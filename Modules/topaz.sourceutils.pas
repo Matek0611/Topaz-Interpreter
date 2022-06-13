@@ -1,0 +1,198 @@
+unit Topaz.SourceUtils;
+
+{$mode objfpc}{$H+}
+{$modeswitch advancedrecords}
+
+interface
+
+uses
+  Classes, SysUtils, typinfo;
+
+type
+
+  TTopazSourceString = WideString;
+  TTopazSourceChar = WideChar;
+  TTopazSourceSize = SizeInt;
+
+  { TTopazSourcePosition }
+
+  TTopazSourcePosition = record
+  public
+    FileName, FileSource: TTopazSourceString;
+    Index, Line, Column: TTopazSourceSize;
+  public
+    constructor Create(ASource: TTopazSourceString; AName: TTopazSourceString = '';
+      AIndex: TTopazSourceSize = 0; ALine: TTopazSourceSize = 1;
+      AColumn: TTopazSourceSize = 0);
+
+    procedure Next(const AChar: TTopazSourceChar = #0);
+
+    class operator =(a, b: TTopazSourcePosition): Boolean;
+    class function Empty: TTopazSourcePosition; static; inline;
+  end;
+
+  { ETopazSourceError }
+
+  ETopazSourceError = class(Exception)
+  private
+    FEndPos: TTopazSourcePosition;
+    FStartPos: TTopazSourcePosition;
+  protected
+    FName: TTopazSourceString;
+    FCode: TTopazSourceSize;
+  public
+    constructor Create(const AStart, AEnd: TTopazSourcePosition;
+      const AMsg: TTopazSourceString);
+
+    function ToString: TTopazSourceString; reintroduce;
+
+    property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
+    property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
+    property Code: TTopazSourceSize read FCode;
+  end;
+
+  TTopazSourceTokenKind = (
+      stkBegin, stkEnd,
+      stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR, stkMod, stkPower,
+      stkShl, stkShr,
+      stkRoundLeft, stkRoundRight, stkSquareLeft, stkSquareRight,
+      stkCurlyLeft, stkCurlyRight,
+      stkDot, stkComma, stkColon, stkSemicolon, stkAssign,
+      stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual,
+      stkNot, stkNotEqual, stkEqual, stkLess, stkGreater, stkLessEqual,
+      stkGreaterEqual, stkDifference, stkIn, stkIs,
+      stkAnd, stkOr, stkXor,
+      stkIf, stkThen, stkFor, stkWhile, stkBreak, stkContinue, stkTo,
+      stkDownto, stkDo,
+      stkString, stkInteger, stkFloat, stkIdentifier,
+      stkNil, stkTrue, stkFalse, stkAs,
+      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,
+      stkFunction, stkProcedure, stkConstructor, stkDestructor, stkEnumerator,
+      stkRecord, stkUses,
+      stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith,
+      stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract,
+      stkEOF
+    );
+
+  { TTopazSourceToken }
+
+  TTopazSourceToken = record
+  public
+    Kind: TTopazSourceTokenKind;
+    StartPos, EndPos: TTopazSourcePosition;
+    Term: TTopazSourceString;
+  public
+    constructor Create(AKind: TTopazSourceTokenKind; ATerm: TTopazSourceString;
+      AStart, AEnd: TTopazSourcePosition);
+
+    class operator =(a, b: TTopazSourceToken): Boolean;
+    class operator <(a, b: TTopazSourceToken): Boolean;
+    class operator :=(a: TTopazSourceToken): TTopazSourceString;
+  end;
+
+  operator := (t: TTopazSourceTokenKind): TTopazSourceString;
+
+implementation
+
+operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
+begin
+  Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
+end;
+
+{ TTopazSourcePosition }
+
+constructor TTopazSourcePosition.Create(ASource: TTopazSourceString;
+  AName: TTopazSourceString; AIndex: TTopazSourceSize;
+  ALine: TTopazSourceSize; AColumn: TTopazSourceSize);
+begin
+  FileSource := ASource;
+  FileName := AName;
+
+  Index := AIndex;
+  Line := ALine;
+  Column := AColumn;
+end;
+
+procedure TTopazSourcePosition.Next(const AChar: TTopazSourceChar);
+begin
+  Inc(Index);
+  Inc(Column);
+
+  if AChar = #10 then begin
+    Inc(Line);
+    Column := 0;
+  end;
+end;
+
+class operator TTopazSourcePosition.=(a, b: TTopazSourcePosition): Boolean;
+begin
+  Result := (a.FileSource = b.FileSource) and (a.FileName = b.FileName) and
+    (a.Index = b.Index) and (a.Line = b.Line) and (a.Column = b.Column);
+end;
+
+class function TTopazSourcePosition.Empty: TTopazSourcePosition;
+begin
+  Result := TTopazSourcePosition.Create('');
+end;
+
+{ ETopazSourceError }
+
+constructor ETopazSourceError.Create(const AStart, AEnd: TTopazSourcePosition;
+  const AMsg: TTopazSourceString);
+begin
+  inherited Create(String(AMsg));
+
+  FName := 'General Error';
+  FCode := 0;
+
+  FStartPos := AStart;
+  FEndPos := AEnd;
+end;
+
+function ETopazSourceError.ToString: TTopazSourceString;
+begin
+  Result := 'Exception class "' + FName + '" was raised with the message:' + LineEnding +
+    TTopazSourceString(Message) + LineEnding + LineEnding +
+    'In file "' + FStartPos.FileName + '" at line ' + TTopazSourceString(IntToStr(FStartPos.Line)) + ', column ' + TTopazSourceString(IntToStr(FStartPos.Column)) + ':' + LineEnding +
+    Copy(FStartPos.FileSource, FStartPos.Index, FEndPos.Index - FStartPos.Index + 1);
+end;
+
+{ TTopazSourceToken }
+
+constructor TTopazSourceToken.Create(AKind: TTopazSourceTokenKind;
+  ATerm: TTopazSourceString; AStart, AEnd: TTopazSourcePosition);
+begin
+  Kind := AKind;
+  Term := ATerm;
+
+  StartPos := TTopazSourcePosition.Empty;
+  EndPos := TTopazSourcePosition.Empty;
+  if AStart.Index > 0 then begin
+    StartPos := AStart;
+    EndPos := AStart;
+    EndPos.Next();
+  end;
+  if AEnd.Index > 0 then EndPos := AEnd;
+end;
+
+class operator TTopazSourceToken.=(a, b: TTopazSourceToken): Boolean;
+begin
+  Result := (a.Kind = b.Kind) and (a.Term = b.Term);
+end;
+
+class operator TTopazSourceToken.<(a, b: TTopazSourceToken): Boolean;
+begin
+  if a.Kind <> b.Kind then
+    Result := a.Kind < b.Kind
+  else if a.Term <> b.Term then
+    Result := b.Term < a.Term
+  else Result := a.StartPos.Index < b.StartPos.Index;
+end;
+
+class operator TTopazSourceToken.:=(a: TTopazSourceToken): TTopazSourceString;
+begin
+  Result := 'Token: (' + TTopazSourceString(a.Kind) + ', "' + a.Term + '")';
+end;
+
+end.
+

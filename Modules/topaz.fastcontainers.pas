@@ -1,0 +1,533 @@
+unit Topaz.FastContainers;
+
+{$mode objfpc}{$H+}
+{$modeswitch advancedrecords}
+
+interface
+
+uses
+  Classes, SysUtils;
+
+type
+
+  { TTopazPairElement }
+
+  generic TTopazPairElement<K, V> = packed record
+  public
+    Key: K;
+    Value: V;
+  public
+    constructor Create(AKey: K; AValue: V);
+
+    class operator =(a, b: TTopazPairElement): Boolean;
+  end;
+
+  { TTopazDictionaryNode }
+
+  generic TTopazDictionaryNode<K, V> = class
+  public type
+    TSpecializedTopazPairElement = specialize TTopazPairElement<K, V>;
+  private
+    FForwardLinks: array of TTopazDictionaryNode;
+    FPrevious: TTopazDictionaryNode;
+    FElement: TSpecializedTopazPairElement;
+  public
+    constructor Create(const ALevel: SizeInt; const AElement: TSpecializedTopazPairElement);
+    constructor Create(const ALevel: SizeInt);
+
+    property Element: TSpecializedTopazPairElement read FElement write FElement;
+  end;
+
+  { TTopazDictionaryIterator }
+
+  generic TTopazDictionaryIterator<K, V> = record
+  public type
+    TSpecializedTopazDictionaryNode = specialize TTopazDictionaryNode<K, V>;
+    TSpecializedTopazPairElement = specialize TTopazPairElement<K, V>;
+  private
+    FCurrent: TSpecializedTopazDictionaryNode;
+  public
+    constructor Create(const ANode: TSpecializedTopazDictionaryNode);
+    constructor Create(const AIterator: TTopazDictionaryIterator);
+
+    function Inc: TTopazDictionaryIterator;
+    function Dec: TTopazDictionaryIterator;
+
+    class operator =(const a, b: TTopazDictionaryIterator): Boolean;
+    class operator :=(const a: TTopazDictionaryIterator): TSpecializedTopazPairElement;
+
+    property Current: TSpecializedTopazDictionaryNode read FCurrent;
+  end;
+
+  { TTopazDictionary }
+
+  generic TTopazDictionary<K, V> = class
+  public type
+    TSpecializedTopazDictionaryNode = specialize TTopazDictionaryNode<K, V>;
+    TSpecializedTopazDictionaryNodes = array of TSpecializedTopazDictionaryNode;
+    TSpecializedTopazDictionaryIterator = specialize TTopazDictionaryIterator<K, V>;
+    TSpecializedTopazPairElement = specialize TTopazPairElement<K, V>;
+    TTopazDictionaryNodeFreeProc = procedure (var ANode: TSpecializedTopazDictionaryNode) of object;
+    TIterator = TSpecializedTopazDictionaryIterator;
+  public const
+    DefaultLevel = 100;
+  private
+    FHead, FTail: TSpecializedTopazDictionaryNode;
+    FOnNodeFree: TTopazDictionaryNodeFreeProc;
+    FSize, FMax: SizeInt;
+
+    function GetElement(const AKey: K): V;
+    procedure SetElement(const AKey: K; AValue: V);
+    procedure InitMap;
+    procedure InitEnds;
+    procedure AssignEnds;
+    procedure InitSize;
+    procedure RemoveElements;
+    procedure ResetEnds;
+    procedure ResetSize; inline;
+    function RandomLevelID(var ANodes: TSpecializedTopazDictionaryNodes): SizeInt;
+    function FindBottom(const AKey: K): TSpecializedTopazDictionaryNode;
+  public
+    constructor Create(const ANodeFreeProc: TTopazDictionaryNodeFreeProc = nil);
+    constructor Create(const ADictionary: TTopazDictionary);
+    destructor Destroy; override;
+
+    function Insert(const AKey: K; const AValue: V): TSpecializedTopazDictionaryIterator; inline; overload;
+    function Insert(const APair: TSpecializedTopazPairElement): TSpecializedTopazDictionaryIterator; overload;
+    procedure ItInsert(AStart, AEnd: TIterator);
+    procedure Remove(const AKey: K);
+    procedure ItRemove(const AIterator: TSpecializedTopazDictionaryIterator); inline;
+    function Find(const AKey: K): TSpecializedTopazDictionaryIterator;
+    function ItStart: TIterator; inline;
+    function ItEnd: TIterator; inline;
+    function Empty: Boolean; inline;
+    procedure Clear;
+    procedure Assign(const ADictionary: TTopazDictionary);
+
+    property Head: TSpecializedTopazDictionaryNode read FHead;
+    property Tail: TSpecializedTopazDictionaryNode read FTail;
+    property Size: SizeInt read FSize;
+    property Count: SizeInt read FSize;
+    property OnNodeFree: TTopazDictionaryNodeFreeProc read FOnNodeFree write FOnNodeFree;
+    property Element[const AKey: K]: V read GetElement write SetElement; default;
+  end;
+
+  TTopazDictionaryTest = specialize TTopazDictionary<widestring, integer>;
+
+  { TTopazList } // Red-Black Tree
+
+  generic TTopazList<T> = class
+  public
+
+  end;
+
+implementation
+
+{ TTopazPairElement }
+
+constructor TTopazPairElement.Create(AKey: K; AValue: V);
+begin
+  Key := AKey;
+  Value := AValue;
+end;
+
+class operator TTopazPairElement.=(a, b: TTopazPairElement): Boolean;
+begin
+  Result := (a.Key = b.Key) and (a.Value = b.Value);
+end;
+
+{ TTopazDictionaryNode }
+
+constructor TTopazDictionaryNode.Create(const ALevel: SizeInt;
+  const AElement: TSpecializedTopazPairElement);
+begin
+  inherited Create;
+
+  SetLength(FForwardLinks, ALevel + 1);
+  FPrevious := nil;
+  FElement := AElement;
+end;
+
+constructor TTopazDictionaryNode.Create(const ALevel: SizeInt);
+begin
+  Create(ALevel, Default(TSpecializedTopazPairElement));
+end;
+
+{ TTopazDictionaryIterator }
+
+constructor TTopazDictionaryIterator.Create(
+  const ANode: TSpecializedTopazDictionaryNode);
+begin
+  FCurrent := ANode;
+end;
+
+constructor TTopazDictionaryIterator.Create(
+  const AIterator: TTopazDictionaryIterator);
+begin
+  FCurrent := AIterator.FCurrent;
+end;
+
+function TTopazDictionaryIterator.Inc: TTopazDictionaryIterator;
+begin
+  if Assigned(FCurrent) then
+    FCurrent := FCurrent.FForwardLinks[0];
+
+  Result := self;
+end;
+
+function TTopazDictionaryIterator.Dec: TTopazDictionaryIterator;
+begin
+  if Assigned(FCurrent) then
+    FCurrent := FCurrent.FPrevious;
+
+  Result := self;
+end;
+
+class operator TTopazDictionaryIterator.=(const a, b: TTopazDictionaryIterator
+  ): Boolean;
+begin
+  Result := a.FCurrent = b.FCurrent;
+end;
+
+class operator TTopazDictionaryIterator.:=(const a: TTopazDictionaryIterator
+  ): TSpecializedTopazPairElement;
+begin
+  if not Assigned(a.FCurrent) then
+    Result := Default(TSpecializedTopazPairElement)
+  else
+    Result := a.FCurrent.Element;
+end;
+
+{ TTopazDictionary }
+
+function TTopazDictionary.GetElement(const AKey: K): V;
+var
+  pom: TSpecializedTopazDictionaryNode;
+  it: TSpecializedTopazDictionaryIterator;
+begin
+  pom := FindBottom(AKey);
+
+  if not Assigned(pom) then begin
+    it := Insert(AKey, Default(V));
+    Result := it.Current.Element.Value;
+  end else Result := pom.Element.Value;
+end;
+
+procedure TTopazDictionary.SetElement(const AKey: K; AValue: V);
+var
+  pom: TSpecializedTopazDictionaryNode;
+begin
+  pom := FindBottom(AKey);
+
+  if not Assigned(pom) then
+    Insert(AKey, AValue)
+  else
+    pom.FElement.Value := AValue;
+end;
+
+procedure TTopazDictionary.InitMap;
+begin
+  InitEnds;
+  AssignEnds;
+  InitSize;
+end;
+
+procedure TTopazDictionary.InitEnds;
+begin
+  FHead := TSpecializedTopazDictionaryNode.Create(DefaultLevel);
+  FTail := TSpecializedTopazDictionaryNode.Create(DefaultLevel);
+end;
+
+procedure TTopazDictionary.AssignEnds;
+begin
+  FHead.FForwardLinks[0] := FTail;
+  FHead.FPrevious := nil;
+  FTail.FForwardLinks[0] := nil;
+  FTail.FPrevious := FHead;
+end;
+
+procedure TTopazDictionary.InitSize;
+begin
+  FSize := 0;
+  FMax := 0;
+end;
+
+procedure TTopazDictionary.RemoveElements;
+var
+  pomh, pom: TSpecializedTopazDictionaryNode;
+begin
+  pomh := FHead;
+  while Assigned(pomh) do begin
+    pom := pomh.FForwardLinks[0];
+    if Assigned(FOnNodeFree) then FOnNodeFree(pomh);
+    pomh.Free;
+    pomh := pom;
+  end;
+end;
+
+procedure TTopazDictionary.ResetEnds;
+begin
+  FHead := nil;
+  FTail := nil;
+end;
+
+procedure TTopazDictionary.ResetSize;
+begin
+  InitSize;
+end;
+
+function TTopazDictionary.RandomLevelID(
+  var ANodes: TSpecializedTopazDictionaryNodes): SizeInt;
+var
+  pom: SizeInt;
+begin
+  Result := 0;
+  while (Result < DefaultLevel) and (Random < 0.5) do Inc(Result);
+
+  if Result > FMax then begin
+    pom := FMax + 1;
+
+    while pom <= Result do begin
+      ANodes[pom] := FHead;
+      Inc(pom);
+    end;
+
+    FMax := Result;
+  end;
+end;
+
+function TTopazDictionary.FindBottom(const AKey: K
+  ): TSpecializedTopazDictionaryNode;
+var
+  pom: TSpecializedTopazDictionaryNode;
+  i: SizeInt;
+begin
+  Result := nil;
+  pom := FHead;
+  i := FMax;
+
+  while i >= 1 do begin
+    while Assigned(pom.FForwardLinks[i]) and (pom.FForwardLinks[i].Element.Key < AKey) do
+      pom := pom.FForwardLinks[i];
+
+    Dec(i);
+  end;
+
+  while (pom.FForwardLinks[0] <> FTail) and (pom.FForwardLinks[0].Element.Key < AKey) do
+    pom := pom.FForwardLinks[0];
+
+  pom := pom.FForwardLinks[0];
+
+  if Assigned(pom) and (pom <> FTail) and (pom.Element.Key = AKey) then
+    Result := pom;
+end;
+
+constructor TTopazDictionary.Create(
+  const ANodeFreeProc: TTopazDictionaryNodeFreeProc);
+begin
+  inherited Create;
+
+  FOnNodeFree := ANodeFreeProc;
+  InitMap;
+end;
+
+constructor TTopazDictionary.Create(const ADictionary: TTopazDictionary);
+var
+  pom: TSpecializedTopazDictionaryNode;
+begin
+  Create(ADictionary.FOnNodeFree);
+
+  pom := ADictionary.FHead.FForwardLinks[0];
+  while (pom <> ADictionary.FTail) and Assigned(pom) do begin
+    Insert(pom.FElement);
+    pom := pom.FForwardLinks[0];
+  end;
+end;
+
+destructor TTopazDictionary.Destroy;
+begin
+  RemoveElements;
+
+  inherited Destroy;
+end;
+
+function TTopazDictionary.Insert(const AKey: K; const AValue: V
+  ): TSpecializedTopazDictionaryIterator;
+begin
+  Result := Insert(TSpecializedTopazPairElement.Create(AKey, AValue));
+end;
+
+function TTopazDictionary.Insert(const APair: TSpecializedTopazPairElement
+  ): TSpecializedTopazDictionaryIterator;
+var
+  pom, pomu: TSpecializedTopazDictionaryNode;
+  poml: TSpecializedTopazDictionaryNodes;
+  i, lvl: SizeInt;
+begin
+  Result := Default(TSpecializedTopazDictionaryIterator);
+  pom := FHead;
+  SetLength(poml, DefaultLevel + 1);
+  i := FMax;
+
+  while i >= 1 do begin
+    while Assigned(pom.FForwardLinks[i]) and (pom.FForwardLinks[i].Element.Key < APair.Key) do
+      pom := pom.FForwardLinks[i];
+
+    poml[i] := pom;
+    Dec(i);
+  end;
+
+  while (pom.FForwardLinks[0] <> FTail) and (pom.FForwardLinks[0].Element.Key < APair.Key) do
+    pom := pom.FForwardLinks[0];
+
+  poml[0] := pom;
+  pomu := pom.FForwardLinks[0];
+
+  if Assigned(pomu) and (pomu.Element.Key = APair.Key) then
+    exit(TSpecializedTopazDictionaryIterator.Create(pomu));
+
+  lvl := RandomLevelID(poml);
+  pomu := TSpecializedTopazDictionaryNode.Create(DefaultLevel, APair);
+  i := 0;
+
+  while i <= lvl do begin
+    pomu.FForwardLinks[i] := poml[i].FForwardLinks[i];
+    poml[i].FForwardLinks[i] := pomu;
+    Inc(i);
+  end;
+
+  pomu.FPrevious := poml[0];
+
+  if pomu.FForwardLinks[0] <> FTail then
+    pomu.FForwardLinks[0].FPrevious := pomu
+  else
+    FTail.FPrevious := pomu;
+
+  Inc(FSize);
+  Result := TSpecializedTopazDictionaryIterator.Create(pomu);
+end;
+
+procedure TTopazDictionary.ItInsert(AStart, AEnd: TIterator);
+var
+  it: TIterator;
+begin
+  it := AStart;
+
+  while it <> AEnd do begin
+    Insert(it.Current.Element);
+    it.Inc;
+  end;
+end;
+
+procedure TTopazDictionary.Remove(const AKey: K);
+var
+  pom, pomu: TSpecializedTopazDictionaryNode;
+  poml: TSpecializedTopazDictionaryNodes;
+  i: SizeInt;
+begin
+  pom := FHead;
+  SetLength(poml, DefaultLevel + 1);
+  i := FMax;
+
+  while i >= 1 do begin
+    while Assigned(pom.FForwardLinks[i]) and (pom.FForwardLinks[i].Element.Key < AKey) do
+      pom := pom.FForwardLinks[i];
+
+    poml[i] := pom;
+    Dec(i);
+  end;
+
+  while (pom.FForwardLinks[0] <> FTail) and (pom.FForwardLinks[0].Element.Key < AKey) do
+    pom := pom.FForwardLinks[0];
+
+  poml[0] := pom;
+  pomu := pom.FForwardLinks[0];
+
+  if Assigned(pomu) and (pomu.Element.Key = AKey) then begin
+    i := 0;
+
+    while (i <= FMax) and (poml[i].FForwardLinks[i] = pomu) do begin
+      poml[i].FForwardLinks[i] := pomu.FForwardLinks[i];
+      Inc(i);
+    end;
+
+    if pomu.FForwardLinks[0] <> FTail then
+      pomu.FForwardLinks[0].FPrevious := pomu.FPrevious
+    else begin
+      FTail.FPrevious := pomu.FPrevious;
+      pomu.FPrevious.FForwardLinks[0] := FTail;
+    end;
+
+    if Assigned(FOnNodeFree) then FOnNodeFree(pomu);
+    pomu.Free;
+
+    while (FMax > 0) and not Assigned(FHead.FForwardLinks[FMax]) do Dec(FMax);
+    Dec(FSize);
+  end;
+end;
+
+procedure TTopazDictionary.ItRemove(
+  const AIterator: TSpecializedTopazDictionaryIterator);
+begin
+  Remove(AIterator.Current.Element.Key);
+end;
+
+function TTopazDictionary.Find(const AKey: K
+  ): TSpecializedTopazDictionaryIterator;
+var
+  n: TSpecializedTopazDictionaryNode;
+begin
+  n := FindBottom(AKey);
+
+  if not Assigned(n) then
+    Result := TSpecializedTopazDictionaryIterator.Create(FTail)
+  else
+    Result := TSpecializedTopazDictionaryIterator.Create(n);
+end;
+
+function TTopazDictionary.ItStart: TIterator;
+begin
+  Result := TSpecializedTopazDictionaryIterator.Create(FHead.FForwardLinks[0]);
+end;
+
+function TTopazDictionary.ItEnd: TIterator;
+begin
+  Result := TSpecializedTopazDictionaryIterator.Create(FTail);
+end;
+
+function TTopazDictionary.Empty: Boolean;
+begin
+  Result := FSize <= 0;
+end;
+
+procedure TTopazDictionary.Clear;
+begin
+  RemoveElements;
+  ResetSize;
+  ResetEnds;
+  InitMap;
+end;
+
+procedure TTopazDictionary.Assign(const ADictionary: TTopazDictionary);
+var
+  n: TSpecializedTopazDictionaryNode;
+begin
+  if not Assigned(ADictionary) or (ADictionary = self) then exit;
+
+  RemoveElements;
+  InitMap;
+
+  n := ADictionary.FHead.FForwardLinks[0];
+  if n = ADictionary.FTail then exit;
+
+  while n <> ADictionary.FTail do begin
+    Insert(n.Element);
+    n := n.FForwardLinks[0];
+  end;
+end;
+
+initialization
+  Randomize;
+
+end.
+

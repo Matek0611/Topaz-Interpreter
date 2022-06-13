@@ -8,16 +8,31 @@
       <Version Value="11"/>
       <PathDelim Value="\"/>
       <SearchPaths>
-        <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)\"/>
+        <OtherUnitFiles Value="..\Modules"/>
+        <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
     </CompilerOptions>
+    <Files Count="3">
+      <Item1>
+        <Filename Value="..\Modules\topaz.sourceutils.pas"/>
+        <UnitName Value="Topaz.SourceUtils"/>
+      </Item1>
+      <Item2>
+        <Filename Value="..\Modules\topaz.lexer.pas"/>
+        <UnitName Value="Topaz.Lexer"/>
+      </Item2>
+      <Item3>
+        <Filename Value="..\Modules\topaz.fastcontainers.pas"/>
+        <UnitName Value="Topaz.FastContainers"/>
+      </Item3>
+    </Files>
     <RequiredPkgs Count="1">
       <Item1>
         <PackageName Value="FCL"/>
       </Item1>
     </RequiredPkgs>
     <UsageOptions>
-      <UnitPath Value="$(PkgOutDir)"/>
+      <UnitPath Value="$(PkgOutDir);$(PkgOutDir)\..\Modules"/>
     </UsageOptions>
     <PublishOptions>
       <Version Value="2"/>

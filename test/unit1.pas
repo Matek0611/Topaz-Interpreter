@@ -5,10 +5,17 @@ unit Unit1;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, math;
 
 type
+
+  { TForm1 }
+
   TForm1 = class(TForm)
+    Button1: TButton;
+    procedure Button1Click(Sender: TObject);
+    procedure FormCreate(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
   private
 
   public
@@ -21,6 +28,31 @@ var
 implementation
 
 {$R *.lfm}
+
+uses Topaz.FastContainers;
+
+var l: TTopazDictionaryTest;
+
+{ TForm1 }
+
+procedure TForm1.FormCreate(Sender: TObject);
+begin
+  l := TTopazDictionaryTest.Create();
+  l['a'] := 45;
+  l['test'] := 3;
+  l['tc'] := 2;
+end;
+
+procedure TForm1.FormDestroy(Sender: TObject);
+begin
+  l.Free;
+end;
+
+procedure TForm1.Button1Click(Sender: TObject);
+begin
+  ShowMessage(l['test'].ToString);
+  l.Remove('test');
+end;
 
 end.
 
