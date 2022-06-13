@@ -114,11 +114,39 @@ type
 
   TTopazDictionaryTest = specialize TTopazDictionary<widestring, integer>;
 
-  { TTopazList } // Red-Black Tree
+  { TTopazList }
 
   generic TTopazList<T> = class
-  public
+  public type
+    TTopazListFreeElement = procedure (var AElement: T) of object;
+  private
+    FArray: array of T;
+    FOnElementFree: TTopazListFreeElement;
+    FSize: SizeInt;
 
+    function GetData: Pointer;
+    function GetItem(AIndex: SizeInt): T;
+    procedure SetItem(AIndex: SizeInt; AValue: T);
+  public
+    constructor Create(const AElementFree: TTopazListFreeElement = nil);
+    destructor Destroy; override;
+
+    procedure Add(const AItem: T); virtual;
+    procedure Remove(const AItem: T; const AFree: Boolean = true); virtual;
+    function Find(const AItem: T): SizeInt; virtual;
+    procedure Insert(const AIndex: SizeInt; const AItem: T);
+    function Empty: Boolean; inline;
+    procedure Clear; virtual;
+    function Last: T;
+    function First: T;
+    function Poll: T;
+    function Pop: T;
+
+    property Item[AIndex: SizeInt]: T read GetItem write SetItem; default;
+    property Data: Pointer read GetData;
+    property Size: SizeInt read FSize;
+    property Count: SizeInt read FSize;
+    property OnElementFree: TTopazListFreeElement read FOnElementFree write FOnElementFree;
   end;
 
 implementation
@@ -524,6 +552,102 @@ begin
     Insert(n.Element);
     n := n.FForwardLinks[0];
   end;
+end;
+
+{ TTopazList }
+
+function TTopazList.GetData: Pointer;
+begin
+  if FSize > 0 then Result := @FArray[0] else Result := nil;
+end;
+
+function TTopazList.GetItem(AIndex: SizeInt): T;
+begin
+  if (AIndex < 0) or (AIndex >= FSize) then
+    Result := Default(T)
+  else
+    Result := FArray[AIndex];
+end;
+
+procedure TTopazList.SetItem(AIndex: SizeInt; AValue: T);
+begin
+  if (AIndex < 0) or (AIndex >= FSize) then exit;
+
+  FArray[AIndex] := AValue;
+end;
+
+constructor TTopazList.Create(const AElementFree: TTopazListFreeElement);
+begin
+  inherited Create;
+
+  FOnElementFree := AElementFree;
+  FSize := 0;
+  SetLength(FArray, 0);
+end;
+
+destructor TTopazList.Destroy;
+begin
+  Clear;
+
+  inherited Destroy;
+end;
+
+procedure TTopazList.Add(const AItem: T);
+begin
+
+end;
+
+procedure TTopazList.Remove(const AItem: T; const AFree: Boolean);
+begin
+
+end;
+
+function TTopazList.Find(const AItem: T): SizeInt;
+begin
+
+end;
+
+procedure TTopazList.Insert(const AIndex: SizeInt; const AItem: T);
+begin
+
+end;
+
+function TTopazList.Empty: Boolean;
+begin
+  Result := FSize < 1;
+end;
+
+procedure TTopazList.Clear;
+var
+  i: SizeInt;
+begin
+  if Assigned(FOnElementFree) then begin
+    for i := 0 to FSize-1 do
+      FOnElementFree(FArray[i]);
+  end;
+
+  FSize := 0;
+  SetLength(FArray, FSize);
+end;
+
+function TTopazList.Last: T;
+begin
+
+end;
+
+function TTopazList.First: T;
+begin
+
+end;
+
+function TTopazList.Poll: T;
+begin
+
+end;
+
+function TTopazList.Pop: T;
+begin
+
 end;
 
 initialization
