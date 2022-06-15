@@ -6,7 +6,7 @@ unit Topaz.FastContainers;
 interface
 
 uses
-  Classes, SysUtils;
+  Classes, SysUtils, math;
 
 type
 
@@ -20,6 +20,8 @@ type
     constructor Create(AKey: K; AValue: V);
 
     class operator =(a, b: TTopazPairElement): Boolean;
+    class operator <(a, b: TTopazPairElement): Boolean;
+    class operator >(a, b: TTopazPairElement): Boolean;
   end;
 
   { TTopazDictionaryNode }
@@ -118,27 +120,38 @@ type
 
   generic TTopazList<T> = class
   public type
+    TTopazPT = ^T;
     TTopazListFreeElement = procedure (var AElement: T) of object;
+    TTopazListOfT = array of T;
+    TTopazListCompare = function (const A, B: T): TValueSign of object;
   private
-    FArray: array of T;
+    FArray: TTopazListOfT;
     FOnElementFree: TTopazListFreeElement;
     FSize: SizeInt;
 
     function GetData: Pointer;
     function GetItem(AIndex: SizeInt): T;
     procedure SetItem(AIndex: SizeInt; AValue: T);
+
+    procedure MergeArray(var AArray: TTopazListOfT; l, r, x, y: SizeInt;
+      const AComparator: TTopazListCompare);
+    procedure SortArray(var AArray: TTopazListOfT; ALeft, ARight: SizeInt;
+      const AComparator: TTopazListCompare);
   public
     constructor Create(const AElementFree: TTopazListFreeElement = nil);
     destructor Destroy; override;
 
     procedure Add(const AItem: T); virtual;
     procedure Remove(const AItem: T; const AFree: Boolean = true); virtual;
+    procedure Replace(const AIndex1, AIndex2: SizeInt);
     function Find(const AItem: T): SizeInt; virtual;
-    procedure Insert(const AIndex: SizeInt; const AItem: T);
+    procedure Sort(AComparator: TTopazListCompare);
+    procedure Insert(AIndex: SizeInt; const AItem: T);
+    procedure Assign(const AList: TTopazList);
     function Empty: Boolean; inline;
     procedure Clear; virtual;
-    function Last: T;
-    function First: T;
+    function Last: T; inline;
+    function First: T; inline;
     function Poll: T;
     function Pop: T;
 
@@ -162,6 +175,22 @@ end;
 class operator TTopazPairElement.=(a, b: TTopazPairElement): Boolean;
 begin
   Result := (a.Key = b.Key) and (a.Value = b.Value);
+end;
+
+class operator TTopazPairElement.<(a, b: TTopazPairElement): Boolean;
+begin
+  if a.Key = b.Key then
+    Result := a.Value < b.Value
+  else
+    Result := a.Key < b.Key;
+end;
+
+class operator TTopazPairElement.>(a, b: TTopazPairElement): Boolean;
+begin
+  if a.Key = b.Key then
+    Result := a.Value > b.Value
+  else
+    Result := a.Key > b.Key;
 end;
 
 { TTopazDictionaryNode }
@@ -576,6 +605,57 @@ begin
   FArray[AIndex] := AValue;
 end;
 
+procedure TTopazList.MergeArray(var AArray: TTopazListOfT; l, r, x, y: SizeInt;
+  const AComparator: TTopazListCompare);
+var
+  i, j, k, s: SizeInt;
+  c: TTopazListOfT;
+  a: TTopazListOfT absolute AArray;
+begin
+  i := l;
+  j := y;
+  k := 0;
+  SetLength(c, r - l + 1 + y - x + 1);
+
+  while (l <= r) and (x <= y) do begin
+    if AComparator(a[l], a[x]) = -1 then begin
+      c[k] := a[l];
+      Inc(l);
+    end else begin
+      c[k] := a[x];
+      Inc(x);
+    end;
+    Inc(k);
+  end;
+
+  if l <= r then for s := l to r do begin
+    c[k] := a[s];
+    Inc(k);
+  end else for s := x to y do begin
+    c[k] := a[s];
+    Inc(k);
+  end;
+
+  k := 0;
+  for s := i to j do begin
+    a[s] := c[k];
+    Inc(k);
+  end;
+end;
+
+procedure TTopazList.SortArray(var AArray: TTopazListOfT; ALeft,
+  ARight: SizeInt; const AComparator: TTopazListCompare);
+var
+  m: SizeInt;
+begin
+  if ALeft >= ARight then exit;
+
+  m := (ALeft + ARight) div 2;
+  SortArray(AArray, ALeft, m, AComparator);
+  SortArray(AArray, m + 1, ARight, AComparator);
+  MergeArray(AArray, ALeft, m, m + 1, ARight, AComparator);
+end;
+
 constructor TTopazList.Create(const AElementFree: TTopazListFreeElement);
 begin
   inherited Create;
@@ -594,22 +674,95 @@ end;
 
 procedure TTopazList.Add(const AItem: T);
 begin
+  if FSize >= MaxListSize then exit;
 
+  SetLength(FArray, FSize + 1);
+  FArray[FSize] := AItem;
+  FSize += 1;
 end;
 
 procedure TTopazList.Remove(const AItem: T; const AFree: Boolean);
+var
+  id, i: SizeInt;
 begin
+  id := Find(AItem);
 
+  if id < 0 then exit;
+  if AFree and Assigned(FOnElementFree) then
+    FOnElementFree(FArray[id]);
+
+  for i := id to FSize-2 do
+    FArray[i] := FArray[i + 1];
+
+  FSize := FSize - 1;
+  SetLength(FArray, FSize);
+end;
+
+procedure TTopazList.Replace(const AIndex1, AIndex2: SizeInt);
+var
+  pom: T;
+begin
+  if (AIndex1 = AIndex2) or (AIndex1 < 0) or (AIndex2 < 0) or (AIndex1 >= Count)
+    or (AIndex2 >= Count) then exit;
+
+  pom := Item[AIndex1];
+  Item[AIndex1] := Item[AIndex2];
+  Item[AIndex2] := pom;
 end;
 
 function TTopazList.Find(const AItem: T): SizeInt;
+var
+  i: SizeInt;
 begin
+  Result := -1;
 
+  for i := 0 to FSize-1 do
+    if FArray[i] = AItem then exit(i);
 end;
 
-procedure TTopazList.Insert(const AIndex: SizeInt; const AItem: T);
+procedure TTopazList.Sort(AComparator: TTopazListCompare);
 begin
+  if Empty or not Assigned(AComparator) then exit;
 
+  SortArray(FArray, 0, Length(FArray)-1, AComparator);
+end;
+
+procedure TTopazList.Insert(AIndex: SizeInt; const AItem: T);
+var
+  i: SizeInt;
+begin
+  if Empty then begin
+    Add(AItem);
+    exit;
+  end;
+
+  if AIndex < 0 then AIndex := 0
+  else if AIndex > Count-1 then AIndex := max(0, Count);
+
+  if AIndex < Count then begin
+    SetLength(FArray, Count+1);
+    FArray[Count] := Default(T);
+
+    for i := High(FArray) downto AIndex do
+      FArray[i] := FArray[i-1];
+
+    FArray[AIndex] := AItem;
+    FSize += 1;
+  end else Add(AItem);
+end;
+
+procedure TTopazList.Assign(const AList: TTopazList);
+var
+  i: SizeInt;
+begin
+  if not Assigned(AList) or (AList = self) then exit;
+
+  Clear;
+
+  FSize := AList.Count;
+  SetLength(FArray, FSize);
+  for i := 0 to FSize-1 do
+    FArray[i] := AList.FArray[i];
 end;
 
 function TTopazList.Empty: Boolean;
@@ -632,22 +785,26 @@ end;
 
 function TTopazList.Last: T;
 begin
-
+  Result := GetItem(FSize - 1);
 end;
 
 function TTopazList.First: T;
 begin
-
+  Result := GetItem(0);
 end;
 
 function TTopazList.Poll: T;
 begin
+  Result := First;
 
+  if not Empty then Remove(First, false);
 end;
 
 function TTopazList.Pop: T;
 begin
+  Result := Last;
 
+  if not Empty then Remove(Last, false);
 end;
 
 initialization

@@ -1,0 +1,128 @@
+{ FPC-like Global Types and Constants }
+
+const CP_ACP = 0;
+const CP_OEMCP = 1; 
+const CP_UTF16 = 1200;  
+const CP_UTF16BE = 1201;  
+const CP_UTF7 = 65000; 
+const CP_UTF8 = 65001; 
+const CP_ASCII = 20127; 
+const CP_NONE = $FFFF; 
+
+type UntypedPointer = Pointer;
+
+type DWord = LongWord;
+type Cardinal = LongWord;
+type Integer = SmallInt;
+type UInt64 = QWord;
+type Comp = Int64;
+
+type Real = Double;
+type ValReal = Double;
+type Extended = Double;
+
+{$ifdef CPU64}
+  type SizeInt = Int64;
+  type SizeUInt = QWord;
+  type PtrInt = Int64;
+  type PtrUInt = QWord;
+  type ValSInt = Int64;
+  type ValUInt = QWord;
+{$endif}
+
+{$ifdef CPU32}
+  type SizeInt = Longint;
+  type SizeUInt = DWord;
+  type PtrInt = Longint;
+  type PtrUInt = DWord;
+  type ValSInt = Longint;
+  type ValUInt = Cardinal;
+{$endif CPU32}
+
+type CodePointer = Pointer;
+type CodePtrInt = PtrInt;
+type CodePtrUInt = PtrUInt;
+
+type NativeInt  = PtrInt;
+type NativeUInt = PtrUInt;
+
+type Int8    = ShortInt;
+type Int16   = SmallInt;
+type Int32   = Longint;
+type IntPtr  = PtrInt;
+type UInt8   = Byte;
+type UInt16  = Word;
+type UInt32  = Cardinal;
+type UIntPtr = PtrUInt; 
+
+type TAnsiChar = Char;
+type AnsiChar = Char;
+type PAnsiChar = PChar;
+
+type USC4Char = 0..$10ffff;
+type PUSC4Char = ^USC4Char; // = specialize TypedPointer<USC4Char>
+type UCS4String = array of USC4Char;
+
+//type UTF8String = AnsiString(CP_UTF8);
+//type RawByteString = AnsiString(CP_NONE);
+
+type HRESULT = Longint;
+type TError = Longint;
+
+type PSingle = ^Single;
+type PDouble = ^Double;
+type PExtended = ^Extended;
+type PCurrency = ^Currency;
+type PSmallInt = ^Smallint;
+type PShortInt = ^Shortint;
+type PInteger = ^Integer;
+type PByte = ^Byte;
+type PWord = ^word;
+type PDWord = ^DWord;
+type PLongWord = ^LongWord;
+type PLongint = ^Longint;
+type PCardinal = ^Cardinal;
+type PQWord = ^QWord;
+type PInt64 = ^Int64;
+type PUInt64 = ^UInt64;
+type PPtrInt = ^PtrInt;
+type PPtrUInt = ^PtrUInt;
+type PSizeInt = ^SizeInt;
+type PSizeUInt = ^SizeUInt;
+type PPByte = ^PByte;
+type PPLongint = ^PLongint;
+type PPointer = ^Pointer; // = specialize TypedPointer<Pointer> 
+type PPPointer = ^PPointer;
+type PCodePointer = ^CodePointer;
+type PPCodePointer = ^PCodePointer;
+type PBoolean = ^Boolean;
+type PWordBool = ^WordBool;
+type PLongBool = ^LongBool;
+type PNativeInt = ^NativeInt;
+type PNativeUInt = ^NativeUint;
+type PInt8 = PShortInt;
+type PInt16 = PSmallint;
+type PInt32 = PLongint;
+type PIntPtr = PPtrInt;
+type PUInt8 = PByte;
+type PUInt16 = PWord;
+type PUInt32 = PDWord;
+type PUintPtr = PPtrUInt;
+type PShortString = ^ShortString;
+type PAnsiString = ^AnsiString; 
+
+type TTextLineBreakStyle = (tlbsLF, tlbsCRLF, tlbsCR);
+
+type TProcedure = procedure; 
+type TAnonymousProcedure = reference to procedure; 
+
+{$ifdef CPU64}
+  type THandle = QWord;
+  type ULONG_PTR = QWord;
+{$else CPU64}
+  type THandle = DWord;
+  type ULONG_PTR = DWord;
+{$endif CPU64}
+type TThreadID = THandle;
+type SIZE_T = ULONG_PTR; 
+

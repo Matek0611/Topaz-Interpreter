@@ -8,7 +8,8 @@ unit TopazPkg;
 interface
 
 uses
-  Topaz.SourceUtils, Topaz.Lexer, Topaz.FastContainers, LazarusPackageIntf;
+  Topaz.SourceUtils, Topaz.Lexer, Topaz.FastContainers, 
+  Topaz.Parser.Statements, Topaz.Parser.Common, LazarusPackageIntf;
 
 implementation
 

@@ -53,7 +53,7 @@ type
 
   TTopazSourceTokenKind = (
       stkBegin, stkEnd,
-      stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR, stkMod, stkPower,
+      stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR, stkMod, stkPower, stkAt,
       stkShl, stkShr,
       stkRoundLeft, stkRoundRight, stkSquareLeft, stkSquareRight,
       stkCurlyLeft, stkCurlyRight,
@@ -66,12 +66,14 @@ type
       stkDownto, stkDo,
       stkString, stkInteger, stkFloat, stkIdentifier,
       stkNil, stkTrue, stkFalse, stkAs,
-      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,
+      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,  // class = record
       stkFunction, stkProcedure, stkConstructor, stkDestructor, stkEnumerator,
-      stkRecord, stkUses,
+      stkOperator, stkInterface, stkSpecialize, stkGeneric,
+      stkPrivate, stkProtected, stkPublic, stkPublished,
+      stkUses,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith,
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract,
-      stkEOF
+      stkNone, stkEOF
     );
 
   { TTopazSourceToken }
@@ -87,8 +89,15 @@ type
 
     class operator =(a, b: TTopazSourceToken): Boolean;
     class operator <(a, b: TTopazSourceToken): Boolean;
+    class operator >(a, b: TTopazSourceToken): Boolean;
     class operator :=(a: TTopazSourceToken): TTopazSourceString;
   end;
+
+const
+  TopazOverloadableOperators = [stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR,
+    stkMod, stkPower, stkShl, stkShr, stkAssign, stkNot, stkNotEqual, stkEqual,
+    stkLess, stkGreater, stkLessEqual, stkGreaterEqual, stkDifference, stkIn,
+    stkAnd, stkOr, stkXor];
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
 
@@ -187,6 +196,15 @@ begin
   else if a.Term <> b.Term then
     Result := b.Term < a.Term
   else Result := a.StartPos.Index < b.StartPos.Index;
+end;
+
+class operator TTopazSourceToken.>(a, b: TTopazSourceToken): Boolean;
+begin
+  if a.Kind <> b.Kind then
+    Result := a.Kind > b.Kind
+  else if a.Term <> b.Term then
+    Result := b.Term > a.Term
+  else Result := a.StartPos.Index > b.StartPos.Index;
 end;
 
 class operator TTopazSourceToken.:=(a: TTopazSourceToken): TTopazSourceString;

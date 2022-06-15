@@ -1,15 +1,15 @@
 unit test;
 
-uses math, q and f from sysutils, fgl;
+uses math, sysutils(q, f), fgl;
 
 var a: integer;
 var a: auto = 9;
 
-function a(b: string): string; external 'a.dll';
+function a(b: string): string; external 'a.dll' delayed;
 
 const a = 67;
 const a: auto = 78;
-const a: string = 'test';
+const a: string = 'test' deprecated 'Stare';
 
 var a: array[0..3] of int; // = (4, 2, 4, 2)
 var a: list = [32, 53];
@@ -22,6 +22,10 @@ type y = record
 
 end;
 
+type string = class sealed
+
+end;
+
 generic function m<T, A: auto = true>(x: T): T;
 begin
   Result := x + ': ' + addr(A);
@@ -30,6 +34,7 @@ end;
 type x = class(base)
 public
   constructor Create;
+  begin
     inherited Create;
   end;
 
@@ -57,6 +62,8 @@ type generic y<T> = class
     exit(T);
   end;
 end;
+
+var b: auto; static;
 
 var q: specialize y<auto> = y.Create;
 
