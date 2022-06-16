@@ -52,8 +52,10 @@ type
   end;
 
   TTopazSourceTokenKind = (
+      stkNone = 0,
       stkBegin, stkEnd,
-      stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR, stkMod, stkPower, stkAt,
+      stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR, stkMod, stkPower,
+      stkAt, stkCaret,
       stkShl, stkShr,
       stkRoundLeft, stkRoundRight, stkSquareLeft, stkSquareRight,
       stkCurlyLeft, stkCurlyRight,
@@ -69,11 +71,12 @@ type
       stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,  // class = record
       stkFunction, stkProcedure, stkConstructor, stkDestructor, stkEnumerator,
       stkOperator, stkInterface, stkSpecialize, stkGeneric,
-      stkPrivate, stkProtected, stkPublic, stkPublished,
+      stkProperty, stkRead, stkWrite,
+      stkPrivate, stkProtected, stkPublic,
       stkUses,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith,
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract,
-      stkNone, stkEOF
+      stkEOF
     );
 
   { TTopazSourceToken }
@@ -86,6 +89,8 @@ type
   public
     constructor Create(AKind: TTopazSourceTokenKind; ATerm: TTopazSourceString;
       AStart, AEnd: TTopazSourcePosition);
+
+    function IsDefault: Boolean;
 
     class operator =(a, b: TTopazSourceToken): Boolean;
     class operator <(a, b: TTopazSourceToken): Boolean;
@@ -182,6 +187,11 @@ begin
     EndPos.Next();
   end;
   if AEnd.Index > 0 then EndPos := AEnd;
+end;
+
+function TTopazSourceToken.IsDefault: Boolean;
+begin
+  Result := self = Default(TTopazSourceToken);
 end;
 
 class operator TTopazSourceToken.=(a, b: TTopazSourceToken): Boolean;

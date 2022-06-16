@@ -60,7 +60,7 @@ type AnsiChar = Char;
 type PAnsiChar = PChar;
 
 type USC4Char = 0..$10ffff;
-type PUSC4Char = ^USC4Char; // = specialize TypedPointer<USC4Char>
+type PUSC4Char = ^USC4Char; // type PUSC4Char = specialize TypedPointer<USC4Char>
 type UCS4String = array of USC4Char;
 
 //type UTF8String = AnsiString(CP_UTF8);

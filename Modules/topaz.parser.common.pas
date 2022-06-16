@@ -12,6 +12,7 @@ type
   TTopazSourceTokenPair = specialize TTopazPairElement<TTopazSourceToken, TTopazSourceToken>;
   TTopazSourceTokenList = specialize TTopazList<TTopazSourceToken>;
   TTopazSourceTokenPairs = specialize TTopazList<TTopazSourceTokenPair>;
+  TTopazBoolList = specialize TTopazList<Boolean>;
 
   TTopazStatement = class;
   TTopazExpression = class;
@@ -21,8 +22,8 @@ type
   TTopazStatementKind = (
     skExpression,
     skVarConstDecl, skFuncDecl, skOperatorDecl, skClassDecl, skInterfaceDecl,
-    skArrayDecl, skSetDecl, skEnumDecl, skFuncReferenceDecl, skFuncPointerDecl,
-    skSpecializedTypeDecl, skPointerDecl,
+    skArrayDecl, skSetDecl, skEnumDecl, skFuncPointerDecl,
+    skSpecializedTypeDecl, skPointerDecl, skPropertyDecl,
     skIf, skFor, skWhile, skRepeat, skWith, skTryFinally, skTryExcept,
     skBreak, skContinue, skExit,
     skBlock, skPack, skUses
@@ -33,10 +34,16 @@ type
   TTopazStatement = class
   private
     FEndPos: TTopazSourcePosition;
+    FHintDeprecated: TTopazSourceString;
+    FHintExperimental: TTopazSourceString;
+    FHintPlatform: TTopazSourceString;
+    FHintUnimplemented: TTopazSourceString;
     FStartPos: TTopazSourcePosition;
   protected
     FKind: TTopazStatementKind;
   public
+    constructor Create;
+
     procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
 
     procedure Accept(var AVisitor: ITopazStatementVisitor); virtual;
@@ -45,6 +52,11 @@ type
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property Kind: TTopazStatementKind read FKind;
+
+    property HintDeprecated: TTopazSourceString read FHintDeprecated write FHintDeprecated;
+    property HintExperimental: TTopazSourceString read FHintExperimental write FHintExperimental;
+    property HintUnimplemented: TTopazSourceString read FHintUnimplemented write FHintUnimplemented;
+    property HintPlatform: TTopazSourceString read FHintPlatform write FHintPlatform;
   end;
 
   ITopazExpressionVisitor = interface;
@@ -112,6 +124,16 @@ type
 implementation
 
 { TTopazStatement }
+
+constructor TTopazStatement.Create;
+begin
+  inherited Create;
+
+  FHintDeprecated := '';
+  FHintExperimental := '';
+  FHintPlatform := '';
+  FHintUnimplemented := '';
+end;
 
 procedure TTopazStatement.SetPos(const AStart, AEnd: TTopazSourcePosition);
 begin

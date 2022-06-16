@@ -1,0 +1,78 @@
+uses math, sysutils(q, f), fgl;  { komentarz }
+
+var a: integer;
+var a: auto = 9; // var a = 9;
+
+function a(b: string): string; external 'a.dll' delayed;
+
+const a = 67;
+const a: auto = 78 experimental ''; //!!!
+const a: string = 'test' deprecated 'Stare';
+
+var a: array = [32, 53, true];
+var a: array of integer;
+
+a[4, 5] // a[4][5]
+
+type r = 1..4; // #56..#267, 'a'..'z', 34.5..5.1, -1..1
+
+type xstring = class sealed
+
+end;
+
+type x = class(base)
+public
+  constructor StwórzTo;
+  begin
+    inherited Create;
+  end;
+
+  destructor Destroy;
+  begin
+
+  end;
+
+  procedure m1; abstract;
+
+  var fa: auto;
+
+  class operator +(b: auto): auto;
+  begin
+    result := self.fa + b.fa; //exit(9);
+  end;
+
+  property a: auto read fa write fa; default;
+end;
+
+type generic y<T> = class   // y<string>
+  function a: integer;
+  begin
+    exit(T);
+  end;
+end;
+
+var b: auto;
+
+var q: specialize y<auto> = y.Create;
+
+var q: x; // = nil
+q := x.Create;
+var z: x = x.Create;
+
+type x = (x, a, d);
+
+function x(q: auto; g: string): auto; async;
+begin
+  await sleep(5);
+end;
+
+function a: auto;
+begin
+
+end;
+
+operator :=(a, b: string): auto;
+begin
+  Result := ...;
+end;
+
