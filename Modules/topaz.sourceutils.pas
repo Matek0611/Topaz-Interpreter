@@ -70,12 +70,13 @@ type
       stkNil, stkTrue, stkFalse, stkAs,
       stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,  // class = record
       stkFunction, stkProcedure, stkConstructor, stkDestructor, stkEnumerator,
-      stkOperator, stkInterface, stkSpecialize, stkGeneric,
+      stkOperator, stkSpecialize, stkGeneric,
       stkProperty, stkRead, stkWrite,
       stkPrivate, stkProtected, stkPublic,
+      stkPlatform, stkUnimplemented, stkDeprecated, stkExperimental,
       stkUses,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith,
-      stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract,
+      stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal, stkSealed,
       stkEOF
     );
 
@@ -102,7 +103,7 @@ const
   TopazOverloadableOperators = [stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR,
     stkMod, stkPower, stkShl, stkShr, stkAssign, stkNot, stkNotEqual, stkEqual,
     stkLess, stkGreater, stkLessEqual, stkGreaterEqual, stkDifference, stkIn,
-    stkAnd, stkOr, stkXor];
+    stkAnd, stkOr, stkXor, stkEnumerator];
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
 

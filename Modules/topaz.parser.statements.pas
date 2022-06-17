@@ -98,9 +98,9 @@ type
     property IsGlobal: Boolean read FIsGlobal write FIsGlobal;
   end;
 
-  TTopazVarConstDeclStatements = specialize TTopazList<TTopazVarConstDeclStatement>;
-  TTopazFuncDeclStatements = specialize TTopazList<TTopazFuncDeclStatement>;
-  TTopazOperatorDeclStatements = specialize TTopazList<TTopazOperatorDeclStatement>;
+  TTopazVarConstDeclStatements = specialize TTopazObjectList<TTopazVarConstDeclStatement>;
+  TTopazFuncDeclStatements = specialize TTopazObjectList<TTopazFuncDeclStatement>;
+  TTopazOperatorDeclStatements = specialize TTopazObjectList<TTopazOperatorDeclStatement>;
 
   { TTopazPropertyDeclStatement }
 
@@ -123,22 +123,87 @@ type
     property Params: TTopazSourceTokenPairs read FParams write FParams;
   end;
 
-  TTopazPropertyDeclStatements = specialize TTopazList<TTopazPropertyDeclStatement>;
+  TTopazPropertyDeclStatements = specialize TTopazObjectList<TTopazPropertyDeclStatement>;
 
   { TTopazClassDeclStatement }
 
   TTopazClassDeclStatement = class(TTopazStatement)
   protected
     FName: TTopazSourceToken;
+    FIsSealed: Boolean;
+  public
     FParentClass: TTopazVarConstDeclStatement;
     FGenericTypes: TTopazSourceTokenList;
     FOperators: TTopazOperatorDeclStatements;
-    FConstructors: TTopazOperatorDeclStatements;
-    FDestructor: TTopazOperatorDeclStatement;
+    FConstructors: TTopazFuncDeclStatements;
+    FDestructor: TTopazFuncDeclStatement;
     FPrivateFields, FProtectedFields, FPublicFields: TTopazVarConstDeclStatements;
     FPrivateFuncs, FProtectedFuncs, FPublicFuncs: TTopazFuncDeclStatements;
     FProperties: TTopazPropertyDeclStatements;
   public
+    constructor Create(const AName: TTopazSourceToken;
+      const AParentClass: TTopazVarConstDeclStatement;
+      const AGenerics: TTopazSourceTokenList;
+      const AOperators: TTopazOperatorDeclStatements;
+      const AConstructors: TTopazFuncDeclStatements;
+      const ADestructor: TTopazFuncDeclStatement;
+      const APrivateFds, AProtectedFds, APublicFds: TTopazVarConstDeclStatements;
+      const APrivateFuncs, AProtectedFuncs, APublicFuncs: TTopazFuncDeclStatements;
+      const AProperties: TTopazPropertyDeclStatements);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property Name: TTopazSourceToken read FName write FName;
+    property IsSealed: Boolean read FIsSealed write FIsSealed;
+  end;
+
+  { TTopazSpecializedClassDeclStatement }
+
+  TTopazSpecializedClassDeclStatement = class(TTopazStatement)
+  protected
+    FName: TTopazSourceToken;
+    FNameSpec: TTopazSourceToken;
+    FGenericSpecs: TTopazSourceTokenList;
+  public
+    constructor Create(const AName, ANameSpec: TTopazSourceToken;
+      const AGenSpecs: TTopazSourceTokenList);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property Name: TTopazSourceToken read FName write FName;
+    property NameSpec: TTopazSourceToken read FNameSpec write FNameSpec;
+    property GenericSpecs: TTopazSourceTokenList read FGenericSpecs write FGenericSpecs;
+  end;
+
+  { TTopazBlockStatement }
+
+  TTopazBlockStatement = class(TTopazStatement)
+  protected
+    FStmts: TTopazStatements;
+  public
+    constructor Create(const AStmts: TTopazStatements);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property Statements: TTopazStatements read FStmts write FStmts;
+  end;
+
+  { TTopazPackStatement }
+
+  TTopazPackStatement = class(TTopazBlockStatement)
+  public
+    constructor Create(const AStmts: TTopazStatements);
+
+    function AsString: TTopazSourceString; override;
+  end;
+
+  { TTopazIfStatement }
+
+  TTopazIfStatement = class(TTopazStatement)
+  protected
 
   end;
 
@@ -214,6 +279,8 @@ constructor TTopazFuncDeclStatement.Create(const AName,
   const ABody: TTopazStatements; const ADirs: TTopazSourceTokenList);
 begin
   inherited Create;
+
+  FKind:= skFuncDecl;
 
   FName := AName;
   FReturns := AReturns;
@@ -367,6 +434,8 @@ constructor TTopazPropertyDeclStatement.Create(const AName, AType, ARead,
 begin
   inherited Create;
 
+  FKind := skPropertyDecl;
+
   FName := AName;
   FTyp := AType;
   FRead := ARead;
@@ -390,7 +459,7 @@ function TTopazPropertyDeclStatement.AsString: TTopazSourceString;
 var
   i: SizeInt;
 begin
-  Result := 'property ' + FName.Term;
+  Result := '<property ' + FName.Term;
 
   if Assigned(FParams) then begin
     Result += '[';
@@ -410,6 +479,165 @@ begin
     Result += 'read ' + FRead.Term;
   if not FWrite.IsDefault then
     Result += 'write ' + FWrite.Term;
+
+  Result += '>';
+end;
+
+{ TTopazClassDeclStatement }
+
+constructor TTopazClassDeclStatement.Create(const AName: TTopazSourceToken;
+  const AParentClass: TTopazVarConstDeclStatement;
+  const AGenerics: TTopazSourceTokenList;
+  const AOperators: TTopazOperatorDeclStatements;
+  const AConstructors: TTopazFuncDeclStatements;
+  const ADestructor: TTopazFuncDeclStatement; const APrivateFds, AProtectedFds,
+  APublicFds: TTopazVarConstDeclStatements; const APrivateFuncs,
+  AProtectedFuncs, APublicFuncs: TTopazFuncDeclStatements;
+  const AProperties: TTopazPropertyDeclStatements);
+begin
+  inherited Create;
+
+  FKind := skClassDecl;
+
+  FName := AName;
+  FParentClass := AParentClass;
+  FGenericTypes := AGenerics;
+  FOperators := AOperators;
+  FConstructors := AConstructors;
+  FDestructor := ADestructor;
+  FPrivateFields := APrivateFds;
+  FProtectedFields := AProtectedFds;
+  FPublicFields := APublicFds;
+  FPrivateFuncs := APrivateFuncs;
+  FProtectedFuncs := AProtectedFuncs;
+  FPublicFuncs := APublicFuncs;
+  FProperties := AProperties;
+  FIsSealed := false;
+
+  SetPos(AName.StartPos, AName.EndPos);
+end;
+
+destructor TTopazClassDeclStatement.Destroy;
+begin
+  if Assigned(FParentClass) then FParentClass.Free;
+  if Assigned(FGenericTypes) then FGenericTypes.Free;
+  if Assigned(FOperators) then FOperators.Free;
+  if Assigned(FConstructors) then FConstructors.Free;
+  if Assigned(FDestructor) then FDestructor.Free;
+  if Assigned(FPrivateFields) then FPrivateFields.Free;
+  if Assigned(FProtectedFields) then FProtectedFields.Free;
+  if Assigned(FPublicFields) then FPublicFields.Free;
+  if Assigned(FPrivateFuncs) then FPrivateFuncs.Free;
+  if Assigned(FProtectedFuncs) then FProtectedFuncs.Free;
+  if Assigned(FPublicFuncs) then FPublicFuncs.Free;
+  if Assigned(FProperties) then FProperties.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazClassDeclStatement.AsString: TTopazSourceString;
+begin
+  Result := '<';
+
+  if Assigned(FGenericTypes) and not FGenericTypes.Empty then
+    Result += 'generic ';
+
+  Result += 'class ';
+  if FIsSealed then Result += 'sealed ';
+  Result += '"' + FName.Term + '">';
+end;
+
+{ TTopazSpecializedClassDeclStatement }
+
+constructor TTopazSpecializedClassDeclStatement.Create(const AName,
+  ANameSpec: TTopazSourceToken; const AGenSpecs: TTopazSourceTokenList);
+begin
+  inherited Create;
+
+  FKind := skSpecializedClassDecl;
+
+  FName := AName;
+  FNameSpec := ANameSpec;
+  FGenericSpecs := AGenSpecs;
+
+  SetPos(FName.StartPos, FNameSpec.EndPos);
+end;
+
+destructor TTopazSpecializedClassDeclStatement.Destroy;
+begin
+  if Assigned(FGenericSpecs) then FGenericSpecs.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazSpecializedClassDeclStatement.AsString: TTopazSourceString;
+begin
+  Result := '<';
+
+  if Assigned(FGenericSpecs) and not FGenericSpecs.Empty then
+    Result += 'specialized ';
+
+  Result += 'class "' + FName.Term + '" based on class "' + FNameSpec.Term + '">';
+end;
+
+{ TTopazBlockStatement }
+
+constructor TTopazBlockStatement.Create(const AStmts: TTopazStatements);
+begin
+  inherited Create;
+
+  FKind := skBlock;
+
+  FStmts := AStmts;
+
+  if AStmts.Empty then
+    SetPos(Default(TTopazSourcePosition), Default(TTopazSourcePosition))
+  else
+    SetPos(AStmts.First.StartPos, AStmts.Last.EndPos);
+end;
+
+destructor TTopazBlockStatement.Destroy;
+begin
+  if Assigned(FStmts) then FStmts.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazBlockStatement.AsString: TTopazSourceString;
+var
+  i: SizeInt;
+begin
+  Result := 'begin' + LineEnding;
+
+  if Assigned(FStmts) then
+  for i := 0 to FStmts.Count-1 do begin
+    Result += FStmts[i].AsString + LineEnding;
+  end;
+
+  Result := 'end;';
+end;
+
+{ TTopazPackStatement }
+
+constructor TTopazPackStatement.Create(const AStmts: TTopazStatements);
+begin
+  inherited Create(AStmts);
+
+  FKind := skPack;
+end;
+
+function TTopazPackStatement.AsString: TTopazSourceString;
+var
+  i: SizeInt;
+begin
+  Result := '';
+
+  if Assigned(FStmts) then
+  for i := 0 to FStmts.Count-1 do begin
+    Result += FStmts[i].AsString;
+
+    if i < FStmts.Count-1 then Result += LineEnding;
+  end;
 end;
 
 end.

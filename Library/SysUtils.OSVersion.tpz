@@ -1,0 +1,61 @@
+{ OS Version }
+
+// Do NOT modify this module because some of its elements are hard-coded
+
+type TOSArchitecture = (arIntel, arARM);
+type TOSCPU = (x86, x64);
+type TOSPlatform = (pfWindows, pfMacOs, pfLinux, pfUnix, pfOther);
+type TOSCompilation = (cBuild, cMajor, cMinor, cServicePackMajor, cServicePackMinor);
+
+function GetArchitecture: TOSArchitecture; local;
+begin
+  Result := __Internals.__OS_Arch;
+end;
+
+function GetCPU: TOSCPU; local;
+begin
+  Result := __Internals.__OS_CPU;
+end;
+
+function GetPlatform: TOSPlatform; local;
+begin
+  Result := __Internals.__OS_Pfm;
+end;
+
+function GetName: String; local;
+begin
+  Result := __Internals.__OS_Name;
+end;
+
+function GetCompilation(APart: TOSCompilation): Integer; local;
+begin
+  case APart of
+    TOSCompilation.cBuild: Result := __Internals.__OS_Comp_Build;
+    TOSCompilation.cMajor: Result := __Internals.__OS_Comp_Major;
+    TOSCompilation.cMinor: Result := __Internals.__OS_Comp_Minor;
+    TOSCompilation.cServicePackMajor: Result := __Internals.__OS_Comp_SMajor;
+    TOSCompilation.cServicePackMinor: Result := __Internals.__OS_Comp_SMinor;
+  end;
+end;
+
+function GetDetails: String; local;
+begin
+  Result := __Internals.__OS_Details;
+end;
+
+property Architecture: TOSArchitecture read GetArchitecture;
+property CPU: TOSCPU read GetCPU;
+property Platform: TOSPlatform read GetPlatform;
+property Name: String read GetName;
+property Compilation[APart: TOSCompilation]: Integer read GetCompilation;
+property Details: String read GetDetails; platform;
+
+function IsX64: Boolean;
+begin
+  Result := CPU = TOSCPU.x64;
+end;
+
+function WindowsVersion: String; platform 'Only works on Windows.';
+begin
+  Result := __Internals.__OS_WinVer;
+end;

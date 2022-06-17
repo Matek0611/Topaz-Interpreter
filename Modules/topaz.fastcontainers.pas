@@ -126,7 +126,6 @@ type
     TTopazListCompare = function (const A, B: T): TValueSign of object;
   private
     FArray: TTopazListOfT;
-    FOnElementFree: TTopazListFreeElement;
     FSize: SizeInt;
 
     function GetData: Pointer;
@@ -137,6 +136,8 @@ type
       const AComparator: TTopazListCompare);
     procedure SortArray(var AArray: TTopazListOfT; ALeft, ARight: SizeInt;
       const AComparator: TTopazListCompare);
+  protected
+    FOnElementFree: TTopazListFreeElement;
   public
     constructor Create(const AElementFree: TTopazListFreeElement = nil);
     destructor Destroy; override;
@@ -160,6 +161,17 @@ type
     property Size: SizeInt read FSize;
     property Count: SizeInt read FSize;
     property OnElementFree: TTopazListFreeElement read FOnElementFree write FOnElementFree;
+  end;
+
+  { TTopazObjectList }
+
+  generic TTopazObjectList<T: class> = class(specialize TTopazList<T>)
+  private
+    procedure ElementFree(var AElement: T);
+  public
+    constructor Create;
+
+    //property OnElementFree: TTopazListFreeElement read FOnElementFree;
   end;
 
 implementation
@@ -805,6 +817,18 @@ begin
   Result := Last;
 
   if not Empty then Remove(Last, false);
+end;
+
+{ TTopazObjectList }
+
+procedure TTopazObjectList.ElementFree(var AElement: T);
+begin
+  AElement.Free;
+end;
+
+constructor TTopazObjectList.Create;
+begin
+  inherited Create(@ElementFree);
 end;
 
 initialization

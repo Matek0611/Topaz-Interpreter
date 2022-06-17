@@ -21,9 +21,9 @@ type
 
   TTopazStatementKind = (
     skExpression,
-    skVarConstDecl, skFuncDecl, skOperatorDecl, skClassDecl, skInterfaceDecl,
-    skArrayDecl, skSetDecl, skEnumDecl, skFuncPointerDecl,
-    skSpecializedTypeDecl, skPointerDecl, skPropertyDecl,
+    skVarConstDecl, skFuncDecl, skOperatorDecl, skPropertyDecl, skClassDecl,
+    skSpecializedClassDecl,
+    //skArrayDecl, skSetDecl, skEnumDecl, skFuncPointerDecl, skPointerDecl,
     skIf, skFor, skWhile, skRepeat, skWith, skTryFinally, skTryExcept,
     skBreak, skContinue, skExit,
     skBlock, skPack, skUses
@@ -38,6 +38,7 @@ type
     FHintExperimental: TTopazSourceString;
     FHintPlatform: TTopazSourceString;
     FHintUnimplemented: TTopazSourceString;
+    FIsLocal: Boolean;
     FStartPos: TTopazSourcePosition;
   protected
     FKind: TTopazStatementKind;
@@ -57,6 +58,7 @@ type
     property HintExperimental: TTopazSourceString read FHintExperimental write FHintExperimental;
     property HintUnimplemented: TTopazSourceString read FHintUnimplemented write FHintUnimplemented;
     property HintPlatform: TTopazSourceString read FHintPlatform write FHintPlatform;
+    property IsLocal: Boolean read FIsLocal write FIsLocal;
   end;
 
   ITopazExpressionVisitor = interface;
@@ -94,32 +96,17 @@ type
   { ITopazStatementVisitor }
 
   ITopazStatementVisitor = interface
-    procedure Visit(const AStmt: Pointer; const AKind: TTopazStatementKind);
+    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind);
   end;
 
   { ITopazExpressionVisitor }
 
   ITopazExpressionVisitor = interface
-    function Visit(const AExpr: Pointer; const AKind: TTopazExpressionKind): Pointer;
+    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind): Pointer;
   end;
 
-  { TTopazStatements }
-
-  TTopazStatements = class(specialize TTopazList<TTopazStatement>)
-  private
-    procedure StmtFree(var AElement: TTopazStatement);
-  public
-    constructor Create;
-  end;
-
-  { TTopazExpressions }
-
-  TTopazExpressions = class(specialize TTopazList<TTopazExpression>)
-  private
-    procedure ExprFree(var AElement: TTopazExpression);
-  public
-    constructor Create;
-  end;
+  TTopazStatements = specialize TTopazObjectList<TTopazStatement>;
+  TTopazExpressions = specialize TTopazObjectList<TTopazExpression>;
 
 implementation
 
@@ -133,6 +120,8 @@ begin
   FHintExperimental := '';
   FHintPlatform := '';
   FHintUnimplemented := '';
+
+  FIsLocal := false;
 end;
 
 procedure TTopazStatement.SetPos(const AStart, AEnd: TTopazSourcePosition);
@@ -158,30 +147,6 @@ function TTopazExpression.Accept(var AVisitor: ITopazExpressionVisitor
   ): Pointer;
 begin
   Result := AVisitor.Visit(self, FKind);
-end;
-
-{ TTopazStatements }
-
-procedure TTopazStatements.StmtFree(var AElement: TTopazStatement);
-begin
-  AElement.Free;
-end;
-
-constructor TTopazStatements.Create;
-begin
-  inherited Create(@StmtFree);
-end;
-
-{ TTopazExpressions }
-
-procedure TTopazExpressions.ExprFree(var AElement: TTopazExpression);
-begin
-  AElement.Free;
-end;
-
-constructor TTopazExpressions.Create;
-begin
-  inherited Create(@ExprFree);
 end;
 
 end.

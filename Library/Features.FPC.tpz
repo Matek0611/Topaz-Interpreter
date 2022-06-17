@@ -1,5 +1,7 @@
 { FPC-like Global Types and Constants }
 
+uses SysUtils.OSVersion;
+
 const CP_ACP = 0;
 const CP_OEMCP = 1; 
 const CP_UTF16 = 1200;  
@@ -10,6 +12,8 @@ const CP_ASCII = 20127;
 const CP_NONE = $FFFF; 
 
 type UntypedPointer = Pointer;
+type UnicodeString = WideString;
+type UnicodeChar = WideChar;
 
 type DWord = LongWord;
 type Cardinal = LongWord;
@@ -21,23 +25,21 @@ type Real = Double;
 type ValReal = Double;
 type Extended = Double;
 
-{$ifdef CPU64}
-  type SizeInt = Int64;
-  type SizeUInt = QWord;
-  type PtrInt = Int64;
-  type PtrUInt = QWord;
-  type ValSInt = Int64;
-  type ValUInt = QWord;
-{$endif}
-
-{$ifdef CPU32}
-  type SizeInt = Longint;
-  type SizeUInt = DWord;
-  type PtrInt = Longint;
-  type PtrUInt = DWord;
-  type ValSInt = Longint;
-  type ValUInt = Cardinal;
-{$endif CPU32}
+if SysUtils.OSVersion.IsX64 then begin
+  type SizeInt = Int64; public;
+  type SizeUInt = QWord; public;
+  type PtrInt = Int64; public;
+  type PtrUInt = QWord; public;
+  type ValSInt = Int64; public;
+  type ValUInt = QWord; public;
+end else begin
+  type SizeInt = Longint; public;
+  type SizeUInt = DWord; public;
+  type PtrInt = Longint; public;
+  type PtrUInt = DWord; public;
+  type ValSInt = Longint; public;
+  type ValUInt = Cardinal; public;
+end;
 
 type CodePointer = Pointer;
 type CodePtrInt = PtrInt;
@@ -113,16 +115,17 @@ type PAnsiString = ^AnsiString;
 
 type TTextLineBreakStyle = (tlbsLF, tlbsCRLF, tlbsCR);
 
-type TProcedure = procedure; 
-type TAnonymousProcedure = reference to procedure; 
+type TProcedure = procedure;
+type TFunction = function;
 
-{$ifdef CPU64}
-  type THandle = QWord;
-  type ULONG_PTR = QWord;
-{$else CPU64}
-  type THandle = DWord;
-  type ULONG_PTR = DWord;
-{$endif CPU64}
+if SysUtils.OSVersion.IsX64 then begin
+  type THandle = QWord; public;
+  type ULONG_PTR = QWord; public;
+end else begin
+  type THandle = DWord; public;
+  type ULONG_PTR = DWord; public;
+end;
+
 type TThreadID = THandle;
 type SIZE_T = ULONG_PTR; 
 
