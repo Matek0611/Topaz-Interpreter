@@ -5,12 +5,14 @@ unit Topaz.Interpreter;
 interface
 
 uses
-  Classes, SysUtils;
+  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers;
 
 type
 
-  TTopazClassInstance = class;
+  TTopazInterpreter = class;
+
   TTopazCallable = class;
+  TTopazClassInstance = class;
                                                    // może jednak integer, pointer itp.?
   TTopazObjectKind = (okNil, okInstance, okCallable);
 
@@ -66,16 +68,59 @@ type
     property Callable: TTopazCallable read FCallable;
   end;
 
+  TTopazObjects = specialize TTopazObjectList<TTopazObject>;
+
+  TTopazClass = class;
+
+  TTopazCallableKind = (ckFunction, ckClass);
+
+  { TTopazCallable }
+
+  TTopazCallable = class
+  protected
+    FKind: TTopazCallableKind;
+  public
+    constructor Create(const AKind: TTopazCallableKind = ckFunction);
+
+    function AsString: TTopazSourceString; virtual; abstract;
+    function Name: TTopazSourceString; virtual; abstract;
+    function ObligatoryParamsCount: SizeInt; virtual; abstract;
+    function ParamsCount: SizeInt; virtual; abstract;
+
+    function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract;
+    function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects): TTopazObject; virtual; abstract;
+
+    property Kind: TTopazCallableKind read FKind;
+  end;
+
+  { TTopazFunctionMap }
+
+  TTopazFunctionMap = class(specialize TTopazDictionary<TTopazSourceString, TTopazCallable>)
+  private
+    procedure NodeFree(var ANode: TSpecializedTopazDictionaryNode);
+  public
+    constructor Create;
+  end;
+
+  { TTopazClass }
+
+  TTopazClass = class(TTopazCallable)
+  protected
+    FName: TTopazSourceString;
+    FParent: TTopazClass;
+  public
+
+  end;
+
   { TTopazClassInstance }
 
   TTopazClassInstance = class
 
   end;
 
-  { TTopazCallable }
+  { TTopazInterpreter }
 
-  TTopazCallable = class
-  private
+  TTopazInterpreter = class
 
   end;
 
@@ -309,6 +354,28 @@ begin
   if not IsInstance then exit(TTopazObject.Create);
 
 
+end;
+
+{ TTopazCallable }
+
+constructor TTopazCallable.Create(const AKind: TTopazCallableKind);
+begin
+  inherited Create;
+
+  FKind := AKind;
+end;
+
+{ TTopazFunctionMap }
+
+procedure TTopazFunctionMap.NodeFree(var ANode: TSpecializedTopazDictionaryNode
+  );
+begin
+  ANode.Element.Value.Free;
+end;
+
+constructor TTopazFunctionMap.Create;
+begin
+  inherited Create(@NodeFree);
 end;
 
 initialization
