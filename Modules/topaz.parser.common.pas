@@ -13,6 +13,8 @@ type
   TTopazSourceTokenList = specialize TTopazList<TTopazSourceToken>;
   TTopazSourceTokenPairs = specialize TTopazList<TTopazSourceTokenPair>;
   TTopazBoolList = specialize TTopazList<Boolean>;
+  TTopazSourceStrings = specialize TTopazList<TTopazSourceString>;
+  TTopazSourceStringArray = array of TTopazSourceString;
 
   TTopazStatement = class;
   TTopazExpression = class;

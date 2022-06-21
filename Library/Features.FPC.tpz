@@ -1,6 +1,6 @@
 { FPC-like Global Types and Constants }
 
-uses SysUtils.OSVersion;
+uses SysUtils.OSVersion(IsX64), __Internals(__func);
 
 const CP_ACP = 0;
 const CP_OEMCP = 1; 
@@ -25,7 +25,7 @@ type Real = Double;
 type ValReal = Double;
 type Extended = Double;
 
-if SysUtils.OSVersion.IsX64 then begin
+if IsX64 then begin
   type SizeInt = Int64; public;
   type SizeUInt = QWord; public;
   type PtrInt = Int64; public;
@@ -115,10 +115,10 @@ type PAnsiString = ^AnsiString;
 
 type TTextLineBreakStyle = (tlbsLF, tlbsCRLF, tlbsCR);
 
-type TProcedure = procedure;
-type TFunction = function;
+type TProcedure = __func;
+type TFunction = __func;
 
-if SysUtils.OSVersion.IsX64 then begin
+if IsX64 then begin
   type THandle = QWord; public;
   type ULONG_PTR = QWord; public;
 end else begin

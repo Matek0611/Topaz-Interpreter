@@ -100,6 +100,7 @@ type
     procedure Remove(const AKey: K);
     procedure ItRemove(const AIterator: TSpecializedTopazDictionaryIterator); inline;
     function Find(const AKey: K): TSpecializedTopazDictionaryIterator;
+    function FindOnly(const AKey: K; out AValue: V): Boolean;
     function ItStart: TIterator; inline;
     function ItEnd: TIterator; inline;
     function Empty: Boolean; inline;
@@ -191,18 +192,12 @@ end;
 
 class operator TTopazPairElement.<(a, b: TTopazPairElement): Boolean;
 begin
-  if a.Key = b.Key then
-    Result := a.Value < b.Value
-  else
-    Result := a.Key < b.Key;
+  Result := a.Key < b.Key;
 end;
 
 class operator TTopazPairElement.>(a, b: TTopazPairElement): Boolean;
 begin
-  if a.Key = b.Key then
-    Result := a.Value > b.Value
-  else
-    Result := a.Key > b.Key;
+  Result := a.Key > b.Key;
 end;
 
 { TTopazDictionaryNode }
@@ -552,6 +547,16 @@ begin
     Result := TSpecializedTopazDictionaryIterator.Create(FTail)
   else
     Result := TSpecializedTopazDictionaryIterator.Create(n);
+end;
+
+function TTopazDictionary.FindOnly(const AKey: K; out AValue: V): Boolean;
+var
+  n: TSpecializedTopazDictionaryNode;
+begin
+  n := FindBottom(AKey);
+  Result := Assigned(n);
+
+  if Result then AValue := n.FElement.Value;
 end;
 
 function TTopazDictionary.ItStart: TIterator;
