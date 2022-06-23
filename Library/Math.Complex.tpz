@@ -1,0 +1,89 @@
+{ Complex Numbers }
+
+uses Math(sqrt, arctan2);
+
+type TComplex = class
+  private
+    var FA, FB: Double;
+
+    function GetRe: Double;
+    begin
+      Result := FA;
+    end;
+
+    function GetIm: Double;
+    begin
+      Result := FB;
+    end;
+
+    procedure SetRe(AValue: Double);
+    begin
+      if FA = AValue then exit;
+      FA := AValue;
+    end;
+
+    procedure SetIm(AValue: Double);
+    begin
+      if FB = AValue then exit;
+      FB := AValue;
+    end;
+  public
+    constructor Create(a, b: Double);
+    begin
+      FA := a;
+      FB := b;
+    end;
+
+    property Re: Double read GetRe write SetRe;
+    property Im: Double read GetIm write SetIm;
+
+    function ToString: string;
+    begin
+      Result := FA.ToString + ' ' + FB.ToString + 'i';
+    end;
+
+    function Abs: Double;
+    begin
+      Result := sqrt(FA*FA + FB*FB);
+    end;
+
+    function Arg: Double;
+    begin
+      Result := arctan2(FB, FA);
+    end;
+
+    class operator := : string;
+    begin
+      Result := ToString;
+    end;
+
+    class operator := : auto;
+    begin
+      Result := ToString;
+    end;
+
+    class operator +(z: TComplex): TComplex;
+    begin
+      Result := TComplex.Create(FA + z.FA, FB + z.FB);
+    end;
+
+    class operator -(z: TComplex): TComplex;
+    begin
+      Result := TComplex.Create(FA - z.FA, FB - z.FB);
+    end;
+
+    class operator + : TComplex;
+    begin
+      Result := TComplex.Create(FA, FB);
+    end;
+
+    class operator - : TComplex;
+    begin
+      Result := TComplex.Create(-FA, -FB);
+    end;
+
+    class operator *(z: TComplex): TComplex;
+    begin
+      Result := TComplex.Create(FA * z.FA, FB * z.FB);
+    end;
+end;

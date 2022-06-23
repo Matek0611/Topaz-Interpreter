@@ -9,7 +9,9 @@ const CP_UTF16BE = 1201;
 const CP_UTF7 = 65000; 
 const CP_UTF8 = 65001; 
 const CP_ASCII = 20127; 
-const CP_NONE = $FFFF; 
+const CP_NONE = $FFFF;
+
+type Variant = Auto;
 
 type UntypedPointer = Pointer;
 type UnicodeString = WideString;

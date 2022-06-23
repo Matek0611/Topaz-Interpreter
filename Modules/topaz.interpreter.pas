@@ -85,9 +85,10 @@ type
   ITopazCallable = interface
     function AsString: TTopazSourceString;
     function Name: TTopazSourceString;
-    function Degree: SizeInt;
     function ParamsCount: SizeInt;
+    function RequiredParamsCount: SizeInt;
     function ParamsTypes: TTopazSourceStringArray;
+    function ParamsCompatibile(const AParams: TTopazSourceStringArray): Boolean;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
     function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects): TTopazObject;
@@ -103,9 +104,10 @@ type
 
     function AsString: TTopazSourceString; virtual; abstract;
     function Name: TTopazSourceString; virtual; abstract;
-    function Degree: SizeInt; virtual; abstract;
     function ParamsCount: SizeInt; virtual; abstract;
+    function RequiredParamsCount: SizeInt; virtual; abstract;
     function ParamsTypes: TTopazSourceStringArray; virtual; abstract;
+    function ParamsCompatibile(const AParams: TTopazSourceStringArray): Boolean;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract;
     function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects): TTopazObject; virtual; abstract;
@@ -165,12 +167,13 @@ type
     TTopazClasses = specialize TTopazObjectList<TTopazClass>;
   protected
     FNative: Boolean;
+    FSealed: Boolean;
     FName: TTopazSourceString;
     FAncestor: TTopazClass;
     FGenerics: TTopazClasses;
     FOperators: TTopazFunctionListMap;
     FProperties: TTopazProperties;
-    FConstructors: TTopazFunctionMap;
+    FConstructors: TTopazCallables;
     FDestructor: TTopazCallable;
     FPrivateFuncs, FProtectedFuncs, FPublicFuncs: TTopazFunctionListMap;
   public
@@ -182,8 +185,8 @@ type
 
     function AsString: TTopazSourceString; override;
     function Name: TTopazSourceString; override;
-    function Degree: SizeInt; override;
     function ParamsCount: SizeInt; override;
+    function RequiredParamsCount: SizeInt; override;
     function ParamsTypes: TTopazSourceStringArray; override;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
@@ -197,13 +200,14 @@ type
     function FindFunction(const AName: TTopazSourceString; const AParams: TTopazSourceStringArray;
       const ALevel: TTopazVisibilityLevel = vlPublic): TTopazCallable;
 
-    property Native: Boolean read FNative write FNative;
+    property IsNative: Boolean read FNative write FNative;
+    property IsSealed: Boolean read FSealed write FSealed;
     property ClassName: TTopazSourceString read FName write FName;
     property Ancestor: TTopazClass read FAncestor write FAncestor;
     property Generics: TTopazClasses read FGenerics;
     property Operators: TTopazFunctionListMap read FOperators;
     property Properties: TTopazProperties read FProperties;
-    property Constructors: TTopazFunctionMap read FConstructors;
+    property Constructors: TTopazCallables read FConstructors;
     property &Destructor: TTopazCallable read FDestructor write FDestructor;
     property PrivateFuncs: TTopazFunctionListMap read FPrivateFuncs;
     property ProtectedFuncs: TTopazFunctionListMap read FProtectedFuncs;
@@ -490,6 +494,21 @@ begin
   FKind := AKind;
 end;
 
+function TTopazCallable.ParamsCompatibile(
+  const AParams: TTopazSourceStringArray): Boolean;
+var
+  p: TTopazSourceStringArray;
+  i: SizeInt;
+begin
+  p := ParamsTypes;
+  Result := true;
+
+  if (Length(p) = Length(AParams)) or ((Length(AParams) < Length(p)) and (RequiredParamsCount = Length(AParams))) then begin
+    for i := 0 to Length(AParams)-1 do
+      if (p[i] <> AParams[i]) and not ((p[i] = 'AUTO') or (AParams[i] = 'AUTO')) then exit(false);
+  end else Result := false;
+end;
+
 { TTopazProperty }
 
 constructor TTopazProperty.Create(const AName: TTopazSourceString;
@@ -576,9 +595,10 @@ begin
   FName := AName;
   FAncestor := AAncestor;
   FNative := ANative;
+  FSealed := false;
 
   FGenerics := TTopazClasses.Create;
-  FConstructors := TTopazFunctionMap.Create;
+  FConstructors := TTopazCallables.Create;
   FOperators := TTopazFunctionListMap.Create;
   FProperties := TTopazProperties.Create;
   FPrivateFuncs := TTopazFunctionListMap.Create;
@@ -627,12 +647,7 @@ end;
 
 function TTopazClass.Name: TTopazSourceString;
 begin
-  Result := FName;
-end;
-
-function TTopazClass.Degree: SizeInt;
-begin
-  Result := 1;
+  Result := UpperCase(FName);
 end;
 
 function TTopazClass.ParamsCount: SizeInt;
@@ -640,9 +655,15 @@ begin
   Result := 1;
 end;
 
+function TTopazClass.RequiredParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
 function TTopazClass.ParamsTypes: TTopazSourceStringArray;
 begin
-  SetLength(Result, 0);
+  SetLength(Result, 1);
+  Result[0] := 'AUTO';
 end;
 
 function TTopazClass.BindSelf(const AInstance: TTopazClassInstance
@@ -677,21 +698,92 @@ end;
 
 function TTopazClass.FindConstructor(const AParams: TTopazSourceStringArray
   ): TTopazCallable;
+var
+  p: TTopazClass;
+  i: SizeInt;
 begin
+  Result := nil;
+  p := self;
 
+  repeat
+    if p.FConstructors.Count > 0 then begin
+      for i := 0 to p.FConstructors.Count-1 do
+        if p.FConstructors[i].ParamsCompatibile(AParams) then
+          exit(p.FConstructors[i]);
+
+      break;
+    end;
+
+    if Assigned(p.FAncestor) then
+      p := p.FAncestor
+    else
+      p := nil;
+  until not Assigned(p);
 end;
 
 function TTopazClass.FindOperator(const AKind: TTopazSourceString;
   const AParams: TTopazSourceStringArray): TTopazCallable;
+var
+  i: SizeInt;
+  funcs: TTopazCallables;
+  p: TTopazClass;
 begin
+  Result := nil;
+  p := self;
 
+  repeat
+    if p.FOperators.FindOnly(AKind, funcs) then
+      for i := funcs.Count-1 downto 0 do begin
+        if funcs[i].ParamsCompatibile(AParams) then exit(funcs[i]);
+      end;
+
+    if Assigned(p.FAncestor) then
+      p := p.FAncestor
+    else
+      p := nil;
+  until not Assigned(p);
 end;
 
 function TTopazClass.FindFunction(const AName: TTopazSourceString;
   const AParams: TTopazSourceStringArray; const ALevel: TTopazVisibilityLevel
   ): TTopazCallable;
+var
+  x: array of TTopazFunctionListMap;
+  funcs: TTopazCallables;
+  xi, i: SizeInt;
+  p: TTopazClass;
+  lvl: TTopazVisibilityLevel;
 begin
+  Result := nil;
+  p := self;
+  lvl := ALevel;
 
+  repeat
+    SetLength(x, 1);
+    x[0] := p.FPublicFuncs;
+    if lvl in [vlPrivate, vlProtected] then begin
+      SetLength(x, Length(x)+1);
+      x[High(x)] := p.FProtectedFuncs;
+    end;
+    if lvl = vlPrivate then begin
+      SetLength(x, Length(x)+1);
+      x[High(x)] := p.FPrivateFuncs;
+      lvl := vlProtected; // prywatne metody dostępne są tylko dla danej klasy
+    end;
+
+    for xi := Low(x) to High(x) do begin
+      if x[xi].FindOnly(AName, funcs) then begin
+        for i := funcs.Count-1 downto 0 do begin // od ostatnich do najstarszych
+          if funcs[i].ParamsCompatibile(AParams) then exit(funcs[i]);
+        end;
+      end;
+    end;
+
+    if Assigned(p.FAncestor) then
+      p := p.FAncestor
+    else
+      p := nil;
+  until not Assigned(p);
 end;
 
 { TTopazClassInstance }
@@ -706,7 +798,7 @@ end;
 destructor TTopazClassInstance.Destroy;
 var
   p: TTopazClass;
-  c: TTopazCallable; // ?
+  c: TTopazCallable; // chyba niech zostanie klasa a nie interfejs
 begin
   p := FClassType;
 
