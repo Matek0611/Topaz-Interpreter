@@ -44,7 +44,7 @@ type TComplex = class
 
     function Abs: Double;
     begin
-      Result := sqrt(FA*FA + FB*FB);
+      Result := sqrt(FA ** 2 + FB ** 2);
     end;
 
     function Arg: Double;
@@ -52,14 +52,19 @@ type TComplex = class
       Result := arctan2(FB, FA);
     end;
 
+    function Conj: TComplex;
+    begin
+      Result := TComplex.Create(FA, -FB);
+    end;
+
     class operator := : string;
     begin
       Result := ToString;
     end;
 
-    class operator := : auto;
+    class operator :=(d: Double) : TComplex;
     begin
-      Result := ToString;
+      Result := TComplex.Create(d, 0);
     end;
 
     class operator +(z: TComplex): TComplex;
@@ -84,6 +89,22 @@ type TComplex = class
 
     class operator *(z: TComplex): TComplex;
     begin
-      Result := TComplex.Create(FA * z.FA, FB * z.FB);
+      Result := TComplex.Create(FA * z.FA - FB * z.FB, FB * z.FA + FA * z.FB);
     end;
-end;
+
+    class operator /(z: TComplex): TComplex;
+    begin
+      const cd = z.FA ** 2 + z.FB ** 2;
+      Result := TComplex.Create((FA * z.FA + FB * z.FB) / cd, (FB * z.FA - FA * z.FB) / cd);
+    end;
+
+    class operator div(z: TComplex): TComplex;
+    begin
+      const r = self / z;
+      Result := TComplex.Create(Trunc(r.FA), Trunc(r.FB));
+    end;
+end; experimental;
+
+const ct_i = TComplex.Create(0, 1);
+const ct_0 = TComplex.Create(0, 0);
+

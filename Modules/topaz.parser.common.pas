@@ -16,6 +16,14 @@ type
   TTopazSourceStrings = specialize TTopazList<TTopazSourceString>;
   TTopazSourceStringArray = array of TTopazSourceString;
 
+  TTopazHintDirectiveKind = (hdDeprecated, hdExperimental, hdPlatform, hdUnimplemented);
+  TTopazHintDirectives = array[TTopazHintDirectiveKind] of TTopazSourceString;
+
+const
+  DefTopazHintDirectives: TTopazHintDirectives = ('', '', '', '');
+
+type
+
   TTopazStatement = class;
   TTopazExpression = class;
 

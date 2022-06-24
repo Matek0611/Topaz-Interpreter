@@ -25,6 +25,7 @@ type
     FInstance: TTopazClassInstance;
     FCallable: TTopazCallable;
     FFreeInternals: Boolean;
+    FRefCount: SizeUInt;
   protected class var
     FNil: TTopazObject;
   public
@@ -40,6 +41,9 @@ type
     function IsCallable: Boolean; inline;
 
     function Clone: TTopazObject; virtual;
+
+    procedure AddRef;
+    procedure DecRef;
 
     function OpPlus: TTopazObject;
     function OpMinus: TTopazObject;
@@ -70,6 +74,7 @@ type
     property Kind: TTopazObjectKind read FKind;
     property Instance: TTopazClassInstance read FInstance;
     property Callable: TTopazCallable read FCallable;
+    property RefCount: SizeUInt read FRefCount;
   end;
 
   TTopazObjects = specialize TTopazObjectList<TTopazObject>;
@@ -100,6 +105,8 @@ type
   protected
     FKind: TTopazCallableKind;
   public
+    HintDirectives: TTopazHintDirectives;
+
     constructor Create(const AKind: TTopazCallableKind = ckFunction);
 
     function AsString: TTopazSourceString; virtual; abstract;
@@ -125,6 +132,7 @@ type
     Kind: TTopazClass;
     Getter, Setter: TTopazCallable;
     IsDefault: Boolean;
+    HintDirectives: TTopazHintDirectives;
   public
     constructor Create(const AName: TTopazSourceString; const AKind: TTopazClass;
       const AGetter, ASetter: TTopazCallable; const ADef: Boolean = false);
@@ -140,6 +148,34 @@ type
     constructor Create;
 
     function FindDefault: TTopazProperty;
+  end;
+
+  { TTopazVariable }
+
+  TTopazVariable = class
+  private
+    FName: TTopazSourceString;
+    FIsConst: Boolean;
+    FValue: TTopazObject;
+  public
+    HintDirectives: TTopazHintDirectives;
+
+    constructor Create(const AName: TTopazSourceString;
+      const AValue: TTopazObject = nil; const AConst: Boolean = false);
+    destructor Destroy; override;
+
+    property Name: TTopazSourceString read FName write FName;
+    property Value: TTopazObject read FValue write FValue;
+    property IsConst: Boolean read FIsConst write FIsConst;
+  end;
+
+  { TTopazVariableMap }
+
+  TTopazVariableMap = class(specialize TTopazDictionary<TTopazSourceString, TTopazVariable>)
+  private
+    procedure NodeFree(var ANode: TSpecializedTopazDictionaryNode); inline;
+  public
+    constructor Create;
   end;
 
   { TTopazFunctionMap }
@@ -221,14 +257,14 @@ type
   TTopazClassInstance = class
   protected
     FClassType: TTopazClass;
+    FFields: TTopazVariableMap;
   public
     constructor Create(const AType: TTopazClass);
     destructor Destroy; override;
 
     function GetPart(const AName: TTopazSourceString; const AParams: TTopazSourceStringArray;
       const ALevel: TTopazVisibilityLevel = vlPublic): TTopazObject;
-    procedure SetPart(const AName: TTopazSourceString; const AObject: TTopazObject;
-      const AParams: TTopazSourceStringArray; const ALevel: TTopazVisibilityLevel = vlPublic);
+    procedure SetPart(const AName: TTopazSourceString; const AObject: TTopazObject);
   end;
 
   { TTopazInterpreter }
@@ -273,6 +309,7 @@ begin
   FCallable := ACallable;
   FInstance := nil;
   FFreeInternals := true;
+  FRefCount := 0;
 end;
 
 destructor TTopazObject.Destroy;
@@ -308,6 +345,17 @@ begin
   Result.FInstance := FInstance;
   Result.FCallable := FCallable;
   Result.FFreeInternals := false;
+end;
+
+procedure TTopazObject.AddRef;
+begin
+  FRefCount += 1;
+end;
+
+procedure TTopazObject.DecRef;
+begin
+  if FRefCount <= 0 then Free
+  else FRefCount -= 1;
 end;
 
 function TTopazObject.OpPlus: TTopazObject;
@@ -492,6 +540,7 @@ begin
   inherited Create;
 
   FKind := AKind;
+  HintDirectives := DefTopazHintDirectives;
 end;
 
 function TTopazCallable.ParamsCompatibile(
@@ -522,6 +571,7 @@ begin
   Getter := AGetter;
   Setter := ASetter;
   IsDefault := ADef;
+  HintDirectives := DefTopazHintDirectives;
 end;
 
 destructor TTopazProperty.Destroy;
@@ -557,6 +607,38 @@ begin
 
     it.Inc;
   end;
+end;
+
+{ TTopazVariable }
+
+constructor TTopazVariable.Create(const AName: TTopazSourceString;
+  const AValue: TTopazObject; const AConst: Boolean);
+begin
+  inherited Create;
+
+  FName := AName;
+  FValue := AValue;
+  FIsConst := AConst;
+end;
+
+destructor TTopazVariable.Destroy;
+begin
+  if Assigned(FValue) then FValue.Free;
+
+  inherited Destroy;
+end;
+
+{ TTopazVariableMap }
+
+procedure TTopazVariableMap.NodeFree(var ANode: TSpecializedTopazDictionaryNode
+  );
+begin
+  ANode.Element.Value.Free;
+end;
+
+constructor TTopazVariableMap.Create;
+begin
+  inherited Create(@NodeFree);
 end;
 
 { TTopazFunctionMap }
@@ -793,6 +875,7 @@ begin
   inherited Create;
 
   FClassType := AType;
+  FFields := TTopazVariableMap.Create;
 end;
 
 destructor TTopazClassInstance.Destroy;
@@ -814,21 +897,42 @@ begin
       p := nil;
   until not Assigned(p);
 
+  FFields.Free;
+
   inherited Destroy;
 end;
 
 function TTopazClassInstance.GetPart(const AName: TTopazSourceString;
   const AParams: TTopazSourceStringArray; const ALevel: TTopazVisibilityLevel
   ): TTopazObject;
+var
+  prop: TTopazProperty;
+  func: TTopazCallable;
+  field: TTopazVariable;
 begin
+  prop := FClassType.FindProperty(AName);
+  if Assigned(prop) then
+    exit(TTopazObject.Create(prop.Getter.BindSelf(self)));
 
+  if FFields.FindOnly(AName, field) then
+    exit(field.Value);
+
+  func := FClassType.FindFunction(AName, AParams, ALevel);
+  if Assigned(func) then
+    exit(TTopazObject.Create(func.BindSelf(self)));
+
+  Result := TTopazObject.Create;
 end;
 
 procedure TTopazClassInstance.SetPart(const AName: TTopazSourceString;
-  const AObject: TTopazObject; const AParams: TTopazSourceStringArray;
-  const ALevel: TTopazVisibilityLevel);
+  const AObject: TTopazObject);
+var
+  field: TTopazVariable;
 begin
-
+  if FFields.FindOnly(AName, field) then begin
+    if Assigned(field.Value) and (field.Value <> AObject) then field.Value.DecRef;
+    field.Value := AObject;
+  end;
 end;
 
 initialization

@@ -1,6 +1,6 @@
 { FPC-like Global Types and Constants }
 
-uses SysUtils.OSVersion(IsX64), __Internals(__func);
+uses SysUtils.OSVersion(IsX64), __Internals(__func, __variant);
 
 const CP_ACP = 0;
 const CP_OEMCP = 1; 
@@ -11,7 +11,7 @@ const CP_UTF8 = 65001;
 const CP_ASCII = 20127; 
 const CP_NONE = $FFFF;
 
-type Variant = Auto;
+type Variant = __variant;
 
 type UntypedPointer = Pointer;
 type UnicodeString = WideString;
