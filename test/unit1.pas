@@ -5,7 +5,8 @@ unit Unit1;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, math, fgl;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, math, fgl,
+  typinfo;
 
 type
 
@@ -49,9 +50,12 @@ begin
 end;
 
 procedure TForm1.Button1Click(Sender: TObject);
+var
+  p: PChar = 'x';
 begin
-  ShowMessage(l['test'].ToString);
-  l.Remove('test');
+  //ShowMessage(l['test'].ToString);
+  //l.Remove('test');
+  ShowMessage(PtrUInt(p).ToHexString);
 end;
 
 end.

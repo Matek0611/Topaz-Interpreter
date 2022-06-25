@@ -103,7 +103,12 @@ type TComplex = class
       const r = self / z;
       Result := TComplex.Create(Trunc(r.FA), Trunc(r.FB));
     end;
-end; experimental;
+
+    class operator =(z: TComplex): Boolean;
+    begin
+      Result := (FA = z.FA) and (FB = z.FB);
+    end;
+end;
 
 const ct_i = TComplex.Create(0, 1);
 const ct_0 = TComplex.Create(0, 0);

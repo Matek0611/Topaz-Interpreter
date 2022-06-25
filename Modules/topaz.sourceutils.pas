@@ -13,6 +13,7 @@ type
   TTopazSourceString = WideString;
   TTopazSourceChar = WideChar;
   TTopazSourceSize = SizeInt;
+  PRawByteString = ^RawByteString;
 
   { TTopazSourcePosition }
 
@@ -107,11 +108,18 @@ const
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
 
+  function GetPointerCode(p: Pointer): PtrUInt;
+
 implementation
 
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
   Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
+end;
+
+function GetPointerCode(p: Pointer): PtrUInt;
+begin
+  Result := {%H-}PtrUInt(p);
 end;
 
 { TTopazSourcePosition }
