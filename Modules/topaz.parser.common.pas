@@ -14,7 +14,6 @@ type
   TTopazSourceTokenPairs = specialize TTopazList<TTopazSourceTokenPair>;
   TTopazBoolList = specialize TTopazList<Boolean>;
   TTopazSourceStrings = specialize TTopazList<TTopazSourceString>;
-  TTopazSourceStringArray = array of TTopazSourceString;
 
   TTopazHintDirectiveKind = (hdDeprecated, hdExperimental, hdPlatform, hdUnimplemented);
   TTopazHintDirectives = array[TTopazHintDirectiveKind] of TTopazSourceString;

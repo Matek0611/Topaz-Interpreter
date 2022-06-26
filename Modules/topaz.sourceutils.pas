@@ -15,6 +15,8 @@ type
   TTopazSourceSize = SizeInt;
   PRawByteString = ^RawByteString;
 
+  TTopazSourceStringArray = array of TTopazSourceString;
+
   { TTopazSourcePosition }
 
   TTopazSourcePosition = record
@@ -23,8 +25,8 @@ type
     Index, Line, Column: TTopazSourceSize;
   public
     constructor Create(ASource: TTopazSourceString; AName: TTopazSourceString = '';
-      AIndex: TTopazSourceSize = 0; ALine: TTopazSourceSize = 1;
-      AColumn: TTopazSourceSize = 0);
+      AIndex: TTopazSourceSize = 1; ALine: TTopazSourceSize = 1;
+      AColumn: TTopazSourceSize = 1);
 
     procedure Next(const AChar: TTopazSourceChar = #0);
 
@@ -43,7 +45,7 @@ type
     FCode: TTopazSourceSize;
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
-      const AMsg: TTopazSourceString);
+      const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
 
     function ToString: TTopazSourceString; reintroduce;
 
@@ -100,6 +102,8 @@ type
     class operator :=(a: TTopazSourceToken): TTopazSourceString;
   end;
 
+  TTopazSourceTokenArray = array of TTopazSourceToken;
+
 const
   TopazOverloadableOperators = [stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR,
     stkMod, stkPower, stkShl, stkShr, stkAssign, stkNot, stkNotEqual, stkEqual,
@@ -143,7 +147,7 @@ begin
 
   if AChar = #10 then begin
     Inc(Line);
-    Column := 0;
+    Column := 1;
   end;
 end;
 
@@ -161,12 +165,12 @@ end;
 { ETopazSourceError }
 
 constructor ETopazSourceError.Create(const AStart, AEnd: TTopazSourcePosition;
-  const AMsg: TTopazSourceString);
+  const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
 begin
   inherited Create(String(AMsg));
 
   FName := 'General Error';
-  FCode := 0;
+  FCode := ACode;
 
   FStartPos := AStart;
   FEndPos := AEnd;

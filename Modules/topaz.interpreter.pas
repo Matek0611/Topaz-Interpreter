@@ -6,9 +6,18 @@ unit Topaz.Interpreter;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common;
+  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
+  Topaz.ErrorCodes;
 
 type
+
+  { ETopazRuntimeError }
+
+  ETopazRuntimeError = class(ETopazSourceError)
+  public
+    constructor Create(const AStart, AEnd: TTopazSourcePosition;
+      const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
+  end;
 
   TTopazInterpreter = class;
 
@@ -106,8 +115,19 @@ type
     function IsNil: Boolean; inline;
     function IsInstance: Boolean; inline;
     function IsCallable: Boolean; inline;
+    function IsFloat: Boolean; inline;
+    function IsInteger: Boolean; inline;
+    function IsString: Boolean; inline;
+    function IsBoolean: Boolean; inline;
+    function IsChar: Boolean; inline;
+    function IsPointer: Boolean; inline;
+    function IsEnum: Boolean; inline;
+    function IsSet: Boolean; inline;
+    function IsRange: Boolean; inline;
+    function IsArray: Boolean; inline;
 
     function DataType: TTopazObjectKind; inline;
+    function TypeName: TTopazSourceString;
 
     function Clone: TTopazObject; virtual;
 
@@ -157,6 +177,8 @@ type
     function RequiredParamsCount: SizeInt;
     function ParamsTypes: TTopazSourceStringArray;
     function ParamsCompatibile(const AParams: TTopazSourceStringArray): Boolean;
+    function ReturnTypeCompatibile(const AName: TTopazSourceString): Boolean;
+    function ReturnTypeName: TTopazSourceString;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
     function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects): TTopazObject;
@@ -178,6 +200,8 @@ type
     function RequiredParamsCount: SizeInt; virtual; abstract;
     function ParamsTypes: TTopazSourceStringArray; virtual; abstract;
     function ParamsCompatibile(const AParams: TTopazSourceStringArray): Boolean;
+    function ReturnTypeCompatibile(const AName: TTopazSourceString): Boolean;
+    function ReturnTypeName: TTopazSourceString; virtual; abstract;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract;
     function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects): TTopazObject; virtual; abstract;
@@ -287,6 +311,7 @@ type
     function ParamsCount: SizeInt; override;
     function RequiredParamsCount: SizeInt; override;
     function ParamsTypes: TTopazSourceStringArray; override;
+    function ReturnTypeName: TTopazSourceString; override;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
       override;
@@ -295,7 +320,8 @@ type
 
     function FindProperty(const AName: TTopazSourceString): TTopazProperty;
     function FindConstructor(const AParams: TTopazSourceStringArray): TTopazCallable;
-    function FindOperator(const AKind: TTopazSourceString; const AParams: TTopazSourceStringArray): TTopazCallable;
+    function FindOperator(const AKind: TTopazSourceString; const AParams: TTopazSourceStringArray;
+      const AReturnType: TTopazSourceString): TTopazCallable;
     function FindFunction(const AName: TTopazSourceString; const AParams: TTopazSourceStringArray;
       const ALevel: TTopazVisibilityLevel = vlPublic): TTopazCallable;
 
@@ -333,13 +359,28 @@ type
   { TTopazInterpreter }
 
   TTopazInterpreter = class
+  protected
+    FStartPos, FEndPos: TTopazSourcePosition;
+  public
 
+    property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
+    property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
   end;
 
 var
   DefaultInterpreter: TTopazInterpreter = nil;
 
 implementation
+
+{ ETopazRuntimeError }
+
+constructor ETopazRuntimeError.Create(const AStart, AEnd: TTopazSourcePosition;
+  const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
+begin
+  inherited Create(AStart, AEnd, AMsg, ACode);
+
+  FName := 'Runtime Error';
+end;
 
 { TTopazObject }
 
@@ -565,8 +606,8 @@ end;
 
 destructor TTopazObject.Destroy;
 begin
-  if Assigned(FData.FInstance) then FData.FInstance.Free;
-  if Assigned(FData.FCallable) then FData.FCallable.Free;
+  if Assigned(FData.FInstance) then FData.FInstance.Free; // ??? GC
+  if Assigned(FData.FCallable) then FData.FCallable.Free; //
 
   inherited Destroy;
 end;
@@ -586,30 +627,134 @@ begin
   Result := FData.Kind = okCallable;
 end;
 
+function TTopazObject.IsFloat: Boolean;
+begin
+  Result := FData.Kind in [okSingle, okDouble, okCurrency];
+end;
+
+function TTopazObject.IsInteger: Boolean;
+begin
+  Result := FData.Kind in [okByte, okShortInt, okSmallInt, okWord, okLongInt,
+    okLongWord, okInt64, okQWord];
+end;
+
+function TTopazObject.IsString: Boolean;
+begin
+  Result := FData.Kind in [okAnsiString, okWideString, okRawByteString,
+    okUnicodeString, okPChar, okPWideChar];
+end;
+
+function TTopazObject.IsBoolean: Boolean;
+begin
+  Result := FData.Kind = okBoolean;
+end;
+
+function TTopazObject.IsChar: Boolean;
+begin
+  Result := FData.Kind in [okChar, okWideChar];
+end;
+
+function TTopazObject.IsPointer: Boolean;
+begin
+  Result := FData.Kind = okPointer;
+end;
+
+function TTopazObject.IsEnum: Boolean;
+begin
+  Result := FData.Kind = okEnum;
+end;
+
+function TTopazObject.IsSet: Boolean;
+begin
+  Result := FData.Kind = okSet;
+end;
+
+function TTopazObject.IsRange: Boolean;
+begin
+  Result := FData.Kind = okRange;
+end;
+
+function TTopazObject.IsArray: Boolean;
+begin
+  Result := FData.Kind = okArray;
+end;
+
 function TTopazObject.DataType: TTopazObjectKind;
 begin
   Result := FData.Kind;
 end;
 
+function TTopazObject.TypeName: TTopazSourceString;
+begin
+  case FData.Kind of
+    okInstance: Result := UpperCase(FData.FInstance.FClassType.ClassName);
+    okCallable: Result := 'CALLABLE';
+    okPointer: Result := 'POINTER';
+    okByte: Result := 'BYTE';
+    okShortInt: Result := 'SHORTINT';
+    okSmallInt: Result := 'SMALLINT';
+    okWord: Result := 'WORD';
+    okLongInt: Result := 'LONGINT';
+    okLongWord: Result := 'LONGWORD';
+    okInt64: Result := 'INT64';
+    okQWord: Result := 'QWORD';
+    okSingle: Result := 'SINGLE';
+    okDouble: Result := 'DOUBLE';
+    okCurrency: Result := 'CURRENCY';
+    okBoolean: Result := 'BOOLEAN';
+
+  end;
+end;
+
 function TTopazObject.Clone: TTopazObject;
 begin
   Result := TTopazObject.Create;
-
   Result.FData := FData;
 end;
 
 function TTopazObject.OpPlus: TTopazObject;
+var
+  c: TTopazCallable;
 begin
-  if not IsInstance then exit(TTopazObject.Create);
+  if not (IsInteger or IsFloat or IsRange or IsInstance) then
+    raise ETopazRuntimeError.Create(DefaultInterpreter.StartPos, DefaultInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
 
-  //FCallable.;
+  if IsInstance then begin
+    c := FData.FInstance.FClassType.FindOperator('+', nil, TypeName);
+    if Assigned(c) then
+      Result := c.Invoke(DefaultInterpreter, nil)
+    else
+      raise ETopazRuntimeError.Create(DefaultInterpreter.StartPos, DefaultInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['+', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
+  end else
+    Result := self;
 end;
 
 function TTopazObject.OpMinus: TTopazObject;
+var
+  c: TTopazCallable;
 begin
-  if not IsInstance then exit(TTopazObject.Create);
+  if not (IsInteger or IsFloat or IsRange or IsInstance) then
+    raise ETopazRuntimeError.Create(DefaultInterpreter.StartPos, DefaultInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
 
-
+  if IsInstance then begin
+    c := FData.FInstance.FClassType.FindOperator('-', nil, TypeName);
+    if Assigned(c) then
+      Result := c.Invoke(DefaultInterpreter, nil)
+    else
+      raise ETopazRuntimeError.Create(DefaultInterpreter.StartPos, DefaultInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['-', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
+  end else case DataType of
+    okShortInt: Result := TTopazObject.Create(-FData.FShortInt);
+    okSmallInt: Result := TTopazObject.Create(-FData.FSmallInt);
+    okWord: Result := TTopazObject.Create(-FData.FWord);
+    okLongInt: Result := TTopazObject.Create(-FData.FLongInt);
+    okLongWord: Result := TTopazObject.Create(-FData.FLongWord);
+    okInt64: Result := TTopazObject.Create(-FData.FInt64);
+    okQWord: Result := TTopazObject.Create(-FData.FQWord);
+    okSingle: Result := TTopazObject.Create(-FData.FSingle);
+    okDouble: Result := TTopazObject.Create(-FData.FDouble);
+    okCurrency: Result := TTopazObject.Create(-FData.FCurrency);
+    okRange: Result := TTopazObject.Create(); //!!!
+  end;
 end;
 
 function TTopazObject.OpNot: TTopazObject;
@@ -626,8 +771,8 @@ begin
   if FData.FPtrDepth > 0 then begin
     Result := TTopazObject.Create(PPointer(FData.FPointer)^, FData.FPtrKind, FData.FPtrDepth - 1);
   end else case FData.FPtrKind of
-    okInstance: Result := TTopazObject.Create(TTopazClassInstance(FData.FPointer)); // ogarnąć zwalnianie pamięci - (np. TTopazClassInstance) AddRef/DeRef ?
-    okCallable: Result := TTopazObject.Create(TTopazCallable(FData.FPointer));
+    okInstance: Result := TTopazObject.Create(TTopazClassInstance(FData.FPointer^)); // ogarnąć zwalnianie pamięci - (np. TTopazClassInstance) AddRef/DeRef ?
+    okCallable: Result := TTopazObject.Create(TTopazCallable(FData.FPointer^));
     okPointer: Result := TTopazObject.Create(FData.FPointer, okPointer);
     okByte: Result := TTopazObject.Create(PByte(FData.FPointer)^);
     okShortInt: Result := TTopazObject.Create(PShortInt(FData.FPointer)^);
@@ -647,8 +792,8 @@ begin
     okWideString: Result := TTopazObject.Create(PWideString(FData.FPointer)^);
     okRawByteString: Result := TTopazObject.Create(PRawByteString(FData.FPointer)^);
     okUnicodeString: Result := TTopazObject.Create(PUnicodeString(FData.FPointer)^);
-    okPChar: Result := TTopazObject.Create(PChar(FData.FPointer));
-    okPWideChar: Result := TTopazObject.Create(PWideChar(FData.FPointer));
+    okPChar: Result := TTopazObject.Create(PChar(FData.FPointer^));
+    okPWideChar: Result := TTopazObject.Create(PWideChar(FData.FPointer^));
     // jeszcze reszta !!! Result := TTopazObject.Create(P(FData.FPointer)^)
   end;
 end;
@@ -662,10 +807,10 @@ begin
   pk := DataType;
 
   case DataType of
-    okInstance: if Assigned(FData.FInstance) then p := GetPointerCode(FData.FInstance);
-    okCallable: if Assigned(FData.FCallable) then p := GetPointerCode(FData.FCallable);
+    okInstance: if Assigned(FData.FInstance) then p := GetPointerCode(@FData.FInstance);
+    okCallable: if Assigned(FData.FCallable) then p := GetPointerCode(@FData.FCallable);
     okPointer: if Assigned(FData.FPointer) then begin
-      p := GetPointerCode(FData.FPointer);
+      p := GetPointerCode(@FData.FPointer);
       d := FData.FPtrDepth + 1;
       pk := FData.FPtrKind;
     end;
@@ -687,8 +832,8 @@ begin
     okWideString: p := GetPointerCode(@FData.FWideString);
     okRawByteString: p := GetPointerCode(@FData.FRawByteString);
     okUnicodeString: p := GetPointerCode(@FData.FUnicodeString);
-    okPChar: if Length(FData.FPChar) > 0 then p := GetPointerCode(FData.FPChar);
-    okPWideChar: if Length(FData.FPWideChar) > 0 then p := GetPointerCode(FData.FPWideChar);
+    okPChar: if Length(FData.FPChar) > 0 then p := GetPointerCode(@FData.FPChar);
+    okPWideChar: if Length(FData.FPWideChar) > 0 then p := GetPointerCode(@FData.FPWideChar);
     // jeszcze reszta !!!
   end;
 
@@ -858,6 +1003,16 @@ begin
     for i := 0 to Length(AParams)-1 do
       if (p[i] <> AParams[i]) and not ((p[i] = 'AUTO') or (AParams[i] = 'AUTO')) then exit(false);
   end else Result := false;
+end;
+
+function TTopazCallable.ReturnTypeCompatibile(const AName: TTopazSourceString
+  ): Boolean;
+begin
+  Result := AName = ReturnTypeName;
+
+  if not Result then begin
+    //
+  end;
 end;
 
 { TTopazProperty }
@@ -1050,6 +1205,11 @@ begin
   Result[0] := 'AUTO';
 end;
 
+function TTopazClass.ReturnTypeName: TTopazSourceString;
+begin
+  Result := Name;
+end;
+
 function TTopazClass.BindSelf(const AInstance: TTopazClassInstance
   ): TTopazCallable;
 begin
@@ -1106,7 +1266,8 @@ begin
 end;
 
 function TTopazClass.FindOperator(const AKind: TTopazSourceString;
-  const AParams: TTopazSourceStringArray): TTopazCallable;
+  const AParams: TTopazSourceStringArray; const AReturnType: TTopazSourceString
+  ): TTopazCallable;
 var
   i: SizeInt;
   funcs: TTopazCallables;
@@ -1118,7 +1279,8 @@ begin
   repeat
     if p.FOperators.FindOnly(AKind, funcs) then
       for i := funcs.Count-1 downto 0 do begin
-        if funcs[i].ParamsCompatibile(AParams) then exit(funcs[i]);
+        if funcs[i].ReturnTypeCompatibile(AReturnType) and funcs[i].ParamsCompatibile(AParams) then
+          exit(funcs[i]);
       end;
 
     if Assigned(p.FAncestor) then

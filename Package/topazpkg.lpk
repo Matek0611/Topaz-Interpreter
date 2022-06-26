@@ -12,7 +12,7 @@
         <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
     </CompilerOptions>
-    <Files Count="7">
+    <Files Count="8">
       <Item1>
         <Filename Value="..\Modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -35,12 +35,16 @@
       </Item5>
       <Item6>
         <Filename Value="..\Modules\topaz.parser.expressions.pas"/>
-        <UnitName Value="topaz.parser.expressions"/>
+        <UnitName Value="Topaz.Parser.Expressions"/>
       </Item6>
       <Item7>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <UnitName Value="topaz.interpreter"/>
+        <UnitName Value="Topaz.Interpreter"/>
       </Item7>
+      <Item8>
+        <Filename Value="..\Modules\topaz.errorcodes.pas"/>
+        <UnitName Value="topaz.errorcodes"/>
+      </Item8>
     </Files>
     <RequiredPkgs Count="1">
       <Item1>

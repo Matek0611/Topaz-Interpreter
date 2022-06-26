@@ -141,6 +141,7 @@ type
     FOnElementFree: TTopazListFreeElement;
   public
     constructor Create(const AElementFree: TTopazListFreeElement = nil);
+    constructor Create(const AArray: TTopazListOfT; const AElementFree: TTopazListFreeElement = nil);
     destructor Destroy; override;
 
     procedure Add(const AItem: T); virtual;
@@ -156,6 +157,8 @@ type
     function First: T; inline;
     function Poll: T;
     function Pop: T;
+    function ArrayCopy: TTopazListOfT;
+    procedure SetArray(const AArray: TTopazListOfT);
 
     property Item[AIndex: SizeInt]: T read GetItem write SetItem; default;
     property Data: Pointer read GetData;
@@ -171,8 +174,7 @@ type
     procedure ElementFree(var AElement: T);
   public
     constructor Create;
-
-    //property OnElementFree: TTopazListFreeElement read FOnElementFree;
+    constructor Create(const AArray: TTopazListOfT);
   end;
 
 implementation
@@ -682,6 +684,17 @@ begin
   SetLength(FArray, 0);
 end;
 
+constructor TTopazList.Create(const AArray: TTopazListOfT;
+  const AElementFree: TTopazListFreeElement);
+begin
+  inherited Create;
+
+  FOnElementFree := AElementFree;
+  FSize := Length(AArray);
+  SetLength(FArray, FSize);
+  FArray := Copy(AArray, 0, FSize);
+end;
+
 destructor TTopazList.Destroy;
 begin
   Clear;
@@ -824,6 +837,19 @@ begin
   if not Empty then Remove(Last, false);
 end;
 
+function TTopazList.ArrayCopy: TTopazListOfT;
+begin
+  SetLength(Result, FSize);
+  Result := Copy(FArray, 0, FSize);
+end;
+
+procedure TTopazList.SetArray(const AArray: TTopazListOfT);
+begin
+  FSize := Length(AArray);
+  SetLength(FArray, FSize);
+  FArray := Copy(AArray, 0, FSize);
+end;
+
 { TTopazObjectList }
 
 procedure TTopazObjectList.ElementFree(var AElement: T);
@@ -834,6 +860,11 @@ end;
 constructor TTopazObjectList.Create;
 begin
   inherited Create(@ElementFree);
+end;
+
+constructor TTopazObjectList.Create(const AArray: TTopazListOfT);
+begin
+  inherited Create(AArray, @ElementFree);
 end;
 
 initialization
