@@ -5,7 +5,8 @@ unit Topaz.Lexer;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common;
+  Classes, SysUtils, Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common,
+  character, LazUTF8;
 
 type
 
@@ -43,10 +44,29 @@ type
     procedure SkipSingleComment;
     procedure SkipMultiComment;
 
+    procedure ConsumeString;
+    procedure ConsumeIdentifier;
+    procedure ConsumeNumberOrChar(const AIsChar: Boolean = false);
+
     function Tokenize: TTopazSourceTokenArray;
   end;
 
+  function TokensToString(const ATokens: TTopazSourceTokenArray): TTopazSourceString;
+
 implementation
+
+function TokensToString(const ATokens: TTopazSourceTokenArray
+  ): TTopazSourceString;
+var
+  i: SizeInt;
+begin
+  Result := '';
+
+  for i := Low(ATokens) to High(ATokens) do
+    Result += TTopazSourceString(ATokens[i].Kind) + ':"' + ATokens[i].Term + '" ' + LineEnding;
+
+  Result := Trim(Result);
+end;
 
 { ETopazSourceIllegalChar }
 
@@ -120,7 +140,218 @@ begin
   Next;
 end;
 
+procedure TTopazSourceLexer.ConsumeString;
+var
+  sp: TTopazSourcePosition;
+  str: TTopazSourceString = '';
+begin
+  sp := FPosition;
+  Next;
+
+  while not (FCurrent in [#0, #39]) do begin
+    str += FCurrent;
+    Next;
+  end;
+
+  if FCurrent <> #39 then
+    raise ETopazSourceExpectedChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]));
+
+  FTokens.Add(TTopazSourceToken.Create(stkString, str, sp, FPosition));
+  Next;
+end;
+
+procedure TTopazSourceLexer.ConsumeIdentifier;
+var
+  sp: TTopazSourcePosition;
+  str: TTopazSourceString = '';
+
+  procedure AddToken(const AKind: TTopazSourceTokenKind); inline;
+  begin
+    FTokens.Add(TTopazSourceToken.Create(AKind, str, sp, FPosition));
+  end;
+
+begin
+  sp := FPosition;
+
+  while (FCurrent <> #0) and (TCharacter.IsLetterOrDigit(FCurrent) or (FCurrent = '_')) do begin
+    str += FCurrent;
+    Next;
+  end;
+
+  str := UTF8UpperCase(str);
+
+  case str of
+    'BEGIN': AddToken(stkBegin);
+    'END': AddToken(stkEnd);
+    'DIV': AddToken(stkDivI);
+    'MOD': AddToken(stkMod);
+    'TYPE': AddToken(stkType);
+    'SHL': AddToken(stkShl);
+    'SHR': AddToken(stkShr);
+    'NOT': AddToken(stkNot);
+    'IN': AddToken(stkIn);
+    'IS': AddToken(stkIs);
+    'AS': AddToken(stkAs);
+    'AND': AddToken(stkAnd);
+    'OR': AddToken(stkOR);
+    'OF': AddToken(stkOf);
+    'XOR': AddToken(stkXor);
+    'IF': AddToken(stkIf);
+    'THEN': AddToken(stkThen);
+    'FOR': AddToken(stkFor);
+    'WHILE': AddToken(stkWhile);
+    'REPEAT': AddToken(stkRepeat);
+    'UNTIL': AddToken(stkUntil);
+    'DO': AddToken(stkDo);
+    'TO': AddToken(stkTo);
+    'DOWNTO': AddToken(stkDownto);
+    'BREAK': AddToken(stkBreak);
+    'CONTINUE': AddToken(stkContinue);
+    'ARRAY': AddToken(stkArray);
+    'NIL': AddToken(stkNil);
+    'TRUE': AddToken(stkTrue);
+    'FALSE': AddToken(stkFalse);
+    'VAR': AddToken(stkVar);
+    'VARARGS': AddToken(stkVarArgs);
+    'CONST': AddToken(stkConst);
+    'CLASS': AddToken(stkClass);
+    'SPECIALIZE': AddToken(stkSpecialize);
+    'SELF': AddToken(stkSelf);
+    'INHERITED': AddToken(stkInherited);
+    'RESULT': AddToken(stkResult);
+    'EXIT': AddToken(stkExit);
+    'GENERIC': AddToken(stkGeneric);
+    'FUNCTION': AddToken(stkFunction);
+    'PROCEDURE': AddToken(stkProcedure);
+    'OPERATOR': AddToken(stkOperator);
+    'CONSTRUCTOR': AddToken(stkConstructor);
+    'DESTRUCTOR': AddToken(stkDestructor);
+    'ENUMERATOR': AddToken(stkEnumerator);
+    'PROPERTY': AddToken(stkProperty);
+    'READ': AddToken(stkRead);
+    'WRITE': AddToken(stkWrite);
+    'PRIVATE': AddToken(stkPrivate);
+    'PROTECTED': AddToken(stkProtected);
+    'PUBLIC', 'PUBLISHED': AddToken(stkPublic);
+    'USES': AddToken(stkUses);
+    'PLATFORM': AddToken(stkPlatform);
+    'UNIMPLEMENTED': AddToken(stkUnimplemented);
+    'DEPRECATED': AddToken(stkDeprecated);
+    'EXPERIMENTAL': AddToken(stkExperimental);
+    'RAISE': AddToken(stkRaise);
+    'TRY': AddToken(stkTry);
+    'EXCEPT': AddToken(stkExcept);
+    'FINALLY': AddToken(stkFinally);
+    'ON': AddToken(stkFinally);
+    'WITH': AddToken(stkWith);
+    'STATIC': AddToken(stkStatic);
+    'ASYNC': AddToken(stkAsync);
+    'AWAIT': AddToken(stkAwait);
+    'ABSTRACT': AddToken(stkAbstract);
+    'LOCAL': AddToken(stkLocal);
+    'SEALED': AddToken(stkSealed);
+    'ELSE': AddToken(stkElse);
+    else AddToken(stkIdentifier);
+  end;
+end;
+
+procedure TTopazSourceLexer.ConsumeNumberOrChar(const AIsChar: Boolean);
+var
+  sp: TTopazSourcePosition;
+  n: TTopazSourceString = '';
+  k: TTopazSourceTokenKind = stkInteger;
+  nq: QWord;
+  nf: Double;
+begin
+  sp := FPosition;
+  if AIsChar then Next;
+
+  case FCurrent of
+    '%': begin
+      Next;
+
+      while FCurrent in ['0', '1'] do begin
+        n += FCurrent;
+        Next;
+      end;
+
+      n := '%' + n;
+      if not TryStrToQWord(n, nq) then
+        raise ETopazSourceError.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [n]), TOPAZ_SOURCE_INVALID_NUMBER);
+
+      n := IntToStr(nq);
+    end;
+    '&': begin
+      Next;
+
+      while FCurrent in ['0'..'7'] do begin
+        n += FCurrent;
+        Next;
+      end;
+
+      n := '&' + n;
+      if not TryStrToQWord(n, nq) then
+        raise ETopazSourceError.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [n]), TOPAZ_SOURCE_INVALID_NUMBER);
+
+      n := IntToStr(nq);
+    end;
+    '$': begin
+      Next;
+
+      while FCurrent in ['0'..'9', 'A'..'F', 'a'..'f'] do begin
+        n += FCurrent;
+        Next;
+      end;
+
+      n := '$' + n;
+      if not TryStrToQWord(n, nq) then
+        raise ETopazSourceError.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [n]), TOPAZ_SOURCE_INVALID_NUMBER);
+
+      n := IntToStr(nq);
+    end;
+    '0'..'9': begin
+      n := FCurrent;
+      Next;
+
+      while FCurrent in ['0'..'9'] do begin
+        n += FCurrent;
+        Next;
+      end;
+
+      if FCurrent in ['.', 'E', 'e'] then begin
+        k := stkFloat;
+        n += FCurrent;
+        Next;
+
+        while FCurrent in ['0'..'9', '.', 'E', 'e'] do begin
+          n += FCurrent;
+          Next;
+        end;
+
+        if not TryStrToFloat(n, nf) then
+          raise ETopazSourceError.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [n]), TOPAZ_SOURCE_INVALID_NUMBER);
+      end;
+    end;
+    else raise ETopazSourceIllegalChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['DIGIT', IfThen(FCurrent = #0, 'EOF', FCurrent)]));
+  end;
+
+  if AIsChar and (k = stkFloat) then
+    raise ETopazSourceIllegalChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['ORDINAL', n]));
+
+  if AIsChar then k := stkChar;
+
+  FTokens.Add(TTopazSourceToken.Create(k, n, sp, FPosition));
+end;
+
 function TTopazSourceLexer.Tokenize: TTopazSourceTokenArray;
+
+  procedure AddToken(const AKind: TTopazSourceTokenKind; const ATerm: TTopazSourceString); inline;
+  begin
+    FTokens.Add(TTopazSourceToken.Create(AKind, ATerm, FPosition, TTopazSourcePosition.Empty));
+  end;
+
+var
+  p: TTopazSourcePosition;
 begin
   FTokens.Clear;
 
@@ -128,10 +359,129 @@ begin
     case FCurrent of
       #9..#13, #32, #133, #160, #5760, #8192..#8202, #8232, #8233,
       #8239, #8287, #12288: Next; // whitespace
-      //...
+      '/': begin
+        Next;
+        if FCurrent = '/' then SkipSingleComment
+        else if FCurrent = '=' then begin
+          AddToken(stkDivEqual, '/=');
+          Next;
+        end else AddToken(stkDivR, '/');
+      end;
+      '{': SkipMultiComment;
+      '(': begin
+        AddToken(stkRoundLeft, FCurrent);
+        Next;
+      end;
+      ')': begin
+        AddToken(stkRoundRight, FCurrent);
+        Next;
+      end;
+      '[': begin
+        AddToken(stkSquareLeft, FCurrent);
+        Next;
+      end;
+      ']': begin
+        AddToken(stkSquareRight, FCurrent);
+        Next;
+      end;
+      '^': begin
+        AddToken(stkCaret, FCurrent);
+        Next;
+      end;
+      '@': begin
+        AddToken(stkAt, FCurrent);
+        Next;
+      end;
+      ',': begin
+        AddToken(stkComma, FCurrent);
+        Next;
+      end;
+      '.': begin
+        AddToken(stkDot, FCurrent);
+        Next;
+      end;
+      ';': begin
+        AddToken(stkSemicolon, FCurrent);
+        Next;
+      end;
+      ':': begin
+        Next;
+        if FCurrent = '=' then begin
+          AddToken(stkAssign, ':=');
+          Next;
+        end else AddToken(stkColon, ':');
+      end;
+      '+': begin
+        Next;
+        if FCurrent = '=' then begin
+          AddToken(stkPlusEqual, '+=');
+          Next;
+        end else AddToken(stkPlus, '+');
+      end;
+      '-': begin
+        Next;
+        if FCurrent = '=' then begin
+          AddToken(stkMinusEqual, '-=');
+          Next;
+        end else AddToken(stkMinus, '-');
+      end;
+      '*': begin
+        Next;
+        if FCurrent = '=' then begin
+          AddToken(stkAsteriskEqual, '*=');
+          Next;
+        end else if FCurrent = '*' then begin
+          AddToken(stkPower, '**');
+          Next;
+        end else AddToken(stkAsterisk, '*');
+      end;
+      '=': begin
+        AddToken(stkEqual, FCurrent);
+        Next;
+      end;
+      '<': begin
+        Next;
+        if FCurrent = '>' then begin
+          AddToken(stkNotEqual, '<>');
+          Next;
+        end else if FCurrent = '=' then begin
+          AddToken(stkLessEqual, '<=');
+          Next;
+        end else if FCurrent = '<' then begin
+          AddToken(stkShl, 'SHL');
+          Next;
+        end else AddToken(stkLess, '<');
+      end;
+      '>': begin
+        Next;
+        if FCurrent = '<' then begin
+          AddToken(stkDifference, '><');
+          Next;
+        end else if FCurrent = '=' then begin
+          AddToken(stkGreaterEqual, '>=');
+          Next;
+        end else if FCurrent = '>' then begin
+          AddToken(stkShl, 'SHR');
+          Next;
+        end else AddToken(stkGreater, '<');
+      end;
+      #39: ConsumeString;
+      '#': ConsumeNumberOrChar(true);
+      '0'..'9', '%', '$', '&': ConsumeNumberOrChar(false);
+      else begin
+        if TCharacter.IsLetter(FCurrent) or (FCurrent = '_') then
+          ConsumeIdentifier
+        else begin
+          p := FPosition;
+          Next;
+
+          raise ETopazSourceIllegalChar.Create(p, FPosition, WideFormat(TOPAZ_RS_SOURCE_ILLEGAL_CHAR, [FCurrent]));
+        end;
+      end;
     end;
   end;
-  FTokens.Add(TTopazSourceToken.Create(stkEOF, '', FPosition, TTopazSourcePosition.Empty));
+
+  FTokens.Add(TTopazSourceToken.Create(stkEOF, 'EOF', FPosition, TTopazSourcePosition.Empty));
   Result := FTokens.ArrayCopy;
 end;
 

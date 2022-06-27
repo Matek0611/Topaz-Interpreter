@@ -5,8 +5,8 @@ unit Unit1;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, math, fgl,
-  typinfo;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
+  math, fgl, typinfo, character, LazUTF8;
 
 type
 
@@ -14,6 +14,10 @@ type
 
   TForm1 = class(TForm)
     Button1: TButton;
+    Memo1: TMemo;
+    Memo2: TMemo;
+    Panel1: TPanel;
+    Splitter1: TSplitter;
     procedure Button1Click(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
@@ -30,7 +34,7 @@ implementation
 
 {$R *.lfm}
 
-uses Topaz.FastContainers;
+uses Topaz.FastContainers, Topaz.Lexer;
 
 var l: TTopazDictionaryTest;
 
@@ -52,10 +56,18 @@ end;
 procedure TForm1.Button1Click(Sender: TObject);
 var
   p: PChar = 'x';
+  lx: TTopazSourceLexer;
 begin
   //ShowMessage(l['test'].ToString);
   //l.Remove('test');
-  ShowMessage(PtrUInt(p).ToHexString);
+  //ShowMessage(PtrUInt(p).ToHexString);
+  //ShowMessage(String(UTF8UpperCase(WideString('ąe'))));
+  lx := TTopazSourceLexer.Create('', Memo1.Lines.Text);
+  try
+    Memo2.Lines.Text := TokensToString(lx.Tokenize);
+  finally
+    lx.Free;
+  end;
 end;
 
 end.

@@ -43,13 +43,16 @@
       </Item7>
       <Item8>
         <Filename Value="..\Modules\topaz.errorcodes.pas"/>
-        <UnitName Value="topaz.errorcodes"/>
+        <UnitName Value="Topaz.ErrorCodes"/>
       </Item8>
     </Files>
-    <RequiredPkgs Count="1">
+    <RequiredPkgs Count="2">
       <Item1>
-        <PackageName Value="FCL"/>
+        <PackageName Value="LazUtils"/>
       </Item1>
+      <Item2>
+        <PackageName Value="FCL"/>
+      </Item2>
     </RequiredPkgs>
     <UsageOptions>
       <UnitPath Value="$(PkgOutDir);$(PkgOutDir)\..\Modules"/>

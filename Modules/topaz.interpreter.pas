@@ -687,7 +687,7 @@ end;
 function TTopazObject.TypeName: TTopazSourceString;
 begin
   case FData.Kind of
-    okInstance: Result := UpperCase(FData.FInstance.FClassType.ClassName);
+    okInstance: Result := FData.FInstance.FClassType.ClassName;
     okCallable: Result := 'CALLABLE';
     okPointer: Result := 'POINTER';
     okByte: Result := 'BYTE';
@@ -1186,7 +1186,7 @@ end;
 
 function TTopazClass.Name: TTopazSourceString;
 begin
-  Result := UpperCase(FName);
+  Result := FName;
 end;
 
 function TTopazClass.ParamsCount: SizeInt;

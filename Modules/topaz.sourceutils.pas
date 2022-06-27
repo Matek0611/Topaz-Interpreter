@@ -25,8 +25,8 @@ type
     Index, Line, Column: TTopazSourceSize;
   public
     constructor Create(ASource: TTopazSourceString; AName: TTopazSourceString = '';
-      AIndex: TTopazSourceSize = 1; ALine: TTopazSourceSize = 1;
-      AColumn: TTopazSourceSize = 1);
+      AIndex: TTopazSourceSize = 0; ALine: TTopazSourceSize = 1;
+      AColumn: TTopazSourceSize = 0);
 
     procedure Next(const AChar: TTopazSourceChar = #0);
 
@@ -68,10 +68,10 @@ type
       stkGreaterEqual, stkDifference, stkIn, stkIs,
       stkAnd, stkOr, stkXor,
       stkIf, stkThen, stkFor, stkWhile, stkBreak, stkContinue, stkTo,
-      stkDownto, stkDo,
-      stkString, stkInteger, stkFloat, stkIdentifier,
+      stkDownto, stkDo, stkOf, stkArray, stkRepeat, stkUntil, stkElse,
+      stkString, stkInteger, stkFloat, stkChar, stkIdentifier, stkType,
       stkNil, stkTrue, stkFalse, stkAs,
-      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,  // class = record
+      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,  // class = record ?
       stkFunction, stkProcedure, stkConstructor, stkDestructor, stkEnumerator,
       stkOperator, stkSpecialize, stkGeneric,
       stkProperty, stkRead, stkWrite,
@@ -113,6 +113,7 @@ const
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
 
   function GetPointerCode(p: Pointer): PtrUInt;
+  function IfThen(const c: Boolean; const t, f: TTopazSourceString): TTopazSourceString;
 
 implementation
 
@@ -124,6 +125,12 @@ end;
 function GetPointerCode(p: Pointer): PtrUInt;
 begin
   Result := {%H-}PtrUInt(p);
+end;
+
+function IfThen(const c: Boolean; const t, f: TTopazSourceString
+  ): TTopazSourceString;
+begin
+  if c then Result := t else Result := f;
 end;
 
 { TTopazSourcePosition }

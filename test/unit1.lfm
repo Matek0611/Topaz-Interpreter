@@ -1,21 +1,57 @@
 object Form1: TForm1
   Left = 408
-  Height = 240
+  Height = 374
   Top = 250
-  Width = 320
+  Width = 525
   Caption = 'Form1'
-  ClientHeight = 240
-  ClientWidth = 320
+  ClientHeight = 374
+  ClientWidth = 525
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   LCLVersion = '2.0.8.0'
-  object Button1: TButton
-    Left = 28
-    Height = 25
-    Top = 22
-    Width = 75
-    Caption = 'Button1'
-    OnClick = Button1Click
+  object Memo1: TMemo
+    Left = 0
+    Height = 324
+    Top = 50
+    Width = 209
+    Align = alLeft
+    ScrollBars = ssAutoBoth
     TabOrder = 0
+  end
+  object Memo2: TMemo
+    Left = 214
+    Height = 324
+    Top = 50
+    Width = 311
+    Align = alClient
+    ScrollBars = ssAutoVertical
+    TabOrder = 1
+    WordWrap = False
+  end
+  object Splitter1: TSplitter
+    Left = 209
+    Height = 324
+    Top = 50
+    Width = 5
+  end
+  object Panel1: TPanel
+    Left = 0
+    Height = 50
+    Top = 0
+    Width = 525
+    Align = alTop
+    Caption = 'Panel1'
+    ClientHeight = 50
+    ClientWidth = 525
+    TabOrder = 3
+    object Button1: TButton
+      Left = 11
+      Height = 25
+      Top = 6
+      Width = 75
+      Caption = 'Button1'
+      OnClick = Button1Click
+      TabOrder = 0
+    end
   end
 end
