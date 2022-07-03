@@ -1,13 +1,15 @@
 uses math, sysutils(q, f), fgl;  { komentarz }
 
+uses testowy(abece as a, b) in 'test/testowy.tpz';
+
 var a: integer;
 var a: auto = 9; // var a = 9;
 
 function a(b: string): string; external 'a.dll' delayed;
 
 const a = 67;
-const a: auto = 78 experimental ''; //!!!
-const a: string = 'test' deprecated 'Stare';
+const a: auto = 78; experimental ''; //!!!
+const a: string = 'test'; deprecated 'Stare';
 
 var a: array = [32, 53, true];
 var a: array of integer;

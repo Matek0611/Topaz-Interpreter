@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils;
-
+                 type xxx = (xxxq, xxxa, xxxb = xxxa+xxxa, qqq = '.', sss = 1000, vvv);
 const
   TOPAZ_SOURCE_GENERAL = 100;
   TOPAZ_SOURCE_ILLEGAL_CHAR = TOPAZ_SOURCE_GENERAL + 1;

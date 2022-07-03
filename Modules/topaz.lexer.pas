@@ -207,6 +207,7 @@ begin
     'DOWNTO': AddToken(stkDownto);
     'BREAK': AddToken(stkBreak);
     'CONTINUE': AddToken(stkContinue);
+    'CASE': AddToken(stkCase);
     'ARRAY': AddToken(stkArray);
     'NIL': AddToken(stkNil);
     'TRUE': AddToken(stkTrue);
@@ -214,7 +215,8 @@ begin
     'VAR': AddToken(stkVar);
     'VARARGS': AddToken(stkVarArgs);
     'CONST': AddToken(stkConst);
-    'CLASS': AddToken(stkClass);
+    'CLASS', 'RECORD': AddToken(stkClass);
+    'INTERFACE': AddToken(stkInterface);
     'SPECIALIZE': AddToken(stkSpecialize);
     'SELF': AddToken(stkSelf);
     'INHERITED': AddToken(stkInherited);
@@ -257,11 +259,14 @@ end;
 
 procedure TTopazSourceLexer.ConsumeNumberOrChar(const AIsChar: Boolean);
 var
-  sp: TTopazSourcePosition;
+  sp, cp: TTopazSourcePosition;
   n: TTopazSourceString = '';
   k: TTopazSourceTokenKind = stkInteger;
   nq: QWord;
   nf: Double;
+  ispm: Boolean = false;
+  ise: Boolean = false;
+  isd: Boolean = false;
 begin
   sp := FPosition;
   if AIsChar then Next;
@@ -318,12 +323,39 @@ begin
         Next;
       end;
 
-      if FCurrent in ['.', 'E', 'e'] then begin
-        k := stkFloat;
-        n += FCurrent;
-        Next;
+      cp := FPosition;
 
-        while FCurrent in ['0'..'9', '.', 'E', 'e'] do begin
+      if FCurrent in ['.', 'E', 'e', '+', '-'] then begin
+        if FCurrent = '.' then begin
+          Next;
+          if FCurrent = '.' then begin
+            FTokens.Add(TTopazSourceToken.Create(stkInteger, n, sp, cp));
+            FTokens.Add(TTopazSourceToken.Create(stkRangeDots, '..', sp, FPosition));
+            Next;
+            exit;
+          end else begin
+            k := stkFloat;
+            n += '.' + FCurrent;
+            isd := true;
+            Next;
+          end;
+        end else begin
+          k := stkFloat;
+          n += FCurrent;
+
+          if FCurrent in ['E', 'e'] then ise := true
+          else ispm := true;
+
+          Next;
+        end;
+                      //type x = 4e5..$1009;
+        while FCurrent in ['0'..'9', '.', 'E', 'e', '+', '-'] do begin
+          if (FCurrent = '.') and (ise or ispm or isd) then break;
+          if ispm and (FCurrent in ['+', '-', '.']) then break;
+          if ise and not (FCurrent in ['+', '-', '0'..'9']) then break;
+          if FCurrent in ['E', 'e'] then ise := true;
+          if FCurrent in ['+', '-'] then ispm := true;
+
           n += FCurrent;
           Next;
         end;
@@ -397,8 +429,11 @@ begin
         Next;
       end;
       '.': begin
-        AddToken(stkDot, FCurrent);
         Next;
+        if FCurrent = '.' then begin
+          AddToken(stkRangeDots, '..');
+          Next;
+        end else AddToken(stkDot, '.');
       end;
       ';': begin
         AddToken(stkSemicolon, FCurrent);

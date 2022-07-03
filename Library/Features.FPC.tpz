@@ -28,19 +28,19 @@ type ValReal = Double;
 type Extended = Double;
 
 if IsX64 then begin
-  type SizeInt = Int64; public;
-  type SizeUInt = QWord; public;
-  type PtrInt = Int64; public;
-  type PtrUInt = QWord; public;
-  type ValSInt = Int64; public;
-  type ValUInt = QWord; public;
+  type SizeInt = Int64;
+  type SizeUInt = QWord;
+  type PtrInt = Int64;
+  type PtrUInt = QWord;
+  type ValSInt = Int64;
+  type ValUInt = QWord;
 end else begin
-  type SizeInt = Longint; public;
-  type SizeUInt = DWord; public;
-  type PtrInt = Longint; public;
-  type PtrUInt = DWord; public;
-  type ValSInt = Longint; public;
-  type ValUInt = Cardinal; public;
+  type SizeInt = Longint;
+  type SizeUInt = DWord;
+  type PtrInt = Longint;
+  type PtrUInt = DWord;
+  type ValSInt = Longint;
+  type ValUInt = Cardinal;
 end;
 
 type CodePointer = Pointer;
@@ -117,15 +117,15 @@ type PAnsiString = ^AnsiString;
 
 type TTextLineBreakStyle = (tlbsLF, tlbsCRLF, tlbsCR);
 
-type TProcedure = __func;
+type TProcedure = TCallable;
 type TFunction = __func;
 
 if IsX64 then begin
-  type THandle = QWord; public;
-  type ULONG_PTR = QWord; public;
+  type THandle = QWord;
+  type ULONG_PTR = QWord;
 end else begin
-  type THandle = DWord; public;
-  type ULONG_PTR = DWord; public;
+  type THandle = DWord;
+  type ULONG_PTR = DWord;
 end;
 
 type TThreadID = THandle;

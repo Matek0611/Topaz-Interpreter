@@ -11,12 +11,28 @@ uses
 
 type
 
+  TTopazObject = class;
+
   { ETopazRuntimeError }
 
   ETopazRuntimeError = class(ETopazSourceError)
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
       const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
+  end;
+
+  { TTopazNativeArray }
+
+  TTopazNativeArray = record
+  public
+    Data: array of TTopazObject;
+  public
+    procedure Add(const AObject: TTopazObject);
+    procedure Insert(const AID: SizeInt; const AObject: TTopazObject);
+    procedure Remove(const AID: SizeInt);
+    procedure Delete(const AFrom, ATo: SizeInt);
+    function Size: SizeInt; inline;
+    procedure Resize(const ASize: SizeInt); // SetLength
   end;
 
   TTopazInterpreter = class;
@@ -43,6 +59,7 @@ type
     FWideString: WideString;
     FRawByteString: RawByteString;
     FUnicodeString: UnicodeString;
+    FArray: TTopazNativeArray;
 
     case Kind: TTopazObjectKind of
       okInstance: (FInstance: TTopazClassInstance);
@@ -165,6 +182,49 @@ type
   TTopazVisibilityLevel = (vlPrivate, vlProtected, vlPublic);
 
   TTopazClass = class;
+
+  TTopazTypeDefinitionKind = (dkClass, dkPointer, dkBasic, dkArray, dkSet,
+    dkEnum, dkRange);
+
+  { TTopazTypeDefinition }
+
+  TTopazTypeDefinition = class
+  private
+    FName: TTopazSourceString;
+    FPartClass: TTopazClass;
+    FPartPointer: TTopazTypeDefinition;
+    FPartBasic: TTopazObjectKind;
+    FKind: TTopazTypeDefinitionKind;
+  public
+    constructor CreateClass(const AName: TTopazSourceString; const AClass: TTopazClass);
+    constructor CreatePointer(const AName: TTopazSourceString; const APointer: TTopazTypeDefinition);
+    constructor CreateBasic(const AName: TTopazSourceString; const ABasic: TTopazObjectKind);
+    constructor CreateArray(const AName: TTopazSourceString; const AArrayType: TTopazTypeDefinition);
+    destructor Destroy; override;
+
+    property PartClass: TTopazClass read FPartClass;
+    property PartPointer: TTopazTypeDefinition read FPartPointer;
+    property PartBasic: TTopazObjectKind read FPartBasic;
+
+    property Name: TTopazSourceString read FName;
+    property Kind: TTopazTypeDefinitionKind read FKind;
+  end;
+
+  { TTopazTypeDefinitions }
+
+  TTopazTypeDefinitions = class(specialize TTopazDictionary<TTopazSourceString, TTopazTypeDefinition>)
+  private
+    procedure NodeFree(var ANode: TSpecializedTopazDictionaryNode); inline;
+  protected class var
+    FDefs: TTopazTypeDefinitions;
+  public
+    constructor Create;
+
+    procedure ResetDefaults;
+
+    class function IsDefault(const AName: TTopazSourceString): Boolean;
+    class property Defaults: TTopazTypeDefinitions read FDefs;
+  end;
 
   TTopazCallableKind = (ckFunction, ckClass);
 
@@ -291,6 +351,7 @@ type
   protected
     FNative: Boolean;
     FSealed: Boolean;
+    FInterface: Boolean;
     FName: TTopazSourceString;
     FAncestor: TTopazClass;
     FGenerics: TTopazClasses;
@@ -327,6 +388,7 @@ type
 
     property IsNative: Boolean read FNative write FNative;
     property IsSealed: Boolean read FSealed write FSealed;
+    property IsInterface: Boolean read FInterface write FInterface;
     property ClassName: TTopazSourceString read FName write FName;
     property Ancestor: TTopazClass read FAncestor write FAncestor;
     property Generics: TTopazClasses read FGenerics;
@@ -380,6 +442,47 @@ begin
   inherited Create(AStart, AEnd, AMsg, ACode);
 
   FName := 'Runtime Error';
+end;
+
+{ TTopazNativeArray }
+
+procedure TTopazNativeArray.Add(const AObject: TTopazObject);
+begin
+
+end;
+
+procedure TTopazNativeArray.Insert(const AID: SizeInt;
+  const AObject: TTopazObject);
+begin
+
+end;
+
+procedure TTopazNativeArray.Remove(const AID: SizeInt);
+begin
+
+end;
+
+procedure TTopazNativeArray.Delete(const AFrom, ATo: SizeInt);
+begin
+
+end;
+
+function TTopazNativeArray.Size: SizeInt;
+begin
+  Result := Length(Data);
+end;
+
+procedure TTopazNativeArray.Resize(const ASize: SizeInt);
+var
+  i: SizeInt;
+begin
+  if ASize < 0 then exit;
+
+  if ASize < Size then
+    for i := ASize to Size-1 do
+      ; //free
+
+  SetLength(Data, ASize);
 end;
 
 { TTopazObject }
@@ -702,7 +805,18 @@ begin
     okDouble: Result := 'DOUBLE';
     okCurrency: Result := 'CURRENCY';
     okBoolean: Result := 'BOOLEAN';
-
+    okChar: Result := 'CHAR';
+    okWideChar: Result := 'WIDECHAR';
+    okAnsiString: Result := 'ANSISTRING';
+    okWideString: Result := 'WIDESTRING';
+    okRawByteString: Result := 'RAWBYTESTRING';
+    okUnicodeString: Result := 'UNICODESTRING';
+    okPChar: Result := 'PCHAR';
+    okPWideChar: Result := 'PWIDECHAR';
+    okEnum: Result := 'ENUM';
+    okSet: Result := 'SET';
+    okRange: Result := 'RANGE';
+    okArray: Result := 'ARRAY';
   end;
 end;
 
@@ -980,6 +1094,140 @@ begin
 
 end;
 
+{ TTopazTypeDefinition }
+
+constructor TTopazTypeDefinition.CreateClass(const AName: TTopazSourceString;
+  const AClass: TTopazClass);
+begin
+  inherited Create;
+
+  FName := AName;
+  FKind := dkClass;
+  FPartClass := AClass;
+end;
+
+constructor TTopazTypeDefinition.CreatePointer(const AName: TTopazSourceString;
+  const APointer: TTopazTypeDefinition);
+begin
+  inherited Create;
+
+  FName := AName;
+  FKind := dkPointer;
+  FPartPointer := APointer;
+end;
+
+constructor TTopazTypeDefinition.CreateBasic(const AName: TTopazSourceString;
+  const ABasic: TTopazObjectKind);
+begin
+  inherited Create;
+
+  FName := AName;
+  FKind := dkBasic;
+  FPartBasic := ABasic;
+end;
+
+constructor TTopazTypeDefinition.CreateArray(const AName: TTopazSourceString;
+  const AArrayType: TTopazTypeDefinition);
+begin
+  inherited Create;
+
+  FName := AName;
+  FKind := dkArray;
+  FPartPointer := AArrayType;
+end;
+
+destructor TTopazTypeDefinition.Destroy;
+begin
+  if Assigned(FPartClass) then FPartClass.Free;
+
+  inherited Destroy;
+end;
+
+{ TTopazTypeDefinitions }
+
+procedure TTopazTypeDefinitions.NodeFree(
+  var ANode: TSpecializedTopazDictionaryNode);
+begin
+  ANode.Element.Value.Free;
+end;
+
+constructor TTopazTypeDefinitions.Create;
+begin
+  inherited Create(@NodeFree);
+end;
+
+procedure TTopazTypeDefinitions.ResetDefaults;
+begin
+  Clear;
+
+  // base types
+  Self['POINTER'] := TTopazTypeDefinition.CreateBasic('POINTER', okPointer);
+  Self['BYTE'] := TTopazTypeDefinition.CreateBasic('BYTE', okByte);
+  Self['SHORTINT'] := TTopazTypeDefinition.CreateBasic('SHORTINT', okShortInt);
+  Self['SMALLINT'] := TTopazTypeDefinition.CreateBasic('SMALLINT', okSmallInt);
+  Self['WORD'] := TTopazTypeDefinition.CreateBasic('WORD', okWord);
+  Self['LONGINT'] := TTopazTypeDefinition.CreateBasic('LONGINT', okLongInt);
+  Self['LONGWORD'] := TTopazTypeDefinition.CreateBasic('LONGWORD', okLongWord);
+  Self['INT64'] := TTopazTypeDefinition.CreateBasic('INT64', okInt64);
+  Self['QWORD'] := TTopazTypeDefinition.CreateBasic('QWORD', okQWord);
+  Self['SINGLE'] := TTopazTypeDefinition.CreateBasic('SINGLE', okSingle);
+  Self['DOUBLE'] := TTopazTypeDefinition.CreateBasic('DOUBLE', okDouble);
+  Self['CURRENCY'] := TTopazTypeDefinition.CreateBasic('CURRENCY', okCurrency);
+  Self['BOOLEAN'] := TTopazTypeDefinition.CreateBasic('BOOLEAN', okBoolean);
+  Self['CHAR'] := TTopazTypeDefinition.CreateBasic('CHAR', okChar);
+  Self['WIDECHAR'] := TTopazTypeDefinition.CreateBasic('WIDECHAR', okWideChar);
+  Self['ANSISTRING'] := TTopazTypeDefinition.CreateBasic('ANSISTRING', okAnsiString);
+  Self['WIDESTRING'] := TTopazTypeDefinition.CreateBasic('WIDESTRING', okWideString);
+  Self['RAWBYTESTRING'] := TTopazTypeDefinition.CreateBasic('RAWBYTESTRING', okRawByteString);
+  Self['UNICODESTRING'] := TTopazTypeDefinition.CreateBasic('UNICODESTRING', okUnicodeString);
+  Self['PCHAR'] := TTopazTypeDefinition.CreateBasic('PCHAR', okPChar);
+  Self['PWIDECHAR'] := TTopazTypeDefinition.CreateBasic('PWIDECHAR', okPWideChar);
+
+  // pointers
+  Self['PPOINTER'] := TTopazTypeDefinition.CreatePointer('PPOINTER', Self['POINTER']);
+  Self['PPPOINTER'] := TTopazTypeDefinition.CreatePointer('PPPOINTER', Self['PPOINTER']);
+  Self['PBYTE'] := TTopazTypeDefinition.CreatePointer('PBYTE', Self['BYTE']);
+  Self['PSHORTINT'] := TTopazTypeDefinition.CreatePointer('PSHORTINT', Self['SHORTINT']);
+  Self['PSMALLINT'] := TTopazTypeDefinition.CreatePointer('PSMALLINT', Self['SMALLINT']);
+  Self['PWORD'] := TTopazTypeDefinition.CreatePointer('PWORD', Self['WORD']);
+  Self['PLONGINT'] := TTopazTypeDefinition.CreatePointer('PLONGINT', Self['LONGINT']);
+  Self['PLONGWORD'] := TTopazTypeDefinition.CreatePointer('PLONGWORD', Self['LONGWORD']);
+  Self['PINT64'] := TTopazTypeDefinition.CreatePointer('PINT64', Self['INT64']);
+  Self['PQWORD'] := TTopazTypeDefinition.CreatePointer('PQWORD', Self['QWORD']);
+  Self['PSINGLE'] := TTopazTypeDefinition.CreatePointer('PSINGLE', Self['SINGLE']);
+  Self['PDOUBLE'] := TTopazTypeDefinition.CreatePointer('PDOUBLE', Self['DOUBLE']);
+  Self['PCURRENCY'] := TTopazTypeDefinition.CreatePointer('PCURRENCY', Self['CURRENCY']);
+  Self['PBOOLEAN'] := TTopazTypeDefinition.CreatePointer('PBOOLEAN', Self['BOOLEAN']);
+  Self['PANSISTRING'] := TTopazTypeDefinition.CreatePointer('PANSISTRING', Self['ANSISTRING']);
+  Self['PWIDESTRING'] := TTopazTypeDefinition.CreatePointer('PWIDESTRING', Self['WIDESTRING']);
+  Self['PRAWBYTESTRING'] := TTopazTypeDefinition.CreatePointer('PRAWBYTESTRING', Self['RAWBYTESTRING']);
+  Self['PUNICODESTRING'] := TTopazTypeDefinition.CreatePointer('PUNICODESTRING', Self['UNICODESTRING']);
+
+  // aliases
+  Self['INTEGER'] := TTopazTypeDefinition.CreateBasic('INTEGER', okLongInt);
+  Self['PINTEGER'] := TTopazTypeDefinition.CreatePointer('PINTEGER', Self['INTEGER']);
+  Self['FLOAT'] := TTopazTypeDefinition.CreateBasic('FLOAT', okSingle);
+  Self['PFLOAT'] := TTopazTypeDefinition.CreatePointer('PFLOAT', Self['FLOAT']);
+  Self['EXTENDED'] := TTopazTypeDefinition.CreateBasic('EXTENDED', okDouble);
+  Self['PEXTENDED'] := TTopazTypeDefinition.CreatePointer('PEXTENDED', Self['EXTENDED']);
+  Self['STRING'] := TTopazTypeDefinition.CreateBasic('STRING', okAnsiString);
+  Self['PSTRING'] := TTopazTypeDefinition.CreatePointer('PSTRING', Self['STRING']);
+
+  // arrays
+  Self['TSTRINGARRAY'] := TTopazTypeDefinition.CreateArray('TSTRINGARRAY', Self['STRING']);
+  Self['TBYTEARRAY'] := TTopazTypeDefinition.CreateArray('TBYTEARRAY', Self['BYTE']);
+  Self['TINTEGERARRAY'] := TTopazTypeDefinition.CreateArray('TINTEGERARRAY', Self['INTEGER']);
+  Self['TDOUBLEARRAY'] := TTopazTypeDefinition.CreateArray('TDOUBLEARRAY', Self['DOUBLE']);
+end;
+
+class function TTopazTypeDefinitions.IsDefault(const AName: TTopazSourceString
+  ): Boolean;
+var
+  x: TTopazTypeDefinition;
+begin
+  Result := FDefs.FindOnly(AName, x);
+end;
+
 { TTopazCallable }
 
 constructor TTopazCallable.Create(const AKind: TTopazCallableKind);
@@ -1147,7 +1395,7 @@ end;
 
 destructor TTopazClass.Destroy;
 begin
-  if Assigned(FAncestor) then FAncestor.Free;
+  //if Assigned(FAncestor) then FAncestor.Free;
   if Assigned(FDestructor) then FDestructor.Free;
 
   FGenerics.Free;
@@ -1402,10 +1650,14 @@ end;
 initialization
   TTopazObject.FNil := TTopazObject.Create;
 
+  TTopazTypeDefinitions.FDefs := TTopazTypeDefinitions.Create;
+  TTopazTypeDefinitions.FDefs.ResetDefaults;
+
   DefaultInterpreter := TTopazInterpreter.Create;
 
 finalization
   TTopazObject.FNil.Free;
+  TTopazTypeDefinitions.FDefs.Free;
 
   DefaultInterpreter.Free;
 

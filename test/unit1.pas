@@ -34,7 +34,7 @@ implementation
 
 {$R *.lfm}
 
-uses Topaz.FastContainers, Topaz.Lexer;
+uses Topaz.FastContainers, Topaz.Lexer, Topaz.Interpreter;
 
 var l: TTopazDictionaryTest;
 

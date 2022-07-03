@@ -62,7 +62,7 @@ type TComplex = class
       Result := ToString;
     end;
 
-    class operator :=(d: Double) : TComplex;
+    class operator :=(d: Double): TComplex;
     begin
       Result := TComplex.Create(d, 0);
     end;
