@@ -179,6 +179,15 @@ type
 
   TTopazObjects = specialize TTopazObjectList<TTopazObject>;
 
+  { TTopazObjectMap }
+
+  TTopazObjectMap = class(specialize TTopazDictionary<TTopazSourceString, TTopazObject>)
+  private
+    procedure NodeFree(var ANode: TSpecializedTopazDictionaryNode); inline;
+  public
+    constructor Create;
+  end;
+
   TTopazVisibilityLevel = (vlPrivate, vlProtected, vlPublic);
 
   TTopazClass = class;
@@ -205,6 +214,7 @@ type
     property PartClass: TTopazClass read FPartClass;
     property PartPointer: TTopazTypeDefinition read FPartPointer;
     property PartBasic: TTopazObjectKind read FPartBasic;
+    property PartArray: TTopazTypeDefinition read FPartPointer;
 
     property Name: TTopazSourceString read FName;
     property Kind: TTopazTypeDefinitionKind read FKind;
@@ -418,6 +428,31 @@ type
     procedure SetPart(const AName: TTopazSourceString; const AObject: TTopazObject);
   end;
 
+  { TTopazContext }
+
+  TTopazContext = class
+  private
+    FConsts: TTopazObjectMap;
+    FParent: TTopazContext;
+    FTypes: TTopazTypeDefinitions;
+    FVariables: TTopazObjectMap;
+  public
+    constructor Create(const AParent: TTopazContext = nil);
+    destructor Destroy; override;
+
+    function Ancestor(const ALevelsUp: SizeInt): TTopazContext;
+
+    property Variables: TTopazObjectMap read FVariables;
+    property Consts: TTopazObjectMap read FConsts;
+    property Types: TTopazTypeDefinitions read FTypes;
+    property Parent: TTopazContext read FParent;
+  end;
+
+  TTopazFunction = class(TTopazCallable)
+  private
+
+  end;
+
   { TTopazInterpreter }
 
   TTopazInterpreter = class
@@ -448,7 +483,8 @@ end;
 
 procedure TTopazNativeArray.Add(const AObject: TTopazObject);
 begin
-
+  SetLength(Data, Length(Data)+1);
+  Data[High(Data)] := AObject;
 end;
 
 procedure TTopazNativeArray.Insert(const AID: SizeInt;
@@ -1094,6 +1130,18 @@ begin
 
 end;
 
+{ TTopazObjectMap }
+
+procedure TTopazObjectMap.NodeFree(var ANode: TSpecializedTopazDictionaryNode);
+begin
+  ANode.Element.Value.Free;
+end;
+
+constructor TTopazObjectMap.Create;
+begin
+  inherited Create(@NodeFree);
+end;
+
 { TTopazTypeDefinition }
 
 constructor TTopazTypeDefinition.CreateClass(const AName: TTopazSourceString;
@@ -1644,6 +1692,41 @@ begin
   if FFields.FindOnly(AName, field) then begin
     //if Assigned(field.Value) and (field.Value <> AObject) then field.Value.Free;
     field.Value := AObject;
+  end;
+end;
+
+{ TTopazContext }
+
+constructor TTopazContext.Create(const AParent: TTopazContext);
+begin
+  inherited Create;
+
+  FVariables := TTopazObjectMap.Create;
+  FConsts := TTopazObjectMap.Create;
+  FTypes := TTopazTypeDefinitions.Create;
+
+  FParent := AParent;
+end;
+
+destructor TTopazContext.Destroy;
+begin
+  FVariables.Free;
+  FConsts.Free;
+  FTypes.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazContext.Ancestor(const ALevelsUp: SizeInt): TTopazContext;
+var
+  i: SizeInt;
+begin
+  Result := self;
+
+  for i := 0 to ALevelsUp-1 do begin
+    if not Assigned(Result.FParent) then exit(nil);
+
+    Result := Result.FParent;
   end;
 end;
 

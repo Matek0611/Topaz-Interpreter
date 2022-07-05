@@ -130,6 +130,7 @@ type
   TTopazClassDeclStatement = class(TTopazStatement)
   protected
     FName: TTopazSourceToken;
+    FIsInterface: Boolean;
     FIsSealed: Boolean;
   public
     FParentClass: TTopazVarConstDeclStatement;
@@ -156,6 +157,7 @@ type
 
     property Name: TTopazSourceToken read FName write FName;
     property IsSealed: Boolean read FIsSealed write FIsSealed;
+    property IsInterface: Boolean read FIsInterface write FIsInterface;
   end;
 
   { TTopazSpecializedClassDeclStatement }

@@ -32,7 +32,7 @@ type
     skExpression,
     skVarConstDecl, skFuncDecl, skOperatorDecl, skPropertyDecl, skClassDecl,
     skSpecializedClassDecl,
-    //skArrayDecl, skSetDecl, skEnumDecl, skFuncPointerDecl, skPointerDecl,
+    skArrayDecl, skSetDecl, skEnumDecl, skFuncPointerDecl, skPointerDecl,
     skIf, skFor, skWhile, skRepeat, skWith, skTryFinally, skTryExcept,
     skBreak, skContinue, skExit,
     skBlock, skPack, skUses
@@ -73,7 +73,7 @@ type
   ITopazExpressionVisitor = interface;
 
   TTopazExpressionKind = (
-    ekUnary, ekBinary,
+    ekBinary, ekUnary,
     ekLiteral, ekVarConst, ekAssignment, ekCAssignment,
     ekAnd, ekOr, ekXor, ekNot, ekShl, ekShr,
     ekCall, ekRetrieve,

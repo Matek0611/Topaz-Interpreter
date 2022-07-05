@@ -22,6 +22,22 @@ type xstring = class sealed
 
 end;
 
+property a: string
+  read function: string begin
+    //Result := 'test';
+  end
+  write procedure(v: string) begin
+    //set sth
+  end;
+
+property b[i: integer]: string
+  read function(i: integer): string begin
+    //Result := 'test';
+  end
+  write procedure(i: integer; v: string) begin
+    //set sth
+  end; experimental;
+
 type x = class(base)
 public
   constructor StwórzTo;

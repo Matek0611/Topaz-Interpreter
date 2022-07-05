@@ -239,7 +239,7 @@ end;
 
 class operator TTopazSourceToken.:=(a: TTopazSourceToken): TTopazSourceString;
 begin
-  Result := 'Token: (' + TTopazSourceString(a.Kind) + ', "' + a.Term + '")';
+  Result := 'Token(' + TTopazSourceString(a.Kind) + ', "' + a.Term + '")';
 end;
 
 end.
