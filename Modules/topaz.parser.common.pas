@@ -30,8 +30,8 @@ type
 
   TTopazStatementKind = (
     skExpression,
-    skVarConstDecl, skFuncDecl, skOperatorDecl, skPropertyDecl, skClassDecl,
-    skSpecializedClassDecl,
+    skVarConstDecl, skFuncDecl, skOperatorDecl, skPropertyDecl,
+    skClassDecl, skSpecializedClassDecl,
     skArrayDecl, skSetDecl, skEnumDecl, skFuncPointerDecl, skPointerDecl,
     skIf, skFor, skWhile, skRepeat, skWith, skTryFinally, skTryExcept,
     skBreak, skContinue, skExit,
@@ -75,12 +75,11 @@ type
   TTopazExpressionKind = (
     ekBinary, ekUnary,
     ekLiteral, ekVarConst, ekAssignment, ekCAssignment,
-    ekAnd, ekOr, ekXor, ekNot, ekShl, ekShr,
+    //ekAnd, ekOr, ekXor, ekNot, ekShl, ekShr,
     ekCall, ekRetrieve,
     ekSelf, ekInherited,
-    ekFuncReference, ekPointer,
-    ekList,
-    ekPack
+    ekAnonymous, //ekPointer,
+    ekList, ekPack
   );
 
   { TTopazExpression }
@@ -91,15 +90,20 @@ type
     FStartPos: TTopazSourcePosition;
   protected
     FKind: TTopazExpressionKind;
+    FDepth: SizeInt;
   public
+    constructor Create;
+
     procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
 
     function Accept(var AVisitor: ITopazExpressionVisitor): Pointer; virtual;
     function AsString: TTopazSourceString; virtual; abstract;
+    procedure Resolve(const ADepth: SizeInt); virtual;
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property Kind: TTopazExpressionKind read FKind;
+    property Depth: SizeInt read FDepth;
   end;
 
   { ITopazStatementVisitor }
@@ -146,6 +150,15 @@ end;
 
 { TTopazExpression }
 
+constructor TTopazExpression.Create;
+begin
+  inherited Create;
+
+  FStartPos := TTopazSourcePosition.Empty;
+  FEndPos := TTopazSourcePosition.Empty;
+  FDepth := -1;
+end;
+
 procedure TTopazExpression.SetPos(const AStart, AEnd: TTopazSourcePosition);
 begin
   FStartPos := AStart;
@@ -156,6 +169,11 @@ function TTopazExpression.Accept(var AVisitor: ITopazExpressionVisitor
   ): Pointer;
 begin
   Result := AVisitor.Visit(self, FKind);
+end;
+
+procedure TTopazExpression.Resolve(const ADepth: SizeInt);
+begin
+  FDepth := ADepth;
 end;
 
 end.

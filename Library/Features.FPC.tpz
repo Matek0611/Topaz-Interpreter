@@ -1,6 +1,6 @@
 { FPC-like Global Types and Constants }
 
-uses SysUtils.OSVersion(IsX64), __Internals(__func, __variant);
+uses SysUtils.OSVersion(IsX64);
 
 const CP_ACP = 0;
 const CP_OEMCP = 1; 
@@ -10,8 +10,6 @@ const CP_UTF7 = 65000;
 const CP_UTF8 = 65001; 
 const CP_ASCII = 20127; 
 const CP_NONE = $FFFF;
-
-type Variant = __variant;
 
 type UntypedPointer = Pointer;
 type UnicodeString = WideString;
@@ -28,19 +26,19 @@ type ValReal = Double;
 type Extended = Double;
 
 if IsX64 then begin
-  type SizeInt = Int64;
-  type SizeUInt = QWord;
-  type PtrInt = Int64;
-  type PtrUInt = QWord;
-  type ValSInt = Int64;
-  type ValUInt = QWord;
+  type SizeInt = Int64; public;
+  type SizeUInt = QWord; public;
+  type PtrInt = Int64; public;
+  type PtrUInt = QWord; public;
+  type ValSInt = Int64; public;
+  type ValUInt = QWord; public;
 end else begin
-  type SizeInt = Longint;
-  type SizeUInt = DWord;
-  type PtrInt = Longint;
-  type PtrUInt = DWord;
-  type ValSInt = Longint;
-  type ValUInt = Cardinal;
+  type SizeInt = Longint; public;
+  type SizeUInt = DWord; public;
+  type PtrInt = Longint; public;
+  type PtrUInt = DWord; public;
+  type ValSInt = Longint; public;
+  type ValUInt = Cardinal; public;
 end;
 
 type CodePointer = Pointer;
@@ -117,15 +115,15 @@ type PAnsiString = ^AnsiString;
 
 type TTextLineBreakStyle = (tlbsLF, tlbsCRLF, tlbsCR);
 
-type TProcedure = TCallable;
-type TFunction = __func;
+type TProcedure = anonymous;
+type TFunction = anonymous;
 
 if IsX64 then begin
-  type THandle = QWord;
-  type ULONG_PTR = QWord;
+  type THandle = QWord; public;
+  type ULONG_PTR = QWord; public;
 end else begin
-  type THandle = DWord;
-  type ULONG_PTR = DWord;
+  type THandle = DWord; public;
+  type ULONG_PTR = DWord; public;
 end;
 
 type TThreadID = THandle;

@@ -38,6 +38,12 @@ property b[i: integer]: string
     //set sth
   end; experimental;
 
+var _c; local;
+property c: integer read function: integer as (_c) write procedure(v: integer) as (_c := v);
+var c := procedure(const i: integer) as (tab[i] := 0);
+(procedure as (nil))();
+ShowIt(4, function(x, y: integer) as (x > y), 'test');
+
 type x = class(base)
 public
   constructor StwórzTo;

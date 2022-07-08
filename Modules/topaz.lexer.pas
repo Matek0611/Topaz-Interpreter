@@ -360,7 +360,7 @@ begin
           Next;
         end;
 
-        if not TryStrToFloat(n, nf) then
+        if not TryStrToFloat(n, nf, TopazConvertFormatSettings) then
           raise ETopazSourceError.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [n]), TOPAZ_SOURCE_INVALID_NUMBER);
       end;
     end;

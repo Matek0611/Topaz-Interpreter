@@ -64,7 +64,6 @@ type
 
   TTopazVarConstExpression = class(TTopazExpression)
   private
-    FDepth: SizeInt;
     FIdentifier: TTopazSourceToken;
     FIsConst: Boolean;
   public
@@ -73,7 +72,6 @@ type
     function AsString: TTopazSourceString; override;
 
     property Identifier: TTopazSourceToken read FIdentifier;
-    property Depth: SizeInt read FDepth;
     property IsConst: Boolean read FIsConst;
   end;
 
@@ -81,7 +79,6 @@ type
 
   TTopazAssignmentExpression = class(TTopazExpression)
   private
-    FDepth: SizeInt;
     FIdentifier: TTopazSourceToken;
     FOperation: TTopazSourceToken;
     FValue: TTopazExpression;
@@ -95,7 +92,6 @@ type
     property Identifier: TTopazSourceToken read FIdentifier;
     property Operation: TTopazSourceToken read FOperation;
     property Value: TTopazExpression read FValue;
-    property Depth: SizeInt read FDepth;
   end;
 
   TTopazRetrieveKind = (rkDot, rkBrackets);
@@ -123,8 +119,114 @@ type
 
   { TTopazCAssignmentExpression }
 
-  TTopazCAssignmentExpression = class(TTopazExpression)
+  TTopazCAssignmentExpression = class(TTopazRetrieveExpression)
+  private
+    FOperation: TTopazSourceToken;
+    FValue: TTopazExpression;
+  public
+    constructor Create(const AKind: TTopazRetrieveKind;
+      const AElement, AValue: TTopazExpression;
+      const AOperation: TTopazSourceToken);
+    destructor Destroy; override;
 
+    function AsString: TTopazSourceString; override;
+
+    property Operation: TTopazSourceToken read FOperation;
+    property Value: TTopazExpression read FValue;
+  end;
+
+  { TTopazCallExpression }
+
+  TTopazCallExpression = class(TTopazExpression)
+  private
+    FArguments: TTopazExpressions;
+    FCallee: TTopazExpression;
+  public
+    constructor Create(const ACallee: TTopazExpression);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property Callee: TTopazExpression read FCallee;
+    property Arguments: TTopazExpressions read FArguments;
+  end;
+
+  { TTopazAnonymousExpression }
+
+  TTopazAnonymousExpression = class(TTopazExpression)
+  private
+    FBody: TTopazStatements;
+    FDefaults: TTopazExpressions;
+    FParams: TTopazSourceTokenList;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property Params: TTopazSourceTokenList read FParams;
+    property Defaults: TTopazExpressions read FDefaults;
+    property Body: TTopazStatements read FBody;
+  end;
+
+  { TTopazSelfExpression }
+
+  TTopazSelfExpression = class(TTopazExpression)
+  private
+    FKeyword: TTopazSourceToken;
+  public
+    constructor Create(const AKeyword: TTopazSourceToken);
+
+    function AsString: TTopazSourceString; override;
+
+    property Keyword: TTopazSourceToken read FKeyword;
+  end;
+
+  { TTopazInheritedExpression }
+
+  TTopazInheritedExpression = class(TTopazExpression)
+  private
+    FIdentifier: TTopazSourceToken;
+    FKeyword: TTopazSourceToken;
+  public
+    constructor Create(const AKeyword, AIdentifier: TTopazSourceToken);
+
+    function AsString: TTopazSourceString; override;
+
+    property Keyword: TTopazSourceToken read FKeyword;
+    property Identifier: TTopazSourceToken read FIdentifier;
+  end;
+
+  { TTopazListExpression }
+
+  TTopazListExpression = class(TTopazExpression)
+  private
+    FElements: TTopazExpressions;
+    FLeftBracket: TTopazSourceToken;
+    FRightBracket: TTopazSourceToken;
+  public
+    constructor Create(const ALeft, ARight: TTopazSourceToken);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property LeftBracket: TTopazSourceToken read FLeftBracket;
+    property RightBracket: TTopazSourceToken read FRightBracket;
+    property Elements: TTopazExpressions read FElements;
+  end;
+
+  { TTopazPackExpression }
+
+  TTopazPackExpression = class(TTopazExpression)
+  private
+    FElements: TTopazExpressions;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property Elements: TTopazExpressions read FElements;
   end;
 
 implementation
@@ -278,6 +380,166 @@ end;
 function TTopazRetrieveExpression.AsString: TTopazSourceString;
 begin
   Result := '<expr_retrieve "' + FElement.AsString + '" ' + IfThen(FRKind = rkDot, '.*', '[*]') + '>';
+end;
+
+{ TTopazCAssignmentExpression }
+
+constructor TTopazCAssignmentExpression.Create(const AKind: TTopazRetrieveKind;
+  const AElement, AValue: TTopazExpression; const AOperation: TTopazSourceToken
+  );
+begin
+  inherited Create(AKind, AElement);
+
+  FKind := ekCAssignment;
+
+  FValue := AValue;
+  FOperation := AOperation;
+end;
+
+destructor TTopazCAssignmentExpression.Destroy;
+begin
+  FValue.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazCAssignmentExpression.AsString: TTopazSourceString;
+begin
+  Result := '<expr_cassign>';
+end;
+
+{ TTopazCallExpression }
+
+constructor TTopazCallExpression.Create(const ACallee: TTopazExpression);
+begin
+  inherited Create;
+
+  FKind := ekCall;
+
+  FCallee := ACallee;
+  FArguments := TTopazExpressions.Create;
+end;
+
+destructor TTopazCallExpression.Destroy;
+begin
+  FCallee.Free;
+  FArguments.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazCallExpression.AsString: TTopazSourceString;
+begin
+  Result := '<expr_call>';
+end;
+
+{ TTopazAnonymousExpression }
+
+constructor TTopazAnonymousExpression.Create;
+begin
+  inherited Create;
+
+  FKind := ekAnonymous;
+
+  FParams := TTopazSourceTokenList.Create();
+  FDefaults := TTopazExpressions.Create();
+  FBody := TTopazStatements.Create();
+end;
+
+destructor TTopazAnonymousExpression.Destroy;
+begin
+  FParams.Free;
+  FDefaults.Free;
+  FBody.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazAnonymousExpression.AsString: TTopazSourceString;
+begin
+  Result := '<expr_anonymous_func>';
+end;
+
+{ TTopazSelfExpression }
+
+constructor TTopazSelfExpression.Create(const AKeyword: TTopazSourceToken);
+begin
+  inherited Create;
+
+  FKind := ekSelf;
+
+  FKeyword := AKeyword;
+end;
+
+function TTopazSelfExpression.AsString: TTopazSourceString;
+begin
+  Result := '<expr_self>';
+end;
+
+{ TTopazInheritedExpression }
+
+constructor TTopazInheritedExpression.Create(const AKeyword,
+  AIdentifier: TTopazSourceToken);
+begin
+  inherited Create;
+
+  FKind := ekInherited;
+
+  FKeyword := AKeyword;
+  FIdentifier := AIdentifier;
+end;
+
+function TTopazInheritedExpression.AsString: TTopazSourceString;
+begin
+  Result := '<expr_inherited>';
+end;
+
+{ TTopazListExpression }
+
+constructor TTopazListExpression.Create(const ALeft, ARight: TTopazSourceToken);
+begin
+  inherited Create;
+
+  FKind := ekList;
+
+  FLeftBracket := ALeft;
+  FRightBracket := ARight;
+  FElements := TTopazExpressions.Create();
+end;
+
+destructor TTopazListExpression.Destroy;
+begin
+  FElements.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazListExpression.AsString: TTopazSourceString;
+begin
+  Result := '<expr_list>';
+end;
+
+{ TTopazPackExpression }
+
+constructor TTopazPackExpression.Create;
+begin
+  inherited Create;
+
+  FKind := ekPack;
+
+  FElements := TTopazExpressions.Create();
+end;
+
+destructor TTopazPackExpression.Destroy;
+begin
+  FElements.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazPackExpression.AsString: TTopazSourceString;
+begin
+  Result := '<expr_pack>';
 end;
 
 end.

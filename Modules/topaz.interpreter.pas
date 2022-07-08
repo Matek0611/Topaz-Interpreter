@@ -448,26 +448,68 @@ type
     property Parent: TTopazContext read FParent;
   end;
 
+  { TTopazFunction }
+
   TTopazFunction = class(TTopazCallable)
   private
 
   end;
 
+  { TTopazParser }
+
+  TTopazParser = class
+  private
+    FCurrent: TTopazSourceToken;
+    FCurrentID: SizeInt;
+    FTokens: TTopazSourceTokenList;
+
+    procedure Next;
+    procedure Back(const ASteps: SizeInt = 1);
+    procedure Skip;
+    function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
+    function GetPrevious: TTopazSourceToken; inline;
+    function GetNext: TTopazSourceToken; inline;
+    function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
+    procedure Expect(const AKind: TTopazSourceTokenKind);
+
+  private
+    function StmtDeclaration: TTopazStatement;
+    function StmtVarConst(const AIsConst: Boolean = false): TTopazStatement;
+  public
+    constructor Create(const ATokens: TTopazSourceTokenArray);
+    destructor Destroy; override;
+
+    procedure Parse(out AStatements: TTopazStatements);
+
+    property Current: TTopazSourceToken read FCurrent;
+    property CurrentID: SizeInt read FCurrentID;
+    property Tokens: TTopazSourceTokenList read FTokens;
+  end;
+
   { TTopazInterpreter }
 
   TTopazInterpreter = class
+  private
+    FStdErrData: TTopazSourceString;
+    FStdOutData: TTopazSourceString;
   protected
     FStartPos, FEndPos: TTopazSourcePosition;
   public
 
+    procedure ReportError(const AError: ETopazSourceError);
+
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
+    property StdOutData: TTopazSourceString read FStdOutData write FStdOutData;
+    property StdErrData: TTopazSourceString read FStdErrData write FStdErrData;
   end;
 
 var
   DefaultInterpreter: TTopazInterpreter = nil;
 
 implementation
+
+uses Topaz.Parser.Statements;
 
 { ETopazRuntimeError }
 
@@ -1230,6 +1272,7 @@ begin
   Self['UNICODESTRING'] := TTopazTypeDefinition.CreateBasic('UNICODESTRING', okUnicodeString);
   Self['PCHAR'] := TTopazTypeDefinition.CreateBasic('PCHAR', okPChar);
   Self['PWIDECHAR'] := TTopazTypeDefinition.CreateBasic('PWIDECHAR', okPWideChar);
+  Self['ANONYMOUS'] := TTopazTypeDefinition.CreateBasic('ANONYMOUS', okCallable);
 
   // pointers
   Self['PPOINTER'] := TTopazTypeDefinition.CreatePointer('PPOINTER', Self['POINTER']);
@@ -1250,6 +1293,7 @@ begin
   Self['PWIDESTRING'] := TTopazTypeDefinition.CreatePointer('PWIDESTRING', Self['WIDESTRING']);
   Self['PRAWBYTESTRING'] := TTopazTypeDefinition.CreatePointer('PRAWBYTESTRING', Self['RAWBYTESTRING']);
   Self['PUNICODESTRING'] := TTopazTypeDefinition.CreatePointer('PUNICODESTRING', Self['UNICODESTRING']);
+  Self['PANONYMOUS'] := TTopazTypeDefinition.CreatePointer('PANONYMOUS', Self['ANONYMOUS']);
 
   // aliases
   Self['INTEGER'] := TTopazTypeDefinition.CreateBasic('INTEGER', okLongInt);
@@ -1728,6 +1772,143 @@ begin
 
     Result := Result.FParent;
   end;
+end;
+
+{ TTopazParser }
+
+procedure TTopazParser.Next;
+begin
+  Inc(FCurrentID);
+
+  if FCurrentID < FTokens.Size then
+    FCurrent := FTokens[FCurrentID]
+  else
+    FCurrent := Default(TTopazSourceToken);
+end;
+
+procedure TTopazParser.Back(const ASteps: SizeInt);
+begin
+  Dec(FCurrentID, ASteps);
+
+  if FCurrentID >= 0 then
+    FCurrent := FTokens[FCurrentID]
+  else
+    Inc(FCurrentID, ASteps);
+end;
+
+procedure TTopazParser.Skip;
+begin
+  while not Check(stkEOF) do begin
+    Next;
+
+    if Match([stkSemicolon]) or Match([stkVar, stkConst, stkType, stkExit,
+      stkFunction, stkProcedure, stkProperty, stkOperator, stkClass, stkIf,
+      stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith], false) then break;
+  end;
+end;
+
+function TTopazParser.Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean
+  ): Boolean;
+begin
+  Result := false;
+
+  if FCurrent.Kind in AKinds then begin
+    if AMove then Next;
+    exit(true);
+  end;
+end;
+
+function TTopazParser.GetPrevious: TTopazSourceToken;
+begin
+  Result := FTokens[FCurrentID - 1];
+end;
+
+function TTopazParser.GetNext: TTopazSourceToken;
+begin
+  Result := FTokens[FCurrentID + 1];
+end;
+
+function TTopazParser.Check(const AKind: TTopazSourceTokenKind): Boolean;
+begin
+  Result := FCurrent.Kind = AKind;
+end;
+
+procedure TTopazParser.Expect(const AKind: TTopazSourceTokenKind);
+begin
+  if not Check(AKind) then
+    raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [TTopazSourceString(AKind), TTopazSourceString(FCurrent)]), TOPAZ_SOURCE_EXPECTED);
+
+  Next;
+end;
+
+function TTopazParser.StmtDeclaration: TTopazStatement;
+begin
+  try
+    case FCurrent.Kind of
+      stkVar: begin
+        Next;
+        Result := StmtVarConst();
+      end;
+      stkConst: begin
+        Next;
+        Result := StmtVarConst(true);
+      end;
+
+    end;
+  except
+    on e: ETopazSourceError do
+      DefaultInterpreter.ReportError(e);
+
+    on e: Exception do begin
+      Skip;
+      Result := TTopazErrorStatement.Create;
+    end;
+  end;
+end;
+
+function TTopazParser.StmtVarConst(const AIsConst: Boolean): TTopazStatement;
+var
+  s: array of TTopazStatement;
+begin
+  SetLength(s, 0);
+
+  repeat
+    //
+  until not Match([stkComma]);
+
+  if Length(s) = 1 then
+    Result := s[0]
+  else
+    Result := TTopazPackStatement.Create(TTopazStatements.Create(s));
+end;
+
+constructor TTopazParser.Create(const ATokens: TTopazSourceTokenArray);
+begin
+  inherited Create;
+
+  FTokens := TTopazSourceTokenList.Create(ATokens);
+end;
+
+destructor TTopazParser.Destroy;
+begin
+  FTokens.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazParser.Parse(out AStatements: TTopazStatements);
+begin
+  AStatements := TTopazStatements.Create;
+
+  while not Check(stkEOF) do
+    AStatements.Add(StmtDeclaration);
+end;
+
+{ TTopazInterpreter }
+
+procedure TTopazInterpreter.ReportError(const AError: ETopazSourceError);
+begin
+
 end;
 
 initialization

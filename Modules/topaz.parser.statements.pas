@@ -11,6 +11,13 @@ uses
 
 type
 
+  { TTopazErrorStatement }
+
+  TTopazErrorStatement = class(TTopazStatement)
+  public
+    function AsString: TTopazSourceString; override;
+  end;
+
   { TTopazExpressionStatement }
 
   TTopazExpressionStatement = class(TTopazStatement)
@@ -210,6 +217,13 @@ type
   end;
 
 implementation
+
+{ TTopazErrorStatement }
+
+function TTopazErrorStatement.AsString: TTopazSourceString;
+begin
+  Result := '<error>';
+end;
 
 { TTopazExpressionStatement }
 
