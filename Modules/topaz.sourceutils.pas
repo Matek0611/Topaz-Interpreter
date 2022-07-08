@@ -147,6 +147,7 @@ implementation
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
   Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
+  Result := Copy(Result, 4, Length(Result));
 end;
 
 function GetPointerCode(p: Pointer): PtrUInt;

@@ -458,6 +458,8 @@ type
   { TTopazParser }
 
   TTopazParser = class
+  public type
+    TTopazParserBinaryOperation = function: TTopazExpression of object;
   private
     FCurrent: TTopazSourceToken;
     FCurrentID: SizeInt;
@@ -471,10 +473,22 @@ type
     function GetNext: TTopazSourceToken; inline;
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
-
   private
     function StmtDeclaration: TTopazStatement;
     function StmtVarConst(const AIsConst: Boolean = false): TTopazStatement;
+
+    function ElmtExpression(const AWithAsgn: Boolean = true): TTopazExpression;
+    function ElmtExpressions(const AWithAsgn: Boolean = true): TTopazExpression;
+    function ElmtRelational: TTopazExpression;
+    function ElmtComplex: TTopazExpression;
+    function ElmtMultiOrCast: TTopazExpression;
+    function ElmtPower: TTopazExpression;
+    function ElmtUnary: TTopazExpression;
+    function ElmtBinary(const AFirst, ASecond: TTopazParserBinaryOperation;
+      const AKinds: TTopazSourceTokenKinds): TTopazExpression;
+    function ElmtDeref: TTopazExpression;
+    function ElmtCall: TTopazExpression;
+    function ElmtBasic: TTopazExpression;
   public
     constructor Create(const ATokens: TTopazSourceTokenArray);
     destructor Destroy; override;
@@ -509,7 +523,7 @@ var
 
 implementation
 
-uses Topaz.Parser.Statements;
+uses Topaz.Parser.Statements, Topaz.Parser.Expressions;
 
 { ETopazRuntimeError }
 
@@ -1869,17 +1883,169 @@ end;
 function TTopazParser.StmtVarConst(const AIsConst: Boolean): TTopazStatement;
 var
   s: array of TTopazStatement;
+  n: TTopazSourceTokenArray;
+  t: TTopazSourceToken;
+  typed: boolean = false;
+  i: SizeInt;
+  v: TTopazExpression = nil;
 begin
   SetLength(s, 0);
+  SetLength(n, 0);
+  t := Default(TTopazSourceToken);
 
   repeat
-    //
+    Expect(stkIdentifier);
+
+    SetLength(n, Length(n)+1);
+    n[High(n)] := GetPrevious;
   until not Match([stkComma]);
+
+  if Match([stkColon]) then begin
+    Expect(stkIdentifier);
+    t := GetPrevious;
+    typed := true;
+  end;
+
+  if (AIsConst or not typed) and not Match([stkEqual], false) then
+    Expect(stkEqual);
+
+  if Match([stkEqual]) then v := ElmtExpression(false);
+
+  for i := Low(n) to High(n) do begin
+    SetLength(s, Length(s)+1);
+    s[High(s)] := TTopazVarConstDeclStatement.Create(n[i], t, AIsConst, v);
+  end;
 
   if Length(s) = 1 then
     Result := s[0]
   else
     Result := TTopazPackStatement.Create(TTopazStatements.Create(s));
+end;
+
+function TTopazParser.ElmtExpression(const AWithAsgn: Boolean
+  ): TTopazExpression;
+begin
+  Result := ElmtRelational;
+
+  if AWithAsgn and Match([stkAssign, stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual]) then begin
+
+  end;
+end;
+
+function TTopazParser.ElmtExpressions(const AWithAsgn: Boolean
+  ): TTopazExpression;
+var
+  p: array of TTopazExpression;
+begin
+  SetLength(p, 0);
+
+  repeat
+    SetLength(p, Length(p)+1);
+    p[High(p)] := ElmtExpression(AWithAsgn);
+  until not Match([stkComma]);
+
+  if Length(p) = 1 then
+    Result := p[0]
+  else begin
+    Result := TTopazPackExpression.Create;
+    TTopazPackExpression(Result).Elements.SetArray(p);
+  end;
+end;
+
+function TTopazParser.ElmtRelational: TTopazExpression;
+begin
+  Result := ElmtBinary(@ElmtComplex, @ElmtComplex, [stkEqual, stkNotEqual,
+    stkLess, stkLessEqual, stkGreater, stkGreaterEqual, stkIn, stkDifference,
+    stkIs]);
+end;
+
+function TTopazParser.ElmtComplex: TTopazExpression;
+begin
+  Result := ElmtBinary(@ElmtMultiOrCast, @ElmtMultiOrCast, [stkPlus, stkMinus,
+    stkOr, stkXor]);
+end;
+
+function TTopazParser.ElmtMultiOrCast: TTopazExpression;
+begin
+  Result := ElmtBinary(@ElmtPower, @ElmtPower, [stkAsterisk, stkAnd, stkDivI,
+    stkDivR, stkMod, stkShl, stkShr, stkAs]);
+end;
+
+function TTopazParser.ElmtPower: TTopazExpression;
+begin
+  Result := ElmtBinary(@ElmtUnary, @ElmtUnary, [stkPower]);
+end;
+
+function TTopazParser.ElmtUnary: TTopazExpression;
+var
+  op: TTopazSourceToken;
+begin
+  if Match([stkNot, stkPlus, stkMinus, stkAt]) then begin
+    op := GetPrevious;
+    Result := TTopazUnaryExpression.Create(ElmtUnary, op);
+  end else Result := ElmtDeref;
+end;
+
+function TTopazParser.ElmtBinary(const AFirst,
+  ASecond: TTopazParserBinaryOperation; const AKinds: TTopazSourceTokenKinds
+  ): TTopazExpression;
+var
+  op: TTopazSourceToken;
+begin
+  Result := AFirst();
+
+  while Match(AKinds) do begin
+    op := GetPrevious;
+    Result := TTopazBinaryExpression.Create(Result, ASecond(), op);
+  end;
+end;
+
+function TTopazParser.ElmtDeref: TTopazExpression;
+var
+  op: TTopazSourceToken;
+begin
+  Result := ElmtCall;
+
+  if Match([stkCaret]) then begin
+    op := GetPrevious;
+
+    if Result.Kind in [ekVarConst, ekRetrieve] then
+      Result := TTopazUnaryExpression.Create(Result, op)
+    else raise ETopazSourceError.Create(Result.StartPos, Result.EndPos, WideFormat(TOPAZ_RS_SOURCE_ILLEGAL_QUALIFIER, [op.Term]), TOPAZ_SOURCE_ILLEGAL_QUALIFIER);
+  end;
+end;
+
+function TTopazParser.ElmtCall: TTopazExpression;
+var
+  p: TTopazSourceTokenKind;
+begin
+  Result := ElmtBasic;
+
+  while true do begin
+    if Match([stkRoundLeft, stkSquareLeft]) then begin
+      if GetPrevious.Kind = stkRoundLeft then
+        p := stkRoundRight
+      else
+        p := stkSquareRight;
+
+      if FCurrent.Kind <> p then begin
+        if p = stkSquareRight then
+          //Result := TTopazRetrieveExpression.Create(rkBrackets, ElmtExpressions(false))
+        else
+          //Result := TTopazCallExpression.Create(ElmtExpressions(false));
+      end;
+
+      Expect(p);
+    end else if Match([stkDot]) then begin
+      Expect(stkIdentifier);
+      //Result := TTopazRetrieveExpression.Create(rkDot, );
+    end else break;
+  end;
+end;
+
+function TTopazParser.ElmtBasic: TTopazExpression;
+begin
+
 end;
 
 constructor TTopazParser.Create(const ATokens: TTopazSourceTokenArray);
