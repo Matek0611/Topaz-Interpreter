@@ -2030,22 +2030,55 @@ begin
 
       if FCurrent.Kind <> p then begin
         if p = stkSquareRight then
-          //Result := TTopazRetrieveExpression.Create(rkBrackets, ElmtExpressions(false))
+          Result := TTopazRetrieveExpression.Create(rkBrackets, Result, ElmtExpressions(false))
         else
-          //Result := TTopazCallExpression.Create(ElmtExpressions(false));
+          Result := TTopazCallExpression.Create(Result, ElmtExpressions(false));
       end;
 
       Expect(p);
     end else if Match([stkDot]) then begin
       Expect(stkIdentifier);
-      //Result := TTopazRetrieveExpression.Create(rkDot, );
+      Result := TTopazRetrieveExpression.Create(rkDot, Result, GetPrevious);
     end else break;
   end;
 end;
 
 function TTopazParser.ElmtBasic: TTopazExpression;
+var
+  a: TTopazSourceToken;
+  vi: QWord;
 begin
+  if Match([stkString]) then begin
+    a := GetPrevious;
+    Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(a.Term));
+  end else if Match([stkChar]) then begin
+    a := GetPrevious;
+    vi := StrToQWord(a.Term);
+    if vi > 255 then
+      Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(WideChar(vi)))
+    else
+      Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Char(vi)));
+  end else if Match([stkTrue, stkFalse]) then begin
+    a := GetPrevious;
+    Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(a.Kind = stkTrue));
+  end else if Match([stkInteger]) then begin
+    a := GetPrevious;
+    vi := StrToQWord(a.Term);
+    if vi < 2147483648 then
+      Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(LongInt(vi)))
+    else if vi < 9223372036854775808 then
+      Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Int64(vi)))
+    else Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(vi));
+  end else if Match([stkFloat]) then begin
+    a := GetPrevious;
+    Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Double(StrToFloat(a.Term, TopazConvertFormatSettings))));
+  end else if Match([stkNil]) then begin
+    Result := TTopazLiteralExpression.Create(GetPrevious, TTopazObject.Create);
+  end else if Match([stkIdentifier]) then begin
+    Result := TTopazVarConstExpression.Create(GetPrevious, true);
+  end else if Match([]) then begin
 
+  end;
 end;
 
 constructor TTopazParser.Create(const ATokens: TTopazSourceTokenArray);

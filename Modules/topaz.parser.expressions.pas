@@ -51,13 +51,15 @@ type
   TTopazLiteralExpression = class(TTopazExpression)
   private
     FObjectPtr: Pointer;
+    FIdentifier: TTopazSourceToken;
   public
-    constructor Create(const APtr: Pointer);
+    constructor Create(const AID: TTopazSourceToken; const APtr: Pointer);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
 
     property ObjectPtr: Pointer read FObjectPtr;
+    property Identifier: TTopazSourceToken read FIdentifier;
   end;
 
   { TTopazVarConstExpression }
@@ -100,21 +102,25 @@ type
 
   TTopazRetrieveExpression = class(TTopazExpression)
   private
-    FArguments: TTopazExpressions;
+    FArguments: TTopazExpression;
     FElement: TTopazExpression;
-    FIdentifiers: TTopazSourceTokenList;
+    FIdentifier: TTopazSourceToken;
     FRKind: TTopazRetrieveKind;
   public
     constructor Create(const AKind: TTopazRetrieveKind;
       const AElement: TTopazExpression);
+    constructor Create(const AKind: TTopazRetrieveKind;
+      const AElement: TTopazExpression; const AIdentifier: TTopazSourceToken);
+    constructor Create(const AKind: TTopazRetrieveKind;
+      const AElement, AArgs: TTopazExpression);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
 
     property RKind: TTopazRetrieveKind read FRKind;
     property Element: TTopazExpression read FElement;
-    property Identifiers: TTopazSourceTokenList read FIdentifiers;  //a[1, '33']...
-    property Arguments: TTopazExpressions read FArguments;
+    property Identifier: TTopazSourceToken read FIdentifier;
+    property Arguments: TTopazExpression read FArguments;
   end;
 
   { TTopazCAssignmentExpression }
@@ -139,16 +145,16 @@ type
 
   TTopazCallExpression = class(TTopazExpression)
   private
-    FArguments: TTopazExpressions;
+    FArguments: TTopazExpression;
     FCallee: TTopazExpression;
   public
-    constructor Create(const ACallee: TTopazExpression);
+    constructor Create(const ACallee, AArguments: TTopazExpression);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
 
     property Callee: TTopazExpression read FCallee;
-    property Arguments: TTopazExpressions read FArguments;
+    property Arguments: TTopazExpression read FArguments;
   end;
 
   { TTopazAnonymousExpression }
@@ -231,6 +237,8 @@ type
 
 implementation
 
+uses Topaz.Interpreter;
+
 { TTopazBinaryExpression }
 
 constructor TTopazBinaryExpression.Create(const ALeft,
@@ -285,18 +293,20 @@ end;
 
 { TTopazLiteralExpression }
 
-constructor TTopazLiteralExpression.Create(const APtr: Pointer);
+constructor TTopazLiteralExpression.Create(const AID: TTopazSourceToken;
+  const APtr: Pointer);
 begin
   inherited Create;
 
   FKind := ekLiteral;
 
   FObjectPtr := APtr;
+  FIdentifier := AID;
 end;
 
 destructor TTopazLiteralExpression.Destroy;
 begin
-  //TObject(FObjectPtr).Free;  ?
+  if Assigned(FObjectPtr) then TTopazObject(FObjectPtr).Free;
 
   inherited Destroy;
 end;
@@ -361,18 +371,33 @@ begin
 
   FKind := ekRetrieve;
 
-  FIdentifiers := TTopazSourceTokenList.Create();
-  FArguments := TTopazExpressions.Create;
+  FIdentifier := Default(TTopazSourceToken);
+  FArguments := nil;
 
   FRKind := AKind;
   FElement := AElement;
 end;
 
+constructor TTopazRetrieveExpression.Create(const AKind: TTopazRetrieveKind;
+  const AElement: TTopazExpression; const AIdentifier: TTopazSourceToken);
+begin
+  Create(AKind, AElement);
+
+  FIdentifier := AIdentifier;
+end;
+
+constructor TTopazRetrieveExpression.Create(const AKind: TTopazRetrieveKind;
+  const AElement, AArgs: TTopazExpression);
+begin
+  Create(AKind, AElement);
+
+  FArguments := AArgs;
+end;
+
 destructor TTopazRetrieveExpression.Destroy;
 begin
-  FArguments.Free;
-  FIdentifiers.Free;
-  FElement.Free;
+  if Assigned(FArguments) then FArguments.Free;
+  if Assigned(FElement) then FElement.Free;
 
   inherited Destroy;
 end;
@@ -410,20 +435,21 @@ end;
 
 { TTopazCallExpression }
 
-constructor TTopazCallExpression.Create(const ACallee: TTopazExpression);
+constructor TTopazCallExpression.Create(const ACallee,
+  AArguments: TTopazExpression);
 begin
   inherited Create;
 
   FKind := ekCall;
 
   FCallee := ACallee;
-  FArguments := TTopazExpressions.Create;
+  FArguments := AArguments;
 end;
 
 destructor TTopazCallExpression.Destroy;
 begin
-  FCallee.Free;
-  FArguments.Free;
+  if Assigned(FCallee) then FCallee.Free;
+  if Assigned(FArguments) then FArguments.Free;
 
   inherited Destroy;
 end;
