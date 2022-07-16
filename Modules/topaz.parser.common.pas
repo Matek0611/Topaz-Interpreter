@@ -42,6 +42,7 @@ type
 
   TTopazStatement = class
   private
+    FAttributes: TTopazExpression;
     FEndPos: TTopazSourcePosition;
     FHintDeprecated: TTopazSourceString;
     FHintExperimental: TTopazSourceString;
@@ -53,6 +54,7 @@ type
     FKind: TTopazStatementKind;
   public
     constructor Create;
+    destructor Destroy; override;
 
     procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
 
@@ -68,6 +70,7 @@ type
     property HintUnimplemented: TTopazSourceString read FHintUnimplemented write FHintUnimplemented;
     property HintPlatform: TTopazSourceString read FHintPlatform write FHintPlatform;
     property IsLocal: Boolean read FIsLocal write FIsLocal;
+    property Attributes: TTopazExpression read FAttributes write FAttributes;
   end;
 
   ITopazExpressionVisitor = interface;
@@ -134,6 +137,14 @@ begin
   FHintUnimplemented := '';
 
   FIsLocal := false;
+  FAttributes := nil;
+end;
+
+destructor TTopazStatement.Destroy;
+begin
+  if Assigned(FAttributes) then FAttributes.Free;
+
+  inherited Destroy;
 end;
 
 procedure TTopazStatement.SetPos(const AStart, AEnd: TTopazSourcePosition);

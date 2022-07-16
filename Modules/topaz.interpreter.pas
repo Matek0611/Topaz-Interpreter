@@ -33,6 +33,7 @@ type
     procedure Delete(const AFrom, ATo: SizeInt);
     function Size: SizeInt; inline;
     procedure Resize(const ASize: SizeInt); // SetLength
+    procedure AddRefs;
   end;
 
   TTopazInterpreter = class;
@@ -55,6 +56,9 @@ type
   { TTopazObjectData }
 
   TTopazObjectData = packed record
+  public
+    function Clone: TTopazObjectData;
+  public
     FAnsiString: AnsiString;
     FWideString: WideString;
     FRawByteString: RawByteString;
@@ -96,6 +100,7 @@ type
   TTopazObject = class
   private
     FData: TTopazObjectData;
+    FRefCount: SizeInt;
   protected class var
     FNil: TTopazObject;
   public
@@ -129,6 +134,9 @@ type
 
     destructor Destroy; override;
 
+    procedure IncRef;
+    procedure DecRef;
+
     function IsNil: Boolean; inline;
     function IsInstance: Boolean; inline;
     function IsCallable: Boolean; inline;
@@ -151,10 +159,11 @@ type
     function OpPlus: TTopazObject;
     function OpMinus: TTopazObject;
     function OpNot: TTopazObject;
-    function OpAsterisk: TTopazObject;
+    function OpCaret: TTopazObject;
     function OpAt: TTopazObject;
     function OpAdd(const AObject: TTopazObject): TTopazObject;
     function OpSub(const AObject: TTopazObject): TTopazObject;
+    function OpMul(const AObject: TTopazObject): TTopazObject;
     function OpIDiv(const AObject: TTopazObject): TTopazObject;
     function OpRDiv(const AObject: TTopazObject): TTopazObject;
     function OpMod(const AObject: TTopazObject): TTopazObject;
@@ -175,6 +184,7 @@ type
     function OpXor(const AObject: TTopazObject): TTopazObject;
 
     property Data: TTopazObjectData read FData write FData;
+    property RefCount: SizeInt read FRefCount;
   end;
 
   TTopazObjects = specialize TTopazObjectList<TTopazObject>;
@@ -205,6 +215,8 @@ type
     FPartBasic: TTopazObjectKind;
     FKind: TTopazTypeDefinitionKind;
   public
+    Attributes: TTopazNativeArray;
+
     constructor CreateClass(const AName: TTopazSourceString; const AClass: TTopazClass);
     constructor CreatePointer(const AName: TTopazSourceString; const APointer: TTopazTypeDefinition);
     constructor CreateBasic(const AName: TTopazSourceString; const ABasic: TTopazObjectKind);
@@ -261,8 +273,12 @@ type
     FKind: TTopazCallableKind;
   public
     HintDirectives: TTopazHintDirectives;
+    Attributes: TTopazNativeArray;
 
     constructor Create(const AKind: TTopazCallableKind = ckFunction);
+    destructor Destroy; override;
+
+    function Clone: TTopazCallable; virtual;
 
     function AsString: TTopazSourceString; virtual; abstract;
     function Name: TTopazSourceString; virtual; abstract;
@@ -290,6 +306,7 @@ type
     Getter, Setter: TTopazCallable;
     IsDefault: Boolean;
     HintDirectives: TTopazHintDirectives;
+    Attributes: TTopazNativeArray;
   public
     constructor Create(const AName: TTopazSourceString; const AKind: TTopazClass;
       const AGetter, ASetter: TTopazCallable; const ADef: Boolean = false);
@@ -423,6 +440,8 @@ type
     constructor Create(const AType: TTopazClass);
     destructor Destroy; override;
 
+    function Clone: TTopazClassInstance;
+
     function GetPart(const AName: TTopazSourceString; const AParams: TTopazSourceStringArray;
       const ALevel: TTopazVisibilityLevel = vlPublic): TTopazObject;
     procedure SetPart(const AName: TTopazSourceString; const AObject: TTopazObject);
@@ -474,8 +493,21 @@ type
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
   private
+    function StmtBlock: TTopazStatements;
     function StmtDeclaration: TTopazStatement;
     function StmtVarConst(const AIsConst: Boolean = false): TTopazStatement;
+    function StmtFunc: TTopazStatement;
+    function StmtType: TTopazStatement;
+    function StmtExpression: TTopazStatement;
+    function StmtProperty: TTopazStatement;
+    function StmtIf: TTopazStatement;
+    function StmtFor: TTopazStatement;
+    function StmtRepeat: TTopazStatement;
+    function StmtWhile: TTopazStatement;
+    function StmtBreak: TTopazStatement;
+    function StmtContinue: TTopazStatement;
+    function StmtExit: TTopazStatement;
+    function StmtUses: TTopazStatement;
 
     function ElmtExpression(const AWithAsgn: Boolean = true): TTopazExpression;
     function ElmtExpressions(const AWithAsgn: Boolean = true): TTopazExpression;
@@ -489,6 +521,9 @@ type
     function ElmtDeref: TTopazExpression;
     function ElmtCall: TTopazExpression;
     function ElmtBasic: TTopazExpression;
+    function ElmtAnonymous: TTopazExpression;
+    function ElmtAttribute: TTopazExpression;
+    function ElmtAttributes: TTopazExpression;
   public
     constructor Create(const ATokens: TTopazSourceTokenArray);
     destructor Destroy; override;
@@ -572,9 +607,31 @@ begin
 
   if ASize < Size then
     for i := ASize to Size-1 do
-      ; //free
+      Data[i].DecRef;
 
   SetLength(Data, ASize);
+end;
+
+procedure TTopazNativeArray.AddRefs;
+var
+  i: SizeInt;
+begin
+  for i := 0 to Size-1 do
+    Data[i].IncRef;
+end;
+
+{ TTopazObjectData }
+
+function TTopazObjectData.Clone: TTopazObjectData;
+begin
+  Result := Self;
+
+  case Kind of
+    okInstance: Result.FInstance := FInstance.Clone;
+    okCallable: Result.FCallable := FCallable.Clone;
+    okArray: Result.FArray.AddRefs;
+    //...
+  end;
 end;
 
 { TTopazObject }
@@ -586,12 +643,14 @@ end;
 
 constructor TTopazObject.Create;
 begin
-  Create(nil);
+  Create(Pointer(nil));
 end;
 
 constructor TTopazObject.Create(const AInstance: TTopazClassInstance);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okInstance;
@@ -602,6 +661,8 @@ constructor TTopazObject.Create(const ACallable: TTopazCallable);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okCallable;
   FData.FCallable := ACallable;
@@ -611,6 +672,8 @@ constructor TTopazObject.Create(const APointer: Pointer;
   const AKind: TTopazObjectKind; const ADepth: QWord);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okPointer;
@@ -623,6 +686,8 @@ constructor TTopazObject.Create(const AByte: Byte);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okByte;
   FData.FByte := AByte;
@@ -631,6 +696,8 @@ end;
 constructor TTopazObject.Create(const AShortInt: ShortInt);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okShortInt;
@@ -641,6 +708,8 @@ constructor TTopazObject.Create(const ASmallInt: SmallInt);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okSmallInt;
   FData.FSmallInt := ASmallInt;
@@ -649,6 +718,8 @@ end;
 constructor TTopazObject.Create(const AWord: Word);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okWord;
@@ -659,6 +730,8 @@ constructor TTopazObject.Create(const ALongInt: LongInt);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okLongInt;
   FData.FLongInt := ALongInt;
@@ -667,6 +740,8 @@ end;
 constructor TTopazObject.Create(const ALongWord: LongWord);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okLongWord;
@@ -677,6 +752,8 @@ constructor TTopazObject.Create(const AInt64: Int64);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okInt64;
   FData.FInt64 := AInt64;
@@ -685,6 +762,8 @@ end;
 constructor TTopazObject.Create(const AQWord: QWord);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okQWord;
@@ -695,6 +774,8 @@ constructor TTopazObject.Create(const ASingle: Single);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okSingle;
   FData.FSingle := ASingle;
@@ -703,6 +784,8 @@ end;
 constructor TTopazObject.Create(const ADouble: Double);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okDouble;
@@ -713,6 +796,8 @@ constructor TTopazObject.Create(const ACurrency: Currency);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okCurrency;
   FData.FCurrency := ACurrency;
@@ -721,6 +806,8 @@ end;
 constructor TTopazObject.Create(const ABoolean: Boolean);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okBoolean;
@@ -731,6 +818,8 @@ constructor TTopazObject.Create(const AChar: Char);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okChar;
   FData.FChar := AChar;
@@ -739,6 +828,8 @@ end;
 constructor TTopazObject.Create(const AWideChar: WideChar);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okWideChar;
@@ -749,6 +840,8 @@ constructor TTopazObject.Create(const AAnsiString: AnsiString);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okAnsiString;
   FData.FAnsiString := AAnsiString;
@@ -757,6 +850,8 @@ end;
 constructor TTopazObject.Create(const AWideString: WideString);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okWideString;
@@ -767,6 +862,8 @@ constructor TTopazObject.Create(const ARawByteString: RawByteString);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okRawByteString;
   FData.FRawByteString := ARawByteString;
@@ -775,6 +872,8 @@ end;
 constructor TTopazObject.Create(const AUnicodeString: UnicodeString);
 begin
   inherited Create;
+
+  FRefCount := 1;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okUnicodeString;
@@ -785,6 +884,8 @@ constructor TTopazObject.Create(const APChar: PChar);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okPChar;
   FData.FPChar := APChar;
@@ -794,6 +895,8 @@ constructor TTopazObject.Create(const APWideChar: PWideChar);
 begin
   inherited Create;
 
+  FRefCount := 1;
+
   FData := Default(TTopazObjectData);
   FData.Kind := okPWideChar;
   FData.FPWideChar := APWideChar;
@@ -801,10 +904,23 @@ end;
 
 destructor TTopazObject.Destroy;
 begin
-  if Assigned(FData.FInstance) then FData.FInstance.Free; // ??? GC
-  if Assigned(FData.FCallable) then FData.FCallable.Free; //
+  if Assigned(FData.FInstance) then FData.FInstance.Free;
+  if Assigned(FData.FCallable) then FData.FCallable.Free;
+  if FData.Kind = okArray then Data.FArray.Resize(0);
 
   inherited Destroy;
+end;
+
+procedure TTopazObject.IncRef;
+begin
+  Inc(FRefCount);
+end;
+
+procedure TTopazObject.DecRef;
+begin
+  Dec(FRefCount);
+
+  if FRefCount = 0 then Free;
 end;
 
 function TTopazObject.IsNil: Boolean;
@@ -915,7 +1031,7 @@ end;
 function TTopazObject.Clone: TTopazObject;
 begin
   Result := TTopazObject.Create;
-  Result.FData := FData;
+  Result.FData := FData.Clone;
 end;
 
 function TTopazObject.OpPlus: TTopazObject;
@@ -970,7 +1086,7 @@ begin
 
 end;
 
-function TTopazObject.OpAsterisk: TTopazObject;
+function TTopazObject.OpCaret: TTopazObject;
 begin
   if (DataType <> okPointer) or IsNil then exit(TTopazObject.Create);
 
@@ -1057,6 +1173,11 @@ function TTopazObject.OpSub(const AObject: TTopazObject): TTopazObject;
 begin
   if not IsInstance then exit(TTopazObject.Create);
 
+
+end;
+
+function TTopazObject.OpMul(const AObject: TTopazObject): TTopazObject;
+begin
 
 end;
 
@@ -1243,6 +1364,7 @@ end;
 destructor TTopazTypeDefinition.Destroy;
 begin
   if Assigned(FPartClass) then FPartClass.Free;
+  Attributes.Resize(0);
 
   inherited Destroy;
 end;
@@ -1344,6 +1466,18 @@ begin
   HintDirectives := DefTopazHintDirectives;
 end;
 
+destructor TTopazCallable.Destroy;
+begin
+  Attributes.Resize(0);
+
+  inherited Destroy;
+end;
+
+function TTopazCallable.Clone: TTopazCallable;
+begin
+
+end;
+
 function TTopazCallable.ParamsCompatibile(
   const AParams: TTopazSourceStringArray): Boolean;
 var
@@ -1389,6 +1523,7 @@ destructor TTopazProperty.Destroy;
 begin
   //if Assigned(Getter) then Getter.Free;
   //if Assigned(Setter) then Setter.Free;
+  Attributes.Resize(0);
 
   inherited Destroy;
 end;
@@ -1720,6 +1855,11 @@ begin
   inherited Destroy;
 end;
 
+function TTopazClassInstance.Clone: TTopazClassInstance;
+begin
+
+end;
+
 function TTopazClassInstance.GetPart(const AName: TTopazSourceString;
   const AParams: TTopazSourceStringArray; const ALevel: TTopazVisibilityLevel
   ): TTopazObject;
@@ -1748,7 +1888,7 @@ var
   field: TTopazVariable;
 begin
   if FFields.FindOnly(AName, field) then begin
-    //if Assigned(field.Value) and (field.Value <> AObject) then field.Value.Free;
+    if Assigned(field.Value) and (field.Value <> AObject) then field.Value.DecRef;
     field.Value := AObject;
   end;
 end;
@@ -1855,6 +1995,16 @@ begin
   Next;
 end;
 
+function TTopazParser.StmtBlock: TTopazStatements;
+begin
+  Result := TTopazStatements.Create;
+
+  while not (FCurrent.Kind in [stkEOF, stkEnd]) do
+    Result.Add(StmtDeclaration);
+
+  Expect(stkEnd);
+end;
+
 function TTopazParser.StmtDeclaration: TTopazStatement;
 begin
   try
@@ -1922,13 +2072,90 @@ begin
     Result := TTopazPackStatement.Create(TTopazStatements.Create(s));
 end;
 
+function TTopazParser.StmtFunc: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtType: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtExpression: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtProperty: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtIf: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtFor: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtRepeat: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtWhile: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtBreak: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtContinue: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtExit: TTopazStatement;
+begin
+  //Result := ttopaz;
+end;
+
+function TTopazParser.StmtUses: TTopazStatement;
+begin
+
+end;
+
 function TTopazParser.ElmtExpression(const AWithAsgn: Boolean
   ): TTopazExpression;
+var
+  t: TTopazSourceToken;
+  e, pom: TTopazExpression;
+  r: TTopazRetrieveExpression;
 begin
   Result := ElmtRelational;
 
   if AWithAsgn and Match([stkAssign, stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual]) then begin
+    t := GetPrevious;
+    e := ElmtExpression(AWithAsgn);
 
+    if Result.Kind = ekVarConst then begin
+      pom := Result;
+      Result := TTopazAssignmentExpression.Create(TTopazVarConstExpression(Result).Identifier, t, e);
+      pom.Free;
+    end else if Result.Kind = ekRetrieve then begin
+      r := Result as TTopazRetrieveExpression;
+      Result := TTopazCAssignmentExpression.Create(r.RKind, r, e, t);
+    end else begin
+      FreeAndNil(Result);
+      raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT);
+    end;
   end;
 end;
 
@@ -1944,12 +2171,8 @@ begin
     p[High(p)] := ElmtExpression(AWithAsgn);
   until not Match([stkComma]);
 
-  if Length(p) = 1 then
-    Result := p[0]
-  else begin
-    Result := TTopazPackExpression.Create;
-    TTopazPackExpression(Result).Elements.SetArray(p);
-  end;
+  Result := TTopazPackExpression.Create;
+  TTopazPackExpression(Result).Elements.SetArray(p);
 end;
 
 function TTopazParser.ElmtRelational: TTopazExpression;
@@ -2046,6 +2269,7 @@ end;
 function TTopazParser.ElmtBasic: TTopazExpression;
 var
   a: TTopazSourceToken;
+  e: TTopazExpression;
   vi: QWord;
 begin
   if Match([stkString]) then begin
@@ -2074,11 +2298,69 @@ begin
     Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Double(StrToFloat(a.Term, TopazConvertFormatSettings))));
   end else if Match([stkNil]) then begin
     Result := TTopazLiteralExpression.Create(GetPrevious, TTopazObject.Create);
-  end else if Match([stkIdentifier]) then begin
+  end else if Match([stkIdentifier, stkResult, stkVarArgs, stkType]) then begin
     Result := TTopazVarConstExpression.Create(GetPrevious, true);
-  end else if Match([]) then begin
+  end else if Match([stkRoundLeft]) then begin
+    e := ElmtExpression();
+    Expect(stkRoundRight);
+    Result := e;
+  end else if Match([stkSelf]) then begin
+    Result := TTopazSelfExpression.Create(GetPrevious);
+  end else if Match([stkInherited]) then begin
+    a := GetPrevious;
+    Expect(stkIdentifier);
+    Result := TTopazInheritedExpression.Create(a, GetPrevious);
+  end else if Match([stkSquareLeft]) then begin
+    a := GetPrevious;
+    Result := ElmtExpressions(false);
+    Expect(stkSquareRight);
+    Result := TTopazListExpression.Create(a, GetPrevious, Result);
+  end else if Match([stkFunction, stkProcedure], false) then begin
+    Result := ElmtAnonymous;
+  end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+end;
 
+function TTopazParser.ElmtAnonymous: TTopazExpression;
+begin
+  //Result := TTopazAnonymousExpression.Create;
+end;
+
+function TTopazParser.ElmtAttribute: TTopazExpression;
+var
+  t: TTopazSourceToken;
+  args: TTopazExpression = nil;
+begin
+  Expect(stkIdentifier);
+  t := GetPrevious;
+  t.Term := 'CREATE';
+  Result := TTopazRetrieveExpression.Create(rkDot, TTopazVarConstExpression.Create(GetPrevious, true), t);
+
+  if Match([stkRoundLeft]) then begin
+    if not Match([stkRoundRight]) then begin
+      args := ElmtExpressions(false);
+      Expect(stkRoundRight);
+    end;
   end;
+
+  Result := TTopazCallExpression.Create(Result, args);
+end;
+
+function TTopazParser.ElmtAttributes: TTopazExpression;
+var
+  p: array of TTopazExpression;
+begin
+  Expect(stkSquareLeft);
+  SetLength(p, 0);
+
+  repeat
+    SetLength(p, Length(p)+1);
+    p[High(p)] := ElmtAttribute;
+  until not Match([stkComma]);
+
+  Expect(stkSquareRight);
+
+  Result := TTopazPackExpression.Create;
+  TTopazPackExpression(Result).Elements.SetArray(p);
 end;
 
 constructor TTopazParser.Create(const ATokens: TTopazSourceTokenArray);

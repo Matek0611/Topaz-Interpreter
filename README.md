@@ -53,10 +53,20 @@ You **cannot** declare:
 |`LongWord`|0 .. 4294967295|`PLongWord`|
 |`Int64`|-2<sup>63</sup> .. 2<sup>63</sup>-1|`PInt64`|
 |`QWord`|0 .. 2<sup>64</sup>-1|`PQWord`|
-|`Single`|...||
-|``|||
-|`auto` / `Variant`|Type that can hold every kind of data|`PAuto`, `PVariant`|
-|`anonymous`|Anonymous or lambda function|`PAnonymous`|
+|`Single`|1.5E-45 .. 3.4E38|`PSingle`|
+|`Double`|5.0E-324 .. 1.7E308|`PDouble`|
+|`Currency`|-922337203685477.5808 .. 922337203685477.5807|`PCurrency`|
+|`Boolean`|true, false|`PBoolean`|
+|`Char`||`PChar`|
+|`WideChar`||`PWideChar`|
+|`AnsiString`||`PAnsiString`|
+|`WideString`||`PWideString`|
+|`RawByteString`||`PRawByteString`|
+|`UnicodeString`||`PUnicodeString`|
+|`PChar`|Pointer to a null-terminated string without length restriction|`-`|
+|`PWideChar`|Pointer to a null-terminated wide string without length restriction|`-`|
+|`Auto` / `Variant`|Type that can hold every kind of data|`PAuto`, `PVariant`|
+|`Anonymous`|Anonymous or lambda function|`PAnonymous`|
 
 ### Type Aliases
 
@@ -65,6 +75,23 @@ type MyString = String;
 type MyArray = TByteArray;
 type MyClass = TOtherClass;
 ```
+
+### Type Info
+
+Syntax:
+
+```pascal
+element.type.info_part
+```
+
+Available type infos:
+
+| Name | Description |
+|:-:|:-|
+|`Attributes`|List of declared attributes for this element type|
+|`Name`|Type name|
+|`Size`|Size of this type (equivalent to the `SizeOf` function)|
+|`Kind`|Internal type kind|
 
 ### Directives
 
@@ -75,12 +102,12 @@ type MyClass = TOtherClass;
 |`local`|This element cannot be exported and used in another module|
 |`public`|This element is moved to the global context|
 
-#### Function directives
+#### Function Directives
 
 | Name | Description |
 |:-:|:-|
 |`varargs`|This procedure/function accepts a variable number of arguments|
-|`async`|This procedure/function can be called asynchronously|
+|`async`|This procedure/function can be called asynchronously *(planned)*|
 
 #### Hint Directives
 
@@ -195,7 +222,7 @@ Params:
 
 #### Variadic functions
 
-Internally, `varargs` type is equivalent to `array of TTopazClassVariant`.
+Internally, the `varargs` type is equivalent to an `array of TTopazObject`.
 
 ```pascal
 // declaration
@@ -252,7 +279,7 @@ fl(6.7);
 (function(a, b: string): integer as (Result := a.Size + b.Size))('45', 'test to jest');
 ```
 
-#### Asynchronous functions
+#### Asynchronous functions *(planned)*
 
 ```pascal
 // declaration
@@ -263,8 +290,43 @@ begin
 end;
 
 // call
-await a('A');
-await a('B');
+a('A');
+a('B');
 ```
 
-If an async function is called without the `await` keyword, it is called synchronously (like other normal functions).
+### Attributes
+
+```pascal
+type TMyAttribute = class(TCustomAttribute)
+  private
+    FData: integer;
+  public
+    constructor Create(a: integer);
+    begin
+      FData := a;
+    end;
+
+    property IsFunction: boolean 
+      read (function: boolean as (Result := a mod 2 <> 0));
+end;
+```
+
+```pascal
+type test1 = class 
+  function test2(a: integer): integer; platform;
+  begin
+    Result := a << 5;
+  end [TMy(5), TMy(7)];
+
+  property hello: string 
+    read (function: string as (Result := 'hej')) 
+    [TMy(6)];
+end [TMyAttribute(10)];
+
+type test3 = ^integer [TMy(12)];
+```
+
+```pascal
+var a: test3;
+writeln(a.type.Attributes[0].IsFunction);
+```

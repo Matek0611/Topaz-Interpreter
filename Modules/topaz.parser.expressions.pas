@@ -207,18 +207,19 @@ type
 
   TTopazListExpression = class(TTopazExpression)
   private
-    FElements: TTopazExpressions;
+    FElements: TTopazExpression;
     FLeftBracket: TTopazSourceToken;
     FRightBracket: TTopazSourceToken;
   public
-    constructor Create(const ALeft, ARight: TTopazSourceToken);
+    constructor Create(const ALeft, ARight: TTopazSourceToken;
+      const AElements: TTopazExpression);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
 
     property LeftBracket: TTopazSourceToken read FLeftBracket;
     property RightBracket: TTopazSourceToken read FRightBracket;
-    property Elements: TTopazExpressions read FElements;
+    property Elements: TTopazExpression read FElements;
   end;
 
   { TTopazPackExpression }
@@ -522,7 +523,8 @@ end;
 
 { TTopazListExpression }
 
-constructor TTopazListExpression.Create(const ALeft, ARight: TTopazSourceToken);
+constructor TTopazListExpression.Create(const ALeft, ARight: TTopazSourceToken;
+  const AElements: TTopazExpression);
 begin
   inherited Create;
 
@@ -530,12 +532,12 @@ begin
 
   FLeftBracket := ALeft;
   FRightBracket := ARight;
-  FElements := TTopazExpressions.Create();
+  FElements := AElements;
 end;
 
 destructor TTopazListExpression.Destroy;
 begin
-  FElements.Free;
+  if Assigned(FElements) then FElements.Free;
 
   inherited Destroy;
 end;
