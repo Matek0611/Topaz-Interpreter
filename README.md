@@ -198,13 +198,13 @@ a[0] := 6;
 function name(params): return_type; directives;
 begin
  // body
-end;
+end [attributes];
 
 // procedure
 procedure name(params); directives;
 begin
   // body
-end;
+end [attributes];
 ```
 
 Params:
@@ -226,7 +226,7 @@ Internally, the `varargs` type is equivalent to an `array of TTopazObject`.
 
 ```pascal
 // declaration
-function sum: double; varargs;
+function sum(): double; varargs;
 begin
   Result := 0;
 
@@ -306,8 +306,8 @@ type TMyAttribute = class(TCustomAttribute)
       FData := a;
     end;
 
-    property IsFunction: boolean 
-      read (function: boolean as (Result := a mod 2 <> 0));
+    property IsFunction(): boolean 
+      read (function: boolean as (Result := FData mod 2 <> 0));
 end;
 ```
 
@@ -319,8 +319,7 @@ type test1 = class
   end [TMy(5), TMy(7)];
 
   property hello: string 
-    read (function: string as (Result := 'hej')) 
-    [TMy(6)];
+    read (function: string as (Result := 'hej')) [TMy(6)];
 end [TMyAttribute(10)];
 
 type test3 = ^integer [TMy(12)];

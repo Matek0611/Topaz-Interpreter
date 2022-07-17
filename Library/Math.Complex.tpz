@@ -1,17 +1,17 @@
 { Complex Numbers }
 
-uses Math(sqrt, arctan2);
+uses Math(sqrt, arctan2, TMathNumberAttribute as Number);
 
 type TComplex = class
   private
     var FA, FB: Double;
 
-    function GetRe: Double;
+    function GetRe(): Double;
     begin
       Result := FA;
     end;
 
-    function GetIm: Double;
+    function GetIm(): Double;
     begin
       Result := FB;
     end;
@@ -34,81 +34,87 @@ type TComplex = class
       FB := b;
     end;
 
+    constructor Create(z: TComplex);
+    begin
+      FA := z.FA;
+      FB := z.FB;
+    end;
+
     property Re: Double read GetRe write SetRe;
     property Im: Double read GetIm write SetIm;
 
-    function ToString: string;
+    function ToString(): string;
     begin
       Result := FA.ToString + ' ' + FB.ToString + 'i';
     end;
 
-    function Abs: Double;
+    function Abs(): Double;
     begin
       Result := sqrt(FA ** 2 + FB ** 2);
     end;
 
-    function Arg: Double;
+    function Arg(): Double;
     begin
       Result := arctan2(FB, FA);
     end;
 
-    function Conj: TComplex;
+    function Conj(): TComplex;
     begin
       Result := TComplex.Create(FA, -FB);
     end;
 
-    class operator := : string;
+    operator :=(): string;
     begin
       Result := ToString;
     end;
 
-    class operator :=(d: Double): TComplex;
+    operator :=(d: Double): TComplex;
     begin
       Result := TComplex.Create(d, 0);
     end;
 
-    class operator +(z: TComplex): TComplex;
+    operator +(z: TComplex): TComplex;
     begin
       Result := TComplex.Create(FA + z.FA, FB + z.FB);
     end;
 
-    class operator -(z: TComplex): TComplex;
+    operator -(z: TComplex): TComplex;
     begin
       Result := TComplex.Create(FA - z.FA, FB - z.FB);
     end;
 
-    class operator + : TComplex;
+    operator +(): TComplex;
     begin
       Result := TComplex.Create(FA, FB);
     end;
 
-    class operator - : TComplex;
+    operator -(): TComplex;
     begin
       Result := TComplex.Create(-FA, -FB);
     end;
 
-    class operator *(z: TComplex): TComplex;
+    operator *(z: TComplex): TComplex;
     begin
       Result := TComplex.Create(FA * z.FA - FB * z.FB, FB * z.FA + FA * z.FB);
     end;
 
-    class operator /(z: TComplex): TComplex;
+    operator /(z: TComplex): TComplex;
     begin
       const cd = z.FA ** 2 + z.FB ** 2;
       Result := TComplex.Create((FA * z.FA + FB * z.FB) / cd, (FB * z.FA - FA * z.FB) / cd);
     end;
 
-    class operator div(z: TComplex): TComplex;
+    operator div(z: TComplex): TComplex;
     begin
       const r = self / z;
       Result := TComplex.Create(Trunc(r.FA), Trunc(r.FB));
     end;
 
-    class operator =(z: TComplex): Boolean;
+    operator =(z: TComplex): Boolean;
     begin
       Result := (FA = z.FA) and (FB = z.FB);
     end;
-end;
+end [Number('complex')];
 
 const ct_i = TComplex.Create(0, 1);
 const ct_0 = TComplex.Create(0, 0);

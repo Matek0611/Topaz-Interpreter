@@ -9,26 +9,6 @@ type TOSCPU = (x86, x64);
 type TOSPlatform = (pfWindows, pfMacOs, pfLinux, pfUnix, pfOther);
 type TOSCompilation = (cBuild, cMajor, cMinor, cServicePackMajor, cServicePackMinor);
 
-function GetArchitecture: TOSArchitecture; local;
-begin
-  Result := _OS.Arch;
-end;
-
-function GetCPU: TOSCPU; local;
-begin
-  Result := _OS.CPU;
-end;
-
-function GetPlatform: TOSPlatform; local;
-begin
-  Result := _OS.Pfm;
-end;
-
-function GetName: String; local;
-begin
-  Result := _OS.Name;
-end;
-
 function GetCompilation(APart: TOSCompilation): Integer; local;
 begin
   case APart of
@@ -40,24 +20,22 @@ begin
   end;
 end;
 
-function GetDetails: String; local;
-begin
-  Result := _OS.Details;
-end;
-
-property Architecture: TOSArchitecture read GetArchitecture;
-property CPU: TOSCPU read GetCPU;
-property Platform: TOSPlatform read GetPlatform;
-property Name: String read GetName;
+property Architecture: TOSArchitecture read (function(): TOSArchitecture as (Result := _OS.Arch));
+property CPU: TOSCPU read (function(): TOSCPU as (Result := _OS.CPU));
+property Platform: TOSPlatform read (function(): TOSPlatform as (Result := _OS.Pfm));
+property Name: String read (function(): String as (Result := _OS.Name));
 property Compilation[APart: TOSCompilation]: Integer read GetCompilation;
-property Details: String read GetDetails; platform;
+property Details: String read (function(): String as (Result := _OS.Details)); platform;
 
-function IsX64: Boolean;
+function IsX64(): Boolean;
 begin
   Result := CPU = TOSCPU.x64;
 end;
 
-function WindowsVersion: String; platform 'Only works on Windows.';
+const CPU64 = IsX64();
+const CPU32 = not CPU64;
+
+function WindowsVersion(): String; platform 'Only works on Windows.';
 begin
   Result := _OS.WinVer;
 end;

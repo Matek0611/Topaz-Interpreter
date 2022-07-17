@@ -115,18 +115,20 @@ type
   protected
     FName, FTyp: TTopazSourceToken;
     FParams: TTopazSourceTokenPairs;
-    FRead, FWrite: TTopazSourceToken;
+    FReadName, FWriteName: TTopazSourceToken;
+    FReadFunc, FWriteFunc: TTopazExpression;
   public
-    constructor Create(const AName, AType, ARead, AWrite: TTopazSourceToken;
-      const AParams: TTopazSourceTokenPairs = nil);
+    constructor Create(const AName, AType: TTopazSourceToken);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
 
     property Name: TTopazSourceToken read FName write FName;
     property Typ: TTopazSourceToken read FTyp write FTyp;
-    property Read: TTopazSourceToken read FRead write FRead;
-    property Write: TTopazSourceToken read FWrite write FWrite;
+    property ReadName: TTopazSourceToken read FReadName write FReadName;
+    property WriteName: TTopazSourceToken read FWriteName write FWriteName;
+    property ReadFunc: TTopazExpression read FReadFunc write FReadFunc;
+    property WriteFunc: TTopazExpression read FWriteFunc write FWriteFunc;
     property Params: TTopazSourceTokenPairs read FParams write FParams;
   end;
 
@@ -445,8 +447,8 @@ end;
 
 { TTopazPropertyDeclStatement }
 
-constructor TTopazPropertyDeclStatement.Create(const AName, AType, ARead,
-  AWrite: TTopazSourceToken; const AParams: TTopazSourceTokenPairs);
+constructor TTopazPropertyDeclStatement.Create(const AName,
+  AType: TTopazSourceToken);
 begin
   inherited Create;
 
@@ -454,19 +456,25 @@ begin
 
   FName := AName;
   FTyp := AType;
-  FRead := ARead;
-  FWrite := AWrite;
-  FParams := AParams;
 
-  if not FWrite.IsDefault then
-    SetPos(FName.StartPos, FWrite.EndPos)
+  FReadName := Default(TTopazSourceToken);
+  FWriteName := Default(TTopazSourceToken);
+  FReadFunc := nil;
+  FWriteFunc := nil;
+
+  FParams := TTopazSourceTokenPairs.Create();
+
+  if not FWriteName.IsDefault then
+    SetPos(FName.StartPos, FWriteName.EndPos)
   else
-    SetPos(FName.StartPos, FRead.EndPos);
+    SetPos(FName.StartPos, FReadName.EndPos);
 end;
 
 destructor TTopazPropertyDeclStatement.Destroy;
 begin
   if Assigned(FParams) then FParams.Free;
+  if Assigned(FReadFunc) then FReadFunc.Free;
+  if Assigned(FWriteFunc) then FWriteFunc.Free;
 
   inherited Destroy;
 end;
@@ -489,12 +497,12 @@ begin
     Result += ']';
   end;
 
-  Result += ': ' + FTyp.Term + ' ';
+  Result += ': ' + FTyp.Term; // + ' ';
 
-  if not FRead.IsDefault then
-    Result += 'read ' + FRead.Term;
-  if not FWrite.IsDefault then
-    Result += 'write ' + FWrite.Term;
+  //if not FRead.IsDefault then
+  //  Result += 'read ' + FRead.Term;
+  //if not FWrite.IsDefault then
+  //  Result += 'write ' + FWrite.Term;
 
   Result += '>';
 end;

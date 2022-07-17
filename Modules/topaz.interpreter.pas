@@ -2007,6 +2007,8 @@ end;
 
 function TTopazParser.StmtDeclaration: TTopazStatement;
 begin
+  Result := nil;
+
   try
     case FCurrent.Kind of
       stkVar: begin
@@ -2017,13 +2019,19 @@ begin
         Next;
         Result := StmtVarConst(true);
       end;
+      stkProperty: begin
+        Next;
+        Result := StmtProperty;
+      end;
 
+      else Result := StmtExpression;
     end;
   except
     on e: ETopazSourceError do
       DefaultInterpreter.ReportError(e);
 
     on e: Exception do begin
+      if Assigned(Result) then Result.Free;
       Skip;
       Result := TTopazErrorStatement.Create;
     end;
@@ -2084,12 +2092,40 @@ end;
 
 function TTopazParser.StmtExpression: TTopazStatement;
 begin
-
+  Result := TTopazExpressionStatement.Create(ElmtExpression());
+  Expect(stkSemicolon);
 end;
 
 function TTopazParser.StmtProperty: TTopazStatement;
+var
+  t: TTopazSourceToken;
+  r: TTopazPropertyDeclStatement absolute Result;
 begin
+  Result := nil;
+  Match([stkIdentifier]);
+  r := TTopazPropertyDeclStatement.Create(GetPrevious, Default(TTopazSourceToken));
 
+  if Match([stkSquareLeft]) then begin
+    repeat
+      Match([stkConst]);
+
+    until not Match([stkSemicolon]);
+
+    Expect(stkSquareRight);
+  end;
+
+  Expect(stkColon);
+  Expect(stkIdentifier);
+  r.Typ := GetPrevious;
+
+  if Match([stkRead]) then begin
+    if Match(stkIdentifier) then r.ReadName := GetPrevious
+    else begin
+      Expect(stkRoundLeft);
+      r.ReadFunc := ElmtAnonymous;
+      Expect(stkRoundRight);
+    end;
+  end;
 end;
 
 function TTopazParser.StmtIf: TTopazStatement;
