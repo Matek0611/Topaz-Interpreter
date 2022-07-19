@@ -107,7 +107,7 @@ Available type infos:
 | Name | Description |
 |:-:|:-|
 |`varargs`|This procedure/function accepts a variable number of arguments|
-|`async`|This procedure/function can be called asynchronously *(planned)*|
+|`async`|This procedure/function can be called asynchronously|
 
 #### Hint Directives
 
@@ -141,18 +141,18 @@ type AnotherPtr = ^Double;
 
 #### Memory:
 
-* Dynamically Allocate Memory: `ptr.New`
-* Dynamically Free Memory: `ptr.Free`
+* Dynamically Allocate Memory: `ptr.New()`
+* Dynamically Free Memory: `ptr.Free()`
 
 #### Example:
 
 ```pascal
 var p: ^Integer;
 
-p.New;
+p.New();
 p^ := 6;
 Writeln(p^, ' ', @p)
-p.Free;
+p.Free();
 ```
 
 ### Arrays
@@ -241,7 +241,7 @@ a := sum(3, 2.1, 89 / 3);
 #### Anonymous functions
 
 ```pascal
-var a: anonymous = function(a: string; x: integer): string; 
+var a: anonymous = function(a: string; x: integer): string;
   begin
     Result := '';
 
@@ -249,7 +249,7 @@ var a: anonymous = function(a: string; x: integer): string;
       Result += a;
   end;
 
-var b = function(v: integer): double; varargs; experimental 'test';
+var b = function(v: integer): double; varargs;
   begin
     Result := 0;
 
@@ -263,23 +263,59 @@ var b = function(v: integer): double; varargs; experimental 'test';
 They are single instruction anonymous functions. Function directives are not allowed for them.
 
 ```pascal
-function(params): return_type as (Result := value);
-procedure(params) as (statement);
+function(params): return_type => (expression);
+procedure(params) => (statement);
 ```
 
 Examples:
 
 ```pascal
 // declaration
-var comp: anonymous = function(n, m: int64): boolean as (Result := n mod m = 3);
-const fl = procedure(y: double) as (s := floor(y));
+var comp: anonymous = function(n, m: int64): boolean => (n mod m = 3);
+const fl = procedure(y: double) => (s := floor(y));
 
 // call
 fl(6.7);
-(function(a, b: string): integer as (Result := a.Size + b.Size))('45', 'test to jest');
+(function(a, b: string): integer => (a.Size + b.Size))('45', 'test to jest');
 ```
 
-#### Asynchronous functions *(planned)*
+#### Generic functions
+
+```pascal
+generic name(params)(directives) => begin 
+ // body
+end [attributes];
+
+generic name(params)(directives) => statement [attributes];
+```
+
+They can also be anonymous:
+
+```pascal
+generic (params)(directives) => begin 
+ // body
+end;
+
+generic (params)(directives) => statement;
+```
+
+Examples:
+
+```pascal
+generic sum(a: array of auto) => begin
+  Result := 0; 
+  for var e in a do Result += e;
+end;
+
+var z = generic (const x: integer)(varargs, experimental 'test') => Result := x * sum(varargs);
+
+const fact = generic (const n: int64) => begin
+  if n < 2 then Result := 1
+  else Result := n * fact(n-1);
+end;
+```
+
+#### Asynchronous functions
 
 ```pascal
 // declaration
@@ -292,6 +328,15 @@ end;
 // call
 a('A');
 a('B');
+```
+
+### Classes
+
+#### Metaclass
+
+```pascal
+type myclass = class end;
+type mymeta = class of myclass;
 ```
 
 ### Attributes
@@ -307,7 +352,7 @@ type TMyAttribute = class(TCustomAttribute)
     end;
 
     property IsFunction(): boolean 
-      read (function: boolean as (Result := FData mod 2 <> 0));
+      read (function: boolean => (FData mod 2 <> 0));
 end;
 ```
 
@@ -319,7 +364,7 @@ type test1 = class
   end [TMy(5), TMy(7)];
 
   property hello: string 
-    read (function: string as (Result := 'hej')) [TMy(6)];
+    read (function: string => ('hej')) [TMy(6)];
 end [TMyAttribute(10)];
 
 type test3 = ^integer [TMy(12)];
@@ -328,4 +373,13 @@ type test3 = ^integer [TMy(12)];
 ```pascal
 var a: test3;
 writeln(a.type.Attributes[0].IsFunction);
+```
+
+---
+
+```pascal
+break/continue on condition;
+x := `the {a} is so {'smart'}`;
+tab := for var a in 1..100 where a mod 2 = 0;
+
 ```

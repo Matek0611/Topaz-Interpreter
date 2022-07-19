@@ -31,8 +31,8 @@ type
   TTopazStatementKind = (
     skExpression,
     skVarConstDecl, skFuncDecl, skOperatorDecl, skPropertyDecl,
-    skClassDecl, skSpecializedClassDecl,
-    skArrayDecl, skSetDecl, skEnumDecl, skFuncPointerDecl, skPointerDecl,
+    skClassDecl, skSpecializedClassDecl, skMetaclassDecl,
+    skArrayDecl, skSetDecl, skEnumDecl, skPointerDecl,
     skIf, skFor, skWhile, skRepeat, skWith, skTryFinally, skTryExcept,
     skBreak, skContinue, skExit,
     skBlock, skPack, skUses

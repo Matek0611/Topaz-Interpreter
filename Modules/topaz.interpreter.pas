@@ -39,6 +39,7 @@ type
   TTopazInterpreter = class;
 
   TTopazCallable = class;
+  TTopazClass = class;
   TTopazClassInstance = class;
 
   TTopazObjectKind = (
@@ -50,7 +51,7 @@ type
     okBoolean,
     okChar, okWideChar, okAnsiString, okWideString, okRawByteString,
     okUnicodeString, okPChar, okPWideChar,
-    okEnum, okSet, okRange, okArray
+    okEnum, okSet, okRange, okArray, okMetaClass
   );
 
   { TTopazObjectData }
@@ -93,6 +94,7 @@ type
       okSet: ();
       okRange: ();
       okArray: ();
+      okMetaClass: (FMetaClass: TTopazClass);
   end;
 
   { TTopazObject }
@@ -131,6 +133,7 @@ type
     constructor Create(const AUnicodeString: UnicodeString);
     constructor Create(const APChar: PChar);
     constructor Create(const APWideChar: PWideChar);
+    constructor Create(const AMetaClass: TTopazClass);
 
     destructor Destroy; override;
 
@@ -150,6 +153,7 @@ type
     function IsSet: Boolean; inline;
     function IsRange: Boolean; inline;
     function IsArray: Boolean; inline;
+    function IsMetaClass: Boolean; inline;
 
     function DataType: TTopazObjectKind; inline;
     function TypeName: TTopazSourceString;
@@ -200,10 +204,8 @@ type
 
   TTopazVisibilityLevel = (vlPrivate, vlProtected, vlPublic);
 
-  TTopazClass = class;
-
   TTopazTypeDefinitionKind = (dkClass, dkPointer, dkBasic, dkArray, dkSet,
-    dkEnum, dkRange);
+    dkEnum, dkRange, dkMetaClass);
 
   { TTopazTypeDefinition }
 
@@ -221,6 +223,7 @@ type
     constructor CreatePointer(const AName: TTopazSourceString; const APointer: TTopazTypeDefinition);
     constructor CreateBasic(const AName: TTopazSourceString; const ABasic: TTopazObjectKind);
     constructor CreateArray(const AName: TTopazSourceString; const AArrayType: TTopazTypeDefinition);
+    constructor CreateMetaClass(const AName: TTopazSourceString; const AClassType: TTopazClass);
     destructor Destroy; override;
 
     property PartClass: TTopazClass read FPartClass;
@@ -429,6 +432,13 @@ type
   end;
 
   TTopazClasses = TTopazClass.TTopazClasses;
+
+  { TTopazClassTObject }
+
+  TTopazClassTObject = class(TTopazClass)
+  public
+    constructor Create;
+  end;
 
   { TTopazClassInstance }
 
@@ -902,6 +912,17 @@ begin
   FData.FPWideChar := APWideChar;
 end;
 
+constructor TTopazObject.Create(const AMetaClass: TTopazClass);
+begin
+  inherited Create;
+
+  FRefCount := 1;
+
+  FData := Default(TTopazObjectData);
+  FData.Kind := okMetaClass;
+  FData.FMetaClass := AMetaClass; // nie zwalniamy pamięci w destruktorze, bo jest zwalniana w definicji
+end;
+
 destructor TTopazObject.Destroy;
 begin
   if Assigned(FData.FInstance) then FData.FInstance.Free;
@@ -990,6 +1011,11 @@ begin
   Result := FData.Kind = okArray;
 end;
 
+function TTopazObject.IsMetaClass: Boolean;
+begin
+  Result := FData.Kind = okMetaClass;
+end;
+
 function TTopazObject.DataType: TTopazObjectKind;
 begin
   Result := FData.Kind;
@@ -1025,6 +1051,7 @@ begin
     okSet: Result := 'SET';
     okRange: Result := 'RANGE';
     okArray: Result := 'ARRAY';
+    okMetaClass: Result := 'METACLASS';
   end;
 end;
 
@@ -1117,6 +1144,7 @@ begin
     okPChar: Result := TTopazObject.Create(PChar(FData.FPointer^));
     okPWideChar: Result := TTopazObject.Create(PWideChar(FData.FPointer^));
     // jeszcze reszta !!! Result := TTopazObject.Create(P(FData.FPointer)^)
+    else Result := TTopazObject.Create;
   end;
 end;
 
@@ -1361,6 +1389,16 @@ begin
   FPartPointer := AArrayType;
 end;
 
+constructor TTopazTypeDefinition.CreateMetaClass(
+  const AName: TTopazSourceString; const AClassType: TTopazClass);
+begin
+  inherited Create;
+
+  FName := AName;
+  FKind := dkMetaClass;
+  FPartClass := AClassType;
+end;
+
 destructor TTopazTypeDefinition.Destroy;
 begin
   if Assigned(FPartClass) then FPartClass.Free;
@@ -1446,6 +1484,12 @@ begin
   Self['TBYTEARRAY'] := TTopazTypeDefinition.CreateArray('TBYTEARRAY', Self['BYTE']);
   Self['TINTEGERARRAY'] := TTopazTypeDefinition.CreateArray('TINTEGERARRAY', Self['INTEGER']);
   Self['TDOUBLEARRAY'] := TTopazTypeDefinition.CreateArray('TDOUBLEARRAY', Self['DOUBLE']);
+
+  // classes
+  Self['TOBJECT'] := TTopazTypeDefinition.CreateClass('TOBJECT', TTopazClassTObject.Create);
+
+  // metaclasses
+  Self['TCLASS'] := TTopazTypeDefinition.CreateMetaClass('TCLASS', TTopazClassTObject.Create);
 end;
 
 class function TTopazTypeDefinitions.IsDefault(const AName: TTopazSourceString
@@ -1821,6 +1865,14 @@ begin
   until not Assigned(p);
 end;
 
+{ TTopazClassTObject }
+
+constructor TTopazClassTObject.Create;
+begin
+  inherited Create('TOBJECT', nil, true);
+
+end;
+
 { TTopazClassInstance }
 
 constructor TTopazClassInstance.Create(const AType: TTopazClass);
@@ -2056,6 +2108,8 @@ begin
 
     SetLength(n, Length(n)+1);
     n[High(n)] := GetPrevious;
+
+    if Match([stkColon], false) then break;
   until not Match([stkComma]);
 
   if Match([stkColon]) then begin
@@ -2078,6 +2132,8 @@ begin
     Result := s[0]
   else
     Result := TTopazPackStatement.Create(TTopazStatements.Create(s));
+
+  Expect(stkSemicolon);
 end;
 
 function TTopazParser.StmtFunc: TTopazStatement;
@@ -2100,6 +2156,8 @@ function TTopazParser.StmtProperty: TTopazStatement;
 var
   t: TTopazSourceToken;
   r: TTopazPropertyDeclStatement absolute Result;
+  tab: TTopazSourceTokenArray;
+  i: SizeInt;
 begin
   Result := nil;
   Match([stkIdentifier]);
@@ -2108,7 +2166,21 @@ begin
   if Match([stkSquareLeft]) then begin
     repeat
       Match([stkConst]);
+      SetLength(tab, 0);
 
+      repeat
+        Expect(stkIdentifier);
+        SetLength(tab, Length(tab)+1);
+        tab[High(tab)] := GetPrevious;
+
+        if Match([stkColon], false) then break;
+      until not Match([stkComma]);
+
+      Expect(stkColon);
+      Expect(stkIdentifier);
+
+      for i := Low(tab) to High(tab) do
+        r.Params.Add(TTopazSourceTokenPair.Create(tab[i], GetPrevious));
     until not Match([stkSemicolon]);
 
     Expect(stkSquareRight);
@@ -2119,13 +2191,27 @@ begin
   r.Typ := GetPrevious;
 
   if Match([stkRead]) then begin
-    if Match(stkIdentifier) then r.ReadName := GetPrevious
+    if Match([stkIdentifier]) then r.ReadName := GetPrevious
     else begin
       Expect(stkRoundLeft);
       r.ReadFunc := ElmtAnonymous;
       Expect(stkRoundRight);
     end;
   end;
+
+  if Match([stkWrite]) then begin
+    if Match([stkIdentifier]) then r.WriteName := GetPrevious
+    else begin
+      Expect(stkRoundLeft);
+      r.WriteFunc := ElmtAnonymous;
+      Expect(stkRoundRight);
+    end;
+  end;
+
+  if Match([stkSquareLeft], false) then
+    r.Attributes := ElmtAttributes;
+
+  Expect(stkSemicolon);
 end;
 
 function TTopazParser.StmtIf: TTopazStatement;
