@@ -10,7 +10,7 @@ interface
 uses
   Topaz.SourceUtils, Topaz.Lexer, Topaz.FastContainers, 
   Topaz.Parser.Statements, Topaz.Parser.Common, Topaz.Parser.Expressions, 
-  Topaz.Interpreter, Topaz.ErrorCodes, LazarusPackageIntf;
+  Topaz.Interpreter, Topaz.ErrorCodes, Topaz.ExternalCalls, LazarusPackageIntf;
 
 implementation
 

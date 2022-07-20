@@ -29,7 +29,7 @@
       </Unit1>
       <Unit2>
         <Filename Value="..\..\..\..\AppData\Local\lazarus\onlinepackagemanager\packages\PythonForLazarus\python4lazarus\Sources\Core\PythonEngine.pas"/>
-        <EditorIndex Value="21"/>
+        <EditorIndex Value="20"/>
         <TopLine Value="4136"/>
         <CursorPos X="37" Y="4145"/>
         <UsageCount Value="102"/>
@@ -38,7 +38,7 @@
       </Unit2>
       <Unit3>
         <Filename Value="D:\lazarus\fpc\3.0.4\source\rtl\inc\systemh.inc"/>
-        <EditorIndex Value="20"/>
+        <EditorIndex Value="19"/>
         <TopLine Value="535"/>
         <CursorPos X="32" Y="525"/>
         <UsageCount Value="102"/>
@@ -101,7 +101,7 @@
       </Unit10>
       <Unit11>
         <Filename Value="D:\lazarus\fpc\3.0.4\source\rtl\objpas\math.pp"/>
-        <EditorIndex Value="22"/>
+        <EditorIndex Value="21"/>
         <TopLine Value="385"/>
         <CursorPos X="33" Y="398"/>
         <UsageCount Value="106"/>
@@ -116,23 +116,23 @@
       </Unit12>
       <Unit13>
         <Filename Value="D:\lazarus\components\PascalScript\Source\uPSUtils.pas"/>
-        <EditorIndex Value="8"/>
+        <EditorIndex Value="-1"/>
         <TopLine Value="312"/>
         <CursorPos X="79" Y="326"/>
-        <UsageCount Value="81"/>
-        <Loaded Value="True"/>
+        <UsageCount Value="82"/>
       </Unit13>
       <Unit14>
         <Filename Value="D:\lazarus\components\PascalScript\Source\uPSRuntime.pas"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="1058"/>
-        <CursorPos X="3" Y="1072"/>
-        <UsageCount Value="80"/>
+        <EditorIndex Value="8"/>
+        <TopLine Value="9807"/>
+        <CursorPos X="19" Y="9820"/>
+        <UsageCount Value="82"/>
+        <Loaded Value="True"/>
       </Unit14>
       <Unit15>
         <Filename Value="..\Modules\topaz.parser.statements.pas"/>
         <UnitName Value="Topaz.Parser.Statements"/>
-        <EditorIndex Value="10"/>
+        <EditorIndex Value="9"/>
         <TopLine Value="163"/>
         <CursorPos X="36" Y="176"/>
         <UsageCount Value="104"/>
@@ -141,7 +141,7 @@
       <Unit16>
         <Filename Value="..\Modules\topaz.parser.common.pas"/>
         <UnitName Value="Topaz.Parser.Common"/>
-        <EditorIndex Value="12"/>
+        <EditorIndex Value="11"/>
         <TopLine Value="29"/>
         <CursorPos X="29" Y="38"/>
         <UsageCount Value="102"/>
@@ -164,31 +164,31 @@
       </Unit18>
       <Unit19>
         <Filename Value="lang_ideas.tpz"/>
-        <EditorIndex Value="18"/>
-        <CursorPos X="51" Y="13"/>
+        <EditorIndex Value="17"/>
+        <TopLine Value="10"/>
+        <CursorPos X="46" Y="34"/>
         <UsageCount Value="103"/>
         <Loaded Value="True"/>
       </Unit19>
       <Unit20>
         <Filename Value="..\Library\SysUtils.OSVersion.tpz"/>
-        <EditorIndex Value="15"/>
-        <TopLine Value="13"/>
-        <CursorPos X="34" Y="36"/>
+        <EditorIndex Value="14"/>
+        <CursorPos X="86" Y="10"/>
         <UsageCount Value="104"/>
         <Loaded Value="True"/>
       </Unit20>
       <Unit21>
         <Filename Value="..\Library\Features.FPC.tpz"/>
-        <EditorIndex Value="16"/>
-        <TopLine Value="103"/>
-        <CursorPos X="41" Y="128"/>
+        <EditorIndex Value="15"/>
+        <TopLine Value="94"/>
+        <CursorPos X="31" Y="119"/>
         <UsageCount Value="104"/>
         <Loaded Value="True"/>
       </Unit21>
       <Unit22>
         <Filename Value="..\Modules\topaz.parser.expressions.pas"/>
         <UnitName Value="Topaz.Parser.Expressions"/>
-        <EditorIndex Value="11"/>
+        <EditorIndex Value="10"/>
         <TopLine Value="168"/>
         <CursorPos X="36" Y="166"/>
         <UsageCount Value="100"/>
@@ -198,21 +198,21 @@
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
         <UnitName Value="Topaz.Interpreter"/>
         <EditorIndex Value="5"/>
-        <TopLine Value="528"/>
-        <CursorPos X="55" Y="543"/>
+        <TopLine Value="252"/>
+        <CursorPos X="20" Y="198"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
       </Unit23>
       <Unit24>
         <Filename Value="..\Library\Features.C.tpz"/>
-        <EditorIndex Value="17"/>
+        <EditorIndex Value="16"/>
         <CursorPos X="23" Y="7"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit24>
       <Unit25>
         <Filename Value="D:\lazarus\fpc\3.0.4\source\rtl\inc\ctypes.pp"/>
-        <EditorIndex Value="19"/>
+        <EditorIndex Value="18"/>
         <TopLine Value="28"/>
         <CursorPos X="36" Y="42"/>
         <UsageCount Value="101"/>
@@ -220,15 +220,16 @@
       </Unit25>
       <Unit26>
         <Filename Value="..\Library\Math.Complex.tpz"/>
-        <EditorIndex Value="13"/>
-        <CursorPos X="53" Y="4"/>
+        <EditorIndex Value="12"/>
+        <TopLine Value="10"/>
+        <CursorPos X="22" Y="22"/>
         <UsageCount Value="105"/>
         <Loaded Value="True"/>
       </Unit26>
       <Unit27>
         <Filename Value="D:\lazarus\fpc\3.0.4\source\packages\rtl-extra\src\inc\ucomplex.pp"/>
         <UnitName Value="UComplex"/>
-        <EditorIndex Value="14"/>
+        <EditorIndex Value="13"/>
         <TopLine Value="555"/>
         <CursorPos X="37" Y="546"/>
         <UsageCount Value="104"/>
@@ -296,17 +297,17 @@
         <UnitName Value="Topaz.ExternalCalls"/>
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="6"/>
-        <TopLine Value="7"/>
-        <CursorPos X="26" Y="23"/>
-        <UsageCount Value="11"/>
+        <TopLine Value="164"/>
+        <CursorPos X="29" Y="178"/>
+        <UsageCount Value="15"/>
         <Loaded Value="True"/>
       </Unit36>
       <Unit37>
         <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
         <EditorIndex Value="7"/>
-        <TopLine Value="18"/>
-        <CursorPos X="18" Y="31"/>
-        <UsageCount Value="11"/>
+        <TopLine Value="121"/>
+        <CursorPos X="7" Y="128"/>
+        <UsageCount Value="15"/>
         <Loaded Value="True"/>
       </Unit37>
       <Unit38>
@@ -329,133 +330,132 @@
       </Unit40>
       <Unit41>
         <Filename Value="D:\lazarus\components\PascalScript\Source\x86.inc"/>
-        <EditorIndex Value="9"/>
-        <TopLine Value="227"/>
-        <CursorPos X="13" Y="518"/>
-        <UsageCount Value="11"/>
-        <Loaded Value="True"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="226"/>
+        <CursorPos X="42" Y="243"/>
+        <UsageCount Value="13"/>
       </Unit41>
     </Units>
-    <JumpHistory Count="30" HistoryIndex="28">
+    <JumpHistory Count="30" HistoryIndex="29">
       <Position1>
         <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="330" Column="84" TopLine="316"/>
+        <Caret Line="178" Column="16" TopLine="154"/>
       </Position1>
       <Position2>
         <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="639" Column="18" TopLine="615"/>
+        <Caret Line="199" Column="20" TopLine="175"/>
       </Position2>
       <Position3>
         <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="665" Column="21" TopLine="656"/>
+        <Caret Line="208" Column="14" TopLine="184"/>
       </Position3>
       <Position4>
         <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="665" Column="21" TopLine="656"/>
+        <Caret Line="330" Column="98" TopLine="313"/>
       </Position4>
       <Position5>
         <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="340" Column="16" TopLine="326"/>
+        <Caret Line="721" Column="46" TopLine="701"/>
       </Position5>
       <Position6>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="636" Column="18" TopLine="618"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="33" Column="54" TopLine="9"/>
       </Position6>
       <Position7>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="639" Column="18" TopLine="618"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="61" Column="29" TopLine="53"/>
       </Position7>
       <Position8>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="665" Column="21" TopLine="650"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="5" Column="7"/>
       </Position8>
       <Position9>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="340" Column="30" TopLine="326"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="67" Column="28" TopLine="52"/>
       </Position9>
       <Position10>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="631" Column="18" TopLine="613"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="69" TopLine="53"/>
       </Position10>
       <Position11>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="634" Column="18" TopLine="613"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="88" Column="12" TopLine="72"/>
       </Position11>
       <Position12>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="340" Column="30" TopLine="326"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="77" Column="20" TopLine="59"/>
       </Position12>
       <Position13>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="631" Column="18" TopLine="607"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="79" Column="19" TopLine="57"/>
       </Position13>
       <Position14>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="634" Column="18" TopLine="610"/>
+        <Filename Value="D:\lazarus\components\PascalScript\Source\uPSRuntime.pas"/>
+        <Caret Line="955" Column="86" TopLine="947"/>
       </Position14>
       <Position15>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="340" Column="30" TopLine="326"/>
+        <Filename Value="D:\lazarus\components\PascalScript\Source\uPSRuntime.pas"/>
+        <Caret Line="1829" Column="19" TopLine="1805"/>
       </Position15>
       <Position16>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="631" Column="18" TopLine="616"/>
+        <Filename Value="D:\lazarus\components\PascalScript\Source\uPSRuntime.pas"/>
+        <Caret Line="4233" Column="19" TopLine="4210"/>
       </Position16>
       <Position17>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="330" Column="57" TopLine="316"/>
+        <Filename Value="D:\lazarus\components\PascalScript\Source\uPSRuntime.pas"/>
+        <Caret Line="4235" Column="19" TopLine="4212"/>
       </Position17>
       <Position18>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="21" Column="10"/>
+        <Filename Value="D:\lazarus\components\PascalScript\Source\uPSRuntime.pas"/>
+        <Caret Line="9812" Column="17" TopLine="9788"/>
       </Position18>
       <Position19>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="49" Column="29" TopLine="25"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="187" Column="23" TopLine="172"/>
       </Position19>
       <Position20>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="51" Column="20" TopLine="27"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="117" Column="26" TopLine="104"/>
       </Position20>
       <Position21>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="60" Column="14" TopLine="36"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="178" Column="36" TopLine="164"/>
       </Position21>
       <Position22>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="169" Column="26" TopLine="145"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="176" Column="24" TopLine="162"/>
       </Position22>
       <Position23>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="178" Column="16" TopLine="154"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="178" Column="36" TopLine="164"/>
       </Position23>
       <Position24>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="199" Column="20" TopLine="175"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="176" Column="24" TopLine="162"/>
       </Position24>
       <Position25>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="208" Column="14" TopLine="184"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="174" Column="24" TopLine="160"/>
       </Position25>
       <Position26>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="330" Column="98" TopLine="313"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="166" Column="25" TopLine="152"/>
       </Position26>
       <Position27>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="666" Column="30" TopLine="690"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="186" Column="28" TopLine="172"/>
       </Position27>
       <Position28>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\x64.inc"/>
-        <Caret Line="721" Column="46" TopLine="701"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="185" Column="27" TopLine="171"/>
       </Position28>
       <Position29>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\uPSUtils.pas"/>
-        <Caret Line="326" Column="79" TopLine="312"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="177" Column="27" TopLine="169"/>
       </Position29>
       <Position30>
-        <Filename Value="D:\lazarus\components\PascalScript\Source\uPSUtils.pas"/>
-        <Caret Line="48" Column="3" TopLine="40"/>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Caret Line="178" Column="13" TopLine="164"/>
       </Position30>
     </JumpHistory>
     <RunParams>

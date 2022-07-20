@@ -195,6 +195,7 @@ type
   end;
 
   TTopazObjects = specialize TTopazObjectList<TTopazObject>;
+  TTopazObjectArray = array of TTopazObject;
 
   { TTopazObjectMap }
 
@@ -574,7 +575,7 @@ type
 
 implementation
 
-uses Topaz.Parser.Statements, Topaz.Parser.Expressions;
+uses Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls;
 
 { ETopazRuntimeError }
 
