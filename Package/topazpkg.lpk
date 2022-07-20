@@ -12,7 +12,7 @@
         <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
     </CompilerOptions>
-    <Files Count="8">
+    <Files Count="9">
       <Item1>
         <Filename Value="..\Modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -45,6 +45,10 @@
         <Filename Value="..\Modules\topaz.errorcodes.pas"/>
         <UnitName Value="Topaz.ErrorCodes"/>
       </Item8>
+      <Item9>
+        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <UnitName Value="topaz.externalcalls"/>
+      </Item9>
     </Files>
     <RequiredPkgs Count="2">
       <Item1>

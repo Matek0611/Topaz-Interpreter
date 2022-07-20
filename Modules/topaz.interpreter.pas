@@ -102,6 +102,7 @@ type
   TTopazObject = class
   private
     FData: TTopazObjectData;
+    FInterpreter: TTopazInterpreter;
     FRefCount: SizeInt;
   protected class var
     FNil: TTopazObject;
@@ -186,6 +187,8 @@ type
     function OpAnd(const AObject: TTopazObject): TTopazObject;
     function OpOr(const AObject: TTopazObject): TTopazObject;
     function OpXor(const AObject: TTopazObject): TTopazObject;
+
+    property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
 
     property Data: TTopazObjectData read FData write FData;
     property RefCount: SizeInt read FRefCount;
@@ -443,6 +446,8 @@ type
   { TTopazClassInstance }
 
   TTopazClassInstance = class
+  private
+    FInterpreter: TTopazInterpreter;
   protected
     FClassType: TTopazClass;
     FFields: TTopazVariableMap;
@@ -455,6 +460,8 @@ type
     function GetPart(const AName: TTopazSourceString; const AParams: TTopazSourceStringArray;
       const ALevel: TTopazVisibilityLevel = vlPublic): TTopazObject;
     procedure SetPart(const AName: TTopazSourceString; const AObject: TTopazObject);
+
+    property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
   end;
 
   { TTopazContext }
@@ -503,6 +510,7 @@ type
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
   private
+    FInterpreter: TTopazInterpreter;
     function StmtBlock: TTopazStatements;
     function StmtDeclaration: TTopazStatement;
     function StmtVarConst(const AIsConst: Boolean = false): TTopazStatement;
@@ -543,6 +551,7 @@ type
     property Current: TTopazSourceToken read FCurrent;
     property CurrentID: SizeInt read FCurrentID;
     property Tokens: TTopazSourceTokenList read FTokens;
+    property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
   end;
 
   { TTopazInterpreter }
@@ -562,9 +571,6 @@ type
     property StdOutData: TTopazSourceString read FStdOutData write FStdOutData;
     property StdErrData: TTopazSourceString read FStdErrData write FStdErrData;
   end;
-
-var
-  DefaultInterpreter: TTopazInterpreter = nil;
 
 implementation
 
@@ -1066,14 +1072,14 @@ var
   c: TTopazCallable;
 begin
   if not (IsInteger or IsFloat or IsRange or IsInstance) then
-    raise ETopazRuntimeError.Create(DefaultInterpreter.StartPos, DefaultInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
 
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('+', nil, TypeName);
     if Assigned(c) then
-      Result := c.Invoke(DefaultInterpreter, nil)
+      Result := c.Invoke(FInterpreter, nil)
     else
-      raise ETopazRuntimeError.Create(DefaultInterpreter.StartPos, DefaultInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['+', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['+', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
   end else
     Result := self;
 end;
@@ -1083,14 +1089,14 @@ var
   c: TTopazCallable;
 begin
   if not (IsInteger or IsFloat or IsRange or IsInstance) then
-    raise ETopazRuntimeError.Create(DefaultInterpreter.StartPos, DefaultInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
 
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('-', nil, TypeName);
     if Assigned(c) then
-      Result := c.Invoke(DefaultInterpreter, nil)
+      Result := c.Invoke(FInterpreter, nil)
     else
-      raise ETopazRuntimeError.Create(DefaultInterpreter.StartPos, DefaultInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['-', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['-', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
   end else case DataType of
     okShortInt: Result := TTopazObject.Create(-FData.FShortInt);
     okSmallInt: Result := TTopazObject.Create(-FData.FSmallInt);
@@ -1893,7 +1899,7 @@ begin
   repeat
     if Assigned(p.FDestructor) then begin
       c := p.FDestructor.BindSelf(self);
-      c.Invoke(DefaultInterpreter, nil);
+      c.Invoke(FInterpreter, nil);
     end;
 
     if Assigned(p.FAncestor) then
@@ -2080,7 +2086,7 @@ begin
     end;
   except
     on e: ETopazSourceError do
-      DefaultInterpreter.ReportError(e);
+      FInterpreter.ReportError(e);
 
     on e: Exception do begin
       if Assigned(Result) then Result.Free;
@@ -2520,13 +2526,9 @@ initialization
   TTopazTypeDefinitions.FDefs := TTopazTypeDefinitions.Create;
   TTopazTypeDefinitions.FDefs.ResetDefaults;
 
-  DefaultInterpreter := TTopazInterpreter.Create;
-
 finalization
   TTopazObject.FNil.Free;
   TTopazTypeDefinitions.FDefs.Free;
-
-  DefaultInterpreter.Free;
 
 end.
 
