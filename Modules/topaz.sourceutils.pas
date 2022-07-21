@@ -114,6 +114,7 @@ const
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
 
   function GetPointerCode(p: Pointer): PtrUInt;
+  function CastDoubleToSingle(v: Double): Single; inline;
   function IfThen(const c: Boolean; const t, f: TTopazSourceString): TTopazSourceString;
 
 const
@@ -153,6 +154,11 @@ end;
 function GetPointerCode(p: Pointer): PtrUInt;
 begin
   Result := {%H-}PtrUInt(p);
+end;
+
+function CastDoubleToSingle(v: Double): Single;
+begin
+  Result := Single(v);
 end;
 
 function IfThen(const c: Boolean; const t, f: TTopazSourceString

@@ -51,7 +51,8 @@ type
     okBoolean,
     okChar, okWideChar, okAnsiString, okWideString, okRawByteString,
     okUnicodeString, okPChar, okPWideChar,
-    okEnum, okSet, okRange, okArray, okMetaClass
+    okEnum, okSet, okRange, okArray, okMetaClass, okRecord,
+    okNone
   );
 
   { TTopazObjectData }
@@ -59,6 +60,7 @@ type
   TTopazObjectData = packed record
   public
     function Clone: TTopazObjectData;
+    function GetPtr: Pointer; // raw pointer for external usage
   public
     FAnsiString: AnsiString;
     FWideString: WideString;
@@ -95,6 +97,8 @@ type
       okRange: ();
       okArray: ();
       okMetaClass: (FMetaClass: TTopazClass);
+      okRecord: ();
+      okNone: ();
   end;
 
   { TTopazObject }
@@ -647,6 +651,38 @@ begin
     okInstance: Result.FInstance := FInstance.Clone;
     okCallable: Result.FCallable := FCallable.Clone;
     okArray: Result.FArray.AddRefs;
+    //...
+  end;
+end;
+
+function TTopazObjectData.GetPtr: Pointer;
+begin
+  case Kind of
+    okInstance: ;
+    okCallable: ;
+    okPointer: Result := FPointer;
+    okByte: Result := @FByte;
+    okShortInt: Result := @FShortInt;
+    okSmallInt: Result := @FSmallInt;
+    okWord: Result := @FWord;
+    okLongInt: Result := @FLongInt;
+    okLongWord: Result := @FLongWord;
+    okInt64: Result := @FInt64;
+    okQWord: Result := @FQWord;
+    okSingle: Result := @FSingle;
+    okDouble: Result := @FDouble;
+    okCurrency: Result := @FCurrency;
+    okBoolean: Result := @FBoolean;
+    okChar: Result := @FChar;
+    okWideChar: Result := @FWideChar;
+    okAnsiString: Result := @FAnsiString;
+    okWideString: Result := @FWideString;
+    okRawByteString: Result := @FRawByteString;
+    okUnicodeString: Result := @FUnicodeString;
+    okPChar: Result := @FPChar;
+    okPWideChar: Result := @FPWideChar;
+    // record etc. ...
+    else Result := nil;
     //...
   end;
 end;
