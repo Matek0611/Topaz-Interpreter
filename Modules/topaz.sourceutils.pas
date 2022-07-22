@@ -65,7 +65,7 @@ type
       stkDot, stkComma, stkColon, stkSemicolon, stkAssign,
       stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual,
       stkNot, stkNotEqual, stkEqual, stkLess, stkGreater, stkLessEqual,
-      stkGreaterEqual, stkDifference, stkIn, stkIs,
+      stkGreaterEqual, stkDifference, stkIn, stkIs, stkArrow,
       stkAnd, stkOr, stkXor,
       stkIf, stkThen, stkFor, stkWhile, stkBreak, stkContinue, stkTo,
       stkDownto, stkDo, stkOf, stkArray, stkRepeat, stkUntil, stkElse, stkCase,

@@ -34,6 +34,7 @@ type
     function Size: SizeInt; inline;
     procedure Resize(const ASize: SizeInt); // SetLength
     procedure AddRefs;
+    function GetPtr: Pointer;
   end;
 
   TTopazInterpreter = class;
@@ -641,6 +642,14 @@ begin
     Data[i].IncRef;
 end;
 
+function TTopazNativeArray.GetPtr: Pointer;
+begin
+  if Size > 0 then
+    Result := @Data[0]
+  else
+    Result := nil;
+end;
+
 { TTopazObjectData }
 
 function TTopazObjectData.Clone: TTopazObjectData;
@@ -681,9 +690,9 @@ begin
     okUnicodeString: Result := @FUnicodeString;
     okPChar: Result := @FPChar;
     okPWideChar: Result := @FPWideChar;
+    okArray: Result := FArray.GetPtr;
     // record etc. ...
     else Result := nil;
-    //...
   end;
 end;
 

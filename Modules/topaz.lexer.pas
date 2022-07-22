@@ -471,8 +471,11 @@ begin
         end else AddToken(stkAsterisk, '*');
       end;
       '=': begin
-        AddToken(stkEqual, FCurrent);
         Next;
+        if FCurrent = '>' then begin
+          AddToken(stkArrow, '=>');
+          Next;
+        end else AddToken(stkEqual, '=');
       end;
       '<': begin
         Next;

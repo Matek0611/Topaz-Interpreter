@@ -5,7 +5,9 @@ uses testowy(abece as a, b) in 'test/testowy.tpz';
 var a: integer;
 var a: auto = 9; // var a = 9;
 
-function a(b: string): string; external 'a.dll' delayed;
+//function a(b: string): string; external 'a.dll' delayed;
+procedure test() => external 'a.dll'; stdcall;
+function x(a: string): boolean => external 'xfunc' in 'a.dll';
 
 const a = 67;
 const a: auto = 78; experimental ''; //!!!

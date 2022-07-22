@@ -211,6 +211,12 @@ type
     function AsString: TTopazSourceString; override;
   end;
 
+  { TTopazExternalFunctionStatement }
+
+  TTopazExternalFunctionStatement = class(TTopazStatement)
+
+  end;
+
   { TTopazIfStatement }
 
   TTopazIfStatement = class(TTopazStatement)
