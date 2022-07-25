@@ -14,6 +14,7 @@ type
   TTopazSourceChar = WideChar;
   TTopazSourceSize = SizeInt;
   PRawByteString = ^RawByteString;
+  RawPointerArray = array of Pointer;
 
   TTopazSourceStringArray = array of TTopazSourceString;
 

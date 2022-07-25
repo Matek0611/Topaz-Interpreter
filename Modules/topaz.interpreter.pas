@@ -11,6 +11,19 @@ uses
 
 type
 
+  TTopazObjectKind = (
+    okInstance, okCallable,
+    okPointer,
+    okByte, okShortInt, okSmallInt, okWord, okLongInt, okLongWord, okInt64,
+    okQWord,
+    okSingle, okDouble, okCurrency,
+    okBoolean,
+    okChar, okWideChar, okAnsiString, okWideString, okRawByteString,
+    okUnicodeString, okPChar, okPWideChar,
+    okEnum, okRange, okArray, okMetaClass,
+    okNone
+  );
+
   TTopazObject = class;
 
   { ETopazRuntimeError }
@@ -24,8 +37,11 @@ type
   { TTopazNativeArray }
 
   TTopazNativeArray = record
+  private
+    FPtrArray: RawPointerArray;
   public
     Data: array of TTopazObject;
+    DataKind: TTopazObjectKind;
   public
     procedure Add(const AObject: TTopazObject);
     procedure Insert(const AID: SizeInt; const AObject: TTopazObject);
@@ -35,6 +51,20 @@ type
     procedure Resize(const ASize: SizeInt); // SetLength
     procedure AddRefs;
     function GetPtr: Pointer;
+    function GetRawPtr: Pointer;
+  end;
+
+  { TTopazNativeEnumElement }
+
+  TTopazNativeEnumElement = record
+  public
+    Name: TTopazSourceString;
+    Value: Int64;
+  public
+    constructor Create(const AName: TTopazSourceString; const AValue: Int64);
+
+    class operator =(a, b: TTopazNativeEnumElement): Boolean; inline;
+    class operator <(a, b: TTopazNativeEnumElement): Boolean; inline;
   end;
 
   TTopazInterpreter = class;
@@ -42,19 +72,6 @@ type
   TTopazCallable = class;
   TTopazClass = class;
   TTopazClassInstance = class;
-
-  TTopazObjectKind = (
-    okInstance, okCallable,
-    okPointer,
-    okByte, okShortInt, okSmallInt, okWord, okLongInt, okLongWord, okInt64,
-    okQWord,
-    okSingle, okDouble, okCurrency,
-    okBoolean,
-    okChar, okWideChar, okAnsiString, okWideString, okRawByteString,
-    okUnicodeString, okPChar, okPWideChar,
-    okEnum, okSet, okRange, okArray, okMetaClass, okRecord,
-    okNone
-  );
 
   { TTopazObjectData }
 
@@ -93,12 +110,10 @@ type
       okUnicodeString: ();
       okPChar: (FPChar: PChar);
       okPWideChar: (FPWideChar: PWideChar);
-      okEnum: ();
-      okSet: ();
+      okEnum: (FEnumValue: Int64);
       okRange: ();
       okArray: ();
       okMetaClass: (FMetaClass: TTopazClass);
-      okRecord: ();
       okNone: ();
   end;
 
@@ -156,7 +171,6 @@ type
     function IsChar: Boolean; inline;
     function IsPointer: Boolean; inline;
     function IsEnum: Boolean; inline;
-    function IsSet: Boolean; inline;
     function IsRange: Boolean; inline;
     function IsArray: Boolean; inline;
     function IsMetaClass: Boolean; inline;
@@ -213,7 +227,7 @@ type
 
   TTopazVisibilityLevel = (vlPrivate, vlProtected, vlPublic);
 
-  TTopazTypeDefinitionKind = (dkClass, dkPointer, dkBasic, dkArray, dkSet,
+  TTopazTypeDefinitionKind = (dkAlias, dkClass, dkPointer, dkBasic, dkArray, dkSet,
     dkEnum, dkRange, dkMetaClass);
 
   { TTopazTypeDefinition }
@@ -228,12 +242,15 @@ type
   public
     Attributes: TTopazNativeArray;
 
+    constructor CreateAlias(const AName: TTopazSourceString; const ATypeDef: TTopazTypeDefinition);
     constructor CreateClass(const AName: TTopazSourceString; const AClass: TTopazClass);
     constructor CreatePointer(const AName: TTopazSourceString; const APointer: TTopazTypeDefinition);
     constructor CreateBasic(const AName: TTopazSourceString; const ABasic: TTopazObjectKind);
     constructor CreateArray(const AName: TTopazSourceString; const AArrayType: TTopazTypeDefinition);
     constructor CreateMetaClass(const AName: TTopazSourceString; const AClassType: TTopazClass);
     destructor Destroy; override;
+
+    function IsCompatibile(const ATypeDef: TTopazTypeDefinition): Boolean;
 
     property PartClass: TTopazClass read FPartClass;
     property PartPointer: TTopazTypeDefinition read FPartPointer;
@@ -243,6 +260,8 @@ type
     property Name: TTopazSourceString read FName;
     property Kind: TTopazTypeDefinitionKind read FKind;
   end;
+
+  TTopazTypeDefinitionList = specialize TTopazObjectList<TTopazTypeDefinition>;
 
   { TTopazTypeDefinitions }
 
@@ -269,13 +288,14 @@ type
     function Name: TTopazSourceString;
     function ParamsCount: SizeInt;
     function RequiredParamsCount: SizeInt;
-    function ParamsTypes: TTopazSourceStringArray;
-    function ParamsCompatibile(const AParams: TTopazSourceStringArray): Boolean;
-    function ReturnTypeCompatibile(const AName: TTopazSourceString): Boolean;
-    function ReturnTypeName: TTopazSourceString;
+    function ParamsTypes: TTopazTypeDefinitionList;
+    function ParamsRefs: TTopazBoolList;
+    function ReturnType: TTopazTypeDefinition;
+    function IsCompatibile(const ACallable: TTopazCallable): Boolean;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
-    function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects): TTopazObject;
+    function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
+      const ARefs: array of Boolean): TTopazObject;
   end;
 
   { TTopazCallable }
@@ -296,13 +316,14 @@ type
     function Name: TTopazSourceString; virtual; abstract;
     function ParamsCount: SizeInt; virtual; abstract;
     function RequiredParamsCount: SizeInt; virtual; abstract;
-    function ParamsTypes: TTopazSourceStringArray; virtual; abstract;
-    function ParamsCompatibile(const AParams: TTopazSourceStringArray): Boolean;
-    function ReturnTypeCompatibile(const AName: TTopazSourceString): Boolean;
-    function ReturnTypeName: TTopazSourceString; virtual; abstract;
+    function ParamsTypes: TTopazTypeDefinitionList; virtual; abstract;
+    function ParamsRefs: TTopazBoolList; virtual; abstract;
+    function ReturnType: TTopazTypeDefinition; virtual; abstract;
+    function IsCompatibile(const ACallable: TTopazCallable): Boolean;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract;
-    function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects): TTopazObject; virtual; abstract;
+    function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
+      const ARefs: array of Boolean): TTopazObject; virtual; abstract;
 
     property Kind: TTopazCallableKind read FKind;
   end;
@@ -410,13 +431,14 @@ type
     function Name: TTopazSourceString; override;
     function ParamsCount: SizeInt; override;
     function RequiredParamsCount: SizeInt; override;
-    function ParamsTypes: TTopazSourceStringArray; override;
-    function ReturnTypeName: TTopazSourceString; override;
+    function ParamsTypes: TTopazTypeDefinitionList; override;
+    function ParamsRefs: TTopazBoolList; override;
+    function ReturnType: TTopazTypeDefinition; override;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
       override;
     function Invoke(var AInterpreter: TTopazInterpreter;
-      const AParams: TTopazObjects): TTopazObject; override;
+      const AParams: TTopazObjects; const ARefs: array of Boolean): TTopazObject; override;
 
     function FindProperty(const AName: TTopazSourceString): TTopazProperty;
     function FindConstructor(const AParams: TTopazSourceStringArray): TTopazCallable;
@@ -475,6 +497,7 @@ type
   TTopazContext = class
   private
     FConsts: TTopazObjectMap;
+    FFunctions: TTopazFunctionMap;
     FParent: TTopazContext;
     FTypes: TTopazTypeDefinitions;
     FVariables: TTopazObjectMap;
@@ -483,11 +506,32 @@ type
     destructor Destroy; override;
 
     function Ancestor(const ALevelsUp: SizeInt): TTopazContext;
+    function Clone: TTopazContext;
+    procedure Clear;
+    procedure Assign(const AContext: TTopazContext);
 
     property Variables: TTopazObjectMap read FVariables;
     property Consts: TTopazObjectMap read FConsts;
     property Types: TTopazTypeDefinitions read FTypes;
+    property Functions: TTopazFunctionMap read FFunctions;
     property Parent: TTopazContext read FParent;
+  end;
+
+  { TTopazScopedContext }
+
+  TTopazScopedContext = class
+  private
+    FCollectable: Boolean;
+    FLast: TTopazContext;
+    FReference: TTopazContext;
+  public
+    constructor Create(const AReference, ALast: TTopazContext;
+      const ACollect: Boolean = true);
+    destructor Destroy; override;
+
+    property Reference: TTopazContext read FReference;
+    property Last: TTopazContext read FLast;
+    property Collectable: Boolean read FCollectable;
   end;
 
   { TTopazFunction }
@@ -597,6 +641,7 @@ end;
 procedure TTopazNativeArray.Add(const AObject: TTopazObject);
 begin
   SetLength(Data, Length(Data)+1);
+  AObject.IncRef;
   Data[High(Data)] := AObject;
 end;
 
@@ -650,6 +695,43 @@ begin
     Result := nil;
 end;
 
+function TTopazNativeArray.GetRawPtr: Pointer;
+var
+  i: SizeInt;
+  ob: TTopazObject;
+begin
+  SetLength(FPtrArray, Length(Data));
+
+  for i := 0 to Size-1 do begin
+    ob := Data[i].OpAt;
+    FPtrArray[i] := ob.Data.FPointer;
+    ob.Free;
+  end;
+
+  Result := @FPtrArray[0];
+end;
+
+{ TTopazNativeEnumElement }
+
+constructor TTopazNativeEnumElement.Create(const AName: TTopazSourceString;
+  const AValue: Int64);
+begin
+  Name := AName;
+  Value := AValue;
+end;
+
+class operator TTopazNativeEnumElement.=(a, b: TTopazNativeEnumElement
+  ): Boolean;
+begin
+  Result := a.Value = b.Value;
+end;
+
+class operator TTopazNativeEnumElement.<(a, b: TTopazNativeEnumElement
+  ): Boolean;
+begin
+  Result := a.Value < b.Value;
+end;
+
 { TTopazObjectData }
 
 function TTopazObjectData.Clone: TTopazObjectData;
@@ -667,8 +749,8 @@ end;
 function TTopazObjectData.GetPtr: Pointer;
 begin
   case Kind of
-    okInstance: ;
-    okCallable: ;
+    okInstance: Result := FInstance;
+    okCallable: Result := FCallable;
     okPointer: Result := FPointer;
     okByte: Result := @FByte;
     okShortInt: Result := @FShortInt;
@@ -690,7 +772,8 @@ begin
     okUnicodeString: Result := @FUnicodeString;
     okPChar: Result := @FPChar;
     okPWideChar: Result := @FPWideChar;
-    okArray: Result := FArray.GetPtr;
+    okArray: Result := FArray.GetRawPtr;
+    okEnum: Result := @FEnumValue;
     // record etc. ...
     else Result := nil;
   end;
@@ -1048,11 +1131,6 @@ begin
   Result := FData.Kind = okEnum;
 end;
 
-function TTopazObject.IsSet: Boolean;
-begin
-  Result := FData.Kind = okSet;
-end;
-
 function TTopazObject.IsRange: Boolean;
 begin
   Result := FData.Kind = okRange;
@@ -1100,7 +1178,6 @@ begin
     okPChar: Result := 'PCHAR';
     okPWideChar: Result := 'PWIDECHAR';
     okEnum: Result := 'ENUM';
-    okSet: Result := 'SET';
     okRange: Result := 'RANGE';
     okArray: Result := 'ARRAY';
     okMetaClass: Result := 'METACLASS';
@@ -1123,7 +1200,7 @@ begin
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('+', nil, TypeName);
     if Assigned(c) then
-      Result := c.Invoke(FInterpreter, nil)
+      Result := c.Invoke(FInterpreter, nil, [])
     else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['+', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
   end else
@@ -1140,7 +1217,7 @@ begin
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('-', nil, TypeName);
     if Assigned(c) then
-      Result := c.Invoke(FInterpreter, nil)
+      Result := c.Invoke(FInterpreter, nil, [])
     else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['-', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
   end else case DataType of
@@ -1401,6 +1478,16 @@ end;
 
 { TTopazTypeDefinition }
 
+constructor TTopazTypeDefinition.CreateAlias(const AName: TTopazSourceString;
+  const ATypeDef: TTopazTypeDefinition);
+begin
+  inherited Create;
+
+  FName := AName;
+  FKind := dkAlias;
+  FPartPointer := ATypeDef;
+end;
+
 constructor TTopazTypeDefinition.CreateClass(const AName: TTopazSourceString;
   const AClass: TTopazClass);
 begin
@@ -1457,6 +1544,12 @@ begin
   Attributes.Resize(0);
 
   inherited Destroy;
+end;
+
+function TTopazTypeDefinition.IsCompatibile(const ATypeDef: TTopazTypeDefinition
+  ): Boolean;
+begin
+
 end;
 
 { TTopazTypeDefinitions }
@@ -1522,13 +1615,13 @@ begin
   Self['PANONYMOUS'] := TTopazTypeDefinition.CreatePointer('PANONYMOUS', Self['ANONYMOUS']);
 
   // aliases
-  Self['INTEGER'] := TTopazTypeDefinition.CreateBasic('INTEGER', okLongInt);
+  Self['INTEGER'] := TTopazTypeDefinition.CreateAlias('INTEGER', Self['LONGINT']);
   Self['PINTEGER'] := TTopazTypeDefinition.CreatePointer('PINTEGER', Self['INTEGER']);
-  Self['FLOAT'] := TTopazTypeDefinition.CreateBasic('FLOAT', okSingle);
+  Self['FLOAT'] := TTopazTypeDefinition.CreateAlias('FLOAT', Self['SINGLE']);
   Self['PFLOAT'] := TTopazTypeDefinition.CreatePointer('PFLOAT', Self['FLOAT']);
-  Self['EXTENDED'] := TTopazTypeDefinition.CreateBasic('EXTENDED', okDouble);
+  Self['EXTENDED'] := TTopazTypeDefinition.CreateAlias('EXTENDED', Self['DOUBLE']);
   Self['PEXTENDED'] := TTopazTypeDefinition.CreatePointer('PEXTENDED', Self['EXTENDED']);
-  Self['STRING'] := TTopazTypeDefinition.CreateBasic('STRING', okAnsiString);
+  Self['STRING'] := TTopazTypeDefinition.CreateAlias('STRING', Self['ANSISTRING']);
   Self['PSTRING'] := TTopazTypeDefinition.CreatePointer('PSTRING', Self['STRING']);
 
   // arrays
@@ -1574,30 +1667,35 @@ begin
 
 end;
 
-function TTopazCallable.ParamsCompatibile(
-  const AParams: TTopazSourceStringArray): Boolean;
-var
-  p: TTopazSourceStringArray;
-  i: SizeInt;
+function TTopazCallable.IsCompatibile(const ACallable: TTopazCallable): Boolean;
 begin
-  p := ParamsTypes;
-  Result := true;
 
-  if (Length(p) = Length(AParams)) or ((Length(AParams) < Length(p)) and (RequiredParamsCount = Length(AParams))) then begin
-    for i := 0 to Length(AParams)-1 do
-      if (p[i] <> AParams[i]) and not ((p[i] = 'AUTO') or (AParams[i] = 'AUTO')) then exit(false);
-  end else Result := false;
 end;
 
-function TTopazCallable.ReturnTypeCompatibile(const AName: TTopazSourceString
-  ): Boolean;
-begin
-  Result := AName = ReturnTypeName;
-
-  if not Result then begin
-    //
-  end;
-end;
+//function TTopazCallable.ParamsCompatibile(
+//  const AParams: TTopazSourceStringArray): Boolean;
+//var
+//  p: TTopazSourceStringArray;
+//  i: SizeInt;
+//begin
+//  p := ParamsTypes;
+//  Result := true;
+//
+//  if (Length(p) = Length(AParams)) or ((Length(AParams) < Length(p)) and (RequiredParamsCount = Length(AParams))) then begin
+//    for i := 0 to Length(AParams)-1 do
+//      if (p[i] <> AParams[i]) and not ((p[i] = 'AUTO') or (AParams[i] = 'AUTO')) then exit(false);
+//  end else Result := false;
+//end;
+//
+//function TTopazCallable.ReturnTypeCompatibile(const AName: TTopazSourceString
+//  ): Boolean;
+//begin
+//  Result := AName = ReturnTypeName;
+//
+//  if not Result then begin
+//    //
+//  end;
+//end;
 
 { TTopazProperty }
 
@@ -1784,15 +1882,20 @@ begin
   Result := 1;
 end;
 
-function TTopazClass.ParamsTypes: TTopazSourceStringArray;
+function TTopazClass.ParamsTypes: TTopazTypeDefinitionList;
 begin
-  SetLength(Result, 1);
-  Result[0] := 'AUTO';
+  //SetLength(Result, 1);
+  //Result[0] := 'AUTO';
 end;
 
-function TTopazClass.ReturnTypeName: TTopazSourceString;
+function TTopazClass.ParamsRefs: TTopazBoolList;
 begin
-  Result := Name;
+
+end;
+
+function TTopazClass.ReturnType: TTopazTypeDefinition;
+begin
+
 end;
 
 function TTopazClass.BindSelf(const AInstance: TTopazClassInstance
@@ -1802,7 +1905,7 @@ begin
 end;
 
 function TTopazClass.Invoke(var AInterpreter: TTopazInterpreter;
-  const AParams: TTopazObjects): TTopazObject;
+  const AParams: TTopazObjects; const ARefs: array of Boolean): TTopazObject;
 begin
   Result := nil; // cast => clone?
 end;
@@ -1837,7 +1940,7 @@ begin
   repeat
     if p.FConstructors.Count > 0 then begin
       for i := 0 to p.FConstructors.Count-1 do
-        if p.FConstructors[i].ParamsCompatibile(AParams) then
+        //if p.FConstructors[i].ParamsCompatibile(AParams) then
           exit(p.FConstructors[i]);
 
       break;
@@ -1864,8 +1967,8 @@ begin
   repeat
     if p.FOperators.FindOnly(AKind, funcs) then
       for i := funcs.Count-1 downto 0 do begin
-        if funcs[i].ReturnTypeCompatibile(AReturnType) and funcs[i].ParamsCompatibile(AParams) then
-          exit(funcs[i]);
+        //if funcs[i].ReturnTypeCompatibile(AReturnType) and funcs[i].ParamsCompatibile(AParams) then
+        //  exit(funcs[i]);
       end;
 
     if Assigned(p.FAncestor) then
@@ -1905,7 +2008,7 @@ begin
     for xi := Low(x) to High(x) do begin
       if x[xi].FindOnly(AName, funcs) then begin
         for i := funcs.Count-1 downto 0 do begin // od ostatnich do najstarszych
-          if funcs[i].ParamsCompatibile(AParams) then exit(funcs[i]);
+          //if funcs[i].ParamsCompatibile(AParams) then exit(funcs[i]);
         end;
       end;
     end;
@@ -1945,7 +2048,7 @@ begin
   repeat
     if Assigned(p.FDestructor) then begin
       c := p.FDestructor.BindSelf(self);
-      c.Invoke(FInterpreter, nil);
+      c.Invoke(FInterpreter, nil, []);
     end;
 
     if Assigned(p.FAncestor) then
@@ -2006,6 +2109,7 @@ begin
   FVariables := TTopazObjectMap.Create;
   FConsts := TTopazObjectMap.Create;
   FTypes := TTopazTypeDefinitions.Create;
+  FFunctions := TTopazFunctionMap.Create;
 
   FParent := AParent;
 end;
@@ -2015,6 +2119,7 @@ begin
   FVariables.Free;
   FConsts.Free;
   FTypes.Free;
+  FFunctions.Free;
 
   inherited Destroy;
 end;
@@ -2030,6 +2135,52 @@ begin
 
     Result := Result.FParent;
   end;
+end;
+
+function TTopazContext.Clone: TTopazContext;
+begin
+  Result := TTopazContext.Create(FParent);
+
+  Result.FConsts.Assign(FConsts);
+  Result.FFunctions.Assign(FFunctions);
+  Result.FVariables.Assign(FVariables);
+  Result.FTypes.Assign(FTypes);
+end;
+
+procedure TTopazContext.Clear;
+begin
+  FConsts.Clear;
+  FFunctions.Clear;
+  FTypes.Clear;
+  FVariables.Clear;
+end;
+
+procedure TTopazContext.Assign(const AContext: TTopazContext);
+begin
+  FConsts.Assign(AContext.FConsts);
+  FFunctions.Assign(AContext.FFunctions);
+  FVariables.Assign(AContext.FVariables);
+  FTypes.Assign(AContext.FTypes);
+end;
+
+{ TTopazScopedContext }
+
+constructor TTopazScopedContext.Create(const AReference, ALast: TTopazContext;
+  const ACollect: Boolean);
+begin
+  inherited Create;
+
+  FReference := AReference;
+  FLast := ALast.Clone;
+end;
+
+destructor TTopazScopedContext.Destroy;
+begin
+  if FCollectable then FReference.Clear;
+  FReference.Assign(FLast);
+  FLast.Free;
+
+  inherited Destroy;
 end;
 
 { TTopazParser }

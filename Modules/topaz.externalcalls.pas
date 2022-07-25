@@ -286,7 +286,7 @@ var
         AddPointerToRegistry(PtrUInt(LongWord(AObject.Data.GetPtr^)));
       okQWord:
         AddPointerToRegistry(PtrUInt(QWord(AObject.Data.GetPtr^)));
-      okInt64:
+      okInt64, okEnum:
         AddPointerToRegistry(PtrUInt(Int64(AObject.Data.GetPtr^)));
       okSingle:
         AddSingleToRegistry(Single(AObject.Data.GetPtr^));
@@ -304,7 +304,8 @@ var
           AddPointerToRegistry(PtrUInt(@EMPTY_PWIDECHAR))
         else
           AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
-      // enum, record...
+      okArray:
+        AddPointerToRegistry(PtrUInt(AObject.Data.FArray.GetRawPtr));
       else AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr));
     end;
 
@@ -325,14 +326,13 @@ begin
     if AResultKind = okSingle then
       ASM_REG.SingleBits := 256;
 
-    if AResultKind in [okAnsiString, okWideString, okUnicodeString, okRawByteString, okRecord, okArray] then begin
+    if AResultKind in [okAnsiString, okWideString, okUnicodeString, okRawByteString] then begin
       case AResultKind of
         okAnsiString: AResult := TTopazObject.Create(AnsiString(''));
         okWideString: AResult := TTopazObject.Create(WideString(''));
         okUnicodeString: AResult := TTopazObject.Create(UnicodeString(''));
         okRawByteString: AResult := TTopazObject.Create(RawByteString(''));
-        okRecord: ;
-        okArray: ; //...
+        //okArray: ;
       end;
 
       AddObject(AResult, true);

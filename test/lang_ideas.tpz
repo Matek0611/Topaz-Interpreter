@@ -1,6 +1,6 @@
 uses math, sysutils(q, f), fgl;  { komentarz }
 
-uses testowy(abece as a, b) in 'test/testowy.tpz';
+uses testowy(abece as a, b) in 'test/';
 
 var a: integer;
 var a: auto = 9; // var a = 9;

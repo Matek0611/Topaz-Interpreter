@@ -1,0 +1,13 @@
+{ Graphics }
+
+type TGraphicsColor = -$7FFFFFFF-1..$7FFFFFFF;
+
+type TColor = class
+  private
+    var FR, FG, FB, FA: Byte;
+  public
+    constructor Create(AColor: TGraphicsColor);
+    begin
+
+    end;
+end;

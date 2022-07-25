@@ -7,7 +7,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers,
-  Topaz.Parser.Common;
+  Topaz.Parser.Common, Topaz.ExternalCalls;
 
 type
 
@@ -55,6 +55,8 @@ type
   { TTopazFuncDeclStatement }
 
   TTopazFuncDeclStatement = class(TTopazStatement)
+  private
+    FIsGeneric: Boolean;
   protected
     FName: TTopazSourceToken;
     FReturns: TTopazSourceToken;
@@ -64,10 +66,7 @@ type
     FBody: TTopazStatements;
     FDirectives: TTopazSourceTokenList;
   public
-    constructor Create(const AName, AReturns: TTopazSourceToken;
-      const AParams: TTopazSourceTokenPairs; const ARefs: TTopazBoolList;
-      const ADefs: TTopazExpressions; const ABody: TTopazStatements;
-      const ADirs: TTopazSourceTokenList = nil);
+    constructor Create(const AName, AReturns: TTopazSourceToken);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -79,6 +78,7 @@ type
     property DefaultValues: TTopazExpressions read FDefaultValues write FDefaultValues;
     property Body: TTopazStatements read FBody write FBody;
     property Directives: TTopazSourceTokenList read FDirectives write FDirectives;
+    property IsGeneric: Boolean read FIsGeneric write FIsGeneric;
   end;
 
   { TTopazOperatorDeclStatement }
@@ -214,6 +214,7 @@ type
   { TTopazExternalFunctionStatement }
 
   TTopazExternalFunctionStatement = class(TTopazStatement)
+  public
 
   end;
 
@@ -298,9 +299,7 @@ end;
 { TTopazFuncDeclStatement }
 
 constructor TTopazFuncDeclStatement.Create(const AName,
-  AReturns: TTopazSourceToken; const AParams: TTopazSourceTokenPairs;
-  const ARefs: TTopazBoolList; const ADefs: TTopazExpressions;
-  const ABody: TTopazStatements; const ADirs: TTopazSourceTokenList);
+  AReturns: TTopazSourceToken);
 begin
   inherited Create;
 
@@ -308,11 +307,11 @@ begin
 
   FName := AName;
   FReturns := AReturns;
-  FParams := AParams;
-  FParamsRefState := ARefs;
-  FDefaultValues := ADefs;
-  FBody := ABody;
-  FDirectives := ADirs;
+  FParams := TTopazSourceTokenPairs.Create();
+  FParamsRefState := TTopazBoolList.Create();
+  FDefaultValues := TTopazExpressions.Create;
+  FBody := TTopazStatements.Create;
+  FDirectives := TTopazSourceTokenList.Create();
 
   if Assigned(FBody) and not FBody.Empty then
     SetPos(FName.StartPos, FBody.Last.EndPos)
