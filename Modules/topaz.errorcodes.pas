@@ -20,6 +20,8 @@ const
   TOPAZ_RUNTIME_GENERAL = 1000;
   TOPAZ_RUNTIME_ILLEGAL_OPERATOR = TOPAZ_RUNTIME_GENERAL + 1;
   TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED = TOPAZ_RUNTIME_GENERAL + 2;
+  TOPAZ_RUNTIME_CONST_ASSIGNMENT = TOPAZ_RUNTIME_GENERAL + 3;
+  TOPAZ_RUNTIME_TYPES_INCOMPATIBILE = TOPAZ_RUNTIME_GENERAL + 4;
 
 var
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR: WideString = 'Illegal character "%s".';
@@ -32,6 +34,8 @@ var
   TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR: WideString = 'Illegal operator for build-in type "%s".';
   TOPAZ_RS_RUNTIME_UNARY_OPERATOR: WideString = 'Unary operator is not overloaded: %s "%s".';
   TOPAZ_RS_RUNTIME_BINARY_OPERATOR: WideString = 'Binary operator is not overloaded: "%s" %s "%s".';
+  TOPAZ_RS_RUNTIME_CONST_ASSIGNMENT: WideString = 'Cannot assign values to const variable.';
+  TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE: WideString = 'Types are not compatibile.';
 
 implementation
 
