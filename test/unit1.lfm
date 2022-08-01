@@ -1,19 +1,20 @@
 object Form1: TForm1
   Left = 408
-  Height = 374
+  Height = 468
   Top = 250
-  Width = 525
+  Width = 656
   Caption = 'Form1'
-  ClientHeight = 374
-  ClientWidth = 525
+  ClientHeight = 468
+  ClientWidth = 656
+  DesignTimePPI = 120
   OnCreate = FormCreate
   OnDestroy = FormDestroy
-  LCLVersion = '2.0.8.0'
+  LCLVersion = '2.2.0.4'
   object Memo1: TMemo
     Left = 0
     Height = 324
     Top = 50
-    Width = 209
+    Width = 261
     Align = alLeft
     ScrollBars = ssAutoBoth
     TabOrder = 0
@@ -32,23 +33,23 @@ object Form1: TForm1
     Left = 209
     Height = 324
     Top = 50
-    Width = 5
+    Width = 6
   end
   object Panel1: TPanel
     Left = 0
-    Height = 50
+    Height = 62
     Top = 0
     Width = 525
     Align = alTop
     Caption = 'Panel1'
-    ClientHeight = 50
+    ClientHeight = 62
     ClientWidth = 525
     TabOrder = 3
     object Button1: TButton
-      Left = 11
-      Height = 25
-      Top = 6
-      Width = 75
+      Left = 14
+      Height = 31
+      Top = 8
+      Width = 94
       Caption = 'Button1'
       OnClick = Button1Click
       TabOrder = 0

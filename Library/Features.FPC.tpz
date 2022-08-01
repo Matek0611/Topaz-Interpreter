@@ -1,6 +1,6 @@
 { FPC-like Global Types and Constants }
 
-uses SysUtils.OSVersion(CPU64);
+uses System.OSVersion(CPU64);
 
 const CP_ACP = 0;
 const CP_OEMCP = 1; 
@@ -12,14 +12,18 @@ const CP_ASCII = 20127;
 const CP_NONE = $FFFF;
 
 type UntypedPointer = Pointer;
-type UnicodeString = WideString;
 type UnicodeChar = WideChar;
+type ShortString = AnsiString;
 
 type DWord = LongWord;
 type Cardinal = LongWord;
-type Integer = SmallInt;
 type UInt64 = QWord;
 type Comp = Int64;
+
+type WordBool = Boolean;
+type ByteBool = Boolean;
+type LongBool = Boolean;
+type Bool = Boolean;
 
 type Real = Double;
 type ValReal = Double;
@@ -62,7 +66,7 @@ type AnsiChar = Char;
 type PAnsiChar = PChar;
 
 type USC4Char = 0..$10ffff;
-type PUSC4Char = ^USC4Char; // type PUSC4Char = specialize TypedPointer<USC4Char>
+type PUSC4Char = ^USC4Char; 
 type UCS4String = array of USC4Char;
 
 //type UTF8String = AnsiString(CP_UTF8);
@@ -71,21 +75,8 @@ type UCS4String = array of USC4Char;
 type HRESULT = Longint;
 type TError = Longint;
 
-type PSingle = ^Single;
-type PDouble = ^Double;
-type PExtended = ^Extended;
-type PCurrency = ^Currency;
-type PSmallInt = ^Smallint;
-type PShortInt = ^Shortint;
-type PInteger = ^Integer;
-type PByte = ^Byte;
-type PWord = ^word;
 type PDWord = ^DWord;
-type PLongWord = ^LongWord;
-type PLongint = ^Longint;
 type PCardinal = ^Cardinal;
-type PQWord = ^QWord;
-type PInt64 = ^Int64;
 type PUInt64 = ^UInt64;
 type PPtrInt = ^PtrInt;
 type PPtrUInt = ^PtrUInt;
@@ -93,11 +84,9 @@ type PSizeInt = ^SizeInt;
 type PSizeUInt = ^SizeUInt;
 type PPByte = ^PByte;
 type PPLongint = ^PLongint;
-type PPointer = ^Pointer; // = specialize TypedPointer<Pointer> 
 type PPPointer = ^PPointer;
 type PCodePointer = ^CodePointer;
 type PPCodePointer = ^PCodePointer;
-type PBoolean = ^Boolean;
 type PWordBool = ^WordBool;
 type PLongBool = ^LongBool;
 type PNativeInt = ^NativeInt;
@@ -111,7 +100,6 @@ type PUInt16 = PWord;
 type PUInt32 = PDWord;
 type PUintPtr = PPtrUInt;
 type PShortString = ^ShortString;
-type PAnsiString = ^AnsiString; 
 
 type TTextLineBreakStyle = (tlbsLF, tlbsCRLF, tlbsCR);
 

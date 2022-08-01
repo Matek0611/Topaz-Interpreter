@@ -332,7 +332,7 @@ begin
         okWideString: AResult := TTopazObject.Create(WideString(''));
         okUnicodeString: AResult := TTopazObject.Create(UnicodeString(''));
         okRawByteString: AResult := TTopazObject.Create(RawByteString(''));
-        //okArray: ;
+        okArray: AResult := TTopazObject.Create(Default(TTopazNativeArray));
       end;
 
       AddObject(AResult, true);
@@ -369,7 +369,7 @@ begin
         okLongWord: AResult := TTopazObject.Create(LongWord(ASM_RAX));
         okLongInt: AResult := TTopazObject.Create(LongInt(LongWord(ASM_RAX)));
         okQWord: AResult := TTopazObject.Create(QWord(ASM_RAX));
-        okInt64: AResult := TTopazObject.Create(Int64(ASM_RAX));
+        okInt64, okEnum: AResult := TTopazObject.Create(Int64(ASM_RAX), AResultKind = okEnum);
         okCurrency: AResult := TTopazObject.Create(Currency(Int64(ASM_RAX)));
         else if not Assigned(AResult) then
           AResult := TTopazObject.Create(Pointer(ASM_RAX));

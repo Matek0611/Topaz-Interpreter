@@ -183,6 +183,7 @@ var c: array of Integer; // = []
 * `array.Insert(id, value)` - inserts `value` at index `id`
 * `array.Remove(id)` - removes an element with index `id`
 * `array.Delete(idfrom, idto)` - deletes elements with indexes from `idfrom` to `idto`
+* `array.Copy(array2)` - copies elements from one array to another
 
 #### Getters and Setters:
 
@@ -313,6 +314,18 @@ const fact = generic (const n: int64) => begin
   if n < 2 then Result := 1
   else Result := n * fact(n-1);
 end;
+```
+
+#### External functions
+
+```pascal
+function name(params): type => external_stmt;
+procedure name(params) => external_stmt;
+
+// where external_stmt is:
+  external 'dll_name'
+  // or
+  external 'func_name' in 'dll_name'
 ```
 
 #### Asynchronous functions

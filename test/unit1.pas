@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
-  math, fgl, typinfo, character, LazUTF8;
+  math, fgl, typinfo, character, LazUTF8, gvector;
 
 type
 

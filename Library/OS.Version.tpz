@@ -2,7 +2,7 @@
 
 // Do NOT modify this module because some of its elements are hard-coded
 
-uses __Internals(_OS);
+uses System(_OS);
 
 type TOSArchitecture = (arIntel, arARM);
 type TOSCPU = (x86, x64);

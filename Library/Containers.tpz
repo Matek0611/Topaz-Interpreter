@@ -1,0 +1,29 @@
+{ Containers }
+
+type EContainerError = class(Exception) end;
+
+type generic TVector<T> = class 
+  private
+    var FData: array of T;
+
+    generic GetItem(AID: Int64) => begin
+      if (AID < 0) or (AID >= Size()) then 
+        Result := T.type.default()
+      else
+        Result := FData[AID];
+    end;
+
+    generic SetItem(AID: Int64; AValue: T) => begin
+      if (AID < 0) or (AID >= Size()) then exit;
+      FData[AID] := AValue;
+    end;
+  public
+    constructor Create(const AArray: array of T = []);
+    begin
+      FData.Copy();
+    end;
+
+    function Size(): Int64 => (FData.Size());
+
+    property Item[AID: Int64]: T read GetItem write SetItem;
+end;
