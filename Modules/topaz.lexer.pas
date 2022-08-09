@@ -45,7 +45,7 @@ type
     procedure SkipMultiComment;
 
     procedure ConsumeString;
-    procedure ConsumeIdentifier;
+    procedure ConsumeIdentifier(const AKeywords: Boolean = true);
     procedure ConsumeNumberOrChar(const AIsChar: Boolean = false);
 
     function Tokenize: TTopazSourceTokenArray;
@@ -160,7 +160,7 @@ begin
   Next;
 end;
 
-procedure TTopazSourceLexer.ConsumeIdentifier;
+procedure TTopazSourceLexer.ConsumeIdentifier(const AKeywords: Boolean);
 var
   sp: TTopazSourcePosition;
   str: TTopazSourceString = '';
@@ -180,6 +180,7 @@ begin
 
   str := UTF8UpperCase(str);
 
+  if AKeywords then
   case str of
     'BEGIN': AddToken(stkBegin);
     'END': AddToken(stkEnd);
@@ -254,7 +255,7 @@ begin
     'SEALED': AddToken(stkSealed);
     'ELSE': AddToken(stkElse);
     else AddToken(stkIdentifier);
-  end;
+  end else AddToken(stkIdentifier);
 end;
 
 procedure TTopazSourceLexer.ConsumeNumberOrChar(const AIsChar: Boolean);
@@ -295,7 +296,10 @@ begin
       end;
 
       n := '&' + n;
-      if not TryStrToQWord(n, nq) then
+      if n = '&' then begin
+        ConsumeIdentifier(false);
+        exit;
+      end else if not TryStrToQWord(n, nq) then
         raise ETopazSourceError.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [n]), TOPAZ_SOURCE_INVALID_NUMBER);
 
       n := IntToStr(nq);

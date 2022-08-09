@@ -3,6 +3,10 @@ unit Topaz.Interpreter;
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
 
+{$IF FPC_FULLVERSION >= 30101}
+  {$DEFINE FPC_NEW_ARRAYS}
+{$ENDIF}
+
 interface
 
 uses
@@ -45,8 +49,8 @@ type
     DataKind: TTopazObjectKind;
   public
     procedure Add(const AObject: TTopazObject);
-    procedure Insert(const AID: SizeInt; const AObject: TTopazObject);
-    procedure Remove(const AID: SizeInt);
+    procedure Insert(AID: SizeInt; const AObject: TTopazObject);
+    procedure Remove(AID: SizeInt);
     procedure Delete(AFrom, ATo: SizeInt);
     function Size: SizeInt; inline;
     procedure Resize(const ASize: SizeInt); // SetLength
@@ -418,9 +422,9 @@ type
     function ParamsTypes: TTopazTypeDefinitionList; virtual; abstract;
     function ParamsRefs: TTopazBoolList; virtual; abstract;
     function ReturnType: TTopazTypeDefinition; virtual; abstract;
-    function IsCompatibile(const ACallable: TTopazCallable): Boolean; overload;
+    function IsCompatibile(const ACallable: TTopazCallable): Boolean; overload; virtual;
     function IsCompatibile(const AParams: TTopazTypeDefinitionList;
-      const ARefs: array of Boolean): Boolean; overload;
+      const ARefs: array of Boolean): Boolean; overload; virtual;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract;
     function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
@@ -749,32 +753,84 @@ begin
   Data[High(Data)] := AObject;
 end;
 
-procedure TTopazNativeArray.Insert(const AID: SizeInt;
-  const AObject: TTopazObject);
+procedure TTopazNativeArray.Insert(AID: SizeInt; const AObject: TTopazObject);
+{$IFNDEF FPC_NEW_ARRAYS}
+var
+  s, t: SizeInt;
+{$ENDIF}
 begin
+  if AID <= 0 then AID := 0
+  else if AID >= Size then begin
+    Add(AObject);
+    exit;
+  end;
+
+  {$IFDEF FPC_NEW_ARRAYS}
   System.Insert(AObject, Data, AID);
+  {$ELSE}
+  s := Size;
+  t := s - AID;
+  SetLength(Data, s + 1);
+  Finalize(Data[s]);
+  if t > 0 then
+    Move(Data[AID], Data[AID + 1], SizeOf(TTopazObject) * t);
+  Initialize(Data[AID]);
+  Data[AID] := AObject;
+  {$ENDIF}
+
   AObject.IncRef;
 end;
 
-procedure TTopazNativeArray.Remove(const AID: SizeInt);
+procedure TTopazNativeArray.Remove(AID: SizeInt);
+{$IFNDEF FPC_NEW_ARRAYS}
+var
+  s, t: SizeInt;
+{$ENDIF}
 begin
   if (AID < 0) or (AID >= Size) then exit;
 
   Data[AID].DecRef;
+
+  {$IFDEF FPC_NEW_ARRAYS}
   System.Delete(Data, AID, 1);
+  {$ELSE}
+  s := Size;
+  t := s - AID;
+  Data[AID] := nil;
+  Finalize(Data[AID]);
+  if t > 0 then
+    Move(Data[AID + 1], Data[AID], SizeOf(TTopazObject) * t);
+  Initialize(Data[s - 1]);
+  SetLength(Data, s - 1);
+  {$ENDIF}
 end;
 
 procedure TTopazNativeArray.Delete(AFrom, ATo: SizeInt);
 var
   i: SizeInt;
+  {$IFNDEF FPC_NEW_ARRAYS}
+  x: SizeInt;
+  {$ENDIF}
 begin
   if (AFrom < 0) or (AFrom >= Size) or (ATo < AFrom) then exit;
   if ATo >= Size then ATo := Size-1;
+  if ATo - AFrom = 0 then begin
+    Remove(AFrom);
+    exit;
+  end;
 
   for i := AFrom to ATo do
     Data[i].DecRef;
 
+  {$IFDEF FPC_NEW_ARRAYS}
   System.Delete(Data, AFrom, ATo-AFrom+1);
+  {$ELSE}
+  x := ATo - AFrom + 1;
+  while x > 0 do begin
+    Remove(AFrom);
+    Dec(x);
+  end;
+  {$ENDIF}
 end;
 
 function TTopazNativeArray.Size: SizeInt;
@@ -1902,7 +1958,12 @@ begin
   it := elements.Create(Items);
   try
     it.Add(AElement);
+
+    {$IF FPC_FULLVERSION >= 302000}
     it.Sort(@ItemsCompare);
+    {$ELSE}
+    it.Sort(elements.TTopazListCompareGlobal(@ItemsCompare));
+    {$ENDIF}
 
     SetLength(Items, 0);
     Items := it.ArrayCopy;
@@ -2213,18 +2274,19 @@ end;
 
 function TTopazCallable.Clone: TTopazCallable;
 begin
-
+  Result := TTopazCallable.Create(FKind){%H-};
+  Result.HintDirectives := HintDirectives;
 end;
 
 function TTopazCallable.IsCompatibile(const ACallable: TTopazCallable): Boolean;
 begin
-
+  Result := false;
 end;
 
 function TTopazCallable.IsCompatibile(const AParams: TTopazTypeDefinitionList;
   const ARefs: array of Boolean): Boolean;
 begin
-
+  Result := false;
 end;
 
 //function TTopazCallable.ParamsCompatibile(

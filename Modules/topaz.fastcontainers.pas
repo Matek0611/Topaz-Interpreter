@@ -125,9 +125,11 @@ type
     TTopazListFreeElement = procedure (var AElement: T) of object;
     TTopazListOfT = array of T;
     TTopazListCompare = function (const A, B: T): TValueSign of object;
+    TTopazListCompareGlobal = function (const A, B: T): TValueSign;
   private
     FArray: TTopazListOfT;
     FSize: SizeInt;
+    FComp: TTopazListCompareGlobal;
 
     function GetData: Pointer;
     function GetItem(AIndex: SizeInt): T;
@@ -137,6 +139,7 @@ type
       const AComparator: TTopazListCompare);
     procedure SortArray(var AArray: TTopazListOfT; ALeft, ARight: SizeInt;
       const AComparator: TTopazListCompare);
+    function GlobalComp(const A, B: T): TValueSign; inline;
   protected
     FOnElementFree: TTopazListFreeElement;
   public
@@ -149,6 +152,7 @@ type
     procedure Replace(const AIndex1, AIndex2: SizeInt);
     function Find(const AItem: T): SizeInt; virtual;
     procedure Sort(AComparator: TTopazListCompare);
+    procedure Sort(AComparator: TTopazListCompareGlobal);
     procedure Insert(AIndex: SizeInt; const AItem: T);
     procedure Assign(const AList: TTopazList);
     function Empty: Boolean; inline;
@@ -675,6 +679,11 @@ begin
   MergeArray(AArray, ALeft, m, m + 1, ARight, AComparator);
 end;
 
+function TTopazList.GlobalComp(const A, B: T): TValueSign;
+begin
+  Result := FComp(A, B);
+end;
+
 constructor TTopazList.Create(const AElementFree: TTopazListFreeElement);
 begin
   inherited Create;
@@ -755,6 +764,14 @@ begin
   if Empty or not Assigned(AComparator) then exit;
 
   SortArray(FArray, 0, Length(FArray)-1, AComparator);
+end;
+
+procedure TTopazList.Sort(AComparator: TTopazListCompareGlobal);
+begin
+  if Empty or not Assigned(AComparator) then exit;
+
+  FComp := AComparator;
+  SortArray(FArray, 0, Length(FArray)-1, @GlobalComp);
 end;
 
 procedure TTopazList.Insert(AIndex: SizeInt; const AItem: T);
