@@ -35,9 +35,13 @@ type
     FPosition: TTopazSourcePosition;
     FCurrent: TTopazSourceChar;
     FTokens: TTopazSourceTokenList;
+    FNextTokens: TTopazSourceTokenArray;
+    FNextTokenPos: SizeInt;
   public
     constructor Create(const AFileName, ACode: TTopazSourceString);
     destructor Destroy; override;
+
+    procedure Load(const AFileName, ACode: TTopazSourceString);
 
     procedure Next;
 
@@ -48,7 +52,13 @@ type
     procedure ConsumeIdentifier(const AKeywords: Boolean = true);
     procedure ConsumeNumberOrChar(const AIsChar: Boolean = false);
 
-    function Tokenize: TTopazSourceTokenArray;
+    function Tokenize(ALimit: Int64 = 0): TTopazSourceTokenArray;
+    function NextTokens: TTopazSourceTokenArray;
+
+    function NextToken: TTopazSourceToken;
+    function TokensAvailable: Boolean; inline;
+
+    property Current: TTopazSourceChar read FCurrent;
   end;
 
   function TokensToString(const ATokens: TTopazSourceTokenArray): TTopazSourceString;
@@ -95,13 +105,9 @@ constructor TTopazSourceLexer.Create(const AFileName, ACode: TTopazSourceString
 begin
   inherited Create;
 
-  FFileName := AFileName;
-  FCode := ACode;
-  FCurrent := #0;
   FTokens := TTopazSourceTokenList.Create();
-  FPosition := TTopazSourcePosition.Create(ACode, AFileName);
 
-  Next;
+  Load(AFileName, ACode);
 end;
 
 destructor TTopazSourceLexer.Destroy;
@@ -109,6 +115,19 @@ begin
   FTokens.Free;
 
   inherited Destroy;
+end;
+
+procedure TTopazSourceLexer.Load(const AFileName, ACode: TTopazSourceString);
+begin
+  FFileName := AFileName;
+  FCode := ACode;
+  FCurrent := #0;
+  FTokens.Clear;
+  FPosition := TTopazSourcePosition.Create(ACode, AFileName);
+  SetLength(FNextTokens, 0);
+  FNextTokenPos := 0;
+
+  Next;
 end;
 
 procedure TTopazSourceLexer.Next;
@@ -329,13 +348,17 @@ begin
 
       cp := FPosition;
 
-      if FCurrent in ['.', 'E', 'e', '+', '-'] then begin
+      if FCurrent in ['.', 'E', 'e'] then begin
         if FCurrent = '.' then begin
           Next;
           if FCurrent = '.' then begin
-            FTokens.Add(TTopazSourceToken.Create(stkInteger, n, sp, cp));
+            if AIsChar then k := stkChar
+            else k := stkInteger;
+
+            FTokens.Add(TTopazSourceToken.Create(k, n, sp, cp));
             FTokens.Add(TTopazSourceToken.Create(stkRangeDots, '..', sp, FPosition));
             Next;
+
             exit;
           end else begin
             k := stkFloat;
@@ -358,7 +381,9 @@ begin
           if ispm and (FCurrent in ['+', '-', '.']) then break;
           if ise and not (FCurrent in ['+', '-', '0'..'9']) then break;
           if FCurrent in ['E', 'e'] then ise := true;
-          if FCurrent in ['+', '-'] then ispm := true;
+          if FCurrent in ['+', '-'] then
+            if ise then ispm := true
+            else break;
 
           n += FCurrent;
           Next;
@@ -379,7 +404,7 @@ begin
   FTokens.Add(TTopazSourceToken.Create(k, n, sp, FPosition));
 end;
 
-function TTopazSourceLexer.Tokenize: TTopazSourceTokenArray;
+function TTopazSourceLexer.Tokenize(ALimit: Int64): TTopazSourceTokenArray;
 
   procedure AddToken(const AKind: TTopazSourceTokenKind; const ATerm: TTopazSourceString); inline;
   begin
@@ -388,10 +413,12 @@ function TTopazSourceLexer.Tokenize: TTopazSourceTokenArray;
 
 var
   p: TTopazSourcePosition;
+  islimit: boolean;
 begin
+  islimit := ALimit > 0;
   FTokens.Clear;
 
-  while FCurrent <> #0 do begin
+  while (FCurrent <> #0) and (not islimit or (islimit and (ALimit > 0))) do begin
     case FCurrent of
       #9..#13, #32, #133, #160, #5760, #8192..#8202, #8232, #8233,
       #8239, #8287, #12288: Next; // whitespace
@@ -521,10 +548,37 @@ begin
         end;
       end;
     end;
+
+    if islimit then Dec(ALimit);
   end;
 
-  FTokens.Add(TTopazSourceToken.Create(stkEOF, 'EOF', FPosition, TTopazSourcePosition.Empty));
+  if (not islimit) or (FCurrent = #0) then
+    FTokens.Add(TTopazSourceToken.Create(stkEOF, 'EOF', FPosition, TTopazSourcePosition.Empty));
+
   Result := FTokens.ArrayCopy;
+end;
+
+function TTopazSourceLexer.NextTokens: TTopazSourceTokenArray;
+begin
+  repeat
+    Result := Tokenize(1);
+  until Length(Result) > 0;
+end;
+
+function TTopazSourceLexer.NextToken: TTopazSourceToken;
+begin
+  if FNextTokenPos = Length(FNextTokens) then begin
+    FNextTokens := NextTokens;
+    FNextTokenPos := 0;
+  end;
+
+  Result := FNextTokens[FNextTokenPos];
+  Inc(FNextTokenPos);
+end;
+
+function TTopazSourceLexer.TokensAvailable: Boolean;
+begin
+  Result := FCurrent <> #0;
 end;
 
 end.

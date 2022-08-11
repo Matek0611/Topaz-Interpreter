@@ -22,9 +22,10 @@ type
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
   private
-
+    procedure ThreadTest1;
+    procedure ThreadTest1Terminate(Sender: TObject);
   public
-
+    tc1: TThread;
   end;
 
 var
@@ -34,7 +35,7 @@ implementation
 
 {$R *.lfm}
 
-uses Topaz.FastContainers, Topaz.Lexer, Topaz.Interpreter;
+uses Topaz.FastContainers, Topaz.Lexer, Topaz.Interpreter, Topaz.SourceUtils;
 
 var l: TTopazDictionaryTest;
 
@@ -51,23 +52,34 @@ end;
 procedure TForm1.FormDestroy(Sender: TObject);
 begin
   l.Free;
+  if Assigned(tc1) then tc1.Free;
 end;
 
-procedure TForm1.Button1Click(Sender: TObject);
+procedure TForm1.ThreadTest1;
 var
-  p: PChar = 'x';
   lx: TTopazSourceLexer;
 begin
-  //ShowMessage(l['test'].ToString);
-  //l.Remove('test');
-  //ShowMessage(PtrUInt(p).ToHexString);
-  //ShowMessage(String(UTF8UpperCase(WideString('ąe'))));
   lx := TTopazSourceLexer.Create('', Memo1.Lines.Text);
   try
-    Memo2.Lines.Text := TokensToString(lx.Tokenize);
+    Memo2.Lines.Clear;
+
+    while lx.TokensAvailable do
+      Memo2.Lines.Add(TTopazSourceString(lx.NextToken));
   finally
     lx.Free;
   end;
+end;
+
+procedure TForm1.ThreadTest1Terminate(Sender: TObject);
+begin
+  tc1 := nil;
+end;
+
+procedure TForm1.Button1Click(Sender: TObject);
+begin
+  //ThreadTest1;
+  if tc1 = nil then
+    tc1 := TThread.ExecuteInThread(@ThreadTest1, @ThreadTest1Terminate);
 end;
 
 end.

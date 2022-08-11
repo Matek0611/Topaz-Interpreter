@@ -24,7 +24,7 @@ type
     okBoolean,
     okChar, okWideChar, okAnsiString, okWideString, okRawByteString,
     okUnicodeString, okPChar, okPWideChar,
-    okEnum, okRange, okArray, okMetaClass,
+    okEnum, okRange, okArray, okMetaClass, okRecord,
     okNone
   );
 
@@ -41,7 +41,7 @@ type
 
   { TTopazNativeArray }
 
-  TTopazNativeArray = record
+  TTopazNativeArray = packed record
   private
     FPtrArray: RawPointerArray;
   public
@@ -61,7 +61,7 @@ type
 
   { TTopazNativeEnumElement }
 
-  TTopazNativeEnumElement = record
+  TTopazNativeEnumElement = packed record
   public
     Name: TTopazSourceString;
     Value: Int64;
@@ -77,7 +77,7 @@ type
 
   { TTopazNativeRangeValue }
 
-  TTopazNativeRangeValue = record
+  TTopazNativeRangeValue = packed record
   public
     constructor Create(const AValue: Int64);
     constructor Create(const AValue: Double);
@@ -148,6 +148,7 @@ type
       okRange: ();
       okArray: ();
       okMetaClass: (FMetaClass: TTopazClass);
+      okRecord: ();
       okNone: ();
   end;
 
@@ -256,7 +257,7 @@ type
   end;
 
   TTopazObjects = specialize TTopazObjectList<TTopazObject>;
-  TTopazObjectArray = array of TTopazObject;
+  TTopazObjectArray = packed array of TTopazObject;
 
   { TTopazObjectMap }
 
@@ -269,7 +270,7 @@ type
 
   { TTopazNativeRange }
 
-  TTopazNativeRange = record
+  TTopazNativeRange = packed record
   public
     constructor Create(const AIL, AIH: Int64);
     constructor Create(const ADL, ADH: Double);
@@ -290,7 +291,7 @@ type
 
   { TTopazNativeEnum }
 
-  TTopazNativeEnum = record
+  TTopazNativeEnum = packed record
   private
     function ItemsCompare(const A, B: TTopazNativeEnumElement): TValueSign;
   public
@@ -576,6 +577,20 @@ type
   TTopazClassTObject = class(TTopazClass)
   public
     constructor Create;
+  end;
+
+  { TTopazClassAuto }
+
+  TTopazClassAuto = class(TTopazClass)
+  private
+    FValue: TTopazObject;
+    function GetValue: TTopazObject;
+    procedure SetValue(AValue: TTopazObject);
+  public
+    constructor Create(const AValue: TTopazObject);
+    constructor Create;
+
+    property Value: TTopazObject read GetValue write SetValue;
   end;
 
   { TTopazClassInstance }
@@ -2242,6 +2257,7 @@ begin
 
   // classes
   Self['TOBJECT'] := TTopazTypeDefinition.CreateClass('TOBJECT', TTopazClassTObject.Create);
+  Self['AUTO'] := TTopazTypeDefinition.CreateClass('AUTO', TTopazClassAuto.Create);
 
   // metaclasses
   Self['TCLASS'] := TTopazTypeDefinition.CreateMetaClass('TCLASS', TTopazClassTObject.Create);
@@ -2673,6 +2689,30 @@ constructor TTopazClassTObject.Create;
 begin
   inherited Create('TOBJECT', nil, true);
 
+end;
+
+{ TTopazClassAuto }
+
+function TTopazClassAuto.GetValue: TTopazObject;
+begin
+
+end;
+
+procedure TTopazClassAuto.SetValue(AValue: TTopazObject);
+begin
+
+end;
+
+constructor TTopazClassAuto.Create(const AValue: TTopazObject);
+begin
+  inherited Create('AUTO', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
+
+  IsSealed := true;
+end;
+
+constructor TTopazClassAuto.Create;
+begin
+  Create(nil);
 end;
 
 { TTopazClassInstance }

@@ -20,7 +20,7 @@ type
 
   { TTopazSourcePosition }
 
-  TTopazSourcePosition = record
+  TTopazSourcePosition = packed record
   public
     FileName, FileSource: TTopazSourceString;
     Index, Line, Column: TTopazSourceSize;
@@ -87,7 +87,7 @@ type
 
   { TTopazSourceToken }
 
-  TTopazSourceToken = record
+  TTopazSourceToken = packed record
   public
     Kind: TTopazSourceTokenKind;
     StartPos, EndPos: TTopazSourcePosition;
@@ -104,7 +104,7 @@ type
     class operator :=(a: TTopazSourceToken): TTopazSourceString;
   end;
 
-  TTopazSourceTokenArray = array of TTopazSourceToken;
+  TTopazSourceTokenArray = packed array of TTopazSourceToken;
 
 const
   TopazOverloadableOperators = [stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR,

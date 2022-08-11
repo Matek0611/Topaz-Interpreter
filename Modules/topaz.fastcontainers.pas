@@ -26,7 +26,7 @@ type
 
   { TTopazDictionaryNode }
 
-  generic TTopazDictionaryNode<K, V> = class
+  generic TTopazDictionaryNode<K, V> = packed class
   public type
     TSpecializedTopazPairElement = specialize TTopazPairElement<K, V>;
   private
@@ -42,7 +42,7 @@ type
 
   { TTopazDictionaryIterator }
 
-  generic TTopazDictionaryIterator<K, V> = record
+  generic TTopazDictionaryIterator<K, V> = packed record
   public type
     TSpecializedTopazDictionaryNode = specialize TTopazDictionaryNode<K, V>;
     TSpecializedTopazPairElement = specialize TTopazPairElement<K, V>;
@@ -63,7 +63,7 @@ type
 
   { TTopazDictionary }
 
-  generic TTopazDictionary<K, V> = class
+  generic TTopazDictionary<K, V> = packed class
   public type
     TSpecializedTopazDictionaryNode = specialize TTopazDictionaryNode<K, V>;
     TSpecializedTopazDictionaryNodes = array of TSpecializedTopazDictionaryNode;
@@ -119,11 +119,11 @@ type
 
   { TTopazList }
 
-  generic TTopazList<T> = class
+  generic TTopazList<T> = packed class
   public type
     TTopazPT = ^T;
     TTopazListFreeElement = procedure (var AElement: T) of object;
-    TTopazListOfT = array of T;
+    TTopazListOfT = packed array of T;
     TTopazListCompare = function (const A, B: T): TValueSign of object;
     TTopazListCompareGlobal = function (const A, B: T): TValueSign;
   private
@@ -173,7 +173,7 @@ type
 
   { TTopazObjectList }
 
-  generic TTopazObjectList<T: class> = class(specialize TTopazList<T>)
+  generic TTopazObjectList<T: class> = packed class(specialize TTopazList<T>)
   private
     procedure ElementFree(var AElement: T);
   public
