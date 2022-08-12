@@ -100,7 +100,8 @@ type
     procedure Remove(const AKey: K);
     procedure ItRemove(const AIterator: TSpecializedTopazDictionaryIterator); inline;
     function Find(const AKey: K): TSpecializedTopazDictionaryIterator;
-    function FindOnly(const AKey: K; out AValue: V): Boolean;
+    function FindOnly(const AKey: K; out AValue: V): Boolean; overload;
+    function FindOnly(const AKey: K): Boolean; inline; overload;
     function ItStart: TIterator; inline;
     function ItEnd: TIterator; inline;
     function Empty: Boolean; inline;
@@ -563,6 +564,13 @@ begin
   Result := Assigned(n);
 
   if Result then AValue := n.FElement.Value;
+end;
+
+function TTopazDictionary.FindOnly(const AKey: K): Boolean;
+var
+  dummy: V;
+begin
+  Result := FindOnly(AKey, dummy);
 end;
 
 function TTopazDictionary.ItStart: TIterator;

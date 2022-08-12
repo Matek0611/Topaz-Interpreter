@@ -512,15 +512,13 @@ type
   { TTopazClass }
 
   TTopazClass = class(TTopazCallable)
-  public type
-    TTopazClasses = specialize TTopazObjectList<TTopazClass>;
   protected
     FNative: Boolean;
     FSealed: Boolean;
     FInterface: Boolean;
     FName: TTopazSourceString;
     FAncestor: TTopazClass;
-    FGenerics: TTopazClasses;
+    FGenerics: TTopazTypeDefinitions;
     FOperators: TTopazFunctionListMap;
     FProperties: TTopazProperties;
     FConstructors: TTopazCallables;
@@ -560,7 +558,7 @@ type
     property IsInterface: Boolean read FInterface write FInterface;
     property ClassName: TTopazSourceString read FName write FName;
     property Ancestor: TTopazClass read FAncestor write FAncestor;
-    property Generics: TTopazClasses read FGenerics;
+    property Generics: TTopazTypeDefinitions read FGenerics;
     property Operators: TTopazFunctionListMap read FOperators;
     property Properties: TTopazProperties read FProperties;
     property Constructors: TTopazCallables read FConstructors;
@@ -570,7 +568,7 @@ type
     property PublicFuncs: TTopazFunctionListMap read FPublicFuncs;
   end;
 
-  TTopazClasses = TTopazClass.TTopazClasses;
+  TTopazClasses = specialize TTopazObjectList<TTopazClass>;
 
   { TTopazClassTObject }
 
@@ -591,6 +589,13 @@ type
     constructor Create;
 
     property Value: TTopazObject read GetValue write SetValue;
+  end;
+
+  { TTopazClassException }
+
+  TTopazClassException = class(TTopazClass)
+  public
+    constructor Create;
   end;
 
   { TTopazClassInstance }
@@ -615,10 +620,29 @@ type
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
   end;
 
+  { TTopazContextGarbageCollector } // for the unassigned values
+
+  TTopazContextGarbageCollector = class(specialize TTopazDictionary<Pointer, TTopazObject>)
+  private
+    FGlobalCollector: TTopazContextGarbageCollector;
+    FLimit: SizeInt;
+    procedure SetGlobalCollector(AValue: TTopazContextGarbageCollector);
+    procedure SetLimit(AValue: SizeInt);
+    procedure FreeObject(var ANode: TSpecializedTopazDictionaryNode);
+  public
+    constructor Create;
+
+    procedure AddObject(const AObject: TTopazObject);
+
+    property Limit: SizeInt read FLimit write SetLimit;
+    property GlobalCollector: TTopazContextGarbageCollector read FGlobalCollector write SetGlobalCollector;
+  end;
+
   { TTopazContext }
 
   TTopazContext = class
   private
+    FCollector: TTopazContextGarbageCollector;
     FConsts: TTopazObjectMap;
     FFunctions: TTopazFunctionMap;
     FParent: TTopazContext;
@@ -638,6 +662,7 @@ type
     property Types: TTopazTypeDefinitions read FTypes;
     property Functions: TTopazFunctionMap read FFunctions;
     property Parent: TTopazContext read FParent;
+    property Collector: TTopazContextGarbageCollector read FCollector;
   end;
 
   { TTopazScopedContext }
@@ -699,6 +724,7 @@ type
     function StmtContinue: TTopazStatement;
     function StmtExit: TTopazStatement;
     function StmtUses: TTopazStatement;
+    function StmtWith: TTopazStatement;
 
     function ElmtExpression(const AWithAsgn: Boolean = true): TTopazExpression;
     function ElmtExpressions(const AWithAsgn: Boolean = true): TTopazExpression;
@@ -715,6 +741,7 @@ type
     function ElmtAnonymous: TTopazExpression;
     function ElmtAttribute: TTopazExpression;
     function ElmtAttributes: TTopazExpression;
+    function ElmtSpecialize: TTopazExpression;
   public
     constructor Create(const ATokens: TTopazSourceTokenArray);
     destructor Destroy; override;
@@ -2258,6 +2285,7 @@ begin
   // classes
   Self['TOBJECT'] := TTopazTypeDefinition.CreateClass('TOBJECT', TTopazClassTObject.Create);
   Self['AUTO'] := TTopazTypeDefinition.CreateClass('AUTO', TTopazClassAuto.Create);
+  Self['EXCEPTION'] := TTopazTypeDefinition.CreateClass('EXCEPTION', TTopazClassException.Create);
 
   // metaclasses
   Self['TCLASS'] := TTopazTypeDefinition.CreateMetaClass('TCLASS', TTopazClassTObject.Create);
@@ -2452,7 +2480,7 @@ begin
   FNative := ANative;
   FSealed := false;
 
-  FGenerics := TTopazClasses.Create;
+  FGenerics := TTopazTypeDefinitions.Create; // map of aliases
   FConstructors := TTopazCallables.Create;
   FOperators := TTopazFunctionListMap.Create;
   FProperties := TTopazProperties.Create;
@@ -2715,6 +2743,15 @@ begin
   Create(nil);
 end;
 
+{ TTopazClassException }
+
+constructor TTopazClassException.Create;
+begin
+  inherited Create('EXCEPTION', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
+
+
+end;
+
 { TTopazClassInstance }
 
 constructor TTopazClassInstance.Create(const AType: TTopazClass);
@@ -2817,6 +2854,50 @@ begin
   end;
 end;
 
+{ TTopazContextGarbageCollector }
+
+procedure TTopazContextGarbageCollector.SetLimit(AValue: SizeInt);
+begin
+  if (FLimit = AValue) or (AValue < 8) or (AValue > MaxListSize) then exit;
+  FLimit := AValue;
+end;
+
+procedure TTopazContextGarbageCollector.SetGlobalCollector(
+  AValue: TTopazContextGarbageCollector);
+begin
+  if (FGlobalCollector = AValue) or (FGlobalCollector = Self) then exit;
+  FGlobalCollector := AValue;
+end;
+
+procedure TTopazContextGarbageCollector.FreeObject(
+  var ANode: TSpecializedTopazDictionaryNode);
+begin
+  if Assigned(FGlobalCollector) then
+    ANode.Element.Value.DecRef
+  else
+    ANode.Element.Value.Free;
+end;
+
+constructor TTopazContextGarbageCollector.Create;
+begin
+  inherited Create(@FreeObject);
+
+  FLimit := 256;
+  FGlobalCollector := nil;
+end;
+
+procedure TTopazContextGarbageCollector.AddObject(const AObject: TTopazObject);
+begin
+  if not Assigned(AObject) or FindOnly(AObject) then exit;
+
+  if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
+    FGlobalCollector.AddObject(AObject);
+
+  if Count = FLimit then Clear;
+
+  Insert(AObject, AObject);
+end;
+
 { TTopazContext }
 
 constructor TTopazContext.Create(const AParent: TTopazContext);
@@ -2827,6 +2908,7 @@ begin
   FConsts := TTopazObjectMap.Create;
   FTypes := TTopazTypeDefinitions.Create;
   FFunctions := TTopazFunctionMap.Create;
+  FCollector := TTopazContextGarbageCollector.Create;
 
   FParent := AParent;
 end;
@@ -2837,6 +2919,7 @@ begin
   FConsts.Free;
   FTypes.Free;
   FFunctions.Free;
+  FCollector.Free;
 
   inherited Destroy;
 end;
@@ -2862,6 +2945,7 @@ begin
   Result.FFunctions.Assign(FFunctions);
   Result.FVariables.Assign(FVariables);
   Result.FTypes.Assign(FTypes);
+  Result.FCollector.Assign(FCollector);
 end;
 
 procedure TTopazContext.Clear;
@@ -2870,6 +2954,7 @@ begin
   FFunctions.Clear;
   FTypes.Clear;
   FVariables.Clear;
+  FCollector.Clear;
 end;
 
 procedure TTopazContext.Assign(const AContext: TTopazContext);
@@ -2878,6 +2963,7 @@ begin
   FFunctions.Assign(AContext.FFunctions);
   FVariables.Assign(AContext.FVariables);
   FTypes.Assign(AContext.FTypes);
+  FCollector.Assign(AContext.FCollector);
 end;
 
 { TTopazScopedContext }
@@ -2929,7 +3015,8 @@ begin
 
     if Match([stkSemicolon]) or Match([stkVar, stkConst, stkType, stkExit,
       stkFunction, stkProcedure, stkProperty, stkOperator, stkClass, stkIf,
-      stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith], false) then break;
+      stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith, stkSpecialize],
+      false) then break;
   end;
 end;
 
@@ -3029,7 +3116,7 @@ begin
     SetLength(n, Length(n)+1);
     n[High(n)] := GetPrevious;
 
-    if Match([stkColon], false) then break;
+    if Check(stkColon) then break;
   until not Match([stkComma]);
 
   if Match([stkColon]) then begin
@@ -3093,7 +3180,7 @@ begin
         SetLength(tab, Length(tab)+1);
         tab[High(tab)] := GetPrevious;
 
-        if Match([stkColon], false) then break;
+        if Check(stkColon) then break;
       until not Match([stkComma]);
 
       Expect(stkColon);
@@ -3128,7 +3215,7 @@ begin
     end;
   end;
 
-  if Match([stkSquareLeft], false) then
+  if Check(stkSquareLeft) then
     r.Attributes := ElmtAttributes;
 
   Expect(stkSemicolon);
@@ -3170,6 +3257,11 @@ begin
 end;
 
 function TTopazParser.StmtUses: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtWith: TTopazStatement;
 begin
 
 end;
@@ -3359,6 +3451,8 @@ begin
     Result := TTopazListExpression.Create(a, GetPrevious, Result);
   end else if Match([stkFunction, stkProcedure], false) then begin
     Result := ElmtAnonymous;
+  end else if Check(stkSpecialize) then begin
+    Result := ElmtSpecialize;
   end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
 end;
 
@@ -3403,6 +3497,30 @@ begin
 
   Result := TTopazPackExpression.Create;
   TTopazPackExpression(Result).Elements.SetArray(p);
+end;
+
+function TTopazParser.ElmtSpecialize: TTopazExpression;
+var
+  id: TTopazSourceToken;
+  tab: TTopazSourceTokenArray;
+begin
+  Expect(stkSpecialize);
+  Expect(stkIdentifier);
+  id := GetPrevious;
+
+  Expect(stkLess);
+  SetLength(tab, 0);
+  repeat
+    Expect(stkIdentifier);
+    SetLength(tab, Length(tab)+1);
+    tab[High(tab)] := GetPrevious;
+
+    if Check(stkGreater) then break;
+  until not Match([stkComma]);
+  Expect(stkGreater);
+
+  Result := TTopazSpecializeExpression.Create(id);
+  TTopazSpecializeExpression(Result).Types.SetArray(tab);
 end;
 
 constructor TTopazParser.Create(const ATokens: TTopazSourceTokenArray);

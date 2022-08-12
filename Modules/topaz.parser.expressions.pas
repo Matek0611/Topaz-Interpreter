@@ -236,6 +236,22 @@ type
     property Elements: TTopazExpressions read FElements;
   end;
 
+  { TTopazSpecializeExpression }
+
+  TTopazSpecializeExpression = class(TTopazExpression)
+  private
+    FIdentifier: TTopazSourceToken;
+    FTypes: TTopazSourceTokenList;
+  public
+    constructor Create(const AIdentifier: TTopazSourceToken);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property Identifier: TTopazSourceToken read FIdentifier write FIdentifier;
+    property Types: TTopazSourceTokenList read FTypes;
+  end;
+
 implementation
 
 uses Topaz.Interpreter;
@@ -568,6 +584,30 @@ end;
 function TTopazPackExpression.AsString: TTopazSourceString;
 begin
   Result := '<expr_pack>';
+end;
+
+{ TTopazSpecializeExpression }
+
+constructor TTopazSpecializeExpression.Create(
+  const AIdentifier: TTopazSourceToken);
+begin
+  inherited Create;
+
+  FKind := ekSpecialize;
+  FIdentifier := AIdentifier;
+  FTypes := TTopazSourceTokenList.Create();
+end;
+
+destructor TTopazSpecializeExpression.Destroy;
+begin
+  FTypes.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazSpecializeExpression.AsString: TTopazSourceString;
+begin
+  Result := '<specialized "' + FIdentifier.Term + '">';
 end;
 
 end.

@@ -87,6 +87,7 @@ Available type infos:
 |`Name`|Type name|
 |`Size`|Size of this type (equivalent to the `SizeOf` function)|
 |`Kind`|Internal type kind|
+|`IsNative()`|Returns `true` if this element is natively created|
 |`Default()`|Returns default type value|
 
 ### Directives
@@ -102,8 +103,10 @@ Available type infos:
 
 | Name | Description |
 |:-:|:-|
-|`varargs`|This procedure/function accepts a variable number of arguments|
-|`async`|This procedure/function can be called asynchronously|
+|`varargs`|This subroutine accepts a variable number of arguments|
+|`async`|This subroutine can be called asynchronously|
+|`abstract`|This subroutine has only its prototype. It must be overridden to be called|
+|`external`|This subroutine is called from DLL|
 
 #### Hint Directives
 
@@ -120,7 +123,7 @@ Syntax:
 
 ### Pointers
 
-Be careful if you want to use pointers because they are not managed by the *Topaz Garbage Collector*.
+Be careful if you want to use pointers because they are not managed by the *Topaz Garbage Collector*. ?????
 
 #### Declaration:
 
@@ -179,7 +182,7 @@ var c: array of Integer; // = []
 * `array.Insert(id, value)` - inserts `value` at index `id`
 * `array.Remove(id)` - removes an element with index `id`
 * `array.Delete(idfrom, idto)` - deletes elements with indexes from `idfrom` to `idto`
-* `array.Copy(array2)` - copies elements from one array to another
+* `array.Copy(array2, idfrom, idto)` or `array.Copy(array2)` - copies elements from one array to another
 
 #### Getters and Setters:
 

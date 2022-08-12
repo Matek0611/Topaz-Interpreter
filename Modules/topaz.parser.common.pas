@@ -78,7 +78,7 @@ type
   TTopazExpressionKind = (
     ekBinary, ekUnary,
     ekLiteral, ekVarConst, ekAssignment, ekCAssignment,
-    ekCall, ekRetrieve,
+    ekCall, ekRetrieve, ekSpecialize,
     ekSelf, ekInherited,
     ekAnonymous, //ekPointer,
     ekList, ekPack
