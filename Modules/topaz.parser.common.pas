@@ -80,7 +80,7 @@ type
     ekLiteral, ekVarConst, ekAssignment, ekCAssignment,
     ekCall, ekRetrieve, ekSpecialize,
     ekSelf, ekInherited,
-    ekAnonymous, //ekPointer,
+    ekAnonymous,
     ekList, ekPack
   );
 

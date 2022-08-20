@@ -10,8 +10,8 @@ unit Topaz.Interpreter;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
-  Topaz.ErrorCodes, Math;
+  Classes, SysUtils, Math, Topaz.SourceUtils, syncobjs, Topaz.FastContainers,
+  Topaz.Parser.Common, Topaz.ErrorCodes, Topaz.Lexer;
 
 type
 
@@ -248,6 +248,7 @@ type
 
     procedure SetTypeDefinition(const ADef: TTopazTypeDefinition;
       const ACustom: Boolean);
+    function AsString: UnicodeString;
 
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
 
@@ -695,20 +696,16 @@ type
   public type
     TTopazParserBinaryOperation = function: TTopazExpression of object;
   private
-    FCurrent: TTopazSourceToken;
-    FCurrentID: SizeInt;
-    FTokens: TTopazSourceTokenList;
+    FCurrent, FPrevious: TTopazSourceToken;
+    FInterpreter: TTopazInterpreter;
+    FLexer: TTopazSourceLexer;
 
     procedure Next;
-    procedure Back(const ASteps: SizeInt = 1);
     procedure Skip;
     function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
-    function GetPrevious: TTopazSourceToken; inline;
-    function GetNext: TTopazSourceToken; inline;
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
-  private
-    FInterpreter: TTopazInterpreter;
+
     function StmtBlock: TTopazStatements;
     function StmtDeclaration: TTopazStatement;
     function StmtVarConst(const AIsConst: Boolean = false): TTopazStatement;
@@ -738,38 +735,49 @@ type
     function ElmtDeref: TTopazExpression;
     function ElmtCall: TTopazExpression;
     function ElmtBasic: TTopazExpression;
-    function ElmtAnonymous: TTopazExpression;
+    function ElmtAnonymous(const AWithName: Boolean = false): TTopazExpression;
     function ElmtAttribute: TTopazExpression;
     function ElmtAttributes: TTopazExpression;
     function ElmtSpecialize: TTopazExpression;
   public
-    constructor Create(const ATokens: TTopazSourceTokenArray);
+    constructor Create;
     destructor Destroy; override;
 
-    procedure Parse(out AStatements: TTopazStatements);
+    procedure Parse(const AFileName, ASource: TTopazSourceString;
+      out AStatements: TTopazStatements);
 
     property Current: TTopazSourceToken read FCurrent;
-    property CurrentID: SizeInt read FCurrentID;
-    property Tokens: TTopazSourceTokenList read FTokens;
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
   end;
+
+  TTopazStdOutProc = procedure(const AData: UnicodeString);
+  TTopazStdErrProc = type TTopazStdOutProc;
+  TTopazStdInProc = procedure(constref AData: Pointer; const AKind: TTopazObjectKind);
 
   { TTopazInterpreter }
 
   TTopazInterpreter = class
   private
-    FStdErrData: TTopazSourceString;
-    FStdOutData: TTopazSourceString;
+    FOnCustomStdErr: TTopazStdErrProc;
+    FOnCustomStdIn: TTopazStdInProc;
+    FOnCustomStdOut: TTopazStdOutProc;
+    FCS: TCriticalSection;
   protected
     FStartPos, FEndPos: TTopazSourcePosition;
   public
+    constructor Create;
+    destructor Destroy; override;
 
-    procedure ReportError(const AError: ETopazSourceError);
+    procedure ReportError(const AMsg: UnicodeString);
+    procedure Write(const AObject: TTopazObject);
+    procedure Read(const AObject: TTopazObject);
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
-    property StdOutData: TTopazSourceString read FStdOutData write FStdOutData;
-    property StdErrData: TTopazSourceString read FStdErrData write FStdErrData;
+
+    property OnCustomStdOut: TTopazStdOutProc read FOnCustomStdOut write FOnCustomStdOut;
+    property OnCustomStdIn: TTopazStdInProc read FOnCustomStdIn write FOnCustomStdIn;
+    property OnCustomStdErr: TTopazStdErrProc read FOnCustomStdErr write FOnCustomStdErr;
   end;
 
 implementation
@@ -1897,6 +1905,23 @@ begin
   end;
 end;
 
+function TTopazObject.AsString: UnicodeString;
+begin
+  case DataType of
+    //okInstance, okCallable,
+    //okSingle, okDouble, okCurrency,
+    //okBoolean,
+    //okChar, okWideChar, okAnsiString, okWideString, okRawByteString,
+    //okUnicodeString, okPChar, okPWideChar,
+    //okEnum, okRange, okArray, okMetaClass, okRecord,
+    //okNone   : ;
+    okPointer: Result := '$' + hexStr(FData.FPointer);
+    //okByte, okShortInt, okSmallInt, okWord, okLongInt, okLongWord, okInt64,
+    //okQWord: Result := IntToStr();
+
+  end;
+end;
+
 { TTopazObjectMap }
 
 procedure TTopazObjectMap.NodeFree(var ANode: TSpecializedTopazDictionaryNode);
@@ -2275,6 +2300,7 @@ begin
   Self['PEXTENDED'] := TTopazTypeDefinition.CreatePointer('PEXTENDED', Self['EXTENDED']);
   Self['STRING'] := TTopazTypeDefinition.CreateAlias('STRING', Self['ANSISTRING']);
   Self['PSTRING'] := TTopazTypeDefinition.CreatePointer('PSTRING', Self['STRING']);
+  Self['IOSTRING'] := TTopazTypeDefinition.CreateAlias('IOSTRING', Self['UNICODESTRING']);
 
   // arrays
   Self['TSTRINGARRAY'] := TTopazTypeDefinition.CreateArray('TSTRINGARRAY', Self['STRING']);
@@ -2990,22 +3016,10 @@ end;
 
 procedure TTopazParser.Next;
 begin
-  Inc(FCurrentID);
+  if not FLexer.TokensAvailable then exit;
 
-  if FCurrentID < FTokens.Size then
-    FCurrent := FTokens[FCurrentID]
-  else
-    FCurrent := Default(TTopazSourceToken);
-end;
-
-procedure TTopazParser.Back(const ASteps: SizeInt);
-begin
-  Dec(FCurrentID, ASteps);
-
-  if FCurrentID >= 0 then
-    FCurrent := FTokens[FCurrentID]
-  else
-    Inc(FCurrentID, ASteps);
+  FPrevious := FCurrent;
+  FCurrent := FLexer.NextToken;
 end;
 
 procedure TTopazParser.Skip;
@@ -3029,16 +3043,6 @@ begin
     if AMove then Next;
     exit(true);
   end;
-end;
-
-function TTopazParser.GetPrevious: TTopazSourceToken;
-begin
-  Result := FTokens[FCurrentID - 1];
-end;
-
-function TTopazParser.GetNext: TTopazSourceToken;
-begin
-  Result := FTokens[FCurrentID + 1];
 end;
 
 function TTopazParser.Check(const AKind: TTopazSourceTokenKind): Boolean;
@@ -3086,10 +3090,9 @@ begin
       else Result := StmtExpression;
     end;
   except
-    on e: ETopazSourceError do
-      FInterpreter.ReportError(e);
-
     on e: Exception do begin
+      FInterpreter.ReportError(e.ToString);
+
       if Assigned(Result) then Result.Free;
       Skip;
       Result := TTopazErrorStatement.Create;
@@ -3114,14 +3117,14 @@ begin
     Expect(stkIdentifier);
 
     SetLength(n, Length(n)+1);
-    n[High(n)] := GetPrevious;
+    n[High(n)] := FPrevious;
 
     if Check(stkColon) then break;
   until not Match([stkComma]);
 
   if Match([stkColon]) then begin
     Expect(stkIdentifier);
-    t := GetPrevious;
+    t := FPrevious;
     typed := true;
   end;
 
@@ -3168,7 +3171,7 @@ var
 begin
   Result := nil;
   Match([stkIdentifier]);
-  r := TTopazPropertyDeclStatement.Create(GetPrevious, Default(TTopazSourceToken));
+  r := TTopazPropertyDeclStatement.Create(FPrevious, Default(TTopazSourceToken));
 
   if Match([stkSquareLeft]) then begin
     repeat
@@ -3178,7 +3181,7 @@ begin
       repeat
         Expect(stkIdentifier);
         SetLength(tab, Length(tab)+1);
-        tab[High(tab)] := GetPrevious;
+        tab[High(tab)] := FPrevious;
 
         if Check(stkColon) then break;
       until not Match([stkComma]);
@@ -3187,7 +3190,7 @@ begin
       Expect(stkIdentifier);
 
       for i := Low(tab) to High(tab) do
-        r.Params.Add(TTopazSourceTokenPair.Create(tab[i], GetPrevious));
+        r.Params.Add(TTopazSourceTokenPair.Create(tab[i], FPrevious));
     until not Match([stkSemicolon]);
 
     Expect(stkSquareRight);
@@ -3195,10 +3198,10 @@ begin
 
   Expect(stkColon);
   Expect(stkIdentifier);
-  r.Typ := GetPrevious;
+  r.Typ := FPrevious;
 
   if Match([stkRead]) then begin
-    if Match([stkIdentifier]) then r.ReadName := GetPrevious
+    if Match([stkIdentifier]) then r.ReadName := FPrevious
     else begin
       Expect(stkRoundLeft);
       r.ReadFunc := ElmtAnonymous;
@@ -3207,7 +3210,7 @@ begin
   end;
 
   if Match([stkWrite]) then begin
-    if Match([stkIdentifier]) then r.WriteName := GetPrevious
+    if Match([stkIdentifier]) then r.WriteName := FPrevious
     else begin
       Expect(stkRoundLeft);
       r.WriteFunc := ElmtAnonymous;
@@ -3276,7 +3279,7 @@ begin
   Result := ElmtRelational;
 
   if AWithAsgn and Match([stkAssign, stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual]) then begin
-    t := GetPrevious;
+    t := FPrevious;
     e := ElmtExpression(AWithAsgn);
 
     if Result.Kind = ekVarConst then begin
@@ -3338,8 +3341,8 @@ var
   op: TTopazSourceToken;
 begin
   if Match([stkNot, stkPlus, stkMinus, stkAt]) then begin
-    op := GetPrevious;
-    Result := TTopazUnaryExpression.Create(ElmtUnary, op);
+    op := FPrevious;
+    Result := TTopazUnaryExpression.Create(ElmtUnary(), op);
   end else Result := ElmtDeref;
 end;
 
@@ -3352,7 +3355,7 @@ begin
   Result := AFirst();
 
   while Match(AKinds) do begin
-    op := GetPrevious;
+    op := FPrevious;
     Result := TTopazBinaryExpression.Create(Result, ASecond(), op);
   end;
 end;
@@ -3364,7 +3367,7 @@ begin
   Result := ElmtCall;
 
   if Match([stkCaret]) then begin
-    op := GetPrevious;
+    op := FPrevious;
 
     if Result.Kind in [ekVarConst, ekRetrieve] then
       Result := TTopazUnaryExpression.Create(Result, op)
@@ -3380,7 +3383,7 @@ begin
 
   while true do begin
     if Match([stkRoundLeft, stkSquareLeft]) then begin
-      if GetPrevious.Kind = stkRoundLeft then
+      if FPrevious.Kind = stkRoundLeft then
         p := stkRoundRight
       else
         p := stkSquareRight;
@@ -3395,7 +3398,7 @@ begin
       Expect(p);
     end else if Match([stkDot]) then begin
       Expect(stkIdentifier);
-      Result := TTopazRetrieveExpression.Create(rkDot, Result, GetPrevious);
+      Result := TTopazRetrieveExpression.Create(rkDot, Result, FPrevious);
     end else break;
   end;
 end;
@@ -3407,56 +3410,56 @@ var
   vi: QWord;
 begin
   if Match([stkString]) then begin
-    a := GetPrevious;
+    a := FPrevious;
     Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(a.Term));
   end else if Match([stkChar]) then begin
-    a := GetPrevious;
-    vi := StrToQWord(a.Term);
+    a := FPrevious;
+    vi := StrToQWord(a.Term{%H-});
     if vi > 255 then
       Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(WideChar(vi)))
     else
       Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Char(vi)));
   end else if Match([stkTrue, stkFalse]) then begin
-    a := GetPrevious;
+    a := FPrevious;
     Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(a.Kind = stkTrue));
   end else if Match([stkInteger]) then begin
-    a := GetPrevious;
-    vi := StrToQWord(a.Term);
+    a := FPrevious;
+    vi := StrToQWord(a.Term{%H-});
     if vi < 2147483648 then
       Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(LongInt(vi)))
     else if vi < 9223372036854775808 then
       Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Int64(vi)))
     else Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(vi));
   end else if Match([stkFloat]) then begin
-    a := GetPrevious;
-    Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Double(StrToFloat(a.Term, TopazConvertFormatSettings))));
+    a := FPrevious;
+    Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Double(StrToFloat(a.Term{%H-}, TopazConvertFormatSettings))));
   end else if Match([stkNil]) then begin
-    Result := TTopazLiteralExpression.Create(GetPrevious, TTopazObject.Create);
+    Result := TTopazLiteralExpression.Create(FPrevious, TTopazObject.Create);
   end else if Match([stkIdentifier, stkResult, stkVarArgs, stkType]) then begin
-    Result := TTopazVarConstExpression.Create(GetPrevious, true);
+    Result := TTopazVarConstExpression.Create(FPrevious, true);
   end else if Match([stkRoundLeft]) then begin
     e := ElmtExpression();
     Expect(stkRoundRight);
     Result := e;
   end else if Match([stkSelf]) then begin
-    Result := TTopazSelfExpression.Create(GetPrevious);
+    Result := TTopazSelfExpression.Create(FPrevious);
   end else if Match([stkInherited]) then begin
-    a := GetPrevious;
+    a := FPrevious;
     Expect(stkIdentifier);
-    Result := TTopazInheritedExpression.Create(a, GetPrevious);
+    Result := TTopazInheritedExpression.Create(a, FPrevious);
   end else if Match([stkSquareLeft]) then begin
-    a := GetPrevious;
+    a := FPrevious;
     Result := ElmtExpressions(false);
     Expect(stkSquareRight);
-    Result := TTopazListExpression.Create(a, GetPrevious, Result);
-  end else if Match([stkFunction, stkProcedure], false) then begin
+    Result := TTopazListExpression.Create(a, FPrevious, Result);
+  end else if Match([stkFunction, stkProcedure, stkGeneric], false) then begin
     Result := ElmtAnonymous;
   end else if Check(stkSpecialize) then begin
     Result := ElmtSpecialize;
   end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
 end;
 
-function TTopazParser.ElmtAnonymous: TTopazExpression;
+function TTopazParser.ElmtAnonymous(const AWithName: Boolean): TTopazExpression;
 begin
   //Result := TTopazAnonymousExpression.Create;
 end;
@@ -3467,9 +3470,9 @@ var
   args: TTopazExpression = nil;
 begin
   Expect(stkIdentifier);
-  t := GetPrevious;
+  t := FPrevious;
   t.Term := 'CREATE';
-  Result := TTopazRetrieveExpression.Create(rkDot, TTopazVarConstExpression.Create(GetPrevious, true), t);
+  Result := TTopazRetrieveExpression.Create(rkDot, TTopazVarConstExpression.Create(FPrevious, true), t);
 
   if Match([stkRoundLeft]) then begin
     if not Match([stkRoundRight]) then begin
@@ -3506,14 +3509,14 @@ var
 begin
   Expect(stkSpecialize);
   Expect(stkIdentifier);
-  id := GetPrevious;
+  id := FPrevious;
 
   Expect(stkLess);
   SetLength(tab, 0);
   repeat
     Expect(stkIdentifier);
     SetLength(tab, Length(tab)+1);
-    tab[High(tab)] := GetPrevious;
+    tab[High(tab)] := FPrevious;
 
     if Check(stkGreater) then break;
   until not Match([stkComma]);
@@ -3523,23 +3526,25 @@ begin
   TTopazSpecializeExpression(Result).Types.SetArray(tab);
 end;
 
-constructor TTopazParser.Create(const ATokens: TTopazSourceTokenArray);
+constructor TTopazParser.Create;
 begin
   inherited Create;
 
-  FTokens := TTopazSourceTokenList.Create(ATokens);
+  FLexer := TTopazSourceLexer.Create;
 end;
 
 destructor TTopazParser.Destroy;
 begin
-  FTokens.Free;
+  FLexer.Free;
 
   inherited Destroy;
 end;
 
-procedure TTopazParser.Parse(out AStatements: TTopazStatements);
+procedure TTopazParser.Parse(const AFileName, ASource: TTopazSourceString; out
+  AStatements: TTopazStatements);
 begin
   AStatements := TTopazStatements.Create;
+  FLexer.Load(AFileName, ASource);
 
   while not Check(stkEOF) do
     AStatements.Add(StmtDeclaration);
@@ -3547,9 +3552,101 @@ end;
 
 { TTopazInterpreter }
 
-procedure TTopazInterpreter.ReportError(const AError: ETopazSourceError);
+constructor TTopazInterpreter.Create;
 begin
+  inherited Create;
 
+  FCS := TCriticalSection.Create;
+end;
+
+destructor TTopazInterpreter.Destroy;
+begin
+  FCS.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazInterpreter.ReportError(const AMsg: UnicodeString);
+begin
+  if Length(AMsg) < 1 then exit;
+
+  FCS.Enter;
+  try
+    if Assigned(FOnCustomStdErr) then
+      FOnCustomStdErr(AMsg)
+    else
+      System.Write(StdErr, AMsg);
+  finally
+    FCS.Leave;
+  end;
+end;
+
+procedure TTopazInterpreter.Write(const AObject: TTopazObject);
+var
+  d: UnicodeString = '';
+  obj: TTopazObject = nil;
+begin
+  if not Assigned(AObject) then exit;
+
+  try
+    obj := AObject.OpCast(TTopazTypeDefinitions.Defaults['IOSTRING']);
+    try
+      d := AObject.AsString;
+    finally
+      obj.Free;
+    end;
+
+    if Length(d) < 1 then exit;
+
+    FCS.Enter;
+    try
+      if Assigned(FOnCustomStdOut) then
+        FOnCustomStdOut(d)
+      else
+        System.Write(StdOut, d);
+    finally
+      FCS.Leave;
+    end;
+  except
+    on e: exception do begin
+      if Assigned(obj) then obj.Free;
+      ReportError(UnicodeString(e.ToString));
+    end;
+  end;
+end;
+
+procedure TTopazInterpreter.Read(const AObject: TTopazObject);
+begin
+  if not Assigned(AObject) then exit;
+
+  FCS.Enter;
+  try
+    if Assigned(FOnCustomStdIn) then
+      FOnCustomStdIn(AObject.Data.GetPtr, AObject.DataType)
+    else case AObject.FData.Kind of
+      okByte: System.Read(AObject.FData.FByte);
+      okShortInt: System.Read(AObject.FData.FShortInt);
+      okSmallInt: System.Read(AObject.FData.FSmallInt);
+      okWord: System.Read(AObject.FData.FWord);
+      okLongInt: System.Read(AObject.FData.FLongInt);
+      okLongWord: System.Read(AObject.FData.FLongWord);
+      okInt64: System.Read(AObject.FData.FInt64);
+      okQWord: System.Read(AObject.FData.FQWord);
+      okSingle: System.Read(AObject.FData.FSingle);
+      okDouble: System.Read(AObject.FData.FDouble);
+      okCurrency: System.Read(AObject.FData.FCurrency);
+      okChar: System.Read(AObject.FData.FChar);
+      okWideChar: System.Read(AObject.FData.FWideChar);
+      okAnsiString: System.Read(AObject.FData.FAnsiString);
+      okWideString: System.Read(AObject.FData.FWideString);
+      okRawByteString: System.Read(AObject.FData.FRawByteString);
+      okUnicodeString: System.Read(AObject.FData.FUnicodeString);
+      okEnum: System.Read(AObject.FData.FEnumValue);
+      // wpw reszta powinna być ogarnęta w natywnej funkcji Read (np. w niej przeciążenie jakiegoś operatora)
+    end;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 initialization

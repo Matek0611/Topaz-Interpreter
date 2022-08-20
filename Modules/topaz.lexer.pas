@@ -39,6 +39,7 @@ type
     FNextTokenPos: SizeInt;
   public
     constructor Create(const AFileName, ACode: TTopazSourceString);
+    constructor Create;
     destructor Destroy; override;
 
     procedure Load(const AFileName, ACode: TTopazSourceString);
@@ -108,6 +109,15 @@ begin
   FTokens := TTopazSourceTokenList.Create();
 
   Load(AFileName, ACode);
+end;
+
+constructor TTopazSourceLexer.Create;
+begin
+  inherited Create;
+
+  FTokens := TTopazSourceTokenList.Create();
+
+  Load('', '');
 end;
 
 destructor TTopazSourceLexer.Destroy;
