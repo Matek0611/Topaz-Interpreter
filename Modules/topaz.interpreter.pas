@@ -57,6 +57,7 @@ type
     procedure AddRefs;
     function GetPtr: Pointer;
     function GetRawPtr: Pointer;
+    function AsString: UnicodeString;
   end;
 
   { TTopazNativeEnumElement }
@@ -248,7 +249,9 @@ type
 
     procedure SetTypeDefinition(const ADef: TTopazTypeDefinition;
       const ACustom: Boolean);
+
     function AsString: UnicodeString;
+    function AsBoolean: Boolean;
 
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
 
@@ -361,8 +364,12 @@ type
   { TTopazTypeDefinitionList }
 
   TTopazTypeDefinitionList = class(specialize TTopazObjectList<TTopazTypeDefinition>)
+  private class var
+    FEmptyList: TTopazTypeDefinitionList;
   public
     constructor CreateTemp(const AObjects: TTopazObjects);
+
+    class function EmptyList: TTopazTypeDefinitionList;
   end;
 
   { TTopazTypeDefinitions }
@@ -400,7 +407,7 @@ type
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
     function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
-      const ARefs: array of Boolean): TTopazObject;
+      const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition): TTopazObject;
   end;
 
   { TTopazCallable }
@@ -430,7 +437,7 @@ type
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract;
     function Invoke(var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
-      const ARefs: array of Boolean): TTopazObject; virtual; abstract;
+      const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual; abstract;
 
     property Kind: TTopazCallableKind read FKind;
   end;
@@ -543,7 +550,8 @@ type
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
       override;
     function Invoke(var AInterpreter: TTopazInterpreter;
-      const AParams: TTopazObjects; const ARefs: array of Boolean): TTopazObject; override;
+      const AParams: TTopazObjects; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
 
     function FindProperty(const AName: TTopazSourceString): TTopazProperty;
     function FindConstructor(const AParams: TTopazTypeDefinitionList; const ARefs: array of Boolean): TTopazCallable;
@@ -645,7 +653,7 @@ type
   private
     FCollector: TTopazContextGarbageCollector;
     FConsts: TTopazObjectMap;
-    FFunctions: TTopazFunctionMap;
+    FFunctions: TTopazFunctionListMap;
     FParent: TTopazContext;
     FTypes: TTopazTypeDefinitions;
     FVariables: TTopazObjectMap;
@@ -661,7 +669,7 @@ type
     property Variables: TTopazObjectMap read FVariables;
     property Consts: TTopazObjectMap read FConsts;
     property Types: TTopazTypeDefinitions read FTypes;
-    property Functions: TTopazFunctionMap read FFunctions;
+    property Functions: TTopazFunctionListMap read FFunctions;
     property Parent: TTopazContext read FParent;
     property Collector: TTopazContextGarbageCollector read FCollector;
   end;
@@ -687,7 +695,36 @@ type
 
   TTopazFunction = class(TTopazCallable)
   private
+    FDeclaration: TTopazStatement;
+    FObject: TTopazObject;
+    FContext: TTopazContext;
+    FReturns: TTopazTypeDefinition;
+    FGenerics: TTopazTypeDefinitions;
+  public
+    //constructor Create(const AKind: TTopazCallableKind=ckFunction);
 
+    function AsString: TTopazSourceString; override;
+    function Name: TTopazSourceString; override;
+    function ParamsCount: SizeInt; override;
+    function RequiredParamsCount: SizeInt; override;
+    function ParamsTypes: TTopazTypeDefinitionList; override;
+    function ParamsRefs: TTopazBoolList; override;
+    function ReturnType: TTopazTypeDefinition; override;
+
+    function IsGeneric: Boolean; inline;
+    function IsAsync: Boolean; inline;
+    function IsVarArgs: Boolean; inline;
+    function IsStatic: Boolean; inline;
+    function IsAbstract: Boolean; inline;
+    function IsExternal: Boolean; inline;
+    function IsOperator: Boolean; inline;
+    function IsProcedure: Boolean; inline;
+
+    function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
+      override;
+    function Invoke(var AInterpreter: TTopazInterpreter;
+      const AParams: TTopazObjects; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
   end;
 
   { TTopazParser }
@@ -756,24 +793,49 @@ type
 
   { TTopazInterpreter }
 
-  TTopazInterpreter = class
+  TTopazInterpreter = class(TInterfacedObject, ITopazStatementVisitor, ITopazExpressionVisitor)
   private
+    FLocalFormatSettings: TFormatSettings;
     FOnCustomStdErr: TTopazStdErrProc;
     FOnCustomStdIn: TTopazStdInProc;
     FOnCustomStdOut: TTopazStdOutProc;
     FCS: TCriticalSection;
-  protected
     FStartPos, FEndPos: TTopazSourcePosition;
+    FNativeContext, FGlobalContext, FContext: TTopazContext;
+  protected
+    procedure LoadNativeElements;
+
+
   public
     constructor Create;
     destructor Destroy; override;
+
+    procedure Run(const AFileName, ACode: TTopazSourceString);
 
     procedure ReportError(const AMsg: UnicodeString);
     procedure Write(const AObject: TTopazObject);
     procedure Read(const AObject: TTopazObject);
 
+    function CreateObject(const AObject: TTopazObject): TTopazObject; overload;
+    function CreateObject(const AObject: TTopazObject;
+      const ATypeDef: TTopazTypeDefinition;
+      const ACustomType: Boolean = False): TTopazObject; overload;
+
+    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind); overload;
+    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind): Pointer; overload;
+
+    procedure AddNativeVariable(const AName: TTopazSourceString;
+      const AVariable: TTopazObject);
+    procedure AddNativeConstant(const AName: TTopazSourceString;
+      const AConstant: TTopazObject);
+    procedure AddNativeFunction(const AName: TTopazSourceString;
+      const AFunction: TTopazFunction);
+    procedure AddNativeType(const AName: TTopazSourceString;
+      const ADefinition: TTopazTypeDefinition);
+
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
+    property LocalFormatSettings: TFormatSettings read FLocalFormatSettings write FLocalFormatSettings;
 
     property OnCustomStdOut: TTopazStdOutProc read FOnCustomStdOut write FOnCustomStdOut;
     property OnCustomStdIn: TTopazStdInProc read FOnCustomStdIn write FOnCustomStdIn;
@@ -931,6 +993,20 @@ begin
   end;
 
   Result := @FPtrArray[0];
+end;
+
+function TTopazNativeArray.AsString: UnicodeString;
+var
+  i: SizeInt;
+begin
+  Result := '[';
+
+  for i := 0 to Size-1 do begin
+    Result += Data[i].AsString;
+    if i < Size-1 then Result += ', ';
+  end;
+
+  Result += ']';
 end;
 
 { TTopazNativeEnumElement }
@@ -1609,7 +1685,7 @@ begin
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('+', nil, [], FTypeDef);
     if Assigned(c) then
-      Result := c.Invoke(FInterpreter, nil, [])
+      Result := c.Invoke(FInterpreter, nil, [], [])
     else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['+', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
 
@@ -1629,7 +1705,7 @@ begin
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('-', nil, [], FTypeDef);
     if Assigned(c) then
-      Result := c.Invoke(FInterpreter, nil, [])
+      Result := c.Invoke(FInterpreter, nil, [], [])
     else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['-', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
   end else case DataType of
@@ -1906,20 +1982,111 @@ begin
 end;
 
 function TTopazObject.AsString: UnicodeString;
+var
+  obj: TTopazObject;
 begin
   case DataType of
-    //okInstance, okCallable,
-    //okSingle, okDouble, okCurrency,
-    //okBoolean,
-    //okChar, okWideChar, okAnsiString, okWideString, okRawByteString,
-    //okUnicodeString, okPChar, okPWideChar,
-    //okEnum, okRange, okArray, okMetaClass, okRecord,
-    //okNone   : ;
-    okPointer: Result := '$' + hexStr(FData.FPointer);
-    //okByte, okShortInt, okSmallInt, okWord, okLongInt, okLongWord, okInt64,
-    //okQWord: Result := IntToStr();
-
+    okInstance: begin
+      try
+        obj := OpCast(TTopazTypeDefinitions.Defaults['IOSTRING']);
+        Result := obj.AsString;
+        obj.Free;
+      except
+        on e: exception do begin
+          if Assigned(obj) then obj.Free;
+          Result := '$' {%H-}+ hexStr(FData.FInstance);
+        end;
+      end;
+    end;
+    okCallable: Result := '$' {%H-}+ hexStr(FData.FCallable);
+    okPointer: Result := '$' {%H-}+ hexStr(FData.FPointer);
+    okByte: Result := {%H-}IntToStr(FData.FByte);
+    okShortInt: Result := {%H-}IntToStr(FData.FShortInt);
+    okSmallInt: Result := {%H-}IntToStr(FData.FSmallInt);
+    okWord: Result := {%H-}IntToStr(FData.FWord);
+    okLongInt: Result := {%H-}IntToStr(FData.FLongInt);
+    okLongWord: Result := {%H-}IntToStr(FData.FLongWord);
+    okInt64: Result := {%H-}IntToStr(FData.FInt64);
+    okQWord: Result := {%H-}IntToStr(FData.FQWord);
+    okBoolean: Result := IfThen(FData.FBoolean, 'True', 'False');
+    okChar: Result := FData{%H-}.FChar;
+    okWideChar: Result := FData.FWideChar;
+    okAnsiString: Result := FData{%H-}.FAnsiString;
+    okWideString: Result := FData.FWideString;
+    okRawByteString: Result := UTF8Decode(FData.FRawByteString);
+    okUnicodeString: Result := FData.FUnicodeString;
+    okPChar: Result := FData.FPChar;
+    okPWideChar: Result := FData.FPWideChar;
+    okSingle: Result := {%H-}FloatToStr(FData.FSingle, FInterpreter.LocalFormatSettings);
+    okDouble: Result := {%H-}FloatToStr(FData.FDouble, FInterpreter.LocalFormatSettings);
+    okCurrency: Result := {%H-}FloatToStr(FData.FCurrency, FInterpreter.LocalFormatSettings);
+    okMetaClass: Result := FData.FMetaClass.Name;
+    okRange: begin
+      case FData.FRange.Kind of
+        rvtInteger: Result := {%H-}IntToStr(FData.FRange.FIValue);
+        rvtDouble: Result := {%H-}FloatToStr(FData.FRange.FDValue, FInterpreter.LocalFormatSettings);
+        rvtChar: Result := FData.FRange{%H-}.FCValue;
+        rvtString: Result := FData.FRange{%H-}.FSValue;
+      end;
+    end;
+    okEnum: Result := {%H-}IntToStr(FData.FEnumValue);
+    okArray: Result := FData.FArray.AsString;
+    else Result := '';
   end;
+end;
+
+function TTopazObject.AsBoolean: Boolean;
+  var
+    obj: TTopazObject;
+  begin
+    case DataType of
+      okInstance: begin
+        try
+          obj := OpCast(TTopazTypeDefinitions.Defaults['BOOLEAN']);
+          Result := obj.FData.FBoolean;
+          obj.Free;
+        except
+          on e: exception do begin
+            if Assigned(obj) then obj.Free;
+            Result := Assigned(FData.FInstance);
+          end;
+        end;
+      end;
+      okCallable: Result := Assigned(FData.FCallable);
+      okPointer: Result := Assigned(FData.FPointer);
+      okByte: Result := FData.FByte <> 0;
+      okShortInt: Result := FData.FShortInt <> 0;
+      okSmallInt: Result := FData.FSmallInt <> 0;
+      okWord: Result := FData.FWord <> 0;
+      okLongInt: Result := FData.FLongInt <> 0;
+      okLongWord: Result := FData.FLongWord <> 0;
+      okInt64: Result := FData.FInt64 <> 0;
+      okQWord: Result := FData.FQWord <> 0;
+      okBoolean: Result := FData.FBoolean;
+      okChar: Result := FData.FChar <> #0;
+      okWideChar: Result := FData.FWideChar <> #0;
+      okAnsiString: Result := Length(FData.FAnsiString) > 0;
+      okWideString: Result := Length(FData.FWideString) > 0;
+      okRawByteString: Result := Length(FData.FRawByteString) > 0;
+      okUnicodeString: Result := Length(FData.FUnicodeString) > 0;
+      okPChar: Result := Length(FData.FPChar) > 0;
+      okPWideChar: Result := Length(FData.FPWideChar) > 0;
+      okSingle: Result := FData.FSingle <> 0;
+      okDouble: Result := FData.FDouble <> 0;
+      okCurrency: Result := FData.FCurrency <> 0;
+      okMetaClass: Result := true;
+      okRange: begin
+        case FData.FRange.Kind of
+          rvtInteger: Result := FData.FRange.FIValue <> 0;
+          rvtDouble: Result := FData.FRange.FDValue <> 0;
+          rvtChar: Result := FData.FRange.FCValue <> #0;
+          rvtString: Result := Length(FData.FRange.FSValue) > 0;
+        end;
+      end;
+      okEnum: Result := FData.FEnumValue <> 0;
+      okArray: Result := FData.FArray.Size > 0;
+      else Result := false;
+    end;
 end;
 
 { TTopazObjectMap }
@@ -2217,6 +2384,11 @@ begin
   FOnElementFree := nil;
   for i := 0 to AObjects.Size-1 do
     Add(AObjects[i].TypeDefinition);
+end;
+
+class function TTopazTypeDefinitionList.EmptyList: TTopazTypeDefinitionList;
+begin
+  Result := FEmptyList;
 end;
 
 { TTopazTypeDefinitions }
@@ -2592,9 +2764,10 @@ begin
 end;
 
 function TTopazClass.Invoke(var AInterpreter: TTopazInterpreter;
-  const AParams: TTopazObjects; const ARefs: array of Boolean): TTopazObject;
+  const AParams: TTopazObjects; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 begin
-  Result := nil; // cast => clone?
+  Result := nil; // cast => clone? nope
 end;
 
 function TTopazClass.FindProperty(const AName: TTopazSourceString
@@ -2798,7 +2971,7 @@ begin
   repeat
     if Assigned(p.FDestructor) then begin
       c := p.FDestructor.BindSelf(self);
-      c.Invoke(FInterpreter, nil, []).DecRef;
+      c.Invoke(FInterpreter, nil, [], []).DecRef;
     end;
 
     if Assigned(p.FAncestor) then
@@ -2831,7 +3004,7 @@ begin
   prop := FClassType.FindProperty(AName);
   if Assigned(prop) then
     if Assigned(prop.Getter) then
-      exit(prop.Getter.BindSelf(self).Invoke(FInterpreter, AParams, ARefs))
+      exit(prop.Getter.BindSelf(self).Invoke(FInterpreter, AParams, ARefs, []))
     else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS);
 
@@ -2874,7 +3047,7 @@ begin
       for i := 0 to Length(ARefs)-2 do
         refs[i] := ARefs[i];
       refs[High(refs)] := false;
-      prop.Setter.Invoke(FInterpreter, AParams, refs).DecRef;
+      prop.Setter.Invoke(FInterpreter, AParams, refs, []).DecRef;
       AParams.Remove(AObject, false);
     end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT);
   end;
@@ -2933,7 +3106,7 @@ begin
   FVariables := TTopazObjectMap.Create;
   FConsts := TTopazObjectMap.Create;
   FTypes := TTopazTypeDefinitions.Create;
-  FFunctions := TTopazFunctionMap.Create;
+  FFunctions := TTopazFunctionListMap.Create;
   FCollector := TTopazContextGarbageCollector.Create;
 
   FParent := AParent;
@@ -3010,6 +3183,96 @@ begin
   FLast.Free;
 
   inherited Destroy;
+end;
+
+{ TTopazFunction }
+
+function TTopazFunction.AsString: TTopazSourceString;
+begin
+
+end;
+
+function TTopazFunction.Name: TTopazSourceString;
+begin
+
+end;
+
+function TTopazFunction.ParamsCount: SizeInt;
+begin
+
+end;
+
+function TTopazFunction.RequiredParamsCount: SizeInt;
+begin
+
+end;
+
+function TTopazFunction.ParamsTypes: TTopazTypeDefinitionList;
+begin
+
+end;
+
+function TTopazFunction.ParamsRefs: TTopazBoolList;
+begin
+
+end;
+
+function TTopazFunction.ReturnType: TTopazTypeDefinition;
+begin
+
+end;
+
+function TTopazFunction.IsGeneric: Boolean;
+begin
+  //Result := TTopazFuncDeclStatement();
+end;
+
+function TTopazFunction.IsAsync: Boolean;
+begin
+
+end;
+
+function TTopazFunction.IsVarArgs: Boolean;
+begin
+
+end;
+
+function TTopazFunction.IsStatic: Boolean;
+begin
+
+end;
+
+function TTopazFunction.IsAbstract: Boolean;
+begin
+
+end;
+
+function TTopazFunction.IsExternal: Boolean;
+begin
+
+end;
+
+function TTopazFunction.IsOperator: Boolean;
+begin
+
+end;
+
+function TTopazFunction.IsProcedure: Boolean;
+begin
+
+end;
+
+function TTopazFunction.BindSelf(const AInstance: TTopazClassInstance
+  ): TTopazCallable;
+begin
+
+end;
+
+function TTopazFunction.Invoke(var AInterpreter: TTopazInterpreter;
+  const AParams: TTopazObjects; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
+begin
+
 end;
 
 { TTopazParser }
@@ -3552,18 +3815,48 @@ end;
 
 { TTopazInterpreter }
 
+procedure TTopazInterpreter.LoadNativeElements;
+begin
+
+end;
+
 constructor TTopazInterpreter.Create;
 begin
   inherited Create;
 
   FCS := TCriticalSection.Create;
+  FLocalFormatSettings := DefaultFormatSettings;
+
+  FOnCustomStdIn := nil;
+  FOnCustomStdOut := nil;
+  FOnCustomStdErr := nil;
+
+  FNativeContext := TTopazContext.Create();
+  FContext := TTopazContext.Create(FNativeContext);
+  FGlobalContext := FContext;
+  FGlobalContext.Consts['SELF'] := CreateObject(TTopazObject.Create(UnicodeString('MAIN')));
+
+  LoadNativeElements;
 end;
 
 destructor TTopazInterpreter.Destroy;
 begin
   FCS.Free;
 
+  if FGlobalContext = FContext then
+    FGlobalContext.Free
+  else begin
+    FGlobalContext.Free;
+    FContext.Free;
+  end;
+  FNativeContext.Free;
+
   inherited Destroy;
+end;
+
+procedure TTopazInterpreter.Run(const AFileName, ACode: TTopazSourceString);
+begin
+
 end;
 
 procedure TTopazInterpreter.ReportError(const AMsg: UnicodeString);
@@ -3584,18 +3877,11 @@ end;
 procedure TTopazInterpreter.Write(const AObject: TTopazObject);
 var
   d: UnicodeString = '';
-  obj: TTopazObject = nil;
 begin
   if not Assigned(AObject) then exit;
 
   try
-    obj := AObject.OpCast(TTopazTypeDefinitions.Defaults['IOSTRING']);
-    try
-      d := AObject.AsString;
-    finally
-      obj.Free;
-    end;
-
+    d := AObject.AsString;
     if Length(d) < 1 then exit;
 
     FCS.Enter;
@@ -3609,7 +3895,6 @@ begin
     end;
   except
     on e: exception do begin
-      if Assigned(obj) then obj.Free;
       ReportError(UnicodeString(e.ToString));
     end;
   end;
@@ -3649,15 +3934,69 @@ begin
   end;
 end;
 
+function TTopazInterpreter.CreateObject(const AObject: TTopazObject
+  ): TTopazObject;
+begin
+  Result := AObject;
+  Result.Interpreter := self;
+end;
+
+function TTopazInterpreter.CreateObject(const AObject: TTopazObject;
+  const ATypeDef: TTopazTypeDefinition; const ACustomType: Boolean
+  ): TTopazObject;
+begin
+  Result := CreateObject(AObject);
+  Result.SetTypeDefinition(ATypeDef, ACustomType);
+end;
+
+procedure TTopazInterpreter.Visit(AStmt: TTopazStatement;
+  const AKind: TTopazStatementKind);
+begin
+
+end;
+
+function TTopazInterpreter.Visit(AExpr: TTopazExpression;
+  const AKind: TTopazExpressionKind): Pointer;
+begin
+
+end;
+
+procedure TTopazInterpreter.AddNativeVariable(const AName: TTopazSourceString;
+  const AVariable: TTopazObject);
+begin
+  FNativeContext.Variables[AName] := AVariable;
+end;
+
+procedure TTopazInterpreter.AddNativeConstant(const AName: TTopazSourceString;
+  const AConstant: TTopazObject);
+begin
+  FNativeContext.Consts[AName] := AConstant;
+end;
+
+procedure TTopazInterpreter.AddNativeFunction(const AName: TTopazSourceString;
+  const AFunction: TTopazFunction);
+begin
+  FNativeContext.Functions[AName].Add(AFunction);
+end;
+
+procedure TTopazInterpreter.AddNativeType(const AName: TTopazSourceString;
+  const ADefinition: TTopazTypeDefinition);
+begin
+  FNativeContext.Types[AName] := ADefinition;
+end;
+
 initialization
   TTopazTypeDefinitions.FDefs := TTopazTypeDefinitions.Create;
   TTopazTypeDefinitions.FDefs.ResetDefaults;
 
   TTopazObject.FNil := TTopazObject.Create;
 
+  TTopazTypeDefinitionList.FEmptyList := TTopazTypeDefinitionList.Create;
+
 finalization
   TTopazObject.FNil.Free;
   TTopazTypeDefinitions.FDefs.Free;
+  TTopazTypeDefinitionList.FEmptyList.Free;
 
 end.
 

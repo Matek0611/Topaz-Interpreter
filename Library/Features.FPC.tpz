@@ -1,6 +1,6 @@
 { FPC-like Global Types and Constants }
 
-uses System.OSVersion(CPU64);
+uses System.OS(CPU64);
 
 const CP_ACP = 0;
 const CP_OEMCP = 1; 
@@ -14,6 +14,7 @@ const CP_NONE = $FFFF;
 type UntypedPointer = Pointer;
 type UnicodeChar = WideChar;
 type ShortString = AnsiString;
+type UTF8String = String;
 
 type DWord = LongWord;
 type Cardinal = LongWord;
@@ -68,9 +69,6 @@ type PAnsiChar = PChar;
 type USC4Char = 0..$10ffff;
 type PUSC4Char = ^USC4Char; 
 type UCS4String = array of USC4Char;
-
-//type UTF8String = AnsiString(CP_UTF8);
-//type RawByteString = AnsiString(CP_NONE);
 
 type HRESULT = Longint;
 type TError = Longint;

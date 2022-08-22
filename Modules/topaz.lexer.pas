@@ -245,7 +245,7 @@ begin
     'VAR': AddToken(stkVar);
     'VARARGS': AddToken(stkVarArgs);
     'CONST': AddToken(stkConst);
-    'CLASS', 'RECORD': AddToken(stkClass);
+    'CLASS': AddToken(stkClass);
     'INTERFACE': AddToken(stkInterface);
     'SPECIALIZE': AddToken(stkSpecialize);
     'SELF': AddToken(stkSelf);
