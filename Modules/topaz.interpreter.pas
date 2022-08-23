@@ -168,17 +168,19 @@ type
     class function NilObject: TTopazObject;
   public
     constructor Create;
-    constructor Create(const AInstance: TTopazClassInstance);
+    constructor Create(const AInstance: TTopazClassInstance;
+      const ATypeDef: TTopazTypeDefinition = nil);
     constructor Create(const ACallable: TTopazCallable);
     constructor Create(const APointer: Pointer; const AKind: TTopazObjectKind = okPointer;
-      const ADepth: QWord = 0);
+      const ADepth: QWord = 0; const ATypeDef: TTopazTypeDefinition = nil);
     constructor Create(const AByte: Byte);
     constructor Create(const AShortInt: ShortInt);
     constructor Create(const ASmallInt: SmallInt);
     constructor Create(const AWord: Word);
     constructor Create(const ALongInt: LongInt);
     constructor Create(const ALongWord: LongWord);
-    constructor Create(const AInt64: Int64; const AIsEnum: Boolean = false);
+    constructor Create(const AInt64: Int64; const AIsEnum: Boolean = false;
+      const ATypeDef: TTopazTypeDefinition = nil);
     constructor Create(const AQWord: QWord);
     constructor Create(const ASingle: Single);
     constructor Create(const ADouble: Double);
@@ -607,6 +609,17 @@ type
     constructor Create;
   end;
 
+  { TTopazClassSystem }
+
+  TTopazClassSystem = class(TTopazClass)
+  private class var
+    FSingleton: TTopazClassSystem;
+  private
+    {%H-}constructor Create;
+  public
+    destructor Destroy; override;
+  end;
+
   { TTopazClassInstance }
 
   TTopazClassInstance = class
@@ -696,12 +709,16 @@ type
   TTopazFunction = class(TTopazCallable)
   private
     FDeclaration: TTopazStatement;
-    FObject: TTopazObject;
+    FOwner: TTopazObject;
     FContext: TTopazContext;
     FReturns: TTopazTypeDefinition;
     FGenerics: TTopazTypeDefinitions;
+
+    constructor Create(const AKind: TTopazCallableKind=ckFunction);
   public
-    //constructor Create(const AKind: TTopazCallableKind=ckFunction);
+    constructor Create(const AOwner: TTopazObject; const ADecl: TTopazStatement;
+      AContext: TTopazContext);
+    destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
     function Name: TTopazSourceString; override;
@@ -725,6 +742,79 @@ type
     function Invoke(var AInterpreter: TTopazInterpreter;
       const AParams: TTopazObjects; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+  end;
+
+  TTopazNativeFunctionProc = function(var AInterpreter: TTopazInterpreter;
+    const AParams: TTopazObjects; const ARefs: array of Boolean;
+    const AGenerics: array of TTopazTypeDefinition): TTopazObject;
+
+  { TTopazNativeFunction }
+
+  TTopazNativeFunction = class(TTopazFunction)
+  private
+    FProc: TTopazNativeFunctionProc;
+    FName: TTopazSourceString;
+  protected
+    function NativeCall(var AInterpreter: TTopazInterpreter;
+      const AParams: TTopazObjects; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual;
+  public
+    constructor Create(const AName: TTopazSourceString;
+      const AProc: TTopazNativeFunctionProc = nil);
+
+  end;
+
+  { TTopazNativeFunctions }
+
+  TTopazNativeFunctions = class sealed
+  public type
+    // SYSTEM CONST //
+
+    { TFuncWrite }
+
+    TFuncWrite = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: TTopazObjects; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+    end;
+
+    { TFuncWriteLine }
+
+    TFuncWriteLine = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: TTopazObjects; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+    end;
+
+    { TFuncRead }
+
+    TFuncRead = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: TTopazObjects; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+    end;
+
+    { TFuncReadLine }
+
+    TFuncReadLine = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: TTopazObjects; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+    end;
+
+    // OTHER //
   end;
 
   { TTopazParser }
@@ -787,9 +877,10 @@ type
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
   end;
 
-  TTopazStdOutProc = procedure(const AData: UnicodeString);
+  TTopazStdOutProc = procedure(const AData: UnicodeString; const ALn: Boolean);
   TTopazStdErrProc = type TTopazStdOutProc;
-  TTopazStdInProc = procedure(constref AData: Pointer; const AKind: TTopazObjectKind);
+  TTopazStdInProc = procedure(constref AData: Pointer; const AKind: TTopazObjectKind;
+    const ALn: Boolean);
 
   { TTopazInterpreter }
 
@@ -800,6 +891,7 @@ type
     FOnCustomStdIn: TTopazStdInProc;
     FOnCustomStdOut: TTopazStdOutProc;
     FCS: TCriticalSection;
+    FOutputExprStmt: Boolean;
     FStartPos, FEndPos: TTopazSourcePosition;
     FNativeContext, FGlobalContext, FContext: TTopazContext;
   protected
@@ -813,8 +905,8 @@ type
     procedure Run(const AFileName, ACode: TTopazSourceString);
 
     procedure ReportError(const AMsg: UnicodeString);
-    procedure Write(const AObject: TTopazObject);
-    procedure Read(const AObject: TTopazObject);
+    procedure Write(const AObject: TTopazObject; const ALn: Boolean = false);
+    procedure Read(const AObject: TTopazObject; const ALn: Boolean = false);
 
     function CreateObject(const AObject: TTopazObject): TTopazObject; overload;
     function CreateObject(const AObject: TTopazObject;
@@ -836,6 +928,7 @@ type
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property LocalFormatSettings: TFormatSettings read FLocalFormatSettings write FLocalFormatSettings;
+    property OutputExprStmt: Boolean read FOutputExprStmt write FOutputExprStmt;
 
     property OnCustomStdOut: TTopazStdOutProc read FOnCustomStdOut write FOnCustomStdOut;
     property OnCustomStdIn: TTopazStdInProc read FOnCustomStdIn write FOnCustomStdIn;
@@ -1193,12 +1286,13 @@ begin
   FTypeDef := TTopazTypeDefinitions.Defaults['POINTER'];
 end;
 
-constructor TTopazObject.Create(const AInstance: TTopazClassInstance);
+constructor TTopazObject.Create(const AInstance: TTopazClassInstance;
+  const ATypeDef: TTopazTypeDefinition);
 begin
   inherited Create;
 
   FRefCount := 1;
-  FTypeDef := nil;
+  FTypeDef := ATypeDef;
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
@@ -1220,12 +1314,13 @@ begin
 end;
 
 constructor TTopazObject.Create(const APointer: Pointer;
-  const AKind: TTopazObjectKind; const ADepth: QWord);
+  const AKind: TTopazObjectKind; const ADepth: QWord;
+  const ATypeDef: TTopazTypeDefinition);
 begin
   inherited Create;
 
   FRefCount := 1;
-  FTypeDef := nil;
+  FTypeDef := ATypeDef;
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
@@ -1313,12 +1408,13 @@ begin
   FData.FLongWord := ALongWord;
 end;
 
-constructor TTopazObject.Create(const AInt64: Int64; const AIsEnum: Boolean);
+constructor TTopazObject.Create(const AInt64: Int64; const AIsEnum: Boolean;
+  const ATypeDef: TTopazTypeDefinition);
 begin
   inherited Create;
 
   FRefCount := 1;
-  FTypeDef := nil;
+  FTypeDef := ATypeDef;
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
@@ -2951,6 +3047,26 @@ begin
 
 end;
 
+{ TTopazClassSystem }
+
+constructor TTopazClassSystem.Create;
+begin
+  inherited Create('SYSTEM', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
+
+  PublicFuncs['WRITE'].Add(TTopazNativeFunctions.TFuncWrite.Create);
+  PublicFuncs['WRITELINE'].Add(TTopazNativeFunctions.TFuncWriteLine.Create);
+  PublicFuncs['READ'].Add(TTopazNativeFunctions.TFuncRead.Create);
+  PublicFuncs['READLINE'].Add(TTopazNativeFunctions.TFuncReadLine.Create);
+
+end;
+
+destructor TTopazClassSystem.Destroy;
+begin
+
+
+  inherited Destroy;
+end;
+
 { TTopazClassInstance }
 
 constructor TTopazClassInstance.Create(const AType: TTopazClass);
@@ -3187,6 +3303,28 @@ end;
 
 { TTopazFunction }
 
+constructor TTopazFunction.Create(const AKind: TTopazCallableKind);
+begin
+  inherited Create(AKind);
+end;
+
+constructor TTopazFunction.Create(const AOwner: TTopazObject;
+  const ADecl: TTopazStatement; AContext: TTopazContext);
+begin
+  inherited Create(ckFunction);
+
+  FOwner := AOwner;
+  FDeclaration := ADecl;
+  FContext := AContext;
+end;
+
+destructor TTopazFunction.Destroy;
+begin
+  FDeclaration.Free; // ???
+
+  inherited Destroy;
+end;
+
 function TTopazFunction.AsString: TTopazSourceString;
 begin
 
@@ -3273,6 +3411,112 @@ function TTopazFunction.Invoke(var AInterpreter: TTopazInterpreter;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 begin
 
+end;
+
+{ TTopazNativeFunction }
+
+function TTopazNativeFunction.NativeCall(var AInterpreter: TTopazInterpreter;
+  const AParams: TTopazObjects; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+end;
+
+constructor TTopazNativeFunction.Create(const AName: TTopazSourceString;
+  const AProc: TTopazNativeFunctionProc);
+begin
+  inherited Create(ckFunction);
+
+  FName := AName;
+  FProc := AProc;
+end;
+
+{ TTopazNativeFunctions.TFuncWrite }
+
+function TTopazNativeFunctions.TFuncWrite.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  i: SizeInt;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+
+  for i := 0 to AParams.Count-1 do
+    AInterpreter.Write(AParams[i]);
+end;
+
+constructor TTopazNativeFunctions.TFuncWrite.Create;
+begin
+  inherited Create('WRITE');
+end;
+
+{ TTopazNativeFunctions.TFuncWriteLine }
+
+function TTopazNativeFunctions.TFuncWriteLine.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  i: SizeInt;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+
+  for i := 0 to AParams.Count-1 do
+    AInterpreter.Write(AParams[i], i = AParams.Count-1);
+end;
+
+constructor TTopazNativeFunctions.TFuncWriteLine.Create;
+begin
+  inherited Create('WRITELINE');
+end;
+
+{ TTopazNativeFunctions.TFuncRead }
+
+function TTopazNativeFunctions.TFuncRead.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  i: SizeInt;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+
+  for i := 0 to Length(ARefs)-1 do
+    if not ARefs[i] then raise ETopazRuntimeError.Create(AInterpreter.FStartPos, AInterpreter.FEndPos, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED);
+
+  for i := 0 to AParams.Count-1 do
+    AInterpreter.Read(AParams[i]);
+end;
+
+constructor TTopazNativeFunctions.TFuncRead.Create;
+begin
+  inherited Create('READ');
+
+  // isvariadic...
+end;
+
+{ TTopazNativeFunctions.TFuncReadLine }
+
+function TTopazNativeFunctions.TFuncReadLine.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  i: SizeInt;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+
+  for i := 0 to Length(ARefs)-1 do
+    if not ARefs[i] then raise ETopazRuntimeError.Create(AInterpreter.FStartPos, AInterpreter.FEndPos, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED);
+
+  for i := 0 to AParams.Count-1 do
+    AInterpreter.Read(AParams[i], i = AParams.Count-1);
+end;
+
+constructor TTopazNativeFunctions.TFuncReadLine.Create;
+begin
+  inherited Create('READLINE');
 end;
 
 { TTopazParser }
@@ -3817,6 +4061,7 @@ end;
 
 procedure TTopazInterpreter.LoadNativeElements;
 begin
+  AddNativeConstant('SYSTEM', TTopazObject.Create(TTopazClassInstance.Create(TTopazClassSystem.FSingleton), TTopazTypeDefinitions.Defaults['TOBJECT'])); // trick aka anonymous class
 
 end;
 
@@ -3826,6 +4071,7 @@ begin
 
   FCS := TCriticalSection.Create;
   FLocalFormatSettings := DefaultFormatSettings;
+  FOutputExprStmt := false;
 
   FOnCustomStdIn := nil;
   FOnCustomStdOut := nil;
@@ -3866,15 +4112,16 @@ begin
   FCS.Enter;
   try
     if Assigned(FOnCustomStdErr) then
-      FOnCustomStdErr(AMsg)
+      FOnCustomStdErr(AMsg, true)
     else
-      System.Write(StdErr, AMsg);
+      System.WriteLn(StdErr, AMsg);
   finally
     FCS.Leave;
   end;
 end;
 
-procedure TTopazInterpreter.Write(const AObject: TTopazObject);
+procedure TTopazInterpreter.Write(const AObject: TTopazObject;
+  const ALn: Boolean);
 var
   d: UnicodeString = '';
 begin
@@ -3887,7 +4134,9 @@ begin
     FCS.Enter;
     try
       if Assigned(FOnCustomStdOut) then
-        FOnCustomStdOut(d)
+        FOnCustomStdOut(d, ALn)
+      else if ALn then
+        System.WriteLn(StdOut, d)
       else
         System.Write(StdOut, d);
     finally
@@ -3900,33 +4149,34 @@ begin
   end;
 end;
 
-procedure TTopazInterpreter.Read(const AObject: TTopazObject);
+procedure TTopazInterpreter.Read(const AObject: TTopazObject; const ALn: Boolean
+  );
 begin
   if not Assigned(AObject) then exit;
 
   FCS.Enter;
   try
     if Assigned(FOnCustomStdIn) then
-      FOnCustomStdIn(AObject.Data.GetPtr, AObject.DataType)
+      FOnCustomStdIn(AObject.Data.GetPtr, AObject.DataType, ALn)
     else case AObject.FData.Kind of
-      okByte: System.Read(AObject.FData.FByte);
-      okShortInt: System.Read(AObject.FData.FShortInt);
-      okSmallInt: System.Read(AObject.FData.FSmallInt);
-      okWord: System.Read(AObject.FData.FWord);
-      okLongInt: System.Read(AObject.FData.FLongInt);
-      okLongWord: System.Read(AObject.FData.FLongWord);
-      okInt64: System.Read(AObject.FData.FInt64);
-      okQWord: System.Read(AObject.FData.FQWord);
-      okSingle: System.Read(AObject.FData.FSingle);
-      okDouble: System.Read(AObject.FData.FDouble);
-      okCurrency: System.Read(AObject.FData.FCurrency);
-      okChar: System.Read(AObject.FData.FChar);
-      okWideChar: System.Read(AObject.FData.FWideChar);
-      okAnsiString: System.Read(AObject.FData.FAnsiString);
-      okWideString: System.Read(AObject.FData.FWideString);
-      okRawByteString: System.Read(AObject.FData.FRawByteString);
-      okUnicodeString: System.Read(AObject.FData.FUnicodeString);
-      okEnum: System.Read(AObject.FData.FEnumValue);
+      okByte: if ALn then System.ReadLn(AObject.FData.FByte) else System.Read(AObject.FData.FByte);
+      okShortInt: if ALn then System.ReadLn(AObject.FData.FShortInt) else System.Read(AObject.FData.FShortInt);
+      okSmallInt: if ALn then System.ReadLn(AObject.FData.FSmallInt) else System.Read(AObject.FData.FSmallInt);
+      okWord: if ALn then System.ReadLn(AObject.FData.FWord) else System.Read(AObject.FData.FWord);
+      okLongInt: if ALn then System.ReadLn(AObject.FData.FLongInt) else System.Read(AObject.FData.FLongInt);
+      okLongWord: if ALn then System.ReadLn(AObject.FData.FLongWord) else System.Read(AObject.FData.FLongWord);
+      okInt64: if ALn then System.ReadLn(AObject.FData.FInt64) else System.Read(AObject.FData.FInt64);
+      okQWord: if ALn then System.ReadLn(AObject.FData.FQWord) else System.Read(AObject.FData.FQWord);
+      okSingle: if ALn then System.ReadLn(AObject.FData.FSingle) else System.Read(AObject.FData.FSingle);
+      okDouble: if ALn then System.ReadLn(AObject.FData.FDouble) else System.Read(AObject.FData.FDouble);
+      okCurrency: if ALn then System.ReadLn(AObject.FData.FCurrency) else System.Read(AObject.FData.FCurrency);
+      okChar: if ALn then System.ReadLn(AObject.FData.FChar) else System.Read(AObject.FData.FChar);
+      okWideChar: if ALn then System.ReadLn(AObject.FData.FWideChar) else System.Read(AObject.FData.FWideChar);
+      okAnsiString: if ALn then System.ReadLn(AObject.FData.FAnsiString) else System.Read(AObject.FData.FAnsiString);
+      okWideString: if ALn then System.ReadLn(AObject.FData.FWideString) else System.Read(AObject.FData.FWideString);
+      okRawByteString: if ALn then System.ReadLn(AObject.FData.FRawByteString) else System.Read(AObject.FData.FRawByteString);
+      okUnicodeString: if ALn then System.ReadLn(AObject.FData.FUnicodeString) else System.Read(AObject.FData.FUnicodeString);
+      okEnum: if ALn then System.ReadLn(AObject.FData.FEnumValue) else System.Read(AObject.FData.FEnumValue);
       // wpw reszta powinna być ogarnęta w natywnej funkcji Read (np. w niej przeciążenie jakiegoś operatora)
     end;
   finally
@@ -3992,9 +4242,11 @@ initialization
   TTopazObject.FNil := TTopazObject.Create;
 
   TTopazTypeDefinitionList.FEmptyList := TTopazTypeDefinitionList.Create;
+  TTopazClassSystem.FSingleton := TTopazClassSystem.Create;
 
 finalization
   TTopazObject.FNil.Free;
+  TTopazClassSystem.FSingleton.Free;
   TTopazTypeDefinitions.FDefs.Free;
   TTopazTypeDefinitionList.FEmptyList.Free;
 
