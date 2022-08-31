@@ -26,4 +26,18 @@ type generic TVector<T> = class
     function Size(): Int64 => (FData.Size());
 
     property Item[AID: Int64]: T read GetItem write SetItem;
+
+    operator Enumerator of T;
+    begin
+      Result.Reset := generic() => begin 
+        Result..FID := -1;
+      end;
+
+      Result.Next := generic() => begin
+        Result := Result..FID + 1 < Size();
+        if Result then Inc(Result..FID);
+      end;
+
+      Result.Current := generic() => Result := FData[Result..FID];
+    end;
 end;

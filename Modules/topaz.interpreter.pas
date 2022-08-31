@@ -48,6 +48,7 @@ type
     Data: array of TTopazObject;
     DataKind: TTopazObjectKind;
   public
+    procedure Init(const AKind: TTopazObjectKind);
     procedure Add(const AObject: TTopazObject);
     procedure Insert(AID: SizeInt; const AObject: TTopazObject);
     procedure Remove(AID: SizeInt);
@@ -480,16 +481,19 @@ type
     FName: TTopazSourceString;
     FIsConst: Boolean;
     FValue: TTopazObject;
+    FVisibility: TTopazVisibilityLevel;
   public
     HintDirectives: TTopazHintDirectives;
 
     constructor Create(const AName: TTopazSourceString;
-      const AValue: TTopazObject = nil; const AConst: Boolean = false);
+      const AValue: TTopazObject = nil; const AConst: Boolean = false;
+      const AVisibility: TTopazVisibilityLevel = vlPublic);
     destructor Destroy; override;
 
     property Name: TTopazSourceString read FName write FName;
     property Value: TTopazObject read FValue write FValue;
     property IsConst: Boolean read FIsConst write FIsConst;
+    property Visibility: TTopazVisibilityLevel read FVisibility write FVisibility;
   end;
 
   { TTopazVariableMap }
@@ -515,6 +519,8 @@ type
   TTopazFunctionListMap = class(specialize TTopazDictionary<TTopazSourceString, TTopazCallables>)
   private
     procedure NodeFree(var ANode: TSpecializedTopazDictionaryNode); inline;
+  protected
+    function GetElement(const AKey: TTopazSourceString): TTopazCallables; override;
   public
     constructor Create;
   end;
@@ -613,7 +619,7 @@ type
 
   TTopazClassSystem = class(TTopazClass)
   private class var
-    FSingleton: TTopazClassSystem;
+    FClass: TTopazClassSystem;
   private
     {%H-}constructor Create;
   public
@@ -640,6 +646,7 @@ type
       AParams: TTopazObjects; ARefs: array of Boolean);
 
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
+    property Fields: TTopazVariableMap read FFields;
   end;
 
   { TTopazContextGarbageCollector } // for the unassigned values
@@ -764,9 +771,9 @@ type
 
   end;
 
-  { TTopazNativeFunctions }
+  { TTopazNativeElements }
 
-  TTopazNativeFunctions = class sealed
+  TTopazNativeElements = class sealed
   public type
     // SYSTEM CONST //
 
@@ -815,6 +822,8 @@ type
     end;
 
     // OTHER //
+  public
+    class procedure InitSystemFields(AObject: TTopazObject);
   end;
 
   { TTopazParser }
@@ -925,6 +934,8 @@ type
     procedure AddNativeType(const AName: TTopazSourceString;
       const ADefinition: TTopazTypeDefinition);
 
+    property NativeContext: TTopazContext read FNativeContext;
+
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property LocalFormatSettings: TFormatSettings read FLocalFormatSettings write FLocalFormatSettings;
@@ -935,9 +946,22 @@ type
     property OnCustomStdErr: TTopazStdErrProc read FOnCustomStdErr write FOnCustomStdErr;
   end;
 
+  function VisibilityCompatibile(const AWhat, AWhere: TTopazVisibilityLevel): Boolean; inline;
+
 implementation
 
 uses Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls;
+
+function VisibilityCompatibile(const AWhat, AWhere: TTopazVisibilityLevel): Boolean;
+begin
+  Result := Ord(AWhat) >= Ord(AWhere);
+end;
+
+function TopazCtrlBreakHandler(CtrlBreak: Boolean): Boolean;
+begin
+  Result := true;
+  raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_SIGNAL_CTRLBREAK, TOPAZ_SIGNAL_CRTLBREAK);
+end;
 
 { ETopazRuntimeError }
 
@@ -950,6 +974,12 @@ begin
 end;
 
 { TTopazNativeArray }
+
+procedure TTopazNativeArray.Init(const AKind: TTopazObjectKind);
+begin
+  SetLength(Data, 0);
+  DataKind := AKind;
+end;
 
 procedure TTopazNativeArray.Add(const AObject: TTopazObject);
 begin
@@ -1049,9 +1079,15 @@ var
 begin
   if ASize < 0 then exit;
 
-  if ASize < Size then
+  if ASize <= Size then begin
     for i := ASize to Size-1 do
       Data[i].DecRef;
+  end else begin
+    for i := ASize to Size-1 do begin
+      Data[i] := TTopazObject.NilObject;
+      Data[i].IncRef;
+    end;
+  end;
 
   SetLength(Data, ASize);
 end;
@@ -2707,18 +2743,20 @@ end;
 { TTopazVariable }
 
 constructor TTopazVariable.Create(const AName: TTopazSourceString;
-  const AValue: TTopazObject; const AConst: Boolean);
+  const AValue: TTopazObject; const AConst: Boolean;
+  const AVisibility: TTopazVisibilityLevel);
 begin
   inherited Create;
 
   FName := AName;
   FValue := AValue;
   FIsConst := AConst;
+  FVisibility := AVisibility;
 end;
 
 destructor TTopazVariable.Destroy;
 begin
-  if Assigned(FValue) then FValue.Free;
+  if Assigned(FValue) then FValue.DecRef;
 
   inherited Destroy;
 end;
@@ -2755,6 +2793,20 @@ procedure TTopazFunctionListMap.NodeFree(
   var ANode: TSpecializedTopazDictionaryNode);
 begin
   ANode.Element.Value.Free;
+end;
+
+function TTopazFunctionListMap.GetElement(const AKey: TTopazSourceString
+  ): TTopazCallables;
+var
+  pom: TSpecializedTopazDictionaryNode;
+  it: TSpecializedTopazDictionaryIterator;
+begin
+  pom := FindBottom(AKey);
+
+  if not Assigned(pom) then begin
+    it := Insert(AKey, TTopazCallables.Create);
+    Result := it.Current.Element.Value;
+  end else Result := pom.Element.Value;
 end;
 
 constructor TTopazFunctionListMap.Create;
@@ -3053,10 +3105,11 @@ constructor TTopazClassSystem.Create;
 begin
   inherited Create('SYSTEM', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
 
-  PublicFuncs['WRITE'].Add(TTopazNativeFunctions.TFuncWrite.Create);
-  PublicFuncs['WRITELINE'].Add(TTopazNativeFunctions.TFuncWriteLine.Create);
-  PublicFuncs['READ'].Add(TTopazNativeFunctions.TFuncRead.Create);
-  PublicFuncs['READLINE'].Add(TTopazNativeFunctions.TFuncReadLine.Create);
+  PublicFuncs['WRITE'].Add(TTopazNativeElements.TFuncWrite.Create);
+  PublicFuncs['WRITELINE'].Add(TTopazNativeElements.TFuncWriteLine.Create);
+  PublicFuncs['READ'].Add(TTopazNativeElements.TFuncRead.Create);
+  PublicFuncs['READLINE'].Add(TTopazNativeElements.TFuncReadLine.Create);
+
 
 end;
 
@@ -3431,9 +3484,9 @@ begin
   FProc := AProc;
 end;
 
-{ TTopazNativeFunctions.TFuncWrite }
+{ TTopazNativeElements.TFuncWrite }
 
-function TTopazNativeFunctions.TFuncWrite.NativeCall(
+function TTopazNativeElements.TFuncWrite.NativeCall(
   var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
   const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
   ): TTopazObject;
@@ -3446,14 +3499,16 @@ begin
     AInterpreter.Write(AParams[i]);
 end;
 
-constructor TTopazNativeFunctions.TFuncWrite.Create;
+constructor TTopazNativeElements.TFuncWrite.Create;
 begin
   inherited Create('WRITE');
+
+
 end;
 
-{ TTopazNativeFunctions.TFuncWriteLine }
+{ TTopazNativeElements.TFuncWriteLine }
 
-function TTopazNativeFunctions.TFuncWriteLine.NativeCall(
+function TTopazNativeElements.TFuncWriteLine.NativeCall(
   var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
   const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
   ): TTopazObject;
@@ -3466,14 +3521,16 @@ begin
     AInterpreter.Write(AParams[i], i = AParams.Count-1);
 end;
 
-constructor TTopazNativeFunctions.TFuncWriteLine.Create;
+constructor TTopazNativeElements.TFuncWriteLine.Create;
 begin
   inherited Create('WRITELINE');
+
+
 end;
 
-{ TTopazNativeFunctions.TFuncRead }
+{ TTopazNativeElements.TFuncRead }
 
-function TTopazNativeFunctions.TFuncRead.NativeCall(
+function TTopazNativeElements.TFuncRead.NativeCall(
   var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
   const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
   ): TTopazObject;
@@ -3489,16 +3546,16 @@ begin
     AInterpreter.Read(AParams[i]);
 end;
 
-constructor TTopazNativeFunctions.TFuncRead.Create;
+constructor TTopazNativeElements.TFuncRead.Create;
 begin
   inherited Create('READ');
 
   // isvariadic...
 end;
 
-{ TTopazNativeFunctions.TFuncReadLine }
+{ TTopazNativeElements.TFuncReadLine }
 
-function TTopazNativeFunctions.TFuncReadLine.NativeCall(
+function TTopazNativeElements.TFuncReadLine.NativeCall(
   var AInterpreter: TTopazInterpreter; const AParams: TTopazObjects;
   const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
   ): TTopazObject;
@@ -3514,9 +3571,48 @@ begin
     AInterpreter.Read(AParams[i], i = AParams.Count-1);
 end;
 
-constructor TTopazNativeFunctions.TFuncReadLine.Create;
+constructor TTopazNativeElements.TFuncReadLine.Create;
 begin
   inherited Create('READLINE');
+
+
+end;
+
+{ TTopazNativeElements }
+
+class procedure TTopazNativeElements.InitSystemFields(AObject: TTopazObject);
+var
+  i: TTopazInterpreter;
+
+  function GetArgV: TTopazVariable;
+  var
+    arr: TTopazNativeArray;
+    s: AnsiString;
+    id: SizeInt = 1;
+    j: SizeInt;
+  begin
+    arr.Init(okUnicodeString);
+
+    if argc < 2 then
+      arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(''))))
+    else begin
+      s := AnsiString(argv[1]).Trim.DeQuotedString('"').DeQuotedString;
+      if FileExists(s) and (LowerCase(ExtractFileExt(s)) = '.tpz') then begin
+        id := 2;
+        arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(s))));
+      end else arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(''))));
+
+      for j := id to argc-1 do
+        arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(argv[j]))));
+    end;
+
+    Result := TTopazVariable.Create('ARGV', i.CreateObject(TTopazObject.Create(arr), TTopazTypeDefinitions.Defaults['TSTRINGARRAY']), true);
+  end;
+
+begin
+  i := AObject.Interpreter;
+
+  AObject.Data.FInstance.FFields['ARGV'] := GetArgV;
 end;
 
 { TTopazParser }
@@ -4060,8 +4156,14 @@ end;
 { TTopazInterpreter }
 
 procedure TTopazInterpreter.LoadNativeElements;
+var
+  def: TTopazTypeDefinition;
 begin
-  AddNativeConstant('SYSTEM', TTopazObject.Create(TTopazClassInstance.Create(TTopazClassSystem.FSingleton), TTopazTypeDefinitions.Defaults['TOBJECT'])); // trick aka anonymous class
+  // System
+  def := TTopazTypeDefinition.CreateClass('SYSTEM', TTopazClassSystem.Create, true);
+  AddNativeConstant('SYSTEM', CreateObject(TTopazObject.Create(TTopazClassInstance.Create(def.PartClass)), def, true));
+  TTopazNativeElements.InitSystemFields(FNativeContext.Consts['SYSTEM']);
+
 
 end;
 
@@ -4236,17 +4338,18 @@ begin
 end;
 
 initialization
+  SysSetCtrlBreakHandler(@TopazCtrlBreakHandler);
+
   TTopazTypeDefinitions.FDefs := TTopazTypeDefinitions.Create;
   TTopazTypeDefinitions.FDefs.ResetDefaults;
 
   TTopazObject.FNil := TTopazObject.Create;
 
   TTopazTypeDefinitionList.FEmptyList := TTopazTypeDefinitionList.Create;
-  TTopazClassSystem.FSingleton := TTopazClassSystem.Create;
 
 finalization
   TTopazObject.FNil.Free;
-  TTopazClassSystem.FSingleton.Free;
+  TTopazClassSystem.FClass.Free;
   TTopazTypeDefinitions.FDefs.Free;
   TTopazTypeDefinitionList.FEmptyList.Free;
 

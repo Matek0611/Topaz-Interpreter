@@ -73,13 +73,13 @@ type
     TIterator = TSpecializedTopazDictionaryIterator;
   public const
     DefaultLevel = 100;
-  private
+  protected
     FHead, FTail: TSpecializedTopazDictionaryNode;
     FOnNodeFree: TTopazDictionaryNodeFreeProc;
     FSize, FMax: SizeInt;
 
-    function GetElement(const AKey: K): V;
-    procedure SetElement(const AKey: K; AValue: V);
+    function GetElement(const AKey: K): V; virtual;
+    procedure SetElement(const AKey: K; AValue: V); virtual;
     procedure InitMap;
     procedure InitEnds;
     procedure AssignEnds;

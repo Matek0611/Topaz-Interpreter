@@ -12,6 +12,7 @@
         <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
     </CompilerOptions>
+    <Version Major="1"/>
     <Files Count="9">
       <Item1>
         <Filename Value="..\Modules\topaz.sourceutils.pas"/>
