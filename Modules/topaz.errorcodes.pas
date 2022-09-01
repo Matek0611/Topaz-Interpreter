@@ -9,7 +9,7 @@ uses
 
 const
   TOPAZ_GENERAL = 0;
-  TOPAZ_SIGNAL_CRTLBREAK = 10;
+  TOPAZ_SIGNAL_CTRLC = 10;
 
   TOPAZ_SOURCE_GENERAL = 100;
   TOPAZ_SOURCE_ILLEGAL_CHAR = TOPAZ_SOURCE_GENERAL + 1;
@@ -30,7 +30,7 @@ const
   TOPAZ_RUNTIME_VARIABLE_EXPECTED = TOPAZ_RUNTIME_GENERAL + 6;
 
 var
-  TOPAZ_RS_SIGNAL_CTRLBREAK: WideString = 'Keyboard interrupt.';
+  TOPAZ_RS_SIGNAL_CTRLC: WideString = 'Keyboard interrupt.';
 
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR: WideString = 'Illegal character "%s".';
   TOPAZ_RS_SOURCE_EXPECTED: WideString = '"%s" expected but "%s" found.';

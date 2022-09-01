@@ -7,11 +7,12 @@ uses
   {$IFDEF UNIX}{$IFDEF UseCThreads}
   cthreads,
   {$ENDIF}{$ENDIF}
-  Classes, sysutils, Topaz.SourceUtils, Topaz.Interpreter;
+  Crt, Classes, sysutils, Topaz.SourceUtils, Topaz.Interpreter;
 
 var
   Interpreter: TTopazInterpreter;
   UserCode, UserInput: TTopazSourceString;
+  IsInteractive: Boolean = false;
 
 {$R *.res}
 
@@ -27,45 +28,65 @@ begin
 end;
 
 begin
+  CheckBreak := true;
 
-  Interpreter := TTopazInterpreter.Create;
   try
-    UserInput := Interpreter.NativeContext.Consts['SYSTEM'].Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
+    Interpreter := TTopazInterpreter.Create;
+    try
+      UserInput := Interpreter.NativeContext.Consts['SYSTEM'].Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
 
-    if FileExists(UserInput) then begin // normal mode
-      with TStringList.Create do try
-        LoadFromFile(String(UserInput));
-        UserCode := TTopazSourceString(Text);
-      finally
-        Free;
-      end;
+      if FileExists(UserInput) then begin // normal mode
+        with TStringList.Create do try
+          LoadFromFile(String(UserInput));
+          UserCode := TTopazSourceString(Text);
+        finally
+          Free;
+        end;
 
-      Interpreter.Run(UserInput, UserCode);
-    end else begin // interactive mode
-      Interpreter.Run('<stdio>', 'System.WriteLine(System.Version + ''\n'');');
-      EOF;
+        Interpreter.Run(UserInput, UserCode);
+      end else begin // interactive mode
+        IsInteractive := true;
+        Interpreter.Run('<stdio>', 'System.WriteLine(System.Version + System.Ln);');
 
-      while not EOF do begin
-        try
-          Write(':: ');
-          ReadLn(UserInput);
-          UserInput := Trim(UserInput);
-          UserCode := UserInput;
-
-          while (UserInput <> '') and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}']) do begin
-            Write('...  ');
+        while True do begin
+          try
+            TextColor(Green);
+            Write('>>> ');
+            TextColor(LightGray);
             ReadLn(UserInput);
             UserInput := Trim(UserInput);
-            UserCode += LineEnding + UserInput;
+            UserCode := UserInput;
+
+            while (UserInput <> '') and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}', 'then', 'do']) do begin
+              TextColor(LightGreen);
+              Write('...   ');
+              TextColor(LightGray);
+              ReadLn(UserInput);
+              UserInput := Trim(UserInput);
+              UserCode += LineEnding + UserInput;
+            end;
+          except
+            on e: exception do begin
+              TextColor(Red);
+              Interpreter.ReportError(e.Message, false);
+              TextColor(LightGray);
+            end;
           end;
-        except
-          on e: exception do
-            Interpreter.ReportError(e.Message);
         end;
       end;
+    finally
+      FreeAndNil(Interpreter);
     end;
-  finally
-    Interpreter.Free;
+  except
+    on e: exception do begin
+      if Assigned(Interpreter) and IsInteractive then begin
+        TextColor(Red);
+        Interpreter.ReportError(e.Message, false);
+        FreeAndNil(Interpreter);
+        TextColor(LightGray);
+      end else
+        WriteLn(StdErr, e.Message);
+    end;
   end;
 
 end.

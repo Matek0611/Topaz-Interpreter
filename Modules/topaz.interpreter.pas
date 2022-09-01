@@ -735,14 +735,14 @@ type
     function ParamsRefs: TTopazBoolList; override;
     function ReturnType: TTopazTypeDefinition; override;
 
-    function IsGeneric: Boolean; inline;
-    function IsAsync: Boolean; inline;
-    function IsVarArgs: Boolean; inline;
-    function IsStatic: Boolean; inline;
-    function IsAbstract: Boolean; inline;
-    function IsExternal: Boolean; inline;
-    function IsOperator: Boolean; inline;
-    function IsProcedure: Boolean; inline;
+    function IsGeneric: Boolean; virtual;
+    function IsAsync: Boolean; virtual;
+    function IsVarArgs: Boolean; virtual;
+    function IsStatic: Boolean; virtual;
+    function IsAbstract: Boolean; virtual;
+    function IsExternal: Boolean; virtual;
+    function IsOperator: Boolean; virtual;
+    function IsProcedure: Boolean; virtual;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
       override;
@@ -755,6 +755,10 @@ type
     const AParams: TTopazObjects; const ARefs: array of Boolean;
     const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 
+  TTopazNativeFunctionDirective = (fdGeneric, fdAsync, fdVarArgs, fdStatic,
+    fdAbstract, fdExternal, fdOperator, fdProcedure);
+  TTopazNativeFunctionDirectives = set of TTopazNativeFunctionDirective;
+
   { TTopazNativeFunction }
 
   TTopazNativeFunction = class(TTopazFunction)
@@ -762,6 +766,8 @@ type
     FProc: TTopazNativeFunctionProc;
     FName: TTopazSourceString;
   protected
+    FDirectives: TTopazNativeFunctionDirectives;
+
     function NativeCall(var AInterpreter: TTopazInterpreter;
       const AParams: TTopazObjects; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual;
@@ -769,6 +775,14 @@ type
     constructor Create(const AName: TTopazSourceString;
       const AProc: TTopazNativeFunctionProc = nil);
 
+    function IsGeneric: Boolean; override;
+    function IsAsync: Boolean; override;
+    function IsVarArgs: Boolean; override;
+    function IsStatic: Boolean; override;
+    function IsAbstract: Boolean; override;
+    function IsExternal: Boolean; override;
+    function IsOperator: Boolean; override;
+    function IsProcedure: Boolean; override;
   end;
 
   { TTopazNativeElements }
@@ -905,15 +919,23 @@ type
     FNativeContext, FGlobalContext, FContext: TTopazContext;
   protected
     procedure LoadNativeElements;
-
-
+  public const
+    TOPAZ_MAJOR = 1;
+    TOPAZ_MINOR = 0;
+    TOPAZ_RELEASE = 0;
+    TOPAZ_FULL_VERSION = (TOPAZ_MAJOR * 100 + TOPAZ_MINOR) * 100 + TOPAZ_RELEASE;
+    TOPAZ_BUILD_DATE = {$I %DATE%};
+    TOPAZ_BUILD_TIME = {$I %TIME%};
+    TOPAZ_TARGET_OS = {$I %FPCTargetOS%};
+    TOPAZ_TARGET_CPU = {$I %FPCTargetCPU%};
+    TOPAZ_AUTHORS = 'Marcin Stefanowicz';
   public
     constructor Create;
     destructor Destroy; override;
 
     procedure Run(const AFileName, ACode: TTopazSourceString);
 
-    procedure ReportError(const AMsg: UnicodeString);
+    procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = true);
     procedure Write(const AObject: TTopazObject; const ALn: Boolean = false);
     procedure Read(const AObject: TTopazObject; const ALn: Boolean = false);
 
@@ -957,10 +979,18 @@ begin
   Result := Ord(AWhat) >= Ord(AWhere);
 end;
 
-function TopazCtrlBreakHandler(CtrlBreak: Boolean): Boolean;
+var
+  PreviousCtrlBreakHandler: TCtrlBreakHandler = nil;
+
+function TopazCtrlBreakHandler(ctrlBreak: boolean): boolean;
 begin
-  Result := true;
-  raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_SIGNAL_CTRLBREAK, TOPAZ_SIGNAL_CRTLBREAK);
+  if not ctrlBreak then
+    WriteLn(StdErr, TOPAZ_RS_SIGNAL_CTRLC);
+
+  if Assigned(PreviousCtrlBreakHandler) then
+    PreviousCtrlBreakHandler(ctrlBreak);
+
+  Result := false;
 end;
 
 { ETopazRuntimeError }
@@ -2325,7 +2355,7 @@ begin
   try
     it.Add(AElement);
 
-    {$IF FPC_FULLVERSION >= 302000}
+    {$IF FPC_FULLVERSION >= 30200}
     it.Sort(@ItemsCompare);
     {$ELSE}
     it.Sort(elements.TTopazListCompareGlobal(@ItemsCompare));
@@ -3373,7 +3403,7 @@ end;
 
 destructor TTopazFunction.Destroy;
 begin
-  FDeclaration.Free; // ???
+  //FDeclaration.Free; // ???
 
   inherited Destroy;
 end;
@@ -3482,6 +3512,47 @@ begin
 
   FName := AName;
   FProc := AProc;
+  FDirectives := [];
+end;
+
+function TTopazNativeFunction.IsGeneric: Boolean;
+begin
+  Result := fdGeneric in FDirectives;
+end;
+
+function TTopazNativeFunction.IsAsync: Boolean;
+begin
+  Result := fdAsync in FDirectives;
+end;
+
+function TTopazNativeFunction.IsVarArgs: Boolean;
+begin
+  Result := fdVarArgs in FDirectives;
+end;
+
+function TTopazNativeFunction.IsStatic: Boolean;
+begin
+  Result := fdStatic in FDirectives;
+end;
+
+function TTopazNativeFunction.IsAbstract: Boolean;
+begin
+  Result := fdAbstract in FDirectives;
+end;
+
+function TTopazNativeFunction.IsExternal: Boolean;
+begin
+  Result := fdExternal in FDirectives;
+end;
+
+function TTopazNativeFunction.IsOperator: Boolean;
+begin
+  Result := fdOperator in FDirectives;
+end;
+
+function TTopazNativeFunction.IsProcedure: Boolean;
+begin
+  Result := fdOperator in FDirectives;
 end;
 
 { TTopazNativeElements.TFuncWrite }
@@ -3503,7 +3574,7 @@ constructor TTopazNativeElements.TFuncWrite.Create;
 begin
   inherited Create('WRITE');
 
-
+  FDirectives := [fdProcedure, fdVarArgs];
 end;
 
 { TTopazNativeElements.TFuncWriteLine }
@@ -3525,7 +3596,7 @@ constructor TTopazNativeElements.TFuncWriteLine.Create;
 begin
   inherited Create('WRITELINE');
 
-
+  FDirectives := [fdProcedure, fdVarArgs];
 end;
 
 { TTopazNativeElements.TFuncRead }
@@ -3550,7 +3621,7 @@ constructor TTopazNativeElements.TFuncRead.Create;
 begin
   inherited Create('READ');
 
-  // isvariadic...
+  FDirectives := [fdProcedure, fdVarArgs];
 end;
 
 { TTopazNativeElements.TFuncReadLine }
@@ -3575,7 +3646,7 @@ constructor TTopazNativeElements.TFuncReadLine.Create;
 begin
   inherited Create('READLINE');
 
-
+  FDirectives := [fdProcedure, fdVarArgs];
 end;
 
 { TTopazNativeElements }
@@ -3613,6 +3684,17 @@ begin
   i := AObject.Interpreter;
 
   AObject.Data.FInstance.FFields['ARGV'] := GetArgV;
+  AObject.Data.FInstance.FFields['LN'] := TTopazVariable.Create('LN', i.CreateObject(TTopazObject.Create(AnsiString(LineEnding)), TTopazTypeDefinitions.Defaults['STRING']), true);
+  AObject.Data.FInstance.FFields['VERSION'] := TTopazVariable.Create('VERSION', i.CreateObject(TTopazObject.Create(UnicodeFormat('Topaz %2d.%2d.%2d / %s %s (%s/%s) [© %s]', [i.TOPAZ_MAJOR, i.TOPAZ_MINOR, i.TOPAZ_RELEASE, i.TOPAZ_BUILD_DATE, i.TOPAZ_BUILD_TIME, i.TOPAZ_TARGET_OS, i.TOPAZ_TARGET_CPU, i.TOPAZ_AUTHORS])), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
+  AObject.Data.FInstance.FFields['VERSION_INFO'] := TTopazVariable.Create('VERSION_INFO', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_FULL_VERSION)), TTopazTypeDefinitions.Defaults['LONGWORD']), true);
+  AObject.Data.FInstance.FFields['VERSION_INFO_MAJOR'] := TTopazVariable.Create('VERSION_INFO_MAJOR', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_MAJOR)), TTopazTypeDefinitions.Defaults['WORD']), true);
+  AObject.Data.FInstance.FFields['VERSION_INFO_MINOR'] := TTopazVariable.Create('VERSION_INFO_MINOR', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_MINOR)), TTopazTypeDefinitions.Defaults['WORD']), true);
+  AObject.Data.FInstance.FFields['VERSION_INFO_RELEASE'] := TTopazVariable.Create('VERSION_INFO_RELEASE', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_RELEASE)), TTopazTypeDefinitions.Defaults['WORD']), true);
+  AObject.Data.FInstance.FFields['VERSION_BUILD_DATE'] := TTopazVariable.Create('VERSION_BUILD_DATE', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_BUILD_DATE)), TTopazTypeDefinitions.Defaults['STRING']), true);
+  AObject.Data.FInstance.FFields['VERSION_BUILD_TIME'] := TTopazVariable.Create('VERSION_BUILD_TIME', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_BUILD_TIME)), TTopazTypeDefinitions.Defaults['STRING']), true);
+  AObject.Data.FInstance.FFields['VERSION_TARGET_OS'] := TTopazVariable.Create('VERSION_TARGET_OS', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_TARGET_OS)), TTopazTypeDefinitions.Defaults['STRING']), true);
+  AObject.Data.FInstance.FFields['VERSION_TARGET_CPU'] := TTopazVariable.Create('VERSION_TARGET_CPU', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_TARGET_CPU)), TTopazTypeDefinitions.Defaults['STRING']), true);
+  AObject.Data.FInstance.FFields['VERSION_AUTHORS'] := TTopazVariable.Create('VERSION_AUTHORS', i.CreateObject(TTopazObject.Create(UnicodeString(i.TOPAZ_AUTHORS)), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
 end;
 
 { TTopazParser }
@@ -4207,7 +4289,8 @@ begin
 
 end;
 
-procedure TTopazInterpreter.ReportError(const AMsg: UnicodeString);
+procedure TTopazInterpreter.ReportError(const AMsg: UnicodeString;
+  const AToStdErr: Boolean);
 begin
   if Length(AMsg) < 1 then exit;
 
@@ -4215,8 +4298,10 @@ begin
   try
     if Assigned(FOnCustomStdErr) then
       FOnCustomStdErr(AMsg, true)
+    else if AToStdErr then
+      System.WriteLn(StdErr, AMsg)
     else
-      System.WriteLn(StdErr, AMsg);
+      System.WriteLn(AMsg);
   finally
     FCS.Leave;
   end;
@@ -4338,7 +4423,7 @@ begin
 end;
 
 initialization
-  SysSetCtrlBreakHandler(@TopazCtrlBreakHandler);
+  PreviousCtrlBreakHandler := SysSetCtrlBreakHandler(@TopazCtrlBreakHandler);
 
   TTopazTypeDefinitions.FDefs := TTopazTypeDefinitions.Create;
   TTopazTypeDefinitions.FDefs.ResetDefaults;
