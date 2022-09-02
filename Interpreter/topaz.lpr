@@ -7,14 +7,32 @@ uses
   {$IFDEF UNIX}{$IFDEF UseCThreads}
   cthreads,
   {$ENDIF}{$ENDIF}
-  Crt, Classes, sysutils, Topaz.SourceUtils, Topaz.Interpreter, Topaz.ErrorCodes;
-
-var
-  Interpreter: TTopazInterpreter;
-  UserCode, UserInput: TTopazSourceString;
-  IsInteractive: Boolean = false;
+  {$IFDEF WINDOWS}
+  Windows,
+  {$ENDIF}
+  Classes, SysUtils, CustApp, Math,
+  Topaz.SourceUtils, Topaz.Interpreter, Topaz.ErrorCodes;
 
 {$R *.res}
+
+type
+
+  { TTopazApplication }
+
+  TTopazApplication = class(TCustomApplication)
+  protected
+    Interpreter: TTopazInterpreter;
+    UserCode, UserInput: TTopazSourceString;
+    NestedCount: SizeInt;
+
+    procedure DoRun; override;
+  public
+    constructor Create(TheOwner: TComponent); override;
+    destructor Destroy; override;
+
+    procedure HandleException(Sender: TObject); override;
+    procedure ShowException(E: Exception); override;
+  end;
 
 function UnicodeEnds(const AText: UnicodeString; const AEndings: array of UnicodeString): Boolean;
 var
@@ -27,61 +45,106 @@ begin
   end;
 end;
 
+{ TTopazApplication }
+
+procedure TTopazApplication.DoRun;
+var
+  i: SizeInt;
 begin
-  CheckBreak := true;
+  UserInput := Interpreter.NativeContext.Consts['SYSTEM'].Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
 
-  try
-    Interpreter := TTopazInterpreter.Create;
-    try
-      UserInput := Interpreter.NativeContext.Consts['SYSTEM'].Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
-
-      if FileExists(UserInput) then begin // normal mode
-        with TStringList.Create do try
-          LoadFromFile(String(UserInput));
-          UserCode := TTopazSourceString(Text);
-        finally
-          Free;
-        end;
-
-        Interpreter.Run(UserInput, UserCode);
-      end else begin // interactive mode
-        IsInteractive := true;
-        Interpreter.OutputExprStmt := true;
-        //Interpreter.Run('<stdio>', 'System.WriteLine(System.Version + System.Ln);');
-
-        while true do begin
-          TextColor(Green);
-          Write('>>> ');
-          TextColor(LightGray);
-          ReadLn(UserInput);
-          UserInput := Trim(UserInput);
-          UserCode := UserInput;
-
-          while (UserInput <> '') and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}', 'then', 'do']) do begin
-            TextColor(LightGreen);
-            Write('...   ');
-            TextColor(LightGray);
-            ReadLn(UserInput);
-            UserInput := Trim(UserInput);
-            UserCode += LineEnding + UserInput;
-          end;
-
-          Interpreter.Run('<stdio>', UserCode);
-        end;
-      end;
+  if FileExists(UserInput) then begin // normal mode
+    with TStringList.Create do try
+      LoadFromFile(String(UserInput));
+      UserCode := TTopazSourceString(Text);
     finally
-      FreeAndNil(Interpreter);
+      Free;
     end;
-  except
-    on e: exception do begin
-      TextColor(Red);
-      if e is ETopazSourceError then
-        WriteLn(ETopazSourceError(e).ToString)
-      else
-        WriteLn(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
-      TextColor(LightGray);
+
+    Interpreter.Run(UserInput, UserCode);
+  end else begin // interactive mode
+    Interpreter.OutputExprStmt := true;
+    //Interpreter.Run('<stdio>', 'System.WriteLine(System.Version + System.Ln);');
+
+    while true do begin
+      Write('>>> ');
+      ReadLn(UserInput);
+      UserInput := Trim(UserInput);
+      UserCode := UserInput;
+      NestedCount := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['begin']), 1, 0);
+
+      while (UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}']) do begin
+        Write('... ');
+        for i := 0 to NestedCount-1 do
+          Write('  ');
+        ReadLn(UserInput);
+
+        UserInput := Trim(UserInput);
+        UserCode += LineEnding + UserInput;
+
+        if UnicodeEnds(LowerCase(UserInput), ['end', 'end;']) then
+          Dec(NestedCount)
+        else if UnicodeEnds(LowerCase(UserInput), ['begin']) then
+          Inc(NestedCount);
+      end;
+
+      Interpreter.Run('<stdio>', UserCode);
     end;
   end;
+end;
+
+constructor TTopazApplication.Create(TheOwner: TComponent);
+begin
+  inherited Create(TheOwner);
+
+  StopOnException := false;
+  Interpreter := TTopazInterpreter.Create;
+end;
+
+destructor TTopazApplication.Destroy;
+begin
+  Interpreter.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazApplication.HandleException(Sender: TObject);
+var
+  Buf: ShortString;
+begin
+  if not (ExceptObject is Exception) then begin
+    SetLength(Buf, ExceptionErrorMessage(ExceptObject, ExceptAddr, @Buf[1], 255));
+    WriteLn(StdErr, WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [ExceptObject.ClassName, Buf]));
+  end else
+    inherited HandleException(Sender);
+end;
+
+procedure TTopazApplication.ShowException(E: Exception);
+begin
+  if E is ETopazSourceError then
+    WriteLn(StdErr, ETopazSourceError(E).ToString)
+  else
+    WriteLn(StdErr, WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [E.ClassName, E.ToString]));
+end;
+
+var
+  Application: TTopazApplication;
+
+begin
+
+  {$IFDEF WINDOWS}
+  //Unicode Support for Windows Console
+  SetConsoleOutputCP(DefaultSystemCodePage);
+  SetTextCodePage(Output, DefaultSystemCodePage);
+  SetTextCodePage(ErrOutput, DefaultSystemCodePage);
+  // App Title
+  SetConsoleTitle(PChar('Topaz ' + '%d.%d.%d'.Format([TTopazInterpreter.TOPAZ_MAJOR, TTopazInterpreter.TOPAZ_MINOR, TTopazInterpreter.TOPAZ_RELEASE])));
+  {$ENDIF}
+
+  Application := TTopazApplication.Create(nil);
+  Application.Title := 'Topaz';
+  Application.Run;
+  Application.Free;
 
 end.
 

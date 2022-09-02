@@ -48,7 +48,7 @@
       </Item8>
       <Item9>
         <Filename Value="..\Modules\topaz.externalcalls.pas"/>
-        <UnitName Value="topaz.externalcalls"/>
+        <UnitName Value="Topaz.ExternalCalls"/>
       </Item9>
     </Files>
     <RequiredPkgs Count="2">

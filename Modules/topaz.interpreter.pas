@@ -947,7 +947,7 @@ type
 
     procedure Run(const AFileName, ACode: TTopazSourceString);
 
-    procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = false);
+    procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = true);
     procedure Write(const AObject: TTopazObject; const ALn: Boolean = false);
     procedure Read(const AObject: TTopazObject; const ALn: Boolean = false);
 
@@ -3712,7 +3712,7 @@ begin
 
   AObject.Data.FInstance.FFields['ARGV'] := GetArgV;
   AObject.Data.FInstance.FFields['LN'] := TTopazVariable.Create('LN', i.CreateObject(TTopazObject.Create(AnsiString(LineEnding)), TTopazTypeDefinitions.Defaults['STRING']), true);
-  AObject.Data.FInstance.FFields['VERSION'] := TTopazVariable.Create('VERSION', i.CreateObject(TTopazObject.Create(UnicodeFormat('Topaz %2d.%2d.%2d / %s %s (%s/%s) [© %s]', [i.TOPAZ_MAJOR, i.TOPAZ_MINOR, i.TOPAZ_RELEASE, i.TOPAZ_BUILD_DATE, i.TOPAZ_BUILD_TIME, i.TOPAZ_TARGET_OS, i.TOPAZ_TARGET_CPU, i.TOPAZ_AUTHORS])), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
+  AObject.Data.FInstance.FFields['VERSION'] := TTopazVariable.Create('VERSION', i.CreateObject(TTopazObject.Create(UnicodeFormat('Topaz %2d.%2d.%2d (%s, %s)'+LineEnding+'[%s / %s]'+LineEnding+' © %s', [i.TOPAZ_MAJOR, i.TOPAZ_MINOR, i.TOPAZ_RELEASE, i.TOPAZ_BUILD_DATE, i.TOPAZ_BUILD_TIME, i.TOPAZ_TARGET_OS, i.TOPAZ_TARGET_CPU, i.TOPAZ_AUTHORS])), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
   AObject.Data.FInstance.FFields['VERSION_INFO'] := TTopazVariable.Create('VERSION_INFO', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_FULL_VERSION)), TTopazTypeDefinitions.Defaults['LONGWORD']), true);
   AObject.Data.FInstance.FFields['VERSION_INFO_MAJOR'] := TTopazVariable.Create('VERSION_INFO_MAJOR', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_MAJOR)), TTopazTypeDefinitions.Defaults['WORD']), true);
   AObject.Data.FInstance.FFields['VERSION_INFO_MINOR'] := TTopazVariable.Create('VERSION_INFO_MINOR', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_MINOR)), TTopazTypeDefinitions.Defaults['WORD']), true);
@@ -4270,8 +4270,11 @@ begin
 
   while not Check(stkEOF) do begin
     s := StmtDeclaration;
+
     if Assigned(s) then
-      AStatements.Add(s);
+      AStatements.Add(s)
+    else
+      break; // stop on exception
   end;
 end;
 
@@ -4423,7 +4426,7 @@ begin
   else if AToStdErr then
     System.WriteLn(StdErr, AMsg)
   else
-    System.WriteLn(AMsg);
+    System.WriteLn(StdOut, AMsg);
 end;
 
 procedure TTopazInterpreter.Write(const AObject: TTopazObject;

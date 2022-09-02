@@ -166,10 +166,16 @@ begin
 end;
 
 procedure TTopazSourceLexer.SkipMultiComment;
+var
+  sp: TTopazSourcePosition;
 begin
+  sp := FPosition;
   Next;
 
   while not (FCurrent in [#0, '}']) do Next;
+
+  if FCurrent <> '}' then
+    raise ETopazSourceExpectedChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]));
 
   Next;
 end;
