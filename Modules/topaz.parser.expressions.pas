@@ -58,7 +58,7 @@ type
 
     function AsString: TTopazSourceString; override;
 
-    property ObjectPtr: Pointer read FObjectPtr;
+    property ObjectPtr: Pointer read FObjectPtr write FObjectPtr;
     property Identifier: TTopazSourceToken read FIdentifier;
   end;
 

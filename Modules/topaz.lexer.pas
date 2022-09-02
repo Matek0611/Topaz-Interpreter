@@ -117,7 +117,12 @@ begin
 
   FTokens := TTopazSourceTokenList.Create();
 
-  Load('', '');
+  FFileName := '';
+  FCode := '';
+  FCurrent := #0;
+  FPosition := TTopazSourcePosition.Create('', '');
+  SetLength(FNextTokens, 0);
+  FNextTokenPos := 0;
 end;
 
 destructor TTopazSourceLexer.Destroy;
@@ -588,7 +593,7 @@ end;
 
 function TTopazSourceLexer.TokensAvailable: Boolean;
 begin
-  Result := FCurrent <> #0;
+  Result := (FCurrent <> #0);
 end;
 
 end.

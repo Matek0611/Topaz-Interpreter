@@ -402,7 +402,7 @@ type
     function ParamsCount: SizeInt;
     function RequiredParamsCount: SizeInt;
     function ParamsTypes: TTopazTypeDefinitionList;
-    function ParamsRefs: TTopazBoolList;
+    function ParamsRefs: TBooleanArray;
     function ReturnType: TTopazTypeDefinition;
     function IsCompatibile(const ACallable: TTopazCallable): Boolean; overload;
     function IsCompatibile(const AParams: TTopazTypeDefinitionList;
@@ -432,7 +432,7 @@ type
     function ParamsCount: SizeInt; virtual; abstract;
     function RequiredParamsCount: SizeInt; virtual; abstract;
     function ParamsTypes: TTopazTypeDefinitionList; virtual; abstract;
-    function ParamsRefs: TTopazBoolList; virtual; abstract;
+    function ParamsRefs: TBooleanArray; virtual; abstract;
     function ReturnType: TTopazTypeDefinition; virtual; abstract;
     function IsCompatibile(const ACallable: TTopazCallable): Boolean; overload; virtual;
     function IsCompatibile(const AParams: TTopazTypeDefinitionList;
@@ -552,7 +552,7 @@ type
     function ParamsCount: SizeInt; override;
     function RequiredParamsCount: SizeInt; override;
     function ParamsTypes: TTopazTypeDefinitionList; override;
-    function ParamsRefs: TTopazBoolList; override;
+    function ParamsRefs: TBooleanArray; override;
     function ReturnType: TTopazTypeDefinition; override;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
@@ -732,7 +732,7 @@ type
     function ParamsCount: SizeInt; override;
     function RequiredParamsCount: SizeInt; override;
     function ParamsTypes: TTopazTypeDefinitionList; override;
-    function ParamsRefs: TTopazBoolList; override;
+    function ParamsRefs: TBooleanArray; override;
     function ReturnType: TTopazTypeDefinition; override;
 
     function IsGeneric: Boolean; virtual;
@@ -783,6 +783,10 @@ type
     function IsExternal: Boolean; override;
     function IsOperator: Boolean; override;
     function IsProcedure: Boolean; override;
+
+    function Invoke(var AInterpreter: TTopazInterpreter;
+      const AParams: TTopazObjects; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
   end;
 
   { TTopazNativeElements }
@@ -901,13 +905,13 @@ type
   end;
 
   TTopazStdOutProc = procedure(const AData: UnicodeString; const ALn: Boolean);
-  TTopazStdErrProc = type TTopazStdOutProc;
+  TTopazStdErrProc = TTopazStdOutProc;
   TTopazStdInProc = procedure(constref AData: Pointer; const AKind: TTopazObjectKind;
     const ALn: Boolean);
 
   { TTopazInterpreter }
 
-  TTopazInterpreter = class(TInterfacedObject, ITopazStatementVisitor, ITopazExpressionVisitor)
+  TTopazInterpreter = class(TTopazVisitor)
   private
     FLocalFormatSettings: TFormatSettings;
     FOnCustomStdErr: TTopazStdErrProc;
@@ -919,6 +923,14 @@ type
     FNativeContext, FGlobalContext, FContext: TTopazContext;
   protected
     procedure LoadNativeElements;
+
+    procedure Execute(AStmt: TTopazStatement);
+    function Execute(AExpr: TTopazExpression): TTopazObject;
+
+    procedure VisitStmtExpression(AStmt: TTopazStatement);
+
+    function VisitExprVarConst(AExpr: TTopazExpression): TTopazObject;
+    function VisitExprLiteral(AExpr: TTopazExpression): TTopazObject;
   public const
     TOPAZ_MAJOR = 1;
     TOPAZ_MINOR = 0;
@@ -928,14 +940,14 @@ type
     TOPAZ_BUILD_TIME = {$I %TIME%};
     TOPAZ_TARGET_OS = {$I %FPCTargetOS%};
     TOPAZ_TARGET_CPU = {$I %FPCTargetCPU%};
-    TOPAZ_AUTHORS = 'Marcin Stefanowicz';
+    TOPAZ_AUTHORS = 'Marcin Stefanowicz, Aleksandra Łukasik';
   public
     constructor Create;
     destructor Destroy; override;
 
     procedure Run(const AFileName, ACode: TTopazSourceString);
 
-    procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = true);
+    procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = false);
     procedure Write(const AObject: TTopazObject; const ALn: Boolean = false);
     procedure Read(const AObject: TTopazObject; const ALn: Boolean = false);
 
@@ -944,8 +956,8 @@ type
       const ATypeDef: TTopazTypeDefinition;
       const ACustomType: Boolean = False): TTopazObject; overload;
 
-    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind); overload;
-    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind): Pointer; overload;
+    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind); override; overload;
+    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind): Pointer; override; overload;
 
     procedure AddNativeVariable(const AName: TTopazSourceString;
       const AVariable: TTopazObject);
@@ -1302,6 +1314,7 @@ begin
     okInstance: Result.FInstance := FInstance.Clone;
     okCallable: Result.FCallable := FCallable.Clone;
     okArray: Result.FArray.AddRefs;
+    okPointer: ;
     //...
   end;
 end;
@@ -2911,28 +2924,27 @@ end;
 
 function TTopazClass.ParamsCount: SizeInt;
 begin
-  Result := 1;
+  Result := 0;
 end;
 
 function TTopazClass.RequiredParamsCount: SizeInt;
 begin
-  Result := 1;
+  Result := 0;
 end;
 
 function TTopazClass.ParamsTypes: TTopazTypeDefinitionList;
 begin
-  //SetLength(Result, 1);
-  //Result[0] := 'AUTO';
+  Result := TTopazTypeDefinitionList.EmptyList;
 end;
 
-function TTopazClass.ParamsRefs: TTopazBoolList;
+function TTopazClass.ParamsRefs: TBooleanArray;
 begin
-
+  SetLength(Result, 0);
 end;
 
 function TTopazClass.ReturnType: TTopazTypeDefinition;
 begin
-
+  Result := TTopazTypeDefinitions.Defaults['TCLASS'];
 end;
 
 function TTopazClass.BindSelf(const AInstance: TTopazClassInstance
@@ -2945,7 +2957,8 @@ function TTopazClass.Invoke(var AInterpreter: TTopazInterpreter;
   const AParams: TTopazObjects; const ARefs: array of Boolean;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 begin
-  Result := nil; // cast => clone? nope
+  Result := nil;
+  raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL);
 end;
 
 function TTopazClass.FindProperty(const AName: TTopazSourceString
@@ -3433,7 +3446,7 @@ begin
 
 end;
 
-function TTopazFunction.ParamsRefs: TTopazBoolList;
+function TTopazFunction.ParamsRefs: TBooleanArray;
 begin
 
 end;
@@ -3445,37 +3458,37 @@ end;
 
 function TTopazFunction.IsGeneric: Boolean;
 begin
-  //Result := TTopazFuncDeclStatement();
+  Result := TTopazFuncDeclStatement(FDeclaration).IsGeneric;
 end;
 
 function TTopazFunction.IsAsync: Boolean;
 begin
-
+  Result := TTopazFuncDeclStatement(FDeclaration).IsAsync;
 end;
 
 function TTopazFunction.IsVarArgs: Boolean;
 begin
-
+  Result := TTopazFuncDeclStatement(FDeclaration).IsVarArgs;
 end;
 
 function TTopazFunction.IsStatic: Boolean;
 begin
-
+  Result := TTopazFuncDeclStatement(FDeclaration).IsStatic;
 end;
 
 function TTopazFunction.IsAbstract: Boolean;
 begin
-
+  Result := TTopazFuncDeclStatement(FDeclaration).IsAbstract;
 end;
 
 function TTopazFunction.IsExternal: Boolean;
 begin
-
+  Result := TTopazFuncDeclStatement(FDeclaration).IsExternal;
 end;
 
 function TTopazFunction.IsOperator: Boolean;
 begin
-
+  //Result := TTopazFuncDeclStatement(FDeclaration).;
 end;
 
 function TTopazFunction.IsProcedure: Boolean;
@@ -3553,6 +3566,20 @@ end;
 function TTopazNativeFunction.IsProcedure: Boolean;
 begin
   Result := fdOperator in FDirectives;
+end;
+
+function TTopazNativeFunction.Invoke(var AInterpreter: TTopazInterpreter;
+  const AParams: TTopazObjects; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
+begin
+  Result := nil;
+
+  if IsAbstract then
+    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED)
+  else if Assigned(FProc) then
+    Result := FProc(AInterpreter, AParams, ARefs, AGenerics)
+  else
+    Result := NativeCall(AInterpreter, AParams, ARefs, AGenerics);
 end;
 
 { TTopazNativeElements.TFuncWrite }
@@ -3701,7 +3728,7 @@ end;
 
 procedure TTopazParser.Next;
 begin
-  if not FLexer.TokensAvailable then exit;
+  //if not FLexer.TokensAvailable then exit;
 
   FPrevious := FCurrent;
   FCurrent := FLexer.NextToken;
@@ -3709,7 +3736,7 @@ end;
 
 procedure TTopazParser.Skip;
 begin
-  while not Check(stkEOF) do begin
+  while not Match([stkEOF, stkNone], false) do begin
     Next;
 
     if Match([stkSemicolon]) or Match([stkVar, stkConst, stkType, stkExit,
@@ -3738,7 +3765,7 @@ end;
 procedure TTopazParser.Expect(const AKind: TTopazSourceTokenKind);
 begin
   if not Check(AKind) then
-    raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [TTopazSourceString(AKind), TTopazSourceString(FCurrent)]), TOPAZ_SOURCE_EXPECTED);
+    raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [TTopazSourceString(AKind), TTopazSourceString(FCurrent.Kind)]), TOPAZ_SOURCE_EXPECTED);
 
   Next;
 end;
@@ -3759,6 +3786,7 @@ begin
 
   try
     case FCurrent.Kind of
+      stkSemicolon: Next; // ignore extra semicolons
       stkVar: begin
         Next;
         Result := StmtVarConst();
@@ -3772,15 +3800,20 @@ begin
         Result := StmtProperty;
       end;
 
+      stkNone: FCurrent.Kind := stkEOF;
       else Result := StmtExpression;
     end;
   except
     on e: Exception do begin
-      FInterpreter.ReportError(e.ToString);
+      if e is ETopazSourceError then
+        FInterpreter.ReportError(ETopazSourceError(e).ToString)
+      else
+        FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
 
       if Assigned(Result) then Result.Free;
+      Result := nil;
+
       Skip;
-      Result := TTopazErrorStatement.Create;
     end;
   end;
 end;
@@ -4227,12 +4260,19 @@ end;
 
 procedure TTopazParser.Parse(const AFileName, ASource: TTopazSourceString; out
   AStatements: TTopazStatements);
+var
+  s: TTopazStatement;
 begin
   AStatements := TTopazStatements.Create;
   FLexer.Load(AFileName, ASource);
+  FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
+  Next;
 
-  while not Check(stkEOF) do
-    AStatements.Add(StmtDeclaration);
+  while not Check(stkEOF) do begin
+    s := StmtDeclaration;
+    if Assigned(s) then
+      AStatements.Add(s);
+  end;
 end;
 
 { TTopazInterpreter }
@@ -4247,6 +4287,51 @@ begin
   TTopazNativeElements.InitSystemFields(FNativeContext.Consts['SYSTEM']);
 
 
+end;
+
+procedure TTopazInterpreter.Execute(AStmt: TTopazStatement);
+begin
+  FStartPos := AStmt.StartPos;
+  FEndPos := AStmt.EndPos;
+  AStmt.Accept(Self);
+end;
+
+function TTopazInterpreter.Execute(AExpr: TTopazExpression): TTopazObject;
+begin
+  FStartPos := AExpr.StartPos;
+  FEndPos := AExpr.EndPos;
+  Result := TTopazObject(AExpr.Accept(Self));
+end;
+
+procedure TTopazInterpreter.VisitStmtExpression(AStmt: TTopazStatement);
+var
+  s: TTopazExpressionStatement absolute AStmt;
+  obj: TTopazObject;
+begin
+  obj := Execute(s.Expression);
+
+  if FOutputExprStmt then
+    Self.Write(obj, true);
+
+  FContext.Collector.AddObject(obj);
+end;
+
+function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression
+  ): TTopazObject;
+var
+  expr: TTopazVarConstExpression absolute AExpr;
+begin
+
+end;
+
+function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression
+  ): TTopazObject;
+var
+  expr: TTopazLiteralExpression absolute AExpr;
+begin
+  Result := TTopazObject(expr.ObjectPtr);
+  FContext.Collector.AddObject(Result);
+  expr.ObjectPtr := nil; // przejęcie obiektu
 end;
 
 constructor TTopazInterpreter.Create;
@@ -4285,8 +4370,47 @@ begin
 end;
 
 procedure TTopazInterpreter.Run(const AFileName, ACode: TTopazSourceString);
+var
+  p: TTopazParser;
+  stmts: TTopazStatements;
+  i: SizeInt;
+  has_error: Boolean = false;
 begin
+  try
+    p := TTopazParser.Create;
+    try
+      p.Interpreter := Self;
+      p.Parse(AFileName, ACode, stmts);
+    finally
+      p.Free;
+    end;
+  except
+    on e: exception do begin
+      has_error := true;
+      if e is ETopazSourceError then
+        ReportError(ETopazSourceError(e).ToString)
+      else
+        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+    end;
+  end;
 
+  if not has_error then
+  try
+    try
+      for i := 0 to stmts.Count-1 do begin
+        Execute(stmts[i]);
+      end;
+    finally
+      stmts.Free;
+    end;
+  except
+    on e: Exception do begin
+      if e is ETopazSourceError then
+        ReportError(ETopazSourceError(e).ToString)
+      else
+        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+    end;
+  end;
 end;
 
 procedure TTopazInterpreter.ReportError(const AMsg: UnicodeString;
@@ -4294,17 +4418,12 @@ procedure TTopazInterpreter.ReportError(const AMsg: UnicodeString;
 begin
   if Length(AMsg) < 1 then exit;
 
-  FCS.Enter;
-  try
-    if Assigned(FOnCustomStdErr) then
-      FOnCustomStdErr(AMsg, true)
-    else if AToStdErr then
-      System.WriteLn(StdErr, AMsg)
-    else
-      System.WriteLn(AMsg);
-  finally
-    FCS.Leave;
-  end;
+  if Assigned(FOnCustomStdErr) then
+    FOnCustomStdErr(AMsg, true)
+  else if AToStdErr then
+    System.WriteLn(StdErr, AMsg)
+  else
+    System.WriteLn(AMsg);
 end;
 
 procedure TTopazInterpreter.Write(const AObject: TTopazObject;
@@ -4389,13 +4508,22 @@ end;
 procedure TTopazInterpreter.Visit(AStmt: TTopazStatement;
   const AKind: TTopazStatementKind);
 begin
+  case AKind of
+    skExpression: VisitStmtExpression(AStmt);
 
+  end;
 end;
 
 function TTopazInterpreter.Visit(AExpr: TTopazExpression;
   const AKind: TTopazExpressionKind): Pointer;
 begin
+  Result := nil;
 
+  case AKind of
+    ekVarConst: Result := VisitExprVarConst(AExpr);
+    ekLiteral: Result := VisitExprLiteral(AExpr);
+
+  end;
 end;
 
 procedure TTopazInterpreter.AddNativeVariable(const AName: TTopazSourceString;

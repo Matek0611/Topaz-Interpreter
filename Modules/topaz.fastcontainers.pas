@@ -879,7 +879,7 @@ end;
 
 procedure TTopazObjectList.ElementFree(var AElement: T);
 begin
-  AElement.Free;
+  if Assigned(AElement) then AElement.Free;
 end;
 
 constructor TTopazObjectList.Create;

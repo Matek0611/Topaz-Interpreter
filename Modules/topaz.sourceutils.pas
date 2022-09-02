@@ -6,7 +6,7 @@ unit Topaz.SourceUtils;
 interface
 
 uses
-  Classes, SysUtils, typinfo;
+  Classes, SysUtils, typinfo, math;
 
 type
 
@@ -15,6 +15,7 @@ type
   TTopazSourceSize = SizeInt;
   PRawByteString = ^RawByteString;
   RawPointerArray = array of Pointer;
+  TBooleanArray = array of Boolean;
 
   TTopazSourceStringArray = array of TTopazSourceString;
 
@@ -30,6 +31,7 @@ type
       AColumn: TTopazSourceSize = 0);
 
     procedure Next(const AChar: TTopazSourceChar = #0);
+    function RealIndex: TTopazSourceSize; inline;
 
     class operator =(a, b: TTopazSourcePosition): Boolean;
     class function Empty: TTopazSourcePosition; static; inline;
@@ -146,6 +148,8 @@ const
 
 implementation
 
+uses Topaz.ErrorCodes;
+
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
   Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
@@ -193,6 +197,11 @@ begin
   end;
 end;
 
+function TTopazSourcePosition.RealIndex: TTopazSourceSize;
+begin
+  Result := Max(0, Index-1);
+end;
+
 class operator TTopazSourcePosition.=(a, b: TTopazSourcePosition): Boolean;
 begin
   Result := (a.FileSource = b.FileSource) and (a.FileName = b.FileName) and
@@ -220,10 +229,11 @@ end;
 
 function ETopazSourceError.ToString: TTopazSourceString;
 begin
-  Result := 'Exception class "' + FName + '" was raised with the message:' + LineEnding +
-    TTopazSourceString(Message) + LineEnding + LineEnding +
-    'In file "' + FStartPos.FileName + '" at line ' + TTopazSourceString(IntToStr(FStartPos.Line)) + ', column ' + TTopazSourceString(IntToStr(FStartPos.Column)) + ':' + LineEnding +
-    Copy(FStartPos.FileSource, FStartPos.Index, FEndPos.Index - FStartPos.Index + 1);
+  Result := WideFormat(TOPAZ_RS_ERROR_MSG, [
+    FStartPos.FileName, FStartPos.Line, FStartPos.Column,
+    Copy(FStartPos.FileSource, FStartPos.RealIndex, FEndPos.RealIndex - FStartPos.RealIndex + 1),
+    ClassName, FName, TTopazSourceString(Message)
+  ]);
 end;
 
 { TTopazSourceToken }

@@ -28,8 +28,19 @@ const
   TOPAZ_RUNTIME_TYPES_INCOMPATIBILE = TOPAZ_RUNTIME_GENERAL + 4;
   TOPAZ_RUNTIME_NO_PROPERTY_ACCESS = TOPAZ_RUNTIME_GENERAL + 5;
   TOPAZ_RUNTIME_VARIABLE_EXPECTED = TOPAZ_RUNTIME_GENERAL + 6;
+  TOPAZ_RUNTIME_ABSTRACT_CALLED = TOPAZ_RUNTIME_GENERAL + 7;
+  TOPAZ_RUNTIME_INVALID_CALL = TOPAZ_RUNTIME_GENERAL + 8;
 
 var
+  TOPAZ_RS_ERROR_MSG_NATIVE: WideString =
+    'Exception class "%s" was raised with the message:' + LineEnding +
+    '  %s';
+  TOPAZ_RS_ERROR_MSG: WideString =
+    'In file "%s" at line %d, column %d:' + LineEnding + '  %s' + LineEnding +
+    'Exception class "%s" named "%s" was raised with the message:' + LineEnding +
+    '  %s';
+
+
   TOPAZ_RS_SIGNAL_CTRLC: WideString = 'Keyboard interrupt.';
 
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR: WideString = 'Illegal character "%s".';
@@ -46,6 +57,8 @@ var
   TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE: WideString = 'Types are not compatibile.';
   TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS: WideString = 'No member is provided to access property.';
   TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED: WideString = 'Variable identifier expected.';
+  TOPAZ_RS_RUNTIME_ABSTRACT_CALLED: WideString = 'Abstract function called.';
+  TOPAZ_RS_RUNTIME_INVALID_CALL: WideString = 'Illegal object call.';
 
 implementation
 

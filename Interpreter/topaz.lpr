@@ -7,7 +7,7 @@ uses
   {$IFDEF UNIX}{$IFDEF UseCThreads}
   cthreads,
   {$ENDIF}{$ENDIF}
-  Crt, Classes, sysutils, Topaz.SourceUtils, Topaz.Interpreter;
+  Crt, Classes, sysutils, Topaz.SourceUtils, Topaz.Interpreter, Topaz.ErrorCodes;
 
 var
   Interpreter: TTopazInterpreter;
@@ -46,32 +46,27 @@ begin
         Interpreter.Run(UserInput, UserCode);
       end else begin // interactive mode
         IsInteractive := true;
-        Interpreter.Run('<stdio>', 'System.WriteLine(System.Version + System.Ln);');
+        Interpreter.OutputExprStmt := true;
+        //Interpreter.Run('<stdio>', 'System.WriteLine(System.Version + System.Ln);');
 
-        while True do begin
-          try
-            TextColor(Green);
-            Write('>>> ');
+        while true do begin
+          TextColor(Green);
+          Write('>>> ');
+          TextColor(LightGray);
+          ReadLn(UserInput);
+          UserInput := Trim(UserInput);
+          UserCode := UserInput;
+
+          while (UserInput <> '') and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}', 'then', 'do']) do begin
+            TextColor(LightGreen);
+            Write('...   ');
             TextColor(LightGray);
             ReadLn(UserInput);
             UserInput := Trim(UserInput);
-            UserCode := UserInput;
-
-            while (UserInput <> '') and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}', 'then', 'do']) do begin
-              TextColor(LightGreen);
-              Write('...   ');
-              TextColor(LightGray);
-              ReadLn(UserInput);
-              UserInput := Trim(UserInput);
-              UserCode += LineEnding + UserInput;
-            end;
-          except
-            on e: exception do begin
-              TextColor(Red);
-              Interpreter.ReportError(e.Message, false);
-              TextColor(LightGray);
-            end;
+            UserCode += LineEnding + UserInput;
           end;
+
+          Interpreter.Run('<stdio>', UserCode);
         end;
       end;
     finally
@@ -79,13 +74,12 @@ begin
     end;
   except
     on e: exception do begin
-      if Assigned(Interpreter) and IsInteractive then begin
-        TextColor(Red);
-        Interpreter.ReportError(e.Message, false);
-        FreeAndNil(Interpreter);
-        TextColor(LightGray);
-      end else
-        WriteLn(StdErr, e.Message);
+      TextColor(Red);
+      if e is ETopazSourceError then
+        WriteLn(ETopazSourceError(e).ToString)
+      else
+        WriteLn(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+      TextColor(LightGray);
     end;
   end;
 

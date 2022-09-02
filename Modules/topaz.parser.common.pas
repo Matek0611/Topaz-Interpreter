@@ -23,6 +23,7 @@ const
 
 type
 
+  TTopazVisitor = class;
   TTopazStatement = class;
   TTopazExpression = class;
 
@@ -58,7 +59,7 @@ type
 
     procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
 
-    procedure Accept(var AVisitor: ITopazStatementVisitor); virtual;
+    procedure Accept(AVisitor: TTopazVisitor); virtual;
     function AsString: TTopazSourceString; virtual; abstract;
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
@@ -98,7 +99,7 @@ type
 
     procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
 
-    function Accept(var AVisitor: ITopazExpressionVisitor): Pointer; virtual;
+    function Accept(AVisitor: TTopazVisitor): Pointer; virtual;
     function AsString: TTopazSourceString; virtual; abstract;
     procedure Resolve(const ADepth: SizeInt); virtual;
 
@@ -122,6 +123,14 @@ type
 
   TTopazStatements = specialize TTopazObjectList<TTopazStatement>;
   TTopazExpressions = specialize TTopazObjectList<TTopazExpression>;
+
+  { TTopazVisitor }
+
+  TTopazVisitor = class(TInterfacedObject, ITopazStatementVisitor, ITopazExpressionVisitor)
+  public
+    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind); virtual; abstract; overload;
+    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind): Pointer; virtual; abstract; overload;
+  end;
 
 implementation
 
@@ -153,7 +162,7 @@ begin
   FEndPos := AEnd;
 end;
 
-procedure TTopazStatement.Accept(var AVisitor: ITopazStatementVisitor);
+procedure TTopazStatement.Accept(AVisitor: TTopazVisitor);
 begin
   AVisitor.Visit(self, FKind);
 end;
@@ -175,8 +184,7 @@ begin
   FEndPos := AEnd;
 end;
 
-function TTopazExpression.Accept(var AVisitor: ITopazExpressionVisitor
-  ): Pointer;
+function TTopazExpression.Accept(AVisitor: TTopazVisitor): Pointer;
 begin
   Result := AVisitor.Visit(self, FKind);
 end;
