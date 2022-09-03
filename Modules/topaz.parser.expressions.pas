@@ -236,20 +236,70 @@ type
     property Elements: TTopazExpressions read FElements;
   end;
 
-  { TTopazSpecializeExpression }
+  { TTopazTypeDeclExpression }
 
-  TTopazSpecializeExpression = class(TTopazExpression)
-  private
+  TTopazTypeDeclExpression = class(TTopazExpression)
+  protected
     FIdentifier: TTopazSourceToken;
-    FTypes: TTopazSourceTokenList;
   public
-    constructor Create(const AIdentifier: TTopazSourceToken);
-    destructor Destroy; override;
+    constructor Create(const AIdentifier: TTopazSourceToken); virtual;
 
     function AsString: TTopazSourceString; override;
 
     property Identifier: TTopazSourceToken read FIdentifier write FIdentifier;
+  end;
+
+  { TTopazTypeDeclSpecializeExpression }
+
+  TTopazTypeDeclSpecializeExpression = class(TTopazTypeDeclExpression)
+  private
+    FTypes: TTopazSourceTokenList;
+  public
+    constructor Create(const AIdentifier: TTopazSourceToken); override;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
     property Types: TTopazSourceTokenList read FTypes;
+  end;
+
+  { TTopazTypeDeclPointerExpression }
+
+  TTopazTypeDeclPointerExpression = class(TTopazTypeDeclExpression)
+  public
+    constructor Create(const AIdentifier: TTopazSourceToken); override;
+
+    function AsString: TTopazSourceString; override;
+  end;
+
+  { TTopazTypeDeclArrayExpression }
+
+  TTopazTypeDeclArrayExpression = class(TTopazTypeDeclExpression)
+  private
+    FArrayType: TTopazTypeDeclExpression;
+  public
+    constructor Create(const AType: TTopazTypeDeclExpression);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property ArrayType: TTopazTypeDeclExpression read FArrayType;
+  end;
+
+  { TTopazTypeDeclRangeExpression }
+
+  TTopazTypeDeclRangeExpression = class(TTopazTypeDeclExpression)
+  private
+    FFromValue: TTopazExpression;
+    FToValue: TTopazExpression;
+  public
+    constructor Create(const AFrom, ATo: TTopazExpression);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property FromValue: TTopazExpression read FFromValue;
+    property ToValue: TTopazExpression read FToValue;
   end;
 
 implementation
@@ -586,28 +636,108 @@ begin
   Result := '<expr_pack>';
 end;
 
-{ TTopazSpecializeExpression }
+{ TTopazTypeDeclExpression }
 
-constructor TTopazSpecializeExpression.Create(
-  const AIdentifier: TTopazSourceToken);
+constructor TTopazTypeDeclExpression.Create(const AIdentifier: TTopazSourceToken
+  );
 begin
   inherited Create;
 
-  FKind := ekSpecialize;
+  FKind := ekTypeDecl;
   FIdentifier := AIdentifier;
+end;
+
+function TTopazTypeDeclExpression.AsString: TTopazSourceString;
+begin
+  Result := '<type declaration>';
+end;
+
+{ TTopazTypeDeclSpecializeExpression }
+
+constructor TTopazTypeDeclSpecializeExpression.Create(
+  const AIdentifier: TTopazSourceToken);
+begin
+  inherited Create(AIdentifier);
+
+  FKind := ekTypeDeclSpecialize;
   FTypes := TTopazSourceTokenList.Create();
 end;
 
-destructor TTopazSpecializeExpression.Destroy;
+destructor TTopazTypeDeclSpecializeExpression.Destroy;
 begin
   FTypes.Free;
 
   inherited Destroy;
 end;
 
-function TTopazSpecializeExpression.AsString: TTopazSourceString;
+function TTopazTypeDeclSpecializeExpression.AsString: TTopazSourceString;
 begin
   Result := '<specialized "' + FIdentifier.Term + '">';
+end;
+
+{ TTopazTypeDeclPointerExpression }
+
+constructor TTopazTypeDeclPointerExpression.Create(
+  const AIdentifier: TTopazSourceToken);
+begin
+  inherited Create(AIdentifier);
+
+  FKind := ekTypeDeclPointer;
+end;
+
+function TTopazTypeDeclPointerExpression.AsString: TTopazSourceString;
+begin
+  Result := '<pointer to "' + FIdentifier.Term + '">';
+end;
+
+{ TTopazTypeDeclArrayExpression }
+
+constructor TTopazTypeDeclArrayExpression.Create(
+  const AType: TTopazTypeDeclExpression);
+begin
+  inherited Create(Default(TTopazSourceToken));
+
+  FKind := ekTypeDeclArray;
+  FArrayType := AType;
+end;
+
+destructor TTopazTypeDeclArrayExpression.Destroy;
+begin
+  if Assigned(FArrayType) then FArrayType.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazTypeDeclArrayExpression.AsString: TTopazSourceString;
+begin
+  Result := '<array of "' + FArrayType.ToString + '">';
+end;
+
+{ TTopazTypeDeclRangeExpression }
+
+constructor TTopazTypeDeclRangeExpression.Create(const AFrom,
+  ATo: TTopazExpression);
+begin
+  inherited Create(Default(TTopazSourceToken));
+
+  FKind := ekTypeDeclRange;
+  FFromValue := AFrom;
+  FToValue := ATo;
+
+  SetPos(AFrom.StartPos, ATo.EndPos);
+end;
+
+destructor TTopazTypeDeclRangeExpression.Destroy;
+begin
+  if Assigned(FFromValue) then FFromValue.Free;
+  if Assigned(FToValue) then FToValue.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazTypeDeclRangeExpression.AsString: TTopazSourceString;
+begin
+  Result := '<range "' + FFromValue.ToString + '".."' + FToValue.ToString + '">';
 end;
 
 end.

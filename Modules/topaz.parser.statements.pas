@@ -36,12 +36,12 @@ type
 
   TTopazVarConstDeclStatement = class(TTopazStatement)
   protected
-    FName, FTyp: TTopazSourceToken;
+    FName: TTopazSourceToken;
     FIsConst: Boolean;
-    FExpression: TTopazExpression;
+    FExpression, FTyp: TTopazExpression;
   public
-    constructor Create(const AName, AType: TTopazSourceToken; const AIsConst: Boolean;
-      const AExpr: TTopazExpression);
+    constructor Create(const AName: TTopazSourceToken; const AType,
+      AExpr: TTopazExpression; const AIsConst: Boolean);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -49,7 +49,7 @@ type
     property Expression: TTopazExpression read FExpression write FExpression;
     property IsConst: Boolean read FIsConst write FIsConst;
     property Name: TTopazSourceToken read FName write FName;
-    property Typ: TTopazSourceToken read FTyp write FTyp;
+    property Typ: TTopazExpression read FTyp write FTyp;
   end;
 
   { TTopazFuncDeclStatement }
@@ -267,9 +267,8 @@ end;
 
 { TTopazVarConstDeclStatement }
 
-constructor TTopazVarConstDeclStatement.Create(const AName,
-  AType: TTopazSourceToken; const AIsConst: Boolean;
-  const AExpr: TTopazExpression);
+constructor TTopazVarConstDeclStatement.Create(const AName: TTopazSourceToken;
+  const AType, AExpr: TTopazExpression; const AIsConst: Boolean);
 begin
   inherited Create;
 
@@ -281,13 +280,14 @@ begin
   FExpression := AExpr;
 
   if Assigned(AExpr) then SetPos(FName.StartPos, AExpr.EndPos)
-  else if not FTyp.IsDefault then SetPos(FName.StartPos, FTyp.EndPos)
+  else if Assigned(AType) then SetPos(FName.StartPos, FTyp.EndPos)
   else SetPos(FName.StartPos, FName.EndPos);
 end;
 
 destructor TTopazVarConstDeclStatement.Destroy;
 begin
   if Assigned(FExpression) then FExpression.Free;
+  if Assigned(FTyp) then FTyp.Free;
 
   inherited Destroy;
 end;
@@ -297,7 +297,7 @@ begin
   if IsConst then Result := 'const'
   else Result := 'var';
 
-  Result += FName.Term + ': ' + FTyp.Term;
+  Result += FName.Term + ': ' + FTyp.ToString;
 
   if Assigned(FExpression) then
     Result += ' = ' + FExpression.AsString;

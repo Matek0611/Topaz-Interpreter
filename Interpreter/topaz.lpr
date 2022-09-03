@@ -23,7 +23,7 @@ type
   protected
     Interpreter: TTopazInterpreter;
     UserCode, UserInput: TTopazSourceString;
-    NestedCount: SizeInt;
+    NestedCount, Comment: SizeInt;
 
     procedure DoRun; override;
   public
@@ -72,8 +72,9 @@ begin
       UserInput := Trim(UserInput);
       UserCode := UserInput;
       NestedCount := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['begin']), 1, 0);
+      Comment := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['{']), 1, 0);
 
-      while (UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}']) do begin
+      while ((UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}'])) or (Comment > 0) do begin
         Write('... ');
         for i := 0 to NestedCount-1 do
           Write('  ');
@@ -82,7 +83,11 @@ begin
         UserInput := Trim(UserInput);
         UserCode += LineEnding + UserInput;
 
-        if UnicodeEnds(LowerCase(UserInput), ['end', 'end;']) then
+        if UnicodeEnds(LowerCase(UserInput), ['}']) then
+          Dec(Comment)
+        else if UnicodeEnds(LowerCase(UserInput), ['{']) then
+          Inc(Comment)
+        else if UnicodeEnds(LowerCase(UserInput), ['end', 'end;']) then
           Dec(NestedCount)
         else if UnicodeEnds(LowerCase(UserInput), ['begin']) then
           Inc(NestedCount);

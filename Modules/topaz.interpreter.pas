@@ -893,6 +893,7 @@ type
     function ElmtAttribute: TTopazExpression;
     function ElmtAttributes: TTopazExpression;
     function ElmtSpecialize: TTopazExpression;
+    function ElmtTypeDecl: TTopazExpression;
   public
     constructor Create;
     destructor Destroy; override;
@@ -3822,14 +3823,13 @@ function TTopazParser.StmtVarConst(const AIsConst: Boolean): TTopazStatement;
 var
   s: array of TTopazStatement;
   n: TTopazSourceTokenArray;
-  t: TTopazSourceToken;
+  t: TTopazExpression = nil;
   typed: boolean = false;
   i: SizeInt;
   v: TTopazExpression = nil;
 begin
   SetLength(s, 0);
   SetLength(n, 0);
-  t := Default(TTopazSourceToken);
 
   repeat
     Expect(stkIdentifier);
@@ -3841,8 +3841,7 @@ begin
   until not Match([stkComma]);
 
   if Match([stkColon]) then begin
-    Expect(stkIdentifier);
-    t := FPrevious;
+    t := ElmtTypeDecl;
     typed := true;
   end;
 
@@ -3853,7 +3852,7 @@ begin
 
   for i := Low(n) to High(n) do begin
     SetLength(s, Length(s)+1);
-    s[High(s)] := TTopazVarConstDeclStatement.Create(n[i], t, AIsConst, v);
+    s[High(s)] := TTopazVarConstDeclStatement.Create(n[i], t, v, AIsConst);
   end;
 
   if Length(s) = 1 then
@@ -4225,6 +4224,7 @@ var
   id: TTopazSourceToken;
   tab: TTopazSourceTokenArray;
 begin
+  Result := nil;
   Expect(stkSpecialize);
   Expect(stkIdentifier);
   id := FPrevious;
@@ -4240,8 +4240,46 @@ begin
   until not Match([stkComma]);
   Expect(stkGreater);
 
-  Result := TTopazSpecializeExpression.Create(id);
-  TTopazSpecializeExpression(Result).Types.SetArray(tab);
+  Result := TTopazTypeDeclSpecializeExpression.Create(id);
+  TTopazTypeDeclSpecializeExpression(Result).Types.SetArray(tab);
+end;
+
+function TTopazParser.ElmtTypeDecl: TTopazExpression;
+var
+  td: TTopazTypeDeclExpression;
+  exf, ext: TTopazExpression;
+begin
+  Result := nil;
+
+  case FCurrent.Kind of
+    stkIdentifier: begin
+      Next;
+      Result := TTopazTypeDeclExpression.Create(FPrevious);
+    end;
+    stkCaret: begin
+      Next;
+      Expect(stkIdentifier);
+      Result := TTopazTypeDeclPointerExpression.Create(FPrevious);
+    end;
+    stkSpecialize: Result := ElmtSpecialize;
+    stkArray: begin
+      Next;
+      Expect(stkOf);
+      td := ElmtTypeDecl as TTopazTypeDeclExpression;
+      Result := TTopazTypeDeclArrayExpression.Create(td);
+    end;
+    else begin
+      try
+        exf := ElmtExpression(false);
+        Expect(stkRangeDots);
+        ext := ElmtExpression(false);
+        Result := TTopazTypeDeclRangeExpression.Create(exf, ext);
+      except
+        on e: exception do
+          raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
+      end;
+    end;
+  end;
 end;
 
 constructor TTopazParser.Create;
