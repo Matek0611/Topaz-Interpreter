@@ -8,9 +8,9 @@
       <Unit0>
         <Filename Value="topaz.lpr"/>
         <IsPartOfProject Value="True"/>
-        <TopLine Value="113"/>
-        <CursorPos X="42" Y="137"/>
-        <UsageCount Value="80"/>
+        <TopLine Value="136"/>
+        <CursorPos X="16" Y="156"/>
+        <UsageCount Value="83"/>
         <Loaded Value="True"/>
       </Unit0>
       <Unit1>
@@ -18,9 +18,9 @@
         <UnitName Value="Topaz.Interpreter"/>
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="1691"/>
-        <CursorPos X="46" Y="1714"/>
-        <UsageCount Value="39"/>
+        <TopLine Value="1320"/>
+        <CursorPos X="12" Y="1339"/>
+        <UsageCount Value="41"/>
         <Loaded Value="True"/>
       </Unit1>
       <Unit2>
@@ -28,8 +28,8 @@
         <UnitName Value="Topaz.Lexer"/>
         <EditorIndex Value="2"/>
         <TopLine Value="215"/>
-        <CursorPos X="22" Y="220"/>
-        <UsageCount Value="39"/>
+        <CursorPos X="22" Y="221"/>
+        <UsageCount Value="41"/>
         <Loaded Value="True"/>
       </Unit2>
       <Unit3>
@@ -38,7 +38,7 @@
         <EditorIndex Value="8"/>
         <TopLine Value="37"/>
         <CursorPos X="35" Y="64"/>
-        <UsageCount Value="39"/>
+        <UsageCount Value="41"/>
         <Loaded Value="True"/>
       </Unit3>
       <Unit4>
@@ -47,15 +47,15 @@
         <EditorIndex Value="7"/>
         <TopLine Value="200"/>
         <CursorPos Y="200"/>
-        <UsageCount Value="39"/>
+        <UsageCount Value="41"/>
         <Loaded Value="True"/>
       </Unit4>
       <Unit5>
         <Filename Value="D:\lazarus\fpc\3.0.4\source\rtl\inc\systemh.inc"/>
         <EditorIndex Value="-1"/>
-        <TopLine Value="1237"/>
-        <CursorPos X="11" Y="1252"/>
-        <UsageCount Value="7"/>
+        <TopLine Value="669"/>
+        <CursorPos X="3" Y="684"/>
+        <UsageCount Value="10"/>
       </Unit5>
       <Unit6>
         <Filename Value="D:\lazarus\fpc\3.0.4\source\rtl\objpas\objpas.pp"/>
@@ -84,7 +84,7 @@
         <EditorIndex Value="4"/>
         <TopLine Value="237"/>
         <CursorPos X="29" Y="248"/>
-        <UsageCount Value="39"/>
+        <UsageCount Value="41"/>
         <Loaded Value="True"/>
       </Unit9>
       <Unit10>
@@ -143,7 +143,7 @@
         <EditorIndex Value="6"/>
         <TopLine Value="700"/>
         <CursorPos Y="715"/>
-        <UsageCount Value="39"/>
+        <UsageCount Value="41"/>
         <Loaded Value="True"/>
       </Unit17>
       <Unit18>
@@ -202,8 +202,8 @@
         <UnitName Value="Topaz.Parser.Common"/>
         <EditorIndex Value="3"/>
         <TopLine Value="67"/>
-        <CursorPos X="34" Y="84"/>
-        <UsageCount Value="38"/>
+        <CursorPos X="16" Y="67"/>
+        <UsageCount Value="40"/>
         <Loaded Value="True"/>
       </Unit25>
       <Unit26>
@@ -218,7 +218,7 @@
         <EditorIndex Value="5"/>
         <TopLine Value="134"/>
         <CursorPos X="37" Y="399"/>
-        <UsageCount Value="36"/>
+        <UsageCount Value="38"/>
         <Loaded Value="True"/>
       </Unit27>
       <Unit28>
@@ -314,127 +314,119 @@
         <UsageCount Value="10"/>
       </Unit40>
     </Units>
-    <JumpHistory Count="30" HistoryIndex="29">
+    <JumpHistory Count="28" HistoryIndex="27">
       <Position1>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="2461" Column="46" TopLine="2448"/>
+        <Caret Line="4469" Column="21" TopLine="4460"/>
       </Position1>
       <Position2>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="3598" Column="12" TopLine="3586"/>
+        <Caret Line="907" Column="36" TopLine="892"/>
       </Position2>
       <Position3>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="51" Column="17" TopLine="36"/>
+        <Caret Line="4488" Column="33" TopLine="4464"/>
       </Position3>
       <Position4>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="3614" Column="30" TopLine="3594"/>
+        <Caret Line="942" Column="21" TopLine="917"/>
       </Position4>
       <Position5>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="1576" TopLine="1562"/>
+        <Caret Line="941" Column="100" TopLine="928"/>
       </Position5>
       <Position6>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="3620" Column="32" TopLine="3613"/>
+        <Caret Line="204" Column="20" TopLine="183"/>
       </Position6>
       <Position7>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="3591" Column="12" TopLine="3576"/>
+        <Caret Line="1706" Column="25" TopLine="1693"/>
       </Position7>
       <Position8>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="479" Column="21" TopLine="461"/>
+        <Caret Line="922" Column="80" TopLine="908"/>
       </Position8>
       <Position9>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="2753" TopLine="2742"/>
+        <Caret Line="610" Column="24" TopLine="589"/>
       </Position9>
       <Position10>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="1709" TopLine="1694"/>
+        <Caret Line="603" Column="20" TopLine="592"/>
       </Position10>
       <Position11>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="1711" TopLine="1694"/>
+        <Caret Line="3639" Column="60" TopLine="3631"/>
       </Position11>
       <Position12>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="1712" TopLine="1694"/>
+        <Caret Line="2667" Column="72" TopLine="2649"/>
       </Position12>
       <Position13>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="2755" TopLine="2740"/>
+        <Caret Line="2666" Column="9" TopLine="2652"/>
       </Position13>
       <Position14>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="1029" Column="29" TopLine="988"/>
+        <Caret Line="3611" Column="63" TopLine="3601"/>
       </Position14>
       <Position15>
-        <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="53" Column="17" TopLine="37"/>
+        <Filename Value="topaz.lpr"/>
+        <Caret Line="156" Column="21" TopLine="129"/>
       </Position15>
       <Position16>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="1005" Column="18" TopLine="994"/>
+        <Caret Line="1903" Column="56" TopLine="1881"/>
       </Position16>
       <Position17>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="4273" Column="3" TopLine="4259"/>
+        <Caret Line="125" Column="5" TopLine="110"/>
       </Position17>
       <Position18>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="4279" Column="60" TopLine="4259"/>
+        <Caret Line="91" Column="17" TopLine="75"/>
       </Position18>
       <Position19>
-        <Filename Value="..\Modules\topaz.parser.expressions.pas"/>
-        <Caret Line="399" Column="26" TopLine="378"/>
+        <Filename Value="..\Modules\topaz.interpreter.pas"/>
+        <Caret Line="1944" Column="59" TopLine="1930"/>
       </Position19>
       <Position20>
-        <Filename Value="..\Modules\topaz.lexer.pas"/>
-        <Caret Line="220" Column="22" TopLine="215"/>
+        <Filename Value="..\Modules\topaz.interpreter.pas"/>
+        <Caret Line="125" Column="5" TopLine="110"/>
       </Position20>
       <Position21>
-        <Filename Value="..\Modules\topaz.sourceutils.pas"/>
-        <Caret Line="64" Column="85" TopLine="218"/>
+        <Filename Value="..\Modules\topaz.interpreter.pas"/>
+        <Caret Line="89" Column="21" TopLine="69"/>
       </Position21>
       <Position22>
-        <Filename Value="..\Modules\topaz.sourceutils.pas"/>
-        <Caret Line="34" Column="20" TopLine="19"/>
+        <Filename Value="..\Modules\topaz.interpreter.pas"/>
+        <Caret Line="1336" Column="55" TopLine="1323"/>
       </Position22>
       <Position23>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="4469" Column="21" TopLine="4460"/>
+        <Caret Line="1334" Column="88" TopLine="1323"/>
       </Position23>
       <Position24>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="907" Column="36" TopLine="892"/>
+        <Caret Line="1336" Column="84" TopLine="1316"/>
       </Position24>
       <Position25>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="4488" Column="33" TopLine="4464"/>
+        <Caret Line="1335" Column="116" TopLine="1320"/>
       </Position25>
       <Position26>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="942" Column="21" TopLine="917"/>
+        <Caret Line="1333" Column="96" TopLine="1320"/>
       </Position26>
       <Position27>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="4500" Column="43" TopLine="4502"/>
+        <Caret Line="1335" Column="93" TopLine="1320"/>
       </Position27>
       <Position28>
         <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="941" Column="100" TopLine="928"/>
+        <Caret Line="1336" Column="101" TopLine="1320"/>
       </Position28>
-      <Position29>
-        <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="204" Column="20" TopLine="183"/>
-      </Position29>
-      <Position30>
-        <Filename Value="..\Modules\topaz.interpreter.pas"/>
-        <Caret Line="1706" Column="25" TopLine="1693"/>
-      </Position30>
     </JumpHistory>
     <RunParams>
       <FormatVersion Value="2"/>

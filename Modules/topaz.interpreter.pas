@@ -96,6 +96,7 @@ type
     class operator -(a: TTopazNativeRangeValue): TTopazNativeRangeValue;
   public
     FSValue: WideString;
+    FType: TTopazTypeDefinition;
 
     case Kind: TTopazNativeRangeValueType of
       rvtInteger: (FIValue: Int64);
@@ -416,7 +417,7 @@ type
     FKind: TTopazCallableKind;
   public
     HintDirectives: TTopazHintDirectives;
-    //Attributes: TTopazNativeArray;
+    Attributes: TTopazNativeArray;
 
     constructor Create(const AKind: TTopazCallableKind = ckFunction);
     destructor Destroy; override;
@@ -601,6 +602,13 @@ type
   public
     constructor Create;
     destructor Destroy; override;
+  end;
+
+  { TTopazClassTCustomAttribute }
+
+  TTopazClassTCustomAttribute = class(TTopazClass)
+  public
+    constructor Create;
   end;
 
   { TTopazClassInstance }
@@ -919,7 +927,7 @@ type
     TOPAZ_BUILD_TIME = {$I %TIME%};
     TOPAZ_TARGET_OS = {$I %FPCTargetOS%};
     TOPAZ_TARGET_CPU = {$I %FPCTargetCPU%};
-    TOPAZ_AUTHORS = 'Marcin Stefanowicz, Aleksandra Łukasik';
+    TOPAZ_AUTHORS: UnicodeString = 'Marcin Stefanowicz, Aleksandra Łukasik';
   public
     constructor Create;
     destructor Destroy; override;
@@ -973,6 +981,46 @@ uses Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls;
 function VisibilityCompatibile(const AWhat, AWhere: TTopazVisibilityLevel): Boolean;
 begin
   Result := Ord(AWhat) >= Ord(AWhere);
+end;
+
+function EnsureRange(const AValue, AMin, AMax: WideString): WideString; overload;
+begin
+  if AValue < AMin then
+    Result := AMin
+  else if AValue > AMax then
+    Result := AMax
+  else
+    Result := AValue;
+end;
+
+function EnsureRange(const AValue, AMin, AMax: WideChar): WideChar; overload;
+begin
+  if AValue < AMin then
+    Result := AMin
+  else if AValue > AMax then
+    Result := AMax
+  else
+    Result := AValue;
+end;
+
+function EnsureRange(const AValue, AMin, AMax: Int64): Int64; overload;
+begin
+  if AValue < AMin then
+    Result := AMin
+  else if AValue > AMax then
+    Result := AMax
+  else
+    Result := AValue;
+end;
+
+function EnsureRange(const AValue, AMin, AMax: Double): Double; overload;
+begin
+  if AValue < AMin then
+    Result := AMin
+  else if AValue > AMax then
+    Result := AMax
+  else
+    Result := AValue;
 end;
 
 var
@@ -1284,9 +1332,10 @@ class operator TTopazNativeRangeValue.-(a: TTopazNativeRangeValue
   ): TTopazNativeRangeValue;
 begin
   case a.Kind of
-    rvtInteger: Result := TTopazNativeRangeValue.Create(Int64(-a.FIValue));
-    rvtDouble: Result := TTopazNativeRangeValue.Create(Double(-a.FDValue));
-    else Result := TTopazNativeRangeValue.Create(#0);
+    rvtInteger: Result := TTopazNativeRangeValue.Create(EnsureRange(Int64(-a.FIValue), a.FType.PartRange.FILow, a.FType.PartRange.FIHigh));
+    rvtDouble: Result := TTopazNativeRangeValue.Create(EnsureRange(Double(-a.FDValue), a.FType.PartRange.FDLow, a.FType.PartRange.FDHigh));
+    rvtChar: Result := TTopazNativeRangeValue.Create(EnsureRange(WideChar(#0), a.FType.PartRange.FCLow, a.FType.PartRange.FCHigh));
+    rvtString: Result := TTopazNativeRangeValue.Create(EnsureRange(WideString(''), a.FType.PartRange.FSLow, a.FType.PartRange.FSHigh));
   end;
 end;
 
@@ -2635,6 +2684,7 @@ begin
   Self['TOBJECT'] := TTopazTypeDefinition.CreateClass('TOBJECT', TTopazClassTObject.Create);
   Self['AUTO'] := TTopazTypeDefinition.CreateClass('AUTO', TTopazClassAuto.Create);
   Self['EXCEPTION'] := TTopazTypeDefinition.CreateClass('EXCEPTION', TTopazClassException.Create);
+  Self['TCUSTOMATTRIBUTE'] := TTopazTypeDefinition.CreateClass('TCUSTOMATTRIBUTE', TTopazClassTCustomAttribute.Create);
 
   // metaclasses
   Self['TCLASS'] := TTopazTypeDefinition.CreateMetaClass('TCLASS', TTopazClassTObject.Create);
@@ -2656,12 +2706,12 @@ begin
 
   FKind := AKind;
   HintDirectives := DefTopazHintDirectives;
-  //Attributes.Init(okCallable);
+  Attributes.Init(TTopazTypeDefinitions.Defaults['TCUSTOMATTRIBUTE']);
 end;
 
 destructor TTopazCallable.Destroy;
 begin
-  //Attributes.Resize(0);
+  Attributes.Resize(0);
 
   inherited Destroy;
 end;
@@ -3079,9 +3129,9 @@ begin
   inherited Create('SYSTEM', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
 
   PublicFuncs['WRITE'].Add(TTopazNativeElements.TFuncWrite.Create);
-  //PublicFuncs['WRITELINE'].Add(TTopazNativeElements.TFuncWriteLine.Create);
-  //PublicFuncs['READ'].Add(TTopazNativeElements.TFuncRead.Create);
-  //PublicFuncs['READLINE'].Add(TTopazNativeElements.TFuncReadLine.Create);
+  PublicFuncs['WRITELINE'].Add(TTopazNativeElements.TFuncWriteLine.Create);
+  PublicFuncs['READ'].Add(TTopazNativeElements.TFuncRead.Create);
+  PublicFuncs['READLINE'].Add(TTopazNativeElements.TFuncReadLine.Create);
 
 
 end;
@@ -3091,6 +3141,15 @@ begin
 
 
   inherited Destroy;
+end;
+
+{ TTopazClassTCustomAttribute }
+
+constructor TTopazClassTCustomAttribute.Create;
+begin
+  inherited Create('TCUSTOMATTRIBUTE', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
+
+
 end;
 
 { TTopazClassInstance }
@@ -3620,7 +3679,7 @@ var
     id: SizeInt = 1;
     j: SizeInt;
   begin
-    arr.Init(TTopazTypeDefinitions.Defaults['UNICODESTRING']);
+    arr.Init(TTopazTypeDefinitions.Defaults['STRING']);
 
     if argc < 2 then
       arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(''))))

@@ -1,6 +1,6 @@
 program topaz;
 
-{$codepage utf8}
+{$codepage utf8} // nie trzeba dzięki temu używać SetConsoleOutputCP
 {$mode objfpc}{$H+}
 
 uses
@@ -152,10 +152,6 @@ var
 begin
 
   {$IFDEF WINDOWS}
-  //Unicode Support for Windows Console
-  SetConsoleOutputCP(DefaultSystemCodePage);
-  SetTextCodePage(Output, DefaultSystemCodePage);
-  SetTextCodePage(ErrOutput, DefaultSystemCodePage);
   // App Title
   SetConsoleTitle(PChar('Topaz ' + '%d.%d.%d'.Format([TTopazInterpreter.TOPAZ_MAJOR, TTopazInterpreter.TOPAZ_MINOR, TTopazInterpreter.TOPAZ_RELEASE])));
   {$ENDIF}
