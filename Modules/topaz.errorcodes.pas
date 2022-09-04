@@ -30,6 +30,7 @@ const
   TOPAZ_RUNTIME_VARIABLE_EXPECTED = TOPAZ_RUNTIME_GENERAL + 6;
   TOPAZ_RUNTIME_ABSTRACT_CALLED = TOPAZ_RUNTIME_GENERAL + 7;
   TOPAZ_RUNTIME_INVALID_CALL = TOPAZ_RUNTIME_GENERAL + 8;
+  TOPAZ_RUNTIME_IDENT_NOT_FOUND = TOPAZ_RUNTIME_GENERAL + 9;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE: WideString =
@@ -60,6 +61,7 @@ var
   TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED: WideString = 'Variable identifier expected.';
   TOPAZ_RS_RUNTIME_ABSTRACT_CALLED: WideString = 'Abstract function called.';
   TOPAZ_RS_RUNTIME_INVALID_CALL: WideString = 'Illegal object call.';
+  TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND: WideString = 'Identifier "%s" not found.';
 
 implementation
 

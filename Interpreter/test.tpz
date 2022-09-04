@@ -1,0 +1,3 @@
+// test działania
+
+System.WriteLine('Witaj świecie');

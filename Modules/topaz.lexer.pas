@@ -218,10 +218,8 @@ begin
     Next;
   end;
 
-  str := UTF8UpperCase(str);
-
   if AKeywords then
-  case str of
+  case UTF8UpperCase(str) of
     'BEGIN': AddToken(stkBegin);
     'END': AddToken(stkEnd);
     'DIV': AddToken(stkDivI);

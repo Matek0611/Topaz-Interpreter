@@ -37,21 +37,39 @@ implementation
 
 uses Topaz.FastContainers, Topaz.Lexer, Topaz.Interpreter, Topaz.SourceUtils;
 
-var l: TTopazDictionaryTest;
+type
+  TTopazMapTest = specialize TTopazClassMap<string, TObject>;
+  TTopazListTest = specialize TTopazObjectList<TObject>;
+
+var
+  m: TTopazMapTest;
+  l: TTopazListTest;
+  m1: TTopazFunctionListMap;
 
 { TForm1 }
 
 procedure TForm1.FormCreate(Sender: TObject);
 begin
-  l := TTopazDictionaryTest.Create();
-  l['a'] := 45;
-  l['test'] := 3;
-  l['tc'] := 2;
+  m1 := TTopazFunctionListMap.Create;
+  m1['test'].Add(TTopazCallable.Create());
+
+  l := TTopazListTest.Create();
+  l.Add(TObject.Create);
+  l.Add(TObject.Create);
+  //l.Add(TTopazClassSystem.Create);
+
+  m := TTopazMapTest.Create();
+  m['a'] := TObject.Create;//45;
+  m['test'] := TObject.Create;//3;
+  m['tc'] := TObject.Create;//2;
+  m['l'] := l;
 end;
 
 procedure TForm1.FormDestroy(Sender: TObject);
 begin
-  l.Free;
+  m.Free;
+  m1.Free;
+  //l.Free;
   if Assigned(tc1) then tc1.Free;
 end;
 

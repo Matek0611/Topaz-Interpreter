@@ -45,6 +45,17 @@ begin
   end;
 end;
 
+function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
+var
+  i: SizeInt;
+begin
+  Result := false;
+
+  for i := Low(AStarts) to High(AStarts) do begin
+    if Copy(AText, 1, Length(AStarts[i])-1) = AStarts[i] then exit(true);
+  end;
+end;
+
 { TTopazApplication }
 
 procedure TTopazApplication.DoRun;
@@ -71,6 +82,7 @@ begin
       ReadLn(UserInput);
       UserInput := Trim(UserInput);
       UserCode := UserInput;
+      if LowerCase(UserInput) = 'system.exit' then break;
       NestedCount := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['begin']), 1, 0);
       Comment := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['{']), 1, 0);
 
@@ -96,6 +108,8 @@ begin
       Interpreter.Run('<stdio>', UserCode);
     end;
   end;
+
+  Terminate;
 end;
 
 constructor TTopazApplication.Create(TheOwner: TComponent);

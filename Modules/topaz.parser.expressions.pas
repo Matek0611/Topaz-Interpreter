@@ -395,6 +395,8 @@ begin
   FIdentifier := AID;
   FIsConst := AConst;
   FDepth := -1;
+
+  SetPos(AID.StartPos, AID.EndPos);
 end;
 
 function TTopazVarConstExpression.AsString: TTopazSourceString;

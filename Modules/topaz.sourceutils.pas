@@ -199,7 +199,7 @@ end;
 
 function TTopazSourcePosition.RealIndex: TTopazSourceSize;
 begin
-  Result := Max(0, Index-1);
+  Result := Max(0, Index);
 end;
 
 class operator TTopazSourcePosition.=(a, b: TTopazSourcePosition): Boolean;
