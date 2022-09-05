@@ -4117,30 +4117,40 @@ var
 begin
   if Match([stkString]) then begin
     a := FPrevious;
-    Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(a.Term));
+    Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(a.Term)));
   end else if Match([stkChar]) then begin
     a := FPrevious;
-    vi := StrToQWord(a.Term{%H-});
+    try
+      vi := StrToQWord(a.Term{%H-});
+    except
+      on e: Exception do
+        raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [a.Term]), TOPAZ_SOURCE_INVALID_NUMBER);
+    end;
     if vi > 255 then
-      Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(WideChar(vi)))
+      Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(WideChar(vi))))
     else
-      Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Char(vi)));
+      Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(Char(vi))));
   end else if Match([stkTrue, stkFalse]) then begin
     a := FPrevious;
-    Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(a.Kind = stkTrue));
+    Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(a.Kind = stkTrue)));
   end else if Match([stkInteger]) then begin
     a := FPrevious;
-    vi := StrToQWord(a.Term{%H-});
+    try
+      vi := StrToQWord(a.Term{%H-});
+    except
+      on e: Exception do
+        raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [a.Term]), TOPAZ_SOURCE_INVALID_NUMBER);
+    end;
     if vi < 2147483648 then
-      Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(LongInt(vi)))
+      Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(LongInt(vi))))
     else if vi < 9223372036854775808 then
-      Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Int64(vi)))
-    else Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(vi));
+      Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(Int64(vi))))
+    else Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(vi)));
   end else if Match([stkFloat]) then begin
     a := FPrevious;
-    Result := TTopazLiteralExpression.Create(a, TTopazObject.Create(Double(StrToFloat(a.Term{%H-}, TopazConvertFormatSettings))));
+    Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(Double(StrToFloat(a.Term{%H-}, TopazConvertFormatSettings)))));
   end else if Match([stkNil]) then begin
-    Result := TTopazLiteralExpression.Create(FPrevious, TTopazObject.Create);
+    Result := TTopazLiteralExpression.Create(FPrevious, FInterpreter.CreateObject(TTopazObject.Create));
   end else if Match([stkIdentifier, stkResult, stkVarArgs, stkType]) then begin
     Result := TTopazVarConstExpression.Create(FPrevious, true);
   end else if Match([stkRoundLeft]) then begin
@@ -4431,7 +4441,7 @@ begin
       if e is ETopazSourceError then
         ReportError(ETopazSourceError(e).ToString)
       else
-        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
     end;
   end;
 
@@ -4449,7 +4459,7 @@ begin
       if e is ETopazSourceError then
         ReportError(ETopazSourceError(e).ToString)
       else
-        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
     end;
   end;
 end;
@@ -4491,7 +4501,10 @@ begin
     end;
   except
     on e: exception do begin
-      ReportError(UnicodeString(e.ToString));
+      if e is ETopazSourceError then
+        ReportError(ETopazSourceError(e).ToString)
+      else
+        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
     end;
   end;
 end;

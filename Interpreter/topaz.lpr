@@ -143,7 +143,7 @@ begin
   if E is ETopazSourceError then
     WriteLn(StdErr, ETopazSourceError(E).ToString)
   else
-    WriteLn(StdErr, WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [E.ClassName, E.ToString]));
+    WriteLn(StdErr, WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [E.ClassName, E.Message]));
 end;
 
 var
