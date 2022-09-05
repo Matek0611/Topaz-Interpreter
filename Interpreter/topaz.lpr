@@ -74,12 +74,18 @@ begin
 
     Interpreter.Run(UserInput, UserCode);
   end else begin // interactive mode
+    IsInteractiveConsole := true;
     Interpreter.OutputExprStmt := true;
     //Interpreter.Run('<stdio>', 'System.WriteLine(System.Version + System.Ln);');
 
     while true do begin
+      Interpreter.CheckKeyboardInterrupt;
+
       Write('>>> ');
       ReadLn(UserInput);
+
+      Interpreter.CheckKeyboardInterrupt;
+
       UserInput := Trim(UserInput);
       UserCode := UserInput;
       if LowerCase(UserInput) = 'system.exit' then break;
@@ -87,10 +93,15 @@ begin
       Comment := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['{']), 1, 0);
 
       while ((UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}'])) or (Comment > 0) do begin
+        Interpreter.CheckKeyboardInterrupt;
+
         Write('... ');
         for i := 0 to NestedCount-1 do
           Write('  ');
+
         ReadLn(UserInput);
+
+        Interpreter.CheckKeyboardInterrupt;
 
         UserInput := Trim(UserInput);
         UserCode += LineEnding + UserInput;

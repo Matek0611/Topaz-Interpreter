@@ -9,7 +9,7 @@ uses
 
 const
   TOPAZ_GENERAL = 0;
-  TOPAZ_SIGNAL_CTRLC = 10;
+  TOPAZ_SIGNAL_CTRL = 10;
 
   TOPAZ_SOURCE_GENERAL = 100;
   TOPAZ_SOURCE_ILLEGAL_CHAR = TOPAZ_SOURCE_GENERAL + 1;
@@ -37,12 +37,12 @@ var
     'Exception class "%s" was raised with the message:' + LineEnding +
     '  %s';
   TOPAZ_RS_ERROR_MSG: WideString =
-    'In file "%s" at line %d, column %d:' + LineEnding + '  %s' + LineEnding +
     'Exception class "%s" named "%s" was raised with the message:' + LineEnding +
     '  %s';
+  TOPAZ_RS_ERROR_MSG_POS: WideString =
+    'In file "%s" at line %d, column %d:' + LineEnding + '  %s' + LineEnding;
 
-
-  TOPAZ_RS_SIGNAL_CTRLC: WideString = 'Keyboard interrupt.';
+  TOPAZ_RS_SIGNAL_CTRL: WideString = 'Keyboard interrupt.';
 
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR: WideString = 'Illegal character "%s".';
   TOPAZ_RS_SOURCE_EXPECTED: WideString = '"%s" expected but "%s" found.';

@@ -10,6 +10,7 @@ unit Topaz.Interpreter;
 interface
 
 uses
+  {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs, LazUTF8,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.ErrorCodes, Topaz.Lexer;
@@ -31,6 +32,21 @@ type
 
   TTopazObject = class;
   TTopazTypeDefinition = class;
+
+  { ETopazKeyboardInterrupt }
+
+  ETopazKeyboardInterrupt = class(ETopazSourceError)
+  public
+    constructor Create;
+  end;
+
+  { ETopazResolverError }
+
+  ETopazResolverError = class(ETopazSourceError)
+  public
+    constructor Create(const AStart, AEnd: TTopazSourcePosition;
+      const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
+  end;
 
   { ETopazRuntimeError }
 
@@ -671,6 +687,11 @@ type
     procedure Clear;
     procedure Assign(const AContext: TTopazContext);
 
+    function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
+    function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
+    function FindType(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeDefinition;
+    function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
+
     property Variables: TTopazObjectMap read FVariables;
     property Consts: TTopazObjectMap read FConsts;
     property Types: TTopazTypeDefinitions read FTypes;
@@ -890,8 +911,26 @@ type
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
   end;
 
+  TTopazResolverMap = specialize TTopazMap<TTopazSourceString, Boolean>;
+  TTopazResolverList = specialize TTopazObjectList<TTopazResolverMap>;
+
+  { TTopazResolver }
+
+  TTopazResolver = class
+  private
+    FParser: TTopazParser;
+    FScopes: TTopazResolverList;
+  public
+    constructor Create(const AParser: TTopazParser);
+    destructor Destroy; override;
+
+    procedure Resolve(const AStmts: TTopazStatements);
+
+    property Parser: TTopazParser read FParser write FParser;
+  end;
+
   TTopazStdOutProc = procedure(const AData: UnicodeString; const ALn: Boolean);
-  TTopazStdErrProc = TTopazStdOutProc;
+  TTopazStdErrProc = type TTopazStdOutProc;
   TTopazStdInProc = procedure(constref AData: Pointer; const AKind: TTopazObjectKind;
     const ALn: Boolean);
 
@@ -949,7 +988,10 @@ type
     function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
     function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
     function FindType(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeDefinition;
-    function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
+    function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
+
+    procedure CheckKeyboardInterrupt;
+    procedure RaiseKeyboardInterrupt;
 
     procedure AddNativeVariable(const AName: TTopazSourceString;
       const AVariable: TTopazObject);
@@ -973,14 +1015,27 @@ type
   end;
 
   function VisibilityCompatibile(const AWhat, AWhere: TTopazVisibilityLevel): Boolean; inline;
+  function IsCtrlCPressed: Boolean; inline;
+
+var
+  IsInteractiveConsole: Boolean = false;
 
 implementation
 
-uses Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls;
+uses
+  Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls;
+
+var
+  CtrlCPressed: Boolean = false;
 
 function VisibilityCompatibile(const AWhat, AWhere: TTopazVisibilityLevel): Boolean;
 begin
   Result := Ord(AWhat) >= Ord(AWhere);
+end;
+
+function IsCtrlCPressed: Boolean;
+begin
+  Result := CtrlCPressed;
 end;
 
 function EnsureRange(const AValue, AMin, AMax: WideString): WideString; overload;
@@ -1023,18 +1078,24 @@ begin
     Result := AValue;
 end;
 
-var
-  PreviousCtrlBreakHandler: TCtrlBreakHandler = nil;
+{ ETopazKeyboardInterrupt }
 
-function TopazCtrlBreakHandler(ctrlBreak: boolean): boolean;
+constructor ETopazKeyboardInterrupt.Create;
 begin
-  if not ctrlBreak then
-    WriteLn(StdErr, TOPAZ_RS_SIGNAL_CTRLC);
+  inherited Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_SIGNAL_CTRL, TOPAZ_SIGNAL_CTRL);
 
-  if Assigned(PreviousCtrlBreakHandler) then
-    PreviousCtrlBreakHandler(ctrlBreak);
+  FName := 'CTRL Handler';
+end;
 
-  Result := false;
+{ ETopazResolverError }
+
+constructor ETopazResolverError.Create(const AStart,
+  AEnd: TTopazSourcePosition; const AMsg: TTopazSourceString;
+  const ACode: TTopazSourceSize);
+begin
+  inherited Create(AStart, AEnd, AMsg, ACode);
+
+  FName := 'Resolver Error';
 end;
 
 { ETopazRuntimeError }
@@ -3365,6 +3426,64 @@ begin
   FCollector.Assign(AContext.FCollector);
 end;
 
+function TTopazContext.FindVariable(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazObject;
+var
+  ctx: TTopazContext;
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FVariables.FindOnly(UTF8UpperCase(AName), Result) then
+    Result := nil;
+end;
+
+function TTopazContext.FindConstant(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazObject;
+var
+  ctx: TTopazContext;
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FConsts.FindOnly(UTF8UpperCase(AName), Result) then
+    Result := nil;
+end;
+
+function TTopazContext.FindType(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazTypeDefinition;
+var
+  ctx: TTopazContext;
+begin
+  if TTopazTypeDefinitions.Defaults.FindOnly(UTF8UpperCase(AName), Result) then exit;
+
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FTypes.FindOnly(UTF8UpperCase(AName), Result) then
+    Result := nil;
+end;
+
+function TTopazContext.FindFunction(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazCallables;
+var
+  ctx: TTopazContext;
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FFunctions.FindOnly(UTF8UpperCase(AName), Result) then
+    Result := nil;
+end;
+
 { TTopazScopedContext }
 
 constructor TTopazScopedContext.Create(const AReference, ALast: TTopazContext;
@@ -4315,6 +4434,28 @@ begin
   end;
 end;
 
+{ TTopazResolver }
+
+constructor TTopazResolver.Create(const AParser: TTopazParser);
+begin
+  inherited Create;
+
+  FParser := AParser;
+  FScopes := TTopazResolverList.Create;
+end;
+
+destructor TTopazResolver.Destroy;
+begin
+  FScopes.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazResolver.Resolve(const AStmts: TTopazStatements);
+begin
+
+end;
+
 { TTopazInterpreter }
 
 procedure TTopazInterpreter.LoadNativeElements;
@@ -4365,14 +4506,15 @@ function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression
   ): TTopazObject;
 var
   expr: TTopazVarConstExpression absolute AExpr;
-  n: TTopazSourceString;
 begin
   Result := nil;
-  n := UTF8UpperCase(expr.Identifier.Term);
 
-  if not FContext.Variables.FindOnly(n, Result) then
-    if not FContext.Consts.FindOnly(n, Result) then
+  Result := FContext.FindVariable(expr.Identifier.Term, expr.Depth);
+  if not Assigned(Result) then begin
+    Result := FContext.FindConstant(expr.Identifier.Term, expr.Depth);
+    if not Assigned(Result) then
       raise ETopazRuntimeError.Create(FStartPos, FEndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND);
+  end;
 end;
 
 function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression
@@ -4423,6 +4565,7 @@ end;
 procedure TTopazInterpreter.Run(const AFileName, ACode: TTopazSourceString);
 var
   p: TTopazParser;
+  r: TTopazResolver;
   stmts: TTopazStatements;
   i: SizeInt;
   has_error: Boolean = false;
@@ -4432,6 +4575,13 @@ begin
     try
       p.Interpreter := Self;
       p.Parse(AFileName, ACode, stmts);
+
+      r := TTopazResolver.Create(p);
+      try
+        r.Resolve(stmts);
+      finally
+        r.Free;
+      end;
     finally
       p.Free;
     end;
@@ -4514,7 +4664,7 @@ procedure TTopazInterpreter.Read(const AObject: TTopazObject; const ALn: Boolean
 begin
   if not Assigned(AObject) then exit;
 
-  FCS.Enter;
+  //FCS.Enter;
   try
     if Assigned(FOnCustomStdIn) then
       FOnCustomStdIn(AObject.Data.GetPtr, AObject.DataType, ALn)
@@ -4540,7 +4690,7 @@ begin
       // wpw reszta powinna być ogarnęta w natywnej funkcji Read (np. w niej przeciążenie jakiegoś operatora)
     end;
   finally
-    FCS.Leave;
+    //FCS.Leave;
   end;
 end;
 
@@ -4562,6 +4712,8 @@ end;
 procedure TTopazInterpreter.Visit(AStmt: TTopazStatement;
   const AKind: TTopazStatementKind);
 begin
+  CheckKeyboardInterrupt;
+
   case AKind of
     skExpression: VisitStmtExpression(AStmt);
     skVarConstDecl: VisitStmtVarConstDecl(AStmt);
@@ -4573,6 +4725,7 @@ function TTopazInterpreter.Visit(AExpr: TTopazExpression;
   const AKind: TTopazExpressionKind): Pointer;
 begin
   Result := nil;
+  CheckKeyboardInterrupt;
 
   case AKind of
     ekVarConst: Result := VisitExprVarConst(AExpr);
@@ -4584,25 +4737,37 @@ end;
 function TTopazInterpreter.FindVariable(const AName: TTopazSourceString;
   const ADepth: SizeInt): TTopazObject;
 begin
-
+  Result := FContext.FindVariable(AName, ADepth);
 end;
 
 function TTopazInterpreter.FindConstant(const AName: TTopazSourceString;
   const ADepth: SizeInt): TTopazObject;
 begin
-
+  Result := FContext.FindConstant(AName, ADepth);
 end;
 
 function TTopazInterpreter.FindType(const AName: TTopazSourceString;
   const ADepth: SizeInt): TTopazTypeDefinition;
 begin
-
+  Result := FContext.FindType(AName, ADepth);
 end;
 
 function TTopazInterpreter.FindFunction(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazObject;
+  const ADepth: SizeInt): TTopazCallables;
 begin
+  Result := FContext.FindFunction(AName, ADepth);
+end;
 
+procedure TTopazInterpreter.CheckKeyboardInterrupt;
+begin
+  if IsCtrlCPressed then
+    RaiseKeyboardInterrupt;
+end;
+
+procedure TTopazInterpreter.RaiseKeyboardInterrupt;
+begin
+  CtrlCPressed := false;
+  raise ETopazKeyboardInterrupt.Create;
 end;
 
 procedure TTopazInterpreter.AddNativeVariable(const AName: TTopazSourceString;
@@ -4629,8 +4794,47 @@ begin
   FNativeContext.Types[AName] := ADefinition;
 end;
 
+{$IFDEF WINDOWS}
+
+function CtrlHandler(_para1: DWORD): WINBOOL; stdcall;
+begin
+  Result := false;
+
+  if _para1 = CTRL_C_EVENT then begin
+    CtrlCPressed := true;
+    Result := true;
+  end;
+end;
+
+{$ELSE}
+
+function CtrlHandler(sig: cint): cint;
+begin
+  if sig = SIGINT then
+    CtrlCPressed := true;
+end;
+
+{$ENDIF}
+
+procedure SetCtrlHandler;
+{$IFNDEF WINDOWS}
+var
+  soa, sna: SigActionRec;
+{$ENDIF}
+begin
+{$IFDEF WINDOWS}
+  SetConsoleCtrlHandler(@CtrlHandler, true);
+{$ELSE}
+  sna.sa_handler := SigActionHandler(@CtrlHandler);
+  FillChar(sna.sa_mask, sizeof(sna.sa_mask), #0);
+  sna.sa_flags := SA_ONESHOT;
+  sna.sa_restorer := nil;
+  fpSigAction(SIGINT, @sna, @soa);
+{$ENDIF}
+end;
+
 initialization
-  PreviousCtrlBreakHandler := SysSetCtrlBreakHandler(@TopazCtrlBreakHandler);
+  SetCtrlHandler;
 
   TTopazTypeDefinitions.FDefs := TTopazTypeDefinitions.Create;
   TTopazTypeDefinitions.FDefs.ResetDefaults;

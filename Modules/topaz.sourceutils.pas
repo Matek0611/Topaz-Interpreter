@@ -229,11 +229,14 @@ end;
 
 function ETopazSourceError.ToString: TTopazSourceString;
 begin
-  Result := WideFormat(TOPAZ_RS_ERROR_MSG, [
-    FStartPos.FileName, FStartPos.Line, FStartPos.Column,
-    Copy(FStartPos.FileSource, FStartPos.RealIndex, FEndPos.RealIndex - FStartPos.RealIndex + 1),
-    ClassName, FName, TTopazSourceString(Message)
-  ]);
+  if (FStartPos = TTopazSourcePosition.Empty) or (FEndPos = TTopazSourcePosition.Empty) then
+    Result := WideFormat(TOPAZ_RS_ERROR_MSG, [ClassName, FName, TTopazSourceString(Message)])
+  else
+    Result := WideFormat(TOPAZ_RS_ERROR_MSG_POS + TOPAZ_RS_ERROR_MSG, [
+      FStartPos.FileName, FStartPos.Line, FStartPos.Column,
+      Copy(FStartPos.FileSource, FStartPos.RealIndex, FEndPos.RealIndex - FStartPos.RealIndex + 1),
+      ClassName, FName, TTopazSourceString(Message)
+    ]);
 end;
 
 { TTopazSourceToken }
