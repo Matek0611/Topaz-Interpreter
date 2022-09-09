@@ -113,13 +113,13 @@ type
   { ITopazStatementVisitor }
 
   ITopazStatementVisitor = interface
-    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind);
+    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind; const AThread: TThread = nil);
   end;
 
   { ITopazExpressionVisitor }
 
   ITopazExpressionVisitor = interface
-    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind): Pointer;
+    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind; const AThread: TThread = nil): Pointer;
   end;
 
   TTopazStatements = specialize TTopazObjectList<TTopazStatement>;
@@ -129,8 +129,8 @@ type
 
   TTopazVisitor = class(TInterfacedObject, ITopazStatementVisitor, ITopazExpressionVisitor)
   public
-    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind); virtual; abstract; overload;
-    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind): Pointer; virtual; abstract; overload;
+    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind; const AThread: TThread = nil); virtual; abstract; overload;
+    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind; const AThread: TThread = nil): Pointer; virtual; abstract; overload;
   end;
 
 implementation

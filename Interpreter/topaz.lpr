@@ -62,6 +62,7 @@ procedure TTopazApplication.DoRun;
 var
   i: SizeInt;
 begin
+  IsConsole := true;
   UserInput := Interpreter.NativeContext.Consts['SYSTEM'].Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
 
   if FileExists(UserInput) then begin // normal mode
@@ -76,10 +77,11 @@ begin
   end else begin // interactive mode
     IsInteractiveConsole := true;
     Interpreter.OutputExprStmt := true;
-    //Interpreter.Run('<stdio>', 'System.WriteLine(System.Version + System.Ln);');
+    //Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + System.Ln);');
 
     while true do begin
       Interpreter.CheckKeyboardInterrupt;
+      if Interpreter.IsAsyncCalled then continue;
 
       Write('>>> ');
       ReadLn(UserInput);
@@ -116,7 +118,7 @@ begin
           Inc(NestedCount);
       end;
 
-      Interpreter.Run('<stdio>', UserCode);
+      Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, UserCode);
     end;
   end;
 

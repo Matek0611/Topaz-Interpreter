@@ -10,7 +10,7 @@ unit Topaz.Interpreter;
 interface
 
 uses
-  {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, ctypes{$ENDIF},
+  {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs, LazUTF8,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.ErrorCodes, Topaz.Lexer;
@@ -929,6 +929,32 @@ type
     property Parser: TTopazParser read FParser write FParser;
   end;
 
+  { TTopazAsyncCallData }
+
+  TTopazAsyncCallData = packed record
+  public
+    Owner: Pointer;
+    Context: TTopazContext;
+    StartPos, EndPos: TTopazSourcePosition;
+    Func: TTopazCallable;
+    FuncExit: TTopazObject;
+  public
+    constructor Create(AOwner: Pointer; ACtx: TTopazContext;
+      AStart, AEnd: TTopazSourcePosition);
+    procedure Finalize;
+
+    class operator =(a, b: TTopazAsyncCallData): Boolean;
+  end;
+
+  TTopazAsyncCallStack = specialize TTopazMap<Pointer, TTopazAsyncCallData>;
+
+  { TTopazAsyncCallThread }
+
+  TTopazAsyncCallThread = class(TThread)
+  public
+    constructor Create;
+  end;
+
   TTopazStdOutProc = procedure(const AData: UnicodeString; const ALn: Boolean);
   TTopazStdErrProc = type TTopazStdOutProc;
   TTopazStdInProc = procedure(constref AData: Pointer; const AKind: TTopazObjectKind;
@@ -946,17 +972,25 @@ type
     FOutputExprStmt: Boolean;
     FStartPos, FEndPos: TTopazSourcePosition;
     FNativeContext, FGlobalContext, FContext: TTopazContext;
+    FAsyncStack: TTopazAsyncCallStack;
+    FFuncExit: TTopazObject;
+    FFunc: TTopazCallable;
+    FAsyncCalled: Boolean;
+
+    procedure FreeAsyncData(var AValue: TTopazAsyncCallData);
   protected
     procedure LoadNativeElements;
+
+    procedure AbortAsyncCalls;
 
     procedure Execute(AStmt: TTopazStatement);
     function Execute(AExpr: TTopazExpression): TTopazObject;
 
-    procedure VisitStmtExpression(AStmt: TTopazStatement);
-    procedure VisitStmtVarConstDecl(AStmt: TTopazStatement);
+    procedure VisitStmtExpression(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtVarConstDecl(AStmt: TTopazStatement; const AThread: TThread = nil);
 
-    function VisitExprVarConst(AExpr: TTopazExpression): TTopazObject;
-    function VisitExprLiteral(AExpr: TTopazExpression): TTopazObject;
+    function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
+    function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
   public const
     TOPAZ_MAJOR = 1;
     TOPAZ_MINOR = 0;
@@ -973,6 +1007,9 @@ type
 
     procedure Run(const AFileName, ACode: TTopazSourceString);
 
+    function IsAsyncCalled: Boolean; inline;
+    function AsyncContext(const AThread: TThread): TTopazContext;
+
     procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = true);
     procedure Write(const AObject: TTopazObject; const ALn: Boolean = false);
     procedure Read(const AObject: TTopazObject; const ALn: Boolean = false);
@@ -982,16 +1019,16 @@ type
       const ATypeDef: TTopazTypeDefinition;
       const ACustomType: Boolean = False): TTopazObject; overload;
 
-    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind); override; overload;
-    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind): Pointer; override; overload;
+    procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind; const AThread: TThread = nil); override; overload;
+    function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind; const AThread: TThread = nil): Pointer; override; overload;
 
     function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
     function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
     function FindType(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeDefinition;
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
 
-    procedure CheckKeyboardInterrupt;
-    procedure RaiseKeyboardInterrupt;
+    class procedure CheckKeyboardInterrupt;
+    class procedure RaiseKeyboardInterrupt;
 
     procedure AddNativeVariable(const AName: TTopazSourceString;
       const AVariable: TTopazObject);
@@ -3984,6 +4021,7 @@ end;
 function TTopazParser.StmtExpression: TTopazStatement;
 begin
   Result := TTopazExpressionStatement.Create(ElmtExpression());
+  if not Check(stkSemicolon) then FreeAndNil(Result);
   Expect(stkSemicolon);
 end;
 
@@ -4234,6 +4272,8 @@ var
   e: TTopazExpression;
   vi: QWord;
 begin
+  Result := nil;
+
   if Match([stkString]) then begin
     a := FPrevious;
     Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(a.Term)));
@@ -4456,7 +4496,45 @@ begin
 
 end;
 
+{ TTopazAsyncCallData }
+
+constructor TTopazAsyncCallData.Create(AOwner: Pointer; ACtx: TTopazContext;
+  AStart, AEnd: TTopazSourcePosition);
+begin
+  FuncExit := nil;
+  Func := nil;
+
+  Owner := AOwner;
+  Context := ACtx;
+  StartPos := AStart;
+  EndPos := AEnd;
+end;
+
+procedure TTopazAsyncCallData.Finalize;
+begin
+  if Assigned(FuncExit) then FuncExit.DecRef;
+end;
+
+class operator TTopazAsyncCallData.=(a, b: TTopazAsyncCallData): Boolean;
+begin
+  Result := a.Owner = b.Owner;
+end;
+
+{ TTopazAsyncCallThread }
+
+constructor TTopazAsyncCallThread.Create;
+begin
+  inherited Create(true);
+
+
+end;
+
 { TTopazInterpreter }
+
+procedure TTopazInterpreter.FreeAsyncData(var AValue: TTopazAsyncCallData);
+begin
+  AValue.Finalize;
+end;
 
 procedure TTopazInterpreter.LoadNativeElements;
 var
@@ -4467,6 +4545,11 @@ begin
   AddNativeConstant('SYSTEM', CreateObject(TTopazObject.Create(TTopazClassInstance.Create(def.PartClass)), def, true));
   TTopazNativeElements.InitSystemFields(FNativeContext.Consts['SYSTEM']);
 
+
+end;
+
+procedure TTopazInterpreter.AbortAsyncCalls;
+begin
 
 end;
 
@@ -4484,7 +4567,8 @@ begin
   Result := TTopazObject(AExpr.Accept(Self));
 end;
 
-procedure TTopazInterpreter.VisitStmtExpression(AStmt: TTopazStatement);
+procedure TTopazInterpreter.VisitStmtExpression(AStmt: TTopazStatement;
+  const AThread: TThread);
 var
   s: TTopazExpressionStatement absolute AStmt;
   obj: TTopazObject;
@@ -4497,13 +4581,18 @@ begin
   FContext.Collector.AddObject(obj);
 end;
 
-procedure TTopazInterpreter.VisitStmtVarConstDecl(AStmt: TTopazStatement);
+procedure TTopazInterpreter.VisitStmtVarConstDecl(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  i: SizeInt;
 begin
+  //for i := 0 to TThread.Queue();
 
+  FAsyncStack.Clear;
 end;
 
-function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression
-  ): TTopazObject;
+function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
+  const AThread: TThread): TTopazObject;
 var
   expr: TTopazVarConstExpression absolute AExpr;
 begin
@@ -4517,8 +4606,8 @@ begin
   end;
 end;
 
-function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression
-  ): TTopazObject;
+function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression;
+  const AThread: TThread): TTopazObject;
 var
   expr: TTopazLiteralExpression absolute AExpr;
 begin
@@ -4534,6 +4623,8 @@ begin
   FCS := TCriticalSection.Create;
   FLocalFormatSettings := DefaultFormatSettings;
   FOutputExprStmt := false;
+
+  FAsyncStack := TTopazAsyncCallStack.Create(@FreeAsyncData);
 
   FOnCustomStdIn := nil;
   FOnCustomStdOut := nil;
@@ -4551,6 +4642,9 @@ destructor TTopazInterpreter.Destroy;
 begin
   FCS.Free;
 
+  AbortAsyncCalls;
+  FAsyncStack.Free;
+
   if FGlobalContext = FContext then
     FGlobalContext.Free
   else begin
@@ -4566,10 +4660,12 @@ procedure TTopazInterpreter.Run(const AFileName, ACode: TTopazSourceString);
 var
   p: TTopazParser;
   r: TTopazResolver;
-  stmts: TTopazStatements;
+  stmts: TTopazStatements = nil;
   i: SizeInt;
   has_error: Boolean = false;
 begin
+  FAsyncCalled := false;
+
   try
     p := TTopazParser.Create;
     try
@@ -4588,6 +4684,7 @@ begin
   except
     on e: exception do begin
       has_error := true;
+
       if e is ETopazSourceError then
         ReportError(ETopazSourceError(e).ToString)
       else
@@ -4603,6 +4700,7 @@ begin
       end;
     finally
       stmts.Free;
+      stmts := nil;
     end;
   except
     on e: Exception do begin
@@ -4612,6 +4710,22 @@ begin
         ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
     end;
   end;
+
+  if Assigned(stmts) then
+    stmts.Free;
+end;
+
+function TTopazInterpreter.IsAsyncCalled: Boolean;
+begin
+  Result := FAsyncCalled;
+end;
+
+function TTopazInterpreter.AsyncContext(const AThread: TThread): TTopazContext;
+begin
+  if not Assigned(AThread) then
+    Result := FContext
+  else
+    Result := FAsyncStack[AThread].Context;
 end;
 
 procedure TTopazInterpreter.ReportError(const AMsg: UnicodeString;
@@ -4710,7 +4824,7 @@ begin
 end;
 
 procedure TTopazInterpreter.Visit(AStmt: TTopazStatement;
-  const AKind: TTopazStatementKind);
+  const AKind: TTopazStatementKind; const AThread: TThread);
 begin
   CheckKeyboardInterrupt;
 
@@ -4722,7 +4836,7 @@ begin
 end;
 
 function TTopazInterpreter.Visit(AExpr: TTopazExpression;
-  const AKind: TTopazExpressionKind): Pointer;
+  const AKind: TTopazExpressionKind; const AThread: TThread): Pointer;
 begin
   Result := nil;
   CheckKeyboardInterrupt;
@@ -4758,15 +4872,16 @@ begin
   Result := FContext.FindFunction(AName, ADepth);
 end;
 
-procedure TTopazInterpreter.CheckKeyboardInterrupt;
+class procedure TTopazInterpreter.CheckKeyboardInterrupt;
 begin
   if IsCtrlCPressed then
     RaiseKeyboardInterrupt;
 end;
 
-procedure TTopazInterpreter.RaiseKeyboardInterrupt;
+class procedure TTopazInterpreter.RaiseKeyboardInterrupt;
 begin
   CtrlCPressed := false;
+
   raise ETopazKeyboardInterrupt.Create;
 end;
 
@@ -4794,6 +4909,48 @@ begin
   FNativeContext.Types[AName] := ADefinition;
 end;
 
+type
+
+  { TTopazDelayedCtrlThread }
+
+  TTopazDelayedCtrlThread = class(TThread)
+  public
+    constructor Create;
+    procedure Execute; override;
+  end;
+
+  var
+    DelayedCtrlThread: TTopazDelayedCtrlThread = nil;
+
+  { TTopazDelayedCtrlThread }
+
+  constructor TTopazDelayedCtrlThread.Create;
+  begin
+    inherited Create(true);
+
+    FreeOnTerminate := true;
+  end;
+
+  procedure TTopazDelayedCtrlThread.Execute;
+  begin
+    Sleep(1000);
+    DelayedCtrlThread := nil;
+
+    if CtrlCPressed then
+      TTopazInterpreter.CheckKeyboardInterrupt;
+  end;
+
+procedure CtrlHandlerEvent;
+begin
+  CtrlCPressed := true;
+  exit; // na razie nwm jak to zrobić
+
+  if not Assigned(DelayedCtrlThread) then
+    DelayedCtrlThread := TTopazDelayedCtrlThread.Create;
+
+  DelayedCtrlThread.Start;
+end;
+
 {$IFDEF WINDOWS}
 
 function CtrlHandler(_para1: DWORD): WINBOOL; stdcall;
@@ -4801,17 +4958,17 @@ begin
   Result := false;
 
   if _para1 = CTRL_C_EVENT then begin
-    CtrlCPressed := true;
     Result := true;
+    CtrlHandlerEvent;
   end;
 end;
 
 {$ELSE}
 
-function CtrlHandler(sig: cint): cint;
+function CtrlHandler(sig: cint): cint; cdecl;
 begin
   if sig = SIGINT then
-    CtrlCPressed := true;
+    CtrlHandlerEvent;
 end;
 
 {$ENDIF}
@@ -4848,6 +5005,12 @@ finalization
   TTopazClassSystem.FClass.Free;
   TTopazTypeDefinitions.FDefs.Free;
   TTopazTypeDefinitionList.FEmptyList.Free;
+
+  if Assigned(DelayedCtrlThread) then begin
+    DelayedCtrlThread.Terminate;
+    DelayedCtrlThread.WaitFor;
+    DelayedCtrlThread.Free;
+  end;
 
 end.
 

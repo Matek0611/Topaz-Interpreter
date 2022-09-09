@@ -146,6 +146,8 @@ const
     TwoDigitYearCenturyWindow: 50;
   );
 
+  TOPAZ_CONSOLE_IO_NAME: TTopazSourceString = '<stdio>';
+
 implementation
 
 uses Topaz.ErrorCodes;
