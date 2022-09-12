@@ -433,6 +433,7 @@ type
     FKind: TTopazCallableKind;
   public
     HintDirectives: TTopazHintDirectives;
+    HintDirectivesKinds: TTopazHintDirectiveKinds;
     Attributes: TTopazNativeArray;
 
     constructor Create(const AKind: TTopazCallableKind = ckFunction);
@@ -469,6 +470,7 @@ type
     Getter, Setter: TTopazCallable;
     IsDefault: Boolean;
     HintDirectives: TTopazHintDirectives;
+    HintDirectivesKinds: TTopazHintDirectiveKinds;
     Attributes: TTopazNativeArray;
   public
     constructor Create(const AName: TTopazSourceString; const AKind: TTopazClass;
@@ -493,6 +495,7 @@ type
     FVisibility: TTopazVisibilityLevel;
   public
     HintDirectives: TTopazHintDirectives;
+    HintDirectivesKinds: TTopazHintDirectiveKinds;
 
     constructor Create(const AName: TTopazSourceString;
       const AValue: TTopazObject = nil; const AConst: Boolean = false;
@@ -673,11 +676,11 @@ type
   TTopazContext = class
   private
     FCollector: TTopazContextGarbageCollector;
-    FConsts: TTopazObjectMap;
+    FConsts: TTopazVariableMap;
     FFunctions: TTopazFunctionListMap;
     FParent: TTopazContext;
     FTypes: TTopazTypeDefinitions;
-    FVariables: TTopazObjectMap;
+    FVariables: TTopazVariableMap;
   public
     constructor Create(const AParent: TTopazContext = nil);
     destructor Destroy; override;
@@ -687,13 +690,13 @@ type
     procedure Clear;
     procedure Assign(const AContext: TTopazContext);
 
-    function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
-    function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
+    function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
+    function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
     function FindType(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeDefinition;
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
 
-    property Variables: TTopazObjectMap read FVariables;
-    property Consts: TTopazObjectMap read FConsts;
+    property Variables: TTopazVariableMap read FVariables;
+    property Consts: TTopazVariableMap read FConsts;
     property Types: TTopazTypeDefinitions read FTypes;
     property Functions: TTopazFunctionListMap read FFunctions;
     property Parent: TTopazContext read FParent;
@@ -865,6 +868,7 @@ type
     function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
+    procedure CheckStmtDirectives(AStmt: TTopazStatement);
 
     function StmtBlock: TTopazStatements;
     function StmtDeclaration: TTopazStatement;
@@ -916,7 +920,7 @@ type
 
   { TTopazResolver }
 
-  TTopazResolver = class
+  TTopazResolver = class(TTopazVisitor)
   private
     FParser: TTopazParser;
     FScopes: TTopazResolverList;
@@ -929,6 +933,10 @@ type
     property Parser: TTopazParser read FParser write FParser;
   end;
 
+  TTopazHintDirectivesQueueItemText = specialize TTopazPairElement<TTopazSourceString, TTopazSourceString>;
+  TTopazHintDirectivesQueueItem = specialize TTopazPairElement<TTopazHintDirectiveKind, TTopazHintDirectivesQueueItemText>;
+  TTopazHintDirectivesQueue = specialize TTopazList<TTopazHintDirectivesQueueItem>;
+
   { TTopazAsyncCallData }
 
   TTopazAsyncCallData = packed record
@@ -938,10 +946,14 @@ type
     StartPos, EndPos: TTopazSourcePosition;
     Func: TTopazCallable;
     FuncExit: TTopazObject;
+    HintsQueue: TTopazHintDirectivesQueue;
   public
     constructor Create(AOwner: Pointer; ACtx: TTopazContext;
       AStart, AEnd: TTopazSourcePosition);
     procedure Finalize;
+
+    procedure AddHintToQueue(const AKind: TTopazHintDirectiveKind;
+      const AName, AMsg: UnicodeString);
 
     class operator =(a, b: TTopazAsyncCallData): Boolean;
   end;
@@ -959,12 +971,15 @@ type
   TTopazStdErrProc = type TTopazStdOutProc;
   TTopazStdInProc = procedure(constref AData: Pointer; const AKind: TTopazObjectKind;
     const ALn: Boolean);
+  TTopazHintReportProc = procedure(const AKind: TTopazHintDirectiveKind;
+    const AName, AMsg: UnicodeString);
 
   { TTopazInterpreter }
 
   TTopazInterpreter = class(TTopazVisitor)
   private
     FLocalFormatSettings: TFormatSettings;
+    FOnCustomHintReport: TTopazHintReportProc;
     FOnCustomStdErr: TTopazStdErrProc;
     FOnCustomStdIn: TTopazStdInProc;
     FOnCustomStdOut: TTopazStdOutProc;
@@ -975,7 +990,7 @@ type
     FAsyncStack: TTopazAsyncCallStack;
     FFuncExit: TTopazObject;
     FFunc: TTopazCallable;
-    FAsyncCalled: Boolean;
+    FHintsQueue: TTopazHintDirectivesQueue;
 
     procedure FreeAsyncData(var AValue: TTopazAsyncCallData);
   protected
@@ -985,6 +1000,8 @@ type
 
     procedure Execute(AStmt: TTopazStatement);
     function Execute(AExpr: TTopazExpression): TTopazObject;
+
+    procedure CheckHints(AStmt: TTopazStatement; const AThread: TThread = nil);
 
     procedure VisitStmtExpression(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtVarConstDecl(AStmt: TTopazStatement; const AThread: TThread = nil);
@@ -1011,6 +1028,10 @@ type
     function AsyncContext(const AThread: TThread): TTopazContext;
 
     procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = true);
+    procedure ReportHintDirective(const AKind: TTopazHintDirectiveKind;
+      const AName, AMsg: UnicodeString);
+    procedure AddHintToQueue(const AKind: TTopazHintDirectiveKind;
+      const AName, AMsg: UnicodeString; const AThread: TThread = nil);
     procedure Write(const AObject: TTopazObject; const ALn: Boolean = false);
     procedure Read(const AObject: TTopazObject; const ALn: Boolean = false);
 
@@ -1022,18 +1043,18 @@ type
     procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind; const AThread: TThread = nil); override; overload;
     function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind; const AThread: TThread = nil): Pointer; override; overload;
 
-    function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
-    function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObject;
-    function FindType(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeDefinition;
-    function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
+    function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazVariable;
+    function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazVariable;
+    function FindType(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazTypeDefinition;
+    function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazCallables;
 
     class procedure CheckKeyboardInterrupt;
     class procedure RaiseKeyboardInterrupt;
 
     procedure AddNativeVariable(const AName: TTopazSourceString;
-      const AVariable: TTopazObject);
+      const AVariable: TTopazVariable);
     procedure AddNativeConstant(const AName: TTopazSourceString;
-      const AConstant: TTopazObject);
+      const AConstant: TTopazVariable);
     procedure AddNativeFunction(const AName: TTopazSourceString;
       const AFunction: TTopazFunction);
     procedure AddNativeType(const AName: TTopazSourceString;
@@ -1049,6 +1070,7 @@ type
     property OnCustomStdOut: TTopazStdOutProc read FOnCustomStdOut write FOnCustomStdOut;
     property OnCustomStdIn: TTopazStdInProc read FOnCustomStdIn write FOnCustomStdIn;
     property OnCustomStdErr: TTopazStdErrProc read FOnCustomStdErr write FOnCustomStdErr;
+    property OnCustomHintReport: TTopazHintReportProc read FOnCustomHintReport write FOnCustomHintReport;
   end;
 
   function VisibilityCompatibile(const AWhat, AWhere: TTopazVisibilityLevel): Boolean; inline;
@@ -2804,6 +2826,7 @@ begin
 
   FKind := AKind;
   HintDirectives := DefTopazHintDirectives;
+  HintDirectivesKinds := [];
   Attributes.Init(TTopazTypeDefinitions.Defaults['TCUSTOMATTRIBUTE']);
 end;
 
@@ -2870,6 +2893,7 @@ begin
   Setter := ASetter;
   IsDefault := ADef;
   HintDirectives := DefTopazHintDirectives;
+  HintDirectivesKinds := [];
 end;
 
 destructor TTopazProperty.Destroy;
@@ -2919,6 +2943,9 @@ begin
   FValue := AValue;
   FIsConst := AConst;
   FVisibility := AVisibility;
+
+  HintDirectives := DefTopazHintDirectives;
+  HintDirectivesKinds := [];
 end;
 
 destructor TTopazVariable.Destroy;
@@ -3401,8 +3428,8 @@ constructor TTopazContext.Create(const AParent: TTopazContext);
 begin
   inherited Create;
 
-  FVariables := TTopazObjectMap.Create;
-  FConsts := TTopazObjectMap.Create;
+  FVariables := TTopazVariableMap.Create;
+  FConsts := TTopazVariableMap.Create;
   FTypes := TTopazTypeDefinitions.Create;
   FFunctions := TTopazFunctionListMap.Create;
   FCollector := TTopazContextGarbageCollector.Create;
@@ -3464,7 +3491,7 @@ begin
 end;
 
 function TTopazContext.FindVariable(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazObject;
+  const ADepth: SizeInt): TTopazVariable;
 var
   ctx: TTopazContext;
 begin
@@ -3478,7 +3505,7 @@ begin
 end;
 
 function TTopazContext.FindConstant(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazObject;
+  const ADepth: SizeInt): TTopazVariable;
 var
   ctx: TTopazContext;
 begin
@@ -3916,6 +3943,44 @@ begin
   Next;
 end;
 
+procedure TTopazParser.CheckStmtDirectives(AStmt: TTopazStatement);
+var
+  m: TTopazSourceString;
+  k_hd: TTopazHintDirectiveKind;
+  pos: TTopazSourcePosition;
+begin
+  while Match(TopazSourceTokenDirectives, false) do begin
+    pos := FCurrent.StartPos;
+
+    if FCurrent.Kind in TopazSourceTokenHintDirectives then begin
+      case FCurrent.Kind of
+        stkDeprecated: k_hd := hdDeprecated;
+        stkExperimental: k_hd := hdExperimental;
+        stkUnimplemented: k_hd := hdUnimplemented;
+        stkPlatform: k_hd := hdPlatform;
+        stkMessage: k_hd := hdMessage;
+      end;
+
+      Next;
+      m := '';
+
+      if Check(stkString) then begin
+        m := FCurrent.Term;
+        Next;
+      end;
+
+      if k_hd in AStmt.HintDirectivesKinds then
+        raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, [TopazHintDirectiveToString[k_hd]]), TOPAZ_SOURCE_DIRECTIVE_EXISTS);
+
+      AStmt.HintDirectivesKinds := AStmt.HintDirectivesKinds + [k_hd];
+      AStmt.HintDirectives[k_hd] := m;
+    end else ;
+
+    if Check(stkRoundRight) then break;
+    Expect(stkSemicolon);
+  end;
+end;
+
 function TTopazParser.StmtBlock: TTopazStatements;
 begin
   Result := TTopazStatements.Create;
@@ -4023,6 +4088,7 @@ begin
   Result := TTopazExpressionStatement.Create(ElmtExpression());
   if not Check(stkSemicolon) then FreeAndNil(Result);
   Expect(stkSemicolon);
+  CheckStmtDirectives(Result);
 end;
 
 function TTopazParser.StmtProperty: TTopazStatement;
@@ -4504,6 +4570,8 @@ begin
   FuncExit := nil;
   Func := nil;
 
+  HintsQueue := TTopazHintDirectivesQueue.Create();
+
   Owner := AOwner;
   Context := ACtx;
   StartPos := AStart;
@@ -4512,7 +4580,15 @@ end;
 
 procedure TTopazAsyncCallData.Finalize;
 begin
+  HintsQueue.Free;
   if Assigned(FuncExit) then FuncExit.DecRef;
+end;
+
+procedure TTopazAsyncCallData.AddHintToQueue(
+  const AKind: TTopazHintDirectiveKind; const AName, AMsg: UnicodeString);
+begin
+  HintsQueue.Add(TTopazHintDirectivesQueueItem.Create(AKind,
+    TTopazHintDirectivesQueueItemText.Create(AName, AMsg)));
 end;
 
 class operator TTopazAsyncCallData.=(a, b: TTopazAsyncCallData): Boolean;
@@ -4542,8 +4618,8 @@ var
 begin
   // System
   def := TTopazTypeDefinition.CreateClass('SYSTEM', TTopazClassSystem.Create, true);
-  AddNativeConstant('SYSTEM', CreateObject(TTopazObject.Create(TTopazClassInstance.Create(def.PartClass)), def, true));
-  TTopazNativeElements.InitSystemFields(FNativeContext.Consts['SYSTEM']);
+  AddNativeConstant('SYSTEM', TTopazVariable.Create('SYSTEM', CreateObject(TTopazObject.Create(TTopazClassInstance.Create(def.PartClass)), def, true), true));
+  TTopazNativeElements.InitSystemFields(FNativeContext.Consts['SYSTEM'].Value);
 
 
 end;
@@ -4567,6 +4643,22 @@ begin
   Result := TTopazObject(AExpr.Accept(Self));
 end;
 
+procedure TTopazInterpreter.CheckHints(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  n: UnicodeString = '';
+  d: TTopazHintDirectiveKind;
+begin
+  if not Assigned(AStmt) then exit;
+
+  if AStmt is TTopazExpressionStatement then
+    n := '<expression statement>'
+  else ; //...
+
+  for d in AStmt.HintDirectivesKinds do
+    ReportHintDirective(d, n, AStmt.HintDirectives[d]);
+end;
+
 procedure TTopazInterpreter.VisitStmtExpression(AStmt: TTopazStatement;
   const AThread: TThread);
 var
@@ -4574,6 +4666,8 @@ var
   obj: TTopazObject;
 begin
   obj := Execute(s.Expression);
+
+  CheckHints(AStmt, AThread);
 
   if FOutputExprStmt then
     Self.Write(obj, true);
@@ -4584,26 +4678,27 @@ end;
 procedure TTopazInterpreter.VisitStmtVarConstDecl(AStmt: TTopazStatement;
   const AThread: TThread);
 var
-  i: SizeInt;
+  decl: TTopazVarConstDeclStatement absolute AStmt;
 begin
-  //for i := 0 to TThread.Queue();
-
-  FAsyncStack.Clear;
+  //decl.
 end;
 
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
   expr: TTopazVarConstExpression absolute AExpr;
+  vc: TTopazVariable;
 begin
   Result := nil;
 
-  Result := FContext.FindVariable(expr.Identifier.Term, expr.Depth);
-  if not Assigned(Result) then begin
-    Result := FContext.FindConstant(expr.Identifier.Term, expr.Depth);
-    if not Assigned(Result) then
+  vc := AsyncContext(AThread).FindVariable(expr.Identifier.Term, expr.Depth);
+  if not Assigned(vc) then begin
+    vc := AsyncContext(AThread).FindConstant(expr.Identifier.Term, expr.Depth);
+    if not Assigned(vc) then
       raise ETopazRuntimeError.Create(FStartPos, FEndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND);
   end;
+
+  Result := vc.Value;
 end;
 
 function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression;
@@ -4612,7 +4707,7 @@ var
   expr: TTopazLiteralExpression absolute AExpr;
 begin
   Result := TTopazObject(expr.ObjectPtr);
-  FContext.Collector.AddObject(Result);
+  AsyncContext(AThread).Collector.AddObject(Result);
   expr.ObjectPtr := nil; // przejęcie obiektu
 end;
 
@@ -4625,15 +4720,17 @@ begin
   FOutputExprStmt := false;
 
   FAsyncStack := TTopazAsyncCallStack.Create(@FreeAsyncData);
+  FHintsQueue := TTopazHintDirectivesQueue.Create();
 
   FOnCustomStdIn := nil;
   FOnCustomStdOut := nil;
   FOnCustomStdErr := nil;
+  FOnCustomHintReport := nil;
 
   FNativeContext := TTopazContext.Create();
   FContext := TTopazContext.Create(FNativeContext);
   FGlobalContext := FContext;
-  FGlobalContext.Consts['SELF'] := CreateObject(TTopazObject.Create(UnicodeString('MAIN')));
+  FGlobalContext.Consts['SELF'] := TTopazVariable.Create('SELF', CreateObject(TTopazObject.Create(UnicodeString('MAIN'))), true);
 
   LoadNativeElements;
 end;
@@ -4644,6 +4741,7 @@ begin
 
   AbortAsyncCalls;
   FAsyncStack.Free;
+  FHintsQueue.Free;
 
   if FGlobalContext = FContext then
     FGlobalContext.Free
@@ -4661,11 +4759,9 @@ var
   p: TTopazParser;
   r: TTopazResolver;
   stmts: TTopazStatements = nil;
-  i: SizeInt;
+  i, j: SizeInt;
   has_error: Boolean = false;
 begin
-  FAsyncCalled := false;
-
   try
     p := TTopazParser.Create;
     try
@@ -4697,6 +4793,10 @@ begin
     try
       for i := 0 to stmts.Count-1 do begin
         Execute(stmts[i]);
+
+        for j := FHintsQueue.Count-1 downto 0 do
+          with FHintsQueue.Pop do
+            ReportHintDirective(Key, Value.Key, Value.Value);
       end;
     finally
       stmts.Free;
@@ -4711,13 +4811,15 @@ begin
     end;
   end;
 
+  FHintsQueue.Clear;
+
   if Assigned(stmts) then
     stmts.Free;
 end;
 
 function TTopazInterpreter.IsAsyncCalled: Boolean;
 begin
-  Result := FAsyncCalled;
+  Result := FAsyncStack.Count > 0;
 end;
 
 function TTopazInterpreter.AsyncContext(const AThread: TThread): TTopazContext;
@@ -4739,6 +4841,49 @@ begin
     System.WriteLn(StdErr, AMsg)
   else
     System.WriteLn(StdOut, AMsg);
+end;
+
+procedure TTopazInterpreter.ReportHintDirective(
+  const AKind: TTopazHintDirectiveKind; const AName, AMsg: UnicodeString);
+var
+  m: UnicodeString;
+begin
+  if (AKind = hdMessage) and (Length(AMsg) < 1) then exit;
+
+  if Assigned(FOnCustomHintReport) then
+    FOnCustomHintReport(AKind, AName, AMsg)
+  else begin
+    case AKind of
+      hdDeprecated: m := TOPAZ_RS_HINT_DEPRECATED;
+      hdExperimental: m := TOPAZ_RS_HINT_EXPERIMENTAL;
+      hdUnimplemented: m := TOPAZ_RS_HINT_UNIMPLEMENTED;
+      hdPlatform: m := TOPAZ_RS_HINT_PLATFORM;
+      hdMessage: m := TOPAZ_RS_HINT_MESSAGE;
+    end;
+
+    try
+      m := UnicodeFormat(m, [AName]);
+      if Length(AMsg) > 0 then
+        m += ': ' + AMsg
+      else
+        m += '.';
+
+      System.WriteLn(StdErr, m);
+    except
+      on e: exception do;
+    end;
+  end;
+end;
+
+procedure TTopazInterpreter.AddHintToQueue(
+  const AKind: TTopazHintDirectiveKind; const AName, AMsg: UnicodeString;
+  const AThread: TThread);
+begin
+  if Assigned(AThread) then
+    FAsyncStack[AThread].AddHintToQueue(AKind, AName, AMsg)
+  else
+    FHintsQueue.Add(TTopazHintDirectivesQueueItem.Create(AKind,
+      TTopazHintDirectivesQueueItemText.Create(AName, AMsg)));
 end;
 
 procedure TTopazInterpreter.Write(const AObject: TTopazObject;
@@ -4829,8 +4974,8 @@ begin
   CheckKeyboardInterrupt;
 
   case AKind of
-    skExpression: VisitStmtExpression(AStmt);
-    skVarConstDecl: VisitStmtVarConstDecl(AStmt);
+    skExpression: VisitStmtExpression(AStmt, AThread);
+    skVarConstDecl: VisitStmtVarConstDecl(AStmt, AThread);
 
   end;
 end;
@@ -4842,34 +4987,34 @@ begin
   CheckKeyboardInterrupt;
 
   case AKind of
-    ekVarConst: Result := VisitExprVarConst(AExpr);
-    ekLiteral: Result := VisitExprLiteral(AExpr);
+    ekVarConst: Result := VisitExprVarConst(AExpr, AThread);
+    ekLiteral: Result := VisitExprLiteral(AExpr, AThread);
 
   end;
 end;
 
 function TTopazInterpreter.FindVariable(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazObject;
+  const ADepth: SizeInt; const AThread: TThread): TTopazVariable;
 begin
-  Result := FContext.FindVariable(AName, ADepth);
+  Result := AsyncContext(AThread).FindVariable(AName, ADepth);
 end;
 
 function TTopazInterpreter.FindConstant(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazObject;
+  const ADepth: SizeInt; const AThread: TThread): TTopazVariable;
 begin
-  Result := FContext.FindConstant(AName, ADepth);
+  Result := AsyncContext(AThread).FindConstant(AName, ADepth);
 end;
 
 function TTopazInterpreter.FindType(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazTypeDefinition;
+  const ADepth: SizeInt; const AThread: TThread): TTopazTypeDefinition;
 begin
-  Result := FContext.FindType(AName, ADepth);
+  Result := AsyncContext(AThread).FindType(AName, ADepth);
 end;
 
 function TTopazInterpreter.FindFunction(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazCallables;
+  const ADepth: SizeInt; const AThread: TThread): TTopazCallables;
 begin
-  Result := FContext.FindFunction(AName, ADepth);
+  Result := AsyncContext(AThread).FindFunction(AName, ADepth);
 end;
 
 class procedure TTopazInterpreter.CheckKeyboardInterrupt;
@@ -4886,13 +5031,13 @@ begin
 end;
 
 procedure TTopazInterpreter.AddNativeVariable(const AName: TTopazSourceString;
-  const AVariable: TTopazObject);
+  const AVariable: TTopazVariable);
 begin
   FNativeContext.Variables[AName] := AVariable;
 end;
 
 procedure TTopazInterpreter.AddNativeConstant(const AName: TTopazSourceString;
-  const AConstant: TTopazObject);
+  const AConstant: TTopazVariable);
 begin
   FNativeContext.Consts[AName] := AConstant;
 end;

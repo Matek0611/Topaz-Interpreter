@@ -279,6 +279,8 @@ begin
     'UNIMPLEMENTED': AddToken(stkUnimplemented);
     'DEPRECATED': AddToken(stkDeprecated);
     'EXPERIMENTAL': AddToken(stkExperimental);
+    'MESSAGE': AddToken(stkMessage);
+    'EXTERNAL': AddToken(stkExternal);
     'RAISE': AddToken(stkRaise);
     'TRY': AddToken(stkTry);
     'EXCEPT': AddToken(stkExcept);
@@ -287,7 +289,7 @@ begin
     'WITH': AddToken(stkWith);
     'STATIC': AddToken(stkStatic);
     'ASYNC': AddToken(stkAsync);
-    'AWAIT': AddToken(stkAwait);
+    //'AWAIT': AddToken(stkAwait);
     'ABSTRACT': AddToken(stkAbstract);
     'LOCAL': AddToken(stkLocal);
     'SEALED': AddToken(stkSealed);

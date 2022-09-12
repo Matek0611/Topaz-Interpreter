@@ -120,6 +120,7 @@ Syntax:
 |`experimental`|This symbol is experimental|
 |`unimplemented`|This symbol is not implemented|
 |`platform`|This symbol is not portable|
+|`message`|This symbol is described|
 
 ### Pointers
 

@@ -63,7 +63,7 @@ var
   i: SizeInt;
 begin
   IsConsole := true;
-  UserInput := Interpreter.NativeContext.Consts['SYSTEM'].Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
+  UserInput := Interpreter.NativeContext.Consts['SYSTEM'].Value.Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
 
   if FileExists(UserInput) then begin // normal mode
     with TStringList.Create do try
@@ -90,20 +90,16 @@ begin
 
       UserInput := Trim(UserInput);
       UserCode := UserInput;
-      if LowerCase(UserInput) = 'system.exit' then break;
+      if (LowerCase(UserInput) = 'system.exit') or (LowerCase(UserInput) = 'system.exit;') then break;
       NestedCount := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['begin']), 1, 0);
       Comment := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['{']), 1, 0);
 
       while ((UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}'])) or (Comment > 0) do begin
-        Interpreter.CheckKeyboardInterrupt;
-
         Write('... ');
         for i := 0 to NestedCount-1 do
           Write('  ');
 
         ReadLn(UserInput);
-
-        Interpreter.CheckKeyboardInterrupt;
 
         UserInput := Trim(UserInput);
         UserCode += LineEnding + UserInput;
@@ -118,6 +114,7 @@ begin
           Inc(NestedCount);
       end;
 
+      Interpreter.CheckKeyboardInterrupt;
       Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, UserCode);
     end;
   end;

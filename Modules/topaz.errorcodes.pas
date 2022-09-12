@@ -20,6 +20,7 @@ const
   TOPAZ_SOURCE_ILLEGAL_EXPRESSION = TOPAZ_SOURCE_GENERAL + 6;
   TOPAZ_SOURCE_INVALID_ASSIGNMENT = TOPAZ_SOURCE_GENERAL + 7;
   TOPAZ_SOURCE_INVALID_TYPE_DECL = TOPAZ_SOURCE_GENERAL + 8;
+  TOPAZ_SOURCE_DIRECTIVE_EXISTS = TOPAZ_SOURCE_GENERAL + 9;
 
   TOPAZ_RUNTIME_GENERAL = 1000;
   TOPAZ_RUNTIME_ILLEGAL_OPERATOR = TOPAZ_RUNTIME_GENERAL + 1;
@@ -51,6 +52,7 @@ var
   TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION: WideString = 'Illegal expression.';
   TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT: WideString = 'Illegal assignment.';
   TOPAZ_RS_SOURCE_INVALID_TYPE_DECL: WideString = 'Invalid type declaration.';
+  TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS: WideString = 'Directive "%s" is already set.';
 
   TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR: WideString = 'Illegal operator for build-in type "%s".';
   TOPAZ_RS_RUNTIME_UNARY_OPERATOR: WideString = 'Unary operator is not overloaded: %s "%s".';
@@ -62,6 +64,12 @@ var
   TOPAZ_RS_RUNTIME_ABSTRACT_CALLED: WideString = 'Abstract function called.';
   TOPAZ_RS_RUNTIME_INVALID_CALL: WideString = 'Illegal object call.';
   TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND: WideString = 'Identifier "%s" not found.';
+
+  TOPAZ_RS_HINT_DEPRECATED: WideString = 'Element "%s" is deprecated';
+  TOPAZ_RS_HINT_EXPERIMENTAL: WideString = 'Element "%s" is experimental';
+  TOPAZ_RS_HINT_UNIMPLEMENTED: WideString = 'Element "%s" is not implemented';
+  TOPAZ_RS_HINT_PLATFORM: WideString = 'Element "%s" is not portable';
+  TOPAZ_RS_HINT_MESSAGE: WideString = 'Element "%s" is described';
 
 implementation
 

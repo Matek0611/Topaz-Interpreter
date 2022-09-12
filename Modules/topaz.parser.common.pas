@@ -15,11 +15,15 @@ type
   TTopazBoolList = specialize TTopazList<Boolean>;
   TTopazSourceStrings = specialize TTopazList<TTopazSourceString>;
 
-  TTopazHintDirectiveKind = (hdDeprecated, hdExperimental, hdPlatform, hdUnimplemented);
+  TTopazHintDirectiveKind = (hdDeprecated, hdExperimental, hdPlatform, hdUnimplemented, hdMessage);
+  TTopazHintDirectiveKinds = set of TTopazHintDirectiveKind;
   TTopazHintDirectives = array[TTopazHintDirectiveKind] of TTopazSourceString;
 
 const
-  DefTopazHintDirectives: TTopazHintDirectives = ('', '', '', '');
+  DefTopazHintDirectives: TTopazHintDirectives = ('', '', '', '', '');
+  TopazHintDirectiveToString: array[TTopazHintDirectiveKind] of TTopazSourceString = (
+    'deprecated', 'experimental', 'platform', 'unimplemented', 'message'
+  );
 
 type
 
@@ -45,15 +49,14 @@ type
   private
     FAttributes: TTopazExpression;
     FEndPos: TTopazSourcePosition;
-    FHintDeprecated: TTopazSourceString;
-    FHintExperimental: TTopazSourceString;
-    FHintPlatform: TTopazSourceString;
-    FHintUnimplemented: TTopazSourceString;
     FIsLocal: Boolean;
     FStartPos: TTopazSourcePosition;
   protected
     FKind: TTopazStatementKind;
   public
+    HintDirectives: TTopazHintDirectives;
+    HintDirectivesKinds: TTopazHintDirectiveKinds;
+
     constructor Create;
     destructor Destroy; override;
 
@@ -65,11 +68,6 @@ type
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property Kind: TTopazStatementKind read FKind;
-
-    property HintDeprecated: TTopazSourceString read FHintDeprecated write FHintDeprecated;
-    property HintExperimental: TTopazSourceString read FHintExperimental write FHintExperimental;
-    property HintUnimplemented: TTopazSourceString read FHintUnimplemented write FHintUnimplemented;
-    property HintPlatform: TTopazSourceString read FHintPlatform write FHintPlatform;
     property IsLocal: Boolean read FIsLocal write FIsLocal;
     property Attributes: TTopazExpression read FAttributes write FAttributes;
   end;
@@ -141,10 +139,8 @@ constructor TTopazStatement.Create;
 begin
   inherited Create;
 
-  FHintDeprecated := '';
-  FHintExperimental := '';
-  FHintPlatform := '';
-  FHintUnimplemented := '';
+  HintDirectives := DefTopazHintDirectives;
+  HintDirectivesKinds := [];
 
   FIsLocal := false;
   FAttributes := nil;

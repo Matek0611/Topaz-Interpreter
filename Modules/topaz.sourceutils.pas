@@ -79,10 +79,11 @@ type
       stkOperator, stkSpecialize, stkGeneric, stkRangeDots, stkInterface,
       stkProperty, stkRead, stkWrite,
       stkPrivate, stkProtected, stkPublic,
-      stkPlatform, stkUnimplemented, stkDeprecated, stkExperimental,
+      stkPlatform, stkUnimplemented, stkDeprecated, stkExperimental, stkMessage,
       stkUses,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith,
-      stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal, stkSealed,
+      stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,
+      stkSealed, stkExternal,
       stkEOF
     );
   TTopazSourceTokenKinds = set of TTopazSourceTokenKind;
@@ -113,6 +114,15 @@ const
     stkMod, stkPower, stkShl, stkShr, stkAssign, stkNot, stkNotEqual, stkEqual,
     stkLess, stkGreater, stkLessEqual, stkGreaterEqual, stkDifference, stkIn,
     stkAnd, stkOr, stkXor, stkEnumerator];
+
+  TopazSourceTokenAnyDirectives = [stkLocal, stkPublic];
+  TopazSourceTokenClassDirectives = [stkSealed];
+  TopazSourceTokenFuncDirectives = [stkVarArgs, stkAsync, stkAbstract, stkExternal];
+  TopazSourceTokenHintDirectives = [stkDeprecated, stkExperimental,
+    stkUnimplemented, stkPlatform, stkMessage];
+  TopazSourceTokenDirectives = TopazSourceTokenAnyDirectives +
+    TopazSourceTokenClassDirectives + TopazSourceTokenFuncDirectives +
+    TopazSourceTokenHintDirectives;
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
 
