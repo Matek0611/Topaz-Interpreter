@@ -166,6 +166,8 @@ begin
   SetConsoleTitle(PChar('Topaz ' + '%d.%d.%d'.Format([TTopazInterpreter.TOPAZ_MAJOR, TTopazInterpreter.TOPAZ_MINOR, TTopazInterpreter.TOPAZ_RELEASE])));
   {$ENDIF}
 
+  TranslateErrorsRes('PL');
+
   Application := TTopazApplication.Create(nil);
   Application.Title := 'Topaz';
   Application.Run;

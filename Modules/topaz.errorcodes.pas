@@ -1,5 +1,6 @@
 unit Topaz.ErrorCodes;
 
+{$codepage utf8}
 {$mode objfpc}{$H+}
 
 interface
@@ -11,7 +12,7 @@ const
   TOPAZ_GENERAL = 0;
   TOPAZ_SIGNAL_CTRL = 10;
 
-  TOPAZ_SOURCE_GENERAL = 100;
+  TOPAZ_SOURCE_GENERAL = 1000;
   TOPAZ_SOURCE_ILLEGAL_CHAR = TOPAZ_SOURCE_GENERAL + 1;
   TOPAZ_SOURCE_EXPECTED_CHAR = TOPAZ_SOURCE_GENERAL + 2;
   TOPAZ_SOURCE_EXPECTED = TOPAZ_SOURCE_GENERAL + 3;
@@ -21,8 +22,13 @@ const
   TOPAZ_SOURCE_INVALID_ASSIGNMENT = TOPAZ_SOURCE_GENERAL + 7;
   TOPAZ_SOURCE_INVALID_TYPE_DECL = TOPAZ_SOURCE_GENERAL + 8;
   TOPAZ_SOURCE_DIRECTIVE_EXISTS = TOPAZ_SOURCE_GENERAL + 9;
+  TOPAZ_SOURCE_INVALID_VAR_DECL = TOPAZ_SOURCE_GENERAL + 10;
+  TOPAZ_SOURCE_INVALID_CONST_DECL = TOPAZ_SOURCE_GENERAL + 11;
 
-  TOPAZ_RUNTIME_GENERAL = 1000;
+  TOPAZ_RESOLVER_GENERAL = 2000;
+  TOPAZ_RESOLVER_INIT_ITSELF = TOPAZ_RESOLVER_GENERAL + 1;
+
+  TOPAZ_RUNTIME_GENERAL = 3000;
   TOPAZ_RUNTIME_ILLEGAL_OPERATOR = TOPAZ_RUNTIME_GENERAL + 1;
   TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED = TOPAZ_RUNTIME_GENERAL + 2;
   TOPAZ_RUNTIME_CONST_ASSIGNMENT = TOPAZ_RUNTIME_GENERAL + 3;
@@ -32,46 +38,159 @@ const
   TOPAZ_RUNTIME_ABSTRACT_CALLED = TOPAZ_RUNTIME_GENERAL + 7;
   TOPAZ_RUNTIME_INVALID_CALL = TOPAZ_RUNTIME_GENERAL + 8;
   TOPAZ_RUNTIME_IDENT_NOT_FOUND = TOPAZ_RUNTIME_GENERAL + 9;
+  TOPAZ_RUNTIME_INVALID_TYPE = TOPAZ_RUNTIME_GENERAL + 10;
 
 var
-  TOPAZ_RS_ERROR_MSG_NATIVE: WideString =
-    'Exception class "%s" was raised with the message:' + LineEnding +
-    '  %s';
-  TOPAZ_RS_ERROR_MSG: WideString =
-    'Exception class "%s" named "%s" was raised with the message:' + LineEnding +
-    '  %s';
-  TOPAZ_RS_ERROR_MSG_POS: WideString =
-    'In file "%s" at line %d, column %d:' + LineEnding + '  %s' + LineEnding;
+  TOPAZ_RS_ERROR_MSG_NATIVE,
+  TOPAZ_RS_ERROR_MSG,
+  TOPAZ_RS_ERROR_MSG_POS,
 
-  TOPAZ_RS_SIGNAL_CTRL: WideString = 'Keyboard interrupt.';
+  TOPAZ_RS_SIGNAL_CTRL,
 
-  TOPAZ_RS_SOURCE_ILLEGAL_CHAR: WideString = 'Illegal character "%s".';
-  TOPAZ_RS_SOURCE_EXPECTED: WideString = '"%s" expected but "%s" found.';
-  TOPAZ_RS_SOURCE_INVALID_NUMBER: WideString = '"%s" is not a valid number.';
-  TOPAZ_RS_SOURCE_ILLEGAL_QUALIFIER: WideString = 'Illegal qualifier "%s".';
-  TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION: WideString = 'Illegal expression.';
-  TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT: WideString = 'Illegal assignment.';
-  TOPAZ_RS_SOURCE_INVALID_TYPE_DECL: WideString = 'Invalid type declaration.';
-  TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS: WideString = 'Directive "%s" is already set.';
+  TOPAZ_RS_SOURCE_ILLEGAL_CHAR,
+  TOPAZ_RS_SOURCE_EXPECTED,
+  TOPAZ_RS_SOURCE_INVALID_NUMBER,
+  TOPAZ_RS_SOURCE_ILLEGAL_QUALIFIER,
+  TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION,
+  TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT,
+  TOPAZ_RS_SOURCE_INVALID_TYPE_DECL,
+  TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS,
+  TOPAZ_RS_SOURCE_INVALID_VAR_DECL,
+  TOPAZ_RS_SOURCE_INVALID_CONST_DECL,
 
-  TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR: WideString = 'Illegal operator for build-in type "%s".';
-  TOPAZ_RS_RUNTIME_UNARY_OPERATOR: WideString = 'Unary operator is not overloaded: %s "%s".';
-  TOPAZ_RS_RUNTIME_BINARY_OPERATOR: WideString = 'Binary operator is not overloaded: "%s" %s "%s".';
-  TOPAZ_RS_RUNTIME_CONST_ASSIGNMENT: WideString = 'Cannot assign values to const variable.';
-  TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE: WideString = 'Types are not compatibile.';
-  TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS: WideString = 'No member is provided to access property.';
-  TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED: WideString = 'Variable identifier expected.';
-  TOPAZ_RS_RUNTIME_ABSTRACT_CALLED: WideString = 'Abstract function called.';
-  TOPAZ_RS_RUNTIME_INVALID_CALL: WideString = 'Illegal object call.';
-  TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND: WideString = 'Identifier "%s" not found.';
+  TOPAZ_RS_RESOLVER_INIT_ITSELF,
 
-  TOPAZ_RS_HINT_DEPRECATED: WideString = 'Element "%s" is deprecated';
-  TOPAZ_RS_HINT_EXPERIMENTAL: WideString = 'Element "%s" is experimental';
-  TOPAZ_RS_HINT_UNIMPLEMENTED: WideString = 'Element "%s" is not implemented';
-  TOPAZ_RS_HINT_PLATFORM: WideString = 'Element "%s" is not portable';
-  TOPAZ_RS_HINT_MESSAGE: WideString = 'Element "%s" is described';
+  TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR,
+  TOPAZ_RS_RUNTIME_UNARY_OPERATOR,
+  TOPAZ_RS_RUNTIME_BINARY_OPERATOR,
+  TOPAZ_RS_RUNTIME_CONST_ASSIGNMENT,
+  TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE,
+  TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS,
+  TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED,
+  TOPAZ_RS_RUNTIME_ABSTRACT_CALLED,
+  TOPAZ_RS_RUNTIME_INVALID_CALL,
+  TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND,
+  TOPAZ_RS_RUNTIME_INVALID_TYPE,
+
+  TOPAZ_RS_HINT_DEPRECATED,
+  TOPAZ_RS_HINT_EXPERIMENTAL,
+  TOPAZ_RS_HINT_UNIMPLEMENTED,
+  TOPAZ_RS_HINT_PLATFORM,
+  TOPAZ_RS_HINT_MESSAGE
+  : UnicodeString;
+
+  procedure TranslateErrorsRes(AName: WideString);
 
 implementation
+
+procedure TranslateErrorsResENGLISH;
+begin
+  TOPAZ_RS_ERROR_MSG_NATIVE :=
+    'Exception class "%s" was raised with the message:' + LineEnding +
+    '  %s';
+  TOPAZ_RS_ERROR_MSG :=
+    'Exception class "%s" named "%s" was raised with the message:' + LineEnding +
+    '  %s';
+  TOPAZ_RS_ERROR_MSG_POS :=
+    'In file "%s" at line %d, column %d:' + LineEnding + '  %s' + LineEnding;
+
+  TOPAZ_RS_SIGNAL_CTRL := 'Keyboard interrupt.';
+
+  TOPAZ_RS_SOURCE_ILLEGAL_CHAR := 'Illegal character "%s".';
+  TOPAZ_RS_SOURCE_EXPECTED := '"%s" expected but "%s" found.';
+  TOPAZ_RS_SOURCE_INVALID_NUMBER := '"%s" is not a valid number.';
+  TOPAZ_RS_SOURCE_ILLEGAL_QUALIFIER := 'Illegal qualifier "%s".';
+  TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION := 'Illegal expression.';
+  TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT := 'Illegal assignment.';
+  TOPAZ_RS_SOURCE_INVALID_TYPE_DECL := 'Invalid type declaration.';
+  TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS := 'Directive "%s" is already set.';
+  TOPAZ_RS_SOURCE_INVALID_VAR_DECL := 'Invalid variable declaration.';
+  TOPAZ_RS_SOURCE_INVALID_CONST_DECL := 'Invalid constant declaration.';
+
+  TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Cannot initialize the element with itself.';
+
+  TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR := 'Illegal operator for build-in type "%s".';
+  TOPAZ_RS_RUNTIME_UNARY_OPERATOR := 'Unary operator is not overloaded: %s "%s".';
+  TOPAZ_RS_RUNTIME_BINARY_OPERATOR := 'Binary operator is not overloaded: "%s" %s "%s".';
+  TOPAZ_RS_RUNTIME_CONST_ASSIGNMENT := 'Constant value cannot be changed.';
+  TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE := 'Types are not compatibile.';
+  TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS := 'No member is provided to access property.';
+  TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED := 'Variable identifier expected.';
+  TOPAZ_RS_RUNTIME_ABSTRACT_CALLED := 'Abstract function called.';
+  TOPAZ_RS_RUNTIME_INVALID_CALL := 'Illegal object call.';
+  TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND := 'Identifier "%s" not found.';
+  TOPAZ_RS_RUNTIME_INVALID_TYPE := 'Invalid type definition.';
+
+  TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
+  TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
+  TOPAZ_RS_HINT_UNIMPLEMENTED := 'Element "%s" is not implemented';
+  TOPAZ_RS_HINT_PLATFORM := 'Element "%s" is not portable';
+  TOPAZ_RS_HINT_MESSAGE := 'Element "%s" is described';
+end;
+
+procedure TranslateErrorsResPOLISH;
+begin
+  TOPAZ_RS_ERROR_MSG_NATIVE :=
+    'Wyjątek klasy „%s” został zgłoszony wraz z wiadomością:' + LineEnding +
+    '  %s';
+  TOPAZ_RS_ERROR_MSG :=
+    'Wyjątek klasy „%s” o nazwie „%s” został zgłoszony wraz z wiadomością:' + LineEnding +
+    '  %s';
+  TOPAZ_RS_ERROR_MSG_POS :=
+    'W pliku „%s” w wierszu %d. i kolumnie %d.:' + LineEnding + '  %s' + LineEnding;
+
+  TOPAZ_RS_SIGNAL_CTRL := 'Przerwanie klawiaturowe.';
+
+  TOPAZ_RS_SOURCE_ILLEGAL_CHAR := 'Niedozwolony znak „%s”.';
+  TOPAZ_RS_SOURCE_EXPECTED := 'Oczekiwano „%s”, ale znaleziono „%s”.';
+  TOPAZ_RS_SOURCE_INVALID_NUMBER := '„%s” nie jest poprawną liczbą.';
+  TOPAZ_RS_SOURCE_ILLEGAL_QUALIFIER := 'Niedozwolony kwalifikator „%s”.';
+  TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION := 'Niedozwolone wyrażenie.';
+  TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT := 'Niedozwolone przypisanie.';
+  TOPAZ_RS_SOURCE_INVALID_TYPE_DECL := 'Nieprawidłowa deklaracja typu.';
+  TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS := 'Dyrektywa „%s” jest już ustawiona.';
+  TOPAZ_RS_SOURCE_INVALID_VAR_DECL := 'Nieprawidłowa deklaracja zmiennej.';
+  TOPAZ_RS_SOURCE_INVALID_CONST_DECL := 'Nieprawidłowa deklaracja stałej.';
+
+  TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Nie można zainicjować elementu z samym sobą.';
+
+  TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR := 'Niedozwolony operator dla wbudowanego typu „%s”.';
+  TOPAZ_RS_RUNTIME_UNARY_OPERATOR := 'Operator jednoargumentowy nie jest przeciążony: %s „%s”.';
+  TOPAZ_RS_RUNTIME_BINARY_OPERATOR := 'Operator dwuargumentowy nie jest przeciążony: „%s” %s „%s”.';
+  TOPAZ_RS_RUNTIME_CONST_ASSIGNMENT := 'Nie można zmienić wartości stałej.';
+  TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE := 'Typy nie są kompatybilne.';
+  TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS := 'Żaden członek nie ma dostępu do właściwości.';
+  TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED := 'Oczekiwano identyfikatora zmiennej.';
+  TOPAZ_RS_RUNTIME_ABSTRACT_CALLED := 'Wywołano funkcję abstrakcyjną.';
+  TOPAZ_RS_RUNTIME_INVALID_CALL := 'Niedozwolone wywołanie obiektu.';
+  TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND := 'Nie odnaleziono identyfikatora „%s”.';
+  TOPAZ_RS_RUNTIME_INVALID_TYPE := 'Nieprawidłowa definicja typu.';
+
+  TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
+  TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';
+  TOPAZ_RS_HINT_UNIMPLEMENTED := 'Element „%s” nie jest zaimplementowany';
+  TOPAZ_RS_HINT_PLATFORM := 'Element „%s” jest zależny od danej platformy';
+  TOPAZ_RS_HINT_MESSAGE := 'Element „%s” jest opisany';
+end;
+
+procedure TranslateErrorsResCUSTOM(const AFileName: UnicodeString);
+begin
+  if not FileExists(AFileName) then exit;
+
+
+end;
+
+procedure TranslateErrorsRes(AName: WideString);
+begin
+  case UpperCase(AName) of
+    'EN', 'GB', 'US': TranslateErrorsResENGLISH;
+    'PL': TranslateErrorsResPOLISH;
+    else TranslateErrorsResCUSTOM(AName);
+  end;
+end;
+
+initialization
+  TranslateErrorsResENGLISH;
 
 end.
 

@@ -23,6 +23,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Left: TTopazExpression read FLeft;
     property Right: TTopazExpression read FRight;
@@ -41,6 +42,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Operand: TTopazExpression read FOperand;
     property Operation: TTopazSourceToken read FOperation;
@@ -57,6 +59,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property ObjectPtr: Pointer read FObjectPtr write FObjectPtr;
     property Identifier: TTopazSourceToken read FIdentifier;
@@ -72,6 +75,7 @@ type
     constructor Create(const AID: TTopazSourceToken; const AConst: Boolean);
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Identifier: TTopazSourceToken read FIdentifier;
     property IsConst: Boolean read FIsConst;
@@ -90,6 +94,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Identifier: TTopazSourceToken read FIdentifier;
     property Operation: TTopazSourceToken read FOperation;
@@ -136,6 +141,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Operation: TTopazSourceToken read FOperation;
     property Value: TTopazExpression read FValue;
@@ -152,6 +158,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Callee: TTopazExpression read FCallee;
     property Arguments: TTopazExpression read FArguments;
@@ -184,6 +191,7 @@ type
     constructor Create(const AKeyword: TTopazSourceToken);
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Keyword: TTopazSourceToken read FKeyword;
   end;
@@ -198,6 +206,7 @@ type
     constructor Create(const AKeyword, AIdentifier: TTopazSourceToken);
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Keyword: TTopazSourceToken read FKeyword;
     property Identifier: TTopazSourceToken read FIdentifier;
@@ -216,6 +225,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property LeftBracket: TTopazSourceToken read FLeftBracket;
     property RightBracket: TTopazSourceToken read FRightBracket;
@@ -232,6 +242,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Elements: TTopazExpressions read FElements;
   end;
@@ -245,6 +256,7 @@ type
     constructor Create(const AIdentifier: TTopazSourceToken); virtual;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Identifier: TTopazSourceToken read FIdentifier write FIdentifier;
   end;
@@ -259,6 +271,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Types: TTopazSourceTokenList read FTypes;
   end;
@@ -270,6 +283,7 @@ type
     constructor Create(const AIdentifier: TTopazSourceToken); override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
   end;
 
   { TTopazTypeDeclArrayExpression }
@@ -282,6 +296,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property ArrayType: TTopazTypeDeclExpression read FArrayType;
   end;
@@ -297,6 +312,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property FromValue: TTopazExpression read FFromValue;
     property ToValue: TTopazExpression read FToValue;
@@ -333,6 +349,12 @@ begin
   Result := '<expr_binary "' + FLeft.AsString + '" ' + TTopazSourceString(FOperation) + ' "' + FRight.AsString + '">';
 end;
 
+function TTopazBinaryExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazBinaryExpression.Create(FLeft.Clone, FRight.Clone, FOperation);
+  CloneBasics(Result);
+end;
+
 { TTopazUnaryExpression }
 
 constructor TTopazUnaryExpression.Create(const AOperand: TTopazExpression;
@@ -344,6 +366,11 @@ begin
 
   FOperand := AOperand;
   FOperation := AOperation;
+
+  if FOperation.StartPos.Index <= FOperand.StartPos.Index then
+    SetPos(FOperation.StartPos, FOperand.EndPos)
+  else
+    SetPos(FOperand.StartPos, FOperation.EndPos);
 end;
 
 destructor TTopazUnaryExpression.Destroy;
@@ -358,6 +385,12 @@ begin
   Result := '<expr_unary ' + TTopazSourceString(FOperation) + ' "' + FOperand.AsString + '">';
 end;
 
+function TTopazUnaryExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazUnaryExpression.Create(FOperand.Clone, FOperation);
+  CloneBasics(Result);
+end;
+
 { TTopazLiteralExpression }
 
 constructor TTopazLiteralExpression.Create(const AID: TTopazSourceToken;
@@ -369,11 +402,13 @@ begin
 
   FObjectPtr := APtr;
   FIdentifier := AID;
+
+  SetPos(FIdentifier.StartPos, FIdentifier.EndPos);
 end;
 
 destructor TTopazLiteralExpression.Destroy;
 begin
-  if Assigned(FObjectPtr) then TTopazObject(FObjectPtr).Free;
+  if Assigned(FObjectPtr) then TTopazObject(FObjectPtr).DecRef;
 
   inherited Destroy;
 end;
@@ -381,6 +416,13 @@ end;
 function TTopazLiteralExpression.AsString: TTopazSourceString;
 begin
   Result := '<expr_literal>';
+end;
+
+function TTopazLiteralExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazLiteralExpression.Create(FIdentifier, FObjectPtr);
+  CloneBasics(Result);
+  if Assigned(FObjectPtr) then TTopazObject(FObjectPtr).IncRef;
 end;
 
 { TTopazVarConstExpression }
@@ -402,6 +444,12 @@ end;
 function TTopazVarConstExpression.AsString: TTopazSourceString;
 begin
   Result := '<expr_' + IfThen(FIsConst, 'const', 'var') + ' ' + TTopazSourceString(FIdentifier) + '>';
+end;
+
+function TTopazVarConstExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazVarConstExpression.Create(FIdentifier, FIsConst);
+  CloneBasics(Result);
 end;
 
 { TTopazAssignmentExpression }
@@ -429,6 +477,12 @@ end;
 function TTopazAssignmentExpression.AsString: TTopazSourceString;
 begin
   Result := '<expr_assign "' + FIdentifier.Term + '" ' + FOperation.Term + ' "' + FValue.AsString + '">';
+end;
+
+function TTopazAssignmentExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazAssignmentExpression.Create(FIdentifier, FOperation, FValue.Clone);
+  CloneBasics(Result);
 end;
 
 { TTopazRetrieveExpression }
@@ -502,6 +556,12 @@ begin
   Result := '<expr_cassign>';
 end;
 
+function TTopazCAssignmentExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazCAssignmentExpression.Create(FRKind, FElement.Clone, FValue.Clone, FOperation);
+  CloneBasics(Result);
+end;
+
 { TTopazCallExpression }
 
 constructor TTopazCallExpression.Create(const ACallee,
@@ -526,6 +586,17 @@ end;
 function TTopazCallExpression.AsString: TTopazSourceString;
 begin
   Result := '<expr_call>';
+end;
+
+function TTopazCallExpression.Clone: TTopazExpression;
+var
+  c, a: TTopazExpression;
+begin
+  if Assigned(FCallee) then c := FCallee.Clone else c := nil;
+  if Assigned(FArguments) then a := FArguments.Clone else a := nil;
+
+  Result := TTopazCallExpression.Create(c, a);
+  CloneBasics(Result);
 end;
 
 { TTopazAnonymousExpression }
@@ -564,11 +635,18 @@ begin
   FKind := ekSelf;
 
   FKeyword := AKeyword;
+  SetPos(FKeyword.StartPos, FKeyword.EndPos);
 end;
 
 function TTopazSelfExpression.AsString: TTopazSourceString;
 begin
   Result := '<expr_self>';
+end;
+
+function TTopazSelfExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazSelfExpression.Create(FKeyword);
+  CloneBasics(Result);
 end;
 
 { TTopazInheritedExpression }
@@ -587,6 +665,12 @@ end;
 function TTopazInheritedExpression.AsString: TTopazSourceString;
 begin
   Result := '<expr_inherited>';
+end;
+
+function TTopazInheritedExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazInheritedExpression.Create(FKeyword, FIdentifier);
+  CloneBasics(Result);
 end;
 
 { TTopazListExpression }
@@ -615,6 +699,12 @@ begin
   Result := '<expr_list>';
 end;
 
+function TTopazListExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazListExpression.Create(FLeftBracket, FRightBracket, FElements.Clone);
+  CloneBasics(Result);
+end;
+
 { TTopazPackExpression }
 
 constructor TTopazPackExpression.Create;
@@ -638,6 +728,16 @@ begin
   Result := '<expr_pack>';
 end;
 
+function TTopazPackExpression.Clone: TTopazExpression;
+var
+  i: SizeInt;
+begin
+  Result := TTopazPackExpression.Create;
+  for i := 0 to FElements.Count-1 do
+    TTopazPackExpression(Result).Elements.Add(FElements[i].Clone);
+  CloneBasics(Result);
+end;
+
 { TTopazTypeDeclExpression }
 
 constructor TTopazTypeDeclExpression.Create(const AIdentifier: TTopazSourceToken
@@ -652,6 +752,12 @@ end;
 function TTopazTypeDeclExpression.AsString: TTopazSourceString;
 begin
   Result := '<type declaration>';
+end;
+
+function TTopazTypeDeclExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazTypeDeclExpression.Create(FIdentifier);
+  CloneBasics(Result);
 end;
 
 { TTopazTypeDeclSpecializeExpression }
@@ -677,6 +783,13 @@ begin
   Result := '<specialized "' + FIdentifier.Term + '">';
 end;
 
+function TTopazTypeDeclSpecializeExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazTypeDeclSpecializeExpression.Create(FIdentifier);
+  TTopazTypeDeclSpecializeExpression(Result).Types.Assign(FTypes);
+  CloneBasics(Result);
+end;
+
 { TTopazTypeDeclPointerExpression }
 
 constructor TTopazTypeDeclPointerExpression.Create(
@@ -690,6 +803,12 @@ end;
 function TTopazTypeDeclPointerExpression.AsString: TTopazSourceString;
 begin
   Result := '<pointer to "' + FIdentifier.Term + '">';
+end;
+
+function TTopazTypeDeclPointerExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazTypeDeclPointerExpression.Create(FIdentifier);
+  CloneBasics(Result);
 end;
 
 { TTopazTypeDeclArrayExpression }
@@ -713,6 +832,12 @@ end;
 function TTopazTypeDeclArrayExpression.AsString: TTopazSourceString;
 begin
   Result := '<array of "' + FArrayType.ToString + '">';
+end;
+
+function TTopazTypeDeclArrayExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazTypeDeclArrayExpression.Create(FArrayType.Clone as TTopazTypeDeclExpression);
+  CloneBasics(Result);
 end;
 
 { TTopazTypeDeclRangeExpression }
@@ -740,6 +865,12 @@ end;
 function TTopazTypeDeclRangeExpression.AsString: TTopazSourceString;
 begin
   Result := '<range "' + FFromValue.ToString + '".."' + FToValue.ToString + '">';
+end;
+
+function TTopazTypeDeclRangeExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazTypeDeclRangeExpression.Create(FFromValue.Clone, FToValue.Clone);
+  CloneBasics(Result);
 end;
 
 end.

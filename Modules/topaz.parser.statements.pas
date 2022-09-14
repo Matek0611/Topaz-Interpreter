@@ -626,7 +626,7 @@ begin
 
   FStmts := AStmts;
 
-  if AStmts.Empty then
+  if Assigned(AStmts) and AStmts.Empty then
     SetPos(Default(TTopazSourcePosition), Default(TTopazSourcePosition))
   else
     SetPos(AStmts.First.StartPos, AStmts.Last.EndPos);

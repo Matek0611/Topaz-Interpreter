@@ -1,5 +1,6 @@
 unit Topaz.SourceUtils;
 
+{$codepage utf8}
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
 
@@ -10,8 +11,8 @@ uses
 
 type
 
-  TTopazSourceString = WideString;
-  TTopazSourceChar = WideChar;
+  TTopazSourceString = UnicodeString;
+  TTopazSourceChar = UnicodeChar;
   TTopazSourceSize = SizeInt;
   PRawByteString = ^RawByteString;
   RawPointerArray = array of Pointer;

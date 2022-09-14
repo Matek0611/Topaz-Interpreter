@@ -1,5 +1,6 @@
 unit Topaz.FastContainers;
 
+{$codepage utf8}
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
 

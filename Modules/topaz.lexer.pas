@@ -196,7 +196,13 @@ begin
   if FCurrent <> #39 then
     raise ETopazSourceExpectedChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]));
 
-  FTokens.Add(TTopazSourceToken.Create(stkString, str, sp, FPosition));
+  if Length(str) < 2 then begin
+    if Length(str) = 1 then
+      FTokens.Add(TTopazSourceToken.Create(stkChar, IntToStr(Word(str[1])){%H-}, sp, FPosition))
+    else
+      FTokens.Add(TTopazSourceToken.Create(stkChar, '0', sp, FPosition));
+  end else FTokens.Add(TTopazSourceToken.Create(stkString, str, sp, FPosition));
+
   Next;
 end;
 
@@ -291,7 +297,7 @@ begin
     'ASYNC': AddToken(stkAsync);
     //'AWAIT': AddToken(stkAwait);
     'ABSTRACT': AddToken(stkAbstract);
-    'LOCAL': AddToken(stkLocal);
+    //'LOCAL': AddToken(stkLocal); // changed to "private"
     'SEALED': AddToken(stkSealed);
     'ELSE': AddToken(stkElse);
     else AddToken(stkIdentifier);

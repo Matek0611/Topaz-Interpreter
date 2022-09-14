@@ -31,6 +31,9 @@ type
   TTopazStatement = class;
   TTopazExpression = class;
 
+  TTopazStatementClass = class of TTopazStatement;
+  TTopazExpressionClass = class of TTopazExpression;
+
   ITopazStatementVisitor = interface;
 
   TTopazStatementKind = (
@@ -50,6 +53,7 @@ type
     FAttributes: TTopazExpression;
     FEndPos: TTopazSourcePosition;
     FIsLocal: Boolean;
+    FIsPublic: Boolean;
     FStartPos: TTopazSourcePosition;
   protected
     FKind: TTopazStatementKind;
@@ -62,13 +66,14 @@ type
 
     procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
 
-    procedure Accept(AVisitor: TTopazVisitor); virtual;
+    procedure Accept(AVisitor: TTopazVisitor; const AThread: TThread); virtual;
     function AsString: TTopazSourceString; virtual; abstract;
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property Kind: TTopazStatementKind read FKind;
     property IsLocal: Boolean read FIsLocal write FIsLocal;
+    property IsPublic: Boolean read FIsPublic write FIsPublic;
     property Attributes: TTopazExpression read FAttributes write FAttributes;
   end;
 
@@ -93,14 +98,17 @@ type
   protected
     FKind: TTopazExpressionKind;
     FDepth: SizeInt;
+
+    procedure CloneBasics(AExpr: TTopazExpression);
   public
     constructor Create;
 
     procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
 
-    function Accept(AVisitor: TTopazVisitor): Pointer; virtual;
+    function Accept(AVisitor: TTopazVisitor; const AThread: TThread): Pointer; virtual;
     function AsString: TTopazSourceString; virtual; abstract;
     procedure Resolve(const ADepth: SizeInt); virtual;
+    function Clone: TTopazExpression; virtual;
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
@@ -143,6 +151,7 @@ begin
   HintDirectivesKinds := [];
 
   FIsLocal := false;
+  FIsPublic := false;
   FAttributes := nil;
 end;
 
@@ -159,12 +168,21 @@ begin
   FEndPos := AEnd;
 end;
 
-procedure TTopazStatement.Accept(AVisitor: TTopazVisitor);
+procedure TTopazStatement.Accept(AVisitor: TTopazVisitor; const AThread: TThread
+  );
 begin
-  AVisitor.Visit(self, FKind);
+  AVisitor.Visit(self, FKind, AThread);
 end;
 
 { TTopazExpression }
+
+procedure TTopazExpression.CloneBasics(AExpr: TTopazExpression);
+begin
+  AExpr.FStartPos := FStartPos;
+  AExpr.FEndPos := FEndPos;
+  AExpr.FDepth := FDepth;
+  AExpr.FKind := FKind;
+end;
 
 constructor TTopazExpression.Create;
 begin
@@ -181,14 +199,22 @@ begin
   FEndPos := AEnd;
 end;
 
-function TTopazExpression.Accept(AVisitor: TTopazVisitor): Pointer;
+function TTopazExpression.Accept(AVisitor: TTopazVisitor; const AThread: TThread
+  ): Pointer;
 begin
-  Result := AVisitor.Visit(self, FKind);
+  Result := AVisitor.Visit(self, FKind, AThread);
 end;
 
 procedure TTopazExpression.Resolve(const ADepth: SizeInt);
 begin
   FDepth := ADepth;
+end;
+
+function TTopazExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazExpression.Create;
+
+  CloneBasics(Result);
 end;
 
 end.

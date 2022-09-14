@@ -96,7 +96,7 @@ Available type infos:
 
 | Name | Description |
 |:-:|:-|
-|`local`|This element cannot be exported and used in another module|
+|`private`|This element cannot be exported and used in another module|
 |`public`|This element is moved to the global context|
 
 #### Function Directives
