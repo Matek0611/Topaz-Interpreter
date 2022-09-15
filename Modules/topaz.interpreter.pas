@@ -231,6 +231,9 @@ type
     function IsCallable: Boolean; inline;
     function IsFloat: Boolean; inline;
     function IsInteger: Boolean; inline;
+    function IsUnsignedInteger: Boolean; inline;
+    function IsSignedInteger: Boolean; inline;
+    function IsNumber: Boolean; inline;
     function IsString: Boolean; inline;
     function IsBoolean: Boolean; inline;
     function IsChar: Boolean; inline;
@@ -280,6 +283,8 @@ type
 
     function AsString: UnicodeString;
     function AsBoolean: Boolean;
+    function AsFloat: Double;
+    function AsInteger: Int64;
 
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
 
@@ -687,6 +692,7 @@ type
     FConsts: TTopazVariableMap;
     FFunctions: TTopazFunctionListMap;
     FParent: TTopazContext;
+    FProperties: TTopazProperties;
     FTypes: TTopazTypeDefinitions;
     FVariables: TTopazVariableMap;
   public
@@ -702,11 +708,13 @@ type
     function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
     function FindType(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeDefinition;
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
+    function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazProperty;
 
     property Variables: TTopazVariableMap read FVariables;
     property Consts: TTopazVariableMap read FConsts;
     property Types: TTopazTypeDefinitions read FTypes;
     property Functions: TTopazFunctionListMap read FFunctions;
+    property Properties: TTopazProperties read FProperties;
     property Parent: TTopazContext read FParent;
     property Collector: TTopazContextGarbageCollector read FCollector;
   end;
@@ -1070,6 +1078,7 @@ type
     function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazVariable;
     function FindType(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazTypeDefinition;
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazCallables;
+    function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazProperty;
 
     class procedure CheckKeyboardInterrupt;
     class procedure RaiseKeyboardInterrupt;
@@ -1951,8 +1960,22 @@ end;
 
 function TTopazObject.IsInteger: Boolean;
 begin
-  Result := FData.Kind in [okByte, okShortInt, okSmallInt, okWord, okLongInt,
-    okLongWord, okInt64, okQWord];
+  Result := IsSignedInteger or IsUnsignedInteger;
+end;
+
+function TTopazObject.IsUnsignedInteger: Boolean;
+begin
+  Result := FData.Kind in [okByte, okWord, okLongWord, okQWord];
+end;
+
+function TTopazObject.IsSignedInteger: Boolean;
+begin
+  Result := FData.Kind in [okShortInt, okSmallInt, okLongInt, okInt64];
+end;
+
+function TTopazObject.IsNumber: Boolean;
+begin
+  Result := IsInteger or IsFloat;
 end;
 
 function TTopazObject.IsString: Boolean;
@@ -2191,10 +2214,37 @@ begin
 end;
 
 function TTopazObject.OpAdd(const AObject: TTopazObject): TTopazObject;
+var
+  c: TTopazCallable;
 begin
-  if not IsInstance then exit(TTopazObject.Create);
+  Result := nil;
 
+  if IsInstance then begin
+    c := FData.FInstance.FClassType.FindOperator('+', [AObject.FTypeDef], [false], FTypeDef);
+    if Assigned(c) then
+      Result := c.Invoke(FInterpreter, [AObject], [false], [])
+    else
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_BINARY_OPERATOR, ['+', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
+  end else if IsInteger and AObject.IsInteger then begin
 
+  end else if IsBoolean or AObject.IsBoolean then begin
+
+  end else if IsEnum or AObject.IsEnum then begin
+
+  end else if IsNumber and AObject.IsNumber then begin
+
+  end else if IsString and AObject.IsString then begin
+
+  end else if IsString and AObject.IsChar then begin
+
+  end else if IsChar and AObject.IsString then begin
+
+  end else if IsChar and AObject.IsChar then begin
+
+  end else Result := TTopazObject.Create;
+  // range array enum
+
+  Result.Interpreter := FInterpreter;
 end;
 
 function TTopazObject.OpSub(const AObject: TTopazObject): TTopazObject;
@@ -2471,6 +2521,16 @@ function TTopazObject.AsBoolean: Boolean;
       okArray: Result := FData.FArray.Size > 0;
       else Result := false;
     end;
+end;
+
+function TTopazObject.AsFloat: Double;
+begin
+
+end;
+
+function TTopazObject.AsInteger: Int64;
+begin
+
 end;
 
 { TTopazNativeRange }
@@ -3521,6 +3581,7 @@ begin
   FConsts := TTopazVariableMap.Create;
   FTypes := TTopazTypeDefinitions.Create;
   FFunctions := TTopazFunctionListMap.Create;
+  FProperties := TTopazProperties.Create;
   FCollector := TTopazContextGarbageCollector.Create;
 
   FParent := AParent;
@@ -3528,6 +3589,7 @@ end;
 
 destructor TTopazContext.Destroy;
 begin
+  FProperties.Free;
   FVariables.Free;
   FConsts.Free;
   FTypes.Free;
@@ -3558,6 +3620,7 @@ begin
   Result.FFunctions.Assign(FFunctions);
   Result.FVariables.Assign(FVariables);
   Result.FTypes.Assign(FTypes);
+  Result.FProperties.Assign(FProperties);
   Result.FCollector.Assign(FCollector);
 end;
 
@@ -3567,6 +3630,7 @@ begin
   FFunctions.Clear;
   FTypes.Clear;
   FVariables.Clear;
+  FProperties.Clear;
   FCollector.Clear;
 end;
 
@@ -3576,6 +3640,7 @@ begin
   FFunctions.Assign(AContext.FFunctions);
   FVariables.Assign(AContext.FVariables);
   FTypes.Assign(AContext.FTypes);
+  FProperties.Assign(AContext.FProperties);
   FCollector.Assign(AContext.FCollector);
 end;
 
@@ -3634,6 +3699,20 @@ begin
   end else ctx := self;
 
   if not FFunctions.FindOnly(UTF8UpperCase(AName), Result) then
+    Result := nil;
+end;
+
+function TTopazContext.FindProperty(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazProperty;
+var
+  ctx: TTopazContext;
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FProperties.FindOnly(UTF8UpperCase(AName), Result) then
     Result := nil;
 end;
 
@@ -4078,6 +4157,8 @@ begin
             AStmt.IsPublic := true;
         end;
       end;
+
+      Next;
     end else ;
 
     if Check(stkRoundRight) then break;
@@ -4272,6 +4353,8 @@ begin
     r.Attributes := ElmtAttributes;
 
   Expect(stkSemicolon);
+
+  CheckStmtDirectives(r);
 end;
 
 function TTopazParser.StmtIf: TTopazStatement;
@@ -5374,6 +5457,12 @@ function TTopazInterpreter.FindFunction(const AName: TTopazSourceString;
   const ADepth: SizeInt; const AThread: TThread): TTopazCallables;
 begin
   Result := AsyncContext(AThread).FindFunction(AName, ADepth);
+end;
+
+function TTopazInterpreter.FindProperty(const AName: TTopazSourceString;
+  const ADepth: SizeInt; const AThread: TThread): TTopazProperty;
+begin
+  Result := AsyncContext(AThread).FindProperty(AName, ADepth);
 end;
 
 class procedure TTopazInterpreter.CheckKeyboardInterrupt;
