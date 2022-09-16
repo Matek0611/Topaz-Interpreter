@@ -130,6 +130,8 @@ const
   function GetPointerCode(p: Pointer): PtrUInt;
   function CastDoubleToSingle(v: Double): Single; inline;
   function IfThen(const c: Boolean; const t, f: TTopazSourceString): TTopazSourceString;
+  function TopazUpperCase(const s: TTopazSourceString): TTopazSourceString;
+  function TopazLowerCase(const s: TTopazSourceString): TTopazSourceString;
 
 const
   TopazConvertFormatSettings: TFormatSettings = (
@@ -161,7 +163,7 @@ const
 
 implementation
 
-uses Topaz.ErrorCodes;
+uses LazUTF8, LazUTF16, Topaz.ErrorCodes;
 
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
@@ -183,6 +185,16 @@ function IfThen(const c: Boolean; const t, f: TTopazSourceString
   ): TTopazSourceString;
 begin
   if c then Result := t else Result := f;
+end;
+
+function TopazUpperCase(const s: TTopazSourceString): TTopazSourceString;
+begin
+  Result := {%H-}UTF8UpperCase(s{%H-});
+end;
+
+function TopazLowerCase(const s: TTopazSourceString): TTopazSourceString;
+begin
+  Result := {%H-}UTF8LowerCase(s{%H-});
 end;
 
 { TTopazSourcePosition }
