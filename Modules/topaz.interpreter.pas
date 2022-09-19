@@ -66,6 +66,7 @@ type
     Data: array of TTopazObject;
     DataKind: TTopazTypeDefinition;
   public
+    constructor Create(const AKind: TTopazTypeDefinition; AData: array of TTopazObject);
     procedure Init(const AKind: TTopazTypeDefinition);
     procedure Add(const AObject: TTopazObject; const AAddRef: Boolean = false);
     procedure Insert(AID: SizeInt; const AObject: TTopazObject;
@@ -284,7 +285,9 @@ type
     function AsString: UnicodeString;
     function AsBoolean: Boolean;
     function AsFloat: Double;
-    function AsInteger: Int64;
+    function AsSignedInteger: Int64;
+    function AsUnsignedInteger: QWord;
+    function AsChar: WideChar;
 
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
 
@@ -534,7 +537,7 @@ type
 
   TTopazFunctionListMap = class(specialize TTopazClassMap<TTopazSourceString, TTopazCallables>)
   protected
-    function DefaultInsertValue: V; override;
+    function DefaultInsertValue: TTopazCallables; override;
   end;
 
   { TTopazClass }
@@ -1042,6 +1045,7 @@ type
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprUnary(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
+    function VisitExprBinary(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprTypeDecl(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
   public const
     TOPAZ_MAJOR = 1;
@@ -1226,6 +1230,18 @@ begin
 end;
 
 { TTopazNativeArray }
+
+constructor TTopazNativeArray.Create(const AKind: TTopazTypeDefinition;
+  AData: array of TTopazObject);
+var
+  i: SizeInt;
+begin
+  SetLength(Data, Length(AData));
+  DataKind := AKind;
+
+  for i := 0 to Length(AData)-1 do
+    Data[i] := AData[i];
+end;
 
 procedure TTopazNativeArray.Init(const AKind: TTopazTypeDefinition);
 begin
@@ -2251,28 +2267,42 @@ begin
       Result := c.Invoke(FInterpreter, [AObject], [false], [])
     else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_BINARY_OPERATOR, ['+', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
-  end else if IsInteger and AObject.IsInteger then begin
-
+  end else if IsNumber and AObject.IsNumber then begin
+    if IsUnsignedInteger and AObject.IsUnsignedInteger then
+      Result := TTopazObject.Create(AsUnsignedInteger + AObject.AsUnsignedInteger)
+    else if IsUnsignedInteger and AObject.IsSignedInteger then
+      Result := TTopazObject.Create(AsUnsignedInteger + AObject.AsSignedInteger)
+    else if IsUnsignedInteger and AObject.IsFloat then
+      Result := TTopazObject.Create(AsUnsignedInteger + AObject.AsFloat)
+    else if IsSignedInteger and AObject.IsSignedInteger then
+      Result := TTopazObject.Create(AsSignedInteger + AObject.AsSignedInteger)
+    else if IsSignedInteger and AObject.IsUnsignedInteger then
+      Result := TTopazObject.Create(AsSignedInteger + AObject.AsUnsignedInteger)
+    else if IsSignedInteger and AObject.IsFloat then
+      Result := TTopazObject.Create(AsSignedInteger + AObject.AsFloat)
+    else if IsFloat and AObject.IsSignedInteger then
+      Result := TTopazObject.Create(AsFloat + AObject.AsSignedInteger)
+    else if IsFloat and AObject.IsUnsignedInteger then
+      Result := TTopazObject.Create(AsFloat + AObject.AsUnsignedInteger)
+    else
+      Result := TTopazObject.Create(AsFloat + AObject.AsFloat);
   end else if IsBoolean or AObject.IsBoolean then begin
-
-  end else if IsEnum or AObject.IsEnum then begin
-
+    Result := TTopazObject.Create(AsBoolean or AObject.AsBoolean);
+  end else if IsEnum and AObject.IsEnum then begin
+    if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE)
+    else if FData.FEnumValue = AObject.FData.FEnumValue then
+      Result := TTopazObject.Create(FData.FEnumValue, true, TypeDefinition)
+    else
+      Result := TTopazObject.Create(TTopazNativeArray.Create(TypeDefinition, [FInterpreter.CreateObject(TTopazObject.Create(FData.FEnumValue, true, TypeDefinition)), FInterpreter.CreateObject(TTopazObject.Create(AObject.FData.FEnumValue, true, TypeDefinition))]));
   end else if IsRange or AObject.IsRange then begin
 
-  end else if IsNumber and AObject.IsNumber then begin
-
-  end else if IsString and AObject.IsString then begin
-
-  end else if IsString and AObject.IsChar then begin
-
-  end else if IsChar and AObject.IsString then begin
-
-  end else if IsChar and AObject.IsChar then begin
-
+  end else if (IsString and AObject.IsString) or (IsString and AObject.IsChar)
+  or (IsChar and AObject.IsString) or (IsChar and AObject.IsChar) then begin
+    Result := TTopazObject.Create(AsString + AObject.AsString);
   end else if IsArray or AObject.IsArray then begin
 
-  end else Result := TTopazObject.Create;
-  // range array enum
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -2500,67 +2530,273 @@ begin
 end;
 
 function TTopazObject.AsBoolean: Boolean;
-  var
-    obj: TTopazObject;
-  begin
-    case DataType of
-      okInstance: begin
-        try
-          obj := OpCast(TTopazTypeDefinitions.Defaults['BOOLEAN']);
-          Result := obj.FData.FBoolean;
-          obj.Free;
-        except
-          on e: exception do begin
-            if Assigned(obj) then obj.Free;
-            Result := Assigned(FData.FInstance);
-          end;
+var
+  obj: TTopazObject;
+begin
+  case DataType of
+    okInstance: begin
+      try
+        obj := OpCast(TTopazTypeDefinitions.Defaults['BOOLEAN']);
+        Result := obj.FData.FBoolean;
+        obj.Free;
+      except
+        on e: exception do begin
+          if Assigned(obj) then obj.Free;
+          Result := Assigned(FData.FInstance);
         end;
       end;
-      okCallable: Result := Assigned(FData.FCallable);
-      okPointer: Result := Assigned(FData.FPointer);
-      okByte: Result := FData.FByte <> 0;
-      okShortInt: Result := FData.FShortInt <> 0;
-      okSmallInt: Result := FData.FSmallInt <> 0;
-      okWord: Result := FData.FWord <> 0;
-      okLongInt: Result := FData.FLongInt <> 0;
-      okLongWord: Result := FData.FLongWord <> 0;
-      okInt64: Result := FData.FInt64 <> 0;
-      okQWord: Result := FData.FQWord <> 0;
-      okBoolean: Result := FData.FBoolean;
-      okChar: Result := FData.FChar <> #0;
-      okWideChar: Result := FData.FWideChar <> #0;
-      okAnsiString: Result := Length(FData.FAnsiString) > 0;
-      okWideString: Result := Length(FData.FWideString) > 0;
-      okRawByteString: Result := Length(FData.FRawByteString) > 0;
-      okUnicodeString: Result := Length(FData.FUnicodeString) > 0;
-      okPChar: Result := Length(FData.FPChar) > 0;
-      okPWideChar: Result := Length(FData.FPWideChar) > 0;
-      okSingle: Result := FData.FSingle <> 0;
-      okDouble: Result := FData.FDouble <> 0;
-      okCurrency: Result := FData.FCurrency <> 0;
-      okMetaClass: Result := true;
-      okRange: begin
-        case FData.FRange.Kind of
-          rvtInteger: Result := FData.FRange.FIValue <> 0;
-          rvtDouble: Result := FData.FRange.FDValue <> 0;
-          rvtChar: Result := FData.FRange.FCValue <> #0;
-          rvtString: Result := Length(FData.FRange.FSValue) > 0;
-        end;
-      end;
-      okEnum: Result := FData.FEnumValue <> 0;
-      okArray: Result := FData.FArray.Size > 0;
-      else Result := false;
     end;
+    okCallable: Result := Assigned(FData.FCallable);
+    okPointer: Result := Assigned(FData.FPointer);
+    okByte: Result := FData.FByte <> 0;
+    okShortInt: Result := FData.FShortInt <> 0;
+    okSmallInt: Result := FData.FSmallInt <> 0;
+    okWord: Result := FData.FWord <> 0;
+    okLongInt: Result := FData.FLongInt <> 0;
+    okLongWord: Result := FData.FLongWord <> 0;
+    okInt64: Result := FData.FInt64 <> 0;
+    okQWord: Result := FData.FQWord <> 0;
+    okBoolean: Result := FData.FBoolean;
+    okChar: Result := FData.FChar <> #0;
+    okWideChar: Result := FData.FWideChar <> #0;
+    okAnsiString: Result := Length(FData.FAnsiString) > 0;
+    okWideString: Result := Length(FData.FWideString) > 0;
+    okRawByteString: Result := Length(FData.FRawByteString) > 0;
+    okUnicodeString: Result := Length(FData.FUnicodeString) > 0;
+    okPChar: Result := Length(FData.FPChar) > 0;
+    okPWideChar: Result := Length(FData.FPWideChar) > 0;
+    okSingle: Result := FData.FSingle <> 0;
+    okDouble: Result := FData.FDouble <> 0;
+    okCurrency: Result := FData.FCurrency <> 0;
+    okMetaClass: Result := true;
+    okRange: begin
+      case FData.FRange.Kind of
+        rvtInteger: Result := FData.FRange.FIValue <> 0;
+        rvtDouble: Result := FData.FRange.FDValue <> 0;
+        rvtChar: Result := FData.FRange.FCValue <> #0;
+        rvtString: Result := Length(FData.FRange.FSValue) > 0;
+      end;
+    end;
+    okEnum: Result := FData.FEnumValue <> 0;
+    okArray: Result := FData.FArray.Size > 0;
+    else Result := false;
+  end;
 end;
 
 function TTopazObject.AsFloat: Double;
+var
+  obj: TTopazObject;
 begin
-
+  case DataType of
+    okInstance: begin
+      try
+        obj := OpCast(TTopazTypeDefinitions.Defaults['DOUBLE']);
+        Result := obj.FData.FDouble;
+        obj.Free;
+      except
+        on e: exception do begin
+          if Assigned(obj) then obj.Free;
+          Result := Double(FData.FInstance);
+        end;
+      end;
+    end;
+    okCallable: Result := Double(FData.FCallable);
+    okPointer: Result := Double(FData.FPointer);
+    okByte: Result := FData.FByte;
+    okShortInt: Result := FData.FShortInt;
+    okSmallInt: Result := FData.FSmallInt;
+    okWord: Result := FData.FWord;
+    okLongInt: Result := FData.FLongInt;
+    okLongWord: Result := FData.FLongWord;
+    okInt64: Result := FData.FInt64;
+    okQWord: Result := FData.FQWord;
+    okBoolean: Result := math.ifthen(FData.FBoolean, 1, 0);
+    okChar: Result := Ord(FData.FChar);
+    okWideChar: Result := Ord(FData.FWideChar);
+    okAnsiString: Result := Length(FData.FAnsiString);
+    okWideString: Result := Length(FData.FWideString);
+    okRawByteString: Result := Length(FData.FRawByteString);
+    okUnicodeString: Result := Length(FData.FUnicodeString);
+    okPChar: Result := Length(FData.FPChar);
+    okPWideChar: Result := Length(FData.FPWideChar);
+    okSingle: Result := FData.FSingle;
+    okDouble: Result := FData.FDouble;
+    okCurrency: Result := FData.FCurrency;
+    okMetaClass: Result := 0;
+    okRange: begin
+      case FData.FRange.Kind of
+        rvtInteger: Result := FData.FRange.FIValue;
+        rvtDouble: Result := FData.FRange.FDValue;
+        rvtChar: Result := Ord(FData.FRange.FCValue);
+        rvtString: Result := Length(FData.FRange.FSValue);
+      end;
+    end;
+    okEnum: Result := FData.FEnumValue;
+    okArray: Result := FData.FArray.Size;
+    else Result := 0;
+  end;
 end;
 
-function TTopazObject.AsInteger: Int64;
+function TTopazObject.AsSignedInteger: Int64;
+var
+  obj: TTopazObject;
 begin
+  case DataType of
+    okInstance: begin
+      try
+        obj := OpCast(TTopazTypeDefinitions.Defaults['INT64']);
+        Result := obj.FData.FInt64;
+        obj.Free;
+      except
+        on e: exception do begin
+          if Assigned(obj) then obj.Free;
+          Result := Int64(FData.FInstance);
+        end;
+      end;
+    end;
+    okCallable: Result := Int64(FData.FCallable);
+    okPointer: Result := Int64(FData.FPointer);
+    okByte: Result := FData.FByte;
+    okShortInt: Result := FData.FShortInt;
+    okSmallInt: Result := FData.FSmallInt;
+    okWord: Result := FData.FWord;
+    okLongInt: Result := FData.FLongInt;
+    okLongWord: Result := FData.FLongWord;
+    okInt64: Result := FData.FInt64;
+    okQWord: Result := FData.FQWord;
+    okBoolean: Result := math.ifthen(FData.FBoolean, 1, 0);
+    okChar: Result := Ord(FData.FChar);
+    okWideChar: Result := Ord(FData.FWideChar);
+    okAnsiString: Result := Length(FData.FAnsiString);
+    okWideString: Result := Length(FData.FWideString);
+    okRawByteString: Result := Length(FData.FRawByteString);
+    okUnicodeString: Result := Length(FData.FUnicodeString);
+    okPChar: Result := Length(FData.FPChar);
+    okPWideChar: Result := Length(FData.FPWideChar);
+    okSingle: Result := trunc(FData.FSingle);
+    okDouble: Result := trunc(FData.FDouble);
+    okCurrency: Result := trunc(FData.FCurrency);
+    okMetaClass: Result := 0;
+    okRange: begin
+      case FData.FRange.Kind of
+        rvtInteger: Result := FData.FRange.FIValue;
+        rvtDouble: Result := trunc(FData.FRange.FDValue);
+        rvtChar: Result := Ord(FData.FRange.FCValue);
+        rvtString: Result := Length(FData.FRange.FSValue);
+      end;
+    end;
+    okEnum: Result := FData.FEnumValue;
+    okArray: Result := FData.FArray.Size;
+    else Result := 0;
+  end;
+end;
 
+function TTopazObject.AsUnsignedInteger: QWord;
+var
+  obj: TTopazObject;
+begin
+  case DataType of
+    okInstance: begin
+      try
+        obj := OpCast(TTopazTypeDefinitions.Defaults['QWORD']);
+        Result := obj.FData.FQWord;
+        obj.Free;
+      except
+        on e: exception do begin
+          if Assigned(obj) then obj.Free;
+          Result := QWord(FData.FInstance);
+        end;
+      end;
+    end;
+    okCallable: Result := QWord(FData.FCallable);
+    okPointer: Result := QWord(FData.FPointer);
+    okByte: Result := FData.FByte;
+    okShortInt: Result := FData.FShortInt;
+    okSmallInt: Result := FData.FSmallInt;
+    okWord: Result := FData.FWord;
+    okLongInt: Result := FData.FLongInt;
+    okLongWord: Result := FData.FLongWord;
+    okInt64: Result := FData.FInt64;
+    okQWord: Result := FData.FQWord;
+    okBoolean: Result := math.ifthen(FData.FBoolean, 1, 0);
+    okChar: Result := Ord(FData.FChar);
+    okWideChar: Result := Ord(FData.FWideChar);
+    okAnsiString: Result := Length(FData.FAnsiString);
+    okWideString: Result := Length(FData.FWideString);
+    okRawByteString: Result := Length(FData.FRawByteString);
+    okUnicodeString: Result := Length(FData.FUnicodeString);
+    okPChar: Result := Length(FData.FPChar);
+    okPWideChar: Result := Length(FData.FPWideChar);
+    okSingle: Result := trunc(FData.FSingle);
+    okDouble: Result := trunc(FData.FDouble);
+    okCurrency: Result := trunc(FData.FCurrency);
+    okMetaClass: Result := 0;
+    okRange: begin
+      case FData.FRange.Kind of
+        rvtInteger: Result := FData.FRange.FIValue;
+        rvtDouble: Result := trunc(FData.FRange.FDValue);
+        rvtChar: Result := Ord(FData.FRange.FCValue);
+        rvtString: Result := Length(FData.FRange.FSValue);
+      end;
+    end;
+    okEnum: Result := FData.FEnumValue;
+    okArray: Result := FData.FArray.Size;
+    else Result := 0;
+  end;
+end;
+
+function TTopazObject.AsChar: WideChar;
+var
+  obj: TTopazObject;
+begin
+  case DataType of
+    okInstance: begin
+      try
+        obj := OpCast(TTopazTypeDefinitions.Defaults['WIDECHAR']);
+        Result := obj.FData.FWideChar;
+        obj.Free;
+      except
+        on e: exception do begin
+          if Assigned(obj) then obj.Free;
+          Result := WideChar(QWord(FData.FInstance));
+        end;
+      end;
+    end;
+    okCallable: Result := WideChar(QWord(FData.FCallable));
+    okPointer: Result := WideChar(QWord(FData.FPointer));
+    okByte: Result := WideChar(FData.FByte);
+    okShortInt: Result := WideChar(FData.FShortInt);
+    okSmallInt: Result := WideChar(FData.FSmallInt);
+    okWord: Result := WideChar(FData.FWord);
+    okLongInt: Result := WideChar(FData.FLongInt);
+    okLongWord: Result := WideChar(FData.FLongWord);
+    okInt64: Result := WideChar(FData.FInt64);
+    okQWord: Result := WideChar(FData.FQWord);
+    okBoolean: if FData.FBoolean then Result := #1 else Result := #0;
+    okChar: Result := WideChar(Ord(FData.FChar));
+    okWideChar: Result := WideChar(Ord(FData.FWideChar));
+    okAnsiString: Result := WideChar(Length(FData.FAnsiString));
+    okWideString: Result := WideChar(Length(FData.FWideString));
+    okRawByteString: Result := WideChar(Length(FData.FRawByteString));
+    okUnicodeString: Result := WideChar(Length(FData.FUnicodeString));
+    okPChar: Result := WideChar(Length(FData.FPChar));
+    okPWideChar: Result := WideChar(Length(FData.FPWideChar));
+    okSingle: Result := WideChar(trunc(FData.FSingle));
+    okDouble: Result := WideChar(trunc(FData.FDouble));
+    okCurrency: Result := WideChar(trunc(FData.FCurrency));
+    okMetaClass: Result := #0;
+    okRange: begin
+      case FData.FRange.Kind of
+        rvtInteger: Result := WideChar(FData.FRange.FIValue);
+        rvtDouble: Result := WideChar(trunc(FData.FRange.FDValue));
+        rvtChar: Result := FData.FRange.FCValue;
+        rvtString: Result := WideChar(Length(FData.FRange.FSValue));
+      end;
+    end;
+    okEnum: Result := WideChar(FData.FEnumValue);
+    okArray: Result := WideChar(FData.FArray.Size);
+    else Result := #0;
+  end;
 end;
 
 { TTopazNativeRange }
@@ -3136,7 +3372,7 @@ end;
 
 { TTopazFunctionListMap }
 
-function TTopazFunctionListMap.DefaultInsertValue: V;
+function TTopazFunctionListMap.DefaultInsertValue: TTopazCallables;
 begin
   Result := TTopazCallables.Create;
 end;
@@ -4134,6 +4370,8 @@ var
   m: TTopazSourceString;
   k_hd: TTopazHintDirectiveKind;
   pos: TTopazSourcePosition;
+  i: SizeInt;
+  s: TTopazPackStatement absolute AStmt;
 begin
   while Match(TopazSourceTokenDirectives, false) do begin
     pos := FCurrent.StartPos;
@@ -4181,6 +4419,16 @@ begin
 
     if Check(stkRoundRight) then break;
     Expect(stkSemicolon);
+  end;
+
+  if AStmt is TTopazPackStatement then begin
+    for i := 0 to s.Statements.Count-1 do begin
+      s.Statements[i].HintDirectivesKinds := AStmt.HintDirectivesKinds;
+      s.Statements[i].HintDirectives := AStmt.HintDirectives;
+      s.Statements[i].IsLocal := AStmt.IsLocal;
+      s.Statements[i].IsPublic := AStmt.IsPublic;
+      //...
+    end;
   end;
 end;
 
@@ -5153,6 +5401,23 @@ begin
   if Assigned(obj) then obj.DecRef;
 end;
 
+function TTopazInterpreter.VisitExprBinary(AExpr: TTopazExpression;
+  const AThread: TThread): TTopazObject;
+var
+  b: TTopazBinaryExpression absolute AExpr;
+  objl, objr: TTopazObject;
+begin
+  objl := Execute(b.Left, AThread);
+  objr := Execute(b.Right, AThread);
+
+  case b.Operation.Kind of
+    stkPlus: Result := objl.OpAdd(objr);
+
+  end;
+
+  AsyncContext(AThread).Collector.AddObject(Result);
+end;
+
 function TTopazInterpreter.VisitExprTypeDecl(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
@@ -5449,6 +5714,7 @@ begin
     ekLiteral: Result := VisitExprLiteral(AExpr, AThread);
     ekTypeDecl: Result := VisitExprTypeDecl(AExpr, AThread);
     ekUnary: Result := VisitExprUnary(AExpr, AThread);
+    ekBinary: Result := VisitExprBinary(AExpr, AThread);
 
   end;
 end;
