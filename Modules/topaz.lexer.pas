@@ -50,7 +50,7 @@ type
     procedure SkipMultiComment;
 
     procedure ConsumeString;
-    procedure ConsumeIdentifier(const AKeywords: Boolean = true);
+    procedure ConsumeIdentifier(const AKeywords: Boolean = true; const ExtraPrefix: TTopazSourceString = '');
     procedure ConsumeNumberOrChar(const AIsChar: Boolean = false);
 
     function Tokenize(ALimit: Int64 = 0): TTopazSourceTokenArray;
@@ -206,7 +206,8 @@ begin
   Next;
 end;
 
-procedure TTopazSourceLexer.ConsumeIdentifier(const AKeywords: Boolean);
+procedure TTopazSourceLexer.ConsumeIdentifier(const AKeywords: Boolean;
+  const ExtraPrefix: TTopazSourceString);
 var
   sp: TTopazSourcePosition;
   str: TTopazSourceString = '';
@@ -219,7 +220,9 @@ var
 begin
   sp := FPosition;
 
-  while (FCurrent <> #0) and (TCharacter.IsLetterOrDigit(FCurrent) or (FCurrent = '_')) do begin
+  str := ExtraPrefix;
+
+  while (FCurrent <> #0) and (TCharacter.IsLetterOrDigit(FCurrent) or (FCurrent in ['_'])) do begin
     str += FCurrent;
     Next;
   end;
@@ -316,7 +319,9 @@ var
   isd: Boolean = false;
 begin
   sp := FPosition;
-  if AIsChar then Next;
+  if AIsChar then begin
+    Next;
+  end;
 
   case FCurrent of
     '%': begin
@@ -343,7 +348,10 @@ begin
 
       n := '&' + n;
       if n = '&' then begin
-        ConsumeIdentifier(false);
+        if FCurrent = '$' then begin
+          Next;
+          ConsumeIdentifier(false, '$');
+        end else ConsumeIdentifier(false);
         exit;
       end else if not TryStrToQWord(n, nq) then
         raise ETopazSourceError.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [n]), TOPAZ_SOURCE_INVALID_NUMBER);

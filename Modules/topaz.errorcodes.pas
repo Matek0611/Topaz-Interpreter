@@ -137,7 +137,7 @@ begin
     'Wyjątek klasy „%s” o nazwie „%s” został zgłoszony wraz z wiadomością:' + LineEnding +
     '  %s';
   TOPAZ_RS_ERROR_MSG_POS :=
-    'W pliku „%s” w wierszu %d. i kolumnie %d.:' + LineEnding + '  %s' + LineEnding;
+    'W pliku „%s”, w wierszu %d. i kolumnie %d.:' + LineEnding + '  %s' + LineEnding;
 
   TOPAZ_RS_SIGNAL_CTRL := 'Przerwanie klawiaturowe.';
 

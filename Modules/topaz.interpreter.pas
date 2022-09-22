@@ -62,6 +62,9 @@ type
   TTopazNativeArray = packed record
   private
     FPtrArray: RawPointerArray;
+
+    function GetElement(i: SizeInt): TTopazObject;
+    procedure SetElement(i: SizeInt; AValue: TTopazObject);
   public
     Data: array of TTopazObject;
     DataKind: TTopazTypeDefinition;
@@ -79,6 +82,8 @@ type
     function GetPtr: Pointer;
     function GetRawPtr: Pointer;
     function AsString: UnicodeString;
+
+    property Element[i: SizeInt]: TTopazObject read GetElement write SetElement; default; // internal
   end;
 
   { TTopazNativeEnumElement }
@@ -315,6 +320,7 @@ type
 
     function IsCompatibile(const AValue: TTopazNativeRangeValue): Boolean; overload;
     function IsCompatibile(const AValue: TTopazNativeRange): Boolean; overload;
+    function IsCompatibile(const ATypeDef: TTopazTypeDefinition): Boolean; overload;
   public
     FSLow, FSHigh: WideString;
 
@@ -1047,6 +1053,7 @@ type
     function VisitExprUnary(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprBinary(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprTypeDecl(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
+    function VisitExprTypeDeclRange(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
   public const
     TOPAZ_MAJOR = 1;
     TOPAZ_MINOR = 0;
@@ -1115,6 +1122,8 @@ type
 
   function TypeDefsArray(const AArray: array of TTopazTypeDefinition): TTopazTypeDefinitionArray; overload;
   function TypeDefsArray(const AArray: array of TTopazObject): TTopazTypeDefinitionArray; overload;
+  function Max(const A, B: TTopazNativeRangeValue): TTopazNativeRangeValue;
+  function Min(const A, B: TTopazNativeRangeValue): TTopazNativeRangeValue;
   function VisibilityCompatibile(const AWhat, AWhere: TTopazVisibilityLevel): Boolean; inline;
   function IsCtrlCPressed: Boolean; inline;
 
@@ -1147,6 +1156,22 @@ begin
 
   for i := Low(AArray) to High(AArray) do
     Result[i] := AArray[i].TypeDefinition;
+end;
+
+function Max(const A, B: TTopazNativeRangeValue): TTopazNativeRangeValue;
+begin
+  if A > B then
+    Result := A
+  else
+    Result := B;
+end;
+
+function Min(const A, B: TTopazNativeRangeValue): TTopazNativeRangeValue;
+begin
+  if A < B then
+    Result := A
+  else
+    Result := B;
 end;
 
 function VisibilityCompatibile(const AWhat, AWhere: TTopazVisibilityLevel): Boolean;
@@ -1230,6 +1255,16 @@ begin
 end;
 
 { TTopazNativeArray }
+
+function TTopazNativeArray.GetElement(i: SizeInt): TTopazObject;
+begin
+  Result := Data[i];
+end;
+
+procedure TTopazNativeArray.SetElement(i: SizeInt; AValue: TTopazObject);
+begin
+  Data[i] := AValue;
+end;
 
 constructor TTopazNativeArray.Create(const AKind: TTopazTypeDefinition;
   AData: array of TTopazObject);
@@ -2258,6 +2293,10 @@ end;
 function TTopazObject.OpAdd(const AObject: TTopazObject): TTopazObject;
 var
   c: TTopazCallable;
+  obj: TTopazObject = nil;
+  arr1, arr2, arr_res: TTopazNativeArray;
+  i: SizeInt;
+
 begin
   Result := nil;
 
@@ -2301,7 +2340,32 @@ begin
   or (IsChar and AObject.IsString) or (IsChar and AObject.IsChar) then begin
     Result := TTopazObject.Create(AsString + AObject.AsString);
   end else if IsArray or AObject.IsArray then begin
+    if IsArray and AObject.IsArray then begin
+      arr1 := Data.FArray;
+      arr2 := AObject.Data.FArray;
+    end else if IsArray then begin
+      obj := AObject;
+      arr1 := Data.FArray;
+    end else begin
+      obj := self;
+      arr1 := AObject.Data.FArray;
+    end;
 
+    if not arr1.DataKind.IsCompatibile(AObject.TypeDefinition) or (not Assigned(obj) and not arr1.DataKind.IsCompatibile(arr2.DataKind)) then
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+
+    arr_res.Init(arr1.DataKind);
+    for i := 0 to arr1.Size-1 do
+      arr_res.Add(arr1[i], true);
+
+    if Assigned(obj) then
+      arr_res.Add(obj, true)
+    else begin
+      for i := 0 to arr2.Size-1 do
+        arr_res.Add(arr2[i], true);
+    end;
+
+    Result := TTopazObject.Create(arr_res);
   end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
 
   Result.Interpreter := FInterpreter;
@@ -2855,7 +2919,21 @@ begin
     rvtDouble: Result := (FDLow <= AValue.FDLow) and (FDHigh >= AValue.FDHigh);
     rvtChar: Result := (FCLow <= AValue.FCLow) and (FCHigh >= AValue.FCHigh);
     rvtString: Result := (FSLow <= AValue.FSLow) and (FSHigh >= AValue.FSHigh);
-  end //else if ;
+  end else if (Kind = rvtDouble) and (AValue.Kind = rvtInteger) then
+    Result := (FDLow <= AValue.FILow) and (FDHigh >= AValue.FIHigh)
+  else if (Kind = rvtString) and (AValue.Kind = rvtChar) then
+    Result := (FSLow <= AValue.FCLow) and (FSHigh >= AValue.FCHigh);
+end;
+
+function TTopazNativeRange.IsCompatibile(const ATypeDef: TTopazTypeDefinition
+  ): Boolean;
+begin
+  case Kind of
+    rvtInteger: Result := TTopazTypeDefinitions.Defaults['INT64'].IsCompatibile(ATypeDef);
+    rvtDouble: Result := TTopazTypeDefinitions.Defaults['DOUBLE'].IsCompatibile(ATypeDef);
+    rvtChar: Result := TTopazTypeDefinitions.Defaults['WIDECHAR'].IsCompatibile(ATypeDef);
+    rvtString: Result := TTopazTypeDefinitions.Defaults['WIDESTRING'].IsCompatibile(ATypeDef);
+  end;
 end;
 
 { TTopazNativeEnum }
@@ -5430,6 +5508,25 @@ begin
     raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND);
 
   Result := CreateObject(TTopazObject.Create(typ, false));
+end;
+
+function TTopazInterpreter.VisitExprTypeDeclRange(AExpr: TTopazExpression;
+  const AThread: TThread): TTopazObject;
+var
+  r: TTopazTypeDeclRangeExpression absolute AExpr;
+  rf, rt: TTopazObject;
+begin
+  rf := Execute(r.FromValue, AThread);
+  rt := Execute(r.ToValue, AThread);
+
+  if not rf.TypeDefinition.IsCompatibile(rt.TypeDefinition) or (not Assigned(rf) or not Assigned(rt)) then
+    raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
+
+  if rf.IsInteger and rt.IsInteger then
+    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('', TTopazNativeRange.Create(rf.AsSignedInteger, rt.AsSignedInteger)), true))
+  else ;
+
+  AsyncContext(AThread).Collector.AddObject(Result);
 end;
 
 constructor TTopazInterpreter.Create;
