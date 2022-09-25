@@ -286,6 +286,7 @@ type
       const ACustom: Boolean);
     function TryAssign(const AObject: TTopazObject): Boolean;
     function CanAssign(const AType: TTopazTypeDefinition): Boolean;
+    procedure AdjustValue(const AType: TTopazTypeDefinition);
 
     function AsString: UnicodeString;
     function AsBoolean: Boolean;
@@ -916,7 +917,7 @@ type
     function StmtUses: TTopazStatement;
     function StmtWith: TTopazStatement;
 
-    function ElmtExpression(const AWithAsgn: Boolean = true): TTopazExpression;
+    function ElmtExpression(const AWithAsgn: Boolean = true; const ATypeDeclAsgn: Boolean = false): TTopazExpression;
     function ElmtExpressions(const AWithAsgn: Boolean = true): TTopazExpression;
     function ElmtRelational: TTopazExpression;
     function ElmtComplex: TTopazExpression;
@@ -2539,6 +2540,11 @@ begin
 
 end;
 
+procedure TTopazObject.AdjustValue(const AType: TTopazTypeDefinition);
+begin
+
+end;
+
 function TTopazObject.AsString: UnicodeString;
 var
   obj: TTopazObject;
@@ -3129,8 +3135,10 @@ begin
       dkRange:
         Result := t1.FPartRange.IsCompatibile(t2.FPartRange);
     end;
-  end else Result :=
-    ((t1.Kind = dkPointer) and (t2.Kind = dkBasic) and (t2.FPartBasic in [okByte..okQWord]));
+  end else if t1.Kind = dkRange then
+    Result := t1.FPartRange.IsCompatibile(t2)
+  else Result := ((t1.Kind = dkPointer) and (t2.Kind = dkBasic) and
+    (t2.FPartBasic in [okByte..okQWord]));
 end;
 
 function TTopazTypeDefinition.WithoutAlias: TTopazTypeDefinition;
@@ -4746,14 +4754,17 @@ begin
 
 end;
 
-function TTopazParser.ElmtExpression(const AWithAsgn: Boolean
-  ): TTopazExpression;
+function TTopazParser.ElmtExpression(const AWithAsgn: Boolean;
+  const ATypeDeclAsgn: Boolean): TTopazExpression;
 var
   t: TTopazSourceToken;
   e, pom: TTopazExpression;
   r: TTopazRetrieveExpression;
 begin
-  Result := ElmtRelational;
+  if ATypeDeclAsgn then
+    Result := ElmtComplex
+  else
+    Result := ElmtRelational;
 
   if AWithAsgn and Match([stkAssign, stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual]) then begin
     t := FPrevious;
@@ -4792,7 +4803,7 @@ end;
 function TTopazParser.ElmtRelational: TTopazExpression;
 begin
   Result := ElmtBinary(@ElmtComplex, @ElmtComplex, [stkEqual, stkNotEqual,
-    stkLess, stkLessEqual, stkGreater, stkGreaterEqual, stkIn, stkDifference,
+    stkLess, stkLessEqual, stkGreater, stkGreaterEqual, stkIn,
     stkIs]);
 end;
 
@@ -4805,7 +4816,7 @@ end;
 function TTopazParser.ElmtMultiOrCast: TTopazExpression;
 begin
   Result := ElmtBinary(@ElmtPower, @ElmtPower, [stkAsterisk, stkAnd, stkDivI,
-    stkDivR, stkMod, stkShl, stkShr, stkAs]);
+    stkDivR, stkMod, stkShl, stkShr, stkDifference, stkAs]);
 end;
 
 function TTopazParser.ElmtPower: TTopazExpression;
@@ -5051,9 +5062,9 @@ begin
     end;
     else begin
       try
-        exf := ElmtExpression(false);
+        exf := ElmtExpression(false, true);
         Expect(stkRangeDots);
-        ext := ElmtExpression(false);
+        ext := ElmtExpression(false, true);
         Result := TTopazTypeDeclRangeExpression.Create(exf, ext);
       except
         on e: exception do begin
@@ -5387,6 +5398,7 @@ begin
 
   n := TopazUpperCase(decl.Name.Term);
   val.SetTypeDefinition(typ, false);
+  val.AdjustValue(typ);
   val.IncRef; // ważne!
 
   if not decl.IsPublic then
@@ -5519,7 +5531,7 @@ begin
   rf := Execute(r.FromValue, AThread);
   rt := Execute(r.ToValue, AThread);
 
-  if not rf.TypeDefinition.IsCompatibile(rt.TypeDefinition) or (not Assigned(rf) or not Assigned(rt)) then
+  if (not Assigned(rf) or not Assigned(rt)) or not rf.TypeDefinition.IsCompatibile(rt.TypeDefinition) then
     raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
 
   if rf.IsInteger and rt.IsInteger then
@@ -5810,6 +5822,7 @@ begin
     ekVarConst: Result := VisitExprVarConst(AExpr, AThread);
     ekLiteral: Result := VisitExprLiteral(AExpr, AThread);
     ekTypeDecl: Result := VisitExprTypeDecl(AExpr, AThread);
+    ekTypeDeclRange: Result := VisitExprTypeDeclRange(AExpr, AThread);
     ekUnary: Result := VisitExprUnary(AExpr, AThread);
     ekBinary: Result := VisitExprBinary(AExpr, AThread);
 
