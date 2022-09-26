@@ -39,6 +39,7 @@ const
   TOPAZ_RUNTIME_INVALID_CALL = TOPAZ_RUNTIME_GENERAL + 8;
   TOPAZ_RUNTIME_IDENT_NOT_FOUND = TOPAZ_RUNTIME_GENERAL + 9;
   TOPAZ_RUNTIME_INVALID_TYPE = TOPAZ_RUNTIME_GENERAL + 10;
+  TOPAZ_RUNTIME_INVALID_RANGE = TOPAZ_RUNTIME_GENERAL + 11;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -71,6 +72,7 @@ var
   TOPAZ_RS_RUNTIME_INVALID_CALL,
   TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND,
   TOPAZ_RS_RUNTIME_INVALID_TYPE,
+  TOPAZ_RS_RUNTIME_INVALID_RANGE,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -120,6 +122,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_CALL := 'Illegal object call.';
   TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND := 'Identifier "%s" not found.';
   TOPAZ_RS_RUNTIME_INVALID_TYPE := 'Invalid type definition.';
+  TOPAZ_RS_RUNTIME_INVALID_RANGE := 'Invalid range definition.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -165,6 +168,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_CALL := 'Niedozwolone wywołanie obiektu.';
   TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND := 'Nie odnaleziono identyfikatora „%s”.';
   TOPAZ_RS_RUNTIME_INVALID_TYPE := 'Nieprawidłowa definicja typu.';
+  TOPAZ_RS_RUNTIME_INVALID_RANGE := 'Nieprawidłowa definicja przedziału.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';

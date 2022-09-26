@@ -243,6 +243,7 @@ type
     function IsString: Boolean; inline;
     function IsBoolean: Boolean; inline;
     function IsChar: Boolean; inline;
+    function IsCharOrString: Boolean; inline;
     function IsPointer: Boolean; inline;
     function IsEnum: Boolean; inline;
     function IsRange: Boolean; inline;
@@ -283,7 +284,7 @@ type
     function OpXor(const AObject: TTopazObject): TTopazObject;
 
     procedure SetTypeDefinition(const ADef: TTopazTypeDefinition;
-      const ACustom: Boolean);
+      const ACustom: Boolean; const AAdjust: Boolean = true);
     function TryAssign(const AObject: TTopazObject): Boolean;
     function CanAssign(const AType: TTopazTypeDefinition): Boolean;
     procedure AdjustValue(const AType: TTopazTypeDefinition);
@@ -2072,6 +2073,11 @@ begin
   Result := FData.Kind in [okChar, okWideChar];
 end;
 
+function TTopazObject.IsCharOrString: Boolean;
+begin
+  Result := IsChar or IsString;
+end;
+
 function TTopazObject.IsPointer: Boolean;
 begin
   Result := FData.Kind = okPointer;
@@ -2511,13 +2517,17 @@ begin
 end;
 
 procedure TTopazObject.SetTypeDefinition(const ADef: TTopazTypeDefinition;
-  const ACustom: Boolean);
+  const ACustom: Boolean; const AAdjust: Boolean);
 begin
   if ADef = FTypeDef then exit;
   if Assigned(FTypeDef) and FCustomDef then FTypeDef.Free;
 
   if Assigned(ADef) then begin
     FCustomDef := ACustom;
+
+    if AAdjust then
+      AdjustValue(ADef);
+
     if ACustom then begin
       FTypeDef := ADef;
       FTypeDef.Temporary := true;
@@ -2541,8 +2551,30 @@ begin
 end;
 
 procedure TTopazObject.AdjustValue(const AType: TTopazTypeDefinition);
+var
+  ta: TTopazTypeDefinition;
 begin
+  if not Assigned(FTypeDef) or not Assigned(AType) then exit;
 
+  ta := AType.WithoutAlias;
+
+  case ta.Kind of
+    dkRange: begin
+      case ta.PartRange.Kind of
+        rvtInteger: FData.FRange := TTopazNativeRangeValue.Create(EnsureRange(AsSignedInteger, ta.PartRange.FILow, ta.PartRange.FIHigh));
+        rvtDouble: FData.FRange := TTopazNativeRangeValue.Create(EnsureRange(AsFloat, ta.PartRange.FDLow, ta.PartRange.FDHigh));
+        rvtChar: FData.FRange := TTopazNativeRangeValue.Create(EnsureRange(AsChar, ta.PartRange.FCLow, ta.PartRange.FCHigh));
+        rvtString: FData.FRange := TTopazNativeRangeValue.Create(EnsureRange(AsString, ta.PartRange.FSLow, ta.PartRange.FSHigh));
+      end;
+
+      FData.Kind := okRange;
+      FData.FRange.Kind := ta.PartRange.Kind;
+      FData.FRange.FType := AType;
+    end;
+    dkEnum: begin
+
+    end;
+  end;
 end;
 
 function TTopazObject.AsString: UnicodeString;
@@ -3124,12 +3156,16 @@ begin
         Result := t1.FPartClass.IsCompatibile(t2.FPartClass);
       dkPointer, dkArray:
         Result := t1.FPartPointer.IsCompatibile(t2.FPartPointer);
-      dkBasic: case t1.FPartBasic of
-        okByte..okCurrency: Result := t2.FPartBasic in [okByte..okCurrency];
-        okChar, okWideChar: Result := t2.FPartBasic in [okChar, okWideChar];
-        okAnsiString..okPWideChar: Result := t2.FPartBasic in [okChar..okPWideChar];
-        else Result := t2.FPartBasic = t1.FPartBasic;
-      end;
+      dkBasic:
+        case t1.FPartBasic of
+          okByte..okCurrency:
+            Result := t2.FPartBasic in [okByte..okCurrency];
+          okChar, okWideChar:
+            Result := t2.FPartBasic in [okChar, okWideChar];
+          okAnsiString..okPWideChar:
+            Result := t2.FPartBasic in [okChar..okPWideChar];
+          else Result := t2.FPartBasic = t1.FPartBasic;
+        end;
       dkEnum:
         Result := t1.Name = t2.Name;
       dkRange:
@@ -5391,6 +5427,8 @@ begin
         val := CreateObject(typ.GetDefaultValue)
       else if not typ.IsCompatibile(val.TypeDefinition) then
         raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+
+      typobj.FCustomDef := false; // przejęcie typu
     finally
       typobj.Free;
     end;
@@ -5398,7 +5436,6 @@ begin
 
   n := TopazUpperCase(decl.Name.Term);
   val.SetTypeDefinition(typ, false);
-  val.AdjustValue(typ);
   val.IncRef; // ważne!
 
   if not decl.IsPublic then
@@ -5531,12 +5568,19 @@ begin
   rf := Execute(r.FromValue, AThread);
   rt := Execute(r.ToValue, AThread);
 
-  if (not Assigned(rf) or not Assigned(rt)) or not rf.TypeDefinition.IsCompatibile(rt.TypeDefinition) then
-    raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
+  if (not Assigned(rf) or not Assigned(rt)) or not (rf.TypeDefinition.IsCompatibile(rt.TypeDefinition)
+    or rt.TypeDefinition.IsCompatibile(rf.TypeDefinition)) then
+      raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
 
-  if rf.IsInteger and rt.IsInteger then
+  if (rf.IsInteger and rt.IsInteger) and (rf.AsSignedInteger <= rt.AsSignedInteger) then
     Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('', TTopazNativeRange.Create(rf.AsSignedInteger, rt.AsSignedInteger)), true))
-  else ;
+  else if (rf.IsNumber and rt.IsNumber) and (rf.AsFloat <= rt.AsFloat) then
+    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('', TTopazNativeRange.Create(rf.AsFloat, rt.AsFloat)), true))
+  else if (rf.IsChar and rt.IsChar) and (Ord(rf.AsChar) <= Ord(rt.AsChar)) then
+    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('', TTopazNativeRange.Create(rf.AsChar, rt.AsChar)), true))
+  else if (rf.IsCharOrString and rt.IsCharOrString) and (rf.AsString <= rt.AsString) then
+    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('', TTopazNativeRange.Create(rf.AsString, rt.AsString)), true))
+  else raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_RUNTIME_INVALID_RANGE, TOPAZ_RUNTIME_INVALID_RANGE);
 
   AsyncContext(AThread).Collector.AddObject(Result);
 end;
