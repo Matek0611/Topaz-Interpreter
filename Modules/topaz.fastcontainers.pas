@@ -94,7 +94,7 @@ type
     function FindOnly(const AKey: K; out AValue: V): Boolean; overload;
     function FindOnly(const AKey: K): Boolean; inline; overload;
     function Empty: Boolean; inline;
-    procedure Clear;
+    procedure Clear; virtual;
     procedure Assign(const AMap: TTopazMap);
     procedure Foreach(const AProc: TTopazMapNodeForeachProc; const AFromTop: Boolean = true);
 

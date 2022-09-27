@@ -126,12 +126,31 @@ const
     TopazSourceTokenHintDirectives;
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
+  operator mod (a, b: Double): Double; inline;
+  operator mod (a: Int64; b: Double): Double; inline;
+  operator mod (a: Double; b: Int64): Double; inline;
+  operator shl (a, b: Double): Double; inline;
+  operator shl (a: Int64; b: Double): Double; inline;
+  operator shl (a: Double; b: Int64): Double; inline;
+  operator shr (a, b: Double): Double; inline;
+  operator shr (a: Int64; b: Double): Double; inline;
+  operator shr (a: Double; b: Int64): Double; inline;
+  operator and (a, b: Double): Double;
+  operator and (a: Int64; b: Double): Double; inline;
+  operator and (a: Double; b: Int64): Double; inline;
+  operator or (a, b: Double): Double;
+  operator or (a: Int64; b: Double): Double; inline;
+  operator or (a: Double; b: Int64): Double; inline;
+  operator xor (a, b: Double): Double;
+  operator xor (a: Int64; b: Double): Double; inline;
+  operator xor (a: Double; b: Int64): Double; inline;
 
   function GetPointerCode(p: Pointer): PtrUInt;
   function CastDoubleToSingle(v: Double): Single; inline;
   function IfThen(const c: Boolean; const t, f: TTopazSourceString): TTopazSourceString;
   function TopazUpperCase(const s: TTopazSourceString): TTopazSourceString;
   function TopazLowerCase(const s: TTopazSourceString): TTopazSourceString;
+  function TopazCharAt(const s: TTopazSourceString; const APos: SizeInt): TTopazSourceChar;
 
 const
   TopazConvertFormatSettings: TFormatSettings = (
@@ -159,7 +178,11 @@ const
     TwoDigitYearCenturyWindow: 50;
   );
 
+  TOPAZ_AUTHORS: UnicodeString = 'Marcin Stefanowicz, Aleksandra Łukasik';
   TOPAZ_CONSOLE_IO_NAME: TTopazSourceString = '<stdio>';
+
+  COPYRIGHT_SYMBOL = '©';
+  COPYRIGHT_SYMBOL_ASCII = '(c)';
 
 implementation
 
@@ -169,6 +192,102 @@ operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
   Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
   Result := Copy(Result, 4, Length(Result));
+end;
+
+operator mod(a, b: Double): Double;
+begin
+  Result := a - trunc(a / b) * b;
+end;
+
+operator mod(a: Int64; b: Double): Double;
+begin
+  Result := Double(a) mod b;
+end;
+
+operator mod(a: Double; b: Int64): Double;
+begin
+  Result := a mod Double(b);
+end;
+
+operator shl(a, b: Double): Double;
+begin
+  Result := a * (2 ** b);
+end;
+
+operator shl(a: Int64; b: Double): Double;
+begin
+  Result := Double(a) shl b;
+end;
+
+operator shl(a: Double; b: Int64): Double;
+begin
+  Result := a shl Double(b);
+end;
+
+operator shr(a, b: Double): Double;
+begin
+  Result := a / (2 ** b);
+end;
+
+operator shr(a: Int64; b: Double): Double;
+begin
+  Result := Double(a) shr b;
+end;
+
+operator shr(a: Double; b: Int64): Double;
+begin
+  Result := a shr Double(b);
+end;
+
+operator and(a, b: Double): Double;
+begin
+  Result := 0;
+  Result.Exp := a.Exp and b.Exp;
+  Result.Frac := a.Frac and b.Frac;
+end;
+
+operator and(a: Int64; b: Double): Double;
+begin
+  Result := Double(a) and b;
+end;
+
+operator and(a: Double; b: Int64): Double;
+begin
+  Result := a and Double(b);
+end;
+
+operator or(a, b: Double): Double;
+begin
+  Result := 0;
+  Result.Exp := a.Exp or b.Exp;
+  Result.Frac := a.Frac or b.Frac;
+end;
+
+operator or(a: Int64; b: Double): Double;
+begin
+  Result := Double(a) or b;
+end;
+
+operator or(a: Double; b: Int64): Double;
+begin
+  Result := a or Double(b);
+end;
+
+operator xor(a, b: Double): Double;
+begin
+  Result := 0;
+  Result.Exp := a.Exp xor b.Exp;
+  Result.Frac := a.Frac xor b.Frac;
+end;
+
+operator xor(a: Int64; b: Double): Double;
+begin
+  Result := Double(a) xor b;
+end;
+
+operator xor(a: Double; b: Int64): Double;
+begin
+  Result := a xor Double(b);
 end;
 
 function GetPointerCode(p: Pointer): PtrUInt;
@@ -195,6 +314,15 @@ end;
 function TopazLowerCase(const s: TTopazSourceString): TTopazSourceString;
 begin
   Result := {%H-}UTF8LowerCase(s{%H-});
+end;
+
+function TopazCharAt(const s: TTopazSourceString; const APos: SizeInt
+  ): TTopazSourceChar;
+begin
+  if Length(s) < 1 then
+    Result := #0
+  else
+    Result := TTopazSourceString({%H-}UTF8Copy(s{%H-}, APos, 1))[1];
 end;
 
 { TTopazSourcePosition }
