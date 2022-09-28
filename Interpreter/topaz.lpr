@@ -77,7 +77,7 @@ begin
   end else begin // interactive mode
     IsInteractiveConsole := true;
     Interpreter.OutputExprStmt := true;
-    //Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + System.Ln);');
+    Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + System.Ln);');
 
     while true do begin
       Interpreter.CheckKeyboardInterrupt;

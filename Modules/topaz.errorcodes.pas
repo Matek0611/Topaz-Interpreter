@@ -41,6 +41,7 @@ const
   TOPAZ_RUNTIME_INVALID_TYPE = TOPAZ_RUNTIME_GENERAL + 10;
   TOPAZ_RUNTIME_INVALID_RANGE = TOPAZ_RUNTIME_GENERAL + 11;
   TOPAZ_RUNTIME_INVALID_PARAM_COUNT = TOPAZ_RUNTIME_GENERAL + 12;
+  TOPAZ_RUNTIME_INVALID_INPUT = TOPAZ_RUNTIME_GENERAL + 13;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -75,6 +76,7 @@ var
   TOPAZ_RS_RUNTIME_INVALID_TYPE,
   TOPAZ_RS_RUNTIME_INVALID_RANGE,
   TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT,
+  TOPAZ_RS_RUNTIME_INVALID_INPUT,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -126,6 +128,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_TYPE := 'Invalid type definition.';
   TOPAZ_RS_RUNTIME_INVALID_RANGE := 'Invalid range definition.';
   TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT := 'Invalid parameters count.';
+  TOPAZ_RS_RUNTIME_INVALID_INPUT := 'Invalid input data.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -173,6 +176,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_TYPE := 'Nieprawidłowa definicja typu.';
   TOPAZ_RS_RUNTIME_INVALID_RANGE := 'Nieprawidłowa definicja przedziału.';
   TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT := 'Nieprawidłowa liczba parametrów.';
+  TOPAZ_RS_RUNTIME_INVALID_INPUT := 'Niewłaściwe dane wejściowe.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';

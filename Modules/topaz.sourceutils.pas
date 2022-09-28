@@ -126,6 +126,9 @@ const
     TopazSourceTokenHintDirectives;
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
+  operator *(a: WideString; b: SizeInt): WideString;
+  operator *(b: SizeInt; a: WideString): WideString;
+  operator **(a, b: QWord): QWord;
   operator mod (a, b: Double): Double; inline;
   operator mod (a: Int64; b: Double): Double; inline;
   operator mod (a: Double; b: Int64): Double; inline;
@@ -192,6 +195,30 @@ operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
   Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
   Result := Copy(Result, 4, Length(Result));
+end;
+
+operator*(a: WideString; b: SizeInt): WideString;
+var
+  i: SizeInt;
+begin
+  if i < 1 then Result := ''
+  else for i := 1 to b do Result += a;
+end;
+
+operator*(b: SizeInt; a: WideString): WideString;
+begin
+  Result := a * b;
+end;
+
+operator**(a, b: QWord): QWord;
+begin
+  Result := 1;
+
+  while b > 0 do begin
+    if b and 1 > 0 then Result *= a;
+    b := b >> 1;
+    a *= a;
+  end;
 end;
 
 operator mod(a, b: Double): Double;

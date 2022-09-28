@@ -188,8 +188,8 @@ type
   public type
     THelperArray = array of T;
   public
-    class procedure PushBack(AArray: THelperArray; const AElement: T); static;
-    class procedure PopBack(AArray: THelperArray); static;
+    class procedure PushBack(var AArray: THelperArray; const AElement: T); static;
+    class procedure PopBack(var AArray: THelperArray); static;
     class function Convert(AArray: array of T; APopCount: SizeInt; APushElements: array of T): THelperArray; static;
   end;
 
@@ -1010,14 +1010,14 @@ end;
 
 { TTopazArrayHelper }
 
-class procedure TTopazArrayHelper.PushBack(AArray: THelperArray;
+class procedure TTopazArrayHelper.PushBack(var AArray: THelperArray;
   const AElement: T);
 begin
   SetLength(AArray, Length(AArray)+1);
   AArray[High(AArray)] := AElement;
 end;
 
-class procedure TTopazArrayHelper.PopBack(AArray: THelperArray);
+class procedure TTopazArrayHelper.PopBack(var AArray: THelperArray);
 begin
   if Length(AArray) > 0 then
     SetLength(AArray, Length(AArray)-1);
