@@ -130,13 +130,12 @@ type
 
   { TTopazCAssignmentExpression }
 
-  TTopazCAssignmentExpression = class(TTopazRetrieveExpression)
+  TTopazComplexAssignmentExpression = class(TTopazExpression)
   private
     FOperation: TTopazSourceToken;
-    FValue: TTopazExpression;
+    FElement, FValue: TTopazExpression;
   public
-    constructor Create(const AKind: TTopazRetrieveKind;
-      const AElement, AValue: TTopazExpression;
+    constructor Create(const AElement, AValue: TTopazExpression;
       const AOperation: TTopazSourceToken);
     destructor Destroy; override;
 
@@ -145,6 +144,7 @@ type
 
     property Operation: TTopazSourceToken read FOperation;
     property Value: TTopazExpression read FValue;
+    property Element: TTopazExpression read FElement;
   end;
 
   { TTopazCallExpression }
@@ -499,6 +499,8 @@ begin
 
   FRKind := AKind;
   FElement := AElement;
+
+  SetPos(AElement.StartPos, AElement.EndPos);
 end;
 
 constructor TTopazRetrieveExpression.Create(const AKind: TTopazRetrieveKind;
@@ -507,6 +509,8 @@ begin
   Create(AKind, AElement);
 
   FIdentifier := AIdentifier;
+
+  SetPos(FIdentifier.StartPos, FIdentifier.EndPos);
 end;
 
 constructor TTopazRetrieveExpression.Create(const AKind: TTopazRetrieveKind;
@@ -515,6 +519,12 @@ begin
   Create(AKind, AElement);
 
   FArguments := AArgs;
+
+  if Assigned(AArgs) then
+    if (AArgs is TTopazPackExpression) and not TTopazPackExpression(AArgs).Elements.Empty then
+      SetPos(TTopazPackExpression(AArgs).Elements.First.StartPos, TTopazPackExpression(AArgs).Elements.Last.EndPos)
+    else
+      SetPos(AArgs.StartPos, AArgs.EndPos);
 end;
 
 destructor TTopazRetrieveExpression.Destroy;
@@ -530,35 +540,36 @@ begin
   Result := '<expr_retrieve "' + FElement.AsString + '" ' + IfThen(FRKind = rkDot, '.*', '[*]') + '>';
 end;
 
-{ TTopazCAssignmentExpression }
+{ TTopazComplexAssignmentExpression }
 
-constructor TTopazCAssignmentExpression.Create(const AKind: TTopazRetrieveKind;
-  const AElement, AValue: TTopazExpression; const AOperation: TTopazSourceToken
-  );
+constructor TTopazComplexAssignmentExpression.Create(const AElement,
+  AValue: TTopazExpression; const AOperation: TTopazSourceToken);
 begin
-  inherited Create(AKind, AElement);
+  inherited Create;
 
-  FKind := ekCAssignment;
+  FKind := ekComplexAssignment;
 
+  FElement := AElement;
   FValue := AValue;
   FOperation := AOperation;
 end;
 
-destructor TTopazCAssignmentExpression.Destroy;
+destructor TTopazComplexAssignmentExpression.Destroy;
 begin
+  FElement.Free;
   FValue.Free;
 
   inherited Destroy;
 end;
 
-function TTopazCAssignmentExpression.AsString: TTopazSourceString;
+function TTopazComplexAssignmentExpression.AsString: TTopazSourceString;
 begin
   Result := '<expr_cassign>';
 end;
 
-function TTopazCAssignmentExpression.Clone: TTopazExpression;
+function TTopazComplexAssignmentExpression.Clone: TTopazExpression;
 begin
-  Result := TTopazCAssignmentExpression.Create(FRKind, FElement.Clone, FValue.Clone, FOperation);
+  Result := TTopazComplexAssignmentExpression.Create(FElement.Clone, FValue.Clone, FOperation);
   CloneBasics(Result);
 end;
 
@@ -573,6 +584,15 @@ begin
 
   FCallee := ACallee;
   FArguments := AArguments;
+
+  if Assigned(ACallee) then
+    StartPos := ACallee.StartPos;
+  if Assigned(AArguments) then begin
+    if (AArguments is TTopazPackExpression) and not TTopazPackExpression(AArguments).Elements.Empty then
+      EndPos := TTopazPackExpression(AArguments).Elements.Last.EndPos
+    else
+      EndPos := AArguments.EndPos;
+  end;
 end;
 
 destructor TTopazCallExpression.Destroy;

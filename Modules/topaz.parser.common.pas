@@ -81,7 +81,7 @@ type
 
   TTopazExpressionKind = (
     ekBinary, ekUnary,
-    ekLiteral, ekVarConst, ekAssignment, ekCAssignment,
+    ekLiteral, ekVarConst, ekAssignment, ekComplexAssignment,
     ekTypeDecl, ekTypeDeclSpecialize, ekTypeDeclPointer, ekTypeDeclArray, ekTypeDeclRange,
     ekCall, ekRetrieve,
     ekSelf, ekInherited,

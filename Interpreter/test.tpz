@@ -3,20 +3,21 @@
 //var a: 1..10 = 4;
 //const b = 'xxx';
 //const c: ''..'zzz' = 'ab';
-
+//
 //System.WriteLine('Witaj świecie', '!');
 //System.WriteLine();
-
+//
 //System.WriteLine(System.Argv);
 //System.WriteLine(a * 2 + 5);
 //System.WriteLine(c + c);
 //System.WriteLine(a * c);
 //System.WriteLine(a * b);
 
-//System.WriteLine('Koniec');
+var a, b: -1e3000..1e3000; // Math.Inf
+//const a = 5;
 
-var a, b: -Math.Inf..1e30000;
+//System.ReadLine(a, b);
+//System.WriteLine(a ** b);
 
-System.ReadLine(a, b);
-System.WriteLine(a ** b);
 
+System.WriteLine('Koniec');
