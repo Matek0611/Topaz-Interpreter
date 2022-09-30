@@ -116,7 +116,7 @@ Syntax:
 
 | Name | Description |
 |:-:|:-|
-|`deprectated`|This symbol is deprecated|
+|`deprecated`|This symbol is deprecated|
 |`experimental`|This symbol is experimental|
 |`unimplemented`|This symbol is not implemented|
 |`platform`|This symbol is not portable|

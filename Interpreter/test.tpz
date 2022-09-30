@@ -16,8 +16,9 @@
 var a, b: -1e3000..1e3000; // Math.Inf
 //const a = 5;
 
-//System.ReadLine(a, b);
-//System.WriteLine(a ** b);
+System.ReadLine(a, b);
+System.WriteLine(a ** b);
 
+//var x: -20..30;
 
 System.WriteLine('Koniec');

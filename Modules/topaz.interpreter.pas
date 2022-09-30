@@ -1125,6 +1125,8 @@ type
     FHintsQueue: TTopazHintDirectivesQueue;
 
     procedure FreeAsyncData(var AValue: TTopazAsyncCallData);
+    function PerformAssignment(const AElement, AValue: TTopazObject;
+      const AType: TTopazSourceToken; const AThread: TThread = nil): TTopazObject;
   protected
     procedure LoadNativeElements;
 
@@ -1168,6 +1170,7 @@ type
 
     function IsAsyncCalled: Boolean; inline;
     function AsyncContext(const AThread: TThread): TTopazContext;
+    function AsyncData(const AThread: TThread): TTopazAsyncCallData;
 
     procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = true);
     procedure ReportHintDirective(const AKind: TTopazHintDirectiveKind;
@@ -2993,7 +2996,7 @@ begin
   if Assigned(FData.FInstance) and (FData.Kind = okInstance) and FData.FFreeInstance then FData.FInstance.Free;
   if Assigned(FData.FCallable) and (FData.Kind = okCallable) and FData.FStandalone then FData.FCallable.Free;
   if FData.Kind = okArray then Data.FArray.Resize(0);
-  if Assigned(FTypeDef) and FCustomDef then FTypeDef.DecRef;
+  if Assigned(FTypeDef) and FCustomDef then FTypeDef.Free;//FTypeDef.DecRef;
 
   inherited Destroy;
 end;
@@ -4927,8 +4930,8 @@ begin
         rvtString: Result := TTopazObject.Create(FPartRange.FSLow);
       end;
 
-      Result.FTypeDef := self;
-      Result.FCustomDef := false;
+      //Result.FTypeDef := self;
+      //Result.FCustomDef := false;
     end;
     dkMetaClass: Result := TTopazObject.Create(FPartClass);
     else Result := TTopazObject.Create;
@@ -7222,6 +7225,33 @@ begin
   AValue.Finalize;
 end;
 
+function TTopazInterpreter.PerformAssignment(const AElement,
+  AValue: TTopazObject; const AType: TTopazSourceToken; const AThread: TThread
+  ): TTopazObject;
+var
+  d: TTopazAsyncCallData;
+begin
+  case AType.Kind of
+    stkPlusEqual:
+      Result := AElement.OpAdd(AValue);
+    stkMinusEqual:
+      Result := AElement.OpSub(AValue);
+    stkAsteriskEqual:
+      Result := AElement.OpMul(AValue);
+    stkDivEqual:
+      Result := AElement.OpRDiv(AValue);
+    stkAssign:
+      Result := AValue;
+    else begin
+      d := AsyncData(AThread);
+      raise ETopazRuntimeError.Create(d.StartPos, d.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION, TOPAZ_RUNTIME_ILLEGAL_OPERATION);
+    end;
+  end;
+
+  if AType.Kind <> stkAssign then
+    AsyncContext(AThread).Collector.CollectObject(Result);
+end;
+
 procedure TTopazInterpreter.LoadNativeElements;
 var
   def: TTopazTypeDefinition;
@@ -7342,7 +7372,7 @@ begin
     val := nil;
 
   if Assigned(decl.Typ) then begin
-    typobj := Execute(decl.Typ, AThread); // WYCIEK PAMIĘCI - coś z typdef...
+    typobj := Execute(decl.Typ, AThread);
 
     try
       if not typobj.IsType then
@@ -7527,6 +7557,7 @@ begin
   n := TopazUpperCase(r.Identifier.Term);
 
   if r.RKind = rkDot then begin
+
     case el.DataType of
       okInstance: begin
         Result := el.Data.FInstance.GetPart(n, [], []);
@@ -7758,6 +7789,22 @@ begin
     Result := FContext
   else
     Result := FAsyncStack[AThread].Context;
+end;
+
+function TTopazInterpreter.AsyncData(const AThread: TThread
+  ): TTopazAsyncCallData;
+begin
+  if Assigned(AThread) then
+    Result := FAsyncStack[AThread]
+  else with Result do begin
+    Owner := nil;
+    Context := FContext;
+    StartPos := FStartPos;
+    EndPos := FEndPos;
+    Func := FFunc;
+    FuncExit := FFuncExit;
+    HintsQueue := FHintsQueue;
+  end;
 end;
 
 procedure TTopazInterpreter.ReportError(const AMsg: UnicodeString;
