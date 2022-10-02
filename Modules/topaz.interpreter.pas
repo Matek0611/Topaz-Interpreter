@@ -219,12 +219,12 @@ type
 
   TTopazObject = class
   public const
-    SIZE_OF_ROUNDED = SizeOf(TTopazObjectData) + SizeOf(TTopazInterpreter) +
-      SizeOf(SizeInt) + SizeOf(TTopazTypeDefinition) + SizeOf(Boolean) * 2;
+    SIZE_OF_ROUNDED = SizeOf(TTopazObject) + SizeOf(TTopazObjectData) + SizeOf(TTopazInterpreter) +
+      SizeOf(SizeInt) * 2 + SizeOf(TTopazTypeDefinition) + SizeOf(Boolean) * 3;
   private
     FData: TTopazObjectData;
     FInterpreter: TTopazInterpreter;
-    FRefCount: SizeInt;
+    FRefCount, FSetCount: SizeInt;
     FTypeDef: TTopazTypeDefinition;
     FCustomDef, FIsVar: Boolean;
   protected class var
@@ -269,6 +269,8 @@ type
 
     procedure IncRef;
     procedure DecRef;
+    procedure IncSetRef;
+    procedure DecSetRef;
 
     function IsNil: Boolean; inline;
     function IsInstance: Boolean; inline;
@@ -297,6 +299,7 @@ type
     function TypeName: TTopazSourceString;
 
     function Clone: TTopazObject; virtual;
+    function IsConnected: Boolean; inline;
 
     function OpPlus: TTopazObject;
     function OpMinus: TTopazObject;
@@ -344,6 +347,7 @@ type
 
     property Data: TTopazObjectData read FData write FData;
     property RefCount: SizeInt read FRefCount;
+    property SetCount: SizeInt read FSetCount; // for gc assignments
     property TypeDefinition: TTopazTypeDefinition read FTypeDef;
     property IsVar: Boolean read FIsVar write FIsVar;
   end;
@@ -747,7 +751,7 @@ type
 
   TTopazContextGarbageCollector = class(specialize TTopazMap<Pointer, TTopazObject>)
   public const
-    GC_GLOBAL_LIMIT = MaxListSize div TTopazObject.SIZE_OF_ROUNDED;
+    GC_GLOBAL_LIMIT = High(SizeInt) div TTopazObject.SIZE_OF_ROUNDED;
     GC_NORMAL_LIMIT = GC_GLOBAL_LIMIT div 16;
   private
     FGlobalCollector: TTopazContextGarbageCollector;
@@ -2589,6 +2593,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := ATypeDef;
   FCustomDef := false;
 
@@ -2605,6 +2610,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['ANONYMOUS'];
   FCustomDef := false;
 
@@ -2622,6 +2628,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := ATypeDef;
   FCustomDef := false;
 
@@ -2638,6 +2645,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['BYTE'];
   FCustomDef := false;
 
@@ -2652,6 +2660,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['SHORTINT'];
   FCustomDef := false;
 
@@ -2666,6 +2675,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['SMALLINT'];
   FCustomDef := false;
 
@@ -2680,6 +2690,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['WORD'];
   FCustomDef := false;
 
@@ -2694,6 +2705,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['LONGINT'];
   FCustomDef := false;
 
@@ -2708,6 +2720,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['LONGWORD'];
   FCustomDef := false;
 
@@ -2723,6 +2736,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := ATypeDef;
   FCustomDef := false;
 
@@ -2743,6 +2757,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['QWORD'];
   FCustomDef := false;
 
@@ -2757,6 +2772,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['SINGLE'];
   FCustomDef := false;
 
@@ -2771,6 +2787,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['DOUBLE'];
   FCustomDef := false;
 
@@ -2785,6 +2802,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['CURRENCY'];
   FCustomDef := false;
 
@@ -2799,6 +2817,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['BOOLEAN'];
   FCustomDef := false;
 
@@ -2813,6 +2832,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['CHAR'];
   FCustomDef := false;
 
@@ -2827,6 +2847,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['WIDECHAR'];
   FCustomDef := false;
 
@@ -2841,6 +2862,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['ANSISTRING'];
   FCustomDef := false;
 
@@ -2855,6 +2877,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['WIDESTRING'];
   FCustomDef := false;
 
@@ -2869,6 +2892,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['RAWBYTESTRING'];
   FCustomDef := false;
 
@@ -2883,6 +2907,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['UNICODESTRING'];
   FCustomDef := false;
 
@@ -2897,6 +2922,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['PCHAR'];
   FCustomDef := false;
 
@@ -2911,6 +2937,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['PWIDECHAR'];
   FCustomDef := false;
 
@@ -2925,6 +2952,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := nil;
   FCustomDef := false;
 
@@ -2939,6 +2967,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := nil;
   FCustomDef := false;
 
@@ -2953,6 +2982,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := ARange.FType;
   FCustomDef := false;
 
@@ -2968,6 +2998,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := AType;
   FCustomDef := AIsCustom;
 
@@ -2982,6 +3013,7 @@ begin
   inherited Create;
 
   FRefCount := 1;
+  FSetCount := 0;
   FTypeDef := TTopazTypeDefinitions.Defaults['POINTER'];
   FCustomDef := false;
 
@@ -3011,6 +3043,18 @@ begin
   Dec(FRefCount);
 
   if FRefCount = 0 then Free;
+end;
+
+procedure TTopazObject.IncSetRef;
+begin
+  Inc(FSetCount);
+end;
+
+procedure TTopazObject.DecSetRef;
+begin
+  Dec(FSetCount);
+
+  if FSetCount < 0 then FSetCount := 0;
 end;
 
 function TTopazObject.IsNil: Boolean;
@@ -3168,6 +3212,11 @@ begin
   Result.FData := FData.Clone;
   Result.FInterpreter := FInterpreter;
   Result.SetTypeDefinition(TTopazTypeDefinition.CreateAlias('', FTypeDef, true), true);
+end;
+
+function TTopazObject.IsConnected: Boolean;
+begin
+  Result := FSetCount = 0;
 end;
 
 function TTopazObject.OpPlus: TTopazObject;
@@ -5228,11 +5277,17 @@ begin
 
   HintDirectives := DefTopazHintDirectives;
   HintDirectivesKinds := [];
+
+  if Assigned(AValue) then
+    AValue.IncSetRef;
 end;
 
 destructor TTopazVariable.Destroy;
 begin
-  if Assigned(FValue) then FValue.DecRef;
+  if Assigned(FValue) then begin
+    FValue.DecSetRef;
+    FValue.DecRef;
+  end;
 
   inherited Destroy;
 end;
@@ -5638,6 +5693,7 @@ procedure TTopazClassInstance.SetPart(AName: TTopazSourceString;
 var
   field: TTopazVariable;
   prop: TTopazProperty;
+  obj: TTopazObject = nil;
 begin
   AName := TopazUpperCase(AName);
 
@@ -5650,9 +5706,10 @@ begin
     else field.Value := AObject.OpCast(field.Value.TypeDefinition);
   end else begin
     prop := FClassType.FindProperty(AName);
-    if Assigned(prop) and Assigned(prop.Setter) then
-      prop.Setter.Invoke(FInterpreter, TTopazObjectArrayHelper.Convert(AParams, 0, [AObject]), TTopazBooleanArrayHelper.Convert(ARefs, 0, [false]), []).DecRef
-    else
+    if Assigned(prop) and Assigned(prop.Setter) then begin
+      obj := prop.Setter.Invoke(FInterpreter, TTopazObjectArrayHelper.Convert(AParams, 0, [AObject]), TTopazBooleanArrayHelper.Convert(ARefs, 0, [false]), []);
+      if Assigned(obj) then obj.DecRef;
+    end else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT);
   end;
 end;
@@ -7333,7 +7390,7 @@ begin
 
   CheckHints(AStmt, AThread);
 
-  if FOutputExprStmt and not ((s.Expression is TTopazCallExpression) and obj.IsNil) then begin
+  if FOutputExprStmt and Assigned(obj) and not ((s.Expression is TTopazCallExpression) and obj.IsNil) then begin
     q := TTopazObject.Create(#39);
     try
       if obj.IsCharOrString then Self.Write(q);
@@ -7345,7 +7402,8 @@ begin
     end;
   end;
 
-  FContext.Collector.CollectObject(obj);
+  if not obj.IsConnected then
+    FContext.Collector.CollectObject(obj);
 end;
 
 procedure TTopazInterpreter.VisitStmtVarConstDecl(AStmt: TTopazStatement;
@@ -7460,9 +7518,9 @@ begin
   end else begin
     if pc.ParamsCount < 1 then
       Result := pc.Getter.Invoke(self, [], [], [])
-    else begin
+    else
       Result := CreateObject(TTopazObject.CreateHolder(pc));
-    end;
+
     AsyncContext(AThread).Collector.CollectObject(Result);
     CheckHints(pc);
   end;
@@ -7621,8 +7679,51 @@ end;
 
 function TTopazInterpreter.VisitExprAssignment(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
+var
+  a: TTopazAssignmentExpression absolute AExpr;
+  obj, xobj: TTopazObject;
+  prop: TTopazProperty;
+  v: TTopazVariable;
 begin
+  Result := nil;
+  v := AsyncContext(AThread).FindVariable(a.Identifier.Term, a.Depth);
 
+  if not Assigned(v) then begin
+    prop := AsyncContext(AThread).FindProperty(a.Identifier.Term, a.Depth);
+
+    if Assigned(prop) then begin
+      if Assigned(prop.Setter) and (prop.ParamsCount < 1) then begin // prop
+        obj := Execute(a.Value, AThread);
+        xobj := prop.Setter.Invoke(self, [obj], [obj.IsVar], []);
+
+        if Assigned(xobj) then xobj.DecRef;
+        Result := prop.Getter.Invoke(self, [], [], []);
+
+        if not Result.IsConnected then
+          AsyncContext(AThread).Collector.CollectObject(Result);
+      end else raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS);
+    end else raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_VAR_NOT_FOUND, [a.Identifier.Term]), TOPAZ_RUNTIME_VAR_NOT_FOUND);
+  end else begin // var
+    obj := Execute(a.Value, AThread);
+
+    if obj <> v.Value then begin
+      v.Value.DecSetRef;
+
+      if v.Value.RefCount > 1 then begin
+        v.Value.DecRef;
+        if not v.Value.IsConnected then
+          AsyncContext(AThread).Collector.CollectObject(v.Value);
+      end else begin
+        AsyncContext(AThread).Collector.UncollectObject(v.Value);
+        v.Value.DecRef;
+      end;
+
+      obj.IncSetRef;
+      AsyncContext(AThread).Collector.UncollectObject(obj); // w razie czego
+      v.Value := obj;
+      Result := obj;
+    end;
+  end;
 end;
 
 function TTopazInterpreter.VisitExprComplexAssignment(AExpr: TTopazExpression;
@@ -7998,6 +8099,8 @@ begin
     ekBinary: Result := VisitExprBinary(AExpr, AThread);
     ekRetrieve: Result := VisitExprRetrieve(AExpr, AThread);
     ekCall: Result := VisitExprCall(AExpr, AThread);
+    ekAssignment: Result := VisitExprAssignment(AExpr, AThread);
+    ekComplexAssignment: Result := VisitExprComplexAssignment(AExpr, AThread);
 
   end;
 end;

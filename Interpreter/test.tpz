@@ -13,12 +13,10 @@
 //System.WriteLine(a * c);
 //System.WriteLine(a * b);
 
-var a, b: -1e3000..1e3000; // Math.Inf
-//const a = 5;
+var {a, b, }p: integer;
 
-System.ReadLine(a, b);
-System.WriteLine(a ** b);
+//System.ReadLine(a, b);
+p := 2;// * b div 2;
+//System.WriteLine('Pole trójkąta wynosi ', p, '.');
 
-//var x: -20..30;
-
-System.WriteLine('Koniec');
+//System.WriteLine('Koniec');

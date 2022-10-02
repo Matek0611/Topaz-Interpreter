@@ -43,6 +43,7 @@ const
   TOPAZ_RUNTIME_INVALID_PARAM_COUNT = TOPAZ_RUNTIME_GENERAL + 12;
   TOPAZ_RUNTIME_INVALID_INPUT = TOPAZ_RUNTIME_GENERAL + 13;
   TOPAZ_RUNTIME_ILLEGAL_OPERATION = TOPAZ_RUNTIME_GENERAL + 14;
+  TOPAZ_RUNTIME_VAR_NOT_FOUND = TOPAZ_RUNTIME_GENERAL + 15;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -79,6 +80,7 @@ var
   TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT,
   TOPAZ_RS_RUNTIME_INVALID_INPUT,
   TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION,
+  TOPAZ_RS_RUNTIME_VAR_NOT_FOUND,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -122,7 +124,7 @@ begin
   TOPAZ_RS_RUNTIME_BINARY_OPERATOR := 'Binary operator is not overloaded: "%s" %s "%s".';
   TOPAZ_RS_RUNTIME_CONST_ASSIGNMENT := 'Constant value cannot be changed.';
   TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE := 'Types are not compatibile.';
-  TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS := 'No member is provided to access property.';
+  TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS := 'No member is provided to access this property.';
   TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED := 'Variable identifier expected.';
   TOPAZ_RS_RUNTIME_ABSTRACT_CALLED := 'Abstract function called.';
   TOPAZ_RS_RUNTIME_INVALID_CALL := 'Illegal object call.';
@@ -132,6 +134,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT := 'Invalid parameters count.';
   TOPAZ_RS_RUNTIME_INVALID_INPUT := 'Invalid input data.';
   TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION := 'Illegal operation.';
+  TOPAZ_RS_RUNTIME_VAR_NOT_FOUND := 'Variable "%s" not found.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -171,7 +174,7 @@ begin
   TOPAZ_RS_RUNTIME_BINARY_OPERATOR := 'Operator dwuargumentowy nie jest przeciążony: „%s” %s „%s”.';
   TOPAZ_RS_RUNTIME_CONST_ASSIGNMENT := 'Nie można zmienić wartości stałej.';
   TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE := 'Typy nie są kompatybilne.';
-  TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS := 'Żaden członek nie ma dostępu do właściwości.';
+  TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS := 'Żaden członek nie ma dostępu do tej właściwości.';
   TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED := 'Oczekiwano identyfikatora zmiennej.';
   TOPAZ_RS_RUNTIME_ABSTRACT_CALLED := 'Wywołano funkcję abstrakcyjną.';
   TOPAZ_RS_RUNTIME_INVALID_CALL := 'Niedozwolone wywołanie obiektu.';
@@ -181,6 +184,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT := 'Nieprawidłowa liczba parametrów.';
   TOPAZ_RS_RUNTIME_INVALID_INPUT := 'Niewłaściwe dane wejściowe.';
   TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION := 'Niedozwolona operacja.';
+  TOPAZ_RS_RUNTIME_VAR_NOT_FOUND := 'Nie odnaleziono zmiennej „%s”.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';
