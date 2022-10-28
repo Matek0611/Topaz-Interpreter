@@ -1,4 +1,6 @@
-
 *.o
 *.obj
 *.ppu
+*.compiled
+lib/
+backup/

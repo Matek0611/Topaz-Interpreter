@@ -7720,7 +7720,7 @@ begin
       v.Value.DecRef;
 
       obj.IncSetRef;
-      AsyncContext(AThread).Collector.UncollectObject(obj); // w razie czego
+      AsyncContext(AThread).Collector.UncollectObject(obj); // w razie czego  .. coś nie zbiera
       v.Value := obj;
       Result := obj;
     end;
