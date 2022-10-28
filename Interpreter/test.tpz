@@ -13,10 +13,26 @@
 //System.WriteLine(a * c);
 //System.WriteLine(a * b);
 
-var {a, b, }p: integer;
+//var a, b, p: integer;
 
 //System.ReadLine(a, b);
-p := 2;// * b div 2;
+//p := a * b div 2;
 //System.WriteLine('Pole trójkąta wynosi ', p, '.');
 
 //System.WriteLine('Koniec');
+
+var x: integer; x := 2;
+
+{
+//varargs of [const/var] string;
+  varargs of double;
+  varargs of var;
+
+enumarator of T => // TNazwaKlasyOfT = class sealed
+// internally: private const
+  public
+    function Next(): Boolean => (false);
+    function Current(): T => (T.type.default());
+    procedure Reset() => ();
+end;
+}

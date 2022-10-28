@@ -21,6 +21,7 @@ type
 
   TTopazApplication = class(TCustomApplication)
   protected
+    WelcomeShown: Boolean;
     Interpreter: TTopazInterpreter;
     UserCode, UserInput: TTopazSourceString;
     NestedCount, Comment: SizeInt;
@@ -75,9 +76,13 @@ begin
 
     Interpreter.Run(UserInput, UserCode);
   end else begin // interactive mode
-    IsInteractiveConsole := true;
-    Interpreter.OutputExprStmt := true;
-    Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + System.Ln);');
+    if not WelcomeShown then begin
+      WelcomeShown := true;
+
+      IsInteractiveConsole := true;
+      Interpreter.OutputExprStmt := true;
+      Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + System.Ln);');
+    end;
 
     while true do begin
       Interpreter.CheckKeyboardInterrupt;
@@ -127,6 +132,7 @@ begin
   inherited Create(TheOwner);
 
   StopOnException := false;
+  WelcomeShown := false;
   Interpreter := TTopazInterpreter.Create;
 end;
 

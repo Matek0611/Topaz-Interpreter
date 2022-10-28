@@ -332,8 +332,6 @@ type
 
     procedure SetTypeDefinition(const ADef: TTopazTypeDefinition;
       const ACustom: Boolean; const AAdjust: Boolean = true);
-    function TryAssign(const AObject: TTopazObject): Boolean;
-    function CanAssign(const AType: TTopazTypeDefinition): Boolean;
     procedure AdjustValue(const AType: TTopazTypeDefinition);
 
     function AsString: UnicodeString;
@@ -754,14 +752,14 @@ type
     GC_GLOBAL_LIMIT = High(SizeInt) div TTopazObject.SIZE_OF_ROUNDED;
     GC_NORMAL_LIMIT = GC_GLOBAL_LIMIT div 16;
   private
-    FGlobalCollector: TTopazContextGarbageCollector;
+    FGlobalCollector, FParent: TTopazContextGarbageCollector;
     FLimit: SizeInt;
     procedure SetGlobalCollector(AValue: TTopazContextGarbageCollector);
     procedure SetLimit(AValue: SizeInt);
     procedure FreeObject(var AValue: TTopazObject);
     procedure EjectObject(const AObject: TTopazObject);
   public
-    constructor Create;
+    constructor Create(const AParent: TTopazContextGarbageCollector); reintroduce;
 
     procedure CollectObject(const AObject: TTopazObject);
     procedure UncollectObject(const AObject: TTopazObject);
@@ -4120,7 +4118,7 @@ end;
 
 function TTopazObject.OpCast(const AType: TTopazTypeDefinition): TTopazObject;
 begin
-  if not IsInstance then exit(TTopazObject.Create);
+  exit(TTopazObject.Create);
 
 
 end;
@@ -4232,20 +4230,6 @@ begin
     FCustomDef := false;
     FTypeDef := nil;
   end;
-end;
-
-function TTopazObject.TryAssign(const AObject: TTopazObject): Boolean;
-begin
-  Result := CanAssign(AObject.TypeDefinition);
-
-
-end;
-
-function TTopazObject.CanAssign(const AType: TTopazTypeDefinition): Boolean;
-begin
-  Result := false;
-
-
 end;
 
 procedure TTopazObject.AdjustValue(const AType: TTopazTypeDefinition);
@@ -4897,8 +4881,10 @@ begin
         Result := t1.FPartPointer.IsCompatibile(t2.FPartPointer);
       dkBasic:
         case t1.FPartBasic of
-          okByte..okCurrency:
-            Result := t2.FPartBasic in [okByte..okCurrency];
+          okByte..okQWord:
+            Result := t2.FPartBasic in [okByte..okQWord];  // int => int
+          okSingle..okCurrency:
+            Result := t2.FPartBasic in [okByte..okCurrency]; // float => float or int
           okChar, okWideChar:
             Result := t2.FPartBasic in [okChar, okWideChar];
           okAnsiString..okPWideChar:
@@ -5746,12 +5732,14 @@ begin
   OnNodeFree := @FreeObject;
 end;
 
-constructor TTopazContextGarbageCollector.Create;
+constructor TTopazContextGarbageCollector.Create(
+  const AParent: TTopazContextGarbageCollector);
 begin
   inherited Create(@FreeObject);
 
   FLimit := GC_NORMAL_LIMIT;
   FGlobalCollector := nil;
+  FParent := AParent;
 end;
 
 procedure TTopazContextGarbageCollector.CollectObject(const AObject: TTopazObject);
@@ -5771,6 +5759,9 @@ procedure TTopazContextGarbageCollector.UncollectObject(
 begin
   if not Assigned(AObject) or not FindOnly(AObject) then exit;
 
+  if Assigned(FParent) then
+    FParent.UncollectObject(AObject); // make sure that object will be removed everywhere
+
   if Assigned(FGlobalCollector) and FindOnly(AObject) then
     FGlobalCollector.EjectObject(AObject);
 
@@ -5780,6 +5771,8 @@ end;
 { TTopazContext }
 
 constructor TTopazContext.Create(const AParent: TTopazContext);
+var
+  gc: TTopazContextGarbageCollector = nil;
 begin
   inherited Create;
 
@@ -5788,7 +5781,9 @@ begin
   FTypes := TTopazTypeDefinitions.Create;
   FFunctions := TTopazFunctionListMap.Create;
   FProperties := TTopazProperties.Create;
-  FCollector := TTopazContextGarbageCollector.Create;
+
+  if Assigned(AParent) then gc := AParent.FCollector;
+  FCollector := TTopazContextGarbageCollector.Create(gc);
 
   FParent := AParent;
 end;
@@ -7695,7 +7690,6 @@ begin
       if Assigned(prop.Setter) and (prop.ParamsCount < 1) then begin // prop
         obj := Execute(a.Value, AThread);
         xobj := prop.Setter.Invoke(self, [obj], [obj.IsVar], []);
-
         if Assigned(xobj) then xobj.DecRef;
         Result := prop.Getter.Invoke(self, [], [], []);
 
@@ -7707,16 +7701,23 @@ begin
     obj := Execute(a.Value, AThread);
 
     if obj <> v.Value then begin
+      //if not v.Value.TypeDefinition.IsCompatibile(obj.TypeDefinition) then begin
+      //  try
+      //    obj := obj.OpCast(v.Value.TypeDefinition);
+      //    AsyncContext(AThread).Collector.CollectObject(obj);
+      //  except
+      //    raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      //  end;
+      //end;
+
       v.Value.DecSetRef;
 
       if v.Value.RefCount > 1 then begin
-        v.Value.DecRef;
-        if not v.Value.IsConnected then
+        if not v.Value.IsConnected then // musi być to zagnieżdżone
           AsyncContext(AThread).Collector.CollectObject(v.Value);
-      end else begin
-        AsyncContext(AThread).Collector.UncollectObject(v.Value);
-        v.Value.DecRef;
-      end;
+      end else AsyncContext(AThread).Collector.UncollectObject(v.Value);
+
+      v.Value.DecRef;
 
       obj.IncSetRef;
       AsyncContext(AThread).Collector.UncollectObject(obj); // w razie czego
