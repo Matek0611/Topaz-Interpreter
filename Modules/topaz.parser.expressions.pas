@@ -367,7 +367,9 @@ begin
   FOperand := AOperand;
   FOperation := AOperation;
 
-  if FOperation.StartPos.Index <= FOperand.StartPos.Index then
+  if not Assigned(FOperand) then
+    SetPos(FOperation.StartPos, FOperation.EndPos)
+  else if FOperation.StartPos.Index <= FOperand.StartPos.Index then
     SetPos(FOperation.StartPos, FOperand.EndPos)
   else
     SetPos(FOperand.StartPos, FOperation.EndPos);

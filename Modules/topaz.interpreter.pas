@@ -84,6 +84,8 @@ type
     function AsString: UnicodeString;
 
     property Element[i: SizeInt]: TTopazObject read GetElement write SetElement; default; // internal
+  public
+    class operator = (a, b: TTopazNativeArray): Boolean;
   end;
 
   { TTopazNativeEnumElement }
@@ -986,6 +988,7 @@ type
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
     procedure CheckStmtDirectives(AStmt: TTopazStatement);
+    procedure CheckNilCondition(const AExpr: TTopazExpression);
 
     function StmtBlock: TTopazStatements;
     function StmtDeclaration: TTopazStatement;
@@ -1242,6 +1245,9 @@ const
     ETopazException, ETopazSourceError, ETopazSourceExpectedChar,
     ETopazRuntimeError, ETopazResolverError, ETopazKeyboardInterrupt
   );
+  TopazBuiltInNames: array[1..1] of TTopazSourceString = (
+    'SYSTEM'
+  );
 
 var
   IsInteractiveConsole: Boolean = false;
@@ -1285,6 +1291,9 @@ begin
 
   for i := Low(TopazBuiltInExceptions) to High(TopazBuiltInExceptions) do
     if AName = TopazUpperCase(TopazBuiltInExceptions[i].ClassName) then exit(true);
+
+  for i := Low(TopazBuiltInNames) to High(TopazBuiltInNames) do
+    if AName = TopazBuiltInNames[i] then exit(true);
 end;
 
 function Max(const A, B: TTopazNativeRangeValue): TTopazNativeRangeValue;
@@ -1572,6 +1581,11 @@ begin
   end;
 
   Result += ']';
+end;
+
+class operator TTopazNativeArray.=(a, b: TTopazNativeArray): Boolean;
+begin
+  Result := (a.Size = b.Size) and (a.AsString = b.AsString);
 end;
 
 { TTopazNativeEnumElement }
@@ -3229,7 +3243,8 @@ begin
     okEnum: Result := 'ENUM';
     okRange: Result := 'RANGE';
     okArray: Result := 'ARRAY';
-    okMetaClass: Result := 'METACLASS';
+    okMetaClass: Result := FData.FMetaClass.Name;
+    okType: Result := FData.FType.Name;
   end;
 end;
 
@@ -4419,8 +4434,23 @@ begin
 end;
 
 function TTopazObject.OpIs(const AObject: TTopazObject): TTopazObject;
+var
+  c: Boolean = false;
 begin
+  Result := nil;
 
+  if not Assigned(AObject) then
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION, TOPAZ_RUNTIME_ILLEGAL_OPERATION);
+
+  if IsType and AObject.IsType then
+    c := Data.FType.IsCompatibile(AObject.Data.FType)
+  else if IsType and not AObject.IsType then
+    c := Data.FType.IsCompatibile(AObject.TypeDefinition)
+  else
+    c := TypeDefinition.IsCompatibile(AObject.TypeDefinition);
+
+  Result := TTopazObject.Create(c);
+  Result.Interpreter := FInterpreter;
 end;
 
 function TTopazObject.OpAs(const AObject: TTopazObject): TTopazObject;
@@ -4576,7 +4606,11 @@ begin
     end;
     okEnum: Result := {%H-}IntToStr(FData.FEnumValue);
     okArray: Result := FData.FArray.AsString;
-    else Result := '';
+    okType: Result := '<type "' + FData.FType.Name + '">';
+    else if IsHolder then
+      Result := '<holder "' + FData.FHolder.ClassName + '$' + hexStr(FData.FHolder) + '">'
+    else
+      Result := '';
   end;
 end;
 
@@ -4823,7 +4857,7 @@ begin
     okLongWord: Result := WideChar(FData.FLongWord);
     okInt64: Result := WideChar(FData.FInt64);
     okQWord: Result := WideChar(FData.FQWord);
-    okBoolean: if FData.FBoolean then Result := #1 else Result := #0;
+    okBoolean: if FData.FBoolean then Result := WideChar(true) else Result := #0;
     okChar: Result := WideChar(Ord(FData.FChar));
     okWideChar: Result := WideChar(Ord(FData.FWideChar));
     okAnsiString: Result := WideChar(Length(FData.FAnsiString));
@@ -6130,6 +6164,7 @@ function TTopazContext.FindType(const AName: TTopazSourceString;
 var
   ctx: TTopazContext;
 begin
+  Result := nil;
   if TTopazTypeDefinitions.Defaults.FindOnly(TopazUpperCase(AName), Result) then exit;
 
   if ADepth > 0 then begin
@@ -6712,6 +6747,12 @@ begin
   end;
 end;
 
+procedure TTopazParser.CheckNilCondition(const AExpr: TTopazExpression);
+begin
+  if Assigned(AExpr) and Match([stkNilConditional]) then
+    AExpr.UnderNilCondition := true;
+end;
+
 function TTopazParser.StmtBlock: TTopazStatements;
 begin
   Result := TTopazStatements.Create;
@@ -7033,7 +7074,7 @@ var
 begin
   if Match([stkNot, stkPlus, stkMinus, stkAt]) then begin
     op := FPrevious;
-    Result := ElmtUnary;
+    Result := ElmtUnary();
     Result := TTopazUnaryExpression.Create(Result, op);
   end else Result := ElmtDeref;
 end;
@@ -7081,10 +7122,9 @@ var
 begin
   Result := ElmtBasic;
 
-  if Match([stkNilConditional]) then
-    Result.UnderNilCondition := true;
-
   while true do begin
+    CheckNilCondition(Result);
+
     if Match([stkRoundLeft, stkSquareLeft]) then begin
       if FPrevious.Kind = stkRoundLeft then
         p := stkRoundRight
@@ -7098,11 +7138,15 @@ begin
       else
         Result := TTopazCallExpression.Create(Result, args);
 
+      CheckNilCondition(Result);
+
       if not Check(p) and Assigned(Result) then Result.Free;
       Expect(p);
     end else if Match([stkDot]) then begin
       if Match([stkRead, stkWrite], false) then
         FCurrent.Kind := stkIdentifier;
+
+      CheckNilCondition(Result);
 
       if not Check(stkIdentifier) and Assigned(Result) then Result.Free;
 
@@ -7174,10 +7218,12 @@ begin
     Expect(stkSquareRight);
     Result := TTopazListExpression.Create(a, FPrevious, Result);
   end else if Match([stkFunction, stkProcedure, stkGeneric], false) then begin
-    Result := ElmtAnonymous;
+    Result := ElmtAnonymous();
   end else if Check(stkSpecialize) then begin
-    Result := ElmtSpecialize;
+    Result := ElmtSpecialize();
   end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+
+  CheckNilCondition(Result);
 end;
 
 function TTopazParser.ElmtAnonymous(const AWithName: Boolean): TTopazExpression;
@@ -7586,7 +7632,7 @@ end;
 function TTopazInterpreter.IsNilConditional(const AObject: TTopazObject
   ): Boolean;
 begin
-  Result := AObject.IsHolder and (AObject.Data.FHolder = FNilCondObj);
+  Result := Assigned(AObject) and AObject.IsHolder and (AObject.Data.FHolder = FNilCondObj);
 end;
 
 procedure TTopazInterpreter.Execute(AStmt: TTopazStatement;
@@ -7767,6 +7813,7 @@ var
   expr: TTopazVarConstExpression absolute AExpr;
   vc: TTopazVariable = nil;
   pc: TTopazProperty = nil;
+  tc: TTopazTypeDefinition;
 begin
   Result := nil;
 
@@ -7774,6 +7821,13 @@ begin
   if not Assigned(vc) then begin
     vc := AsyncContext(AThread).FindConstant(expr.Identifier.Term, expr.Depth);
     if not Assigned(vc) then begin
+      tc := AsyncContext(AThread).FindType(expr.Identifier.Term, expr.Depth);
+      if Assigned(tc) then begin
+        Result := CreateObject(TTopazObject.Create(tc, false));
+        //CheckHints(tc); // TODO
+        exit;
+      end;
+
       pc := AsyncContext(AThread).FindProperty(expr.Identifier.Term, expr.Depth);
 
       if (not Assigned(pc) or not Assigned(pc.Getter)) and AExpr.UnderNilCondition then begin
@@ -7790,7 +7844,7 @@ begin
   if Assigned(vc) then begin
     Result := vc.Value;
     CheckHints(vc);
-  end else begin
+  end else if Assigned(pc) then begin
     if pc.ParamsCount < 1 then
       Result := pc.Getter.Invoke(self, [], [], []) // chyba też holder trzeba zrobić
     else
@@ -7855,7 +7909,7 @@ begin
     // optymalizacja jak we Free Pascalu: short-circuit evaluation
     if (b.Operation.Kind = stkAnd) and objl.TypeDefinition.IsCompatibile(TTopazTypeDefinitions.Defaults['BOOLEAN']) and not objl.AsBoolean then exit(objl);
     if (b.Operation.Kind = stkOr) and objl.TypeDefinition.IsCompatibile(TTopazTypeDefinitions.Defaults['BOOLEAN']) and objl.AsBoolean then exit(objl);
-    // ?? operator
+    // x ?? y operator
     if (b.Operation.Kind = stkNilCoalescing) and not objl.IsNil then exit(objl);
   end;
 

@@ -130,9 +130,10 @@ const
     TopazSourceTokenHintDirectives;
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
-  operator *(a: WideString; b: SizeInt): WideString;
-  operator *(b: SizeInt; a: WideString): WideString;
-  operator **(a, b: QWord): QWord;
+  operator * (a: WideString; b: SizeInt): WideString;
+  operator * (b: SizeInt; a: WideString): WideString;
+  operator ** (a, b: QWord): QWord;
+  operator ** (b, e: Double): Double; inline;
   operator mod (a, b: Double): Double; inline;
   operator mod (a: Int64; b: Double): Double; inline;
   operator mod (a: Double; b: Int64): Double; inline;
@@ -214,7 +215,7 @@ begin
   Result := a * b;
 end;
 
-operator**(a, b: QWord): QWord;
+operator ** (a, b: QWord): QWord;
 begin
   Result := 1;
 
@@ -223,6 +224,14 @@ begin
     b := b >> 1;
     a *= a;
   end;
+end;
+
+operator ** (b, e: Double): Double; inline;
+begin
+  if (b = 0) and (e = 0) then
+    Result := NaN
+  else
+    Result := power(b, e);
 end;
 
 operator mod(a, b: Double): Double;
