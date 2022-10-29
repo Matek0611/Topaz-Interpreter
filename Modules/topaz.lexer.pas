@@ -501,6 +501,13 @@ begin
           Next;
         end else AddToken(stkDot, '.');
       end;
+      '?': begin
+        Next;
+        if FCurrent = '?' then begin
+          AddToken(stkNilCoalescing, '??');
+          Next;
+        end else AddToken(stkNilConditional, '?');
+      end;
       ';': begin
         AddToken(stkSemicolon, FCurrent);
         Next;

@@ -95,6 +95,7 @@ type
   private
     FEndPos: TTopazSourcePosition;
     FStartPos: TTopazSourcePosition;
+    FUnderNilCondition: Boolean;
   protected
     FKind: TTopazExpressionKind;
     FDepth: SizeInt;
@@ -114,6 +115,7 @@ type
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property Kind: TTopazExpressionKind read FKind;
     property Depth: SizeInt read FDepth;
+    property UnderNilCondition: Boolean read FUnderNilCondition write FUnderNilCondition;
   end;
 
   { ITopazStatementVisitor }
@@ -191,6 +193,7 @@ begin
   FStartPos := TTopazSourcePosition.Empty;
   FEndPos := TTopazSourcePosition.Empty;
   FDepth := -1;
+  FUnderNilCondition := false;
 end;
 
 procedure TTopazExpression.SetPos(const AStart, AEnd: TTopazSourcePosition);

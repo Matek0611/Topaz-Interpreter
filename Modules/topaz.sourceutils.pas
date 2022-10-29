@@ -7,7 +7,7 @@ unit Topaz.SourceUtils;
 interface
 
 uses
-  Classes, SysUtils, typinfo, math;
+  Classes, SysUtils, typinfo, math, Topaz.ErrorCodes;
 
 type
 
@@ -38,9 +38,12 @@ type
     class function Empty: TTopazSourcePosition; static; inline;
   end;
 
+  ETopazException = class(Exception);
+  ETopazExceptionClass = class of ETopazException;
+
   { ETopazSourceError }
 
-  ETopazSourceError = class(Exception)
+  ETopazSourceError = class(ETopazException)
   private
     FEndPos: TTopazSourcePosition;
     FStartPos: TTopazSourcePosition;
@@ -85,6 +88,7 @@ type
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith,
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,
       stkSealed, stkExternal,
+      stkNilConditional, stkNilCoalescing,
       stkEOF
     );
   TTopazSourceTokenKinds = set of TTopazSourceTokenKind;
@@ -189,7 +193,7 @@ const
 
 implementation
 
-uses LazUTF8, LazUTF16, Topaz.ErrorCodes;
+uses LazUTF8, LazUTF16;
 
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
