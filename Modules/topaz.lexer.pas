@@ -298,6 +298,7 @@ begin
     'WITH': AddToken(stkWith);
     'STATIC': AddToken(stkStatic);
     'ASYNC': AddToken(stkAsync);
+    'INLINE': AddToken(stkInline);
     //'AWAIT': AddToken(stkAwait);
     'ABSTRACT': AddToken(stkAbstract);
     //'LOCAL': AddToken(stkLocal); // changed to "private"

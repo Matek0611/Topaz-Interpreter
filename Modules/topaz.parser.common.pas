@@ -86,6 +86,7 @@ type
     ekCall, ekRetrieve,
     ekSelf, ekInherited,
     ekAnonymous,
+    ekInlineIf, ekInlineFor, ekInlineBlock,
     ekList, ekPack
   );
 

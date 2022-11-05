@@ -63,7 +63,7 @@ type
     FIsStatic: Boolean;
     FIsVarArgs: Boolean;
   protected
-    FExternalName, FExternalDLL: TTopazSourceString;
+    FExternalName, FExternalDLL: TTopazExpression; // named funcs always, lambda must have both
     FName: TTopazSourceToken;
     FReturns: TTopazSourceToken;
     FParams: TTopazSourceTokenPairs;
@@ -92,6 +92,8 @@ type
     property IsStatic: Boolean read FIsStatic write FIsStatic;
     property IsAbstract: Boolean read FIsAbstract write FIsAbstract;
     property IsExternal: Boolean read FIsExternal write FIsExternal;
+    property ExternalName: TTopazExpression read FExternalName write FExternalName;
+    property ExternalDLL: TTopazExpression read FExternalDLL write FExternalDLL;
   end;
 
   { TTopazOperatorDeclStatement }
@@ -322,8 +324,8 @@ begin
   FGenericSpecs := TTopazSourceTokenList.Create();
 
   FIsExternal := false;
-  FExternalName := '';
-  FExternalDLL := '';
+  FExternalName := nil;
+  FExternalDLL := nil;
 
   FIsAbstract := false;
   FIsStatic := false;
@@ -345,6 +347,8 @@ end;
 
 destructor TTopazFuncDeclStatement.Destroy;
 begin
+  if Assigned(FExternalName) then FExternalName.Free;
+  if Assigned(FExternalDLL) then FExternalDLL.Free;
   if Assigned(FParams) then FParams.Free;
   if Assigned(FDefaultValues) then FDefaultValues.Free;
   if Assigned(FBody) then FBody.Free;

@@ -292,7 +292,7 @@ type
   private
     FArrayType: TTopazTypeDeclExpression;
   public
-    constructor Create(const AType: TTopazTypeDeclExpression);
+    constructor Create(const AType: TTopazTypeDeclExpression); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -308,7 +308,7 @@ type
     FFromValue: TTopazExpression;
     FToValue: TTopazExpression;
   public
-    constructor Create(const AFrom, ATo: TTopazExpression);
+    constructor Create(const AFrom, ATo: TTopazExpression); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -316,6 +316,29 @@ type
 
     property FromValue: TTopazExpression read FFromValue;
     property ToValue: TTopazExpression read FToValue;
+  end;
+
+  { TTopazInlineExpression }
+
+  TTopazInlineExpression = class(TTopazExpression);
+
+  { TTopazInlineIfExpression }
+
+  TTopazInlineIfExpression = class(TTopazInlineExpression)
+  private
+    FCondition: TTopazExpression;
+    FFalseExpr: TTopazExpression;
+    FTrueExpr: TTopazExpression;
+  public
+    constructor Create(const ACondition, ATrue, AFalse: TTopazExpression);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+
+    property Condition: TTopazExpression read FCondition;
+    property TrueExpr: TTopazExpression read FTrueExpr;
+    property FalseExpr: TTopazExpression read FFalseExpr;
   end;
 
 implementation
@@ -892,6 +915,41 @@ end;
 function TTopazTypeDeclRangeExpression.Clone: TTopazExpression;
 begin
   Result := TTopazTypeDeclRangeExpression.Create(FFromValue.Clone, FToValue.Clone);
+  CloneBasics(Result);
+end;
+
+{ TTopazInlineIfExpression }
+
+constructor TTopazInlineIfExpression.Create(const ACondition, ATrue,
+  AFalse: TTopazExpression);
+begin
+  inherited Create;
+
+  FKind := ekInlineIf;
+  FCondition := ACondition;
+  FTrueExpr := ATrue;
+  FFalseExpr := AFalse;
+
+  SetPos(FCondition.StartPos, FFalseExpr.EndPos);
+end;
+
+destructor TTopazInlineIfExpression.Destroy;
+begin
+  if Assigned(FCondition) then FCondition.Free;
+  if Assigned(FTrueExpr) then FTrueExpr.Free;
+  if Assigned(FFalseExpr) then FFalseExpr.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazInlineIfExpression.AsString: TTopazSourceString;
+begin
+  Result := '<inline if>';
+end;
+
+function TTopazInlineIfExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazInlineIfExpression.Create(FCondition.Clone, FTrueExpr.Clone, FFalseExpr.Clone);
   CloneBasics(Result);
 end;
 

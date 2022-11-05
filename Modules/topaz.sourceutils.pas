@@ -87,7 +87,7 @@ type
       stkUses,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith,
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,
-      stkSealed, stkExternal,
+      stkSealed, stkExternal, stkInline,
       stkNilConditional, stkNilCoalescing,
       stkEOF
     );
@@ -152,6 +152,8 @@ const
   operator xor (a, b: Double): Double;
   operator xor (a: Int64; b: Double): Double; inline;
   operator xor (a: Double; b: Int64): Double; inline;
+  operator not (a: Double): Double; inline;
+  operator not (a: Single): Single; inline;
 
   function GetPointerCode(p: Pointer): PtrUInt;
   function CastDoubleToSingle(v: Double): Single; inline;
@@ -159,6 +161,7 @@ const
   function TopazUpperCase(const s: TTopazSourceString): TTopazSourceString;
   function TopazLowerCase(const s: TTopazSourceString): TTopazSourceString;
   function TopazCharAt(const s: TTopazSourceString; const APos: SizeInt): TTopazSourceChar;
+  procedure Nothing; inline;
 
 const
   TopazConvertFormatSettings: TFormatSettings = (
@@ -330,6 +333,20 @@ begin
   Result := a xor Double(b);
 end;
 
+operator not(a: Double): Double;
+begin
+  Result := 0;
+  Result.Exp := not a.Exp;
+  Result.Frac := not a.Frac;
+end;
+
+operator not(a: Single): Single;
+begin
+  Result := 0;
+  Result.Exp := not a.Exp;
+  Result.Frac := not a.Frac;
+end;
+
 function GetPointerCode(p: Pointer): PtrUInt;
 begin
   Result := {%H-}PtrUInt(p);
@@ -363,6 +380,11 @@ begin
     Result := #0
   else
     Result := TTopazSourceString({%H-}UTF8Copy(s{%H-}, APos, 1))[1];
+end;
+
+procedure Nothing;
+begin
+  exit;
 end;
 
 { TTopazSourcePosition }

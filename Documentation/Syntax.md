@@ -90,6 +90,40 @@ Available type infos:
 |`IsNative()`|Returns `true` if this element is natively created|
 |`Default()`|Returns default type value|
 
+### Operators
+
+#### List
+
+| Name | Description |
+|:-:|:-|
+|`+`|Addition or unary plus|
+|`-`|Substraction or unary minus|
+|`*`|Multiplication|
+|`**`|Power|
+|`div`|Integer division|
+|`/`|Real division|
+|...||
+
+#### Precedences
+
+| Precedence | Operators |
+|:-:|:-|
+|...||
+
+### Inline expression instructions
+
+```pascal
+inline instruction
+```
+
+where `instruction` may be:
+
+- `if` condition `then` value_true `else` value_false
+(returns the value) 
+- `for var` element `in` collection `do` partial_value
+(returns an array of the partial values)
+- `begin` instruction1; instruction2; ... instructionN; `end as` value (returns the value)
+
 ### Directives
 
 #### General Directives
@@ -126,25 +160,25 @@ Syntax:
 
 Be careful if you want to use pointers because they are not managed by the *Topaz Garbage Collector*. ?????
 
-#### Declaration:
+#### Declaration
 
 ```pascal
 type PMyPointer = ^MyString;
 type AnotherPtr = ^Double;
 ```
 
-#### Pointer Address:
+#### Pointer Address
 
 ```pascal
 @SomeVariableOrConst
 ```
 
-#### Memory:
+#### Memory
 
 * Dynamically Allocate Memory: `ptr.New()`
 * Dynamically Free Memory: `ptr.Free()`
 
-#### Example:
+#### Example
 
 ```pascal
 var p: ^Integer;
@@ -159,7 +193,7 @@ p.Free();
 
 There are only dynamic arrays in *Topaz*. Array indexes are in the range *0..n-1*.
 
-#### Declaration:
+#### Declaration
 
 ```pascal
 type MyArray = array of Byte;
@@ -167,7 +201,7 @@ type MyArray2D = array of MyArray;
 type DoubleMatrix = array of array of Double;
 ```
 
-#### Initialization:
+#### Initialization
 
 ```pascal
 var a: MyArray = [0, 3, 10];
@@ -175,7 +209,7 @@ var b: MyArray2D = [[0, 5], [4, 2, 7]];
 var c: array of Integer; // = []
 ```
 
-#### Methods:
+#### Methods
 
 * `array.Resize(newsize)` - changes `array` size to `newsize`
 * `array.Length` or `array.Size` - gets `array` size
@@ -185,7 +219,7 @@ var c: array of Integer; // = []
 * `array.Delete(idfrom, idto)` - deletes elements with indexes from `idfrom` to `idto`
 * `array.Copy(array2, idfrom, idto)` or `array.Copy(array2)` - copies elements from one array to another
 
-#### Getters and Setters:
+#### Getters and Setters
 
 ```pascal
 const x = a[1, 0]; // = a[1][0]
