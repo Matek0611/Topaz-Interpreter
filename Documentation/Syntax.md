@@ -85,9 +85,12 @@ Available type infos:
 |:-:|:-|
 |`Attributes`|List of declared attributes for this element type|
 |`Name`|Type name|
-|`Size`|Size of this type (equivalent to the `SizeOf` function)|
-|`Kind`|Internal type kind|
-|`IsNative()`|Returns `true` if this element is natively created|
+|`TypeSize`|Size of this type in bytes|
+|`ObjectSize`|Size of the object in bytes|
+|`InstanceSize`|Size of the internal object type in bytes|
+|`TypeKind`|Type kind|
+|`ObjectKind`|Internal object type kind|
+|`IsNative`|Is set to `true` if this element is natively created|
 |`Default()`|Returns default type value|
 
 ### Operators

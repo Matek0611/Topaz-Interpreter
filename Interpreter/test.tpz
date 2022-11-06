@@ -1,17 +1,17 @@
 // test działania
 
-//var a: 1..10 = 4;
-//const b = 'xxx';
-//const c: ''..'zzz' = 'ab';
-//
-//System.WriteLine('Witaj świecie', '!');
-//System.WriteLine();
-//
-//System.WriteLine(System.Argv);
-//System.WriteLine(a * 2 + 5);
-//System.WriteLine(c + c);
-//System.WriteLine(a * c);
-//System.WriteLine(a * b);
+var a: 1..10 = 4;
+const b = 'xxx';
+const c: ''..'zzz' = 'ab';
+
+System.WriteLine('Witaj świecie', '!');
+System.WriteLine();
+
+System.WriteLine(System.Argv);
+System.WriteLine(a * 2 + 5);
+System.WriteLine(c + c);
+System.WriteLine(a * c);
+System.WriteLine(a * b);
 
 var a, b, p: integer;
 
@@ -21,18 +21,4 @@ System.WriteLine('Pole trójkąta wynosi ', p, '.');
 
 System.WriteLine('Koniec');
 
-//var x: integer; x := 2;
 
-{
-//varargs of [const/var] string;
-  varargs of double;
-  varargs of var;
-
-type enumarator of T // TNazwaKlasyOfT = class sealed
-// internally: private const
-  public
-    function Next(): Boolean => (false);
-    function Current(): T => (T.type.default());
-    procedure Reset() => ();
-end;
-}
