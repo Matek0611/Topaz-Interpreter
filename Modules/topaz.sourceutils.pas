@@ -16,9 +16,9 @@ type
   TTopazSourceSize = SizeInt;
   PRawByteString = ^RawByteString;
   RawPointerArray = array of Pointer;
-  TBooleanArray = array of Boolean;
+  TBooleanArray = packed array of Boolean;
 
-  TTopazSourceStringArray = array of TTopazSourceString;
+  TTopazSourceStringArray = packed array of TTopazSourceString;
 
   { TTopazSourcePosition }
 

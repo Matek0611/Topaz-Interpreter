@@ -5,7 +5,7 @@ unit Topaz.Parser.Common;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers;
+  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers, Topaz.ByteCode;
 
 type
 
@@ -111,6 +111,7 @@ type
     function AsString: TTopazSourceString; virtual; abstract;
     procedure Resolve(const ADepth: SizeInt); virtual;
     function Clone: TTopazExpression; virtual;
+    function ByteCode: TTopazByteCode; virtual;
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
@@ -219,6 +220,11 @@ begin
   Result := TTopazExpression.Create;
 
   CloneBasics(Result);
+end;
+
+function TTopazExpression.ByteCode: TTopazByteCode;
+begin
+  Result.Clear;
 end;
 
 end.

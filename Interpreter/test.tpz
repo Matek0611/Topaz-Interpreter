@@ -1,4 +1,6 @@
 // test działania
+// bytecode bin: tpzc
+// bytecode text: tpzt
 
 var a: 1..10 = 4;
 const b = 'xxx';

@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers,
-  Topaz.Parser.Common;
+  Topaz.Parser.Common, Topaz.ByteCode;
 
 type
 
@@ -60,6 +60,7 @@ type
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazExpression; override;
+    function ByteCode: TTopazByteCode; override;
 
     property ObjectPtr: Pointer read FObjectPtr write FObjectPtr;
     property Identifier: TTopazSourceToken read FIdentifier;
@@ -121,6 +122,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property RKind: TTopazRetrieveKind read FRKind;
     property Element: TTopazExpression read FElement;
@@ -450,6 +452,12 @@ begin
   if Assigned(FObjectPtr) then TTopazObject(FObjectPtr).IncRef;
 end;
 
+function TTopazLiteralExpression.ByteCode: TTopazByteCode;
+begin
+  Result.Clear;
+  //Result.Add(TTopazByteCodeChunk.Create(ciLiteral, , ));
+end;
+
 { TTopazVarConstExpression }
 
 constructor TTopazVarConstExpression.Create(const AID: TTopazSourceToken;
@@ -563,6 +571,16 @@ end;
 function TTopazRetrieveExpression.AsString: TTopazSourceString;
 begin
   Result := '<expr_retrieve "' + FElement.AsString + '" ' + IfThen(FRKind = rkDot, '.*', '[*]') + '>';
+end;
+
+function TTopazRetrieveExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazRetrieveExpression.Create(FRKind, FElement.Clone);
+  Result.SetPos(StartPos, EndPos);
+  if Assigned(FArguments) then
+    TTopazRetrieveExpression(Result).FArguments := FArguments.Clone;
+  TTopazRetrieveExpression(Result).FIdentifier := FIdentifier;
+  CloneBasics(Result);
 end;
 
 { TTopazComplexAssignmentExpression }

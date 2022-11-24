@@ -230,6 +230,7 @@ type
     FRefCount, FSetCount: SizeInt;
     FTypeDef: TTopazTypeDefinition;
     FCustomDef, FIsVar: Boolean;
+    FVarPtr: TObject;
 
     function ManageOp(const AOperator: TTopazSourceString; const AObject: TTopazObject;
       var AResult: TTopazObject): Boolean;
@@ -362,6 +363,7 @@ type
     property SetCount: SizeInt read FSetCount; // for gc assignments
     property TypeDefinition: TTopazTypeDefinition read FTypeDef;
     property IsVar: Boolean read FIsVar write FIsVar;
+    property VarPtr: TObject read FVarPtr write FVarPtr;
   end;
 
   TTopazObjects = specialize TTopazObjectList<TTopazObject>;
@@ -1307,7 +1309,8 @@ var
 implementation
 
 uses
-  Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls;
+  Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls,
+  Topaz.ByteCode;
 
 var
   CtrlCPressed: Boolean = false;
@@ -2723,6 +2726,7 @@ begin
   Create(Pointer(nil));
   FTypeDef := TTopazTypeDefinitions.Defaults['POINTER'];
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AInstance: TTopazClassInstance;
@@ -2740,6 +2744,7 @@ begin
   FData.FInstance := AInstance;
   FData.FFreeInstance := AFreeInstance;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const ACallable: TTopazCallable;
@@ -2757,6 +2762,7 @@ begin
   FData.FCallable := ACallable;
   FData.FStandalone := AStandalone;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const APointer: Pointer;
@@ -2776,6 +2782,7 @@ begin
   FData.FPtrKind := AKind;
   FData.FPtrDepth := ADepth;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AByte: Byte);
@@ -2791,6 +2798,7 @@ begin
   FData.Kind := okByte;
   FData.FByte := AByte;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AShortInt: ShortInt);
@@ -2806,6 +2814,7 @@ begin
   FData.Kind := okShortInt;
   FData.FShortInt := AShortInt;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const ASmallInt: SmallInt);
@@ -2821,6 +2830,7 @@ begin
   FData.Kind := okSmallInt;
   FData.FSmallInt := ASmallInt;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AWord: Word);
@@ -2836,6 +2846,7 @@ begin
   FData.Kind := okWord;
   FData.FWord := AWord;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const ALongInt: LongInt);
@@ -2851,6 +2862,7 @@ begin
   FData.Kind := okLongInt;
   FData.FLongInt := ALongInt;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const ALongWord: LongWord);
@@ -2866,6 +2878,7 @@ begin
   FData.Kind := okLongWord;
   FData.FLongWord := ALongWord;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AInt64: Int64; const AIsEnum: Boolean;
@@ -2888,6 +2901,7 @@ begin
     FData.FInt64 := AInt64;
   end;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AQWord: QWord);
@@ -2903,6 +2917,7 @@ begin
   FData.Kind := okQWord;
   FData.FQWord := AQWord;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const ASingle: Single);
@@ -2918,6 +2933,7 @@ begin
   FData.Kind := okSingle;
   FData.FSingle := ASingle;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const ADouble: Double);
@@ -2933,6 +2949,7 @@ begin
   FData.Kind := okDouble;
   FData.FDouble := ADouble;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const ACurrency: Currency);
@@ -2948,6 +2965,7 @@ begin
   FData.Kind := okCurrency;
   FData.FCurrency := ACurrency;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const ABoolean: Boolean);
@@ -2963,6 +2981,7 @@ begin
   FData.Kind := okBoolean;
   FData.FBoolean := ABoolean;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AChar: Char);
@@ -2978,6 +2997,7 @@ begin
   FData.Kind := okChar;
   FData.FChar := AChar;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AWideChar: WideChar);
@@ -2993,6 +3013,7 @@ begin
   FData.Kind := okWideChar;
   FData.FWideChar := AWideChar;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AAnsiString: AnsiString);
@@ -3008,6 +3029,7 @@ begin
   FData.Kind := okAnsiString;
   FData.FAnsiString := AAnsiString;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AWideString: WideString);
@@ -3023,6 +3045,7 @@ begin
   FData.Kind := okWideString;
   FData.FWideString := AWideString;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const ARawByteString: RawByteString);
@@ -3038,6 +3061,7 @@ begin
   FData.Kind := okRawByteString;
   FData.FRawByteString := ARawByteString;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AUnicodeString: UnicodeString);
@@ -3053,6 +3077,7 @@ begin
   FData.Kind := okUnicodeString;
   FData.FUnicodeString := AUnicodeString;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const APChar: PChar);
@@ -3068,6 +3093,7 @@ begin
   FData.Kind := okPChar;
   FData.FPChar := APChar;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const APWideChar: PWideChar);
@@ -3083,6 +3109,7 @@ begin
   FData.Kind := okPWideChar;
   FData.FPWideChar := APWideChar;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AMetaClass: TTopazClass);
@@ -3098,6 +3125,7 @@ begin
   FData.Kind := okMetaClass;
   FData.FMetaClass := AMetaClass; // nie zwalniamy pamięci w destruktorze dla zadeklarowanego wcześniej typu, bo jest zwalniana w definicji
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AArray: TTopazNativeArray);
@@ -3113,6 +3141,7 @@ begin
   FData.Kind := okArray;
   FData.FArray := AArray;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const ARange: TTopazNativeRangeValue);
@@ -3128,6 +3157,7 @@ begin
   FData.Kind := okRange;
   FData.FRange := ARange;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.Create(const AType: TTopazTypeDefinition;
@@ -3144,6 +3174,7 @@ begin
   FData.Kind := okType;
   FData.FType := FTypeDef;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 constructor TTopazObject.CreateHolder(const AHolder: TObject);
@@ -3159,6 +3190,7 @@ begin
   FData.Kind := okNone;
   FData.FHolder := AHolder;
   FIsVar := false;
+  FVarPtr := nil;
 end;
 
 destructor TTopazObject.Destroy;
@@ -8334,15 +8366,18 @@ begin
       else if not Assigned(pc.Getter) then
         raise ETopazRuntimeError.Create(AExpr.StartPos, AExpr.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS);
     end;
-  end else vc.Value.IsVar := true;
+  end else begin
+    vc.Value.IsVar := true;
+    vc.Value.FVarPtr := vc;
+  end;
 
   if Assigned(vc) then begin
     Result := vc.Value;
     CheckHints(vc);
   end else if Assigned(pc) then begin
-    if pc.ParamsCount < 1 then
-      Result := pc.Getter.Invoke(self, [], [], []) // chyba też holder trzeba zrobić
-    else
+    //if pc.ParamsCount < 1 then
+    //  Result := pc.Getter.Invoke(self, [], [], []) // chyba też holder trzeba zrobić
+    //else
       Result := CreateObject(TTopazObject.CreateHolder(pc));
 
     AsyncContext(AThread).Collector.CollectObject(Result);
@@ -8826,7 +8861,7 @@ begin
 
       System.WriteLn(StdErr, m);
     except
-      on e: exception do;
+      on e: exception do CheckKeyboardInterrupt;
     end;
   end;
 end;

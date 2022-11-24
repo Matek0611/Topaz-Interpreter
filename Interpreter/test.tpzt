@@ -1,0 +1,5 @@
+var a range.i64 literal.i32 1 literal.i32 10 literal.i32 4; 
+const b str literal.str 'xxx';
+const c range.str literal.str '' literal.str 'zzz' literal.str 'ab';
+
+expr.varconst id.system expr.retr.dot ; {todo}

@@ -13,7 +13,7 @@
       </SearchPaths>
     </CompilerOptions>
     <Version Major="1"/>
-    <Files Count="9">
+    <Files Count="10">
       <Item1>
         <Filename Value="..\Modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -50,6 +50,10 @@
         <Filename Value="..\Modules\topaz.externalcalls.pas"/>
         <UnitName Value="Topaz.ExternalCalls"/>
       </Item9>
+      <Item10>
+        <Filename Value="..\Modules\topaz.bytecode.pas"/>
+        <UnitName Value="topaz.bytecode"/>
+      </Item10>
     </Files>
     <RequiredPkgs Count="2">
       <Item1>
