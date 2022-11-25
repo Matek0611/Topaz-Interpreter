@@ -6,97 +6,106 @@ unit Topaz.ByteCode;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils;
+  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers;
 
 type
 
   TTopazByteCodeInstruction = (
     ciNone = 0,
-
-    // basic
-    ciGroupBasic = 1,
-    ciLiteral,
-
-    // operators
-    ciGroupOperators = Ord(ciGroupBasic) shl 4,
-
-    // types
-    ciGroupTypes = Ord(ciGroupOperators) shl 4,
-    ciPtr, ciByte, ciShort, ciSmall, ciWord, ciI32, ciLword, ciI64, ciQword,
-    ciF32, ciF64, ciFi64, ciBool, ciChr, ciWchr, ciAstr, ciWstr, ciRstr,
-    ciUstr, ciPchr, ciPwchr, ciEnum, ciRange, ciArray, ciMeta, ciRec, ciType
+    ciDot,
+    ciSeparator,
+    ciBlock,
+    ciLiteral
   );
 
-  { TTopazByteCodeChunk }
+  { TTopazByteCodeInstructionElement }
 
-  TTopazByteCodeChunk = packed record
+  TTopazByteCodeInstructionElement = packed class
   public type
-    TTopazByteCodeChunkArray = packed array of TTopazByteCodeChunk;
-  public
-    Instruction: TTopazByteCodeInstruction;
-    Data: TTopazSourceToken;
-    Elements: TTopazByteCodeChunkArray;
-  public
-    constructor Create(const AInstruction: TTopazByteCodeInstruction;
-      AData: TTopazSourceToken; AElements: TTopazByteCodeChunkArray);
-  end;
-
-  TTopazByteCodeArray = TTopazByteCodeChunk.TTopazByteCodeChunkArray;
-
-  { TTopazByteCode }
-
-  TTopazByteCode = packed record
+    TParametersList = specialize TTopazObjectList<TTopazByteCodeInstructionElement>;
+    TValues = specialize TTopazArrayWrapper<TTopazSourceToken>;
   private
-    Data: TTopazByteCodeArray;
-    function GetElement(AID: SizeInt): TTopazByteCodeChunk;
-    procedure SetElement(AID: SizeInt; AValue: TTopazByteCodeChunk);
+    FInstruction: TTopazByteCodeInstruction;
+    FParameters: TParametersList;
+    FValues: TValues;
   public
-    procedure Clear;
-    procedure Add(const AChunk: TTopazByteCodeChunk);
-    function Size: SizeInt;
+    constructor Create(const AInstruction: TTopazByteCodeInstruction);
+    destructor Destroy; override;
 
-    property Element[AID: SizeInt]: TTopazByteCodeChunk read GetElement write SetElement; default;
+    function GenerateBytes: TBytes;
+
+    property Instruction: TTopazByteCodeInstruction read FInstruction;
+    property Parameters: TParametersList read FParameters;
+    property Values: TValues read FValues;
   end;
+
+  { TTopazByteCodeBlock }
+
+  TTopazByteCodeBlock = packed class(TTopazByteCodeInstructionElement.TParametersList)
+  public
+
+  end;
+
+  operator +(a, b: TBytes): TBytes;
+  operator +(a: TBytes; b: Byte): TBytes;
+  operator +(b: Byte; a: TBytes): TBytes;
 
 implementation
 
-{ TTopazByteCodeChunk }
-
-constructor TTopazByteCodeChunk.Create(
-  const AInstruction: TTopazByteCodeInstruction; AData: TTopazSourceToken;
-  AElements: TTopazByteCodeChunkArray);
+operator +(a, b: TBytes): TBytes;
+var
+  i: SizeInt;
 begin
-  Instruction := AInstruction;
-  Data := AData;
-  Elements := AElements;
+  SetLength(Result, Length(a) + Length(b));
+
+  for i := 0 to High(a) do Result[i] := a[i];
+  for i := 0 to High(b) do Result[i + Length(a)] := b[i];
 end;
 
-{ TTopazByteCode }
-
-function TTopazByteCode.GetElement(AID: SizeInt): TTopazByteCodeChunk;
+operator +(a: TBytes; b: Byte): TBytes;
 begin
-  Result := Data[AID];
+  Result := Copy(a, 0, Length(a));
+  SetLength(Result, Length(Result) + 1);
+  Result[High(Result)] := b;
 end;
 
-procedure TTopazByteCode.SetElement(AID: SizeInt; AValue: TTopazByteCodeChunk);
+operator +(b: Byte; a: TBytes): TBytes;
+var
+  i: SizeInt;
 begin
-  Data[AID] := AValue;
+  SetLength(Result, Length(a) + 1);
+
+  Result[0] := b;
+  for i := 0 to High(a) do Result[i + 1] := a[i];
 end;
 
-procedure TTopazByteCode.Clear;
+{ TTopazByteCodeInstructionElement }
+
+constructor TTopazByteCodeInstructionElement.Create(
+  const AInstruction: TTopazByteCodeInstruction);
 begin
-  SetLength(Data, 0);
+  inherited Create;
+
+  FInstruction := AInstruction;
+  FParameters := TParametersList.Create;
+  FValues.Reset;
 end;
 
-procedure TTopazByteCode.Add(const AChunk: TTopazByteCodeChunk);
+destructor TTopazByteCodeInstructionElement.Destroy;
 begin
-  SetLength(Data, Length(Data) + 1);
-  Data[High(Data)] := AChunk;
+  FParameters.Free;
+
+  inherited Destroy;
 end;
 
-function TTopazByteCode.Size: SizeInt;
+function TTopazByteCodeInstructionElement.GenerateBytes: TBytes;
 begin
-  Result := Length(Data);
+  SetLength(Result, 1);
+  Result[0] := Ord(FInstruction);
+
+  //case FInstruction of
+  //
+  //end;
 end;
 
 end.

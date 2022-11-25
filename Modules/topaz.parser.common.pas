@@ -111,7 +111,7 @@ type
     function AsString: TTopazSourceString; virtual; abstract;
     procedure Resolve(const ADepth: SizeInt); virtual;
     function Clone: TTopazExpression; virtual;
-    function ByteCode: TTopazByteCode; virtual;
+    procedure ByteCode(var ABlock: TTopazByteCodeBlock); virtual;
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
@@ -217,14 +217,14 @@ end;
 
 function TTopazExpression.Clone: TTopazExpression;
 begin
-  Result := TTopazExpression.Create;
+  Result := TTopazExpression.Create{%H-};
 
   CloneBasics(Result);
 end;
 
-function TTopazExpression.ByteCode: TTopazByteCode;
+procedure TTopazExpression.ByteCode(var ABlock: TTopazByteCodeBlock);
 begin
-  Result.Clear;
+  //
 end;
 
 end.

@@ -5599,55 +5599,6 @@ end;
 
 function TTopazTypeDefinition.GetDefaultValue: TTopazObject;
 begin
-  //case FKind of
-  //  dkAlias: Result := WithoutAlias.GetDefaultValue;
-  //  dkBasic: begin
-  //    case FPartBasic of
-  //      okByte: Result := TTopazObject.Create(Byte(0));
-  //      okShortInt: Result := TTopazObject.Create(ShortInt(0));
-  //      okSmallInt: Result := TTopazObject.Create(SmallInt(0));
-  //      okWord: Result := TTopazObject.Create(Word(0));
-  //      okLongInt: Result := TTopazObject.Create(LongInt(0));
-  //      okLongWord: Result := TTopazObject.Create(LongWord(0));
-  //      okInt64: Result := TTopazObject.Create(Int64(0));
-  //      okQWord: Result := TTopazObject.Create(QWord(0));
-  //      okSingle: Result := TTopazObject.Create(Single(0));
-  //      okDouble: Result := TTopazObject.Create(Double(0));
-  //      okCurrency: Result := TTopazObject.Create(Currency(0));
-  //      okBoolean: Result := TTopazObject.Create(false);
-  //      okChar: Result := TTopazObject.Create(Char(#0));
-  //      okWideChar: Result := TTopazObject.Create(WideChar(#0));
-  //      okAnsiString: Result := TTopazObject.Create(AnsiString(''));
-  //      okWideString: Result := TTopazObject.Create(WideString(''));
-  //      okRawByteString: Result := TTopazObject.Create(RawByteString(''));
-  //      okUnicodeString: Result := TTopazObject.Create(UnicodeString(''));
-  //      okPChar: Result := TTopazObject.Create(PChar(''));
-  //      okPWideChar: Result := TTopazObject.Create(PWideChar(''));
-  //
-  //      else Result := TTopazObject.Create;
-  //    end;
-  //  end;
-  //  dkEnum: Result := TTopazObject.Create(FPartEnum.Items[0].Value, true, self);
-  //  dkArray: begin
-  //
-  //  end;
-  //  dkPointer: begin
-  //
-  //  end;
-  //  dkRange: begin
-  //    case FPartRange.Kind of
-  //      rvtInteger: Result := TTopazObject.Create(FPartRange.FILow);
-  //      rvtDouble: Result := TTopazObject.Create(FPartRange.FDLow);
-  //      rvtChar: Result := TTopazObject.Create(FPartRange.FCLow);
-  //      rvtString: Result := TTopazObject.Create(FPartRange.FSLow);
-  //    end;
-  //
-  //    //Result.FTypeDef := self;
-  //    //Result.FCustomDef := false;
-  //  end;
-  //  dkMetaClass: Result := TTopazObject.Create(FPartClass);
-  //  else Result := TTopazObject.Create;
-  //end;
   Result := TTopazObject.CreateDefault(self);
 end;
 
@@ -5966,8 +5917,8 @@ begin
   HintDirectives := DefTopazHintDirectives;
   HintDirectivesKinds := [];
 
-  if Assigned(AValue) then
-    AValue.IncSetRef;
+  //if Assigned(AValue) then
+  //  AValue.IncSetRef;
 end;
 
 destructor TTopazVariable.Destroy;
@@ -8297,10 +8248,9 @@ begin
   n := TopazUpperCase(decl.Name.Term);
   val.SetTypeDefinition(typ, cust); // chyba do poprawy później...
   if val.RefCount < 2 then
-    AsyncContext(AThread).Collector.UncollectObject(val) // now var is the owner
-  else
-    val.IncRef; // jak jest ref > 1, to +1
+    AsyncContext(AThread).Collector.UncollectObject(val); // now var is the owner
 
+  val.IncRef;
   val.IncSetRef;
 
   if not decl.IsPublic then

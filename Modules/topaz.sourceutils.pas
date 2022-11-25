@@ -205,7 +205,7 @@ begin
   Result := Copy(Result, 4, Length(Result));
 end;
 
-operator*(a: WideString; b: SizeInt): WideString;
+operator *(a: WideString; b: SizeInt): WideString;
 var
   i: SizeInt;
 begin
@@ -213,7 +213,7 @@ begin
   else for i := 1 to b do Result += a;
 end;
 
-operator*(b: SizeInt; a: WideString): WideString;
+operator *(b: SizeInt; a: WideString): WideString;
 begin
   Result := a * b;
 end;

@@ -109,7 +109,7 @@ type
 
   { TTopazClassMap }
 
-  generic TTopazClassMap<K; V: class> = class(specialize TTopazMap<K, V>)
+  generic TTopazClassMap<K; V: class> = packed class(specialize TTopazMap<K, V>)
   protected
     procedure FreeObject(var AValue: V);
 
@@ -184,9 +184,9 @@ type
 
   { TTopazArrayHelper }
 
-  generic TTopazArrayHelper<T> = record
+  generic TTopazArrayHelper<T> = bitpacked record
   public type
-    THelperArray = array of T;
+    THelperArray = packed array of T;
   public
     class procedure PushBack(var AArray: THelperArray; const AElement: T); static;
     class procedure PopBack(var AArray: THelperArray); static;
@@ -194,6 +194,29 @@ type
   end;
 
   TTopazBooleanArrayHelper = specialize TTopazArrayHelper<Boolean>;
+
+  { TTopazArrayWrapper }
+
+  generic TTopazArrayWrapper<T> = packed record
+  public type
+    THelperOfT = specialize TTopazArrayHelper<T>;
+  private
+    FData: THelperOfT.THelperArray;
+
+    function GetElement(AID: SizeInt): T;
+    procedure SetElement(AID: SizeInt; AValue: T);
+  public
+    procedure Reset;
+    procedure Add(const AElement: T);
+    function Pop: T;
+    procedure Modify(APopCount: SizeInt; APushElements: array of T);
+    function Size: SizeInt;
+    function Empty: Boolean;
+    function First: T;
+    function Last: T;
+
+    property Element[AID: SizeInt]: T read GetElement write SetElement; default;
+  end;
 
 implementation
 
@@ -1037,6 +1060,66 @@ begin
 
   for i := 0 to Length(APushElements)-1 do
     PushBack(Result, APushElements[i]);
+end;
+
+{ TTopazArrayWrapper }
+
+function TTopazArrayWrapper.GetElement(AID: SizeInt): T;
+begin
+  Result := FData[AID];
+end;
+
+procedure TTopazArrayWrapper.SetElement(AID: SizeInt; AValue: T);
+begin
+  FData[AID] := AValue;
+end;
+
+procedure TTopazArrayWrapper.Reset;
+begin
+  SetLength(FData, 0);
+end;
+
+procedure TTopazArrayWrapper.Add(const AElement: T);
+begin
+  THelperOfT.PushBack(FData, AElement);
+end;
+
+function TTopazArrayWrapper.Pop: T;
+begin
+  Result := Last;
+  THelperOfT.PopBack(FData);
+end;
+
+procedure TTopazArrayWrapper.Modify(APopCount: SizeInt;
+  APushElements: array of T);
+begin
+  FData := THelperOfT.Convert(FData, APopCount, APushElements);
+end;
+
+function TTopazArrayWrapper.Size: SizeInt;
+begin
+  Result := Length(FData);
+end;
+
+function TTopazArrayWrapper.Empty: Boolean;
+begin
+  Result := Length(FData) < 1;
+end;
+
+function TTopazArrayWrapper.First: T;
+begin
+  if Empty then
+    Result := Default(T)
+  else
+    Result := FData[0];
+end;
+
+function TTopazArrayWrapper.Last: T;
+begin
+  if Empty then
+    Result := Default(T)
+  else
+    Result := FData[High(FData)];
 end;
 
 initialization
