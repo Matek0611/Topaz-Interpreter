@@ -231,7 +231,19 @@ type
 
   TTopazIfStatement = class(TTopazStatement)
   protected
+    FCondition: TTopazExpression;
+    FElseBranch: TTopazStatement;
+    FTrueBranch: TTopazStatement;
+  public
+    constructor Create(const ACondition: TTopazExpression; const ATrue: TTopazStatement;
+      const AElse: TTopazStatement = nil);
+    destructor Destroy; override;
 
+    function AsString: TTopazSourceString; override;
+
+    property Condition: TTopazExpression read FCondition;
+    property TrueBranch: TTopazStatement read FTrueBranch;
+    property ElseBranch: TTopazStatement read FElseBranch;
   end;
 
 implementation
@@ -678,6 +690,34 @@ begin
 
     if i < FStmts.Count-1 then Result += LineEnding;
   end;
+end;
+
+{ TTopazIfStatement }
+
+constructor TTopazIfStatement.Create(const ACondition: TTopazExpression;
+  const ATrue: TTopazStatement; const AElse: TTopazStatement);
+begin
+  inherited Create;
+
+  FKind := skIf;
+
+  FCondition := ACondition;
+  FTrueBranch := ATrue;
+  FElseBranch := AElse;
+end;
+
+destructor TTopazIfStatement.Destroy;
+begin
+  if Assigned(FCondition) then FCondition.Free;
+  if Assigned(FTrueBranch) then FTrueBranch.Free;
+  if Assigned(FElseBranch) then FElseBranch.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazIfStatement.AsString: TTopazSourceString;
+begin
+  Result := '<if statement>';
 end;
 
 end.

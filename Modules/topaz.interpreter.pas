@@ -613,6 +613,8 @@ type
       const AVisibility: TTopazVisibilityLevel = vlPublic);
     destructor Destroy; override;
 
+    function Clone: TTopazVariable;
+
     property Name: TTopazSourceString read FName write FName;
     property Value: TTopazObject read FValue write FValue;
     property IsConst: Boolean read FIsConst write FIsConst;
@@ -621,7 +623,16 @@ type
 
   { TTopazVariableMap }
 
-  TTopazVariableMap = class(specialize TTopazClassMap<TTopazSourceString, TTopazVariable>);
+  TTopazVariableMap = class(specialize TTopazClassMap<TTopazSourceString, TTopazVariable>)
+  private
+    procedure IncRefsForeach(const ANode: TTopazMapNodeFor);
+    procedure DecRefsForeach(const ANode: TTopazMapNodeFor);
+  public
+    procedure CloneProc(const ANode: TTopazMapNodeFor; out AValue: TTopazVariable);
+
+    procedure IncRefs;
+    procedure DecRefs;
+  end;
 
   { TTopazFunctionMap }
 
@@ -788,13 +799,14 @@ type
     FClassType: TTopazClass;
     FFields: TTopazVariableMap;
   public
-    constructor Create(const AType: TTopazClass);
+    constructor Create(const AType: TTopazClass; const AInterpreter: TTopazInterpreter);
     destructor Destroy; override;
 
     function Clone: TTopazClassInstance;
 
     function GetPart(AName: TTopazSourceString; const AParams: array of TTopazObject;
-      const ARefs: array of Boolean; const ALevel: TTopazVisibilityLevel = vlPublic): TTopazObject;
+      const ARefs: array of Boolean; const ALevel: TTopazVisibilityLevel = vlPublic;
+      const AAcceptsAbstract: Boolean = false): TTopazObject;
     procedure SetPart(AName: TTopazSourceString; const AObject: TTopazObject;
       AParams: array of TTopazObject; ARefs: array of Boolean);
 
@@ -806,7 +818,7 @@ type
 
   TTopazContextGarbageCollector = class(specialize TTopazMap<Pointer, TTopazObject>)
   public const
-    GC_GLOBAL_LIMIT = High(SizeInt) div TTopazObject.SIZE_OF_ROUNDED;
+    GC_GLOBAL_LIMIT = High(SizeInt) div SizeOf(Pointer);// TTopazObject.SIZE_OF_ROUNDED;
     GC_NORMAL_LIMIT = GC_GLOBAL_LIMIT div 16;
   private
     FGlobalCollector, FParent: TTopazContextGarbageCollector;
@@ -844,6 +856,7 @@ type
     function Clone: TTopazContext;
     procedure Clear;
     procedure Assign(const AContext: TTopazContext);
+    procedure EjectExistingElements(const AContext: TTopazContext);
 
     function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
     function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
@@ -858,23 +871,6 @@ type
     property Properties: TTopazProperties read FProperties;
     property Parent: TTopazContext read FParent;
     property Collector: TTopazContextGarbageCollector read FCollector;
-  end;
-
-  { TTopazScopedContext }
-
-  TTopazScopedContext = class
-  private
-    FCollectable: Boolean;
-    FLast: TTopazContext;
-    FReference: TTopazContext;
-  public
-    constructor Create(const AReference, ALast: TTopazContext;
-      const ACollect: Boolean = true);
-    destructor Destroy; override;
-
-    property Reference: TTopazContext read FReference;
-    property Last: TTopazContext read FLast;
-    property Collectable: Boolean read FCollectable;
   end;
 
   { TTopazFunction }
@@ -1043,11 +1039,11 @@ type
     procedure CheckNilCondition(const AExpr: TTopazExpression);
 
     function StmtBlock: TTopazStatements;
-    function StmtDeclaration: TTopazStatement;
+    function StmtDeclaration(const ASemicolon: Boolean = true): TTopazStatement;
     function StmtVarConst(const AIsConst: Boolean = false): TTopazStatement;
     function StmtFunc: TTopazStatement;
     function StmtType: TTopazStatement;
-    function StmtExpression: TTopazStatement;
+    function StmtExpression(const ASemicolon: Boolean = true): TTopazStatement;
     function StmtProperty: TTopazStatement;
     function StmtIf: TTopazStatement;
     function StmtFor: TTopazStatement;
@@ -1196,6 +1192,9 @@ type
     function CreateNilConditional: TTopazObject;
     function IsNilConditional(const AObject: TTopazObject): Boolean;
 
+    procedure SetActiveAsyncContext(const AContext: TTopazContext;
+      const AThread: TThread; const AFreeCurrent: Boolean);
+
     procedure Execute(AStmt: TTopazStatement; const AThread: TThread = nil); overload;
     function Execute(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject; overload;
 
@@ -1204,8 +1203,10 @@ type
     procedure CheckHints(AProp: TTopazProperty; const AThread: TThread = nil); overload;
 
     procedure VisitStmtExpression(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtBlock(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtVarConstDecl(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtPack(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtIf(AStmt: TTopazStatement; const AThread: TThread = nil);
 
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -2704,7 +2705,12 @@ begin
     c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [FTypeDef, AObject.FTypeDef], [false, false], FTypeDef);
     if Assigned(c) then
       AResult := c.Invoke(FInterpreter, [self, AObject], [false, false], [])
-    else nis_res := true;
+    else begin
+      c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [AObject.FTypeDef, FTypeDef], [false, false], FTypeDef);
+      if Assigned(c) then
+        AResult := c.Invoke(FInterpreter, [AObject, self], [false, false], [])
+      else nis_res := true;
+    end;
   end;
 
   if Result then exit;
@@ -3401,7 +3407,7 @@ begin
   rec.TypePtr := FTypeDef;
 
   def := TTopazTypeDefinition.CreateClass('TTYPEINFO', TTopazClassTTypeInfo.Create(rec));
-  Result := TTopazObject.Create(TTopazClassInstance.Create(def.PartClass));
+  Result := TTopazObject.Create(TTopazClassInstance.Create(def.PartClass, FInterpreter));
   Result.SetTypeDefinition(def, true);
   Result.Interpreter := FInterpreter;
 end;
@@ -5931,6 +5937,49 @@ begin
   inherited Destroy;
 end;
 
+function TTopazVariable.Clone: TTopazVariable;
+begin
+  Result := TTopazVariable.Create(FName, FValue, FIsConst, FVisibility);
+
+  if Assigned(FValue) then begin
+    FValue.IncSetRef;
+    FValue.IncRef;
+  end;
+
+  Result.HintDirectives := HintDirectives;
+  Result.HintDirectivesKinds := HintDirectivesKinds;
+end;
+
+{ TTopazVariableMap }
+
+procedure TTopazVariableMap.IncRefsForeach(const ANode: TTopazMapNodeFor);
+begin
+  ANode.Pair.Value.Value.IncRef;
+  ANode.Pair.Value.Value.IncSetRef;
+end;
+
+procedure TTopazVariableMap.DecRefsForeach(const ANode: TTopazMapNodeFor);
+begin
+  ANode.Pair.Value.Value.DecRef;
+  ANode.Pair.Value.Value.DecSetRef;
+end;
+
+procedure TTopazVariableMap.CloneProc(const ANode: TTopazMapNodeFor; out
+  AValue: TTopazVariable);
+begin
+  AValue := ANode.Pair.Value.Clone;
+end;
+
+procedure TTopazVariableMap.IncRefs;
+begin
+  Foreach(@IncRefsForeach);
+end;
+
+procedure TTopazVariableMap.DecRefs;
+begin
+  Foreach(@DecRefsForeach);
+end;
+
 { TTopazFunctionListMap }
 
 function TTopazFunctionListMap.DefaultInsertValue: TTopazCallables;
@@ -6379,13 +6428,15 @@ end;
 
 { TTopazClassInstance }
 
-constructor TTopazClassInstance.Create(const AType: TTopazClass);
+constructor TTopazClassInstance.Create(const AType: TTopazClass;
+  const AInterpreter: TTopazInterpreter);
 begin
   inherited Create;
 
   FClassType := AType;
   FFields := TTopazVariableMap.Create;
   FClassType.InitFields(self);
+  FInterpreter := AInterpreter;
 end;
 
 destructor TTopazClassInstance.Destroy;
@@ -6419,7 +6470,8 @@ end;
 
 function TTopazClassInstance.GetPart(AName: TTopazSourceString;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
-  const ALevel: TTopazVisibilityLevel): TTopazObject;
+  const ALevel: TTopazVisibilityLevel; const AAcceptsAbstract: Boolean
+  ): TTopazObject;
 var
   prop: TTopazProperty;
   func: TTopazCallable;
@@ -6447,7 +6499,8 @@ begin
   if Assigned(func) then
     exit(FInterpreter.CreateObject(TTopazObject.Create(func.BindSelf(self), true)));
 
-  raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+  if not AAcceptsAbstract then
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
 end;
 
 procedure TTopazClassInstance.SetPart(AName: TTopazSourceString;
@@ -6594,20 +6647,20 @@ function TTopazContext.Clone: TTopazContext;
 begin
   Result := TTopazContext.Create(FParent);
 
-  Result.FConsts.Assign(FConsts);
-  Result.FFunctions.Assign(FFunctions);
-  Result.FVariables.Assign(FVariables);
-  Result.FTypes.Assign(FTypes);
-  Result.FProperties.Assign(FProperties);
-  Result.FCollector.Assign(FCollector);
+  Result.FConsts.CloneFrom(FConsts, @FConsts.CloneProc);
+  Result.FVariables.CloneFrom(FVariables, @FVariables.CloneProc);
+  Result.FFunctions.CloneFrom(FFunctions, nil);  // TODO: nil -> CloneProc
+  Result.FTypes.CloneFrom(FTypes, nil);
+  Result.FProperties.CloneFrom(FProperties, nil);
+  //Result.FCollector.CloneFrom(FCollector, nil); // niepotrzebne
 end;
 
 procedure TTopazContext.Clear;
 begin
   FConsts.Clear;
+  FVariables.Clear;
   FFunctions.Clear;
   FTypes.Clear;
-  FVariables.Clear;
   FProperties.Clear;
   FCollector.Clear;
 end;
@@ -6615,11 +6668,21 @@ end;
 procedure TTopazContext.Assign(const AContext: TTopazContext);
 begin
   FConsts.Assign(AContext.FConsts);
-  FFunctions.Assign(AContext.FFunctions);
   FVariables.Assign(AContext.FVariables);
+  FFunctions.Assign(AContext.FFunctions);
   FTypes.Assign(AContext.FTypes);
   FProperties.Assign(AContext.FProperties);
-  FCollector.Assign(AContext.FCollector);
+  //FCollector.Assign(AContext.FCollector); // niepotrzebne
+end;
+
+procedure TTopazContext.EjectExistingElements(const AContext: TTopazContext);
+begin
+  FConsts.RemoveRepeatingElements(AContext.FConsts, false);
+  FVariables.RemoveRepeatingElements(AContext.FVariables, false);
+  FFunctions.RemoveRepeatingElements(AContext.FFunctions, false);
+  FTypes.RemoveRepeatingElements(AContext.FTypes, false);
+  FProperties.RemoveRepeatingElements(AContext.FProperties, false);
+  FCollector.RemoveRepeatingElements(AContext.FCollector, false);
 end;
 
 function TTopazContext.FindVariable(const AName: TTopazSourceString;
@@ -6703,26 +6766,6 @@ begin
     if not Assigned(FParent) then Result := nil
     else Result := FParent.FindProperty(AName, -1);
   end;
-end;
-
-{ TTopazScopedContext }
-
-constructor TTopazScopedContext.Create(const AReference, ALast: TTopazContext;
-  const ACollect: Boolean);
-begin
-  inherited Create;
-
-  FReference := AReference;
-  FLast := ALast.Clone;
-end;
-
-destructor TTopazScopedContext.Destroy;
-begin
-  if FCollectable then FReference.Clear;
-  FReference.Assign(FLast);
-  FLast.Free;
-
-  inherited Destroy;
 end;
 
 { TTopazFunction }
@@ -7211,13 +7254,21 @@ begin
   Expect(stkEnd);
 end;
 
-function TTopazParser.StmtDeclaration: TTopazStatement;
+function TTopazParser.StmtDeclaration(const ASemicolon: Boolean
+  ): TTopazStatement;
+var
+  s: TTopazStatements;
 begin
   Result := nil;
 
   try
     case FCurrent.Kind of
       stkSemicolon: Next; // ignore extra semicolons
+      stkBegin: begin
+        Next;
+        s := StmtBlock();
+        Result := TTopazBlockStatement.Create(s);
+      end;
       stkVar: begin
         Next;
         Result := StmtVarConst();
@@ -7228,11 +7279,15 @@ begin
       end;
       stkProperty: begin
         Next;
-        Result := StmtProperty;
+        Result := StmtProperty();
+      end;
+      stkIf: begin
+        Next;
+        Result := StmtIf();
       end;
 
       stkNone: FCurrent.Kind := stkEOF;
-      else Result := StmtExpression;
+      else Result := StmtExpression(ASemicolon);
     end;
   except
     on e: Exception do begin
@@ -7320,9 +7375,12 @@ begin
 
 end;
 
-function TTopazParser.StmtExpression: TTopazStatement;
+function TTopazParser.StmtExpression(const ASemicolon: Boolean
+  ): TTopazStatement;
 begin
   Result := TTopazExpressionStatement.Create(ElmtExpression());
+
+  if not ASemicolon then exit;
   if not Check(stkSemicolon) then FreeAndNil(Result);
   Expect(stkSemicolon);
   CheckStmtDirectives(Result);
@@ -7393,8 +7451,31 @@ begin
 end;
 
 function TTopazParser.StmtIf: TTopazStatement;
+var
+  expr: TTopazExpression;
+  btrue, belse: TTopazStatement;
 begin
+  expr := ElmtExpression();
 
+  if not Check(stkThen) then expr.Free;
+  Expect(stkThen);
+
+  btrue := StmtDeclaration(false);
+
+  if Check(stkElse) then begin
+    Expect(stkElse);
+    belse := StmtDeclaration();
+  end else begin
+    if not Check(stkSemicolon) and (btrue is TTopazExpressionStatement) then begin
+      expr.Free;
+      btrue.Free;
+      Expect(stkSemicolon);
+    end;
+
+    belse := nil;
+  end;
+
+  Result := TTopazIfStatement.Create(expr, btrue, belse);
 end;
 
 function TTopazParser.StmtFor: TTopazStatement;
@@ -7900,22 +7981,29 @@ end;
 
 procedure TTopazResolver.Visit(AStmt: TTopazStatement;
   const AKind: TTopazStatementKind; const AThread: TThread);
-var
-  i: SizeInt;
 begin
   if not Assigned(AStmt) then exit;
 
   case AKind of
-    skExpression: Resolve(TTopazExpressionStatement(AStmt).Expression, AThread);
+    skExpression:
+      Resolve(TTopazExpressionStatement(AStmt).Expression, AThread);
+    skBlock: begin
+      StartScope;
+      Resolve(TTopazBlockStatement(AStmt).Statements, AThread);
+      EndScope;
+    end;
     skVarConstDecl: begin
       DeclareElement(TTopazVarConstDeclStatement(AStmt).Name);
       if Assigned(TTopazVarConstDeclStatement(AStmt).Expression) then
         Resolve(TTopazVarConstDeclStatement(AStmt).Expression, AThread);
       DefineElement(TTopazVarConstDeclStatement(AStmt).Name);
     end;
-    skPack: begin
-      for i := 0 to TTopazPackStatement(AStmt).Statements.Count-1 do
-        Resolve(TTopazPackStatement(AStmt).Statements[i], AThread);
+    skPack:
+      Resolve(TTopazPackStatement(AStmt).Statements, AThread);
+    skIf: begin
+      Resolve(TTopazIfStatement(AStmt).Condition, AThread);
+      Resolve(TTopazIfStatement(AStmt).TrueBranch, AThread);
+      Resolve(TTopazIfStatement(AStmt).ElseBranch, AThread);
     end;
 
   end;
@@ -7990,8 +8078,9 @@ procedure TTopazResolver.Resolve(const AStmts: TTopazStatements;
 var
   i: SizeInt;
 begin
-  for i := 0 to AStmts.Size-1 do
-    Resolve(AStmts[i], AThread);
+  if Assigned(AStmts) then
+    for i := 0 to AStmts.Size-1 do
+      Resolve(AStmts[i], AThread);
 end;
 
 procedure TTopazResolver.Resolve(const AStmt: TTopazStatement;
@@ -8091,7 +8180,7 @@ var
 begin
   // System
   def := TTopazTypeDefinition.CreateClass('SYSTEM', TTopazClassSystem.Create, true);
-  AddNativeConstant('SYSTEM', TTopazVariable.Create('SYSTEM', CreateObject(TTopazObject.Create(TTopazClassInstance.Create(def.PartClass)), def, true), true));
+  AddNativeConstant('SYSTEM', TTopazVariable.Create('SYSTEM', CreateObject(TTopazObject.Create(TTopazClassInstance.Create(def.PartClass, self)), def, true), true));
 
   // Basics
 
@@ -8113,10 +8202,35 @@ begin
   Result := Assigned(AObject) and AObject.IsHolder and (AObject.Data.FHolder = FNilCondObj);
 end;
 
+procedure TTopazInterpreter.SetActiveAsyncContext(
+  const AContext: TTopazContext; const AThread: TThread;
+  const AFreeCurrent: Boolean);
+var
+  acd: TTopazAsyncCallData;
+  ctx: TTopazContext;
+begin
+  if not Assigned(AThread) then begin
+    if FContext = AContext then exit;
+    ctx := FContext;
+    FContext := AContext
+  end else begin
+    acd := FAsyncStack[AThread];
+    if acd.Context = AContext then exit;
+    ctx := acd.Context;
+    acd.Context := AContext;
+    FAsyncStack[AThread] := acd;
+  end;
+
+  if AFreeCurrent then begin
+    //ctx.EjectExistingElements(AContext);
+    ctx.Free;
+  end;
+end;
+
 procedure TTopazInterpreter.Execute(AStmt: TTopazStatement;
   const AThread: TThread);
 begin
-  if not Assigned(AStmt) then AStmt.Free;
+  if not Assigned(AStmt) then exit;
 
   FStartPos := AStmt.StartPos;
   FEndPos := AStmt.EndPos;
@@ -8126,7 +8240,7 @@ end;
 function TTopazInterpreter.Execute(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 begin
-  if not Assigned(AExpr) then AExpr.Free;
+  if not Assigned(AExpr) then exit;
 
   FStartPos := AExpr.StartPos;
   FEndPos := AExpr.EndPos;
@@ -8195,6 +8309,28 @@ begin
     FContext.Collector.CollectObject(obj);
 end;
 
+procedure TTopazInterpreter.VisitStmtBlock(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  ctx: TTopazContext;
+  s: TTopazBlockStatement absolute AStmt;
+  i: SizeInt;
+begin
+  ctx := AsyncContext(AThread);
+
+  SetActiveAsyncContext(ctx.Clone, AThread, false);
+  try
+    AsyncContext(AThread).FParent := ctx;
+
+    for i := 0 to s.Statements.Size-1 do begin
+      Execute(s.Statements[i], AThread);
+      if Assigned(AsyncData(AThread).FuncExit) then break;
+    end;
+  finally
+    SetActiveAsyncContext(ctx, AThread, true);
+  end;
+end;
+
 procedure TTopazInterpreter.VisitStmtVarConstDecl(AStmt: TTopazStatement;
   const AThread: TThread);
 var
@@ -8250,7 +8386,7 @@ begin
   if val.RefCount < 2 then
     AsyncContext(AThread).Collector.UncollectObject(val); // now var is the owner
 
-  val.IncRef;
+  //val.IncRef;
   val.IncSetRef;
 
   if not decl.IsPublic then
@@ -8282,6 +8418,20 @@ begin
   s := AStmt as TTopazPackStatement;
   for i := 0 to s.Statements.Count-1 do
     Execute(s.Statements[i], AThread);
+end;
+
+procedure TTopazInterpreter.VisitStmtIf(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  iif: TTopazIfStatement absolute AStmt;
+  c: TTopazObject;
+begin
+  c := Execute(iif.Condition, AThread);
+
+  if c.AsBoolean then
+    Execute(iif.TrueBranch, AThread)
+  else if Assigned(iif.ElseBranch) then
+    Execute(iif.ElseBranch, AThread);
 end;
 
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
@@ -8444,8 +8594,12 @@ begin
       AsyncContext(AThread).Collector.CollectObject(Result);
     end else case el.DataType of
       okInstance: begin
-        Result := el.Data.FInstance.GetPart(n, [], []);
-        if (Result.DataType = okCallable) and Result.Data.FCallable.Binded then
+        Result := el.Data.FInstance.GetPart(n, [], [], vlPublic{???}, r.UnderNilCondition);
+
+        if not Assigned(Result) then begin
+          Result := CreateObject(TTopazObject.Create);
+          AsyncContext(AThread).Collector.CollectObject(Result);
+        end else if (Result.DataType = okCallable) and Result.Data.FCallable.Binded then
           AsyncContext(AThread).Collector.CollectObject(Result);
       end;
       okPointer: begin
@@ -8523,7 +8677,7 @@ begin
     prop := AsyncContext(AThread).FindProperty(a.Identifier.Term, a.Depth);
 
     if Assigned(prop) then begin
-      if Assigned(prop.Setter) and (prop.ParamsCount < 1) then begin // prop
+      if Assigned(prop.Setter) and (prop.ParamsCount < 1) then begin
         obj := Execute(a.Value, AThread);
         if IsNilConditional(obj) then exit(obj);
         xobj := prop.Setter.Invoke(self, [obj], [obj.IsVar], []);
@@ -8941,8 +9095,10 @@ begin
 
   case AKind of
     skExpression: VisitStmtExpression(AStmt, AThread);
+    skBlock: VisitStmtBlock(AStmt, AThread);
     skVarConstDecl: VisitStmtVarConstDecl(AStmt, AThread);
     skPack: VisitStmtPack(AStmt, AThread);
+    skIf: VisitStmtIf(AStmt, AThread);
 
   end;
 end;

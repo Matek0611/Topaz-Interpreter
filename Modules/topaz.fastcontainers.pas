@@ -58,6 +58,7 @@ type
     TTopazMapNodeFreeProc = procedure (var AValue: V) of object;
     TTopazMapNodeForeachProc = procedure (const ANode: TTopazMapNodeFor) of object;
     TTopazMapNodeCompare = function (const A, B: K): TValueSign of object;
+    TTopazMapNodeClone = procedure (const ANode: TTopazMapNodeFor; out AValue: V) of object;
   private
     FRoot: TTopazMapNodeFor;
     FFirst: TTopazMapNodeFor;
@@ -78,6 +79,8 @@ type
     procedure RecursiveInsert(const ANode: TTopazMapNodeFor);
     procedure RecursiveForeach(const ANode: TTopazMapNodeFor;
       const AProc: TTopazMapNodeForeachProc; const AFromTop: Boolean = true);
+    procedure RecursiveRemoveRepeating(const ANode: TTopazMapNodeFor);
+    procedure RecursiveClone(const ANode: TTopazMapNodeFor; const AProc: TTopazMapNodeClone);
   protected
     function Compare(const A, B: K): TValueSign; virtual;
     function DefaultFindValue: V; virtual;
@@ -96,6 +99,9 @@ type
     function Empty: Boolean; inline;
     procedure Clear; virtual;
     procedure Assign(const AMap: TTopazMap);
+    function Clone(const ACloneProc: TTopazMapNodeClone): TTopazMap;
+    procedure CloneFrom(const AMap: TTopazMap; const ACloneProc: TTopazMapNodeClone);
+    procedure RemoveRepeatingElements(const AMap: TTopazMap; const AFree: Boolean);
     procedure Foreach(const AProc: TTopazMapNodeForeachProc; const AFromTop: Boolean = true);
 
     property OnNodeFree: TTopazMapNodeFreeProc read FOnNodeFree write FOnNodeFree;
@@ -382,6 +388,32 @@ begin
 
   if not AFromTop and Assigned(AProc) then
     AProc(ANode);
+end;
+
+procedure TTopazMap.RecursiveRemoveRepeating(const ANode: TTopazMapNodeFor);
+begin
+  if not Assigned(ANode) then exit;
+
+  if FindOnly(ANode.Pair.Key) then
+    Remove(ANode.Pair.Key);
+
+  RecursiveRemoveRepeating(ANode.Left);
+  RecursiveRemoveRepeating(ANode.Right);
+end;
+
+procedure TTopazMap.RecursiveClone(const ANode: TTopazMapNodeFor;
+  const AProc: TTopazMapNodeClone);
+var
+  nv: V;
+begin
+  if not Assigned(ANode) then exit;
+
+  nv := Default(V);
+  AProc(ANode, nv);
+  Insert(ANode.Pair.Key, nv);
+
+  RecursiveClone(ANode.Left, AProc);
+  RecursiveClone(ANode.Right, AProc);
 end;
 
 function TTopazMap.Compare(const A, B: K): TValueSign;
@@ -732,6 +764,38 @@ procedure TTopazMap.Assign(const AMap: TTopazMap);
 begin
   Clear;
   RecursiveInsert(AMap.FRoot);
+end;
+
+function TTopazMap.Clone(const ACloneProc: TTopazMapNodeClone): TTopazMap;
+begin
+  Result := TTopazMap.Create(FOnNodeFree);
+  CloneFrom(Result, ACloneProc);
+end;
+
+procedure TTopazMap.CloneFrom(const AMap: TTopazMap;
+  const ACloneProc: TTopazMapNodeClone);
+begin
+  if not Assigned(AMap) then exit;
+
+  if not Assigned(ACloneProc) then
+    Assign(AMap)
+  else
+    RecursiveClone(AMap.FRoot, ACloneProc);
+end;
+
+procedure TTopazMap.RemoveRepeatingElements(const AMap: TTopazMap;
+  const AFree: Boolean);
+var
+  ev: TTopazMapNodeFreeProc = nil;
+begin
+  if not AFree and Assigned(FOnNodeFree) then begin
+    ev := FOnNodeFree;
+    FOnNodeFree := nil;
+  end;
+
+  RecursiveRemoveRepeating(AMap.FRoot);
+
+  if not AFree and Assigned(ev) then FOnNodeFree := ev;
 end;
 
 procedure TTopazMap.Foreach(const AProc: TTopazMapNodeForeachProc;

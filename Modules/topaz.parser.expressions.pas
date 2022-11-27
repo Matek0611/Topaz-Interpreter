@@ -457,7 +457,7 @@ var
   e: TTopazByteCodeInstructionElement;
 begin
   e := TTopazByteCodeInstructionElement.Create(ciLiteral);
-  e.Values.Add(TTopazObject(FObjectPtr).);
+  //e.Values.Add(TTopazObject(FObjectPtr).);
   ABlock.Add(e);
 end;
 
