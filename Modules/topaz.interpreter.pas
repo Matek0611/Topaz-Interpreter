@@ -1049,8 +1049,6 @@ type
     function StmtFor: TTopazStatement;
     function StmtRepeat: TTopazStatement;
     function StmtWhile: TTopazStatement;
-    function StmtBreak: TTopazStatement;
-    function StmtContinue: TTopazStatement;
     function StmtExit: TTopazStatement;
     function StmtUses: TTopazStatement;
     function StmtWith: TTopazStatement;
@@ -1094,6 +1092,7 @@ type
   private
     FParser: TTopazParser;
     FScopes: TTopazResolverList;
+    FLoops: SizeInt;
   protected
     procedure StartScope; inline;
     procedure EndScope; inline;
@@ -1207,6 +1206,9 @@ type
     procedure VisitStmtVarConstDecl(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtPack(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtIf(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtWhile(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtBreak(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtContinue(AStmt: TTopazStatement; const AThread: TThread = nil);
 
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -5725,6 +5727,7 @@ begin
   Self['TINTEGERARRAY'] := TTopazTypeDefinition.CreateArray('TINTEGERARRAY', Self['INTEGER']);
   Self['TDOUBLEARRAY'] := TTopazTypeDefinition.CreateArray('TDOUBLEARRAY', Self['DOUBLE']);
   Self['TATTRIBUTEARRAY'] := TTopazTypeDefinition.CreateArray('TATTRIBUTEARRAY', Self['TCUSTOMATTRIBUTE']);
+  Self['TBYTES'] := TTopazTypeDefinition.CreateArray('TBYTES', Self['BYTE']);
 end;
 
 class function TTopazTypeDefinitions.IsDefault(const AName: TTopazSourceString
@@ -6646,6 +6649,7 @@ end;
 function TTopazContext.Clone: TTopazContext;
 begin
   Result := TTopazContext.Create(FParent);
+  Result.FParent := self;
 
   Result.FConsts.CloneFrom(FConsts, @FConsts.CloneProc);
   Result.FVariables.CloneFrom(FVariables, @FVariables.CloneProc);
@@ -7142,7 +7146,7 @@ begin
     if Match([stkSemicolon]) or Match([stkVar, stkConst, stkType, stkExit,
       stkFunction, stkProcedure, stkProperty, stkOperator, stkClass, stkIf,
       stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith, stkSpecialize,
-      stkInline],
+      stkInline, stkBreak, stkContinue],
       false) then break;
   end;
 end;
@@ -7245,11 +7249,15 @@ begin
 end;
 
 function TTopazParser.StmtBlock: TTopazStatements;
+var
+  ds: TTopazStatement;
 begin
   Result := TTopazStatements.Create;
 
-  while not (FCurrent.Kind in [stkEOF, stkEnd]) do
-    Result.Add(StmtDeclaration);
+  while not (FCurrent.Kind in [stkEOF, stkEnd]) do begin
+    ds := StmtDeclaration();
+    if Assigned(ds) then Result.Add(ds);
+  end;
 
   Expect(stkEnd);
 end;
@@ -7258,6 +7266,8 @@ function TTopazParser.StmtDeclaration(const ASemicolon: Boolean
   ): TTopazStatement;
 var
   s: TTopazStatements;
+  tok: TTopazSourceToken;
+  expr: TTopazExpression;
 begin
   Result := nil;
 
@@ -7284,6 +7294,33 @@ begin
       stkIf: begin
         Next;
         Result := StmtIf();
+      end;
+      stkWhile: begin
+        Next;
+        Result := StmtWhile();
+      end;
+      stkBreak, stkContinue: begin
+        tok := FCurrent;
+        Next;
+
+        if Check(stkSemicolon) then begin
+          Expect(stkSemicolon);
+          if tok.Kind = stkBreak then
+            Result := TTopazBreakStatement.Create(tok, nil)
+          else
+            Result := TTopazContinueStatement.Create(tok, nil);
+        end else begin
+          Check(stkOn);
+          Expect(stkOn);
+          expr := ElmtExpression();
+          if not Check(stkSemicolon) then expr.Free;
+          Expect(stkSemicolon);
+
+          if tok.Kind = stkBreak then
+            Result := TTopazBreakStatement.Create(tok, expr)
+          else
+            Result := TTopazContinueStatement.Create(tok, expr);
+        end;
       end;
 
       stkNone: FCurrent.Kind := stkEOF;
@@ -7489,18 +7526,18 @@ begin
 end;
 
 function TTopazParser.StmtWhile: TTopazStatement;
+var
+  expr: TTopazExpression;
+  body: TTopazStatement;
 begin
+  expr := ElmtExpression();
 
-end;
+  if not Check(stkDo) then expr.Free;
+  Expect(stkDo);
 
-function TTopazParser.StmtBreak: TTopazStatement;
-begin
+  body := StmtDeclaration();
 
-end;
-
-function TTopazParser.StmtContinue: TTopazStatement;
-begin
-
+  Result := TTopazWhileStatement.Create(expr, body);
 end;
 
 function TTopazParser.StmtExit: TTopazStatement;
@@ -7970,6 +8007,7 @@ begin
 
   FParser := AParser;
   FScopes := TTopazResolverList.Create;
+  FLoops := 0;
 end;
 
 destructor TTopazResolver.Destroy;
@@ -8004,6 +8042,16 @@ begin
       Resolve(TTopazIfStatement(AStmt).Condition, AThread);
       Resolve(TTopazIfStatement(AStmt).TrueBranch, AThread);
       Resolve(TTopazIfStatement(AStmt).ElseBranch, AThread);
+    end;
+    skWhile: begin
+      Inc(FLoops);
+      Resolve(TTopazWhileStatement(AStmt).Condition, AThread);
+      Resolve(TTopazWhileStatement(AStmt).Body, AThread);
+      Dec(FLoops);
+    end;
+    skBreak, skContinue: begin
+      if FLoops <= 0 then
+        raise ETopazResolverError.Create(AStmt.StartPos, AStmt.EndPos, UnicodeFormat(TOPAZ_RS_RESOLVER_OUTSIDE_LOOP, [IfThen(AStmt.Kind = skBreak, 'BREAK', 'CONTINUE')]), TOPAZ_RESOLVER_OUTSIDE_LOOP);
     end;
 
   end;
@@ -8318,10 +8366,9 @@ var
 begin
   ctx := AsyncContext(AThread);
 
-  SetActiveAsyncContext(ctx.Clone, AThread, false);
+  SetActiveAsyncContext({ctx.Clone}TTopazContext.Create(ctx), AThread, false);
   try
-    AsyncContext(AThread).FParent := ctx;
-
+    //AsyncContext(AThread).FParent := ctx;
     for i := 0 to s.Statements.Size-1 do begin
       Execute(s.Statements[i], AThread);
       if Assigned(AsyncData(AThread).FuncExit) then break;
@@ -8434,6 +8481,44 @@ begin
     Execute(iif.ElseBranch, AThread);
 end;
 
+procedure TTopazInterpreter.VisitStmtWhile(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  w: TTopazWhileStatement absolute AStmt;
+  obj: TTopazObject;
+begin
+  while true do begin
+    obj := Execute(w.Condition, AThread);
+    if not Assigned(obj) or not obj.AsBoolean then break;
+
+    try
+      Execute(w.Body);
+    except
+      on ETopazBreakControl do break;
+      on ETopazContinueControl do continue;
+      on etpz: ETopazSourceError do
+        raise ETopazSourceError.Create(etpz.StartPos, etpz.EndPos, etpz.Message, etpz.Code);
+      on edef: Exception do
+        raise Exception.Create(edef.Message);
+    end;
+
+    if Assigned(AsyncData(AThread).FuncExit) then break;
+  end;
+end;
+
+procedure TTopazInterpreter.VisitStmtBreak(AStmt: TTopazStatement;
+  const AThread: TThread);
+begin
+  // obsłużyć warunek
+  raise ETopazBreakControl.Create('BREAK');
+end;
+
+procedure TTopazInterpreter.VisitStmtContinue(AStmt: TTopazStatement;
+  const AThread: TThread);
+begin
+  raise ETopazContinueControl.Create('CONTINUE');
+end;
+
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
@@ -8490,9 +8575,9 @@ function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression;
 var
   expr: TTopazLiteralExpression absolute AExpr;
 begin
-  Result := TTopazObject(expr.ObjectPtr);
+  Result := TTopazObject(expr.ObjectPtr).Clone; // sklonowanie
   AsyncContext(AThread).Collector.CollectObject(Result);
-  expr.ObjectPtr := nil; // przejęcie obiektu
+  //expr.ObjectPtr := nil; // przejęcie obiektu
 end;
 
 function TTopazInterpreter.VisitExprUnary(AExpr: TTopazExpression;
@@ -9099,6 +9184,9 @@ begin
     skVarConstDecl: VisitStmtVarConstDecl(AStmt, AThread);
     skPack: VisitStmtPack(AStmt, AThread);
     skIf: VisitStmtIf(AStmt, AThread);
+    skWhile: VisitStmtWhile(AStmt, AThread);
+    skBreak: VisitStmtBreak(AStmt, AThread);
+    skContinue: VisitStmtContinue(AStmt, AThread);
 
   end;
 end;
@@ -9183,12 +9271,14 @@ procedure TTopazInterpreter.AddNativeVariable(const AName: TTopazSourceString;
   const AVariable: TTopazVariable);
 begin
   FNativeContext.Variables[AName] := AVariable;
+  AVariable.Value.IncSetRef;
 end;
 
 procedure TTopazInterpreter.AddNativeConstant(const AName: TTopazSourceString;
   const AConstant: TTopazVariable);
 begin
   FNativeContext.Consts[AName] := AConstant;
+  AConstant.Value.IncSetRef;
 end;
 
 procedure TTopazInterpreter.AddNativeFunction(const AName: TTopazSourceString;

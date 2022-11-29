@@ -246,6 +246,61 @@ type
     property ElseBranch: TTopazStatement read FElseBranch;
   end;
 
+  { TTopazWhileStatement }
+
+  TTopazWhileStatement = class(TTopazStatement)
+  protected
+    FCondition: TTopazExpression;
+    FBody: TTopazStatement;
+  public
+    constructor Create(const ACondition: TTopazExpression; const ABody: TTopazStatement);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property Condition: TTopazExpression read FCondition;
+    property Body: TTopazStatement read FBody;
+  end;
+
+  { TTopazLoopControlStatement }
+
+  TTopazLoopControlStatement = class(TTopazStatement)
+  private
+    FCondition: TTopazExpression;
+    FToken: TTopazSourceToken;
+  public
+    constructor Create(const AToken: TTopazSourceToken; const ACondition: TTopazExpression);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+
+    property Token: TTopazSourceToken read FToken;
+    property Condition: TTopazExpression read FCondition;
+  end;
+
+  { TTopazBreakStatement }
+
+  TTopazBreakStatement = class(TTopazLoopControlStatement)
+  public
+    constructor Create(const AToken: TTopazSourceToken;
+      const ACondition: TTopazExpression);
+
+    function AsString: TTopazSourceString; override;
+  end;
+
+  { TTopazContinueStatement }
+
+  TTopazContinueStatement = class(TTopazLoopControlStatement)
+  public
+    constructor Create(const AToken: TTopazSourceToken;
+      const ACondition: TTopazExpression);
+
+    function AsString: TTopazSourceString; override;
+  end;
+
+  ETopazBreakControl = class(ETopazException);
+  ETopazContinueControl = class(ETopazException);
+
 implementation
 
 { TTopazErrorStatement }
@@ -642,7 +697,7 @@ begin
 
   FStmts := AStmts;
 
-  if Assigned(AStmts) and AStmts.Empty then
+  if not Assigned(AStmts) or AStmts.Empty then
     SetPos(Default(TTopazSourcePosition), Default(TTopazSourcePosition))
   else
     SetPos(AStmts.First.StartPos, AStmts.Last.EndPos);
@@ -704,6 +759,10 @@ begin
   FCondition := ACondition;
   FTrueBranch := ATrue;
   FElseBranch := AElse;
+
+  if Assigned(FCondition) then SetPos(FCondition.StartPos, FCondition.EndPos);
+  if Assigned(FElseBranch) then EndPos := FElseBranch.EndPos
+  else if Assigned(FTrueBranch) then EndPos := FTrueBranch.EndPos;
 end;
 
 destructor TTopazIfStatement.Destroy;
@@ -718,6 +777,91 @@ end;
 function TTopazIfStatement.AsString: TTopazSourceString;
 begin
   Result := '<if statement>';
+end;
+
+{ TTopazWhileStatement }
+
+constructor TTopazWhileStatement.Create(const ACondition: TTopazExpression;
+  const ABody: TTopazStatement);
+begin
+  inherited Create;
+
+  FKind := skWhile;
+
+  FCondition := ACondition;
+  FBody := ABody;
+
+  if Assigned(FCondition) then SetPos(FCondition.StartPos, FCondition.EndPos);
+  if Assigned(FBody) then EndPos := FBody.EndPos;
+end;
+
+destructor TTopazWhileStatement.Destroy;
+begin
+  if Assigned(FCondition) then FCondition.Free;
+  if Assigned(FBody) then FBody.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazWhileStatement.AsString: TTopazSourceString;
+begin
+  Result := '<while>';
+end;
+
+{ TTopazLoopControlStatement }
+
+constructor TTopazLoopControlStatement.Create(const AToken: TTopazSourceToken;
+  const ACondition: TTopazExpression);
+begin
+  inherited Create;
+
+  FToken := AToken;
+  FCondition := ACondition;
+
+  SetPos(FToken.StartPos, FToken.EndPos);
+  if Assigned(FCondition) then EndPos := FCondition.EndPos;
+end;
+
+destructor TTopazLoopControlStatement.Destroy;
+begin
+  if Assigned(FCondition) then FCondition.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazLoopControlStatement.AsString: TTopazSourceString;
+begin
+  Result := '<loop control>';
+end;
+
+{ TTopazBreakStatement }
+
+constructor TTopazBreakStatement.Create(const AToken: TTopazSourceToken;
+  const ACondition: TTopazExpression);
+begin
+  inherited Create(AToken, ACondition);
+
+  FKind := skBreak;
+end;
+
+function TTopazBreakStatement.AsString: TTopazSourceString;
+begin
+  Result := '<loop break>';
+end;
+
+{ TTopazContinueStatement }
+
+constructor TTopazContinueStatement.Create(const AToken: TTopazSourceToken;
+  const ACondition: TTopazExpression);
+begin
+  inherited Create(AToken, ACondition);
+
+  FKind := skContinue;
+end;
+
+function TTopazContinueStatement.AsString: TTopazSourceString;
+begin
+  Result := '<loop continue>';
 end;
 
 end.

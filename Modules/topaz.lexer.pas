@@ -294,7 +294,7 @@ begin
     'TRY': AddToken(stkTry);
     'EXCEPT': AddToken(stkExcept);
     'FINALLY': AddToken(stkFinally);
-    'ON': AddToken(stkFinally);
+    'ON': AddToken(stkOn);
     'WITH': AddToken(stkWith);
     'STATIC': AddToken(stkStatic);
     'ASYNC': AddToken(stkAsync);
