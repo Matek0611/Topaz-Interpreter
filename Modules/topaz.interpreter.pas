@@ -3226,6 +3226,9 @@ end;
 procedure TTopazObject.IncSetRef;
 begin
   Inc(FSetCount);
+
+  if FRefCount < FSetCount then
+    FRefCount := FSetCount;
 end;
 
 procedure TTopazObject.DecSetRef;
@@ -3469,7 +3472,9 @@ begin
   Result := TTopazObject.Create;
   Result.FData := FData.Clone;
   Result.FInterpreter := FInterpreter;
-  Result.SetTypeDefinition(TTopazTypeDefinition.CreateAlias('', FTypeDef, true), true);
+  Result.SetTypeDefinition(FTypeDef, FCustomDef);
+  FTypeDef.IncRef;
+  //Result.SetTypeDefinition(TTopazTypeDefinition.CreateAlias('', FTypeDef, true), true);
 end;
 
 function TTopazObject.IsConnected: Boolean;
@@ -5524,6 +5529,7 @@ end;
 destructor TTopazTypeDefinition.Destroy;
 begin
   if Assigned(FPartClass) {and not FTemporary} then FPartClass.Free;
+  //if Assigned(FPartPointer) and FTemporary then FPartPointer.DecRef;
   Attributes.Resize(0);
 
   inherited Destroy;
@@ -7970,7 +7976,7 @@ end;
 
 procedure TTopazResolver.EndScope;
 begin
-  FScopes.Pop;
+  FScopes.Pop.Free;
 end;
 
 function TTopazResolver.ResolveLocalElement(const AToken: TTopazSourceToken
@@ -8430,7 +8436,7 @@ begin
 
   n := TopazUpperCase(decl.Name.Term);
   val.SetTypeDefinition(typ, cust); // chyba do poprawy później...
-  if val.RefCount < 2 then
+  if not val.IsConnected then
     AsyncContext(AThread).Collector.UncollectObject(val); // now var is the owner
 
   //val.IncRef;
@@ -8508,14 +8514,25 @@ end;
 
 procedure TTopazInterpreter.VisitStmtBreak(AStmt: TTopazStatement;
   const AThread: TThread);
+var
+  b: TTopazBreakStatement absolute AStmt;
+  obj: TTopazObject;
 begin
-  // obsłużyć warunek
+  obj := Execute(b.Condition, AThread);
+  if Assigned(obj) and not obj.AsBoolean then exit;
+
   raise ETopazBreakControl.Create('BREAK');
 end;
 
 procedure TTopazInterpreter.VisitStmtContinue(AStmt: TTopazStatement;
   const AThread: TThread);
+var
+  c: TTopazContinueStatement absolute AStmt;
+  obj: TTopazObject;
 begin
+  obj := Execute(c.Condition, AThread);
+  if Assigned(obj) and not obj.AsBoolean then exit;
+
   raise ETopazContinueControl.Create('CONTINUE');
 end;
 

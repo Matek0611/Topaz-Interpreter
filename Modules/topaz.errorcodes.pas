@@ -128,7 +128,7 @@ begin
   TOPAZ_RS_SOURCE_INVALID_CONST_DECL := 'Invalid constant declaration.';
 
   TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Cannot initialize the element with itself.';
-  TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := '"%s" cannot be placed outside the loop.';
+  TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := '"%s" instruction cannot be placed outside the loop.';
 
   TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR := 'Illegal operator for build-in type "%s".';
   TOPAZ_RS_RUNTIME_UNARY_OPERATOR := 'Unary operator is not overloaded: %s "%s".';
@@ -183,7 +183,7 @@ begin
   TOPAZ_RS_SOURCE_INVALID_CONST_DECL := 'Nieprawidłowa deklaracja stałej.';
 
   TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Nie można zainicjować elementu z samym sobą.';
-  TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := '„%s” nie może być umieszczony poza pętlą.';
+  TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := 'Instrukcja „%s” nie może być umieszczona poza pętlą.';
 
   TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR := 'Niedozwolony operator dla wbudowanego typu „%s”.';
   TOPAZ_RS_RUNTIME_UNARY_OPERATOR := 'Operator jednoargumentowy nie jest przeciążony: %s „%s”.';
