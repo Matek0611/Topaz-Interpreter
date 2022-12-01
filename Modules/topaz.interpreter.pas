@@ -818,8 +818,8 @@ type
 
   TTopazContextGarbageCollector = class(specialize TTopazMap<Pointer, TTopazObject>)
   public const
-    GC_GLOBAL_LIMIT = High(SizeInt) div SizeOf(Pointer);// TTopazObject.SIZE_OF_ROUNDED;
-    GC_NORMAL_LIMIT = GC_GLOBAL_LIMIT div 16;
+    GC_GLOBAL_LIMIT = MaxInt div TTopazObject.SIZE_OF_ROUNDED;
+    GC_NORMAL_LIMIT = GC_GLOBAL_LIMIT div 1024;
   private
     FGlobalCollector, FParent: TTopazContextGarbageCollector;
     FLimit: SizeInt;
@@ -1029,6 +1029,7 @@ type
     FCurrent, FPrevious: TTopazSourceToken;
     FInterpreter: TTopazInterpreter;
     FLexer: TTopazSourceLexer;
+    FHasError: Boolean;
 
     procedure Next;
     procedure Skip;
@@ -1081,6 +1082,7 @@ type
 
     property Current: TTopazSourceToken read FCurrent;
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
+    property HasError: Boolean read FHasError;
   end;
 
   TTopazResolverMap = specialize TTopazMap<TTopazSourceString, Boolean>;
@@ -1239,6 +1241,7 @@ type
     function IsAsyncCalled: Boolean; inline;
     function AsyncContext(const AThread: TThread): TTopazContext;
     function AsyncData(const AThread: TThread): TTopazAsyncCallData;
+    function AsyncFuncExit(const AThread: TThread): TTopazObject;
 
     procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = true);
     procedure ReportHintDirective(const AKind: TTopazHintDirectiveKind;
@@ -7261,7 +7264,7 @@ begin
   Result := TTopazStatements.Create;
 
   while not (FCurrent.Kind in [stkEOF, stkEnd]) do begin
-    ds := StmtDeclaration();
+    ds := StmtDeclaration(true);
     if Assigned(ds) then Result.Add(ds);
   end;
 
@@ -7284,6 +7287,7 @@ begin
         Next;
         s := StmtBlock();
         Result := TTopazBlockStatement.Create(s);
+        if ASemicolon then Expect(stkSemicolon);
       end;
       stkVar: begin
         Next;
@@ -7342,7 +7346,9 @@ begin
       if Assigned(Result) then Result.Free;
       Result := nil;
 
-      Skip;
+      FHasError := true;
+      FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
+      //Skip;
     end;
   end;
 end;
@@ -7938,6 +7944,7 @@ begin
   inherited Create;
 
   FLexer := TTopazSourceLexer.Create;
+  FHasError := false;
 end;
 
 destructor TTopazParser.Destroy;
@@ -7958,7 +7965,7 @@ begin
   Next;
 
   while not Check(stkEOF) do begin
-    s := StmtDeclaration;
+    s := StmtDeclaration(true);
 
     if Assigned(s) then
       AStatements.Add(s)
@@ -8374,10 +8381,9 @@ begin
 
   SetActiveAsyncContext({ctx.Clone}TTopazContext.Create(ctx), AThread, false);
   try
-    //AsyncContext(AThread).FParent := ctx;
     for i := 0 to s.Statements.Size-1 do begin
       Execute(s.Statements[i], AThread);
-      if Assigned(AsyncData(AThread).FuncExit) then break;
+      if Assigned(AsyncFuncExit(AThread)) then break;
     end;
   finally
     SetActiveAsyncContext(ctx, AThread, true);
@@ -8508,7 +8514,7 @@ begin
         raise Exception.Create(edef.Message);
     end;
 
-    if Assigned(AsyncData(AThread).FuncExit) then break;
+    if Assigned(AsyncFuncExit(AThread)) then break;
   end;
 end;
 
@@ -8742,9 +8748,10 @@ begin
 
   eargs := c.Arguments as TTopazPackExpression;
   SetLength(refs, eargs.Elements.Count);
+  SetLength(args, Length(refs));
   for i := 0 to eargs.Elements.Count-1 do begin
     obj := Execute(eargs.Elements[i]);
-    TTopazObjectArrayHelper.PushBack(args, obj);
+    args[i] := obj;
     refs[i] := obj.IsVar;
   end;
 
@@ -8948,6 +8955,7 @@ begin
     try
       p.Interpreter := Self;
       p.Parse(AFileName, ACode, stmts);
+      has_error := p.HasError;
 
       r := TTopazResolver.Create(p);
       try
@@ -8962,8 +8970,8 @@ begin
     on e: exception do begin
       has_error := true;
 
-      if e is ETopazSourceError then
-        ReportError(ETopazSourceError(e).ToString)
+      if e is ETopazException then
+        ReportError(ETopazException(e).ToString)
       else
         ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
     end;
@@ -9027,6 +9035,14 @@ begin
   end;
 end;
 
+function TTopazInterpreter.AsyncFuncExit(const AThread: TThread): TTopazObject;
+begin
+  if Assigned(AThread) then
+    Result := FAsyncStack[AThread].FuncExit
+  else
+    Result := FFuncExit;
+end;
+
 procedure TTopazInterpreter.ReportError(const AMsg: UnicodeString;
   const AToStdErr: Boolean);
 begin
@@ -9088,13 +9104,14 @@ procedure TTopazInterpreter.Write(const AObject: TTopazObject;
 var
   d: UnicodeString = '';
 begin
-  try
-    if not (not Assigned(AObject) and ALn) then begin
-      if not Assigned(AObject) then exit;
+  if not Assigned(AObject) then begin
+    if ALn then System.WriteLn(StdOut);
+    exit;
+  end;
 
-      d := AObject.AsString;
-      if Length(d) < 1 then exit;
-    end;
+  try
+    d := AObject.AsString;
+    if Length(d) = 0 then exit;
 
     FCS.Enter;
     try

@@ -1,17 +1,8 @@
-{var a, b = 10;
+var a=100000;
 
-while a do begin
-  System.Write('a(', a, ') '); 
+while a do //begin
+  //System.Write(''); 
   a := a - 1; 
-  break on true to exit;
-  while b do begin
-    System.Write('b(', b, ') '); 
-    b := b-1;
-  end;
-end; 
-}
+//end;
 
-var a = 6; const b = a;
-a := 9;
-
-system.writeline(a, ' ', b);
+//var a=10000;while a do begin  {System.Write(a, ' ');}   a := a - 1; end;System.WriteLine('x');  
