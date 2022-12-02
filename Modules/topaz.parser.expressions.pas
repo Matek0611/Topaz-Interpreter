@@ -429,6 +429,7 @@ begin
 
   FObjectPtr := APtr;
   FIdentifier := AID;
+  //if Assigned(FObjectPtr) then TTopazObject(FObjectPtr).IncSetRef;
 
   SetPos(FIdentifier.StartPos, FIdentifier.EndPos);
 end;

@@ -1,8 +1,9 @@
-var a=100000;
+var a=1000000;
 
-while a do //begin
-  //System.Write(''); 
+while a do begin
+  //System.WriteLine(a); 
   a := a - 1; 
-//end;
+end;
 
-//var a=10000;while a do begin  {System.Write(a, ' ');}   a := a - 1; end;System.WriteLine('x');  
+//var a=10000;while a do begin a := a - 1; end;System.WriteLine('x');
+//var a=10;while a do begin system.writeline('.'); a := a - 1; end;System.WriteLine('y');

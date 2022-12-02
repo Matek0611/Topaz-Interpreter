@@ -35,13 +35,6 @@ type
   TTopazTypeDefinition = class;
   TTopazInterpreter = class;
 
-  { ETopazKeyboardInterrupt }
-
-  ETopazKeyboardInterrupt = class(ETopazSourceError)
-  public
-    constructor Create;
-  end;
-
   { ETopazResolverError }
 
   ETopazResolverError = class(ETopazSourceError)
@@ -56,6 +49,13 @@ type
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
       const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
+  end;
+
+  { ETopazKeyboardInterrupt }
+
+  ETopazKeyboardInterrupt = class(ETopazRuntimeError)
+  public
+    constructor Create;
   end;
 
   { TTopazNativeArray }
@@ -1191,7 +1191,7 @@ type
     procedure LoadNativeElements;
     procedure AbortAsyncCalls;
     function CreateNilConditional: TTopazObject;
-    function IsNilConditional(const AObject: TTopazObject): Boolean;
+    function IsNilConditional(const AObject: TTopazObject): Boolean; inline;
 
     procedure SetActiveAsyncContext(const AContext: TTopazContext;
       const AThread: TThread; const AFreeCurrent: Boolean);
@@ -1423,15 +1423,6 @@ begin
     Result := AValue;
 end;
 
-{ ETopazKeyboardInterrupt }
-
-constructor ETopazKeyboardInterrupt.Create;
-begin
-  inherited Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_SIGNAL_CTRL, TOPAZ_SIGNAL_CTRL);
-
-  FName := 'CTRL Handler';
-end;
-
 { ETopazResolverError }
 
 constructor ETopazResolverError.Create(const AStart,
@@ -1451,6 +1442,15 @@ begin
   inherited Create(AStart, AEnd, AMsg, ACode);
 
   FName := 'Runtime Error';
+end;
+
+{ ETopazKeyboardInterrupt }
+
+constructor ETopazKeyboardInterrupt.Create;
+begin
+  inherited Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_SIGNAL_CTRL, TOPAZ_SIGNAL_CTRL);
+
+  FName := 'CTRL Handler';
 end;
 
 { TTopazNativeArray }
@@ -2693,7 +2693,7 @@ begin
     if Assigned(c) then
       AResult := c.Invoke(FInterpreter, [self, AObject], [false, false], [])
     else
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_BINARY_OPERATOR, [TopazLowerCase(AOperator), TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_BINARY_OPERATOR, [FTypeDef.Name, TopazLowerCase(AOperator), AObject.FTypeDef.Name]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
   end;
 end;
 
@@ -6598,13 +6598,16 @@ end;
 
 procedure TTopazContextGarbageCollector.UncollectObject(
   const AObject: TTopazObject);
+var
+  res: Boolean;
 begin
-  if not Assigned(AObject) or not FindOnly(AObject) then exit;
+  res := FindOnly(AObject);
+  if not Assigned(AObject) or not res then exit;
 
   if Assigned(FParent) then
     FParent.UncollectObject(AObject); // make sure that object will be removed everywhere
 
-  if Assigned(FGlobalCollector) and FindOnly(AObject) then
+  if Assigned(FGlobalCollector) and res then
     FGlobalCollector.EjectObject(AObject);
 
   EjectObject(AObject);
@@ -7541,6 +7544,7 @@ function TTopazParser.StmtWhile: TTopazStatement;
 var
   expr: TTopazExpression;
   body: TTopazStatement;
+  s: TTopazStatements;
 begin
   expr := ElmtExpression();
 
@@ -7548,6 +7552,13 @@ begin
   Expect(stkDo);
 
   body := StmtDeclaration();
+  if not Assigned(body) then
+    body := TTopazBlockStatement.Create(TTopazStatements.Create)
+  else if not (body is TTopazBlockStatement) then begin
+    s := TTopazStatements.Create;
+    s.Add(body);
+    body := TTopazBlockStatement.Create(s);
+  end;
 
   Result := TTopazWhileStatement.Create(expr, body);
 end;
@@ -8273,7 +8284,7 @@ begin
   if not Assigned(AThread) then begin
     if FContext = AContext then exit;
     ctx := FContext;
-    FContext := AContext
+    FContext := AContext;
   end else begin
     acd := FAsyncStack[AThread];
     if acd.Context = AContext then exit;
@@ -8311,17 +8322,12 @@ end;
 procedure TTopazInterpreter.CheckHints(AStmt: TTopazStatement;
   const AThread: TThread);
 var
-  n: UnicodeString = '';
   d: TTopazHintDirectiveKind;
 begin
   if not Assigned(AStmt) then exit;
 
-  if AStmt is TTopazExpressionStatement then
-    n := 'EXPRESSION'
-  else ; //...
-
   for d in AStmt.HintDirectivesKinds do
-    AddHintToQueue(d, n, AStmt.HintDirectives[d], AThread);
+    AddHintToQueue(d, AStmt.AsString, AStmt.HintDirectives[d], AThread);
 end;
 
 procedure TTopazInterpreter.CheckHints(AVarConst: TTopazVariable;
@@ -8385,6 +8391,7 @@ begin
       Execute(s.Statements[i], AThread);
       if Assigned(AsyncFuncExit(AThread)) then break;
     end;
+    //AsyncContext(AThread).Collector.Clear;
   finally
     SetActiveAsyncContext(ctx, AThread, true);
   end;
@@ -8498,24 +8505,32 @@ procedure TTopazInterpreter.VisitStmtWhile(AStmt: TTopazStatement;
 var
   w: TTopazWhileStatement absolute AStmt;
   obj: TTopazObject;
+  isc: Boolean = false;
 begin
-  while true do begin
-    obj := Execute(w.Condition, AThread);
-    if not Assigned(obj) or not obj.AsBoolean then break;
-
+  obj := Execute(w.Condition, AThread);
+  while Assigned(obj) and obj.AsBoolean do begin
     try
       Execute(w.Body);
     except
       on ETopazBreakControl do break;
-      on ETopazContinueControl do continue;
-      on etpz: ETopazSourceError do
-        raise ETopazSourceError.Create(etpz.StartPos, etpz.EndPos, etpz.Message, etpz.Code);
-      on edef: Exception do
-        raise Exception.Create(edef.Message);
+      on ETopazContinueControl do isc := true;
+      on ETopazRuntimeError do raise;
+      on ETopazSourceError do raise;
+      on ETopazException do raise;
+      on Exception do raise;
+    end;
+
+    obj := Execute(w.Condition, AThread);
+
+    if isc then begin
+      isc := false;
+      continue;
     end;
 
     if Assigned(AsyncFuncExit(AThread)) then break;
   end;
+
+  AsyncContext(AThread).Collector.Clear;
 end;
 
 procedure TTopazInterpreter.VisitStmtBreak(AStmt: TTopazStatement;
@@ -8774,16 +8789,18 @@ var
   obj, xobj: TTopazObject;
   prop: TTopazProperty;
   v: TTopazVariable;
+  ctx: TTopazContext;
 begin
   Result := nil;
 
   if IsBuiltInType(a.Identifier.Term) then
     raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INBUILT_ILLEGAL_MODIFY, [a.Identifier.Term]), TOPAZ_RUNTIME_INBUILT_ILLEGAL_MODIFY);
 
-  v := AsyncContext(AThread).FindVariable(a.Identifier.Term, a.Depth);
+  ctx := AsyncContext(AThread);
+  v := ctx.FindVariable(a.Identifier.Term, a.Depth);
 
   if not Assigned(v) then begin
-    prop := AsyncContext(AThread).FindProperty(a.Identifier.Term, a.Depth);
+    prop := ctx.FindProperty(a.Identifier.Term, a.Depth);
 
     if Assigned(prop) then begin
       if Assigned(prop.Setter) and (prop.ParamsCount < 1) then begin
@@ -8794,7 +8811,7 @@ begin
         Result := prop.Getter.Invoke(self, [], [], []);
 
         if not Result.IsConnected then
-          AsyncContext(AThread).Collector.CollectObject(Result);
+          ctx.Collector.CollectObject(Result);
       end else raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS);
     end else raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_VAR_NOT_FOUND, [a.Identifier.Term]), TOPAZ_RUNTIME_VAR_NOT_FOUND);
   end else begin // var
@@ -8809,7 +8826,7 @@ begin
             obj.Free;
             raise Exception.Create('');
           end;
-          AsyncContext(AThread).Collector.CollectObject(obj);
+          ctx.Collector.CollectObject(obj);
         except
           raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
         end;
@@ -8820,15 +8837,15 @@ begin
 
       v.Value.DecSetRef;
 
-      if v.Value.RefCount > 1 then begin
-        if not v.Value.IsConnected then // musi być to zagnieżdżone
-          AsyncContext(AThread).Collector.CollectObject(v.Value);
-      end else AsyncContext(AThread).Collector.UncollectObject(v.Value);
+      if (v.Value.RefCount > 1) and not v.Value.IsConnected then
+        ctx.Collector.CollectObject(v.Value)
+      else
+        ctx.Collector.UncollectObject(v.Value);
 
       v.Value.DecRef;
 
       obj.IncSetRef;
-      AsyncContext(AThread).Collector.UncollectObject(obj); // w razie czego
+      ctx.Collector.UncollectObject(obj); // w razie czego
       v.Value := obj;
       Result := obj;
     end;

@@ -1,5 +1,5 @@
-a = 10000
+a = 10000000
 
 while a:
-    print(a, ' ', end='')
+    #print(a, ' ', end='')
     a = a - 1

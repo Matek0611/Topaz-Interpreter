@@ -133,6 +133,7 @@ begin
 
   StopOnException := false;
   WelcomeShown := false;
+
   Interpreter := TTopazInterpreter.Create;
 end;
 
