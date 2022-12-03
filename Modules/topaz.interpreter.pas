@@ -374,6 +374,44 @@ type
 
   TTopazObjectMap = class(specialize TTopazClassMap<TTopazSourceString, TTopazObject>);
 
+  TTopazVariable = class;
+  TTopazCallables = class;
+  TTopazProperty = class;
+
+  TTopazObjectElementKind = (oeVar, oeConst, oeType, oeFunctions, oeProperty);
+
+  { TTopazObjectElement }
+
+  TTopazObjectElement = class(TObject)
+  private
+    FElementKind: TTopazObjectElementKind;
+    FCallables: TTopazCallables;
+  public
+    constructor Create(const AKind: TTopazObjectElementKind);
+    destructor Destroy; override;
+
+    function AsVariable: TTopazVariable; inline;
+    function AsConstant: TTopazVariable; inline;
+    function AsType: TTopazTypeDefinition; inline;
+    function AsFunctions: TTopazCallables; inline;
+    function AsProperty: TTopazProperty; inline;
+
+    function IsVariable: Boolean; inline;
+    function IsConstant: Boolean; inline;
+    function IsType: Boolean; inline;
+    function IsFunctions: Boolean; inline;
+    function IsProperty: Boolean; inline;
+
+    property ElementKind: TTopazObjectElementKind read FElementKind;
+  end;
+
+  { TTopazObjectElements }
+
+  TTopazObjectElements = class(specialize TTopazClassMap<TTopazSourceString, TTopazObjectElement>)
+  protected
+    procedure CloneProc(const ANode: TTopazMapNodeFor; out AValue: TTopazObjectElement);
+  end;
+
   { TTopazNativeRange }
 
   TTopazNativeRange = packed record
@@ -418,7 +456,7 @@ type
 
   { TTopazTypeDefinition }
 
-  TTopazTypeDefinition = class
+  TTopazTypeDefinition = class(TTopazObjectElement)
   private
     FName: TTopazSourceString;
     FPartClass: TTopazClass;
@@ -568,11 +606,11 @@ type
     property Binded: Boolean read FBinded;
   end;
 
-  TTopazCallables = specialize TTopazObjectList<TTopazCallable>;
+  TTopazCallables = class(specialize TTopazObjectList<TTopazCallable>);
 
   { TTopazProperty }
 
-  TTopazProperty = class
+  TTopazProperty = class(TTopazObjectElement)
   public
     Name: TTopazSourceString;
     Kind: TTopazClass;
@@ -598,7 +636,7 @@ type
 
   { TTopazVariable }
 
-  TTopazVariable = class
+  TTopazVariable = class(TTopazObjectElement)
   private
     FName: TTopazSourceString;
     FIsConst: Boolean;
@@ -842,12 +880,8 @@ type
   TTopazContext = class
   private
     FCollector: TTopazContextGarbageCollector;
-    FConsts: TTopazVariableMap;
-    FFunctions: TTopazFunctionListMap;
     FParent: TTopazContext;
-    FProperties: TTopazProperties;
-    FTypes: TTopazTypeDefinitions;
-    FVariables: TTopazVariableMap;
+    FElements: TTopazObjectElements;
   public
     constructor Create(const AParent: TTopazContext = nil);
     destructor Destroy; override;
@@ -857,6 +891,7 @@ type
     procedure Clear;
     procedure Assign(const AContext: TTopazContext);
     procedure EjectExistingElements(const AContext: TTopazContext);
+    function IsGlobal: Boolean; inline;
 
     function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
     function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
@@ -864,12 +899,7 @@ type
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
     function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazProperty;
 
-    property Variables: TTopazVariableMap read FVariables;
-    property Consts: TTopazVariableMap read FConsts;
-    property Types: TTopazTypeDefinitions read FTypes;
-    property Functions: TTopazFunctionListMap read FFunctions;
-    property Properties: TTopazProperties read FProperties;
-    property Parent: TTopazContext read FParent;
+    property Elements: TTopazObjectElements read FElements;
     property Collector: TTopazContextGarbageCollector read FCollector;
   end;
 
@@ -1095,6 +1125,7 @@ type
     FParser: TTopazParser;
     FScopes: TTopazResolverList;
     FLoops: SizeInt;
+    FContext: TTopazContext;
   protected
     procedure StartScope; inline;
     procedure EndScope; inline;
@@ -1265,7 +1296,7 @@ type
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazCallables;
     function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazProperty;
 
-    procedure RemoveVarConst(const AName: TTopazSourceString; const AThread: TThread = nil);
+    procedure RemoveVarConst(const AName: TTopazSourceString; const AThread: TThread = nil); inline;
 
     class procedure CheckKeyboardInterrupt;
     class procedure RaiseKeyboardInterrupt;
@@ -5285,6 +5316,85 @@ begin
   end;
 end;
 
+{ TTopazObjectElement }
+
+constructor TTopazObjectElement.Create(const AKind: TTopazObjectElementKind
+  );
+begin
+  inherited Create;
+
+  FElementKind := AKind;
+
+  if FElementKind = oeFunctions then
+    FCallables := TTopazCallables.Create;
+end;
+
+destructor TTopazObjectElement.Destroy;
+begin
+  if FElementKind = oeFunctions then
+    FCallables.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazObjectElement.AsVariable: TTopazVariable;
+begin
+  Result := self as TTopazVariable;
+end;
+
+function TTopazObjectElement.AsConstant: TTopazVariable;
+begin
+  Result := self as TTopazVariable;
+end;
+
+function TTopazObjectElement.AsType: TTopazTypeDefinition;
+begin
+  Result := self as TTopazTypeDefinition;
+end;
+
+function TTopazObjectElement.AsFunctions: TTopazCallables;
+begin
+  Result := FCallables;
+end;
+
+function TTopazObjectElement.AsProperty: TTopazProperty;
+begin
+  Result := self as TTopazProperty;
+end;
+
+function TTopazObjectElement.IsVariable: Boolean;
+begin
+  Result := FElementKind = oeVar;
+end;
+
+function TTopazObjectElement.IsConstant: Boolean;
+begin
+  Result := FElementKind = oeConst;
+end;
+
+function TTopazObjectElement.IsType: Boolean;
+begin
+  Result := FElementKind = oeType;
+end;
+
+function TTopazObjectElement.IsFunctions: Boolean;
+begin
+  Result := FElementKind = oeFunctions;
+end;
+
+function TTopazObjectElement.IsProperty: Boolean;
+begin
+  Result := FElementKind = oeProperty;
+end;
+
+{ TTopazObjectElements }
+
+procedure TTopazObjectElements.CloneProc(const ANode: TTopazMapNodeFor; out
+  AValue: TTopazObjectElement);
+begin
+
+end;
+
 { TTopazNativeRange }
 
 constructor TTopazNativeRange.Create(const AIL, AIH: Int64);
@@ -5435,7 +5545,7 @@ end;
 constructor TTopazTypeDefinition.CreateAlias(const AName: TTopazSourceString;
   const ATypeDef: TTopazTypeDefinition; const ATemp: Boolean);
 begin
-  inherited Create;
+  inherited Create(oeType);
 
   FName := AName;
   FKind := dkAlias;
@@ -5447,7 +5557,7 @@ end;
 constructor TTopazTypeDefinition.CreateClass(const AName: TTopazSourceString;
   const AClass: TTopazClass; const ATemp: Boolean);
 begin
-  inherited Create;
+  inherited Create(oeType);
 
   FName := AName;
   FKind := dkClass;
@@ -5459,7 +5569,7 @@ end;
 constructor TTopazTypeDefinition.CreatePointer(const AName: TTopazSourceString;
   const APointer: TTopazTypeDefinition; const ATemp: Boolean);
 begin
-  inherited Create;
+  inherited Create(oeType);
 
   FName := AName;
   FKind := dkPointer;
@@ -5471,7 +5581,7 @@ end;
 constructor TTopazTypeDefinition.CreateBasic(const AName: TTopazSourceString;
   const ABasic: TTopazObjectKind; const ATemp: Boolean);
 begin
-  inherited Create;
+  inherited Create(oeType);
 
   FName := AName;
   FKind := dkBasic;
@@ -5483,7 +5593,7 @@ end;
 constructor TTopazTypeDefinition.CreateArray(const AName: TTopazSourceString;
   const AArrayType: TTopazTypeDefinition; const ATemp: Boolean);
 begin
-  inherited Create;
+  inherited Create(oeType);
 
   FName := AName;
   FKind := dkArray;
@@ -5496,7 +5606,7 @@ constructor TTopazTypeDefinition.CreateMetaClass(
   const AName: TTopazSourceString; const AClassType: TTopazClass;
   const ATemp: Boolean);
 begin
-  inherited Create;
+  inherited Create(oeType);
 
   FName := AName;
   FKind := dkMetaClass;
@@ -5508,7 +5618,7 @@ end;
 constructor TTopazTypeDefinition.CreateRange(const AName: TTopazSourceString;
   const ARange: TTopazNativeRange; const ATemp: Boolean);
 begin
-  inherited Create;
+  inherited Create(oeType);
 
   FName := AName;
   FKind := dkRange;
@@ -5520,7 +5630,7 @@ end;
 constructor TTopazTypeDefinition.CreateEnum(const AName: TTopazSourceString;
   const AEnum: TTopazNativeEnum; const ATemp: Boolean);
 begin
-  inherited Create;
+  inherited Create(oeType);
 
   FName := AName;
   FKind := dkEnum;
@@ -5601,7 +5711,7 @@ end;
 
 function TTopazTypeDefinition.Clone: TTopazTypeDefinition;
 begin
-  Result := TTopazTypeDefinition.Create;
+  Result := TTopazTypeDefinition.Create(oeType);
   Result.FTemporary := true;
   Result.FKind := FKind;
   Result.FName := FName;
@@ -5872,7 +5982,7 @@ constructor TTopazProperty.Create(const AName: TTopazSourceString;
   const AKind: TTopazClass; const AGetter, ASetter: TTopazCallable;
   const ADef: Boolean; const AParamsCount: SizeInt);
 begin
-  inherited Create;
+  inherited Create(oeProperty);
 
   Name := AName;
   Kind := AKind;
@@ -5925,7 +6035,10 @@ constructor TTopazVariable.Create(const AName: TTopazSourceString;
   const AValue: TTopazObject; const AConst: Boolean;
   const AVisibility: TTopazVisibilityLevel);
 begin
-  inherited Create;
+  if AConst then
+    inherited Create(oeConst)
+  else
+    inherited Create(oeVar);
 
   FName := AName;
   FValue := AValue;
@@ -6621,11 +6734,7 @@ var
 begin
   inherited Create;
 
-  FVariables := TTopazVariableMap.Create;
-  FConsts := TTopazVariableMap.Create;
-  FTypes := TTopazTypeDefinitions.Create;
-  FFunctions := TTopazFunctionListMap.Create;
-  FProperties := TTopazProperties.Create;
+  FElements := TTopazObjectElements.Create;
 
   if Assigned(AParent) then gc := AParent.FCollector;
   FCollector := TTopazContextGarbageCollector.Create(gc);
@@ -6635,11 +6744,7 @@ end;
 
 destructor TTopazContext.Destroy;
 begin
-  FProperties.Free;
-  FVariables.Free;
-  FConsts.Free;
-  FTypes.Free;
-  FFunctions.Free;
+  FElements.Free;
   FCollector.Free;
 
   inherited Destroy;
@@ -6663,80 +6768,76 @@ begin
   Result := TTopazContext.Create(FParent);
   Result.FParent := self;
 
-  Result.FConsts.CloneFrom(FConsts, @FConsts.CloneProc);
-  Result.FVariables.CloneFrom(FVariables, @FVariables.CloneProc);
-  Result.FFunctions.CloneFrom(FFunctions, nil);  // TODO: nil -> CloneProc
-  Result.FTypes.CloneFrom(FTypes, nil);
-  Result.FProperties.CloneFrom(FProperties, nil);
+  Result.FElements.CloneFrom(FElements, @FElements.CloneProc);
+  //Result.FConsts.CloneFrom(FConsts, @FConsts.CloneProc);
+  //Result.FVariables.CloneFrom(FVariables, @FVariables.CloneProc);
+  //Result.FFunctions.CloneFrom(FFunctions, nil);  // TODO: nil -> CloneProc
+  //Result.FTypes.CloneFrom(FTypes, nil);
+  //Result.FProperties.CloneFrom(FProperties, nil);
   //Result.FCollector.CloneFrom(FCollector, nil); // niepotrzebne
 end;
 
 procedure TTopazContext.Clear;
 begin
-  FConsts.Clear;
-  FVariables.Clear;
-  FFunctions.Clear;
-  FTypes.Clear;
-  FProperties.Clear;
+  FElements.Clear;
   FCollector.Clear;
 end;
 
 procedure TTopazContext.Assign(const AContext: TTopazContext);
 begin
-  FConsts.Assign(AContext.FConsts);
-  FVariables.Assign(AContext.FVariables);
-  FFunctions.Assign(AContext.FFunctions);
-  FTypes.Assign(AContext.FTypes);
-  FProperties.Assign(AContext.FProperties);
-  //FCollector.Assign(AContext.FCollector); // niepotrzebne
+  FElements.Assign(AContext.FElements);
 end;
 
 procedure TTopazContext.EjectExistingElements(const AContext: TTopazContext);
 begin
-  FConsts.RemoveRepeatingElements(AContext.FConsts, false);
-  FVariables.RemoveRepeatingElements(AContext.FVariables, false);
-  FFunctions.RemoveRepeatingElements(AContext.FFunctions, false);
-  FTypes.RemoveRepeatingElements(AContext.FTypes, false);
-  FProperties.RemoveRepeatingElements(AContext.FProperties, false);
+  FElements.RemoveRepeatingElements(AContext.FElements, false);
   FCollector.RemoveRepeatingElements(AContext.FCollector, false);
+end;
+
+function TTopazContext.IsGlobal: Boolean;
+begin
+  Result := FCollector.FLimit = TTopazContextGarbageCollector.GC_GLOBAL_LIMIT;
 end;
 
 function TTopazContext.FindVariable(const AName: TTopazSourceString;
   const ADepth: SizeInt): TTopazVariable;
 var
   ctx: TTopazContext;
+  e: TTopazObjectElement;
 begin
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
   end else ctx := self;
 
-  if not FVariables.FindOnly(TopazUpperCase(AName), Result) then begin
+  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsVariable then begin
     if not Assigned(FParent) then Result := nil
     else Result := FParent.FindVariable(AName, -1);
-  end;
+  end else Result := e.AsVariable;
 end;
 
 function TTopazContext.FindConstant(const AName: TTopazSourceString;
   const ADepth: SizeInt): TTopazVariable;
 var
   ctx: TTopazContext;
+  e: TTopazObjectElement;
 begin
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
   end else ctx := self;
 
-  if not FConsts.FindOnly(TopazUpperCase(AName), Result) then begin
+  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsConstant then begin
     if not Assigned(FParent) then Result := nil
     else Result := FParent.FindConstant(AName, -1);
-  end;
+  end else Result := e.AsConstant;
 end;
 
 function TTopazContext.FindType(const AName: TTopazSourceString;
   const ADepth: SizeInt): TTopazTypeDefinition;
 var
   ctx: TTopazContext;
+  e: TTopazObjectElement;
 begin
   Result := nil;
   if TTopazTypeDefinitions.Defaults.FindOnly(TopazUpperCase(AName), Result) then exit;
@@ -6746,42 +6847,44 @@ begin
     if not Assigned(ctx) then ctx := self;
   end else ctx := self;
 
-  if not FTypes.FindOnly(TopazUpperCase(AName), Result) then begin
+  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsType then begin
     if not Assigned(FParent) then Result := nil
     else Result := FParent.FindType(AName, -1);
-  end;
+  end else Result := e.AsType;
 end;
 
 function TTopazContext.FindFunction(const AName: TTopazSourceString;
   const ADepth: SizeInt): TTopazCallables;
 var
   ctx: TTopazContext;
+  e: TTopazObjectElement;
 begin
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
   end else ctx := self;
 
-  if not FFunctions.FindOnly(TopazUpperCase(AName), Result) then begin
+  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsFunctions then begin
     if not Assigned(FParent) then Result := nil
     else Result := FParent.FindFunction(AName, -1);
-  end;
+  end else Result := e.AsFunctions;
 end;
 
 function TTopazContext.FindProperty(const AName: TTopazSourceString;
   const ADepth: SizeInt): TTopazProperty;
 var
   ctx: TTopazContext;
+  e: TTopazObjectElement;
 begin
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
   end else ctx := self;
 
-  if not FProperties.FindOnly(TopazUpperCase(AName), Result) then begin
+  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsProperty then begin
     if not Assigned(FParent) then Result := nil
     else Result := FParent.FindProperty(AName, -1);
-  end;
+  end else Result := e.AsProperty;
 end;
 
 { TTopazFunction }
@@ -6902,7 +7005,7 @@ begin
   if not (self is TTopazFunction) then exit(self);
 
   ctx := TTopazContext.Create(FContext);
-  ctx.FConsts['SELF'] := TTopazVariable.Create('SELF', AInstance.FInterpreter.CreateObject(TTopazObject.Create(AInstance, false)), true);
+  ctx.FElements['SELF'] := TTopazVariable.Create('SELF', AInstance.FInterpreter.CreateObject(TTopazObject.Create(AInstance, false)), true);
   Result := Clone;
   TTopazFunction(Result).FContext := ctx;
 
@@ -8032,6 +8135,7 @@ begin
   FParser := AParser;
   FScopes := TTopazResolverList.Create;
   FLoops := 0;
+  FContext := AParser.Interpreter.FGlobalContext;
 end;
 
 destructor TTopazResolver.Destroy;
@@ -8043,6 +8147,8 @@ end;
 
 procedure TTopazResolver.Visit(AStmt: TTopazStatement;
   const AKind: TTopazStatementKind; const AThread: TThread);
+var
+  ctx: TTopazContext;
 begin
   if not Assigned(AStmt) then exit;
 
@@ -8051,7 +8157,11 @@ begin
       Resolve(TTopazExpressionStatement(AStmt).Expression, AThread);
     skBlock: begin
       StartScope;
+      TTopazBlockStatement(AStmt).Context := TTopazContext.Create(FContext);
+      ctx := FContext;
+      FContext := TTopazBlockStatement(AStmt).Context as TTopazContext;
       Resolve(TTopazBlockStatement(AStmt).Statements, AThread);
+      FContext := ctx;
       EndScope;
     end;
     skVarConstDecl: begin
@@ -8385,15 +8495,15 @@ var
 begin
   ctx := AsyncContext(AThread);
 
-  SetActiveAsyncContext({ctx.Clone}TTopazContext.Create(ctx), AThread, false);
+  SetActiveAsyncContext(s.Context as TTopazContext, AThread, false);
   try
     for i := 0 to s.Statements.Size-1 do begin
       Execute(s.Statements[i], AThread);
       if Assigned(AsyncFuncExit(AThread)) then break;
     end;
-    //AsyncContext(AThread).Collector.Clear;
+    AsyncContext(AThread).Collector.Clear;
   finally
-    SetActiveAsyncContext(ctx, AThread, true);
+    SetActiveAsyncContext(ctx, AThread, false);
   end;
 end;
 
@@ -8468,11 +8578,7 @@ begin
   nvar.HintDirectivesKinds := decl.HintDirectivesKinds;
 
   RemoveVarConst(n, th); // uniqueness
-
-  if decl.IsConst then
-    AsyncContext(th).Consts[n] := nvar
-  else
-    AsyncContext(th).Variables[n] := nvar;
+  AsyncContext(th).Elements[n] := nvar;
 end;
 
 procedure TTopazInterpreter.VisitStmtPack(AStmt: TTopazStatement;
@@ -8933,7 +9039,7 @@ begin
   FContext := TTopazContext.Create(FNativeContext);
   FGlobalContext := FContext;
   FGlobalContext.Collector.SetLimit(TTopazContextGarbageCollector.GC_GLOBAL_LIMIT);
-  FGlobalContext.Consts['SELF'] := TTopazVariable.Create('SELF', CreateObject(TTopazObject.Create(UnicodeString('MAIN'))), true);
+  FGlobalContext.Elements['SELF'] := TTopazVariable.Create('SELF', CreateObject(TTopazObject.Create(UnicodeString('MAIN'))), true);
 
   LoadNativeElements;
 end;
@@ -9296,13 +9402,8 @@ end;
 
 procedure TTopazInterpreter.RemoveVarConst(const AName: TTopazSourceString;
   const AThread: TThread);
-var
-  n: TTopazSourceString;
 begin
-  n := TopazUpperCase(AName);
-
-  AsyncContext(AThread).Consts.Remove(n);
-  AsyncContext(AThread).Variables.Remove(n);
+  AsyncContext(AThread).Elements.Remove(TopazUpperCase(AName));
 end;
 
 class procedure TTopazInterpreter.CheckKeyboardInterrupt;
@@ -9321,27 +9422,27 @@ end;
 procedure TTopazInterpreter.AddNativeVariable(const AName: TTopazSourceString;
   const AVariable: TTopazVariable);
 begin
-  FNativeContext.Variables[AName] := AVariable;
+  FNativeContext.Elements[AName] := AVariable;
   AVariable.Value.IncSetRef;
 end;
 
 procedure TTopazInterpreter.AddNativeConstant(const AName: TTopazSourceString;
   const AConstant: TTopazVariable);
 begin
-  FNativeContext.Consts[AName] := AConstant;
+  FNativeContext.Elements[AName] := AConstant;
   AConstant.Value.IncSetRef;
 end;
 
 procedure TTopazInterpreter.AddNativeFunction(const AName: TTopazSourceString;
   const AFunction: TTopazFunction);
 begin
-  FNativeContext.Functions[AName].Add(AFunction);
+  FNativeContext.Elements[AName].AsFunctions.Add(AFunction);
 end;
 
 procedure TTopazInterpreter.AddNativeType(const AName: TTopazSourceString;
   const ADefinition: TTopazTypeDefinition);
 begin
-  FNativeContext.Types[AName] := ADefinition;
+  FNativeContext.Elements[AName] := ADefinition;
 end;
 
 type

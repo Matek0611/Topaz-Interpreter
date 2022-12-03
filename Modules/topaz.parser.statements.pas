@@ -207,6 +207,8 @@ type
   { TTopazBlockStatement }
 
   TTopazBlockStatement = class(TTopazStatement)
+  private
+    FContext: TObject;
   protected
     FStmts: TTopazStatements;
   public
@@ -216,6 +218,7 @@ type
     function AsString: TTopazSourceString; override;
 
     property Statements: TTopazStatements read FStmts write FStmts;
+    property Context: TObject read FContext write FContext;
   end;
 
   { TTopazPackStatement }
@@ -302,6 +305,8 @@ type
   ETopazContinueControl = class(ETopazException);
 
 implementation
+
+uses Topaz.Interpreter;
 
 { TTopazErrorStatement }
 
@@ -696,6 +701,7 @@ begin
   FKind := skBlock;
 
   FStmts := AStmts;
+  FContext := nil;
 
   if not Assigned(AStmts) or AStmts.Empty then
     SetPos(Default(TTopazSourcePosition), Default(TTopazSourcePosition))
@@ -706,6 +712,7 @@ end;
 destructor TTopazBlockStatement.Destroy;
 begin
   if Assigned(FStmts) then FStmts.Free;
+  if Assigned(FContext) and not TTopazContext(FContext).IsGlobal then FContext.Free;
 
   inherited Destroy;
 end;

@@ -64,7 +64,7 @@ var
   i: SizeInt;
 begin
   IsConsole := true;
-  UserInput := Interpreter.NativeContext.Consts['SYSTEM'].Value.Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
+  UserInput := Interpreter.NativeContext.Elements['SYSTEM'].AsConstant.Value.Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
 
   if FileExists(UserInput) then begin // normal mode
     with TStringList.Create do try
