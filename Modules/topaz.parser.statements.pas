@@ -281,14 +281,26 @@ type
     property Condition: TTopazExpression read FCondition;
   end;
 
+  TTopazBreakExitType = (betDefault, betAll, betParam);
+
   { TTopazBreakStatement }
 
   TTopazBreakStatement = class(TTopazLoopControlStatement)
+  private
+    FExitParam: TTopazExpression;
+    FExitType: TTopazBreakExitType;
+    FLoopDepth: SizeInt;
   public
     constructor Create(const AToken: TTopazSourceToken;
-      const ACondition: TTopazExpression);
+      const ACondition, AExitParam: TTopazExpression;
+      const AExitType: TTopazBreakExitType);
+    destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+
+    property ExitParam: TTopazExpression read FExitParam;
+    property ExitType: TTopazBreakExitType read FExitType;
+    property LoopDepth: SizeInt read FLoopDepth write FLoopDepth;
   end;
 
   { TTopazContinueStatement }
@@ -303,6 +315,17 @@ type
 
   ETopazBreakControl = class(ETopazException);
   ETopazContinueControl = class(ETopazException);
+
+  { ETopazBreakWithParamControl }
+
+  ETopazBreakWithParamControl = class(ETopazException)
+  private
+    FLoopsLeft: SizeInt;
+  public
+    constructor Create(const AMsg: string; const ALoopsLeft: SizeInt);
+
+    property LoopsLeft: SizeInt read FLoopsLeft;
+  end;
 
 implementation
 
@@ -844,11 +867,23 @@ end;
 { TTopazBreakStatement }
 
 constructor TTopazBreakStatement.Create(const AToken: TTopazSourceToken;
-  const ACondition: TTopazExpression);
+  const ACondition, AExitParam: TTopazExpression;
+  const AExitType: TTopazBreakExitType);
 begin
   inherited Create(AToken, ACondition);
 
   FKind := skBreak;
+
+  FExitParam := AExitParam;
+  FLoopDepth := 0;
+  FExitType := AExitType;
+end;
+
+destructor TTopazBreakStatement.Destroy;
+begin
+  if Assigned(FExitParam) then FExitParam.Free;
+
+  inherited Destroy;
 end;
 
 function TTopazBreakStatement.AsString: TTopazSourceString;
@@ -869,6 +904,16 @@ end;
 function TTopazContinueStatement.AsString: TTopazSourceString;
 begin
   Result := '<loop continue>';
+end;
+
+{ ETopazBreakWithParamControl }
+
+constructor ETopazBreakWithParamControl.Create(const AMsg: string;
+  const ALoopsLeft: SizeInt);
+begin
+  inherited Create(AMsg);
+
+  FLoopsLeft := ALoopsLeft;
 end;
 
 end.

@@ -855,9 +855,8 @@ type
   { TTopazContextGarbageCollector } // for the unassigned values
 
   TTopazContextGarbageCollector = class(specialize TTopazMap<Pointer, TTopazObject>)
-  public const
-    GC_GLOBAL_LIMIT = MaxInt div TTopazObject.SIZE_OF_ROUNDED;
-    GC_NORMAL_LIMIT = GC_GLOBAL_LIMIT div 1024;
+  public class var
+    GC_GLOBAL_LIMIT, GC_NORMAL_LIMIT: SizeInt;
   private
     FGlobalCollector, FParent: TTopazContextGarbageCollector;
     FLimit: SizeInt;
@@ -1083,6 +1082,7 @@ type
     function StmtExit: TTopazStatement;
     function StmtUses: TTopazStatement;
     function StmtWith: TTopazStatement;
+    function StmtCase: TTopazStatement;
 
     function ElmtExpression(const AWithAsgn: Boolean = true; const ATypeDeclAsgn: Boolean = false): TTopazExpression;
     function ElmtExpressions(const AWithAsgn: Boolean = true; const ATokensStop: TTopazSourceTokenKinds = []): TTopazExpression;
@@ -5392,7 +5392,13 @@ end;
 procedure TTopazObjectElements.CloneProc(const ANode: TTopazMapNodeFor; out
   AValue: TTopazObjectElement);
 begin
-
+  case ANode.Pair.Value.ElementKind of
+    oeVar: AValue := ANode.Pair.Value.AsVariable.Clone;
+    oeConst: AValue := ANode.Pair.Value.AsConstant.Clone;
+    oeType: AValue := ANode.Pair.Value.AsType.Clone;
+    //oeFunctions: ANode.Pair.Value.AsFunctions.Clone;
+    //oeProperty: ANode.Pair.Value.AsProperty.Clone;
+  end;
 end;
 
 { TTopazNativeRange }
@@ -6672,6 +6678,7 @@ end;
 
 procedure TTopazContextGarbageCollector.FreeObject(var AValue: TTopazObject);
 begin
+  if not Assigned(AValue) then exit;
   if Assigned(FGlobalCollector) then begin
     if (AValue.RefCount > 1) and not FGlobalCollector.FindOnly(AValue) then
       FGlobalCollector.CollectObject(AValue);
@@ -7382,7 +7389,8 @@ function TTopazParser.StmtDeclaration(const ASemicolon: Boolean
 var
   s: TTopazStatements;
   tok: TTopazSourceToken;
-  expr: TTopazExpression;
+  expr, exitexpr: TTopazExpression;
+  bet: TTopazBreakExitType;
 begin
   Result := nil;
 
@@ -7415,27 +7423,63 @@ begin
         Next;
         Result := StmtWhile();
       end;
-      stkBreak, stkContinue: begin
+      stkContinue: begin
         tok := FCurrent;
         Next;
 
         if Check(stkSemicolon) then begin
           Expect(stkSemicolon);
-          if tok.Kind = stkBreak then
-            Result := TTopazBreakStatement.Create(tok, nil)
-          else
-            Result := TTopazContinueStatement.Create(tok, nil);
+          Result := TTopazContinueStatement.Create(tok, nil);
         end else begin
-          Check(stkOn);
           Expect(stkOn);
-          expr := ElmtExpression();
+          expr := ElmtExpression(false);
           if not Check(stkSemicolon) then expr.Free;
           Expect(stkSemicolon);
 
-          if tok.Kind = stkBreak then
-            Result := TTopazBreakStatement.Create(tok, expr)
-          else
-            Result := TTopazContinueStatement.Create(tok, expr);
+          Result := TTopazContinueStatement.Create(tok, expr);
+        end;
+      end;
+      stkBreak: begin
+        tok := FCurrent;
+        Next;
+
+        if Check(stkSemicolon) then begin
+          Expect(stkSemicolon);
+          Result := TTopazBreakStatement.Create(tok, nil, nil, betDefault)
+        end else begin
+          exitexpr := nil;
+          expr := nil;
+
+          if Check(stkSquareLeft) then begin
+            Expect(stkSquareLeft);
+
+            if Check(stkExit) then begin
+              Expect(stkExit);
+              bet := betAll;
+            end else begin
+              bet := betParam;
+              exitexpr := ElmtExpression(false);
+            end;
+
+            if not Check(stkSquareRight) and Assigned(exitexpr) then exitexpr.Free;
+            Expect(stkSquareRight);
+
+            if not Check(stkSemicolon) and Assigned(exitexpr) then exitexpr.Free;
+          end;
+
+          if Check(stkOn) then begin
+            Expect(stkOn);
+            expr := ElmtExpression(false);
+
+            if not Check(stkSemicolon) then begin
+              if Assigned(exitexpr) then expr.Free;
+              expr.Free;
+            end;
+          end;
+
+          Expect(stkSemicolon);
+
+          Result := TTopazBreakStatement.Create(tok, expr, exitexpr, bet);
         end;
       end;
 
@@ -7444,17 +7488,13 @@ begin
     end;
   except
     on e: Exception do begin
-      if e is ETopazSourceError then
-        FInterpreter.ReportError(ETopazSourceError(e).ToString)
-      else
-        FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
-
       if Assigned(Result) then Result.Free;
       Result := nil;
 
       FHasError := true;
       FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
-      //Skip;
+
+      raise;
     end;
   end;
 end;
@@ -7653,8 +7693,15 @@ begin
 
   if not Check(stkDo) then expr.Free;
   Expect(stkDo);
+  try
+    body := StmtDeclaration();
+  except
+    on Exception do begin
+      expr.Free;
+      raise;
+    end;
+  end;
 
-  body := StmtDeclaration();
   if not Assigned(body) then
     body := TTopazBlockStatement.Create(TTopazStatements.Create)
   else if not (body is TTopazBlockStatement) then begin
@@ -7677,6 +7724,11 @@ begin
 end;
 
 function TTopazParser.StmtWith: TTopazStatement;
+begin
+
+end;
+
+function TTopazParser.StmtCase: TTopazStatement;
 begin
 
 end;
@@ -7719,6 +7771,7 @@ function TTopazParser.ElmtExpressions(const AWithAsgn: Boolean;
 var
   p: array of TTopazExpression;
 begin
+  Result := nil;
   SetLength(p, 0);
 
   if not Match(ATokensStop, false) then
@@ -8079,12 +8132,21 @@ begin
   Next;
 
   while not Check(stkEOF) do begin
-    s := StmtDeclaration(true);
+    try
+      s := StmtDeclaration(true);
+    except
+      on e: Exception do begin
+        if e is ETopazSourceError then
+          FInterpreter.ReportError(ETopazSourceError(e).ToString)
+        else
+          FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
 
-    if Assigned(s) then
-      AStatements.Add(s)
-    else
-      break; // stop on exception
+        FHasError := true;
+        break;
+      end;
+    end;
+
+    if Assigned(s) then AStatements.Add(s) else break;
   end;
 end;
 
@@ -8186,6 +8248,13 @@ begin
     skBreak, skContinue: begin
       if FLoops <= 0 then
         raise ETopazResolverError.Create(AStmt.StartPos, AStmt.EndPos, UnicodeFormat(TOPAZ_RS_RESOLVER_OUTSIDE_LOOP, [IfThen(AStmt.Kind = skBreak, 'BREAK', 'CONTINUE')]), TOPAZ_RESOLVER_OUTSIDE_LOOP);
+
+      Resolve(TTopazLoopControlStatement(AStmt).Condition, AThread);
+
+      if AKind = skBreak then begin
+        TTopazBreakStatement(AStmt).LoopDepth := FLoops;
+        Resolve(TTopazBreakStatement(AStmt).ExitParam, AThread);
+      end;
     end;
 
   end;
@@ -8619,6 +8688,10 @@ begin
       Execute(w.Body);
     except
       on ETopazBreakControl do break;
+      on ebp: ETopazBreakWithParamControl do begin
+        if ebp.LoopsLeft < 2 then break;
+        raise ETopazBreakWithParamControl.Create(ebp.Message, ebp.LoopsLeft - 1);
+      end;
       on ETopazContinueControl do isc := true;
       on ETopazRuntimeError do raise;
       on ETopazSourceError do raise;
@@ -8644,11 +8717,30 @@ procedure TTopazInterpreter.VisitStmtBreak(AStmt: TTopazStatement;
 var
   b: TTopazBreakStatement absolute AStmt;
   obj: TTopazObject;
+  v: SizeInt;
 begin
-  obj := Execute(b.Condition, AThread);
-  if Assigned(obj) and not obj.AsBoolean then exit;
+  if Assigned(b.Condition) then begin
+    obj := Execute(b.Condition, AThread);
+    if Assigned(obj) and not obj.AsBoolean then exit;
+  end;
 
-  raise ETopazBreakControl.Create('BREAK');
+  case b.ExitType of
+    betDefault: raise ETopazBreakControl.Create('BREAK');
+    betAll: raise ETopazBreakWithParamControl.Create('BREAK ALL', b.LoopDepth);
+    betParam: begin
+      obj := Execute(b.ExitParam, AThread);
+
+      if not TTopazTypeDefinitions.Defaults['INT64'].IsStrictCompatibile(obj.TypeDefinition) then
+        raise ETopazRuntimeError.Create(b.StartPos, b.ExitParam.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_EXPECTED, ['INT64', obj.TypeDefinition.Name]), TOPAZ_SOURCE_EXPECTED);
+
+      v := obj.AsSignedInteger;
+
+      if (v < 1) or (v > b.LoopDepth) then
+        raise ETopazRuntimeError.Create(b.StartPos, b.ExitParam.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM, [v.ToString]), TOPAZ_RUNTIME_INVALID_BREAK_PARAM);
+
+      raise ETopazBreakWithParamControl.Create('BREAK WITH PARAM', v);
+    end;
+  end;
 end;
 
 procedure TTopazInterpreter.VisitStmtContinue(AStmt: TTopazStatement;
@@ -8657,8 +8749,10 @@ var
   c: TTopazContinueStatement absolute AStmt;
   obj: TTopazObject;
 begin
-  obj := Execute(c.Condition, AThread);
-  if Assigned(obj) and not obj.AsBoolean then exit;
+  if Assigned(c.Condition) then begin
+    obj := Execute(c.Condition, AThread);
+    if Assigned(obj) and not obj.AsBoolean then exit;
+  end;
 
   raise ETopazContinueControl.Create('CONTINUE');
 end;
@@ -8951,7 +9045,7 @@ begin
       v.Value.DecRef;
 
       obj.IncSetRef;
-      ctx.Collector.UncollectObject(obj); // w razie czego
+      ctx.Collector.UncollectObject(obj);
       v.Value := obj;
       Result := obj;
     end;
@@ -9548,6 +9642,9 @@ initialization
   TTopazObject.FNil := TTopazObject.Create;
 
   TTopazTypeDefinitionList.FEmptyList := TTopazTypeDefinitionList.Create;
+
+  TTopazContextGarbageCollector.GC_GLOBAL_LIMIT := MaxInt div TTopazObject.SIZE_OF_ROUNDED;
+  TTopazContextGarbageCollector.GC_NORMAL_LIMIT := TTopazContextGarbageCollector.GC_GLOBAL_LIMIT div 1024;
 
 finalization
   TTopazObject.FNil.Free;

@@ -49,6 +49,7 @@ const
   TOPAZ_RUNTIME_DLL_INVOKE_ERROR = TOPAZ_RUNTIME_GENERAL + 17;
   TOPAZ_RUNTIME_INVALID_TYPEINFO = TOPAZ_RUNTIME_GENERAL + 18;
   TOPAZ_RUNTIME_INVALID_INLINE = TOPAZ_RUNTIME_GENERAL + 19;
+  TOPAZ_RUNTIME_INVALID_BREAK_PARAM = TOPAZ_RUNTIME_GENERAL + 20;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -91,6 +92,7 @@ var
   TOPAZ_RS_RUNTIME_DLL_INVOKE_ERROR,
   TOPAZ_RS_RUNTIME_INVALID_TYPEINFO,
   TOPAZ_RS_RUNTIME_INVALID_INLINE,
+  TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -150,6 +152,7 @@ begin
   TOPAZ_RS_RUNTIME_DLL_INVOKE_ERROR := 'DLL function call process failed: "%s".';
   TOPAZ_RS_RUNTIME_INVALID_TYPEINFO := 'Object type information cannot be determined.';
   TOPAZ_RS_RUNTIME_INVALID_INLINE := 'Invalid inline expression.';
+  TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM := 'Invalid loop break parameter: "%s".';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -202,9 +205,10 @@ begin
   TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION := 'Niedozwolona operacja.';
   TOPAZ_RS_RUNTIME_VAR_NOT_FOUND := 'Nie odnaleziono zmiennej „%s”.';
   TOPAZ_RS_RUNTIME_INBUILT_ILLEGAL_MODIFY := 'Nie można zmodyfikować wbudowanego elementu „%s”.';
-  TOPAZ_RS_RUNTIME_DLL_INVOKE_ERROR := 'Proces wywołania funkcji z DLL nie powiódł się: "%s".';
+  TOPAZ_RS_RUNTIME_DLL_INVOKE_ERROR := 'Proces wywołania funkcji z DLL nie powiódł się: „%s”.';
   TOPAZ_RS_RUNTIME_INVALID_TYPEINFO := 'Nie można określić informacji o typie obiektu.';
   TOPAZ_RS_RUNTIME_INVALID_INLINE := 'Nieprawidłowe wyrażenie wbudowane.';
+  TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM := 'Niepoprawny parametr przerwania pętli: „%s”.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';
