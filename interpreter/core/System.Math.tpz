@@ -1,0 +1,84 @@
+{ System.Math }
+
+const E = 2.71828182845904523536;
+const LN_2 = 0.69314718055994530941;
+const PHI = 1.61803398874989484820;
+const PI = 3.14159265358979323846;
+const SQRT_2 = 1.41421356237309504880;
+const SQRT_3 = 1.73205080756887729352;
+const SQRT_5 = 2.23606797749978969640;
+const TAU = 2 * PI;
+
+function Abs(AValue: Int64): Int64;
+begin
+  Result := inline if AValue < 0 then -AValue else AValue;
+end;
+
+function Abs(AValue: Double): Double;
+begin
+  Result := inline if AValue < 0 then -AValue else AValue;
+end;
+
+function ArcCos(AValue: Double): Double;
+begin
+  Result := inline if Abs(AValue) = 1.0 then
+    (inline if AValue < 1.0 then PI else 0)
+    else System.ArcTan2(System.Sqrt((1.0 - AValue) * (1.0 + AValue)), AValue);
+end;
+
+function ArcSin(AValue: Double): Double;
+begin
+  Result := System.ArcTan2(AValue, System.Sqrt((1.0 - AValue) * (1.0 + AValue)));
+end;
+
+function ArcTan(AY, AX: Double): Double;
+begin
+  Result := System.ArcTan(AY, AX);
+end;
+
+function ArcTan2(AY, AX: Double): Double;
+begin
+  Result := System.ArcTan2(AY, AX);
+end;
+
+function HarmonicNumber(AN: LongWord): Double;
+begin
+  Result := 1;
+  if AN < 2 then exit;
+
+  for var i := 2 to AN do
+    Result := Result + 1.0 / i;
+end;
+
+function Ln(ANumber: Double): Double;
+begin
+  Result := System.Ln(ANumber);
+end;
+
+function Log(ABase, ANumber: Double): Double;
+begin
+  Result := System.Ln(ANumber) / System.Ln(ABase);
+end;
+
+function Log10(ANumber: Double): Double;
+begin
+  Result := System.Ln(ANumber) * 0.43429448190325182765;
+end;
+
+function Log2(ANumber: Double): Double;
+begin
+  Result := System.Ln(ANumber) * 1.44269504088896340736;
+end;
+
+generic Sum<T>(ANumbers: array of T) =>
+begin
+  Result := 0;
+
+  for var i := ANumbers.Low to ANumbers.High do
+    Result := Result + ANumbers[i];
+end;
+
+generic Avg<T>(ANumbers: array of T) =>
+  Result := specialize Sum<T>(ANumbers) / ANumbers.Length;
+
+
