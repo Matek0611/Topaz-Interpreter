@@ -7715,7 +7715,7 @@ end;
 
 function TTopazParser.StmtExit: TTopazStatement;
 begin
-  //Result := ttopaz;
+
 end;
 
 function TTopazParser.StmtUses: TTopazStatement;
