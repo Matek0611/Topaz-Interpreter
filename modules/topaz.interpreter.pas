@@ -216,8 +216,6 @@ type
       okNone: (FHolder: TObject);
   end;
 
-  TTopazClassTTypeInfo = class;
-
   { TTopazObject }
 
   TTopazObject = class
@@ -604,6 +602,7 @@ type
 
     property Kind: TTopazCallableKind read FKind;
     property Binded: Boolean read FBinded;
+    property Cloned: Boolean read FCloned write FCloned;
   end;
 
   TTopazCallables = class(specialize TTopazObjectList<TTopazCallable>);
@@ -747,86 +746,6 @@ type
   end;
 
   TTopazClasses = specialize TTopazObjectList<TTopazClass>;
-
-  { TTopazClassTObject }
-
-  TTopazClassTObject = class(TTopazClass)
-  public
-    constructor Create;
-    constructor Create(const AName: TTopazSourceString; const
-      AAncestor: TTopazClass; const ANative: Boolean = false);
-
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
-  end;
-
-  { TTopazClassTTypeInfoRec }
-
-  TTopazClassTTypeInfoRec = record
-  public
-    IsNative: Boolean;
-    TypeKind, ObjectKind: Byte;
-    TypeSize, ObjectSize, InstanceSize: Int64;
-    Name: TTopazSourceString;
-    Attributes: TTopazNativeArray;
-    TypePtr: Pointer;
-  end;
-
-  TTopazClassTTypeInfo = class(TTopazClassTObject)
-  private
-    FData: TTopazClassTTypeInfoRec;
-    function FuncDefault(var AInterpreter: TTopazInterpreter;
-      const AParams: array of TTopazObject; const ARefs: array of Boolean;
-      const AGenerics: array of TTopazTypeDefinition): TTopazObject;
-  public
-    constructor Create(const ARec: TTopazClassTTypeInfoRec);
-
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
-  end;
-
-  { TTopazClassAuto }
-
-  TTopazClassAuto = class(TTopazClassTObject)
-  private
-    FValue: TTopazObject;
-    function GetValue: TTopazObject;
-    procedure SetValue(AValue: TTopazObject);
-  public
-    constructor Create(const AValue: TTopazObject);
-    constructor Create;
-
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
-
-    property Value: TTopazObject read GetValue write SetValue;
-  end;
-
-  { TTopazClassException }
-
-  TTopazClassException = class(TTopazClassTObject)
-  public
-    constructor Create;
-
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
-  end;
-
-  { TTopazClassSystem }
-
-  TTopazClassSystem = class(TTopazClassTObject)
-  private class var
-    FClass: TTopazClassSystem;
-  public
-    constructor Create;
-
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
-  end;
-
-  { TTopazClassTCustomAttribute }
-
-  TTopazClassTCustomAttribute = class(TTopazClassTObject)
-  public
-    constructor Create;
-
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
-  end;
 
   { TTopazClassInstance }
 
@@ -985,68 +904,6 @@ type
     function Invoke(var AInterpreter: TTopazInterpreter;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
-  end;
-
-  { TTopazNativeElements }
-
-  TTopazNativeElements = class sealed
-  public type
-    // SYSTEM CONST //
-
-    { TFuncWrite }
-
-    TFuncWrite = class(TTopazNativeFunction)
-    protected
-      function NativeCall(var AInterpreter: TTopazInterpreter;
-        const AParams: array of TTopazObject; const ARefs: array of Boolean;
-        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
-    public
-      constructor Create;
-
-      function Clone: TTopazCallable; override;
-    end;
-
-    { TFuncWriteLine }
-
-    TFuncWriteLine = class(TTopazNativeFunction)
-    protected
-      function NativeCall(var AInterpreter: TTopazInterpreter;
-        const AParams: array of TTopazObject; const ARefs: array of Boolean;
-        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
-    public
-      constructor Create;
-
-      function Clone: TTopazCallable; override;
-    end;
-
-    { TFuncRead }
-
-    TFuncRead = class(TTopazNativeFunction)
-    protected
-      function NativeCall(var AInterpreter: TTopazInterpreter;
-        const AParams: array of TTopazObject; const ARefs: array of Boolean;
-        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
-    public
-      constructor Create;
-
-      function Clone: TTopazCallable; override;
-    end;
-
-    { TFuncReadLine }
-
-    TFuncReadLine = class(TTopazNativeFunction)
-    protected
-      function NativeCall(var AInterpreter: TTopazInterpreter;
-        const AParams: array of TTopazObject; const ARefs: array of Boolean;
-        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
-    public
-      constructor Create;
-
-      function Clone: TTopazCallable; override;
-    end;
-
-    // OTHER //
-
   end;
 
   { TTopazParser }
@@ -1347,7 +1204,7 @@ implementation
 
 uses
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls,
-  Topaz.ByteCode;
+  Topaz.ByteCode, Topaz.NativeElements;
 
 var
   CtrlCPressed: Boolean = false;
@@ -6379,184 +6236,6 @@ begin
   until not Assigned(p);
 end;
 
-{ TTopazClassTObject }
-
-constructor TTopazClassTObject.Create;
-begin
-  inherited Create('TOBJECT', nil, true);
-
-end;
-
-constructor TTopazClassTObject.Create(const AName: TTopazSourceString;
-  const AAncestor: TTopazClass; const ANative: Boolean);
-begin
-  inherited Create(AName, AAncestor, ANative);
-end;
-
-procedure TTopazClassTObject.InitFields(var AInstance: TTopazClassInstance);
-begin
-  inherited InitFields(AInstance);
-end;
-
-{ TTopazClassTTypeInfo }
-
-function TTopazClassTTypeInfo.FuncDefault(var AInterpreter: TTopazInterpreter;
-  const AParams: array of TTopazObject; const ARefs: array of Boolean;
-  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
-begin
-  if (Length(AParams) <> 0) or (Length(ARefs) <> 0) or (Length(AGenerics) <> 0) then
-    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
-
-  Result := TTopazObject.CreateDefault(TTopazTypeDefinition(FData.TypePtr), AInterpreter);
-end;
-
-constructor TTopazClassTTypeInfo.Create(const ARec: TTopazClassTTypeInfoRec);
-begin
-  inherited Create('TTypeInfo', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
-
-  IsSealed := true;
-  FData := ARec;
-
-  FPublicFuncs['DEFAULT'].Add(TTopazNativeFunction.Create('DEFAULT', @FuncDefault, []));
-end;
-
-procedure TTopazClassTTypeInfo.InitFields(var AInstance: TTopazClassInstance);
-var
-  i: TTopazInterpreter;
-begin
-  inherited InitFields(AInstance);
-
-  i := AInstance.Interpreter;
-
-  AInstance.FFields['ISNATIVE'] := TTopazVariable.Create('ISNATIVE', i.CreateObject(TTopazObject.Create(Boolean(FData.IsNative))), true);
-  AInstance.FFields['TYPEKIND'] := TTopazVariable.Create('TYPEKIND', i.CreateObject(TTopazObject.Create(Byte(FData.TypeKind))), true);
-  AInstance.FFields['OBJECTKIND'] := TTopazVariable.Create('OBJECTKIND', i.CreateObject(TTopazObject.Create(Byte(FData.ObjectKind))), true);
-  AInstance.FFields['TYPESIZE'] := TTopazVariable.Create('TYPESIZE', i.CreateObject(TTopazObject.Create(Int64(FData.TypeSize))), true);
-  AInstance.FFields['OBJECTSIZE'] := TTopazVariable.Create('OBJECTSIZE', i.CreateObject(TTopazObject.Create(Int64(FData.ObjectSize))), true);
-  AInstance.FFields['INSTANCESIZE'] := TTopazVariable.Create('INSTANCESIZE', i.CreateObject(TTopazObject.Create(Int64(FData.InstanceSize))), true);
-  AInstance.FFields['ATTRIBUTES'] := TTopazVariable.Create('ATTRIBUTES', i.CreateObject(TTopazObject.Create(FData.Attributes), TTopazTypeDefinitions.Defaults['TATTRIBUTEARRAY']), true);
-  AInstance.FFields['NAME'] := TTopazVariable.Create('NAME', i.CreateObject(TTopazObject.Create(UnicodeString(FData.Name))), true);
-end;
-
-{ TTopazClassAuto }
-
-function TTopazClassAuto.GetValue: TTopazObject;
-begin
-
-end;
-
-procedure TTopazClassAuto.SetValue(AValue: TTopazObject);
-begin
-
-end;
-
-constructor TTopazClassAuto.Create(const AValue: TTopazObject);
-begin
-  inherited Create('AUTO', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
-
-  IsSealed := true;
-end;
-
-constructor TTopazClassAuto.Create;
-begin
-  Create(nil);
-end;
-
-procedure TTopazClassAuto.InitFields(var AInstance: TTopazClassInstance);
-begin
-  inherited InitFields(AInstance);
-end;
-
-{ TTopazClassException }
-
-constructor TTopazClassException.Create;
-begin
-  inherited Create('EXCEPTION', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
-
-
-end;
-
-procedure TTopazClassException.InitFields(var AInstance: TTopazClassInstance);
-begin
-  inherited InitFields(AInstance);
-end;
-
-{ TTopazClassSystem }
-
-constructor TTopazClassSystem.Create;
-begin
-  inherited Create('SYSTEM', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
-
-  PublicFuncs['WRITE'].Add(TTopazNativeElements.TFuncWrite.Create);
-  PublicFuncs['WRITELINE'].Add(TTopazNativeElements.TFuncWriteLine.Create);
-  PublicFuncs['READ'].Add(TTopazNativeElements.TFuncRead.Create);
-  PublicFuncs['READLINE'].Add(TTopazNativeElements.TFuncReadLine.Create);
-
-end;
-
-procedure TTopazClassSystem.InitFields(var AInstance: TTopazClassInstance);
-var
-  i: TTopazInterpreter;
-
-  function GetArgV: TTopazVariable;
-  var
-    arr: TTopazNativeArray;
-    s: AnsiString;
-    id: SizeInt = 1;
-    j: SizeInt;
-  begin
-    arr.Init(TTopazTypeDefinitions.Defaults['STRING']);
-
-    if argc < 2 then
-      arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(''))))
-    else begin
-      s := AnsiString(argv[1]).Trim.DeQuotedString('"').DeQuotedString;
-      if FileExists(s) and (LowerCase(ExtractFileExt(s)) = '.tpz') then begin
-        id := 2;
-        arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(s))));
-      end else arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(''))));
-
-      for j := id to argc-1 do
-        arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(argv[j]))));
-    end;
-
-    Result := TTopazVariable.Create('ARGV', i.CreateObject(TTopazObject.Create(arr), TTopazTypeDefinitions.Defaults['TSTRINGARRAY']), true);
-  end;
-
-begin
-  inherited InitFields(AInstance);
-
-  i := AInstance.Interpreter;
-
-  AInstance.FFields['ARGV'] := GetArgV;
-  AInstance.FFields['LN'] := TTopazVariable.Create('LN', i.CreateObject(TTopazObject.Create(AnsiString(LineEnding)), TTopazTypeDefinitions.Defaults['STRING']), true);
-  AInstance.FFields['VERSION'] := TTopazVariable.Create('VERSION', i.CreateObject(TTopazObject.Create(UnicodeFormat('Topaz %d.%d.%d (%s, %s)'+LineEnding+'[%s / %s]'+LineEnding+COPYRIGHT_SYMBOL_ASCII+' %s', [i.TOPAZ_MAJOR, i.TOPAZ_MINOR, i.TOPAZ_RELEASE, i.TOPAZ_BUILD_DATE, i.TOPAZ_BUILD_TIME, i.TOPAZ_TARGET_OS, i.TOPAZ_TARGET_CPU, TOPAZ_AUTHORS])), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
-  AInstance.FFields['VERSION_INFO'] := TTopazVariable.Create('VERSION_INFO', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_FULL_VERSION)), TTopazTypeDefinitions.Defaults['LONGWORD']), true);
-  AInstance.FFields['VERSION_INFO_MAJOR'] := TTopazVariable.Create('VERSION_INFO_MAJOR', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_MAJOR)), TTopazTypeDefinitions.Defaults['WORD']), true);
-  AInstance.FFields['VERSION_INFO_MINOR'] := TTopazVariable.Create('VERSION_INFO_MINOR', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_MINOR)), TTopazTypeDefinitions.Defaults['WORD']), true);
-  AInstance.FFields['VERSION_INFO_RELEASE'] := TTopazVariable.Create('VERSION_INFO_RELEASE', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_RELEASE)), TTopazTypeDefinitions.Defaults['WORD']), true);
-  AInstance.FFields['VERSION_BUILD_DATE'] := TTopazVariable.Create('VERSION_BUILD_DATE', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_BUILD_DATE)), TTopazTypeDefinitions.Defaults['STRING']), true);
-  AInstance.FFields['VERSION_BUILD_TIME'] := TTopazVariable.Create('VERSION_BUILD_TIME', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_BUILD_TIME)), TTopazTypeDefinitions.Defaults['STRING']), true);
-  AInstance.FFields['VERSION_TARGET_OS'] := TTopazVariable.Create('VERSION_TARGET_OS', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_TARGET_OS)), TTopazTypeDefinitions.Defaults['STRING']), true);
-  AInstance.FFields['VERSION_TARGET_CPU'] := TTopazVariable.Create('VERSION_TARGET_CPU', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_TARGET_CPU)), TTopazTypeDefinitions.Defaults['STRING']), true);
-  AInstance.FFields['VERSION_AUTHORS'] := TTopazVariable.Create('VERSION_AUTHORS', i.CreateObject(TTopazObject.Create(UnicodeString(TOPAZ_AUTHORS)), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
-end;
-
-{ TTopazClassTCustomAttribute }
-
-constructor TTopazClassTCustomAttribute.Create;
-begin
-  inherited Create('TCUSTOMATTRIBUTE', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
-
-
-end;
-
-procedure TTopazClassTCustomAttribute.InitFields(
-  var AInstance: TTopazClassInstance);
-begin
-  inherited InitFields(AInstance);
-end;
-
 { TTopazClassInstance }
 
 constructor TTopazClassInstance.Create(const AType: TTopazClass;
@@ -6615,11 +6294,11 @@ begin
   if Assigned(prop) then
     if Assigned(prop.Getter) then begin
       func := prop.Getter.BindSelf(self);
-      try
-        Result := func.Invoke(FInterpreter, AParams, ARefs, []);
-      finally
-        func.Free;
-      end;
+      //try
+      //  Result := func.Invoke(FInterpreter, AParams, ARefs, []);
+      //finally
+      //  func.Free;
+      //end;
     end else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS);
 
@@ -7112,142 +6791,6 @@ begin
     Result := FProc(AInterpreter, AParams, ARefs, AGenerics)
   else
     Result := NativeCall(AInterpreter, AParams, ARefs, AGenerics);
-end;
-
-{ TTopazNativeElements.TFuncWrite }
-
-function TTopazNativeElements.TFuncWrite.NativeCall(
-  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
-  ): TTopazObject;
-var
-  i: SizeInt;
-begin
-  Result := nil;
-
-  for i := 0 to Length(AParams)-1 do
-    AInterpreter.Write(AParams[i]);
-
-  Result := AInterpreter.CreateObject(TTopazObject.Create);
-end;
-
-constructor TTopazNativeElements.TFuncWrite.Create;
-begin
-  inherited Create('WRITE');
-
-  FDirectives := [fdProcedure, fdVarArgs];
-end;
-
-function TTopazNativeElements.TFuncWrite.Clone: TTopazCallable;
-begin
-  Result := TFuncWrite.Create;
-  Result.HintDirectives := HintDirectives;
-  Result.HintDirectivesKinds := HintDirectivesKinds;
-  Result.FCloned := true;
-end;
-
-{ TTopazNativeElements.TFuncWriteLine }
-
-function TTopazNativeElements.TFuncWriteLine.NativeCall(
-  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
-  ): TTopazObject;
-var
-  i: SizeInt;
-begin
-  Result := nil;
-
-  if Length(AParams) < 1 then
-    AInterpreter.Write(nil, true)
-  else for i := 0 to Length(AParams)-1 do
-    AInterpreter.Write(AParams[i], i = Length(AParams)-1);
-
-  Result := AInterpreter.CreateObject(TTopazObject.Create);
-end;
-
-constructor TTopazNativeElements.TFuncWriteLine.Create;
-begin
-  inherited Create('WRITELINE');
-
-  FDirectives := [fdProcedure, fdVarArgs];
-end;
-
-function TTopazNativeElements.TFuncWriteLine.Clone: TTopazCallable;
-begin
-  Result := TFuncWriteLine.Create;
-  Result.HintDirectives := HintDirectives;
-  Result.HintDirectivesKinds := HintDirectivesKinds;
-  Result.FCloned := true;
-end;
-
-{ TTopazNativeElements.TFuncRead }
-
-function TTopazNativeElements.TFuncRead.NativeCall(
-  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
-  ): TTopazObject;
-var
-  i: SizeInt;
-begin
-  Result := nil;
-
-  for i := 0 to Length(ARefs)-1 do
-    if not ARefs[i] then raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED);
-
-  for i := 0 to Length(AParams)-1 do
-    AInterpreter.Read(AParams[i]);
-
-  Result := AInterpreter.CreateObject(TTopazObject.Create);
-end;
-
-constructor TTopazNativeElements.TFuncRead.Create;
-begin
-  inherited Create('READ');
-
-  FDirectives := [fdProcedure, fdVarArgs];
-end;
-
-function TTopazNativeElements.TFuncRead.Clone: TTopazCallable;
-begin
-  Result := TFuncRead.Create;
-  Result.HintDirectives := HintDirectives;
-  Result.HintDirectivesKinds := HintDirectivesKinds;
-  Result.FCloned := true;
-end;
-
-{ TTopazNativeElements.TFuncReadLine }
-
-function TTopazNativeElements.TFuncReadLine.NativeCall(
-  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
-  ): TTopazObject;
-var
-  i: SizeInt;
-begin
-  Result := nil;
-
-  for i := 0 to Length(ARefs)-1 do
-    if not ARefs[i] then raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED);
-
-  for i := 0 to Length(AParams)-1 do
-    AInterpreter.Read(AParams[i], i = Length(AParams)-1);
-
-  Result := AInterpreter.CreateObject(TTopazObject.Create);
-end;
-
-constructor TTopazNativeElements.TFuncReadLine.Create;
-begin
-  inherited Create('READLINE');
-
-  FDirectives := [fdProcedure, fdVarArgs];
-end;
-
-function TTopazNativeElements.TFuncReadLine.Clone: TTopazCallable;
-begin
-  Result := TFuncReadLine.Create;
-  Result.HintDirectives := HintDirectives;
-  Result.HintDirectivesKinds := HintDirectivesKinds;
-  Result.FCloned := true;
 end;
 
 { TTopazParser }
@@ -8903,10 +8446,14 @@ function TTopazInterpreter.VisitExprRetrieve(AExpr: TTopazExpression;
 var
   r: TTopazRetrieveExpression absolute AExpr;
   n: TTopazSourceString;
-  el: TTopazObject;
+  el, obj: TTopazObject;
+  args: TTopazObjectArray;
+  eargs: TTopazPackExpression;
+  refs: TBooleanArray;
+  i: SizeInt;
+  field: TTopazVariable;
 begin
   el := Execute(r.Element, AThread);
-  AsyncContext(AThread).Collector.CollectObject(el);
   n := TopazUpperCase(r.Identifier.Term);
 
   if IsNilConditional(el) then exit(el);
@@ -8917,16 +8464,20 @@ begin
       AsyncContext(AThread).Collector.CollectObject(Result);
     end else case el.DataType of
       okInstance: begin
-        Result := el.Data.FInstance.GetPart(n, [], [], vlPublic{???}, r.UnderNilCondition);
+        //Result := el.Data.FInstance.GetPart(n, args, refs, vlPublic{???}, r.UnderNilCondition);
+        if el.Data.FInstance.FFields.FindOnly(n, field) then // TODO: spr. widoczność
+          Result := field.Value
+        else begin
+          Result := CreateObject(TTopazObject.CreateHolder(el.Data.FInstance));
+          Result.FData.FUnicodeString := n;
+        end;
 
-        if not Assigned(Result) then begin
+        if not Assigned(Result) then
           Result := CreateObject(TTopazObject.Create);
-          AsyncContext(AThread).Collector.CollectObject(Result);
-        end else if (Result.DataType = okCallable) and Result.Data.FCallable.Binded then
-          AsyncContext(AThread).Collector.CollectObject(Result);
       end;
       okPointer: begin
         // new, free
+        // return callable function
 
       end;
       // build-in funcs for basic data types
@@ -8945,21 +8496,20 @@ function TTopazInterpreter.VisitExprCall(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
   c: TTopazCallExpression absolute AExpr;
-  cobj, obj: TTopazObject;
+  cobj, obj, objx: TTopazObject;
   args: TTopazObjectArray;
   eargs: TTopazPackExpression;
   i: SizeInt;
-  func: TTopazCallable;
+  func: TTopazCallable = nil;
   refs: TBooleanArray;
   gens: TTopazTypeDefinitionArray;
+  inst: TTopazClassInstance;
 begin
-  SetLength(args, 0);
   SetLength(gens, 0);
   cobj := Execute(c.Callee, AThread);
-  if IsNilConditional(cobj) then exit(cobj);
+  AsyncContext(AThread).Collector.CollectObject(cobj);
 
-  if not cobj.IsCallable or not (cobj.Data.FCallable is TTopazFunction) then
-    raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL);
+  if IsNilConditional(cobj) then exit(cobj);
 
   eargs := c.Arguments as TTopazPackExpression;
   SetLength(refs, eargs.Elements.Count);
@@ -8970,7 +8520,19 @@ begin
     refs[i] := obj.IsVar;
   end;
 
-  func := cobj.Data.FCallable;
+  if cobj.IsHolder and (cobj.Data.FHolder is TTopazClassInstance) then begin
+    inst := cobj.Data.FHolder as TTopazClassInstance;
+    objx := inst.GetPart(cobj.Data.FUnicodeString, args, refs, vlPublic{???}, c.UnderNilCondition);
+
+    if Assigned(objx) then begin
+      AsyncContext(AThread).Collector.CollectObject(objx);
+      func := objx.Data.FCallable;
+    end;
+  end else if cobj.IsCallable then
+    func := cobj.Data.FCallable;
+
+  if not Assigned(func) then
+    raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL);
 
   if not func.IsVarArgs and (Length(args) <> func.RequiredParamsCount) then
     raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
@@ -9539,54 +9101,11 @@ begin
   FNativeContext.Elements[AName] := ADefinition;
 end;
 
-type
 
-  { TTopazDelayedCtrlThread }
-
-  TTopazDelayedCtrlThread = class(TThread)
-  private
-    procedure PassException(Sender: TObject);
-  public
-    constructor Create;
-    procedure Execute; override;
-  end;
-
-  var
-    DelayedCtrlThread: TTopazDelayedCtrlThread = nil;
-
-  { TTopazDelayedCtrlThread }
-
-  procedure TTopazDelayedCtrlThread.PassException(Sender: TObject);
-  begin
-    //if Assigned(FatalException) and (FatalException is ETopazKeyboardInterrupt) and Assigned(TopazConsoleApp) then
-    //  TopazConsoleApp.HandleException(FatalException);
-  end;
-
-  constructor TTopazDelayedCtrlThread.Create;
-  begin
-    inherited Create(true);
-
-    FreeOnTerminate := true;
-    //OnTerminate := @PassException;
-  end;
-
-  procedure TTopazDelayedCtrlThread.Execute;
-  begin
-    Sleep(1000);
-    DelayedCtrlThread := nil;
-
-    TTopazInterpreter.CheckKeyboardInterrupt;
-  end;
 
 procedure CtrlHandlerEvent;
 begin
   CtrlCPressed := true;
-  exit; // na razie nwm jak to zrobić
-
-  if not Assigned(DelayedCtrlThread) then
-    DelayedCtrlThread := TTopazDelayedCtrlThread.Create;
-
-  DelayedCtrlThread.Start;
 end;
 
 {$IFDEF WINDOWS}
@@ -9648,15 +9167,9 @@ initialization
 
 finalization
   TTopazObject.FNil.Free;
-  TTopazClassSystem.FClass.Free;
+
   TTopazTypeDefinitions.FDefs.Free;
   TTopazTypeDefinitionList.FEmptyList.Free;
-
-  if Assigned(DelayedCtrlThread) then begin
-    DelayedCtrlThread.Terminate;
-    DelayedCtrlThread.WaitFor;
-    DelayedCtrlThread.Free;
-  end;
 
 end.
 

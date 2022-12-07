@@ -81,7 +81,7 @@ begin
 
       IsInteractiveConsole := true;
       Interpreter.OutputExprStmt := true;
-      Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + System.Ln);');
+      Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + System.NewLine);');
     end;
 
     while true do begin
