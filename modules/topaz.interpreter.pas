@@ -898,6 +898,7 @@ type
     function IsProcedure: Boolean; override;
 
     function Clone: TTopazCallable; override;
+    procedure SetClonedProps(AFunc: TTopazNativeFunction);
 
     function Name: TTopazSourceString; override;
 
@@ -1016,6 +1017,7 @@ type
     StartPos, EndPos: TTopazSourcePosition;
     Func: TTopazCallable;
     FuncExit: TTopazObject;
+    CurrentClass: TTopazClass;
     HintsQueue: TTopazHintDirectivesQueue;
   public
     constructor Create(AOwner: Pointer; ACtx: TTopazContext;
@@ -1068,6 +1070,7 @@ type
     FAsyncStack: TTopazAsyncCallStack;
     FFuncExit: TTopazObject;
     FFunc: TTopazCallable;
+    FCurrentClass: TTopazClass;
     FHintsQueue: TTopazHintDirectivesQueue;
 
     procedure FreeAsyncData(var AValue: TTopazAsyncCallData);
@@ -6292,14 +6295,9 @@ begin
 
   prop := FClassType.FindProperty(AName);
   if Assigned(prop) then
-    if Assigned(prop.Getter) then begin
-      func := prop.Getter.BindSelf(self);
-      //try
-      //  Result := func.Invoke(FInterpreter, AParams, ARefs, []);
-      //finally
-      //  func.Free;
-      //end;
-    end else
+    if Assigned(prop.Getter) then
+      func := prop.Getter.BindSelf(self)
+    else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS);
 
   if FFields.FindOnly(AName, field) then
@@ -6588,7 +6586,7 @@ begin
   FOwner := AOwner;
   FDeclaration := ADecl;
   FContext := AContext;
-  FGenerics := TTopazTypeDefinitions.Create;
+  FGenerics := TTopazTypeDefinitions.Create; // powinno być objects!
 end;
 
 destructor TTopazFunction.Destroy;
@@ -6691,7 +6689,8 @@ begin
   if not (self is TTopazFunction) then exit(self);
 
   ctx := TTopazContext.Create(FContext);
-  ctx.FElements['SELF'] := TTopazVariable.Create('SELF', AInstance.FInterpreter.CreateObject(TTopazObject.Create(AInstance, false)), true);
+  if not IsStatic then
+    ctx.FElements['SELF'] := TTopazVariable.Create('SELF', AInstance.FInterpreter.CreateObject(TTopazObject.Create(AInstance, false)), true);
   Result := Clone;
   TTopazFunction(Result).FContext := ctx;
 
@@ -6706,6 +6705,13 @@ begin
 end;
 
 { TTopazNativeFunction }
+
+procedure TTopazNativeFunction.SetClonedProps(AFunc: TTopazNativeFunction);
+begin
+  HintDirectives := AFunc.HintDirectives;
+  HintDirectivesKinds := AFunc.HintDirectivesKinds;
+  Cloned := true;
+end;
 
 function TTopazNativeFunction.NativeCall(var AInterpreter: TTopazInterpreter;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
@@ -6945,6 +6951,9 @@ begin
         s := StmtBlock();
         Result := TTopazBlockStatement.Create(s);
         if ASemicolon then Expect(stkSemicolon);
+      end;
+      stkType: begin
+
       end;
       stkVar: begin
         Next;
@@ -7570,7 +7579,7 @@ var
 begin
   Result := nil;
   Expect(stkSpecialize);
-  Expect(stkIdentifier);
+  Expect(stkIdentifier); // poprawić... expr?
   id := FPrevious;
 
   Expect(stkLess);
@@ -8729,6 +8738,8 @@ var
   i, j: SizeInt;
   has_error: Boolean = false;
 begin
+  AbortAsyncCalls;
+
   try
     p := TTopazParser.Create;
     try
@@ -8759,6 +8770,11 @@ begin
   if not has_error then
   try
     try
+      FFunc := nil;
+      FFuncExit := nil;
+      FAsyncStack.Clear;
+      FCurrentClass := nil;
+
       for i := 0 to stmts.Count-1 do begin
         Execute(stmts[i]);
 
@@ -8810,6 +8826,7 @@ begin
     EndPos := FEndPos;
     Func := FFunc;
     FuncExit := FFuncExit;
+    CurrentClass := FCurrentClass;
     HintsQueue := FHintsQueue;
   end;
 end;

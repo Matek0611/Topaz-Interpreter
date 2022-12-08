@@ -84,6 +84,168 @@ type
       function ReturnType: TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
+
+    { TFuncArcTan }
+
+    TFuncArcTan = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function ReturnType: TTopazTypeDefinition; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
+
+    { TFuncArcTan2 }
+
+    TFuncArcTan2 = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function ReturnType: TTopazTypeDefinition; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
+
+    { TFuncSin }
+
+    TFuncSin = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function ReturnType: TTopazTypeDefinition; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
+
+    { TFuncCos }
+
+    TFuncCos = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function ReturnType: TTopazTypeDefinition; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
+
+    { TFuncExp }
+
+    TFuncExp = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function ReturnType: TTopazTypeDefinition; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
+
+    { TFuncRound }
+
+    TFuncRound = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function ReturnType: TTopazTypeDefinition; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
+
+    { TFuncTrunc }
+
+    TFuncTrunc = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function ReturnType: TTopazTypeDefinition; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
+
+    { TFuncInt }
+
+    TFuncInt = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function ReturnType: TTopazTypeDefinition; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
+
+    { TFuncFrac }
+
+    TFuncFrac = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function ReturnType: TTopazTypeDefinition; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
   end;
 
   { TTopazClassTObject }
@@ -168,6 +330,8 @@ type
 
 implementation
 
+uses Math;
+
 { TTopazNativeFunctions.TFuncWrite }
 
 function TTopazNativeFunctions.TFuncWrite.NativeCall(
@@ -189,15 +353,13 @@ constructor TTopazNativeFunctions.TFuncWrite.Create;
 begin
   inherited Create('WRITE');
 
-  FDirectives := [fdProcedure, fdVarArgs];
+  FDirectives := [fdStatic, fdProcedure, fdVarArgs];
 end;
 
 function TTopazNativeFunctions.TFuncWrite.Clone: TTopazCallable;
 begin
   Result := TFuncWrite.Create;
-  Result.HintDirectives := HintDirectives;
-  Result.HintDirectivesKinds := HintDirectivesKinds;
-  Result.Cloned := true;
+  TTopazNativeFunction(Result).SetClonedProps(self);
 end;
 
 { TTopazNativeFunctions.TFuncWriteLine }
@@ -223,15 +385,13 @@ constructor TTopazNativeFunctions.TFuncWriteLine.Create;
 begin
   inherited Create('WRITELINE');
 
-  FDirectives := [fdProcedure, fdVarArgs];
+  FDirectives := [fdStatic, fdProcedure, fdVarArgs];
 end;
 
 function TTopazNativeFunctions.TFuncWriteLine.Clone: TTopazCallable;
 begin
   Result := TFuncWriteLine.Create;
-  Result.HintDirectives := HintDirectives;
-  Result.HintDirectivesKinds := HintDirectivesKinds;
-  Result.Cloned := true;
+  TTopazNativeFunction(Result).SetClonedProps(self);
 end;
 
 { TTopazNativeFunctions.TFuncRead }
@@ -258,15 +418,13 @@ constructor TTopazNativeFunctions.TFuncRead.Create;
 begin
   inherited Create('READ');
 
-  FDirectives := [fdProcedure, fdVarArgs];
+  FDirectives := [fdStatic, fdProcedure, fdVarArgs];
 end;
 
 function TTopazNativeFunctions.TFuncRead.Clone: TTopazCallable;
 begin
   Result := TFuncRead.Create;
-  Result.HintDirectives := HintDirectives;
-  Result.HintDirectivesKinds := HintDirectivesKinds;
-  Result.Cloned := true;
+  TTopazNativeFunction(Result).SetClonedProps(self);
 end;
 
 { TTopazNativeFunctions.TFuncReadLine }
@@ -293,15 +451,13 @@ constructor TTopazNativeFunctions.TFuncReadLine.Create;
 begin
   inherited Create('READLINE');
 
-  FDirectives := [fdProcedure, fdVarArgs];
+  FDirectives := [fdStatic, fdProcedure, fdVarArgs];
 end;
 
 function TTopazNativeFunctions.TFuncReadLine.Clone: TTopazCallable;
 begin
   Result := TFuncReadLine.Create;
-  Result.HintDirectives := HintDirectives;
-  Result.HintDirectivesKinds := HintDirectivesKinds;
-  Result.Cloned := true;
+  TTopazNativeFunction(Result).SetClonedProps(self);
 end;
 
 { TTopazNativeFunctions.TFuncLn }
@@ -323,15 +479,13 @@ constructor TTopazNativeFunctions.TFuncLn.Create;
 begin
   inherited Create('LN');
 
-  FDirectives := [];
+  FDirectives := [fdStatic];
 end;
 
 function TTopazNativeFunctions.TFuncLn.Clone: TTopazCallable;
 begin
   Result := TFuncLn.Create;
-  Result.HintDirectives := HintDirectives;
-  Result.HintDirectivesKinds := HintDirectivesKinds;
-  Result.Cloned := true;
+  TTopazNativeFunction(Result).SetClonedProps(self);
 end;
 
 function TTopazNativeFunctions.TFuncLn.ParamsCount: SizeInt;
@@ -357,6 +511,503 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncLn.RequiredParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+{ TTopazNativeFunctions.TFuncArcTan }
+
+function TTopazNativeFunctions.TFuncArcTan.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  res: double;
+begin
+  Result := nil;
+
+  res := arctan(AParams[0].AsFloat);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+constructor TTopazNativeFunctions.TFuncArcTan.Create;
+begin
+  inherited Create('ARCTAN');
+
+  FDirectives := [fdStatic];
+end;
+
+function TTopazNativeFunctions.TFuncArcTan.Clone: TTopazCallable;
+begin
+  Result := TFuncArcTan.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncArcTan.ParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+function TTopazNativeFunctions.TFuncArcTan.ParamsTypes: TTopazTypeDefinitionArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncArcTan.ParamsRefs: TBooleanArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := false;
+end;
+
+function TTopazNativeFunctions.TFuncArcTan.ReturnType: TTopazTypeDefinition;
+begin
+  Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncArcTan.RequiredParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+{ TTopazNativeFunctions.TFuncArcTan2 }
+
+function TTopazNativeFunctions.TFuncArcTan2.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  res: double;
+begin
+  Result := nil;
+
+  res := arctan2(AParams[0].AsFloat, AParams[1].AsFloat);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+constructor TTopazNativeFunctions.TFuncArcTan2.Create;
+begin
+  inherited Create('ARCTAN2');
+
+  FDirectives := [fdStatic];
+end;
+
+function TTopazNativeFunctions.TFuncArcTan2.Clone: TTopazCallable;
+begin
+  Result := TFuncArcTan2.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncArcTan2.ParamsCount: SizeInt;
+begin
+  Result := 2;
+end;
+
+function TTopazNativeFunctions.TFuncArcTan2.ParamsTypes: TTopazTypeDefinitionArray;
+begin
+  SetLength(Result, 2);
+  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result[1] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncArcTan2.ParamsRefs: TBooleanArray;
+begin
+  SetLength(Result, 2);
+  Result[0] := false;
+  Result[1] := false;
+end;
+
+function TTopazNativeFunctions.TFuncArcTan2.ReturnType: TTopazTypeDefinition;
+begin
+  Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncArcTan2.RequiredParamsCount: SizeInt;
+begin
+  Result := 2;
+end;
+
+{ TTopazNativeFunctions.TFuncSin }
+
+function TTopazNativeFunctions.TFuncSin.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  res: double;
+begin
+  Result := nil;
+
+  res := sin(AParams[0].AsFloat);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+constructor TTopazNativeFunctions.TFuncSin.Create;
+begin
+  inherited Create('SIN');
+
+  FDirectives := [fdStatic];
+end;
+
+function TTopazNativeFunctions.TFuncSin.Clone: TTopazCallable;
+begin
+  Result := TFuncSin.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncSin.ParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+function TTopazNativeFunctions.TFuncSin.ParamsTypes: TTopazTypeDefinitionArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncSin.ParamsRefs: TBooleanArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := false;
+end;
+
+function TTopazNativeFunctions.TFuncSin.ReturnType: TTopazTypeDefinition;
+begin
+  Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncSin.RequiredParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+{ TTopazNativeFunctions.TFuncCos }
+
+function TTopazNativeFunctions.TFuncCos.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  res: double;
+begin
+  Result := nil;
+
+  res := cos(AParams[0].AsFloat);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+constructor TTopazNativeFunctions.TFuncCos.Create;
+begin
+  inherited Create('COS');
+
+  FDirectives := [fdStatic];
+end;
+
+function TTopazNativeFunctions.TFuncCos.Clone: TTopazCallable;
+begin
+  Result := TFuncCos.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncCos.ParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+function TTopazNativeFunctions.TFuncCos.ParamsTypes: TTopazTypeDefinitionArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncCos.ParamsRefs: TBooleanArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := false;
+end;
+
+function TTopazNativeFunctions.TFuncCos.ReturnType: TTopazTypeDefinition;
+begin
+  Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncCos.RequiredParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+{ TTopazNativeFunctions.TFuncExp }
+
+function TTopazNativeFunctions.TFuncExp.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  res: double;
+begin
+  Result := nil;
+
+  res := exp(AParams[0].AsFloat);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+constructor TTopazNativeFunctions.TFuncExp.Create;
+begin
+  inherited Create('EXP');
+
+  FDirectives := [fdStatic];
+end;
+
+function TTopazNativeFunctions.TFuncExp.Clone: TTopazCallable;
+begin
+  Result := TFuncExp.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncExp.ParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+function TTopazNativeFunctions.TFuncExp.ParamsTypes: TTopazTypeDefinitionArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncExp.ParamsRefs: TBooleanArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := false;
+end;
+
+function TTopazNativeFunctions.TFuncExp.ReturnType: TTopazTypeDefinition;
+begin
+  Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncExp.RequiredParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+{ TTopazNativeFunctions.TFuncRound }
+
+function TTopazNativeFunctions.TFuncRound.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  res: Int64;
+begin
+  Result := nil;
+
+  res := round(AParams[0].AsFloat);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+constructor TTopazNativeFunctions.TFuncRound.Create;
+begin
+  inherited Create('ROUND');
+
+  FDirectives := [fdStatic];
+end;
+
+function TTopazNativeFunctions.TFuncRound.Clone: TTopazCallable;
+begin
+  Result := TFuncRound.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncRound.ParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+function TTopazNativeFunctions.TFuncRound.ParamsTypes: TTopazTypeDefinitionArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncRound.ParamsRefs: TBooleanArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := false;
+end;
+
+function TTopazNativeFunctions.TFuncRound.ReturnType: TTopazTypeDefinition;
+begin
+  Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncRound.RequiredParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+{ TTopazNativeFunctions.TFuncTrunc }
+
+function TTopazNativeFunctions.TFuncTrunc.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  res: Int64;
+begin
+  Result := nil;
+
+  res := trunc(AParams[0].AsFloat);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+constructor TTopazNativeFunctions.TFuncTrunc.Create;
+begin
+  inherited Create('TRUNC');
+
+  FDirectives := [fdStatic];
+end;
+
+function TTopazNativeFunctions.TFuncTrunc.Clone: TTopazCallable;
+begin
+  Result := TFuncTrunc.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncTrunc.ParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+function TTopazNativeFunctions.TFuncTrunc.ParamsTypes: TTopazTypeDefinitionArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncTrunc.ParamsRefs: TBooleanArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := false;
+end;
+
+function TTopazNativeFunctions.TFuncTrunc.ReturnType: TTopazTypeDefinition;
+begin
+  Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncTrunc.RequiredParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+{ TTopazNativeFunctions.TFuncInt }
+
+function TTopazNativeFunctions.TFuncInt.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  res: double;
+begin
+  Result := nil;
+
+  res := int(AParams[0].AsFloat);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+constructor TTopazNativeFunctions.TFuncInt.Create;
+begin
+  inherited Create('INT');
+
+  FDirectives := [fdStatic];
+end;
+
+function TTopazNativeFunctions.TFuncInt.Clone: TTopazCallable;
+begin
+  Result := TFuncInt.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncInt.ParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+function TTopazNativeFunctions.TFuncInt.ParamsTypes: TTopazTypeDefinitionArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncInt.ParamsRefs: TBooleanArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := false;
+end;
+
+function TTopazNativeFunctions.TFuncInt.ReturnType: TTopazTypeDefinition;
+begin
+  Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncInt.RequiredParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+{ TTopazNativeFunctions.TFuncFrac }
+
+function TTopazNativeFunctions.TFuncFrac.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  res: double;
+begin
+  Result := nil;
+
+  res := frac(AParams[0].AsFloat);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+constructor TTopazNativeFunctions.TFuncFrac.Create;
+begin
+  inherited Create('FRAC');
+
+  FDirectives := [fdStatic];
+end;
+
+function TTopazNativeFunctions.TFuncFrac.Clone: TTopazCallable;
+begin
+  Result := TFuncFrac.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncFrac.ParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
+
+function TTopazNativeFunctions.TFuncFrac.ParamsTypes: TTopazTypeDefinitionArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncFrac.ParamsRefs: TBooleanArray;
+begin
+  SetLength(Result, 1);
+  Result[0] := false;
+end;
+
+function TTopazNativeFunctions.TFuncFrac.ReturnType: TTopazTypeDefinition;
+begin
+  Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
+end;
+
+function TTopazNativeFunctions.TFuncFrac.RequiredParamsCount: SizeInt;
 begin
   Result := 1;
 end;
@@ -475,6 +1126,15 @@ begin
   PublicFuncs['READLINE'].Add(TTopazNativeFunctions.TFuncReadLine.Create);
 
   PublicFuncs['LN'].Add(TTopazNativeFunctions.TFuncLn.Create);
+  PublicFuncs['ARCTAN'].Add(TTopazNativeFunctions.TFuncArcTan.Create);
+  PublicFuncs['ARCTAN2'].Add(TTopazNativeFunctions.TFuncArcTan2.Create);
+  PublicFuncs['SIN'].Add(TTopazNativeFunctions.TFuncSin.Create);
+  PublicFuncs['COS'].Add(TTopazNativeFunctions.TFuncCos.Create);
+  PublicFuncs['EXP'].Add(TTopazNativeFunctions.TFuncExp.Create);
+  PublicFuncs['ROUND'].Add(TTopazNativeFunctions.TFuncRound.Create);
+  PublicFuncs['TRUNC'].Add(TTopazNativeFunctions.TFuncTrunc.Create);
+  PublicFuncs['INT'].Add(TTopazNativeFunctions.TFuncInt.Create);
+  PublicFuncs['FRAC'].Add(TTopazNativeFunctions.TFuncFrac.Create);
 end;
 
 procedure TTopazClassSystem.InitFields(var AInstance: TTopazClassInstance);
