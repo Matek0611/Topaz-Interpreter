@@ -6703,17 +6703,19 @@ function TTopazFunction.Invoke(var AInterpreter: TTopazInterpreter;
   ): TTopazObject;
 var
   i: SizeInt;
+  fs: TTopazFuncDeclStatement;
 begin
-  if not IsProcedure then begin
-    if Assigned(FContext.FElements['RESULT']) then
-      FContext.FElements.Remove('RESULT');
+  fs := TTopazFuncDeclStatement(FDeclaration);
+  FContext.Elements.Clear;
 
+  if not IsProcedure then begin
     FContext.FElements['RESULT'] := TTopazVariable.Create('RESULT', AInterpreter.CreateObject(ReturnType.GetDefaultValue), false);
     TTopazVariable(FContext.FElements['RESULT']).Value.IncSetRef;
   end else Result := AInterpreter.CreateObject(TTopazObject.Create);
 
-  for i := 0 to RequiredParamsCount-1 do
-    ;
+  for i := 0 to RequiredParamsCount-1 do begin
+
+  end;
 end;
 
 { TTopazNativeFunction }

@@ -7,13 +7,19 @@ type TNumberSign = -1..1;
 // Constants
 
 const E = 2.71828182845904523536;
-const LN_2 = 0.69314718055994530941;
-const PHI = 1.61803398874989484820;
-const PI = 3.14159265358979323846;
-const SQRT_2 = 1.41421356237309504880;
-const SQRT_3 = 1.73205080756887729352;
-const SQRT_5 = 2.23606797749978969640;
-const TAU = 2 * PI;
+const Ln2 = 0.69314718055994530941;
+const Phi = 1.61803398874989484820;
+const Pi = 3.14159265358979323846;
+const Sqrt2 = 1.41421356237309504880;
+const Sqrt3 = 1.73205080756887729352;
+const Sqrt5 = 2.23606797749978969640;
+const Tau = 2 * Pi;
+
+const PositiveInfinity = 1.0 / 0.0;
+const NegativeInfinity = -1.0 / 0.0;
+const NaN = 0.0 / 0.0;
+
+uses System.Limits(IntegerMaxValue); private;
 
 // Functions
 
@@ -31,22 +37,22 @@ function ArcCos(AValue: Double): Double;
 begin
   Result := inline if Abs(AValue) = 1.0 then
     (inline if AValue < 1.0 then PI else 0)
-    else System.ArcTan2(((1.0 - AValue) * (1.0 + AValue)) ** 0.5, AValue);
+    else ArcTan2(((1.0 - AValue) * (1.0 + AValue)) ** 0.5, AValue);
 end;
 
 function ArcCosH(AValue: Double): Double;
 begin
-  Result := System.Ln(AValue + ((AValue - 1.0) * (AValue + 1.0)) ** 0.5);
+  Result := Ln(AValue + ((AValue - 1.0) * (AValue + 1.0)) ** 0.5);
 end;
 
 function ArcSin(AValue: Double): Double;
 begin
-  Result := System.ArcTan2(AValue, ((1.0 - AValue) * (1.0 + AValue)) ** 0.5);
+  Result := ArcTan2(AValue, ((1.0 - AValue) * (1.0 + AValue)) ** 0.5);
 end;
 
 function ArcSinH(AValue: Double): Double;
 begin
-  Result := System.Ln(AValue + (1.0 + AValue ** 2.0) ** 0.5);
+  Result := Ln(AValue + (1.0 + AValue ** 2.0) ** 0.5);
 end;
 
 function ArcTan(AValue: Double): Double;
@@ -59,14 +65,34 @@ begin
   Result := System.ArcTan2(AY, AX);
 end;
 
+function Cbrt(AValue: Double): Double;
+begin
+  Result := AValue ** (1.0/3.0);
+end;
+
+function Ceiling(ANumber: Double): Int64;
+begin
+  Result := Truncate(ANumber) + inline if FractionalPart(ANumber) > 0 then 1 else 0;
+end;
+
+function Cos(AX: Double): Double;
+begin
+  Result := System.Cos(AX);
+end;
+
 function Cot(AValue: Double): Double;
 begin
-  Result := System.Cos(ANumber) / System.Sin(ANumber);
+  Result := Cos(ANumber) / Sin(ANumber);
 end;
 
 function Csc(AValue: Double): Double;
 begin
-  Result := 1.0 / System.Sin(ANumber);
+  Result := 1.0 / Sin(ANumber);
+end;
+
+function Floor(ANumber: Double): Int64;
+begin
+  Result := Truncate(ANumber) - inline if FractionalPart(ANumber) < 0 then 1 else 0;
 end;
 
 function FractionalPart(ANumber: Double): Double;
@@ -88,9 +114,50 @@ begin
     Result := Result + 1.0 / i;
 end;
 
+function Hypot(AX, AY: Double): Double;
+begin
+  AX := Abs(AX);
+  AY := Abs(AY);
+
+  Result := inline if AX > AY then AX * (1.0 + (AY / AX) ** 2.0) ** 0.5 else
+    inline if AX > 0 then AY * (1.0 + (AX / AY) ** 2.0) ** 0.5 else AY;
+end;
+
 function IntegralPart(ANumber: Double): Double;
 begin
   Result := System.Int(ANumber);
+end;
+
+function IsInfinity(ANumber: Double): Boolean;
+begin
+  Result := (ANumber = PositiveInfinity) or (ANumber = NegativeInfinity);
+end;
+
+function ILogB(ANumber: Double): Integer;
+begin
+  Result := inline if ANumber = 0.0 then -IntegerMaxValue else
+    inline if IsInfinity(ANumber) or IsNaN(ANumber) then IntegerMaxValue else
+      Floor(Log2(Abs(ANumber)));
+end;
+
+function IsNaN(ANumber: Double): Boolean;
+begin
+  Result := not ((ANumber <= NaN) or (ANumber >= NaN) or (ANumber <= Infinity) or (ANumber >= NegativeInfinity));
+end;
+
+function IsNegativeInfinity(ANumber: Double): Boolean;
+begin
+  Result := ANumber = NegativeInfinity;
+end;
+
+function IsPositiveInfinity(ANumber: Double): Boolean;
+begin
+  Result := ANumber = PositiveInfinity;
+end;
+
+function IsZero(ANumber: Double): Boolean;
+begin
+  Result := ANumber = 0.0;
 end;
 
 function Ln(ANumber: Double): Double;
@@ -100,17 +167,47 @@ end;
 
 function Log(ABase, ANumber: Double): Double;
 begin
-  Result := System.Ln(ANumber) / System.Ln(ABase);
+  Result := Ln(ANumber) / Ln(ABase);
 end;
 
 function Log10(ANumber: Double): Double;
 begin
-  Result := System.Ln(ANumber) * 0.43429448190325182765;
+  Result := Ln(ANumber) * 0.43429448190325182765;
 end;
 
 function Log2(ANumber: Double): Double;
 begin
-  Result := System.Ln(ANumber) * 1.44269504088896340736;
+  Result := Ln(ANumber) * 1.44269504088896340736;
+end;
+
+function Max(AX, AY: QWord): QWord;
+begin
+  Result := inline if AX > AY then AX else AY;
+end;
+
+function Max(AX, AY: Int64): Int64;
+begin
+  Result := inline if AX > AY then AX else AY;
+end;
+
+function Max(AX, AY: Double): Double;
+begin
+  Result := inline if AX > AY then AX else AY;
+end;
+
+function Min(AX, AY: QWord): QWord;
+begin
+  Result := inline if AX < AY then AX else AY;
+end;
+
+function Min(AX, AY: Int64): Int64;
+begin
+  Result := inline if AX < AY then AX else AY;
+end;
+
+function Min(AX, AY: Double): Double;
+begin
+  Result := inline if AX < AY then AX else AY;
 end;
 
 function Mean(ANumbers: array of Double): Double;
@@ -121,6 +218,16 @@ end;
 function Mean(ANumbers: array of Int64): Int64;
 begin
   Result := Sum(ANumbers) / ANumbers.Length();
+end;
+
+function Power(AX, AY: Double): Double;
+begin
+  Result := AX ** AY;
+end;
+
+function Power(AX, AY: Int64): Int64;
+begin
+  Result := AX ** AY;
 end;
 
 function Round(ANumber: Double): Int64;
@@ -134,15 +241,31 @@ begin
   Result := System.Round(ANumber / r) * r;
 end;
 
+function ScaleB(AX: Double; AN: Integer): Double;
+begin
+  Result := AX * 2 ** AN;
+end;
+
 function Sec(AValue: Double): Double;
 begin
-  Result := 1.0 / System.Cos(ANumber);
+  Result := 1.0 / Cos(ANumber);
 end;
 
 function Signum(ANumber: Double): TNumberSign;
 begin
   Result := inline if ANumber < 0 then -1 else
     inline if ANumber > 0 then 1 else 0;
+end;
+
+function Sin(AX: Double): Double;
+begin
+  Result := System.Sin(AX);
+end;
+
+procedure SinCos(AX: Double; var ASin, ACos: Double);
+begin
+  ASin := Sin(AX);
+  ACos := Cos(AX);
 end;
 
 function Sqr(ANumber: Double): Double;
@@ -178,7 +301,7 @@ end;
 
 function Tan(ANumber: Double): Double;
 begin
-  Result := System.Sin(ANumber) / System.Cos(ANumber);
+  Result := Sin(ANumber) / Cos(ANumber);
 end;
 
 function Truncate(ANumber: Double): Int64;
