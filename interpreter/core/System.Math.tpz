@@ -19,8 +19,6 @@ const PositiveInfinity = 1.0 / 0.0;
 const NegativeInfinity = -1.0 / 0.0;
 const NaN = 0.0 / 0.0;
 
-uses System.Limits(IntegerMaxValue); private;
-
 // Functions
 
 function Abs(AValue: Int64): Int64;
@@ -135,8 +133,9 @@ end;
 
 function ILogB(ANumber: Double): Integer;
 begin
-  Result := inline if ANumber = 0.0 then -IntegerMaxValue else
-    inline if IsInfinity(ANumber) or IsNaN(ANumber) then IntegerMaxValue else
+  const INT_MAX: Integer = 2147483647;
+  Result := inline if ANumber = 0.0 then -INT_MAX else
+    inline if IsInfinity(ANumber) or IsNaN(ANumber) then INT_MAX else
       Floor(Log2(Abs(ANumber)));
 end;
 

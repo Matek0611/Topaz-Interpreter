@@ -8796,6 +8796,8 @@ begin
         for j := FHintsQueue.Count-1 downto 0 do
           with FHintsQueue.Pop do
             ReportHintDirective(Key, Value.Key, Value.Value);
+
+        if stmts[i] is TTopazFuncDeclStatement then stmts[i] := nil;
       end;
     finally
       stmts.Free;
