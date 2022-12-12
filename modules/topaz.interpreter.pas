@@ -1055,9 +1055,35 @@ type
   TTopazHintReportProc = procedure(const AKind: TTopazHintDirectiveKind;
     const AName, AMsg: UnicodeString);
 
+  { ITopazEngine }
+
+  ITopazEngine = interface
+    function GetCorePath: TTopazSourceString;
+    function GetOnCustomHintReport: TTopazHintReportProc;
+    function GetOnCustomStdErr: TTopazStdErrProc;
+    function GetOnCustomStdIn: TTopazStdInProc;
+    function GetOnCustomStdOut: TTopazStdOutProc;
+    procedure SetCorePath(AValue: TTopazSourceString);
+    procedure SetOnCustomHintReport(AValue: TTopazHintReportProc);
+    procedure SetOnCustomStdErr(AValue: TTopazStdErrProc);
+    procedure SetOnCustomStdIn(AValue: TTopazStdInProc);
+    procedure SetOnCustomStdOut(AValue: TTopazStdOutProc);
+
+    function Run(const AFileName, ACode: TTopazSourceString): Boolean;
+    procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = true);
+    procedure SendKeyboardInterrupt;
+
+    property CorePath: TTopazSourceString read GetCorePath write SetCorePath;
+
+    property OnCustomStdOut: TTopazStdOutProc read GetOnCustomStdOut write SetOnCustomStdOut;
+    property OnCustomStdIn: TTopazStdInProc read GetOnCustomStdIn write SetOnCustomStdIn;
+    property OnCustomStdErr: TTopazStdErrProc read GetOnCustomStdErr write SetOnCustomStdErr;
+    property OnCustomHintReport: TTopazHintReportProc read GetOnCustomHintReport write SetOnCustomHintReport;
+  end;
+
   { TTopazInterpreter }
 
-  TTopazInterpreter = class(TTopazVisitor)
+  TTopazInterpreter = class(TTopazVisitor, ITopazEngine)
   private
     FLocalFormatSettings: TFormatSettings;
     FOnCustomHintReport: TTopazHintReportProc;
@@ -1073,6 +1099,18 @@ type
     FFunc: TTopazCallable;
     FCurrentClass: TTopazClass;
     FHintsQueue: TTopazHintDirectivesQueue;
+    FCorePath: TTopazSourceString;
+
+    function GetCorePath: TTopazSourceString;
+    function GetOnCustomHintReport: TTopazHintReportProc;
+    function GetOnCustomStdErr: TTopazStdErrProc;
+    function GetOnCustomStdIn: TTopazStdInProc;
+    function GetOnCustomStdOut: TTopazStdOutProc;
+    procedure SetCorePath(AValue: TTopazSourceString);
+    procedure SetOnCustomHintReport(AValue: TTopazHintReportProc);
+    procedure SetOnCustomStdErr(AValue: TTopazStdErrProc);
+    procedure SetOnCustomStdIn(AValue: TTopazStdInProc);
+    procedure SetOnCustomStdOut(AValue: TTopazStdOutProc);
 
     procedure FreeAsyncData(var AValue: TTopazAsyncCallData);
     function PerformAssignment(const AElement, AValue: TTopazObject;
@@ -1128,7 +1166,7 @@ type
     constructor Create;
     destructor Destroy; override;
 
-    procedure Run(const AFileName, ACode: TTopazSourceString);
+    function Run(const AFileName, ACode: TTopazSourceString): Boolean;
 
     function IsAsyncCalled: Boolean; inline;
     function AsyncContext(const AThread: TThread): TTopazContext;
@@ -1161,6 +1199,7 @@ type
 
     class procedure CheckKeyboardInterrupt;
     class procedure RaiseKeyboardInterrupt;
+    procedure SendKeyboardInterrupt;
 
     procedure AddNativeVariable(const AName: TTopazSourceString;
       const AVariable: TTopazVariable);
@@ -1177,11 +1216,12 @@ type
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property LocalFormatSettings: TFormatSettings read FLocalFormatSettings write FLocalFormatSettings;
     property OutputExprStmt: Boolean read FOutputExprStmt write FOutputExprStmt;
+    property CorePath: TTopazSourceString read GetCorePath write SetCorePath;
 
-    property OnCustomStdOut: TTopazStdOutProc read FOnCustomStdOut write FOnCustomStdOut;
-    property OnCustomStdIn: TTopazStdInProc read FOnCustomStdIn write FOnCustomStdIn;
-    property OnCustomStdErr: TTopazStdErrProc read FOnCustomStdErr write FOnCustomStdErr;
-    property OnCustomHintReport: TTopazHintReportProc read FOnCustomHintReport write FOnCustomHintReport;
+    property OnCustomStdOut: TTopazStdOutProc read GetOnCustomStdOut write SetOnCustomStdOut;
+    property OnCustomStdIn: TTopazStdInProc read GetOnCustomStdIn write SetOnCustomStdIn;
+    property OnCustomStdErr: TTopazStdErrProc read GetOnCustomStdErr write SetOnCustomStdErr;
+    property OnCustomHintReport: TTopazHintReportProc read GetOnCustomHintReport write SetOnCustomHintReport;
   end;
 
   function TypeDefsArray(const AArray: array of TTopazTypeDefinition): TTopazTypeDefinitionArray; overload;
@@ -7139,8 +7179,11 @@ end;
 
 function TTopazParser.StmtExpression(const ASemicolon: Boolean
   ): TTopazStatement;
+var
+  expr: TTopazExpression;
 begin
-  Result := TTopazExpressionStatement.Create(ElmtExpression());
+  expr := ElmtExpression();
+  Result := TTopazExpressionStatement.Create(expr);
 
   if not ASemicolon then exit;
   if not Check(stkSemicolon) then FreeAndNil(Result);
@@ -7693,27 +7736,38 @@ procedure TTopazParser.Parse(const AFileName, ASource: TTopazSourceString; out
 var
   s: TTopazStatement;
 begin
-  AStatements := TTopazStatements.Create;
-  FLexer.Load(AFileName, ASource);
-  FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
-  Next;
+  try
+    AStatements := TTopazStatements.Create;
+    FLexer.Load(AFileName, ASource);
+    FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
+    Next;
 
-  while not Check(stkEOF) do begin
-    try
-      s := StmtDeclaration(true);
-    except
-      on e: Exception do begin
-        if e is ETopazSourceError then
-          FInterpreter.ReportError(ETopazSourceError(e).ToString)
-        else
-          FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+    while not Check(stkEOF) do begin
+      try
+        s := StmtDeclaration(true);
+      except
+        on e: Exception do begin
+          if e is ETopazSourceError then
+            FInterpreter.ReportError(ETopazSourceError(e).ToString)
+          else
+            FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
 
-        FHasError := true;
-        break;
+          FHasError := true;
+          break;
+        end;
       end;
-    end;
 
-    if Assigned(s) then AStatements.Add(s) else break;
+      if Assigned(s) then AStatements.Add(s) else break;
+    end;
+  except
+    on e: Exception do begin
+      if e is ETopazSourceError then
+        FInterpreter.ReportError(ETopazSourceError(e).ToString)
+      else
+        FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+
+      FHasError := true;
+    end;
   end;
 end;
 
@@ -7959,6 +8013,56 @@ begin
 end;
 
 { TTopazInterpreter }
+
+function TTopazInterpreter.GetOnCustomHintReport: TTopazHintReportProc;
+begin
+  Result := FOnCustomHintReport;
+end;
+
+function TTopazInterpreter.GetCorePath: TTopazSourceString;
+begin
+  Result := FCorePath;
+end;
+
+function TTopazInterpreter.GetOnCustomStdErr: TTopazStdErrProc;
+begin
+  Result := FOnCustomStdErr;
+end;
+
+function TTopazInterpreter.GetOnCustomStdIn: TTopazStdInProc;
+begin
+  Result := FOnCustomStdIn;
+end;
+
+function TTopazInterpreter.GetOnCustomStdOut: TTopazStdOutProc;
+begin
+  Result := FOnCustomStdOut;
+end;
+
+procedure TTopazInterpreter.SetCorePath(AValue: TTopazSourceString);
+begin
+  FCorePath := AValue;
+end;
+
+procedure TTopazInterpreter.SetOnCustomHintReport(AValue: TTopazHintReportProc);
+begin
+  FOnCustomHintReport := AValue;
+end;
+
+procedure TTopazInterpreter.SetOnCustomStdErr(AValue: TTopazStdErrProc);
+begin
+  FOnCustomStdErr := AValue;
+end;
+
+procedure TTopazInterpreter.SetOnCustomStdIn(AValue: TTopazStdInProc);
+begin
+  FOnCustomStdIn := AValue;
+end;
+
+procedure TTopazInterpreter.SetOnCustomStdOut(AValue: TTopazStdOutProc);
+begin
+  FOnCustomStdOut := AValue;
+end;
 
 procedure TTopazInterpreter.FreeAsyncData(var AValue: TTopazAsyncCallData);
 begin
@@ -8706,6 +8810,7 @@ begin
   FLocalFormatSettings := DefaultFormatSettings;
   FOutputExprStmt := false;
   FNilCondObj := TObject.Create;
+  FCorePath := '.' + DirectorySeparator + 'core' + DirectorySeparator;
 
   FAsyncStack := TTopazAsyncCallStack.Create(@FreeAsyncData);
   FHintsQueue := TTopazHintDirectivesQueue.Create();
@@ -8745,7 +8850,8 @@ begin
   inherited Destroy;
 end;
 
-procedure TTopazInterpreter.Run(const AFileName, ACode: TTopazSourceString);
+function TTopazInterpreter.Run(const AFileName, ACode: TTopazSourceString
+  ): Boolean;
 var
   p: TTopazParser;
   r: TTopazResolver;
@@ -8753,69 +8859,75 @@ var
   i, j: SizeInt;
   has_error: Boolean = false;
 begin
-  AbortAsyncCalls;
-
   try
-    p := TTopazParser.Create;
-    try
-      p.Interpreter := Self;
-      p.Parse(AFileName, ACode, stmts);
-      has_error := p.HasError;
+    AbortAsyncCalls;
 
-      r := TTopazResolver.Create(p);
+    try
+      p := TTopazParser.Create;
       try
-        r.Resolve(stmts, nil);
+        p.Interpreter := Self;
+        p.Parse(AFileName, ACode, stmts);
+        has_error := p.HasError;
+
+        r := TTopazResolver.Create(p);
+        try
+          r.Resolve(stmts, nil);
+        finally
+          r.Free;
+        end;
       finally
-        r.Free;
+        p.Free;
       end;
-    finally
-      p.Free;
-    end;
-  except
-    on e: exception do begin
-      has_error := true;
+    except
+      on e: exception do begin
+        has_error := true;
 
-      if e is ETopazException then
-        ReportError(ETopazException(e).ToString)
-      else
-        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
+        if e is ETopazException then
+          ReportError(ETopazException(e).ToString)
+        else
+          ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
+      end;
     end;
-  end;
 
-  if not has_error then
-  try
+    if not has_error then
     try
-      FFunc := nil;
-      FFuncExit := nil;
-      FAsyncStack.Clear;
-      FCurrentClass := nil;
+      try
+        FFunc := nil;
+        FFuncExit := nil;
+        FAsyncStack.Clear;
+        FCurrentClass := nil;
 
-      for i := 0 to stmts.Count-1 do begin
-        Execute(stmts[i]);
+        for i := 0 to stmts.Count-1 do begin
+          Execute(stmts[i]);
 
-        for j := FHintsQueue.Count-1 downto 0 do
-          with FHintsQueue.Pop do
-            ReportHintDirective(Key, Value.Key, Value.Value);
+          for j := FHintsQueue.Count-1 downto 0 do
+            with FHintsQueue.Pop do
+              ReportHintDirective(Key, Value.Key, Value.Value);
 
-        if stmts[i] is TTopazFuncDeclStatement then stmts[i] := nil;
+          if stmts[i] is TTopazFuncDeclStatement then stmts[i] := nil;
+        end;
+      finally
+        stmts.Free;
+        stmts := nil;
       end;
-    finally
+    except
+      on e: Exception do begin
+        if e is ETopazSourceError then
+          ReportError(ETopazSourceError(e).ToString)
+        else
+          ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
+      end;
+    end;
+
+    FHintsQueue.Clear;
+
+    if Assigned(stmts) then
       stmts.Free;
-      stmts := nil;
-    end;
   except
-    on e: Exception do begin
-      if e is ETopazSourceError then
-        ReportError(ETopazSourceError(e).ToString)
-      else
-        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
-    end;
+    on Exception do has_error := true;
   end;
 
-  FHintsQueue.Clear;
-
-  if Assigned(stmts) then
-    stmts.Free;
+  Result := not has_error;
 end;
 
 function TTopazInterpreter.IsAsyncCalled: Boolean;
@@ -9107,6 +9219,11 @@ begin
   CtrlCPressed := false;
 
   raise ETopazKeyboardInterrupt.Create;
+end;
+
+procedure TTopazInterpreter.SendKeyboardInterrupt;
+begin
+  RaiseKeyboardInterrupt;
 end;
 
 procedure TTopazInterpreter.AddNativeVariable(const AName: TTopazSourceString;

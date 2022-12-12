@@ -24,6 +24,7 @@ const
   TOPAZ_SOURCE_DIRECTIVE_EXISTS = TOPAZ_SOURCE_GENERAL + 9;
   TOPAZ_SOURCE_INVALID_VAR_DECL = TOPAZ_SOURCE_GENERAL + 10;
   TOPAZ_SOURCE_INVALID_CONST_DECL = TOPAZ_SOURCE_GENERAL + 11;
+  TOPAZ_SOURCE_INVALID_USE_NUMSEP = TOPAZ_SOURCE_GENERAL + 12;
 
   TOPAZ_RESOLVER_GENERAL = 2000;
   TOPAZ_RESOLVER_INIT_ITSELF = TOPAZ_RESOLVER_GENERAL + 1;
@@ -68,6 +69,7 @@ var
   TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS,
   TOPAZ_RS_SOURCE_INVALID_VAR_DECL,
   TOPAZ_RS_SOURCE_INVALID_CONST_DECL,
+  TOPAZ_RS_SOURCE_INVALID_USE_NUMSEP,
 
   TOPAZ_RS_RESOLVER_INIT_ITSELF,
   TOPAZ_RS_RESOLVER_OUTSIDE_LOOP,
@@ -128,6 +130,7 @@ begin
   TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS := 'Directive "%s" is already set.';
   TOPAZ_RS_SOURCE_INVALID_VAR_DECL := 'Invalid variable declaration.';
   TOPAZ_RS_SOURCE_INVALID_CONST_DECL := 'Invalid constant declaration.';
+  TOPAZ_RS_SOURCE_INVALID_USE_NUMSEP := 'Incorrect use of numeric separator.';
 
   TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Cannot initialize the element with itself.';
   TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := '"%s" instruction cannot be placed outside the loop.';
@@ -184,6 +187,7 @@ begin
   TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS := 'Dyrektywa „%s” jest już ustawiona.';
   TOPAZ_RS_SOURCE_INVALID_VAR_DECL := 'Nieprawidłowa deklaracja zmiennej.';
   TOPAZ_RS_SOURCE_INVALID_CONST_DECL := 'Nieprawidłowa deklaracja stałej.';
+  TOPAZ_RS_SOURCE_INVALID_USE_NUMSEP := 'Niepoprawne użycie separatora liczbowego.';
 
   TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Nie można zainicjować elementu z samym sobą.';
   TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := 'Instrukcja „%s” nie może być umieszczona poza pętlą.';

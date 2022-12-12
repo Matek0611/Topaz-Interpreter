@@ -34,7 +34,7 @@ end;
 function ArcCos(AValue: Double): Double;
 begin
   Result := inline if Abs(AValue) = 1.0 then
-    (inline if AValue < 1.0 then PI else 0)
+    (inline if AValue < 1.0 then Pi else 0)
     else ArcTan2(((1.0 - AValue) * (1.0 + AValue)) ** 0.5, AValue);
 end;
 

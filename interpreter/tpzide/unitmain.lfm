@@ -1,0 +1,50 @@
+object MainForm: TMainForm
+  Left = 470
+  Height = 481
+  Top = 211
+  Width = 700
+  Caption = 'Topaz IDE'
+  ClientHeight = 481
+  ClientWidth = 700
+  Constraints.MinHeight = 400
+  Constraints.MinWidth = 500
+  OnActivate = FormActivate
+  OnCreate = FormCreate
+  Position = poWorkAreaCenter
+  LCLVersion = '2.0.8.0'
+  object MainSynEdit: TATSynEdit
+    Left = 0
+    Height = 481
+    Top = 0
+    Width = 700
+    Align = alClient
+    DoubleBuffered = True
+    Font.Height = -15
+    Font.Name = 'Consolas'
+    ParentFont = False
+    TabOrder = 0
+    TabStop = True
+    OptThemed = True
+    OptAutocompleteCommitIfSingleItem = True
+    OptTabSize = 4
+    OptFoldStyle = cFoldHereWithDots
+    OptAutoIndentBetterBracketsRound = True
+    OptAutoIndentBetterBracketsSquare = True
+    OptScrollStyleVert = aessAuto
+    OptScrollbarsNew = True
+    OptShowMouseSelFrame = False
+    OptBorderVisible = False
+    OptRulerMarkForAllCarets = True
+    OptMinimapVisible = True
+    OptMinimapShowSelBorder = True
+    OptMinimapDragImmediately = True
+    OptMicromapVisible = True
+    OptMicromapOnScrollbar = True
+    OptMicromapBookmarks = True
+    OptMouseClickOpensURL = True
+  end
+  object MainActionList: TActionList
+    left = 345
+    top = 122
+  end
+end
