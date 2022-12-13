@@ -8,18 +8,18 @@
       <Unit0>
         <Filename Value="topaz.lpr"/>
         <IsPartOfProject Value="True"/>
+        <IsVisibleTab Value="True"/>
         <TopLine Value="46"/>
-        <CursorPos X="37" Y="68"/>
+        <CursorPos X="20" Y="53"/>
         <UsageCount Value="206"/>
         <Loaded Value="True"/>
       </Unit0>
       <Unit1>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
         <UnitName Value="Topaz.Interpreter"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="8797"/>
-        <CursorPos X="32" Y="8804"/>
+        <TopLine Value="8803"/>
+        <CursorPos X="37" Y="8808"/>
         <UsageCount Value="102"/>
         <Loaded Value="True"/>
       </Unit1>

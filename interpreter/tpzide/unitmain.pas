@@ -5,7 +5,8 @@ unit UnitMain;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ActnList, ATSynEdit;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ActnList, ATSynEdit,
+  ec_SyntAnal, ec_proc_lexer, ATSynEdit_Adapter_EControl;
 
 type
 
@@ -19,7 +20,8 @@ type
   private
 
   public
-
+    SynManager: TecSyntaxManager;
+    SynAdapter: TATAdapterEControl;
   end;
 
 var
@@ -42,6 +44,21 @@ procedure TMainForm.FormCreate(Sender: TObject);
 begin
   SetupScrollBar(MainSynEdit.ScrollbarHorz);
   SetupScrollBar(MainSynEdit.ScrollbarVert);
+  SetupColorsDarkTheme(MainSynEdit.Colors);
+
+  if Screen.Fonts.IndexOf('Cascadia Code') > -1 then
+    MainSynEdit.Font.Name := 'Cascadia Code'
+  else
+    MainSynEdit.Font.Name := 'Consolas';
+
+  SynManager := TecSyntaxManager.Create(self);
+  SetupTopazAnalyzer(SynManager.AddAnalyzer);
+
+  SynAdapter := TATAdapterEControl.Create(self);
+  //SynAdapter.OnParseBegin := @AdapterParseBegin;
+  //SynAdapter.OnParseDone := @AdapterParseDone;
+  SynAdapter.AddEditor(MainSynEdit);
+  SynAdapter.Lexer := SynManager.FindAnalyzer('Topaz');
 end;
 
 end.

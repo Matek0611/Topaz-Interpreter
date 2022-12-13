@@ -1,11 +1,11 @@
 object MainForm: TMainForm
   Left = 470
-  Height = 481
+  Height = 475
   Top = 211
-  Width = 700
+  Width = 689
   Caption = 'Topaz IDE'
-  ClientHeight = 481
-  ClientWidth = 700
+  ClientHeight = 475
+  ClientWidth = 689
   Constraints.MinHeight = 400
   Constraints.MinWidth = 500
   OnActivate = FormActivate
@@ -14,9 +14,9 @@ object MainForm: TMainForm
   LCLVersion = '2.0.8.0'
   object MainSynEdit: TATSynEdit
     Left = 0
-    Height = 481
+    Height = 475
     Top = 0
-    Width = 700
+    Width = 689
     Align = alClient
     DoubleBuffered = True
     Font.Height = -15
@@ -32,6 +32,8 @@ object MainForm: TMainForm
     OptAutoIndentBetterBracketsSquare = True
     OptScrollStyleVert = aessAuto
     OptScrollbarsNew = True
+    OptShowFullWidthForSelection = True
+    OptShowCurLine = True
     OptShowMouseSelFrame = False
     OptBorderVisible = False
     OptRulerMarkForAllCarets = True
@@ -41,10 +43,13 @@ object MainForm: TMainForm
     OptMicromapVisible = True
     OptMicromapOnScrollbar = True
     OptMicromapBookmarks = True
+    OptNumbersShowCarets = True
+    OptUnprintedVisible = False
     OptMouseClickOpensURL = True
+    OptIndentMakesWholeLinesSelection = True
   end
   object MainActionList: TActionList
-    left = 345
-    top = 122
+    left = 557
+    top = 35
   end
 end
