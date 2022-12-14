@@ -96,19 +96,22 @@
       <FormatVersion Value="2"/>
       <Modes Count="0"/>
     </RunParams>
-    <RequiredPackages Count="4">
+    <RequiredPackages Count="5">
       <Item1>
-        <PackageName Value="atsynedit_ex_package"/>
+        <PackageName Value="econtrol_package"/>
       </Item1>
       <Item2>
-        <PackageName Value="atsynedit_cmp_package"/>
+        <PackageName Value="atsynedit_ex_package"/>
       </Item2>
       <Item3>
-        <PackageName Value="atsynedit_package"/>
+        <PackageName Value="atsynedit_cmp_package"/>
       </Item3>
       <Item4>
-        <PackageName Value="LCL"/>
+        <PackageName Value="atsynedit_package"/>
       </Item4>
+      <Item5>
+        <PackageName Value="LCL"/>
+      </Item5>
     </RequiredPackages>
     <Units Count="3">
       <Unit0>

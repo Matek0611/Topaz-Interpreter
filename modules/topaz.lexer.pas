@@ -282,7 +282,7 @@ begin
     'WRITE': AddToken(stkWrite);
     'PRIVATE': AddToken(stkPrivate);
     'PROTECTED': AddToken(stkProtected);
-    'PUBLIC', 'PUBLISHED': AddToken(stkPublic);
+    'PUBLIC': AddToken(stkPublic);
     'USES': AddToken(stkUses);
     'PLATFORM': AddToken(stkPlatform);
     'UNIMPLEMENTED': AddToken(stkUnimplemented);

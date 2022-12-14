@@ -1,12 +1,32 @@
 unit TopazIDE.Settings;
 
 {$mode objfpc}{$H+}
+{$modeswitch advancedrecords}
 
 interface
 
 uses
   Windows, Classes, SysUtils, Forms, Themes, ATScrollBar, Graphics,
-  ATSynEdit_Colors, ec_SyntAnal, ec_proc_lexer, ATSynEdit_Adapter_EControl;
+  ATSynEdit_Colors, ec_SyntAnal, ec_proc_lexer, ATSynEdit_Adapter_EControl,
+  ec_syntax_format;
+
+type
+
+  { TTopazLexerColors }
+
+  TTopazLexerColors = packed record
+  public
+    Symbol,
+    Keyword,
+    Level1, Level2, Level3, Level4, Level5
+    : TColor;
+  public
+    procedure SetupLight;
+    procedure SetupDark;
+  end;
+
+var
+  TopazLexerColors: TTopazLexerColors;
 
 procedure SetupFormTitleBar(AForm: TCustomForm);
 procedure SetupScrollBar(AScrollbar: TATScrollbar);
@@ -206,13 +226,187 @@ procedure SetupTopazAnalyzer(AAnalyzer: TecSyntAnalyzer);
 begin
   with AAnalyzer do begin
     LexerName := 'Topaz';
+    SampleText.Text := 'System.WriteLine(''Hello world!'');';
+    LineComment := '//';
+    Charset := DEFAULT_CHARSET;
+    Extentions := 'tpz';
+    CurrentLineStyle := 'Current Line';
+    //Gramma.Gramma := 'Skip = <Comment>; ';
+    TokenTypeNames.AddStrings([
+      'Unknown',
+      'Comment',
+      'Identifier',
+      'Symbol',
+      'String',
+      'Integer const',
+      'Float const',
+      'Hex const',
+      'Bin const',
+      'Oct const',
+      'Char const'
+    ]);
 
+    with TokenRules do begin
+      with Add do begin
+        DisplayName := 'Id';
+        StyleName := 'Identifier';
+        Expression := '(?r)[a-z_]\w*';
+        TokenType := 2;
+      end;
+      with Add do begin
+        DisplayName := 'String';
+        StyleName := 'String';
+        TokenType := 4;
+        Expression := '''.*?(''|$)';
+      end;
+      with Add do begin
+        DisplayName := 'Char';
+        StyleName := 'String';
+        TokenType := 8;
+        Expression := '\#(\d+|\$[\da-f]+)';
+      end;
+    end;
 
+    with Formats do begin
+      with Add do begin
+        DisplayName := 'Default';
+        Font.Style := [];
+        Font.Color := clNone;
+        FormatType := ftCustomFont;
+        FormatFlags := [ffBold, ffItalic, ffUnderline, ffStrikeOut, ffReadOnly, ffHidden];
+      end;
+      with Add do begin
+        DisplayName := 'Identifier';
+        Font.Style := [];
+        Font.Color := clNone;
+      end;
+      with Add do begin
+        DisplayName := 'Keywords';
+        Font.Style := [fsBold];
+        Font.Color := TopazLexerColors.Keyword;
+      end;
+      with Add do begin
+        DisplayName := 'Current block';
+        FormatType := ftColor;
+        BorderTypeLeft := blSolid;
+        BorderColorLeft := clGray;
+        BorderTypeTop := blSolid;
+        BorderColorTop := clGray;
+        BorderTypeRight := blSolid;
+        BorderColorRight := clGray;
+        BorderTypeBottom := blSolid;
+        BorderColorBottom := clGray;
+      end;
+    end;
+
+    with BlockRules do begin
+      with Add do begin
+        DisplayName := 'Id keywords';
+        StyleName := 'Keywords';
+        BlockType := btTagDetect;
+        HighlightPos := cpBound;
+        IgnoreAsParent := false;
+
+        with ConditionList.Add do begin
+          IgnoreCase := true;
+          TokenTypes := 4;
+          TagList.AddStrings([
+            'begin', 'end', 'div', 'mod', 'type', 'shl', 'shr', 'not', 'in',
+            'is', 'as', 'and', 'or', 'of', 'xor', 'if', 'then', 'for', 'while',
+            'repeat', 'until', 'do', 'to', 'downto', 'break', 'continue', 'case',
+            'array', 'nil', 'var', 'varargs', 'const', 'class', 'interface',
+            'specialize', 'inherited', 'exit', 'generic', 'function', 'procedure',
+            'operator', 'constructor', 'destructor', 'enumerator', 'property',
+            'read', 'write', 'private', 'protected', 'public', 'uses',
+            'platform', 'unimplemented', 'deprecated', 'experimental', 'message',
+            'external', 'raise', 'try', 'except', 'finally', 'on', 'with',
+            'static', 'async', 'inline', 'abstract', 'sealed', 'else'
+          ]);
+        end;
+      end;
+
+      with Add do begin
+        DisplayName := 'Id exit';
+        StyleName := 'Id exit';
+        BlockType := btTagDetect;
+        HighlightPos := cpAny;
+        IgnoreAsParent := false;
+
+        with ConditionList.Add do begin
+          IgnoreCase := true;
+          TokenTypes := 4;
+          TagList.AddStrings(['Exit', 'Result']);
+        end;
+      end;
+      with Add do begin
+        DisplayName := 'begin';
+        StyleName := 'Current block';
+        BlockEnd := 'End';
+        DisplayInTree := false;
+        DynHighlight := dhBound;
+        HighlightPos := cpRange;
+        DynSelectMin := true;
+        DrawStaple := true;
+        CollapseFmt := '%s0 ...';
+        IgnoreAsParent := false;
+        AutoCloseMode := acmCloseNearest;
+        AutoCloseText := 'end;';
+
+        with ConditionList.Add do begin
+          TagList.AddStrings(['begin', 'case']);
+          TokenTypes := 4;
+          IgnoreCase := true;
+        end;
+      end;
+      with Add do begin
+        DisplayName := 'End';
+        BlockType := btRangeEnd;
+        HighlightPos := cpBound;
+        IgnoreAsParent := false;
+
+        with ConditionList.Add do begin
+          TagList.AddStrings(['end']);
+          TokenTypes := 4;
+          IgnoreCase := true;
+        end;
+      end;
+      with Add do begin
+        DisplayName := ';';
+        BlockType := btRangeEnd;
+        HighlightPos := cpBound;
+        IgnoreAsParent := false;
+
+        with ConditionList.Add do begin
+          TagList.AddStrings([';']);
+          TokenTypes := 8;
+        end;
+      end;
+    end;
   end;
+end;
+
+{ TTopazLexerColors }
+
+procedure TTopazLexerColors.SetupLight;
+begin
+
+end;
+
+procedure TTopazLexerColors.SetupDark;
+begin
+  Keyword := $d89c58;
+  Symbol := clNone;
+  Level1 := $10d1ff;
+  Level2 := $d670da;
+  Level3 := $ff9f19;
+  Level4 := $96ff19;
+  Level5 := $19ffb9;
 end;
 
 initialization
   InitDwmLibrary;
+
+  TopazLexerColors.SetupDark;
 
 end.
 

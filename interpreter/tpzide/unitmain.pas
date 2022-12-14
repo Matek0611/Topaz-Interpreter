@@ -55,10 +55,18 @@ begin
   SetupTopazAnalyzer(SynManager.AddAnalyzer);
 
   SynAdapter := TATAdapterEControl.Create(self);
+  MainSynEdit.AdapterForHilite := SynAdapter;
+  SynAdapter.DynamicHiliteEnabled := true;
   //SynAdapter.OnParseBegin := @AdapterParseBegin;
   //SynAdapter.OnParseDone := @AdapterParseDone;
-  SynAdapter.AddEditor(MainSynEdit);
   SynAdapter.Lexer := SynManager.FindAnalyzer('Topaz');
+  SynAdapter.AddEditor(MainSynEdit);
+  MainSynEdit.DoEventChange(0);
+  MainSynEdit.Update;
+
+  MainSynEdit.Strings.LoadFromFile('..\core\System.Math.tpz');
+
+  UpdateActions;
 end;
 
 end.

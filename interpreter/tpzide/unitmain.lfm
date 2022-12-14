@@ -1,10 +1,10 @@
 object MainForm: TMainForm
   Left = 470
-  Height = 475
+  Height = 474
   Top = 211
   Width = 689
   Caption = 'Topaz IDE'
-  ClientHeight = 475
+  ClientHeight = 474
   ClientWidth = 689
   Constraints.MinHeight = 400
   Constraints.MinWidth = 500
@@ -14,7 +14,7 @@ object MainForm: TMainForm
   LCLVersion = '2.0.8.0'
   object MainSynEdit: TATSynEdit
     Left = 0
-    Height = 475
+    Height = 474
     Top = 0
     Width = 689
     Align = alClient
@@ -36,6 +36,7 @@ object MainForm: TMainForm
     OptShowCurLine = True
     OptShowMouseSelFrame = False
     OptBorderVisible = False
+    OptRulerVisible = False
     OptRulerMarkForAllCarets = True
     OptMinimapVisible = True
     OptMinimapShowSelBorder = True
