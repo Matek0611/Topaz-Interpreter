@@ -42,8 +42,8 @@ end;
 
 procedure TMainForm.FormCreate(Sender: TObject);
 begin
-  SetupScrollBar(MainSynEdit.ScrollbarHorz);
-  SetupScrollBar(MainSynEdit.ScrollbarVert);
+  SetupScrollBar(MainSynEdit.ScrollbarHorz, true);
+  SetupScrollBar(MainSynEdit.ScrollbarVert, true);
   SetupColorsDarkTheme(MainSynEdit.Colors);
 
   if Screen.Fonts.IndexOf('Cascadia Code') > -1 then
@@ -64,7 +64,7 @@ begin
   MainSynEdit.DoEventChange(0);
   MainSynEdit.Update;
 
-  MainSynEdit.Strings.LoadFromFile('..\core\System.Math.tpz');
+  //MainSynEdit.Strings.LoadFromFile('..\core\System.Math.tpz');
 
   UpdateActions;
 end;

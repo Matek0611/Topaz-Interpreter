@@ -6,7 +6,7 @@ unit TopazIDE.Settings;
 interface
 
 uses
-  Windows, Classes, SysUtils, Forms, Themes, ATScrollBar, Graphics,
+  Windows, Classes, SysUtils, Forms, Themes, ATScrollBar, Graphics, math,
   ATSynEdit_Colors, ec_SyntAnal, ec_proc_lexer, ATSynEdit_Adapter_EControl,
   ec_syntax_format;
 
@@ -18,6 +18,7 @@ type
   public
     Symbol,
     Keyword,
+    Strings,
     Level1, Level2, Level3, Level4, Level5
     : TColor;
   public
@@ -29,7 +30,7 @@ var
   TopazLexerColors: TTopazLexerColors;
 
 procedure SetupFormTitleBar(AForm: TCustomForm);
-procedure SetupScrollBar(AScrollbar: TATScrollbar);
+procedure SetupScrollBar(AScrollbar: TATScrollbar; ADark: Boolean);
 
 procedure SetupColorsLightTheme(AColors: TATEditorColors);
 procedure SetupColorsDarkTheme(AColors: TATEditorColors);
@@ -61,32 +62,32 @@ begin
   {$ENDIF}
 end;
 
-procedure SetupScrollBar(AScrollbar: TATScrollbar);
+procedure SetupScrollBar(AScrollbar: TATScrollbar; ADark: Boolean);
 begin
   with AScrollbar.Theme^ do
   begin
-    ColorBG:= $d0d0d0;
-    ColorBorder:= clLtGray;
-    ColorThumbBorder:= $808080;
-    ColorThumbFill:= $c0c0c0;
-    ColorThumbFillOver:= $d0d0d0;
-    ColorThumbFillPressed:= $e0c0c0;
-    ColorThumbDecor:= ColorThumbBorder;
-    ColorThumbDecor2:= clWhite;
+    ColorBG:= ifthen(ADark, $424242, $f0f0f0);
+    ColorBorder:= ColorBG;
+    ColorThumbBorder:= ColorBG;
+    ColorThumbFill:= ifthen(ADark, $656565, $c0c0c0);
+    ColorThumbFillOver:= ifthen(ADark, $707070, $bababa);
+    ColorThumbFillPressed:= ifthen(ADark, $7a7a7a, $b0b0b0);
+    ColorThumbDecor:= clNone;
+    ColorThumbDecor2:= clNone;
 
-    ColorArrowBorder:= $808080;
-    ColorArrowFill:= $c0c0c0;
-    ColorArrowFillOver:= $d0d0d0;
-    ColorArrowFillPressed:= $e0a0a0;
+    ColorArrowBorder:= ColorBG;
+    ColorArrowFill:= ColorBG;
+    ColorArrowFillOver:= ifthen(ADark, $626262, $e0e0e0);
+    ColorArrowFillPressed:= ifthen(ADark, $727272, $dadada);
 
-    ColorArrowSign:= $404040;
-    ColorScrolled:= $d0b0b0;
+    ColorArrowSign:= ifthen(ADark, $fefefe, $505050);
+    ColorScrolled:= ifthen(ADark, $323232, $e0e0e0);
 
     InitialSize:= 16;
     ScalePercents:= 100;
     ArrowStyleH:= asaArrowsNormal;
     ArrowStyleV:= asaArrowsNormal;
-    ArrowSize:= 2;
+    ArrowSize:= 1;
     ArrowLengthPercents:= 100;
     BorderSize:= 0;
     TimerInterval:= 200;
@@ -95,9 +96,9 @@ begin
 
     MinSizeToShowThumb:= 10;
     ThumbMinSize:= 8;
-    ThumbMarkerOffset:= 3;
+    ThumbMarkerOffset:= 2;
     ThumbMarkerMinimalSize:= 20;
-    ThumbMarkerDecorSize:= 2;
+    ThumbMarkerDecorSize:= 0;
     ThumbMarkerDecorSpace:= 2;
     ThumbMarkerDecorDouble:= false;
     ThumbRoundedRect:= false;
@@ -246,27 +247,6 @@ begin
       'Char const'
     ]);
 
-    with TokenRules do begin
-      with Add do begin
-        DisplayName := 'Id';
-        StyleName := 'Identifier';
-        Expression := '(?r)[a-z_]\w*';
-        TokenType := 2;
-      end;
-      with Add do begin
-        DisplayName := 'String';
-        StyleName := 'String';
-        TokenType := 4;
-        Expression := '''.*?(''|$)';
-      end;
-      with Add do begin
-        DisplayName := 'Char';
-        StyleName := 'String';
-        TokenType := 8;
-        Expression := '\#(\d+|\$[\da-f]+)';
-      end;
-    end;
-
     with Formats do begin
       with Add do begin
         DisplayName := 'Default';
@@ -286,6 +266,11 @@ begin
         Font.Color := TopazLexerColors.Keyword;
       end;
       with Add do begin
+        DisplayName := 'String';
+        Font.Style := [];
+        Font.Color := TopazLexerColors.Strings;
+      end;
+      with Add do begin
         DisplayName := 'Current block';
         FormatType := ftColor;
         BorderTypeLeft := blSolid;
@@ -296,6 +281,33 @@ begin
         BorderColorRight := clGray;
         BorderTypeBottom := blSolid;
         BorderColorBottom := clGray;
+      end;
+    end;
+
+    with TokenRules do begin
+      with Add do begin
+        DisplayName := 'Id';
+        StyleName := 'Identifier';
+        Expression := '(?r)[a-z_]\w*';
+        TokenType := 2;
+        ColumnFrom := 0;
+        ColumnTo := 0;
+      end;
+      with Add do begin
+        DisplayName := 'String';
+        StyleName := 'String';
+        TokenType := 4;
+        Expression := '''.*?(''|$)';
+        ColumnFrom := 0;
+        ColumnTo := 0;
+      end;
+      with Add do begin
+        DisplayName := 'Char';
+        StyleName := 'String';
+        TokenType := 8;
+        Expression := '\#(\d+|\$[\da-f]+)';
+        ColumnFrom := 0;
+        ColumnTo := 0;
       end;
     end;
 
@@ -321,7 +333,7 @@ begin
             'platform', 'unimplemented', 'deprecated', 'experimental', 'message',
             'external', 'raise', 'try', 'except', 'finally', 'on', 'with',
             'static', 'async', 'inline', 'abstract', 'sealed', 'else'
-          ]);
+          ], true);
         end;
       end;
 
@@ -335,41 +347,41 @@ begin
         with ConditionList.Add do begin
           IgnoreCase := true;
           TokenTypes := 4;
-          TagList.AddStrings(['Exit', 'Result']);
+          TagList.AddStrings(['Exit', 'Result'], true);
         end;
       end;
-      with Add do begin
-        DisplayName := 'begin';
-        StyleName := 'Current block';
-        BlockEnd := 'End';
-        DisplayInTree := false;
-        DynHighlight := dhBound;
-        HighlightPos := cpRange;
-        DynSelectMin := true;
-        DrawStaple := true;
-        CollapseFmt := '%s0 ...';
-        IgnoreAsParent := false;
-        AutoCloseMode := acmCloseNearest;
-        AutoCloseText := 'end;';
-
-        with ConditionList.Add do begin
-          TagList.AddStrings(['begin', 'case']);
-          TokenTypes := 4;
-          IgnoreCase := true;
-        end;
-      end;
-      with Add do begin
-        DisplayName := 'End';
-        BlockType := btRangeEnd;
-        HighlightPos := cpBound;
-        IgnoreAsParent := false;
-
-        with ConditionList.Add do begin
-          TagList.AddStrings(['end']);
-          TokenTypes := 4;
-          IgnoreCase := true;
-        end;
-      end;
+      //with Add do begin
+      //  DisplayName := 'begin';
+      //  StyleName := 'Current block';
+      //  BlockEnd := 'End';
+      //  DisplayInTree := false;
+      //  DynHighlight := dhBound;
+      //  HighlightPos := cpRange;
+      //  DynSelectMin := true;
+      //  DrawStaple := true;
+      //  CollapseFmt := '%s0 ...';
+      //  IgnoreAsParent := false;
+      //  AutoCloseMode := acmCloseNearest;
+      //  AutoCloseText := 'end;';
+      //
+      //  with ConditionList.Add do begin
+      //    TagList.AddStrings(['begin', 'case'], true);
+      //    TokenTypes := 4;
+      //    IgnoreCase := true;
+      //  end;
+      //end;
+      //with Add do begin
+      //  DisplayName := 'End';
+      //  BlockType := btRangeEnd;
+      //  HighlightPos := cpBound;
+      //  IgnoreAsParent := false;
+      //
+      //  with ConditionList.Add do begin
+      //    TagList.AddStrings(['end'], true);
+      //    TokenTypes := 4;
+      //    IgnoreCase := true;
+      //  end;
+      //end;
       with Add do begin
         DisplayName := ';';
         BlockType := btRangeEnd;
@@ -377,7 +389,7 @@ begin
         IgnoreAsParent := false;
 
         with ConditionList.Add do begin
-          TagList.AddStrings([';']);
+          TagList.AddStrings([';'], true);
           TokenTypes := 8;
         end;
       end;
@@ -396,6 +408,7 @@ procedure TTopazLexerColors.SetupDark;
 begin
   Keyword := $d89c58;
   Symbol := clNone;
+  Strings := $7891ce;
   Level1 := $10d1ff;
   Level2 := $d670da;
   Level3 := $ff9f19;
