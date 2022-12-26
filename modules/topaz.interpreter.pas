@@ -1226,6 +1226,7 @@ type
 
   function TypeDefsArray(const AArray: array of TTopazTypeDefinition): TTopazTypeDefinitionArray; overload;
   function TypeDefsArray(const AArray: array of TTopazObject): TTopazTypeDefinitionArray; overload;
+  function ObjectsArray(const AArray: array of TTopazObject): TTopazObjectArray; overload;
   function IsBuiltInType(AName: TTopazSourceString): Boolean;
   function Max(const A, B: TTopazNativeRangeValue): TTopazNativeRangeValue;
   function Min(const A, B: TTopazNativeRangeValue): TTopazNativeRangeValue;
@@ -1248,7 +1249,7 @@ implementation
 
 uses
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls,
-  Topaz.ByteCode, Topaz.NativeElements;
+  Topaz.ByteCode, Topaz.NativeElements, dynlibs;
 
 var
   CtrlCPressed: Boolean = false;
@@ -1271,6 +1272,16 @@ begin
 
   for i := Low(AArray) to High(AArray) do
     Result[i] := AArray[i].TypeDefinition;
+end;
+
+function ObjectsArray(const AArray: array of TTopazObject): TTopazObjectArray;
+var
+  i: SizeInt;
+begin
+  SetLength(Result, Length(AArray));
+
+  for i := Low(AArray) to High(AArray) do
+    Result[i] := AArray[i];
 end;
 
 function IsBuiltInType(AName: TTopazSourceString): Boolean;
@@ -6744,6 +6755,12 @@ function TTopazFunction.Invoke(var AInterpreter: TTopazInterpreter;
 var
   i: SizeInt;
   fs: TTopazFuncDeclStatement;
+  libh: TLibHandle;
+  dll_func, dll_name: UnicodeString;
+  obj: TTopazObject;
+  faddr: Pointer = nil;
+  idfunc: DWord;
+  excall_err: TTopazSourceString;
 begin
   fs := TTopazFuncDeclStatement(FDeclaration);
   FContext.Elements.Clear;
@@ -6754,6 +6771,40 @@ begin
   end else Result := AInterpreter.CreateObject(TTopazObject.Create);
 
   for i := 0 to RequiredParamsCount-1 do begin
+
+  end;
+
+  if IsExternal then begin
+    if Assigned(fs.ExternalDLL) then begin
+      obj := AInterpreter.Execute(fs.ExternalDLL);
+      dll_name := obj.AsString;
+    end else raise ETopazRuntimeError.Create(fs.ExternalDLL.StartPos, fs.ExternalDLL.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_ERROR, TOPAZ_RUNTIME_DLL_DEF_ERROR);
+    if Assigned(fs.ExternalName) then begin
+      obj := AInterpreter.Execute(fs.ExternalName);
+      dll_func := obj.AsString;
+    end else dll_func := Name;
+
+    libh := SafeLoadLibrary(dll_name);
+    if libh = NilHandle then
+      raise ETopazRuntimeError.Create(fs.ExternalDLL.StartPos, fs.ExternalDLL.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_ERROR, TOPAZ_RUNTIME_DLL_DEF_ERROR);
+    try
+      faddr := GetProcedureAddress(libh, AnsiString(dll_func));
+      if not Assigned(faddr) and TryStrToDWord(AnsiString(dll_func), idfunc) then
+        faddr := GetProcedureAddress(libh, idfunc);
+      if not Assigned(faddr) then
+        raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_ERROR, TOPAZ_RUNTIME_DLL_DEF_ERROR);
+
+      if not CallExternalFunction(faddr, ObjectsArray(AParams), ARefs, obj, excall_err, Result.DataType) then
+        raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_DLL_INVOKE_ERROR, [excall_err]), TOPAZ_RUNTIME_DLL_INVOKE_ERROR);
+
+      if Assigned(obj) then begin
+        if Assigned(Result) then Result.Free;
+        Result := AInterpreter.CreateObject(obj);
+      end;
+    finally
+      FreeLibrary(libh);
+    end;
+  end else begin
 
   end;
 end;

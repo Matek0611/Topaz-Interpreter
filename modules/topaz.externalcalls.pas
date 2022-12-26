@@ -76,6 +76,7 @@ const // reg offsets (+)
     const AParams: TTopazObjectArray;
     const AParamsRefState: array of Boolean;
     out AResult: TTopazObject;
+    out AError: TTopazSourceString;
     const AResultKind: TTopazObjectKind = okNone;
     const {%H-}ACallingConvention: TTopazExternalCallingConvention = eccRegister): Boolean;
 
@@ -195,7 +196,7 @@ end;
 
 function CallExternalFunction(const AAddress: Pointer;
   const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-  out AResult: TTopazObject; const AResultKind: TTopazObjectKind;
+  out AResult: TTopazObject; out AError: TTopazSourceString; const AResultKind: TTopazObjectKind;
   const ACallingConvention: TTopazExternalCallingConvention): Boolean;
 const
   EMPTY_PCHAR: array[0..0] of Char = #0;
@@ -317,6 +318,7 @@ var
 begin
   Result := false;
   AResult := nil;
+  AError := '';
   if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
 
   try
@@ -379,6 +381,7 @@ begin
     Result := true;
   except
     on e: exception do begin
+      AError := e.ToString;
       Result := false;
       if Assigned(AResult) then
         FreeAndNil(AResult);
@@ -390,7 +393,7 @@ end;
 
 function CallExternalFunction(const AAddress: Pointer;
   const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-  out AResult: TTopazObject; const AResultKind: TTopazObjectKind;
+  out AResult: TTopazObject; out AError: TTopazSourceString; const AResultKind: TTopazObjectKind;
   const ACallingConvention: TTopazExternalCallingConvention): Boolean;
 begin
   Result := false;
@@ -405,7 +408,7 @@ end;
 
 function CallExternalFunction(const AAddress: Pointer;
   const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-  out AResult: TTopazObject; const AResultKind: TTopazObjectKind;
+  out AResult: TTopazObject; out AError: TTopazSourceString; const AResultKind: TTopazObjectKind;
   const ACallingConvention: TTopazExternalCallingConvention): Boolean;
 begin
   Result := false;

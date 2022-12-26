@@ -29,6 +29,8 @@ type
 var
   TopazLexerColors: TTopazLexerColors;
 
+function ScreenIntScale(const AValue: Double = 1): Integer;
+
 procedure SetupFormTitleBar(AForm: TCustomForm);
 procedure SetupScrollBar(AScrollbar: TATScrollbar; ADark: Boolean);
 
@@ -42,6 +44,11 @@ implementation
 {$IFDEF WINDOWS}
 uses DwmApi;
 {$ENDIF}
+
+function ScreenIntScale(const AValue: Double): Integer;
+begin
+  Result := round(Screen.PixelsPerInch * AValue / 96 * 100);
+end;
 
 procedure SetupFormTitleBar(AForm: TCustomForm);
 const
@@ -84,7 +91,7 @@ begin
     ColorScrolled:= ifthen(ADark, $323232, $e0e0e0);
 
     InitialSize:= 16;
-    ScalePercents:= 100;
+    ScalePercents:= ScreenIntScale();
     ArrowStyleH:= asaArrowsNormal;
     ArrowStyleV:= asaArrowsNormal;
     ArrowSize:= 1;
@@ -209,7 +216,7 @@ begin
     StateAdded:= $555555;
     StateSaved:= $333333;
     TextHintFont:= clGray;
-    BlockStaple:= clMedGray;
+    BlockStaple:= $505050;
     BlockStapleForCaret:= clNone;
     BlockSepLine:= clMedGray;
     Links:= $a5662d;
@@ -224,176 +231,14 @@ begin
 end;
 
 procedure SetupTopazAnalyzer(AAnalyzer: TecSyntAnalyzer);
+var
+  s: TResourceStream;
 begin
-  with AAnalyzer do begin
-    LexerName := 'Topaz';
-    SampleText.Text := 'System.WriteLine(''Hello world!'');';
-    LineComment := '//';
-    Charset := DEFAULT_CHARSET;
-    Extentions := 'tpz';
-    CurrentLineStyle := 'Current Line';
-    //Gramma.Gramma := 'Skip = <Comment>; ';
-    TokenTypeNames.AddStrings([
-      'Unknown',
-      'Comment',
-      'Identifier',
-      'Symbol',
-      'String',
-      'Integer const',
-      'Float const',
-      'Hex const',
-      'Bin const',
-      'Oct const',
-      'Char const'
-    ]);
-
-    with Formats do begin
-      with Add do begin
-        DisplayName := 'Default';
-        Font.Style := [];
-        Font.Color := clNone;
-        FormatType := ftCustomFont;
-        FormatFlags := [ffBold, ffItalic, ffUnderline, ffStrikeOut, ffReadOnly, ffHidden];
-      end;
-      with Add do begin
-        DisplayName := 'Identifier';
-        Font.Style := [];
-        Font.Color := clNone;
-      end;
-      with Add do begin
-        DisplayName := 'Keywords';
-        Font.Style := [fsBold];
-        Font.Color := TopazLexerColors.Keyword;
-      end;
-      with Add do begin
-        DisplayName := 'String';
-        Font.Style := [];
-        Font.Color := TopazLexerColors.Strings;
-      end;
-      with Add do begin
-        DisplayName := 'Current block';
-        FormatType := ftColor;
-        BorderTypeLeft := blSolid;
-        BorderColorLeft := clGray;
-        BorderTypeTop := blSolid;
-        BorderColorTop := clGray;
-        BorderTypeRight := blSolid;
-        BorderColorRight := clGray;
-        BorderTypeBottom := blSolid;
-        BorderColorBottom := clGray;
-      end;
-    end;
-
-    with TokenRules do begin
-      with Add do begin
-        DisplayName := 'Id';
-        StyleName := 'Identifier';
-        Expression := '(?r)[a-z_]\w*';
-        TokenType := 2;
-        ColumnFrom := 0;
-        ColumnTo := 0;
-      end;
-      with Add do begin
-        DisplayName := 'String';
-        StyleName := 'String';
-        TokenType := 4;
-        Expression := '''.*?(''|$)';
-        ColumnFrom := 0;
-        ColumnTo := 0;
-      end;
-      with Add do begin
-        DisplayName := 'Char';
-        StyleName := 'String';
-        TokenType := 8;
-        Expression := '\#(\d+|\$[\da-f]+)';
-        ColumnFrom := 0;
-        ColumnTo := 0;
-      end;
-    end;
-
-    with BlockRules do begin
-      with Add do begin
-        DisplayName := 'Id keywords';
-        StyleName := 'Keywords';
-        BlockType := btTagDetect;
-        HighlightPos := cpBound;
-        IgnoreAsParent := false;
-
-        with ConditionList.Add do begin
-          IgnoreCase := true;
-          TokenTypes := 4;
-          TagList.AddStrings([
-            'begin', 'end', 'div', 'mod', 'type', 'shl', 'shr', 'not', 'in',
-            'is', 'as', 'and', 'or', 'of', 'xor', 'if', 'then', 'for', 'while',
-            'repeat', 'until', 'do', 'to', 'downto', 'break', 'continue', 'case',
-            'array', 'nil', 'var', 'varargs', 'const', 'class', 'interface',
-            'specialize', 'inherited', 'exit', 'generic', 'function', 'procedure',
-            'operator', 'constructor', 'destructor', 'enumerator', 'property',
-            'read', 'write', 'private', 'protected', 'public', 'uses',
-            'platform', 'unimplemented', 'deprecated', 'experimental', 'message',
-            'external', 'raise', 'try', 'except', 'finally', 'on', 'with',
-            'static', 'async', 'inline', 'abstract', 'sealed', 'else'
-          ], true);
-        end;
-      end;
-
-      with Add do begin
-        DisplayName := 'Id exit';
-        StyleName := 'Id exit';
-        BlockType := btTagDetect;
-        HighlightPos := cpAny;
-        IgnoreAsParent := false;
-
-        with ConditionList.Add do begin
-          IgnoreCase := true;
-          TokenTypes := 4;
-          TagList.AddStrings(['Exit', 'Result'], true);
-        end;
-      end;
-      //with Add do begin
-      //  DisplayName := 'begin';
-      //  StyleName := 'Current block';
-      //  BlockEnd := 'End';
-      //  DisplayInTree := false;
-      //  DynHighlight := dhBound;
-      //  HighlightPos := cpRange;
-      //  DynSelectMin := true;
-      //  DrawStaple := true;
-      //  CollapseFmt := '%s0 ...';
-      //  IgnoreAsParent := false;
-      //  AutoCloseMode := acmCloseNearest;
-      //  AutoCloseText := 'end;';
-      //
-      //  with ConditionList.Add do begin
-      //    TagList.AddStrings(['begin', 'case'], true);
-      //    TokenTypes := 4;
-      //    IgnoreCase := true;
-      //  end;
-      //end;
-      //with Add do begin
-      //  DisplayName := 'End';
-      //  BlockType := btRangeEnd;
-      //  HighlightPos := cpBound;
-      //  IgnoreAsParent := false;
-      //
-      //  with ConditionList.Add do begin
-      //    TagList.AddStrings(['end'], true);
-      //    TokenTypes := 4;
-      //    IgnoreCase := true;
-      //  end;
-      //end;
-      with Add do begin
-        DisplayName := ';';
-        BlockType := btRangeEnd;
-        HighlightPos := cpBound;
-        IgnoreAsParent := false;
-
-        with ConditionList.Add do begin
-          TagList.AddStrings([';'], true);
-          TokenTypes := 8;
-        end;
-      end;
-    end;
+  s := TResourceStream.Create(HINSTANCE, 'TOPAZ_LEXER', RT_RCDATA);
+  try
+    AAnalyzer.LoadFromStream(s);
+  finally
+    s.Free;
   end;
 end;
 
