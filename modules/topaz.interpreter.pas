@@ -6770,7 +6770,7 @@ begin
     TTopazVariable(FContext.FElements['RESULT']).Value.IncSetRef;
   end else Result := AInterpreter.CreateObject(TTopazObject.Create);
 
-  for i := 0 to RequiredParamsCount-1 do begin
+  for i := 0 to fs.Params.Size-1 do begin
 
   end;
 
@@ -6805,6 +6805,8 @@ begin
       FreeLibrary(libh);
     end;
   end else begin
+
+
 
   end;
 end;

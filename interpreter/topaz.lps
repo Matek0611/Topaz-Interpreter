@@ -8,8 +8,8 @@
       <Unit0>
         <Filename Value="topaz.lpr"/>
         <IsPartOfProject Value="True"/>
-        <TopLine Value="94"/>
-        <CursorPos X="25" Y="53"/>
+        <TopLine Value="88"/>
+        <CursorPos X="37" Y="101"/>
         <UsageCount Value="206"/>
         <Loaded Value="True"/>
       </Unit0>
@@ -18,8 +18,8 @@
         <UnitName Value="Topaz.Interpreter"/>
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="2"/>
-        <TopLine Value="6766"/>
-        <CursorPos X="5" Y="6774"/>
+        <TopLine Value="6767"/>
+        <CursorPos X="28" Y="6774"/>
         <UsageCount Value="102"/>
         <Loaded Value="True"/>
       </Unit1>
@@ -54,8 +54,8 @@
         <Filename Value="..\modules\topaz.parser.statements.pas"/>
         <UnitName Value="Topaz.Parser.Statements"/>
         <EditorIndex Value="6"/>
-        <TopLine Value="57"/>
-        <CursorPos X="44" Y="74"/>
+        <TopLine Value="73"/>
+        <CursorPos X="67" Y="90"/>
         <UsageCount Value="102"/>
         <Loaded Value="True"/>
       </Unit5>
@@ -97,8 +97,8 @@
         <Filename Value="..\modules\topaz.externalcalls.pas"/>
         <UnitName Value="Topaz.ExternalCalls"/>
         <EditorIndex Value="11"/>
-        <TopLine Value="333"/>
-        <CursorPos X="64" Y="377"/>
+        <TopLine Value="373"/>
+        <CursorPos X="29" Y="381"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
       </Unit10>
@@ -214,7 +214,7 @@
         <Filename Value="test2.tpz"/>
         <EditorIndex Value="1"/>
         <CursorPos X="25" Y="6"/>
-        <UsageCount Value="12"/>
+        <UsageCount Value="13"/>
         <Loaded Value="True"/>
         <DefaultSyntaxHighlighter Value="None"/>
       </Unit26>
@@ -223,7 +223,7 @@
         <EditorIndex Value="12"/>
         <TopLine Value="281"/>
         <CursorPos X="44" Y="297"/>
-        <UsageCount Value="59"/>
+        <UsageCount Value="60"/>
         <Loaded Value="True"/>
         <DefaultSyntaxHighlighter Value="None"/>
       </Unit27>
@@ -233,7 +233,7 @@
         <EditorIndex Value="3"/>
         <TopLine Value="1161"/>
         <CursorPos X="60" Y="1185"/>
-        <UsageCount Value="55"/>
+        <UsageCount Value="56"/>
         <Loaded Value="True"/>
       </Unit28>
       <Unit29>
@@ -475,7 +475,7 @@
         <WatchKind Value="wpkWrite"/>
         <Source Value="..\modules\topaz.interpreter.pas"/>
         <InitialEnabled Value="False"/>
-        <Line Value="7123"/>
+        <Line Value="7125"/>
       </Item>
     </BreakPoints>
     <Watches>

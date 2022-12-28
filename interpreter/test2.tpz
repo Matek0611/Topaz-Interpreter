@@ -1,10 +1,18 @@
-var a=1000000;
+{var a=1000000;
 
 while a do begin
   //System.Write(a, ' '); 
   a := a - 1; 
   break[exit] on true;
-end;
+end;}
 
 //var a=1000000;while a do begin a := a - 1; end;System.WriteLine('x');
 //var a=10;while a do begin system.writeline('.'); a := a - 1; end;System.WriteLine('y');
+
+const dllname = '..\tests\testdll\testdllfuncs.dll';
+
+procedure test5(const p1: integer; p2: pchar) => external dllname;
+function test6(p1: integer): double => external dllname;
+
+test5(123, 'test to jest');
+System.WriteLine(test6(123));

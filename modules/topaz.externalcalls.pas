@@ -340,7 +340,7 @@ begin
       AddObject(AResult, true);
     end;
 
-    for i := Length(AParams) to High(AParams) do begin
+    for i := Low(AParams) to High(AParams) do begin
       if not AddObject(AParams[i], AParamsRefState[i]) then exit;
     end;
 
