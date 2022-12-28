@@ -52,6 +52,30 @@ type
     property Typ: TTopazExpression read FTyp write FTyp;
   end;
 
+  { TTopazFuncParamDecl }
+
+  TTopazFuncParamDecl = class
+  private
+    FByRef: Boolean;
+    FDefValue: TTopazExpression;
+    FName: TTopazSourceToken;
+    FTyp: TTopazExpression;
+  public
+    constructor Create(const AName: TTopazSourceToken; const ATyp, ADefValue: TTopazExpression;
+      const AByRef: Boolean);
+    destructor Destroy; override;
+
+    property Name: TTopazSourceToken read FName write FName;
+    property Typ: TTopazExpression read FTyp write FTyp;
+    property ByRef: Boolean read FByRef write FByRef;
+    property DefValue: TTopazExpression read FDefValue write FDefValue;
+  end;
+
+  TTopazFuncParamDeclList = class(specialize TTopazObjectList<TTopazFuncParamDecl>);
+
+  TTopazFuncDeclStatementType = (fdtFunction, fdtOperator, fdtProcedure,
+    fdtConstructor, fdtDestructor, fdtGeneric);
+
   { TTopazFuncDeclStatement }
 
   TTopazFuncDeclStatement = class(TTopazStatement)
@@ -62,30 +86,29 @@ type
     FIsGeneric: Boolean;
     FIsStatic: Boolean;
     FIsVarArgs: Boolean;
+    FTyp: TTopazFuncDeclStatementType;
   protected
     FExternalName, FExternalDLL: TTopazExpression; // named funcs always, lambda must have both
     FName: TTopazSourceToken;
-    FReturns: TTopazSourceToken;
-    FParams: TTopazSourceTokenPairs;
-    FParamsRefState: TTopazBoolList;
-    FDefaultValues: TTopazExpressions;
+    FReturns: TTopazExpression;
+    FParams: TTopazFuncParamDeclList;
     FBody: TTopazStatements;
     FDirectives: TTopazSourceTokenList;
     FGenericSpecs: TTopazSourceTokenList;
   public
-    constructor Create(const AName, AReturns: TTopazSourceToken);
+    constructor Create(const AName: TTopazSourceToken; const AReturns: TTopazExpression;
+      const ATyp: TTopazFuncDeclStatementType);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
 
     property Name: TTopazSourceToken read FName write FName;
-    property Returns: TTopazSourceToken read FReturns write FReturns;
-    property Params: TTopazSourceTokenPairs read FParams write FParams;
-    property ParamsRefState: TTopazBoolList read FParamsRefState write FParamsRefState;
-    property DefaultValues: TTopazExpressions read FDefaultValues write FDefaultValues;
+    property Returns: TTopazExpression read FReturns write FReturns;
+    property Params: TTopazFuncParamDeclList read FParams write FParams;
     property Body: TTopazStatements read FBody write FBody;
     property Directives: TTopazSourceTokenList read FDirectives write FDirectives;
     property GenericSpecs: TTopazSourceTokenList read FGenericSpecs;
+    property Typ: TTopazFuncDeclStatementType read FTyp;
     property IsGeneric: Boolean read FIsGeneric write FIsGeneric;
     property IsVarArgs: Boolean read FIsVarArgs write FIsVarArgs;
     property IsAsync: Boolean read FIsAsync write FIsAsync;
@@ -306,6 +329,27 @@ implementation
 
 uses Topaz.Interpreter;
 
+{ TTopazFuncParamDecl }
+
+constructor TTopazFuncParamDecl.Create(const AName: TTopazSourceToken;
+  const ATyp, ADefValue: TTopazExpression; const AByRef: Boolean);
+begin
+  inherited Create;
+
+  FName := AName;
+  FTyp := ATyp;
+  FDefValue := ADefValue;
+  FByRef := AByRef;
+end;
+
+destructor TTopazFuncParamDecl.Destroy;
+begin
+  if Assigned(FTyp) then FTyp.Free;
+  if Assigned(FDefValue) then FDefValue.Free;
+
+  inherited Destroy;
+end;
+
 { TTopazErrorStatement }
 
 function TTopazErrorStatement.AsString: TTopazSourceString;
@@ -377,8 +421,8 @@ end;
 
 { TTopazFuncDeclStatement }
 
-constructor TTopazFuncDeclStatement.Create(const AName,
-  AReturns: TTopazSourceToken);
+constructor TTopazFuncDeclStatement.Create(const AName: TTopazSourceToken;
+  const AReturns: TTopazExpression; const ATyp: TTopazFuncDeclStatementType);
 begin
   inherited Create;
 
@@ -386,12 +430,11 @@ begin
 
   FName := AName;
   FReturns := AReturns;
-  FParams := TTopazSourceTokenPairs.Create();
-  FParamsRefState := TTopazBoolList.Create();
-  FDefaultValues := TTopazExpressions.Create;
+  FParams := TTopazFuncParamDeclList.Create();
   FBody := TTopazStatements.Create;
   FDirectives := TTopazSourceTokenList.Create();
   FGenericSpecs := TTopazSourceTokenList.Create();
+  FTyp := ATyp;
 
   FIsExternal := false;
   FExternalName := nil;
@@ -407,10 +450,10 @@ begin
     SetPos(FName.StartPos, FBody.Last.EndPos)
   else if Assigned(FDirectives) and not FDirectives.Empty then
     SetPos(FName.StartPos, FDirectives.Last.EndPos)
-  else if not FReturns.IsDefault then
+  else if Assigned(FReturns) then
     SetPos(FName.StartPos, FReturns.EndPos)
   else if Assigned(FParams) and not FParams.Empty then
-    SetPos(FName.StartPos, FParams.Last.Value.EndPos)
+    SetPos(FName.StartPos, FParams.Last.Name.EndPos)
   else
     SetPos(FName.StartPos, FName.EndPos);
 end;
@@ -420,60 +463,24 @@ begin
   if Assigned(FExternalName) then FExternalName.Free;
   if Assigned(FExternalDLL) then FExternalDLL.Free;
   if Assigned(FParams) then FParams.Free;
-  if Assigned(FDefaultValues) then FDefaultValues.Free;
   if Assigned(FBody) then FBody.Free;
   if Assigned(FDirectives) then FDirectives.Free;
+  if Assigned(FReturns) then FReturns.Free;
 
   inherited Destroy;
 end;
 
 function TTopazFuncDeclStatement.AsString: TTopazSourceString;
-var
-  i: SizeInt;
 begin
-  case FReturns.Kind of
-    stkProcedure: Result := 'procedure';
-    stkConstructor: Result := 'constructor';
-    stkDestructor: Result := 'destructor';
-    stkGeneric: Result := 'generic';
-    else Result := 'function';
+  case FTyp of
+    fdtProcedure: Result := 'procedure';
+    fdtConstructor: Result := 'constructor';
+    fdtDestructor: Result := 'destructor';
+    fdtGeneric: Result := 'generic';
+    fdtFunction: Result := 'function';
   end;
 
-  Result += ' ' + FName.Term;
-
-  //if FParams.Count > 0 then begin
-  //  Result += '(';
-  //
-  //  for i := 0 to FParams.Count-1 do begin
-  //    if FParamsRefState[i] then Result += 'var '
-  //    else Result += 'const ';
-  //
-  //    Result += FParams[i].Key.Term + ': ' + FParams[i].Value.Term;
-  //
-  //    if i < FParams.Count-1 then Result += '; ';
-  //  end;
-  //
-  //  Result += ')';
-  //end;
-  //
-  //if not (FReturns.Kind in [stkProcedure, stkConstructor, stkDestructor]) then
-  //  Result += ': ' + FReturns.Term;
-  //Result += ';';
-  //
-  //if FDirectives.Count > 0 then begin
-  //  for i := 0 to FDirectives.Count-1 do begin
-  //    Result += FDirectives[i].Term;
-  //
-  //    if i < FDirectives.Count-1 then Result += '; ';
-  //  end;
-  //end;
-  //
-  //Result += LineEnding + 'begin' + LineEnding;
-  //
-  //for i := 0 to FBody.Count-1 do
-  //  Result += '  ' + FBody[i].AsString + LineEnding;
-  //
-  //Result += 'end;';
+  Result := '<' + Result + ' ' + FName.Term + '>';
 end;
 
 { TTopazPropertyDeclStatement }

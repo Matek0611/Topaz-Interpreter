@@ -11,8 +11,8 @@ end;}
 
 const dllname = '..\tests\testdll\testdllfuncs.dll';
 
-procedure test5(const p1: integer; p2: pchar) => external dllname;
-function test6(p1: integer): double => external dllname;
+procedure test5(const p1: integer; p2: pchar) => external dllname; experimental;
+function test6(p1: integer): double => external dllname; register; experimental;
 
 test5(123, 'test to jest');
 System.WriteLine(test6(123));

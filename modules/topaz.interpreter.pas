@@ -6658,12 +6658,18 @@ end;
 
 function TTopazFunction.Name: TTopazSourceString;
 begin
-  Result := '';
+  if Assigned(FDeclaration) then
+    Result := TTopazFuncDeclStatement(FDeclaration).Name.Term
+  else
+    Result := '';
 end;
 
 function TTopazFunction.ParamsCount: SizeInt;
 begin
-  Result := 0;
+  if Assigned(FDeclaration) then
+    Result := TTopazFuncDeclStatement(FDeclaration).Params.Count
+  else
+    Result := 0;
 end;
 
 function TTopazFunction.RequiredParamsCount: SizeInt;
@@ -6677,13 +6683,43 @@ begin
 end;
 
 function TTopazFunction.ParamsRefs: TBooleanArray;
+var
+  fs: TTopazFuncDeclStatement;
+  i: SizeInt;
 begin
-  SetLength(Result, 0);
+  if Assigned(FDeclaration) then begin
+    fs := TTopazFuncDeclStatement(FDeclaration);
+    SetLength(Result, fs.Params.Count);
+
+    for i := 0 to fs.Params.Count-1 do
+      Result[i] := fs.Params[i].ByRef;
+  end else
+    SetLength(Result, 0);
 end;
 
 function TTopazFunction.ReturnType: TTopazTypeDefinition;
+var
+  fs: TTopazFuncDeclStatement;
+  obj: TTopazObject;
 begin
   Result := nil;
+
+  if Assigned(FDeclaration) then begin
+    fs := TTopazFuncDeclStatement(FDeclaration);
+
+    obj := AInterpreter.Execute(fs.Returns);
+    try
+      if not obj.IsType then
+        raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
+
+      //...
+
+      Result := obj.Data.FType;
+      obj.FCustomDef := false;
+    finally
+      obj.Free;
+    end;
+  end;
 end;
 
 function TTopazFunction.Clone: TTopazCallable;
@@ -6726,12 +6762,12 @@ end;
 
 function TTopazFunction.IsOperator: Boolean;
 begin
-  Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Returns.Kind = stkOperator);
+  Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Typ = fdtOperator);
 end;
 
 function TTopazFunction.IsProcedure: Boolean;
 begin
-  Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Returns.Kind = stkProcedure);
+  Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Typ = fdtProcedure);
 end;
 
 function TTopazFunction.BindSelf(const AInstance: TTopazClassInstance
@@ -6761,6 +6797,7 @@ var
   faddr: Pointer = nil;
   idfunc: DWord;
   excall_err: TTopazSourceString;
+  fargs: TTopazObjectArray;
 begin
   fs := TTopazFuncDeclStatement(FDeclaration);
   FContext.Elements.Clear;
@@ -6770,7 +6807,11 @@ begin
     TTopazVariable(FContext.FElements['RESULT']).Value.IncSetRef;
   end else Result := AInterpreter.CreateObject(TTopazObject.Create);
 
+  SetLength(fargs, fs.Params.Count);
   for i := 0 to fs.Params.Size-1 do begin
+    if fs.Params[i].ByRef and not AParams[i].IsVar then
+      raise ETopazRuntimeError.Create(fs.Params[i].Name.StartPos, fs.Params[i].Name.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF, [i]), TOPAZ_RUNTIME_INVALID_PARAM_BYREF);
+
 
   end;
 
@@ -7643,6 +7684,7 @@ end;
 function TTopazParser.ElmtAnonymous(const AWithName: Boolean): TTopazExpression;
 begin
   //Result := TTopazAnonymousExpression.Create;
+  // spr. czy parametry są atomowe dla external
 end;
 
 function TTopazParser.ElmtAttribute: TTopazExpression;

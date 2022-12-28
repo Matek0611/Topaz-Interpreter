@@ -52,6 +52,7 @@ const
   TOPAZ_RUNTIME_INVALID_TYPEINFO = TOPAZ_RUNTIME_GENERAL + 19;
   TOPAZ_RUNTIME_INVALID_INLINE = TOPAZ_RUNTIME_GENERAL + 20;
   TOPAZ_RUNTIME_INVALID_BREAK_PARAM = TOPAZ_RUNTIME_GENERAL + 21;
+  TOPAZ_RUNTIME_INVALID_PARAM_BYREF = TOPAZ_RUNTIME_GENERAL + 22;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -97,6 +98,7 @@ var
   TOPAZ_RS_RUNTIME_INVALID_TYPEINFO,
   TOPAZ_RS_RUNTIME_INVALID_INLINE,
   TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM,
+  TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -159,6 +161,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_TYPEINFO := 'Object type information cannot be determined.';
   TOPAZ_RS_RUNTIME_INVALID_INLINE := 'Invalid inline expression.';
   TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM := 'Invalid loop break parameter: "%s".';
+  TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF := 'Argument no. %d must be passed by reference, not by value.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -217,6 +220,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_TYPEINFO := 'Nie można określić informacji o typie obiektu.';
   TOPAZ_RS_RUNTIME_INVALID_INLINE := 'Nieprawidłowe wyrażenie wbudowane.';
   TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM := 'Niepoprawny parametr przerwania pętli: „%s”.';
+  TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF := 'Argument nr %d musi być przekazany przez referencję, a nie przez wartość.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';

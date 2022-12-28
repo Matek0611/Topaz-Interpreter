@@ -397,6 +397,7 @@ function CallExternalFunction(const AAddress: Pointer;
   const ACallingConvention: TTopazExternalCallingConvention): Boolean;
 begin
   Result := false;
+  AError := 'External function call is not available on this platform.';
   if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
 
   //...
@@ -412,6 +413,7 @@ function CallExternalFunction(const AAddress: Pointer;
   const ACallingConvention: TTopazExternalCallingConvention): Boolean;
 begin
   Result := false;
+  AError := 'External function call is not available on this platform.';
   if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
 
   //...
