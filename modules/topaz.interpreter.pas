@@ -545,12 +545,14 @@ type
     function Name: TTopazSourceString;
     function ParamsCount: SizeInt;
     function RequiredParamsCount: SizeInt;
-    function ParamsTypes: TTopazTypeDefinitionArray;
+    function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
     function ParamsRefs: TBooleanArray;
-    function ReturnType: TTopazTypeDefinition;
-    function IsCompatibile(const ACallable: TTopazCallable): Boolean; overload;
+    function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
+    function IsCompatibile(const ACallable: TTopazCallable;
+      AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload;
     function IsCompatibile(const AParams: TTopazTypeDefinitionArray;
-      const ARefs: array of Boolean): Boolean; overload;
+      const ARefs: array of Boolean; AInterpreter: TTopazInterpreter;
+      AThread: TThread): Boolean; overload;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
@@ -588,14 +590,14 @@ type
     function Name: TTopazSourceString; virtual; abstract;
     function ParamsCount: SizeInt; virtual; abstract;
     function RequiredParamsCount: SizeInt; virtual; abstract;
-    function ParamsTypes: TTopazTypeDefinitionArray; virtual; abstract;
+    function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; virtual; abstract;
     function ParamsRefs: TBooleanArray; virtual; abstract;
-    function ReturnType: TTopazTypeDefinition; virtual; abstract;
-    function IsCompatibile(const ACallable: TTopazCallable): Boolean; overload; virtual;
+    function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; virtual; abstract;
+    function IsCompatibile(const ACallable: TTopazCallable; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload; virtual;
     function IsCompatibile(const AParams: TTopazTypeDefinitionArray;
-      const ARefs: array of Boolean): Boolean; overload; virtual;
+      const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload; virtual;
     function IsStrictCompatibile(const AParams: TTopazTypeDefinitionArray;
-      const ARefs: array of Boolean): Boolean; virtual;
+      const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; virtual;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread; const AParams: array of TTopazObject;
@@ -711,9 +713,9 @@ type
     function Name: TTopazSourceString; override;
     function ParamsCount: SizeInt; override;
     function RequiredParamsCount: SizeInt; override;
-    function ParamsTypes: TTopazTypeDefinitionArray; override;
+    function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
     function ParamsRefs: TBooleanArray; override;
-    function ReturnType: TTopazTypeDefinition; override;
+    function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
       override;
@@ -723,11 +725,14 @@ type
     procedure InitFields(var AInstance: TTopazClassInstance); virtual;
 
     function FindProperty(const AName: TTopazSourceString): TTopazProperty;
-    function FindConstructor(const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean): TTopazCallable;
+    function FindConstructor(const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean;
+      AInterpreter: TTopazInterpreter; AThread: TThread): TTopazCallable;
     function FindOperator(const AKind: TTopazSourceString; const AParams: array of TTopazTypeDefinition;
-      const ARefs: array of Boolean; const AReturnType: TTopazTypeDefinition): TTopazCallable;
+      const ARefs: array of Boolean; const AReturnType: TTopazTypeDefinition;
+      AInterpreter: TTopazInterpreter; AThread: TThread): TTopazCallable;
     function FindFunction(const AName: TTopazSourceString; const AParams: array of TTopazTypeDefinition;
-      const ARefs: array of Boolean; const ALevel: TTopazVisibilityLevel = vlPublic): TTopazCallable;
+      const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread;
+      const ALevel: TTopazVisibilityLevel = vlPublic): TTopazCallable;
 
     function IsCompatibile(AClass: TTopazClass): Boolean;
 
@@ -842,9 +847,9 @@ type
     function Name: TTopazSourceString; override;
     function ParamsCount: SizeInt; override;
     function RequiredParamsCount: SizeInt; override;
-    function ParamsTypes: TTopazTypeDefinitionArray; override;
+    function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
     function ParamsRefs: TBooleanArray; override;
-    function ReturnType: TTopazTypeDefinition; override;
+    function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
 
     function Clone: TTopazCallable; override;
 
@@ -2632,7 +2637,7 @@ begin
   Result := IsInstance;
 
   if Result then begin
-    c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [FTypeDef, AObject.FTypeDef], [false, false], FTypeDef);
+    c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [FTypeDef, AObject.FTypeDef], [false, false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
       AResult := c.Invoke(FInterpreter, nil, [self, AObject], [false, false], [])
     else
@@ -2650,11 +2655,11 @@ begin
   Result := IsInstance;
 
   if Result then begin
-    c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [FTypeDef, AObject.FTypeDef], [false, false], FTypeDef);
+    c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [FTypeDef, AObject.FTypeDef], [false, false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
       AResult := c.Invoke(FInterpreter, nil, [self, AObject], [false, false], [])
     else begin
-      c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [AObject.FTypeDef, FTypeDef], [false, false], FTypeDef);
+      c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [AObject.FTypeDef, FTypeDef], [false, false], FTypeDef, FInterpreter, nil);
       if Assigned(c) then
         AResult := c.Invoke(FInterpreter, nil, [AObject, self], [false, false], [])
       else nis_res := true;
@@ -3436,7 +3441,7 @@ begin
     raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
 
   if IsInstance then begin
-    c := FData.FInstance.FClassType.FindOperator('+', [FTypeDef], [false], FTypeDef);
+    c := FData.FInstance.FClassType.FindOperator('+', [FTypeDef], [false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
       Result := c.Invoke(FInterpreter, nil, [self], [false], [])
     else
@@ -3456,7 +3461,7 @@ begin
     raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
 
   if IsInstance then begin
-    c := FData.FInstance.FClassType.FindOperator('-', [FTypeDef], [false], FTypeDef);
+    c := FData.FInstance.FClassType.FindOperator('-', [FTypeDef], [false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
       Result := c.Invoke(FInterpreter, nil, [self], [false], [])
     else
@@ -3489,7 +3494,7 @@ begin
     raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
 
   if IsInstance then begin
-    c := FData.FInstance.FClassType.FindOperator('NOT', [FTypeDef], [false], FTypeDef);
+    c := FData.FInstance.FClassType.FindOperator('NOT', [FTypeDef], [false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
       Result := c.Invoke(FInterpreter, nil, [self], [false], [])
     else
@@ -5844,20 +5849,21 @@ begin
   Result := false;
 end;
 
-function TTopazCallable.IsCompatibile(const ACallable: TTopazCallable): Boolean;
+function TTopazCallable.IsCompatibile(const ACallable: TTopazCallable;
+  AInterpreter: TTopazInterpreter; AThread: TThread): Boolean;
 begin
   Result := false; // is ?
 end;
 
 function TTopazCallable.IsCompatibile(const AParams: TTopazTypeDefinitionArray;
-  const ARefs: array of Boolean): Boolean;
+  const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean;
 var
   prefs: TBooleanArray;
   pdefs: TTopazTypeDefinitionArray;
   i: SizeInt;
 begin
   prefs := ParamsRefs;
-  pdefs := ParamsTypes;
+  pdefs := ParamsTypes(AInterpreter, AThread);
   Result := (Length(AParams) >= Length(pdefs));
 
   for i := 0 to Length(AParams)-1 do begin
@@ -5872,15 +5878,15 @@ begin
 end;
 
 function TTopazCallable.IsStrictCompatibile(
-  const AParams: TTopazTypeDefinitionArray; const ARefs: array of Boolean
-  ): Boolean;
+  const AParams: TTopazTypeDefinitionArray; const ARefs: array of Boolean;
+  AInterpreter: TTopazInterpreter; AThread: TThread): Boolean;
 var
   prefs: TBooleanArray;
   pdefs: TTopazTypeDefinitionArray;
   i: SizeInt;
 begin
   prefs := ParamsRefs;
-  pdefs := ParamsTypes;
+  pdefs := ParamsTypes(AInterpreter, AThread);
   Result := (Length(AParams) >= Length(pdefs));
 
   for i := 0 to Length(AParams)-1 do begin
@@ -6111,7 +6117,8 @@ begin
   Result := 0;
 end;
 
-function TTopazClass.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazClass.ParamsTypes(AInterpreter: TTopazInterpreter;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 0);
 end;
@@ -6121,7 +6128,8 @@ begin
   SetLength(Result, 0);
 end;
 
-function TTopazClass.ReturnType: TTopazTypeDefinition;
+function TTopazClass.ReturnType(AInterpreter: TTopazInterpreter;
+  AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['TCLASS'];
 end;
@@ -6165,8 +6173,8 @@ begin
 end;
 
 function TTopazClass.FindConstructor(
-  const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean
-  ): TTopazCallable;
+  const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean;
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazCallable;
 var
   p: TTopazClass;
   i: SizeInt;
@@ -6177,9 +6185,9 @@ begin
   repeat
     if p.FConstructors.Count > 0 then begin
       for i := 0 to p.FConstructors.Count-1 do
-        if p.FConstructors[i].IsStrictCompatibile(TypeDefsArray(AParams), ARefs) then
+        if p.FConstructors[i].IsStrictCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then
           exit(p.FConstructors[i]);
-        if not Assigned(Result) and p.FConstructors[i].IsCompatibile(TypeDefsArray(AParams), ARefs) then
+        if not Assigned(Result) and p.FConstructors[i].IsCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then
           Result := p.FConstructors[i];
 
       break;
@@ -6194,7 +6202,8 @@ end;
 
 function TTopazClass.FindOperator(const AKind: TTopazSourceString;
   const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean;
-  const AReturnType: TTopazTypeDefinition): TTopazCallable;
+  const AReturnType: TTopazTypeDefinition; AInterpreter: TTopazInterpreter;
+  AThread: TThread): TTopazCallable;
 var
   i: SizeInt;
   funcs: TTopazCallables;
@@ -6206,9 +6215,9 @@ begin
   repeat
     if p.FOperators.FindOnly(AKind, funcs) then
       for i := funcs.Count-1 downto 0 do begin
-        if funcs[i].ReturnType.IsStrictCompatibile(AReturnType) and funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), ARefs) then
+        if funcs[i].ReturnType(AInterpreter, AThread).IsStrictCompatibile(AReturnType) and funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then
           exit(funcs[i]);
-        if not Assigned(Result) and funcs[i].ReturnType.IsCompatibile(AReturnType) and funcs[i].IsCompatibile(TypeDefsArray(AParams), ARefs) then
+        if not Assigned(Result) and funcs[i].ReturnType(AInterpreter, AThread).IsCompatibile(AReturnType) and funcs[i].IsCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then
           Result := funcs[i];
       end;
 
@@ -6221,6 +6230,7 @@ end;
 
 function TTopazClass.FindFunction(const AName: TTopazSourceString;
   const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean;
+  AInterpreter: TTopazInterpreter; AThread: TThread;
   const ALevel: TTopazVisibilityLevel): TTopazCallable;
 var
   x: array of TTopazFunctionListMap;
@@ -6249,8 +6259,8 @@ begin
     for xi := Low(x) to High(x) do begin
       if x[xi].FindOnly(AName, funcs) then begin
         for i := funcs.Count-1 downto 0 do begin // od ostatnich do najstarszych
-          if funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), ARefs) then exit(funcs[i]); // exactly the same
-          if not Assigned(Result) and funcs[i].IsCompatibile(TypeDefsArray(AParams), ARefs) then Result := funcs[i];
+          if funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then exit(funcs[i]); // exactly the same
+          if not Assigned(Result) and funcs[i].IsCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then Result := funcs[i];
         end;
       end;
     end;
@@ -6356,7 +6366,7 @@ begin
   if FFields.FindOnly(AName, field) then
     exit(field.Value);
 
-  func := FClassType.FindFunction(AName, TypeDefsArray(AParams), ARefs, ALevel);
+  func := FClassType.FindFunction(AName, TypeDefsArray(AParams), ARefs, FInterpreter, nil, ALevel);
   if Assigned(func) then
     exit(FInterpreter.CreateObject(TTopazObject.Create(func.BindSelf(self), true)));
 
@@ -6435,32 +6445,51 @@ begin
 end;
 
 procedure TTopazContextGarbageCollector.CollectObject(const AObject: TTopazObject);
+var
+  cs: TCriticalSection;
 begin
   if not Assigned(AObject) or FindOnly(AObject) then exit;
 
-  if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
-    FGlobalCollector.CollectObject(AObject);
+  cs := TCriticalSection.Create;
+  try
+    cs.Acquire;
 
-  if Count = FLimit then Clear;
+    if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
+      FGlobalCollector.CollectObject(AObject);
 
-  Insert(AObject, AObject);
+    if Count = FLimit then Clear;
+
+    Insert(AObject, AObject);
+  finally
+    cs.Release;
+    cs.Free;
+  end;
 end;
 
 procedure TTopazContextGarbageCollector.UncollectObject(
   const AObject: TTopazObject);
 var
   res: Boolean;
+  cs: TCriticalSection;
 begin
   res := FindOnly(AObject);
   if not Assigned(AObject) or not res then exit;
 
-  if Assigned(FParent) then
-    FParent.UncollectObject(AObject); // make sure that object will be removed everywhere
+  cs := TCriticalSection.Create;
+  try
+    cs.Acquire;
 
-  if Assigned(FGlobalCollector) and res then
-    FGlobalCollector.EjectObject(AObject);
+    if Assigned(FParent) then
+      FParent.UncollectObject(AObject); // make sure that object will be removed everywhere
 
-  EjectObject(AObject);
+    if Assigned(FGlobalCollector) and res then
+      FGlobalCollector.EjectObject(AObject);
+
+    EjectObject(AObject);
+  finally
+    cs.Release;
+    cs.Free;
+  end;
 end;
 
 { TTopazContext }
@@ -6673,11 +6702,22 @@ begin
 end;
 
 function TTopazFunction.RequiredParamsCount: SizeInt;
+var
+  fs: TTopazFuncDeclStatement;
+  i: SizeInt;
 begin
   Result := 0;
+
+   if Assigned(FDeclaration) then begin
+    fs := TTopazFuncDeclStatement(FDeclaration);
+
+    for i := 0 to fs.Params.Count-1 do
+      if not Assigned(fs.Params[i].DefValue) then Result += 1
+      else break;
+  end;
 end;
 
-function TTopazFunction.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazFunction.ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 0);
 end;
@@ -6697,7 +6737,8 @@ begin
     SetLength(Result, 0);
 end;
 
-function TTopazFunction.ReturnType: TTopazTypeDefinition;
+function TTopazFunction.ReturnType(AInterpreter: TTopazInterpreter;
+  AThread: TThread): TTopazTypeDefinition;
 var
   fs: TTopazFuncDeclStatement;
   obj: TTopazObject;
@@ -6707,18 +6748,11 @@ begin
   if Assigned(FDeclaration) then begin
     fs := TTopazFuncDeclStatement(FDeclaration);
 
-    obj := AInterpreter.Execute(fs.Returns);
-    try
-      if not obj.IsType then
-        raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
+    obj := AInterpreter.Execute(fs.Returns); // collected here
+    if not obj.IsType then
+      raise ETopazRuntimeError.Create(fs.Returns.StartPos, fs.Returns.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
 
-      //...
-
-      Result := obj.Data.FType;
-      obj.FCustomDef := false;
-    finally
-      obj.Free;
-    end;
+    Result := obj.Data.FType;
   end;
 end;
 
@@ -6732,7 +6766,7 @@ end;
 
 function TTopazFunction.IsGeneric: Boolean;
 begin
-  Result := Assigned(FDeclaration) and TTopazFuncDeclStatement(FDeclaration).IsGeneric;
+  Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Typ = fdtGeneric);
 end;
 
 function TTopazFunction.IsAsync: Boolean;
@@ -6803,7 +6837,7 @@ begin
   FContext.Elements.Clear;
 
   if not IsProcedure then begin
-    FContext.FElements['RESULT'] := TTopazVariable.Create('RESULT', AInterpreter.CreateObject(ReturnType.GetDefaultValue), false);
+    FContext.FElements['RESULT'] := TTopazVariable.Create('RESULT', AInterpreter.CreateObject(ReturnType(AInterpreter, AThread).GetDefaultValue), false);
     TTopazVariable(FContext.FElements['RESULT']).Value.IncSetRef;
   end else Result := AInterpreter.CreateObject(TTopazObject.Create);
 
@@ -6846,8 +6880,6 @@ begin
       FreeLibrary(libh);
     end;
   end else begin
-
-
 
   end;
 end;
@@ -9408,7 +9440,7 @@ initialization
 
   TTopazTypeDefinitionList.FEmptyList := TTopazTypeDefinitionList.Create;
 
-  TTopazContextGarbageCollector.GC_GLOBAL_LIMIT := MaxInt div TTopazObject.SIZE_OF_ROUNDED;
+  TTopazContextGarbageCollector.GC_GLOBAL_LIMIT := MaxListSize div TTopazObject.SIZE_OF_ROUNDED;
   TTopazContextGarbageCollector.GC_NORMAL_LIMIT := TTopazContextGarbageCollector.GC_GLOBAL_LIMIT div 1024;
 
 finalization

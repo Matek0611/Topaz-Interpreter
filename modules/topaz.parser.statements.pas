@@ -83,7 +83,6 @@ type
     FIsAbstract: Boolean;
     FIsAsync: Boolean;
     FIsExternal: Boolean;
-    FIsGeneric: Boolean;
     FIsStatic: Boolean;
     FIsVarArgs: Boolean;
     FTyp: TTopazFuncDeclStatementType;
@@ -109,7 +108,6 @@ type
     property Directives: TTopazSourceTokenList read FDirectives write FDirectives;
     property GenericSpecs: TTopazSourceTokenList read FGenericSpecs;
     property Typ: TTopazFuncDeclStatementType read FTyp;
-    property IsGeneric: Boolean read FIsGeneric write FIsGeneric;
     property IsVarArgs: Boolean read FIsVarArgs write FIsVarArgs;
     property IsAsync: Boolean read FIsAsync write FIsAsync;
     property IsStatic: Boolean read FIsStatic write FIsStatic;
@@ -444,7 +442,6 @@ begin
   FIsStatic := false;
   FIsAsync := false;
   FIsVarArgs := false;
-  FIsGeneric := false;
 
   if Assigned(FBody) and not FBody.Empty then
     SetPos(FName.StartPos, FBody.Last.EndPos)

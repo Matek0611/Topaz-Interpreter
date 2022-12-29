@@ -79,9 +79,9 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
-      function ReturnType: TTopazTypeDefinition; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
 
@@ -97,9 +97,9 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
-      function ReturnType: TTopazTypeDefinition; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
 
@@ -115,9 +115,9 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
-      function ReturnType: TTopazTypeDefinition; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
 
@@ -133,9 +133,9 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
-      function ReturnType: TTopazTypeDefinition; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
 
@@ -151,9 +151,9 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
-      function ReturnType: TTopazTypeDefinition; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
 
@@ -169,9 +169,9 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
-      function ReturnType: TTopazTypeDefinition; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
 
@@ -187,9 +187,9 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
-      function ReturnType: TTopazTypeDefinition; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
 
@@ -205,9 +205,9 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
-      function ReturnType: TTopazTypeDefinition; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
 
@@ -223,9 +223,9 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
-      function ReturnType: TTopazTypeDefinition; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
 
@@ -241,9 +241,9 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes: TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
-      function ReturnType: TTopazTypeDefinition; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
   end;
@@ -493,7 +493,8 @@ begin
   Result := 1;
 end;
 
-function TTopazNativeFunctions.TFuncLn.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazNativeFunctions.TFuncLn.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -505,7 +506,8 @@ begin
   Result[0] := false;
 end;
 
-function TTopazNativeFunctions.TFuncLn.ReturnType: TTopazTypeDefinition;
+function TTopazNativeFunctions.TFuncLn.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
 end;
@@ -548,7 +550,8 @@ begin
   Result := 1;
 end;
 
-function TTopazNativeFunctions.TFuncArcTan.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazNativeFunctions.TFuncArcTan.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -560,7 +563,8 @@ begin
   Result[0] := false;
 end;
 
-function TTopazNativeFunctions.TFuncArcTan.ReturnType: TTopazTypeDefinition;
+function TTopazNativeFunctions.TFuncArcTan.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
 end;
@@ -603,7 +607,8 @@ begin
   Result := 2;
 end;
 
-function TTopazNativeFunctions.TFuncArcTan2.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazNativeFunctions.TFuncArcTan2.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 2);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -617,7 +622,8 @@ begin
   Result[1] := false;
 end;
 
-function TTopazNativeFunctions.TFuncArcTan2.ReturnType: TTopazTypeDefinition;
+function TTopazNativeFunctions.TFuncArcTan2.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
 end;
@@ -660,7 +666,8 @@ begin
   Result := 1;
 end;
 
-function TTopazNativeFunctions.TFuncSin.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazNativeFunctions.TFuncSin.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -672,7 +679,8 @@ begin
   Result[0] := false;
 end;
 
-function TTopazNativeFunctions.TFuncSin.ReturnType: TTopazTypeDefinition;
+function TTopazNativeFunctions.TFuncSin.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
 end;
@@ -715,7 +723,8 @@ begin
   Result := 1;
 end;
 
-function TTopazNativeFunctions.TFuncCos.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazNativeFunctions.TFuncCos.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -727,7 +736,8 @@ begin
   Result[0] := false;
 end;
 
-function TTopazNativeFunctions.TFuncCos.ReturnType: TTopazTypeDefinition;
+function TTopazNativeFunctions.TFuncCos.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
 end;
@@ -770,7 +780,8 @@ begin
   Result := 1;
 end;
 
-function TTopazNativeFunctions.TFuncExp.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazNativeFunctions.TFuncExp.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -782,7 +793,8 @@ begin
   Result[0] := false;
 end;
 
-function TTopazNativeFunctions.TFuncExp.ReturnType: TTopazTypeDefinition;
+function TTopazNativeFunctions.TFuncExp.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
 end;
@@ -825,7 +837,8 @@ begin
   Result := 1;
 end;
 
-function TTopazNativeFunctions.TFuncRound.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazNativeFunctions.TFuncRound.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -837,7 +850,8 @@ begin
   Result[0] := false;
 end;
 
-function TTopazNativeFunctions.TFuncRound.ReturnType: TTopazTypeDefinition;
+function TTopazNativeFunctions.TFuncRound.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
 end;
@@ -880,7 +894,8 @@ begin
   Result := 1;
 end;
 
-function TTopazNativeFunctions.TFuncTrunc.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazNativeFunctions.TFuncTrunc.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -892,7 +907,8 @@ begin
   Result[0] := false;
 end;
 
-function TTopazNativeFunctions.TFuncTrunc.ReturnType: TTopazTypeDefinition;
+function TTopazNativeFunctions.TFuncTrunc.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
 end;
@@ -935,7 +951,8 @@ begin
   Result := 1;
 end;
 
-function TTopazNativeFunctions.TFuncInt.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazNativeFunctions.TFuncInt.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -947,7 +964,8 @@ begin
   Result[0] := false;
 end;
 
-function TTopazNativeFunctions.TFuncInt.ReturnType: TTopazTypeDefinition;
+function TTopazNativeFunctions.TFuncInt.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
 end;
@@ -990,7 +1008,8 @@ begin
   Result := 1;
 end;
 
-function TTopazNativeFunctions.TFuncFrac.ParamsTypes: TTopazTypeDefinitionArray;
+function TTopazNativeFunctions.TFuncFrac.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -1002,7 +1021,8 @@ begin
   Result[0] := false;
 end;
 
-function TTopazNativeFunctions.TFuncFrac.ReturnType: TTopazTypeDefinition;
+function TTopazNativeFunctions.TFuncFrac.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
   Result := TTopazTypeDefinitions.Defaults['DOUBLE'];
 end;
