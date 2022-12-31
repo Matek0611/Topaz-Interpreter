@@ -78,6 +78,7 @@ const // reg offsets (+)
     out AResult: TTopazObject;
     out AError: TTopazSourceString;
     const AResultKind: TTopazObjectKind = okNone;
+    const AResultRangeKind: TTopazNativeRangeValueType = rvtInteger;
     const {%H-}ACallingConvention: TTopazExternalCallingConvention = eccRegister): Boolean;
 
 implementation
@@ -196,7 +197,8 @@ end;
 
 function CallExternalFunction(const AAddress: Pointer;
   const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-  out AResult: TTopazObject; out AError: TTopazSourceString; const AResultKind: TTopazObjectKind;
+  out AResult: TTopazObject; out AError: TTopazSourceString;
+  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
   const ACallingConvention: TTopazExternalCallingConvention): Boolean;
 const
   EMPTY_PCHAR: array[0..0] of Char = #0;
@@ -307,6 +309,13 @@ var
           AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
       okArray:
         AddPointerToRegistry(PtrUInt(AObject.Data.FArray.GetRawPtr));
+      okRange:
+        case AObject.Data.FRange.Kind of
+          rvtInteger: AddPointerToRegistry(PtrUInt(LongWord(AObject.Data.GetPtr^)));
+          rvtDouble: AddDoubleToRegistry(Double(AObject.Data.GetPtr^));
+          rvtChar: AddPointerToRegistry(PtrUInt(Word(AObject.Data.GetPtr^)));
+          rvtString: AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
+        end;
       else AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr));
     end;
 
@@ -328,11 +337,12 @@ begin
     if AResultKind = okSingle then
       ASM_REG.SingleBits := 256;
 
-    if AResultKind in [okAnsiString, okWideString, okUnicodeString, okRawByteString] then begin
+    if (AResultKind in [okAnsiString, okWideString, okUnicodeString, okRawByteString, okArray])
+    or ((AResultKind = okRange) and (AResultRangeKind = rvtString)) then begin
       case AResultKind of
         okAnsiString: AResult := TTopazObject.Create(AnsiString(''));
         okWideString: AResult := TTopazObject.Create(WideString(''));
-        okUnicodeString: AResult := TTopazObject.Create(UnicodeString(''));
+        okUnicodeString, okRange: AResult := TTopazObject.Create(UnicodeString(''));
         okRawByteString: AResult := TTopazObject.Create(RawByteString(''));
         okArray: AResult := TTopazObject.Create(Default(TTopazNativeArray));
       end;
@@ -373,6 +383,13 @@ begin
         okQWord: AResult := TTopazObject.Create(QWord(ASM_RAX));
         okInt64, okEnum: AResult := TTopazObject.Create(Int64(ASM_RAX), AResultKind = okEnum);
         okCurrency: AResult := TTopazObject.Create(Currency(Int64(ASM_RAX)));
+        okRange: case AResultRangeKind of
+          rvtChar: AResult := TTopazObject.Create(Char(Byte(ASM_RAX)));
+          rvtInteger: AResult := TTopazObject.Create(LongInt(LongWord(ASM_RAX)));
+          rvtDouble: AResult := TTopazObject.Create(Double(ASM_XMM0));
+          rvtString: ;
+        end;
+        okAnsiString, okWideString, okUnicodeString, okRawByteString, okArray: ;
         else if not Assigned(AResult) then
           AResult := TTopazObject.Create(Pointer(ASM_RAX));
       end;
@@ -381,7 +398,7 @@ begin
     Result := true;
   except
     on e: exception do begin
-      AError := e.ToString;
+      AError := e{%H-}.ToString;
       Result := false;
       if Assigned(AResult) then
         FreeAndNil(AResult);
@@ -393,7 +410,8 @@ end;
 
 function CallExternalFunction(const AAddress: Pointer;
   const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-  out AResult: TTopazObject; out AError: TTopazSourceString; const AResultKind: TTopazObjectKind;
+  out AResult: TTopazObject; out AError: TTopazSourceString;
+  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
   const ACallingConvention: TTopazExternalCallingConvention): Boolean;
 begin
   Result := false;
@@ -409,7 +427,8 @@ end;
 
 function CallExternalFunction(const AAddress: Pointer;
   const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-  out AResult: TTopazObject; out AError: TTopazSourceString; const AResultKind: TTopazObjectKind;
+  out AResult: TTopazObject; out AError: TTopazSourceString;
+  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
   const ACallingConvention: TTopazExternalCallingConvention): Boolean;
 begin
   Result := false;

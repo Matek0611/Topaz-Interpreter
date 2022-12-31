@@ -58,16 +58,18 @@ type
   private
     FByRef: Boolean;
     FDefValue: TTopazExpression;
+    FIsConst: Boolean;
     FName: TTopazSourceToken;
     FTyp: TTopazExpression;
   public
     constructor Create(const AName: TTopazSourceToken; const ATyp, ADefValue: TTopazExpression;
-      const AByRef: Boolean);
+      const AByRef, AIsConst: Boolean);
     destructor Destroy; override;
 
     property Name: TTopazSourceToken read FName write FName;
     property Typ: TTopazExpression read FTyp write FTyp;
     property ByRef: Boolean read FByRef write FByRef;
+    property IsConst: Boolean read FIsConst write FIsConst;
     property DefValue: TTopazExpression read FDefValue write FDefValue;
   end;
 
@@ -330,7 +332,7 @@ uses Topaz.Interpreter;
 { TTopazFuncParamDecl }
 
 constructor TTopazFuncParamDecl.Create(const AName: TTopazSourceToken;
-  const ATyp, ADefValue: TTopazExpression; const AByRef: Boolean);
+  const ATyp, ADefValue: TTopazExpression; const AByRef, AIsConst: Boolean);
 begin
   inherited Create;
 
@@ -338,6 +340,7 @@ begin
   FTyp := ATyp;
   FDefValue := ADefValue;
   FByRef := AByRef;
+  FIsConst := AIsConst;
 end;
 
 destructor TTopazFuncParamDecl.Destroy;
