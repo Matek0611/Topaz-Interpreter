@@ -1,45 +1,45 @@
 { System.Limits }
 
-const ByteMaxValue: Byte = 255;
-const ByteMinValue: Byte = 0;
+const ByteMaxValue: Byte := 255;
+const ByteMinValue: Byte := 0;
 
-const ShortIntMaxValue: ShortInt = 127;
-const ShortIntMinValue: ShortInt = -128;
+const ShortIntMaxValue: ShortInt := 127;
+const ShortIntMinValue: ShortInt := -128;
 
-const SmallIntMaxValue: SmallInt = 32767;
-const SmallIntMinValue: SmallInt = -32768;
+const SmallIntMaxValue: SmallInt := 32767;
+const SmallIntMinValue: SmallInt := -32768;
 
-const WordMaxValue: Word = 65535;
-const WordMinValue: Word = 0;
+const WordMaxValue: Word := 65535;
+const WordMinValue: Word := 0;
 
-const LongIntMaxValue: LongInt = 2147483647;
-const LongIntMinValue: LongInt = -2147483648;
+const LongIntMaxValue: LongInt := 2147483647;
+const LongIntMinValue: LongInt := -2147483648;
 
-const LongWordMaxValue: LongWord = 4294967295;
-const LongWordMinValue: LongWord = 0;
+const LongWordMaxValue: LongWord := 4294967295;
+const LongWordMinValue: LongWord := 0;
 
-const Int64MaxValue: Int64 = 9223372036854775807;
-const Int64MinValue: Int64 = -9223372036854775808;
+const Int64MaxValue: Int64 := 9223372036854775807;
+const Int64MinValue: Int64 := -9223372036854775808;
 
-const QWordMaxValue: QWord = 18446744073709551615;
-const QWordMinValue: QWord = 0;
+const QWordMaxValue: QWord := 18446744073709551615;
+const QWordMinValue: QWord := 0;
 
-const SingleEpsilon: Single = 1.4012984643248170709e-45;
-const SingleMaxValue: Single = 340282346638528859811704183484516925440.0;
-const SingleMinValue: Single = -340282346638528859811704183484516925440.0;
+const SingleEpsilon: Single := 1.4012984643248170709e-45;
+const SingleMaxValue: Single := 340282346638528859811704183484516925440.0;
+const SingleMinValue: Single := -340282346638528859811704183484516925440.0;
 
-const DoubleEpsilon: Double = 4.9406564584124654418e-324;
-const DoubleMaxValue: Double = 1.7976931348623157081e+308;
-const DoubleMinValue: Double = -1.7976931348623157081e+308;
+const DoubleEpsilon: Double := 4.9406564584124654418e-324;
+const DoubleMaxValue: Double := 1.7976931348623157081e+308;
+const DoubleMinValue: Double := -1.7976931348623157081e+308;
 
-const CurrencyMaxValue: Currency = 922337203685477.5807;
-const CurrencyMinValue: Currency = -922337203685477.5808;
+const CurrencyMaxValue: Currency := 922337203685477.5807;
+const CurrencyMinValue: Currency := -922337203685477.5808;
 
-const CharMaxValue: Char = #255;
-const CharMinValue: Char = #0;
+const CharMaxValue: Char := #255;
+const CharMinValue: Char := #0;
 
-const WideCharMaxValue: WideChar = #65535;
-const WideCharMinValue: WideChar = #0;
+const WideCharMaxValue: WideChar := #65535;
+const WideCharMinValue: WideChar := #0;
 
-const StringMinValue: String = '';
+const StringMinValue: String := '';
 

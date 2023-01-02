@@ -13,7 +13,7 @@
       </SearchPaths>
     </CompilerOptions>
     <Version Major="1"/>
-    <Files Count="11">
+    <Files Count="12">
       <Item1>
         <Filename Value="..\Modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -56,8 +56,12 @@
       </Item10>
       <Item11>
         <Filename Value="..\modules\topaz.nativeelements.pas"/>
-        <UnitName Value="topaz.nativeelements"/>
+        <UnitName Value="Topaz.NativeElements"/>
       </Item11>
+      <Item12>
+        <Filename Value="..\modules\topaz.topazassembly.pas"/>
+        <UnitName Value="topaz.topazassembly"/>
+      </Item12>
     </Files>
     <RequiredPkgs Count="2">
       <Item1>

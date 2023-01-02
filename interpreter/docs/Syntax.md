@@ -22,12 +22,12 @@ All declared identifiers are **case insensitive** (like in Free Pascal).
 ```pascal
 // variables
 var a: type;
-var a: type = value;
-var a = value;
+var a: type := value;
+var a := value;
 
 // consts
-const a: type = value;
-const a = value;
+const a: type := value;
+const a := value;
 ```
 
 You **cannot** declare:
@@ -52,12 +52,12 @@ You **cannot** declare:
 |`Double`|5.0E-324 .. 1.7E308|`PDouble`|
 |`Currency`|-922337203685477.5808 .. 922337203685477.5807|`PCurrency`|
 |`Boolean`|true, false|`PBoolean`|
-|`Char`||`PChar`|
-|`WideChar`||`PWideChar`|
-|`AnsiString`||`PAnsiString`|
-|`WideString`||`PWideString`|
-|`RawByteString`||`PRawByteString`|
-|`UnicodeString`||`PUnicodeString`|
+|`Char`|#0 .. #255|`PChar`|
+|`WideChar`|#0 .. #65535|`PWideChar`|
+|`AnsiString`|A variable-length string data type that have no length limit.|`PAnsiString`|
+|`WideString`|A variable-length wide string data type that have no length limit.|`PWideString`|
+|`RawByteString`|A variable-length raw string data type that have no length limit.|`PRawByteString`|
+|`UnicodeString`|A variable-length unicode string data type that have no length limit.|`PUnicodeString`|
 |`PChar`|Pointer to a null-terminated string without length restriction|`-`|
 |`PWideChar`|Pointer to a null-terminated wide string without length restriction|`-`|
 |`Auto`|Type that can hold every kind of data|`PAuto`|
@@ -161,7 +161,7 @@ Syntax:
 
 ### Pointers
 
-Be careful if you want to use pointers because they are not managed by the *Topaz Garbage Collector*. ?????
+Be careful if you want to use pointers because they are not fully managed by the *Topaz Garbage Collector*. 
 
 #### Declaration
 
@@ -207,16 +207,16 @@ type DoubleMatrix = array of array of Double;
 #### Initialization
 
 ```pascal
-var a: MyArray = [0, 3, 10];
-var b: MyArray2D = [[0, 5], [4, 2, 7]];
-var c: array of Integer; // = []
+var a: MyArray := [0, 3, 10];
+var b: MyArray2D := [[0, 5], [4, 2, 7]];
+var c: array of Integer; // := []
 ```
 
 #### Methods
 
 * `array.Resize(newsize)` - changes `array` size to `newsize`
 * `array.Length` or `array.Size` - gets `array` size
-* `array.Add(value)` or `array += value` - adds `value` to `array`
+* `array.Add(value)` - adds `value` to `array`
 * `array.Insert(id, value)` - inserts `value` at index `id`
 * `array.Remove(id)` - removes an element with index `id`
 * `array.Delete(idfrom, idto)` - deletes elements with indexes from `idfrom` to `idto`
@@ -225,7 +225,7 @@ var c: array of Integer; // = []
 #### Getters and Setters
 
 ```pascal
-const x = a[1, 0]; // = a[1][0]
+const x := a[1, 0]; // = a[1][0]
 a[0] := 6;
 ```
 
@@ -253,9 +253,9 @@ Params:
 // pass by reference
   var name: type
 // default value
-  name: type = value
+  name: type := value
 // multiple arguments
-  arg1: type1; arg2, arg3: type2; arg4: type3 = value
+  arg1: type1; arg2, arg3: type2; arg4: type3 := value
 ```
 
 #### Variadic functions
@@ -279,7 +279,7 @@ a := sum(3, 2.1, 89 / 3);
 #### Anonymous functions
 
 ```pascal
-var a: anonymous = function(a: string; x: integer): string;
+var a: anonymous := function(a: string; x: integer): string;
   begin
     Result := '';
 
@@ -287,7 +287,7 @@ var a: anonymous = function(a: string; x: integer): string;
       Result += a;
   end;
 
-var b = function(v: integer): double; varargs;
+var b := function(v: integer): double; varargs;
   begin
     Result := 0;
 
@@ -309,7 +309,7 @@ Examples:
 
 ```pascal
 // declaration
-var comp: anonymous = function(n, m: int64): boolean => (n mod m = 3);
+var comp: anonymous := function(n, m: int64): boolean => (n mod m = 3);
 const fl = procedure(y: double) => (s := floor(y));
 
 // call
@@ -347,9 +347,9 @@ generic sum<T>(a: array of T) => begin
   for var e in a do Result += e;
 end;
 
-var z = generic (const x: integer)(varargs; experimental 'test') => Result := x * specialize sum<auto>(varargs);
+var z := generic (const x: integer)(varargs; experimental 'test') => Result := x * specialize sum<auto>(varargs);
 
-const fact = generic (const n: int64) => begin
+const fact := generic (const n: int64) => begin
   if n < 2 then Result := 1
   else Result := n * fact(n-1);
 end;
@@ -362,9 +362,9 @@ function name(params): type => external_stmt;
 procedure name(params) => external_stmt;
 
 // where external_stmt is:
-  external 'dll_name'
+  external in dll_name
   // or
-  external 'func_name' in 'dll_name'
+  external name_or_ordinal_entry in dll_name
 ```
 
 #### Asynchronous functions
@@ -427,11 +427,98 @@ var a: test3;
 writeln(a.type.Attributes[0].IsFunction);
 ```
 
----
+### TopazAssembly (TA, TASM)
+
+#### Data Types
+
+| Name | Topaz Data Type Equivalent |
+|:-:|:-|
+|`i32`|`LongInt`|
+|`i64`|`Int64`|
+|`u32`|`LongWord`|
+|`u64`|`QWord`|
+|`f32`|`Single`|
+|`f64`|`Double`|
+|`chr`|`Char`|
+|`wchr`|`WideChar`|
+|`bool`|`Boolean`|
+
+#### Operators
+
+| Operator | Description |
+|:-:|:-|
+|`add`|Addition| 
+|`sub`|Subtraction| 
+|`mul`|Multiplication| 
+|`div`|Division| 
+|`mod`|Modulo| 
+|`shr`|Bitwise Right Shift|
+|`shl`|Bitwise Left Shift|
+|`pow`|Power| 
+|`and`|And| 
+|`or`|Or| 
+|`xor`|Xor| 
+|`inc`|Increasing by 1| 
+|`dec`|Decreasing by 1|
+|`neg`|Negation|
+|`min`|Minimum Value|
+|`max`|Maximum Value|
+|`floor`|Floor|
+|`ceil`|Ceiling|
+|`trunc`|Truncatenation|
+|`abs`|Absolute Value|
+|`sgn`|Signum|
+|`popcnt`|Number of Set Bits|
+
+#### Variable Table
+
+The variable table is a reserved space for declared variables.
+
+#### Stack
+
+The virtual stack is a global data structure containing all the constants.
+
+#### Memory 
+
+The virtual memory is a global data reserved space containing all the data that can be accessed in any position.
+
+#### Intructions
+
+- `var.x y` - declare a variable named `y` of type `x`
+- `var.set x` - set a variable named `y` with the value from the top of the stack
+- `var.share x` - (re)declare a variable named `x` in the current Topaz context basing on the TA variable
+- `var.pop x` - remove the variable `x`
+- `var.clear` - clear all the declared variables
+- `stack.x y` - create a constant of type `x` with the value `y` and put it on the stack
+- `stack.size` - get and put the current size of the stack on it
+- `stack.count` - get the current element count of the stack and put this value on it
+- `stack.pop` - remove the top element of the stack
+- `stack.clear` - clear the stack
+- `memory.size` - get the current size of the memory and put it on the stack
+- `memory.count` - get the current element count of the memory and put it on the stack
+- `memory.add.var x` - add a declared variable `x` in the global memory
+- `memory.add.y x` - add a constant of type `y` with the value `y` in the global memory
+- `memory.add` - add the top of the stack in the global memory 
+- `memory.get x` - get the `x`-th element of the memory and put it on the stack
+- `memory.pop x` - do the same as `memory.get x` and remove this `x`-th element from the memory
+- `memory.clear` - clear the memory
+- `calc.x` - perform an `x` operation on the stack elements
+- `label x` - create a position within the code can be reachable by the `x` identifier
+- `jump.y x` - jump to the subroutine identified by the label `x`, if the relation `y` (e.g. `<=`, `=`, `zero`, `nonzero`, ...) on the top stack elements is equal to true 
+- `call x` -  procedure call to the subroutine identified by the label `x`
+- `return` - return to the instruction that called the current subroutine in the current Topaz context
+
+#### Example Code
 
 ```pascal
-break/continue on condition;
-x := "the {a} is so {'smart'}";
-tab := for var a in 1..100 if a mod 2 = 0;
+asm
+  stack.i32 56
+  stack.i32 23
+  calc.add
+  var.i32 a
+  var.set a
+  var.share a
+end;
 
+System.WriteLine(a);
 ```

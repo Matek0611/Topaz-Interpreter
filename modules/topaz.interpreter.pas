@@ -13,7 +13,7 @@ uses
   {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
-  Topaz.ErrorCodes, Topaz.Lexer;
+  Topaz.ErrorCodes, Topaz.Lexer, Topaz.TopazAssembly;
 
 type
 
@@ -1106,6 +1106,7 @@ type
     FCurrentClass: TTopazClass;
     FHintsQueue: TTopazHintDirectivesQueue;
     FCorePath: TTopazSourceString;
+    FAssembly: TTopazAssemblyVirtualMachine;
 
     function GetCorePath: TTopazSourceString;
     function GetOnCustomHintReport: TTopazHintReportProc;
@@ -1223,6 +1224,7 @@ type
     property LocalFormatSettings: TFormatSettings read FLocalFormatSettings write FLocalFormatSettings;
     property OutputExprStmt: Boolean read FOutputExprStmt write FOutputExprStmt;
     property CorePath: TTopazSourceString read GetCorePath write SetCorePath;
+    property Assembly: TTopazAssemblyVirtualMachine read FAssembly;
 
     property OnCustomStdOut: TTopazStdOutProc read GetOnCustomStdOut write SetOnCustomStdOut;
     property OnCustomStdIn: TTopazStdInProc read GetOnCustomStdIn write SetOnCustomStdIn;
@@ -6829,7 +6831,7 @@ function TTopazFunction.Invoke(var AInterpreter: TTopazInterpreter;
   const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
   ): TTopazObject;
 var
-  i: SizeInt;
+  i, reqpc: SizeInt;
   fs: TTopazFuncDeclStatement;
   libh: TLibHandle;
   dll_func, dll_name, var_name: UnicodeString;
@@ -6841,20 +6843,26 @@ var
   typ: TTopazTypeDefinition;
   rtyp: TTopazObjectKind = okNone;
   rtypr: TTopazNativeRangeValueType = rvtInteger;
+  byref_vars: array of TTopazVariable;
+  byref_names: array of UnicodeString;
+  cs: TCriticalSection;
 begin
   Result := nil;
   fs := TTopazFuncDeclStatement(FDeclaration);
   FContext.Elements.Clear;
+  reqpc := RequiredParamsCount;
+  SetLength(byref_vars, 0);
+  SetLength(byref_names, 0);
 
   if IsAbstract then
     raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED);
 
-  if Length(AParams) < RequiredParamsCount then
+  if Length(AParams) < reqpc then
     raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
 
   SetLength(fargs, fs.Params.Count);
   for i := 0 to fs.Params.Size-1 do begin
-    if fs.Params[i].ByRef and ((i >= RequiredParamsCount) or (not AParams[i].IsVar)) then
+    if fs.Params[i].ByRef and ((i >= reqpc) or (not AParams[i].IsVar)) then
       raise ETopazRuntimeError.Create(fs.Params[i].Name.StartPos, fs.Params[i].Name.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF, [i]), TOPAZ_RUNTIME_INVALID_PARAM_BYREF);
 
     obj := AInterpreter.Execute(fs.Params[i].Typ, AThread);
@@ -6864,7 +6872,14 @@ begin
     if IsExternal and not obj.Data.FType.IsCompatibileForExternal then
       raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR, TOPAZ_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR);
 
-    if (i < RequiredParamsCount) or (i < Length(AParams)) then begin
+    if fs.Params[i].ByRef then begin
+      SetLength(byref_vars, Length(byref_vars)+1);
+      byref_vars[High(byref_vars)] := TTopazVariable(AParams[i].VarPtr);
+      SetLength(byref_names, Length(byref_vars));
+      byref_names[High(byref_names)] := TopazUpperCase(fs.Params[i].Name);
+    end;
+
+    if (i < reqpc) or (i < Length(AParams)) then begin
       if not (fs.Params[i].ByRef and (AParams[i].DataType in [okInstance, okCallable, okPointer])) then begin
         fargs[i] := AParams[i].Clone;
         if not IsExternal then fargs[i].IncRef;
@@ -6950,13 +6965,33 @@ begin
       if Assigned(AInterpreter.AsyncFuncExit(AThread)) then break;
     end;
 
-    if Assigned(AInterpreter.AsyncFuncExit(AThread)) then
-      Result := AInterpreter.AsyncFuncExit(AThread)
-    else if not IsProcedure then begin
+    if Assigned(AInterpreter.AsyncFuncExit(AThread)) then begin
+      Result := AInterpreter.AsyncFuncExit(AThread);
+      // remove asyncdata?
+    end else if not IsProcedure then begin
       Result := TTopazVariable(FContext.FElements['RESULT']).Value;
       Result.IncRef;
-      Result.AdjustValue(Result.FTypeDef);
     end else Result := AInterpreter.CreateObject(TTopazObject.Create(Pointer(nil)));
+
+    Result.AdjustValue(Result.FTypeDef);
+  end;
+
+  for i := Low(byref_vars) to High(byref_vars) do begin
+    obj := TTopazVariable(FContext.FElements[byref_names[i]]).Value;
+    if byref_vars[i].Value = obj then continue;
+
+    cs := TCriticalSection.Create;
+    cs.Acquire;
+    try
+      byref_vars[i].Value.DecSetRef;
+      byref_vars[i].Value.DecRef;
+      byref_vars[i].Value := obj;
+      obj.IncRef;
+      obj.IncSetRef;
+    finally
+      cs.Release;
+      cs.Free;
+    end;
   end;
 end;
 
@@ -7334,12 +7369,12 @@ begin
     typed := true;
   end else t := nil;
 
-  if (AIsConst or not typed) and not Match([stkEqual], false) then begin
+  if (AIsConst or not typed) and not Match([stkAssign], false) then begin
     if Assigned(t) then t.Free;
-    Expect(stkEqual);
+    Expect(stkAssign);
   end;
 
-  if Match([stkEqual]) then
+  if Match([stkAssign]) then
     v := ElmtExpression(false)
   else
     v := nil;
@@ -9015,6 +9050,8 @@ begin
   FNilCondObj := TObject.Create;
   FCorePath := '.' + DirectorySeparator + 'core' + DirectorySeparator;
 
+  FAssembly := TTopazAssemblyVirtualMachine.Create;
+
   FAsyncStack := TTopazAsyncCallStack.Create(@FreeAsyncData);
   FHintsQueue := TTopazHintDirectivesQueue.Create();
 
@@ -9034,11 +9071,13 @@ end;
 
 destructor TTopazInterpreter.Destroy;
 begin
-  FCS.Free;
+  FAssembly.Free;
 
   AbortAsyncCalls;
   FAsyncStack.Free;
   FHintsQueue.Free;
+
+  FCS.Free;
 
   FNilCondObj.Free;
 
