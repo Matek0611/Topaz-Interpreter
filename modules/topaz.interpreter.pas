@@ -1125,11 +1125,15 @@ type
   protected var
     FNilCondObj: TObject;
   protected
+    procedure TASMSharedGetEvent(const AVM: TTopazAssemblyVirtualMachine;
+      const AName: TTopazSourceString; const AThread: Pointer);
+    procedure TASMSharedSetEvent(const AVM: TTopazAssemblyVirtualMachine;
+      const AName: TTopazSourceString; const AThread: Pointer);
+
     procedure LoadNativeElements;
     procedure AbortAsyncCalls;
     function CreateNilConditional: TTopazObject;
     function IsNilConditional(const AObject: TTopazObject): Boolean; inline;
-
     procedure SetActiveAsyncContext(const AContext: TTopazContext;
       const AThread: TThread; const AFreeCurrent: Boolean);
 
@@ -6984,6 +6988,8 @@ begin
     cs.Acquire;
     try
       byref_vars[i].Value.DecSetRef;
+      if not byref_vars[i].Value.IsConnected and (byref_vars[i].Value.RefCount > 1) then
+        FContext.Collector.CollectObject(byref_vars[i].Value);
       byref_vars[i].Value.DecRef;
       byref_vars[i].Value := obj;
       obj.IncRef;
@@ -8334,6 +8340,175 @@ begin
     AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
+procedure TTopazInterpreter.TASMSharedGetEvent(
+  const AVM: TTopazAssemblyVirtualMachine; const AName: TTopazSourceString;
+  const AThread: Pointer);
+var
+  cs: TCriticalSection;
+  ctx: TTopazContext;
+  v: TTopazVariable;
+  c: TTopazAssemblyConstant;
+begin
+  cs := TCriticalSection.Create;
+  cs.Enter;
+  try
+    ctx := AsyncContext(TThread(AThread));
+
+    v := ctx.FindConstant(AName, -1);
+    if not Assigned(v) then begin
+      v := ctx.FindVariable(AName, -1);
+      if not Assigned(v) then
+        raise ETopazAssemblyHalt.Create;
+    end;
+
+    case v.Value.DataType of
+      okPointer: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikU64);
+        c.Fu64 := GetPointerCode(v.Value.Data.FPointer);
+      end;
+      okByte: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikU32);
+        c.Fu32 := v.Value.Data.FByte;
+      end;
+      okShortInt: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikI32);
+        c.Fi32 := v.Value.Data.FShortInt;
+      end;
+      okSmallInt: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikI32);
+        c.Fi32 := v.Value.Data.FSmallInt;
+      end;
+      okWord: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikU32);
+        c.Fu32 := v.Value.Data.FWord;
+      end;
+      okLongInt: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikI32);
+        c.Fi32 := v.Value.Data.FLongInt;
+      end;
+      okLongWord: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikU32);
+        c.Fu32 := v.Value.Data.FLongWord;
+      end;
+      okInt64: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikI64);
+        c.Fi64 := v.Value.Data.FInt64;
+      end;
+      okQWord: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikU64);
+        c.Fu64 := v.Value.Data.FQWord;
+      end;
+      okSingle: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikF32);
+        c.Ff32 := v.Value.Data.FSingle;
+      end;
+      okDouble: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikF64);
+        c.Ff64 := v.Value.Data.FDouble;
+      end;
+      okCurrency: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikF32);
+        c.Ff32 := v.Value.Data.FCurrency;
+      end;
+      okBoolean: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikBool);
+        c.Fbool := v.Value.Data.FBoolean;
+      end;
+      okChar: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikChr);
+        c.Fchr := v.Value.Data.FChar;
+      end;
+      okWideChar: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikWchr);
+        c.Fwchr := v.Value.Data.FWideChar;
+      end;
+      okEnum: begin
+        c := TTopazAssemblyConstant.EmptyConstant(aikI64);
+        c.Fi64 := v.Value.Data.FEnumValue;
+      end;
+      okRange: case v.Value.Data.FRange.Kind of
+        rvtInteger: begin
+          c := TTopazAssemblyConstant.EmptyConstant(aikI64);
+          c.Fi64 := v.Value.Data.FRange.FIValue;
+        end;
+        rvtDouble: begin
+          c := TTopazAssemblyConstant.EmptyConstant(aikF64);
+          c.Ff64 := v.Value.Data.FRange.FDValue;
+        end;
+        rvtChar: begin
+          c := TTopazAssemblyConstant.EmptyConstant(aikWchr);
+          c.Fwchr := v.Value.Data.FRange.FCValue;
+        end;
+        else raise ETopazAssemblyHalt.Create;
+      end;
+      else raise ETopazAssemblyHalt.Create;
+    end;
+
+    AVM.Variables[AName] := c;
+  finally
+    cs.Leave;
+    cs.Free;
+  end;
+end;
+
+procedure TTopazInterpreter.TASMSharedSetEvent(
+  const AVM: TTopazAssemblyVirtualMachine; const AName: TTopazSourceString;
+  const AThread: Pointer);
+var
+  cs: TCriticalSection;
+  ctx: TTopazContext;
+  c: TTopazAssemblyConstant;
+  v: TTopazVariable;
+  obj: TTopazObject;
+begin
+  cs := TCriticalSection.Create;
+  cs.Enter;
+  try
+    if not AVM.Variables.FindOnly(AName, c) or IsBuiltInType(AName) then
+      raise ETopazAssemblyHalt.Create;
+
+    if not (c.Kind in [aikI32..aikBool]) then
+      raise ETopazAssemblyHalt.Create;
+
+    ctx := AsyncContext(TThread(AThread));
+    v := ctx.FindVariable(AName, -1);
+
+    if not Assigned(v) and ctx.Elements.FindOnly(AName) then
+      raise ETopazAssemblyHalt.Create;
+
+    if Assigned(v) then begin
+      v.Value.DecSetRef;
+      if not v.Value.IsConnected and (v.Value.RefCount > 1) then
+        ctx.Collector.CollectObject(v.Value);
+      v.Value.DecRef;
+    end;
+
+    case c.Kind of
+      aikI32: obj := CreateObject(TTopazObject.Create(c.Fi32));
+      aikI64: obj := CreateObject(TTopazObject.Create(c.Fi64));
+      aikU32: obj := CreateObject(TTopazObject.Create(c.Fu32));
+      aikU64: obj := CreateObject(TTopazObject.Create(c.Fu64));
+      aikF32: obj := CreateObject(TTopazObject.Create(c.Ff32));
+      aikF64: obj := CreateObject(TTopazObject.Create(c.Ff64));
+      aikChr: obj := CreateObject(TTopazObject.Create(c.Fchr));
+      aikWchr: obj := CreateObject(TTopazObject.Create(c.Fwchr));
+      aikBool: obj := CreateObject(TTopazObject.Create(c.Fbool));
+    end;
+
+    obj.IncSetRef;
+
+    if not Assigned(v) then begin
+      v := TTopazVariable.Create(AName, obj);
+      ctx.Elements.Insert(AName, v);
+    end;
+
+    v.Value := obj;
+  finally
+    cs.Leave;
+    cs.Free;
+  end;
+end;
+
 procedure TTopazInterpreter.LoadNativeElements;
 var
   def: TTopazTypeDefinition;
@@ -9051,6 +9226,8 @@ begin
   FCorePath := '.' + DirectorySeparator + 'core' + DirectorySeparator;
 
   FAssembly := TTopazAssemblyVirtualMachine.Create;
+  FAssembly.OnSharedGet := @TASMSharedGetEvent;
+  FAssembly.OnSharedSet := @TASMSharedSetEvent;
 
   FAsyncStack := TTopazAsyncCallStack.Create(@FreeAsyncData);
   FHintsQueue := TTopazHintDirectivesQueue.Create();

@@ -1,6 +1,7 @@
 unit Topaz.TopazAssembly;
 
 {$mode objfpc}{$H+}
+{$macro on}
 {$modeswitch advancedrecords}
 
 interface
@@ -58,9 +59,8 @@ type
 
     aikVarDecl = $50,
     aikVarSet = $51,
-    aikVarShare = $52,
-    aikVarPop = $53,
-    aikVarClear = $54,
+    aikVarPop = $52,
+    aikVarClear = $53,
 
     aikStackDecl = $60,
     aikStackSize = $61,
@@ -77,12 +77,18 @@ type
     aikMemoryPop = $76,
     aikMemoryClear = $77,
 
-    aikCalc = $90,
+    aikSharedGet = $80,
+    aikSharedSet = $81,
 
     aikLabel = $A0,
     aikCall = $A1,
-    aikJump = $A2,
-    aikReturn = $A3
+    aikReturn = $A2,
+    aikJumpLT = $A3,
+    aikJumpGT = $A4,
+    aikJumpEQ = $A5,
+    aikJumpLTEQ = $A6,
+    aikJumpGTEQ = $A7,
+    aikJumpNEQ = $A8
   );
 
   { TTopazAssemblyConstant }
@@ -132,35 +138,6 @@ type
     property Kind: TTopazAssemblyInstructionKind read FKind;
   end;
 
-  TTopazAssemblyInstructions = class(specialize TTopazObjectList<TTopazAssemblyInstruction>);
-  TTopazAssemblyInstructionJumps = class(specialize TTopazMap<TTopazSourceString, SizeInt>);
-  TTopazAssemblyInstructionJumpHistory = class(specialize TTopazList<SizeInt>);
-
-  { TTopazAssemblyVirtualMachine }
-
-  TTopazAssemblyVirtualMachine = class
-  private
-    FHasJumpLimit: Boolean;
-    FJumpHistory: TTopazAssemblyInstructionJumpHistory;
-    FJumps: TTopazAssemblyInstructionJumps;
-    FMemory: TTopazAssemblyConstants;
-    FStack: TTopazAssemblyConstants;
-    FVariables: TTopazAssemblyVariables;
-    FJumpsCount: SizeInt;
-  public
-    constructor Create;
-    destructor Destroy; override;
-
-    function Execute(const AInstructions: TTopazAssemblyInstructions): Boolean;
-
-    property Variables: TTopazAssemblyVariables read FVariables;
-    property Memory: TTopazAssemblyConstants read FMemory;
-    property Stack: TTopazAssemblyConstants read FStack;
-    property Jumps: TTopazAssemblyInstructionJumps read FJumps;
-    property JumpHistory: TTopazAssemblyInstructionJumpHistory read FJumpHistory;
-    property HasJumpLimit: Boolean read FHasJumpLimit write FHasJumpLimit;
-  end;
-
   { TTopazAssemblyInstructionVarDecl }
 
   TTopazAssemblyInstructionVarDecl = class(TTopazAssemblyInstruction)
@@ -175,6 +152,93 @@ type
 
     property ConstKind: TTopazAssemblyInstructionKind read FConstKind;
     property Name: TTopazSourceString read FName;
+  end;
+
+  { TTopazAssemblyInstructionVarSet }
+
+  TTopazAssemblyInstructionVarSet = class(TTopazAssemblyInstruction)
+  private
+    FName: TTopazSourceString;
+  public
+    constructor Create(AName: TTopazSourceString);
+
+    procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+
+    property Name: TTopazSourceString read FName;
+  end;
+
+  { TTopazAssemblyInstructionVarPop }
+
+  TTopazAssemblyInstructionVarPop = class(TTopazAssemblyInstruction)
+  private
+    FName: TTopazSourceString;
+  public
+    constructor Create(AName: TTopazSourceString);
+
+    procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+
+    property Name: TTopazSourceString read FName;
+  end;
+
+  { TTopazAssemblyInstructionVarClear }
+
+  TTopazAssemblyInstructionVarClear = class(TTopazAssemblyInstruction)
+  public
+    constructor Create;
+
+    procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+  end;
+
+  TTopazAssemblyInstructions = class(specialize TTopazObjectList<TTopazAssemblyInstruction>);
+  TTopazAssemblyInstructionJumps = class(specialize TTopazMap<TTopazSourceString, SizeInt>);
+  TTopazAssemblyInstructionJumpHistory = class(specialize TTopazList<SizeInt>);
+
+  TTopazAssemblyInstructionSharedProc = procedure (const AVM: TTopazAssemblyVirtualMachine;
+    const AName: TTopazSourceString; const AThread: Pointer) of object;
+
+  { TTopazAssemblyVirtualMachineInstructionsPart }
+
+  TTopazAssemblyVirtualMachineInstructionsPart = class
+  private
+    FJumpHistory: TTopazAssemblyInstructionJumpHistory;
+    FJumps: TTopazAssemblyInstructionJumps;
+  protected
+    FJumpsCount: SizeInt;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    property Jumps: TTopazAssemblyInstructionJumps read FJumps;
+    property JumpHistory: TTopazAssemblyInstructionJumpHistory read FJumpHistory;
+  end;
+
+  TTopazAssemblyVirtualMachineInstructionsParts = class(specialize TTopazClassMap<Pointer, TTopazAssemblyVirtualMachineInstructionsPart>);
+
+  { TTopazAssemblyVirtualMachine }
+
+  TTopazAssemblyVirtualMachine = class
+  private
+    FHasJumpLimit: Boolean;
+    FMemory: TTopazAssemblyConstants;
+    FOnSharedGet: TTopazAssemblyInstructionSharedProc;
+    FOnSharedSet: TTopazAssemblyInstructionSharedProc;
+    FParts: TTopazAssemblyVirtualMachineInstructionsParts;
+    FStack: TTopazAssemblyConstants;
+    FVariables: TTopazAssemblyVariables;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function Execute(const AInstructions: TTopazAssemblyInstructions;
+      out AErrorID: SizeInt; const AThread: Pointer): Boolean;
+
+    property Variables: TTopazAssemblyVariables read FVariables;
+    property Memory: TTopazAssemblyConstants read FMemory;
+    property Stack: TTopazAssemblyConstants read FStack;
+    property Parts: TTopazAssemblyVirtualMachineInstructionsParts read FParts;
+    property HasJumpLimit: Boolean read FHasJumpLimit write FHasJumpLimit;
+    property OnSharedGet: TTopazAssemblyInstructionSharedProc read FOnSharedGet write FOnSharedGet;
+    property OnSharedSet: TTopazAssemblyInstructionSharedProc read FOnSharedSet write FOnSharedSet;
   end;
 
 implementation
@@ -381,63 +445,6 @@ begin
   //
 end;
 
-{ TTopazAssemblyVirtualMachine }
-
-constructor TTopazAssemblyVirtualMachine.Create;
-begin
-  inherited Create;
-
-  FVariables := TTopazAssemblyVariables.Create();
-  FMemory := TTopazAssemblyConstants.Create();
-  FStack := TTopazAssemblyConstants.Create();
-  FJumps := TTopazAssemblyInstructionJumps.Create();
-  FJumpHistory := TTopazAssemblyInstructionJumpHistory.Create();
-
-  FHasJumpLimit := true;
-end;
-
-destructor TTopazAssemblyVirtualMachine.Destroy;
-begin
-  FJumpHistory.Free;
-  FJumps.Free;
-  FStack.Free;
-  FMemory.Free;
-  FVariables.Free;
-
-  inherited Destroy;
-end;
-
-function TTopazAssemblyVirtualMachine.Execute(
-  const AInstructions: TTopazAssemblyInstructions): Boolean;
-var
-  i, psize: SizeInt;
-begin
-  Result := true;
-
-  try
-    i := 0;
-    FJumpsCount := 0;
-
-    FJumps.Clear;
-    FJumpHistory.Clear;
-
-    while i < AInstructions.Count do begin
-      if not Assigned(AInstructions[i]) then
-        raise ETopazAssemblyHalt.Create;
-
-      psize := FJumpHistory.Count;
-      AInstructions[i].Perform(self);
-
-      if FHasJumpLimit and (FJumpsCount >= TASM_JUMP_LIMIT) then
-        raise ETopazAssemblyHalt.Create;
-
-      if FJumpHistory.Count >= psize then Inc(i);
-    end;
-  except
-    on Exception do Result := false;
-  end;
-end;
-
 { TTopazAssemblyInstructionVarDecl }
 
 constructor TTopazAssemblyInstructionVarDecl.Create(
@@ -454,6 +461,147 @@ procedure TTopazAssemblyInstructionVarDecl.Perform(
   const AVM: TTopazAssemblyVirtualMachine);
 begin
   AVM.Variables.Insert(FName, TTopazAssemblyConstant.EmptyConstant(FConstKind));
+end;
+
+{ TTopazAssemblyInstructionVarSet }
+
+constructor TTopazAssemblyInstructionVarSet.Create(AName: TTopazSourceString);
+begin
+  inherited Create(aikVarSet);
+
+  FName := TopazUpperCase(AName);
+end;
+
+procedure TTopazAssemblyInstructionVarSet.Perform(
+  const AVM: TTopazAssemblyVirtualMachine);
+begin
+  if AVM.Stack.Empty then
+    raise ETopazAssemblyHalt.Create;
+
+  AVM.Variables.Insert(FName, AVM.Stack.Last);
+end;
+
+{ TTopazAssemblyInstructionVarPop }
+
+constructor TTopazAssemblyInstructionVarPop.Create(AName: TTopazSourceString);
+begin
+  inherited Create(aikVarSet);
+
+  FName := TopazUpperCase(AName);
+end;
+
+procedure TTopazAssemblyInstructionVarPop.Perform(
+  const AVM: TTopazAssemblyVirtualMachine);
+begin
+  if not AVM.Variables.FindOnly(FName) then
+    raise ETopazAssemblyHalt.Create;
+
+  AVM.Variables.Remove(FName);
+end;
+
+{ TTopazAssemblyInstructionVarClear }
+
+constructor TTopazAssemblyInstructionVarClear.Create;
+begin
+  inherited Create(aikVarClear);
+end;
+
+procedure TTopazAssemblyInstructionVarClear.Perform(
+  const AVM: TTopazAssemblyVirtualMachine);
+begin
+  AVM.Variables.Clear;
+end;
+
+{ TTopazAssemblyVirtualMachineInstructionsPart }
+
+constructor TTopazAssemblyVirtualMachineInstructionsPart.Create;
+begin
+  inherited Create;
+
+  FJumps := TTopazAssemblyInstructionJumps.Create();
+  FJumpHistory := TTopazAssemblyInstructionJumpHistory.Create();
+end;
+
+destructor TTopazAssemblyVirtualMachineInstructionsPart.Destroy;
+begin
+  FJumpHistory.Free;
+  FJumps.Free;
+
+  inherited Destroy;
+end;
+
+{ TTopazAssemblyVirtualMachine }
+
+constructor TTopazAssemblyVirtualMachine.Create;
+begin
+  inherited Create;
+
+  FVariables := TTopazAssemblyVariables.Create();
+  FMemory := TTopazAssemblyConstants.Create();
+  FStack := TTopazAssemblyConstants.Create();
+  FParts := TTopazAssemblyVirtualMachineInstructionsParts.Create;
+
+  FHasJumpLimit := true;
+  FOnSharedGet := nil;
+  FOnSharedSet := nil;
+end;
+
+destructor TTopazAssemblyVirtualMachine.Destroy;
+begin
+  FParts.Free;
+  FStack.Free;
+  FMemory.Free;
+  FVariables.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazAssemblyVirtualMachine.Execute(
+  const AInstructions: TTopazAssemblyInstructions; out AErrorID: SizeInt;
+  const AThread: Pointer): Boolean;
+var
+  i, psize: SizeInt;
+  part: TTopazAssemblyVirtualMachineInstructionsPart;
+begin
+  Result := true;
+
+  try
+    while FParts.FindOnly(AThread) do
+      TThread.Sleep(1);
+
+    AErrorID := -1;
+
+    part := TTopazAssemblyVirtualMachineInstructionsPart.Create;
+    FParts.Insert(AThread, part);
+    try
+      for i := 0 to AInstructions.Count-1 do begin
+        if AInstructions[i].Kind = aikLabel then
+          ;//FJumps[];
+      end;
+
+      i := 0;
+
+      while i < AInstructions.Count do begin
+        if not Assigned(AInstructions[i]) then
+          raise ETopazAssemblyHalt.Create;
+
+        psize := part.FJumpHistory.Count;
+        AInstructions[i].Perform(self);
+
+        if FHasJumpLimit and (part.FJumpsCount >= TASM_JUMP_LIMIT) then
+          raise ETopazAssemblyHalt.Create;
+
+        if part.FJumpHistory.Count >= psize then Inc(i);
+      end;
+    finally
+      FParts.Remove(AThread);
+    end;
+  except
+    on Exception do begin
+      Result := false;
+      AErrorID := i;
+    end;
+  end;
 end;
 
 end.

@@ -427,7 +427,7 @@ var a: test3;
 writeln(a.type.Attributes[0].IsFunction);
 ```
 
-### TopazAssembly (TA, TASM)
+### TopazAssembly (TPZASM)
 
 #### Data Types
 
@@ -484,11 +484,12 @@ The virtual memory is a global data reserved space containing all the data that 
 
 #### Intructions
 
-- `var.x y` - declare a variable named `y` of type `x`
-- `var.set x` - set a variable named `y` with the value from the top of the stack
-- `var.share x` - (re)declare a variable named `x` in the current Topaz context basing on the TA variable
+- `var.x y` - declare a variable named `y` of type `x` with default value
+- `var.set x` - set a variable named `x` with the value from the top of the stack
 - `var.pop x` - remove the variable `x`
 - `var.clear` - clear all the declared variables
+- `shared.set x` - (re)declare a variable named `x` in the current Topaz context basing on the TPZASM variable
+- `shared.get x` - get the viariable/constant named `x` from the current Topaz context and put it on the stack
 - `stack.x y` - create a constant of type `x` with the value `y` and put it on the stack
 - `stack.size` - get and put the current size of the stack on it
 - `stack.count` - get the current element count of the stack and put this value on it
@@ -500,25 +501,33 @@ The virtual memory is a global data reserved space containing all the data that 
 - `memory.add.y x` - add a constant of type `y` with the value `y` in the global memory
 - `memory.add` - add the top of the stack in the global memory 
 - `memory.get x` - get the `x`-th element of the memory and put it on the stack
-- `memory.pop x` - do the same as `memory.get x` and remove this `x`-th element from the memory
+- `memory.pop x` - remove the `x`-th element from the memory
 - `memory.clear` - clear the memory
 - `calc.x` - perform an `x` operation on the stack elements
-- `label x` - create a position within the code can be reachable by the `x` identifier
-- `jump.y x` - jump to the subroutine identified by the label `x`, if the relation `y` (e.g. `<=`, `=`, `zero`, `nonzero`, ...) on the top stack elements is equal to true 
+- `label x:` - create a position within the code can be reachable by the `x` identifier
+- `jump.y x` - jump to the subroutine identified by the label `x`, if the relation `y` (`lt`, `gt`, `eq`, `lteq`, `gteq`, `neq`) between the top stack element and `x` is equal to true 
 - `call x` -  procedure call to the subroutine identified by the label `x`
-- `return` - return to the instruction that called the current subroutine in the current Topaz context
+- `return` - return to the instruction that called the current subroutine
+
+#### Load And Execute TopazAssembly Code From File
+
+```pascal
+asm('filename.tpzasm');
+```
 
 #### Example Code
 
 ```pascal
+var a = 78;
+
 asm
+  shared.get a
   stack.i32 56
-  stack.i32 23
   calc.add
-  var.i32 a
-  var.set a
-  var.share a
+  var.i32 res
+  var.set res
+  shared.set res
 end;
 
-System.WriteLine(a);
+System.WriteLine(res);
 ```

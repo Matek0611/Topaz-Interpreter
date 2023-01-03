@@ -13,7 +13,7 @@
       </SearchPaths>
     </CompilerOptions>
     <Version Major="1"/>
-    <Files Count="12">
+    <Files Count="11">
       <Item1>
         <Filename Value="..\Modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -51,17 +51,13 @@
         <UnitName Value="Topaz.ExternalCalls"/>
       </Item9>
       <Item10>
-        <Filename Value="..\Modules\topaz.bytecode.pas"/>
-        <UnitName Value="Topaz.ByteCode"/>
-      </Item10>
-      <Item11>
         <Filename Value="..\modules\topaz.nativeelements.pas"/>
         <UnitName Value="Topaz.NativeElements"/>
-      </Item11>
-      <Item12>
+      </Item10>
+      <Item11>
         <Filename Value="..\modules\topaz.topazassembly.pas"/>
-        <UnitName Value="topaz.topazassembly"/>
-      </Item12>
+        <UnitName Value="Topaz.TopazAssembly"/>
+      </Item11>
     </Files>
     <RequiredPkgs Count="2">
       <Item1>
