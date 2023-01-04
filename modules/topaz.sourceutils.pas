@@ -1,3 +1,11 @@
+{
+  Author: Marcin S. (Matek0611)
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+
+  Source Positions And Tokens
+}
+
 unit Topaz.SourceUtils;
 
 {$codepage utf8}
@@ -85,7 +93,7 @@ type
       stkPrivate, stkProtected, stkPublic,
       stkPlatform, stkUnimplemented, stkDeprecated, stkExperimental, stkMessage,
       stkUses,
-      stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith,
+      stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,
       stkSealed, stkExternal, stkInline,
       stkNilConditional, stkNilCoalescing,
@@ -155,9 +163,12 @@ const
   operator not (a: Double): Double; inline;
   operator not (a: Single): Single; inline;
 
+  function Min(a, b: QWord): QWord; overload;
+  function Max(a, b: QWord): QWord; overload;
+
   function GetPointerCode(p: Pointer): PtrUInt;
   function CastDoubleToSingle(v: Double): Single; inline;
-  function IfThen(const c: Boolean; const t, f: TTopazSourceString): TTopazSourceString;
+  function IfThen(const c: Boolean; const t, f: TTopazSourceString): TTopazSourceString; overload;
   function TopazUpperCase(const s: TTopazSourceString): TTopazSourceString;
   function TopazLowerCase(const s: TTopazSourceString): TTopazSourceString;
   function TopazCharAt(const s: TTopazSourceString; const APos: SizeInt): TTopazSourceChar;
@@ -345,6 +356,22 @@ begin
   Result := 0;
   Result.Exp := not a.Exp;
   Result.Frac := not a.Frac;
+end;
+
+function Min(a, b: QWord): QWord;
+begin
+  if a < b then
+    Result := a
+  else
+    Result := b;
+end;
+
+function Max(a, b: QWord): QWord;
+begin
+  if a > b then
+    Result := a
+  else
+    Result := b;
 end;
 
 function GetPointerCode(p: Pointer): PtrUInt;

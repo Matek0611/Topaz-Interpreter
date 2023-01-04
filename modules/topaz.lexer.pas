@@ -1,3 +1,11 @@
+{
+  Author: Marcin S. (Matek0611)
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+
+  Source Code Lexer
+}
+
 unit Topaz.Lexer;
 
 {$mode objfpc}{$H+}
@@ -301,9 +309,9 @@ begin
     'INLINE': AddToken(stkInline);
     //'AWAIT': AddToken(stkAwait);
     'ABSTRACT': AddToken(stkAbstract);
-    //'LOCAL': AddToken(stkLocal); // changed to "private"
     'SEALED': AddToken(stkSealed);
     'ELSE': AddToken(stkElse);
+    'ASM': AddToken(stkAsm);
     else AddToken(stkIdentifier);
   end else AddToken(stkIdentifier);
 end;

@@ -1,3 +1,11 @@
+{
+  Author: Marcin S. (Matek0611)
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+
+  Topaz Interpreter Main Program
+}
+
 program topaz;
 
 {$codepage utf8} // nie trzeba dzięki temu używać SetConsoleOutputCP

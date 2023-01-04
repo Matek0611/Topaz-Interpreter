@@ -1,4 +1,4 @@
-## Syntax
+# Syntax
 
 Topaz's syntax is inspired by Free Pascal.
 
@@ -512,22 +512,22 @@ The virtual memory is a global data reserved space containing all the data that 
 #### Load And Execute TopazAssembly Code From File
 
 ```pascal
-asm('filename.tpzasm');
+asm => external in 'filename.tpzasm';
 ```
 
 #### Example Code
 
 ```pascal
-var a = 78;
+var a := 78;
 
 asm
   shared.get a
   stack.i32 56
-  calc.add
+  calc.sub
   var.i32 res
   var.set res
   shared.set res
 end;
 
-System.WriteLine(res);
+System.WriteLine(res); // 22
 ```

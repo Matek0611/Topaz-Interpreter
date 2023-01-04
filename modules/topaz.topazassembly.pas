@@ -1,13 +1,22 @@
+{
+  Author: Marcin S. (Matek0611)
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+
+  TopazAssembly (TASM) Implementation
+}
+
 unit Topaz.TopazAssembly;
 
 {$mode objfpc}{$H+}
 {$macro on}
 {$modeswitch advancedrecords}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers;
+  Classes, SysUtils, Math, syncobjs, Topaz.SourceUtils, Topaz.FastContainers;
 
 const
   TASM_JUMP_LIMIT = High(SizeInt) - 1;
@@ -45,11 +54,11 @@ type
     aikAnd = $18,
     aikOr = $19,
     aikXor = $20,
-    aikInc = $21,
-    aikDec = $22,
-    aikNeg = $23,
-    aikMin = $24,
-    aikMax = $25,
+    aikMin = $21,
+    aikMax = $22,
+    aikInc = $23,
+    aikDec = $24,
+    aikNeg = $25,
     aikFloor = $26,
     aikCeil = $27,
     aikTrunc = $28,
@@ -136,6 +145,13 @@ type
     procedure Perform(const AVM: TTopazAssemblyVirtualMachine); virtual;
 
     property Kind: TTopazAssemblyInstructionKind read FKind;
+  end;
+
+  { TTopazAssemblyInstructionCalc }
+
+  TTopazAssemblyInstructionCalc = class(TTopazAssemblyInstruction)
+  public
+    procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
   end;
 
   { TTopazAssemblyInstructionVarDecl }
@@ -243,8 +259,6 @@ type
 
 implementation
 
-uses Math;
-
 { ETopazAssemblyHalt }
 
 constructor ETopazAssemblyHalt.Create;
@@ -307,7 +321,7 @@ begin
     aikChr: Result := Ord(a.Fchr);
     aikWchr: Result := Ord(a.Fwchr);
     aikBool: Result := IfThen(a.Fbool, 1, 0);
-    else Result := 0;
+    else raise ETopazAssemblyHalt.Create;
   end;
 end;
 
@@ -321,7 +335,7 @@ begin
     aikChr: Result := Ord(a.Fchr);
     aikWchr: Result := Ord(a.Fwchr);
     aikBool: Result := IfThen(a.Fbool, 1, 0);
-    else Result := 0;
+    else raise ETopazAssemblyHalt.Create;
   end;
 end;
 
@@ -335,7 +349,7 @@ begin
     aikChr: Result := Ord(a.Fchr);
     aikWchr: Result := Ord(a.Fwchr);
     aikBool: Result := IfThen(a.Fbool, 1, 0);
-    else Result := 0;
+    else raise ETopazAssemblyHalt.Create;
   end;
 end;
 
@@ -349,7 +363,7 @@ begin
     aikChr: Result := Ord(a.Fchr);
     aikWchr: Result := Ord(a.Fwchr);
     aikBool: Result := IfThen(a.Fbool, 1, 0);
-    else Result := 0;
+    else raise ETopazAssemblyHalt.Create;
   end;
 end;
 
@@ -365,7 +379,7 @@ begin
     aikChr: Result := Ord(a.Fchr);
     aikWchr: Result := Ord(a.Fwchr);
     aikBool: Result := IfThen(a.Fbool, 1, 0);
-    else Result := 0;
+    else raise ETopazAssemblyHalt.Create;
   end;
 end;
 
@@ -381,7 +395,7 @@ begin
     aikChr: Result := Ord(a.Fchr);
     aikWchr: Result := Ord(a.Fwchr);
     aikBool: Result := IfThen(a.Fbool, 1, 0);
-    else Result := 0;
+    else raise ETopazAssemblyHalt.Create;
   end;
 end;
 
@@ -395,7 +409,7 @@ begin
     aikChr: Result := a.Fchr;
     aikWchr: Result := a.Fwchr;
     aikBool: Result := Chr(IfThen(a.Fbool, 1, 0));
-    else Result := #0;
+    else raise ETopazAssemblyHalt.Create;
   end;
 end;
 
@@ -409,7 +423,7 @@ begin
     aikChr: Result := a.Fchr;
     aikWchr: Result := a.Fwchr;
     aikBool: Result := WideChar(IfThen(a.Fbool, 1, 0));
-    else Result := #0;
+    else raise ETopazAssemblyHalt.Create;
   end;
 end;
 
@@ -425,7 +439,7 @@ begin
     aikChr: Result := Ord(a.Fchr) <> 0;
     aikWchr: Result := Ord(a.Fwchr) <> 0;
     aikBool: Result := a.Fbool;
-    else Result := false;
+    else raise ETopazAssemblyHalt.Create;
   end;
 end;
 
@@ -512,6 +526,347 @@ begin
   AVM.Variables.Clear;
 end;
 
+{ TTopazAssemblyInstructionCalc }
+
+procedure TTopazAssemblyInstructionCalc.Perform(
+  const AVM: TTopazAssemblyVirtualMachine);
+var
+  c: array of TTopazAssemblyConstant;
+  pom: TTopazAssemblyConstant;
+
+  procedure CheckStack(const ANum: SizeInt);
+  var
+    i: SizeInt;
+  begin
+    if AVM.Stack.Count < ANum then
+      raise ETopazAssemblyHalt.Create;
+
+    SetLength(c, ANum);
+
+    for i := 0 to ANum-1 do
+      c[ANum-1-i] := AVM.Stack.Pop;
+  end;
+
+begin
+  if FKind in [aikInc..aikPopcnt] then
+    CheckStack(1)
+  else if FKind in [aikAdd..aikMax] then
+    CheckStack(2)
+  else raise ETopazAssemblyHalt.Create;
+
+  case FKind of
+    aikAdd: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 + LongInt(c[1]);
+        aikI64: pom.Fi64 := c[0].Fi64 + Int64(c[1]);
+        aikU32: pom.Fu32 := c[0].Fu32 + LongWord(c[1]);
+        aikU64: pom.Fu64 := c[0].Fu64 + QWord(c[1]);
+        aikF32: pom.Ff32 := c[0].Ff32 + Single(c[1]);
+        aikF64: pom.Ff64 := c[0].Ff64 + Double(c[1]);
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) + Ord(Char(c[1])));
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) + Ord(WideChar(c[1])));
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) + IfThen(Boolean(c[1]), 1, 0) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikSub: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 - LongInt(c[1]);
+        aikI64: pom.Fi64 := c[0].Fi64 - Int64(c[1]);
+        aikU32: pom.Fu32 := c[0].Fu32 - LongWord(c[1]);
+        aikU64: pom.Fu64 := c[0].Fu64 - QWord(c[1]);
+        aikF32: pom.Ff32 := c[0].Ff32 - Single(c[1]);
+        aikF64: pom.Ff64 := c[0].Ff64 - Double(c[1]);
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) - Ord(Char(c[1])));
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) - Ord(WideChar(c[1])));
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) - IfThen(Boolean(c[1]), 1, 0) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikMul: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 * LongInt(c[1]);
+        aikI64: pom.Fi64 := c[0].Fi64 * Int64(c[1]);
+        aikU32: pom.Fu32 := c[0].Fu32 * LongWord(c[1]);
+        aikU64: pom.Fu64 := c[0].Fu64 * QWord(c[1]);
+        aikF32: pom.Ff32 := c[0].Ff32 * Single(c[1]);
+        aikF64: pom.Ff64 := c[0].Ff64 * Double(c[1]);
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) * Ord(Char(c[1])));
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) * Ord(WideChar(c[1])));
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) * IfThen(Boolean(c[1]), 1, 0) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikDiv: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 div LongInt(c[1]);
+        aikI64: pom.Fi64 := c[0].Fi64 div Int64(c[1]);
+        aikU32: pom.Fu32 := c[0].Fu32 div LongWord(c[1]);
+        aikU64: pom.Fu64 := c[0].Fu64 div QWord(c[1]);
+        aikF32: pom.Ff32 := c[0].Ff32 / Single(c[1]);
+        aikF64: pom.Ff64 := c[0].Ff64 / Double(c[1]);
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) div Ord(Char(c[1])));
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) div Ord(WideChar(c[1])));
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) div IfThen(Boolean(c[1]), 1, 0) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikShr: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 shr LongInt(c[1]);
+        aikI64: pom.Fi64 := c[0].Fi64 shr Int64(c[1]);
+        aikU32: pom.Fu32 := c[0].Fu32 shr LongWord(c[1]);
+        aikU64: pom.Fu64 := c[0].Fu64 shr QWord(c[1]);
+        aikF32: pom.Ff32 := c[0].Ff32 shr Single(c[1]);
+        aikF64: pom.Ff64 := c[0].Ff64 shr Double(c[1]);
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) shr Ord(Char(c[1])));
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) shr Ord(WideChar(c[1])));
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) shr IfThen(Boolean(c[1]), 1, 0) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikShl: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 shl LongInt(c[1]);
+        aikI64: pom.Fi64 := c[0].Fi64 shl Int64(c[1]);
+        aikU32: pom.Fu32 := c[0].Fu32 shl LongWord(c[1]);
+        aikU64: pom.Fu64 := c[0].Fu64 shl QWord(c[1]);
+        aikF32: pom.Ff32 := c[0].Ff32 shl Single(c[1]);
+        aikF64: pom.Ff64 := c[0].Ff64 shl Double(c[1]);
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) shl Ord(Char(c[1])));
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) shl Ord(WideChar(c[1])));
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) shl IfThen(Boolean(c[1]), 1, 0) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikPow: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 ** LongInt(c[1]);
+        aikI64: pom.Fi64 := c[0].Fi64 ** Int64(c[1]);
+        aikU32: pom.Fu32 := c[0].Fu32 ** LongWord(c[1]);
+        aikU64: pom.Fu64 := c[0].Fu64 ** QWord(c[1]);
+        aikF32: pom.Ff32 := c[0].Ff32 ** Single(c[1]);
+        aikF64: pom.Ff64 := c[0].Ff64 ** Double(c[1]);
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) ** Ord(Char(c[1])));
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) ** Ord(WideChar(c[1])));
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) ** IfThen(Boolean(c[1]), 1, 0) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikAnd: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 and LongInt(c[1]);
+        aikI64: pom.Fi64 := c[0].Fi64 and Int64(c[1]);
+        aikU32: pom.Fu32 := c[0].Fu32 and LongWord(c[1]);
+        aikU64: pom.Fu64 := c[0].Fu64 and QWord(c[1]);
+        aikF32: pom.Ff32 := c[0].Ff32 and Single(c[1]);
+        aikF64: pom.Ff64 := c[0].Ff64 and Double(c[1]);
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) and Ord(Char(c[1])));
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) and Ord(WideChar(c[1])));
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) and IfThen(Boolean(c[1]), 1, 0) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikOr: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 or LongInt(c[1]);
+        aikI64: pom.Fi64 := c[0].Fi64 or Int64(c[1]);
+        aikU32: pom.Fu32 := c[0].Fu32 or LongWord(c[1]);
+        aikU64: pom.Fu64 := c[0].Fu64 or QWord(c[1]);
+        aikF32: pom.Ff32 := c[0].Ff32 or Single(c[1]);
+        aikF64: pom.Ff64 := c[0].Ff64 or Double(c[1]);
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) or Ord(Char(c[1])));
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) or Ord(WideChar(c[1])));
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) or IfThen(Boolean(c[1]), 1, 0) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikXor: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 xor LongInt(c[1]);
+        aikI64: pom.Fi64 := c[0].Fi64 xor Int64(c[1]);
+        aikU32: pom.Fu32 := c[0].Fu32 xor LongWord(c[1]);
+        aikU64: pom.Fu64 := c[0].Fu64 xor QWord(c[1]);
+        aikF32: pom.Ff32 := c[0].Ff32 xor Single(c[1]);
+        aikF64: pom.Ff64 := c[0].Ff64 xor Double(c[1]);
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) xor Ord(Char(c[1])));
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) xor Ord(WideChar(c[1])));
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) xor IfThen(Boolean(c[1]), 1, 0) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikMin: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := Min(c[0].Fi32, LongInt(c[1]));
+        aikI64: pom.Fi64 := Min(c[0].Fi64, Int64(c[1]));
+        aikU32: pom.Fu32 := Min(c[0].Fu32, LongWord(c[1]));
+        aikU64: pom.Fu64 := Min(c[0].Fu64, QWord(c[1]));
+        aikF32: pom.Ff32 := Min(c[0].Ff32, Single(c[1]));
+        aikF64: pom.Ff64 := Min(c[0].Ff64, Double(c[1]));
+        aikChr: pom.Fchr := Char(Min(Ord(c[0].Fchr), Ord(Char(c[1]))));
+        aikWchr: pom.Fwchr := WideChar(Min(Ord(c[0].Fwchr), Ord(WideChar(c[1]))));
+        aikBool: pom.Fbool := Min(IfThen(c[0].Fbool, 1, 0), IfThen(Boolean(c[1]), 1, 0)) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikMax: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := Max(c[0].Fi32, LongInt(c[1]));
+        aikI64: pom.Fi64 := Max(c[0].Fi64, Int64(c[1]));
+        aikU32: pom.Fu32 := Max(c[0].Fu32, LongWord(c[1]));
+        aikU64: pom.Fu64 := Max(c[0].Fu64, QWord(c[1]));
+        aikF32: pom.Ff32 := Max(c[0].Ff32, Single(c[1]));
+        aikF64: pom.Ff64 := Max(c[0].Ff64, Double(c[1]));
+        aikChr: pom.Fchr := Char(Max(Ord(c[0].Fchr), Ord(Char(c[1]))));
+        aikWchr: pom.Fwchr := WideChar(Max(Ord(c[0].Fwchr), Ord(WideChar(c[1]))));
+        aikBool: pom.Fbool := Max(IfThen(c[0].Fbool, 1, 0), IfThen(Boolean(c[1]), 1, 0)) <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikInc: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 + 1;
+        aikI64: pom.Fi64 := c[0].Fi64 + 1;
+        aikU32: pom.Fu32 := c[0].Fu32 + 1;
+        aikU64: pom.Fu64 := c[0].Fu64 + 1;
+        aikF32: pom.Ff32 := c[0].Ff32 + 1;
+        aikF64: pom.Ff64 := c[0].Ff64 + 1;
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) + 1);
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) + 1);
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) + 1 <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikDec: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32 - 1;
+        aikI64: pom.Fi64 := c[0].Fi64 - 1;
+        aikU32: pom.Fu32 := c[0].Fu32 - 1;
+        aikU64: pom.Fu64 := c[0].Fu64 - 1;
+        aikF32: pom.Ff32 := c[0].Ff32 - 1;
+        aikF64: pom.Ff64 := c[0].Ff64 - 1;
+        aikChr: pom.Fchr := Chr(Ord(c[0].Fchr) - 1);
+        aikWchr: pom.Fwchr := WideChar(Ord(c[0].Fwchr) - 1);
+        aikBool: pom.Fbool := IfThen(c[0].Fbool, 1, 0) - 1 <> 0;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikNeg: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := -c[0].Fi32;
+        aikI64: pom.Fi64 := -c[0].Fi64;
+        aikU32: pom.Fu32 := -c[0].Fu32;
+        aikU64: pom.Fu64 := -c[0].Fu64;
+        aikF32: pom.Ff32 := -c[0].Ff32;
+        aikF64: pom.Ff64 := -c[0].Ff64;
+        aikChr: pom.Fchr := Chr(-Ord(c[0].Fchr));
+        aikWchr: pom.Fwchr := WideChar(-Ord(c[0].Fwchr));
+        aikBool: pom.Fbool := not c[0].Fbool;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikFloor: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32;
+        aikI64: pom.Fi64 := c[0].Fi64;
+        aikU32: pom.Fu32 := c[0].Fu32;
+        aikU64: pom.Fu64 := c[0].Fu64;
+        aikF32: pom.Ff32 := Floor(c[0].Ff32);
+        aikF64: pom.Ff64 := Floor(c[0].Ff64);
+        aikChr: pom.Fchr := c[0].Fchr;
+        aikWchr: pom.Fwchr := c[0].Fwchr;
+        else raise ETopazAssemblyHalt.Create;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikCeil: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32;
+        aikI64: pom.Fi64 := c[0].Fi64;
+        aikU32: pom.Fu32 := c[0].Fu32;
+        aikU64: pom.Fu64 := c[0].Fu64;
+        aikF32: pom.Ff32 := Ceil(c[0].Ff32);
+        aikF64: pom.Ff64 := Ceil(c[0].Ff64);
+        aikChr: pom.Fchr := c[0].Fchr;
+        aikWchr: pom.Fwchr := c[0].Fwchr;
+        else raise ETopazAssemblyHalt.Create;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikTrunc: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := c[0].Fi32;
+        aikI64: pom.Fi64 := c[0].Fi64;
+        aikU32: pom.Fu32 := c[0].Fu32;
+        aikU64: pom.Fu64 := c[0].Fu64;
+        aikF32: pom.Ff32 := Trunc(c[0].Ff32);
+        aikF64: pom.Ff64 := Trunc(c[0].Ff64);
+        aikChr: pom.Fchr := c[0].Fchr;
+        aikWchr: pom.Fwchr := c[0].Fwchr;
+        else raise ETopazAssemblyHalt.Create;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikAbs: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := Abs(c[0].Fi32);
+        aikI64: pom.Fi64 := Abs(c[0].Fi64);
+        aikU32: pom.Fu32 := c[0].Fu32;
+        aikU64: pom.Fu64 := c[0].Fu64;
+        aikF32: pom.Ff32 := Abs(c[0].Ff32);
+        aikF64: pom.Ff64 := Abs(c[0].Ff64);
+        aikChr: pom.Fchr := c[0].Fchr;
+        aikWchr: pom.Fwchr := c[0].Fwchr;
+        else raise ETopazAssemblyHalt.Create;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikSgn: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikI32: pom.Fi32 := Sign(c[0].Fi32);
+        aikI64: pom.Fi64 := Sign(c[0].Fi64);
+        aikU32: pom.Fu32 := IfThen(c[0].Fu32 > 0, 1, 0);
+        aikU64: pom.Fu64 := IfThen(c[0].Fu64 > 0, 1, 0);
+        aikF32: pom.Ff32 := Sign(c[0].Ff32);
+        aikF64: pom.Ff64 := Sign(c[0].Ff64);
+        else raise ETopazAssemblyHalt.Create;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+    aikPopcnt: begin
+      pom := TTopazAssemblyConstant.EmptyConstant(c[0].Kind);
+      case c[0].Kind of
+        aikU32: pom.Fu32 := PopCnt(c[0].Fu32);
+        aikU64: pom.Fu64 := PopCnt(c[0].Fu64);
+        aikChr: pom.Fchr := Char(PopCnt(Ord(c[0].Fchr)));
+        aikWchr: pom.Fwchr := WideChar(PopCnt(Ord(c[0].Fwchr)));
+        else raise ETopazAssemblyHalt.Create;
+      end;
+      AVM.Stack.Add(pom);
+    end;
+  end;
+end;
+
 { TTopazAssemblyVirtualMachineInstructionsPart }
 
 constructor TTopazAssemblyVirtualMachineInstructionsPart.Create;
@@ -562,10 +917,12 @@ function TTopazAssemblyVirtualMachine.Execute(
 var
   i, psize: SizeInt;
   part: TTopazAssemblyVirtualMachineInstructionsPart;
+  cs: TCriticalSection;
 begin
   Result := true;
 
   try
+
     while FParts.FindOnly(AThread) do
       TThread.Sleep(1);
 
@@ -586,7 +943,15 @@ begin
           raise ETopazAssemblyHalt.Create;
 
         psize := part.FJumpHistory.Count;
-        AInstructions[i].Perform(self);
+
+        cs := TCriticalSection.Create;
+        try
+          cs.Enter;
+          AInstructions[i].Perform(self);
+          cs.Leave;
+        finally
+          cs.Free;
+        end;
 
         if FHasJumpLimit and (part.FJumpsCount >= TASM_JUMP_LIMIT) then
           raise ETopazAssemblyHalt.Create;

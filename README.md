@@ -1,7 +1,20 @@
 # Topaz Interpreter
-<center><img src="./resources/topaz_512.png" width="128"></center>
+<p align="center" width="100%">
+    <img src="./resources/topaz_512.png" width="128">
+</p>
 
-Topaz is supposed to be a new interpreted programming language based on Free Pascal.
+Topaz is a new interpreted programming language based on Free Pascal.
 
-### **Project is under construction!**
+### Disclaimer
 
+**The project is constantly being developed.** If you have any ideas, problems or suggestions, feel free to create a GitHub issue or send an email to the author or one of our contributors.
+
+### Useful Links
+
+* [GitHub Repository](https://github.com/Matek0611/Topaz-Interpreter/)
+* [GitHub Issues](https://github.com/Matek0611/Topaz-Interpreter/issues)
+* [Topaz Documentation](./interpreter/docs/README.md)
+
+### License Information
+
+Please refer to the [LICENSE](./LICENSE), in particular for information on the terms of use.
