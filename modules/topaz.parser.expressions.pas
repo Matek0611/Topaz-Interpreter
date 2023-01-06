@@ -68,7 +68,6 @@ type
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazExpression; override;
-    procedure ByteCode(var ABlock: TTopazByteCodeBlock); override;
 
     property ObjectPtr: Pointer read FObjectPtr write FObjectPtr;
     property Identifier: TTopazSourceToken read FIdentifier;
@@ -459,15 +458,6 @@ begin
   Result := TTopazLiteralExpression.Create(FIdentifier, FObjectPtr);
   CloneBasics(Result);
   if Assigned(FObjectPtr) then TTopazObject(FObjectPtr).IncRef;
-end;
-
-procedure TTopazLiteralExpression.ByteCode(var ABlock: TTopazByteCodeBlock);
-var
-  e: TTopazByteCodeInstructionElement;
-begin
-  e := TTopazByteCodeInstructionElement.Create(ciLiteral);
-  //e.Values.Add(TTopazObject(FObjectPtr).);
-  ABlock.Add(e);
 end;
 
 { TTopazVarConstExpression }

@@ -30,6 +30,20 @@ type
     constructor Create;
   end;
 
+  { ETopazAssemblyInvalidFile }
+
+  ETopazAssemblyInvalidFile = class(ETopazException)
+  public
+    constructor Create;
+  end;
+
+  { ETopazAssemblyInvalidInstruction }
+
+  ETopazAssemblyInvalidInstruction = class(ETopazException)
+  public
+    constructor Create(const AID: SizeInt);
+  end;
+
   TTopazAssemblyInstructionKind = (
     aikNone = $00,
 
@@ -205,6 +219,30 @@ type
     procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
   end;
 
+  { TTopazAssemblyInstructionSharedGet }
+
+  TTopazAssemblyInstructionSharedGet = class(TTopazAssemblyInstruction)
+  private
+    FName: TTopazSourceString;
+    FParentThread: Pointer;
+  public
+    constructor Create(const AName: TTopazSourceString); virtual;
+
+    procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+
+    property Name: TTopazSourceString read FName;
+    property ParentThread: Pointer read FParentThread write FParentThread;
+  end;
+
+  { TTopazAssemblyInstructionSharedSet }
+
+  TTopazAssemblyInstructionSharedSet = class(TTopazAssemblyInstructionSharedGet)
+  public
+    constructor Create(const AName: TTopazSourceString); override;
+
+    procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+  end;
+
   TTopazAssemblyInstructions = class(specialize TTopazObjectList<TTopazAssemblyInstruction>);
   TTopazAssemblyInstructionJumps = class(specialize TTopazMap<TTopazSourceString, SizeInt>);
   TTopazAssemblyInstructionJumpHistory = class(specialize TTopazList<SizeInt>);
@@ -247,6 +285,7 @@ type
 
     function Execute(const AInstructions: TTopazAssemblyInstructions;
       out AErrorID: SizeInt; const AThread: Pointer): Boolean;
+    procedure ExecuteFromFile(const AFileName: UnicodeString; const AThread: Pointer);
 
     property Variables: TTopazAssemblyVariables read FVariables;
     property Memory: TTopazAssemblyConstants read FMemory;
@@ -259,11 +298,27 @@ type
 
 implementation
 
+uses Topaz.ErrorCodes;
+
+{ ETopazAssemblyInvalidInstruction }
+
+constructor ETopazAssemblyInvalidInstruction.Create(const AID: SizeInt);
+begin
+  inherited Create(UnicodeFormat(TOPAZ_RS_RUNTIME_ASM_INVALID_INSTRUCTION_ID, [AID]));
+end;
+
+{ ETopazAssemblyInvalidFile }
+
+constructor ETopazAssemblyInvalidFile.Create;
+begin
+  inherited Create(TOPAZ_RS_RUNTIME_ASM_INVALID_FILE);
+end;
+
 { ETopazAssemblyHalt }
 
 constructor ETopazAssemblyHalt.Create;
 begin
-  inherited Create('TopazAssembly Halt');
+  inherited Create(TOPAZ_RS_RUNTIME_ASM_HALT);
 end;
 
 { TTopazAssemblyConstant }
@@ -867,6 +922,41 @@ begin
   end;
 end;
 
+{ TTopazAssemblyInstructionSharedGet }
+
+constructor TTopazAssemblyInstructionSharedGet.Create(
+  const AName: TTopazSourceString);
+begin
+  inherited Create(aikSharedGet);
+
+  FName := TopazUpperCase(AName);
+  FParentThread := nil;
+end;
+
+procedure TTopazAssemblyInstructionSharedGet.Perform(
+  const AVM: TTopazAssemblyVirtualMachine);
+begin
+  if Assigned(AVM.OnSharedGet) then
+    AVM.OnSharedGet(AVM, FName, FParentThread);
+end;
+
+{ TTopazAssemblyInstructionSharedSet }
+
+constructor TTopazAssemblyInstructionSharedSet.Create(
+  const AName: TTopazSourceString);
+begin
+  inherited Create(AName);
+
+  FKind := aikSharedSet;
+end;
+
+procedure TTopazAssemblyInstructionSharedSet.Perform(
+  const AVM: TTopazAssemblyVirtualMachine);
+begin
+  if Assigned(AVM.OnSharedSet) then
+    AVM.OnSharedSet(AVM, FName, FParentThread);
+end;
+
 { TTopazAssemblyVirtualMachineInstructionsPart }
 
 constructor TTopazAssemblyVirtualMachineInstructionsPart.Create;
@@ -920,6 +1010,7 @@ var
   cs: TCriticalSection;
 begin
   Result := true;
+  if not Assigned(AInstructions) or AInstructions.Empty then exit;
 
   try
 
@@ -944,6 +1035,9 @@ begin
 
         psize := part.FJumpHistory.Count;
 
+        if AInstructions[i] is TTopazAssemblyInstructionSharedGet then // GET or SET
+          TTopazAssemblyInstructionSharedGet(AInstructions[i]).ParentThread := AThread;
+
         cs := TCriticalSection.Create;
         try
           cs.Enter;
@@ -964,9 +1058,24 @@ begin
   except
     on Exception do begin
       Result := false;
-      AErrorID := i;
+      AErrorID := i+1;
     end;
   end;
+end;
+
+procedure TTopazAssemblyVirtualMachine.ExecuteFromFile(
+  const AFileName: UnicodeString; const AThread: Pointer);
+var
+  instr: TTopazAssemblyInstructions = nil;
+  id: SizeInt;
+begin
+  if not FileExists(AFileName) then
+    raise ETopazAssemblyInvalidFile.Create;
+
+  //
+
+  if not Execute(instr, id, AThread) then
+    raise ETopazAssemblyInvalidInstruction.Create(id);
 end;
 
 end.

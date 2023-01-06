@@ -15,7 +15,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers,
-  Topaz.Parser.Common, Topaz.ExternalCalls;
+  Topaz.Parser.Common, Topaz.ExternalCalls, Topaz.TopazAssembly;
 
 type
 
@@ -331,6 +331,24 @@ type
     constructor Create(const AMsg: string; const ALoopsLeft: SizeInt);
 
     property LoopsLeft: SizeInt read FLoopsLeft;
+  end;
+
+  { TTopazAssemblyStatement }
+
+  TTopazAssemblyStatement = class(TTopazStatement)
+  private
+    FFileName: TTopazExpression;
+    FInstructions: TTopazAssemblyInstructions;
+  public
+    constructor Create(const AFileName: TTopazExpression);
+    constructor Create(const AInstructions: TTopazAssemblyInstructions);
+    destructor Destroy; override;
+
+    function IsExternal: Boolean; inline;
+    function AsString: TTopazSourceString; override;
+
+    property FileName: TTopazExpression read FFileName;
+    property Instructions: TTopazAssemblyInstructions read FInstructions;
   end;
 
 implementation
@@ -837,6 +855,47 @@ begin
   inherited Create(AMsg);
 
   FLoopsLeft := ALoopsLeft;
+end;
+
+{ TTopazAssemblyStatement }
+
+constructor TTopazAssemblyStatement.Create(const AFileName: TTopazExpression);
+begin
+  inherited Create;
+
+  FKind := skAsm;
+
+  FFileName := AFileName;
+  FInstructions := nil;
+end;
+
+constructor TTopazAssemblyStatement.Create(
+  const AInstructions: TTopazAssemblyInstructions);
+begin
+  inherited Create;
+
+  FKind := skAsm;
+
+  FInstructions := AInstructions;
+  FFileName := nil;
+end;
+
+destructor TTopazAssemblyStatement.Destroy;
+begin
+  if Assigned(FFileName) then FFileName.Free;
+  if Assigned(FInstructions) then FInstructions.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazAssemblyStatement.IsExternal: Boolean;
+begin
+  Result := Assigned(FFileName);
+end;
+
+function TTopazAssemblyStatement.AsString: TTopazSourceString;
+begin
+  Result := '<TASM>';
 end;
 
 end.

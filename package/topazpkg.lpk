@@ -1,17 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CONFIG>
-  <Package Version="4">
+  <Package Version="5">
     <PathDelim Value="\"/>
     <Name Value="TopazPkg"/>
     <Type Value="RunAndDesignTime"/>
+    <Author Value="Marcin Stefanowicz (@Matek0611)"/>
     <CompilerOptions>
       <Version Value="11"/>
       <PathDelim Value="\"/>
       <SearchPaths>
-        <OtherUnitFiles Value="..\Modules"/>
+        <OtherUnitFiles Value="..\modules"/>
         <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
+      <Linking>
+        <Debugging>
+          <UseExternalDbgSyms Value="True"/>
+        </Debugging>
+      </Linking>
     </CompilerOptions>
+    <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
     <Files Count="11">
       <Item1>
@@ -59,6 +66,7 @@
         <UnitName Value="Topaz.TopazAssembly"/>
       </Item11>
     </Files>
+    <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">
       <Item1>
         <PackageName Value="LazUtils"/>

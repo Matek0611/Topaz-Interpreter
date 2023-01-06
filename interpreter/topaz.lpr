@@ -104,10 +104,10 @@ begin
       UserInput := Trim(UserInput);
       UserCode := UserInput;
       if (LowerCase(UserInput) = 'system.exit') or (LowerCase(UserInput) = 'system.exit;') then break;
-      NestedCount := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['begin']), 1, 0);
+      NestedCount := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['begin', 'asm']), 1, 0);
       Comment := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['{']), 1, 0);
 
-      while ((UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', '{', '}'])) or (Comment > 0) do begin
+      while ((UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', 'asm', '{', '}'])) or (Comment > 0) do begin
         Write('... ');
         for i := 0 to NestedCount-1 do
           Write('  ');
@@ -123,7 +123,7 @@ begin
           Inc(Comment)
         else if UnicodeEnds(LowerCase(UserInput), ['end', 'end;']) then
           Dec(NestedCount)
-        else if UnicodeEnds(LowerCase(UserInput), ['begin']) then
+        else if UnicodeEnds(LowerCase(UserInput), ['begin', 'asm']) then
           Inc(NestedCount);
       end;
 

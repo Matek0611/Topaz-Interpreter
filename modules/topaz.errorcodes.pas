@@ -62,6 +62,10 @@ const
   TOPAZ_RUNTIME_INVALID_INLINE = TOPAZ_RUNTIME_GENERAL + 21;
   TOPAZ_RUNTIME_INVALID_BREAK_PARAM = TOPAZ_RUNTIME_GENERAL + 22;
   TOPAZ_RUNTIME_INVALID_PARAM_BYREF = TOPAZ_RUNTIME_GENERAL + 23;
+  TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION = TOPAZ_RUNTIME_GENERAL + 24;
+  TOPAZ_RUNTIME_ASM_HALT = TOPAZ_RUNTIME_GENERAL + 25;
+  TOPAZ_RUNTIME_ASM_INVALID_FILE = TOPAZ_RUNTIME_GENERAL + 26;
+  TOPAZ_RUNTIME_ASM_INVALID_INSTRUCTION_ID = TOPAZ_RUNTIME_GENERAL + 27;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -109,6 +113,10 @@ var
   TOPAZ_RS_RUNTIME_INVALID_INLINE,
   TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM,
   TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF,
+  TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION,
+  TOPAZ_RS_RUNTIME_ASM_HALT,
+  TOPAZ_RS_RUNTIME_ASM_INVALID_FILE,
+  TOPAZ_RS_RUNTIME_ASM_INVALID_INSTRUCTION_ID,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -173,6 +181,10 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_INLINE := 'Invalid inline expression.';
   TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM := 'Invalid loop break parameter: "%s".';
   TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF := 'Argument no. %d must be passed by reference, not by value.';
+  TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION := 'Invalid TopazAssembly instruction.';
+  TOPAZ_RS_RUNTIME_ASM_HALT := 'Execution of the TopazAssembly instruction has stopped.';
+  TOPAZ_RS_RUNTIME_ASM_INVALID_FILE := 'Invalid TopazAssembly file.';
+  TOPAZ_RS_RUNTIME_ASM_INVALID_INSTRUCTION_ID := 'An error occurred while TopazAssembly instruction #%d.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -233,6 +245,10 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_INLINE := 'Nieprawidłowe wyrażenie wbudowane.';
   TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM := 'Niepoprawny parametr przerwania pętli: „%s”.';
   TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF := 'Argument nr %d musi być przekazany przez referencję, a nie przez wartość.';
+  TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION := 'Nieprawidłowa instrukcja TopazAssembly.';
+  TOPAZ_RS_RUNTIME_ASM_HALT := 'Wykonywanie instrukcji TopazAssembly zostało zatrzymane.';
+  TOPAZ_RS_RUNTIME_ASM_INVALID_FILE := 'Niepoprawny plik TopazAssembly.';
+  TOPAZ_RS_RUNTIME_ASM_INVALID_INSTRUCTION_ID := 'Wystąpił błąd podczas wykonywania instrukcji TopazAssembly nr %d.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';

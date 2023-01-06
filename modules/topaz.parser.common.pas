@@ -13,7 +13,7 @@ unit Topaz.Parser.Common;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers, Topaz.ByteCode;
+  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers;
 
 type
 
@@ -51,7 +51,7 @@ type
     skArrayDecl, skSetDecl, skEnumDecl, skPointerDecl,
     skIf, skFor, skWhile, skRepeat, skWith, skTryFinally, skTryExcept,
     skBreak, skContinue, skExit,
-    skBlock, skPack, skUses
+    skBlock, skAsm, skPack, skUses
   );
 
   { TTopazStatement }
@@ -119,7 +119,6 @@ type
     function AsString: TTopazSourceString; virtual; abstract;
     procedure Resolve(const ADepth: SizeInt); virtual;
     function Clone: TTopazExpression; virtual;
-    procedure ByteCode(var ABlock: TTopazByteCodeBlock); virtual;
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
@@ -228,11 +227,6 @@ begin
   Result := TTopazExpression.Create{%H-};
 
   CloneBasics(Result);
-end;
-
-procedure TTopazExpression.ByteCode(var ABlock: TTopazByteCodeBlock);
-begin
-  //
 end;
 
 end.

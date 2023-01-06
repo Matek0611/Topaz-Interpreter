@@ -602,6 +602,7 @@ type
     function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; virtual; abstract;
     function ParamsRefs: TBooleanArray; virtual; abstract;
     function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; virtual; abstract;
+    function RefCompatibile(ARefBase, ARefToCheck: Boolean): Boolean;
     function IsCompatibile(const ACallable: TTopazCallable; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload; virtual;
     function IsCompatibile(const AParams: TTopazTypeDefinitionArray;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload; virtual;
@@ -1155,6 +1156,7 @@ type
 
     procedure VisitStmtExpression(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtBlock(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtTASMBlock(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtVarConstDecl(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtPack(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtIf(AStmt: TTopazStatement; const AThread: TThread = nil);
@@ -1215,7 +1217,7 @@ type
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazCallables;
     function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazProperty;
 
-    procedure RemoveVarConst(const AName: TTopazSourceString; const AThread: TThread = nil); inline;
+    procedure RemoveVarConst(const AName: TTopazSourceString; const AThread: TThread = nil);
 
     class procedure CheckKeyboardInterrupt;
     class procedure RaiseKeyboardInterrupt;
@@ -1270,7 +1272,7 @@ implementation
 
 uses
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls,
-  Topaz.ByteCode, Topaz.NativeElements, dynlibs;
+  Topaz.NativeElements, dynlibs;
 
 var
   CtrlCPressed: Boolean = false;
@@ -5870,6 +5872,14 @@ begin
   Result := false;
 end;
 
+function TTopazCallable.RefCompatibile(ARefBase, ARefToCheck: Boolean): Boolean;
+begin
+  if ARefBase then
+    Result := ARefToCheck
+  else
+    Result := true;
+end;
+
 function TTopazCallable.IsCompatibile(const ACallable: TTopazCallable;
   AInterpreter: TTopazInterpreter; AThread: TThread): Boolean;
 begin
@@ -5894,7 +5904,7 @@ begin
       if not self.IsVarArgs then exit(false)
       else Result := true;
     end else
-      Result := (AParams[i].IsCompatibile(pdefs[i]) or pdefs[i].IsCompatibile(AParams[i])) and (prefs[i] = ARefs[i]);
+      Result := (AParams[i].IsCompatibile(pdefs[i]) or pdefs[i].IsCompatibile(AParams[i])) and RefCompatibile(prefs[i], ARefs[i]);
   end;
 end;
 
@@ -5917,7 +5927,7 @@ begin
       if not self.IsVarArgs then exit(false)
       else Result := true;
     end else
-      Result := (AParams[i].IsStrictCompatibile(pdefs[i]) or pdefs[i].IsStrictCompatibile(AParams[i])) and (prefs[i] = ARefs[i]);
+      Result := (AParams[i].IsStrictCompatibile(pdefs[i]) or pdefs[i].IsStrictCompatibile(AParams[i])) and RefCompatibile(prefs[i], ARefs[i]);
   end;
 end;
 
@@ -7600,19 +7610,129 @@ begin
 end;
 
 function TTopazParser.StmtAsm: TTopazStatement;
+var
+  expr: TTopazExpression = nil;
+  instr: TTopazAssemblyInstructions = nil;
+  pos: TTopazSourcePosition;
+  tval: TTopazSourceToken;
+  ik: TTopazAssemblyInstructionKind;
 begin
+  Result := nil;
+  pos := FCurrent.StartPos;
+
   if Check(stkArrow) then begin
     Expect(stkArrow);
     Expect(stkExternal);
     Expect(stkIn);
 
+    expr := ElmtExpression(false);
+    if not Check(stkSemicolon) then
+      FreeAndNil(expr);
 
+    Expect(stkSemicolon);
+    Result := TTopazAssemblyStatement.Create(expr);
+    Result.SetPos(pos, expr.EndPos);
   end else begin
-    while not (FCurrent.Kind in [stkEOF, stkEnd]) do begin
+    instr := TTopazAssemblyInstructions.Create;
+    Result := TTopazAssemblyStatement.Create(instr);
 
+    try
+      while not (FCurrent.Kind in [stkEOF, stkEnd]) do begin
+        Expect(stkIdentifier);
+
+        case TopazUpperCase(FPrevious.Term) of
+          'CALC': begin
+            Expect(stkDot);
+            Expect(stkIdentifier);
+
+            case TopazUpperCase(FPrevious.Term) of
+              'ADD': instr.Add(TTopazAssemblyInstructionCalc.Create(aikAdd));
+              'SUB': instr.Add(TTopazAssemblyInstructionCalc.Create(aikSub));
+              'MUL': instr.Add(TTopazAssemblyInstructionCalc.Create(aikMul));
+              'DIV': instr.Add(TTopazAssemblyInstructionCalc.Create(aikDiv));
+              'MOD': instr.Add(TTopazAssemblyInstructionCalc.Create(aikMod));
+              'SHR': instr.Add(TTopazAssemblyInstructionCalc.Create(aikShr));
+              'SHL': instr.Add(TTopazAssemblyInstructionCalc.Create(aikShl));
+              'POW': instr.Add(TTopazAssemblyInstructionCalc.Create(aikPow));
+              'AND': instr.Add(TTopazAssemblyInstructionCalc.Create(aikAnd));
+              'OR': instr.Add(TTopazAssemblyInstructionCalc.Create(aikOr));
+              'XOR': instr.Add(TTopazAssemblyInstructionCalc.Create(aikXor));
+              'INC': instr.Add(TTopazAssemblyInstructionCalc.Create(aikInc));
+              'DEC': instr.Add(TTopazAssemblyInstructionCalc.Create(aikDec));
+              'NEG': instr.Add(TTopazAssemblyInstructionCalc.Create(aikNeg));
+              'MIN': instr.Add(TTopazAssemblyInstructionCalc.Create(aikMin));
+              'MAX': instr.Add(TTopazAssemblyInstructionCalc.Create(aikMax));
+              'FLOOR': instr.Add(TTopazAssemblyInstructionCalc.Create(aikFloor));
+              'CEIL': instr.Add(TTopazAssemblyInstructionCalc.Create(aikCeil));
+              'TRUNC': instr.Add(TTopazAssemblyInstructionCalc.Create(aikTrunc));
+              'ABS': instr.Add(TTopazAssemblyInstructionCalc.Create(aikAbs));
+              'SGN': instr.Add(TTopazAssemblyInstructionCalc.Create(aikSgn));
+              'POPCNT': instr.Add(TTopazAssemblyInstructionCalc.Create(aikPopcnt));
+              else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION);
+            end;
+          end;
+          'VAR': begin
+            Expect(stkDot);
+            Expect(stkIdentifier);
+
+            case TopazUpperCase(FPrevious.Term) of
+              'SET': begin
+                Expect(stkIdentifier);
+                instr.Add(TTopazAssemblyInstructionVarSet.Create(FPrevious.Term));
+              end;
+              'POP': begin
+                Expect(stkIdentifier);
+                instr.Add(TTopazAssemblyInstructionVarPop.Create(FPrevious.Term));
+              end;
+              'CLEAR': instr.Add(TTopazAssemblyInstructionVarClear.Create);
+              'I32', 'I64', 'U32', 'U64', 'F32', 'F64', 'CHR', 'WCHR', 'BOOL': begin
+                case TopazUpperCase(FPrevious.Term) of
+                  'I32': ik := aikI32;
+                  'I64': ik := aikI64;
+                  'U32': ik := aikU32;
+                  'U64': ik := aikU64;
+                  'F32': ik := aikF32;
+                  'F64': ik := aikF64;
+                  'CHR': ik := aikChr;
+                  'WCHR': ik := aikWchr;
+                  'BOOL': ik := aikBool;
+                end;
+
+                Expect(stkIdentifier);
+                instr.Add(TTopazAssemblyInstructionVarDecl.Create(ik, FPrevious.Term));
+              end;
+              else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION);
+            end;
+          end;
+          'SHARED': begin
+            Expect(stkDot);
+            Expect(stkIdentifier);
+            tval := FPrevious;
+            Expect(stkIdentifier);
+
+            case TopazUpperCase(tval.Term) of
+              'GET': instr.Add(TTopazAssemblyInstructionSharedGet.Create(FPrevious.Term));
+              'SET': instr.Add(TTopazAssemblyInstructionSharedSet.Create(FPrevious.Term));
+              else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION);
+            end;
+          end;
+
+          else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION);
+        end;
+      end;
+
+      Expect(stkEnd);
+      //Expect(stkSemicolon);
+
+      Result.SetPos(pos, FPrevious.EndPos);
+    except
+      on e: Exception do begin
+        if Assigned(Result) then
+          FreeAndNil(Result);
+
+        raise;
+      end;
     end;
-
-    Expect(stkEnd);
   end;
 end;
 
@@ -8151,6 +8271,10 @@ begin
         Resolve(TTopazBreakStatement(AStmt).ExitParam, AThread);
       end;
     end;
+    skAsm: begin
+      if TTopazAssemblyStatement(AStmt).IsExternal then
+        Resolve(TTopazAssemblyStatement(AStmt).FileName, AThread);
+    end;
 
   end;
 end;
@@ -8518,6 +8642,7 @@ begin
   if not Assigned(v) then begin
     v := TTopazVariable.Create(AName, obj);
     ctx.Elements.Insert(AName, v);
+    AsyncContext(TThread(AThread)).Elements[TopazUpperCase(AName)] := v;
   end;
 
   v.Value := obj;
@@ -8671,6 +8796,24 @@ begin
     AsyncContext(AThread).Collector.Clear;
   finally
     SetActiveAsyncContext(ctx, AThread, false);
+  end;
+end;
+
+procedure TTopazInterpreter.VisitStmtTASMBlock(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  a: TTopazAssemblyStatement absolute AStmt;
+  id: SizeInt;
+  obj: TTopazObject;
+  s: UnicodeString;
+begin
+  if a.IsExternal then begin
+    obj := Execute(a.FileName);
+    s := obj.AsString;
+    FAssembly.ExecuteFromFile(s, AThread);
+  end else begin
+    if not FAssembly.Execute(a.Instructions, id, AThread) then
+      raise ETopazAssemblyInvalidInstruction.Create(id);
   end;
 end;
 
@@ -9579,6 +9722,7 @@ begin
     skWhile: VisitStmtWhile(AStmt, AThread);
     skBreak: VisitStmtBreak(AStmt, AThread);
     skContinue: VisitStmtContinue(AStmt, AThread);
+    skAsm: VisitStmtTASMBlock(AStmt, AThread);
 
   end;
 end;
@@ -9698,7 +9842,7 @@ function CtrlHandler(_para1: DWORD): WINBOOL; stdcall;
 begin
   Result := false;
 
-  if _para1 = CTRL_C_EVENT then begin
+  if _para1 in [CTRL_C_EVENT, CTRL_BREAK_EVENT] then begin
     Result := true;
     CtrlHandlerEvent;
   end;

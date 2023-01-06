@@ -498,7 +498,7 @@ The virtual memory is a global data reserved space containing all the data that 
 - `memory.size` - get the current size of the memory and put it on the stack
 - `memory.count` - get the current element count of the memory and put it on the stack
 - `memory.add.var x` - add a declared variable `x` in the global memory
-- `memory.add.y x` - add a constant of type `y` with the value `y` in the global memory
+- `memory.add.y x` - add a constant of type `y` with the value `x` in the global memory
 - `memory.add` - add the top of the stack in the global memory 
 - `memory.get x` - get the `x`-th element of the memory and put it on the stack
 - `memory.pop x` - remove the `x`-th element from the memory
