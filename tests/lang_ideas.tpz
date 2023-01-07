@@ -18,6 +18,8 @@ var a: array of integer;
 
 a[4, 5] // a[4][5]
 
+//Topaz_Core_OS
+
 type r = 1..4; // #56..#267, 'a'..'z', 34.5..5.1, -1..1
 
 type xstring = class sealed

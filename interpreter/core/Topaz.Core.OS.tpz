@@ -1,0 +1,20 @@
+{ Topaz.Core.OS }
+
+property OperatingSystemName: String read (function(): String => (System.VERSION_OS_NAME));
+property TargetOS: String read (function(): String => (System.VERSION_TARGET_OS.LowerCase()));
+property TargetCPU: String read (function(): String => (System.VERSION_TARGET_CPU.UpperCase()));
+
+case OperatingSystemName of
+  'Windows':
+    uses Windows.Defines in './win' as BaseEnvironment;
+  'Mac OS X':
+    uses MacOS.Defines in './macos' as BaseEnvironment;
+  'Linux':
+    uses Linux.Defines in './linux' as BaseEnvironment;
+  'Unix':
+    uses Unix.Defines in './unix' as BaseEnvironment;
+  else:
+    const BaseEnvironment := nil; public;
+end;
+
+

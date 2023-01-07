@@ -1194,6 +1194,21 @@ var
     Result := TTopazVariable.Create('ARGV', i.CreateObject(TTopazObject.Create(arr), TTopazTypeDefinitions.Defaults['TSTRINGARRAY']), true);
   end;
 
+  function GetOSName: string;
+  begin
+    {$IF defined(WINDOWS)}
+    Result := 'Windows';
+    {$ELSEIF defined(LCLcarbon)}
+    Result := 'Mac OS X';
+    {$ELSEIF defined(LINUX)}
+    Result := 'Linux';
+    {$ELSEIF defined(UNIX)}
+    Result := 'Unix';
+    {$ELSE}
+    Result := 'Unknown';
+    {$ENDIF}
+  end;
+
 begin
   inherited InitFields(AInstance);
 
@@ -1211,6 +1226,7 @@ begin
   AInstance.Fields['VERSION_TARGET_OS'] := TTopazVariable.Create('VERSION_TARGET_OS', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_TARGET_OS)), TTopazTypeDefinitions.Defaults['STRING']), true);
   AInstance.Fields['VERSION_TARGET_CPU'] := TTopazVariable.Create('VERSION_TARGET_CPU', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_TARGET_CPU)), TTopazTypeDefinitions.Defaults['STRING']), true);
   AInstance.Fields['VERSION_AUTHORS'] := TTopazVariable.Create('VERSION_AUTHORS', i.CreateObject(TTopazObject.Create(UnicodeString(TOPAZ_AUTHORS)), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
+  AInstance.Fields['VERSION_OS_NAME'] := TTopazVariable.Create('VERSION_OS_NAME', i.CreateObject(TTopazObject.Create(AnsiString(GetOSName)), TTopazTypeDefinitions.Defaults['STRING']), true);
 end;
 
 { TTopazClassTCustomAttribute }

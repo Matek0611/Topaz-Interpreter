@@ -7644,7 +7644,8 @@ begin
         case TopazUpperCase(FPrevious.Term) of
           'CALC': begin
             Expect(stkDot);
-            Expect(stkIdentifier);
+            //Expect(stkIdentifier);
+            Next;
 
             case TopazUpperCase(FPrevious.Term) of
               'ADD': instr.Add(TTopazAssemblyInstructionCalc.Create(aikAdd));
