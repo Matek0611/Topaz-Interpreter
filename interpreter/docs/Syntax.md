@@ -505,15 +505,19 @@ The virtual memory is a global data reserved space containing all the data that 
 - `memory.clear` - clear the memory
 - `calc.x` - perform an `x` operation on the stack elements
 - `label x:` - create a position within the code can be reachable by the `x` identifier
-- `jump.y x` - jump to the subroutine identified by the label `x`, if the relation `y` (`lt`, `gt`, `eq`, `lteq`, `gteq`, `neq`) between the top stack element and `x` is equal to true 
+- `jump.x y z` - jump to the subroutine identified by the label `y`, if the relation `x` (`lt`, `gt`, `eq`, `lteq`, `gteq`, `neq`) between the top stack element and `z` is equal to true 
 - `call x` -  procedure call to the subroutine identified by the label `x`
 - `return` - return to the instruction that called the current subroutine
 
-#### Load And Execute TopazAssembly Code From File
+#### Load And Execute TopazAssembly Byte Code From File 
+
+To do this, just use the template below:
 
 ```pascal
 asm => external in 'filename.tpzasm';
 ```
+
+*Important Note*: TopazAssembly can only be written as text code in Topaz modules. If you want to create byte code basing on raw text code file, use `Topaz.Core.Assembly` module.
 
 #### Example Code
 

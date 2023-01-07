@@ -1,4 +1,4 @@
-{ System.Limits }
+{ Topaz.Core.Limits }
 
 const ByteMaxValue: Byte := 255;
 const ByteMinValue: Byte := 0;

@@ -7638,7 +7638,8 @@ begin
 
     try
       while not (FCurrent.Kind in [stkEOF, stkEnd]) do begin
-        Expect(stkIdentifier);
+        //Expect(stkIdentifier);
+        Next;
 
         case TopazUpperCase(FPrevious.Term) of
           'CALC': begin
@@ -8594,7 +8595,7 @@ begin
     else raise ETopazAssemblyHalt.Create;
   end;
 
-  AVM.Variables[AName] := c;
+  AVM.Stack.Add(c);
 end;
 
 procedure TTopazInterpreter.TASMSharedSetEvent(

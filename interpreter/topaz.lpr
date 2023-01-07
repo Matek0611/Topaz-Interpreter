@@ -33,6 +33,7 @@ type
     Interpreter: TTopazInterpreter;
     UserCode, UserInput: TTopazSourceString;
     NestedCount, Comment: SizeInt;
+    ASMActive: Boolean;
 
     procedure DoRun; override;
   public
@@ -105,9 +106,10 @@ begin
       UserCode := UserInput;
       if (LowerCase(UserInput) = 'system.exit') or (LowerCase(UserInput) = 'system.exit;') then break;
       NestedCount := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['begin', 'asm']), 1, 0);
+      ASMActive := UnicodeEnds(LowerCase(UserInput), ['asm']);
       Comment := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['{']), 1, 0);
 
-      while ((UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [';', 'end', 'end;', 'begin', 'asm', '{', '}'])) or (Comment > 0) do begin
+      while ((UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [IfThen(ASMActive, '', ';'), 'end', 'end;', 'begin', 'asm', '{', '}'])) or (Comment > 0) do begin
         Write('... ');
         for i := 0 to NestedCount-1 do
           Write('  ');
@@ -121,9 +123,14 @@ begin
           Dec(Comment)
         else if UnicodeEnds(LowerCase(UserInput), ['{']) then
           Inc(Comment)
-        else if UnicodeEnds(LowerCase(UserInput), ['end', 'end;']) then
-          Dec(NestedCount)
-        else if UnicodeEnds(LowerCase(UserInput), ['begin', 'asm']) then
+        else if UnicodeEnds(LowerCase(UserInput), ['end', 'end;']) then begin
+          Dec(NestedCount);
+          if ASMActive then ASMActive := false;
+        end else if UnicodeEnds(LowerCase(UserInput), ['asm']) then begin
+          if not ASMActive then Inc(NestedCount) else
+            raise ETopazException.Create(TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION);
+          ASMActive := true;
+        end else if UnicodeEnds(LowerCase(UserInput), ['begin']) then
           Inc(NestedCount);
       end;
 

@@ -20,8 +20,9 @@
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="UnitMain"/>
-        <TopLine Value="51"/>
-        <CursorPos X="43" Y="68"/>
+        <IsVisibleTab Value="True"/>
+        <TopLine Value="63"/>
+        <CursorPos X="30" Y="87"/>
         <UsageCount Value="78"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
@@ -30,10 +31,9 @@
         <Filename Value="topazide.settings.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="TopazIDE.Settings"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
         <TopLine Value="202"/>
-        <CursorPos X="26" Y="219"/>
+        <CursorPos X="31" Y="217"/>
         <UsageCount Value="78"/>
         <Loaded Value="True"/>
       </Unit2>
@@ -219,11 +219,10 @@
       </Unit25>
       <Unit26>
         <Filename Value="..\core\System.Math.tpz"/>
-        <EditorIndex Value="9"/>
+        <EditorIndex Value="-1"/>
         <TopLine Value="281"/>
         <CursorPos X="40" Y="286"/>
         <UsageCount Value="29"/>
-        <Loaded Value="True"/>
         <DefaultSyntaxHighlighter Value="None"/>
       </Unit26>
       <Unit27>
