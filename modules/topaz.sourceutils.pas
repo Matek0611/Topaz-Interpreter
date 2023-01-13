@@ -128,7 +128,7 @@ const
     stkLess, stkGreater, stkLessEqual, stkGreaterEqual, stkDifference, stkIn,
     stkAnd, stkOr, stkXor, stkEnumerator];
 
-  TopazSourceTokenAnyDirectives = [stkPrivate, stkPublic];
+  TopazSourceTokenAnyDirectives = [stkPrivate, stkStatic];
   TopazSourceTokenClassDirectives = [stkSealed];
   TopazSourceTokenFuncDirectives = [stkVarArgs, stkAsync, stkAbstract, stkExternal];
   TopazSourceTokenHintDirectives = [stkDeprecated, stkExperimental,

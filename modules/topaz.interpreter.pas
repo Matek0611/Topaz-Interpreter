@@ -7204,7 +7204,7 @@ begin
           else
             AStmt.IsLocal := true;
         end;
-        stkPublic: begin
+        stkStatic: begin
           if AStmt.IsPublic then
             raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['public']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
           else
@@ -7283,6 +7283,15 @@ begin
       stkProperty: begin
         Next;
         Result := StmtProperty();
+      end;
+      stkFunction, stkProcedure, stkGeneric: begin
+        Next;
+        if Check(stkIdentifier) then
+          Result := StmtFunc
+        else begin
+          expr := ElmtAnonymous();
+          Result := TTopazExpressionStatement.Create(expr);
+        end;
       end;
       stkIf: begin
         Next;
@@ -7434,8 +7443,16 @@ begin
 end;
 
 function TTopazParser.StmtFunc: TTopazStatement;
+var
+  expr: TTopazAnonymousExpression;
 begin
+  Result := nil;
+  expr := ElmtAnonymous(true);
 
+  if not Check(stkSemicolon) then expr.Free;
+  Expect(stkSemicolon);
+
+  Result := TTopazFuncDeclStatement.Create(expr.);
 end;
 
 function TTopazParser.StmtType: TTopazStatement;
@@ -7971,7 +7988,7 @@ begin
     Result := ElmtExpressions(false);
     Expect(stkSquareRight);
     Result := TTopazListExpression.Create(a, FPrevious, Result);
-  end else if Match([stkFunction, stkProcedure, stkGeneric], false) then begin
+  end else if Match([stkFunction, stkProcedure, stkGeneric]) then begin
     Result := ElmtAnonymous();
   end else if Check(stkSpecialize) then begin
     Result := ElmtSpecialize();

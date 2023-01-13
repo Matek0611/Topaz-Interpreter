@@ -15,7 +15,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.Interpreter, Topaz.SourceUtils, Topaz.FastContainers,
-  Topaz.ErrorCodes;
+  Topaz.ErrorCodes, Character;
 
 type
 
@@ -294,17 +294,11 @@ type
   { TTopazClassAuto }
 
   TTopazClassAuto = class(TTopazClassTObject)
-  private
-    FValue: TTopazObject;
-    function GetValue: TTopazObject;
-    procedure SetValue(AValue: TTopazObject);
   public
-    constructor Create(const AValue: TTopazObject);
     constructor Create;
+    destructor Destroy; override;
 
     procedure InitFields(var AInstance: TTopazClassInstance); override;
-
-    property Value: TTopazObject read GetValue write SetValue;
   end;
 
   { TTopazClassException }
@@ -1101,26 +1095,16 @@ end;
 
 { TTopazClassAuto }
 
-function TTopazClassAuto.GetValue: TTopazObject;
-begin
-
-end;
-
-procedure TTopazClassAuto.SetValue(AValue: TTopazObject);
-begin
-
-end;
-
-constructor TTopazClassAuto.Create(const AValue: TTopazObject);
+constructor TTopazClassAuto.Create;
 begin
   inherited Create('AUTO', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
 
   IsSealed := true;
 end;
 
-constructor TTopazClassAuto.Create;
+destructor TTopazClassAuto.Destroy;
 begin
-  Create(nil);
+  inherited Destroy;
 end;
 
 procedure TTopazClassAuto.InitFields(var AInstance: TTopazClassInstance);

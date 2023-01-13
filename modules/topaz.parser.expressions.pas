@@ -179,7 +179,7 @@ type
   private
     FBody: TTopazStatements;
     FDefaults: TTopazExpressions;
-    FParams: TTopazSourceTokenList;
+    FParams: TTopazSourceTokenList; // przerobić
   public
     constructor Create;
     destructor Destroy; override;

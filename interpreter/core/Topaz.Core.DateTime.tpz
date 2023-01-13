@@ -1,6 +1,6 @@
 { Topaz.Core.DateTime }
 
-uses Topaz.Core.OS(Environment as env is private);
+uses Topaz.Core.OS(GetLocalTime);
 
 type TDateTime = class
   private
