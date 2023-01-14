@@ -1,18 +1,6 @@
-var a:=1000000;
-
-while a do begin
-  System.Write(a, ' ');
-  a := a - 1; 
-  break[exit] on a mod 123 = 0;
+function test1(const a: integer := 2): double;
+begin
+  Result := a ** system.ln(a);
 end;
 
-//var a:=1000000;while a do begin a := a - 1; end;System.WriteLine('x');
-//var a:=10;while a do begin system.writeline('.'); a := a - 1; end;System.WriteLine('y');
-
-const dllname := '..\tests\testdll\testdllfuncs.dll';
-
-//procedure test5(const p1: integer; p2: pchar) => external in dllname; experimental;
-//function test6(p1: integer): double => external 'test6' in dllname; experimental;
-
-//test5(123, 'test to jest');
-//System.WriteLine(test6(123));
+system.writeline1(test(a));

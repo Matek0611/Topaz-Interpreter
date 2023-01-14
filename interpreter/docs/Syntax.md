@@ -310,7 +310,7 @@ Examples:
 ```pascal
 // declaration
 var comp: anonymous := function(n, m: int64): boolean => (n mod m = 3);
-const fl = procedure(y: double) => (s := floor(y));
+const fl := procedure(y: double) => (s := floor(y));
 
 // call
 fl(6.7);

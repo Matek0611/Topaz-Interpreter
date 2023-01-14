@@ -150,6 +150,32 @@ type
     function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind; const AThread: TThread = nil): Pointer; virtual; abstract; overload;
   end;
 
+  { TTopazFuncParamDecl }
+
+  TTopazFuncParamDecl = class
+  private
+    FByRef: Boolean;
+    FDefValue: TTopazExpression;
+    FIsConst: Boolean;
+    FName: TTopazSourceToken;
+    FTyp: TTopazExpression;
+  public
+    constructor Create(const AName: TTopazSourceToken; const ATyp, ADefValue: TTopazExpression;
+      const AByRef, AIsConst: Boolean);
+    destructor Destroy; override;
+
+    property Name: TTopazSourceToken read FName write FName;
+    property Typ: TTopazExpression read FTyp write FTyp;
+    property ByRef: Boolean read FByRef write FByRef;
+    property IsConst: Boolean read FIsConst write FIsConst;
+    property DefValue: TTopazExpression read FDefValue write FDefValue;
+  end;
+
+  TTopazFuncParamDeclList = class(specialize TTopazObjectList<TTopazFuncParamDecl>);
+
+  TTopazFuncType = (fdtFunction, fdtOperator, fdtProcedure, fdtConstructor,
+    fdtDestructor, fdtGeneric);
+
 implementation
 
 { TTopazStatement }
@@ -227,6 +253,28 @@ begin
   Result := TTopazExpression.Create{%H-};
 
   CloneBasics(Result);
+end;
+
+{ TTopazFuncParamDecl }
+
+constructor TTopazFuncParamDecl.Create(const AName: TTopazSourceToken;
+  const ATyp, ADefValue: TTopazExpression; const AByRef, AIsConst: Boolean);
+begin
+  inherited Create;
+
+  FName := AName;
+  FTyp := ATyp;
+  FDefValue := ADefValue;
+  FByRef := AByRef;
+  FIsConst := AIsConst;
+end;
+
+destructor TTopazFuncParamDecl.Destroy;
+begin
+  if Assigned(FTyp) then FTyp.Free;
+  if Assigned(FDefValue) then FDefValue.Free;
+
+  inherited Destroy;
 end;
 
 end.

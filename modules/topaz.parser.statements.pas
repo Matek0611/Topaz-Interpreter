@@ -60,71 +60,49 @@ type
     property Typ: TTopazExpression read FTyp write FTyp;
   end;
 
-  { TTopazFuncParamDecl }
-
-  TTopazFuncParamDecl = class
-  private
-    FByRef: Boolean;
-    FDefValue: TTopazExpression;
-    FIsConst: Boolean;
-    FName: TTopazSourceToken;
-    FTyp: TTopazExpression;
-  public
-    constructor Create(const AName: TTopazSourceToken; const ATyp, ADefValue: TTopazExpression;
-      const AByRef, AIsConst: Boolean);
-    destructor Destroy; override;
-
-    property Name: TTopazSourceToken read FName write FName;
-    property Typ: TTopazExpression read FTyp write FTyp;
-    property ByRef: Boolean read FByRef write FByRef;
-    property IsConst: Boolean read FIsConst write FIsConst;
-    property DefValue: TTopazExpression read FDefValue write FDefValue;
-  end;
-
-  TTopazFuncParamDeclList = class(specialize TTopazObjectList<TTopazFuncParamDecl>);
-
-  TTopazFuncDeclStatementType = (fdtFunction, fdtOperator, fdtProcedure,
-    fdtConstructor, fdtDestructor, fdtGeneric);
-
   { TTopazFuncDeclStatement }
 
   TTopazFuncDeclStatement = class(TTopazStatement)
   private
-    FIsAbstract: Boolean;
-    FIsAsync: Boolean;
-    FIsExternal: Boolean;
-    FIsStatic: Boolean;
-    FIsVarArgs: Boolean;
-    FTyp: TTopazFuncDeclStatementType;
+    FBase: TTopazExpression;
+
+    function GetBody: TTopazStatements; inline;
+    function GetDirectives: TTopazSourceTokenList; inline;
+    function GetExternalDLL: TTopazExpression; inline;
+    function GetExternalName: TTopazExpression; inline;
+    function GetGenericSpecs: TTopazSourceTokenList; inline;
+    function GetIsAbstract: Boolean; inline;
+    function GetIsAsync: Boolean; inline;
+    function GetIsExternal: Boolean; inline;
+    function GetIsStatic: Boolean; inline;
+    function GetIsVarArgs: Boolean; inline;
+    function GetParams: TTopazFuncParamDeclList; inline;
+    function GetReturns: TTopazExpression; inline;
+    function GetTyp: TTopazFuncType; inline;
   protected
-    FExternalName, FExternalDLL: TTopazExpression; // named funcs always, lambda must have both
     FName: TTopazSourceToken;
-    FReturns: TTopazExpression;
-    FParams: TTopazFuncParamDeclList;
-    FBody: TTopazStatements;
-    FDirectives: TTopazSourceTokenList;
-    FGenericSpecs: TTopazSourceTokenList;
   public
-    constructor Create(const AName: TTopazSourceToken; const AReturns: TTopazExpression;
-      const ATyp: TTopazFuncDeclStatementType);
+    constructor Create(const AName: TTopazSourceToken; const ABase: TTopazExpression);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
 
     property Name: TTopazSourceToken read FName write FName;
-    property Returns: TTopazExpression read FReturns write FReturns;
-    property Params: TTopazFuncParamDeclList read FParams write FParams;
-    property Body: TTopazStatements read FBody write FBody;
-    property Directives: TTopazSourceTokenList read FDirectives write FDirectives;
-    property GenericSpecs: TTopazSourceTokenList read FGenericSpecs;
-    property Typ: TTopazFuncDeclStatementType read FTyp;
-    property IsVarArgs: Boolean read FIsVarArgs write FIsVarArgs;
-    property IsAsync: Boolean read FIsAsync write FIsAsync;
-    property IsStatic: Boolean read FIsStatic write FIsStatic;
-    property IsAbstract: Boolean read FIsAbstract write FIsAbstract;
-    property IsExternal: Boolean read FIsExternal write FIsExternal;
-    property ExternalName: TTopazExpression read FExternalName write FExternalName;
-    property ExternalDLL: TTopazExpression read FExternalDLL write FExternalDLL;
+    property Base: TTopazExpression read FBase write FBase;
+
+    property Returns: TTopazExpression read GetReturns;
+    property Params: TTopazFuncParamDeclList read GetParams;
+    property Body: TTopazStatements read GetBody;
+    property Directives: TTopazSourceTokenList read GetDirectives;
+    property GenericSpecs: TTopazSourceTokenList read GetGenericSpecs;
+    property Typ: TTopazFuncType read GetTyp;
+    property IsVarArgs: Boolean read GetIsVarArgs;
+    property IsAsync: Boolean read GetIsAsync;
+    property IsStatic: Boolean read GetIsStatic;
+    property IsAbstract: Boolean read GetIsAbstract;
+    property IsExternal: Boolean read GetIsExternal;
+    property ExternalName: TTopazExpression read GetExternalName;
+    property ExternalDLL: TTopazExpression read GetExternalDLL;
   end;
 
   TTopazVarConstDeclStatements = specialize TTopazObjectList<TTopazVarConstDeclStatement>;
@@ -353,29 +331,7 @@ type
 
 implementation
 
-uses Topaz.Interpreter;
-
-{ TTopazFuncParamDecl }
-
-constructor TTopazFuncParamDecl.Create(const AName: TTopazSourceToken;
-  const ATyp, ADefValue: TTopazExpression; const AByRef, AIsConst: Boolean);
-begin
-  inherited Create;
-
-  FName := AName;
-  FTyp := ATyp;
-  FDefValue := ADefValue;
-  FByRef := AByRef;
-  FIsConst := AIsConst;
-end;
-
-destructor TTopazFuncParamDecl.Destroy;
-begin
-  if Assigned(FTyp) then FTyp.Free;
-  if Assigned(FDefValue) then FDefValue.Free;
-
-  inherited Destroy;
-end;
+uses Topaz.Interpreter, Topaz.Parser.Expressions;
 
 { TTopazErrorStatement }
 
@@ -448,57 +404,99 @@ end;
 
 { TTopazFuncDeclStatement }
 
+function TTopazFuncDeclStatement.GetBody: TTopazStatements;
+begin
+  Result := TTopazAnonymousExpression(FBase).Body;
+end;
+
+function TTopazFuncDeclStatement.GetDirectives: TTopazSourceTokenList;
+begin
+  Result := TTopazAnonymousExpression(FBase).Directives;
+end;
+
+function TTopazFuncDeclStatement.GetExternalDLL: TTopazExpression;
+begin
+  Result := TTopazAnonymousExpression(FBase).ExternalDLL;
+end;
+
+function TTopazFuncDeclStatement.GetExternalName: TTopazExpression;
+begin
+  Result := TTopazAnonymousExpression(FBase).ExternalName;
+end;
+
+function TTopazFuncDeclStatement.GetGenericSpecs: TTopazSourceTokenList;
+begin
+  Result := TTopazAnonymousExpression(FBase).GenericSpecs;
+end;
+
+function TTopazFuncDeclStatement.GetIsAbstract: Boolean;
+begin
+  Result := TTopazAnonymousExpression(FBase).IsAbstract;
+end;
+
+function TTopazFuncDeclStatement.GetIsAsync: Boolean;
+begin
+  Result := TTopazAnonymousExpression(FBase).IsAsync;
+end;
+
+function TTopazFuncDeclStatement.GetIsExternal: Boolean;
+begin
+  Result := TTopazAnonymousExpression(FBase).IsExternal;
+end;
+
+function TTopazFuncDeclStatement.GetIsStatic: Boolean;
+begin
+  Result := TTopazAnonymousExpression(FBase).IsStatic;
+end;
+
+function TTopazFuncDeclStatement.GetIsVarArgs: Boolean;
+begin
+  Result := TTopazAnonymousExpression(FBase).IsVarArgs;
+end;
+
+function TTopazFuncDeclStatement.GetParams: TTopazFuncParamDeclList;
+begin
+  Result := TTopazAnonymousExpression(FBase).Params;
+end;
+
+function TTopazFuncDeclStatement.GetReturns: TTopazExpression;
+begin
+  Result := TTopazAnonymousExpression(FBase).Returns;
+end;
+
+function TTopazFuncDeclStatement.GetTyp: TTopazFuncType;
+begin
+  Result := TTopazAnonymousExpression(FBase).Typ;
+end;
+
 constructor TTopazFuncDeclStatement.Create(const AName: TTopazSourceToken;
-  const AReturns: TTopazExpression; const ATyp: TTopazFuncDeclStatementType);
+  const ABase: TTopazExpression);
 begin
   inherited Create;
 
   FKind:= skFuncDecl;
 
   FName := AName;
-  FReturns := AReturns;
-  FParams := TTopazFuncParamDeclList.Create();
-  FBody := TTopazStatements.Create;
-  FDirectives := TTopazSourceTokenList.Create();
-  FGenericSpecs := TTopazSourceTokenList.Create();
-  FTyp := ATyp;
+  FBase := ABase;
 
-  FIsExternal := false;
-  FExternalName := nil;
-  FExternalDLL := nil;
-
-  FIsAbstract := false;
-  FIsStatic := false;
-  FIsAsync := false;
-  FIsVarArgs := false;
-
-  if Assigned(FBody) and not FBody.Empty then
-    SetPos(FName.StartPos, FBody.Last.EndPos)
-  else if Assigned(FDirectives) and not FDirectives.Empty then
-    SetPos(FName.StartPos, FDirectives.Last.EndPos)
-  else if Assigned(FReturns) then
-    SetPos(FName.StartPos, FReturns.EndPos)
-  else if Assigned(FParams) and not FParams.Empty then
-    SetPos(FName.StartPos, FParams.Last.Name.EndPos)
+  if Assigned(FBase) then
+    SetPos(FName.StartPos, FBase.EndPos)
   else
     SetPos(FName.StartPos, FName.EndPos);
 end;
 
 destructor TTopazFuncDeclStatement.Destroy;
 begin
-  if Assigned(FExternalName) then FExternalName.Free;
-  if Assigned(FExternalDLL) then FExternalDLL.Free;
-  if Assigned(FParams) then FParams.Free;
-  if Assigned(FBody) then FBody.Free;
-  if Assigned(FDirectives) then FDirectives.Free;
-  if Assigned(FReturns) then FReturns.Free;
+  if Assigned(FBase) then FBase.Free;
 
   inherited Destroy;
 end;
 
 function TTopazFuncDeclStatement.AsString: TTopazSourceString;
 begin
-  case FTyp of
+  if not Assigned(FBase) then exit('<nil func>');
+
+  case TTopazAnonymousExpression(FBase).Typ of
     fdtProcedure: Result := 'procedure';
     fdtConstructor: Result := 'constructor';
     fdtDestructor: Result := 'destructor';

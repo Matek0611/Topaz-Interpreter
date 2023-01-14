@@ -14,7 +14,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers,
-  Topaz.Parser.Common, Topaz.ByteCode;
+  Topaz.Parser.Common;
 
 type
 
@@ -177,18 +177,37 @@ type
 
   TTopazAnonymousExpression = class(TTopazExpression)
   private
+    FIsAbstract: Boolean;
+    FIsAsync: Boolean;
+    FIsExternal: Boolean;
+    FIsStatic: Boolean;
+    FIsVarArgs: Boolean;
+    FTyp: TTopazFuncType;
     FBody: TTopazStatements;
-    FDefaults: TTopazExpressions;
-    FParams: TTopazSourceTokenList; // przerobić
+    FExternalName, FExternalDLL: TTopazExpression; // named funcs always, lambda must have both
+    FReturns: TTopazExpression;
+    FParams: TTopazFuncParamDeclList;
+    FDirectives: TTopazSourceTokenList;
+    FGenericSpecs: TTopazSourceTokenList;
   public
-    constructor Create;
+    constructor Create(const ATyp: TTopazFuncType);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
 
-    property Params: TTopazSourceTokenList read FParams;
-    property Defaults: TTopazExpressions read FDefaults;
-    property Body: TTopazStatements read FBody;
+    property Returns: TTopazExpression read FReturns write FReturns;
+    property Params: TTopazFuncParamDeclList read FParams write FParams;
+    property Body: TTopazStatements read FBody write FBody;
+    property Directives: TTopazSourceTokenList read FDirectives write FDirectives;
+    property GenericSpecs: TTopazSourceTokenList read FGenericSpecs;
+    property Typ: TTopazFuncType read FTyp;
+    property IsVarArgs: Boolean read FIsVarArgs write FIsVarArgs;
+    property IsAsync: Boolean read FIsAsync write FIsAsync;
+    property IsStatic: Boolean read FIsStatic write FIsStatic;
+    property IsAbstract: Boolean read FIsAbstract write FIsAbstract;
+    property IsExternal: Boolean read FIsExternal write FIsExternal;
+    property ExternalName: TTopazExpression read FExternalName write FExternalName;
+    property ExternalDLL: TTopazExpression read FExternalDLL write FExternalDLL;
   end;
 
   { TTopazSelfExpression }
@@ -666,22 +685,37 @@ end;
 
 { TTopazAnonymousExpression }
 
-constructor TTopazAnonymousExpression.Create;
+constructor TTopazAnonymousExpression.Create(const ATyp: TTopazFuncType);
 begin
   inherited Create;
 
   FKind := ekAnonymous;
 
-  FParams := TTopazSourceTokenList.Create();
-  FDefaults := TTopazExpressions.Create();
-  FBody := TTopazStatements.Create();
+  FReturns := nil;
+  FParams := TTopazFuncParamDeclList.Create();
+  FBody := TTopazStatements.Create;
+  FDirectives := TTopazSourceTokenList.Create();
+  FGenericSpecs := TTopazSourceTokenList.Create();
+  FTyp := ATyp;
+
+  FIsExternal := false;
+  FExternalName := nil;
+  FExternalDLL := nil;
+
+  FIsAbstract := false;
+  FIsStatic := false;
+  FIsAsync := false;
+  FIsVarArgs := false;
 end;
 
 destructor TTopazAnonymousExpression.Destroy;
 begin
-  FParams.Free;
-  FDefaults.Free;
-  FBody.Free;
+  if Assigned(FExternalName) then FExternalName.Free;
+  if Assigned(FExternalDLL) then FExternalDLL.Free;
+  if Assigned(FParams) then FParams.Free;
+  if Assigned(FBody) then FBody.Free;
+  if Assigned(FDirectives) then FDirectives.Free;
+  if Assigned(FReturns) then FReturns.Free;
 
   inherited Destroy;
 end;

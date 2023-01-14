@@ -7284,7 +7284,7 @@ begin
         Next;
         Result := StmtProperty();
       end;
-      stkFunction, stkProcedure, stkGeneric: begin
+      stkFunction, stkProcedure, stkOperator, stkGeneric: begin
         Next;
         if Check(stkIdentifier) then
           Result := StmtFunc
@@ -7445,14 +7445,25 @@ end;
 function TTopazParser.StmtFunc: TTopazStatement;
 var
   expr: TTopazAnonymousExpression;
+  name: TTopazSourceToken;
 begin
   Result := nil;
-  expr := ElmtAnonymous(true);
+  name := FCurrent;
+  expr := ElmtAnonymous(true) as TTopazAnonymousExpression;
+  Result := TTopazFuncDeclStatement.Create(name, expr);
 
-  if not Check(stkSemicolon) then expr.Free;
+  if Check(stkSquareLeft) then
+    try
+      Result.Attributes := ElmtAttributes;
+    except
+      on Exception do begin
+        FreeAndNil(Result);
+        raise;
+      end;
+    end;
+
+  if not Check(stkSemicolon) then FreeAndNil(Result);
   Expect(stkSemicolon);
-
-  Result := TTopazFuncDeclStatement.Create(expr.);
 end;
 
 function TTopazParser.StmtType: TTopazStatement;
@@ -8000,9 +8011,73 @@ begin
 end;
 
 function TTopazParser.ElmtAnonymous(const AWithName: Boolean): TTopazExpression;
+var
+  an: TTopazAnonymousExpression absolute Result;
+  ft: TTopazFuncType;
+  isconst, isref: boolean;
+  names: TTopazSourceTokenArray;
+  exprtyp, exprdef: TTopazExpression;
 begin
-  //Result := TTopazAnonymousExpression.Create;
-  // spr. czy parametry są atomowe dla external
+  case FPrevious.Kind of
+    stkFunction: ft := fdtFunction;
+    stkProcedure: ft := fdtProcedure;
+    stkOperator: ft := fdtOperator;
+    stkConstructor: ft := fdtConstructor;
+    stkDestructor: ft := fdtDestructor;
+    stkGeneric: ft := fdtGeneric;
+  end;
+
+  Result := TTopazAnonymousExpression.Create(ft);
+
+  case ft of
+    fdtFunction, fdtProcedure, fdtGeneric:
+      if AWithName then Expect(stkIdentifier);
+    fdtOperator:
+      if not Match([stkPlus..stkPower, stkShl, stkShr, stkAssign, stkNot..stkXor]) then Expect(stkOperator);
+    fdtConstructor, fdtDestructor:
+      Expect(stkIdentifier);
+  end;
+
+  if (ft = fdtGeneric) and Check(stkLess) then begin
+    Expect(stkLess);
+    repeat
+      Expect(stkIdentifier);
+      an.GenericSpecs.Add(FPrevious);
+    until not Match(stkComma);
+    Expect(stkGreater);
+  end;
+
+  Expect(stkRoundLeft);
+  while not Check(stkRoundRight) do begin
+    isconst := false;
+    isref := false;
+    if Check(stkConst) then begin
+      isconst := true;
+      Expect(stkConst);
+    end else if Check(stkVar) then begin
+      isref := true;
+      Expect(stkVar);
+    end;
+    SetLength(names, 0);
+
+    repeat
+      Expect(stkIdentifier);
+      SetLength(names, Length(names)+1);
+      names[High(names)] := FPrevious;
+      if Check(stkComma) then Expect(stkComma);
+    until not Match(stkColon);
+
+    exprtyp := ElmtTypeDecl;
+    if Check(stkAssign) then begin
+      Expect(stkAssign);
+
+    end else exprdef := nil;
+
+    for i := Low(names) to High(names) do begin
+
+    end;
+  end;
+  Expect(stkRoundRight);
 end;
 
 function TTopazParser.ElmtAttribute: TTopazExpression;
