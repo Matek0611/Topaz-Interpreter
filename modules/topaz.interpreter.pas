@@ -844,7 +844,6 @@ type
     FDeclaration: TTopazStatement;
     FOwner: TTopazObject;
     FContext: TTopazContext;
-    FReturns: TTopazTypeDefinition;
     FGenerics: TTopazTypeDefinitions;
 
     {%H-}constructor Create(const AKind: TTopazCallableKind=ckFunction);
@@ -1163,6 +1162,7 @@ type
     procedure VisitStmtWhile(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtBreak(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtContinue(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtFunc(AStmt: TTopazStatement; const AThread: TThread = nil);
 
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -1175,6 +1175,7 @@ type
     function VisitExprTypeDecl(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprTypeDeclRange(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprInlineIf(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
+    function VisitExprAnonymous(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
   public const
     TOPAZ_MAJOR = 1;
     TOPAZ_MINOR = 0;
@@ -5793,6 +5794,7 @@ begin
   Self['TDOUBLEARRAY'] := TTopazTypeDefinition.CreateArray('TDOUBLEARRAY', Self['DOUBLE']);
   Self['TATTRIBUTEARRAY'] := TTopazTypeDefinition.CreateArray('TATTRIBUTEARRAY', Self['TCUSTOMATTRIBUTE']);
   Self['TBYTES'] := TTopazTypeDefinition.CreateArray('TBYTES', Self['BYTE']);
+  Self['TAUTOARRAY'] := TTopazTypeDefinition.CreateArray('TAUTOARRAY', Self['AUTO']);
 end;
 
 class function TTopazTypeDefinitions.IsDefault(const AName: TTopazSourceString
@@ -6948,6 +6950,11 @@ begin
     end;
   end;
 
+  if IsVarArgs then begin  // zrobić to i jeszcze typy dla generic !!!!
+    FContext.FElements['VARARGS'] := TTopazVariable.Create('VARARGS', AInterpreter.CreateObject(typ.GetDefaultValue), false);
+    TTopazVariable(FContext.FElements['VARARGS']).Value.IncSetRef;
+  end;
+
   if IsExternal then begin
     if Assigned(fs.ExternalDLL) then begin
       obj := AInterpreter.Execute(fs.ExternalDLL);
@@ -8014,9 +8021,12 @@ function TTopazParser.ElmtAnonymous(const AWithName: Boolean): TTopazExpression;
 var
   an: TTopazAnonymousExpression absolute Result;
   ft: TTopazFuncType;
-  isconst, isref: boolean;
+  isconst, isref, hasdef, gendirs, islambda: boolean;
   names: TTopazSourceTokenArray;
-  exprtyp, exprdef: TTopazExpression;
+  exprtyp, exprdef, exprtypc, exprdefc: TTopazExpression;
+  st: TTopazStatement;
+  i: SizeInt;
+  dirhint: TTopazHintDirectiveKind;
 begin
   case FPrevious.Kind of
     stkFunction: ft := fdtFunction;
@@ -8043,11 +8053,12 @@ begin
     repeat
       Expect(stkIdentifier);
       an.GenericSpecs.Add(FPrevious);
-    until not Match(stkComma);
+    until not Match([stkComma]);
     Expect(stkGreater);
   end;
 
   Expect(stkRoundLeft);
+  hasdef := false;
   while not Check(stkRoundRight) do begin
     isconst := false;
     isref := false;
@@ -8065,19 +8076,112 @@ begin
       SetLength(names, Length(names)+1);
       names[High(names)] := FPrevious;
       if Check(stkComma) then Expect(stkComma);
-    until not Match(stkColon);
+    until not Match([stkColon]);
 
     exprtyp := ElmtTypeDecl;
-    if Check(stkAssign) then begin
-      Expect(stkAssign);
+    exprdef := nil;
+    if Check(stkAssign) or hasdef then begin
+      try
+        hasdef := true;
+        Expect(stkAssign);
+        exprdef := ElmtExpression(false);
+      except
+        on Exception do begin
+          exprtyp.Free;
+          raise;
+        end;
+      end;
+    end;
 
-    end else exprdef := nil;
+    try
+      for i := Low(names) to High(names) do begin
+        if Assigned(exprtyp) then exprtypc := exprtyp.Clone else exprtypc := nil;
+        if Assigned(exprdef) then exprdefc := exprdef.Clone else exprdefc := nil;
+        an.Params.Add(TTopazFuncParamDecl.Create(names[i], exprtypc, exprdefc, isref, isconst));
+      end;
 
-    for i := Low(names) to High(names) do begin
-
+      if Assigned(exprdef) then exprdef.Free;
+      if Assigned(exprtyp) then exprtyp.Free;
+    except
+      on Exception do begin
+        if Assigned(exprdef) then exprdef.Free;
+        if Assigned(exprtyp) then exprtyp.Free;
+        raise;
+      end;
     end;
   end;
   Expect(stkRoundRight);
+
+  if ft in [fdtFunction, fdtOperator] then begin
+    Expect(stkColon);
+    an.Returns := ElmtExpression(false);
+  end;
+
+  islambda := false;
+  if not Check(stkArrow) then begin
+    gendirs := (ft = fdtGeneric) and Check(stkRoundLeft);
+    if not gendirs then Expect(stkSemicolon);
+
+    while Match(TopazSourceTokenAnyFuncDirectives) do begin
+      case FPrevious.Kind of
+        stkPrivate: an.IsLocal := true;
+        stkStatic: an.IsPublic := true;
+        stkVarArgs: an.IsVarArgs := true;
+        stkAsync: an.IsAsync := true;
+        stkAbstract: an.IsAbstract := true;
+        stkDeprecated..stkMessage: begin
+          case FPrevious.Kind of
+            stkDeprecated: dirhint := hdDeprecated;
+            stkExperimental: dirhint := hdExperimental;
+            stkUnimplemented: dirhint := hdUnimplemented;
+            stkPlatform: dirhint := hdPlatform;
+            stkMessage: dirhint := hdMessage;
+          end;
+
+          an.HintDirectivesKinds += [dirhint];
+          if Check(stkString) then begin
+            Next;
+            an.HintDirectives[dirhint] := FPrevious.Term;
+          end;
+        end;
+      end;
+
+      if gendirs and Check(stkRoundRight) then break
+      else Expect(stkSemicolon);
+    end;
+
+    if gendirs then Expect(stkRoundRight);
+  end else begin
+    islambda := true;
+    Expect(stkArrow);
+  end;
+
+  if islambda and Check(stkExternal) then begin
+    Expect(stkExternal);
+
+    if not Check(stkIn) or not AWithName then
+      an.ExternalName := ElmtExpression(false);
+
+    Expect(stkIn);
+    an.ExternalDLL := ElmtExpression(false);
+  end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric]) then begin
+    if (ft = fdtGeneric) and Check(stkBegin) then begin
+      Expect(stkBegin);
+      an.Body := StmtBlock;
+    end else begin
+      an.Body := TTopazStatements.Create;
+      if ft = fdtFunction then begin
+        exprdefc := ElmtExpression();
+        an.Body.Add(TTopazExpressionStatement.Create(exprdefc));
+      end else begin
+        st := StmtDeclaration(false);
+        an.Body.Add(st);
+      end;
+    end;
+  end else begin
+    Expect(stkBegin);
+    an.Body := StmtBlock;
+  end;
 end;
 
 function TTopazParser.ElmtAttribute: TTopazExpression;
@@ -8369,6 +8473,8 @@ begin
       if TTopazAssemblyStatement(AStmt).IsExternal then
         Resolve(TTopazAssemblyStatement(AStmt).FileName, AThread);
     end;
+    skFuncDecl:
+      Resolve(TTopazFuncDeclStatement(AStmt).Base, AThread);
 
   end;
 end;
@@ -8431,6 +8537,12 @@ begin
       Resolve(TTopazInlineIfExpression(AExpr).Condition, AThread);
       Resolve(TTopazInlineIfExpression(AExpr).TrueExpr, AThread);
       Resolve(TTopazInlineIfExpression(AExpr).FalseExpr, AThread);
+    end;
+    ekAnonymous: begin
+      Resolve(TTopazAnonymousExpression(AExpr).Body, AThread);
+      Resolve(TTopazAnonymousExpression(AExpr).ExternalDLL, AThread);
+      Resolve(TTopazAnonymousExpression(AExpr).ExternalName, AThread);
+      Resolve(TTopazAnonymousExpression(AExpr).Returns, AThread);
     end;
 
     // nic: ekLiteral
@@ -9092,6 +9204,34 @@ begin
   raise ETopazContinueControl.Create('CONTINUE');
 end;
 
+procedure TTopazInterpreter.VisitStmtFunc(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  fs: TTopazFuncDeclStatement absolute AStmt;
+  cb: TTopazCallables;
+  fn: TTopazFunction;
+  el: TTopazObjectElement;
+begin
+  cb := AsyncContext(AThread).FindFunction(fs.Name.Term, 0);
+  fn := TTopazFunction.Create(nil, fs, AsyncContext(AThread));
+  try
+    if Assigned(cb) then begin // spr. abstract tutaj !!!!
+      cb.Add(fn); // ogarnąć fs.clone
+    end else begin
+      cb := TTopazCallables.Create;
+      cb.Add(fn);
+      el := TTopazObjectElement.Create(oeFunctions);
+      el.FCallables := cb;
+      AsyncContext(AThread).FElements.Insert(TopazUpperCase(fs.Name.Term), el);
+    end;
+  except
+    on Exception do begin
+      fn.Free;
+      raise;
+    end;
+  end;
+end;
+
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
@@ -9112,6 +9252,7 @@ begin
         //CheckHints(tc); // TODO
         exit;
       end;
+      //if tutaj znalezienie funkcji !!! holder na callables, a potem call if iscompatibile...
 
       pc := AsyncContext(AThread).FindProperty(expr.Identifier.Term, expr.Depth);
 
@@ -9466,6 +9607,12 @@ begin
     Result := Execute(iif.FalseExpr, AThread);
 end;
 
+function TTopazInterpreter.VisitExprAnonymous(AExpr: TTopazExpression;
+  const AThread: TThread): TTopazObject;
+begin
+
+end;
+
 constructor TTopazInterpreter.Create;
 begin
   inherited Create;
@@ -9817,6 +9964,7 @@ begin
     skBreak: VisitStmtBreak(AStmt, AThread);
     skContinue: VisitStmtContinue(AStmt, AThread);
     skAsm: VisitStmtTASMBlock(AStmt, AThread);
+    skFuncDecl: VisitStmtFunc(AStmt, AThread);
 
   end;
 end;
@@ -9839,6 +9987,7 @@ begin
     ekAssignment: Result := VisitExprAssignment(AExpr, AThread);
     ekComplexAssignment: Result := VisitExprComplexAssignment(AExpr, AThread);
     ekInlineIf: Result := VisitExprInlineIf(AExpr, AThread);
+    ekAnonymous: Result := VisitExprAnonymous(AExpr, AThread);
 
   end;
 end;

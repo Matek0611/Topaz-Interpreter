@@ -54,13 +54,13 @@ You **cannot** declare:
 |`Boolean`|true, false|`PBoolean`|
 |`Char`|#0 .. #255|`PChar`|
 |`WideChar`|#0 .. #65535|`PWideChar`|
-|`AnsiString`|A variable-length string data type that have no length limit.|`PAnsiString`|
-|`WideString`|A variable-length wide string data type that have no length limit.|`PWideString`|
-|`RawByteString`|A variable-length raw string data type that have no length limit.|`PRawByteString`|
-|`UnicodeString`|A variable-length unicode string data type that have no length limit.|`PUnicodeString`|
+|`AnsiString`|A variable-length string data type that have no length limit|`PAnsiString`|
+|`WideString`|A variable-length wide string data type that have no length limit|`PWideString`|
+|`RawByteString`|A variable-length raw string data type that have no length limit|`PRawByteString`|
+|`UnicodeString`|A variable-length unicode string data type that have no length limit|`PUnicodeString`|
 |`PChar`|Pointer to a null-terminated string without length restriction|`-`|
 |`PWideChar`|Pointer to a null-terminated wide string without length restriction|`-`|
-|`Auto`|Type that can hold every kind of data|`PAuto`|
+|`Auto`|Type that can hold any kind of data|`PAuto`|
 |`Anonymous`|Anonymous or lambda function|`PAnonymous`|
 
 ### Type Aliases
@@ -301,8 +301,8 @@ var b := function(v: integer): double; varargs;
 They are single instruction anonymous functions. Function directives are not allowed for them.
 
 ```pascal
-function(params): return_type => (expression);
-procedure(params) => (statement);
+function(params): return_type => expression;
+procedure(params) => statement;
 ```
 
 Examples:

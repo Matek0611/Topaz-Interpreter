@@ -3,4 +3,6 @@ begin
   Result := a ** system.ln(a);
 end;
 
-system.writeline1(test(a));
+system.writeline(test(a));
+
+// function abc(): integer; begin Result := 4; end;

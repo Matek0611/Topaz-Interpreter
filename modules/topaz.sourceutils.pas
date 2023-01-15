@@ -92,7 +92,7 @@ type
       stkOperator, stkSpecialize, stkGeneric, stkRangeDots, stkInterface,
       stkProperty, stkRead, stkWrite,
       stkPrivate, stkProtected, stkPublic,
-      stkPlatform, stkUnimplemented, stkDeprecated, stkExperimental, stkMessage,
+      stkDeprecated, stkExperimental, stkUnimplemented, stkPlatform, stkMessage,
       stkUses,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,
@@ -131,9 +131,11 @@ const
 
   TopazSourceTokenAnyDirectives = [stkPrivate, stkStatic];
   TopazSourceTokenClassDirectives = [stkSealed];
-  TopazSourceTokenFuncDirectives = [stkVarArgs, stkAsync, stkAbstract, stkExternal];
+  TopazSourceTokenFuncDirectives = [stkVarArgs, stkAsync, stkAbstract];
   TopazSourceTokenHintDirectives = [stkDeprecated, stkExperimental,
     stkUnimplemented, stkPlatform, stkMessage];
+  TopazSourceTokenAnyFuncDirectives = TopazSourceTokenAnyDirectives +
+    TopazSourceTokenFuncDirectives + TopazSourceTokenHintDirectives;
   TopazSourceTokenDirectives = TopazSourceTokenAnyDirectives +
     TopazSourceTokenClassDirectives + TopazSourceTokenFuncDirectives +
     TopazSourceTokenHintDirectives;

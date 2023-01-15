@@ -194,6 +194,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Returns: TTopazExpression read FReturns write FReturns;
     property Params: TTopazFuncParamDeclList read FParams write FParams;
@@ -722,7 +723,14 @@ end;
 
 function TTopazAnonymousExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_anonymous_func>';
+  Result := '<anonymous function>';
+end;
+
+function TTopazAnonymousExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazAnonymousExpression.Create(FTyp);
+  CloneBasics(Result);
+
 end;
 
 { TTopazSelfExpression }
@@ -739,7 +747,7 @@ end;
 
 function TTopazSelfExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_self>';
+  Result := '<self>';
 end;
 
 function TTopazSelfExpression.Clone: TTopazExpression;
@@ -763,7 +771,7 @@ end;
 
 function TTopazInheritedExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_inherited>';
+  Result := '<inherited>';
 end;
 
 function TTopazInheritedExpression.Clone: TTopazExpression;

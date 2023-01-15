@@ -46,7 +46,7 @@ type
 
   TTopazStatementKind = (
     skExpression,
-    skVarConstDecl, skFuncDecl, skOperatorDecl, skPropertyDecl,
+    skVarConstDecl, skFuncDecl, skPropertyDecl,
     skClassDecl, skSpecializedClassDecl, skMetaclassDecl,
     skArrayDecl, skSetDecl, skEnumDecl, skPointerDecl,
     skIf, skFor, skWhile, skRepeat, skWith, skTryFinally, skTryExcept,
@@ -54,21 +54,31 @@ type
     skBlock, skAsm, skPack, skUses
   );
 
-  { TTopazStatement }
+  { TTopazAbstractElement }
 
-  TTopazStatement = class
-  private
-    FAttributes: TTopazExpression;
-    FEndPos: TTopazSourcePosition;
+  TTopazAbstractElement = class abstract
+  protected
     FIsLocal: Boolean;
     FIsPublic: Boolean;
-    FStartPos: TTopazSourcePosition;
-  protected
-    FKind: TTopazStatementKind;
+    FAttributes: TTopazExpression;
   public
     HintDirectives: TTopazHintDirectives;
     HintDirectivesKinds: TTopazHintDirectiveKinds;
 
+    property IsLocal: Boolean read FIsLocal write FIsLocal;
+    property IsPublic: Boolean read FIsPublic write FIsPublic;
+    property Attributes: TTopazExpression read FAttributes write FAttributes;
+  end;
+
+  { TTopazStatement }
+
+  TTopazStatement = class(TTopazAbstractElement)
+  private
+    FEndPos: TTopazSourcePosition;
+    FStartPos: TTopazSourcePosition;
+  protected
+    FKind: TTopazStatementKind;
+  public
     constructor Create;
     destructor Destroy; override;
 
@@ -80,9 +90,6 @@ type
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property Kind: TTopazStatementKind read FKind;
-    property IsLocal: Boolean read FIsLocal write FIsLocal;
-    property IsPublic: Boolean read FIsPublic write FIsPublic;
-    property Attributes: TTopazExpression read FAttributes write FAttributes;
   end;
 
   ITopazExpressionVisitor = interface;
@@ -100,7 +107,7 @@ type
 
   { TTopazExpression }
 
-  TTopazExpression = class
+  TTopazExpression = class(TTopazAbstractElement)
   private
     FEndPos: TTopazSourcePosition;
     FStartPos: TTopazSourcePosition;
@@ -164,6 +171,8 @@ type
       const AByRef, AIsConst: Boolean);
     destructor Destroy; override;
 
+    function Clone: TTopazFuncParamDecl;
+
     property Name: TTopazSourceToken read FName write FName;
     property Typ: TTopazExpression read FTyp write FTyp;
     property ByRef: Boolean read FByRef write FByRef;
@@ -171,7 +180,12 @@ type
     property DefValue: TTopazExpression read FDefValue write FDefValue;
   end;
 
-  TTopazFuncParamDeclList = class(specialize TTopazObjectList<TTopazFuncParamDecl>);
+  { TTopazFuncParamDeclList }
+
+  TTopazFuncParamDeclList = class(specialize TTopazObjectList<TTopazFuncParamDecl>)
+  public
+    function Clone: TTopazFuncParamDeclList;
+  end;
 
   TTopazFuncType = (fdtFunction, fdtOperator, fdtProcedure, fdtConstructor,
     fdtDestructor, fdtGeneric);
@@ -275,6 +289,27 @@ begin
   if Assigned(FDefValue) then FDefValue.Free;
 
   inherited Destroy;
+end;
+
+function TTopazFuncParamDecl.Clone: TTopazFuncParamDecl;
+var
+  ft, fv: TTopazExpression;
+begin
+  if Assigned(FTyp) then ft := FTyp.Clone else ft := nil;
+  if Assigned(FDefValue) then fv := FDefValue.Clone else ft := nil;
+
+  Result := TTopazFuncParamDecl.Create(FName, ft, fv, FByRef, FIsConst);
+end;
+
+{ TTopazFuncParamDeclList }
+
+function TTopazFuncParamDeclList.Clone: TTopazFuncParamDeclList;
+var
+  i: SizeInt;
+begin
+  Result := TTopazFuncParamDeclList.Create;
+
+  for i := 0 to Count-1 do Result.Add(Item[i].Clone);
 end;
 
 end.
