@@ -56,15 +56,26 @@ type
 
   { TTopazAbstractElement }
 
-  TTopazAbstractElement = class abstract
+  TTopazAbstractElement = class abstract(TInterfacedObject)
   protected
+    FEndPos: TTopazSourcePosition;
+    FStartPos: TTopazSourcePosition;
     FIsLocal: Boolean;
     FIsPublic: Boolean;
     FAttributes: TTopazExpression;
+
+    procedure CloneBasics(AElement: TTopazAbstractElement); virtual;
   public
     HintDirectives: TTopazHintDirectives;
     HintDirectivesKinds: TTopazHintDirectiveKinds;
 
+    constructor Create;
+    destructor Destroy; override;
+
+    procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
+
+    property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
+    property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property IsLocal: Boolean read FIsLocal write FIsLocal;
     property IsPublic: Boolean read FIsPublic write FIsPublic;
     property Attributes: TTopazExpression read FAttributes write FAttributes;
@@ -73,22 +84,15 @@ type
   { TTopazStatement }
 
   TTopazStatement = class(TTopazAbstractElement)
-  private
-    FEndPos: TTopazSourcePosition;
-    FStartPos: TTopazSourcePosition;
   protected
     FKind: TTopazStatementKind;
+
+    procedure CloneBasics(AStmt: TTopazStatement); reintroduce;
   public
-    constructor Create;
-    destructor Destroy; override;
-
-    procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
-
     procedure Accept(AVisitor: TTopazVisitor; const AThread: TThread); virtual;
     function AsString: TTopazSourceString; virtual; abstract;
+    function Clone: TTopazStatement; virtual;
 
-    property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
-    property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property Kind: TTopazStatementKind read FKind;
   end;
 
@@ -109,26 +113,20 @@ type
 
   TTopazExpression = class(TTopazAbstractElement)
   private
-    FEndPos: TTopazSourcePosition;
-    FStartPos: TTopazSourcePosition;
     FUnderNilCondition: Boolean;
   protected
     FKind: TTopazExpressionKind;
     FDepth: SizeInt;
 
-    procedure CloneBasics(AExpr: TTopazExpression);
+    procedure CloneBasics(AExpr: TTopazExpression); reintroduce;
   public
     constructor Create;
-
-    procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
 
     function Accept(AVisitor: TTopazVisitor; const AThread: TThread): Pointer; virtual;
     function AsString: TTopazSourceString; virtual; abstract;
     procedure Resolve(const ADepth: SizeInt); virtual;
     function Clone: TTopazExpression; virtual;
 
-    property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
-    property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property Kind: TTopazExpressionKind read FKind;
     property Depth: SizeInt read FDepth;
     property UnderNilCondition: Boolean read FUnderNilCondition write FUnderNilCondition;
@@ -190,13 +188,65 @@ type
   TTopazFuncType = (fdtFunction, fdtOperator, fdtProcedure, fdtConstructor,
     fdtDestructor, fdtGeneric);
 
+  function SafeClone(AExpr: TTopazExpression): TTopazExpression; overload;
+  function SafeClone(AStmt: TTopazStatement): TTopazStatement; overload;
+  function SafeClone(AExprs: TTopazExpressions): TTopazExpressions; overload;
+  function SafeClone(AStmts: TTopazStatements): TTopazStatements; overload;
+
 implementation
 
-{ TTopazStatement }
-
-constructor TTopazStatement.Create;
+function SafeClone(AExpr: TTopazExpression): TTopazExpression;
 begin
-  inherited Create;
+  if Assigned(AExpr) then Result := AExpr.Clone
+  else Result := nil;
+end;
+
+function SafeClone(AStmt: TTopazStatement): TTopazStatement;
+begin
+  if Assigned(AStmt) then Result := AStmt.Clone
+  else Result := nil;
+end;
+
+function SafeClone(AExprs: TTopazExpressions): TTopazExpressions;
+var
+  i: SizeInt;
+begin
+  if Assigned(AExprs) then begin
+    Result := TTopazExpressions.Create;
+    for i := 0 to AExprs.Count-1 do
+      Result.Add(AExprs[i].Clone);
+  end else Result := nil;
+end;
+
+function SafeClone(AStmts: TTopazStatements): TTopazStatements;
+var
+  i: SizeInt;
+begin
+  if Assigned(AStmts) then begin
+    Result := TTopazStatements.Create;
+    for i := 0 to AStmts.Count-1 do
+      Result.Add(AStmts[i].Clone);
+  end else Result := nil;
+end;
+
+{ TTopazAbstractElement }
+
+procedure TTopazAbstractElement.CloneBasics(AElement: TTopazAbstractElement);
+begin
+  if not Assigned(AElement) then exit;
+
+  HintDirectives := AElement.HintDirectives;
+  HintDirectivesKinds := AElement.HintDirectivesKinds;
+
+  FIsLocal := AElement.FIsLocal;
+  FIsPublic := AElement.FIsPublic;
+  if Assigned(AElement.FAttributes) then FAttributes := AElement.FAttributes.Clone else FAttributes := nil;
+end;
+
+constructor TTopazAbstractElement.Create;
+begin
+  FStartPos := TTopazSourcePosition.Empty;
+  FEndPos := TTopazSourcePosition.Empty;
 
   HintDirectives := DefTopazHintDirectives;
   HintDirectivesKinds := [];
@@ -206,17 +256,25 @@ begin
   FAttributes := nil;
 end;
 
-destructor TTopazStatement.Destroy;
+destructor TTopazAbstractElement.Destroy;
 begin
   if Assigned(FAttributes) then FAttributes.Free;
 
   inherited Destroy;
 end;
 
-procedure TTopazStatement.SetPos(const AStart, AEnd: TTopazSourcePosition);
+procedure TTopazAbstractElement.SetPos(const AStart, AEnd: TTopazSourcePosition
+  );
 begin
   FStartPos := AStart;
   FEndPos := AEnd;
+end;
+
+{ TTopazStatement }
+
+procedure TTopazStatement.CloneBasics(AStmt: TTopazStatement);
+begin
+  inherited CloneBasics(AStmt);
 end;
 
 procedure TTopazStatement.Accept(AVisitor: TTopazVisitor; const AThread: TThread
@@ -225,12 +283,18 @@ begin
   AVisitor.Visit(self, FKind, AThread);
 end;
 
+function TTopazStatement.Clone: TTopazStatement;
+begin
+  Result := TTopazStatement.Create{%H-};
+  CloneBasics(Result);
+end;
+
 { TTopazExpression }
 
 procedure TTopazExpression.CloneBasics(AExpr: TTopazExpression);
 begin
-  AExpr.FStartPos := FStartPos;
-  AExpr.FEndPos := FEndPos;
+  inherited CloneBasics(AExpr);
+
   AExpr.FDepth := FDepth;
   AExpr.FKind := FKind;
 end;
@@ -239,16 +303,8 @@ constructor TTopazExpression.Create;
 begin
   inherited Create;
 
-  FStartPos := TTopazSourcePosition.Empty;
-  FEndPos := TTopazSourcePosition.Empty;
   FDepth := -1;
   FUnderNilCondition := false;
-end;
-
-procedure TTopazExpression.SetPos(const AStart, AEnd: TTopazSourcePosition);
-begin
-  FStartPos := AStart;
-  FEndPos := AEnd;
 end;
 
 function TTopazExpression.Accept(AVisitor: TTopazVisitor; const AThread: TThread

@@ -19,6 +19,12 @@ uses
 
 type
 
+  { ITopazClonable }
+
+  generic ITopazClonable<T> = interface
+    function Clone: T;
+  end;
+
   { TTopazPairElement }
 
   generic TTopazPairElement<K, V> = packed record

@@ -313,8 +313,6 @@ type
   { TTopazClassSystem }
 
   TTopazClassSystem = class(TTopazClassTObject)
-  private class var
-    FClass: TTopazClassSystem;
   public
     constructor Create;
 
@@ -1227,9 +1225,6 @@ procedure TTopazClassTCustomAttribute.InitFields(
 begin
   inherited InitFields(AInstance);
 end;
-
-//finalization
-//  TTopazClassSystem.FClass.Free;
 
 end.
 

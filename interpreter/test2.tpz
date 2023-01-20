@@ -3,6 +3,7 @@ begin
   Result := a ** system.ln(a);
 end;
 
-system.writeline(test(a));
+system.writeline(test(6));
 
 // function abc(): integer; begin Result := 4; end;
+// procedure a(); begin end;

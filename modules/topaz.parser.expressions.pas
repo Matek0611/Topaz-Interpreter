@@ -716,6 +716,7 @@ begin
   if Assigned(FParams) then FParams.Free;
   if Assigned(FBody) then FBody.Free;
   if Assigned(FDirectives) then FDirectives.Free;
+  if Assigned(FGenericSpecs) then FGenericSpecs.Free;
   if Assigned(FReturns) then FReturns.Free;
 
   inherited Destroy;
@@ -727,10 +728,30 @@ begin
 end;
 
 function TTopazAnonymousExpression.Clone: TTopazExpression;
+var
+  res: TTopazAnonymousExpression absolute Result;
 begin
   Result := TTopazAnonymousExpression.Create(FTyp);
   CloneBasics(Result);
 
+  if Assigned(FReturns) then res.FReturns := FReturns.Clone;
+  if not FParams.Empty then begin
+    res.FParams.Free;
+    res.FParams := FParams.Clone;
+  end;
+  res.FBody := SafeClone(FBody); // WYCIEK!!!!
+  res.FDirectives.Assign(FDirectives);
+  res.FGenericSpecs.Assign(FGenericSpecs);
+  res.FTyp := FTyp;
+
+  res.IsExternal := FIsExternal;
+  if Assigned(FExternalName) then res.FExternalName := FExternalName.Clone;
+  if Assigned(FExternalDLL) then res.FExternalDLL := FExternalDLL.Clone;
+
+  res.FIsAbstract := FIsAbstract;
+  res.FIsStatic := FIsStatic;
+  res.FIsAsync := FIsAsync;
+  res.FIsVarArgs := FIsVarArgs;
 end;
 
 { TTopazSelfExpression }

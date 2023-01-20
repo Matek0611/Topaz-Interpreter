@@ -21,4 +21,10 @@ System.WriteLine('Pole trójkąta wynosi ', p, '.');
 
 System.WriteLine('Koniec');
 
-
+//while a do begin
+//  while true do begin
+//    break[1];
+//  end;
+//  system.writeline(a);
+//  a := a-1;
+//end;

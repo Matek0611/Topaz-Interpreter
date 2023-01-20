@@ -24,6 +24,7 @@ type
   TTopazErrorStatement = class(TTopazStatement)
   public
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazErrorStatement; override;
   end;
 
   { TTopazExpressionStatement }
@@ -36,6 +37,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpressionStatement; override;
 
     property Expression: TTopazExpression read FExpression write FExpression;
   end;
@@ -53,6 +55,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazVarConstDeclStatement; override;
 
     property Expression: TTopazExpression read FExpression write FExpression;
     property IsConst: Boolean read FIsConst write FIsConst;
@@ -86,6 +89,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazFuncDeclStatement; override;
 
     property Name: TTopazSourceToken read FName write FName;
     property Base: TTopazExpression read FBase write FBase;
@@ -121,6 +125,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazStatement; override;
 
     property Name: TTopazSourceToken read FName write FName;
     property Typ: TTopazSourceToken read FTyp write FTyp;
@@ -154,6 +159,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazStatement; override;
 
     property Name: TTopazSourceToken read FName write FName;
     property IsSealed: Boolean read FIsSealed write FIsSealed;
@@ -183,6 +189,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazSpecializedClassDeclStatement; override;
 
     property Name: TTopazSourceToken read FName write FName;
     property SpecializePart: TTopazExpression read FSpecializePart write FSpecializePart;
@@ -200,6 +207,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazBlockStatement; override;
 
     property Statements: TTopazStatements read FStmts write FStmts;
     property Context: TObject read FContext write FContext;
@@ -212,6 +220,7 @@ type
     constructor Create(const AStmts: TTopazStatements);
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazPackStatement; override;
   end;
 
   { TTopazIfStatement }
@@ -227,6 +236,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazIfStatement; override;
 
     property Condition: TTopazExpression read FCondition;
     property TrueBranch: TTopazStatement read FTrueBranch;
@@ -244,6 +254,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazWhileStatement; override;
 
     property Condition: TTopazExpression read FCondition;
     property Body: TTopazStatement read FBody;
@@ -260,6 +271,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazLoopControlStatement; override;
 
     property Token: TTopazSourceToken read FToken;
     property Condition: TTopazExpression read FCondition;
@@ -281,6 +293,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazBreakStatement; override;
 
     property ExitParam: TTopazExpression read FExitParam;
     property ExitType: TTopazBreakExitType read FExitType;
@@ -295,6 +308,7 @@ type
       const ACondition: TTopazExpression);
 
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazContinueStatement; override;
   end;
 
   ETopazBreakControl = class(ETopazException);
@@ -324,6 +338,7 @@ type
 
     function IsExternal: Boolean; inline;
     function AsString: TTopazSourceString; override;
+    function Clone: TTopazAssemblyStatement; override;
 
     property FileName: TTopazExpression read FFileName;
     property Instructions: TTopazAssemblyInstructions read FInstructions;
@@ -338,6 +353,12 @@ uses Topaz.Interpreter, Topaz.Parser.Expressions;
 function TTopazErrorStatement.AsString: TTopazSourceString;
 begin
   Result := '<error>';
+end;
+
+function TTopazErrorStatement.Clone: TTopazErrorStatement;
+begin
+  Result := TTopazErrorStatement.Create;
+  CloneBasics(Result);
 end;
 
 { TTopazExpressionStatement }
@@ -362,6 +383,15 @@ end;
 function TTopazExpressionStatement.AsString: TTopazSourceString;
 begin
   Result := FExpression.AsString;
+end;
+
+function TTopazExpressionStatement.Clone: TTopazExpressionStatement;
+var
+  expr: TTopazExpression;
+begin
+  if Assigned(FExpression) then expr := FExpression.Clone else FExpression := nil;
+  Result := TTopazExpressionStatement.Create(expr);
+  CloneBasics(Result);
 end;
 
 { TTopazVarConstDeclStatement }
@@ -396,10 +426,16 @@ begin
   if IsConst then Result := 'const'
   else Result := 'var';
 
-  Result += FName.Term + ': ' + FTyp.ToString;
+  Result += FName.Term + ': ' + FTyp{%H-}.ToString;
 
   if Assigned(FExpression) then
     Result += ' = ' + FExpression.AsString;
+end;
+
+function TTopazVarConstDeclStatement.Clone: TTopazVarConstDeclStatement;
+begin
+  Result := TTopazVarConstDeclStatement.Create(FName, SafeClone(FTyp), SafeClone(FExpression), FIsConst);
+  CloneBasics(Result);
 end;
 
 { TTopazFuncDeclStatement }
@@ -474,7 +510,7 @@ constructor TTopazFuncDeclStatement.Create(const AName: TTopazSourceToken;
 begin
   inherited Create;
 
-  FKind:= skFuncDecl;
+  FKind := skFuncDecl;
 
   FName := AName;
   FBase := ABase;
@@ -505,6 +541,12 @@ begin
   end;
 
   Result := '<' + Result + ' ' + FName.Term + '>';
+end;
+
+function TTopazFuncDeclStatement.Clone: TTopazFuncDeclStatement;
+begin
+  Result := TTopazFuncDeclStatement.Create(FName, SafeClone(FBase));
+  CloneBasics(Result);
 end;
 
 { TTopazPropertyDeclStatement }
@@ -569,6 +611,11 @@ begin
   Result += '>';
 end;
 
+function TTopazPropertyDeclStatement.Clone: TTopazStatement;
+begin
+  Result:=inherited Clone;
+end;
+
 { TTopazClassDeclStatement }
 
 constructor TTopazClassDeclStatement.Create(const AName: TTopazSourceToken;
@@ -627,6 +674,11 @@ begin
   Result += '"' + FName.Term + '">';
 end;
 
+function TTopazClassDeclStatement.Clone: TTopazStatement;
+begin
+  Result:=inherited Clone;
+end;
+
 { TTopazSpecializedClassDeclStatement }
 
 constructor TTopazSpecializedClassDeclStatement.Create(
@@ -652,6 +704,12 @@ end;
 function TTopazSpecializedClassDeclStatement.AsString: TTopazSourceString;
 begin
   Result := '<specialized class "' + FName.Term + '">';
+end;
+
+function TTopazSpecializedClassDeclStatement.Clone: TTopazSpecializedClassDeclStatement;
+begin
+  Result := TTopazSpecializedClassDeclStatement.Create(FName, SafeClone(FSpecializePart));
+  CloneBasics(Result);
 end;
 
 { TTopazBlockStatement }
@@ -693,6 +751,16 @@ begin
   Result := 'end;';
 end;
 
+function TTopazBlockStatement.Clone: TTopazBlockStatement;
+begin
+  Result := TTopazBlockStatement.Create(SafeClone(FStmts));
+  CloneBasics(Result);
+
+  if Assigned(FContext) and not TTopazContext(FContext).IsGlobal then
+    Result.FContext := TTopazContext(FContext).Clone
+  else Result.FContext := FContext;
+end;
+
 { TTopazPackStatement }
 
 constructor TTopazPackStatement.Create(const AStmts: TTopazStatements);
@@ -714,6 +782,12 @@ begin
 
     if i < FStmts.Count-1 then Result += LineEnding;
   end;
+end;
+
+function TTopazPackStatement.Clone: TTopazPackStatement;
+begin
+  Result := TTopazPackStatement.Create(SafeClone(FStmts));
+  CloneBasics(Result);
 end;
 
 { TTopazIfStatement }
@@ -748,6 +822,12 @@ begin
   Result := '<if statement>';
 end;
 
+function TTopazIfStatement.Clone: TTopazIfStatement;
+begin
+  Result := TTopazIfStatement.Create(SafeClone(FCondition), SafeClone(FTrueBranch), SafeClone(FElseBranch));
+  CloneBasics(Result);
+end;
+
 { TTopazWhileStatement }
 
 constructor TTopazWhileStatement.Create(const ACondition: TTopazExpression;
@@ -777,6 +857,12 @@ begin
   Result := '<while>';
 end;
 
+function TTopazWhileStatement.Clone: TTopazWhileStatement;
+begin
+  Result := TTopazWhileStatement.Create(SafeClone(FCondition), SafeClone(FBody));
+  CloneBasics(Result);
+end;
+
 { TTopazLoopControlStatement }
 
 constructor TTopazLoopControlStatement.Create(const AToken: TTopazSourceToken;
@@ -801,6 +887,12 @@ end;
 function TTopazLoopControlStatement.AsString: TTopazSourceString;
 begin
   Result := '<loop control>';
+end;
+
+function TTopazLoopControlStatement.Clone: TTopazLoopControlStatement;
+begin
+  Result := TTopazLoopControlStatement.Create(FToken, SafeClone(FCondition));
+  CloneBasics(Result);
 end;
 
 { TTopazBreakStatement }
@@ -830,6 +922,14 @@ begin
   Result := '<loop break>';
 end;
 
+function TTopazBreakStatement.Clone: TTopazBreakStatement;
+begin
+  Result := TTopazBreakStatement.Create(FToken, SafeClone(FCondition), SafeClone(FExitParam), FExitType);
+  CloneBasics(Result);
+
+  Result.FLoopDepth := FLoopDepth;
+end;
+
 { TTopazContinueStatement }
 
 constructor TTopazContinueStatement.Create(const AToken: TTopazSourceToken;
@@ -843,6 +943,12 @@ end;
 function TTopazContinueStatement.AsString: TTopazSourceString;
 begin
   Result := '<loop continue>';
+end;
+
+function TTopazContinueStatement.Clone: TTopazContinueStatement;
+begin
+  Result := TTopazContinueStatement.Create(FToken, SafeClone(FCondition));
+  CloneBasics(Result);
 end;
 
 { ETopazBreakWithParamControl }
@@ -894,6 +1000,14 @@ end;
 function TTopazAssemblyStatement.AsString: TTopazSourceString;
 begin
   Result := '<TASM>';
+end;
+
+function TTopazAssemblyStatement.Clone: TTopazAssemblyStatement;
+begin
+  Result := TTopazAssemblyStatement.Create(FFileName);
+  CloneBasics(Result);
+
+  Result.FInstructions := SafeClone(FInstructions);
 end;
 
 end.

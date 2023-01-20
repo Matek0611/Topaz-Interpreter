@@ -618,7 +618,14 @@ type
     property Cloned: Boolean read FCloned write FCloned;
   end;
 
-  TTopazCallables = class(specialize TTopazObjectList<TTopazCallable>);
+  { TTopazCallables }
+
+  TTopazCallables = class(specialize TTopazObjectList<TTopazCallable>)
+  public
+    function FindBest(const AParams: TTopazTypeDefinitionArray;
+      const ARefs: array of Boolean; AInterpreter: TTopazInterpreter;
+      AThread: TThread): TTopazCallable;
+  end;
 
   { TTopazProperty }
 
@@ -1262,8 +1269,8 @@ const
     ETopazException, ETopazSourceError, ETopazSourceExpectedChar,
     ETopazRuntimeError, ETopazResolverError, ETopazKeyboardInterrupt
   );
-  TopazBuiltInNames: array[1..4] of TTopazSourceString = (
-    'SYSTEM', 'TTYPEINFO', 'RESULT', 'SELF'
+  TopazBuiltInNames: array[1..3] of TTopazSourceString = (
+    'SYSTEM', 'TTYPEINFO', 'SELF'
   );
 
 var
@@ -5933,6 +5940,24 @@ begin
   end;
 end;
 
+{ TTopazCallables }
+
+function TTopazCallables.FindBest(const AParams: TTopazTypeDefinitionArray;
+  const ARefs: array of Boolean; AInterpreter: TTopazInterpreter;
+  AThread: TThread): TTopazCallable;
+var
+  i: SizeInt;
+begin
+  Result := nil;
+
+  for i := Count-1 downto 0 do begin
+    if Item[i].IsStrictCompatibile(AParams, ARefs, AInterpreter, AThread) then
+      exit(Item[i])
+    else if Item[i].IsCompatibile(AParams, ARefs, AInterpreter, AThread) then
+      Result := Item[i];
+  end;
+end;
+
 { TTopazProperty }
 
 constructor TTopazProperty.Create(const AName: TTopazSourceString;
@@ -6700,7 +6725,7 @@ begin
 
   FOwner := AOwner;
   FDeclaration := ADecl;
-  FContext := AContext;
+  FContext := TTopazContext.Create(AContext);
   FGenerics := TTopazTypeDefinitions.Create; // powinno być objects!
 end;
 
@@ -6708,7 +6733,7 @@ destructor TTopazFunction.Destroy;
 begin
   if not FCloned and Assigned(FDeclaration) then FDeclaration.Free;
   FGenerics.Free;
-  if FBinded and Assigned(FContext) then FContext.Free;
+  if {(FBinded or FCloned) and }Assigned(FContext) then FContext.Free;
 
   inherited Destroy;
 end;
@@ -6741,7 +6766,7 @@ var
 begin
   Result := 0;
 
-   if Assigned(FDeclaration) then begin
+  if Assigned(FDeclaration) then begin
     fs := TTopazFuncDeclStatement(FDeclaration);
 
     for i := 0 to fs.Params.Count-1 do
@@ -6791,7 +6816,7 @@ end;
 
 function TTopazFunction.Clone: TTopazCallable;
 begin
-  Result := TTopazFunction.Create(FOwner, FDeclaration, FContext);
+  Result := TTopazFunction.Create(FOwner, SafeClone(FDeclaration), TTopazContext.Create(FContext));
   Result.HintDirectives := HintDirectives;
   Result.HintDirectivesKinds := HintDirectivesKinds;
   Result.FCloned := true;
@@ -6871,9 +6896,10 @@ var
   byref_vars: array of TTopazVariable;
   byref_names: array of UnicodeString;
   cs: TCriticalSection;
+  ctx: TTopazContext = nil;
 begin
   Result := nil;
-  fs := TTopazFuncDeclStatement(FDeclaration);
+  fs := FDeclaration as TTopazFuncDeclStatement;
   FContext.Elements.Clear;
   reqpc := RequiredParamsCount;
   SetLength(byref_vars, 0);
@@ -6990,9 +7016,15 @@ begin
       FreeLibrary(libh);
     end;
   end else begin
-    for i := 0 to fs.Body.Count-1 do begin
-      AInterpreter.Execute(fs.Body[i], AThread);
-      if Assigned(AInterpreter.AsyncFuncExit(AThread)) then break;
+    ctx := AInterpreter.AsyncContext(AThread);
+    AInterpreter.SetActiveAsyncContext(FContext, AThread, false);
+    try
+      for i := 0 to fs.Body.Count-1 do begin
+        AInterpreter.Execute(fs.Body[i], AThread);
+        if Assigned(AInterpreter.AsyncFuncExit(AThread)) then break;
+      end;
+    finally
+      AInterpreter.SetActiveAsyncContext(ctx, AThread, false);
     end;
 
     if Assigned(AInterpreter.AsyncFuncExit(AThread)) then begin
@@ -7011,8 +7043,9 @@ begin
     if byref_vars[i].Value = obj then continue;
 
     cs := TCriticalSection.Create;
-    cs.Acquire;
     try
+      cs.Acquire;
+
       byref_vars[i].Value.DecSetRef;
       if not byref_vars[i].Value.IsConnected and (byref_vars[i].Value.RefCount > 1) then
         FContext.Collector.CollectObject(byref_vars[i].Value);
@@ -9213,10 +9246,10 @@ var
   el: TTopazObjectElement;
 begin
   cb := AsyncContext(AThread).FindFunction(fs.Name.Term, 0);
-  fn := TTopazFunction.Create(nil, fs, AsyncContext(AThread));
+  fn := TTopazFunction.Create(nil, fs.Clone, AsyncContext(AThread));
   try
-    if Assigned(cb) then begin // spr. abstract tutaj !!!!
-      cb.Add(fn); // ogarnąć fs.clone
+    if Assigned(cb) then begin // spr. abstract i równość tutaj !!!!
+      cb.Add(fn);
     end else begin
       cb := TTopazCallables.Create;
       cb.Add(fn);
@@ -9239,6 +9272,7 @@ var
   vc: TTopazVariable = nil;
   pc: TTopazProperty = nil;
   tc: TTopazTypeDefinition;
+  tcl: TTopazCallables = nil;
 begin
   Result := nil;
 
@@ -9249,13 +9283,17 @@ begin
       tc := AsyncContext(AThread).FindType(expr.Identifier.Term, expr.Depth);
       if Assigned(tc) then begin
         Result := CreateObject(TTopazObject.Create(tc, false));
-        //CheckHints(tc); // TODO
+        AsyncContext(AThread).Collector.CollectObject(Result);
         exit;
       end;
-      //if tutaj znalezienie funkcji !!! holder na callables, a potem call if iscompatibile...
+      tcl := AsyncContext(AThread).FindFunction(expr.Identifier.Term, expr.Depth);
+      if Assigned(tcl) then begin
+        Result := CreateObject(TTopazObject.CreateHolder(tcl));
+        AsyncContext(AThread).Collector.CollectObject(Result);
+        exit;
+      end;
 
       pc := AsyncContext(AThread).FindProperty(expr.Identifier.Term, expr.Depth);
-
       if (not Assigned(pc) or not Assigned(pc.Getter)) and AExpr.UnderNilCondition then begin
         Result := CreateNilConditional;
         AsyncContext(AThread).Collector.CollectObject(Result);
@@ -9274,11 +9312,7 @@ begin
     Result := vc.Value;
     CheckHints(vc);
   end else if Assigned(pc) then begin
-    //if pc.ParamsCount < 1 then
-    //  Result := pc.Getter.Invoke(self, [], [], []) // chyba też holder trzeba zrobić
-    //else
-      Result := CreateObject(TTopazObject.CreateHolder(pc));
-
+    Result := CreateObject(TTopazObject.CreateHolder(pc));
     AsyncContext(AThread).Collector.CollectObject(Result);
     CheckHints(pc);
   end;
@@ -9316,7 +9350,7 @@ begin
     stkCaret: Result := obj.OpCaret;
     stkNot: Result := obj.OpNot;
     else begin
-      if Assigned(obj) then obj.DecRef;
+      //if Assigned(obj) then obj.DecRef;
       raise ETopazRuntimeError.Create(u.StartPos, u.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
     end;
   end;
@@ -9437,6 +9471,7 @@ var
   refs: TBooleanArray;
   gens: TTopazTypeDefinitionArray;
   inst: TTopazClassInstance;
+  funcs: TTopazCallables;
 begin
   SetLength(gens, 0);
   cobj := Execute(c.Callee, AThread);
@@ -9453,6 +9488,7 @@ begin
     refs[i] := obj.IsVar;
   end;
 
+  //CheckHints(tc); // TODO
   if cobj.IsHolder and (cobj.Data.FHolder is TTopazClassInstance) then begin
     inst := cobj.Data.FHolder as TTopazClassInstance;
     objx := inst.GetPart(cobj.Data.FUnicodeString, args, refs, vlPublic{???}, c.UnderNilCondition);
@@ -9461,6 +9497,11 @@ begin
       AsyncContext(AThread).Collector.CollectObject(objx);
       func := objx.Data.FCallable;
     end;
+  end else if cobj.IsHolder and (cobj.Data.FHolder is TTopazCallables) then begin
+    funcs := cobj.Data.FHolder as TTopazCallables;
+    func := funcs.FindBest(TypeDefsArray(args), refs, self, AThread);
+  end else if cobj.IsHolder and (cobj.Data.FHolder is TTopazProperty) then begin
+
   end else if cobj.IsCallable then
     func := cobj.Data.FCallable;
 

@@ -147,16 +147,18 @@ type
   TTopazAssemblyVariables = class(specialize TTopazMap<TTopazSourceString, TTopazAssemblyConstant>);
 
   TTopazAssemblyVirtualMachine = class;
+  TTopazAssemblyInstruction = class;
 
   { TTopazAssemblyInstruction }
 
-  TTopazAssemblyInstruction = packed class
+  TTopazAssemblyInstruction = class(TInterfacedObject, specialize ITopazClonable<TTopazAssemblyInstruction>)
   private
     FKind: TTopazAssemblyInstructionKind;
   public
     constructor Create(const AKind: TTopazAssemblyInstructionKind);
 
     procedure Perform(const AVM: TTopazAssemblyVirtualMachine); virtual;
+    function Clone: TTopazAssemblyInstruction; virtual;
 
     property Kind: TTopazAssemblyInstructionKind read FKind;
   end;
@@ -166,6 +168,7 @@ type
   TTopazAssemblyInstructionCalc = class(TTopazAssemblyInstruction)
   public
     procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+    function Clone: TTopazAssemblyInstruction; override;
   end;
 
   { TTopazAssemblyInstructionVarDecl }
@@ -179,6 +182,7 @@ type
       const AName: TTopazSourceString);
 
     procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+    function Clone: TTopazAssemblyInstruction; override;
 
     property ConstKind: TTopazAssemblyInstructionKind read FConstKind;
     property Name: TTopazSourceString read FName;
@@ -193,6 +197,7 @@ type
     constructor Create(AName: TTopazSourceString);
 
     procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+    function Clone: TTopazAssemblyInstruction; override;
 
     property Name: TTopazSourceString read FName;
   end;
@@ -206,6 +211,7 @@ type
     constructor Create(AName: TTopazSourceString);
 
     procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+    function Clone: TTopazAssemblyInstruction; override;
 
     property Name: TTopazSourceString read FName;
   end;
@@ -217,6 +223,7 @@ type
     constructor Create;
 
     procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+    function Clone: TTopazAssemblyInstruction; override;
   end;
 
   { TTopazAssemblyInstructionSharedGet }
@@ -229,6 +236,7 @@ type
     constructor Create(const AName: TTopazSourceString); virtual;
 
     procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+    function Clone: TTopazAssemblyInstruction; override;
 
     property Name: TTopazSourceString read FName;
     property ParentThread: Pointer read FParentThread write FParentThread;
@@ -241,6 +249,7 @@ type
     constructor Create(const AName: TTopazSourceString); override;
 
     procedure Perform(const AVM: TTopazAssemblyVirtualMachine); override;
+    function Clone: TTopazAssemblyInstruction; override;
   end;
 
   TTopazAssemblyInstructions = class(specialize TTopazObjectList<TTopazAssemblyInstruction>);
@@ -296,9 +305,23 @@ type
     property OnSharedSet: TTopazAssemblyInstructionSharedProc read FOnSharedSet write FOnSharedSet;
   end;
 
+  function SafeClone(AStmts: TTopazAssemblyInstructions): TTopazAssemblyInstructions; overload;
+
 implementation
 
 uses Topaz.ErrorCodes;
+
+function SafeClone(AStmts: TTopazAssemblyInstructions
+  ): TTopazAssemblyInstructions;
+var
+  i: SizeInt;
+begin
+  if Assigned(AStmts) then begin
+    Result := TTopazAssemblyInstructions.Create;
+    for i := 0 to AStmts.Count-1 do
+      Result.Add(AStmts[i].Clone);
+  end else Result := nil;
+end;
 
 { ETopazAssemblyInvalidInstruction }
 
@@ -514,6 +537,11 @@ begin
   //
 end;
 
+function TTopazAssemblyInstruction.Clone: TTopazAssemblyInstruction;
+begin
+  Result := TTopazAssemblyInstruction.Create(FKind);
+end;
+
 { TTopazAssemblyInstructionVarDecl }
 
 constructor TTopazAssemblyInstructionVarDecl.Create(
@@ -530,6 +558,11 @@ procedure TTopazAssemblyInstructionVarDecl.Perform(
   const AVM: TTopazAssemblyVirtualMachine);
 begin
   AVM.Variables.Insert(FName, TTopazAssemblyConstant.EmptyConstant(FConstKind));
+end;
+
+function TTopazAssemblyInstructionVarDecl.Clone: TTopazAssemblyInstruction;
+begin
+  Result := TTopazAssemblyInstructionVarDecl.Create(FConstKind, FName);
 end;
 
 { TTopazAssemblyInstructionVarSet }
@@ -550,6 +583,11 @@ begin
   AVM.Variables.Insert(FName, AVM.Stack.Last);
 end;
 
+function TTopazAssemblyInstructionVarSet.Clone: TTopazAssemblyInstruction;
+begin
+  Result := TTopazAssemblyInstructionVarSet.Create(FName);
+end;
+
 { TTopazAssemblyInstructionVarPop }
 
 constructor TTopazAssemblyInstructionVarPop.Create(AName: TTopazSourceString);
@@ -568,6 +606,11 @@ begin
   AVM.Variables.Remove(FName);
 end;
 
+function TTopazAssemblyInstructionVarPop.Clone: TTopazAssemblyInstruction;
+begin
+  Result := TTopazAssemblyInstructionVarPop.Create(FName);
+end;
+
 { TTopazAssemblyInstructionVarClear }
 
 constructor TTopazAssemblyInstructionVarClear.Create;
@@ -579,6 +622,11 @@ procedure TTopazAssemblyInstructionVarClear.Perform(
   const AVM: TTopazAssemblyVirtualMachine);
 begin
   AVM.Variables.Clear;
+end;
+
+function TTopazAssemblyInstructionVarClear.Clone: TTopazAssemblyInstruction;
+begin
+  Result := TTopazAssemblyInstructionVarClear.Create;
 end;
 
 { TTopazAssemblyInstructionCalc }
@@ -922,6 +970,11 @@ begin
   end;
 end;
 
+function TTopazAssemblyInstructionCalc.Clone: TTopazAssemblyInstruction;
+begin
+  Result := TTopazAssemblyInstructionCalc.Create(FKind);
+end;
+
 { TTopazAssemblyInstructionSharedGet }
 
 constructor TTopazAssemblyInstructionSharedGet.Create(
@@ -940,6 +993,11 @@ begin
     AVM.OnSharedGet(AVM, FName, FParentThread);
 end;
 
+function TTopazAssemblyInstructionSharedGet.Clone: TTopazAssemblyInstruction;
+begin
+  Result := TTopazAssemblyInstructionSharedGet.Create(FName);
+end;
+
 { TTopazAssemblyInstructionSharedSet }
 
 constructor TTopazAssemblyInstructionSharedSet.Create(
@@ -955,6 +1013,11 @@ procedure TTopazAssemblyInstructionSharedSet.Perform(
 begin
   if Assigned(AVM.OnSharedSet) then
     AVM.OnSharedSet(AVM, FName, FParentThread);
+end;
+
+function TTopazAssemblyInstructionSharedSet.Clone: TTopazAssemblyInstruction;
+begin
+  Result := TTopazAssemblyInstructionSharedSet.Create(FName);
 end;
 
 { TTopazAssemblyVirtualMachineInstructionsPart }
