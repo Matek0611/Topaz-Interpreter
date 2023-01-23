@@ -93,7 +93,7 @@ begin
       Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + System.NewLine);');
     end;
 
-    while true do begin
+    while not Terminated do begin
       Interpreter.CheckKeyboardInterrupt;
       if Interpreter.IsAsyncCalled then continue;
 
@@ -191,9 +191,12 @@ begin
   TranslateErrorsRes('PL');
 
   Application := TTopazApplication.Create(nil);
-  Application.Title := 'Topaz';
-  Application.Run;
-  Application.Free;
+  try
+    Application.Title := 'Topaz';
+    Application.Run;
+  finally
+    Application.Free;
+  end;
 
 end.
 

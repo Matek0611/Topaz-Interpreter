@@ -3,7 +3,7 @@
   Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
   License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
 
-  TopazAssembly (TASM) Implementation
+  TopazAssembly (TPZASM) Implementation
 }
 
 unit Topaz.TopazAssembly;

@@ -3,7 +3,6 @@ begin
   Result := a ** system.ln(a);
 end;
 
-system.writeline(test(6));
+system.writeline(test(), ' ', test(77));
 
-// function abc(): integer; begin Result := 4; end;
-// procedure a(); begin end;
+// function test1(const a: integer := 2): double; begin Result := a ** system.ln(a); end;

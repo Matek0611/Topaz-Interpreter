@@ -5274,7 +5274,7 @@ end;
 
 destructor TTopazObjectElement.Destroy;
 begin
-  if FElementKind = oeFunctions then
+  if Assigned(FCallables) then
     FCallables.Free;
 
   inherited Destroy;
@@ -6731,9 +6731,12 @@ end;
 
 destructor TTopazFunction.Destroy;
 begin
-  if not FCloned and Assigned(FDeclaration) then FDeclaration.Free;
-  FGenerics.Free;
-  if {(FBinded or FCloned) and }Assigned(FContext) then FContext.Free;
+  if {not FCloned and} Assigned(FDeclaration) then FDeclaration.Free;
+  if Assigned(FGenerics) then FGenerics.Free;
+  if Assigned(FContext) then begin
+    if FBinded and Assigned(FContext.FParent) then FContext.FParent.Free;
+    FContext.Free;
+  end;
 
   inherited Destroy;
 end;
@@ -7327,7 +7330,7 @@ begin
       stkFunction, stkProcedure, stkOperator, stkGeneric: begin
         Next;
         if Check(stkIdentifier) then
-          Result := StmtFunc
+          Result := StmtFunc()
         else begin
           expr := ElmtAnonymous();
           Result := TTopazExpressionStatement.Create(expr);
@@ -8044,7 +8047,7 @@ begin
   end else if Check(stkSpecialize) then begin
     Result := ElmtSpecialize();
   end else if Check(stkInline) then begin
-    Result := ElmtInline;
+    Result := ElmtInline();
   end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
 
   CheckNilCondition(Result);
@@ -8072,148 +8075,155 @@ begin
 
   Result := TTopazAnonymousExpression.Create(ft);
 
-  case ft of
-    fdtFunction, fdtProcedure, fdtGeneric:
-      if AWithName then Expect(stkIdentifier);
-    fdtOperator:
-      if not Match([stkPlus..stkPower, stkShl, stkShr, stkAssign, stkNot..stkXor]) then Expect(stkOperator);
-    fdtConstructor, fdtDestructor:
-      Expect(stkIdentifier);
-  end;
-
-  if (ft = fdtGeneric) and Check(stkLess) then begin
-    Expect(stkLess);
-    repeat
-      Expect(stkIdentifier);
-      an.GenericSpecs.Add(FPrevious);
-    until not Match([stkComma]);
-    Expect(stkGreater);
-  end;
-
-  Expect(stkRoundLeft);
-  hasdef := false;
-  while not Check(stkRoundRight) do begin
-    isconst := false;
-    isref := false;
-    if Check(stkConst) then begin
-      isconst := true;
-      Expect(stkConst);
-    end else if Check(stkVar) then begin
-      isref := true;
-      Expect(stkVar);
+  try
+    case ft of
+      fdtFunction, fdtProcedure, fdtGeneric:
+        if AWithName then Expect(stkIdentifier);
+      fdtOperator:
+        if not Match([stkPlus..stkPower, stkShl, stkShr, stkAssign, stkNot..stkXor]) then Expect(stkOperator);
+      fdtConstructor, fdtDestructor:
+        Expect(stkIdentifier);
     end;
-    SetLength(names, 0);
 
-    repeat
-      Expect(stkIdentifier);
-      SetLength(names, Length(names)+1);
-      names[High(names)] := FPrevious;
-      if Check(stkComma) then Expect(stkComma);
-    until not Match([stkColon]);
+    if (ft = fdtGeneric) and Check(stkLess) then begin
+      Expect(stkLess);
+      repeat
+        Expect(stkIdentifier);
+        an.GenericSpecs.Add(FPrevious);
+      until not Match([stkComma]);
+      Expect(stkGreater);
+    end;
 
-    exprtyp := ElmtTypeDecl;
-    exprdef := nil;
-    if Check(stkAssign) or hasdef then begin
+    Expect(stkRoundLeft);
+    hasdef := false;
+    while not Check(stkRoundRight) do begin
+      isconst := false;
+      isref := false;
+      if Check(stkConst) then begin
+        isconst := true;
+        Expect(stkConst);
+      end else if Check(stkVar) then begin
+        isref := true;
+        Expect(stkVar);
+      end;
+      SetLength(names, 0);
+
+      repeat
+        Expect(stkIdentifier);
+        SetLength(names, Length(names)+1);
+        names[High(names)] := FPrevious;
+        if Check(stkComma) then Expect(stkComma);
+      until Match([stkColon]);
+
+      exprtyp := ElmtTypeDecl;
+      exprdef := nil;
+      if Check(stkAssign) or hasdef then begin
+        try
+          Match([stkAssign]);
+          hasdef := true;
+          exprdef := ElmtExpression(false);
+        except
+          on Exception do begin
+            exprtyp.Free;
+            raise;
+          end;
+        end;
+      end;
+
       try
-        hasdef := true;
-        Expect(stkAssign);
-        exprdef := ElmtExpression(false);
+        for i := Low(names) to High(names) do begin
+          if Assigned(exprtyp) then exprtypc := exprtyp.Clone else exprtypc := nil;
+          if Assigned(exprdef) then exprdefc := exprdef.Clone else exprdefc := nil;
+          an.Params.Add(TTopazFuncParamDecl.Create(names[i], exprtypc, exprdefc, isref, isconst));
+        end;
+
+        if Assigned(exprdef) then exprdef.Free;
+        if Assigned(exprtyp) then exprtyp.Free;
       except
         on Exception do begin
-          exprtyp.Free;
+          if Assigned(exprdef) then exprdef.Free;
+          if Assigned(exprtyp) then exprtyp.Free;
           raise;
         end;
       end;
     end;
+    Expect(stkRoundRight);
 
-    try
-      for i := Low(names) to High(names) do begin
-        if Assigned(exprtyp) then exprtypc := exprtyp.Clone else exprtypc := nil;
-        if Assigned(exprdef) then exprdefc := exprdef.Clone else exprdefc := nil;
-        an.Params.Add(TTopazFuncParamDecl.Create(names[i], exprtypc, exprdefc, isref, isconst));
-      end;
-
-      if Assigned(exprdef) then exprdef.Free;
-      if Assigned(exprtyp) then exprtyp.Free;
-    except
-      on Exception do begin
-        if Assigned(exprdef) then exprdef.Free;
-        if Assigned(exprtyp) then exprtyp.Free;
-        raise;
-      end;
+    if ft in [fdtFunction, fdtOperator] then begin
+      Expect(stkColon);
+      an.Returns := ElmtExpression(false);
     end;
-  end;
-  Expect(stkRoundRight);
 
-  if ft in [fdtFunction, fdtOperator] then begin
-    Expect(stkColon);
-    an.Returns := ElmtExpression(false);
-  end;
+    islambda := false;
+    if not Check(stkArrow) then begin
+      gendirs := (ft = fdtGeneric) and Check(stkRoundLeft);
+      if not gendirs then Expect(stkSemicolon);
 
-  islambda := false;
-  if not Check(stkArrow) then begin
-    gendirs := (ft = fdtGeneric) and Check(stkRoundLeft);
-    if not gendirs then Expect(stkSemicolon);
+      while Match(TopazSourceTokenAnyFuncDirectives) do begin
+        case FPrevious.Kind of
+          stkPrivate: an.IsLocal := true;
+          stkStatic: an.IsPublic := true;
+          stkVarArgs: an.IsVarArgs := true;
+          stkAsync: an.IsAsync := true;
+          stkAbstract: an.IsAbstract := true;
+          stkDeprecated..stkMessage: begin
+            case FPrevious.Kind of
+              stkDeprecated: dirhint := hdDeprecated;
+              stkExperimental: dirhint := hdExperimental;
+              stkUnimplemented: dirhint := hdUnimplemented;
+              stkPlatform: dirhint := hdPlatform;
+              stkMessage: dirhint := hdMessage;
+            end;
 
-    while Match(TopazSourceTokenAnyFuncDirectives) do begin
-      case FPrevious.Kind of
-        stkPrivate: an.IsLocal := true;
-        stkStatic: an.IsPublic := true;
-        stkVarArgs: an.IsVarArgs := true;
-        stkAsync: an.IsAsync := true;
-        stkAbstract: an.IsAbstract := true;
-        stkDeprecated..stkMessage: begin
-          case FPrevious.Kind of
-            stkDeprecated: dirhint := hdDeprecated;
-            stkExperimental: dirhint := hdExperimental;
-            stkUnimplemented: dirhint := hdUnimplemented;
-            stkPlatform: dirhint := hdPlatform;
-            stkMessage: dirhint := hdMessage;
-          end;
-
-          an.HintDirectivesKinds += [dirhint];
-          if Check(stkString) then begin
-            Next;
-            an.HintDirectives[dirhint] := FPrevious.Term;
+            an.HintDirectivesKinds += [dirhint];
+            if Check(stkString) then begin
+              Next;
+              an.HintDirectives[dirhint] := FPrevious.Term;
+            end;
           end;
         end;
+
+        if gendirs and Check(stkRoundRight) then break
+        else Expect(stkSemicolon);
       end;
 
-      if gendirs and Check(stkRoundRight) then break
-      else Expect(stkSemicolon);
-    end;
-
-    if gendirs then Expect(stkRoundRight);
-  end else begin
-    islambda := true;
-    Expect(stkArrow);
-  end;
-
-  if islambda and Check(stkExternal) then begin
-    Expect(stkExternal);
-
-    if not Check(stkIn) or not AWithName then
-      an.ExternalName := ElmtExpression(false);
-
-    Expect(stkIn);
-    an.ExternalDLL := ElmtExpression(false);
-  end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric]) then begin
-    if (ft = fdtGeneric) and Check(stkBegin) then begin
-      Expect(stkBegin);
-      an.Body := StmtBlock;
+      if gendirs then Expect(stkRoundRight);
     end else begin
-      an.Body := TTopazStatements.Create;
-      if ft = fdtFunction then begin
-        exprdefc := ElmtExpression();
-        an.Body.Add(TTopazExpressionStatement.Create(exprdefc));
-      end else begin
-        st := StmtDeclaration(false);
-        an.Body.Add(st);
-      end;
+      islambda := true;
+      Expect(stkArrow);
     end;
-  end else begin
-    Expect(stkBegin);
-    an.Body := StmtBlock;
+
+    if islambda and Check(stkExternal) then begin
+      Expect(stkExternal);
+
+      if not Check(stkIn) or not AWithName then
+        an.ExternalName := ElmtExpression(false);
+
+      Expect(stkIn);
+      an.ExternalDLL := ElmtExpression(false);
+    end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric]) then begin
+      if (ft = fdtGeneric) and Check(stkBegin) then begin
+        Expect(stkBegin);
+        an.Body := StmtBlock();
+      end else begin
+        an.Body := TTopazStatements.Create;
+        if ft = fdtFunction then begin
+          exprdefc := ElmtExpression();
+          an.Body.Add(TTopazExpressionStatement.Create(exprdefc));
+        end else begin
+          st := StmtDeclaration(false);
+          an.Body.Add(st);
+        end;
+      end;
+    end else begin
+      Expect(stkBegin);
+      an.Body := StmtBlock();
+    end;
+  except
+    on Exception do begin
+      FreeAndNil(Result);
+      raise;
+    end;
   end;
 end;
 
@@ -9251,10 +9261,8 @@ begin
     if Assigned(cb) then begin // spr. abstract i równość tutaj !!!!
       cb.Add(fn);
     end else begin
-      cb := TTopazCallables.Create;
-      cb.Add(fn);
       el := TTopazObjectElement.Create(oeFunctions);
-      el.FCallables := cb;
+      el.AsFunctions.Add(fn);
       AsyncContext(AThread).FElements.Insert(TopazUpperCase(fs.Name.Term), el);
     end;
   except
@@ -9761,8 +9769,6 @@ begin
           for j := FHintsQueue.Count-1 downto 0 do
             with FHintsQueue.Pop do
               ReportHintDirective(Key, Value.Key, Value.Value);
-
-          if stmts[i] is TTopazFuncDeclStatement then stmts[i] := nil;
         end;
       finally
         stmts.Free;

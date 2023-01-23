@@ -694,7 +694,7 @@ begin
 
   FReturns := nil;
   FParams := TTopazFuncParamDeclList.Create();
-  FBody := TTopazStatements.Create;
+  FBody := nil;
   FDirectives := TTopazSourceTokenList.Create();
   FGenericSpecs := TTopazSourceTokenList.Create();
   FTyp := ATyp;
@@ -735,11 +735,15 @@ begin
   CloneBasics(Result);
 
   if Assigned(FReturns) then res.FReturns := FReturns.Clone;
-  if not FParams.Empty then begin
-    res.FParams.Free;
+  if Assigned(FParams) and not FParams.Empty then begin
+    if Assigned(res.FParams) then res.FParams.Free;
     res.FParams := FParams.Clone;
   end;
-  res.FBody := SafeClone(FBody); // WYCIEK!!!!
+  if Assigned(FBody) and not FBody.Empty then begin
+    if Assigned(res.FBody) then res.FBody.Free;
+    res.FBody := SafeClone(FBody);
+  end;
+
   res.FDirectives.Assign(FDirectives);
   res.FGenericSpecs.Assign(FGenericSpecs);
   res.FTyp := FTyp;
