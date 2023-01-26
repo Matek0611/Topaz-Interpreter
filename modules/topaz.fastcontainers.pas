@@ -211,6 +211,7 @@ type
     class procedure PushBack(var AArray: THelperArray; const AElement: T); static;
     class procedure PopBack(var AArray: THelperArray); static;
     class function Convert(AArray: array of T; APopCount: SizeInt; APushElements: array of T): THelperArray; static;
+    class procedure FinalizeElements(var AArray: THelperArray); static;
   end;
 
   TTopazBooleanArrayHelper = specialize TTopazArrayHelper<Boolean>;
@@ -1138,6 +1139,16 @@ begin
 
   for i := 0 to Length(APushElements)-1 do
     PushBack(Result, APushElements[i]);
+end;
+
+class procedure TTopazArrayHelper.FinalizeElements(var AArray: THelperArray);
+var
+  i: SizeInt;
+begin
+  for i := Low(AArray) to High(AArray) do
+    FreeAndNil(AArray[i]);
+
+  SetLength(AArray, 0);
 end;
 
 { TTopazArrayWrapper }

@@ -5900,18 +5900,22 @@ function TTopazCallable.IsCompatibile(const AParams: TTopazTypeDefinitionArray;
 var
   prefs: TBooleanArray;
   pdefs: TTopazTypeDefinitionArray;
+  vargc: boolean;
   i: SizeInt;
 begin
   prefs := ParamsRefs;
   pdefs := ParamsTypes(AInterpreter, AThread);
-  Result := (Length(AParams) >= Length(pdefs));
+  vargc := not (not self.IsVarArgs and ((Length(AParams) < RequiredParamsCount) or (Length(AParams) > ParamsCount)));
+  Result := (Length(AParams) >= Length(pdefs)) or vargc;
 
   for i := 0 to Length(AParams)-1 do begin
     if not Result then break;
 
     if i >= Length(pdefs) then begin
-      if not self.IsVarArgs then exit(false)
-      else Result := true;
+      if not vargc then begin
+        Result := false;
+        break;
+      end else Result := true;
     end else
       Result := (AParams[i].IsCompatibile(pdefs[i]) or pdefs[i].IsCompatibile(AParams[i])) and RefCompatibile(prefs[i], ARefs[i]);
   end;
@@ -5923,18 +5927,22 @@ function TTopazCallable.IsStrictCompatibile(
 var
   prefs: TBooleanArray;
   pdefs: TTopazTypeDefinitionArray;
+  vargc: boolean;
   i: SizeInt;
 begin
   prefs := ParamsRefs;
   pdefs := ParamsTypes(AInterpreter, AThread);
-  Result := (Length(AParams) >= Length(pdefs));
+  vargc := not (not self.IsVarArgs and ((Length(AParams) < RequiredParamsCount) or (Length(AParams) > ParamsCount)));
+  Result := (Length(AParams) >= Length(pdefs)) or vargc;
 
   for i := 0 to Length(AParams)-1 do begin
     if not Result then break;
 
     if i >= Length(pdefs) then begin
-      if not self.IsVarArgs then exit(false)
-      else Result := true;
+      if not vargc then begin
+        Result := false;
+        break;
+      end else Result := true;
     end else
       Result := (AParams[i].IsStrictCompatibile(pdefs[i]) or pdefs[i].IsStrictCompatibile(AParams[i])) and RefCompatibile(prefs[i], ARefs[i]);
   end;
@@ -6568,7 +6576,7 @@ end;
 
 destructor TTopazContext.Destroy;
 begin
-  FElements.Free;
+  FElements.Free; // tu się wykrzacza !!!
   FCollector.Free;
 
   inherited Destroy;
@@ -6726,7 +6734,7 @@ begin
   FOwner := AOwner;
   FDeclaration := ADecl;
   FContext := TTopazContext.Create(AContext);
-  FGenerics := TTopazTypeDefinitions.Create; // powinno być objects!
+  FGenerics := TTopazTypeDefinitions.Create; // powinno być objects! ... nwm czemu wsm tak napisałem
 end;
 
 destructor TTopazFunction.Destroy;
@@ -6779,8 +6787,27 @@ begin
 end;
 
 function TTopazFunction.ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+var
+  fs: TTopazFuncDeclStatement;
+  i: SizeInt;
+  obj: TTopazObject;
 begin
   SetLength(Result, 0);
+
+  if Assigned(FDeclaration) then begin
+    fs := TTopazFuncDeclStatement(FDeclaration);
+    SetLength(Result, fs.Params.Count);
+
+    for i := 0 to fs.Params.Count-1 do begin
+      obj := AInterpreter.Execute(fs.Params[i].Typ, AThread);
+      FContext.Collector.CollectObject(obj);
+
+      if not obj.IsType then
+        raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
+
+      Result[i] := obj.Data.FType;
+    end;
+  end;
 end;
 
 function TTopazFunction.ParamsRefs: TBooleanArray;
@@ -6809,7 +6836,8 @@ begin
   if Assigned(FDeclaration) then begin
     fs := TTopazFuncDeclStatement(FDeclaration);
 
-    obj := AInterpreter.Execute(fs.Returns); // collected here
+    obj := AInterpreter.Execute(fs.Returns, AThread);
+
     if not obj.IsType then
       raise ETopazRuntimeError.Create(fs.Returns.StartPos, fs.Returns.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
 
@@ -6900,10 +6928,17 @@ var
   byref_names: array of UnicodeString;
   cs: TCriticalSection;
   ctx: TTopazContext = nil;
+  svar: TTopazObjectElement;
 begin
   Result := nil;
   fs := FDeclaration as TTopazFuncDeclStatement;
+
+  if FContext.FElements.FindOnly('SELF', svar) then
+    FContext.FElements['SELF'] := nil;
   FContext.Elements.Clear;
+  if Assigned(svar) then
+    FContext.FElements['SELF'] := svar;
+
   reqpc := RequiredParamsCount;
   SetLength(byref_vars, 0);
   SetLength(byref_names, 0);
@@ -6911,7 +6946,7 @@ begin
   if IsAbstract then
     raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED);
 
-  if Length(AParams) < reqpc then
+  if not IsVarArgs and ((Length(AParams) < reqpc) or (Length(AParams) > ParamsCount)) then
     raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
 
   SetLength(fargs, fs.Params.Count);
@@ -6920,6 +6955,7 @@ begin
       raise ETopazRuntimeError.Create(fs.Params[i].Name.StartPos, fs.Params[i].Name.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF, [i]), TOPAZ_RUNTIME_INVALID_PARAM_BYREF);
 
     obj := AInterpreter.Execute(fs.Params[i].Typ, AThread);
+    FContext.Collector.CollectObject(obj);
     if not obj.IsType then
       raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
 
@@ -6930,7 +6966,7 @@ begin
       SetLength(byref_vars, Length(byref_vars)+1);
       byref_vars[High(byref_vars)] := TTopazVariable(AParams[i].VarPtr);
       SetLength(byref_names, Length(byref_vars));
-      byref_names[High(byref_names)] := TopazUpperCase(fs.Params[i].Name);
+      byref_names[High(byref_names)] := TopazUpperCase(fs.Params[i].Name.Term);
     end;
 
     if (i < reqpc) or (i < Length(AParams)) then begin
@@ -6946,9 +6982,13 @@ begin
       else
         fargs[i].SetTypeDefinition(obj.Data.FType, false);
     end else begin
-      fargs[i] := obj.Data.FType.GetDefaultValue;
-      if not IsExternal then fargs[i].IncRef;
-      FContext.Collector.CollectObject(fargs[i]);
+      if Assigned(fs.Params[i].DefValue) then
+        fargs[i] := AInterpreter.Execute(fs.Params[i].DefValue, AThread)
+      else
+        fargs[i] := obj.Data.FType.GetDefaultValue;
+
+      if IsExternal then
+        FContext.Collector.CollectObject(fargs[i]);
 
       if obj.FCustomDef then
         fargs[i].SetTypeDefinition(obj.Data.FType.Clone, true)
@@ -6957,13 +6997,13 @@ begin
     end;
 
     if not IsExternal then begin
-      var_name := TopazUpperCase(fs.Params[i].Name);
+      var_name := TopazUpperCase(fs.Params[i].Name.Term);
       FContext.FElements[var_name] := TTopazVariable.Create(var_name, fargs[i], fs.Params[i].IsConst);
       TTopazVariable(FContext.FElements[var_name]).Value.IncSetRef;
     end;
   end;
 
-  if not IsProcedure then begin
+  if not IsProcedure and not IsExternal then begin
     typ := ReturnType(AInterpreter, AThread);
 
     if IsExternal and not typ.IsCompatibileForExternal then
@@ -7011,9 +7051,10 @@ begin
         if Assigned(Result) then Result.Free;
         Result := AInterpreter.CreateObject(obj);
       end else if not IsProcedure then begin
-        Result := TTopazVariable(FContext.FElements['RESULT']).Value;
-        Result.IncRef;
-        Result.AdjustValue(Result.FTypeDef);
+        //Result := TTopazVariable(FContext.FElements['RESULT']).Value;
+        //Result.IncRef;
+        //Result.AdjustValue(Result.FTypeDef);
+        Result := AInterpreter.CreateObject(typ.GetDefaultValue);
       end else Result := AInterpreter.CreateObject(TTopazObject.Create(Pointer(nil)));
     finally
       FreeLibrary(libh);
@@ -7022,6 +7063,7 @@ begin
     ctx := AInterpreter.AsyncContext(AThread);
     AInterpreter.SetActiveAsyncContext(FContext, AThread, false);
     try
+      if Assigned(fs.Base) and Assigned(fs.Body) then
       for i := 0 to fs.Body.Count-1 do begin
         AInterpreter.Execute(fs.Body[i], AThread);
         if Assigned(AInterpreter.AsyncFuncExit(AThread)) then break;
@@ -7036,9 +7078,11 @@ begin
     end else if not IsProcedure then begin
       Result := TTopazVariable(FContext.FElements['RESULT']).Value;
       Result.IncRef;
+      FContext.FElements.Remove('RESULT');
     end else Result := AInterpreter.CreateObject(TTopazObject.Create(Pointer(nil)));
 
     Result.AdjustValue(Result.FTypeDef);
+    FContext.Collector.UncollectObject(Result);
   end;
 
   for i := Low(byref_vars) to High(byref_vars) do begin
@@ -9516,8 +9560,8 @@ begin
   if not Assigned(func) then
     raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL);
 
-  if not func.IsVarArgs and (Length(args) <> func.RequiredParamsCount) then
-    raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
+  //if not func.IsVarArgs and (Length(args) <> func.ParamsCount) then
+  //  raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
 
   if func.IsAsync then begin
 
