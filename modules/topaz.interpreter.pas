@@ -5903,21 +5903,25 @@ var
   vargc: boolean;
   i: SizeInt;
 begin
-  prefs := ParamsRefs;
-  pdefs := ParamsTypes(AInterpreter, AThread);
-  vargc := not (not self.IsVarArgs and ((Length(AParams) < RequiredParamsCount) or (Length(AParams) > ParamsCount)));
-  Result := (Length(AParams) >= Length(pdefs)) or vargc;
+  try
+    prefs := ParamsRefs;
+    pdefs := ParamsTypes(AInterpreter, AThread);
+    vargc := not (not self.IsVarArgs and ((Length(AParams) < RequiredParamsCount) or (Length(AParams) > ParamsCount)));
+    Result := (Length(AParams) >= Length(pdefs)) or vargc;
 
-  for i := 0 to Length(AParams)-1 do begin
-    if not Result then break;
+    for i := 0 to Length(AParams)-1 do begin
+      if not Result then break;
 
-    if i >= Length(pdefs) then begin
-      if not vargc then begin
-        Result := false;
-        break;
-      end else Result := true;
-    end else
-      Result := (AParams[i].IsCompatibile(pdefs[i]) or pdefs[i].IsCompatibile(AParams[i])) and RefCompatibile(prefs[i], ARefs[i]);
+      if i >= Length(pdefs) then begin
+        if not vargc then begin
+          Result := false;
+          break;
+        end else Result := true;
+      end else
+        Result := (AParams[i].IsCompatibile(pdefs[i]) or pdefs[i].IsCompatibile(AParams[i])) and RefCompatibile(prefs[i], ARefs[i]);
+    end;
+  except
+    on Exception do Result := false;
   end;
 end;
 
@@ -5930,21 +5934,25 @@ var
   vargc: boolean;
   i: SizeInt;
 begin
-  prefs := ParamsRefs;
-  pdefs := ParamsTypes(AInterpreter, AThread);
-  vargc := not (not self.IsVarArgs and ((Length(AParams) < RequiredParamsCount) or (Length(AParams) > ParamsCount)));
-  Result := (Length(AParams) >= Length(pdefs)) or vargc;
+  try
+    prefs := ParamsRefs;
+    pdefs := ParamsTypes(AInterpreter, AThread);
+    vargc := not (not self.IsVarArgs and ((Length(AParams) < RequiredParamsCount) or (Length(AParams) > ParamsCount)));
+    Result := (Length(AParams) >= Length(pdefs)) or vargc;
 
-  for i := 0 to Length(AParams)-1 do begin
-    if not Result then break;
+    for i := 0 to Length(AParams)-1 do begin
+      if not Result then break;
 
-    if i >= Length(pdefs) then begin
-      if not vargc then begin
-        Result := false;
-        break;
-      end else Result := true;
-    end else
-      Result := (AParams[i].IsStrictCompatibile(pdefs[i]) or pdefs[i].IsStrictCompatibile(AParams[i])) and RefCompatibile(prefs[i], ARefs[i]);
+      if i >= Length(pdefs) then begin
+        if not vargc then begin
+          Result := false;
+          break;
+        end else Result := true;
+      end else
+        Result := (AParams[i].IsStrictCompatibile(pdefs[i]) or pdefs[i].IsStrictCompatibile(AParams[i])) and RefCompatibile(prefs[i], ARefs[i]);
+    end;
+  except
+    on Exception do Result := false;
   end;
 end;
 
@@ -5958,11 +5966,18 @@ var
 begin
   Result := nil;
 
-  for i := Count-1 downto 0 do begin
-    if Item[i].IsStrictCompatibile(AParams, ARefs, AInterpreter, AThread) then
-      exit(Item[i])
-    else if Item[i].IsCompatibile(AParams, ARefs, AInterpreter, AThread) then
-      Result := Item[i];
+  try
+    for i := Count-1 downto 0 do begin
+      if Item[i].IsStrictCompatibile(AParams, ARefs, AInterpreter, AThread) then
+        exit(Item[i])
+      else if Item[i].IsCompatibile(AParams, ARefs, AInterpreter, AThread) then
+        Result := Item[i];
+    end;
+  except
+    on Exception do begin
+      Result := nil;
+      raise;
+    end;
   end;
 end;
 
@@ -6576,7 +6591,7 @@ end;
 
 destructor TTopazContext.Destroy;
 begin
-  FElements.Free; // tu się wykrzacza !!!
+  FElements.Free;
   FCollector.Free;
 
   inherited Destroy;
@@ -6802,8 +6817,12 @@ begin
       obj := AInterpreter.Execute(fs.Params[i].Typ, AThread);
       FContext.Collector.CollectObject(obj);
 
-      if not obj.IsType then
-        raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
+      if not obj.IsType then begin
+        if Assigned(fs.Params[i].Typ) then
+          raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE)
+        else
+          raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
+      end;
 
       Result[i] := obj.Data.FType;
     end;
@@ -6838,8 +6857,12 @@ begin
 
     obj := AInterpreter.Execute(fs.Returns, AThread);
 
-    if not obj.IsType then
-      raise ETopazRuntimeError.Create(fs.Returns.StartPos, fs.Returns.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
+    if not obj.IsType then begin
+      if Assigned(fs.Returns) then
+        raise ETopazRuntimeError.Create(fs.Returns.StartPos, fs.Returns.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE)
+      else
+        raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
+    end;
 
     Result := obj.Data.FType;
   end;
@@ -6972,7 +6995,7 @@ begin
     if (i < reqpc) or (i < Length(AParams)) then begin
       if not (fs.Params[i].ByRef and (AParams[i].DataType in [okInstance, okCallable, okPointer])) then begin
         fargs[i] := AParams[i].Clone;
-        if not IsExternal then fargs[i].IncRef;
+        fargs[i].IncRef;
         FContext.Collector.CollectObject(fargs[i]);
       end else
         fargs[i] := AParams[i];
@@ -6982,13 +7005,14 @@ begin
       else
         fargs[i].SetTypeDefinition(obj.Data.FType, false);
     end else begin
-      if Assigned(fs.Params[i].DefValue) then
-        fargs[i] := AInterpreter.Execute(fs.Params[i].DefValue, AThread)
-      else
+      if Assigned(fs.Params[i].DefValue) then begin
+        fargs[i] := AInterpreter.Execute(fs.Params[i].DefValue, AThread);
+        fargs[i].IncRef; // ważne!
+      end else begin
         fargs[i] := obj.Data.FType.GetDefaultValue;
-
-      if IsExternal then
+        fargs[i].IncRef;
         FContext.Collector.CollectObject(fargs[i]);
+      end;
 
       if obj.FCustomDef then
         fargs[i].SetTypeDefinition(obj.Data.FType.Clone, true)

@@ -352,7 +352,7 @@ var
   ft, fv: TTopazExpression;
 begin
   if Assigned(FTyp) then ft := FTyp.Clone else ft := nil;
-  if Assigned(FDefValue) then fv := FDefValue.Clone else ft := nil;
+  if Assigned(FDefValue) then fv := FDefValue.Clone else fv := nil;
 
   Result := TTopazFuncParamDecl.Create(FName, ft, fv, FByRef, FIsConst);
 end;
