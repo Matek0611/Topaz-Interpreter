@@ -66,6 +66,7 @@ const
   TOPAZ_RUNTIME_ASM_HALT = TOPAZ_RUNTIME_GENERAL + 25;
   TOPAZ_RUNTIME_ASM_INVALID_FILE = TOPAZ_RUNTIME_GENERAL + 26;
   TOPAZ_RUNTIME_ASM_INVALID_INSTRUCTION_ID = TOPAZ_RUNTIME_GENERAL + 27;
+  TOPAZ_RUNTIME_INVALID_PARAM_BYREF_TYPE = TOPAZ_RUNTIME_GENERAL + 28;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -117,6 +118,7 @@ var
   TOPAZ_RS_RUNTIME_ASM_HALT,
   TOPAZ_RS_RUNTIME_ASM_INVALID_FILE,
   TOPAZ_RS_RUNTIME_ASM_INVALID_INSTRUCTION_ID,
+  TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -185,6 +187,7 @@ begin
   TOPAZ_RS_RUNTIME_ASM_HALT := 'Execution of the TopazAssembly instruction has stopped.';
   TOPAZ_RS_RUNTIME_ASM_INVALID_FILE := 'Invalid TopazAssembly file.';
   TOPAZ_RS_RUNTIME_ASM_INVALID_INSTRUCTION_ID := 'An error occurred while TopazAssembly instruction #%d.';
+  TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE := 'For a variable parameter, the argument must be of exactly the same type.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -249,6 +252,7 @@ begin
   TOPAZ_RS_RUNTIME_ASM_HALT := 'Wykonywanie instrukcji TopazAssembly zostało zatrzymane.';
   TOPAZ_RS_RUNTIME_ASM_INVALID_FILE := 'Niepoprawny plik TopazAssembly.';
   TOPAZ_RS_RUNTIME_ASM_INVALID_INSTRUCTION_ID := 'Wystąpił błąd podczas wykonywania instrukcji TopazAssembly nr %d.';
+  TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE := 'W przypadku parametru referencyjnego argument musi mieć dokładnie ten sam typ.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';
