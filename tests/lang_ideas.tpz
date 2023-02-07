@@ -16,6 +16,9 @@ const a: string = 'test'; deprecated 'Stare';
 var a: array = [32, 53, true];
 var a: array of integer;
 
+var tab: array of double := [7, 3, 2, 7, 8];
+tab := tab.unique().filter(function(a: double): boolean => (a mod 2 = 0));
+
 a[4, 5] // a[4][5]
 
 //Topaz_Core_OS
@@ -64,7 +67,7 @@ public
 
   var fa: auto;
 
-  class operator +(b: auto): auto;
+  operator +(b: auto): auto;
   begin
     result := self.fa + b.fa; //exit(9);
   end;

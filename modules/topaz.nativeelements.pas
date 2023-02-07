@@ -264,7 +264,7 @@ type
     constructor Create(const AName: TTopazSourceString; const
       AAncestor: TTopazClass; const ANative: Boolean = false);
 
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
+    procedure InitFields(AInstance: TTopazClassInstance); override;
   end;
 
   { TTopazClassTTypeInfoRec }
@@ -288,7 +288,7 @@ type
   public
     constructor Create(const ARec: TTopazClassTTypeInfoRec);
 
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
+    procedure InitFields(AInstance: TTopazClassInstance); override;
   end;
 
   { TTopazClassAuto }
@@ -298,7 +298,7 @@ type
     constructor Create;
     destructor Destroy; override;
 
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
+    procedure InitFields(AInstance: TTopazClassInstance); override;
   end;
 
   { TTopazClassException }
@@ -307,7 +307,7 @@ type
   public
     constructor Create;
 
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
+    procedure InitFields(AInstance: TTopazClassInstance); override;
   end;
 
   { TTopazClassSystem }
@@ -316,7 +316,7 @@ type
   public
     constructor Create;
 
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
+    procedure InitFields(AInstance: TTopazClassInstance); override;
   end;
 
   { TTopazClassTCustomAttribute }
@@ -325,7 +325,7 @@ type
   public
     constructor Create;
 
-    procedure InitFields(var AInstance: TTopazClassInstance); override;
+    procedure InitFields(AInstance: TTopazClassInstance); override;
   end;
 
 implementation
@@ -1046,7 +1046,7 @@ begin
   inherited Create(AName, AAncestor, ANative);
 end;
 
-procedure TTopazClassTObject.InitFields(var AInstance: TTopazClassInstance);
+procedure TTopazClassTObject.InitFields(AInstance: TTopazClassInstance);
 begin
   inherited InitFields(AInstance);
 end;
@@ -1073,7 +1073,7 @@ begin
   FPublicFuncs['DEFAULT'].Add(TTopazNativeFunction.Create('DEFAULT', @FuncDefault, []));
 end;
 
-procedure TTopazClassTTypeInfo.InitFields(var AInstance: TTopazClassInstance);
+procedure TTopazClassTTypeInfo.InitFields(AInstance: TTopazClassInstance);
 var
   i: TTopazInterpreter;
 begin
@@ -1105,9 +1105,11 @@ begin
   inherited Destroy;
 end;
 
-procedure TTopazClassAuto.InitFields(var AInstance: TTopazClassInstance);
+procedure TTopazClassAuto.InitFields(AInstance: TTopazClassInstance);
 begin
   inherited InitFields(AInstance);
+
+
 end;
 
 { TTopazClassException }
@@ -1119,7 +1121,7 @@ begin
 
 end;
 
-procedure TTopazClassException.InitFields(var AInstance: TTopazClassInstance);
+procedure TTopazClassException.InitFields(AInstance: TTopazClassInstance);
 begin
   inherited InitFields(AInstance);
 end;
@@ -1147,7 +1149,7 @@ begin
   PublicFuncs['FRAC'].Add(TTopazNativeFunctions.TFuncFrac.Create);
 end;
 
-procedure TTopazClassSystem.InitFields(var AInstance: TTopazClassInstance);
+procedure TTopazClassSystem.InitFields(AInstance: TTopazClassInstance);
 var
   i: TTopazInterpreter;
 
@@ -1220,8 +1222,7 @@ begin
 
 end;
 
-procedure TTopazClassTCustomAttribute.InitFields(
-  var AInstance: TTopazClassInstance);
+procedure TTopazClassTCustomAttribute.InitFields(AInstance: TTopazClassInstance);
 begin
   inherited InitFields(AInstance);
 end;

@@ -739,7 +739,7 @@ type
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
-    procedure InitFields(var AInstance: TTopazClassInstance); virtual;
+    procedure InitFields(AInstance: TTopazClassInstance); virtual;
 
     function FindProperty(const AName: TTopazSourceString): TTopazProperty;
     function FindConstructor(const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean;
@@ -6232,7 +6232,7 @@ begin
   raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL);
 end;
 
-procedure TTopazClass.InitFields(var AInstance: TTopazClassInstance);
+procedure TTopazClass.InitFields(AInstance: TTopazClassInstance);
 begin
   //
 end;
@@ -9560,7 +9560,9 @@ var
 begin
   SetLength(gens, 0);
   cobj := Execute(c.Callee, AThread);
-  AsyncContext(AThread).Collector.CollectObject(cobj);
+
+  if cobj.IsHolder then
+    AsyncContext(AThread).Collector.CollectObject(cobj);
 
   if IsNilConditional(cobj) then exit(cobj);
 
@@ -9735,8 +9737,11 @@ end;
 
 function TTopazInterpreter.VisitExprAnonymous(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
+var
+  an: TTopazAnonymousExpression absolute AExpr;
 begin
-
+  Result := CreateObject(TTopazObject.Create(TTopazFunction.Create(nil, TTopazFuncDeclStatement.Create(Default(TTopazSourceToken), an.Clone), AsyncContext(AThread)), true));
+  AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
 constructor TTopazInterpreter.Create;
