@@ -1184,6 +1184,7 @@ type
     function VisitExprTypeDeclRange(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprInlineIf(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprAnonymous(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
+    function VisitExprList(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
   public const
     TOPAZ_MAJOR = 1;
     TOPAZ_MINOR = 0;
@@ -3398,11 +3399,20 @@ end;
 function TTopazObject.IsNative: Boolean;
 begin
   case DataType of
-    okByte..okPWideChar: Result := true;
-    okInstance: Result := FData.FInstance.FClassType.IsNative;
-    okMetaClass: Result := FData.FMetaClass.IsNative;
-    okType: Result := IsBuiltInType(FData.FType.Name);
-    else if Assigned(FTypeDef) then Result := IsBuiltInType(FTypeDef.Name)
+    okByte..okPWideChar:
+      Result := true;
+    okInstance:
+      if Assigned(FData.FInstance) then
+        Result := FData.FInstance.FClassType.IsNative
+      else if Assigned(FTypeDef) then
+        Result := IsBuiltInType(FTypeDef.Name)
+      else Result := false;
+    okMetaClass:
+      Result := FData.FMetaClass.IsNative;
+    okType:
+      Result := IsBuiltInType(FData.FType.Name);
+    else if Assigned(FTypeDef) then
+      Result := IsBuiltInType(FTypeDef.Name)
       else Result := false;
   end;
 end;
@@ -3410,36 +3420,71 @@ end;
 function TTopazObject.GetInstanceSize: SizeInt;
 begin
   case FData.Kind of
-    okInstance: Result := FData.FInstance.InstanceSize;
-    okCallable: Result := FData.FCallable.InstanceSize;
-    okPointer: Result := (SizeOf(FData.FPointer) + SizeOf(FData.FPtrKind)) * SizeOf(FData.FPtrDepth);
-    okByte: Result := SizeOf(Byte);
-    okShortInt: Result := SizeOf(ShortInt);
-    okSmallInt: Result := SizeOf(SmallInt);
-    okWord: Result := SizeOf(Word);
-    okLongInt: Result := SizeOf(LongInt);
-    okLongWord: Result := SizeOf(LongWord);
-    okInt64: Result := SizeOf(Int64);
-    okQWord: Result := SizeOf(QWord);
-    okSingle: Result := SizeOf(Single);
-    okDouble: Result := SizeOf(Double);
-    okCurrency: Result := SizeOf(Currency);
-    okBoolean: Result := SizeOf(Boolean);
-    okChar: Result := SizeOf(Char);
-    okWideChar: Result := SizeOf(WideChar);
-    okAnsiString: Result := SizeOf(AnsiString);
-    okWideString: Result := SizeOf(WideString);
-    okRawByteString: Result := SizeOf(RawByteString);
-    okUnicodeString: Result := SizeOf(UnicodeString);
-    okPChar: Result := SizeOf(PChar);
-    okPWideChar: Result := SizeOf(PWideChar);
-    okEnum: Result := SizeOf(Int64);
-    okRange: Result := SizeOf(FData.FRange);
-    okArray: Result := SizeOf(FData.FArray);
-    okMetaClass: Result := FData.FMetaClass.InstanceSize;
-    okType: Result := FData.FType.InstanceSize;
+    okInstance:
+      if Assigned(FData.FInstance) then
+        Result := FData.FInstance.InstanceSize
+      else
+        Result := 0;
+    okCallable:
+      if Assigned(FData.FCallable) then
+        Result := FData.FCallable.InstanceSize
+      else
+        Result := 0;
+    okPointer:
+      Result := (SizeOf(FData.FPointer) + SizeOf(FData.FPtrKind)) * SizeOf(FData.FPtrDepth);
+    okByte:
+      Result := SizeOf(Byte);
+    okShortInt:
+      Result := SizeOf(ShortInt);
+    okSmallInt:
+      Result := SizeOf(SmallInt);
+    okWord:
+      Result := SizeOf(Word);
+    okLongInt:
+      Result := SizeOf(LongInt);
+    okLongWord:
+      Result := SizeOf(LongWord);
+    okInt64:
+      Result := SizeOf(Int64);
+    okQWord:
+      Result := SizeOf(QWord);
+    okSingle:
+      Result := SizeOf(Single);
+    okDouble:
+      Result := SizeOf(Double);
+    okCurrency:
+      Result := SizeOf(Currency);
+    okBoolean:
+      Result := SizeOf(Boolean);
+    okChar:
+      Result := SizeOf(Char);
+    okWideChar:
+      Result := SizeOf(WideChar);
+    okAnsiString:
+      Result := SizeOf(AnsiString);
+    okWideString:
+      Result := SizeOf(WideString);
+    okRawByteString:
+      Result := SizeOf(RawByteString);
+    okUnicodeString:
+      Result := SizeOf(UnicodeString);
+    okPChar:
+      Result := SizeOf(PChar);
+    okPWideChar:
+      Result := SizeOf(PWideChar);
+    okEnum:
+      Result := SizeOf(Int64);
+    okRange:
+      Result := SizeOf(FData.FRange);
+    okArray:
+      Result := SizeOf(FData.FArray);
+    okMetaClass:
+      Result := FData.FMetaClass.InstanceSize;
+    okType:
+      Result := FData.FType.InstanceSize;
     okNone:
-      if Assigned(FData.FHolder) then Result := FData.FHolder.InstanceSize
+      if Assigned(FData.FHolder) then
+        Result := FData.FHolder.InstanceSize
       else Result := 0;
     else Result := 0;
   end;
@@ -5256,6 +5301,10 @@ begin
         okSingle: Result := IObj(TTopazObject.Create(Single(0)));
         okDouble: Result := IObj(TTopazObject.Create(Double(0)));
         okCurrency: Result := IObj(TTopazObject.Create(Currency(0)));
+        else begin
+          Result := IObj(TTopazObject.Create);
+          Result.SetTypeDefinition(td, td.FTemporary);
+        end;
       end;
   end;
 end;
@@ -8327,8 +8376,10 @@ end;
 function TTopazParser.ElmtAttributes: TTopazExpression;
 var
   p: array of TTopazExpression;
+  spos: TTopazSourceToken;
 begin
   Expect(stkSquareLeft);
+  spos := FPrevious;
   SetLength(p, 0);
 
   repeat
@@ -8340,6 +8391,7 @@ begin
 
   Result := TTopazPackExpression.Create;
   TTopazPackExpression(Result).Elements.SetArray(p);
+  Result := TTopazListExpression.Create(spos, FPrevious, Result);
 end;
 
 function TTopazParser.ElmtSpecialize: TTopazExpression;
@@ -9181,9 +9233,18 @@ begin
 
       if not Assigned(val) then begin
         val := CreateObject(typ.GetDefaultValue);
-        AsyncContext(AThread).Collector.CollectObject(val);
-      end else if not typ.IsCompatibile(val.TypeDefinition) then
-        raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      end else if not typ.IsCompatibile(val.TypeDefinition) and not ((typ.Kind = dkBasic) and (typ.FPartBasic = okCallable) and val.IsNil) then begin
+        try
+          val := val.OpCast(typ);
+          if not typ.IsCompatibile(val.TypeDefinition) then begin
+            if Assigned(val) then val.Free;
+            raise Exception.Create('');
+          end;
+        except
+          raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);                   ;
+        end;
+      end;
+      AsyncContext(AThread).Collector.CollectObject(val);
 
       // przejęcie typu
       AsyncContext(AThread).Collector.UncollectObject(typobj);
@@ -9642,11 +9703,11 @@ begin
     if IsNilConditional(obj) then exit(obj);
 
     if obj <> v.Value then begin
-      if not v.Value.TypeDefinition.IsCompatibile(obj.TypeDefinition) then begin
+      if not v.Value.TypeDefinition.IsCompatibile(obj.TypeDefinition) and not (v.Value.IsCallable and obj.IsNil) then begin
         try
           obj := obj.OpCast(v.Value.TypeDefinition);
           if not v.Value.TypeDefinition.IsCompatibile(obj.TypeDefinition) then begin
-            obj.Free;
+            if Assigned(obj) then obj.Free;
             raise Exception.Create('');
           end;
           ctx.Collector.CollectObject(obj);
@@ -9742,6 +9803,35 @@ var
 begin
   Result := CreateObject(TTopazObject.Create(TTopazFunction.Create(nil, TTopazFuncDeclStatement.Create(Default(TTopazSourceToken), an.Clone), AsyncContext(AThread)), true));
   AsyncContext(AThread).Collector.CollectObject(Result);
+end;
+
+function TTopazInterpreter.VisitExprList(AExpr: TTopazExpression;
+  const AThread: TThread): TTopazObject;
+var
+  list: TTopazListExpression absolute AExpr;
+  plist: TTopazPackExpression;
+  tab: TTopazNativeArray;
+  i: SizeInt;
+  obj: TTopazObject;
+begin
+  plist := list.Elements as TTopazPackExpression;
+  Result := nil;
+
+  tab.Init(TTopazTypeDefinitions.Defaults['AUTO']);
+
+  if not plist.Elements.Empty then begin
+    for i := 0 to plist.Elements.Count-1 do begin
+      obj := Execute(plist.Elements[i], AThread);
+      tab.Add(obj, true);
+      //AsyncContext(AThread).Collector.CollectObject(obj);
+    end;
+
+    tab.DataKind := tab[0].TypeDefinition; // ogarnąć customowe typy!!!
+  end;
+
+  Result := CreateObject(TTopazObject.Create(tab));
+  Result.FTypeDef := TTopazTypeDefinition.CreateArray('', tab.DataKind); //poprawić, bo wycieki...
+  Result.FCustomDef := true;
 end;
 
 constructor TTopazInterpreter.Create;
@@ -10117,6 +10207,7 @@ begin
     ekComplexAssignment: Result := VisitExprComplexAssignment(AExpr, AThread);
     ekInlineIf: Result := VisitExprInlineIf(AExpr, AThread);
     ekAnonymous: Result := VisitExprAnonymous(AExpr, AThread);
+    ekList: Result := VisitExprList(AExpr, AThread);
 
   end;
 end;

@@ -8,8 +8,8 @@
 
 program topaz;
 
-{$codepage utf8} // nie trzeba dzięki temu używać SetConsoleOutputCP
 {$mode objfpc}{$H+}
+{$codepage utf8}
 
 uses
   {$IFDEF UNIX}{$IFDEF UseCThreads}
@@ -180,12 +180,15 @@ end;
 
 var
   Application: TTopazApplication;
+  {$IFDEF WINDOWS} OldConsoleEncoding: TSystemCodePage; {$ENDIF}
 
 begin
 
   {$IFDEF WINDOWS}
-  // App Title
   SetConsoleTitle(PChar('Topaz ' + '%d.%d.%d'.Format([TTopazInterpreter.TOPAZ_MAJOR, TTopazInterpreter.TOPAZ_MINOR, TTopazInterpreter.TOPAZ_RELEASE])));
+
+  OldConsoleEncoding := GetConsoleOutputCP;
+  SetConsoleOutputCP(CP_UTF16);
   {$ENDIF}
 
   TranslateErrorsRes('PL');
@@ -197,6 +200,10 @@ begin
   finally
     Application.Free;
   end;
+
+  {$IFDEF WINDOWS}
+  SetConsoleOutputCP(OldConsoleEncoding);
+  {$ENDIF}
 
 end.
 
