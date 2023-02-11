@@ -20,7 +20,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="11">
+    <Files Count="12">
       <Item1>
         <Filename Value="..\Modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -65,6 +65,10 @@
         <Filename Value="..\modules\topaz.topazassembly.pas"/>
         <UnitName Value="Topaz.TopazAssembly"/>
       </Item11>
+      <Item12>
+        <Filename Value="..\modules\topaz.console.pas"/>
+        <UnitName Value="topaz.console"/>
+      </Item12>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

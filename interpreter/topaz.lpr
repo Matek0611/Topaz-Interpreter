@@ -19,7 +19,7 @@ uses
   Windows,
   {$ENDIF}
   Classes, SysUtils, CustApp, Math,
-  Topaz.SourceUtils, Topaz.Interpreter, Topaz.ErrorCodes;
+  Topaz.SourceUtils, Topaz.Interpreter, Topaz.ErrorCodes, Topaz.Console;
 
 {$R *.res}
 
@@ -97,7 +97,9 @@ begin
       Interpreter.CheckKeyboardInterrupt;
       if Interpreter.IsAsyncCalled then continue;
 
+      TTopazConsole.OutputTextColor := ccGreen;
       Write('>>> ');
+      TTopazConsole.ResetColors();
       ReadLn(UserInput);
 
       Interpreter.CheckKeyboardInterrupt;
@@ -110,7 +112,9 @@ begin
       Comment := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['{']), 1, 0);
 
       while ((UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [IfThen(ASMActive, '', ';'), 'end', 'end;', 'begin', 'asm', '{', '}'])) or (Comment > 0) do begin
+        TTopazConsole.OutputTextColor := ccDarkGreen;
         Write('... ');
+        TTopazConsole.ResetColors();
         for i := 0 to NestedCount-1 do
           Write('  ');
 
@@ -128,7 +132,7 @@ begin
           if ASMActive then ASMActive := false;
         end else if UnicodeEnds(LowerCase(UserInput), ['asm']) then begin
           if not ASMActive then Inc(NestedCount) else
-            raise ETopazException.Create(TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION);
+            raise ETopazException.Create(TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION{%H-});
           ASMActive := true;
         end else if UnicodeEnds(LowerCase(UserInput), ['begin']) then
           Inc(NestedCount);
@@ -164,18 +168,22 @@ var
   Buf: ShortString;
 begin
   if not (ExceptObject is Exception) then begin
+    TTopazConsole.ErrorTextColor := ccRed;
     SetLength(Buf, ExceptionErrorMessage(ExceptObject, ExceptAddr, @Buf[1], 255));
     WriteLn(StdErr, WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [ExceptObject.ClassName, Buf]));
+    TTopazConsole.ResetColors(tcsError);
   end else
     inherited HandleException(Sender);
 end;
 
 procedure TTopazApplication.ShowException(E: Exception);
 begin
+  TTopazConsole.ErrorTextColor := ccRed;
   if E is ETopazSourceError then
     WriteLn(StdErr, ETopazSourceError(E).ToString)
   else
     WriteLn(StdErr, WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [E.ClassName, E.Message]));
+  TTopazConsole.ResetColors(tcsError);
 end;
 
 var

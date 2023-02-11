@@ -291,16 +291,6 @@ type
     procedure InitFields(AInstance: TTopazClassInstance); override;
   end;
 
-  { TTopazClassAuto }
-
-  TTopazClassAuto = class(TTopazClassTObject)
-  public
-    constructor Create;
-    destructor Destroy; override;
-
-    procedure InitFields(AInstance: TTopazClassInstance); override;
-  end;
-
   { TTopazClassException }
 
   TTopazClassException = class(TTopazClassTObject)
@@ -1089,27 +1079,6 @@ begin
   AInstance.Fields['INSTANCESIZE'] := TTopazVariable.Create('INSTANCESIZE', i.CreateObject(TTopazObject.Create(Int64(FData.InstanceSize))), true);
   AInstance.Fields['ATTRIBUTES'] := TTopazVariable.Create('ATTRIBUTES', i.CreateObject(TTopazObject.Create(FData.Attributes), TTopazTypeDefinitions.Defaults['TATTRIBUTEARRAY']), true);
   AInstance.Fields['NAME'] := TTopazVariable.Create('NAME', i.CreateObject(TTopazObject.Create(UnicodeString(FData.Name))), true);
-end;
-
-{ TTopazClassAuto }
-
-constructor TTopazClassAuto.Create;
-begin
-  inherited Create('AUTO', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
-
-  IsSealed := true;
-end;
-
-destructor TTopazClassAuto.Destroy;
-begin
-  inherited Destroy;
-end;
-
-procedure TTopazClassAuto.InitFields(AInstance: TTopazClassInstance);
-begin
-  inherited InitFields(AInstance);
-
-
 end;
 
 { TTopazClassException }

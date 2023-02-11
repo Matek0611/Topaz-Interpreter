@@ -88,6 +88,7 @@ type
     function Size: SizeInt; inline;
     procedure Resize(const ASize: SizeInt; const AInterpreter: TTopazInterpreter = nil); // SetLength
     procedure AddRefs;
+    procedure DecRefs;
     function GetPtr: Pointer;
     function GetRawPtr: Pointer;
     function AsString: UnicodeString;
@@ -315,6 +316,7 @@ type
     function CreateTypeInfo: TTopazObject;
     function IsNative: Boolean;
     function GetInstanceSize: SizeInt;
+    //function GetHelperFunction(AName: TTopazSourceString): TTopazCallable;
 
     function Clone: TTopazObject; virtual;
     function IsConnected: Boolean; inline;
@@ -458,7 +460,7 @@ type
   TTopazVisibilityLevel = (vlPrivate, vlProtected, vlPublic);
 
   TTopazTypeDefinitionKind = (dkAlias, dkClass, dkPointer, dkBasic, dkArray,
-    dkEnum, dkRange, dkMetaClass);
+    dkEnum, dkRange, dkMetaClass, dkAuto);
 
   { TTopazTypeDefinition }
 
@@ -492,6 +494,7 @@ type
       const ATemp: Boolean = false);
     constructor CreateEnum(const AName: TTopazSourceString; const AEnum: TTopazNativeEnum;
       const ATemp: Boolean = false);
+    constructor CreateAuto;
     destructor Destroy; override;
 
     function IsCompatibile(const ATypeDef: TTopazTypeDefinition): Boolean;
@@ -565,7 +568,7 @@ type
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
-      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject;
   end;
 
@@ -610,7 +613,7 @@ type
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; virtual;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract;
-    function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread; const AParams: array of TTopazObject;
+    function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread; AParams: array of TTopazObject;
       const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual; abstract;
 
     property Kind: TTopazCallableKind read FKind;
@@ -737,7 +740,7 @@ type
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
       override;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
-      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     procedure InitFields(AInstance: TTopazClassInstance); virtual;
 
@@ -852,7 +855,7 @@ type
     FOwner: TTopazObject;
     FContext: TTopazContext;
     FInstance: TTopazClassInstance;
-    FGenerics: TTopazTypeDefinitions;
+    FGenerics: TTopazTypeDefinitionList;
 
     {%H-}constructor Create(const AKind: TTopazCallableKind=ckFunction);
   public
@@ -882,7 +885,7 @@ type
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
       override;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
-      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
   end;
 
@@ -926,7 +929,7 @@ type
     function Name: TTopazSourceString; override;
 
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
-      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
   end;
 
@@ -1582,6 +1585,14 @@ var
 begin
   for i := 0 to Size-1 do
     Data[i].IncRef;
+end;
+
+procedure TTopazNativeArray.DecRefs;
+var
+  i: SizeInt;
+begin
+  for i := 0 to Size-1 do
+    Data[i].DecRef;
 end;
 
 function TTopazNativeArray.GetPtr: Pointer;
@@ -4869,7 +4880,7 @@ begin
   ta := AType.WithoutAlias;
 
   case ta.Kind of
-    dkBasic: begin
+    dkBasic, dkEnum: begin
       if ta.PartBasic <> FData.Kind then begin
         case ta.PartBasic of
           okByte: FData.FByte := FData;
@@ -4909,8 +4920,8 @@ begin
       FData.FRange.Kind := ta.PartRange.Kind;
       FData.FRange.FType := AType;
     end;
-    dkEnum: begin
-
+    dkArray: begin
+      // todo
     end;
   end;
 end;
@@ -5257,13 +5268,19 @@ class function TTopazObject.CreateDefault(const ATypeDef: TTopazTypeDefinition;
 var
   td: TTopazTypeDefinition;
   r: TTopazNativeRangeValue;
+  tab: TTopazNativeArray;
 begin
   td := ATypeDef.WithoutAlias;
 
   case td.Kind of
-    dkClass, dkPointer, dkArray: begin
+    dkClass, dkPointer, dkAuto: begin
       Result := IObj(TTopazObject.Create);
       Result.SetTypeDefinition(td, td.FTemporary);
+    end;
+    dkArray: begin
+      tab.Init(td.PartArray);
+      Result := IObj(TTopazObject.Create(tab));
+      Result.SetTypeDefinition(ATypeDef, ATypeDef.Temporary, false);
     end;
     dkMetaClass:
       Result := IObj(TTopazObject.Create(td.PartClass));
@@ -5638,6 +5655,16 @@ begin
   FRefCount := 1;
 end;
 
+constructor TTopazTypeDefinition.CreateAuto;
+begin
+  inherited Create(oeType);
+
+  FName := 'AUTO';
+  FKind := dkAuto;
+  FTemporary := false;
+  FRefCount := 1;
+end;
+
 destructor TTopazTypeDefinition.Destroy;
 begin
   if Assigned(FPartClass) {and not FTemporary} then FPartClass.Free;
@@ -5656,6 +5683,8 @@ begin
   if not Assigned(ATypeDef) then exit;
   t1 := self.WithoutAlias;
   t2 := ATypeDef.WithoutAlias;
+
+  if (t1.Kind = dkAuto) or (t2.Kind = dkAuto) then exit(true);
 
   if t1.Kind = t2.Kind then begin
     case t1.Kind of
@@ -5697,6 +5726,8 @@ begin
   if not Result then begin
     t1 := self.WithoutAlias;
     t2 := ATypeDef.WithoutAlias;
+
+    if (t1.Kind = dkAuto) or (t2.Kind = dkAuto) then exit(true);
 
     if (t1 <> self) or (t2 <> ATypeDef) then
       Result := (t1.Kind = t2.Kind) and t1.IsStrictCompatibile(t2);
@@ -5838,7 +5869,7 @@ begin
 
   // classes
   Self['TOBJECT'] := TTopazTypeDefinition.CreateClass('TOBJECT', TTopazClassTObject.Create);
-  Self['AUTO'] := TTopazTypeDefinition.CreateClass('AUTO', TTopazClassAuto.Create);
+  Self['AUTO'] := TTopazTypeDefinition.CreateAuto;
   Self['EXCEPTION'] := TTopazTypeDefinition.CreateClass('EXCEPTION', TTopazClassException.Create);
   Self['TCUSTOMATTRIBUTE'] := TTopazTypeDefinition.CreateClass('TCUSTOMATTRIBUTE', TTopazClassTCustomAttribute.Create);
 
@@ -6273,7 +6304,7 @@ begin
 end;
 
 function TTopazClass.Invoke(var AInterpreter: TTopazInterpreter;
-  AThread: TThread; const AParams: array of TTopazObject;
+  AThread: TThread; AParams: array of TTopazObject;
   const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
   ): TTopazObject;
 begin
@@ -6667,12 +6698,6 @@ begin
   Result.FParent := self;
 
   Result.FElements.CloneFrom(FElements, @FElements.CloneProc);
-  //Result.FConsts.CloneFrom(FConsts, @FConsts.CloneProc);
-  //Result.FVariables.CloneFrom(FVariables, @FVariables.CloneProc);
-  //Result.FFunctions.CloneFrom(FFunctions, nil);  // TODO: nil -> CloneProc
-  //Result.FTypes.CloneFrom(FTypes, nil);
-  //Result.FProperties.CloneFrom(FProperties, nil);
-  //Result.FCollector.CloneFrom(FCollector, nil); // niepotrzebne
 end;
 
 procedure TTopazContext.Clear;
@@ -6801,7 +6826,7 @@ begin
   FDeclaration := ADecl;
   FContext := TTopazContext.Create(AContext);
   FInstance := nil;
-  FGenerics := TTopazTypeDefinitions.Create; // powinno być objects! ... nwm czemu wsm tak napisałem
+  FGenerics := TTopazTypeDefinitionList.Create; // powinno być objects! ... nwm czemu wsm tak napisałem
 end;
 
 destructor TTopazFunction.Destroy;
@@ -6979,7 +7004,7 @@ begin
 end;
 
 function TTopazFunction.Invoke(var AInterpreter: TTopazInterpreter;
-  AThread: TThread; const AParams: array of TTopazObject;
+  AThread: TThread; AParams: array of TTopazObject;
   const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
   ): TTopazObject;
 var
@@ -6987,7 +7012,7 @@ var
   fs: TTopazFuncDeclStatement;
   libh: TLibHandle;
   dll_func, dll_name, var_name: UnicodeString;
-  obj: TTopazObject;
+  obj, cobj: TTopazObject;
   faddr: Pointer = nil;
   idfunc: DWord;
   excall_err: TTopazSourceString;
@@ -7033,13 +7058,27 @@ begin
         raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR, TOPAZ_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR);
 
       if fs.Params[i].ByRef then begin
-        if not AParams[i].TypeDefinition.IsStrictCompatibile(obj.Data.FType) then
+        if not obj.Data.FType.IsStrictCompatibile(AParams[i].TypeDefinition) then
           raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE, TOPAZ_RUNTIME_INVALID_PARAM_BYREF_TYPE);
 
         SetLength(byref_vars, Length(byref_vars)+1);
         byref_vars[High(byref_vars)] := TTopazVariable(AParams[i].VarPtr);
         SetLength(byref_names, Length(byref_vars));
         byref_names[High(byref_names)] := TopazUpperCase(fs.Params[i].Name.Term);
+      end;
+
+      if not obj.Data.FType.IsCompatibile(AParams[i].TypeDefinition) then begin
+        try
+          cobj := AParams[i].OpCast(obj.Data.FType);
+          if not obj.Data.FType.IsCompatibile(cobj.TypeDefinition) then begin
+            if Assigned(cobj) then cobj.Free;
+            raise Exception.Create('');
+          end;
+          ctx.Collector.CollectObject(cobj);
+          AParams[i] := cobj;
+        except
+          raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);                   ;
+        end;
       end;
 
       if (i < reqpc) or (i < Length(AParams)) then begin
@@ -7093,9 +7132,16 @@ begin
       end;
     end;
 
-    if IsVarArgs then begin  // zrobić to i jeszcze typy dla generic !!!!
-      ctx.FElements['VARARGS'] := TTopazVariable.Create('VARARGS', AInterpreter.CreateObject(typ.GetDefaultValue), false);
+    if IsVarArgs then begin
+      ctx.FElements['VARARGS'] := TTopazVariable.Create('VARARGS', AInterpreter.CreateObject(TTopazTypeDefinitions.Defaults['TAUTOARRAY'].GetDefaultValue), true);
       TTopazVariable(ctx.FElements['VARARGS']).Value.IncSetRef;
+    end;
+
+    if IsGeneric then begin
+      for i := 0 to FGenerics.Count-1 do begin
+        var_name := TopazUpperCase(FGenerics[i].Name);
+        ctx.FElements[var_name] := TTopazVariable.Create(var_name, AInterpreter.CreateObject(TTopazObject.Create(FGenerics[i], FGenerics[i].Temporary)));
+      end;
     end;
 
     if IsExternal then begin
@@ -7266,7 +7312,7 @@ begin
 end;
 
 function TTopazNativeFunction.Invoke(var AInterpreter: TTopazInterpreter;
-  AThread: TThread; const AParams: array of TTopazObject;
+  AThread: TThread; AParams: array of TTopazObject;
   const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
   ): TTopazObject;
 begin
@@ -8160,7 +8206,7 @@ begin
     Result := TTopazInheritedExpression.Create(a, FPrevious);
   end else if Match([stkSquareLeft]) then begin
     a := FPrevious;
-    Result := ElmtExpressions(false);
+    Result := ElmtExpressions(false, [stkSquareRight]);
     Expect(stkSquareRight);
     Result := TTopazListExpression.Create(a, FPrevious, Result);
   end else if Match([stkFunction, stkProcedure, stkGeneric]) then begin
@@ -8277,6 +8323,11 @@ begin
     if ft in [fdtFunction, fdtOperator] then begin
       Expect(stkColon);
       an.Returns := ElmtExpression(false);
+    end else if ft = fdtGeneric then begin
+      tok := FPrevious;
+      tok.Kind := stkIdentifier;
+      tok.Term := 'AUTO';
+      an.Returns := TTopazVarConstExpression.Create(tok, true);
     end;
 
     islambda := false;
@@ -9823,7 +9874,6 @@ begin
     for i := 0 to plist.Elements.Count-1 do begin
       obj := Execute(plist.Elements[i], AThread);
       tab.Add(obj, true);
-      //AsyncContext(AThread).Collector.CollectObject(obj);
     end;
 
     tab.DataKind := tab[0].TypeDefinition; // ogarnąć customowe typy!!!
