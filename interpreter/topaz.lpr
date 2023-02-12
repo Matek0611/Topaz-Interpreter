@@ -90,7 +90,9 @@ begin
 
       IsInteractiveConsole := true;
       Interpreter.OutputExprStmt := true;
+      TTopazConsole.OutputTextColor := ccWhite;
       Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + System.NewLine);');
+      TTopazConsole.ResetColors();
     end;
 
     while not Terminated do begin

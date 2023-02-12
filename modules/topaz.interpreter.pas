@@ -1285,7 +1285,7 @@ implementation
 
 uses
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls,
-  Topaz.NativeElements, dynlibs;
+  Topaz.NativeElements, Topaz.Console, dynlibs;
 
 var
   CtrlCPressed: Boolean = false;
@@ -10061,10 +10061,15 @@ begin
 
   if Assigned(FOnCustomStdErr) then
     FOnCustomStdErr(AMsg, true)
-  else if AToStdErr then
-    System.WriteLn(StdErr, AMsg)
-  else
+  else if AToStdErr then begin
+    TTopazConsole.ErrorTextColor := ccRed;
+    System.WriteLn(StdErr, AMsg);
+    TTopazConsole.ResetColors(tcsError);
+  end else begin
+    TTopazConsole.OutputTextColor := ccGray;
     System.WriteLn(StdOut, AMsg);
+    TTopazConsole.ResetColors();
+  end;
 end;
 
 procedure TTopazInterpreter.ReportHintDirective(
@@ -10092,7 +10097,9 @@ begin
       else
         m += '.';
 
+      TTopazConsole.ErrorTextColor := ccCyan;
       System.WriteLn(StdErr, m);
+      TTopazConsole.ResetColors(tcsError);
     except
       on e: exception do CheckKeyboardInterrupt;
     end;
