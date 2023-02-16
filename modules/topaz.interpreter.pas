@@ -80,6 +80,7 @@ type
   public
     constructor Create(const AKind: TTopazTypeDefinition; AData: array of TTopazObject);
     procedure Init(const AKind: TTopazTypeDefinition);
+    procedure Finalize;
     procedure Add(const AObject: TTopazObject; const AAddRef: Boolean = false);
     procedure Insert(AID: SizeInt; const AObject: TTopazObject;
       const AAddRef: Boolean = false);
@@ -1460,6 +1461,12 @@ procedure TTopazNativeArray.Init(const AKind: TTopazTypeDefinition);
 begin
   SetLength(Data, 0);
   DataKind := AKind;
+end;
+
+procedure TTopazNativeArray.Finalize;
+begin
+  DecRefs;
+  SetLength(Data, 0);
 end;
 
 procedure TTopazNativeArray.Add(const AObject: TTopazObject;
@@ -3195,7 +3202,7 @@ destructor TTopazObject.Destroy;
 begin
   if Assigned(FData.FInstance) and (FData.Kind = okInstance) and FData.FFreeInstance then FData.FInstance.Free;
   if Assigned(FData.FCallable) and (FData.Kind = okCallable) and FData.FStandalone then FData.FCallable.Free;
-  if FData.Kind = okArray then Data.FArray.Resize(0);
+  if FData.Kind = okArray then Data.FArray.Finalize;
   if Assigned(FTypeDef) and FCustomDef then FTypeDef.Free;//FTypeDef.DecRef;
 
   inherited Destroy;
@@ -7043,6 +7050,22 @@ begin
     if not IsVarArgs and ((Length(AParams) < reqpc) or (Length(AParams) > ParamsCount)) then
       raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
 
+    if IsVarArgs then begin
+      ctx.FElements['VARARGS'] := TTopazVariable.Create('VARARGS', AInterpreter.CreateObject(TTopazTypeDefinitions.Defaults['TAUTOARRAY'].GetDefaultValue), true);
+      obj := TTopazVariable(ctx.FElements['VARARGS']).Value;
+      obj.IncSetRef;
+
+      for i := fs.Params.Count to High(AParams) do
+        obj.FData.FArray.Add(AParams[i], true);
+    end;
+
+    if IsGeneric then begin
+      for i := 0 to FGenerics.Count-1 do begin
+        var_name := TopazUpperCase(FGenerics[i].Name);
+        ctx.FElements[var_name] := TTopazVariable.Create(var_name, AInterpreter.CreateObject(TTopazObject.Create(FGenerics[i], FGenerics[i].Temporary)));
+      end;
+    end;
+
     SetLength(fargs, fs.Params.Count);
     for i := 0 to fs.Params.Size-1 do begin
       if fs.Params[i].ByRef and ((i >= reqpc) or (not AParams[i].IsVar)) then
@@ -7067,7 +7090,7 @@ begin
         byref_names[High(byref_names)] := TopazUpperCase(fs.Params[i].Name.Term);
       end;
 
-      if not obj.Data.FType.IsCompatibile(AParams[i].TypeDefinition) then begin
+      if (i < Length(AParams)) and not obj.Data.FType.IsCompatibile(AParams[i].TypeDefinition) then begin
         try
           cobj := AParams[i].OpCast(obj.Data.FType);
           if not obj.Data.FType.IsCompatibile(cobj.TypeDefinition) then begin
@@ -7129,18 +7152,6 @@ begin
         rtyp := TTopazVariable(ctx.FElements['RESULT']).Value.DataType;
         typ := typ.WithoutAlias;
         if typ.Kind = dkRange then rtypr := typ.PartRange.Kind;
-      end;
-    end;
-
-    if IsVarArgs then begin
-      ctx.FElements['VARARGS'] := TTopazVariable.Create('VARARGS', AInterpreter.CreateObject(TTopazTypeDefinitions.Defaults['TAUTOARRAY'].GetDefaultValue), true);
-      TTopazVariable(ctx.FElements['VARARGS']).Value.IncSetRef;
-    end;
-
-    if IsGeneric then begin
-      for i := 0 to FGenerics.Count-1 do begin
-        var_name := TopazUpperCase(FGenerics[i].Name);
-        ctx.FElements[var_name] := TTopazVariable.Create(var_name, AInterpreter.CreateObject(TTopazObject.Create(FGenerics[i], FGenerics[i].Temporary)));
       end;
     end;
 
@@ -8452,7 +8463,7 @@ var
 begin
   Result := nil;
   Expect(stkSpecialize);
-  Expect(stkIdentifier); // poprawić... expr?
+  Expect(stkIdentifier);
   id := FPrevious;
 
   Expect(stkLess);
@@ -9876,12 +9887,12 @@ begin
       tab.Add(obj, true);
     end;
 
-    tab.DataKind := tab[0].TypeDefinition; // ogarnąć customowe typy!!!
+    //tab.DataKind := tab[0].TypeDefinition; // ogarnąć customowe typy!!!
   end;
 
   Result := CreateObject(TTopazObject.Create(tab));
-  Result.FTypeDef := TTopazTypeDefinition.CreateArray('', tab.DataKind); //poprawić, bo wycieki...
-  Result.FCustomDef := true;
+  Result.FTypeDef := TTopazTypeDefinitions.Defaults['TAUTOARRAY'];
+  AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
 constructor TTopazInterpreter.Create;
