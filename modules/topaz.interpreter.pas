@@ -688,11 +688,15 @@ type
   private
     procedure IncRefsForeach(const ANode: TTopazMapNodeFor);
     procedure DecRefsForeach(const ANode: TTopazMapNodeFor);
+    procedure IncSetRefsForeach(const ANode: TTopazMapNodeFor);
+    procedure DecSetRefsForeach(const ANode: TTopazMapNodeFor);
   public
     procedure CloneProc(const ANode: TTopazMapNodeFor; out AValue: TTopazVariable);
 
     procedure IncRefs;
     procedure DecRefs;
+    procedure IncSetRefs;
+    procedure DecSetRefs;
   end;
 
   { TTopazFunctionMap }
@@ -744,6 +748,7 @@ type
       AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     procedure InitFields(AInstance: TTopazClassInstance); virtual;
+    procedure InitFieldsSetRefs(AInstance: TTopazClassInstance);
 
     function FindProperty(const AName: TTopazSourceString): TTopazProperty;
     function FindConstructor(const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean;
@@ -806,6 +811,8 @@ type
   private
     FGlobalCollector, FParent: TTopazContextGarbageCollector;
     FLimit: SizeInt;
+
+    procedure SmartObjectClear(const ANode: TTopazMapNodeFor);
     procedure SetGlobalCollector(AValue: TTopazContextGarbageCollector);
     procedure SetLimit(AValue: SizeInt);
     procedure FreeObject(var AValue: TTopazObject);
@@ -815,6 +822,8 @@ type
 
     procedure CollectObject(const AObject: TTopazObject);
     procedure UncollectObject(const AObject: TTopazObject);
+
+    procedure SmartClear;
 
     property Limit: SizeInt read FLimit write SetLimit;
     property GlobalCollector: TTopazContextGarbageCollector read FGlobalCollector write SetGlobalCollector;
@@ -1189,6 +1198,7 @@ type
     function VisitExprInlineIf(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprAnonymous(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprList(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
+    function VisitExprSpecialize(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
   public const
     TOPAZ_MAJOR = 1;
     TOPAZ_MINOR = 0;
@@ -6174,12 +6184,20 @@ end;
 procedure TTopazVariableMap.IncRefsForeach(const ANode: TTopazMapNodeFor);
 begin
   ANode.Pair.Value.Value.IncRef;
-  ANode.Pair.Value.Value.IncSetRef;
 end;
 
 procedure TTopazVariableMap.DecRefsForeach(const ANode: TTopazMapNodeFor);
 begin
   ANode.Pair.Value.Value.DecRef;
+end;
+
+procedure TTopazVariableMap.IncSetRefsForeach(const ANode: TTopazMapNodeFor);
+begin
+  ANode.Pair.Value.Value.IncSetRef;
+end;
+
+procedure TTopazVariableMap.DecSetRefsForeach(const ANode: TTopazMapNodeFor);
+begin
   ANode.Pair.Value.Value.DecSetRef;
 end;
 
@@ -6197,6 +6215,16 @@ end;
 procedure TTopazVariableMap.DecRefs;
 begin
   Foreach(@DecRefsForeach);
+end;
+
+procedure TTopazVariableMap.IncSetRefs;
+begin
+  Foreach(@IncSetRefsForeach);
+end;
+
+procedure TTopazVariableMap.DecSetRefs;
+begin
+  Foreach(@DecSetRefsForeach);
 end;
 
 { TTopazFunctionListMap }
@@ -6322,6 +6350,11 @@ end;
 procedure TTopazClass.InitFields(AInstance: TTopazClassInstance);
 begin
   //
+end;
+
+procedure TTopazClass.InitFieldsSetRefs(AInstance: TTopazClassInstance);
+begin
+  AInstance.FFields.IncSetRefs;
 end;
 
 function TTopazClass.FindProperty(const AName: TTopazSourceString
@@ -6482,6 +6515,7 @@ begin
   FClassType := AType;
   FFields := TTopazVariableMap.Create;
   FClassType.InitFields(self);
+  FClassType.InitFieldsSetRefs(self);
   FInterpreter := AInterpreter;
 end;
 
@@ -6579,6 +6613,13 @@ begin
   FLimit := AValue;
 end;
 
+procedure TTopazContextGarbageCollector.SmartObjectClear(
+  const ANode: TTopazMapNodeFor);
+begin
+  if not ANode.Pair.Value.IsConnected and (ANode.Pair.Value.RefCount = 1) then
+    Remove(ANode.Pair.Key);
+end;
+
 procedure TTopazContextGarbageCollector.SetGlobalCollector(
   AValue: TTopazContextGarbageCollector);
 begin
@@ -6627,7 +6668,7 @@ begin
     if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
       FGlobalCollector.CollectObject(AObject);
 
-    if Count = FLimit then Clear;
+    if Count = FLimit then SmartClear;
 
     Insert(AObject, AObject);
   finally
@@ -6660,6 +6701,17 @@ begin
     cs.Release;
     cs.Free;
   end;
+end;
+
+procedure TTopazContextGarbageCollector.SmartClear;
+var
+  before: SizeInt;
+begin
+  before := Count;
+
+  Foreach(@SmartObjectClear, false);
+
+  if before <= Count then Clear;
 end;
 
 { TTopazContext }
@@ -7060,9 +7112,12 @@ begin
     end;
 
     if IsGeneric then begin
-      for i := 0 to FGenerics.Count-1 do begin
-        var_name := TopazUpperCase(FGenerics[i].Name);
-        ctx.FElements[var_name] := TTopazVariable.Create(var_name, AInterpreter.CreateObject(TTopazObject.Create(FGenerics[i], FGenerics[i].Temporary)));
+      if FGenerics.Count > TTopazFuncDeclStatement(FDeclaration).GenericSpecs.Count then
+        raise ETopazRuntimeError.Create();
+
+      for i := 0 to TTopazFuncDeclStatement(FDeclaration).GenericSpecs.Count-1 do begin
+        var_name := TopazUpperCase(TTopazFuncDeclStatement(FDeclaration).GenericSpecs[i].Term);
+        //////
       end;
     end;
 
@@ -9893,6 +9948,12 @@ begin
   Result := CreateObject(TTopazObject.Create(tab));
   Result.FTypeDef := TTopazTypeDefinitions.Defaults['TAUTOARRAY'];
   AsyncContext(AThread).Collector.CollectObject(Result);
+end;
+
+function TTopazInterpreter.VisitExprSpecialize(AExpr: TTopazExpression;
+  const AThread: TThread): TTopazObject;
+begin
+
 end;
 
 constructor TTopazInterpreter.Create;
