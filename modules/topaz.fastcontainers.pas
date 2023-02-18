@@ -237,9 +237,61 @@ type
     function Last: T;
 
     property Element[AID: SizeInt]: T read GetElement write SetElement; default;
+    property Data: THelperOfT.THelperArray read FData;
+  end;
+
+  { TTopazAbstractHolder }
+
+  TTopazAbstractHolder = packed class abstract
+  end;
+
+  { TTopazAnyHolder }
+
+  generic TTopazAnyHolder<T> = packed class(TTopazAbstractHolder)
+  private
+    FData: T;
+  public
+    constructor Create(const AData: T);
+
+    property Data: T read FData;
+  end;
+
+  { TTopazObjectHolder }
+
+  generic TTopazObjectHolder<T: class> = packed class(specialize TTopazAnyHolder<T>)
+  private
+    FFree: Boolean;
+  public
+    constructor Create(const AData: T; const AFree: Boolean = true);
+    destructor Destroy; override;
   end;
 
 implementation
+
+{ TTopazAnyHolder }
+
+constructor TTopazAnyHolder.Create(const AData: T);
+begin
+  inherited Create;
+
+  FData := AData;
+end;
+
+{ TTopazObjectHolder }
+
+constructor TTopazObjectHolder.Create(const AData: T; const AFree: Boolean);
+begin
+  inherited Create(AData);
+
+  FFree := AFree;
+end;
+
+destructor TTopazObjectHolder.Destroy;
+begin
+  if FFree then FData.Free;
+
+  inherited Destroy;
+end;
 
 { TTopazPairElement }
 

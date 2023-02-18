@@ -386,8 +386,10 @@ type
   TTopazVariable = class;
   TTopazCallables = class;
   TTopazProperty = class;
+  TTopazTypeExtension = class;
 
-  TTopazObjectElementKind = (oeVar, oeConst, oeType, oeFunctions, oeProperty);
+  TTopazObjectElementKind = (oeVar, oeConst, oeType, oeFunctions, oeProperty,
+    oeExtension);
 
   { TTopazObjectElement }
 
@@ -395,6 +397,10 @@ type
   private
     FElementKind: TTopazObjectElementKind;
     FCallables: TTopazCallables;
+  public
+    HintDirectives: TTopazHintDirectives;
+    HintDirectivesKinds: TTopazHintDirectiveKinds;
+    Attributes: TTopazNativeArray;
   public
     constructor Create(const AKind: TTopazObjectElementKind);
     destructor Destroy; override;
@@ -404,12 +410,14 @@ type
     function AsType: TTopazTypeDefinition; inline;
     function AsFunctions: TTopazCallables; inline;
     function AsProperty: TTopazProperty; inline;
+    function AsExtension: TTopazTypeExtension; inline;
 
     function IsVariable: Boolean; inline;
     function IsConstant: Boolean; inline;
     function IsType: Boolean; inline;
     function IsFunctions: Boolean; inline;
     function IsProperty: Boolean; inline;
+    function IsExtension: Boolean; inline;
 
     property ElementKind: TTopazObjectElementKind read FElementKind;
   end;
@@ -477,8 +485,6 @@ type
     FTemporary: Boolean;
     FRefCount: SizeInt;
   public
-    Attributes: TTopazNativeArray;
-
     constructor CreateAlias(const AName: TTopazSourceString; const ATypeDef: TTopazTypeDefinition;
       const ATemp: Boolean = false);
     constructor CreateClass(const AName: TTopazSourceString; const AClass: TTopazClass;
@@ -549,6 +555,25 @@ type
     class property Defaults: TTopazTypeDefinitions read FDefs;
   end;
 
+  { TTopazTypeExtension }
+
+  TTopazTypeExtension = class(TTopazObjectElement)
+  private
+    FElements: TTopazObjectElements;
+    FName: TTopazSourceString;
+    FTypeName: TTopazSourceString;
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString);
+    destructor Destroy; override;
+
+    property Name: TTopazSourceString read FName write FName;
+    property TypeName: TTopazSourceString read FTypeName write FTypeName;
+    property Elements: TTopazObjectElements read FElements;
+  end;
+
+  TTopazTypeExtensionArray = specialize TTopazArrayWrapper<TTopazTypeExtension>;
+  TTopazTypeExtensionsHolder = specialize TTopazAnyHolder<TTopazTypeExtensionArray>;
+
   TTopazCallableKind = (ckFunction, ckClass);
 
   { ITopazCallable }
@@ -567,7 +592,8 @@ type
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter;
       AThread: TThread): Boolean; overload;
 
-    function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
+    function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; overload;
+    function BindSelf(const AInstance: TTopazObject): TTopazCallable; overload;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
       AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject;
@@ -613,7 +639,8 @@ type
     function IsStrictCompatibile(const AParams: TTopazTypeDefinitionArray;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; virtual;
 
-    function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract;
+    function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract; overload;
+    function BindSelf(const AInstance: TTopazObject): TTopazCallable; virtual; abstract; overload;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread; AParams: array of TTopazObject;
       const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual; abstract;
 
@@ -640,9 +667,6 @@ type
     Getter, Setter: TTopazCallable;
     IsDefault: Boolean;
     ParamsCount: SizeInt;
-    HintDirectives: TTopazHintDirectives;
-    HintDirectivesKinds: TTopazHintDirectiveKinds;
-    Attributes: TTopazNativeArray;
   public
     constructor Create(const AName: TTopazSourceString; const AKind: TTopazClass;
       const AGetter, ASetter: TTopazCallable; const ADef: Boolean = false;
@@ -666,9 +690,6 @@ type
     FValue: TTopazObject;
     FVisibility: TTopazVisibilityLevel;
   public
-    HintDirectives: TTopazHintDirectives;
-    HintDirectivesKinds: TTopazHintDirectiveKinds;
-
     constructor Create(const AName: TTopazSourceString;
       const AValue: TTopazObject = nil; const AConst: Boolean = false;
       const AVisibility: TTopazVisibilityLevel = vlPublic);
@@ -852,6 +873,7 @@ type
     function FindType(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeDefinition;
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
     function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazProperty;
+    function FindExtensions(const ATypeName, AElementName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeExtensionArray;
 
     property Elements: TTopazObjectElements read FElements;
     property Collector: TTopazContextGarbageCollector read FCollector;
@@ -1240,6 +1262,7 @@ type
     function FindType(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazTypeDefinition;
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazCallables;
     function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazProperty;
+    function FindExtensions(const ATypeName, AElementName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazTypeExtensionArray;
 
     procedure RemoveVarConst(const AName: TTopazSourceString; const AThread: TThread = nil);
 
@@ -1411,6 +1434,23 @@ begin
     Result := AMax
   else
     Result := AValue;
+end;
+
+{ TTopazTypeExtension }
+
+constructor TTopazTypeExtension.Create(const AName,
+  ATypeName: TTopazSourceString);
+begin
+  FName := AName;
+  FTypeName := FTypeName;
+  FElements := TTopazObjectElements.Create;
+end;
+
+destructor TTopazTypeExtension.Destroy;
+begin
+  FElements.Free;
+
+  inherited Destroy;
 end;
 
 { ETopazResolverError }
@@ -3212,8 +3252,9 @@ destructor TTopazObject.Destroy;
 begin
   if Assigned(FData.FInstance) and (FData.Kind = okInstance) and FData.FFreeInstance then FData.FInstance.Free;
   if Assigned(FData.FCallable) and (FData.Kind = okCallable) and FData.FStandalone then FData.FCallable.Free;
-  if FData.Kind = okArray then Data.FArray.Finalize;
   if Assigned(FTypeDef) and FCustomDef then FTypeDef.Free;//FTypeDef.DecRef;
+  if IsArray then Data.FArray.Finalize;
+  if IsHolder and (FData.FHolder is TTopazAbstractHolder) then FData.FHolder.Free;
 
   inherited Destroy;
 end;
@@ -5350,6 +5391,10 @@ constructor TTopazObjectElement.Create(const AKind: TTopazObjectElementKind
 begin
   inherited Create;
 
+  HintDirectives := DefTopazHintDirectives;
+  HintDirectivesKinds := [];
+  Attributes.Init(TTopazTypeDefinitions.Defaults['TCUSTOMATTRIBUTE']);
+
   FElementKind := AKind;
 
   if FElementKind = oeFunctions then
@@ -5389,6 +5434,11 @@ begin
   Result := self as TTopazProperty;
 end;
 
+function TTopazObjectElement.AsExtension: TTopazTypeExtension;
+begin
+  Result := self as TTopazTypeExtension;
+end;
+
 function TTopazObjectElement.IsVariable: Boolean;
 begin
   Result := FElementKind = oeVar;
@@ -5412,6 +5462,11 @@ end;
 function TTopazObjectElement.IsProperty: Boolean;
 begin
   Result := FElementKind = oeProperty;
+end;
+
+function TTopazObjectElement.IsExtension: Boolean;
+begin
+  Result := FElementKind = oeExtension;
 end;
 
 { TTopazObjectElements }
@@ -6869,6 +6924,38 @@ begin
   end else Result := e.AsProperty;
 end;
 
+function TTopazContext.FindExtensions(const ATypeName,
+  AElementName: TTopazSourceString; const ADepth: SizeInt
+  ): TTopazTypeExtensionArray;
+var
+  ctx: TTopazContext;
+  tab: TTopazTypeExtensionArray absolute Result;
+
+  procedure Foreach(elx: TTopazObjectElements.TTopazMapNodeFor);
+  begin
+    if not Assigned(elx) then exit;
+
+    if elx.Pair.Value.IsExtension and (elx.Pair.Value.AsExtension.TypeName = TopazUpperCase(ATypeName))
+    and elx.Pair.Value.AsExtension.Elements.FindOnly(TopazUpperCase(AElementName)) then
+      tab.Add(elx.Pair.Value.AsExtension);
+
+    Foreach(elx.Left);
+    Foreach(elx.Right);
+  end;
+
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  tab.Reset;
+  Foreach(FElements.Root);
+
+  if Assigned(FParent) then
+    tab.Modify(0, FParent.FindExtensions(ATypeName, AElementName, -1).Data);
+end;
+
 { TTopazFunction }
 
 constructor TTopazFunction.Create(const AKind: TTopazCallableKind);
@@ -6885,7 +6972,13 @@ begin
   FDeclaration := ADecl;
   FContext := TTopazContext.Create(AContext);
   FInstance := nil;
-  FGenerics := TTopazTypeDefinitionList.Create; // powinno być objects! ... nwm czemu wsm tak napisałem
+  FGenerics := TTopazTypeDefinitionList.Create;
+
+  if Assigned(FDeclaration) then begin
+    Attributes.Init(TTopazTypeDefinitions.Defaults['TCUSTOMATTRIBUTE']);
+    HintDirectives := FDeclaration.HintDirectives;
+    HintDirectivesKinds := FDeclaration.HintDirectivesKinds;
+  end;
 end;
 
 destructor TTopazFunction.Destroy;
@@ -6896,6 +6989,7 @@ begin
     if FBinded and Assigned(FContext.FParent) then FContext.FParent.Free;
     FContext.Free;
   end;
+  Attributes.Finalize;
 
   inherited Destroy;
 end;
@@ -7113,11 +7207,14 @@ begin
 
     if IsGeneric then begin
       if FGenerics.Count > TTopazFuncDeclStatement(FDeclaration).GenericSpecs.Count then
-        raise ETopazRuntimeError.Create();
+        raise ETopazRuntimeError.Create(FDeclaration.StartPos, FDeclaration.EndPos, TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC, TOPAZ_RUNTIME_INVALID_GENERIC_SPEC);
 
       for i := 0 to TTopazFuncDeclStatement(FDeclaration).GenericSpecs.Count-1 do begin
         var_name := TopazUpperCase(TTopazFuncDeclStatement(FDeclaration).GenericSpecs[i].Term);
-        //////
+        if i < FGenerics.Count then
+          ctx.FElements[var_name] := TTopazTypeDefinition.CreateAlias(var_name, FGenerics[i])
+        else
+          ctx.FElements[var_name] := TTopazTypeDefinition.CreateAlias(var_name, TTopazTypeDefinitions.Defaults['AUTO']);
       end;
     end;
 
@@ -9512,8 +9609,9 @@ var
 begin
   cb := AsyncContext(AThread).FindFunction(fs.Name.Term, 0);
   fn := TTopazFunction.Create(nil, fs.Clone, AsyncContext(AThread));
+  // ogarnąć Attributes
   try
-    if Assigned(cb) then begin // spr. abstract i równość tutaj !!!!
+    if Assigned(cb) then begin // spr. abstract i równość tutaj!!!
       cb.Add(fn);
     end else begin
       el := TTopazObjectElement.Create(oeFunctions);
@@ -9682,9 +9780,11 @@ var
   refs: TBooleanArray;
   i: SizeInt;
   field: TTopazVariable;
+  ext: TTopazTypeExtensionArray;
 begin
   el := Execute(r.Element, AThread);
   n := TopazUpperCase(r.Identifier.Term);
+  Result := nil;
 
   if IsNilConditional(el) then exit(el);
 
@@ -9701,17 +9801,17 @@ begin
           Result := CreateObject(TTopazObject.CreateHolder(el.Data.FInstance));
           Result.FData.FUnicodeString := n;
         end;
-
-        if not Assigned(Result) then
-          Result := CreateObject(TTopazObject.Create);
       end;
-      okPointer: begin
-        // new, free
-        // return callable function
+    end;
 
-      end;
-      // build-in funcs for basic data types
+    if not Assigned(Result) then begin
+      ext := AsyncContext(AThread).FindExtensions(el.TypeDefinition.Name, n, r.Depth);
 
+      if not ext.Empty then begin
+        Result := CreateObject(TTopazObject.CreateHolder(TTopazTypeExtensionsHolder.Create(ext)));
+        Result.FData.FUnicodeString := n;
+      end else
+        Result := CreateObject(TTopazObject.Create);
     end;
   end else begin
     if el.IsHolder and (el.Data.FHolder is TTopazProperty) then begin // prop[a, b]
@@ -9735,6 +9835,9 @@ var
   gens: TTopazTypeDefinitionArray;
   inst: TTopazClassInstance;
   funcs: TTopazCallables;
+  ext: TTopazTypeExtension;
+  exthold: TTopazTypeExtensionsHolder;
+  oel: TTopazObjectElement;
 begin
   SetLength(gens, 0);
   cobj := Execute(c.Callee, AThread);
@@ -9753,28 +9856,36 @@ begin
     refs[i] := obj.IsVar;
   end;
 
-  //CheckHints(tc); // TODO
-  if cobj.IsHolder and (cobj.Data.FHolder is TTopazClassInstance) then begin
-    inst := cobj.Data.FHolder as TTopazClassInstance;
-    objx := inst.GetPart(cobj.Data.FUnicodeString, args, refs, vlPublic{???}, c.UnderNilCondition);
+  if cobj.IsHolder then begin
+    if cobj.Data.FHolder is TTopazClassInstance then begin
+      inst := cobj.Data.FHolder as TTopazClassInstance;
+      objx := inst.GetPart(cobj.Data.FUnicodeString, args, refs, vlPublic{???}, c.UnderNilCondition);
 
-    if Assigned(objx) then begin
-      AsyncContext(AThread).Collector.CollectObject(objx);
-      func := objx.Data.FCallable;
+      if Assigned(objx) then begin
+        AsyncContext(AThread).Collector.CollectObject(objx);
+        func := objx.Data.FCallable;
+      end;
+    end else if cobj.Data.FHolder is TTopazCallables then begin
+      funcs := cobj.Data.FHolder as TTopazCallables;
+      func := funcs.FindBest(TypeDefsArray(args), refs, self, AThread);
+    end else if cobj.Data.FHolder is TTopazProperty then begin
+
+    end else if cobj.Data.FHolder is TTopazTypeExtensionsHolder then begin
+      exthold := cobj.Data.FHolder as TTopazTypeExtensionsHolder;
+
+      for i := 0 to exthold.Data.Size-1 do begin
+        oel := exthold.Data.Data[i].Elements.Find(cobj.Data.FUnicodeString);
+        if not oel.IsFunctions then continue;
+        func := oel.AsFunctions.FindBest(TypeDefsArray(args), refs, self, AThread);
+        if Assigned(func) and func.IsStrictCompatibile(TypeDefsArray(args), refs, self, AThread) then break;
+      end;
     end;
-  end else if cobj.IsHolder and (cobj.Data.FHolder is TTopazCallables) then begin
-    funcs := cobj.Data.FHolder as TTopazCallables;
-    func := funcs.FindBest(TypeDefsArray(args), refs, self, AThread);
-  end else if cobj.IsHolder and (cobj.Data.FHolder is TTopazProperty) then begin
-
-  end else if cobj.IsCallable then
-    func := cobj.Data.FCallable;
+  end else if cobj.IsCallable then func := cobj.Data.FCallable;
 
   if not Assigned(func) then
     raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL);
 
-  //if not func.IsVarArgs and (Length(args) <> func.ParamsCount) then
-  //  raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
+  //CheckHints(); // TODO
 
   if func.IsAsync then begin
 
@@ -10369,6 +10480,13 @@ function TTopazInterpreter.FindProperty(const AName: TTopazSourceString;
   const ADepth: SizeInt; const AThread: TThread): TTopazProperty;
 begin
   Result := AsyncContext(AThread).FindProperty(AName, ADepth);
+end;
+
+function TTopazInterpreter.FindExtensions(const ATypeName,
+  AElementName: TTopazSourceString; const ADepth: SizeInt;
+  const AThread: TThread): TTopazTypeExtensionArray;
+begin
+  Result := AsyncContext(AThread).FindExtensions(ATypeName, AElementName, ADepth);
 end;
 
 procedure TTopazInterpreter.RemoveVarConst(const AName: TTopazSourceString;
