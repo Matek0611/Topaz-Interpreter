@@ -284,7 +284,8 @@ type
     FData: TTopazClassTTypeInfoRec;
     function FuncDefault(var AInterpreter: TTopazInterpreter;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
-      const AGenerics: array of TTopazTypeDefinition): TTopazObject;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
   public
     constructor Create(const ARec: TTopazClassTTypeInfoRec);
 
@@ -317,6 +318,35 @@ type
 
     procedure InitFields(AInstance: TTopazClassInstance); override;
   end;
+
+  { TTopazTypeExtensionBase }
+
+  TTopazTypeExtensionBase = class(TTopazTypeExtension)
+  protected
+    function AddFunction(const AFunc: TTopazSimpleNativeFunction;
+      const ACreateList: Boolean = true): TTopazSimpleNativeFunction;
+  end;
+
+  { TTopazIntegerNumberExtension }
+
+  generic TTopazIntegerNumberExtension<T> = class(TTopazTypeExtensionBase)
+  private
+    function FuncToBoolean(var AInterpreter: TTopazInterpreter;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString);
+  end;
+
+  TTopazExtensionForByte = specialize TTopazIntegerNumberExtension<Byte>;
+  TTopazExtensionForShortInt = specialize TTopazIntegerNumberExtension<ShortInt>;
+  TTopazExtensionForSmallInt = specialize TTopazIntegerNumberExtension<SmallInt>;
+  TTopazExtensionForWord = specialize TTopazIntegerNumberExtension<Word>;
+  TTopazExtensionForLongInt = specialize TTopazIntegerNumberExtension<LongInt>;
+  TTopazExtensionForLongWord = specialize TTopazIntegerNumberExtension<LongWord>;
+  TTopazExtensionForInt64 = specialize TTopazIntegerNumberExtension<Int64>;
+  TTopazExtensionForQWord = specialize TTopazIntegerNumberExtension<QWord>;
 
 implementation
 
@@ -1045,7 +1075,7 @@ end;
 
 function TTopazClassTTypeInfo.FuncDefault(var AInterpreter: TTopazInterpreter;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
-  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
+  const AGenerics: array of TTopazTypeDefinition; const AFunction: TTopazNativeFunction): TTopazObject;
 begin
   if (Length(AParams) <> 0) or (Length(ARefs) <> 0) or (Length(AGenerics) <> 0) then
     raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
@@ -1194,6 +1224,36 @@ end;
 procedure TTopazClassTCustomAttribute.InitFields(AInstance: TTopazClassInstance);
 begin
   inherited InitFields(AInstance);
+end;
+
+{ TTopazTypeExtensionBase }
+
+function TTopazTypeExtensionBase.AddFunction(
+  const AFunc: TTopazSimpleNativeFunction; const ACreateList: Boolean
+  ): TTopazSimpleNativeFunction;
+begin
+  if ACreateList then
+    Elements[AFunc.Name] := TTopazObjectElement.Create(oeFunctions);
+
+  Elements[AFunc.Name].AsFunctions.Add(AFunc);
+  Result := AFunc;
+end;
+
+{ TTopazIntegerNumberExtension }
+
+function TTopazIntegerNumberExtension.FuncToBoolean(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction.Owner.AsBoolean));
+end;
+
+constructor TTopazIntegerNumberExtension.Create(const AName, ATypeName: TTopazSourceString);
+begin
+  inherited Create(AName, ATypeName);
+
+  AddFunction(TTopazSimpleNativeFunction.Create('TOBOOLEAN', @FuncToBoolean, [])).SetReturnType(TTopazTypeDefinitions.Defaults['BOOLEAN']);
 end;
 
 end.

@@ -96,6 +96,7 @@ begin
     end;
 
     while not Terminated do begin
+      if IsProgramExitCalled then break;
       Interpreter.CheckKeyboardInterrupt;
       if Interpreter.IsAsyncCalled then continue;
 
@@ -108,7 +109,6 @@ begin
 
       UserInput := Trim(UserInput);
       UserCode := UserInput;
-      if (LowerCase(UserInput) = 'system.exit') or (LowerCase(UserInput) = 'system.exit;') then break;
       NestedCount := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['begin', 'asm']), 1, 0);
       ASMActive := UnicodeEnds(LowerCase(UserInput), ['asm']);
       Comment := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['{']), 1, 0);

@@ -169,7 +169,7 @@ begin
   TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS := 'No member is provided to access this property.';
   TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED := 'Variable identifier expected.';
   TOPAZ_RS_RUNTIME_ABSTRACT_CALLED := 'Abstract function called.';
-  TOPAZ_RS_RUNTIME_INVALID_CALL := 'Illegal object call.';
+  TOPAZ_RS_RUNTIME_INVALID_CALL := 'Illegal function call.';
   TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND := 'Identifier "%s" not found.';
   TOPAZ_RS_RUNTIME_INVALID_TYPE := 'Invalid type definition.';
   TOPAZ_RS_RUNTIME_INVALID_RANGE := 'Invalid range definition.';
@@ -235,7 +235,7 @@ begin
   TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS := 'Żaden członek nie ma dostępu do tej właściwości.';
   TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED := 'Oczekiwano identyfikatora zmiennej.';
   TOPAZ_RS_RUNTIME_ABSTRACT_CALLED := 'Wywołano funkcję abstrakcyjną.';
-  TOPAZ_RS_RUNTIME_INVALID_CALL := 'Niedozwolone wywołanie obiektu.';
+  TOPAZ_RS_RUNTIME_INVALID_CALL := 'Niedozwolone wywołanie funkcji.';
   TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND := 'Nie odnaleziono identyfikatora „%s”.';
   TOPAZ_RS_RUNTIME_INVALID_TYPE := 'Nieprawidłowa definicja typu.';
   TOPAZ_RS_RUNTIME_INVALID_RANGE := 'Nieprawidłowa definicja przedziału.';
