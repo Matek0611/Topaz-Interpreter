@@ -68,6 +68,7 @@ const
   TOPAZ_RUNTIME_ASM_INVALID_INSTRUCTION_ID = TOPAZ_RUNTIME_GENERAL + 27;
   TOPAZ_RUNTIME_INVALID_PARAM_BYREF_TYPE = TOPAZ_RUNTIME_GENERAL + 28;
   TOPAZ_RUNTIME_INVALID_GENERIC_SPEC = TOPAZ_RUNTIME_GENERAL + 29;
+  TOPAZ_RUNTIME_TYPE_STATIC_ONLY = TOPAZ_RUNTIME_GENERAL + 30;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -121,6 +122,7 @@ var
   TOPAZ_RS_RUNTIME_ASM_INVALID_INSTRUCTION_ID,
   TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE,
   TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC,
+  TOPAZ_RS_RUNTIME_TYPE_STATIC_ONLY,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -191,6 +193,7 @@ begin
   TOPAZ_RS_RUNTIME_ASM_INVALID_INSTRUCTION_ID := 'An error occurred while TopazAssembly instruction #%d.';
   TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE := 'For a variable parameter, the argument must be of exactly the same type.';
   TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC := 'Invalid generic type specialization.';
+  TOPAZ_RS_RUNTIME_TYPE_STATIC_ONLY := 'A non-static method cannot be referenced from a static context.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -257,6 +260,7 @@ begin
   TOPAZ_RS_RUNTIME_ASM_INVALID_INSTRUCTION_ID := 'Wystąpił błąd podczas wykonywania instrukcji TopazAssembly nr %d.';
   TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE := 'W przypadku parametru referencyjnego argument musi mieć dokładnie ten sam typ.';
   TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC := 'Nieprawidłowa specjalizacja typu generycznego.';
+  TOPAZ_RS_RUNTIME_TYPE_STATIC_ONLY := 'Do elementu niestatycznego nie można odwoływać się z kontekstu statycznego.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';

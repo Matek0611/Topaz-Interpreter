@@ -44,12 +44,24 @@ begin
   else Result := 1;
 end;
 
-system.writeline(fact(100));
+function fact2(n: double): double;
+begin
+  if n then
+    exit n * fact2(n-1);
+
+  Result := 1;
+end;
+
+system.writeline(fact(100), ' ', fact2(100));
 
 //function fact(n: integer): integer; begin if n then Result := n * fact(n-1) else Result := 1;end;
 //function fact2(n: double): double => (fact(n+1));
 
-var a := function (n: integer): integer; begin if n then Result := n * a(n-1) else Result := 1;end;
+var a := function (n: integer): integer;
+  begin
+    if n then Result := n * a(n-1)
+    else Result := 1;
+  end;
 
 // function test1(const a: integer := 2): double; begin Result := a ** system.ln(a); end;
 // procedure test2(a: integer); begin end;

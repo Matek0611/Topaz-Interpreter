@@ -957,6 +957,7 @@ type
 
   TTopazNativeFunction = class(TTopazFunction)
   private
+    FCallThread: TThread;
     FProc: TTopazNativeFunctionProc;
     FName: TTopazSourceString;
   protected
@@ -965,6 +966,9 @@ type
     function NativeCall(var AInterpreter: TTopazInterpreter;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual;
+  public
+    procedure ChangeVariable(AInterpreter: TTopazInterpreter;
+      const AVariable, ANew: TTopazObject; const ANewIncRef: Boolean);
   public
     constructor Create(const AName: TTopazSourceString;
       const AProc: TTopazNativeFunctionProc = nil;
@@ -987,6 +991,8 @@ type
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
       AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+
+    property CallThread: TThread read FCallThread write FCallThread;
   end;
 
   { TTopazSimpleNativeFunction }
@@ -1007,6 +1013,8 @@ type
     function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
     function ParamsRefs: TBooleanArray; override;
     function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
+
+    function Clone: TTopazCallable; override;
 
     procedure SetParamsCount(const AValue: SizeInt);
     procedure SetRequiredParamsCount(const AValue: SizeInt);
@@ -1243,6 +1251,7 @@ type
     procedure SetActiveAsyncContext(const AContext: TTopazContext;
       const AThread: TThread; const AFreeCurrent: Boolean);
     procedure SetActiveFunc(const AFunc: TTopazCallable; const AThread: TThread);
+    procedure SetActiveFuncExit(const AExit: TTopazObject; const AThread: TThread);
 
     procedure Execute(AStmt: TTopazStatement; const AThread: TThread = nil); overload;
     function Execute(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject; overload;
@@ -7224,7 +7233,7 @@ end;
 
 function TTopazFunction.IsProcedure: Boolean;
 begin
-  Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Typ = fdtProcedure);
+  Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Typ in [fdtProcedure, fdtConstructor, fdtDestructor]);
 end;
 
 function TTopazFunction.BindSelf(const AInstance: TTopazClassInstance
@@ -7445,7 +7454,7 @@ begin
       prevcall := AInterpreter.AsyncFunc(AThread);
       AInterpreter.SetActiveAsyncContext(ctx, AThread, false);
       AInterpreter.SetActiveFunc(self, AThread);
-      // set nil obj funcexit
+      AInterpreter.SetActiveFuncExit(nil, AThread);
       try
         if Assigned(fs.Base) and Assigned(fs.Body) then
         for i := 0 to fs.Body.Count-1 do begin
@@ -7457,15 +7466,18 @@ begin
         AInterpreter.SetActiveAsyncContext(actx, AThread, false);
       end;
 
-      if Assigned(AInterpreter.AsyncFuncExit(AThread)) then begin
-        Result := AInterpreter.AsyncFuncExit(AThread);
-        // if not nil object then raise...
-        // remove asyncdata?
-      end else if not IsProcedure then begin
-        Result := TTopazVariable(ctx.FElements['RESULT']).Value;
-        Result.IncRef;
-        ctx.FElements.Remove('RESULT');
+      if not IsProcedure then begin
+        if Assigned(AInterpreter.AsyncFuncExit(AThread)) then begin
+          Result := AInterpreter.AsyncFuncExit(AThread);
+          // remove asyncdata?
+        end else begin
+          Result := TTopazVariable(ctx.FElements['RESULT']).Value;
+          Result.IncRef;
+          ctx.FElements.Remove('RESULT');
+        end;
       end else Result := AInterpreter.CreateObject(TTopazObject.Create(Pointer(nil)));
+
+      AInterpreter.SetActiveFuncExit(nil, AThread);
 
       Result.AdjustValue(Result.FTypeDef);
       ctx.Collector.UncollectObject(Result);
@@ -7512,6 +7524,25 @@ begin
   Result := AInterpreter.CreateObject(TTopazObject.Create);
 end;
 
+procedure TTopazNativeFunction.ChangeVariable(AInterpreter: TTopazInterpreter;
+  const AVariable, ANew: TTopazObject; const ANewIncRef: Boolean);
+var
+  v: TTopazVariable;
+begin
+  v := TTopazVariable(AVariable.VarPtr);
+
+  v.Value.DecSetRef;
+
+  if not v.Value.IsConnected and (v.Value.RefCount > 1) then
+    AInterpreter.AsyncContext(FCallThread).Collector.CollectObject(v.Value);
+
+  v.Value.DecRef;
+  v.Value := ANew;
+
+  if ANewIncRef then ANew.IncRef;
+  ANew.IncSetRef;
+end;
+
 constructor TTopazNativeFunction.Create(const AName: TTopazSourceString;
   const AProc: TTopazNativeFunctionProc;
   const ADirectives: TTopazNativeFunctionDirectives);
@@ -7521,6 +7552,7 @@ begin
   FName := AName;
   FProc := AProc;
   FDirectives := ADirectives;
+  FCallThread := nil;
 end;
 
 function TTopazNativeFunction.IsGeneric: Boolean;
@@ -7567,9 +7599,7 @@ function TTopazNativeFunction.Clone: TTopazCallable;
 begin
   Result := TTopazNativeFunction.Create(FName, FProc);
   TTopazNativeFunction(Result).FDirectives := FDirectives;
-  Result.HintDirectives := HintDirectives;
-  Result.HintDirectivesKinds := HintDirectivesKinds;
-  Result.FCloned := true;
+  TTopazNativeFunction(Result).SetClonedProps(self);
 end;
 
 function TTopazNativeFunction.Name: TTopazSourceString;
@@ -7589,6 +7619,8 @@ begin
 
   if IsAbstract then
     raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED);
+
+  FCallThread := AThread;
 
   if Assigned(FProc) then
     Result := FProc(AInterpreter, AParams, ARefs, AGenerics, self)
@@ -7636,6 +7668,18 @@ function TTopazSimpleNativeFunction.ReturnType(AInterpreter: TTopazInterpreter;
   AThread: TThread): TTopazTypeDefinition;
 begin
   Result := FReturnType;
+end;
+
+function TTopazSimpleNativeFunction.Clone: TTopazCallable;
+begin
+  Result := TTopazSimpleNativeFunction.Create(FName, FProc, FDirectives);
+  TTopazSimpleNativeFunction(Result).SetClonedProps(self);
+
+  TTopazSimpleNativeFunction(Result).FParamsCount := FParamsCount;
+  TTopazSimpleNativeFunction(Result).FRequiredParamsCount := FRequiredParamsCount;
+  TTopazSimpleNativeFunction(Result).FParamsTypes := FParamsTypes;
+  TTopazSimpleNativeFunction(Result).FParamsRefs := FParamsRefs;
+  TTopazSimpleNativeFunction(Result).FReturnType := FReturnType;
 end;
 
 procedure TTopazSimpleNativeFunction.SetParamsCount(const AValue: SizeInt);
@@ -8187,8 +8231,10 @@ end;
 function TTopazParser.StmtExit: TTopazStatement;
 var
   code: TTopazExpression = nil;
+  pos: TTopazSourcePosition;
 begin
   Result := nil;
+  pos := FPrevious.StartPos;
 
   if not Check(stkSemicolon) then
     code := ElmtExpression(false);
@@ -8199,6 +8245,7 @@ begin
   Expect(stkSemicolon);
 
   Result := TTopazExitStatement.Create(code);
+  Result.SetPos(pos, FPrevious.EndPos);
 end;
 
 function TTopazParser.StmtUses: TTopazStatement;
@@ -9462,6 +9509,7 @@ begin
   AddNativeExtensionType('!SMALLEXTENSION', TTopazExtensionForSmallInt.Create('!SMALLEXTENSION', 'SMALL'));
   AddNativeExtensionType('!WORDEXTENSION', TTopazExtensionForWord.Create('!WORDEXTENSION', 'WORD'));
   AddNativeExtensionType('!LONGINTEXTENSION', TTopazExtensionForLongInt.Create('!LONGINTEXTENSION', 'LONGINT'));
+  AddNativeExtensionType('!INTEGEREXTENSION', TTopazExtensionForLongInt.Create('!INTEGEREXTENSION', 'INTEGER'));
   AddNativeExtensionType('!LONGWORDEXTENSION', TTopazExtensionForLongWord.Create('!LONGWORDEXTENSION', 'LONGWORD'));
   AddNativeExtensionType('!INT64EXTENSION', TTopazExtensionForInt64.Create('!INT64EXTENSION', 'INT64'));
   AddNativeExtensionType('!QWORDEXTENSION', TTopazExtensionForQWord.Create('!QWORDEXTENSION', 'QWORD'));
@@ -9520,6 +9568,19 @@ begin
     FAsyncStack[AThread] := acd;
   end else
     FFunc := AFunc;
+end;
+
+procedure TTopazInterpreter.SetActiveFuncExit(const AExit: TTopazObject;
+  const AThread: TThread);
+var
+  acd: TTopazAsyncCallData;
+begin
+  if Assigned(AThread) then begin
+    acd := FAsyncStack[AThread];
+    acd.FuncExit := AExit;
+    FAsyncStack[AThread] := acd;
+  end else
+    FFuncExit := AExit;
 end;
 
 procedure TTopazInterpreter.Execute(AStmt: TTopazStatement;
@@ -9866,16 +9927,19 @@ begin
     obj := Execute(ex.CodeExpression, AThread);
     AsyncContext(AThread).Collector.CollectObject(obj);
 
-    if not TTopazTypeDefinitions.Defaults['LONGINT'].IsCompatibile(obj.TypeDefinition) then
-      raise ETopazRuntimeError.Create(ex.StartPos, ex.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE)
-    else
-      code := obj.AsSignedInteger;
-  end;
+    if not Assigned(AsyncFunc(AThread)) then begin
+      if not TTopazTypeDefinitions.Defaults['LONGINT'].IsCompatibile(obj.TypeDefinition) then
+        raise ETopazRuntimeError.Create(ex.StartPos, ex.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE)
+      else
+        code := obj.AsSignedInteger;
 
-  if not Assigned(AsyncFunc(AThread)) then
-    raise ETopazProgramExit.Create(code)
-  //else
-    //SetActiveFunc;
+      raise ETopazProgramExit.Create(code);
+    end else SetActiveFuncExit(obj, AThread);
+  end else if Assigned(AsyncFunc(AThread)) then begin
+    obj := CreateObject(TTopazObject.Create);
+    AsyncContext(AThread).Collector.CollectObject(obj);
+    SetActiveFuncExit(obj, AThread);
+  end else raise ETopazProgramExit.Create(code);
 end;
 
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
@@ -10132,6 +10196,9 @@ begin
       end;
 
       if Assigned(func) then begin
+        if not func.IsStatic and exthold.BaseObject.IsType then
+          raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_TYPE_STATIC_ONLY, TOPAZ_RUNTIME_TYPE_STATIC_ONLY);
+
         objx := CreateObject(TTopazObject.Create(func.BindSelf(exthold.BaseObject), true));
         AsyncContext(AThread).Collector.CollectObject(objx);
         func := objx.Data.FCallable;

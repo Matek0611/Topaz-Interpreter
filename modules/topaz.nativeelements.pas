@@ -335,6 +335,22 @@ type
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncToDouble(var AInterpreter: TTopazInterpreter;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncToString(var AInterpreter: TTopazInterpreter;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncToStringAny(var AInterpreter: TTopazInterpreter;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncTryParse(var AInterpreter: TTopazInterpreter;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
   public
     constructor Create(const AName, ATypeName: TTopazSourceString);
   end;
@@ -1249,11 +1265,97 @@ begin
   Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction.Owner.AsBoolean));
 end;
 
+function TTopazIntegerNumberExtension.FuncToDouble(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction.Owner.AsFloat));
+end;
+
+function TTopazIntegerNumberExtension.FuncToString(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction.Owner.AsString));
+end;
+
+function TTopazIntegerNumberExtension.FuncToStringAny(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  num: T;
+  radix: byte;
+  neg: Boolean;
+  res: UnicodeString;
+  i: SizeInt;
+const
+  ALL_DIGITS: UnicodeString = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+begin
+  try
+    if AFunction.Owner.IsSignedInteger then
+      num := AFunction.Owner.AsSignedInteger
+    else
+      num := AFunction.Owner.AsUnsignedInteger;
+
+    radix := AParams[0].AsSignedInteger;
+    if (radix < 1) or (radix > 36) then
+      raise Exception.Create('');
+
+    if num = 0 then res := '0'
+    else if radix = 10 then res := UnicodeString(IntToStr(num))
+    else begin
+      res := '';
+      neg := num {%H-}< 0;
+      if neg then num := -num;
+
+      while num > 0 do begin
+        res := ALL_DIGITS[num mod radix + 1] + res;
+        num := num div radix;
+      end;
+
+      if neg then res := '-' + res;
+    end;
+
+    Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+  except
+    Result := AInterpreter.CreateObject(TTopazObject.Create(UnicodeString('')));
+  end;
+end;
+
+function TTopazIntegerNumberExtension.FuncTryParse(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  vnum: T;
+  res: Boolean;
+begin
+  vnum := 0;
+  res := T.TryParse(AParams[0].AsString{%H-}, vnum);
+
+  if res then
+    AFunction.ChangeVariable(AInterpreter, AParams[1], AInterpreter.CreateObject(TTopazObject.Create(vnum)), false);
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
 constructor TTopazIntegerNumberExtension.Create(const AName, ATypeName: TTopazSourceString);
 begin
   inherited Create(AName, ATypeName);
 
   AddFunction(TTopazSimpleNativeFunction.Create('TOBOOLEAN', @FuncToBoolean, [])).SetReturnType(TTopazTypeDefinitions.Defaults['BOOLEAN']);
+  AddFunction(TTopazSimpleNativeFunction.Create('TODOUBLE', @FuncToDouble, [])).SetReturnType(TTopazTypeDefinitions.Defaults['DOUBLE']);
+  AddFunction(TTopazSimpleNativeFunction.Create('TOSTRING', @FuncToString, [])).SetReturnType(TTopazTypeDefinitions.Defaults['UNICODESTRING']);
+  AddFunction(TTopazSimpleNativeFunction.Create('TOSTRING', @FuncToStringAny, []), false).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['BYTE']], [false], TTopazTypeDefinitions.Defaults['UNICODESTRING']);
+  AddFunction(TTopazSimpleNativeFunction.Create('TRYPARSE', @FuncTryParse, [fdStatic])).SetFunctionBase(2, 2, [TTopazTypeDefinitions.Defaults['STRING'], TTopazTypeDefinitions.Defaults[ATypeName]], [false, true], TTopazTypeDefinitions.Defaults['BOOLEAN']);
+
 end;
 
 end.

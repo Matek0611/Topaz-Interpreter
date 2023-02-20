@@ -58,7 +58,8 @@ type
     procedure SkipMultiComment;
 
     procedure ConsumeString;
-    procedure ConsumeIdentifier(const AKeywords: Boolean = true; const ExtraPrefix: TTopazSourceString = '');
+    procedure ConsumeIdentifier(const AKeywords: Boolean = true;
+      const ExtraPrefix: TTopazSourceString = '');
     procedure ConsumeNumberOrChar(const AIsChar: Boolean = false);
 
     function Tokenize(ALimit: Int64 = 0): TTopazSourceTokenArray;
@@ -318,7 +319,7 @@ end;
 
 procedure TTopazSourceLexer.ConsumeNumberOrChar(const AIsChar: Boolean);
 var
-  sp, cp: TTopazSourcePosition;
+  sp, cp, prevpos: TTopazSourcePosition;
   n: TTopazSourceString = '';
   pchr: TTopazSourceChar = #0;
   k: TTopazSourceTokenKind = stkInteger;
@@ -328,6 +329,7 @@ var
   ise: Boolean = false;
   isd: Boolean = false;
   is_num_sep: Boolean = false;
+  prev: TTopazSourceChar;
 
   procedure RaiseInvalidNumSepErr;
   begin
@@ -418,6 +420,7 @@ begin
 
       if FCurrent in ['.', 'E', 'e'] then begin
         if FCurrent = '.' then begin
+          prevpos := FPosition;
           Next;
           if FCurrent = '.' then begin
             if AIsChar then k := stkChar
@@ -429,10 +432,17 @@ begin
 
             exit;
           end else begin
+            prev := FCurrent;
             k := stkFloat;
             n += '.' + FCurrent;
             isd := true;
             Next;
+
+            //if not (FCurrent in ['0'..'9', '.', '+', '-']) or ((prev = FCurrent) and (prev in ['E', 'e'])) then begin
+            //  FTokens.Add(TTopazSourceToken.Create(stkDot, '.', prevpos, prevpos));
+            //  ConsumeIdentifier(true, IfThen(prev in ['0'..'9', '.', '+', '-'], '', prev));
+            //  exit;
+            //end;
           end;
         end else begin
           k := stkFloat;
@@ -473,20 +483,21 @@ begin
 end;
 
 function TTopazSourceLexer.Tokenize(ALimit: Int64): TTopazSourceTokenArray;
-
-  procedure AddToken(const AKind: TTopazSourceTokenKind; const ATerm: TTopazSourceString); inline;
-  begin
-    FTokens.Add(TTopazSourceToken.Create(AKind, ATerm, FPosition, TTopazSourcePosition.Empty));
-  end;
-
 var
   p: TTopazSourcePosition;
   islimit: boolean;
+
+  procedure AddToken(const AKind: TTopazSourceTokenKind; const ATerm: TTopazSourceString); inline;
+  begin
+    FTokens.Add(TTopazSourceToken.Create(AKind, ATerm, p, FPosition));
+  end;
+
 begin
   islimit := ALimit > 0;
   FTokens.Clear;
 
   while (FCurrent <> #0) and (not islimit or (islimit and (ALimit > 0))) do begin
+    p := FPosition;
     case FCurrent of
       #9..#13, #32, #133, #160, #5760, #8192..#8202, #8232, #8233,
       #8239, #8287, #12288: Next; // whitespace
