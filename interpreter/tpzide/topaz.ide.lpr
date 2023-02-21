@@ -7,7 +7,7 @@ uses
   cthreads,
   {$ENDIF}{$ENDIF}
   Interfaces, // this includes the LCL widgetset
-  Forms, UnitMain, TopazIDE.Settings;
+  Forms, cmdbox, UnitMain, TopazIDE.Settings;
 
 {$R *.res}
 

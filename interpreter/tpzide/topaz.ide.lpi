@@ -20,6 +20,11 @@
         <Resource_0 FileName="Topaz.lcf" Type="RCDATA" ResourceName="TOPAZ_LEXER"/>
       </Resources>
     </General>
+    <VersionInfo>
+      <UseVersionInfo Value="True"/>
+      <MajorVersionNr Value="1"/>
+      <StringTable CompanyName="Marcin Stefanowicz" ProductName="Topaz IDE"/>
+    </VersionInfo>
     <BuildModes Count="3">
       <Item1 Name="Default" Default="True"/>
       <Item2 Name="Debug">
@@ -100,25 +105,31 @@
     <RunParams>
       <FormatVersion Value="2"/>
     </RunParams>
-    <RequiredPackages Count="6">
+    <RequiredPackages Count="8">
       <Item1>
-        <PackageName Value="atflatcontrols_package"/>
+        <PackageName Value="LazUtils"/>
       </Item1>
       <Item2>
-        <PackageName Value="econtrol_package"/>
+        <PackageName Value="cmdbox"/>
       </Item2>
       <Item3>
-        <PackageName Value="atsynedit_ex_package"/>
+        <PackageName Value="atflatcontrols_package"/>
       </Item3>
       <Item4>
-        <PackageName Value="atsynedit_cmp_package"/>
+        <PackageName Value="econtrol_package"/>
       </Item4>
       <Item5>
-        <PackageName Value="atsynedit_package"/>
+        <PackageName Value="atsynedit_ex_package"/>
       </Item5>
       <Item6>
-        <PackageName Value="LCL"/>
+        <PackageName Value="atsynedit_cmp_package"/>
       </Item6>
+      <Item7>
+        <PackageName Value="atsynedit_package"/>
+      </Item7>
+      <Item8>
+        <PackageName Value="LCL"/>
+      </Item8>
     </RequiredPackages>
     <Units Count="3">
       <Unit0>

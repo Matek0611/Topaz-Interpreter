@@ -321,15 +321,22 @@ type
 
   { TTopazTypeExtensionBase }
 
-  TTopazTypeExtensionBase = class(TTopazTypeExtension)
+  generic TTopazTypeExtensionBase<T> = class(TTopazTypeExtension)
+  private
+    function FuncSize(var AInterpreter: TTopazInterpreter;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
   protected
     function AddFunction(const AFunc: TTopazSimpleNativeFunction;
       const ACreateList: Boolean = true): TTopazSimpleNativeFunction;
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString);
   end;
 
   { TTopazIntegerNumberExtension }
 
-  generic TTopazIntegerNumberExtension<T> = class(TTopazTypeExtensionBase)
+  generic TTopazIntegerNumberExtension<T> = class(specialize TTopazTypeExtensionBase<T>)
   private
     function FuncToBoolean(var AInterpreter: TTopazInterpreter;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
@@ -1244,6 +1251,14 @@ end;
 
 { TTopazTypeExtensionBase }
 
+function TTopazTypeExtensionBase.FuncSize(var AInterpreter: TTopazInterpreter;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(SizeOf(T)));
+end;
+
 function TTopazTypeExtensionBase.AddFunction(
   const AFunc: TTopazSimpleNativeFunction; const ACreateList: Boolean
   ): TTopazSimpleNativeFunction;
@@ -1253,6 +1268,14 @@ begin
 
   Elements[AFunc.Name].AsFunctions.Add(AFunc);
   Result := AFunc;
+end;
+
+constructor TTopazTypeExtensionBase.Create(const AName,
+  ATypeName: TTopazSourceString);
+begin
+  inherited Create(AName, ATypeName);
+
+  AddFunction(TTopazSimpleNativeFunction.Create('SIZE', @FuncSize, [fdStatic])).SetReturnType(TTopazTypeDefinitions.Defaults['INTEGER']);
 end;
 
 { TTopazIntegerNumberExtension }
@@ -1293,7 +1316,6 @@ var
   radix: byte;
   neg: Boolean;
   res: UnicodeString;
-  i: SizeInt;
 const
   ALL_DIGITS: UnicodeString = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 begin

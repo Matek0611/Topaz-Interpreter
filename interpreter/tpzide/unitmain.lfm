@@ -2,21 +2,23 @@ object MainForm: TMainForm
   Left = 470
   Height = 474
   Top = 211
-  Width = 689
+  Width = 684
   Caption = 'Topaz IDE'
-  ClientHeight = 474
-  ClientWidth = 689
+  ClientHeight = 454
+  ClientWidth = 684
+  Color = 2434341
   Constraints.MinHeight = 400
   Constraints.MinWidth = 500
+  Menu = MainMenu
   OnActivate = FormActivate
   OnCreate = FormCreate
   Position = poWorkAreaCenter
   LCLVersion = '2.2.4.0'
   object MainSynEdit: TATSynEdit
     Left = 0
-    Height = 458
-    Top = 16
-    Width = 689
+    Height = 256
+    Top = 29
+    Width = 684
     Align = alClient
     DoubleBuffered = True
     Font.Height = -15
@@ -32,7 +34,6 @@ object MainForm: TMainForm
     OptAutoIndentBetterBracketsRound = True
     OptAutoIndentBetterBracketsSquare = True
     OptScrollStyleVert = aessAuto
-    OptScrollbarsNew = True
     OptStapleEdge1 = cStapleEdgeNone
     OptStapleEdge2 = cStapleEdgeNone
     OptShowFullWidthForSelection = True
@@ -55,9 +56,9 @@ object MainForm: TMainForm
   end
   object MainTabs: TATTabs
     Left = 0
-    Height = 16
+    Height = 29
     Top = 0
-    Width = 689
+    Width = 684
     Align = alTop
     ParentColor = False
     Tabs = <>
@@ -75,8 +76,263 @@ object MainForm: TMainForm
     OptHintForUser3 = '3'
     OptHintForUser4 = '4'
   end
+  object pnlCmd: TPanel
+    Left = 0
+    Height = 165
+    Top = 289
+    Width = 684
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 165
+    ClientWidth = 684
+    Constraints.MaxHeight = 300
+    TabOrder = 2
+    object CmdBoxRun: TCmdBox
+      Left = 0
+      Height = 165
+      Top = 0
+      Width = 684
+      Align = alClient
+      CaretColor = clWhite
+      CaretType = cartLine
+      CaretWidth = 1
+      CaretHeight = 12
+      CaretYShift = 3
+      LineCount = 1000
+      Font.Color = clSilver
+      BackGroundColor = 2434341
+      TabWidth = 60
+      HistoryMax = 10
+      InputSelColor = clBlue
+      InputSelBackGround = clWhite
+      CaretInterval = 500
+      EscapeCodeType = esctCmdBox
+      GraphicalCharacterWidth = 10
+    end
+  end
+  object Splitter1: TSplitter
+    Cursor = crVSplit
+    Left = 0
+    Height = 4
+    Top = 285
+    Width = 684
+    Align = alBottom
+    MinSize = 50
+    ResizeAnchor = akBottom
+    ResizeStyle = rsLine
+  end
+  object MainMenu: TMainMenu
+    OwnerDraw = True
+    OnDrawItem = MainMenuDrawItem
+    OnMeasureItem = MainMenuMeasureItem
+    Left = 84
+    Top = 148
+    object miFile: TMenuItem
+      Caption = '&File'
+      object miNew: TMenuItem
+        Action = acNew
+      end
+      object miOpen: TMenuItem
+        Action = acOpen
+      end
+      object miRecentOpen: TMenuItem
+        Caption = 'Recently Opened Modules'
+        object miSep0: TMenuItem
+          Caption = '-'
+        end
+        object miClearOpenHistory: TMenuItem
+          Action = acClearHistory
+        end
+      end
+      object miSep1: TMenuItem
+        Caption = '-'
+      end
+      object miSave: TMenuItem
+        Action = acSave
+      end
+      object miSaveAs: TMenuItem
+        Action = acSaveAs
+      end
+      object miSep2: TMenuItem
+        Caption = '-'
+      end
+      object miClose: TMenuItem
+        Action = acClose
+      end
+      object miExit: TMenuItem
+        Action = acExit
+      end
+    end
+    object miEdit: TMenuItem
+      Caption = '&Edit'
+      object miUndo: TMenuItem
+        Action = acUndo
+      end
+      object miRedo: TMenuItem
+        Action = acRedo
+      end
+      object miSep3: TMenuItem
+        Caption = '-'
+      end
+      object miCopy: TMenuItem
+        Action = acCopy
+      end
+      object miCut: TMenuItem
+        Action = acCut
+      end
+      object miPaste: TMenuItem
+        Action = acPaste
+      end
+      object miDelete: TMenuItem
+        Action = acDelete
+      end
+      object miSep4: TMenuItem
+        Caption = '-'
+      end
+      object miSelectAll: TMenuItem
+        Action = acSelectAll
+      end
+      object miSep5: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem1: TMenuItem
+        Caption = 'MenuItem1'
+      end
+    end
+    object miView: TMenuItem
+      Caption = '&View'
+      object MenuItem2: TMenuItem
+        Caption = 'MenuItem2'
+      end
+    end
+    object miRun: TMenuItem
+      Caption = '&Run'
+      object MenuItem3: TMenuItem
+        Caption = 'MenuItem3'
+      end
+    end
+    object miHelp: TMenuItem
+      Caption = '&Help'
+      object MenuItem4: TMenuItem
+        Caption = 'MenuItem4'
+      end
+    end
+  end
   object MainActionList: TActionList
-    Left = 557
-    Top = 35
+    Left = 240
+    Top = 88
+    object acCopy: TAction
+      Tag = 1006
+      Category = 'Edit'
+      Caption = '&Copy'
+      OnExecute = acSynEditCmdClick
+      OnUpdate = acCopyUpdate
+      ShortCut = 16451
+    end
+    object acNew: TAction
+      Category = 'File'
+      Caption = 'New Module'
+      OnExecute = acNewExecute
+      ShortCut = 16462
+    end
+    object acOpen: TAction
+      Category = 'File'
+      Caption = 'Open Module'
+      OnExecute = acOpenExecute
+      ShortCut = 16463
+    end
+    object acSave: TAction
+      Category = 'File'
+      Caption = 'Save'
+      OnExecute = acSaveExecute
+      ShortCut = 16467
+    end
+    object acSaveAs: TAction
+      Category = 'File'
+      Caption = 'Save As...'
+      OnExecute = acSaveAsExecute
+      ShortCut = 24659
+    end
+    object acExit: TAction
+      Category = 'File'
+      Caption = 'Exit'
+      OnExecute = acExitExecute
+      ShortCut = 32883
+    end
+    object acClose: TAction
+      Category = 'File'
+      Caption = 'Close Active Module'
+    end
+    object acClearHistory: TAction
+      Category = 'File'
+      Caption = 'Clear History'
+    end
+    object acCut: TAction
+      Tag = 1008
+      Category = 'Edit'
+      Caption = 'Cut'
+      OnExecute = acSynEditCmdClick
+      OnUpdate = acCutUpdate
+      ShortCut = 16472
+    end
+    object acPaste: TAction
+      Tag = 1000
+      Category = 'Edit'
+      Caption = 'Paste'
+      OnExecute = acSynEditCmdClick
+      OnUpdate = acPasteUpdate
+      ShortCut = 16470
+    end
+    object acDelete: TAction
+      Tag = 170
+      Category = 'Edit'
+      Caption = 'Delete'
+      OnExecute = acSynEditCmdClick
+      OnUpdate = acDeleteUpdate
+    end
+    object acSelectAll: TAction
+      Tag = 655620
+      Category = 'Edit'
+      Caption = 'Select All'
+      OnExecute = acSynEditCmdClick
+      OnUpdate = acSelectAllUpdate
+      ShortCut = 16449
+    end
+    object acUndo: TAction
+      Tag = 131307
+      Category = 'Edit'
+      Caption = 'Undo'
+      OnExecute = acSynEditCmdClick
+      OnUpdate = acUndoUpdate
+      ShortCut = 16474
+    end
+    object acRedo: TAction
+      Tag = 131308
+      Category = 'Edit'
+      Caption = 'Redo'
+      OnExecute = acSynEditCmdClick
+      OnUpdate = acRedoUpdate
+      ShortCut = 16473
+    end
+  end
+  object OpenDialog1: TOpenDialog
+    Left = 145
+    Top = 56
+  end
+  object ProcessUTF8_1: TProcessUTF8
+    Active = False
+    Options = [poUsePipes, poPassInput]
+    Priority = ppNormal
+    StartupOptions = []
+    ShowWindow = swoNone
+    WindowColumns = 0
+    WindowHeight = 0
+    WindowLeft = 0
+    WindowRows = 0
+    WindowTop = 0
+    WindowWidth = 0
+    FillAttribute = 0
+    Left = 156
+    Top = 121
   end
 end
