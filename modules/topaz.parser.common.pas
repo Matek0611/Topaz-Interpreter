@@ -103,7 +103,7 @@ type
     ekLiteral, ekVarConst, ekAssignment, ekComplexAssignment,
     ekTypeDecl, ekTypeDeclSpecialize, ekTypeDeclPointer, ekTypeDeclArray, ekTypeDeclRange,
     ekCall, ekRetrieve,
-    ekSelf, ekInherited,
+    ekSelf, ekInherited, ekSpecialize,
     ekAnonymous,
     ekInlineIf, ekInlineFor, ekInlineBlock,
     ekList, ekPack

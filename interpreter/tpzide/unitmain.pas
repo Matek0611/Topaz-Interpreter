@@ -294,7 +294,7 @@ begin
   MainSynEdit.DoEventChange(0);
   MainSynEdit.Update;
 
-  MainSynEdit.Strings.LoadFromFile('..\core\Topaz.Core.Math.tpz');
+  MainSynEdit.Strings.LoadFromFile('.\core\Topaz.Core.Math.tpz');
 
   UpdateActions;
 

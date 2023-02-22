@@ -902,7 +902,7 @@ type
     FOwner: TTopazObject;
     FContext: TTopazContext;
     FInstance: TTopazClassInstance;
-    FGenerics: TTopazTypeDefinitionList;
+    FGenerics: TTopazStringArrayWrapper;
 
     {%H-}constructor Create(const AKind: TTopazCallableKind=ckFunction);
   public
@@ -919,8 +919,6 @@ type
     function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
 
     function Clone: TTopazCallable; override;
-    procedure UpdateGenerics(AInterpreter: TTopazInterpreter; AThread: TThread;
-      ACtx: TTopazContext);
 
     function IsGeneric: Boolean; override;
     function IsAsync: Boolean; override;
@@ -939,7 +937,7 @@ type
       AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
 
-    property Generics: TTopazTypeDefinitionList read FGenerics;
+    property Generics: TTopazStringArrayWrapper read FGenerics;
     property Owner: TTopazObject read FOwner;
     property Instance: TTopazClassInstance read FInstance;
   end;
@@ -7541,7 +7539,7 @@ begin
   FDeclaration := ADecl;
   FContext := TTopazContext.Create(AContext);
   FInstance := nil;
-  FGenerics := TTopazTypeDefinitionList.Create;
+  FGenerics.Reset;
 
   if Assigned(FDeclaration) then begin
     Attributes.Init(TTopazTypeDefinitions.Defaults['TCUSTOMATTRIBUTE']);
@@ -7553,7 +7551,6 @@ end;
 destructor TTopazFunction.Destroy;
 begin
   if {not FCloned and} Assigned(FDeclaration) then FDeclaration.Free;
-  if Assigned(FGenerics) then FGenerics.Free;
   if Assigned(FContext) then begin
     if FBinded and Assigned(FContext.FParent) then FContext.FParent.Free;
     FContext.Free;
@@ -7675,29 +7672,6 @@ begin
   Result.FCloned := true;
 end;
 
-procedure TTopazFunction.UpdateGenerics(AInterpreter: TTopazInterpreter;
-  AThread: TThread; ACtx: TTopazContext);
-var
-  decl: TTopazFuncDeclStatement;
-  i: SizeInt;
-  typ: TTopazTypeDefinition;
-begin
-  FGenerics.Clear;
-
-  if not Assigned(FDeclaration) or not Assigned(AInterpreter) then exit;
-
-  decl := FDeclaration as TTopazFuncDeclStatement;
-
-  for i := 0 to decl.GenericSpecs.Count-1 do begin
-    typ := ACtx.FindType(decl.GenericSpecs[i].Term, -1);
-
-    if not Assigned(typ) then
-      raise ETopazRuntimeError.Create(decl.GenericSpecs[i].StartPos, decl.GenericSpecs[i].EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
-
-    FGenerics.Add(typ);
-  end;
-end;
-
 function TTopazFunction.IsGeneric: Boolean;
 begin
   Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Typ = fdtGeneric);
@@ -7812,16 +7786,15 @@ begin
     end;
 
     if IsGeneric then begin
-      UpdateGenerics(AInterpreter, AThread, ctx);
+      if Length(AGenerics) > fs.GenericSpecs.Count then
+        raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC, TOPAZ_RUNTIME_INVALID_GENERIC_SPEC);
 
-      if FGenerics.Count > TTopazFuncDeclStatement(FDeclaration).GenericSpecs.Count then
-        raise ETopazRuntimeError.Create(FDeclaration.StartPos, FDeclaration.EndPos, TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC, TOPAZ_RUNTIME_INVALID_GENERIC_SPEC);
+      for i := 0 to fs.GenericSpecs.Count-1 do begin
+        var_name := TopazUpperCase(fs.GenericSpecs[i].Term);
 
-      for i := 0 to TTopazFuncDeclStatement(FDeclaration).GenericSpecs.Count-1 do begin
-        var_name := TopazUpperCase(TTopazFuncDeclStatement(FDeclaration).GenericSpecs[i].Term);
-        if i < FGenerics.Count then
-          ctx.FElements[var_name] := TTopazTypeDefinition.CreateAlias(var_name, FGenerics[i])
-        else
+        if i < Length(AGenerics) then begin
+          ctx.FElements[var_name] := TTopazTypeDefinition.CreateAlias(var_name, AGenerics[i]);
+        end else
           ctx.FElements[var_name] := TTopazTypeDefinition.CreateAlias(var_name, TTopazTypeDefinitions.Defaults['AUTO']);
       end;
     end;

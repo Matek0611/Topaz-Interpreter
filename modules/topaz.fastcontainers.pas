@@ -240,6 +240,8 @@ type
     property Data: THelperOfT.THelperArray read FData;
   end;
 
+  TTopazStringArrayWrapper = specialize TTopazArrayWrapper<UnicodeString>;
+
   { TTopazAbstractHolder }
 
   TTopazAbstractHolder = packed class abstract

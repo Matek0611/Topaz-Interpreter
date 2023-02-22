@@ -10,7 +10,7 @@
         <IsPartOfProject Value="True"/>
         <EditorIndex Value="7"/>
         <CursorPos X="47" Y="22"/>
-        <UsageCount Value="116"/>
+        <UsageCount Value="119"/>
         <Loaded Value="True"/>
       </Unit0>
       <Unit1>
@@ -21,9 +21,9 @@
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="UnitMain"/>
         <IsVisibleTab Value="True"/>
-        <TopLine Value="472"/>
-        <CursorPos X="13" Y="489"/>
-        <UsageCount Value="116"/>
+        <TopLine Value="283"/>
+        <CursorPos X="41" Y="299"/>
+        <UsageCount Value="119"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
       </Unit1>
@@ -34,7 +34,7 @@
         <EditorIndex Value="1"/>
         <TopLine Value="30"/>
         <CursorPos X="15" Y="33"/>
-        <UsageCount Value="116"/>
+        <UsageCount Value="119"/>
         <Loaded Value="True"/>
       </Unit2>
       <Unit3>
@@ -43,7 +43,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="496"/>
         <CursorPos X="3" Y="468"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit3>
       <Unit4>
         <Filename Value="D:\lazarus\components\synedit\synhighlighterany.pas"/>
@@ -51,7 +51,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="676"/>
         <CursorPos X="3" Y="90"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit4>
       <Unit5>
         <Filename Value="D:\lazarus\components\synedit\synhighlighterpython.pas"/>
@@ -59,7 +59,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="49"/>
         <CursorPos X="41" Y="70"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit5>
       <Unit6>
         <Filename Value="..\..\..\..\..\AppData\Local\lazarus\onlinepackagemanager\packages\ATSynedit\atsynedit\atstringproc_arrays.pas"/>
@@ -67,7 +67,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="24"/>
         <CursorPos X="32" Y="39"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit6>
       <Unit7>
         <Filename Value="D:\lazarus\fpc\3.0.4\source\rtl\objpas\classes\classesh.inc"/>
@@ -89,7 +89,7 @@
         <UnitName Value="ATSynEdit_fgl"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="33" Y="1015"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit9>
       <Unit10>
         <Filename Value="..\..\..\..\..\AppData\Local\lazarus\onlinepackagemanager\packages\ATFlatControls\atflatcontrols\atcanvasprimitives.pas"/>
@@ -97,14 +97,14 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="103"/>
         <CursorPos X="20" Y="113"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit10>
       <Unit11>
         <Filename Value="..\..\..\..\..\AppData\Local\lazarus\onlinepackagemanager\packages\ATSynedit\atsynedit\atsynedit_cmd_clipboard.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="130"/>
         <CursorPos X="35" Y="144"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit11>
       <Unit12>
         <Filename Value="..\..\..\..\..\AppData\Local\lazarus\onlinepackagemanager\packages\ATSynedit\atsynedit\atstringproc_htmlcolor.pas"/>
@@ -112,7 +112,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="106"/>
         <CursorPos X="7" Y="122"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit12>
       <Unit13>
         <Filename Value="..\..\..\..\..\AppData\Local\lazarus\onlinepackagemanager\packages\ATSynedit\atsynedit\atsynedit_export_html.pas"/>
@@ -120,13 +120,13 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="101"/>
         <CursorPos X="17" Y="116"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit13>
       <Unit14>
         <Filename Value="..\..\..\..\..\AppData\Local\lazarus\onlinepackagemanager\packages\EncConv\encconv\encconv.pas"/>
         <UnitName Value="EncConv"/>
         <EditorIndex Value="-1"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit14>
       <Unit15>
         <Filename Value="..\..\..\..\..\AppData\Local\lazarus\onlinepackagemanager\packages\ATFlatControls\atflatcontrols\atscrollbar.pas"/>
@@ -164,7 +164,7 @@
         <Filename Value="..\..\..\..\..\AppData\Local\lazarus\onlinepackagemanager\packages\EControl\econtrol\ec_proc_lexer.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="117"/>
-        <UsageCount Value="0"/>
+        <UsageCount Value="10"/>
       </Unit19>
       <Unit20>
         <Filename Value="..\..\..\..\..\AppData\Local\lazarus\onlinepackagemanager\packages\EControl\econtrol\ec_syntanal.pas"/>
@@ -172,7 +172,7 @@
         <EditorIndex Value="4"/>
         <TopLine Value="1256"/>
         <CursorPos X="13" Y="1181"/>
-        <UsageCount Value="54"/>
+        <UsageCount Value="55"/>
         <Loaded Value="True"/>
       </Unit20>
       <Unit21>
@@ -180,7 +180,7 @@
         <EditorIndex Value="5"/>
         <TopLine Value="46"/>
         <CursorPos X="3" Y="46"/>
-        <UsageCount Value="54"/>
+        <UsageCount Value="55"/>
         <Loaded Value="True"/>
       </Unit21>
       <Unit22>
@@ -417,7 +417,7 @@
         <EditorIndex Value="6"/>
         <TopLine Value="142"/>
         <CursorPos X="25" Y="179"/>
-        <UsageCount Value="22"/>
+        <UsageCount Value="23"/>
         <Loaded Value="True"/>
       </Unit53>
       <Unit54>
@@ -440,7 +440,7 @@
         <EditorIndex Value="3"/>
         <TopLine Value="35"/>
         <CursorPos X="3" Y="48"/>
-        <UsageCount Value="19"/>
+        <UsageCount Value="20"/>
         <Loaded Value="True"/>
       </Unit56>
       <Unit57>
@@ -475,7 +475,7 @@
         <EditorIndex Value="2"/>
         <TopLine Value="155"/>
         <CursorPos X="12" Y="174"/>
-        <UsageCount Value="16"/>
+        <UsageCount Value="17"/>
         <Loaded Value="True"/>
       </Unit61>
     </Units>
