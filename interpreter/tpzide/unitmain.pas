@@ -35,8 +35,36 @@ type
     MainMenu: TMainMenu;
     MainTabs: TATTabs;
     MainSynEdit: TATSynEdit;
-    MenuItem1: TMenuItem;
-    MenuItem2: TMenuItem;
+    miReverseLines: TMenuItem;
+    miShuffleLines: TMenuItem;
+    miAllDupsBlanks: TMenuItem;
+    miAllDups: TMenuItem;
+    miAdjacentDups: TMenuItem;
+    miAdjacentBlanks: TMenuItem;
+    miSortAsc: TMenuItem;
+    miTrimRight: TMenuItem;
+    miTrimAll: TMenuItem;
+    miAllBlanks: TMenuItem;
+    miSep7: TMenuItem;
+    miSortAscNo: TMenuItem;
+    miSortDesc: TMenuItem;
+    miSortDescNo: TMenuItem;
+    miSep9: TMenuItem;
+    miTrim: TMenuItem;
+    miTrimLeft: TMenuItem;
+    miSort: TMenuItem;
+    miZoomReset: TMenuItem;
+    miZoomOut: TMenuItem;
+    miLowerCase: TMenuItem;
+    miUpperCase: TMenuItem;
+    miTitleCase: TMenuItem;
+    miSentenceCase: TMenuItem;
+    miInvertCase: TMenuItem;
+    miChangeCase: TMenuItem;
+    miSep6: TMenuItem;
+    miUnindent: TMenuItem;
+    miIndent: TMenuItem;
+    miZoomIn: TMenuItem;
     MenuItem3: TMenuItem;
     MenuItem4: TMenuItem;
     miSep5: TMenuItem;
@@ -68,6 +96,7 @@ type
     miSep1: TMenuItem;
     pnlCmd: TPanel;
     ProcessUTF8_1: TProcessUTF8;
+    miSep8: TMenuItem;
     Splitter1: TSplitter;
     procedure acCopyUpdate(Sender: TObject);
     procedure acCutUpdate(Sender: TObject);
@@ -94,6 +123,8 @@ type
   public
     SynManager: TecSyntaxManager;
     SynAdapter: TATAdapterEControl;
+
+    procedure UpdateLang;
   end;
 
 var
@@ -164,7 +195,7 @@ begin
   MainSynEdit.OptNumbersIndentPercents := ScreenIntScale();
   MainSynEdit.OptGutterPlusSize := ScreenIntScale(3) div 100;
   MainSynEdit.OptFoldUnderlineOffset := ScreenIntScale(3) div 100;
-  MainTabs.Height := ScreenIntScale(28) div 100;
+  MainTabs.Height := ScreenIntScale(29) div 100;
   MainTabs.OptFontScale := ScreenIntScale();
   MainTabs.OptScalePercents := ScreenIntScale();
 end;
@@ -247,6 +278,8 @@ begin
     MainSynEdit.Font.Name := 'Cascadia Code'
   else
     MainSynEdit.Font.Name := 'Consolas';
+
+  CmdBoxRun.Font.Name := MainSynEdit.Font.Name;
 
   SynManager := TecSyntaxManager.Create(self);
   SetupTopazAnalyzer(SynManager.AddAnalyzer);
@@ -455,6 +488,11 @@ begin
   SetWindowTheme(MainSynEdit.Handle, 'DarkMode_Explorer', nil);
   SetWindowTheme(CmdBoxRun.Handle, 'DarkMode_Explorer', nil);
   {$ENDIF}
+end;
+
+procedure TMainForm.UpdateLang;
+begin
+
 end;
 
 end.

@@ -28,6 +28,7 @@ type
 
 var
   TopazLexerColors: TTopazLexerColors;
+  CurrentLang: QWord;
 
 function ScreenIntScale(const AValue: Double = 1): Integer;
 
@@ -265,6 +266,7 @@ initialization
   InitDwmLibrary;
 
   TopazLexerColors.SetupDark;
+  CurrentLang := SysLocale.DefaultLCID;
 
 end.
 

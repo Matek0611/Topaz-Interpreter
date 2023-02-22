@@ -67,5 +67,5 @@ var a := function (n: integer): integer;
 // procedure test2(a: integer); begin end;
 
 generic testg<T>(a: T) => Result := a * 10;
-//klasa.cos.specialize testg<integer>(7);
+//specialize testg<integer>(7);
 

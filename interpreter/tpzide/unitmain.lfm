@@ -63,6 +63,7 @@ object MainForm: TMainForm
     ParentColor = False
     Tabs = <>
     DoubleBuffered = True
+    ColorBg = 2434341
     OptButtonLayout = ',<>'
     OptShowPinnedText = '!'
     OptHintForX = 'Close tab'
@@ -94,7 +95,7 @@ object MainForm: TMainForm
       Width = 684
       Align = alClient
       CaretColor = clWhite
-      CaretType = cartLine
+      CaretType = cartUser
       CaretWidth = 1
       CaretHeight = 12
       CaretYShift = 3
@@ -183,8 +184,26 @@ object MainForm: TMainForm
       object miPaste: TMenuItem
         Action = acPaste
       end
+      object miSep8: TMenuItem
+        Caption = '-'
+      end
       object miDelete: TMenuItem
         Action = acDelete
+      end
+      object miAllBlanks: TMenuItem
+        Caption = 'miAllBlanks'
+      end
+      object miAdjacentBlanks: TMenuItem
+        Caption = 'miAdjacentBlanks'
+      end
+      object miAdjacentDups: TMenuItem
+        Caption = 'miAdjacentDups'
+      end
+      object miAllDups: TMenuItem
+        Caption = 'miAllDups'
+      end
+      object miAllDupsBlanks: TMenuItem
+        Caption = 'miAllDupsBlanks'
       end
       object miSep4: TMenuItem
         Caption = '-'
@@ -195,14 +214,83 @@ object MainForm: TMainForm
       object miSep5: TMenuItem
         Caption = '-'
       end
-      object MenuItem1: TMenuItem
-        Caption = 'MenuItem1'
+      object miIndent: TMenuItem
+        Caption = 'miIndent'
+      end
+      object miUnindent: TMenuItem
+        Caption = 'miUnindent'
+      end
+      object miSep6: TMenuItem
+        Caption = '-'
+      end
+      object miChangeCase: TMenuItem
+        Caption = 'Change Case'
+        object miLowerCase: TMenuItem
+          Caption = 'miLowerCase'
+        end
+        object miUpperCase: TMenuItem
+          Caption = 'miUpperCase'
+        end
+        object miTitleCase: TMenuItem
+          Caption = 'miTitleCase'
+        end
+        object miSentenceCase: TMenuItem
+          Caption = 'miSentenceCase'
+        end
+        object miInvertCase: TMenuItem
+          Caption = 'miInvertCase'
+        end
+      end
+      object miSort: TMenuItem
+        Caption = 'Sort'
+        object miSortAsc: TMenuItem
+          Caption = 'miSortAsc'
+        end
+        object miSortAscNo: TMenuItem
+          Caption = 'miSortAscNo'
+        end
+        object miSortDesc: TMenuItem
+          Caption = 'miSortDesc'
+        end
+        object miSortDescNo: TMenuItem
+          Caption = 'miSortDescNo'
+        end
+      end
+      object miTrim: TMenuItem
+        Caption = 'Trim'
+        object miTrimLeft: TMenuItem
+          Caption = 'miTrimLeft'
+        end
+        object miTrimRight: TMenuItem
+          Caption = 'miTrimRight'
+        end
+        object miTrimAll: TMenuItem
+          Caption = 'miTrimAll'
+        end
+      end
+      object miSep7: TMenuItem
+        Caption = '-'
+      end
+      object miReverseLines: TMenuItem
+        Caption = 'miReverseLines'
+      end
+      object miShuffleLines: TMenuItem
+        Caption = 'miShuffleLines'
       end
     end
     object miView: TMenuItem
       Caption = '&View'
-      object MenuItem2: TMenuItem
-        Caption = 'MenuItem2'
+      object miZoomIn: TMenuItem
+        Caption = 'miZoomIn'
+      end
+      object miZoomOut: TMenuItem
+        Caption = 'miZoomOut'
+      end
+      object miZoomReset: TMenuItem
+        Caption = 'miZoomReset'
+      end
+      object miSep9: TMenuItem
+        Caption = '-'
       end
     end
     object miRun: TMenuItem
