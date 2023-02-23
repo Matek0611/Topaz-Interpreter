@@ -14,8 +14,12 @@ unit Topaz.NativeElements;
 interface
 
 uses
-  Classes, SysUtils, Topaz.Interpreter, Topaz.SourceUtils, Topaz.FastContainers,
-  Topaz.ErrorCodes, Character;
+  {$IFDEF WINDOWS}
+  Windows,
+  {$ENDIF}
+  Classes, SysUtils, Character,
+  Topaz.Interpreter, Topaz.SourceUtils, Topaz.FastContainers,
+  Topaz.ErrorCodes;
 
 type
 
@@ -240,6 +244,24 @@ type
     { TFuncFrac }
 
     TFuncFrac = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
+
+    { TFuncNanoTime }
+
+    TFuncNanoTime = class(TTopazNativeFunction)
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
@@ -1075,6 +1097,72 @@ begin
   Result := 1;
 end;
 
+{ TTopazNativeFunctions.TFuncNanoTime }
+
+function TTopazNativeFunctions.TFuncNanoTime.NativeCall(
+  var AInterpreter: TTopazInterpreter; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
+var
+  t: Int64 = 0;
+  {$IFDEF WINDOWS}
+  f: Int64 = 0;
+  {$ELSE}
+
+  {$ENDIF}
+begin
+  {$IFDEF WINDOWS}
+  QueryPerformanceCounter(t);
+  QueryPerformanceFrequency(f);
+  t := t * 1000000000 div f;
+  {$ELSE}
+
+  {$ENDIF}
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(t));
+end;
+
+constructor TTopazNativeFunctions.TFuncNanoTime.Create;
+begin
+  inherited Create('NANOTIME');
+
+  FDirectives := [fdStatic];
+end;
+
+function TTopazNativeFunctions.TFuncNanoTime.Clone: TTopazCallable;
+begin
+  Result := TTopazNativeFunctions.TFuncNanoTime.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncNanoTime.ParamsCount: SizeInt;
+begin
+  Result := 0;
+end;
+
+function TTopazNativeFunctions.TFuncNanoTime.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+begin
+  SetLength(Result, 0);
+end;
+
+function TTopazNativeFunctions.TFuncNanoTime.ParamsRefs: TBooleanArray;
+begin
+  SetLength(Result, 0);
+end;
+
+function TTopazNativeFunctions.TFuncNanoTime.ReturnType(
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
+begin
+  Result := TTopazTypeDefinitions.Defaults['INT64'];
+end;
+
+function TTopazNativeFunctions.TFuncNanoTime.RequiredParamsCount: SizeInt;
+begin
+  Result := 0;
+end;
+
+
 { TTopazClassTObject }
 
 constructor TTopazClassTObject.Create;
@@ -1169,6 +1257,7 @@ begin
   PublicFuncs['TRUNC'].Add(TTopazNativeFunctions.TFuncTrunc.Create);
   PublicFuncs['INT'].Add(TTopazNativeFunctions.TFuncInt.Create);
   PublicFuncs['FRAC'].Add(TTopazNativeFunctions.TFuncFrac.Create);
+  PublicFuncs['NANOTIME'].Add(TTopazNativeFunctions.TFuncNanoTime.Create);
 end;
 
 procedure TTopazClassSystem.InitFields(AInstance: TTopazClassInstance);
