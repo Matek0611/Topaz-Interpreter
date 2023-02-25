@@ -395,7 +395,7 @@ type
 
 implementation
 
-uses Math;
+uses Math, DateUtils;
 
 { TTopazNativeFunctions.TFuncWrite }
 
@@ -1104,22 +1104,15 @@ function TTopazNativeFunctions.TFuncNanoTime.NativeCall(
   const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
   ): TTopazObject;
 var
-  t: Int64 = 0;
-  {$IFDEF WINDOWS}
-  f: Int64 = 0;
-  {$ELSE}
-
-  {$ENDIF}
+  dt: TDateTime;
+  v: UInt64;
+  r: Int64;
 begin
-  {$IFDEF WINDOWS}
-  QueryPerformanceCounter(t);
-  QueryPerformanceFrequency(f);
-  t := t * 1000000000 div f;
-  {$ELSE}
+  dt := EncodeDateTime(1, 1, 1, 0, 0, 0, 0);
+  v := UInt64(((MilliSecondsBetween(Now, dt) * 10000)));
+  r := Int64(v and UInt64($3FFFFFFFFFFFFFFF));
 
-  {$ENDIF}
-
-  Result := AInterpreter.CreateObject(TTopazObject.Create(t));
+  Result := AInterpreter.CreateObject(TTopazObject.Create(r * Int64(100)));
 end;
 
 constructor TTopazNativeFunctions.TFuncNanoTime.Create;
@@ -1353,7 +1346,7 @@ function TTopazTypeExtensionBase.AddFunction(
   ): TTopazSimpleNativeFunction;
 begin
   if ACreateList then
-    Elements[AFunc.Name] := TTopazObjectElement.Create(oeFunctions);
+    Elements.Insert(AFunc.Name, TTopazObjectElement.Create(oeFunctions));//Elements[AFunc.Name] := TTopazObjectElement.Create(oeFunctions);
 
   Elements[AFunc.Name].AsFunctions.Add(AFunc);
   Result := AFunc;
