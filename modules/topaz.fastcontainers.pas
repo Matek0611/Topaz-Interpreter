@@ -11,6 +11,7 @@ unit Topaz.FastContainers;
 {$codepage utf8}
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$inline on}
 
 interface
 
@@ -136,6 +137,111 @@ type
     property OnNodeFree;
   public
     constructor Create; reintroduce;
+  end;
+
+  { TTopazHashMapAbstractFunction }
+
+  generic TTopazHashMapAbstractFunction<T> = packed class
+  public
+    class function Hash(constref AValue: T): UInt32; virtual; abstract;
+  end;
+
+  { TTopazHashMapStringFunction }
+
+  TTopazHashMapStringFunction = packed class(specialize TTopazHashMapAbstractFunction<UnicodeString>)
+  public
+    class function Hash(constref AValue: UnicodeString): UInt32; override;
+  end;
+
+  { TTopazHashMap }
+
+  generic TTopazHashMap<K, V, F> = packed class
+  public const
+    GROW_AMOUNT = 2;
+    BUCKET_COUNT = 33;
+  public type
+    PTopazHashMapNode = ^TTopazHashMapNode;
+    TTopazHashMapNode = packed record
+      Key: K;
+      Value: V;
+      Bucket: UInt32;
+      Next: PTopazHashMapNode;
+    end;
+    PPTopazHashMapNode = array of PTopazHashMapNode;
+
+    { TTopazHashMapIterator }
+
+    TTopazHashMapIterator = bitpacked record
+    private
+      FMap: TTopazHashMap;
+      FNode: PTopazHashMapNode;
+    public
+      constructor Create(AMap: TTopazHashMap; ANode: PTopazHashMapNode);
+      constructor Create(AIterator: TTopazHashMapIterator);
+
+      function Inc: TTopazHashMapIterator;
+      class operator =(A, B: TTopazHashMapIterator): Boolean;
+
+      property Map: TTopazHashMap read FMap;
+      property Node: PTopazHashMapNode read FNode;
+    end;
+
+    TTopazHashMapElementFreeProc = procedure(var AElement: V) of object;
+    TTopazHashMapElementCloneProc = procedure (const AElement: V; out AValue: V) of object;
+    TTopazHashMapForeachObjProc = procedure(const AElement: PTopazHashMapNode) of object;
+    TTopazHashMapForeachProc = procedure(const AElement: PTopazHashMapNode);
+  private
+    FFreeProc: TTopazHashMapElementFreeProc;
+    FBuckets: PPTopazHashMapNode;
+    FBucketsCount: UInt32;
+    FSize: UInt32;
+
+    function GetElement(const AKey: K): V;
+    procedure SetElement(const AKey: K; AValue: V);
+  protected
+    function DefaultFindValue: V; virtual;
+    function DefaultInsertValue: V; virtual;
+
+    procedure InternalResize(ANewSize: UInt32);
+    function InternalCreateNode(AID: UInt32; ANext: PTopazHashMapNode): PTopazHashMapNode;
+    function InternalFindNode(const AKey: K): TTopazHashMapIterator; overload;
+    function InternalFindNode(const AKey: K; out AID: UInt32): PTopazHashMapNode; overload;
+    procedure InternalFreeNode(ANode: PTopazHashMapNode);
+    function InternalRemoveNode(const AKey: K): Boolean; overload;
+    function InternalRemoveNode(AIterator: TTopazHashMapIterator): Boolean; overload;
+    function InternalRemoveNode(ANode: PTopazHashMapNode): Boolean; overload;
+  public
+    constructor Create(const AFreeProc: TTopazHashMapElementFreeProc = nil);
+    destructor Destroy; override;
+
+    function First: TTopazHashMapIterator;
+    function Last: TTopazHashMapIterator;
+    procedure Clear;
+    function Empty: Boolean; inline;
+    function Insert(const AKey: K; const AValue: V): Boolean;
+    procedure Remove(const AKey: K);
+    function Find(const AKey: K): V;
+    function FindOnly(const AKey: K; out AValue: V): Boolean; overload;
+    function FindOnly(const AKey: K): Boolean; inline; overload;
+    procedure Assign(const AMap: TTopazHashMap);
+    function Clone(const ACloneProc: TTopazHashMapElementCloneProc): TTopazHashMap;
+    procedure CloneFrom(const AMap: TTopazHashMap; const ACloneProc: TTopazHashMapElementCloneProc);
+    procedure Foreach(AProc: TTopazHashMapForeachProc); overload;
+    procedure Foreach(AProc: TTopazHashMapForeachObjProc); overload;
+
+    property OnElementFree: TTopazHashMapElementFreeProc read FFreeProc write FFreeProc;
+    property Element[const AKey: K]: V read GetElement write SetElement; default;
+    property Size: UInt32 read FSize;
+    property Count: UInt32 read FSize;
+  end;
+
+  { TTopazClassHashMap }
+
+  generic TTopazClassHashMap<K; V: class; F> = class(specialize TTopazHashMap<K, V, F>)
+  protected
+    procedure ElementFree(var AElement: V);
+  public
+    constructor Create;
   end;
 
   { TTopazList }
@@ -884,6 +990,428 @@ end;
 constructor TTopazClassMap.Create;
 begin
   inherited Create(@FreeObject);
+end;
+
+{ TTopazHashMapStringFunction }
+
+class function TTopazHashMapStringFunction.Hash(constref AValue: UnicodeString
+  ): UInt32;
+var
+  i: SizeInt;
+begin
+  Result := 2166136261;
+
+  for i := 1 to Length(AValue) do
+    Result := (Result xor Byte(AValue[i])) * 16777619;
+end;
+
+{ TTopazHashMap.TTopazHashMapIterator }
+
+constructor TTopazHashMap.TTopazHashMapIterator.Create(AMap: TTopazHashMap;
+  ANode: PTopazHashMapNode);
+begin
+  FMap := AMap;
+  FNode := ANode;
+end;
+
+constructor TTopazHashMap.TTopazHashMapIterator.Create(
+  AIterator: TTopazHashMapIterator);
+begin
+  Create(AIterator.FMap, AIterator.FNode);
+end;
+
+function TTopazHashMap.TTopazHashMapIterator.Inc: TTopazHashMapIterator;
+var
+  i: UInt32;
+  next: PTopazHashMapNode;
+begin
+  next := FNode^.Next;
+
+  if not Assigned(next) then begin
+    for i := FNode^.Bucket + 1 to FMap.FBucketsCount-1 do begin
+      next := FMap.FBuckets[i];
+      if Assigned(next) then break;
+    end;
+  end;
+
+  Result := TTopazHashMapIterator.Create(FMap, next);
+end;
+
+class operator TTopazHashMap.TTopazHashMapIterator.=(A, B: TTopazHashMapIterator
+  ): Boolean;
+begin
+  Result := A.FNode = B.FNode;
+end;
+
+{ TTopazHashMap }
+
+function TTopazHashMap.GetElement(const AKey: K): V;
+var
+  it: TTopazHashMapIterator;
+begin
+  it := InternalFindNode(AKey);
+
+  if Assigned(it.Node) then
+    Result := it.Node^.Value
+  else begin
+    Result := DefaultInsertValue;
+    Self.Insert(AKey, Result);
+  end;
+end;
+
+procedure TTopazHashMap.SetElement(const AKey: K; AValue: V);
+begin
+  Self.Insert(AKey, AValue);
+end;
+
+function TTopazHashMap.DefaultFindValue: V;
+begin
+  Result := Default(V);
+end;
+
+function TTopazHashMap.DefaultInsertValue: V;
+begin
+  Result := Default(V);
+end;
+
+procedure TTopazHashMap.InternalResize(ANewSize: UInt32);
+var
+  nbuckets: PPTopazHashMapNode = nil;
+  n, next: PTopazHashMapNode;
+  i: UInt32;
+begin
+  if FBucketsCount = ANewSize then exit;
+
+  SetLength(nbuckets, ANewSize);
+
+  if not Empty then begin
+    for i := 0 to FBucketsCount-1 do begin
+      n := FBuckets[i];
+
+      while Assigned(n) do begin
+        next := n^.Next;
+        n^.Bucket := F.Hash(n^.Key) mod ANewSize;
+        n^.Next := nbuckets[n^.Bucket];
+        nbuckets[n^.Bucket] := n;
+        n := next;
+      end;
+    end;
+  end;
+
+  SetLength(FBuckets, ANewSize);
+  FBuckets := Copy(nbuckets, 0, Length(nbuckets));
+  FBucketsCount := ANewSize;
+end;
+
+function TTopazHashMap.InternalCreateNode(AID: UInt32; ANext: PTopazHashMapNode
+  ): PTopazHashMapNode;
+begin
+  Inc(FSize);
+  New(Result);
+  Result^.Bucket := AID;
+  Result^.Next := ANext;
+end;
+
+function TTopazHashMap.InternalFindNode(const AKey: K): TTopazHashMapIterator;
+var
+  id: UInt32;
+  n: PTopazHashMapNode;
+begin
+  if not Assigned(FBuckets) then exit(Last);
+
+  id := F.Hash(AKey) mod FBucketsCount;
+  n := FBuckets[id];
+
+  while Assigned(n) and (n^.Key <> AKey) do
+    n := n^.Next;
+
+  Result := TTopazHashMapIterator.Create(self, n);
+end;
+
+function TTopazHashMap.InternalFindNode(const AKey: K; out AID: UInt32
+  ): PTopazHashMapNode;
+begin
+  AID := F.Hash(AKey) mod FBucketsCount;
+
+  if Empty then exit(nil);
+
+  Result := FBuckets[AID];
+  while Assigned(Result) and (Result^.Key <> AKey) do
+    Result := Result^.Next;
+end;
+
+procedure TTopazHashMap.InternalFreeNode(ANode: PTopazHashMapNode);
+begin
+  if not Assigned(ANode) then exit;
+
+  Dec(FSize);
+  if Assigned(FFreeProc) then
+    FFreeProc(ANode^.Value);
+  Dispose(ANode);
+  ANode := nil;
+end;
+
+function TTopazHashMap.InternalRemoveNode(const AKey: K): Boolean;
+var
+  id: UInt32;
+  prev: ^PTopazHashMapNode;
+  n: PTopazHashMapNode;
+begin
+  Result := false;
+  if not Assigned(FBuckets) then exit;
+  id := F.Hash(AKey) mod FBucketsCount;
+
+  prev := @FBuckets[id];
+  n := prev^;
+
+  while Assigned(n) do begin
+    if n^.Key = AKey then begin
+      prev^ := n^.Next;
+      InternalFreeNode(n);
+
+      exit(true);
+    end;
+
+    prev := @n^.Next;
+    n := n^.Next;
+  end;
+end;
+
+function TTopazHashMap.InternalRemoveNode(AIterator: TTopazHashMapIterator
+  ): Boolean;
+begin
+  if AIterator <> Last then
+    Result := InternalRemoveNode(AIterator.Node^.Key)
+  else
+    Result := false;
+end;
+
+function TTopazHashMap.InternalRemoveNode(ANode: PTopazHashMapNode): Boolean;
+begin
+  if Assigned(ANode) then
+    Result := InternalRemoveNode(ANode^.Key)
+  else
+    Result := false;
+end;
+
+constructor TTopazHashMap.Create(const AFreeProc: TTopazHashMapElementFreeProc);
+begin
+  inherited Create;
+
+  FFreeProc := AFreeProc;
+  SetLength(FBuckets, 0);
+  FSize := 0;
+  FBucketsCount := BUCKET_COUNT;
+end;
+
+destructor TTopazHashMap.Destroy;
+begin
+  Clear;
+
+  inherited Destroy;
+end;
+
+function TTopazHashMap.First: TTopazHashMapIterator;
+var
+  i: UInt32;
+begin
+  if Length(FBuckets) > 0 then begin
+    for i := 0 to FBucketsCount-1 do begin
+      if Assigned(FBuckets[i]) then
+        exit(TTopazHashMapIterator.Create(self, FBuckets[i]));
+    end;
+  end;
+
+  Result := Last;
+end;
+
+function TTopazHashMap.Last: TTopazHashMapIterator;
+begin
+  Result := TTopazHashMapIterator.Create(self, nil);
+end;
+
+procedure TTopazHashMap.Clear;
+var
+  i: UInt32;
+  n, next: PTopazHashMapNode;
+begin
+  if Length(FBuckets) = 0 then exit;
+
+  for i := 0 to FBucketsCount-1 do begin
+    n := FBuckets[i];
+
+    while Assigned(n) do begin
+      next := n^.Next;
+      InternalFreeNode(n);
+      n := next;
+    end;
+
+    FBuckets[i] := nil;
+  end;
+
+  FSize := 0;
+  SetLength(FBuckets, 0);
+end;
+
+function TTopazHashMap.Empty: Boolean;
+begin
+  Result := FSize = 0;
+end;
+
+function TTopazHashMap.Insert(const AKey: K; const AValue: V): Boolean;
+var
+  id: UInt32;
+  n: PTopazHashMapNode;
+begin
+  n := InternalFindNode(AKey, id);
+
+  if not Assigned(n) then begin
+    if Length(FBuckets) = 0 then
+      SetLength(FBuckets, FBucketsCount);
+
+    n := InternalCreateNode(id, FBuckets[id]);
+    FBuckets[id] := n;
+    n^.Key := AKey;
+    n^.Value := AValue;
+
+    if FBucketsCount * GROW_AMOUNT < FSize then
+      InternalResize(FBucketsCount * GROW_AMOUNT);
+  end else n^.Value := AValue;
+
+  Result := true;
+end;
+
+procedure TTopazHashMap.Remove(const AKey: K);
+begin
+  InternalRemoveNode(AKey);
+end;
+
+function TTopazHashMap.Find(const AKey: K): V;
+begin
+  FindOnly(AKey, Result);
+end;
+
+function TTopazHashMap.FindOnly(const AKey: K; out AValue: V): Boolean;
+var
+  it: TTopazHashMapIterator;
+begin
+  it := InternalFindNode(AKey);
+  Result := it <> Last;
+
+  if Result then
+    AValue := it.Node^.Value
+  else
+    AValue := DefaultFindValue;
+end;
+
+function TTopazHashMap.FindOnly(const AKey: K): Boolean;
+begin
+  Result := InternalFindNode(AKey) <> Last;
+end;
+
+procedure TTopazHashMap.Assign(const AMap: TTopazHashMap);
+var
+  i: UInt32;
+  n: PTopazHashMapNode;
+begin
+  Clear;
+
+  FFreeProc := AMap.FFreeProc;
+
+  if Length(AMap.FBuckets) = 0 then exit;
+
+  for i := 0 to AMap.FBucketsCount-1 do begin
+    n := AMap.FBuckets[i];
+
+    while Assigned(n) do begin
+      Insert(n^.Key, n^.Value);
+      n := n^.Next;
+    end;
+  end;
+end;
+
+function TTopazHashMap.Clone(const ACloneProc: TTopazHashMapElementCloneProc
+  ): TTopazHashMap;
+begin
+  Result := TTopazHashMap.Create(FFreeProc);
+  CloneFrom(Result, ACloneProc);
+end;
+
+procedure TTopazHashMap.CloneFrom(const AMap: TTopazHashMap;
+  const ACloneProc: TTopazHashMapElementCloneProc);
+var
+  i: UInt32;
+  n: PTopazHashMapNode;
+  x: V;
+begin
+  if not Assigned(AMap) then exit;
+
+  if not Assigned(ACloneProc) then
+    Assign(AMap)
+  else begin
+    Clear;
+
+    FFreeProc := AMap.FFreeProc;
+
+    if Length(AMap.FBuckets) = 0 then exit;
+
+    for i := 0 to AMap.FBucketsCount-1 do begin
+      n := AMap.FBuckets[i];
+
+      while Assigned(n) do begin
+        ACloneProc(n^.Value, x);
+        Insert(n^.Key, x);
+        n := n^.Next;
+      end;
+    end;
+  end;
+end;
+
+procedure TTopazHashMap.Foreach(AProc: TTopazHashMapForeachProc);
+var
+  i: UInt32;
+  n: PTopazHashMapNode;
+begin
+  if Length(FBuckets) = 0 then exit;
+
+  for i := 0 to FBucketsCount-1 do begin
+    n := FBuckets[i];
+
+    while Assigned(n) do begin
+      AProc(n);
+      n := n^.Next;
+    end;
+  end;
+end;
+
+procedure TTopazHashMap.Foreach(AProc: TTopazHashMapForeachObjProc);
+var
+  i: UInt32;
+  n: PTopazHashMapNode;
+begin
+  if Length(FBuckets) = 0 then exit;
+
+  for i := 0 to FBucketsCount-1 do begin
+    n := FBuckets[i];
+
+    while Assigned(n) do begin
+      AProc(n);
+      n := n^.Next;
+    end;
+  end;
+end;
+
+{ TTopazClassHashMap }
+
+procedure TTopazClassHashMap.ElementFree(var AElement: V);
+begin
+  if Assigned(AElement) then
+    FreeAndNil(AElement);
+end;
+
+constructor TTopazClassHashMap.Create;
+begin
+  inherited Create(@ElementFree);
 end;
 
 { TTopazList }

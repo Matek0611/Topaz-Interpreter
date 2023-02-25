@@ -60,7 +60,7 @@ type
 
   TTopazLiteralExpression = class(TTopazExpression)
   private
-    FObjectPtr: Pointer;
+    FObjectPtr, FLastObjectPtr: Pointer;
     FIdentifier: TTopazSourceToken;
   public
     constructor Create(const AID: TTopazSourceToken; const APtr: Pointer);
@@ -70,6 +70,7 @@ type
     function Clone: TTopazExpression; override;
 
     property ObjectPtr: Pointer read FObjectPtr write FObjectPtr;
+    property LastObjectPtr: Pointer read FLastObjectPtr write FLastObjectPtr;
     property Identifier: TTopazSourceToken read FIdentifier;
   end;
 
@@ -469,8 +470,8 @@ begin
   FKind := ekLiteral;
 
   FObjectPtr := APtr;
+  FLastObjectPtr := nil;
   FIdentifier := AID;
-  //if Assigned(FObjectPtr) then TTopazObject(FObjectPtr).IncSetRef;
 
   SetPos(FIdentifier.StartPos, FIdentifier.EndPos);
 end;
@@ -491,7 +492,8 @@ function TTopazLiteralExpression.Clone: TTopazExpression;
 begin
   Result := TTopazLiteralExpression.Create(FIdentifier, FObjectPtr);
   CloneBasics(Result);
-  if Assigned(FObjectPtr) then TTopazObject(FObjectPtr).IncRef;
+  if Assigned(FObjectPtr) then
+    FObjectPtr := TTopazObject(FObjectPtr).Clone;
 end;
 
 { TTopazVarConstExpression }

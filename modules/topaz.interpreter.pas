@@ -19,7 +19,7 @@ interface
 
 uses
   {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
-  Classes, SysUtils, Math, syncobjs,
+  Classes, SysUtils, Math, syncobjs, sha1, DynHashArray,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.ErrorCodes, Topaz.Lexer, Topaz.TopazAssembly;
 
@@ -424,9 +424,9 @@ type
 
   { TTopazObjectElements }
 
-  TTopazObjectElements = class(specialize TTopazClassMap<TTopazSourceString, TTopazObjectElement>)
+  TTopazObjectElements = class(specialize TTopazClassHashMap<TTopazSourceString, TTopazObjectElement, TTopazHashMapStringFunction>)
   protected
-    procedure CloneProc(const ANode: TTopazMapNodeFor; out AValue: TTopazObjectElement);
+    procedure CloneProc(const AElement: TTopazObjectElement; out AValue: TTopazObjectElement);
   end;
 
   { TTopazNativeRange }
@@ -887,7 +887,6 @@ type
     function Clone: TTopazContext;
     procedure Clear;
     procedure Assign(const AContext: TTopazContext);
-    procedure EjectExistingElements(const AContext: TTopazContext);
     function IsGlobal: Boolean; inline;
 
     function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
@@ -941,6 +940,8 @@ type
       override; overload;
     function BindSelf(const AObject: TTopazObject): TTopazCallable; override;
       overload;
+    function GenerateUniqueCode(AParams: array of TTopazObject;
+      const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition): TTopazSourceString;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
       AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
@@ -3641,7 +3642,7 @@ begin
   Result := TTopazObject.Create;
   Result.FData := FData.Clone;
   Result.FInterpreter := FInterpreter;
-  Result.SetTypeDefinition(FTypeDef, FCustomDef);
+  Result.SetTypeDefinition(FTypeDef, FCustomDef, false);
   FTypeDef.IncRef;
   //Result.SetTypeDefinition(TTopazTypeDefinition.CreateAlias('', FTypeDef, true), true);
 end;
@@ -6025,15 +6026,15 @@ end;
 
 { TTopazObjectElements }
 
-procedure TTopazObjectElements.CloneProc(const ANode: TTopazMapNodeFor; out
-  AValue: TTopazObjectElement);
+procedure TTopazObjectElements.CloneProc(const AElement: TTopazObjectElement;
+  out AValue: TTopazObjectElement);
 begin
-  case ANode.Pair.Value.ElementKind of
-    oeVar: AValue := ANode.Pair.Value.AsVariable.Clone;
-    oeConst: AValue := ANode.Pair.Value.AsConstant.Clone;
-    oeType: AValue := ANode.Pair.Value.AsType.Clone;
-    //oeFunctions: ANode.Pair.Value.AsFunctions.Clone;
-    //oeProperty: ANode.Pair.Value.AsProperty.Clone;
+  case AElement.ElementKind of
+    oeVar: AValue := AElement.AsVariable.Clone;
+    oeConst: AValue := AElement.AsConstant.Clone;
+    oeType: AValue := AElement.AsType.Clone;
+    //oeFunctions: AElement.AsFunctions.Clone;
+    //oeProperty: AElement.AsProperty.Clone;
   end;
 end;
 
@@ -7443,12 +7444,6 @@ begin
   FElements.Assign(AContext.FElements);
 end;
 
-procedure TTopazContext.EjectExistingElements(const AContext: TTopazContext);
-begin
-  FElements.RemoveRepeatingElements(AContext.FElements, false);
-  FCollector.RemoveRepeatingElements(AContext.FCollector, false);
-end;
-
 function TTopazContext.IsGlobal: Boolean;
 begin
   Result := FCollector.FLimit = TTopazContextGarbageCollector.GC_GLOBAL_LIMIT;
@@ -7565,17 +7560,17 @@ var
   ctx: TTopazContext;
   tab: TTopazTypeExtensionArray absolute Result;
 
-  procedure Foreach(elx: TTopazObjectElements.TTopazMapNodeFor);
-  begin
-    if not Assigned(elx) then exit;
-
-    if elx.Pair.Value.IsExtension and (elx.Pair.Value.AsExtension.TypeName = TopazUpperCase(ATypeName))
-    and elx.Pair.Value.AsExtension.Elements.FindOnly(TopazUpperCase(AElementName)) then
-      tab.Add(elx.Pair.Value.AsExtension);
-
-    Foreach(elx.Left);
-    Foreach(elx.Right);
-  end;
+  //procedure Foreach(elx: TTopazObjectElements.TTopazMapNodeFor);
+  //begin
+  //  if not Assigned(elx) then exit;
+  //
+  //  if elx.Pair.Value.IsExtension and (elx.Pair.Value.AsExtension.TypeName = TopazUpperCase(ATypeName))
+  //  and elx.Pair.Value.AsExtension.Elements.FindOnly(TopazUpperCase(AElementName)) then
+  //    tab.Add(elx.Pair.Value.AsExtension);
+  //
+  //  Foreach(elx.Left);
+  //  Foreach(elx.Right);
+  //end;
 
 begin
   if ADepth > 0 then begin
@@ -7584,7 +7579,7 @@ begin
   end else ctx := self;
 
   tab.Reset;
-  Foreach(FElements.Root);
+  //Foreach(FElements.Root);
 
   if Assigned(FParent) then
     tab.Modify(0, FParent.FindExtensions(ATypeName, AElementName, -1).Data);
@@ -7796,6 +7791,25 @@ begin
   Result.FBinded := true;
 end;
 
+function TTopazFunction.GenerateUniqueCode(AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazSourceString;
+var
+  i: SizeInt;
+begin
+  Result := Name + {%H-}IntToStr(Length(AParams));
+  for i := 0 to Length(AParams) do
+    Result += AParams[i].AsString;
+  Result += {%H-}IntToStr(Length(ARefs));
+  for i := 0 to Length(ARefs) do
+    Result += {%H-}BoolToStr(ARefs[i]);
+  Result += {%H-}IntToStr(Length(AGenerics));
+  for i := 0 to Length(AGenerics) do
+    Result += AGenerics[i].Name;
+
+  Result := {%H-}SHA1Print(SHA1String(Result{%H-}));
+end;
+
 function TTopazFunction.Invoke(var AInterpreter: TTopazInterpreter;
   AThread: TThread; AParams: array of TTopazObject;
   const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
@@ -7821,10 +7835,18 @@ var
 begin
   Result := nil;
   fs := FDeclaration as TTopazFuncDeclStatement;
+  reqpc := RequiredParamsCount;
+  SetLength(byref_vars, 0);
+  SetLength(byref_names, 0);
   ctx := TTopazContext.Create(FContext);
-  //ctx.Clear;
 
   try
+    if IsAbstract then
+      raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED);
+
+    if not IsVarArgs and ((Length(AParams) < reqpc) or (Length(AParams) > ParamsCount)) then
+      raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
+
     if not IsStatic then begin
       if Assigned(FInstance) then begin
         obj := FInstance.FInterpreter.CreateObject(TTopazObject.Create(FInstance, false));
@@ -7836,16 +7858,6 @@ begin
         FOwner.IncSetRef;
       end;
     end;
-
-    reqpc := RequiredParamsCount;
-    SetLength(byref_vars, 0);
-    SetLength(byref_names, 0);
-
-    if IsAbstract then
-      raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED);
-
-    if not IsVarArgs and ((Length(AParams) < reqpc) or (Length(AParams) > ParamsCount)) then
-      raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
 
     if IsVarArgs then begin
       ctx.FElements['VARARGS'] := TTopazVariable.Create('VARARGS', AInterpreter.CreateObject(TTopazTypeDefinitions.Defaults['TAUTOARRAY'].GetDefaultValue), true);
@@ -10543,10 +10555,19 @@ function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
   expr: TTopazLiteralExpression absolute AExpr;
+  ctx: TTopazContext;
 begin
-  Result := TTopazObject(expr.ObjectPtr).Clone; // sklonowanie
-  AsyncContext(AThread).Collector.CollectObject(Result);
-  //expr.ObjectPtr := nil; // przejęcie obiektu
+  ctx := AsyncContext(AThread);
+
+  if not ctx.Collector.FindOnly(expr.LastObjectPtr, Result) or (Result.RefCount > MaxListSize) then begin
+    Result := TTopazObject(expr.ObjectPtr);
+    expr.ObjectPtr := Result.Clone;
+    expr.LastObjectPtr := Result;
+    ctx.Collector.CollectObject(Result);
+  end else Result.IncRef; // coś to nie działa jak trzeba (wywala błędy z pamięcią, jakby była zwalniana - nie ten typ???)
+
+  //Result := TTopazObject(expr.ObjectPtr).Clone;
+  //ctx.Collector.CollectObject(Result);
 end;
 
 function TTopazInterpreter.VisitExprUnary(AExpr: TTopazExpression;
