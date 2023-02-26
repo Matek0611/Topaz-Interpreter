@@ -229,15 +229,12 @@ type
   { TTopazObject }
 
   TTopazObject = class
-  public const
-    SIZE_OF_ROUNDED = SizeOf(TTopazObject) + SizeOf(TTopazObjectData) + SizeOf(TTopazInterpreter) +
-      SizeOf(SizeInt) * 2 + SizeOf(TTopazTypeDefinition) + SizeOf(Boolean) * 3;
   private
     FData: TTopazObjectData;
     FInterpreter: TTopazInterpreter;
     FRefCount, FSetCount: SizeInt;
     FTypeDef: TTopazTypeDefinition;
-    FCustomDef, FIsVar: Boolean;
+    FCustomDef, FIsVar, FIsLiteral: Boolean;
     FVarPtr: TObject;
 
     function ManageOp(const AOperator: TTopazSourceString; const AObject: TTopazObject;
@@ -373,6 +370,7 @@ type
     property TypeDefinition: TTopazTypeDefinition read FTypeDef;
     property IsVar: Boolean read FIsVar write FIsVar;
     property VarPtr: TObject read FVarPtr write FVarPtr;
+    property IsLiteral: Boolean read FIsLiteral write FIsLiteral;
   end;
 
   TTopazObjects = specialize TTopazObjectList<TTopazObject>;
@@ -926,6 +924,7 @@ type
     function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
 
     function Clone: TTopazCallable; override;
+    procedure SetupParams;
 
     function IsGeneric: Boolean; override;
     function IsAsync: Boolean; override;
@@ -2858,6 +2857,7 @@ begin
   FTypeDef := TTopazTypeDefinitions.Defaults['POINTER'];
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AInstance: TTopazClassInstance;
@@ -2876,6 +2876,7 @@ begin
   FData.FFreeInstance := AFreeInstance;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const ACallable: TTopazCallable;
@@ -2894,6 +2895,7 @@ begin
   FData.FStandalone := AStandalone;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const APointer: Pointer;
@@ -2914,6 +2916,7 @@ begin
   FData.FPtrDepth := ADepth;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AByte: Byte);
@@ -2930,6 +2933,7 @@ begin
   FData.FByte := AByte;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AShortInt: ShortInt);
@@ -2946,6 +2950,7 @@ begin
   FData.FShortInt := AShortInt;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const ASmallInt: SmallInt);
@@ -2962,6 +2967,7 @@ begin
   FData.FSmallInt := ASmallInt;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AWord: Word);
@@ -2978,6 +2984,7 @@ begin
   FData.FWord := AWord;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const ALongInt: LongInt);
@@ -2994,6 +3001,7 @@ begin
   FData.FLongInt := ALongInt;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const ALongWord: LongWord);
@@ -3010,6 +3018,7 @@ begin
   FData.FLongWord := ALongWord;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AInt64: Int64; const AIsEnum: Boolean;
@@ -3033,6 +3042,7 @@ begin
   end;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AQWord: QWord);
@@ -3049,6 +3059,7 @@ begin
   FData.FQWord := AQWord;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const ASingle: Single);
@@ -3065,6 +3076,7 @@ begin
   FData.FSingle := ASingle;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const ADouble: Double);
@@ -3081,6 +3093,7 @@ begin
   FData.FDouble := ADouble;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const ACurrency: Currency);
@@ -3097,6 +3110,7 @@ begin
   FData.FCurrency := ACurrency;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const ABoolean: Boolean);
@@ -3113,6 +3127,7 @@ begin
   FData.FBoolean := ABoolean;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AChar: Char);
@@ -3129,6 +3144,7 @@ begin
   FData.FChar := AChar;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AWideChar: WideChar);
@@ -3145,6 +3161,7 @@ begin
   FData.FWideChar := AWideChar;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AAnsiString: AnsiString);
@@ -3161,6 +3178,7 @@ begin
   FData.FAnsiString := AAnsiString;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AWideString: WideString);
@@ -3177,6 +3195,7 @@ begin
   FData.FWideString := AWideString;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const ARawByteString: RawByteString);
@@ -3193,6 +3212,7 @@ begin
   FData.FRawByteString := ARawByteString;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AUnicodeString: UnicodeString);
@@ -3209,6 +3229,7 @@ begin
   FData.FUnicodeString := AUnicodeString;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const APChar: PChar);
@@ -3225,6 +3246,7 @@ begin
   FData.FPChar := APChar;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const APWideChar: PWideChar);
@@ -3241,6 +3263,7 @@ begin
   FData.FPWideChar := APWideChar;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AMetaClass: TTopazClass);
@@ -3257,6 +3280,7 @@ begin
   FData.FMetaClass := AMetaClass; // nie zwalniamy pamięci w destruktorze dla zadeklarowanego wcześniej typu, bo jest zwalniana w definicji
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AArray: TTopazNativeArray);
@@ -3273,6 +3297,7 @@ begin
   FData.FArray := AArray;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const ARange: TTopazNativeRangeValue);
@@ -3289,6 +3314,7 @@ begin
   FData.FRange := ARange;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.Create(const AType: TTopazTypeDefinition;
@@ -3306,6 +3332,7 @@ begin
   FData.FType := FTypeDef;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 constructor TTopazObject.CreateHolder(const AHolder: TObject;
@@ -3324,6 +3351,7 @@ begin
   FData.FFreeHolder := AFree;
   FIsVar := false;
   FVarPtr := nil;
+  FIsLiteral := false;
 end;
 
 destructor TTopazObject.Destroy;
@@ -6820,9 +6848,6 @@ begin
 
   HintDirectives := DefTopazHintDirectives;
   HintDirectivesKinds := [];
-
-  //if Assigned(AValue) then
-  //  AValue.IncSetRef;
 end;
 
 destructor TTopazVariable.Destroy;
@@ -7303,7 +7328,7 @@ end;
 
 procedure TTopazContextGarbageCollector.FreeObject(var AValue: TTopazObject);
 begin
-  if not Assigned(AValue) then exit;
+  if not Assigned(AValue) or AValue.IsLiteral then exit;
   if Assigned(FGlobalCollector) then begin
     if (AValue.RefCount > 1) and not FGlobalCollector.FindOnly(AValue) then
       FGlobalCollector.CollectObject(AValue);
@@ -7603,6 +7628,8 @@ begin
   FInstance := nil;
   FGenerics.Reset;
 
+  SetupParams;
+
   if Assigned(FDeclaration) then begin
     Attributes.Init(TTopazTypeDefinitions.Defaults['TCUSTOMATTRIBUTE']);
     HintDirectives := FDeclaration.HintDirectives;
@@ -7728,10 +7755,25 @@ end;
 
 function TTopazFunction.Clone: TTopazCallable;
 begin
-  Result := TTopazFunction.Create(FOwner, {SafeClone}(FDeclaration), {TTopazContext.Create}(FContext));
+  Result := TTopazFunction.Create(FOwner, {SafeClone}(FDeclaration), TTopazContext.Create(FContext.FParent));
   Result.HintDirectives := HintDirectives;
   Result.HintDirectivesKinds := HintDirectivesKinds;
   Result.FCloned := true;
+end;
+
+procedure TTopazFunction.SetupParams;
+var
+  i: SizeInt;
+  fd: TTopazFuncDeclStatement;
+begin
+  if not Assigned(FDeclaration) then exit;
+  fd := FDeclaration as TTopazFuncDeclStatement;
+
+  FContext.Elements.Clear;
+
+  for i := 0 to fd.Params.Count-1 do begin
+
+  end;
 end;
 
 function TTopazFunction.IsGeneric: Boolean;
@@ -7838,7 +7880,10 @@ begin
   reqpc := RequiredParamsCount;
   SetLength(byref_vars, 0);
   SetLength(byref_names, 0);
-  ctx := TTopazContext.Create(FContext);
+  //ctx := TTopazContext.Create(FContext);
+  ctx := FContext;
+  ctx.Clear;
+  ctx.Collector.Clear;
 
   try
     if IsAbstract then
@@ -8061,7 +8106,7 @@ begin
       end;
     end;
   finally
-    ctx.Free;
+    //ctx.Free;
   end;
 end;
 
@@ -10555,19 +10600,8 @@ function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
   expr: TTopazLiteralExpression absolute AExpr;
-  ctx: TTopazContext;
 begin
-  ctx := AsyncContext(AThread);
-
-  if not ctx.Collector.FindOnly(expr.LastObjectPtr, Result) or (Result.RefCount > MaxListSize) then begin
-    Result := TTopazObject(expr.ObjectPtr);
-    expr.ObjectPtr := Result.Clone;
-    expr.LastObjectPtr := Result;
-    ctx.Collector.CollectObject(Result);
-  end else Result.IncRef; // coś to nie działa jak trzeba (wywala błędy z pamięcią, jakby była zwalniana - nie ten typ???)
-
-  //Result := TTopazObject(expr.ObjectPtr).Clone;
-  //ctx.Collector.CollectObject(Result);
+  Result := TTopazObject(expr.ObjectPtr);
 end;
 
 function TTopazInterpreter.VisitExprUnary(AExpr: TTopazExpression;
@@ -10776,9 +10810,11 @@ begin
 
   //CheckHints(); // TODO
 
-  if func.IsAsync then begin
+  if not func.IsAsync then
+    Result := func.Invoke(self, AThread, args, refs, gens)
+  else begin
 
-  end else Result := func.Invoke(self, AThread, args, refs, gens);
+  end;
 
   AsyncContext(AThread).Collector.CollectObject(Result);
 end;
@@ -11508,7 +11544,7 @@ initialization
 
   TTopazTypeDefinitionList.FEmptyList := TTopazTypeDefinitionList.Create;
 
-  TTopazContextGarbageCollector.GC_GLOBAL_LIMIT := MaxListSize div TTopazObject.SIZE_OF_ROUNDED;
+  TTopazContextGarbageCollector.GC_GLOBAL_LIMIT := MaxListSize div TTopazObject.InstanceSize;
   TTopazContextGarbageCollector.GC_NORMAL_LIMIT := TTopazContextGarbageCollector.GC_GLOBAL_LIMIT div 1024;
 
 finalization

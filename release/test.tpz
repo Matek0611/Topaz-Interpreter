@@ -1,59 +1,59 @@
-function test1(const a: integer := 2): double;
-begin
-  Result := a ** system.ln(a);
-end;
-
-system.writeline(test1() - test1(77));
-
-function n1(a: double): double;
-begin
-  a := -a;
-
-  function n2(): double;
-  begin
-    Result := a ** 2 - a + 1;
-  end;
-
-  Result := n2();
-end;
-
-n1(2);
-system.writeline(n1(2) + n1(-2));
-
-procedure testv(var a: integer);
-begin
-  a := a mod 3;
-end;
-
-procedure testv(var a: integer; const b: integer); begin  a := a ** b; end;
-
-var x := 3;
-
-testv(x);
-system.writeline(x);
-x := 3;
-testv(x, 5);
-system.writeline(x);
-
-function kw(a: double): double => (a * a);
-
-system.writeline(kw(6));
-
-function fact(n: double): double;
-begin
-  if n then Result := n * fact(n-1)
-  else Result := 1;
-end;
-
-function fact2(n: double): double;
-begin
-  if n then
-    exit n * fact2(n-1);
-
-  Result := 1;
-end;
-
-system.writeline(fact(100), ' ', fact2(100));
+//function test1(const a: integer := 2): double;
+//begin
+//  Result := a ** system.ln(a);
+//end;
+//
+//system.writeline(test1() - test1(77));
+//
+//function n1(a: double): double;
+//begin
+//  a := -a;
+//
+//  function n2(): double;
+//  begin
+//    Result := a ** 2 - a + 1;
+//  end;
+//
+//  Result := n2();
+//end;
+//
+//n1(2);
+//system.writeline(n1(2) + n1(-2));
+//
+//procedure testv(var a: integer);
+//begin
+//  a := a mod 3;
+//end;
+//
+//procedure testv(var a: integer; const b: integer); begin  a := a ** b; end;
+//
+//var x := 3;
+//
+//testv(x);
+//system.writeline(x);
+//x := 3;
+//testv(x, 5);
+//system.writeline(x);
+//
+//function kw(a: double): double => (a * a);
+//
+//system.writeline(kw(6));
+//
+//function fact(n: double): double;
+//begin
+//  if n then Result := n * fact(n-1)
+//  else Result := 1;
+//end;
+//
+//function fact2(n: double): double;
+//begin
+//  if n then
+//    exit n * fact2(n-1);
+//
+//  Result := 1;
+//end;
+//
+//system.writeline(fact(100), ' ', fact2(100));
 
 //function fact(n: integer): integer; begin if n then Result := n * fact(n-1) else Result := 1;end;
 //function fact2(n: double): double => (fact(n+1));
@@ -71,11 +71,12 @@ generic testg<T>(a: T) => Result := a * 10;
 //specialize testg<integer>(7);
 
 var x := 10000000;
-while true do begin
+while x > 0 do begin
   var start := System.NanoTime();
   //break on x = 0;
   x := x-1;
+  a(150);
   var finish := System.NanoTime();
-  System.WriteLine((finish - start), ' ns');
+  System.Write((finish - start)/1000000000, ' s ');
 end;
 

@@ -6,7 +6,7 @@ begin
     Result := Fibonacci(AValue - 1) + Fibonacci(AValue - 2);
 end;
 
-//var start := System.NanoTime();
-System.WriteLine(Fibonacci(25) = 9227465);
-//var finish := System.NanoTime();
-//System.WriteLine((finish - start) / 1000000000, ' s');
+var start := System.NanoTime();
+System.WriteLine(Fibonacci(20) = 9227465);
+var finish := System.NanoTime();
+System.WriteLine((finish - start) / 1000000000, ' s');
