@@ -407,9 +407,9 @@ object MainForm: TMainForm
     Left = 145
     Top = 56
   end
-  object ProcessUTF8_1: TProcessUTF8
+  object AsyncProcess1: TAsyncProcess
     Active = False
-    Options = [poUsePipes, poPassInput]
+    Options = []
     Priority = ppNormal
     StartupOptions = []
     ShowWindow = swoNone
@@ -420,7 +420,7 @@ object MainForm: TMainForm
     WindowTop = 0
     WindowWidth = 0
     FillAttribute = 0
-    Left = 156
-    Top = 121
+    Left = 195
+    Top = 148
   end
 end

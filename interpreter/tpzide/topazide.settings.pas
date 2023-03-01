@@ -8,7 +8,7 @@ interface
 uses
   Windows, Classes, SysUtils, Forms, Themes, ATScrollBar, Graphics, math,
   ATSynEdit_Colors, ec_SyntAnal, ec_proc_lexer, ATSynEdit_Adapter_EControl,
-  ec_syntax_format;
+  ec_syntax_format, DefaultTranslator;
 
 type
 

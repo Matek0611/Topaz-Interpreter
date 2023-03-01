@@ -20,6 +20,37 @@
         <Resource_0 FileName="Topaz.lcf" Type="RCDATA" ResourceName="TOPAZ_LEXER"/>
       </Resources>
     </General>
+    <i18n>
+      <EnableI18N Value="True"/>
+      <OutDir Value="..\..\release\lang"/>
+      <ExcludedIdentifiers Count="25">
+        <Item1 Value="tmainform.miadjacentblanks.caption"/>
+        <Item2 Value="tmainform.miadjacentdups.caption"/>
+        <Item3 Value="tmainform.miallblanks.caption"/>
+        <Item4 Value="tmainform.mialldups.caption"/>
+        <Item5 Value="tmainform.mialldupsblanks.caption"/>
+        <Item6 Value="tmainform.michangecase.caption"/>
+        <Item7 Value="tmainform.miindent.caption"/>
+        <Item8 Value="tmainform.miinvertcase.caption"/>
+        <Item9 Value="tmainform.milowercase.caption"/>
+        <Item10 Value="tmainform.mireverselines.caption"/>
+        <Item11 Value="tmainform.misentencecase.caption"/>
+        <Item12 Value="tmainform.mishufflelines.caption"/>
+        <Item13 Value="tmainform.misortasc.caption"/>
+        <Item14 Value="tmainform.misortascno.caption"/>
+        <Item15 Value="tmainform.misortdesc.caption"/>
+        <Item16 Value="tmainform.misortdescno.caption"/>
+        <Item17 Value="tmainform.mititlecase.caption"/>
+        <Item18 Value="tmainform.mitrimall.caption"/>
+        <Item19 Value="tmainform.mitrimleft.caption"/>
+        <Item20 Value="tmainform.mitrimright.caption"/>
+        <Item21 Value="tmainform.miunindent.caption"/>
+        <Item22 Value="tmainform.miuppercase.caption"/>
+        <Item23 Value="tmainform.mizoomin.caption"/>
+        <Item24 Value="tmainform.mizoomout.caption"/>
+        <Item25 Value="tmainform.mizoomreset.caption"/>
+      </ExcludedIdentifiers>
+    </i18n>
     <VersionInfo>
       <UseVersionInfo Value="True"/>
       <MajorVersionNr Value="1"/>

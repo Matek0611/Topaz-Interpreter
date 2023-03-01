@@ -7880,10 +7880,10 @@ begin
   reqpc := RequiredParamsCount;
   SetLength(byref_vars, 0);
   SetLength(byref_names, 0);
-  //ctx := TTopazContext.Create(FContext);
-  ctx := FContext;
-  ctx.Clear;
-  ctx.Collector.Clear;
+  ctx := TTopazContext.Create(FContext);
+  //ctx := FContext;
+  //ctx.Clear;
+  //ctx.Collector.Clear;
 
   try
     if IsAbstract then
@@ -7948,7 +7948,7 @@ begin
         byref_names[High(byref_names)] := TopazUpperCase(fs.Params[i].Name.Term);
       end;
 
-      if (i < Length(AParams)) and not obj.Data.FType.IsCompatibile(AParams[i].TypeDefinition) then begin
+      if (i < Length(AParams)) and not obj.Data.FType.IsCompatibile(AParams[i].TypeDefinition) then begin  /// .
         try
           cobj := AParams[i].OpCast(obj.Data.FType);
           if not obj.Data.FType.IsCompatibile(cobj.TypeDefinition) then begin
@@ -8085,7 +8085,7 @@ begin
       ctx.Collector.UncollectObject(Result);
     end;
 
-    for i := Low(byref_vars) to High(byref_vars) do begin
+    for i := Low(byref_names) to High(byref_names) do begin
       obj := TTopazVariable(ctx.FElements[byref_names[i]]).Value;
       if byref_vars[i].Value = obj then continue;
 
@@ -8106,7 +8106,7 @@ begin
       end;
     end;
   finally
-    //ctx.Free;
+    ctx.Free;
   end;
 end;
 

@@ -8,8 +8,8 @@ uses
   {$IFDEF WINDOWS} Windows, Types, UxTheme, Themes, {$ENDIF}
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ActnList, attabs,
   ATSynEdit, ec_SyntAnal, ec_proc_lexer, ATSynEdit_Adapter_EControl,
-  Menus, LCLType, LCLProc, LCLIntf, StdActns, BGRABitmap,
-  BGRABitmapTypes, Clipbrd, ExtCtrls, uCmdBox, UTF8Process;
+  Menus, LCLType, LCLProc, LCLIntf, StdActns, DefaultTranslator, BGRABitmap,
+  BGRABitmapTypes, Clipbrd, ExtCtrls, AsyncProcess, uCmdBox, UTF8Process;
 
 type
 
@@ -30,6 +30,7 @@ type
     acSelectAll: TAction;
     acUndo: TAction;
     acRedo: TAction;
+    AsyncProcess1: TAsyncProcess;
     CmdBoxRun: TCmdBox;
     MainActionList: TActionList;
     MainMenu: TMainMenu;
@@ -95,7 +96,6 @@ type
     miRecentOpen: TMenuItem;
     miSep1: TMenuItem;
     pnlCmd: TPanel;
-    ProcessUTF8_1: TProcessUTF8;
     miSep8: TMenuItem;
     Splitter1: TSplitter;
     procedure acCopyUpdate(Sender: TObject);

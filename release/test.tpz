@@ -58,7 +58,7 @@
 //function fact(n: integer): integer; begin if n then Result := n * fact(n-1) else Result := 1;end;
 //function fact2(n: double): double => (fact(n+1));
 
-var a := function (n: integer): integer;
+var a := function (n: double): double;
   begin
     if n then Result := n * a(n-1)
     else Result := 1;
@@ -75,7 +75,7 @@ while x > 0 do begin
   var start := System.NanoTime();
   //break on x = 0;
   x := x-1;
-  a(150);
+  a(350);
   var finish := System.NanoTime();
   System.Write((finish - start)/1000000000, ' s ');
 end;
