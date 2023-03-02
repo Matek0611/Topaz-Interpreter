@@ -70,13 +70,14 @@ var a := function (n: double): double;
 generic testg<T>(a: T) => Result := a * 10;
 //specialize testg<integer>(7);
 
-var x := 10000000;
+var x := 10000;
 while x > 0 do begin
   var start := System.NanoTime();
-  //break on x = 0;
-  x := x-1;
-  a(350);
+  const c := x mod 150;
+  System.WriteLine('f(', c, ') = ', a(c));
   var finish := System.NanoTime();
-  System.Write((finish - start)/1000000000, ' s ');
+  System.WriteLine((finish - start)/1000000000, ' s ');
+
+  x := x-1;
 end;
 

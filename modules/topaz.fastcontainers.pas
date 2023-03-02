@@ -153,6 +153,13 @@ type
     class function Hash(constref AValue: UnicodeString): UInt32; override;
   end;
 
+  { TTopazHashMapPointerFunction }
+
+  TTopazHashMapPointerFunction = packed class(specialize TTopazHashMapAbstractFunction<Pointer>)
+  public
+    class function Hash(constref AValue: Pointer): UInt32; override;
+  end;
+
   { TTopazHashMap }
 
   generic TTopazHashMap<K, V, F> = packed class
@@ -996,13 +1003,49 @@ end;
 
 class function TTopazHashMapStringFunction.Hash(constref AValue: UnicodeString
   ): UInt32;
+const
+  C1 = UInt32($CC9E2D51);
+  C2 = UInt32($1B873593);
 var
-  i: SizeInt;
+  tail: UInt32;
+  len, len4, ntail: SizeUInt;
+  p, p4: PChar;
 begin
-  Result := 2166136261;
+{$PUSH} {$Q-,R-}
+  Result := 0;
+  p := PChar(AValue);
+  len := Length(p);
+  len4 := len and not Integer(SizeOf(UInt32) - 1);
+  p4 := p + len4;
+  ntail := len - len4;
 
-  for i := 1 to Length(AValue) do
-    Result := (Result xor Byte(AValue[i])) * 16777619;
+  while p < p4 do begin
+    Result := RolDWord(Result xor (RolDWord(Unaligned(PUInt32(p)^) * C1, 15) * C2), 13) * 5 + $E6546B64;
+    p := p + SizeOf(UInt32);
+  end;
+
+  if ntail > 0 then begin
+    case ntail of
+      3: tail := Unaligned(PUInt16(p)^) or UInt32(p[2]) shl 16;
+      2: tail := Unaligned(PUInt16(p)^);
+      else tail := UInt32(p^);
+    end;
+    Result := Result xor (RolDWord(tail * C1, 15) * C2);
+  end;
+
+  Result := Result xor UInt32(len);
+  Result := (Result xor (Result shr 16)) * $85EBCA6B;
+  Result := (Result xor (Result shr 13)) * $C2B2AE35;
+  Result := Result xor (Result shr 16);
+{$POP}
+end;
+
+{ TTopazHashMapPointerFunction }
+
+class function TTopazHashMapPointerFunction.Hash(constref AValue: Pointer
+  ): UInt32;
+begin
+  Result := {%H-}UInt32(AValue);
 end;
 
 { TTopazHashMap.TTopazHashMapIterator }

@@ -846,14 +846,14 @@ type
 
   { TTopazContextGarbageCollector } // for the unassigned values
 
-  TTopazContextGarbageCollector = class(specialize TTopazMap<Pointer, TTopazObject>)
+  TTopazContextGarbageCollector = class(specialize TTopazHashMap<Pointer, TTopazObject, TTopazHashMapPointerFunction>)
   public class var
     GC_GLOBAL_LIMIT, GC_NORMAL_LIMIT: SizeInt;
   private
     FGlobalCollector, FParent: TTopazContextGarbageCollector;
     FLimit: SizeInt;
 
-    procedure SmartObjectClear(const ANode: TTopazMapNodeFor);
+    procedure SmartObjectClear(const ANode: PTopazHashMapNode);
     procedure SetGlobalCollector(AValue: TTopazContextGarbageCollector);
     procedure SetLimit(AValue: SizeInt);
     procedure FreeObject(var AValue: TTopazObject);
@@ -7313,10 +7313,10 @@ begin
 end;
 
 procedure TTopazContextGarbageCollector.SmartObjectClear(
-  const ANode: TTopazMapNodeFor);
+  const ANode: PTopazHashMapNode);
 begin
-  if not ANode.Pair.Value.IsConnected and (ANode.Pair.Value.RefCount = 1) then
-    Remove(ANode.Pair.Key);
+  if not ANode^.Value.IsConnected and (ANode^.Value.RefCount = 1) then
+    Remove(ANode^.Key);
 end;
 
 procedure TTopazContextGarbageCollector.SetGlobalCollector(
@@ -7339,9 +7339,9 @@ end;
 procedure TTopazContextGarbageCollector.EjectObject(const AObject: TTopazObject
   );
 begin
-  OnNodeFree := nil;
+  OnElementFree := nil;
   Remove(AObject);
-  OnNodeFree := @FreeObject;
+  OnElementFree := @FreeObject;
 end;
 
 constructor TTopazContextGarbageCollector.Create(
@@ -7360,14 +7360,14 @@ var
 begin
   if not Assigned(AObject) or FindOnly(AObject) then exit;
 
+  if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
+    FGlobalCollector.CollectObject(AObject);
+
+  if Count = FLimit then SmartClear;
+
   cs := TCriticalSection.Create;
   try
     cs.Acquire;
-
-    if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
-      FGlobalCollector.CollectObject(AObject);
-
-    if Count = FLimit then SmartClear;
 
     Insert(AObject, AObject);
   finally
@@ -7385,15 +7385,15 @@ begin
   res := FindOnly(AObject);
   if not Assigned(AObject) or not res then exit;
 
+  if Assigned(FParent) then
+    FParent.UncollectObject(AObject); // make sure that object will be removed everywhere
+
+  if Assigned(FGlobalCollector) and res then
+    FGlobalCollector.EjectObject(AObject);
+
   cs := TCriticalSection.Create;
   try
     cs.Acquire;
-
-    if Assigned(FParent) then
-      FParent.UncollectObject(AObject); // make sure that object will be removed everywhere
-
-    if Assigned(FGlobalCollector) and res then
-      FGlobalCollector.EjectObject(AObject);
 
     EjectObject(AObject);
   finally
@@ -7408,7 +7408,7 @@ var
 begin
   before := Count;
 
-  Foreach(@SmartObjectClear, false);
+  Foreach(@SmartObjectClear);
 
   if before <= Count then Clear;
 end;
