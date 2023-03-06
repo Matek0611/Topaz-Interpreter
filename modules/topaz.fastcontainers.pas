@@ -165,7 +165,7 @@ type
   generic TTopazHashMap<K, V, F> = packed class
   public const
     GROW_AMOUNT = 2;
-    BUCKET_COUNT = 33;
+    BUCKET_COUNT = 32;
   public type
     PTopazHashMapNode = ^TTopazHashMapNode;
     TTopazHashMapNode = packed record
@@ -195,8 +195,8 @@ type
 
     TTopazHashMapElementFreeProc = procedure(var AElement: V) of object;
     TTopazHashMapElementCloneProc = procedure (const AElement: V; out AValue: V) of object;
-    TTopazHashMapForeachObjProc = procedure(const AElement: PTopazHashMapNode) of object;
-    TTopazHashMapForeachProc = procedure(const AElement: PTopazHashMapNode);
+    TTopazHashMapForeachObjProc = procedure(var AElement: PTopazHashMapNode) of object;
+    TTopazHashMapForeachProc = procedure(var AElement: PTopazHashMapNode);
   private
     FFreeProc: TTopazHashMapElementFreeProc;
     FBuckets: PPTopazHashMapNode;
@@ -1002,42 +1002,16 @@ end;
 { TTopazHashMapStringFunction }
 
 class function TTopazHashMapStringFunction.Hash(constref AValue: UnicodeString
-  ): UInt32;
-const
-  C1 = UInt32($CC9E2D51);
-  C2 = UInt32($1B873593);
+  ): UInt32; // FNV-1a
 var
-  tail: UInt32;
-  len, len4, ntail: SizeUInt;
-  p, p4: PChar;
+  i: SizeInt;
 begin
-{$PUSH} {$Q-,R-}
-  Result := 0;
-  p := PChar(AValue);
-  len := Length(p);
-  len4 := len and not Integer(SizeOf(UInt32) - 1);
-  p4 := p + len4;
-  ntail := len - len4;
+  Result := 2166136261;
 
-  while p < p4 do begin
-    Result := RolDWord(Result xor (RolDWord(Unaligned(PUInt32(p)^) * C1, 15) * C2), 13) * 5 + $E6546B64;
-    p := p + SizeOf(UInt32);
+  for i := 1 to Length(AValue) do begin
+    Result := Result xor Ord(AValue[i]);
+    Result := Result * 16777619;
   end;
-
-  if ntail > 0 then begin
-    case ntail of
-      3: tail := Unaligned(PUInt16(p)^) or UInt32(p[2]) shl 16;
-      2: tail := Unaligned(PUInt16(p)^);
-      else tail := UInt32(p^);
-    end;
-    Result := Result xor (RolDWord(tail * C1, 15) * C2);
-  end;
-
-  Result := Result xor UInt32(len);
-  Result := (Result xor (Result shr 16)) * $85EBCA6B;
-  Result := (Result xor (Result shr 13)) * $C2B2AE35;
-  Result := Result xor (Result shr 16);
-{$POP}
 end;
 
 { TTopazHashMapPointerFunction }
@@ -1422,7 +1396,8 @@ begin
 
     while Assigned(n) do begin
       AProc(n);
-      n := n^.Next;
+      if Assigned(n) then
+        n := n^.Next;
     end;
   end;
 end;
@@ -1439,7 +1414,8 @@ begin
 
     while Assigned(n) do begin
       AProc(n);
-      n := n^.Next;
+      if Assigned(n) then
+        n := n^.Next;
     end;
   end;
 end;
@@ -1483,7 +1459,7 @@ procedure TTopazList.MergeArray(var AArray: TTopazListOfT; l, r, x, y: SizeInt;
   const AComparator: TTopazListCompare);
 var
   i, j, k, s: SizeInt;
-  c: TTopazListOfT;
+  c: TTopazListOfT = nil;
   a: TTopazListOfT absolute AArray;
 begin
   i := l;

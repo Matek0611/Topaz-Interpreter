@@ -853,7 +853,7 @@ type
     FGlobalCollector, FParent: TTopazContextGarbageCollector;
     FLimit: SizeInt;
 
-    procedure SmartObjectClear(const ANode: PTopazHashMapNode);
+    procedure SmartObjectClear(var ANode: PTopazHashMapNode);
     procedure SetGlobalCollector(AValue: TTopazContextGarbageCollector);
     procedure SetLimit(AValue: SizeInt);
     procedure FreeObject(var AValue: TTopazObject);
@@ -7313,7 +7313,7 @@ begin
 end;
 
 procedure TTopazContextGarbageCollector.SmartObjectClear(
-  const ANode: PTopazHashMapNode);
+  var ANode: PTopazHashMapNode);
 begin
   if not ANode^.Value.IsConnected and (ANode^.Value.RefCount = 1) then
     Remove(ANode^.Key);
