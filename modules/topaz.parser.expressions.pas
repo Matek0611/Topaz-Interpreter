@@ -471,8 +471,11 @@ begin
   FKind := ekLiteral;
 
   FObjectPtr := APtr;
-  if Assigned(FObjectPtr) then
-     TTopazObject(FObjectPtr).IsLiteral := true;
+  if Assigned(FObjectPtr) then begin
+    TTopazObject(FObjectPtr).IsLiteral := true;
+    TTopazObject(FObjectPtr).IncSetRef;
+    TTopazObject(FObjectPtr).IncRef;
+  end;
   FFreeObj := true;
   FIdentifier := AID;
 
@@ -481,7 +484,11 @@ end;
 
 destructor TTopazLiteralExpression.Destroy;
 begin
-  if Assigned(FObjectPtr) and FFreeObj then TTopazObject(FObjectPtr).DecRef;
+  if Assigned(FObjectPtr) and FFreeObj then
+    if TTopazObject(FObjectPtr).IsLiteral then
+      TTopazObject(FObjectPtr).Free
+    else
+      TTopazObject(FObjectPtr).DecRef;
 
   inherited Destroy;
 end;

@@ -893,7 +893,7 @@ type
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
     function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazProperty;
     function FindElement(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObjectElement;
-    function FindExtensions(const ATypeName, AElementName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeExtensionArray;
+    function FindExtensions(ATypeName, AElementName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeExtensionArray;
 
     property Elements: TTopazObjectElements read FElements;
     property Collector: TTopazContextGarbageCollector read FCollector;
@@ -1396,7 +1396,7 @@ implementation
 
 uses
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls,
-  Topaz.NativeElements, Topaz.Console, dynlibs;
+  Topaz.NativeElements, Topaz.Console, dynlibs, DateUtils;
 
 var
   CtrlCPressed: Boolean = false;
@@ -7315,7 +7315,7 @@ end;
 procedure TTopazContextGarbageCollector.SmartObjectClear(
   var ANode: PTopazHashMapNode);
 begin
-  if not ANode^.Value.IsConnected and (ANode^.Value.RefCount = 1) then
+  if not ANode^.Value.IsLiteral and not ANode^.Value.IsConnected and (ANode^.Value.RefCount = 1) then
     Remove(ANode^.Key);
 end;
 
@@ -7358,7 +7358,7 @@ procedure TTopazContextGarbageCollector.CollectObject(const AObject: TTopazObjec
 var
   cs: TCriticalSection;
 begin
-  if not Assigned(AObject) or FindOnly(AObject) then exit;
+  if not Assigned(AObject) or AObject.IsLiteral or FindOnly(AObject) then exit;
 
   if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
     FGlobalCollector.CollectObject(AObject);
@@ -7408,7 +7408,7 @@ var
 begin
   before := Count;
 
-  Foreach(@SmartObjectClear);
+  //Foreach(@SmartObjectClear);
 
   if before <= Count then Clear;
 end;
@@ -7578,33 +7578,30 @@ begin
   end;
 end;
 
-function TTopazContext.FindExtensions(const ATypeName,
+function TTopazContext.FindExtensions(ATypeName,
   AElementName: TTopazSourceString; const ADepth: SizeInt
   ): TTopazTypeExtensionArray;
 var
   ctx: TTopazContext;
+  it: TTopazObjectElements.TTopazHashMapIterator;
   tab: TTopazTypeExtensionArray absolute Result;
-
-  //procedure Foreach(elx: TTopazObjectElements.TTopazMapNodeFor);
-  //begin
-  //  if not Assigned(elx) then exit;
-  //
-  //  if elx.Pair.Value.IsExtension and (elx.Pair.Value.AsExtension.TypeName = TopazUpperCase(ATypeName))
-  //  and elx.Pair.Value.AsExtension.Elements.FindOnly(TopazUpperCase(AElementName)) then
-  //    tab.Add(elx.Pair.Value.AsExtension);
-  //
-  //  Foreach(elx.Left);
-  //  Foreach(elx.Right);
-  //end;
-
 begin
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
   end else ctx := self;
 
+  ATypeName := TopazUpperCase(ATypeName);
+  AElementName := TopazUpperCase(AElementName);
   tab.Reset;
-  //Foreach(FElements.Root);
+  it := FElements.First;
+  while it.IsPresent do begin
+    if it.Node^.Value.IsExtension and (it.Node^.Value.AsExtension.TypeName = ATypeName)
+    and it.Node^.Value.AsExtension.Elements.FindOnly(AElementName) then
+      tab.Add(it.Node^.Value.AsExtension);
+
+    it.Next;
+  end;
 
   if Assigned(FParent) then
     tab.Modify(0, FParent.FindExtensions(ATypeName, AElementName, -1).Data);
@@ -7883,7 +7880,6 @@ begin
   ctx := TTopazContext.Create(FContext);
   //ctx := FContext;
   //ctx.Clear;
-  //ctx.Collector.Clear;
 
   try
     if IsAbstract then
@@ -8107,6 +8103,7 @@ begin
     end;
   finally
     ctx.Free;
+    //ctx.Clear;
   end;
 end;
 
@@ -10365,7 +10362,7 @@ begin
   if not val.IsConnected then
     AsyncContext(AThread).Collector.UncollectObject(val); // now var is the owner
 
-  //val.IncRef;
+  //if val.IsLiteral then val.IncRef;
   val.IncSetRef;
 
   if not decl.IsPublic then
@@ -10752,6 +10749,10 @@ var
   ext: TTopazTypeExtension;
   exthold: TTopazTypeExtensionsHolder;
   oel: TTopazObjectElement;
+
+  dt: TDateTime;
+  v: UInt64;
+  r: Int64;
 begin
   SetLength(gens, 0);
   cobj := Execute(c.Callee, AThread);
@@ -10810,11 +10811,22 @@ begin
 
   //CheckHints(); // TODO
 
+  dt := EncodeDateTime(1, 1, 1, 0, 0, 0, 0);
+  v := UInt64(((MilliSecondsBetween(Now, dt) * 10000)));
+  r := Int64(v and UInt64($3FFFFFFFFFFFFFFF));
   if not func.IsAsync then
     Result := func.Invoke(self, AThread, args, refs, gens)
   else begin
 
   end;
+  dt := EncodeDateTime(1, 1, 1, 0, 0, 0, 0);
+  v := UInt64(((MilliSecondsBetween(Now, dt) * 10000)));
+  r := Int64(v and UInt64($3FFFFFFFFFFFFFFF)) - r;
+  //TTopazConsole.OutputTextColor:=ccYellow;
+  //System.Write(func.Name);
+  //if Length(args) > 0 then System.Write(' (', args[0].AsString, ')');
+  //WriteLn(': ', r*100/1000000000:0:5);
+  //TTopazConsole.ResetColors();
 
   AsyncContext(AThread).Collector.CollectObject(Result);
 end;

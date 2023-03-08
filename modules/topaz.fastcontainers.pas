@@ -187,6 +187,9 @@ type
       constructor Create(AIterator: TTopazHashMapIterator);
 
       function Inc: TTopazHashMapIterator;
+      procedure Next;
+      function IsLast: Boolean; inline;
+      function IsPresent: Boolean; inline;
       class operator =(A, B: TTopazHashMapIterator): Boolean;
 
       property Map: TTopazHashMap read FMap;
@@ -224,7 +227,7 @@ type
     function First: TTopazHashMapIterator;
     function Last: TTopazHashMapIterator;
     procedure Clear;
-    function Empty: Boolean; inline;
+    function Empty: Boolean;
     function Insert(const AKey: K; const AValue: V): Boolean;
     procedure Remove(const AKey: K);
     function Find(const AKey: K): V;
@@ -1038,20 +1041,36 @@ begin
 end;
 
 function TTopazHashMap.TTopazHashMapIterator.Inc: TTopazHashMapIterator;
+begin
+  Result := self;
+  Result.Next;
+end;
+
+procedure TTopazHashMap.TTopazHashMapIterator.Next;
 var
   i: UInt32;
-  next: PTopazHashMapNode;
+  nxt: PTopazHashMapNode;
 begin
-  next := FNode^.Next;
+  nxt := FNode^.Next;
 
-  if not Assigned(next) then begin
+  if not Assigned(nxt) then begin
     for i := FNode^.Bucket + 1 to FMap.FBucketsCount-1 do begin
-      next := FMap.FBuckets[i];
-      if Assigned(next) then break;
+      nxt := FMap.FBuckets[i];
+      if Assigned(nxt) then break;
     end;
   end;
 
-  Result := TTopazHashMapIterator.Create(FMap, next);
+  FNode := nxt;
+end;
+
+function TTopazHashMap.TTopazHashMapIterator.IsLast: Boolean;
+begin
+  Result := not Assigned(FNode);
+end;
+
+function TTopazHashMap.TTopazHashMapIterator.IsPresent: Boolean;
+begin
+  Result := Assigned(FNode);
 end;
 
 class operator TTopazHashMap.TTopazHashMapIterator.=(A, B: TTopazHashMapIterator
@@ -1425,7 +1444,7 @@ end;
 procedure TTopazClassHashMap.ElementFree(var AElement: V);
 begin
   if Assigned(AElement) then
-    FreeAndNil(AElement);
+    AElement.Free;
 end;
 
 constructor TTopazClassHashMap.Create;
