@@ -471,11 +471,8 @@ begin
   FKind := ekLiteral;
 
   FObjectPtr := APtr;
-  if Assigned(FObjectPtr) then begin
+  if Assigned(FObjectPtr) then
     TTopazObject(FObjectPtr).IsLiteral := true;
-    TTopazObject(FObjectPtr).IncSetRef;
-    TTopazObject(FObjectPtr).IncRef;
-  end;
   FFreeObj := true;
   FIdentifier := AID;
 

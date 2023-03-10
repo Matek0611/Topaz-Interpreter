@@ -143,21 +143,21 @@ type
 
   generic TTopazHashMapAbstractFunction<T> = packed class
   public
-    class function Hash(constref AValue: T): UInt32; virtual; abstract;
+    class function Hash(AValue: T): UInt32; virtual; abstract;
   end;
 
   { TTopazHashMapStringFunction }
 
   TTopazHashMapStringFunction = packed class(specialize TTopazHashMapAbstractFunction<UnicodeString>)
   public
-    class function Hash(constref AValue: UnicodeString): UInt32; override;
+    class function Hash(AValue: UnicodeString): UInt32; override;
   end;
 
   { TTopazHashMapPointerFunction }
 
   TTopazHashMapPointerFunction = packed class(specialize TTopazHashMapAbstractFunction<Pointer>)
   public
-    class function Hash(constref AValue: Pointer): UInt32; override;
+    class function Hash(AValue: Pointer): UInt32; override;
   end;
 
   { TTopazHashMap }
@@ -1004,23 +1004,24 @@ end;
 
 { TTopazHashMapStringFunction }
 
-class function TTopazHashMapStringFunction.Hash(constref AValue: UnicodeString
-  ): UInt32; // FNV-1a
+class function TTopazHashMapStringFunction.Hash(AValue: UnicodeString): UInt32;
 var
-  i: SizeInt;
+  i: UInt32;
+  r: {$IFDEF CPU64}UInt64{$ELSE}UInt32{$ENDIF};
 begin
-  Result := 2166136261;
+  r := {$IFDEF CPU64}14695981039346656037{$ELSE}2166136261{$ENDIF};
 
   for i := 1 to Length(AValue) do begin
-    Result := Result xor Ord(AValue[i]);
-    Result := Result * 16777619;
+    r := r xor Word(AValue[i]);
+    Inc(r, (r shl 1) + (r shl 4) + (r shl 7) + (r shl 8) + {$IFDEF CPU64}(r shl 5) + (r shl 40){$ELSE}(r shl 24){$ENDIF});
   end;
+
+  Result := r;
 end;
 
 { TTopazHashMapPointerFunction }
 
-class function TTopazHashMapPointerFunction.Hash(constref AValue: Pointer
-  ): UInt32;
+class function TTopazHashMapPointerFunction.Hash(AValue: Pointer): UInt32;
 begin
   Result := {%H-}UInt32(AValue);
 end;

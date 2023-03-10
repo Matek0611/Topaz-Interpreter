@@ -66,6 +66,7 @@ type
     function NextTokens: TTopazSourceTokenArray;
 
     function NextToken: TTopazSourceToken;
+    function PeekToken: TTopazSourceToken;
     function TokensAvailable: Boolean; inline;
 
     property Current: TTopazSourceChar read FCurrent;
@@ -660,6 +661,27 @@ begin
 
   Result := FNextTokens[FNextTokenPos];
   Inc(FNextTokenPos);
+end;
+
+function TTopazSourceLexer.PeekToken: TTopazSourceToken;
+var
+  tpos: SizeInt;
+  tlist: TTopazSourceTokenArray;
+  curr: TTopazSourceChar;
+  pos: TTopazSourcePosition;
+begin
+  pos := FPosition;
+  tpos := FNextTokenPos;
+  tlist := Copy(FNextTokens, 0, Length(FNextTokens));
+  curr := FCurrent;
+
+  Result := NextToken;
+
+  FPosition := pos;
+  FNextTokenPos := tpos;
+  FNextTokens := tlist;
+  FCurrent := curr;
+  FTokens.SetArray(tlist);
 end;
 
 function TTopazSourceLexer.TokensAvailable: Boolean;

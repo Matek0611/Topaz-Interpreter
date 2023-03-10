@@ -1102,7 +1102,7 @@ type
     property HasError: Boolean read FHasError;
   end;
 
-  TTopazResolverMap = specialize TTopazMap<TTopazSourceString, Boolean>;
+  TTopazResolverMap = specialize TTopazHashMap<TTopazSourceString, Boolean, TTopazHashMapStringFunction>;
   TTopazResolverList = specialize TTopazObjectList<TTopazResolverMap>;
 
   { TTopazResolver }
@@ -8491,11 +8491,11 @@ begin
         Result := StmtProperty();
       end;
       stkFunction, stkProcedure, stkOperator, stkGeneric: begin
-        Next;
-        if Check(stkIdentifier) then
-          Result := StmtFunc()
-        else begin
-          expr := ElmtAnonymous();
+        if FLexer.PeekToken.Kind = stkIdentifier then begin
+          Next;
+          Result := StmtFunc();
+        end else begin
+          expr := ElmtExpression();
           Result := TTopazExpressionStatement.Create(expr);
         end;
       end;
@@ -10357,12 +10357,14 @@ begin
     end;
   end else typ := val.TypeDefinition;
 
+  if val.IsLiteral then
+    val := val.Clone;
+
   n := TopazUpperCase(decl.Name.Term);
   val.SetTypeDefinition(typ, cust); // chyba do poprawy później...
   if not val.IsConnected then
     AsyncContext(AThread).Collector.UncollectObject(val); // now var is the owner
 
-  //if val.IsLiteral then val.IncRef;
   val.IncSetRef;
 
   if not decl.IsPublic then
@@ -10854,7 +10856,11 @@ begin
     if Assigned(prop) then begin
       if Assigned(prop.Setter) and (prop.ParamsCount < 1) then begin
         obj := Execute(a.Value, AThread);
+
+        if obj.IsLiteral then
+          obj := obj.Clone;
         if IsNilConditional(obj) then exit(obj);
+
         xobj := prop.Setter.Invoke(self, AThread, [obj], [obj.IsVar], []);
         if Assigned(xobj) then xobj.DecRef;
         Result := prop.Getter.Invoke(self, AThread, [], [], []);
@@ -10865,6 +10871,9 @@ begin
     end else raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_VAR_NOT_FOUND, [a.Identifier.Term]), TOPAZ_RUNTIME_VAR_NOT_FOUND);
   end else begin // var
     obj := Execute(a.Value, AThread);
+
+    if obj.IsLiteral then
+      obj := obj.Clone;
     if IsNilConditional(obj) then exit(obj);
 
     if obj <> v.Value then begin

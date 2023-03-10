@@ -67,7 +67,7 @@
       </Item11>
       <Item12>
         <Filename Value="..\modules\topaz.console.pas"/>
-        <UnitName Value="topaz.console"/>
+        <UnitName Value="Topaz.Console"/>
       </Item12>
     </Files>
     <CompatibilityMode Value="True"/>

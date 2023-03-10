@@ -1,0 +1,10 @@
+function fact(n: double): double;
+begin
+  if n > 1 then Result := n * fact(n-1)
+  else Result := 1;
+end; 
+
+var n: integer;
+
+System.ReadLine(n);
+System.WriteLine(n, '! = ', fact(n));
