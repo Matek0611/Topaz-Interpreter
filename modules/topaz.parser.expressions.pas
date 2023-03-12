@@ -414,7 +414,7 @@ end;
 
 function TTopazBinaryExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_binary "' + FLeft.AsString + '" ' + TTopazSourceString(FOperation) + ' "' + FRight.AsString + '">';
+  Result := '<' + FLeft.AsString + ' ' + TTopazSourceString(FOperation.Kind) + ' ' + FRight.AsString + '>';
 end;
 
 function TTopazBinaryExpression.Clone: TTopazExpression;
@@ -452,7 +452,7 @@ end;
 
 function TTopazUnaryExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_unary ' + TTopazSourceString(FOperation) + ' "' + FOperand.AsString + '">';
+  Result := '<' + TTopazSourceString(FOperation.Kind) + ' ' + FOperand.AsString + '>';
 end;
 
 function TTopazUnaryExpression.Clone: TTopazExpression;
@@ -492,7 +492,10 @@ end;
 
 function TTopazLiteralExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_literal>';
+  if Assigned(FObjectPtr) then
+    Result := TTopazObject(FObjectPtr).AsString
+  else
+    Result := 'nil';
 end;
 
 function TTopazLiteralExpression.Clone: TTopazExpression;
@@ -815,6 +818,8 @@ begin
 
   FKeyword := AKeyword;
   FIdentifier := AIdentifier;
+
+  SetPos(FKeyword.StartPos, FIdentifier.EndPos);
 end;
 
 function TTopazInheritedExpression.AsString: TTopazSourceString;

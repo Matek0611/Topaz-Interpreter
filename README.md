@@ -13,7 +13,7 @@ Topaz is a new interpreted programming language based on Free Pascal.
 
 * [GitHub Repository](https://github.com/Matek0611/Topaz-Interpreter/)
 * [GitHub Issues](https://github.com/Matek0611/Topaz-Interpreter/issues)
-* [Topaz Documentation](./resources/docs/README.md)
+* [Topaz Documentation](./release/docs/README.md)
 
 ### License Information
 

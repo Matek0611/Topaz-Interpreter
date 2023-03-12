@@ -188,6 +188,11 @@ type
   TTopazFuncType = (fdtFunction, fdtOperator, fdtProcedure, fdtConstructor,
     fdtDestructor, fdtGeneric);
 
+const
+  TopazFuncTypeStrings: array[TTopazFuncType] of TTopazSourceString = (
+    'function', 'operator', 'procedure', 'constructor', 'destructor', 'generic'
+  );
+
   function SafeClone(AExpr: TTopazExpression): TTopazExpression; overload;
   function SafeClone(AStmt: TTopazStatement): TTopazStatement; overload;
   function SafeClone(AExprs: TTopazExpressions): TTopazExpressions; overload;

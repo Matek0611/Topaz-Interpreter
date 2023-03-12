@@ -68,15 +68,15 @@ var a := function (n: double): double;
 // procedure test2(a: integer); begin end;
 
 generic testg<T>(a: T) => Result := a * 10;
-//specialize testg<integer>(7);
+//System.WriteLine(specialize testg<integer>(7));
 
 var x := 10000;
 while x > 0 do begin
   var start := System.NanoTime();
-  const c := x mod 150;
-  System.WriteLine('f(', c, ') = ', a(c));
+  //const c := x mod 150;
+  //System.WriteLine('f(', c, ') = ', a(c));
   var finish := System.NanoTime();
-  System.WriteLine((finish - start)/1000000000, ' s ');
+  //System.WriteLine((finish - start)/1000000000, ' s ');
 
   x := x-1;
 end;

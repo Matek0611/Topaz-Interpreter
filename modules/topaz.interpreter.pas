@@ -314,7 +314,6 @@ type
     function CreateTypeInfo: TTopazObject;
     function IsNative: Boolean;
     function GetInstanceSize: SizeInt;
-    //function GetHelperFunction(AName: TTopazSourceString): TTopazCallable;
 
     function Clone: TTopazObject; virtual;
     function IsConnected: Boolean; inline;
@@ -425,6 +424,14 @@ type
   TTopazObjectElements = class(specialize TTopazClassHashMap<TTopazSourceString, TTopazObjectElement, TTopazHashMapStringFunction>)
   protected
     procedure CloneProc(const AElement: TTopazObjectElement; out AValue: TTopazObjectElement);
+  end;
+
+  { TTopazSpecializedSimpleHolder }
+
+  TTopazSpecializedSimpleHolder = class(specialize TTopazAnyHolder<TTopazSourceString>)
+  public
+    TypeNames: TTopazSourceTokenArray;
+    BaseName: TTopazSourceString;
   end;
 
   { TTopazNativeRange }
@@ -2334,8 +2341,13 @@ begin
   Result := Self;
 
   case Kind of
-    okInstance: Result.FInstance := FInstance.Clone;
-    okCallable: Result.FCallable := FCallable.Clone;
+    okInstance: begin
+      Result.FInstance := FInstance; // chyba bez klonowania
+    end;
+    okCallable: begin
+      Result.FCallable := FCallable.Clone;
+      Result.FStandalone := true;
+    end;
     okArray: begin //?
       Result.FArray := FArray;
       Result.FArray.AddRefs;
@@ -6407,7 +6419,7 @@ begin
   Result.FKind := FKind;
   Result.FName := FName;
   Result.FPartBasic := FPartBasic;
-  Result.FPartClass := FPartClass; // TODO: .Clone;
+  Result.FPartClass := FPartClass.Clone;
   if Assigned(FPartPointer) then
     Result.FPartPointer := FPartPointer.Clone
   else
@@ -6969,6 +6981,7 @@ function TTopazClass.Clone: TTopazClass;
 begin                                 // ancestor clone?
   Result := TTopazClass.Create(FName, FAncestor, FNative);
   //...
+  raise Exception.Create('not implemented');
 end;
 
 function TTopazClass.DefaultProperty: TTopazProperty;
@@ -7637,7 +7650,7 @@ end;
 destructor TTopazFunction.Destroy;
 begin
   if not FCloned and Assigned(FDeclaration) then FDeclaration.Free;
-  if not FCloned and Assigned(FContext) then begin
+  if {not FCloned and} Assigned(FContext) then begin
     if FBinded and Assigned(FContext.FParent) then FContext.FParent.Free;
     FContext.Free;
   end;
@@ -7752,7 +7765,7 @@ end;
 
 function TTopazFunction.Clone: TTopazCallable;
 begin
-  Result := TTopazFunction.Create(FOwner, {SafeClone}(FDeclaration), TTopazContext.Create(FContext.FParent));
+  Result := TTopazFunction.Create(FOwner, {SafeClone}(FDeclaration), FContext.FParent);
   Result.HintDirectives := HintDirectives;
   Result.HintDirectivesKinds := HintDirectivesKinds;
   Result.FCloned := true;
@@ -8497,6 +8510,7 @@ begin
         end else begin
           expr := ElmtExpression();
           Result := TTopazExpressionStatement.Create(expr);
+          Expect(stkSemicolon);
         end;
       end;
       stkIf: begin
@@ -8672,6 +8686,7 @@ begin
       end;
     end;
 
+  if expr.IsAbstract then exit;
   if not Check(stkSemicolon) then FreeAndNil(Result);
   Expect(stkSemicolon);
 end;
@@ -8737,7 +8752,7 @@ begin
     if Match([stkIdentifier]) then r.ReadName := FPrevious
     else begin
       Expect(stkRoundLeft);
-      r.ReadFunc := ElmtAnonymous;
+      r.ReadFunc := ElmtAnonymous();
       Expect(stkRoundRight);
     end;
   end;
@@ -8746,13 +8761,13 @@ begin
     if Match([stkIdentifier]) then r.WriteName := FPrevious
     else begin
       Expect(stkRoundLeft);
-      r.WriteFunc := ElmtAnonymous;
+      r.WriteFunc := ElmtAnonymous();
       Expect(stkRoundRight);
     end;
   end;
 
   if Check(stkSquareLeft) then
-    r.Attributes := ElmtAttributes;
+    r.Attributes := ElmtAttributes();
 
   Expect(stkSemicolon);
 
@@ -9393,7 +9408,9 @@ begin
       Expect(stkIn);
       an.ExternalDLL := ElmtExpression(false);
     end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric]) then begin
-      if (ft = fdtGeneric) and Check(stkBegin) then begin
+      if an.IsAbstract then
+        raise ETopazSourceError.Create(an.StartPos, an.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, ['abstract', TopazFuncTypeStrings[ft]]), TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC)
+      else if (ft = fdtGeneric) and Check(stkBegin) then begin
         Expect(stkBegin);
         an.Body := StmtBlock();
       end else begin
@@ -9407,7 +9424,7 @@ begin
           an.Body.Add(st);
         end;
       end;
-    end else begin
+    end else if not an.IsAbstract then begin
       Expect(stkBegin);
       an.Body := StmtBlock();
     end;
@@ -10319,9 +10336,12 @@ begin
     else
       raise ETopazSourceError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_SOURCE_INVALID_VAR_DECL, TOPAZ_SOURCE_INVALID_VAR_DECL);
 
-  if Assigned(decl.Expression) then
-    val := Execute(decl.Expression, AThread)
-  else
+  if Assigned(decl.Expression) then begin
+    val := Execute(decl.Expression, AThread);
+
+    if val.IsHolder then
+      raise ETopazRuntimeError.Create(decl.Expression.StartPos, decl.Expression.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else
     val := nil;
 
   if Assigned(decl.Typ) then begin
@@ -10716,6 +10736,12 @@ begin
           Result.FData.FUnicodeString := n;
         end;
       end;
+      okNone: if el.IsHolder then begin
+        if el.Data.FHolder is TTopazSpecializedSimpleHolder then
+          TTopazSpecializedSimpleHolder(el).BaseName := n;
+
+        Result := el;
+      end;
     end;
 
     if not Assigned(Result) then begin
@@ -10740,16 +10766,16 @@ function TTopazInterpreter.VisitExprCall(AExpr: TTopazExpression;
 var
   c: TTopazCallExpression absolute AExpr;
   cobj, obj, objx: TTopazObject;
-  args: TTopazObjectArray;
+  args: TTopazObjectArray = nil;
   eargs: TTopazPackExpression;
   i: SizeInt;
   func: TTopazCallable = nil;
   refs: TBooleanArray;
-  gens: TTopazTypeDefinitionArray;
+  gens: TTopazTypeDefinitionArray = nil;
   inst: TTopazClassInstance;
   funcs: TTopazCallables;
-  ext: TTopazTypeExtension;
   exthold: TTopazTypeExtensionsHolder;
+  specshold: TTopazSpecializedSimpleHolder;
   oel: TTopazObjectElement;
 
   dt: TDateTime;
@@ -10786,6 +10812,10 @@ begin
       funcs := cobj.Data.FHolder as TTopazCallables;
       func := funcs.FindBest(TypeDefsArray(args), refs, self, AThread);
     end else if cobj.Data.FHolder is TTopazProperty then begin
+
+    end else if cobj.Data.FHolder is TTopazSpecializedSimpleHolder then begin
+      specshold := cobj.Data.FHolder as TTopazSpecializedSimpleHolder;
+
 
     end else if cobj.Data.FHolder is TTopazTypeExtensionsHolder then begin
       exthold := cobj.Data.FHolder as TTopazTypeExtensionsHolder;
@@ -10857,8 +10887,12 @@ begin
       if Assigned(prop.Setter) and (prop.ParamsCount < 1) then begin
         obj := Execute(a.Value, AThread);
 
+        if obj.IsHolder then
+          raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+
         if obj.IsLiteral then
           obj := obj.Clone;
+
         if IsNilConditional(obj) then exit(obj);
 
         xobj := prop.Setter.Invoke(self, AThread, [obj], [obj.IsVar], []);
@@ -10872,8 +10906,12 @@ begin
   end else begin // var
     obj := Execute(a.Value, AThread);
 
+    if obj.IsHolder then
+      raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+
     if obj.IsLiteral then
       obj := obj.Clone;
+
     if IsNilConditional(obj) then exit(obj);
 
     if obj <> v.Value then begin
@@ -11009,8 +11047,14 @@ end;
 
 function TTopazInterpreter.VisitExprSpecialize(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
+var
+  spec: TTopazSpecializeExpression absolute AExpr;
+  hold: TTopazSpecializedSimpleHolder;
 begin
-
+  hold := TTopazSpecializedSimpleHolder.Create(TopazUpperCase(spec.Name.Term));
+  hold.TypeNames := spec.Types.ArrayCopy;
+  Result := CreateObject(TTopazObject.CreateHolder(hold, true));
+  AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
 constructor TTopazInterpreter.Create;
@@ -11099,8 +11143,8 @@ begin
       on e: exception do begin
         has_error := true;
 
-        if e is ETopazException then
-          ReportError(ETopazException(e).ToString)
+        if e is ETopazSourceError then
+          ReportError(ETopazSourceError(e).ToString)
         else
           ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
       end;

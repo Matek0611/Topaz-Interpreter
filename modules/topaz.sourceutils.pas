@@ -175,7 +175,7 @@ const
   function TopazUpperCase(const s: TTopazSourceString): TTopazSourceString;
   function TopazLowerCase(const s: TTopazSourceString): TTopazSourceString;
   function TopazCharAt(const s: TTopazSourceString; const APos: SizeInt): TTopazSourceChar;
-  procedure Nothing; inline;
+  procedure Nothing;
 
 const
   TopazConvertFormatSettings: TFormatSettings = (
@@ -203,11 +203,15 @@ const
     TwoDigitYearCenturyWindow: 50;
   );
 
-  TOPAZ_AUTHORS: UnicodeString = 'Marcin Stefanowicz, Aleksandra Łukasik';
+  TOPAZ_AUTHORS: UnicodeString = 'Marcin Stefanowicz';
+  TOPAZ_CONTRIBUTORS: UnicodeString = 'Aleksandra Łukasik';
   TOPAZ_CONSOLE_IO_NAME: TTopazSourceString = '<stdio>';
 
   COPYRIGHT_SYMBOL = '©';
   COPYRIGHT_SYMBOL_ASCII = '(c)';
+
+var
+  TopazTokenKindStrings: array[TTopazSourceTokenKind] of TTopazSourceString;
 
 implementation
 
@@ -215,8 +219,11 @@ uses LazUTF8, LazUTF16;
 
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
+  Result := TopazTokenKindStrings[t];
+  if Length(Result) > 0 then exit;
+
   Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
-  Result := Copy(Result, 4, Length(Result));
+  Result := LowerCase(Copy(Result, 4, Length(Result)));
 end;
 
 operator *(a: WideString; b: SizeInt): WideString;

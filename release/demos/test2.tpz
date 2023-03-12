@@ -1,9 +1,9 @@
 procedure foreach(func: anonymous); varargs;
 begin
-  //for arg in varargs do
+  //for var arg in varargs do
     //func(arg);
-  x;
+  System.WriteLine(func(9));
 end;
 
 //foreach(nil, 5, 7**9, 'dsfd');
-procedure(x: auto) => (System.WriteLine(x)) 4 9;
+foreach(function(x: integer): integer => x**x, 3, 9);
