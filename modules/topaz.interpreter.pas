@@ -48,7 +48,8 @@ type
   ETopazResolverError = class(ETopazSourceError)
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
-      const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
+      const AMsg: TTopazSourceString; const ACode: TTopazSourceSize;
+      const AInterpreter: TObject);
   end;
 
   { ETopazRuntimeError }
@@ -56,7 +57,8 @@ type
   ETopazRuntimeError = class(ETopazSourceError)
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
-      const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
+      const AMsg: TTopazSourceString; const ACode: TTopazSourceSize;
+      const AInterpreter: TObject);
   end;
 
   { ETopazKeyboardInterrupt }
@@ -431,7 +433,7 @@ type
   TTopazSpecializedSimpleHolder = class(specialize TTopazAnyHolder<TTopazSourceString>)
   public
     TypeNames: TTopazSourceTokenArray;
-    BaseName: TTopazSourceString;
+    BaseObj: TTopazObject;
   end;
 
   { TTopazNativeRange }
@@ -514,7 +516,8 @@ type
     function IsCompatibileForExternal: Boolean;
     function WithoutAlias: TTopazTypeDefinition;
     function Clone: TTopazTypeDefinition;
-    function GetDefaultValue: TTopazObject;
+    function GetDefaultValue: TTopazObject; inline;
+    function IsSystem: Boolean; inline;
 
     procedure IncRef;
     procedure DecRef;
@@ -601,12 +604,12 @@ type
     function Name: TTopazSourceString;
     function ParamsCount: SizeInt;
     function RequiredParamsCount: SizeInt;
-    function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+    function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray;
     function ParamsRefs: TBooleanArray;
     function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
     function IsCompatibile(const ACallable: TTopazCallable;
       AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload;
-    function IsCompatibile(const AParams: TTopazTypeDefinitionArray;
+    function IsCompatibile(const AParams, AGenerics: TTopazTypeDefinitionArray;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter;
       AThread: TThread): Boolean; overload;
 
@@ -630,7 +633,7 @@ type
       AReadyRefs: TBooleanArray; AReadyTypes: TTopazTypeDefinitionArray): Boolean; overload;
     function IsStrictCompatibile(const AParams: TTopazTypeDefinitionArray;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread;
-      AReadyRefs: TBooleanArray; AReadyTypes: TTopazTypeDefinitionArray): Boolean;
+      AReadyRefs: TBooleanArray; AReadyTypes: TTopazTypeDefinitionArray): Boolean; overload;
   public
     HintDirectives: TTopazHintDirectives;
     HintDirectivesKinds: TTopazHintDirectiveKinds;
@@ -654,14 +657,14 @@ type
     function Name: TTopazSourceString; virtual; abstract;
     function ParamsCount: SizeInt; virtual; abstract;
     function RequiredParamsCount: SizeInt; virtual; abstract;
-    function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; virtual; abstract;
+    function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; virtual; abstract;
     function ParamsRefs: TBooleanArray; virtual; abstract;
     function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; virtual; abstract;
     function RefCompatibile(ARefBase, ARefToCheck: Boolean): Boolean;
     function IsCompatibile(const ACallable: TTopazCallable; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload; virtual;
-    function IsCompatibile(const AParams: TTopazTypeDefinitionArray;
+    function IsCompatibile(const AParams, AGenerics: TTopazTypeDefinitionArray;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload; virtual;
-    function IsStrictCompatibile(const AParams: TTopazTypeDefinitionArray;
+    function IsStrictCompatibile(const AParams, AGenerics: TTopazTypeDefinitionArray;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; virtual;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract; overload;
@@ -678,7 +681,7 @@ type
 
   TTopazCallables = class(specialize TTopazObjectList<TTopazCallable>)
   public
-    function FindBest(const AParams: TTopazTypeDefinitionArray;
+    function FindBest(const AParams, AGenerics: TTopazTypeDefinitionArray;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter;
       AThread: TThread): TTopazCallable;
   end;
@@ -784,7 +787,7 @@ type
     function Name: TTopazSourceString; override;
     function ParamsCount: SizeInt; override;
     function RequiredParamsCount: SizeInt; override;
-    function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+    function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
     function ParamsRefs: TBooleanArray; override;
     function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
 
@@ -926,7 +929,7 @@ type
     function Name: TTopazSourceString; override;
     function ParamsCount: SizeInt; override;
     function RequiredParamsCount: SizeInt; override;
-    function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+    function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
     function ParamsRefs: TBooleanArray; override;
     function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
 
@@ -1025,7 +1028,7 @@ type
 
     function ParamsCount: SizeInt; override;
     function RequiredParamsCount: SizeInt; override;
-    function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+    function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
     function ParamsRefs: TBooleanArray; override;
     function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
 
@@ -1405,6 +1408,9 @@ uses
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls,
   Topaz.NativeElements, Topaz.Console, dynlibs, DateUtils;
 
+type
+  TTopazSourceTokenArrayHelper = specialize TTopazArrayHelper<TTopazSourceToken>;
+
 var
   CtrlCPressed: Boolean = false;
 
@@ -1539,28 +1545,29 @@ end;
 
 constructor ETopazResolverError.Create(const AStart,
   AEnd: TTopazSourcePosition; const AMsg: TTopazSourceString;
-  const ACode: TTopazSourceSize);
+  const ACode: TTopazSourceSize; const AInterpreter: TObject);
 begin
-  inherited Create(AStart, AEnd, AMsg, ACode);
-
   FName := 'Resolver Error';
+
+  inherited Create(AStart, AEnd, AMsg, ACode, AInterpreter);
 end;
 
 { ETopazRuntimeError }
 
 constructor ETopazRuntimeError.Create(const AStart, AEnd: TTopazSourcePosition;
-  const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
+  const AMsg: TTopazSourceString; const ACode: TTopazSourceSize;
+  const AInterpreter: TObject);
 begin
-  inherited Create(AStart, AEnd, AMsg, ACode);
-
   FName := 'Runtime Error';
+
+  inherited Create(AStart, AEnd, AMsg, ACode, AInterpreter);
 end;
 
 { ETopazKeyboardInterrupt }
 
 constructor ETopazKeyboardInterrupt.Create;
 begin
-  inherited Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_SIGNAL_CTRL, TOPAZ_SIGNAL_CTRL);
+  inherited Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_SIGNAL_CTRL, TOPAZ_SIGNAL_CTRL, nil);
 
   FName := 'CTRL Handler';
 end;
@@ -2824,7 +2831,7 @@ begin
     if Assigned(c) then
       AResult := c.Invoke(FInterpreter, nil, [self, AObject], [false, false], [])
     else
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_BINARY_OPERATOR, [FTypeDef.Name, TopazLowerCase(AOperator), AObject.FTypeDef.Name]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_BINARY_OPERATOR, [FTypeDef.Name, TopazLowerCase(AOperator), AObject.FTypeDef.Name]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED, FInterpreter);
   end;
 end;
 
@@ -3563,7 +3570,7 @@ begin
   Result := nil;
 
   if (IsInstance and (FData.FInstance.FClassType is TTopazClassTTypeInfo)) or not Assigned(FTypeDef) then
-    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPEINFO, TOPAZ_RUNTIME_INVALID_TYPEINFO);
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPEINFO, TOPAZ_RUNTIME_INVALID_TYPEINFO, FInterpreter);
 
   rec := Default(TTopazClassTTypeInfoRec);
   rec.IsNative := IsNative;
@@ -3697,14 +3704,14 @@ var
   c: TTopazCallable;
 begin
   if not (IsInteger or IsFloat or IsRange or IsInstance) then
-    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR, FInterpreter);
 
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('+', [FTypeDef], [false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
       Result := c.Invoke(FInterpreter, nil, [self], [false], [])
     else
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['+', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['+', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED, FInterpreter);
 
     Result.Interpreter := FInterpreter;
     Result.SetTypeDefinition(FTypeDef, false);
@@ -3717,14 +3724,14 @@ var
   c: TTopazCallable;
 begin
   if not (IsInteger or IsFloat or IsRange or IsInstance or IsEnum) then
-    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR, FInterpreter);
 
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('-', [FTypeDef], [false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
       Result := c.Invoke(FInterpreter, nil, [self], [false], [])
     else
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['-', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['-', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED, FInterpreter);
   end else case DataType of
     okByte: Result := TTopazObject.Create(-FData.FByte);
     okShortInt: Result := TTopazObject.Create(-FData.FShortInt);
@@ -3750,14 +3757,14 @@ var
   c: TTopazCallable;
 begin
   if not (IsInteger or IsFloat or IsRange or IsInstance or IsEnum or IsBoolean) then
-    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR);
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR, [TypeName]), TOPAZ_RUNTIME_ILLEGAL_OPERATOR, FInterpreter);
 
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('NOT', [FTypeDef], [false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
       Result := c.Invoke(FInterpreter, nil, [self], [false], [])
     else
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['not', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['not', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED, FInterpreter);
   end else case DataType of
     okByte: Result := TTopazObject.Create(not FData.FByte);
     okShortInt: Result := TTopazObject.Create(not FData.FShortInt);
@@ -3897,7 +3904,7 @@ begin
     Result := TTopazObject.Create(AsBoolean or AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     x := FData.FEnumValue + AObject.FData.FEnumValue;
     if x > TypeDefinition.PartEnum.LastIndex then x := TypeDefinition.PartEnum.LastIndex;
@@ -3916,7 +3923,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -3945,7 +3952,7 @@ begin
     end;
 
     if (Assigned(obj) and not arr1.DataKind.IsCompatibile(obj.TypeDefinition)) or (not Assigned(obj) and not arr1.DataKind.IsCompatibile(arr2.DataKind)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     arr_res.Init(arr1.DataKind);
     arr_res.DataKind.IncRef;
@@ -3960,7 +3967,7 @@ begin
     end;
 
     Result := TTopazObject.Create(arr_res);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -3998,7 +4005,7 @@ begin
     Result := TTopazObject.Create(Boolean(math.ifthen(AsBoolean, 1, 0) - math.ifthen(AObject.AsBoolean, 1, 0)));
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     x := FData.FEnumValue - AObject.FData.FEnumValue;
     if x < 0 then x := 0;
@@ -4018,7 +4025,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -4041,7 +4048,7 @@ begin
           Result := TTopazObject.Create(WideString(''));
       end;
     end else Result := TTopazObject.Create(r1 - r2);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -4080,7 +4087,7 @@ begin
     Result := TTopazObject.Create(AsBoolean and AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     x := FData.FEnumValue * AObject.FData.FEnumValue;
     if x > TypeDefinition.PartEnum.LastIndex then
@@ -4101,7 +4108,7 @@ begin
     end;
 
     if Assigned(obj) and not (r1.FType.IsCompatibile(obj.TypeDefinition) or (obj.IsInteger and (r1.Kind in [rvtString, rvtChar])) or (obj.IsCharOrString and (r1.Kind = rvtInteger))) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       if obj.IsInteger and (r1.Kind in [rvtString, rvtChar]) then
@@ -4146,7 +4153,7 @@ begin
     end;
 
     if not Assigned(obj) or (not arr1.DataKind.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     arr_res.Init(arr1.DataKind);
     arr_res.DataKind.IncRef;
@@ -4156,7 +4163,7 @@ begin
         arr_res.Add(arr1[i], true);
 
     Result := TTopazObject.Create(arr_res);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -4199,7 +4206,7 @@ begin
       Result := TTopazObject.Create(val_u);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     x := FData.FEnumValue div AObject.FData.FEnumValue;
     if x < 0 then x := 0;
@@ -4219,7 +4226,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -4254,7 +4261,7 @@ begin
       r1 := r1 div r2;
       Result := TTopazObject.Create(r1);
     end;
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -4293,7 +4300,7 @@ begin
     Result := TTopazObject.Create(val);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     x := Trunc(FData.FEnumValue / AObject.FData.FEnumValue);
     if x > TypeDefinition.PartEnum.LastIndex then
@@ -4315,7 +4322,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -4350,7 +4357,7 @@ begin
       r1 := r1 / r2;
       Result := TTopazObject.Create(r1);
     end;
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -4396,7 +4403,7 @@ begin
       Result := TTopazObject.Create(val_l);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     x := Trunc(FData.FEnumValue mod AObject.FData.FEnumValue);
     if x > TypeDefinition.PartEnum.LastIndex then
@@ -4418,7 +4425,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -4453,7 +4460,7 @@ begin
       r1 := r1 mod r2;
       Result := TTopazObject.Create(r1);
     end;
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -4502,7 +4509,7 @@ begin
       Result := TTopazObject.Create(val_l);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     x := Trunc(FData.FEnumValue ** AObject.FData.FEnumValue);
     if x > TypeDefinition.PartEnum.LastIndex then
@@ -4524,7 +4531,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -4559,7 +4566,7 @@ begin
       r1 := r1 ** r2;
       Result := TTopazObject.Create(r1);
     end;
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -4608,7 +4615,7 @@ begin
       Result := TTopazObject.Create(val_l);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     x := Trunc(FData.FEnumValue shl AObject.FData.FEnumValue);
     if x > TypeDefinition.PartEnum.LastIndex then
@@ -4630,7 +4637,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -4665,7 +4672,7 @@ begin
       r1 := r1 shl r2;
       Result := TTopazObject.Create(r1);
     end;
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -4714,7 +4721,7 @@ begin
       Result := TTopazObject.Create(val_l);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     x := Trunc(FData.FEnumValue shr AObject.FData.FEnumValue);
     if x > TypeDefinition.PartEnum.LastIndex then
@@ -4736,7 +4743,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -4771,15 +4778,15 @@ begin
       r1 := r1 shr r2;
       Result := TTopazObject.Create(r1);
     end;
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
 
 function TTopazObject.OpCast(const AType: TTopazTypeDefinition): TTopazObject;
 begin
-  exit(TTopazObject.Create); // TODO: cast
-
+  Result := TTopazObject.Create; // TODO: cast
+  Result.FInterpreter := FInterpreter;
 
 end;
 
@@ -4815,7 +4822,7 @@ begin
     Result := TTopazObject.Create(AsBoolean <> AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     Result := TTopazObject.Create(FData.FEnumValue <> AObject.FData.FEnumValue);
   end else if IsRange or AObject.IsRange then begin
@@ -4831,7 +4838,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -4852,7 +4859,7 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1 <> arr2);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -4889,7 +4896,7 @@ begin
     Result := TTopazObject.Create(AsBoolean = AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     Result := TTopazObject.Create(FData.FEnumValue = AObject.FData.FEnumValue);
   end else if IsRange or AObject.IsRange then begin
@@ -4905,7 +4912,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -4926,7 +4933,7 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1 = arr2);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -4963,7 +4970,7 @@ begin
     Result := TTopazObject.Create(AsBoolean < AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     Result := TTopazObject.Create(FData.FEnumValue < AObject.FData.FEnumValue);
   end else if IsRange or AObject.IsRange then begin
@@ -4979,7 +4986,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -5000,7 +5007,7 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1.Size < arr2.Size);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -5037,7 +5044,7 @@ begin
     Result := TTopazObject.Create(AsBoolean <= AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     Result := TTopazObject.Create(FData.FEnumValue <= AObject.FData.FEnumValue);
   end else if IsRange or AObject.IsRange then begin
@@ -5053,7 +5060,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -5074,7 +5081,7 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1.Size <= arr2.Size);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -5111,7 +5118,7 @@ begin
     Result := TTopazObject.Create(AsBoolean > AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     Result := TTopazObject.Create(FData.FEnumValue > AObject.FData.FEnumValue);
   end else if IsRange or AObject.IsRange then begin
@@ -5127,7 +5134,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -5148,7 +5155,7 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1.Size > arr2.Size);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -5185,7 +5192,7 @@ begin
     Result := TTopazObject.Create(AsBoolean >= AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     Result := TTopazObject.Create(FData.FEnumValue >= AObject.FData.FEnumValue);
   end else if IsRange or AObject.IsRange then begin
@@ -5201,7 +5208,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -5222,7 +5229,7 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1.Size >= arr2.Size);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -5239,7 +5246,7 @@ begin
   Result := nil;
 
   if not IsInstance or not IsArray then
-    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
 
 end;
@@ -5251,7 +5258,7 @@ begin
   Result := nil;
 
   if not Assigned(AObject) then
-    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION, TOPAZ_RUNTIME_ILLEGAL_OPERATION);
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION, TOPAZ_RUNTIME_ILLEGAL_OPERATION, FInterpreter);
 
   if IsType and AObject.IsType then
     c := Data.FType.IsCompatibile(AObject.Data.FType)
@@ -5303,7 +5310,7 @@ begin
     Result := TTopazObject.Create(AsBoolean and AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     Result := TTopazObject.Create(FData.FEnumValue and AObject.FData.FEnumValue, true, TypeDefinition);
   end else if IsRange or AObject.IsRange then begin
@@ -5320,7 +5327,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -5343,7 +5350,7 @@ begin
           Result := TTopazObject.Create(WideString(''));
       end;
     end else Result := TTopazObject.Create(r1 and r2);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -5380,7 +5387,7 @@ begin
     Result := TTopazObject.Create(AsBoolean or AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     Result := TTopazObject.Create(FData.FEnumValue or AObject.FData.FEnumValue, true, TypeDefinition);
   end else if IsRange or AObject.IsRange then begin
@@ -5397,7 +5404,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -5420,7 +5427,7 @@ begin
           Result := TTopazObject.Create(WideString(''));
       end;
     end else Result := TTopazObject.Create(r1 or r2);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -5457,7 +5464,7 @@ begin
     Result := TTopazObject.Create(AsBoolean xor AObject.AsBoolean);
   end else if IsEnum and AObject.IsEnum then begin
     if not TypeDefinition.IsCompatibile(AObject.TypeDefinition) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     Result := TTopazObject.Create(FData.FEnumValue xor AObject.FData.FEnumValue, true, TypeDefinition);
   end else if IsRange or AObject.IsRange then begin
@@ -5474,7 +5481,7 @@ begin
     end;
 
     if (Assigned(obj) and not r1.FType.IsCompatibile(obj.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     if Assigned(obj) then begin
       case r1.Kind of
@@ -5497,7 +5504,7 @@ begin
           Result := TTopazObject.Create(WideString(''));
       end;
     end else Result := TTopazObject.Create(r1 xor r2);
-  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+  end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
 end;
@@ -6432,6 +6439,11 @@ begin
   Result := TTopazObject.CreateDefault(self);
 end;
 
+function TTopazTypeDefinition.IsSystem: Boolean;
+begin
+  Result := Pos(FName, 'SYSTEM') > 0;
+end;
+
 procedure TTopazTypeDefinition.IncRef;
 begin
   Inc(FRefCount);
@@ -6733,23 +6745,8 @@ begin
   Result := false; // is ?
 end;
 
-function TTopazCallable.IsCompatibile(const AParams: TTopazTypeDefinitionArray;
-  const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean;
-var
-  prefs: TBooleanArray;
-  pdefs: TTopazTypeDefinitionArray;
-begin
-  try
-    prefs := ParamsRefs;
-    pdefs := ParamsTypes(AInterpreter, AThread);
-    Result := IsCompatibile(AParams, ARefs, AInterpreter, AThread, prefs, pdefs);
-  except
-    on Exception do Result := false;
-  end;
-end;
-
-function TTopazCallable.IsStrictCompatibile(
-  const AParams: TTopazTypeDefinitionArray; const ARefs: array of Boolean;
+function TTopazCallable.IsCompatibile(const AParams,
+  AGenerics: TTopazTypeDefinitionArray; const ARefs: array of Boolean;
   AInterpreter: TTopazInterpreter; AThread: TThread): Boolean;
 var
   prefs: TBooleanArray;
@@ -6757,7 +6754,23 @@ var
 begin
   try
     prefs := ParamsRefs;
-    pdefs := ParamsTypes(AInterpreter, AThread);
+    pdefs := ParamsTypes(AInterpreter, AGenerics, AThread);
+    Result := IsCompatibile(AParams, ARefs, AInterpreter, AThread, prefs, pdefs);
+  except
+    on Exception do Result := false;
+  end;
+end;
+
+function TTopazCallable.IsStrictCompatibile(const AParams,
+  AGenerics: TTopazTypeDefinitionArray; const ARefs: array of Boolean;
+  AInterpreter: TTopazInterpreter; AThread: TThread): Boolean;
+var
+  prefs: TBooleanArray;
+  pdefs: TTopazTypeDefinitionArray;
+begin
+  try
+    prefs := ParamsRefs;
+    pdefs := ParamsTypes(AInterpreter, AGenerics, AThread);
     Result := IsStrictCompatibile(AParams, ARefs, AInterpreter, AThread, prefs, pdefs);
   except
     on Exception do Result := false;
@@ -6766,9 +6779,9 @@ end;
 
 { TTopazCallables }
 
-function TTopazCallables.FindBest(const AParams: TTopazTypeDefinitionArray;
-  const ARefs: array of Boolean; AInterpreter: TTopazInterpreter;
-  AThread: TThread): TTopazCallable;
+function TTopazCallables.FindBest(const AParams,
+  AGenerics: TTopazTypeDefinitionArray; const ARefs: array of Boolean;
+  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazCallable;
 var
   i: SizeInt;
 begin
@@ -6776,9 +6789,9 @@ begin
 
   try
     for i := Count-1 downto 0 do begin
-      if Item[i].IsStrictCompatibile(AParams, ARefs, AInterpreter, AThread) then
+      if Item[i].IsStrictCompatibile(AParams, AGenerics, ARefs, AInterpreter, AThread) then
         exit(Item[i])
-      else if Item[i].IsCompatibile(AParams, ARefs, AInterpreter, AThread) then
+      else if Item[i].IsCompatibile(AParams, AGenerics, ARefs, AInterpreter, AThread) then
         Result := Item[i];
     end;
   except
@@ -7023,7 +7036,8 @@ begin
 end;
 
 function TTopazClass.ParamsTypes(AInterpreter: TTopazInterpreter;
-  AThread: TThread): TTopazTypeDefinitionArray;
+  AGenerics: TTopazTypeDefinitionArray; AThread: TThread
+  ): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 0);
 end;
@@ -7056,7 +7070,7 @@ function TTopazClass.Invoke(var AInterpreter: TTopazInterpreter;
   ): TTopazObject;
 begin
   Result := nil;
-  raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL);
+  raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL, AInterpreter);
 end;
 
 procedure TTopazClass.InitFields(AInstance: TTopazClassInstance);
@@ -7100,9 +7114,9 @@ begin
   repeat
     if p.FConstructors.Count > 0 then begin
       for i := 0 to p.FConstructors.Count-1 do
-        if p.FConstructors[i].IsStrictCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then
+        if p.FConstructors[i].IsStrictCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then
           exit(p.FConstructors[i]);
-        if not Assigned(Result) and p.FConstructors[i].IsCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then
+        if not Assigned(Result) and p.FConstructors[i].IsCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then
           Result := p.FConstructors[i];
 
       break;
@@ -7130,9 +7144,9 @@ begin
   repeat
     if p.FOperators.FindOnly(AKind, funcs) then
       for i := funcs.Count-1 downto 0 do begin
-        if funcs[i].ReturnType(AInterpreter, AThread).IsStrictCompatibile(AReturnType) and funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then
+        if funcs[i].ReturnType(AInterpreter, AThread).IsStrictCompatibile(AReturnType) and funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then
           exit(funcs[i]);
-        if not Assigned(Result) and funcs[i].ReturnType(AInterpreter, AThread).IsCompatibile(AReturnType) and funcs[i].IsCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then
+        if not Assigned(Result) and funcs[i].ReturnType(AInterpreter, AThread).IsCompatibile(AReturnType) and funcs[i].IsCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then
           Result := funcs[i];
       end;
 
@@ -7174,8 +7188,8 @@ begin
     for xi := Low(x) to High(x) do begin
       if x[xi].FindOnly(AName, funcs) then begin
         for i := funcs.Count-1 downto 0 do begin // od ostatnich do najstarszych
-          if funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then exit(funcs[i]); // exactly the same
-          if not Assigned(Result) and funcs[i].IsCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then Result := funcs[i];
+          if funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then exit(funcs[i]); // exactly the same
+          if not Assigned(Result) and funcs[i].IsCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then Result := funcs[i];
         end;
       end;
     end;
@@ -7277,7 +7291,7 @@ begin
     if Assigned(prop.Getter) then
       exit(FInterpreter.CreateObject(TTopazObject.Create(prop.Getter.BindSelf(self), true)))
     else
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS, FInterpreter);
 
   if FFields.FindOnly(AName, field) then
     exit(field.Value);
@@ -7287,7 +7301,7 @@ begin
     exit(FInterpreter.CreateObject(TTopazObject.Create(func.BindSelf(self), true)));
 
   if not AAcceptsAbstract then
-    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, FInterpreter);
 end;
 
 procedure TTopazClassInstance.SetPart(AName: TTopazSourceString;
@@ -7305,7 +7319,7 @@ begin
     if not field.IsConst and (field.Value.TypeDefinition.IsCompatibile(AObject.TypeDefinition)) then
       field.Value := AObject
     else if field.IsConst then
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_CONST_ASSIGNMENT, TOPAZ_RUNTIME_CONST_ASSIGNMENT)
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_CONST_ASSIGNMENT, TOPAZ_RUNTIME_CONST_ASSIGNMENT, FInterpreter)
     else field.Value := AObject.OpCast(field.Value.TypeDefinition);
   end else begin
     prop := FClassType.FindProperty(AName);
@@ -7313,7 +7327,7 @@ begin
       obj := prop.Setter.Invoke(FInterpreter, nil, TTopazObjectArrayHelper.Convert(AParams, 0, [AObject]), TTopazBooleanArrayHelper.Convert(ARefs, 0, [false]), []);
       if Assigned(obj) then obj.DecRef;
     end else
-      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT);
+      raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT, FInterpreter);
   end;
 end;
 
@@ -7696,12 +7710,16 @@ begin
   end;
 end;
 
-function TTopazFunction.ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+function TTopazFunction.ParamsTypes(AInterpreter: TTopazInterpreter;
+  AGenerics: TTopazTypeDefinitionArray; AThread: TThread
+  ): TTopazTypeDefinitionArray;
 var
   fs: TTopazFuncDeclStatement;
-  i: SizeInt;
+  i, j: SizeInt;
+  n: TTopazSourceString;
   obj: TTopazObject;
 begin
+  Result := nil;
   SetLength(Result, 0);
 
   if Assigned(FDeclaration) then begin
@@ -7709,14 +7727,33 @@ begin
     SetLength(Result, fs.Params.Count);
 
     for i := 0 to fs.Params.Count-1 do begin
+      Result[i] := nil;
+
+      if (fs.GenericSpecs.Count > 0) and (fs.Params[i].Typ is TTopazTypeDeclExpression) then begin
+        n := TopazUpperCase(TTopazTypeDeclExpression(fs.Params[i].Typ).Identifier.Term);
+
+        for j := 0 to fs.GenericSpecs.Count-1 do begin
+          if fs.GenericSpecs[j].Term = n then begin
+            if j >= Length(AGenerics) then
+              Result[i] := TTopazTypeDefinitions.Defaults['AUTO']
+            else
+              Result[i] := AGenerics[j];
+            break;
+          end;
+        end;
+
+        if Assigned(Result[i]) then
+          continue;
+      end;
+
       obj := AInterpreter.Execute(fs.Params[i].Typ, AThread);
       FContext.Collector.CollectObject(obj);
 
       if not obj.IsType then begin
         if Assigned(fs.Params[i].Typ) then
-          raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE)
+          raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE, AInterpreter)
         else
-          raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
+          raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE, AInterpreter);
       end;
 
       Result[i] := obj.Data.FType;
@@ -7754,9 +7791,9 @@ begin
 
     if not obj.IsType then begin
       if Assigned(fs.Returns) then
-        raise ETopazRuntimeError.Create(fs.Returns.StartPos, fs.Returns.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE)
+        raise ETopazRuntimeError.Create(fs.Returns.StartPos, fs.Returns.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE, AInterpreter)
       else
-        raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
+        raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE, AInterpreter);
     end;
 
     Result := obj.Data.FType;
@@ -7879,8 +7916,8 @@ var
   typ: TTopazTypeDefinition;
   rtyp: TTopazObjectKind = okNone;
   rtypr: TTopazNativeRangeValueType = rvtInteger;
-  byref_vars: array of TTopazVariable;
-  byref_names: array of UnicodeString;
+  byref_vars: array of TTopazVariable = nil;
+  byref_names: array of UnicodeString = nil;
   cs: TCriticalSection;
   ctx, actx: TTopazContext;
   prevcall: TTopazCallable;
@@ -7896,10 +7933,10 @@ begin
 
   try
     if IsAbstract then
-      raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED);
+      raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED, AInterpreter);
 
     if not IsVarArgs and ((Length(AParams) < reqpc) or (Length(AParams) > ParamsCount)) then
-      raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
+      raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT, AInterpreter);
 
     if not IsStatic then begin
       if Assigned(FInstance) then begin
@@ -7921,7 +7958,7 @@ begin
 
     if IsGeneric then begin
       if Length(AGenerics) > fs.GenericSpecs.Count then
-        raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC, TOPAZ_RUNTIME_INVALID_GENERIC_SPEC);
+        raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC, TOPAZ_RUNTIME_INVALID_GENERIC_SPEC, AInterpreter);
 
       for i := 0 to fs.GenericSpecs.Count-1 do begin
         var_name := TopazUpperCase(fs.GenericSpecs[i].Term);
@@ -7936,20 +7973,26 @@ begin
     SetLength(fargs, fs.Params.Count);
     for i := 0 to fs.Params.Size-1 do begin
       if fs.Params[i].ByRef and ((i >= reqpc) or (not AParams[i].IsVar)) then
-        raise ETopazRuntimeError.Create(fs.Params[i].Name.StartPos, fs.Params[i].Name.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF, [i+1]), TOPAZ_RUNTIME_INVALID_PARAM_BYREF);
+        raise ETopazRuntimeError.Create(fs.Params[i].Name.StartPos, fs.Params[i].Name.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF, [i+1]), TOPAZ_RUNTIME_INVALID_PARAM_BYREF, AInterpreter);
 
-      obj := AInterpreter.Execute(fs.Params[i].Typ, AThread);
-      ctx.Collector.CollectObject(obj);
+      actx := AInterpreter.AsyncContext(AThread);
+      AInterpreter.SetActiveAsyncContext(ctx, AThread, false);
+      try
+        obj := AInterpreter.Execute(fs.Params[i].Typ, AThread);
+        ctx.Collector.CollectObject(obj);
+      finally
+        AInterpreter.SetActiveAsyncContext(actx, AThread, false);
+      end;
 
       if not obj.IsType then
-        raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
+        raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL, AInterpreter);
 
       if IsExternal and not obj.Data.FType.IsCompatibileForExternal then
-        raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR, TOPAZ_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR);
+        raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR, TOPAZ_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR, AInterpreter);
 
       if fs.Params[i].ByRef then begin
         if not obj.Data.FType.IsStrictCompatibile(AParams[i].TypeDefinition) then
-          raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE, TOPAZ_RUNTIME_INVALID_PARAM_BYREF_TYPE);
+          raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE, TOPAZ_RUNTIME_INVALID_PARAM_BYREF_TYPE, AInterpreter);
 
         SetLength(byref_vars, Length(byref_vars)+1);
         byref_vars[High(byref_vars)] := TTopazVariable(AParams[i].VarPtr);
@@ -7967,7 +8010,7 @@ begin
           ctx.Collector.CollectObject(cobj);
           AParams[i] := cobj;
         except
-          raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);                   ;
+          raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, AInterpreter);
         end;
       end;
 
@@ -8013,7 +8056,7 @@ begin
       typ := ReturnType(AInterpreter, AThread);
 
       if IsExternal and not typ.IsCompatibileForExternal then
-        raise ETopazRuntimeError.Create(fs.Returns.StartPos, fs.Returns.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR, TOPAZ_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR);
+        raise ETopazRuntimeError.Create(fs.Returns.StartPos, fs.Returns.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR, TOPAZ_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR, AInterpreter);
 
       ctx.FElements['RESULT'] := TTopazVariable.Create('RESULT', AInterpreter.CreateObject(typ.GetDefaultValue), false);
       TTopazVariable(ctx.FElements['RESULT']).Value.IncSetRef;
@@ -8029,7 +8072,7 @@ begin
       if Assigned(fs.ExternalDLL) then begin
         obj := AInterpreter.Execute(fs.ExternalDLL);
         dll_name := obj.AsString;
-      end else raise ETopazRuntimeError.Create(fs.ExternalDLL.StartPos, fs.ExternalDLL.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_ERROR, TOPAZ_RUNTIME_DLL_DEF_ERROR);
+      end else raise ETopazRuntimeError.Create(fs.ExternalDLL.StartPos, fs.ExternalDLL.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_ERROR, TOPAZ_RUNTIME_DLL_DEF_ERROR, AInterpreter);
       if Assigned(fs.ExternalName) then begin
         obj := AInterpreter.Execute(fs.ExternalName);
         dll_func := obj.AsString;
@@ -8037,16 +8080,16 @@ begin
 
       libh := SafeLoadLibrary(dll_name);
       if libh = NilHandle then
-        raise ETopazRuntimeError.Create(fs.ExternalDLL.StartPos, fs.ExternalDLL.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_ERROR, TOPAZ_RUNTIME_DLL_DEF_ERROR);
+        raise ETopazRuntimeError.Create(fs.ExternalDLL.StartPos, fs.ExternalDLL.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_ERROR, TOPAZ_RUNTIME_DLL_DEF_ERROR, AInterpreter);
       try
         faddr := GetProcedureAddress(libh, AnsiString(dll_func));
         if not Assigned(faddr) and TryStrToDWord(AnsiString(dll_func), idfunc) then
           faddr := GetProcedureAddress(libh, idfunc);
         if not Assigned(faddr) then
-          raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_ERROR, TOPAZ_RUNTIME_DLL_DEF_ERROR);
+          raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_ERROR, TOPAZ_RUNTIME_DLL_DEF_ERROR, AInterpreter);
 
         if not CallExternalFunction(faddr, fargs, ARefs, obj, excall_err, rtyp, rtypr) then
-          raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_DLL_INVOKE_ERROR, [excall_err]), TOPAZ_RUNTIME_DLL_INVOKE_ERROR);
+          raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_DLL_INVOKE_ERROR, [excall_err]), TOPAZ_RUNTIME_DLL_INVOKE_ERROR, AInterpreter);
 
         if Assigned(obj) then begin
           if Assigned(Result) then Result.Free;
@@ -8226,11 +8269,11 @@ function TTopazNativeFunction.Invoke(var AInterpreter: TTopazInterpreter;
 begin
   Result := nil;
 
-  if not IsCompatibile(TypeDefsArray(AParams), ARefs, AInterpreter, AThread) then
-    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL);
+  if not IsCompatibile(TypeDefsArray(AParams), TypeDefsArray(AGenerics), ARefs, AInterpreter, AThread) then
+    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL, AInterpreter);
 
   if IsAbstract then
-    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED);
+    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED, AInterpreter);
 
   FCallThread := AThread;
 
@@ -8266,7 +8309,8 @@ begin
 end;
 
 function TTopazSimpleNativeFunction.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   Result := FParamsTypes;
 end;
@@ -8377,7 +8421,7 @@ end;
 procedure TTopazParser.Expect(const AKind: TTopazSourceTokenKind);
 begin
   if not Check(AKind) then
-    raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [TTopazSourceString(AKind), TTopazSourceString(FCurrent.Kind)]), TOPAZ_SOURCE_EXPECTED);
+    raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [TTopazSourceString(AKind), TTopazSourceString(FCurrent.Kind)]), TOPAZ_SOURCE_EXPECTED, FInterpreter);
 
   Next;
 end;
@@ -8411,7 +8455,7 @@ begin
       end;
 
       if k_hd in AStmt.HintDirectivesKinds then
-        raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, [TopazHintDirectiveToString[k_hd]]), TOPAZ_SOURCE_DIRECTIVE_EXISTS);
+        raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, [TopazHintDirectiveToString[k_hd]]), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter);
 
       AStmt.HintDirectivesKinds := AStmt.HintDirectivesKinds + [k_hd];
       AStmt.HintDirectives[k_hd] := m;
@@ -8419,13 +8463,13 @@ begin
       case FCurrent.Kind of
         stkPrivate: begin
           if AStmt.IsLocal then
-            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['private']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['private']), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter)
           else
             AStmt.IsLocal := true;
         end;
         stkStatic: begin
           if AStmt.IsPublic then
-            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['public']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['public']), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter)
           else
             AStmt.IsPublic := true;
         end;
@@ -8938,7 +8982,7 @@ begin
               'ABS': instr.Add(TTopazAssemblyInstructionCalc.Create(aikAbs));
               'SGN': instr.Add(TTopazAssemblyInstructionCalc.Create(aikSgn));
               'POPCNT': instr.Add(TTopazAssemblyInstructionCalc.Create(aikPopcnt));
-              else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION);
+              else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION, FInterpreter);
             end;
           end;
           'VAR': begin
@@ -8971,7 +9015,7 @@ begin
                 Expect(stkIdentifier);
                 instr.Add(TTopazAssemblyInstructionVarDecl.Create(ik, FPrevious.Term));
               end;
-              else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION);
+              else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION, FInterpreter);
             end;
           end;
           'SHARED': begin
@@ -8983,11 +9027,11 @@ begin
             case TopazUpperCase(tval.Term) of
               'GET': instr.Add(TTopazAssemblyInstructionSharedGet.Create(FPrevious.Term));
               'SET': instr.Add(TTopazAssemblyInstructionSharedSet.Create(FPrevious.Term));
-              else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION);
+              else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION, FInterpreter);
             end;
           end;
 
-          else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION);
+          else raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_RUNTIME_INVALID_ASM_INSTRUCTION, TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION, FInterpreter);
         end;
       end;
 
@@ -9034,7 +9078,7 @@ begin
       if Assigned(e) then FreeAndNil(e);
       if Assigned(Result) then FreeAndNil(Result);
 
-      raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT);
+      raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT, FInterpreter);
     end;
   end;
 end;
@@ -9128,7 +9172,7 @@ begin
       ep := Result.EndPos;
       if Assigned(Result) then Result.Free;
 
-      raise ETopazSourceError.Create(sp, ep, WideFormat(TOPAZ_RS_SOURCE_ILLEGAL_QUALIFIER, [op.Term]), TOPAZ_SOURCE_ILLEGAL_QUALIFIER);
+      raise ETopazSourceError.Create(sp, ep, WideFormat(TOPAZ_RS_SOURCE_ILLEGAL_QUALIFIER, [op.Term]), TOPAZ_SOURCE_ILLEGAL_QUALIFIER, FInterpreter);
     end;
   end;
 end;
@@ -9166,14 +9210,20 @@ begin
 
       CheckNilCondition(Result);
 
-      if Check(stkType) then begin
-        Expect(stkType);
+      if Check(stkSpecialize) then begin
+        args := ElmtSpecialize();
+        Result := TTopazRetrieveExpression.Create(rkDot, Result);
+        TTopazRetrieveExpression(Result).Specialized := args;
       end else begin
-        if not Check(stkIdentifier) and Assigned(Result) then Result.Free;
-        Expect(stkIdentifier);
-      end;
+        if Check(stkType) then begin
+          Expect(stkType);
+        end else begin
+          if not Check(stkIdentifier) and Assigned(Result) then Result.Free;
+          Expect(stkIdentifier);
+        end;
 
-      Result := TTopazRetrieveExpression.Create(rkDot, Result, FPrevious);
+        Result := TTopazRetrieveExpression.Create(rkDot, Result, FPrevious);
+      end;
     end else break;
   end;
 end;
@@ -9195,7 +9245,7 @@ begin
       vi := StrToQWord(a.Term{%H-});
     except
       on e: Exception do
-        raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [a.Term]), TOPAZ_SOURCE_INVALID_NUMBER);
+        raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [a.Term]), TOPAZ_SOURCE_INVALID_NUMBER, FInterpreter);
     end;
     if vi > 255 then
       Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(WideChar(vi))))
@@ -9210,7 +9260,7 @@ begin
       vi := StrToQWord(a.Term{%H-});
     except
       on e: Exception do
-        raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [a.Term]), TOPAZ_SOURCE_INVALID_NUMBER);
+        raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [a.Term]), TOPAZ_SOURCE_INVALID_NUMBER, FInterpreter);
     end;
     if vi < 2147483648 then
       Result := TTopazLiteralExpression.Create(a, FInterpreter.CreateObject(TTopazObject.Create(LongInt(vi))))
@@ -9245,7 +9295,7 @@ begin
     Result := ElmtSpecialize();
   end else if Check(stkInline) then begin
     Result := ElmtInline();
-  end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+  end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, FInterpreter);
 
   CheckNilCondition(Result);
 end;
@@ -9258,7 +9308,7 @@ var
   names: TTopazSourceTokenArray;
   exprtyp, exprdef, exprtypc, exprdefc: TTopazExpression;
   st: TTopazStatement;
-  i: SizeInt;
+  i, j: SizeInt;
   dirhint: TTopazHintDirectiveKind;
   tok: TTopazSourceToken;
 begin
@@ -9287,6 +9337,11 @@ begin
       Expect(stkLess);
       repeat
         Expect(stkIdentifier);
+        FPrevious.Term := TopazUpperCase(FPrevious.Term);
+
+        if an.GenericSpecs.Find(FPrevious) > -1 then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT, FInterpreter);
+
         an.GenericSpecs.Add(FPrevious);
       until not Match([stkComma]);
       Expect(stkGreater);
@@ -9308,6 +9363,16 @@ begin
 
       repeat
         Expect(stkIdentifier);
+        FPrevious.Term := TopazUpperCase(FPrevious.Term);
+
+        if TTopazSourceTokenArrayHelper.FindElement(names, FPrevious) > -1 then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT, FInterpreter);
+
+        for j := 0 to an.Params.Count-1 do begin
+          if an.Params[j].Name = FPrevious then
+            raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT, FInterpreter);
+        end;
+
         SetLength(names, Length(names)+1);
         names[High(names)] := FPrevious;
         if Check(stkComma) then Expect(stkComma);
@@ -9409,7 +9474,7 @@ begin
       an.ExternalDLL := ElmtExpression(false);
     end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric]) then begin
       if an.IsAbstract then
-        raise ETopazSourceError.Create(an.StartPos, an.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, ['abstract', TopazFuncTypeStrings[ft]]), TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC)
+        raise ETopazSourceError.Create(an.StartPos, an.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, ['abstract', TopazFuncTypeStrings[ft]]), TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, FInterpreter)
       else if (ft = fdtGeneric) and Check(stkBegin) then begin
         Expect(stkBegin);
         an.Body := StmtBlock();
@@ -9479,11 +9544,13 @@ end;
 
 function TTopazParser.ElmtSpecialize: TTopazExpression;
 var
-  id: TTopazSourceToken;
+  id, spos: TTopazSourceToken;
   tab: TTopazSourceTokenArray;
+  spec: TTopazSpecializeExpression absolute Result;
 begin
   Result := nil;
   Expect(stkSpecialize);
+  spos := FPrevious;
   Expect(stkIdentifier);
   id := FPrevious;
 
@@ -9498,8 +9565,9 @@ begin
   until not Match([stkComma]);
   Expect(stkGreater);
 
-  Result := TTopazTypeDeclSpecializeExpression.Create(id);
-  TTopazTypeDeclSpecializeExpression(Result).Types.SetArray(tab);
+  Result := TTopazSpecializeExpression.Create(id);
+  spec.Types.SetArray(tab);
+  spec.SetPos(spos.StartPos, FPrevious.EndPos);
 end;
 
 function TTopazParser.ElmtTypeDecl: TTopazExpression;
@@ -9537,7 +9605,7 @@ begin
           //if Assigned(exf) then exf.Free;
           //if Assigned(ext) then ext.Free;
 
-          raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
+          raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL, FInterpreter);
         end;
       end;
     end;
@@ -9560,7 +9628,7 @@ begin
     ex3 := ElmtExpression(true);
 
     Result := TTopazInlineIfExpression.Create(ex1, ex2, ex3);
-  end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_RUNTIME_INVALID_INLINE, TOPAZ_RUNTIME_INVALID_INLINE);
+  end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_RUNTIME_INVALID_INLINE, TOPAZ_RUNTIME_INVALID_INLINE, FInterpreter);
 end;
 
 constructor TTopazParser.Create;
@@ -9593,12 +9661,15 @@ begin
       try
         s := StmtDeclaration(true);
       except
-        on e: Exception do begin
-          if e is ETopazSourceError then
-            FInterpreter.ReportError(ETopazSourceError(e).ToString)
-          else
-            FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+        on es: ETopazSourceError do begin
+          if not Assigned(es.Interpreter) then
+            FInterpreter.ReportError(es.ToString);
 
+          FHasError := true;
+          break;
+        end;
+        on e: Exception do begin
+          FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
           FHasError := true;
           break;
         end;
@@ -9607,12 +9678,14 @@ begin
       if Assigned(s) then AStatements.Add(s) else break;
     end;
   except
-    on e: Exception do begin
-      if e is ETopazSourceError then
-        FInterpreter.ReportError(ETopazSourceError(e).ToString)
-      else
-        FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+    on es: ETopazSourceError do begin
+      if not Assigned(es.Interpreter) then
+        FInterpreter.ReportError(es.ToString);
 
+      FHasError := true;
+    end;
+    on e: Exception do begin
+      FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
       FHasError := true;
     end;
   end;
@@ -9715,7 +9788,7 @@ begin
     end;
     skBreak, skContinue: begin
       if FLoops <= 0 then
-        raise ETopazResolverError.Create(AStmt.StartPos, AStmt.EndPos, UnicodeFormat(TOPAZ_RS_RESOLVER_OUTSIDE_LOOP, [IfThen(AStmt.Kind = skBreak, 'BREAK', 'CONTINUE')]), TOPAZ_RESOLVER_OUTSIDE_LOOP);
+        raise ETopazResolverError.Create(AStmt.StartPos, AStmt.EndPos, UnicodeFormat(TOPAZ_RS_RESOLVER_OUTSIDE_LOOP, [IfThen(AStmt.Kind = skBreak, 'BREAK', 'CONTINUE')]), TOPAZ_RESOLVER_OUTSIDE_LOOP, FParser.FInterpreter);
 
       Resolve(TTopazLoopControlStatement(AStmt).Condition, AThread);
 
@@ -9752,7 +9825,7 @@ begin
         sc := FScopes.Last;
 
         if sc.FindOnly(TopazUpperCase(TTopazVarConstExpression(AExpr).Identifier.Term), v) and not v then
-          raise ETopazResolverError.Create(AExpr.StartPos, AExpr.EndPos, TOPAZ_RS_RESOLVER_INIT_ITSELF, TOPAZ_RESOLVER_INIT_ITSELF);
+          raise ETopazResolverError.Create(AExpr.StartPos, AExpr.EndPos, TOPAZ_RS_RESOLVER_INIT_ITSELF, TOPAZ_RESOLVER_INIT_ITSELF, FParser.FInterpreter);
       end;
 
       AExpr.Resolve(ResolveLocalElement(TTopazVarConstExpression(AExpr).Identifier));
@@ -9949,7 +10022,7 @@ begin
       Result := AValue;
     else begin
       d := AsyncData(AThread);
-      raise ETopazRuntimeError.Create(d.StartPos, d.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION, TOPAZ_RUNTIME_ILLEGAL_OPERATION);
+      raise ETopazRuntimeError.Create(d.StartPos, d.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION, TOPAZ_RUNTIME_ILLEGAL_OPERATION, self);
     end;
   end;
 
@@ -10328,19 +10401,19 @@ var
   cust: Boolean = false;
 begin
   if IsBuiltInType(decl.Name.Term) then
-    raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INBUILT_ILLEGAL_MODIFY, [decl.Name.Term]), TOPAZ_RUNTIME_INBUILT_ILLEGAL_MODIFY);
+    raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INBUILT_ILLEGAL_MODIFY, [decl.Name.Term]), TOPAZ_RUNTIME_INBUILT_ILLEGAL_MODIFY, self);
 
   if not Assigned(decl.Expression) and (not Assigned(decl.Typ) or decl.IsConst) then
     if decl.IsConst then
-      raise ETopazSourceError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_SOURCE_INVALID_CONST_DECL, TOPAZ_SOURCE_INVALID_CONST_DECL)
+      raise ETopazSourceError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_SOURCE_INVALID_CONST_DECL, TOPAZ_SOURCE_INVALID_CONST_DECL, self)
     else
-      raise ETopazSourceError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_SOURCE_INVALID_VAR_DECL, TOPAZ_SOURCE_INVALID_VAR_DECL);
+      raise ETopazSourceError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_SOURCE_INVALID_VAR_DECL, TOPAZ_SOURCE_INVALID_VAR_DECL, self);
 
   if Assigned(decl.Expression) then begin
     val := Execute(decl.Expression, AThread);
 
-    if val.IsHolder then
-      raise ETopazRuntimeError.Create(decl.Expression.StartPos, decl.Expression.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+    if val.IsHolder or val.TypeDefinition.IsSystem then
+      raise ETopazRuntimeError.Create(decl.Expression.StartPos, decl.Expression.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
   end else
     val := nil;
 
@@ -10349,7 +10422,7 @@ begin
 
     try
       if not typobj.IsType then
-        raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE);
+        raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPE, TOPAZ_RUNTIME_INVALID_TYPE, self);
 
       typ := typobj.Data.FType;
       if typobj.FCustomDef then cust := true;
@@ -10364,7 +10437,7 @@ begin
             raise Exception.Create('');
           end;
         except
-          raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);                   ;
+          raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
         end;
       end;
       AsyncContext(AThread).Collector.CollectObject(val);
@@ -10484,12 +10557,12 @@ begin
       obj := Execute(b.ExitParam, AThread);
 
       if not TTopazTypeDefinitions.Defaults['INT64'].IsStrictCompatibile(obj.TypeDefinition) then
-        raise ETopazRuntimeError.Create(b.StartPos, b.ExitParam.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_EXPECTED, ['INT64', obj.TypeDefinition.Name]), TOPAZ_SOURCE_EXPECTED);
+        raise ETopazRuntimeError.Create(b.StartPos, b.ExitParam.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_EXPECTED, ['INT64', obj.TypeDefinition.Name]), TOPAZ_SOURCE_EXPECTED, self);
 
       v := obj.AsSignedInteger;
 
       if (v < 1) or (v > b.LoopDepth) then
-        raise ETopazRuntimeError.Create(b.StartPos, b.ExitParam.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM, [v.ToString]), TOPAZ_RUNTIME_INVALID_BREAK_PARAM);
+        raise ETopazRuntimeError.Create(b.StartPos, b.ExitParam.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_BREAK_PARAM, [v.ToString]), TOPAZ_RUNTIME_INVALID_BREAK_PARAM, self);
 
       raise ETopazBreakWithParamControl.Create('BREAK WITH PARAM', v);
     end;
@@ -10550,7 +10623,7 @@ begin
 
     if not Assigned(AsyncFunc(AThread)) then begin
       if not TTopazTypeDefinitions.Defaults['LONGINT'].IsCompatibile(obj.TypeDefinition) then
-        raise ETopazRuntimeError.Create(ex.StartPos, ex.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE)
+        raise ETopazRuntimeError.Create(ex.StartPos, ex.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self)
       else
         code := obj.AsSignedInteger;
 
@@ -10598,7 +10671,7 @@ begin
       oeProperty: begin
         if not Assigned(TTopazProperty(el).Getter) then begin
           if not expr.UnderNilCondition then
-            raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS);
+            raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS, self);
 
           Result := CreateNilConditional;
           ctx.Collector.CollectObject(Result);
@@ -10612,7 +10685,7 @@ begin
   end else if TTopazTypeDefinitions.Defaults.FindOnly(TopazUpperCase(expr.Identifier.Term), typ) then begin
     Result := CreateObject(TTopazObject.Create(typ, false));
     ctx.Collector.CollectObject(Result);
-  end else raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND);
+  end else raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
 end;
 
 function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression;
@@ -10632,7 +10705,7 @@ begin
   Result := nil;
 
   if (u.Operation.Kind in [stkAt, stkCaret]) and not (u.Operand is TTopazVarConstExpression) then
-    raise ETopazRuntimeError.Create(u.StartPos, u.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+    raise ETopazRuntimeError.Create(u.StartPos, u.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, self);
 
   obj := Execute(u.Operand, AThread);
   if IsNilConditional(obj) then exit(obj);
@@ -10646,7 +10719,7 @@ begin
     stkNot: Result := obj.OpNot;
     else begin
       //if Assigned(obj) then obj.DecRef;
-      raise ETopazRuntimeError.Create(u.StartPos, u.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+      raise ETopazRuntimeError.Create(u.StartPos, u.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, self);
     end;
   end;
 
@@ -10708,17 +10781,23 @@ function TTopazInterpreter.VisitExprRetrieve(AExpr: TTopazExpression;
 var
   r: TTopazRetrieveExpression absolute AExpr;
   n: TTopazSourceString;
-  el, obj: TTopazObject;
+  el, spec: TTopazObject;
   args: TTopazObjectArray;
   eargs: TTopazPackExpression;
   refs: TBooleanArray;
   i: SizeInt;
   field: TTopazVariable;
   ext: TTopazTypeExtensionArray;
+  specshold: TTopazSpecializedSimpleHolder;
 begin
-  el := Execute(r.Element, AThread);
-  n := TopazUpperCase(r.Identifier.Term);
   Result := nil;
+
+  el := Execute(r.Element, AThread);
+  if Assigned(r.Specialized) then
+    spec := Execute(r.Specialized, AThread)
+  else
+    spec := nil;
+  n := TopazUpperCase(r.Identifier.Term);
 
   if IsNilConditional(el) then exit(el);
 
@@ -10726,9 +10805,15 @@ begin
     if r.Identifier.Kind = stkType then begin
       Result := el.CreateTypeInfo;
       AsyncContext(AThread).Collector.CollectObject(Result);
+    end else if Assigned(spec) then begin
+      specshold := TTopazSpecializedSimpleHolder.Create(TTopazSpecializeExpression(r.Specialized).Name.Term);
+      specshold.TypeNames := TTopazSpecializeExpression(r.Specialized).Types.ArrayCopy;
+      specshold.BaseObj := el;
+
+      Result := CreateObject(TTopazObject.CreateHolder(specshold, true));
+      AsyncContext(AThread).Collector.CollectObject(Result);
     end else case el.DataType of
       okInstance: begin
-        //Result := el.Data.FInstance.GetPart(n, args, refs, vlPublic{???}, r.UnderNilCondition);
         if el.Data.FInstance.FFields.FindOnly(n, field) then // TODO: spr. widoczność
           Result := field.Value
         else begin
@@ -10736,12 +10821,9 @@ begin
           Result.FData.FUnicodeString := n;
         end;
       end;
-      okNone: if el.IsHolder then begin
-        if el.Data.FHolder is TTopazSpecializedSimpleHolder then
-          TTopazSpecializedSimpleHolder(el).BaseName := n;
-
-        Result := el;
-      end;
+      okNone:
+        if el.IsHolder then
+          Result := el;
     end;
 
     if not Assigned(Result) then begin
@@ -10770,7 +10852,7 @@ var
   eargs: TTopazPackExpression;
   i: SizeInt;
   func: TTopazCallable = nil;
-  refs: TBooleanArray;
+  refs: TBooleanArray = nil;
   gens: TTopazTypeDefinitionArray = nil;
   inst: TTopazClassInstance;
   funcs: TTopazCallables;
@@ -10810,26 +10892,39 @@ begin
       end;
     end else if cobj.Data.FHolder is TTopazCallables then begin
       funcs := cobj.Data.FHolder as TTopazCallables;
-      func := funcs.FindBest(TypeDefsArray(args), refs, self, AThread);
+      func := funcs.FindBest(TypeDefsArray(args), nil, refs, self, AThread);
     end else if cobj.Data.FHolder is TTopazProperty then begin
 
     end else if cobj.Data.FHolder is TTopazSpecializedSimpleHolder then begin
       specshold := cobj.Data.FHolder as TTopazSpecializedSimpleHolder;
 
+      SetLength(gens, Length(specshold.TypeNames));
+      for i := Low(gens) to High(gens) do begin
+        gens[i] := AsyncContext(AThread).FindType(specshold.TypeNames[i].Term, c.Depth);
 
+        if not Assigned(gens[i]) then
+          raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [specshold.TypeNames[i].Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
+      end;
+
+      if Assigned(specshold.BaseObj) then begin
+
+      end else begin
+        funcs := AsyncContext(AThread).FindFunction(specshold.Data, c.Depth);
+        func := funcs.FindBest(TypeDefsArray(args), gens, refs, self, AThread);
+      end;
     end else if cobj.Data.FHolder is TTopazTypeExtensionsHolder then begin
       exthold := cobj.Data.FHolder as TTopazTypeExtensionsHolder;
 
       for i := 0 to exthold.Data.Size-1 do begin
         oel := exthold.Data.Data[i].Elements.Find(exthold.ElementName);
         if not oel.IsFunctions then continue;
-        func := oel.AsFunctions.FindBest(TypeDefsArray(args), refs, self, AThread);
-        if Assigned(func) and func.IsStrictCompatibile(TypeDefsArray(args), refs, self, AThread) then break;
+        func := oel.AsFunctions.FindBest(TypeDefsArray(args), nil, refs, self, AThread);
+        if Assigned(func) and func.IsStrictCompatibile(TypeDefsArray(args), nil, refs, self, AThread) then break;
       end;
 
       if Assigned(func) then begin
         if not func.IsStatic and exthold.BaseObject.IsType then
-          raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_TYPE_STATIC_ONLY, TOPAZ_RUNTIME_TYPE_STATIC_ONLY);
+          raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_TYPE_STATIC_ONLY, TOPAZ_RUNTIME_TYPE_STATIC_ONLY, self);
 
         objx := CreateObject(TTopazObject.Create(func.BindSelf(exthold.BaseObject), true));
         AsyncContext(AThread).Collector.CollectObject(objx);
@@ -10839,7 +10934,7 @@ begin
   end else if cobj.IsCallable then func := cobj.Data.FCallable;
 
   if not Assigned(func) then
-    raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL);
+    raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL, self);
 
   //CheckHints(); // TODO
 
@@ -10875,7 +10970,7 @@ begin
   Result := nil;
 
   if IsBuiltInType(a.Identifier.Term) then
-    raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INBUILT_ILLEGAL_MODIFY, [a.Identifier.Term]), TOPAZ_RUNTIME_INBUILT_ILLEGAL_MODIFY);
+    raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INBUILT_ILLEGAL_MODIFY, [a.Identifier.Term]), TOPAZ_RUNTIME_INBUILT_ILLEGAL_MODIFY, self);
 
   ctx := AsyncContext(AThread);
   v := ctx.FindVariable(a.Identifier.Term, a.Depth);
@@ -10887,8 +10982,8 @@ begin
       if Assigned(prop.Setter) and (prop.ParamsCount < 1) then begin
         obj := Execute(a.Value, AThread);
 
-        if obj.IsHolder then
-          raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+        if obj.IsHolder or obj.TypeDefinition.IsSystem then
+          raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
 
         if obj.IsLiteral then
           obj := obj.Clone;
@@ -10901,13 +10996,13 @@ begin
 
         if not Result.IsConnected then
           ctx.Collector.CollectObject(Result);
-      end else raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS);
-    end else raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_VAR_NOT_FOUND, [a.Identifier.Term]), TOPAZ_RUNTIME_VAR_NOT_FOUND);
+      end else raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS, self);
+    end else raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_VAR_NOT_FOUND, [a.Identifier.Term]), TOPAZ_RUNTIME_VAR_NOT_FOUND, self);
   end else begin // var
     obj := Execute(a.Value, AThread);
 
-    if obj.IsHolder then
-      raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+    if obj.IsHolder or obj.TypeDefinition.IsSystem then
+      raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
 
     if obj.IsLiteral then
       obj := obj.Clone;
@@ -10924,7 +11019,7 @@ begin
           end;
           ctx.Collector.CollectObject(obj);
         except
-          raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE);
+          raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
         end;
       end else if v.Value.FCustomDef then
         obj.SetTypeDefinition(v.Value.TypeDefinition.Clone, true)
@@ -10963,7 +11058,7 @@ begin
   typ := AsyncContext(AThread).FindType(expr.Identifier.Term, expr.Depth);
 
   if not Assigned(typ) then
-    raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND);
+    raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
 
   Result := CreateObject(TTopazObject.Create(typ, false));
 end;
@@ -10979,7 +11074,7 @@ begin
 
   if (not Assigned(rf) or not Assigned(rt)) or not (rf.TypeDefinition.IsCompatibile(rt.TypeDefinition)
     or rt.TypeDefinition.IsCompatibile(rf.TypeDefinition)) then
-      raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
+      raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL, self);
 
   if (rf.IsInteger and rt.IsInteger) and (rf.AsSignedInteger <= rt.AsSignedInteger) then
     Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('!CUSTOM', TTopazNativeRange.Create(rf.AsSignedInteger, rt.AsSignedInteger)), true))
@@ -10989,7 +11084,7 @@ begin
     Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('!CUSTOM', TTopazNativeRange.Create(rf.AsChar, rt.AsChar)), true))
   else if (rf.IsCharOrString and rt.IsCharOrString) and (rf.AsString <= rt.AsString) then
     Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('!CUSTOM', TTopazNativeRange.Create(rf.AsString, rt.AsString)), true))
-  else raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_RUNTIME_INVALID_RANGE, TOPAZ_RUNTIME_INVALID_RANGE);
+  else raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_RUNTIME_INVALID_RANGE, TOPAZ_RUNTIME_INVALID_RANGE, self);
 
   AsyncContext(AThread).Collector.CollectObject(Result);
 end;
@@ -11140,13 +11235,14 @@ begin
         p.Free;
       end;
     except
-      on e: exception do begin
+      on es: ETopazSourceError do begin
         has_error := true;
-
-        if e is ETopazSourceError then
-          ReportError(ETopazSourceError(e).ToString)
-        else
-          ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
+        if not Assigned(es.Interpreter) then
+          ReportError(es.ToString);
+      end;
+      on e: Exception do begin
+        has_error := true;
+        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
       end;
     end;
 
@@ -11174,11 +11270,12 @@ begin
         ExitCode := ex.Code;
         IsProgramExitCalled := true;
       end;
+      on es: ETopazSourceError do begin
+        if not Assigned(es.Interpreter) then
+          ReportError(es.ToString);
+      end;
       on e: Exception do begin
-        if e is ETopazSourceError then
-          ReportError(ETopazSourceError(e).ToString)
-        else
-          ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
+        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
       end;
     end;
 
@@ -11328,11 +11425,12 @@ begin
       FCS.Leave;
     end;
   except
-    on e: exception do begin
-      if e is ETopazSourceError then
-        ReportError(ETopazSourceError(e).ToString)
-      else
-        ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
+    on es: ETopazSourceError do begin
+      if not Assigned(es.Interpreter) then
+        ReportError(es.ToString);
+    end;
+    on e: Exception do begin
+      ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
     end;
   end;
 end;
@@ -11391,7 +11489,7 @@ begin
       if IsCtrlCPressed then
         RaiseKeyboardInterrupt
       else
-        raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_RUNTIME_INVALID_INPUT, TOPAZ_RUNTIME_INVALID_INPUT);
+        raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_RUNTIME_INVALID_INPUT, TOPAZ_RUNTIME_INVALID_INPUT, self);
   end;
 end;
 
@@ -11451,6 +11549,7 @@ begin
     ekInlineIf: Result := VisitExprInlineIf(AExpr, AThread);
     ekAnonymous: Result := VisitExprAnonymous(AExpr, AThread);
     ekList: Result := VisitExprList(AExpr, AThread);
+    ekSpecialize: Result := VisitExprSpecialize(AExpr, AThread);
 
   end;
 end;

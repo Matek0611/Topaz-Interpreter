@@ -91,7 +91,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -109,7 +109,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -127,7 +127,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -145,7 +145,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -163,7 +163,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -181,7 +181,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -199,7 +199,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -217,7 +217,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -235,7 +235,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -253,7 +253,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -271,7 +271,7 @@ type
 
       function Clone: TTopazCallable; override;
       function ParamsCount: SizeInt; override;
-      function ParamsTypes(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
       function ParamsRefs: TBooleanArray; override;
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
@@ -471,7 +471,7 @@ begin
   Result := nil;
 
   for i := 0 to Length(ARefs)-1 do
-    if not ARefs[i] then raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED);
+    if not ARefs[i] then raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED, AInterpreter);
 
   for i := 0 to Length(AParams)-1 do
     AInterpreter.Read(AParams[i]);
@@ -504,7 +504,7 @@ begin
   Result := nil;
 
   for i := 0 to Length(ARefs)-1 do
-    if not ARefs[i] then raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED);
+    if not ARefs[i] then raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED, AInterpreter);
 
   for i := 0 to Length(AParams)-1 do
     AInterpreter.Read(AParams[i], i = Length(AParams)-1);
@@ -559,7 +559,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncLn.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -616,7 +617,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncArcTan.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -673,7 +675,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncArcTan2.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 2);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -732,7 +735,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncSin.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -789,7 +793,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncCos.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -846,7 +851,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncExp.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -903,7 +909,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncRound.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -960,7 +967,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncTrunc.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -1017,7 +1025,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncInt.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -1074,7 +1083,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncFrac.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 1);
   Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
@@ -1134,7 +1144,8 @@ begin
 end;
 
 function TTopazNativeFunctions.TFuncNanoTime.ParamsTypes(
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinitionArray;
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
 begin
   SetLength(Result, 0);
 end;
@@ -1182,7 +1193,7 @@ function TTopazClassTTypeInfo.FuncDefault(var AInterpreter: TTopazInterpreter;
   const AGenerics: array of TTopazTypeDefinition; const AFunction: TTopazNativeFunction): TTopazObject;
 begin
   if (Length(AParams) <> 0) or (Length(ARefs) <> 0) or (Length(AGenerics) <> 0) then
-    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT);
+    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_COUNT, TOPAZ_RUNTIME_INVALID_PARAM_COUNT, AInterpreter);
 
   Result := TTopazObject.CreateDefault(TTopazTypeDefinition(FData.TypePtr), AInterpreter);
 end;

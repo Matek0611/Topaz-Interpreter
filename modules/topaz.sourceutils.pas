@@ -58,15 +58,18 @@ type
   protected
     FName: TTopazSourceString;
     FCode: TTopazSourceSize;
+    FInterpreter: TObject;
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
-      const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
+      const AMsg: TTopazSourceString; const ACode: TTopazSourceSize;
+      const AInterpreter: TObject);
 
     function ToString: TTopazSourceString; reintroduce;
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property Code: TTopazSourceSize read FCode;
+    property Interpreter: TObject read FInterpreter;
   end;
 
   TTopazSourceTokenKind = (
@@ -215,7 +218,7 @@ var
 
 implementation
 
-uses LazUTF8, LazUTF16;
+uses LazUTF8, LazUTF16, Topaz.Interpreter;
 
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
@@ -468,7 +471,8 @@ end;
 { ETopazSourceError }
 
 constructor ETopazSourceError.Create(const AStart, AEnd: TTopazSourcePosition;
-  const AMsg: TTopazSourceString; const ACode: TTopazSourceSize);
+  const AMsg: TTopazSourceString; const ACode: TTopazSourceSize;
+  const AInterpreter: TObject);
 begin
   inherited Create(String(AMsg));
 
@@ -477,6 +481,10 @@ begin
 
   FStartPos := AStart;
   FEndPos := AEnd;
+  FInterpreter := AInterpreter;
+
+  if Assigned(AInterpreter) and (AInterpreter is TTopazInterpreter) then
+    TTopazInterpreter(AInterpreter).ReportError(ToString);
 end;
 
 function ETopazSourceError.ToString: TTopazSourceString;

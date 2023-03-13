@@ -181,7 +181,7 @@ end;
 procedure TTopazApplication.ShowException(E: Exception);
 begin
   TTopazConsole.ErrorTextColor := ccRed;
-  if E is ETopazSourceError then
+  if (E is ETopazSourceError) and not Assigned(ETopazSourceError(E).Interpreter) then
     WriteLn(StdErr, ETopazSourceError(E).ToString)
   else
     WriteLn(StdErr, WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [E.ClassName, E.Message]));

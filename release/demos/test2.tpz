@@ -1,8 +1,7 @@
 procedure foreach(func: anonymous); varargs;
 begin
   //for var arg in varargs do
-    //func(arg);
-  System.WriteLine(func(9));
+    System.WriteLine(func(arg));
 end;
 
 //foreach(nil, 5, 7**9, 'dsfd');

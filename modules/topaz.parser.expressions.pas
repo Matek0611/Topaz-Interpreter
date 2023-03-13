@@ -121,6 +121,7 @@ type
     FElement: TTopazExpression;
     FIdentifier: TTopazSourceToken;
     FRKind: TTopazRetrieveKind;
+    FSpecialized: TTopazExpression;
   public
     constructor Create(const AKind: TTopazRetrieveKind;
       const AElement: TTopazExpression);
@@ -137,6 +138,7 @@ type
     property Element: TTopazExpression read FElement;
     property Identifier: TTopazSourceToken read FIdentifier;
     property Arguments: TTopazExpression read FArguments;
+    property Specialized: TTopazExpression read FSpecialized write FSpecialized;
   end;
 
   { TTopazCAssignmentExpression }
@@ -292,21 +294,6 @@ type
     property Identifier: TTopazSourceToken read FIdentifier write FIdentifier;
   end;
 
-  { TTopazTypeDeclSpecializeExpression }
-
-  TTopazTypeDeclSpecializeExpression = class(TTopazTypeDeclExpression)
-  private
-    FTypes: TTopazSourceTokenList;
-  public
-    constructor Create(const AIdentifier: TTopazSourceToken); override;
-    destructor Destroy; override;
-
-    function AsString: TTopazSourceString; override;
-    function Clone: TTopazExpression; override;
-
-    property Types: TTopazSourceTokenList read FTypes;
-  end;
-
   { TTopazTypeDeclPointerExpression }
 
   TTopazTypeDeclPointerExpression = class(TTopazTypeDeclExpression)
@@ -358,6 +345,9 @@ type
   public
     constructor Create(const AName: TTopazSourceToken);
     destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
 
     property Name: TTopazSourceToken read FName;
     property Types: TTopazSourceTokenList read FTypes;
@@ -577,6 +567,7 @@ begin
 
   FIdentifier := Default(TTopazSourceToken);
   FArguments := nil;
+  FSpecialized := nil;
 
   FRKind := AKind;
   FElement := AElement;
@@ -612,6 +603,7 @@ destructor TTopazRetrieveExpression.Destroy;
 begin
   if Assigned(FArguments) then FArguments.Free;
   if Assigned(FElement) then FElement.Free;
+  if Assigned(FSpecialized) then FSpecialized.Free;
 
   inherited Destroy;
 end;
@@ -920,36 +912,6 @@ begin
   CloneBasics(Result);
 end;
 
-{ TTopazTypeDeclSpecializeExpression }
-
-constructor TTopazTypeDeclSpecializeExpression.Create(
-  const AIdentifier: TTopazSourceToken);
-begin
-  inherited Create(AIdentifier);
-
-  FKind := ekTypeDeclSpecialize;
-  FTypes := TTopazSourceTokenList.Create();
-end;
-
-destructor TTopazTypeDeclSpecializeExpression.Destroy;
-begin
-  FTypes.Free;
-
-  inherited Destroy;
-end;
-
-function TTopazTypeDeclSpecializeExpression.AsString: TTopazSourceString;
-begin
-  Result := '<specialized "' + FIdentifier.Term + '">';
-end;
-
-function TTopazTypeDeclSpecializeExpression.Clone: TTopazExpression;
-begin
-  Result := TTopazTypeDeclSpecializeExpression.Create(FIdentifier);
-  TTopazTypeDeclSpecializeExpression(Result).Types.Assign(FTypes);
-  CloneBasics(Result);
-end;
-
 { TTopazTypeDeclPointerExpression }
 
 constructor TTopazTypeDeclPointerExpression.Create(
@@ -1050,6 +1012,27 @@ begin
   FTypes.Free;
 
   inherited Destroy;
+end;
+
+function TTopazSpecializeExpression.AsString: TTopazSourceString;
+var
+  i: SizeInt;
+begin
+  Result := 'specialize ' + FName.Term + '<';
+
+  for i := 0 to FTypes.Count-1 do begin
+    Result += FTypes[i].Term;
+    if i < FTypes.Count-1 then Result += ', ';
+  end;
+
+  Result += '>';
+end;
+
+function TTopazSpecializeExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazSpecializeExpression.Create(FName);
+  TTopazSpecializeExpression(Result).FTypes.Assign(FTypes);
+  CloneBasics(Result);
 end;
 
 { TTopazInlineIfExpression }

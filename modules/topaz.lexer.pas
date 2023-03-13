@@ -23,7 +23,7 @@ type
   ETopazSourceIllegalChar = class(ETopazSourceError)
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
-      const AMsg: TTopazSourceString);
+      const AMsg: TTopazSourceString; const AInterpreter: TObject);
   end;
 
   { ETopazSourceExpectedChar }
@@ -31,7 +31,7 @@ type
   ETopazSourceExpectedChar = class(ETopazSourceError)
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
-      const AMsg: TTopazSourceString);
+      const AMsg: TTopazSourceString; const AInterpreter: TObject);
   end;
 
   { TTopazSourceLexer }
@@ -92,21 +92,23 @@ end;
 { ETopazSourceIllegalChar }
 
 constructor ETopazSourceIllegalChar.Create(const AStart,
-  AEnd: TTopazSourcePosition; const AMsg: TTopazSourceString);
+  AEnd: TTopazSourcePosition; const AMsg: TTopazSourceString;
+  const AInterpreter: TObject);
 begin
-  inherited Create(AStart, AEnd, AMsg, TOPAZ_SOURCE_ILLEGAL_CHAR);
-
   FName := 'Illegar Character';
+
+  inherited Create(AStart, AEnd, AMsg, TOPAZ_SOURCE_ILLEGAL_CHAR, AInterpreter);
 end;
 
 { ETopazSourceExpectedChar }
 
 constructor ETopazSourceExpectedChar.Create(const AStart,
-  AEnd: TTopazSourcePosition; const AMsg: TTopazSourceString);
+  AEnd: TTopazSourcePosition; const AMsg: TTopazSourceString;
+  const AInterpreter: TObject);
 begin
-  inherited Create(AStart, AEnd, AMsg, TOPAZ_SOURCE_EXPECTED_CHAR);
-
   FName := 'Expected Character';
+
+  inherited Create(AStart, AEnd, AMsg, TOPAZ_SOURCE_EXPECTED_CHAR, AInterpreter);
 end;
 
 { TTopazSourceLexer }
@@ -185,7 +187,7 @@ begin
   while not (FCurrent in [#0, '}']) do Next;
 
   if FCurrent <> '}' then
-    raise ETopazSourceExpectedChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]));
+    raise ETopazSourceExpectedChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
 
   Next;
 end;
@@ -204,7 +206,7 @@ begin
   end;
 
   if FCurrent <> #39 then
-    raise ETopazSourceExpectedChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]));
+    raise ETopazSourceExpectedChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
 
   if Length(str) < 2 then begin
     if Length(str) = 1 then
@@ -334,12 +336,12 @@ var
 
   procedure RaiseInvalidNumSepErr;
   begin
-    raise ETopazSourceError.Create(sp, FPosition, TOPAZ_RS_SOURCE_INVALID_USE_NUMSEP, TOPAZ_SOURCE_INVALID_USE_NUMSEP);
+    raise ETopazSourceError.Create(sp, FPosition, TOPAZ_RS_SOURCE_INVALID_USE_NUMSEP, TOPAZ_SOURCE_INVALID_USE_NUMSEP, nil);
   end;
 
   procedure RaiseInvalidNumErr;
   begin
-    raise ETopazSourceError.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [n]), TOPAZ_SOURCE_INVALID_NUMBER);
+    raise ETopazSourceError.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [n]), TOPAZ_SOURCE_INVALID_NUMBER, nil);
   end;
 
 begin
@@ -472,11 +474,11 @@ begin
           RaiseInvalidNumErr;
       end;
     end;
-    else raise ETopazSourceIllegalChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['DIGIT', IfThen(FCurrent = #0, 'EOF', FCurrent)]));
+    else raise ETopazSourceIllegalChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['DIGIT', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
   end;
 
   if AIsChar and (k = stkFloat) then
-    raise ETopazSourceIllegalChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['ORDINAL', n]));
+    raise ETopazSourceIllegalChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['ORDINAL', n]), nil);
 
   if AIsChar then k := stkChar;
 
@@ -631,7 +633,7 @@ begin
           p := FPosition;
           Next;
 
-          raise ETopazSourceIllegalChar.Create(p, FPosition, WideFormat(TOPAZ_RS_SOURCE_ILLEGAL_CHAR, [FCurrent]));
+          raise ETopazSourceIllegalChar.Create(p, FPosition, WideFormat(TOPAZ_RS_SOURCE_ILLEGAL_CHAR, [FCurrent]), nil);
         end;
       end;
     end;

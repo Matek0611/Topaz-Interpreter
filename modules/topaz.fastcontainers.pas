@@ -328,6 +328,7 @@ type
     class procedure PopBack(var AArray: THelperArray); static;
     class function Convert(AArray: array of T; APopCount: SizeInt; APushElements: array of T): THelperArray; static;
     class procedure FinalizeElements(var AArray: THelperArray); static;
+    class function FindElement(var AArray: THelperArray; const AElement: T): SizeInt; static;
   end;
 
   TTopazBooleanArrayHelper = specialize TTopazArrayHelper<Boolean>;
@@ -1770,6 +1771,17 @@ begin
     FreeAndNil(AArray[i]);
 
   SetLength(AArray, 0);
+end;
+
+class function TTopazArrayHelper.FindElement(var AArray: THelperArray;
+  const AElement: T): SizeInt;
+var
+  i: SizeInt;
+begin
+  Result := -1;
+
+  for i := Low(AArray) to High(AArray) do
+    if AArray[i] = AElement then exit(i);
 end;
 
 { TTopazArrayWrapper }
