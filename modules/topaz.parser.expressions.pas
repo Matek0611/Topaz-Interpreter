@@ -903,7 +903,7 @@ end;
 
 function TTopazTypeDeclExpression.AsString: TTopazSourceString;
 begin
-  Result := '<type declaration>';
+  Result := FIdentifier.Term;
 end;
 
 function TTopazTypeDeclExpression.Clone: TTopazExpression;
@@ -924,7 +924,7 @@ end;
 
 function TTopazTypeDeclPointerExpression.AsString: TTopazSourceString;
 begin
-  Result := '<pointer to "' + FIdentifier.Term + '">';
+  Result := '^' + FIdentifier.Term;
 end;
 
 function TTopazTypeDeclPointerExpression.Clone: TTopazExpression;
@@ -953,7 +953,7 @@ end;
 
 function TTopazTypeDeclArrayExpression.AsString: TTopazSourceString;
 begin
-  Result := '<array of "' + FArrayType.ToString + '">';
+  Result := 'array of ' + FArrayType.ToString;
 end;
 
 function TTopazTypeDeclArrayExpression.Clone: TTopazExpression;
@@ -986,7 +986,7 @@ end;
 
 function TTopazTypeDeclRangeExpression.AsString: TTopazSourceString;
 begin
-  Result := '<range "' + FFromValue.ToString + '".."' + FToValue.ToString + '">';
+  Result := FFromValue.ToString + '..' + FToValue.ToString;
 end;
 
 function TTopazTypeDeclRangeExpression.Clone: TTopazExpression;

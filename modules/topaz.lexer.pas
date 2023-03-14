@@ -18,19 +18,11 @@ uses
 
 type
 
-  { ETopazSourceIllegalChar }
+  { ETopazLexerError }
 
-  ETopazSourceIllegalChar = class(ETopazSourceError)
+  ETopazLexerError = class(ETopazSourceError)
   public
-    constructor Create(const AStart, AEnd: TTopazSourcePosition;
-      const AMsg: TTopazSourceString; const AInterpreter: TObject);
-  end;
-
-  { ETopazSourceExpectedChar }
-
-  ETopazSourceExpectedChar = class(ETopazSourceError)
-  public
-    constructor Create(const AStart, AEnd: TTopazSourcePosition;
+    constructor Create(const AStart, AEnd: TTopazSourcePosition; const ACode: TTopazSourceSize;
       const AMsg: TTopazSourceString; const AInterpreter: TObject);
   end;
 
@@ -89,26 +81,15 @@ begin
   Result := Trim(Result);
 end;
 
-{ ETopazSourceIllegalChar }
+{ ETopazLexerError }
 
-constructor ETopazSourceIllegalChar.Create(const AStart,
-  AEnd: TTopazSourcePosition; const AMsg: TTopazSourceString;
+constructor ETopazLexerError.Create(const AStart, AEnd: TTopazSourcePosition;
+  const ACode: TTopazSourceSize; const AMsg: TTopazSourceString;
   const AInterpreter: TObject);
 begin
-  FName := 'Illegar Character';
+  FName := 'Lexer Error';
 
-  inherited Create(AStart, AEnd, AMsg, TOPAZ_SOURCE_ILLEGAL_CHAR, AInterpreter);
-end;
-
-{ ETopazSourceExpectedChar }
-
-constructor ETopazSourceExpectedChar.Create(const AStart,
-  AEnd: TTopazSourcePosition; const AMsg: TTopazSourceString;
-  const AInterpreter: TObject);
-begin
-  FName := 'Expected Character';
-
-  inherited Create(AStart, AEnd, AMsg, TOPAZ_SOURCE_EXPECTED_CHAR, AInterpreter);
+  inherited Create(AStart, AEnd, AMsg, ACode, AInterpreter);
 end;
 
 { TTopazSourceLexer }
@@ -187,7 +168,7 @@ begin
   while not (FCurrent in [#0, '}']) do Next;
 
   if FCurrent <> '}' then
-    raise ETopazSourceExpectedChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+    raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
 
   Next;
 end;
@@ -206,7 +187,7 @@ begin
   end;
 
   if FCurrent <> #39 then
-    raise ETopazSourceExpectedChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+    raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
 
   if Length(str) < 2 then begin
     if Length(str) = 1 then
@@ -474,11 +455,11 @@ begin
           RaiseInvalidNumErr;
       end;
     end;
-    else raise ETopazSourceIllegalChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['DIGIT', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+    else raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['DIGIT', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
   end;
 
   if AIsChar and (k = stkFloat) then
-    raise ETopazSourceIllegalChar.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['ORDINAL', n]), nil);
+    raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['ORDINAL', n]), nil);
 
   if AIsChar then k := stkChar;
 
@@ -633,7 +614,7 @@ begin
           p := FPosition;
           Next;
 
-          raise ETopazSourceIllegalChar.Create(p, FPosition, WideFormat(TOPAZ_RS_SOURCE_ILLEGAL_CHAR, [FCurrent]), nil);
+          raise ETopazLexerError.Create(p, FPosition, TOPAZ_SOURCE_ILLEGAL_CHAR, WideFormat(TOPAZ_RS_SOURCE_ILLEGAL_CHAR, [FCurrent]), nil);
         end;
       end;
     end;

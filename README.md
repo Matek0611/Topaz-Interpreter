@@ -1,6 +1,6 @@
 # Topaz Interpreter
 <p align="center" width="100%">
-    <img src="./resources/topaz_512.png" width="128">
+    <img src="./resources/topaz_full.png" width="200">
 </p>
 
 Topaz is a new interpreted programming language based on Free Pascal.

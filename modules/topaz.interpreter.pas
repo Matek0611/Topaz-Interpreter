@@ -1391,7 +1391,7 @@ type
 
 const
   TopazBuiltInExceptions: array[1..6] of ETopazExceptionClass = (
-    ETopazException, ETopazSourceError, ETopazSourceExpectedChar,
+    ETopazException, ETopazSourceError, ETopazLexerError,
     ETopazRuntimeError, ETopazResolverError, ETopazKeyboardInterrupt
   );
   TopazBuiltInNames: array[1..3] of TTopazSourceString = (
@@ -8548,7 +8548,7 @@ begin
         Result := StmtProperty();
       end;
       stkFunction, stkProcedure, stkOperator, stkGeneric: begin
-        if FLexer.PeekToken.Kind = stkIdentifier then begin
+        if FLexer.PeekToken.Kind in ([stkIdentifier] + TopazOverloadableOperators) then begin
           Next;
           Result := StmtFunc();
         end else begin
@@ -9328,7 +9328,7 @@ begin
       fdtFunction, fdtProcedure, fdtGeneric:
         if AWithName then Expect(stkIdentifier);
       fdtOperator:
-        if not Match([stkPlus..stkPower, stkShl, stkShr, stkAssign, stkNot..stkXor]) then Expect(stkOperator);
+        if not Match(TopazOverloadableOperators) then Expect(stkOperator);
       fdtConstructor, fdtDestructor:
         Expect(stkIdentifier);
     end;
@@ -9427,7 +9427,7 @@ begin
 
     islambda := false;
     if not Check(stkArrow) then begin
-      gendirs := (ft = fdtGeneric) and Check(stkRoundLeft);
+      gendirs := (ft = fdtGeneric) and Match([stkRoundLeft]);
       if not gendirs then Expect(stkSemicolon);
 
       while Match(TopazSourceTokenAnyFuncDirectives) do begin
@@ -9436,7 +9436,10 @@ begin
           stkStatic: an.IsPublic := true;
           stkVarArgs: an.IsVarArgs := true;
           stkAsync: an.IsAsync := true;
-          stkAbstract: an.IsAbstract := true;
+          stkAbstract:
+            if ft = fdtOperator then
+              raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, ['abstract', 'operator']), TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, FInterpreter)
+            else an.IsAbstract := true;
           stkDeprecated..stkMessage: begin
             case FPrevious.Kind of
               stkDeprecated: dirhint := hdDeprecated;
@@ -9454,11 +9457,11 @@ begin
           end;
         end;
 
-        if gendirs and Check(stkRoundRight) then break
+        if gendirs and Match([stkRoundRight]) then break
         else Expect(stkSemicolon);
       end;
 
-      if gendirs then Expect(stkRoundRight);
+      if Match([stkArrow]) then islambda := true;
     end else begin
       islambda := true;
       Expect(stkArrow);
@@ -9472,9 +9475,9 @@ begin
 
       Expect(stkIn);
       an.ExternalDLL := ElmtExpression(false);
-    end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric]) then begin
+    end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric, fdtOperator]) then begin
       if an.IsAbstract then
-        raise ETopazSourceError.Create(an.StartPos, an.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, ['abstract', TopazFuncTypeStrings[ft]]), TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, FInterpreter)
+        raise ETopazSourceError.Create(an.StartPos, an.EndPos, TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY, TOPAZ_SOURCE_ABSTRACT_HAS_BODY, FInterpreter)
       else if (ft = fdtGeneric) and Check(stkBegin) then begin
         Expect(stkBegin);
         an.Body := StmtBlock();
@@ -9489,10 +9492,17 @@ begin
           an.Body.Add(st);
         end;
       end;
-    end else if not an.IsAbstract then begin
+    end else if Check(stkBegin) then begin
       Expect(stkBegin);
+
+      if an.IsAbstract then
+        raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY, TOPAZ_SOURCE_ABSTRACT_HAS_BODY, FInterpreter);
+
       an.Body := StmtBlock();
     end;
+
+    if an.IsAbstract and Assigned(an.Body) and not an.Body.Empty then
+      raise ETopazSourceError.Create(an.Body.First.StartPos, an.Body.Last.EndPos, TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY, TOPAZ_SOURCE_ABSTRACT_HAS_BODY, FInterpreter);
   except
     on Exception do begin
       FreeAndNil(Result);

@@ -4,5 +4,7 @@ begin
     System.WriteLine(func(arg));
 end;
 
+
+
 //foreach(nil, 5, 7**9, 'dsfd');
 foreach(function(x: integer): integer => x**x, 3, 9);
