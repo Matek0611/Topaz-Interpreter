@@ -7,12 +7,12 @@ uses
   cthreads,
   {$ENDIF}{$ENDIF}
   Interfaces, // this includes the LCL widgetset
-  Forms, cmdbox, UnitMain, TopazIDE.Settings;
+  Forms, cmdbox, UnitMain, TopazIDE.Settings, TopazIDE.EditorElements;
 
 {$R *.res}
 
 begin
-  RequireDerivedFormResource:=True;
+  RequireDerivedFormResource:=false;//True;
   Application.Title:='Topaz IDE';
   Application.Scaled:=True;
   Application.Initialize;

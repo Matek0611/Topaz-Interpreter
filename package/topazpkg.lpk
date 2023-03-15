@@ -20,7 +20,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="12">
+    <Files Count="13">
       <Item1>
         <Filename Value="..\Modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -69,6 +69,10 @@
         <Filename Value="..\modules\topaz.console.pas"/>
         <UnitName Value="Topaz.Console"/>
       </Item12>
+      <Item13>
+        <Filename Value="..\modules\topaz.codeanalyzer.pas"/>
+        <UnitName Value="topaz.codeanalyzer"/>
+      </Item13>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

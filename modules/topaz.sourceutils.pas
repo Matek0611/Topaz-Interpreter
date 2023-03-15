@@ -43,7 +43,7 @@ type
     function RealIndex: TTopazSourceSize; inline;
 
     class operator =(a, b: TTopazSourcePosition): Boolean;
-    class function Empty: TTopazSourcePosition; static; inline;
+    class function Empty: TTopazSourcePosition; static;
   end;
 
   ETopazException = class(Exception);
@@ -96,6 +96,7 @@ type
       stkProperty, stkRead, stkWrite,
       stkPrivate, stkProtected, stkPublic,
       stkDeprecated, stkExperimental, stkUnimplemented, stkPlatform, stkMessage,
+      stkDocComment,
       stkUses,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,

@@ -11,7 +11,8 @@ uses
   Topaz.SourceUtils, Topaz.Lexer, Topaz.FastContainers, 
   Topaz.Parser.Statements, Topaz.Parser.Common, Topaz.Parser.Expressions, 
   Topaz.Interpreter, Topaz.ErrorCodes, Topaz.ExternalCalls, 
-  Topaz.NativeElements, Topaz.TopazAssembly, Topaz.Console, LazarusPackageIntf;
+  Topaz.NativeElements, Topaz.TopazAssembly, Topaz.Console, 
+  Topaz.CodeAnalyzer, LazarusPackageIntf;
 
 implementation
 

@@ -7,7 +7,7 @@ interface
 uses
   {$IFDEF WINDOWS} Windows, Types, UxTheme, Themes, {$ENDIF}
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ActnList, attabs,
-  ATSynEdit, ec_SyntAnal, ec_proc_lexer, ATSynEdit_Adapter_EControl,
+  ATSynEdit, ec_SyntAnal, ec_proc_lexer, ATSynEdit_Adapter_EControl, ATSynEdit_Hotspots,
   Menus, LCLType, LCLProc, LCLIntf, StdActns, DefaultTranslator, BGRABitmap,
   BGRABitmapTypes, Clipbrd, ExtCtrls, AsyncProcess, uCmdBox, UTF8Process;
 
@@ -117,6 +117,8 @@ type
       AState: TOwnerDrawState);
     procedure MainMenuMeasureItem(Sender: TObject; ACanvas: TCanvas;
       var AWidth, AHeight: Integer);
+    procedure MainSynEditHotspotEnter(Sender: TObject; AHotspotIndex: integer);
+    procedure MainSynEditHotspotExit(Sender: TObject; AHotspotIndex: integer);
   private
     procedure LoadSourceCode(const AFileName: String);
     procedure UpdateMenuTheme;
@@ -132,7 +134,7 @@ var
 
 implementation
 
-uses TopazIDE.Settings;
+uses TopazIDE.Settings, TopazIDE.EditorElements;
 
 {$R *.lfm}
 
@@ -267,6 +269,8 @@ begin
 end;
 
 procedure TMainForm.FormCreate(Sender: TObject);
+var
+  h: TATHotspotItem;
 begin
   SetupScrollBar(MainSynEdit.ScrollbarHorz, true);
   SetupScrollBar(MainSynEdit.ScrollbarVert, true);
@@ -295,10 +299,19 @@ begin
   MainSynEdit.Update;
 
   MainSynEdit.Strings.LoadFromFile('.\core\Topaz.Core.Math.tpz');
+  h.PosX := 2;
+  h.PosY := 3;
+  h.EndX := 30;
+  h.EndY := 4;
+  h.Tag := 12;
+  h.TagString := '<html><head></head><body><p>teścik <b>x hdfg kj dfkjg fdkuh fdgkgfhdkgfdh kfhfdgk hkfdgh fkdg h gfd</b></p></body></html>';
+  MainSynEdit.Hotspots.Add(h);
+
+  EditorElementHintWindow := TTopazCodeHintWindow.Create(self);
+  EditorElementHintWindow.PopupParent := self;
+  EditorElementHintWindow.HtmlPreview.FixedTypeface := MainSynEdit.Font.Name;
 
   UpdateActions;
-
-
 end;
 
 procedure TMainForm.MainMenuDrawItem(Sender: TObject; ACanvas: TCanvas;
@@ -457,6 +470,22 @@ begin
   Size := ACanvas.TextExtent(S);
   AWidth := Max(AWidth, Size.cx);
   AHeight := Max(Scale96ToForm(25), Size.cy);
+end;
+
+procedure TMainForm.MainSynEditHotspotEnter(Sender: TObject;
+  AHotspotIndex: integer);
+var
+  pt: TPoint;
+begin
+  pt := Mouse.CursorPos;
+  pt.Offset(Scale96ToScreen(5), Scale96ToScreen(5));
+  EditorElementHintWindow.ActivateHint(pt.x, pt.y, MainSynEdit.Hotspots[AHotspotIndex].TagString);
+end;
+
+procedure TMainForm.MainSynEditHotspotExit(Sender: TObject;
+  AHotspotIndex: integer);
+begin
+  EditorElementHintWindow.DeactivateHint;
 end;
 
 procedure TMainForm.LoadSourceCode(const AFileName: String);

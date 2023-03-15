@@ -161,14 +161,32 @@ end;
 procedure TTopazSourceLexer.SkipMultiComment;
 var
   sp: TTopazSourcePosition;
+  isdoc: Boolean = false;
+  docc: TTopazSourceString = '';
 begin
   sp := FPosition;
   Next;
 
-  while not (FCurrent in [#0, '}']) do Next;
+  if FCurrent = '*' then begin
+    Next;
+    if FCurrent = '*' then begin
+      isdoc := true;
+      Next;
+    end;
+  end;
+
+  while not (FCurrent in [#0, '}']) do begin
+    if isdoc then
+      docc += FCurrent;
+
+    Next;
+  end;
 
   if FCurrent <> '}' then
     raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+
+  if isdoc then
+    FTokens.Add(TTopazSourceToken.Create(stkDocComment, Trim(docc), sp, FPosition));
 
   Next;
 end;
@@ -276,7 +294,7 @@ begin
     'PRIVATE': AddToken(stkPrivate);
     'PROTECTED': AddToken(stkProtected);
     'PUBLIC': AddToken(stkPublic);
-    'USES': AddToken(stkUses);
+    'USE': AddToken(stkUses);
     'PLATFORM': AddToken(stkPlatform);
     'UNIMPLEMENTED': AddToken(stkUnimplemented);
     'DEPRECATED': AddToken(stkDeprecated);

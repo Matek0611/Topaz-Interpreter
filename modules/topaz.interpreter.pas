@@ -1055,9 +1055,11 @@ type
     FInterpreter: TTopazInterpreter;
     FLexer: TTopazSourceLexer;
     FHasError: Boolean;
+    FLastDoc: TTopazSourceString;
 
     procedure Next;
     procedure Skip;
+    procedure UpdateLastDoc;
     function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
@@ -8397,8 +8399,16 @@ begin
     if Match([stkSemicolon]) or Match([stkVar, stkConst, stkType, stkExit,
       stkFunction, stkProcedure, stkProperty, stkOperator, stkClass, stkIf,
       stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith, stkSpecialize,
-      stkInline, stkBreak, stkContinue, stkAsm],
+      stkInline, stkBreak, stkContinue, stkAsm, stkDocComment],
       false) then break;
+  end;
+end;
+
+procedure TTopazParser.UpdateLastDoc;
+begin
+  if FCurrent.Kind = stkDocComment then begin
+    FLastDoc := FCurrent.Term;
+    Next;
   end;
 end;
 
@@ -8406,6 +8416,7 @@ function TTopazParser.Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean
   ): Boolean;
 begin
   Result := false;
+  UpdateLastDoc;
 
   if FCurrent.Kind in AKinds then begin
     if AMove then Next;
@@ -8415,11 +8426,15 @@ end;
 
 function TTopazParser.Check(const AKind: TTopazSourceTokenKind): Boolean;
 begin
+  UpdateLastDoc;
+
   Result := FCurrent.Kind = AKind;
 end;
 
 procedure TTopazParser.Expect(const AKind: TTopazSourceTokenKind);
 begin
+  UpdateLastDoc;
+
   if not Check(AKind) then
     raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [TTopazSourceString(AKind), TTopazSourceString(FCurrent.Kind)]), TOPAZ_SOURCE_EXPECTED, FInterpreter);
 
@@ -8643,9 +8658,15 @@ begin
 
       FHasError := true;
       FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
+      FLastDoc := '';
 
       raise;
     end;
+  end;
+
+  if (Length(FLastDoc) > 0) and Assigned(Result) then begin
+    Result.Doc := FLastDoc;
+    FLastDoc := '';
   end;
 end;
 
@@ -9665,6 +9686,7 @@ begin
     AStatements := TTopazStatements.Create;
     FLexer.Load(AFileName, ASource);
     FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
+    FLastDoc := '';
     Next;
 
     while not Check(stkEOF) do begin

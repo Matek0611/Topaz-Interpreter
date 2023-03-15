@@ -136,33 +136,39 @@
     <RunParams>
       <FormatVersion Value="2"/>
     </RunParams>
-    <RequiredPackages Count="8">
+    <RequiredPackages Count="10">
       <Item1>
-        <PackageName Value="LazUtils"/>
+        <PackageName Value="TopazPkg"/>
       </Item1>
       <Item2>
-        <PackageName Value="cmdbox"/>
+        <PackageName Value="TurboPowerIPro"/>
       </Item2>
       <Item3>
-        <PackageName Value="atflatcontrols_package"/>
+        <PackageName Value="LazUtils"/>
       </Item3>
       <Item4>
-        <PackageName Value="econtrol_package"/>
+        <PackageName Value="cmdbox"/>
       </Item4>
       <Item5>
-        <PackageName Value="atsynedit_ex_package"/>
+        <PackageName Value="atflatcontrols_package"/>
       </Item5>
       <Item6>
-        <PackageName Value="atsynedit_cmp_package"/>
+        <PackageName Value="econtrol_package"/>
       </Item6>
       <Item7>
-        <PackageName Value="atsynedit_package"/>
+        <PackageName Value="atsynedit_ex_package"/>
       </Item7>
       <Item8>
-        <PackageName Value="LCL"/>
+        <PackageName Value="atsynedit_cmp_package"/>
       </Item8>
+      <Item9>
+        <PackageName Value="atsynedit_package"/>
+      </Item9>
+      <Item10>
+        <PackageName Value="LCL"/>
+      </Item10>
     </RequiredPackages>
-    <Units Count="3">
+    <Units Count="4">
       <Unit0>
         <Filename Value="topaz.ide.lpr"/>
         <IsPartOfProject Value="True"/>
@@ -180,6 +186,11 @@
         <IsPartOfProject Value="True"/>
         <UnitName Value="TopazIDE.Settings"/>
       </Unit2>
+      <Unit3>
+        <Filename Value="topazide.editorelements.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="TopazIDE.EditorElements"/>
+      </Unit3>
     </Units>
   </ProjectOptions>
   <CompilerOptions>

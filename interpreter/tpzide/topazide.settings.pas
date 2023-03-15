@@ -263,6 +263,7 @@ begin
 end;
 
 initialization
+  Randomize;
   InitDwmLibrary;
 
   TopazLexerColors.SetupDark;

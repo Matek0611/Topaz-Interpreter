@@ -63,6 +63,7 @@ type
     FIsLocal: Boolean;
     FIsPublic: Boolean;
     FAttributes: TTopazExpression;
+    FDoc: TTopazSourceString;
 
     procedure CloneBasics(AElement: TTopazAbstractElement); virtual;
   public
@@ -79,6 +80,7 @@ type
     property IsLocal: Boolean read FIsLocal write FIsLocal;
     property IsPublic: Boolean read FIsPublic write FIsPublic;
     property Attributes: TTopazExpression read FAttributes write FAttributes;
+    property Doc: TTopazSourceString read FDoc write FDoc;
   end;
 
   { TTopazStatement }
@@ -259,6 +261,7 @@ begin
   FIsLocal := false;
   FIsPublic := false;
   FAttributes := nil;
+  FDoc := '';
 end;
 
 destructor TTopazAbstractElement.Destroy;
