@@ -1399,6 +1399,7 @@ const
   TopazBuiltInNames: array[1..3] of TTopazSourceString = (
     'SYSTEM', 'TTYPEINFO', 'SELF'
   );
+  TOPAZ_DEFAULT_CORE_PATH = '.' + DirectorySeparator + 'core' + DirectorySeparator;
 
 var
   IsInteractiveConsole: Boolean = false;
@@ -11192,7 +11193,7 @@ begin
   FLocalFormatSettings := DefaultFormatSettings;
   FOutputExprStmt := false;
   FNilCondObj := TObject.Create;
-  FCorePath := '.' + DirectorySeparator + 'core' + DirectorySeparator;
+  FCorePath := TOPAZ_DEFAULT_CORE_PATH;
 
   FAssembly := TTopazAssemblyVirtualMachine.Create;
   FAssembly.OnSharedGet := @TASMSharedGetEvent;

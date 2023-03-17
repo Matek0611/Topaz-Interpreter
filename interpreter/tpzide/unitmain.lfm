@@ -17,7 +17,7 @@ object MainForm: TMainForm
   LCLVersion = '2.2.4.0'
   object MainSynEdit: TATSynEdit
     Left = 0
-    Height = 256
+    Height = 232
     Top = 29
     Width = 684
     Align = alClient
@@ -27,6 +27,8 @@ object MainForm: TMainForm
     ParentFont = False
     TabOrder = 0
     TabStop = True
+    OnChangeModified = MainSynEditChangeModified
+    OnChangeCaretPos = MainSynEditChangeCaretPos
     OnHotspotEnter = MainSynEditHotspotEnter
     OnHotspotExit = MainSynEditHotspotExit
     OptThemed = True
@@ -83,7 +85,7 @@ object MainForm: TMainForm
   object pnlCmd: TPanel
     Left = 0
     Height = 165
-    Top = 289
+    Top = 265
     Width = 684
     Align = alBottom
     BevelOuter = bvNone
@@ -114,16 +116,33 @@ object MainForm: TMainForm
       GraphicalCharacterWidth = 10
     end
   end
-  object Splitter1: TSplitter
+  object spl1: TSplitter
     Cursor = crVSplit
     Left = 0
     Height = 4
-    Top = 285
+    Top = 261
     Width = 684
     Align = alBottom
     MinSize = 50
     ResizeAnchor = akBottom
     ResizeStyle = rsLine
+  end
+  object MainStatusBar: TATStatus
+    Left = 0
+    Height = 24
+    Top = 430
+    Width = 684
+    Align = alBottom
+    DoubleBuffered = True
+    Color = 5444249
+    ColorBorderTop = 2434341
+    ColorBorderR = clNone
+    Panels = <    
+      item
+        Width = 12
+        AutoSize = True
+        ColorFont = clWhite
+      end>
   end
   object MainMenu: TMainMenu
     OwnerDraw = True

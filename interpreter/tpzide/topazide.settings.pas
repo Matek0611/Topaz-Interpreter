@@ -176,7 +176,7 @@ procedure SetupColorsDarkTheme(AColors: TATEditorColors);
 begin
   with AColors do begin
     TextFont:= $d0d0d0;
-    TextBG:= $222222;
+    TextBG:= $1e1e1e;
     TextSelFont:= $d0d0d0;
     TextSelBG := $82542c;
     TextDisabledFont:= $d9d9d9;
@@ -187,14 +187,14 @@ begin
     DragDropMarker:= AColors.Markers;
     GitMarkerBG:= AColors.Markers;
     GutterFont:= $808080;
-    GutterBG:= $222222;
+    GutterBG:= $1e1e1e;
     GutterCaretFont:= $d0d0d0;
-    GutterCaretBG:= $222222;
+    GutterCaretBG:= $1e1e1e;
     GutterFoldLine:= $d0d0d0;
     GutterFoldLine2:= $904040;
-    GutterFoldBG:= $222222;
+    GutterFoldBG:= $1e1e1e;
     GutterSeparatorBG:= $404040;
-    CurrentLineBG:= $1e1e1e;
+    CurrentLineBG:= $2b2b2b;
     BookmarkBG:= clMoneyGreen;
     RulerBG:= AColors.GutterBG;
     RulerFont:= $404040;

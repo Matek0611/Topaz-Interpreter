@@ -6,27 +6,28 @@ interface
 
 uses
   {$ifdef windows}Windows,{$endif}
-  Classes, SysUtils, Controls, Forms, Dialogs, Graphics, ExtCtrls, Themes,
-  DwmApi, UxTheme,
+  Classes, SysUtils, Controls, Forms, Dialogs, Graphics, ExtCtrls, StdCtrls,
+  Themes, DwmApi, UxTheme,
   IpHtml, Ipfilebroker, HTML2TextRender,
   LCLType, LCLProc, LCLIntf, LMessages,
   Topaz.SourceUtils;
 
 type
 
-  { THtmlPreview }
+  { TTopazHtmlPreview }
 
-  THtmlPreview = class(TIpHtmlPanel)
+  TTopazHtmlPreview = class(TIpHtmlPanel)
   protected
     procedure MouseEnter; override;
     procedure MouseLeave; override;
     procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
     procedure Click; override;
+    procedure DoExit; override;
   end;
 
   { TTopazCodeHintWindow }
 
-  TTopazCodeHintWindow = class(THintWindowRendered)
+  TTopazCodeHintWindow = class(TCustomForm)
   private
     FCode: TTopazSourceString;
     FHtmlPreview: TIpHtmlPanel;
@@ -35,6 +36,8 @@ type
     FTimer: TTimer;
     FMouseIn: Boolean;
     FShowing: Boolean;
+    FPos: TPoint;
+    FLabel: TLabel;
 
     procedure SetCode(AValue: TTopazSourceString);
     procedure TimerDeactivating(AValue: TObject);
@@ -64,34 +67,57 @@ var
 
 implementation
 
-{ THtmlPreview }
+type
 
-procedure THtmlPreview.MouseEnter;
+  { TIpHtmlHack }
+
+  TIpHtmlHack = class helper for TIpHtml
+  public
+    function GetControlParent: TWinControl;
+  end;
+
+{ TIpHtmlHack }
+
+function TIpHtmlHack.GetControlParent: TWinControl;
+begin
+  Result := FControlParent;
+end;
+
+{ TTopazHtmlPreview }
+
+procedure TTopazHtmlPreview.MouseEnter;
 begin
   TTopazCodeHintWindow(Parent).MouseEnter;
 
   inherited MouseEnter;
 end;
 
-procedure THtmlPreview.MouseLeave;
+procedure TTopazHtmlPreview.MouseLeave;
 begin
   TTopazCodeHintWindow(Parent).MouseLeave;
 
   inherited MouseLeave;
 end;
 
-procedure THtmlPreview.MouseMove(Shift: TShiftState; X, Y: Integer);
+procedure TTopazHtmlPreview.MouseMove(Shift: TShiftState; X, Y: Integer);
 begin
   TTopazCodeHintWindow(Parent).MouseMove(Shift, X, Y);
 
   inherited MouseMove(Shift, X, Y);
 end;
 
-procedure THtmlPreview.Click;
+procedure TTopazHtmlPreview.Click;
 begin
   TTopazCodeHintWindow(Parent).Click;
 
   inherited Click;
+end;
+
+procedure TTopazHtmlPreview.DoExit;
+begin
+  MouseLeave;
+
+  inherited DoExit;
 end;
 
 { TTopazCodeHintWindow }
@@ -108,6 +134,11 @@ begin
     FIpHTML := TIpHtml.Create;
     FIpHTML.LoadFromStream(s);
     FHtmlPreview.SetHtml(FIpHTML);
+
+    {$ifdef windows}
+    if Assigned(FIpHTML.GetControlParent) then
+      SetWindowTheme(FIpHTML.GetControlParent.Handle, 'DarkMode_Explorer', nil);
+    {$endif}
   finally
     s.Free;
   end;
@@ -120,9 +151,13 @@ begin
   if FCounter <= 0 then begin
     FTimer.Enabled := false;
 
-    if FShowing then Show
-    else if not FMouseIn and not ClientRect.Contains(ScreenToClient(Mouse.CursorPos)) then Hide;
+    if FShowing then begin
+      SetupSize;
+      Show;
+    end else if not FMouseIn and not ClientRect.Contains(ScreenToClient(Mouse.CursorPos)) then Hide;
   end else Dec(FCounter);
+
+  SetupSize;
 end;
 
 procedure TTopazCodeHintWindow.WMActivate(var Message: TLMActivate);
@@ -148,14 +183,22 @@ end;
 procedure TTopazCodeHintWindow.SetupSize;
 var
   h2t: THTML2TextRenderer;
-  w, h: integer;
 begin
-  FHtmlPreview.InvalidatePreferredSize;
+  try
+    try
+      h2t := THTML2TextRenderer.Create(FCode);
+      FLabel.Caption := h2t.Render();
+    finally
+      h2t.Free;
+    end;
+  except
+    FLabel.Caption := '';
+  end;
 
-  FHtmlPreview.GetPreferredSize(w, h);
-
-  Width := Min(w, 300);
-  Height := Min(h, 500);
+  Left := FPos.X;
+  Top := FPos.Y;
+  Width := Min(FLabel.Width + 2 + Scale96ToForm(FHtmlPreview.MarginWidth) * 2 + GetSystemMetrics(SM_CXHSCROLL), Monitor.BoundsRect.Width div 3);
+  Height := Min(FLabel.Height + 2 + Scale96ToForm(FHtmlPreview.MarginHeight) * 2 + GetSystemMetrics(SM_CXVSCROLL), Monitor.BoundsRect.Height div 3);
 
   if Left + Width > Monitor.BoundsRect.Width then
     Left := Monitor.BoundsRect.Right - Width;
@@ -170,7 +213,7 @@ begin
 
   FMouseIn := true;
   FTimer.Enabled := false;
-  FCounter := 3;
+  FCounter := 6;
 end;
 
 procedure TTopazCodeHintWindow.MouseEnter;
@@ -179,7 +222,7 @@ begin
 
   FMouseIn := true;
   FTimer.Enabled := false;
-  FCounter := 3;
+  FCounter := 6;
 end;
 
 procedure TTopazCodeHintWindow.MouseLeave;
@@ -198,7 +241,7 @@ begin
   FMouseIn := true;
   FTimer.Enabled := false;
   FMouseIn := false;
-  FCounter := 3;
+  FCounter := 6;
   FTimer.Enabled := true;
 
   inherited Click;
@@ -239,13 +282,25 @@ begin
   FTimer.Interval := 200;
   FTimer.OnTimer := @TimerDeactivating;
 
-  FHtmlPreview := THtmlPreview.Create(self);
+  FLabel := TLabel.Create(self);
+  FLabel.Parent := self;
+  FLabel.Left := 1;
+  FLabel.Top := 1;
+  FLabel.WordWrap := true;
+  FLabel.Font.Style := [fsBold];
+  FLabel.Font.Color := Color;
+  with FLabel.Constraints do begin
+    MaxWidth := Monitor.BoundsRect.Width div 3;
+    MaxHeight := Monitor.BoundsRect.Height div 3;
+  end;
+
+  FHtmlPreview := TTopazHtmlPreview.Create(self);
   FHtmlPreview.Parent := self;
   FHtmlPreview.Align := alClient;
   FHtmlPreview.DataProvider := TIpHtmlDataProvider.Create(self);
   FHtmlPreview.ControlStyle := FHtmlPreview.ControlStyle + [csNoFocus];
   FHtmlPreview.BgColor := $00252525;
-  FHtmlPreview.TextColor := clWhite;
+  FHtmlPreview.TextColor := $00c9c9c9;
   FHtmlPreview.BorderSpacing.Around := 1;
   FHtmlPreview.AllowTextSelect := false;
   FHtmlPreview.UsePaintBuffer := true;
@@ -254,6 +309,9 @@ begin
   FHtmlPreview.MarginWidth := 5;
   FHtmlPreview.WantTabs := false;
   FHtmlPreview.DefaultTypeFace := 'Segoe UI';
+
+  FLabel.Font.Name := FHtmlPreview.DefaultTypeFace;
+  FLabel.Font.Size := FHtmlPreview.DefaultFontSize;
 
   FIpHTML := nil;
 end;
@@ -267,15 +325,13 @@ procedure TTopazCodeHintWindow.ActivateHint(const AX, AY: integer;
   const AHint: String);
 begin
   Code := AHint;
-  Left := AX;
-  Top := AY;
-  SetupSize;
+  FPos := TPoint.Create(AX, AY);
 
   FMouseIn := false;
   FShowing := false;
   FTimer.Enabled := false;
   FShowing := true;
-  FCounter := 3;
+  FCounter := 6;
   FTimer.Enabled := true;
 end;
 

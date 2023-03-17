@@ -7,9 +7,10 @@ interface
 uses
   {$IFDEF WINDOWS} Windows, Types, UxTheme, Themes, {$ENDIF}
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ActnList, attabs,
-  ATSynEdit, ec_SyntAnal, ec_proc_lexer, ATSynEdit_Adapter_EControl, ATSynEdit_Hotspots,
-  Menus, LCLType, LCLProc, LCLIntf, StdActns, DefaultTranslator, BGRABitmap,
-  BGRABitmapTypes, Clipbrd, ExtCtrls, AsyncProcess, uCmdBox, UTF8Process;
+  ATStatusBar, ATSynEdit, ec_SyntAnal, ec_proc_lexer,
+  ATSynEdit_Adapter_EControl, ATSynEdit_Hotspots, Menus, LCLType, LCLProc,
+  LCLIntf, StdActns, DefaultTranslator, BGRABitmap, BGRABitmapTypes, Clipbrd,
+  ExtCtrls, AsyncProcess, uCmdBox, UTF8Process;
 
 type
 
@@ -31,6 +32,7 @@ type
     acUndo: TAction;
     acRedo: TAction;
     AsyncProcess1: TAsyncProcess;
+    MainStatusBar: TATStatus;
     CmdBoxRun: TCmdBox;
     MainActionList: TActionList;
     MainMenu: TMainMenu;
@@ -97,7 +99,7 @@ type
     miSep1: TMenuItem;
     pnlCmd: TPanel;
     miSep8: TMenuItem;
-    Splitter1: TSplitter;
+    spl1: TSplitter;
     procedure acCopyUpdate(Sender: TObject);
     procedure acCutUpdate(Sender: TObject);
     procedure acDeleteUpdate(Sender: TObject);
@@ -117,6 +119,8 @@ type
       AState: TOwnerDrawState);
     procedure MainMenuMeasureItem(Sender: TObject; ACanvas: TCanvas;
       var AWidth, AHeight: Integer);
+    procedure MainSynEditChangeCaretPos(Sender: TObject);
+    procedure MainSynEditChangeModified(Sender: TObject);
     procedure MainSynEditHotspotEnter(Sender: TObject; AHotspotIndex: integer);
     procedure MainSynEditHotspotExit(Sender: TObject; AHotspotIndex: integer);
   private
@@ -304,7 +308,7 @@ begin
   h.EndX := 30;
   h.EndY := 4;
   h.Tag := 12;
-  h.TagString := '<html><head></head><body><p>teścik <b>x hdfg kj dfkjg fdkuh fdgkgfhdkgfdh kfhfdgk hkfdgh fkdg h gfd</b></p></body></html>';
+  h.TagString := '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body><p>teścik <b>x hdfg kj dfkjg fdku<br> fdgkgfhdkgfdh</b> kfhfdgk hkfdgh fkdg h gfd (%d, %d)</p></body></html>';
   MainSynEdit.Hotspots.Add(h);
 
   EditorElementHintWindow := TTopazCodeHintWindow.Create(self);
@@ -472,13 +476,25 @@ begin
   AHeight := Max(Scale96ToForm(25), Size.cy);
 end;
 
+procedure TMainForm.MainSynEditChangeCaretPos(Sender: TObject);
+begin
+  TATStatusData(MainStatusBar.Panels.Items[0]).Caption := '%d : %d'.Format([MainSynEdit.Carets.Items[0].PosX + 1, MainSynEdit.Carets.Items[0].PosY + 1]);
+  MainStatusBar.Invalidate;
+end;
+
+procedure TMainForm.MainSynEditChangeModified(Sender: TObject);
+begin
+  MainSynEditChangeCaretPos(Sender);
+end;
+
 procedure TMainForm.MainSynEditHotspotEnter(Sender: TObject;
   AHotspotIndex: integer);
 var
   pt: TPoint;
 begin
-  pt := Mouse.CursorPos;
-  pt.Offset(Scale96ToScreen(5), Scale96ToScreen(5));
+  pt := TPoint.Create(MainSynEdit.Hotspots[AHotspotIndex].PosX, MainSynEdit.Hotspots[AHotspotIndex].PosY+1);
+  pt := MainSynEdit.CaretPosToClientPos(pt);
+  pt := MainSynEdit.ClientToScreen(pt);
   EditorElementHintWindow.ActivateHint(pt.x, pt.y, MainSynEdit.Hotspots[AHotspotIndex].TagString);
 end;
 
