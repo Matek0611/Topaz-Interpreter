@@ -10852,6 +10852,7 @@ begin
         else begin
           Result := CreateObject(TTopazObject.CreateHolder(el.Data.FInstance));
           Result.FData.FUnicodeString := n;
+          AsyncContext(AThread).Collector.CollectObject(Result);
         end;
       end;
       okNone:
@@ -10866,6 +10867,8 @@ begin
         Result := CreateObject(TTopazObject.CreateHolder(TTopazTypeExtensionsHolder.Create(ext, el, n), true))
       else
         Result := CreateObject(TTopazObject.Create);
+
+      AsyncContext(AThread).Collector.CollectObject(Result);
     end;
   end else begin
     if el.IsHolder and (el.Data.FHolder is TTopazProperty) then begin // prop[a, b]

@@ -1122,7 +1122,14 @@ begin
   v := UInt64(((MilliSecondsBetween(Now, dt) * 10000)));
   r := Int64(v and UInt64($3FFFFFFFFFFFFFFF));
 
-  Result := AInterpreter.CreateObject(TTopazObject.Create(r * Int64(100)));
+  if (Length(AParams) > 0) and AParams[0].IsCallable and not AParams[0].IsNil then begin
+    try
+      //AParams[0].Data.FCallable.Invoke(AInterpreter, );
+    finally
+      v := UInt64(((MilliSecondsBetween(Now, dt) * 10000)));
+      Result := AInterpreter.CreateObject(TTopazObject.Create(((Int64(v and UInt64($3FFFFFFFFFFFFFFF))) - r) * Int64(100)));
+    end;
+  end else Result := AInterpreter.CreateObject(TTopazObject.Create(r * Int64(100)));
 end;
 
 constructor TTopazNativeFunctions.TFuncNanoTime.Create;
@@ -1140,19 +1147,21 @@ end;
 
 function TTopazNativeFunctions.TFuncNanoTime.ParamsCount: SizeInt;
 begin
-  Result := 0;
+  Result := 1;
 end;
 
 function TTopazNativeFunctions.TFuncNanoTime.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 0);
+  SetLength(Result, 1);
+  Result[0] := TTopazTypeDefinitions.Defaults['ANONYMOUS'];
 end;
 
 function TTopazNativeFunctions.TFuncNanoTime.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 0);
+  SetLength(Result, 1);
+  Result[0] := false;
 end;
 
 function TTopazNativeFunctions.TFuncNanoTime.ReturnType(
@@ -1424,6 +1433,7 @@ begin
       raise Exception.Create('');
 
     if num = 0 then res := '0'
+    else if radix = 1 then res := IfThen(num {%H-}< 0, '-', '') + (UnicodeString('1') * Round(abs(double(num))))
     else if radix = 10 then res := UnicodeString(IntToStr(num))
     else begin
       res := '';
