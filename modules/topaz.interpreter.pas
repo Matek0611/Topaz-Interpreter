@@ -1291,6 +1291,7 @@ type
     procedure VisitStmtContinue(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtFunc(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtExit(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtProperty(AStmt: TTopazStatement; const AThread: TThread = nil);
 
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -1302,6 +1303,8 @@ type
     function VisitExprComplexAssignment(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprTypeDecl(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprTypeDeclRange(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
+    function VisitExprTypeDeclPointer(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
+    function VisitExprTypeDeclArray(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprInlineIf(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprAnonymous(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprList(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -3380,7 +3383,7 @@ destructor TTopazObject.Destroy;
 begin
   if Assigned(FData.FInstance) and (FData.Kind = okInstance) and FData.FFreeInstance then FData.FInstance.Free;
   if Assigned(FData.FCallable) and (FData.Kind = okCallable) and FData.FStandalone then FData.FCallable.Free;
-  if Assigned(FTypeDef) and FCustomDef then FTypeDef.Free;//FTypeDef.DecRef;
+  if Assigned(FTypeDef) and FCustomDef then begin WriteLn(FTypeDef.Name); FTypeDef.Free; end;
   if IsArray then Data.FArray.Finalize;
   if IsHolder and Assigned(FData.FHolder) and FData.FFreeHolder then FData.FHolder.Free;
 
@@ -9896,6 +9899,10 @@ begin
       Resolve(TTopazTypeDeclRangeExpression(AExpr).FromValue, AThread);
       Resolve(TTopazTypeDeclRangeExpression(AExpr).ToValue, AThread);
     end;
+    ekTypeDeclArray:
+      Resolve(TTopazTypeDeclArrayExpression(AExpr).ArrayType, AThread);
+    ekTypeDeclPointer:
+      AExpr.Resolve(ResolveLocalElement(TTopazTypeDeclPointerExpression(AExpr).Identifier));
     ekInlineIf: begin
       Resolve(TTopazInlineIfExpression(AExpr).Condition, AThread);
       Resolve(TTopazInlineIfExpression(AExpr).TrueExpr, AThread);
@@ -10669,6 +10676,14 @@ begin
   end else raise ETopazProgramExit.Create(code);
 end;
 
+procedure TTopazInterpreter.VisitStmtProperty(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  prop: TTopazPropertyDeclStatement absolute AStmt;
+begin
+
+end;
+
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
@@ -10742,7 +10757,6 @@ begin
 
   obj := Execute(u.Operand, AThread);
   if IsNilConditional(obj) then exit(obj);
-  //obj.IncRef;
 
   case u.Operation.Kind of
     stkPlus: Result := obj.OpPlus;
@@ -10750,13 +10764,8 @@ begin
     stkAt: Result := obj.OpAt;
     stkCaret: Result := obj.OpCaret;
     stkNot: Result := obj.OpNot;
-    else begin
-      //if Assigned(obj) then obj.DecRef;
-      raise ETopazRuntimeError.Create(u.StartPos, u.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, self);
-    end;
+    else raise ETopazRuntimeError.Create(u.StartPos, u.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, self);
   end;
-
-  //if Assigned(obj) then obj.DecRef;
 
   AsyncContext(AThread).Collector.CollectObject(Result);
 end;
@@ -10815,10 +10824,6 @@ var
   r: TTopazRetrieveExpression absolute AExpr;
   n: TTopazSourceString;
   el, spec: TTopazObject;
-  args: TTopazObjectArray;
-  eargs: TTopazPackExpression;
-  refs: TBooleanArray;
-  i: SizeInt;
   field: TTopazVariable;
   ext: TTopazTypeExtensionArray;
   specshold: TTopazSpecializedSimpleHolder;
@@ -10866,7 +10871,7 @@ begin
       if not ext.Empty then
         Result := CreateObject(TTopazObject.CreateHolder(TTopazTypeExtensionsHolder.Create(ext, el, n), true))
       else
-        Result := CreateObject(TTopazObject.Create);
+        raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, self);
 
       AsyncContext(AThread).Collector.CollectObject(Result);
     end;
@@ -10875,7 +10880,7 @@ begin
 
     end else if el.IsArray then begin // arr[a]
 
-    end;
+    end else raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, self);
   end;
 end;
 
@@ -10895,10 +10900,6 @@ var
   exthold: TTopazTypeExtensionsHolder;
   specshold: TTopazSpecializedSimpleHolder;
   oel: TTopazObjectElement;
-
-  dt: TDateTime;
-  v: UInt64;
-  r: Int64;
 begin
   SetLength(gens, 0);
   cobj := Execute(c.Callee, AThread);
@@ -10974,22 +10975,11 @@ begin
 
   //CheckHints(); // TODO
 
-  dt := EncodeDateTime(1, 1, 1, 0, 0, 0, 0);
-  v := UInt64(((MilliSecondsBetween(Now, dt) * 10000)));
-  r := Int64(v and UInt64($3FFFFFFFFFFFFFFF));
   if not func.IsAsync then
     Result := func.Invoke(self, AThread, args, refs, gens)
   else begin
 
   end;
-  dt := EncodeDateTime(1, 1, 1, 0, 0, 0, 0);
-  v := UInt64(((MilliSecondsBetween(Now, dt) * 10000)));
-  r := Int64(v and UInt64($3FFFFFFFFFFFFFFF)) - r;
-  //TTopazConsole.OutputTextColor:=ccYellow;
-  //System.Write(func.Name);
-  //if Length(args) > 0 then System.Write(' (', args[0].AsString, ')');
-  //WriteLn(': ', r*100/1000000000:0:5);
-  //TTopazConsole.ResetColors();
 
   AsyncContext(AThread).Collector.CollectObject(Result);
 end;
@@ -11097,6 +11087,7 @@ begin
     raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
 
   Result := CreateObject(TTopazObject.Create(typ, false));
+  AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
 function TTopazInterpreter.VisitExprTypeDeclRange(AExpr: TTopazExpression;
@@ -11123,6 +11114,27 @@ begin
   else raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_RUNTIME_INVALID_RANGE, TOPAZ_RUNTIME_INVALID_RANGE, self);
 
   AsyncContext(AThread).Collector.CollectObject(Result);
+end;
+
+function TTopazInterpreter.VisitExprTypeDeclPointer(AExpr: TTopazExpression;
+  const AThread: TThread): TTopazObject;
+var
+  ptr: TTopazTypeDeclPointerExpression absolute AExpr;
+  typ: TTopazTypeDefinition;
+begin
+  typ := AsyncContext(AThread).FindType(ptr.Identifier.Term, ptr.Depth);
+
+  if not Assigned(typ) then
+    raise ETopazRuntimeError.Create(ptr.StartPos, ptr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [ptr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
+
+  Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreatePointer('!CUSTOM', typ), true)); // leaks!!!
+  AsyncContext(AThread).Collector.CollectObject(Result);
+end;
+
+function TTopazInterpreter.VisitExprTypeDeclArray(AExpr: TTopazExpression;
+  const AThread: TThread): TTopazObject;
+begin
+
 end;
 
 function TTopazInterpreter.VisitExprInlineIf(AExpr: TTopazExpression;
@@ -11561,6 +11573,7 @@ begin
     skAsm: VisitStmtTASMBlock(AStmt, AThread);
     skFuncDecl: VisitStmtFunc(AStmt, AThread);
     skExit: VisitStmtExit(AStmt, AThread);
+    skPropertyDecl: VisitStmtProperty(AStmt, AThread);
 
   end;
 end;
@@ -11576,6 +11589,8 @@ begin
     ekLiteral: Result := VisitExprLiteral(AExpr, AThread);
     ekTypeDecl: Result := VisitExprTypeDecl(AExpr, AThread);
     ekTypeDeclRange: Result := VisitExprTypeDeclRange(AExpr, AThread);
+    ekTypeDeclPointer: Result := VisitExprTypeDeclPointer(AExpr, AThread);
+    ekTypeDeclArray: Result := VisitExprTypeDeclArray(AExpr, AThread);
     ekUnary: Result := VisitExprUnary(AExpr, AThread);
     ekBinary: Result := VisitExprBinary(AExpr, AThread);
     ekRetrieve: Result := VisitExprRetrieve(AExpr, AThread);

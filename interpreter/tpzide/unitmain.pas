@@ -201,7 +201,8 @@ begin
   MainSynEdit.OptNumbersIndentPercents := ScreenIntScale();
   MainSynEdit.OptGutterPlusSize := ScreenIntScale(3) div 100;
   MainSynEdit.OptFoldUnderlineOffset := ScreenIntScale(3) div 100;
-  MainTabs.Height := ScreenIntScale(29) div 100;
+  MainTabs.Height := ScreenIntScale(40) div 100;
+  MainTabs.OptTabHeight := Round(MainTabs.Height * 0.9);
   MainTabs.OptFontScale := ScreenIntScale();
   MainTabs.OptScalePercents := ScreenIntScale();
 end;
@@ -303,13 +304,15 @@ begin
   MainSynEdit.Update;
 
   MainSynEdit.Strings.LoadFromFile('.\core\Topaz.Core.Math.tpz');
-  h.PosX := 2;
-  h.PosY := 3;
-  h.EndX := 30;
-  h.EndY := 4;
-  h.Tag := 12;
-  h.TagString := '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body><p>teścik <b>x hdfg kj dfkjg fdku<br> fdgkgfhdkgfdh</b> kfhfdgk hkfdgh fkdg h gfd (%d, %d)</p></body></html>';
-  MainSynEdit.Hotspots.Add(h);
+  MainTabs.AddTab(0, 'test 1');
+  MainTabs.AddTab(1, 'test 2');
+  //h.PosX := 2;
+  //h.PosY := 3;
+  //h.EndX := 30;
+  //h.EndY := 4;
+  //h.Tag := 12;
+  //h.TagString := '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body><p>teścik <b>x hdfg kj dfkjg fdku<br> fdgkgfhdkgfdh</b> kfhfdgk hkfdgh fkdg h gfd (%d, %d)</p></body></html>';
+  //MainSynEdit.Hotspots.Add(h);
 
   EditorElementHintWindow := TTopazCodeHintWindow.Create(self);
   EditorElementHintWindow.PopupParent := self;

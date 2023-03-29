@@ -19,8 +19,9 @@
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="UnitMain"/>
-        <TopLine Value="295"/>
-        <CursorPos X="150" Y="312"/>
+        <IsVisibleTab Value="True"/>
+        <TopLine Value="192"/>
+        <CursorPos X="38" Y="209"/>
         <UsageCount Value="169"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
@@ -30,8 +31,8 @@
         <IsPartOfProject Value="True"/>
         <UnitName Value="TopazIDE.Settings"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="175"/>
-        <CursorPos X="28" Y="197"/>
+        <TopLine Value="70"/>
+        <CursorPos X="37" Y="63"/>
         <UsageCount Value="169"/>
         <Loaded Value="True"/>
       </Unit2>
@@ -535,7 +536,6 @@
       <Unit69>
         <Filename Value="..\..\modules\topaz.codeanalyzer.pas"/>
         <UnitName Value="Topaz.CodeAnalyzer"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="11"/>
         <TopLine Value="272"/>
         <CursorPos X="25" Y="290"/>
@@ -763,7 +763,7 @@
         <Loaded Value="True"/>
       </Unit98>
     </Units>
-    <JumpHistory Count="30" HistoryIndex="29">
+    <JumpHistory Count="28" HistoryIndex="27">
       <Position1>
         <Filename Value="..\..\modules\topaz.codeanalyzer.pas"/>
         <Caret Line="203" Column="35" TopLine="186"/>
@@ -861,29 +861,21 @@
         <Caret Line="109" Column="74" TopLine="85"/>
       </Position24>
       <Position25>
-        <Filename Value="..\..\modules\topaz.interpreter.pas"/>
-        <Caret Line="1109" Column="18" TopLine="11231"/>
+        <Filename Value="..\..\modules\topaz.codeanalyzer.pas"/>
+        <Caret Line="267" Column="41" TopLine="256"/>
       </Position25>
       <Position26>
-        <Filename Value="..\..\modules\topaz.interpreter.pas"/>
-        <Caret Line="1322" Column="14" TopLine="1366"/>
+        <Filename Value="..\..\modules\topaz.codeanalyzer.pas"/>
+        <Caret Line="102" Column="31" TopLine="92"/>
       </Position26>
       <Position27>
         <Filename Value="..\..\modules\topaz.codeanalyzer.pas"/>
-        <Caret Line="267" Column="41" TopLine="256"/>
+        <Caret Line="260" TopLine="255"/>
       </Position27>
       <Position28>
         <Filename Value="..\..\modules\topaz.codeanalyzer.pas"/>
-        <Caret Line="102" Column="31" TopLine="92"/>
-      </Position28>
-      <Position29>
-        <Filename Value="..\..\modules\topaz.codeanalyzer.pas"/>
-        <Caret Line="260" TopLine="255"/>
-      </Position29>
-      <Position30>
-        <Filename Value="..\..\modules\topaz.codeanalyzer.pas"/>
         <Caret Line="105" Column="32" TopLine="83"/>
-      </Position30>
+      </Position28>
     </JumpHistory>
     <RunParams>
       <FormatVersion Value="2"/>

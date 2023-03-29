@@ -60,7 +60,7 @@ const
   DWMWA_TEXT_COLOR = 36;
 
   IsDarkMode: BOOL = true;
-  AppColor: COLORREF = $000083FF;
+  AppColor: COLORREF = $00424242;
 begin
   {$IFDEF WINDOWS}
   // Windows 10

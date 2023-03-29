@@ -17,8 +17,8 @@ object MainForm: TMainForm
   LCLVersion = '2.2.4.0'
   object MainSynEdit: TATSynEdit
     Left = 0
-    Height = 232
-    Top = 29
+    Height = 213
+    Top = 48
     Width = 684
     Align = alClient
     DoubleBuffered = True
@@ -61,7 +61,7 @@ object MainForm: TMainForm
   end
   object MainTabs: TATTabs
     Left = 0
-    Height = 29
+    Height = 48
     Top = 0
     Width = 684
     Align = alTop
@@ -69,7 +69,10 @@ object MainForm: TMainForm
     Tabs = <>
     DoubleBuffered = True
     ColorBg = 2434341
+    ColorActiveMark = 5444249
     OptButtonLayout = ',<>'
+    OptShowFlat = True
+    OptShowXButtons = atbxShowMouseOver
     OptShowPinnedText = '!'
     OptHintForX = 'Close tab'
     OptHintForPlus = 'Add tab'
