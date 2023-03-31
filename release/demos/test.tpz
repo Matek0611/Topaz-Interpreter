@@ -77,6 +77,7 @@ while x > 0 do begin
   //System.WriteLine('f(', c, ') = ', a(c));
   var finish := System.NanoTime();
   //System.WriteLine((finish - start)/1000000000, ' s ');
+  var _ := System.NanoTime(procedure() => 5**3/4);
 
   x := x-1;
 end;

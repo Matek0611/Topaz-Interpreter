@@ -10,6 +10,9 @@ program topaz;
 
 {$mode objfpc}{$H+}
 {$codepage utf8}
+{$macro on}
+
+{$DEFINE DEBUG}
 
 uses
   {$IFDEF UNIX}{$IFDEF UseCThreads}
@@ -193,6 +196,11 @@ var
   {$IFDEF WINDOWS} OldConsoleEncoding: TSystemCodePage; {$ENDIF}
 
 begin
+  {$IFDEF DEBUG}
+  if FileExists('heapinfo.txt') then
+    DeleteFile('heapinfo.txt');
+  SetHeapTraceOutput('heapinfo.txt');
+  {$ENDIF}
 
   {$IFDEF WINDOWS}
   SetConsoleTitle(PChar('Topaz ' + '%d.%d.%d'.Format([TTopazInterpreter.TOPAZ_MAJOR, TTopazInterpreter.TOPAZ_MINOR, TTopazInterpreter.TOPAZ_RELEASE])));
@@ -215,5 +223,8 @@ begin
   SetConsoleOutputCP(OldConsoleEncoding);
   {$ENDIF}
 
+  {$IFDEF DEBUG}
+  //ReadLn;
+  {$ENDIF}
 end.
 

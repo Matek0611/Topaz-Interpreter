@@ -156,6 +156,25 @@ type
       rvtString: ();
   end;
 
+  { TTopazNativePointer }
+
+  TTopazNativePointer = packed class
+  private
+    FData: Pointer;
+    FPointsTo: TTopazObjectKind;
+    FCounter: Int64;
+  public
+    constructor Create(const AValue: Pointer; const APointsTo: TTopazObjectKind;
+      const AArraySize: SizeInt = 0);
+    destructor Destroy; override;
+
+    procedure IncRef;
+    procedure DecRef;
+
+    property PointsTo: TTopazObjectKind read FPointsTo;
+    property Data: Pointer read FData;
+  end;
+
   TTopazCallable = class;
   TTopazClass = class;
   TTopazClassInstance = class;
@@ -198,7 +217,7 @@ type
     case Kind: TTopazObjectKind of
       okInstance: (FInstance: TTopazClassInstance; FFreeInstance: Boolean);
       okCallable: (FCallable: TTopazCallable; FStandalone: Boolean);
-      okPointer: (FPointer: Pointer; FPtrKind: TTopazObjectKind; FPtrDepth: QWord);
+      okPointer: (FPointer: Pointer);
       okByte: (FByte: Byte);
       okShortInt: (FShortInt: ShortInt);
       okSmallInt: (FSmallInt: SmallInt);
@@ -252,8 +271,7 @@ type
     constructor Create(const AInstance: TTopazClassInstance; const AFreeInstance: Boolean = true;
       const ATypeDef: TTopazTypeDefinition = nil);
     constructor Create(const ACallable: TTopazCallable; const AStandalone: Boolean);
-    constructor Create(const APointer: Pointer; const AKind: TTopazObjectKind = okPointer;
-      const ADepth: QWord = 0; const ATypeDef: TTopazTypeDefinition = nil);
+    constructor Create(const APointer: Pointer; const ATypeDef: TTopazTypeDefinition = nil);
     constructor Create(const AByte: Byte);
     constructor Create(const AShortInt: ShortInt);
     constructor Create(const ASmallInt: SmallInt);
@@ -963,8 +981,8 @@ type
   TTopazNativeFunction = class;
 
   TTopazNativeFunctionProc = function(var AInterpreter: TTopazInterpreter;
-    const AParams: array of TTopazObject; const ARefs: array of Boolean;
-    const AGenerics: array of TTopazTypeDefinition;
+    AThread: TThread; const AParams: array of TTopazObject;
+    const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition;
     const AFunction: TTopazNativeFunction): TTopazObject of object;
 
   TTopazNativeFunctionDirective = (fdGeneric, fdAsync, fdVarArgs, fdStatic,
@@ -981,7 +999,7 @@ type
   protected
     FDirectives: TTopazNativeFunctionDirectives;
 
-    function NativeCall(var AInterpreter: TTopazInterpreter;
+    function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual;
   public
@@ -2347,6 +2365,36 @@ begin
   //Result.FType.IncRef;
 end;
 
+{ TTopazNativePointer }
+
+constructor TTopazNativePointer.Create(const AValue: Pointer;
+  const APointsTo: TTopazObjectKind; const AArraySize: SizeInt);
+begin
+
+end;
+
+destructor TTopazNativePointer.Destroy;
+begin
+  if Assigned(FData) then begin
+    if FPointsTo in [okInstance, okCallable] then FreeAndNil(FData^)
+    else if FPointsTo = okPointer then TTopazNativePointer(FData^).DecRef;
+
+    //Dispose(FData); // case type of dispose(pbyte(fdata))...
+  end;
+
+  inherited Destroy;
+end;
+
+procedure TTopazNativePointer.IncRef;
+begin
+  InterlockedIncrement64(FCounter);
+end;
+
+procedure TTopazNativePointer.DecRef;
+begin
+  if InterlockedDecrement64(FCounter) <= 0 then Free;
+end;
+
 { TTopazObjectData }
 
 function TTopazObjectData.Clone: TTopazObjectData;
@@ -2365,7 +2413,9 @@ begin
       Result.FArray := FArray;
       Result.FArray.AddRefs;
     end;
-    okPointer: ;
+    okPointer:
+      if Assigned(FPointer) then
+        TTopazNativePointer(Result.FPointer).IncRef;
     //...
   end;
 end;
@@ -2794,32 +2844,72 @@ begin
 end;
 
 class operator TTopazObjectData.:=(a: TTopazObjectData): PChar;
+var
+  res: PChar = '';
 begin
   case a.Kind of
-    okChar: Result := PChar(a.FChar + '');
-    okWideChar: Result := PChar(a.FWideChar + '');
-    okAnsiString: Result := PChar(a.FAnsiString);
-    okWideString: Result := PChar(a.FWideString);
-    okRawByteString: Result := PChar(a.FRawByteString);
-    okUnicodeString: Result := PChar(a.FUnicodeString);
-    okPChar: Result := a.FPChar;
-    okPWideChar: Result := PChar(a.FPWideChar);
-    else Result := '';
+    okChar: begin
+      res := PChar(String(a.FChar + ''));
+      Result := strnew(res);
+    end;
+    okWideChar: begin
+      res := PChar(String(a.FWideChar + ''));
+      Result := strnew(res);
+    end;
+    okAnsiString: begin
+      res := PChar(a.FAnsiString);
+      Result := strnew(res);
+    end;
+    okWideString: begin
+      res := PChar(String(a.FWideString));
+      Result := strnew(res);
+    end;
+    okRawByteString: begin
+      res := PChar(String(a.FRawByteString));
+      Result := strnew(res);
+    end;
+    okUnicodeString: begin
+      res := PChar(String(a.FUnicodeString));
+      Result := strnew(res);
+    end;
+    okPChar: Result := strnew(a.FPChar);
+    okPWideChar: Result := strnew(PChar(a.FPWideChar));
+    else Result := strnew(res);
   end;
 end;
 
 class operator TTopazObjectData.:=(a: TTopazObjectData): PWideChar;
+var
+  res: PWideChar = '';
 begin
   case a.Kind of
-    okChar: Result := PWideChar(a.FChar + '');
-    okWideChar: Result := PWideChar(a.FWideChar + '');
-    okAnsiString: Result := PWideChar(a.FAnsiString);
-    okWideString: Result := PWideChar(a.FWideString);
-    okRawByteString: Result := PWideChar(a.FRawByteString);
-    okUnicodeString: Result := PWideChar(a.FUnicodeString);
-    okPChar: Result := PWideChar(a.FPChar);
-    okPWideChar: Result := a.FPWideChar;
-    else Result := '';
+    okChar: begin
+      res := PWideChar(WideString(a.FChar + ''));
+      Result := strnew(res);
+    end;
+    okWideChar: begin
+      res := PWideChar(WideString(a.FWideChar + ''));
+      Result := strnew(res);
+    end;
+    okAnsiString: begin
+      res := PWideChar(WideString(a.FAnsiString));
+      Result := strnew(res);
+    end;
+    okWideString: begin
+      res := PWideChar(a.FWideString);
+      Result := strnew(res);
+    end;
+    okRawByteString: begin
+      res := PWideChar(WideString(a.FRawByteString));
+      Result := strnew(res);
+    end;
+    okUnicodeString: begin
+      res := PWideChar(WideString(a.FUnicodeString));
+      Result := strnew(res);
+    end;
+    okPChar: Result := strnew(PWideChar(a.FPChar));
+    okPWideChar: Result := strnew(a.FPWideChar);
+    else Result := strnew(res);
   end;
 end;
 
@@ -2924,7 +3014,6 @@ begin
 end;
 
 constructor TTopazObject.Create(const APointer: Pointer;
-  const AKind: TTopazObjectKind; const ADepth: QWord;
   const ATypeDef: TTopazTypeDefinition);
 begin
   inherited Create;
@@ -2937,8 +3026,6 @@ begin
   FData := Default(TTopazObjectData);
   FData.Kind := okPointer;
   FData.FPointer := APointer;
-  FData.FPtrKind := AKind;
-  FData.FPtrDepth := ADepth;
   FIsVar := false;
   FVarPtr := nil;
   FIsLiteral := false;
@@ -3263,12 +3350,12 @@ begin
 
   FRefCount := 1;
   FSetCount := 0;
-  FTypeDef := TTopazTypeDefinitions.Defaults['PCHAR'];
+  FTypeDef := TTopazTypeDefinitions.Defaults['CSTRING'];
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okPChar;
-  FData.FPChar := APChar;
+  FData.FPChar := strnew(APChar);
   FIsVar := false;
   FVarPtr := nil;
   FIsLiteral := false;
@@ -3280,12 +3367,12 @@ begin
 
   FRefCount := 1;
   FSetCount := 0;
-  FTypeDef := TTopazTypeDefinitions.Defaults['PWIDECHAR'];
+  FTypeDef := TTopazTypeDefinitions.Defaults['CWIDESTRING'];
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
   FData.Kind := okPWideChar;
-  FData.FPWideChar := APWideChar;
+  FData.FPWideChar := strnew(APWideChar);
   FIsVar := false;
   FVarPtr := nil;
   FIsLiteral := false;
@@ -3381,40 +3468,39 @@ end;
 
 destructor TTopazObject.Destroy;
 begin
+  //if Assigned(FTypeDef) then WriteLn(FTypeDef.Name);
   if Assigned(FData.FInstance) and (FData.Kind = okInstance) and FData.FFreeInstance then FData.FInstance.Free;
   if Assigned(FData.FCallable) and (FData.Kind = okCallable) and FData.FStandalone then FData.FCallable.Free;
-  if Assigned(FTypeDef) and FCustomDef then begin WriteLn(FTypeDef.Name); FTypeDef.Free; end;
+  if Assigned(FTypeDef) and FCustomDef then FTypeDef.Free;
   if IsArray then Data.FArray.Finalize;
   if IsHolder and Assigned(FData.FHolder) and FData.FFreeHolder then FData.FHolder.Free;
+  if FData.Kind = okPChar then StrDispose(FData.FPChar)
+  else if FData.Kind = okPWideChar then StrDispose(FData.FPWideChar);
 
   inherited Destroy;
 end;
 
 procedure TTopazObject.IncRef;
 begin
-  Inc(FRefCount);
+  InterlockedIncrement64(FRefCount);
 end;
 
 procedure TTopazObject.DecRef;
 begin
-  Dec(FRefCount);
-
-  if FRefCount = 0 then Free;
+  if InterLockedDecrement64(FRefCount) <= 0 then
+    Free;
 end;
 
 procedure TTopazObject.IncSetRef;
 begin
-  Inc(FSetCount);
-
-  if FRefCount < FSetCount then
+  if FRefCount < InterlockedIncrement64(FSetCount) then
     FRefCount := FSetCount;
 end;
 
 procedure TTopazObject.DecSetRef;
 begin
-  Dec(FSetCount);
-
-  if FSetCount < 0 then FSetCount := 0;
+  if InterlockedDecrement64(FSetCount) < 0 then
+    FSetCount := 0;
 end;
 
 function TTopazObject.IsNil: Boolean;
@@ -3631,7 +3717,7 @@ begin
       else
         Result := 0;
     okPointer:
-      Result := (SizeOf(FData.FPointer) + SizeOf(FData.FPtrKind)) * SizeOf(FData.FPtrDepth);
+      Result := SizeOf(FData.FPointer);
     okByte:
       Result := SizeOf(Byte);
     okShortInt:
@@ -3697,7 +3783,6 @@ begin
   Result.FInterpreter := FInterpreter;
   Result.SetTypeDefinition(FTypeDef, FCustomDef, false);
   FTypeDef.IncRef;
-  //Result.SetTypeDefinition(TTopazTypeDefinition.CreateAlias('', FTypeDef, true), true);
 end;
 
 function TTopazObject.IsConnected: Boolean;
@@ -3795,37 +3880,37 @@ function TTopazObject.OpCaret: TTopazObject;
 begin
   if (DataType <> okPointer) or IsNil then exit(TTopazObject.Create);
 
-  if FData.FPtrDepth > 0 then begin
-    Result := TTopazObject.Create(PPointer(FData.FPointer)^, FData.FPtrKind, FData.FPtrDepth - 1);
-  end else case FData.FPtrKind of
-    okInstance: Result := TTopazObject.Create(TTopazClassInstance(FData.FPointer^)); // ogarnąć zwalnianie pamięci - (np. TTopazClassInstance) AddRef/DeRef ?
-    okCallable: Result := TTopazObject.Create(TTopazCallable(FData.FPointer^));
-    okPointer: Result := TTopazObject.Create(FData.FPointer, okPointer);
-    okByte: Result := TTopazObject.Create(PByte(FData.FPointer)^);
-    okShortInt: Result := TTopazObject.Create(PShortInt(FData.FPointer)^);
-    okSmallInt: Result := TTopazObject.Create(PSmallInt(FData.FPointer)^);
-    okWord: Result := TTopazObject.Create(PWord(FData.FPointer)^);
-    okLongInt: Result := TTopazObject.Create(PLongint(FData.FPointer)^);
-    okLongWord: Result := TTopazObject.Create(PLongWord(FData.FPointer)^);
-    okInt64: Result := TTopazObject.Create(PInt64(FData.FPointer)^);
-    okQWord: Result := TTopazObject.Create(PQWord(FData.FPointer)^);
-    okSingle: Result := TTopazObject.Create(PSingle(FData.FPointer)^);
-    okDouble: Result := TTopazObject.Create(PDouble(FData.FPointer)^);
-    okCurrency: Result := TTopazObject.Create(PCurrency(FData.FPointer)^);
-    okBoolean: Result := TTopazObject.Create(System.PBoolean(FData.FPointer)^);
-    okChar: Result := TTopazObject.Create(PChar(FData.FPointer)^);
-    okWideChar: Result := TTopazObject.Create(PWideChar(FData.FPointer)^);
-    okAnsiString: Result := TTopazObject.Create(PAnsiString(FData.FPointer)^);
-    okWideString: Result := TTopazObject.Create(PWideString(FData.FPointer)^);
-    okRawByteString: Result := TTopazObject.Create(PRawByteString(FData.FPointer)^);
-    okUnicodeString: Result := TTopazObject.Create(PUnicodeString(FData.FPointer)^);
-    okPChar: Result := TTopazObject.Create(PChar(FData.FPointer^));
-    okPWideChar: Result := TTopazObject.Create(PWideChar(FData.FPointer^));
-    okArray: Result := TTopazObject.Create(TTopazNativeArray(FData.FPointer^));
-    okEnum: Result := TTopazObject.Create(Int64(FData.FPointer^), true);
-    okMetaClass: Result := TTopazObject.Create(TTopazClass(FData.FPointer^));
-    else Result := TTopazObject.Create;
-  end;
+  //if FData.FPtrDepth > 0 then begin
+  //  Result := TTopazObject.Create(PPointer(FData.FPointer)^, FData.FPtrKind, FData.FPtrDepth - 1);
+  //end else case FData.FPtrKind of
+  //  okInstance: Result := TTopazObject.Create(TTopazClassInstance(FData.FPointer^)); // ogarnąć zwalnianie pamięci - (np. TTopazClassInstance) AddRef/DeRef ?
+  //  okCallable: Result := TTopazObject.Create(TTopazCallable(FData.FPointer^));
+  //  okPointer: Result := TTopazObject.Create(FData.FPointer, okPointer);
+  //  okByte: Result := TTopazObject.Create(PByte(FData.FPointer)^);
+  //  okShortInt: Result := TTopazObject.Create(PShortInt(FData.FPointer)^);
+  //  okSmallInt: Result := TTopazObject.Create(PSmallInt(FData.FPointer)^);
+  //  okWord: Result := TTopazObject.Create(PWord(FData.FPointer)^);
+  //  okLongInt: Result := TTopazObject.Create(PLongint(FData.FPointer)^);
+  //  okLongWord: Result := TTopazObject.Create(PLongWord(FData.FPointer)^);
+  //  okInt64: Result := TTopazObject.Create(PInt64(FData.FPointer)^);
+  //  okQWord: Result := TTopazObject.Create(PQWord(FData.FPointer)^);
+  //  okSingle: Result := TTopazObject.Create(PSingle(FData.FPointer)^);
+  //  okDouble: Result := TTopazObject.Create(PDouble(FData.FPointer)^);
+  //  okCurrency: Result := TTopazObject.Create(PCurrency(FData.FPointer)^);
+  //  okBoolean: Result := TTopazObject.Create(System.PBoolean(FData.FPointer)^);
+  //  okChar: Result := TTopazObject.Create(PChar(FData.FPointer)^);
+  //  okWideChar: Result := TTopazObject.Create(PWideChar(FData.FPointer)^);
+  //  okAnsiString: Result := TTopazObject.Create(PAnsiString(FData.FPointer)^);
+  //  okWideString: Result := TTopazObject.Create(PWideString(FData.FPointer)^);
+  //  okRawByteString: Result := TTopazObject.Create(PRawByteString(FData.FPointer)^);
+  //  okUnicodeString: Result := TTopazObject.Create(PUnicodeString(FData.FPointer)^);
+  //  okPChar: Result := TTopazObject.Create(PChar(FData.FPointer^));
+  //  okPWideChar: Result := TTopazObject.Create(PWideChar(FData.FPointer^));
+  //  okArray: Result := TTopazObject.Create(TTopazNativeArray(FData.FPointer^));
+  //  okEnum: Result := TTopazObject.Create(Int64(FData.FPointer^), true);
+  //  okMetaClass: Result := TTopazObject.Create(TTopazClass(FData.FPointer^));
+  //  else Result := TTopazObject.Create;
+  //end;
 
   Result.Interpreter := FInterpreter;
   Result.SetTypeDefinition(FTypeDef.PartPointer, false);
@@ -3844,8 +3929,8 @@ begin
     okCallable: if Assigned(FData.FCallable) then p := GetPointerCode(@FData.FCallable);
     okPointer: if Assigned(FData.FPointer) then begin
       p := GetPointerCode(@FData.FPointer);
-      d := FData.FPtrDepth + 1;
-      pk := FData.FPtrKind;
+      //d := FData.FPtrDepth + 1;
+      //pk := FData.FPtrKind;
     end;
     okByte: p := GetPointerCode(@FData.FByte);
     okShortInt: p := GetPointerCode(@FData.FShortInt);
@@ -3872,9 +3957,9 @@ begin
     okMetaClass: p := GetPointerCode(@FData.FMetaClass);
   end;
 
-  Result := TTopazObject.Create({%H-}Pointer(p), pk, d);
-  Result.Interpreter := FInterpreter;
-  Result.SetTypeDefinition(TTopazTypeDefinition.CreatePointer('', FTypeDef, true), true);
+  //Result := TTopazObject.Create({%H-}Pointer(p), pk, d);
+  //Result.Interpreter := FInterpreter;
+  //Result.SetTypeDefinition(TTopazTypeDefinition.CreatePointer('', FTypeDef, true), true);
 end;
 
 function TTopazObject.OpAdd(const AObject: TTopazObject): TTopazObject;
@@ -3945,6 +4030,10 @@ begin
     end else Result := TTopazObject.Create(r1 + r2);
   end else if IsCharOrString and AObject.IsCharOrString then begin
     Result := TTopazObject.Create(AsString + AObject.AsString);
+    if FCustomDef and Assigned(FTypeDef) then
+      Result.SetTypeDefinition(FTypeDef.Clone, true)
+    else
+      Result.SetTypeDefinition(FTypeDef, false);
   end else if IsArray or AObject.IsArray then begin
     if IsArray and AObject.IsArray then begin
       arr1 := Data.FArray;
@@ -5527,10 +5616,10 @@ begin
     if AAdjust then
       AdjustValue(ADef);
 
-    if ACustom then begin
-      FTypeDef := ADef;
+    FTypeDef := ADef;
+
+    if ACustom then
       FTypeDef.Temporary := true;
-    end else FTypeDef := ADef;
   end else begin
     FCustomDef := false;
     FTypeDef := nil;
@@ -5564,8 +5653,16 @@ begin
           okWideString: FData.FWideString := FData;
           okRawByteString: FData.FRawByteString := FData;
           okUnicodeString: FData.FUnicodeString := FData;
-          okPChar: FData.FPChar := FData;
-          okPWideChar: FData.FPWideChar := FData;
+          okPChar: begin
+            if Length(FData.FPChar) > 0 then
+              StrDispose(FData.FPChar);
+            FData.FPChar := FData;
+          end;
+          okPWideChar: begin
+            if Length(FData.FPWideChar) > 0 then
+              StrDispose(FData.FPWideChar);
+            FData.FPWideChar := FData;
+          end;
           okSingle: FData.FSingle := FData;
           okDouble: FData.FDouble := FData;
           okCurrency: FData.FCurrency := FData;
@@ -5961,6 +6058,7 @@ begin
       end;
       r.FType := td;
       Result := IObj(TTopazObject.Create(r));
+      Result.SetTypeDefinition(td, ATypeDef.Temporary);
     end;
     dkBasic:
       case td.FPartBasic of
@@ -6391,6 +6489,8 @@ begin
     end;
   end else if t1.Kind = dkRange then
     Result := t1.FPartRange.IsCompatibile(t2)
+  else if t2.Kind = dkRange then
+    Result := t2.FPartRange.IsCompatibile(t1)
   else Result := ((t1.Kind = dkPointer) and (t2.Kind = dkBasic) and
     (t2.FPartBasic in [okByte..okQWord]));
 end;
@@ -6432,7 +6532,10 @@ begin
   Result.FKind := FKind;
   Result.FName := FName;
   Result.FPartBasic := FPartBasic;
-  Result.FPartClass := FPartClass.Clone;
+  if Assigned(Result.FPartClass) then
+    Result.FPartClass := FPartClass.Clone
+  else
+    Result.FPartClass := nil;
   if Assigned(FPartPointer) then
     Result.FPartPointer := FPartPointer.Clone
   else
@@ -6516,30 +6619,13 @@ begin
   Self['WIDESTRING'] := TTopazTypeDefinition.CreateBasic('WIDESTRING', okWideString);
   Self['RAWBYTESTRING'] := TTopazTypeDefinition.CreateBasic('RAWBYTESTRING', okRawByteString);
   Self['UNICODESTRING'] := TTopazTypeDefinition.CreateBasic('UNICODESTRING', okUnicodeString);
-  Self['PCHAR'] := TTopazTypeDefinition.CreateBasic('PCHAR', okPChar);
-  Self['PWIDECHAR'] := TTopazTypeDefinition.CreateBasic('PWIDECHAR', okPWideChar);
+  Self['CSTRING'] := TTopazTypeDefinition.CreateBasic('CSTRING', okPChar);
+  Self['CWIDESTRING'] := TTopazTypeDefinition.CreateBasic('CWIDESTRING', okPWideChar);
   Self['ANONYMOUS'] := TTopazTypeDefinition.CreateBasic('ANONYMOUS', okCallable);
 
   // pointers
   Self['PPOINTER'] := TTopazTypeDefinition.CreatePointer('PPOINTER', Self['POINTER']);
   Self['PPPOINTER'] := TTopazTypeDefinition.CreatePointer('PPPOINTER', Self['PPOINTER']);
-  Self['PBYTE'] := TTopazTypeDefinition.CreatePointer('PBYTE', Self['BYTE']);
-  Self['PSHORTINT'] := TTopazTypeDefinition.CreatePointer('PSHORTINT', Self['SHORTINT']);
-  Self['PSMALLINT'] := TTopazTypeDefinition.CreatePointer('PSMALLINT', Self['SMALLINT']);
-  Self['PWORD'] := TTopazTypeDefinition.CreatePointer('PWORD', Self['WORD']);
-  Self['PLONGINT'] := TTopazTypeDefinition.CreatePointer('PLONGINT', Self['LONGINT']);
-  Self['PLONGWORD'] := TTopazTypeDefinition.CreatePointer('PLONGWORD', Self['LONGWORD']);
-  Self['PINT64'] := TTopazTypeDefinition.CreatePointer('PINT64', Self['INT64']);
-  Self['PQWORD'] := TTopazTypeDefinition.CreatePointer('PQWORD', Self['QWORD']);
-  Self['PSINGLE'] := TTopazTypeDefinition.CreatePointer('PSINGLE', Self['SINGLE']);
-  Self['PDOUBLE'] := TTopazTypeDefinition.CreatePointer('PDOUBLE', Self['DOUBLE']);
-  Self['PCURRENCY'] := TTopazTypeDefinition.CreatePointer('PCURRENCY', Self['CURRENCY']);
-  Self['PBOOLEAN'] := TTopazTypeDefinition.CreatePointer('PBOOLEAN', Self['BOOLEAN']);
-  Self['PANSISTRING'] := TTopazTypeDefinition.CreatePointer('PANSISTRING', Self['ANSISTRING']);
-  Self['PWIDESTRING'] := TTopazTypeDefinition.CreatePointer('PWIDESTRING', Self['WIDESTRING']);
-  Self['PRAWBYTESTRING'] := TTopazTypeDefinition.CreatePointer('PRAWBYTESTRING', Self['RAWBYTESTRING']);
-  Self['PUNICODESTRING'] := TTopazTypeDefinition.CreatePointer('PUNICODESTRING', Self['UNICODESTRING']);
-  Self['PANONYMOUS'] := TTopazTypeDefinition.CreatePointer('PANONYMOUS', Self['ANONYMOUS']);
 
   // aliases
   Self['INTEGER'] := TTopazTypeDefinition.CreateAlias('INTEGER', Self['LONGINT']);
@@ -8179,8 +8265,9 @@ begin
 end;
 
 function TTopazNativeFunction.NativeCall(var AInterpreter: TTopazInterpreter;
-  const AParams: array of TTopazObject; const ARefs: array of Boolean;
-  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
+  ): TTopazObject;
 begin
   Result := AInterpreter.CreateObject(TTopazObject.Create);
 end;
@@ -8284,9 +8371,9 @@ begin
   FCallThread := AThread;
 
   if Assigned(FProc) then
-    Result := FProc(AInterpreter, AParams, ARefs, AGenerics, self)
+    Result := FProc(AInterpreter, AThread, AParams, ARefs, AGenerics, self)
   else
-    Result := NativeCall(AInterpreter, AParams, ARefs, AGenerics);
+    Result := NativeCall(AInterpreter, AThread, AParams, ARefs, AGenerics);
 end;
 
 { TTopazSimpleNativeFunction }
@@ -9611,6 +9698,8 @@ var
   exf, ext: TTopazExpression;
 begin
   Result := nil;
+  exf := nil;
+  ext := nil;
 
   case FCurrent.Kind of
     stkIdentifier: begin
@@ -9637,8 +9726,8 @@ begin
         Result := TTopazTypeDeclRangeExpression.Create(exf, ext);
       except
         on e: exception do begin
-          //if Assigned(exf) then exf.Free;
-          //if Assigned(ext) then ext.Free;
+          if Assigned(exf) then exf.Free;
+          if Assigned(ext) then ext.Free;
 
           raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL, FInterpreter);
         end;
@@ -10485,6 +10574,7 @@ begin
       // przejęcie typu
       AsyncContext(AThread).Collector.UncollectObject(typobj);
       typobj.FCustomDef := false;
+      val.FCustomDef := cust;
     finally
       typobj.Free;
     end;
@@ -10494,7 +10584,7 @@ begin
     val := val.Clone;
 
   n := TopazUpperCase(decl.Name.Term);
-  val.SetTypeDefinition(typ, cust); // chyba do poprawy później...
+  val.SetTypeDefinition(typ, cust);
   if not val.IsConnected then
     AsyncContext(AThread).Collector.UncollectObject(val); // now var is the owner
 
@@ -11127,7 +11217,7 @@ begin
   if not Assigned(typ) then
     raise ETopazRuntimeError.Create(ptr.StartPos, ptr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [ptr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
 
-  Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreatePointer('!CUSTOM', typ), true)); // leaks!!!
+  Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreatePointer('!CUSTOM', typ), true));
   AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 

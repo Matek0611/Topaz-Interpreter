@@ -5,3 +5,4 @@
 *.dbg
 lib/
 backup/
+release/heapinfo.txt
