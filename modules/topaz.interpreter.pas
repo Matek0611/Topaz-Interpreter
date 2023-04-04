@@ -702,6 +702,7 @@ type
     function FindBest(const AParams, AGenerics: TTopazTypeDefinitionArray;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter;
       AThread: TThread): TTopazCallable;
+    function HasCallable(AName: TTopazSourceString): Boolean;
   end;
 
   { TTopazProperty }
@@ -828,6 +829,7 @@ type
     function FindFunction(const AName: TTopazSourceString; const AParams: array of TTopazTypeDefinition;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread;
       const ALevel: TTopazVisibilityLevel = vlPublic): TTopazCallable;
+    function MemberExists(const AName: TTopazSourceString): Boolean;
 
     function IsCompatibile(AClass: TTopazClass): Boolean;
 
@@ -867,6 +869,7 @@ type
       const AAcceptsAbstract: Boolean = false): TTopazObject;
     procedure SetPart(AName: TTopazSourceString; const AObject: TTopazObject;
       AParams: array of TTopazObject; ARefs: array of Boolean);
+    function HasPart(AName: TTopazSourceString): Boolean;
 
     property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
     property Fields: TTopazVariableMap read FFields;
@@ -6894,6 +6897,17 @@ begin
   end;
 end;
 
+function TTopazCallables.HasCallable(AName: TTopazSourceString): Boolean;
+var
+  i: SizeInt;
+begin
+  Result := false;
+
+  for i := 0 to Count-1 do
+    if Item[i].Name = AName then
+      exit(true);
+end;
+
 { TTopazProperty }
 
 constructor TTopazProperty.Create(const AName: TTopazSourceString;
@@ -7293,6 +7307,24 @@ begin
   until not Assigned(p);
 end;
 
+function TTopazClass.MemberExists(const AName: TTopazSourceString): Boolean;
+var
+  p: TTopazClass;
+begin
+  Result := false;
+  p := self;
+
+  repeat
+    if p.FProperties.FindOnly(AName) or p.FConstructors.HasCallable(AName) or
+      p.FPublicFuncs.FindOnly(AName) then exit(true);
+
+    if Assigned(p.FAncestor) then
+      p := p.FAncestor
+    else
+      p := nil;
+  until not Assigned(p);
+end;
+
 function TTopazClass.IsCompatibile(AClass: TTopazClass): Boolean;
 var
   p: TTopazClass;
@@ -7421,6 +7453,11 @@ begin
     end else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT, FInterpreter);
   end;
+end;
+
+function TTopazClassInstance.HasPart(AName: TTopazSourceString): Boolean;
+begin
+  Result := FClassType.MemberExists(TopazUpperCase(AName));
 end;
 
 { TTopazContextGarbageCollector }
@@ -10945,6 +10982,9 @@ begin
         if el.Data.FInstance.FFields.FindOnly(n, field) then // TODO: spr. widoczność
           Result := field.Value
         else begin
+          if not el.Data.FInstance.HasPart(n) then
+            raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER, [n]), TOPAZ_RUNTIME_ILLEGAL_QUALIFIER, self);
+
           Result := CreateObject(TTopazObject.CreateHolder(el.Data.FInstance));
           Result.FData.FUnicodeString := n;
           AsyncContext(AThread).Collector.CollectObject(Result);
@@ -10961,7 +11001,7 @@ begin
       if not ext.Empty then
         Result := CreateObject(TTopazObject.CreateHolder(TTopazTypeExtensionsHolder.Create(ext, el, n), true))
       else
-        raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, self);
+        raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER, [n]), TOPAZ_RUNTIME_ILLEGAL_QUALIFIER, self);
 
       AsyncContext(AThread).Collector.CollectObject(Result);
     end;
@@ -10970,7 +11010,7 @@ begin
 
     end else if el.IsArray then begin // arr[a]
 
-    end else raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, self);
+    end else raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER, [n]), TOPAZ_RUNTIME_ILLEGAL_QUALIFIER, self);
   end;
 end;
 
