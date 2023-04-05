@@ -1204,6 +1204,8 @@ type
 
   TTopazAsyncCallThreads = class(specialize TTopazList<TTopazAsyncCallThread>);
 
+  { TTopazAsyncCallThreadPool }
+
   TTopazAsyncCallThreadPool = class
   public
 
@@ -1303,6 +1305,7 @@ type
 
     procedure VisitStmtExpression(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtBlock(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtProtectedBlock(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtTASMBlock(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtVarConstDecl(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtPack(AStmt: TTopazStatement; const AThread: TThread = nil);
@@ -1482,12 +1485,7 @@ begin
     'POINTER', 'SHORTINT', 'BYTE', 'SMALLINT', 'WORD', 'LONGINT', 'LONGWORD',
     'INT64', 'QWORD', 'SINGLE', 'DOUBLE', 'CURRENCY', 'BOOLEAN', 'CHAR',
     'WIDECHAR', 'ANSISTRING', 'WIDESTRING', 'RAWBYTESTRING', 'UNICODESTRING',
-    'PCHAR', 'PWIDECHAR', 'ANONYMOUS',
-
-    'PPOINTER', 'PPPOINTER', 'PSHORTINT', 'PBYTE', 'PSMALLINT', 'PWORD', 'PLONGINT',
-    'PLONGWORD', 'PINT64', 'PQWORD', 'PSINGLE', 'PDOUBLE', 'PCURRENCY', 'PBOOLEAN',
-    'PANSISTRING', 'PWIDESTRING', 'PRAWBYTESTRING', 'PUNICODESTRING',
-    'PPCHAR', 'PPWIDECHAR', 'PANONYMOUS',
+    'CSTRING', 'CWIDESTRING', 'ANONYMOUS',
 
     'INTEGER', 'PINTEGER', 'FLOAT', 'PFLOAT', 'STRING', 'PSTRING', 'IOSTRING',
 
@@ -8527,7 +8525,7 @@ begin
     if Match([stkSemicolon]) or Match([stkVar, stkConst, stkType, stkExit,
       stkFunction, stkProcedure, stkProperty, stkOperator, stkClass, stkIf,
       stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith, stkSpecialize,
-      stkInline, stkBreak, stkContinue, stkAsm, stkDocComment],
+      stkInline, stkBreak, stkContinue, stkAsm, stkProtected, stkDocComment],
       false) then break;
   end;
 end;
@@ -8673,6 +8671,13 @@ begin
         Next;
         s := StmtBlock();
         Result := TTopazBlockStatement.Create(s);
+        if ASemicolon then Expect(stkSemicolon);
+      end;
+      stkProtected: begin
+        Next;
+        Expect(stkBegin);
+        s := StmtBlock();
+        Result := TTopazProtectedBlockStatement.Create(s);
         if ASemicolon then Expect(stkSemicolon);
       end;
       stkType: begin
@@ -9920,7 +9925,7 @@ begin
   case AKind of
     skExpression:
       Resolve(TTopazExpressionStatement(AStmt).Expression, AThread);
-    skBlock: begin
+    skBlock, skProtected: begin
       StartScope;
       TTopazBlockStatement(AStmt).Context := TTopazContext.Create(FContext);
       ctx := FContext;
@@ -10536,6 +10541,34 @@ begin
   end;
 end;
 
+procedure TTopazInterpreter.VisitStmtProtectedBlock(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  ctx: TTopazContext;
+  s: TTopazProtectedBlockStatement absolute AStmt;
+  i: SizeInt;
+begin
+  ctx := AsyncContext(AThread);
+
+  SetActiveAsyncContext(s.Context as TTopazContext, AThread, false);
+  try
+    if FCS.TryEnter then begin
+      try
+        for i := 0 to s.Statements.Size-1 do begin
+          Execute(s.Statements[i], AThread);
+          if Assigned(AsyncFuncExit(AThread)) then break;
+        end;
+      finally
+        FCS.Leave;
+      end;
+    end else raise ETopazRuntimeError.Create(s.StartPos, s.EndPos, TOPAZ_RS_RUNTIME_NOT_ENTER_CS, TOPAZ_RUNTIME_NOT_ENTER_CS, self);
+
+    AsyncContext(AThread).Collector.Clear;
+  finally
+    SetActiveAsyncContext(ctx, AThread, false);
+  end;
+end;
+
 procedure TTopazInterpreter.VisitStmtTASMBlock(AStmt: TTopazStatement;
   const AThread: TThread);
 var
@@ -10950,7 +10983,7 @@ function TTopazInterpreter.VisitExprRetrieve(AExpr: TTopazExpression;
 var
   r: TTopazRetrieveExpression absolute AExpr;
   n: TTopazSourceString;
-  el, spec: TTopazObject;
+  el, spec, id: TTopazObject;
   field: TTopazVariable;
   ext: TTopazTypeExtensionArray;
   specshold: TTopazSpecializedSimpleHolder;
@@ -10990,9 +11023,6 @@ begin
           AsyncContext(AThread).Collector.CollectObject(Result);
         end;
       end;
-      okNone:
-        if el.IsHolder then
-          Result := el;
     end;
 
     if not Assigned(Result) then begin
@@ -11005,13 +11035,11 @@ begin
 
       AsyncContext(AThread).Collector.CollectObject(Result);
     end;
-  end else begin
-    if el.IsHolder and (el.Data.FHolder is TTopazProperty) then begin // prop[a, b]
+  end else if (el.IsHolder and (el.Data.FHolder is TTopazProperty)) or (el.IsArray) then begin
+    id := Execute(r.Arguments, AThread);
 
-    end else if el.IsArray then begin // arr[a]
-
-    end else raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER, [n]), TOPAZ_RUNTIME_ILLEGAL_QUALIFIER, self);
-  end;
+    //if not Assigned(id) or (id.);
+  end else raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER, [n]), TOPAZ_RUNTIME_ILLEGAL_QUALIFIER, self);
 end;
 
 function TTopazInterpreter.VisitExprCall(AExpr: TTopazExpression;
@@ -11694,6 +11722,7 @@ begin
   case AKind of
     skExpression: VisitStmtExpression(AStmt, AThread);
     skBlock: VisitStmtBlock(AStmt, AThread);
+    skProtected: VisitStmtProtectedBlock(AStmt, AThread);
     skVarConstDecl: VisitStmtVarConstDecl(AStmt, AThread);
     skPack: VisitStmtPack(AStmt, AThread);
     skIf: VisitStmtIf(AStmt, AThread);

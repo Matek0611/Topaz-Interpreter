@@ -73,6 +73,7 @@ const
   TOPAZ_RUNTIME_INVALID_GENERIC_SPEC = TOPAZ_RUNTIME_GENERAL + 29;
   TOPAZ_RUNTIME_TYPE_STATIC_ONLY = TOPAZ_RUNTIME_GENERAL + 30;
   TOPAZ_RUNTIME_ILLEGAL_QUALIFIER = TOPAZ_RUNTIME_GENERAL + 31;
+  TOPAZ_RUNTIME_NOT_ENTER_CS = TOPAZ_RUNTIME_GENERAL + 32;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -131,6 +132,7 @@ var
   TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC,
   TOPAZ_RS_RUNTIME_TYPE_STATIC_ONLY,
   TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER,
+  TOPAZ_RS_RUNTIME_NOT_ENTER_CS,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -208,6 +210,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC := 'Invalid generic type specialization.';
   TOPAZ_RS_RUNTIME_TYPE_STATIC_ONLY := 'A non-static method cannot be referenced from a static context.';
   TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER := 'Illegal qualifier "%s".';
+  TOPAZ_RS_RUNTIME_NOT_ENTER_CS := 'Cannot enter critical section.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -397,6 +400,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC := 'Nieprawidłowa specjalizacja typu generycznego.';
   TOPAZ_RS_RUNTIME_TYPE_STATIC_ONLY := 'Do elementu niestatycznego nie można odwoływać się z kontekstu statycznego.';
   TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER := 'Niedozwolony kwalifikator „%s”.';
+  TOPAZ_RS_RUNTIME_NOT_ENTER_CS := 'Nie można wejść do sekcji krytycznej.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';

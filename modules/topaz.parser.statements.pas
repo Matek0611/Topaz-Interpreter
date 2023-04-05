@@ -203,7 +203,7 @@ type
   protected
     FStmts: TTopazStatements;
   public
-    constructor Create(const AStmts: TTopazStatements);
+    constructor Create(const AStmts: TTopazStatements); virtual;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -211,6 +211,16 @@ type
 
     property Statements: TTopazStatements read FStmts write FStmts;
     property Context: TObject read FContext write FContext;
+  end;
+
+  { TTopazProtectedBlockStatement }
+
+  TTopazProtectedBlockStatement = class(TTopazBlockStatement)
+  public
+    constructor Create(const AStmts: TTopazStatements); override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazBlockStatement; override;
   end;
 
   { TTopazPackStatement }
@@ -780,6 +790,31 @@ end;
 function TTopazBlockStatement.Clone: TTopazBlockStatement;
 begin
   Result := TTopazBlockStatement.Create(SafeClone(FStmts));
+  CloneBasics(Result);
+
+  if Assigned(FContext) and not TTopazContext(FContext).IsGlobal then
+    Result.FContext := TTopazContext(FContext).Clone
+  else Result.FContext := FContext;
+end;
+
+{ TTopazProtectedBlockStatement }
+
+constructor TTopazProtectedBlockStatement.Create(const AStmts: TTopazStatements
+  );
+begin
+  inherited Create(AStmts);
+
+  FKind := skProtected;
+end;
+
+function TTopazProtectedBlockStatement.AsString: TTopazSourceString;
+begin
+  Result := 'protected ' + inherited AsString;
+end;
+
+function TTopazProtectedBlockStatement.Clone: TTopazBlockStatement;
+begin
+  Result := TTopazProtectedBlockStatement.Create(SafeClone(FStmts));
   CloneBasics(Result);
 
   if Assigned(FContext) and not TTopazContext(FContext).IsGlobal then

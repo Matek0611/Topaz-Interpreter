@@ -71,7 +71,7 @@ generic testg<T>(a: T) => Result := a * 10;
 System.WriteLine(specialize testg<integer>(7));
 
 var x := 10000;
-while x > 0 do begin
+while x > 0 do protected begin
   var start := System.NanoTime();
   //const c := x mod 150;
   //System.WriteLine('f(', c, ') = ', a(c));

@@ -1,0 +1,10 @@
+object MainForm: TMainForm
+  Left = 372
+  Height = 377
+  Top = 250
+  Width = 544
+  Caption = 'Topaz Form Designer'
+  OnCreate = FormCreate
+  Position = poWorkAreaCenter
+  LCLVersion = '2.2.4.0'
+end

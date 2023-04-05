@@ -51,7 +51,7 @@ type
     skArrayDecl, skSetDecl, skEnumDecl, skPointerDecl,
     skIf, skFor, skWhile, skRepeat, skWith, skTryFinally, skTryExcept,
     skBreak, skContinue, skExit,
-    skBlock, skAsm, skPack, skUses
+    skBlock, skAsm, skPack, skUses, skProtected
   );
 
   { TTopazAbstractElement }
