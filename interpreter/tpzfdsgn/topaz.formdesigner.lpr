@@ -10,7 +10,7 @@ uses
   athreads,
   {$ENDIF}
   Interfaces, // this includes the LCL widgetset
-  Forms, unitmain
+  Forms, unitmain, topaz.designer
   { you can add units after this };
 
 {$R *.res}
