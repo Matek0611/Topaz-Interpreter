@@ -404,9 +404,10 @@ type
   TTopazCallables = class;
   TTopazProperty = class;
   TTopazTypeExtension = class;
+  TTopazNamespace = class;
 
   TTopazObjectElementKind = (oeVar, oeConst, oeType, oeFunctions, oeProperty,
-    oeExtension);
+    oeExtension, oeNamespace);
 
   { TTopazObjectElement }
 
@@ -428,6 +429,7 @@ type
     function AsFunctions: TTopazCallables; inline;
     function AsProperty: TTopazProperty; inline;
     function AsExtension: TTopazTypeExtension; inline;
+    function AsNamespace: TTopazNamespace; inline;
 
     function IsVariable: Boolean; inline;
     function IsConstant: Boolean; inline;
@@ -435,6 +437,7 @@ type
     function IsFunctions: Boolean; inline;
     function IsProperty: Boolean; inline;
     function IsExtension: Boolean; inline;
+    function IsNamespace: Boolean; inline;
 
     property ElementKind: TTopazObjectElementKind read FElementKind;
   end;
@@ -612,6 +615,22 @@ type
     property BaseObject: TTopazObject read FBaseObject write FBaseObject;
     property ElementName: TTopazSourceString read FElementName write FElementName;
   end;
+
+  { TTopazNamespace }
+
+  TTopazNamespace = class(TTopazObjectElement)
+  private
+    FElements: TTopazObjectElements;
+    FName: TTopazSourceString;
+  public
+    constructor Create(const AName: TTopazSourceString);
+    destructor Destroy; override;
+
+    property Name: TTopazSourceString read FName write FName;
+    property Elements: TTopazObjectElements read FElements;
+  end;
+
+  TTopazNamespaces = specialize TTopazClassHashMap<TTopazSourceString, TTopazNamespace, TTopazHashMapStringFunction>;
 
   TTopazCallableKind = (ckFunction, ckClass);
 
@@ -6146,6 +6165,11 @@ begin
   Result := self as TTopazTypeExtension;
 end;
 
+function TTopazObjectElement.AsNamespace: TTopazNamespace;
+begin
+  Result := self as TTopazNamespace;
+end;
+
 function TTopazObjectElement.IsVariable: Boolean;
 begin
   Result := FElementKind = oeVar;
@@ -6174,6 +6198,11 @@ end;
 function TTopazObjectElement.IsExtension: Boolean;
 begin
   Result := FElementKind = oeExtension;
+end;
+
+function TTopazObjectElement.IsNamespace: Boolean;
+begin
+  Result := FElementKind = oeNamespace;
 end;
 
 { TTopazObjectElements }
@@ -6693,6 +6722,23 @@ begin
 
   FBaseObject := ABaseObject;
   FElementName := AElementName;
+end;
+
+{ TTopazNamespace }
+
+constructor TTopazNamespace.Create(const AName: TTopazSourceString);
+begin
+  inherited Create(oeNamespace);
+
+  FName := TopazUpperCase(AName);
+  FElements := TTopazObjectElements.Create;
+end;
+
+destructor TTopazNamespace.Destroy;
+begin
+  FElements.Free;
+
+  inherited Destroy;
 end;
 
 { TTopazCallable }
@@ -8669,14 +8715,28 @@ begin
       stkSemicolon: Next; // ignore extra semicolons
       stkBegin: begin
         Next;
-        s := StmtBlock();
+        try
+          s := StmtBlock();
+        except
+          on ex: Exception do begin
+            FreeAndNil(s);
+            raise;
+          end;
+        end;
         Result := TTopazBlockStatement.Create(s);
         if ASemicolon then Expect(stkSemicolon);
       end;
       stkProtected: begin
         Next;
         Expect(stkBegin);
-        s := StmtBlock();
+        try
+          s := StmtBlock();
+        except
+          on ex: Exception do begin
+            FreeAndNil(s);
+            raise;
+          end;
+        end;
         Result := TTopazProtectedBlockStatement.Create(s);
         if ASemicolon then Expect(stkSemicolon);
       end;
@@ -11262,13 +11322,13 @@ begin
       raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL, self);
 
   if (rf.IsInteger and rt.IsInteger) and (rf.AsSignedInteger <= rt.AsSignedInteger) then
-    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('!CUSTOM', TTopazNativeRange.Create(rf.AsSignedInteger, rt.AsSignedInteger)), true))
+    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('', TTopazNativeRange.Create(rf.AsSignedInteger, rt.AsSignedInteger)), true))
   else if (rf.IsNumber and rt.IsNumber) and (rf.AsFloat <= rt.AsFloat) then
-    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('!CUSTOM', TTopazNativeRange.Create(rf.AsFloat, rt.AsFloat)), true))
+    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('', TTopazNativeRange.Create(rf.AsFloat, rt.AsFloat)), true))
   else if (rf.IsChar and rt.IsChar) and (Ord(rf.AsChar) <= Ord(rt.AsChar)) then
-    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('!CUSTOM', TTopazNativeRange.Create(rf.AsChar, rt.AsChar)), true))
+    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('', TTopazNativeRange.Create(rf.AsChar, rt.AsChar)), true))
   else if (rf.IsCharOrString and rt.IsCharOrString) and (rf.AsString <= rt.AsString) then
-    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('!CUSTOM', TTopazNativeRange.Create(rf.AsString, rt.AsString)), true))
+    Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateRange('', TTopazNativeRange.Create(rf.AsString, rt.AsString)), true))
   else raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, TOPAZ_RS_RUNTIME_INVALID_RANGE, TOPAZ_RUNTIME_INVALID_RANGE, self);
 
   AsyncContext(AThread).Collector.CollectObject(Result);
@@ -11285,7 +11345,7 @@ begin
   if not Assigned(typ) then
     raise ETopazRuntimeError.Create(ptr.StartPos, ptr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [ptr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
 
-  Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreatePointer('!CUSTOM', typ), true));
+  Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreatePointer('', typ), true));
   AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
