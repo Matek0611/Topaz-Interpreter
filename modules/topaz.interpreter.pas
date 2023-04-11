@@ -616,18 +616,20 @@ type
     property ElementName: TTopazSourceString read FElementName write FElementName;
   end;
 
+  TTopazContext = class;
+
   { TTopazNamespace }
 
   TTopazNamespace = class(TTopazObjectElement)
   private
-    FElements: TTopazObjectElements;
+    FContext: TTopazContext;
     FName: TTopazSourceString;
   public
-    constructor Create(const AName: TTopazSourceString);
+    constructor Create(const AName: TTopazSourceString; const AContext: TTopazContext);
     destructor Destroy; override;
 
     property Name: TTopazSourceString read FName write FName;
-    property Elements: TTopazObjectElements read FElements;
+    property Context: TTopazContext read FContext write FContext;
   end;
 
   TTopazNamespaces = specialize TTopazClassHashMap<TTopazSourceString, TTopazNamespace, TTopazHashMapStringFunction>;
@@ -925,10 +927,11 @@ type
   TTopazContext = class
   private
     FCollector: TTopazContextGarbageCollector;
+    FImported: Boolean;
     FParent: TTopazContext;
     FElements: TTopazObjectElements;
   public
-    constructor Create(const AParent: TTopazContext = nil);
+    constructor Create(const AParent: TTopazContext = nil; const AImported: Boolean = False);
     destructor Destroy; override;
 
     function Ancestor(const ALevelsUp: SizeInt): TTopazContext;
@@ -947,6 +950,7 @@ type
 
     property Elements: TTopazObjectElements read FElements;
     property Collector: TTopazContextGarbageCollector read FCollector;
+    property Imported: Boolean read FImported;
   end;
 
   { TTopazFunction }
@@ -1118,7 +1122,7 @@ type
     function StmtRepeat: TTopazStatement;
     function StmtWhile: TTopazStatement;
     function StmtExit: TTopazStatement;
-    function StmtUses: TTopazStatement;
+    function StmtUse: TTopazStatement;
     function StmtWith: TTopazStatement;
     function StmtCase: TTopazStatement;
     function StmtAsm: TTopazStatement;
@@ -1335,6 +1339,7 @@ type
     procedure VisitStmtFunc(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtExit(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtProperty(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtUse(AStmt: TTopazStatement; const AThread: TThread = nil);
 
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -6726,17 +6731,19 @@ end;
 
 { TTopazNamespace }
 
-constructor TTopazNamespace.Create(const AName: TTopazSourceString);
+constructor TTopazNamespace.Create(const AName: TTopazSourceString;
+  const AContext: TTopazContext);
 begin
   inherited Create(oeNamespace);
 
   FName := TopazUpperCase(AName);
-  FElements := TTopazObjectElements.Create;
+  FContext := AContext;
 end;
 
 destructor TTopazNamespace.Destroy;
 begin
-  FElements.Free;
+  if Assigned(FContext) and FContext.Imported then
+    FContext.Free;
 
   inherited Destroy;
 end;
@@ -7615,7 +7622,8 @@ end;
 
 { TTopazContext }
 
-constructor TTopazContext.Create(const AParent: TTopazContext);
+constructor TTopazContext.Create(const AParent: TTopazContext;
+  const AImported: Boolean);
 var
   gc: TTopazContextGarbageCollector = nil;
 begin
@@ -7627,6 +7635,7 @@ begin
   FCollector := TTopazContextGarbageCollector.Create(gc);
 
   FParent := AParent;
+  FImported := AImported;
 end;
 
 destructor TTopazContext.Destroy;
@@ -8834,11 +8843,15 @@ begin
       end;
       stkAsm: begin
         Next;
-        Result := StmtAsm;
+        Result := StmtAsm();
       end;
       stkExit: begin
         Next;
-        Result := StmtExit;
+        Result := StmtExit();
+      end;
+      stkUse: begin
+        Next;
+        Result := StmtUse();
       end;
 
       stkNone: FCurrent.Kind := stkEOF;
@@ -9120,9 +9133,52 @@ begin
   Result.SetPos(pos, FPrevious.EndPos);
 end;
 
-function TTopazParser.StmtUses: TTopazStatement;
+function TTopazParser.StmtUse: TTopazStatement;
+var
+  part: TTopazUseStatementPart;
 begin
+  Result := TTopazUseStatement.Create;
+  Result.SetPos(FPrevious.StartPos, FPrevious.EndPos);
 
+  try
+    Expect(stkIdentifier);
+
+    repeat
+      part := TTopazUseStatement(Result).AddPart;
+
+      part.Namespace.Add(FPrevious);
+      while Match([stkDot]) do begin
+        Expect(stkIdentifier);
+        part.Namespace.Add(FPrevious);
+      end;
+
+      if Match([stkRoundLeft]) then begin
+
+        if Match([stkAsterisk]) then
+          part.Elements.Add(TTopazSourceTokenPair.Create(FPrevious, FPrevious))
+        else while Match([stkComma]) do begin
+          // ... as ...
+        end;
+
+        Expect(stkRoundRight);
+      end;
+
+      if Match([stkIn]) then begin
+        Match([stkString]);
+        part.Path := UnicodeStringReplace(FPrevious.Term, '/', DirectorySeparator, [rfReplaceAll]);
+      end;
+
+      if Match([stkComma]) then
+        Expect(stkIdentifier);
+    until not Match([stkSemicolon]);
+
+    Result.EndPos := FPrevious.EndPos;
+  except
+    on e: Exception do begin
+      FreeAndNil(Result);
+      raise;
+    end;
+  end;
 end;
 
 function TTopazParser.StmtWith: TTopazStatement;
@@ -9398,47 +9454,54 @@ var
 begin
   Result := ElmtBasic;
 
-  while true do begin
-    CheckNilCondition(Result);
-
-    if Match([stkRoundLeft, stkSquareLeft]) then begin
-      if FPrevious.Kind = stkRoundLeft then
-        p := stkRoundRight
-      else
-        p := stkSquareRight;
-
-      args := ElmtExpressions(false, [p]);
-
-      if p = stkSquareRight then
-        Result := TTopazRetrieveExpression.Create(rkBrackets, Result, args)
-      else
-        Result := TTopazCallExpression.Create(Result, args);
-
+  try
+    while true do begin
       CheckNilCondition(Result);
 
-      if not Check(p) and Assigned(Result) then Result.Free;
-      Expect(p);
-    end else if Match([stkDot]) then begin
-      if Match([stkRead, stkWrite], false) then
-        FCurrent.Kind := stkIdentifier;
+      if Match([stkRoundLeft, stkSquareLeft]) then begin
+        if FPrevious.Kind = stkRoundLeft then
+          p := stkRoundRight
+        else
+          p := stkSquareRight;
 
-      CheckNilCondition(Result);
+        args := ElmtExpressions(false, [p]);
 
-      if Check(stkSpecialize) then begin
-        args := ElmtSpecialize();
-        Result := TTopazRetrieveExpression.Create(rkDot, Result);
-        TTopazRetrieveExpression(Result).Specialized := args;
-      end else begin
-        if Check(stkType) then begin
-          Expect(stkType);
+        if p = stkSquareRight then
+          Result := TTopazRetrieveExpression.Create(rkBrackets, Result, args)
+        else
+          Result := TTopazCallExpression.Create(Result, args);
+
+        CheckNilCondition(Result);
+
+        if not Check(p) and Assigned(Result) then Result.Free;
+        Expect(p);
+      end else if Match([stkDot]) then begin
+        if Match([stkRead, stkWrite], false) then
+          FCurrent.Kind := stkIdentifier;
+
+        CheckNilCondition(Result);
+
+        if Check(stkSpecialize) then begin
+          args := ElmtSpecialize();
+          Result := TTopazRetrieveExpression.Create(rkDot, Result);
+          TTopazRetrieveExpression(Result).Specialized := args;
         end else begin
-          if not Check(stkIdentifier) and Assigned(Result) then Result.Free;
-          Expect(stkIdentifier);
-        end;
+          if Check(stkType) then begin
+            Expect(stkType);
+          end else begin
+            if not Check(stkIdentifier) and Assigned(Result) then Result.Free;
+            Expect(stkIdentifier);
+          end;
 
-        Result := TTopazRetrieveExpression.Create(rkDot, Result, FPrevious);
-      end;
-    end else break;
+          Result := TTopazRetrieveExpression.Create(rkDot, Result, FPrevious);
+        end;
+      end else break;
+    end;
+  except
+    on e: Exception do begin
+      FreeAndNil(Result);
+      raise;
+    end;
   end;
 end;
 
@@ -10904,6 +10967,12 @@ begin
 
 end;
 
+procedure TTopazInterpreter.VisitStmtUse(AStmt: TTopazStatement;
+  const AThread: TThread);
+begin
+
+end;
+
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
@@ -11793,6 +11862,7 @@ begin
     skFuncDecl: VisitStmtFunc(AStmt, AThread);
     skExit: VisitStmtExit(AStmt, AThread);
     skPropertyDecl: VisitStmtProperty(AStmt, AThread);
+    skUse: VisitStmtUse(AStmt, AThread);
 
   end;
 end;

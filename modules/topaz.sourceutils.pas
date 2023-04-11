@@ -97,7 +97,7 @@ type
       stkPrivate, stkProtected, stkPublic,
       stkDeprecated, stkExperimental, stkUnimplemented, stkPlatform, stkMessage,
       stkDocComment,
-      stkUses,
+      stkUse,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,
       stkSealed, stkExternal, stkInline,
@@ -179,6 +179,8 @@ const
   function TopazUpperCase(const s: TTopazSourceString): TTopazSourceString;
   function TopazLowerCase(const s: TTopazSourceString): TTopazSourceString;
   function TopazCharAt(const s: TTopazSourceString; const APos: SizeInt): TTopazSourceChar;
+  function UnicodeEnds(const AText: UnicodeString; const AEndings: array of UnicodeString): Boolean;
+  function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
   procedure Nothing;
 
 const
@@ -423,6 +425,28 @@ begin
     Result := #0
   else
     Result := TTopazSourceString({%H-}UTF8Copy(s{%H-}, APos, 1))[1];
+end;
+
+function UnicodeEnds(const AText: UnicodeString; const AEndings: array of UnicodeString): Boolean;
+var
+  i: SizeInt;
+begin
+  Result := false;
+
+  for i := Low(AEndings) to High(AEndings) do begin
+    if Copy(AText, Length(AText)-Length(AEndings[i])+1, Length(AEndings[i])) = AEndings[i] then exit(true);
+  end;
+end;
+
+function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
+var
+  i: SizeInt;
+begin
+  Result := false;
+
+  for i := Low(AStarts) to High(AStarts) do begin
+    if Copy(AText, 1, Length(AStarts[i])-1) = AStarts[i] then exit(true);
+  end;
 end;
 
 procedure Nothing;

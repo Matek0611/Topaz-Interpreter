@@ -294,7 +294,7 @@ begin
     'PRIVATE': AddToken(stkPrivate);
     'PROTECTED': AddToken(stkProtected);
     'PUBLIC': AddToken(stkPublic);
-    'USE': AddToken(stkUses);
+    'USE': AddToken(stkUse);
     'PLATFORM': AddToken(stkPlatform);
     'UNIMPLEMENTED': AddToken(stkUnimplemented);
     'DEPRECATED': AddToken(stkDeprecated);

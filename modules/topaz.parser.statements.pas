@@ -380,6 +380,44 @@ type
     property CodeExpression: TTopazExpression read FCodeExpression write FCodeExpression;
   end;
 
+  { TTopazUseStatementPart }
+
+  TTopazUseStatementPart = class
+  private
+    FElements: TTopazSourceTokenPairs;
+    FNamespace: TTopazSourceTokenList;
+    FPath: TTopazSourceString;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function Clone: TTopazUseStatementPart;
+    function GetRealPath: TTopazSourceString;
+
+    property Namespace: TTopazSourceTokenList read FNamespace;
+    property Path: TTopazSourceString read FPath write FPath;
+    property Elements: TTopazSourceTokenPairs read FElements;
+  end;
+
+  TTopazUseStatementParts = specialize TTopazObjectList<TTopazUseStatementPart>;
+
+  { TTopazUseStatement }
+
+  TTopazUseStatement = class(TTopazStatement)
+  private
+    FParts: TTopazUseStatementParts;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazUseStatement; override;
+
+    function AddPart: TTopazUseStatementPart;
+
+    property Parts: TTopazUseStatementParts read FParts;
+  end;
+
 implementation
 
 uses Topaz.Interpreter, Topaz.Parser.Expressions;
@@ -1107,6 +1145,87 @@ function TTopazExitStatement.Clone: TTopazExitStatement;
 begin
   Result := TTopazExitStatement.Create(SafeClone(FCodeExpression));
   CloneBasics(Result);
+end;
+
+{ TTopazUseStatementPart }
+
+constructor TTopazUseStatementPart.Create;
+begin
+  FNamespace := TTopazSourceTokenList.Create();
+  FPath := '';
+  FElements := TTopazSourceTokenPairs.Create();
+end;
+
+destructor TTopazUseStatementPart.Destroy;
+begin
+  FNamespace.Free;
+  FElements.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazUseStatementPart.Clone: TTopazUseStatementPart;
+begin
+  Result := TTopazUseStatementPart.Create;
+  Result.FNamespace.Assign(FNamespace);
+  Result.FPath := FPath;
+  Result.FElements.Assign(FElements);
+end;
+
+function TTopazUseStatementPart.GetRealPath: TTopazSourceString;
+var
+  i: SizeInt;
+begin
+  Result := Trim(FPath);
+  if Result = '' then
+    Result := '.' + DirectorySeparator
+  else if Result[Length(Result)-1] <> DirectorySeparator then
+    Result += DirectorySeparator;
+
+  for i := 0 to FNamespace.Count-1 do
+    Result += FNamespace[i].Term + '.';
+
+  Result += 'tpz';
+end;
+
+{ TTopazUseStatement }
+
+constructor TTopazUseStatement.Create;
+begin
+  inherited Create;
+
+  FKind := skUse;
+
+  FParts := TTopazUseStatementParts.Create;
+end;
+
+destructor TTopazUseStatement.Destroy;
+begin
+  FParts.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazUseStatement.AsString: TTopazSourceString;
+begin
+  Result := '<use>';
+end;
+
+function TTopazUseStatement.Clone: TTopazUseStatement;
+var
+  i: SizeInt;
+begin
+  Result := TTopazUseStatement.Create;
+  CloneBasics(Result);
+
+  for i := 0 to FParts.Count-1 do
+    Result.FParts.Add(FParts[i].Clone);
+end;
+
+function TTopazUseStatement.AddPart: TTopazUseStatementPart;
+begin
+  Result := TTopazUseStatementPart.Create;
+  FParts.Add(Result);
 end;
 
 end.

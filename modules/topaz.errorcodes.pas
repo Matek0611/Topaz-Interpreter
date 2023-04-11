@@ -315,7 +315,7 @@ begin
   TopazTokenKindStrings[stkPlatform] := '';
   TopazTokenKindStrings[stkMessage] := '';
   TopazTokenKindStrings[stkDocComment] := 'documentation comment';
-  TopazTokenKindStrings[stkUses] := '';
+  TopazTokenKindStrings[stkUse] := '';
   TopazTokenKindStrings[stkRaise] := '';
   TopazTokenKindStrings[stkTry] := '';
   TopazTokenKindStrings[stkFinally] := '';
@@ -505,7 +505,7 @@ begin
   TopazTokenKindStrings[stkPlatform] := '';
   TopazTokenKindStrings[stkMessage] := '';
   TopazTokenKindStrings[stkDocComment] := 'komentarz dokumentacyjny';
-  TopazTokenKindStrings[stkUses] := '';
+  TopazTokenKindStrings[stkUse] := '';
   TopazTokenKindStrings[stkRaise] := '';
   TopazTokenKindStrings[stkTry] := '';
   TopazTokenKindStrings[stkFinally] := '';

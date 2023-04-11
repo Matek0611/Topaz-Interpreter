@@ -47,28 +47,6 @@ type
     procedure ShowException(E: Exception); override;
   end;
 
-function UnicodeEnds(const AText: UnicodeString; const AEndings: array of UnicodeString): Boolean;
-var
-  i: SizeInt;
-begin
-  Result := false;
-
-  for i := Low(AEndings) to High(AEndings) do begin
-    if Copy(AText, Length(AText)-Length(AEndings[i])+1, Length(AEndings[i])) = AEndings[i] then exit(true);
-  end;
-end;
-
-function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
-var
-  i: SizeInt;
-begin
-  Result := false;
-
-  for i := Low(AStarts) to High(AStarts) do begin
-    if Copy(AText, 1, Length(AStarts[i])-1) = AStarts[i] then exit(true);
-  end;
-end;
-
 { TTopazApplication }
 
 procedure TTopazApplication.DoRun;
@@ -159,6 +137,7 @@ begin
   WelcomeShown := false;
 
   Interpreter := TTopazInterpreter.Create;
+  Interpreter.CorePath := Location + 'core' + DirectorySeparator;
 end;
 
 destructor TTopazApplication.Destroy;
