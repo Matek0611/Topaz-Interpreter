@@ -1285,7 +1285,7 @@ var
   function GetArgV: TTopazVariable;
   var
     arr: TTopazNativeArray;
-    s: AnsiString;
+    s: AnsiString = '';
     id: SizeInt = 1;
     j: SizeInt;
   begin
@@ -1298,11 +1298,16 @@ var
       if FileExists(s) and (LowerCase(ExtractFileExt(s)) = '.tpz') then begin
         id := 2;
         arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(s))));
-      end else arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(''))));
+      end else begin
+        s := '';
+        arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(''))));
+      end;
 
       for j := id to argc-1 do
         arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(argv[j]))));
     end;
+
+    AInstance.Fields['PATH'] := TTopazVariable.Create('PATH', i.CreateObject(TTopazObject.Create(UnicodeString(ExtractFilePath(Trim(s)))), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
 
     Result := TTopazVariable.Create('ARGV', i.CreateObject(TTopazObject.Create(arr), TTopazTypeDefinitions.Defaults['TSTRINGARRAY']), true);
   end;

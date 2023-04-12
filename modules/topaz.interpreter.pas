@@ -624,11 +624,13 @@ type
   private
     FContext: TTopazContext;
     FName: TTopazSourceString;
+    FPath: TTopazSourceString;
   public
-    constructor Create(const AName: TTopazSourceString; const AContext: TTopazContext);
+    constructor Create(const AName, APath: TTopazSourceString; const AContext: TTopazContext);
     destructor Destroy; override;
 
     property Name: TTopazSourceString read FName write FName;
+    property Path: TTopazSourceString read FPath write FPath;
     property Context: TTopazContext read FContext write FContext;
   end;
 
@@ -1460,7 +1462,7 @@ implementation
 
 uses
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ExternalCalls,
-  Topaz.NativeElements, Topaz.Console, dynlibs, DateUtils;
+  Topaz.NativeElements, Topaz.Console, dynlibs, DateUtils, LazFileUtils;
 
 type
   TTopazSourceTokenArrayHelper = specialize TTopazArrayHelper<TTopazSourceToken>;
@@ -6731,12 +6733,13 @@ end;
 
 { TTopazNamespace }
 
-constructor TTopazNamespace.Create(const AName: TTopazSourceString;
+constructor TTopazNamespace.Create(const AName, APath: TTopazSourceString;
   const AContext: TTopazContext);
 begin
   inherited Create(oeNamespace);
 
   FName := TopazUpperCase(AName);
+  FPath := APath;
   FContext := AContext;
 end;
 
@@ -9136,14 +9139,16 @@ end;
 function TTopazParser.StmtUse: TTopazStatement;
 var
   part: TTopazUseStatementPart;
+  c: UnicodeChar;
+  n, a: TTopazSourceToken;
 begin
   Result := TTopazUseStatement.Create;
   Result.SetPos(FPrevious.StartPos, FPrevious.EndPos);
 
   try
-    Expect(stkIdentifier);
-
     repeat
+      Expect(stkIdentifier);
+
       part := TTopazUseStatement(Result).AddPart;
 
       part.Namespace.Add(FPrevious);
@@ -9153,26 +9158,38 @@ begin
       end;
 
       if Match([stkRoundLeft]) then begin
-
         if Match([stkAsterisk]) then
           part.Elements.Add(TTopazSourceTokenPair.Create(FPrevious, FPrevious))
-        else while Match([stkComma]) do begin
-          // ... as ...
-        end;
+        else repeat
+          Expect(stkIdentifier);
+          n := FPrevious;
+
+          if Match([stkAs]) then begin
+            Expect(stkIdentifier);
+            a := FPrevious;
+          end else a := n;
+
+          part.Elements.Add(TTopazSourceTokenPair.Create(n, a));
+        until not Match([stkComma]);
 
         Expect(stkRoundRight);
+      end else if Match([stkAs]) then begin
+        Expect(stkIdentifier);
+        part.NamespaceAlias := TopazUpperCase(FPrevious.Term);
       end;
 
       if Match([stkIn]) then begin
         Match([stkString]);
-        part.Path := UnicodeStringReplace(FPrevious.Term, '/', DirectorySeparator, [rfReplaceAll]);
-      end;
+        part.Path := FPrevious.Term;
 
-      if Match([stkComma]) then
-        Expect(stkIdentifier);
-    until not Match([stkSemicolon]);
+        for c in ['\', '/'] do
+          UnicodeStringReplace(FPrevious.Term, c, DirectorySeparator, [rfReplaceAll]);
+      end;
+    until not Match([stkComma]);
 
     Result.EndPos := FPrevious.EndPos;
+
+    CheckStmtDirectives(Result);
   except
     on e: Exception do begin
       FreeAndNil(Result);
@@ -10969,8 +10986,98 @@ end;
 
 procedure TTopazInterpreter.VisitStmtUse(AStmt: TTopazStatement;
   const AThread: TThread);
+var
+  use: TTopazUseStatement absolute AStmt;
+  part: TTopazUseStatementPart;
+  i, j: SizeInt;
+  path, filename, spath, code: TTopazSourceString;
+  v: TTopazVariable;
+  ctx, gctx, cctx: TTopazContext;
+  p: TTopazParser;
+  r: TTopazResolver;
+  stmts: TTopazStatements = nil;
 begin
+  for i := 0 to use.Parts.Count-1 do begin
+    part := use.Parts[i];
 
+    filename := '';
+    for j := 0 to part.Namespace.Count-1 do
+      filename += part.Namespace[j].Term + '.';
+    filename += 'tpz';
+
+    path := part.Path;
+    v := AsyncContext(AThread).FindConstant('SELF', -1);
+    if Assigned(v) then begin
+      spath := v.Value.AsString;
+      if TopazUpperCase(spath) = 'MAIN' then
+        spath := '';
+    end else spath := '';
+    spath := ConcatPaths([spath, path]);
+
+    if not FileExists(spath + filename) then begin
+      spath := FNativeContext.Elements['SYSTEM'].AsConstant.Value.Data.FInstance.Fields['PATH'].Value.Data.FUnicodeString;
+      spath := ConcatPaths([spath, path]);
+
+      if not FileExists(spath + filename) then
+        spath := ConcatPaths([CorePath, path]);
+    end;
+
+    if not FileExists(spath + filename) then
+      raise ETopazRuntimeError.Create(part.Namespace.First.StartPos, part.Namespace.Last.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_MODULE_NOT_FOUND, [ExtractFileNameWithoutExt(filename{%H-})]), TOPAZ_RUNTIME_MODULE_NOT_FOUND, self);
+
+    if part.NamespaceAlias <> '' then begin
+      //if FGlobalContext.Elements.FindOnly() then ;
+    end else begin
+      //for j := 0 to part.Namespace.Count-1 do
+        //part.Namespace[j].Term;
+    end;
+
+    try
+      with TStringList.Create do try
+        LoadFromFile(String(spath + filename));
+        code := TTopazSourceString(Text);
+      finally
+        Free;
+      end;
+
+      try
+        p := TTopazParser.Create;
+        try
+          p.Interpreter := Self;
+          p.Parse(ExtractFileNameWithoutExt(filename{%H-}){%H-}, code, stmts);
+
+          r := TTopazResolver.Create(p);
+          try
+            r.Resolve(stmts, nil);
+          finally
+            r.Free;
+          end;
+        finally
+          p.Free;
+        end;
+
+        gctx := FGlobalContext;
+        cctx := AsyncContext(AThread);
+        try
+          if use.IsLocal then
+            ctx := gctx
+          else
+            ctx := cctx;
+
+
+        finally
+          FGlobalContext := gctx;
+          SetActiveAsyncContext(cctx, AThread, false);
+        end;
+      finally
+        stmts.Free;
+        stmts := nil;
+      end;
+    except
+      on e: Exception do
+        raise ETopazRuntimeError.Create(part.Namespace.First.StartPos, part.Namespace.Last.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_MODULE_INVALID, [ExtractFileNameWithoutExt(filename{%H-})]), TOPAZ_RUNTIME_MODULE_INVALID, self);
+    end;
+  end;
 end;
 
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
@@ -11017,6 +11124,9 @@ begin
           ctx.Collector.CollectObject(Result);
           CheckHints(TTopazProperty(el));
         end;
+      end;
+      oeNamespace: begin
+
       end;
     end;
   end else if TTopazTypeDefinitions.Defaults.FindOnly(TopazUpperCase(expr.Identifier.Term), typ) then begin

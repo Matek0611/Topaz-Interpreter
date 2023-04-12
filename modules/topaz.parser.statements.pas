@@ -386,15 +386,16 @@ type
   private
     FElements: TTopazSourceTokenPairs;
     FNamespace: TTopazSourceTokenList;
+    FNamespaceAlias: TTopazSourceString;
     FPath: TTopazSourceString;
   public
     constructor Create;
     destructor Destroy; override;
 
     function Clone: TTopazUseStatementPart;
-    function GetRealPath: TTopazSourceString;
 
     property Namespace: TTopazSourceTokenList read FNamespace;
+    property NamespaceAlias: TTopazSourceString read FNamespaceAlias write FNamespaceAlias;
     property Path: TTopazSourceString read FPath write FPath;
     property Elements: TTopazSourceTokenPairs read FElements;
   end;
@@ -1153,6 +1154,7 @@ constructor TTopazUseStatementPart.Create;
 begin
   FNamespace := TTopazSourceTokenList.Create();
   FPath := '';
+  FNamespaceAlias := '';
   FElements := TTopazSourceTokenPairs.Create();
 end;
 
@@ -1170,22 +1172,7 @@ begin
   Result.FNamespace.Assign(FNamespace);
   Result.FPath := FPath;
   Result.FElements.Assign(FElements);
-end;
-
-function TTopazUseStatementPart.GetRealPath: TTopazSourceString;
-var
-  i: SizeInt;
-begin
-  Result := Trim(FPath);
-  if Result = '' then
-    Result := '.' + DirectorySeparator
-  else if Result[Length(Result)-1] <> DirectorySeparator then
-    Result += DirectorySeparator;
-
-  for i := 0 to FNamespace.Count-1 do
-    Result += FNamespace[i].Term + '.';
-
-  Result += 'tpz';
+  Result.FNamespaceAlias := FNamespaceAlias;
 end;
 
 { TTopazUseStatement }
