@@ -36,6 +36,7 @@ const
   TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC = TOPAZ_SOURCE_GENERAL + 13;
   TOPAZ_SOURCE_DUPLICATE_IDENT = TOPAZ_SOURCE_GENERAL + 14;
   TOPAZ_SOURCE_ABSTRACT_HAS_BODY = TOPAZ_SOURCE_GENERAL + 15;
+  TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED = TOPAZ_SOURCE_GENERAL + 16;
 
   TOPAZ_RESOLVER_GENERAL = 2000;
   TOPAZ_RESOLVER_INIT_ITSELF = TOPAZ_RESOLVER_GENERAL + 1;
@@ -98,6 +99,7 @@ var
   TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC,
   TOPAZ_RS_SOURCE_DUPLICATE_IDENT,
   TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY,
+  TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED,
 
   TOPAZ_RS_RESOLVER_INIT_ITSELF,
   TOPAZ_RS_RESOLVER_OUTSIDE_LOOP,
@@ -178,6 +180,7 @@ begin
   TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC := 'Invalid directive "%s" for function type "%s".';
   TOPAZ_RS_SOURCE_DUPLICATE_IDENT := 'Duplicate identifier "%s".';
   TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY := 'An abstract function cannot have any implementation.';
+  TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED := 'The names of namespace parts, functions, parameters, modules, alises and exports cannot be names of built-in elements.';
 
   TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Cannot initialize the element with itself.';
   TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := '"%s" instruction cannot be placed outside the loop.';
@@ -370,6 +373,7 @@ begin
   TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC := 'Nieprawidłowa dyrektywa „%s” dla funkcji typu „%s”.';
   TOPAZ_RS_SOURCE_DUPLICATE_IDENT := 'Zduplikowano identyfikator „%s”.';
   TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY := 'Funkcja abstrakcyjna nie może mieć żadnej implementacji.';
+  TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED := 'Nazwy części przestrzeni nazw, funkcji, parametrów, modułów, aliasów i eksportów nie mogą być nazwami elementów wbudowanych.';
 
   TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Nie można zainicjować elementu z samym sobą.';
   TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := 'Instrukcja „%s” nie może być umieszczona poza pętlą.';

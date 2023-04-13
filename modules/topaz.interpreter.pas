@@ -634,7 +634,7 @@ type
     property Context: TTopazContext read FContext write FContext;
   end;
 
-  TTopazNamespaces = specialize TTopazClassHashMap<TTopazSourceString, TTopazNamespace, TTopazHashMapStringFunction>;
+  TTopazNamespaces = specialize TTopazHashMap<TTopazSourceString, TTopazNamespace, TTopazHashMapStringFunction>;
 
   TTopazCallableKind = (ckFunction, ckClass);
 
@@ -1289,6 +1289,7 @@ type
     FHintsQueue: TTopazHintDirectivesQueue;
     FCorePath: TTopazSourceString;
     FAssembly: TTopazAssemblyVirtualMachine;
+    FLoadedNamespaces: TTopazNamespaces;
 
     function GetCorePath: TTopazSourceString;
     function GetOnCustomHintReport: TTopazHintReportProc;
@@ -8668,7 +8669,7 @@ begin
         end;
         stkStatic: begin
           if AStmt.IsPublic then
-            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['public']), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter)
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['static']), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter)
           else
             AStmt.IsPublic := true;
         end;
@@ -8947,6 +8948,8 @@ var
 begin
   Result := nil;
   name := FCurrent;
+  if IsBuiltInType(name.Term) then
+    raise ETopazSourceError.Create(name.StartPos, name.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED, FInterpreter);
   expr := ElmtAnonymous(true) as TTopazAnonymousExpression;
   Result := TTopazFuncDeclStatement.Create(name, expr);
 
@@ -9148,12 +9151,16 @@ begin
   try
     repeat
       Expect(stkIdentifier);
+      if IsBuiltInType(FPrevious.Term) then
+        raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED, FInterpreter);
 
       part := TTopazUseStatement(Result).AddPart;
 
       part.Namespace.Add(FPrevious);
       while Match([stkDot]) do begin
         Expect(stkIdentifier);
+        if IsBuiltInType(FPrevious.Term) then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED, FInterpreter);
         part.Namespace.Add(FPrevious);
       end;
 
@@ -9167,7 +9174,12 @@ begin
           if Match([stkAs]) then begin
             Expect(stkIdentifier);
             a := FPrevious;
-          end else a := n;
+          end else a := Default(TTopazSourceToken);
+
+          if IsBuiltInType(a.Term) then
+            raise ETopazSourceError.Create(a.StartPos, a.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED, FInterpreter);
+          if IsBuiltInType(n.Term) then
+            raise ETopazSourceError.Create(n.StartPos, n.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED, FInterpreter);
 
           part.Elements.Add(TTopazSourceTokenPair.Create(n, a));
         until not Match([stkComma]);
@@ -9175,6 +9187,8 @@ begin
         Expect(stkRoundRight);
       end else if Match([stkAs]) then begin
         Expect(stkIdentifier);
+        if IsBuiltInType(FPrevious.Term) then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED, FInterpreter);
         part.NamespaceAlias := TopazUpperCase(FPrevious.Term);
       end;
 
@@ -9633,6 +9647,8 @@ begin
         Expect(stkIdentifier);
         FPrevious.Term := TopazUpperCase(FPrevious.Term);
 
+        if IsBuiltInType(FPrevious.Term) then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED, FInterpreter);
         if an.GenericSpecs.Find(FPrevious) > -1 then
           raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT, FInterpreter);
 
@@ -9659,6 +9675,8 @@ begin
         Expect(stkIdentifier);
         FPrevious.Term := TopazUpperCase(FPrevious.Term);
 
+        if IsBuiltInType(FPrevious.Term) then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED, FInterpreter);
         if TTopazSourceTokenArrayHelper.FindElement(names, FPrevious) > -1 then
           raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT, FInterpreter);
 
@@ -10990,12 +11008,26 @@ var
   use: TTopazUseStatement absolute AStmt;
   part: TTopazUseStatementPart;
   i, j: SizeInt;
-  path, filename, spath, code: TTopazSourceString;
+  path, filename, spath, code, fname: TTopazSourceString;
   v: TTopazVariable;
   ctx, gctx, cctx: TTopazContext;
   p: TTopazParser;
   r: TTopazResolver;
   stmts: TTopazStatements = nil;
+  oe, foe, toe: TTopazObjectElement;
+  it: TTopazObjectElements.TTopazHashMapIterator;
+
+  procedure ImportElement(AName, AAlias: TTopazSourceString);
+  var
+    el: TTopazObjectElement;
+  begin
+    if ctx.Elements.FindOnly(AName, el) then begin
+
+    end;
+
+    //ctx.Elements[IfThen(AAlias <> '', AAlias, AName)] := oe.AsNamespace.Context.Elements[AName].Path = ... if the same path then free;
+  end;
+
 begin
   for i := 0 to use.Parts.Count-1 do begin
     part := use.Parts[i];
@@ -11006,7 +11038,7 @@ begin
     filename += 'tpz';
 
     path := part.Path;
-    v := AsyncContext(AThread).FindConstant('SELF', -1);
+    v := FGlobalContext.FindConstant('SELF', -1);
     if Assigned(v) then begin
       spath := v.Value.AsString;
       if TopazUpperCase(spath) = 'MAIN' then
@@ -11025,57 +11057,128 @@ begin
     if not FileExists(spath + filename) then
       raise ETopazRuntimeError.Create(part.Namespace.First.StartPos, part.Namespace.Last.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_MODULE_NOT_FOUND, [ExtractFileNameWithoutExt(filename{%H-})]), TOPAZ_RUNTIME_MODULE_NOT_FOUND, self);
 
-    if part.NamespaceAlias <> '' then begin
-      //if FGlobalContext.Elements.FindOnly() then ;
-    end else begin
-      //for j := 0 to part.Namespace.Count-1 do
-        //part.Namespace[j].Term;
-    end;
+    oe := nil;
+    if FGlobalContext.Elements.FindOnly(TopazUpperCase(part.Namespace[0].Term), oe) and oe.IsNamespace then begin
+      for j := 1 to part.Namespace.Count-1 do begin
+        if not oe.AsNamespace.Context.Elements.FindOnly(TopazUpperCase(part.Namespace[j].Term), oe) or not oe.IsNamespace then begin
+          oe := nil;
+          break;
+        end;
+      end;
+    end else oe := nil;
+    if not Assigned(oe) and (part.NamespaceAlias <> '') then
+      if FGlobalContext.Elements.FindOnly(TopazUpperCase(part.Namespace[0].Term), oe) and not oe.IsNamespace then
+        oe := nil;
+    if not Assigned(oe) then
+      oe := FLoadedNamespaces.Find(TopazUpperCase(ExtractFileNameWithoutExt(filename{%H-}){%H-}));
 
     try
-      with TStringList.Create do try
-        LoadFromFile(String(spath + filename));
-        code := TTopazSourceString(Text);
-      finally
-        Free;
-      end;
+      if not Assigned(oe) or (oe.AsNamespace.Path = '') then begin
+        with TStringList.Create do try
+          LoadFromFile(String(spath + filename));
+          code := TTopazSourceString(Text);
+        finally
+          Free;
+        end;
 
-      try
-        p := TTopazParser.Create;
         try
-          p.Interpreter := Self;
-          p.Parse(ExtractFileNameWithoutExt(filename{%H-}){%H-}, code, stmts);
-
-          r := TTopazResolver.Create(p);
+          p := TTopazParser.Create;
           try
-            r.Resolve(stmts, nil);
+            p.Interpreter := Self;
+            p.Parse(ExtractFileNameWithoutExt(filename{%H-}){%H-}, code, stmts);
+
+            r := TTopazResolver.Create(p);
+            try
+              r.Resolve(stmts, nil);
+            finally
+              r.Free;
+            end;
           finally
-            r.Free;
+            p.Free;
+          end;
+
+          try
+            foe := nil;
+            if Assigned(oe) then
+              oe.AsNamespace.Path := spath + filename
+            else if part.NamespaceAlias <> '' then begin
+              oe := TTopazNamespace.Create(TopazUpperCase(part.NamespaceAlias), spath + filename, TTopazContext.Create(FNativeContext, true));
+              foe := oe;
+            end else begin
+              oe := TTopazNamespace.Create(TopazUpperCase(part.Namespace[0].Term), '', TTopazContext.Create(FNativeContext, true));
+              foe := oe;
+              for j := 1 to part.Namespace.Count-1 do
+                oe := TTopazNamespace.Create(TopazUpperCase(part.Namespace[j].Term), '', TTopazContext.Create(FNativeContext, true));
+              oe.AsNamespace.Path := spath + filename;
+            end;
+
+            gctx := FGlobalContext;
+            cctx := AsyncContext(AThread);
+            try
+              FGlobalContext := oe.AsNamespace.Context;
+              SetActiveAsyncContext(oe.AsNamespace.Context, AThread, false);
+
+              toe := FGlobalContext.FindConstant('SELF', -1);
+              if not Assigned(toe) then
+                FGlobalContext.Elements['SELF'] := TTopazVariable.Create('SELF', CreateObject(TTopazObject.Create(oe.AsNamespace.Path)), true)
+              else begin
+                with toe.AsConstant.Value do begin
+                  DecSetRef;
+                  DecRef;
+                end;
+                toe.AsConstant.Value := CreateObject(TTopazObject.Create(oe.AsNamespace.Path));
+                toe.AsConstant.Value.IncSetRef;
+              end;
+
+              for j := 0 to stmts.Count-1 do
+                Execute(stmts[j]);
+            finally
+              FGlobalContext := gctx;
+              SetActiveAsyncContext(cctx, AThread, false);
+            end;
+
+            if Assigned(foe) then begin
+              if part.NamespaceAlias <> '' then
+                fname := TopazUpperCase(part.NamespaceAlias)
+              else
+                fname := TopazUpperCase(part.Namespace[0].Term);
+
+              if Assigned(gctx.Elements[fname]) then
+                if gctx.Elements[fname].IsNamespace then
+                  gctx.Elements[fname].Free
+                else raise Exception.Create('');
+
+              gctx.Elements[fname] := foe;
+              FLoadedNamespaces[TopazUpperCase(ExtractFileNameWithoutExt(filename{%H-}){%H-})] := oe.AsNamespace;
+            end;
+          except
+            if gctx.Elements.Find(fname) <> oe then
+              oe.Free;
+            oe := nil;
+            raise;
           end;
         finally
-          p.Free;
+          stmts.Free;
+          stmts := nil;
         end;
-
-        gctx := FGlobalContext;
-        cctx := AsyncContext(AThread);
-        try
-          if use.IsLocal then
-            ctx := gctx
-          else
-            ctx := cctx;
-
-
-        finally
-          FGlobalContext := gctx;
-          SetActiveAsyncContext(cctx, AThread, false);
-        end;
-      finally
-        stmts.Free;
-        stmts := nil;
       end;
+
+      if use.IsPublic then
+        ctx := FGlobalContext
+      else
+        ctx := AsyncContext(AThread);
+
+      if (part.Elements.Count = 1) and (part.Elements[0].Key.Kind = stkAsterisk) then begin
+        it := oe.AsNamespace.Context.Elements.First;
+
+        while it.IsPresent do begin
+          ImportElement(it.Node^.Key, '');
+          it.Next;
+        end;
+      end else for j := 0 to part.Elements.Count-1 do
+        ImportElement(TopazUpperCase(part.Elements[j].Key.Term), TopazUpperCase(part.Elements[i].Value.Term));
     except
-      on e: Exception do
-        raise ETopazRuntimeError.Create(part.Namespace.First.StartPos, part.Namespace.Last.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_MODULE_INVALID, [ExtractFileNameWithoutExt(filename{%H-})]), TOPAZ_RUNTIME_MODULE_INVALID, self);
+      raise ETopazRuntimeError.Create(part.Namespace.First.StartPos, part.Namespace.Last.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_MODULE_INVALID, [ExtractFileNameWithoutExt(filename{%H-})]), TOPAZ_RUNTIME_MODULE_INVALID, self);
     end;
   end;
 end;
@@ -11614,6 +11717,8 @@ begin
   FAsyncStack := TTopazAsyncCallStack.Create(@FreeAsyncData);
   FHintsQueue := TTopazHintDirectivesQueue.Create();
 
+  FLoadedNamespaces := TTopazNamespaces.Create;
+
   FOnCustomStdIn := nil;
   FOnCustomStdOut := nil;
   FOnCustomStdErr := nil;
@@ -11630,6 +11735,7 @@ end;
 
 destructor TTopazInterpreter.Destroy;
 begin
+  FLoadedNamespaces.Free;
   FAssembly.Free;
 
   AbortAsyncCalls;

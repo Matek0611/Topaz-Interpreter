@@ -11,6 +11,7 @@ unit Topaz.FastContainers;
 {$codepage utf8}
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$modeswitch nestedprocvars}
 {$inline on}
 
 interface
@@ -200,6 +201,7 @@ type
     TTopazHashMapElementCloneProc = procedure (const AElement: V; out AValue: V) of object;
     TTopazHashMapForeachObjProc = procedure(var AElement: PTopazHashMapNode) of object;
     TTopazHashMapForeachProc = procedure(var AElement: PTopazHashMapNode);
+    TTopazHashMapForeachNestedProc = procedure(const AElement: PTopazHashMapNode) is nested;
   private
     FFreeProc: TTopazHashMapElementFreeProc;
     FBuckets: PPTopazHashMapNode;
@@ -238,6 +240,7 @@ type
     procedure CloneFrom(const AMap: TTopazHashMap; const ACloneProc: TTopazHashMapElementCloneProc);
     procedure Foreach(AProc: TTopazHashMapForeachProc); overload;
     procedure Foreach(AProc: TTopazHashMapForeachObjProc); overload;
+    procedure Foreach(AProc: TTopazHashMapForeachNestedProc); overload;
 
     property OnElementFree: TTopazHashMapElementFreeProc read FFreeProc write FFreeProc;
     property Element[const AKey: K]: V read GetElement write SetElement; default;
@@ -1424,6 +1427,24 @@ begin
 end;
 
 procedure TTopazHashMap.Foreach(AProc: TTopazHashMapForeachObjProc);
+var
+  i: UInt32;
+  n: PTopazHashMapNode;
+begin
+  if Length(FBuckets) = 0 then exit;
+
+  for i := 0 to FBucketsCount-1 do begin
+    n := FBuckets[i];
+
+    while Assigned(n) do begin
+      AProc(n);
+      if Assigned(n) then
+        n := n^.Next;
+    end;
+  end;
+end;
+
+procedure TTopazHashMap.Foreach(AProc: TTopazHashMapForeachNestedProc);
 var
   i: UInt32;
   n: PTopazHashMapNode;
