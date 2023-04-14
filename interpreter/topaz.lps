@@ -4,12 +4,12 @@
     <PathDelim Value="\"/>
     <Version Value="12"/>
     <BuildModes Active="Debug"/>
-    <Units Count="71">
+    <Units Count="69">
       <Unit0>
         <Filename Value="topaz.lpr"/>
         <IsPartOfProject Value="True"/>
-        <TopLine Value="48"/>
-        <CursorPos X="9" Y="65"/>
+        <TopLine Value="127"/>
+        <CursorPos X="65" Y="140"/>
         <UsageCount Value="206"/>
         <Loaded Value="True"/>
       </Unit0>
@@ -28,8 +28,8 @@
         <UnitName Value="Topaz.Interpreter"/>
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="3"/>
-        <TopLine Value="11005"/>
-        <CursorPos X="7" Y="11025"/>
+        <TopLine Value="11180"/>
+        <CursorPos X="43" Y="11203"/>
         <UsageCount Value="102"/>
         <Loaded Value="True"/>
       </Unit2>
@@ -37,8 +37,8 @@
         <Filename Value="..\modules\topaz.lexer.pas"/>
         <UnitName Value="Topaz.Lexer"/>
         <EditorIndex Value="6"/>
-        <TopLine Value="613"/>
-        <CursorPos X="26" Y="630"/>
+        <TopLine Value="493"/>
+        <CursorPos X="31" Y="634"/>
         <UsageCount Value="102"/>
         <Loaded Value="True"/>
       </Unit3>
@@ -46,8 +46,8 @@
         <Filename Value="..\modules\topaz.errorcodes.pas"/>
         <UnitName Value="Topaz.ErrorCodes"/>
         <EditorIndex Value="13"/>
-        <TopLine Value="357"/>
-        <CursorPos X="86" Y="376"/>
+        <TopLine Value="182"/>
+        <CursorPos X="3" Y="118"/>
         <UsageCount Value="102"/>
         <Loaded Value="True"/>
       </Unit4>
@@ -55,8 +55,8 @@
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
         <EditorIndex Value="12"/>
-        <TopLine Value="101"/>
-        <CursorPos X="20" Y="120"/>
+        <TopLine Value="32"/>
+        <CursorPos X="3" Y="33"/>
         <UsageCount Value="102"/>
         <Loaded Value="True"/>
       </Unit5>
@@ -73,8 +73,8 @@
         <Filename Value="..\modules\topaz.fastcontainers.pas"/>
         <UnitName Value="Topaz.FastContainers"/>
         <EditorIndex Value="11"/>
-        <TopLine Value="181"/>
-        <CursorPos X="21" Y="193"/>
+        <TopLine Value="222"/>
+        <CursorPos X="15" Y="234"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
       </Unit7>
@@ -100,7 +100,7 @@
         <Filename Value="..\modules\topaz.externalcalls.pas"/>
         <UnitName Value="Topaz.ExternalCalls"/>
         <EditorIndex Value="14"/>
-        <TopLine Value="329"/>
+        <TopLine Value="327"/>
         <CursorPos X="72" Y="317"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
@@ -109,33 +109,33 @@
         <Filename Value="test.tpz"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="30" Y="24"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="1"/>
       </Unit11>
       <Unit12>
         <Filename Value="D:\lazarus\fpc\3.0.4\source\rtl\objpas\sysutils\sysunih.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="41"/>
         <CursorPos X="10" Y="65"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="9"/>
       </Unit12>
       <Unit13>
         <Filename Value="test2.tpz"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="45"/>
         <CursorPos X="35" Y="70"/>
-        <UsageCount Value="65"/>
+        <UsageCount Value="63"/>
       </Unit13>
       <Unit14>
         <Filename Value="core\System.Math.tpz"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="29" Y="20"/>
-        <UsageCount Value="24"/>
+        <UsageCount Value="22"/>
       </Unit14>
       <Unit15>
         <Filename Value="..\modules\topaz.nativeelements.pas"/>
         <UnitName Value="Topaz.NativeElements"/>
         <EditorIndex Value="4"/>
-        <TopLine Value="1290"/>
+        <TopLine Value="1304"/>
         <CursorPos X="137" Y="1304"/>
         <UsageCount Value="104"/>
         <Loaded Value="True"/>
@@ -155,75 +155,75 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="797"/>
         <CursorPos X="3" Y="802"/>
-        <UsageCount Value="96"/>
+        <UsageCount Value="94"/>
       </Unit17>
       <Unit18>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\win\wininc\struct.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="2227"/>
         <CursorPos X="6" Y="2241"/>
-        <UsageCount Value="95"/>
+        <UsageCount Value="93"/>
       </Unit18>
       <Unit19>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\systemh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="824"/>
         <CursorPos X="13" Y="844"/>
-        <UsageCount Value="15"/>
+        <UsageCount Value="13"/>
       </Unit19>
       <Unit20>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\packages\rtl-objpas\src\inc\dateutil.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="411"/>
         <CursorPos X="59" Y="427"/>
-        <UsageCount Value="95"/>
+        <UsageCount Value="93"/>
       </Unit20>
       <Unit21>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\datih.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="21"/>
         <CursorPos X="46" Y="41"/>
-        <UsageCount Value="95"/>
+        <UsageCount Value="93"/>
       </Unit21>
       <Unit22>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\dati.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="246"/>
         <CursorPos X="3" Y="250"/>
-        <UsageCount Value="95"/>
+        <UsageCount Value="93"/>
       </Unit22>
       <Unit23>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\win\wininc\redef.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="735"/>
         <CursorPos X="10" Y="749"/>
-        <UsageCount Value="66"/>
+        <UsageCount Value="64"/>
       </Unit23>
       <Unit24>
         <Filename Value="core\Topaz.Core.OS.tpz"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="5" Y="20"/>
-        <UsageCount Value="49"/>
+        <UsageCount Value="47"/>
       </Unit24>
       <Unit25>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\objpash.inc"/>
         <EditorIndex Value="-1"/>
-        <TopLine Value="260"/>
-        <CursorPos X="10" Y="351"/>
-        <UsageCount Value="6"/>
+        <TopLine Value="245"/>
+        <CursorPos X="29" Y="252"/>
+        <UsageCount Value="10"/>
       </Unit25>
       <Unit26>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\packages\fcl-json\src\fpjson.pp"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="39" Y="47"/>
-        <UsageCount Value="95"/>
+        <UsageCount Value="93"/>
       </Unit26>
       <Unit27>
         <Filename Value="core\Topaz.Core.Math.tpz"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="13"/>
         <CursorPos X="38" Y="18"/>
-        <UsageCount Value="61"/>
+        <UsageCount Value="59"/>
       </Unit27>
       <Unit28>
         <Filename Value="..\modules\topaz.console.pas"/>
@@ -231,122 +231,108 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="150"/>
         <CursorPos X="39" Y="148"/>
-        <UsageCount Value="5"/>
+        <UsageCount Value="3"/>
       </Unit28>
       <Unit29>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysstrh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="133"/>
         <CursorPos X="10" Y="138"/>
-        <UsageCount Value="95"/>
+        <UsageCount Value="93"/>
       </Unit29>
       <Unit30>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysstr.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="1009"/>
         <CursorPos X="9" Y="1018"/>
-        <UsageCount Value="95"/>
+        <UsageCount Value="93"/>
       </Unit30>
       <Unit31>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysformt.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="221"/>
         <CursorPos X="10" Y="223"/>
-        <UsageCount Value="95"/>
+        <UsageCount Value="93"/>
       </Unit31>
       <Unit32>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\syshelph.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="385"/>
         <CursorPos X="61" Y="404"/>
-        <UsageCount Value="94"/>
+        <UsageCount Value="92"/>
       </Unit32>
       <Unit33>
-        <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\syshelpf.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="163"/>
-        <CursorPos X="3" Y="178"/>
-        <UsageCount Value="1"/>
-      </Unit33>
-      <Unit34>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysutilh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="249"/>
-        <CursorPos X="46" Y="276"/>
-        <UsageCount Value="12"/>
-      </Unit34>
-      <Unit35>
+        <CursorPos X="20" Y="269"/>
+        <UsageCount Value="10"/>
+      </Unit33>
+      <Unit34>
         <Filename Value="..\release\demos\fibonacci.tpz"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="30" Y="14"/>
-        <UsageCount Value="40"/>
-      </Unit35>
-      <Unit36>
+        <UsageCount Value="38"/>
+      </Unit34>
+      <Unit35>
         <Filename Value="..\release\test.tpz"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="38"/>
         <CursorPos Y="42"/>
-        <UsageCount Value="19"/>
-      </Unit36>
-      <Unit37>
+        <UsageCount Value="17"/>
+      </Unit35>
+      <Unit36>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\objpas.pp"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="65"/>
         <CursorPos X="47" Y="83"/>
-        <UsageCount Value="6"/>
-      </Unit37>
-      <Unit38>
+        <UsageCount Value="4"/>
+      </Unit36>
+      <Unit37>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysunih.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="27"/>
         <CursorPos X="15" Y="40"/>
-        <UsageCount Value="16"/>
-      </Unit38>
-      <Unit39>
+        <UsageCount Value="14"/>
+      </Unit37>
+      <Unit38>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysuni.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="242"/>
         <CursorPos X="3" Y="212"/>
-        <UsageCount Value="16"/>
-      </Unit39>
-      <Unit40>
+        <UsageCount Value="14"/>
+      </Unit38>
+      <Unit39>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysencodingh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="19"/>
         <CursorPos X="21" Y="30"/>
-        <UsageCount Value="7"/>
-      </Unit40>
-      <Unit41>
+        <UsageCount Value="5"/>
+      </Unit39>
+      <Unit40>
         <Filename Value="D:\lazarus\components\lazutils\lazutf8.pas"/>
         <UnitName Value="LazUTF8"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="132"/>
         <CursorPos X="10" Y="145"/>
-        <UsageCount Value="3"/>
-      </Unit41>
-      <Unit42>
-        <Filename Value="..\..\..\..\Downloads\lazarus_kopia\components\pospolitehtml\besen\src\BESEN.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="317"/>
-        <CursorPos X="26" Y="335"/>
         <UsageCount Value="1"/>
-      </Unit42>
-      <Unit43>
+      </Unit40>
+      <Unit41>
         <Filename Value="..\release\demos\test2.tpz"/>
         <EditorIndex Value="2"/>
         <CursorPos X="2" Y="7"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
-      </Unit43>
-      <Unit44>
+      </Unit41>
+      <Unit42>
         <Filename Value="..\release\demos\test.tpz"/>
         <EditorIndex Value="1"/>
         <TopLine Value="59"/>
         <CursorPos X="49" Y="71"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
-      </Unit44>
-      <Unit45>
+      </Unit42>
+      <Unit43>
         <Filename Value="..\modules\topaz.codeanalyzer.pas"/>
         <UnitName Value="Topaz.CodeAnalyzer"/>
         <EditorIndex Value="5"/>
@@ -354,303 +340,296 @@
         <CursorPos X="38" Y="105"/>
         <UsageCount Value="105"/>
         <Loaded Value="True"/>
-      </Unit45>
-      <Unit46>
+      </Unit43>
+      <Unit44>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\objpas.inc"/>
         <EditorIndex Value="-1"/>
-        <TopLine Value="1125"/>
-        <CursorPos X="6" Y="1066"/>
-        <UsageCount Value="6"/>
-      </Unit46>
-      <Unit47>
+        <TopLine Value="979"/>
+        <CursorPos X="11" Y="992"/>
+        <UsageCount Value="8"/>
+      </Unit44>
+      <Unit45>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\ustringh.inc"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="95" Y="24"/>
-        <UsageCount Value="28"/>
-      </Unit47>
-      <Unit48>
+        <UsageCount Value="26"/>
+      </Unit45>
+      <Unit46>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\ustrings.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="1240"/>
         <CursorPos X="3" Y="1249"/>
-        <UsageCount Value="4"/>
-      </Unit48>
-      <Unit49>
+        <UsageCount Value="2"/>
+      </Unit46>
+      <Unit47>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\x86_64\x86_64.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="446"/>
         <CursorPos X="10" Y="849"/>
-        <UsageCount Value="4"/>
-      </Unit49>
-      <Unit50>
+        <UsageCount Value="2"/>
+      </Unit47>
+      <Unit48>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\except.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="239"/>
-        <UsageCount Value="4"/>
-      </Unit50>
-      <Unit51>
+        <UsageCount Value="2"/>
+      </Unit48>
+      <Unit49>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\system.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="524"/>
         <CursorPos X="3" Y="668"/>
-        <UsageCount Value="7"/>
-      </Unit51>
-      <Unit52>
+        <UsageCount Value="5"/>
+      </Unit49>
+      <Unit50>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\win\sysdir.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="7"/>
         <CursorPos X="11" Y="42"/>
-        <UsageCount Value="7"/>
-      </Unit52>
-      <Unit53>
-        <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\syspchh.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="9"/>
-        <CursorPos X="13" Y="35"/>
-        <UsageCount Value="1"/>
-      </Unit53>
-      <Unit54>
-        <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\syspch.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="52"/>
-        <CursorPos X="3" Y="58"/>
-        <UsageCount Value="1"/>
-      </Unit54>
-      <Unit55>
+        <UsageCount Value="5"/>
+      </Unit50>
+      <Unit51>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\packages\fcl-base\src\syncobjs.pp"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="114"/>
         <CursorPos X="3" Y="122"/>
-        <UsageCount Value="4"/>
-      </Unit55>
-      <Unit56>
+        <UsageCount Value="2"/>
+      </Unit51>
+      <Unit52>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\threadh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="149"/>
         <CursorPos X="11" Y="171"/>
-        <UsageCount Value="4"/>
-      </Unit56>
-      <Unit57>
+        <UsageCount Value="2"/>
+      </Unit52>
+      <Unit53>
         <Filename Value="C:\lazarus\fpc\3.2.2\source\rtl\win64\system.pp"/>
         <UnitName Value="System"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="583"/>
         <CursorPos Y="16"/>
-        <UsageCount Value="5"/>
-      </Unit57>
-      <Unit58>
+        <UsageCount Value="3"/>
+      </Unit53>
+      <Unit54>
         <Filename Value="C:\lazarus\fpc\3.2.2\source\rtl\win\syswin.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="727"/>
         <CursorPos X="11" Y="708"/>
-        <UsageCount Value="5"/>
-      </Unit58>
-      <Unit59>
+        <UsageCount Value="3"/>
+      </Unit54>
+      <Unit55>
         <Filename Value="C:\lazarus\fpc\3.2.2\source\rtl\inc\systemh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="87"/>
         <CursorPos X="3" Y="98"/>
-        <UsageCount Value="5"/>
-      </Unit59>
-      <Unit60>
+        <UsageCount Value="3"/>
+      </Unit55>
+      <Unit56>
         <Filename Value="C:\lazarus\fpc\3.2.2\source\packages\fcl-base\src\custapp.pp"/>
         <UnitName Value="CustApp"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="215"/>
         <CursorPos X="3" Y="219"/>
-        <UsageCount Value="6"/>
-      </Unit60>
-      <Unit61>
+        <UsageCount Value="4"/>
+      </Unit56>
+      <Unit57>
         <Filename Value="C:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysutilh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="319"/>
         <CursorPos X="16" Y="330"/>
-        <UsageCount Value="6"/>
-      </Unit61>
-      <Unit62>
+        <UsageCount Value="4"/>
+      </Unit57>
+      <Unit58>
         <Filename Value="C:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysutils.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="217"/>
         <CursorPos X="35" Y="166"/>
-        <UsageCount Value="6"/>
-      </Unit62>
-      <Unit63>
+        <UsageCount Value="4"/>
+      </Unit58>
+      <Unit59>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\finah.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="18"/>
         <CursorPos X="18" Y="43"/>
-        <UsageCount Value="7"/>
-      </Unit63>
-      <Unit64>
+        <UsageCount Value="5"/>
+      </Unit59>
+      <Unit60>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\fina.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="417"/>
         <CursorPos X="10" Y="424"/>
-        <UsageCount Value="7"/>
-      </Unit64>
-      <Unit65>
+        <UsageCount Value="5"/>
+      </Unit60>
+      <Unit61>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\win\syswinh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="8"/>
         <CursorPos X="2" Y="24"/>
-        <UsageCount Value="6"/>
-      </Unit65>
-      <Unit66>
+        <UsageCount Value="4"/>
+      </Unit61>
+      <Unit62>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\win64\system.pp"/>
         <UnitName Value="System"/>
         <EditorIndex Value="-1"/>
-        <UsageCount Value="6"/>
-      </Unit66>
-      <Unit67>
+        <UsageCount Value="4"/>
+      </Unit62>
+      <Unit63>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\packages\fcl-base\src\custapp.pp"/>
         <UnitName Value="CustApp"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="323"/>
         <CursorPos X="3" Y="171"/>
-        <UsageCount Value="6"/>
-      </Unit67>
-      <Unit68>
+        <UsageCount Value="4"/>
+      </Unit63>
+      <Unit64>
         <Filename Value="D:\lazarus\components\lazutils\lazfileutils.pas"/>
         <UnitName Value="LazFileUtils"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="542"/>
         <CursorPos X="3" Y="567"/>
-        <UsageCount Value="7"/>
-      </Unit68>
-      <Unit69>
+        <UsageCount Value="5"/>
+      </Unit64>
+      <Unit65>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\classes\classesh.inc"/>
         <EditorIndex Value="-1"/>
-        <UsageCount Value="7"/>
-      </Unit69>
-      <Unit70>
+        <UsageCount Value="5"/>
+      </Unit65>
+      <Unit66>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\classes\stringl.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="1340"/>
         <CursorPos X="3" Y="1371"/>
-        <UsageCount Value="7"/>
-      </Unit70>
+        <UsageCount Value="5"/>
+      </Unit66>
+      <Unit67>
+        <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\math.pp"/>
+        <UnitName Value="Math"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="401"/>
+        <CursorPos X="27" Y="650"/>
+        <UsageCount Value="8"/>
+      </Unit67>
+      <Unit68>
+        <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysutils.inc"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="800"/>
+        <CursorPos X="3" Y="821"/>
+        <UsageCount Value="8"/>
+      </Unit68>
     </Units>
-    <JumpHistory Count="30" HistoryIndex="29">
+    <JumpHistory Count="28" HistoryIndex="27">
       <Position1>
-        <Filename Value="..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="243" Column="54" TopLine="234"/>
+        <Filename Value="..\modules\topaz.interpreter.pas"/>
+        <Caret Line="9212" Column="36" TopLine="9154"/>
       </Position1>
       <Position2>
-        <Filename Value="..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="1454" Column="16" TopLine="1436"/>
+        <Filename Value="..\modules\topaz.interpreter.pas"/>
+        <Caret Line="11049" Column="37" TopLine="10841"/>
       </Position2>
       <Position3>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11151" Column="20" TopLine="11137"/>
+        <Caret Line="1360" Column="24" TopLine="1340"/>
       </Position3>
       <Position4>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11004" Column="5" TopLine="10983"/>
+        <Caret Line="1145" Column="21" TopLine="1123"/>
       </Position4>
       <Position5>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11154" Column="56" TopLine="11135"/>
+        <Caret Line="1118" Column="18" TopLine="1113"/>
       </Position5>
       <Position6>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11149" Column="35" TopLine="11135"/>
+        <Caret Line="1145" Column="22" TopLine="1125"/>
       </Position6>
       <Position7>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11151" Column="25" TopLine="11135"/>
+        <Caret Line="11026" Column="42" TopLine="11020"/>
       </Position7>
       <Position8>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11147" Column="68" TopLine="11135"/>
+        <Caret Line="1405" Column="21" TopLine="1392"/>
       </Position8>
       <Position9>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11145" Column="73" TopLine="11132"/>
+        <Caret Line="12152" Column="40" TopLine="12138"/>
       </Position9>
       <Position10>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11150" Column="51" TopLine="11133"/>
+        <Caret Line="10832" Column="24" TopLine="10821"/>
       </Position10>
       <Position11>
-        <Filename Value="..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="166" Column="31" TopLine="149"/>
+        <Filename Value="..\modules\topaz.interpreter.pas"/>
+        <Caret Line="12157" Column="52" TopLine="12138"/>
       </Position11>
       <Position12>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11003" Column="44" TopLine="10987"/>
+        <Caret Line="12158" Column="49" TopLine="12138"/>
       </Position12>
       <Position13>
-        <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11148" Column="49" TopLine="11135"/>
+        <Filename Value="..\modules\topaz.sourceutils.pas"/>
+        <Caret Line="120" Column="20" TopLine="101"/>
       </Position13>
       <Position14>
-        <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11150" Column="55" TopLine="11135"/>
+        <Filename Value="..\modules\topaz.sourceutils.pas"/>
+        <Caret Line="178" Column="12" TopLine="165"/>
       </Position14>
       <Position15>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11004" Column="42" TopLine="10987"/>
+        <Caret Line="1353" Column="22" TopLine="1338"/>
       </Position15>
       <Position16>
-        <Filename Value="..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="162" Column="74" TopLine="149"/>
+        <Filename Value="..\modules\topaz.interpreter.pas"/>
+        <Caret Line="11482" Column="34" TopLine="11466"/>
       </Position16>
       <Position17>
-        <Filename Value="..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="164" Column="84" TopLine="148"/>
+        <Filename Value="..\modules\topaz.interpreter.pas"/>
+        <Caret Line="5729" Column="34" TopLine="5712"/>
       </Position17>
       <Position18>
-        <Filename Value="..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="207" Column="72" TopLine="188"/>
+        <Filename Value="..\modules\topaz.interpreter.pas"/>
+        <Caret Line="1519" Column="58" TopLine="1500"/>
       </Position18>
       <Position19>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11152" Column="27" TopLine="11140"/>
+        <Caret Line="11025" Column="88" TopLine="11018"/>
       </Position19>
       <Position20>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11159" Column="28" TopLine="11138"/>
+        <Caret Line="11027" Column="73" TopLine="11018"/>
       </Position20>
       <Position21>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11012" Column="65" TopLine="10994"/>
+        <Caret Line="11033" Column="103" TopLine="11018"/>
       </Position21>
       <Position22>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="9160" Column="43" TopLine="9145"/>
+        <Caret Line="11186" Column="55" TopLine="11173"/>
       </Position22>
       <Position23>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="9212" Column="36" TopLine="9154"/>
+        <Caret Line="11036" Column="31" TopLine="11016"/>
       </Position23>
       <Position24>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11049" Column="37" TopLine="10841"/>
+        <Caret Line="1407" Column="25" TopLine="1398"/>
       </Position24>
       <Position25>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="1360" Column="24" TopLine="1340"/>
+        <Caret Line="12172" Column="33" TopLine="12163"/>
       </Position25>
       <Position26>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="1145" Column="21" TopLine="1123"/>
+        <Caret Line="11037" Column="40" TopLine="11019"/>
       </Position26>
       <Position27>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="1118" Column="18" TopLine="1113"/>
+        <Caret Line="11036" Column="15" TopLine="11023"/>
       </Position27>
       <Position28>
         <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="8955" Column="68" TopLine="9131"/>
+        <Caret Line="11045" Column="44" TopLine="11110"/>
       </Position28>
-      <Position29>
-        <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="1145" Column="22" TopLine="1125"/>
-      </Position29>
-      <Position30>
-        <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11026" Column="42" TopLine="11020"/>
-      </Position30>
     </JumpHistory>
     <RunParams>
       <FormatVersion Value="2"/>
@@ -685,7 +664,7 @@
   <Debugging>
     <Watches>
       <Item>
-        <Expression Value="fcurrent"/>
+        <Expression Value="part.elements.farray[j]"/>
       </Item>
     </Watches>
   </Debugging>

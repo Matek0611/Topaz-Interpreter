@@ -1404,7 +1404,8 @@ type
     function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazProperty;
     function FindExtensions(const ATypeName, AElementName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazTypeExtensionArray;
 
-    procedure RemoveVarConst(const AName: TTopazSourceString; const AThread: TThread = nil);
+    procedure RemoveElement(const AName: TTopazSourceString; const AThread: TThread = nil;
+      const ACustomContext: TTopazContext = nil);
 
     class procedure CheckKeyboardInterrupt;
     class procedure RaiseKeyboardInterrupt;
@@ -5734,7 +5735,7 @@ begin
         end;
       end;
     end;
-    okCallable: Result := '$' {%H-}+ hexStr(FData.FCallable);
+    okCallable: Result := '<callable "' + FData.FCallable.Name + '">';
     okPointer: Result := IfThen(Assigned(FData.FPointer), '$' + hexStr(FData.FPointer){%H-}, 'nil');
     okByte: Result := {%H-}IntToStr(FData.FByte);
     okShortInt: Result := {%H-}IntToStr(FData.FShortInt);
@@ -5769,7 +5770,7 @@ begin
     okArray: Result := FData.FArray.AsString;
     okType: Result := '<type "' + FData.FType.Name + '">';
     else if IsHolder then
-      Result := '<holder "' + FData.FHolder.ClassName + '$' + hexStr(FData.FHolder) + '">'
+      Result := '<holder "' + FData.FHolder.UnitName + '.' + FData.FHolder.ClassName + '">'
     else
       Result := '';
   end;
@@ -10830,8 +10831,13 @@ begin
   nvar.HintDirectives := decl.HintDirectives;
   nvar.HintDirectivesKinds := decl.HintDirectivesKinds;
 
-  RemoveVarConst(n, th); // uniqueness
-  AsyncContext(th).Elements[n] := nvar;
+  try
+    RemoveElement(n, th); // uniqueness
+    AsyncContext(th).Elements[n] := nvar;
+  except
+    FreeAndNil(nvar);
+    raise;
+  end;
 end;
 
 procedure TTopazInterpreter.VisitStmtPack(AStmt: TTopazStatement;
@@ -11014,18 +11020,31 @@ var
   p: TTopazParser;
   r: TTopazResolver;
   stmts: TTopazStatements = nil;
-  oe, foe, toe: TTopazObjectElement;
+  oe, foe, toe, poe: TTopazObjectElement;
   it: TTopazObjectElements.TTopazHashMapIterator;
 
   procedure ImportElement(AName, AAlias: TTopazSourceString);
   var
-    el: TTopazObjectElement;
+    elexp, elx: TTopazObjectElement;
+    ename: TTopazSourceString;
   begin
-    if ctx.Elements.FindOnly(AName, el) then begin
+    ename := IfThen(AAlias <> '', AAlias, AName);
 
+    if not oe.AsNamespace.Context.Elements.FindOnly(AName, elexp) then
+      raise ETopazRuntimeError.Create(AsyncData(AThread).StartPos, AsyncData(AThread).EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [AName]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
+
+    RemoveElement(ename, AThread, ctx);
+
+    case elexp.ElementKind of
+      oeVar, oeConst: begin
+        elx := TTopazVariable.Create(ename, elexp.AsVariable.Value, elexp.IsConstant, elexp.AsVariable.Visibility);
+        TTopazVariable(elx).Value.IncRef;
+        TTopazVariable(elx).Value.IncSetRef;
+        ctx.Elements[ename] := elx;
+      end;
+      else raise Exception.Create('');
     end;
-
-    //ctx.Elements[IfThen(AAlias <> '', AAlias, AName)] := oe.AsNamespace.Context.Elements[AName].Path = ... if the same path then free;
+    //oe.AsNamespace.Context.Elements[AName].Path = ... if the same path then free;
   end;
 
 begin
@@ -11070,7 +11089,7 @@ begin
       if FGlobalContext.Elements.FindOnly(TopazUpperCase(part.Namespace[0].Term), oe) and not oe.IsNamespace then
         oe := nil;
     if not Assigned(oe) then
-      oe := FLoadedNamespaces.Find(TopazUpperCase(ExtractFileNameWithoutExt(filename{%H-}){%H-}));
+      oe := FLoadedNamespaces.Find(TopazUpperCase(spath + filename));
 
     try
       if not Assigned(oe) or (oe.AsNamespace.Path = '') then begin
@@ -11106,9 +11125,13 @@ begin
               foe := oe;
             end else begin
               oe := TTopazNamespace.Create(TopazUpperCase(part.Namespace[0].Term), '', TTopazContext.Create(FNativeContext, true));
-              foe := oe;
-              for j := 1 to part.Namespace.Count-1 do
+              foe := oe;  // a co jeśli już jakieś części są?
+              poe := oe;
+              for j := 1 to part.Namespace.Count-1 do begin
                 oe := TTopazNamespace.Create(TopazUpperCase(part.Namespace[j].Term), '', TTopazContext.Create(FNativeContext, true));
+                poe.AsNamespace.Context.Elements[oe.AsNamespace.Name] := oe;
+                poe := oe;
+              end;
               oe.AsNamespace.Path := spath + filename;
             end;
 
@@ -11149,7 +11172,7 @@ begin
                 else raise Exception.Create('');
 
               gctx.Elements[fname] := foe;
-              FLoadedNamespaces[TopazUpperCase(ExtractFileNameWithoutExt(filename{%H-}){%H-})] := oe.AsNamespace;
+              FLoadedNamespaces[TopazUpperCase(spath + filename)] := oe.AsNamespace;
             end;
           except
             if gctx.Elements.Find(fname) <> oe then
@@ -11176,7 +11199,7 @@ begin
           it.Next;
         end;
       end else for j := 0 to part.Elements.Count-1 do
-        ImportElement(TopazUpperCase(part.Elements[j].Key.Term), TopazUpperCase(part.Elements[i].Value.Term));
+        ImportElement(TopazUpperCase(part.Elements[j].Key.Term), TopazUpperCase(part.Elements[j].Value.Term));
     except
       raise ETopazRuntimeError.Create(part.Namespace.First.StartPos, part.Namespace.Last.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_MODULE_INVALID, [ExtractFileNameWithoutExt(filename{%H-})]), TOPAZ_RUNTIME_MODULE_INVALID, self);
     end;
@@ -11468,7 +11491,8 @@ begin
         func := objx.Data.FCallable;
       end;
     end;
-  end else if cobj.IsCallable then func := cobj.Data.FCallable;
+  end else if cobj.IsCallable {and cobj.FData.FCallable.IsCompatibile(TypeDefsArray(args), gens, refs, self, AThread)} then
+    func := cobj.Data.FCallable;
 
   if not Assigned(func) then
     raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL, self);
@@ -11526,6 +11550,9 @@ begin
     end else raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_VAR_NOT_FOUND, [a.Identifier.Term]), TOPAZ_RUNTIME_VAR_NOT_FOUND, self);
   end else begin // var
     obj := Execute(a.Value, AThread);
+
+    if obj.IsHolder and (obj.FData.FHolder is TTopazCallables) then
+      raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_DETERMINE_FUNC, TOPAZ_RUNTIME_DETERMINE_FUNC, self);
 
     if obj.IsHolder or obj.TypeDefinition.IsSystem then
       raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
@@ -12147,10 +12174,27 @@ begin
   Result := AsyncContext(AThread).FindExtensions(ATypeName, AElementName, ADepth);
 end;
 
-procedure TTopazInterpreter.RemoveVarConst(const AName: TTopazSourceString;
-  const AThread: TThread);
+procedure TTopazInterpreter.RemoveElement(const AName: TTopazSourceString;
+  const AThread: TThread; const ACustomContext: TTopazContext);
+var
+  el: TTopazObjectElement;
+  ctx: TTopazContext;
 begin
-  AsyncContext(AThread).Elements.Remove(TopazUpperCase(AName));
+  if Assigned(ACustomContext) then
+    ctx := ACustomContext
+  else
+    ctx := AsyncContext(AThread);
+
+  if not ctx.Elements.FindOnly(TopazUpperCase(AName), el) then exit;
+
+  case el.ElementKind of
+    oeType: ; // ...
+    oeFunctions: exit;
+    oeNamespace:
+      raise ETopazRuntimeError.Create(AsyncData(AThread).StartPos, AsyncData(AThread).EndPos, TOPAZ_RS_RUNTIME_MODULE_NAMESPACE_REMOVE, TOPAZ_RUNTIME_MODULE_NAMESPACE_REMOVE, self);
+  end;
+
+  ctx.Elements.Remove(TopazUpperCase(AName));
 end;
 
 class procedure TTopazInterpreter.CheckKeyboardInterrupt;

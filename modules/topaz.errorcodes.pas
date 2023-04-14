@@ -77,6 +77,8 @@ const
   TOPAZ_RUNTIME_NOT_ENTER_CS = TOPAZ_RUNTIME_GENERAL + 32;
   TOPAZ_RUNTIME_MODULE_NOT_FOUND = TOPAZ_RUNTIME_GENERAL + 33;
   TOPAZ_RUNTIME_MODULE_INVALID = TOPAZ_RUNTIME_GENERAL + 34;
+  TOPAZ_RUNTIME_MODULE_NAMESPACE_REMOVE = TOPAZ_RUNTIME_GENERAL + 35;
+  TOPAZ_RUNTIME_DETERMINE_FUNC = TOPAZ_RUNTIME_GENERAL + 36;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -139,6 +141,8 @@ var
   TOPAZ_RS_RUNTIME_NOT_ENTER_CS,
   TOPAZ_RS_RUNTIME_MODULE_NOT_FOUND,
   TOPAZ_RS_RUNTIME_MODULE_INVALID,
+  TOPAZ_RS_RUNTIME_MODULE_NAMESPACE_REMOVE,
+  TOPAZ_RS_RUNTIME_DETERMINE_FUNC,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -220,6 +224,8 @@ begin
   TOPAZ_RS_RUNTIME_NOT_ENTER_CS := 'Cannot enter critical section.';
   TOPAZ_RS_RUNTIME_MODULE_NOT_FOUND := 'Module "%s" not found.';
   TOPAZ_RS_RUNTIME_MODULE_INVALID := 'Could not load module "%s" correctly.';
+  TOPAZ_RS_RUNTIME_MODULE_NAMESPACE_REMOVE := 'Once loaded, namespaces cannot be modified or deleted.';
+  TOPAZ_RS_RUNTIME_DETERMINE_FUNC := 'Cannot determine which function to select.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -413,6 +419,8 @@ begin
   TOPAZ_RS_RUNTIME_NOT_ENTER_CS := 'Nie można wejść do sekcji krytycznej.';
   TOPAZ_RS_RUNTIME_MODULE_NOT_FOUND := 'Nie można odnaleźć modułu „%s”.';
   TOPAZ_RS_RUNTIME_MODULE_INVALID := 'Moduł „%s” nie może zostać załadowany poprawnie.';
+  TOPAZ_RS_RUNTIME_MODULE_NAMESPACE_REMOVE := 'Przestrzeni nazw po jej załadowaniu nie można modyfikować ani usuwać.';
+  TOPAZ_RS_RUNTIME_DETERMINE_FUNC := 'Nie może określić, którą funkcję wybrać.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';
