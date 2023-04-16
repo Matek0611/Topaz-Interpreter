@@ -14,7 +14,7 @@ unit Topaz.ErrorCodes;
 interface
 
 uses
-  Classes, SysUtils;
+  Classes, SysUtils, gettext;
 
 const
   TOPAZ_GENERAL = 0;
@@ -151,7 +151,8 @@ var
   TOPAZ_RS_HINT_MESSAGE
   : UnicodeString;
 
-  procedure TranslateErrorsRes(AName: WideString);
+  function GetSystemLanguage: UnicodeString;
+  procedure TranslateErrorsRes(AName: UnicodeString = '');
 
 implementation
 
@@ -420,7 +421,7 @@ begin
   TOPAZ_RS_RUNTIME_MODULE_NOT_FOUND := 'Nie można odnaleźć modułu „%s”.';
   TOPAZ_RS_RUNTIME_MODULE_INVALID := 'Moduł „%s” nie może zostać załadowany poprawnie.';
   TOPAZ_RS_RUNTIME_MODULE_NAMESPACE_REMOVE := 'Przestrzeni nazw po jej załadowaniu nie można modyfikować ani usuwać.';
-  TOPAZ_RS_RUNTIME_DETERMINE_FUNC := 'Nie może określić, którą funkcję wybrać.';
+  TOPAZ_RS_RUNTIME_DETERMINE_FUNC := 'Nie można określić, którą funkcję wybrać.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';
@@ -547,24 +548,55 @@ begin
   TopazTokenKindStrings[stkEOF] := 'koniec pliku';
 end;
 
-procedure TranslateErrorsResCUSTOM(const AFileName: UnicodeString);
+procedure TranslateErrorsResSYSTEM; inline;
 begin
-  if not FileExists(AFileName) then exit;
-
-
+  TranslateErrorsRes(GetSystemLanguage);
 end;
 
-procedure TranslateErrorsRes(AName: WideString);
+procedure TranslateErrorsResCUSTOM(const AFileName: UnicodeString);
 begin
-  case UpperCase(AName) of
-    'EN', 'GB', 'US': TranslateErrorsResENGLISH;
-    'PL': TranslateErrorsResPOLISH;
+  if not FileExists(AFileName) then begin
+    TranslateErrorsResSYSTEM;
+    exit;
+  end;
+
+  //...
+end;
+
+function GetSystemLanguage: UnicodeString;
+var
+  tmpres: String = '';
+  defloc: String = 'en-US';
+  c: UnicodeChar;
+  p: SizeInt;
+begin
+  GetLanguageIDs(tmpres, defloc);
+  Result := UnicodeString(StringReplace(tmpres, '_', '-', [rfReplaceAll]));
+
+  for c in ['.', '/', '\', ':', '|', ','] do begin
+    p := Pos(c, Result);
+    if p > 0 then
+      Delete(Result, p, Length(Result));
+  end;
+end;
+
+procedure TranslateErrorsRes(AName: UnicodeString = '');
+var
+  p: SizeInt;
+begin
+  p := Pos('-', AName);
+  if p > 0 then
+    Delete(AName, p, Length(AName));
+
+  case TopazLowerCase(AName) of
+    'en': TranslateErrorsResENGLISH;
+    'pl': TranslateErrorsResPOLISH;
     else TranslateErrorsResCUSTOM(AName);
   end;
 end;
 
 initialization
-  TranslateErrorsResENGLISH;
+  TranslateErrorsRes();
 
 end.
 

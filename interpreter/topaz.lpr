@@ -13,6 +13,7 @@ program topaz;
 {$macro on}
 
 {$DEFINE DEBUG}
+{.$DEFINE DEBUG_STOP}
 
 uses
   {$IFDEF UNIX}{$IFDEF UseCThreads}
@@ -188,8 +189,6 @@ begin
   SetConsoleOutputCP(CP_UTF16);
   {$ENDIF}
 
-  TranslateErrorsRes('PL');
-
   Application := TTopazApplication.Create(nil);
   try
     Application.Title := 'Topaz';
@@ -202,8 +201,8 @@ begin
   SetConsoleOutputCP(OldConsoleEncoding);
   {$ENDIF}
 
-  {$IFDEF DEBUG}
-  //ReadLn;
+  {$IFDEF DEBUG_STOP}
+  ReadLn;
   {$ENDIF}
 end.
 

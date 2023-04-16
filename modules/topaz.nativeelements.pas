@@ -1316,7 +1316,7 @@ var
   begin
     {$IF defined(WINDOWS)}
     Result := 'Windows';
-    {$ELSEIF defined(LCLcarbon)}
+    {$ELSEIF defined(LCLcarbon) or defined(DARWIN)}
     Result := 'Mac OS X';
     {$ELSEIF defined(LINUX)}
     Result := 'Linux';

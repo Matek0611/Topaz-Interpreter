@@ -4,6 +4,8 @@
   License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
 
   Inbuilt DLL Function Call Feature
+
+  * Currently only for Windows x64.
 }
 
 unit Topaz.ExternalCalls;
@@ -11,8 +13,6 @@ unit Topaz.ExternalCalls;
 {$mode delphi}{$H+}
 {$asmmode intel}
 {$macro on}
-
-// currently for Windows x64 only
 
 interface
 
