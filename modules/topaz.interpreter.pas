@@ -415,6 +415,7 @@ type
   private
     FElementKind: TTopazObjectElementKind;
     FCallables: TTopazCallables;
+    FIsLocal: Boolean;
   public
     HintDirectives: TTopazHintDirectives;
     HintDirectivesKinds: TTopazHintDirectiveKinds;
@@ -440,6 +441,7 @@ type
     function IsNamespace: Boolean; inline;
 
     property ElementKind: TTopazObjectElementKind read FElementKind;
+    property IsLocal: Boolean read FIsLocal write FIsLocal;
   end;
 
   { TTopazObjectElements }
@@ -693,6 +695,7 @@ type
     function IsExternal: Boolean; virtual;
     function IsOperator: Boolean; virtual;
     function IsProcedure: Boolean; virtual;
+    function IsLocal: Boolean; virtual;
 
     function AsString: TTopazSourceString; virtual; abstract;
     function Name: TTopazSourceString; virtual; abstract;
@@ -990,6 +993,7 @@ type
     function IsExternal: Boolean; override;
     function IsOperator: Boolean; override;
     function IsProcedure: Boolean; override;
+    function IsLocal: Boolean; override;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
       override; overload;
@@ -1321,6 +1325,8 @@ type
       const AThread: TThread; const AFreeCurrent: Boolean);
     procedure SetActiveFunc(const AFunc: TTopazCallable; const AThread: TThread);
     procedure SetActiveFuncExit(const AExit: TTopazObject; const AThread: TThread);
+    function AnalyzeObjectElement(AElement: TTopazObjectElement; AExpr: TTopazExpression;
+      const AContext: TTopazContext): TTopazObject;
 
     procedure Execute(AStmt: TTopazStatement; const AThread: TThread = nil); overload;
     function Execute(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject; overload;
@@ -6131,6 +6137,7 @@ begin
   Attributes.Init(TTopazTypeDefinitions.Defaults['TCUSTOMATTRIBUTE']);
 
   FElementKind := AKind;
+  FIsLocal := false;
 
   if FElementKind = oeFunctions then
     FCallables := TTopazCallables.Create;
@@ -6878,6 +6885,11 @@ begin
 end;
 
 function TTopazCallable.IsProcedure: Boolean;
+begin
+  Result := false;
+end;
+
+function TTopazCallable.IsLocal: Boolean;
 begin
   Result := false;
 end;
@@ -8050,6 +8062,11 @@ begin
   Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Typ in [fdtProcedure, fdtConstructor, fdtDestructor]);
 end;
 
+function TTopazFunction.IsLocal: Boolean;
+begin
+  Result := Assigned(FDeclaration) and TTopazFuncDeclStatement(FDeclaration).IsLocal;
+end;
+
 function TTopazFunction.BindSelf(const AInstance: TTopazClassInstance
   ): TTopazCallable;
 begin
@@ -9201,6 +9218,8 @@ begin
           UnicodeStringReplace(FPrevious.Term, c, DirectorySeparator, [rfReplaceAll]);
       end;
     until not Match([stkComma]);
+
+    Expect(stkSemicolon);
 
     Result.EndPos := FPrevious.EndPos;
 
@@ -10602,6 +10621,50 @@ begin
     FFuncExit := AExit;
 end;
 
+function TTopazInterpreter.AnalyzeObjectElement(AElement: TTopazObjectElement;
+  AExpr: TTopazExpression; const AContext: TTopazContext): TTopazObject;
+begin
+  Result := nil;
+
+  case AElement.ElementKind of
+    oeVar: begin
+      TTopazVariable(AElement).Value.IsVar := true;
+      TTopazVariable(AElement).Value.FVarPtr := TTopazVariable(AElement);
+      Result := TTopazVariable(AElement).Value;
+      CheckHints(TTopazVariable(AElement));
+    end;
+    oeConst: begin
+      Result := TTopazVariable(AElement).Value;
+      CheckHints(TTopazVariable(AElement));
+    end;
+    oeType: begin
+      Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition(AElement), false));
+      AContext.Collector.CollectObject(Result);
+    end;
+    oeFunctions: begin
+      Result := CreateObject(TTopazObject.CreateHolder(AElement.AsFunctions));
+      AContext.Collector.CollectObject(Result);
+    end;
+    oeProperty: begin
+      if not Assigned(TTopazProperty(AElement).Getter) then begin
+        if not AExpr.UnderNilCondition then
+          raise ETopazRuntimeError.Create(AExpr.StartPos, AExpr.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS, self);
+
+        Result := CreateNilConditional;
+        AContext.Collector.CollectObject(Result);
+      end else begin
+        Result := CreateObject(TTopazObject.CreateHolder(AElement));
+        AContext.Collector.CollectObject(Result);
+        CheckHints(TTopazProperty(AElement));
+      end;
+    end;
+    oeNamespace: begin
+      Result := CreateObject(TTopazObject.CreateHolder(AElement.AsNamespace));
+      AContext.Collector.CollectObject(Result);
+    end;
+  end;
+end;
+
 procedure TTopazInterpreter.Execute(AStmt: TTopazStatement;
   const AThread: TThread);
 begin
@@ -10754,7 +10817,6 @@ var
   typ: TTopazTypeDefinition;
   n: TTopazSourceString;
   th: TThread = nil;
-  vl: TTopazVisibilityLevel;
   nvar: TTopazVariable;
   cust: Boolean = false;
 begin
@@ -10821,15 +10883,11 @@ begin
 
   if not decl.IsPublic then
     th := AThread;
-
-  if decl.IsLocal then
-    vl := vlPrivate
-  else
-    vl := vlPublic;
-
-  nvar := TTopazVariable.Create(n, val, decl.IsConst, vl);
+                                                       // ???
+  nvar := TTopazVariable.Create(n, val, decl.IsConst, vlPublic);
   nvar.HintDirectives := decl.HintDirectives;
   nvar.HintDirectivesKinds := decl.HintDirectivesKinds;
+  nvar.IsLocal := decl.IsLocal;
 
   try
     RemoveElement(n, th); // uniqueness
@@ -11030,7 +11088,7 @@ var
   begin
     ename := IfThen(AAlias <> '', AAlias, AName);
 
-    if not oe.AsNamespace.Context.Elements.FindOnly(AName, elexp) then
+    if not oe.AsNamespace.Context.Elements.FindOnly(AName, elexp) or elexp.IsLocal then
       raise ETopazRuntimeError.Create(AsyncData(AThread).StartPos, AsyncData(AThread).EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [AName]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
 
     RemoveElement(ename, AThread, ctx);
@@ -11042,6 +11100,7 @@ var
         TTopazVariable(elx).Value.IncSetRef;
         ctx.Elements[ename] := elx;
       end;
+      // check here if func is local
       else raise Exception.Create('');
     end;
     //oe.AsNamespace.Context.Elements[AName].Path = ... if the same path then free;
@@ -11085,9 +11144,14 @@ begin
         end;
       end;
     end else oe := nil;
+
     if not Assigned(oe) and (part.NamespaceAlias <> '') then
-      if FGlobalContext.Elements.FindOnly(TopazUpperCase(part.Namespace[0].Term), oe) and not oe.IsNamespace then
-        oe := nil;
+      if FGlobalContext.Elements.FindOnly(TopazUpperCase(part.Namespace[0].Term), oe) then
+        if not oe.IsNamespace then begin
+          RemoveElement(TopazUpperCase(part.Namespace[0].Term), AThread, FGlobalContext);
+          oe := nil;
+        end;
+
     if not Assigned(oe) then
       oe := FLoadedNamespaces.Find(TopazUpperCase(spath + filename));
 
@@ -11125,39 +11189,50 @@ begin
               foe := oe;
             end else begin
               oe := TTopazNamespace.Create(TopazUpperCase(part.Namespace[0].Term), '', TTopazContext.Create(FNativeContext, true));
-              foe := oe;  // a co jeśli już jakieś części są?
+              foe := oe;
               poe := oe;
               for j := 1 to part.Namespace.Count-1 do begin
-                oe := TTopazNamespace.Create(TopazUpperCase(part.Namespace[j].Term), '', TTopazContext.Create(FNativeContext, true));
+                if oe.AsNamespace.Context.Elements.FindOnly(TopazUpperCase(part.Namespace[j].Term), toe) then begin
+                  if not toe.IsNamespace then begin
+                    RemoveElement(TopazUpperCase(part.Namespace[j].Term), AThread, oe.AsNamespace.Context);
+                    oe := nil;
+                  end else oe := toe;
+                end else oe := nil;
+
+                if not Assigned(oe) then
+                  oe := TTopazNamespace.Create(TopazUpperCase(part.Namespace[j].Term), '', TTopazContext.Create(FNativeContext, true));
+
                 poe.AsNamespace.Context.Elements[oe.AsNamespace.Name] := oe;
                 poe := oe;
               end;
               oe.AsNamespace.Path := spath + filename;
             end;
 
-            gctx := FGlobalContext;
-            cctx := AsyncContext(AThread);
-            try
-              FGlobalContext := oe.AsNamespace.Context;
-              SetActiveAsyncContext(oe.AsNamespace.Context, AThread, false);
+            if Assigned(foe) or oe.AsNamespace.Context.Elements.Empty then begin
+              gctx := FGlobalContext;
+              cctx := AsyncContext(AThread);
+              try
+                FGlobalContext := oe.AsNamespace.Context;
+                SetActiveAsyncContext(oe.AsNamespace.Context, AThread, false);
 
-              toe := FGlobalContext.FindConstant('SELF', -1);
-              if not Assigned(toe) then
-                FGlobalContext.Elements['SELF'] := TTopazVariable.Create('SELF', CreateObject(TTopazObject.Create(oe.AsNamespace.Path)), true)
-              else begin
-                with toe.AsConstant.Value do begin
-                  DecSetRef;
-                  DecRef;
+                toe := FGlobalContext.FindConstant('SELF', -1);
+                if not Assigned(toe) then
+                  FGlobalContext.Elements['SELF'] := TTopazVariable.Create('SELF', CreateObject(TTopazObject.Create(oe.AsNamespace.Path)), true)
+                else begin
+                  with toe.AsConstant.Value do begin
+                    DecSetRef;
+                    DecRef;
+                  end;
+                  toe.AsConstant.Value := CreateObject(TTopazObject.Create(oe.AsNamespace.Path));
+                  toe.AsConstant.Value.IncSetRef;
                 end;
-                toe.AsConstant.Value := CreateObject(TTopazObject.Create(oe.AsNamespace.Path));
-                toe.AsConstant.Value.IncSetRef;
-              end;
 
-              for j := 0 to stmts.Count-1 do
-                Execute(stmts[j]);
-            finally
-              FGlobalContext := gctx;
-              SetActiveAsyncContext(cctx, AThread, false);
+                for j := 0 to stmts.Count-1 do
+                  Execute(stmts[j]);
+              finally
+                FGlobalContext := gctx;
+                SetActiveAsyncContext(cctx, AThread, false);
+              end;
             end;
 
             if Assigned(foe) then begin
@@ -11171,6 +11246,7 @@ begin
                   gctx.Elements[fname].Free
                 else raise Exception.Create('');
 
+              RemoveElement(fname, AThread, gctx);
               gctx.Elements[fname] := foe;
               FLoadedNamespaces[TopazUpperCase(spath + filename)] := oe.AsNamespace;
             end;
@@ -11218,44 +11294,9 @@ begin
   ctx := AsyncContext(AThread);
   el := ctx.FindElement(expr.Identifier.Term, expr.Depth);
 
-  if Assigned(el) and not (el.IsExtension) then begin
-    case el.ElementKind of
-      oeVar: begin
-        TTopazVariable(el).Value.IsVar := true;
-        TTopazVariable(el).Value.FVarPtr := TTopazVariable(el);
-        Result := TTopazVariable(el).Value;
-        CheckHints(TTopazVariable(el));
-      end;
-      oeConst: begin
-        Result := TTopazVariable(el).Value;
-        CheckHints(TTopazVariable(el));
-      end;
-      oeType: begin
-        Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition(el), false));
-        ctx.Collector.CollectObject(Result);
-      end;
-      oeFunctions: begin
-        Result := CreateObject(TTopazObject.CreateHolder(el.AsFunctions));
-        ctx.Collector.CollectObject(Result);
-      end;
-      oeProperty: begin
-        if not Assigned(TTopazProperty(el).Getter) then begin
-          if not expr.UnderNilCondition then
-            raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, TOPAZ_RS_RUNTIME_NO_PROPERTY_ACCESS, TOPAZ_RUNTIME_NO_PROPERTY_ACCESS, self);
-
-          Result := CreateNilConditional;
-          ctx.Collector.CollectObject(Result);
-        end else begin
-          Result := CreateObject(TTopazObject.CreateHolder(el));
-          ctx.Collector.CollectObject(Result);
-          CheckHints(TTopazProperty(el));
-        end;
-      end;
-      oeNamespace: begin
-
-      end;
-    end;
-  end else if TTopazTypeDefinitions.Defaults.FindOnly(TopazUpperCase(expr.Identifier.Term), typ) then begin
+  if Assigned(el) and not (el.IsExtension) then
+    Result := AnalyzeObjectElement(el, AExpr, ctx)
+  else if TTopazTypeDefinitions.Defaults.FindOnly(TopazUpperCase(expr.Identifier.Term), typ) then begin
     Result := CreateObject(TTopazObject.Create(typ, false));
     ctx.Collector.CollectObject(Result);
   end else raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
@@ -11352,6 +11393,8 @@ var
   field: TTopazVariable;
   ext: TTopazTypeExtensionArray;
   specshold: TTopazSpecializedSimpleHolder;
+  namesp: TTopazNamespace;
+  oel: TTopazObjectElement;
 begin
   Result := nil;
 
@@ -11375,6 +11418,14 @@ begin
 
       Result := CreateObject(TTopazObject.CreateHolder(specshold, true));
       AsyncContext(AThread).Collector.CollectObject(Result);
+    end else if el.IsHolder and (el.Data.FHolder is TTopazNamespace) then begin
+      namesp := TTopazNamespace(el.Data.FHolder);
+      oel := namesp.Context.FindElement(n, -1);
+
+      if not Assigned(oel) then
+        raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER, [n]), TOPAZ_RUNTIME_ILLEGAL_QUALIFIER, self);
+
+      Result := AnalyzeObjectElement(oel, AExpr, AsyncContext(AThread));
     end else case el.DataType of
       okInstance: begin
         if el.Data.FInstance.FFields.FindOnly(n, field) then // TODO: spr. widoczność
@@ -12177,7 +12228,7 @@ end;
 procedure TTopazInterpreter.RemoveElement(const AName: TTopazSourceString;
   const AThread: TThread; const ACustomContext: TTopazContext);
 var
-  el: TTopazObjectElement;
+  el: TTopazObjectElement = nil;
   ctx: TTopazContext;
 begin
   if Assigned(ACustomContext) then
@@ -12185,7 +12236,7 @@ begin
   else
     ctx := AsyncContext(AThread);
 
-  if not ctx.Elements.FindOnly(TopazUpperCase(AName), el) then exit;
+  if not ctx.Elements.FindOnly(TopazUpperCase(AName), el) or not Assigned(el) then exit;
 
   case el.ElementKind of
     oeType: ; // ...

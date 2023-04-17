@@ -1,0 +1,4 @@
+use Topaz.Core.Limits(LongIntMaxValue as INTMAX);
+
+System.WriteLine(INTMAX);
+System.WriteLine(Topaz.Core.Limits.LongIntMinValue);
