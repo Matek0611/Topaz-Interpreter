@@ -6,7 +6,8 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, MarkdownProcessor,
-  LazStringUtils, LazFileUtils, LazUTF8, Ipfilebroker, IpHtml, IpUtils, IpMsg;
+  LazStringUtils, LazFileUtils, LazUTF8, Ipfilebroker, IpHtml, IpUtils, IpMsg,
+  StrUtils, Clipbrd;
 
 type
 
@@ -34,13 +35,16 @@ type
       const URL: string; var Picture: TPicture);
     procedure MainHtmlDataProviderLeave(Sender: TIpHtml);
     procedure MainHtmlDataProviderReportReference(Sender: TObject; const URL: string);
+    procedure MainHtmlPanelHotClick(Sender: TObject);
   private
-    FOldURL: string;
+    FOldURL, FURL: string;
+    FDarkMode: Boolean;
   public
     MainHtmlProvider: TMainHtmlDataProvider;
 
     procedure LoadNotFound(const AName: String);
     procedure LoadError(const AMessage: String);
+    procedure LoadURL(AURL: String);
     procedure LoadMainPage;
     function GetHTMLFromMD(AMarkdown: String): String;
     function GetTemplate: String;
@@ -59,6 +63,49 @@ const
 implementation
 
 {$R *.lfm}
+
+function SCharIs(const S: String; Index: Integer; const Chars: TSysCharSet): Boolean; overload;
+begin
+  Result := (Index <= Length(s)) and CharInSet(S[index], Chars);
+end;
+
+function IsPathAbsolute(const Path: string): boolean;
+begin
+  Result := {$ifdef UNIX} SCharIs(Path, 1, [PathDelim]) {$endif}
+            {$ifdef MSWINDOWS} SCharIs(Path, 2, [DriveDelim]) {$endif};
+end;
+
+function IsPathAbsoluteOnDrive(const Path: string): boolean;
+begin
+  Result := IsPathAbsolute(Path)
+    {$ifdef MSWINDOWS} or SCharIs(Path, 1, AllowDirectorySeparators) {$endif}
+end;
+
+function CombinePaths(BasePath, RelPath: string): string;
+begin
+  if IsPathAbsolute(RelPath) then
+    result := RelPath else
+  {$ifdef MSWINDOWS}
+  if IsPathAbsoluteOnDrive(RelPath) then
+    result := BasePath[1] +DriveDelim +RelPath else
+  {$endif}
+  begin
+    repeat
+      if (Copy(RelPath, 1, 2) = './')
+        {$ifdef MSWINDOWS} or (Copy(RelPath, 1, 2) = '.\') {$endif} then
+        RelPath := Copy(RelPath, 3) else
+      if (Copy(RelPath, 1, 3) = '../')
+        {$ifdef MSWINDOWS} or (Copy(RelPath, 1, 3) = '..\') {$endif} then
+      begin
+        BasePath := ExtractFileDir(ExcludeTrailingPathDelimiter(BasePath));
+        RelPath := Copy(RelPath, 4);
+      end else
+        Break;
+    until false;
+
+    result := IncludeTrailingPathDelimiter(BasePath) + RelPath;
+  end;
+end;
 
 { TMainHtmlDataProvider }
 
@@ -86,11 +133,13 @@ end;
 
 procedure TMainForm.FormCreate(Sender: TObject);
 begin
-  LoadMainPage;
+  FDarkMode := false;
+  FURL := DocsPath;
 
   MainHtmlProvider := TMainHtmlDataProvider.Create(self);
   with MainHtmlProvider do begin
     Name := 'MainHtmlProvider';
+    HandledProtocols.Add('FILE');
     OnCanHandle := @MainHtmlDataProviderCanHandle;
     OnGetHtml := @MainHtmlDataProviderGetHtml;
     OnGetImage := @MainHtmlDataProviderGetImage;
@@ -99,6 +148,8 @@ begin
     OnReportReference := @MainHtmlDataProviderReportReference;
   end;
   MainHtmlPanel.DataProvider := MainHtmlProvider;
+
+  LoadMainPage;
 end;
 
 function TMainForm.MainHtmlDataProviderCanHandle(Sender: TObject;
@@ -165,6 +216,7 @@ begin
   Picture := nil;
   IpParseURL(URL, FileAddrRec);
   FN := NetToDosPath(FileAddrRec.Path);
+  FN := CombinePaths(DocsPath, FN);
   Content := GetLocalContent(FN);
 
   if PosI('IMAGE/', Content) > 0 then begin
@@ -172,7 +224,7 @@ begin
       Picture := TPicture.Create;
       Picture.LoadFromFile(FN);
     except
-      on EInvalidGraphic do begin
+      if Assigned(Picture) then begin
         Picture.Free;
         Picture := nil;
       end;
@@ -193,6 +245,23 @@ begin
 
 end;
 
+procedure TMainForm.MainHtmlPanelHotClick(Sender: TObject);
+var
+  ref, url: String;
+begin
+  if MainHtmlPanel.HotNode is TIpHtmlNodeA then begin
+    ref := TIpHtmlNodeA(MainHtmlPanel.HotNode).HRef;
+    url := CombinePaths(FURL, ref);
+
+    if not FileExists(url) then
+      LoadNotFound(ref)
+    else begin
+      LoadURL(url);
+      FURL := ExtractFilePath(url);
+    end;
+  end;
+end;
+
 procedure TMainForm.LoadNotFound(const AName: String);
 begin
   LoadError('File "' + AName + '" not found.');
@@ -200,17 +269,17 @@ end;
 
 procedure TMainForm.LoadError(const AMessage: String);
 begin
-  MainHtmlPanel.SetHtmlFromStr(GetTemplate.Format(['<h1>Error</h1><p>' + AMessage + '</p>']));
+  MainHtmlPanel.SetHtmlFromStr(GetTemplate.Format(['<div style="font-family: ''Segoe UI'', ''Open Sans'', Arial, sans-serif;"><h1>Error</h1><p>' + AMessage + '</p><br><p><a href="' + DocsPath + 'README.md' + '" title="Go to the home page">&lt; Home Page &gt;</a></p></div>']));
 end;
 
-procedure TMainForm.LoadMainPage;
+procedure TMainForm.LoadURL(AURL: String);
 var
   s, ss: TStringStream;
   iph: TIpHtml;
 begin
   s := TStringStream.Create();
   try
-    s.LoadFromFile(DocsPath + 'Syntax.md');
+    s.LoadFromFile(AURL);
 
     iph := TIpHtml.Create;
     MainHtmlPanel.SetHtml(iph);
@@ -226,10 +295,27 @@ begin
   end;
 end;
 
+procedure TMainForm.LoadMainPage;
+begin
+  LoadURL(DocsPath + 'README.md');
+end;
+
 function TMainForm.GetHTMLFromMD(AMarkdown: String): String;
 var
   mdp: TMarkdownProcessor;
 begin
+  {
+    Markdown Processor Changes (HTML Tags, Better Code Preview):
+
+    * Line 1041: b.Append('<div class="verbatim language-'+lang+'"><pre>')
+    * Line 1043: b.Append('<div class="verbatim"><pre>');
+    * Line 1049: b.Append('</pre></div>');
+    * Line 2711: nodes.addText(lexer.location, '<'); //&lt;
+    * Line 3270: nodes.addText(lexer.location, {htmlEscape}(lexer.grab(cmCode)))
+    * Line 3275: '>', '"' : nodes.addText(lexer.location, {htmlEscape}(lexer.grab(cmText)));
+    * Line 3649: b.Append('<table border="1" cellspacing="0">'#10);
+  }
+
   try
     mdp := TMarkdownProcessor.CreateDialect(mdCommonMark);
     try
@@ -246,7 +332,7 @@ end;
 
 function TMainForm.GetTemplate: String;
 begin
-  Result := HTML_TEMPLATE.Format([DocsPath + 'topaz.docs.styles.css', '%s']);
+  Result := HTML_TEMPLATE.Format([DocsPath + 'topaz.docs.' + IfThen(FDarkMode, 'dark', 'light') + '.css', '%s']);
 end;
 
 initialization

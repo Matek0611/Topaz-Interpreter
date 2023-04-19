@@ -1,8 +1,6 @@
 # Topaz Documentation
 
-<p align="right" width="100%">
-    <img src="../../resources/topaz_512.png" width="24">
-</p>
+<img src="../../resources/topaz_full.png" width="216" height="112">
 
 ### Contents
 
@@ -17,4 +15,4 @@
 1. [Classes](./classes/README.md)
 1. [Generics](./gens/README.md)
 1. [Extensions](./exts/README.md)
-1. [Build-ins](./buildins/README.md)
+1. [Built-ins](./builtins/README.md)
