@@ -5,6 +5,7 @@
 ### Contents
 
 1. [About Topaz](./about.md)
+1. [Setup](./setup.md)
 1. [Tokens](./tokens/README.md)
 1. [Constants](./consts/README.md)
 1. [Variables](./vars/README.md)

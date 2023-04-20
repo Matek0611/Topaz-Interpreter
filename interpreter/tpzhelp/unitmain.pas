@@ -285,6 +285,7 @@ begin
     MainHtmlPanel.SetHtml(iph);
 
     ss := TStringStream.Create(GetHTMLFromMD(s.DataString));
+    //ShowMessage(GetHTMLFromMD(s.DataString));
     try
       iph.LoadFromStream(ss);
     finally
@@ -307,9 +308,9 @@ begin
   {
     Markdown Processor Changes (HTML Tags, Better Code Preview):
 
-    * Line 1041: b.Append('<div class="verbatim language-'+lang+'"><pre>')
-    * Line 1043: b.Append('<div class="verbatim"><pre>');
-    * Line 1049: b.Append('</pre></div>');
+    * Line 1041: b.Append('<table width="100%" border="0" cellspacing="0" cellpadding="10" class="verbatim language-'+lang+'"><tbody><td class="code"><pre>')
+    * Line 1043: b.Append('<table width="100%" border="0" cellspacing="0" cellpadding="10" class="verbatim"><tbody><td class="code"><pre>');
+    * Line 1049: b.Append('</pre></td></tbody></table>');
     * Line 2711: nodes.addText(lexer.location, '<'); //&lt;
     * Line 3270: nodes.addText(lexer.location, {htmlEscape}(lexer.grab(cmCode)))
     * Line 3275: '>', '"' : nodes.addText(lexer.location, {htmlEscape}(lexer.grab(cmText)));
