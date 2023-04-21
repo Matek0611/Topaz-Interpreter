@@ -57,6 +57,10 @@ begin
   IsConsole := true;
   UserInput := Interpreter.NativeContext.Elements['SYSTEM'].AsConstant.Value.Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
 
+  {$IFDEF DEBUG}
+  Interpreter.NativeContext.Elements['SYSTEM'].AsConstant.Value.Data.FInstance.Fields['DEBUG'].Value.DataPtr^.FBoolean := true;
+  {$ENDIF}
+
   if FileExists(UserInput) then begin // normal mode
     with TStringList.Create do try
       LoadFromFile(String(UserInput));

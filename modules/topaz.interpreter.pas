@@ -55,10 +55,14 @@ type
   { ETopazRuntimeError }
 
   ETopazRuntimeError = class(ETopazSourceError)
+  private
+    FCatchable: Boolean;
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
       const AMsg: TTopazSourceString; const ACode: TTopazSourceSize;
-      const AInterpreter: TObject);
+      const AInterpreter: TObject; ACatchable: Boolean = False);
+
+    property Catchable: Boolean read FCatchable write FCatchable;
   end;
 
   { ETopazKeyboardInterrupt }
@@ -181,6 +185,7 @@ type
 
   { TTopazObjectData }
 
+  PTopazObjectData = ^TTopazObjectData;
   TTopazObjectData = packed record
   public
     function Clone: TTopazObjectData;
@@ -377,6 +382,8 @@ type
     function AsSignedInteger: Int64;
     function AsUnsignedInteger: QWord;
     function AsChar: WideChar;
+
+    function DataPtr: PTopazObjectData; inline;
 
     class function CreateDefault(const ATypeDef: TTopazTypeDefinition;
       const AInterpreter: TTopazInterpreter = nil): TTopazObject;
@@ -1615,9 +1622,10 @@ end;
 
 constructor ETopazRuntimeError.Create(const AStart, AEnd: TTopazSourcePosition;
   const AMsg: TTopazSourceString; const ACode: TTopazSourceSize;
-  const AInterpreter: TObject);
+  const AInterpreter: TObject; ACatchable: Boolean);
 begin
   FName := 'Runtime Error';
+  FCatchable := ACatchable;
 
   inherited Create(AStart, AEnd, AMsg, ACode, AInterpreter);
 end;
@@ -6050,6 +6058,11 @@ begin
     okArray: Result := WideChar(FData.FArray.Size);
     else Result := #0;
   end;
+end;
+
+function TTopazObject.DataPtr: PTopazObjectData;
+begin
+  Result := @FData;
 end;
 
 class function TTopazObject.CreateDefault(const ATypeDef: TTopazTypeDefinition;
@@ -11649,8 +11662,18 @@ end;
 
 function TTopazInterpreter.VisitExprComplexAssignment(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
+var
+  casgn: TTopazComplexAssignmentExpression absolute AExpr;
+  el, val: TTopazObject;
 begin
+  Result := nil;
 
+  el := Execute(casgn.Element, AThread);
+
+  //if not Assigned(el) or not el.IsVar then
+    //raise ETopazRuntimeError.Create(casgn.Element.StartPos, casgn.Element.EndPos, );
+
+  val := Execute(casgn.Element, AThread);
 end;
 
 function TTopazInterpreter.VisitExprTypeDecl(AExpr: TTopazExpression;
@@ -11659,6 +11682,7 @@ var
   expr: TTopazTypeDeclExpression absolute AExpr;
   typ: TTopazTypeDefinition;
 begin
+  Result := nil;
   typ := AsyncContext(AThread).FindType(expr.Identifier.Term, expr.Depth);
 
   if not Assigned(typ) then
@@ -11674,6 +11698,7 @@ var
   r: TTopazTypeDeclRangeExpression absolute AExpr;
   rf, rt: TTopazObject;
 begin
+  Result := nil;
   rf := Execute(r.FromValue, AThread);
   rt := Execute(r.ToValue, AThread);
 
@@ -11700,6 +11725,7 @@ var
   ptr: TTopazTypeDeclPointerExpression absolute AExpr;
   typ: TTopazTypeDefinition;
 begin
+  Result := nil;
   typ := AsyncContext(AThread).FindType(ptr.Identifier.Term, ptr.Depth);
 
   if not Assigned(typ) then
@@ -11721,6 +11747,7 @@ var
   iif: TTopazInlineIfExpression absolute AExpr;
   c: TTopazObject;
 begin
+  Result := nil;
   c := Execute(iif.Condition, AThread);
 
   if c.AsBoolean then

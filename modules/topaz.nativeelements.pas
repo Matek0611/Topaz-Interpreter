@@ -276,6 +276,23 @@ type
       function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; override;
       function RequiredParamsCount: SizeInt; override;
     end;
+
+    { TFuncAssert }
+
+    TFuncAssert = class(TTopazNativeFunction)
+    protected
+      function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
+        const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
+    public
+      constructor Create;
+
+      function Clone: TTopazCallable; override;
+      function ParamsCount: SizeInt; override;
+      function ParamsTypes(AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray; AThread: TThread): TTopazTypeDefinitionArray; override;
+      function ParamsRefs: TBooleanArray; override;
+      function RequiredParamsCount: SizeInt; override;
+    end;
   end;
 
   { TTopazClassTObject }
@@ -301,9 +318,12 @@ type
     TypePtr: Pointer;
   end;
 
+  { TTopazClassTTypeInfo }
+
   TTopazClassTTypeInfo = class(TTopazClassTObject)
   private
     FData: TTopazClassTTypeInfoRec;
+
     function FuncDefault(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition;
@@ -562,14 +582,12 @@ function TTopazNativeFunctions.TFuncLn.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DOUBLE']);
 end;
 
 function TTopazNativeFunctions.TFuncLn.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := false;
+  Result := TBooleanArray.Create(false);
 end;
 
 function TTopazNativeFunctions.TFuncLn.ReturnType(
@@ -620,14 +638,12 @@ function TTopazNativeFunctions.TFuncArcTan.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DOUBLE']);
 end;
 
 function TTopazNativeFunctions.TFuncArcTan.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := false;
+  Result := TBooleanArray.Create(false);
 end;
 
 function TTopazNativeFunctions.TFuncArcTan.ReturnType(
@@ -678,16 +694,13 @@ function TTopazNativeFunctions.TFuncArcTan2.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 2);
-  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
-  Result[1] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DOUBLE'],
+    TTopazTypeDefinitions.Defaults['DOUBLE']);
 end;
 
 function TTopazNativeFunctions.TFuncArcTan2.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 2);
-  Result[0] := false;
-  Result[1] := false;
+  Result := TBooleanArray.Create(false, false);
 end;
 
 function TTopazNativeFunctions.TFuncArcTan2.ReturnType(
@@ -738,14 +751,12 @@ function TTopazNativeFunctions.TFuncSin.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DOUBLE']);
 end;
 
 function TTopazNativeFunctions.TFuncSin.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := false;
+  Result := TBooleanArray.Create(false);
 end;
 
 function TTopazNativeFunctions.TFuncSin.ReturnType(
@@ -796,14 +807,12 @@ function TTopazNativeFunctions.TFuncCos.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DOUBLE']);
 end;
 
 function TTopazNativeFunctions.TFuncCos.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := false;
+  Result := TBooleanArray.Create(false);
 end;
 
 function TTopazNativeFunctions.TFuncCos.ReturnType(
@@ -854,14 +863,12 @@ function TTopazNativeFunctions.TFuncExp.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DOUBLE']);
 end;
 
 function TTopazNativeFunctions.TFuncExp.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := false;
+  Result := TBooleanArray.Create(false);
 end;
 
 function TTopazNativeFunctions.TFuncExp.ReturnType(
@@ -912,14 +919,12 @@ function TTopazNativeFunctions.TFuncRound.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DOUBLE']);
 end;
 
 function TTopazNativeFunctions.TFuncRound.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := false;
+  Result := TBooleanArray.Create(false);
 end;
 
 function TTopazNativeFunctions.TFuncRound.ReturnType(
@@ -970,14 +975,12 @@ function TTopazNativeFunctions.TFuncTrunc.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DOUBLE']);
 end;
 
 function TTopazNativeFunctions.TFuncTrunc.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := false;
+  Result := TBooleanArray.Create(false);
 end;
 
 function TTopazNativeFunctions.TFuncTrunc.ReturnType(
@@ -1028,14 +1031,12 @@ function TTopazNativeFunctions.TFuncInt.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DOUBLE']);
 end;
 
 function TTopazNativeFunctions.TFuncInt.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := false;
+  Result := TBooleanArray.Create(false);
 end;
 
 function TTopazNativeFunctions.TFuncInt.ReturnType(
@@ -1086,14 +1087,12 @@ function TTopazNativeFunctions.TFuncFrac.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := TTopazTypeDefinitions.Defaults['DOUBLE'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DOUBLE']);
 end;
 
 function TTopazNativeFunctions.TFuncFrac.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := false;
+  Result := TBooleanArray.Create(false);
 end;
 
 function TTopazNativeFunctions.TFuncFrac.ReturnType(
@@ -1157,14 +1156,12 @@ function TTopazNativeFunctions.TFuncNanoTime.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := TTopazTypeDefinitions.Defaults['ANONYMOUS'];
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['ANONYMOUS']);
 end;
 
 function TTopazNativeFunctions.TFuncNanoTime.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 1);
-  Result[0] := false;
+  Result := TBooleanArray.Create(false);
 end;
 
 function TTopazNativeFunctions.TFuncNanoTime.ReturnType(
@@ -1178,6 +1175,62 @@ begin
   Result := 0;
 end;
 
+{ TTopazNativeFunctions.TFuncAssert }
+
+function TTopazNativeFunctions.TFuncAssert.NativeCall(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
+var
+  msg: UnicodeString = '';
+begin
+  Result := nil;
+
+  if AInterpreter.NativeContext.Elements['SYSTEM'].AsConstant.Value.Data.FInstance.Fields['DEBUG'].Value.AsBoolean and not AParams[0].AsBoolean then begin
+    if Length(AParams) = 2 then
+      msg := ' (' + AParams[1].AsString + ')';
+
+    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ASSERT_FAILED, [msg]), TOPAZ_RUNTIME_ASSERT_FAILED, AInterpreter, true);
+  end;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+end;
+
+constructor TTopazNativeFunctions.TFuncAssert.Create;
+begin
+  inherited Create('ASSERT');
+
+  FDirectives := [fdStatic, fdProcedure];
+end;
+
+function TTopazNativeFunctions.TFuncAssert.Clone: TTopazCallable;
+begin
+  Result := TTopazNativeFunctions.TFuncAssert.Create;
+  TTopazNativeFunction(Result).SetClonedProps(self);
+end;
+
+function TTopazNativeFunctions.TFuncAssert.ParamsCount: SizeInt;
+begin
+  Result := 2;
+end;
+
+function TTopazNativeFunctions.TFuncAssert.ParamsTypes(
+  AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
+  AThread: TThread): TTopazTypeDefinitionArray;
+begin
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['BOOLEAN'],
+    TTopazTypeDefinitions.Defaults['UNICODESTRING']);
+end;
+
+function TTopazNativeFunctions.TFuncAssert.ParamsRefs: TBooleanArray;
+begin
+  Result := TBooleanArray.Create(false, false);
+end;
+
+function TTopazNativeFunctions.TFuncAssert.RequiredParamsCount: SizeInt;
+begin
+  Result := 1;
+end;
 
 { TTopazClassTObject }
 
@@ -1265,6 +1318,8 @@ begin
   PublicFuncs['READ'].Add(TTopazNativeFunctions.TFuncRead.Create);
   PublicFuncs['READLINE'].Add(TTopazNativeFunctions.TFuncReadLine.Create);
 
+  PublicFuncs['ASSERT'].Add(TTopazNativeFunctions.TFuncAssert.Create);
+
   PublicFuncs['LN'].Add(TTopazNativeFunctions.TFuncLn.Create);
   PublicFuncs['ARCTAN'].Add(TTopazNativeFunctions.TFuncArcTan.Create);
   PublicFuncs['ARCTAN2'].Add(TTopazNativeFunctions.TFuncArcTan2.Create);
@@ -1346,6 +1401,8 @@ begin
   AInstance.Fields['VERSION_AUTHORS'] := TTopazVariable.Create('VERSION_AUTHORS', i.CreateObject(TTopazObject.Create(UnicodeString(TOPAZ_AUTHORS)), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
   AInstance.Fields['VERSION_CONTRIBUTORS'] := TTopazVariable.Create('VERSION_CONTRIBUTORS', i.CreateObject(TTopazObject.Create(UnicodeString(TOPAZ_CONTRIBUTORS)), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
   AInstance.Fields['VERSION_OS_NAME'] := TTopazVariable.Create('VERSION_OS_NAME', i.CreateObject(TTopazObject.Create(AnsiString(GetOSName)), TTopazTypeDefinitions.Defaults['STRING']), true);
+
+  AInstance.Fields['DEBUG'] := TTopazVariable.Create('DEBUG', i.CreateObject(TTopazObject.Create(false)), false);
 end;
 
 { TTopazClassTCustomAttribute }
