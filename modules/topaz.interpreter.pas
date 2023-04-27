@@ -11621,27 +11621,32 @@ begin
     if obj.IsHolder or obj.TypeDefinition.IsSystem then
       raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
 
-    if obj.IsLiteral then
+    if obj.IsLiteral then begin
       obj := obj.Clone;
+      ctx.Collector.CollectObject(obj);
+    end;
 
     if IsNilConditional(obj) then exit(obj);
 
-    if obj <> v.Value then begin
-      if not v.Value.TypeDefinition.IsCompatibile(obj.TypeDefinition) and not (v.Value.IsCallable and obj.IsNil) then begin
-        try
-          obj := obj.OpCast(v.Value.TypeDefinition);
-          if not v.Value.TypeDefinition.IsCompatibile(obj.TypeDefinition) then begin
-            if Assigned(obj) then obj.Free;
-            raise Exception.Create('');
+    if (obj <> v.Value) or (a.Operation.Kind <> stkAssign) then begin
+      obj := PerformAssignment(v.Value, obj, a.Operation, AThread);
+
+      if obj <> v.Value then
+        if not v.Value.TypeDefinition.IsCompatibile(obj.TypeDefinition) and not (v.Value.IsCallable and obj.IsNil) then begin
+          try
+            obj := obj.OpCast(v.Value.TypeDefinition);
+            if not v.Value.TypeDefinition.IsCompatibile(obj.TypeDefinition) then begin
+              if Assigned(obj) then obj.Free;
+              raise Exception.Create('');
+            end;
+            ctx.Collector.CollectObject(obj);
+          except
+            raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
           end;
-          ctx.Collector.CollectObject(obj);
-        except
-          raise ETopazRuntimeError.Create(a.StartPos, a.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
-        end;
-      end else if v.Value.FCustomDef then
-        obj.SetTypeDefinition(v.Value.TypeDefinition.Clone, true)
-      else
-        obj.SetTypeDefinition(v.Value.TypeDefinition, false);
+        end else if v.Value.FCustomDef then
+          obj.SetTypeDefinition(v.Value.TypeDefinition.Clone, true)
+        else
+          obj.SetTypeDefinition(v.Value.TypeDefinition, false);
 
       v.Value.DecSetRef;
 
@@ -11670,8 +11675,8 @@ begin
 
   el := Execute(casgn.Element, AThread);
 
-  //if not Assigned(el) or not el.IsVar then
-    //raise ETopazRuntimeError.Create(casgn.Element.StartPos, casgn.Element.EndPos, );
+  if not Assigned(el) or not el.IsVar then
+    raise ETopazRuntimeError.Create(casgn.Element.StartPos, casgn.Element.EndPos, );
 
   val := Execute(casgn.Element, AThread);
 end;

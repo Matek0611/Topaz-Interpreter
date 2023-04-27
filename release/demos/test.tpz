@@ -72,13 +72,13 @@ System.WriteLine(specialize testg<integer>(7));
 
 var x := 10000;
 while x > 0 do protected begin
-  var start := System.NanoTime();
+  //var start := System.NanoTime();
   //const c := x mod 150;
   //System.WriteLine('f(', c, ') = ', a(c));
-  var finish := System.NanoTime();
+  //var finish := System.NanoTime();
   //System.WriteLine((finish - start)/1000000000, ' s ');
-  var _ := System.NanoTime(procedure() => 5**3/4);
-
-  x := x-1;
+  var _ := System.NanoTime(procedure() => x -= 1);
+  //System.Write(_, ' ');
+  //x -= 1;
 end;
 

@@ -143,6 +143,12 @@ begin
 
   Interpreter := TTopazInterpreter.Create;
   Interpreter.CorePath := Location + 'core' + DirectorySeparator;
+
+  {$IFDEF DEBUG}
+  if FileExists(Location + 'heapinfo.txt') then
+    DeleteFile(Location + 'heapinfo.txt');
+  SetHeapTraceOutput(Location + 'heapinfo.txt');
+  {$ENDIF}
 end;
 
 destructor TTopazApplication.Destroy;
@@ -180,12 +186,6 @@ var
   {$IFDEF WINDOWS} OldConsoleEncoding: TSystemCodePage; {$ENDIF}
 
 begin
-  {$IFDEF DEBUG}
-  if FileExists('heapinfo.txt') then
-    DeleteFile('heapinfo.txt');
-  SetHeapTraceOutput('heapinfo.txt');
-  {$ENDIF}
-
   {$IFDEF WINDOWS}
   SetConsoleTitle(PChar('Topaz ' + '%d.%d.%d'.Format([TTopazInterpreter.TOPAZ_MAJOR, TTopazInterpreter.TOPAZ_MINOR, TTopazInterpreter.TOPAZ_RELEASE])));
 
