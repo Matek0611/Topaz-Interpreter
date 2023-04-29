@@ -14,7 +14,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common,
-  Topaz.FastContainers, character, LazUTF8;
+  Topaz.FastContainers, character, LazUTF8, LazUnicode;
 
 type
 
@@ -256,7 +256,7 @@ var
   sp, cp: TTopazSourcePosition;
   str: TTopazSourceString = '';
   hexstr: TTopazSourceString;
-  isu: Boolean;
+  isu, islongu: Boolean;
   sublex: TTopazSourceLexer;
   tok: TTopazSourceToken;
 
@@ -285,6 +285,7 @@ begin
           'r', 'R': str += #13;
           'x', 'X', 'u', 'U': begin
             isu := FCurrent in ['u', 'U'];
+            islongu := FCurrent = 'U';
 
             Next;
             hexstr := FCurrent;
@@ -294,14 +295,28 @@ begin
             CheckHexChar;
 
             if isu then begin
+              Next;
               hexstr += FCurrent;
               CheckHexChar;
               Next;
               hexstr += FCurrent;
               CheckHexChar;
+
+              if islongu then begin
+                Next;
+                hexstr += FCurrent;
+                CheckHexChar;
+                Next;
+                hexstr += FCurrent;
+                CheckHexChar;
+              end;
             end;
 
-            str += UnicodeChar(StrToDWord('$' + hexstr{%H-}));
+            try
+              str += UTF8ToUTF16(UnicodeToUTF8(StrToDWord('$' + hexstr{%H-})));
+            except
+              raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_INVALID_CODEPOINT, WideFormat(TOPAZ_RS_SOURCE_INVALID_CODEPOINT, [TopazUpperCase(hexstr)]), nil);
+            end;
           end;
           else str += FCurrent;
         end;

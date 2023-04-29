@@ -1531,6 +1531,7 @@ begin
     'CSTRING', 'CWIDESTRING', 'ANONYMOUS',
 
     'INTEGER', 'PINTEGER', 'FLOAT', 'PFLOAT', 'STRING', 'PSTRING', 'IOSTRING',
+    'UNICODECHAR',
 
     'TOBJECT', 'AUTO', 'EXCEPTION', 'TCUSTOMATTRIBUTE',
 
@@ -6696,6 +6697,7 @@ begin
   Self['STRING'] := TTopazTypeDefinition.CreateAlias('STRING', Self['ANSISTRING']);
   Self['PSTRING'] := TTopazTypeDefinition.CreatePointer('PSTRING', Self['STRING']);
   Self['IOSTRING'] := TTopazTypeDefinition.CreateAlias('IOSTRING', Self['UNICODESTRING']);
+  Self['UNICODECHAR'] := TTopazTypeDefinition.CreateAlias('UNICODECHAR', Self['WIDECHAR']);
 
   // classes
   Self['TOBJECT'] := TTopazTypeDefinition.CreateClass('TOBJECT', TTopazClassTObject.Create);
@@ -11359,7 +11361,7 @@ function TTopazInterpreter.VisitExprEnhancedString(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
   expr: TTopazEnhancedStringExpression absolute AExpr;
-  str: TTopazSourceString = '';
+  str: UnicodeString = '';
   obj: TTopazObject;
   i: SizeInt;
 begin
@@ -11376,9 +11378,9 @@ begin
   end;
 
   if Length(str) = 0 then
-    Result := CreateObject(TTopazObject.Create(WideChar(#0)))
+    Result := CreateObject(TTopazObject.Create(UnicodeChar(#0)), TTopazTypeDefinitions.Defaults['UNICODECHAR'])
   else if Length(str) = 1 then
-    Result := CreateObject(TTopazObject.Create(WideChar(str[1])))
+    Result := CreateObject(TTopazObject.Create(UnicodeChar(str[1])), TTopazTypeDefinitions.Defaults['UNICODECHAR'])
   else
     Result := CreateObject(TTopazObject.Create(str));
 
