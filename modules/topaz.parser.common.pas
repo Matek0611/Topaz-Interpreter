@@ -108,6 +108,7 @@ type
     ekSelf, ekInherited, ekSpecialize,
     ekAnonymous,
     ekInlineIf, ekInlineFor, ekInlineBlock,
+    ekEnhancedString,
     ekList, ekPack
   );
 

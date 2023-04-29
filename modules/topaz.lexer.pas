@@ -14,7 +14,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common,
-  character, LazUTF8;
+  Topaz.FastContainers, character, LazUTF8;
 
 type
 
@@ -26,9 +26,11 @@ type
       const AMsg: TTopazSourceString; const AInterpreter: TObject);
   end;
 
+  TTopazSourceLexer = class;
+
   { TTopazSourceLexer }
 
-  TTopazSourceLexer = class
+  TTopazSourceLexer = class(TInterfacedObject, specialize ITopazClonable<TTopazSourceLexer>)
   private
     FCode: TTopazSourceString;
     FFileName: TTopazSourceString;
@@ -37,12 +39,15 @@ type
     FTokens: TTopazSourceTokenList;
     FNextTokens: TTopazSourceTokenArray;
     FNextTokenPos: SizeInt;
+    FExtraStopChars: TSysCharSet;
   public
     constructor Create(const AFileName, ACode: TTopazSourceString);
     constructor Create;
     destructor Destroy; override;
 
     procedure Load(const AFileName, ACode: TTopazSourceString);
+    function Clone: TTopazSourceLexer;
+    procedure Assign(const ALexer: TTopazSourceLexer);
 
     procedure Next;
 
@@ -50,6 +55,7 @@ type
     procedure SkipMultiComment;
 
     procedure ConsumeString;
+    procedure ConsumeEnhancedString;
     procedure ConsumeIdentifier(const AKeywords: Boolean = true;
       const ExtraPrefix: TTopazSourceString = '');
     procedure ConsumeNumberOrChar(const AIsChar: Boolean = false);
@@ -110,6 +116,7 @@ begin
 
   FTokens := TTopazSourceTokenList.Create();
 
+  FExtraStopChars := [];
   FFileName := '';
   FCode := '';
   FCurrent := #0;
@@ -129,6 +136,7 @@ procedure TTopazSourceLexer.Load(const AFileName, ACode: TTopazSourceString);
 begin
   FFileName := AFileName;
   FCode := ACode;
+  FExtraStopChars := [];
   FCurrent := #0;
   FTokens.Clear;
   FPosition := TTopazSourcePosition.Create(ACode, AFileName);
@@ -136,6 +144,32 @@ begin
   FNextTokenPos := 0;
 
   Next;
+end;
+
+function TTopazSourceLexer.Clone: TTopazSourceLexer;
+begin
+  Result := TTopazSourceLexer.Create;
+
+  Result.FExtraStopChars := FExtraStopChars;
+  Result.FFileName := FFileName;
+  Result.FCode := FCode;
+  Result.FCurrent := FCurrent;
+  Result.FPosition := FPosition;
+  Result.FNextTokens := Copy(FNextTokens, 0, Length(FNextTokens));
+  Result.FNextTokenPos := FNextTokenPos;
+  Result.FTokens.Assign(FTokens);
+end;
+
+procedure TTopazSourceLexer.Assign(const ALexer: TTopazSourceLexer);
+begin
+  FExtraStopChars := ALexer.FExtraStopChars;
+  FFileName := ALexer.FFileName;
+  FCode := ALexer.FCode;
+  FCurrent := ALexer.FCurrent;
+  FPosition := ALexer.FPosition;
+  FNextTokens := Copy(ALexer.FNextTokens, 0, Length(ALexer.FNextTokens));
+  FNextTokenPos := ALexer.FNextTokenPos;
+  FTokens.Assign(ALexer.FTokens);
 end;
 
 procedure TTopazSourceLexer.Next;
@@ -214,6 +248,109 @@ begin
       FTokens.Add(TTopazSourceToken.Create(stkChar, '0', sp, FPosition));
   end else FTokens.Add(TTopazSourceToken.Create(stkString, str, sp, FPosition));
 
+  Next;
+end;
+
+procedure TTopazSourceLexer.ConsumeEnhancedString;
+var
+  sp, cp: TTopazSourcePosition;
+  str: TTopazSourceString = '';
+  hexstr: TTopazSourceString;
+  isu: Boolean;
+  sublex: TTopazSourceLexer;
+  tok: TTopazSourceToken;
+
+  procedure CheckHexChar; inline;
+  begin
+    if not (FCurrent in ['0'..'9', 'a'..'f', 'A'..'F']) then
+      raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_INVALID_ESCAPE, WideFormat(TOPAZ_RS_SOURCE_INVALID_ESCAPE, [hexstr]), nil);
+  end;
+
+begin
+  sp := FPosition;
+  Next;
+
+  while not (FCurrent in [#0, '"']) do begin
+    case FCurrent of
+      '\': begin
+        Next;
+
+        case FCurrent of
+          '0': str += #0;
+          'b', 'B': str += #8;
+          't', 'T': str += #9;
+          'n', 'N': str += #10;
+          'v', 'V': str += #11;
+          'f', 'F': str += #12;
+          'r', 'R': str += #13;
+          'x', 'X', 'u', 'U': begin
+            isu := FCurrent in ['u', 'U'];
+
+            Next;
+            hexstr := FCurrent;
+            CheckHexChar;
+            Next;
+            hexstr += FCurrent;
+            CheckHexChar;
+
+            if isu then begin
+              hexstr += FCurrent;
+              CheckHexChar;
+              Next;
+              hexstr += FCurrent;
+              CheckHexChar;
+            end;
+
+            str += UnicodeChar(StrToDWord('$' + hexstr{%H-}));
+          end;
+          else str += FCurrent;
+        end;
+      end;
+      '$': begin
+        cp := FPosition;
+        Next;
+
+        if FCurrent = '{' then begin
+          tok := TTopazSourceToken.Create(stkInterpolationStart, '${', cp, FPosition);
+          Next;
+          FTokens.Add(TTopazSourceToken.Create(stkEnhancedString, str, sp, FPosition));
+          str := '';
+          FTokens.Add(tok);
+
+          sublex := Clone;
+          try
+            sublex.FExtraStopChars := ['}'];
+
+            while sublex.TokensAvailable do begin
+              tok := sublex.NextToken;
+              if tok.Kind in [stkNone, stkEOF] then break;
+
+              FTokens.Add(tok);
+            end;
+
+            FPosition := sublex.FPosition;
+            FCurrent := sublex.FCurrent;
+            sp := FPosition;
+          finally
+            sublex.Free;
+          end;
+
+          if FCurrent <> '}' then
+            raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['}' + '', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+
+          FTokens.Add(TTopazSourceToken.Create(stkInterpolationEnd, '}', FPosition, FPosition));
+        end else str += '$' + FCurrent;
+      end;
+      else str += FCurrent;
+    end;
+
+    Next;
+  end;
+
+  if FCurrent <> '"' then
+    raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['"' + '', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+
+  FTokens.Add(TTopazSourceToken.Create(stkEnhancedString, str, sp, FPosition));
   Next;
 end;
 
@@ -487,7 +624,7 @@ end;
 function TTopazSourceLexer.Tokenize(ALimit: Int64): TTopazSourceTokenArray;
 var
   p: TTopazSourcePosition;
-  islimit: boolean;
+  islimit, extrastopped: boolean;
 
   procedure AddToken(const AKind: TTopazSourceTokenKind; const ATerm: TTopazSourceString); inline;
   begin
@@ -496,10 +633,17 @@ var
 
 begin
   islimit := ALimit > 0;
+  extrastopped := false;
   FTokens.Clear;
 
   while (FCurrent <> #0) and (not islimit or (islimit and (ALimit > 0))) do begin
     p := FPosition;
+
+    if FCurrent in FExtraStopChars then begin
+      extrastopped := true;
+      break;
+    end;
+
     case FCurrent of
       #9..#13, #32, #133, #160, #5760, #8192..#8202, #8232, #8233,
       #8239, #8287, #12288: Next; // whitespace
@@ -623,6 +767,7 @@ begin
         end else AddToken(stkGreater, '<');
       end;
       #39: ConsumeString;
+      '"': ConsumeEnhancedString;
       '#': ConsumeNumberOrChar(true);
       '0'..'9', '%', '$', '&': ConsumeNumberOrChar(false);
       else begin
@@ -640,7 +785,7 @@ begin
     if islimit then Dec(ALimit);
   end;
 
-  if (not islimit) or (FCurrent = #0) then
+  if extrastopped or (not islimit) or (FCurrent = #0) then
     FTokens.Add(TTopazSourceToken.Create(stkEOF, 'EOF', FPosition, TTopazSourcePosition.Empty));
 
   Result := FTokens.ArrayCopy;

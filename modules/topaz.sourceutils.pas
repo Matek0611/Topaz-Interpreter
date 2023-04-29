@@ -89,6 +89,7 @@ type
       stkIf, stkThen, stkFor, stkWhile, stkBreak, stkContinue, stkTo,
       stkDownto, stkDo, stkOf, stkArray, stkRepeat, stkUntil, stkElse, stkCase,
       stkString, stkInteger, stkFloat, stkChar, stkIdentifier, stkType,
+      stkEnhancedString, stkInterpolationStart, stkInterpolationEnd,
       stkNil, stkTrue, stkFalse, stkAs,
       stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,  // class = record ?
       stkFunction, stkProcedure, stkConstructor, stkDestructor, stkEnumerator,

@@ -376,6 +376,16 @@ type
     property FalseExpr: TTopazExpression read FFalseExpr;
   end;
 
+  { TTopazEnhancedStringExpression }
+
+  TTopazEnhancedStringExpression = class(TTopazPackExpression)
+  public
+    constructor Create;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+  end;
+
 implementation
 
 uses Topaz.Interpreter;
@@ -1067,6 +1077,28 @@ end;
 function TTopazInlineIfExpression.Clone: TTopazExpression;
 begin
   Result := TTopazInlineIfExpression.Create(FCondition.Clone, FTrueExpr.Clone, FFalseExpr.Clone);
+  CloneBasics(Result);
+end;
+
+{ TTopazEnhancedStringExpression }
+
+constructor TTopazEnhancedStringExpression.Create;
+begin
+  inherited Create;
+
+  FKind := ekEnhancedString;
+end;
+
+function TTopazEnhancedStringExpression.AsString: TTopazSourceString;
+begin
+  Result := '<enhanced string>';
+end;
+
+function TTopazEnhancedStringExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazEnhancedStringExpression.Create;
+  TTopazEnhancedStringExpression(Result).FElements.Free;
+  TTopazEnhancedStringExpression(Result).FElements := SafeClone(FElements);
   CloneBasics(Result);
 end;
 

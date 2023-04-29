@@ -1153,6 +1153,7 @@ type
     function ElmtDeref: TTopazExpression;
     function ElmtCall: TTopazExpression;
     function ElmtBasic: TTopazExpression;
+    function ElmtEnhancedString: TTopazExpression;
     function ElmtAnonymous(const AWithName: Boolean = false): TTopazExpression;
     function ElmtAttribute: TTopazExpression;
     function ElmtAttributes: TTopazExpression;
@@ -1359,6 +1360,7 @@ type
 
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
+    function VisitExprEnhancedString(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprUnary(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprBinary(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprRetrieve(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -9636,9 +9638,39 @@ begin
     Result := ElmtSpecialize();
   end else if Check(stkInline) then begin
     Result := ElmtInline();
+  end else if Check(stkEnhancedString) then begin
+    Result := ElmtEnhancedString();
   end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, FInterpreter);
 
   CheckNilCondition(Result);
+end;
+
+function TTopazParser.ElmtEnhancedString: TTopazExpression;
+var
+  es: TTopazEnhancedStringExpression absolute Result;
+  expr: TTopazExpression;
+begin
+  Result := nil;
+  Expect(stkEnhancedString);
+  Result := TTopazEnhancedStringExpression.Create;
+  es.Elements.Add(TTopazLiteralExpression.Create(FPrevious, FInterpreter.CreateObject(TTopazObject.Create(UnicodeString(FPrevious.Term)))));
+
+  try
+    while Match([stkEnhancedString, stkInterpolationStart]) do begin
+      if FPrevious.Kind = stkEnhancedString then
+        es.Elements.Add(TTopazLiteralExpression.Create(FPrevious, FInterpreter.CreateObject(TTopazObject.Create(UnicodeString(FPrevious.Term)))))
+      else begin
+        expr := ElmtExpression(false);
+        es.Elements.Add(expr);
+        Expect(stkInterpolationEnd);
+      end;
+    end;
+  except
+    on Exception do begin
+      FreeAndNil(Result);
+      raise;
+    end;
+  end;
 end;
 
 function TTopazParser.ElmtAnonymous(const AWithName: Boolean): TTopazExpression;
@@ -10735,6 +10767,9 @@ var
 begin
   obj := Execute(s.Expression, AThread);
 
+  if Assigned(obj) and not obj.IsConnected then
+    FContext.Collector.CollectObject(obj);
+
   CheckHints(AStmt, AThread);
 
   if FOutputExprStmt and Assigned(obj) and not (((s.Expression is TTopazCallExpression) and obj.IsNil)
@@ -10750,9 +10785,6 @@ begin
       q.Free;
     end;
   end;
-
-  if Assigned(obj) and not obj.IsConnected then
-    FContext.Collector.CollectObject(obj);
 end;
 
 procedure TTopazInterpreter.VisitStmtBlock(AStmt: TTopazStatement;
@@ -11323,6 +11355,36 @@ begin
   Result := TTopazObject(expr.ObjectPtr);
 end;
 
+function TTopazInterpreter.VisitExprEnhancedString(AExpr: TTopazExpression;
+  const AThread: TThread): TTopazObject;
+var
+  expr: TTopazEnhancedStringExpression absolute AExpr;
+  str: TTopazSourceString = '';
+  obj: TTopazObject;
+  i: SizeInt;
+begin
+  Result := nil;
+
+  for i := 0 to expr.Elements.Count-1 do begin
+    if expr.Elements[i].Kind = ekLiteral then
+      str += TTopazObject(TTopazLiteralExpression(expr.Elements[i]).ObjectPtr).AsString()
+    else begin
+      obj := Execute(expr.Elements[i], AThread);
+      AsyncContext(AThread).Collector.CollectObject(obj);
+      str += obj.AsString();
+    end;
+  end;
+
+  if Length(str) = 0 then
+    Result := CreateObject(TTopazObject.Create(WideChar(#0)))
+  else if Length(str) = 1 then
+    Result := CreateObject(TTopazObject.Create(WideChar(str[1])))
+  else
+    Result := CreateObject(TTopazObject.Create(str));
+
+  AsyncContext(AThread).Collector.CollectObject(Result);
+end;
+
 function TTopazInterpreter.VisitExprUnary(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
@@ -11675,8 +11737,8 @@ begin
 
   el := Execute(casgn.Element, AThread);
 
-  if not Assigned(el) or not el.IsVar then
-    raise ETopazRuntimeError.Create(casgn.Element.StartPos, casgn.Element.EndPos, );
+  //if not Assigned(el) or not el.IsVar then
+    //raise ETopazRuntimeError.Create(casgn.Element.StartPos, casgn.Element.EndPos, );
 
   val := Execute(casgn.Element, AThread);
 end;
@@ -12202,6 +12264,7 @@ begin
   case AKind of
     ekVarConst: Result := VisitExprVarConst(AExpr, AThread);
     ekLiteral: Result := VisitExprLiteral(AExpr, AThread);
+    ekEnhancedString: Result := VisitExprEnhancedString(AExpr, AThread);
     ekTypeDecl: Result := VisitExprTypeDecl(AExpr, AThread);
     ekTypeDeclRange: Result := VisitExprTypeDeclRange(AExpr, AThread);
     ekTypeDeclPointer: Result := VisitExprTypeDeclPointer(AExpr, AThread);
