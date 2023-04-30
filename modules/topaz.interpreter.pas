@@ -459,6 +459,8 @@ type
     function FindDefaultProperty: TTopazProperty;
   end;
 
+  TTopazObjectElementList = class(specialize TTopazList<TTopazObjectElement>);
+
   { TTopazSpecializedSimpleHolder }
 
   TTopazSpecializedSimpleHolder = class(specialize TTopazAnyHolder<TTopazSourceString>)
@@ -943,6 +945,9 @@ type
     FImported: Boolean;
     FParent: TTopazContext;
     FElements: TTopazObjectElements;
+    FReferences: TTopazObjectElementList;
+
+    function GetReferences: TTopazObjectElementList; inline;
   public
     constructor Create(const AParent: TTopazContext = nil; const AImported: Boolean = False);
     destructor Destroy; override;
@@ -964,6 +969,7 @@ type
     property Elements: TTopazObjectElements read FElements;
     property Collector: TTopazContextGarbageCollector read FCollector;
     property Imported: Boolean read FImported;
+    property References: TTopazObjectElementList read GetReferences;
   end;
 
   { TTopazFunction }
@@ -7358,9 +7364,8 @@ function TTopazClass.FindFunction(const AName: TTopazSourceString;
   AInterpreter: TTopazInterpreter; AThread: TThread;
   const ALevel: TTopazVisibilityLevel): TTopazCallable;
 var
-  x: array of TTopazFunctionListMap;
   funcs: TTopazCallables;
-  xi, i: SizeInt;
+  i: SizeInt;
   p: TTopazClass;
   lvl: TTopazVisibilityLevel;
 begin
@@ -7369,29 +7374,15 @@ begin
   lvl := ALevel;
 
   repeat
-    SetLength(x, 1);
-    x[0] := p.FPublicFuncs;
-    if lvl in [vlPrivate, vlProtected] then begin
-      SetLength(x, Length(x)+1);
-      x[High(x)] := p.FProtectedFuncs;
-    end;
-    if lvl = vlPrivate then begin
-      SetLength(x, Length(x)+1);
-      x[High(x)] := p.FPrivateFuncs;
-      lvl := vlProtected; // prywatne metody dostępne są tylko dla danej klasy
-    end;
-
-    for xi := Low(x) to High(x) do begin
-      if x[xi].FindOnly(AName, funcs) then begin
-        for i := funcs.Count-1 downto 0 do begin // od ostatnich do najstarszych
-          if funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then exit(funcs[i]); // exactly the same
-          if not Assigned(Result) and funcs[i].IsCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then Result := funcs[i];
-        end;
+    if p.FMethods.FindOnly(AName, funcs) then begin
+      for i := funcs.Count-1 downto 0 do begin // od ostatnich do najstarszych
+        if funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then exit(funcs[i]); // exactly the same
+        if not Assigned(Result) and funcs[i].IsCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then Result := funcs[i];
       end;
-    end;    // FIXXXX
+    end;
 
     if lvl = vlPrivate then
-      lvl = vlProtected;
+      lvl := vlProtected; // prywatne metody dostępne są tylko dla danej klasy
 
     if Assigned(p.FAncestor) then
       p := p.FAncestor
@@ -7499,6 +7490,7 @@ var
   prop: TTopazProperty;
   func: TTopazCallable;
   field: TTopazVariable;
+  el: TTopazObjectElement;
 begin
   Result := nil;
   AName := TopazUpperCase(AName);
@@ -7516,6 +7508,11 @@ begin
   func := FClassType.FindFunction(AName, TypeDefsArray(AParams), ARefs, FInterpreter, nil, ALevel);
   if Assigned(func) then
     exit(FInterpreter.CreateObject(TTopazObject.Create(func.BindSelf(self), true)));
+
+  el := FClassType.FElements.Find(AName);
+  if Assigned(el) then case el.ElementKind of
+    oeType: exit(FInterpreter.CreateObject(TTopazObject.Create(el.AsType, false)));
+  end;
 
   if not AAcceptsAbstract then
     raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, FInterpreter);
@@ -7664,6 +7661,14 @@ end;
 
 { TTopazContext }
 
+function TTopazContext.GetReferences: TTopazObjectElementList;
+begin
+  if not Assigned(FReferences) then
+    FReferences := TTopazObjectElementList.Create();
+
+  Result := FReferences;
+end;
+
 constructor TTopazContext.Create(const AParent: TTopazContext;
   const AImported: Boolean);
 var
@@ -7672,6 +7677,7 @@ begin
   inherited Create;
 
   FElements := TTopazObjectElements.Create;
+  FReferences := nil;
 
   if Assigned(AParent) then gc := AParent.FCollector;
   FCollector := TTopazContextGarbageCollector.Create(gc);
@@ -7684,6 +7690,7 @@ destructor TTopazContext.Destroy;
 begin
   FElements.Free;
   FCollector.Free;
+  if Assigned(FReferences) then FReferences.Free;
 
   inherited Destroy;
 end;
