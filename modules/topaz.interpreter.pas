@@ -456,6 +456,7 @@ type
   TTopazObjectElements = class(specialize TTopazClassHashMap<TTopazSourceString, TTopazObjectElement, TTopazHashMapStringFunction>)
   protected
     procedure CloneProc(const AElement: TTopazObjectElement; out AValue: TTopazObjectElement);
+    function FindDefaultProperty: TTopazProperty;
   end;
 
   { TTopazSpecializedSimpleHolder }
@@ -811,6 +812,8 @@ type
     function DefaultInsertValue: TTopazCallables; override;
   end;
 
+  TTopazClasses = class;
+
   { TTopazClass }
 
   TTopazClass = class(TTopazCallable)
@@ -820,12 +823,12 @@ type
     FInterface: Boolean;
     FName: TTopazSourceString;
     FAncestor: TTopazClass;
+    FInterfaces: TTopazClasses;
     FGenerics: TTopazTypeDefinitions;
-    FOperators: TTopazFunctionListMap;
-    FProperties: TTopazProperties;
+    FElements: TTopazObjectElements;
     FConstructors: TTopazCallables;
     FDestructor: TTopazCallable;
-    FPrivateFuncs, FProtectedFuncs, FPublicFuncs: TTopazFunctionListMap;
+    FMethods: TTopazFunctionListMap;
   public
     constructor Create(const AName: TTopazSourceString; const
       AAncestor: TTopazClass; const ANative: Boolean = false);
@@ -871,17 +874,15 @@ type
     property IsInterface: Boolean read FInterface write FInterface;
     property ClassName: TTopazSourceString read FName write FName;
     property Ancestor: TTopazClass read FAncestor write FAncestor;
+    property Interfaces: TTopazClasses read FInterfaces;
     property Generics: TTopazTypeDefinitions read FGenerics;
-    property Operators: TTopazFunctionListMap read FOperators;
-    property Properties: TTopazProperties read FProperties;
+    property Elements: TTopazObjectElements read FElements; // fields, types etc.
     property Constructors: TTopazCallables read FConstructors;
     property &Destructor: TTopazCallable read FDestructor write FDestructor;
-    property PrivateFuncs: TTopazFunctionListMap read FPrivateFuncs;
-    property ProtectedFuncs: TTopazFunctionListMap read FProtectedFuncs;
-    property PublicFuncs: TTopazFunctionListMap read FPublicFuncs;
+    property Methods: TTopazFunctionListMap read FMethods;
   end;
 
-  TTopazClasses = specialize TTopazObjectList<TTopazClass>;
+  TTopazClasses = class(specialize TTopazList<TTopazClass>);
 
   { TTopazClassInstance }
 
@@ -6251,6 +6252,11 @@ begin
   end;
 end;
 
+function TTopazObjectElements.FindDefaultProperty: TTopazProperty;
+begin
+  Result := nil;
+end;
+
 { TTopazNativeRange }
 
 constructor TTopazNativeRange.Create(const AIL, AIH: Int64);
@@ -7156,13 +7162,11 @@ begin
   FNative := ANative;
   FSealed := false;
 
+  FInterfaces := TTopazClasses.Create;
   FGenerics := TTopazTypeDefinitions.Create; // map of aliases
+  FElements := TTopazObjectElements.Create;
   FConstructors := TTopazCallables.Create;
-  FOperators := TTopazFunctionListMap.Create;
-  FProperties := TTopazProperties.Create;
-  FPrivateFuncs := TTopazFunctionListMap.Create;
-  FProtectedFuncs := TTopazFunctionListMap.Create;
-  FPublicFuncs := TTopazFunctionListMap.Create;
+  FMethods := TTopazFunctionListMap.Create;
 end;
 
 destructor TTopazClass.Destroy;
@@ -7170,13 +7174,11 @@ begin
   //if Assigned(FAncestor) then FAncestor.Free;
   if Assigned(FDestructor) then FDestructor.Free;
 
+  FInterfaces.Free;
   FGenerics.Free;
   FConstructors.Free;
-  FOperators.Free;
-  FProperties.Free;
-  FPrivateFuncs.Free;
-  FProtectedFuncs.Free;
-  FPublicFuncs.Free;
+  FElements.Free;
+  FMethods.Free;
 
   inherited Destroy;
 end;
@@ -7197,7 +7199,7 @@ begin
   p := self;
 
   repeat
-    prop := p.Properties.FindDefault;
+    prop := p.FElements.FindDefaultProperty;
 
     if Assigned(prop) then
       exit(prop);
@@ -7230,12 +7232,12 @@ function TTopazClass.ParamsTypes(AInterpreter: TTopazInterpreter;
   AGenerics: TTopazTypeDefinitionArray; AThread: TThread
   ): TTopazTypeDefinitionArray;
 begin
-  SetLength(Result, 0);
+  Result := nil;
 end;
 
 function TTopazClass.ParamsRefs: TBooleanArray;
 begin
-  SetLength(Result, 0);
+  Result := nil;
 end;
 
 function TTopazClass.ReturnType(AInterpreter: TTopazInterpreter;
@@ -7278,12 +7280,14 @@ function TTopazClass.FindProperty(const AName: TTopazSourceString
   ): TTopazProperty;
 var
   p: TTopazClass;
+  el: TTopazObjectElement;
 begin
   Result := nil;
   p := self;
 
   repeat
-    if p.FProperties.FindOnly(AName, Result) then exit;
+    if p.FElements.FindOnly(AName, el) and el.IsProperty then
+      exit(el.AsProperty);
 
     if Assigned(p.FAncestor) then
       p := p.FAncestor
@@ -7304,11 +7308,12 @@ begin
 
   repeat
     if p.FConstructors.Count > 0 then begin
-      for i := 0 to p.FConstructors.Count-1 do
+      for i := 0 to p.FConstructors.Count-1 do begin
         if p.FConstructors[i].IsStrictCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then
           exit(p.FConstructors[i]);
         if not Assigned(Result) and p.FConstructors[i].IsCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then
           Result := p.FConstructors[i];
+      end;
 
       break;
     end;
@@ -7333,7 +7338,7 @@ begin
   p := self;
 
   repeat
-    if p.FOperators.FindOnly(AKind, funcs) then
+    if p.FMethods.FindOnly(AKind, funcs) then
       for i := funcs.Count-1 downto 0 do begin
         if funcs[i].ReturnType(AInterpreter, AThread).IsStrictCompatibile(AReturnType) and funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then
           exit(funcs[i]);
@@ -7383,7 +7388,10 @@ begin
           if not Assigned(Result) and funcs[i].IsCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then Result := funcs[i];
         end;
       end;
-    end;
+    end;    // FIXXXX
+
+    if lvl = vlPrivate then
+      lvl = vlProtected;
 
     if Assigned(p.FAncestor) then
       p := p.FAncestor
@@ -7400,8 +7408,8 @@ begin
   p := self;
 
   repeat
-    if p.FProperties.FindOnly(AName) or p.FConstructors.HasCallable(AName) or
-      p.FPublicFuncs.FindOnly(AName) then exit(true);
+    if p.FElements.FindOnly(AName) or p.FConstructors.HasCallable(AName) or
+      p.FMethods.FindOnly(AName) then exit(true);
 
     if Assigned(p.FAncestor) then
       p := p.FAncestor

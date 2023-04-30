@@ -1272,7 +1272,7 @@ begin
   IsSealed := true;
   FData := ARec;
 
-  FPublicFuncs['DEFAULT'].Add(TTopazNativeFunction.Create('DEFAULT', @FuncDefault, []));
+  FMethods['DEFAULT'].Add(TTopazNativeFunction.Create('DEFAULT', @FuncDefault, []));
 end;
 
 procedure TTopazClassTTypeInfo.InitFields(AInstance: TTopazClassInstance);
@@ -1313,24 +1313,24 @@ constructor TTopazClassSystem.Create;
 begin
   inherited Create('SYSTEM', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
 
-  PublicFuncs['WRITE'].Add(TTopazNativeFunctions.TFuncWrite.Create);
-  PublicFuncs['WRITELINE'].Add(TTopazNativeFunctions.TFuncWriteLine.Create);
-  PublicFuncs['READ'].Add(TTopazNativeFunctions.TFuncRead.Create);
-  PublicFuncs['READLINE'].Add(TTopazNativeFunctions.TFuncReadLine.Create);
+  FMethods['WRITE'].Add(TTopazNativeFunctions.TFuncWrite.Create);
+  FMethods['WRITELINE'].Add(TTopazNativeFunctions.TFuncWriteLine.Create);
+  FMethods['READ'].Add(TTopazNativeFunctions.TFuncRead.Create);
+  FMethods['READLINE'].Add(TTopazNativeFunctions.TFuncReadLine.Create);
 
-  PublicFuncs['ASSERT'].Add(TTopazNativeFunctions.TFuncAssert.Create);
+  FMethods['ASSERT'].Add(TTopazNativeFunctions.TFuncAssert.Create);
 
-  PublicFuncs['LN'].Add(TTopazNativeFunctions.TFuncLn.Create);
-  PublicFuncs['ARCTAN'].Add(TTopazNativeFunctions.TFuncArcTan.Create);
-  PublicFuncs['ARCTAN2'].Add(TTopazNativeFunctions.TFuncArcTan2.Create);
-  PublicFuncs['SIN'].Add(TTopazNativeFunctions.TFuncSin.Create);
-  PublicFuncs['COS'].Add(TTopazNativeFunctions.TFuncCos.Create);
-  PublicFuncs['EXP'].Add(TTopazNativeFunctions.TFuncExp.Create);
-  PublicFuncs['ROUND'].Add(TTopazNativeFunctions.TFuncRound.Create);
-  PublicFuncs['TRUNC'].Add(TTopazNativeFunctions.TFuncTrunc.Create);
-  PublicFuncs['INT'].Add(TTopazNativeFunctions.TFuncInt.Create);
-  PublicFuncs['FRAC'].Add(TTopazNativeFunctions.TFuncFrac.Create);
-  PublicFuncs['NANOTIME'].Add(TTopazNativeFunctions.TFuncNanoTime.Create);
+  FMethods['LN'].Add(TTopazNativeFunctions.TFuncLn.Create);
+  FMethods['ARCTAN'].Add(TTopazNativeFunctions.TFuncArcTan.Create);
+  FMethods['ARCTAN2'].Add(TTopazNativeFunctions.TFuncArcTan2.Create);
+  FMethods['SIN'].Add(TTopazNativeFunctions.TFuncSin.Create);
+  FMethods['COS'].Add(TTopazNativeFunctions.TFuncCos.Create);
+  FMethods['EXP'].Add(TTopazNativeFunctions.TFuncExp.Create);
+  FMethods['ROUND'].Add(TTopazNativeFunctions.TFuncRound.Create);
+  FMethods['TRUNC'].Add(TTopazNativeFunctions.TFuncTrunc.Create);
+  FMethods['INT'].Add(TTopazNativeFunctions.TFuncInt.Create);
+  FMethods['FRAC'].Add(TTopazNativeFunctions.TFuncFrac.Create);
+  FMethods['NANOTIME'].Add(TTopazNativeFunctions.TFuncNanoTime.Create);
 end;
 
 procedure TTopazClassSystem.InitFields(AInstance: TTopazClassInstance);
