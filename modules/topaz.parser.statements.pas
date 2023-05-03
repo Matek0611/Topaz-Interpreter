@@ -227,7 +227,7 @@ type
 
   TTopazPackStatement = class(TTopazBlockStatement)
   public
-    constructor Create(const AStmts: TTopazStatements);
+    constructor Create(const AStmts: TTopazStatements); override;
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazPackStatement; override;
@@ -417,6 +417,23 @@ type
     function AddPart: TTopazUseStatementPart;
 
     property Parts: TTopazUseStatementParts read FParts;
+  end;
+
+  { TTopazWithStatement }
+
+  TTopazWithStatement = class(TTopazStatement)
+  private
+    FBody: TTopazStatement;
+    FElements: TTopazExpression;
+  public
+    constructor Create(AElements: TTopazExpression; ABody: TTopazStatement);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazWithStatement; override;
+
+    property Elements: TTopazExpression read FElements write FElements;
+    property Body: TTopazStatement read FBody write FBody;
   end;
 
 implementation
@@ -1213,6 +1230,38 @@ function TTopazUseStatement.AddPart: TTopazUseStatementPart;
 begin
   Result := TTopazUseStatementPart.Create;
   FParts.Add(Result);
+end;
+
+{ TTopazWithStatement }
+
+constructor TTopazWithStatement.Create(AElements: TTopazExpression;
+  ABody: TTopazStatement);
+begin
+  inherited Create;
+
+  FKind := skWith;
+
+  FElements := AElements;
+  FBody := ABody;
+end;
+
+destructor TTopazWithStatement.Destroy;
+begin
+  if Assigned(FElements) then FElements.Free;
+  if Assigned(FBody) then FBody.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazWithStatement.AsString: TTopazSourceString;
+begin
+  Result := '<with>';
+end;
+
+function TTopazWithStatement.Clone: TTopazWithStatement;
+begin
+  Result := TTopazWithStatement.Create(SafeClone(FElements), SafeClone(FBody));
+  CloneBasics(Result);
 end;
 
 end.

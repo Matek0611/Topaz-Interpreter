@@ -82,3 +82,9 @@ while x > 0 do protected begin
   //x -= 1;
 end;
 
+with system do writeline(ln(5));
+
+with system do begin
+  writeline(ln(5));
+end;
+

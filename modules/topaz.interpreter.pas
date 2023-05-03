@@ -401,6 +401,7 @@ type
 
   TTopazObjects = specialize TTopazObjectList<TTopazObject>;
   TTopazObjectArray = packed array of TTopazObject;
+  TTopazObjectArrayList = class(specialize TTopazList<TTopazObject>);
   TTopazObjectArrayHelper = specialize TTopazArrayHelper<TTopazObject>;
 
   { TTopazObjectMap }
@@ -945,9 +946,9 @@ type
     FImported: Boolean;
     FParent: TTopazContext;
     FElements: TTopazObjectElements;
-    FReferences: TTopazObjectElementList;
+    FReferences: TTopazObjectArrayList;
 
-    function GetReferences: TTopazObjectElementList; inline;
+    function GetReferences: TTopazObjectArrayList; inline;
   public
     constructor Create(const AParent: TTopazContext = nil; const AImported: Boolean = False);
     destructor Destroy; override;
@@ -956,7 +957,7 @@ type
     function Clone: TTopazContext;
     procedure Clear;
     procedure Assign(const AContext: TTopazContext);
-    function IsGlobal: Boolean; inline;
+    function IsGlobal: Boolean;
 
     function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
     function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
@@ -969,7 +970,7 @@ type
     property Elements: TTopazObjectElements read FElements;
     property Collector: TTopazContextGarbageCollector read FCollector;
     property Imported: Boolean read FImported;
-    property References: TTopazObjectElementList read GetReferences;
+    property References: TTopazObjectArrayList read GetReferences;
   end;
 
   { TTopazFunction }
@@ -1364,6 +1365,7 @@ type
     procedure VisitStmtExit(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtProperty(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtUse(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtWith(AStmt: TTopazStatement; const AThread: TThread = nil);
 
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -3558,7 +3560,9 @@ end;
 
 function TTopazObject.IsNil: Boolean;
 begin
-  Result := (FData.Kind = okPointer) and not Assigned(FData.FPointer);
+  Result := ((FData.Kind = okPointer) and not Assigned(FData.FPointer))
+    or ((FData.Kind = okInstance) and not Assigned(FData.FInstance))
+    or ((FData.Kind = okCallable) and not Assigned(FData.FCallable));
 end;
 
 function TTopazObject.IsInstance: Boolean;
@@ -7489,6 +7493,7 @@ function TTopazClassInstance.GetPart(AName: TTopazSourceString;
 var
   prop: TTopazProperty;
   func: TTopazCallable;
+  funcs: TTopazCallables;
   field: TTopazVariable;
   el: TTopazObjectElement;
 begin
@@ -7507,11 +7512,16 @@ begin
 
   func := FClassType.FindFunction(AName, TypeDefsArray(AParams), ARefs, FInterpreter, nil, ALevel);
   if Assigned(func) then
-    exit(FInterpreter.CreateObject(TTopazObject.Create(func.BindSelf(self), true)));
+    exit(FInterpreter.CreateObject(TTopazObject.Create(func.BindSelf(self), true)))
+  else begin
+    if FClassType.FMethods.FindOnly(AName, funcs) then
+      exit(FInterpreter.CreateObject(TTopazObject.CreateHolder(funcs)));
+  end;
 
   el := FClassType.FElements.Find(AName);
   if Assigned(el) then case el.ElementKind of
     oeType: exit(FInterpreter.CreateObject(TTopazObject.Create(el.AsType, false)));
+    oeFunctions: exit(FInterpreter.CreateObject(TTopazObject.CreateHolder(el.FCallables)));
   end;
 
   if not AAcceptsAbstract then
@@ -7661,10 +7671,10 @@ end;
 
 { TTopazContext }
 
-function TTopazContext.GetReferences: TTopazObjectElementList;
+function TTopazContext.GetReferences: TTopazObjectArrayList;
 begin
   if not Assigned(FReferences) then
-    FReferences := TTopazObjectElementList.Create();
+    FReferences := TTopazObjectArrayList.Create();
 
   Result := FReferences;
 end;
@@ -8804,7 +8814,7 @@ begin
         if ASemicolon then Expect(stkSemicolon);
       end;
       stkType: begin
-
+        // TODO!!!
       end;
       stkVar: begin
         Next;
@@ -8906,6 +8916,10 @@ begin
       stkUse: begin
         Next;
         Result := StmtUse();
+      end;
+      stkWith: begin
+        Next;
+        Result := StmtWith();
       end;
 
       stkNone: FCurrent.Kind := stkEOF;
@@ -9265,8 +9279,35 @@ begin
 end;
 
 function TTopazParser.StmtWith: TTopazStatement;
+var
+  refs: TTopazPackExpression = nil;
+  body: TTopazStatement = nil;
+  spos: TTopazSourcePosition;
 begin
+  Result := nil;
 
+  try
+    spos := FCurrent.StartPos;
+    refs := ElmtExpressions() as TTopazPackExpression;
+
+    Expect(stkDo);
+
+    body := StmtDeclaration(true);
+
+    Result := TTopazWithStatement.Create(refs, body);
+    Result.SetPos(spos, FCurrent.EndPos);
+  except
+    if Assigned(Result) then
+      FreeAndNil(Result)
+    else begin
+      if Assigned(refs) then
+        FreeAndNil(refs);
+      if Assigned(body) then
+        FreeAndNil(body);
+    end;
+
+    raise;
+  end;
 end;
 
 function TTopazParser.StmtCase: TTopazStatement;
@@ -10212,6 +10253,10 @@ begin
       Resolve(TTopazFuncDeclStatement(AStmt).Base, AThread);
     skExit:
       Resolve(TTopazExitStatement(AStmt).CodeExpression, AThread);
+    skWith: begin
+      Resolve(TTopazWithStatement(AStmt).Elements, AThread);
+      Resolve(TTopazWithStatement(AStmt).Body, AThread);
+    end;
 
   end;
 end;
@@ -11344,6 +11389,44 @@ begin
   end;
 end;
 
+procedure TTopazInterpreter.VisitStmtWith(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  w: TTopazWithStatement absolute AStmt;
+  list: TTopazPackExpression;
+  ctx, ctxw, ctxp: TTopazContext;
+  i: SizeInt;
+  obj: TTopazObject;
+begin
+  ctx := AsyncContext(AThread);
+
+  SetActiveAsyncContext(TTopazContext.Create(ctx), AThread, false);
+  try
+    list := w.Elements as TTopazPackExpression;
+    if w.Body is TTopazBlockStatement then
+      ctxw := TTopazContext(TTopazBlockStatement(w.Body).Context)
+    else ctxw := AsyncContext(AThread);
+    ctxw.References.Clear;
+
+    for i := list.Elements.Count-1 downto 0 do begin
+      obj := Execute(list.Elements[i], AThread); // without collect...
+      ctxw.References.Add(obj);
+    end;
+
+    ctxp := ctxw.FParent;
+    while Assigned(ctxp) do begin
+      for i := 0 to ctxp.References.Count-1 do
+        ctxw.References.Add(ctxp.References[i]);
+      ctxp := ctxp.FParent;
+    end;
+
+    Execute(w.Body, AThread);
+    AsyncContext(AThread).Collector.Clear;
+  finally
+    SetActiveAsyncContext(ctx, AThread, true);
+  end;
+end;
+
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
@@ -11351,17 +11434,37 @@ var
   el: TTopazObjectElement;
   typ: TTopazTypeDefinition;
   ctx: TTopazContext;
+  i: SizeInt;
+  n: TTopazSourceString;
+  obj: TTopazObject;
 begin
   Result := nil;
   ctx := AsyncContext(AThread);
-  el := ctx.FindElement(expr.Identifier.Term, expr.Depth);
+  n := TopazUpperCase(expr.Identifier.Term);
+  el := ctx.FindElement(n, expr.Depth);
 
   if Assigned(el) and not (el.IsExtension) then
     Result := AnalyzeObjectElement(el, AExpr, ctx)
-  else if TTopazTypeDefinitions.Defaults.FindOnly(TopazUpperCase(expr.Identifier.Term), typ) then begin
+  else if TTopazTypeDefinitions.Defaults.FindOnly(n, typ) then begin
     Result := CreateObject(TTopazObject.Create(typ, false));
     ctx.Collector.CollectObject(Result);
-  end else raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
+  end else for i := ctx.References.Count-1 downto 0 do begin
+    obj := ctx.References[i];
+
+    case obj.DataType of
+      okInstance:
+        if Assigned(obj.Data.FInstance) then begin // check visibility
+          Result := obj.Data.FInstance.GetPart(n, [], [], vlPublic, true);
+          ctx.Collector.CollectObject(Result);
+        end;
+
+    end;
+
+    if not Assigned(Result) then ; // extensions...
+  end;
+
+  if not Assigned(Result) then
+    raise ETopazRuntimeError.Create(expr.StartPos, expr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [expr.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
 end;
 
 function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression;
@@ -12268,6 +12371,7 @@ begin
     skExit: VisitStmtExit(AStmt, AThread);
     skPropertyDecl: VisitStmtProperty(AStmt, AThread);
     skUse: VisitStmtUse(AStmt, AThread);
+    skWith: VisitStmtWith(AStmt, AThread);
 
   end;
 end;
