@@ -11437,6 +11437,7 @@ var
   i: SizeInt;
   n: TTopazSourceString;
   obj: TTopazObject;
+  ext: TTopazTypeExtensionArray;
 begin
   Result := nil;
   ctx := AsyncContext(AThread);
@@ -11444,7 +11445,7 @@ begin
   el := ctx.FindElement(n, expr.Depth);
 
   if Assigned(el) and not (el.IsExtension) then
-    Result := AnalyzeObjectElement(el, AExpr, ctx)
+    Result := AnalyzeObjectElement(el, expr, ctx)
   else if TTopazTypeDefinitions.Defaults.FindOnly(n, typ) then begin
     Result := CreateObject(TTopazObject.Create(typ, false));
     ctx.Collector.CollectObject(Result);
@@ -11457,10 +11458,18 @@ begin
           Result := obj.Data.FInstance.GetPart(n, [], [], vlPublic, true);
           ctx.Collector.CollectObject(Result);
         end;
-
+      okNone:
+        if obj.IsHolder then begin
+          //...
+        end;
     end;
 
-    if not Assigned(Result) then ; // extensions...
+    if not Assigned(Result) then begin
+      ext := ctx.FindExtensions(obj.TypeDefinition.Name, n, expr.Depth);
+
+      if not ext.Empty then
+        Result := CreateObject(TTopazObject.CreateHolder(TTopazTypeExtensionsHolder.Create(ext, obj, n), true));
+    end;
   end;
 
   if not Assigned(Result) then
