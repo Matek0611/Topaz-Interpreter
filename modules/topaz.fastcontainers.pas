@@ -1278,7 +1278,7 @@ var
 begin
   if Length(FBuckets) = 0 then exit;
 
-  for i := 0 to FBucketsCount-1 do begin
+  for i := FBucketsCount-1 downto 0 do begin
     n := FBuckets[i];
 
     while Assigned(n) do begin

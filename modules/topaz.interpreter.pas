@@ -83,6 +83,8 @@ type
   public
     Data: array of TTopazObject;
     DataKind: TTopazTypeDefinition;
+    Custom: Boolean;
+    Owner: TTopazObject;
   public
     constructor Create(const AKind: TTopazTypeDefinition; AData: array of TTopazObject);
     procedure Init(const AKind: TTopazTypeDefinition);
@@ -481,6 +483,7 @@ type
 
     function IsCompatibile(const AValue: TTopazNativeRangeValue): Boolean; overload;
     function IsCompatibile(const AValue: TTopazNativeRange): Boolean; overload;
+    function IsCompatibile(const AValue: TTopazObject): Boolean; overload; // use if only types are compatibile
     function IsCompatibile(const ATypeDef: TTopazTypeDefinition): Boolean; overload;
   public
     FSLow, FSHigh: WideString;
@@ -1670,6 +1673,7 @@ var
 begin
   SetLength(Data, Length(AData));
   DataKind := AKind;
+  Custom := false;
 
   for i := 0 to Length(AData)-1 do
     Data[i] := AData[i];
@@ -1683,7 +1687,7 @@ end;
 
 procedure TTopazNativeArray.Finalize;
 begin
-  DecRefs;
+  if not Custom then DecRefs;
   SetLength(Data, 0);
 end;
 
@@ -1691,7 +1695,10 @@ procedure TTopazNativeArray.Add(const AObject: TTopazObject;
   const AAddRef: Boolean);
 begin
   SetLength(Data, Length(Data)+1);
-  if AAddRef then AObject.IncRef;
+  if AAddRef then begin
+    AObject.IncRef;
+    AObject.IncSetRef;
+  end;
   Data[High(Data)] := AObject;
 end;
 
@@ -1721,7 +1728,10 @@ begin
   Data[AID] := AObject;
   {$ENDIF}
 
-  if AAddRef then AObject.IncRef;
+  if AAddRef then begin
+    AObject.IncRef;
+    AObject.IncSetRef;
+  end;
 end;
 
 procedure TTopazNativeArray.Remove(AID: SizeInt);
@@ -1732,6 +1742,7 @@ var
 begin
   if (AID < 0) or (AID >= Size) then exit;
 
+  Data[AID].DecSetRef;
   Data[AID].DecRef;
 
   {$IFDEF FPC_NEW_ARRAYS}
@@ -1762,8 +1773,10 @@ begin
     exit;
   end;
 
-  for i := AFrom to ATo do
+  for i := AFrom to ATo do begin
+    Data[i].DecSetRef;
     Data[i].DecRef;
+  end;
 
   {$IFDEF FPC_NEW_ARRAYS}
   System.Delete(Data, AFrom, ATo-AFrom+1);
@@ -1789,8 +1802,10 @@ begin
   if ASize < 0 then exit;
 
   if ASize <= Size then begin
-    for i := ASize to Size-1 do
+    for i := ASize to Size-1 do begin
+      Data[i].DecSetRef;
       Data[i].DecRef;
+    end;
   end else begin
     for i := ASize to Size-1 do begin
       if Assigned(AInterpreter) then
@@ -1798,6 +1813,7 @@ begin
       else
         Data[i] := TTopazObject.NilObject;
       Data[i].IncRef;
+      Data[i].IncSetRef;
     end;
   end;
 
@@ -1808,16 +1824,20 @@ procedure TTopazNativeArray.AddRefs;
 var
   i: SizeInt;
 begin
-  for i := 0 to Size-1 do
+  for i := 0 to Size-1 do begin
     Data[i].IncRef;
+    Data[i].IncSetRef;
+  end;
 end;
 
 procedure TTopazNativeArray.DecRefs;
 var
   i: SizeInt;
 begin
-  for i := 0 to Size-1 do
+  for i := 0 to Size-1 do begin
+    Data[i].DecSetRef;
     Data[i].DecRef;
+  end;
 end;
 
 function TTopazNativeArray.GetPtr: Pointer;
@@ -1851,9 +1871,13 @@ begin
   Result := '[';
 
   for i := 0 to Size-1 do begin
-    if Data[i].IsCharOrString then Result += #39;
-    Result += Data[i].AsString;
-    if Data[i].IsCharOrString then Result += #39;
+    if Data[i].IsArray and (Data[i].FData.FArray.Owner = Owner) then
+      Result += '...'
+    else begin
+      if Data[i].IsCharOrString then Result += #39;
+      Result += Data[i].AsString;
+      if Data[i].IsCharOrString then Result += #39;
+    end;
     if i < Size-1 then Result += ', ';
   end;
 
@@ -3462,6 +3486,7 @@ begin
   FData := Default(TTopazObjectData);
   FData.Kind := okArray;
   FData.FArray := AArray;
+  FData.FArray.Owner := self;
   FIsVar := false;
   FVarPtr := nil;
   FIsLiteral := false;
@@ -5394,13 +5419,51 @@ begin
 end;
 
 function TTopazObject.OpIn(const AObject: TTopazObject): TTopazObject;
+var
+  typ: TTopazTypeDefinition;
+  res: Boolean = false;
+  i: SizeInt;
+  obj: TTopazObject;
 begin
   Result := nil;
 
-  if not IsInstance or not IsArray then
+  if not Assigned(AObject) then
+    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_OPERATION, TOPAZ_RUNTIME_ILLEGAL_OPERATION, FInterpreter);
+
+  typ := AObject.TypeDefinition.WithoutAlias;
+
+  if AObject.IsArray then begin
+    for i := 0 to AObject.FData.FArray.Size-1 do begin
+      try
+        obj := OpEqual(AObject.FData.FArray[i]);
+        try
+          res := obj.AsBoolean();
+          if res then break;
+        finally
+          obj.Free;
+        end;
+      except
+        res := false;
+        break;
+      end;
+    end;
+    Result := TTopazObject.Create(res);
+  end else if AObject.IsType and (typ.Kind = dkRange) then begin
+    if IsInstance or typ.PartRange.IsCompatibile(TypeDefinition) then begin
+      res := typ.PartRange.IsCompatibile(self);
+      Result := TTopazObject.Create(res);
+    end else if IsRange then begin
+      res := typ.PartRange.IsCompatibile(FData.FRange);
+      Result := TTopazObject.Create(res);
+    end;
+  end else if IsInstance or AObject.IsInstance then begin
+    // todo
+  end;
+
+  if not Assigned(Result) then
     raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
-
+  Result.Interpreter := FInterpreter;
 end;
 
 function TTopazObject.OpIs(const AObject: TTopazObject): TTopazObject;
@@ -6329,6 +6392,35 @@ begin
     Result := (FSLow <= AValue.FCLow) and (FSHigh >= AValue.FCHigh);
 end;
 
+function TTopazNativeRange.IsCompatibile(const AValue: TTopazObject): Boolean;
+var
+  vi: Int64;
+  vd: Double;
+  vc: WideChar;
+  vs: WideString;
+begin
+  Result := false;
+
+  case Kind of
+    rvtInteger: begin
+      vi := AValue.AsSignedInteger;
+      Result := (vi >= FILow) and (vi <= FIHigh);
+    end;
+    rvtDouble: begin
+      vd := AValue.AsFloat;
+      Result := (vd >= FDLow) and (vd <= FDHigh);
+    end;
+    rvtChar: begin
+      vc := AValue.AsChar;
+      Result := (vc >= FCLow) and (vc <= FCHigh);
+    end;
+    rvtString: begin
+      vs := AValue.AsString;
+      Result := (vs >= FSLow) and (vs <= FSHigh);
+    end;
+  end;
+end;
+
 function TTopazNativeRange.IsCompatibile(const ATypeDef: TTopazTypeDefinition
   ): Boolean;
 begin
@@ -6633,14 +6725,12 @@ end;
 
 procedure TTopazTypeDefinition.IncRef;
 begin
-  Inc(FRefCount);
+  InterlockedIncrement64(FRefCount);
 end;
 
 procedure TTopazTypeDefinition.DecRef;
 begin
-  Dec(FRefCount);
-
-  if FRefCount <= 0 then Free;
+  if InterLockedDecrement64(FRefCount) <= 0 then Free;
 end;
 
 { TTopazTypeDefinitionList }
@@ -9475,6 +9565,11 @@ begin
       raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT, FInterpreter);
     end;
   end;
+
+  if not (Result.Kind in [ekAssignment, ekComplexAssignment]) and not ATypeDeclAsgn and Match([stkRangeDots]) then begin
+    e := ElmtExpression(false, true);
+    Result := TTopazTypeDeclRangeExpression.Create(Result, e);
+  end;
 end;
 
 function TTopazParser.ElmtExpressions(const AWithAsgn: Boolean;
@@ -10971,8 +11066,7 @@ begin
 
       // przejęcie typu
       AsyncContext(AThread).Collector.UncollectObject(typobj);
-      typobj.FCustomDef := false;
-      val.FCustomDef := cust;
+      if cust then typ := typ.Clone; // todo: skończyć tego clone'a
     finally
       typobj.Free;
     end;
@@ -11460,11 +11554,12 @@ begin
         end;
       okNone:
         if obj.IsHolder then begin
-          //...
+          if (obj.Data.FHolder is TTopazNamespace) and (TTopazNamespace(obj.Data.FHolder).Context.Elements.FindOnly(n, el)) then
+            Result := AnalyzeObjectElement(el, expr, ctx);
         end;
     end;
 
-    if not Assigned(Result) then begin
+    if not Assigned(Result) and Assigned(obj.TypeDefinition) then begin
       ext := ctx.FindExtensions(obj.TypeDefinition.Name, n, expr.Depth);
 
       if not ext.Empty then
@@ -11974,15 +12069,15 @@ begin
   Result := nil;
 
   tab.Init(TTopazTypeDefinitions.Defaults['AUTO']);
+  tab.Custom := true;
 
   if not plist.Elements.Empty then begin
     for i := 0 to plist.Elements.Count-1 do begin
       obj := Execute(plist.Elements[i], AThread);
+      AsyncContext(AThread).Collector.CollectObject(obj);
       tab.Add(obj, true);
     end;
-
-    //tab.DataKind := tab[0].TypeDefinition; // ogarnąć customowe typy!!!
-  end;
+  end;  // todo: ogarnąć customowe typy!!!
 
   Result := CreateObject(TTopazObject.Create(tab));
   Result.FTypeDef := TTopazTypeDefinitions.Defaults['TAUTOARRAY'];
