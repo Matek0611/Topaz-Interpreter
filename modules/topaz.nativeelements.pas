@@ -1345,7 +1345,6 @@ var
     j: SizeInt;
   begin
     arr.Init(TTopazTypeDefinitions.Defaults['STRING']);
-    arr.Custom := false;
 
     if argc < 2 then
       arr.Add(i.CreateObject(TTopazObject.Create(AnsiString(''))))

@@ -49,7 +49,7 @@ type
     skVarConstDecl, skFuncDecl, skPropertyDecl,
     skClassDecl, skSpecializedClassDecl, skMetaclassDecl,
     skArrayDecl, skSetDecl, skEnumDecl, skPointerDecl,
-    skIf, skFor, skWhile, skRepeat, skWith, skTryFinally, skTryExcept,
+    skIf, skFor, skWhile, skRepeat, skWith, skCase, skTryFinally, skTryExcept,
     skBreak, skContinue, skExit,
     skBlock, skAsm, skPack, skUse, skProtected
   );

@@ -83,8 +83,6 @@ type
   public
     Data: array of TTopazObject;
     DataKind: TTopazTypeDefinition;
-    Custom: Boolean;
-    Owner: TTopazObject;
   public
     constructor Create(const AKind: TTopazTypeDefinition; AData: array of TTopazObject);
     procedure Init(const AKind: TTopazTypeDefinition);
@@ -1673,7 +1671,6 @@ var
 begin
   SetLength(Data, Length(AData));
   DataKind := AKind;
-  Custom := false;
 
   for i := 0 to Length(AData)-1 do
     Data[i] := AData[i];
@@ -1687,7 +1684,7 @@ end;
 
 procedure TTopazNativeArray.Finalize;
 begin
-  if not Custom then DecRefs;
+  DecRefs;
   SetLength(Data, 0);
 end;
 
@@ -1871,8 +1868,8 @@ begin
   Result := '[';
 
   for i := 0 to Size-1 do begin
-    if Data[i].IsArray and (Data[i].FData.FArray.Owner = Owner) then
-      Result += '...'
+    if Data[i].IsArray then
+      Result += '[...]'
     else begin
       if Data[i].IsCharOrString then Result += #39;
       Result += Data[i].AsString;
@@ -3486,7 +3483,6 @@ begin
   FData := Default(TTopazObjectData);
   FData.Kind := okArray;
   FData.FArray := AArray;
-  FData.FArray.Owner := self;
   FIsVar := false;
   FVarPtr := nil;
   FIsLiteral := false;
@@ -12069,12 +12065,17 @@ begin
   Result := nil;
 
   tab.Init(TTopazTypeDefinitions.Defaults['AUTO']);
-  tab.Custom := true;
 
   if not plist.Elements.Empty then begin
     for i := 0 to plist.Elements.Count-1 do begin
       obj := Execute(plist.Elements[i], AThread);
       AsyncContext(AThread).Collector.CollectObject(obj);
+
+      if obj.IsLiteral then begin
+        obj := obj.Clone;
+        AsyncContext(AThread).Collector.CollectObject(obj);
+      end;
+
       tab.Add(obj, true);
     end;
   end;  // todo: ogarnąć customowe typy!!!
