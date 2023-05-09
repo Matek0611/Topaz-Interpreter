@@ -380,9 +380,11 @@ type
     property CodeExpression: TTopazExpression read FCodeExpression write FCodeExpression;
   end;
 
+  TTopazUseStatementPart = class;
+
   { TTopazUseStatementPart }
 
-  TTopazUseStatementPart = class
+  TTopazUseStatementPart = class(TInterfacedObject, specialize ITopazClonable<TTopazUseStatementPart>)
   private
     FElements: TTopazSourceTokenPairs;
     FNamespace: TTopazSourceTokenList;
@@ -436,12 +438,32 @@ type
     property Body: TTopazStatement read FBody write FBody;
   end;
 
+  TTopazCaseStatementPart = class;
+
+  { TTopazCaseStatementPart }
+
+  TTopazCaseStatementPart = class(TInterfacedObject, specialize ITopazClonable<TTopazCaseStatementPart>)
+  private
+    FConditions: TTopazExpression;
+    FStatement: TTopazStatement;
+  public
+    constructor Create(AConditions: TTopazExpression; AStatement: TTopazStatement);
+    destructor Destroy; override;
+
+    function Clone: TTopazCaseStatementPart;
+
+    property Conditions: TTopazExpression read FConditions write FConditions;
+    property Statement: TTopazStatement read FStatement write FStatement;
+  end;
+
+  TTopazCaseStatementParts = class(specialize TTopazObjectList<TTopazCaseStatementPart>);
+
   { TTopazCaseStatement }
 
   TTopazCaseStatement = class(TTopazStatement)
   private
-    FCases: TTopazExpressions;
-    FDefaultCase: TTopazExpression;
+    FCases: TTopazCaseStatementParts;
+    FDefaultCase: TTopazCaseStatementPart;
     FValue: TTopazExpression;
   public
     constructor Create;
@@ -451,8 +473,8 @@ type
     function Clone: TTopazCaseStatement; override;
 
     property Value: TTopazExpression read FValue write FValue;
-    property Cases: TTopazExpressions read FCases;
-    property DefaultCase: TTopazExpression read FDefaultCase write FDefaultCase;
+    property Cases: TTopazCaseStatementParts read FCases;
+    property DefaultCase: TTopazCaseStatementPart read FDefaultCase write FDefaultCase;
   end;
 
 implementation
@@ -1283,6 +1305,30 @@ begin
   CloneBasics(Result);
 end;
 
+{ TTopazCaseStatementPart }
+
+constructor TTopazCaseStatementPart.Create(AConditions: TTopazExpression;
+  AStatement: TTopazStatement);
+begin
+  inherited Create;
+
+  FConditions := AConditions;
+  FStatement := AStatement;
+end;
+
+destructor TTopazCaseStatementPart.Destroy;
+begin
+  if Assigned(FConditions) then FConditions.Free;
+  if Assigned(FStatement) then FStatement.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazCaseStatementPart.Clone: TTopazCaseStatementPart;
+begin
+  Result := TTopazCaseStatementPart.Create(SafeClone(FConditions), SafeClone(FStatement));
+end;
+
 { TTopazCaseStatement }
 
 constructor TTopazCaseStatement.Create;
@@ -1291,7 +1337,9 @@ begin
 
   FKind := skCase;
 
-  FCases := TTopazExpressions.Create;
+  FCases := TTopazCaseStatementParts.Create;
+  FDefaultCase := nil;
+  FValue := nil;
 end;
 
 destructor TTopazCaseStatement.Destroy;
@@ -1310,15 +1358,19 @@ begin
 end;
 
 function TTopazCaseStatement.Clone: TTopazCaseStatement;
+var
+  i: SizeInt;
 begin
   Result := TTopazCaseStatement.Create;
   CloneBasics(Result);
 
-  Result.FCases.Free;
-  Result.FCases := SafeClone(FCases);
-
   Result.FValue := SafeClone(FValue);
-  Result.FDefaultCase := SafeClone(FDefaultCase);
+
+  for i := 0 to FCases.Count-1 do
+    Result.FCases.Add(FCases[i].Clone);
+
+  if Assigned(FDefaultCase) then
+    Result.FDefaultCase := FDefaultCase.Clone;
 end;
 
 end.
