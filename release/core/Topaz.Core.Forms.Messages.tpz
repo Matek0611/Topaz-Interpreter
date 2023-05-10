@@ -1,0 +1,77 @@
+{ Topaz.Core.Forms.Messages }
+
+type TMessageBoxType = (mbtInformation, mbtWarning, mbtQuestion, mbtError);
+
+type TMessageBoxButtons = (mbbOk, mbbOkCancel, mbbYesNo, mbbYesNoCancel, mbbRetryCancel, mbbAbortRetryIgnore, mbbCancelRetryContinue, mbbHelp);
+
+type TMessageBoxResult = (mbrFail, mbrOk, mbrYes, mbrNo, mbrAbort, mbrCancel, mbrIgnore, mbrRetry, mbrContinue);
+
+const OSName := System.VERSION_OS_NAME.LowerCase(); private;
+
+case OSName of
+  'windows': begin
+    function MessageBoxW(hWnd: QWord; lpText, lpCaption: CWideString; uType: LongWord): Integer => external in 'user32'; static; private;
+
+    const WinMessageBoxType: array of LongWord := [
+          $00000040, // MB_ICONINFORMATION
+          $00000030, // MB_ICONWARNING
+          $00000020, // MB_ICONQUESTION
+          $00000010  // MB_ICONERROR
+      ]; static; private;
+
+    const WinMessageBoxButtons: array of LongWord := [
+          $00000000, // MB_OK
+          $00000001, // MB_OKCANCEL
+          $00000004, // MB_YESNO
+          $00000003, // MB_YESNOCANCEL
+          $00000005, // MB_RETRYCANCEL
+          $00000002, // MB_ABORTRETRYIGNORE
+          $00000006, // MB_CANCELTRYCONTINUE
+          $00004000  // MB_HELP
+      ]; static; private;
+
+    const WinMessageBoxResult: array of TMessageBoxResult = [
+          TMessageBoxResult.mbrFail,     // Function fail
+          TMessageBoxResult.mbrOk,       // IDOK
+          TMessageBoxResult.mbrCancel,   // IDCANCEL
+          TMessageBoxResult.mbrAbort,    // IDABORT
+          TMessageBoxResult.mbrRetry,    // IDRETRY
+          TMessageBoxResult.mbrIgnore,   // IDIGNORE
+          TMessageBoxResult.mbrYes,      // IDYES
+          TMessageBoxResult.mbrNo,       // IDNO
+          TMessageBoxResult.mbrFail,     // Dummy element
+          TMessageBoxResult.mbrFail,     // Dummy element
+          TMessageBoxResult.mbrRetry,    // IDTRYAGAIN
+          TMessageBoxResult.mbrContinue  // IDCONTINUE
+      ]; static; private;
+  end;
+  'mac os x': begin
+
+  end;
+  else begin // Unix
+    // kdialog
+    // xmessage
+  end;
+end;
+
+{**
+*  @title: MessageBox
+*  @description: Displays a message box with title, text and buttons.
+*
+*  @param ATitle: Window title.
+*  @param AText: Message content.
+*  @param AType: Dialog type (information, warning, question, error).
+*  @param AButtons: Set of buttons.
+*
+*  @returns: The specific result of the message box when it closes.
+*}
+function MessageBox(const ATitle, AText: UnicodeString; AType: TMessageBoxType; AButtons: TMessageBoxButtons): TMessageBoxResult;
+begin
+  case OSName of
+    'windows':
+      Result := WinMessageBoxResult[MessageBoxW(0, ATitle, AText, WinMessageBoxType[Integer(AType)] or WinMessageBoxButtons[Integer(AButtons)])];
+    'mac os x': ;
+    else ;
+  end;
+end;
+

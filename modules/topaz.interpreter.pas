@@ -9007,6 +9007,10 @@ begin
         Next;
         Result := StmtWith();
       end;
+      stkCase: begin
+        Next;
+        Result := StmtCase();
+      end;
 
       stkNone: FCurrent.Kind := stkEOF;
       else Result := StmtExpression(ASemicolon);
@@ -9397,8 +9401,25 @@ begin
 end;
 
 function TTopazParser.StmtCase: TTopazStatement;
+var
+  cs: TTopazCaseStatement absolute Result;
 begin
+  Result := TTopazCaseStatement.Create;
 
+  try
+    cs.Value := ElmtExpression(false);
+
+    Expect(stkOf);
+
+    while not Match([stkEnd]) and not Assigned(cs.DefaultCase) do begin
+      //todo dokończyć
+    end;
+  except
+    if Assigned(Result) then
+      FreeAndNil(Result);
+
+    raise;
+  end;
 end;
 
 function TTopazParser.StmtAsm: TTopazStatement;
