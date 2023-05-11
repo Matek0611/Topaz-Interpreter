@@ -399,7 +399,7 @@ begin
         end;
         okAnsiString, okWideString, okUnicodeString, okRawByteString, okArray: ;
         else if not Assigned(AResult) then
-          AResult := TTopazObject.Create(Pointer(ASM_RAX));
+          AResult := TTopazObject.Create(QWord(ASM_RAX));
       end;
     end;
 

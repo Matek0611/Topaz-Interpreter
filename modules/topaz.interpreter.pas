@@ -8384,7 +8384,7 @@ begin
       end;
     end;
 
-    if not IsProcedure and not IsExternal then begin
+    if not IsProcedure then begin
       typ := ReturnType(AInterpreter, AThread);
 
       if IsExternal and not typ.IsCompatibileForExternal then
@@ -8424,14 +8424,13 @@ begin
           raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_DLL_INVOKE_ERROR, [excall_err]), TOPAZ_RUNTIME_DLL_INVOKE_ERROR, AInterpreter);
 
         if Assigned(obj) then begin
-          if Assigned(Result) then Result.Free;
+          if Assigned(Result) then
+            Result.Free;
           Result := AInterpreter.CreateObject(obj);
-        end else if not IsProcedure then begin
-          //Result := TTopazVariable(ctx.FElements['RESULT']).Value;
-          //Result.IncRef;
-          //Result.AdjustValue(Result.FTypeDef);
-          Result := AInterpreter.CreateObject(typ.GetDefaultValue);
-        end else Result := AInterpreter.CreateObject(TTopazObject.Create(Pointer(nil)));
+        end else if not IsProcedure then
+          Result := AInterpreter.CreateObject(typ.GetDefaultValue)
+        else
+          Result := AInterpreter.CreateObject(TTopazObject.Create());
       finally
         FreeLibrary(libh);
       end;
@@ -10022,6 +10021,7 @@ begin
 
       Expect(stkIn);
       an.ExternalDLL := ElmtExpression(false);
+      an.IsExternal := true;
     end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric, fdtOperator]) then begin
       if an.IsAbstract then
         raise ETopazSourceError.Create(an.StartPos, an.EndPos, TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY, TOPAZ_SOURCE_ABSTRACT_HAS_BODY, FInterpreter)

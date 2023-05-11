@@ -55,7 +55,7 @@ var
   i: SizeInt;
 begin
   IsConsole := true;
-  UserInput := Interpreter.NativeContext.Elements['SYSTEM'].AsConstant.Value.Data.FInstance.Fields['ARGV'].Value.Data.FArray.Data[0].AsString;
+  UserInput := Interpreter.NativeContext.Elements['SYSTEM'].AsConstant.Value.Data.FInstance.Fields['ARGUMENTS'].Value.Data.FArray.Data[0].AsString;
 
   {$IFDEF DEBUG}
   Interpreter.NativeContext.Elements['SYSTEM'].AsConstant.Value.Data.FInstance.Fields['DEBUG'].Value.DataPtr^.FBoolean := true;

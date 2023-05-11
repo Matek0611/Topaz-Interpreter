@@ -1364,7 +1364,7 @@ var
 
     AInstance.Fields['PATH'] := TTopazVariable.Create('PATH', i.CreateObject(TTopazObject.Create(UnicodeString(ExtractFilePath(Trim(s)))), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
 
-    Result := TTopazVariable.Create('ARGV', i.CreateObject(TTopazObject.Create(arr), TTopazTypeDefinitions.Defaults['TSTRINGARRAY']), true);
+    Result := TTopazVariable.Create('ARGUMENTS', i.CreateObject(TTopazObject.Create(arr), TTopazTypeDefinitions.Defaults['TSTRINGARRAY']), true);
   end;
 
   function GetOSName: string;
@@ -1387,7 +1387,8 @@ begin
 
   i := AInstance.Interpreter;
 
-  AInstance.Fields['ARGV'] := GetArgV;
+  AInstance.Fields['ARGUMENTS'] := GetArgV;
+  AInstance.Fields['TOPAZ_PATH'] := TTopazVariable.Create('TOPAZ_PATH', i.CreateObject(TTopazObject.Create(UnicodeString(ExtractFilePath(ParamStr(0))))), true);
   AInstance.Fields['NEWLINE'] := TTopazVariable.Create('NEWLINE', i.CreateObject(TTopazObject.Create(AnsiString(LineEnding)), TTopazTypeDefinitions.Defaults['STRING']), true);
   AInstance.Fields['VERSION'] := TTopazVariable.Create('VERSION', i.CreateObject(TTopazObject.Create(UnicodeFormat('Topaz %d.%d.%d (%s, %s)'+LineEnding+'[%s / %s]'+LineEnding+COPYRIGHT_SYMBOL_ASCII+' %s'+LineEnding+'(*) %s', [i.TOPAZ_MAJOR, i.TOPAZ_MINOR, i.TOPAZ_RELEASE, i.TOPAZ_BUILD_DATE, i.TOPAZ_BUILD_TIME, i.TOPAZ_TARGET_OS, i.TOPAZ_TARGET_CPU, TOPAZ_AUTHORS, TOPAZ_CONTRIBUTORS])), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
   AInstance.Fields['VERSION_INFO'] := TTopazVariable.Create('VERSION_INFO', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_FULL_VERSION)), TTopazTypeDefinitions.Defaults['LONGWORD']), true);
