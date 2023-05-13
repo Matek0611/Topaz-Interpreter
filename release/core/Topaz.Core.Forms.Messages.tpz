@@ -30,7 +30,7 @@ case OSName of
           $00004000  // MB_HELP
       ]; static; private;
 
-    const WinMessageBoxResult: array of TMessageBoxResult = [
+    const WinMessageBoxResult: array of TMessageBoxResult := [
           TMessageBoxResult.mbrFail,     // Function fail
           TMessageBoxResult.mbrOk,       // IDOK
           TMessageBoxResult.mbrCancel,   // IDCANCEL
@@ -69,7 +69,7 @@ function MessageBox(const ATitle, AText: UnicodeString; AType: TMessageBoxType; 
 begin
   case OSName of
     'windows':
-      Result := WinMessageBoxResult[MessageBoxW(0, ATitle, AText, WinMessageBoxType[Integer(AType)] or WinMessageBoxButtons[Integer(AButtons)])];
+      Result := WinMessageBoxResult[MessageBoxW(0, CWideString(ATitle), CWideString(AText), WinMessageBoxType[Integer(AType)] or WinMessageBoxButtons[Integer(AButtons)])];
     'mac os x': ;
     else ;
   end;

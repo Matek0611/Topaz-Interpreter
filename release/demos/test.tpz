@@ -84,9 +84,18 @@ while x > 0 do protected begin
   __;
 end;
 
-with system do writeline(ln(5));
+//with system do writeline(ln(5));
 
-with system do begin
-  writeline(ln(5));
+//with system do begin
+//  writeline(ln(5));
+//end;
+
+0;
+
+case x of
+  1, 2..10: ;
+  //'a'..'b': ;
+  0: system.writeline('x ok');
+  else system.writeline('x nie');
 end;
 

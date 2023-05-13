@@ -1367,6 +1367,7 @@ type
     procedure VisitStmtProperty(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtUse(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtWith(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtCase(AStmt: TTopazStatement; const AThread: TThread = nil);
 
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -9402,8 +9403,11 @@ end;
 function TTopazParser.StmtCase: TTopazStatement;
 var
   cs: TTopazCaseStatement absolute Result;
+  expr: TTopazExpression;
+  stmt: TTopazStatement;
 begin
   Result := TTopazCaseStatement.Create;
+  Result.SetPos(FPrevious.StartPos, FPrevious.EndPos);
 
   try
     cs.Value := ElmtExpression(false);
@@ -9411,11 +9415,29 @@ begin
     Expect(stkOf);
 
     while not Match([stkEnd]) and not Assigned(cs.DefaultCase) do begin
-      //todo dokończyć
+      if Match([stkElse]) then begin
+        if Match([stkSemicolon]) then stmt := nil
+        else stmt := StmtDeclaration();
+        cs.DefaultCase := TTopazCaseStatementPart.Create(nil, stmt);
+      end else begin
+        expr := ElmtExpressions(false, []);
+        Expect(stkColon);
+        if Match([stkSemicolon]) then stmt := nil
+        else stmt := StmtDeclaration();
+        cs.Cases.Add(TTopazCaseStatementPart.Create(expr, stmt));
+        expr := nil;
+      end;
+      stmt := nil;
     end;
+
+    Result.EndPos := FPrevious.EndPos;
   except
     if Assigned(Result) then
       FreeAndNil(Result);
+    if Assigned(expr) then
+      expr.Free;
+    if Assigned(stmt) then
+      stmt.Free;
 
     raise;
   end;
@@ -10312,6 +10334,7 @@ procedure TTopazResolver.Visit(AStmt: TTopazStatement;
   const AKind: TTopazStatementKind; const AThread: TThread);
 var
   ctx: TTopazContext;
+  i: SizeInt;
 begin
   if not Assigned(AStmt) then exit;
 
@@ -10368,6 +10391,19 @@ begin
     skWith: begin
       Resolve(TTopazWithStatement(AStmt).Elements, AThread);
       Resolve(TTopazWithStatement(AStmt).Body, AThread);
+    end;
+    skCase: begin
+      Resolve(TTopazCaseStatement(AStmt).Value, AThread);
+
+      if Assigned(TTopazCaseStatement(AStmt).DefaultCase) then begin
+        Resolve(TTopazCaseStatement(AStmt).DefaultCase.Conditions, AThread);
+        Resolve(TTopazCaseStatement(AStmt).DefaultCase.Statement, AThread);
+      end;
+
+      for i := 0 to TTopazCaseStatement(AStmt).Cases.Count-1 do begin
+        Resolve(TTopazCaseStatement(AStmt).Cases[i].Conditions, AThread);
+        Resolve(TTopazCaseStatement(AStmt).Cases[i].Statement, AThread);
+      end;
     end;
 
   end;
@@ -10941,7 +10977,7 @@ var
 begin
   obj := Execute(s.Expression, AThread);
 
-  if Assigned(obj) and not obj.IsConnected then
+  if Assigned(obj) and not (obj.IsConnected or obj.IsLiteral) then
     FContext.Collector.CollectObject(obj);
 
   CheckHints(AStmt, AThread);
@@ -11035,7 +11071,7 @@ var
   val, typobj: TTopazObject;
   typ: TTopazTypeDefinition;
   n: TTopazSourceString;
-  th: TThread = nil;
+  ctx: TTopazContext;
   nvar: TTopazVariable;
   cust: Boolean = false;
 begin
@@ -11099,8 +11135,10 @@ begin
 
   val.IncSetRef;
 
-  if not decl.IsPublic then
-    th := AThread;
+  if decl.IsPublic then // static var/const
+    ctx := FGlobalContext
+  else
+    ctx := AsyncContext(AThread);
                                                        // ???
   nvar := TTopazVariable.Create(n, val, decl.IsConst, vlPublic);
   nvar.HintDirectives := decl.HintDirectives;
@@ -11108,8 +11146,8 @@ begin
   nvar.IsLocal := decl.IsLocal;
 
   try
-    RemoveElement(n, th); // uniqueness
-    AsyncContext(th).Elements[n] := nvar;
+    RemoveElement(n, AThread, ctx); // uniqueness
+    ctx.Elements[n] := nvar;
   except
     FreeAndNil(nvar);
     raise;
@@ -11514,9 +11552,11 @@ begin
   SetActiveAsyncContext(TTopazContext.Create(ctx), AThread, false);
   try
     list := w.Elements as TTopazPackExpression;
+
+    // todo needs fix
+    ctxw := AsyncContext(AThread);
     if w.Body is TTopazBlockStatement then
-      ctxw := TTopazContext(TTopazBlockStatement(w.Body).Context)
-    else ctxw := AsyncContext(AThread);
+      ctxw.FParent := TTopazContext(TTopazBlockStatement(w.Body).Context);
     ctxw.References.Clear;
 
     for i := list.Elements.Count-1 downto 0 do begin
@@ -11536,6 +11576,48 @@ begin
   finally
     SetActiveAsyncContext(ctx, AThread, true);
   end;
+end;
+
+procedure TTopazInterpreter.VisitStmtCase(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  cas: TTopazCaseStatement absolute AStmt;
+  i, j: SizeInt;
+  v, cond, cres: TTopazObject;
+  ctx: TTopazContext;
+  finished: Boolean = false;
+  conds: TTopazPackExpression;
+begin
+  v := Execute(cas.Value, AThread);
+  ctx := AsyncContext(AThread);
+  ctx.Collector.CollectObject(v); // todo needs fix
+
+  for i := 0 to cas.Cases.Count-1 do begin
+    conds := cas.Cases[i].Conditions as TTopazPackExpression;
+
+    for j := 0 to conds.Elements.Count-1 do begin
+      cond := Execute(conds.Elements[j], AThread);
+      ctx.Collector.CollectObject(cond);
+
+      if cond.IsArray or (cond.IsType and (cond.TypeDefinition.WithoutAlias.Kind = dkRange)) then
+        cres := v.OpIn(cond)
+      else
+        cres := v.OpEqual(cond);
+
+      finished := cres.AsBoolean;
+      FreeAndNil(cres);
+
+      if finished then begin
+        Execute(cas.Cases[i].Statement, AThread);
+        break;
+      end;
+    end;
+
+    if finished then break;
+  end;
+
+  if not finished and Assigned(cas.DefaultCase) and Assigned(cas.DefaultCase.Statement) then
+    Execute(cas.DefaultCase.Statement, AThread);
 end;
 
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
@@ -12498,6 +12580,7 @@ begin
     skPropertyDecl: VisitStmtProperty(AStmt, AThread);
     skUse: VisitStmtUse(AStmt, AThread);
     skWith: VisitStmtWith(AStmt, AThread);
+    skCase: VisitStmtCase(AStmt, AThread);
 
   end;
 end;
