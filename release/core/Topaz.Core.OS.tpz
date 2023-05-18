@@ -4,23 +4,9 @@ property OSName: String read (function(): String => (System.VERSION_OS_NAME));
 property TargetOS: String read (function(): String => (System.VERSION_TARGET_OS.LowerCase()));
 property TargetCPU: String read (function(): String => (System.VERSION_TARGET_CPU.UpperCase()));
 
-function SPrintF(const AFmt: UnicodeString): UnicodeString; varargs;
+procedure PrintF(const AFormat: UnicodeString); varargs;
 begin
-  var args := if (varargs.Length() = 1) and (varargs[0] is TAutoArray) then varargs[0] else varargs;
-  var cpos, opos := 1;
-  const flen := AFmt.Length();
-
-  Result := '';
-
-  while cpos <= flen do begin
-    while (cpos <= flen) and (AFmt[cpos] <> '%') do cpos += 1;
-
-  end;
-end;
-
-procedure PrintF(const AFmt: UnicodeString); varargs;
-begin
-  System.Write(SPrintF(AFmt, varargs));
+  System.Write(AFormat.Format(varargs));
 end;
 
 // if System.HasReference(obj) then ...

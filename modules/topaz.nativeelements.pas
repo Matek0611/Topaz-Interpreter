@@ -1364,6 +1364,9 @@ var
 
     AInstance.Fields['PATH'] := TTopazVariable.Create('PATH', i.CreateObject(TTopazObject.Create(UnicodeString(ExtractFilePath(Trim(s)))), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
 
+    //for j := 0 to arr.Size-1 do
+    //  arr[j].IncSetRef;
+
     Result := TTopazVariable.Create('ARGUMENTS', i.CreateObject(TTopazObject.Create(arr), TTopazTypeDefinitions.Defaults['TSTRINGARRAY']), true);
   end;
 

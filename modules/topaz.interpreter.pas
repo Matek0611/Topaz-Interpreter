@@ -777,7 +777,7 @@ type
   public
     constructor Create(const AName: TTopazSourceString;
       const AValue: TTopazObject = nil; const AConst: Boolean = false;
-      const AVisibility: TTopazVisibilityLevel = vlPublic);
+      const AVisibility: TTopazVisibilityLevel = vlPublic; AIncSetRef: Boolean = False);
     destructor Destroy; override;
 
     function Clone: TTopazVariable;
@@ -7153,7 +7153,7 @@ end;
 
 constructor TTopazVariable.Create(const AName: TTopazSourceString;
   const AValue: TTopazObject; const AConst: Boolean;
-  const AVisibility: TTopazVisibilityLevel);
+  const AVisibility: TTopazVisibilityLevel; AIncSetRef: Boolean);
 begin
   if AConst then
     inherited Create(oeConst)
@@ -7167,6 +7167,9 @@ begin
 
   HintDirectives := DefTopazHintDirectives;
   HintDirectivesKinds := [];
+
+  if Assigned(FValue) and AIncSetRef then
+    FValue.IncSetRef;
 end;
 
 destructor TTopazVariable.Destroy;
@@ -11548,30 +11551,30 @@ var
   obj: TTopazObject;
 begin
   ctx := AsyncContext(AThread);
+  ctxw := TTopazContext.Create(ctx);
 
-  SetActiveAsyncContext(TTopazContext.Create(ctx), AThread, false);
+  list := w.Elements as TTopazPackExpression;
+
+  for i := list.Elements.Count-1 downto 0 do begin
+    obj := Execute(list.Elements[i], AThread);
+    AsyncContext(AThread).Collector.CollectObject(obj);
+    ctxw.References.Add(obj);
+  end;
+
+  ctxp := ctxw.FParent;
+  while Assigned(ctxp) do begin
+    for i := 0 to ctxp.References.Count-1 do
+      ctxw.References.Add(ctxp.References[i]);
+    ctxp := ctxp.FParent;
+  end;
+
+  SetActiveAsyncContext(ctxw, AThread, false);
   try
-    list := w.Elements as TTopazPackExpression;
+    if w.Body.Kind in [skBlock, skProtected] then begin
+      for i := 0 to TTopazBlockStatement(w.Body).Statements.Count-1 do
+        Execute(TTopazBlockStatement(w.Body).Statements[i], AThread);
+    end else Execute(w.Body, AThread);
 
-    // todo needs fix
-    ctxw := AsyncContext(AThread);
-    if w.Body is TTopazBlockStatement then
-      ctxw.FParent := TTopazContext(TTopazBlockStatement(w.Body).Context);
-    ctxw.References.Clear;
-
-    for i := list.Elements.Count-1 downto 0 do begin
-      obj := Execute(list.Elements[i], AThread); // without collect...
-      ctxw.References.Add(obj);
-    end;
-
-    ctxp := ctxw.FParent;
-    while Assigned(ctxp) do begin
-      for i := 0 to ctxp.References.Count-1 do
-        ctxw.References.Add(ctxp.References[i]);
-      ctxp := ctxp.FParent;
-    end;
-
-    Execute(w.Body, AThread);
     AsyncContext(AThread).Collector.Clear;
   finally
     SetActiveAsyncContext(ctx, AThread, true);
