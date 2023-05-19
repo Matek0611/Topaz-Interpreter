@@ -913,67 +913,6 @@ type
     property Fields: TTopazVariableMap read FFields;
   end;
 
-  { TTopazContextGarbageCollector } // for the unassigned values
-
-  TTopazContextGarbageCollector = class(specialize TTopazHashMap<Pointer, TTopazObject, TTopazHashMapPointerFunction>)
-  public class var
-    GC_GLOBAL_LIMIT, GC_NORMAL_LIMIT: SizeInt;
-  private
-    FGlobalCollector, FParent: TTopazContextGarbageCollector;
-    FLimit: SizeInt;
-
-    procedure SmartObjectClear(var ANode: PTopazHashMapNode);
-    procedure SetGlobalCollector(AValue: TTopazContextGarbageCollector);
-    procedure SetLimit(AValue: SizeInt);
-    procedure FreeObject(var AValue: TTopazObject);
-    procedure EjectObject(const AObject: TTopazObject);
-  public
-    constructor Create(const AParent: TTopazContextGarbageCollector); reintroduce;
-
-    procedure CollectObject(const AObject: TTopazObject);
-    procedure UncollectObject(const AObject: TTopazObject);
-
-    procedure SmartClear;
-
-    property Limit: SizeInt read FLimit write SetLimit;
-    property GlobalCollector: TTopazContextGarbageCollector read FGlobalCollector write SetGlobalCollector;
-  end;
-
-  { TTopazContext }
-
-  TTopazContext = class
-  private
-    FCollector: TTopazContextGarbageCollector;
-    FImported: Boolean;
-    FParent: TTopazContext;
-    FElements: TTopazObjectElements;
-    FReferences: TTopazObjectArrayList;
-
-    function GetReferences: TTopazObjectArrayList; inline;
-  public
-    constructor Create(const AParent: TTopazContext = nil; const AImported: Boolean = False);
-    destructor Destroy; override;
-
-    function Ancestor(const ALevelsUp: SizeInt): TTopazContext;
-    function Clone: TTopazContext;
-    procedure Clear;
-    procedure Assign(const AContext: TTopazContext);
-    function IsGlobal: Boolean;
-
-    function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
-    function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
-    function FindType(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeDefinition;
-    function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
-    function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazProperty;
-    function FindElement(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObjectElement;
-    function FindExtensions(ATypeName, AElementName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeExtensionArray;
-
-    property Elements: TTopazObjectElements read FElements;
-    property Collector: TTopazContextGarbageCollector read FCollector;
-    property Imported: Boolean read FImported;
-    property References: TTopazObjectArrayList read GetReferences;
-  end;
-
   { TTopazFunction }
 
   TTopazFunction = class(TTopazCallable)
@@ -1109,6 +1048,70 @@ type
     procedure SetFunctionBase(const AParamsCount, ARequiredParamsCount: SizeInt;
       const AParamsTypes: array of TTopazTypeDefinition; const AParamsRefs: array of Boolean;
       const AReturnType: TTopazTypeDefinition);
+  end;
+
+  { TTopazContextGarbageCollector } // for the unassigned values
+
+  TTopazContextGarbageCollector = class(specialize TTopazHashMap<Pointer, TTopazObject, TTopazHashMapPointerFunction>)
+  public class var
+    GC_GLOBAL_LIMIT, GC_NORMAL_LIMIT: SizeInt;
+  private
+    FGlobalCollector, FParent: TTopazContextGarbageCollector;
+    FLimit: SizeInt;
+    FMarkFree: Boolean;
+
+    procedure SmartObjectClear(var ANode: PTopazHashMapNode);
+    procedure SetGlobalCollector(AValue: TTopazContextGarbageCollector);
+    procedure SetLimit(AValue: SizeInt);
+  public
+    procedure FreeObject(var AValue: TTopazObject);
+    procedure EjectObject(const AObject: TTopazObject);
+  public
+    constructor Create(const AParent: TTopazContextGarbageCollector); reintroduce;
+    destructor Destroy; override;
+
+    procedure CollectObject(const AObject: TTopazObject);
+    procedure UncollectObject(const AObject: TTopazObject);
+
+    procedure Clear; reintroduce;
+
+    property Limit: SizeInt read FLimit write SetLimit;
+    property GlobalCollector: TTopazContextGarbageCollector read FGlobalCollector write SetGlobalCollector;
+  end;
+
+  { TTopazContext }
+
+  TTopazContext = class
+  private
+    FCollector: TTopazContextGarbageCollector;
+    FImported: Boolean;
+    FParent: TTopazContext;
+    FElements: TTopazObjectElements;
+    FReferences: TTopazObjectArrayList;
+
+    function GetReferences: TTopazObjectArrayList; inline;
+  public
+    constructor Create(const AParent: TTopazContext = nil; const AImported: Boolean = False);
+    destructor Destroy; override;
+
+    function Ancestor(const ALevelsUp: SizeInt): TTopazContext;
+    function Clone: TTopazContext;
+    procedure Clear;
+    procedure Assign(const AContext: TTopazContext);
+    function IsGlobal: Boolean;
+
+    function FindVariable(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
+    function FindConstant(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazVariable;
+    function FindType(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeDefinition;
+    function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
+    function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazProperty;
+    function FindElement(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObjectElement;
+    function FindExtensions(ATypeName, AElementName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeExtensionArray;
+
+    property Elements: TTopazObjectElements read FElements;
+    property Collector: TTopazContextGarbageCollector read FCollector;
+    property Imported: Boolean read FImported;
+    property References: TTopazObjectArrayList read GetReferences;
   end;
 
   { TTopazParser }
@@ -7650,321 +7653,6 @@ begin
   Result := FClassType.MemberExists(TopazUpperCase(AName));
 end;
 
-{ TTopazContextGarbageCollector }
-
-procedure TTopazContextGarbageCollector.SetLimit(AValue: SizeInt);
-begin
-  if (FLimit = AValue) or (AValue < 8) or (AValue > MaxListSize) then exit;
-  FLimit := AValue;
-end;
-
-procedure TTopazContextGarbageCollector.SmartObjectClear(
-  var ANode: PTopazHashMapNode);
-begin
-  if not ANode^.Value.IsLiteral and not ANode^.Value.IsConnected and (ANode^.Value.RefCount = 1) then
-    Remove(ANode^.Key);
-end;
-
-procedure TTopazContextGarbageCollector.SetGlobalCollector(
-  AValue: TTopazContextGarbageCollector);
-begin
-  if (FGlobalCollector = AValue) or (FGlobalCollector = Self) then exit;
-  FGlobalCollector := AValue;
-end;
-
-procedure TTopazContextGarbageCollector.FreeObject(var AValue: TTopazObject);
-begin
-  if not Assigned(AValue) or AValue.IsLiteral then exit;
-  if Assigned(FGlobalCollector) then begin
-    if (AValue.RefCount > 1) and not FGlobalCollector.FindOnly(AValue) then
-      FGlobalCollector.CollectObject(AValue);
-    AValue.DecRef;
-  end else if not AValue.IsConnected then AValue.Free;
-end;
-
-procedure TTopazContextGarbageCollector.EjectObject(const AObject: TTopazObject
-  );
-begin
-  OnElementFree := nil;
-  Remove(AObject);
-  OnElementFree := @FreeObject;
-end;
-
-constructor TTopazContextGarbageCollector.Create(
-  const AParent: TTopazContextGarbageCollector);
-begin
-  inherited Create(@FreeObject);
-
-  FLimit := GC_NORMAL_LIMIT;
-  FGlobalCollector := nil;
-  FParent := AParent;
-end;
-
-procedure TTopazContextGarbageCollector.CollectObject(const AObject: TTopazObject);
-var
-  cs: TCriticalSection;
-begin
-  if not Assigned(AObject) or AObject.IsLiteral or FindOnly(AObject) then exit;
-
-  if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
-    FGlobalCollector.CollectObject(AObject);
-
-  if Count = FLimit then SmartClear;
-
-  cs := TCriticalSection.Create;
-  try
-    cs.Acquire;
-
-    Insert(AObject, AObject);
-  finally
-    cs.Release;
-    cs.Free;
-  end;
-end;
-
-procedure TTopazContextGarbageCollector.UncollectObject(
-  const AObject: TTopazObject);
-var
-  res: Boolean;
-  cs: TCriticalSection;
-begin
-  res := FindOnly(AObject);
-  if not Assigned(AObject) or not res then exit;
-
-  if Assigned(FParent) then
-    FParent.UncollectObject(AObject); // make sure that object will be removed everywhere
-
-  if Assigned(FGlobalCollector) and res then
-    FGlobalCollector.EjectObject(AObject);
-
-  cs := TCriticalSection.Create;
-  try
-    cs.Acquire;
-
-    EjectObject(AObject);
-  finally
-    cs.Release;
-    cs.Free;
-  end;
-end;
-
-procedure TTopazContextGarbageCollector.SmartClear;
-var
-  before: SizeInt;
-begin
-  before := Count;
-
-  //Foreach(@SmartObjectClear);
-
-  if before <= Count then Clear;
-end;
-
-{ TTopazContext }
-
-function TTopazContext.GetReferences: TTopazObjectArrayList;
-begin
-  if not Assigned(FReferences) then
-    FReferences := TTopazObjectArrayList.Create();
-
-  Result := FReferences;
-end;
-
-constructor TTopazContext.Create(const AParent: TTopazContext;
-  const AImported: Boolean);
-var
-  gc: TTopazContextGarbageCollector = nil;
-begin
-  inherited Create;
-
-  FElements := TTopazObjectElements.Create;
-  FReferences := nil;
-
-  if Assigned(AParent) then gc := AParent.FCollector;
-  FCollector := TTopazContextGarbageCollector.Create(gc);
-
-  FParent := AParent;
-  FImported := AImported;
-end;
-
-destructor TTopazContext.Destroy;
-begin
-  FElements.Free;
-  FCollector.Free;
-  if Assigned(FReferences) then FReferences.Free;
-
-  inherited Destroy;
-end;
-
-function TTopazContext.Ancestor(const ALevelsUp: SizeInt): TTopazContext;
-var
-  i: SizeInt;
-begin
-  Result := self;
-
-  for i := 0 to ALevelsUp-1 do begin
-    if not Assigned(Result.FParent) then exit(nil);
-
-    Result := Result.FParent;
-  end;
-end;
-
-function TTopazContext.Clone: TTopazContext;
-begin
-  Result := TTopazContext.Create(FParent);
-  Result.FParent := self;
-
-  Result.FElements.CloneFrom(FElements, @FElements.CloneProc);
-end;
-
-procedure TTopazContext.Clear;
-begin
-  FElements.Clear;
-  FCollector.Clear;
-end;
-
-procedure TTopazContext.Assign(const AContext: TTopazContext);
-begin
-  FElements.Assign(AContext.FElements);
-end;
-
-function TTopazContext.IsGlobal: Boolean;
-begin
-  Result := FCollector.FLimit = TTopazContextGarbageCollector.GC_GLOBAL_LIMIT;
-end;
-
-function TTopazContext.FindVariable(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazVariable;
-var
-  ctx: TTopazContext;
-  e: TTopazObjectElement;
-begin
-  if ADepth > 0 then begin
-    ctx := Ancestor(ADepth);
-    if not Assigned(ctx) then ctx := self;
-  end else ctx := self;
-
-  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsVariable then begin
-    if not Assigned(FParent) then Result := nil
-    else Result := FParent.FindVariable(AName, -1);
-  end else Result := e.AsVariable;
-end;
-
-function TTopazContext.FindConstant(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazVariable;
-var
-  ctx: TTopazContext;
-  e: TTopazObjectElement;
-begin
-  if ADepth > 0 then begin
-    ctx := Ancestor(ADepth);
-    if not Assigned(ctx) then ctx := self;
-  end else ctx := self;
-
-  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsConstant then begin
-    if not Assigned(FParent) then Result := nil
-    else Result := FParent.FindConstant(AName, -1);
-  end else Result := e.AsConstant;
-end;
-
-function TTopazContext.FindType(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazTypeDefinition;
-var
-  ctx: TTopazContext;
-  e: TTopazObjectElement;
-begin
-  Result := nil;
-  if TTopazTypeDefinitions.Defaults.FindOnly(TopazUpperCase(AName), Result) then exit;
-
-  if ADepth > 0 then begin
-    ctx := Ancestor(ADepth);
-    if not Assigned(ctx) then ctx := self;
-  end else ctx := self;
-
-  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsType then begin
-    if not Assigned(FParent) then Result := nil
-    else Result := FParent.FindType(AName, -1);
-  end else Result := e.AsType;
-end;
-
-function TTopazContext.FindFunction(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazCallables;
-var
-  ctx: TTopazContext;
-  e: TTopazObjectElement;
-begin
-  if ADepth > 0 then begin
-    ctx := Ancestor(ADepth);
-    if not Assigned(ctx) then ctx := self;
-  end else ctx := self;
-
-  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsFunctions then begin
-    if not Assigned(FParent) then Result := nil
-    else Result := FParent.FindFunction(AName, -1);
-  end else Result := e.AsFunctions;
-end;
-
-function TTopazContext.FindProperty(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazProperty;
-var
-  ctx: TTopazContext;
-  e: TTopazObjectElement;
-begin
-  if ADepth > 0 then begin
-    ctx := Ancestor(ADepth);
-    if not Assigned(ctx) then ctx := self;
-  end else ctx := self;
-
-  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsProperty then begin
-    if not Assigned(FParent) then Result := nil
-    else Result := FParent.FindProperty(AName, -1);
-  end else Result := e.AsProperty;
-end;
-
-function TTopazContext.FindElement(const AName: TTopazSourceString;
-  const ADepth: SizeInt): TTopazObjectElement;
-var
-  ctx: TTopazContext;
-begin
-  if ADepth > 0 then begin
-    ctx := Ancestor(ADepth);
-    if not Assigned(ctx) then ctx := self;
-  end else ctx := self;
-
-  if not FElements.FindOnly(TopazUpperCase(AName), Result) then begin
-    if not Assigned(FParent) then Result := nil
-    else Result := FParent.FindElement(AName, -1);
-  end;
-end;
-
-function TTopazContext.FindExtensions(ATypeName,
-  AElementName: TTopazSourceString; const ADepth: SizeInt
-  ): TTopazTypeExtensionArray;
-var
-  ctx: TTopazContext;
-  it: TTopazObjectElements.TTopazHashMapIterator;
-  tab: TTopazTypeExtensionArray absolute Result;
-begin
-  if ADepth > 0 then begin
-    ctx := Ancestor(ADepth);
-    if not Assigned(ctx) then ctx := self;
-  end else ctx := self;
-
-  ATypeName := TopazUpperCase(ATypeName);
-  AElementName := TopazUpperCase(AElementName);
-  tab.Reset;
-  it := FElements.First;
-  while it.IsPresent do begin
-    if it.Node^.Value.IsExtension and (it.Node^.Value.AsExtension.TypeName = ATypeName)
-    and it.Node^.Value.AsExtension.Elements.FindOnly(AElementName) then
-      tab.Add(it.Node^.Value.AsExtension);
-
-    it.Next;
-  end;
-
-  if Assigned(FParent) then
-    tab.Modify(0, FParent.FindExtensions(ATypeName, AElementName, -1).Data);
-end;
-
 { TTopazFunction }
 
 constructor TTopazFunction.Create(const AKind: TTopazCallableKind);
@@ -8713,6 +8401,358 @@ begin
   SetParamsTypes(AParamsTypes);
   SetParamsRefs(AParamsRefs);
   SetReturnType(AReturnType);
+end;
+
+{ TTopazContextGarbageCollector }
+
+procedure TTopazContextGarbageCollector.SetLimit(AValue: SizeInt);
+begin
+  if (FLimit = AValue) or (AValue < 8) or (AValue > MaxListSize) then exit;
+  FLimit := AValue;
+end;
+
+procedure TTopazContextGarbageCollector.SmartObjectClear(
+  var ANode: PTopazHashMapNode);
+begin
+  if not ANode^.Value.IsLiteral and not ANode^.Value.IsConnected and (ANode^.Value.RefCount = 1) then
+    Remove(ANode^.Key);
+end;
+
+procedure TTopazContextGarbageCollector.SetGlobalCollector(
+  AValue: TTopazContextGarbageCollector);
+begin
+  if (FGlobalCollector = AValue) or (FGlobalCollector = Self) then exit;
+  FGlobalCollector := AValue;
+end;
+
+procedure TTopazContextGarbageCollector.FreeObject(var AValue: TTopazObject);
+begin
+  if not Assigned(AValue) or AValue.IsLiteral or AValue.IsConnected then exit;
+
+  if Assigned(FGlobalCollector) then begin
+    if (AValue.RefCount > 1) and not FGlobalCollector.FindOnly(AValue) then
+      FGlobalCollector.CollectObject(AValue);
+    AValue.DecRef;
+  end else
+    if FMarkFree then AValue.Free
+    else AValue.DecRef;
+end;
+
+procedure TTopazContextGarbageCollector.EjectObject(const AObject: TTopazObject
+  );
+begin
+  OnElementFree := nil;
+  Remove(AObject);
+  OnElementFree := @FreeObject;
+end;
+
+constructor TTopazContextGarbageCollector.Create(
+  const AParent: TTopazContextGarbageCollector);
+begin
+  inherited Create(@FreeObject);
+
+  FLimit := GC_NORMAL_LIMIT;
+  FGlobalCollector := nil;
+  FParent := AParent;
+  FMarkFree := false;
+end;
+
+destructor TTopazContextGarbageCollector.Destroy;
+begin
+  FMarkFree := true;
+
+  inherited Destroy;
+end;
+
+procedure TTopazContextGarbageCollector.CollectObject(const AObject: TTopazObject);
+var
+  cs: TCriticalSection;
+begin
+  if not Assigned(AObject) or AObject.IsLiteral or FindOnly(AObject) then exit;
+
+  if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
+    FGlobalCollector.CollectObject(AObject);
+
+  if Count = FLimit then Clear;
+
+  cs := TCriticalSection.Create;
+  try
+    cs.Acquire;
+
+    Insert(AObject, AObject);
+  finally
+    cs.Release;
+    cs.Free;
+  end;
+end;
+
+procedure TTopazContextGarbageCollector.UncollectObject(
+  const AObject: TTopazObject);
+var
+  res: Boolean;
+  cs: TCriticalSection;
+begin
+  res := FindOnly(AObject);
+  if not Assigned(AObject) or not res then exit;
+
+  if Assigned(FParent) then
+    FParent.UncollectObject(AObject); // make sure that object will be removed everywhere
+
+  if Assigned(FGlobalCollector) and res then
+    FGlobalCollector.EjectObject(AObject);
+
+  cs := TCriticalSection.Create;
+  try
+    cs.Acquire;
+
+    EjectObject(AObject);
+  finally
+    cs.Release;
+    cs.Free;
+  end;
+end;
+
+procedure TTopazContextGarbageCollector.Clear;
+var
+  it, pit: TTopazHashMapIterator;
+  pcount: SizeInt;
+begin
+  if Empty then exit;
+
+  if not Assigned(FGlobalCollector) then
+    inherited Clear
+  else begin
+    pit := Last;
+    it := First;
+    pcount := Count;
+
+    while it.IsPresent do begin
+      if it.Node^.Value.IsConnected or (it.Node^.Value.RefCount = 1) then begin
+        if it.Node^.Value.IsConnected then
+          EjectObject(it.Node^.Value)
+        else
+          Remove(it.Node^.Value);
+
+        if pit.IsLast then
+          it := First
+        else
+          it := pit.Inc;
+      end else begin
+        FGlobalCollector.CollectObject(it.Node^.Value);
+        pit := it;
+        it.Next;
+      end;
+    end;
+
+    if (pcount = Count) and (pcount = Limit) then
+      inherited Clear;
+  end;
+end;
+
+{ TTopazContext }
+
+function TTopazContext.GetReferences: TTopazObjectArrayList;
+begin
+  if not Assigned(FReferences) then
+    FReferences := TTopazObjectArrayList.Create();
+
+  Result := FReferences;
+end;
+
+constructor TTopazContext.Create(const AParent: TTopazContext;
+  const AImported: Boolean);
+var
+  gc: TTopazContextGarbageCollector = nil;
+begin
+  inherited Create;
+
+  FElements := TTopazObjectElements.Create;
+  FReferences := nil;
+
+  if Assigned(AParent) then gc := AParent.FCollector;
+  FCollector := TTopazContextGarbageCollector.Create(gc);
+
+  FParent := AParent;
+  FImported := AImported;
+end;
+
+destructor TTopazContext.Destroy;
+begin
+  if Assigned(FReferences) then FReferences.Free;
+  FElements.Free;
+  FCollector.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazContext.Ancestor(const ALevelsUp: SizeInt): TTopazContext;
+var
+  i: SizeInt;
+begin
+  Result := self;
+
+  for i := 0 to ALevelsUp-1 do begin
+    if not Assigned(Result.FParent) then exit(nil);
+
+    Result := Result.FParent;
+  end;
+end;
+
+function TTopazContext.Clone: TTopazContext;
+begin
+  Result := TTopazContext.Create(FParent);
+  Result.FParent := self;
+
+  Result.FElements.CloneFrom(FElements, @FElements.CloneProc);
+end;
+
+procedure TTopazContext.Clear;
+begin
+  FElements.Clear;
+  FCollector.Clear;
+end;
+
+procedure TTopazContext.Assign(const AContext: TTopazContext);
+begin
+  FElements.Assign(AContext.FElements);
+end;
+
+function TTopazContext.IsGlobal: Boolean;
+begin
+  Result := FCollector.FLimit = TTopazContextGarbageCollector.GC_GLOBAL_LIMIT;
+end;
+
+function TTopazContext.FindVariable(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazVariable;
+var
+  ctx: TTopazContext;
+  e: TTopazObjectElement;
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsVariable then begin
+    if not Assigned(FParent) then Result := nil
+    else Result := FParent.FindVariable(AName, -1);
+  end else Result := e.AsVariable;
+end;
+
+function TTopazContext.FindConstant(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazVariable;
+var
+  ctx: TTopazContext;
+  e: TTopazObjectElement;
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsConstant then begin
+    if not Assigned(FParent) then Result := nil
+    else Result := FParent.FindConstant(AName, -1);
+  end else Result := e.AsConstant;
+end;
+
+function TTopazContext.FindType(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazTypeDefinition;
+var
+  ctx: TTopazContext;
+  e: TTopazObjectElement;
+begin
+  Result := nil;
+  if TTopazTypeDefinitions.Defaults.FindOnly(TopazUpperCase(AName), Result) then exit;
+
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsType then begin
+    if not Assigned(FParent) then Result := nil
+    else Result := FParent.FindType(AName, -1);
+  end else Result := e.AsType;
+end;
+
+function TTopazContext.FindFunction(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazCallables;
+var
+  ctx: TTopazContext;
+  e: TTopazObjectElement;
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsFunctions then begin
+    if not Assigned(FParent) then Result := nil
+    else Result := FParent.FindFunction(AName, -1);
+  end else Result := e.AsFunctions;
+end;
+
+function TTopazContext.FindProperty(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazProperty;
+var
+  ctx: TTopazContext;
+  e: TTopazObjectElement;
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FElements.FindOnly(TopazUpperCase(AName), e) or not e.IsProperty then begin
+    if not Assigned(FParent) then Result := nil
+    else Result := FParent.FindProperty(AName, -1);
+  end else Result := e.AsProperty;
+end;
+
+function TTopazContext.FindElement(const AName: TTopazSourceString;
+  const ADepth: SizeInt): TTopazObjectElement;
+var
+  ctx: TTopazContext;
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  if not FElements.FindOnly(TopazUpperCase(AName), Result) then begin
+    if not Assigned(FParent) then Result := nil
+    else Result := FParent.FindElement(AName, -1);
+  end;
+end;
+
+function TTopazContext.FindExtensions(ATypeName,
+  AElementName: TTopazSourceString; const ADepth: SizeInt
+  ): TTopazTypeExtensionArray;
+var
+  ctx: TTopazContext;
+  it: TTopazObjectElements.TTopazHashMapIterator;
+  tab: TTopazTypeExtensionArray absolute Result;
+begin
+  if ADepth > 0 then begin
+    ctx := Ancestor(ADepth);
+    if not Assigned(ctx) then ctx := self;
+  end else ctx := self;
+
+  ATypeName := TopazUpperCase(ATypeName);
+  AElementName := TopazUpperCase(AElementName);
+  tab.Reset;
+  it := FElements.First;
+  while it.IsPresent do begin
+    if it.Node^.Value.IsExtension and (it.Node^.Value.AsExtension.TypeName = ATypeName)
+    and it.Node^.Value.AsExtension.Elements.FindOnly(AElementName) then
+      tab.Add(it.Node^.Value.AsExtension);
+
+    it.Next;
+  end;
+
+  if Assigned(FParent) then
+    tab.Modify(0, FParent.FindExtensions(ATypeName, AElementName, -1).Data);
 end;
 
 { TTopazParser }
@@ -11593,34 +11633,42 @@ var
 begin
   v := Execute(cas.Value, AThread);
   ctx := AsyncContext(AThread);
-  ctx.Collector.CollectObject(v); // todo needs fix
+  ctx.Collector.UncollectObject(v);
 
-  for i := 0 to cas.Cases.Count-1 do begin
-    conds := cas.Cases[i].Conditions as TTopazPackExpression;
+  try
+    for i := 0 to cas.Cases.Count-1 do begin
+      conds := cas.Cases[i].Conditions as TTopazPackExpression;
 
-    for j := 0 to conds.Elements.Count-1 do begin
-      cond := Execute(conds.Elements[j], AThread);
-      ctx.Collector.CollectObject(cond);
+      for j := 0 to conds.Elements.Count-1 do begin
+        cond := Execute(conds.Elements[j], AThread);
+        ctx.Collector.UncollectObject(cond);
 
-      if cond.IsArray or (cond.IsType and (cond.TypeDefinition.WithoutAlias.Kind = dkRange)) then
-        cres := v.OpIn(cond)
-      else
-        cres := v.OpEqual(cond);
+        try
+          if cond.IsArray or (cond.IsType and (cond.TypeDefinition.WithoutAlias.Kind = dkRange)) then
+            cres := v.OpIn(cond)
+          else
+            cres := v.OpEqual(cond);
+        finally
+          ctx.Collector.FreeObject(cond);
+        end;
 
-      finished := cres.AsBoolean;
-      FreeAndNil(cres);
+        finished := cres.AsBoolean;
+        FreeAndNil(cres);
 
-      if finished then begin
-        Execute(cas.Cases[i].Statement, AThread);
-        break;
+        if finished then begin
+          Execute(cas.Cases[i].Statement, AThread);
+          break;
+        end;
       end;
+
+      if finished then break;
     end;
 
-    if finished then break;
+    if not finished and Assigned(cas.DefaultCase) and Assigned(cas.DefaultCase.Statement) then
+      Execute(cas.DefaultCase.Statement, AThread);
+  finally
+    ctx.Collector.FreeObject(v);
   end;
-
-  if not finished and Assigned(cas.DefaultCase) and Assigned(cas.DefaultCase.Statement) then
-    Execute(cas.DefaultCase.Statement, AThread);
 end;
 
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
@@ -11878,6 +11926,7 @@ var
 begin
   SetLength(gens, 0);
   cobj := Execute(c.Callee, AThread);
+  cobj.IncRef;
 
   if cobj.IsHolder then
     AsyncContext(AThread).Collector.CollectObject(cobj);
@@ -11957,6 +12006,7 @@ begin
 
   end;
 
+  cobj.DecRef;
   AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 

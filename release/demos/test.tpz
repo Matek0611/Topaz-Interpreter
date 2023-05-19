@@ -72,6 +72,7 @@ System.WriteLine(specialize testg<integer>(7));
 
 var x := 10000;
 while x > 0 do protected begin
+  //System.Write(x, ' ');
   //var start := System.NanoTime();
   //const c := x mod 150;
   //System.WriteLine('f(', c, ') = ', a(c));
@@ -96,8 +97,10 @@ end;
 
 case x of
   1, 2..10: ;
-  'a'..'b': ;
+  //'a'..'b': ;
   0: system.writeline('x ok');
   else system.writeline('x nie');
 end;
+
+//System.ReadLine(x);
 
