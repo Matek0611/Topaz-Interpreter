@@ -121,6 +121,7 @@ type
     procedure Foreach(const AProc: TTopazMapNodeForeachProc; const AFromTop: Boolean = true);
 
     property OnNodeFree: TTopazMapNodeFreeProc read FOnNodeFree write FOnNodeFree;
+    property OnElementFree: TTopazMapNodeFreeProc read FOnNodeFree write FOnNodeFree;
     property Element[const AKey: K]: V read GetElement write SetElement; default;
     property First: TTopazMapNodeFor read FFirst;
     property Last: TTopazMapNodeFor read FLast;

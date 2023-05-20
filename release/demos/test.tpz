@@ -70,7 +70,8 @@ var a := function (n: double): double;
 generic testg<T>(a: T) => Result := a * 10;
 System.WriteLine(specialize testg<integer>(7));
 
-var x := 10000;
+var x := 10;
+
 while x > 0 do protected begin
   //System.Write(x, ' ');
   //var start := System.NanoTime();
@@ -98,7 +99,7 @@ end;
 case x of
   1, 2..10: ;
   //'a'..'b': ;
-  0: system.writeline('x ok');
+  0: ;//system.writeline('x ok');
   else system.writeline('x nie');
 end;
 

@@ -1060,7 +1060,6 @@ type
     FLimit: SizeInt;
     FMarkFree: Boolean;
 
-    procedure SmartObjectClear(var ANode: PTopazHashMapNode);
     procedure SetGlobalCollector(AValue: TTopazContextGarbageCollector);
     procedure SetLimit(AValue: SizeInt);
   public
@@ -7179,6 +7178,7 @@ destructor TTopazVariable.Destroy;
 begin
   if Assigned(FValue) then begin
     FValue.DecSetRef;
+    //FValue.Interpreter.FGlobalContext.Collector.CollectObject(FValue);
     FValue.DecRef;
   end;
 
@@ -8411,13 +8411,6 @@ begin
   FLimit := AValue;
 end;
 
-procedure TTopazContextGarbageCollector.SmartObjectClear(
-  var ANode: PTopazHashMapNode);
-begin
-  if not ANode^.Value.IsLiteral and not ANode^.Value.IsConnected and (ANode^.Value.RefCount = 1) then
-    Remove(ANode^.Key);
-end;
-
 procedure TTopazContextGarbageCollector.SetGlobalCollector(
   AValue: TTopazContextGarbageCollector);
 begin
@@ -8427,13 +8420,16 @@ end;
 
 procedure TTopazContextGarbageCollector.FreeObject(var AValue: TTopazObject);
 begin
-  if not Assigned(AValue) or AValue.IsLiteral or AValue.IsConnected then exit;
+  if not Assigned(AValue) or AValue.IsLiteral then exit;
 
-  if Assigned(FGlobalCollector) then begin
-    if (AValue.RefCount > 1) and not FGlobalCollector.FindOnly(AValue) then
-      FGlobalCollector.CollectObject(AValue);
-    AValue.DecRef;
-  end else
+  if AValue.IsConnected then begin
+    InterLockedExchange64(AValue.FRefCount, AValue.FSetCount);
+    exit;
+  end;
+
+  if Assigned(FGlobalCollector) then
+    FGlobalCollector.CollectObject(AValue)
+  else
     if FMarkFree then AValue.Free
     else AValue.DecRef;
 end;
@@ -8470,10 +8466,10 @@ var
 begin
   if not Assigned(AObject) or AObject.IsLiteral or FindOnly(AObject) then exit;
 
-  if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
-    FGlobalCollector.CollectObject(AObject);
-
   if Count = FLimit then Clear;
+
+  //if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
+  //  FGlobalCollector.CollectObject(AObject);
 
   cs := TCriticalSection.Create;
   try
@@ -8518,6 +8514,9 @@ var
   pcount: SizeInt;
 begin
   if Empty then exit;
+
+  inherited Clear;
+  exit;
 
   if not Assigned(FGlobalCollector) then
     inherited Clear
@@ -8579,8 +8578,8 @@ end;
 destructor TTopazContext.Destroy;
 begin
   if Assigned(FReferences) then FReferences.Free;
-  FElements.Free;
   FCollector.Free;
+  FElements.Free;
 
   inherited Destroy;
 end;
@@ -11176,6 +11175,7 @@ begin
   if not val.IsConnected then
     AsyncContext(AThread).Collector.UncollectObject(val); // now var is the owner
 
+  //val.IncRef;
   val.IncSetRef;
 
   if decl.IsPublic then // static var/const
@@ -11627,30 +11627,30 @@ var
   cas: TTopazCaseStatement absolute AStmt;
   i, j: SizeInt;
   v, cond, cres: TTopazObject;
-  ctx: TTopazContext;
+  ctx, pctx: TTopazContext;
   finished: Boolean = false;
   conds: TTopazPackExpression;
 begin
-  v := Execute(cas.Value, AThread);
-  ctx := AsyncContext(AThread);
-  ctx.Collector.UncollectObject(v);
-
+  pctx := AsyncContext(AThread);
+   exit;
+  SetActiveAsyncContext(TTopazContext.Create(pctx), AThread, false);
   try
+    ctx := TTopazContext.Create(pctx);
+
+    v := Execute(cas.Value, AThread);
+    ctx.Collector.CollectObject(v);
+
     for i := 0 to cas.Cases.Count-1 do begin
       conds := cas.Cases[i].Conditions as TTopazPackExpression;
 
       for j := 0 to conds.Elements.Count-1 do begin
         cond := Execute(conds.Elements[j], AThread);
-        ctx.Collector.UncollectObject(cond);
+        ctx.Collector.CollectObject(cond);
 
-        try
-          if cond.IsArray or (cond.IsType and (cond.TypeDefinition.WithoutAlias.Kind = dkRange)) then
-            cres := v.OpIn(cond)
-          else
-            cres := v.OpEqual(cond);
-        finally
-          ctx.Collector.FreeObject(cond);
-        end;
+        if cond.IsArray or (cond.IsType and (cond.TypeDefinition.WithoutAlias.Kind = dkRange)) then
+          cres := v.OpIn(cond)
+        else
+          cres := v.OpEqual(cond);
 
         finished := cres.AsBoolean;
         FreeAndNil(cres);
@@ -11667,7 +11667,7 @@ begin
     if not finished and Assigned(cas.DefaultCase) and Assigned(cas.DefaultCase.Statement) then
       Execute(cas.DefaultCase.Statement, AThread);
   finally
-    ctx.Collector.FreeObject(v);
+    SetActiveAsyncContext(pctx, AThread, true);
   end;
 end;
 
@@ -11926,7 +11926,6 @@ var
 begin
   SetLength(gens, 0);
   cobj := Execute(c.Callee, AThread);
-  cobj.IncRef;
 
   if cobj.IsHolder then
     AsyncContext(AThread).Collector.CollectObject(cobj);
@@ -12006,7 +12005,6 @@ begin
 
   end;
 
-  cobj.DecRef;
   AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
