@@ -373,7 +373,7 @@ type
     function AddFunction(const AFunc: TTopazSimpleNativeFunction;
       const ACreateList: Boolean = true): TTopazSimpleNativeFunction;
   public
-    constructor Create(const AName, ATypeName: TTopazSourceString);
+    constructor Create(const AName, ATypeName: TTopazSourceString); override;
   end;
 
   { TTopazIntegerNumberExtension }
@@ -401,7 +401,7 @@ type
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
   public
-    constructor Create(const AName, ATypeName: TTopazSourceString);
+    constructor Create(const AName, ATypeName: TTopazSourceString); override;
   end;
 
   TTopazExtensionForByte = specialize TTopazIntegerNumberExtension<Byte>;
@@ -412,6 +412,67 @@ type
   TTopazExtensionForLongWord = specialize TTopazIntegerNumberExtension<LongWord>;
   TTopazExtensionForInt64 = specialize TTopazIntegerNumberExtension<Int64>;
   TTopazExtensionForQWord = specialize TTopazIntegerNumberExtension<QWord>;
+  TTopazExtensionForInteger = specialize TTopazIntegerNumberExtension<Integer>;
+
+  { TTopazFloatNumberExtension }
+
+  generic TTopazFloatNumberExtension<T> = class(specialize TTopazTypeExtensionBase<T>)
+  private
+
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString); override;
+  end;
+
+  TTopazExtensionForSingle = specialize TTopazFloatNumberExtension<Single>;
+  TTopazExtensionForDouble = specialize TTopazFloatNumberExtension<Double>;
+  TTopazExtensionForCurrency = specialize TTopazFloatNumberExtension<Currency>;
+
+  { TTopazCharacterExtension }
+
+  generic TTopazCharacterExtension<T> = class(specialize TTopazTypeExtensionBase<T>)
+  private
+
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString); override;
+  end;
+
+  TTopazExtensionForChar = specialize TTopazCharacterExtension<Char>;
+  TTopazExtensionForWideChar = specialize TTopazCharacterExtension<WideChar>;
+
+  { TTopazCStringExtension }
+
+  generic TTopazCStringExtension<T> = class(specialize TTopazTypeExtensionBase<T>)
+  private
+
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString); override;
+  end;
+
+  TTopazExtensionForCString = specialize TTopazCStringExtension<PChar>;
+  TTopazExtensionForCWideString = specialize TTopazCStringExtension<PWideChar>;
+
+  { TTopazStringExtension }
+
+  generic TTopazStringExtension<T> = class(specialize TTopazTypeExtensionBase<T>)
+  private
+
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString); override;
+  end;
+
+  TTopazExtensionForAnsiString = specialize TTopazStringExtension<AnsiString>;
+  TTopazExtensionForWideString = specialize TTopazStringExtension<WideString>;
+  TTopazExtensionForRawByteString = specialize TTopazStringExtension<RawByteString>;
+  TTopazExtensionForUnicodeString = specialize TTopazStringExtension<UnicodeString>;
+
+  { TTopazBooleanExtension }
+
+  TTopazBooleanExtension = class(specialize TTopazTypeExtensionBase<Boolean>)
+  private
+
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString); override;
+  end;
 
 implementation
 
@@ -1554,6 +1615,56 @@ begin
   AddFunction(TTopazSimpleNativeFunction.Create('TOSTRING', @FuncToString, [])).SetReturnType(TTopazTypeDefinitions.Defaults['UNICODESTRING']);
   AddFunction(TTopazSimpleNativeFunction.Create('TOSTRING', @FuncToStringAny, []), false).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['BYTE']], [false], TTopazTypeDefinitions.Defaults['UNICODESTRING']);
   AddFunction(TTopazSimpleNativeFunction.Create('TRYPARSE', @FuncTryParse, [fdStatic])).SetFunctionBase(2, 2, [TTopazTypeDefinitions.Defaults['STRING'], TTopazTypeDefinitions.Defaults[ATypeName]], [false, true], TTopazTypeDefinitions.Defaults['BOOLEAN']);
+
+end;
+
+{ TTopazFloatNumberExtension }
+
+constructor TTopazFloatNumberExtension.Create(const AName,
+  ATypeName: TTopazSourceString);
+begin
+  inherited Create(AName, ATypeName);
+
+
+end;
+
+{ TTopazCharacterExtension }
+
+constructor TTopazCharacterExtension.Create(const AName,
+  ATypeName: TTopazSourceString);
+begin
+  inherited Create(AName, ATypeName);
+
+
+end;
+
+{ TTopazCStringExtension }
+
+constructor TTopazCStringExtension.Create(const AName,
+  ATypeName: TTopazSourceString);
+begin
+  inherited Create(AName, ATypeName);
+
+
+end;
+
+{ TTopazStringExtension }
+
+constructor TTopazStringExtension.Create(const AName,
+  ATypeName: TTopazSourceString);
+begin
+  inherited Create(AName, ATypeName);
+
+
+end;
+
+{ TTopazBooleanExtension }
+
+constructor TTopazBooleanExtension.Create(const AName,
+  ATypeName: TTopazSourceString);
+begin
+  inherited Create(AName, ATypeName);
+
 
 end;
 

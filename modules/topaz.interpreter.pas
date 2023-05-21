@@ -606,7 +606,7 @@ type
     FName: TTopazSourceString;
     FTypeName: TTopazSourceString;
   public
-    constructor Create(const AName, ATypeName: TTopazSourceString);
+    constructor Create(const AName, ATypeName: TTopazSourceString); virtual;
     destructor Destroy; override;
 
     property Name: TTopazSourceString read FName write FName;
@@ -3573,13 +3573,13 @@ end;
 procedure TTopazObject.IncSetRef;
 begin
   if FRefCount < InterlockedIncrement64(FSetCount) then
-    FRefCount := FSetCount;
+    InterLockedExchange64(FRefCount, FSetCount);
 end;
 
 procedure TTopazObject.DecSetRef;
 begin
   if InterlockedDecrement64(FSetCount) < 0 then
-    FSetCount := 0;
+    InterLockedExchange64(FSetCount, 0);
 end;
 
 function TTopazObject.IsNil: Boolean;
@@ -7178,7 +7178,6 @@ destructor TTopazVariable.Destroy;
 begin
   if Assigned(FValue) then begin
     FValue.DecSetRef;
-    //FValue.Interpreter.FGlobalContext.Collector.CollectObject(FValue);
     FValue.DecRef;
   end;
 
@@ -7952,8 +7951,6 @@ begin
   SetLength(byref_vars, 0);
   SetLength(byref_names, 0);
   ctx := TTopazContext.Create(FContext);
-  //ctx := FContext;
-  //ctx.Clear;
 
   try
     if IsAbstract then
@@ -8427,19 +8424,26 @@ begin
     exit;
   end;
 
-  if Assigned(FGlobalCollector) then
-    FGlobalCollector.CollectObject(AValue)
-  else
-    if FMarkFree then AValue.Free
-    else AValue.DecRef;
+  if AValue.RefCount > 1 then begin
+    if Assigned(FParent) then
+      FParent.UncollectObject(AValue);
+
+    if Assigned(FGlobalCollector) then
+      FGlobalCollector.CollectObject(AValue)
+    else AValue.Free;
+  end else begin
+    if Assigned(FGlobalCollector) then begin
+      FGlobalCollector.CollectObject(AValue)
+    end else
+      if FMarkFree then AValue.Free
+      else AValue.DecRef;
+  end;
 end;
 
 procedure TTopazContextGarbageCollector.EjectObject(const AObject: TTopazObject
   );
 begin
-  OnElementFree := nil;
-  Remove(AObject);
-  OnElementFree := @FreeObject;
+  Eject(AObject);
 end;
 
 constructor TTopazContextGarbageCollector.Create(
@@ -8466,10 +8470,12 @@ var
 begin
   if not Assigned(AObject) or AObject.IsLiteral or FindOnly(AObject) then exit;
 
-  if Count = FLimit then Clear;
+  if AObject.IsConnected then begin
+    InterLockedExchange64(AObject.FRefCount, AObject.FSetCount);
+    exit;
+  end;
 
-  //if Assigned(FGlobalCollector) and (AObject.RefCount > 1) then // make sure that every object will be removed entirely
-  //  FGlobalCollector.CollectObject(AObject);
+  if Count = FLimit then Clear;
 
   cs := TCriticalSection.Create;
   try
@@ -8515,10 +8521,7 @@ var
 begin
   if Empty then exit;
 
-  inherited Clear;
-  exit;
-
-  if not Assigned(FGlobalCollector) then
+  if FMarkFree or not Assigned(FGlobalCollector) then
     inherited Clear
   else begin
     pit := Last;
@@ -8578,8 +8581,8 @@ end;
 destructor TTopazContext.Destroy;
 begin
   if Assigned(FReferences) then FReferences.Free;
-  FCollector.Free;
   FElements.Free;
+  FCollector.Free;
 
   inherited Destroy;
 end;
@@ -10839,16 +10842,36 @@ begin
   AddNativeConstant('SYSTEM', TTopazVariable.Create('SYSTEM', CreateObject(TTopazObject.Create(TTopazClassInstance.Create(def.PartClass, self)), def, true), true));
 
   // Extensions
+  AddNativeExtensionType('!BOOLEANEXTENSION', TTopazBooleanExtension.Create('!BOOLEANEXTENSION', 'BOOLEAN'));
+
   AddNativeExtensionType('!BYTEEXTENSION', TTopazExtensionForByte.Create('!BYTEEXTENSION', 'BYTE'));
-  AddNativeExtensionType('!SHORTINTEXTENSION', TTopazExtensionForShortInt.Create('!SHORTINTEXTENSION', 'SHORT'));
-  AddNativeExtensionType('!SMALLEXTENSION', TTopazExtensionForSmallInt.Create('!SMALLEXTENSION', 'SMALL'));
+  AddNativeExtensionType('!SHORTINTEXTENSION', TTopazExtensionForShortInt.Create('!SHORTINTEXTENSION', 'SHORTINT'));
+  AddNativeExtensionType('!SMALLEXTENSION', TTopazExtensionForSmallInt.Create('!SMALLEXTENSION', 'SMALLINT'));
   AddNativeExtensionType('!WORDEXTENSION', TTopazExtensionForWord.Create('!WORDEXTENSION', 'WORD'));
   AddNativeExtensionType('!LONGINTEXTENSION', TTopazExtensionForLongInt.Create('!LONGINTEXTENSION', 'LONGINT'));
-  AddNativeExtensionType('!INTEGEREXTENSION', TTopazExtensionForLongInt.Create('!INTEGEREXTENSION', 'INTEGER'));
+  AddNativeExtensionType('!INTEGEREXTENSION', TTopazExtensionForInteger.Create('!INTEGEREXTENSION', 'INTEGER'));
   AddNativeExtensionType('!LONGWORDEXTENSION', TTopazExtensionForLongWord.Create('!LONGWORDEXTENSION', 'LONGWORD'));
   AddNativeExtensionType('!INT64EXTENSION', TTopazExtensionForInt64.Create('!INT64EXTENSION', 'INT64'));
   AddNativeExtensionType('!QWORDEXTENSION', TTopazExtensionForQWord.Create('!QWORDEXTENSION', 'QWORD'));
 
+  AddNativeExtensionType('!SINGLEEXTENSION', TTopazExtensionForSingle.Create('!SINGLEEXTENSION', 'SINGLE'));
+  AddNativeExtensionType('!DOUBLEEXTENSION', TTopazExtensionForDouble.Create('!DOUBLEEXTENSION', 'DOUBLE'));
+  AddNativeExtensionType('!CURRENCYEXTENSION', TTopazExtensionForCurrency.Create('!CURRENCYEXTENSION', 'CURRENCY'));
+  AddNativeExtensionType('!FLOATEXTENSION', TTopazExtensionForSingle.Create('!FLOATEXTENSION', 'FLOAT'));
+
+  AddNativeExtensionType('!CHAREXTENSION', TTopazExtensionForChar.Create('!CHAREXTENSION', 'CHAR'));
+  AddNativeExtensionType('!WIDECHAREXTENSION', TTopazExtensionForWideChar.Create('!WIDECHAREXTENSION', 'WIDECHAR'));
+  AddNativeExtensionType('!UNICODECHAREXTENSION', TTopazExtensionForWideChar.Create('!UNICODECHAREXTENSION', 'UNICODECHAR'));
+
+  AddNativeExtensionType('!CSTRINGEXTENSION', TTopazExtensionForCString.Create('!CSTRINGEXTENSION', 'CSTRING'));
+  AddNativeExtensionType('!CWIDESTRINGEXTENSION', TTopazExtensionForCWideString.Create('!CWIDESTRINGEXTENSION', 'CWIDESTRING'));
+
+  AddNativeExtensionType('!ANSISTRINGEXTENSION', TTopazExtensionForAnsiString.Create('!ANSISTRINGEXTENSION', 'ANSISTRING'));
+  AddNativeExtensionType('!WIDESTRINGEXTENSION', TTopazExtensionForWideString.Create('!WIDESTRINGEXTENSION', 'WIDESTRING'));
+  AddNativeExtensionType('!RAWBYTESTRINGEXTENSION', TTopazExtensionForRawByteString.Create('!RAWBYTESTRINGEXTENSION', 'RAWBYTESTRING'));
+  AddNativeExtensionType('!UNICODESTRINGEXTENSION', TTopazExtensionForUnicodeString.Create('!UNICODESTRINGEXTENSION', 'UNICODESTRING'));
+  AddNativeExtensionType('!STRINGEXTENSION', TTopazExtensionForAnsiString.Create('!STRINGEXTENSION', 'STRING'));
+  AddNativeExtensionType('!IOSTRINGEXTENSION', TTopazExtensionForUnicodeString.Create('!IOSTRINGEXTENSION', 'IOSTRING'));
 end;
 
 procedure TTopazInterpreter.AbortAsyncCalls;
@@ -11172,21 +11195,20 @@ begin
 
   n := TopazUpperCase(decl.Name.Term);
   val.SetTypeDefinition(typ, cust);
-  if not val.IsConnected then
-    AsyncContext(AThread).Collector.UncollectObject(val); // now var is the owner
 
-  //val.IncRef;
-  val.IncSetRef;
+  AsyncContext(AThread).Collector.UncollectObject(val); // now var is the owner
 
   if decl.IsPublic then // static var/const
     ctx := FGlobalContext
   else
     ctx := AsyncContext(AThread);
                                                        // ???
-  nvar := TTopazVariable.Create(n, val, decl.IsConst, vlPublic);
+  nvar := TTopazVariable.Create(n, val, decl.IsConst, vlPublic, true);
   nvar.HintDirectives := decl.HintDirectives;
   nvar.HintDirectivesKinds := decl.HintDirectivesKinds;
   nvar.IsLocal := decl.IsLocal;
+
+  InterlockedExchange64(val.FRefCount, val.FSetCount);
 
   try
     RemoveElement(n, AThread, ctx); // uniqueness
@@ -11230,6 +11252,7 @@ var
   isc: Boolean = false;
 begin
   obj := Execute(w.Condition, AThread);
+
   while Assigned(obj) and obj.AsBoolean do begin
     try
       Execute(w.Body);

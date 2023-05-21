@@ -219,8 +219,8 @@ type
     function InternalCreateNode(AID: UInt32; ANext: PTopazHashMapNode): PTopazHashMapNode;
     function InternalFindNode(const AKey: K): TTopazHashMapIterator; overload;
     function InternalFindNode(const AKey: K; out AID: UInt32): PTopazHashMapNode; overload;
-    procedure InternalFreeNode(ANode: PTopazHashMapNode);
-    function InternalRemoveNode(const AKey: K): Boolean; overload;
+    procedure InternalFreeNode(ANode: PTopazHashMapNode; const AFree: Boolean = True);
+    function InternalRemoveNode(const AKey: K; const AFree: Boolean = True): Boolean; overload;
     function InternalRemoveNode(AIterator: TTopazHashMapIterator): Boolean; overload;
     function InternalRemoveNode(ANode: PTopazHashMapNode): Boolean; overload;
   public
@@ -233,6 +233,7 @@ type
     function Empty: Boolean;
     function Insert(const AKey: K; const AValue: V): Boolean;
     procedure Remove(const AKey: K);
+    procedure Eject(const AKey: K);
     function Find(const AKey: K): V;
     function FindOnly(const AKey: K; out AValue: V): Boolean; overload;
     function FindOnly(const AKey: K): Boolean; inline; overload;
@@ -1182,18 +1183,20 @@ begin
     Result := Result^.Next;
 end;
 
-procedure TTopazHashMap.InternalFreeNode(ANode: PTopazHashMapNode);
+procedure TTopazHashMap.InternalFreeNode(ANode: PTopazHashMapNode;
+  const AFree: Boolean);
 begin
   if not Assigned(ANode) then exit;
 
   Dec(FSize);
-  if Assigned(FFreeProc) then
+  if AFree and Assigned(FFreeProc) then
     FFreeProc(ANode^.Value);
   Dispose(ANode);
   ANode := nil;
 end;
 
-function TTopazHashMap.InternalRemoveNode(const AKey: K): Boolean;
+function TTopazHashMap.InternalRemoveNode(const AKey: K; const AFree: Boolean
+  ): Boolean;
 var
   id: UInt32;
   prev: ^PTopazHashMapNode;
@@ -1209,7 +1212,7 @@ begin
   while Assigned(n) do begin
     if n^.Key = AKey then begin
       prev^ := n^.Next;
-      InternalFreeNode(n);
+      InternalFreeNode(n, AFree);
 
       exit(true);
     end;
@@ -1279,7 +1282,7 @@ var
 begin
   if Length(FBuckets) = 0 then exit;
 
-  for i := FBucketsCount-1 downto 0 do begin
+  for i := 0 to FBucketsCount-1 do begin
     n := FBuckets[i];
 
     while Assigned(n) do begin
@@ -1326,6 +1329,11 @@ end;
 procedure TTopazHashMap.Remove(const AKey: K);
 begin
   InternalRemoveNode(AKey);
+end;
+
+procedure TTopazHashMap.Eject(const AKey: K);
+begin
+  InternalRemoveNode(AKey, false);
 end;
 
 function TTopazHashMap.Find(const AKey: K): V;
