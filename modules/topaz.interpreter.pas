@@ -382,6 +382,7 @@ type
     function AsSignedInteger: Int64;
     function AsUnsignedInteger: QWord;
     function AsChar: WideChar;
+    function AsCString: Pointer;
 
     function DataPtr: PTopazObjectData; inline;
 
@@ -2492,6 +2493,12 @@ begin
       Result.FArray := FArray;
       Result.FArray.AddRefs;
     end;
+    okPChar: begin
+      Result.FPChar := strnew(FPChar);
+    end;
+    okPWideChar: begin
+      Result.FPWideChar := strnew(FPWideChar);
+    end;
     okPointer:
       if Assigned(FPointer) then
         TTopazNativePointer(Result.FPointer).IncRef;
@@ -2952,7 +2959,7 @@ begin
       Result := strnew(res);
     end;
     okPChar: Result := strnew(a.FPChar);
-    okPWideChar: Result := strnew(PChar(a.FPWideChar));
+    okPWideChar: Result := strnew(PChar(AnsiString((a.FPWideChar)))); //todo
     else Result := strnew(res);
   end;
 end;
@@ -2986,7 +2993,10 @@ begin
       res := PWideChar(WideString(a.FUnicodeString));
       Result := strnew(res);
     end;
-    okPChar: Result := strnew(PWideChar(a.FPChar));
+    okPChar: begin
+      res := StringToOleStr(WideString(UTF8ToString(a.FPChar))); //todo
+      Result := strnew(res);
+    end;
     okPWideChar: Result := strnew(a.FPWideChar);
     else Result := strnew(res);
   end;
@@ -5753,42 +5763,37 @@ begin
 
   ta := AType.WithoutAlias;
 
+  if (FData.Kind = okPChar) and (StrLen(FData.FPChar) > 0) then
+    StrDispose(FData.FPChar)
+  else if (FData.Kind = okPWideChar) and (StrLen(FData.FPWideChar) > 0) then
+    StrDispose(FData.FPWideChar);
+
   case ta.Kind of
     dkBasic, dkEnum: begin
-      if ta.PartBasic <> FData.Kind then begin
-        case ta.PartBasic of
-          okByte: FData.FByte := FData;
-          okShortInt: FData.FShortInt := FData;
-          okSmallInt: FData.FSmallInt := FData;
-          okWord: FData.FWord := FData;
-          okLongInt: FData.FLongInt := FData;
-          okLongWord: FData.FLongWord := FData;
-          okInt64: FData.FInt64 := FData;
-          okQWord: FData.FQWord := FData;
-          okBoolean: FData.FBoolean := FData;
-          okChar: FData.FChar := FData;
-          okWideChar: FData.FWideChar := FData;
-          okAnsiString: FData.FAnsiString := FData;
-          okWideString: FData.FWideString := FData;
-          okRawByteString: FData.FRawByteString := FData;
-          okUnicodeString: FData.FUnicodeString := FData;
-          okPChar: begin
-            if Length(FData.FPChar) > 0 then
-              StrDispose(FData.FPChar);
-            FData.FPChar := FData;
-          end;
-          okPWideChar: begin
-            if Length(FData.FPWideChar) > 0 then
-              StrDispose(FData.FPWideChar);
-            FData.FPWideChar := FData;
-          end;
-          okSingle: FData.FSingle := FData;
-          okDouble: FData.FDouble := FData;
-          okCurrency: FData.FCurrency := FData;
-        end;
-
-        FData.Kind := ta.PartBasic;
+      case ta.PartBasic of
+        okByte: FData.FByte := FData;
+        okShortInt: FData.FShortInt := FData;
+        okSmallInt: FData.FSmallInt := FData;
+        okWord: FData.FWord := FData;
+        okLongInt: FData.FLongInt := FData;
+        okLongWord: FData.FLongWord := FData;
+        okInt64: FData.FInt64 := FData;
+        okQWord: FData.FQWord := FData;
+        okBoolean: FData.FBoolean := FData;
+        okChar: FData.FChar := FData;
+        okWideChar: FData.FWideChar := FData;
+        okAnsiString: FData.FAnsiString := FData;
+        okWideString: FData.FWideString := FData;
+        okRawByteString: FData.FRawByteString := FData;
+        okUnicodeString: FData.FUnicodeString := FData;
+        okPChar: FData.FPChar := FData;
+        okPWideChar: FData.FPWideChar := FData;
+        okSingle: FData.FSingle := FData;
+        okDouble: FData.FDouble := FData;
+        okCurrency: FData.FCurrency := FData;
       end;
+
+      FData.Kind := ta.PartBasic;
     end;
     dkRange: begin
       case ta.PartRange.Kind of
@@ -6133,6 +6138,15 @@ begin
     okEnum: Result := WideChar(FData.FEnumValue);
     okArray: Result := WideChar(FData.FArray.Size);
     else Result := #0;
+  end;
+end;
+
+function TTopazObject.AsCString: Pointer;
+begin
+  case DataType of
+    okPChar: Result := FData.FPChar;
+    okPWideChar: Result := FData.FPWideChar;
+    else Result := PWideChar(AsString());
   end;
 end;
 

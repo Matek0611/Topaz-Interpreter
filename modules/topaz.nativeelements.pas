@@ -443,7 +443,10 @@ type
 
   generic TTopazCStringExtension<T> = class(specialize TTopazTypeExtensionBase<T>)
   private
-
+    function FuncLength(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
   public
     constructor Create(const AName, ATypeName: TTopazSourceString); override;
   end;
@@ -1640,12 +1643,21 @@ end;
 
 { TTopazCStringExtension }
 
+function TTopazCStringExtension.FuncLength(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(Int64(StrLen(AFunction.Owner.AsCString))));
+end;
+
 constructor TTopazCStringExtension.Create(const AName,
   ATypeName: TTopazSourceString);
 begin
   inherited Create(AName, ATypeName);
 
-
+  AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
 end;
 
 { TTopazStringExtension }
