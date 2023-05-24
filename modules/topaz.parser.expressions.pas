@@ -678,8 +678,11 @@ begin
   FCallee := ACallee;
   FArguments := AArguments;
 
-  if Assigned(ACallee) then
+  if Assigned(ACallee) then begin
     StartPos := ACallee.StartPos;
+    EndPos := ACallee.EndPos;
+  end;
+
   if Assigned(AArguments) then begin
     if (AArguments is TTopazPackExpression) and not TTopazPackExpression(AArguments).Elements.Empty then
       EndPos := TTopazPackExpression(AArguments).Elements.Last.EndPos

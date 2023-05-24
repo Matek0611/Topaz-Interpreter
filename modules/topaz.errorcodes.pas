@@ -82,6 +82,8 @@ const
   TOPAZ_RUNTIME_MODULE_NAMESPACE_REMOVE = TOPAZ_RUNTIME_GENERAL + 35;
   TOPAZ_RUNTIME_DETERMINE_FUNC = TOPAZ_RUNTIME_GENERAL + 36;
   TOPAZ_RUNTIME_ASSERT_FAILED = TOPAZ_RUNTIME_GENERAL + 37;
+  TOPAZ_RUNTIME_INVALID_TYPECAST = TOPAZ_RUNTIME_GENERAL + 38;
+  TOPAZ_RUNTIME_INVALID_TYPECAST_PARAMS = TOPAZ_RUNTIME_GENERAL + 39;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -149,6 +151,8 @@ var
   TOPAZ_RS_RUNTIME_MODULE_NAMESPACE_REMOVE,
   TOPAZ_RS_RUNTIME_DETERMINE_FUNC,
   TOPAZ_RS_RUNTIME_ASSERT_FAILED,
+  TOPAZ_RS_RUNTIME_INVALID_TYPECAST,
+  TOPAZ_RS_RUNTIME_INVALID_TYPECAST_PARAMS,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -236,6 +240,8 @@ begin
   TOPAZ_RS_RUNTIME_MODULE_NAMESPACE_REMOVE := 'Once loaded, namespaces cannot be modified or deleted.';
   TOPAZ_RS_RUNTIME_DETERMINE_FUNC := 'Cannot determine which function to select.';
   TOPAZ_RS_RUNTIME_ASSERT_FAILED := 'Debug assertion failed%s.';
+  TOPAZ_RS_RUNTIME_INVALID_TYPECAST := 'Invalid object type cast from "%s" to "%s".';
+  TOPAZ_RS_RUNTIME_INVALID_TYPECAST_PARAMS := 'Only one object type can be cast at a time.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -437,6 +443,8 @@ begin
   TOPAZ_RS_RUNTIME_MODULE_NAMESPACE_REMOVE := 'Przestrzeni nazw po jej załadowaniu nie można modyfikować ani usuwać.';
   TOPAZ_RS_RUNTIME_DETERMINE_FUNC := 'Nie można określić, którą funkcję wybrać.';
   TOPAZ_RS_RUNTIME_ASSERT_FAILED := 'Asercja debugowania nie powiodła się%s.';
+  TOPAZ_RS_RUNTIME_INVALID_TYPECAST := 'Nieprawidłowe rzutowanie typu obiektu z „%s” na „%s”.';
+  TOPAZ_RS_RUNTIME_INVALID_TYPECAST_PARAMS := 'Jednocześnie można rzutować tylko jeden typ obiektu.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';

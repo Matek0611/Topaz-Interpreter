@@ -2842,6 +2842,7 @@ end;
 class operator TTopazObjectData.:=(a: TTopazObjectData): Char;
 begin
   case a.Kind of
+    // todo rzut int->char
     okChar: Result := a.FChar;
     okWideChar: Result := a.FWideChar;
     okAnsiString: Result := TopazCharAt(a.FAnsiString{%H-}, 1);
@@ -2857,6 +2858,7 @@ end;
 class operator TTopazObjectData.:=(a: TTopazObjectData): WideChar;
 begin
   case a.Kind of
+    // todo rzut int->widechar
     okChar: Result := a.FChar;
     okWideChar: Result := a.FWideChar;
     okAnsiString: Result := TopazCharAt(a.FAnsiString{%H-}, 1);
@@ -2959,7 +2961,7 @@ begin
       Result := strnew(res);
     end;
     okPChar: Result := strnew(a.FPChar);
-    okPWideChar: Result := strnew(PChar(AnsiString((a.FPWideChar)))); //todo
+    okPWideChar: Result := strnew(PChar(AnsiString(WideString(a.FPWideChar))));
     else Result := strnew(res);
   end;
 end;
@@ -2967,6 +2969,7 @@ end;
 class operator TTopazObjectData.:=(a: TTopazObjectData): PWideChar;
 var
   res: PWideChar = '';
+  pom: UnicodeString;
 begin
   case a.Kind of
     okChar: begin
@@ -2993,10 +2996,7 @@ begin
       res := PWideChar(WideString(a.FUnicodeString));
       Result := strnew(res);
     end;
-    okPChar: begin
-      res := StringToOleStr(WideString(UTF8ToString(a.FPChar))); //todo
-      Result := strnew(res);
-    end;
+    okPChar: Result := strnew(PWideChar(WideString(AnsiString(a.FPChar))));
     okPWideChar: Result := strnew(a.FPWideChar);
     else Result := strnew(res);
   end;
@@ -4971,9 +4971,8 @@ end;
 
 function TTopazObject.OpCast(const AType: TTopazTypeDefinition): TTopazObject;
 begin
-  Result := TTopazObject.Create; // TODO: cast
-  Result.FInterpreter := FInterpreter;
-
+  Result := Clone;
+  Result.SetTypeDefinition(AType, AType.Temporary);
 end;
 
 function TTopazObject.OpNotEqual(const AObject: TTopazObject): TTopazObject;
@@ -5757,16 +5756,19 @@ end;
 
 procedure TTopazObject.AdjustValue(const AType: TTopazTypeDefinition);
 var
-  ta: TTopazTypeDefinition;
+  ta, ts: TTopazTypeDefinition;
+  dispchr: PChar = nil;
+  dispwchr: PWideChar = nil;
 begin
   if not Assigned(FTypeDef) or not Assigned(AType) then exit;
 
   ta := AType.WithoutAlias;
+  ts := FTypeDef;
 
   if (FData.Kind = okPChar) and (StrLen(FData.FPChar) > 0) then
-    StrDispose(FData.FPChar)
+    dispchr := FData.FPChar
   else if (FData.Kind = okPWideChar) and (StrLen(FData.FPWideChar) > 0) then
-    StrDispose(FData.FPWideChar);
+    dispwchr := FData.FPWideChar;
 
   case ta.Kind of
     dkBasic, dkEnum: begin
@@ -5793,6 +5795,11 @@ begin
         okCurrency: FData.FCurrency := FData;
       end;
 
+      if dispchr <> nil then
+        StrDispose(dispchr);
+      if dispwchr <> nil then
+        StrDispose(dispwchr);
+
       FData.Kind := ta.PartBasic;
     end;
     dkRange: begin
@@ -5807,9 +5814,10 @@ begin
       FData.FRange.Kind := ta.PartRange.Kind;
       FData.FRange.FType := AType;
     end;
-    dkArray: begin
+    //dkArray: begin
       // todo
-    end;
+    //end;
+    else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [ts.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, FInterpreter);
   end;
 end;
 
@@ -9673,9 +9681,11 @@ function TTopazParser.ElmtExpressions(const AWithAsgn: Boolean;
   const ATokensStop: TTopazSourceTokenKinds): TTopazExpression;
 var
   p: array of TTopazExpression;
+  spos: TTopazSourcePosition;
 begin
   Result := nil;
   SetLength(p, 0);
+  spos := FCurrent.StartPos;
 
   if not Match(ATokensStop, false) then
   repeat
@@ -9685,6 +9695,7 @@ begin
 
   Result := TTopazPackExpression.Create;
   TTopazPackExpression(Result).Elements.SetArray(p);
+  Result.SetPos(spos, FPrevious.EndPos);
 end;
 
 function TTopazParser.ElmtRelational: TTopazExpression;
@@ -11961,6 +11972,7 @@ var
   specshold: TTopazSpecializedSimpleHolder;
   oel: TTopazObjectElement;
 begin
+  Result := nil;
   SetLength(gens, 0);
   cobj := Execute(c.Callee, AThread);
 
@@ -11978,7 +11990,14 @@ begin
     refs[i] := obj.IsVar;
   end;
 
-  if cobj.IsHolder then begin
+  if cobj.IsType then begin
+    if Length(args) <> 1 then
+      raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPECAST_PARAMS, TOPAZ_RUNTIME_INVALID_TYPECAST_PARAMS, self);
+
+    Result := args[i].OpCast(cobj.Data.FType);
+
+    exit;
+  end else if cobj.IsHolder then begin
     if cobj.Data.FHolder is TTopazClassInstance then begin
       inst := cobj.Data.FHolder as TTopazClassInstance;
       objx := inst.GetPart(cobj.Data.FUnicodeString, args, refs, vlPublic{???}, c.UnderNilCondition);
