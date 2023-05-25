@@ -1688,7 +1688,6 @@ function TTopazStringExtension.FuncToCharArray(var AInterpreter: TTopazInterpret
 var
   arr: TTopazNativeArray;
   str: T;
-  iswide: Boolean;
   i: SizeInt;
   obj: TTopazObject;
 begin
@@ -1702,7 +1701,7 @@ begin
   end;
 
   Result := AInterpreter.CreateObject(TTopazObject.Create(arr));
-  Result.TypeDefinition := FArrayType; // todo ogarnąć wycieki pamięci z tablicami
+  Result.TypeDefinition := FArrayType;
 end;
 
 constructor TTopazStringExtension.Create(const AName,

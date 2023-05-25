@@ -4160,6 +4160,8 @@ var
   arr1, arr2, arr_res: TTopazNativeArray;
   i, x: SizeInt;
   r1, r2: TTopazNativeRangeValue;
+  typ: TTopazTypeDefinition = nil;
+  ctyp: Boolean = false;
 begin
   Result := nil;
 
@@ -4230,12 +4232,30 @@ begin
     if IsArray and AObject.IsArray then begin
       arr1 := Data.FArray;
       arr2 := AObject.Data.FArray;
+
+      typ := TypeDefinition;
+      if not typ.IsCompatibile(AObject.FTypeDef) then
+        raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
+
+      ctyp := FCustomDef;
     end else if IsArray then begin
       obj := AObject;
       arr1 := Data.FArray;
+
+      typ := TypeDefinition;
+      if not Data.FArray.DataKind.IsCompatibile(obj.FTypeDef) then
+        raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
+
+      ctyp := FCustomDef;
     end else begin
       obj := self;
       arr1 := AObject.Data.FArray;
+
+      typ := AObject.TypeDefinition;
+      if not AObject.Data.FArray.DataKind.IsCompatibile(Self.FTypeDef) then
+        raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
+
+      ctyp := AObject.FCustomDef;
     end;
 
     if (Assigned(obj) and not arr1.DataKind.IsCompatibile(obj.TypeDefinition)) or (not Assigned(obj) and not arr1.DataKind.IsCompatibile(arr2.DataKind)) then
@@ -4246,14 +4266,23 @@ begin
     for i := 0 to arr1.Size-1 do
       arr_res.Add(arr1[i], true);
 
-    if Assigned(obj) then
-      arr_res.Add(obj, true)
-    else begin
-      for i := 0 to arr2.Size-1 do
-        arr_res.Add(arr2[i], true);
+    if Assigned(obj) then begin
+      if not obj.TypeDefinition.IsStrictCompatibile(arr_res.DataKind) then
+        obj := obj.OpCast(arr_res.DataKind);
+      arr_res.Add(obj, true);
+    end else begin
+      for i := 0 to arr2.Size-1 do begin
+        if not arr2[i].TypeDefinition.IsStrictCompatibile(arr_res.DataKind) then
+          obj := arr2[i].OpCast(arr_res.DataKind)
+        else
+          obj := arr2[i];
+        arr_res.Add(obj, true);
+      end;
     end;
 
     Result := TTopazObject.Create(arr_res);
+    if ctyp then typ := typ.Clone;
+    Result.SetTypeDefinition(typ, ctyp);
   end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
@@ -4343,10 +4372,12 @@ end;
 function TTopazObject.OpMul(const AObject: TTopazObject): TTopazObject;
 var
   obj: TTopazObject = nil;
-  arr1, {%H-}arr2, arr_res: TTopazNativeArray;
+  arr1, arr_res: TTopazNativeArray;
   i, x, j: SizeInt;
   r1, r2: TTopazNativeRangeValue;
   s, sx: UnicodeString;
+  typ: TTopazTypeDefinition;
+  ctyp: Boolean;
 begin
   Result := nil;
 
@@ -4428,18 +4459,19 @@ begin
 
     Result := TTopazObject.Create(s);
   end else if IsArray or AObject.IsArray then begin
-    if IsArray and AObject.IsArray then begin
-      arr1 := Data.FArray;
-      arr2 := AObject.Data.FArray;
-    end else if IsArray then begin
+    if IsArray then begin
       obj := AObject;
       arr1 := Data.FArray;
+      typ := TypeDefinition;
+      ctyp := FCustomDef;
     end else begin
       obj := self;
       arr1 := AObject.Data.FArray;
+      typ := AObject.TypeDefinition;
+      ctyp := AObject.FCustomDef;
     end;
 
-    if not Assigned(obj) or (not arr1.DataKind.IsCompatibile(obj.TypeDefinition)) then
+    if not Assigned(obj) or (not obj.TypeDefinition.IsCompatibile(TTopazTypeDefinitions.Defaults['INT64'])) then
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     arr_res.Init(arr1.DataKind);
@@ -4450,6 +4482,8 @@ begin
         arr_res.Add(arr1[i], true);
 
     Result := TTopazObject.Create(arr_res);
+    if ctyp then typ := typ.Clone;
+    Result.SetTypeDefinition(typ, ctyp);
   end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
@@ -5916,8 +5950,9 @@ begin
       FData.FRange.FType := AType;
     end;
     //dkArray: begin
-      // todo
+      // todo array cast
     //end;
+    // todo cast instance (incref?)
     //else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [ts.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, FInterpreter);
   end;
 end;
@@ -12392,6 +12427,7 @@ begin
       tab.Add(obj, true);
     end;
   end;  // todo: ogarnąć customowe typy!!!
+  // todo ogarnąć wycieki pamięci z tablicami
 
   Result := CreateObject(TTopazObject.Create(tab));
   Result.FTypeDef := TTopazTypeDefinitions.Defaults['TAUTOARRAY'];
