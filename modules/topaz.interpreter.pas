@@ -149,6 +149,10 @@ type
     class operator and(a, b: TTopazNativeRangeValue): TTopazNativeRangeValue;
     class operator or(a, b: TTopazNativeRangeValue): TTopazNativeRangeValue;
     class operator xor(a, b: TTopazNativeRangeValue): TTopazNativeRangeValue;
+    class operator :=(a: TTopazNativeRangeValue): Int64;
+    class operator :=(a: TTopazNativeRangeValue): Double;
+    class operator :=(a: TTopazNativeRangeValue): WideChar;
+    class operator :=(a: TTopazNativeRangeValue): WideString;
   public
     FSValue: WideString;
     FType: TTopazTypeDefinition;
@@ -394,7 +398,7 @@ type
     property Data: TTopazObjectData read FData write FData;
     property RefCount: SizeInt read FRefCount;
     property SetCount: SizeInt read FSetCount; // for gc assignments
-    property TypeDefinition: TTopazTypeDefinition read FTypeDef;
+    property TypeDefinition: TTopazTypeDefinition read FTypeDef write FTypeDef;
     property IsVar: Boolean read FIsVar write FIsVar;
     property VarPtr: TObject read FVarPtr write FVarPtr;
     property IsLiteral: Boolean read FIsLiteral write FIsLiteral;
@@ -1551,7 +1555,8 @@ begin
 
     'TCLASS',
 
-    'TSTRINGARRAY', 'TBYTEARRAY', 'TINTEGERARRAY', 'TDOUBLEARRAY', 'TATTRIBUTEARRAY',
+    'TSTRINGARRAY', 'TCHARARRAY', 'TWIDECHARARRAY',
+    'TBYTEARRAY', 'TINTEGERARRAY', 'TDOUBLEARRAY', 'TATTRIBUTEARRAY',
     'TBYTES', 'TAUTOARRAY'
     : exit(true);
     else exit(false);
@@ -2445,6 +2450,46 @@ begin
   //Result.FType.IncRef;
 end;
 
+class operator TTopazNativeRangeValue.:=(a: TTopazNativeRangeValue): Int64;
+begin
+  case a.Kind of
+    rvtInteger: Result := a.FIValue;
+    rvtDouble: Result := Trunc(a.FDValue);
+    rvtChar: Result := Ord(a.FCValue);
+    rvtString: Result := 0;
+  end;
+end;
+
+class operator TTopazNativeRangeValue.:=(a: TTopazNativeRangeValue): Double;
+begin
+  case a.Kind of
+    rvtInteger: Result := a.FIValue;
+    rvtDouble: Result := a.FDValue;
+    rvtChar: Result := Ord(a.FCValue);
+    rvtString: Result := 0;
+  end;
+end;
+
+class operator TTopazNativeRangeValue.:=(a: TTopazNativeRangeValue): WideChar;
+begin
+  case a.Kind of
+    rvtInteger: Result := WideChar(a.FIValue);
+    rvtDouble: Result := WideChar(Trunc(a.FDValue));
+    rvtChar: Result := a.FCValue;
+    rvtString: Result := TopazCharAt(a.FSValue, 1);
+  end;
+end;
+
+class operator TTopazNativeRangeValue.:=(a: TTopazNativeRangeValue): WideString;
+begin
+  case a.Kind of
+    rvtInteger: Result := WideChar(a.FIValue);
+    rvtDouble: Result := WideChar(Trunc(a.FDValue));
+    rvtChar: Result := a.FCValue;
+    rvtString: Result := a.FSValue;
+  end;
+end;
+
 { TTopazNativePointer }
 
 constructor TTopazNativePointer.Create(const AValue: Pointer;
@@ -2560,6 +2605,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Int64(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2585,6 +2631,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Int64(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2610,6 +2657,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Int64(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2635,6 +2683,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Int64(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2660,6 +2709,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Int64(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2685,6 +2735,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Int64(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2710,6 +2761,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Int64(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2735,6 +2787,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Int64(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2760,6 +2813,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Double(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2785,6 +2839,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Double(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2810,6 +2865,7 @@ begin
     okChar: Result := Ord(a.FChar);
     okWideChar: Result := Ord(a.FWideChar);
     okEnum: Result := a.FEnumValue;
+    okRange: Result := Double(a.FRange);
     else Result := 0;
   end;
 end;
@@ -2835,6 +2891,7 @@ begin
     okChar: Result := a.FChar <> #0;
     okWideChar: Result := a.FWideChar <> #0;
     okEnum: Result := a.FEnumValue <> 0;
+    okRange: Result := Int64(a.FRange) <> 0;
     else Result := false;
   end;
 end;
@@ -2842,7 +2899,18 @@ end;
 class operator TTopazObjectData.:=(a: TTopazObjectData): Char;
 begin
   case a.Kind of
-    // todo rzut int->char
+    okByte: Result := Char(a.FByte);
+    okShortInt: Result := Char(a.FShortInt);
+    okSmallInt: Result := Char(a.FSmallInt);
+    okWord: Result := Char(a.FWord);
+    okLongInt: Result := Char(a.FLongInt);
+    okLongWord: Result := Char(a.FLongWord);
+    okInt64: Result := Char(a.FInt64);
+    okQWord: Result := Char(a.FQWord);
+    okSingle: Result := Char(Trunc(a.FSingle));
+    okDouble: Result := Char(Trunc(a.FDouble));
+    okCurrency: Result := Char(Trunc(a.FCurrency));
+    okBoolean: Result := Char(Ord(a.FBoolean));
     okChar: Result := a.FChar;
     okWideChar: Result := a.FWideChar;
     okAnsiString: Result := TopazCharAt(a.FAnsiString{%H-}, 1);
@@ -2851,6 +2919,8 @@ begin
     okUnicodeString: Result := TopazCharAt(a.FUnicodeString, 1);
     okPChar: Result := TopazCharAt(a.FPChar, 1);
     okPWideChar: Result := TopazCharAt(a.FPWideChar, 1);
+    okEnum: Result := Char(a.FEnumValue);
+    okRange: Result := WideChar(a.FRange);
     else Result := #0;
   end;
 end;
@@ -2858,7 +2928,18 @@ end;
 class operator TTopazObjectData.:=(a: TTopazObjectData): WideChar;
 begin
   case a.Kind of
-    // todo rzut int->widechar
+    okByte: Result := WideChar(a.FByte);
+    okShortInt: Result := WideChar(a.FShortInt);
+    okSmallInt: Result := WideChar(a.FSmallInt);
+    okWord: Result := WideChar(a.FWord);
+    okLongInt: Result := WideChar(a.FLongInt);
+    okLongWord: Result := WideChar(a.FLongWord);
+    okInt64: Result := WideChar(a.FInt64);
+    okQWord: Result := WideChar(a.FQWord);
+    okSingle: Result := WideChar(Trunc(a.FSingle));
+    okDouble: Result := WideChar(Trunc(a.FDouble));
+    okCurrency: Result := WideChar(Trunc(a.FCurrency));
+    okBoolean: Result := WideChar(Ord(a.FBoolean));
     okChar: Result := a.FChar;
     okWideChar: Result := a.FWideChar;
     okAnsiString: Result := TopazCharAt(a.FAnsiString{%H-}, 1);
@@ -2867,6 +2948,8 @@ begin
     okUnicodeString: Result := TopazCharAt(a.FUnicodeString, 1);
     okPChar: Result := TopazCharAt(a.FPChar, 1);
     okPWideChar: Result := TopazCharAt(a.FPWideChar, 1);
+    okEnum: Result := WideChar(a.FEnumValue);
+    okRange: Result := WideChar(a.FRange);
     else Result := #0;
   end;
 end;
@@ -2882,6 +2965,8 @@ begin
     okUnicodeString: Result := a{%H-}.FUnicodeString;
     okPChar: Result := a.FPChar;
     okPWideChar: Result := a.FPWideChar;
+    okEnum: Result := AnsiString(a.FType.Name + '.' + a.FType.PartEnum.Get(a.FEnumValue).Name);
+    okRange: Result := WideString(a.FRange);
     else Result := '';
   end;
 end;
@@ -2897,6 +2982,8 @@ begin
     okUnicodeString: Result := a.FUnicodeString;
     okPChar: Result := a.FPChar;
     okPWideChar: Result := a.FPWideChar;
+    okEnum: Result := WideString(a.FType.Name + '.' + a.FType.PartEnum.Get(a.FEnumValue).Name);
+    okRange: Result := WideString(a.FRange);
     else Result := '';
   end;
 end;
@@ -2912,6 +2999,8 @@ begin
     okUnicodeString: Result := a{%H-}.FUnicodeString;
     okPChar: Result := a.FPChar;
     okPWideChar: Result := a.FPWideChar;
+    okEnum: Result := UTF8Encode(a.FType.Name + '.' + a.FType.PartEnum.Get(a.FEnumValue).Name);
+    okRange: Result := {%H-}WideString(a.FRange);
     else Result := '';
   end;
 end;
@@ -2927,6 +3016,8 @@ begin
     okUnicodeString: Result := a.FUnicodeString;
     okPChar: Result := a.FPChar;
     okPWideChar: Result := a.FPWideChar;
+    okEnum: Result := UnicodeString(a.FType.Name + '.' + a.FType.PartEnum.Get(a.FEnumValue).Name);
+    okRange: Result := WideString(a.FRange);
     else Result := '';
   end;
 end;
@@ -2962,6 +3053,11 @@ begin
     end;
     okPChar: Result := strnew(a.FPChar);
     okPWideChar: Result := strnew(PChar(AnsiString(WideString(a.FPWideChar))));
+    okEnum: begin
+      res := PChar(String(a.FType.Name + '.' + a.FType.PartEnum.Get(a.FEnumValue).Name));
+      Result := strnew(res);
+    end;
+    okRange: Result := strnew(PChar(String(WideString(a.FRange))));
     else Result := strnew(res);
   end;
 end;
@@ -2998,6 +3094,11 @@ begin
     end;
     okPChar: Result := strnew(PWideChar(WideString(AnsiString(a.FPChar))));
     okPWideChar: Result := strnew(a.FPWideChar);
+    okEnum: begin
+      res := PWideChar(WideString(a.FType.Name + '.' + a.FType.PartEnum.Get(a.FEnumValue).Name));
+      Result := strnew(res);
+    end;
+    okRange: Result := strnew(PWideChar(WideString(a.FRange)));
     else Result := strnew(res);
   end;
 end;
@@ -5817,7 +5918,7 @@ begin
     //dkArray: begin
       // todo
     //end;
-    else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [ts.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, FInterpreter);
+    //else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [ts.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, FInterpreter);
   end;
 end;
 
@@ -6837,6 +6938,8 @@ begin
 
   // arrays
   Self['TSTRINGARRAY'] := TTopazTypeDefinition.CreateArray('TSTRINGARRAY', Self['STRING']);
+  Self['TCHARARRAY'] := TTopazTypeDefinition.CreateArray('TCHARARRAY', Self['CHAR']);
+  Self['TWIDECHARARRAY'] := TTopazTypeDefinition.CreateArray('TWIDECHARARRAY', Self['WIDECHAR']);
   Self['TBYTEARRAY'] := TTopazTypeDefinition.CreateArray('TBYTEARRAY', Self['BYTE']);
   Self['TINTEGERARRAY'] := TTopazTypeDefinition.CreateArray('TINTEGERARRAY', Self['INTEGER']);
   Self['TDOUBLEARRAY'] := TTopazTypeDefinition.CreateArray('TDOUBLEARRAY', Self['DOUBLE']);

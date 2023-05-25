@@ -456,17 +456,26 @@ type
 
   { TTopazStringExtension }
 
-  generic TTopazStringExtension<T> = class(specialize TTopazTypeExtensionBase<T>)
+  generic TTopazStringExtension<T, C> = class(specialize TTopazTypeExtensionBase<T>)
   private
+    FCharType, FArrayType: TTopazTypeDefinition;
 
+    function FuncLength(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncToCharArray(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
   public
     constructor Create(const AName, ATypeName: TTopazSourceString); override;
   end;
 
-  TTopazExtensionForAnsiString = specialize TTopazStringExtension<AnsiString>;
-  TTopazExtensionForWideString = specialize TTopazStringExtension<WideString>;
-  TTopazExtensionForRawByteString = specialize TTopazStringExtension<RawByteString>;
-  TTopazExtensionForUnicodeString = specialize TTopazStringExtension<UnicodeString>;
+  TTopazExtensionForAnsiString = specialize TTopazStringExtension<AnsiString, Char>;
+  TTopazExtensionForWideString = specialize TTopazStringExtension<WideString, WideChar>;
+  TTopazExtensionForRawByteString = specialize TTopazStringExtension<RawByteString, Char>;
+  TTopazExtensionForUnicodeString = specialize TTopazStringExtension<UnicodeString, WideChar>;
 
   { TTopazBooleanExtension }
 
@@ -1649,7 +1658,7 @@ function TTopazCStringExtension.FuncLength(var AInterpreter: TTopazInterpreter;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
-  Result := AInterpreter.CreateObject(TTopazObject.Create(Int64(StrLen(AFunction.Owner.AsCString))));
+  Result := AInterpreter.CreateObject(TTopazObject.Create(Int64(StrLen(AFunction.Owner.AsCString()))));
 end;
 
 constructor TTopazCStringExtension.Create(const AName,
@@ -1662,12 +1671,55 @@ end;
 
 { TTopazStringExtension }
 
+function TTopazStringExtension.FuncLength(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(Int64(Length(AFunction.Owner.AsString()))));
+end;
+
+function TTopazStringExtension.FuncToCharArray(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  arr: TTopazNativeArray;
+  str: T;
+  iswide: Boolean;
+  i: SizeInt;
+  obj: TTopazObject;
+begin
+  str := AFunction{%H-}.Owner.AsString();
+  arr.Init(FCharType);
+
+  for i := Low(str) to High(str) do begin
+    obj := TTopazObject.Create(C(str[i]));
+    arr.Add(obj, true);
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
+  end;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(arr));
+  Result.TypeDefinition := FArrayType; // todo ogarnąć wycieki pamięci z tablicami
+end;
+
 constructor TTopazStringExtension.Create(const AName,
   ATypeName: TTopazSourceString);
 begin
   inherited Create(AName, ATypeName);
 
+  if TypeInfo(C) = TypeInfo(WideChar) then begin
+    FCharType := TTopazTypeDefinitions.Defaults['WIDECHAR'];
+    FArrayType := TTopazTypeDefinitions.Defaults['TWIDECHARARRAY'];
+  end else begin
+    FCharType := TTopazTypeDefinitions.Defaults['CHAR'];
+    FArrayType := TTopazTypeDefinitions.Defaults['TCHARARRAY'];
+  end;
 
+  AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
+  AddFunction(TTopazSimpleNativeFunction.Create('TOCHARARRAY', @FuncToCharArray, [])).SetReturnType(FArrayType);
 end;
 
 { TTopazBooleanExtension }
