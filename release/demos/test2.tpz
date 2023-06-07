@@ -8,3 +8,5 @@ end;
 
 //foreach(nil, 5, 7**9, 'dsfd');
 foreach(function(x: integer): integer => x**x, 3, 9);
+
+[900, 45 * 6, 276, 56 + 7].Map(function(n, i: integer): string => '(' + i.ToString() + ') ' + n.ToString(16));

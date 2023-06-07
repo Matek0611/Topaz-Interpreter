@@ -486,6 +486,18 @@ type
     constructor Create(const AName, ATypeName: TTopazSourceString); override;
   end;
 
+  { TTopazArrayExtension }
+
+  TTopazArrayExtension = class(specialize TTopazTypeExtensionBase<Pointer>)
+  private
+    function FuncMap(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString); override;
+  end;
+
 implementation
 
 uses Math, DateUtils;
@@ -1729,6 +1741,41 @@ begin
   inherited Create(AName, ATypeName);
 
 
+end;
+
+{ TTopazArrayExtension }
+
+function TTopazArrayExtension.FuncMap(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  arr, data: TTopazNativeArray;
+  i: SizeInt;
+  obj, id: TTopazObject;
+begin
+  data := AFunction{%H-}.Owner.Data.FArray;
+  arr.Init(TTopazTypeDefinitions.Defaults['AUTO']);
+
+  for i := Low(data.Data) to High(data.Data) do begin
+    id := AInterpreter.CreateObject(TTopazObject.Create(i));
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
+    obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
+    arr.Add(obj, true);
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
+  end;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(arr));
+  Result.TypeDefinition := TTopazTypeDefinitions.Defaults['TAUTOARRAY'];
+end;
+
+constructor TTopazArrayExtension.Create(const AName,
+  ATypeName: TTopazSourceString);
+begin
+  inherited Create(AName, ATypeName);
+
+  AddFunction(TTopazSimpleNativeFunction.Create('MAP', @FuncMap, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
 end;
 
 end.

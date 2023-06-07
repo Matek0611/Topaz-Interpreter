@@ -1110,7 +1110,7 @@ type
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazCallables;
     function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazProperty;
     function FindElement(const AName: TTopazSourceString; const ADepth: SizeInt): TTopazObjectElement;
-    function FindExtensions(ATypeName, AElementName: TTopazSourceString; const ADepth: SizeInt): TTopazTypeExtensionArray;
+    function FindExtensions(ATypeName, AElementName: TTopazSourceString; const ATypeKind: TTopazTypeDefinitionKind; const ADepth: SizeInt): TTopazTypeExtensionArray;
 
     property Elements: TTopazObjectElements read FElements;
     property Collector: TTopazContextGarbageCollector read FCollector;
@@ -1435,7 +1435,7 @@ type
     function FindType(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazTypeDefinition;
     function FindFunction(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazCallables;
     function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazProperty;
-    function FindExtensions(const ATypeName, AElementName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazTypeExtensionArray;
+    function FindExtensions(const ATypeName, AElementName: TTopazSourceString; const ATypeKind: TTopazTypeDefinitionKind; const ADepth: SizeInt; const AThread: TThread = nil): TTopazTypeExtensionArray;
 
     procedure RemoveElement(const AName: TTopazSourceString; const AThread: TThread = nil;
       const ACustomContext: TTopazContext = nil);
@@ -4224,10 +4224,11 @@ begin
     end else Result := TTopazObject.Create(r1 + r2);
   end else if IsCharOrString and AObject.IsCharOrString then begin
     Result := TTopazObject.Create(AsString + AObject.AsString);
-    if FCustomDef and Assigned(FTypeDef) then
-      Result.SetTypeDefinition(FTypeDef.Clone, true)
-    else
-      Result.SetTypeDefinition(FTypeDef, false);
+
+    //if FCustomDef and Assigned(FTypeDef) then
+    //  Result.SetTypeDefinition(FTypeDef.Clone, true)
+    //else
+    //  Result.SetTypeDefinition(FTypeDef, false);
   end else if IsArray or AObject.IsArray then begin
     if IsArray and AObject.IsArray then begin
       arr1 := Data.FArray;
@@ -8889,12 +8890,13 @@ begin
 end;
 
 function TTopazContext.FindExtensions(ATypeName,
-  AElementName: TTopazSourceString; const ADepth: SizeInt
-  ): TTopazTypeExtensionArray;
+  AElementName: TTopazSourceString; const ATypeKind: TTopazTypeDefinitionKind;
+  const ADepth: SizeInt): TTopazTypeExtensionArray;
 var
   ctx: TTopazContext;
   it: TTopazObjectElements.TTopazHashMapIterator;
   tab: TTopazTypeExtensionArray absolute Result;
+  el: TTopazObjectElement;
 begin
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
@@ -8914,7 +8916,13 @@ begin
   end;
 
   if Assigned(FParent) then
-    tab.Modify(0, FParent.FindExtensions(ATypeName, AElementName, -1).Data);
+    tab.Modify(0, FParent.FindExtensions(ATypeName, AElementName, ATypeKind, -1).Data);
+
+  case ATypeKind of
+    dkArray:
+      if FElements.FindOnly('!ARRAYEXTENSION', el) then
+        tab.Add(el.AsExtension);
+  end;
 end;
 
 { TTopazParser }
@@ -11005,6 +11013,8 @@ begin
   AddNativeConstant('SYSTEM', TTopazVariable.Create('SYSTEM', CreateObject(TTopazObject.Create(TTopazClassInstance.Create(def.PartClass, self)), def, true), true));
 
   // Extensions
+  AddNativeExtensionType('!ARRAYEXTENSION', TTopazArrayExtension.Create('!ARRAYEXTENSION', 'ARRAY'));
+
   AddNativeExtensionType('!BOOLEANEXTENSION', TTopazBooleanExtension.Create('!BOOLEANEXTENSION', 'BOOLEAN'));
 
   AddNativeExtensionType('!BYTEEXTENSION', TTopazExtensionForByte.Create('!BYTEEXTENSION', 'BYTE'));
@@ -11896,7 +11906,7 @@ begin
     end;
 
     if not Assigned(Result) and Assigned(obj.TypeDefinition) then begin
-      ext := ctx.FindExtensions(obj.TypeDefinition.Name, n, expr.Depth);
+      ext := ctx.FindExtensions(obj.TypeDefinition.Name, n, obj.TypeDefinition.Kind, expr.Depth);
 
       if not ext.Empty then
         Result := CreateObject(TTopazObject.CreateHolder(TTopazTypeExtensionsHolder.Create(ext, obj, n), true));
@@ -12077,7 +12087,7 @@ begin
     end;
 
     if not Assigned(Result) then begin
-      ext := AsyncContext(AThread).FindExtensions(el.TypeDefinition.Name, n, r.Depth);
+      ext := AsyncContext(AThread).FindExtensions(el.TypeDefinition.Name, n, el.TypeDefinition.Kind, r.Depth);
 
       if not ext.Empty then
         Result := CreateObject(TTopazObject.CreateHolder(TTopazTypeExtensionsHolder.Create(ext, el, n), true))
@@ -12890,10 +12900,10 @@ begin
 end;
 
 function TTopazInterpreter.FindExtensions(const ATypeName,
-  AElementName: TTopazSourceString; const ADepth: SizeInt;
-  const AThread: TThread): TTopazTypeExtensionArray;
+  AElementName: TTopazSourceString; const ATypeKind: TTopazTypeDefinitionKind;
+  const ADepth: SizeInt; const AThread: TThread): TTopazTypeExtensionArray;
 begin
-  Result := AsyncContext(AThread).FindExtensions(ATypeName, AElementName, ADepth);
+  Result := AsyncContext(AThread).FindExtensions(ATypeName, AElementName, ATypeKind, ADepth);
 end;
 
 procedure TTopazInterpreter.RemoveElement(const AName: TTopazSourceString;
