@@ -42,6 +42,7 @@ type
   TTopazObject = class;
   TTopazTypeDefinition = class;
   TTopazInterpreter = class;
+  TTopazContextGarbageCollector = class;
 
   { ETopazResolverError }
 
@@ -92,8 +93,9 @@ type
       const AAddRef: Boolean = false);
     procedure Remove(AID: SizeInt);
     procedure Delete(AFrom, ATo: SizeInt);
-    function Size: SizeInt; inline;
-    procedure Resize(const ASize: SizeInt; const AInterpreter: TTopazInterpreter = nil); // SetLength
+    function Size: SizeInt;
+    procedure Resize(const ASize: SizeInt; const AInterpreter: TTopazInterpreter = nil;
+      const ACollector: TTopazContextGarbageCollector = nil); // SetLength
     procedure AddRefs;
     procedure DecRefs;
     function GetPtr: Pointer;
@@ -402,6 +404,7 @@ type
     property IsVar: Boolean read FIsVar write FIsVar;
     property VarPtr: TObject read FVarPtr write FVarPtr;
     property IsLiteral: Boolean read FIsLiteral write FIsLiteral;
+    property HasCustomType: Boolean read FCustomDef;
   end;
 
   TTopazObjects = specialize TTopazObjectList<TTopazObject>;
@@ -1767,10 +1770,7 @@ end;
 
 procedure TTopazNativeArray.Delete(AFrom, ATo: SizeInt);
 var
-  i: SizeInt;
-  {$IFNDEF FPC_NEW_ARRAYS}
-  x: SizeInt;
-  {$ENDIF}
+  i, x: SizeInt;
 begin
   if (AFrom < 0) or (AFrom >= Size) or (ATo < AFrom) then exit;
   if ATo >= Size then ATo := Size-1;
@@ -1784,15 +1784,11 @@ begin
     Data[i].DecRef;
   end;
 
-  {$IFDEF FPC_NEW_ARRAYS}
-  System.Delete(Data, AFrom, ATo-AFrom+1);
-  {$ELSE}
   x := ATo - AFrom + 1;
   while x > 0 do begin
     Remove(AFrom);
     Dec(x);
   end;
-  {$ENDIF}
 end;
 
 function TTopazNativeArray.Size: SizeInt;
@@ -1801,9 +1797,10 @@ begin
 end;
 
 procedure TTopazNativeArray.Resize(const ASize: SizeInt;
-  const AInterpreter: TTopazInterpreter);
+  const AInterpreter: TTopazInterpreter;
+  const ACollector: TTopazContextGarbageCollector);
 var
-  i: SizeInt;
+  i, oldsize: SizeInt;
 begin
   if ASize < 0 then exit;
 
@@ -1812,18 +1809,25 @@ begin
       Data[i].DecSetRef;
       Data[i].DecRef;
     end;
+
+    SetLength(Data, ASize);
   end else begin
-    for i := ASize to Size-1 do begin
+    oldsize := Size;
+    SetLength(Data, ASize);
+
+    for i := ASize-1 downto oldsize do begin
       if Assigned(AInterpreter) then
         Data[i] := AInterpreter.CreateObject(TTopazObject.CreateDefault(DataKind, AInterpreter))
       else
         Data[i] := TTopazObject.NilObject;
+
+      if Assigned(ACollector) then
+        ACollector.CollectObject(Data[i]);
+
       Data[i].IncRef;
       Data[i].IncSetRef;
     end;
   end;
-
-  SetLength(Data, ASize);
 end;
 
 procedure TTopazNativeArray.AddRefs;
@@ -7337,7 +7341,7 @@ end;
 
 destructor TTopazVariable.Destroy;
 begin
-  if Assigned(FValue) then begin
+  if Assigned(FValue) and (FValue.RefCount > 0) then begin
     FValue.DecSetRef;
     FValue.DecRef;
   end;
@@ -8578,7 +8582,7 @@ end;
 
 procedure TTopazContextGarbageCollector.FreeObject(var AValue: TTopazObject);
 begin
-  if not Assigned(AValue) or AValue.IsLiteral then exit;
+  if not Assigned(AValue) or AValue.IsLiteral or (AValue.RefCount < 1) then exit;
 
   if AValue.IsConnected then begin
     InterLockedExchange64(AValue.FRefCount, AValue.FSetCount);
@@ -9634,6 +9638,9 @@ begin
         cs.DefaultCase := TTopazCaseStatementPart.Create(nil, stmt);
       end else begin
         expr := ElmtExpressions(false, []);
+
+        //for expr
+
         Expect(stkColon);
         if Match([stkSemicolon]) then stmt := nil
         else stmt := StmtDeclaration();
@@ -9643,6 +9650,7 @@ begin
       stmt := nil;
     end;
 
+    Expect(stkSemicolon);
     Result.EndPos := FPrevious.EndPos;
   except
     if Assigned(Result) then
@@ -9828,16 +9836,26 @@ function TTopazParser.ElmtExpressions(const AWithAsgn: Boolean;
 var
   p: array of TTopazExpression;
   spos: TTopazSourcePosition;
+  i: SizeInt;
 begin
   Result := nil;
   SetLength(p, 0);
   spos := FCurrent.StartPos;
 
-  if not Match(ATokensStop, false) then
-  repeat
-    SetLength(p, Length(p)+1);
-    p[High(p)] := ElmtExpression(AWithAsgn);
-  until not Match([stkComma]);
+  try
+    if not Match(ATokensStop, false) then
+    repeat
+      SetLength(p, Length(p)+1);
+      p[High(p)] := nil;
+      p[High(p)] := ElmtExpression(AWithAsgn);
+    until not Match([stkComma]);
+  except
+    for i := Low(p) to High(p) do
+      if Assigned(p[i]) then
+        p[i].Free;
+
+    raise;
+  end;
 
   Result := TTopazPackExpression.Create;
   TTopazPackExpression(Result).Elements.SetArray(p);
@@ -10037,6 +10055,8 @@ begin
   end else if Match([stkSquareLeft]) then begin
     a := FPrevious;
     Result := ElmtExpressions(false, [stkSquareRight]);
+    if not Check(stkSquareRight) then
+      FreeAndNil(Result);
     Expect(stkSquareRight);
     Result := TTopazListExpression.Create(a, FPrevious, Result);
   end else if Match([stkFunction, stkProcedure, stkGeneric]) then begin
@@ -11014,6 +11034,7 @@ begin
 
   // Extensions
   AddNativeExtensionType('!ARRAYEXTENSION', TTopazArrayExtension.Create('!ARRAYEXTENSION', 'ARRAY'));
+  AddNativeExtensionType('!ANONYMOUSEXTENSION',TTopazAnonymousExtension.Create('!ANONYMOUSEXTENSION', 'ANONYMOUS'));
 
   AddNativeExtensionType('!BOOLEANEXTENSION', TTopazBooleanExtension.Create('!BOOLEANEXTENSION', 'BOOLEAN'));
 
@@ -11828,12 +11849,13 @@ var
   conds: TTopazPackExpression;
 begin
   pctx := AsyncContext(AThread);
-   exit;
-  SetActiveAsyncContext(TTopazContext.Create(pctx), AThread, false);
+
+  //SetActiveAsyncContext(TTopazContext.Create(pctx), AThread, false);
   try
-    ctx := TTopazContext.Create(pctx);
+    ctx := AsyncContext(AThread);
 
     v := Execute(cas.Value, AThread);
+    v.IncRef;
     ctx.Collector.CollectObject(v);
 
     for i := 0 to cas.Cases.Count-1 do begin
@@ -11841,12 +11863,15 @@ begin
 
       for j := 0 to conds.Elements.Count-1 do begin
         cond := Execute(conds.Elements[j], AThread);
+        cond.IncRef;
         ctx.Collector.CollectObject(cond);
 
         if cond.IsArray or (cond.IsType and (cond.TypeDefinition.WithoutAlias.Kind = dkRange)) then
           cres := v.OpIn(cond)
         else
           cres := v.OpEqual(cond);
+
+        ctx.Collector.UncollectObject(cres);
 
         finished := cres.AsBoolean;
         FreeAndNil(cres);
@@ -11860,10 +11885,12 @@ begin
       if finished then break;
     end;
 
+    v.DecRef;
+
     if not finished and Assigned(cas.DefaultCase) and Assigned(cas.DefaultCase.Statement) then
       Execute(cas.DefaultCase.Statement, AThread);
   finally
-    SetActiveAsyncContext(pctx, AThread, true);
+    //SetActiveAsyncContext(pctx, AThread, true);
   end;
 end;
 
@@ -12717,7 +12744,7 @@ begin
   end;
 
   try
-    d := AObject.AsString;
+    d := AObject.AsString();
     if Length(d) = 0 then exit;
 
     FCS.Enter;

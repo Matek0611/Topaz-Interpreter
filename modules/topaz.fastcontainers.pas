@@ -1189,8 +1189,10 @@ begin
   if not Assigned(ANode) then exit;
 
   Dec(FSize);
+
   if AFree and Assigned(FFreeProc) then
     FFreeProc(ANode^.Value);
+
   Dispose(ANode);
   ANode := nil;
 end;

@@ -490,7 +490,103 @@ type
 
   TTopazArrayExtension = class(specialize TTopazTypeExtensionBase<Pointer>)
   private
+    function FuncAdd(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncAt(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncConcatenate(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncDelete(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncDuplicate(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncEvery(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncFill(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncFilter(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncForeach(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncInsert(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncJoin(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncLength(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncMap(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncReduce(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncRemove(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncResize(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncReverse(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncReversed(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncSome(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString); override;
+  end;
+
+  { TTopazAnonymousExtension }
+
+  TTopazAnonymousExtension = class(specialize TTopazTypeExtensionBase<Pointer>)
+  private
+    function FuncFlags(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncParamsCount(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncRequiredParamsCount(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncReturns(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
@@ -1745,6 +1841,318 @@ end;
 
 { TTopazArrayExtension }
 
+function TTopazArrayExtension.FuncAdd(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  i: SizeInt;
+  obj: TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+
+  for i := Low(AParams) to High(AParams) do begin
+    obj := AParams[i].OpCast(AFunction{%H-}.Owner.Data.FArray.DataKind);
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
+    AFunction{%H-}.Owner.Data.FArray.Add(obj, true);
+  end;
+end;
+
+function TTopazArrayExtension.FuncAt(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  id: SizeInt;
+begin
+  id := AParams[0].AsSignedInteger;
+
+  if ((id >= 0) and (id >= AFunction{%H-}.Owner.Data.FArray.Size)) or
+    ((id < 0) and (-id > AFunction{%H-}.Owner.Data.FArray.Size)) then
+      exit(AInterpreter.CreateObject(TTopazObject.Create));
+
+  if id >= 0 then
+    Result := AInterpreter.CreateObject(AFunction{%H-}.Owner.Data.FArray[id])
+  else
+    Result := AInterpreter.CreateObject(AFunction{%H-}.Owner.Data.FArray[AFunction{%H-}.Owner.Data.FArray.Size+id]);
+end;
+
+function TTopazArrayExtension.FuncConcatenate(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  arr, data: TTopazNativeArray;
+  i, j: SizeInt;
+  obj: TTopazObject;
+begin
+  arr.Init(TTopazTypeDefinitions.Defaults['AUTO']);
+
+  data := AFunction{%H-}.Owner.Data.FArray;
+  for i := Low(data.Data) to High(data.Data) do
+    arr.Add(data.Data[i], true);
+
+  for i := Low(AParams) to High(AParams) do begin
+    if AParams[i].IsArray then begin
+      data := AParams[i].Data.FArray;
+      for j := Low(data.Data) to High(data.Data) do
+        arr.Add(data.Data[j], true);
+    end else begin
+      obj := AParams[i].Clone;
+      arr.Add(obj, true);
+      AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
+    end;
+  end;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(arr));
+  Result.TypeDefinition := TTopazTypeDefinitions.Defaults['TAUTOARRAY'];
+end;
+
+function TTopazArrayExtension.FuncDelete(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  ids, ide: SizeInt;
+  data: TTopazNativeArray;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+
+  data := AFunction{%H-}.Owner.Data.FArray;
+
+  ids := AParams[0].AsSignedInteger;
+
+  if (ids >= data.Size) or (ids < -data.Size) then exit;
+  if ids < 0 then ids := data.Size + ids;
+
+  if Length(AParams) > 1 then begin
+    ide := AParams[1].AsSignedInteger;
+
+    if (ide >= data.Size) or (ide < -data.Size) then exit;
+    if ide < 0 then ide := data.Size + ide;
+  end else ide := data.Size-1;
+
+  if (ids > ide) then exit;
+
+  AFunction{%H-}.Owner.Data.FArray.Delete(ids, ide);
+end;
+
+function TTopazArrayExtension.FuncDuplicate(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  arr, data: TTopazNativeArray;
+  i: SizeInt;
+  typ: TTopazTypeDefinition;
+begin
+  data := AFunction{%H-}.Owner.Data.FArray;
+  arr.Init(data.DataKind);
+
+  for i := Low(data.Data) to High(data.Data) do
+    arr.Add(data.Data[i], true);
+
+  typ := AFunction{%H-}.Owner.TypeDefinition;
+
+  if AFunction{%H-}.Owner.HasCustomType then
+    typ := typ.Clone;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(arr), typ, AFunction{%H-}.Owner.HasCustomType);
+end;
+
+function TTopazArrayExtension.FuncEvery(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  res: Boolean = true;
+  i: SizeInt;
+  data: TTopazNativeArray;
+  obj, id: TTopazObject;
+begin
+  if AParams[0].Data.FCallable.IsProcedure then
+    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_PROC, TOPAZ_RUNTIME_ILLEGAL_PROC, AInterpreter);
+
+  data := AFunction{%H-}.Owner.Data.FArray;
+
+  for i := Low(data.Data) to High(data.Data) do begin
+    if AParams[0].Data.FCallable.ParamsCount > 1 then begin
+      id := AInterpreter.CreateObject(TTopazObject.Create(i));
+      AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
+    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
+
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
+
+    res := res and obj.AsBoolean();
+    if not res then break;
+  end;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+function TTopazArrayExtension.FuncFill(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  data: TTopazNativeArray;
+  ids, ide, i: SizeInt;
+  obj: TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+
+  data := AFunction{%H-}.Owner.Data.FArray;
+
+  if Length(AParams) > 1 then begin
+    ids := AParams[1].AsSignedInteger;
+
+    if (ids >= data.Size) or (ids < -data.Size) then exit;
+    if ids < 0 then ids := data.Size + ids;
+  end else ids := 0;
+
+  if Length(AParams) > 2 then begin
+    ide := AParams[2].AsSignedInteger;
+
+    if (ide >= data.Size) or (ide < -data.Size) then exit;
+    if ide < 0 then ide := data.Size + ide;
+  end else ide := data.Size-1;
+
+  if (ids > ide) then exit;
+
+  obj := AParams[0].OpCast(data.DataKind);
+  try
+    for i := ids to ide do begin
+      data[i].DecSetRef;
+      data[i].DecRef;
+      data[i] := obj;
+      obj.IncRef;
+      obj.IncSetRef;
+    end;
+  finally
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
+  end;
+end;
+
+function TTopazArrayExtension.FuncFilter(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  i: SizeInt;
+  data, arr: TTopazNativeArray;
+  obj, id: TTopazObject;
+begin
+  if AParams[0].Data.FCallable.IsProcedure then
+    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_PROC, TOPAZ_RUNTIME_ILLEGAL_PROC, AInterpreter);
+
+  data := AFunction{%H-}.Owner.Data.FArray;
+  arr.Init(TTopazTypeDefinitions.Defaults['AUTO']);
+
+  for i := Low(data.Data) to High(data.Data) do begin
+    if AParams[0].Data.FCallable.ParamsCount > 1 then begin
+      id := AInterpreter.CreateObject(TTopazObject.Create(i));
+      AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
+    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
+
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
+
+    if obj.AsBoolean then
+      arr.Add(data.Data[i], true);
+  end;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(arr), TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
+end;
+
+function TTopazArrayExtension.FuncForeach(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  i: SizeInt;
+  data: TTopazNativeArray;
+  obj, id: TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+  data := AFunction{%H-}.Owner.Data.FArray;
+
+  for i := Low(data.Data) to High(data.Data) do begin
+    if AParams[0].Data.FCallable.ParamsCount > 1 then begin
+      id := AInterpreter.CreateObject(TTopazObject.Create(i));
+      AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
+    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
+
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
+  end;
+end;
+
+function TTopazArrayExtension.FuncInsert(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  id: SizeInt;
+  obj: TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+
+  id := AParams[1].AsSignedInteger;
+  if id < 0 then id += AFunction{%H-}.Owner.Data.FArray.Size;
+
+  obj := AParams[0].OpCast(AFunction{%H-}.Owner.Data.FArray.DataKind);
+  AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
+  AFunction{%H-}.Owner.Data.FArray.Insert(id, obj, true);
+end;
+
+function TTopazArrayExtension.FuncJoin(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  res: UnicodeString = '';
+  sep: UnicodeString;
+  i: SizeInt;
+  data: TTopazNativeArray;
+begin
+  if Length(AParams) > 0 then
+    sep := AParams[0].AsString()
+  else
+    sep := '';
+
+  data := AFunction{%H-}.Owner.Data.FArray;
+
+  for i := Low(data.Data) to High(data.Data) do begin
+    res += data[i].AsString();
+
+    if i < High(data.Data) then
+      res += sep;
+  end;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+function TTopazArrayExtension.FuncLength(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction{%H-}.Owner.Data.FArray.Size));
+end;
+
 function TTopazArrayExtension.FuncMap(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
   const ARefs: array of Boolean;
@@ -1755,13 +2163,19 @@ var
   i: SizeInt;
   obj, id: TTopazObject;
 begin
+  if AParams[0].Data.FCallable.IsProcedure then
+    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_PROC, TOPAZ_RUNTIME_ILLEGAL_PROC, AInterpreter);
+
   data := AFunction{%H-}.Owner.Data.FArray;
   arr.Init(TTopazTypeDefinitions.Defaults['AUTO']);
 
   for i := Low(data.Data) to High(data.Data) do begin
-    id := AInterpreter.CreateObject(TTopazObject.Create(i));
-    AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
-    obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
+    if AParams[0].Data.FCallable.ParamsCount > 1 then begin
+      id := AInterpreter.CreateObject(TTopazObject.Create(i));
+      AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
+    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
+
     arr.Add(obj, true);
     AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
   end;
@@ -1770,12 +2184,267 @@ begin
   Result.TypeDefinition := TTopazTypeDefinitions.Defaults['TAUTOARRAY'];
 end;
 
+function TTopazArrayExtension.FuncReduce(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  acc: TTopazObject;
+  i: SizeInt;
+  data: TTopazNativeArray;
+  rev: Boolean;
+
+  procedure Reduce; inline;
+  var
+    id: TTopazObject;
+  begin
+    if AParams[0].Data.FCallable.ParamsCount > 2 then begin
+      id := AInterpreter.CreateObject(TTopazObject.Create(i));
+      AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
+      acc := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [acc, data[i], id], [false, data[i].IsVar, false], []);
+    end else acc := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [acc, data[i]], [false, data[i].IsVar], []);
+
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(acc);
+  end;
+
+begin
+  if AParams[0].Data.FCallable.IsProcedure then
+    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_PROC, TOPAZ_RUNTIME_ILLEGAL_PROC, AInterpreter);
+
+  data := AFunction{%H-}.Owner.Data.FArray;
+  rev := (Length(AParams) > 2) and (AParams[2].AsBoolean);
+
+  if Length(AParams) > 1 then
+    acc := AParams[1].Clone
+  else if data.Size > 0 then
+    acc := TTopazObject.CreateDefault(data[ifthen(rev, data.Size-1, 0)].TypeDefinition, AInterpreter)
+  else
+    acc := TTopazObject.CreateDefault(data.DataKind, AInterpreter);
+
+  acc.IncRef;
+
+  AInterpreter.AsyncContext(AThread).Collector.CollectObject(acc);
+
+  if rev then
+    for i := data.Size-1 downto 0 do Reduce
+  else
+    for i := 0 to data.Size-1 do Reduce;
+
+  Result := acc;
+end;
+
+function TTopazArrayExtension.FuncRemove(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  id: SizeInt;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+
+  id := AParams[0].AsSignedInteger;
+  if id < 0 then id += AFunction{%H-}.Owner.Data.FArray.Size;
+
+  if (id < 0) or (id >= AFunction{%H-}.Owner.Data.FArray.Size) then exit;
+
+  AFunction{%H-}.Owner.Data.FArray.Remove(id);
+end;
+
+function TTopazArrayExtension.FuncResize(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  nsize: SizeInt;
+begin
+  nsize := AParams[0].AsSignedInteger;
+  if (nsize >= 0) and (nsize < MaxListSize) then
+    AFunction{%H-}.Owner.Data.FArray.Resize(nsize, AInterpreter, AInterpreter.AsyncContext(AThread).Collector);
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+end;
+
+function TTopazArrayExtension.FuncReverse(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  i: SizeInt;
+  data: TTopazNativeArray;
+  obj: TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+  data := AFunction{%H-}.Owner.Data.FArray;
+
+  for i := 0 to data.Size div 2 - 1 do begin
+    obj := data[data.Size-1-i];
+    data[data.Size-1-i] := data[i];
+    data[i] := obj;
+  end;
+end;
+
+function TTopazArrayExtension.FuncReversed(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  arr, data: TTopazNativeArray;
+  i: SizeInt;
+  typ: TTopazTypeDefinition;
+begin
+  data := AFunction{%H-}.Owner.Data.FArray;
+  arr.Init(data.DataKind);
+
+  for i := High(data.Data) downto Low(data.Data) do
+    arr.Add(data.Data[i], true);
+
+  typ := AFunction{%H-}.Owner.TypeDefinition;
+
+  if AFunction{%H-}.Owner.HasCustomType then
+    typ := typ.Clone;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(arr), typ, AFunction{%H-}.Owner.HasCustomType);
+end;
+
+function TTopazArrayExtension.FuncSome(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  res: Boolean = false;
+  i: SizeInt;
+  data: TTopazNativeArray;
+  obj, id: TTopazObject;
+begin
+  if AParams[0].Data.FCallable.IsProcedure then
+    raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ILLEGAL_PROC, TOPAZ_RUNTIME_ILLEGAL_PROC, AInterpreter);
+
+  data := AFunction{%H-}.Owner.Data.FArray;
+
+  for i := Low(data.Data) to High(data.Data) do begin
+    if AParams[0].Data.FCallable.ParamsCount > 1 then begin
+      id := AInterpreter.CreateObject(TTopazObject.Create(i));
+      AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
+    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
+
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
+
+    res := res or obj.AsBoolean();
+    if res then break;
+  end;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
 constructor TTopazArrayExtension.Create(const AName,
   ATypeName: TTopazSourceString);
 begin
   inherited Create(AName, ATypeName);
 
+  AddFunction(TTopazSimpleNativeFunction.Create('ADD', @FuncAdd, [fdVarArgs, fdProcedure]));
+  AddFunction(TTopazSimpleNativeFunction.Create('AT', @FuncAt, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['INT64']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('CONCATENATE', @FuncConcatenate, [fdVarArgs])).SetReturnType(TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('DELETE', @FuncDelete, [fdProcedure])).SetFunctionBase(2, 1, [TTopazTypeDefinitions.Defaults['INT64'], TTopazTypeDefinitions.Defaults['INT64']], [false, false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('DUPLICATE', @FuncDuplicate, [])).SetReturnType(TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
+  AddFunction(TTopazSimpleNativeFunction.Create('EVERY', @FuncEvery, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['BOOLEAN']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FILL', @FuncFill, [fdProcedure])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['INT64'], TTopazTypeDefinitions.Defaults['INT64']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FILTER', @FuncFilter, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FOREACH', @FuncForeach, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('INSERT', @FuncInsert, [fdProcedure])).SetFunctionBase(2, 2, [TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['INT64']], [false, false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('JOIN', @FuncJoin, [])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['UNICODESTRING']], [false], TTopazTypeDefinitions.Defaults['UNICODESTRING']);
+  AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
   AddFunction(TTopazSimpleNativeFunction.Create('MAP', @FuncMap, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
+  AddFunction(TTopazSimpleNativeFunction.Create('REDUCE', @FuncReduce, [])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS'], TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['BOOLEAN']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('REMOVE', @FuncRemove, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['INT64']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('RESIZE', @FuncResize, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['INT64']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('REVERSE', @FuncReverse, [fdProcedure]));
+  AddFunction(TTopazSimpleNativeFunction.Create('REVERSED', @FuncReversed, [])).SetReturnType(TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
+  AddFunction(TTopazSimpleNativeFunction.Create('SOME', @FuncSome, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['BOOLEAN']);
+end;
+
+{ TTopazAnonymousExtension }
+
+function TTopazAnonymousExtension.FuncFlags(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  res: QWord = 0;
+  c: TTopazCallable;
+begin
+  c := AFunction{%H-}.Owner.Data.FCallable;
+
+  if c.IsAbstract then
+    res := res or 1;
+  if c.IsAsync then
+    res := res or (1 shl 1);
+  if c.IsExternal then
+    res := res or (1 shl 2);
+  if c.IsGeneric then
+    res := res or (1 shl 3);
+  if c.IsExternal then
+    res := res or (1 shl 4);
+  if c.IsLocal then
+    res := res or (1 shl 5);
+  if c.IsOperator then
+    res := res or (1 shl 6);
+  if c.IsProcedure then
+    res := res or (1 shl 7);
+  if c.IsStatic then
+    res := res or (1 shl 8);
+  if c.IsVarArgs then
+    res := res or (1 shl 9);
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+function TTopazAnonymousExtension.FuncParamsCount(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction{%H-}.Owner.Data.FCallable.ParamsCount));
+end;
+
+function TTopazAnonymousExtension.FuncRequiredParamsCount(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction{%H-}.Owner.Data.FCallable.RequiredParamsCount));
+end;
+
+function TTopazAnonymousExtension.FuncReturns(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  typ: TTopazTypeDefinition;
+begin
+  typ := AFunction{%H-}.Owner.Data.FCallable.ReturnType(AInterpreter, AThread);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(typ, typ.Temporary));
+end;
+
+constructor TTopazAnonymousExtension.Create(const AName,
+  ATypeName: TTopazSourceString);
+begin
+  inherited Create(AName, ATypeName);
+
+  AddFunction(TTopazSimpleNativeFunction.Create('FLAGS', @FuncFlags, [])).SetReturnType(TTopazTypeDefinitions.Defaults['QWORD']);
+  AddFunction(TTopazSimpleNativeFunction.Create('PARAMSCOUNT', @FuncParamsCount, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
+  AddFunction(TTopazSimpleNativeFunction.Create('REQUIREDPARAMSCOUNT', @FuncRequiredParamsCount, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
+  AddFunction(TTopazSimpleNativeFunction.Create('RETURNS', @FuncReturns, [])).SetReturnType(TTopazTypeDefinitions.Defaults['AUTO']);
 end;
 
 end.
