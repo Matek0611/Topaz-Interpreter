@@ -460,11 +460,27 @@ type
   private
     FCharType, FArrayType: TTopazTypeDefinition;
 
+    function FuncAt(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncLength(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncLowerCase(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncSubstring(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncToCharArray(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncUpperCase(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
@@ -1779,6 +1795,28 @@ end;
 
 { TTopazStringExtension }
 
+function TTopazStringExtension.FuncAt(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  id: SizeInt;
+  s: T;
+begin
+  s := T(AFunction{%H-}.Owner.AsString());
+  id := AParams[0].AsSignedInteger;
+
+  if ((id >= 1) and (id > Length(s))) or
+    ((id < 1) and (-id >= Length(s))) then
+      exit(AInterpreter.CreateObject(TTopazObject.Create(Default(C))));
+
+  if id >= 1 then
+    Result := AInterpreter.CreateObject(TTopazObject.Create(s[id]))
+  else
+    Result := AInterpreter.CreateObject(TTopazObject.Create(s[Length(s)+id]));
+end;
+
 function TTopazStringExtension.FuncLength(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
   const ARefs: array of Boolean;
@@ -1786,6 +1824,46 @@ function TTopazStringExtension.FuncLength(var AInterpreter: TTopazInterpreter;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
   Result := AInterpreter.CreateObject(TTopazObject.Create(Int64(Length(AFunction.Owner.AsString()))));
+end;
+
+function TTopazStringExtension.FuncLowerCase(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  res: T;
+begin
+  res := T(UnicodeLowerCase(AFunction{%H-}.Owner.AsString()));
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+function TTopazStringExtension.FuncSubstring(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  res: T;
+  idf, cnt, pom: SizeInt;
+begin
+  res := T(AFunction{%H-}.Owner.AsString());
+
+  idf := EnsureRange(AParams[0].AsSignedInteger, 1, Length(res));
+
+  if Length(AParams) > 1 then
+    cnt := EnsureRange(AParams[1].AsSignedInteger, 1, Length(res))
+  else
+    cnt := Length(res);
+
+  if idf > cnt then begin
+    pom := idf;
+    idf := cnt;
+    cnt := pom;
+  end;
+
+  res := Copy(res, idf, cnt - idf + 1);
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
 end;
 
 function TTopazStringExtension.FuncToCharArray(var AInterpreter: TTopazInterpreter;
@@ -1812,6 +1890,18 @@ begin
   Result.TypeDefinition := FArrayType;
 end;
 
+function TTopazStringExtension.FuncUpperCase(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  res: T;
+begin
+  res := T(UnicodeUpperCase(AFunction{%H-}.Owner.AsString()));
+  Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
 constructor TTopazStringExtension.Create(const AName,
   ATypeName: TTopazSourceString);
 begin
@@ -1825,7 +1915,11 @@ begin
     FArrayType := TTopazTypeDefinitions.Defaults['TCHARARRAY'];
   end;
 
+  AddFunction(TTopazSimpleNativeFunction.Create('AT', @FuncAt, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['INT64']], [false], FCharType);
   AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
+  AddFunction(TTopazSimpleNativeFunction.Create('LOWERCASE', @FuncLowerCase, [])).SetReturnType(TTopazTypeDefinitions.Defaults[ATypeName]);
+  AddFunction(TTopazSimpleNativeFunction.Create('UPPERCASE', @FuncUpperCase, [])).SetReturnType(TTopazTypeDefinitions.Defaults[ATypeName]);
+  AddFunction(TTopazSimpleNativeFunction.Create('SUBSTRING', @FuncSubstring, [])).SetFunctionBase(2, 1, [TTopazTypeDefinitions.Defaults['INT64'], TTopazTypeDefinitions.Defaults['INT64']], [false, false], TTopazTypeDefinitions.Defaults[ATypeName]);
   AddFunction(TTopazSimpleNativeFunction.Create('TOCHARARRAY', @FuncToCharArray, [])).SetReturnType(FArrayType);
 end;
 
@@ -1854,8 +1948,8 @@ begin
 
   for i := Low(AParams) to High(AParams) do begin
     obj := AParams[i].OpCast(AFunction{%H-}.Owner.Data.FArray.DataKind);
-    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
     AFunction{%H-}.Owner.Data.FArray.Add(obj, true);
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
   end;
 end;
 
@@ -1988,6 +2082,7 @@ begin
       obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
     end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
 
+    obj.IncRef;
     AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
 
     res := res and obj.AsBoolean();
@@ -2064,10 +2159,10 @@ begin
       obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
     end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
 
-    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
-
     if obj.AsBoolean then
       arr.Add(data.Data[i], true);
+
+    AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
   end;
 
   Result := AInterpreter.CreateObject(TTopazObject.Create(arr), TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
@@ -2093,6 +2188,7 @@ begin
       obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
     end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
 
+    obj.IncRef;
     AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
   end;
 end;
@@ -2112,8 +2208,8 @@ begin
   if id < 0 then id += AFunction{%H-}.Owner.Data.FArray.Size;
 
   obj := AParams[0].OpCast(AFunction{%H-}.Owner.Data.FArray.DataKind);
-  AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
   AFunction{%H-}.Owner.Data.FArray.Insert(id, obj, true);
+  AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
 end;
 
 function TTopazArrayExtension.FuncJoin(var AInterpreter: TTopazInterpreter;
@@ -2334,6 +2430,7 @@ begin
       obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
     end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
 
+    obj.IncRef;
     AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
 
     res := res or obj.AsBoolean();

@@ -96,12 +96,12 @@ end;
 
 0;
 
-//case x of
-//  1, 2..10: ;
-//  //'a'..'b': ;
-//  0, 5: system.writeline('x ok');
-//  else system.writeline('x nie');
-//end;
+case x of
+  1, 2..10: ;
+  //'a'..'b': ;
+  0, 5: system.writeline('x ok');
+  else system.writeline('x nie');
+end;
 
 [2, 5, 3, 2].Every(function(n: integer): boolean => n < 10);
 
@@ -135,6 +135,6 @@ call.Returns();
 call := generic()(varargs) => nil;
 call.Flags();
 
-//var _ := 0;
-//system.readline(_);
+var _ := 0;
+system.readline(_);
 

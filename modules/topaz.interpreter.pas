@@ -1845,6 +1845,8 @@ var
   i: SizeInt;
 begin
   for i := 0 to Size-1 do begin
+    if not Assigned(Data[i]) or (Data[i].RefCount < 1) then continue;
+
     Data[i].DecSetRef;
     Data[i].DecRef;
   end;
@@ -8746,8 +8748,8 @@ end;
 destructor TTopazContext.Destroy;
 begin
   if Assigned(FReferences) then FReferences.Free;
-  FElements.Free;
   FCollector.Free;
+  FElements.Free;
 
   inherited Destroy;
 end;
