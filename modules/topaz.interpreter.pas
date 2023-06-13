@@ -12172,6 +12172,7 @@ begin
       raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_TYPECAST_PARAMS, TOPAZ_RUNTIME_INVALID_TYPECAST_PARAMS, self);
 
     Result := args[i].OpCast(cobj.Data.FType);
+    AsyncContext(AThread).Collector.CollectObject(Result);
 
     exit;
   end else if cobj.IsHolder then begin
