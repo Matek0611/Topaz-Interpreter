@@ -586,6 +586,10 @@ type
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncSorted(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
   public
     constructor Create(const AName, ATypeName: TTopazSourceString); override;
   end;
@@ -2449,8 +2453,53 @@ function TTopazArrayExtension.FuncSort(var AInterpreter: TTopazInterpreter;
   const ARefs: array of Boolean;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  params: array of Pointer = nil;
 begin
-  // to do sorting
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+
+  if Length(AParams) > 0 then begin
+    SetLength(params, 3);
+    params[0] := AInterpreter;
+    params[1] := AThread;
+    params[2] := AParams[0];
+  end;
+
+  TTopazArraySorter.specialize Sort<TTopazObject>(AFunction{%H-}.Owner.Data.FArray.Data, params);
+end;
+
+function TTopazArrayExtension.FuncSorted(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  arr, data: TTopazNativeArray;
+  i: SizeInt;
+  typ: TTopazTypeDefinition;
+  params: array of Pointer = nil;
+begin
+  data := AFunction{%H-}.Owner.Data.FArray;
+  arr.Init(data.DataKind);
+
+  for i := Low(data.Data) to High(data.Data) do
+    arr.Add(data.Data[i], true);
+
+  if Length(AParams) > 0 then begin
+    SetLength(params, 3);
+    params[0] := AInterpreter;
+    params[1] := AThread;
+    params[2] := AParams[0];
+  end;
+
+  TTopazArraySorter.specialize Sort<TTopazObject>(arr.Data, params);
+
+  typ := AFunction{%H-}.Owner.TypeDefinition;
+
+  if AFunction{%H-}.Owner.HasCustomType then
+    typ := typ.Clone;
+
+  Result := AInterpreter.CreateObject(TTopazObject.Create(arr), typ, AFunction{%H-}.Owner.HasCustomType);
 end;
 
 constructor TTopazArrayExtension.Create(const AName,
@@ -2477,6 +2526,8 @@ begin
   AddFunction(TTopazSimpleNativeFunction.Create('REVERSE', @FuncReverse, [fdProcedure]));
   AddFunction(TTopazSimpleNativeFunction.Create('REVERSED', @FuncReversed, [])).SetReturnType(TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
   AddFunction(TTopazSimpleNativeFunction.Create('SOME', @FuncSome, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['BOOLEAN']);
+  AddFunction(TTopazSimpleNativeFunction.Create('SORT', @FuncSort, [fdProcedure])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('SORTED', @FuncSorted, [])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
 end;
 
 { TTopazAnonymousExtension }

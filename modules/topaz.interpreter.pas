@@ -348,7 +348,7 @@ type
 
     function Clone: TTopazObject; virtual;
     function IsConnected: Boolean; inline;
-    function IsSmaller(AObject: TTopazObject): Boolean;
+    function IsSmaller(AObject: TTopazObject; const AParams: array of Pointer): Boolean;
 
     function OpPlus: TTopazObject;
     function OpMinus: TTopazObject;
@@ -3989,17 +3989,27 @@ begin
   Result := FSetCount > 0;
 end;
 
-function TTopazObject.IsSmaller(AObject: TTopazObject): Boolean;
+function TTopazObject.IsSmaller(AObject: TTopazObject;
+  const AParams: array of Pointer): Boolean;
 var
   obj: TTopazObject;
+  i: TTopazInterpreter;
 begin
   Result := false;
 
-  obj := OpLess(AObject);
-  try
+  if Length(AParams) > 0 then begin
+    i := TTopazInterpreter(AParams[0]);
+    obj := TTopazObject(AParams[2]).Data.FCallable.Invoke(i, TThread(AParams[1]), [self, AObject], [false, false], []);
+    obj.IncRef;
+    i.AsyncContext(TThread(AParams[1])).Collector.CollectObject(obj);
     Result := obj.AsBoolean();
-  finally
-    obj.Free;
+  end else begin
+    obj := OpLess(AObject);
+    try
+      Result := obj.AsBoolean();
+    finally
+      obj.Free;
+    end;
   end;
 end;
 

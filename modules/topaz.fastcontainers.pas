@@ -401,7 +401,7 @@ type
     class procedure SetMaxBlockSize(AValue: SizeInt); static;
   public
     // Block Sort
-    generic class procedure Sort<T>(var AData: array of T); static; // T needs IsSmaller(other) function
+    generic class procedure Sort<T>(var AData: array of T; const AParams: array of Pointer); static; // T needs IsSmaller(other, extra_params) function
 
     class property BlockSize: SizeInt read FBlockSize write SetBlockSize;
     class property MaxBlockSize: SizeInt read FMaxBlockSize write SetMaxBlockSize;
@@ -1907,7 +1907,8 @@ begin
   FMaxBlockSize := AValue;
 end;
 
-generic class procedure TTopazArraySorter.Sort<T>(var AData: array of T);
+generic class procedure TTopazArraySorter.Sort<T>(var AData: array of T;
+  const AParams: array of Pointer);
 var
   i, j, pos, pt, pstart, pend, bsize, bstart, bend, elength, delta: SizeInt;
   key: T;
@@ -1924,7 +1925,7 @@ begin
       key := AData[pos];
       j := pos - 1;
 
-      while (j >= pstart) and (key.IsSmaller(AData[j])) do begin
+      while (j >= pstart) and (key.IsSmaller(AData[j], AParams)) do begin
         AData[j + 1] := AData[j];
         Dec(j);
       end;
@@ -1975,7 +1976,7 @@ begin
         for i := pend - 1 downto pstart do begin
           key := AData[i];
 
-          while (j >= bstart) and (key.IsSmaller(AData[j])) do begin
+          while (j >= bstart) and (key.IsSmaller(AData[j], AParams)) do begin
             AData[j + delta] := AData[j];
             Dec(j);
           end;
@@ -1995,7 +1996,7 @@ begin
       for i := delta - 1 downto 0 do begin
         key := extra[i];
 
-        while (j >= bstart) and (key.IsSmaller(AData[j])) do begin
+        while (j >= bstart) and (key.IsSmaller(AData[j], AParams)) do begin
           AData[j + delta] := AData[j];
           Dec(j);
         end;
