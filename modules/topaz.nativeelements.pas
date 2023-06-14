@@ -582,6 +582,10 @@ type
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncSort(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
   public
     constructor Create(const AName, ATypeName: TTopazSourceString); override;
   end;
@@ -2438,6 +2442,15 @@ begin
   end;
 
   Result := AInterpreter.CreateObject(TTopazObject.Create(res));
+end;
+
+function TTopazArrayExtension.FuncSort(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  // to do sorting
 end;
 
 constructor TTopazArrayExtension.Create(const AName,

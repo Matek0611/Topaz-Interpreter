@@ -348,6 +348,7 @@ type
 
     function Clone: TTopazObject; virtual;
     function IsConnected: Boolean; inline;
+    function IsSmaller(AObject: TTopazObject): Boolean;
 
     function OpPlus: TTopazObject;
     function OpMinus: TTopazObject;
@@ -3986,6 +3987,20 @@ end;
 function TTopazObject.IsConnected: Boolean;
 begin
   Result := FSetCount > 0;
+end;
+
+function TTopazObject.IsSmaller(AObject: TTopazObject): Boolean;
+var
+  obj: TTopazObject;
+begin
+  Result := false;
+
+  obj := OpLess(AObject);
+  try
+    Result := obj.AsBoolean();
+  finally
+    obj.Free;
+  end;
 end;
 
 function TTopazObject.OpPlus: TTopazObject;

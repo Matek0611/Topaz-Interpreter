@@ -182,7 +182,6 @@ const
   function TopazCharAt(const s: TTopazSourceString; const APos: SizeInt): TTopazSourceChar;
   function UnicodeEnds(const AText: UnicodeString; const AEndings: array of UnicodeString): Boolean;
   function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
-  procedure Nothing;
 
 const
   TopazConvertFormatSettings: TFormatSettings = (
@@ -448,11 +447,6 @@ begin
   for i := Low(AStarts) to High(AStarts) do begin
     if Copy(AText, 1, Length(AStarts[i])-1) = AStarts[i] then exit(true);
   end;
-end;
-
-procedure Nothing;
-begin
-  exit;
 end;
 
 { TTopazSourcePosition }

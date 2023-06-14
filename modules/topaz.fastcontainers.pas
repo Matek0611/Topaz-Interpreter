@@ -12,6 +12,7 @@ unit Topaz.FastContainers;
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
 {$modeswitch nestedprocvars}
+{$modeswitch typehelpers}
 {$inline on}
 
 interface
@@ -388,6 +389,22 @@ type
   public
     constructor Create(const AData: T; const AFree: Boolean = true);
     destructor Destroy; override;
+  end;
+
+  { TTopazArraySorter }
+
+  TTopazArraySorter = class
+  private
+    class var FMaxBlockSize: SizeInt;
+    class var FBlockSize: SizeInt;
+    class procedure SetBlockSize(AValue: SizeInt); static;
+    class procedure SetMaxBlockSize(AValue: SizeInt); static;
+  public
+    // Block Sort
+    generic class procedure Sort<T>(var AData: array of T); static; // T needs IsSmaller(other) function
+
+    class property BlockSize: SizeInt read FBlockSize write SetBlockSize;
+    class property MaxBlockSize: SizeInt read FMaxBlockSize write SetMaxBlockSize;
   end;
 
 implementation
@@ -1876,8 +1893,131 @@ begin
     Result := FData[High(FData)];
 end;
 
+{ TTopazArraySorter }
+
+class procedure TTopazArraySorter.SetBlockSize(AValue: SizeInt);
+begin
+  if (FBlockSize = AValue) or (AValue < 2) or (Ceil64(Log2(AValue)) <> Floor64(Log2(AValue))) then exit;
+  FBlockSize := AValue;
+end;
+
+class procedure TTopazArraySorter.SetMaxBlockSize(AValue: SizeInt);
+begin
+  if (FMaxBlockSize = AValue) or (AValue < 2) or (Ceil64(Log2(AValue)) <> Floor64(Log2(AValue))) then exit;
+  FMaxBlockSize := AValue;
+end;
+
+generic class procedure TTopazArraySorter.Sort<T>(var AData: array of T);
+var
+  i, j, pos, pt, pstart, pend, bsize, bstart, bend, elength, delta: SizeInt;
+  key: T;
+  extra: array of T = nil;
+begin
+  pstart := Low(AData);
+  pend := pstart + BlockSize;
+
+  while pstart <= High(AData) do begin
+    if pend > High(AData) then
+      pend := High(AData) + 1;
+
+    for pos := pstart + 1 to pend - 1 do begin
+      key := AData[pos];
+      j := pos - 1;
+
+      while (j >= pstart) and (key.IsSmaller(AData[j])) do begin
+        AData[j + 1] := AData[j];
+        Dec(j);
+      end;
+
+      AData[j + 1] := key;
+    end;
+
+    pstart := pend;
+    pend += BlockSize;
+  end;
+
+  if High(AData) - Low(AData) < BlockSize then exit;
+
+  SetLength(extra, MaxBlockSize);
+  bsize := BlockSize;
+  pt := Trunc(Log2(BlockSize));
+
+  while bsize <= MaxBlockSize do begin
+    bstart := Low(AData);
+
+    while bstart <= High(AData) do begin
+      if bsize shl pt > MaxBlockSize then
+        bend := High(AData)
+      else
+        bend := Min(High(AData), bstart - 1 + (bsize shl pt));
+
+      pstart := bstart + bsize;
+      pend := pstart + bsize;
+
+      if pend > bend + 1 then begin
+        pend := bend + 1;
+        elength := pend - pstart;
+      end else elength := bsize;
+
+      for pos := pstart to pend - 1 do
+        extra[pos - pstart] := AData[pos];
+
+      pstart := bstart + (bsize shl 1);
+      pend := pstart + bsize;
+      j := bstart - 1 + bsize;
+
+      while pstart <= bend do begin
+        if pend > bend + 1 then begin
+          pend := bend + 1;
+          delta := pend - pstart;
+        end else delta := bsize;
+
+        for i := pend - 1 downto pstart do begin
+          key := AData[i];
+
+          while (j >= bstart) and (key.IsSmaller(AData[j])) do begin
+            AData[j + delta] := AData[j];
+            Dec(j);
+          end;
+
+          AData[j + delta] := key;
+          Dec(delta);
+        end;
+
+        j := pstart - 1;
+        pstart := pend;
+        pend += bsize;
+      end;
+
+      delta := elength;
+      j := bend - delta;
+
+      for i := delta - 1 downto 0 do begin
+        key := extra[i];
+
+        while (j >= bstart) and (key.IsSmaller(AData[j])) do begin
+          AData[j + delta] := AData[j];
+          Dec(j);
+        end;
+
+        AData[j + delta] := key;
+        Dec(delta);
+      end;
+
+      bstart := bend + 1;
+    end;
+
+    bsize := bsize shl pt;
+  end;
+
+  SetLength(extra, 0);
+end;
+
 initialization
   Randomize;
+
+  TTopazArraySorter.FBlockSize := 1 shl 4;
+  TTopazArraySorter.FMaxBlockSize := 1 shl 20;
 
 end.
 
