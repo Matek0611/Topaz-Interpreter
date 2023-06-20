@@ -1,4 +1,5 @@
-p, table, ul, li {
+body {
+  background-color: #fff;
   font-family: 'Segoe UI', 'Open Sans', Arial, sans-serif;
   font-size: 16px;
   color: #1f2328;
@@ -15,10 +16,16 @@ h1, h2, h3, h4, h5, h6, th {
   font-weight: normal;
 }
 
-code, pre, .verbatim, .code {
+h1 {
+  border-bottom: 1px solid #d8dee4;
+  padding-bottom: 0.3em;
+}
+
+code, pre, .verbatim, .code, dt {
   font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
   font-size: 14px;
   background-color: #f6f8fa;
+  border-radius: 5px;
 }
 
 .verbatim {
@@ -41,10 +48,31 @@ table, th, td {
   margin: 1px;
 }
 
+
+th, td {
+  border: 1px solid #d0d7de;
+  padding: 6px 13px;
+}
+
+td.code {
+  border: none;
+  padding: 0px;
+}
+
 th {
   background-color: #d0d7de;
 }
 
+a {
+  color: #0969da;
+  text-decoration: none;
+}
+
 a:hover {
   text-decoration: underline;
+}
+
+dt {
+  font-size: 16px;
+  background-color: inherit;
 }

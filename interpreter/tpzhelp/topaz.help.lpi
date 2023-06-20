@@ -99,6 +99,9 @@
         <PackageName Value="TurboPowerIPro"/>
       </Item>
       <Item>
+        <PackageName Value="FrameViewer09"/>
+      </Item>
+      <Item>
         <PackageName Value="MarkdownEngine"/>
       </Item>
       <Item>

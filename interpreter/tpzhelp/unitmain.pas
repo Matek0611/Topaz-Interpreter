@@ -6,46 +6,36 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, MarkdownProcessor,
-  LazStringUtils, LazFileUtils, LazUTF8, Ipfilebroker, IpHtml, IpUtils, IpMsg,
-  StrUtils, Clipbrd;
+  LazStringUtils, LazFileUtils, LazUTF8, HtmlView, HtmlGlobals, StrUtils,
+  Clipbrd, ActnList, IpUtils;
 
 type
-
-  { TMainHtmlDataProvider }
-
-  TMainHtmlDataProvider = class(TIpHtmlDataProvider)
-  protected
-    function DoGetStream(const URL: string): TStream; override;
-  public
-
-  end;
 
   { TMainForm }
 
   TMainForm = class(TForm)
-    MainHtmlPanel: TIpHtmlPanel;
+    acRefresh: TAction;
+    ActionList1: TActionList;
+    procedure acRefreshExecute(Sender: TObject);
     procedure FormCreate(Sender: TObject);
-    function MainHtmlDataProviderCanHandle(Sender: TObject; const URL: string
-      ): Boolean;
-    procedure MainHtmlDataProviderCheckURL(Sender: TObject; const URL: string;
-      var Available: Boolean; var ContentType: string);
-    procedure MainHtmlDataProviderGetHtml(Sender: TObject; const URL: string;
-      const PostData: TIpFormDataEntity; var Stream: TStream);
-    procedure MainHtmlDataProviderGetImage(Sender: TIpHtmlNode;
-      const URL: string; var Picture: TPicture);
-    procedure MainHtmlDataProviderLeave(Sender: TIpHtml);
-    procedure MainHtmlDataProviderReportReference(Sender: TObject; const URL: string);
-    procedure MainHtmlPanelHotClick(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
   private
-    FOldURL, FURL: string;
     FDarkMode: Boolean;
-  public
-    MainHtmlProvider: TMainHtmlDataProvider;
+    FViewer: THtmlViewer;
+    FStream: TMemoryStream;
+    FURL: ThtString;
+    FLastURL: ThtString;
 
+    procedure FrameViewerImageRequest(Sender: TObject; const SRC: ThtString;
+      var Stream: TStream);
+    procedure FrameViewerHotSpotClick(Sender: TObject; const SRC: ThtString;
+      var Handled: Boolean);
+  public
     procedure LoadNotFound(const AName: String);
     procedure LoadError(const AMessage: String);
     procedure LoadURL(AURL: String);
     procedure LoadMainPage;
+    procedure LoadHelpPage(AURL: String);
     function GetHTMLFromMD(AMarkdown: String): String;
     function GetTemplate: String;
   end;
@@ -105,28 +95,8 @@ begin
 
     result := IncludeTrailingPathDelimiter(BasePath) + RelPath;
   end;
-end;
 
-{ TMainHtmlDataProvider }
-
-function TMainHtmlDataProvider.DoGetStream(const URL: string): TStream;
-var
-  ms: TMemoryStream;
-begin
-  Result := nil;
-
-  if FileExistsUTF8(URL) then begin
-    ms := TMemoryStream.Create;
-
-    try
-      ms.LoadFromFile(URL);
-      ms.Position := 0;
-    except
-      ms.Free;
-    end;
-
-    Result := ms;
-  end;
+  Result := Result.Replace('\', PathDelim).Replace('/', PathDelim);
 end;
 
 { TMainForm }
@@ -134,160 +104,86 @@ end;
 procedure TMainForm.FormCreate(Sender: TObject);
 begin
   FDarkMode := false;
-  FURL := DocsPath;
 
-  MainHtmlProvider := TMainHtmlDataProvider.Create(self);
-  with MainHtmlProvider do begin
-    Name := 'MainHtmlProvider';
-    HandledProtocols.Add('FILE');
-    OnCanHandle := @MainHtmlDataProviderCanHandle;
-    OnGetHtml := @MainHtmlDataProviderGetHtml;
-    OnGetImage := @MainHtmlDataProviderGetImage;
-    OnCheckURL := @MainHtmlDataProviderCheckURL;
-    OnLeave := @MainHtmlDataProviderLeave;
-    OnReportReference := @MainHtmlDataProviderReportReference;
-  end;
-  MainHtmlPanel.DataProvider := MainHtmlProvider;
+  FStream := TMemoryStream.Create;
+  FURL := DocsPath;
+  FLastURL := '';
+
+  FViewer := THtmlViewer.Create(self);
+  FViewer.Parent := self;
+  FViewer.Align := alClient;
+  FViewer.OnImageRequest := @FrameViewerImageRequest;
+  FViewer.OnHotSpotClick := @FrameViewerHotSpotClick;
 
   LoadMainPage;
 end;
 
-function TMainForm.MainHtmlDataProviderCanHandle(Sender: TObject;
-  const URL: string): Boolean;
-var
-  FileAddrRec: TIpAddrRec;
-  ContentType, FN: String;
+procedure TMainForm.acRefreshExecute(Sender: TObject);
 begin
-  Initialize(FileAddrRec);
-
-  FN := BuildURL(FOldURL, URL);
-  IpParseURL(FN, FileAddrRec);
-  FN := NetToDosPath(FileAddrRec.Path);
-  ContentType := GetLocalContent(FN);
-  Result := FileExistsUTF8(FN) and ((PosI('TEXT/MD', ContentType) > 0) or (PosI('IMAGE/', ContentType) > 0) or (PosI('TEXT/HTML', ContentType) > 0) or (PosI('TEXT/CSS', ContentType) > 0));
-
-  Finalize(FileAddrRec);
+  LoadHelpPage(FLastURL);
 end;
 
-procedure TMainForm.MainHtmlDataProviderCheckURL(Sender: TObject;
-  const URL: string; var Available: Boolean; var ContentType: string);
+procedure TMainForm.FormDestroy(Sender: TObject);
+begin
+  FStream.Free;
+end;
+
+procedure TMainForm.FrameViewerImageRequest(Sender: TObject;
+  const SRC: ThtString; var Stream: TStream);
 var
-  FileAddrRec: TIpAddrRec;
   FN: String;
+  FileAddrRec: TIpAddrRec;
 begin
-  Initialize(FileAddrRec);
-  IpParseURL(URL, FileAddrRec);
+  FileAddrRec := Default(TIpAddrRec);
+  IpParseURL(String(SRC), FileAddrRec);
   FN := NetToDosPath(FileAddrRec.Path);
-  Available := FileExistsUTF8(FN);
-  ContentType := GetLocalContent(FN);
-  Finalize(FileAddrRec);
+  FN := CombinePaths(FURL, FN);
+
+  FStream.LoadFromFile(FN);
+  Stream := FStream;
 end;
 
-procedure TMainForm.MainHtmlDataProviderGetHtml(Sender: TObject;
-  const URL: string; const PostData: TIpFormDataEntity; var Stream: TStream);
+procedure TMainForm.FrameViewerHotSpotClick(Sender: TObject;
+  const SRC: ThtString; var Handled: Boolean);
 var
-  FileAddrRec: TIpAddrRec;
   FN: String;
-  CodeStream: TStringStream;
-begin
-  Initialize(FileAddrRec);
-  IpParseURL(URL, FileAddrRec);
-  FN := NetToDosPath(FileAddrRec.Path);
-
-  CodeStream := TStringStream.Create();
-  try
-    CodeStream.LoadFromFile(UTF8ToSys(FN));
-    Stream := TStringStream.Create(GetHTMLFromMD(CodeStream.DataString));
-  finally
-    CodeStream.Free;
-  end;
-
-  FOldURL := URL;
-  Finalize(FileAddrRec);
-end;
-
-procedure TMainForm.MainHtmlDataProviderGetImage(Sender: TIpHtmlNode;
-  const URL: string; var Picture: TPicture);
-var
   FileAddrRec: TIpAddrRec;
-  Content, FN: string;
 begin
-  Initialize(FileAddrRec);
-  Picture := nil;
-  IpParseURL(URL, FileAddrRec);
+  Handled := true;
+
+  FileAddrRec := Default(TIpAddrRec);
+  IpParseURL(String(SRC), FileAddrRec);
   FN := NetToDosPath(FileAddrRec.Path);
-  FN := CombinePaths(DocsPath, FN);
-  Content := GetLocalContent(FN);
+  FN := CombinePaths(FURL, FN);
 
-  if PosI('IMAGE/', Content) > 0 then begin
-    try
-      Picture := TPicture.Create;
-      Picture.LoadFromFile(FN);
-    except
-      if Assigned(Picture) then begin
-        Picture.Free;
-        Picture := nil;
-      end;
-    end;
-  end;
-
-  Finalize(FileAddrRec);
-end;
-
-procedure TMainForm.MainHtmlDataProviderLeave(Sender: TIpHtml);
-begin
-
-end;
-
-procedure TMainForm.MainHtmlDataProviderReportReference(Sender: TObject;
-  const URL: string);
-begin
-
-end;
-
-procedure TMainForm.MainHtmlPanelHotClick(Sender: TObject);
-var
-  ref, url: String;
-begin
-  if MainHtmlPanel.HotNode is TIpHtmlNodeA then begin
-    ref := TIpHtmlNodeA(MainHtmlPanel.HotNode).HRef;
-    url := CombinePaths(FURL, ref);
-
-    if not FileExists(url) then
-      LoadNotFound(ref)
-    else begin
-      LoadURL(url);
-      FURL := ExtractFilePath(url);
-    end;
-  end;
+  LoadHelpPage(FN);
 end;
 
 procedure TMainForm.LoadNotFound(const AName: String);
 begin
+  FURL := DocsPath;
   LoadError('File "' + AName + '" not found.');
 end;
 
 procedure TMainForm.LoadError(const AMessage: String);
 begin
-  MainHtmlPanel.SetHtmlFromStr(GetTemplate.Format(['<div style="font-family: ''Segoe UI'', ''Open Sans'', Arial, sans-serif;"><h1>Error</h1><p>' + AMessage + '</p><br><p><a href="' + DocsPath + 'README.md' + '" title="Go to the home page">&lt; Home Page &gt;</a></p></div>']));
+  FURL := DocsPath;
+  FViewer.LoadFromString(GetTemplate.Format(['<div style="font-family: ''Segoe UI'', ''Open Sans'', Arial, sans-serif;"><h1>Error</h1><p>' + AMessage + '</p><br><p><a href="' + DocsPath + 'README.md' + '" title="Go to the home page">&lt; Home Page &gt;</a></p></div>']));
 end;
 
 procedure TMainForm.LoadURL(AURL: String);
 var
   s, ss: TStringStream;
-  iph: TIpHtml;
 begin
   s := TStringStream.Create();
   try
     s.LoadFromFile(AURL);
 
-    iph := TIpHtml.Create;
-    MainHtmlPanel.SetHtml(iph);
-
     ss := TStringStream.Create(GetHTMLFromMD(s.DataString));
-    //ShowMessage(GetHTMLFromMD(s.DataString));
     try
-      iph.LoadFromStream(ss);
+      FViewer.LoadFromStream(ss, '');
+      FLastURL := AURL;
+      FURL := ExtractFilePath(AURL);
     finally
       ss.Free;
     end;
@@ -298,7 +194,17 @@ end;
 
 procedure TMainForm.LoadMainPage;
 begin
+  FURL := DocsPath;
   LoadURL(DocsPath + 'README.md');
+end;
+
+procedure TMainForm.LoadHelpPage(AURL: String);
+begin
+  try
+    LoadURL(AURL);
+  except
+    on e: Exception do LoadError(e.Message);
+  end;
 end;
 
 function TMainForm.GetHTMLFromMD(AMarkdown: String): String;
@@ -314,7 +220,7 @@ begin
     * Line 2711: nodes.addText(lexer.location, '<'); //&lt;
     * Line 3270: nodes.addText(lexer.location, {htmlEscape}(lexer.grab(cmCode)))
     * Line 3275: '>', '"' : nodes.addText(lexer.location, {htmlEscape}(lexer.grab(cmText)));
-    * Line 3649: b.Append('<table border="1" cellspacing="0">'#10);
+    * Line 3649: b.Append('<table cellspacing="0">'#10);
   }
 
   try
