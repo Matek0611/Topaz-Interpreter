@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, MarkdownProcessor,
   LazStringUtils, LazFileUtils, LazUTF8, HtmlView, HtmlGlobals, StrUtils,
-  Clipbrd, ActnList, IpUtils;
+  Clipbrd, ActnList, ExtCtrls, ComCtrls, IpUtils, LMessages, Math;
 
 type
 
@@ -15,10 +15,22 @@ type
 
   TMainForm = class(TForm)
     acRefresh: TAction;
-    ActionList1: TActionList;
+    acColorMode: TAction;
+    acCopy: TAction;
+    acCopyHTML: TAction;
+    MainActionList: TActionList;
+    MainToolBar: TToolBar;
+    ToolButton1: TToolButton;
+    ToolButton2: TToolButton;
+    procedure acColorModeExecute(Sender: TObject);
+    procedure acColorModeUpdate(Sender: TObject);
+    procedure acCopyExecute(Sender: TObject);
+    procedure acCopyHTMLExecute(Sender: TObject);
     procedure acRefreshExecute(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
+    procedure MainToolBarPaint(Sender: TObject);
+    procedure MainToolBarPaintButton(Sender: TToolButton; State: integer);
   private
     FDarkMode: Boolean;
     FViewer: THtmlViewer;
@@ -26,10 +38,13 @@ type
     FURL: ThtString;
     FLastURL: ThtString;
 
+    procedure AddSystemMenus;
     procedure FrameViewerImageRequest(Sender: TObject; const SRC: ThtString;
       var Stream: TStream);
     procedure FrameViewerHotSpotClick(Sender: TObject; const SRC: ThtString;
       var Handled: Boolean);
+  protected
+    procedure WndProc(var TheMessage: TLMessage); override;
   public
     procedure LoadNotFound(const AName: String);
     procedure LoadError(const AMessage: String);
@@ -51,6 +66,10 @@ const
     '</html>';
 
 implementation
+
+{$IFDEF WINDOWS}
+uses windows, DwmApi, Themes, UxTheme;
+{$ENDIF}
 
 {$R *.lfm}
 
@@ -103,6 +122,8 @@ end;
 
 procedure TMainForm.FormCreate(Sender: TObject);
 begin
+  AddSystemMenus;
+
   FDarkMode := false;
 
   FStream := TMemoryStream.Create;
@@ -123,9 +144,107 @@ begin
   LoadHelpPage(FLastURL);
 end;
 
+procedure TMainForm.acColorModeUpdate(Sender: TObject);
+begin
+  acColorMode.Checked := FDarkMode;
+end;
+
+procedure TMainForm.acCopyExecute(Sender: TObject);
+begin
+  if FViewer.SelText <> '' then
+    CopyToClipBoardAsText(FViewer.SelText);
+end;
+
+procedure TMainForm.acCopyHTMLExecute(Sender: TObject);
+begin
+  if FViewer.SelHtml <> '' then
+    CopyToClipBoardAsHtml(FViewer.SelHtml);
+end;
+
+procedure TMainForm.acColorModeExecute(Sender: TObject);
+begin
+  FDarkMode := not FDarkMode;
+
+  {$IFDEF WINDOWS}
+  if FDarkMode then begin
+    SetWindowTheme(FViewer.VScrollBar.Handle, 'DarkMode_Explorer', nil);
+    SetWindowTheme(FViewer.HScrollBar.Handle, 'DarkMode_Explorer', nil);
+  end else begin
+    SetWindowTheme(FViewer.VScrollBar.Handle, 'Explorer', nil);
+    SetWindowTheme(FViewer.HScrollBar.Handle, 'Explorer', nil);
+  end;
+
+  CheckMenuItem(GetSystemMenu(Handle, false), 1001, IfThen(FDarkMode, MFS_CHECKED, MFS_DEFAULT));
+  {$ENDIF}
+
+  acRefresh.Execute;
+
+  MainToolBar.Font.Color := specialize IfThen<TColor>(FDarkMode, clWhite, clBlack);
+  MainToolBar.Repaint;
+end;
+
 procedure TMainForm.FormDestroy(Sender: TObject);
 begin
   FStream.Free;
+end;
+
+procedure TMainForm.MainToolBarPaint(Sender: TObject);
+begin
+  if FDarkMode then
+    MainToolBar.Canvas.Brush.Color := $17110d
+  else
+    MainToolBar.Canvas.Brush.Color := clWhite;
+
+  MainToolBar.Canvas.FillRect(MainToolBar.ClientRect);
+end;
+
+procedure TMainForm.MainToolBarPaintButton(Sender: TToolButton; State: integer);
+begin
+
+end;
+
+procedure TMainForm.AddSystemMenus;
+{$IFDEF WINDOWS}
+var
+  item: TMenuItemInfo;
+{$ENDIF}
+begin
+  {$IFDEF WINDOWS}
+  ZeroMemory(@item, SizeOf(item));
+  with item do
+  begin
+    cbSize := SizeOf(MenuItemInfo);
+    fMask := MIIM_STRING or MIIM_ID;
+    fType := MFT_STRING;
+    wID := 1000;
+    dwTypeData := PChar(acRefresh.Caption);
+    cch := Length(acRefresh.Caption);
+  end;
+  InsertMenuItem(GetSystemMenu(Handle, false), 0, true, item);
+
+  ZeroMemory(@item, SizeOf(item));
+  with item do
+  begin
+    cbSize := SizeOf(MenuItemInfo);
+    fMask := MIIM_STRING or MIIM_ID or MIIM_STATE;
+    fType := MFT_STRING;
+    wID := 1001;
+    dwTypeData := PChar(acColorMode.Caption);
+    cch := Length(acRefresh.Caption);
+    fState := fState or MFS_DEFAULT;
+  end;
+  InsertMenuItem(GetSystemMenu(Handle, false), 1, true, item);
+
+  ZeroMemory(@item, SizeOf(item));
+  with item do
+  begin
+    cbSize := SizeOf(MenuItemInfo);
+    fMask := MIIM_FTYPE or MIIM_ID;
+    fType := MFT_SEPARATOR;
+    wID := 1002;
+  end;
+  InsertMenuItem(GetSystemMenu(Handle, false), 2, true, item);
+  {$ENDIF}
 end;
 
 procedure TMainForm.FrameViewerImageRequest(Sender: TObject;
@@ -157,6 +276,19 @@ begin
   FN := CombinePaths(FURL, FN);
 
   LoadHelpPage(FN);
+end;
+
+procedure TMainForm.WndProc(var TheMessage: TLMessage);
+begin
+  case TheMessage.msg of
+    LM_SYSCOMMAND: begin
+      case TheMessage.wParamlo of
+        1000: acRefresh.Execute;
+        1001: acColorMode.Execute;
+      end;
+    end;
+    else inherited WndProc(TheMessage);
+  end;
 end;
 
 procedure TMainForm.LoadNotFound(const AName: String);
@@ -244,6 +376,10 @@ end;
 
 initialization
   DocsPath := Application.Location + 'docs' + DirectorySeparator;
+
+  {$IFDEF WINDOWS}
+  InitDwmLibrary;
+  {$ENDIF}
 
 end.
 

@@ -696,7 +696,7 @@ begin
   Result := nil;
 
   for i := 0 to Length(ARefs)-1 do
-    if not ARefs[i] then raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED, AInterpreter);
+    if not ARefs[i] then raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED, AInterpreter);
 
   for i := 0 to Length(AParams)-1 do
     AInterpreter.Read(AParams[i]);
@@ -729,7 +729,7 @@ begin
   Result := nil;
 
   for i := 0 to Length(ARefs)-1 do
-    if not ARefs[i] then raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED, AInterpreter);
+    if not ARefs[i] then raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_VARIABLE_EXPECTED, TOPAZ_RUNTIME_VARIABLE_EXPECTED, AInterpreter);
 
   for i := 0 to Length(AParams)-1 do
     AInterpreter.Read(AParams[i], i = Length(AParams)-1);

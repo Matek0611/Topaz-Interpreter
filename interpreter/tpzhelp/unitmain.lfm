@@ -3,20 +3,68 @@ object MainForm: TMainForm
   Height = 588
   Top = 178
   Width = 883
+  BorderIcons = [biSystemMenu, biMinimize, biMaximize, biHelp]
   Caption = 'Topaz Documentation'
+  ClientHeight = 588
+  ClientWidth = 883
   Constraints.MinHeight = 400
   Constraints.MinWidth = 600
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   Position = poWorkAreaCenter
   LCLVersion = '2.2.4.0'
-  object ActionList1: TActionList
+  object MainToolBar: TToolBar
+    Left = 0
+    Top = 0
+    Width = 883
+    AutoSize = True
+    ButtonHeight = 32
+    ButtonWidth = 32
+    EdgeBorders = []
+    EdgeInner = esNone
+    EdgeOuter = esNone
+    ParentFont = False
+    ShowCaptions = True
+    TabOrder = 0
+    Transparent = True
+    Visible = False
+    OnPaint = MainToolBarPaint
+    object ToolButton1: TToolButton
+      Left = 1
+      Top = 0
+      Action = acRefresh
+    end
+    object ToolButton2: TToolButton
+      Left = 71
+      Top = 0
+      Action = acColorMode
+      Style = tbsCheck
+    end
+  end
+  object MainActionList: TActionList
     Left = 358
     Top = 48
     object acRefresh: TAction
-      Caption = 'Refresh'
+      Caption = 'Refresh (F5)'
       OnExecute = acRefreshExecute
       ShortCut = 116
+    end
+    object acColorMode: TAction
+      AutoCheck = True
+      Caption = 'Dark Mode (F4)'
+      OnExecute = acColorModeExecute
+      OnUpdate = acColorModeUpdate
+      ShortCut = 115
+    end
+    object acCopy: TAction
+      Caption = 'Copy As Plain Text'
+      OnExecute = acCopyExecute
+      ShortCut = 16451
+    end
+    object acCopyHTML: TAction
+      Caption = 'Copy As HTML'
+      OnExecute = acCopyHTMLExecute
+      ShortCut = 24643
     end
   end
 end

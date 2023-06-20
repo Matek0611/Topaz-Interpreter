@@ -21,7 +21,7 @@ h1 {
   padding-bottom: 0.3em;
 }
 
-code, pre, .verbatim, .code, dt {
+code, pre, .verbatim, .code, blockquote blockquote {
   font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
   font-size: 14px;
   background-color: #f6f8fa;
@@ -38,6 +38,8 @@ code, pre, .verbatim, .code, dt {
 code {
   margin: 0;
   padding: 0.2em 0.4em;
+  font-size: 85%;
+  white-space: break-spaces;
 }
 
 pre {
@@ -47,7 +49,6 @@ pre {
 table, th, td {
   margin: 1px;
 }
-
 
 th, td {
   border: 1px solid #d0d7de;
@@ -72,7 +73,13 @@ a:hover {
   text-decoration: underline;
 }
 
-dt {
+blockquote {
+  color: #555;
+}
+
+blockquote blockquote {
+  background-color: #fff;
   font-size: 16px;
-  background-color: inherit;
+  margin-left: -40px;
+  color: inherit;
 }

@@ -14,156 +14,132 @@ array of array of ... Type
 
 ## Methods
 
-<dl>
-    <dt>**procedure** ***Add***(); **varargs**;</dt>
-    <dd>
-        Adds the specified elements to the end of an array. If no arguments are given, the procedure does nothing.
-    </dd>
-</dt>
+>> **procedure** ***Add***(); **varargs**;
 
-<dl>
-    <dt>**function** ***At***(*AIndex*: Int64): Auto;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> Adds the specified elements to the end of an array. If no arguments are given, the procedure does nothing.
 
-<dl>
-    <dt>**function** ***Concatenate***(): TAutoArray; **varargs**;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+>> **function** ***At***(*AIndex*: Int64): Auto;
 
-<dl>
-    <dt>**procedure** ***Delete***(*AStartIndex*: Int64; *AEndIndex*: Int64 := -1);</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> X
 
-<dl>
-    <dt>**function** ***Duplicate***(): array of Type;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+>> **function** ***Concatenate***(): TAutoArray; **varargs**;
 
-<dl>
-    <dt>**function** ***Every***(*ACallback*: Anonymous): Boolean;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> X
 
-<dl>
-    <dt>**procedure** ***Fill***(*AValue*: Auto; *AStartIndex*: Int64 := 0; *AEndIndex*: Int64 := -1);</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+>> **procedure** ***Delete***(*AStartIndex*: Int64; *AEndIndex*: Int64 := -1);
 
-<dl>
-    <dt>**function** ***Filter***(*ACallback*: Anonymous): TAutoArray;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> X
 
-<dl>
-    <dt>**procedure** ***Foreach***(*ACallback*: Anonymous);</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+>> **function** ***Duplicate***(): array of Type;
 
-<dl>
-    <dt>**procedure** ***Insert***(*AValue*: Auto; *AIndex*: Int64);</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> X
 
-<dl>
-    <dt>**function** ***Join***(*ASeparator*: UnicodeString := ''): UnicodeString;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+>> **function** ***Every***(*ACallback*: Anonymous): Boolean;
 
-<dl>
-    <dt>**function** ***Length***(): Int64;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> X
 
-<dl>
-    <dt>**function** ***Map***(*ACallback*: Anonymous): TAutoArray;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+>> **procedure** ***Fill***(*AValue*: Auto; *AStartIndex*: Int64 := 0; *AEndIndex*: Int64 := -1);
 
-<dl>
-    <dt>**function** ***Reduce***(*ACallback*: Anonymous; *AInitValue*: Auto := Type.Default(); *AReverse*: Boolean := false): Auto;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> X
 
-<dl>
-    <dt>**procedure** ***Remove***(*AIndex*: Int64);</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+>> **function** ***Filter***(*ACallback*: Anonymous): TAutoArray;
 
-<dl>
-    <dt>**procedure** ***Resize***(*ANewSize*: Int64);</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> X
 
-<dl>
-    <dt>**procedure** ***Reverse***();</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+>> **procedure** ***Foreach***(*ACallback*: Anonymous);
 
-<dl>
-    <dt>**function** ***Reversed***(): array of Type;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> X
 
-<dl>
-    <dt>**function** ***Size***(): Int64;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+>> **procedure** ***Insert***(*AValue*: Auto; *AIndex*: Int64);
 
-<dl>
-    <dt>**function** ***Some***(*ACallback*: Anonymous): Boolean;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> X
 
-<dl>
-    <dt>**procedure** ***Sort***(*AComparator*: Anonymous := nil);</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+>> **function** ***Join***(*ASeparator*: UnicodeString := ''): UnicodeString;
 
-<dl>
-    <dt>**function** ***Sorted***(*AComparator*: Anonymous := nil): array of Type;</dt>
-    <dd>
-        X
-    </dd>
-</dt>
+> X
+
+>> **function** ***Length***(): Int64;
+
+> X
+
+>> **function** ***Map***(*ACallback*: Anonymous): TAutoArray;
+
+> X
+
+>> **function** ***Reduce***(*ACallback*: Anonymous; *AInitValue*: Auto := Type.Default(); *AReverse*: Boolean := false): Auto;
+
+> X
+
+>> **procedure** ***Remove***(*AIndex*: Int64);
+
+> X
+
+>> **procedure** ***Resize***(*ANewSize*: Int64);
+
+> X
+
+>> **procedure** ***Reverse***();
+
+> X
+
+>> **function** ***Reversed***(): array of Type;
+
+> X
+
+>> **function** ***Size***(): Int64;
+
+> X
+
+>> **function** ***Some***(*ACallback*: Anonymous): Boolean;
+
+> X
+
+>> **procedure** ***Sort***(*AComparator*: Anonymous := nil);
+
+> The `sort()` method sorts the elements of an array using block sort algorithm. The default sort order is ascending. To sort the elements in an array without mutating the original array, use `Sorted()` function.<br><br>
+> *`AComparator`*<br>
+> A function that defines the sort order. The return value should be a boolean value that indicates the relative order of the two elements: `false` if `a` is greater than `b`, `true` if `a` is smaller than `b`. The function is called with the following arguments:<br>
+> `a` - the first element for comparison.<br>
+> `b` - the second element for comparison.<br>
+> If omitted, the array elements are sorted using the inbuilt `<` operator or its overload in case it has been declared. 
+
+
+>> **function** ***Sorted***(*AComparator*: Anonymous := nil): array of Type;
+
+> First, `sorted()` method creates a copy of an array. Then it sorts the array just like the `sort()` function. Finally, the copied and sorted array is returned.
+
+## Examples
+
+* Sorting an array of given strings:
+  
+  *Code:*
+  ```
+  var n: Integer;
+  var arr: array of UnicodeString;
+  
+  System.ReadLine(n);
+
+  arr.Resize(n);
+  arr.Foreach(procedure(v: UnicodeString; i: Int64) => System.Read(arr[i]));
+  arr.Sort();
+
+  System.WriteLine(arr.Join(", "));
+  ```
+
+  *Possible output:*
+  ```
+  Grzesiek, Jan, Janek, Sebek, Wujas
+  ```
+
+* Arithmetic average calculation:
+  
+  *Code:*
+  ```
+  var a := [15, 7, 5, 9, 12, 9, 5, 10, 9, 2];
+  System.WriteLine(a.Reduce(function(acc, v: Double): Double => acc + v) / a.Length());
+  ```
+
+  *Possible output:*
+  ```
+  8.3
+  ```

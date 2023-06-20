@@ -8208,7 +8208,7 @@ begin
           raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE, TOPAZ_RUNTIME_INVALID_PARAM_BYREF_TYPE, AInterpreter);
 
         SetLength(byref_vars, Length(byref_vars)+1);
-        byref_vars[High(byref_vars)] := TTopazVariable(AParams[i].VarPtr);
+        byref_vars[High(byref_vars)] := TTopazVariable(AParams[i].VarPtr); // todo varptr
         SetLength(byref_names, Length(byref_vars));
         byref_names[High(byref_names)] := TopazUpperCase(fs.Params[i].Name.Term);
       end;
@@ -8397,7 +8397,7 @@ procedure TTopazNativeFunction.ChangeVariable(AInterpreter: TTopazInterpreter;
 var
   v: TTopazVariable;
 begin
-  v := TTopazVariable(AVariable.VarPtr);
+  v := TTopazVariable(AVariable.VarPtr);  // todo varptr
 
   v.Value.DecSetRef;
 
