@@ -681,6 +681,7 @@ type
     function BindSelf(const AObject: TTopazObject): TTopazCallable; overload;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
       AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject;
   end;
 
@@ -735,7 +736,8 @@ type
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable; virtual; abstract; overload;
     function BindSelf(const AObject: TTopazObject): TTopazCallable; virtual; abstract; overload;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread; AParams: array of TTopazObject;
-      const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual; abstract;
+      const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual; abstract;
 
     property Kind: TTopazCallableKind read FKind;
     property Binded: Boolean read FBinded;
@@ -865,6 +867,7 @@ type
       overload;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
       AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     procedure InitFields(AInstance: TTopazClassInstance); virtual;
     procedure InitFieldsSetRefs(AInstance: TTopazClassInstance);
@@ -967,6 +970,7 @@ type
       const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition): TTopazSourceString;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
       AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
 
     property Generics: TTopazStringArrayWrapper read FGenerics;
@@ -978,7 +982,8 @@ type
 
   TTopazNativeFunctionProc = function(var AInterpreter: TTopazInterpreter;
     AThread: TThread; const AParams: array of TTopazObject;
-    const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition;
+    const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+    const AGenerics: array of TTopazTypeDefinition;
     const AFunction: TTopazNativeFunction): TTopazObject of object;
 
   TTopazNativeFunctionDirective = (fdGeneric, fdAsync, fdVarArgs, fdStatic,
@@ -997,6 +1002,7 @@ type
 
     function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual;
   public
     procedure ChangeVariable(AInterpreter: TTopazInterpreter;
@@ -1022,6 +1028,7 @@ type
 
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
       AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
 
     property CallThread: TThread read FCallThread write FCallThread;
@@ -3122,7 +3129,7 @@ begin
   if Result then begin
     c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [FTypeDef, AObject.FTypeDef], [false, false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
-      AResult := c.Invoke(FInterpreter, nil, [self, AObject], [false, false], [])
+      AResult := c.Invoke(FInterpreter, nil, [self, AObject], [false, false], [], [])
     else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_BINARY_OPERATOR, [FTypeDef.Name, TopazLowerCase(AOperator), AObject.FTypeDef.Name]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED, FInterpreter);
   end;
@@ -3140,11 +3147,11 @@ begin
   if Result then begin
     c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [FTypeDef, AObject.FTypeDef], [false, false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
-      AResult := c.Invoke(FInterpreter, nil, [self, AObject], [false, false], [])
+      AResult := c.Invoke(FInterpreter, nil, [self, AObject], [false, false], [], [])
     else begin
       c := FData.FInstance.FClassType.FindOperator(TopazUpperCase(AOperator), [AObject.FTypeDef, FTypeDef], [false, false], FTypeDef, FInterpreter, nil);
       if Assigned(c) then
-        AResult := c.Invoke(FInterpreter, nil, [AObject, self], [false, false], [])
+        AResult := c.Invoke(FInterpreter, nil, [AObject, self], [false, false], [], [])
       else nis_res := true;
     end;
   end;
@@ -3999,7 +4006,7 @@ begin
 
   if Length(AParams) > 0 then begin
     i := TTopazInterpreter(AParams[0]);
-    obj := TTopazObject(AParams[2]).Data.FCallable.Invoke(i, TThread(AParams[1]), [self, AObject], [false, false], []);
+    obj := TTopazObject(AParams[2]).Data.FCallable.Invoke(i, TThread(AParams[1]), [self, AObject], [false, false], [], []);
     obj.IncRef;
     i.AsyncContext(TThread(AParams[1])).Collector.CollectObject(obj);
     Result := obj.AsBoolean();
@@ -4023,7 +4030,7 @@ begin
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('+', [FTypeDef], [false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
-      Result := c.Invoke(FInterpreter, nil, [self], [false], [])
+      Result := c.Invoke(FInterpreter, nil, [self], [false], [], [])
     else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['+', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED, FInterpreter);
 
@@ -4043,7 +4050,7 @@ begin
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('-', [FTypeDef], [false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
-      Result := c.Invoke(FInterpreter, nil, [self], [false], [])
+      Result := c.Invoke(FInterpreter, nil, [self], [false], [], [])
     else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['-', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED, FInterpreter);
   end else case DataType of
@@ -4076,7 +4083,7 @@ begin
   if IsInstance then begin
     c := FData.FInstance.FClassType.FindOperator('NOT', [FTypeDef], [false], FTypeDef, FInterpreter, nil);
     if Assigned(c) then
-      Result := c.Invoke(FInterpreter, nil, [self], [false], [])
+      Result := c.Invoke(FInterpreter, nil, [self], [false], [], [])
     else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, WideFormat(TOPAZ_RS_RUNTIME_UNARY_OPERATOR, ['not', TypeName]), TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED, FInterpreter);
   end else case DataType of
@@ -7553,8 +7560,8 @@ end;
 
 function TTopazClass.Invoke(var AInterpreter: TTopazInterpreter;
   AThread: TThread; AParams: array of TTopazObject;
-  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
-  ): TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 begin
   Result := nil;
   raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL, AInterpreter);
@@ -7751,7 +7758,7 @@ begin
   repeat
     if Assigned(p.FDestructor) then begin
       c := p.FDestructor.BindSelf(self);
-      c.Invoke(FInterpreter, nil, [], [], []).DecRef;
+      c.Invoke(FInterpreter, nil, [], [], [], []).DecRef;
     end;
 
     if Assigned(p.FAncestor) then
@@ -7832,7 +7839,7 @@ begin
   end else begin
     prop := FClassType.FindProperty(AName);
     if Assigned(prop) and Assigned(prop.Setter) then begin
-      obj := prop.Setter.Invoke(FInterpreter, nil, TTopazObjectArrayHelper.Convert(AParams, 0, [AObject]), TTopazBooleanArrayHelper.Convert(ARefs, 0, [false]), []);
+      obj := prop.Setter.Invoke(FInterpreter, nil, TTopazObjectArrayHelper.Convert(AParams, 0, [AObject]), TTopazBooleanArrayHelper.Convert(ARefs, 0, [false]), [], []);
       if Assigned(obj) then obj.DecRef;
     end else
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT, FInterpreter);
@@ -8116,8 +8123,8 @@ end;
 
 function TTopazFunction.Invoke(var AInterpreter: TTopazInterpreter;
   AThread: TThread; AParams: array of TTopazObject;
-  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
-  ): TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   i, reqpc: SizeInt;
   fs: TTopazFuncDeclStatement;
@@ -8208,7 +8215,7 @@ begin
           raise ETopazRuntimeError.Create(fs.Params[i].Typ.StartPos, fs.Params[i].Typ.EndPos, TOPAZ_RS_RUNTIME_INVALID_PARAM_BYREF_TYPE, TOPAZ_RUNTIME_INVALID_PARAM_BYREF_TYPE, AInterpreter);
 
         SetLength(byref_vars, Length(byref_vars)+1);
-        byref_vars[High(byref_vars)] := TTopazVariable(AParams[i].VarPtr); // todo varptr
+        byref_vars[High(byref_vars)] := AVarRefs[i];
         SetLength(byref_names, Length(byref_vars));
         byref_names[High(byref_names)] := TopazUpperCase(fs.Params[i].Name.Term);
       end;
@@ -8386,8 +8393,8 @@ end;
 
 function TTopazNativeFunction.NativeCall(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
-  ): TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 begin
   Result := AInterpreter.CreateObject(TTopazObject.Create);
 end;
@@ -8477,8 +8484,8 @@ end;
 
 function TTopazNativeFunction.Invoke(var AInterpreter: TTopazInterpreter;
   AThread: TThread; AParams: array of TTopazObject;
-  const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition
-  ): TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 begin
   Result := nil;
 
@@ -8491,9 +8498,9 @@ begin
   FCallThread := AThread;
 
   if Assigned(FProc) then
-    Result := FProc(AInterpreter, AThread, AParams, ARefs, AGenerics, self)
+    Result := FProc(AInterpreter, AThread, AParams, ARefs, AVarRefs, AGenerics, self)
   else
-    Result := NativeCall(AInterpreter, AThread, AParams, ARefs, AGenerics);
+    Result := NativeCall(AInterpreter, AThread, AParams, ARefs, AVarRefs, AGenerics);
 end;
 
 { TTopazSimpleNativeFunction }
@@ -12167,6 +12174,7 @@ var
   i: SizeInt;
   func: TTopazCallable = nil;
   refs: TBooleanArray = nil;
+  varrefs: array of TTopazVariable = nil;
   gens: TTopazTypeDefinitionArray = nil;
   inst: TTopazClassInstance;
   funcs: TTopazCallables;
@@ -12186,10 +12194,18 @@ begin
   eargs := c.Arguments as TTopazPackExpression;
   SetLength(refs, eargs.Elements.Count);
   SetLength(args, Length(refs));
+  SetLength(varrefs, Length(refs));
   for i := 0 to eargs.Elements.Count-1 do begin
     obj := Execute(eargs.Elements[i]);
-    args[i] := obj;
-    refs[i] := obj.IsVar;
+
+    FCS.Enter;
+    try
+      args[i] := obj;
+      refs[i] := obj.IsVar;
+      varrefs[i] := TTopazVariable(obj.VarPtr);
+    finally
+      FCS.Leave;
+    end;
   end;
 
   if cobj.IsType then begin
@@ -12259,7 +12275,7 @@ begin
   //CheckHints(); // TODO
 
   if not func.IsAsync then
-    Result := func.Invoke(self, AThread, args, refs, gens)
+    Result := func.Invoke(self, AThread, args, refs, varrefs, gens)
   else begin
 
   end;
@@ -12299,9 +12315,9 @@ begin
 
         if IsNilConditional(obj) then exit(obj);
 
-        xobj := prop.Setter.Invoke(self, AThread, [obj], [obj.IsVar], []);
+        xobj := prop.Setter.Invoke(self, AThread, [obj], [obj.IsVar], [TTopazVariable(obj.VarPtr)], []);
         if Assigned(xobj) then xobj.DecRef;
-        Result := prop.Getter.Invoke(self, AThread, [], [], []);
+        Result := prop.Getter.Invoke(self, AThread, [], [], [], []);
 
         if not Result.IsConnected then
           ctx.Collector.CollectObject(Result);

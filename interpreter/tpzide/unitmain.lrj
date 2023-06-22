@@ -48,5 +48,6 @@
 {"hash":78392485,"name":"tmainform.acdelete.caption","sourcebytes":[68,101,108,101,116,101],"value":"Delete"},
 {"hash":195288076,"name":"tmainform.acselectall.caption","sourcebytes":[83,101,108,101,99,116,32,65,108,108],"value":"Select All"},
 {"hash":378031,"name":"tmainform.acundo.caption","sourcebytes":[85,110,100,111],"value":"Undo"},
-{"hash":363439,"name":"tmainform.acredo.caption","sourcebytes":[82,101,100,111],"value":"Redo"}
+{"hash":363439,"name":"tmainform.acredo.caption","sourcebytes":[82,101,100,111],"value":"Redo"},
+{"hash":153732709,"name":"tmainform.fileopendialog.title","sourcebytes":[79,112,101,110,32,83,111,117,114,99,101,32,70,105,108,101],"value":"Open Source File"}
 ]}

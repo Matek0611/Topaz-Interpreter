@@ -61,6 +61,10 @@ msgstr ""
 msgid "Topaz IDE"
 msgstr ""
 
+#: tmainform.fileopendialog.title
+msgid "Open Source File"
+msgstr ""
+
 #: tmainform.menuitem3.caption
 msgid "MenuItem3"
 msgstr ""

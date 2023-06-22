@@ -151,8 +151,8 @@ object MainForm: TMainForm
     OwnerDraw = True
     OnDrawItem = MainMenuDrawItem
     OnMeasureItem = MainMenuMeasureItem
-    Left = 84
-    Top = 148
+    Left = 196
+    Top = 61
     object miFile: TMenuItem
       Caption = '&File'
       object miNew: TMenuItem
@@ -332,8 +332,8 @@ object MainForm: TMainForm
     end
   end
   object MainActionList: TActionList
-    Left = 240
-    Top = 88
+    Left = 273
+    Top = 61
     object acCopy: TAction
       Tag = 1006
       Category = 'Edit'
@@ -428,9 +428,10 @@ object MainForm: TMainForm
       ShortCut = 16473
     end
   end
-  object OpenDialog1: TOpenDialog
-    Left = 145
-    Top = 56
+  object FileOpenDialog: TOpenDialog
+    Title = 'Open Source File'
+    Left = 84
+    Top = 61
   end
   object AsyncProcess1: TAsyncProcess
     Active = False
@@ -445,7 +446,102 @@ object MainForm: TMainForm
     WindowTop = 0
     WindowWidth = 0
     FillAttribute = 0
-    Left = 195
-    Top = 148
+    Left = 134
+    Top = 61
+  end
+  object EditorPopupMenu: TPopupMenu
+    OwnerDraw = True
+    OnDrawItem = MainMenuDrawItem
+    OnMeasureItem = MainMenuMeasureItem
+    Left = 227
+    Top = 61
+    object MenuItem1: TMenuItem
+      Action = acCut
+    end
+    object MenuItem2: TMenuItem
+      Action = acCopy
+    end
+    object MenuItem5: TMenuItem
+      Action = acPaste
+    end
+    object Separator1: TMenuItem
+      Caption = '-'
+    end
+    object MenuItem6: TMenuItem
+      Action = acSelectAll
+    end
+    object MenuItem7: TMenuItem
+      Action = acDelete
+    end
+  end
+  object EditorRadialMenu: TplxRadialMenu
+    Items = <    
+      item
+        Action = acCopy
+        Caption = '&Copy'
+        Checked = False
+        Enabled = True
+        ImageIndex = -1
+        Visible = True
+        Tag = 0
+        Items = <>
+      end    
+      item
+        Action = acCut
+        Caption = 'Cut'
+        Checked = False
+        Enabled = True
+        ImageIndex = -1
+        Visible = True
+        Tag = 0
+        Items = <>
+      end    
+      item
+        Action = acPaste
+        Caption = 'Paste'
+        Checked = False
+        Enabled = True
+        ImageIndex = -1
+        Visible = True
+        Tag = 0
+        Items = <>
+      end    
+      item
+        Action = acSelectAll
+        Caption = 'Select All'
+        Checked = False
+        Enabled = True
+        ImageIndex = -1
+        Visible = True
+        Tag = 0
+        Items = <>
+      end    
+      item
+        Action = acDelete
+        Caption = 'Delete'
+        Checked = False
+        Enabled = True
+        ImageIndex = -1
+        Visible = True
+        Tag = 0
+        Items = <>
+      end>
+    Font.Color = clWhite
+    Font.Height = 12
+    Font.Name = 'Segoe UI'
+    Font.Quality = fqCleartypeNatural
+    Style.Background = 2434341
+    Style.Border = 7609047
+    Style.BorderMoreBtn = 5444249
+    Style.BorderMoreBtnHover = 6034605
+    Style.BtnActive = 6493880
+    Style.BtnHover = 5444249
+    Style.Arrow = 2434341
+    Metrics.R = 150
+    Metrics.RBtn = 25
+    Metrics.Border = 25
+    Metrics.Animation = True
+    Left = 326
+    Top = 61
   end
 end

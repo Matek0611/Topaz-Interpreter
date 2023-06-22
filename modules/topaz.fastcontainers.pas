@@ -298,7 +298,7 @@ type
     procedure Sort(AComparator: TTopazListCompareGlobal);
     procedure Insert(AIndex: SizeInt; const AItem: T);
     procedure Assign(const AList: TTopazList);
-    function Empty: Boolean; inline;
+    function Empty: Boolean;
     procedure Clear; virtual;
     function Last: T; inline;
     function First: T; inline;

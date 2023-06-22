@@ -1,0 +1,3 @@
+System.Package(
+  'JSON', 'desc', '1.0.0', ['keywords'], ['author'], 'ISC', 'bugs.com', 'homepage.com'
+);

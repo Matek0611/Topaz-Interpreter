@@ -33,6 +33,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -46,6 +47,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -59,6 +61,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -72,6 +75,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -85,6 +89,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -103,6 +108,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -121,6 +127,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -139,6 +146,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -157,6 +165,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -175,6 +184,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -193,6 +203,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -211,6 +222,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -229,6 +241,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -247,6 +260,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -265,6 +279,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -283,6 +298,7 @@ type
     protected
       function NativeCall(var AInterpreter: TTopazInterpreter; AThread: TThread;
         const AParams: array of TTopazObject; const ARefs: array of Boolean;
+        const AVarRefs: array of TTopazVariable;
         const AGenerics: array of TTopazTypeDefinition): TTopazObject; override;
     public
       constructor Create;
@@ -326,6 +342,7 @@ type
 
     function FuncDefault(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
   public
@@ -367,6 +384,7 @@ type
   private
     function FuncSize(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
   protected
@@ -382,22 +400,27 @@ type
   private
     function FuncToBoolean(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncToDouble(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncToString(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncToStringAny(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncTryParse(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
   public
@@ -445,6 +468,7 @@ type
   private
     function FuncLength(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
   public
@@ -462,26 +486,32 @@ type
 
     function FuncAt(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncLength(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncLowerCase(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncSubstring(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncToCharArray(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncUpperCase(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
   public
@@ -508,86 +538,107 @@ type
   private
     function FuncAdd(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncAt(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncConcatenate(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncDelete(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncDuplicate(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncEvery(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncFill(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncFilter(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncForeach(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncInsert(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncJoin(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncLength(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncMap(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncReduce(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncRemove(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncResize(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncReverse(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncReversed(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncSome(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncSort(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncSorted(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
   public
@@ -600,18 +651,22 @@ type
   private
     function FuncFlags(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncParamsCount(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncRequiredParamsCount(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncReturns(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
   public
@@ -627,6 +682,7 @@ uses Math, DateUtils;
 function TTopazNativeFunctions.TFuncWrite.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   i: SizeInt;
@@ -657,6 +713,7 @@ end;
 function TTopazNativeFunctions.TFuncWriteLine.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   i: SizeInt;
@@ -689,6 +746,7 @@ end;
 function TTopazNativeFunctions.TFuncRead.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   i: SizeInt;
@@ -722,6 +780,7 @@ end;
 function TTopazNativeFunctions.TFuncReadLine.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   i: SizeInt;
@@ -755,6 +814,7 @@ end;
 function TTopazNativeFunctions.TFuncLn.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   res: double;
@@ -811,6 +871,7 @@ end;
 function TTopazNativeFunctions.TFuncArcTan.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   res: double;
@@ -867,6 +928,7 @@ end;
 function TTopazNativeFunctions.TFuncArcTan2.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   res: double;
@@ -924,6 +986,7 @@ end;
 function TTopazNativeFunctions.TFuncSin.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   res: double;
@@ -980,6 +1043,7 @@ end;
 function TTopazNativeFunctions.TFuncCos.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   res: double;
@@ -1036,6 +1100,7 @@ end;
 function TTopazNativeFunctions.TFuncExp.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   res: double;
@@ -1092,6 +1157,7 @@ end;
 function TTopazNativeFunctions.TFuncRound.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   res: Int64;
@@ -1148,6 +1214,7 @@ end;
 function TTopazNativeFunctions.TFuncTrunc.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   res: Int64;
@@ -1204,6 +1271,7 @@ end;
 function TTopazNativeFunctions.TFuncInt.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   res: double;
@@ -1260,6 +1328,7 @@ end;
 function TTopazNativeFunctions.TFuncFrac.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   res: double;
@@ -1316,6 +1385,7 @@ end;
 function TTopazNativeFunctions.TFuncNanoTime.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   dt: TDateTime;
@@ -1329,7 +1399,7 @@ begin
 
   if (Length(AParams) > 0) and AParams[0].IsCallable and not AParams[0].IsNil then begin
     try
-      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [], [], []);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [], [], [], []);
       AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
     finally
       v := UInt64(((MilliSecondsBetween(Now, dt) * 10000)));
@@ -1385,6 +1455,7 @@ end;
 function TTopazNativeFunctions.TFuncAssert.NativeCall(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 var
   msg: UnicodeString = '';
@@ -1460,7 +1531,7 @@ end;
 
 function TTopazClassTTypeInfo.FuncDefault(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
@@ -1632,7 +1703,7 @@ end;
 
 function TTopazTypeExtensionBase.FuncSize(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
@@ -1663,6 +1734,7 @@ end;
 function TTopazIntegerNumberExtension.FuncToBoolean(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
@@ -1672,6 +1744,7 @@ end;
 function TTopazIntegerNumberExtension.FuncToDouble(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
@@ -1681,6 +1754,7 @@ end;
 function TTopazIntegerNumberExtension.FuncToString(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
@@ -1690,6 +1764,7 @@ end;
 function TTopazIntegerNumberExtension.FuncToStringAny(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -1735,6 +1810,7 @@ end;
 function TTopazIntegerNumberExtension.FuncTryParse(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -1786,7 +1862,7 @@ end;
 
 function TTopazCStringExtension.FuncLength(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
@@ -1805,7 +1881,7 @@ end;
 
 function TTopazStringExtension.FuncAt(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -1827,7 +1903,7 @@ end;
 
 function TTopazStringExtension.FuncLength(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
@@ -1837,6 +1913,7 @@ end;
 function TTopazStringExtension.FuncLowerCase(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -1849,6 +1926,7 @@ end;
 function TTopazStringExtension.FuncSubstring(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -1874,9 +1952,10 @@ begin
   Result := AInterpreter.CreateObject(TTopazObject.Create(res));
 end;
 
-function TTopazStringExtension.FuncToCharArray(var AInterpreter: TTopazInterpreter;
-  AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+function TTopazStringExtension.FuncToCharArray(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -1901,6 +1980,7 @@ end;
 function TTopazStringExtension.FuncUpperCase(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -1945,7 +2025,7 @@ end;
 
 function TTopazArrayExtension.FuncAdd(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -1963,7 +2043,7 @@ end;
 
 function TTopazArrayExtension.FuncAt(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -1984,6 +2064,7 @@ end;
 function TTopazArrayExtension.FuncConcatenate(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2015,7 +2096,7 @@ end;
 
 function TTopazArrayExtension.FuncDelete(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2046,6 +2127,7 @@ end;
 function TTopazArrayExtension.FuncDuplicate(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2069,7 +2151,7 @@ end;
 
 function TTopazArrayExtension.FuncEvery(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2087,8 +2169,8 @@ begin
     if AParams[0].Data.FCallable.ParamsCount > 1 then begin
       id := AInterpreter.CreateObject(TTopazObject.Create(i));
       AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
-      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
-    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], [], []);
+    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], [], []);
 
     obj.IncRef;
     AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
@@ -2102,7 +2184,7 @@ end;
 
 function TTopazArrayExtension.FuncFill(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2146,7 +2228,7 @@ end;
 
 function TTopazArrayExtension.FuncFilter(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2164,8 +2246,8 @@ begin
     if AParams[0].Data.FCallable.ParamsCount > 1 then begin
       id := AInterpreter.CreateObject(TTopazObject.Create(i));
       AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
-      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
-    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], [], []);
+    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], [], []);
 
     if obj.AsBoolean then
       arr.Add(data.Data[i], true);
@@ -2178,7 +2260,7 @@ end;
 
 function TTopazArrayExtension.FuncForeach(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2193,8 +2275,8 @@ begin
     if AParams[0].Data.FCallable.ParamsCount > 1 then begin
       id := AInterpreter.CreateObject(TTopazObject.Create(i));
       AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
-      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
-    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], [], []);
+    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], [], []);
 
     obj.IncRef;
     AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
@@ -2203,7 +2285,7 @@ end;
 
 function TTopazArrayExtension.FuncInsert(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2222,7 +2304,7 @@ end;
 
 function TTopazArrayExtension.FuncJoin(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2250,7 +2332,7 @@ end;
 
 function TTopazArrayExtension.FuncLength(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
@@ -2259,7 +2341,7 @@ end;
 
 function TTopazArrayExtension.FuncMap(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2277,8 +2359,8 @@ begin
     if AParams[0].Data.FCallable.ParamsCount > 1 then begin
       id := AInterpreter.CreateObject(TTopazObject.Create(i));
       AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
-      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
-    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], [], []);
+    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], [], []);
 
     arr.Add(obj, true);
     AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
@@ -2290,7 +2372,7 @@ end;
 
 function TTopazArrayExtension.FuncReduce(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2306,8 +2388,8 @@ var
     if AParams[0].Data.FCallable.ParamsCount > 2 then begin
       id := AInterpreter.CreateObject(TTopazObject.Create(i));
       AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
-      acc := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [acc, data[i], id], [false, data[i].IsVar, false], []);
-    end else acc := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [acc, data[i]], [false, data[i].IsVar], []);
+      acc := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [acc, data[i], id], [false, data[i].IsVar, false], [], []);
+    end else acc := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [acc, data[i]], [false, data[i].IsVar], [], []);
 
     AInterpreter.AsyncContext(AThread).Collector.CollectObject(acc);
   end;
@@ -2340,7 +2422,7 @@ end;
 
 function TTopazArrayExtension.FuncRemove(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2358,7 +2440,7 @@ end;
 
 function TTopazArrayExtension.FuncResize(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2373,7 +2455,7 @@ end;
 
 function TTopazArrayExtension.FuncReverse(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2393,7 +2475,7 @@ end;
 
 function TTopazArrayExtension.FuncReversed(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2417,7 +2499,7 @@ end;
 
 function TTopazArrayExtension.FuncSome(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2435,8 +2517,8 @@ begin
     if AParams[0].Data.FCallable.ParamsCount > 1 then begin
       id := AInterpreter.CreateObject(TTopazObject.Create(i));
       AInterpreter.AsyncContext(AThread).Collector.CollectObject(id);
-      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], []);
-    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], []);
+      obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], [], []);
+    end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], [], []);
 
     obj.IncRef;
     AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
@@ -2450,7 +2532,7 @@ end;
 
 function TTopazArrayExtension.FuncSort(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2470,7 +2552,7 @@ end;
 
 function TTopazArrayExtension.FuncSorted(var AInterpreter: TTopazInterpreter;
   AThread: TThread; const AParams: array of TTopazObject;
-  const ARefs: array of Boolean;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2535,6 +2617,7 @@ end;
 function TTopazAnonymousExtension.FuncFlags(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var
@@ -2570,6 +2653,7 @@ end;
 function TTopazAnonymousExtension.FuncParamsCount(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
@@ -2579,6 +2663,7 @@ end;
 function TTopazAnonymousExtension.FuncRequiredParamsCount(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 begin
@@ -2588,6 +2673,7 @@ end;
 function TTopazAnonymousExtension.FuncReturns(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
 var

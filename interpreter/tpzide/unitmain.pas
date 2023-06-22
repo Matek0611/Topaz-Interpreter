@@ -5,7 +5,7 @@ unit UnitMain;
 interface
 
 uses
-  {$IFDEF WINDOWS} Windows, Types, UxTheme, Themes, {$ENDIF}
+  {$IFDEF WINDOWS} Windows, Types, UxTheme, Themes, PospoLite.Menus.Radial,{$ENDIF}
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ActnList, attabs,
   ATStatusBar, ATSynEdit, ec_SyntAnal, ec_proc_lexer,
   ATSynEdit_Adapter_EControl, ATSynEdit_Hotspots, Menus, LCLType, LCLProc,
@@ -32,12 +32,18 @@ type
     acUndo: TAction;
     acRedo: TAction;
     AsyncProcess1: TAsyncProcess;
+    EditorPopupMenu: TPopupMenu;
     MainStatusBar: TATStatus;
     CmdBoxRun: TCmdBox;
     MainActionList: TActionList;
     MainMenu: TMainMenu;
     MainTabs: TATTabs;
     MainSynEdit: TATSynEdit;
+    MenuItem1: TMenuItem;
+    MenuItem2: TMenuItem;
+    MenuItem5: TMenuItem;
+    MenuItem6: TMenuItem;
+    MenuItem7: TMenuItem;
     miReverseLines: TMenuItem;
     miShuffleLines: TMenuItem;
     miAllDupsBlanks: TMenuItem;
@@ -87,7 +93,7 @@ type
     miFile: TMenuItem;
     miClearOpenHistory: TMenuItem;
     miCopy: TMenuItem;
-    OpenDialog1: TOpenDialog;
+    FileOpenDialog: TOpenDialog;
     miSep0: TMenuItem;
     miEdit: TMenuItem;
     miView: TMenuItem;
@@ -97,8 +103,10 @@ type
     miOpen: TMenuItem;
     miRecentOpen: TMenuItem;
     miSep1: TMenuItem;
+    {$IFDEF WINDOWS}EditorRadialMenu: TplxRadialMenu;{$ENDIF}
     pnlCmd: TPanel;
     miSep8: TMenuItem;
+    Separator1: TMenuItem;
     spl1: TSplitter;
     procedure acCopyUpdate(Sender: TObject);
     procedure acCutUpdate(Sender: TObject);
@@ -196,11 +204,14 @@ end;
 procedure TMainForm.FormActivate(Sender: TObject);
 begin
   SetupFormTitleBar(self);
+
   MainSynEdit.OptMinimapCustomScale := ScreenIntScale();
   MainSynEdit.OptStapleWidthPercent := ScreenIntScale();
   MainSynEdit.OptNumbersIndentPercents := ScreenIntScale();
-  MainSynEdit.OptGutterPlusSize := ScreenIntScale(3) div 100;
+  MainSynEdit.OptGutterPlusSize := ScreenIntScale(3) div 100;                      
   MainSynEdit.OptFoldUnderlineOffset := ScreenIntScale(3) div 100;
+  MainSynEdit.PopupText := {$ifdef windows}EditorRadialMenu{$else}EditorPopupMenu{$endif};
+
   MainTabs.Height := ScreenIntScale(40) div 100;
   MainTabs.OptTabHeight := Round(MainTabs.Height * 0.9);
   MainTabs.OptFontScale := ScreenIntScale();
@@ -245,7 +256,7 @@ end;
 
 procedure TMainForm.acOpenExecute(Sender: TObject);
 begin
-  OpenDialog1.Execute;
+  FileOpenDialog.Execute;
 end;
 
 procedure TMainForm.acPasteUpdate(Sender: TObject);
@@ -531,7 +542,7 @@ begin
   mi.cbSize := sizeof(mi);
   mi.fMask := MIM_BACKGROUND or MIM_APPLYTOSUBMENUS;
   mi.hbrBack := CreateSolidBrush($252525);
-  SetMenuInfo(GetMenu(self.Handle), @mi);
+  SetMenuInfo(MainMenu.Handle, @mi);
 
   SetWindowTheme(MainSynEdit.Handle, 'DarkMode_Explorer', nil);
   SetWindowTheme(CmdBoxRun.Handle, 'DarkMode_Explorer', nil);
