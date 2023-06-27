@@ -485,7 +485,7 @@ begin
     if TTopazObject(FObjectPtr).IsLiteral then
       TTopazObject(FObjectPtr).Free
     else
-      TTopazObject(FObjectPtr).DecRef;
+      TTopazObject(FObjectPtr).DecRef; // todo gc
 
   inherited Destroy;
 end;

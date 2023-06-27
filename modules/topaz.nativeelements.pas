@@ -2172,7 +2172,7 @@ begin
       obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i], id], [data.Data[i].IsVar, false], [], []);
     end else obj := AParams[0].Data.FCallable.Invoke(AInterpreter, AThread, [data.Data[i]], [data.Data[i].IsVar], [], []);
 
-    obj.IncRef;
+    obj.IncRef; // todo gc
     AInterpreter.AsyncContext(AThread).Collector.CollectObject(obj);
 
     res := res and obj.AsBoolean();

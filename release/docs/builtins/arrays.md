@@ -3,7 +3,7 @@
 
 # Arrays
 
-`Array` is a data structure that enables storing a collection of multiple items in one area. ...
+`Array` is a data structure that enables storing a collection of multiple items, all of which having the same data type. Topaz arrays are dynamic and zero-indexed. 
 
 ## Syntax
 
@@ -11,6 +11,10 @@
 array of Type
 array of array of ... Type
 ```
+
+## Indexes
+
+...
 
 ## Methods
 
@@ -60,7 +64,7 @@ array of array of ... Type
 
 >> **function** ***Length***(): Int64;
 
-> X
+> Returns the number of elements in the array.
 
 >> **function** ***Map***(*ACallback*: Anonymous): TAutoArray;
 
@@ -88,7 +92,7 @@ array of array of ... Type
 
 >> **function** ***Size***(): Int64;
 
-> X
+> Equivalent to the size of pointer (8 for a 64-bit OS). 
 
 >> **function** ***Some***(*ACallback*: Anonymous): Boolean;
 

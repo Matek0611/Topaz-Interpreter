@@ -197,6 +197,7 @@ var
   sp: TTopazSourcePosition;
   isdoc: Boolean = false;
   docc: TTopazSourceString = '';
+  exb: SizeInt = 0;
 begin
   sp := FPosition;
   Next;
@@ -209,7 +210,12 @@ begin
     end;
   end;
 
-  while not (FCurrent in [#0, '}']) do begin
+  while FCurrent <> #0 do begin
+    if FCurrent = '}' then begin
+      if exb < 1 then break
+      else exb -= 1;
+    end else if FCurrent = '{' then exb += 1;
+
     if isdoc then
       docc += FCurrent;
 

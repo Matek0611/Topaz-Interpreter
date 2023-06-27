@@ -6,7 +6,7 @@ type TMessageBoxButtons = (mbbOk, mbbOkCancel, mbbYesNo, mbbYesNoCancel, mbbRetr
 
 type TMessageBoxResult = (mbrFail, mbrOk, mbrYes, mbrNo, mbrAbort, mbrCancel, mbrIgnore, mbrRetry, mbrContinue);
 
-const OSName := System.VERSION_OS_NAME.LowerCase(); private;
+const OSName := System.VERSION_OS_NAME.LowerCase().Substring(1, 3); private;
 
 case OSName of
   'windows': begin
@@ -68,9 +68,9 @@ end;
 function MessageBox(const ATitle, AText: UnicodeString; AType: TMessageBoxType; AButtons: TMessageBoxButtons): TMessageBoxResult;
 begin
   case OSName of
-    'windows':
+    'win':
       Result := WinMessageBoxResult[MessageBoxW(0, CWideString(ATitle), CWideString(AText), WinMessageBoxType[Integer(AType)] or WinMessageBoxButtons[Integer(AButtons)])];
-    'mac os x': ;
+    'mac': ;
     else ;
   end;
 end;

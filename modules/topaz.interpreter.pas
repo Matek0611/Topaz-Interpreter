@@ -1853,10 +1853,14 @@ var
   i: SizeInt;
 begin
   for i := 0 to Size-1 do begin
-    if not Assigned(Data[i]) or (Data[i].RefCount < 1) then continue;
+    try
+      if not Assigned(Data[i]) or (Data[i].RefCount < 1) then continue;
 
-    Data[i].DecSetRef;
-    Data[i].DecRef;
+      Data[i].DecSetRef;
+      Data[i].DecRef;
+    except
+      continue;
+    end;
   end;
 end;
 
@@ -4007,16 +4011,13 @@ begin
   if Length(AParams) > 0 then begin
     i := TTopazInterpreter(AParams[0]);
     obj := TTopazObject(AParams[2]).Data.FCallable.Invoke(i, TThread(AParams[1]), [self, AObject], [false, false], [], []);
-    obj.IncRef;
-    i.AsyncContext(TThread(AParams[1])).Collector.CollectObject(obj);
-    Result := obj.AsBoolean();
-  end else begin
+  end else
     obj := OpLess(AObject);
-    try
-      Result := obj.AsBoolean();
-    finally
-      obj.Free;
-    end;
+
+  try
+    Result := obj.AsBoolean();
+  finally
+    obj.Free;
   end;
 end;
 
@@ -7375,9 +7376,13 @@ end;
 
 destructor TTopazVariable.Destroy;
 begin
-  if Assigned(FValue) and (FValue.RefCount > 0) then begin
-    FValue.DecSetRef;
-    FValue.DecRef;
+  if Assigned(FValue) and (FValue.RefCount > 0) and (FValue.SetCount > 0) then begin
+    try
+      FValue.DecSetRef;
+      FValue.DecRef;
+    except
+      //.
+    end;
   end;
 
   inherited Destroy;
@@ -8019,7 +8024,7 @@ end;
 
 function TTopazFunction.Clone: TTopazCallable;
 begin
-  Result := TTopazFunction.Create(FOwner, {SafeClone}(FDeclaration), FContext.FParent);
+  Result := TTopazFunction.Create(FOwner, {SafeClone}(FDeclaration), FContext);
   Result.HintDirectives := HintDirectives;
   Result.HintDirectivesKinds := HintDirectivesKinds;
   Result.FCloned := true;
@@ -8616,26 +8621,30 @@ end;
 
 procedure TTopazContextGarbageCollector.FreeObject(var AValue: TTopazObject);
 begin
-  if not Assigned(AValue) or AValue.IsLiteral or (AValue.RefCount < 1) then exit;
+  try
+    if not Assigned(AValue) or AValue.IsLiteral or (AValue.RefCount < 1) or (AValue.SetCount < 0) then exit;
 
-  if AValue.IsConnected then begin
-    InterLockedExchange64(AValue.FRefCount, AValue.FSetCount);
-    exit;
-  end;
+    if AValue.IsConnected then begin
+      InterLockedExchange64(AValue.FRefCount, AValue.FSetCount);
+      exit;
+    end;
 
-  if AValue.RefCount > 1 then begin
-    if Assigned(FParent) then
-      FParent.UncollectObject(AValue);
+    if AValue.RefCount > 1 then begin
+      if Assigned(FParent) then
+        FParent.UncollectObject(AValue);
 
-    if Assigned(FGlobalCollector) then
-      FGlobalCollector.CollectObject(AValue)
-    else AValue.Free;
-  end else begin
-    if Assigned(FGlobalCollector) then begin
-      FGlobalCollector.CollectObject(AValue)
-    end else
-      if FMarkFree then AValue.Free
-      else AValue.DecRef;
+      if Assigned(FGlobalCollector) then
+        FGlobalCollector.CollectObject(AValue)
+      else AValue.Free;
+    end else begin
+      if Assigned(FGlobalCollector) then begin
+        FGlobalCollector.CollectObject(AValue)
+      end else
+        if FMarkFree then AValue.Free
+        else AValue.DecRef;
+    end;
+  except
+    //.
   end;
 end;
 
@@ -8690,17 +8699,17 @@ end;
 procedure TTopazContextGarbageCollector.UncollectObject(
   const AObject: TTopazObject);
 var
-  res: Boolean;
   cs: TCriticalSection;
 begin
-  res := FindOnly(AObject);
-  if not Assigned(AObject) or not res then exit;
+  if not Assigned(AObject) then exit;
 
   if Assigned(FParent) then
     FParent.UncollectObject(AObject); // make sure that object will be removed everywhere
 
-  if Assigned(FGlobalCollector) and res then
-    FGlobalCollector.EjectObject(AObject);
+  if Assigned(FGlobalCollector) then
+    FGlobalCollector.UncollectObject(AObject);
+
+  if not FindOnly(AObject) then exit;
 
   cs := TCriticalSection.Create;
   try
@@ -8780,8 +8789,9 @@ end;
 destructor TTopazContext.Destroy;
 begin
   if Assigned(FReferences) then FReferences.Free;
-  FCollector.Free;
+
   FElements.Free;
+  FCollector.Free;
 
   inherited Destroy;
 end;
@@ -11983,7 +11993,8 @@ function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression;
 var
   expr: TTopazLiteralExpression absolute AExpr;
 begin
-  Result := TTopazObject(expr.ObjectPtr);
+  Result := TTopazObject(expr.ObjectPtr).Clone;
+  AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
 function TTopazInterpreter.VisitExprEnhancedString(AExpr: TTopazExpression;
@@ -12197,6 +12208,8 @@ begin
   SetLength(varrefs, Length(refs));
   for i := 0 to eargs.Elements.Count-1 do begin
     obj := Execute(eargs.Elements[i]);
+    obj.IncRef;
+    AsyncContext(AThread).Collector.CollectObject(obj);
 
     FCS.Enter;
     try
@@ -12555,7 +12568,7 @@ begin
   FContext := TTopazContext.Create(FNativeContext);
   FGlobalContext := FContext;
   FGlobalContext.Collector.SetLimit(TTopazContextGarbageCollector.GC_GLOBAL_LIMIT);
-  FGlobalContext.Elements['SELF'] := TTopazVariable.Create('SELF', CreateObject(TTopazObject.Create(UnicodeString('MAIN'))), true);
+  FGlobalContext.Elements['SELF'] := TTopazVariable.Create('SELF', CreateObject(TTopazObject.Create(UnicodeString('MAIN'))), true, vlPublic, true);
 
   LoadNativeElements;
 end;

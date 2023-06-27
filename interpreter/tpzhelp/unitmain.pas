@@ -274,6 +274,7 @@ begin
   IpParseURL(String(SRC), FileAddrRec);
   FN := NetToDosPath(FileAddrRec.Path);
   FN := CombinePaths(FURL, FN);
+  FURL := ExtractFilePath(FN);
 
   LoadHelpPage(FN);
 end;
