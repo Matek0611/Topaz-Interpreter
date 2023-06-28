@@ -1386,6 +1386,7 @@ type
     procedure VisitStmtUse(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtWith(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtCase(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtSimpleFor(AStmt: TTopazStatement; const AThread: TThread = nil);
 
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -9161,7 +9162,8 @@ begin
         if ASemicolon then Expect(stkSemicolon);
       end;
       stkType: begin
-        // TODO!!!
+        Next;
+        Result := StmtType();
       end;
       stkVar: begin
         Next;
@@ -9220,8 +9222,8 @@ begin
           exitexpr := nil;
           expr := nil;
 
-          if Check(stkSquareLeft) then begin
-            Expect(stkSquareLeft);
+          if Check(stkRoundLeft) then begin
+            Expect(stkRoundLeft);
 
             if Check(stkExit) then begin
               Expect(stkExit);
@@ -9231,8 +9233,8 @@ begin
               exitexpr := ElmtExpression(false);
             end;
 
-            if not Check(stkSquareRight) and Assigned(exitexpr) then exitexpr.Free;
-            Expect(stkSquareRight);
+            if not Check(stkRoundRight) and Assigned(exitexpr) then exitexpr.Free;
+            Expect(stkRoundRight);
 
             if not Check(stkSemicolon) and Assigned(exitexpr) then exitexpr.Free;
           end;
@@ -9271,6 +9273,14 @@ begin
       stkCase: begin
         Next;
         Result := StmtCase();
+      end;
+      stkFor: begin
+        Next;
+        Result := StmtFor();
+      end;
+      stkRepeat: begin
+        Next;
+        Result := StmtRepeat();
       end;
 
       stkNone: FCurrent.Kind := stkEOF;
@@ -9385,7 +9395,7 @@ end;
 
 function TTopazParser.StmtType: TTopazStatement;
 begin
-
+  raise Exception.Create('to do');
 end;
 
 function TTopazParser.StmtExpression(const ASemicolon: Boolean
@@ -9495,33 +9505,110 @@ begin
 end;
 
 function TTopazParser.StmtFor: TTopazStatement;
+var
+  spos: TTopazSourcePosition;
+  cnt: TTopazSourceToken;
+  cntcust: Boolean = false;
+  cnttyp, cntinit: TTopazExpression;
+  cntdown: Boolean = false;
+  body: TTopazStatement = nil;
+  s: TTopazStatements;
 begin
+  spos := FPrevious.StartPos;
 
+  if Check(stkRoundLeft) then begin
+    Expect(stkRoundLeft);
+
+    raise Exception.Create('to do');
+
+    Expect(stkRoundRight);
+  end else begin
+    if Check(stkVar) then begin
+      Expect(stkVar);
+      cntcust := true;
+    end;
+
+    Expect(stkIdentifier);
+    cnt := FPrevious;
+
+    if Check(stkColon) then begin
+      Expect(stkColon);
+      cnttyp := ElmtExpression(false, true);
+    end;
+
+    if Check(stkAssign) then begin
+      Expect(stkAssign);
+
+      cntinit := ElmtExpression(false);
+
+      cntdown := Check(stkDownto);
+      if cntdown then
+        Expect(stkDownto)
+      else
+        Expect(stkTo);
+
+      cntinit := ElmtExpression(false);
+
+      Result := TTopazSimpleForStatement.Create;
+      with Result as TTopazSimpleForStatement do begin
+        CustomCounter := cntcust;
+        Counter := cnt;
+        CounterType := cnttyp;
+        IsDownto := cntdown;
+        InitValue := cntinit;
+      end;
+    end else begin
+      raise Exception.Create('to do');
+    end;
+  end;
+
+  Expect(stkDo);
+  Result.StartPos := spos;
+
+  if not Check(stkSemicolon) then
+    body := StmtDeclaration()
+  else begin
+    Expect(stkSemicolon);
+    Result.EndPos := FPrevious.EndPos;
+  end;
+
+  if not Assigned(body) then
+    body := TTopazBlockStatement.Create(TTopazStatements.Create)
+  else if not (body is TTopazBlockStatement) then begin
+    s := TTopazStatements.Create;
+    s.Add(body);
+    body := TTopazBlockStatement.Create(s);
+  end;
+
+  TTopazCustomForStatement(Result).Body := body;
 end;
 
 function TTopazParser.StmtRepeat: TTopazStatement;
 begin
-
+  raise Exception.Create('to do');
 end;
 
 function TTopazParser.StmtWhile: TTopazStatement;
 var
   expr: TTopazExpression;
-  body: TTopazStatement;
+  body: TTopazStatement = nil;
   s: TTopazStatements;
 begin
   expr := ElmtExpression();
 
   if not Check(stkDo) then expr.Free;
   Expect(stkDo);
-  try
-    body := StmtDeclaration();
-  except
-    on Exception do begin
-      expr.Free;
-      raise;
+
+  if not Check(stkSemicolon) then begin
+    try
+      body := StmtDeclaration();
+    except
+      on Exception do begin
+        expr.Free;
+        raise;
+      end;
     end;
-  end;
+  end else Expect(stkSemicolon);
 
   if not Assigned(body) then
     body := TTopazBlockStatement.Create(TTopazStatements.Create)
@@ -10649,6 +10736,12 @@ begin
       Resolve(TTopazWhileStatement(AStmt).Body, AThread);
       Dec(FLoops);
     end;
+    skForSimple: begin
+      Inc(FLoops);
+      Resolve(TTopazSimpleForStatement(AStmt).CounterType, AThread);
+      Resolve(TTopazSimpleForStatement(AStmt).InitValue, AThread);
+      Dec(FLoops);
+    end;
     skBreak, skContinue: begin
       if FLoops <= 0 then
         raise ETopazResolverError.Create(AStmt.StartPos, AStmt.EndPos, UnicodeFormat(TOPAZ_RS_RESOLVER_OUTSIDE_LOOP, [IfThen(AStmt.Kind = skBreak, 'BREAK', 'CONTINUE')]), TOPAZ_RESOLVER_OUTSIDE_LOOP, FParser.FInterpreter);
@@ -11389,6 +11482,8 @@ begin
 
   if Assigned(decl.Expression) then begin
     val := Execute(decl.Expression, AThread);
+    //val.IncRef;
+    //AsyncContext(AThread).Collector.CollectObject(val);
 
     if val.IsHolder or val.TypeDefinition.IsSystem then
       raise ETopazRuntimeError.Create(decl.Expression.StartPos, decl.Expression.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
@@ -11623,7 +11718,7 @@ procedure TTopazInterpreter.VisitStmtProperty(AStmt: TTopazStatement;
 var
   prop: TTopazPropertyDeclStatement absolute AStmt;
 begin
-
+  raise Exception.Create('to do');
 end;
 
 procedure TTopazInterpreter.VisitStmtUse(AStmt: TTopazStatement;
@@ -11938,6 +12033,62 @@ begin
   end;
 end;
 
+procedure TTopazInterpreter.VisitStmtSimpleFor(AStmt: TTopazStatement;
+  const AThread: TThread);
+var
+  f: TTopazSimpleForStatement absolute AStmt;
+  obj, initval: TTopazObject;
+  isc: Boolean = false;
+  pctx: TTopazContext;
+  cntvar: TTopazVariable;
+begin
+  pctx := AsyncContext(AThread);
+  SetActiveAsyncContext(TTopazContext.Create(pctx), AThread, false);
+
+  try
+    initval := Execute(f.InitValue, AThread);
+    initval.IncRef;
+
+    if f.CustomCounter then begin
+      cntvar := TTopazVariable.Create(TopazUpperCase(f.Counter.Term), initval, false, vlPublic, true);
+      AsyncContext(AThread).Elements[cntvar.Name] := cntvar;
+    end else begin
+      cntvar := AsyncContext(AThread).FindVariable(f.Counter.Term, -1);
+      // to do
+    end;
+
+    //obj := Execute(w.Condition, AThread);
+    //
+    //while Assigned(obj) and obj.AsBoolean do begin
+    //  try
+    //    Execute(w.Body);
+    //  except
+    //    on ETopazBreakControl do break;
+    //    on ebp: ETopazBreakWithParamControl do begin
+    //      if ebp.LoopsLeft < 2 then break;
+    //      raise ETopazBreakWithParamControl.Create(ebp.Message, ebp.LoopsLeft - 1);
+    //    end;
+    //    on ETopazContinueControl do isc := true;
+    //    on ETopazRuntimeError do raise;
+    //    on ETopazSourceError do raise;
+    //    on ETopazException do raise;
+    //    on Exception do raise;
+    //  end;
+    //
+    //  obj := Execute(w.Condition, AThread);
+    //
+    //  if isc then begin
+    //    isc := false;
+    //    continue;
+    //  end;
+    //
+    //  if Assigned(AsyncFuncExit(AThread)) then break;
+    //end;
+  finally
+    SetActiveAsyncContext(pctx, AThread, true);
+  end;
+end;
+
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
 var
@@ -11993,8 +12144,8 @@ function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression;
 var
   expr: TTopazLiteralExpression absolute AExpr;
 begin
-  Result := TTopazObject(expr.ObjectPtr).Clone;
-  AsyncContext(AThread).Collector.CollectObject(Result);
+  Result := TTopazObject(expr.ObjectPtr);//.Clone;
+  //AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
 function TTopazInterpreter.VisitExprEnhancedString(AExpr: TTopazExpression;
@@ -12921,6 +13072,7 @@ begin
     skUse: VisitStmtUse(AStmt, AThread);
     skWith: VisitStmtWith(AStmt, AThread);
     skCase: VisitStmtCase(AStmt, AThread);
+    skForSimple: VisitStmtSimpleFor(AStmt, AThread);
 
   end;
 end;

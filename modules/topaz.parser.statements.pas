@@ -477,6 +477,43 @@ type
     property DefaultCase: TTopazCaseStatementPart read FDefaultCase write FDefaultCase;
   end;
 
+  { TTopazCustomForStatement }
+
+  TTopazCustomForStatement = class(TTopazStatement)
+  private
+    FBody: TTopazStatement;
+    FCounter: TTopazSourceToken;
+    FCounterType: TTopazExpression;
+    FCustomCounter: Boolean;
+  protected
+    procedure CloneBasics(AStmt: TTopazStatement); reintroduce;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    property CustomCounter: Boolean read FCustomCounter write FCustomCounter;
+    property Counter: TTopazSourceToken read FCounter write FCounter;
+    property CounterType: TTopazExpression read FCounterType write FCounterType;
+    property Body: TTopazStatement read FBody write FBody;
+  end;
+
+  { TTopazSimpleForStatement }
+
+  TTopazSimpleForStatement = class(TTopazCustomForStatement)
+  private
+    FInitValue: TTopazExpression;
+    FIsDownto: Boolean;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazSimpleForStatement; override;
+
+    property IsDownto: Boolean read FIsDownto write FIsDownto;
+    property InitValue: TTopazExpression read FInitValue write FInitValue;
+  end;
+
 implementation
 
 uses Topaz.Interpreter, Topaz.Parser.Expressions;
@@ -1371,6 +1408,69 @@ begin
 
   if Assigned(FDefaultCase) then
     Result.FDefaultCase := FDefaultCase.Clone;
+end;
+
+{ TTopazCustomForStatement }
+
+procedure TTopazCustomForStatement.CloneBasics(AStmt: TTopazStatement);
+begin
+  inherited CloneBasics(AStmt);
+
+  TTopazCustomForStatement(AStmt).FCustomCounter := FCustomCounter;
+  TTopazCustomForStatement(AStmt).FCounter := FCounter;
+  TTopazCustomForStatement(AStmt).FCounterType := SafeClone(FCounterType);
+  TTopazCustomForStatement(AStmt).FBody := SafeClone(FBody);
+end;
+
+constructor TTopazCustomForStatement.Create;
+begin
+  inherited Create;
+
+  FCustomCounter := false;
+  FCounter := Default(TTopazSourceToken);
+  FCounterType := nil;
+  FBody := nil;
+end;
+
+destructor TTopazCustomForStatement.Destroy;
+begin
+  if Assigned(FCounterType) then FCounterType.Free;
+  if Assigned(FBody) then FBody.Free;
+
+  inherited Destroy;
+end;
+
+{ TTopazSimpleForStatement }
+
+constructor TTopazSimpleForStatement.Create;
+begin
+  inherited Create;
+
+  FKind := skForSimple;
+
+  FIsDownto := false;
+  FInitValue := nil;
+end;
+
+destructor TTopazSimpleForStatement.Destroy;
+begin
+  if Assigned(FInitValue) then FInitValue.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazSimpleForStatement.AsString: TTopazSourceString;
+begin
+  Result := '<simple for>';
+end;
+
+function TTopazSimpleForStatement.Clone: TTopazSimpleForStatement;
+begin
+  Result := TTopazSimpleForStatement.Create;
+  CloneBasics(Result);
+
+  Result.FIsDownto := FIsDownto;
+  Result.FInitValue := SafeClone(FInitValue);
 end;
 
 end.

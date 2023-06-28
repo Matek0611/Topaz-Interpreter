@@ -49,7 +49,8 @@ type
     skVarConstDecl, skFuncDecl, skPropertyDecl,
     skClassDecl, skSpecializedClassDecl, skMetaclassDecl,
     skArrayDecl, skSetDecl, skEnumDecl, skPointerDecl,
-    skIf, skFor, skWhile, skRepeat, skWith, skCase, skTryFinally, skTryExcept,
+    skIf, skForSimple, skForComplex, skForeach, skWhile, skRepeat, skWith, skCase,
+    skTryFinally, skTryExcept,
     skBreak, skContinue, skExit,
     skBlock, skAsm, skPack, skUse, skProtected
   );
@@ -243,12 +244,12 @@ procedure TTopazAbstractElement.CloneBasics(AElement: TTopazAbstractElement);
 begin
   if not Assigned(AElement) then exit;
 
-  HintDirectives := AElement.HintDirectives;
-  HintDirectivesKinds := AElement.HintDirectivesKinds;
+  AElement.HintDirectives := HintDirectives;
+  AElement.HintDirectivesKinds := HintDirectivesKinds;
 
-  FIsLocal := AElement.FIsLocal;
-  FIsPublic := AElement.FIsPublic;
-  if Assigned(AElement.FAttributes) then FAttributes := AElement.FAttributes.Clone else FAttributes := nil;
+  AElement.FIsLocal := FIsLocal;
+  AElement.FIsPublic := FIsPublic;
+  AElement.FAttributes := SafeClone(FAttributes);
 end;
 
 constructor TTopazAbstractElement.Create;

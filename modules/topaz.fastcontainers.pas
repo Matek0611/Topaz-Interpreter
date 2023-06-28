@@ -1208,7 +1208,10 @@ begin
   Dec(FSize);
 
   if AFree and Assigned(FFreeProc) then
+  try
     FFreeProc(ANode^.Value);
+  except
+  end;
 
   Dispose(ANode);
   ANode := nil;
@@ -1625,7 +1628,10 @@ begin
 
   if id < 0 then exit;
   if AFree and Assigned(FOnElementFree) then
+  try
     FOnElementFree(FArray[id]);
+  except
+  end;
 
   for i := id to FSize-2 do
     FArray[i] := FArray[i + 1];
@@ -1720,7 +1726,10 @@ var
 begin
   if Assigned(FOnElementFree) then begin
     for i := 0 to FSize-1 do
+    try
       FOnElementFree(FArray[i]);
+    except
+    end;
   end;
 
   FSize := 0;

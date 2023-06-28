@@ -4,7 +4,13 @@ begin
     System.WriteLine(func(arg));
 end;
 
+{
+for (var i: type := 0, var x := 10, b := 8; b > 0; i += 1, b -= 3) do ...
+for var t: type := 0 to/downto 10 do ...
+for var a: type in b do ...
 
+break(0) on a > 0;
+}
 
 //foreach(nil, 5, 7**9, 'dsfd');
 foreach(function(x: integer): integer => x**x, 3, 9);

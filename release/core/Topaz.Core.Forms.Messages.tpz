@@ -10,7 +10,7 @@ const OSName := System.VERSION_OS_NAME.LowerCase().Substring(1, 3); private;
 
 case OSName of
   'windows': begin
-    function MessageBoxW(hWnd: QWord; lpText, lpCaption: CWideString; uType: LongWord): Integer => external in 'user32'; static; private;
+    function MessageBoxW(hWnd: QWord; lpText, lpCaption: CWideString; uType: LongWord): Integer; static; private; => external in 'user32';
 
     const WinMessageBoxType: array of LongWord := [
           $00000040, // MB_ICONINFORMATION
