@@ -6430,7 +6430,9 @@ begin
   FIsLocal := false;
 
   if FElementKind = oeFunctions then
-    FCallables := TTopazCallables.Create;
+    FCallables := TTopazCallables.Create
+  else
+    FCallables := nil;
 end;
 
 destructor TTopazObjectElement.Destroy;
@@ -7888,7 +7890,7 @@ end;
 
 destructor TTopazFunction.Destroy;
 begin
-  if {not FCloned and} Assigned(FDeclaration) then FDeclaration.Free;
+  if not FCloned and Assigned(FDeclaration) then FDeclaration.Free;
   if {not FCloned and} Assigned(FContext) then begin
     if FBinded and Assigned(FContext.FParent) then FContext.FParent.Free;
     FContext.Free;
@@ -8027,7 +8029,7 @@ end;
 
 function TTopazFunction.Clone: TTopazCallable;
 begin
-  Result := TTopazFunction.Create(FOwner, SafeClone(FDeclaration), FContext);
+  Result := TTopazFunction.Create(FOwner, {SafeClone}(FDeclaration), FContext.FParent);
   Result.HintDirectives := HintDirectives;
   Result.HintDirectivesKinds := HintDirectivesKinds;
   Result.FCloned := true;
@@ -8243,7 +8245,7 @@ begin
       end;
 
       if (i < reqpc) or (i < Length(AParams)) then begin
-        if not (fs.Params[i].ByRef and (AParams[i].DataType in [okInstance, okPointer])) then begin
+        if not (fs.Params[i].ByRef and (AParams[i].DataType in [okInstance, okCallable, okPointer])) then begin
           fargs[i] := AParams[i].Clone;
           fargs[i].IncRef;
           ctx.Collector.CollectObject(fargs[i]);
@@ -11871,9 +11873,9 @@ begin
                 SetActiveAsyncContext(oe.AsNamespace.Context, AThread, false);
 
                 toe := FGlobalContext.FindConstant('SELF', -1);
-                if not Assigned(toe) then
-                  FGlobalContext.Elements['SELF'] := TTopazVariable.Create('SELF', CreateObject(TTopazObject.Create(oe.AsNamespace.Path)), true)
-                else begin
+                if not Assigned(toe) then begin
+                  FGlobalContext.Elements['SELF'] := TTopazVariable.Create('SELF', CreateObject(TTopazObject.Create(oe.AsNamespace.Path)), true, vlPrivate, true);
+                end else begin
                   with toe.AsConstant.Value do begin
                     DecSetRef;
                     DecRef;
@@ -12803,8 +12805,10 @@ begin
             with FHintsQueue.Pop do
               ReportHintDirective(Key, Value.Key, Value.Value);
         end;
+        Now;
       finally
-        stmts.Free;
+        if Assigned(stmts) then
+          stmts.Free;
         stmts := nil;
       end;
     except
