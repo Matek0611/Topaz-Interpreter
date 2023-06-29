@@ -500,10 +500,13 @@ end;
 
 function TTopazLiteralExpression.Clone: TTopazExpression;
 begin
-  Result := TTopazLiteralExpression.Create(FIdentifier, FObjectPtr);
+  Result := TTopazLiteralExpression.Create(FIdentifier, nil);
   CloneBasics(Result);
+
+  TTopazLiteralExpression(Result).FFreeObj := true;
+
   if Assigned(FObjectPtr) then
-    FObjectPtr := TTopazObject(FObjectPtr).Clone;
+    TTopazLiteralExpression(Result).FObjectPtr := TTopazObject(FObjectPtr).Clone;
 end;
 
 { TTopazVarConstExpression }

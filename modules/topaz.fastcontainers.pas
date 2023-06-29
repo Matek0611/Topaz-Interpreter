@@ -1762,6 +1762,7 @@ end;
 
 function TTopazList.ArrayCopy: TTopazListOfT;
 begin
+  Result := nil;
   SetLength(Result, FSize);
   Result := Copy(FArray, 0, FSize);
 end;
@@ -1810,6 +1811,7 @@ class function TTopazArrayHelper.Convert(AArray: array of T;
 var
   i: SizeInt;
 begin
+  Result := nil;
   SetLength(Result, 0);
   if APopCount > Length(AArray) then exit;
   SetLength(Result, Length(AArray)-APopCount);

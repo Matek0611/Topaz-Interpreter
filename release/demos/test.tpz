@@ -102,10 +102,10 @@ case x of
   0, 5: system.writeline('x ok');
   else system.writeline('x nie');
 end;
-
+ exit;
 [2, 5, 3, 2].Every(function(n: integer): boolean => n < 10);
 
-[900, 45 * 6, 276, 56 + 7].Map(function(n, i: integer): string => '(' + i.ToString() + ') ' + n.ToString(16));
+[900, 45 * 6, 276, 56 + 7].Map(function(n, i: integer): string => '(' + i.ToString() + ') ' + (n.ToString(16)));
 [3, 2, 'b'].Concatenate(5, ['dfsd', 6, 'sdsd', [9]], 8, 'a');
 
 var a := [2];

@@ -10,6 +10,7 @@ unit Topaz.NativeElements;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$WARN 5024 off : Parameter "$1" not used}
 
 interface
 

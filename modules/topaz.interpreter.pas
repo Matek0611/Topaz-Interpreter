@@ -317,28 +317,28 @@ type
     procedure IncSetRef;
     procedure DecSetRef;
 
-    function IsNil: Boolean; inline;
-    function IsInstance: Boolean; inline;
-    function IsCallable: Boolean; inline;
-    function IsFloat: Boolean; inline;
-    function IsInteger: Boolean; inline;
-    function IsUnsignedInteger: Boolean; inline;
-    function IsSignedInteger: Boolean; inline;
-    function IsRangeInteger: Boolean; inline;
-    function IsRangeDouble: Boolean; inline;
-    function IsRangeNumber: Boolean; inline;
-    function IsNumber: Boolean; inline;
-    function IsString: Boolean; inline;
-    function IsBoolean: Boolean; inline;
-    function IsChar: Boolean; inline;
-    function IsCharOrString: Boolean; inline;
-    function IsPointer: Boolean; inline;
-    function IsEnum: Boolean; inline;
-    function IsRange: Boolean; inline;
-    function IsArray: Boolean; inline;
-    function IsMetaClass: Boolean; inline;
-    function IsType: Boolean; inline;
-    function IsHolder: Boolean; inline;
+    function IsNil: Boolean;
+    function IsInstance: Boolean;
+    function IsCallable: Boolean;
+    function IsFloat: Boolean;
+    function IsInteger: Boolean;
+    function IsUnsignedInteger: Boolean;
+    function IsSignedInteger: Boolean;
+    function IsRangeInteger: Boolean;
+    function IsRangeDouble: Boolean;
+    function IsRangeNumber: Boolean;
+    function IsNumber: Boolean;
+    function IsString: Boolean;
+    function IsBoolean: Boolean;
+    function IsChar: Boolean;
+    function IsCharOrString: Boolean;
+    function IsPointer: Boolean;
+    function IsEnum: Boolean;
+    function IsRange: Boolean;
+    function IsArray: Boolean;
+    function IsMetaClass: Boolean;
+    function IsType: Boolean;
+    function IsHolder: Boolean;
 
     function DataType: TTopazObjectKind; inline;
     function TypeName: TTopazSourceString;
@@ -1521,6 +1521,7 @@ function TypeDefsArray(const AArray: array of TTopazTypeDefinition): TTopazTypeD
 var
   i: SizeInt;
 begin
+  Result := nil;
   SetLength(Result, Length(AArray));
 
   for i := Low(AArray) to High(AArray) do
@@ -1531,6 +1532,7 @@ function TypeDefsArray(const AArray: array of TTopazObject): TTopazTypeDefinitio
 var
   i: SizeInt;
 begin
+  Result := nil;
   SetLength(Result, Length(AArray));
 
   for i := Low(AArray) to High(AArray) do
@@ -1541,6 +1543,7 @@ function ObjectsArray(const AArray: array of TTopazObject): TTopazObjectArray;
 var
   i: SizeInt;
 begin
+  Result := nil;
   SetLength(Result, Length(AArray));
 
   for i := Low(AArray) to High(AArray) do
@@ -3677,7 +3680,6 @@ end;
 
 destructor TTopazObject.Destroy;
 begin
-  //if Assigned(FTypeDef) then WriteLn(FTypeDef.Name);
   if Assigned(FData.FInstance) and (FData.Kind = okInstance) and FData.FFreeInstance then FData.FInstance.Free;
   if Assigned(FData.FCallable) and (FData.Kind = okCallable) and FData.FStandalone then FData.FCallable.Free;
   if Assigned(FTypeDef) and FCustomDef then FTypeDef.Free;
@@ -7886,7 +7888,7 @@ end;
 
 destructor TTopazFunction.Destroy;
 begin
-  if not FCloned and Assigned(FDeclaration) then FDeclaration.Free;
+  if {not FCloned and} Assigned(FDeclaration) then FDeclaration.Free;
   if {not FCloned and} Assigned(FContext) then begin
     if FBinded and Assigned(FContext.FParent) then FContext.FParent.Free;
     FContext.Free;
@@ -8025,7 +8027,7 @@ end;
 
 function TTopazFunction.Clone: TTopazCallable;
 begin
-  Result := TTopazFunction.Create(FOwner, {SafeClone}(FDeclaration), FContext);
+  Result := TTopazFunction.Create(FOwner, SafeClone(FDeclaration), FContext);
   Result.HintDirectives := HintDirectives;
   Result.HintDirectivesKinds := HintDirectivesKinds;
   Result.FCloned := true;
@@ -8241,7 +8243,7 @@ begin
       end;
 
       if (i < reqpc) or (i < Length(AParams)) then begin
-        if not (fs.Params[i].ByRef and (AParams[i].DataType in [okInstance, okCallable, okPointer])) then begin
+        if not (fs.Params[i].ByRef and (AParams[i].DataType in [okInstance, okPointer])) then begin
           fargs[i] := AParams[i].Clone;
           fargs[i].IncRef;
           ctx.Collector.CollectObject(fargs[i]);
@@ -9965,7 +9967,7 @@ end;
 function TTopazParser.ElmtExpressions(const AWithAsgn: Boolean;
   const ATokensStop: TTopazSourceTokenKinds): TTopazExpression;
 var
-  p: array of TTopazExpression;
+  p: array of TTopazExpression = nil;
   spos: TTopazSourcePosition;
   i: SizeInt;
 begin
@@ -11482,8 +11484,6 @@ begin
 
   if Assigned(decl.Expression) then begin
     val := Execute(decl.Expression, AThread);
-    //val.IncRef;
-    //AsyncContext(AThread).Collector.CollectObject(val);
 
     if val.IsHolder or val.TypeDefinition.IsSystem then
       raise ETopazRuntimeError.Create(decl.Expression.StartPos, decl.Expression.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);

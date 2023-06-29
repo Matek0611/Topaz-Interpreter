@@ -17,6 +17,11 @@
           <UseExternalDbgSyms Value="True"/>
         </Debugging>
       </Linking>
+      <Other>
+        <CompilerMessages>
+          <IgnoredMessages idx6058="True"/>
+        </CompilerMessages>
+      </Other>
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
@@ -71,7 +76,7 @@
       </Item12>
       <Item13>
         <Filename Value="..\modules\topaz.codeanalyzer.pas"/>
-        <UnitName Value="topaz.codeanalyzer"/>
+        <UnitName Value="Topaz.CodeAnalyzer"/>
       </Item13>
     </Files>
     <CompatibilityMode Value="True"/>
