@@ -481,11 +481,15 @@ end;
 
 destructor TTopazLiteralExpression.Destroy;
 begin
-  if Assigned(FObjectPtr) and FFreeObj then
-    if TTopazObject(FObjectPtr).IsLiteral then
-      TTopazObject(FObjectPtr).Free
-    else
-      TTopazObject(FObjectPtr).DecRef; // todo gc
+  try
+    if Assigned(FObjectPtr) and FFreeObj and (TTopazObject(FObjectPtr).RefCount > 0)
+    and (TTopazObject(FObjectPtr).SetCount >= 0) then
+      if TTopazObject(FObjectPtr).IsLiteral then
+        TTopazObject(FObjectPtr).Free
+      else
+        TTopazObject(FObjectPtr).DecRef; // todo gc
+  except
+  end;
 
   inherited Destroy;
 end;
@@ -506,7 +510,7 @@ begin
   TTopazLiteralExpression(Result).FFreeObj := true;
 
   if Assigned(FObjectPtr) then
-    TTopazLiteralExpression(Result).FObjectPtr := TTopazObject(FObjectPtr).Clone;
+    TTopazLiteralExpression(Result).FObjectPtr := TTopazObject(FObjectPtr).Clone();
 end;
 
 { TTopazVarConstExpression }

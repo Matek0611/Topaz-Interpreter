@@ -14,3 +14,4 @@ break(0) on a > 0;
 
 //foreach(nil, 5, 7**9, 'dsfd');
 foreach(function(x: integer): integer => x**x, 3, 9);
+

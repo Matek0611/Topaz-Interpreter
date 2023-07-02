@@ -1,3 +1,34 @@
 { Topaz.Core.Stream }
 
+type TStreamSeekOrigin = (soStart, soCurrent, soEnd);
+type TStreamHandle = QWord;
+
+type TStream = class
+  protected
+    procedure SetStreamSize(AValue: Int64); unimplemented;
+    begin
+      //
+    end;
+  public
+    function Read(var ABuffer: Pointer; ACount: LongInt): LongInt; unimplemented; => 0;
+    function Write(const ABuffer: Pointer; ACount: LongInt): LongInt; unimplemented; => 0;
+    function Seek(const AOffset: LongInt; AOrigin: TStreamSeekOrigin): LongInt; unimplemented; => 0;
+
+    property Position: Int64
+      read (function(): Int64 => Seek(0, TStreamSeekOrigin.soCurrent))
+      write (procedure(AValue: Int64) => Seek(AValue, TStreamSeekOrigin.soStart));
+
+    property Size: Int64
+      read (function(): Int64;
+        begin
+          const p := Seek(0, TStreamSeekOrigin.soCurrent);
+          Result := Seek(0, TStreamSeekOrigin.soEnd);
+          Seek(p, TStreamSeekOrigin.soStart);
+        end)
+      write SetStreamSize;
+end;
+
+type THandleStream = class(TStream)
+
+end;
 

@@ -124,7 +124,11 @@ array of array of ... Type
   System.ReadLine(n);
 
   arr.Resize(n);
-  arr.Foreach(procedure(v: UnicodeString; i: Int64) => System.Read(arr[i]));
+  arr.Foreach(procedure(v: UnicodeString; i: Int64);
+  begin
+    System.Read(v);
+    arr[i] := v;
+  end);
   arr.Sort();
 
   System.WriteLine(arr.Join(", "));

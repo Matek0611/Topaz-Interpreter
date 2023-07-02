@@ -8640,12 +8640,12 @@ begin
 
       if Assigned(FGlobalCollector) then
         FGlobalCollector.CollectObject(AValue)
-      else AValue.Free;
+      else FreeAndNil(AValue);
     end else begin
       if Assigned(FGlobalCollector) then begin
         FGlobalCollector.CollectObject(AValue)
       end else
-        if FMarkFree then AValue.Free
+        if FMarkFree then FreeAndNil(AValue)
         else AValue.DecRef;
     end;
   except
@@ -9551,7 +9551,7 @@ begin
       else
         Expect(stkTo);
 
-      cntinit := ElmtExpression(false);
+      //cntinit := ElmtExpression(false);
 
       Result := TTopazSimpleForStatement.Create;
       with Result as TTopazSimpleForStatement do begin
@@ -12039,7 +12039,7 @@ procedure TTopazInterpreter.VisitStmtSimpleFor(AStmt: TTopazStatement;
   const AThread: TThread);
 var
   f: TTopazSimpleForStatement absolute AStmt;
-  obj, initval: TTopazObject;
+  obj, initval, endval: TTopazObject;
   isc: Boolean = false;
   pctx: TTopazContext;
   cntvar: TTopazVariable;
@@ -12056,8 +12056,20 @@ begin
       AsyncContext(AThread).Elements[cntvar.Name] := cntvar;
     end else begin
       cntvar := AsyncContext(AThread).FindVariable(f.Counter.Term, -1);
-      // to do
+
+      if not Assigned(cntvar) then
+        raise ETopazRuntimeError.Create(f.Counter.StartPos, f.Counter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [f.Counter.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
+
+      cntvar.Value.DecSetRef;
+      if not cntvar.Value.IsConnected and (cntvar.Value.RefCount > 1) then
+        AsyncContext(AThread).Collector.CollectObject(cntvar.Value);
+      cntvar.Value.DecRef;
+
+      cntvar.Value := initval;
+      initval.IncSetRef;
     end;
+
+    endval := Execute(f.);
 
     //obj := Execute(w.Condition, AThread);
     //
@@ -12146,8 +12158,9 @@ function TTopazInterpreter.VisitExprLiteral(AExpr: TTopazExpression;
 var
   expr: TTopazLiteralExpression absolute AExpr;
 begin
-  Result := TTopazObject(expr.ObjectPtr);//.Clone;
-  //AsyncContext(AThread).Collector.CollectObject(Result);
+  Result := TTopazObject(expr.ObjectPtr).Clone;
+  Result.IsLiteral := false;
+  AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
 function TTopazInterpreter.VisitExprEnhancedString(AExpr: TTopazExpression;
@@ -12269,6 +12282,7 @@ begin
   Result := nil;
 
   el := Execute(r.Element, AThread);
+  AsyncContext(AThread).Collector.CollectObject(el);
   if Assigned(r.Specialized) then
     spec := Execute(r.Specialized, AThread)
   else
@@ -12361,8 +12375,8 @@ begin
   SetLength(varrefs, Length(refs));
   for i := 0 to eargs.Elements.Count-1 do begin
     obj := Execute(eargs.Elements[i]);
-    obj.IncRef;
-    AsyncContext(AThread).Collector.CollectObject(obj);
+    //obj.IncRef;
+    //AsyncContext(AThread).Collector.CollectObject(obj);
 
     FCS.Enter;
     try
@@ -12664,12 +12678,13 @@ begin
   if not plist.Elements.Empty then begin
     for i := 0 to plist.Elements.Count-1 do begin
       obj := Execute(plist.Elements[i], AThread);
-      AsyncContext(AThread).Collector.CollectObject(obj);
+      //obj.IncRef;
+      //AsyncContext(AThread).Collector.CollectObject(obj);
 
-      if obj.IsLiteral then begin
-        obj := obj.Clone;
-        AsyncContext(AThread).Collector.CollectObject(obj);
-      end;
+      //if obj.IsLiteral then begin
+      //  obj := obj.Clone;
+      //  AsyncContext(AThread).Collector.CollectObject(obj);
+      //end;
 
       tab.Add(obj, true);
     end;
@@ -12805,7 +12820,6 @@ begin
             with FHintsQueue.Pop do
               ReportHintDirective(Key, Value.Key, Value.Value);
         end;
-        Now;
       finally
         if Assigned(stmts) then
           stmts.Free;
