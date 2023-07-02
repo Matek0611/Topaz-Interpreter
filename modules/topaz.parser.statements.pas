@@ -501,6 +501,7 @@ type
 
   TTopazSimpleForStatement = class(TTopazCustomForStatement)
   private
+    FFinalValue: TTopazExpression;
     FInitValue: TTopazExpression;
     FIsDownto: Boolean;
   public
@@ -512,6 +513,7 @@ type
 
     property IsDownto: Boolean read FIsDownto write FIsDownto;
     property InitValue: TTopazExpression read FInitValue write FInitValue;
+    property FinalValue: TTopazExpression read FFinalValue write FFinalValue;
   end;
 
 implementation
@@ -593,13 +595,12 @@ end;
 
 function TTopazVarConstDeclStatement.AsString: TTopazSourceString;
 begin
-  if IsConst then Result := 'const'
-  else Result := 'var';
+  Result := '<';
 
-  Result += FName.Term + ': ' + FTyp{%H-}.ToString;
+  if IsConst then Result += 'const'
+  else Result += 'var';
 
-  if Assigned(FExpression) then
-    Result += ' = ' + FExpression.AsString;
+  Result += ' "' + FName.Term + '">';
 end;
 
 function TTopazVarConstDeclStatement.Clone: TTopazVarConstDeclStatement;
@@ -1450,11 +1451,13 @@ begin
 
   FIsDownto := false;
   FInitValue := nil;
+  FFinalValue := nil;
 end;
 
 destructor TTopazSimpleForStatement.Destroy;
 begin
   if Assigned(FInitValue) then FInitValue.Free;
+  if Assigned(FFinalValue) then FFinalValue.Free;
 
   inherited Destroy;
 end;
@@ -1471,6 +1474,7 @@ begin
 
   Result.FIsDownto := FIsDownto;
   Result.FInitValue := SafeClone(FInitValue);
+  Result.FFinalValue := SafeClone(FFinalValue);
 end;
 
 end.

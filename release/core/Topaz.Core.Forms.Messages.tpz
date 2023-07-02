@@ -9,7 +9,7 @@ type TMessageBoxResult = (mbrFail, mbrOk, mbrYes, mbrNo, mbrAbort, mbrCancel, mb
 const OSName := System.VERSION_OS_NAME.LowerCase().Substring(1, 3); private;
 
 case OSName of
-  'windows': begin
+  'win': begin
     function MessageBoxW(hWnd: QWord; lpText, lpCaption: CWideString; uType: LongWord): Integer; static; private; => external in 'user32';
 
     const WinMessageBoxType: array of LongWord := [
@@ -45,7 +45,7 @@ case OSName of
           TMessageBoxResult.mbrContinue  // IDCONTINUE
       ]; static; private;
   end;
-  'mac os x': begin
+  'mac': begin
 
   end;
   else begin // Unix

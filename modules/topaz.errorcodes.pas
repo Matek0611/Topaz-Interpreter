@@ -85,6 +85,8 @@ const
   TOPAZ_RUNTIME_INVALID_TYPECAST = TOPAZ_RUNTIME_GENERAL + 38;
   TOPAZ_RUNTIME_INVALID_TYPECAST_PARAMS = TOPAZ_RUNTIME_GENERAL + 39;
   TOPAZ_RUNTIME_ILLEGAL_PROC = TOPAZ_RUNTIME_GENERAL + 40;
+  TOPAZ_RUNTIME_INVALID_INC = TOPAZ_RUNTIME_GENERAL + 41;
+  TOPAZ_RUNTIME_INVALID_DEC = TOPAZ_RUNTIME_GENERAL + 42;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -155,6 +157,8 @@ var
   TOPAZ_RS_RUNTIME_INVALID_TYPECAST,
   TOPAZ_RS_RUNTIME_INVALID_TYPECAST_PARAMS,
   TOPAZ_RS_RUNTIME_ILLEGAL_PROC,
+  TOPAZ_RS_RUNTIME_INVALID_INC,
+  TOPAZ_RS_RUNTIME_INVALID_DEC,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -245,6 +249,8 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_TYPECAST := 'Invalid object type cast from "%s" to "%s".';
   TOPAZ_RS_RUNTIME_INVALID_TYPECAST_PARAMS := 'Only one object type can be cast at a time.';
   TOPAZ_RS_RUNTIME_ILLEGAL_PROC := 'The procedure is not allowed here.';
+  TOPAZ_RS_RUNTIME_INVALID_INC := 'Cannot increase the value of an object by one.';
+  TOPAZ_RS_RUNTIME_INVALID_DEC := 'Cannot decrease the value of an object by one.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -449,6 +455,8 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_TYPECAST := 'Nieprawidłowe rzutowanie typu obiektu z „%s” na „%s”.';
   TOPAZ_RS_RUNTIME_INVALID_TYPECAST_PARAMS := 'Jednocześnie można rzutować tylko jeden typ obiektu.';
   TOPAZ_RS_RUNTIME_ILLEGAL_PROC := 'Procedura nie jest tutaj dozwolona.';
+  TOPAZ_RS_RUNTIME_INVALID_INC := 'Nie można zwiększyć wartości obiektu o jeden.';
+  TOPAZ_RS_RUNTIME_INVALID_DEC := 'Nie można zmniejszyć wartości obiektu o jeden.';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';

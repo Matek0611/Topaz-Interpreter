@@ -1,0 +1,27 @@
+{ Topaz.Core.Files }
+
+const OSName := System.VERSION_OS_NAME.LowerCase().Substring(1, 3); private;
+
+type TFileHandle = QWord;
+
+function FileRead(AHandle: TFileHandle; var ABuffer: Pointer; ACount: LongInt): LongInt;
+begin
+  Result := -1;
+
+  case OSName of
+    'win': begin
+      function ReadFile(hFile: TFileHandle; lpBuffer: Pointer; nNumberOfBytesToRead: LongWord; var lpNumberOfBytesRead: LongWord; lpOverlapped: Pointer): Boolean => external in 'kernel32';
+      var r: LongWord;
+
+      if ReadFile(AHandle, ABuffer, ACount, r, nil) then
+        Result := r;
+    end;
+    'mac': begin
+
+    end;
+    'lin': begin
+
+    end;
+  end;
+end;
+

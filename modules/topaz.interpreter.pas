@@ -181,6 +181,9 @@ type
     procedure IncRef;
     procedure DecRef;
 
+    procedure IncPtr;
+    procedure DecPtr;
+
     property PointsTo: TTopazObjectKind read FPointsTo;
     property Data: Pointer read FData;
   end;
@@ -345,6 +348,7 @@ type
     function CreateTypeInfo: TTopazObject;
     function IsNative: Boolean;
     function GetInstanceSize: SizeInt;
+    function CanIncAndDec: Boolean;
 
     function Clone: TTopazObject; virtual;
     function IsConnected: Boolean; inline;
@@ -378,6 +382,8 @@ type
     function OpAnd(const AObject: TTopazObject): TTopazObject;
     function OpOr(const AObject: TTopazObject): TTopazObject;
     function OpXor(const AObject: TTopazObject): TTopazObject;
+    procedure OpInc;
+    procedure OpDec;
 
     procedure SetTypeDefinition(const ADef: TTopazTypeDefinition;
       const ACustom: Boolean; const AAdjust: Boolean = true);
@@ -1367,6 +1373,7 @@ type
     function Execute(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject; overload;
 
     procedure CheckHints(AStmt: TTopazStatement; const AThread: TThread = nil); overload;
+    procedure CheckHints(AExpr: TTopazExpression; const AThread: TThread = nil); overload;
     procedure CheckHints(AVarConst: TTopazVariable; const AThread: TThread = nil); overload;
     procedure CheckHints(AProp: TTopazProperty; const AThread: TThread = nil); overload;
 
@@ -2540,6 +2547,16 @@ end;
 procedure TTopazNativePointer.DecRef;
 begin
   if InterlockedDecrement64(FCounter) <= 0 then Free;
+end;
+
+procedure TTopazNativePointer.IncPtr;
+begin
+
+end;
+
+procedure TTopazNativePointer.DecPtr;
+begin
+
 end;
 
 { TTopazObjectData }
@@ -3986,6 +4003,16 @@ begin
         Result := FData.FHolder.InstanceSize
       else Result := 0;
     else Result := 0;
+  end;
+end;
+
+function TTopazObject.CanIncAndDec: Boolean;
+begin
+  case DataType of
+    okByte, okShortInt, okSmallInt, okWord, okLongInt, okLongWord,
+    okInt64, okQWord, okChar, okWideChar, okSingle, okDouble, okCurrency: Result := true;
+    okRange: Result := FData.FRange.Kind <> rvtString;
+    else Result := false;
   end;
 end;
 
@@ -5908,6 +5935,66 @@ begin
   end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
+end;
+
+procedure TTopazObject.OpInc;
+begin
+  case DataType of
+    okPointer:
+      if Assigned(FData.FPointer) then
+        TTopazNativePointer(FData.FPointer).IncPtr
+      else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_INC, TOPAZ_RUNTIME_INVALID_INC, FInterpreter);
+    okByte: Inc(FData.FByte);
+    okShortInt: Inc(FData.FShortInt);
+    okSmallInt: Inc(FData.FSmallInt);
+    okWord: Inc(FData.FWord);
+    okLongInt: Inc(FData.FLongInt);
+    okLongWord: Inc(FData.FLongWord);
+    okInt64: Inc(FData.FInt64);
+    okQWord: Inc(FData.FQWord);
+    okChar: Inc(FData.FChar);
+    okWideChar: Inc(FData.FWideChar);
+    okSingle: FData.FSingle += 1;
+    okDouble: FData.FDouble += 1;
+    okCurrency: FData.FCurrency += 1;
+    okRange: begin
+      case FData.FRange.Kind of
+        rvtInteger: Inc(FData.FRange.FIValue);
+        rvtDouble: FData.FRange.FDValue += 1;
+        rvtChar: Inc(FData.FRange.FCValue);
+        else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_INC, TOPAZ_RUNTIME_INVALID_INC, FInterpreter);
+      end;
+    end;
+    else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_INC, TOPAZ_RUNTIME_INVALID_INC, FInterpreter);
+  end;
+end;
+
+procedure TTopazObject.OpDec;
+begin
+  case DataType of
+    okByte: Dec(FData.FByte);
+    okShortInt: Dec(FData.FShortInt);
+    okSmallInt: Dec(FData.FSmallInt);
+    okWord: Dec(FData.FWord);
+    okLongInt: Dec(FData.FLongInt);
+    okLongWord: Dec(FData.FLongWord);
+    okInt64: Dec(FData.FInt64);
+    okQWord: Dec(FData.FQWord);
+    okChar: Dec(FData.FChar);
+    okWideChar: Dec(FData.FWideChar);
+    okSingle: FData.FSingle -= 1;
+    okDouble: FData.FDouble -= 1;
+    okCurrency: FData.FCurrency -= 1;
+    okRange: begin
+      case FData.FRange.Kind of
+        rvtInteger: Dec(FData.FRange.FIValue);
+        rvtDouble: FData.FRange.FDValue -= 1;
+        rvtChar: Dec(FData.FRange.FCValue);
+        else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_DEC, TOPAZ_RUNTIME_INVALID_DEC, FInterpreter);
+      end;
+    end;
+    else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_INVALID_DEC, TOPAZ_RUNTIME_INVALID_DEC, FInterpreter);
+  end;
 end;
 
 procedure TTopazObject.SetTypeDefinition(const ADef: TTopazTypeDefinition;
@@ -9513,12 +9600,15 @@ var
   spos: TTopazSourcePosition;
   cnt: TTopazSourceToken;
   cntcust: Boolean = false;
-  cnttyp, cntinit: TTopazExpression;
+  cnttyp, cntinit, cntfin: TTopazExpression;
   cntdown: Boolean = false;
   body: TTopazStatement = nil;
   s: TTopazStatements;
 begin
   spos := FPrevious.StartPos;
+  cnttyp := nil;
+  cntinit := nil;
+  cntfin := nil;
 
   if Check(stkRoundLeft) then begin
     Expect(stkRoundLeft);
@@ -9535,39 +9625,50 @@ begin
     Expect(stkIdentifier);
     cnt := FPrevious;
 
-    if Check(stkColon) then begin
-      Expect(stkColon);
-      cnttyp := ElmtExpression(false, true);
-    end;
+    try
+      if Check(stkColon) then begin
+        if not cntcust then
+          Expect(stkAssign);
 
-    if Check(stkAssign) then begin
-      Expect(stkAssign);
+        Expect(stkColon);
+        cnttyp := ElmtExpression(false);
+      end else cnttyp := nil;
 
-      cntinit := ElmtExpression(false);
+      if Check(stkAssign) then begin
+        Expect(stkAssign);
 
-      cntdown := Check(stkDownto);
-      if cntdown then
-        Expect(stkDownto)
-      else
-        Expect(stkTo);
+        cntinit := ElmtExpression(false);
 
-      //cntinit := ElmtExpression(false);
+        cntdown := Check(stkDownto);
+        if cntdown then
+          Expect(stkDownto)
+        else
+          Expect(stkTo);
 
-      Result := TTopazSimpleForStatement.Create;
-      with Result as TTopazSimpleForStatement do begin
-        CustomCounter := cntcust;
-        Counter := cnt;
-        CounterType := cnttyp;
-        IsDownto := cntdown;
-        InitValue := cntinit;
+        cntfin := ElmtExpression(false);
+
+        Result := TTopazSimpleForStatement.Create;
+        with Result as TTopazSimpleForStatement do begin
+          CustomCounter := cntcust;
+          Counter := cnt;
+          CounterType := cnttyp;
+          IsDownto := cntdown;
+          InitValue := cntinit;
+          FinalValue := cntfin;
+        end;
+      end else begin
+        raise Exception.Create('to do');
       end;
-    end else begin
-      raise Exception.Create('to do');
+    except
+      if Assigned(cnttyp) then cnttyp.Free;
+      if Assigned(cntinit) then cntinit.Free;
+      if Assigned(cntfin) then cntfin.Free;
+
+      raise;
     end;
   end;
 
   Expect(stkDo);
-  Result.StartPos := spos;
 
   if not Check(stkSemicolon) then
     body := StmtDeclaration()
@@ -9585,6 +9686,12 @@ begin
   end;
 
   TTopazCustomForStatement(Result).Body := body;
+  Result.StartPos := spos;
+
+  if TTopazBlockStatement(body).Statements.Empty then
+    Result.EndPos := FPrevious.EndPos
+  else
+    Result.EndPos := TTopazBlockStatement(body).Statements.Last.EndPos;
 end;
 
 function TTopazParser.StmtRepeat: TTopazStatement;
@@ -9594,10 +9701,12 @@ end;
 
 function TTopazParser.StmtWhile: TTopazStatement;
 var
+  spos: TTopazSourcePosition;
   expr: TTopazExpression;
   body: TTopazStatement = nil;
   s: TTopazStatements;
 begin
+  spos := FPrevious.StartPos;
   expr := ElmtExpression();
 
   if not Check(stkDo) then expr.Free;
@@ -9623,6 +9732,12 @@ begin
   end;
 
   Result := TTopazWhileStatement.Create(expr, body);
+  Result.StartPos := spos;
+
+  if TTopazBlockStatement(body).Statements.Empty then
+    Result.EndPos := FPrevious.EndPos
+  else
+    Result.EndPos := TTopazBlockStatement(body).Statements.Last.EndPos;
 end;
 
 function TTopazParser.StmtExit: TTopazStatement;
@@ -10742,8 +10857,10 @@ begin
     end;
     skForSimple: begin
       Inc(FLoops);
+      Resolve(TTopazSimpleForStatement(AStmt).Body, AThread);
       Resolve(TTopazSimpleForStatement(AStmt).CounterType, AThread);
       Resolve(TTopazSimpleForStatement(AStmt).InitValue, AThread);
+      Resolve(TTopazSimpleForStatement(AStmt).FinalValue, AThread);
       Dec(FLoops);
     end;
     skBreak, skContinue: begin
@@ -11351,6 +11468,17 @@ begin
     AddHintToQueue(d, AStmt.AsString, AStmt.HintDirectives[d], AThread);
 end;
 
+procedure TTopazInterpreter.CheckHints(AExpr: TTopazExpression;
+  const AThread: TThread);
+var
+  d: TTopazHintDirectiveKind;
+begin
+  if not Assigned(AExpr) then exit;
+
+  for d in AExpr.HintDirectivesKinds do
+    AddHintToQueue(d, AExpr.AsString, AExpr.HintDirectives[d], AThread);
+end;
+
 procedure TTopazInterpreter.CheckHints(AVarConst: TTopazVariable;
   const AThread: TThread);
 var
@@ -11379,8 +11507,6 @@ begin
 
   if Assigned(obj) and not (obj.IsConnected or obj.IsLiteral) then
     FContext.Collector.CollectObject(obj);
-
-  CheckHints(AStmt, AThread);
 
   if FOutputExprStmt and Assigned(obj) and not (((s.Expression is TTopazCallExpression) and obj.IsNil)
   or (s.Expression is TTopazAssignmentExpression) or (s.Expression is TTopazComplexAssignmentExpression)
@@ -11590,7 +11716,7 @@ begin
 
   while Assigned(obj) and obj.AsBoolean do begin
     try
-      Execute(w.Body);
+      Execute(w.Body, AThread);
     except
       on ETopazBreakControl do break;
       on ebp: ETopazBreakWithParamControl do begin
@@ -12046,6 +12172,7 @@ var
 begin
   pctx := AsyncContext(AThread);
   SetActiveAsyncContext(TTopazContext.Create(pctx), AThread, false);
+  obj := nil;
 
   try
     initval := Execute(f.InitValue, AThread);
@@ -12060,45 +12187,75 @@ begin
       if not Assigned(cntvar) then
         raise ETopazRuntimeError.Create(f.Counter.StartPos, f.Counter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [f.Counter.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
 
+      initval.AdjustValue(cntvar.Value.TypeDefinition);
+
       cntvar.Value.DecSetRef;
       if not cntvar.Value.IsConnected and (cntvar.Value.RefCount > 1) then
         AsyncContext(AThread).Collector.CollectObject(cntvar.Value);
       cntvar.Value.DecRef;
 
       cntvar.Value := initval;
-      initval.IncSetRef;
+      cntvar.Value.IncSetRef;
     end;
 
-    endval := Execute(f.);
+    if not cntvar.Value.CanIncAndDec then
+      raise ETopazRuntimeError.Create(f.Counter.StartPos, f.Counter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER, [cntvar.Name]), TOPAZ_RUNTIME_ILLEGAL_QUALIFIER, Self);
 
-    //obj := Execute(w.Condition, AThread);
-    //
-    //while Assigned(obj) and obj.AsBoolean do begin
-    //  try
-    //    Execute(w.Body);
-    //  except
-    //    on ETopazBreakControl do break;
-    //    on ebp: ETopazBreakWithParamControl do begin
-    //      if ebp.LoopsLeft < 2 then break;
-    //      raise ETopazBreakWithParamControl.Create(ebp.Message, ebp.LoopsLeft - 1);
-    //    end;
-    //    on ETopazContinueControl do isc := true;
-    //    on ETopazRuntimeError do raise;
-    //    on ETopazSourceError do raise;
-    //    on ETopazException do raise;
-    //    on Exception do raise;
-    //  end;
-    //
-    //  obj := Execute(w.Condition, AThread);
-    //
-    //  if isc then begin
-    //    isc := false;
-    //    continue;
-    //  end;
-    //
-    //  if Assigned(AsyncFuncExit(AThread)) then break;
-    //end;
+    endval := Execute(f.FinalValue);
+    endval.IncRef;
+
+    if not endval.CanIncAndDec then
+      raise ETopazRuntimeError.Create(f.FinalValue.StartPos, f.FinalValue.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER, [endval.AsString()]), TOPAZ_RUNTIME_ILLEGAL_QUALIFIER, Self);
+
+    if f.IsDownto then
+      obj := cntvar.Value.OpGreaterEqual(endval)
+    else
+      obj := cntvar.Value.OpLessEqual(endval);
+
+    while Assigned(obj) do begin
+      if not obj.AsBoolean then begin
+        FreeAndNil(obj);
+        break;
+      end else FreeAndNil(obj);
+
+      try
+        TTopazContext(TTopazBlockStatement(f.Body).Context).FParent := AsyncContext(AThread);
+        Execute(f.Body, AThread);
+      except
+        on ETopazBreakControl do break;
+        on ebp: ETopazBreakWithParamControl do begin
+          if ebp.LoopsLeft < 2 then break;
+          raise ETopazBreakWithParamControl.Create(ebp.Message, ebp.LoopsLeft - 1);
+        end;
+        on ETopazContinueControl do isc := true;
+        on ETopazRuntimeError do raise;
+        on ETopazSourceError do raise;
+        on ETopazException do raise;
+        on Exception do raise;
+      end;
+
+      if (f.IsDownto and (cntvar.Value.AsFloat() - 1 < endval.AsFloat()))
+        or (not f.IsDownto and (cntvar.Value.AsFloat() + 1 > endval.AsFloat())) then break;
+
+      if f.IsDownto then begin
+        cntvar.Value.OpDec;
+        obj := cntvar.Value.OpGreaterEqual(endval);
+      end else begin
+        cntvar.Value.OpInc;
+        obj := cntvar.Value.OpLessEqual(endval);
+      end;
+
+      if isc then begin
+        isc := false;
+        continue;
+      end;
+
+      if Assigned(AsyncFuncExit(AThread)) then break;
+    end;
   finally
+    if Assigned(obj) then
+      FreeAndNil(obj);
+
     SetActiveAsyncContext(pctx, AThread, true);
   end;
 end;
@@ -12451,8 +12608,6 @@ begin
 
   if not Assigned(func) then
     raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL, self);
-
-  //CheckHints(); // TODO
 
   if not func.IsAsync then
     Result := func.Invoke(self, AThread, args, refs, varrefs, gens)
@@ -13093,6 +13248,8 @@ begin
     skForSimple: VisitStmtSimpleFor(AStmt, AThread);
 
   end;
+
+  CheckHints(AStmt);
 end;
 
 function TTopazInterpreter.Visit(AExpr: TTopazExpression;
@@ -13121,6 +13278,8 @@ begin
     ekSpecialize: Result := VisitExprSpecialize(AExpr, AThread);
 
   end;
+
+  CheckHints(AExpr);
 end;
 
 function TTopazInterpreter.FindVariable(const AName: TTopazSourceString;

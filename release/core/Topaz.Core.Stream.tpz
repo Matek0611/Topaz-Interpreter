@@ -1,5 +1,7 @@
 { Topaz.Core.Stream }
 
+use Topaz.Core.Files;
+
 type TStreamSeekOrigin = (soStart, soCurrent, soEnd);
 type TStreamHandle = QWord;
 
@@ -29,6 +31,27 @@ type TStream = class
 end;
 
 type THandleStream = class(TStream)
+  private
+    var FHandle: TStreamHandle;
+  public
+    constructor Create(const AHandle: TStreamHandle);
+    begin
+      self.FHandle := AHandle;
+    end;
 
+    function Read(var ABuffer: Pointer; ACount: LongInt): LongInt;
+    begin
+      Result := Topaz.Core.Files.FileRead(self.FHandle, ABuffer, ACount);
+    end;
+
+    function Write(const ABuffer: Pointer; ACount: LongInt): LongInt;
+    begin
+      Result := Topaz.Core.Files.FileWrite(self.FHandle, ABuffer, ACount);
+    end;
+
+
+
+    property Handle: TStreamHandle
+      read (function(): TStreamHandle => self.Handle);
 end;
 
