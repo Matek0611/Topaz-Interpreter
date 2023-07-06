@@ -9,7 +9,6 @@
 
 ```
 array of Type
-array of array of ... Type
 ```
 
 ## Indexes

@@ -69,6 +69,7 @@ object MainForm: TMainForm
     Tabs = <>
     DoubleBuffered = True
     ColorBg = 2434341
+    ColorTabOver = clGray
     ColorActiveMark = 5444249
     OptButtonLayout = ',<>'
     OptShowFlat = True

@@ -12493,6 +12493,7 @@ begin
       AsyncContext(AThread).Collector.CollectObject(Result);
     end;
   end else if (el.IsHolder and (el.Data.FHolder is TTopazProperty)) or (el.IsArray) then begin
+    //if r.Arguments is ttopaz;
     id := Execute(r.Arguments, AThread);
 
     //if not Assigned(id) or (id.);
@@ -13078,7 +13079,7 @@ begin
 
   if Assigned(FOnCustomHintReport) then
     FOnCustomHintReport(AKind, AName, AMsg)
-  else begin
+  else if IsInteractiveConsole then begin
     case AKind of
       hdDeprecated: m := TOPAZ_RS_HINT_DEPRECATED;
       hdExperimental: m := TOPAZ_RS_HINT_EXPERIMENTAL;

@@ -194,6 +194,13 @@ begin
   Result := inline if AX > AY then AX else AY;
 end;
 
+generic Max<T>(AX: T)(varargs) => begin
+  var res := AX;
+
+  for var i := 0 to varargs.Length()-1 do 
+    Result := inline if Result < varargs[i] then T(varargs[i]) else Result;
+end;
+
 function Min(AX, AY: QWord): QWord;
 begin
   Result := inline if AX < AY then AX else AY;

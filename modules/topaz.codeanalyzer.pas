@@ -61,11 +61,13 @@ type
 
   TTopazDocNodes = class(specialize TTopazClassMap<TTopazDocNodePosition, TTopazDocNode>)
   private
+    FLastUpdated: TDateTime;
     FUpdating: Boolean;
   public
     constructor Create; reintroduce;
 
     property Updating: Boolean read FUpdating write FUpdating;
+    property LastUpdated: TDateTime read FLastUpdated write FLastUpdated;
   end;
 
   TTopazDocNodesMap = class(specialize TTopazClassHashMap<TTopazSourceString, TTopazDocNodes, TTopazHashMapStringFunction>);
@@ -105,6 +107,9 @@ type
     procedure AnalyzeDefaults;
     procedure AnalyzeFile(AFileName: TTopazSourceString);
     procedure AnalyzeSourceCode(ASourceCode: TTopazSourceString);
+
+    function FindNode(ASymbol: TTopazSourceString; ASymbolPos: TTopazDocNodePosition;
+      AFileName: TTopazSourceString): TTopazDocNode;
 
     property Elements: TTopazDocNodesMap read FMap;
     property CorePath: TTopazSourceString read FCorePath write FCorePath;
@@ -170,6 +175,7 @@ begin
   inherited Create;
 
   FUpdating := false;
+  FLastUpdated := Now;
 end;
 
 { TTopazDocThread }
@@ -246,6 +252,7 @@ begin
     end;
 
     nodes.Updating := false;
+    nodes.LastUpdated := Now;
   except
     nodes.Clear;
     nodes.Updating := false;
@@ -292,6 +299,13 @@ var
 begin
   if FMap.FindOnly('', nodes) and nodes.Updating then
     ;
+end;
+
+function TTopazDocCodeAnalyzer.FindNode(ASymbol: TTopazSourceString;
+  ASymbolPos: TTopazDocNodePosition; AFileName: TTopazSourceString
+  ): TTopazDocNode;
+begin
+
 end;
 
 end.

@@ -190,8 +190,8 @@ begin
     GutterBG:= $1e1e1e;
     GutterCaretFont:= $d0d0d0;
     GutterCaretBG:= $1e1e1e;
-    GutterFoldLine:= $d0d0d0;
-    GutterFoldLine2:= $904040;
+    GutterFoldLine:= $808080;
+    GutterFoldLine2:= $404040;
     GutterFoldBG:= $1e1e1e;
     GutterSeparatorBG:= $404040;
     CurrentLineBG:= $2b2b2b;
@@ -199,9 +199,9 @@ begin
     RulerBG:= AColors.GutterBG;
     RulerFont:= $404040;
     CollapseLine:= $a06060;
-    CollapseMarkFont:= $e08080;
-    CollapseMarkBG:= clCream;
-    CollapseMarkBorder:= $e08080;
+    CollapseMarkFont:= $b0b0b0;
+    CollapseMarkBG:= $101010;
+    CollapseMarkBorder:= $808080;
     MarginRight:= $606060;
     MarginCaret:= $707070;
     MarginUser:= $a0a0a0;
