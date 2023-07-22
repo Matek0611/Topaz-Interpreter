@@ -468,7 +468,7 @@ begin
     'STATIC': AddToken(stkStatic);
     'ASYNC': AddToken(stkAsync);
     'INLINE': AddToken(stkInline);
-    //'AWAIT': AddToken(stkAwait);
+    'AWAIT': AddToken(stkAwait);
     'ABSTRACT': AddToken(stkAbstract);
     'SEALED': AddToken(stkSealed);
     'ELSE': AddToken(stkElse);

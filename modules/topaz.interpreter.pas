@@ -1268,8 +1268,14 @@ type
   { TTopazAsyncCallThread }
 
   TTopazAsyncCallThread = class(TThread)
+  private
+    FInterpreter: TTopazInterpreter;
   public
-    constructor Create;
+    constructor Create(AInterpreter: TTopazInterpreter);
+    destructor Destroy; override;
+
+    procedure Abort;
+
   end;
 
   TTopazAsyncCallThreads = class(specialize TTopazList<TTopazAsyncCallThread>);
@@ -1277,8 +1283,14 @@ type
   { TTopazAsyncCallThreadPool }
 
   TTopazAsyncCallThreadPool = class
+  private
+    FInterpreter: TTopazInterpreter;
+    FThreads: TTopazAsyncCallThreads;
   public
+    constructor Create(AInterpreter: TTopazInterpreter);
+    destructor Destroy; override;
 
+    procedure AbortAll;
   end;
 
   TTopazStdOutProc = procedure(const AData: UnicodeString; const ALn: Boolean);
@@ -1328,6 +1340,7 @@ type
     FStartPos, FEndPos: TTopazSourcePosition;
     FNativeContext, FGlobalContext, FContext: TTopazContext;
     FAsyncStack: TTopazAsyncCallStack;
+    FAsyncPool: TTopazAsyncCallThreadPool;
     FFuncExit: TTopazObject;
     FFunc: TTopazCallable;
     FCurrentClass: TTopazClass;
@@ -11037,11 +11050,46 @@ end;
 
 { TTopazAsyncCallThread }
 
-constructor TTopazAsyncCallThread.Create;
+constructor TTopazAsyncCallThread.Create(AInterpreter: TTopazInterpreter);
 begin
   inherited Create(true);
 
+  FInterpreter := AInterpreter;
+end;
 
+destructor TTopazAsyncCallThread.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TTopazAsyncCallThread.Abort;
+begin
+
+end;
+
+{ TTopazAsyncCallThreadPool }
+
+constructor TTopazAsyncCallThreadPool.Create(AInterpreter: TTopazInterpreter);
+begin
+  inherited Create;
+
+  FInterpreter := AInterpreter;
+  FThreads := TTopazAsyncCallThreads.Create();
+end;
+
+destructor TTopazAsyncCallThreadPool.Destroy;
+begin
+  FThreads.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazAsyncCallThreadPool.AbortAll;
+var
+  i: SizeInt;
+begin
+  for i := 0 to FThreads.Count-1 do
+    FThreads[i].Abort;
 end;
 
 { TTopazInterpreter }
@@ -11328,7 +11376,7 @@ end;
 
 procedure TTopazInterpreter.AbortAsyncCalls;
 begin
-
+  FAsyncPool.AbortAll;
 end;
 
 function TTopazInterpreter.CreateNilConditional: TTopazObject;
@@ -12879,6 +12927,7 @@ begin
   FAssembly.OnSharedSet := @TASMSharedSetEvent;
 
   FAsyncStack := TTopazAsyncCallStack.Create(@FreeAsyncData);
+  FAsyncPool := TTopazAsyncCallThreadPool.Create(self);
   FHintsQueue := TTopazHintDirectivesQueue.Create();
 
   FLoadedNamespaces := TTopazNamespaces.Create;
@@ -12903,6 +12952,7 @@ begin
   FAssembly.Free;
 
   AbortAsyncCalls;
+  FAsyncPool.Free;
   FAsyncStack.Free;
   FHintsQueue.Free;
 
