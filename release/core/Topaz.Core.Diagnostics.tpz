@@ -1,0 +1,8 @@
+{ Topaz.Core.Diagnostics }
+
+property Debugging: Boolean 
+  read (function(): Boolean => System.Debug)
+  write (procedure(const AValue: Boolean) => System.Debug := AValue);
+
+procedure Assert(ACondition: Boolean; AMessage: UnicodeString) => System.Assert(ACondition, AMessage);
+

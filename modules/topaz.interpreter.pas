@@ -1286,11 +1286,15 @@ type
   private
     FInterpreter: TTopazInterpreter;
     FThreads: TTopazAsyncCallThreads;
+    FSize: SizeInt;
+    FCS: TCriticalSection;
   public
     constructor Create(AInterpreter: TTopazInterpreter);
     destructor Destroy; override;
 
     procedure AbortAll;
+    procedure Update;
+    procedure Remove(AThread: TThread);
   end;
 
   TTopazStdOutProc = procedure(const AData: UnicodeString; const ALn: Boolean);
@@ -11064,7 +11068,8 @@ end;
 
 procedure TTopazAsyncCallThread.Abort;
 begin
-
+  Suspended := true;
+  Terminate;
 end;
 
 { TTopazAsyncCallThreadPool }
@@ -11074,12 +11079,16 @@ begin
   inherited Create;
 
   FInterpreter := AInterpreter;
+
   FThreads := TTopazAsyncCallThreads.Create();
+  FSize := TThread.ProcessorCount;
+  FCS := TCriticalSection.Create;
 end;
 
 destructor TTopazAsyncCallThreadPool.Destroy;
 begin
   FThreads.Free;
+  FCS.Free;
 
   inherited Destroy;
 end;
@@ -11090,6 +11099,24 @@ var
 begin
   for i := 0 to FThreads.Count-1 do
     FThreads[i].Abort;
+end;
+
+procedure TTopazAsyncCallThreadPool.Update;
+var
+  i: SizeInt;
+begin
+  FCS.Enter;
+  try
+    for i := 0 to FThreads.Count-1 do
+      FThreads[i].Suspended := i >= FSize;
+  finally
+    FCS.Leave;
+  end;
+end;
+
+procedure TTopazAsyncCallThreadPool.Remove(AThread: TThread);
+begin
+  FThreads.Remove();
 end;
 
 { TTopazInterpreter }
