@@ -386,6 +386,20 @@ type
     function Clone: TTopazExpression; override;
   end;
 
+  { TTopazArraySpreadExpression }
+
+  TTopazArraySpreadExpression = class(TTopazExpression)
+  private
+    FArrayName: TTopazSourceToken;
+  public
+    constructor Create(const AArrayName: TTopazSourceToken);
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+
+    property ArrayName: TTopazSourceToken read FArrayName write FArrayName;
+  end;
+
 implementation
 
 uses Topaz.Interpreter;
@@ -1109,6 +1123,32 @@ begin
   Result := TTopazEnhancedStringExpression.Create;
   TTopazEnhancedStringExpression(Result).FElements.Free;
   TTopazEnhancedStringExpression(Result).FElements := SafeClone(FElements);
+  CloneBasics(Result);
+end;
+
+{ TTopazArraySpreadExpression }
+
+constructor TTopazArraySpreadExpression.Create(
+  const AArrayName: TTopazSourceToken);
+begin
+  inherited Create;
+
+  FKind := ekArraySpread;
+
+  FArrayName := AArrayName;
+
+  SetPos(FArrayName.StartPos, FArrayName.EndPos);
+  FArrayName.StartPos.Index -= 2;
+end;
+
+function TTopazArraySpreadExpression.AsString: TTopazSourceString;
+begin
+  Result := '<..' + FArrayName.Term + '>';
+end;
+
+function TTopazArraySpreadExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazArraySpreadExpression.Create(FArrayName);
   CloneBasics(Result);
 end;
 

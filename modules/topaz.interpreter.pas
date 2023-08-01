@@ -1173,8 +1173,8 @@ type
     function StmtCase: TTopazStatement;
     function StmtAsm: TTopazStatement;
 
-    function ElmtExpression(const AWithAsgn: Boolean = true; const ATypeDeclAsgn: Boolean = false): TTopazExpression;
-    function ElmtExpressions(const AWithAsgn: Boolean = true; const ATokensStop: TTopazSourceTokenKinds = []): TTopazExpression;
+    function ElmtExpression(const AWithAsgn: Boolean = true; const ATypeDeclAsgn: Boolean = false; AArraySpreads: Boolean = False): TTopazExpression;
+    function ElmtExpressions(const AWithAsgn: Boolean = true; const ATokensStop: TTopazSourceTokenKinds = []; AArraySpreads: Boolean = False): TTopazExpression;
     function ElmtRelational: TTopazExpression;
     function ElmtNilCoalescing: TTopazExpression;
     function ElmtComplex: TTopazExpression;
@@ -1274,8 +1274,8 @@ type
     constructor Create(AInterpreter: TTopazInterpreter);
     destructor Destroy; override;
 
+    procedure Execute; override;
     procedure Abort;
-
   end;
 
   TTopazAsyncCallThreads = class(specialize TTopazList<TTopazAsyncCallThread>);
@@ -1590,7 +1590,7 @@ begin
     'INTEGER', 'PINTEGER', 'FLOAT', 'PFLOAT', 'STRING', 'PSTRING', 'IOSTRING',
     'UNICODECHAR',
 
-    'TOBJECT', 'AUTO', 'EXCEPTION', 'TCUSTOMATTRIBUTE',
+    'OBJECT', 'AUTO', 'EXCEPTION', 'TCUSTOMATTRIBUTE',
 
     'TCLASS',
 
@@ -5711,6 +5711,8 @@ begin
     c := Data.FType.IsCompatibile(AObject.TypeDefinition)
   else if not IsType and AObject.IsType then
     c := AObject.Data.FType.IsCompatibile(TypeDefinition)
+  else if IsInstance and AObject.IsInstance then
+    c := Data.FInstance = AObject.Data.FInstance
   else
     c := TypeDefinition.IsCompatibile(AObject.TypeDefinition);
 
@@ -7112,13 +7114,13 @@ begin
   Self['UNICODECHAR'] := TTopazTypeDefinition.CreateAlias('UNICODECHAR', Self['WIDECHAR']);
 
   // classes
-  Self['TOBJECT'] := TTopazTypeDefinition.CreateClass('TOBJECT', TTopazClassTObject.Create);
+  Self['OBJECT'] := TTopazTypeDefinition.CreateClass('OBJECT', TTopazClassObject.Create);
   Self['AUTO'] := TTopazTypeDefinition.CreateAuto;
   Self['EXCEPTION'] := TTopazTypeDefinition.CreateClass('EXCEPTION', TTopazClassException.Create);
   Self['TCUSTOMATTRIBUTE'] := TTopazTypeDefinition.CreateClass('TCUSTOMATTRIBUTE', TTopazClassTCustomAttribute.Create);
 
   // metaclasses
-  Self['TCLASS'] := TTopazTypeDefinition.CreateMetaClass('TCLASS', TTopazClassTObject.Create);
+  Self['TCLASS'] := TTopazTypeDefinition.CreateMetaClass('TCLASS', TTopazClassObject.Create);
 
   // arrays
   Self['TSTRINGARRAY'] := TTopazTypeDefinition.CreateArray('TSTRINGARRAY', Self['STRING']);
@@ -10061,11 +10063,19 @@ begin
 end;
 
 function TTopazParser.ElmtExpression(const AWithAsgn: Boolean;
-  const ATypeDeclAsgn: Boolean): TTopazExpression;
+  const ATypeDeclAsgn: Boolean; AArraySpreads: Boolean): TTopazExpression;
 var
   t: TTopazSourceToken;
   e, pom: TTopazExpression;
 begin
+  Result := nil;
+
+  if AArraySpreads and Check(stkRangeDots) then begin
+    Expect(stkRangeDots);
+    Expect(stkIdentifier);
+    exit(TTopazArraySpreadExpression.Create(FPrevious));
+  end;
+
   if ATypeDeclAsgn then
     Result := ElmtNilCoalescing
   else
@@ -10099,7 +10109,8 @@ begin
 end;
 
 function TTopazParser.ElmtExpressions(const AWithAsgn: Boolean;
-  const ATokensStop: TTopazSourceTokenKinds): TTopazExpression;
+  const ATokensStop: TTopazSourceTokenKinds; AArraySpreads: Boolean
+  ): TTopazExpression;
 var
   p: array of TTopazExpression = nil;
   spos: TTopazSourcePosition;
@@ -10114,7 +10125,7 @@ begin
     repeat
       SetLength(p, Length(p)+1);
       p[High(p)] := nil;
-      p[High(p)] := ElmtExpression(AWithAsgn);
+      p[High(p)] := ElmtExpression(AWithAsgn, false, true);
     until not Match([stkComma]);
   except
     for i := Low(p) to High(p) do
@@ -11066,6 +11077,11 @@ begin
   inherited Destroy;
 end;
 
+procedure TTopazAsyncCallThread.Execute;
+begin
+
+end;
+
 procedure TTopazAsyncCallThread.Abort;
 begin
   Suspended := true;
@@ -11116,7 +11132,7 @@ end;
 
 procedure TTopazAsyncCallThreadPool.Remove(AThread: TThread);
 begin
-  FThreads.Remove();
+  //FThreads.Remove(AThread);
 end;
 
 { TTopazInterpreter }
@@ -12898,8 +12914,10 @@ var
   list: TTopazListExpression absolute AExpr;
   plist: TTopazPackExpression;
   tab: TTopazNativeArray;
-  i: SizeInt;
+  i, j: SizeInt;
   obj: TTopazObject;
+  el: TTopazObjectElement;
+  sexp: TTopazArraySpreadExpression;
 begin
   plist := list.Elements as TTopazPackExpression;
   Result := nil;
@@ -12908,19 +12926,21 @@ begin
 
   if not plist.Elements.Empty then begin
     for i := 0 to plist.Elements.Count-1 do begin
-      obj := Execute(plist.Elements[i], AThread);
-      //obj.IncRef;
-      //AsyncContext(AThread).Collector.CollectObject(obj);
+      if plist.Elements[i] is TTopazArraySpreadExpression then begin
+        sexp := TTopazArraySpreadExpression(plist.Elements[i]);
+        el := AsyncContext(AThread).FindElement(sexp.ArrayName.Term, -1);
 
-      //if obj.IsLiteral then begin
-      //  obj := obj.Clone;
-      //  AsyncContext(AThread).Collector.CollectObject(obj);
-      //end;
+        if not Assigned(el) or not (el.ElementKind in [oeVar, oeConst]) or not el.AsVariable.Value.IsArray then
+          raise ETopazRuntimeError.Create(plist.Elements[i].StartPos, plist.Elements[i].EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [sexp.ArrayName.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
 
-      tab.Add(obj, true);
+        for j := 0 to el.AsVariable.Value.Data.FArray.Size-1 do
+          tab.Add(el.AsVariable.Value.Data.FArray[j], true);
+      end else begin
+        obj := Execute(plist.Elements[i], AThread);
+        tab.Add(obj, true);
+      end;
     end;
   end;  // todo: ogarnąć customowe typy!!!
-  // todo ogarnąć wycieki pamięci z tablicami
 
   Result := CreateObject(TTopazObject.Create(tab));
   Result.FTypeDef := TTopazTypeDefinitions.Defaults['TAUTOARRAY'];

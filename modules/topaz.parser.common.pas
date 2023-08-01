@@ -110,7 +110,7 @@ type
     ekAnonymous,
     ekInlineIf, ekInlineFor, ekInlineBlock,
     ekEnhancedString,
-    ekList, ekPack
+    ekList, ekArraySpread, ekPack
   );
 
   { TTopazExpression }

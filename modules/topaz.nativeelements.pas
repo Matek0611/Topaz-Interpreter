@@ -312,9 +312,9 @@ type
     end;
   end;
 
-  { TTopazClassTObject }
+  { TTopazClassObject }
 
-  TTopazClassTObject = class(TTopazClass)
+  TTopazClassObject = class(TTopazClass)
   public
     constructor Create;
     constructor Create(const AName: TTopazSourceString; const
@@ -337,7 +337,7 @@ type
 
   { TTopazClassTTypeInfo }
 
-  TTopazClassTTypeInfo = class(TTopazClassTObject)
+  TTopazClassTTypeInfo = class(TTopazClassObject)
   private
     FData: TTopazClassTTypeInfoRec;
 
@@ -354,7 +354,7 @@ type
 
   { TTopazClassException }
 
-  TTopazClassException = class(TTopazClassTObject)
+  TTopazClassException = class(TTopazClassObject)
   public
     constructor Create;
 
@@ -363,7 +363,7 @@ type
 
   { TTopazClassSystem }
 
-  TTopazClassSystem = class(TTopazClassTObject)
+  TTopazClassSystem = class(TTopazClassObject)
   public
     constructor Create;
 
@@ -372,7 +372,7 @@ type
 
   { TTopazClassTCustomAttribute }
 
-  TTopazClassTCustomAttribute = class(TTopazClassTObject)
+  TTopazClassTCustomAttribute = class(TTopazClassObject)
   public
     constructor Create;
 
@@ -1464,8 +1464,14 @@ begin
   Result := nil;
 
   if AInterpreter.NativeContext.Elements['SYSTEM'].AsConstant.Value.Data.FInstance.Fields['DEBUG'].Value.AsBoolean and not AParams[0].AsBoolean then begin
-    if Length(AParams) = 2 then
-      msg := ' (' + AParams[1].AsString + ')';
+    if (Length(AParams) = 2) then begin
+      msg := AParams[1].AsString();
+
+      if Trim(msg) = '' then
+        msg := ''
+      else
+        msg := ' (' + msg + ')';
+    end;
 
     raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ASSERT_FAILED, [msg]), TOPAZ_RUNTIME_ASSERT_FAILED, AInterpreter, true);
   end;
@@ -1509,21 +1515,21 @@ begin
   Result := 1;
 end;
 
-{ TTopazClassTObject }
+{ TTopazClassObject }
 
-constructor TTopazClassTObject.Create;
+constructor TTopazClassObject.Create;
 begin
-  inherited Create('TOBJECT', nil, true);
+  inherited Create('OBJECT', nil, true);
 
 end;
 
-constructor TTopazClassTObject.Create(const AName: TTopazSourceString;
+constructor TTopazClassObject.Create(const AName: TTopazSourceString;
   const AAncestor: TTopazClass; const ANative: Boolean);
 begin
   inherited Create(AName, AAncestor, ANative);
 end;
 
-procedure TTopazClassTObject.InitFields(AInstance: TTopazClassInstance);
+procedure TTopazClassObject.InitFields(AInstance: TTopazClassInstance);
 begin
   inherited InitFields(AInstance);
 end;
@@ -1544,7 +1550,7 @@ end;
 
 constructor TTopazClassTTypeInfo.Create(const ARec: TTopazClassTTypeInfoRec);
 begin
-  inherited Create('TTypeInfo', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
+  inherited Create('TTypeInfo', TTopazTypeDefinitions.Defaults['OBJECT'].PartClass, true);
 
   IsSealed := true;
   FData := ARec;
@@ -1574,7 +1580,7 @@ end;
 
 constructor TTopazClassException.Create;
 begin
-  inherited Create('EXCEPTION', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
+  inherited Create('EXCEPTION', TTopazTypeDefinitions.Defaults['OBJECT'].PartClass, true);
 
 
 end;
@@ -1588,7 +1594,7 @@ end;
 
 constructor TTopazClassSystem.Create;
 begin
-  inherited Create('SYSTEM', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
+  inherited Create('SYSTEM', TTopazTypeDefinitions.Defaults['OBJECT'].PartClass, true);
 
   FMethods['WRITE'].Add(TTopazNativeFunctions.TFuncWrite.Create);
   FMethods['WRITELINE'].Add(TTopazNativeFunctions.TFuncWriteLine.Create);
@@ -1690,7 +1696,7 @@ end;
 
 constructor TTopazClassTCustomAttribute.Create;
 begin
-  inherited Create('TCUSTOMATTRIBUTE', TTopazTypeDefinitions.Defaults['TOBJECT'].PartClass, true);
+  inherited Create('TCUSTOMATTRIBUTE', TTopazTypeDefinitions.Defaults['OBJECT'].PartClass, true);
 
 
 end;

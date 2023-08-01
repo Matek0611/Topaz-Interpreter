@@ -4,5 +4,27 @@ property Debugging: Boolean
   read (function(): Boolean => System.Debug)
   write (procedure(const AValue: Boolean) => System.Debug := AValue);
 
-procedure Assert(ACondition: Boolean; AMessage: UnicodeString) => System.Assert(ACondition, AMessage);
+procedure Assert(const ACondition: Boolean; const AMessage: UnicodeString := '') => System.Assert(ACondition, AMessage);
+
+procedure AssertTrue(const ACondition: Boolean; const AMessage: UnicodeString := '') => System.Assert(ACondition, AMessage);
+
+procedure AssertFalse(const ACondition: Boolean; const AMessage: UnicodeString := '') => System.Assert(not ACondition, AMessage);
+
+generic AssertEquals<T>(const AExpected, AActual: T; const AMessage: UnicodeString := '') => System.Assert(AExpected = AActual, AMessage);
+
+generic AssertNotEquals<T>(const AExpected, AActual: T; const AMessage: UnicodeString := '') => System.Assert(AExpected <> AActual, AMessage);
+
+procedure AssertNotNil(const AObject: object; const AMessage: UnicodeString := '') => System.Assert(AObject <> nil, AMessage);
+
+procedure AssertNil(const AObject: object; const AMessage: UnicodeString := '') => System.Assert(AObject = nil, AMessage);
+
+procedure AssertNotSame(const AUnexpected, AActual: object; const AMessage: UnicodeString := '') => System.Assert(not (AUnexpected is AActual), AMessage);
+
+procedure AssertSame(const AExpected, AActual: object; const AMessage: UnicodeString := '') => System.Assert(AExpected is AActual, AMessage);
+
+procedure Fail(const AMessage: UnicodeString) => System.Assert(False, AMessage);
+
+generic FailEquals<T>(const AExpected, AActual: T; const AMessage: UnicodeString := '') => System.Assert(AExpected <> AActual, AMessage);
+
+generic FailNotEquals<T>(const AExpected, AActual: T; const AMessage: UnicodeString := '') => System.Assert(AExpected = AActual, AMessage);
 
