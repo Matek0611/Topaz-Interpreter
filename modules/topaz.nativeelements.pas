@@ -315,6 +315,12 @@ type
   { TTopazClassObject }
 
   TTopazClassObject = class(TTopazClass)
+  private
+    function FuncCreate(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
   public
     constructor Create;
     constructor Create(const AName: TTopazSourceString; const
@@ -1517,10 +1523,20 @@ end;
 
 { TTopazClassObject }
 
+function TTopazClassObject.FuncCreate(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := TTopazObject.Create();
+end;
+
 constructor TTopazClassObject.Create;
 begin
   inherited Create('OBJECT', nil, true);
 
+  FConstructors.Add(TTopazSimpleNativeFunction.Create('CREATE', @FuncCreate, [fdConstructor, fdStatic]));
 end;
 
 constructor TTopazClassObject.Create(const AName: TTopazSourceString;

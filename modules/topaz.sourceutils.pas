@@ -210,7 +210,7 @@ const
   );
 
   TOPAZ_AUTHORS: UnicodeString = 'Marcin Stefanowicz';
-  TOPAZ_CONTRIBUTORS: UnicodeString = 'Aleksandra Łukasik';
+  TOPAZ_CONTRIBUTORS: UnicodeString = '...';
   TOPAZ_CONSOLE_IO_NAME: TTopazSourceString = '<stdio>';
 
   COPYRIGHT_SYMBOL = '©';

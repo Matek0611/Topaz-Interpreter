@@ -724,6 +724,7 @@ type
     function IsOperator: Boolean; virtual;
     function IsProcedure: Boolean; virtual;
     function IsLocal: Boolean; virtual;
+    function IsConstructor: Boolean; virtual;
 
     function AsString: TTopazSourceString; virtual; abstract;
     function Name: TTopazSourceString; virtual; abstract;
@@ -967,6 +968,7 @@ type
     function IsOperator: Boolean; override;
     function IsProcedure: Boolean; override;
     function IsLocal: Boolean; override;
+    function IsConstructor: Boolean; override;
 
     function BindSelf(const AInstance: TTopazClassInstance): TTopazCallable;
       override; overload;
@@ -993,7 +995,7 @@ type
     const AFunction: TTopazNativeFunction): TTopazObject of object;
 
   TTopazNativeFunctionDirective = (fdGeneric, fdAsync, fdVarArgs, fdStatic,
-    fdAbstract, fdExternal, fdOperator, fdProcedure);
+    fdAbstract, fdExternal, fdOperator, fdProcedure, fdConstructor);
   TTopazNativeFunctionDirectives = set of TTopazNativeFunctionDirective;
 
   { TTopazNativeFunction }
@@ -1026,6 +1028,7 @@ type
     function IsExternal: Boolean; override;
     function IsOperator: Boolean; override;
     function IsProcedure: Boolean; override;
+    function IsConstructor: Boolean; override;
 
     function Clone: TTopazCallable; override;
     procedure SetClonedProps(AFunc: TTopazNativeFunction);
@@ -2585,6 +2588,7 @@ begin
   case Kind of
     okInstance: begin
       Result.FInstance := FInstance; // chyba bez klonowania
+      //Result.FInstance.IncRef;
     end;
     okCallable: begin
       Result.FCallable := FCallable.Clone;
@@ -7327,6 +7331,11 @@ begin
   Result := false;
 end;
 
+function TTopazCallable.IsConstructor: Boolean;
+begin
+  Result := false;
+end;
+
 function TTopazCallable.RefCompatibile(ARefBase, ARefToCheck: Boolean): Boolean;
 begin
   if ARefBase then
@@ -8193,12 +8202,17 @@ end;
 
 function TTopazFunction.IsProcedure: Boolean;
 begin
-  Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Typ in [fdtProcedure, fdtConstructor, fdtDestructor]);
+  Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Typ in [fdtProcedure, fdtDestructor]);
 end;
 
 function TTopazFunction.IsLocal: Boolean;
 begin
   Result := Assigned(FDeclaration) and TTopazFuncDeclStatement(FDeclaration).IsLocal;
+end;
+
+function TTopazFunction.IsConstructor: Boolean;
+begin
+  Result := Assigned(FDeclaration) and (TTopazFuncDeclStatement(FDeclaration).Typ = fdtConstructor);
 end;
 
 function TTopazFunction.BindSelf(const AInstance: TTopazClassInstance
@@ -8583,7 +8597,12 @@ end;
 
 function TTopazNativeFunction.IsProcedure: Boolean;
 begin
-  Result := fdOperator in FDirectives;
+  Result := fdProcedure in FDirectives;
+end;
+
+function TTopazNativeFunction.IsConstructor: Boolean;
+begin
+  Result := fdConstructor in FDirectives;
 end;
 
 function TTopazNativeFunction.Clone: TTopazCallable;
@@ -12570,7 +12589,7 @@ begin
           Result.FData.FUnicodeString := n;
           AsyncContext(AThread).Collector.CollectObject(Result);
         end;
-      end;
+      end;  // type.Create zrobić...
     end;
 
     if not Assigned(Result) then begin
@@ -12608,6 +12627,8 @@ var
   exthold: TTopazTypeExtensionsHolder;
   specshold: TTopazSpecializedSimpleHolder;
   oel: TTopazObjectElement;
+  objcls: TTopazClass = nil;
+  typ: TTopazTypeDefinition = nil;
 begin
   Result := nil;
   SetLength(gens, 0);
@@ -12653,6 +12674,7 @@ begin
       if Assigned(objx) then begin
         AsyncContext(AThread).Collector.CollectObject(objx);
         func := objx.Data.FCallable;
+        objcls := inst.FClassType;
       end;
     end else if cobj.Data.FHolder is TTopazCallables then begin
       funcs := cobj.Data.FHolder as TTopazCallables;
@@ -12695,19 +12717,36 @@ begin
         func := objx.Data.FCallable;
       end;
     end;
-  end else if cobj.IsCallable {and cobj.FData.FCallable.IsCompatibile(TypeDefsArray(args), gens, refs, self, AThread)} then
+  end else if cobj.IsCallable then
     func := cobj.Data.FCallable;
 
   if not Assigned(func) then
     raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL, self);
 
-  if not func.IsAsync then
-    Result := func.Invoke(self, AThread, args, refs, varrefs, gens)
-  else begin
+  if func.IsConstructor then begin
+    typ := AsyncContext(AThread).FindType(objcls.Name, -1);
+    if not Assigned(typ) then
+      typ := TTopazTypeDefinition.CreateClass(objcls.Name, objcls, true);
 
+    Result := TTopazObject.Create(TTopazClassInstance.Create(objcls, self), true, typ);
+    Result.FCustomDef := true;
+
+    AsyncContext(AThread).Collector.CollectObject(Result);
   end;
 
-  AsyncContext(AThread).Collector.CollectObject(Result);
+  if not func.IsAsync then begin
+    obj := func.Invoke(self, AThread, args, refs, varrefs, gens);
+
+    if not func.IsConstructor then
+      Result := obj;
+
+    AsyncContext(AThread).Collector.CollectObject(obj);
+  end else begin
+    Result := TTopazObject.Create;
+    AsyncContext(AThread).Collector.CollectObject(Result);
+
+    //...
+  end;
 end;
 
 function TTopazInterpreter.VisitExprAssignment(AExpr: TTopazExpression;
@@ -12940,7 +12979,7 @@ begin
         tab.Add(obj, true);
       end;
     end;
-  end;  // todo: ogarnąć customowe typy!!!
+  end;
 
   Result := CreateObject(TTopazObject.Create(tab));
   Result.FTypeDef := TTopazTypeDefinitions.Defaults['TAUTOARRAY'];

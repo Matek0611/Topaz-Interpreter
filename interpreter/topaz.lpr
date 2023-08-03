@@ -52,7 +52,7 @@ type
 
 procedure TTopazApplication.DoRun;
 var
-  i: SizeInt;
+  i, newlines: SizeInt;
 begin
   IsConsole := true;
   UserInput := Interpreter.NativeContext.Elements['SYSTEM'].AsConstant.Value.Data.FInstance.Fields['ARGUMENTS'].Value.Data.FArray.Data[0].AsString;
@@ -77,7 +77,7 @@ begin
       IsInteractiveConsole := true;
       Interpreter.OutputExprStmt := true;
       TTopazConsole.OutputTextColor := ccWhite;
-      Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + System.NewLine);');
+      Interpreter.Run(TOPAZ_CONSOLE_IO_NAME, 'System.WriteLine(System.Version + "\n");');
       TTopazConsole.ResetColors();
     end;
 
@@ -98,8 +98,9 @@ begin
       NestedCount := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['begin', 'asm']), 1, 0);
       ASMActive := UnicodeEnds(LowerCase(UserInput), ['asm']);
       Comment := Math.IfThen(UnicodeEnds(LowerCase(UserInput), ['{']), 1, 0);
+      newlines := 0;
 
-      while ((UserInput <> '') and (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [IfThen(ASMActive, '', ';'), 'end', 'end;', 'begin', 'asm', '{', '}'])) or (Comment > 0) do begin
+      while ((newlines < IfThen(Pos(LineEnding, UserInput) > 0, 2, 1)) or (NestedCount > 0) and UnicodeEnds(LowerCase(UserInput), [IfThen(ASMActive, '', ';'), 'end', 'end;', 'begin', 'asm', '{', '}'])) or (Comment > 0) do begin
         TTopazConsole.OutputTextColor := ccDarkGreen;
         Write('... ');
         TTopazConsole.ResetColors();
@@ -110,6 +111,9 @@ begin
 
         UserInput := Trim(UserInput);
         UserCode += LineEnding + UserInput;
+
+        if UserInput = '' then newlines += 1
+        else newlines := 0;
 
         if UnicodeEnds(LowerCase(UserInput), ['}']) then
           Dec(Comment)

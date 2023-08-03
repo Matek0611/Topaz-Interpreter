@@ -516,6 +516,21 @@ type
     property FinalValue: TTopazExpression read FFinalValue write FFinalValue;
   end;
 
+  { TTopazForeachStatement }
+
+  TTopazForeachStatement = class(TTopazCustomForStatement)
+  private
+    FCollection: TTopazExpression;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazForeachStatement; override;
+
+    property Collection: TTopazExpression read FCollection write FCollection;
+  end;
+
 implementation
 
 uses Topaz.Interpreter, Topaz.Parser.Expressions;
@@ -1475,6 +1490,37 @@ begin
   Result.FIsDownto := FIsDownto;
   Result.FInitValue := SafeClone(FInitValue);
   Result.FFinalValue := SafeClone(FFinalValue);
+end;
+
+{ TTopazForeachStatement }
+
+constructor TTopazForeachStatement.Create;
+begin
+  inherited Create;
+
+  FKind := skForeach;
+
+  FCollection := nil;
+end;
+
+destructor TTopazForeachStatement.Destroy;
+begin
+  if Assigned(FCollection) then FCollection.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazForeachStatement.AsString: TTopazSourceString;
+begin
+  Result := '<for each>';
+end;
+
+function TTopazForeachStatement.Clone: TTopazForeachStatement;
+begin
+  Result := TTopazForeachStatement.Create;
+  CloneBasics(Result);
+
+  Result.FCollection := SafeClone(FCollection);
 end;
 
 end.
