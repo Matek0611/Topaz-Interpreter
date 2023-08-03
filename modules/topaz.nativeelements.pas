@@ -321,6 +321,11 @@ type
       const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
+  protected
+    function AddFunction(const AFunc: TTopazSimpleNativeFunction;
+      const ACreateList: Boolean = true): TTopazSimpleNativeFunction; overload;
+    function AddFunction(const AFunc: TTopazNativeFunction;
+      const ACreateList: Boolean = true): TTopazNativeFunction; overload;
   public
     constructor Create;
     constructor Create(const AName: TTopazSourceString; const
@@ -1532,11 +1537,31 @@ begin
   Result := TTopazObject.Create();
 end;
 
+function TTopazClassObject.AddFunction(const AFunc: TTopazSimpleNativeFunction;
+  const ACreateList: Boolean): TTopazSimpleNativeFunction;
+begin
+  if ACreateList then
+    Elements.Insert(AFunc.Name, TTopazObjectElement.Create(oeFunctions));
+
+  Elements[AFunc.Name].AsFunctions.Add(AFunc);
+  Result := AFunc;
+end;
+
+function TTopazClassObject.AddFunction(const AFunc: TTopazNativeFunction;
+  const ACreateList: Boolean): TTopazNativeFunction;
+begin
+  if ACreateList then
+    Elements.Insert(AFunc.Name, TTopazObjectElement.Create(oeFunctions));
+
+  Elements[AFunc.Name].AsFunctions.Add(AFunc);
+  Result := AFunc;
+end;
+
 constructor TTopazClassObject.Create;
 begin
   inherited Create('OBJECT', nil, true);
 
-  FConstructors.Add(TTopazSimpleNativeFunction.Create('CREATE', @FuncCreate, [fdConstructor, fdStatic]));
+  AddFunction(TTopazSimpleNativeFunction.Create('CREATE', @FuncCreate, [fdConstructor, fdStatic]));
 end;
 
 constructor TTopazClassObject.Create(const AName: TTopazSourceString;
@@ -1571,7 +1596,7 @@ begin
   IsSealed := true;
   FData := ARec;
 
-  FMethods['DEFAULT'].Add(TTopazNativeFunction.Create('DEFAULT', @FuncDefault, []));
+  AddFunction(TTopazSimpleNativeFunction.Create('DEFAULT', @FuncDefault, []));
 end;
 
 procedure TTopazClassTTypeInfo.InitFields(AInstance: TTopazClassInstance);
@@ -1612,24 +1637,24 @@ constructor TTopazClassSystem.Create;
 begin
   inherited Create('SYSTEM', TTopazTypeDefinitions.Defaults['OBJECT'].PartClass, true);
 
-  FMethods['WRITE'].Add(TTopazNativeFunctions.TFuncWrite.Create);
-  FMethods['WRITELINE'].Add(TTopazNativeFunctions.TFuncWriteLine.Create);
-  FMethods['READ'].Add(TTopazNativeFunctions.TFuncRead.Create);
-  FMethods['READLINE'].Add(TTopazNativeFunctions.TFuncReadLine.Create);
+  AddFunction(TTopazNativeFunctions.TFuncWrite.Create);
+  AddFunction(TTopazNativeFunctions.TFuncWriteLine.Create);
+  AddFunction(TTopazNativeFunctions.TFuncRead.Create);
+  AddFunction(TTopazNativeFunctions.TFuncReadLine.Create);
 
-  FMethods['ASSERT'].Add(TTopazNativeFunctions.TFuncAssert.Create);
+  AddFunction(TTopazNativeFunctions.TFuncAssert.Create);
 
-  FMethods['LN'].Add(TTopazNativeFunctions.TFuncLn.Create);
-  FMethods['ARCTAN'].Add(TTopazNativeFunctions.TFuncArcTan.Create);
-  FMethods['ARCTAN2'].Add(TTopazNativeFunctions.TFuncArcTan2.Create);
-  FMethods['SIN'].Add(TTopazNativeFunctions.TFuncSin.Create);
-  FMethods['COS'].Add(TTopazNativeFunctions.TFuncCos.Create);
-  FMethods['EXP'].Add(TTopazNativeFunctions.TFuncExp.Create);
-  FMethods['ROUND'].Add(TTopazNativeFunctions.TFuncRound.Create);
-  FMethods['TRUNC'].Add(TTopazNativeFunctions.TFuncTrunc.Create);
-  FMethods['INT'].Add(TTopazNativeFunctions.TFuncInt.Create);
-  FMethods['FRAC'].Add(TTopazNativeFunctions.TFuncFrac.Create);
-  FMethods['NANOTIME'].Add(TTopazNativeFunctions.TFuncNanoTime.Create);
+  AddFunction(TTopazNativeFunctions.TFuncLn.Create);
+  AddFunction(TTopazNativeFunctions.TFuncArcTan.Create);
+  AddFunction(TTopazNativeFunctions.TFuncArcTan2.Create);
+  AddFunction(TTopazNativeFunctions.TFuncSin.Create);
+  AddFunction(TTopazNativeFunctions.TFuncCos.Create);
+  AddFunction(TTopazNativeFunctions.TFuncExp.Create);
+  AddFunction(TTopazNativeFunctions.TFuncRound.Create);
+  AddFunction(TTopazNativeFunctions.TFuncTrunc.Create);
+  AddFunction(TTopazNativeFunctions.TFuncInt.Create);
+  AddFunction(TTopazNativeFunctions.TFuncFrac.Create);
+  AddFunction(TTopazNativeFunctions.TFuncNanoTime.Create);
 end;
 
 procedure TTopazClassSystem.InitFields(AInstance: TTopazClassInstance);
@@ -1738,7 +1763,7 @@ function TTopazTypeExtensionBase.AddFunction(
   ): TTopazSimpleNativeFunction;
 begin
   if ACreateList then
-    Elements.Insert(AFunc.Name, TTopazObjectElement.Create(oeFunctions));//Elements[AFunc.Name] := TTopazObjectElement.Create(oeFunctions);
+    Elements.Insert(AFunc.Name, TTopazObjectElement.Create(oeFunctions));
 
   Elements[AFunc.Name].AsFunctions.Add(AFunc);
   Result := AFunc;

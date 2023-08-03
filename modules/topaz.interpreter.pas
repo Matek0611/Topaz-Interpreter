@@ -839,6 +839,8 @@ type
   { TTopazClass }
 
   TTopazClass = class(TTopazCallable)
+  private
+    function GetDestructor: TTopazCallable;
   protected
     FNative: Boolean;
     FSealed: Boolean;
@@ -848,9 +850,6 @@ type
     FInterfaces: TTopazClasses;
     FGenerics: TTopazTypeDefinitions;
     FElements: TTopazObjectElements;
-    FConstructors: TTopazCallables;
-    FDestructor: TTopazCallable;
-    FMethods: TTopazFunctionListMap;
   public
     constructor Create(const AName: TTopazSourceString; const
       AAncestor: TTopazClass; const ANative: Boolean = false);
@@ -880,14 +879,13 @@ type
     procedure InitFieldsSetRefs(AInstance: TTopazClassInstance);
 
     function FindProperty(const AName: TTopazSourceString): TTopazProperty;
-    function FindConstructor(const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean;
-      AInterpreter: TTopazInterpreter; AThread: TThread): TTopazCallable;
     function FindOperator(const AKind: TTopazSourceString; const AParams: array of TTopazTypeDefinition;
       const ARefs: array of Boolean; const AReturnType: TTopazTypeDefinition;
       AInterpreter: TTopazInterpreter; AThread: TThread): TTopazCallable;
     function FindFunction(const AName: TTopazSourceString; const AParams: array of TTopazTypeDefinition;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread;
       const ALevel: TTopazVisibilityLevel = vlPublic): TTopazCallable;
+    function GetMember(const AName: TTopazSourceString): TTopazObjectElement;
     function MemberExists(const AName: TTopazSourceString): Boolean;
 
     function IsCompatibile(AClass: TTopazClass): Boolean;
@@ -900,9 +898,7 @@ type
     property Interfaces: TTopazClasses read FInterfaces;
     property Generics: TTopazTypeDefinitions read FGenerics;
     property Elements: TTopazObjectElements read FElements; // fields, types etc.
-    property Constructors: TTopazCallables read FConstructors;
-    property &Destructor: TTopazCallable read FDestructor write FDestructor;
-    property Methods: TTopazFunctionListMap read FMethods;
+    property &Destructor: TTopazCallable read GetDestructor;
   end;
 
   TTopazClasses = class(specialize TTopazList<TTopazClass>);
@@ -7578,6 +7574,18 @@ end;
 
 { TTopazClass }
 
+function TTopazClass.GetDestructor: TTopazCallable;
+var
+  c: TTopazObjectElement;
+begin
+  c := FElements.Find('DESTROY');
+
+  if not Assigned(c) or not c.IsFunctions or c.AsFunctions.Empty then
+    Result := nil
+  else
+    Result := c.AsFunctions.Item[0];
+end;
+
 constructor TTopazClass.Create(const AName: TTopazSourceString;
   const AAncestor: TTopazClass; const ANative: Boolean);
 begin
@@ -7591,20 +7599,15 @@ begin
   FInterfaces := TTopazClasses.Create;
   FGenerics := TTopazTypeDefinitions.Create; // map of aliases
   FElements := TTopazObjectElements.Create;
-  FConstructors := TTopazCallables.Create;
-  FMethods := TTopazFunctionListMap.Create;
 end;
 
 destructor TTopazClass.Destroy;
 begin
   //if Assigned(FAncestor) then FAncestor.Free;
-  if Assigned(FDestructor) then FDestructor.Free;
 
   FInterfaces.Free;
   FGenerics.Free;
-  FConstructors.Free;
   FElements.Free;
-  FMethods.Free;
 
   inherited Destroy;
 end;
@@ -7625,7 +7628,7 @@ begin
   p := self;
 
   repeat
-    prop := p.FElements.FindDefaultProperty;
+    prop := p.FElements.FindDefaultProperty();
 
     if Assigned(prop) then
       exit(prop);
@@ -7722,35 +7725,6 @@ begin
   until not Assigned(p);
 end;
 
-function TTopazClass.FindConstructor(
-  const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean;
-  AInterpreter: TTopazInterpreter; AThread: TThread): TTopazCallable;
-var
-  p: TTopazClass;
-  i: SizeInt;
-begin
-  Result := nil;
-  p := self;
-
-  repeat
-    if p.FConstructors.Count > 0 then begin
-      for i := 0 to p.FConstructors.Count-1 do begin
-        if p.FConstructors[i].IsStrictCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then
-          exit(p.FConstructors[i]);
-        if not Assigned(Result) and p.FConstructors[i].IsCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then
-          Result := p.FConstructors[i];
-      end;
-
-      break;
-    end;
-
-    if Assigned(p.FAncestor) then
-      p := p.FAncestor
-    else
-      p := nil;
-  until not Assigned(p);
-end;
-
 function TTopazClass.FindOperator(const AKind: TTopazSourceString;
   const AParams: array of TTopazTypeDefinition; const ARefs: array of Boolean;
   const AReturnType: TTopazTypeDefinition; AInterpreter: TTopazInterpreter;
@@ -7759,12 +7733,14 @@ var
   i: SizeInt;
   funcs: TTopazCallables;
   p: TTopazClass;
+  el: TTopazObjectElement;
 begin
   Result := nil;
   p := self;
 
   repeat
-    if p.FMethods.FindOnly(AKind, funcs) then
+    if p.FElements.FindOnly(AKind, el) and el.IsFunctions then
+      funcs := el.AsFunctions;
       for i := funcs.Count-1 downto 0 do begin
         if funcs[i].ReturnType(AInterpreter, AThread).IsStrictCompatibile(AReturnType) and funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then
           exit(funcs[i]);
@@ -7788,13 +7764,15 @@ var
   i: SizeInt;
   p: TTopazClass;
   lvl: TTopazVisibilityLevel;
+  el: TTopazObjectElement;
 begin
   Result := nil;
   p := self;
   lvl := ALevel;
 
   repeat
-    if p.FMethods.FindOnly(AName, funcs) then begin
+    if p.FElements.FindOnly(AName, el) and el.IsFunctions then begin
+      funcs := el.AsFunctions;
       for i := funcs.Count-1 downto 0 do begin // od ostatnich do najstarszych
         if funcs[i].IsStrictCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then exit(funcs[i]); // exactly the same
         if not Assigned(Result) and funcs[i].IsCompatibile(TypeDefsArray(AParams), nil, ARefs, AInterpreter, AThread) then Result := funcs[i];
@@ -7811,22 +7789,27 @@ begin
   until not Assigned(p);
 end;
 
-function TTopazClass.MemberExists(const AName: TTopazSourceString): Boolean;
+function TTopazClass.GetMember(const AName: TTopazSourceString
+  ): TTopazObjectElement;
 var
   p: TTopazClass;
 begin
-  Result := false;
+  Result := nil;
   p := self;
 
   repeat
-    if p.FElements.FindOnly(AName) or p.FConstructors.HasCallable(AName) or
-      p.FMethods.FindOnly(AName) then exit(true);
+    if p.FElements.FindOnly(AName, Result) then exit;
 
     if Assigned(p.FAncestor) then
       p := p.FAncestor
     else
       p := nil;
   until not Assigned(p);
+end;
+
+function TTopazClass.MemberExists(const AName: TTopazSourceString): Boolean;
+begin
+  Result := Assigned(GetMember(AName));
 end;
 
 function TTopazClass.IsCompatibile(AClass: TTopazClass): Boolean;
@@ -7881,8 +7864,10 @@ begin
   p := FClassType;
 
   repeat
-    if Assigned(p.FDestructor) then begin
-      c := p.FDestructor.BindSelf(self);
+    c := p.&Destructor;
+
+    if Assigned(c) then begin
+      c := c.BindSelf(self);
       c.Invoke(FInterpreter, nil, [], [], [], []).DecRef;
     end;
 
@@ -7928,11 +7913,7 @@ begin
 
   func := FClassType.FindFunction(AName, TypeDefsArray(AParams), ARefs, FInterpreter, nil, ALevel);
   if Assigned(func) then
-    exit(FInterpreter.CreateObject(TTopazObject.Create(func.BindSelf(self), true)))
-  else begin
-    if FClassType.FMethods.FindOnly(AName, funcs) then
-      exit(FInterpreter.CreateObject(TTopazObject.CreateHolder(funcs)));
-  end;
+    exit(FInterpreter.CreateObject(TTopazObject.Create(func.BindSelf(self), true)));
 
   el := FClassType.FElements.Find(AName);
   if Assigned(el) then case el.ElementKind of
@@ -12545,6 +12526,7 @@ var
   specshold: TTopazSpecializedSimpleHolder;
   namesp: TTopazNamespace;
   oel: TTopazObjectElement;
+  typ: TTopazTypeDefinition;
 begin
   Result := nil;
 
@@ -12589,7 +12571,19 @@ begin
           Result.FData.FUnicodeString := n;
           AsyncContext(AThread).Collector.CollectObject(Result);
         end;
-      end;  // type.Create zrobić...
+      end;
+      okType: begin
+        typ := el.Data.FType.WithoutAlias;
+
+        if typ.Kind in [dkClass, dkMetaClass] then begin
+          if not typ.PartClass.MemberExists(n) then
+            raise ETopazRuntimeError.Create(r.StartPos, r.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_ILLEGAL_QUALIFIER, [n]), TOPAZ_RUNTIME_ILLEGAL_QUALIFIER, self);
+
+          Result := CreateObject(TTopazObject.CreateHolder(typ));
+          Result.FData.FUnicodeString := n;
+          AsyncContext(AThread).Collector.CollectObject(Result);
+        end;
+      end;
     end;
 
     if not Assigned(Result) then begin
@@ -12667,7 +12661,10 @@ begin
 
     exit;
   end else if cobj.IsHolder then begin
-    if cobj.Data.FHolder is TTopazClassInstance then begin
+    if cobj.Data.FHolder is TTopazCallables then begin
+      funcs := cobj.Data.FHolder as TTopazCallables;
+      func := funcs.FindBest(TypeDefsArray(args), nil, refs, self, AThread);
+    end else if cobj.Data.FHolder is TTopazClassInstance then begin
       inst := cobj.Data.FHolder as TTopazClassInstance;
       objx := inst.GetPart(cobj.Data.FUnicodeString, args, refs, vlPublic{???}, c.UnderNilCondition);
 
@@ -12676,9 +12673,18 @@ begin
         func := objx.Data.FCallable;
         objcls := inst.FClassType;
       end;
-    end else if cobj.Data.FHolder is TTopazCallables then begin
-      funcs := cobj.Data.FHolder as TTopazCallables;
-      func := funcs.FindBest(TypeDefsArray(args), nil, refs, self, AThread);
+    end else if cobj.Data.FHolder is TTopazTypeDefinition then begin
+      typ := cobj.Data.FHolder as TTopazTypeDefinition;
+      oel := typ.PartClass.GetMember(cobj.Data.FUnicodeString); // visibility?
+      objcls := typ.PartClass;
+
+      case oel.ElementKind of
+        oeFunctions:
+          func := oel.AsFunctions.FindBest(TypeDefsArray(args), nil, refs, self, AThread);
+        oeVar, oeConst:
+          if oel.AsVariable.Value.IsCallable then
+            func := oel.AsVariable.Value.Data.FCallable;
+      end;
     end else if cobj.Data.FHolder is TTopazProperty then begin
 
     end else if cobj.Data.FHolder is TTopazSpecializedSimpleHolder then begin
@@ -12725,11 +12731,12 @@ begin
 
   if func.IsConstructor then begin
     typ := AsyncContext(AThread).FindType(objcls.Name, -1);
+    i := IfThen(Assigned(typ), 0, 1);
     if not Assigned(typ) then
       typ := TTopazTypeDefinition.CreateClass(objcls.Name, objcls, true);
 
     Result := TTopazObject.Create(TTopazClassInstance.Create(objcls, self), true, typ);
-    Result.FCustomDef := true;
+    Result.FCustomDef := i <> 0;
 
     AsyncContext(AThread).Collector.CollectObject(Result);
   end;
