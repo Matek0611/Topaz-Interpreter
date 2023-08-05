@@ -22,6 +22,7 @@ type
   TTopazSourceTokenPairs = specialize TTopazList<TTopazSourceTokenPair>;
   TTopazBoolList = specialize TTopazList<Boolean>;
   TTopazSourceStrings = specialize TTopazList<TTopazSourceString>;
+  TTopazSourceStringArrayWrapper = specialize TTopazArrayWrapper<TTopazSourceString>;
 
   TTopazHintDirectiveKind = (hdDeprecated, hdExperimental, hdPlatform, hdUnimplemented, hdMessage);
   TTopazHintDirectiveKinds = set of TTopazHintDirectiveKind;
@@ -62,9 +63,10 @@ type
     FEndPos: TTopazSourcePosition;
     FStartPos: TTopazSourcePosition;
     FIsLocal: Boolean;
-    FIsPublic: Boolean;
+    FIsStatic: Boolean;
     FAttributes: TTopazExpression;
     FDoc: TTopazSourceString;
+    FClassStack: TTopazSourceStringArrayWrapper;
 
     procedure CloneBasics(AElement: TTopazAbstractElement); virtual;
   public
@@ -79,9 +81,10 @@ type
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property IsLocal: Boolean read FIsLocal write FIsLocal;
-    property IsPublic: Boolean read FIsPublic write FIsPublic;
+    property IsStatic: Boolean read FIsStatic write FIsStatic;
     property Attributes: TTopazExpression read FAttributes write FAttributes;
     property Doc: TTopazSourceString read FDoc write FDoc;
+    property ClassStack: TTopazSourceStringArrayWrapper read FClassStack;
   end;
 
   { TTopazStatement }
@@ -248,7 +251,7 @@ begin
   AElement.HintDirectivesKinds := HintDirectivesKinds;
 
   AElement.FIsLocal := FIsLocal;
-  AElement.FIsPublic := FIsPublic;
+  AElement.FIsStatic := FIsStatic;
   AElement.FAttributes := SafeClone(FAttributes);
 end;
 
@@ -261,9 +264,10 @@ begin
   HintDirectivesKinds := [];
 
   FIsLocal := false;
-  FIsPublic := false;
+  FIsStatic := false;
   FAttributes := nil;
   FDoc := '';
+  FClassStack.Reset;
 end;
 
 destructor TTopazAbstractElement.Destroy;

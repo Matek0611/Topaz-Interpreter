@@ -147,12 +147,8 @@ type
     FIsSealed: Boolean;
     FParentClass: TTopazVarConstDeclStatement;
     FGenericTypes: TTopazSourceTokenList;
-    FOperators: TTopazFuncDeclStatements;
-    FConstructors: TTopazFuncDeclStatements;
-    FDestructor: TTopazFuncDeclStatement;
-    FPrivateFields, FProtectedFields, FPublicFields: TTopazVarConstDeclStatements;
-    FPrivateFuncs, FProtectedFuncs, FPublicFuncs: TTopazFuncDeclStatements;
-    FProperties: TTopazPropertyDeclStatements;
+    FInterfaces: TTopazSourceTokenList;
+    FElements: TTopazStatements;
   public
     constructor Create(const AName: TTopazSourceToken;
       const AParentClass: TTopazVarConstDeclStatement);
@@ -166,16 +162,7 @@ type
     property IsInterface: Boolean read FIsInterface write FIsInterface;
     property ParentClass: TTopazVarConstDeclStatement read FParentClass write FParentClass;
     property GenericTypes: TTopazSourceTokenList read FGenericTypes;
-    property Operators: TTopazFuncDeclStatements read FOperators;
-    property Constructors: TTopazFuncDeclStatements read FConstructors;
-    property &Destructor: TTopazFuncDeclStatement read FDestructor write FDestructor;
-    property PrivateFields: TTopazVarConstDeclStatements read FPrivateFields;
-    property ProtectedFields: TTopazVarConstDeclStatements read FProtectedFields;
-    property PublicFields: TTopazVarConstDeclStatements read FPublicFields;
-    property PrivateFuncs: TTopazFuncDeclStatements read FPrivateFuncs;
-    property ProtectedFuncs: TTopazFuncDeclStatements read FProtectedFuncs;
-    property PublicFuncs: TTopazFuncDeclStatements read FPublicFuncs;
-    property Properties: TTopazPropertyDeclStatements read FProperties;
+
   end;
 
   { TTopazSpecializedClassDeclStatement }
@@ -814,18 +801,10 @@ begin
   FName := AName;
   FParentClass := AParentClass;
   FGenericTypes := TTopazSourceTokenList.Create();
-  FOperators := TTopazFuncDeclStatements.Create;
-  FConstructors := TTopazFuncDeclStatements.Create;
-  FDestructor := nil;
-  FPrivateFields := TTopazVarConstDeclStatements.Create;
-  FProtectedFields := TTopazVarConstDeclStatements.Create;
-  FPublicFields := TTopazVarConstDeclStatements.Create;
-  FPrivateFuncs := TTopazFuncDeclStatements.Create;
-  FProtectedFuncs := TTopazFuncDeclStatements.Create;
-  FPublicFuncs := TTopazFuncDeclStatements.Create;
-  FProperties := TTopazPropertyDeclStatements.Create;
   FIsSealed := false;
   FIsInterface := false;
+  FInterfaces := TTopazSourceTokenList.Create();
+  FElements := TTopazStatements.Create;
 
   SetPos(AName.StartPos, AName.EndPos);
 end;
@@ -834,16 +813,8 @@ destructor TTopazClassDeclStatement.Destroy;
 begin
   if Assigned(FParentClass) then FParentClass.Free;
   if Assigned(FGenericTypes) then FGenericTypes.Free;
-  if Assigned(FOperators) then FOperators.Free;
-  if Assigned(FConstructors) then FConstructors.Free;
-  if Assigned(FDestructor) then FDestructor.Free;
-  if Assigned(FPrivateFields) then FPrivateFields.Free;
-  if Assigned(FProtectedFields) then FProtectedFields.Free;
-  if Assigned(FPublicFields) then FPublicFields.Free;
-  if Assigned(FPrivateFuncs) then FPrivateFuncs.Free;
-  if Assigned(FProtectedFuncs) then FProtectedFuncs.Free;
-  if Assigned(FPublicFuncs) then FPublicFuncs.Free;
-  if Assigned(FProperties) then FProperties.Free;
+  if Assigned(FInterfaces) then FInterfaces.Free;
+  if Assigned(FElements) then FElements.Free;
 
   inherited Destroy;
 end;

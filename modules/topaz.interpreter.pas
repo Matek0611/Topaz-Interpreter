@@ -8373,13 +8373,22 @@ begin
           fargs[i].SetTypeDefinition(obj.Data.FType, false);
       end;
 
-      if IsVarArgs then
-        ctx.FElements['VARARGS'].AsVariable.Value.FData.FArray.Add(fargs[i], true);
-
       if not IsExternal then begin
         var_name := TopazUpperCase(fs.Params[i].Name.Term);
         ctx.FElements[var_name] := TTopazVariable.Create(var_name, fargs[i], fs.Params[i].IsConst);
         TTopazVariable(ctx.FElements[var_name]).Value.IncSetRef;
+      end;
+    end;
+
+    if IsVarArgs and (fs.Params.Size < Length(AParams)) then begin
+      if IsExternal then
+        SetLength(fargs, Length(AParams));
+
+      for i := fs.Params.Size to High(AParams) do begin
+        ctx.FElements['VARARGS'].AsVariable.Value.FData.FArray.Add(AParams[i], true);
+
+        if IsExternal then
+          fargs[i] := AParams[i];
       end;
     end;
 
@@ -9186,10 +9195,10 @@ begin
             AStmt.IsLocal := true;
         end;
         stkStatic: begin
-          if AStmt.IsPublic then
+          if AStmt.IsStatic then
             raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['static']), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter)
           else
-            AStmt.IsPublic := true;
+            AStmt.IsStatic := true;
         end;
       end;
 
@@ -9205,7 +9214,7 @@ begin
       s.Statements[i].HintDirectivesKinds := AStmt.HintDirectivesKinds;
       s.Statements[i].HintDirectives := AStmt.HintDirectives;
       s.Statements[i].IsLocal := AStmt.IsLocal;
-      s.Statements[i].IsPublic := AStmt.IsPublic;
+      s.Statements[i].IsStatic := AStmt.IsStatic;
       //...
     end;
   end;
@@ -10515,7 +10524,7 @@ begin
       while Match(TopazSourceTokenAnyFuncDirectives) do begin
         case FPrevious.Kind of
           stkPrivate: an.IsLocal := true;
-          stkStatic: an.IsPublic := true;
+          stkStatic: an.IsStatic := true;
           stkVarArgs: an.IsVarArgs := true;
           stkAsync: an.IsAsync := true;
           stkAbstract:
@@ -11750,7 +11759,7 @@ begin
 
   AsyncContext(AThread).Collector.UncollectObject(val); // now var is the owner
 
-  if decl.IsPublic then // static var/const
+  if decl.IsStatic then // static var/const
     ctx := FGlobalContext
   else
     ctx := AsyncContext(AThread);
@@ -12136,7 +12145,7 @@ begin
         end;
       end;
 
-      if use.IsPublic then
+      if use.IsStatic then
         ctx := FGlobalContext
       else
         ctx := AsyncContext(AThread);

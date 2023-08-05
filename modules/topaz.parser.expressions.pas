@@ -184,7 +184,6 @@ type
     FIsAbstract: Boolean;
     FIsAsync: Boolean;
     FIsExternal: Boolean;
-    FIsStatic: Boolean;
     FIsVarArgs: Boolean;
     FTyp: TTopazFuncType;
     FBody: TTopazStatements;
@@ -208,7 +207,6 @@ type
     property Typ: TTopazFuncType read FTyp;
     property IsVarArgs: Boolean read FIsVarArgs write FIsVarArgs;
     property IsAsync: Boolean read FIsAsync write FIsAsync;
-    property IsStatic: Boolean read FIsStatic write FIsStatic;
     property IsAbstract: Boolean read FIsAbstract write FIsAbstract;
     property IsExternal: Boolean read FIsExternal write FIsExternal;
     property ExternalName: TTopazExpression read FExternalName write FExternalName;

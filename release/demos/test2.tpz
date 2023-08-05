@@ -1,7 +1,12 @@
-procedure foreach(func: anonymous); varargs;
+procedure foreach1(func: anonymous); varargs;
 begin
-  //for var arg in varargs do
+  for var arg in varargs do
     System.WriteLine(func(arg));
+end;
+
+procedure foreach2(func: anonymous); varargs;
+begin
+  varargs.Foreach(procedure(arg: Auto) => System.WriteLine(func(arg)));
 end;
 
 {
@@ -13,5 +18,5 @@ break(0) on a > 0;
 }
 
 //foreach(nil, 5, 7**9, 'dsfd');
-foreach(function(x: integer): integer => x**x, 3, 9);
+foreach2(function(x: integer): integer => x**x, 3, 9);
 
