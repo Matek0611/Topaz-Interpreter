@@ -66,7 +66,7 @@ begin
       LoadFromFile(String(UserInput));
       UserCode := TTopazSourceString(Text);
     finally
-      Free;
+      Free;             Random;
     end;
 
     Interpreter.Run(UserInput, UserCode);
@@ -146,7 +146,7 @@ begin
   WelcomeShown := false;
 
   Interpreter := TTopazInterpreter.Create;
-  Interpreter.CorePath := Location + 'core' + DirectorySeparator;
+  Interpreter.CorePath := UnicodeString(Location) + 'core' + DirectorySeparator;
 
   {$IFDEF DEBUG}
   if FileExists(Location + 'heapinfo.txt') then

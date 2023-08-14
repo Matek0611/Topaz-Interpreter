@@ -467,12 +467,26 @@ type
     property IsLocal: Boolean read FIsLocal write FIsLocal;
   end;
 
+  TTopazObjectElementsAliasMap = specialize TTopazHashMap<TTopazSourceString, Boolean, TTopazHashMapStringFunction>;
+
   { TTopazObjectElements }
 
   TTopazObjectElements = class(specialize TTopazClassHashMap<TTopazSourceString, TTopazObjectElement, TTopazHashMapStringFunction>)
+  private
+    FAliases: TTopazObjectElementsAliasMap;
+
+    function GetAliases: TTopazObjectElementsAliasMap; inline;
+    procedure AliasSafeRemove(var AElement: TTopazObjectElementsAliasMap.PTopazHashMapNode);
   protected
     procedure CloneProc(const AElement: TTopazObjectElement; out AValue: TTopazObjectElement);
     function FindDefaultProperty: TTopazProperty;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function HasAliases: Boolean; inline;
+
+    property Aliases: TTopazObjectElementsAliasMap read GetAliases;
   end;
 
   TTopazObjectElementList = class(specialize TTopazList<TTopazObjectElement>);
@@ -1109,6 +1123,7 @@ type
     FElements: TTopazObjectElements;
     FReferences: TTopazObjectArrayList;
 
+    function GetAliases: TTopazObjectElementsAliasMap; inline;
     function GetReferences: TTopazObjectArrayList; inline;
   public
     constructor Create(const AParent: TTopazContext = nil; const AImported: Boolean = False);
@@ -1132,6 +1147,7 @@ type
     property Collector: TTopazContextGarbageCollector read FCollector;
     property Imported: Boolean read FImported;
     property References: TTopazObjectArrayList read GetReferences;
+    property Aliases: TTopazObjectElementsAliasMap read GetAliases;
   end;
 
   { TTopazParser }
@@ -1215,6 +1231,7 @@ type
     FScopes: TTopazResolverList;
     FLoops: SizeInt;
     FContext: TTopazContext;
+    FClassStack: TTopazSourceStringArrayWrapper;
   protected
     procedure StartScope; inline;
     procedure EndScope; inline;
@@ -1472,7 +1489,7 @@ type
     function FindProperty(const AName: TTopazSourceString; const ADepth: SizeInt; const AThread: TThread = nil): TTopazProperty;
     function FindExtensions(const ATypeName, AElementName: TTopazSourceString; const ATypeKind: TTopazTypeDefinitionKind; const ADepth: SizeInt; const AThread: TThread = nil): TTopazTypeExtensionArray;
 
-    procedure RemoveElement(const AName: TTopazSourceString; const AThread: TThread = nil;
+    procedure RemoveElement(AName: TTopazSourceString; const AThread: TThread = nil;
       const ACustomContext: TTopazContext = nil);
 
     class procedure CheckKeyboardInterrupt;
@@ -6621,6 +6638,21 @@ end;
 
 { TTopazObjectElements }
 
+function TTopazObjectElements.GetAliases: TTopazObjectElementsAliasMap;
+begin
+  if not Assigned(FAliases) then
+    FAliases := TTopazObjectElementsAliasMap.Create();
+
+  Result := FAliases;
+end;
+
+procedure TTopazObjectElements.AliasSafeRemove(
+  var AElement: TTopazObjectElementsAliasMap.PTopazHashMapNode);
+begin
+  if AElement^.Value then
+    Self.Eject(AElement^.Key);
+end;
+
 procedure TTopazObjectElements.CloneProc(const AElement: TTopazObjectElement;
   out AValue: TTopazObjectElement);
 begin
@@ -6636,6 +6668,28 @@ end;
 function TTopazObjectElements.FindDefaultProperty: TTopazProperty;
 begin
   Result := nil;
+end;
+
+constructor TTopazObjectElements.Create;
+begin
+  inherited Create;
+
+  FAliases := nil;
+end;
+
+destructor TTopazObjectElements.Destroy;
+begin
+  if Assigned(FAliases) then begin
+    FAliases.Foreach(@AliasSafeRemove);
+    FAliases.Free;
+  end;
+
+  inherited Destroy;
+end;
+
+function TTopazObjectElements.HasAliases: Boolean;
+begin
+  Result := Assigned(FAliases);
 end;
 
 { TTopazNativeRange }
@@ -8294,10 +8348,12 @@ begin
       for i := 0 to fs.GenericSpecs.Count-1 do begin
         var_name := TopazUpperCase(fs.GenericSpecs[i].Term);
 
-        if i < Length(AGenerics) then begin
-          ctx.FElements[var_name] := TTopazTypeDefinition.CreateAlias(var_name, AGenerics[i]);
-        end else
-          ctx.FElements[var_name] := TTopazTypeDefinition.CreateAlias(var_name, TTopazTypeDefinitions.Defaults['AUTO']);
+        if i < Length(AGenerics) then
+          ctx.FElements[var_name] := AGenerics[i]
+        else
+          ctx.FElements[var_name] := TTopazTypeDefinitions.Defaults['AUTO'];
+
+        ctx.Aliases[var_name] := true;
       end;
     end;
 
@@ -8889,6 +8945,11 @@ begin
   Result := FReferences;
 end;
 
+function TTopazContext.GetAliases: TTopazObjectElementsAliasMap;
+begin
+  Result := FElements.Aliases;
+end;
+
 constructor TTopazContext.Create(const AParent: TTopazContext;
   const AImported: Boolean);
 var
@@ -9232,12 +9293,17 @@ var
 begin
   Result := TTopazStatements.Create;
 
-  while not (FCurrent.Kind in [stkEOF, stkEnd]) do begin
-    ds := StmtDeclaration(true);
-    if Assigned(ds) then Result.Add(ds);
-  end;
+  try
+    while not (FCurrent.Kind in [stkEOF, stkEnd]) do begin
+      ds := StmtDeclaration(true);
+      if Assigned(ds) then Result.Add(ds);
+    end;
 
-  Expect(stkEnd);
+    Expect(stkEnd);
+  except
+    FreeAndNil(Result);
+    raise;
+  end;
 end;
 
 function TTopazParser.StmtDeclaration(const ASemicolon: Boolean
@@ -10844,6 +10910,7 @@ begin
   FScopes := TTopazResolverList.Create;
   FLoops := 0;
   FContext := AParser.Interpreter.FGlobalContext;
+  FClassStack.Reset;
 end;
 
 destructor TTopazResolver.Destroy;
@@ -10938,6 +11005,8 @@ begin
     end;
 
   end;
+
+  AStmt.ClassStack.Assign(FClassStack);
 end;
 
 function TTopazResolver.Visit(AExpr: TTopazExpression;
@@ -11012,6 +11081,8 @@ begin
 
     // nic: ekLiteral
   end;
+
+  AExpr.ClassStack.Assign(FClassStack);
 end;
 
 procedure TTopazResolver.Resolve(const AStmts: TTopazStatements;
@@ -11901,6 +11972,7 @@ begin
   // ogarnąć Attributes
   try
     if Assigned(cb) then begin // spr. abstract i równość tutaj!!!
+      //if cb.
       cb.Add(fn);
     end else begin
       el := TTopazObjectElement.Create(oeFunctions);
@@ -13472,18 +13544,24 @@ begin
   Result := AsyncContext(AThread).FindExtensions(ATypeName, AElementName, ATypeKind, ADepth);
 end;
 
-procedure TTopazInterpreter.RemoveElement(const AName: TTopazSourceString;
+procedure TTopazInterpreter.RemoveElement(AName: TTopazSourceString;
   const AThread: TThread; const ACustomContext: TTopazContext);
 var
   el: TTopazObjectElement = nil;
   ctx: TTopazContext;
+  als: Boolean = False;
 begin
   if Assigned(ACustomContext) then
     ctx := ACustomContext
   else
     ctx := AsyncContext(AThread);
 
-  if not ctx.Elements.FindOnly(TopazUpperCase(AName), el) or not Assigned(el) then exit;
+  AName := TopazUpperCase(AName);
+
+  if not ctx.Elements.FindOnly(AName, el) or not Assigned(el) then exit;
+
+  if ctx.FElements.HasAliases() and ctx.Aliases.FindOnly(AName, als) and als then
+    raise ETopazRuntimeError.Create(AsyncData(AThread).StartPos, AsyncData(AThread).EndPos, TOPAZ_RS_RUNTIME_IMMUTABLE_ALIASES, TOPAZ_RUNTIME_IMMUTABLE_ALIASES, self);
 
   case el.ElementKind of
     oeType: ; // ...
@@ -13492,7 +13570,7 @@ begin
       raise ETopazRuntimeError.Create(AsyncData(AThread).StartPos, AsyncData(AThread).EndPos, TOPAZ_RS_RUNTIME_MODULE_NAMESPACE_REMOVE, TOPAZ_RUNTIME_MODULE_NAMESPACE_REMOVE, self);
   end;
 
-  ctx.Elements.Remove(TopazUpperCase(AName));
+  ctx.Elements.Remove(AName);
 end;
 
 class procedure TTopazInterpreter.CheckKeyboardInterrupt;

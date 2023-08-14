@@ -1,10 +1,6 @@
 { Topaz.Core.Math }
 
-// Types
-
 type TNumberSign = -1..1;
-
-// Constants
 
 const E := 2.71828182845904523536;
 const Ln2 := 0.69314718055994530941;
@@ -18,8 +14,6 @@ const Tau := 2 * Pi;
 const PositiveInfinity := 1.0 / 0.0;
 const NegativeInfinity := -1.0 / 0.0;
 const NaN := 0.0 / 0.0;
-
-// Functions
 
 function Abs(AValue: Int64): Int64;
 begin
@@ -65,7 +59,7 @@ end;
 
 function Cbrt(AValue: Double): Double;
 begin
-  Result := AValue ** (1.0/3.0);
+  Result := AValue ** (1.0 / 3.0);
 end;
 
 function Ceiling(ANumber: Double): Int64;
@@ -109,7 +103,7 @@ begin
   if AN < 2 then exit;
 
   for var i := 2 to AN do
-    Result := Result + 1.0 / i;
+    Result += 1.0 / i;
 end;
 
 function Hypot(AX, AY: Double): Double;
@@ -195,7 +189,7 @@ begin
 end;
 
 generic Max<T>(AX: T)(varargs) => begin
-  var res := AX;
+  Result := AX;
 
   for var i := 0 to varargs.Length()-1 do 
     Result := inline if Result < varargs[i] then T(varargs[i]) else Result;
@@ -214,6 +208,13 @@ end;
 function Min(AX, AY: Double): Double;
 begin
   Result := inline if AX < AY then AX else AY;
+end;
+
+generic Min<T>(AX: T)(varargs) => begin
+  Result := AX;
+
+  for var i := 0 to varargs.Length()-1 do 
+    Result := inline if Result > varargs[i] then T(varargs[i]) else Result;
 end;
 
 function Mean(ANumbers: array of Double): Double;
@@ -241,9 +242,9 @@ begin
   Result := System.Round(ANumber);
 end;
 
-function RoundTo(ANumber: Double; ADigits: -37..37): Int64;
+function RoundTo(ANumber: Double; ADigits: Integer): Double;
 begin
-  const r = 10 ** ADigits;
+  const r := 10 ** (-37..37)(ADigits);
   Result := System.Round(ANumber / r) * r;
 end;
 
@@ -293,16 +294,16 @@ function Sum(ANumbers: array of Double): Double;
 begin
   Result := 0;
 
-  for var i := ANumbers.Low to ANumbers.High do
-    Result := Result + ANumbers[i];
+  for var i := 0 to ANumbers.Length()-1 do
+    Result += ANumbers[i];
 end;
 
 function Sum(ANumbers: array of Int64): Int64;
 begin
   Result := 0;
 
-  for var i := ANumbers.Low to ANumbers.High do
-    Result := Result + ANumbers[i];
+  for var i := 0 to ANumbers.Length()-1 do
+    Result += ANumbers[i];
 end;
 
 function Tan(ANumber: Double): Double;

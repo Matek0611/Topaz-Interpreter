@@ -358,6 +358,7 @@ type
     function Empty: Boolean;
     function First: T;
     function Last: T;
+    procedure Assign(const AWrapper: TTopazArrayWrapper);
 
     property Element[AID: SizeInt]: T read GetElement write SetElement; default;
     property Data: THelperOfT.THelperArray read FData;
@@ -1902,6 +1903,11 @@ begin
     Result := Default(T)
   else
     Result := FData[High(FData)];
+end;
+
+procedure TTopazArrayWrapper.Assign(const AWrapper: TTopazArrayWrapper);
+begin
+  FData := Copy(AWrapper.FData, 0, Length(AWrapper.FData));
 end;
 
 { TTopazArraySorter }

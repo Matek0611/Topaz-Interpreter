@@ -9,5 +9,11 @@ begin
   System.Write(AFormat.Format(varargs));
 end;
 
+generic Swap<T>(var A, B: T) => begin
+  const tmp := A;
+  A := B;
+  B := tmp;
+end;
+
 // if System.HasReference(obj) then ...
 
