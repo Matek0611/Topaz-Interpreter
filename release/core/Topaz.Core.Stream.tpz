@@ -17,15 +17,15 @@ type TStream = class
     function Seek(const AOffset: LongInt; AOrigin: TStreamSeekOrigin): LongInt; unimplemented; => 0;
 
     property Position: Int64
-      read (function(): Int64 => Seek(0, TStreamSeekOrigin.soCurrent))
-      write (procedure(AValue: Int64) => Seek(AValue, TStreamSeekOrigin.soStart));
+      read (function(): Int64 => Self.Seek(0, TStreamSeekOrigin.soCurrent))
+      write (procedure(AValue: Int64) => Self.Seek(AValue, TStreamSeekOrigin.soStart));
 
     property Size: Int64
       read (function(): Int64;
         begin
-          const p := Seek(0, TStreamSeekOrigin.soCurrent);
-          Result := Seek(0, TStreamSeekOrigin.soEnd);
-          Seek(p, TStreamSeekOrigin.soStart);
+          const p := Self.Seek(0, TStreamSeekOrigin.soCurrent);
+          Result := Self.Seek(0, TStreamSeekOrigin.soEnd);
+          Self.Seek(p, TStreamSeekOrigin.soStart);
         end)
       write SetStreamSize;
 end;
@@ -36,22 +36,22 @@ type THandleStream = class(TStream)
   public
     constructor Create(const AHandle: TStreamHandle);
     begin
-      self.FHandle := AHandle;
+      Self.FHandle := AHandle;
     end;
 
     function Read(var ABuffer: Pointer; ACount: LongInt): LongInt;
     begin
-      Result := Topaz.Core.Files.FileRead(self.FHandle, ABuffer, ACount);
+      Result := Topaz.Core.Files.FileRead(Self.FHandle, ABuffer, ACount);
     end;
 
     function Write(const ABuffer: Pointer; ACount: LongInt): LongInt;
     begin
-      Result := Topaz.Core.Files.FileWrite(self.FHandle, ABuffer, ACount);
+      Result := Topaz.Core.Files.FileWrite(Self.FHandle, ABuffer, ACount);
     end;
 
 
 
     property Handle: TStreamHandle
-      read (function(): TStreamHandle => self.Handle);
+      read (function(): TStreamHandle => Self.Handle);
 end;
 

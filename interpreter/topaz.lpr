@@ -66,7 +66,7 @@ begin
       LoadFromFile(String(UserInput));
       UserCode := TTopazSourceString(Text);
     finally
-      Free;             Random;
+      Free;
     end;
 
     Interpreter.Run(UserInput, UserCode);

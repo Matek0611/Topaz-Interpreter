@@ -10,6 +10,7 @@ unit Topaz.Interpreter;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$inline on}
 
 {$IF FPC_FULLVERSION >= 30101}
   {$DEFINE FPC_NEW_ARRAYS}
@@ -10646,7 +10647,7 @@ begin
           exprdefc := ElmtExpression();
           an.Body.Add(TTopazExpressionStatement.Create(TTopazAssignmentExpression.Create(TTopazSourceToken.Create(stkIdentifier, 'RESULT', tok.StartPos, tok.EndPos), TTopazSourceToken.Create(stkAssign, ':=', tok.StartPos, tok.EndPos), exprdefc)));
         end else begin
-          st := StmtDeclaration(false);
+          st := StmtExpression(false);
           an.Body.Add(st);
         end;
       end;
