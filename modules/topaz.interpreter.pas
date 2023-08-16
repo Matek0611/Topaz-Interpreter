@@ -1940,9 +1940,12 @@ begin
   Result := '[';
 
   for i := 0 to Size-1 do begin
-    if Data[i].IsArray then
-      Result += '[...]'
-    else begin
+    if Data[i].IsArray then begin
+      if Data[i].Data.FArray.Data = Data then
+        Result += '[...]'
+      else
+        Result += Data[i].Data.FArray.AsString();
+    end else begin
       if Data[i].IsCharOrString then Result += #39;
       Result += Data[i].AsString;
       if Data[i].IsCharOrString then Result += #39;
@@ -7489,8 +7492,8 @@ end;
 
 destructor TTopazProperty.Destroy;
 begin
-  //if Assigned(Getter) then Getter.Free;
-  //if Assigned(Setter) then Setter.Free;
+  if Assigned(Getter) then Getter.Free;
+  if Assigned(Setter) then Setter.Free;
   Attributes.Resize(0);
 
   inherited Destroy;
@@ -9604,6 +9607,12 @@ var
   r: TTopazPropertyDeclStatement absolute Result;
   tab: TTopazSourceTokenArray;
   i: SizeInt;
+
+  procedure CheckFunc(const AFunc: TTopazAnonymousExpression; const AIsGetter: Boolean);
+  begin
+    //if
+  end;
+
 begin
   Result := nil;
   Match([stkIdentifier]);
@@ -9637,21 +9646,17 @@ begin
   r.Typ := FPrevious;
 
   if Match([stkRead]) then begin
-    if Match([stkIdentifier]) then r.ReadName := FPrevious
-    else begin
-      Expect(stkRoundLeft);
-      r.ReadFunc := ElmtAnonymous();
-      Expect(stkRoundRight);
-    end;
+    Expect(stkRoundLeft);
+    r.ReadFunc := ElmtAnonymous();
+    //CheckFunc(r.ReadFunc, true);
+    Expect(stkRoundRight);
   end;
 
   if Match([stkWrite]) then begin
-    if Match([stkIdentifier]) then r.WriteName := FPrevious
-    else begin
-      Expect(stkRoundLeft);
-      r.WriteFunc := ElmtAnonymous();
-      Expect(stkRoundRight);
-    end;
+    Expect(stkRoundLeft);
+    r.WriteFunc := ElmtAnonymous();
+    //CheckFunc(r.WriteFunc, false);
+    Expect(stkRoundRight);
   end;
 
   if Check(stkSquareLeft) then
@@ -12959,11 +12964,11 @@ begin
     val := Execute(casgn.Element, AThread);
     AsyncContext(AThread).Collector.CollectObject(val);
 
-    if obj.IsHolder and (obj.FData.FHolder is TTopazCallables) then
-      raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_DETERMINE_FUNC, TOPAZ_RUNTIME_DETERMINE_FUNC, self);
-
-    if el.IsHolder or el.TypeDefinition.IsSystem or not el.TypeDefinition.IsCompatibile(val.TypeDefinition) then
-      raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
+    //if obj.IsHolder and (obj.FData.FHolder is TTopazCallables) then
+    //  raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_DETERMINE_FUNC, TOPAZ_RUNTIME_DETERMINE_FUNC, self);
+    //
+    //if el.IsHolder or el.TypeDefinition.IsSystem or not el.TypeDefinition.IsCompatibile(val.TypeDefinition) then
+    //  raise ETopazRuntimeError.Create(a.Value.StartPos, a.Value.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
 
     //..........
   end;

@@ -118,7 +118,6 @@ type
   protected
     FName, FTyp: TTopazSourceToken;
     FParams: TTopazSourceTokenPairs;
-    FReadName, FWriteName: TTopazSourceToken;
     FReadFunc, FWriteFunc: TTopazExpression;
   public
     constructor Create(const AName, AType: TTopazSourceToken);
@@ -129,8 +128,6 @@ type
 
     property Name: TTopazSourceToken read FName write FName;
     property Typ: TTopazSourceToken read FTyp write FTyp;
-    property ReadName: TTopazSourceToken read FReadName write FReadName;
-    property WriteName: TTopazSourceToken read FWriteName write FWriteName;
     property ReadFunc: TTopazExpression read FReadFunc write FReadFunc;
     property WriteFunc: TTopazExpression read FWriteFunc write FWriteFunc;
     property Params: TTopazSourceTokenPairs read FParams write FParams;
@@ -734,17 +731,10 @@ begin
   FName := AName;
   FTyp := AType;
 
-  FReadName := Default(TTopazSourceToken);
-  FWriteName := Default(TTopazSourceToken);
   FReadFunc := nil;
   FWriteFunc := nil;
 
   FParams := TTopazSourceTokenPairs.Create();
-
-  if not FWriteName.IsDefault then
-    SetPos(FName.StartPos, FWriteName.EndPos)
-  else
-    SetPos(FName.StartPos, FReadName.EndPos);
 end;
 
 destructor TTopazPropertyDeclStatement.Destroy;
@@ -774,13 +764,7 @@ begin
     Result += ']';
   end;
 
-  Result += ': ' + FTyp.Term; // + ' ';
-
-  //if not FRead.IsDefault then
-  //  Result += 'read ' + FRead.Term;
-  //if not FWrite.IsDefault then
-  //  Result += 'write ' + FWrite.Term;
-
+  Result += ': ' + FTyp.Term;
   Result += '>';
 end;
 

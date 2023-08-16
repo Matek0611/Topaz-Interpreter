@@ -73,7 +73,7 @@ type
     HintDirectives: TTopazHintDirectives;
     HintDirectivesKinds: TTopazHintDirectiveKinds;
 
-    constructor Create;
+    constructor Create; virtual;
     destructor Destroy; override;
 
     procedure SetPos(const AStart, AEnd: TTopazSourcePosition);
@@ -90,16 +90,21 @@ type
   { TTopazStatement }
 
   TTopazStatement = class(TTopazAbstractElement)
+  private
+    FOfClass: Boolean;
   protected
     FKind: TTopazStatementKind;
 
     procedure CloneBasics(AStmt: TTopazStatement); reintroduce;
   public
+    constructor Create; override;
+
     procedure Accept(AVisitor: TTopazVisitor; const AThread: TThread); virtual;
     function AsString: TTopazSourceString; virtual; abstract;
     function Clone: TTopazStatement; virtual;
 
     property Kind: TTopazStatementKind read FKind;
+    property OfClass: Boolean read FOfClass write FOfClass;
   end;
 
   ITopazExpressionVisitor = interface;
@@ -289,6 +294,13 @@ end;
 procedure TTopazStatement.CloneBasics(AStmt: TTopazStatement);
 begin
   inherited CloneBasics(AStmt);
+end;
+
+constructor TTopazStatement.Create;
+begin
+  inherited Create;
+
+  FOfClass := false;
 end;
 
 procedure TTopazStatement.Accept(AVisitor: TTopazVisitor; const AThread: TThread
