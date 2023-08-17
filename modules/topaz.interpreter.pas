@@ -6064,11 +6064,12 @@ var
   ta, ts: TTopazTypeDefinition;
   dispchr: PChar = nil;
   dispwchr: PWideChar = nil;
+  i: SizeInt;
 begin
   if not Assigned(FTypeDef) or not Assigned(AType) then exit;
 
   ta := AType.WithoutAlias;
-  ts := FTypeDef;
+  ts := FTypeDef.WithoutAlias;
 
   if (FData.Kind = okPChar) and (StrLen(FData.FPChar) > 0) then
     dispchr := FData.FPChar
@@ -6098,6 +6099,7 @@ begin
         okSingle: FData.FSingle := FData;
         okDouble: FData.FDouble := FData;
         okCurrency: FData.FCurrency := FData;
+        okEnum: FData.FEnumValue := FData;
       end;
 
       if dispchr <> nil then
@@ -6119,11 +6121,14 @@ begin
       FData.FRange.Kind := ta.PartRange.Kind;
       FData.FRange.FType := AType;
     end;
-    //dkArray: begin
-      // todo array cast
-    //end;
+    dkArray: begin
+      if not ts.IsCompatibile(ta) then
+        raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTypeDef.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, FInterpreter);
+
+      for i :=
+    end;
     // todo cast instance (incref?)
-    //else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [ts.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, FInterpreter);
+    else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTypeDef.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, FInterpreter);
   end;
 end;
 
@@ -10767,7 +10772,8 @@ begin
     stkArray: begin
       Next;
       Expect(stkOf);
-      td := ElmtTypeDecl as TTopazTypeDeclExpression;
+      Expect(stkIdentifier);
+      td := TTopazTypeDeclExpression.Create(FPrevious);
       Result := TTopazTypeDeclArrayExpression.Create(td);
     end;
     else begin
@@ -13035,8 +13041,20 @@ end;
 
 function TTopazInterpreter.VisitExprTypeDeclArray(AExpr: TTopazExpression;
   const AThread: TThread): TTopazObject;
+var
+  a: TTopazTypeDeclArrayExpression absolute AExpr;
+  at: TTopazTypeDeclExpression;
+  typ: TTopazTypeDefinition;
 begin
+  Result := nil;
+  at := TTopazTypeDeclExpression(a.ArrayType);
+  typ := AsyncContext(AThread).FindType(TopazUpperCase(at.Identifier.Term), a.Depth);
 
+  if not Assigned(typ) then
+    raise ETopazRuntimeError.Create(at.StartPos, at.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [at.Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
+
+  Result := CreateObject(TTopazObject.Create(TTopazTypeDefinition.CreateArray('', typ), true));
+  AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
 function TTopazInterpreter.VisitExprInlineIf(AExpr: TTopazExpression;
