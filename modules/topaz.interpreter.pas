@@ -6046,7 +6046,7 @@ begin
   if Assigned(ADef) then begin
     FCustomDef := ACustom;
 
-    if AAdjust then
+    if AAdjust and Assigned(FTypeDef) then
       AdjustValue(ADef);
 
     FTypeDef := ADef;
@@ -6065,6 +6065,8 @@ var
   dispchr: PChar = nil;
   dispwchr: PWideChar = nil;
   i: SizeInt;
+  tab: TTopazNativeArray;
+  obj: TTopazObject;
 begin
   if not Assigned(FTypeDef) or not Assigned(AType) then exit;
 
@@ -6122,13 +6124,30 @@ begin
       FData.FRange.FType := AType;
     end;
     dkArray: begin
-      if not ts.IsCompatibile(ta) then
+      if ts.Kind <> dkArray then
         raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTypeDef.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, FInterpreter);
 
-      for i :=
+      tab.Init(ts.PartArray);
+
+      try
+        for i := 0 to FData.FArray.Size-1 do begin
+          obj := FData.FArray[i].OpCast(ts.PartArray);
+          tab.Add(obj, true);
+        end;
+      except
+        tab.Resize(0);
+        raise;
+      end;
+
+      FData.FArray := tab;
     end;
     // todo cast instance (incref?)
-    else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTypeDef.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, FInterpreter);
+    //else begin
+    //  if Assigned(FInterpreter) then
+    //    raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTypeDef.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, FInterpreter)
+    //  else
+    //    raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTypeDef.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, nil);
+    //end;
   end;
 end;
 
@@ -8463,7 +8482,14 @@ begin
       if IsExternal and not typ.IsCompatibileForExternal then
         raise ETopazRuntimeError.Create(fs.Returns.StartPos, fs.Returns.EndPos, TOPAZ_RS_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR, TOPAZ_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR, AInterpreter);
 
-      ctx.FElements['RESULT'] := TTopazVariable.Create('RESULT', AInterpreter.CreateObject(typ.GetDefaultValue), false);
+      obj := nil;
+      try
+        obj := typ.GetDefaultValue();
+      except
+        if Assigned(obj) then FreeAndNil(obj);
+        raise;
+      end;
+      ctx.FElements['RESULT'] := TTopazVariable.Create('RESULT', AInterpreter.CreateObject(obj), false);
       TTopazVariable(ctx.FElements['RESULT']).Value.IncSetRef;
 
       if IsExternal then begin
@@ -11812,7 +11838,7 @@ begin
       if typobj.FCustomDef then cust := true;
 
       if not Assigned(val) then begin
-        val := CreateObject(typ.GetDefaultValue);
+        val := CreateObject(typ.GetDefaultValue());
       end else if not typ.IsCompatibile(val.TypeDefinition) and not ((typ.Kind = dkBasic) and (typ.FPartBasic = okCallable) and val.IsNil) then begin
         try
           val := val.OpCast(typ);
@@ -12732,7 +12758,9 @@ begin
   SetLength(refs, eargs.Elements.Count);
   SetLength(args, Length(refs));
   SetLength(varrefs, Length(refs));
+
   for i := 0 to eargs.Elements.Count-1 do begin
+    args[i] := nil;
     obj := Execute(eargs.Elements[i]);
 
     FCS.Enter;

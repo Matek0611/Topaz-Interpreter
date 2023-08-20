@@ -244,7 +244,7 @@ end;
 
 function RoundTo(ANumber: Double; ADigits: Integer): Double;
 begin
-  const r := 10 ** (-37..37)(ADigits);
+  const r := 10.0 ** (-37..37)(ADigits);
   Result := System.Round(ANumber / r) * r;
 end;
 
