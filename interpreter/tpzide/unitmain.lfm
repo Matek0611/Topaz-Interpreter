@@ -436,7 +436,7 @@ object MainForm: TMainForm
   end
   object AsyncProcess1: TAsyncProcess
     Active = False
-    Options = []
+    Options = [poNoConsole, poPassInput]
     Priority = ppNormal
     StartupOptions = []
     ShowWindow = swoNone
@@ -447,6 +447,7 @@ object MainForm: TMainForm
     WindowTop = 0
     WindowWidth = 0
     FillAttribute = 0
+    OnReadData = AsyncProcess1ReadData
     Left = 134
     Top = 61
   end

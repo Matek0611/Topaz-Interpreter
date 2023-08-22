@@ -1428,6 +1428,7 @@ type
     procedure VisitStmtWith(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtCase(AStmt: TTopazStatement; const AThread: TThread = nil);
     procedure VisitStmtSimpleFor(AStmt: TTopazStatement; const AThread: TThread = nil);
+    procedure VisitStmtForeach(AStmt: TTopazStatement; const AThread: TThread = nil);
 
     function VisitExprVarConst(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
     function VisitExprLiteral(AExpr: TTopazExpression; const AThread: TThread = nil): TTopazObject;
@@ -11003,6 +11004,17 @@ begin
       Resolve(TTopazSimpleForStatement(AStmt).CounterType, AThread);
       Resolve(TTopazSimpleForStatement(AStmt).InitValue, AThread);
       Resolve(TTopazSimpleForStatement(AStmt).FinalValue, AThread);
+      if TTopazSimpleForStatement(AStmt).CustomCounter then
+        DeclareElement(TTopazSimpleForStatement(AStmt).Counter);
+      Dec(FLoops);
+    end;
+    skForeach: begin
+      Inc(FLoops);
+      Resolve(TTopazForeachStatement(AStmt).Collection, AThread);
+      Resolve(TTopazForeachStatement(AStmt).Body, AThread);
+      Resolve(TTopazForeachStatement(AStmt).CounterType, AThread);
+      if TTopazForeachStatement(AStmt).CustomCounter then
+        DeclareElement(TTopazForeachStatement(AStmt).Counter);
       Dec(FLoops);
     end;
     skBreak, skContinue: begin
@@ -12327,7 +12339,7 @@ var
 begin
   pctx := AsyncContext(AThread);
 
-  //SetActiveAsyncContext(TTopazContext.Create(pctx), AThread, false);
+  SetActiveAsyncContext(TTopazContext.Create(pctx), AThread, false);
   try
     ctx := AsyncContext(AThread);
 
@@ -12367,7 +12379,7 @@ begin
     if not finished and Assigned(cas.DefaultCase) and Assigned(cas.DefaultCase.Statement) then
       Execute(cas.DefaultCase.Statement, AThread);
   finally
-    //SetActiveAsyncContext(pctx, AThread, true);
+    SetActiveAsyncContext(pctx, AThread, true);
   end;
 end;
 
@@ -12468,6 +12480,13 @@ begin
 
     SetActiveAsyncContext(pctx, AThread, true);
   end;
+end;
+
+procedure TTopazInterpreter.VisitStmtForeach(AStmt: TTopazStatement;
+  const AThread: TThread);
+begin
+  // find enumerator... (global, class, ext)
+  //
 end;
 
 function TTopazInterpreter.VisitExprVarConst(AExpr: TTopazExpression;
@@ -13545,6 +13564,7 @@ begin
     skWith: VisitStmtWith(AStmt, AThread);
     skCase: VisitStmtCase(AStmt, AThread);
     skForSimple: VisitStmtSimpleFor(AStmt, AThread);
+    skForeach: VisitStmtForeach(AStmt, AThread);
 
   end;
 

@@ -27,7 +27,7 @@ type TStream = class
           Result := Self.Seek(0, TStreamSeekOrigin.soEnd);
           Self.Seek(p, TStreamSeekOrigin.soStart);
         end)
-      write (procedure(AValue: Int64) => SetStreamSize(AValue));
+      write (procedure(AValue: Int64) => Self.SetStreamSize(AValue));
 end;
 
 type THandleStream = class(TStream)

@@ -121,6 +121,7 @@ type
     procedure acSelectAllUpdate(Sender: TObject);
     procedure acSynEditCmdClick(Sender: TObject);
     procedure acUndoUpdate(Sender: TObject);
+    procedure AsyncProcess1ReadData(Sender: TObject);
     procedure FormActivate(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure MainMenuDrawItem(Sender: TObject; ACanvas: TCanvas; ARect: TRect;
@@ -227,6 +228,11 @@ end;
 procedure TMainForm.acUndoUpdate(Sender: TObject);
 begin
   acUndo.Enabled := not MainSynEdit.ModeReadOnly and (MainSynEdit.UndoCount > 0);
+end;
+
+procedure TMainForm.AsyncProcess1ReadData(Sender: TObject);
+begin
+
 end;
 
 procedure TMainForm.acCopyUpdate(Sender: TObject);

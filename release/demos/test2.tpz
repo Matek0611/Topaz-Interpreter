@@ -20,3 +20,10 @@ break(0) on a > 0;
 //foreach(nil, 5, 7**9, 'dsfd');
 foreach2(function(x: integer): integer => x**x, 3, 9);
 
+type int = integer;
+type intext = extension(int)
+  function hello(): int => self ** (1.0/3);
+end;
+
+type xset = set of string;
+
