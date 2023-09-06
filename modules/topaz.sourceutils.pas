@@ -25,6 +25,7 @@ type
   PRawByteString = ^RawByteString;
   RawPointerArray = array of Pointer;
   TBooleanArray = packed array of Boolean;
+  TByteArray = packed array of Byte;
 
   TTopazSourceStringArray = packed array of TTopazSourceString;
 

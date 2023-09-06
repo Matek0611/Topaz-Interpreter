@@ -189,6 +189,61 @@ type
     property Data: Pointer read FData;
   end;
 
+  { TTopazNativeRecordFieldType }
+
+  TTopazNativeRecordFieldType = packed record
+  public
+    TypeDef: TTopazTypeDefinition;
+    CustomTypeDef: Boolean;
+    Offset, ArraySize, TypeSize: SizeInt; // ArraySize = 0 <=> not array
+  end;
+
+  TTopazNativeRecordFieldTypeMap = class(specialize TTopazHashMap<TTopazSourceString, TTopazNativeRecordFieldType, TTopazHashMapStringFunction>);
+
+  { TTopazNativeRecordType }
+
+  TTopazNativeRecordType = packed class
+  private
+    FFields: TTopazNativeRecordFieldTypeMap;
+    FUnion: Boolean;
+    FHash: UInt32;
+
+    function GetRealSize: SizeInt;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function Clone: TTopazNativeRecordType;
+    procedure UpdateHash;
+
+    property Fields: TTopazNativeRecordFieldTypeMap read FFields;
+    property Union: Boolean read FUnion write FUnion;
+    property RealSize: SizeInt read GetRealSize;
+    property Hash: UInt32 read FHash;
+  end;
+
+  { TTopazNativeRecord }
+
+  TTopazNativeRecord = packed class
+  private
+    FCustom: Boolean;
+    FData: TByteArray;
+    FType: TTopazTypeDefinition;
+  public
+    constructor Create(const AType: TTopazTypeDefinition; const ACustom: Boolean);
+    destructor Destroy; override;
+
+    procedure ResetFields;
+    procedure FinalizeFields;
+
+    function GetMember(const AName: TTopazSourceString): TTopazObject;
+    procedure SetMember(const AName: TTopazSourceString; const AValue: TTopazObject);
+
+    property Data: TByteArray read FData;
+    property Typ: TTopazTypeDefinition read FType;
+    property Custom: Boolean read FCustom;
+  end;
+
   TTopazCallable = class;
   TTopazClass = class;
   TTopazClassInstance = class;
@@ -257,7 +312,7 @@ type
       okRange: ();
       okArray: ();
       okMetaClass: (FMetaClass: TTopazClass);
-      okRecord: ();
+      okRecord: (FRecord: TTopazNativeRecord);
       okType: (FType: TTopazTypeDefinition);
       okNone: (FHolder: TObject; FFreeHolder: Boolean);
   end;
@@ -541,7 +596,7 @@ type
   TTopazVisibilityLevel = (vlPrivate, vlProtected, vlPublic);
 
   TTopazTypeDefinitionKind = (dkAlias, dkClass, dkPointer, dkBasic, dkArray,
-    dkEnum, dkRange, dkMetaClass, dkAuto);
+    dkEnum, dkRange, dkMetaClass, dkAuto, dkRecord);
 
   { TTopazTypeDefinition }
 
@@ -553,6 +608,7 @@ type
     FPartPointer: TTopazTypeDefinition;
     FPartBasic: TTopazObjectKind;
     FPartRange: TTopazNativeRange;
+    FPartRecord: TTopazNativeRecordType;
     FKind: TTopazTypeDefinitionKind;
     FTemporary: Boolean;
     FRefCount: SizeInt;
@@ -572,6 +628,8 @@ type
     constructor CreateRange(const AName: TTopazSourceString; const ARange: TTopazNativeRange;
       const ATemp: Boolean = false);
     constructor CreateEnum(const AName: TTopazSourceString; const AEnum: TTopazNativeEnum;
+      const ATemp: Boolean = false);
+    constructor CreateRecord(const AName: TTopazSourceString; const ARecord: TTopazNativeRecordType;
       const ATemp: Boolean = false);
     constructor CreateAuto;
     destructor Destroy; override;
@@ -594,6 +652,7 @@ type
     property PartMetaclass: TTopazClass read FPartClass;
     property PartRange: TTopazNativeRange read FPartRange;
     property PartEnum: TTopazNativeEnum read FPartEnum;
+    property PartRecord: TTopazNativeRecordType read FPartRecord;
 
     property Name: TTopazSourceString read FName;
     property Kind: TTopazTypeDefinitionKind read FKind;
@@ -2593,6 +2652,110 @@ begin
 end;
 
 procedure TTopazNativePointer.DecPtr;
+begin
+
+end;
+
+{ TTopazNativeRecordType }
+
+function TTopazNativeRecordType.GetRealSize: SizeInt;
+var
+  it: TTopazNativeRecordFieldTypeMap.TTopazHashMapIterator;
+begin
+  Result := 0;
+
+  it := FFields.First;
+  while it.IsPresent do begin
+    if it.Node^.Value.ArraySize > 0 then
+      Result += it.Node^.Value.ArraySize * it.Node^.Value.TypeSize
+    else
+      Result += it.Node^.Value.TypeSize;
+
+    it.Next;
+  end;
+end;
+
+constructor TTopazNativeRecordType.Create;
+begin
+  inherited Create;
+
+  FFields := TTopazNativeRecordFieldTypeMap.Create();
+  FUnion := false;
+  FHash := 0;
+end;
+
+destructor TTopazNativeRecordType.Destroy;
+begin
+  FFields.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazNativeRecordType.Clone: TTopazNativeRecordType;
+begin
+  Result := TTopazNativeRecordType.Create;
+  Result.FFields.Assign(FFields);
+  Result.FUnion := FUnion;
+end;
+
+procedure TTopazNativeRecordType.UpdateHash;
+var
+  it: TTopazNativeRecordFieldTypeMap.TTopazHashMapIterator;
+  s: UnicodeString = '';
+begin
+  it := FFields.First;
+  while it.IsPresent do begin
+    s += it.Node^.Key + it.Node^.Value.TypeDef.Name;
+
+    it.Next;
+  end;
+
+  FHash := TTopazHashMapStringFunction.Hash(s);
+end;
+
+{ TTopazNativeRecord }
+
+constructor TTopazNativeRecord.Create(const AType: TTopazTypeDefinition;
+  const ACustom: Boolean);
+begin
+  inherited Create;
+
+  FData := nil;
+  FType := AType;
+  FCustom := ACustom;
+
+  ResetFields;
+end;
+
+destructor TTopazNativeRecord.Destroy;
+begin
+  FinalizeFields;
+  SetLength(FData, 0);
+  if FCustom then FType.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazNativeRecord.ResetFields;
+begin
+  SetLength(FType.FPartRecord.RealSize div SizeOf(Byte)); // ?
+
+
+end;
+
+procedure TTopazNativeRecord.FinalizeFields;
+begin
+
+end;
+
+function TTopazNativeRecord.GetMember(const AName: TTopazSourceString
+  ): TTopazObject;
+begin
+
+end;
+
+procedure TTopazNativeRecord.SetMember(const AName: TTopazSourceString;
+  const AValue: TTopazObject);
 begin
 
 end;
@@ -6994,6 +7157,18 @@ begin
   FRefCount := 1;
 end;
 
+constructor TTopazTypeDefinition.CreateRecord(const AName: TTopazSourceString;
+  const ARecord: TTopazNativeRecordType; const ATemp: Boolean);
+begin
+  inherited Create(oeType);
+
+  FName := AName;
+  FKind := dkRecord;
+  FPartRecord := ARecord;
+  FTemporary := ATemp;
+  FRefCount := 1;
+end;
+
 constructor TTopazTypeDefinition.CreateAuto;
 begin
   inherited Create(oeType);
@@ -7006,8 +7181,10 @@ end;
 
 destructor TTopazTypeDefinition.Destroy;
 begin
-  if Assigned(FPartClass) {and not FTemporary} then FPartClass.Free;
-  //if Assigned(FPartPointer) and FTemporary then FPartPointer.DecRef;
+  if (FKind = dkClass) and Assigned(FPartClass) {and not FTemporary} then FPartClass.Free
+  //else if Assigned(FPartPointer) and FTemporary then FPartPointer.DecRef
+  else if (FKind = dkRecord) and Assigned(FPartRecord) then FPartRecord.Free;
+
   Attributes.Resize(0);
 
   inherited Destroy;
@@ -7047,6 +7224,8 @@ begin
         Result := t1.Name = t2.Name;
       dkRange:
         Result := t1.FPartRange.IsCompatibile(t2.FPartRange);
+      dkRecord:
+        Result := t1.FPartRecord.Hash = t2.FPartRecord.Hash;
     end;
   end else if t1.Kind = dkRange then
     Result := t1.FPartRange.IsCompatibile(t2)
@@ -7101,6 +7280,11 @@ begin
     Result.FPartPointer := FPartPointer.Clone
   else
     Result.FPartPointer := nil;
+  if Assigned(FPartRecord) then
+    Result.FPartRecord := FPartRecord.Clone
+  else
+    Result.FPartRecord := nil;
+
   Result.FPartRange := FPartRange;
 end;
 

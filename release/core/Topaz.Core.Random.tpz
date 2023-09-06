@@ -96,6 +96,14 @@ type TRandom = class // Xoshiro128** RNG
 
     function NextFloat(): Double => Self.Next() * (Double(1.0) / (Int64(1) shl 32));
 
+    function FromInt32Range(const AFrom, ATo: LongInt): LongInt => LongInt(Self.NextFloat() * (ATo - AFrom) + AFrom);
+
+    function FromInt64Range(const AFrom, ATo: Int64): Int64 => Int64(Self.NextFloat() * (ATo - AFrom) + AFrom);
+
+    function FromFloatRange(const AFrom, ATo: Double): Double => Self.NextFloat() * (ATo - AFrom) + AFrom;
+
+    generic Choice<T>(AElement: T) => Result := AElement[Self.FromInt64Range(0, AElement.Length() - 1)];
+
     property Seed: QWord read (function(): QWord => Self.FSeed);
 end;
 

@@ -336,7 +336,7 @@ type
 
   { TTopazClassTTypeInfoRec }
 
-  TTopazClassTTypeInfoRec = record
+  TTopazClassTTypeInfoRec = packed record
   public
     IsNative: Boolean;
     TypeKind, ObjectKind: Byte;
