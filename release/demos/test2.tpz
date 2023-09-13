@@ -15,6 +15,15 @@ for var t: type := 0 to/downto 10 do ...
 for var a: type in b do ...
 
 break(0) on a > 0;
+
+type test = record (
+  x, y, z: double;
+  a: array[10] of string; // ; lub brak
+);
+
+type q = union (x: string; y: integer); 
+
+type en = enum (a1, a2 := 3, a3);
 }
 
 //foreach(nil, 5, 7**9, 'dsfd');

@@ -191,14 +191,18 @@ type
 
   { TTopazNativeRecordFieldType }
 
-  TTopazNativeRecordFieldType = packed record
+  TTopazNativeRecordFieldType = packed class
   public
     TypeDef: TTopazTypeDefinition;
     CustomTypeDef: Boolean;
     Offset, ArraySize, TypeSize: SizeInt; // ArraySize = 0 <=> not array
+
+    constructor Create(ATypeDef: TTopazTypeDefinition; ACustomTypeDef: Boolean;
+      AOffset, AArraySize, ATypeSize: SizeInt);
+    destructor Destroy; override;
   end;
 
-  TTopazNativeRecordFieldTypeMap = class(specialize TTopazHashMap<TTopazSourceString, TTopazNativeRecordFieldType, TTopazHashMapStringFunction>);
+  TTopazNativeRecordFieldTypeMap = packed class(specialize TTopazClassHashMap<TTopazSourceString, TTopazNativeRecordFieldType, TTopazHashMapStringFunction>);
 
   { TTopazNativeRecordType }
 
@@ -210,14 +214,14 @@ type
 
     function GetRealSize: SizeInt;
   public
-    constructor Create;
+    constructor Create(const AUnion: Boolean);
     destructor Destroy; override;
 
     function Clone: TTopazNativeRecordType;
     procedure UpdateHash;
 
     property Fields: TTopazNativeRecordFieldTypeMap read FFields;
-    property Union: Boolean read FUnion write FUnion;
+    property Union: Boolean read FUnion;
     property RealSize: SizeInt read GetRealSize;
     property Hash: UInt32 read FHash;
   end;
@@ -227,7 +231,8 @@ type
   TTopazNativeRecord = packed class
   private
     FCustom: Boolean;
-    FData: TByteArray;
+    FData: Pointer;
+    FDataSize: PtrUInt;
     FType: TTopazTypeDefinition;
   public
     constructor Create(const AType: TTopazTypeDefinition; const ACustom: Boolean);
@@ -235,11 +240,13 @@ type
 
     procedure ResetFields;
     procedure FinalizeFields;
+    procedure Clear(const AFree: Boolean);
 
-    function GetMember(const AName: TTopazSourceString): TTopazObject;
+    function GetMember(const AName: TTopazSourceString): TTopazObject; overload;
+    function GetMember(const AName: TTopazSourceString; out AMember: TTopazObject): Boolean; overload;
     procedure SetMember(const AName: TTopazSourceString; const AValue: TTopazObject);
 
-    property Data: TByteArray read FData;
+    property Data: Pointer read FData;
     property Typ: TTopazTypeDefinition read FType;
     property Custom: Boolean read FCustom;
   end;
@@ -2656,6 +2663,26 @@ begin
 
 end;
 
+{ TTopazNativeRecordFieldType }
+
+constructor TTopazNativeRecordFieldType.Create(ATypeDef: TTopazTypeDefinition;
+  ACustomTypeDef: Boolean; AOffset, AArraySize, ATypeSize: SizeInt);
+begin
+  TypeDef := ATypeDef;
+  CustomTypeDef := ACustomTypeDef;
+  Offset := AOffset;
+  ArraySize := AArraySize;
+  TypeSize := ATypeSize;
+end;
+
+destructor TTopazNativeRecordFieldType.Destroy;
+begin
+  if CustomTypeDef then
+    TypeDef.Free;
+
+  inherited Destroy;
+end;
+
 { TTopazNativeRecordType }
 
 function TTopazNativeRecordType.GetRealSize: SizeInt;
@@ -2675,12 +2702,12 @@ begin
   end;
 end;
 
-constructor TTopazNativeRecordType.Create;
+constructor TTopazNativeRecordType.Create(const AUnion: Boolean);
 begin
   inherited Create;
 
   FFields := TTopazNativeRecordFieldTypeMap.Create();
-  FUnion := false;
+  FUnion := AUnion;
   FHash := 0;
 end;
 
@@ -2693,9 +2720,8 @@ end;
 
 function TTopazNativeRecordType.Clone: TTopazNativeRecordType;
 begin
-  Result := TTopazNativeRecordType.Create;
+  Result := TTopazNativeRecordType.Create(FUnion);
   Result.FFields.Assign(FFields);
-  Result.FUnion := FUnion;
 end;
 
 procedure TTopazNativeRecordType.UpdateHash;
@@ -2730,7 +2756,6 @@ end;
 destructor TTopazNativeRecord.Destroy;
 begin
   FinalizeFields;
-  SetLength(FData, 0);
   if FCustom then FType.Free;
 
   inherited Destroy;
@@ -2738,19 +2763,111 @@ end;
 
 procedure TTopazNativeRecord.ResetFields;
 begin
-  SetLength(FType.FPartRecord.RealSize div SizeOf(Byte)); // ?
+  if Assigned(FData) then
+    FinalizeFields;
 
+  FDataSize := FType.FPartRecord.RealSize;
+  FData := AllocMem(FDataSize);
 
+  Clear(False);
 end;
 
 procedure TTopazNativeRecord.FinalizeFields;
 begin
+  if not Assigned(FData) then exit;
 
+  Clear(True);
+  Freemem(FData, FDataSize);
+end;
+
+procedure TTopazNativeRecord.Clear(const AFree: Boolean);
+var
+  it: TTopazNativeRecordFieldTypeMap.TTopazHashMapIterator;
+  t: TTopazTypeDefinition;
+  i: SizeInt;
+begin
+  if FType.FPartRecord.Union then begin
+    FillChar(FData, FDataSize, 0);
+    exit;
+  end;
+
+  it := FType.FPartRecord.FFields.First;
+  while it.IsPresent do begin
+    t := it.Node^.Value.TypeDef.WithoutAlias;
+
+    for i := 0 to it.Node^.Value.ArraySize - IfThen(it.Node^.Value.ArraySize < 1, 0, 1) do
+    case t.Kind of
+      dkBasic:
+        case t.PartBasic of
+          okByte:
+            Byte((FData + it.Node^.Value.Offset + i)^) := 0;
+          okShortInt:
+            ShortInt((FData + it.Node^.Value.Offset + i)^) := 0;
+          okSmallInt:
+            SmallInt((FData + it.Node^.Value.Offset + i)^) := 0;
+          okWord:
+            Word((FData + it.Node^.Value.Offset + i)^) := 0;
+          okLongInt:
+            LongInt((FData + it.Node^.Value.Offset + i)^) := 0;
+          okLongWord:
+            LongWord((FData + it.Node^.Value.Offset + i)^) := 0;
+          okInt64:
+            Int64((FData + it.Node^.Value.Offset + i)^) := 0;
+          okQWord:
+            QWord((FData + it.Node^.Value.Offset + i)^) := 0;
+          okSingle:
+            Single((FData + it.Node^.Value.Offset + i)^) := 0;
+          okDouble:
+            Double((FData + it.Node^.Value.Offset + i)^) := 0;
+          okCurrency:
+            Currency((FData + it.Node^.Value.Offset + i)^) := 0;
+          okBoolean:
+            Boolean((FData + it.Node^.Value.Offset + i)^) := False;
+          okChar:
+            Char((FData + it.Node^.Value.Offset + i)^) := #0;
+          okWideChar:
+            WideChar((FData + it.Node^.Value.Offset + i)^) := #0;
+          okAnsiString:
+            AnsiString((FData + it.Node^.Value.Offset + i)^) := '';
+          okWideString:
+            WideString((FData + it.Node^.Value.Offset + i)^) := '';
+          okRawByteString:
+            RawByteString((FData + it.Node^.Value.Offset + i)^) := '';
+          okUnicodeString:
+            UnicodeString((FData + it.Node^.Value.Offset + i)^) := '';
+          okPChar: begin
+            if PChar((FData + it.Node^.Value.Offset + i)^) <> '' then
+              StrDispose(PChar((FData + it.Node^.Value.Offset + i)^));
+            if not AFree then
+              PChar((FData + it.Node^.Value.Offset + i)^) := '';
+          end;
+          okPWideChar: begin
+            if PWideChar((FData + it.Node^.Value.Offset + i)^) <> '' then
+              StrDispose(PWideChar((FData + it.Node^.Value.Offset + i)^));
+            if not AFree then
+              PWideChar((FData + it.Node^.Value.Offset + i)^) := '';
+          end;
+        end;
+      //dkRecord:
+        //t.PartRecord.;
+    end;
+
+    it.Next;
+  end;
 end;
 
 function TTopazNativeRecord.GetMember(const AName: TTopazSourceString
   ): TTopazObject;
 begin
+  Result := nil;
+  GetMember(AName, Result);
+end;
+
+function TTopazNativeRecord.GetMember(const AName: TTopazSourceString; out
+  AMember: TTopazObject): Boolean;
+begin
+  AMember := nil;
+  //Result := FType.FPartRecord.Fields.Find();
 
 end;
 
@@ -2821,6 +2938,7 @@ begin
     okArray: Result := FArray.GetRawPtr;
     okEnum: Result := @FEnumValue;
     okRange: Result := FRange.GetPtr;
+    okRecord: Result := FRecord.FData;
     else Result := nil;
   end;
 end;
