@@ -251,6 +251,19 @@ type
     property Custom: Boolean read FCustom;
   end;
 
+  { TTopazNativeRecordFieldHolder }
+
+  TTopazNativeRecordFieldHolder = class(TTopazAbstractHolder) // for arrays and nested records
+  private
+    FData: Pointer;
+    FType: TTopazTypeDefinition;
+  public
+    constructor Create(AData: Pointer; AType: TTopazTypeDefinition);
+
+    property Data: Pointer read FData;
+    property Typ: TTopazTypeDefinition read FType;
+  end;
+
   TTopazCallable = class;
   TTopazClass = class;
   TTopazClassInstance = class;
@@ -2668,6 +2681,8 @@ end;
 constructor TTopazNativeRecordFieldType.Create(ATypeDef: TTopazTypeDefinition;
   ACustomTypeDef: Boolean; AOffset, AArraySize, ATypeSize: SizeInt);
 begin
+  inherited Create;
+
   TypeDef := ATypeDef;
   CustomTypeDef := ACustomTypeDef;
   Offset := AOffset;
@@ -2781,79 +2796,96 @@ begin
 end;
 
 procedure TTopazNativeRecord.Clear(const AFree: Boolean);
-var
-  it: TTopazNativeRecordFieldTypeMap.TTopazHashMapIterator;
-  t: TTopazTypeDefinition;
-  i: SizeInt;
-begin
-  if FType.FPartRecord.Union then begin
-    FillChar(FData, FDataSize, 0);
-    exit;
-  end;
 
-  it := FType.FPartRecord.FFields.First;
-  while it.IsPresent do begin
-    t := it.Node^.Value.TypeDef.WithoutAlias;
+  procedure ClearRecord(ARecord: Pointer; AType: TTopazTypeDefinition);
+  var
+    it: TTopazNativeRecordFieldTypeMap.TTopazHashMapIterator;
+    i: SizeInt;
+    t: TTopazTypeDefinition;
+    p: Pointer;
+  begin
+    it := AType.FPartRecord.FFields.First;
 
-    for i := 0 to it.Node^.Value.ArraySize - IfThen(it.Node^.Value.ArraySize < 1, 0, 1) do
-    case t.Kind of
-      dkBasic:
-        case t.PartBasic of
-          okByte:
-            Byte((FData + it.Node^.Value.Offset + i)^) := 0;
-          okShortInt:
-            ShortInt((FData + it.Node^.Value.Offset + i)^) := 0;
-          okSmallInt:
-            SmallInt((FData + it.Node^.Value.Offset + i)^) := 0;
-          okWord:
-            Word((FData + it.Node^.Value.Offset + i)^) := 0;
-          okLongInt:
-            LongInt((FData + it.Node^.Value.Offset + i)^) := 0;
-          okLongWord:
-            LongWord((FData + it.Node^.Value.Offset + i)^) := 0;
-          okInt64:
-            Int64((FData + it.Node^.Value.Offset + i)^) := 0;
-          okQWord:
-            QWord((FData + it.Node^.Value.Offset + i)^) := 0;
-          okSingle:
-            Single((FData + it.Node^.Value.Offset + i)^) := 0;
-          okDouble:
-            Double((FData + it.Node^.Value.Offset + i)^) := 0;
-          okCurrency:
-            Currency((FData + it.Node^.Value.Offset + i)^) := 0;
-          okBoolean:
-            Boolean((FData + it.Node^.Value.Offset + i)^) := False;
-          okChar:
-            Char((FData + it.Node^.Value.Offset + i)^) := #0;
-          okWideChar:
-            WideChar((FData + it.Node^.Value.Offset + i)^) := #0;
-          okAnsiString:
-            AnsiString((FData + it.Node^.Value.Offset + i)^) := '';
-          okWideString:
-            WideString((FData + it.Node^.Value.Offset + i)^) := '';
-          okRawByteString:
-            RawByteString((FData + it.Node^.Value.Offset + i)^) := '';
-          okUnicodeString:
-            UnicodeString((FData + it.Node^.Value.Offset + i)^) := '';
-          okPChar: begin
-            if PChar((FData + it.Node^.Value.Offset + i)^) <> '' then
-              StrDispose(PChar((FData + it.Node^.Value.Offset + i)^));
-            if not AFree then
-              PChar((FData + it.Node^.Value.Offset + i)^) := '';
-          end;
-          okPWideChar: begin
-            if PWideChar((FData + it.Node^.Value.Offset + i)^) <> '' then
-              StrDispose(PWideChar((FData + it.Node^.Value.Offset + i)^));
-            if not AFree then
-              PWideChar((FData + it.Node^.Value.Offset + i)^) := '';
-          end;
+    while it.IsPresent do begin
+      t := it.Node^.Value.TypeDef.WithoutAlias;
+
+      for i := 0 to it.Node^.Value.ArraySize - IfThen(it.Node^.Value.ArraySize < 1, 0, 1) do begin
+        p := ARecord + it.Node^.Value.Offset + i * it.Node^.Value.TypeSize;
+
+        case t.Kind of
+          dkBasic:
+            case t.PartBasic of
+              okByte:
+                Byte(p^) := 0;
+              okShortInt:
+                ShortInt(p^) := 0;
+              okSmallInt:
+                SmallInt(p^) := 0;
+              okWord:
+                Word(p^) := 0;
+              okLongInt:
+                LongInt(p^) := 0;
+              okLongWord:
+                LongWord(p^) := 0;
+              okInt64:
+                Int64(p^) := 0;
+              okQWord:
+                QWord(p^) := 0;
+              okSingle:
+                Single(p^) := 0;
+              okDouble:
+                Double(p^) := 0;
+              okCurrency:
+                Currency(p^) := 0;
+              okBoolean:
+                Boolean(p^) := False;
+              okChar:
+                Char(p^) := #0;
+              okWideChar:
+                WideChar(p^) := #0;
+              okAnsiString:
+                AnsiString(p^) := '';
+              okWideString:
+                WideString(p^) := '';
+              okRawByteString:
+                RawByteString(p^) := '';
+              okUnicodeString:
+                UnicodeString(p^) := '';
+              okPChar: begin
+                if PChar(p^) <> '' then
+                  StrDispose(PChar(p^));
+                if not AFree then
+                  PChar(p^) := '';
+              end;
+              okPWideChar: begin
+                if PWideChar(p^) <> '' then
+                  StrDispose(PWideChar(p^));
+                if not AFree then
+                  PWideChar(p^) := '';
+              end;
+            end;
+          dkRecord:
+            ClearRecord(p, t);
+          dkEnum:
+            Int64(p^) := t.PartEnum.Items[0].Value;
+          dkPointer:
+            Pointer(p^) := nil;
+          dkRange:
+            case t.PartRange.Kind of
+              rvtInteger: Int64(p^) := 0;
+              rvtDouble: Double(p^) := 0;
+              rvtChar: WideChar(p^) := #0;
+              rvtString: WideString(p^) := '';
+            end;
         end;
-      //dkRecord:
-        //t.PartRecord.;
-    end;
+      end;
 
-    it.Next;
+      it.Next;
+    end;
   end;
+
+begin
+  ClearRecord(FData, FType);
 end;
 
 function TTopazNativeRecord.GetMember(const AName: TTopazSourceString
@@ -2865,9 +2897,14 @@ end;
 
 function TTopazNativeRecord.GetMember(const AName: TTopazSourceString; out
   AMember: TTopazObject): Boolean;
+var
+  f: TTopazNativeRecordFieldType;
 begin
   AMember := nil;
-  //Result := FType.FPartRecord.Fields.Find();
+  Result := FType.FPartRecord.Fields.FindOnly(AName, f);
+
+  if not Result then exit;
+
 
 end;
 
@@ -2875,6 +2912,17 @@ procedure TTopazNativeRecord.SetMember(const AName: TTopazSourceString;
   const AValue: TTopazObject);
 begin
 
+end;
+
+{ TTopazNativeRecordFieldHolder }
+
+constructor TTopazNativeRecordFieldHolder.Create(AData: Pointer;
+  AType: TTopazTypeDefinition);
+begin
+  inherited Create;
+
+  FData := AData;
+  FType := AType;
 end;
 
 { TTopazObjectData }
