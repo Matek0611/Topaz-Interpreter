@@ -253,15 +253,20 @@ type
 
   { TTopazNativeRecordFieldHolder }
 
-  TTopazNativeRecordFieldHolder = class(TTopazAbstractHolder) // for arrays and nested records
+  TTopazNativeRecordFieldHolder = class(TTopazAbstractHolder)
   private
+    FArraySize: SizeInt;
     FData: Pointer;
     FType: TTopazTypeDefinition;
+    FTypeSize: SizeInt;
   public
-    constructor Create(AData: Pointer; AType: TTopazTypeDefinition);
+    constructor Create(AData: Pointer; AType: TTopazTypeDefinition;
+      AArraySize, ATypeSize: SizeInt);
 
     property Data: Pointer read FData;
     property Typ: TTopazTypeDefinition read FType;
+    property ArraySize: SizeInt read FArraySize;
+    property TypeSize: SizeInt read FTypeSize;
   end;
 
   TTopazCallable = class;
@@ -657,6 +662,7 @@ type
     function IsCompatibile(const ATypeDef: TTopazTypeDefinition): Boolean;
     function IsStrictCompatibile(const ATypeDef: TTopazTypeDefinition): Boolean;
     function IsCompatibileForExternal: Boolean;
+    function IsCompatibileForRecord: Boolean;
     function WithoutAlias: TTopazTypeDefinition;
     function Clone: TTopazTypeDefinition;
     function GetDefaultValue: TTopazObject; inline;
@@ -2917,12 +2923,14 @@ end;
 { TTopazNativeRecordFieldHolder }
 
 constructor TTopazNativeRecordFieldHolder.Create(AData: Pointer;
-  AType: TTopazTypeDefinition);
+  AType: TTopazTypeDefinition; AArraySize, ATypeSize: SizeInt);
 begin
   inherited Create;
 
   FData := AData;
   FType := AType;
+  FArraySize := AArraySize;
+  FTypeSize := ATypeSize;
 end;
 
 { TTopazObjectData }
@@ -7347,7 +7355,7 @@ end;
 
 destructor TTopazTypeDefinition.Destroy;
 begin
-  if (FKind = dkClass) and Assigned(FPartClass) {and not FTemporary} then FPartClass.Free
+  if (FKind in [dkClass, dkMetaClass]) and Assigned(FPartClass) {and not FTemporary} then FPartClass.Free
   //else if Assigned(FPartPointer) and FTemporary then FPartPointer.DecRef
   else if (FKind = dkRecord) and Assigned(FPartRecord) then FPartRecord.Free;
 
@@ -7422,7 +7430,12 @@ end;
 
 function TTopazTypeDefinition.IsCompatibileForExternal: Boolean;
 begin
-  Result := WithoutAlias.FKind in [dkPointer, dkBasic, dkArray, dkEnum, dkRange];
+  Result := WithoutAlias.FKind in [dkPointer, dkBasic, dkArray, dkEnum, dkRange, dkRecord];
+end;
+
+function TTopazTypeDefinition.IsCompatibileForRecord: Boolean;
+begin
+  Result := WithoutAlias.FKind in [dkPointer, dkBasic, dkEnum, dkRange, dkRecord];
 end;
 
 function TTopazTypeDefinition.WithoutAlias: TTopazTypeDefinition;

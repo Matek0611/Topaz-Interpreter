@@ -24,6 +24,12 @@ type test = record (
 type q = union (x: string; y: integer); 
 
 type en = enum (a1, a2 := 3, a3);
+
+type point2di = record(x, y: integer);
+
+type pointext = extension(point2di)
+  constructor New(ax, ay: integer) => (self.x := ax) and (self.y := ay);
+end;
 }
 
 //foreach(nil, 5, 7**9, 'dsfd');
