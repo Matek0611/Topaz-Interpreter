@@ -96,7 +96,8 @@ with system do begin
   writeline(ln(5));
 end;
 
-0;
+//0;
+//9000;
 
 case x of
   1, 2..10: ;
@@ -125,7 +126,7 @@ var d := a.Join(', ');
 
 [6, 8, 2, 3].Some(function(a: integer): boolean => a mod 2 = 1);
 
-a.Foreach(generic(n: integer) => System.WriteLine(n));
+a.Foreach(generic(n: integer) => System.Write(n, ' '));
 a.Insert(5, 1);
 a.Remove(1);
 a.Delete(1, 3);
@@ -138,6 +139,9 @@ call.Returns();
 call := generic()(varargs) => nil;
 call.Flags();
 
-var _ := 0;
-//system.readline(_);
+//type point = record (x, y: Double);
+//const p: point := [3, 4];
+//p.x := 8;
+
+//var _ := 0; system.readline(_);
 

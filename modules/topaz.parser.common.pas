@@ -121,6 +121,18 @@ type
     ekList, ekArraySpread, ekPack
   );
 
+const
+  TopazDummyExpressionStatements = [
+    ekLiteral,
+    ekTypeDecl, ekTypeDeclPointer, ekTypeDeclArray, ekTypeDeclRange,
+    ekSelf,
+    ekInlineIf, ekInlineFor, ekInlineBlock,
+    ekEnhancedString,
+    ekArraySpread
+  ];
+
+type
+
   { TTopazExpression }
 
   TTopazExpression = class(TTopazAbstractElement)

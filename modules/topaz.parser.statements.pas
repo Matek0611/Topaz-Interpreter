@@ -85,7 +85,7 @@ type
   protected
     FName: TTopazSourceToken;
   public
-    constructor Create(const AName: TTopazSourceToken; ABase: TTopazExpression);
+    constructor Create(const AName: TTopazSourceToken; ABase: TTopazExpression); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
