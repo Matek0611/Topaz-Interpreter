@@ -1427,6 +1427,7 @@ type
     procedure SetOnCustomStdOut(AValue: TTopazStdOutProc);
 
     function Run(const AFileName, ACode: TTopazSourceString): Boolean;
+    function RunFromFile(const AFileName: TTopazSourceString): Boolean;
     procedure ReportError(const AMsg: UnicodeString; const AToStdErr: Boolean = true);
     procedure SendKeyboardInterrupt;
 
@@ -1552,6 +1553,7 @@ type
     destructor Destroy; override;
 
     function Run(const AFileName, ACode: TTopazSourceString): Boolean;
+    function RunFromFile(const AFileName: TTopazSourceString): Boolean;
 
     function IsAsyncCalled: Boolean; inline;
     function AsyncContext(const AThread: TThread): TTopazContext;
@@ -1896,8 +1898,10 @@ var
 begin
   if (AID < 0) or (AID >= Size) then exit;
 
-  Data[AID].DecSetRef;
-  Data[AID].DecRef;
+  if Assigned(Data[i]) and (Data[i].FValidMark = TOPAZOBJECT_VALID_MARK) then begin
+    Data[AID].DecSetRef;
+    Data[AID].DecRef;
+  end;
 
   {$IFDEF FPC_NEW_ARRAYS}
   System.Delete(Data, AID, 1);
@@ -1925,6 +1929,8 @@ begin
   end;
 
   for i := AFrom to ATo do begin
+    if not Assigned(Data[i]) or (Data[i].FValidMark <> TOPAZOBJECT_VALID_MARK) or (Data[i].RefCount < 1) then continue;
+
     Data[i].DecSetRef;
     Data[i].DecRef;
   end;
@@ -1951,6 +1957,8 @@ begin
 
   if ASize <= Size then begin
     for i := ASize to Size-1 do begin
+      if not Assigned(Data[i]) or (Data[i].FValidMark <> TOPAZOBJECT_VALID_MARK) or (Data[i].RefCount < 1) then continue;
+
       Data[i].DecSetRef;
       Data[i].DecRef;
     end;
@@ -1991,7 +1999,7 @@ var
 begin
   for i := 0 to Size-1 do begin
     try
-      if not Assigned(Data[i]) or (Data[i].RefCount < 1) then continue;
+      if not Assigned(Data[i]) or (Data[i].FValidMark <> TOPAZOBJECT_VALID_MARK) or (Data[i].RefCount < 1) then continue;
 
       Data[i].DecSetRef;
       Data[i].DecRef;
@@ -6414,7 +6422,10 @@ end;
 procedure TTopazObject.SetTypeDefinition(const ADef: TTopazTypeDefinition;
   const ACustom: Boolean; const AAdjust: Boolean);
 begin
-  if ADef = FTypeDef then exit;
+  if ADef = FTypeDef then begin
+    if FCustomDef <> ACustom then FCustomDef := ACustom;
+    exit;
+  end;
   if Assigned(FTypeDef) and FCustomDef then FTypeDef.DecRef;
 
   if Assigned(ADef) then begin
@@ -6509,10 +6520,11 @@ begin
           tab.Add(obj, true);
         end;
       except
-        tab.Resize(0);
+        tab.Resize(0, Interpreter);
         raise;
       end;
 
+      FData.FArray.Finalize;
       FData.FArray := tab;
     end;
     // todo cast instance (incref?)
@@ -12262,11 +12274,14 @@ begin
           raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
         end;
       end;
-      AsyncContext(AThread).Collector.CollectObject(val);
 
-      // przejęcie typu
+      AsyncContext(AThread).Collector.CollectObject(val);
       AsyncContext(AThread).Collector.UncollectObject(typobj);
-      if cust then typ := typ.Clone; // todo: skończyć tego clone'a
+      if cust then begin
+        typobj.FTypeDef := nil;
+        typobj.FData.FType := nil;
+        typobj.FCustomDef := false;
+      end;
     finally
       typobj.Free;
     end;
@@ -13724,6 +13739,29 @@ begin
   end;
 
   Result := not has_error;
+end;
+
+function TTopazInterpreter.RunFromFile(const AFileName: TTopazSourceString
+  ): Boolean;
+var
+  ss: TStringStream;
+begin
+  Result := true;
+
+  try
+    ss := TStringStream.Create;
+    try
+      ss.LoadFromFile(String(AFileName));
+      Result := Run(AFileName, ss.UnicodeDataString);
+    finally
+      ss.Free;
+    end;
+  except
+    on e: Exception do begin
+      Result := false;
+      ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
+    end;
+  end;
 end;
 
 function TTopazInterpreter.IsAsyncCalled: Boolean;

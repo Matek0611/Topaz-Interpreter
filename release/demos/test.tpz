@@ -96,8 +96,8 @@ with system do begin
   writeline(ln(5));
 end;
 
-//0;
-//9000;
+0;
+9000;
 
 case x of
   1, 2..10: ;

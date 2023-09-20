@@ -62,14 +62,7 @@ begin
   {$ENDIF}
 
   if FileExists(UserInput) then begin // normal mode
-    with TStringList.Create do try
-      LoadFromFile(String(UserInput));
-      UserCode := TTopazSourceString(Text);
-    finally
-      Free;
-    end;
-
-    Interpreter.Run(UserInput, UserCode);
+    Interpreter.RunFromFile(UserInput);
   end else begin // interactive mode
     if not WelcomeShown then begin
       WelcomeShown := true;

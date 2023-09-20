@@ -184,6 +184,8 @@ const
   function UnicodeEnds(const AText: UnicodeString; const AEndings: array of UnicodeString): Boolean;
   function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
 
+  generic procedure Swap<T>(var A, B: T); overload;
+
 const
   TopazConvertFormatSettings: TFormatSettings = (
     CurrencyFormat: 1;
@@ -448,6 +450,15 @@ begin
   for i := Low(AStarts) to High(AStarts) do begin
     if Copy(AText, 1, Length(AStarts[i])-1) = AStarts[i] then exit(true);
   end;
+end;
+
+generic procedure Swap<T>(var A, B: T);
+var
+  tmp: T;
+begin
+  tmp := A;
+  A := B;
+  B := tmp;
 end;
 
 { TTopazSourcePosition }
