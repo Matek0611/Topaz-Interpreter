@@ -88,6 +88,7 @@ const
   TOPAZ_RUNTIME_INVALID_INC = TOPAZ_RUNTIME_GENERAL + 41;
   TOPAZ_RUNTIME_INVALID_DEC = TOPAZ_RUNTIME_GENERAL + 42;
   TOPAZ_RUNTIME_IMMUTABLE_ALIASES = TOPAZ_RUNTIME_GENERAL + 43;
+  TOPAZ_RUNTIME_INVALID_PTR_ACTION = TOPAZ_RUNTIME_GENERAL + 44;
 
 var
   TOPAZ_RS_ERROR_MSG_NATIVE,
@@ -161,6 +162,7 @@ var
   TOPAZ_RS_RUNTIME_INVALID_INC,
   TOPAZ_RS_RUNTIME_INVALID_DEC,
   TOPAZ_RS_RUNTIME_IMMUTABLE_ALIASES,
+  TOPAZ_RS_RUNTIME_INVALID_PTR_ACTION,
 
   TOPAZ_RS_HINT_DEPRECATED,
   TOPAZ_RS_HINT_EXPERIMENTAL,
@@ -254,6 +256,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_INC := 'Cannot increase the value of an object by one.';
   TOPAZ_RS_RUNTIME_INVALID_DEC := 'Cannot decrease the value of an object by one.';
   TOPAZ_RS_RUNTIME_IMMUTABLE_ALIASES := 'Element aliases are immutable.';
+  TOPAZ_RS_RUNTIME_INVALID_PTR_ACTION := 'Invalid pointer action: %s';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
@@ -461,6 +464,7 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_INC := 'Nie można zwiększyć wartości obiektu o jeden.';
   TOPAZ_RS_RUNTIME_INVALID_DEC := 'Nie można zmniejszyć wartości obiektu o jeden.';
   TOPAZ_RS_RUNTIME_IMMUTABLE_ALIASES := 'Aliasy elementów są niezmienne.';
+  TOPAZ_RS_RUNTIME_INVALID_PTR_ACTION := 'Nieprawidłowe działanie wskaźnika: %s';
 
   TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
   TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';

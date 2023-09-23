@@ -15,7 +15,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers,
-  Topaz.Parser.Common, Topaz.ExternalCalls, Topaz.TopazAssembly;
+  Topaz.Parser.Common, Topaz.TopazAssembly;
 
 type
 
@@ -33,7 +33,7 @@ type
   protected
     FExpression: TTopazExpression;
   public
-    constructor Create(const AExpr: TTopazExpression);
+    constructor Create(const AExpr: TTopazExpression); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -51,7 +51,7 @@ type
     FExpression, FTyp: TTopazExpression;
   public
     constructor Create(const AName: TTopazSourceToken; const AType,
-      AExpr: TTopazExpression; const AIsConst: Boolean);
+      AExpr: TTopazExpression; const AIsConst: Boolean); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -120,7 +120,7 @@ type
     FParams: TTopazSourceTokenPairs;
     FReadFunc, FWriteFunc: TTopazExpression;
   public
-    constructor Create(const AName, AType: TTopazSourceToken);
+    constructor Create(const AName, AType: TTopazSourceToken); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -148,7 +148,7 @@ type
     FElements: TTopazStatements;
   public
     constructor Create(const AName: TTopazSourceToken;
-      const AParentClass: TTopazVarConstDeclStatement);
+      const AParentClass: TTopazVarConstDeclStatement); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -169,7 +169,7 @@ type
     FName: TTopazSourceToken;
     FSpecializePart: TTopazExpression;
   public
-    constructor Create(const AName: TTopazSourceToken; const ASpec: TTopazExpression);
+    constructor Create(const AName: TTopazSourceToken; const ASpec: TTopazExpression); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -187,7 +187,7 @@ type
   protected
     FStmts: TTopazStatements;
   public
-    constructor Create(const AStmts: TTopazStatements); virtual;
+    constructor Create(const AStmts: TTopazStatements); virtual; reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -226,7 +226,7 @@ type
     FTrueBranch: TTopazStatement;
   public
     constructor Create(const ACondition: TTopazExpression; const ATrue: TTopazStatement;
-      const AElse: TTopazStatement = nil);
+      const AElse: TTopazStatement = nil); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -244,7 +244,7 @@ type
     FCondition: TTopazExpression;
     FBody: TTopazStatement;
   public
-    constructor Create(const ACondition: TTopazExpression; const ABody: TTopazStatement);
+    constructor Create(const ACondition: TTopazExpression; const ABody: TTopazStatement); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -261,7 +261,7 @@ type
     FCondition: TTopazExpression;
     FToken: TTopazSourceToken;
   public
-    constructor Create(const AToken: TTopazSourceToken; const ACondition: TTopazExpression);
+    constructor Create(const AToken: TTopazSourceToken; const ACondition: TTopazExpression); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -355,7 +355,7 @@ type
   protected
     FCodeExpression: TTopazExpression;
   public
-    constructor Create(const ACode: TTopazExpression);
+    constructor Create(const ACode: TTopazExpression); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -394,7 +394,7 @@ type
   private
     FParts: TTopazUseStatementParts;
   public
-    constructor Create;
+    constructor Create; reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -412,7 +412,7 @@ type
     FBody: TTopazStatement;
     FElements: TTopazExpression;
   public
-    constructor Create(AElements: TTopazExpression; ABody: TTopazStatement);
+    constructor Create(AElements: TTopazExpression; ABody: TTopazStatement); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -450,7 +450,7 @@ type
     FDefaultCase: TTopazCaseStatementPart;
     FValue: TTopazExpression;
   public
-    constructor Create;
+    constructor Create; reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -472,7 +472,7 @@ type
   protected
     procedure CloneBasics(AStmt: TTopazStatement); reintroduce;
   public
-    constructor Create;
+    constructor Create; reintroduce;
     destructor Destroy; override;
 
     property CustomCounter: Boolean read FCustomCounter write FCustomCounter;
@@ -612,67 +612,67 @@ end;
 
 function TTopazFuncDeclStatement.GetBody: TTopazStatements;
 begin
-  Result := TTopazAnonymousExpression(FBase).Body;
+  Result := TTopazDelegateExpression(FBase).Body;
 end;
 
 function TTopazFuncDeclStatement.GetDirectives: TTopazSourceTokenList;
 begin
-  Result := TTopazAnonymousExpression(FBase).Directives;
+  Result := TTopazDelegateExpression(FBase).Directives;
 end;
 
 function TTopazFuncDeclStatement.GetExternalDLL: TTopazExpression;
 begin
-  Result := TTopazAnonymousExpression(FBase).ExternalDLL;
+  Result := TTopazDelegateExpression(FBase).ExternalDLL;
 end;
 
 function TTopazFuncDeclStatement.GetExternalName: TTopazExpression;
 begin
-  Result := TTopazAnonymousExpression(FBase).ExternalName;
+  Result := TTopazDelegateExpression(FBase).ExternalName;
 end;
 
 function TTopazFuncDeclStatement.GetGenericSpecs: TTopazSourceTokenList;
 begin
-  Result := TTopazAnonymousExpression(FBase).GenericSpecs;
+  Result := TTopazDelegateExpression(FBase).GenericSpecs;
 end;
 
 function TTopazFuncDeclStatement.GetIsAbstract: Boolean;
 begin
-  Result := TTopazAnonymousExpression(FBase).IsAbstract;
+  Result := TTopazDelegateExpression(FBase).IsAbstract;
 end;
 
 function TTopazFuncDeclStatement.GetIsAsync: Boolean;
 begin
-  Result := TTopazAnonymousExpression(FBase).IsAsync;
+  Result := TTopazDelegateExpression(FBase).IsAsync;
 end;
 
 function TTopazFuncDeclStatement.GetIsExternal: Boolean;
 begin
-  Result := TTopazAnonymousExpression(FBase).IsExternal;
+  Result := TTopazDelegateExpression(FBase).IsExternal;
 end;
 
 function TTopazFuncDeclStatement.GetIsStatic: Boolean;
 begin
-  Result := TTopazAnonymousExpression(FBase).IsStatic;
+  Result := TTopazDelegateExpression(FBase).IsStatic;
 end;
 
 function TTopazFuncDeclStatement.GetIsVarArgs: Boolean;
 begin
-  Result := TTopazAnonymousExpression(FBase).IsVarArgs;
+  Result := TTopazDelegateExpression(FBase).IsVarArgs;
 end;
 
 function TTopazFuncDeclStatement.GetParams: TTopazFuncParamDeclList;
 begin
-  Result := TTopazAnonymousExpression(FBase).Params;
+  Result := TTopazDelegateExpression(FBase).Params;
 end;
 
 function TTopazFuncDeclStatement.GetReturns: TTopazExpression;
 begin
-  Result := TTopazAnonymousExpression(FBase).Returns;
+  Result := TTopazDelegateExpression(FBase).Returns;
 end;
 
 function TTopazFuncDeclStatement.GetTyp: TTopazFuncType;
 begin
-  Result := TTopazAnonymousExpression(FBase).Typ;
+  Result := TTopazDelegateExpression(FBase).Typ;
 end;
 
 constructor TTopazFuncDeclStatement.Create(const AName: TTopazSourceToken;
@@ -702,7 +702,7 @@ function TTopazFuncDeclStatement.AsString: TTopazSourceString;
 begin
   if not Assigned(FBase) then exit('<nil func>');
 
-  case TTopazAnonymousExpression(FBase).Typ of
+  case TTopazDelegateExpression(FBase).Typ of
     fdtProcedure: Result := 'procedure';
     fdtConstructor: Result := 'constructor';
     fdtDestructor: Result := 'destructor';

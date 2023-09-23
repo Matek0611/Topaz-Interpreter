@@ -13,6 +13,8 @@ unit Topaz.ExternalCalls;
 {$mode delphi}{$H+}
 {$asmmode intel}
 {$macro on}
+{$warnings off}
+{$warn 4055 off : Conversion between ordinals and pointers is not portable}
 
 interface
 
@@ -324,6 +326,10 @@ var
           rvtChar: AddPointerToRegistry(PtrUInt(Word(AObject.Data.GetPtr^)));
           rvtString: AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
         end;
+      okRecord:
+        AddPointerToRegistry(PtrUInt(AObject.Data.FRecord.Data));
+      okPointer:
+        AddPointerToRegistry(PtrUInt(AObject.Data.FPointer.Data));
       else AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr));
     end;
 
@@ -398,6 +404,8 @@ begin
           rvtString: ;
         end;
         okAnsiString, okWideString, okUnicodeString, okRawByteString, okArray: ;
+        okPointer:
+          AResult := TTopazObject.Create(TTopazNativePointer.Create(Pointer(ASM_RAX), MemSize(Pointer(ASM_RAX))));
         else if not Assigned(AResult) then
           AResult := TTopazObject.Create(QWord(ASM_RAX));
       end;

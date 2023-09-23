@@ -175,7 +175,7 @@ const
   function Min(a, b: QWord): QWord; overload;
   function Max(a, b: QWord): QWord; overload;
 
-  function GetPointerCode(p: Pointer): PtrUInt;
+  function GetPointerCode(p: Pointer): PtrUInt; inline;
   function CastDoubleToSingle(v: Double): Single; inline;
   function IfThen(const c: Boolean; const t, f: TTopazSourceString): TTopazSourceString; overload;
   function TopazUpperCase(const s: TTopazSourceString): TTopazSourceString;

@@ -112,10 +112,10 @@ type
   TTopazExpressionKind = (
     ekBinary, ekUnary,
     ekLiteral, ekVarConst, ekAssignment, ekComplexAssignment,
-    ekTypeDecl, ekTypeDeclPointer, ekTypeDeclArray, ekTypeDeclRange,
+    ekTypeDecl, ekTypeDeclArray, ekTypeDeclRange,
     ekCall, ekRetrieve,
     ekSelf, ekInherited, ekSpecialize,
-    ekAnonymous,
+    ekDelegate,
     ekInlineIf, ekInlineFor, ekInlineBlock,
     ekEnhancedString,
     ekList, ekArraySpread, ekPack
@@ -124,7 +124,7 @@ type
 const
   TopazDummyExpressionStatements = [
     ekLiteral,
-    ekTypeDecl, ekTypeDeclPointer, ekTypeDeclArray, ekTypeDeclRange,
+    ekTypeDecl, ekTypeDeclArray, ekTypeDeclRange,
     ekSelf,
     ekInlineIf, ekInlineFor, ekInlineBlock,
     ekEnhancedString,

@@ -1,10 +1,10 @@
-procedure foreach1(func: anonymous); varargs;
+procedure foreach1(func: Delegate); varargs;
 begin
   for var arg in varargs do
     System.WriteLine(func(arg));
 end;
 
-procedure foreach2(func: anonymous); varargs;
+procedure foreach2(func: Delegate); varargs;
 begin
   varargs.Foreach(procedure(arg: Auto) => System.WriteLine(func(arg)));
 end;
@@ -40,5 +40,20 @@ type intext = extension(int)
   function hello(): int => self ** (1.0/3);
 end;
 
-type xset = set of string;
+//type xset = set of string;
+
+var a, c: pointer; // nil
+a.New({size}45);
+a.Size();
+a.Resize(60);
+a.Move({var}x, offset);
+a.Copy({const}y, offset);
+a.Fill(#0, offset, size);
+a.Put({const}value, offset);
+//a.Freeable := false; // if e.g. imported
+//a.Free();
+c := a; // same as c.Free(); a.New(a.Size()); c.Freeable := true; a.Move(c, 0);
+
+var b: integer;
+a.Move(b, 0);
 

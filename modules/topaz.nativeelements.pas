@@ -657,9 +657,9 @@ type
     constructor Create(const AName, ATypeName: TTopazSourceString); override;
   end;
 
-  { TTopazAnonymousExtension }
+  { TTopazDelegateExtension }
 
-  TTopazAnonymousExtension = class(specialize TTopazTypeExtensionBase<Pointer>)
+  TTopazDelegateExtension = class(specialize TTopazTypeExtensionBase<Pointer>)
   private
     function FuncFlags(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
@@ -677,6 +677,19 @@ type
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
     function FuncReturns(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+  public
+    constructor Create(const AName, ATypeName: TTopazSourceString); override;
+  end;
+
+  { TTopazPointerExtension }
+
+  TTopazPointerExtension = class(specialize TTopazTypeExtensionBase<Pointer>)
+  private
+    function FuncNew(var AInterpreter: TTopazInterpreter; AThread: TThread;
       const AParams: array of TTopazObject; const ARefs: array of Boolean;
       const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
@@ -1443,7 +1456,7 @@ function TTopazNativeFunctions.TFuncNanoTime.ParamsTypes(
   AInterpreter: TTopazInterpreter; AGenerics: TTopazTypeDefinitionArray;
   AThread: TThread): TTopazTypeDefinitionArray;
 begin
-  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['ANONYMOUS']);
+  Result := TTopazTypeDefinitionArray.Create(TTopazTypeDefinitions.Defaults['DELEGATE']);
 end;
 
 function TTopazNativeFunctions.TFuncNanoTime.ParamsRefs: TBooleanArray;
@@ -2642,27 +2655,27 @@ begin
   AddFunction(TTopazSimpleNativeFunction.Create('CONCATENATE', @FuncConcatenate, [fdVarArgs])).SetReturnType(TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('DELETE', @FuncDelete, [fdProcedure])).SetFunctionBase(2, 1, [TTopazTypeDefinitions.Defaults['INT64'], TTopazTypeDefinitions.Defaults['INT64']], [false, false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('DUPLICATE', @FuncDuplicate, [])).SetReturnType(TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
-  AddFunction(TTopazSimpleNativeFunction.Create('EVERY', @FuncEvery, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['BOOLEAN']);
+  AddFunction(TTopazSimpleNativeFunction.Create('EVERY', @FuncEvery, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['BOOLEAN']);
   AddFunction(TTopazSimpleNativeFunction.Create('FILL', @FuncFill, [fdProcedure])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['INT64'], TTopazTypeDefinitions.Defaults['INT64']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
-  AddFunction(TTopazSimpleNativeFunction.Create('FILTER', @FuncFilter, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
-  AddFunction(TTopazSimpleNativeFunction.Create('FOREACH', @FuncForeach, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FILTER', @FuncFilter, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FOREACH', @FuncForeach, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('INSERT', @FuncInsert, [fdProcedure])).SetFunctionBase(2, 2, [TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['INT64']], [false, false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('JOIN', @FuncJoin, [])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['UNICODESTRING']], [false], TTopazTypeDefinitions.Defaults['UNICODESTRING']);
   AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
-  AddFunction(TTopazSimpleNativeFunction.Create('MAP', @FuncMap, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
-  AddFunction(TTopazSimpleNativeFunction.Create('REDUCE', @FuncReduce, [])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS'], TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['BOOLEAN']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('MAP', @FuncMap, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
+  AddFunction(TTopazSimpleNativeFunction.Create('REDUCE', @FuncReduce, [])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['DELEGATE'], TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['BOOLEAN']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('REMOVE', @FuncRemove, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['INT64']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('RESIZE', @FuncResize, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['INT64']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('REVERSE', @FuncReverse, [fdProcedure]));
   AddFunction(TTopazSimpleNativeFunction.Create('REVERSED', @FuncReversed, [])).SetReturnType(TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
-  AddFunction(TTopazSimpleNativeFunction.Create('SOME', @FuncSome, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['BOOLEAN']);
-  AddFunction(TTopazSimpleNativeFunction.Create('SORT', @FuncSort, [fdProcedure])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
-  AddFunction(TTopazSimpleNativeFunction.Create('SORTED', @FuncSorted, [])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['ANONYMOUS']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
+  AddFunction(TTopazSimpleNativeFunction.Create('SOME', @FuncSome, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['BOOLEAN']);
+  AddFunction(TTopazSimpleNativeFunction.Create('SORT', @FuncSort, [fdProcedure])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('SORTED', @FuncSorted, [])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
 end;
 
-{ TTopazAnonymousExtension }
+{ TTopazDelegateExtension }
 
-function TTopazAnonymousExtension.FuncFlags(
+function TTopazDelegateExtension.FuncFlags(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
   const AVarRefs: array of TTopazVariable;
@@ -2698,7 +2711,7 @@ begin
   Result := AInterpreter.CreateObject(TTopazObject.Create(res));
 end;
 
-function TTopazAnonymousExtension.FuncParamsCount(
+function TTopazDelegateExtension.FuncParamsCount(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
   const AVarRefs: array of TTopazVariable;
@@ -2708,7 +2721,7 @@ begin
   Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction{%H-}.Owner.Data.FCallable.ParamsCount));
 end;
 
-function TTopazAnonymousExtension.FuncRequiredParamsCount(
+function TTopazDelegateExtension.FuncRequiredParamsCount(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
   const AVarRefs: array of TTopazVariable;
@@ -2718,7 +2731,7 @@ begin
   Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction{%H-}.Owner.Data.FCallable.RequiredParamsCount));
 end;
 
-function TTopazAnonymousExtension.FuncReturns(
+function TTopazDelegateExtension.FuncReturns(
   var AInterpreter: TTopazInterpreter; AThread: TThread;
   const AParams: array of TTopazObject; const ARefs: array of Boolean;
   const AVarRefs: array of TTopazVariable;
@@ -2731,7 +2744,7 @@ begin
   Result := AInterpreter.CreateObject(TTopazObject.Create(typ, typ.Temporary));
 end;
 
-constructor TTopazAnonymousExtension.Create(const AName,
+constructor TTopazDelegateExtension.Create(const AName,
   ATypeName: TTopazSourceString);
 begin
   inherited Create(AName, ATypeName);
@@ -2740,6 +2753,25 @@ begin
   AddFunction(TTopazSimpleNativeFunction.Create('PARAMSCOUNT', @FuncParamsCount, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
   AddFunction(TTopazSimpleNativeFunction.Create('REQUIREDPARAMSCOUNT', @FuncRequiredParamsCount, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
   AddFunction(TTopazSimpleNativeFunction.Create('RETURNS', @FuncReturns, [])).SetReturnType(TTopazTypeDefinitions.Defaults['AUTO']);
+end;
+
+{ TTopazPointerExtension }
+
+function TTopazPointerExtension.FuncNew(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+
+end;
+
+constructor TTopazPointerExtension.Create(const AName,
+  ATypeName: TTopazSourceString);
+begin
+  inherited Create(AName, ATypeName);
+
+
 end;
 
 end.

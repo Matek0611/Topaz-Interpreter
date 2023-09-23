@@ -177,9 +177,9 @@ type
     property Arguments: TTopazExpression read FArguments;
   end;
 
-  { TTopazAnonymousExpression }
+  { TTopazDelegateExpression }
 
-  TTopazAnonymousExpression = class(TTopazExpression)
+  TTopazDelegateExpression = class(TTopazExpression)
   private
     FIsAbstract: Boolean;
     FIsAsync: Boolean;
@@ -290,16 +290,6 @@ type
     function Clone: TTopazExpression; override;
 
     property Identifier: TTopazSourceToken read FIdentifier write FIdentifier;
-  end;
-
-  { TTopazTypeDeclPointerExpression }
-
-  TTopazTypeDeclPointerExpression = class(TTopazTypeDeclExpression)
-  public
-    constructor Create(const AIdentifier: TTopazSourceToken); override;
-
-    function AsString: TTopazSourceString; override;
-    function Clone: TTopazExpression; override;
   end;
 
   { TTopazTypeDeclArrayExpression }
@@ -734,13 +724,13 @@ begin
   CloneBasics(Result);
 end;
 
-{ TTopazAnonymousExpression }
+{ TTopazDelegateExpression }
 
-constructor TTopazAnonymousExpression.Create(const ATyp: TTopazFuncType);
+constructor TTopazDelegateExpression.Create(const ATyp: TTopazFuncType);
 begin
   inherited Create;
 
-  FKind := ekAnonymous;
+  FKind := ekDelegate;
 
   FReturns := nil;
   FParams := TTopazFuncParamDeclList.Create();
@@ -759,7 +749,7 @@ begin
   FIsVarArgs := false;
 end;
 
-destructor TTopazAnonymousExpression.Destroy;
+destructor TTopazDelegateExpression.Destroy;
 begin
   if Assigned(FExternalName) then FExternalName.Free;
   if Assigned(FExternalDLL) then FExternalDLL.Free;
@@ -772,16 +762,16 @@ begin
   inherited Destroy;
 end;
 
-function TTopazAnonymousExpression.AsString: TTopazSourceString;
+function TTopazDelegateExpression.AsString: TTopazSourceString;
 begin
-  Result := '<anonymous function>';
+  Result := '<delegate function>';
 end;
 
-function TTopazAnonymousExpression.Clone: TTopazExpression;
+function TTopazDelegateExpression.Clone: TTopazExpression;
 var
-  res: TTopazAnonymousExpression absolute Result;
+  res: TTopazDelegateExpression absolute Result;
 begin
-  Result := TTopazAnonymousExpression.Create(FTyp);
+  Result := TTopazDelegateExpression.Create(FTyp);
   CloneBasics(Result);
 
   if Assigned(FReturns) then res.FReturns := FReturns.Clone;
@@ -944,27 +934,6 @@ begin
   CloneBasics(Result);
 end;
 
-{ TTopazTypeDeclPointerExpression }
-
-constructor TTopazTypeDeclPointerExpression.Create(
-  const AIdentifier: TTopazSourceToken);
-begin
-  inherited Create(AIdentifier);
-
-  FKind := ekTypeDeclPointer;
-end;
-
-function TTopazTypeDeclPointerExpression.AsString: TTopazSourceString;
-begin
-  Result := '^' + FIdentifier.Term;
-end;
-
-function TTopazTypeDeclPointerExpression.Clone: TTopazExpression;
-begin
-  Result := TTopazTypeDeclPointerExpression.Create(FIdentifier);
-  CloneBasics(Result);
-end;
-
 { TTopazTypeDeclArrayExpression }
 
 constructor TTopazTypeDeclArrayExpression.Create(
@@ -985,7 +954,7 @@ end;
 
 function TTopazTypeDeclArrayExpression.AsString: TTopazSourceString;
 begin
-  Result := 'array of ' + FArrayType.ToString;
+  Result := 'array of ' + TTopazSourceString(FArrayType.ToString());
 end;
 
 function TTopazTypeDeclArrayExpression.Clone: TTopazExpression;
@@ -1018,7 +987,7 @@ end;
 
 function TTopazTypeDeclRangeExpression.AsString: TTopazSourceString;
 begin
-  Result := FFromValue.ToString + '..' + FToValue.ToString;
+  Result := TTopazSourceString(FFromValue.ToString() + '..' + FToValue.ToString());
 end;
 
 function TTopazTypeDeclRangeExpression.Clone: TTopazExpression;

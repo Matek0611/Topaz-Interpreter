@@ -37,7 +37,7 @@ array of Type
 
 > X
 
->> **function** ***Every***(*ACallback*: Anonymous): Boolean;
+>> **function** ***Every***(*ACallback*: Delegate): Boolean;
 
 > X
 
@@ -45,11 +45,11 @@ array of Type
 
 > X
 
->> **function** ***Filter***(*ACallback*: Anonymous): TAutoArray;
+>> **function** ***Filter***(*ACallback*: Delegate): TAutoArray;
 
 > X
 
->> **procedure** ***Foreach***(*ACallback*: Anonymous);
+>> **procedure** ***Foreach***(*ACallback*: Delegate);
 
 > X
 
@@ -65,11 +65,11 @@ array of Type
 
 > Returns the number of elements in the array.
 
->> **function** ***Map***(*ACallback*: Anonymous): TAutoArray;
+>> **function** ***Map***(*ACallback*: Delegate): TAutoArray;
 
 > X
 
->> **function** ***Reduce***(*ACallback*: Anonymous; *AInitValue*: Auto := Type.Default(); *AReverse*: Boolean := false): Auto;
+>> **function** ***Reduce***(*ACallback*: Delegate; *AInitValue*: Auto := Type.Default(); *AReverse*: Boolean := false): Auto;
 
 > X
 
@@ -93,11 +93,11 @@ array of Type
 
 > Equivalent to the size of pointer (8 for a 64-bit OS). 
 
->> **function** ***Some***(*ACallback*: Anonymous): Boolean;
+>> **function** ***Some***(*ACallback*: Delegate): Boolean;
 
 > X
 
->> **procedure** ***Sort***(*AComparator*: Anonymous := nil);
+>> **procedure** ***Sort***(*AComparator*: Delegate := nil);
 
 > The `sort()` method sorts the elements of an array using block sort algorithm. The default sort order is ascending. To sort the elements in an array without mutating the original array, use `Sorted()` function.<br><br>
 > *`AComparator`*<br>
@@ -107,7 +107,7 @@ array of Type
 > If omitted, the array elements are sorted using the inbuilt `<` operator or its overload in case it has been declared. 
 
 
->> **function** ***Sorted***(*AComparator*: Anonymous := nil): array of Type;
+>> **function** ***Sorted***(*AComparator*: Delegate := nil): array of Type;
 
 > First, `sorted()` method creates a copy of an array. Then it sorts the array just like the `sort()` function. Finally, the copied and sorted array is returned.
 
