@@ -44,15 +44,16 @@ end;
 
 var a, c: pointer; // nil
 a.New({size}45);
-a.Size();
+a.ByteSize();
 a.Resize(60);
 a.Move({var}x, offset);
 a.Copy({const}y, offset);
+a.specialize Value<typ>(offset);
 a.Fill(#0, offset, size);
-a.Put({const}value, offset);
-//a.Freeable := false; // if e.g. imported
+a.Address();
+//a.ChangeAddress($0000);
+//a.Freeable(false); // if e.g. imported
 //a.Free();
-c := a; // same as c.Free(); a.New(a.Size()); c.Freeable := true; a.Move(c, 0);
 
 var b: integer;
 a.Move(b, 0);

@@ -27,7 +27,7 @@ uses
 type
 
   TTopazObjectKind = (
-    okInstance, okCallable,
+    okInstance := 0, okCallable,
     okPointer,
     okByte, okShortInt, okSmallInt, okWord, okLongInt, okLongWord, okInt64,
     okQWord,
@@ -36,7 +36,7 @@ type
     okChar, okWideChar,
     okAnsiString, okWideString, okRawByteString,
     okUnicodeString, okPChar, okPWideChar,
-    okEnum, okRange, okArray, okMetaClass, okRecord, okType,
+    okEnum, okRange, okRecord, okArray, okMetaClass, okType,
     okNone
   );
 
@@ -135,6 +135,7 @@ type
 
     function GetPtr: Pointer;
     function AsString: WideString;
+    procedure Ensure;
 
     class operator =(a, b:TTopazNativeRangeValue): Boolean;
     class operator <(a, b:TTopazNativeRangeValue): Boolean;
@@ -173,23 +174,35 @@ type
   private
     FData: Pointer;
     FFreeable: Boolean;
-    FSize: SizeInt;
+    FSize: PtrUInt;
+    FCustom: Boolean;
   public
     constructor Create;
     constructor Create(const AData: Pointer; const ASize: SizeInt);
+    constructor CreateCustom(const AData: Pointer; const ASize: SizeInt);
+    constructor Create(const APtr: TTopazNativePointer);
     destructor Destroy; override;
 
     procedure NewPtr(const ASize: SizeInt);
     procedure FreePtr;
-    function SizePtr: SizeInt; inline;
-    procedure ResizePtr(const ANewSize: SizeInt);
-
+    function SizePtr: PtrUInt; inline;
+    procedure ResizePtr(const ANewSize: PtrUInt);
+    function AddressPtr: PtrUInt; inline;
+    procedure ChangeAddressPtr(const AAddr: PtrUInt);
 
     function Clone: TTopazNativePointer;
+    function IsDefaultNil: Boolean; inline;
+    function Compare(const APtr: TTopazNativePointer): TValueSign;
 
-    property Data: Pointer read FData;
+    property Data: Pointer read FData write FData;
     property Freeable: Boolean read FFreeable write FFreeable;
+    property Custom: Boolean read FCustom;
   end;
+
+const
+  TOPAZNATIVEPTR_ALLOWED_TYPES = [okPointer..okRecord];
+
+type
 
   { TTopazNativeRecordFieldType }
 
@@ -249,6 +262,7 @@ type
     procedure SetMember(const AName: TTopazSourceString; const AValue: TTopazObject);
 
     property Data: Pointer read FData;
+    property DataSize: PtrUInt read FDataSize;
     property Typ: TTopazTypeDefinition read FType;
     property Custom: Boolean read FCustom;
   end;
@@ -401,6 +415,7 @@ type
     constructor Create(const AMetaClass: TTopazClass);
     constructor Create(const AArray: TTopazNativeArray);
     constructor Create(const ARange: TTopazNativeRangeValue);
+    constructor Create(const ARecord: TTopazNativeRecord);
     constructor Create(const AType: TTopazTypeDefinition; const AIsCustom: Boolean);
     constructor CreateHolder(const AHolder: TObject; const AFree: Boolean = false);
 
@@ -674,6 +689,7 @@ type
     function Clone: TTopazTypeDefinition;
     function GetDefaultValue: TTopazObject; inline;
     function IsSystem: Boolean; inline;
+    function SizeForPointer: SizeInt;
 
     procedure IncRef;
     procedure DecRef;
@@ -1116,6 +1132,8 @@ type
       const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition): TTopazObject; virtual;
   public
+    procedure ReportInvalidGenerics(const AInterpreter: TTopazInterpreter;
+      AThread: TThread); inline;
     procedure ChangeVariable(AInterpreter: TTopazInterpreter;
       const AVariable, ANew: TTopazObject; const ANewIncRef: Boolean);
   public
@@ -2126,6 +2144,34 @@ begin
   end;
 end;
 
+procedure TTopazNativeRangeValue.Ensure;
+begin
+  if not Assigned(FType) then exit;
+
+  case Kind of
+    rvtInteger:
+      if FIValue < FType.FPartRange.FILow then
+        FIValue := FType.FPartRange.FILow
+      else if FIValue > FType.FPartRange.FIHigh then
+        FIValue := FType.FPartRange.FIHigh;
+    rvtDouble:
+      if FDValue < FType.FPartRange.FDLow then
+        FDValue := FType.FPartRange.FDLow
+      else if FDValue > FType.FPartRange.FDHigh then
+        FDValue := FType.FPartRange.FDHigh;
+    rvtChar:
+      if FCValue < FType.FPartRange.FCLow then
+        FCValue := FType.FPartRange.FCLow
+      else if FCValue > FType.FPartRange.FCHigh then
+        FCValue := FType.FPartRange.FCHigh;
+    rvtString:
+      if FSValue < FType.FPartRange.FSLow then
+        FSValue := FType.FPartRange.FSLow
+      else if FSValue > FType.FPartRange.FSHigh then
+        FSValue := FType.FPartRange.FSHigh;
+  end;
+end;
+
 class operator TTopazNativeRangeValue.=(a, b: TTopazNativeRangeValue): Boolean;
 begin
   Result := a.Kind = b.Kind;
@@ -2657,6 +2703,7 @@ begin
   FData := nil;
   FSize := 0;
   FFreeable := true;
+  FCustom := false;
 end;
 
 constructor TTopazNativePointer.Create(const AData: Pointer;
@@ -2665,6 +2712,37 @@ begin
   FData := AData;
   FSize := ASize;
   FFreeable := true;
+  FCustom := false;
+end;
+
+constructor TTopazNativePointer.CreateCustom(const AData: Pointer;
+  const ASize: SizeInt);
+begin
+  FData := AData;
+  FSize := ASize;
+  FFreeable := false;
+  FCustom := true;
+end;
+
+constructor TTopazNativePointer.Create(const APtr: TTopazNativePointer);
+begin
+  FData := nil;
+  FSize := 0;
+  FFreeable := true;
+  FCustom := false;
+
+  if Assigned(APtr) then begin
+    if APtr.FCustom then begin
+      FData := APtr.FData;
+      FSize := APtr.FSize;
+      FFreeable := false;
+      FCustom := true;
+    end else if APtr.FSize > 0 then begin
+      NewPtr(APtr.FSize);
+      if FSize > 0 then
+        Move(APtr.FData, FData, FSize);
+    end;
+  end;
 end;
 
 destructor TTopazNativePointer.Destroy;
@@ -2680,7 +2758,7 @@ begin
 
   try
     FData := AllocMem(ASize);
-    FSize := ASize;
+    FSize := MemSize(FData);
   except
     on e: Exception do
       raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_PTR_ACTION, [ifthen(e.Message = '', '...', e.Message{%H-})]), TOPAZ_RUNTIME_INVALID_PTR_ACTION, nil);
@@ -2694,24 +2772,47 @@ begin
       if MemSize(FData) > 0 then
         FreeMem(FData);
     except
+      on e: Exception do
+        raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_PTR_ACTION, [ifthen(e.Message = '', '...', e.Message{%H-})]), TOPAZ_RUNTIME_INVALID_PTR_ACTION, nil);
     end;
   end;
 
   FData := nil;
   FSize := 0;
+  FCustom := false;
 end;
 
-function TTopazNativePointer.SizePtr: SizeInt;
+function TTopazNativePointer.SizePtr: PtrUInt;
 begin
   Result := FSize;
 end;
 
-procedure TTopazNativePointer.ResizePtr(const ANewSize: SizeInt);
+procedure TTopazNativePointer.ResizePtr(const ANewSize: PtrUInt);
 begin
   if ANewSize < 1 then FreePtr else
   try
     ReAllocMem(FData, ANewSize);
-    FSize := ANewSize;
+    FSize := MemSize(FData);
+  except
+    on e: Exception do
+      raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_PTR_ACTION, [ifthen(e.Message = '', '...', e.Message{%H-})]), TOPAZ_RUNTIME_INVALID_PTR_ACTION, nil);
+  end;
+end;
+
+function TTopazNativePointer.AddressPtr: PtrUInt;
+begin
+  Result := PtrUInt(FData);
+end;
+
+procedure TTopazNativePointer.ChangeAddressPtr(const AAddr: PtrUInt);
+begin
+  FreePtr;
+
+  try
+    FSize := MemSize(Pointer(AAddr));
+    FData := Pointer(AAddr);
+    FCustom := true;
+    FFreeable := false;
   except
     on e: Exception do
       raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_PTR_ACTION, [ifthen(e.Message = '', '...', e.Message{%H-})]), TOPAZ_RUNTIME_INVALID_PTR_ACTION, nil);
@@ -2720,11 +2821,22 @@ end;
 
 function TTopazNativePointer.Clone: TTopazNativePointer;
 begin
-  if self = TTopazObject.NilPointer then
-    Result := self
-  else begin
+  Result := TTopazNativePointer.Create(self);
+end;
 
-  end;
+function TTopazNativePointer.IsDefaultNil: Boolean;
+begin
+  Result := self = TTopazObject.NilPointer;
+end;
+
+function TTopazNativePointer.Compare(const APtr: TTopazNativePointer
+  ): TValueSign;
+begin
+  if self.FData = APtr.FData then
+    Result := 0
+  else if self.FData < APtr.FData then
+    Result := -1
+  else Result := 1;
 end;
 
 { TTopazNativeRecordFieldType }
@@ -3005,7 +3117,9 @@ begin
     end;
     okPointer:
       if Assigned(FPointer) then
-        Result.FPointer := FPointer.Clone;
+        Result.FPointer := FPointer.Clone()
+      else
+        Result.FPointer := TTopazNativePointer.Create();
     //...
   end;
 end;
@@ -4111,6 +4225,30 @@ begin
   FIsLiteral := false;
 end;
 
+constructor TTopazObject.Create(const ARecord: TTopazNativeRecord);
+begin
+  inherited Create;
+  FValidMark := TOPAZOBJECT_VALID_MARK;
+
+  FRefCount := 1;
+  FSetCount := 0;
+
+  if ARecord.Custom then begin
+    FTypeDef := ARecord.Typ.Clone;
+    FCustomDef := true;
+  end else begin
+    FTypeDef := ARecord.Typ;
+    FCustomDef := false;
+  end;
+
+  FData := Default(TTopazObjectData);
+  FData.Kind := okRecord;
+  FData.FRecord := ARecord;
+  FIsVar := false;
+  FVarPtr := nil;
+  FIsLiteral := false;
+end;
+
 constructor TTopazObject.Create(const AType: TTopazTypeDefinition;
   const AIsCustom: Boolean);
 begin
@@ -4161,6 +4299,7 @@ begin
     if FData.Kind = okPChar then StrDispose(FData.FPChar)
     else if FData.Kind = okPWideChar then StrDispose(FData.FPWideChar);
     if (FData.Kind = okPointer) and Assigned(FData.FPointer) and (FData.FPointer <> FNilPtr) then FData.FPointer.Free;
+    if (FData.Kind = okRecord) and Assigned(FData.FRecord) then FData.FRecord.Free;
   end;
 
   inherited Destroy;
@@ -4356,9 +4495,7 @@ begin
   rec.IsNative := IsNative;
   rec.TypeKind := Ord(FTypeDef.Kind);
   rec.ObjectKind := Ord(DataType);
-  rec.TypeSize := FTypeDef.InstanceSize;
-  rec.ObjectSize := Self.InstanceSize;
-  rec.InstanceSize := GetInstanceSize;
+  rec.Size := GetInstanceSize;
   rec.Name := FTypeDef.Name;
   rec.Attributes := FTypeDef.Attributes;
   rec.Attributes.AddRefs;
@@ -4394,16 +4531,8 @@ end;
 function TTopazObject.GetInstanceSize: SizeInt;
 begin
   case FData.Kind of
-    okInstance:
-      if Assigned(FData.FInstance) then
-        Result := FData.FInstance.InstanceSize
-      else
-        Result := 0;
-    okCallable:
-      if Assigned(FData.FCallable) then
-        Result := FData.FCallable.InstanceSize
-      else
-        Result := 0;
+    okInstance, okCallable, okMetaClass, okType:
+      Result := SizeOf(Pointer);
     okPointer:
       Result := SizeOf(FData.FPointer);
     okByte:
@@ -4452,13 +4581,11 @@ begin
       Result := SizeOf(FData.FRange);
     okArray:
       Result := SizeOf(FData.FArray);
-    okMetaClass:
-      Result := FData.FMetaClass.InstanceSize;
-    okType:
-      Result := FData.FType.InstanceSize;
+    okRecord:
+      Result := FData.FRecord.FDataSize;
     okNone:
       if Assigned(FData.FHolder) then
-        Result := FData.FHolder.InstanceSize
+        Result := SizeOf(Pointer)
       else Result := 0;
     else Result := 0;
   end;
@@ -5667,6 +5794,8 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1 <> arr2);
+  end else if IsPointer and AObject.IsPointer then begin
+    Result := TTopazObject.Create(FData.FPointer.Compare(AObject.FData.FPointer) <> 0);
   end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
@@ -5741,6 +5870,8 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1 = arr2);
+  end else if IsPointer and AObject.IsPointer then begin
+    Result := TTopazObject.Create(FData.FPointer.Compare(AObject.FData.FPointer) = 0);
   end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
@@ -5815,6 +5946,8 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1.Size < arr2.Size);
+  end else if IsPointer and AObject.IsPointer then begin
+    Result := TTopazObject.Create(FData.FPointer.Compare(AObject.FData.FPointer) = -1);
   end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
@@ -5889,6 +6022,8 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1.Size <= arr2.Size);
+  end else if IsPointer and AObject.IsPointer then begin
+    Result := TTopazObject.Create((FData.FPointer.Compare(AObject.FData.FPointer) + 1) in [0, 1]);
   end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
@@ -5963,6 +6098,8 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1.Size > arr2.Size);
+  end else if IsPointer and AObject.IsPointer then begin
+    Result := TTopazObject.Create(FData.FPointer.Compare(AObject.FData.FPointer) = 1);
   end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
@@ -6037,6 +6174,8 @@ begin
     arr2 := AObject.Data.FArray;
 
     Result := TTopazObject.Create(arr1.Size >= arr2.Size);
+  end else if IsPointer and AObject.IsPointer then begin
+    Result := TTopazObject.Create(FData.FPointer.Compare(AObject.FData.FPointer) in [0, 1]);
   end else raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
   Result.Interpreter := FInterpreter;
@@ -6892,8 +7031,12 @@ begin
   td := ATypeDef.WithoutAlias;
 
   case td.Kind of
-    dkClass, dkPointer, dkAuto: begin
+    dkClass, dkAuto: begin
       Result := IObj(TTopazObject.Create);
+      Result.SetTypeDefinition(td, td.FTemporary);
+    end;
+    dkPointer: begin
+      Result := IObj(TTopazObject.Create(TTopazNativePointer.Create));
       Result.SetTypeDefinition(td, td.FTemporary);
     end;
     dkArray: begin
@@ -7515,6 +7658,73 @@ end;
 function TTopazTypeDefinition.IsSystem: Boolean;
 begin
   Result := Pos(FName, 'SYSTEM') > 0;
+end;
+
+function TTopazTypeDefinition.SizeForPointer: SizeInt;
+var
+  typ: TTopazTypeDefinition;
+begin
+  Result := -1;
+
+  typ := WithoutAlias;
+  case typ.FKind of
+    dkPointer:
+      Result := SizeOf(Pointer);
+    dkEnum:
+      Result := SizeOf(Int64);
+    dkRecord:
+      Result := typ.FPartRecord.RealSize;
+    dkRange:
+      case typ.FPartRange.Kind of
+        rvtInteger: Result := SizeOf(Int64);
+        rvtDouble: Result := SizeOf(Double);
+        rvtChar: Result := SizeOf(WideChar);
+        rvtString: Result := SizeOf(WideString);
+      end;
+    dkBasic:
+      case typ.FPartBasic of
+        okByte:
+          Result := SizeOf(Byte);
+        okShortInt:
+          Result := SizeOf(ShortInt);
+        okSmallInt:
+          Result := SizeOf(SmallInt);
+        okWord:
+          Result := SizeOf(Word);
+        okLongInt:
+          Result := SizeOf(LongInt);
+        okLongWord:
+          Result := SizeOf(LongWord);
+        okInt64:
+          Result := SizeOf(Int64);
+        okQWord:
+          Result := SizeOf(QWord);
+        okSingle:
+          Result := SizeOf(Single);
+        okDouble:
+          Result := SizeOf(Double);
+        okCurrency:
+          Result := SizeOf(Currency);
+        okBoolean:
+          Result := SizeOf(Boolean);
+        okChar:
+          Result := SizeOf(Char);
+        okWideChar:
+          Result := SizeOf(WideChar);
+        okAnsiString:
+          Result := SizeOf(AnsiString);
+        okWideString:
+          Result := SizeOf(WideString);
+        okRawByteString:
+          Result := SizeOf(RawByteString);
+        okUnicodeString:
+          Result := SizeOf(UnicodeString);
+        okPChar:
+          Result := SizeOf(PChar);
+        okPWideChar:
+          Result := SizeOf(PWideChar);
+      end;
+  end;
 end;
 
 procedure TTopazTypeDefinition.IncRef;
@@ -9007,6 +9217,12 @@ function TTopazNativeFunction.NativeCall(var AInterpreter: TTopazInterpreter;
   const AGenerics: array of TTopazTypeDefinition): TTopazObject;
 begin
   Result := AInterpreter.CreateObject(TTopazObject.Create);
+end;
+
+procedure TTopazNativeFunction.ReportInvalidGenerics(
+  const AInterpreter: TTopazInterpreter; AThread: TThread);
+begin
+  raise ETopazRuntimeError.Create(AInterpreter.AsyncData(AThread).StartPos, AInterpreter.AsyncData(AThread).EndPos, TOPAZ_RS_RUNTIME_INVALID_GENERIC_SPEC, TOPAZ_RUNTIME_INVALID_GENERIC_SPEC, AInterpreter);
 end;
 
 procedure TTopazNativeFunction.ChangeVariable(AInterpreter: TTopazInterpreter;
@@ -13135,6 +13351,7 @@ var
   objcls: TTopazClass = nil;
   typ: TTopazTypeDefinition = nil;
   initcall: Boolean = False;
+  ext: TTopazTypeExtensionArray;
 begin
   Result := nil;
   SetLength(gens, 0);
@@ -13214,7 +13431,13 @@ begin
       end;
 
       if Assigned(specshold.BaseObj) then begin
+        if specshold.BaseObj.IsInstance and Assigned(specshold.BaseObj.Data.FInstance) then
+          func := specshold.BaseObj.Data.FInstance.FClassType.FindFunction(specshold.Data, TypeDefsArray(args), gens, refs, self, AThread);
 
+        if not Assigned(func) then begin
+          ext := AsyncContext(AThread).FindExtensions(specshold.BaseObj.TypeDefinition.Name, specshold.Data, specshold.BaseObj.TypeDefinition.Kind, -1);
+
+        end;
       end else begin
         funcs := AsyncContext(AThread).FindFunction(specshold.Data, c.Depth);
         func := funcs.FindBest(TypeDefsArray(args), gens, refs, self, AThread);
@@ -13784,6 +14007,7 @@ begin
       hdUnimplemented: m := TOPAZ_RS_HINT_UNIMPLEMENTED;
       hdPlatform: m := TOPAZ_RS_HINT_PLATFORM;
       hdMessage: m := TOPAZ_RS_HINT_MESSAGE;
+      hdWarning: m := TOPAZ_RS_HINT_WARNING;
     end;
 
     try
@@ -14150,6 +14374,8 @@ initialization
   Randomize;
 
   SetCtrlHandler;
+
+  ReturnNilIfGrowHeapFails := true;
 
   TTopazTypeDefinitions.FDefs := TTopazTypeDefinitions.Create;
   TTopazTypeDefinitions.FDefs.ResetDefaults;

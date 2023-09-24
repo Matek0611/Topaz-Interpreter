@@ -97,6 +97,8 @@ var
 
   TOPAZ_RS_SIGNAL_CTRL,
 
+  TOPAZ_RS_WARNING_PTR_BIGSIZE,
+
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR,
   TOPAZ_RS_SOURCE_EXPECTED,
   TOPAZ_RS_SOURCE_INVALID_NUMBER,
@@ -168,7 +170,8 @@ var
   TOPAZ_RS_HINT_EXPERIMENTAL,
   TOPAZ_RS_HINT_UNIMPLEMENTED,
   TOPAZ_RS_HINT_PLATFORM,
-  TOPAZ_RS_HINT_MESSAGE
+  TOPAZ_RS_HINT_MESSAGE,
+  TOPAZ_RS_HINT_WARNING
   : UnicodeString;
 
   function GetSystemLanguage: UnicodeString;
@@ -188,6 +191,8 @@ begin
     '  %s';
   TOPAZ_RS_ERROR_MSG_POS :=
     'In file "%s" at line %d, column %d:' + LineEnding + '  %s' + LineEnding;
+
+  TOPAZ_RS_WARNING_PTR_BIGSIZE := 'Attempting to allocate a large number of bytes.';
 
   TOPAZ_RS_SIGNAL_CTRL := 'Keyboard interrupt.';
 
@@ -263,6 +268,7 @@ begin
   TOPAZ_RS_HINT_UNIMPLEMENTED := 'Element "%s" is not implemented';
   TOPAZ_RS_HINT_PLATFORM := 'Element "%s" is not portable';
   TOPAZ_RS_HINT_MESSAGE := 'Element "%s" is described';
+  TOPAZ_RS_HINT_WARNING := 'A warning occurred regarding "%s"';
 
   TopazTokenKindStrings[stkNone] := 'null';
   TopazTokenKindStrings[stkBegin] := '';
@@ -397,6 +403,8 @@ begin
   TOPAZ_RS_ERROR_MSG_POS :=
     'W pliku „%s”, w wierszu %d. i kolumnie %d.:' + LineEnding + '  %s' + LineEnding;
 
+  TOPAZ_RS_WARNING_PTR_BIGSIZE := 'Próba alokacji dużej liczby bajtów.';
+
   TOPAZ_RS_SIGNAL_CTRL := 'Przerwanie klawiaturowe.';
 
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR := 'Niedozwolony znak „%s”.';
@@ -471,6 +479,7 @@ begin
   TOPAZ_RS_HINT_UNIMPLEMENTED := 'Element „%s” nie jest zaimplementowany';
   TOPAZ_RS_HINT_PLATFORM := 'Element „%s” jest zależny od danej platformy';
   TOPAZ_RS_HINT_MESSAGE := 'Element „%s” jest opisany';
+  TOPAZ_RS_HINT_WARNING := 'Wystąpiło ostrzeżenie dotyczące „%s”';
 
   TopazTokenKindStrings[stkNone] := 'null';
   TopazTokenKindStrings[stkBegin] := '';

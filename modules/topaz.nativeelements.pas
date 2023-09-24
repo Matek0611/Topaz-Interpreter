@@ -340,7 +340,7 @@ type
   public
     IsNative: Boolean;
     TypeKind, ObjectKind: Byte;
-    TypeSize, ObjectSize, InstanceSize: Int64;
+    Size: SizeInt;
     Name: TTopazSourceString;
     Attributes: TTopazNativeArray;
     TypePtr: Pointer;
@@ -694,13 +694,53 @@ type
       const AVarRefs: array of TTopazVariable;
       const AGenerics: array of TTopazTypeDefinition;
       const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncFree(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncByteSize(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncResize(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncFill(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncFreeable(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncAddress(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncChangeAddress(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
+    function FuncValue(var AInterpreter: TTopazInterpreter; AThread: TThread;
+      const AParams: array of TTopazObject; const ARefs: array of Boolean;
+      const AVarRefs: array of TTopazVariable;
+      const AGenerics: array of TTopazTypeDefinition;
+      const AFunction: TTopazNativeFunction): TTopazObject;
   public
     constructor Create(const AName, ATypeName: TTopazSourceString); override;
   end;
 
 implementation
 
-uses Math, DateUtils;
+uses Math, DateUtils, Topaz.Parser.Common;
 
 { TTopazNativeFunctions.TFuncWrite }
 
@@ -1623,9 +1663,7 @@ begin
   AInstance.Fields['ISNATIVE'] := TTopazVariable.Create('ISNATIVE', i.CreateObject(TTopazObject.Create(Boolean(FData.IsNative))), true);
   AInstance.Fields['TYPEKIND'] := TTopazVariable.Create('TYPEKIND', i.CreateObject(TTopazObject.Create(Byte(FData.TypeKind))), true);
   AInstance.Fields['OBJECTKIND'] := TTopazVariable.Create('OBJECTKIND', i.CreateObject(TTopazObject.Create(Byte(FData.ObjectKind))), true);
-  AInstance.Fields['TYPESIZE'] := TTopazVariable.Create('TYPESIZE', i.CreateObject(TTopazObject.Create(Int64(FData.TypeSize))), true);
-  AInstance.Fields['OBJECTSIZE'] := TTopazVariable.Create('OBJECTSIZE', i.CreateObject(TTopazObject.Create(Int64(FData.ObjectSize))), true);
-  AInstance.Fields['INSTANCESIZE'] := TTopazVariable.Create('INSTANCESIZE', i.CreateObject(TTopazObject.Create(Int64(FData.InstanceSize))), true);
+  AInstance.Fields['SIZE'] := TTopazVariable.Create('SIZE', i.CreateObject(TTopazObject.Create(Int64(FData.Size))), true);
   AInstance.Fields['ATTRIBUTES'] := TTopazVariable.Create('ATTRIBUTES', i.CreateObject(TTopazObject.Create(FData.Attributes), TTopazTypeDefinitions.Defaults['TATTRIBUTEARRAY']), true);
   AInstance.Fields['NAME'] := TTopazVariable.Create('NAME', i.CreateObject(TTopazObject.Create(UnicodeString(FData.Name))), true);
 end;
@@ -1787,7 +1825,7 @@ constructor TTopazTypeExtensionBase.Create(const AName,
 begin
   inherited Create(AName, ATypeName);
 
-  AddFunction(TTopazSimpleNativeFunction.Create('SIZE', @FuncSize, [fdStatic])).SetReturnType(TTopazTypeDefinitions.Defaults['INTEGER']);
+  AddFunction(TTopazSimpleNativeFunction.Create('SIZE', @FuncSize, [fdStatic])).SetReturnType(TTopazTypeDefinitions.Defaults['QWORD']);
 end;
 
 { TTopazIntegerNumberExtension }
@@ -2762,8 +2800,269 @@ function TTopazPointerExtension.FuncNew(var AInterpreter: TTopazInterpreter;
   const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
   const AGenerics: array of TTopazTypeDefinition;
   const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  s: PtrUInt;
 begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+  if AFunction{%H-}.Owner.Data.FPointer.IsDefaultNil then exit;
 
+  s := AParams[0].AsUnsignedInteger;
+
+  if s >= 1000000 then
+    AInterpreter.AddHintToQueue(hdWarning, TTopazSourceString(s.ToString()), TOPAZ_RS_WARNING_PTR_BIGSIZE, AThread);
+
+  AFunction{%H-}.Owner.Data.FPointer.NewPtr(s);
+end;
+
+function TTopazPointerExtension.FuncFree(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+  if AFunction{%H-}.Owner.Data.FPointer.IsDefaultNil then exit;
+
+  AFunction{%H-}.Owner.Data.FPointer.FreePtr;
+end;
+
+function TTopazPointerExtension.FuncByteSize(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction{%H-}.Owner.Data.FPointer.SizePtr));
+end;
+
+function TTopazPointerExtension.FuncResize(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  s: PtrUInt;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+  if AFunction{%H-}.Owner.Data.FPointer.IsDefaultNil then exit;
+
+  s := AParams[0].AsUnsignedInteger;
+
+  if s >= 1000000 then
+    AInterpreter.AddHintToQueue(hdWarning, TTopazSourceString(s.ToString()), TOPAZ_RS_WARNING_PTR_BIGSIZE, AThread);
+
+  AFunction{%H-}.Owner.Data.FPointer.ResizePtr(s);
+end;
+
+function TTopazPointerExtension.FuncFill(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  v: Byte;
+  offset, size: PtrUInt;
+  p: Pointer;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+  if AFunction{%H-}.Owner.Data.FPointer.IsDefaultNil then exit;
+
+  v := AParams[0].AsUnsignedInteger;
+
+  if Length(AParams) > 1 then
+    offset := AParams[1].AsUnsignedInteger
+  else
+    offset := 0;
+
+  if Length(AParams) > 2 then begin
+    size := AParams[2].AsUnsignedInteger;
+
+    if (size < 1) or (size > AFunction{%H-}.Owner.Data.FPointer.SizePtr) then exit;
+  end else size := AFunction{%H-}.Owner.Data.FPointer.SizePtr;
+
+  if offset + size > AFunction{%H-}.Owner.Data.FPointer.SizePtr then exit;
+
+  p := AFunction{%H-}.Owner.Data.FPointer.Data + offset;
+  FillByte(p, size, v);
+end;
+
+function TTopazPointerExtension.FuncFreeable(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+  if AFunction{%H-}.Owner.Data.FPointer.IsDefaultNil then exit;
+
+  AFunction{%H-}.Owner.Data.FPointer.Freeable := AParams[0].AsBoolean;
+end;
+
+function TTopazPointerExtension.FuncAddress(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create(AFunction{%H-}.Owner.Data.FPointer.AddressPtr));
+end;
+
+function TTopazPointerExtension.FuncChangeAddress(
+  var AInterpreter: TTopazInterpreter; AThread: TThread;
+  const AParams: array of TTopazObject; const ARefs: array of Boolean;
+  const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  adr: PtrUInt;
+begin
+  Result := AInterpreter.CreateObject(TTopazObject.Create);
+  if AFunction{%H-}.Owner.Data.FPointer.IsDefaultNil then exit;
+
+  adr := AParams[0].AsUnsignedInteger;
+  AFunction{%H-}.Owner.Data.FPointer.ChangeAddressPtr(adr);
+end;
+
+function TTopazPointerExtension.FuncValue(var AInterpreter: TTopazInterpreter;
+  AThread: TThread; const AParams: array of TTopazObject;
+  const ARefs: array of Boolean; const AVarRefs: array of TTopazVariable;
+  const AGenerics: array of TTopazTypeDefinition;
+  const AFunction: TTopazNativeFunction): TTopazObject;
+var
+  offset: PtrUInt = 0;
+  size: SizeInt;
+  typ: TTopazTypeDefinition;
+  ptr: Pointer;
+
+  procedure AnalyzePointer;
+  var
+    v: Pointer;
+    s: PtrUInt;
+  begin
+    v := Pointer(ptr^);
+    s := MemSize(v);
+    Result := AInterpreter.CreateObject(TTopazObject.Create(TTopazNativePointer.CreateCustom(v, s)));
+  end;
+
+  procedure AnalyzeEnum;
+  var
+    v: Int64;
+  begin
+    v := Int64(ptr^);
+    Result := AInterpreter.CreateObject(TTopazObject.Create(v, true, typ));
+  end;
+
+  procedure AnalyzeRecord;
+  var
+    v: Pointer;
+  begin
+    Result := AInterpreter.CreateObject(TTopazObject.Create(TTopazNativeRecord.Create(typ, false)));
+    Result.DataPtr^.FRecord.ResetFields;
+    v := Result.DataPtr^.FRecord.Data;
+    Move(ptr, v, Min(size, Int64(Result.DataPtr^.FRecord.DataSize)));
+  end;
+
+  procedure AnalyzeRange;
+  var
+    v: TTopazNativeRangeValue;
+  begin
+    v.FType := typ;
+    case typ.PartRange.Kind of
+      rvtInteger:
+        v.FIValue := Int64(ptr^);
+      rvtDouble:
+        v.FDValue := Double(ptr^);
+      rvtChar:
+        v.FCValue := WideChar(ptr^);
+      rvtString:
+        v.FSValue := WideString(ptr^);
+    end;
+    v.Ensure;
+
+    Result := AInterpreter.CreateObject(TTopazObject.Create(v));
+  end;
+
+begin
+  Result := nil;
+
+  if (Length(AGenerics) <> 1) then begin
+    Result := AInterpreter.CreateObject(TTopazObject.Create);
+    AFunction.ReportInvalidGenerics(AInterpreter, AThread);
+  end;
+
+  size := AGenerics[0].SizeForPointer;
+
+  if size < 0 then begin
+    Result := AInterpreter.CreateObject(TTopazObject.Create);
+    AFunction.ReportInvalidGenerics(AInterpreter, AThread);
+  end;
+
+  if Length(AParams) = 1 then
+    offset := AParams[0].AsUnsignedInteger;
+
+  if offset + size > AFunction{%H-}.Owner.Data.FPointer.SizePtr then begin
+    Result := AInterpreter.CreateObject(TTopazObject.Create);
+    AFunction.ReportInvalidGenerics(AInterpreter, AThread);
+  end;
+
+  ptr := AFunction{%H-}.Owner.Data.FPointer.Data + offset;
+
+  typ := AGenerics[0].WithoutAlias;
+  case typ.Kind of
+    dkPointer:
+      AnalyzePointer;
+    dkEnum:
+      AnalyzeEnum;
+    dkRecord:
+      AnalyzeRecord;
+    dkRange:
+      AnalyzeRange;
+    dkBasic:
+      case typ.PartBasic of
+        okByte:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(Byte(ptr^)));
+        okShortInt:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(ShortInt(ptr^)));
+        okSmallInt:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(SmallInt(ptr^)));
+        okWord:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(Word(ptr^)));
+        okLongInt:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(LongInt(ptr^)));
+        okLongWord:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(LongWord(ptr^)));
+        okInt64:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(Int64(ptr^)));
+        okQWord:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(QWord(ptr^)));
+        okSingle:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(Single(ptr^)));
+        okDouble:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(Double(ptr^)));
+        okCurrency:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(Currency(ptr^)));
+        okBoolean:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(Boolean(ptr^)));
+        okChar:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(Char(ptr^)));
+        okWideChar:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(WideChar(ptr^)));
+        okAnsiString:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(AnsiString(ptr^)));
+        okWideString:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(WideString(ptr^)));
+        okRawByteString:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(RawByteString(ptr^)));
+        okUnicodeString:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(UnicodeString(ptr^)));
+        okPChar:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(PChar(ptr^)));
+        okPWideChar:
+          Result := AInterpreter.CreateObject(TTopazObject.Create(PWideChar(ptr^)));
+      end;
+  end;
 end;
 
 constructor TTopazPointerExtension.Create(const AName,
@@ -2771,6 +3070,15 @@ constructor TTopazPointerExtension.Create(const AName,
 begin
   inherited Create(AName, ATypeName);
 
+  AddFunction(TTopazSimpleNativeFunction.Create('NEW', @FuncNew, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['QWORD']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FREE', @FuncFree, [fdProcedure]));
+  AddFunction(TTopazSimpleNativeFunction.Create('BYTESIZE', @FuncByteSize, [])).SetReturnType(TTopazTypeDefinitions.Defaults['QWORD']);
+  AddFunction(TTopazSimpleNativeFunction.Create('RESIZE', @FuncResize, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['QWORD']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FILL', @FuncFill, [fdProcedure])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['BYTE'], TTopazTypeDefinitions.Defaults['QWORD'], TTopazTypeDefinitions.Defaults['QWORD']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FREEABLE', @FuncFreeable, [fdProcedure])).SetFunctionBase(1, 1, TTopazTypeDefinitions.Defaults['BOOLEAN'], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('ADDRESS', @FuncAddress, [])).SetReturnType(TTopazTypeDefinitions.Defaults['QWORD']);
+  AddFunction(TTopazSimpleNativeFunction.Create('CHANGEADDRESS', @FuncChangeAddress, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['QWORD']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('VALUE', @FuncValue, [fdGeneric])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['QWORD']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
 
 end;
 

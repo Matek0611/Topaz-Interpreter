@@ -24,14 +24,14 @@ type
   TTopazSourceStrings = specialize TTopazList<TTopazSourceString>;
   TTopazSourceStringArrayWrapper = specialize TTopazArrayWrapper<TTopazSourceString>;
 
-  TTopazHintDirectiveKind = (hdDeprecated, hdExperimental, hdPlatform, hdUnimplemented, hdMessage);
+  TTopazHintDirectiveKind = (hdDeprecated, hdExperimental, hdPlatform, hdUnimplemented, hdMessage, hdWarning);
   TTopazHintDirectiveKinds = set of TTopazHintDirectiveKind;
   TTopazHintDirectives = array[TTopazHintDirectiveKind] of TTopazSourceString;
 
 const
-  DefTopazHintDirectives: TTopazHintDirectives = ('', '', '', '', '');
+  DefTopazHintDirectives: TTopazHintDirectives = ('', '', '', '', '', '');
   TopazHintDirectiveToString: array[TTopazHintDirectiveKind] of TTopazSourceString = (
-    'deprecated', 'experimental', 'platform', 'unimplemented', 'message'
+    'deprecated', 'experimental', 'platform', 'unimplemented', 'message', 'warning'
   );
 
 type
