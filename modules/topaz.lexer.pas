@@ -8,6 +8,7 @@
 
 unit Topaz.Lexer;
 
+{$codepage utf8}
 {$mode objfpc}{$H+}
 
 interface
@@ -53,12 +54,14 @@ type
 
     procedure SkipSingleComment;
     procedure SkipMultiComment;
+    procedure SkipWhitespaces;
 
     procedure ConsumeString;
     procedure ConsumeEnhancedString;
     procedure ConsumeIdentifier(const AKeywords: Boolean = true;
       const ExtraPrefix: TTopazSourceString = '');
     procedure ConsumeNumberOrChar(const AIsChar: Boolean = false);
+    procedure ConsumePreprocessor;
 
     function Tokenize(ALimit: Int64 = 0): TTopazSourceTokenArray;
     function NextTokens: TTopazSourceTokenArray;
@@ -72,7 +75,59 @@ type
 
   function TokensToString(const ATokens: TTopazSourceTokenArray): TTopazSourceString;
 
+type
+  TTopazSourceLexerLanguage = (sllEnglish := 0, sllPolish);
+
+const
+  TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
+    stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
+    stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
+    stkDo, stkTo, stkDownto, stkBreak, stkContinue, stkCase, stkArray, stkNil, stkTrue,
+    stkFalse, stkVar, stkVarArgs, stkConst, stkClass, stkInterface, stkSpecialize,
+    stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkProcedure, stkOperator,
+    stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
+    stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
+    stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
+    stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
+    stkAbstract, stkSealed, stkElse, stkAsm
+  );
+
+  TOPAZSOURCELEXER_KEYWORDS_ENGLISH: array of TTopazSourceString = (
+    'BEGIN', 'END', 'DIV', 'MOD', 'TYPE', 'SHL', 'SHR', 'NOT', 'IN', 'IS', 'AS',
+    'AND', 'OR', 'OF', 'XOR', 'IF', 'THEN', 'FOR', 'WHILE', 'REPEAT', 'UNTIL',
+    'DO', 'TO', 'DOWNTO', 'BREAK', 'CONTINUE', 'CASE', 'ARRAY', 'NIL', 'TRUE',
+    'FALSE', 'VAR', 'VARARGS', 'CONST', 'CLASS', 'INTERFACE', 'SPECIALIZE',
+    'SELF', 'INHERITED', 'RESULT', 'EXIT', 'FUNCTION', 'PROCEDURE', 'OPERATOR',
+    'CONSTRUCTOR', 'DESTRUCTOR', 'ENUMARATOR', 'PROPERTY', 'READ', 'WRITE',
+    'PRIVATE', 'PROTECTED', 'PUBLIC', 'USE', 'PLATFORM', 'UNIMPLEMENTED',
+    'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE', 'EXTERNAL', 'RAISE', 'TRY',
+    'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE', 'AWAIT',
+    'ABSTRACT', 'SEALED', 'ELSE', 'ASM'
+  );
+  TOPAZSOURCELEXER_KEYWORDS_POLISH: array of TTopazSourceString = (
+    'OTO', 'KONIEC', 'PRZEZ', 'MOD', 'TYP', 'PRZL', 'PRZP', 'NIE', 'W', 'JEST', 'JAKO',
+    'ORAZ', 'LUB', 'ZE', 'ALBO', 'JEŚLI', 'TO', 'DLA', 'DOPÓKI', 'POWTARZAJ', 'AŻ',
+    'WYKONUJ', 'DO', 'AŻDO', 'PRZERWIJ', 'KONTYNUUJ', 'PRZYPADEK', 'TABLICA', 'NIC', 'PRAWDA',
+    'FAŁSZ', 'ZMIENNA', 'WARIADYCZNA', 'STAŁA', 'KLASA', 'INTERFEJS', 'SPECIALIZUJ',
+    'JA', 'DZIEDZICZNE', 'WYNIK', 'WYJDŹ', 'FUNKCJA', 'PROCEDURA', 'OPERATOR',
+    'KONSTRUKTOR', 'DESTRUKTOR', 'ENUMARATOR', 'WŁAŚCIWOŚĆ', 'ODCZYT', 'ZAPIS',
+    'PRYWATNE', 'CHRONIONE', 'PUBLICZNE', 'UŻYJ', 'PLATFORMA', 'NIEZAIMPLEMENTOWANE',
+    'PRZESTARZAŁE', 'EKSPERYMENTALNE', 'WIADOMOŚĆ', 'ZEWNĘTRZNA', 'ZGŁOŚ', 'SPRÓBUJ',
+    'WYJĄTEK', 'OSTATECZNIE', 'GDY', 'Z', 'STATYCZNA', 'ASYNCHRONICZNA', 'WBUDOWANE', 'OCZEKUJ',
+    'ABSTRAKCYJNA', 'ZAPIECZĘTOWANA', 'INACZEJ', 'ASM'
+  );
+
+  TOPAZSOURCELEXER_PREP_ENGLISH: array of TTopazSourceString = (
+    'DEFINE', 'UNDEFINE', 'LANGUAGE', 'IF', 'ELSE', 'END', 'DEFINED', 'AND', 'OR'
+  );
+  TOPAZSOURCELEXER_PREP_POLISH: array of TTopazSourceString = (
+    'ZDEFINUJ', 'ODDEFINIUJ', 'JĘZYK', 'JEŚLI', 'INACZEJ', 'KONIEC', 'ZDEFINIOWANY', 'ORAZ', 'LUB'
+  );
+
 implementation
+
+var
+  FKeywordsList, FPrepList: array of TTopazSourceString;
 
 function TokensToString(const ATokens: TTopazSourceTokenArray
   ): TTopazSourceString;
@@ -231,6 +286,11 @@ begin
   Next;
 end;
 
+procedure TTopazSourceLexer.SkipWhitespaces;
+begin
+  while (FCurrent > #0) and TCharacter.IsWhiteSpace(FCurrent) do Next;
+end;
+
 procedure TTopazSourceLexer.ConsumeString;
 var
   sp: TTopazSourcePosition;
@@ -379,16 +439,18 @@ procedure TTopazSourceLexer.ConsumeIdentifier(const AKeywords: Boolean;
   const ExtraPrefix: TTopazSourceString);
 var
   sp: TTopazSourcePosition;
-  str: TTopazSourceString = '';
+  str, strn: TTopazSourceString;
+  i: SizeInt;
+  added: Boolean = false;
 
   procedure AddToken(const AKind: TTopazSourceTokenKind); inline;
   begin
     FTokens.Add(TTopazSourceToken.Create(AKind, str, sp, FPosition));
+    added := true;
   end;
 
 begin
   sp := FPosition;
-
   str := ExtraPrefix;
 
   while (FCurrent <> #0) and (TCharacter.IsLetterOrDigit(FCurrent) or (FCurrent in ['_'])) do begin
@@ -396,84 +458,17 @@ begin
     Next;
   end;
 
-  if AKeywords then
-  case UTF8UpperCase(str) of
-    'BEGIN': AddToken(stkBegin);
-    'END': AddToken(stkEnd);
-    'DIV': AddToken(stkDivI);
-    'MOD': AddToken(stkMod);
-    'TYPE': AddToken(stkType);
-    'SHL': AddToken(stkShl);
-    'SHR': AddToken(stkShr);
-    'NOT': AddToken(stkNot);
-    'IN': AddToken(stkIn);
-    'IS': AddToken(stkIs);
-    'AS': AddToken(stkAs);
-    'AND': AddToken(stkAnd);
-    'OR': AddToken(stkOR);
-    'OF': AddToken(stkOf);
-    'XOR': AddToken(stkXor);
-    'IF': AddToken(stkIf);
-    'THEN': AddToken(stkThen);
-    'FOR': AddToken(stkFor);
-    'WHILE': AddToken(stkWhile);
-    'REPEAT': AddToken(stkRepeat);
-    'UNTIL': AddToken(stkUntil);
-    'DO': AddToken(stkDo);
-    'TO': AddToken(stkTo);
-    'DOWNTO': AddToken(stkDownto);
-    'BREAK': AddToken(stkBreak);
-    'CONTINUE': AddToken(stkContinue);
-    'CASE': AddToken(stkCase);
-    'ARRAY': AddToken(stkArray);
-    'NIL': AddToken(stkNil);
-    'TRUE': AddToken(stkTrue);
-    'FALSE': AddToken(stkFalse);
-    'VAR': AddToken(stkVar);
-    'VARARGS': AddToken(stkVarArgs);
-    'CONST': AddToken(stkConst);
-    'CLASS': AddToken(stkClass);
-    'INTERFACE': AddToken(stkInterface);
-    'SPECIALIZE': AddToken(stkSpecialize);
-    'SELF': AddToken(stkSelf);
-    'INHERITED': AddToken(stkInherited);
-    'RESULT': AddToken(stkResult);
-    'EXIT': AddToken(stkExit);
-    'GENERIC': AddToken(stkGeneric);
-    'FUNCTION': AddToken(stkFunction);
-    'PROCEDURE': AddToken(stkProcedure);
-    'OPERATOR': AddToken(stkOperator);
-    'CONSTRUCTOR': AddToken(stkConstructor);
-    'DESTRUCTOR': AddToken(stkDestructor);
-    'ENUMERATOR': AddToken(stkEnumerator);
-    'PROPERTY': AddToken(stkProperty);
-    'READ': AddToken(stkRead);
-    'WRITE': AddToken(stkWrite);
-    'PRIVATE': AddToken(stkPrivate);
-    'PROTECTED': AddToken(stkProtected);
-    'PUBLIC': AddToken(stkPublic);
-    'USE': AddToken(stkUse);
-    'PLATFORM': AddToken(stkPlatform);
-    'UNIMPLEMENTED': AddToken(stkUnimplemented);
-    'DEPRECATED': AddToken(stkDeprecated);
-    'EXPERIMENTAL': AddToken(stkExperimental);
-    'MESSAGE': AddToken(stkMessage);
-    'EXTERNAL': AddToken(stkExternal);
-    'RAISE': AddToken(stkRaise);
-    'TRY': AddToken(stkTry);
-    'EXCEPT': AddToken(stkExcept);
-    'FINALLY': AddToken(stkFinally);
-    'ON': AddToken(stkOn);
-    'WITH': AddToken(stkWith);
-    'STATIC': AddToken(stkStatic);
-    'ASYNC': AddToken(stkAsync);
-    'INLINE': AddToken(stkInline);
-    'AWAIT': AddToken(stkAwait);
-    'ABSTRACT': AddToken(stkAbstract);
-    'SEALED': AddToken(stkSealed);
-    'ELSE': AddToken(stkElse);
-    'ASM': AddToken(stkAsm);
-    else AddToken(stkIdentifier);
+  strn := TopazUpperCase(str);
+
+  if AKeywords then begin
+    for i := Low(FKeywordsList) to High(FKeywordsList) do begin
+      if strn = FKeywordsList[i] then begin
+        AddToken(TOPAZSOURCELEXER_KEYWORDS_TOKENS[i]);
+        break;
+      end;
+    end;
+
+    if not added then AddToken(stkIdentifier);
   end else AddToken(stkIdentifier);
 end;
 
@@ -642,6 +637,71 @@ begin
   FTokens.Add(TTopazSourceToken.Create(k, n, sp, FPosition));
 end;
 
+procedure TTopazSourceLexer.ConsumePreprocessor;
+var
+  str: TTopazSourceString = '';
+  sp: TTopazSourcePosition;
+
+  function ReadIdentifier: TTopazSourceString;
+  begin
+    Result := '';
+
+    while (FCurrent <> #0) and (TCharacter.IsLetterOrDigit(FCurrent) or (FCurrent in ['_'])) do begin
+      Result += FCurrent;
+      Next;
+    end;
+  end;
+
+  procedure NextLine; inline;
+  begin
+    SkipWhitespaces;
+    SkipSingleComment;
+  end;
+
+begin
+  Next;
+  str := ReadIdentifier;
+
+  SkipWhitespaces;
+  str := TopazUpperCase(str);
+
+  if str = FPrepList[0] then begin
+
+  end else if str = FPrepList[1] then begin
+
+  end else if str = FPrepList[2] then begin
+    sp := FPosition;
+    str := FCurrent;
+    Next;
+
+    if str + FCurrent <> ':=' then
+      raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [':=', IfThen(str = #0, 'EOF', str)]), nil);
+
+    Next;
+    SkipWhitespaces;
+
+    case TopazUpperCase(ReadIdentifier) of
+      'PL': begin
+        FKeywordsList := TOPAZSOURCELEXER_KEYWORDS_POLISH;
+        FPrepList := TOPAZSOURCELEXER_PREP_POLISH;
+      end;
+      'EN': begin
+        FKeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
+        FPrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
+      end;
+      // else raise invalid lang
+    end;
+  end else if str = FPrepList[3] then begin
+
+  end else if str = FPrepList[4] then begin
+
+  end else if str = FPrepList[5] then begin
+
+  end else ;
+
+  NextLine;
+end;
+
 function TTopazSourceLexer.Tokenize(ALimit: Int64): TTopazSourceTokenArray;
 var
   p: TTopazSourcePosition;
@@ -698,8 +758,7 @@ begin
         Next;
       end;
       '@': begin
-        AddToken(stkAt, FCurrent);
-        Next;
+        ConsumePreprocessor;
       end;
       ',': begin
         AddToken(stkComma, FCurrent);
@@ -855,6 +914,10 @@ function TTopazSourceLexer.TokensAvailable: Boolean;
 begin
   Result := (FCurrent <> #0);
 end;
+
+initialization
+  FKeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
+  FPrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
 
 end.
 

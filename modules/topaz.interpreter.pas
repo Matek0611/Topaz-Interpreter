@@ -13253,6 +13253,24 @@ var
   namesp: TTopazNamespace;
   oel: TTopazObjectElement;
   typ: TTopazTypeDefinition;
+
+  // el.specialize n
+  procedure AnalyzeSpecialize;
+  var
+    specexpr: TTopazSpecializeExpression;
+    clsp: TTopazObjectElement;
+  begin
+    specexpr := TTopazSpecializeExpression(r.Specialized);
+
+    if Assigned(el) then begin
+      typ := el.TypeDefinition.WithoutAlias;
+
+      if (typ.Kind in [dkClass, dkMetaClass]) and (typ.PartClass.FElements.FindOnly(n, clsp)) then begin
+        //specexpr.ClassStack.Data;    // CheckVisibility(AClasses: TTopazSourceStringArray...)
+      end;
+    end else ;
+  end;
+
 begin
   Result := nil;
 
@@ -13270,7 +13288,7 @@ begin
     if r.Identifier.Kind = stkType then begin
       Result := el.CreateTypeInfo;
       AsyncContext(AThread).Collector.CollectObject(Result);
-    end else if Assigned(spec) then begin
+    end else if Assigned(r.Specialized) then begin
       specshold := TTopazSpecializedSimpleHolder.Create(TTopazSpecializeExpression(r.Specialized).Name.Term);
       specshold.TypeNames := TTopazSpecializeExpression(r.Specialized).Types.ArrayCopy;
       specshold.BaseObj := el;
@@ -13352,6 +13370,12 @@ var
   typ: TTopazTypeDefinition = nil;
   initcall: Boolean = False;
   ext: TTopazTypeExtensionArray;
+
+  procedure AnalyzeSpecializedCall;
+  begin
+
+  end;
+
 begin
   Result := nil;
   SetLength(gens, 0);
@@ -13432,7 +13456,7 @@ begin
 
       if Assigned(specshold.BaseObj) then begin
         if specshold.BaseObj.IsInstance and Assigned(specshold.BaseObj.Data.FInstance) then
-          func := specshold.BaseObj.Data.FInstance.FClassType.FindFunction(specshold.Data, TypeDefsArray(args), gens, refs, self, AThread);
+          //func := specshold.BaseObj.Data.FInstance.FClassType.FindFunction(specshold.Data, TypeDefsArray(args), gens, refs, self, AThread);
 
         if not Assigned(func) then begin
           ext := AsyncContext(AThread).FindExtensions(specshold.BaseObj.TypeDefinition.Name, specshold.Data, specshold.BaseObj.TypeDefinition.Kind, -1);
