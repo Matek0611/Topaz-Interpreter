@@ -1274,6 +1274,7 @@ type
     FLastDoc: TTopazSourceString;
 
     procedure Next;
+    procedure SetInterpreter(AValue: TTopazInterpreter);
     procedure Skip;
     procedure UpdateLastDoc;
     function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
@@ -1326,7 +1327,7 @@ type
       out AStatements: TTopazStatements);
 
     property Current: TTopazSourceToken read FCurrent;
-    property Interpreter: TTopazInterpreter read FInterpreter write FInterpreter;
+    property Interpreter: TTopazInterpreter read FInterpreter write SetInterpreter;
     property HasError: Boolean read FHasError;
   end;
 
@@ -1461,6 +1462,7 @@ type
 
   TTopazInterpreter = class(TTopazVisitor, ITopazEngine)
   private
+    FLexerData: TTopazSourceLexerData;
     FLocalFormatSettings: TFormatSettings;
     FOnCustomHintReport: TTopazHintReportProc;
     FOnCustomStdErr: TTopazStdErrProc;
@@ -1627,6 +1629,7 @@ type
     property OutputExprStmt: Boolean read FOutputExprStmt write FOutputExprStmt;
     property CorePath: TTopazSourceString read GetCorePath write SetCorePath;
     property Assembly: TTopazAssemblyVirtualMachine read FAssembly;
+    property LexerData: TTopazSourceLexerData read FLexerData;
 
     property OnCustomStdOut: TTopazStdOutProc read GetOnCustomStdOut write SetOnCustomStdOut;
     property OnCustomStdIn: TTopazStdInProc read GetOnCustomStdIn write SetOnCustomStdIn;
@@ -9814,6 +9817,18 @@ begin
   FCurrent := FLexer.NextToken;
 end;
 
+procedure TTopazParser.SetInterpreter(AValue: TTopazInterpreter);
+begin
+  if FInterpreter = AValue then exit;
+
+  FInterpreter := AValue;
+
+  if Assigned(AValue) then
+    FLexer.Data := FInterpreter.LexerData
+  else
+    FLexer.Data := nil;
+end;
+
 procedure TTopazParser.Skip;
 begin
   while not Match([stkEOF, stkNone], false) do begin
@@ -13793,6 +13808,7 @@ begin
   FOutputExprStmt := false;
   FNilCondObj := TObject.Create;
   FCorePath := TOPAZ_DEFAULT_CORE_PATH;
+  FLexerData := TTopazSourceLexerData.Create();
 
   FAssembly := TTopazAssemblyVirtualMachine.Create;
   FAssembly.OnSharedGet := @TASMSharedGetEvent;
@@ -13828,6 +13844,7 @@ begin
   FAsyncStack.Free;
   FHintsQueue.Free;
 
+  FLexerData.Free;
   FCS.Free;
 
   FNilCondObj.Free;

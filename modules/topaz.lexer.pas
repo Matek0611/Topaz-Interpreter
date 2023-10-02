@@ -19,12 +19,48 @@ uses
 
 type
 
+  TTopazSourceDefineOperation = (doGet, doSet, doCheck);
+
+  { TTopazSourceDefineItem }
+
+  TTopazSourceDefineItem = packed class
+  private
+    FName: TTopazSourceString;
+
+    procedure SetName(AValue: TTopazSourceString);
+  public
+    property Name: TTopazSourceString read FName write SetName;
+  end;
+
+  TTopazSourceDefineList = packed class
+
+  end;
+
   { ETopazLexerError }
 
   ETopazLexerError = class(ETopazSourceError)
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition; const ACode: TTopazSourceSize;
       const AMsg: TTopazSourceString; const AInterpreter: TObject);
+  end;
+
+  TTopazSourceLexerDataMsgProc = procedure(AKind: TTopazHintDirectiveKind; AMessage: TTopazSourceString) of object;
+  TTopazSourceLexerDataDefProc = procedure(AOperation: TTopazSourceDefineOperation; out AResult: TTopazSourceDefineItem) of object;
+
+  { TTopazSourceLexerData }
+
+  TTopazSourceLexerData = packed class
+  private
+    FOnMessage: TTopazSourceLexerDataMsgProc;
+  public
+    KeywordsList, PrepList: array of TTopazSourceString;
+  public
+    constructor Create();
+    destructor Destroy; override;
+
+    procedure SendMessage(AKind: TTopazHintDirectiveKind; AMessage: TTopazSourceString);
+
+    property OnMessage: TTopazSourceLexerDataMsgProc read FOnMessage write FOnMessage;
   end;
 
   TTopazSourceLexer = class;
@@ -34,6 +70,7 @@ type
   TTopazSourceLexer = class(TInterfacedObject, specialize ITopazClonable<TTopazSourceLexer>)
   private
     FCode: TTopazSourceString;
+    FData: TTopazSourceLexerData;
     FFileName: TTopazSourceString;
     FPosition: TTopazSourcePosition;
     FCurrent: TTopazSourceChar;
@@ -71,6 +108,7 @@ type
     function TokensAvailable: Boolean; inline;
 
     property Current: TTopazSourceChar read FCurrent;
+    property Data: TTopazSourceLexerData read FData write FData;
   end;
 
   function TokensToString(const ATokens: TTopazSourceTokenArray): TTopazSourceString;
@@ -105,7 +143,7 @@ const
     'ABSTRACT', 'SEALED', 'ELSE', 'ASM'
   );
   TOPAZSOURCELEXER_KEYWORDS_POLISH: array of TTopazSourceString = (
-    'OTO', 'KONIEC', 'PRZEZ', 'MOD', 'TYP', 'PRZL', 'PRZP', 'NIE', 'W', 'JEST', 'JAKO',
+    'OTO', 'KONIEC', 'PRZEZ', 'MOD', 'TYP', 'PBL', 'PBP', 'NIE', 'W', 'JEST', 'JAKO',
     'ORAZ', 'LUB', 'ZE', 'ALBO', 'JEŚLI', 'TO', 'DLA', 'DOPÓKI', 'POWTARZAJ', 'AŻ',
     'WYKONUJ', 'DO', 'AŻDO', 'PRZERWIJ', 'KONTYNUUJ', 'PRZYPADEK', 'TABLICA', 'NIC', 'PRAWDA',
     'FAŁSZ', 'ZMIENNA', 'WARIADYCZNA', 'STAŁA', 'KLASA', 'INTERFEJS', 'SPECIALIZUJ',
@@ -126,9 +164,6 @@ const
 
 implementation
 
-var
-  FKeywordsList, FPrepList: array of TTopazSourceString;
-
 function TokensToString(const ATokens: TTopazSourceTokenArray
   ): TTopazSourceString;
 var
@@ -140,6 +175,39 @@ begin
     Result += TTopazSourceString(ATokens[i].Kind) + ':"' + ATokens[i].Term + '" ' + LineEnding;
 
   Result := Trim(Result);
+end;
+
+{ TTopazSourceDefineItem }
+
+procedure TTopazSourceDefineItem.SetName(AValue: TTopazSourceString);
+begin
+  FName := TopazUpperCase(AValue);
+end;
+
+{ TTopazSourceLexerData }
+
+constructor TTopazSourceLexerData.Create;
+begin
+  inherited Create;
+
+  //FOnMessage := ;
+
+  KeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
+  PrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
+end;
+
+destructor TTopazSourceLexerData.Destroy;
+begin
+
+
+  inherited Destroy;
+end;
+
+procedure TTopazSourceLexerData.SendMessage(AKind: TTopazHintDirectiveKind;
+  AMessage: TTopazSourceString);
+begin
+  if Assigned(FOnMessage) then
+    FOnMessage(AKind, AMessage);
 end;
 
 { ETopazLexerError }
@@ -161,6 +229,7 @@ begin
   inherited Create;
 
   FTokens := TTopazSourceTokenList.Create();
+  FData := nil;
 
   Load(AFileName, ACode);
 end;
@@ -178,6 +247,7 @@ begin
   FPosition := TTopazSourcePosition.Create('', '');
   SetLength(FNextTokens, 0);
   FNextTokenPos := 0;
+  FData := nil;
 end;
 
 destructor TTopazSourceLexer.Destroy;
@@ -461,8 +531,8 @@ begin
   strn := TopazUpperCase(str);
 
   if AKeywords then begin
-    for i := Low(FKeywordsList) to High(FKeywordsList) do begin
-      if strn = FKeywordsList[i] then begin
+    for i := Low(FData.KeywordsList) to High(FData.KeywordsList) do begin
+      if strn = FData.KeywordsList[i] then begin
         AddToken(TOPAZSOURCELEXER_KEYWORDS_TOKENS[i]);
         break;
       end;
@@ -665,11 +735,11 @@ begin
   SkipWhitespaces;
   str := TopazUpperCase(str);
 
-  if str = FPrepList[0] then begin
+  if str = FData.PrepList[0] then begin
 
-  end else if str = FPrepList[1] then begin
+  end else if str = FData.PrepList[1] then begin
 
-  end else if str = FPrepList[2] then begin
+  end else if str = FData.PrepList[2] then begin
     sp := FPosition;
     str := FCurrent;
     Next;
@@ -682,20 +752,19 @@ begin
 
     case TopazUpperCase(ReadIdentifier) of
       'PL': begin
-        FKeywordsList := TOPAZSOURCELEXER_KEYWORDS_POLISH;
-        FPrepList := TOPAZSOURCELEXER_PREP_POLISH;
+        FData.KeywordsList := TOPAZSOURCELEXER_KEYWORDS_POLISH;
+        FData.PrepList := TOPAZSOURCELEXER_PREP_POLISH;
       end;
-      'EN': begin
-        FKeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
-        FPrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
+      'EN', 'DEFAULT': begin
+        FData.KeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
+        FData.PrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
       end;
-      // else raise invalid lang
     end;
-  end else if str = FPrepList[3] then begin
+  end else if str = FData.PrepList[3] then begin
 
-  end else if str = FPrepList[4] then begin
+  end else if str = FData.PrepList[4] then begin
 
-  end else if str = FPrepList[5] then begin
+  end else if str = FData.PrepList[5] then begin
 
   end else ;
 
@@ -914,10 +983,6 @@ function TTopazSourceLexer.TokensAvailable: Boolean;
 begin
   Result := (FCurrent <> #0);
 end;
-
-initialization
-  FKeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
-  FPrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
 
 end.
 
