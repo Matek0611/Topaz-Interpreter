@@ -29,6 +29,14 @@ type
     rsLast
   );
 
+  TTopazSyntaxRangeStateLevel = (
+    rslDefault,
+
+    rslLast
+  );
+
+  TTopazBracketsLevelColors = array[0..2] of TColor;
+
   TTopazSyntaxProcTableProc = procedure of object;
 
   TTopazSyntaxHighlighterKeywordMap = class(specialize TTopazHashMap<String, SizeInt, TTopazHashMapStringFunction>);
@@ -44,14 +52,20 @@ type
     FCommentAttr: TSynHighlighterAttributes;
     FIdentifierAttr: TSynHighlighterAttributes;
     FKeywordAttr: TSynHighlighterAttributes;
+    FLinesColor: TColor;
     FNumberAttr: TSynHighlighterAttributes;
     FPrepAttr: TSynHighlighterAttributes;
     FRange: TTopazSyntaxRangeState;
+    FRangeLevel: TTopazSyntaxRangeStateLevel;
     FLine: PChar;
-    FLastChar: Char;
     FLineNumber: SizeInt;
     FProcTable: array[#0..#255] of TTopazSyntaxProcTableProc;
+    FSecondaryBgColor: TColor;
+    FSelectedLineColor: TColor;
+    FSelectionColor: TColor;
     FStringAttr: TSynHighlighterAttributes;
+    FSyncroMatchActive: TColor;
+    FSyncroMatchSync: TColor;
     FToIdent: PChar;
     FTokenPos: SizeInt;
     FTokenID: TTopazSyntaxTokenKind;
@@ -77,6 +91,7 @@ type
     function IdentKind(MayBe: PChar): TTopazSyntaxTokenKind; virtual;
     function IsComment: Boolean;
     function CanColorBrackets: Boolean;
+    function CanAcceptKeywords: Boolean;
     function CreateFoldConfigInstance(Index: Integer): TSynCustomFoldConfig;
       override;
     function GetFoldConfigInstance(Index: Integer): TSynCustomFoldConfig;
@@ -104,9 +119,15 @@ type
     procedure ChangeColorTheme(const AToDark: Boolean);
     procedure ResetBracketsColors;
   public
-    BracketsLevelColors: array[0..2] of TColor;
+    BracketsLevelColors: TTopazBracketsLevelColors;
   published
     property BgColor: TColor read FBgColor;
+    property SecondaryBgColor: TColor read FSecondaryBgColor;
+    property LinesColor: TColor read FLinesColor;
+    property SelectionColor: TColor read FSelectionColor;
+    property SelectedLineColor: TColor read FSelectedLineColor;
+    property SyncroMatchActive: TColor read FSyncroMatchActive;
+    property SyncroMatchSync: TColor read FSyncroMatchSync;
     property UnknownAttr: TSynHighlighterAttributes read FUnknownAttr write FUnknownAttr;
     property KeywordAttr: TSynHighlighterAttributes read FKeywordAttr write FKeywordAttr;
     property IdentifierAttr: TSynHighlighterAttributes read FIdentifierAttr write FIdentifierAttr;
@@ -233,19 +254,19 @@ begin
   SetString(s, FToIdent, FStringLen);
   s := {%H-}TopazUpperCase(s{%H-});
 
-  if s = KeywordsList[0] then begin
+  if s{%H-} = KeywordsList[0] then begin
     StartCodeFoldBlock(Pointer(Ord(rsBlockContext)));
     exit(tkKeyword);
   end else if s = 'ASM' then begin
     StartCodeFoldBlock(Pointer(Ord(rsAsmContext)));
     exit(tkKeyword);
-  end else if s = KeywordsList[1] then begin
+  end else if s{%H-} = KeywordsList[1] then begin
     EndCodeFoldBlock();
     exit(tkKeyword);
   end else if IsBuiltInTypeFast(s{%H-}) then
     exit(tkBasicType)
   else if FKeywordMap.FindOnly(s, i) then begin
-    if not (FRange in [rsVarConst]) then
+    if CanAcceptKeywords then
       exit(tkKeyword)
     else
       exit(tkNone);
@@ -262,6 +283,11 @@ end;
 function TTopazSyntaxHighlighter.CanColorBrackets: Boolean;
 begin
   Result := not (FRange in [rsSimpleComment..rsDocComment]);
+end;
+
+function TTopazSyntaxHighlighter.CanAcceptKeywords: Boolean;
+begin
+  Result := not (FRange in [rsVarConst]);
 end;
 
 function TTopazSyntaxHighlighter.CreateFoldConfigInstance(Index: Integer
@@ -317,6 +343,7 @@ begin
   RebuildKeywordMap;
 
   FRange := rsNone;
+  FRangeLevel := rslDefault;
 
   FUnknownAttr := TSynHighlighterAttributes.Create('Unknown', 'Unknown');
   FUnknownAttr.FrameStyle := slsWaved;
@@ -324,6 +351,7 @@ begin
   AddAttribute(FUnknownAttr);
 
   FKeywordAttr := TSynHighlighterAttributes.Create('Keyword', 'Keyword');
+  FKeywordAttr.Style := [fsBold];
   AddAttribute(FKeywordAttr);
 
   FIdentifierAttr := TSynHighlighterAttributes.Create('Identifier', 'Identifier');
@@ -430,6 +458,7 @@ begin
   inherited SetRange(Value);
 
   FRange := TTopazSyntaxRangeState({%H-}PtrUInt(Value));
+  FRangeLevel := rslDefault;
 end;
 
 procedure TTopazSyntaxHighlighter.ResetRange;
@@ -437,6 +466,7 @@ begin
   inherited ResetRange;
 
   FRange := rsNone;
+  FRangeLevel := rslDefault;
 end;
 
 procedure TTopazSyntaxHighlighter.GetTokenEx(out TokenStart: PChar; out
@@ -450,6 +480,12 @@ procedure TTopazSyntaxHighlighter.ChangeColorTheme(const AToDark: Boolean);
 begin
   if AToDark then begin
     FBgColor := $001E1E1E;
+    FSecondaryBgColor := $00191919;
+    FLinesColor := $00404040;
+    FSelectionColor := $00784F26;
+    FSelectedLineColor := $00282828;
+    FSyncroMatchActive := $004B4B4B;
+    FSyncroMatchSync := $00454545;
 
     FUnknownAttr.FrameColor := $0000A7CC;
     FKeywordAttr.Foreground := $00D69C57;
@@ -461,6 +497,12 @@ begin
     FStringAttr.Foreground := $007890CE;
   end else begin
     FBgColor := clWhite;
+    FSecondaryBgColor := $00FAFAFA;
+    FLinesColor := $00D3D3D3;
+    FSelectionColor := $00FFD6AD;
+    FSelectedLineColor := $00EEEEEE;
+    FSyncroMatchActive := $00C8C8C8;
+    FSyncroMatchSync := $00D5D5D5;
 
     FUnknownAttr.FrameColor := $000388BF;
     FKeywordAttr.Foreground := $00FF0000;

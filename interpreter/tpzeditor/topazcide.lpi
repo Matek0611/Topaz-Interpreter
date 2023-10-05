@@ -104,6 +104,9 @@
     </RunParams>
     <RequiredPackages>
       <Item>
+        <PackageName Value="BGRABitmapPack"/>
+      </Item>
+      <Item>
         <PackageName Value="TopazPkg"/>
       </Item>
       <Item>
@@ -130,6 +133,16 @@
         <Filename Value="cide.topazhighlighter.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="CIDE.TopazHighlighter"/>
+      </Unit>
+      <Unit>
+        <Filename Value="cide.utils.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="CIDE.Utils"/>
+      </Unit>
+      <Unit>
+        <Filename Value="cide.markups.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="CIDE.Markups"/>
       </Unit>
     </Units>
   </ProjectOptions>
