@@ -1,0 +1,495 @@
+unit CIDE.TopazHighlighter;
+
+{$mode ObjFPC}{$H+}
+{$inline on}
+
+interface
+
+uses
+  Classes, SysUtils, Graphics,
+  LCLIntf, LCLType,
+  SynEditHighlighter, SynEditTypes, SynEditStrConst, SynEditHighlighterFoldBase,
+  Topaz.SourceUtils, Topaz.Lexer, Topaz.FastContainers;
+
+type
+
+  TTopazSyntaxTokenKind = (
+    tkNone, tkWhiteSpace,
+    tkKeyword, tkBasicType, tkIdentifier, tkSymbol, tkString,
+    tkEOF);
+
+  TTopazSyntaxRangeState = (
+    rsNone,
+    rsBlockContext, rsAsmContext, rsBrackets,
+    rsSimpleComment, rsMultilineComment, rsDocComment,
+    rsPreprocessor,
+    rsString, rsEnhancedString,
+    rsVarConst, rsType, rsTypeAlias, rsTypeEnum, rsTypeRecordUnion, rsTypeClass,
+    rsTypeExtension, rsTypeSection,
+    rsLast
+  );
+
+  TTopazSyntaxProcTableProc = procedure of object;
+
+  TTopazSyntaxHighlighterKeywordMap = class(specialize TTopazHashMap<String, SizeInt, TTopazHashMapStringFunction>);
+
+  TTopazSyntaxHighlighterBracketsArray = specialize TTopazArrayWrapper<Byte>;
+  TTopazSyntaxHighlighterBracketsMap = class(specialize TTopazHashMap<Char, TTopazSyntaxHighlighterBracketsArray, TTopazHashMapStringFunction>);
+
+  { TTopazSyntaxHighlighter }
+
+  TTopazSyntaxHighlighter = class(TSynCustomFoldHighlighter)
+  private
+    FBgColor: TColor;
+    FCommentAttr: TSynHighlighterAttributes;
+    FIdentifierAttr: TSynHighlighterAttributes;
+    FKeywordAttr: TSynHighlighterAttributes;
+    FNumberAttr: TSynHighlighterAttributes;
+    FPrepAttr: TSynHighlighterAttributes;
+    FRange: TTopazSyntaxRangeState;
+    FLine: PChar;
+    FLastChar: Char;
+    FLineNumber: SizeInt;
+    FProcTable: array[#0..#255] of TTopazSyntaxProcTableProc;
+    FStringAttr: TSynHighlighterAttributes;
+    FToIdent: PChar;
+    FTokenPos: SizeInt;
+    FTokenID: TTopazSyntaxTokenKind;
+    FUnknownAttr: TSynHighlighterAttributes;
+    FKeywordMap: TTopazSyntaxHighlighterKeywordMap;
+    FBaseTypesAttr: TSynHighlighterAttributes;
+
+    procedure MakeMethodTables;
+    procedure RebuildKeywordMap;
+
+    procedure UnknownProc;
+    procedure NullProc;
+    procedure SpaceProc;
+    procedure IdentProc;
+    procedure StringProc;
+    procedure EnhancedStringProc;
+  protected
+    Run, FStringLen: SizeInt;
+    KeywordsList, PrepList: array of TTopazSourceString;
+
+    function GetIdentChars: TSynIdentChars; override;
+    function GetSampleSource: string; override;
+    function IdentKind(MayBe: PChar): TTopazSyntaxTokenKind; virtual;
+    function IsComment: Boolean;
+    function CanColorBrackets: Boolean;
+    function CreateFoldConfigInstance(Index: Integer): TSynCustomFoldConfig;
+      override;
+    function GetFoldConfigInstance(Index: Integer): TSynCustomFoldConfig;
+      override;
+  public
+    class function GetLanguageName: string; override;
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+
+    function GetEol: Boolean; override;
+    function GetRange: Pointer; override;
+    function GetToken: string; override;
+    function GetTokenAttribute: TSynHighlighterAttributes; override;
+    function GetDefaultAttribute(Index: integer): TSynHighlighterAttributes;
+      override;
+    function GetTokenKind: Integer; override;
+    function GetTokenPos: Integer; override;
+    procedure SetLine(const NewValue: String; LineNumber: Integer); override;
+    procedure Next; override;
+    procedure SetRange(Value: Pointer); override;
+    procedure ResetRange; override;
+    procedure GetTokenEx(out TokenStart: PChar; out TokenLength: integer); override;
+
+    procedure ChangeColorTheme(const AToDark: Boolean);
+    procedure ResetBracketsColors;
+  public
+    BracketsLevelColors: array[0..2] of TColor;
+  published
+    property BgColor: TColor read FBgColor;
+    property UnknownAttr: TSynHighlighterAttributes read FUnknownAttr write FUnknownAttr;
+    property KeywordAttr: TSynHighlighterAttributes read FKeywordAttr write FKeywordAttr;
+    property IdentifierAttr: TSynHighlighterAttributes read FIdentifierAttr write FIdentifierAttr;
+    property BaseTypesAttr: TSynHighlighterAttributes read FBaseTypesAttr write FBaseTypesAttr;
+    property CommentAttr: TSynHighlighterAttributes read FCommentAttr write FCommentAttr;
+    property PrepAttr: TSynHighlighterAttributes read FPrepAttr write FPrepAttr;
+    property NumberAttr: TSynHighlighterAttributes read FNumberAttr write FNumberAttr;
+    property StringAttr: TSynHighlighterAttributes read FStringAttr write FStringAttr;
+  end;
+
+const
+  TopazSyntaxRangeStateEssential = [rsSimpleComment..rsTypeSection];
+  TopazSyntaxRangeStateContext = [rsBlockContext, rsAsmContext, rsBrackets];
+
+implementation
+
+uses Topaz.Interpreter;
+
+var
+  Identifiers: array[#0..#255] of ByteBool;
+
+{ TTopazSyntaxHighlighter }
+
+procedure TTopazSyntaxHighlighter.MakeMethodTables;
+var
+  I: Char;
+begin
+  for I := #0 to #255 do
+    case I of
+      //'&', '}', '{', ':', ',', ']', '[', '*', '`',
+      //'^', ')', '(', ';', '/', '=', '-', '+', '!', '\',
+      //'%', '|', '~' :
+      //  FProcTable[I] := @SymbolProc;
+      'A'..'Z', 'a'..'z', '_':
+        FProcTable[I] := @IdentProc;
+      #0:
+        FProcTable[I] := @NullProc;
+      #1..#32:
+        FProcTable[I] := @SpaceProc;
+      //'''': FProcTable[I] := @StringProc;
+      //'"': FProcTable[I] := @EnhancedStringProc;
+    else
+      if (I in TSynSpecialChars) then
+        FProcTable[I] := @IdentProc
+      else
+        FProcTable[I] := @UnknownProc;
+    end;
+end;
+
+procedure TTopazSyntaxHighlighter.RebuildKeywordMap;
+var
+  i: SizeInt;
+begin
+  FKeywordMap.Clear;
+
+  for i := Low(KeywordsList) to High(KeywordsList) do
+    FKeywordMap[KeywordsList[i]{%H-}] := i;
+end;
+
+procedure TTopazSyntaxHighlighter.UnknownProc;
+begin
+  Inc(Run);
+
+  while (FLine[Run] in [#128..#191]) or // continued utf8 subcode
+    ((FLine[Run] <> #0) and (FProcTable[FLine[Run]] = @UnknownProc)) do Inc(Run);
+
+  FTokenID := tkNone;
+end;
+
+procedure TTopazSyntaxHighlighter.NullProc;
+begin
+  FTokenID := tkEOF;
+end;
+
+procedure TTopazSyntaxHighlighter.SpaceProc;
+begin
+  Inc(Run);
+  FTokenID := tkWhitespace;
+
+  while FLine[Run] in [#1..#9, #11, #12, #14..#32] do
+    Inc(Run);
+end;
+
+procedure TTopazSyntaxHighlighter.IdentProc;
+begin
+  FTokenID := IdentKind((FLine + Run));
+  Inc(Run, FStringLen);
+
+  while Identifiers[FLine[Run]] do Inc(Run);
+end;
+
+procedure TTopazSyntaxHighlighter.StringProc;
+begin
+
+end;
+
+procedure TTopazSyntaxHighlighter.EnhancedStringProc;
+begin
+
+end;
+
+function TTopazSyntaxHighlighter.GetIdentChars: TSynIdentChars;
+begin
+  Result := TSynValidStringChars;
+end;
+
+function TTopazSyntaxHighlighter.GetSampleSource: string;
+begin
+  Result := 'System.WriteLine(System.Version);';
+end;
+
+function TTopazSyntaxHighlighter.IdentKind(MayBe: PChar): TTopazSyntaxTokenKind;
+var
+  pom: PChar;
+  s: string;
+  i: SizeInt;
+begin
+  FToIdent := MayBe;
+  pom := MayBe;
+
+  while Identifiers[pom^] do Inc(pom);
+
+  FStringLen := pom - FToIdent;
+  SetString(s, FToIdent, FStringLen);
+  s := {%H-}TopazUpperCase(s{%H-});
+
+  if s = KeywordsList[0] then begin
+    StartCodeFoldBlock(Pointer(Ord(rsBlockContext)));
+    exit(tkKeyword);
+  end else if s = 'ASM' then begin
+    StartCodeFoldBlock(Pointer(Ord(rsAsmContext)));
+    exit(tkKeyword);
+  end else if s = KeywordsList[1] then begin
+    EndCodeFoldBlock();
+    exit(tkKeyword);
+  end else if IsBuiltInTypeFast(s{%H-}) then
+    exit(tkBasicType)
+  else if FKeywordMap.FindOnly(s, i) then begin
+    if not (FRange in [rsVarConst]) then
+      exit(tkKeyword)
+    else
+      exit(tkNone);
+  end;
+
+  Result := tkIdentifier;
+end;
+
+function TTopazSyntaxHighlighter.IsComment: Boolean;
+begin
+  Result := FRange in [rsSimpleComment, rsMultilineComment, rsDocComment];
+end;
+
+function TTopazSyntaxHighlighter.CanColorBrackets: Boolean;
+begin
+  Result := not (FRange in [rsSimpleComment..rsDocComment]);
+end;
+
+function TTopazSyntaxHighlighter.CreateFoldConfigInstance(Index: Integer
+  ): TSynCustomFoldConfig;
+var
+  m: TSynCustomFoldConfigModes;
+begin
+  m := [fmFold];
+  //if TPascalCodeFoldBlockType(Index) in PascalWordTripletRanges then
+  //  m := [fmMarkup];
+
+  //case TPascalCodeFoldBlockType(Index) of
+  //  cfbtRegion, cfbtNestedComment, cfbtAnsiComment, cfbtBorCommand, cfbtSlashComment:
+  //    m := [fmFold, fmHide] + m;
+  //  cfbtIfThen, cfbtForDo, cfbtWhileDo, cfbtWithDo, cfbtIfElse:
+  //    m := m;
+  //  cfbtFirstPrivate..high(TPascalCodeFoldBlockType):
+  //    m := [];
+  //  else
+  //    m := [fmFold] + m;
+  //end;
+  if TTopazSyntaxRangeState(Index) in TopazSyntaxRangeStateContext then
+    m += [fmOutline];
+
+  Result := TSynCustomFoldConfig.Create(m, TTopazSyntaxRangeState(Index) in TopazSyntaxRangeStateEssential);
+end;
+
+function TTopazSyntaxHighlighter.GetFoldConfigInstance(Index: Integer
+  ): TSynCustomFoldConfig;
+begin
+  Result := inherited GetFoldConfigInstance(Index);
+
+  Result.Modes := [fmFold];
+
+  if TTopazSyntaxRangeState(Index) in TopazSyntaxRangeStateContext then
+    Result.Modes := Result.Modes + [fmOutline];
+end;
+
+class function TTopazSyntaxHighlighter.GetLanguageName: string;
+begin
+  Result := 'Topaz';
+end;
+
+constructor TTopazSyntaxHighlighter.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+
+  MakeMethodTables;
+  KeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
+  PrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
+
+  FKeywordMap := TTopazSyntaxHighlighterKeywordMap.Create();
+  RebuildKeywordMap;
+
+  FRange := rsNone;
+
+  FUnknownAttr := TSynHighlighterAttributes.Create('Unknown', 'Unknown');
+  FUnknownAttr.FrameStyle := slsWaved;
+  FUnknownAttr.FrameEdges := sfeBottom;
+  AddAttribute(FUnknownAttr);
+
+  FKeywordAttr := TSynHighlighterAttributes.Create('Keyword', 'Keyword');
+  AddAttribute(FKeywordAttr);
+
+  FIdentifierAttr := TSynHighlighterAttributes.Create('Identifier', 'Identifier');
+  AddAttribute(FIdentifierAttr);
+
+  FBaseTypesAttr := TSynHighlighterAttributes.Create('Base Type', 'Base Type');
+  AddAttribute(FBaseTypesAttr);
+
+  FCommentAttr := TSynHighlighterAttributes.Create('Comment', 'Comment');
+  FCommentAttr.Style := [fsItalic];
+  AddAttribute(FCommentAttr);
+
+  FPrepAttr := TSynHighlighterAttributes.Create('Preprocessor', 'Preprocessor');
+  FPrepAttr.Style := [fsUnderline];
+  AddAttribute(FPrepAttr);
+
+  FNumberAttr := TSynHighlighterAttributes.Create('Number', 'Number');
+  AddAttribute(FNumberAttr);
+
+  FStringAttr := TSynHighlighterAttributes.Create('String', 'String');
+  AddAttribute(FStringAttr);
+
+  ChangeColorTheme(False);
+  ResetBracketsColors;
+end;
+
+destructor TTopazSyntaxHighlighter.Destroy;
+begin
+  FKeywordMap.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazSyntaxHighlighter.GetEol: Boolean;
+begin
+  Result := FTokenID = tkEOF;
+end;
+
+function TTopazSyntaxHighlighter.GetRange: Pointer;
+begin
+  CodeFoldRange.RangeType := {%H-}Pointer(PtrInt(FRange));
+  Result := inherited GetRange;
+end;
+
+function TTopazSyntaxHighlighter.GetToken: string;
+var
+  Len: LongInt;
+begin
+  Result := '';
+  Len := Run - FTokenPos;
+  SetString(Result, (FLine + FTokenPos), Len);
+end;
+
+function TTopazSyntaxHighlighter.GetTokenAttribute: TSynHighlighterAttributes;
+begin
+  Result := GetDefaultAttribute(Ord(FTokenID));
+end;
+
+function TTopazSyntaxHighlighter.GetDefaultAttribute(Index: integer
+  ): TSynHighlighterAttributes;
+begin
+  case TTopazSyntaxTokenKind(Index) of
+    tkKeyword: Result := FKeywordAttr;
+    tkBasicType: Result := FBaseTypesAttr;
+    tkIdentifier: Result := FIdentifierAttr;
+    tkNone: Result := FUnknownAttr;
+    else Result := nil;
+  end;
+end;
+
+function TTopazSyntaxHighlighter.GetTokenKind: Integer;
+begin
+  Result := Ord(FTokenID);
+end;
+
+function TTopazSyntaxHighlighter.GetTokenPos: Integer;
+begin
+  Result := FTokenPos;
+end;
+
+procedure TTopazSyntaxHighlighter.SetLine(const NewValue: String;
+  LineNumber: Integer);
+begin
+  inherited SetLine(NewValue, LineNumber);
+
+  FLine := PChar(NewValue);
+  Run := 0;
+  FLineNumber := LineNumber;
+  Next;
+end;
+
+procedure TTopazSyntaxHighlighter.Next;
+begin
+  FTokenPos := Run;
+
+  case FRange of
+    rsSimpleComment: ;
+    else FProcTable[FLine[Run]]();
+  end;
+end;
+
+procedure TTopazSyntaxHighlighter.SetRange(Value: Pointer);
+begin
+  inherited SetRange(Value);
+
+  FRange := TTopazSyntaxRangeState({%H-}PtrUInt(Value));
+end;
+
+procedure TTopazSyntaxHighlighter.ResetRange;
+begin
+  inherited ResetRange;
+
+  FRange := rsNone;
+end;
+
+procedure TTopazSyntaxHighlighter.GetTokenEx(out TokenStart: PChar; out
+  TokenLength: integer);
+begin
+  TokenLength := Run - FTokenPos;
+  TokenStart := FLine + FTokenPos;
+end;
+
+procedure TTopazSyntaxHighlighter.ChangeColorTheme(const AToDark: Boolean);
+begin
+  if AToDark then begin
+    FBgColor := $001E1E1E;
+
+    FUnknownAttr.FrameColor := $0000A7CC;
+    FKeywordAttr.Foreground := $00D69C57;
+    FIdentifierAttr.Foreground := $00D4D4D4;
+    FBaseTypesAttr.Foreground := $00B0C95E;
+    FCommentAttr.Foreground := $0055996A;
+    FPrepAttr.Foreground := $00C186C5;
+    FNumberAttr.Foreground := $00A5C9B1;
+    FStringAttr.Foreground := $007890CE;
+  end else begin
+    FBgColor := clWhite;
+
+    FUnknownAttr.FrameColor := $000388BF;
+    FKeywordAttr.Foreground := $00FF0000;
+    FIdentifierAttr.Foreground := $00801000;
+    FBaseTypesAttr.Foreground := $00997F25;
+    FCommentAttr.Foreground := $00008100;
+    FPrepAttr.Foreground := $00DB00AF;
+    FNumberAttr.Foreground := $005E8A12;
+    FStringAttr.Foreground := $001515A4;
+  end;
+end;
+
+procedure TTopazSyntaxHighlighter.ResetBracketsColors;
+begin
+  BracketsLevelColors[0] := $00FF9F1A;
+  BracketsLevelColors[1] := $000ED7FF;
+  BracketsLevelColors[2] := $00C570DA;
+end;
+
+procedure MakeIdentTable;
+var
+  I: Char;
+begin
+  for I := #0 to #255 do
+    Identifiers[I] := (I in ['_', '$', '0'..'9', 'a'..'z', 'A'..'Z']) or (I in TSynSpecialChars);
+end;
+
+initialization
+  MakeIdentTable;
+
+end.
+

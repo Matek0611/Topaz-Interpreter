@@ -5,10 +5,10 @@
     <PathDelim Value="\"/>
     <General>
       <Flags>
-        <CompatibilityMode Value="True"/>
+        <AlwaysBuild Value="True"/>
       </Flags>
       <SessionStorage Value="InProjectDir"/>
-      <Title Value="Topaz IDE"/>
+      <Title Value="Topaz Compact Integrated Development Environment"/>
       <Scaled Value="True"/>
       <ResourceType Value="res"/>
       <UseXPManifest Value="True"/>
@@ -16,54 +16,20 @@
         <DpiAware Value="True"/>
       </XPManifest>
       <Icon Value="0"/>
-      <Resources Count="1">
-        <Resource_0 FileName="Topaz.lcf" Type="RCDATA" ResourceName="TOPAZ_LEXER"/>
-      </Resources>
     </General>
-    <i18n>
-      <EnableI18N Value="True"/>
-      <OutDir Value="..\..\release\lang"/>
-      <ExcludedIdentifiers Count="25">
-        <Item1 Value="tmainform.miadjacentblanks.caption"/>
-        <Item2 Value="tmainform.miadjacentdups.caption"/>
-        <Item3 Value="tmainform.miallblanks.caption"/>
-        <Item4 Value="tmainform.mialldups.caption"/>
-        <Item5 Value="tmainform.mialldupsblanks.caption"/>
-        <Item6 Value="tmainform.michangecase.caption"/>
-        <Item7 Value="tmainform.miindent.caption"/>
-        <Item8 Value="tmainform.miinvertcase.caption"/>
-        <Item9 Value="tmainform.milowercase.caption"/>
-        <Item10 Value="tmainform.mireverselines.caption"/>
-        <Item11 Value="tmainform.misentencecase.caption"/>
-        <Item12 Value="tmainform.mishufflelines.caption"/>
-        <Item13 Value="tmainform.misortasc.caption"/>
-        <Item14 Value="tmainform.misortascno.caption"/>
-        <Item15 Value="tmainform.misortdesc.caption"/>
-        <Item16 Value="tmainform.misortdescno.caption"/>
-        <Item17 Value="tmainform.mititlecase.caption"/>
-        <Item18 Value="tmainform.mitrimall.caption"/>
-        <Item19 Value="tmainform.mitrimleft.caption"/>
-        <Item20 Value="tmainform.mitrimright.caption"/>
-        <Item21 Value="tmainform.miunindent.caption"/>
-        <Item22 Value="tmainform.miuppercase.caption"/>
-        <Item23 Value="tmainform.mizoomin.caption"/>
-        <Item24 Value="tmainform.mizoomout.caption"/>
-        <Item25 Value="tmainform.mizoomreset.caption"/>
-      </ExcludedIdentifiers>
-    </i18n>
     <VersionInfo>
       <UseVersionInfo Value="True"/>
       <MajorVersionNr Value="1"/>
-      <StringTable CompanyName="Marcin Stefanowicz" ProductName="Topaz IDE"/>
+      <StringTable CompanyName="Marcin Stefanowicz" ProductName="Topaz CIDE"/>
     </VersionInfo>
-    <BuildModes Count="3">
-      <Item1 Name="Default" Default="True"/>
-      <Item2 Name="Debug">
+    <BuildModes>
+      <Item Name="Default" Default="True"/>
+      <Item Name="Debug">
         <CompilerOptions>
           <Version Value="11"/>
           <PathDelim Value="\"/>
           <Target>
-            <Filename Value="..\..\release\TopazIDE"/>
+            <Filename Value="..\..\release\topazcide"/>
           </Target>
           <SearchPaths>
             <IncludeFiles Value="$(ProjOutDir)"/>
@@ -85,7 +51,7 @@
           </CodeGeneration>
           <Linking>
             <Debugging>
-              <DebugInfoType Value="dsDwarf2Set"/>
+              <DebugInfoType Value="dsDwarf3"/>
               <UseHeaptrc Value="True"/>
               <TrashVariables Value="True"/>
               <UseExternalDbgSyms Value="True"/>
@@ -97,13 +63,13 @@
             </Options>
           </Linking>
         </CompilerOptions>
-      </Item2>
-      <Item3 Name="Release">
+      </Item>
+      <Item Name="Release">
         <CompilerOptions>
           <Version Value="11"/>
           <PathDelim Value="\"/>
           <Target>
-            <Filename Value="..\..\release\TopazIDE"/>
+            <Filename Value="..\..\release\topazcide"/>
           </Target>
           <SearchPaths>
             <IncludeFiles Value="$(ProjOutDir)"/>
@@ -112,7 +78,7 @@
           <CodeGeneration>
             <SmartLinkUnit Value="True"/>
             <Optimizations>
-              <OptimizationLevel Value="4"/>
+              <OptimizationLevel Value="3"/>
             </Optimizations>
           </CodeGeneration>
           <Linking>
@@ -127,7 +93,7 @@
             </Options>
           </Linking>
         </CompilerOptions>
-      </Item3>
+      </Item>
     </BuildModes>
     <PublishOptions>
       <Version Value="2"/>
@@ -136,71 +102,42 @@
     <RunParams>
       <FormatVersion Value="2"/>
     </RunParams>
-    <RequiredPackages Count="11">
-      <Item1>
-        <PackageName Value="plRadials_laz"/>
-      </Item1>
-      <Item2>
+    <RequiredPackages>
+      <Item>
         <PackageName Value="TopazPkg"/>
-      </Item2>
-      <Item3>
-        <PackageName Value="TurboPowerIPro"/>
-      </Item3>
-      <Item4>
-        <PackageName Value="LazUtils"/>
-      </Item4>
-      <Item5>
-        <PackageName Value="cmdbox"/>
-      </Item5>
-      <Item6>
-        <PackageName Value="atflatcontrols_package"/>
-      </Item6>
-      <Item7>
-        <PackageName Value="econtrol_package"/>
-      </Item7>
-      <Item8>
-        <PackageName Value="atsynedit_ex_package"/>
-      </Item8>
-      <Item9>
-        <PackageName Value="atsynedit_cmp_package"/>
-      </Item9>
-      <Item10>
-        <PackageName Value="atsynedit_package"/>
-      </Item10>
-      <Item11>
+      </Item>
+      <Item>
+        <PackageName Value="SynEdit"/>
+      </Item>
+      <Item>
         <PackageName Value="LCL"/>
-      </Item11>
+      </Item>
     </RequiredPackages>
-    <Units Count="4">
-      <Unit0>
-        <Filename Value="topaz.ide.lpr"/>
+    <Units>
+      <Unit>
+        <Filename Value="topazcide.lpr"/>
         <IsPartOfProject Value="True"/>
-      </Unit0>
-      <Unit1>
+      </Unit>
+      <Unit>
         <Filename Value="unitmain.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="MainForm"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="UnitMain"/>
-      </Unit1>
-      <Unit2>
-        <Filename Value="topazide.settings.pas"/>
+      </Unit>
+      <Unit>
+        <Filename Value="cide.topazhighlighter.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="TopazIDE.Settings"/>
-      </Unit2>
-      <Unit3>
-        <Filename Value="topazide.editorelements.pas"/>
-        <IsPartOfProject Value="True"/>
-        <UnitName Value="TopazIDE.EditorElements"/>
-      </Unit3>
+        <UnitName Value="CIDE.TopazHighlighter"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
     <Version Value="11"/>
     <PathDelim Value="\"/>
     <Target>
-      <Filename Value="..\..\release\TopazIDE"/>
+      <Filename Value="..\..\release\topazcide"/>
     </Target>
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir)"/>
@@ -215,16 +152,16 @@
     </Linking>
   </CompilerOptions>
   <Debugging>
-    <Exceptions Count="3">
-      <Item1>
+    <Exceptions>
+      <Item>
         <Name Value="EAbort"/>
-      </Item1>
-      <Item2>
+      </Item>
+      <Item>
         <Name Value="ECodetoolError"/>
-      </Item2>
-      <Item3>
+      </Item>
+      <Item>
         <Name Value="EFOpenError"/>
-      </Item3>
+      </Item>
     </Exceptions>
   </Debugging>
 </CONFIG>

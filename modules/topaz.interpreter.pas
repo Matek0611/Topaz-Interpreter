@@ -1496,6 +1496,7 @@ type
     procedure FreeAsyncData(var AValue: TTopazAsyncCallData);
     function PerformAssignment(const AElement, AValue: TTopazObject;
       const AType: TTopazSourceToken; const AThread: TThread = nil): TTopazObject;
+    procedure LexerMessage(AKind: TTopazHintDirectiveKind; AMessage: TTopazSourceString); inline;
   protected var
     FNilCondObj: TObject;
   protected
@@ -1584,14 +1585,14 @@ type
     procedure ReportHintDirective(const AKind: TTopazHintDirectiveKind;
       const AName, AMsg: UnicodeString);
     procedure AddHintToQueue(const AKind: TTopazHintDirectiveKind;
-      const AName, AMsg: UnicodeString; const AThread: TThread = nil);
+      const AName, AMsg: UnicodeString; const AThread: TThread = nil); inline;
     procedure Write(const AObject: TTopazObject; const ALn: Boolean = false);
     procedure Read(const AObject: TTopazObject; const ALn: Boolean = false);
 
-    function CreateObject(const AObject: TTopazObject): TTopazObject; overload;
+    function CreateObject(const AObject: TTopazObject): TTopazObject; overload; inline;
     function CreateObject(const AObject: TTopazObject;
       const ATypeDef: TTopazTypeDefinition;
-      const ACustomType: Boolean = False): TTopazObject; overload;
+      const ACustomType: Boolean = False): TTopazObject; overload; inline;
 
     procedure Visit(AStmt: TTopazStatement; const AKind: TTopazStatementKind; const AThread: TThread = nil); override; overload;
     function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind; const AThread: TThread = nil): Pointer; override; overload;
@@ -1641,6 +1642,7 @@ type
   function TypeDefsArray(const AArray: array of TTopazObject): TTopazTypeDefinitionArray; overload;
   function ObjectsArray(const AArray: array of TTopazObject): TTopazObjectArray; overload;
   function IsBuiltInType(const AName: TTopazSourceString): Boolean;
+  function IsBuiltInTypeFast(const AName: TTopazSourceString): Boolean;
   function Max(const A, B: TTopazNativeRangeValue): TTopazNativeRangeValue; overload;
   function Min(const A, B: TTopazNativeRangeValue): TTopazNativeRangeValue; overload;
   function VisibilityCompatibile(const AWhat, AWhere: TTopazVisibilityLevel): Boolean; inline;
@@ -1671,6 +1673,7 @@ type
 
 var
   CtrlCPressed: Boolean = false;
+  BuildInTypes: TTopazStringList;
 
 function TypeDefsArray(const AArray: array of TTopazTypeDefinition): TTopazTypeDefinitionArray;
 var
@@ -1705,9 +1708,14 @@ begin
     Result[i] := AArray[i];
 end;
 
-function IsBuiltInType(const AName: TTopazSourceString): Boolean; // the fastest version
+function CompareUStr(const A, B: UnicodeString): TValueSign;
 begin
-  case TopazUpperCase(AName) of
+  Result := UnicodeCompareStr(A, B);
+end;
+
+procedure InitBuiltInTypes;
+begin
+  BuildInTypes := TTopazStringList.Create([
     'SYSTEM', 'TTYPEINFO', 'SELF',
 
     'ETOPAZEXCEPTION', 'ETOPAZSOURCEERROR', 'ETOPAZSOURCEEXPECTEDCHAR',
@@ -1727,9 +1735,19 @@ begin
     'TSTRINGARRAY', 'TCHARARRAY', 'TWIDECHARARRAY',
     'TBYTEARRAY', 'TINTEGERARRAY', 'TDOUBLEARRAY', 'TATTRIBUTEARRAY',
     'TBYTES', 'TAUTOARRAY'
-    : exit(true);
-    else exit(false);
-  end;
+  ]);
+
+  BuildInTypes.Sort(@CompareUStr);
+end;
+
+function IsBuiltInType(const AName: TTopazSourceString): Boolean; // the fastest version
+begin
+  Result := BuildInTypes.QuickFind(TopazUpperCase(AName), @CompareUStr) > 0;
+end;
+
+function IsBuiltInTypeFast(const AName: TTopazSourceString): Boolean;
+begin
+  Result := BuildInTypes.QuickFind(AName, @CompareUStr) > 0;
 end;
 
 function Max(const A, B: TTopazNativeRangeValue): TTopazNativeRangeValue;
@@ -11948,6 +11966,12 @@ begin
     AsyncContext(AThread).Collector.CollectObject(Result);
 end;
 
+procedure TTopazInterpreter.LexerMessage(AKind: TTopazHintDirectiveKind;
+  AMessage: TTopazSourceString);
+begin
+  AddHintToQueue(AKind, '', AMessage);
+end;
+
 procedure TTopazInterpreter.TASMSharedGetEvent(
   const AVM: TTopazAssemblyVirtualMachine; const AName: TTopazSourceString;
   const AThread: Pointer);
@@ -13808,7 +13832,7 @@ begin
   FOutputExprStmt := false;
   FNilCondObj := TObject.Create;
   FCorePath := TOPAZ_DEFAULT_CORE_PATH;
-  FLexerData := TTopazSourceLexerData.Create();
+  FLexerData := TTopazSourceLexerData.Create(@LexerMessage);
 
   FAssembly := TTopazAssemblyVirtualMachine.Create;
   FAssembly.OnSharedGet := @TASMSharedGetEvent;
@@ -14418,6 +14442,8 @@ initialization
 
   ReturnNilIfGrowHeapFails := true;
 
+  InitBuiltInTypes;
+
   TTopazTypeDefinitions.FDefs := TTopazTypeDefinitions.Create;
   TTopazTypeDefinitions.FDefs.ResetDefaults;
 
@@ -14435,6 +14461,8 @@ finalization
 
   TTopazTypeDefinitions.FDefs.Free;
   TTopazTypeDefinitionList.FEmptyList.Free;
+
+  BuildInTypes.Free;
 
 end.
 

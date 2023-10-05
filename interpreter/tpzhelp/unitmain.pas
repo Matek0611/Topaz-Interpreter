@@ -284,8 +284,8 @@ begin
   case TheMessage.msg of
     LM_SYSCOMMAND: begin
       case TheMessage.wParamlo of
-        1000: acRefresh.Execute;
-        1001: acColorMode.Execute;
+        1000: acRefresh.Execute();
+        1001: acColorMode.Execute();
       end;
     end;
     else inherited WndProc(TheMessage);

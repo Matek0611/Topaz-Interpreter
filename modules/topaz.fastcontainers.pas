@@ -149,6 +149,13 @@ type
     class function Hash(AValue: T): UInt32; virtual; abstract;
   end;
 
+  { TTopazHashMapUInt32Function }
+
+  TTopazHashMapUInt32Function = packed class(specialize TTopazHashMapAbstractFunction<UInt32>)
+  public
+    class function Hash(AValue: UInt32): UInt32; override;
+  end;
+
   { TTopazHashMapStringFunction }
 
   TTopazHashMapStringFunction = packed class(specialize TTopazHashMapAbstractFunction<UnicodeString>)
@@ -294,6 +301,8 @@ type
     procedure Remove(const AItem: T; const AFree: Boolean = true); virtual;
     procedure Replace(const AIndex1, AIndex2: SizeInt);
     function Find(const AItem: T): SizeInt; virtual;
+    function QuickFind(const AItem: T; AComparator: TTopazListCompare): SizeInt; virtual; overload;
+    function QuickFind(const AItem: T; AComparator: TTopazListCompareGlobal): SizeInt; virtual; overload;
     procedure Sort(AComparator: TTopazListCompare);
     procedure Sort(AComparator: TTopazListCompareGlobal);
     procedure Insert(AIndex: SizeInt; const AItem: T);
@@ -313,6 +322,8 @@ type
     property Count: SizeInt read FSize;
     property OnElementFree: TTopazListFreeElement read FOnElementFree write FOnElementFree;
   end;
+
+  TTopazStringList = class(specialize TTopazList<UnicodeString>);
 
   { TTopazObjectList }
 
@@ -353,6 +364,7 @@ type
     procedure Reset;
     procedure Add(const AElement: T);
     function Pop: T;
+    function Poll: T;
     procedure Modify(APopCount: SizeInt; APushElements: array of T);
     function Size: SizeInt;
     function Empty: Boolean;
@@ -1026,6 +1038,13 @@ begin
   inherited Create(@FreeObject);
 end;
 
+{ TTopazHashMapUInt32Function }
+
+class function TTopazHashMapUInt32Function.Hash(AValue: UInt32): UInt32;
+begin
+  Result := AValue;
+end;
+
 { TTopazHashMapStringFunction }
 
 class function TTopazHashMapStringFunction.Hash(AValue: UnicodeString): UInt32;
@@ -1663,6 +1682,48 @@ begin
     if FArray[i] = AItem then exit(i);
 end;
 
+function TTopazList.QuickFind(const AItem: T; AComparator: TTopazListCompare
+  ): SizeInt;
+var
+  l, r, s: SizeInt;
+begin
+  Result := -1;
+
+  l := 0;
+  r := Size - 1;
+
+  while l < r do begin
+    s := Ceil64((l + r) / 2);
+
+    case AComparator(FArray[s], AItem) of
+      -1: l := s;
+      0: exit(s);
+      1: r := s - 1;
+    end;
+  end;
+end;
+
+function TTopazList.QuickFind(const AItem: T;
+  AComparator: TTopazListCompareGlobal): SizeInt;
+var
+  l, r, s: SizeInt;
+begin
+  Result := -1;
+
+  l := 0;
+  r := Size - 1;
+
+  while l < r do begin
+    s := Ceil64((l + r) / 2);
+
+    case AComparator(FArray[s], AItem) of
+      -1: l := s;
+      0: exit(s);
+      1: r := s - 1;
+    end;
+  end;
+end;
+
 procedure TTopazList.Sort(AComparator: TTopazListCompare);
 begin
   if Empty or not Assigned(AComparator) then exit;
@@ -1871,6 +1932,14 @@ function TTopazArrayWrapper.Pop: T;
 begin
   Result := Last;
   THelperOfT.PopBack(FData);
+end;
+
+function TTopazArrayWrapper.Poll: T;
+begin
+  Result := First;
+
+  if not Empty then
+    Delete(FData, 0, 1);
 end;
 
 procedure TTopazArrayWrapper.Modify(APopCount: SizeInt;

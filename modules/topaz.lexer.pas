@@ -45,7 +45,6 @@ type
   end;
 
   TTopazSourceLexerDataMsgProc = procedure(AKind: TTopazHintDirectiveKind; AMessage: TTopazSourceString) of object;
-  TTopazSourceLexerDataDefProc = procedure(AOperation: TTopazSourceDefineOperation; out AResult: TTopazSourceDefineItem) of object;
 
   { TTopazSourceLexerData }
 
@@ -55,7 +54,7 @@ type
   public
     KeywordsList, PrepList: array of TTopazSourceString;
   public
-    constructor Create();
+    constructor Create(const AMessage: TTopazSourceLexerDataMsgProc);
     destructor Destroy; override;
 
     procedure SendMessage(AKind: TTopazHintDirectiveKind; AMessage: TTopazSourceString);
@@ -117,6 +116,19 @@ type
   TTopazSourceLexerLanguage = (sllEnglish := 0, sllPolish);
 
 const
+  TOPAZSOURCELEXER_KEYWORDS_TOKENS_SET: set of TTopazSourceTokenKind = [
+    stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
+    stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
+    stkDo, stkTo, stkDownto, stkBreak, stkContinue, stkCase, stkArray, stkNil, stkTrue,
+    stkFalse, stkVar, stkVarArgs, stkConst, stkClass, stkInterface, stkSpecialize,
+    stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkProcedure, stkOperator,
+    stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
+    stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
+    stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
+    stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
+    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric
+  ];
+
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
     stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
     stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
@@ -127,7 +139,7 @@ const
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
-    stkAbstract, stkSealed, stkElse, stkAsm
+    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric
   );
 
   TOPAZSOURCELEXER_KEYWORDS_ENGLISH: array of TTopazSourceString = (
@@ -140,7 +152,7 @@ const
     'PRIVATE', 'PROTECTED', 'PUBLIC', 'USE', 'PLATFORM', 'UNIMPLEMENTED',
     'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE', 'EXTERNAL', 'RAISE', 'TRY',
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE', 'AWAIT',
-    'ABSTRACT', 'SEALED', 'ELSE', 'ASM'
+    'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC'
   );
   TOPAZSOURCELEXER_KEYWORDS_POLISH: array of TTopazSourceString = (
     'OTO', 'KONIEC', 'PRZEZ', 'MOD', 'TYP', 'PBL', 'PBP', 'NIE', 'W', 'JEST', 'JAKO',
@@ -152,14 +164,14 @@ const
     'PRYWATNE', 'CHRONIONE', 'PUBLICZNE', 'UŻYJ', 'PLATFORMA', 'NIEZAIMPLEMENTOWANE',
     'PRZESTARZAŁE', 'EKSPERYMENTALNE', 'WIADOMOŚĆ', 'ZEWNĘTRZNA', 'ZGŁOŚ', 'SPRÓBUJ',
     'WYJĄTEK', 'OSTATECZNIE', 'GDY', 'Z', 'STATYCZNA', 'ASYNCHRONICZNA', 'WBUDOWANE', 'OCZEKUJ',
-    'ABSTRAKCYJNA', 'ZAPIECZĘTOWANA', 'INACZEJ', 'ASM'
+    'ABSTRAKCYJNA', 'ZAPIECZĘTOWANA', 'INACZEJ', 'ASM', 'OGÓLNA'
   );
 
   TOPAZSOURCELEXER_PREP_ENGLISH: array of TTopazSourceString = (
-    'DEFINE', 'UNDEFINE', 'LANGUAGE', 'IF', 'ELSE', 'END', 'DEFINED', 'AND', 'OR'
+    'DEFINE', 'UNDEFINE', 'LANGUAGE', 'MESSAGE', 'IF', 'ELSE', 'END', 'DEFINED', 'AND', 'OR', 'NOT'
   );
   TOPAZSOURCELEXER_PREP_POLISH: array of TTopazSourceString = (
-    'ZDEFINUJ', 'ODDEFINIUJ', 'JĘZYK', 'JEŚLI', 'INACZEJ', 'KONIEC', 'ZDEFINIOWANY', 'ORAZ', 'LUB'
+    'ZDEFINUJ', 'ODDEFINIUJ', 'JĘZYK', 'WIADOMOŚĆ', 'JEŚLI', 'INACZEJ', 'KONIEC', 'ZDEFINIOWANY', 'ORAZ', 'LUB', 'NIE'
   );
 
 implementation
@@ -186,11 +198,12 @@ end;
 
 { TTopazSourceLexerData }
 
-constructor TTopazSourceLexerData.Create;
+constructor TTopazSourceLexerData.Create(
+  const AMessage: TTopazSourceLexerDataMsgProc);
 begin
   inherited Create;
 
-  //FOnMessage := ;
+  FOnMessage := AMessage;
 
   KeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
   PrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
