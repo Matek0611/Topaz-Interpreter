@@ -9,7 +9,7 @@ uses
   Classes, SysUtils, Graphics,
   LCLIntf, LCLType,
   SynEditHighlighter, SynEditTypes, SynEditStrConst, SynEditHighlighterFoldBase,
-  Topaz.SourceUtils, Topaz.Lexer, Topaz.FastContainers;
+  Topaz.SourceUtils, Topaz.Lexer, Topaz.FastContainers, Topaz.Parser.Common;
 
 type
 
@@ -52,6 +52,7 @@ type
     FCommentAttr: TSynHighlighterAttributes;
     FIdentifierAttr: TSynHighlighterAttributes;
     FKeywordAttr: TSynHighlighterAttributes;
+    FLexerData: TTopazSourceLexerData;
     FLinesColor: TColor;
     FNumberAttr: TSynHighlighterAttributes;
     FPrepAttr: TSynHighlighterAttributes;
@@ -73,6 +74,8 @@ type
     FKeywordMap: TTopazSyntaxHighlighterKeywordMap;
     FBaseTypesAttr: TSynHighlighterAttributes;
 
+    procedure PrepMsgEvent(AKind: TTopazHintDirectiveKind; AMessage: TTopazSourceString);
+
     procedure MakeMethodTables;
     procedure RebuildKeywordMap;
 
@@ -84,7 +87,6 @@ type
     procedure EnhancedStringProc;
   protected
     Run, FStringLen: SizeInt;
-    KeywordsList, PrepList: array of TTopazSourceString;
 
     function GetIdentChars: TSynIdentChars; override;
     function GetSampleSource: string; override;
@@ -121,6 +123,8 @@ type
   public
     BracketsLevelColors: TTopazBracketsLevelColors;
   published
+    property LexerData: TTopazSourceLexerData read FLexerData;
+
     property BgColor: TColor read FBgColor;
     property SecondaryBgColor: TColor read FSecondaryBgColor;
     property LinesColor: TColor read FLinesColor;
@@ -128,6 +132,7 @@ type
     property SelectedLineColor: TColor read FSelectedLineColor;
     property SyncroMatchActive: TColor read FSyncroMatchActive;
     property SyncroMatchSync: TColor read FSyncroMatchSync;
+
     property UnknownAttr: TSynHighlighterAttributes read FUnknownAttr write FUnknownAttr;
     property KeywordAttr: TSynHighlighterAttributes read FKeywordAttr write FKeywordAttr;
     property IdentifierAttr: TSynHighlighterAttributes read FIdentifierAttr write FIdentifierAttr;
@@ -150,6 +155,12 @@ var
   Identifiers: array[#0..#255] of ByteBool;
 
 { TTopazSyntaxHighlighter }
+
+procedure TTopazSyntaxHighlighter.PrepMsgEvent(AKind: TTopazHintDirectiveKind;
+  AMessage: TTopazSourceString);
+begin
+  //
+end;
 
 procedure TTopazSyntaxHighlighter.MakeMethodTables;
 var
@@ -183,8 +194,8 @@ var
 begin
   FKeywordMap.Clear;
 
-  for i := Low(KeywordsList) to High(KeywordsList) do
-    FKeywordMap[KeywordsList[i]{%H-}] := i;
+  for i := Low(FLexerData.KeywordsList) to High(FLexerData.KeywordsList) do
+    FKeywordMap[FLexerData.KeywordsList[i]{%H-}] := i;
 end;
 
 procedure TTopazSyntaxHighlighter.UnknownProc;
@@ -254,13 +265,13 @@ begin
   SetString(s, FToIdent, FStringLen);
   s := {%H-}TopazUpperCase(s{%H-});
 
-  if s{%H-} = KeywordsList[0] then begin
+  if s{%H-} = FLexerData.KeywordsList[0] then begin
     StartCodeFoldBlock(Pointer(Ord(rsBlockContext)));
     exit(tkKeyword);
   end else if s = 'ASM' then begin
     StartCodeFoldBlock(Pointer(Ord(rsAsmContext)));
     exit(tkKeyword);
-  end else if s{%H-} = KeywordsList[1] then begin
+  end else if s{%H-} = FLexerData.KeywordsList[1] then begin
     EndCodeFoldBlock();
     exit(tkKeyword);
   end else if IsBuiltInTypeFast(s{%H-}) then
@@ -295,7 +306,7 @@ function TTopazSyntaxHighlighter.CreateFoldConfigInstance(Index: Integer
 var
   m: TSynCustomFoldConfigModes;
 begin
-  m := [fmFold];
+  m := [fmFold, fmMarkup];
   //if TPascalCodeFoldBlockType(Index) in PascalWordTripletRanges then
   //  m := [fmMarkup];
 
@@ -320,7 +331,7 @@ function TTopazSyntaxHighlighter.GetFoldConfigInstance(Index: Integer
 begin
   Result := inherited GetFoldConfigInstance(Index);
 
-  Result.Modes := [fmFold];
+  Result.Modes := [fmFold, fmMarkup];
 
   if TTopazSyntaxRangeState(Index) in TopazSyntaxRangeStateContext then
     Result.Modes := Result.Modes + [fmOutline];
@@ -336,8 +347,7 @@ begin
   inherited Create(AOwner);
 
   MakeMethodTables;
-  KeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
-  PrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
+  FLexerData := TTopazSourceLexerData.Create(@PrepMsgEvent);
 
   FKeywordMap := TTopazSyntaxHighlighterKeywordMap.Create();
   RebuildKeywordMap;
@@ -380,6 +390,7 @@ end;
 
 destructor TTopazSyntaxHighlighter.Destroy;
 begin
+  FLexerData.Free;
   FKeywordMap.Free;
 
   inherited Destroy;

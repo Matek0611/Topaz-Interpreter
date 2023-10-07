@@ -58,7 +58,7 @@ begin
   MainEditor.Lines.LoadFromFile('core/Topaz.Core.Random.tpz');
   //MainEditor.DoubleBuffered := true;
   MainEditor.Highlighter := TTopazSyntaxHighlighter.Create(self);
-  MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
+  //MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
   MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupHighlightAllCaret.Create(MainEditor));
   MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupRainbowBrackets.Create(MainEditor));
 

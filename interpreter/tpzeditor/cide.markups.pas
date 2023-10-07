@@ -29,7 +29,6 @@ type
   private
     FNeedInvalidate: Boolean;
     FColors: array[Low(TTopazBracketsLevelColors)..High(TTopazBracketsLevelColors)] of TSynSelectedColor;
-    FColorIndex: Byte;
     FList: TTopazRainbowBracketInfoList;
   protected
     procedure DoTopLineChanged(OldTopLine : Integer); override;
@@ -61,7 +60,8 @@ implementation
 
 class function TTopazHashMapPointFunction.Hash(AValue: TPoint): UInt32;
 begin
-  Result := AValue.Y + AValue.X;
+  Result := not AValue.X - not AValue.Y + AValue.X + AValue.Y;
+  //Result := TTopazHashMapStringFunction.Hash(AValue.X.ToString + AValue.Y.ToString);
 end;
 
 { TTopazSynEditMarkupRainbowBrackets }
@@ -152,25 +152,27 @@ function TTopazSynEditMarkupRainbowBrackets.GetMarkupAttributeAtRowCol(
 var
   id: Byte;
 begin
-  if FList.FindOnly(TPoint.Create(aRow, aStartCol.Logical), id) then
-    Result := FColors[id]
-  else
-    Result := nil;
+  if FList.FindOnly(TPoint.Create(aRow, aStartCol.Logical), id) and (SynEdit.Lines[aRow-1][aStartCol.Logical] in ['(', '[', ')', ']']) then begin
+    Result := FColors[id];
+    //Result.SetFrameBoundsLog(aStartCol.Logical - 1, aStartCol.Logical + 1);
+  end else Result := nil;
 end;
 
 procedure TTopazSynEditMarkupRainbowBrackets.GetNextMarkupColAfterRowCol(
   const aRow: Integer; const aStartCol: TLazSynDisplayTokenBound;
   const AnRtlInfo: TLazSynDisplayRtlInfo; out ANextPhys, ANextLog: Integer);
 begin
-  if aRow >= SynEdit.Lines.Count then begin
-    ANextLog := -1;
-  end else begin
-    if aStartCol.Logical > SynEdit.Lines[aRow].Length then begin
-      ANextLog := 1;
-    end else begin
-      ANextLog := aStartCol.Logical + 1;
-    end;
-  end;
+  ANextLog := -1;
+  ANextPhys := -1;
+  //if aRow >= SynEdit.Lines.Count then begin
+  //  ANextLog := -1;
+  //end else begin
+  //  if aStartCol.Logical > SynEdit.Lines[aRow].Length then begin
+  //    ANextLog := 1;
+  //  end else begin
+  //    ANextLog := aStartCol.Logical + 1;
+  //  end;
+  //end;
 end;
 
 procedure TTopazSynEditMarkupRainbowBrackets.UpdateColors(
@@ -180,8 +182,11 @@ var
 begin
   if not Assigned(AHighlighter) then exit;
 
-  for i := Low(FColors) to High(FColors) do
+  for i := Low(FColors) to High(FColors) do begin
+    FColors[i].ForePriority := 1;
     FColors[i].Foreground := AHighlighter.BracketsLevelColors[i];
+    FColors[i].Background := clNone;
+  end;
 
   if SynEdit.Visible then
     InvalidateRainbowBrackets;
@@ -191,36 +196,52 @@ procedure TTopazSynEditMarkupRainbowBrackets.InvalidateRainbowBrackets;
 var
   i, j: SizeInt;
   stackp, stackb: specialize TTopazArrayWrapper<TPoint>;
+  color: Byte;
 begin
   FNeedInvalidate := True;
   if (not SynEdit.HandleAllocated) or (FPaintLock > 0) or (not SynEdit.IsVisible) then
     exit;
   FNeedInvalidate := False;
 
-  FColorIndex := 0;
+  color := High(FColors);
   FList.Clear;
 
   stackp.Reset;
   stackb.Reset;
 
-  for i := SynEdit.TopLine to Min(SynEdit.Lines.Count - 1, SynEdit.TopLine + SynEdit.LinesInWindow - 1) do begin
+  //for i := SynEdit.TopLine to Min(SynEdit.Lines.Count - 1, SynEdit.TopLine + SynEdit.LinesInWindow - 1) do begin
+  for i := 0 to SynEdit.Lines.Count - 1 do begin
     for j := 1 to SynEdit.Lines[i-1].Length do begin
       case SynEdit.Lines[i-1][j] of
         '(':
-          stackp.Add(TPoint.Create(j, i));
+          begin
+            stackp.Add(TPoint.Create(i, j));
+            color := (color + 1) mod Length(FColors);
+          end;
         '[':
-          stackb.Add(TPoint.Create(j, i));
+          begin
+            stackb.Add(TPoint.Create(i, j));
+            color := (color + 1) mod Length(FColors);
+          end;
         ')':
           if not stackp.Empty then begin
-            FList.Insert(stackp.Poll, FColorIndex);
-            FList.Insert(TPoint.Create(j, i), FColorIndex);
-            FColorIndex := (FColorIndex + 1) mod Length(FColors);
+            FList.Insert(stackp.Pop, color);
+            FList.Insert(TPoint.Create(i, j), color);
+
+            if color = 0 then
+              color := High(FColors)
+            else
+              color := (color - 1) mod Length(FColors);
           end;
         ']':
           if not stackb.Empty then begin
-            FList.Insert(stackb.Poll, FColorIndex);
-            FList.Insert(TPoint.Create(j, i), FColorIndex);
-            FColorIndex := (FColorIndex + 1) mod Length(FColors);
+            FList.Insert(stackb.Pop, color);
+            FList.Insert(TPoint.Create(i, j), color);
+
+            if color = 0 then
+              color := High(FColors)
+            else
+              color := (color - 1) mod Length(FColors);
           end;
       end;
     end;

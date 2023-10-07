@@ -612,9 +612,11 @@ object MainForm: TMainForm
     MarkupInfo.FrameColor = 10007704
     MarkupInfoCurrent.Background = clNone
     MarkupInfoCurrent.Foreground = clNone
+    MarkupInfoCurrent.FrameColor = clAqua
     MarkupInfoCurrent.FrameEdges = sfeNone
     MarkupInfoSync.Background = clNone
     MarkupInfoSync.Foreground = clNone
+    MarkupInfoSync.FrameColor = clFuchsia
     MarkupInfoSync.FrameEdges = sfeNone
     MarkupInfoArea.Background = clMoneyGreen
     MarkupInfoArea.Foreground = clNone
