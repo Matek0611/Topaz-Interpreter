@@ -6,21 +6,27 @@ unit CIDE.Utils;
 interface
 
 uses
-  Classes, SysUtils, Graphics, Forms, Themes, Controls;
+  Classes, SysUtils, Graphics, Forms, Themes, Controls, Math
+  {$IFDEF WINDOWS}, Windows, DwmApi, UxTheme{$ENDIF};
 
 var
   AccentColor: TColor = $00007CFF;
   AccentTextColor: TColor = $009E054B;
   AccentBorderColor: TColor = $004C13FF;
 
+  DarkModeActive: Boolean = False;
+
 procedure SetupFormTitleBar(AForm: TCustomForm); inline;
 procedure SetControlDarkMode(AControl: TWinControl; const AActive: Boolean); inline;
 
-implementation
-
 {$IFDEF WINDOWS}
-uses Windows, DwmApi, UxTheme;
+const
+  PrevWndProc: WNDPROC = nil;
+
+function WndCallback(AHWnd: HWND; uMsg: UINT; wParam: WParam; lParam: LParam): LRESULT; stdcall;
 {$ENDIF}
+
+implementation
 
 procedure SetupFormTitleBar(AForm: TCustomForm);
 const
@@ -58,6 +64,51 @@ begin
 
   AControl.Invalidate;
 end;
+
+{$ifdef windows}
+function WndCallback(AHWnd: HWND; uMsg: UINT; wParam: WParam; lParam: LParam): LRESULT; stdcall;
+const
+  OBJID_MENU = LONG($FFFFFFFD);
+var
+  dc: HDC;
+  brush: TBrush;
+  clientRect, windowRect: TRect;
+  mbi: MENUBARINFO;
+begin
+  case uMsg of
+     WM_NCPAINT,
+     WM_NCACTIVATE: begin
+       Result := Windows.DefWindowProc(AHWnd, uMsg, WParam, LParam);
+
+       FillChar(mbi{%H-}, SizeOf(mbi), 0);
+       mbi.cbSize := SizeOf(mbi);
+       if not GetMenuBarInfo(AHWnd, OBJID_MENU, 0, @mbi) then
+         exit;
+
+       dc := GetWindowDC(AHWnd);
+       try
+         GetClientRect(AHWnd, clientRect);
+         MapWindowPoints(AHWnd, 0, clientRect, 2);
+         GetWindowRect(AHWnd, windowRect);
+         OffsetRect(clientRect, -windowRect.Left, -windowRect.Top);
+         clientRect.bottom := clientRect.Top;
+         Dec(clientRect.Top);
+
+         brush := TBrush.Create;
+         brush.Color := IfThen(DarkModeActive, $252525, $f8f8f8);
+         FillRect(dc, clientRect, brush.Reference.Handle);
+         FreeAndNil(brush);
+       finally
+         ReleaseDC(AHWnd, dc);
+       end;
+       exit;
+     end;
+  end;
+
+  if Assigned(PrevWndProc) then
+    Result := CallWindowProc(PrevWndProc, AHWnd, uMsg, WParam, LParam);
+end;
+{$endif}
 
 initialization
   {$IFDEF WINDOWS}

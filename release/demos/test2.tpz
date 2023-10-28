@@ -32,7 +32,7 @@ type pointext = extension(point2di)
 end;
 }
 
-//foreach(nil, 5, 7**9, 'dsfd');
+foreach(nil(), 5, 7**9, 'dsfd');
 foreach2(function(x: integer): integer => x**x, 3, 9);
 
 type int = integer;

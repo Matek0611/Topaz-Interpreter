@@ -5,18 +5,19 @@ object MainForm: TMainForm
   Width = 700
   AllowDropFiles = True
   Caption = 'Topaz CIDE'
-  ClientHeight = 500
+  ClientHeight = 480
   ClientWidth = 700
   Constraints.MinHeight = 300
   Constraints.MinWidth = 300
+  Menu = MainMenu
   OnActivate = FormActivate
   OnCreate = FormCreate
   Position = poScreenCenter
   LCLVersion = '2.2.4.0'
   inline MainEditor: TSynEdit
     Left = 0
-    Height = 468
-    Top = 32
+    Height = 480
+    Top = 0
     Width = 700
     Align = alClient
     Font.Height = -15
@@ -507,45 +508,6 @@ object MainForm: TMainForm
       end
     end
   end
-  object MainToolBar: TToolBar
-    Left = 0
-    Top = 0
-    Width = 700
-    AutoSize = True
-    ButtonHeight = 32
-    ButtonWidth = 32
-    Caption = 'MainToolBar'
-    EdgeBorders = []
-    Images = MainImageList
-    ShowCaptions = True
-    TabOrder = 1
-    OnPaintButton = MainToolBarPaintButton
-    object ToolButton1: TToolButton
-      Left = 1
-      Top = 0
-      Caption = 'ToolButton1'
-      ImageIndex = 0
-    end
-    object ToolButton2: TToolButton
-      Left = 74
-      Top = 0
-      Caption = 'ToolButton2'
-      Style = tbsCheck
-    end
-    object ToolButton3: TToolButton
-      Left = 147
-      Height = 32
-      Top = 0
-      Caption = 'ToolButton3'
-      Style = tbsSeparator
-    end
-    object ToolButton4: TToolButton
-      Left = 155
-      Top = 0
-      Caption = 'ToolButton4'
-      Style = tbsDropDown
-    end
-  end
   object MainSynPluginSyncroEdit: TSynPluginSyncroEdit
     KeystrokesSelecting = <    
       item
@@ -651,6 +613,21 @@ object MainForm: TMainForm
       Caption = 'Switch Theme'
       OnExecute = acThemeExecute
       ShortCut = 24660
+    end
+    object Action1: TAction
+      Caption = 'Action1'
+    end
+    object Action2: TAction
+      Caption = 'Action2'
+    end
+    object Action3: TAction
+      Caption = 'Action3'
+    end
+    object Action4: TAction
+      Caption = 'Action4'
+    end
+    object Action5: TAction
+      Caption = 'Action5'
     end
   end
   object MainImageList: TImageList
@@ -997,5 +974,93 @@ object MainForm: TMainForm
       EC6C3A15B22827D062AC3DF1BD95CA65AA63A8C71F31C12D66945BE43B637C67
       F2F019C0429FA98F066BB0064B6DEBFF463D51B0
     }
+  end
+  object MainMenu: TMainMenu
+    OwnerDraw = True
+    OnDrawItem = MainMenuDrawItem
+    OnMeasureItem = MainMenuMeasureItem
+    Left = 106
+    Top = 51
+    object MenuItem1: TMenuItem
+      Caption = 'File'
+      object MenuItem6: TMenuItem
+        Caption = 'MenuItem6'
+      end
+      object MenuItem7: TMenuItem
+        Caption = 'MenuItem7'
+      end
+    end
+    object MenuItem2: TMenuItem
+      Caption = 'Edit'
+      object MenuItem8: TMenuItem
+        Caption = 'MenuItem8'
+      end
+      object MenuItem9: TMenuItem
+        Caption = 'MenuItem9'
+      end
+      object MenuItem10: TMenuItem
+        Caption = 'MenuItem10'
+      end
+      object MenuItem11: TMenuItem
+        Caption = 'MenuItem11'
+      end
+    end
+    object MenuItem22: TMenuItem
+      Caption = 'Run'
+      object MenuItem23: TMenuItem
+        Caption = 'MenuItem23'
+      end
+      object MenuItem24: TMenuItem
+        Caption = 'MenuItem24'
+      end
+      object MenuItem25: TMenuItem
+        Caption = 'MenuItem25'
+      end
+    end
+    object MenuItem3: TMenuItem
+      Caption = 'Tools'
+      object MenuItem12: TMenuItem
+        Caption = 'MenuItem12'
+        object MenuItem26: TMenuItem
+          Caption = 'MenuItem26'
+        end
+        object MenuItem27: TMenuItem
+          Caption = 'MenuItem27'
+        end
+      end
+      object MenuItem13: TMenuItem
+        Caption = 'MenuItem13'
+      end
+      object MenuItem14: TMenuItem
+        Caption = 'MenuItem14'
+      end
+      object MenuItem15: TMenuItem
+        Caption = 'MenuItem15'
+      end
+    end
+    object MenuItem4: TMenuItem
+      Caption = 'View'
+      object MenuItem16: TMenuItem
+        Caption = 'MenuItem16'
+      end
+      object MenuItem17: TMenuItem
+        Caption = 'MenuItem17'
+      end
+      object MenuItem18: TMenuItem
+        Caption = 'MenuItem18'
+      end
+      object MenuItem19: TMenuItem
+        Caption = 'MenuItem19'
+      end
+    end
+    object MenuItem5: TMenuItem
+      Caption = 'Help'
+      object MenuItem20: TMenuItem
+        Caption = 'MenuItem20'
+      end
+      object MenuItem21: TMenuItem
+        Caption = 'MenuItem21'
+      end
+    end
   end
 end

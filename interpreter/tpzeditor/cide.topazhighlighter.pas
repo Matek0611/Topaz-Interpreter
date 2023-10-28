@@ -14,7 +14,7 @@ uses
 type
 
   TTopazSyntaxTokenKind = (
-    tkNone, tkWhiteSpace,
+    tkNone, tkWhiteSpace, tkComment, tkCommentParam,
     tkKeyword, tkBasicType, tkIdentifier, tkSymbol, tkString,
     tkEOF);
 
@@ -73,6 +73,7 @@ type
     FUnknownAttr: TSynHighlighterAttributes;
     FKeywordMap: TTopazSyntaxHighlighterKeywordMap;
     FBaseTypesAttr: TSynHighlighterAttributes;
+    FCommentBrackets: Integer;
 
     procedure PrepMsgEvent(AKind: TTopazHintDirectiveKind; AMessage: TTopazSourceString);
 
@@ -85,6 +86,10 @@ type
     procedure IdentProc;
     procedure StringProc;
     procedure EnhancedStringProc;
+    procedure MultiLineCommentProc;
+    procedure AtProc;
+    procedure DocCommentParamProc;
+    procedure PreprocessorProc;
   protected
     Run, FStringLen: SizeInt;
 
@@ -168,10 +173,13 @@ var
 begin
   for I := #0 to #255 do
     case I of
-      //'&', '}', '{', ':', ',', ']', '[', '*', '`',
+      //'&', ':', ',', ']', '[', '*', '`',
       //'^', ')', '(', ';', '/', '=', '-', '+', '!', '\',
       //'%', '|', '~' :
       //  FProcTable[I] := @SymbolProc;
+      '@': FProcTable[I] := @AtProc;
+      '{', '}':
+        FProcTable[I] := @MultiLineCommentProc;
       'A'..'Z', 'a'..'z', '_':
         FProcTable[I] := @IdentProc;
       #0:
@@ -210,6 +218,7 @@ end;
 
 procedure TTopazSyntaxHighlighter.NullProc;
 begin
+  FRange := rsNone;
   FTokenID := tkEOF;
 end;
 
@@ -224,7 +233,7 @@ end;
 
 procedure TTopazSyntaxHighlighter.IdentProc;
 begin
-  FTokenID := IdentKind((FLine + Run));
+  FTokenID := IdentKind(FLine + Run);
   Inc(Run, FStringLen);
 
   while Identifiers[FLine[Run]] do Inc(Run);
@@ -238,6 +247,65 @@ end;
 procedure TTopazSyntaxHighlighter.EnhancedStringProc;
 begin
 
+end;
+
+procedure TTopazSyntaxHighlighter.MultiLineCommentProc;
+begin
+  FTokenID := tkComment;
+
+  if not (FRange in [rsMultilineComment, rsDocComment]) and (FLine[Run] = '{') then begin
+    FRange := rsMultilineComment;
+    FCommentBrackets := 1;
+
+    Inc(Run);
+    if (FLine[Run] = '*') and (FLine[Run+1] = '*') then begin
+      Inc(Run, 2);
+      FRange := rsDocComment;
+    end;
+
+    StartCodeFoldBlock(Pointer(Ord(FRange)));
+  end;
+
+  while not (FLine[Run] in [#0, #13, #10]) do begin
+    case FLine[Run] of
+      '{': Inc(FCommentBrackets);
+      '}': begin
+        Dec(FCommentBrackets);
+        if FCommentBrackets < 1 then begin
+          EndCodeFoldBlock();
+          Inc(Run);
+          FRange := rsNone;
+          exit;
+        end;
+      end;
+      '@': if FRange = rsDocComment then exit;
+    end;
+
+    Inc(Run);
+  end;
+
+  while (FLine[Run] in [#13, #10]) do Inc(Run);
+end;
+
+procedure TTopazSyntaxHighlighter.AtProc;
+begin
+  if FRange = rsDocComment then
+    DocCommentParamProc
+  else
+    PreprocessorProc;
+end;
+
+procedure TTopazSyntaxHighlighter.DocCommentParamProc;
+begin
+  FTokenID := tkCommentParam;
+  Inc(Run);
+
+  while Identifiers[FLine[Run]] do Inc(Run);
+end;
+
+procedure TTopazSyntaxHighlighter.PreprocessorProc;
+begin
+  UnknownProc;
 end;
 
 function TTopazSyntaxHighlighter.GetIdentChars: TSynIdentChars;
@@ -267,9 +335,11 @@ begin
 
   if s{%H-} = FLexerData.KeywordsList[0] then begin
     StartCodeFoldBlock(Pointer(Ord(rsBlockContext)));
+    FRange := rsBlockContext;
     exit(tkKeyword);
   end else if s = 'ASM' then begin
     StartCodeFoldBlock(Pointer(Ord(rsAsmContext)));
+    FRange := rsAsmContext;
     exit(tkKeyword);
   end else if s{%H-} = FLexerData.KeywordsList[1] then begin
     EndCodeFoldBlock();
@@ -425,9 +495,10 @@ function TTopazSyntaxHighlighter.GetDefaultAttribute(Index: integer
   ): TSynHighlighterAttributes;
 begin
   case TTopazSyntaxTokenKind(Index) of
-    tkKeyword: Result := FKeywordAttr;
+    tkKeyword, tkCommentParam: Result := FKeywordAttr;
     tkBasicType: Result := FBaseTypesAttr;
     tkIdentifier: Result := FIdentifierAttr;
+    tkComment: Result := FCommentAttr;
     tkNone: Result := FUnknownAttr;
     else Result := nil;
   end;
@@ -459,7 +530,12 @@ begin
   FTokenPos := Run;
 
   case FRange of
-    rsSimpleComment: ;
+    rsMultilineComment, rsDocComment:
+      case FLine[Run] of
+        #0: NullProc();
+        '@': AtProc();
+        else MultiLineCommentProc();
+      end;
     else FProcTable[FLine[Run]]();
   end;
 end;

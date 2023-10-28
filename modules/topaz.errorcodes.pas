@@ -215,7 +215,7 @@ begin
   TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED := 'The names of namespace parts, functions, parameters, modules, alises and exports cannot be names of built-in elements.';
   TOPAZ_RS_SOURCE_INVALID_ESCAPE := 'Invalid escape sequence in enhanced string: \%s.';
   TOPAZ_RS_SOURCE_INVALID_CODEPOINT := 'Invalid Unicode code point: U+%06s.';
-  TOPAZ_RS_SOURCE_ELEMENT_EXISTS := 'Element "%s" is already declared. Consider using a different name.';
+  TOPAZ_RS_SOURCE_ELEMENT_EXISTS := 'Element "%s" is already declared in this context. Consider using a different name.';
 
   TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Cannot initialize the element with itself.';
   TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := '"%s" instruction cannot be placed outside the loop.';
@@ -427,7 +427,7 @@ begin
   TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED := 'Nazwy części przestrzeni nazw, funkcji, parametrów, modułów, aliasów i eksportów nie mogą być nazwami elementów wbudowanych.';
   TOPAZ_RS_SOURCE_INVALID_ESCAPE := 'Nieprawidłowa sekwencja wyjścia w rozszerzonym łańcuchu: \%s.';
   TOPAZ_RS_SOURCE_INVALID_CODEPOINT := 'Nieprawidłowy punkt kodowy Unicode: U+%06s.';
-  TOPAZ_RS_SOURCE_ELEMENT_EXISTS := 'Element „%s” jest już zadeklarowany. Rozważ użycie innej nazwy.';
+  TOPAZ_RS_SOURCE_ELEMENT_EXISTS := 'Element „%s” jest już zadeklarowany w tym kontekście. Rozważ użycie innej nazwy.';
 
   TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Nie można zainicjować elementu z samym sobą.';
   TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := 'Instrukcja „%s” nie może być umieszczona poza pętlą.';

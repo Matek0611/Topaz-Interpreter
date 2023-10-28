@@ -12447,6 +12447,9 @@ var
   nvar: TTopazVariable;
   cust: Boolean = false;
 begin
+  if AsyncContext(AThread).Elements.FindOnly(TopazUpperCase(decl.Name.Term)) then
+    raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_ELEMENT_EXISTS, [decl.Name.Term]), TOPAZ_SOURCE_ELEMENT_EXISTS, self);
+
   if IsBuiltInType(decl.Name.Term) then
     raise ETopazRuntimeError.Create(decl.StartPos, decl.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_INBUILT_ILLEGAL_MODIFY, [decl.Name.Term]), TOPAZ_RUNTIME_INBUILT_ILLEGAL_MODIFY, self);
 
