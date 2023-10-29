@@ -20,9 +20,10 @@ type
 
   TTopazSyntaxRangeState = (
     rsNone,
-    rsBlockContext, rsAsmContext, rsBrackets,
-    rsSimpleComment, rsMultilineComment, rsDocComment,
-    rsPreprocessor,
+    rsBlockContext, rsAsmContext,
+    rsCase,
+    rsBrackets,
+    rsMultilineComment, rsDocComment,
     rsString, rsEnhancedString,
     rsVarConst, rsType, rsTypeAlias, rsTypeEnum, rsTypeRecordUnion, rsTypeClass,
     rsTypeExtension, rsTypeSection,
@@ -90,6 +91,8 @@ type
     procedure AtProc;
     procedure DocCommentParamProc;
     procedure PreprocessorProc;
+    procedure SlashProc;
+    procedure SymbolProc;
   protected
     Run, FStringLen: SizeInt;
 
@@ -149,7 +152,7 @@ type
   end;
 
 const
-  TopazSyntaxRangeStateEssential = [rsSimpleComment..rsTypeSection];
+  TopazSyntaxRangeStateEssential = [rsMultilineComment..rsTypeSection];
   TopazSyntaxRangeStateContext = [rsBlockContext, rsAsmContext, rsBrackets];
 
 implementation
@@ -173,11 +176,13 @@ var
 begin
   for I := #0 to #255 do
     case I of
-      //'&', ':', ',', ']', '[', '*', '`',
-      //'^', ')', '(', ';', '/', '=', '-', '+', '!', '\',
-      //'%', '|', '~' :
-      //  FProcTable[I] := @SymbolProc;
-      '@': FProcTable[I] := @AtProc;
+      ':', ',', ']', '[', '*', ')', '(', ';', '=',
+      '-', '+', '.', '>', '<', '?':
+        FProcTable[I] := @SymbolProc;
+      '@':
+        FProcTable[I] := @AtProc;
+      '/':
+        FProcTable[I] := @SlashProc;
       '{', '}':
         FProcTable[I] := @MultiLineCommentProc;
       'A'..'Z', 'a'..'z', '_':
@@ -218,7 +223,6 @@ end;
 
 procedure TTopazSyntaxHighlighter.NullProc;
 begin
-  FRange := rsNone;
   FTokenID := tkEOF;
 end;
 
@@ -263,7 +267,7 @@ begin
       FRange := rsDocComment;
     end;
 
-    StartCodeFoldBlock(Pointer(Ord(FRange)));
+    StartCodeFoldBlock({%H-}Pointer(Ord(FRange)));
   end;
 
   while not (FLine[Run] in [#0, #13, #10]) do begin
@@ -272,13 +276,13 @@ begin
       '}': begin
         Dec(FCommentBrackets);
         if FCommentBrackets < 1 then begin
-          EndCodeFoldBlock();
           Inc(Run);
+          EndCodeFoldBlock();
           FRange := rsNone;
           exit;
         end;
       end;
-      '@': if FRange = rsDocComment then exit;
+      '@': if (FRange = rsDocComment) and Identifiers[FLine[Run+1]] then exit;
     end;
 
     Inc(Run);
@@ -306,6 +310,82 @@ end;
 procedure TTopazSyntaxHighlighter.PreprocessorProc;
 begin
   UnknownProc;
+end;
+
+procedure TTopazSyntaxHighlighter.SlashProc;
+begin
+  if FLine[Run+1] = '/' then begin
+    FTokenID := tkComment;
+    Inc(Run, 2);
+
+    while not (FLine[Run] in [#0, #13, #10]) do Inc(Run);
+  end else begin
+    FTokenID := tkSymbol;
+    Inc(Run);
+  end;
+end;
+
+procedure TTopazSyntaxHighlighter.SymbolProc;
+
+  procedure CheckNextSymbol(APos: SizeInt);
+  begin
+    if FProcTable[FLine[APos]] <> @SymbolProc then
+      FTokenID := tkSymbol
+    else
+      FTokenID := tkNone;
+  end;
+
+begin
+  case FLine[Run] of
+    '(', ')', '[', ']', ';', '+', '-': begin
+      FTokenID := tkSymbol;
+      Inc(Run);
+    end;
+    ',': begin
+      CheckNextSymbol(Run+1);
+      Inc(Run);
+    end;
+    '.', '?', '*': begin
+      if FLine[Run+1] = FLine[Run] then begin
+        CheckNextSymbol(Run+2);
+        Inc(Run, 2);
+      end else begin
+        CheckNextSymbol(Run+1);
+        Inc(Run);
+      end;
+    end;
+    ':': begin
+      if FLine[Run+1] = '=' then begin
+        CheckNextSymbol(Run+2);
+        Inc(Run, 2);
+      end else begin
+        CheckNextSymbol(Run+1);
+        Inc(Run);
+      end;
+    end;
+    '=': begin
+      if FLine[Run+1] = '>' then begin
+        CheckNextSymbol(Run+2);
+        Inc(Run, 2);
+      end else begin
+        CheckNextSymbol(Run+1);
+        Inc(Run);
+      end;
+    end;
+    '<', '>': begin
+      if FLine[Run+1] in ['>', '=', '<'] then begin
+        CheckNextSymbol(Run+2);
+        Inc(Run, 2);
+      end else begin
+        CheckNextSymbol(Run+1);
+        Inc(Run);
+      end;
+    end;
+    else begin
+      FTokenID := tkNone;
+      Inc(Run);
+    end;
+  end;
 end;
 
 function TTopazSyntaxHighlighter.GetIdentChars: TSynIdentChars;
@@ -341,6 +421,10 @@ begin
     StartCodeFoldBlock(Pointer(Ord(rsAsmContext)));
     FRange := rsAsmContext;
     exit(tkKeyword);
+  end else if s = 'CASE' then begin
+    StartCodeFoldBlock(Pointer(Ord(rsCase)));
+    FRange := rsCase;
+    exit(tkKeyword);
   end else if s{%H-} = FLexerData.KeywordsList[1] then begin
     EndCodeFoldBlock();
     exit(tkKeyword);
@@ -358,12 +442,12 @@ end;
 
 function TTopazSyntaxHighlighter.IsComment: Boolean;
 begin
-  Result := FRange in [rsSimpleComment, rsMultilineComment, rsDocComment];
+  Result := FRange in [rsMultilineComment, rsDocComment];
 end;
 
 function TTopazSyntaxHighlighter.CanColorBrackets: Boolean;
 begin
-  Result := not (FRange in [rsSimpleComment..rsDocComment]);
+  Result := not (FRange in [rsMultilineComment..rsDocComment]);
 end;
 
 function TTopazSyntaxHighlighter.CanAcceptKeywords: Boolean;
@@ -424,6 +508,8 @@ begin
 
   FRange := rsNone;
   FRangeLevel := rslDefault;
+
+  FCommentBrackets := 0;
 
   FUnknownAttr := TSynHighlighterAttributes.Create('Unknown', 'Unknown');
   FUnknownAttr.FrameStyle := slsWaved;
@@ -530,13 +616,22 @@ begin
   FTokenPos := Run;
 
   case FRange of
-    rsMultilineComment, rsDocComment:
+    rsMultilineComment:
+      case FLine[Run] of
+        #0: NullProc();
+        else MultiLineCommentProc();
+      end;
+    rsDocComment:
       case FLine[Run] of
         #0: NullProc();
         '@': AtProc();
         else MultiLineCommentProc();
       end;
-    else FProcTable[FLine[Run]]();
+    else begin
+      FRange := rsNone;
+      FCommentBrackets := 0;
+      FProcTable[FLine[Run]]();
+    end;
   end;
 end;
 
@@ -544,7 +639,7 @@ procedure TTopazSyntaxHighlighter.SetRange(Value: Pointer);
 begin
   inherited SetRange(Value);
 
-  FRange := TTopazSyntaxRangeState({%H-}PtrUInt(Value));
+  FRange := TTopazSyntaxRangeState({%H-}PtrUInt(CodeFoldRange.RangeType));
   FRangeLevel := rslDefault;
 end;
 
@@ -554,6 +649,7 @@ begin
 
   FRange := rsNone;
   FRangeLevel := rslDefault;
+  FCommentBrackets := 0;
 end;
 
 procedure TTopazSyntaxHighlighter.GetTokenEx(out TokenStart: PChar; out

@@ -1186,7 +1186,7 @@ begin
   str := ReadIdentifier;
 
   SkipWhitespaces;
-  str := TopazUpperCase(str);
+  str := TopazUpperCase(str);   // trzeba jeszcze sparsować \ (przeniesienie do nowej linii)
 
   if str = FData.PrepList[0] then begin
 
@@ -1275,10 +1275,10 @@ begin
         AddToken(stkSquareRight, FCurrent);
         Next;
       end;
-      '^': begin
-        AddToken(stkCaret, FCurrent);
-        Next;
-      end;
+      //'^': begin
+      //  AddToken(stkCaret, FCurrent);
+      //  Next;
+      //end;
       '@': begin
         ConsumePreprocessor;
       end;

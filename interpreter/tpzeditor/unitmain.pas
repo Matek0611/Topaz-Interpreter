@@ -89,7 +89,8 @@ procedure TMainForm.FormCreate(Sender: TObject);
 begin
   Caption := Application.Title;
 
-  //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Random.tpz');
+  MainEditor.Lines.LoadFromFile('core/Topaz.Core.Random.tpz');
+  //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Forms.Messages.tpz');
   //MainEditor.DoubleBuffered := true;
   MainEditor.Highlighter := TTopazSyntaxHighlighter.Create(self);
   //MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
