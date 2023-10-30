@@ -443,7 +443,15 @@ end;
 class operator TTopazSourceDefineItemValue.not(a: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(not a.DataInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(not a.DataDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(not a.DataBoolean);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 { TTopazSourceDefineItem }

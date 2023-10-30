@@ -6,7 +6,7 @@ unit CIDE.TopazHighlighter;
 interface
 
 uses
-  Classes, SysUtils, Graphics,
+  Classes, SysUtils, Graphics, Character, Math,
   LCLIntf, LCLType,
   SynEditHighlighter, SynEditTypes, SynEditStrConst, SynEditHighlighterFoldBase,
   Topaz.SourceUtils, Topaz.Lexer, Topaz.FastContainers, Topaz.Parser.Common;
@@ -14,25 +14,24 @@ uses
 type
 
   TTopazSyntaxTokenKind = (
-    tkNone, tkWhiteSpace, tkComment, tkCommentParam,
-    tkKeyword, tkBasicType, tkIdentifier, tkSymbol, tkString,
+    tkNone, tkWhiteSpace, tkComment, tkCommentParam, tkPreprocessor,
+    tkKeyword, tkBasicType, tkIdentifier, tkSymbol, tkString, tkStringSpecial,
+    tkInvokable, tkNumber,
     tkEOF);
 
   TTopazSyntaxRangeState = (
     rsNone,
-    rsBlockContext, rsAsmContext,
+    rsBlockContext, rsAsmContext, rsPreprocessor,
     rsCase,
     rsBrackets,
     rsMultilineComment, rsDocComment,
     rsString, rsEnhancedString,
-    rsVarConst, rsType, rsTypeAlias, rsTypeEnum, rsTypeRecordUnion, rsTypeClass,
-    rsTypeExtension, rsTypeSection,
+    rsVarConst, rsTypeClass, rsTypeExtension, rsTypeSection,
     rsLast
   );
 
   TTopazSyntaxRangeStateLevel = (
     rslDefault,
-
     rslLast
   );
 
@@ -52,6 +51,7 @@ type
     FBgColor: TColor;
     FCommentAttr: TSynHighlighterAttributes;
     FIdentifierAttr: TSynHighlighterAttributes;
+    FInvokableAttr: TSynHighlighterAttributes;
     FKeywordAttr: TSynHighlighterAttributes;
     FLexerData: TTopazSourceLexerData;
     FLinesColor: TColor;
@@ -66,6 +66,7 @@ type
     FSelectedLineColor: TColor;
     FSelectionColor: TColor;
     FStringAttr: TSynHighlighterAttributes;
+    FStringSpecialAttr: TSynHighlighterAttributes;
     FSyncroMatchActive: TColor;
     FSyncroMatchSync: TColor;
     FToIdent: PChar;
@@ -90,9 +91,14 @@ type
     procedure MultiLineCommentProc;
     procedure AtProc;
     procedure DocCommentParamProc;
+    procedure EndCommentProc;
     procedure PreprocessorProc;
     procedure SlashProc;
     procedure SymbolProc;
+    procedure NumberOrCharProc;
+    procedure IdentOrNumberProc;
+    procedure StringEscapeProc;
+    procedure StringInterpolProc;
   protected
     Run, FStringLen: SizeInt;
 
@@ -149,6 +155,8 @@ type
     property PrepAttr: TSynHighlighterAttributes read FPrepAttr write FPrepAttr;
     property NumberAttr: TSynHighlighterAttributes read FNumberAttr write FNumberAttr;
     property StringAttr: TSynHighlighterAttributes read FStringAttr write FStringAttr;
+    property StringSpecialAttr: TSynHighlighterAttributes read FStringSpecialAttr write FStringSpecialAttr;
+    property InvokableAttr: TSynHighlighterAttributes read FInvokableAttr write FInvokableAttr;
   end;
 
 const
@@ -183,6 +191,10 @@ begin
         FProcTable[I] := @AtProc;
       '/':
         FProcTable[I] := @SlashProc;
+      '&':
+        FProcTable[I] := @IdentOrNumberProc;
+      '0'..'9', '$', '%', '#':
+        FProcTable[I] := @NumberOrCharProc;
       '{', '}':
         FProcTable[I] := @MultiLineCommentProc;
       'A'..'Z', 'a'..'z', '_':
@@ -191,8 +203,10 @@ begin
         FProcTable[I] := @NullProc;
       #1..#32:
         FProcTable[I] := @SpaceProc;
-      //'''': FProcTable[I] := @StringProc;
-      //'"': FProcTable[I] := @EnhancedStringProc;
+      '''':
+        FProcTable[I] := @StringProc;
+      '"':
+        FProcTable[I] := @EnhancedStringProc;
     else
       if (I in TSynSpecialChars) then
         FProcTable[I] := @IdentProc
@@ -238,19 +252,47 @@ end;
 procedure TTopazSyntaxHighlighter.IdentProc;
 begin
   FTokenID := IdentKind(FLine + Run);
-  Inc(Run, FStringLen);
+  if (FTokenID = tkIdentifier) and (FLine[Run+FStringLen] = '(') then
+    FTokenID := tkInvokable;
 
-  while Identifiers[FLine[Run]] do Inc(Run);
+  Inc(Run, FStringLen);
 end;
 
 procedure TTopazSyntaxHighlighter.StringProc;
 begin
+  FTokenID := tkString;
 
+  if FRange <> rsString then begin
+    Inc(Run);
+    FRange := rsString;
+  end;
+
+  while not (FLine[Run] in [#0, '''']) do Inc(Run);
+
+  if FLine[Run] = '''' then begin
+    Inc(Run);
+    FRange := rsNone;
+  end;
 end;
 
 procedure TTopazSyntaxHighlighter.EnhancedStringProc;
 begin
+  FTokenID := tkString;
 
+  if FRange <> rsEnhancedString then begin
+    Inc(Run);
+    FRange := rsEnhancedString;
+  end;
+
+  while not (FLine[Run] in [#0, '"']) do begin
+    if ((FLine[Run] = '$') and (FLine[Run+1] = '{')) or (FLine[Run] = '\') then exit
+    else Inc(Run);
+  end;
+
+  if FLine[Run] = '"' then begin
+    Inc(Run);
+    FRange := rsNone;
+  end;
 end;
 
 procedure TTopazSyntaxHighlighter.MultiLineCommentProc;
@@ -275,12 +317,7 @@ begin
       '{': Inc(FCommentBrackets);
       '}': begin
         Dec(FCommentBrackets);
-        if FCommentBrackets < 1 then begin
-          Inc(Run);
-          EndCodeFoldBlock();
-          FRange := rsNone;
-          exit;
-        end;
+        if FCommentBrackets < 1 then exit;
       end;
       '@': if (FRange = rsDocComment) and Identifiers[FLine[Run+1]] then exit;
     end;
@@ -307,9 +344,44 @@ begin
   while Identifiers[FLine[Run]] do Inc(Run);
 end;
 
+procedure TTopazSyntaxHighlighter.EndCommentProc;
+begin
+  if not IsComment then begin
+    FTokenID := tkNone;
+    Inc(Run);
+  end else begin
+    Inc(Run);
+    EndCodeFoldBlock();
+    FRange := rsNone;
+  end;
+end;
+
 procedure TTopazSyntaxHighlighter.PreprocessorProc;
 begin
-  UnknownProc;
+  FTokenID := tkPreprocessor;
+
+  if FRange <> rsPreprocessor then begin
+    Inc(Run);
+    FRange := rsPreprocessor;
+  end;
+
+  while FLine[Run] <> #0 do begin
+    if FLine[Run] = '\' then begin
+      Inc(Run);
+
+      while FLine[Run] in [#1..#32] do
+        Inc(Run);
+
+      if FLine[Run] <> #0 then begin
+        Inc(Run);
+        FRange := rsNone;
+      end;
+
+      exit;
+    end else Inc(Run);
+  end;
+
+  FRange := rsNone;
 end;
 
 procedure TTopazSyntaxHighlighter.SlashProc;
@@ -377,7 +449,8 @@ begin
         CheckNextSymbol(Run+2);
         Inc(Run, 2);
       end else begin
-        CheckNextSymbol(Run+1);
+        if not ((FLine[Run] = '>') and (FLine[Run+1] = '(')) then
+          CheckNextSymbol(Run+1);
         Inc(Run);
       end;
     end;
@@ -385,6 +458,172 @@ begin
       FTokenID := tkNone;
       Inc(Run);
     end;
+  end;
+end;
+
+procedure TTopazSyntaxHighlighter.NumberOrCharProc;
+var
+  hasE, hasdot: Boolean;
+begin
+  if FLine[Run] = '#' then begin
+    Inc(Run);
+
+    if FLine[Run] = #0 then begin
+      FTokenID := tkNone;
+      exit;
+    end else FTokenID := tkString;
+  end else FTokenID := tkNumber;
+
+  case FLine[Run] of
+    '&': begin
+      if not (FLine[Run+1] in ['0'..'7']) then begin
+        Inc(Run, IfThen(FLine[Run+1] = #0, 1, 2));
+        FTokenID := tkNone;
+        exit;
+      end;
+
+      Inc(Run);
+      while FLine[Run] in ['0'..'7'] do Inc(Run);
+    end;
+    '%': begin
+      if not (FLine[Run+1] in ['0', '1']) then begin
+        Inc(Run, IfThen(FLine[Run+1] = #0, 1, 2));
+        FTokenID := tkNone;
+        exit;
+      end;
+
+      Inc(Run);
+      while FLine[Run] in ['0', '1', '_'] do begin
+        if (FLine[Run] = '_') and ((FLine[Run-1] = '_') or (FLine[Run+1] = '_')) then begin
+          Inc(Run);
+          FTokenID := tkNone;
+          exit;
+        end else Inc(Run);
+      end;
+    end;
+    '$': begin
+      if not (FLine[Run+1] in ['0'..'9', 'a'..'f', 'A'..'F']) then begin
+        Inc(Run, IfThen(FLine[Run+1] = #0, 1, 2));
+        FTokenID := tkNone;
+        exit;
+      end;
+
+      Inc(Run);
+      while FLine[Run] in ['0'..'9', 'a'..'f', 'A'..'F'] do Inc(Run);
+    end;
+    '0'..'9': begin
+      hasE := false;
+      hasdot := false;
+
+      while FLine[Run] in ['0'..'9', 'E', 'e', '.'] do begin
+        case FLine[Run] of
+          '0'..'9':
+            Inc(Run);
+          'E', 'e':
+            if hasE or not (FLine[Run+1] in ['0'..'9', '+', '-']) then begin
+              FTokenID := tkNone;
+              Inc(Run);
+              exit;
+            end else begin
+              hasE := true;
+              if FLine[Run+1] in ['+', '-'] then Inc(Run, 2)
+              else Inc(Run);
+            end;
+          '.':
+            if hasdot or hasE then begin
+              FTokenID := tkNone;
+              Inc(Run);
+              exit;
+            end else begin
+              hasdot := true;
+              Inc(Run);
+            end;
+        end;
+      end;
+    end;
+    else begin
+      FTokenID := tkNone;
+      Inc(Run);
+      exit;
+    end;
+  end;
+
+  if Identifiers[FLine[Run]] then begin
+    FTokenID := tkNone;
+    Inc(Run);
+  end;
+end;
+
+procedure TTopazSyntaxHighlighter.IdentOrNumberProc;
+begin
+  if (TCharacter{%H-}.IsLetter(FLine[Run+1]) or (FLine[Run+1] in ['_', '$'])) then begin
+    FTokenID := tkIdentifier;
+    Inc(Run, IfThen(FLine[Run+1] = '$', 2, 1));
+    IdentProc();
+  end else if FLine[Run+1] in ['0'..'9'] then
+    NumberOrCharProc()
+  else begin
+    FTokenID := tkNone;
+    Inc(Run);
+  end;
+end;
+
+procedure TTopazSyntaxHighlighter.StringEscapeProc;
+var
+  isu, islongu: Boolean;
+  i: byte;
+begin
+  FTokenID := tkStringSpecial;
+  Inc(Run);
+
+  if FLine[Run] = #0 then begin
+    FTokenID := tkString;
+    exit;
+  end;
+
+  isu := false;
+  islongu := false;
+
+  if FLine[Run] in ['x', 'X', 'u', 'U'] then begin
+    isu := FLine[Run] in ['u', 'U'];
+    islongu := FLine[Run] = 'U';
+    Inc(Run);
+
+    for i := 1 to IfThen(islongu, 4, IfThen(isu, 2, 0)) + 2 do begin
+      if not (FLine[Run] in ['0'..'9', 'a'..'f', 'A'..'F']) then begin
+        FTokenID := tkString;
+        Inc(Run);
+        exit;
+      end else Inc(Run);
+    end;
+  end else begin
+    if FLine[Run] = #0 then
+      FTokenID := tkString;
+    Inc(Run);
+  end;
+end;
+
+procedure TTopazSyntaxHighlighter.StringInterpolProc;
+var
+  br: SizeInt = 1;
+begin
+  FTokenID := tkStringSpecial;
+  Inc(Run, 2);
+
+  while FLine[Run] <> #0 do begin
+    case FLine[Run] of
+      '{':
+        Inc(br);
+      '}': begin
+        Dec(br);
+        if br <= 0 then begin
+          Inc(Run);
+          exit;
+        end;
+      end;
+    end;
+
+    Inc(Run);
   end;
 end;
 
@@ -421,9 +660,13 @@ begin
     StartCodeFoldBlock(Pointer(Ord(rsAsmContext)));
     FRange := rsAsmContext;
     exit(tkKeyword);
-  end else if s = 'CASE' then begin
+  end else if s{%H-} = FLexerData.KeywordsList[26] then begin
     StartCodeFoldBlock(Pointer(Ord(rsCase)));
     FRange := rsCase;
+    exit(tkKeyword);
+  end else if s{%H-} = FLexerData.KeywordsList[34] then begin
+    StartCodeFoldBlock(Pointer(Ord(rsTypeClass)));
+    FRange := rsTypeClass;
     exit(tkKeyword);
   end else if s{%H-} = FLexerData.KeywordsList[1] then begin
     EndCodeFoldBlock();
@@ -540,6 +783,12 @@ begin
   FStringAttr := TSynHighlighterAttributes.Create('String', 'String');
   AddAttribute(FStringAttr);
 
+  FStringSpecialAttr := TSynHighlighterAttributes.Create('String Special', 'String Special');
+  AddAttribute(FStringSpecialAttr);
+
+  FInvokableAttr := TSynHighlighterAttributes.Create('Invokable', 'Invokable');
+  AddAttribute(FInvokableAttr);
+
   ChangeColorTheme(False);
   ResetBracketsColors;
 end;
@@ -581,11 +830,26 @@ function TTopazSyntaxHighlighter.GetDefaultAttribute(Index: integer
   ): TSynHighlighterAttributes;
 begin
   case TTopazSyntaxTokenKind(Index) of
-    tkKeyword, tkCommentParam: Result := FKeywordAttr;
-    tkBasicType: Result := FBaseTypesAttr;
-    tkIdentifier: Result := FIdentifierAttr;
-    tkComment: Result := FCommentAttr;
-    tkNone: Result := FUnknownAttr;
+    tkKeyword:
+      Result := FKeywordAttr;
+    tkBasicType:
+      Result := FBaseTypesAttr;
+    tkIdentifier:
+      Result := FIdentifierAttr;
+    tkNumber:
+      Result := FNumberAttr;
+    tkComment:
+      Result := FCommentAttr;
+    tkString:
+      Result := FStringAttr;
+    tkCommentParam, tkStringSpecial:
+      Result := FStringSpecialAttr;
+    tkInvokable:
+      Result := FInvokableAttr;
+    tkPreprocessor:
+      Result := FPrepAttr;
+    tkNone:
+      Result := FUnknownAttr;
     else Result := nil;
   end;
 end;
@@ -619,18 +883,41 @@ begin
     rsMultilineComment:
       case FLine[Run] of
         #0: NullProc();
+        '}': if FCommentBrackets < 1 then EndCommentProc() else MultiLineCommentProc();
         else MultiLineCommentProc();
       end;
     rsDocComment:
       case FLine[Run] of
         #0: NullProc();
+        '}': if FCommentBrackets < 1 then EndCommentProc() else MultiLineCommentProc();
         '@': AtProc();
         else MultiLineCommentProc();
       end;
+    rsString:
+      case FLine[Run] of
+        #0: NullProc();
+        else StringProc();
+      end;
+    rsEnhancedString:
+      case FLine[Run] of
+        #0: NullProc();
+        '\': StringEscapeProc();
+        '$': if FLine[Run+1] = '{' then StringInterpolProc() else EnhancedStringProc();
+        else EnhancedStringProc();
+      end;
+    rsPreprocessor:
+      case FLine[Run] of
+        #0: NullProc();
+        else PreprocessorProc();
+      end;
     else begin
-      FRange := rsNone;
-      FCommentBrackets := 0;
-      FProcTable[FLine[Run]]();
+      if not IsComment and (FLine[Run] = '}') then
+        EndCommentProc()
+      else begin
+        FRange := rsNone;
+        FCommentBrackets := 0;
+        FProcTable[FLine[Run]]();
+      end;
     end;
   end;
 end;
@@ -678,6 +965,8 @@ begin
     FPrepAttr.Foreground := $00C186C5;
     FNumberAttr.Foreground := $00A5C9B1;
     FStringAttr.Foreground := $007890CE;
+    FStringSpecialAttr.Foreground := $007DBAD7;
+    FInvokableAttr.Foreground := $00AADCDC;
   end else begin
     FBgColor := clWhite;
     FSecondaryBgColor := $00FAFAFA;
@@ -695,6 +984,8 @@ begin
     FPrepAttr.Foreground := $00DB00AF;
     FNumberAttr.Foreground := $005E8A12;
     FStringAttr.Foreground := $001515A4;
+    FStringSpecialAttr.Foreground := $000000F1;
+    FInvokableAttr.Foreground := $00265E79;
   end;
 end;
 

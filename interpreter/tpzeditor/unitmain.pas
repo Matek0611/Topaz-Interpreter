@@ -6,9 +6,9 @@ unit UnitMain;
 interface
 
 uses
-  {$IFDEF WINDOWS}Windows,{$ENDIF}
+  {$IFDEF WINDOWS}Windows, {$ENDIF}
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, ComCtrls,
-  ActnList, Menus, GraphType, Math, Types,
+  ActnList, Menus, GraphType, Math, Types, StdCtrls,
   BGRABitmap, BGRABitmapTypes,
   SynEdit, SynPluginSyncroEdit, SynEditMarkupHighAll,
   SynCompletion, SynEditMarkupFoldColoring,
@@ -67,6 +67,7 @@ type
       AState: TOwnerDrawState);
     procedure MainMenuMeasureItem(Sender: TObject; ACanvas: TCanvas;
       var AWidth, AHeight: Integer);
+    procedure MainSynCompletionExecute(Sender: TObject);
   private
 
   public
@@ -89,8 +90,8 @@ procedure TMainForm.FormCreate(Sender: TObject);
 begin
   Caption := Application.Title;
 
-  MainEditor.Lines.LoadFromFile('core/Topaz.Core.Random.tpz');
-  //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Forms.Messages.tpz');
+  //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Random.tpz');
+  MainEditor.Lines.LoadFromFile('core/Topaz.Core.Forms.Messages.tpz');
   //MainEditor.DoubleBuffered := true;
   MainEditor.Highlighter := TTopazSyntaxHighlighter.Create(self);
   //MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
@@ -261,6 +262,15 @@ begin
   AHeight := Max(Scale96ToForm(30), Size.cy);
 end;
 
+procedure TMainForm.MainSynCompletionExecute(Sender: TObject);
+begin
+  ApplyFormShadow(MainSynCompletion.TheForm);
+
+  MainSynCompletion.TheForm.DrawBorderColor := Highlighter.LinesColor;
+  MainSynCompletion.TheForm.BackgroundColor := Highlighter.BgColor;
+  MainSynCompletion.TheForm.Font.Color := Highlighter.IdentifierAttr.Foreground;
+end;
+
 procedure TMainForm.acThemeExecute(Sender: TObject);
 begin
   acTheme.Checked := not acTheme.Checked;
@@ -303,6 +313,7 @@ begin
   UpdateSynEditGlyphs;
 
   SetControlDarkMode(MainEditor, acTheme.Checked);
+  SetControlDarkMode(FindFormControl(MainSynCompletion.TheForm, TScrollBar) as TWinControl, acTheme.Checked);
   UpdateMenuTheme;
 
   Width := Width + 1;

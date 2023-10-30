@@ -587,6 +587,7 @@ object MainForm: TMainForm
     Top = 17
   end
   object MainSynCompletion: TSynCompletion
+    OnExecute = MainSynCompletionExecute
     ItemList.Strings = (
       'begin'
       'end'

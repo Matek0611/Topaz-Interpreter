@@ -18,6 +18,8 @@ var
 
 procedure SetupFormTitleBar(AForm: TCustomForm); inline;
 procedure SetControlDarkMode(AControl: TWinControl; const AActive: Boolean); inline;
+procedure ApplyFormShadow(AForm: TCustomForm); inline;
+function FindFormControl(AForm: TCustomForm; AClass: TControlClass): TControl;
 
 {$IFDEF WINDOWS}
 const
@@ -55,6 +57,8 @@ end;
 
 procedure SetControlDarkMode(AControl: TWinControl; const AActive: Boolean);
 begin
+  if not Assigned(AControl) then exit;
+
   {$IFDEF WINDOWS}
   if AActive then
     SetWindowTheme(AControl.Handle, 'DarkMode_Explorer', nil)
@@ -63,6 +67,34 @@ begin
   {$ENDIF}
 
   AControl.Invalidate;
+end;
+
+procedure ApplyFormShadow(AForm: TCustomForm);
+{$IFDEF WINDOWS}
+const
+  m: MARGINS = (cxLeftWidth: 0; cxRightWidth: 0; cyTopHeight: 1; cyBottomHeight: 0);
+var
+  wcp: DWord = 1; {DWMWCP_ROUND = 2}
+  rp: DWord = DWMNCRP_ENABLED;
+{$ENDIF}
+begin
+  {$IFDEF WINDOWS}
+  DwmExtendFrameIntoClientArea(AForm.Handle, @m);
+  DwmSetWindowAttribute(AForm.Handle, 33{DWMWA_WINDOW_CORNER_PREFERENCE}, @wcp, SizeOf(wcp));
+  DwmSetWindowAttribute(AForm.Handle, DWMWA_NCRENDERING_POLICY, @rp, SizeOf(rp));
+  {$ENDIF}
+end;
+
+function FindFormControl(AForm: TCustomForm; AClass: TControlClass): TControl;
+var
+  i: Integer;
+begin
+  Result := nil;
+  if not Assigned(AForm) then exit;
+
+  for i := 0 to AForm.ControlCount-1 do
+    if AForm.Controls[i] is AClass then
+      exit(AForm.Controls[i]);
 end;
 
 {$ifdef windows}
