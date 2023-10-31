@@ -11,7 +11,7 @@ uses
   Topaz.FastContainers,
   CIDE.TopazHighlighter,
   SynEditHighlighter, SynEditTypes, SynEditStrConst, SynEditMarkup, SynEdit,
-  SynEditMiscClasses;
+  SynEditMiscClasses, SynEditMarkupIfDef;
 
 type
    { TTopazHashMapPointFunction }
@@ -52,6 +52,27 @@ type
 
     procedure UpdateColors(AHighlighter: TTopazSyntaxHighlighter);
     procedure InvalidateRainbowBrackets;
+  end;
+
+  { TTopazSynEditMarkupPreprocessor }
+
+  TTopazSynEditMarkupPreprocessor = class(TSynEditMarkup)
+  private
+    FBounds: TTopazSyntaxPreprocessorCoords;
+  protected
+    procedure DoTextChanged(StartLine, EndLine, ACountDiff: Integer); override;
+    procedure UpdateCoords;
+    function CheckCoord(ARow, AColumn: Integer): Boolean;
+  public
+    constructor Create(ASynEdit: TSynEditBase);
+
+    function GetMarkupAttributeAtRowCol(const aRow: Integer;
+      const aStartCol: TLazSynDisplayTokenBound;
+      const AnRtlInfo: TLazSynDisplayRtlInfo): TSynSelectedColor; override;
+    procedure GetNextMarkupColAfterRowCol(const aRow: Integer;
+      const aStartCol: TLazSynDisplayTokenBound;
+      const AnRtlInfo: TLazSynDisplayRtlInfo; out ANextPhys, ANextLog: Integer
+      ); override;
   end;
 
 implementation
@@ -246,6 +267,56 @@ begin
       end;
     end;
   end;
+end;
+
+{ TTopazSynEditMarkupPreprocessor }
+
+procedure TTopazSynEditMarkupPreprocessor.DoTextChanged(StartLine, EndLine,
+  ACountDiff: Integer);
+begin
+  inherited DoTextChanged(StartLine, EndLine, ACountDiff);
+
+  UpdateCoords;
+end;
+
+procedure TTopazSynEditMarkupPreprocessor.UpdateCoords;
+begin
+  SetLength(FBounds, 0);
+
+
+end;
+
+function TTopazSynEditMarkupPreprocessor.CheckCoord(ARow, AColumn: Integer
+  ): Boolean;
+begin
+
+end;
+
+constructor TTopazSynEditMarkupPreprocessor.Create(ASynEdit: TSynEditBase);
+begin
+  inherited Create(ASynEdit);
+
+  MarkupInfo.Foreground := clLtGray;
+  MarkupInfo.ForeAlpha := 180;
+  MarkupInfo.ForePriority := 99999;
+end;
+
+function TTopazSynEditMarkupPreprocessor.GetMarkupAttributeAtRowCol(
+  const aRow: Integer; const aStartCol: TLazSynDisplayTokenBound;
+  const AnRtlInfo: TLazSynDisplayRtlInfo): TSynSelectedColor;
+begin
+  if CheckCoord(aRow-1, aStartCol.Logical) then
+    Result := MarkupInfo
+  else
+    Result := nil;
+end;
+
+procedure TTopazSynEditMarkupPreprocessor.GetNextMarkupColAfterRowCol(
+  const aRow: Integer; const aStartCol: TLazSynDisplayTokenBound;
+  const AnRtlInfo: TLazSynDisplayRtlInfo; out ANextPhys, ANextLog: Integer);
+begin
+  ANextLog := -1;
+  ANextPhys := -1;
 end;
 
 end.

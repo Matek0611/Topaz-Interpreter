@@ -16,7 +16,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common,
-  Topaz.FastContainers, character, LazUTF8, LazUnicode;
+  Topaz.FastContainers, character, LazUTF8, LazUnicode, Math;
 
 type
 
@@ -42,6 +42,11 @@ type
     class function Create(AValue: UnicodeString): TTopazSourceDefineItemValue; static;
     class function Create(AValue: Boolean): TTopazSourceDefineItemValue; static;
 
+    function AsInteger: Int64;
+    function AsDouble: Double;
+    function AsBoolean: Boolean;
+    function AsString: UnicodeString;
+
     class operator =(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator <(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator >(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
@@ -53,6 +58,9 @@ type
     class operator shl(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator shr(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator not(a: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
+    class operator and(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
+    class operator or(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
+    class operator xor(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
   public
     case Kind: TTopazSourceDefineItemValueKind of
       vkInteger: (DataInteger: Int64);
@@ -308,10 +316,10 @@ const
   );
 
   TOPAZSOURCELEXER_PREP_ENGLISH: array of TTopazSourceString = (
-    'DEFINE', 'UNDEFINE', 'LANGUAGE', 'MESSAGE', 'IF', 'ELSE', 'END', 'DEFINED', 'UNDEFINED', 'AND', 'OR', 'NOT', 'XOR'
+    'DEFINE', 'UNDEFINE', 'LANGUAGE', 'MESSAGE', 'IF', 'ELSE', 'END', 'AND', 'OR', 'NOT', 'XOR'
   );
   TOPAZSOURCELEXER_PREP_POLISH: array of TTopazSourceString = (
-    'ZDEFINUJ', 'ODDEFINIUJ', 'JĘZYK', 'WIADOMOŚĆ', 'JEŚLI', 'INACZEJ', 'KONIEC', 'ZDEFINIOWANY', 'NIEZDEFINIOWANY', 'ORAZ', 'LUB', 'NIE', 'XOR'
+    'ZDEFINUJ', 'ODDEFINIUJ', 'JĘZYK', 'WIADOMOŚĆ', 'JEŚLI', 'INACZEJ', 'KONIEC', 'ORAZ', 'LUB', 'NIE', 'XOR'
   );
 
 implementation
@@ -380,64 +388,204 @@ begin
   Result.DataBoolean := AValue;
 end;
 
+function TTopazSourceDefineItemValue.AsInteger: Int64;
+begin
+  case Kind of
+    vkInteger:
+      Result := DataInteger;
+    vkDouble:
+      Result := Trunc(DataDouble);
+    vkBoolean:
+      Result := IfThen(DataBoolean, 1, 0);
+    vkString:
+      if not TryStrToInt64(DataString{%H-}, Result) then
+        Result := 0;
+    else Result := 0;
+  end;
+end;
+
+function TTopazSourceDefineItemValue.AsDouble: Double;
+begin
+  case Kind of
+    vkInteger:
+      Result := DataInteger;
+    vkDouble:
+      Result := DataDouble;
+    vkBoolean:
+      Result := IfThen(DataBoolean, 1, 0);
+    vkString:
+      if not TryStrToFloat(DataString{%H-}, Result, TopazConvertFormatSettings) then
+        Result := 0;
+    else Result := 0;
+  end;
+end;
+
+function TTopazSourceDefineItemValue.AsBoolean: Boolean;
+begin
+  case Kind of
+    vkInteger:
+      Result := DataInteger <> 0;
+    vkDouble:
+      Result := DataDouble <> 0;
+    vkBoolean:
+      Result := DataBoolean;
+    vkString:
+      Result := Length(DataString) <> 0;
+    vkNone:
+      Result := true;
+    else Result := false;
+  end;
+end;
+
+function TTopazSourceDefineItemValue.AsString: UnicodeString;
+begin
+  case Kind of
+    vkInteger:
+      Result := {%H-}IntToStr(DataInteger);
+    vkDouble:
+      Result := {%H-}FloatToStr(DataDouble, TopazConvertFormatSettings);
+    vkBoolean:
+      Result := IfThen(DataBoolean, 'TRUE', 'FALSE');
+    vkString:
+      Result := DataString;
+    else Result := '';
+  end;
+end;
+
 class operator TTopazSourceDefineItemValue.=(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger = b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble = b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(a.DataBoolean = b.AsBoolean);
+    vkString:
+      Result := TTopazSourceDefineItemValue.Create(a.DataString = b.AsString);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 class operator TTopazSourceDefineItemValue.<(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger < b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble < b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(a.DataBoolean < b.AsBoolean);
+    vkString:
+      Result := TTopazSourceDefineItemValue.Create(a.DataString < b.AsString);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 class operator TTopazSourceDefineItemValue.>(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger > b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble > b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(a.DataBoolean > b.AsBoolean);
+    vkString:
+      Result := TTopazSourceDefineItemValue.Create(a.DataString > b.AsString);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 class operator TTopazSourceDefineItemValue.+(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger + b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble + b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(a.DataBoolean or b.AsBoolean);
+    vkString:
+      Result := TTopazSourceDefineItemValue.Create(a.DataString + b.AsString);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 class operator TTopazSourceDefineItemValue.-(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger - b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble - b.AsDouble);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 class operator TTopazSourceDefineItemValue.*(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger * b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble * b.AsDouble);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 class operator TTopazSourceDefineItemValue./(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger / b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble / b.AsDouble);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 class operator TTopazSourceDefineItemValue.**(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger ** b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble ** b.AsDouble);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 class operator TTopazSourceDefineItemValue.shl(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger shl b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble shl b.AsDouble);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 class operator TTopazSourceDefineItemValue.shr(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
-
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger shr b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble shr b.AsDouble);
+    else Result := UndefinedSourceDefineValue;
+  end;
 end;
 
 class operator TTopazSourceDefineItemValue.not(a: TTopazSourceDefineItemValue
@@ -450,6 +598,48 @@ begin
       Result := TTopazSourceDefineItemValue.Create(not a.DataDouble);
     vkBoolean:
       Result := TTopazSourceDefineItemValue.Create(not a.DataBoolean);
+    else Result := UndefinedSourceDefineValue;
+  end;
+end;
+
+class operator TTopazSourceDefineItemValue.and(a, b: TTopazSourceDefineItemValue
+  ): TTopazSourceDefineItemValue;
+begin
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger and b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble and b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(a.DataBoolean and b.AsBoolean);
+    else Result := UndefinedSourceDefineValue;
+  end;
+end;
+
+class operator TTopazSourceDefineItemValue.or(a, b: TTopazSourceDefineItemValue
+  ): TTopazSourceDefineItemValue;
+begin
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger or b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble or b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(a.DataBoolean or b.AsBoolean);
+    else Result := UndefinedSourceDefineValue;
+  end;
+end;
+
+class operator TTopazSourceDefineItemValue.xor(a, b: TTopazSourceDefineItemValue
+  ): TTopazSourceDefineItemValue;
+begin
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger xor b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble xor b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(a.DataBoolean xor b.AsBoolean);
     else Result := UndefinedSourceDefineValue;
   end;
 end;
@@ -603,10 +793,22 @@ end;
 
 function TTopazSourceLexerData.Parse(ACode: TTopazSourceString
   ): TTopazSourceDefineNode;
+var
+  lex: TTopazSourceLexer;
 begin
   Result := nil;
 
-
+  try
+    lex := TTopazSourceLexer.Create('', ACode);
+    try
+      //while lex.
+    finally
+      lex.Free;
+    end;
+  except
+    if Assigned(Result) then
+      FreeAndNil(Result);
+  end;
 end;
 
 function TTopazSourceLexerData.Evaluate(AExpression: TTopazSourceString
@@ -653,6 +855,24 @@ begin
 
   AddDefine('TRUE', TTopazSourceDefineItemValue.Create(True));
   AddDefine('FALSE', TTopazSourceDefineItemValue.Create(False));
+
+  {$IF defined(WINDOWS)}
+  AddDefine('WINDOWS', TTopazSourceDefineItemValue.Create);
+  {$ELSEIF defined(LCLcarbon) or defined(DARWIN)}
+  AddDefine('MACOS', TTopazSourceDefineItemValue.Create);
+  {$ELSEIF defined(LINUX)}
+  AddDefine('LINUX', TTopazSourceDefineItemValue.Create);
+  {$ELSEIF defined(UNIX)}
+  AddDefine('UNIX', TTopazSourceDefineItemValue.Create);
+  {$ENDIF}
+
+  {$IF defined(CPU64)}
+  AddDefine('CPU64', TTopazSourceDefineItemValue.Create);
+  {$ELSEIF defined(CPU32)}
+  AddDefine('CPU32', TTopazSourceDefineItemValue.Create);
+  {$ELSEIF defined(CPU16)}
+  AddDefine('CPU16', TTopazSourceDefineItemValue.Create);
+  {$ENDIF}
 end;
 
 procedure TTopazSourceLexerData.AddDefine(AName: TTopazSourceString;

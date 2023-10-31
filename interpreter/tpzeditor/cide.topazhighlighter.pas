@@ -2,6 +2,7 @@ unit CIDE.TopazHighlighter;
 
 {$mode ObjFPC}{$H+}
 {$inline on}
+{$modeswitch advancedrecords}
 
 interface
 
@@ -21,7 +22,7 @@ type
 
   TTopazSyntaxRangeState = (
     rsNone,
-    rsBlockContext, rsAsmContext, rsPreprocessor,
+    rsBlockContext, rsAsmContext, rsPreprocessor, rsPreprocessorContext,
     rsCase,
     rsBrackets,
     rsMultilineComment, rsDocComment,
@@ -43,6 +44,21 @@ type
 
   TTopazSyntaxHighlighterBracketsArray = specialize TTopazArrayWrapper<Byte>;
   TTopazSyntaxHighlighterBracketsMap = class(specialize TTopazHashMap<Char, TTopazSyntaxHighlighterBracketsArray, TTopazHashMapStringFunction>);
+
+  { TTopazSyntaxPreprocessorCoord }
+
+  TTopazSyntaxPreprocessorCoord = packed record
+  public
+    Line, Column: Integer;
+  public
+    constructor Create(ALine, AColumn: Integer);
+
+    function IsSmaller(AOther: TTopazSyntaxPreprocessorCoord; AParams: array of Pointer): Boolean;
+    class operator =(a, b: TTopazSyntaxPreprocessorCoord): Boolean;
+  end;
+
+  TTopazSyntaxPreprocessorCoords = packed array of TTopazSyntaxPreprocessorCoord;
+  TTopazSyntaxPreprocessorCoordHelper = specialize TTopazArrayHelper<TTopazSyntaxPreprocessorCoord>;
 
   { TTopazSyntaxHighlighter }
 
@@ -136,6 +152,7 @@ type
     procedure ResetBracketsColors;
   public
     BracketsLevelColors: TTopazBracketsLevelColors;
+    FPrepCoords: TTopazSyntaxPreprocessorCoords;
   published
     property LexerData: TTopazSourceLexerData read FLexerData;
 
@@ -169,6 +186,31 @@ uses Topaz.Interpreter;
 
 var
   Identifiers: array[#0..#255] of ByteBool;
+
+{ TTopazSyntaxPreprocessorCoord }
+
+constructor TTopazSyntaxPreprocessorCoord.Create(ALine,
+  AColumn: Integer);
+begin
+  Line := ALine;
+  Column := AColumn;
+end;
+
+function TTopazSyntaxPreprocessorCoord.IsSmaller(
+  AOther: TTopazSyntaxPreprocessorCoord; AParams: array of Pointer
+  ): Boolean;
+begin
+  if Line = AOther.Line then
+    Result := Column < AOther.Column
+  else
+    Result := Line < AOther.Line;
+end;
+
+class operator TTopazSyntaxPreprocessorCoord.=(a,
+  b: TTopazSyntaxPreprocessorCoord): Boolean;
+begin
+  Result := (a.Line = b.Line) and (a.Column = b.Column);
+end;
 
 { TTopazSyntaxHighlighter }
 
@@ -357,12 +399,35 @@ begin
 end;
 
 procedure TTopazSyntaxHighlighter.PreprocessorProc;
+var
+  s: UnicodeString = '';
 begin
   FTokenID := tkPreprocessor;
 
-  if FRange <> rsPreprocessor then begin
+  if not (FRange in [rsPreprocessor, rsPreprocessorContext]) then begin
     Inc(Run);
     FRange := rsPreprocessor;
+
+    while FLine[Run] in [#1..#32] do Inc(Run);
+
+    if FLine[Run] <> #0 then begin
+      while Identifiers[FLine[Run]] do begin
+        s += FLine{%H-}[Run];
+        Inc(Run);
+      end;
+
+      s := TopazUpperCase(s);
+      if (s = FLexerData.PrepList[4]) then
+        StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)))
+      else if (s = FLexerData.PrepList[5]) then begin
+        EndCodeFoldBlock();
+        StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)));
+      end else if (s = FLexerData.PrepList[6]) then
+        EndCodeFoldBlock();
+
+      if (s = FLexerData.PrepList[4]) or (s = FLexerData.PrepList[5]) or (s = FLexerData.PrepList[6]) then
+        TTopazSyntaxPreprocessorCoordHelper.PushBack(FPrepCoords, TTopazSyntaxPreprocessorCoord.Create(FLineNumber, Run));
+    end;
   end;
 
   while FLine[Run] <> #0 do begin
@@ -704,19 +769,7 @@ var
   m: TSynCustomFoldConfigModes;
 begin
   m := [fmFold, fmMarkup];
-  //if TPascalCodeFoldBlockType(Index) in PascalWordTripletRanges then
-  //  m := [fmMarkup];
 
-  //case TPascalCodeFoldBlockType(Index) of
-  //  cfbtRegion, cfbtNestedComment, cfbtAnsiComment, cfbtBorCommand, cfbtSlashComment:
-  //    m := [fmFold, fmHide] + m;
-  //  cfbtIfThen, cfbtForDo, cfbtWhileDo, cfbtWithDo, cfbtIfElse:
-  //    m := m;
-  //  cfbtFirstPrivate..high(TPascalCodeFoldBlockType):
-  //    m := [];
-  //  else
-  //    m := [fmFold] + m;
-  //end;
   if TTopazSyntaxRangeState(Index) in TopazSyntaxRangeStateContext then
     m += [fmOutline];
 
@@ -754,6 +807,8 @@ begin
 
   FCommentBrackets := 0;
 
+  SetLength(FPrepCoords, 0);
+
   FUnknownAttr := TSynHighlighterAttributes.Create('Unknown', 'Unknown');
   FUnknownAttr.FrameStyle := slsWaved;
   FUnknownAttr.FrameEdges := sfeBottom;
@@ -774,7 +829,8 @@ begin
   AddAttribute(FCommentAttr);
 
   FPrepAttr := TSynHighlighterAttributes.Create('Preprocessor', 'Preprocessor');
-  FPrepAttr.Style := [fsUnderline];
+  FPrepAttr.FrameStyle := slsDashed;
+  FPrepAttr.FrameEdges := sfeBottom;
   AddAttribute(FPrepAttr);
 
   FNumberAttr := TSynHighlighterAttributes.Create('Number', 'Number');
@@ -868,6 +924,9 @@ procedure TTopazSyntaxHighlighter.SetLine(const NewValue: String;
   LineNumber: Integer);
 begin
   inherited SetLine(NewValue, LineNumber);
+
+  if LineNumber = 0 then
+    SetLength(FPrepCoords, 0);
 
   FLine := PChar(NewValue);
   Run := 0;
@@ -987,6 +1046,8 @@ begin
     FStringSpecialAttr.Foreground := $000000F1;
     FInvokableAttr.Foreground := $00265E79;
   end;
+
+  FPrepAttr.FrameColor := FPrepAttr.Foreground;
 end;
 
 procedure TTopazSyntaxHighlighter.ResetBracketsColors;

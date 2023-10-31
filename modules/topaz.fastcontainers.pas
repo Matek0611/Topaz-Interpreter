@@ -341,8 +341,8 @@ type
   public type
     THelperArray = packed array of T;
   public
-    class procedure PushBack(var AArray: THelperArray; const AElement: T); static;
-    class procedure PopBack(var AArray: THelperArray); static;
+    class procedure PushBack(var AArray: THelperArray; const AElement: T); static; inline;
+    class procedure PopBack(var AArray: THelperArray); static; inline;
     class function Convert(AArray: array of T; APopCount: SizeInt; APushElements: array of T): THelperArray; static;
     class procedure FinalizeElements(var AArray: THelperArray); static;
     class function FindElement(var AArray: THelperArray; const AElement: T): SizeInt; static;

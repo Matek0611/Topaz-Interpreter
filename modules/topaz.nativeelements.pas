@@ -1750,7 +1750,7 @@ var
     {$IF defined(WINDOWS)}
     Result := 'Windows';
     {$ELSEIF defined(LCLcarbon) or defined(DARWIN)}
-    Result := 'Mac OS X';
+    Result := 'macOS';
     {$ELSEIF defined(LINUX)}
     Result := 'Linux';
     {$ELSEIF defined(UNIX)}
