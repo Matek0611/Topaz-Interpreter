@@ -10936,7 +10936,7 @@ begin
     op := FPrevious;
     Result := ElmtUnary();
     Result := TTopazUnaryExpression.Create(Result, op);
-  end else Result := ElmtCall;
+  end else Result := ElmtCall();
 end;
 
 function TTopazParser.ElmtBinary(const AFirst,

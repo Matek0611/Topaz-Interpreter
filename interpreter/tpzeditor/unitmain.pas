@@ -97,6 +97,7 @@ begin
   //MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
   MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupHighlightAllCaret.Create(MainEditor));
   //MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupRainbowBrackets.Create(MainEditor));
+  MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupPreprocessor.Create(MainEditor));
 
   if Screen.Fonts.IndexOf('Cascadia Code') > -1 then
     MainEditor.Font.Name := 'Cascadia Code';
@@ -281,6 +282,7 @@ end;
 procedure TMainForm.FormActivate(Sender: TObject);
 begin
   SetupFormTitleBar(Self);
+  MainEditor.Invalidate;
 end;
 
 procedure TMainForm.UpdateTheme;
@@ -302,6 +304,7 @@ begin
 
   TSynEditMarkupHighlightAllCaret(MainEditor.MarkupByClass[TSynEditMarkupHighlightAllCaret]).MarkupInfo.Background := Highlighter.SyncroMatchActive;
   //TTopazSynEditMarkupRainbowBrackets(MainEditor.MarkupByClass[TTopazSynEditMarkupRainbowBrackets]).UpdateColors(Highlighter);
+  TTopazSynEditMarkupPreprocessor(MainEditor.MarkupByClass[TTopazSynEditMarkupPreprocessor]).MarkupInfo.Foreground := IfThen(DarkModeActive, clDkGray, clLtGray);
 
   MainSynCompletion.SelectedColor := MainEditor.SelectedColor.Background;
 

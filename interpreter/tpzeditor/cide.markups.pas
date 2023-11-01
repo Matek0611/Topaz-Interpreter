@@ -8,7 +8,7 @@ interface
 uses
   Classes, SysUtils, Graphics,
   LCLIntf, LCLType, Math,
-  Topaz.FastContainers,
+  Topaz.FastContainers, Topaz.Lexer, Topaz.SourceUtils,
   CIDE.TopazHighlighter,
   SynEditHighlighter, SynEditTypes, SynEditStrConst, SynEditMarkup, SynEdit,
   SynEditMiscClasses, SynEditMarkupIfDef;
@@ -54,13 +54,24 @@ type
     procedure InvalidateRainbowBrackets;
   end;
 
+  { TTopazSyntaxPreprocessorCoordRange }
+
+  TTopazSyntaxPreprocessorCoordRange = TRect;
+  TTopazSyntaxPreprocessorCoordRanges = packed array of TTopazSyntaxPreprocessorCoordRange;
+  TTopazSyntaxPreprocessorCoordRangeHelper = specialize TTopazArrayHelper<TTopazSyntaxPreprocessorCoordRange>;
+
   { TTopazSynEditMarkupPreprocessor }
 
   TTopazSynEditMarkupPreprocessor = class(TSynEditMarkup)
   private
-    FBounds: TTopazSyntaxPreprocessorCoords;
+    FBounds: TTopazSyntaxPreprocessorCoordRanges;
   protected
+    procedure DoTopLineChanged(OldTopLine : Integer); override;
+    procedure DoLinesInWindoChanged(OldLinesInWindow : Integer); override;
     procedure DoTextChanged(StartLine, EndLine, ACountDiff: Integer); override;
+    procedure DoMarkupChanged(AMarkup: TSynSelectedColor); override;
+    procedure DoEnabledChanged(Sender: TObject); override;
+    procedure DoVisibleChanged(AVisible: Boolean); override;
     procedure UpdateCoords;
     function CheckCoord(ARow, AColumn: Integer): Boolean;
   public
@@ -271,25 +282,342 @@ end;
 
 { TTopazSynEditMarkupPreprocessor }
 
+procedure TTopazSynEditMarkupPreprocessor.DoTopLineChanged(OldTopLine: Integer);
+begin
+  inherited DoTopLineChanged(OldTopLine);
+
+  SynEdit.Invalidate;
+end;
+
+procedure TTopazSynEditMarkupPreprocessor.DoLinesInWindoChanged(
+  OldLinesInWindow: Integer);
+begin
+  inherited DoLinesInWindoChanged(OldLinesInWindow);
+
+  SynEdit.Invalidate;
+end;
+
 procedure TTopazSynEditMarkupPreprocessor.DoTextChanged(StartLine, EndLine,
   ACountDiff: Integer);
 begin
   inherited DoTextChanged(StartLine, EndLine, ACountDiff);
 
   UpdateCoords;
+  SynEdit.Invalidate;
+end;
+
+procedure TTopazSynEditMarkupPreprocessor.DoMarkupChanged(
+  AMarkup: TSynSelectedColor);
+begin
+  inherited DoMarkupChanged(AMarkup);
+
+  SynEdit.Invalidate;
+end;
+
+procedure TTopazSynEditMarkupPreprocessor.DoEnabledChanged(Sender: TObject);
+begin
+  inherited DoEnabledChanged(Sender);
+
+  UpdateCoords;
+  SynEdit.Invalidate;
+end;
+
+procedure TTopazSynEditMarkupPreprocessor.DoVisibleChanged(AVisible: Boolean);
+begin
+  inherited DoVisibleChanged(AVisible);
+
+  UpdateCoords;
+  SynEdit.Invalidate;
 end;
 
 procedure TTopazSynEditMarkupPreprocessor.UpdateCoords;
+var
+  data: TTopazSourceLexerData;
+  line, col: SizeInt;
+  cmnt: Integer = 0;
+  str: Boolean = false;
+  strt: Char = '''';
+  pkey, defn, defc: UnicodeString;
+  ifactive: Boolean = true;
+  bounds: TTopazSyntaxPreprocessorCoordRanges = nil;
+
+  procedure SkipSpacesOrEndings;
+  begin
+    while (line < SynEdit.Lines.Count) and (col <= SynEdit.Lines[line].Length) do begin
+      case SynEdit.Lines[line][col] of
+        #1..#32:
+          Inc(col);
+        '\': begin
+          col := 1;
+          Inc(line);
+        end;
+        else exit;
+      end;
+    end;
+  end;
+
+  function GetDefContent: String;
+  begin
+    Result := '';
+
+    while (line < SynEdit.Lines.Count) and (col <= SynEdit.Lines[line].Length) do begin
+      case SynEdit.Lines[line][col] of
+        '\': begin
+          col := 1;
+          Inc(line);
+        end;
+        else begin
+          Result += SynEdit.Lines[line][col];
+          Inc(col);
+        end;
+      end;
+    end;
+  end;
+
+  procedure SkipInactiveIfs;
+  var
+    extraifs: Integer = 0;
+    _cmnt: Integer = 0;
+    _str: Boolean = false;
+    _strt: Char = '''';
+    _pkey: UnicodeString;
+  begin
+    while line < SynEdit.Lines.Count do begin
+      col := 1;
+
+      while col <= SynEdit.Lines[line].Length do begin
+        case SynEdit.Lines[line][col] of
+          '{':
+            if not _str then Inc(_cmnt);
+          '}':
+            if not _str and (_cmnt > 0) then Dec(_cmnt);
+          '\':
+            if _str and (_strt = '"') then Inc(col);
+          '''', '"':
+            if _cmnt = 0 then begin
+              if _str and (_strt = SynEdit.Lines[line][col]) then
+                _str := false
+              else begin
+                _str := true;
+                _strt := SynEdit.Lines[line][col];
+              end;
+            end;
+          '/':
+            if not _str and (_cmnt = 0) and (Copy(SynEdit.Lines[line], col+1, 1) = '/') then begin
+              Inc(line);
+              col := 1;
+              continue;
+            end;
+          '@': begin
+            Inc(col);
+            SkipSpacesOrEndings;
+
+            _pkey := '';
+            while (col <= SynEdit.Lines[line].Length) and Identifiers[SynEdit.Lines[line][col]] do begin
+              _pkey += SynEdit{%H-}.Lines[line][col];
+              Inc(col);
+            end;
+
+            _pkey := TopazUpperCase(_pkey);
+
+            if _pkey = data.PrepList[4] then Inc(extraifs)
+            else if _pkey = data.PrepList[6] then Dec(extraifs);
+
+            if extraifs < 1 then begin
+              Inc(line);
+              col := 1;
+              exit;
+            end else break;
+          end;
+        end;
+
+        Inc(col);
+      end;
+
+      Inc(line);
+    end;
+  end;
+
 begin
   SetLength(FBounds, 0);
 
+  data := TTopazSourceLexerData.Create(nil);
+  try
+    line := 0;
 
+    while line < SynEdit.Lines.Count do begin
+      col := 1;
+
+      while col <= SynEdit.Lines[line].Length do begin
+        case SynEdit.Lines[line][col] of
+          '{':
+            if not str then Inc(cmnt);
+          '}':
+            if not str and (cmnt > 0) then Dec(cmnt);
+          '\':
+            if str and (strt = '"') then Inc(col);
+          '''', '"':
+            if cmnt = 0 then begin
+              if str and (strt = SynEdit.Lines[line][col]) then
+                str := false
+              else begin
+                str := true;
+                strt := SynEdit.Lines[line][col];
+              end;
+            end;
+          '/':
+            if not str and (cmnt = 0) and (Copy(SynEdit.Lines[line], col+1, 1) = '/') then begin
+              Inc(line);
+              col := 1;
+              continue;
+            end;
+          '@': begin
+            Inc(col);
+            SkipSpacesOrEndings;
+
+            pkey := '';
+            while (col <= SynEdit.Lines[line].Length) and Identifiers[SynEdit.Lines[line][col]] do begin
+              pkey += SynEdit{%H-}.Lines[line][col];
+              Inc(col);
+            end;
+
+            pkey := TopazUpperCase(pkey);
+
+            if (pkey = data.PrepList[4]) and not ifactive then
+              SkipInactiveIfs
+            else if pkey = data.PrepList[6] then begin // end
+              if not ifactive then begin
+                bounds[High(bounds)].Right := col;
+                bounds[High(bounds)].Bottom := line - 1;
+                ifactive := true;
+              end;
+
+              Inc(line);
+              col := 1;
+              continue;
+            end else if pkey = data.PrepList[5] then begin
+              SkipSpacesOrEndings;
+
+              if TopazUpperCase(Copy(SynEdit.Lines[line], col, Length(data.PrepList[4]))) = data.PrepList[4] then begin
+                Inc(col, Length(data.PrepList[4]));
+                SkipSpacesOrEndings;
+
+                defc := {%H-}GetDefContent();
+
+                if not ifactive then begin
+                  bounds[High(bounds)].Right := col;
+                  bounds[High(bounds)].Bottom := line - 1;
+                end;
+
+                ifactive := data.Evaluate(defc).AsBoolean();
+
+                if not ifactive then begin
+                  SetLength(bounds, Length(bounds) + 1);
+                  bounds[High(bounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
+                end;
+              end else begin
+                if not ifactive then begin
+                  bounds[High(bounds)].Right := col;
+                  bounds[High(bounds)].Bottom := line - 1;
+                  ifactive := true;
+                end else begin
+                  ifactive := false;
+                  SetLength(bounds, Length(bounds) + 1);
+                  bounds[High(bounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
+                end;
+              end;
+
+              Inc(line);
+              col := 1;
+              continue;
+            end;
+
+            if not ifactive then begin
+              Inc(line);
+              col := 1;
+              continue;
+            end;
+
+            if (pkey = data.PrepList[0]) or (pkey = data.PrepList[1]) then begin // define/undefine
+              SkipSpacesOrEndings;
+
+              defn := '';
+              while (col <= SynEdit.Lines[line].Length) and Identifiers[SynEdit.Lines[line][col]] do begin
+                defn += SynEdit{%H-}.Lines[line][col];
+                Inc(col);
+              end;
+              defn := TopazUpperCase(pkey);
+
+              if pkey = data.PrepList[1] then begin
+                data.Undefine(defn);
+              end else begin
+                SkipSpacesOrEndings;
+
+                if Copy(SynEdit.Lines[line], col, 2) = ':=' then begin
+                  col += 2;
+                  defc := {%H-}GetDefContent();
+                end else defc := '';
+
+                data.AddDefine(defn, data.Evaluate(defc));
+              end;
+
+              Inc(line);
+              col := 1;
+              continue;
+            end else if pkey = data.PrepList[2] then begin // language
+              SkipSpacesOrEndings;
+
+              if Copy(SynEdit.Lines[line], col, 2) = ':=' then begin
+                col += 2;
+                defc := {%H-}GetDefContent();
+                data.ChangeLang(defc);
+              end;
+            end else if pkey = data.PrepList[4] then begin // if
+              SkipSpacesOrEndings;
+              defc := {%H-}GetDefContent();
+              ifactive := data.Evaluate(defc).AsBoolean();
+
+              if not ifactive then begin
+                SetLength(bounds, Length(bounds) + 1);
+                bounds[High(bounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
+              end;
+            end;
+          end;
+        end;
+
+        Inc(col);
+      end;
+
+      Inc(line);
+    end;
+  finally
+    data.Free;
+  end;
+
+  if Length(bounds) < 1 then exit;
+
+  TTopazSyntaxPreprocessorCoordRangeHelper.PushBack(FBounds, bounds[0]);
+
+  for line := 1 to High(bounds) do begin
+    if bounds[line].Top <= FBounds[High(FBounds)].Bottom then begin
+      FBounds[High(FBounds)].Bottom := bounds[line].Bottom;
+      FBounds[High(FBounds)].Left := Min(FBounds[High(FBounds)].Left, bounds[line].Left);
+      FBounds[High(FBounds)].Right := Max(FBounds[High(FBounds)].Right, bounds[line].Right);
+    end else TTopazSyntaxPreprocessorCoordRangeHelper.PushBack(FBounds, bounds[line]);
+  end;
 end;
 
 function TTopazSynEditMarkupPreprocessor.CheckCoord(ARow, AColumn: Integer
   ): Boolean;
+var
+  i: integer;
 begin
+  Result := false;
 
+  for i := 0 to High(FBounds) do
+    if (((FBounds[i].Top = ARow) or (FBounds[i].Bottom = ARow)) and (AColumn >= FBounds[i].Left)) or
+    ((FBounds[i].Top <= ARow) and (FBounds[i].Bottom >= ARow)) then
+      exit(true);
 end;
 
 constructor TTopazSynEditMarkupPreprocessor.Create(ASynEdit: TSynEditBase);
@@ -299,6 +627,7 @@ begin
   MarkupInfo.Foreground := clLtGray;
   MarkupInfo.ForeAlpha := 180;
   MarkupInfo.ForePriority := 99999;
+  MarkupInfo.Background := clNone;
 end;
 
 function TTopazSynEditMarkupPreprocessor.GetMarkupAttributeAtRowCol(

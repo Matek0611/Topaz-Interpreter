@@ -50,8 +50,9 @@ type
   TTopazSyntaxPreprocessorCoord = packed record
   public
     Line, Column: Integer;
+    Name, Content: UnicodeString;
   public
-    constructor Create(ALine, AColumn: Integer);
+    constructor Create(ALine, AColumn: Integer; AName, AContent: UnicodeString);
 
     function IsSmaller(AOther: TTopazSyntaxPreprocessorCoord; AParams: array of Pointer): Boolean;
     class operator =(a, b: TTopazSyntaxPreprocessorCoord): Boolean;
@@ -59,6 +60,22 @@ type
 
   TTopazSyntaxPreprocessorCoords = packed array of TTopazSyntaxPreprocessorCoord;
   TTopazSyntaxPreprocessorCoordHelper = specialize TTopazArrayHelper<TTopazSyntaxPreprocessorCoord>;
+
+  { TTopazSyntaxPreprocessorLangRegion }
+
+  TTopazSyntaxPreprocessorLangRegion = packed record
+  public
+    LineFrom, LineTo: Integer;
+    Lang: UnicodeString;
+  public
+    constructor Create(ALineFrom, ALineTo: Integer; ALang: UnicodeString);
+
+    function IsSmaller(AOther: TTopazSyntaxPreprocessorLangRegion; AParams: array of Pointer): Boolean;
+    class operator =(a, b: TTopazSyntaxPreprocessorLangRegion): Boolean;
+  end;
+
+  TTopazSyntaxPreprocessorLangRegions = packed array of TTopazSyntaxPreprocessorLangRegion;
+  TTopazSyntaxPreprocessorLangRegionHelper = specialize TTopazArrayHelper<TTopazSyntaxPreprocessorLangRegion>;
 
   { TTopazSyntaxHighlighter }
 
@@ -147,12 +164,13 @@ type
     procedure SetRange(Value: Pointer); override;
     procedure ResetRange; override;
     procedure GetTokenEx(out TokenStart: PChar; out TokenLength: integer); override;
+    function GetLanguage(ALine: Integer): UnicodeString;
 
     procedure ChangeColorTheme(const AToDark: Boolean);
     procedure ResetBracketsColors;
   public
     BracketsLevelColors: TTopazBracketsLevelColors;
-    FPrepCoords: TTopazSyntaxPreprocessorCoords;
+    FPrepLangs: TTopazSyntaxPreprocessorLangRegions;
   published
     property LexerData: TTopazSourceLexerData read FLexerData;
 
@@ -180,20 +198,22 @@ const
   TopazSyntaxRangeStateEssential = [rsMultilineComment..rsTypeSection];
   TopazSyntaxRangeStateContext = [rsBlockContext, rsAsmContext, rsBrackets];
 
+var
+  Identifiers: array[#0..#255] of ByteBool;
+
 implementation
 
 uses Topaz.Interpreter;
 
-var
-  Identifiers: array[#0..#255] of ByteBool;
-
 { TTopazSyntaxPreprocessorCoord }
 
-constructor TTopazSyntaxPreprocessorCoord.Create(ALine,
-  AColumn: Integer);
+constructor TTopazSyntaxPreprocessorCoord.Create(ALine, AColumn: Integer;
+  AName, AContent: UnicodeString);
 begin
   Line := ALine;
   Column := AColumn;
+  Name := AName;
+  Content := AContent;
 end;
 
 function TTopazSyntaxPreprocessorCoord.IsSmaller(
@@ -210,6 +230,32 @@ class operator TTopazSyntaxPreprocessorCoord.=(a,
   b: TTopazSyntaxPreprocessorCoord): Boolean;
 begin
   Result := (a.Line = b.Line) and (a.Column = b.Column);
+end;
+
+{ TTopazSyntaxPreprocessorLangRegion }
+
+constructor TTopazSyntaxPreprocessorLangRegion.Create(ALineFrom,
+  ALineTo: Integer; ALang: UnicodeString);
+begin
+  LineFrom := ALineFrom;
+  LineTo := ALineTo;
+  Lang := ALang;
+end;
+
+function TTopazSyntaxPreprocessorLangRegion.IsSmaller(
+  AOther: TTopazSyntaxPreprocessorLangRegion; AParams: array of Pointer
+  ): Boolean;
+begin
+  if LineFrom = AOther.LineFrom then
+    Result := LineTo < AOther.LineTo
+  else
+    Result := LineFrom < AOther.LineFrom;
+end;
+
+class operator TTopazSyntaxPreprocessorLangRegion.=(a,
+  b: TTopazSyntaxPreprocessorLangRegion): Boolean;
+begin
+  Result := (a.LineFrom = b.LineFrom) and (a.LineTo = b.LineTo) and (a.Lang = b.Lang);
 end;
 
 { TTopazSyntaxHighlighter }
@@ -401,6 +447,7 @@ end;
 procedure TTopazSyntaxHighlighter.PreprocessorProc;
 var
   s: UnicodeString = '';
+  ppos: Integer;
 begin
   FTokenID := tkPreprocessor;
 
@@ -417,6 +464,7 @@ begin
       end;
 
       s := TopazUpperCase(s);
+
       if (s = FLexerData.PrepList[4]) then
         StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)))
       else if (s = FLexerData.PrepList[5]) then begin
@@ -425,8 +473,34 @@ begin
       end else if (s = FLexerData.PrepList[6]) then
         EndCodeFoldBlock();
 
-      if (s = FLexerData.PrepList[4]) or (s = FLexerData.PrepList[5]) or (s = FLexerData.PrepList[6]) then
-        TTopazSyntaxPreprocessorCoordHelper.PushBack(FPrepCoords, TTopazSyntaxPreprocessorCoord.Create(FLineNumber, Run));
+      while FLine[Run] in [#1..#32] do Inc(Run);
+
+      if (s = FLexerData.PrepList[2]) then begin
+        ppos := Run;
+
+        if (FLine[Run] = ':') and (FLine[Run+1] = '=') then
+          Inc(Run, 2);
+
+        while FLine[Run] in [#1..#32] do Inc(Run);
+
+        s := '';
+        while Identifiers[FLine[Run]] do begin
+          s += FLine{%H-}[Run];
+          Inc(Run);
+        end;
+
+        s := TopazUpperCase(s);
+        if s = 'DEFAULT' then
+          s := 'EN';
+
+        if (s <> FPrepLangs[High(FPrepLangs)].Lang) and (FLexerData.ChangeLang(s)) then begin
+          //RebuildKeywordMap;
+          FPrepLangs[High(FPrepLangs)].LineTo := FLineNumber;
+          TTopazSyntaxPreprocessorLangRegionHelper.PushBack(FPrepLangs, TTopazSyntaxPreprocessorLangRegion.Create(FLineNumber + 1, MaxInt, s));
+        end;
+
+        Run := ppos;
+      end;
     end;
   end;
 
@@ -443,7 +517,9 @@ begin
       end;
 
       exit;
-    end else Inc(Run);
+    end;
+
+    Inc(Run);
   end;
 
   FRange := rsNone;
@@ -706,6 +782,7 @@ function TTopazSyntaxHighlighter.IdentKind(MayBe: PChar): TTopazSyntaxTokenKind;
 var
   pom: PChar;
   s: string;
+  lang: UnicodeString;
   i: SizeInt;
 begin
   FToIdent := MayBe;
@@ -738,11 +815,17 @@ begin
     exit(tkKeyword);
   end else if IsBuiltInTypeFast(s{%H-}) then
     exit(tkBasicType)
-  else if FKeywordMap.FindOnly(s, i) then begin
-    if CanAcceptKeywords then
-      exit(tkKeyword)
-    else
-      exit(tkNone);
+  else begin
+    //lang := GetLanguage(FLineNumber);
+    //if (FLexerData.Language <> lang) and FLexerData.ChangeLang(lang) then
+    //  RebuildKeywordMap;
+
+    if FKeywordMap.FindOnly(s, i) then begin
+      if CanAcceptKeywords then
+        exit(tkKeyword)
+      else
+        exit(tkNone);
+    end;
   end;
 
   Result := tkIdentifier;
@@ -807,7 +890,7 @@ begin
 
   FCommentBrackets := 0;
 
-  SetLength(FPrepCoords, 0);
+  SetLength(FPrepLangs, 0);
 
   FUnknownAttr := TSynHighlighterAttributes.Create('Unknown', 'Unknown');
   FUnknownAttr.FrameStyle := slsWaved;
@@ -925,8 +1008,12 @@ procedure TTopazSyntaxHighlighter.SetLine(const NewValue: String;
 begin
   inherited SetLine(NewValue, LineNumber);
 
-  if LineNumber = 0 then
-    SetLength(FPrepCoords, 0);
+  if LineNumber = 0 then begin
+    FLexerData.ChangeLang('EN');
+    RebuildKeywordMap;
+    SetLength(FPrepLangs, 1);
+    TTopazSyntaxPreprocessorLangRegionHelper.PushBack(FPrepLangs, TTopazSyntaxPreprocessorLangRegion.Create(0, MaxInt, 'EN'));
+  end;
 
   FLine := PChar(NewValue);
   Run := 0;
@@ -1003,6 +1090,29 @@ procedure TTopazSyntaxHighlighter.GetTokenEx(out TokenStart: PChar; out
 begin
   TokenLength := Run - FTokenPos;
   TokenStart := FLine + FTokenPos;
+end;
+
+function TTopazSyntaxHighlighter.GetLanguage(ALine: Integer): UnicodeString;
+var
+  i, l, r: integer;
+begin
+  Result := 'EN';
+
+  l := Low(FPrepLangs);
+  r := High(FPrepLangs);
+  i := l + (r - l) div 2;
+
+  repeat
+    if (ALine >= FPrepLangs[i].LineFrom) and (ALine <= FPrepLangs[i].LineTo) then
+      exit(FPrepLangs[i].Lang);
+
+    if ALine < FPrepLangs[i].LineFrom then
+      r := i - 1
+    else
+      l := i + 1;
+
+    i := l + (r - l) div 2;
+  until i = 0;
 end;
 
 procedure TTopazSyntaxHighlighter.ChangeColorTheme(const AToDark: Boolean);

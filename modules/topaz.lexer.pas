@@ -11,6 +11,7 @@ unit Topaz.Lexer;
 {$codepage utf8}
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$modeswitch nestedprocvars}
 
 interface
 
@@ -47,13 +48,18 @@ type
     function AsBoolean: Boolean;
     function AsString: UnicodeString;
 
+    class operator +(a: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
+    class operator -(a: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator =(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator <(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator >(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
+    class operator <=(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
+    class operator >=(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator +(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator -(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator *(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator /(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
+    class operator div(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator **(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator shl(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator shr(a, b: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
@@ -75,6 +81,8 @@ const
 type
 
   TTopazSourceDefineNode = class;
+  TTopazSourceDefineNodeList = class;
+  TTopazSourceLexerData = class;
 
   { TTopazSourceDefineItem }
 
@@ -86,14 +94,41 @@ type
     FValue: TTopazSourceDefineItemValue;
 
     procedure SetName(AValue: TTopazSourceString);
+  protected
+    function CustomInvoke(AParams: TTopazSourceDefineNodeList;
+      AData: TTopazSourceLexerData; out AResult: TTopazSourceDefineItemValue): Boolean; virtual;
   public
     constructor Create(AName: TTopazSourceString; AValue: TTopazSourceDefineItemValue);
     destructor Destroy; override;
+
+    function Invoke(AParams: TTopazSourceDefineNodeList; AData: TTopazSourceLexerData): TTopazSourceDefineItemValue;
 
     property Name: TTopazSourceString read FName write SetName;
     property Value: TTopazSourceDefineItemValue read FValue write FValue;
     property Params: TTopazSourceStringArray read FParams write FParams;
     property Body: TTopazSourceDefineNode read FBody write FBody;
+  end;
+
+  { TTopazSourceDefineItemNativeFunctionDEF }
+
+  TTopazSourceDefineItemNativeFunctionDEF = class(TTopazSourceDefineItem)
+  protected
+    function CustomInvoke(AParams: TTopazSourceDefineNodeList;
+      AData: TTopazSourceLexerData; out AResult: TTopazSourceDefineItemValue
+      ): Boolean; override;
+  public
+    constructor Create;
+  end;
+
+  { TTopazSourceDefineItemNativeFunctionNDEF }
+
+  TTopazSourceDefineItemNativeFunctionNDEF = class(TTopazSourceDefineItem)
+  protected
+    function CustomInvoke(AParams: TTopazSourceDefineNodeList;
+      AData: TTopazSourceLexerData; out AResult: TTopazSourceDefineItemValue
+      ): Boolean; override;
+  public
+    constructor Create;
   end;
 
   TTopazSourceDefineList = class(specialize TTopazClassHashMap<TTopazSourceString, TTopazSourceDefineItem, TTopazHashMapStringFunction>);
@@ -138,9 +173,7 @@ type
     property Name: TTopazSourceString read FName write SetName;
   end;
 
-  TTopazSourceDefineNodeOperator = (noPlus, noMinus, noNot, noMultiply, noPower,
-    noAnd, noOr, noXor, noDivide, noLess, noLessThan, noGreater, noGreaterThan,
-    noEqual, noNotEqual, noShl, noShr);
+  TTopazSourceDefineNodeOperator = TTopazSourceTokenKind;
 
   { TTopazSourceDefineNodeUnary }
 
@@ -186,9 +219,10 @@ type
 
   { TTopazSourceLexerData }
 
-  TTopazSourceLexerData = packed class
+  TTopazSourceLexerData = class
   private
     FDefines: TTopazSourceDefineList;
+    FLanguage: TTopazSourceString;
     FOnMessage: TTopazSourceLexerDataMsgProc;
   public
     KeywordsList, PrepList: array of TTopazSourceString;
@@ -201,13 +235,17 @@ type
     function Parse(ACode: TTopazSourceString): TTopazSourceDefineNode;
     function Evaluate(AExpression: TTopazSourceString): TTopazSourceDefineItemValue;
 
+    function ChangeLang(AName: TTopazSourceString): Boolean;
+
     procedure ResetDefines;
     procedure AddDefine(AName: TTopazSourceString; AValue: TTopazSourceDefineItemValue); inline;
+    procedure Undefine(AName: TTopazSourceString);
     procedure SetDefine(AName: TTopazSourceString; AValue: TTopazSourceDefineItem); inline;
     function GetDefine(AName: TTopazSourceString): TTopazSourceDefineItem;
 
     property OnMessage: TTopazSourceLexerDataMsgProc read FOnMessage write FOnMessage;
     property Defines: TTopazSourceDefineList read FDefines;
+    property Language: TTopazSourceString read FLanguage;
   end;
 
   TTopazSourceLexer = class;
@@ -316,10 +354,10 @@ const
   );
 
   TOPAZSOURCELEXER_PREP_ENGLISH: array of TTopazSourceString = (
-    'DEFINE', 'UNDEFINE', 'LANGUAGE', 'MESSAGE', 'IF', 'ELSE', 'END', 'AND', 'OR', 'NOT', 'XOR'
+    'DEFINE', 'UNDEFINE', 'LANGUAGE', 'MESSAGE', 'IF', 'ELSE', 'END'
   );
   TOPAZSOURCELEXER_PREP_POLISH: array of TTopazSourceString = (
-    'ZDEFINUJ', 'ODDEFINIUJ', 'JĘZYK', 'WIADOMOŚĆ', 'JEŚLI', 'INACZEJ', 'KONIEC', 'ORAZ', 'LUB', 'NIE', 'XOR'
+    'ZDEFINUJ', 'ODDEFINIUJ', 'JĘZYK', 'WIADOMOŚĆ', 'JEŚLI', 'INACZEJ', 'KONIEC'
   );
 
 implementation
@@ -336,6 +374,17 @@ begin
 
   Result := Trim(Result);
 end;
+
+type
+  LexDataException = class(Exception)
+  public
+    constructor Create;
+  end;
+
+  constructor LexDataException.Create;
+  begin
+    inherited Create('Lexer Data Error');
+  end;
 
 { ETopazLexerError }
 
@@ -452,6 +501,34 @@ begin
   end;
 end;
 
+class operator TTopazSourceDefineItemValue.+(a: TTopazSourceDefineItemValue
+  ): TTopazSourceDefineItemValue;
+begin
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(a.DataBoolean);
+    else Result := UndefinedSourceDefineValue;
+  end;
+end;
+
+class operator TTopazSourceDefineItemValue.-(a: TTopazSourceDefineItemValue
+  ): TTopazSourceDefineItemValue;
+begin
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(- a.DataInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(- a.DataDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(not a.DataBoolean);
+    else Result := UndefinedSourceDefineValue;
+  end;
+end;
+
 class operator TTopazSourceDefineItemValue.=(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
@@ -500,6 +577,18 @@ begin
   end;
 end;
 
+class operator TTopazSourceDefineItemValue.<=(a, b: TTopazSourceDefineItemValue
+  ): TTopazSourceDefineItemValue;
+begin
+  Result := (a < b) or (a = b);
+end;
+
+class operator TTopazSourceDefineItemValue.>=(a, b: TTopazSourceDefineItemValue
+  ): TTopazSourceDefineItemValue;
+begin
+  Result := (a > b) or (a = b);
+end;
+
 class operator TTopazSourceDefineItemValue.+(a, b: TTopazSourceDefineItemValue
   ): TTopazSourceDefineItemValue;
 begin
@@ -546,6 +635,18 @@ begin
   case a.Kind of
     vkInteger:
       Result := TTopazSourceDefineItemValue.Create(a.DataInteger / b.AsInteger);
+    vkDouble:
+      Result := TTopazSourceDefineItemValue.Create(a.DataDouble / b.AsDouble);
+    else Result := UndefinedSourceDefineValue;
+  end;
+end;
+
+class operator TTopazSourceDefineItemValue.div(a, b: TTopazSourceDefineItemValue
+  ): TTopazSourceDefineItemValue;
+begin
+  case a.Kind of
+    vkInteger:
+      Result := TTopazSourceDefineItemValue.Create(a.DataInteger div b.AsInteger);
     vkDouble:
       Result := TTopazSourceDefineItemValue.Create(a.DataDouble / b.AsDouble);
     else Result := UndefinedSourceDefineValue;
@@ -651,6 +752,13 @@ begin
   FName := TopazUpperCase(AValue);
 end;
 
+function TTopazSourceDefineItem.CustomInvoke(
+  AParams: TTopazSourceDefineNodeList; AData: TTopazSourceLexerData; out
+  AResult: TTopazSourceDefineItemValue): Boolean;
+begin
+  Result := false;
+end;
+
 constructor TTopazSourceDefineItem.Create(AName: TTopazSourceString;
   AValue: TTopazSourceDefineItemValue);
 begin
@@ -668,6 +776,56 @@ begin
     FBody.Free;
 
   inherited Destroy;
+end;
+
+function TTopazSourceDefineItem.Invoke(AParams: TTopazSourceDefineNodeList;
+  AData: TTopazSourceLexerData): TTopazSourceDefineItemValue;
+begin
+  Result := UndefinedSourceDefineValue;
+
+  if not Assigned(AData) or not Assigned(AParams) or (AParams.Count <> Length(FParams)) then exit;
+
+  if CustomInvoke(AParams, AData, Result) then exit;
+
+  if not Assigned(FBody) then exit;
+
+  //...
+end;
+
+{ TTopazSourceDefineItemNativeFunctionDEF }
+
+function TTopazSourceDefineItemNativeFunctionDEF.CustomInvoke(
+  AParams: TTopazSourceDefineNodeList; AData: TTopazSourceLexerData; out
+  AResult: TTopazSourceDefineItemValue): Boolean;
+begin
+  Result := true;
+  AResult := TTopazSourceDefineItemValue.Create((AParams[0].Kind = nkSymbol) and Assigned(AData.GetDefine(TTopazSourceDefineNodeSymbol(AParams[0]).Name)));
+end;
+
+constructor TTopazSourceDefineItemNativeFunctionDEF.Create;
+begin
+  inherited Create('DEF', TTopazSourceDefineItemValue.Create);
+
+  SetLength(FParams, 1);
+  FParams[0] := 'X';
+end;
+
+{ TTopazSourceDefineItemNativeFunctionNDEF }
+
+function TTopazSourceDefineItemNativeFunctionNDEF.CustomInvoke(
+  AParams: TTopazSourceDefineNodeList; AData: TTopazSourceLexerData; out
+  AResult: TTopazSourceDefineItemValue): Boolean;
+begin
+  Result := true;
+  AResult := TTopazSourceDefineItemValue.Create((AParams[0].Kind <> nkSymbol) or not Assigned(AData.GetDefine(TTopazSourceDefineNodeSymbol(AParams[0]).Name)));
+end;
+
+constructor TTopazSourceDefineItemNativeFunctionNDEF.Create;
+begin
+  inherited Create('NDEF', TTopazSourceDefineItemValue.Create);
+
+  SetLength(FParams, 1);
+  FParams[0] := 'X';
 end;
 
 { TTopazSourceDefineNode }
@@ -775,6 +933,8 @@ begin
 
   KeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
   PrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
+
+  ResetDefines;
 end;
 
 destructor TTopazSourceLexerData.Destroy;
@@ -795,19 +955,173 @@ function TTopazSourceLexerData.Parse(ACode: TTopazSourceString
   ): TTopazSourceDefineNode;
 var
   lex: TTopazSourceLexer;
+  cur, prev: TTopazSourceToken;
+
+type
+  TLexBinaryOperation = function: TTopazSourceDefineNode is nested;
+
+  procedure Next; inline;
+  begin
+    prev := cur;
+    cur := lex.NextToken;
+  end;
+
+  function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean; inline;
+  begin
+    Result := false;
+
+    if cur.Kind in AKinds then begin
+      if AMove then Next;
+      exit(true);
+    end;
+  end;
+
+  function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
+  begin
+    Result := cur.Kind = AKind;
+  end;
+
+  function ParseBinary(AFirst, ASecond: TLexBinaryOperation;
+    AKinds: TTopazSourceTokenKinds): TTopazSourceDefineNode;
+  var
+    op: TTopazSourceTokenKind;
+  begin
+    Result := nil;
+
+    try
+      Result := AFirst();
+
+      while Match(AKinds) do begin
+        op := prev.Kind;
+        Result := TTopazSourceDefineNodeBinary.Create(op, Result, ASecond());
+      end;
+    except
+      if Assigned(Result) then
+        FreeAndNil(Result);
+
+      raise;
+    end;
+  end;
+
+  function ParseExpr: TTopazSourceDefineNode; forward;
+
+  function ParseBasic: TTopazSourceDefineNode;
+  var
+    n: TTopazSourceDefineNode = nil;
+  begin
+    Result := nil;
+
+    if Match([stkString]) then
+      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(prev.Term))
+    else if Match([stkChar]) then
+      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(WideChar(StrToQWordDef(prev.Term{%H-}, 0))))
+    else if Match([stkTrue, stkFalse]) then
+      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(prev.Kind = stkTrue))
+    else if Match([stkInteger]) then
+      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(StrToQWordDef(prev.Term{%H-}, 0)))
+    else if Match([stkFloat]) then
+      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(Double(StrToFloat(prev.Term{%H-}, TopazConvertFormatSettings))))
+    else if Match([stkIdentifier]) then
+      Result := TTopazSourceDefineNodeSymbol.Create(prev.Term)
+    else if Match([stkRoundLeft]) then begin
+      n := ParseExpr();
+
+      if not Match([stkRoundRight]) then begin
+        if Assigned(n) then
+          n.Free;
+
+        raise LexDataException.Create;
+      end;
+
+      Result := n;
+    end else raise LexDataException.Create;
+  end;
+
+  function ParseCall: TTopazSourceDefineNode;
+  var
+    params: TTopazSourceDefineNodeArray = (FData: nil);
+    n: UnicodeString = '';
+    i: SizeInt;
+  begin
+    Result := ParseBasic();
+
+    if Assigned(Result) and (Result.Kind = nkSymbol) and Match([stkRoundLeft]) then begin
+      n := TTopazSourceDefineNodeSymbol(Result).Name;
+      Result.Free;
+      Result := nil;
+
+      try
+        if not Match([stkRoundRight]) then
+        repeat
+          params.Add(ParseExpr());
+        until not Match([stkComma]);
+
+        if not Match([stkRoundRight]) then
+          raise LexDataException.Create;
+      except
+        for i := 0 to params.Size-1 do
+          if Assigned(params[i]) then
+            params[i].Free;
+
+        raise;
+      end;
+
+      Result := TTopazSourceDefineNodeFunction.Create(n, params);
+    end;
+  end;
+
+  function ParseUnary: TTopazSourceDefineNode;
+  var
+    op: TTopazSourceTokenKind;
+  begin
+    if Match([stkNot, stkPlus, stkMinus]) then begin
+      op := prev.Kind;
+      Result := ParseUnary();
+      Result := TTopazSourceDefineNodeUnary.Create(op, Result);
+    end else Result := ParseCall();
+  end;
+
+  function ParsePower: TTopazSourceDefineNode;
+  begin
+    Result := ParseBinary(@ParseUnary, @ParseUnary, [stkPower]);
+  end;
+
+  function ParseMulti: TTopazSourceDefineNode;
+  begin
+    Result := ParseBinary(@ParsePower, @ParsePower, [stkAsterisk, stkAnd, stkDivI,
+      stkDivR, stkMod, stkShl, stkShr]);
+  end;
+
+  function ParseComplex: TTopazSourceDefineNode;
+  begin
+    Result := ParseBinary(@ParseMulti, @ParseMulti, [stkPlus, stkMinus,
+      stkOr, stkXor]);
+  end;
+
+  function ParseExpr: TTopazSourceDefineNode;
+  begin
+    Result := ParseBinary(@ParseComplex, @ParseComplex, [stkEqual, stkNotEqual,
+      stkLess, stkLessEqual, stkGreater, stkGreaterEqual]);
+  end;
+
 begin
   Result := nil;
 
   try
     lex := TTopazSourceLexer.Create('', ACode);
     try
-      //while lex.
+      lex.Data := self;
+      cur := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
+      Next;
+
+      Result := ParseExpr();
     finally
       lex.Free;
     end;
   except
     if Assigned(Result) then
-      FreeAndNil(Result);
+      Result.Free;
+    Result := nil;
   end;
 end;
 
@@ -825,13 +1139,67 @@ function TTopazSourceLexerData.Evaluate(AExpression: TTopazSourceString
       nkLiteral:
         Result := TTopazSourceDefineNodeLiteral(ANode).Value;
       nkSymbol: begin
+        Result := UndefinedSourceDefineValue;
         item := GetDefine(TTopazSourceDefineNodeSymbol(ANode).Name);
+
         if Assigned(item) then
           Result := item.Value
         else
           SendMessage(hdWarning, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [TTopazSourceDefineNodeSymbol(ANode).Name]));
       end;
+      nkUnary:
+        case TTopazSourceDefineNodeUnary(ANode).OperatorType of
+          stkNot:
+            Result := not Analyze(TTopazSourceDefineNodeUnary(ANode).FirstOperand);
+          stkPlus:
+            Result := + Analyze(TTopazSourceDefineNodeUnary(ANode).FirstOperand);
+          stkMinus:
+            Result := - Analyze(TTopazSourceDefineNodeUnary(ANode).FirstOperand);
+        end;
+      nkBinary:
+        case TTopazSourceDefineNodeBinary(ANode).OperatorType of
+          stkPlus:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) + Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkMinus:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) - Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkAsterisk:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) * Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkPower:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) ** Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkDivR:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) / Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkDivI:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) div Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkShr:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) shr Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkShl:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) shl Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkAnd:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) and Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkOr:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) or Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkXor:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) xor Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkEqual:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) = Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkNotEqual:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) <> Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkLess:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) < Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkLessEqual:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) <= Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkGreater:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) > Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+          stkGreaterEqual:
+            Result := Analyze(TTopazSourceDefineNodeBinary(ANode).FirstOperand) >= Analyze(TTopazSourceDefineNodeBinary(ANode).SecondOperand);
+        end;
+      nkFunction: begin
+        Result := UndefinedSourceDefineValue;
+        item := GetDefine(TTopazSourceDefineNodeFunction(ANode).Name);
 
+        if Assigned(item) then
+          Result := item.Invoke(TTopazSourceDefineNodeFunction(ANode).Params, self);
+      end;
     end;
   end;
 
@@ -847,6 +1215,28 @@ begin
   finally
     node.Free;
   end;
+end;
+
+function TTopazSourceLexerData.ChangeLang(AName: TTopazSourceString): Boolean;
+begin
+  Result := false;
+  AName := TopazUpperCase(AName);
+
+  case AName of
+    'PL': begin
+      Result := true;
+      KeywordsList := TOPAZSOURCELEXER_KEYWORDS_POLISH;
+      PrepList := TOPAZSOURCELEXER_PREP_POLISH;
+    end;
+    'EN', 'DEFAULT': begin
+      Result := true;
+      KeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
+      PrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
+    end;
+  end;
+
+  if Result then
+    FLanguage := AName;
 end;
 
 procedure TTopazSourceLexerData.ResetDefines;
@@ -873,12 +1263,20 @@ begin
   {$ELSEIF defined(CPU16)}
   AddDefine('CPU16', TTopazSourceDefineItemValue.Create);
   {$ENDIF}
+
+  FDefines['DEF'] := TTopazSourceDefineItemNativeFunctionDEF.Create;
+  FDefines['NDEF'] := TTopazSourceDefineItemNativeFunctionNDEF.Create;
 end;
 
 procedure TTopazSourceLexerData.AddDefine(AName: TTopazSourceString;
   AValue: TTopazSourceDefineItemValue);
 begin
   FDefines[TopazUpperCase(AName)] := TTopazSourceDefineItem.Create(AName, AValue);
+end;
+
+procedure TTopazSourceLexerData.Undefine(AName: TTopazSourceString);
+begin
+  FDefines.Remove(AName);
 end;
 
 procedure TTopazSourceLexerData.SetDefine(AName: TTopazSourceString;
@@ -1430,17 +1828,7 @@ begin
 
     Next;
     SkipWhitespaces;
-
-    case TopazUpperCase(ReadIdentifier) of
-      'PL': begin
-        FData.KeywordsList := TOPAZSOURCELEXER_KEYWORDS_POLISH;
-        FData.PrepList := TOPAZSOURCELEXER_PREP_POLISH;
-      end;
-      'EN', 'DEFAULT': begin
-        FData.KeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
-        FData.PrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
-      end;
-    end;
+    FData.ChangeLang(ReadIdentifier);
   end else if str = FData.PrepList[3] then begin
 
   end else if str = FData.PrepList[4] then begin
