@@ -1056,6 +1056,7 @@ type
   TTopazFunction = class(TTopazCallable)
   private
     FDeclaration: TTopazStatement;
+    FLinkedContext: TTopazContext;
     FOwner: TTopazObject;
     FContext: TTopazContext;
     FInstance: TTopazClassInstance;
@@ -1103,6 +1104,7 @@ type
     property Generics: TTopazStringArrayWrapper read FGenerics;
     property Owner: TTopazObject read FOwner;
     property Instance: TTopazClassInstance read FInstance;
+    property LinkedContext: TTopazContext read FLinkedContext write FLinkedContext;
   end;
 
   TTopazNativeFunction = class;
@@ -1230,12 +1232,14 @@ type
   private
     FCollector: TTopazContextGarbageCollector;
     FImported: Boolean;
+    FLinkedContext: TTopazContext;
     FParent: TTopazContext;
     FElements: TTopazObjectElements;
     FReferences: TTopazObjectArrayList;
 
     function GetAliases: TTopazObjectElementsAliasMap; inline;
     function GetReferences: TTopazObjectArrayList; inline;
+    procedure SetLinkedContext(AValue: TTopazContext);
   public
     constructor Create(const AParent: TTopazContext = nil; const AImported: Boolean = False);
     destructor Destroy; override;
@@ -1257,6 +1261,7 @@ type
     property Elements: TTopazObjectElements read FElements;
     property Collector: TTopazContextGarbageCollector read FCollector;
     property Imported: Boolean read FImported;
+    property LinkedContext: TTopazContext read FLinkedContext write SetLinkedContext;
     property References: TTopazObjectArrayList read GetReferences;
     property Aliases: TTopazObjectElementsAliasMap read GetAliases;
   end;
@@ -8682,6 +8687,7 @@ begin
   FOwner := AOwner;
   FDeclaration := ADecl;
   FContext := TTopazContext.Create(AContext);
+  FLinkedContext := nil;
   FInstance := nil;
   FGenerics.Reset;
 
@@ -8838,6 +8844,8 @@ end;
 function TTopazFunction.Clone: TTopazCallable;
 begin
   Result := TTopazFunction.Create(FOwner, {SafeClone}(FDeclaration), FContext.FParent);
+  TTopazFunction(Result).LinkedContext := FLinkedContext;
+
   Result.HintDirectives := HintDirectives;
   Result.HintDirectivesKinds := HintDirectivesKinds;
   Result.FCloned := true;
@@ -8973,6 +8981,7 @@ begin
   SetLength(byref_vars, 0);
   SetLength(byref_names, 0);
   ctx := TTopazContext.Create(FContext);
+  ctx.LinkedContext := FLinkedContext;
 
   try
     if IsAbstract then
@@ -9616,6 +9625,13 @@ begin
   Result := FReferences;
 end;
 
+procedure TTopazContext.SetLinkedContext(AValue: TTopazContext);
+begin
+  if (FLinkedContext = AValue) or (FLinkedContext = Self) then exit;
+
+  FLinkedContext := AValue;
+end;
+
 function TTopazContext.GetAliases: TTopazObjectElementsAliasMap;
 begin
   Result := FElements.Aliases;
@@ -9636,6 +9652,7 @@ begin
 
   FParent := AParent;
   FImported := AImported;
+  FLinkedContext := nil;
 end;
 
 destructor TTopazContext.Destroy;
@@ -9663,8 +9680,9 @@ end;
 
 function TTopazContext.Clone: TTopazContext;
 begin
-  Result := TTopazContext.Create(FParent);
+  Result := TTopazContext.Create(FParent, FImported);
   Result.FParent := self;
+  Result.FLinkedContext := FLinkedContext;
 
   Result.FElements.CloneFrom(FElements, @FElements.CloneProc);
 end;
@@ -9691,6 +9709,11 @@ var
   ctx: TTopazContext;
   e: TTopazObjectElement;
 begin
+  if Assigned(FLinkedContext) then begin
+    Result := FLinkedContext.FindVariable(AName, ADepth);
+    if Assigned(Result) then exit;
+  end else Result := nil;
+
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
@@ -9708,6 +9731,11 @@ var
   ctx: TTopazContext;
   e: TTopazObjectElement;
 begin
+  if Assigned(FLinkedContext) then begin
+    Result := FLinkedContext.FindConstant(AName, ADepth);
+    if Assigned(Result) then exit;
+  end else Result := nil;
+
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
@@ -9728,6 +9756,11 @@ begin
   Result := nil;
   if TTopazTypeDefinitions.Defaults.FindOnly(TopazUpperCase(AName), Result) then exit;
 
+  if Assigned(FLinkedContext) then begin
+    Result := FLinkedContext.FindType(AName, ADepth);
+    if Assigned(Result) then exit;
+  end;
+
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
@@ -9745,6 +9778,11 @@ var
   ctx: TTopazContext;
   e: TTopazObjectElement;
 begin
+  if Assigned(FLinkedContext) then begin
+    Result := FLinkedContext.FindFunction(AName, ADepth);
+    if Assigned(Result) then exit;
+  end else Result := nil;
+
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
@@ -9762,6 +9800,11 @@ var
   ctx: TTopazContext;
   e: TTopazObjectElement;
 begin
+  if Assigned(FLinkedContext) then begin
+    Result := FLinkedContext.FindProperty(AName, ADepth);
+    if Assigned(Result) then exit;
+  end else Result := nil;
+
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
@@ -9778,6 +9821,11 @@ function TTopazContext.FindElement(const AName: TTopazSourceString;
 var
   ctx: TTopazContext;
 begin
+  if Assigned(FLinkedContext) then begin
+    Result := FLinkedContext.FindElement(AName, ADepth);
+    if Assigned(Result) then exit;
+  end else Result := nil;
+
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
@@ -9798,6 +9846,11 @@ var
   tab: TTopazTypeExtensionArray absolute Result;
   el: TTopazObjectElement;
 begin
+  tab.Reset;
+
+  if Assigned(FLinkedContext) then
+    tab := FLinkedContext.FindExtensions(ATypeName, AElementName, ATypeKind, ADepth);
+
   if ADepth > 0 then begin
     ctx := Ancestor(ADepth);
     if not Assigned(ctx) then ctx := self;
@@ -9805,7 +9858,7 @@ begin
 
   ATypeName := TopazUpperCase(ATypeName);
   AElementName := TopazUpperCase(AElementName);
-  tab.Reset;
+
   it := FElements.First;
   while it.IsPresent do begin
     if it.Node^.Value.IsExtension and (it.Node^.Value.AsExtension.TypeName = ATypeName)
@@ -11481,6 +11534,9 @@ var
 begin
   try
     AStatements := TTopazStatements.Create;
+
+    SetInterpreter(FInterpreter);
+
     FLexer.Load(AFileName, ASource);
     FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
     FLastDoc := '';
@@ -12736,10 +12792,21 @@ var
         TTopazVariable(elx).Value.IncSetRef;
         ctx.Elements[ename] := elx;
       end;
+      oeType: ;
+      oeFunctions: begin
+        if not ctx.Elements.FindOnly(ename) then
+          ctx.Elements[ename] := TTopazObjectElement.Create(oeFunctions);
+
+        elx := ctx.Elements[ename];
+        // add or replace similar funcs...
+
+      end;
+      oeProperty: ;
+      oeExtension: ;
+      oeNamespace: ;  // oe.AsNamespace.Context.Elements[AName].Path = ... if the same path then free;
       // check here if func is local
       else raise Exception.Create('');
     end;
-    //oe.AsNamespace.Context.Elements[AName].Path = ... if the same path then free;
   end;
 
 begin
@@ -13533,7 +13600,7 @@ begin
   if not Assigned(func) then
     raise ETopazRuntimeError.Create(c.StartPos, c.EndPos, TOPAZ_RS_RUNTIME_INVALID_CALL, TOPAZ_RUNTIME_INVALID_CALL, self);
 
-  initcall := initcall and func.IsConstructor;
+  initcall := initcall and func.IsConstructor; // ogarnąć metaklasy
 
   if initcall then begin
     typ := AsyncContext(AThread).FindType(objcls.Name, -1);

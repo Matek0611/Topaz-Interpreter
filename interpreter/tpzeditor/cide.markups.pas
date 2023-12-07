@@ -14,6 +14,9 @@ uses
   SynEditMiscClasses, SynEditMarkupIfDef;
 
 type
+
+  TBooleanArrayHelper = specialize TTopazArrayHelper<Boolean>;
+
    { TTopazHashMapPointFunction }
 
   TTopazHashMapPointFunction = packed class(specialize TTopazHashMapAbstractFunction<TPoint>)
@@ -338,8 +341,8 @@ var
   str: Boolean = false;
   strt: Char = '''';
   pkey, defn, defc: UnicodeString;
-  ifactive: Boolean = true;
-  bounds: TTopazSyntaxPreprocessorCoordRanges = nil;
+  ifactive, ifres: Boolean;
+  ifpact: TBooleanArrayHelper.THelperArray = nil;
 
   procedure SkipSpacesOrEndings;
   begin
@@ -438,6 +441,16 @@ var
     end;
   end;
 
+  function CheckActive: Boolean; inline;
+  begin
+    Result := (Length(ifpact) > 0);
+
+    if Result then
+      Result := ifpact[High(ifpact)]
+    else
+      Result := true;
+  end;
+
 begin
   SetLength(FBounds, 0);
 
@@ -483,14 +496,15 @@ begin
 
             pkey := TopazUpperCase(pkey);
 
-            if (pkey = data.PrepList[4]) and not ifactive then
+            if (pkey = data.PrepList[4]) and not CheckActive then
               SkipInactiveIfs
             else if pkey = data.PrepList[6] then begin // end
-              if not ifactive then begin
-                bounds[High(bounds)].Right := col;
-                bounds[High(bounds)].Bottom := line - 1;
-                ifactive := true;
+              if not CheckActive then begin
+                FBounds[High(FBounds)].Right := col;
+                FBounds[High(FBounds)].Bottom := line - 1;
               end;
+
+              TBooleanArrayHelper.PopBack(ifpact);
 
               Inc(line);
               col := 1;
@@ -504,26 +518,34 @@ begin
 
                 defc := {%H-}GetDefContent();
 
-                if not ifactive then begin
-                  bounds[High(bounds)].Right := col;
-                  bounds[High(bounds)].Bottom := line - 1;
+                if not CheckActive and (Length(FBounds) > 0) then begin
+                  FBounds[High(FBounds)].Right := col;
+                  FBounds[High(FBounds)].Bottom := line - 1;
                 end;
 
                 ifactive := data.Evaluate(defc).AsBoolean();
+                if Length(ifpact) < 1 then begin
+                  TBooleanArrayHelper.PushBack(ifpact, ifactive);
+                  ifres := ifactive;
+                end else if CheckActive then begin
+                  ifpact[High(ifpact)] := false;
+                  ifres := false;
+                end else begin
+                  ifpact[High(ifpact)] := ifactive;
+                  ifres := ifactive;
+                end;
 
-                if not ifactive then begin
-                  SetLength(bounds, Length(bounds) + 1);
-                  bounds[High(bounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
+                if not ifres then begin
+                  SetLength(FBounds, Length(FBounds) + 1);
+                  FBounds[High(FBounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
                 end;
               end else begin
-                if not ifactive then begin
-                  bounds[High(bounds)].Right := col;
-                  bounds[High(bounds)].Bottom := line - 1;
-                  ifactive := true;
-                end else begin
-                  ifactive := false;
-                  SetLength(bounds, Length(bounds) + 1);
-                  bounds[High(bounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
+                if not CheckActive then begin
+                  FBounds[High(FBounds)].Right := col;
+                  FBounds[High(FBounds)].Bottom := line - 1;
+                //end else begin
+                  //SetLength(FBounds, Length(FBounds) + 1);
+                  //FBounds[High(FBounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
                 end;
               end;
 
@@ -532,7 +554,7 @@ begin
               continue;
             end;
 
-            if not ifactive then begin
+            if not CheckActive then begin
               Inc(line);
               col := 1;
               continue;
@@ -577,9 +599,11 @@ begin
               defc := {%H-}GetDefContent();
               ifactive := data.Evaluate(defc).AsBoolean();
 
+              TBooleanArrayHelper.PushBack(ifpact, ifactive);
+
               if not ifactive then begin
-                SetLength(bounds, Length(bounds) + 1);
-                bounds[High(bounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
+                SetLength(FBounds, Length(FBounds) + 1);
+                FBounds[High(FBounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
               end;
             end;
           end;
@@ -592,18 +616,6 @@ begin
     end;
   finally
     data.Free;
-  end;
-
-  if Length(bounds) < 1 then exit;
-
-  TTopazSyntaxPreprocessorCoordRangeHelper.PushBack(FBounds, bounds[0]);
-
-  for line := 1 to High(bounds) do begin
-    if bounds[line].Top <= FBounds[High(FBounds)].Bottom then begin
-      FBounds[High(FBounds)].Bottom := bounds[line].Bottom;
-      FBounds[High(FBounds)].Left := Min(FBounds[High(FBounds)].Left, bounds[line].Left);
-      FBounds[High(FBounds)].Right := Max(FBounds[High(FBounds)].Right, bounds[line].Right);
-    end else TTopazSyntaxPreprocessorCoordRangeHelper.PushBack(FBounds, bounds[line]);
   end;
 end;
 

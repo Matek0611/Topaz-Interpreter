@@ -1115,13 +1115,15 @@ begin
       Next;
 
       Result := ParseExpr();
+
+      if not Check(stkEOF) then
+        FreeAndNil(Result);
     finally
       lex.Free;
     end;
   except
     if Assigned(Result) then
-      Result.Free;
-    Result := nil;
+      FreeAndNil(Result);
   end;
 end;
 
@@ -1609,7 +1611,7 @@ begin
 
   strn := TopazUpperCase(str);
 
-  if AKeywords then begin
+  if AKeywords and Assigned(FData) then begin
     for i := Low(FData.KeywordsList) to High(FData.KeywordsList) do begin
       if strn = FData.KeywordsList[i] then begin
         AddToken(TOPAZSOURCELEXER_KEYWORDS_TOKENS[i]);
