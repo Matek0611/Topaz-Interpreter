@@ -801,7 +801,7 @@ type
     function ParamsRefs: TBooleanArray;
     function ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
     function IsCompatibile(const ACallable: TTopazCallable;
-      AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload;
+      AInterpreter: TTopazInterpreter; AThread: TThread; const AStrict: Boolean): Boolean; overload;
     function IsCompatibile(const AParams, AGenerics: TTopazTypeDefinitionArray;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter;
       AThread: TThread): Boolean; overload;
@@ -857,7 +857,7 @@ type
     function {%H-}ParamsRefs: TBooleanArray; virtual; abstract;
     function {%H-}ReturnType(AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition; virtual; abstract;
     function RefCompatibile(ARefBase, ARefToCheck: Boolean): Boolean;
-    function IsCompatibile(const ACallable: TTopazCallable; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload; virtual;
+    function IsCompatibile(const ACallable: TTopazCallable; AInterpreter: TTopazInterpreter; AThread: TThread; const AStrict: Boolean): Boolean; overload; virtual;
     function IsCompatibile(const AParams, AGenerics: TTopazTypeDefinitionArray;
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter; AThread: TThread): Boolean; overload; virtual;
     function IsStrictCompatibile(const AParams, AGenerics: TTopazTypeDefinitionArray;
@@ -882,6 +882,8 @@ type
       const ARefs: array of Boolean; AInterpreter: TTopazInterpreter;
       AThread: TThread): TTopazCallable;
     function HasCallable(AName: TTopazSourceString): Boolean;
+    function AddCallable(ACallable: TTopazCallable; AInterpreter: TTopazInterpreter;
+      AThread: TThread): Boolean;
   end;
 
   { TTopazProperty }
@@ -1094,6 +1096,9 @@ type
       override; overload;
     function BindSelf(const AObject: TTopazObject): TTopazCallable; override;
       overload;
+    function IsCompatibile(const ACallable: TTopazCallable;
+      AInterpreter: TTopazInterpreter; AThread: TThread; const AStrict: Boolean
+      ): Boolean; overload; override;
     function GenerateUniqueCode(AParams: array of TTopazObject;
       const ARefs: array of Boolean; const AGenerics: array of TTopazTypeDefinition): TTopazSourceString;
     function Invoke(var AInterpreter: TTopazInterpreter; AThread: TThread;
@@ -8056,9 +8061,25 @@ begin
 end;
 
 function TTopazCallable.IsCompatibile(const ACallable: TTopazCallable;
-  AInterpreter: TTopazInterpreter; AThread: TThread): Boolean;
+  AInterpreter: TTopazInterpreter; AThread: TThread; const AStrict: Boolean
+  ): Boolean;
+var
+  prefs_this, prefs_other: TBooleanArray;
+  pdefs_this, pdefs_other: TTopazTypeDefinitionArray;
 begin
-  Result := false; // is ?
+  try
+    prefs_this := ParamsRefs;
+    prefs_other := ACallable.ParamsRefs;
+    pdefs_this := ParamsTypes(AInterpreter, [], AThread);
+    pdefs_other := ACallable.ParamsTypes(AInterpreter, [], AThread);
+
+    if AStrict then
+      Result := IsStrictCompatibile(pdefs_other, prefs_other, AInterpreter, AThread, prefs_this, pdefs_this)
+    else
+      Result := IsCompatibile(pdefs_other, prefs_other, AInterpreter, AThread, prefs_this, pdefs_this);
+  except
+    on Exception do Result := false;
+  end;
 end;
 
 function TTopazCallable.IsCompatibile(const AParams,
@@ -8127,6 +8148,34 @@ begin
   for i := 0 to Count-1 do
     if Item[i].Name = AName then
       exit(true);
+end;
+
+function TTopazCallables.AddCallable(ACallable: TTopazCallable;
+  AInterpreter: TTopazInterpreter; AThread: TThread): Boolean;
+var
+  func: TTopazFunction absolute ACallable;
+  i: SizeInt;
+begin
+  Result := false;
+
+  if not (ACallable is TTopazFunction) then begin
+    Add(ACallable);
+    exit(true);
+  end;
+
+  for i := Count-1 downto 0 do begin
+    if func.IsCompatibile(Item[i], AInterpreter, AThread, true) then begin
+      if Item[i].IsAbstract then begin
+        Item[i].Free;
+        Item[i] := func;
+        Result := true;
+      end;
+      exit;
+    end;
+  end;
+
+  Add(ACallable);
+  Result := true;
 end;
 
 { TTopazProperty }
@@ -8931,6 +8980,13 @@ begin
   if not IsStatic then
     TTopazFunction(Result).FOwner := AObject;
   Result.FBinded := true;
+end;
+
+function TTopazFunction.IsCompatibile(const ACallable: TTopazCallable;
+  AInterpreter: TTopazInterpreter; AThread: TThread; const AStrict: Boolean
+  ): Boolean;
+begin
+  Result := inherited IsCompatibile(ACallable, AInterpreter, AThread, AStrict);
 end;
 
 function TTopazFunction.GenerateUniqueCode(AParams: array of TTopazObject;
@@ -12708,9 +12764,9 @@ begin
   fn := TTopazFunction.Create(nil, fs.Clone, AsyncContext(AThread));
   // ogarnąć Attributes
   try
-    if Assigned(cb) then begin // spr. abstract i równość tutaj!!!
-      //if cb.
-      cb.Add(fn);
+    if Assigned(cb) then begin
+      if not cb.AddCallable(fn, self, AThread) then
+        raise ETopazRuntimeError.Create(fs.StartPos, fs.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_ELEMENT_EXISTS, [fs.Name.Term]), TOPAZ_SOURCE_ELEMENT_EXISTS, self);
     end else begin
       el := TTopazObjectElement.Create(oeFunctions);
       el.AsFunctions.Add(fn);
@@ -12773,15 +12829,19 @@ var
   oe, foe, toe, poe: TTopazObjectElement;
   it: TTopazObjectElements.TTopazHashMapIterator;
 
-  procedure ImportElement(AName, AAlias: TTopazSourceString);
+  procedure ImportElement(AName, AAlias: TTopazSourceString; AMustBePublic: Boolean);
   var
     elexp, elx: TTopazObjectElement;
+    func: TTopazCallable;
     ename: TTopazSourceString;
+    i: SizeInt;
   begin
     ename := IfThen(AAlias <> '', AAlias, AName);
 
-    if not oe.AsNamespace.Context.Elements.FindOnly(AName, elexp) or elexp.IsLocal then
+    if not oe.AsNamespace.Context.Elements.FindOnly(AName, elexp) or (AMustBePublic and elexp.IsLocal) then
       raise ETopazRuntimeError.Create(AsyncData(AThread).StartPos, AsyncData(AThread).EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [AName]), TOPAZ_RUNTIME_IDENT_NOT_FOUND, self);
+
+    if elexp.IsLocal then exit;
 
     RemoveElement(ename, AThread, ctx);
 
@@ -12798,13 +12858,24 @@ var
           ctx.Elements[ename] := TTopazObjectElement.Create(oeFunctions);
 
         elx := ctx.Elements[ename];
-        // add or replace similar funcs...
+        for i := elexp.AsFunctions.Count-1 downto 0 do begin
+          if elexp.AsFunctions[i].IsLocal then continue;
 
+          func := elexp.AsFunctions[i].Clone;
+
+          if not elx.AsFunctions.AddCallable(func, self, AThread) then begin
+            func.Free;
+            raise Exception.Create('');
+          end;
+
+          TTopazFunction(func).LinkedContext := oe.AsNamespace.Context;
+        end;
       end;
       oeProperty: ;
       oeExtension: ;
-      oeNamespace: ;  // oe.AsNamespace.Context.Elements[AName].Path = ... if the same path then free;
-      // check here if func is local
+      oeNamespace:
+        if elexp.AsNamespace.Path <> oe.AsNamespace.Path then
+          ; // TODO CLONE??
       else raise Exception.Create('');
     end;
   end;
@@ -12974,11 +13045,11 @@ begin
         it := oe.AsNamespace.Context.Elements.First;
 
         while it.IsPresent do begin
-          ImportElement(it.Node^.Key, '');
+          ImportElement(it.Node^.Key, '', false);
           it.Next;
         end;
       end else for j := 0 to part.Elements.Count-1 do
-        ImportElement(TopazUpperCase(part.Elements[j].Key.Term), TopazUpperCase(part.Elements[j].Value.Term));
+        ImportElement(TopazUpperCase(part.Elements[j].Key.Term), TopazUpperCase(part.Elements[j].Value.Term), true);
     except
       raise ETopazRuntimeError.Create(part.Namespace.First.StartPos, part.Namespace.Last.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_MODULE_INVALID, [ExtractFileNameWithoutExt(filename{%H-})]), TOPAZ_RUNTIME_MODULE_INVALID, self);
     end;
