@@ -392,6 +392,7 @@ begin
   TopazTokenKindStrings[stkInline] := '';
   TopazTokenKindStrings[stkNilConditional] := '?';
   TopazTokenKindStrings[stkNilCoalescing] := '??';
+  TopazTokenKindStrings[stkAttribute] := '';
   TopazTokenKindStrings[stkEOF] := 'end of file';
 end;
 
@@ -604,6 +605,7 @@ begin
   TopazTokenKindStrings[stkInline] := '';
   TopazTokenKindStrings[stkNilConditional] := '?';
   TopazTokenKindStrings[stkNilCoalescing] := '??';
+  TopazTokenKindStrings[stkAttribute] := '';
   TopazTokenKindStrings[stkEOF] := 'koniec pliku';
 end;
 

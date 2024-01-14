@@ -312,7 +312,7 @@ const
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
-    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric
+    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute
   ];
 
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
@@ -325,7 +325,7 @@ const
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
-    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric
+    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute
   );
 
   TOPAZSOURCELEXER_KEYWORDS_ENGLISH: array of TTopazSourceString = (
@@ -338,7 +338,7 @@ const
     'PRIVATE', 'PROTECTED', 'PUBLIC', 'USE', 'PLATFORM', 'UNIMPLEMENTED',
     'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE', 'EXTERNAL', 'RAISE', 'TRY',
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE', 'AWAIT',
-    'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC'
+    'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC', 'ATTRIBUTE'
   );
   TOPAZSOURCELEXER_KEYWORDS_POLISH: array of TTopazSourceString = (
     'OTO', 'KONIEC', 'PRZEZ', 'MOD', 'TYP', 'PBL', 'PBP', 'NIE', 'W', 'JEST', 'JAKO',
@@ -350,7 +350,7 @@ const
     'PRYWATNE', 'CHRONIONE', 'PUBLICZNE', 'UŻYJ', 'PLATFORMA', 'NIEZAIMPLEMENTOWANE',
     'PRZESTARZAŁE', 'EKSPERYMENTALNE', 'WIADOMOŚĆ', 'ZEWNĘTRZNA', 'ZGŁOŚ', 'SPRÓBUJ',
     'WYJĄTEK', 'OSTATECZNIE', 'GDY', 'Z', 'STATYCZNA', 'ASYNCHRONICZNA', 'WBUDOWANE', 'OCZEKUJ',
-    'ABSTRAKCYJNA', 'ZAPIECZĘTOWANA', 'INACZEJ', 'ASM', 'OGÓLNA'
+    'ABSTRAKCYJNA', 'ZAPIECZĘTOWANA', 'INACZEJ', 'ASM', 'OGÓLNA', 'ATRYBUT'
   );
 
   TOPAZSOURCELEXER_PREP_ENGLISH: array of TTopazSourceString = (

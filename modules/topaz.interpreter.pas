@@ -452,6 +452,7 @@ type
     function DataType: TTopazObjectKind; inline;
     function TypeName: TTopazSourceString;
     function CreateTypeInfo: TTopazObject;
+    function GetAttributes: TTopazObject;
     function IsNative: Boolean;
     function GetInstanceSize: SizeInt;
     function CanIncAndDec: Boolean;
@@ -1290,7 +1291,7 @@ type
     function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
-    procedure CheckStmtDirectives(AStmt: TTopazStatement);
+    procedure CheckStmtDirectives(AStmt: TTopazStatement; const AAttributes: Boolean = false);
     procedure CheckNilCondition(const AExpr: TTopazExpression);
 
     function StmtBlock: TTopazStatements;
@@ -4536,6 +4537,11 @@ begin
   Result := TTopazObject.Create(TTopazClassInstance.Create(def.PartClass, FInterpreter));
   Result.SetTypeDefinition(def, true);
   Result.Interpreter := FInterpreter;
+end;
+
+function TTopazObject.GetAttributes: TTopazObject;
+begin
+
 end;
 
 function TTopazObject.IsNative: Boolean;
@@ -10006,7 +10012,8 @@ begin
   Next;
 end;
 
-procedure TTopazParser.CheckStmtDirectives(AStmt: TTopazStatement);
+procedure TTopazParser.CheckStmtDirectives(AStmt: TTopazStatement;
+  const AAttributes: Boolean);
 var
   m: TTopazSourceString;
   k_hd: TTopazHintDirectiveKind;
@@ -10056,7 +10063,12 @@ begin
       end;
 
       Next;
-    end else ;
+    end else if FCurrent.Kind = stkAttribute then begin
+      if (AStmt.Kind in [skVarConstDecl, skFuncDecl, skPropertyDecl, skClassDecl,
+      skRecordDecl, skUnionDecl, skSetDecl, skEnumDecl]) and not Assigned(AStmt.Attributes) and AAttributes then
+        AStmt.Attributes := ElmtAttributes
+      else raise ETopazSourceError.Create(pos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, FInterpreter);
+    end;
 
     if Check(stkRoundRight) then break;
     Expect(stkSemicolon);
@@ -10351,20 +10363,12 @@ var
 begin
   Result := nil;
   name := FCurrent;
+
   if IsBuiltInType(name.Term) then
     raise ETopazSourceError.Create(name.StartPos, name.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED, FInterpreter);
+
   expr := ElmtDelegate(true) as TTopazDelegateExpression;
   Result := TTopazFuncDeclStatement.Create(name, expr);
-
-  if Check(stkSquareLeft) then
-    try
-      Result.Attributes := ElmtAttributes;
-    except
-      on Exception do begin
-        FreeAndNil(Result);
-        raise;
-      end;
-    end;
 
   if expr.IsAbstract then exit;
   if not Check(stkSemicolon) then FreeAndNil(Result);
@@ -11101,10 +11105,9 @@ begin
           Result := TTopazRetrieveExpression.Create(rkDot, Result);
           TTopazRetrieveExpression(Result).Specialized := args;
         end else begin
-          if Check(stkType) then begin
-            Expect(stkType);
-          end else begin
-            if not Check(stkIdentifier) and Assigned(Result) then Result.Free;
+          if not Match([stkType, stkAttribute]) then begin
+            if not Check(stkIdentifier) and Assigned(Result) then
+              Result.Free;
             Expect(stkIdentifier);
           end;
 
@@ -11358,6 +11361,7 @@ begin
       gendirs := (ft = fdtGeneric) and Match([stkRoundLeft]);
       if not gendirs then Expect(stkSemicolon);
 
+      CheckStmtDirectives();
       while Match(TopazSourceTokenAnyFuncDirectives) do begin
         case FPrevious.Kind of
           stkPrivate: an.IsLocal := true;
@@ -11465,7 +11469,8 @@ var
   p: array of TTopazExpression = nil;
   spos: TTopazSourceToken;
 begin
-  Expect(stkSquareLeft);
+  Expect(stkAttribute);
+  Expect(stkRoundLeft);
   spos := FPrevious;
   SetLength(p, 0);
 
@@ -11474,7 +11479,7 @@ begin
     p[High(p)] := ElmtAttribute;
   until not Match([stkComma]);
 
-  Expect(stkSquareRight);
+  Expect(stkRoundRight);
 
   Result := TTopazPackExpression.Create;
   TTopazPackExpression(Result).Elements.SetArray(p);
@@ -13467,6 +13472,9 @@ begin
   if r.RKind = rkDot then begin
     if r.Identifier.Kind = stkType then begin
       Result := el.CreateTypeInfo;
+      AsyncContext(AThread).Collector.CollectObject(Result);
+    end else if r.Identifier.Kind = stkAttribute then begin
+      Result := el.GetAttributes;
       AsyncContext(AThread).Collector.CollectObject(Result);
     end else if Assigned(r.Specialized) then begin
       specshold := TTopazSpecializedSimpleHolder.Create(TTopazSpecializeExpression(r.Specialized).Name.Term);

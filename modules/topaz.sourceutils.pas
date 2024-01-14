@@ -104,6 +104,7 @@ type
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,
       stkSealed, stkExternal, stkInline,
       stkNilConditional, stkNilCoalescing,
+      stkAttribute,
       stkEOF
     );
   TTopazSourceTokenKinds = set of TTopazSourceTokenKind;
@@ -135,7 +136,7 @@ const
     stkLess, stkGreater, stkLessEqual, stkGreaterEqual, stkDifference, stkIn,
     stkAnd, stkOr, stkXor, stkEnumerator];
 
-  TopazSourceTokenAnyDirectives = [stkPrivate, stkStatic];
+  TopazSourceTokenAnyDirectives = [stkPrivate, stkStatic, stkAttribute];
   TopazSourceTokenClassDirectives = [stkSealed];
   TopazSourceTokenFuncDirectives = [stkVarArgs, stkAsync, stkAbstract];
   TopazSourceTokenHintDirectives = [stkDeprecated, stkExperimental,
