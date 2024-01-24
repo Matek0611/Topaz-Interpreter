@@ -685,9 +685,14 @@ begin
   FName := AName;
   FBase := ABase;
 
-  if Assigned(FBase) then
-    SetPos(FName.StartPos, FBase.EndPos)
-  else
+  if Assigned(FBase) then begin
+    SetPos(FName.StartPos, FBase.EndPos);
+
+    if Assigned(ABase.Attributes) then begin // transform attributes from expr to stmt
+      FAttributes := ABase.Attributes;
+      ABase.Attributes := nil;
+    end;
+  end else
     SetPos(FName.StartPos, FName.EndPos);
 end;
 

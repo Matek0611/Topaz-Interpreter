@@ -1,0 +1,70 @@
+{ Topaz.Core.Attributes }
+
+type TTestCase = class(attribute)
+  public
+    type TTestCaseArray = array of TTestCase;
+    const EmptyCategory := Word(-1);
+    const SystemCategory := Word(0);
+  private
+    var FPool: TTestCase.TTestCaseArray; static;
+    var FName: String;
+    var FCategory: Word;
+    var FSuccess: Boolean := true;
+    var FMessage: UnicodeString;
+  public
+    constructor Create(AName: String; ACategory: Word);
+    begin
+      Self.inherited Create();
+
+      Self.FName := AName;
+      Self.FCategory := ACategory;
+                              
+      if not TTestCase.FPool.Contains(Self):
+        TTestCase.FPool.Add(Self);
+    end;
+
+    destructor Destroy();
+    begin
+      TTestCase.FPool.Remove(Self, false);
+    end;
+                          
+    procedure Run(const ACategory: Word); static;
+    begin
+      TTestCase.FPool.Foreach(
+        procedure(test: TTestCase);
+        begin
+          if test.Category = ACategory then
+          try
+            test.Owner();
+
+            test.FSuccess := true;
+            test.FMessage := '';
+          except on E is
+            Exception: begin
+              test.FSuccess := false;
+              test.FMessage := E.FullMessage(); // Title + Description + ID
+            end;
+          end;
+        end;
+      );
+    end;
+
+    procedure Clear(const ACategory: Word := TTestCase.EmptyCategory); static;
+    begin
+      TTestCase.FPool := inline if ACategory = TTestCase.EmptyCategory then
+          []
+        else
+          TTestCase.FPool.Filter(
+            function(test: TTestCase): Boolean => test.Category <> ACategory;
+          );
+    end;
+
+    property Name: String read (Self.FName);
+    property Category: Word read (Self.FCategory);
+    property Success: Boolean read (Self.FSuccess);
+    property FailedMessage: UnicodeString read (Self.FMessage);
+end;
+
+procedure BasicTest(AProcedure: Delegate; AName: UnicodeString := 'Basic Test') =>
+  (generic()(attribute (TTestCase(AName, TTestCase.SystemCategory))) => AProcedure())();
+

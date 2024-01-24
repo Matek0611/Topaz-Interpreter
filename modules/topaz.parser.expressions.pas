@@ -258,8 +258,8 @@ type
     function AsString: TTopazSourceString; override;
     function Clone: TTopazExpression; override;
 
-    property LeftBracket: TTopazSourceToken read FLeftBracket;
-    property RightBracket: TTopazSourceToken read FRightBracket;
+    property LeftBracket: TTopazSourceToken read FLeftBracket write FLeftBracket;
+    property RightBracket: TTopazSourceToken read FRightBracket write FRightBracket;
     property Elements: TTopazExpression read FElements;
   end;
 

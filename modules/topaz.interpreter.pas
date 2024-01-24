@@ -1291,7 +1291,8 @@ type
     function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
-    procedure CheckStmtDirectives(AStmt: TTopazStatement; const AAttributes: Boolean = false);
+    procedure CheckElementDirectives(AElement: TTopazAbstractElement; const AAttributes: Boolean = false;
+      const AFunction: Boolean = false);
     procedure CheckNilCondition(const AExpr: TTopazExpression);
 
     function StmtBlock: TTopazStatements;
@@ -1326,7 +1327,7 @@ type
     function ElmtEnhancedString: TTopazExpression;
     function ElmtDelegate(const AWithName: Boolean = false): TTopazExpression;
     function ElmtAttribute: TTopazExpression;
-    function ElmtAttributes: TTopazExpression;
+    function ElmtAttributes(AExistingList: TTopazExpression = nil): TTopazExpression;
     function ElmtSpecialize: TTopazExpression;
     function ElmtTypeDecl: TTopazExpression;
     function ElmtInline: TTopazExpression;
@@ -10012,14 +10013,15 @@ begin
   Next;
 end;
 
-procedure TTopazParser.CheckStmtDirectives(AStmt: TTopazStatement;
-  const AAttributes: Boolean);
+procedure TTopazParser.CheckElementDirectives(AElement: TTopazAbstractElement;
+  const AAttributes: Boolean; const AFunction: Boolean);
 var
   m: TTopazSourceString;
   k_hd: TTopazHintDirectiveKind;
   pos: TTopazSourcePosition;
   i: SizeInt;
-  s: TTopazPackStatement absolute AStmt;
+  s: TTopazPackStatement absolute AElement;
+  ds: TTopazDelegateExpression absolute AElement;
 begin
   while Match(TopazSourceTokenDirectives, false) do begin
     pos := FCurrent.StartPos;
@@ -10041,45 +10043,68 @@ begin
         Next;
       end;
 
-      if k_hd in AStmt.HintDirectivesKinds then
+      if k_hd in AElement.HintDirectivesKinds then
         raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, [TopazHintDirectiveToString[k_hd]]), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter);
 
-      AStmt.HintDirectivesKinds := AStmt.HintDirectivesKinds + [k_hd];
-      AStmt.HintDirectives[k_hd] := m;
+      AElement.HintDirectivesKinds := AElement.HintDirectivesKinds + [k_hd];
+      AElement.HintDirectives[k_hd] := m;
     end else if FCurrent.Kind in TopazSourceTokenAnyDirectives then begin
       case FCurrent.Kind of
         stkPrivate: begin
-          if AStmt.IsLocal then
+          if AElement.IsLocal then
             raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['private']), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter)
           else
-            AStmt.IsLocal := true;
+            AElement.IsLocal := true;
         end;
         stkStatic: begin
-          if AStmt.IsStatic then
+          if AElement.IsStatic then
             raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['static']), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter)
           else
-            AStmt.IsStatic := true;
+            AElement.IsStatic := true;
         end;
       end;
 
       Next;
     end else if FCurrent.Kind = stkAttribute then begin
-      if (AStmt.Kind in [skVarConstDecl, skFuncDecl, skPropertyDecl, skClassDecl,
-      skRecordDecl, skUnionDecl, skSetDecl, skEnumDecl]) and not Assigned(AStmt.Attributes) and AAttributes then
-        AStmt.Attributes := ElmtAttributes
-      else raise ETopazSourceError.Create(pos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, FInterpreter);
+      if AAttributes and (AFunction or ((AElement is TTopazStatement) and (TTopazStatement(AElement).Kind in [skVarConstDecl, skFuncDecl, skPropertyDecl, skClassDecl, skRecordDecl, skUnionDecl, skSetDecl, skEnumDecl]))) then begin
+        if Assigned(AElement.Attributes) then
+          ElmtAttributes(AElement.Attributes)
+        else
+          AElement.Attributes := ElmtAttributes;
+      end else raise ETopazSourceError.Create(pos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION, FInterpreter);
+    end else if FCurrent.Kind in TopazSourceTokenFuncDirectives then begin
+      case FCurrent.Kind of
+        stkVarArgs: begin
+          if ds.IsVarArgs then
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['varargs']), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter)
+          else
+            ds.IsVarArgs := true;
+        end;
+        stkAsync: begin
+          if ds.IsAsync then
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['async']), TOPAZ_SOURCE_DIRECTIVE_EXISTS, FInterpreter)
+          else
+            ds.IsAsync := true;
+        end;
+        stkAbstract:
+          if ds.Typ in [fdtOperator, fdtConstructor, fdtDestructor] then
+            raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, ['abstract', TopazFuncTypeStrings[ds.Typ]]), TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, FInterpreter)
+          else ds.IsAbstract := true;
+      end;
+
+      Next;
     end;
 
     if Check(stkRoundRight) then break;
     Expect(stkSemicolon);
   end;
 
-  if AStmt is TTopazPackStatement then begin
+  if AElement is TTopazPackStatement then begin
     for i := 0 to s.Statements.Count-1 do begin
-      s.Statements[i].HintDirectivesKinds := AStmt.HintDirectivesKinds;
-      s.Statements[i].HintDirectives := AStmt.HintDirectives;
-      s.Statements[i].IsLocal := AStmt.IsLocal;
-      s.Statements[i].IsStatic := AStmt.IsStatic;
+      s.Statements[i].HintDirectivesKinds := AElement.HintDirectivesKinds;
+      s.Statements[i].HintDirectives := AElement.HintDirectives;
+      s.Statements[i].IsLocal := AElement.IsLocal;
+      s.Statements[i].IsStatic := AElement.IsStatic;
       //...
     end;
   end;
@@ -10353,7 +10378,7 @@ begin
   if not Check(stkSemicolon) then Result.Free;
   Expect(stkSemicolon);
 
-  CheckStmtDirectives(Result);
+  CheckElementDirectives(Result);
 end;
 
 function TTopazParser.StmtFunc: TTopazStatement;
@@ -10391,7 +10416,7 @@ begin
   if not ASemicolon then exit;
   if not Check(stkSemicolon) then FreeAndNil(Result);
   Expect(stkSemicolon);
-  CheckStmtDirectives(Result);
+  CheckElementDirectives(Result);
 end;
 
 function TTopazParser.StmtProperty: TTopazStatement;
@@ -10457,7 +10482,7 @@ begin
 
   Expect(stkSemicolon);
 
-  CheckStmtDirectives(r);
+  CheckElementDirectives(r);
 end;
 
 function TTopazParser.StmtIf: TTopazStatement;
@@ -10719,7 +10744,7 @@ begin
 
     Result.EndPos := FPrevious.EndPos;
 
-    CheckStmtDirectives(Result);
+    CheckElementDirectives(Result);
   except
     on e: Exception do begin
       FreeAndNil(Result);
@@ -11361,37 +11386,9 @@ begin
       gendirs := (ft = fdtGeneric) and Match([stkRoundLeft]);
       if not gendirs then Expect(stkSemicolon);
 
-      CheckStmtDirectives();
-      while Match(TopazSourceTokenAnyFuncDirectives) do begin
-        case FPrevious.Kind of
-          stkPrivate: an.IsLocal := true;
-          stkStatic: an.IsStatic := true;
-          stkVarArgs: an.IsVarArgs := true;
-          stkAsync: an.IsAsync := true;
-          stkAbstract:
-            if ft = fdtOperator then
-              raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, ['abstract', 'operator']), TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, FInterpreter)
-            else an.IsAbstract := true;
-          stkDeprecated..stkMessage: begin
-            case FPrevious.Kind of
-              stkDeprecated: dirhint := hdDeprecated;
-              stkExperimental: dirhint := hdExperimental;
-              stkUnimplemented: dirhint := hdUnimplemented;
-              stkPlatform: dirhint := hdPlatform;
-              stkMessage: dirhint := hdMessage;
-            end;
+      CheckElementDirectives(Result, true, true);
 
-            an.HintDirectivesKinds += [dirhint];
-            if Check(stkString) then begin
-              Next;
-              an.HintDirectives[dirhint] := FPrevious.Term;
-            end;
-          end;
-        end;
-
-        if gendirs and Match([stkRoundRight]) then break
-        else Expect(stkSemicolon);
-      end;
+      if gendirs then Match([stkRoundRight]);
 
       if Match([stkArrow]) then islambda := true;
     end else begin
@@ -11464,7 +11461,8 @@ begin
   Result := TTopazCallExpression.Create(Result, args);
 end;
 
-function TTopazParser.ElmtAttributes: TTopazExpression;
+function TTopazParser.ElmtAttributes(AExistingList: TTopazExpression
+  ): TTopazExpression;
 var
   p: array of TTopazExpression = nil;
   spos: TTopazSourceToken;
@@ -11481,9 +11479,15 @@ begin
 
   Expect(stkRoundRight);
 
-  Result := TTopazPackExpression.Create;
-  TTopazPackExpression(Result).Elements.SetArray(p);
-  Result := TTopazListExpression.Create(spos, FPrevious, Result);
+  if Assigned(AExistingList) then begin
+    Result := AExistingList;
+    TTopazListExpression(Result).RightBracket := FPrevious;
+    TTopazPackExpression(TTopazListExpression(Result).Elements).Elements.Append(p);
+  end else begin
+    Result := TTopazPackExpression.Create;
+    TTopazPackExpression(Result).Elements.SetArray(p);
+    Result := TTopazListExpression.Create(spos, FPrevious, Result);
+  end;
 end;
 
 function TTopazParser.ElmtSpecialize: TTopazExpression;

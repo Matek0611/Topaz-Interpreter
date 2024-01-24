@@ -14,9 +14,13 @@ type generic TypedPointer<T> = class
 
     destructor Destroy() => Self.FRaw.Free();
 
-    generic Cast<X>() => Result := Self.FRaw.Value(X);
+    generic Cast<X>() => Result := Self.FRaw.specialize Value<X>();
 
     property Value: T 
-      read (function(): T; begin Self.FRaw.Move(Result); end)
-      write (procedure(const AValue: T) => Self.FRaw.Copy(AValue));
+      read (Self.FRaw.Move(Result))
+      write (Self.FRaw.Copy(Value));
+end;
+
+type PointerExtension = extension(Pointer)
+  
 end;

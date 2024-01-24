@@ -315,6 +315,7 @@ type
     function Pop: T;
     function ArrayCopy: TTopazListOfT;
     procedure SetArray(const AArray: TTopazListOfT);
+    procedure Append(const AArray: TTopazListOfT); virtual;
 
     property Item[AIndex: SizeInt]: T read GetItem write SetItem; default;
     property Data: Pointer read GetData;
@@ -1834,6 +1835,12 @@ begin
   FSize := Length(AArray);
   SetLength(FArray, FSize);
   FArray := Copy(AArray, 0, FSize);
+end;
+
+procedure TTopazList.Append(const AArray: TTopazListOfT);
+begin
+  FArray := Concat(FArray, AArray);
+  FSize := Length(FArray);
 end;
 
 { TTopazObjectList }
