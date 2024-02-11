@@ -15,7 +15,8 @@ uses
 type
 
   TTopazSyntaxTokenKind = (
-    tkNone, tkWhiteSpace, tkComment, tkCommentParam, tkPreprocessor,
+    tkNone, tkWhiteSpace, tkComment, tkCommentParam,
+    tkPreprocessor, tkPreprocessorComment,
     tkKeyword, tkBasicType, tkIdentifier, tkSymbol, tkString, tkStringSpecial,
     tkInvokable, tkNumber,
     tkEOF);
@@ -90,6 +91,7 @@ type
     FLinesColor: TColor;
     FNumberAttr: TSynHighlighterAttributes;
     FPrepAttr: TSynHighlighterAttributes;
+    FPrepCommentAttr: TSynHighlighterAttributes;
     FRange: TTopazSyntaxRangeState;
     FRangeLevel: TTopazSyntaxRangeStateLevel;
     FLine: PChar;
@@ -126,6 +128,7 @@ type
     procedure DocCommentParamProc;
     procedure EndCommentProc;
     procedure PreprocessorProc;
+    procedure ColonProc;
     procedure SlashProc;
     procedure SymbolProc;
     procedure NumberOrCharProc;
@@ -188,6 +191,7 @@ type
     property BaseTypesAttr: TSynHighlighterAttributes read FBaseTypesAttr write FBaseTypesAttr;
     property CommentAttr: TSynHighlighterAttributes read FCommentAttr write FCommentAttr;
     property PrepAttr: TSynHighlighterAttributes read FPrepAttr write FPrepAttr;
+    property PrepCommentAttr: TSynHighlighterAttributes read FPrepCommentAttr write FPrepCommentAttr;
     property NumberAttr: TSynHighlighterAttributes read FNumberAttr write FNumberAttr;
     property StringAttr: TSynHighlighterAttributes read FStringAttr write FStringAttr;
     property StringSpecialAttr: TSynHighlighterAttributes read FStringSpecialAttr write FStringSpecialAttr;
@@ -272,11 +276,15 @@ var
 begin
   for I := #0 to #255 do
     case I of
-      ':', ',', ']', '[', '*', ')', '(', ';', '=',
+      ',', ']', '[', '*', ')', '(', ';', '=',
       '-', '+', '.', '>', '<', '?':
         FProcTable[I] := @SymbolProc;
       '@':
         FProcTable[I] := @AtProc;
+      '|':
+        FProcTable[I] := @PreprocessorProc;
+      ':':
+        FProcTable[I] := @ColonProc;
       '/':
         FProcTable[I] := @SlashProc;
       '&':
@@ -421,7 +429,7 @@ begin
   if FRange = rsDocComment then
     DocCommentParamProc
   else
-    PreprocessorProc;
+    UnknownProc;
 end;
 
 procedure TTopazSyntaxHighlighter.DocCommentParamProc;
@@ -447,7 +455,6 @@ end;
 procedure TTopazSyntaxHighlighter.PreprocessorProc;
 var
   s: UnicodeString = '';
-  ppos: Integer;
 begin
   FTokenID := tkPreprocessor;
 
@@ -473,56 +480,43 @@ begin
       end else if (s = FLexerData.PrepList[6]) then
         EndCodeFoldBlock();
 
-      while FLine[Run] in [#1..#32] do Inc(Run);
+      while FLine[Run] <> #0 do begin
+        if FLine[Run] in ['|', ':'] then exit;
 
-      if (s = FLexerData.PrepList[2]) then begin
-        ppos := Run;
-
-        if (FLine[Run] = ':') and (FLine[Run+1] = '=') then
-          Inc(Run, 2);
-
-        while FLine[Run] in [#1..#32] do Inc(Run);
-
-        s := '';
-        while Identifiers[FLine[Run]] do begin
-          s += FLine{%H-}[Run];
-          Inc(Run);
-        end;
-
-        s := TopazUpperCase(s);
-        if s = 'DEFAULT' then
-          s := 'EN';
-
-        if (s <> FPrepLangs[High(FPrepLangs)].Lang) and (FLexerData.ChangeLang(s)) then begin
-          //RebuildKeywordMap;
-          FPrepLangs[High(FPrepLangs)].LineTo := FLineNumber;
-          TTopazSyntaxPreprocessorLangRegionHelper.PushBack(FPrepLangs, TTopazSyntaxPreprocessorLangRegion.Create(FLineNumber + 1, MaxInt, s));
-        end;
-
-        Run := ppos;
+        Inc(Run);
       end;
     end;
-  end;
-
-  while FLine[Run] <> #0 do begin
-    if FLine[Run] = '\' then begin
+  end else begin
+    if FLine[Run] = ':' then begin
+      FRange := rsPreprocessor;
+      FTokenID := tkPreprocessorComment;
       Inc(Run);
 
-      while FLine[Run] in [#1..#32] do
-        Inc(Run);
+      while FLine[Run] <> #0 do begin
+        if (FLine[Run] = '|') and (FLine[Run-1] <> '\') then exit;
 
-      if FLine[Run] <> #0 then begin
+        Inc(Run);
+      end;
+    end else while FLine[Run] <> #0 do begin
+      if (FLine[Run] = '|') and (FLine[Run-1] <> '\') then begin
         Inc(Run);
         FRange := rsNone;
+        exit;
       end;
 
-      exit;
+      Inc(Run);
     end;
-
-    Inc(Run);
   end;
 
-  FRange := rsNone;
+  while (FLine[Run] in [#13, #10]) do Inc(Run);
+end;
+
+procedure TTopazSyntaxHighlighter.ColonProc;
+begin
+  if FRange in [rsPreprocessor, rsPreprocessorContext] then
+    PreprocessorProc
+  else
+    SymbolProc;
 end;
 
 procedure TTopazSyntaxHighlighter.SlashProc;
@@ -916,6 +910,12 @@ begin
   FPrepAttr.FrameEdges := sfeBottom;
   AddAttribute(FPrepAttr);
 
+  FPrepCommentAttr := TSynHighlighterAttributes.Create('Preprocessor Comment', 'Preprocessor Comment');
+  FPrepCommentAttr.FrameStyle := slsDotted;
+  FPrepCommentAttr.FrameEdges := sfeBottom;
+  FPrepCommentAttr.Style := [fsItalic];
+  AddAttribute(FPrepCommentAttr);
+
   FNumberAttr := TSynHighlighterAttributes.Create('Number', 'Number');
   AddAttribute(FNumberAttr);
 
@@ -987,6 +987,8 @@ begin
       Result := FInvokableAttr;
     tkPreprocessor:
       Result := FPrepAttr;
+    tkPreprocessorComment:
+      Result := FPrepCommentAttr;
     tkNone:
       Result := FUnknownAttr;
     else Result := nil;
@@ -1132,6 +1134,7 @@ begin
     FBaseTypesAttr.Foreground := $00B0C95E;
     FCommentAttr.Foreground := $0055996A;
     FPrepAttr.Foreground := $00C186C5;
+    FPrepCommentAttr.Foreground := $00C186C5;
     FNumberAttr.Foreground := $00A5C9B1;
     FStringAttr.Foreground := $007890CE;
     FStringSpecialAttr.Foreground := $007DBAD7;
@@ -1151,6 +1154,7 @@ begin
     FBaseTypesAttr.Foreground := $00997F25;
     FCommentAttr.Foreground := $00008100;
     FPrepAttr.Foreground := $00DB00AF;
+    FPrepCommentAttr.Foreground := $00DB00AF;
     FNumberAttr.Foreground := $005E8A12;
     FStringAttr.Foreground := $001515A4;
     FStringSpecialAttr.Foreground := $000000F1;
@@ -1158,6 +1162,7 @@ begin
   end;
 
   FPrepAttr.FrameColor := FPrepAttr.Foreground;
+  FPrepCommentAttr.FrameColor := FPrepCommentAttr.Foreground;
 end;
 
 procedure TTopazSyntaxHighlighter.ResetBracketsColors;

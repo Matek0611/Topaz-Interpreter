@@ -6,7 +6,7 @@ type TMessageBoxButtons = (mbbOk, mbbOkCancel, mbbYesNo, mbbYesNoCancel, mbbRetr
 
 type TMessageBoxResult = (mbrFail, mbrOk, mbrYes, mbrNo, mbrAbort, mbrCancel, mbrIgnore, mbrRetry, mbrContinue);
 
-@if def(Windows)
+|if def(Windows)|
   function MessageBoxW(hWnd: QWord; lpText, lpCaption: CWideString; uType: LongWord): Integer; static; private; => external in 'user32';
 
   const WinMessageBoxType: array of LongWord := [
@@ -42,12 +42,12 @@ type TMessageBoxResult = (mbrFail, mbrOk, mbrYes, mbrNo, mbrAbort, mbrCancel, mb
         TMessageBoxResult.mbrContinue  // IDCONTINUE
     ]; static; private;
   end;
-@else if def(macOS)
+|else if def(macOS)|
 
-@else // Unix
+|else : other systems| // Unix
   // kdialog
   // xmessage
-@end
+|end|
 
 {**
 *  @title: MessageBox
@@ -62,12 +62,12 @@ type TMessageBoxResult = (mbrFail, mbrOk, mbrYes, mbrNo, mbrAbort, mbrCancel, mb
 *}
 function MessageBox(const ATitle, AText: UnicodeString; AType: TMessageBoxType; AButtons: TMessageBoxButtons): TMessageBoxResult;
 begin
-  @if def(Windows)
+  |if def(Windows)|
     Result := WinMessageBoxResult[MessageBoxW(0, CWideString(ATitle), CWideString(AText), WinMessageBoxType[Integer(AType)] or WinMessageBoxButtons[Integer(AButtons)])];
-  @else if def(macOS)
+  |else if def(macOS)|
 
-  @else
+  |else|
 
-  @end
+  |end|
 end;
 

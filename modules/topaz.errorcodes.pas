@@ -390,6 +390,7 @@ begin
   TopazTokenKindStrings[stkSealed] := '';
   TopazTokenKindStrings[stkExternal] := '';
   TopazTokenKindStrings[stkInline] := '';
+  TopazTokenKindStrings[stkExtract] := '';
   TopazTokenKindStrings[stkNilConditional] := '?';
   TopazTokenKindStrings[stkNilCoalescing] := '??';
   TopazTokenKindStrings[stkAttribute] := '';
@@ -603,6 +604,7 @@ begin
   TopazTokenKindStrings[stkSealed] := '';
   TopazTokenKindStrings[stkExternal] := '';
   TopazTokenKindStrings[stkInline] := '';
+  TopazTokenKindStrings[stkExtract] := '';
   TopazTokenKindStrings[stkNilConditional] := '?';
   TopazTokenKindStrings[stkNilCoalescing] := '??';
   TopazTokenKindStrings[stkAttribute] := '';

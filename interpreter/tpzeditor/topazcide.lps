@@ -10,7 +10,7 @@
         <IsPartOfProject Value="True"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="67" Y="13"/>
-        <UsageCount Value="193"/>
+        <UsageCount Value="212"/>
       </Unit>
       <Unit>
         <Filename Value="unitmain.pas"/>
@@ -20,8 +20,8 @@
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="UnitMain"/>
         <TopLine Value="84"/>
-        <CursorPos X="32" Y="102"/>
-        <UsageCount Value="193"/>
+        <CursorPos X="46" Y="105"/>
+        <UsageCount Value="212"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
       </Unit>
@@ -30,9 +30,9 @@
         <IsPartOfProject Value="True"/>
         <UnitName Value="CIDE.TopazHighlighter"/>
         <EditorIndex Value="2"/>
-        <TopLine Value="817"/>
-        <CursorPos X="19" Y="37"/>
-        <UsageCount Value="193"/>
+        <TopLine Value="900"/>
+        <CursorPos X="28" Y="911"/>
+        <UsageCount Value="212"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -42,17 +42,18 @@
         <EditorIndex Value="1"/>
         <TopLine Value="87"/>
         <CursorPos X="29" Y="103"/>
-        <UsageCount Value="170"/>
+        <UsageCount Value="190"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="cide.markups.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="CIDE.Markups"/>
+        <IsVisibleTab Value="True"/>
         <EditorIndex Value="3"/>
-        <TopLine Value="530"/>
-        <CursorPos X="13" Y="536"/>
-        <UsageCount Value="153"/>
+        <TopLine Value="453"/>
+        <CursorPos X="57" Y="471"/>
+        <UsageCount Value="173"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -61,7 +62,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="45"/>
         <CursorPos X="13" Y="66"/>
-        <UsageCount Value="5"/>
+        <UsageCount Value="3"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\synhighlighterpython.pas"/>
@@ -69,7 +70,7 @@
         <EditorIndex Value="11"/>
         <TopLine Value="1141"/>
         <CursorPos X="43" Y="1162"/>
-        <UsageCount Value="87"/>
+        <UsageCount Value="98"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -78,7 +79,7 @@
         <EditorIndex Value="10"/>
         <TopLine Value="498"/>
         <CursorPos X="64" Y="507"/>
-        <UsageCount Value="79"/>
+        <UsageCount Value="90"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -87,7 +88,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="94"/>
         <CursorPos X="17" Y="94"/>
-        <UsageCount Value="85"/>
+        <UsageCount Value="83"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\synedithighlighter.pp"/>
@@ -95,7 +96,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="474"/>
         <CursorPos X="18" Y="425"/>
-        <UsageCount Value="88"/>
+        <UsageCount Value="86"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
@@ -103,7 +104,7 @@
         <EditorIndex Value="9"/>
         <TopLine Value="514"/>
         <CursorPos X="66" Y="131"/>
-        <UsageCount Value="63"/>
+        <UsageCount Value="74"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -112,7 +113,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="847"/>
         <CursorPos X="17" Y="189"/>
-        <UsageCount Value="87"/>
+        <UsageCount Value="85"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\synhighlighterjava.pas"/>
@@ -120,22 +121,21 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="679"/>
         <CursorPos X="11" Y="706"/>
-        <UsageCount Value="87"/>
+        <UsageCount Value="85"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\rttih.inc"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="16" Y="22"/>
-        <UsageCount Value="4"/>
+        <UsageCount Value="2"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.lexer.pas"/>
         <UnitName Value="Topaz.Lexer"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="6"/>
-        <TopLine Value="308"/>
-        <CursorPos X="71" Y="328"/>
-        <UsageCount Value="94"/>
+        <TopLine Value="1852"/>
+        <CursorPos X="49" Y="1893"/>
+        <UsageCount Value="104"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -144,7 +144,7 @@
         <EditorIndex Value="4"/>
         <TopLine Value="437"/>
         <CursorPos X="38" Y="418"/>
-        <UsageCount Value="58"/>
+        <UsageCount Value="69"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -153,7 +153,7 @@
         <EditorIndex Value="14"/>
         <TopLine Value="573"/>
         <CursorPos X="37" Y="580"/>
-        <UsageCount Value="87"/>
+        <UsageCount Value="98"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -162,7 +162,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="433"/>
         <CursorPos X="30" Y="454"/>
-        <UsageCount Value="81"/>
+        <UsageCount Value="79"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.interpreter.pas"/>
@@ -170,7 +170,7 @@
         <EditorIndex Value="5"/>
         <TopLine Value="10890"/>
         <CursorPos X="25" Y="10965"/>
-        <UsageCount Value="87"/>
+        <UsageCount Value="98"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -179,7 +179,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="796"/>
         <CursorPos X="31" Y="811"/>
-        <UsageCount Value="66"/>
+        <UsageCount Value="64"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\syneditmarkup.pp"/>
@@ -187,7 +187,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="67"/>
         <CursorPos X="31" Y="106"/>
-        <UsageCount Value="67"/>
+        <UsageCount Value="65"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\syneditmarkuphighall.pp"/>
@@ -195,7 +195,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="546"/>
         <CursorPos X="15" Y="573"/>
-        <UsageCount Value="65"/>
+        <UsageCount Value="63"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\syneditmarkupbracket.pp"/>
@@ -203,7 +203,7 @@
         <EditorIndex Value="13"/>
         <TopLine Value="249"/>
         <CursorPos X="32" Y="260"/>
-        <UsageCount Value="76"/>
+        <UsageCount Value="87"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -211,14 +211,14 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="125"/>
         <CursorPos X="23" Y="129"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="8"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\classes\classesh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="4"/>
         <CursorPos X="4" Y="27"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="8"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\types.pp"/>
@@ -226,7 +226,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="73"/>
         <CursorPos X="3" Y="87"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="8"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\synedit.pp"/>
@@ -234,15 +234,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="3166"/>
         <CursorPos Y="3179"/>
-        <UsageCount Value="13"/>
-      </Unit>
-      <Unit>
-        <Filename Value="D:\lazarus\components\synedit\syneditsearch.pp"/>
-        <UnitName Value="SynEditSearch"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="104"/>
-        <CursorPos X="26" Y="121"/>
-        <UsageCount Value="1"/>
+        <UsageCount Value="11"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.parser.common.pas"/>
@@ -250,14 +242,14 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="13"/>
         <CursorPos X="100" Y="27"/>
-        <UsageCount Value="60"/>
+        <UsageCount Value="58"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.errorcodes.pas"/>
         <UnitName Value="Topaz.ErrorCodes"/>
         <EditorIndex Value="7"/>
         <CursorPos X="53" Y="656"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="21"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -265,7 +257,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="9194"/>
         <CursorPos X="5" Y="9208"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="1"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\lcl\actnlist.pas"/>
@@ -273,13 +265,13 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="108"/>
         <CursorPos X="3" Y="122"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="1"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\syneditpointclasses.pas"/>
         <UnitName Value="SynEditPointClasses"/>
         <EditorIndex Value="-1"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="1"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.codeanalyzer.pas"/>
@@ -287,7 +279,7 @@
         <EditorIndex Value="8"/>
         <TopLine Value="240"/>
         <CursorPos X="21" Y="240"/>
-        <UsageCount Value="54"/>
+        <UsageCount Value="65"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -296,7 +288,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="102"/>
         <CursorPos Y="116"/>
-        <UsageCount Value="44"/>
+        <UsageCount Value="42"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\lazutils\lazmethodlist.pas"/>
@@ -304,7 +296,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="311"/>
         <CursorPos Y="335"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="9"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\synedittextbuffer.pp"/>
@@ -312,7 +304,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="1404"/>
         <CursorPos Y="1422"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="9"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\lazsynedittext.pas"/>
@@ -320,28 +312,28 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="1083"/>
         <CursorPos Y="1098"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="9"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\lcl\include\wincontrol.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="5049"/>
         <CursorPos Y="5068"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="9"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\lcl\interfaces\win32\win32callback.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="2761"/>
         <CursorPos X="31" Y="2775"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="9"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysstrh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="35"/>
         <CursorPos X="3" Y="55"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="1"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\synhighlighterjscript.pas"/>
@@ -349,7 +341,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="1752"/>
         <CursorPos X="27" Y="1770"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="1"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\syncompletion.pas"/>
@@ -357,7 +349,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="588"/>
         <CursorPos X="34" Y="596"/>
-        <UsageCount Value="5"/>
+        <UsageCount Value="3"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\components\synedit\syneditmarkupifdef.pp"/>
@@ -365,7 +357,7 @@
         <EditorIndex Value="12"/>
         <TopLine Value="1902"/>
         <CursorPos X="44" Y="1915"/>
-        <UsageCount Value="40"/>
+        <UsageCount Value="51"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -374,95 +366,31 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="1746"/>
         <CursorPos X="39" Y="1760"/>
-        <UsageCount Value="5"/>
+        <UsageCount Value="3"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\typshrd.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="295"/>
         <CursorPos X="3" Y="297"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="8"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\release\core\Topaz.Core.Forms.Messages.tpz"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="46"/>
         <CursorPos X="24" Y="67"/>
-        <UsageCount Value="9"/>
+        <UsageCount Value="7"/>
       </Unit>
       <Unit>
         <Filename Value="D:\lazarus\fpc\3.2.2\source\rtl\inc\objpash.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="193"/>
         <CursorPos X="23" Y="206"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="8"/>
       </Unit>
     </Units>
-    <JumpHistory HistoryIndex="29">
-      <Position>
-        <Filename Value="..\..\modules\topaz.lexer.pas"/>
-        <Caret Line="187" Column="20" TopLine="177"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.interpreter.pas"/>
-        <Caret Line="11106" Column="13" TopLine="11094"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.interpreter.pas"/>
-        <Caret Line="1303" Column="21" TopLine="1289"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.lexer.pas"/>
-        <Caret Line="1079" Column="38" TopLine="1054"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.lexer.pas"/>
-        <Caret Line="1084" TopLine="1071"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="538" Column="23" TopLine="529"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="498" Column="49" TopLine="486"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="345" Column="27" TopLine="327"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="498" Column="49" TopLine="485"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="345" Column="18" TopLine="327"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="347" Column="44" TopLine="333"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="342" Column="35" TopLine="331"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="539" TopLine="517"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="538" TopLine="505"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="539" TopLine="523"/>
-      </Position>
-      <Position>
-        <Filename Value="cide.markups.pas"/>
-        <Caret Line="538" TopLine="532"/>
-      </Position>
+    <JumpHistory HistoryIndex="28">
       <Position>
         <Filename Value="cide.markups.pas"/>
         <Caret Line="543" TopLine="531"/>
@@ -518,6 +446,66 @@
       <Position>
         <Filename Value="..\..\modules\topaz.lexer.pas"/>
         <Caret Line="1619" Column="41" TopLine="1600"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.lexer.pas"/>
+        <Caret Line="1842" Column="12" TopLine="1817"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="279" Column="30" TopLine="269"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="125" Column="18" TopLine="109"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="424" Column="23" TopLine="417"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="280" Column="30" TopLine="274"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="125" Column="18" TopLine="114"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="427" Column="33" TopLine="419"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="426" Column="19" TopLine="270"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="128" Column="21" TopLine="116"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="508" Column="31" TopLine="439"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="284" Column="36" TopLine="276"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="130" Column="25" TopLine="118"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="498" Column="27" TopLine="274"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="194" Column="102" TopLine="177"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.topazhighlighter.pas"/>
+        <Caret Line="154" Column="21" TopLine="149"/>
       </Position>
     </JumpHistory>
     <RunParams>

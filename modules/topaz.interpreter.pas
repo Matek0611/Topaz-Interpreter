@@ -1740,7 +1740,7 @@ begin
 
     'INTEGER', 'FLOAT', 'STRING', 'IOSTRING', 'UNICODECHAR',
 
-    'OBJECT', 'AUTO', 'EXCEPTION', 'TCUSTOMATTRIBUTE',
+    'OBJECT', 'AUTO', 'EXCEPTION', 'ATTRIBUTE',
 
     'TCLASS',
 
@@ -9037,16 +9037,18 @@ var
   cs: TCriticalSection;
   ctx, actx: TTopazContext;
   prevcall: TTopazCallable;
+  v_varargs, v_result: TTopazVariable;
 begin
   Result := nil;
   fs := FDeclaration as TTopazFuncDeclStatement;
   reqpc := RequiredParamsCount;
   SetLength(byref_vars, 0);
   SetLength(byref_names, 0);
-  ctx := TTopazContext.Create(FContext);
-  ctx.LinkedContext := FLinkedContext;
 
+  ctx := TTopazContext.Create(FContext);
   try
+    ctx.LinkedContext := FLinkedContext;
+
     if IsAbstract then
       raise ETopazRuntimeError.Create(AInterpreter.StartPos, AInterpreter.EndPos, TOPAZ_RS_RUNTIME_ABSTRACT_CALLED, TOPAZ_RUNTIME_ABSTRACT_CALLED, AInterpreter);
 
@@ -9066,10 +9068,10 @@ begin
     end;
 
     if IsVarArgs then begin
-      ctx.FElements['VARARGS'] := TTopazVariable.Create('VARARGS', AInterpreter.CreateObject(TTopazTypeDefinitions.Defaults['TAUTOARRAY'].GetDefaultValue), true);
-      obj := TTopazVariable(ctx.FElements['VARARGS']).Value;
-      obj.IncSetRef;
-    end;
+      v_varargs := TTopazVariable.Create('VARARGS', AInterpreter.CreateObject(TTopazTypeDefinitions.Defaults['TAUTOARRAY'].GetDefaultValue), true);
+      ctx.FElements['VARARGS'] := v_varargs;
+      v_varargs.Value.IncSetRef;
+    end else v_varargs := nil;
 
     if IsGeneric then begin
       if Length(AGenerics) > fs.GenericSpecs.Count then
@@ -9171,7 +9173,7 @@ begin
         SetLength(fargs, Length(AParams));
 
       for i := fs.Params.Size to High(AParams) do begin
-        ctx.FElements['VARARGS'].AsVariable.Value.FData.FArray.Add(AParams[i], true);
+        v_varargs.Value.FData.FArray.Add(AParams[i], true);
 
         if IsExternal then
           fargs[i] := AParams[i];
@@ -9191,15 +9193,16 @@ begin
         if Assigned(obj) then FreeAndNil(obj);
         raise;
       end;
-      ctx.FElements['RESULT'] := TTopazVariable.Create('RESULT', AInterpreter.CreateObject(obj), false);
-      TTopazVariable(ctx.FElements['RESULT']).Value.IncSetRef;
+      v_result := TTopazVariable.Create('RESULT', AInterpreter.CreateObject(obj), false);
+      ctx.FElements['RESULT'] := v_result;
+      v_result.Value.IncSetRef;
 
       if IsExternal then begin
-        rtyp := TTopazVariable(ctx.FElements['RESULT']).Value.DataType;
+        rtyp := v_result.Value.DataType;
         typ := typ.WithoutAlias;
         if typ.Kind = dkRange then rtypr := typ.PartRange.Kind;
       end;
-    end;
+    end else v_result := nil;
 
     if IsExternal then begin
       if Assigned(fs.ExternalDLL) then begin
@@ -9257,7 +9260,7 @@ begin
           Result := AInterpreter.AsyncFuncExit(AThread);
           // remove asyncdata?
         end else begin
-          Result := TTopazVariable(ctx.FElements['RESULT']).Value;
+          Result := v_result.Value;
           Result.IncRef;
           ctx.FElements.Remove('RESULT');
         end;
@@ -10105,7 +10108,6 @@ begin
       s.Statements[i].HintDirectives := AElement.HintDirectives;
       s.Statements[i].IsLocal := AElement.IsLocal;
       s.Statements[i].IsStatic := AElement.IsStatic;
-      //...
     end;
   end;
 end;

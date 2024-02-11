@@ -312,7 +312,7 @@ const
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
-    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute
+    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract
   ];
 
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
@@ -325,7 +325,7 @@ const
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
-    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute
+    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract
   );
 
   TOPAZSOURCELEXER_KEYWORDS_ENGLISH: array of TTopazSourceString = (
@@ -338,7 +338,7 @@ const
     'PRIVATE', 'PROTECTED', 'PUBLIC', 'USE', 'PLATFORM', 'UNIMPLEMENTED',
     'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE', 'EXTERNAL', 'RAISE', 'TRY',
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE', 'AWAIT',
-    'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC', 'ATTRIBUTE'
+    'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC', 'ATTRIBUTE', 'EXTRACT'
   );
   TOPAZSOURCELEXER_KEYWORDS_POLISH: array of TTopazSourceString = (
     'OTO', 'KONIEC', 'PRZEZ', 'MOD', 'TYP', 'PBL', 'PBP', 'NIE', 'W', 'JEST', 'JAKO',
@@ -350,7 +350,7 @@ const
     'PRYWATNE', 'CHRONIONE', 'PUBLICZNE', 'UŻYJ', 'PLATFORMA', 'NIEZAIMPLEMENTOWANE',
     'PRZESTARZAŁE', 'EKSPERYMENTALNE', 'WIADOMOŚĆ', 'ZEWNĘTRZNA', 'ZGŁOŚ', 'SPRÓBUJ',
     'WYJĄTEK', 'OSTATECZNIE', 'GDY', 'Z', 'STATYCZNA', 'ASYNCHRONICZNA', 'WBUDOWANE', 'OCZEKUJ',
-    'ABSTRAKCYJNA', 'ZAPIECZĘTOWANA', 'INACZEJ', 'ASM', 'OGÓLNA', 'ATRYBUT'
+    'ABSTRAKCYJNA', 'ZAPIECZĘTOWANA', 'INACZEJ', 'ASM', 'OGÓLNA', 'ATRYBUT', 'WYDOBĄDŹ'
   );
 
   TOPAZSOURCELEXER_PREP_ENGLISH: array of TTopazSourceString = (
@@ -1792,6 +1792,13 @@ procedure TTopazSourceLexer.ConsumePreprocessor;
 var
   str: TTopazSourceString = '';
   sp: TTopazSourcePosition;
+  is_comment: Boolean = false;
+
+  {
+  |if def(symbol) : comment|
+    ...
+  |end : comment|
+  }
 
   function ReadIdentifier: TTopazSourceString;
   begin
@@ -1803,18 +1810,12 @@ var
     end;
   end;
 
-  procedure NextLine; inline;
-  begin
-    SkipWhitespaces;
-    SkipSingleComment;
-  end;
-
 begin
   Next;
   str := ReadIdentifier;
 
   SkipWhitespaces;
-  str := TopazUpperCase(str);   // trzeba jeszcze sparsować \ (przeniesienie do nowej linii)
+  str := TopazUpperCase(str);
 
   if str = FData.PrepList[0] then begin
 
@@ -1839,7 +1840,22 @@ begin
 
   end else ;
 
-  NextLine;
+  while (FCurrent <> #0) do begin
+    case FCurrent of
+      ':':
+        is_comment := true;
+      '|': begin
+        Next;
+        break;
+      end;
+      '\': begin
+        Next;
+        if FCurrent = '|' then Next;
+      end;
+    end;
+
+    Next;
+  end;
 end;
 
 function TTopazSourceLexer.Tokenize(ALimit: Int64): TTopazSourceTokenArray;
@@ -1893,13 +1909,8 @@ begin
         AddToken(stkSquareRight, FCurrent);
         Next;
       end;
-      //'^': begin
-      //  AddToken(stkCaret, FCurrent);
-      //  Next;
-      //end;
-      '@': begin
+      '|':
         ConsumePreprocessor;
-      end;
       ',': begin
         AddToken(stkComma, FCurrent);
         Next;
@@ -1986,6 +1997,10 @@ begin
           Next;
         end else AddToken(stkGreater, '<');
       end;
+      //'^': begin
+      //  AddToken(stkCaret, FCurrent);
+      //  Next;
+      //end;
       #39: ConsumeString;
       '"': ConsumeEnhancedString;
       '#': ConsumeNumberOrChar(true);

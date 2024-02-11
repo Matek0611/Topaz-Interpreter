@@ -104,7 +104,7 @@ type TRandom = class // Xoshiro128** RNG
 
     generic Choice<T>(AElement: T) => Result := AElement[Self.FromInt64Range(0, AElement.Length() - 1)];
 
-    property Seed: QWord read (function(): QWord => Self.FSeed);
+    property Seed: QWord read (Self.FSeed);
 end;
 
 const Random: TRandom := TRandom.Create();

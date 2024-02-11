@@ -58,3 +58,13 @@ a.Address();
 var b: integer;
 a.Move(b, 0);
 
+{
+extract [0,2,2,3] => a as const, x as var..; // last has .. extract?
+
+class operator extract(): tautoarray;
+begin
+
+end;
+
+}
+

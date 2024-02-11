@@ -102,7 +102,7 @@ type
       stkUse,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,
-      stkSealed, stkExternal, stkInline,
+      stkSealed, stkExternal, stkInline, stkExtract,
       stkNilConditional, stkNilCoalescing,
       stkAttribute,
       stkEOF
@@ -134,7 +134,7 @@ const
   TopazOverloadableOperators = [stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR,
     stkMod, stkPower, stkShl, stkShr, stkAssign, stkNot, stkNotEqual, stkEqual,
     stkLess, stkGreater, stkLessEqual, stkGreaterEqual, stkDifference, stkIn,
-    stkAnd, stkOr, stkXor, stkEnumerator];
+    stkAnd, stkOr, stkXor, stkEnumerator, stkExtract];
 
   TopazSourceTokenAnyDirectives = [stkPrivate, stkStatic, stkAttribute];
   TopazSourceTokenClassDirectives = [stkSealed];

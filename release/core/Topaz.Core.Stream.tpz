@@ -7,28 +7,24 @@ type TStreamHandle = QWord;
 
 type TStream = class
   protected
-    procedure SetStreamSize(AValue: Int64); unimplemented;
-    begin
-      //
-    end;
+    procedure SetStreamSize(AValue: Int64); unimplemented; => exit;
   public
     function Read(var ABuffer: Pointer; ACount: LongInt): LongInt; unimplemented; => 0;
     function Write(const ABuffer: Pointer; ACount: LongInt): LongInt; unimplemented; => 0;
     function Seek(const AOffset: LongInt; AOrigin: TStreamSeekOrigin): LongInt; unimplemented; => 0;
 
     property Position: Int64
-      read (function(): Int64 => Self.Seek(0, TStreamSeekOrigin.soCurrent))
-      write (procedure(AValue: Int64) => Self.Seek(AValue, TStreamSeekOrigin.soStart));
+      read (Self.Seek(0, TStreamSeekOrigin.soCurrent))
+      write (Self.Seek(AValue, TStreamSeekOrigin.soStart));
 
     property Size: Int64
-      read (function(): Int64;
-        begin
+      read (begin
           const p := Self.Seek(0, TStreamSeekOrigin.soCurrent);
           Result := Self.Seek(0, TStreamSeekOrigin.soEnd);
           Self.Seek(p, TStreamSeekOrigin.soStart);
         end)
-      write (procedure(AValue: Int64) => Self.SetStreamSize(AValue));
-end;
+      write (Self.SetStreamSize(AValue));
+end; 
 
 type THandleStream = class(TStream)
   private
@@ -51,7 +47,6 @@ type THandleStream = class(TStream)
 
 
 
-    property Handle: TStreamHandle
-      read (function(): TStreamHandle => Self.Handle);
+    property Handle: TStreamHandle read (Self.Handle);
 end;
 
