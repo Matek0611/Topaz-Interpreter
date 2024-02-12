@@ -11084,12 +11084,59 @@ function TTopazParser.ElmtBinary(const AFirst,
   ): TTopazExpression;
 var
   op: TTopazSourceToken;
+  bin: TTopazBinaryExpression absolute Result;
+  expr: TTopazExpression;
+  objl, objr, objw: TTopazObject;
 begin
   Result := AFirst();
 
   while Match(AKinds) do begin
     op := FPrevious;
     Result := TTopazBinaryExpression.Create(Result, ASecond(), op);
+
+    // constant evaluation while parsing (optimization)
+    if (bin.Left.Kind = ekLiteral) and (bin.Right.Kind = ekLiteral) then begin
+      objl := TTopazObject(TTopazLiteralExpression(bin.Left).ObjectPtr);
+      objr := TTopazObject(TTopazLiteralExpression(bin.Right).ObjectPtr);
+      objw := nil;
+
+      try
+        case op.Kind of
+          stkPlus: objw := objl.OpAdd(objr);
+          stkMinus: objw := objl.OpSub(objr);
+          stkAsterisk: objw := objl.OpMul(objr);
+          stkDivI: objw := objl.OpIDiv(objr);
+          stkDivR: objw := objl.OpRDiv(objr);
+          stkMod: objw := objl.OpMod(objr);
+          stkPower: objw := objl.OpPower(objr);
+          stkShl: objw := objl.OpShl(objr);
+          stkShr: objw := objl.OpShr(objr);
+          stkNotEqual: objw := objl.OpNotEqual(objr);
+          stkEqual: objw := objl.OpEqual(objr);
+          stkLess: objw := objl.OpLess(objr);
+          stkLessEqual: objw := objl.OpLessEqual(objr);
+          stkGreater: objw := objl.OpGreater(objr);
+          stkGreaterEqual: objw := objl.OpGreaterEqual(objr);
+          stkDifference: objw := objl.OpDifference(objr);
+          stkIn: objw := objl.OpIn(objr);
+          stkIs: objw := objl.OpIs(objr);
+          stkAs: objw := objl.OpAs(objr);
+          stkAnd: objw := objl.OpAnd(objr);
+          stkOr: objw := objl.OpOr(objr);
+          stkXor: objw := objl.OpXor(objr);
+          else raise Exception.Create('');
+        end;
+      except
+        if Assigned(objw) then
+          FreeAndNil(objw);
+      end;
+
+      if Assigned(objw) then begin
+        expr := Result;
+        Result := TTopazLiteralExpression.Create(TTopazSourceToken.Create(op.Kind, objw.AsString, bin.Left.StartPos, bin.Right.EndPos), objw);
+        expr.Free;
+      end;
+    end;
   end;
 end;
 

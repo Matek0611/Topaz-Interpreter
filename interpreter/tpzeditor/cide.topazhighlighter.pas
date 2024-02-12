@@ -481,13 +481,13 @@ begin
         EndCodeFoldBlock();
 
       while FLine[Run] <> #0 do begin
-        if FLine[Run] in ['|', ':'] then exit;
+        if FLine[Run] in ['|', '~'] then exit;
 
         Inc(Run);
       end;
     end;
   end else begin
-    if FLine[Run] = ':' then begin
+    if FLine[Run] = '~' then begin
       FRange := rsPreprocessor;
       FTokenID := tkPreprocessorComment;
       Inc(Run);

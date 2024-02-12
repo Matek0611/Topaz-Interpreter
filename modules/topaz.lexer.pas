@@ -1795,9 +1795,9 @@ var
   is_comment: Boolean = false;
 
   {
-  |if def(symbol) : comment|
+  |if def(symbol) ~ comment|
     ...
-  |end : comment|
+  |end ~ comment|
   }
 
   function ReadIdentifier: TTopazSourceString;
@@ -1842,7 +1842,7 @@ begin
 
   while (FCurrent <> #0) do begin
     case FCurrent of
-      ':':
+      '~':
         is_comment := true;
       '|': begin
         Next;

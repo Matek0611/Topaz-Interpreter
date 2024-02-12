@@ -44,7 +44,7 @@ type TMessageBoxResult = (mbrFail, mbrOk, mbrYes, mbrNo, mbrAbort, mbrCancel, mb
   end;
 |else if def(macOS)|
 
-|else : other systems| // Unix
+|else ~ other systems e.g. Unix| 
   // kdialog
   // xmessage
 |end|
