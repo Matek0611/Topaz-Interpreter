@@ -1,4 +1,4 @@
-{ Topaz.Core.Forms.Messages }
+{ Topaz.Core.Messages }
 
 type TMessageBoxType = (mbtInformation, mbtWarning, mbtQuestion, mbtError);
 

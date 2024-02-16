@@ -19,7 +19,7 @@ uses
   Windows,
   {$ENDIF}
   Classes, SysUtils, Character,
-  Topaz.Interpreter, Topaz.SourceUtils, Topaz.FastContainers,
+  Topaz.Interpreter, Topaz.SourceUtils, Topaz.FastContainers, Topaz.Regex,
   Topaz.ErrorCodes;
 
 type

@@ -273,11 +273,12 @@ type
   public type
     TTopazPT = ^T;
     TTopazListFreeElement = procedure (var AElement: T) of object;
-    TTopazListOfT = packed array of T;
+    TTopazListOfT = array of T;
     TTopazListCompare = function (const A, B: T): TValueSign of object;
     TTopazListCompareGlobal = function (const A, B: T): TValueSign;
-  private
+  protected
     FArray: TTopazListOfT;
+  private
     FSize: SizeInt;
     FComp: TTopazListCompareGlobal;
 
@@ -316,6 +317,7 @@ type
     function ArrayCopy: TTopazListOfT;
     procedure SetArray(const AArray: TTopazListOfT);
     procedure Append(const AArray: TTopazListOfT); virtual;
+    procedure Resize(const ANewSize: SizeInt; const AFill: T);
 
     property Item[AIndex: SizeInt]: T read GetItem write SetItem; default;
     property Data: Pointer read GetData;
@@ -405,17 +407,26 @@ type
     destructor Destroy; override;
   end;
 
+  generic TTopazArraySorterCompare<T> = function(const A, B: T; const AParams: array of Pointer): Boolean of object;
+
   { TTopazArraySorter }
 
   TTopazArraySorter = class
   private
     class var FMaxBlockSize: SizeInt;
     class var FBlockSize: SizeInt;
+
     class procedure SetBlockSize(AValue: SizeInt); static;
     class procedure SetMaxBlockSize(AValue: SizeInt); static;
   public
+    generic class function IsSmaller<T>(const A, B: T; const AParams: array of Pointer): Boolean; static;
+
     // Block Sort
-    generic class procedure Sort<T>(var AData: array of T; const AParams: array of Pointer); static; // T needs IsSmaller(other, extra_params) function
+    generic class procedure Sort<T>(var AData: array of T;
+      const AParams: array of Pointer); static; overload; // T needs IsSmaller(other, extra_params) function
+    generic class procedure Sort<T>(var AData: array of T;
+      ASmallerCompare: specialize TTopazArraySorterCompare<T>;
+      const AParams: array of Pointer); static; overload;
 
     class property BlockSize: SizeInt read FBlockSize write SetBlockSize;
     class property MaxBlockSize: SizeInt read FMaxBlockSize write SetMaxBlockSize;
@@ -1843,6 +1854,21 @@ begin
   FSize := Length(FArray);
 end;
 
+procedure TTopazList.Resize(const ANewSize: SizeInt; const AFill: T);
+var
+  i: SizeInt;
+begin
+  if (ANewSize < 0) or (ANewSize > MaxListSize) then exit;
+
+  SetLength(FArray, ANewSize);
+
+  if ANewSize > FSize then
+    for i := FSize to ANewSize-1 do
+      FArray[i] := AFill;
+
+  FSize := ANewSize;
+end;
+
 { TTopazObjectList }
 
 procedure TTopazObjectList.ElementFree(var AElement: T);
@@ -2000,6 +2026,12 @@ begin
   FMaxBlockSize := AValue;
 end;
 
+generic class function TTopazArraySorter.IsSmaller<T>(const A, B: T;
+  const AParams: array of Pointer): Boolean;
+begin
+  Result := A.IsSmaller(B, AParams);
+end;
+
 generic class procedure TTopazArraySorter.Sort<T>(var AData: array of T;
   const AParams: array of Pointer);
 var
@@ -2090,6 +2122,114 @@ begin
         key := extra[i];
 
         while (j >= bstart) and (key.IsSmaller(AData[j], AParams)) do begin
+          AData[j + delta] := AData[j];
+          Dec(j);
+        end;
+
+        AData[j + delta] := key;
+        Dec(delta);
+      end;
+
+      bstart := bend + 1;
+    end;
+
+    bsize := bsize shl pt;
+  end;
+
+  SetLength(extra, 0);
+end;
+
+generic class procedure TTopazArraySorter.Sort<T>(var AData: array of T;
+  ASmallerCompare: specialize TTopazArraySorterCompare<T>;
+  const AParams: array of Pointer);
+var
+  i, j, pos, pt, pstart, pend, bsize, bstart, bend, elength, delta: SizeInt;
+  key: T;
+  extra: array of T = nil;
+begin
+  pstart := Low(AData);
+  pend := pstart + BlockSize;
+
+  while pstart <= High(AData) do begin
+    if pend > High(AData) then
+      pend := High(AData) + 1;
+
+    for pos := pstart + 1 to pend - 1 do begin
+      key := AData[pos];
+      j := pos - 1;
+
+      while (j >= pstart) and (ASmallerCompare(key, AData[j], AParams)) do begin
+        AData[j + 1] := AData[j];
+        Dec(j);
+      end;
+
+      AData[j + 1] := key;
+    end;
+
+    pstart := pend;
+    pend += BlockSize;
+  end;
+
+  if High(AData) - Low(AData) < BlockSize then exit;
+
+  SetLength(extra, MaxBlockSize);
+  bsize := BlockSize;
+  pt := Trunc(Log2(BlockSize));
+
+  while bsize <= MaxBlockSize do begin
+    bstart := Low(AData);
+
+    while bstart <= High(AData) do begin
+      if bsize shl pt > MaxBlockSize then
+        bend := High(AData)
+      else
+        bend := Min(High(AData), bstart - 1 + (bsize shl pt));
+
+      pstart := bstart + bsize;
+      pend := pstart + bsize;
+
+      if pend > bend + 1 then begin
+        pend := bend + 1;
+        elength := pend - pstart;
+      end else elength := bsize;
+
+      for pos := pstart to pend - 1 do
+        extra[pos - pstart] := AData[pos];
+
+      pstart := bstart + (bsize shl 1);
+      pend := pstart + bsize;
+      j := bstart - 1 + bsize;
+
+      while pstart <= bend do begin
+        if pend > bend + 1 then begin
+          pend := bend + 1;
+          delta := pend - pstart;
+        end else delta := bsize;
+
+        for i := pend - 1 downto pstart do begin
+          key := AData[i];
+
+          while (j >= bstart) and (ASmallerCompare(key, AData[j], AParams)) do begin
+            AData[j + delta] := AData[j];
+            Dec(j);
+          end;
+
+          AData[j + delta] := key;
+          Dec(delta);
+        end;
+
+        j := pstart - 1;
+        pstart := pend;
+        pend += bsize;
+      end;
+
+      delta := elength;
+      j := bend - delta;
+
+      for i := delta - 1 downto 0 do begin
+        key := extra[i];
+
+        while (j >= bstart) and (ASmallerCompare(key, AData[j], AParams)) do begin
           AData[j + delta] := AData[j];
           Dec(j);
         end;
