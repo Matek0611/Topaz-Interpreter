@@ -8,7 +8,11 @@ unit Topaz.Regex;
 interface
 
 uses
-  Classes, SysUtils, Math, Character, Topaz.FastContainers;
+  Classes, SysUtils, Math, Character, Topaz.FastContainers, fgl;
+
+const
+  REGEX_LF = #$0A; // \n
+  REGEX_CR = #$0D; // \r
 
 type
 
@@ -137,8 +141,16 @@ type
     property Positive: Boolean read FPositive;
   end;
 
-  TRegExMatcherBoundaryKind = (bkEdge, bkWordStart, bkWordEnd, bkLineStart,
-    bkLineEnd, bkFileStart, bkFileEnd, bkFileLineEnd);
+  TRegExMatcherBoundaryKind = (
+      bkEdge, // \B, \b
+      bkWordStart, // internal
+      bkWordEnd, // internal
+      bkLineStart, // ^ if not multiline
+      bkLineEnd, // $ if not multiline
+      bkFileStart, // \A, ^ if multiline
+      bkFileEnd, // \z, $ if multiline
+      bkFileLineEnd // \Z
+    );
 
   { TRegExMatcherBoundary }
 
@@ -156,6 +168,23 @@ type
     property Kind: TRegExMatcherBoundaryKind read FKind;
     property Positive: Boolean read FPositive;
   end;
+
+  { TRegExMatcherAlternative }
+
+  TRegExMatcherAlternative = class(TInterfacedObject, IRegExMatcher)
+  private
+    FList: TInterfaceList;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function Match(const AContext: TRegExContext): Boolean;
+    function MatchNext(const AContext: TRegExContext): Boolean;
+
+    property List: TInterfaceList read FList;
+  end;
+
+  //TRegExMatcherList
 
   { TRegExMatchResult }
 
@@ -424,9 +453,9 @@ begin
   FLimit := 100;
   FOrder := 0;
 
-  FCurrentPosition := 0;
-  FFirstPosition := 0;
-  FLastPosition := -1;
+  FCurrentPosition := 1;
+  FFirstPosition := 1;
+  FLastPosition := 0;
 end;
 
 destructor TRegExContext.Destroy;
@@ -506,11 +535,12 @@ end;
 
 function TRegExMatcherBoundary.Match(const AContext: TRegExContext): Boolean;
 var
-  pos: TRegExInt;
+  pos, len: TRegExInt;
   left, right: TRegExChar;
 begin
   Result := false;
   pos := AContext.CurrentPosition;
+  len := AContext.MatchString.Length;
   left := AContext.MatchString.At(pos - 1);
   right := AContext.MatchString.At(pos);
 
@@ -524,8 +554,16 @@ begin
       Result := not IsWordCharacter(left) and IsWordCharacter(right);
     bkWordEnd:
       Result := IsWordCharacter(left) and not IsWordCharacter(right);
-    //bkLineStart:
-    //  Result := ;
+    bkLineStart:
+      Result := (pos <= 1) or (left = REGEX_LF) or ((left = REGEX_CR) and (right = REGEX_LF));
+    bkLineEnd:
+      Result := (pos > len) or (left = REGEX_CR) or ((left = REGEX_LF) and (right = REGEX_CR));
+    bkFileStart:
+      Result := pos <= 1;
+    bkFileEnd:
+      Result := pos > len;
+    bkFileLineEnd:
+      Result := (pos > len) or ((AContext.MatchString.At(len) = REGEX_LF) and ((pos = len) or ((pos = len-1) and (AContext.MatchString.At(pos) = REGEX_CR))));
   end;
 
   if not FPositive then
@@ -536,6 +574,61 @@ function TRegExMatcherBoundary.MatchNext(const AContext: TRegExContext
   ): Boolean;
 begin
   Result := false;
+end;
+
+{ TRegExMatcherAlternative }
+
+constructor TRegExMatcherAlternative.Create;
+begin
+  inherited Create;
+
+  FList := TInterfaceList.Create;
+end;
+
+destructor TRegExMatcherAlternative.Destroy;
+begin
+  FList.Free;
+
+  inherited Destroy;
+end;
+
+function TRegExMatcherAlternative.Match(const AContext: TRegExContext): Boolean;
+var
+  i: TRegExInt;
+begin
+  Result := false;
+
+  if FList.Count < 1 then
+    exit(true);
+
+  for i := 0 to FList.Count-1 do
+    if IRegExMatcher(FList[i]).Match(AContext) then begin
+      AContext.Stack.Add(i);
+      exit(true);
+    end;
+end;
+
+function TRegExMatcherAlternative.MatchNext(const AContext: TRegExContext
+  ): Boolean;
+var
+  i: TRegExInt = 0;
+begin
+  Result := false;
+
+  if FList.Count < 1 then exit;
+
+  i := AContext.Stack.Pop;
+
+  if IRegExMatcher(FList[i]).MatchNext(AContext) then begin
+    AContext.Stack.Add(i);
+    exit(true);
+  end;
+
+  for i := i + 1 to FList.Count-1 do
+    if IRegExMatcher(FList[i]).Match(AContext) then begin
+      AContext.Stack.Add(i);
+      exit(true);
+    end;
 end;
 
 { TRegExMatchResult }
