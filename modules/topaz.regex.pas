@@ -13,6 +13,30 @@ uses
 const
   REGEX_LF = #$0A; // \n
   REGEX_CR = #$0D; // \r
+  REGEX_HTAB = #$09; // \t
+  REGEX_VTAB = #$0B; // \v
+  REGEX_BREAK = #$0C; // \f
+
+  REGEX_CAPTURE_GROUP_NUMBER = 0;
+  REGEX_CAPTURE_GROUP_START = 1;
+  REGEX_CAPTURE_GROUP_END = 2;
+  REGEX_CAPTURE_GROUP_ORDER = 3;
+  REGEX_CAPTURE_SIZE = 4;
+
+  REGEX_ASCII_CLASS_ASCII = [#$00..#$7F];
+  REGEX_ASCII_CLASS_CNTRL = [#$00..#$1F, #$7F];
+  REGEX_ASCII_CLASS_DIGIT = ['0'..'9'];
+  REGEX_ASCII_CLASS_LOWER = ['a'..'z'];
+  REGEX_ASCII_CLASS_UPPER = ['A'..'Z'];
+  REGEX_ASCII_CLASS_GRAPH = ['!'..'~'];
+  REGEX_ASCII_CLASS_PUNCT = ['!'..'/', ':'..'@', '['..'`', '{'..'~'];
+  REGEX_ASCII_CLASS_BLANK = [' ', REGEX_HTAB];
+  REGEX_ASCII_CLASS_ALPHA = REGEX_ASCII_CLASS_LOWER + REGEX_ASCII_CLASS_UPPER;
+  REGEX_ASCII_CLASS_ALNUM = REGEX_ASCII_CLASS_ALPHA + REGEX_ASCII_CLASS_DIGIT;
+  REGEX_ASCII_CLASS_WORD = REGEX_ASCII_CLASS_ALNUM + ['_'];
+  REGEX_ASCII_CLASS_XDIGIT = ['a'..'f', 'A'..'F'] + REGEX_ASCII_CLASS_DIGIT;
+  REGEX_ASCII_CLASS_PRINT = [' '] + REGEX_ASCII_CLASS_GRAPH;
+  REGEX_ASCII_CLASS_SPACE = REGEX_ASCII_CLASS_BLANK + [REGEX_LF, REGEX_CR, REGEX_VTAB, REGEX_BREAK];
 
 type
 
@@ -54,6 +78,8 @@ type
   public
     function IsSmaller(const A, B: TRegExInt; const {%H-}AParams: array of Pointer): Boolean; override;
     function CompareElements(const A, B: TRegExInt): TValueRelationship; override;
+
+    procedure ChangeBy(const AIndex, AValue: TRegExInt);
   end;
 
   { TRegExBufferOfChar }
@@ -125,6 +151,22 @@ type
     function MatchNext(const AContext: TRegExContext): Boolean;
   end;
 
+  { TRegExMatcherNull }
+
+  TRegExMatcherNull = class(TInterfacedObject, IRegExMatcher)
+  public
+    function Match(const {%H-}AContext: TRegExContext): Boolean;
+    function MatchNext(const {%H-}AContext: TRegExContext): Boolean;
+  end;
+
+  { TRegExMatcherGlobal }
+
+  TRegExMatcherGlobal = class(TInterfacedObject, IRegExMatcher)
+  public
+    function Match(const AContext: TRegExContext): Boolean;
+    function MatchNext(const {%H-}AContext: TRegExContext): Boolean;
+  end;
+
   { TRegExMatcherAssertion }
 
   TRegExMatcherAssertion = class(TInterfacedObject, IRegExMatcher)
@@ -169,22 +211,80 @@ type
     property Positive: Boolean read FPositive;
   end;
 
-  { TRegExMatcherAlternative }
+  { TRegExMatcherWithList }
 
-  TRegExMatcherAlternative = class(TInterfacedObject, IRegExMatcher)
-  private
+  TRegExMatcherWithList = class(TInterfacedObject)
+  protected
     FList: TInterfaceList;
   public
     constructor Create;
     destructor Destroy; override;
 
-    function Match(const AContext: TRegExContext): Boolean;
-    function MatchNext(const AContext: TRegExContext): Boolean;
-
     property List: TInterfaceList read FList;
   end;
 
-  //TRegExMatcherList
+  { TRegExMatcherList }
+
+  TRegExMatcherList = class(TRegExMatcherWithList, IRegExMatcher)
+  private
+    FIsRightToLeft: Boolean;
+  public
+    constructor Create(const ARTL: Boolean);
+
+    function Match(const AContext: TRegExContext): Boolean;
+    function MatchNext(const AContext: TRegExContext): Boolean;
+
+    property IsRightToLeft: Boolean read FIsRightToLeft;
+  end;
+
+  { TRegExMatcherAlternative }
+
+  TRegExMatcherAlternative = class(TRegExMatcherWithList, IRegExMatcher)
+  public
+    function Match(const AContext: TRegExContext): Boolean;
+    function MatchNext(const AContext: TRegExContext): Boolean;
+  end;
+
+  { TRegExMatcherBracket }
+
+  TRegExMatcherBracket = class(TInterfacedObject, IRegExMatcher)
+  private
+    FBalance: TRegExBufferOfChar;
+    FBalancing: TRegExInt;
+    FIsRightToLeft: Boolean;
+    FName: TRegExBufferOfChar;
+    FNumber: TRegExInt;
+  public
+    constructor Create(const ANumber: TRegExInt; const ARTL: Boolean);
+    destructor Destroy; override;
+
+    function Match(const AContext: TRegExContext): Boolean;
+    function MatchNext(const AContext: TRegExContext): Boolean;
+
+    property Number: TRegExInt read FNumber;
+    property IsRightToLeft: Boolean read FIsRightToLeft;
+    property Balancing: TRegExInt read FBalancing write FBalancing;
+    property Name: TRegExBufferOfChar read FName;
+    property Balance: TRegExBufferOfChar read FBalance;
+  end;
+
+  { TRegExMatcherASCIIClass }
+
+  TRegExMatcherASCIIClass = class(TInterfacedObject, IRegExMatcher)
+  private
+    FClassSet: TSysCharSet;
+    FIsRightToLeft: Boolean;
+    FNegative: Boolean;
+  public
+    constructor Create(AClass: TRegExString; const ARTL: Boolean);
+
+    function Match(const AContext: TRegExContext): Boolean;
+    function MatchNext(const AContext: TRegExContext): Boolean;
+
+    property IsRightToLeft: Boolean read FIsRightToLeft;
+    property Negative: Boolean read FNegative;
+    property ClassSet: TSysCharSet read FClassSet;
+  end;
 
   { TRegExMatchResult }
 
@@ -201,8 +301,8 @@ type
     function GetEnd: TRegExInt;
 
     function GetMaxGroupNumber: TRegExInt;
-    function GetGroupStart(ANumber: TRegExInt): TRegExInt;
-    function GetGroupEnd(ANumber: TRegExInt): TRegExInt;
+    function GetGroupStart(const ANumber: TRegExInt): TRegExInt;
+    function GetGroupEnd(const ANumber: TRegExInt): TRegExInt;
 
     property Results: TRegExBufferOfInt read FResults;
   end;
@@ -218,13 +318,14 @@ type
     function NamedGroupNumber(const AName: TRegExBufferOfChar): TRegExInt;
   end;
 
-  function ParseFlag(AValue: TRegExChar): TRegExFlag; inline;
-  function ParseFlags(AValue: TRegExString): TRegExFlags;
-  function IsWordCharacter(AChar: TRegExChar): Boolean; inline;
+  function ParseFlag(const AValue: TRegExChar): TRegExFlag; inline;
+  function ParseFlags(const AValue: TRegExString): TRegExFlags;
+  function IsWordCharacter(const AChar: TRegExChar): Boolean; inline;
+  function IsCapture(const AContext: TRegExContext; var AIndex: TRegExInt; const ANumber: TRegExInt): Boolean;
 
 implementation
 
-function ParseFlag(AValue: TRegExChar): TRegExFlag;
+function ParseFlag(const AValue: TRegExChar): TRegExFlag;
 begin
   if TRegExFlag(AValue) in [reGlobal..reExtended] then
     Result := TRegExFlag(AValue)
@@ -232,7 +333,7 @@ begin
     Result := reNone;
 end;
 
-function ParseFlags(AValue: TRegExString): TRegExFlags;
+function ParseFlags(const AValue: TRegExString): TRegExFlags;
 var
   c: UnicodeChar;
   f: TRegExFlag;
@@ -246,9 +347,25 @@ begin
   end;
 end;
 
-function IsWordCharacter(AChar: TRegExChar): Boolean;
+function IsWordCharacter(const AChar: TRegExChar): Boolean;
 begin
-  Result := AChar in ['A'..'Z', 'a'..'z', '0'..'9', '_'];
+  Result := AChar in REGEX_ASCII_CLASS_WORD;
+end;
+
+function IsCapture(const AContext: TRegExContext; var AIndex: TRegExInt;
+  const ANumber: TRegExInt): Boolean;
+begin
+  Result := false;
+
+  if AIndex >= AContext.CaptureStack.Size then
+    AIndex := AContext.CaptureStack.Size - REGEX_CAPTURE_SIZE;
+
+  while AIndex > -1 do begin
+    if AContext.CaptureStack[AIndex] = ANumber then
+      exit(true);
+
+    AIndex -= REGEX_CAPTURE_SIZE;
+  end;
 end;
 
 { TRegExStringHelper }
@@ -332,6 +449,11 @@ end;
 function TRegExBufferOfInt.CompareElements(const A, B: TRegExInt): TValueRelationship;
 begin
   Result := CompareValue(A, B);
+end;
+
+procedure TRegExBufferOfInt.ChangeBy(const AIndex, AValue: TRegExInt);
+begin
+  Self[AIndex] := Self[AIndex] + AValue;
 end;
 
 { TRegExBufferOfChar }
@@ -483,6 +605,30 @@ begin
   AContext.FCurrentPosition := FCurrentPosition;
 end;
 
+{ TRegExMatcherNull }
+
+function TRegExMatcherNull.Match(const AContext: TRegExContext): Boolean;
+begin
+  Result := true;
+end;
+
+function TRegExMatcherNull.MatchNext(const AContext: TRegExContext): Boolean;
+begin
+  Result := false;
+end;
+
+{ TRegExMatcherGlobal }
+
+function TRegExMatcherGlobal.Match(const AContext: TRegExContext): Boolean;
+begin
+  Result := AContext.FirstPosition = AContext.CurrentPosition;
+end;
+
+function TRegExMatcherGlobal.MatchNext(const AContext: TRegExContext): Boolean;
+begin
+  Result := false;
+end;
+
 { TRegExMatcherAssertion }
 
 constructor TRegExMatcherAssertion.Create(const AMatcher: IRegExMatcher;
@@ -576,21 +722,101 @@ begin
   Result := false;
 end;
 
-{ TRegExMatcherAlternative }
+{ TRegExMatcherWithList }
 
-constructor TRegExMatcherAlternative.Create;
+constructor TRegExMatcherWithList.Create;
 begin
   inherited Create;
 
   FList := TInterfaceList.Create;
 end;
 
-destructor TRegExMatcherAlternative.Destroy;
+destructor TRegExMatcherWithList.Destroy;
 begin
   FList.Free;
 
   inherited Destroy;
 end;
+
+{ TRegExMatcherList }
+
+constructor TRegExMatcherList.Create(const ARTL: Boolean);
+begin
+  inherited Create;
+
+  FIsRightToLeft := ARTL;
+end;
+
+function TRegExMatcherList.Match(const AContext: TRegExContext): Boolean;
+var
+  line_start, line_end, step, i: TRegExInt;
+begin
+  Result := false;
+
+  if FList.Count < 1 then
+    exit(true);
+
+  line_start := IfThen(FIsRightToLeft, FList.Count, -1);
+  line_end := IfThen(FIsRightToLeft, -1, FList.Count);
+  step := IfThen(FIsRightToLeft, -1, 1);
+
+  i := line_start + step;
+
+  while i <> line_end do begin
+    if not IRegExMatcher(FList[i]).Match(AContext) then begin
+      i -= step;
+
+      while (i <> line_start) and not IRegExMatcher(FList[i]).Match(AContext) do
+        i -= step;
+
+      if i = line_start then exit;
+    end;
+
+    i += step;
+  end;
+
+  Result := true;
+end;
+
+function TRegExMatcherList.MatchNext(const AContext: TRegExContext): Boolean;
+var
+  line_start, line_end, step, i: TRegExInt;
+begin
+  Result := false;
+
+  if FList.Count < 1 then
+    exit(true);
+
+  line_start := IfThen(FIsRightToLeft, FList.Count, -1);
+  line_end := IfThen(FIsRightToLeft, -1, FList.Count);
+  step := IfThen(FIsRightToLeft, -1, 1);
+
+  i := line_end - step;
+
+  while (i <> line_start) and not IRegExMatcher(FList[i]).Match(AContext) do
+    i -= step;
+
+  if i = line_start then exit;
+
+  i += step;
+
+  while i <> line_end do begin
+    if not IRegExMatcher(FList[i]).Match(AContext) then begin
+      i -= step;
+
+      while (i <> line_start) and not IRegExMatcher(FList[i]).Match(AContext) do
+        i -= step;
+
+      if i = line_start then exit;
+    end;
+
+    i += step;
+  end;
+
+  Result := true;
+end;
+
+{ TRegExMatcherAlternative }
 
 function TRegExMatcherAlternative.Match(const AContext: TRegExContext): Boolean;
 var
@@ -631,6 +857,167 @@ begin
     end;
 end;
 
+{ TRegExMatcherBracket }
+
+constructor TRegExMatcherBracket.Create(const ANumber: TRegExInt;
+  const ARTL: Boolean);
+begin
+  inherited Create;
+
+  FName := TRegExBufferOfChar.Create();
+  FBalance := TRegExBufferOfChar.Create();
+
+  FNumber := ANumber;
+  FIsRightToLeft := ARTL;
+  FBalancing := -1;
+end;
+
+destructor TRegExMatcherBracket.Destroy;
+begin
+  FBalance.Free;
+  FName.Free;
+
+  inherited Destroy;
+end;
+
+function TRegExMatcherBracket.Match(const AContext: TRegExContext): Boolean;
+var
+  id, bid: TRegExInt;
+begin
+  Result := false;
+
+  if FNumber < 0 then exit;
+
+  if FIsRightToLeft then begin
+    id := AContext.CaptureIndex[FNumber];
+
+    if IsCapture(AContext, id, FNumber) then begin
+      if AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_ORDER] < 0 then begin
+        AContext.FCaptureStack.ChangeBy(id + REGEX_CAPTURE_GROUP_ORDER, 1);
+        exit(true);
+      end;
+
+      bid := -1;
+      if FBalancing > -1 then begin
+        bid := AContext.CaptureIndex[FBalancing];
+
+        if not IsCapture(AContext, bid, FBalancing) then
+          exit;
+      end;
+
+      AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_END] := AContext.CurrentPosition;
+      AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_ORDER] := AContext.Order;
+
+      AContext.FOrder += 1;
+
+      if FBalancing > -1 then begin
+        AContext.Stack.Add(bid);
+
+        if bid > -1 then begin
+          AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_END] := AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_START];
+          AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_START] := AContext.CaptureStack[bid + REGEX_CAPTURE_GROUP_END];
+
+          AContext.CaptureStack[bid + REGEX_CAPTURE_GROUP_NUMBER] := -1;
+          bid -= REGEX_CAPTURE_SIZE;
+          IsCapture(AContext, bid, FBalancing);
+          AContext.CaptureIndex[FBalancing] := bid;
+        end;
+      end;
+    end;
+  end else begin
+    AContext.CaptureIndex.Resize(FNumber, -1);
+    id := AContext.CaptureIndex[FNumber];
+
+    if (AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_END] < 0) and IsCapture(AContext, id, FNumber) then begin
+      AContext.CaptureStack.ChangeBy(id + REGEX_CAPTURE_GROUP_ORDER, -1);
+      exit(true);
+    end;
+
+    if FBalancing > -1 then begin
+      bid := AContext.CaptureIndex[FBalancing];
+
+      if (AContext.CaptureStack[bid + REGEX_CAPTURE_GROUP_END] < 0) or not IsCapture(AContext, bid, FBalancing) then exit;
+    end;
+
+    AContext.CaptureIndex[FNumber] := AContext.CaptureStack.Size;
+    AContext.CaptureStack.Add(FNumber);
+    AContext.CaptureStack.Add(AContext.CurrentPosition);
+    AContext.CaptureStack.Add(-1);
+    AContext.CaptureStack.Add(0);
+  end;
+
+  Result := true;
+end;
+
+function TRegExMatcherBracket.MatchNext(const AContext: TRegExContext): Boolean;
+var
+  id, bid: TRegExInt;
+begin
+  Result := false;
+  id := AContext.CaptureIndex[FNumber];
+
+  if not IsCapture(AContext, id, FNumber) then exit;
+
+  if not FIsRightToLeft then begin
+    if AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_ORDER] < 0 then begin
+      AContext.CaptureStack.ChangeBy(id + REGEX_CAPTURE_GROUP_ORDER, 1);
+      exit;
+    end;
+
+    AContext.CaptureStack.Restore(AContext.CaptureStack.Size - REGEX_CAPTURE_SIZE);
+    IsCapture(AContext, id, FNumber);
+    AContext.CaptureIndex[FNumber] := id;
+  end else if AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_END] < 1 then
+    AContext.CaptureStack.ChangeBy(id + REGEX_CAPTURE_GROUP_ORDER, -1)
+  else begin
+    if FBalancing > -1 then begin
+      bid := -1;
+      if not AContext.Stack.Empty then
+        bid := AContext.Stack.Pop;
+
+      if bid > -1 then begin
+        AContext.CaptureStack[bid] := FBalancing;
+        AContext.CaptureIndex[FBalancing] := bid;
+      end;
+    end;
+
+    AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_END] := -1;
+    AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_ORDER] := 0;
+  end;
+end;
+
+{ TRegExMatcherASCIIClass }
+
+constructor TRegExMatcherASCIIClass.Create(AClass: TRegExString;
+  const ARTL: Boolean);
+begin
+  inherited Create;
+
+  FIsRightToLeft := ARTL;
+  FNegative := AClass.At(2) = '^';
+
+  case UnicodeLowerCase(Copy(AClass, IfThen(FNegative, 3, 2), Length(AClass) - IfThen(FNegative, 2, 1))) of
+    'alnum': FClassSet := REGEX_ASCII_CLASS_ALNUM;
+    //...
+  end;
+end;
+
+function TRegExMatcherASCIIClass.Match(const AContext: TRegExContext): Boolean;
+begin
+
+end;
+
+function TRegExMatcherASCIIClass.MatchNext(const AContext: TRegExContext
+  ): Boolean;
+begin
+  Result := false;
+
+  if FIsRightToLeft then
+    Inc(AContext.FCurrentPosition)
+  else
+    Dec(AContext.FCurrentPosition);
+end;
+
 { TRegExMatchResult }
 
 constructor TRegExMatchResult.Create;
@@ -667,12 +1054,12 @@ begin
   Result := FResults.At(1);
 end;
 
-function TRegExMatchResult.GetGroupStart(ANumber: TRegExInt): TRegExInt;
+function TRegExMatchResult.GetGroupStart(const ANumber: TRegExInt): TRegExInt;
 begin
   Result := FResults.At(2 + ANumber * 2, -1);
 end;
 
-function TRegExMatchResult.GetGroupEnd(ANumber: TRegExInt): TRegExInt;
+function TRegExMatchResult.GetGroupEnd(const ANumber: TRegExInt): TRegExInt;
 begin
   Result := FResults.At(2 + ANumber * 2 + 1, -1);
 end;
