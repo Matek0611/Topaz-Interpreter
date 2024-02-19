@@ -8,7 +8,7 @@ unit Topaz.Regex;
 interface
 
 uses
-  Classes, SysUtils, Math, Character, Topaz.FastContainers, fgl;
+  Classes, SysUtils, Math, Character, Topaz.FastContainers;
 
 const
   REGEX_LF = #$0A; // \n
@@ -97,6 +97,7 @@ type
     function CompareCaseInsensitive(const ABuffer: TRegExBufferOfChar): TRegExInt; inline; overload;
 
     procedure SetString(const AText: TRegExString); inline;
+    function AsString: TRegExString; inline;
   end;
 
   { TRegExContext }
@@ -286,13 +287,45 @@ type
     property ClassSet: TSysCharSet read FClassSet;
   end;
 
+  { TRegExMatcherString }
+
+  TRegExMatcherString = class(TInterfacedObject, IRegExMatcher)
+  public
+
+  end;
+
+  { TRegExMatcherRecursiveCall }
+
+  TRegExMatcherRecursiveCall = class(TInterfacedObject, IRegExMatcher)
+  public
+
+  end;
+
+  { IRegExMatchResult }
+
+  IRegExMatchResult = interface
+    function IsMatched: Boolean;
+
+    function GetStart: TRegExInt;
+    function GetEnd: TRegExInt;
+
+    function GetMaxGroupNumber: TRegExInt;
+    function GetGroupStart(const ANumber: TRegExInt): TRegExInt;
+    function GetGroupEnd(const ANumber: TRegExInt): TRegExInt;
+
+    function GetData: TRegExBufferOfInt;
+    property Data: TRegExBufferOfInt read GetData;
+  end;
+
   { TRegExMatchResult }
 
-  TRegExMatchResult = class
+  TRegExMatchResult = class(TInterfacedObject, IRegExMatchResult)
   private
-    FResults: TRegExBufferOfInt;
+    FData: TRegExBufferOfInt;
+
+    function GetData: TRegExBufferOfInt;
   public
-    constructor Create;
+    constructor Create(const AContext: TRegExContext = nil; const AMax: TRegExInt = -1);
     destructor Destroy; override;
 
     function IsMatched: Boolean;
@@ -304,22 +337,82 @@ type
     function GetGroupStart(const ANumber: TRegExInt): TRegExInt;
     function GetGroupEnd(const ANumber: TRegExInt): TRegExInt;
 
-    property Results: TRegExBufferOfInt read FResults;
+    property Data: TRegExBufferOfInt read GetData;
+  end;
+
+  { TRegExCharToken }
+
+  TRegExCharToken = bitpacked record
+  public
+    Value: TRegExChar;
+    Fixed: Boolean;
+    Position: TRegExInt;
+    Length: TRegExInt;
+  public
+    constructor Create(const AValue: TRegExChar; const AFixed: Boolean = true;
+      const APosition: TRegExInt = 0; const ALength: TRegExInt = 0);
+
+    class operator =(A, B: TRegExCharToken): Boolean;
+  end;
+
+  { TRegExAnalyzerData }
+
+  TRegExAnalyzerData = packed record
+  public
+    Previous, Current, Next, AfterNext: TRegExCharToken;
+    NextPosition, Charsets: TRegExInt;
+    Quoted: Boolean;
+    QuoteSet: TSysCharSet;
+  public
+
   end;
 
   { TRegExAnalyzer }
 
   TRegExAnalyzer = class
+  private
+    FFlags: TRegExFlags;
+    FPattern: TRegExBufferOfChar;
+    FData: TRegExAnalyzerData;
+    FRoot: IRegExMatcher;
   public
     constructor Create;
     destructor Destroy; override;
 
     procedure Clear;
-    function NamedGroupNumber(const AName: TRegExBufferOfChar): TRegExInt;
+    function NamedGroupNumber(const AName: TRegExString): TRegExInt;
+
+    function Analyze(const APattern: TRegExString; const AFlags: TRegExFlags): IRegExMatcher;
+
+    property Flags: TRegExFlags read FFlags;
+    property Root: IRegExMatcher read FRoot;
+  end;
+
+  { IRegEx }
+
+  IRegEx = interface
+    function Execute(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResult;
+    function Test(const AText: TRegExString; const AStart: TRegExInt = -1): Boolean;
+    function ToString: TRegExString;
+  end;
+
+  { TRegEx }
+
+  TRegEx = class(TInterfacedObject, IRegEx)
+  private
+    FAnalyzer: TRegExAnalyzer;
+  public
+    constructor Create(const APattern: TRegExString; const AFlags: TRegExFlags = []);
+    destructor Destroy; override;
+
+    function Execute(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResult;
+    function Test(const AText: TRegExString; const AStart: TRegExInt = -1): Boolean;
+    function ToString: TRegExString; reintroduce;
   end;
 
   function ParseFlag(const AValue: TRegExChar): TRegExFlag; inline;
   function ParseFlags(const AValue: TRegExString): TRegExFlags;
+  function FlagsToString(const AValue: TRegExFlags): TRegExString;
   function IsWordCharacter(const AChar: TRegExChar): Boolean; inline;
   function IsCapture(const AContext: TRegExContext; var AIndex: TRegExInt; const ANumber: TRegExInt): Boolean;
 
@@ -345,6 +438,18 @@ begin
     if f <> reNone then
       Result += [f];
   end;
+end;
+
+function FlagsToString(const AValue: TRegExFlags): TRegExString;
+var
+  f: TRegExFlag;
+begin
+  Result := '';
+
+  if (AValue = []) or (reNone in AValue) then exit;
+
+  for f in TRegExFlags then
+    Result += TRegExChar(Ord(f));
 end;
 
 function IsWordCharacter(const AChar: TRegExChar): Boolean;
@@ -559,6 +664,16 @@ begin
 
   SetLength(FArray, AText.Length);
   Move(AText[1], FArray[0], ByteLength(AText));
+end;
+
+function TRegExBufferOfChar.AsString: TRegExString;
+begin
+  Result := '';
+
+  if Empty then exit;
+
+  SetLength(Result, Size);
+  Move(FArray[0], Result[1], ByteLength(Result));
 end;
 
 { TRegExContext }
@@ -998,13 +1113,48 @@ begin
 
   case UnicodeLowerCase(Copy(AClass, IfThen(FNegative, 3, 2), Length(AClass) - IfThen(FNegative, 2, 1))) of
     'alnum': FClassSet := REGEX_ASCII_CLASS_ALNUM;
-    //...
+    'alpha': FClassSet := REGEX_ASCII_CLASS_ALPHA;
+    'ascii': FClassSet := REGEX_ASCII_CLASS_ASCII;
+    'blank': FClassSet := REGEX_ASCII_CLASS_BLANK;
+    'cntrl': FClassSet := REGEX_ASCII_CLASS_CNTRL;
+    'digit': FClassSet := REGEX_ASCII_CLASS_DIGIT;
+    'graph': FClassSet := REGEX_ASCII_CLASS_GRAPH;
+    'lower': FClassSet := REGEX_ASCII_CLASS_LOWER;
+    'print': FClassSet := REGEX_ASCII_CLASS_PRINT;
+    'punct': FClassSet := REGEX_ASCII_CLASS_PUNCT;
+    'space': FClassSet := REGEX_ASCII_CLASS_SPACE;
+    'upper': FClassSet := REGEX_ASCII_CLASS_UPPER;
+    'word': FClassSet := REGEX_ASCII_CLASS_WORD;
+    'xdigit': FClassSet := REGEX_ASCII_CLASS_XDIGIT;
+    else FClassSet := [];
   end;
 end;
 
 function TRegExMatcherASCIIClass.Match(const AContext: TRegExContext): Boolean;
+var
+  pos: TRegExInt;
 begin
+  Result := false;
 
+  if FClassSet = [] then exit;
+
+  pos := AContext.CurrentPosition;
+  if FIsRightToLeft then
+    Dec(pos);
+
+  if (pos < 1) or (pos > AContext.MatchString.Length) then exit;
+
+  Result := AContext.MatchString.At(pos) in FClassSet;
+
+  if FNegative then
+    Result := not Result;
+
+  if not Result then exit;
+
+  if FIsRightToLeft then
+    Dec(AContext.FCurrentPosition)
+  else
+    Inc(AContext.FCurrentPosition);
 end;
 
 function TRegExMatcherASCIIClass.MatchNext(const AContext: TRegExContext
@@ -1020,48 +1170,90 @@ end;
 
 { TRegExMatchResult }
 
-constructor TRegExMatchResult.Create;
+function TRegExMatchResult.GetData: TRegExBufferOfInt;
+begin
+  Result := FData;
+end;
+
+constructor TRegExMatchResult.Create(const AContext: TRegExContext;
+  const AMax: TRegExInt);
+var
+  i, id, p1, p2: TRegExInt;
 begin
   inherited Create;
 
-  FResults := TRegExBufferOfInt.Create();
+  FData := TRegExBufferOfInt.Create();
+
+  if not Assigned(AContext) then exit;
+
+  FData.Resize(AMax * 2 + 3, -1);
+  FData[0] := 1;
+  FData[1] := AMax;
+
+  for i := 0 to AMax do begin
+    id := AContext.CaptureIndex[i];
+
+    if not IsCapture(AContext, id, i) then continue;
+
+    p1 := AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_START];
+    p2 := AContext.CaptureStack[id + REGEX_CAPTURE_GROUP_END];
+
+    FData[i * 2 + 2] := Min(p1, p2);
+    FData[i * 2 + 3] := Max(p1, p2);
+  end;
 end;
 
 destructor TRegExMatchResult.Destroy;
 begin
-  FResults.Free;
+  FData.Free;
 
   inherited Destroy;
 end;
 
 function TRegExMatchResult.IsMatched: Boolean;
 begin
-  Result := FResults.At(0) <> 0;
+  Result := FData.At(0) <> 0;
 end;
 
 function TRegExMatchResult.GetStart: TRegExInt;
 begin
-  Result := FResults.At(2, -1);
+  Result := FData.At(2, -1);
 end;
 
 function TRegExMatchResult.GetEnd: TRegExInt;
 begin
-  Result := FResults.At(3, -1);
+  Result := FData.At(3, -1);
 end;
 
 function TRegExMatchResult.GetMaxGroupNumber: TRegExInt;
 begin
-  Result := FResults.At(1);
+  Result := FData.At(1);
 end;
 
 function TRegExMatchResult.GetGroupStart(const ANumber: TRegExInt): TRegExInt;
 begin
-  Result := FResults.At(2 + ANumber * 2, -1);
+  Result := FData.At(2 + ANumber * 2, -1);
 end;
 
 function TRegExMatchResult.GetGroupEnd(const ANumber: TRegExInt): TRegExInt;
 begin
-  Result := FResults.At(2 + ANumber * 2 + 1, -1);
+  Result := FData.At(2 + ANumber * 2 + 1, -1);
+end;
+
+{ TRegExCharToken }
+
+constructor TRegExCharToken.Create(const AValue: TRegExChar;
+  const AFixed: Boolean; const APosition: TRegExInt; const ALength: TRegExInt);
+begin
+  Value := AValue;
+  Fixed := AFixed;
+  Position := APosition;
+  Length := ALength;
+end;
+
+class operator TRegExCharToken.=(A, B: TRegExCharToken): Boolean;
+begin
+  Result := (A.Value = B.Value) and (A.Fixed = B.Fixed);
 end;
 
 { TRegExAnalyzer }
@@ -1070,12 +1262,12 @@ constructor TRegExAnalyzer.Create;
 begin
   inherited Create;
 
-
+  FPattern := TRegExBufferOfChar.Create();
 end;
 
 destructor TRegExAnalyzer.Destroy;
 begin
-
+  FPattern.Free;
 
   inherited Destroy;
 end;
@@ -1085,10 +1277,60 @@ begin
 
 end;
 
-function TRegExAnalyzer.NamedGroupNumber(const AName: TRegExBufferOfChar
-  ): TRegExInt;
+function TRegExAnalyzer.NamedGroupNumber(const AName: TRegExString): TRegExInt;
 begin
 
+end;
+
+function TRegExAnalyzer.Analyze(const APattern: TRegExString;
+  const AFlags: TRegExFlags): IRegExMatcher;
+begin
+  FPattern.SetString(APattern);
+  FFlags := AFlags;
+
+
+end;
+
+{ TRegEx }
+
+constructor TRegEx.Create(const APattern: TRegExString;
+  const AFlags: TRegExFlags);
+begin
+  inherited Create;
+
+  FAnalyzer := TRegExAnalyzer.Create;
+  FAnalyzer.Analyze(APattern, AFlags);
+end;
+
+destructor TRegEx.Destroy;
+begin
+  FAnalyzer.Free;
+
+  inherited Destroy;
+end;
+
+function TRegEx.Execute(const AText: TRegExString; const AStart: TRegExInt
+  ): IRegExMatchResult;
+begin
+
+end;
+
+function TRegEx.Test(const AText: TRegExString; const AStart: TRegExInt
+  ): Boolean;
+var
+  res: IRegExMatchResult;
+begin
+  try
+    res := Execute(AText, AStart);
+    Result := Assigned(res) and res.IsMatched;
+  except
+    Result := false;
+  end;
+end;
+
+function TRegEx.ToString: TRegExString;
+begin
+  Result := '/' + FAnalyzer.FPattern.AsString + '/' + FlagsToString(FAnalyzer.Flags);
 end;
 
 end.
