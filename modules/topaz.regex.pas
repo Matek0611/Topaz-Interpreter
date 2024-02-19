@@ -317,6 +317,13 @@ type
     property Data: TRegExBufferOfInt read GetData;
   end;
 
+  { IRegExMatchResults }
+
+  IRegExMatchResults = interface
+    function Count: TRegExInt;
+    function Get(const AIndex: TRegExInt): IRegExMatchResult;
+  end;
+
   { TRegExMatchResult }
 
   TRegExMatchResult = class(TInterfacedObject, IRegExMatchResult)
@@ -338,6 +345,14 @@ type
     function GetGroupEnd(const ANumber: TRegExInt): TRegExInt;
 
     property Data: TRegExBufferOfInt read GetData;
+  end;
+
+  { TRegExMatchResults }
+
+  TRegExMatchResults = class(TRegExMatcherWithList, IRegExMatchResults)
+  public
+    function Count: TRegExInt;
+    function Get(const AIndex: TRegExInt): IRegExMatchResult;
   end;
 
   { TRegExCharToken }
@@ -391,8 +406,11 @@ type
   { IRegEx }
 
   IRegEx = interface
-    function Execute(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResult;
+    function Match(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResult;
+    function MatchAll(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResults;
     function Test(const AText: TRegExString; const AStart: TRegExInt = -1): Boolean;
+    function Replace(const ASource, AReplacement: TRegExString; const ACount: TRegExInt = -1;
+      const AStart: TRegExInt = -1): TRegExString;
     function ToString: TRegExString;
   end;
 
@@ -405,8 +423,11 @@ type
     constructor Create(const APattern: TRegExString; const AFlags: TRegExFlags = []);
     destructor Destroy; override;
 
-    function Execute(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResult;
+    function Match(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResult;
+    function MatchAll(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResults;
     function Test(const AText: TRegExString; const AStart: TRegExInt = -1): Boolean;
+    function Replace(const ASource, AReplacement: TRegExString; const ACount: TRegExInt = -1;
+      const AStart: TRegExInt = -1): TRegExString;
     function ToString: TRegExString; reintroduce;
   end;
 
@@ -1240,6 +1261,21 @@ begin
   Result := FData.At(2 + ANumber * 2 + 1, -1);
 end;
 
+{ TRegExMatchResults }
+
+function TRegExMatchResults.Count: TRegExInt;
+begin
+  Result := FList.Count;
+end;
+
+function TRegExMatchResults.Get(const AIndex: TRegExInt): IRegExMatchResult;
+begin
+  if (AIndex < 0) or (AIndex >= FList.Count) then
+    Result := nil
+  else
+    Result := FList[AIndex];
+end;
+
 { TRegExCharToken }
 
 constructor TRegExCharToken.Create(const AValue: TRegExChar;
@@ -1309,10 +1345,35 @@ begin
   inherited Destroy;
 end;
 
-function TRegEx.Execute(const AText: TRegExString; const AStart: TRegExInt
+function TRegEx.Match(const AText: TRegExString; const AStart: TRegExInt
   ): IRegExMatchResult;
 begin
 
+end;
+
+function TRegEx.MatchAll(const AText: TRegExString; const AStart: TRegExInt
+  ): IRegExMatchResults;
+var
+  res: TRegExMatchResults;
+  m: IRegExMatchResult;
+
+  function GetMatchResult: Boolean; inline;
+  begin
+    m := Match(AText);
+    Result := Assigned(m) and m.IsMatched;
+  end;
+
+begin
+  res := TRegExMatchResults.Create;
+  Result := res;
+
+  try
+    while GetMatchResult do
+      res.FList.Add(m);
+  except
+    res.Free;
+    Result := nil;
+  end;
 end;
 
 function TRegEx.Test(const AText: TRegExString; const AStart: TRegExInt
@@ -1321,11 +1382,17 @@ var
   res: IRegExMatchResult;
 begin
   try
-    res := Execute(AText, AStart);
+    res := Match(AText, AStart);
     Result := Assigned(res) and res.IsMatched;
   except
     Result := false;
   end;
+end;
+
+function TRegEx.Replace(const ASource, AReplacement: TRegExString;
+  const ACount: TRegExInt; const AStart: TRegExInt): TRegExString;
+begin
+
 end;
 
 function TRegEx.ToString: TRegExString;
