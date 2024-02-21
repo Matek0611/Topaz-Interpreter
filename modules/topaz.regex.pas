@@ -91,10 +91,10 @@ type
     function IsSmaller(const A, B: TRegExChar; const {%H-}AParams: array of Pointer): Boolean; override;
     function CompareElements(const A, B: TRegExChar): TValueRelationship; override;
 
-    function CompareCaseSensitive(const AText: TRegExString): TRegExInt; inline; overload;
-    function CompareCaseSensitive(const ABuffer: TRegExBufferOfChar): TRegExInt; inline; overload;
-    function CompareCaseInsensitive(const AText: TRegExString): TRegExInt; inline; overload;
-    function CompareCaseInsensitive(const ABuffer: TRegExBufferOfChar): TRegExInt; inline; overload;
+    function CompareCaseSensitive(const AText: TRegExString; const AStart: TRegExInt = 1): TRegExInt; inline; overload;
+    function CompareCaseSensitive(const ABuffer: TRegExBufferOfChar; const AStart: TRegExInt = 0): TRegExInt; inline; overload;
+    function CompareCaseInsensitive(const AText: TRegExString; const AStart: TRegExInt = 1): TRegExInt; inline; overload;
+    function CompareCaseInsensitive(const ABuffer: TRegExBufferOfChar; const AStart: TRegExInt = 0): TRegExInt; inline; overload;
 
     procedure SetString(const AText: TRegExString); inline;
     function AsString: TRegExString; inline;
@@ -290,15 +290,39 @@ type
   { TRegExMatcherString }
 
   TRegExMatcherString = class(TInterfacedObject, IRegExMatcher)
+  private
+    FIsCaseInsensitive: Boolean;
+    FIsRightToLeft: Boolean;
+    FPattern: TRegExBufferOfChar;
   public
+    constructor Create(const APattern: TRegExString; const ARTL, AIgnore: Boolean);
+    destructor Destroy; override;
 
+    function Match(const AContext: TRegExContext): Boolean;
+    function MatchNext(const AContext: TRegExContext): Boolean;
+
+    property IsRightToLeft: Boolean read FIsRightToLeft;
+    property IsCaseInsensitive: Boolean read FIsCaseInsensitive;
+    property Pattern: TRegExBufferOfChar read FPattern;
   end;
 
   { TRegExMatcherRecursiveCall }
 
   TRegExMatcherRecursiveCall = class(TInterfacedObject, IRegExMatcher)
+  private
+    FMatcher: IRegExMatcher;
+    FName: TRegExBufferOfChar;
+    FNumber: TRegExInt;
   public
+    constructor Create(const ANumber: TRegExInt = 0);
+    destructor Destroy; override;
 
+    function Match(const AContext: TRegExContext): Boolean;
+    function MatchNext(const AContext: TRegExContext): Boolean;
+
+    property Number: TRegExInt read FNumber;
+    property Name: TRegExBufferOfChar read FName;
+    property Matcher: IRegExMatcher read FMatcher write FMatcher;
   end;
 
   { IRegExMatchResult }
@@ -387,6 +411,7 @@ type
   TRegExAnalyzer = class
   private
     FFlags: TRegExFlags;
+    FMaxNumber: TRegExInt;
     FPattern: TRegExBufferOfChar;
     FData: TRegExAnalyzerData;
     FRoot: IRegExMatcher;
@@ -401,6 +426,7 @@ type
 
     property Flags: TRegExFlags read FFlags;
     property Root: IRegExMatcher read FRoot;
+    property MaxNumber: TRegExInt read FMaxNumber;
   end;
 
   { IRegEx }
@@ -408,6 +434,7 @@ type
   IRegEx = interface
     function Match(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResult;
     function MatchAll(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResults;
+    function Find(const ASource: TRegExString; const AStart: TRegExInt = -1): TRegExInt;
     function Test(const AText: TRegExString; const AStart: TRegExInt = -1): Boolean;
     function Replace(const ASource, AReplacement: TRegExString; const ACount: TRegExInt = -1;
       const AStart: TRegExInt = -1): TRegExString;
@@ -419,12 +446,16 @@ type
   TRegEx = class(TInterfacedObject, IRegEx)
   private
     FAnalyzer: TRegExAnalyzer;
+  protected
+    function SetupMatch(const AText: TRegExString; AStart: TRegExInt;
+      var AContext: TRegExContext): Boolean;
   public
     constructor Create(const APattern: TRegExString; const AFlags: TRegExFlags = []);
     destructor Destroy; override;
 
     function Match(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResult;
     function MatchAll(const AText: TRegExString; const AStart: TRegExInt = -1): IRegExMatchResults;
+    function Find(const ASource: TRegExString; const AStart: TRegExInt = -1): TRegExInt;
     function Test(const AText: TRegExString; const AStart: TRegExInt = -1): Boolean;
     function Replace(const ASource, AReplacement: TRegExString; const ACount: TRegExInt = -1;
       const AStart: TRegExInt = -1): TRegExString;
@@ -469,7 +500,7 @@ begin
 
   if (AValue = []) or (reNone in AValue) then exit;
 
-  for f in TRegExFlags then
+  for f in TRegExFlags do
     Result += TRegExChar(Ord(f));
 end;
 
@@ -612,8 +643,8 @@ begin
     Result := 0;
 end;
 
-function TRegExBufferOfChar.CompareCaseSensitive(const AText: TRegExString
-  ): TRegExInt;
+function TRegExBufferOfChar.CompareCaseSensitive(const AText: TRegExString;
+  const AStart: TRegExInt): TRegExInt;
 var
   i, a, b: SizeInt;
 begin
@@ -621,7 +652,7 @@ begin
 
   for i := 0 to Count-1 do begin
     a := Ord(At(i));
-    b := Ord(AText.At(i));
+    b := Ord(AText.At(i + AStart));
 
     if a <> b then
       exit(a - b);
@@ -629,7 +660,7 @@ begin
 end;
 
 function TRegExBufferOfChar.CompareCaseSensitive(
-  const ABuffer: TRegExBufferOfChar): TRegExInt;
+  const ABuffer: TRegExBufferOfChar; const AStart: TRegExInt): TRegExInt;
 var
   i, a, b: SizeInt;
 begin
@@ -637,15 +668,15 @@ begin
 
   for i := 0 to Count-1 do begin
     a := Ord(At(i));
-    b := Ord(ABuffer.At(i));
+    b := Ord(ABuffer.At(i + AStart));
 
     if a <> b then
       exit(a - b);
   end;
 end;
 
-function TRegExBufferOfChar.CompareCaseInsensitive(const AText: TRegExString
-  ): TRegExInt;
+function TRegExBufferOfChar.CompareCaseInsensitive(const AText: TRegExString;
+  const AStart: TRegExInt): TRegExInt;
 var
   i, a, b: SizeInt;
 begin
@@ -653,7 +684,7 @@ begin
 
   for i := 0 to Count-1 do begin
     a := Ord(TCharacter.ToUpper(At(i)));
-    b := Ord(TCharacter.ToUpper(AText.At(i)));
+    b := Ord(TCharacter.ToUpper(AText.At(i + AStart)));
 
     if a <> b then
       exit(a - b);
@@ -661,7 +692,7 @@ begin
 end;
 
 function TRegExBufferOfChar.CompareCaseInsensitive(
-  const ABuffer: TRegExBufferOfChar): TRegExInt;
+  const ABuffer: TRegExBufferOfChar; const AStart: TRegExInt): TRegExInt;
 var
   i, a, b: SizeInt;
 begin
@@ -669,7 +700,7 @@ begin
 
   for i := 0 to Count-1 do begin
     a := Ord(TCharacter.ToUpper(At(i)));
-    b := Ord(TCharacter.ToUpper(ABuffer.At(i)));
+    b := Ord(TCharacter.ToUpper(ABuffer.At(i + AStart)));
 
     if a <> b then
       exit(a - b);
@@ -1189,6 +1220,104 @@ begin
     Dec(AContext.FCurrentPosition);
 end;
 
+{ TRegExMatcherString }
+
+constructor TRegExMatcherString.Create(const APattern: TRegExString;
+  const ARTL, AIgnore: Boolean);
+begin
+  inherited Create;
+
+  FIsRightToLeft := ARTL;
+  FIsCaseInsensitive := AIgnore;
+  FPattern := TRegExBufferOfChar.Create(APattern);
+end;
+
+destructor TRegExMatcherString.Destroy;
+begin
+  FPattern.Free;
+
+  inherited Destroy;
+end;
+
+function TRegExMatcherString.Match(const AContext: TRegExContext): Boolean;
+var
+  pos, plen: TRegExInt;
+begin
+  Result := false;
+  pos := AContext.CurrentPosition;
+  plen := FPattern.Size;
+
+  if FIsRightToLeft then begin
+    if pos - 1 < plen then exit;
+
+    if FIsCaseInsensitive then
+      Result := FPattern.CompareCaseInsensitive(AContext.MatchString, pos - plen) <> 0
+    else
+      Result := FPattern.CompareCaseSensitive(AContext.MatchString, pos - plen) <> 0;
+
+    if Result then
+      AContext.FCurrentPosition -= plen;
+  end else begin
+    if pos + plen - 1 > Length(AContext.MatchString) then exit;
+
+    if FIsCaseInsensitive then
+      Result := FPattern.CompareCaseInsensitive(AContext.MatchString, pos) <> 0
+    else
+      Result := FPattern.CompareCaseSensitive(AContext.MatchString, pos) <> 0;
+
+    if Result then
+      AContext.FCurrentPosition += plen;
+  end;
+end;
+
+function TRegExMatcherString.MatchNext(const AContext: TRegExContext): Boolean;
+begin
+  Result := false;
+  AContext.FCurrentPosition += FPattern.Size * IfThen(FIsRightToLeft, 1, -1);
+end;
+
+{ TRegExMatcherRecursiveCall }
+
+constructor TRegExMatcherRecursiveCall.Create(const ANumber: TRegExInt);
+begin
+  inherited Create;
+
+  FNumber := ANumber;
+  FName := TRegExBufferOfChar.Create();
+  FMatcher := nil;
+end;
+
+destructor TRegExMatcherRecursiveCall.Destroy;
+begin
+  FName.Free;
+
+  inherited Destroy;
+end;
+
+function TRegExMatcherRecursiveCall.Match(const AContext: TRegExContext
+  ): Boolean;
+begin
+  Result := false;
+
+  if not Assigned(FMatcher) then
+    exit(true);
+
+  if AContext.Limit <= 0 then exit;
+
+  Dec(AContext.FLimit);
+  Result := FMatcher.Match(AContext);
+  Inc(AContext.FLimit);
+end;
+
+function TRegExMatcherRecursiveCall.MatchNext(const AContext: TRegExContext
+  ): Boolean;
+begin
+  Result := false;
+
+  if Assigned(FMatcher) then
+    Result := FMatcher.MatchNext(AContext);
+end;
+
 { TRegExMatchResult }
 
 function TRegExMatchResult.GetData: TRegExBufferOfInt;
@@ -1238,12 +1367,12 @@ end;
 
 function TRegExMatchResult.GetStart: TRegExInt;
 begin
-  Result := FData.At(2, -1);
+  Result := FData.At(2, 0);
 end;
 
 function TRegExMatchResult.GetEnd: TRegExInt;
 begin
-  Result := FData.At(3, -1);
+  Result := FData.At(3, 0);
 end;
 
 function TRegExMatchResult.GetMaxGroupNumber: TRegExInt;
@@ -1273,7 +1402,7 @@ begin
   if (AIndex < 0) or (AIndex >= FList.Count) then
     Result := nil
   else
-    Result := FList[AIndex];
+    Result := IRegExMatchResult(FList[AIndex]);
 end;
 
 { TRegExCharToken }
@@ -1329,6 +1458,33 @@ end;
 
 { TRegEx }
 
+function TRegEx.SetupMatch(const AText: TRegExString; AStart: TRegExInt;
+  var AContext: TRegExContext): Boolean;
+begin
+  Result := false;
+  if not Assigned(FAnalyzer.FRoot) then exit;
+
+  AContext.MatchString := AText;
+
+  if AStart >= 0 then begin
+    if AStart > Length(AText) then
+      AStart := Length(AText) + IfThen(reRightToLeft in FAnalyzer.FFlags, 0, 1);
+
+    AContext.FirstPosition := AStart;
+    AContext.CurrentPosition := AStart;
+  end else begin
+    if reRightToLeft in FAnalyzer.FFlags then begin
+      AContext.FirstPosition := Length(AText);
+      AContext.CurrentPosition := Length(AText);
+    end else begin
+      AContext.FirstPosition := 1;
+      AContext.CurrentPosition := 1;
+    end;
+  end;
+
+  Result := true;
+end;
+
 constructor TRegEx.Create(const APattern: TRegExString;
   const AFlags: TRegExFlags);
 begin
@@ -1347,8 +1503,48 @@ end;
 
 function TRegEx.Match(const AText: TRegExString; const AStart: TRegExInt
   ): IRegExMatchResult;
+var
+  ctx: TRegExContext;
+  step, epos: TRegExInt;
 begin
+  Result := nil;
 
+  ctx := TRegExContext.Create;
+  try
+    if not SetupMatch(AText, AStart, ctx) then
+      exit;
+
+    if reRightToLeft in FAnalyzer.FFlags then begin
+      step := -1;
+      epos := 0;
+    end else begin
+      step := 1;
+      epos := Length(AText) + 1;
+    end;
+
+    while ctx.CurrentPosition <> epos do begin
+      ctx.CaptureIndex.Resize(FAnalyzer.MaxNumber, -1);
+      ctx.CaptureIndex[0] := 0;
+      ctx.CaptureIndex.Add(0);
+      ctx.CaptureIndex.Add(ctx.CurrentPosition);
+      ctx.CaptureIndex.Add(-1);
+      ctx.CaptureIndex.Add(-1);
+
+      if FAnalyzer.FRoot.Match(ctx) then begin
+        ctx.CaptureStack[2] := ctx.CurrentPosition;
+
+        if ctx.CaptureStack[1] = ctx.CurrentPosition then
+          ctx.FCurrentPosition += step;
+
+        ctx.LastPosition := ctx.FirstPosition;
+        ctx.FirstPosition := ctx.CurrentPosition;
+
+        exit(TRegExMatchResult.Create(ctx, FAnalyzer.MaxNumber));
+      end else ctx.FCurrentPosition += step;
+    end;
+  finally
+    ctx.Free;
+  end;
 end;
 
 function TRegEx.MatchAll(const AText: TRegExString; const AStart: TRegExInt
@@ -1356,10 +1552,11 @@ function TRegEx.MatchAll(const AText: TRegExString; const AStart: TRegExInt
 var
   res: TRegExMatchResults;
   m: IRegExMatchResult;
+  last: TRegExInt = -1;
 
   function GetMatchResult: Boolean; inline;
   begin
-    m := Match(AText);
+    m := Match(AText, last);
     Result := Assigned(m) and m.IsMatched;
   end;
 
@@ -1368,30 +1565,44 @@ begin
   Result := res;
 
   try
-    while GetMatchResult do
+    while GetMatchResult do begin
       res.FList.Add(m);
+      last := m.GetEnd;
+    end;
   except
     res.Free;
     Result := nil;
   end;
 end;
 
+function TRegEx.Find(const ASource: TRegExString; const AStart: TRegExInt
+  ): TRegExInt;
+var
+  m: IRegExMatchResult;
+begin
+  Result := 0;
+
+  try
+    m := Match(ASource, AStart);
+
+    if Assigned(m) and m.IsMatched then
+      Result := m.GetStart;
+  except
+    Result := 0;
+  end;
+end;
+
 function TRegEx.Test(const AText: TRegExString; const AStart: TRegExInt
   ): Boolean;
-var
-  res: IRegExMatchResult;
 begin
-  try
-    res := Match(AText, AStart);
-    Result := Assigned(res) and res.IsMatched;
-  except
-    Result := false;
-  end;
+  Result := Find(AText, AStart) > 0;
 end;
 
 function TRegEx.Replace(const ASource, AReplacement: TRegExString;
   const ACount: TRegExInt; const AStart: TRegExInt): TRegExString;
 begin
+  Result := '';
+
 
 end;
 
