@@ -439,15 +439,14 @@ type
     constructor Create(const AName, ATypeName: TTopazSourceString); override;
   end;
 
-  TTopazExtensionForByte = specialize TTopazIntegerNumberExtension<Byte>;
-  TTopazExtensionForShortInt = specialize TTopazIntegerNumberExtension<ShortInt>;
-  TTopazExtensionForSmallInt = specialize TTopazIntegerNumberExtension<SmallInt>;
-  TTopazExtensionForWord = specialize TTopazIntegerNumberExtension<Word>;
-  TTopazExtensionForLongInt = specialize TTopazIntegerNumberExtension<LongInt>;
-  TTopazExtensionForLongWord = specialize TTopazIntegerNumberExtension<LongWord>;
-  TTopazExtensionForInt64 = specialize TTopazIntegerNumberExtension<Int64>;
-  TTopazExtensionForQWord = specialize TTopazIntegerNumberExtension<QWord>;
-  TTopazExtensionForInteger = specialize TTopazIntegerNumberExtension<Integer>;
+  TTopazExtensionForTinyNatural = specialize TTopazIntegerNumberExtension<Byte>;
+  TTopazExtensionForTinyInteger = specialize TTopazIntegerNumberExtension<ShortInt>;
+  TTopazExtensionForSmallInteger = specialize TTopazIntegerNumberExtension<SmallInt>;
+  TTopazExtensionForSmallNatural = specialize TTopazIntegerNumberExtension<Word>;
+  TTopazExtensionForInteger = specialize TTopazIntegerNumberExtension<LongInt>;
+  TTopazExtensionForNatural = specialize TTopazIntegerNumberExtension<LongWord>;
+  TTopazExtensionForLongInteger = specialize TTopazIntegerNumberExtension<Int64>;
+  TTopazExtensionForLongNatural = specialize TTopazIntegerNumberExtension<QWord>;
 
   { TTopazFloatNumberExtension }
 
@@ -1507,7 +1506,7 @@ end;
 function TTopazNativeFunctions.TFuncNanoTime.ReturnType(
   AInterpreter: TTopazInterpreter; AThread: TThread): TTopazTypeDefinition;
 begin
-  Result := TTopazTypeDefinitions.Defaults['INT64'];
+  Result := TTopazTypeDefinitions.Defaults['LONGINTEGER'];
 end;
 
 function TTopazNativeFunctions.TFuncNanoTime.RequiredParamsCount: SizeInt;
@@ -1769,10 +1768,10 @@ begin
   AInstance.Fields['TOPAZ_PATH'] := TTopazVariable.Create('TOPAZ_PATH', i.CreateObject(TTopazObject.Create(UnicodeString(ExtractFilePath(ParamStr(0))))), true);
   AInstance.Fields['NEWLINE'] := TTopazVariable.Create('NEWLINE', i.CreateObject(TTopazObject.Create(AnsiString(LineEnding)), TTopazTypeDefinitions.Defaults['STRING']), true);
   AInstance.Fields['VERSION'] := TTopazVariable.Create('VERSION', i.CreateObject(TTopazObject.Create(UnicodeFormat('Topaz %d.%d.%d (%s, %s)'+LineEnding+'[%s / %s]'+LineEnding+COPYRIGHT_SYMBOL_ASCII+' %s'+LineEnding+'(*) %s', [i.TOPAZ_MAJOR, i.TOPAZ_MINOR, i.TOPAZ_RELEASE, i.TOPAZ_BUILD_DATE, i.TOPAZ_BUILD_TIME, i.TOPAZ_TARGET_OS, i.TOPAZ_TARGET_CPU, TOPAZ_AUTHORS, TOPAZ_CONTRIBUTORS])), TTopazTypeDefinitions.Defaults['UNICODESTRING']), true);
-  AInstance.Fields['VERSION_INFO'] := TTopazVariable.Create('VERSION_INFO', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_FULL_VERSION)), TTopazTypeDefinitions.Defaults['LONGWORD']), true);
-  AInstance.Fields['VERSION_INFO_MAJOR'] := TTopazVariable.Create('VERSION_INFO_MAJOR', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_MAJOR)), TTopazTypeDefinitions.Defaults['WORD']), true);
-  AInstance.Fields['VERSION_INFO_MINOR'] := TTopazVariable.Create('VERSION_INFO_MINOR', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_MINOR)), TTopazTypeDefinitions.Defaults['WORD']), true);
-  AInstance.Fields['VERSION_INFO_RELEASE'] := TTopazVariable.Create('VERSION_INFO_RELEASE', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_RELEASE)), TTopazTypeDefinitions.Defaults['WORD']), true);
+  AInstance.Fields['VERSION_INFO'] := TTopazVariable.Create('VERSION_INFO', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_FULL_VERSION)), TTopazTypeDefinitions.Defaults['NATURAL']), true);
+  AInstance.Fields['VERSION_INFO_MAJOR'] := TTopazVariable.Create('VERSION_INFO_MAJOR', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_MAJOR)), TTopazTypeDefinitions.Defaults['SMALLNATURAL']), true);
+  AInstance.Fields['VERSION_INFO_MINOR'] := TTopazVariable.Create('VERSION_INFO_MINOR', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_MINOR)), TTopazTypeDefinitions.Defaults['SMALLNATURAL']), true);
+  AInstance.Fields['VERSION_INFO_RELEASE'] := TTopazVariable.Create('VERSION_INFO_RELEASE', i.CreateObject(TTopazObject.Create(LongWord(i.TOPAZ_RELEASE)), TTopazTypeDefinitions.Defaults['SMALLNATURAL']), true);
   AInstance.Fields['VERSION_BUILD_DATE'] := TTopazVariable.Create('VERSION_BUILD_DATE', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_BUILD_DATE)), TTopazTypeDefinitions.Defaults['STRING']), true);
   AInstance.Fields['VERSION_BUILD_TIME'] := TTopazVariable.Create('VERSION_BUILD_TIME', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_BUILD_TIME)), TTopazTypeDefinitions.Defaults['STRING']), true);
   AInstance.Fields['VERSION_TARGET_OS'] := TTopazVariable.Create('VERSION_TARGET_OS', i.CreateObject(TTopazObject.Create(AnsiString(i.TOPAZ_TARGET_OS)), TTopazTypeDefinitions.Defaults['STRING']), true);
@@ -1825,7 +1824,7 @@ constructor TTopazTypeExtensionBase.Create(const AName,
 begin
   inherited Create(AName, ATypeName);
 
-  AddFunction(TTopazSimpleNativeFunction.Create('SIZE', @FuncSize, [fdStatic])).SetReturnType(TTopazTypeDefinitions.Defaults['QWORD']);
+  AddFunction(TTopazSimpleNativeFunction.Create('SIZE', @FuncSize, [fdStatic])).SetReturnType(TTopazTypeDefinitions.Defaults['LONGNATURAL']);
 end;
 
 { TTopazIntegerNumberExtension }
@@ -1932,7 +1931,7 @@ begin
   AddFunction(TTopazSimpleNativeFunction.Create('TOBOOLEAN', @FuncToBoolean, [])).SetReturnType(TTopazTypeDefinitions.Defaults['BOOLEAN']);
   AddFunction(TTopazSimpleNativeFunction.Create('TODOUBLE', @FuncToDouble, [])).SetReturnType(TTopazTypeDefinitions.Defaults['DOUBLE']);
   AddFunction(TTopazSimpleNativeFunction.Create('TOSTRING', @FuncToString, [])).SetReturnType(TTopazTypeDefinitions.Defaults['UNICODESTRING']);
-  AddFunction(TTopazSimpleNativeFunction.Create('TOSTRING', @FuncToStringAny, []), false).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['BYTE']], [false], TTopazTypeDefinitions.Defaults['UNICODESTRING']);
+  AddFunction(TTopazSimpleNativeFunction.Create('TOSTRING', @FuncToStringAny, []), false).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['TINYNATURAL']], [false], TTopazTypeDefinitions.Defaults['UNICODESTRING']);
   AddFunction(TTopazSimpleNativeFunction.Create('TRYPARSE', @FuncTryParse, [fdStatic])).SetFunctionBase(2, 2, [TTopazTypeDefinitions.Defaults['STRING'], TTopazTypeDefinitions.Defaults[ATypeName]], [false, true], TTopazTypeDefinitions.Defaults['BOOLEAN']);
 
 end;
@@ -1973,7 +1972,7 @@ constructor TTopazCStringExtension.Create(const AName,
 begin
   inherited Create(AName, ATypeName);
 
-  AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
+  AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['LONGINTEGER']);
 end;
 
 { TTopazStringExtension }
@@ -2102,11 +2101,11 @@ begin
     FArrayType := TTopazTypeDefinitions.Defaults['TCHARARRAY'];
   end;
 
-  AddFunction(TTopazSimpleNativeFunction.Create('AT', @FuncAt, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['INT64']], [false], FCharType);
-  AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
+  AddFunction(TTopazSimpleNativeFunction.Create('AT', @FuncAt, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['LONGINTEGER']], [false], FCharType);
+  AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['LONGINTEGER']);
   AddFunction(TTopazSimpleNativeFunction.Create('LOWERCASE', @FuncLowerCase, [])).SetReturnType(TTopazTypeDefinitions.Defaults[ATypeName]);
   AddFunction(TTopazSimpleNativeFunction.Create('UPPERCASE', @FuncUpperCase, [])).SetReturnType(TTopazTypeDefinitions.Defaults[ATypeName]);
-  AddFunction(TTopazSimpleNativeFunction.Create('SUBSTRING', @FuncSubstring, [])).SetFunctionBase(2, 1, [TTopazTypeDefinitions.Defaults['INT64'], TTopazTypeDefinitions.Defaults['INT64']], [false, false], TTopazTypeDefinitions.Defaults[ATypeName]);
+  AddFunction(TTopazSimpleNativeFunction.Create('SUBSTRING', @FuncSubstring, [])).SetFunctionBase(2, 1, [TTopazTypeDefinitions.Defaults['LONGINTEGER'], TTopazTypeDefinitions.Defaults['LONGINTEGER']], [false, false], TTopazTypeDefinitions.Defaults[ATypeName]);
   AddFunction(TTopazSimpleNativeFunction.Create('TOCHARARRAY', @FuncToCharArray, [])).SetReturnType(FArrayType);
 end;
 
@@ -2689,21 +2688,21 @@ begin
   inherited Create(AName, ATypeName);
 
   AddFunction(TTopazSimpleNativeFunction.Create('ADD', @FuncAdd, [fdVarArgs, fdProcedure]));
-  AddFunction(TTopazSimpleNativeFunction.Create('AT', @FuncAt, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['INT64']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('AT', @FuncAt, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['LONGINTEGER']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('CONCATENATE', @FuncConcatenate, [fdVarArgs])).SetReturnType(TTopazTypeDefinitions.Defaults['AUTO']);
-  AddFunction(TTopazSimpleNativeFunction.Create('DELETE', @FuncDelete, [fdProcedure])).SetFunctionBase(2, 1, [TTopazTypeDefinitions.Defaults['INT64'], TTopazTypeDefinitions.Defaults['INT64']], [false, false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('DELETE', @FuncDelete, [fdProcedure])).SetFunctionBase(2, 1, [TTopazTypeDefinitions.Defaults['LONGINTEGER'], TTopazTypeDefinitions.Defaults['LONGINTEGER']], [false, false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('DUPLICATE', @FuncDuplicate, [])).SetReturnType(TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
   AddFunction(TTopazSimpleNativeFunction.Create('EVERY', @FuncEvery, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['BOOLEAN']);
-  AddFunction(TTopazSimpleNativeFunction.Create('FILL', @FuncFill, [fdProcedure])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['INT64'], TTopazTypeDefinitions.Defaults['INT64']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FILL', @FuncFill, [fdProcedure])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['LONGINTEGER'], TTopazTypeDefinitions.Defaults['LONGINTEGER']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('FILTER', @FuncFilter, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
   AddFunction(TTopazSimpleNativeFunction.Create('FOREACH', @FuncForeach, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
-  AddFunction(TTopazSimpleNativeFunction.Create('INSERT', @FuncInsert, [fdProcedure])).SetFunctionBase(2, 2, [TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['INT64']], [false, false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('INSERT', @FuncInsert, [fdProcedure])).SetFunctionBase(2, 2, [TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['LONGINTEGER']], [false, false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('JOIN', @FuncJoin, [])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['UNICODESTRING']], [false], TTopazTypeDefinitions.Defaults['UNICODESTRING']);
-  AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
+  AddFunction(TTopazSimpleNativeFunction.Create('LENGTH', @FuncLength, [])).SetReturnType(TTopazTypeDefinitions.Defaults['LONGINTEGER']);
   AddFunction(TTopazSimpleNativeFunction.Create('MAP', @FuncMap, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
   AddFunction(TTopazSimpleNativeFunction.Create('REDUCE', @FuncReduce, [])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['DELEGATE'], TTopazTypeDefinitions.Defaults['AUTO'], TTopazTypeDefinitions.Defaults['BOOLEAN']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
-  AddFunction(TTopazSimpleNativeFunction.Create('REMOVE', @FuncRemove, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['INT64']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
-  AddFunction(TTopazSimpleNativeFunction.Create('RESIZE', @FuncResize, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['INT64']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('REMOVE', @FuncRemove, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['LONGINTEGER']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('RESIZE', @FuncResize, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['LONGINTEGER']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('REVERSE', @FuncReverse, [fdProcedure]));
   AddFunction(TTopazSimpleNativeFunction.Create('REVERSED', @FuncReversed, [])).SetReturnType(TTopazTypeDefinitions.Defaults['TAUTOARRAY']);
   AddFunction(TTopazSimpleNativeFunction.Create('SOME', @FuncSome, [])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['DELEGATE']], [false], TTopazTypeDefinitions.Defaults['BOOLEAN']);
@@ -2787,9 +2786,9 @@ constructor TTopazDelegateExtension.Create(const AName,
 begin
   inherited Create(AName, ATypeName);
 
-  AddFunction(TTopazSimpleNativeFunction.Create('FLAGS', @FuncFlags, [])).SetReturnType(TTopazTypeDefinitions.Defaults['QWORD']);
-  AddFunction(TTopazSimpleNativeFunction.Create('PARAMSCOUNT', @FuncParamsCount, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
-  AddFunction(TTopazSimpleNativeFunction.Create('REQUIREDPARAMSCOUNT', @FuncRequiredParamsCount, [])).SetReturnType(TTopazTypeDefinitions.Defaults['INT64']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FLAGS', @FuncFlags, [])).SetReturnType(TTopazTypeDefinitions.Defaults['LONGNATURAL']);
+  AddFunction(TTopazSimpleNativeFunction.Create('PARAMSCOUNT', @FuncParamsCount, [])).SetReturnType(TTopazTypeDefinitions.Defaults['LONGINTEGER']);
+  AddFunction(TTopazSimpleNativeFunction.Create('REQUIREDPARAMSCOUNT', @FuncRequiredParamsCount, [])).SetReturnType(TTopazTypeDefinitions.Defaults['LONGINTEGER']);
   AddFunction(TTopazSimpleNativeFunction.Create('RETURNS', @FuncReturns, [])).SetReturnType(TTopazTypeDefinitions.Defaults['AUTO']);
 end;
 
@@ -3070,15 +3069,15 @@ constructor TTopazPointerExtension.Create(const AName,
 begin
   inherited Create(AName, ATypeName);
 
-  AddFunction(TTopazSimpleNativeFunction.Create('NEW', @FuncNew, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['QWORD']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('NEW', @FuncNew, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['LONGNATURAL']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('FREE', @FuncFree, [fdProcedure]));
-  AddFunction(TTopazSimpleNativeFunction.Create('BYTESIZE', @FuncByteSize, [])).SetReturnType(TTopazTypeDefinitions.Defaults['QWORD']);
-  AddFunction(TTopazSimpleNativeFunction.Create('RESIZE', @FuncResize, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['QWORD']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
-  AddFunction(TTopazSimpleNativeFunction.Create('FILL', @FuncFill, [fdProcedure])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['BYTE'], TTopazTypeDefinitions.Defaults['QWORD'], TTopazTypeDefinitions.Defaults['QWORD']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('BYTESIZE', @FuncByteSize, [])).SetReturnType(TTopazTypeDefinitions.Defaults['LONGNATURAL']);
+  AddFunction(TTopazSimpleNativeFunction.Create('RESIZE', @FuncResize, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['LONGNATURAL']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('FILL', @FuncFill, [fdProcedure])).SetFunctionBase(3, 1, [TTopazTypeDefinitions.Defaults['TINYNATURAL'], TTopazTypeDefinitions.Defaults['LONGNATURAL'], TTopazTypeDefinitions.Defaults['LONGNATURAL']], [false, false, false], TTopazTypeDefinitions.Defaults['AUTO']);
   AddFunction(TTopazSimpleNativeFunction.Create('FREEABLE', @FuncFreeable, [fdProcedure])).SetFunctionBase(1, 1, TTopazTypeDefinitions.Defaults['BOOLEAN'], [false], TTopazTypeDefinitions.Defaults['AUTO']);
-  AddFunction(TTopazSimpleNativeFunction.Create('ADDRESS', @FuncAddress, [])).SetReturnType(TTopazTypeDefinitions.Defaults['QWORD']);
-  AddFunction(TTopazSimpleNativeFunction.Create('CHANGEADDRESS', @FuncChangeAddress, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['QWORD']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
-  AddFunction(TTopazSimpleNativeFunction.Create('VALUE', @FuncValue, [fdGeneric])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['QWORD']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('ADDRESS', @FuncAddress, [])).SetReturnType(TTopazTypeDefinitions.Defaults['LONGNATURAL']);
+  AddFunction(TTopazSimpleNativeFunction.Create('CHANGEADDRESS', @FuncChangeAddress, [fdProcedure])).SetFunctionBase(1, 1, [TTopazTypeDefinitions.Defaults['LONGNATURAL']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
+  AddFunction(TTopazSimpleNativeFunction.Create('VALUE', @FuncValue, [fdGeneric])).SetFunctionBase(1, 0, [TTopazTypeDefinitions.Defaults['LONGNATURAL']], [false], TTopazTypeDefinitions.Defaults['AUTO']);
 
 end;
 

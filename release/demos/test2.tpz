@@ -65,6 +65,20 @@ class operator extract(): tautoarray;
 begin
 
 end;
+}
 
+{
+procedure test(); varargs; mapargs;
+begin
+  mapargs.x, mapargs.y; // mapargs.&map.keys values pairs
+end;
+
+/// internally: type mapargs = map of UnicodeString..auto;
+
+var a: map of string..integer;
+var x: array[20] of string;
+
+test(3, 2 : x := 4);
+test(: x := 7, y := 3);
 }
 

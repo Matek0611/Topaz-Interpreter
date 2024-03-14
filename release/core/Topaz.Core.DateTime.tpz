@@ -1,12 +1,12 @@
 { Topaz.Core.DateTime }
 
-uses Topaz.Core.OS(GetLocalTime);
+use Topaz.Core.OS(GetLocalTime);
 
 type TDateTime = class
   private
     var FValue: Double;
   public
-    constructor Create(const AYear, AMonth, ADay: Word; const AHour, AMinute, ASecond, AMillisecond: Word := 0);
+    constructor Create(const AYear, AMonth, ADay: SmallNatural; const AHour, AMinute, ASecond, AMillisecond: SmallNatural := 0);
     begin
 
     end;

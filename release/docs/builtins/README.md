@@ -7,14 +7,14 @@
 | Data Type Name | Description |
 |:-:|:-|
 |`Pointer`|Untyped smart pointer|
-|`Byte`|0 .. 255|
-|`ShortInt`|-128 .. 127|
-|`SmallInt`|-32768 .. 32767|
-|`Word`|0 .. 65535|
-|`LongInt`|-2147483648 .. 2147483647|
-|`LongWord`|0 .. 4294967295|
-|`Int64`|-2<sup>63</sup> .. 2<sup>63</sup>-1|
-|`QWord`|0 .. 2<sup>64</sup>-1|
+|`TinyNatural`|0 .. 255|
+|`TinyInteger`|-128 .. 127|
+|`SmallInteger`|-32768 .. 32767|
+|`SmallNatural`|0 .. 65535|
+|`Integer`|-2147483648 .. 2147483647|
+|`Natural`|0 .. 4294967295|
+|`LongInteger`|-2<sup>63</sup> .. 2<sup>63</sup>-1|
+|`LongNatural`|0 .. 2<sup>64</sup>-1|
 |`Single`|1.5E-45 .. 3.4E38|
 |`Double`|5.0E-324 .. 1.7E308|
 |`Currency`|-922337203685477.5808 .. 922337203685477.5807|
@@ -26,7 +26,7 @@
 |`RawByteString`|A variable-length raw string data type that have no length limit|
 |`UnicodeString`|A variable-length unicode string data type that have no length limit|
 |`CString`|Pointer to a null-terminated string without length restriction|
-|`CWideChar`|Pointer to a null-terminated wide string without length restriction|
+|`CWideString`|Pointer to a null-terminated wide string without length restriction|
 |`Auto`|Type that can hold any kind of data|
 |`Delegate`|Anonymous or lambda function|
 

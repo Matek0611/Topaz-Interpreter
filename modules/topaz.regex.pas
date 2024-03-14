@@ -8,7 +8,7 @@ unit Topaz.Regex;
 interface
 
 uses
-  Classes, SysUtils, Math, Character, Topaz.FastContainers;
+  Classes, SysUtils, Math, Character, fgl, Topaz.FastContainers;
 
 const
   REGEX_LF = #$0A; // \n
@@ -405,6 +405,8 @@ type
   public
 
   end;
+
+  //TRegExAnalyzer
 
   { TRegExAnalyzer }
 

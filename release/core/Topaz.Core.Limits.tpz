@@ -1,28 +1,28 @@
 { Topaz.Core.Limits }
 
-const ByteMaxValue: Byte := 255;
-const ByteMinValue: Byte := 0;
+const TinyNaturalMaxValue: TinyNatural := 255;
+const TinyNaturalMinValue: TinyNatural := 0;
 
-const ShortIntMaxValue: ShortInt := 127;
-const ShortIntMinValue: ShortInt := -128;
+const TinyIntegerMaxValue: TinyInteger := 127;
+const TinyIntegerMinValue: TinyInteger := -128;
 
-const SmallIntMaxValue: SmallInt := 32767;
-const SmallIntMinValue: SmallInt := -32768;
+const SmallNaturalMaxValue: SmallNatural := 65535;
+const SmallNaturalMinValue: SmallNatural := 0;
 
-const WordMaxValue: Word := 65535;
-const WordMinValue: Word := 0;
+const SmallIntegerMaxValue: SmallInteger := 32767;
+const SmallIntegerMinValue: SmallInteger := -32768;
 
-const LongIntMaxValue: LongInt := 2147483647;
-const LongIntMinValue: LongInt := -2147483648;
+const NaturalMaxValue: Natural := 4294967295;
+const NaturalMinValue: Natural := 0;
 
-const LongWordMaxValue: LongWord := 4294967295;
-const LongWordMinValue: LongWord := 0;
+const IntegerMaxValue: Integer := 2147483647;
+const IntegerMinValue: Integer := -2147483648;
 
-const Int64MaxValue: Int64 := 9223372036854775807;
-const Int64MinValue: Int64 := -9223372036854775808;
+const LongNaturalMaxValue: LongNatural := 18446744073709551615;
+const LongNaturalMinValue: LongNatural := 0;
 
-const QWordMaxValue: QWord := 18446744073709551615;
-const QWordMinValue: QWord := 0;
+const LongIntegerMaxValue: LongInteger := 9223372036854775807;
+const LongIntegerMinValue: LongInteger := -9223372036854775808;
 
 const SingleEpsilon: Single := 1.4012984643248170709e-45;
 const SingleMaxValue: Single := 340282346638528859811704183484516925440.0;

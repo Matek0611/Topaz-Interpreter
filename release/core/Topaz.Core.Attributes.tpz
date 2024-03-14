@@ -3,16 +3,16 @@
 type TTestCase = class(attribute)
   public
     type TTestCaseArray = array of TTestCase;
-    const EmptyCategory := Word(-1);
-    const SystemCategory := Word(0);
+    const EmptyCategory := SmallNatural(-1);
+    const SystemCategory := SmallNatural(0);
   private
     var FPool: TTestCase.TTestCaseArray; static;
     var FName: String;
-    var FCategory: Word;
+    var FCategory: SmallNatural;
     var FSuccess: Boolean := true;
     var FMessage: UnicodeString;
   public
-    constructor Create(AName: String; ACategory: Word);
+    constructor Create(AName: String; ACategory: SmallNatural);
     begin
       Self.inherited Create();
 
@@ -28,7 +28,7 @@ type TTestCase = class(attribute)
       TTestCase.FPool.Remove(Self, false);
     end;
                           
-    procedure Run(const ACategory: Word); static;
+    procedure Run(const ACategory: SmallNatural); static;
     begin
       TTestCase.FPool.Foreach(
         procedure(test: TTestCase);
@@ -49,7 +49,7 @@ type TTestCase = class(attribute)
       );
     end;
 
-    procedure Clear(const ACategory: Word := TTestCase.EmptyCategory); static;
+    procedure Clear(const ACategory: SmallNatural := TTestCase.EmptyCategory); static;
     begin
       TTestCase.FPool := inline if ACategory = TTestCase.EmptyCategory then
           []
@@ -60,7 +60,7 @@ type TTestCase = class(attribute)
     end;
 
     property Name: String read (Self.FName);
-    property Category: Word read (Self.FCategory);
+    property Category: SmallNatural read (Self.FCategory);
     property Success: Boolean read (Self.FSuccess);
     property FailedMessage: UnicodeString read (Self.FMessage);
 end;

@@ -1733,19 +1733,19 @@ begin
     'ETOPAZEXCEPTION', 'ETOPAZSOURCEERROR', 'ETOPAZSOURCEEXPECTEDCHAR',
     'ETOPAZRUNTIMEERROR', 'ETOPAZRESOLVERERROR', 'ETOPAZKEYBOARDINTERRUPT',
 
-    'POINTER', 'SHORTINT', 'BYTE', 'SMALLINT', 'WORD', 'LONGINT', 'LONGWORD',
-    'INT64', 'QWORD', 'SINGLE', 'DOUBLE', 'CURRENCY', 'BOOLEAN', 'CHAR',
+    'POINTER', 'TINYINTEGER', 'TINYNATURAL', 'SMALLINTEGER', 'SMALLNATURAL', 'INTEGER', 'NATURAL',
+    'LONGINTEGER', 'LONGNATURAL', 'SINGLE', 'DOUBLE', 'CURRENCY', 'BOOLEAN', 'CHAR',
     'WIDECHAR', 'ANSISTRING', 'WIDESTRING', 'RAWBYTESTRING', 'UNICODESTRING',
     'CSTRING', 'CWIDESTRING', 'DELEGATE',
 
-    'INTEGER', 'FLOAT', 'STRING', 'IOSTRING', 'UNICODECHAR',
+    'STRING', 'IOSTRING', 'UNICODECHAR',
 
     'OBJECT', 'AUTO', 'EXCEPTION', 'ATTRIBUTE',
 
     'TCLASS',
 
     'TSTRINGARRAY', 'TCHARARRAY', 'TWIDECHARARRAY',
-    'TBYTEARRAY', 'TINTEGERARRAY', 'TDOUBLEARRAY', 'TATTRIBUTEARRAY',
+    'TTINYNATURALARRAY', 'TINTEGERARRAY', 'TDOUBLEARRAY', 'TATTRIBUTEARRAY',
     'TBYTES', 'TAUTOARRAY'
   ]);
 
@@ -3844,7 +3844,7 @@ begin
 
   FRefCount := 1;
   FSetCount := 0;
-  FTypeDef := TTopazTypeDefinitions.Defaults['BYTE'];
+  FTypeDef := TTopazTypeDefinitions.Defaults['TINYNATURAL'];
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
@@ -3862,7 +3862,7 @@ begin
 
   FRefCount := 1;
   FSetCount := 0;
-  FTypeDef := TTopazTypeDefinitions.Defaults['SHORTINT'];
+  FTypeDef := TTopazTypeDefinitions.Defaults['TINYINTEGER'];
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
@@ -3880,7 +3880,7 @@ begin
 
   FRefCount := 1;
   FSetCount := 0;
-  FTypeDef := TTopazTypeDefinitions.Defaults['SMALLINT'];
+  FTypeDef := TTopazTypeDefinitions.Defaults['SMALLINTEGER'];
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
@@ -3898,7 +3898,7 @@ begin
 
   FRefCount := 1;
   FSetCount := 0;
-  FTypeDef := TTopazTypeDefinitions.Defaults['WORD'];
+  FTypeDef := TTopazTypeDefinitions.Defaults['SMALLNATURAL'];
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
@@ -3916,7 +3916,7 @@ begin
 
   FRefCount := 1;
   FSetCount := 0;
-  FTypeDef := TTopazTypeDefinitions.Defaults['LONGINT'];
+  FTypeDef := TTopazTypeDefinitions.Defaults['INTEGER'];
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
@@ -3934,7 +3934,7 @@ begin
 
   FRefCount := 1;
   FSetCount := 0;
-  FTypeDef := TTopazTypeDefinitions.Defaults['LONGWORD'];
+  FTypeDef := TTopazTypeDefinitions.Defaults['NATURAL'];
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
@@ -3961,7 +3961,7 @@ begin
     FData.Kind := okEnum;
     FData.FEnumValue := AInt64;
   end else begin
-    FTypeDef := TTopazTypeDefinitions.Defaults['INT64'];
+    FTypeDef := TTopazTypeDefinitions.Defaults['LONGINTEGER'];
     FData.Kind := okInt64;
     FData.FInt64 := AInt64;
   end;
@@ -3977,7 +3977,7 @@ begin
 
   FRefCount := 1;
   FSetCount := 0;
-  FTypeDef := TTopazTypeDefinitions.Defaults['QWORD'];
+  FTypeDef := TTopazTypeDefinitions.Defaults['LONGNATURAL'];
   FCustomDef := false;
 
   FData := Default(TTopazObjectData);
@@ -4485,14 +4485,14 @@ begin
     okInstance: Result := FData.FInstance.FClassType.ClassName;
     okCallable: Result := 'DELEGATE';
     okPointer: Result := 'POINTER';
-    okByte: Result := 'BYTE';
-    okShortInt: Result := 'SHORTINT';
-    okSmallInt: Result := 'SMALLINT';
-    okWord: Result := 'WORD';
-    okLongInt: Result := 'LONGINT';
-    okLongWord: Result := 'LONGWORD';
-    okInt64: Result := 'INT64';
-    okQWord: Result := 'QWORD';
+    okByte: Result := 'TINYNATURAL';
+    okShortInt: Result := 'TINYINTEGER';
+    okSmallInt: Result := 'SMALLINTEGER';
+    okWord: Result := 'SMALLNATURAL';
+    okLongInt: Result := 'INTEGER';
+    okLongWord: Result := 'NATURAL';
+    okInt64: Result := 'LONGINTEGER';
+    okQWord: Result := 'LONGNATURAL';
     okSingle: Result := 'SINGLE';
     okDouble: Result := 'DOUBLE';
     okCurrency: Result := 'CURRENCY';
@@ -5124,7 +5124,7 @@ begin
       ctyp := AObject.FCustomDef;
     end;
 
-    if not Assigned(obj) or (not obj.TypeDefinition.IsCompatibile(TTopazTypeDefinitions.Defaults['INT64'])) then
+    if not Assigned(obj) or (not obj.TypeDefinition.IsCompatibile(TTopazTypeDefinitions.Defaults['LONGINTEGER'])) then
       raise ETopazRuntimeError.Create(FInterpreter.StartPos, FInterpreter.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, FInterpreter);
 
     arr_res.Init(arr1.DataKind);
@@ -6881,7 +6881,7 @@ begin
   case DataType of
     okInstance: begin
       try
-        obj := OpCast(TTopazTypeDefinitions.Defaults['INT64']);
+        obj := OpCast(TTopazTypeDefinitions.Defaults['LONGINTEGER']);
         Result := obj.FData.FInt64;
         obj.Free;
       except
@@ -6935,7 +6935,7 @@ begin
   case DataType of
     okInstance: begin
       try
-        obj := OpCast(TTopazTypeDefinitions.Defaults['QWORD']);
+        obj := OpCast(TTopazTypeDefinitions.Defaults['LONGNATURAL']);
         Result := obj.FData.FQWord;
         obj.Free;
       except
@@ -7376,7 +7376,7 @@ function TTopazNativeRange.IsCompatibile(const ATypeDef: TTopazTypeDefinition
   ): Boolean;
 begin
   case Kind of
-    rvtInteger: Result := TTopazTypeDefinitions.Defaults['INT64'].IsCompatibile(ATypeDef);
+    rvtInteger: Result := TTopazTypeDefinitions.Defaults['LONGINTEGER'].IsCompatibile(ATypeDef);
     rvtDouble: Result := TTopazTypeDefinitions.Defaults['DOUBLE'].IsCompatibile(ATypeDef);
     rvtChar: Result := TTopazTypeDefinitions.Defaults['WIDECHAR'].IsCompatibile(ATypeDef);
     rvtString: Result := TTopazTypeDefinitions.Defaults['WIDESTRING'].IsCompatibile(ATypeDef);
@@ -7811,14 +7811,14 @@ begin
 
   // basic types
   Self['POINTER'] := TTopazTypeDefinition.CreatePointer;
-  Self['SHORTINT'] := TTopazTypeDefinition.CreateBasic('SHORTINT', okShortInt);
-  Self['BYTE'] := TTopazTypeDefinition.CreateBasic('BYTE', okByte);
-  Self['SMALLINT'] := TTopazTypeDefinition.CreateBasic('SMALLINT', okSmallInt);
-  Self['WORD'] := TTopazTypeDefinition.CreateBasic('WORD', okWord);
-  Self['LONGINT'] := TTopazTypeDefinition.CreateBasic('LONGINT', okLongInt);
-  Self['LONGWORD'] := TTopazTypeDefinition.CreateBasic('LONGWORD', okLongWord);
-  Self['INT64'] := TTopazTypeDefinition.CreateBasic('INT64', okInt64);
-  Self['QWORD'] := TTopazTypeDefinition.CreateBasic('QWORD', okQWord);
+  Self['TINYINTEGER'] := TTopazTypeDefinition.CreateBasic('TINYINTEGER', okShortInt);
+  Self['TINYNATURAL'] := TTopazTypeDefinition.CreateBasic('TINYNATURAL', okByte);
+  Self['SMALLINTEGER'] := TTopazTypeDefinition.CreateBasic('SMALLINTEGER', okSmallInt);
+  Self['SMALLNATURAL'] := TTopazTypeDefinition.CreateBasic('SMALLNATURAL', okWord);
+  Self['INTEGER'] := TTopazTypeDefinition.CreateBasic('INTEGER', okLongInt);
+  Self['NATURAL'] := TTopazTypeDefinition.CreateBasic('NATURAL', okLongWord);
+  Self['LONGINTEGER'] := TTopazTypeDefinition.CreateBasic('LONGINTEGER', okInt64);
+  Self['LONGNATURAL'] := TTopazTypeDefinition.CreateBasic('LONGNATURAL', okQWord);
   Self['SINGLE'] := TTopazTypeDefinition.CreateBasic('SINGLE', okSingle);
   Self['DOUBLE'] := TTopazTypeDefinition.CreateBasic('DOUBLE', okDouble);
   Self['CURRENCY'] := TTopazTypeDefinition.CreateBasic('CURRENCY', okCurrency);
@@ -7834,8 +7834,6 @@ begin
   Self['DELEGATE'] := TTopazTypeDefinition.CreateBasic('DELEGATE', okCallable);
 
   // aliases
-  Self['INTEGER'] := TTopazTypeDefinition.CreateAlias('INTEGER', Self['LONGINT']);
-  Self['FLOAT'] := TTopazTypeDefinition.CreateAlias('FLOAT', Self['SINGLE']);
   Self['STRING'] := TTopazTypeDefinition.CreateAlias('STRING', Self['ANSISTRING']);
   Self['IOSTRING'] := TTopazTypeDefinition.CreateAlias('IOSTRING', Self['UNICODESTRING']);
   Self['UNICODECHAR'] := TTopazTypeDefinition.CreateAlias('UNICODECHAR', Self['WIDECHAR']);
@@ -7844,7 +7842,7 @@ begin
   Self['OBJECT'] := TTopazTypeDefinition.CreateClass('OBJECT', TTopazClassObject.Create);
   Self['AUTO'] := TTopazTypeDefinition.CreateAuto;
   Self['EXCEPTION'] := TTopazTypeDefinition.CreateClass('EXCEPTION', TTopazClassException.Create);
-  Self['TCUSTOMATTRIBUTE'] := TTopazTypeDefinition.CreateClass('TCUSTOMATTRIBUTE', TTopazClassTCustomAttribute.Create);
+  Self['ATTRIBUTE'] := TTopazTypeDefinition.CreateClass('ATTRIBUTE', TTopazClassTCustomAttribute.Create);
 
   // metaclasses
   Self['TCLASS'] := TTopazTypeDefinition.CreateMetaClass('TCLASS', TTopazClassObject.Create);
@@ -7853,11 +7851,11 @@ begin
   Self['TSTRINGARRAY'] := TTopazTypeDefinition.CreateArray('TSTRINGARRAY', Self['STRING']);
   Self['TCHARARRAY'] := TTopazTypeDefinition.CreateArray('TCHARARRAY', Self['CHAR']);
   Self['TWIDECHARARRAY'] := TTopazTypeDefinition.CreateArray('TWIDECHARARRAY', Self['WIDECHAR']);
-  Self['TBYTEARRAY'] := TTopazTypeDefinition.CreateArray('TBYTEARRAY', Self['BYTE']);
+  Self['TTINYNATURALARRAY'] := TTopazTypeDefinition.CreateArray('TTINYNATURALARRAY', Self['TINYNATURAL']);
   Self['TINTEGERARRAY'] := TTopazTypeDefinition.CreateArray('TINTEGERARRAY', Self['INTEGER']);
   Self['TDOUBLEARRAY'] := TTopazTypeDefinition.CreateArray('TDOUBLEARRAY', Self['DOUBLE']);
   Self['TATTRIBUTEARRAY'] := TTopazTypeDefinition.CreateArray('TATTRIBUTEARRAY', Self['TCUSTOMATTRIBUTE']);
-  Self['TBYTES'] := TTopazTypeDefinition.CreateArray('TBYTES', Self['BYTE']);
+  Self['TBYTES'] := TTopazTypeDefinition.CreateArray('TBYTES', Self['TINYNATURAL']);
   Self['TAUTOARRAY'] := TTopazTypeDefinition.CreateArray('TAUTOARRAY', Self['AUTO']);
 end;
 
@@ -12312,20 +12310,18 @@ begin
 
   AddNativeExtensionType('!BOOLEANEXTENSION', TTopazBooleanExtension.Create('!BOOLEANEXTENSION', 'BOOLEAN'));
 
-  AddNativeExtensionType('!BYTEEXTENSION', TTopazExtensionForByte.Create('!BYTEEXTENSION', 'BYTE'));
-  AddNativeExtensionType('!SHORTINTEXTENSION', TTopazExtensionForShortInt.Create('!SHORTINTEXTENSION', 'SHORTINT'));
-  AddNativeExtensionType('!SMALLEXTENSION', TTopazExtensionForSmallInt.Create('!SMALLEXTENSION', 'SMALLINT'));
-  AddNativeExtensionType('!WORDEXTENSION', TTopazExtensionForWord.Create('!WORDEXTENSION', 'WORD'));
-  AddNativeExtensionType('!LONGINTEXTENSION', TTopazExtensionForLongInt.Create('!LONGINTEXTENSION', 'LONGINT'));
+  AddNativeExtensionType('!TINYNATURALEXTENSION', TTopazExtensionForTinyNatural.Create('!TINYNATURALEXTENSION', 'TINYNATURAL'));
+  AddNativeExtensionType('!TINYINTEGEREXTENSION', TTopazExtensionForTinyInteger.Create('!TINYINTEGEREXTENSION', 'TINYINTEGER'));
+  AddNativeExtensionType('!SMALLINTEGEREXTENSION', TTopazExtensionForSmallInteger.Create('!SMALLEXTENSION', 'SMALLINTEGER'));
+  AddNativeExtensionType('!SMALLNATURALEXTENSION', TTopazExtensionForSmallNatural.Create('!SMALLNATURALEXTENSION', 'SMALLNATURAL'));
   AddNativeExtensionType('!INTEGEREXTENSION', TTopazExtensionForInteger.Create('!INTEGEREXTENSION', 'INTEGER'));
-  AddNativeExtensionType('!LONGWORDEXTENSION', TTopazExtensionForLongWord.Create('!LONGWORDEXTENSION', 'LONGWORD'));
-  AddNativeExtensionType('!INT64EXTENSION', TTopazExtensionForInt64.Create('!INT64EXTENSION', 'INT64'));
-  AddNativeExtensionType('!QWORDEXTENSION', TTopazExtensionForQWord.Create('!QWORDEXTENSION', 'QWORD'));
+  AddNativeExtensionType('!NATURALEXTENSION', TTopazExtensionForNatural.Create('!NATURALEXTENSION', 'NATURAL'));
+  AddNativeExtensionType('!LONGINTEGEREXTENSION', TTopazExtensionForLongInteger.Create('!LONGINTEGEREXTENSION', 'LONGINTEGER'));
+  AddNativeExtensionType('!LONGNATURALEXTENSION', TTopazExtensionForLongNatural.Create('!LONGNATURALEXTENSION', 'LONGNATURAL'));
 
   AddNativeExtensionType('!SINGLEEXTENSION', TTopazExtensionForSingle.Create('!SINGLEEXTENSION', 'SINGLE'));
   AddNativeExtensionType('!DOUBLEEXTENSION', TTopazExtensionForDouble.Create('!DOUBLEEXTENSION', 'DOUBLE'));
   AddNativeExtensionType('!CURRENCYEXTENSION', TTopazExtensionForCurrency.Create('!CURRENCYEXTENSION', 'CURRENCY'));
-  AddNativeExtensionType('!FLOATEXTENSION', TTopazExtensionForSingle.Create('!FLOATEXTENSION', 'FLOAT'));
 
   AddNativeExtensionType('!CHAREXTENSION', TTopazExtensionForChar.Create('!CHAREXTENSION', 'CHAR'));
   AddNativeExtensionType('!WIDECHAREXTENSION', TTopazExtensionForWideChar.Create('!WIDECHAREXTENSION', 'WIDECHAR'));
@@ -12632,8 +12628,11 @@ begin
   if Assigned(decl.Expression) then begin
     val := Execute(decl.Expression, AThread);
 
-    if val.IsHolder or val.TypeDefinition.IsSystem then
+    if val.IsHolder or val.TypeDefinition.IsSystem or (val.IsInstance and (val.FData.FInstance.FClassType is TTopazClassTTypeInfo)) then begin
+      val.Free;
+      val := nil;
       raise ETopazRuntimeError.Create(decl.Expression.StartPos, decl.Expression.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self);
+    end;
   end else
     val := nil;
 
@@ -12783,8 +12782,8 @@ begin
     betParam: begin
       obj := Execute(b.ExitParam, AThread);
 
-      if not TTopazTypeDefinitions.Defaults['INT64'].IsStrictCompatibile(obj.TypeDefinition) then
-        raise ETopazRuntimeError.Create(b.StartPos, b.ExitParam.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_EXPECTED, ['INT64', obj.TypeDefinition.Name]), TOPAZ_SOURCE_EXPECTED, self);
+      if not TTopazTypeDefinitions.Defaults['LONGINTEGER'].IsStrictCompatibile(obj.TypeDefinition) then
+        raise ETopazRuntimeError.Create(b.StartPos, b.ExitParam.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_EXPECTED, ['LONGINTEGER', obj.TypeDefinition.Name]), TOPAZ_SOURCE_EXPECTED, self);
 
       v := obj.AsSignedInteger;
 
@@ -12850,7 +12849,7 @@ begin
     AsyncContext(AThread).Collector.CollectObject(obj);
 
     if not Assigned(AsyncFunc(AThread)) then begin
-      if not TTopazTypeDefinitions.Defaults['LONGINT'].IsCompatibile(obj.TypeDefinition) then
+      if not TTopazTypeDefinitions.Defaults['INTEGER'].IsCompatibile(obj.TypeDefinition) then
         raise ETopazRuntimeError.Create(ex.StartPos, ex.EndPos, TOPAZ_RS_RUNTIME_TYPES_INCOMPATIBILE, TOPAZ_RUNTIME_TYPES_INCOMPATIBILE, self)
       else
         code := obj.AsSignedInteger;

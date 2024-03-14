@@ -3,21 +3,21 @@
 use Topaz.Core.Files;
 
 type TStreamSeekOrigin = (soStart, soCurrent, soEnd);
-type TStreamHandle = QWord;
+type TStreamHandle = LongNatural;
 
 type TStream = class
   protected
-    procedure SetStreamSize(AValue: Int64); unimplemented; => exit;
+    procedure SetStreamSize(AValue: LongInteger); unimplemented; => exit;
   public
-    function Read(var ABuffer: Pointer; ACount: LongInt): LongInt; unimplemented; => 0;
-    function Write(const ABuffer: Pointer; ACount: LongInt): LongInt; unimplemented; => 0;
-    function Seek(const AOffset: LongInt; AOrigin: TStreamSeekOrigin): LongInt; unimplemented; => 0;
+    function Read(var ABuffer: Pointer; ACount: Integer): Integer; unimplemented; => 0;
+    function Write(const ABuffer: Pointer; ACount: Integer): Integer; unimplemented; => 0;
+    function Seek(const AOffset: Integer; AOrigin: TStreamSeekOrigin): Integer; unimplemented; => 0;
 
-    property Position: Int64
+    property Position: LongInteger
       read (Self.Seek(0, TStreamSeekOrigin.soCurrent))
       write (Self.Seek(AValue, TStreamSeekOrigin.soStart));
 
-    property Size: Int64
+    property Size: LongInteger
       read (begin
           const p := Self.Seek(0, TStreamSeekOrigin.soCurrent);
           Result := Self.Seek(0, TStreamSeekOrigin.soEnd);
@@ -35,12 +35,12 @@ type THandleStream = class(TStream)
       Self.FHandle := AHandle;
     end;
 
-    function Read(var ABuffer: Pointer; ACount: LongInt): LongInt;
+    function Read(var ABuffer: Pointer; ACount: Integer): Integer;
     begin
       Result := Topaz.Core.Files.FileRead(Self.FHandle, ABuffer, ACount);
     end;
 
-    function Write(const ABuffer: Pointer; ACount: LongInt): LongInt;
+    function Write(const ABuffer: Pointer; ACount: Integer): Integer;
     begin
       Result := Topaz.Core.Files.FileWrite(Self.FHandle, ABuffer, ACount);
     end;

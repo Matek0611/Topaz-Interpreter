@@ -15,7 +15,7 @@ const PositiveInfinity := 1.0 / 0.0;
 const NegativeInfinity := -1.0 / 0.0;
 const NaN := 0.0 / 0.0;
 
-function Abs(AValue: Int64): Int64;
+function Abs(AValue: LongInteger): LongInteger;
 begin
   Result := inline if AValue < 0 then -AValue else AValue;
 end;
@@ -62,7 +62,7 @@ begin
   Result := AValue ** (1.0 / 3.0);
 end;
 
-function Ceiling(ANumber: Double): Int64;
+function Ceiling(ANumber: Double): LongInteger;
 begin
   Result := Truncate(ANumber) + inline if FractionalPart(ANumber) > 0 then 1 else 0;
 end;
@@ -82,7 +82,7 @@ begin
   Result := 1.0 / Sin(ANumber);
 end;
 
-function Floor(ANumber: Double): Int64;
+function Floor(ANumber: Double): LongInteger;
 begin
   Result := Truncate(ANumber) - inline if FractionalPart(ANumber) < 0 then 1 else 0;
 end;
@@ -97,7 +97,7 @@ begin
   Result := (AX + (AX ** 2.0 + 4) ** 0.5) / 2.0;
 end;
 
-function HarmonicNumber(AN: LongWord): Double;
+function HarmonicNumber(AN: Natural): Double;
 begin
   Result := 1;
   if AN < 2 then exit;
@@ -173,12 +173,12 @@ begin
   Result := Ln(ANumber) * 1.44269504088896340736;
 end;
 
-function Max(AX, AY: QWord): QWord;
+function Max(AX, AY: LongNatural): LongNatural;
 begin
   Result := inline if AX > AY then AX else AY;
 end;
 
-function Max(AX, AY: Int64): Int64;
+function Max(AX, AY: LongInteger): LongInteger;
 begin
   Result := inline if AX > AY then AX else AY;
 end;
@@ -195,12 +195,12 @@ generic Max<T>(AX: T)(varargs) => begin
     Result := inline if Result < varargs[i] then T(varargs[i]) else Result;
 end;
 
-function Min(AX, AY: QWord): QWord;
+function Min(AX, AY: LongNatural): LongNatural;
 begin
   Result := inline if AX < AY then AX else AY;
 end;
 
-function Min(AX, AY: Int64): Int64;
+function Min(AX, AY: LongInteger): LongInteger;
 begin
   Result := inline if AX < AY then AX else AY;
 end;
@@ -222,7 +222,7 @@ begin
   Result := Sum(ANumbers) / ANumbers.Length();
 end;
 
-function Mean(ANumbers: array of Int64): Int64;
+function Mean(ANumbers: array of LongInteger): LongInteger;
 begin
   Result := Sum(ANumbers) / ANumbers.Length();
 end;
@@ -232,12 +232,12 @@ begin
   Result := AX ** AY;
 end;
 
-function Power(AX, AY: Int64): Int64;
+function Power(AX, AY: LongInteger): LongInteger;
 begin
   Result := AX ** AY;
 end;
 
-function Round(ANumber: Double): Int64;
+function Round(ANumber: Double): LongInteger;
 begin
   Result := System.Round(ANumber);
 end;
@@ -280,7 +280,7 @@ begin
   Result := ANumber ** 2.0;
 end;
 
-function Sqr(ANumber: Int64): Int64;
+function Sqr(ANumber: LongInteger): LongInteger;
 begin
   Result := ANumber ** 2;
 end;
@@ -298,7 +298,7 @@ begin
     Result += ANumbers[i];
 end;
 
-function Sum(ANumbers: array of Int64): Int64;
+function Sum(ANumbers: array of LongInteger): LongInteger;
 begin
   Result := 0;
 
@@ -311,7 +311,7 @@ begin
   Result := Sin(ANumber) / Cos(ANumber);
 end;
 
-function Truncate(ANumber: Double): Int64;
+function Truncate(ANumber: Double): LongInteger;
 begin
   Result := System.Trunc(ANumber);
 end;
