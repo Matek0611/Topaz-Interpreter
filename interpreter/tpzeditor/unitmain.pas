@@ -13,7 +13,8 @@ uses
   SynEdit, SynPluginSyncroEdit, SynEditMarkupHighAll,
   SynCompletion, SynEditMarkupFoldColoring,
   CIDE.TopazHighlighter, CIDE.Utils, CIDE.Markups,
-  LCLType, LCLProc, LMessages, LCLIntf;
+  Topaz.SourceUtils, Topaz.CodeAnalyzer,
+  LCLType, LCLProc, LMessages, LCLIntf, SynEditTypes;
 
 type
 
@@ -63,13 +64,18 @@ type
     procedure acThemeExecute(Sender: TObject);
     procedure FormActivate(Sender: TObject);
     procedure FormCreate(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
+    procedure MainEditorChange(Sender: TObject);
+    procedure MainEditorShowHint(Sender: TObject; HintInfo: PHintInfo);
+    procedure MainEditorStatusChange(Sender: TObject; Changes: TSynStatusChanges
+      );
     procedure MainMenuDrawItem(Sender: TObject; ACanvas: TCanvas; ARect: TRect;
       AState: TOwnerDrawState);
     procedure MainMenuMeasureItem(Sender: TObject; ACanvas: TCanvas;
       var AWidth, AHeight: Integer);
     procedure MainSynCompletionExecute(Sender: TObject);
   private
-
+    FCodeAnalyzer: TTopazDocCodeAnalyzer;
   public
     procedure UpdateTheme;
     procedure UpdateMenuTheme;
@@ -90,8 +96,10 @@ procedure TMainForm.FormCreate(Sender: TObject);
 begin
   Caption := Application.Title;
 
+  FCodeAnalyzer := TTopazDocCodeAnalyzer.Create;
+
   //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Random.tpz');
-  MainEditor.Lines.LoadFromFile('core/Topaz.Core.Messages.tpz');
+  //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Messages.tpz');
   //MainEditor.DoubleBuffered := true;
   MainEditor.Highlighter := TTopazSyntaxHighlighter.Create(self);
   //MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
@@ -103,6 +111,32 @@ begin
     MainEditor.Font.Name := 'Cascadia Code';
 
   UpdateTheme;
+end;
+
+procedure TMainForm.FormDestroy(Sender: TObject);
+begin
+  FreeThenNil(FCodeAnalyzer);
+end;
+
+procedure TMainForm.MainEditorChange(Sender: TObject);
+begin
+  FCodeAnalyzer.AnalyzeSourceCode(MainEditor.Lines.Text{%H-});
+end;
+
+procedure TMainForm.MainEditorShowHint(Sender: TObject; HintInfo: PHintInfo);
+var
+  cp: TPoint;
+begin
+  cp := MainEditor.PixelsToRowColumn(HintInfo^.CursorPos);
+  HintInfo^.HintStr := FCodeAnalyzer{%H-}.GetHTMLHint(MainEditor.GetWordAtRowCol(cp){%H-}, TTopazDocNodePosition.Create(cp.X, cp.Y), '');
+end;
+
+procedure TMainForm.MainEditorStatusChange(Sender: TObject;
+  Changes: TSynStatusChanges);
+begin
+  if not (scModified in Changes) then exit;
+
+  FCodeAnalyzer.AnalyzeSourceCode(MainEditor.Lines.Text{%H-});
 end;
 
 procedure TMainForm.MainMenuDrawItem(Sender: TObject; ACanvas: TCanvas;
@@ -153,7 +187,7 @@ begin
   end;
 
   ACanvas.Font.Name := 'default';
-  ACanvas.Font.Size := 10;
+  ACanvas.Font.Size := IfThen(bInBar, 9, 10);
   ACanvas.Font.Style := [];
 
   Windows.GetTextExtentPoint(ACanvas.Handle, PChar(cSampleShort), Length(cSampleShort), ExtCell);
