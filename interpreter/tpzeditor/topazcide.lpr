@@ -10,7 +10,8 @@ uses
   athreads,
   {$ENDIF}
   Interfaces, // this includes the LCL widgetset
-  Forms, UnitMain, CIDE.TopazHighlighter, CIDE.Utils, CIDE.Markups
+  Forms, UnitMain, CIDE.TopazHighlighter, CIDE.Utils,
+  CIDE.Markups, CIDE.CodeHints
   { you can add units after this };
 
 {$R *.res}

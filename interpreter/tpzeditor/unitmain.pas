@@ -12,7 +12,7 @@ uses
   BGRABitmap, BGRABitmapTypes,
   SynEdit, SynPluginSyncroEdit, SynEditMarkupHighAll,
   SynCompletion, SynEditMarkupFoldColoring,
-  CIDE.TopazHighlighter, CIDE.Utils, CIDE.Markups,
+  CIDE.TopazHighlighter, CIDE.Utils, CIDE.Markups, CIDE.CodeHints,
   Topaz.SourceUtils, Topaz.CodeAnalyzer,
   LCLType, LCLProc, LMessages, LCLIntf, SynEditTypes;
 
@@ -111,6 +111,8 @@ begin
     MainEditor.Font.Name := 'Cascadia Code';
 
   UpdateTheme;
+
+  TopazHintWindowHighlighter := Highlighter;
 end;
 
 procedure TMainForm.FormDestroy(Sender: TObject);
@@ -129,6 +131,7 @@ var
 begin
   cp := MainEditor.PixelsToRowColumn(HintInfo^.CursorPos);
   HintInfo^.HintStr := FCodeAnalyzer{%H-}.GetHTMLHint(MainEditor.GetWordAtRowCol(cp){%H-}, TTopazDocNodePosition.Create(cp.X, cp.Y), '');
+  HintInfo^.HintWindowClass := TTopazCodeHintWindow;
 end;
 
 procedure TMainForm.MainEditorStatusChange(Sender: TObject;
