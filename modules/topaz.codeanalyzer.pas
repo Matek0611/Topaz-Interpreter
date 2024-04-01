@@ -16,7 +16,7 @@ interface
 uses
   Classes, SysUtils, fgl, syncobjs,
   Topaz.Interpreter, Topaz.FastContainers, Topaz.SourceUtils,
-  Topaz.Parser.Common;
+  Topaz.Parser.Common, Topaz.Parser.Expressions, Topaz.Parser.Statements;
 
 type
 
@@ -24,9 +24,9 @@ type
 
   TTopazDocNodePosition = bitpacked record
   public
-    X, Y: Integer;
+    X, Y: SizeInt;
   public
-    constructor Create(AX, AY: Integer);
+    constructor Create(AX, AY: SizeInt);
 
     class function Empty: TTopazDocNodePosition; static; inline;
 
@@ -38,11 +38,14 @@ type
     class operator <>(A, B: TTopazDocNodePosition): Boolean;
     class operator <(A, B: TTopazDocNodePosition): Boolean;
     class operator >(A, B: TTopazDocNodePosition): Boolean;
+
+    property Line: SizeInt read Y write Y;
+    property Column: SizeInt read X write X;
   end;
 
   TTopazDocNodeType = (
       tdnAny,
-      tdnContext, tdnModule,
+      tdnContext, tdnModule, tdnNamespace,
       tdnVarConst,
       tdnFunction, tdnProcedure, tdnOperator, tdnGeneric,
       tdnExtension,
@@ -69,6 +72,7 @@ type
     function IsInside(APosition: TTopazDocNodePosition): Boolean;
     procedure UpdatePosition(APosition: TTopazDocNodePosition); inline;
     function GetMapName: TTopazSourceString; virtual;
+    function GetTypeShortName: TTopazSourceString; virtual;
 
     property DocComment: TTopazSourceString read FDocComment write FDocComment;
     property StartPosition: TTopazDocNodePosition read FStartPosition write FStartPosition;
@@ -83,6 +87,7 @@ type
 
   TTopazDocVarConstNode = class(TTopazDocNode)
   private
+    FCustomType: TTopazSourceString;
     FFreeTyp: Boolean;
     FIsConst: Boolean;
     FName: TTopazSourceString;
@@ -99,6 +104,7 @@ type
     property IsConst: Boolean read FIsConst write FIsConst;
     property Typ: TTopazDocNode read FTyp write FTyp;
     property FreeTyp: Boolean read FFreeTyp write FFreeTyp;
+    property CustomType: TTopazSourceString read FCustomType write FCustomType;
     property Value: TTopazSourceString read FValue write FValue;
   end;
 
@@ -114,6 +120,7 @@ type
 
     function AsHTMLHint: TTopazSourceString; override;
     function GetMapName: TTopazSourceString; override;
+    function GetTypeShortName: TTopazSourceString; override;
 
     property Name: TTopazSourceString read FName write FName;
   end;
@@ -145,12 +152,31 @@ type
 
   TTopazDocContextNodes = class(specialize TTopazObjectList<TTopazDocContextNode>);
 
+  { TTopazDocNamespaceNode }
+
+  TTopazDocNamespaceNode = class(TTopazDocNode)
+  private
+    FFreeNext: Boolean;
+    FName: TTopazSourceString;
+    FNext: TTopazDocNamespaceNode;
+  public
+    constructor Create(const ADocComment, AFileName: TTopazSourceString); override;
+    destructor Destroy; override;
+
+    property Name: TTopazSourceString read FName write FName;
+    property Next: TTopazDocNamespaceNode read FNext write FNext;
+    property FreeNext: Boolean read FFreeNext write FFreeNext;
+  end;
+
+  TTopazDocNamespaceNodes = class(specialize TTopazClassHashMap<TTopazSourceString, TTopazDocNamespaceNode, TTopazHashMapStringFunction>);
+
   { TTopazDocModuleNode }
 
   TTopazDocModuleNode = class(TTopazDocNode)
   private
     FContexts: TTopazDocContextNodes;
     FLastUpdated: TDateTime;
+    FNamespaces: TTopazDocNamespaceNodes;
     FUpdating: Boolean;
     FCS: TCriticalSection;
 
@@ -162,10 +188,12 @@ type
     procedure Reset; inline;
 
     function FindNode(ASymbol: TTopazSourceString; ASymbolPos: TTopazDocNodePosition): TTopazDocNode;
+    function FirstMutableContext: TTopazDocContextNode;
 
     property Updating: Boolean read FUpdating write SetUpdating;
     property LastUpdated: TDateTime read FLastUpdated;
     property Contexts: TTopazDocContextNodes read FContexts;
+    property Namespaces: TTopazDocNamespaceNodes read FNamespaces;
   end;
 
   TTopazDocModulesMap = class(specialize TTopazClassHashMap<TTopazSourceString, TTopazDocModuleNode, TTopazHashMapStringFunction>);
@@ -180,10 +208,9 @@ type
     FFileName: TTopazSourceString;
     FSourceCode: TTopazSourceString;
     FDelete: Boolean;
-    FInterpreter: TTopazInterpreter;
-
+  protected
     procedure AnalyzeStatement(const AStmt: TTopazStatement;
-      var AModule: TTopazDocModuleNode; const AContext: TTopazDocContextNode);
+      var AModule: TTopazDocModuleNode; AContext: TTopazDocContextNode);
   public
     constructor CreateFromFile(const AAnalyzer: TTopazDocCodeAnalyzer; AFileName, ASourceCode: TTopazSourceString);
     constructor CreateFromSourceCode(const AAnalyzer: TTopazDocCodeAnalyzer; ASourceCode: TTopazSourceString);
@@ -192,7 +219,7 @@ type
     procedure Execute; override;
   end;
 
-  TTopazDocThreads = class(specialize TTopazHashMap<Pointer, TTopazDocThread, TTopazHashMapPointerFunction>);
+  TTopazDocThreads = class(TThreadList);
 
   { TTopazDocCodeAnalyzer }
 
@@ -201,6 +228,7 @@ type
     FCorePath: TTopazSourceString;
     FMap: TTopazDocModulesMap;
     FThreads: TTopazDocThreads;
+    FCS: TCriticalSection;
   public
     constructor Create;
     destructor Destroy; override;
@@ -215,6 +243,7 @@ type
       AFileName: TTopazSourceString): TTopazDocNode;
     function GetHTMLHint(ASymbol: TTopazSourceString; ASymbolPos: TTopazDocNodePosition;
       AFileName: TTopazSourceString): TTopazSourceString;
+    function GetUpdatingModulesCount: SizeInt;
 
     property Modules: TTopazDocModulesMap read FMap;
     property CorePath: TTopazSourceString read FCorePath write FCorePath;
@@ -224,11 +253,13 @@ var
   DOC_BUILDIN_TYPE: TTopazSourceString = 'build-in type';
 
 const
-  DOC_SEPARATOR = LineEnding + '<hr/>' + LineEnding;
+  DOC_SEPARATOR = '<br/>' + LineEnding + '<hr/>' + LineEnding;
 
   function DocKeyWord(AWord: TTopazSourceString): TTopazSourceString; inline;
   function DocCode(ACode: TTopazSourceString): TTopazSourceString; inline;
   function DocExtraComment(AComment: TTopazSourceString): TTopazSourceString; inline;
+  function DocItalic(ACode: TTopazSourceString): TTopazSourceString; inline;
+  function DocUnderline(ACode: TTopazSourceString): TTopazSourceString; inline;
 
 implementation
 
@@ -239,7 +270,7 @@ end;
 
 function DocCode(ACode: TTopazSourceString): TTopazSourceString;
 begin
-  Result := '<font name="Consolas">' + ACode + '</font>';
+  Result := '<code>' + ACode + '</code>';
 end;
 
 function DocExtraComment(AComment: TTopazSourceString): TTopazSourceString;
@@ -251,31 +282,19 @@ begin
   Result := DOC_SEPARATOR + AComment;
 end;
 
-{ TTopazDocInbuiltTypeNode }
-
-constructor TTopazDocInbuiltTypeNode.Create(const ADocComment,
-  AFileName: TTopazSourceString);
+function DocItalic(ACode: TTopazSourceString): TTopazSourceString;
 begin
-  inherited Create(ADocComment, AFileName);
-
-  FKind := tdnInbuiltType;
-
-  FName := '';
+  Result := '<i>' + ACode + '</i>';
 end;
 
-function TTopazDocInbuiltTypeNode.AsHTMLHint: TTopazSourceString;
+function DocUnderline(ACode: TTopazSourceString): TTopazSourceString;
 begin
-  Result := DocKeyWord(DOC_BUILDIN_TYPE) + ' ' + DocCode(FName) + DocExtraComment(DocComment);
-end;
-
-function TTopazDocInbuiltTypeNode.GetMapName: TTopazSourceString;
-begin
-  Result := FName;
+  Result := '<u>' + ACode + '</u>';
 end;
 
 { TTopazDocNodePosition }
 
-constructor TTopazDocNodePosition.Create(AX, AY: Integer);
+constructor TTopazDocNodePosition.Create(AX, AY: SizeInt);
 begin
   X := AX;
   Y := AY;
@@ -390,6 +409,11 @@ begin
   Result := '';
 end;
 
+function TTopazDocNode.GetTypeShortName: TTopazSourceString;
+begin
+  Result := '';
+end;
+
 { TTopazDocVarConstNode }
 
 constructor TTopazDocVarConstNode.Create(const ADocComment,
@@ -401,6 +425,7 @@ begin
   FIsConst := false;
   FTyp := nil;
   FFreeTyp := false;
+  FCustomType := '';
   FValue := '';
 end;
 
@@ -413,17 +438,59 @@ begin
 end;
 
 function TTopazDocVarConstNode.AsHTMLHint: TTopazSourceString;
+var
+  pom: TTopazSourceString;
 begin
   Result := inherited AsHTMLHint;
 
   if not Assigned(FTyp) then exit;
 
+  Result := DocKeyWord(IfThen(FIsConst, 'const', 'var')) + ' ' + FName;
 
+  if FCustomType <> '' then
+    Result += ': ' + DocItalic(FCustomType)
+  else if Assigned(FTyp) then begin
+    pom := FTyp.GetTypeShortName;
+    if pom <> '' then
+      Result += ': ' + DocItalic(pom);
+  end;
+
+  if FValue <> '' then
+    Result += ' := ' + UnicodeStringReplace(UnicodeStringReplace(FValue, '<', '&lt;', [rfReplaceAll]), '>', '&gt;', [rfReplaceAll]);
+
+  Result := DocCode(Result) + DocExtraComment(DocComment);
 end;
 
 function TTopazDocVarConstNode.GetMapName: TTopazSourceString;
 begin
   Result := TopazUpperCase(Name);
+end;
+
+{ TTopazDocInbuiltTypeNode }
+
+constructor TTopazDocInbuiltTypeNode.Create(const ADocComment,
+  AFileName: TTopazSourceString);
+begin
+  inherited Create(ADocComment, AFileName);
+
+  FKind := tdnInbuiltType;
+
+  FName := '';
+end;
+
+function TTopazDocInbuiltTypeNode.AsHTMLHint: TTopazSourceString;
+begin
+  Result := DocCode(DocKeyWord(DOC_BUILDIN_TYPE) + ' ' + FName) + DocExtraComment(DocComment);
+end;
+
+function TTopazDocInbuiltTypeNode.GetMapName: TTopazSourceString;
+begin
+  Result := TopazUpperCase(FName);
+end;
+
+function TTopazDocInbuiltTypeNode.GetTypeShortName: TTopazSourceString;
+begin
+  Result := FName;
 end;
 
 { TTopazDocContextNode }
@@ -490,6 +557,28 @@ begin
   UpdatePosition(ATyp.EndPosition);
 end;
 
+{ TTopazDocNamespaceNode }
+
+constructor TTopazDocNamespaceNode.Create(const ADocComment,
+  AFileName: TTopazSourceString);
+begin
+  inherited Create(ADocComment, AFileName);
+
+  FKind := tdnNamespace;
+
+  FName := '';
+  FNext := nil;
+  FFreeNext := true;
+end;
+
+destructor TTopazDocNamespaceNode.Destroy;
+begin
+  if FFreeNext and Assigned(FNext) then
+    FNext.Free;
+
+  inherited Destroy;
+end;
+
 { TTopazDocModuleNode }
 
 procedure TTopazDocModuleNode.SetUpdating(AValue: Boolean);
@@ -520,6 +609,8 @@ begin
   FCS := TCriticalSection.Create;
 
   FContexts := TTopazDocContextNodes.Create;
+  FNamespaces := TTopazDocNamespaceNodes.Create;
+
   Reset;
 end;
 
@@ -527,6 +618,7 @@ destructor TTopazDocModuleNode.Destroy;
 begin
   FCS.Free;
   FContexts.Free;
+  FNamespaces.Free;
 
   inherited Destroy;
 end;
@@ -534,7 +626,9 @@ end;
 procedure TTopazDocModuleNode.Reset;
 begin
   FContexts.Clear;
-  FContexts.Add(TTopazDocContextNode.Create('', FileName));
+  FContexts.Add(TTopazDocContextNode.Create('', FileName)); // native context
+  FContexts[0].IgnorePosition := true;
+  FContexts.Add(TTopazDocContextNode.Create('', FileName)); // global context
 end;
 
 function TTopazDocModuleNode.FindNode(ASymbol: TTopazSourceString;
@@ -553,12 +647,118 @@ begin
   end;
 end;
 
+function TTopazDocModuleNode.FirstMutableContext: TTopazDocContextNode;
+var
+  i: SizeInt;
+begin
+  Result := nil;
+
+  for i := 0 to FContexts.Count-1 do
+    if not FContexts[i].IgnorePosition then
+      exit(FContexts[i]);
+end;
+
 { TTopazDocThread }
 
-procedure TTopazDocThread.AnalyzeStatement(const AStmt: TTopazStatement;
-  var AModule: TTopazDocModuleNode; const AContext: TTopazDocContextNode);
+procedure InterpreterDummyOutput(const AData: UnicodeString;
+  const ALn: Boolean);
 begin
+  //
+end;
 
+procedure InterpreterDummyInput(constref AData: Pointer;
+  const AKind: TTopazObjectKind; const ALn: Boolean);
+begin
+  //
+end;
+
+procedure InterpreterDummyError(const AData: UnicodeString;
+  const ALn: Boolean);
+begin
+  //
+end;
+
+procedure InterpreterDummyHint(const AKind: TTopazHintDirectiveKind;
+  const AName, AMsg: UnicodeString);
+begin
+  //
+end;
+
+procedure TTopazDocThread.AnalyzeStatement(const AStmt: TTopazStatement;
+  var AModule: TTopazDocModuleNode; AContext: TTopazDocContextNode);
+
+  procedure SetNodeStmtPosition(ANode: TTopazDocNode); inline;
+  begin
+    ANode.StartPosition := TTopazDocNodePosition.Create(AStmt.StartPos.Column-1, AStmt.StartPos.Line-1);
+    ANode.EndPosition := TTopazDocNodePosition.Create(AStmt.EndPos.Column-1, AStmt.EndPos.Line-1);
+  end;
+
+  procedure StatementsProc;
+  var
+    s: TTopazBlockStatement absolute AStmt;
+    i: SizeInt;
+    pctx: TTopazDocContextNode;
+  begin
+    if s.Kind <> skPack then begin
+      FAnalyzer.FCS.Enter;
+      try
+        pctx := TTopazDocContextNode.Create(s.Doc, AModule.FileName);
+        AModule.Contexts.Add(pctx);
+      finally
+        FAnalyzer.FCS.Leave;
+      end;
+    end else pctx := AContext;
+
+    for i := 0 to s.Statements.Count-1 do
+      AnalyzeStatement(s.Statements[i], AModule, pctx);
+  end;
+
+  procedure VarConstDeclProc; //inline;
+  var
+    s: TTopazVarConstDeclStatement absolute AStmt;
+    styp: TTopazSourceString = '';
+    vcnode: TTopazDocVarConstNode;
+    node: TTopazDocNode = nil;
+  begin
+    vcnode := TTopazDocVarConstNode.Create(s.Doc, AModule.FileName);
+    vcnode.Name := s.Name.Term;
+    vcnode.IsConst := s.IsConst;
+
+    if Assigned(s.Expression) then
+      vcnode.Value := s.Expression.AsString();
+
+    if Assigned(s.Typ) then begin
+      styp := s.Typ.AsString();
+
+      if styp <> '' then begin
+        if s.Typ.Kind = ekTypeDecl then
+          node := FAnalyzer.FindNode(styp, TTopazDocNodePosition.Create(s.StartPos.Column, s.StartPos.Line), AModule.FileName);
+
+        if Assigned(node) then
+          vcnode.Typ := node
+        else
+          vcnode.CustomType := styp;
+      end;
+    end;
+
+    SetNodeStmtPosition(vcnode);
+
+    if vcnode.IsConst then
+      AContext.AddConst(vcnode)
+    else
+      AContext.AddVariable(vcnode);
+  end;
+
+begin
+  if not Assigned(AStmt) or not Assigned(AModule) or not Assigned(AContext) then exit;
+
+  case AStmt.Kind of
+    skPack, skBlock, skProtected: StatementsProc;
+    skVarConstDecl: VarConstDeclProc;
+  end;
+
+  AContext.UpdatePosition(TTopazDocNodePosition.Create(AStmt.StartPos.Column-1, AStmt.StartPos.Line-1));
+  AContext.UpdatePosition(TTopazDocNodePosition.Create(AStmt.EndPos.Column-1, AStmt.EndPos.Line-1));
 end;
 
 constructor TTopazDocThread.CreateFromFile(
@@ -566,36 +766,32 @@ constructor TTopazDocThread.CreateFromFile(
   ASourceCode: TTopazSourceString);
 begin
   FDelete := true;
-  FInterpreter := TTopazInterpreter.Create;
   FAnalyzer := AAnalyzer;
   FSourceCode := ASourceCode;
   FFileName := AFileName;
 
   inherited Create(false);
 
-  FAnalyzer.FThreads[self] := self;
+  FAnalyzer.FThreads.Add(self);
 end;
 
 constructor TTopazDocThread.CreateFromSourceCode(
   const AAnalyzer: TTopazDocCodeAnalyzer; ASourceCode: TTopazSourceString);
 begin
   FDelete := true;
-  FInterpreter := TTopazInterpreter.Create;
   FAnalyzer := AAnalyzer;
   FSourceCode := ASourceCode;
   FFileName := '';
 
   inherited Create(false);
 
-  FAnalyzer.FThreads[self] := self;
+  FAnalyzer.FThreads.Add(self);
 end;
 
 destructor TTopazDocThread.Destroy;
 begin
   if FDelete then
     FAnalyzer.FThreads.Remove(self);
-
-  FInterpreter.Free;
 
   inherited Destroy;
 end;
@@ -606,30 +802,56 @@ var
   parser: TTopazParser;
   stmts: TTopazStatements;
   i: SizeInt;
+  itp: TTopazInterpreter;
 begin
-  while FAnalyzer.FThreads.Count >= TThread.ProcessorCount * 2 do
+  while FAnalyzer.GetUpdatingModulesCount >= TThread.ProcessorCount * 2 do begin
     Sleep(1000);
+
+    if Terminated or Suspended then
+      exit;
+  end;
 
   try
     if FAnalyzer.FMap.FindOnly(FFileName, modul) then begin
-      while modul.Updating do
-        Sleep(1000);
+      if modul.Updating then
+        exit;
 
-      modul.Reset;
+      FAnalyzer.FCS.Enter;
+      try
+        modul.Reset;
+      finally
+        FAnalyzer.FCS.Leave;
+      end;
     end else begin
-      modul := TTopazDocModuleNode.Create('', FFileName);
-      FAnalyzer.FMap[FFileName] := modul;
+      FAnalyzer.FCS.Enter;
+      try
+        modul := TTopazDocModuleNode.Create('', FFileName);
+        FAnalyzer.FMap[FFileName] := modul;
+      finally
+        FAnalyzer.FCS.Leave;
+      end;
     end;
+
+    modul.Updating := true;
 
     parser := TTopazParser.Create;
     try
-      modul.Updating := true;
+      itp := TTopazInterpreter.Create;
+      try
+        itp.OnCustomStdErr := @InterpreterDummyError;
+        itp.OnCustomStdIn := @InterpreterDummyInput;
+        itp.OnCustomStdOut := @InterpreterDummyOutput;
+        itp.OnCustomHintReport := @InterpreterDummyHint;
+        itp.CorePath := FAnalyzer.CorePath;
 
-      parser.Interpreter := FInterpreter; // dummy
-      parser.Parse(FFileName, FSourceCode, stmts);
+        parser.Interpreter := itp; // dummy
+        parser.Parse(FFileName, FSourceCode, stmts);
+      finally
+        itp.Free;
+      end;
 
       for i := 0 to stmts.Count-1 do
-        AnalyzeStatement(stmts[i], modul, modul.Contexts[0]);
+        AnalyzeStatement(stmts[i], modul, modul.FirstMutableContext);
     finally
       stmts.Free;
       parser.Free;
@@ -637,7 +859,13 @@ begin
       modul.Updating := false;
     end;
   except
-    modul.Reset;
+    FAnalyzer.FCS.Enter;
+    try
+      modul.Reset;
+    finally
+      FAnalyzer.FCS.Leave;
+    end;
+
     modul.Updating := false;
 
     Suspended := true;
@@ -651,6 +879,8 @@ constructor TTopazDocCodeAnalyzer.Create;
 begin
   inherited Create;
 
+  FCS := TCriticalSection.Create;
+
   FMap := TTopazDocModulesMap.Create;
   FThreads := TTopazDocThreads.Create;
 
@@ -661,18 +891,28 @@ end;
 
 destructor TTopazDocCodeAnalyzer.Destroy;
 var
-  it: TTopazDocThreads.TTopazHashMapIterator;
+  i: SizeInt;
+  lst: TList;
 begin
-  FMap.Free;
+  FCS.Enter;
+  try
+    lst := FThreads.LockList;
 
-  it := FThreads.First;
-  while it.IsPresent do begin
-    it.Node^.Value.FDelete := false;
-    it.Node^.Value.Free;
-    it.Next;
+    for i := 0 to lst.Count-1 do begin
+      TTopazDocThread(lst[i]).FDelete := false;
+      TTopazDocThread(lst[i]).Suspended := true;
+      TTopazDocThread(lst[i]).Free;
+    end;
+
+    FThreads.UnlockList;
+  finally
+    FCS.Leave;
   end;
 
   FThreads.Free;
+
+  FCS.Free;
+  FMap.Free;
 
   inherited Destroy;
 end;
@@ -691,6 +931,7 @@ var
   modul: TTopazDocModuleNode;
   ctx: TTopazDocContextNode;
   bityp: TTopazDocInbuiltTypeNode;
+  vnode: TTopazDocVarConstNode;
 
   procedure AddInbuiltType(AName: TTopazSourceString; AComment: TTopazSourceString = ''); inline;
   begin
@@ -701,16 +942,54 @@ var
   end;
 
 begin
-  modul := FMap['SYSTEM'];
-  modul.Reset;
+  FCS.Enter;
+  try
+    modul := FMap['SYSTEM'];
+    modul.Reset;
 
-  ctx := modul.Contexts[0];
-  ctx.IgnorePosition := true;
+    ctx := modul.Contexts[0];
+    ctx.IgnorePosition := true;
 
-  AddInbuiltType('Pointer');
-  AddInbuiltType('TinyNatural', '0..255');
-  AddInbuiltType('TinyInteger', '-128..127');
-  //...
+    AddInbuiltType('Pointer');
+    AddInbuiltType('TinyNatural', '0 .. 255');
+    AddInbuiltType('TinyInteger', '-128 .. 127');
+    AddInbuiltType('SmallInteger', '-32768 .. 32767');
+    AddInbuiltType('SmallNatural', '0 .. 65535');
+    AddInbuiltType('Integer', '-2147483648 .. 2147483647');
+    AddInbuiltType('Natural', '0 .. 4294967295');
+    AddInbuiltType('LongInteger', '-2<sup>63</sup> .. 2<sup>63</sup>-1');
+    AddInbuiltType('LongNatural', '0 .. 2<sup>64</sup>-1');
+    AddInbuiltType('Single', '1.5E-45 .. 3.4E38');
+    AddInbuiltType('Double', '5.0E-324 .. 1.7E308');
+    AddInbuiltType('Currency', '-922337203685477.5808 .. 922337203685477.5807');
+    AddInbuiltType('Boolean', 'true, false');
+    AddInbuiltType('Char', '#0 .. #255');
+    AddInbuiltType('WideChar', '#0 .. #65535');
+    AddInbuiltType('AnsiString', '');
+    AddInbuiltType('WideString', '');
+    AddInbuiltType('RawByteString', '');
+    AddInbuiltType('UnicodeString', '');
+    AddInbuiltType('CString', '');
+    AddInbuiltType('CWideString', '');
+    AddInbuiltType('Auto', '');
+    AddInbuiltType('Delegate', '');
+    AddInbuiltType('Object', '');
+    AddInbuiltType('Exception', '');
+    AddInbuiltType('Attribute', '');
+    AddInbuiltType('TClass', '');
+    AddInbuiltType('System', '');
+    AddInbuiltType('TTypeInfo', '');
+
+    vnode := TTopazDocVarConstNode.Create('', 'System');
+    vnode.Name := 'Self';
+    vnode.IsConst := true;
+    vnode.StartPosition := TTopazDocNodePosition.Create(0, 0);
+    vnode.EndPosition := vnode.StartPosition;
+    vnode.Typ := ctx.FindNode('AUTO', vnode.StartPosition);
+    ctx.AddConst(vnode);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazDocCodeAnalyzer.AnalyzeFile(AFileName: TTopazSourceString);
@@ -752,6 +1031,11 @@ var
 begin
   Result := nil;
 
+  if FMap.FindOnly('SYSTEM', modul) then begin
+    Result := modul.FindNode(ASymbol, ASymbolPos);
+    if Assigned(Result) then exit;
+  end;
+
   if not FMap.FindOnly(TopazUpperCase(AFileName), modul) then exit;
 
   Result := modul.FindNode(ASymbol, ASymbolPos);
@@ -769,6 +1053,26 @@ begin
   if not Assigned(node) then exit;
 
   Result := node.AsHTMLHint;
+end;
+
+function TTopazDocCodeAnalyzer.GetUpdatingModulesCount: SizeInt;
+var
+  it: TTopazDocModulesMap.TTopazHashMapIterator;
+begin
+  Result := 0;
+
+  FCS.Enter;
+  try
+    it := FMap.First;
+    while it.IsPresent do begin
+      if it.Node^.Value.Updating then
+        Inc(Result);
+
+      it.Next;
+    end;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 end.

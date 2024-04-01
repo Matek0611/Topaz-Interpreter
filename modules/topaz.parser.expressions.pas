@@ -499,9 +499,11 @@ end;
 function TTopazLiteralExpression.AsString: TTopazSourceString;
 begin
   if Assigned(FObjectPtr) then
-    Result := TTopazObject(FObjectPtr).AsString
+    Result := TTopazObject(FObjectPtr).AsString()
   else
     Result := 'nil';
+
+  Result := '<' + Result + '>';
 end;
 
 function TTopazLiteralExpression.Clone: TTopazExpression;
@@ -533,7 +535,7 @@ end;
 
 function TTopazVarConstExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_' + IfThen(FIsConst, 'const', 'var') + ' ' + TTopazSourceString(FIdentifier) + '>';
+  Result := '<' + IfThen(FIsConst, 'const', 'var') + ' ' + FIdentifier.Term + '>';
 end;
 
 function TTopazVarConstExpression.Clone: TTopazExpression;
@@ -566,7 +568,7 @@ end;
 
 function TTopazAssignmentExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_assign "' + FIdentifier.Term + '" ' + FOperation.Term + ' "' + FValue.AsString + '">';
+  Result := FIdentifier.Term + ' ' + FOperation.Term + ' ' + FValue.AsString;
 end;
 
 function TTopazAssignmentExpression.Clone: TTopazExpression;
@@ -629,7 +631,7 @@ end;
 
 function TTopazRetrieveExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_retrieve "' + FElement.AsString + '" ' + IfThen(FRKind = rkDot, '.*', '[*]') + '>';
+  Result := '<retrieve expression>';
 end;
 
 function TTopazRetrieveExpression.Clone: TTopazExpression;
@@ -666,7 +668,7 @@ end;
 
 function TTopazComplexAssignmentExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_cassign>';
+  Result := '<complex assignment>';
 end;
 
 function TTopazComplexAssignmentExpression.Clone: TTopazExpression;
@@ -710,7 +712,7 @@ end;
 
 function TTopazCallExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_call>';
+  Result := '<call>';
 end;
 
 function TTopazCallExpression.Clone: TTopazExpression;
@@ -870,7 +872,7 @@ end;
 
 function TTopazListExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_list>';
+  Result := '<list>';
 end;
 
 function TTopazListExpression.Clone: TTopazExpression;
@@ -899,7 +901,7 @@ end;
 
 function TTopazPackExpression.AsString: TTopazSourceString;
 begin
-  Result := '<expr_pack>';
+  Result := '<packed>';
 end;
 
 function TTopazPackExpression.Clone: TTopazExpression;

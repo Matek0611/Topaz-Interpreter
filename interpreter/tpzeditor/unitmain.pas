@@ -117,7 +117,7 @@ end;
 
 procedure TMainForm.FormDestroy(Sender: TObject);
 begin
-  FreeThenNil(FCodeAnalyzer);
+  FCodeAnalyzer.Free;
 end;
 
 procedure TMainForm.MainEditorChange(Sender: TObject);

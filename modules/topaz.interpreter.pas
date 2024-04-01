@@ -10143,6 +10143,7 @@ var
   tok: TTopazSourceToken;
   expr, exitexpr: TTopazExpression;
   bet: TTopazBreakExitType;
+  i: SizeInt;
 begin
   Result := nil;
 
@@ -10316,6 +10317,11 @@ begin
 
   if (Length(FLastDoc) > 0) and Assigned(Result) then begin
     Result.Doc := FLastDoc;
+
+    if Result.Kind = skPack then
+      for i := 0 to TTopazPackStatement(Result).Statements.Count-1 do
+        TTopazPackStatement(Result).Statements[i].Doc := FLastDoc;
+
     FLastDoc := '';
   end;
 end;
@@ -10328,9 +10334,12 @@ var
   typed: boolean = false;
   i: SizeInt;
   v, pv: TTopazExpression;
+  pos: TTopazSourcePosition;
 begin
   SetLength(s, 0);
   SetLength(n, 0);
+
+  pos := FPrevious.StartPos;
 
   repeat
     Expect(stkIdentifier);
@@ -10363,6 +10372,7 @@ begin
       else pt := t.Clone;
       if not Assigned(v) then pv := nil
       else pv := v.Clone;
+
       s[High(s)] := TTopazVarConstDeclStatement.Create(n[i], pt, pv, AIsConst);
     end;
   finally
@@ -10377,6 +10387,9 @@ begin
 
   if not Check(stkSemicolon) then Result.Free;
   Expect(stkSemicolon);
+
+  Result.StartPos := pos;
+  Result.EndPos := FPrevious.EndPos;
 
   CheckElementDirectives(Result);
 end;
