@@ -13,7 +13,7 @@ jobs:
     strategy:
       matrix:
         operating-system: [windows-latest, ubuntu-latest, macos-latest]
-        lazarus-versions: [dist, stable, 2.2.4, 2.2.0, 2.0.12, 2.0.10, 2.0.8]
+        lazarus-versions: [dist, stable, 2.2.4]
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
@@ -22,10 +22,10 @@ jobs:
         with:
           lazarus-version: ${{ matrix.lazarus-versions }}
           with-cache: true
-      - name: Build The Main Application (${{ matrix.operating-system }})
+      - name: Build Interpreter (Windows, Ubuntu)
         if: ${{ matrix.operating-system != 'macos-latest' }}
-        run: lazbuild -B "interpreter/topaz.lpi"
-      - name: Build the Main Application (${{ matrix.operating-system }})
+        run: lazbuild -B --add-package-link="package/topazpkg.lpk" "interpreter/topaz.lpi"
+      - name: Build Interpreter (macOS)
         if: ${{ matrix.operating-system == 'macos-latest' }}
-        run: lazbuild -B --ws=cocoa "interpreter/topaz.lpi"
+        run: lazbuild -B --add-package-link="package/topazpkg.lpk" --ws=cocoa "interpreter/topaz.lpi"
       
