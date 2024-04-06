@@ -10999,10 +10999,19 @@ begin
     exit(TTopazArraySpreadExpression.Create(FPrevious));
   end;
 
-  if ATypeDeclAsgn then
-    Result := ElmtNilCoalescing
-  else
-    Result := ElmtRelational;
+  try
+    if ATypeDeclAsgn then
+      Result := ElmtNilCoalescing
+    else
+      Result := ElmtRelational;
+  except
+    if Assigned(Result) then
+      Result.Free;
+
+    Result := nil;
+
+    raise;
+  end;
 
   if AWithAsgn and Match([stkAssign, stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual]) then begin
     t := FPrevious;
@@ -11109,14 +11118,27 @@ function TTopazParser.ElmtBinary(const AFirst,
 var
   op: TTopazSourceToken;
   bin: TTopazBinaryExpression absolute Result;
-  expr: TTopazExpression;
+  expr: TTopazExpression = nil;
   objl, objr, objw: TTopazObject;
 begin
   Result := AFirst();
 
   while Match(AKinds) do begin
     op := FPrevious;
-    Result := TTopazBinaryExpression.Create(Result, ASecond(), op);
+
+    try
+      expr := ASecond();
+    except
+      if Assigned(expr) then
+        expr.Free;
+      if Assigned(Result) then
+        Result.Free;
+
+      Result := nil;
+      raise;
+    end;
+
+    Result := TTopazBinaryExpression.Create(Result, expr, op);
 
     // constant evaluation while parsing (optimization)
     if (bin.Left.Kind = ekLiteral) and (bin.Right.Kind = ekLiteral) then begin
@@ -11159,6 +11181,7 @@ begin
         expr := Result;
         Result := TTopazLiteralExpression.Create(TTopazSourceToken.Create(op.Kind, objw.AsString, bin.Left.StartPos, bin.Right.EndPos), objw);
         expr.Free;
+        expr := nil;
       end;
     end;
   end;
@@ -14181,9 +14204,15 @@ begin
       on es: ETopazSourceError do begin
         if not Assigned(es.Interpreter) then
           ReportError(es.ToString);
+
+        ExitCode := es.Code;
+        IsProgramExitCalled := true;
       end;
       on e: Exception do begin
         ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
+
+        ExitCode := -1;
+        IsProgramExitCalled := true;
       end;
     end;
 

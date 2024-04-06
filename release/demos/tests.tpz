@@ -1,0 +1,69 @@
+use Topaz.Core.Diagnostics(*);
+
+{**
+* Topaz Language Features Test Function
+*}
+procedure Test(const AName: UnicodeString; const AFunc: Delegate);
+begin
+  System.WriteLine(AName + "\n${'-' * AName.Length()}\n");
+  AFunc();
+  System.WriteLine();
+end;
+
+
+Test('Variables & Constants',
+  procedure();
+  begin
+    var a: TinyNatural := -1;
+    const b: Integer := a ** 2;
+
+    System.WriteLine("a = ${a}\nb = ${b}");
+
+    AssertFalse(a = -1, '"a" must be positive!');
+    AssertTrue((b > 0) and (b mod a = 0), '"b" is invalid.');
+  end
+);
+
+Test('String Interpolation',
+  procedure();
+  begin
+    const x := 5.25;
+    System.WriteLine("If x = ${x + 4}, then x^2 + 2x - 5 <> ${x**2 + 2*x - 5}.");
+
+    AssertTrue(x = 5.25, '"x" should be equal to 5.25!');
+  end
+);
+
+Test('Single Recursion - Factorial',
+  procedure();
+  begin
+    const fact := function (n: Double): Double =>
+      inline if n then Result := n * fact(n-1) else Result := 1;
+
+    const v := fact(100);
+    System.WriteLine("100! = ${v}");
+
+    AssertTrue(v > 10.0**157, 'Invalid factorial value.');
+  end
+);
+
+Test('Double Recursion - Fibonacci',
+  procedure();
+  begin
+    function fib(n: Natural): Natural;
+    begin
+      if n < 1 then
+        Result := 0
+      else if n <= 2 then
+        Result := 1
+      else
+        Result := fib(n - 2) + fib(n - 1);
+    end;
+
+    const v := fib(20);
+    System.WriteLine("F_20 = ${v}");
+
+    AssertTrue(v = 6765, 'Invalid Fibonacci function result.');
+  end
+);
+
