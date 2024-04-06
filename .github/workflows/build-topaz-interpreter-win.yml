@@ -24,12 +24,20 @@ jobs:
           with-cache: true
   build-package:
     runs-on: ${{ matrix.operating-system }}
+    strategy:
+      matrix:
+        operating-system: [windows-latest]
+        lazarus-versions: [dist, stable, 2.2.4]
     needs: build-lazarus
     steps:
       - name: Build Package
         run: lazbuild -B "package/topazpkg.lpk"
   build-interpreter:
     runs-on: ${{ matrix.operating-system }}
+    strategy:
+      matrix:
+        operating-system: [windows-latest]
+        lazarus-versions: [dist, stable, 2.2.4]
     needs: build-package
     steps:
       - name: Build Interpreter
