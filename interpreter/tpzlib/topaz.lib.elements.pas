@@ -14,45 +14,82 @@ interface
 uses
   Classes, SysUtils, Topaz.Interpreter;
 
-function TopazLibVersion: QWord; tpzcall;
-function CreateTopazInterpreter(out AEngine: ITopazEngine): Boolean; tpzcall;
-function FreeTopazInterpreter(var AEngine: ITopazEngine): Boolean; tpzcall;
-function IsCtrlSignalActivated: Boolean; tpzcall;
+type
+
+  TTopazInterpreterHandle = type Pointer;
+  TTopazInterpreterEventKind = (iekInput := 0, iekOutput, iekError, iekHint);
+
+function TopazFullVersion: QWord; tpzcall;
+function TopazIsKeyboardInterrupted: Boolean; tpzcall;
+
+function TopazIsValidInterpreterHandle(const AHandle: TTopazInterpreterHandle): Boolean; tpzcall;
+function TopazCreateInterpreter(out AHandle: TTopazInterpreterHandle): Boolean; tpzcall;
+function TopazFreeInterpreter(var AHandle: TTopazInterpreterHandle): Boolean; tpzcall;
+
+procedure TopazSetInterpreterEvent(const AHandle: TTopazInterpreterHandle;
+  const AKind: TTopazInterpreterEventKind; const AEvent: Pointer); tpzcall;
 
 implementation
 
-function TopazLibVersion: QWord; tpzcall;
+function TopazFullVersion: QWord; tpzcall;
 begin
   Result := TTopazInterpreter.TOPAZ_FULL_VERSION;
 end;
 
-function CreateTopazInterpreter(out AEngine: ITopazEngine): Boolean; tpzcall;
+function TopazIsKeyboardInterrupted: Boolean; tpzcall;
+begin
+  Result := {%H-}IsCtrlCPressed;
+end;
+
+function TopazIsValidInterpreterHandle(const AHandle: TTopazInterpreterHandle
+  ): Boolean; tpzcall;
+begin
+  Result := Assigned(AHandle) and (TTopazInterpreter(AHandle).FValidMark = TOPAZ_VALID_MARK);
+end;
+
+function TopazCreateInterpreter(out AHandle: TTopazInterpreterHandle): Boolean; tpzcall;
 begin
   Result := false;
 
   try
-    AEngine := TTopazInterpreter.Create;
+    AHandle := TTopazInterpreter.Create;
     Result := true;
   except
-    on Exception do AEngine := nil;
+    AHandle := nil;
   end;
 end;
 
-function FreeTopazInterpreter(var AEngine: ITopazEngine): Boolean; tpzcall;
+function TopazFreeInterpreter(var AHandle: TTopazInterpreterHandle): Boolean; tpzcall;
 begin
-  if not Assigned(AEngine) then exit(false);
-  Result := true;
+  Result := false;
+
+  if not TopazIsValidInterpreterHandle(AHandle) then
+    exit;
 
   try
-    AEngine._Release;
+    TTopazInterpreter(AHandle).Free;
+    Result := true;
   except
-    on Exception do Result := false;
+    AHandle := nil;
   end;
 end;
 
-function IsCtrlSignalActivated: Boolean; tpzcall;
+procedure TopazSetInterpreterEvent(const AHandle: TTopazInterpreterHandle;
+  const AKind: TTopazInterpreterEventKind; const AEvent: Pointer); tpzcall;
 begin
-  Result := IsCtrlCPressed;
+  if not TopazIsValidInterpreterHandle(AHandle) then
+    exit;
+
+  case AKind of
+    iekInput:
+      TTopazInterpreter(AHandle).OnCustomStdIn := TTopazStdInProc(AEvent);
+    iekOutput:
+      TTopazInterpreter(AHandle).OnCustomStdOut := TTopazStdOutProc(AEvent);
+    iekError:
+      TTopazInterpreter(AHandle).OnCustomStdErr := TTopazStdErrProc(AEvent);
+    iekHint:
+      TTopazInterpreter(AHandle).OnCustomHintReport := TTopazHintReportProc(AEvent);
+  end;
 end;
 
 end.

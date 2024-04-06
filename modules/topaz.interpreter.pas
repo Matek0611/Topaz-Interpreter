@@ -359,7 +359,7 @@ type
   end;
 
 const
-  TOPAZOBJECT_VALID_MARK: LongWord = $ABCDEF; // for GC safety
+  TOPAZ_VALID_MARK: LongWord = $ABCDEFDC; // for GC and memory safety
 
 type
 
@@ -640,6 +640,7 @@ type
     procedure Add(const AElement: TTopazNativeEnumElement);
     function Get(const AValue: Int64): TTopazNativeEnumElement;
     function LastIndex: SizeInt; inline;
+    function Ensure(const AValue: Int64): Int64; inline;
   end;
 
   TTopazVisibilityLevel = (vlPrivate, vlProtected, vlPublic);
@@ -1443,9 +1444,9 @@ type
   TTopazHintReportProc = procedure(const AKind: TTopazHintDirectiveKind;
     const AName, AMsg: UnicodeString);
 
-  { ITopazEngine }
+  { ITopazInterpreter }
 
-  ITopazEngine = interface
+  ITopazInterpreter = interface
     function GetCorePath: TTopazSourceString;
     function GetOnCustomHintReport: TTopazHintReportProc;
     function GetOnCustomStdErr: TTopazStdErrProc;
@@ -1472,7 +1473,7 @@ type
 
   { TTopazInterpreter }
 
-  TTopazInterpreter = class(TTopazVisitor, ITopazEngine)
+  TTopazInterpreter = class(TTopazVisitor, ITopazInterpreter)
   private
     FLexerData: TTopazSourceLexerData;
     FLocalFormatSettings: TFormatSettings;
@@ -1580,6 +1581,8 @@ type
     TOPAZ_BUILD_TIME = {$I %TIME%};
     TOPAZ_TARGET_OS = {$I %FPCTargetOS%};
     TOPAZ_TARGET_CPU = {$I %FPCTargetCPU%};
+  public
+    FValidMark: LongWord;
   public
     constructor Create;
     destructor Destroy; override;
@@ -1947,7 +1950,7 @@ var
 begin
   if (AID < 0) or (AID >= Size) then exit;
 
-  if Assigned(Data[AID]) and (Data[AID].FValidMark = TOPAZOBJECT_VALID_MARK) then begin
+  if Assigned(Data[AID]) and (Data[AID].FValidMark = TOPAZ_VALID_MARK) then begin
     Data[AID].DecSetRef;
     Data[AID].DecRef;
   end;
@@ -1978,7 +1981,7 @@ begin
   end;
 
   for i := AFrom to ATo do begin
-    if not Assigned(Data[i]) or (Data[i].FValidMark <> TOPAZOBJECT_VALID_MARK) or (Data[i].RefCount < 1) then continue;
+    if not Assigned(Data[i]) or (Data[i].FValidMark <> TOPAZ_VALID_MARK) or (Data[i].RefCount < 1) then continue;
 
     Data[i].DecSetRef;
     Data[i].DecRef;
@@ -2006,7 +2009,7 @@ begin
 
   if ASize <= Size then begin
     for i := ASize to Size-1 do begin
-      if not Assigned(Data[i]) or (Data[i].FValidMark <> TOPAZOBJECT_VALID_MARK) or (Data[i].RefCount < 1) then continue;
+      if not Assigned(Data[i]) or (Data[i].FValidMark <> TOPAZ_VALID_MARK) or (Data[i].RefCount < 1) then continue;
 
       Data[i].DecSetRef;
       Data[i].DecRef;
@@ -2048,7 +2051,7 @@ var
 begin
   for i := 0 to Size-1 do begin
     try
-      if not Assigned(Data[i]) or (Data[i].FValidMark <> TOPAZOBJECT_VALID_MARK) or (Data[i].RefCount < 1) then continue;
+      if not Assigned(Data[i]) or (Data[i].FValidMark <> TOPAZ_VALID_MARK) or (Data[i].RefCount < 1) then continue;
 
       Data[i].DecSetRef;
       Data[i].DecRef;
@@ -3771,7 +3774,7 @@ end;
 constructor TTopazObject.Create;
 begin
   Create(NilPointer);
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FTypeDef := TTopazTypeDefinitions.Defaults['POINTER'];
   FIsVar := false;
@@ -3783,7 +3786,7 @@ constructor TTopazObject.Create(const AInstance: TTopazClassInstance;
   const AFreeInstance: Boolean; const ATypeDef: TTopazTypeDefinition);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3803,7 +3806,7 @@ constructor TTopazObject.Create(const ACallable: TTopazCallable;
   const AStandalone: Boolean);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3822,7 +3825,7 @@ end;
 constructor TTopazObject.Create(const APointer: TTopazNativePointer);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3840,7 +3843,7 @@ end;
 constructor TTopazObject.Create(const AByte: Byte);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3858,7 +3861,7 @@ end;
 constructor TTopazObject.Create(const AShortInt: ShortInt);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3876,7 +3879,7 @@ end;
 constructor TTopazObject.Create(const ASmallInt: SmallInt);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3894,7 +3897,7 @@ end;
 constructor TTopazObject.Create(const AWord: Word);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3912,7 +3915,7 @@ end;
 constructor TTopazObject.Create(const ALongInt: LongInt);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3930,7 +3933,7 @@ end;
 constructor TTopazObject.Create(const ALongWord: LongWord);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3949,7 +3952,7 @@ constructor TTopazObject.Create(const AInt64: Int64; const AIsEnum: Boolean;
   const ATypeDef: TTopazTypeDefinition);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3973,7 +3976,7 @@ end;
 constructor TTopazObject.Create(const AQWord: QWord);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -3991,7 +3994,7 @@ end;
 constructor TTopazObject.Create(const ASingle: Single);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4009,7 +4012,7 @@ end;
 constructor TTopazObject.Create(const ADouble: Double);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4027,7 +4030,7 @@ end;
 constructor TTopazObject.Create(const ACurrency: Currency);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4045,7 +4048,7 @@ end;
 constructor TTopazObject.Create(const ABoolean: Boolean);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4063,7 +4066,7 @@ end;
 constructor TTopazObject.Create(const AChar: Char);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4081,7 +4084,7 @@ end;
 constructor TTopazObject.Create(const AWideChar: WideChar);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4099,7 +4102,7 @@ end;
 constructor TTopazObject.Create(const AAnsiString: AnsiString);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4117,7 +4120,7 @@ end;
 constructor TTopazObject.Create(const AWideString: WideString);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4135,7 +4138,7 @@ end;
 constructor TTopazObject.Create(const ARawByteString: RawByteString);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4153,7 +4156,7 @@ end;
 constructor TTopazObject.Create(const AUnicodeString: UnicodeString);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4171,7 +4174,7 @@ end;
 constructor TTopazObject.Create(const APChar: PChar);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4189,7 +4192,7 @@ end;
 constructor TTopazObject.Create(const APWideChar: PWideChar);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4207,7 +4210,7 @@ end;
 constructor TTopazObject.Create(const AMetaClass: TTopazClass);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4225,7 +4228,7 @@ end;
 constructor TTopazObject.Create(const AArray: TTopazNativeArray);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4243,7 +4246,7 @@ end;
 constructor TTopazObject.Create(const ARange: TTopazNativeRangeValue);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4261,7 +4264,7 @@ end;
 constructor TTopazObject.Create(const ARecord: TTopazNativeRecord);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4286,7 +4289,7 @@ constructor TTopazObject.Create(const AType: TTopazTypeDefinition;
   const AIsCustom: Boolean);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4305,7 +4308,7 @@ constructor TTopazObject.CreateHolder(const AHolder: TObject;
   const AFree: Boolean);
 begin
   inherited Create;
-  FValidMark := TOPAZOBJECT_VALID_MARK;
+  FValidMark := TOPAZ_VALID_MARK;
 
   FRefCount := 1;
   FSetCount := 0;
@@ -4323,7 +4326,7 @@ end;
 
 destructor TTopazObject.Destroy;
 begin
-  if FValidMark = TOPAZOBJECT_VALID_MARK then begin
+  if FValidMark = TOPAZ_VALID_MARK then begin
     if Assigned(FData.FInstance) and (FData.Kind = okInstance) and FData.FFreeInstance then FData.FInstance.Free;
     if Assigned(FData.FCallable) and (FData.Kind = okCallable) and FData.FStandalone then FData.FCallable.Free;
     if Assigned(FTypeDef) and FCustomDef then FTypeDef.Free;
@@ -7455,6 +7458,16 @@ begin
   Result := High(Items);
 end;
 
+function TTopazNativeEnum.Ensure(const AValue: Int64): Int64;
+begin
+  if AValue < 0 then
+    Result := 0
+  else if AValue > High(Items) then
+    Result := High(Items)
+  else
+    Result := AValue;
+end;
+
 { TTopazTypeDefinition }
 
 constructor TTopazTypeDefinition.CreateAlias(const AName: TTopazSourceString;
@@ -8261,7 +8274,7 @@ end;
 
 destructor TTopazVariable.Destroy;
 begin
-  if Assigned(FValue) and (FValue.FValidMark = TOPAZOBJECT_VALID_MARK) and (FValue.RefCount > 0) and (FValue.SetCount > 0) then begin
+  if Assigned(FValue) and (FValue.FValidMark = TOPAZ_VALID_MARK) and (FValue.RefCount > 0) and (FValue.SetCount > 0) then begin
     try
       FValue.DecSetRef;
       FValue.DecRef;
@@ -9542,7 +9555,7 @@ end;
 procedure TTopazContextGarbageCollector.FreeObject(var AValue: TTopazObject);
 begin
   try
-    if not Assigned(AValue) or (AValue.FValidMark <> TOPAZOBJECT_VALID_MARK) or AValue.IsLiteral or (AValue.RefCount < 1) or (AValue.SetCount < 0) then exit;
+    if not Assigned(AValue) or (AValue.FValidMark <> TOPAZ_VALID_MARK) or AValue.IsLiteral or (AValue.RefCount < 1) or (AValue.SetCount < 0) then exit;
 
     if AValue.IsConnected then begin
       InterLockedExchange64(AValue.FRefCount, AValue.FSetCount);
@@ -9657,8 +9670,8 @@ begin
     pcount := Count;
 
     while it.IsPresent do begin
-      if (it.Node^.Value.FValidMark <> TOPAZOBJECT_VALID_MARK) or it.Node^.Value.IsConnected or (it.Node^.Value.RefCount = 1) then begin
-        if (it.Node^.Value.FValidMark = TOPAZOBJECT_VALID_MARK) and it.Node^.Value.IsConnected then
+      if (it.Node^.Value.FValidMark <> TOPAZ_VALID_MARK) or it.Node^.Value.IsConnected or (it.Node^.Value.RefCount = 1) then begin
+        if (it.Node^.Value.FValidMark = TOPAZ_VALID_MARK) and it.Node^.Value.IsConnected then
           EjectObject(it.Node^.Value)
         else
           Remove(it.Node^.Value);
@@ -14041,6 +14054,8 @@ constructor TTopazInterpreter.Create;
 begin
   inherited Create;
 
+  FValidMark := TOPAZ_VALID_MARK;
+
   FCS := TCriticalSection.Create;
   FLocalFormatSettings := DefaultFormatSettings;
   FOutputExprStmt := false;
@@ -14378,7 +14393,10 @@ begin
       okWideString: if ALn then System.ReadLn(AObject.FData.FWideString) else System.Read(AObject.FData.FWideString);
       okRawByteString: if ALn then System.ReadLn(AObject.FData.FRawByteString) else System.Read(AObject.FData.FRawByteString);
       okUnicodeString: if ALn then System.ReadLn(AObject.FData.FUnicodeString) else System.Read(AObject.FData.FUnicodeString);
-      okEnum: if ALn then System.ReadLn(AObject.FData.FEnumValue) else System.Read(AObject.FData.FEnumValue);
+      okEnum: begin
+        if ALn then System.ReadLn(AObject.FData.FEnumValue) else System.Read(AObject.FData.FEnumValue);
+        AObject.FData.FEnumValue := AObject.TypeDefinition.PartEnum.Ensure(AObject.FData.FEnumValue);
+      end;
       okRange: begin
         case AObject.FData.FRange.Kind of
           rvtInteger: begin

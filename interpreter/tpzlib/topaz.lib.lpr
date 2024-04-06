@@ -8,9 +8,11 @@ uses
 {$R *.res}
 
 exports
-  TopazLibVersion,
-  CreateTopazInterpreter, FreeTopazInterpreter,
-  IsCtrlSignalActivated;
+  TopazFullVersion,
+  TopazIsKeyboardInterrupted,
+  TopazIsValidInterpreterHandle,
+  TopazCreateInterpreter, TopazFreeInterpreter,
+  TopazSetInterpreterEvent;
 
 begin
 end.
