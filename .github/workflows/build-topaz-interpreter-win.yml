@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-lazarus:
+  build:
     runs-on: ${{ matrix.operating-system }}
     strategy:
       matrix:
@@ -17,29 +17,16 @@ jobs:
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
+        
       - name: Install Lazarus
         uses: gcarreno/setup-lazarus@v3
         with:
           lazarus-version: ${{ matrix.lazarus-versions }}
           with-cache: true
-  build-package:
-    runs-on: ${{ matrix.operating-system }}
-    strategy:
-      matrix:
-        operating-system: [windows-latest]
-        lazarus-versions: [dist, stable, 2.2.4]
-    needs: build-lazarus
-    steps:
+          
       - name: Build Package
         run: lazbuild -B "package/topazpkg.lpk"
-  build-interpreter:
-    runs-on: ${{ matrix.operating-system }}
-    strategy:
-      matrix:
-        operating-system: [windows-latest]
-        lazarus-versions: [dist, stable, 2.2.4]
-    needs: build-package
-    steps:
+
       - name: Build Interpreter
         run: lazbuild -B "interpreter/topaz.lpi"
       
