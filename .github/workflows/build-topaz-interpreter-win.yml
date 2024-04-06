@@ -31,5 +31,5 @@ jobs:
         run: lazbuild -B "interpreter/topaz.lpi"
 
       - name: Test Interpreter
-        run: release/topaz.exe release/demos/test.tpz
+        run: release/topaz.exe release/demos/tests.tpz
       
