@@ -53,7 +53,7 @@ type
 
     class procedure UpdateAttributes(const AStream: TTopazConsoleStream);
   public
-    class function GetStreamHandle(const AStream: TTopazConsoleStream): {$IFDEF WINDOWS}HANDLE{$ELSE}Text{$ENDIF};
+    class function GetStreamHandle(const AStream: TTopazConsoleStream): {$IFDEF WINDOWS}HANDLE{$ELSE}PText{$ENDIF};
     class procedure ResetColors(const AStream: TTopazConsoleStream = tcsOutput); static;
 
     class property OutputTextColor: TTopazConsoleColor read FOutputTextColor write SetOutputTextColor;
@@ -152,12 +152,12 @@ begin
 
   SetConsoleTextAttribute(GetStreamHandle(AStream), IfThen(AStream = tcsOutput, CurrentOutConsoleAttr, CurrentErrConsoleAttr));
   {$ELSE}
-  Write(GetStreamHandle(AStream), AEC_START, 0, ';', TextColor, ';', BgColor, 'm');
+  Write(GetStreamHandle(AStream)^, AEC_START, 0, ';', TextColor, ';', BgColor, 'm');
   {$ENDIF}
 end;
 
 class function TTopazConsole.GetStreamHandle(const AStream: TTopazConsoleStream
-  ): {$IFDEF WINDOWS}HANDLE{$ELSE}Text{$ENDIF};
+  ): {$IFDEF WINDOWS}HANDLE{$ELSE}PText{$ENDIF};
 begin
   {$IFDEF WINDOWS}
   case AStream of
@@ -167,9 +167,9 @@ begin
   end;
   {$ELSE}
   case AStream of
-    tcsInput: Result := Input;
-    tcsOutput: Result := Output;
-    tcsError: Result := ErrOutput;
+    tcsInput: Result := @Input;
+    tcsOutput: Result := @Output;
+    tcsError: Result := @ErrOutput;
   end;
   {$ENDIF}
 end;
@@ -190,7 +190,7 @@ begin
     FErrorBackgroundColor := TTopazConsoleColor((StdConsoleAttr shr 4) and $0F);
   end;
   {$ELSE}
-  Write(GetStreamHandle(AStream), AEC_RESET);
+  Write(GetStreamHandle(AStream)^, AEC_RESET);
 
   if AStream = tcsOutput then begin
     FOutputTextColor := ccWhite;

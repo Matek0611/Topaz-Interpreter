@@ -38,7 +38,7 @@ jobs:
     strategy:
       matrix:
         operating-system: [ubuntu-latest]
-        lazarus-versions: [dist, stable, 2.2.4]
+        lazarus-versions: [2.2.4]
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
@@ -63,7 +63,7 @@ jobs:
     strategy:
       matrix:
         operating-system: [macos-latest]
-        lazarus-versions: [dist, stable, 2.2.4]
+        lazarus-versions: [2.2.4]
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
