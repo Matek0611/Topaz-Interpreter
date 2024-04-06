@@ -1,0 +1,31 @@
+name: build-topaz-interpreter
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ${{ matrix.operating-system }}
+    strategy:
+      matrix:
+        operating-system: [windows-latest, ubuntu-latest, macos-latest]
+        lazarus-versions: [dist, stable, 2.2.4, 2.2.0, 2.0.12, 2.0.10, 2.0.8]
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+      - name: Install Lazarus
+        uses: gcarreno/setup-lazarus@v3
+        with:
+          lazarus-version: ${{ matrix.lazarus-versions }}
+          with-cache: true
+      - name: Build The Main Application (${{ matrix.operating-system }})
+        if: ${{ matrix.operating-system != 'macos-latest' }}
+        run: lazbuild -B "interpreter/topaz.lpi"
+      - name: Build the Main Application (${{ matrix.operating-system }})
+        if: ${{ matrix.operating-system == 'macos-latest' }}
+        run: lazbuild -B --ws=cocoa "interpreter/topaz.lpi"
+      
