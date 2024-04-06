@@ -31,9 +31,11 @@ jobs:
         run: lazbuild -B --bm=Debug "interpreter/topaz.lpi"
 
       - name: Test Interpreter
+        if: success() || failure()
         run: release/topaz.exe release/demos/tests.tpz
 
       - name: Heap Info
+        if: success() || failure()
         run: type release/heapinfo.txt
       
   build-linux:
@@ -59,9 +61,11 @@ jobs:
         run: lazbuild -B --bm=Debug "interpreter/topaz.lpi"
 
       - name: Test Interpreter
+        if: success() || failure()
         run: ./release/topaz release/demos/tests.tpz
 
       - name: Heap Info
+        if: success() || failure()
         run: cat release/heapinfo.txt
 
 #  build-macos:
@@ -87,7 +91,9 @@ jobs:
 #        run: lazbuild -B --ws=cocoa --bm=Debug "interpreter/topaz.lpi"
 #
 #      - name: Test Interpreter
+#        if: success() || failure()
 #        run: ./release/topaz release/demos/tests.tpz
 #
 #      - name: Heap Info
+#        if: success() || failure()
 #        run: cat release/heapinfo.txt
