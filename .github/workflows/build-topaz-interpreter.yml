@@ -62,7 +62,7 @@ jobs:
 
       - name: Test Interpreter
         if: success() || failure()
-        run: ./release/topaz release/demos/tests.tpz
+        run: sudo ./release/topaz release/demos/tests.tpz
 
       - name: Heap Info
         if: success() || failure()
