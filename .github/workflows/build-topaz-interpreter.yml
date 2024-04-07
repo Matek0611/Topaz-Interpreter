@@ -61,7 +61,7 @@ jobs:
         run: lazbuild -B --bm=Debug "interpreter/topaz.lpi"
 
       - name: Set Memory
-        run: sudo ulimit -s unlimited
+        run: ulimit -s unlimited
 
       - name: Test Interpreter
         if: success() || failure()
