@@ -60,8 +60,8 @@ jobs:
       - name: Build Interpreter
         run: lazbuild -B --bm=Debug "interpreter/topaz.lpi"
 
-      - name: Check Memory
-        run: ulimit -s
+      - name: Set Memory
+        run: sudo ulimit -s unlimited
 
       - name: Test Interpreter
         if: success() || failure()
