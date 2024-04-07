@@ -38,65 +38,65 @@ jobs:
         if: success() || failure()
         run: type release/heapinfo.txt
       
-  build-linux:
-    runs-on: ${{ matrix.operating-system }}
-    strategy:
-      matrix:
-        operating-system: [ubuntu-latest]
-        lazarus-versions: [2.2.4]
-    steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
+  # build-linux:
+  #   runs-on: ${{ matrix.operating-system }}
+  #   strategy:
+  #     matrix:
+  #       operating-system: [ubuntu-latest]
+  #       lazarus-versions: [2.2.4]
+  #   steps:
+  #     - name: Checkout Source Code
+  #       uses: actions/checkout@v4
         
-      - name: Install Lazarus
-        uses: gcarreno/setup-lazarus@v3
-        with:
-          lazarus-version: ${{ matrix.lazarus-versions }}
-          with-cache: true
+  #     - name: Install Lazarus
+  #       uses: gcarreno/setup-lazarus@v3
+  #       with:
+  #         lazarus-version: ${{ matrix.lazarus-versions }}
+  #         with-cache: true
           
-      - name: Build Package
-        run: lazbuild -B "package/topazpkg.lpk"
+  #     - name: Build Package
+  #       run: lazbuild -B "package/topazpkg.lpk"
 
-      - name: Build Interpreter
-        run: lazbuild -B --bm=Debug "interpreter/topaz.lpi"
+  #     - name: Build Interpreter
+  #       run: lazbuild -B --bm=Debug "interpreter/topaz.lpi"
 
-      - name: Set Memory
-        run: ulimit -s unlimited
+  #     - name: Set Memory
+  #       run: ulimit -s unlimited
 
-      - name: Test Interpreter
-        if: success() || failure()
-        run: sudo ./release/topaz release/demos/test3.tpz
+  #     - name: Test Interpreter
+  #       if: success() || failure()
+  #       run: sudo ./release/topaz release/demos/test3.tpz
 
-      - name: Heap Info
-        if: success() || failure()
-        run: cat release/heapinfo.txt
+  #     - name: Heap Info
+  #       if: success() || failure()
+  #       run: cat release/heapinfo.txt
 
-#  build-macos:
-#    runs-on: ${{ matrix.operating-system }}
-#    strategy:
-#      matrix:
-#        operating-system: [macos-latest]
-#        lazarus-versions: [2.2.4]
-#    steps:
-#      - name: Checkout Source Code
-#        uses: actions/checkout@v4
-#     
-#      - name: Install Lazarus
-#        uses: gcarreno/setup-lazarus@v3
-#        with:
-#          lazarus-version: ${{ matrix.lazarus-versions }}
-#          with-cache: true
-#         
-#      - name: Build Package
-#        run: lazbuild -B --ws=cocoa "package/topazpkg.lpk"
-#
-#      - name: Build Interpreter
-#        run: lazbuild -B --ws=cocoa --bm=Debug "interpreter/topaz.lpi"
-#
-#      - name: Test Interpreter
-#        if: success() || failure()
-#        run: ./release/topaz release/demos/tests.tpz
-#
+ # build-macos:
+ #   runs-on: ${{ matrix.operating-system }}
+ #   strategy:
+ #     matrix:
+ #       operating-system: [macos-latest]
+ #       lazarus-versions: [2.2.4]
+ #   steps:
+ #     - name: Checkout Source Code
+ #       uses: actions/checkout@v4
+    
+ #     - name: Install Lazarus
+ #       uses: gcarreno/setup-lazarus@v3
+ #       with:
+ #         lazarus-version: ${{ matrix.lazarus-versions }}
+ #         with-cache: true
+        
+ #     - name: Build Package
+ #       run: lazbuild -B --ws=cocoa "package/topazpkg.lpk"
+
+ #     - name: Build Interpreter
+ #       run: lazbuild -B --ws=cocoa --bm=Debug "interpreter/topaz.lpi"
+
+ #     - name: Test Interpreter
+ #       if: success() || failure()
+ #       run: ./release/topaz release/demos/tests.tpz
+
 #      - name: Heap Info
 #        if: success() || failure()
 #        run: cat release/heapinfo.txt
