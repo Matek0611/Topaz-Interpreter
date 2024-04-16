@@ -12,7 +12,8 @@ uses
   Topaz.Parser.Statements, Topaz.Parser.Common, Topaz.Parser.Expressions, 
   Topaz.Interpreter, Topaz.ErrorCodes, Topaz.ExternalCalls, 
   Topaz.NativeElements, Topaz.TopazAssembly, Topaz.Console, 
-  Topaz.CodeAnalyzer, Topaz.Regex, LazarusPackageIntf;
+  Topaz.CodeAnalyzer, Topaz.Regex, Topaz.ByteCode.Interpreter, 
+  LazarusPackageIntf;
 
 implementation
 

@@ -19,13 +19,13 @@
       </Linking>
       <Other>
         <CompilerMessages>
-          <IgnoredMessages idx6058="True"/>
+          <IgnoredMessages idx6058="True" idx5024="True"/>
         </CompilerMessages>
       </Other>
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="14">
+    <Files Count="15">
       <Item1>
         <Filename Value="..\Modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -82,6 +82,10 @@
         <Filename Value="..\modules\topaz.regex.pas"/>
         <UnitName Value="Topaz.Regex"/>
       </Item14>
+      <Item15>
+        <Filename Value="..\modules\topaz.bytecode.interpreter.pas"/>
+        <UnitName Value="Topaz.ByteCode.Interpreter"/>
+      </Item15>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">
