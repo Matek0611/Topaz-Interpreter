@@ -36,7 +36,7 @@ type
     okChar, okWideChar,
     okAnsiString, okWideString, okRawByteString,
     okUnicodeString, okPChar, okPWideChar,
-    okEnum, okRange, okRecord, okArray, okMetaClass, okType,
+    okEnum, okRange, okRecord, okUnion, okArray, okMetaClass, okType,
     okNone
   );
 
