@@ -13,6 +13,10 @@ uses
 
 type
 
+  generic TTopazXIdentifiersMap<T> = class(specialize TTopazHashMap<UInt32, T, TTopazHashMapUInt32Function>);
+  generic TTopazXClassIdentifiersMap<T: class> = class(specialize TTopazClassHashMap<UInt32, T, TTopazHashMapUInt32Function>);
+  TTopazXAddressMap = class(specialize TTopazXIdentifiersMap<UInt32>);
+
   TTopazXObject = class;
   TTopazXObjectArray = array of TTopazXObject;
 
@@ -79,6 +83,8 @@ type
 
     property Kind: TTopazObjectKind read FKind;
   end;
+
+  TTopazXTypes = class(specialize TTopazXClassIdentifiersMap<TTopazXType>);
 
   { TTopazXTypeAuto }
 
@@ -546,12 +552,14 @@ type
   { TTopazXObject }
 
   TTopazXObject = class
+  private
+    FIsLiteral: Boolean;
   protected
     FData: Pointer;
     FTyp: TTopazXType;
     FTypData: TTopazXObjectTypData;
   public
-    constructor Create(ATyp: TTopazXType);
+    constructor Create(ATyp: TTopazXType; AIsLiteral: Boolean = false);
     destructor Destroy; override;
 
     function CopyData: Pointer; inline;
@@ -568,6 +576,7 @@ type
     property Data: Pointer read FData;
     property Typ: TTopazXType read FTyp;
     property TypData: TTopazXObjectTypData read FTypData;
+    property IsLiteral: Boolean read FIsLiteral;
   end;
 
   { TTopazXVariable }
@@ -601,9 +610,113 @@ type
     function IsConst: Boolean; override;
   end;
 
+  { TTopazXFunction }
 
+  TTopazXFunction = class(TTopazXDetailedAtom)
+  public
+    constructor Create; override;
+  end;
+
+  TTopazXFunctions = class(specialize TTopazXClassIdentifiersMap<TTopazXFunction>);
+
+  { TTopazXVarConstMap }
+
+  TTopazXVarConstMap = class(specialize TTopazXClassIdentifiersMap<TTopazXVariable>)
+  public
+    procedure AddVariable(AName: TTopazSourceString; ATyp: TTopazXType;
+      ADefaultValue: TTopazXObject = nil);
+    procedure AddConstant(AName: TTopazSourceString; ATyp: TTopazXType;
+      AValue: TTopazXObject);
+  end;
+
+  { TTopazXObjectStack }
+
+  TTopazXObjectStack = class(specialize TTopazObjectList<TTopazXObject>)
+  protected
+    procedure ElementFree(var AElement: TTopazXObject); override; // free only literals
+  end;
+
+  TTopazXVirtualMachine = class;
+
+  { TTopazXStackFrame }
+
+  TTopazXStackFrame = class
+  private
+    FCallerFrame: SizeInt;
+    FCallerModule: UInt32;
+    FCallerPosition: SizeInt;
+    FCallerRefs: TTopazXAddressMap;
+    FParent: TTopazXStackFrame;
+    FValuesStack: TTopazXObjectStack;
+    FVarConst: TTopazXVarConstMap;
+    FVM: TTopazXVirtualMachine;
+  public
+    constructor Create(AVM: TTopazXVirtualMachine; AParent: TTopazXStackFrame;
+      AModule: UInt32; AFrame, APosition: SizeInt);
+    destructor Destroy; override;
+
+    property VM: TTopazXVirtualMachine read FVM;
+    property Parent: TTopazXStackFrame read FParent;
+
+    property CallerModule: UInt32 read FCallerModule;
+    property CallerFrame: SizeInt read FCallerFrame;
+    property CallerPosition: SizeInt read FCallerPosition;
+    property CallerRefs: TTopazXAddressMap read FCallerRefs;
+
+    property VarConst: TTopazXVarConstMap read FVarConst;
+    property ValuesStack: TTopazXObjectStack read FValuesStack;
+  end;
+
+  TTopazXStackFrames = class(specialize TTopazObjectList<TTopazXStackFrame>);
+
+  { TTopazXModule }
+
+  TTopazXModule = class
+  private
+    FAliasHash: UInt32;
+    FFrames: TTopazXStackFrames;
+    FID: SizeInt;
+    FLocation: TTopazSourceString;
+    FVM: TTopazXVirtualMachine;
+  public
+    constructor Create(AVM: TTopazXVirtualMachine; ALocation, AAliasName: TTopazSourceString);
+    destructor Destroy; override;
+
+    procedure ResetFrames;
+
+    property ID: SizeInt read FID;
+    property VM: TTopazXVirtualMachine read FVM;
+    property Frames: TTopazXStackFrames read FFrames;
+    property Location: TTopazSourceString read FLocation;
+    property AliasHash: UInt32 read FAliasHash;
+  end;
+
+  TTopazXModules = class(specialize TTopazXClassIdentifiersMap<TTopazXModule>);
+
+  { TTopazXVirtualMachine }
+
+  TTopazXVirtualMachine = class
+  private
+    FGlobalFunctions: TTopazXFunctions;
+    FGlobalTypes: TTopazXTypes;
+    FGlobalVarConst: TTopazXVarConstMap;
+    FModules: TTopazXModules;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function Run(const AFileName, ACode: TTopazSourceString): Boolean;
+    function RunFromFile(const AFileName: TTopazSourceString): Boolean;
+
+    property GlobalVarConst: TTopazXVarConstMap read FGlobalVarConst;
+    property GlobalTypes: TTopazXTypes read FGlobalTypes;
+    property GlobalFunctions: TTopazXFunctions read FGlobalFunctions;
+    property Modules: TTopazXModules read FModules;
+  end;
 
 implementation
+
+uses Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter;
 
 { TTopazXAtom }
 
@@ -712,7 +825,7 @@ end;
 
 function TTopazXType.NameHash: UInt32;
 begin
-  Result := TTopazHashMapStringFunction.Hash(Name);
+  Result := Hash(Name);
 end;
 
 function TTopazXType.TypeSize: SizeInt;
@@ -2411,13 +2524,14 @@ end;
 
 { TTopazXObject }
 
-constructor TTopazXObject.Create(ATyp: TTopazXType);
+constructor TTopazXObject.Create(ATyp: TTopazXType; AIsLiteral: Boolean);
 begin
   inherited Create;
 
   FData := nil;
   FTyp := ATyp;
   FTypData := nil;
+  FIsLiteral := AIsLiteral;
 
   if Assigned(FTyp) then
     FTyp.InitializeObject(Self);
@@ -2514,7 +2628,7 @@ end;
 
 function TTopazXVariable.NameHash: UInt32;
 begin
-  Result := TTopazHashMapStringFunction.Hash(FName);
+  Result := Hash(FName);
 end;
 
 function TTopazXVariable.IsConst: Boolean;
@@ -2532,6 +2646,149 @@ end;
 function TTopazXConstant.IsConst: Boolean;
 begin
   Result := true;
+end;
+
+{ TTopazXFunction }
+
+constructor TTopazXFunction.Create;
+begin
+  inherited Create;
+end;
+
+{ TTopazXVarConstMap }
+
+procedure TTopazXVarConstMap.AddVariable(AName: TTopazSourceString;
+  ATyp: TTopazXType; ADefaultValue: TTopazXObject);
+var
+  v: TTopazXVariable;
+begin
+  v := TTopazXVariable.Create(AName, ATyp, ADefaultValue);
+  Self[v.NameHash] := v;
+end;
+
+procedure TTopazXVarConstMap.AddConstant(AName: TTopazSourceString;
+  ATyp: TTopazXType; AValue: TTopazXObject);
+var
+  v: TTopazXConstant;
+begin
+  v := TTopazXConstant.Create(AName, ATyp, AValue);
+  Self[v.NameHash] := v;
+end;
+
+{ TTopazXObjectStack }
+
+procedure TTopazXObjectStack.ElementFree(var AElement: TTopazXObject);
+begin
+  if Assigned(AElement) and AElement.IsLiteral then
+    AElement.Free;
+end;
+
+{ TTopazXStackFrame }
+
+constructor TTopazXStackFrame.Create(AVM: TTopazXVirtualMachine;
+  AParent: TTopazXStackFrame; AModule: UInt32; AFrame, APosition: SizeInt);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FParent := AParent;
+
+  FCallerModule := AModule;
+  FCallerFrame := AFrame;
+  FCallerPosition := APosition;
+
+  FCallerRefs := TTopazXAddressMap.Create();
+  FVarConst := TTopazXVarConstMap.Create;
+  FValuesStack := TTopazXObjectStack.Create;
+end;
+
+destructor TTopazXStackFrame.Destroy;
+begin
+  FCallerRefs.Free;
+  FVarConst.Free;
+  FValuesStack.Free;
+
+  inherited Destroy;
+end;
+
+{ TTopazXModule }
+
+constructor TTopazXModule.Create(AVM: TTopazXVirtualMachine; ALocation,
+  AAliasName: TTopazSourceString);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FID := Hash(ALocation);
+  FLocation := ALocation;
+  FAliasHash := Hash(AAliasName);
+
+  FFrames := TTopazXStackFrames.Create;
+  ResetFrames;
+end;
+
+destructor TTopazXModule.Destroy;
+begin
+  FFrames.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazXModule.ResetFrames;
+begin
+  FFrames.Clear;
+  FFrames.Add(TTopazXStackFrame.Create(FVM, nil, FID, 0, 0));
+end;
+
+{ TTopazXVirtualMachine }
+
+constructor TTopazXVirtualMachine.Create;
+begin
+  inherited Create;
+
+  FGlobalVarConst := TTopazXVarConstMap.Create;
+  FGlobalTypes := TTopazXTypes.Create;
+  FGlobalFunctions := TTopazXFunctions.Create;
+  FModules := TTopazXModules.Create;
+end;
+
+destructor TTopazXVirtualMachine.Destroy;
+begin
+  FModules.Free;
+  FGlobalFunctions.Free;
+  FGlobalVarConst.Free;
+  FGlobalTypes.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazXVirtualMachine.Run(const AFileName, ACode: TTopazSourceString
+  ): Boolean;
+begin
+
+end;
+
+function TTopazXVirtualMachine.RunFromFile(const AFileName: TTopazSourceString
+  ): Boolean;
+var
+  ss: TStringStream;
+begin
+  Result := true;
+
+  try
+    ss := TStringStream.Create;
+    try
+      ss.LoadFromFile(String(AFileName));
+      Result := Run(AFileName, ss.UnicodeDataString);
+    finally
+      ss.Free;
+    end;
+  except
+    on e: Exception do begin
+      Result := false;
+      //ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
+    end;
+  end;
 end;
 
 end.

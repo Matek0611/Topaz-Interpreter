@@ -1,0 +1,1682 @@
+unit Topaz.ByteCode.Emitter;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, Math,
+  Topaz.Parser.Common, Topaz.Parser.Expressions, Topaz.Parser.Statements,
+  Topaz.SourceUtils, Topaz.FastContainers, Topaz.ErrorCodes, Topaz.Lexer,
+  Topaz.ByteCode.Interpreter;
+
+type
+
+  { TTopazXParser }
+
+  TTopazXParser = class
+  public type
+    TTopazParserBinaryOperation = function: TTopazExpression of object;
+  private
+    FCurrent, FPrevious: TTopazSourceToken;
+    FLexer: TTopazSourceLexer;
+    FHasError: Boolean;
+    FLastDoc: TTopazSourceString;
+
+    procedure Next;
+    procedure Skip;
+    procedure UpdateLastDoc;
+    function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
+    function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
+    procedure Expect(const AKind: TTopazSourceTokenKind);
+    procedure CheckElementDirectives(AElement: TTopazAbstractElement; const AAttributes: Boolean = false;
+      const AFunction: Boolean = false);
+    procedure CheckNilCondition(const AExpr: TTopazExpression);
+
+    function StmtBlock: TTopazStatements;
+    function StmtDeclaration(const ASemicolon: Boolean = true): TTopazStatement;
+    function StmtVarConst(const AIsConst: Boolean = false): TTopazStatement;
+    function StmtFunc: TTopazStatement;
+    function StmtType: TTopazStatement;
+    function StmtExpression(const ASemicolon: Boolean = true): TTopazStatement;
+    function StmtProperty: TTopazStatement;
+    function StmtIf: TTopazStatement;
+    function StmtFor: TTopazStatement;
+    function StmtRepeat: TTopazStatement;
+    function StmtWhile: TTopazStatement;
+    function StmtExit: TTopazStatement;
+    function StmtUse: TTopazStatement;
+    function StmtWith: TTopazStatement;
+    function StmtCase: TTopazStatement;
+    function StmtAsm: TTopazStatement;
+
+    function ElmtExpression(const AWithAsgn: Boolean = true; const ATypeDeclAsgn: Boolean = false; AArraySpreads: Boolean = False): TTopazExpression;
+    function ElmtExpressions(const AWithAsgn: Boolean = true; const ATokensStop: TTopazSourceTokenKinds = []; AArraySpreads: Boolean = False): TTopazExpression;
+    function ElmtRelational: TTopazExpression;
+    function ElmtNilCoalescing: TTopazExpression;
+    function ElmtComplex: TTopazExpression;
+    function ElmtMultiOrCast: TTopazExpression;
+    function ElmtPower: TTopazExpression;
+    function ElmtUnary: TTopazExpression;
+    function ElmtBinary(const AFirst, ASecond: TTopazParserBinaryOperation;
+      const AKinds: TTopazSourceTokenKinds): TTopazExpression;
+    function ElmtCall: TTopazExpression;
+    function ElmtBasic: TTopazExpression;
+    function ElmtEnhancedString: TTopazExpression;
+    function ElmtDelegate(const AWithName: Boolean = false): TTopazExpression;
+    function ElmtAttribute: TTopazExpression;
+    function ElmtAttributes(AExistingList: TTopazExpression = nil): TTopazExpression;
+    function ElmtSpecialize: TTopazExpression;
+    function ElmtTypeDecl: TTopazExpression;
+    function ElmtInline: TTopazExpression;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    procedure Parse(const AFileName, ASource: TTopazSourceString;
+      out AStatements: TTopazStatements);
+
+    property Current: TTopazSourceToken read FCurrent;
+    property HasError: Boolean read FHasError;
+  end;
+
+function Hash(const AText: TTopazSourceString): UInt32; inline;
+function IsBuiltInType(const AName: TTopazSourceString): Boolean;
+
+implementation
+
+type
+  TTopazSourceTokenArrayHelper = specialize TTopazArrayHelper<TTopazSourceToken>;
+
+var
+  BuildInTypes: TTopazStringList;
+
+function CompareUStr(const A, B: UnicodeString): TValueSign;
+begin
+  Result := UnicodeCompareStr(A, B);
+end;
+
+procedure InitBuiltInTypes;
+begin
+  BuildInTypes := TTopazStringList.Create([
+    'SYSTEM', 'TTYPEINFO', 'SELF',
+
+    'ETOPAZEXCEPTION', 'ETOPAZSOURCEERROR', 'ETOPAZSOURCEEXPECTEDCHAR',
+    'ETOPAZRUNTIMEERROR', 'ETOPAZRESOLVERERROR', 'ETOPAZKEYBOARDINTERRUPT',
+
+    'POINTER', 'TINYINTEGER', 'TINYNATURAL', 'SMALLINTEGER', 'SMALLNATURAL', 'INTEGER', 'NATURAL',
+    'LONGINTEGER', 'LONGNATURAL', 'SINGLE', 'DOUBLE', 'CURRENCY', 'BOOLEAN', 'CHAR',
+    'WIDECHAR', 'ANSISTRING', 'WIDESTRING', 'RAWBYTESTRING', 'UNICODESTRING',
+    'CSTRING', 'CWIDESTRING', 'DELEGATE',
+
+    'STRING', 'IOSTRING', 'UNICODECHAR',
+
+    'OBJECT', 'AUTO', 'EXCEPTION', 'ATTRIBUTE',
+
+    'TCLASS',
+
+    'TSTRINGARRAY', 'TCHARARRAY', 'TWIDECHARARRAY',
+    'TTINYNATURALARRAY', 'TINTEGERARRAY', 'TDOUBLEARRAY', 'TATTRIBUTEARRAY',
+    'TBYTES', 'TAUTOARRAY'
+  ]);
+
+  BuildInTypes.Sort(@CompareUStr);
+end;
+
+function Hash(const AText: TTopazSourceString): UInt32;
+begin
+  Result := TTopazHashMapStringFunction.Hash(AText);
+end;
+
+function IsBuiltInType(const AName: TTopazSourceString): Boolean;
+begin
+  Result := BuildInTypes.QuickFind(TopazUpperCase(AName), @CompareUStr) > 0;
+end;
+
+{ TTopazXParser }
+
+procedure TTopazXParser.Next;
+begin
+  FPrevious := FCurrent;
+  FCurrent := FLexer.NextToken;
+end;
+
+procedure TTopazXParser.Skip;
+begin
+  while not Match([stkEOF, stkNone], false) do begin
+    Next;
+
+    if Match([stkSemicolon]) or Match([stkVar, stkConst, stkType, stkExit,
+      stkFunction, stkProcedure, stkProperty, stkOperator, stkClass, stkIf,
+      stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith, stkSpecialize,
+      stkInline, stkBreak, stkContinue, stkAsm, stkProtected, stkDocComment],
+      false) then break;
+  end;
+end;
+
+procedure TTopazXParser.UpdateLastDoc;
+begin
+  if FCurrent.Kind = stkDocComment then begin
+    FLastDoc := FCurrent.Term;
+    Next;
+  end;
+end;
+
+function TTopazXParser.Match(AKinds: TTopazSourceTokenKinds;
+  const AMove: Boolean): Boolean;
+begin
+  Result := false;
+  UpdateLastDoc;
+
+  if FCurrent.Kind in AKinds then begin
+    if AMove then Next;
+    exit(true);
+  end;
+end;
+
+function TTopazXParser.Check(const AKind: TTopazSourceTokenKind): Boolean;
+begin
+  UpdateLastDoc;
+
+  Result := FCurrent.Kind = AKind;
+end;
+
+procedure TTopazXParser.Expect(const AKind: TTopazSourceTokenKind);
+begin
+  UpdateLastDoc;
+
+  if not Check(AKind) then
+    raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [TTopazSourceString(AKind), TTopazSourceString(FCurrent.Kind)]), TOPAZ_SOURCE_EXPECTED);
+
+  Next;
+end;
+
+procedure TTopazXParser.CheckElementDirectives(AElement: TTopazAbstractElement;
+  const AAttributes: Boolean; const AFunction: Boolean);
+var
+  m: TTopazSourceString;
+  k_hd: TTopazHintDirectiveKind;
+  pos: TTopazSourcePosition;
+  i: SizeInt;
+  s: TTopazPackStatement absolute AElement;
+  ds: TTopazDelegateExpression absolute AElement;
+begin
+  while Match(TopazSourceTokenDirectives, false) do begin
+    pos := FCurrent.StartPos;
+
+    if FCurrent.Kind in TopazSourceTokenHintDirectives then begin
+      case FCurrent.Kind of
+        stkDeprecated: k_hd := hdDeprecated;
+        stkExperimental: k_hd := hdExperimental;
+        stkUnimplemented: k_hd := hdUnimplemented;
+        stkPlatform: k_hd := hdPlatform;
+        stkMessage: k_hd := hdMessage;
+      end;
+
+      Next;
+      m := '';
+
+      if Check(stkString) then begin
+        m := FCurrent.Term;
+        Next;
+      end;
+
+      if k_hd in AElement.HintDirectivesKinds then
+        raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, [TopazHintDirectiveToString[k_hd]]), TOPAZ_SOURCE_DIRECTIVE_EXISTS);
+
+      AElement.HintDirectivesKinds := AElement.HintDirectivesKinds + [k_hd];
+      AElement.HintDirectives[k_hd] := m;
+    end else if FCurrent.Kind in TopazSourceTokenAnyDirectives then begin
+      case FCurrent.Kind of
+        stkPrivate: begin
+          if AElement.IsLocal then
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['private']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+          else
+            AElement.IsLocal := true;
+        end;
+        stkStatic: begin
+          if AElement.IsStatic then
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['static']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+          else
+            AElement.IsStatic := true;
+        end;
+      end;
+
+      Next;
+    end else if FCurrent.Kind = stkAttribute then begin
+      if AAttributes and (AFunction or ((AElement is TTopazStatement) and (TTopazStatement(AElement).Kind in [skVarConstDecl, skFuncDecl, skPropertyDecl, skClassDecl, skRecordDecl, skUnionDecl, skSetDecl, skEnumDecl]))) then begin
+        if Assigned(AElement.Attributes) then
+          ElmtAttributes(AElement.Attributes)
+        else
+          AElement.Attributes := ElmtAttributes;
+      end else raise ETopazSourceError.Create(pos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+    end else if FCurrent.Kind in TopazSourceTokenFuncDirectives then begin
+      case FCurrent.Kind of
+        stkVarArgs: begin
+          if ds.IsVarArgs then
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['varargs']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+          else
+            ds.IsVarArgs := true;
+        end;
+        stkAsync: begin
+          if ds.IsAsync then
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['async']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+          else
+            ds.IsAsync := true;
+        end;
+        stkAbstract:
+          if ds.Typ in [fdtOperator, fdtConstructor, fdtDestructor] then
+            raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, ['abstract', TopazFuncTypeStrings[ds.Typ]]), TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC)
+          else ds.IsAbstract := true;
+      end;
+
+      Next;
+    end;
+
+    if Check(stkRoundRight) then break;
+    Expect(stkSemicolon);
+  end;
+
+  if AElement is TTopazPackStatement then begin
+    for i := 0 to s.Statements.Count-1 do begin
+      s.Statements[i].HintDirectivesKinds := AElement.HintDirectivesKinds;
+      s.Statements[i].HintDirectives := AElement.HintDirectives;
+      s.Statements[i].IsLocal := AElement.IsLocal;
+      s.Statements[i].IsStatic := AElement.IsStatic;
+    end;
+  end;
+end;
+
+procedure TTopazXParser.CheckNilCondition(const AExpr: TTopazExpression);
+begin
+  if Assigned(AExpr) and Match([stkNilConditional]) then
+    AExpr.UnderNilCondition := true;
+end;
+
+function TTopazXParser.StmtBlock: TTopazStatements;
+var
+  ds: TTopazStatement;
+begin
+  Result := TTopazStatements.Create;
+
+  try
+    while not (FCurrent.Kind in [stkEOF, stkEnd]) do begin
+      ds := StmtDeclaration(true);
+      if Assigned(ds) and not ((ds.Kind = skExpression) and (TTopazExpressionStatement(ds).Expression.Kind in TopazDummyExpressionStatements)) then  // some expression statements are useless so we don't add them to the AST
+        Result.Add(ds);
+    end;
+
+    Expect(stkEnd);
+  except
+    FreeAndNil(Result);
+    raise;
+  end;
+end;
+
+function TTopazXParser.StmtDeclaration(const ASemicolon: Boolean
+  ): TTopazStatement;
+var
+  s: TTopazStatements;
+  tok: TTopazSourceToken;
+  expr, exitexpr: TTopazExpression;
+  bet: TTopazBreakExitType;
+  i: SizeInt;
+begin
+  Result := nil;
+
+  try
+    case FCurrent.Kind of
+      stkSemicolon: Next; // ignore extra semicolons
+      stkBegin: begin
+        Next;
+        try
+          s := StmtBlock();
+        except
+          on ex: Exception do begin
+            FreeAndNil(s);
+            raise;
+          end;
+        end;
+        Result := TTopazBlockStatement.Create(s);
+        if ASemicolon then Expect(stkSemicolon);
+      end;
+      stkProtected: begin
+        Next;
+        Expect(stkBegin);
+        try
+          s := StmtBlock();
+        except
+          on ex: Exception do begin
+            FreeAndNil(s);
+            raise;
+          end;
+        end;
+        Result := TTopazProtectedBlockStatement.Create(s);
+        if ASemicolon then Expect(stkSemicolon);
+      end;
+      stkType: begin
+        Next;
+        Result := StmtType();
+      end;
+      stkVar: begin
+        Next;
+        Result := StmtVarConst();
+      end;
+      stkConst: begin
+        Next;
+        Result := StmtVarConst(true);
+      end;
+      stkProperty: begin
+        Next;
+        Result := StmtProperty();
+      end;
+      stkFunction, stkProcedure, stkOperator, stkGeneric: begin
+        if FLexer.PeekToken.Kind in ([stkIdentifier] + TopazOverloadableOperators) then begin
+          Next;
+          Result := StmtFunc();
+        end else begin
+          expr := ElmtExpression();
+          Result := TTopazExpressionStatement.Create(expr);
+          Expect(stkSemicolon);
+        end;
+      end;
+      stkIf: begin
+        Next;
+        Result := StmtIf();
+      end;
+      stkWhile: begin
+        Next;
+        Result := StmtWhile();
+      end;
+      stkContinue: begin
+        tok := FCurrent;
+        Next;
+
+        if Check(stkSemicolon) then begin
+          Expect(stkSemicolon);
+          Result := TTopazContinueStatement.Create(tok, nil);
+        end else begin
+          Expect(stkOn);
+          expr := ElmtExpression(false);
+          if not Check(stkSemicolon) then expr.Free;
+          Expect(stkSemicolon);
+
+          Result := TTopazContinueStatement.Create(tok, expr);
+        end;
+      end;
+      stkBreak: begin
+        tok := FCurrent;
+        Next;
+
+        if Check(stkSemicolon) then begin
+          Expect(stkSemicolon);
+          Result := TTopazBreakStatement.Create(tok, nil, nil, betDefault)
+        end else begin
+          exitexpr := nil;
+          expr := nil;
+
+          if Check(stkRoundLeft) then begin
+            Expect(stkRoundLeft);
+
+            if Check(stkExit) then begin
+              Expect(stkExit);
+              bet := betAll;
+            end else begin
+              bet := betParam;
+              exitexpr := ElmtExpression(false);
+            end;
+
+            if not Check(stkRoundRight) and Assigned(exitexpr) then exitexpr.Free;
+            Expect(stkRoundRight);
+
+            if not Check(stkSemicolon) and Assigned(exitexpr) then exitexpr.Free;
+          end;
+
+          if Check(stkOn) then begin
+            Expect(stkOn);
+            expr := ElmtExpression(false);
+
+            if not Check(stkSemicolon) then begin
+              if Assigned(exitexpr) then expr.Free;
+              expr.Free;
+            end;
+          end;
+
+          Expect(stkSemicolon);
+
+          Result := TTopazBreakStatement.Create(tok, expr, exitexpr, bet);
+        end;
+      end;
+      stkAsm: begin
+        Next;
+        Result := StmtAsm();
+      end;
+      stkExit: begin
+        Next;
+        Result := StmtExit();
+      end;
+      stkUse: begin
+        Next;
+        Result := StmtUse();
+      end;
+      stkWith: begin
+        Next;
+        Result := StmtWith();
+      end;
+      stkCase: begin
+        Next;
+        Result := StmtCase();
+      end;
+      stkFor: begin
+        Next;
+        Result := StmtFor();
+      end;
+      stkRepeat: begin
+        Next;
+        Result := StmtRepeat();
+      end;
+
+      stkNone: FCurrent.Kind := stkEOF;
+      else Result := StmtExpression(ASemicolon);
+    end;
+  except
+    on e: Exception do begin
+      if Assigned(Result) then Result.Free;
+      Result := nil;
+
+      FHasError := true;
+      FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
+      FLastDoc := '';
+
+      raise;
+    end;
+  end;
+
+  if (Length(FLastDoc) > 0) and Assigned(Result) then begin
+    Result.Doc := FLastDoc;
+
+    if Result.Kind = skPack then
+      for i := 0 to TTopazPackStatement(Result).Statements.Count-1 do
+        TTopazPackStatement(Result).Statements[i].Doc := FLastDoc;
+
+    FLastDoc := '';
+  end;
+end;
+
+function TTopazXParser.StmtVarConst(const AIsConst: Boolean): TTopazStatement;
+var
+  s: array of TTopazStatement = nil;
+  n: TTopazSourceTokenArray = nil;
+  t, pt: TTopazExpression;
+  typed: boolean = false;
+  i: SizeInt;
+  v, pv: TTopazExpression;
+  pos: TTopazSourcePosition;
+begin
+  SetLength(s, 0);
+  SetLength(n, 0);
+
+  pos := FPrevious.StartPos;
+
+  repeat
+    Expect(stkIdentifier);
+
+    SetLength(n, Length(n)+1);
+    n[High(n)] := FPrevious;
+
+    if Check(stkColon) then break;
+  until not Match([stkComma]);
+
+  if Match([stkColon]) then begin
+    t := ElmtTypeDecl;
+    typed := true;
+  end else t := nil;
+
+  if (AIsConst or not typed) and not Match([stkAssign], false) then begin
+    if Assigned(t) then t.Free;
+    Expect(stkAssign);
+  end;
+
+  if Match([stkAssign]) then
+    v := ElmtExpression(false)
+  else
+    v := nil;
+
+  try
+    for i := Low(n) to High(n) do begin
+      SetLength(s, Length(s)+1);
+      if not Assigned(t) then pt := nil
+      else pt := t.Clone;
+      if not Assigned(v) then pv := nil
+      else pv := v.Clone;
+
+      s[High(s)] := TTopazVarConstDeclStatement.Create(n[i], pt, pv, AIsConst);
+    end;
+  finally
+    if Assigned(v) then v.Free;
+    if Assigned(t) then t.Free;
+  end;
+
+  if Length(s) = 1 then
+    Result := s[0]
+  else
+    Result := TTopazPackStatement.Create(TTopazStatements.Create(s));
+
+  if not Check(stkSemicolon) then Result.Free;
+  Expect(stkSemicolon);
+
+  Result.StartPos := pos;
+  Result.EndPos := FPrevious.EndPos;
+
+  CheckElementDirectives(Result);
+end;
+
+function TTopazXParser.StmtFunc: TTopazStatement;
+var
+  expr: TTopazDelegateExpression;
+  name: TTopazSourceToken;
+begin
+  Result := nil;
+  name := FCurrent;
+
+  if IsBuiltInType(name.Term) then
+    raise ETopazSourceError.Create(name.StartPos, name.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+
+  expr := ElmtDelegate(true) as TTopazDelegateExpression;
+  Result := TTopazFuncDeclStatement.Create(name, expr);
+
+  if expr.IsAbstract then exit;
+  if not Check(stkSemicolon) then FreeAndNil(Result);
+  Expect(stkSemicolon);
+end;
+
+function TTopazXParser.StmtType: TTopazStatement;
+begin
+  //
+end;
+
+function TTopazXParser.StmtExpression(const ASemicolon: Boolean
+  ): TTopazStatement;
+var
+  expr: TTopazExpression;
+begin
+  expr := ElmtExpression();
+  Result := TTopazExpressionStatement.Create(expr);
+
+  if not ASemicolon then exit;
+  if not Check(stkSemicolon) then FreeAndNil(Result);
+  Expect(stkSemicolon);
+  CheckElementDirectives(Result);
+end;
+
+function TTopazXParser.StmtProperty: TTopazStatement;
+var
+  t: TTopazSourceToken;
+  r: TTopazPropertyDeclStatement absolute Result;
+  tab: TTopazSourceTokenArray = nil;
+  i: SizeInt;
+
+  procedure CheckFunc(const AFunc: TTopazDelegateExpression; const AIsGetter: Boolean);
+  begin
+    //if
+  end;
+
+begin
+  /////////////NAPRAWIĆ
+
+  Result := nil;
+  Match([stkIdentifier]);
+  r := TTopazPropertyDeclStatement.Create(FPrevious, Default(TTopazSourceToken));
+
+  if Match([stkSquareLeft]) then begin
+    repeat
+      Match([stkConst]);
+      SetLength(tab, 0);
+
+      repeat
+        Expect(stkIdentifier);
+        SetLength(tab, Length(tab)+1);
+        tab[High(tab)] := FPrevious;
+
+        if Check(stkColon) then break;
+      until not Match([stkComma]);
+
+      Expect(stkColon);
+      Expect(stkIdentifier);
+
+      for i := Low(tab) to High(tab) do
+        r.Params.Add(TTopazSourceTokenPair.Create(tab[i], FPrevious));
+    until not Match([stkSemicolon]);
+
+    Expect(stkSquareRight);
+  end;
+
+  Expect(stkColon);
+  Expect(stkIdentifier);
+  r.Typ := FPrevious;
+
+  if Match([stkRead]) then begin
+    Expect(stkRoundLeft);
+    r.ReadFunc := ElmtDelegate();
+    //CheckFunc(r.ReadFunc, true);
+    Expect(stkRoundRight);
+  end;
+
+  if Match([stkWrite]) then begin
+    Expect(stkRoundLeft);
+    r.WriteFunc := ElmtDelegate();
+    //CheckFunc(r.WriteFunc, false);
+    Expect(stkRoundRight);
+  end;
+
+  if Check(stkSquareLeft) then
+    r.Attributes := ElmtAttributes();
+
+  Expect(stkSemicolon);
+
+  CheckElementDirectives(r);
+end;
+
+function TTopazXParser.StmtIf: TTopazStatement;
+var
+  expr: TTopazExpression;
+  btrue, belse: TTopazStatement;
+begin
+  expr := ElmtExpression();
+
+  if not Check(stkThen) then expr.Free;
+  Expect(stkThen);
+
+  btrue := StmtDeclaration(false);
+
+  if Check(stkElse) then begin
+    Expect(stkElse);
+    belse := StmtDeclaration();
+  end else begin
+    if not Check(stkSemicolon) and (btrue is TTopazExpressionStatement) then begin
+      expr.Free;
+      btrue.Free;
+      Expect(stkSemicolon);
+    end;
+
+    belse := nil;
+  end;
+
+  Result := TTopazIfStatement.Create(expr, btrue, belse);
+end;
+
+function TTopazXParser.StmtFor: TTopazStatement;
+var
+  spos: TTopazSourcePosition;
+  cnt: TTopazSourceToken;
+  cntcust: Boolean = false;
+  cnttyp, cntinit, cntfin: TTopazExpression;
+  cntdown: Boolean = false;
+  body: TTopazStatement = nil;
+  s: TTopazStatements;
+begin
+  spos := FPrevious.StartPos;
+  cnttyp := nil;
+  cntinit := nil;
+  cntfin := nil;
+
+  if Check(stkRoundLeft) then begin
+    Expect(stkRoundLeft);
+
+    raise Exception.Create('to do');
+
+    Expect(stkRoundRight);
+  end else begin
+    if Check(stkVar) then begin
+      Expect(stkVar);
+      cntcust := true;
+    end;
+
+    Expect(stkIdentifier);
+    cnt := FPrevious;
+
+    try
+      if Check(stkColon) then begin
+        if not cntcust then
+          Expect(stkAssign);
+
+        Expect(stkColon);
+        cnttyp := ElmtExpression(false);
+      end else cnttyp := nil;
+
+      if Check(stkAssign) then begin
+        Expect(stkAssign);
+
+        cntinit := ElmtExpression(false);
+
+        cntdown := Check(stkDownto);
+        if cntdown then
+          Expect(stkDownto)
+        else
+          Expect(stkTo);
+
+        cntfin := ElmtExpression(false);
+
+        Result := TTopazSimpleForStatement.Create;
+        with Result as TTopazSimpleForStatement do begin
+          CustomCounter := cntcust;
+          Counter := cnt;
+          CounterType := cnttyp;
+          IsDownto := cntdown;
+          InitValue := cntinit;
+          FinalValue := cntfin;
+        end;
+      end else begin
+        raise Exception.Create('to do');
+      end;
+    except
+      if Assigned(cnttyp) then cnttyp.Free;
+      if Assigned(cntinit) then cntinit.Free;
+      if Assigned(cntfin) then cntfin.Free;
+
+      raise;
+    end;
+  end;
+
+  Expect(stkDo);
+
+  if not Check(stkSemicolon) then
+    body := StmtDeclaration()
+  else begin
+    Expect(stkSemicolon);
+    Result.EndPos := FPrevious.EndPos;
+  end;
+
+  if not Assigned(body) then
+    body := TTopazBlockStatement.Create(TTopazStatements.Create)
+  else if not (body is TTopazBlockStatement) then begin
+    s := TTopazStatements.Create;
+    s.Add(body);
+    body := TTopazBlockStatement.Create(s);
+  end;
+
+  TTopazCustomForStatement(Result).Body := body;
+  Result.StartPos := spos;
+
+  if TTopazBlockStatement(body).Statements.Empty then
+    Result.EndPos := FPrevious.EndPos
+  else
+    Result.EndPos := TTopazBlockStatement(body).Statements.Last.EndPos;
+end;
+
+function TTopazXParser.StmtRepeat: TTopazStatement;
+begin
+  raise Exception.Create('to do');
+end;
+
+function TTopazXParser.StmtWhile: TTopazStatement;
+var
+  spos: TTopazSourcePosition;
+  expr: TTopazExpression;
+  body: TTopazStatement = nil;
+  s: TTopazStatements;
+begin
+  spos := FPrevious.StartPos;
+  expr := ElmtExpression();
+
+  if not Check(stkDo) then expr.Free;
+  Expect(stkDo);
+
+  if not Check(stkSemicolon) then begin
+    try
+      body := StmtDeclaration();
+    except
+      on Exception do begin
+        expr.Free;
+        raise;
+      end;
+    end;
+  end else Expect(stkSemicolon);
+
+  if not Assigned(body) then
+    body := TTopazBlockStatement.Create(TTopazStatements.Create)
+  else if not (body is TTopazBlockStatement) then begin
+    s := TTopazStatements.Create;
+    s.Add(body);
+    body := TTopazBlockStatement.Create(s);
+  end;
+
+  Result := TTopazWhileStatement.Create(expr, body);
+  Result.StartPos := spos;
+
+  if TTopazBlockStatement(body).Statements.Empty then
+    Result.EndPos := FPrevious.EndPos
+  else
+    Result.EndPos := TTopazBlockStatement(body).Statements.Last.EndPos;
+end;
+
+function TTopazXParser.StmtExit: TTopazStatement;
+var
+  code: TTopazExpression = nil;
+  pos: TTopazSourcePosition;
+begin
+  Result := nil;
+  pos := FPrevious.StartPos;
+
+  if not Check(stkSemicolon) then
+    code := ElmtExpression(false);
+
+  if not Check(stkSemicolon) and Assigned(code) then
+    FreeAndNil(code);
+
+  Expect(stkSemicolon);
+
+  Result := TTopazExitStatement.Create(code);
+  Result.SetPos(pos, FPrevious.EndPos);
+end;
+
+function TTopazXParser.StmtUse: TTopazStatement;
+var
+  part: TTopazUseStatementPart;
+  c: UnicodeChar;
+  n, a: TTopazSourceToken;
+begin
+  Result := TTopazUseStatement.Create;
+  Result.SetPos(FPrevious.StartPos, FPrevious.EndPos);
+
+  try
+    repeat
+      Expect(stkIdentifier);
+      if IsBuiltInType(FPrevious.Term) then
+        raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+
+      part := TTopazUseStatement(Result).AddPart;
+
+      part.Namespace.Add(FPrevious);
+      while Match([stkDot]) do begin
+        Expect(stkIdentifier);
+        if IsBuiltInType(FPrevious.Term) then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+        part.Namespace.Add(FPrevious);
+      end;
+
+      if Match([stkRoundLeft]) then begin
+        if Match([stkAsterisk]) then
+          part.Elements.Add(TTopazSourceTokenPair.Create(FPrevious, FPrevious))
+        else repeat
+          Expect(stkIdentifier);
+          n := FPrevious;
+
+          if Match([stkAs]) then begin
+            Expect(stkIdentifier);
+            a := FPrevious;
+          end else a := Default(TTopazSourceToken);
+
+          if IsBuiltInType(a.Term) then
+            raise ETopazSourceError.Create(a.StartPos, a.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+          if IsBuiltInType(n.Term) then
+            raise ETopazSourceError.Create(n.StartPos, n.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+
+          part.Elements.Add(TTopazSourceTokenPair.Create(n, a));
+        until not Match([stkComma]);
+
+        Expect(stkRoundRight);
+      end else if Match([stkAs]) then begin
+        Expect(stkIdentifier);
+        if IsBuiltInType(FPrevious.Term) then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+        part.NamespaceAlias := TopazUpperCase(FPrevious.Term);
+      end;
+
+      if Match([stkIn]) then begin
+        Match([stkString]);
+        part.Path := FPrevious.Term;
+
+        for c in ['\', '/'] do
+          UnicodeStringReplace(FPrevious.Term, c, DirectorySeparator, [rfReplaceAll]);
+      end;
+    until not Match([stkComma]);
+
+    Expect(stkSemicolon);
+
+    Result.EndPos := FPrevious.EndPos;
+
+    CheckElementDirectives(Result);
+  except
+    on e: Exception do begin
+      FreeAndNil(Result);
+      raise;
+    end;
+  end;
+end;
+
+function TTopazXParser.StmtWith: TTopazStatement;
+var
+  refs: TTopazPackExpression = nil;
+  body: TTopazStatement = nil;
+  spos: TTopazSourcePosition;
+begin
+  Result := nil;
+
+  try
+    spos := FCurrent.StartPos;
+    refs := ElmtExpressions() as TTopazPackExpression;
+
+    Expect(stkDo);
+
+    body := StmtDeclaration(true);
+
+    Result := TTopazWithStatement.Create(refs, body);
+    Result.SetPos(spos, FCurrent.EndPos);
+  except
+    if Assigned(Result) then
+      FreeAndNil(Result)
+    else begin
+      if Assigned(refs) then
+        FreeAndNil(refs);
+      if Assigned(body) then
+        FreeAndNil(body);
+    end;
+
+    raise;
+  end;
+end;
+
+function TTopazXParser.StmtCase: TTopazStatement;
+var
+  cs: TTopazCaseStatement absolute Result;
+  expr: TTopazExpression;
+  stmt: TTopazStatement;
+begin
+  Result := TTopazCaseStatement.Create;
+  Result.SetPos(FPrevious.StartPos, FPrevious.EndPos);
+
+  try
+    cs.Value := ElmtExpression(false);
+
+    Expect(stkOf);
+
+    while not Match([stkEnd]) and not Assigned(cs.DefaultCase) do begin
+      if Match([stkElse]) then begin
+        if Match([stkSemicolon]) then stmt := nil
+        else stmt := StmtDeclaration();
+        cs.DefaultCase := TTopazCaseStatementPart.Create(nil, stmt);
+      end else begin
+        expr := ElmtExpressions(false, []);
+
+        //for expr
+
+        Expect(stkColon);
+        if Match([stkSemicolon]) then stmt := nil
+        else stmt := StmtDeclaration();
+        cs.Cases.Add(TTopazCaseStatementPart.Create(expr, stmt));
+        expr := nil;
+      end;
+      stmt := nil;
+    end;
+
+    Expect(stkSemicolon);
+    Result.EndPos := FPrevious.EndPos;
+  except
+    if Assigned(Result) then
+      FreeAndNil(Result);
+    if Assigned(expr) then
+      expr.Free;
+    if Assigned(stmt) then
+      stmt.Free;
+
+    raise;
+  end;
+end;
+
+function TTopazXParser.StmtAsm: TTopazStatement;
+begin
+  raise Exception.Create('to do');
+end;
+
+function TTopazXParser.ElmtExpression(const AWithAsgn: Boolean;
+  const ATypeDeclAsgn: Boolean; AArraySpreads: Boolean): TTopazExpression;
+var
+  t: TTopazSourceToken;
+  e, pom: TTopazExpression;
+begin
+  Result := nil;
+
+  if AArraySpreads and Check(stkRangeDots) then begin
+    Expect(stkRangeDots);
+    Expect(stkIdentifier);
+    exit(TTopazArraySpreadExpression.Create(FPrevious));
+  end;
+
+  try
+    if ATypeDeclAsgn then
+      Result := ElmtNilCoalescing
+    else
+      Result := ElmtRelational;
+  except
+    if Assigned(Result) then
+      Result.Free;
+
+    Result := nil;
+
+    raise;
+  end;
+
+  if AWithAsgn and Match([stkAssign, stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual]) then begin
+    t := FPrevious;
+    e := ElmtExpression(AWithAsgn);
+
+    if Result.Kind = ekVarConst then begin
+      pom := Result;
+      try
+        Result := TTopazAssignmentExpression.Create(TTopazVarConstExpression(Result).Identifier, t, e);
+      finally
+        pom.Free;
+      end;
+    end else if Assigned(e) then begin //// poprawić na Result.Kind in []
+      Result := TTopazComplexAssignmentExpression.Create(Result, e, t);
+    end else begin
+      if Assigned(e) then FreeAndNil(e);
+      if Assigned(Result) then FreeAndNil(Result);
+
+      raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT);
+    end;
+  end;
+
+  if not (Result.Kind in [ekAssignment, ekComplexAssignment]) and not ATypeDeclAsgn and Match([stkRangeDots]) then begin
+    e := ElmtExpression(false, true);
+    Result := TTopazTypeDeclRangeExpression.Create(Result, e);
+  end;
+end;
+
+function TTopazXParser.ElmtExpressions(const AWithAsgn: Boolean;
+  const ATokensStop: TTopazSourceTokenKinds; AArraySpreads: Boolean
+  ): TTopazExpression;
+var
+  p: array of TTopazExpression = nil;
+  spos: TTopazSourcePosition;
+  i: SizeInt;
+begin
+  Result := nil;
+  SetLength(p, 0);
+  spos := FCurrent.StartPos;
+
+  try
+    if not Match(ATokensStop, false) then
+    repeat
+      SetLength(p, Length(p)+1);
+      p[High(p)] := nil;
+      p[High(p)] := ElmtExpression(AWithAsgn, false, true);
+    until not Match([stkComma]);
+  except
+    for i := Low(p) to High(p) do
+      if Assigned(p[i]) then
+        p[i].Free;
+
+    raise;
+  end;
+
+  Result := TTopazPackExpression.Create;
+  TTopazPackExpression(Result).Elements.SetArray(p);
+  Result.SetPos(spos, FPrevious.EndPos);
+end;
+
+function TTopazXParser.ElmtRelational: TTopazExpression;
+begin
+  Result := ElmtBinary(@ElmtNilCoalescing, @ElmtNilCoalescing, [stkEqual, stkNotEqual,
+    stkLess, stkLessEqual, stkGreater, stkGreaterEqual, stkIn,
+    stkIs]);
+end;
+
+function TTopazXParser.ElmtNilCoalescing: TTopazExpression;
+begin
+  Result := ElmtBinary(@ElmtComplex, @ElmtComplex, [stkNilCoalescing]);
+end;
+
+function TTopazXParser.ElmtComplex: TTopazExpression;
+begin
+  Result := ElmtBinary(@ElmtMultiOrCast, @ElmtMultiOrCast, [stkPlus, stkMinus,
+    stkOr, stkXor]);
+end;
+
+function TTopazXParser.ElmtMultiOrCast: TTopazExpression;
+begin
+  Result := ElmtBinary(@ElmtPower, @ElmtPower, [stkAsterisk, stkAnd, stkDivI,
+    stkDivR, stkMod, stkShl, stkShr, stkDifference, stkAs]);
+end;
+
+function TTopazXParser.ElmtPower: TTopazExpression;
+begin
+  Result := ElmtBinary(@ElmtUnary, @ElmtUnary, [stkPower]);
+end;
+
+function TTopazXParser.ElmtUnary: TTopazExpression;
+var
+  op: TTopazSourceToken;
+begin
+  if Match([stkNot, stkPlus, stkMinus]) then begin
+    op := FPrevious;
+    Result := ElmtUnary();
+    Result := TTopazUnaryExpression.Create(Result, op);
+  end else Result := ElmtCall();
+end;
+
+function TTopazXParser.ElmtBinary(const AFirst,
+  ASecond: TTopazParserBinaryOperation; const AKinds: TTopazSourceTokenKinds
+  ): TTopazExpression;
+var
+  op: TTopazSourceToken;
+  bin: TTopazBinaryExpression absolute Result;
+  expr: TTopazExpression = nil;
+begin
+  Result := AFirst();
+
+  while Match(AKinds) do begin
+    op := FPrevious;
+
+    try
+      expr := ASecond();
+    except
+      if Assigned(expr) then
+        expr.Free;
+      if Assigned(Result) then
+        Result.Free;
+
+      Result := nil;
+      raise;
+    end;
+
+    Result := TTopazBinaryExpression.Create(Result, expr, op);
+
+    // constant evaluation while parsing (optimization)
+    //...
+  end;
+end;
+
+function TTopazXParser.ElmtCall: TTopazExpression;
+var
+  p: TTopazSourceTokenKind;
+  args: TTopazExpression;
+begin
+  Result := ElmtBasic;
+
+  try
+    while true do begin
+      CheckNilCondition(Result);
+
+      if Match([stkRoundLeft, stkSquareLeft]) then begin
+        if FPrevious.Kind = stkRoundLeft then
+          p := stkRoundRight
+        else
+          p := stkSquareRight;
+
+        args := ElmtExpressions(false, [p]);
+
+        if p = stkSquareRight then
+          Result := TTopazRetrieveExpression.Create(rkBrackets, Result, args)
+        else
+          Result := TTopazCallExpression.Create(Result, args);
+
+        CheckNilCondition(Result);
+
+        if not Check(p) and Assigned(Result) then Result.Free;
+        Expect(p);
+      end else if Match([stkDot]) then begin
+        if Match([stkRead, stkWrite], false) then
+          FCurrent.Kind := stkIdentifier;
+
+        CheckNilCondition(Result);
+
+        if Check(stkSpecialize) then begin
+          args := ElmtSpecialize();
+          Result := TTopazRetrieveExpression.Create(rkDot, Result);
+          TTopazRetrieveExpression(Result).Specialized := args;
+        end else begin
+          if not Match([stkType, stkAttribute]) then begin
+            if not Check(stkIdentifier) and Assigned(Result) then
+              Result.Free;
+            Expect(stkIdentifier);
+          end;
+
+          Result := TTopazRetrieveExpression.Create(rkDot, Result, FPrevious);
+        end;
+      end else break;
+    end;
+  except
+    on e: Exception do begin
+      FreeAndNil(Result);
+      raise;
+    end;
+  end;
+end;
+
+function TTopazXParser.ElmtBasic: TTopazExpression;
+begin
+
+end;
+
+function TTopazXParser.ElmtEnhancedString: TTopazExpression;
+var
+  es: TTopazEnhancedStringExpression absolute Result;
+  expr: TTopazExpression;
+begin
+  Result := nil;
+  Expect(stkEnhancedString);
+  Result := TTopazEnhancedStringExpression.Create;
+  //es.Elements.Add(TTopazLiteralExpression.Create(FPrevious, FInterpreter.CreateObject(TTopazObject.Create(UnicodeString(FPrevious.Term)))));
+
+  try
+    while Match([stkEnhancedString, stkInterpolationStart]) do begin
+      if FPrevious.Kind = stkEnhancedString then
+        //es.Elements.Add(TTopazLiteralExpression.Create(FPrevious, FInterpreter.CreateObject(TTopazObject.Create(UnicodeString(FPrevious.Term)))))
+      else begin
+        expr := ElmtExpression(false);
+        es.Elements.Add(expr);
+        Expect(stkInterpolationEnd);
+      end;
+    end;
+  except
+    on Exception do begin
+      FreeAndNil(Result);
+      raise;
+    end;
+  end;
+end;
+
+function TTopazXParser.ElmtDelegate(const AWithName: Boolean): TTopazExpression;
+var
+  an: TTopazDelegateExpression absolute Result;
+  ft: TTopazFuncType;
+  isconst, isref, hasdef, gendirs, islambda: boolean;
+  names: TTopazSourceTokenArray = nil;
+  exprtyp, exprdef, exprtypc, exprdefc: TTopazExpression;
+  st: TTopazStatement;
+  i, j: SizeInt;
+  dirhint: TTopazHintDirectiveKind;
+  tok: TTopazSourceToken;
+begin
+  case FPrevious.Kind of
+    stkFunction: ft := fdtFunction;
+    stkProcedure: ft := fdtProcedure;
+    stkOperator: ft := fdtOperator;
+    stkConstructor: ft := fdtConstructor;
+    stkDestructor: ft := fdtDestructor;
+    stkGeneric: ft := fdtGeneric;
+  end;
+
+  Result := TTopazDelegateExpression.Create(ft);
+
+  try
+    case ft of
+      fdtFunction, fdtProcedure, fdtGeneric:
+        if AWithName then Expect(stkIdentifier);
+      fdtOperator:
+        if not Match(TopazOverloadableOperators) then Expect(stkOperator);
+      fdtConstructor, fdtDestructor:
+        Expect(stkIdentifier);
+    end;
+
+    if (ft = fdtGeneric) and Check(stkLess) then begin
+      Expect(stkLess);
+      repeat
+        Expect(stkIdentifier);
+        FPrevious.Term := TopazUpperCase(FPrevious.Term);
+
+        if IsBuiltInType(FPrevious.Term) then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+        if an.GenericSpecs.Find(FPrevious) > -1 then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT);
+
+        an.GenericSpecs.Add(FPrevious);
+      until not Match([stkComma]);
+      Expect(stkGreater);
+    end;
+
+    Expect(stkRoundLeft);
+    hasdef := false;
+    while not Check(stkRoundRight) do begin
+      isconst := false;
+      isref := false;
+      if Check(stkConst) then begin
+        isconst := true;
+        Expect(stkConst);
+      end else if Check(stkVar) then begin
+        isref := true;
+        Expect(stkVar);
+      end;
+      SetLength(names, 0);
+
+      repeat
+        Expect(stkIdentifier);
+        FPrevious.Term := TopazUpperCase(FPrevious.Term);
+
+        if IsBuiltInType(FPrevious.Term) then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+        if TTopazSourceTokenArrayHelper.FindElement(names, FPrevious) > -1 then
+          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT);
+
+        for j := 0 to an.Params.Count-1 do begin
+          if an.Params[j].Name = FPrevious then
+            raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT);
+        end;
+
+        SetLength(names, Length(names)+1);
+        names[High(names)] := FPrevious;
+        if Check(stkComma) then Expect(stkComma);
+      until Match([stkColon]);
+
+      exprtyp := ElmtTypeDecl;
+      exprdef := nil;
+      if Check(stkAssign) or hasdef then begin
+        try
+          Match([stkAssign]);
+          hasdef := true;
+          exprdef := ElmtExpression(false);
+        except
+          on Exception do begin
+            exprtyp.Free;
+            raise;
+          end;
+        end;
+      end;
+
+      try
+        for i := Low(names) to High(names) do begin
+          if Assigned(exprtyp) then exprtypc := exprtyp.Clone else exprtypc := nil;
+          if Assigned(exprdef) then exprdefc := exprdef.Clone else exprdefc := nil;
+          an.Params.Add(TTopazFuncParamDecl.Create(names[i], exprtypc, exprdefc, isref, isconst));
+        end;
+
+        if Assigned(exprdef) then exprdef.Free;
+        if Assigned(exprtyp) then exprtyp.Free;
+      except
+        on Exception do begin
+          if Assigned(exprdef) then exprdef.Free;
+          if Assigned(exprtyp) then exprtyp.Free;
+          raise;
+        end;
+      end;
+
+      if not Check(stkRoundRight) then
+        Expect(stkSemicolon);
+    end;
+    Expect(stkRoundRight);
+
+    if ft in [fdtFunction, fdtOperator] then begin
+      Expect(stkColon);
+      an.Returns := ElmtExpression(false);
+    end else if ft = fdtGeneric then begin
+      tok := FPrevious;
+      tok.Kind := stkIdentifier;
+      tok.Term := 'AUTO';
+      an.Returns := TTopazVarConstExpression.Create(tok, true);
+    end;
+
+    islambda := false;
+    if not Check(stkArrow) then begin
+      gendirs := (ft = fdtGeneric) and Match([stkRoundLeft]);
+      if not gendirs then Expect(stkSemicolon);
+
+      CheckElementDirectives(Result, true, true);
+
+      if gendirs then Match([stkRoundRight]);
+
+      if Match([stkArrow]) then islambda := true;
+    end else begin
+      islambda := true;
+      Expect(stkArrow);
+    end;
+
+    if islambda and Check(stkExternal) then begin
+      Expect(stkExternal);
+
+      if not Check(stkIn) or not AWithName then
+        an.ExternalName := ElmtExpression(false);
+
+      Expect(stkIn);
+      an.ExternalDLL := ElmtExpression(false);
+      an.IsExternal := true;
+    end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric, fdtOperator]) then begin
+      if an.IsAbstract then
+        raise ETopazSourceError.Create(an.StartPos, an.EndPos, TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY, TOPAZ_SOURCE_ABSTRACT_HAS_BODY)
+      else if (ft = fdtGeneric) and Check(stkBegin) then begin
+        Expect(stkBegin);
+        an.Body := StmtBlock();
+      end else begin
+        an.Body := TTopazStatements.Create;
+        if ft = fdtFunction then begin
+          tok := FPrevious;
+          exprdefc := ElmtExpression();
+          an.Body.Add(TTopazExpressionStatement.Create(TTopazAssignmentExpression.Create(TTopazSourceToken.Create(stkIdentifier, 'RESULT', tok.StartPos, tok.EndPos), TTopazSourceToken.Create(stkAssign, ':=', tok.StartPos, tok.EndPos), exprdefc)));
+        end else begin
+          st := StmtExpression(false);
+          an.Body.Add(st);
+        end;
+      end;
+    end else if Check(stkBegin) then begin
+      Expect(stkBegin);
+
+      if an.IsAbstract then
+        raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY, TOPAZ_SOURCE_ABSTRACT_HAS_BODY);
+
+      an.Body := StmtBlock();
+    end;
+
+    if an.IsAbstract and Assigned(an.Body) and not an.Body.Empty then
+      raise ETopazSourceError.Create(an.Body.First.StartPos, an.Body.Last.EndPos, TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY, TOPAZ_SOURCE_ABSTRACT_HAS_BODY);
+  except
+    if Assigned(Result) then
+      FreeAndNil(Result);
+
+    raise;
+  end;
+end;
+
+function TTopazXParser.ElmtAttribute: TTopazExpression;
+var
+  t: TTopazSourceToken;
+  args: TTopazExpression = nil;
+begin
+  Expect(stkIdentifier);
+  t := FPrevious;
+  t.Term := 'CREATE';
+  Result := TTopazRetrieveExpression.Create(rkDot, TTopazVarConstExpression.Create(FPrevious, true), t);
+
+  if Match([stkRoundLeft]) then begin
+    if not Match([stkRoundRight]) then begin
+      args := ElmtExpressions(false);
+      Expect(stkRoundRight);
+    end;
+  end;
+
+  Result := TTopazCallExpression.Create(Result, args);
+end;
+
+function TTopazXParser.ElmtAttributes(AExistingList: TTopazExpression
+  ): TTopazExpression;
+var
+  p: array of TTopazExpression = nil;
+  spos: TTopazSourceToken;
+begin
+  Expect(stkAttribute);
+  Expect(stkRoundLeft);
+  spos := FPrevious;
+  SetLength(p, 0);
+
+  repeat
+    SetLength(p, Length(p)+1);
+    p[High(p)] := ElmtAttribute;
+  until not Match([stkComma]);
+
+  Expect(stkRoundRight);
+
+  if Assigned(AExistingList) then begin
+    Result := AExistingList;
+    TTopazListExpression(Result).RightBracket := FPrevious;
+    TTopazPackExpression(TTopazListExpression(Result).Elements).Elements.Append(p);
+  end else begin
+    Result := TTopazPackExpression.Create;
+    TTopazPackExpression(Result).Elements.SetArray(p);
+    Result := TTopazListExpression.Create(spos, FPrevious, Result);
+  end;
+end;
+
+function TTopazXParser.ElmtSpecialize: TTopazExpression;
+var
+  id, spos: TTopazSourceToken;
+  tab: TTopazSourceTokenArray = nil;
+  spec: TTopazSpecializeExpression absolute Result;
+begin
+  Result := nil;
+  Expect(stkSpecialize);
+  spos := FPrevious;
+  Expect(stkIdentifier);
+  id := FPrevious;
+
+  Expect(stkLess);
+  SetLength(tab, 0);
+  repeat
+    Expect(stkIdentifier);
+    SetLength(tab, Length(tab)+1);
+    tab[High(tab)] := FPrevious;
+
+    if Check(stkGreater) then break;
+  until not Match([stkComma]);
+  Expect(stkGreater);
+
+  Result := TTopazSpecializeExpression.Create(id);
+  spec.Types.SetArray(tab);
+  spec.SetPos(spos.StartPos, FPrevious.EndPos);
+end;
+
+function TTopazXParser.ElmtTypeDecl: TTopazExpression;
+var
+  td: TTopazTypeDeclExpression;
+  exf, ext: TTopazExpression;
+begin
+  Result := nil;
+  exf := nil;
+  ext := nil;
+
+  case FCurrent.Kind of
+    stkIdentifier: begin
+      Next;
+      Result := TTopazTypeDeclExpression.Create(FPrevious);
+    end;
+    stkSpecialize: Result := ElmtSpecialize;
+    stkArray: begin
+      Next;
+      Expect(stkOf);
+      Expect(stkIdentifier);
+      td := TTopazTypeDeclExpression.Create(FPrevious);
+      Result := TTopazTypeDeclArrayExpression.Create(td);
+    end;
+    else begin
+      try
+        exf := ElmtExpression(false, true);
+        Expect(stkRangeDots);
+        ext := ElmtExpression(false, true);
+        Result := TTopazTypeDeclRangeExpression.Create(exf, ext);
+      except
+        on e: exception do begin
+          if Assigned(exf) then exf.Free;
+          if Assigned(ext) then ext.Free;
+
+          raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
+        end;
+      end;
+    end;
+  end;
+end;
+
+function TTopazXParser.ElmtInline: TTopazExpression;
+var
+  ex1, ex2, ex3: TTopazExpression;
+begin
+  Result := nil;
+  Expect(stkInline);
+
+  if Check(stkIf) then begin
+    Expect(stkIf);
+    ex1 := ElmtExpression(false);
+    Expect(stkThen);
+    ex2 := ElmtExpression(true);
+    Expect(stkElse);
+    ex3 := ElmtExpression(true);
+
+    Result := TTopazInlineIfExpression.Create(ex1, ex2, ex3);
+  end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_RUNTIME_INVALID_INLINE, TOPAZ_RUNTIME_INVALID_INLINE);
+end;
+
+constructor TTopazXParser.Create;
+begin
+  inherited Create;
+
+  FLexer := TTopazSourceLexer.Create;
+  FHasError := false;
+end;
+
+destructor TTopazXParser.Destroy;
+begin
+  FLexer.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazXParser.Parse(const AFileName, ASource: TTopazSourceString; out
+  AStatements: TTopazStatements);
+var
+  s: TTopazStatement;
+begin
+  try
+    AStatements := TTopazStatements.Create;
+
+    FLexer.Load(AFileName, ASource);
+    FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
+    FLastDoc := '';
+    Next;
+
+    while not Check(stkEOF) do begin
+      try
+        s := StmtDeclaration(true);
+      except
+        on es: ETopazSourceError do begin
+          //if not Assigned(es.Interpreter) then
+          //  FInterpreter.ReportError(es.ToString);
+
+          FHasError := true;
+          break;
+        end;
+        on e: Exception do begin
+          //FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+          FHasError := true;
+          break;
+        end;
+      end;
+
+      if Assigned(s) then AStatements.Add(s) else break;
+    end;
+
+    //r := TTopazXResolver.Create(p);
+    //try
+    //  r.Resolve(stmts, nil);
+    //finally
+    //  r.Free;
+    //end;
+  except
+    on es: ETopazSourceError do begin
+      //if not Assigned(es.Interpreter) then
+        //FInterpreter.ReportError(es.ToString);
+
+      FHasError := true;
+    end;
+    on e: Exception do begin
+      //FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+      FHasError := true;
+    end;
+  end;
+end;
+
+initialization
+  InitBuiltInTypes;
+
+finalization
+  BuildInTypes.Free;
+
+end.
+

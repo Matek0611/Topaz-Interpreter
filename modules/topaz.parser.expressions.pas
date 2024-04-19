@@ -75,6 +75,23 @@ type
     property FreeObj: Boolean read FFreeObj write FFreeObj;
   end;
 
+  { TTopazXLiteralExpression }
+
+  TTopazXLiteralExpression = class(TTopazExpression)
+  private
+    FObjectPtr: Pointer;
+    FIdentifier: TTopazSourceToken;
+  public
+    constructor Create(const AID: TTopazSourceToken; const APtr: Pointer);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+
+    property ObjectPtr: Pointer read FObjectPtr write FObjectPtr;
+    property Identifier: TTopazSourceToken read FIdentifier;
+  end;
+
   { TTopazVarConstExpression }
 
   TTopazVarConstExpression = class(TTopazExpression)
@@ -390,7 +407,7 @@ type
 
 implementation
 
-uses Topaz.Interpreter;
+uses Topaz.Interpreter, Topaz.ByteCode.Interpreter;
 
 { TTopazBinaryExpression }
 
@@ -515,6 +532,46 @@ begin
 
   if Assigned(FObjectPtr) then
     TTopazLiteralExpression(Result).FObjectPtr := TTopazObject(FObjectPtr).Clone();
+end;
+
+{ TTopazXLiteralExpression }
+
+constructor TTopazXLiteralExpression.Create(const AID: TTopazSourceToken;
+  const APtr: Pointer);
+begin
+  FKind := ekLiteral;
+
+  FObjectPtr := APtr;
+  FIdentifier := AID;
+
+  SetPos(FIdentifier.StartPos, FIdentifier.EndPos);
+end;
+
+destructor TTopazXLiteralExpression.Destroy;
+begin
+  if Assigned(FObjectPtr) then
+    TTopazXObject(FObjectPtr).Free;
+
+  inherited Destroy;
+end;
+
+function TTopazXLiteralExpression.AsString: TTopazSourceString;
+begin
+  if Assigned(FObjectPtr) then
+    Result := TTopazXObject(FObjectPtr).AsString()
+  else
+    Result := 'nil';
+
+  Result := '<' + Result + '>';
+end;
+
+function TTopazXLiteralExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazXLiteralExpression.Create(FIdentifier, nil);
+  CloneBasics(Result);
+
+  if Assigned(FObjectPtr) then
+    TTopazLiteralExpression(Result).FObjectPtr := TTopazXObject(FObjectPtr).Clone();
 end;
 
 { TTopazVarConstExpression }

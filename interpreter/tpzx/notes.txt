@@ -1,0 +1,41 @@
+ref $1 // when arg is by ref
+$F2 is double
+$1 is n
+$A1 is fact
+var $F2 $1
+move $1 rbp+0
+module...
+func: 0 def, 1 const, 2 var/ref
+flag $A1 platform
+literal $F1 9
+attribute $A1
+$$NATIVE_$
+///////////
+
+%0 func $A1 1 0 $F2
+%1   alias rbp+0 $1
+%3   push $1
+%4   literal $F1 1
+%5   operator >
+%6   test %15
+%7   push $1
+%8   push $1
+%9   literal $F1 1
+%10  operator -
+%11  call $A1
+%12  operator *
+%13  set $result // set = move + pop
+%14  jump %17
+%15  literal $F1 1
+%16  set $result
+%17  return
+
+var $F1 $1
+
+push $1
+call $SYSTEM_$READLINE
+push $1
+literal $F5 '! = '
+push $1
+call $A1
+call $SYSTEM_$WRITELINE

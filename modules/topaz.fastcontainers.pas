@@ -331,8 +331,8 @@ type
   { TTopazObjectList }
 
   generic TTopazObjectList<T: class> = packed class(specialize TTopazList<T>)
-  private
-    procedure ElementFree(var AElement: T);
+  protected
+    procedure ElementFree(var AElement: T); virtual;
   public
     constructor Create;
     constructor Create(const AArray: TTopazListOfT);
@@ -1873,7 +1873,8 @@ end;
 
 procedure TTopazObjectList.ElementFree(var AElement: T);
 begin
-  if Assigned(AElement) then AElement.Free;
+  if Assigned(AElement) then
+    AElement.Free;
 end;
 
 constructor TTopazObjectList.Create;

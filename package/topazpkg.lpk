@@ -25,7 +25,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="15">
+    <Files Count="17">
       <Item1>
         <Filename Value="..\Modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -86,6 +86,14 @@
         <Filename Value="..\modules\topaz.bytecode.interpreter.pas"/>
         <UnitName Value="Topaz.ByteCode.Interpreter"/>
       </Item15>
+      <Item16>
+        <Filename Value="..\modules\topaz.bytecode.natives.pas"/>
+        <UnitName Value="Topaz.ByteCode.Natives"/>
+      </Item16>
+      <Item17>
+        <Filename Value="..\modules\topaz.bytecode.emitter.pas"/>
+        <UnitName Value="topaz.bytecode.emitter"/>
+      </Item17>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

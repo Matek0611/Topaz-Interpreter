@@ -13,7 +13,7 @@ uses
   Topaz.Interpreter, Topaz.ErrorCodes, Topaz.ExternalCalls, 
   Topaz.NativeElements, Topaz.TopazAssembly, Topaz.Console, 
   Topaz.CodeAnalyzer, Topaz.Regex, Topaz.ByteCode.Interpreter, 
-  LazarusPackageIntf;
+  Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter, LazarusPackageIntf;
 
 implementation
 

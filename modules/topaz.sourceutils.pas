@@ -63,7 +63,7 @@ type
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
       const AMsg: TTopazSourceString; const ACode: TTopazSourceSize;
-      const AInterpreter: TObject);
+      const AInterpreter: TObject = nil);
 
     function ToString: TTopazSourceString; reintroduce;
 
@@ -225,7 +225,7 @@ var
 
 implementation
 
-uses LazUTF8, LazUTF16, Topaz.Interpreter;
+uses LazUTF8, LazUTF16, Topaz.Interpreter, Topaz.ByteCode.Interpreter;
 
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
