@@ -116,10 +116,10 @@ type
   public
     constructor Create(const ASize: TTopazXTypeNaturalSize); reintroduce;
 
-    function CreateObjectTiny(const AValue: Byte): TTopazXObject;
-    function CreateObjectSmall(const AValue: Word): TTopazXObject;
-    function CreateObjectNormal(const AValue: LongWord): TTopazXObject;
-    function CreateObjectLong(const AValue: QWord): TTopazXObject;
+    function CreateObjectTiny(const AValue: Byte; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectSmall(const AValue: Word; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectNormal(const AValue: LongWord; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectLong(const AValue: QWord; AIsLiteral: Boolean = false): TTopazXObject;
 
     procedure UpdateValueTiny(AObject: TTopazXObject; const AValue: Byte); inline;
     procedure UpdateValueSmall(AObject: TTopazXObject; const AValue: Word); inline;
@@ -153,10 +153,10 @@ type
   public
     constructor Create(const ASize: TTopazXTypeIntegerSize); reintroduce;
 
-    function CreateObjectTiny(const AValue: ShortInt): TTopazXObject;
-    function CreateObjectSmall(const AValue: SmallInt): TTopazXObject;
-    function CreateObjectNormal(const AValue: LongInt): TTopazXObject;
-    function CreateObjectLong(const AValue: Int64): TTopazXObject;
+    function CreateObjectTiny(const AValue: ShortInt; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectSmall(const AValue: SmallInt; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectNormal(const AValue: LongInt; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectLong(const AValue: Int64; AIsLiteral: Boolean = false): TTopazXObject;
 
     procedure UpdateValueTiny(AObject: TTopazXObject; const AValue: ShortInt); inline;
     procedure UpdateValueSmall(AObject: TTopazXObject; const AValue: SmallInt); inline;
@@ -191,9 +191,9 @@ type
   public
     constructor Create(const ASize: TTopazXTypeFloatSize); reintroduce;
 
-    function CreateObjectSingle(const AValue: Single): TTopazXObject;
-    function CreateObjectDouble(const AValue: Double): TTopazXObject;
-    function CreateObjectCurrency(const AValue: Currency): TTopazXObject;
+    function CreateObjectSingle(const AValue: Single; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectDouble(const AValue: Double; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectCurrency(const AValue: Currency; AIsLiteral: Boolean = false): TTopazXObject;
 
     procedure UpdateValueSingle(AObject: TTopazXObject; const AValue: Single); inline;
     procedure UpdateValueDouble(AObject: TTopazXObject; const AValue: Double); inline;
@@ -216,7 +216,7 @@ type
   public
     constructor Create; override;
 
-    function CreateObject(const AValue: Boolean): TTopazXObject;
+    function CreateObject(const AValue: Boolean; AIsLiteral: Boolean = false): TTopazXObject;
 
     procedure UpdateValue(AObject: TTopazXObject; const AValue: Boolean); inline;
 
@@ -243,8 +243,8 @@ type
   public
     constructor Create(const AWide: Boolean); reintroduce;
 
-    function CreateObjectChar(const AValue: Char): TTopazXObject;
-    function CreateObjectWideChar(const AValue: WideChar): TTopazXObject;
+    function CreateObjectChar(const AValue: Char; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectWideChar(const AValue: WideChar; AIsLiteral: Boolean = false): TTopazXObject;
 
     procedure UpdateValueChar(AObject: TTopazXObject; const AValue: Char); inline;
     procedure UpdateValueWideChar(AObject: TTopazXObject; const AValue: WideChar); inline;
@@ -274,8 +274,8 @@ type
   public
     constructor Create(const AWide: Boolean); reintroduce;
 
-    function CreateObjectCString(const AValue: PChar): TTopazXObject;
-    function CreateObjectCWideString(const AValue: PWideChar): TTopazXObject;
+    function CreateObjectCString(const AValue: PChar; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectCWideString(const AValue: PWideChar; AIsLiteral: Boolean = false): TTopazXObject;
 
     procedure UpdateValueCString(AObject: TTopazXObject; const AValue: PChar); inline;
     procedure UpdateValueCWideString(AObject: TTopazXObject; const AValue: PWideChar); inline;
@@ -299,15 +299,16 @@ type
   private
     FCoding: TTopazXTypeStringCoding;
     FCustomCode: TSystemCodePage;
+    FCustomName: TTopazSourceString;
   public
     constructor Create(const ACoding: TTopazXTypeStringCoding); overload;
-    constructor Create(const ACustomCode: TSystemCodePage); overload;
+    constructor Create(const ACustomCode: TSystemCodePage; ACustomName: TTopazSourceString); overload;
 
-    function CreateObjectAnsi(const AValue: AnsiString): TTopazXObject;
-    function CreateObjectWide(const AValue: WideString): TTopazXObject;
-    function CreateObjectRaw(const AValue: RawByteString): TTopazXObject;
-    function CreateObjectUnicode(const AValue: UnicodeString): TTopazXObject;
-    function CreateObjectCustom(const AValue: RawByteString): TTopazXObject;
+    function CreateObjectAnsi(const AValue: AnsiString; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectWide(const AValue: WideString; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectRaw(const AValue: RawByteString; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectUnicode(const AValue: UnicodeString; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObjectCustom(const AValue: RawByteString; AIsLiteral: Boolean = false): TTopazXObject;
 
     procedure UpdateValueAnsi(AObject: TTopazXObject; const AValue: AnsiString); inline;
     procedure UpdateValueWide(AObject: TTopazXObject; const AValue: WideString); inline;
@@ -325,6 +326,7 @@ type
 
     property Coding: TTopazXTypeStringCoding read FCoding;
     property CustomCode: TSystemCodePage read FCustomCode;
+    property CustomName: TTopazSourceString read FCustomName;
   end;
 
   { TTopazXTypeCustomRange }
@@ -333,22 +335,25 @@ type
   protected type
     PType = ^T;
   private
+    FCustomName: TTopazSourceString;
     FValueFrom: T;
     FValueTo: T;
   protected
     procedure DoUpdateValue(AObject: TTopazXObject; const AValue: T); virtual;
   public
-    constructor Create(const AFrom, ATo: T); reintroduce;
+    constructor Create(const AFrom, ATo: T; ACustomName: TTopazSourceString = ''); reintroduce;
 
-    function CreateObject(const AValue: T): TTopazXObject;
+    function CreateObject(const AValue: T; AIsLiteral: Boolean = false): TTopazXObject;
 
     function CheckValue(AValue: T): T; inline;
     procedure UpdateValue(AObject: TTopazXObject; const AValue: T); inline;
+    function Name: TTopazSourceString; override;
 
     function TypeSize: SizeInt; override;
 
     property ValueFrom: T read FValueFrom;
     property ValueTo: T read FValueTo;
+    property CustomName: TTopazSourceString read FCustomName;
   end;
 
   { TTopazXTypeCustomSimpleRange }
@@ -436,7 +441,7 @@ type
     constructor Create(const AName: TTopazSourceString); reintroduce;
     destructor Destroy; override;
 
-    function CreateObject(const AValue: Int64): TTopazXObject;
+    function CreateObject(const AValue: Int64; AIsLiteral: Boolean = false): TTopazXObject;
 
     function CheckValue(AValue: Int64): Int64; inline;
     procedure UpdateValue(AObject: TTopazXObject; AValue: Int64); inline;
@@ -701,12 +706,18 @@ type
     FGlobalTypes: TTopazXTypes;
     FGlobalVarConst: TTopazXVarConstMap;
     FModules: TTopazXModules;
+  protected
+    procedure InitGlobals;
   public
     constructor Create;
     destructor Destroy; override;
 
     function Run(const AFileName, ACode: TTopazSourceString): Boolean;
     function RunFromFile(const AFileName: TTopazSourceString): Boolean;
+
+    procedure AddGlobalType(AType: TTopazXType);
+    procedure AddGlobalVarConst(AVarConst: TTopazXVariable);
+    procedure AddGlobalFunction(AFunc: TTopazXFunction);
 
     property GlobalVarConst: TTopazXVarConstMap read FGlobalVarConst;
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
@@ -853,31 +864,36 @@ begin
   end;
 end;
 
-function TTopazXTypeNatural.CreateObjectTiny(const AValue: Byte): TTopazXObject;
+function TTopazXTypeNatural.CreateObjectTiny(const AValue: Byte;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueTiny(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeNatural.CreateObjectSmall(const AValue: Word
-  ): TTopazXObject;
+function TTopazXTypeNatural.CreateObjectSmall(const AValue: Word;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueSmall(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeNatural.CreateObjectNormal(const AValue: LongWord
-  ): TTopazXObject;
+function TTopazXTypeNatural.CreateObjectNormal(const AValue: LongWord;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueNormal(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeNatural.CreateObjectLong(const AValue: QWord
-  ): TTopazXObject;
+function TTopazXTypeNatural.CreateObjectLong(const AValue: QWord;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueLong(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeNatural.UpdateValueTiny(AObject: TTopazXObject;
@@ -1057,32 +1073,35 @@ begin
   end;
 end;
 
-function TTopazXTypeInteger.CreateObjectTiny(const AValue: ShortInt
-  ): TTopazXObject;
+function TTopazXTypeInteger.CreateObjectTiny(const AValue: ShortInt;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueTiny(Result, AValue);
 end;
 
-function TTopazXTypeInteger.CreateObjectSmall(const AValue: SmallInt
-  ): TTopazXObject;
+function TTopazXTypeInteger.CreateObjectSmall(const AValue: SmallInt;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueSmall(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeInteger.CreateObjectNormal(const AValue: LongInt
-  ): TTopazXObject;
+function TTopazXTypeInteger.CreateObjectNormal(const AValue: LongInt;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueNormal(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeInteger.CreateObjectLong(const AValue: Int64
-  ): TTopazXObject;
+function TTopazXTypeInteger.CreateObjectLong(const AValue: Int64;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueLong(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeInteger.UpdateValueTiny(AObject: TTopazXObject;
@@ -1260,25 +1279,28 @@ begin
   end;
 end;
 
-function TTopazXTypeFloat.CreateObjectSingle(const AValue: Single
-  ): TTopazXObject;
+function TTopazXTypeFloat.CreateObjectSingle(const AValue: Single;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueSingle(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeFloat.CreateObjectDouble(const AValue: Double
-  ): TTopazXObject;
+function TTopazXTypeFloat.CreateObjectDouble(const AValue: Double;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueDouble(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeFloat.CreateObjectCurrency(const AValue: Currency
-  ): TTopazXObject;
+function TTopazXTypeFloat.CreateObjectCurrency(const AValue: Currency;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueCurrency(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeFloat.UpdateValueSingle(AObject: TTopazXObject;
@@ -1421,10 +1443,12 @@ begin
   FKind := okBoolean;
 end;
 
-function TTopazXTypeBoolean.CreateObject(const AValue: Boolean): TTopazXObject;
+function TTopazXTypeBoolean.CreateObject(const AValue: Boolean;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValue(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeBoolean.UpdateValue(AObject: TTopazXObject;
@@ -1497,17 +1521,20 @@ begin
     FKind := okChar;
 end;
 
-function TTopazXTypeChar.CreateObjectChar(const AValue: Char): TTopazXObject;
+function TTopazXTypeChar.CreateObjectChar(const AValue: Char;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueChar(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeChar.CreateObjectWideChar(const AValue: WideChar
-  ): TTopazXObject;
+function TTopazXTypeChar.CreateObjectWideChar(const AValue: WideChar;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueWideChar(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeChar.UpdateValueChar(AObject: TTopazXObject;
@@ -1614,18 +1641,20 @@ begin
     FKind := okPChar;
 end;
 
-function TTopazXTypeCString.CreateObjectCString(const AValue: PChar
-  ): TTopazXObject;
+function TTopazXTypeCString.CreateObjectCString(const AValue: PChar;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueCString(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeCString.CreateObjectCWideString(const AValue: PWideChar
-  ): TTopazXObject;
+function TTopazXTypeCString.CreateObjectCWideString(const AValue: PWideChar;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueCWideString(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeCString.UpdateValueCString(AObject: TTopazXObject;
@@ -1731,7 +1760,8 @@ begin
   end;
 end;
 
-constructor TTopazXTypeString.Create(const ACustomCode: TSystemCodePage);
+constructor TTopazXTypeString.Create(const ACustomCode: TSystemCodePage;
+  ACustomName: TTopazSourceString);
 begin
   inherited Create;
 
@@ -1739,41 +1769,47 @@ begin
 
   FCoding := tscRaw;
   FCustomCode := ACustomCode;
+  FCustomName := TopazUpperCase(ACustomName);
 end;
 
-function TTopazXTypeString.CreateObjectAnsi(const AValue: AnsiString
-  ): TTopazXObject;
+function TTopazXTypeString.CreateObjectAnsi(const AValue: AnsiString;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueAnsi(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeString.CreateObjectWide(const AValue: WideString
-  ): TTopazXObject;
+function TTopazXTypeString.CreateObjectWide(const AValue: WideString;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueWide(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeString.CreateObjectRaw(const AValue: RawByteString
-  ): TTopazXObject;
+function TTopazXTypeString.CreateObjectRaw(const AValue: RawByteString;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueRaw(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeString.CreateObjectUnicode(const AValue: UnicodeString
-  ): TTopazXObject;
+function TTopazXTypeString.CreateObjectUnicode(const AValue: UnicodeString;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueUnicode(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
-function TTopazXTypeString.CreateObjectCustom(const AValue: RawByteString
-  ): TTopazXObject;
+function TTopazXTypeString.CreateObjectCustom(const AValue: RawByteString;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValueCustom(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeString.UpdateValueAnsi(AObject: TTopazXObject;
@@ -1843,7 +1879,9 @@ end;
 
 function TTopazXTypeString.Name: TTopazSourceString;
 begin
-  case FCoding of
+  if FCustomName <> '' then
+    Result := FCustomName
+  else case FCoding of
     tscAnsi:
       Result := 'ANSISTRING';
     tscWide:
@@ -1890,7 +1928,8 @@ begin
   //
 end;
 
-constructor TTopazXTypeCustomRange.Create(const AFrom, ATo: T);
+constructor TTopazXTypeCustomRange.Create(const AFrom, ATo: T;
+  ACustomName: TTopazSourceString);
 begin
   inherited Create;
 
@@ -1898,12 +1937,15 @@ begin
 
   FValueFrom := AFrom;
   FValueTo := ATo;
+  FCustomName := TopazUpperCase(ACustomName);
 end;
 
-function TTopazXTypeCustomRange.CreateObject(const AValue: T): TTopazXObject;
+function TTopazXTypeCustomRange.CreateObject(const AValue: T;
+  AIsLiteral: Boolean): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValue(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeCustomRange.CheckValue(AValue: T): T;
@@ -1919,6 +1961,11 @@ procedure TTopazXTypeCustomRange.UpdateValue(AObject: TTopazXObject;
   const AValue: T);
 begin
   DoUpdateValue(AObject, CheckValue(AValue));
+end;
+
+function TTopazXTypeCustomRange.Name: TTopazSourceString;
+begin
+  Result := FCustomName;
 end;
 
 function TTopazXTypeCustomRange.TypeSize: SizeInt;
@@ -1973,6 +2020,7 @@ end;
 
 function TTopazXTypeIntegerRange.Name: TTopazSourceString;
 begin
+  if FCustomName <> '' then exit;
   Result := 'RANGE($' + IntToHex(FValueFrom) + ', $' + IntToHex(FValueTo) {%H-}+ ')';
 end;
 
@@ -1992,6 +2040,7 @@ end;
 
 function TTopazXTypeFloatRange.Name: TTopazSourceString;
 begin
+  if FCustomName <> '' then exit;
   Result := 'RANGE(' + FloatToStr(FValueFrom, TopazConvertFormatSettings) + ', ' + FloatToStr(FValueTo, TopazConvertFormatSettings) {%H-}+ ')';
 end;
 
@@ -2010,6 +2059,7 @@ end;
 
 function TTopazXTypeCharRange.Name: TTopazSourceString;
 begin
+  if FCustomName <> '' then exit;
   Result := 'RANGE(#' + IntToStr(Ord(FValueFrom)) + ', #' + IntToStr(Ord(FValueTo)) {%H-}+ ')';
 end;
 
@@ -2034,6 +2084,7 @@ end;
 
 function TTopazXTypeStringRange.Name: TTopazSourceString;
 begin
+  if FCustomName <> '' then exit;
   Result := 'RANGE("' + FValueFrom + '", "' + FValueTo + '")';
 end;
 
@@ -2139,10 +2190,12 @@ begin
   inherited Destroy;
 end;
 
-function TTopazXTypeEnum.CreateObject(const AValue: Int64): TTopazXObject;
+function TTopazXTypeEnum.CreateObject(const AValue: Int64; AIsLiteral: Boolean
+  ): TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
   UpdateValue(Result, AValue);
+  Result.FIsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeEnum.CheckValue(AValue: Int64): Int64;
@@ -2568,6 +2621,7 @@ begin
   Result.FTyp := FTyp;
   Result.FData := CopyData;
   Result.FTypData := CopyTypData(Result);
+  Result.FIsLiteral := FIsLiteral;
 end;
 
 function TTopazXObject.AsString: UnicodeString;
@@ -2742,6 +2796,38 @@ end;
 
 { TTopazXVirtualMachine }
 
+procedure TTopazXVirtualMachine.InitGlobals;
+begin
+  // built-in types
+  AddGlobalType(TTopazXTypeNatural.Create(tnsTiny));
+  AddGlobalType(TTopazXTypeNatural.Create(tnsSmall));
+  AddGlobalType(TTopazXTypeNatural.Create(tnsNormal));
+  AddGlobalType(TTopazXTypeNatural.Create(tnsLong));
+  AddGlobalType(TTopazXTypeInteger.Create(tnsTiny));
+  AddGlobalType(TTopazXTypeInteger.Create(tnsSmall));
+  AddGlobalType(TTopazXTypeInteger.Create(tnsNormal));
+  AddGlobalType(TTopazXTypeInteger.Create(tnsLong));
+  AddGlobalType(TTopazXTypeFloat.Create(tfsSingle));
+  AddGlobalType(TTopazXTypeFloat.Create(tfsDouble));
+  AddGlobalType(TTopazXTypeFloat.Create(tfsCurrency));
+  AddGlobalType(TTopazXTypeBoolean.Create);
+  AddGlobalType(TTopazXTypeChar.Create(false));
+  AddGlobalType(TTopazXTypeChar.Create(true));
+  AddGlobalType(TTopazXTypeCString.Create(false));
+  AddGlobalType(TTopazXTypeCString.Create(true));
+  AddGlobalType(TTopazXTypeString.Create(tscAnsi));
+  AddGlobalType(TTopazXTypeString.Create(tscWide));
+  AddGlobalType(TTopazXTypeString.Create(tscUnicode));
+  AddGlobalType(TTopazXTypeString.Create(tscRaw));
+
+  // var/const
+
+  // funcs
+
+  // other
+
+end;
+
 constructor TTopazXVirtualMachine.Create;
 begin
   inherited Create;
@@ -2750,6 +2836,8 @@ begin
   FGlobalTypes := TTopazXTypes.Create;
   FGlobalFunctions := TTopazXFunctions.Create;
   FModules := TTopazXModules.Create;
+
+  InitGlobals;
 end;
 
 destructor TTopazXVirtualMachine.Destroy;
@@ -2789,6 +2877,37 @@ begin
       //ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
     end;
   end;
+end;
+
+procedure TTopazXVirtualMachine.AddGlobalType(AType: TTopazXType);
+var
+  nhash: UInt32;
+begin
+  if not Assigned(AType) then exit;
+
+  nhash := AType.NameHash;
+
+  if FGlobalTypes.FindOnly(nhash) then exit;
+
+  FGlobalTypes[nhash] := AType;
+end;
+
+procedure TTopazXVirtualMachine.AddGlobalVarConst(AVarConst: TTopazXVariable);
+var
+  nhash: UInt32;
+begin
+  if not Assigned(AVarConst) then exit;
+
+  nhash := AVarConst.NameHash;
+
+  if FGlobalVarConst.FindOnly(nhash) then exit;
+
+  FGlobalVarConst[nhash] := AVarConst;
+end;
+
+procedure TTopazXVirtualMachine.AddGlobalFunction(AFunc: TTopazXFunction);
+begin
+  //todo
 end;
 
 end.

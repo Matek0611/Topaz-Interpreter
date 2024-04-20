@@ -18,6 +18,7 @@ type
   public type
     TTopazParserBinaryOperation = function: TTopazExpression of object;
   private
+    FVM: TTopazXVirtualMachine;
     FCurrent, FPrevious: TTopazSourceToken;
     FLexer: TTopazSourceLexer;
     FHasError: Boolean;
@@ -70,11 +71,11 @@ type
     function ElmtTypeDecl: TTopazExpression;
     function ElmtInline: TTopazExpression;
   public
-    constructor Create;
+    constructor Create(AVM: TTopazXVirtualMachine);
     destructor Destroy; override;
 
     procedure Parse(const AFileName, ASource: TTopazSourceString;
-      out AStatements: TTopazStatements);
+      out AStatements: TTopazStatements; out AError: TTopazSourceString);
 
     property Current: TTopazSourceToken read FCurrent;
     property HasError: Boolean read FHasError;
@@ -1246,24 +1247,75 @@ begin
 end;
 
 function TTopazXParser.ElmtBasic: TTopazExpression;
-begin
+var
+  res: TTopazExpression absolute Result;
 
+  procedure AnalyzeChar; inline;
+  var
+    v: QWord = 0;
+  begin
+    Next;
+    TryStrToQWord(FPrevious.Term{%H-}, v);
+
+    if v > 255 then
+      res := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeChar(FVM.GlobalTypes[Hash('CHAR')]).CreateObjectChar(Char(v), true))
+    else
+      res := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeChar(FVM.GlobalTypes[Hash('WIDECHAR')]).CreateObjectWideChar(WideChar(v), true));
+  end;
+
+  procedure AnalyzeInteger; inline;
+  var
+    v: QWord = 0;
+  begin
+    Next;
+    TryStrToQWord(FPrevious.Term{%H-}, v);
+
+    //if v < High(LongInt) + 1 then
+    //  res :=
+    //else if v < High(Int64) + 1 then
+    //  res :=
+    //else res := ;
+  end;
+
+begin
+  case FCurrent.Kind of
+    stkString: begin
+      Next;
+      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeString(FVM.GlobalTypes[Hash('UNICODESTRING')]).CreateObjectUnicode(FPrevious.Term, true));
+    end;
+    stkTrue, stkFalse: begin
+      Next;
+      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeBoolean(FVM.GlobalTypes[Hash('BOOLEAN')]).CreateObject(FPrevious.Kind = stkTrue, true));
+    end;
+    stkChar:
+      AnalyzeChar;
+    stkInteger:
+      AnalyzeInteger;
+    stkFloat: begin
+
+    end;
+    else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+  end;
+
+  CheckNilCondition(Result);
 end;
 
 function TTopazXParser.ElmtEnhancedString: TTopazExpression;
 var
   es: TTopazEnhancedStringExpression absolute Result;
   expr: TTopazExpression;
+  typ: TTopazXTypeString;
 begin
   Result := nil;
   Expect(stkEnhancedString);
   Result := TTopazEnhancedStringExpression.Create;
-  //es.Elements.Add(TTopazLiteralExpression.Create(FPrevious, FInterpreter.CreateObject(TTopazObject.Create(UnicodeString(FPrevious.Term)))));
+  typ := TTopazXTypeString(FVM.GlobalTypes[Hash('UNICODESTRING')]);
+  es.Elements.Add(TTopazXLiteralExpression.Create(FPrevious, typ.CreateObjectUnicode(FPrevious.Term, true)));
 
   try
     while Match([stkEnhancedString, stkInterpolationStart]) do begin
       if FPrevious.Kind = stkEnhancedString then
-        //es.Elements.Add(TTopazLiteralExpression.Create(FPrevious, FInterpreter.CreateObject(TTopazObject.Create(UnicodeString(FPrevious.Term)))))
+        es.Elements.Add(TTopazXLiteralExpression.Create(FPrevious, typ.CreateObjectUnicode(FPrevious.Term, true)))
       else begin
         expr := ElmtExpression(false);
         es.Elements.Add(expr);
@@ -1603,12 +1655,13 @@ begin
   end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_RUNTIME_INVALID_INLINE, TOPAZ_RUNTIME_INVALID_INLINE);
 end;
 
-constructor TTopazXParser.Create;
+constructor TTopazXParser.Create(AVM: TTopazXVirtualMachine);
 begin
   inherited Create;
 
   FLexer := TTopazSourceLexer.Create;
   FHasError := false;
+  FVM := AVM;
 end;
 
 destructor TTopazXParser.Destroy;
@@ -1619,11 +1672,14 @@ begin
 end;
 
 procedure TTopazXParser.Parse(const AFileName, ASource: TTopazSourceString; out
-  AStatements: TTopazStatements);
+  AStatements: TTopazStatements; out AError: TTopazSourceString);
 var
   s: TTopazStatement;
 begin
   try
+    FHasError := false;
+    AError := '';
+
     AStatements := TTopazStatements.Create;
 
     FLexer.Load(AFileName, ASource);
@@ -1632,24 +1688,10 @@ begin
     Next;
 
     while not Check(stkEOF) do begin
-      try
-        s := StmtDeclaration(true);
-      except
-        on es: ETopazSourceError do begin
-          //if not Assigned(es.Interpreter) then
-          //  FInterpreter.ReportError(es.ToString);
+      s := StmtDeclaration(true);
 
-          FHasError := true;
-          break;
-        end;
-        on e: Exception do begin
-          //FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
-          FHasError := true;
-          break;
-        end;
-      end;
-
-      if Assigned(s) then AStatements.Add(s) else break;
+      if Assigned(s) then
+        AStatements.Add(s) else break;
     end;
 
     //r := TTopazXResolver.Create(p);
@@ -1660,13 +1702,11 @@ begin
     //end;
   except
     on es: ETopazSourceError do begin
-      //if not Assigned(es.Interpreter) then
-        //FInterpreter.ReportError(es.ToString);
-
+      AError := es.ToString;
       FHasError := true;
     end;
     on e: Exception do begin
-      //FInterpreter.ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]));
+      AError := WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]);
       FHasError := true;
     end;
   end;
