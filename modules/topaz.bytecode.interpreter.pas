@@ -2853,6 +2853,8 @@ end;
 function TTopazXVirtualMachine.Run(const AFileName, ACode: TTopazSourceString
   ): Boolean;
 begin
+  Result := true;
+
 
 end;
 
