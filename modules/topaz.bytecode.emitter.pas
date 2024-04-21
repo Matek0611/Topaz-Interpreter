@@ -179,274 +179,6 @@ begin
   Result := BuildInTypes.QuickFind(TopazUpperCase(AName), @CompareUStr) > 0;
 end;
 
-{ TTopazXEmitter }
-
-constructor TTopazXEmitter.Create(AVM: TTopazXVirtualMachine);
-begin
-  inherited Create;
-
-  FVM := AVM;
-end;
-
-destructor TTopazXEmitter.Destroy;
-begin
-  inherited Destroy;
-end;
-
-procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; var ACode: TByteArray
-  );
-begin
-
-end;
-
-{ TTopazXResolver }
-
-procedure TTopazXResolver.StartScope;
-begin
-  FScopes.Add(TTopazXResolverMap.Create());
-end;
-
-procedure TTopazXResolver.EndScope;
-begin
-  FScopes.Pop.Free;
-end;
-
-function TTopazXResolver.ResolveLocalElement(const AToken: TTopazSourceToken
-  ): SizeInt;
-var
-  ec, lvl: SizeInt;
-begin
-  Result := -1;
-  ec := FScopes.Count;
-
-  for lvl := ec-1 downto 0 do begin
-    if FScopes[lvl].FindOnly(TopazUpperCase(AToken.Term)) then
-      exit(ec - lvl - 1);
-  end;
-end;
-
-procedure TTopazXResolver.DeclareElement(const AToken: TTopazSourceToken);
-begin
-  if FScopes.Empty then exit;
-
-  FScopes.Last[TopazUpperCase(AToken.Term)] := false;
-end;
-
-procedure TTopazXResolver.DefineElement(const AToken: TTopazSourceToken);
-begin
-  if FScopes.Empty then exit;
-
-  FScopes.Last[TopazUpperCase(AToken.Term)] := true;
-end;
-
-constructor TTopazXResolver.Create(const AParser: TTopazXParser);
-begin
-  inherited Create;
-
-  FParser := AParser;
-  FScopes := TTopazXResolverList.Create;
-  FLoops := 0;
-  FClassStack.Reset;
-end;
-
-destructor TTopazXResolver.Destroy;
-begin
-  FScopes.Free;
-
-  inherited Destroy;
-end;
-
-procedure TTopazXResolver.Visit(AStmt: TTopazStatement;
-  const AKind: TTopazStatementKind; const AThread: TThread);
-var
-  i: SizeInt;
-begin
-  if not Assigned(AStmt) then exit;
-
-  case AKind of
-    skExpression:
-      Resolve(TTopazExpressionStatement(AStmt).Expression, AThread);
-    skBlock, skProtected: begin
-      StartScope;
-      Resolve(TTopazBlockStatement(AStmt).Statements, AThread);
-      EndScope;
-    end;
-    skVarConstDecl: begin
-      DeclareElement(TTopazVarConstDeclStatement(AStmt).Name);
-      if Assigned(TTopazVarConstDeclStatement(AStmt).Expression) then
-        Resolve(TTopazVarConstDeclStatement(AStmt).Expression, AThread);
-      DefineElement(TTopazVarConstDeclStatement(AStmt).Name);
-    end;
-    skPack:
-      Resolve(TTopazPackStatement(AStmt).Statements, AThread);
-    skIf: begin
-      Resolve(TTopazIfStatement(AStmt).Condition, AThread);
-      Resolve(TTopazIfStatement(AStmt).TrueBranch, AThread);
-      Resolve(TTopazIfStatement(AStmt).ElseBranch, AThread);
-    end;
-    skWhile: begin
-      Inc(FLoops);
-      Resolve(TTopazWhileStatement(AStmt).Condition, AThread);
-      Resolve(TTopazWhileStatement(AStmt).Body, AThread);
-      Dec(FLoops);
-    end;
-    skForSimple: begin
-      Inc(FLoops);
-      Resolve(TTopazSimpleForStatement(AStmt).Body, AThread);
-      Resolve(TTopazSimpleForStatement(AStmt).CounterType, AThread);
-      Resolve(TTopazSimpleForStatement(AStmt).InitValue, AThread);
-      Resolve(TTopazSimpleForStatement(AStmt).FinalValue, AThread);
-      if TTopazSimpleForStatement(AStmt).CustomCounter then
-        DeclareElement(TTopazSimpleForStatement(AStmt).Counter);
-      Dec(FLoops);
-    end;
-    skForeach: begin
-      Inc(FLoops);
-      Resolve(TTopazForeachStatement(AStmt).Collection, AThread);
-      Resolve(TTopazForeachStatement(AStmt).Body, AThread);
-      Resolve(TTopazForeachStatement(AStmt).CounterType, AThread);
-      if TTopazForeachStatement(AStmt).CustomCounter then
-        DeclareElement(TTopazForeachStatement(AStmt).Counter);
-      Dec(FLoops);
-    end;
-    skBreak, skContinue: begin
-      if FLoops <= 0 then
-        raise ETopazSourceError.Create(AStmt.StartPos, AStmt.EndPos, UnicodeFormat(TOPAZ_RS_RESOLVER_OUTSIDE_LOOP, [IfThen(AStmt.Kind = skBreak, 'BREAK', 'CONTINUE')]), TOPAZ_RESOLVER_OUTSIDE_LOOP);
-
-      Resolve(TTopazLoopControlStatement(AStmt).Condition, AThread);
-
-      if AKind = skBreak then begin
-        TTopazBreakStatement(AStmt).LoopDepth := FLoops;
-        Resolve(TTopazBreakStatement(AStmt).ExitParam, AThread);
-      end;
-    end;
-    skAsm: begin
-      if TTopazAssemblyStatement(AStmt).IsExternal then
-        Resolve(TTopazAssemblyStatement(AStmt).FileName, AThread);
-    end;
-    skFuncDecl:
-      Resolve(TTopazFuncDeclStatement(AStmt).Base, AThread);
-    skExit:
-      Resolve(TTopazExitStatement(AStmt).CodeExpression, AThread);
-    skWith: begin
-      Resolve(TTopazWithStatement(AStmt).Elements, AThread);
-      Resolve(TTopazWithStatement(AStmt).Body, AThread);
-    end;
-    skCase: begin
-      Resolve(TTopazCaseStatement(AStmt).Value, AThread);
-
-      if Assigned(TTopazCaseStatement(AStmt).DefaultCase) then begin
-        Resolve(TTopazCaseStatement(AStmt).DefaultCase.Conditions, AThread);
-        Resolve(TTopazCaseStatement(AStmt).DefaultCase.Statement, AThread);
-      end;
-
-      for i := 0 to TTopazCaseStatement(AStmt).Cases.Count-1 do begin
-        Resolve(TTopazCaseStatement(AStmt).Cases[i].Conditions, AThread);
-        Resolve(TTopazCaseStatement(AStmt).Cases[i].Statement, AThread);
-      end;
-    end;
-
-  end;
-
-  AStmt.ClassStack.Assign(FClassStack);
-end;
-
-function TTopazXResolver.Visit(AExpr: TTopazExpression;
-  const AKind: TTopazExpressionKind; const AThread: TThread): Pointer;
-var
-  sc: TTopazXResolverMap;
-  v: Boolean;
-  i: SizeInt;
-begin
-  Result := nil;
-  if not Assigned(AExpr) then exit;
-
-  case AKind of
-    ekVarConst: begin
-      if not FScopes.Empty then begin
-        sc := FScopes.Last;
-
-        if sc.FindOnly(TopazUpperCase(TTopazVarConstExpression(AExpr).Identifier.Term), v) and not v then
-          raise ETopazSourceError.Create(AExpr.StartPos, AExpr.EndPos, TOPAZ_RS_RESOLVER_INIT_ITSELF, TOPAZ_RESOLVER_INIT_ITSELF);
-      end;
-
-      AExpr.Resolve(ResolveLocalElement(TTopazVarConstExpression(AExpr).Identifier));
-    end;
-    ekUnary:
-      Resolve(TTopazUnaryExpression(AExpr).Operand, AThread);
-    ekBinary: begin
-      Resolve(TTopazBinaryExpression(AExpr).Left, AThread);
-      Resolve(TTopazBinaryExpression(AExpr).Right, AThread);
-    end;
-    ekRetrieve: begin
-      Resolve(TTopazRetrieveExpression(AExpr).Element, AThread);
-      Resolve(TTopazRetrieveExpression(AExpr).Arguments, AThread);
-      AExpr.Resolve(ResolveLocalElement(TTopazRetrieveExpression(AExpr).Identifier));
-    end;
-    ekPack: begin
-      for i := 0 to TTopazPackExpression(AExpr).Elements.Count-1 do
-        Resolve(TTopazPackExpression(AExpr).Elements[i], AThread);
-    end;
-    ekCall: begin
-      Resolve(TTopazCallExpression(AExpr).Callee, AThread);
-      Resolve(TTopazCallExpression(AExpr).Arguments, AThread);
-    end;
-    ekAssignment: begin
-      Resolve(TTopazAssignmentExpression(AExpr).Value, AThread);
-      AExpr.Resolve(ResolveLocalElement(TTopazAssignmentExpression(AExpr).Identifier));
-    end;
-    ekComplexAssignment: begin
-      Resolve(TTopazComplexAssignmentExpression(AExpr).Element, AThread);
-      Resolve(TTopazComplexAssignmentExpression(AExpr).Value, AThread);
-    end;
-    ekTypeDecl:
-      AExpr.Resolve(ResolveLocalElement(TTopazTypeDeclExpression(AExpr).Identifier));
-    ekTypeDeclRange: begin
-      Resolve(TTopazTypeDeclRangeExpression(AExpr).FromValue, AThread);
-      Resolve(TTopazTypeDeclRangeExpression(AExpr).ToValue, AThread);
-    end;
-    ekTypeDeclArray:
-      Resolve(TTopazTypeDeclArrayExpression(AExpr).ArrayType, AThread);
-    ekInlineIf: begin
-      Resolve(TTopazInlineIfExpression(AExpr).Condition, AThread);
-      Resolve(TTopazInlineIfExpression(AExpr).TrueExpr, AThread);
-      Resolve(TTopazInlineIfExpression(AExpr).FalseExpr, AThread);
-    end;
-    ekDelegate: begin
-      Resolve(TTopazDelegateExpression(AExpr).Body, AThread);
-      Resolve(TTopazDelegateExpression(AExpr).ExternalDLL, AThread);
-      Resolve(TTopazDelegateExpression(AExpr).ExternalName, AThread);
-      Resolve(TTopazDelegateExpression(AExpr).Returns, AThread);
-    end;
-  end;
-
-  AExpr.ClassStack.Assign(FClassStack);
-end;
-
-procedure TTopazXResolver.Resolve(const AStmts: TTopazStatements;
-  const AThread: TThread);
-var
-  i: SizeInt;
-begin
-  if Assigned(AStmts) then
-    for i := 0 to AStmts.Size-1 do
-      Resolve(AStmts[i], AThread);
-end;
-
-procedure TTopazXResolver.Resolve(const AStmt: TTopazStatement;
-  const AThread: TThread);
-begin
-  if Assigned(AStmt) then
-    AStmt.Accept(self, AThread);
-end;
-
-procedure TTopazXResolver.Resolve(const AExpr: TTopazExpression;
-  const AThread: TThread);
-begin
-  if Assigned(AExpr) then
-    AExpr.Accept(self, AThread);
-end;
-
 { TTopazXParser }
 
 procedure TTopazXParser.Next;
@@ -2080,6 +1812,274 @@ begin
       FHasError := true;
     end;
   end;
+end;
+
+{ TTopazXResolver }
+
+procedure TTopazXResolver.StartScope;
+begin
+  FScopes.Add(TTopazXResolverMap.Create());
+end;
+
+procedure TTopazXResolver.EndScope;
+begin
+  FScopes.Pop.Free;
+end;
+
+function TTopazXResolver.ResolveLocalElement(const AToken: TTopazSourceToken
+  ): SizeInt;
+var
+  ec, lvl: SizeInt;
+begin
+  Result := -1;
+  ec := FScopes.Count;
+
+  for lvl := ec-1 downto 0 do begin
+    if FScopes[lvl].FindOnly(TopazUpperCase(AToken.Term)) then
+      exit(ec - lvl - 1);
+  end;
+end;
+
+procedure TTopazXResolver.DeclareElement(const AToken: TTopazSourceToken);
+begin
+  if FScopes.Empty then exit;
+
+  FScopes.Last[TopazUpperCase(AToken.Term)] := false;
+end;
+
+procedure TTopazXResolver.DefineElement(const AToken: TTopazSourceToken);
+begin
+  if FScopes.Empty then exit;
+
+  FScopes.Last[TopazUpperCase(AToken.Term)] := true;
+end;
+
+constructor TTopazXResolver.Create(const AParser: TTopazXParser);
+begin
+  inherited Create;
+
+  FParser := AParser;
+  FScopes := TTopazXResolverList.Create;
+  FLoops := 0;
+  FClassStack.Reset;
+end;
+
+destructor TTopazXResolver.Destroy;
+begin
+  FScopes.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazXResolver.Visit(AStmt: TTopazStatement;
+  const AKind: TTopazStatementKind; const AThread: TThread);
+var
+  i: SizeInt;
+begin
+  if not Assigned(AStmt) then exit;
+
+  case AKind of
+    skExpression:
+      Resolve(TTopazExpressionStatement(AStmt).Expression, AThread);
+    skBlock, skProtected: begin
+      StartScope;
+      Resolve(TTopazBlockStatement(AStmt).Statements, AThread);
+      EndScope;
+    end;
+    skVarConstDecl: begin
+      DeclareElement(TTopazVarConstDeclStatement(AStmt).Name);
+      if Assigned(TTopazVarConstDeclStatement(AStmt).Expression) then
+        Resolve(TTopazVarConstDeclStatement(AStmt).Expression, AThread);
+      DefineElement(TTopazVarConstDeclStatement(AStmt).Name);
+    end;
+    skPack:
+      Resolve(TTopazPackStatement(AStmt).Statements, AThread);
+    skIf: begin
+      Resolve(TTopazIfStatement(AStmt).Condition, AThread);
+      Resolve(TTopazIfStatement(AStmt).TrueBranch, AThread);
+      Resolve(TTopazIfStatement(AStmt).ElseBranch, AThread);
+    end;
+    skWhile: begin
+      Inc(FLoops);
+      Resolve(TTopazWhileStatement(AStmt).Condition, AThread);
+      Resolve(TTopazWhileStatement(AStmt).Body, AThread);
+      Dec(FLoops);
+    end;
+    skForSimple: begin
+      Inc(FLoops);
+      Resolve(TTopazSimpleForStatement(AStmt).Body, AThread);
+      Resolve(TTopazSimpleForStatement(AStmt).CounterType, AThread);
+      Resolve(TTopazSimpleForStatement(AStmt).InitValue, AThread);
+      Resolve(TTopazSimpleForStatement(AStmt).FinalValue, AThread);
+      if TTopazSimpleForStatement(AStmt).CustomCounter then
+        DeclareElement(TTopazSimpleForStatement(AStmt).Counter);
+      Dec(FLoops);
+    end;
+    skForeach: begin
+      Inc(FLoops);
+      Resolve(TTopazForeachStatement(AStmt).Collection, AThread);
+      Resolve(TTopazForeachStatement(AStmt).Body, AThread);
+      Resolve(TTopazForeachStatement(AStmt).CounterType, AThread);
+      if TTopazForeachStatement(AStmt).CustomCounter then
+        DeclareElement(TTopazForeachStatement(AStmt).Counter);
+      Dec(FLoops);
+    end;
+    skBreak, skContinue: begin
+      if FLoops <= 0 then
+        raise ETopazSourceError.Create(AStmt.StartPos, AStmt.EndPos, UnicodeFormat(TOPAZ_RS_RESOLVER_OUTSIDE_LOOP, [IfThen(AStmt.Kind = skBreak, 'BREAK', 'CONTINUE')]), TOPAZ_RESOLVER_OUTSIDE_LOOP);
+
+      Resolve(TTopazLoopControlStatement(AStmt).Condition, AThread);
+
+      if AKind = skBreak then begin
+        TTopazBreakStatement(AStmt).LoopDepth := FLoops;
+        Resolve(TTopazBreakStatement(AStmt).ExitParam, AThread);
+      end;
+    end;
+    skAsm: begin
+      if TTopazAssemblyStatement(AStmt).IsExternal then
+        Resolve(TTopazAssemblyStatement(AStmt).FileName, AThread);
+    end;
+    skFuncDecl:
+      Resolve(TTopazFuncDeclStatement(AStmt).Base, AThread);
+    skExit:
+      Resolve(TTopazExitStatement(AStmt).CodeExpression, AThread);
+    skWith: begin
+      Resolve(TTopazWithStatement(AStmt).Elements, AThread);
+      Resolve(TTopazWithStatement(AStmt).Body, AThread);
+    end;
+    skCase: begin
+      Resolve(TTopazCaseStatement(AStmt).Value, AThread);
+
+      if Assigned(TTopazCaseStatement(AStmt).DefaultCase) then begin
+        Resolve(TTopazCaseStatement(AStmt).DefaultCase.Conditions, AThread);
+        Resolve(TTopazCaseStatement(AStmt).DefaultCase.Statement, AThread);
+      end;
+
+      for i := 0 to TTopazCaseStatement(AStmt).Cases.Count-1 do begin
+        Resolve(TTopazCaseStatement(AStmt).Cases[i].Conditions, AThread);
+        Resolve(TTopazCaseStatement(AStmt).Cases[i].Statement, AThread);
+      end;
+    end;
+
+  end;
+
+  AStmt.ClassStack.Assign(FClassStack);
+end;
+
+function TTopazXResolver.Visit(AExpr: TTopazExpression;
+  const AKind: TTopazExpressionKind; const AThread: TThread): Pointer;
+var
+  sc: TTopazXResolverMap;
+  v: Boolean;
+  i: SizeInt;
+begin
+  Result := nil;
+  if not Assigned(AExpr) then exit;
+
+  case AKind of
+    ekVarConst: begin
+      if not FScopes.Empty then begin
+        sc := FScopes.Last;
+
+        if sc.FindOnly(TopazUpperCase(TTopazVarConstExpression(AExpr).Identifier.Term), v) and not v then
+          raise ETopazSourceError.Create(AExpr.StartPos, AExpr.EndPos, TOPAZ_RS_RESOLVER_INIT_ITSELF, TOPAZ_RESOLVER_INIT_ITSELF);
+      end;
+
+      AExpr.Resolve(ResolveLocalElement(TTopazVarConstExpression(AExpr).Identifier));
+    end;
+    ekUnary:
+      Resolve(TTopazUnaryExpression(AExpr).Operand, AThread);
+    ekBinary: begin
+      Resolve(TTopazBinaryExpression(AExpr).Left, AThread);
+      Resolve(TTopazBinaryExpression(AExpr).Right, AThread);
+    end;
+    ekRetrieve: begin
+      Resolve(TTopazRetrieveExpression(AExpr).Element, AThread);
+      Resolve(TTopazRetrieveExpression(AExpr).Arguments, AThread);
+      AExpr.Resolve(ResolveLocalElement(TTopazRetrieveExpression(AExpr).Identifier));
+    end;
+    ekPack: begin
+      for i := 0 to TTopazPackExpression(AExpr).Elements.Count-1 do
+        Resolve(TTopazPackExpression(AExpr).Elements[i], AThread);
+    end;
+    ekCall: begin
+      Resolve(TTopazCallExpression(AExpr).Callee, AThread);
+      Resolve(TTopazCallExpression(AExpr).Arguments, AThread);
+    end;
+    ekAssignment: begin
+      Resolve(TTopazAssignmentExpression(AExpr).Value, AThread);
+      AExpr.Resolve(ResolveLocalElement(TTopazAssignmentExpression(AExpr).Identifier));
+    end;
+    ekComplexAssignment: begin
+      Resolve(TTopazComplexAssignmentExpression(AExpr).Element, AThread);
+      Resolve(TTopazComplexAssignmentExpression(AExpr).Value, AThread);
+    end;
+    ekTypeDecl:
+      AExpr.Resolve(ResolveLocalElement(TTopazTypeDeclExpression(AExpr).Identifier));
+    ekTypeDeclRange: begin
+      Resolve(TTopazTypeDeclRangeExpression(AExpr).FromValue, AThread);
+      Resolve(TTopazTypeDeclRangeExpression(AExpr).ToValue, AThread);
+    end;
+    ekTypeDeclArray:
+      Resolve(TTopazTypeDeclArrayExpression(AExpr).ArrayType, AThread);
+    ekInlineIf: begin
+      Resolve(TTopazInlineIfExpression(AExpr).Condition, AThread);
+      Resolve(TTopazInlineIfExpression(AExpr).TrueExpr, AThread);
+      Resolve(TTopazInlineIfExpression(AExpr).FalseExpr, AThread);
+    end;
+    ekDelegate: begin
+      Resolve(TTopazDelegateExpression(AExpr).Body, AThread);
+      Resolve(TTopazDelegateExpression(AExpr).ExternalDLL, AThread);
+      Resolve(TTopazDelegateExpression(AExpr).ExternalName, AThread);
+      Resolve(TTopazDelegateExpression(AExpr).Returns, AThread);
+    end;
+  end;
+
+  AExpr.ClassStack.Assign(FClassStack);
+end;
+
+procedure TTopazXResolver.Resolve(const AStmts: TTopazStatements;
+  const AThread: TThread);
+var
+  i: SizeInt;
+begin
+  if Assigned(AStmts) then
+    for i := 0 to AStmts.Size-1 do
+      Resolve(AStmts[i], AThread);
+end;
+
+procedure TTopazXResolver.Resolve(const AStmt: TTopazStatement;
+  const AThread: TThread);
+begin
+  if Assigned(AStmt) then
+    AStmt.Accept(self, AThread);
+end;
+
+procedure TTopazXResolver.Resolve(const AExpr: TTopazExpression;
+  const AThread: TThread);
+begin
+  if Assigned(AExpr) then
+    AExpr.Accept(self, AThread);
+end;
+
+{ TTopazXEmitter }
+
+constructor TTopazXEmitter.Create(AVM: TTopazXVirtualMachine);
+begin
+  inherited Create;
+
+  FVM := AVM;
+end;
+
+destructor TTopazXEmitter.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; var ACode: TByteArray
+  );
+begin
+
 end;
 
 initialization

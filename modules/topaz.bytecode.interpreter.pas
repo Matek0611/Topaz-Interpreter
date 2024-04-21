@@ -2,7 +2,9 @@ unit Topaz.ByteCode.Interpreter;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$modeswitch nestedprocvars}
 {$WARN 4104 off : Implicit string type conversion from "$1" to "$2"}
+
 interface
 
 uses
@@ -698,6 +700,13 @@ type
 
   TTopazXModules = class(specialize TTopazXClassIdentifiersMap<TTopazXModule>);
 
+  TTopazXVirtualCode = (
+    vcNop,
+    vcPushl, vcPush, vcPop,
+    vcVar, vcConst, vcSet,
+    vcCall, vc
+  );
+
   { TTopazXVirtualMachine }
 
   TTopazXVirtualMachine = class
@@ -705,9 +714,11 @@ type
     FGlobalFunctions: TTopazXFunctions;
     FGlobalTypes: TTopazXTypes;
     FGlobalVarConst: TTopazXVarConstMap;
+    FLastError: TTopazSourceString;
     FModules: TTopazXModules;
   protected
     procedure InitGlobals;
+    procedure RunByteCode(ACode: TByteArray; const AFileName: TTopazSourceString);
   public
     constructor Create;
     destructor Destroy; override;
@@ -723,6 +734,7 @@ type
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
     property GlobalFunctions: TTopazXFunctions read FGlobalFunctions;
     property Modules: TTopazXModules read FModules;
+    property LastError: TTopazSourceString read FLastError;
   end;
 
 implementation
@@ -2798,6 +2810,9 @@ end;
 
 procedure TTopazXVirtualMachine.InitGlobals;
 begin
+  // modules
+  Modules[Hash('SYSTEM')] := TTopazXModule.Create(Self, '', 'SYSTEM');
+
   // built-in types
   AddGlobalType(TTopazXTypeNatural.Create(tnsTiny));
   AddGlobalType(TTopazXTypeNatural.Create(tnsSmall));
@@ -2828,6 +2843,81 @@ begin
 
 end;
 
+procedure TTopazXVirtualMachine.RunByteCode(ACode: TByteArray;
+  const AFileName: TTopazSourceString);
+var
+  pos: SizeInt = 0;
+  curmodule: UInt32;
+  curstackframe: SizeInt = 0;
+
+  function GetVarConst(const AID: UInt32): TTopazXVariable; inline;
+  var
+    i: SizeInt;
+  begin
+    Result := nil;
+
+    for i := curstackframe downto 0 do
+      if Modules[curmodule].Frames[curstackframe].VarConst.FindOnly(AID, Result) then
+        exit;
+
+    GlobalVarConst.FindOnly(AID, Result);
+  end;
+
+  procedure DoPushl; inline;
+  var
+    typid: UInt32 = 0;
+    typ: TTopazXType;
+    obj: TTopazXObject;
+  begin
+    Move(ACode[pos], typid, SizeOf(typid));
+    typ := GlobalTypes[typid];
+    Inc(pos, SizeOf(typid));
+    obj := TTopazXObject.Create(typ, true);
+    Move(ACode[pos], obj.FData^, typ.TypeSize);
+    Inc(pos, typ.TypeSize);
+    Modules[curmodule].Frames[curstackframe].ValuesStack.Add(obj);
+  end;
+
+  procedure DoPush; inline;
+  var
+    varconstid: UInt32 = 0;
+    varconst: TTopazXVariable;
+  begin
+    Move(ACode[pos], varconstid, SizeOf(varconstid));
+    Inc(pos, SizeOf(varconstid));
+    varconst := GetVarConst(varconstid);
+    Modules[curmodule].Frames[curstackframe].ValuesStack.Add(varconst.Value);
+  end;
+
+  procedure DoPop; inline;
+  begin
+    Modules[curmodule].Frames[curstackframe].ValuesStack.PopBack;
+  end;
+
+
+
+begin
+  curmodule := Hash(AFileName);
+
+  if not Modules.FindOnly(curmodule) then
+    Modules[curmodule] := TTopazXModule.Create(Self, AFileName, '');
+
+  while pos < Length(ACode) do begin
+    Inc(pos);
+
+    case TTopazXVirtualCode(ACode[pos - 1]) of
+      vcNop: ;
+      vcPushl:
+        DoPushl;
+      vcPush:
+        DoPush;
+      vcPop:
+        DoPop;
+      //else error;
+    end;
+  end;
+end;
+
 constructor TTopazXVirtualMachine.Create;
 begin
   inherited Create;
@@ -2836,6 +2926,8 @@ begin
   FGlobalTypes := TTopazXTypes.Create;
   FGlobalFunctions := TTopazXFunctions.Create;
   FModules := TTopazXModules.Create;
+
+  FLastError := '';
 
   InitGlobals;
 end;
@@ -2852,31 +2944,85 @@ end;
 
 function TTopazXVirtualMachine.Run(const AFileName, ACode: TTopazSourceString
   ): Boolean;
+var
+  parser: TTopazXParser;
+  emitter: TTopazXEmitter;
+  statements: TTopazStatements = nil;
+  bc: array of TByteArray = nil;
+  i: SizeInt;
 begin
   Result := true;
+  FLastError := '';
 
+  try
+    try
+      parser := TTopazXParser.Create(Self);
+      try
+        parser.Parse(AFileName, ACode, statements, FLastError);
+      finally
+        parser.Free;
+      end;
 
+      if FLastError <> '' then
+        exit(false);
+
+      SetLength(bc, statements.Count);
+
+      emitter := TTopazXEmitter.Create(Self);
+      try
+        for i := Low(bc) to High(bc) do
+          emitter.Emit(statements[i], bc[i]);
+      finally
+        emitter.Free;
+      end;
+
+      if not Result then exit;
+
+      for i := Low(bc) to High(bc) do
+        RunByteCode(bc[i], AFileName);
+    finally
+      if Assigned(statements) then
+        statements.Free;
+    end;
+  except
+    on E: ETopazSourceError do begin
+      Result := false;
+      FLastError := E.ToString;
+    end;
+    on E: Exception do begin
+      Result := false;
+      FLastError := E{%H-}.ToString;
+    end;
+  end;
 end;
 
 function TTopazXVirtualMachine.RunFromFile(const AFileName: TTopazSourceString
   ): Boolean;
 var
   ss: TStringStream;
+  ucode: UnicodeString;
 begin
   Result := true;
+  FLastError := '';
 
   try
     ss := TStringStream.Create;
     try
       ss.LoadFromFile(String(AFileName));
-      Result := Run(AFileName, ss.UnicodeDataString);
+      ucode := ss.UnicodeDataString;
     finally
       ss.Free;
     end;
+
+    Result := Run(AFileName, ucode);
   except
-    on e: Exception do begin
+    on E: ETopazSourceError do begin
       Result := false;
-      //ReportError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.Message]));
+      FLastError := E.ToString;
+    end;
+    on E: Exception do begin
+      Result := false;
+      FLastError := E{%H-}.ToString;
     end;
   end;
 end;

@@ -18,6 +18,9 @@
         </Debugging>
       </Linking>
       <Other>
+        <Verbosity>
+          <ShowExecInfo Value="True"/>
+        </Verbosity>
         <CompilerMessages>
           <IgnoredMessages idx6058="True" idx5024="True"/>
         </CompilerMessages>
@@ -92,7 +95,7 @@
       </Item16>
       <Item17>
         <Filename Value="..\modules\topaz.bytecode.emitter.pas"/>
-        <UnitName Value="topaz.bytecode.emitter"/>
+        <UnitName Value="Topaz.ByteCode.Emitter"/>
       </Item17>
     </Files>
     <CompatibilityMode Value="True"/>

@@ -314,6 +314,7 @@ type
     function First: T; inline;
     function Poll: T;
     function Pop: T;
+    procedure PopBack; inline;
     function ArrayCopy: TTopazListOfT;
     procedure SetArray(const AArray: TTopazListOfT);
     procedure Append(const AArray: TTopazListOfT); virtual;
@@ -1832,6 +1833,12 @@ begin
   Result := Last;
 
   if not Empty then Remove(Last, false);
+end;
+
+procedure TTopazList.PopBack;
+begin
+  if not Empty then
+    Remove(Last);
 end;
 
 function TTopazList.ArrayCopy: TTopazListOfT;
