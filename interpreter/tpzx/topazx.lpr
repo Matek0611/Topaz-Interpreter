@@ -36,7 +36,7 @@ type
   TTopazXApplication = class(TCustomApplication)
   protected
     WelcomeShown: Boolean;
-    //Interpreter: TTopazInterpreter;
+    VM: TTopazXVirtualMachine;
     UserCode, UserInput: TTopazSourceString;
     NestedCount, Comment: SizeInt;
     ASMActive: Boolean;
@@ -55,6 +55,7 @@ begin
   IsConsole := true;
   //UserInput := ;
 
+  vm.Run('', 'var a: integer;');
   WriteLn('hello');
 
   Terminate;
@@ -67,6 +68,8 @@ begin
   StopOnException := false;
   WelcomeShown := false;
 
+  VM := TTopazXVirtualMachine.Create;
+
   {$IFDEF DEBUG}
   if FileExists(Location + 'heapinfo.txt') then
     DeleteFile(Location + 'heapinfo.txt');
@@ -76,6 +79,8 @@ end;
 
 destructor TTopazXApplication.Destroy;
 begin
+  VM.Free;
+
   inherited Destroy;
 end;
 

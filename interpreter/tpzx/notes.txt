@@ -30,7 +30,7 @@ $$NATIVE_$
 %16  set $result
 %17  return
 
-var $F1 $1
+var $1 $F1
 
 push $1
 call $SYSTEM_$READLINE
@@ -39,3 +39,16 @@ literal $F5 '! = '
 push $1
 call $A1
 call $SYSTEM_$WRITELINE
+
+/////////////
+
+var a: integer = 8;
+
+pushl $F1 8
+0, 2
+var $1 $F1
+3, 5
+set $1
+6, 7
+
+

@@ -114,14 +114,14 @@ type
 
   { TTopazXEmitter }
 
-  TTopazXEmitter = class(TTopazVisitor)
+  TTopazXEmitter = class
   private
     FVM: TTopazXVirtualMachine;
   public
     constructor Create(AVM: TTopazXVirtualMachine);
     destructor Destroy; override;
 
-    procedure Emit(AStatement: TTopazStatement; var ACode: TByteArray);
+    procedure Emit(AStatement: TTopazStatement; out ACode: TByteArray);
 
     property VM: TTopazXVirtualMachine read FVM;
   end;
@@ -1761,6 +1761,7 @@ begin
   inherited Create;
 
   FLexer := TTopazSourceLexer.Create;
+  FLexer.Data := AVM.Preprocessor;
   FHasError := false;
   FVM := AVM;
 end;
@@ -2076,10 +2077,82 @@ begin
   inherited Destroy;
 end;
 
-procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; var ACode: TByteArray
+procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
   );
-begin
 
+  procedure IncSize(v: SizeInt); inline;
+  begin
+    SetLength(ACode, Length(ACode) + v);
+  end;
+
+  function GetType(typexpr: TTopazExpression): UInt32;
+  begin
+    case typexpr.Kind of
+      ekTypeDecl: begin
+        Result := Hash(TopazUpperCase(TTopazTypeDeclExpression(typexpr).Identifier.Term));
+
+        if not FVM.GlobalTypes.FindOnly(Result) then
+          raise ETopazSourceError.Create(typexpr.StartPos, typexpr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [TTopazTypeDeclExpression(typexpr).Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND);
+      end;
+      ekTypeDeclArray: begin
+
+      end;
+      ekTypeDeclRange: begin
+
+      end;
+      ekSpecialize: begin
+
+      end;
+    end;
+  end;
+
+  procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; out len: SizeInt);
+  begin
+
+  end;
+
+  procedure AnalyzeStatement(s: TTopazStatement; start: SizeInt; out len: SizeInt);
+  var
+    h: UInt32;
+  begin
+    len := 0;
+
+    case s.Kind of
+      skExpression:
+        AnalyzeExpression(TTopazExpressionStatement(s).Expression, start, len);
+      skVarConstDecl: begin
+        if Assigned(TTopazVarConstDeclStatement(s).Expression) then
+          AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, start, len);
+
+        start += len;
+        IncSize(1 + 2 * SizeOf(UInt32));
+
+        if TTopazVarConstDeclStatement(s).IsConst then
+          ACode[start] := Ord(vcConst)
+        else
+          ACode[start] := Ord(vcVar);
+
+        h := Hash(TTopazVarConstDeclStatement(s).Name.Term);
+
+        Move(h, ACode[start + 1], SizeOf(UInt32));  // PUInt32(@ACode[start+1])^
+        Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SizeOf(UInt32)], SizeOf(UInt32));
+
+        start += 1 + 2 * SizeOf(UInt32);
+        IncSize(1 + SizeOf(UInt32));
+
+        ACode[start] := Ord(vcSet);
+        Move(h, ACode[start + 1], SizeOf(UInt32));
+
+        len += 2 + 3 * SizeOf(UInt32);
+      end;
+    end;
+  end;
+
+var
+  dlen: SizeInt;
+begin
+  ACode := nil;
+  AnalyzeStatement(AStatement, 0, dlen);
 end;
 
 initialization

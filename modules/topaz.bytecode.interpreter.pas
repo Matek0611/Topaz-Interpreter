@@ -716,6 +716,7 @@ type
     FGlobalVarConst: TTopazXVarConstMap;
     FLastError: TTopazSourceString;
     FModules: TTopazXModules;
+    FPreprocessor: TTopazSourceLexerData;
   protected
     procedure InitGlobals;
     procedure RunByteCode(ACode: TByteArray; const AFileName: TTopazSourceString);
@@ -734,6 +735,7 @@ type
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
     property GlobalFunctions: TTopazXFunctions read FGlobalFunctions;
     property Modules: TTopazXModules read FModules;
+    property Preprocessor: TTopazSourceLexerData read FPreprocessor;
     property LastError: TTopazSourceString read FLastError;
   end;
 
@@ -2894,7 +2896,12 @@ var
     Modules[curmodule].Frames[curstackframe].ValuesStack.PopBack;
   end;
 
-
+  procedure DoVarConst(isconst: Boolean); inline;
+  var
+    v: TTopazVariable;
+  begin
+    //if not Modules[curmodule].Frames[curstackframe].VarConst.FindOnly();
+  end;
 
 begin
   curmodule := Hash(AFileName);
@@ -2913,6 +2920,10 @@ begin
         DoPush;
       vcPop:
         DoPop;
+      vcVar:
+        DoVarConst(false);
+      vcConst:
+        DoVarConst(true);
       //else error;
     end;
   end;
@@ -2926,6 +2937,7 @@ begin
   FGlobalTypes := TTopazXTypes.Create;
   FGlobalFunctions := TTopazXFunctions.Create;
   FModules := TTopazXModules.Create;
+  FPreprocessor := TTopazSourceLexerData.Create(nil);
 
   FLastError := '';
 
@@ -2934,6 +2946,7 @@ end;
 
 destructor TTopazXVirtualMachine.Destroy;
 begin
+  FPreprocessor.Free;
   FModules.Free;
   FGlobalFunctions.Free;
   FGlobalVarConst.Free;
