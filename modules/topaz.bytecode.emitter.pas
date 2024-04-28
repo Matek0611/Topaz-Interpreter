@@ -2111,21 +2111,27 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
 
   end;
 
-  procedure AnalyzeStatement(s: TTopazStatement; start: SizeInt; out len: SizeInt);
+  procedure AnalyzeStatement(s: TTopazStatement; start: SizeInt; var len: SizeInt);
   var
     h: UInt32;
+    i, dlen: SizeInt;
   begin
-    len := 0;
+    dlen := 0;
 
     case s.Kind of
       skExpression:
         AnalyzeExpression(TTopazExpressionStatement(s).Expression, start, len);
+      skPack:
+        for i := 0 to TTopazPackStatement(s).Statements.Count-1 do begin
+          AnalyzeStatement(TTopazPackStatement(s).Statements[i], start + len, dlen);
+          len += dlen;
+        end;
       skVarConstDecl: begin
         if Assigned(TTopazVarConstDeclStatement(s).Expression) then
           AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, start, len);
 
         start += len;
-        IncSize(1 + 2 * SizeOf(UInt32));
+        IncSize(1 + SizeOf(TTopazSourceString) + SizeOf(UInt32));
 
         if TTopazVarConstDeclStatement(s).IsConst then
           ACode[start] := Ord(vcConst)
@@ -2134,22 +2140,27 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
 
         h := Hash(TTopazVarConstDeclStatement(s).Name.Term);
 
-        Move(h, ACode[start + 1], SizeOf(UInt32));  // PUInt32(@ACode[start+1])^
-        Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SizeOf(UInt32)], SizeOf(UInt32));
+        Move(TTopazVarConstDeclStatement(s).Name.Term, ACode[start + 1], SizeOf(TTopazSourceString));
+        Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SizeOf(TTopazSourceString)], SizeOf(UInt32)); // PUInt32(@ACode[start+1])^
 
-        start += 1 + 2 * SizeOf(UInt32);
+        len += 1 + SizeOf(TTopazSourceString) + SizeOf(UInt32);
+
+        if not Assigned(TTopazVarConstDeclStatement(s).Expression) then
+          exit;
+
+        start += 1 + SizeOf(TTopazSourceString) + SizeOf(UInt32);
         IncSize(1 + SizeOf(UInt32));
 
         ACode[start] := Ord(vcSet);
         Move(h, ACode[start + 1], SizeOf(UInt32));
 
-        len += 2 + 3 * SizeOf(UInt32);
+        len += 1 + SizeOf(UInt32);
       end;
     end;
   end;
 
 var
-  dlen: SizeInt;
+  dlen: SizeInt = 0;
 begin
   ACode := nil;
   AnalyzeStatement(AStatement, 0, dlen);

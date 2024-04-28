@@ -77,6 +77,7 @@ type
     procedure InitializeObject(AObject: TTopazXObject); virtual;
     procedure FinalizeObject(AObject: TTopazXObject); virtual;
     function CopyData(AObject: TTopazXObject): Pointer; virtual;
+    procedure Assign(AFrom: Pointer; ATo: TTopazXObject); virtual;
     function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean): Pointer; virtual;
     function AsString(AObject: TTopazXObject): UnicodeString; virtual;
     function Name: TTopazSourceString; virtual;
@@ -284,6 +285,7 @@ type
 
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
+    //procedure
     function AsString(AObject: TTopazXObject): UnicodeString; override;
     function Name: TTopazSourceString; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
@@ -320,6 +322,7 @@ type
 
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
+    procedure Assign(AFrom: Pointer; ATo: TTopazXObject); override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
     function Name: TTopazSourceString; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
@@ -571,6 +574,7 @@ type
 
     function CopyData: Pointer; inline;
     function CopyTypData(AObject: TTopazXObject): TTopazXObjectTypData; inline;
+    procedure Assign(AFrom: Pointer); // only literals
     function Clone: TTopazXObject;
     function AsString: UnicodeString;
 
@@ -599,9 +603,11 @@ type
   public
     constructor Create(AName: TTopazSourceString; ATyp: TTopazXType;
       ADefaultValue: TTopazXObject = nil); reintroduce;
+    destructor Destroy; override;
 
     function NameHash: UInt32; inline;
     function IsConst: Boolean; virtual;
+    function Assign(AObject: TTopazXObject): Boolean;
 
     property Name: TTopazSourceString read FName;
     property Typ: TTopazXType read FTyp;
@@ -703,7 +709,8 @@ type
   TTopazXVirtualCode = (
     vcNop,
     vcPushl, vcPush, vcPop,
-    vcVar, vcConst, vcSet,
+    vcVar, vcConst,
+    vcMove, vcSet,
     vcCall, vc
   );
 
@@ -720,6 +727,8 @@ type
   protected
     procedure InitGlobals;
     procedure RunByteCode(ACode: TByteArray; const AFileName: TTopazSourceString);
+    procedure ReportHints(ATypes: TTopazHintDirectiveKinds; constref AMsgs: TTopazHintDirectives);
+    procedure ReportHint(AType: TTopazHintDirectiveKind; AMsg: TTopazSourceString);
   public
     constructor Create;
     destructor Destroy; override;
@@ -829,6 +838,13 @@ end;
 function TTopazXType.CopyData(AObject: TTopazXObject): Pointer;
 begin
   Result := nil;
+end;
+
+procedure TTopazXType.Assign(AFrom: Pointer; ATo: TTopazXObject);
+begin
+  if not Assigned(ATo) then exit;
+
+  Move(AFrom^, ATo.FData^, TypeSize);
 end;
 
 function TTopazXType.GetExternalPointer(AObject: TTopazXObject; out
@@ -1877,6 +1893,13 @@ begin
   end;
 end;
 
+procedure TTopazXTypeString.Assign(AFrom: Pointer; ATo: TTopazXObject);
+begin
+  if not Assigned(ATo) then exit;
+
+  Move(AFrom, ATo.FData, TypeSize);
+end;
+
 function TTopazXTypeString.AsString(AObject: TTopazXObject): UnicodeString;
 begin
   case FCoding of
@@ -2629,6 +2652,11 @@ begin
   Result := FTypData.Clone(AObject);
 end;
 
+procedure TTopazXObject.Assign(AFrom: Pointer);
+begin
+  FTyp.Assign(AFrom, Self);
+end;
+
 function TTopazXObject.Clone: TTopazXObject;
 begin
   Result := TTopazXObject.Create(nil); // avoid init
@@ -2694,6 +2722,14 @@ begin
     FValue := ADefaultValue;
 end;
 
+destructor TTopazXVariable.Destroy;
+begin
+  if Assigned(FValue) then
+    FValue.Free;
+
+  inherited Destroy;
+end;
+
 function TTopazXVariable.NameHash: UInt32;
 begin
   Result := Hash(FName);
@@ -2702,6 +2738,16 @@ end;
 function TTopazXVariable.IsConst: Boolean;
 begin
   Result := false;
+end;
+
+function TTopazXVariable.Assign(AObject: TTopazXObject): Boolean;
+begin
+  Result := false;
+
+  if not FTyp.CompatibileWith(AObject.FTyp) then
+    exit;
+
+  //todo set var val...
 end;
 
 { TTopazXConstant }
@@ -2851,6 +2897,10 @@ var
   pos: SizeInt = 0;
   curmodule: UInt32;
   curstackframe: SizeInt = 0;
+  loops: array of SizeInt = nil;
+  tries: array of packed record
+    endjmp, finjmp: SizeInt;
+  end = nil;
 
   function GetVarConst(const AID: UInt32): TTopazXVariable; inline;
   var
@@ -2859,10 +2909,19 @@ var
     Result := nil;
 
     for i := curstackframe downto 0 do
-      if Modules[curmodule].Frames[curstackframe].VarConst.FindOnly(AID, Result) then
-        exit;
+      if Modules[curmodule].Frames[i].VarConst.FindOnly(AID, Result) then
+        break;
 
-    GlobalVarConst.FindOnly(AID, Result);
+    if not Assigned(Result) then
+      GlobalVarConst.FindOnly(AID, Result);
+
+    if Assigned(Result) and (Result.HintDirectivesKinds <> []) then
+      ReportHints(Result.HintDirectivesKinds, Result.FHintDirectives);
+  end;
+
+  procedure DoRaiseTopazException(msg: TTopazSourceString; ecode: TTopazSourceSize; catch: Boolean = False); inline;
+  begin
+    raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil, catch);
   end;
 
   procedure DoPushl; inline;
@@ -2875,7 +2934,7 @@ var
     typ := GlobalTypes[typid];
     Inc(pos, SizeOf(typid));
     obj := TTopazXObject.Create(typ, true);
-    Move(ACode[pos], obj.FData^, typ.TypeSize);
+    obj.Assign(@ACode[pos]);
     Inc(pos, typ.TypeSize);
     Modules[curmodule].Frames[curstackframe].ValuesStack.Add(obj);
   end;
@@ -2896,14 +2955,50 @@ var
     Modules[curmodule].Frames[curstackframe].ValuesStack.PopBack;
   end;
 
-  procedure DoVarConst(isconst: Boolean); inline;
+  procedure DoVarConst(isconst: Boolean); //inline;
   var
-    v: TTopazVariable;
+    v: TTopazXVariable;
+    name: TTopazSourceString = '';
+    hname: UInt32;
+    typ: UInt32 = 0;
   begin
-    //if not Modules[curmodule].Frames[curstackframe].VarConst.FindOnly();
+    Move(ACode[pos], name, SizeOf(name));
+    Inc(pos, SizeOf(name));
+    hname := Hash(name);
+
+    if Modules[curmodule].Frames[curstackframe].VarConst.FindOnly(hname, v) then
+      DoRaiseTopazException(UnicodeFormat(TOPAZ_RS_SOURCE_ELEMENT_EXISTS, [name]), TOPAZ_SOURCE_ELEMENT_EXISTS);
+
+    Move(ACode[pos], typ, SizeOf(typ));
+    Inc(pos, SizeOf(typ));
+
+    Modules[curmodule].Frames[curstackframe].VarConst[hname] := TTopazXVariable.Create(name, GlobalTypes[typ]);
+  end;
+
+  procedure DoMove; inline;
+  var
+    hname: UInt32 = 0;
+    v: TTopazXVariable;
+    obj: TTopazXObject;
+  begin
+    Move(ACode[pos], hname, SizeOf(hname));
+    Inc(pos, SizeOf(hname));
+
+    v := GetVarConst(hname);
+    obj := Modules[curmodule].Frames[curstackframe].ValuesStack.Last;
+
+    if not v.Assign(obj) then
+      DoRaiseTopazException(UnicodeFormat(TOPAZ_RS_RUNTIME_TYPES_NOT_COMPATIBILE, [v.Typ.Name, obj.Typ.Name]), TOPAZ_RUNTIME_TYPES_NOT_COMPATIBILE);
+  end;
+
+  procedure DoSet; inline;
+  begin
+    DoMove;
+    DoPop;
   end;
 
 begin
+  SetLength(loops, 0);
   curmodule := Hash(AFileName);
 
   if not Modules.FindOnly(curmodule) then
@@ -2924,9 +3019,28 @@ begin
         DoVarConst(false);
       vcConst:
         DoVarConst(true);
+      vcMove:
+        DoMove;
+      vcSet:
+        DoSet;
       //else error;
     end;
   end;
+end;
+
+procedure TTopazXVirtualMachine.ReportHints(ATypes: TTopazHintDirectiveKinds;
+  constref AMsgs: TTopazHintDirectives);
+var
+  d: TTopazHintDirectiveKind;
+begin
+  for d in ATypes do
+    ReportHint(d, AMsgs[d]);
+end;
+
+procedure TTopazXVirtualMachine.ReportHint(AType: TTopazHintDirectiveKind;
+  AMsg: TTopazSourceString);
+begin
+
 end;
 
 constructor TTopazXVirtualMachine.Create;

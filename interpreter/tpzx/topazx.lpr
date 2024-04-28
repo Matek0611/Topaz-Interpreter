@@ -21,7 +21,7 @@ uses
   cthreads,
   {$ENDIF}
   {$IFDEF WINDOWS}
-  Windows,
+  Windows, Sockets,
   {$ENDIF}
   Classes, SysUtils, CustApp, Math,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Console,
@@ -55,7 +55,7 @@ begin
   IsConsole := true;
   //UserInput := ;
 
-  vm.Run('', 'var a: integer;');
+  vm.Run('', 'var a, b: integer;');
   WriteLn('hello');
 
   Terminate;
