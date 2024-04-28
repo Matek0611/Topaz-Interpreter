@@ -2116,17 +2116,49 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
     h: UInt32;
     i, dlen: SizeInt;
   begin
-    dlen := 0;
-
     case s.Kind of
       skExpression:
         AnalyzeExpression(TTopazExpressionStatement(s).Expression, start, len);
       skPack:
         for i := 0 to TTopazPackStatement(s).Statements.Count-1 do begin
+          dlen := 0;
           AnalyzeStatement(TTopazPackStatement(s).Statements[i], start + len, dlen);
           len += dlen;
         end;
-      skVarConstDecl: begin
+      skBlock, skProtected:
+        if not TTopazBlockStatement(s).Statements.Empty then begin
+          IncSize(1);
+          ACode[start] := Ord(vcPushsf);
+          start += 1;
+          len += 1;
+
+          if s.Kind = skProtected then begin
+            IncSize(1);
+            ACode[start] := Ord(vcCse);
+            start += 1;
+            len += 1;
+          end;
+
+          for i := 0 to TTopazBlockStatement(s).Statements.Count-1 do begin
+            dlen := 0;
+            AnalyzeStatement(TTopazBlockStatement(s).Statements[i], start, dlen);
+            len += dlen;
+            start += dlen;
+          end;
+
+          if s.Kind = skProtected then begin
+            IncSize(1);
+            ACode[start] := Ord(vcCsl);
+            start += 1;
+            len += 1;
+          end;
+
+          IncSize(1);
+          ACode[start] := Ord(vcPopsf);
+          start += 1;
+          len += 1;
+        end;
+      skVarConstDecl: begin // attributes?
         if Assigned(TTopazVarConstDeclStatement(s).Expression) then
           AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, start, len);
 

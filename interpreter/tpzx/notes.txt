@@ -53,3 +53,27 @@ set $1
 
 var c: 3..a;
 
+/////////
+
+while a > 0 do begin
+  a += 1;
+  break on a = 100;
+end;
+
+%30:
+loop %70
+pushsf 
+push $1
+pushl $F1 1
+operator +
+move $1
+
+popsf
+%70:
+push $1
+pushl $F1 0
+op <=
+test %30
+
+
+

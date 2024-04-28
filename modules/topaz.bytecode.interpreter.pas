@@ -655,6 +655,7 @@ type
 
   TTopazXStackFrame = class
   private
+    FCalled: Boolean;
     FCallerFrame: SizeInt;
     FCallerModule: UInt32;
     FCallerPosition: SizeInt;
@@ -666,11 +667,13 @@ type
   public
     constructor Create(AVM: TTopazXVirtualMachine; AParent: TTopazXStackFrame;
       AModule: UInt32; AFrame, APosition: SizeInt);
+    constructor Create(AVM: TTopazXVirtualMachine; AParent: TTopazXStackFrame);
     destructor Destroy; override;
 
     property VM: TTopazXVirtualMachine read FVM;
     property Parent: TTopazXStackFrame read FParent;
 
+    property Called: Boolean read FCalled;
     property CallerModule: UInt32 read FCallerModule;
     property CallerFrame: SizeInt read FCallerFrame;
     property CallerPosition: SizeInt read FCallerPosition;
@@ -711,7 +714,11 @@ type
     vcPushl, vcPush, vcPop,
     vcVar, vcConst,
     vcMove, vcSet,
-    vcCall, vc
+    vcPushsf, vcPopsf,
+    vcCse, vcCsl,
+    vcOp, vcTest,
+    vcLoop, vcLoopb, vcLoopc,
+    vcCall, vcRet
   );
 
   { TTopazXVirtualMachine }
@@ -724,6 +731,7 @@ type
     FLastError: TTopazSourceString;
     FModules: TTopazXModules;
     FPreprocessor: TTopazSourceLexerData;
+    FCS: TCriticalSection;
   protected
     procedure InitGlobals;
     procedure RunByteCode(ACode: TByteArray; const AFileName: TTopazSourceString);
@@ -2807,9 +2815,25 @@ begin
   FVM := AVM;
   FParent := AParent;
 
+  FCalled := true;
   FCallerModule := AModule;
   FCallerFrame := AFrame;
   FCallerPosition := APosition;
+
+  FCallerRefs := TTopazXAddressMap.Create();
+  FVarConst := TTopazXVarConstMap.Create;
+  FValuesStack := TTopazXObjectStack.Create;
+end;
+
+constructor TTopazXStackFrame.Create(AVM: TTopazXVirtualMachine;
+  AParent: TTopazXStackFrame);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FParent := AParent;
+
+  FCalled := false;
 
   FCallerRefs := TTopazXAddressMap.Create();
   FVarConst := TTopazXVarConstMap.Create;
@@ -2897,9 +2921,12 @@ var
   pos: SizeInt = 0;
   curmodule: UInt32;
   curstackframe: SizeInt = 0;
-  loops: array of SizeInt = nil;
+  cs: Boolean = false;
+  loops: array of packed record
+    startjmp, endjmp: SizeInt;
+  end = nil;
   tries: array of packed record
-    endjmp, finjmp: SizeInt;
+    finjmp, exjmp, endjmp: SizeInt;
   end = nil;
 
   function GetVarConst(const AID: UInt32): TTopazXVariable; inline;
@@ -2955,7 +2982,7 @@ var
     Modules[curmodule].Frames[curstackframe].ValuesStack.PopBack;
   end;
 
-  procedure DoVarConst(isconst: Boolean); //inline;
+  procedure DoVarConst(isconst: Boolean); inline;
   var
     v: TTopazXVariable;
     name: TTopazSourceString = '';
@@ -2997,6 +3024,34 @@ var
     DoPop;
   end;
 
+  procedure DoPushsf; inline;
+  begin
+    Modules[curmodule].Frames.Add(TTopazXStackFrame.Create(Self, Modules[curmodule].Frames[curstackframe]));
+    Inc(curstackframe);
+  end;
+
+  procedure DoPopsf; inline;
+  begin
+    Dec(curstackframe);
+    Modules[curmodule].Frames.PopBack;
+  end;
+
+  procedure DoCse; inline;
+  begin
+    if FCS.TryEnter then
+      cs := true
+    else
+      DoRaiseTopazException(TOPAZ_RS_RUNTIME_NOT_ENTER_CS, TOPAZ_RUNTIME_NOT_ENTER_CS);
+  end;
+
+  procedure DoCsl; inline;
+  begin
+    if cs then
+      FCS.Leave;
+
+    cs := false;
+  end;
+
 begin
   SetLength(loops, 0);
   curmodule := Hash(AFileName);
@@ -3004,27 +3059,39 @@ begin
   if not Modules.FindOnly(curmodule) then
     Modules[curmodule] := TTopazXModule.Create(Self, AFileName, '');
 
-  while pos < Length(ACode) do begin
-    Inc(pos);
+  try
+    while pos < Length(ACode) do begin
+      Inc(pos);
 
-    case TTopazXVirtualCode(ACode[pos - 1]) of
-      vcNop: ;
-      vcPushl:
-        DoPushl;
-      vcPush:
-        DoPush;
-      vcPop:
-        DoPop;
-      vcVar:
-        DoVarConst(false);
-      vcConst:
-        DoVarConst(true);
-      vcMove:
-        DoMove;
-      vcSet:
-        DoSet;
-      //else error;
+      case TTopazXVirtualCode(ACode[pos - 1]) of
+        vcNop: ;
+        vcPushl:
+          DoPushl;
+        vcPush:
+          DoPush;
+        vcPop:
+          DoPop;
+        vcVar:
+          DoVarConst(false);
+        vcConst:
+          DoVarConst(true);
+        vcMove:
+          DoMove;
+        vcSet:
+          DoSet;
+        vcPushsf:
+          DoPushsf;
+        vcPopsf:
+          DoPopsf;
+        vcCse:
+          DoCse;
+        vcCsl:
+          DoCsl;
+        //else error;
+      end;
     end;
+  finally
+    DoCsl;
   end;
 end;
 
@@ -3052,6 +3119,7 @@ begin
   FGlobalFunctions := TTopazXFunctions.Create;
   FModules := TTopazXModules.Create;
   FPreprocessor := TTopazSourceLexerData.Create(nil);
+  FCS := TCriticalSection.Create;
 
   FLastError := '';
 
@@ -3065,6 +3133,7 @@ begin
   FGlobalFunctions.Free;
   FGlobalVarConst.Free;
   FGlobalTypes.Free;
+  FCS.Free;
 
   inherited Destroy;
 end;
