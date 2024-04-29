@@ -652,7 +652,6 @@ begin
   if not ASemicolon then exit;
   if not Check(stkSemicolon) then FreeAndNil(Result);
   Expect(stkSemicolon);
-  CheckElementDirectives(Result);
 end;
 
 function TTopazXParser.StmtProperty: TTopazStatement;
@@ -2104,6 +2103,11 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
 
       end;
     end;
+  end;
+
+  procedure AnalyzeDirectives(s: TTopazStatement; start: SizeInt; out len: SizeInt);
+  begin
+
   end;
 
   procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; out len: SizeInt);

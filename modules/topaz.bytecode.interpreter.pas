@@ -83,6 +83,7 @@ type
     function Name: TTopazSourceString; virtual;
     function NameHash: UInt32;
     function TypeSize: SizeInt; virtual;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted: TTopazXObject): Boolean; virtual;
 
     property Kind: TTopazObjectKind read FKind;
   end;
@@ -129,6 +130,8 @@ type
     procedure UpdateValueNormal(AObject: TTopazXObject; const AValue: LongWord); inline;
     procedure UpdateValueLong(AObject: TTopazXObject; const AValue: QWord); inline;
 
+    function AsLongNatural(AObject: TTopazXObject): QWord; inline;
+
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -136,6 +139,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
 
     property Size: TTopazXTypeNaturalSize read FSize;
   end;
@@ -344,9 +349,11 @@ type
     FValueFrom: T;
     FValueTo: T;
   protected
+    FValuesKind: TTopazObjectKind;
+
     procedure DoUpdateValue(AObject: TTopazXObject; const AValue: T); virtual;
   public
-    constructor Create(const AFrom, ATo: T; ACustomName: TTopazSourceString = ''); reintroduce;
+    constructor Create(const AFrom, ATo: T; ACustomName: TTopazSourceString = ''); reintroduce; virtual;
 
     function CreateObject(const AValue: T; AIsLiteral: Boolean = false): TTopazXObject;
 
@@ -359,6 +366,7 @@ type
     property ValueFrom: T read FValueFrom;
     property ValueTo: T read FValueTo;
     property CustomName: TTopazSourceString read FCustomName;
+    property ValuesKind: TTopazObjectKind read FValuesKind;
   end;
 
   { TTopazXTypeCustomSimpleRange }
@@ -376,6 +384,8 @@ type
 
   TTopazXTypeIntegerRange = class(specialize TTopazXTypeCustomSimpleRange<Int64>)
   public
+    constructor Create(const AFrom, ATo: Int64; ACustomName: TTopazSourceString=''); override;
+
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -385,6 +395,8 @@ type
 
   TTopazXTypeFloatRange = class(specialize TTopazXTypeCustomSimpleRange<Double>)
   public
+    constructor Create(const AFrom, ATo: Double; ACustomName: TTopazSourceString=''); override;
+
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -394,6 +406,8 @@ type
 
   TTopazXTypeCharRange = class(specialize TTopazXTypeCustomSimpleRange<WideChar>)
   public
+    constructor Create(const AFrom, ATo: WideChar; ACustomName: TTopazSourceString=''); override;
+
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -405,6 +419,8 @@ type
   protected
     procedure DoUpdateValue(AObject: TTopazXObject; const AValue: UnicodeString); override;
   public
+    constructor Create(const AFrom, ATo: UnicodeString; ACustomName: TTopazSourceString=''); override;
+
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -541,6 +557,11 @@ type
     function TypeSize: SizeInt; override;
   end;
 
+  TTopazXTypeRecord = class(TTopazXType)
+  public
+    constructor Create; override;
+  end;
+
   { TTopazXTypeClass }
 
   TTopazXTypeClass = class(TTopazXType)
@@ -578,11 +599,12 @@ type
     function Clone: TTopazXObject;
     function AsString: UnicodeString;
 
+    procedure PerformCast(AType: TTopazXType; out AResult: TTopazXObject); inline;
     procedure PerformUnaryOperation(const AOperand: TTopazSourceTokenKind;
-      out AOptionalResult: TTopazXObject);
+      out AResult: TTopazXObject);
     procedure PerformBinaryOperation(AOther: TTopazXObject;
       const AOperand: TTopazSourceTokenKind;
-      out AOptionalResult: TTopazXObject);
+      out AResult: TTopazXObject);
 
     property Data: Pointer read FData;
     property Typ: TTopazXType read FTyp;
@@ -716,7 +738,7 @@ type
     vcMove, vcSet,
     vcPushsf, vcPopsf,
     vcCse, vcCsl,
-    vcOp, vcTest,
+    vcOpu, vcOpb, vcTest,
     vcLoop, vcLoopb, vcLoopc,
     vcCall, vcRet
   );
@@ -882,6 +904,13 @@ begin
   Result := 0;
 end;
 
+function TTopazXType.Cast(AObject: TTopazXObject; AType: TTopazXType; out
+  ACasted: TTopazXObject): Boolean;
+begin
+  Result := false;
+  ACasted := nil;
+end;
+
 { TTopazXTypeNatural }
 
 constructor TTopazXTypeNatural.Create(const ASize: TTopazXTypeNaturalSize);
@@ -956,6 +985,20 @@ procedure TTopazXTypeNatural.UpdateValueLong(AObject: TTopazXObject;
   const AValue: QWord);
 begin
   PQWord(AObject.FData)^ := AValue;
+end;
+
+function TTopazXTypeNatural.AsLongNatural(AObject: TTopazXObject): QWord;
+begin
+  case FSize of
+    tnsTiny:
+      Result := PByte(AObject.FData)^;
+    tnsSmall:
+      Result := PWord(AObject.FData)^;
+    tnsNormal:
+      Result := PLongWord(AObject.FData)^;
+    tnsLong:
+      Result := PQWord(AObject.FData)^;
+  end;
 end;
 
 function TTopazXTypeNatural.CompatibileWith(const AType: TTopazXType;
@@ -1088,6 +1131,68 @@ begin
       Result := SizeOf(LongWord);
     tnsLong:
       Result := SizeOf(QWord);
+  end;
+end;
+
+function TTopazXTypeNatural.Cast(AObject: TTopazXObject; AType: TTopazXType;
+  out ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: QWord;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsLongNatural(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, v);
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, v);
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, v);
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, v);
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, v);
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, v);
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, v);
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, v);
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, v);
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, v);
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, v);
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> 0);
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, Char(v));
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, WideChar(v));
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, v);
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
+      else DoCancel;
+    end;
+    /// class instance?
+    else DoCancel;
   end;
 end;
 
@@ -2057,6 +2162,14 @@ end;
 
 { TTopazXTypeIntegerRange }
 
+constructor TTopazXTypeIntegerRange.Create(const AFrom, ATo: Int64;
+  ACustomName: TTopazSourceString);
+begin
+  inherited Create(AFrom, ATo, ACustomName);
+
+  FValuesKind := okInt64;
+end;
+
 function TTopazXTypeIntegerRange.CompatibileWith(const AType: TTopazXType;
   const ACheckClass: Boolean): Boolean;
 begin
@@ -2077,6 +2190,14 @@ end;
 
 { TTopazXTypeFloatRange }
 
+constructor TTopazXTypeFloatRange.Create(const AFrom, ATo: Double;
+  ACustomName: TTopazSourceString);
+begin
+  inherited Create(AFrom, ATo, ACustomName);
+
+  FValuesKind := okDouble;
+end;
+
 function TTopazXTypeFloatRange.CompatibileWith(const AType: TTopazXType;
   const ACheckClass: Boolean): Boolean;
 begin
@@ -2095,6 +2216,14 @@ begin
 end;
 
 { TTopazXTypeCharRange }
+
+constructor TTopazXTypeCharRange.Create(const AFrom, ATo: WideChar;
+  ACustomName: TTopazSourceString);
+begin
+  inherited Create(AFrom, ATo, ACustomName);
+
+  FValuesKind := okWideChar;
+end;
 
 function TTopazXTypeCharRange.CompatibileWith(const AType: TTopazXType;
   const ACheckClass: Boolean): Boolean;
@@ -2119,6 +2248,14 @@ procedure TTopazXTypeStringRange.DoUpdateValue(AObject: TTopazXObject;
   const AValue: UnicodeString);
 begin
   UnicodeString(AObject.FData) := AValue;
+end;
+
+constructor TTopazXTypeStringRange.Create(const AFrom, ATo: UnicodeString;
+  ACustomName: TTopazSourceString);
+begin
+  inherited Create(AFrom, ATo, ACustomName);
+
+  FValuesKind := okUnicodeString;
 end;
 
 function TTopazXTypeStringRange.CompatibileWith(const AType: TTopazXType;
@@ -2682,18 +2819,25 @@ begin
   Result := FTyp.AsString(Self);
 end;
 
-procedure TTopazXObject.PerformUnaryOperation(
-  const AOperand: TTopazSourceTokenKind; out AOptionalResult: TTopazXObject);
+procedure TTopazXObject.PerformCast(AType: TTopazXType; out
+  AResult: TTopazXObject);
 begin
-  AOptionalResult := nil;
+  if not FTyp.Cast(Self, AType, AResult) then
+    raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTyp.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, nil);
+end;
+
+procedure TTopazXObject.PerformUnaryOperation(
+  const AOperand: TTopazSourceTokenKind; out AResult: TTopazXObject);
+begin
+  AResult := nil;
 
 
 end;
 
 procedure TTopazXObject.PerformBinaryOperation(AOther: TTopazXObject;
-  const AOperand: TTopazSourceTokenKind; out AOptionalResult: TTopazXObject);
+  const AOperand: TTopazSourceTokenKind; out AResult: TTopazXObject);
 begin
-  AOptionalResult := nil;
+  AResult := nil;
 
 
 end;
