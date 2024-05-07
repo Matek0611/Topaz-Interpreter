@@ -559,7 +559,7 @@ type
 
   TTopazXTypeRecord = class(TTopazXType)
   public
-    constructor Create; override;
+    //constructor Create; override;
   end;
 
   { TTopazXTypeClass }
@@ -738,6 +738,7 @@ type
     vcMove, vcSet,
     vcPushsf, vcPopsf,
     vcCse, vcCsl,
+    vcDoc, vcHint, vcHintm, vsAttr,
     vcOpu, vcOpb, vcTest,
     vcLoop, vcLoopb, vcLoopc,
     vcCall, vcRet
@@ -3092,6 +3093,7 @@ var
 
   procedure DoRaiseTopazException(msg: TTopazSourceString; ecode: TTopazSourceSize; catch: Boolean = False); inline;
   begin
+    // zmienić na ręczne błędy
     raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil, catch);
   end;
 

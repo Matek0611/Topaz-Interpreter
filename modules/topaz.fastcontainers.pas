@@ -240,6 +240,7 @@ type
     procedure Clear;
     function Empty: Boolean;
     function Insert(const AKey: K; const AValue: V): Boolean;
+    procedure Add(const AKey: K; const AValue: V);
     procedure Remove(const AKey: K);
     procedure Eject(const AKey: K);
     function Find(const AKey: K): V;
@@ -1381,6 +1382,11 @@ begin
   Result := true;
 end;
 
+procedure TTopazHashMap.Add(const AKey: K; const AValue: V);
+begin
+  Insert(AKey, AValue);
+end;
+
 procedure TTopazHashMap.Remove(const AKey: K);
 begin
   InternalRemoveNode(AKey);
@@ -1705,11 +1711,11 @@ begin
   l := 0;
   r := Size - 1;
 
-  while l < r do begin
-    s := Ceil64((l + r) / 2);
+  while l <= r do begin
+    s := Floor64((l + r) / 2);
 
     case AComparator(FArray[s], AItem) of
-      -1: l := s;
+      -1: l := s + 1;
       0: exit(s);
       1: r := s - 1;
     end;
@@ -1726,11 +1732,11 @@ begin
   l := 0;
   r := Size - 1;
 
-  while l < r do begin
-    s := Ceil64((l + r) / 2);
+  while l <= r do begin
+    s := Floor64((l + r) / 2);
 
     case AComparator(FArray[s], AItem) of
-      -1: l := s;
+      -1: l := s + 1;
       0: exit(s);
       1: r := s - 1;
     end;

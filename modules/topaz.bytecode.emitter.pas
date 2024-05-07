@@ -296,7 +296,7 @@ begin
         else
           AElement.Attributes := ElmtAttributes;
       end else raise ETopazSourceError.Create(pos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
-    end else if FCurrent.Kind in TopazSourceTokenFuncDirectives then begin
+    end else if AFunction and (FCurrent.Kind in TopazSourceTokenFuncDirectives) then begin
       case FCurrent.Kind of
         stkVarArgs: begin
           if ds.IsVarArgs then
@@ -2105,12 +2105,52 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
     end;
   end;
 
-  procedure AnalyzeDirectives(s: TTopazStatement; start: SizeInt; out len: SizeInt);
+  procedure AnalyzeDocComment(s: TTopazStatement; start: SizeInt; var len: SizeInt; AName: UInt32);
+  begin
+    if s.Doc = '' then exit;
+
+    IncSize(1 + SizeOf(UInt32) + SizeOf(TTopazSourceString));
+    len += 1 + SizeOf(UInt32) + SizeOf(TTopazSourceString);
+
+    ACode[start] := Ord(vcDoc);
+    Move(AName, ACode[start + 1], SizeOf(UInt32));
+    Move(s.Doc, ACode[start + 1 + SizeOf(UInt32)], SizeOf(TTopazSourceString));
+
+    start += 1 + SizeOf(UInt32) + SizeOf(TTopazSourceString);
+  end;
+
+  procedure AnalyzeDirectives(s: TTopazStatement; start: SizeInt; var len: SizeInt; AName: UInt32);
+  var
+    ht: TTopazHintDirectiveKind;
+  begin
+    for ht in s.HintDirectivesKinds do begin
+      IncSize(2 + SizeOf(UInt32));
+      len += 2 + SizeOf(UInt32);
+
+      if s.HintDirectives[ht] <> '' then begin
+        IncSize(SizeOf(TTopazSourceString));
+        ACode[start] := Ord(vcHintm);
+        Move(AName, ACode[start + 1], SizeOf(UInt32));
+        ACode[start + 1 + SizeOf(UInt32)] := Ord(ht);
+        Move(s.HintDirectives[ht], ACode[start + 2 + SizeOf(UInt32)], SizeOf(TTopazSourceString));
+        start += SizeOf(TTopazSourceString);
+        len += SizeOf(TTopazSourceString);
+      end else begin
+        ACode[start] := Ord(vcHint);
+        Move(AName, ACode[start + 1], SizeOf(UInt32));
+        ACode[start + 1 + SizeOf(UInt32)] := Ord(ht);
+      end;
+
+      start += 2 + SizeOf(UInt32);
+    end;
+  end;
+
+  procedure AnalyzeAttributes(s: TTopazStatement; start: SizeInt; var len: SizeInt; AName: UInt32);
   begin
 
   end;
 
-  procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; out len: SizeInt);
+  procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; var len: SizeInt);
   begin
 
   end;
@@ -2162,7 +2202,13 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
           start += 1;
           len += 1;
         end;
-      skVarConstDecl: begin // attributes?
+      skVarConstDecl: begin
+        h := Hash(TTopazVarConstDeclStatement(s).Name.Term);
+        dlen := 0;
+        AnalyzeDocComment(s, start, dlen, h);
+        len += dlen;
+        start += dlen;
+
         if Assigned(TTopazVarConstDeclStatement(s).Expression) then
           AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, start, len);
 
@@ -2174,12 +2220,20 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
         else
           ACode[start] := Ord(vcVar);
 
-        h := Hash(TTopazVarConstDeclStatement(s).Name.Term);
-
         Move(TTopazVarConstDeclStatement(s).Name.Term, ACode[start + 1], SizeOf(TTopazSourceString));
         Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SizeOf(TTopazSourceString)], SizeOf(UInt32)); // PUInt32(@ACode[start+1])^
 
         len += 1 + SizeOf(TTopazSourceString) + SizeOf(UInt32);
+
+        dlen := 0;
+        AnalyzeDirectives(s, start, dlen, h);
+        len += dlen;
+        start += dlen;
+
+        dlen := 0;
+        AnalyzeAttributes(s, start, dlen, h);
+        len += dlen;
+        start += dlen;
 
         if not Assigned(TTopazVarConstDeclStatement(s).Expression) then
           exit;
