@@ -112,18 +112,23 @@ type
     property Parser: TTopazXParser read FParser write FParser;
   end;
 
+  TTopazXEmitterNames = class(specialize TTopazHashMap<UInt32, TTopazSourceString, TTopazHashMapUInt32Function>);
+
   { TTopazXEmitter }
 
   TTopazXEmitter = class
   private
+    FNames: TTopazXEmitterNames;
     FVM: TTopazXVirtualMachine;
   public
     constructor Create(AVM: TTopazXVirtualMachine);
     destructor Destroy; override;
 
     procedure Emit(AStatement: TTopazStatement; out ACode: TByteArray);
+    function GetName(AHash: UInt32): TTopazSourceString; inline;
 
     property VM: TTopazXVirtualMachine read FVM;
+    property Names: TTopazXEmitterNames read FNames;
   end;
 
 function Hash(const AText: TTopazSourceString): UInt32; inline;
@@ -2069,10 +2074,13 @@ begin
   inherited Create;
 
   FVM := AVM;
+  FNames := TTopazXEmitterNames.Create();
 end;
 
 destructor TTopazXEmitter.Destroy;
 begin
+  FNames.Free;
+
   inherited Destroy;
 end;
 
@@ -2145,9 +2153,29 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
     end;
   end;
 
-  procedure AnalyzeAttributes(s: TTopazStatement; start: SizeInt; var len: SizeInt; AName: UInt32);
-  begin
+  procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; var len: SizeInt); forward;
 
+  procedure AnalyzeAttributes(s: TTopazStatement; start: SizeInt; var len: SizeInt; AName: UInt32);
+  var
+    i, dlen: SizeInt;
+    pe: TTopazPackExpression;
+  begin
+    if not Assigned(s.Attributes) then exit;
+
+    pe := TTopazPackExpression(s.Attributes);
+
+    for i := 0 to pe.Elements.Count-1 do begin
+      dlen := 0;
+      AnalyzeExpression(pe.Elements[i], start, dlen);
+      len += dlen;
+      start += dlen;
+
+      IncSize(1 + SizeOf(UInt32));
+      len += 1 + SizeOf(UInt32);
+      ACode[start] := Ord(vcAttr);
+      Move(AName, ACode[start + 1], SizeOf(UInt32));
+      start += 1 + SizeOf(UInt32);
+    end;
   end;
 
   procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; var len: SizeInt);
@@ -2204,6 +2232,7 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
         end;
       skVarConstDecl: begin
         h := Hash(TTopazVarConstDeclStatement(s).Name.Term);
+        FNames[h] := TTopazVarConstDeclStatement(s).Name.Term;
         dlen := 0;
         AnalyzeDocComment(s, start, dlen, h);
         len += dlen;
@@ -2254,6 +2283,12 @@ var
 begin
   ACode := nil;
   AnalyzeStatement(AStatement, 0, dlen);
+end;
+
+function TTopazXEmitter.GetName(AHash: UInt32): TTopazSourceString;
+begin
+  if not FNames.FindOnly(AHash, Result) then
+    Result := IntToHex(AHash);
 end;
 
 initialization

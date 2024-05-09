@@ -738,10 +738,10 @@ type
     vcMove, vcSet,
     vcPushsf, vcPopsf,
     vcCse, vcCsl,
-    vcDoc, vcHint, vcHintm, vsAttr,
+    vcDoc, vcHint, vcHintm, vcAttr,
     vcOpu, vcOpb, vcTest,
     vcLoop, vcLoopb, vcLoopc,
-    vcCall, vcRet
+    vcCall, vcCallobj, vcCallext, vcRet
   );
 
   { TTopazXVirtualMachine }
@@ -757,7 +757,7 @@ type
     FCS: TCriticalSection;
   protected
     procedure InitGlobals;
-    procedure RunByteCode(ACode: TByteArray; const AFileName: TTopazSourceString);
+    procedure RunByteCode(ACode: TByteArray; const AFileName: TTopazSourceString; AEmitter: TObject);
     procedure ReportHints(ATypes: TTopazHintDirectiveKinds; constref AMsgs: TTopazHintDirectives);
     procedure ReportHint(AType: TTopazHintDirectiveKind; AMsg: TTopazSourceString);
   public
@@ -3061,8 +3061,9 @@ begin
 end;
 
 procedure TTopazXVirtualMachine.RunByteCode(ACode: TByteArray;
-  const AFileName: TTopazSourceString);
+  const AFileName: TTopazSourceString; AEmitter: TObject);
 var
+  em: TTopazXEmitter absolute AEmitter;
   pos: SizeInt = 0;
   curmodule: UInt32;
   curstackframe: SizeInt = 0;
@@ -3073,6 +3074,12 @@ var
   tries: array of packed record
     finjmp, exjmp, endjmp: SizeInt;
   end = nil;
+
+  procedure DoRaiseTopazException(msg: TTopazSourceString; ecode: TTopazSourceSize; catch: Boolean = False); inline;
+  begin
+    // zmienić na ręczne błędy
+    raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil, catch);
+  end;
 
   function GetVarConst(const AID: UInt32): TTopazXVariable; inline;
   var
@@ -3087,14 +3094,11 @@ var
     if not Assigned(Result) then
       GlobalVarConst.FindOnly(AID, Result);
 
-    if Assigned(Result) and (Result.HintDirectivesKinds <> []) then
-      ReportHints(Result.HintDirectivesKinds, Result.FHintDirectives);
-  end;
+    if not Assigned(Result) then
+      DoRaiseTopazException(UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [em.GetName(AID)]), TOPAZ_RUNTIME_IDENT_NOT_FOUND);
 
-  procedure DoRaiseTopazException(msg: TTopazSourceString; ecode: TTopazSourceSize; catch: Boolean = False); inline;
-  begin
-    // zmienić na ręczne błędy
-    raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil, catch);
+    if Result.HintDirectivesKinds <> [] then
+      ReportHints(Result.HintDirectivesKinds, Result.FHintDirectives);
   end;
 
   procedure DoPushl; inline;
@@ -3198,6 +3202,13 @@ var
     cs := false;
   end;
 
+  procedure DoDoc; inline;
+  var
+    func: TTopazXFunction;
+  begin
+
+  end;
+
 begin
   SetLength(loops, 0);
   curmodule := Hash(AFileName);
@@ -3290,7 +3301,7 @@ var
   parser: TTopazXParser;
   emitter: TTopazXEmitter;
   statements: TTopazStatements = nil;
-  bc: array of TByteArray = nil;
+  bc: TByteArray = nil;
   i: SizeInt;
 begin
   Result := true;
@@ -3308,20 +3319,16 @@ begin
       if FLastError <> '' then
         exit(false);
 
-      SetLength(bc, statements.Count);
-
       emitter := TTopazXEmitter.Create(Self);
       try
-        for i := Low(bc) to High(bc) do
-          emitter.Emit(statements[i], bc[i]);
+        for i := 0 to statements.Count-1 do begin
+          SetLength(bc, 0);
+          emitter.Emit(statements[i], bc);
+          RunByteCode(bc, AFileName, emitter);
+        end;
       finally
         emitter.Free;
       end;
-
-      if not Result then exit;
-
-      for i := Low(bc) to High(bc) do
-        RunByteCode(bc[i], AFileName);
     finally
       if Assigned(statements) then
         statements.Free;
