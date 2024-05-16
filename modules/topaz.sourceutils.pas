@@ -104,7 +104,7 @@ type
       stkUse,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
       stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,
-      stkSealed, stkExternal, stkInline, stkExtract,
+      stkSealed, stkExternal, stkInline, stkExtract, stkDelegate,
       stkNilConditional, stkNilCoalescing,
       stkAttribute,
       stkEOF

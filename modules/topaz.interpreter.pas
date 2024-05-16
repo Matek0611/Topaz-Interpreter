@@ -11624,7 +11624,7 @@ begin
   ext := nil;
 
   case FCurrent.Kind of
-    stkIdentifier: begin
+    stkIdentifier, stkDelegate: begin
       Next;
       Result := TTopazTypeDeclExpression.Create(FPrevious);
     end;

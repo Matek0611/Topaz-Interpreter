@@ -246,6 +246,7 @@ type
     function Find(const AKey: K): V;
     function FindOnly(const AKey: K; out AValue: V): Boolean; overload;
     function FindOnly(const AKey: K): Boolean; inline; overload;
+    function Mutable(const AKey: K): PTopazHashMapNode; inline;
     procedure Assign(const AMap: TTopazHashMap);
     function Clone(const ACloneProc: TTopazHashMapElementCloneProc): TTopazHashMap;
     procedure CloneFrom(const AMap: TTopazHashMap; const ACloneProc: TTopazHashMapElementCloneProc);
@@ -1418,6 +1419,13 @@ end;
 function TTopazHashMap.FindOnly(const AKey: K): Boolean;
 begin
   Result := InternalFindNode(AKey) <> Last;
+end;
+
+function TTopazHashMap.Mutable(const AKey: K): PTopazHashMapNode;
+var
+  xid: UInt32;
+begin
+  Result := InternalFindNode(AKey, xid);
 end;
 
 procedure TTopazHashMap.Assign(const AMap: TTopazHashMap);

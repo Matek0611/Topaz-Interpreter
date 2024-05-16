@@ -64,7 +64,7 @@ type
     function ElmtCall: TTopazExpression;
     function ElmtBasic: TTopazExpression;
     function ElmtEnhancedString: TTopazExpression;
-    function ElmtDelegate(const AWithName: Boolean = false): TTopazExpression;
+    function ElmtDelegate(const AWithName: Boolean = false; const APrototype: Boolean = false): TTopazExpression;
     function ElmtAttribute: TTopazExpression;
     function ElmtAttributes(AExistingList: TTopazExpression = nil): TTopazExpression;
     function ElmtSpecialize: TTopazExpression;
@@ -1439,7 +1439,8 @@ begin
   end;
 end;
 
-function TTopazXParser.ElmtDelegate(const AWithName: Boolean): TTopazExpression;
+function TTopazXParser.ElmtDelegate(const AWithName: Boolean;
+  const APrototype: Boolean): TTopazExpression;
 var
   an: TTopazDelegateExpression absolute Result;
   ft: TTopazFuncType;
@@ -1463,6 +1464,9 @@ begin
   Result := TTopazDelegateExpression.Create(ft);
 
   try
+    if APrototype and (ft in [fdtOperator, fdtConstructor, fdtDestructor]) then
+      raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
+
     case ft of
       fdtFunction, fdtProcedure, fdtGeneric:
         if AWithName then Expect(stkIdentifier);
@@ -1567,6 +1571,8 @@ begin
       tok.Term := 'AUTO';
       an.Returns := TTopazVarConstExpression.Create(tok, true);
     end;
+
+    if APrototype then exit;
 
     islambda := false;
     if not Check(stkArrow) then begin
@@ -1713,13 +1719,19 @@ begin
   Result := nil;
   exf := nil;
   ext := nil;
+  UpdateLastDoc;
 
   case FCurrent.Kind of
     stkIdentifier: begin
       Next;
       Result := TTopazTypeDeclExpression.Create(FPrevious);
     end;
-    stkSpecialize: Result := ElmtSpecialize;
+    stkDelegate: begin
+      Next;
+      Result := ElmtDelegate(false, true);
+    end;
+    stkSpecialize:
+      Result := ElmtSpecialize;
     stkArray: begin
       Next;
       Expect(stkOf);
@@ -2120,7 +2132,7 @@ const
     end;
   end;
 
-  procedure AddStringLiteral(AValue: TTopazSourceString; AStart: SizeInt); inline;
+  procedure AddStringLiteral(AValue: TTopazSourceString; AStart: SizeInt; AStoredInArray: Boolean = true; AHash: UInt32 = 0); inline;
   var
     p: PTopazSourceString;
   begin
@@ -2129,7 +2141,11 @@ const
     SetLength(AStringLiterals, Length(AStringLiterals) + 1);
     AStringLiterals[High(AStringLiterals)] := Copy(AValue, 1, Length(AValue));
 
-    p := @AStringLiterals[High(AStringLiterals)];
+    if AStoredInArray then
+      p := @AStringLiterals[High(AStringLiterals)]
+    else
+      p := @FNames.Mutable(AHash)^.Value;
+
     Move(p, ACode[AStart], SizeOf(p));
   end;
 
@@ -2274,15 +2290,14 @@ const
       skVarConstDecl: begin
         h := Hash(TTopazVarConstDeclStatement(s).Name.Term);
         FNames[h] := TTopazVarConstDeclStatement(s).Name.Term;
-        dlen := 0;
-        AnalyzeDocComment(s.Doc, start, dlen, h);
-        len += dlen;
-        start += dlen;
 
-        if Assigned(TTopazVarConstDeclStatement(s).Expression) then
-          AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, start, len);
+        if Assigned(TTopazVarConstDeclStatement(s).Expression) then begin
+          dlen := 0;
+          AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, start, dlen);
+          len += dlen;
+          start += dlen;
+        end;
 
-        start += len;
         IncSize(1 + SIZE_OF_STR_LITERAL + SizeOf(UInt32));
 
         dlen := 0;
@@ -2295,10 +2310,11 @@ const
         else
           ACode[start] := Ord(vcVar);
 
-        AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1);
+        AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, false, h);
         Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SIZE_OF_STR_LITERAL], SizeOf(UInt32)); // PUInt32(@ACode[start+1])^
 
         len += 1 + SIZE_OF_STR_LITERAL + SizeOf(UInt32);
+        start += 1 + SIZE_OF_STR_LITERAL + SizeOf(UInt32);
 
         dlen := 0;
         AnalyzeDirectives(s, start, dlen, h);
@@ -2310,10 +2326,14 @@ const
         len += dlen;
         start += dlen;
 
+        dlen := 0;
+        AnalyzeDocComment(s.Doc, start, dlen, h);
+        len += dlen;
+        start += dlen;
+
         if not Assigned(TTopazVarConstDeclStatement(s).Expression) then
           exit;
 
-        start += 1 + SIZE_OF_STR_LITERAL + SizeOf(UInt32);
         IncSize(1 + SizeOf(UInt32));
 
         ACode[start] := Ord(vcSet);

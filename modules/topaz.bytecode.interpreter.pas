@@ -327,7 +327,7 @@ type
 
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
-    procedure Assign(AFrom: Pointer; ATo: TTopazXObject); override;
+    procedure Assign(AFrom: Pointer; ATo: TTopazXObject); override; // AFrom = Pointer To String
     function AsString(AObject: TTopazXObject): UnicodeString; override;
     function Name: TTopazSourceString; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
@@ -739,7 +739,7 @@ type
   TTopazXVirtualCode = (
     vcNop,
     vcPos,
-    vcPushl, vcPushstr, vcPush, vcPop,
+    vcPushl, vcPush, vcPop,
     vcVar, vcConst,
     vcMove, vcSet,
     vcPushsf, vcPopsf,
@@ -2018,7 +2018,18 @@ procedure TTopazXTypeString.Assign(AFrom: Pointer; ATo: TTopazXObject);
 begin
   if not Assigned(ATo) then exit;
 
-  Move(AFrom, ATo.FData, TypeSize);
+  case FCoding of
+    tscAnsi:
+      UpdateValueAnsi(ATo, PAnsiString(AFrom)^);
+    tscWide:
+      UpdateValueWide(ATo, PWideString(AFrom)^);
+    tscRaw:
+      UpdateValueRaw(ATo, PRawByteString(AFrom)^);
+    tscUnicode:
+      UpdateValueUnicode(ATo, PUnicodeString(AFrom)^);
+    tscCustom:
+      UpdateValueCustom(ATo, PRawByteString(AFrom)^);
+  end;
 end;
 
 function TTopazXTypeString.AsString(AObject: TTopazXObject): UnicodeString;
@@ -3160,7 +3171,7 @@ var
     Modules[curmodule].Frames[curstackframe].ValuesStack.PopBack;
   end;
 
-  procedure DoVarConst(isconst: Boolean); //inline;
+  procedure DoVarConst(isconst: Boolean); inline;
   var
     v: TTopazXVariable;
     pname: PTopazSourceString = nil;
@@ -3170,8 +3181,8 @@ var
   begin
     Move(ACode[pos], pname, SizeOf(pname));
     if Assigned(pname) then
-      name := pname^;
-    Inc(pos, SizeOf(name));
+      name := Copy(pname^, 1, Length(pname^));
+    Inc(pos, SizeOf(pname));
     hname := Hash(name);
 
     if Modules[curmodule].Frames[curstackframe].VarConst.FindOnly(hname, v) then
@@ -3240,7 +3251,7 @@ var
     cs := false;
   end;
 
-  procedure DoDoc; //inline;
+  procedure DoDoc; inline;
   var
     v: TTopazXVariable;
     hname: UInt32 = 0;
@@ -3253,7 +3264,7 @@ var
     Inc(pos, SizeOf(d));
 
     if Assigned(d) then
-      v.DocComment := d^;
+      v.DocComment := Copy(d^, 1, Length(d^));
   end;
 
 begin
@@ -3296,6 +3307,8 @@ begin
           DoCse;
         vcCsl:
           DoCsl;
+        vcDoc:
+          DoDoc;
         //else error;
       end;
     end;
