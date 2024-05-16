@@ -124,7 +124,8 @@ type
     constructor Create(AVM: TTopazXVirtualMachine);
     destructor Destroy; override;
 
-    procedure Emit(AStatement: TTopazStatement; out ACode: TByteArray);
+    procedure Emit(AStatement: TTopazStatement; out ACode: TTopazXRuntimeCode;
+      var AStringLiterals: TTopazSourceStringArray);
     function GetName(AHash: UInt32): TTopazSourceString; inline;
 
     property VM: TTopazXVirtualMachine read FVM;
@@ -377,7 +378,10 @@ begin
 
   try
     case FCurrent.Kind of
-      stkSemicolon: Next; // ignore extra semicolons
+      stkSemicolon:
+        Next; // ignore extra semicolons
+      stkDocComment:
+        UpdateLastDoc;
       stkBegin: begin
         Next;
         try
@@ -543,7 +547,7 @@ begin
     end;
   end;
 
-  if (Length(FLastDoc) > 0) and Assigned(Result) then begin
+  if (FLastDoc <> '') and Assigned(Result) then begin
     Result.Doc := FLastDoc;
 
     if Result.Kind = skPack then
@@ -2084,8 +2088,11 @@ begin
   inherited Destroy;
 end;
 
-procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
-  );
+procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
+  ACode: TTopazXRuntimeCode; var AStringLiterals: TTopazSourceStringArray);
+
+const
+  SIZE_OF_STR_LITERAL = SizeOf(PTopazSourceString);
 
   procedure IncSize(v: SizeInt); inline;
   begin
@@ -2113,18 +2120,42 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
     end;
   end;
 
-  procedure AnalyzeDocComment(s: TTopazStatement; start: SizeInt; var len: SizeInt; AName: UInt32);
+  procedure AddStringLiteral(AValue: TTopazSourceString; AStart: SizeInt); inline;
+  var
+    p: PTopazSourceString;
   begin
-    if s.Doc = '' then exit;
+    if AValue = '' then exit;
 
-    IncSize(1 + SizeOf(UInt32) + SizeOf(TTopazSourceString));
-    len += 1 + SizeOf(UInt32) + SizeOf(TTopazSourceString);
+    SetLength(AStringLiterals, Length(AStringLiterals) + 1);
+    AStringLiterals[High(AStringLiterals)] := Copy(AValue, 1, Length(AValue));
+
+    p := @AStringLiterals[High(AStringLiterals)];
+    Move(p, ACode[AStart], SizeOf(p));
+  end;
+
+  procedure AnalyzeDocComment(sdoc: TTopazSourceString; start: SizeInt; var len: SizeInt; AName: UInt32); inline;
+  begin
+    if sdoc = '' then exit;
+
+    IncSize(1 + SizeOf(UInt32) + SIZE_OF_STR_LITERAL);
+    len += 1 + SizeOf(UInt32) + SIZE_OF_STR_LITERAL;
 
     ACode[start] := Ord(vcDoc);
     Move(AName, ACode[start + 1], SizeOf(UInt32));
-    Move(s.Doc, ACode[start + 1 + SizeOf(UInt32)], SizeOf(TTopazSourceString));
+    AddStringLiteral(sdoc, start + 1 + SizeOf(UInt32));
+  end;
 
-    start += 1 + SizeOf(UInt32) + SizeOf(TTopazSourceString);
+  procedure AnalyzeDocPos(p: TTopazSourcePosition; start: SizeInt; var len: SizeInt); inline;
+  begin
+    if p = TTopazSourcePosition.Empty then exit;
+
+    IncSize(1 + 3 * SizeOf(TTopazSourceSize));
+    len += 1 + 3 * SizeOf(TTopazSourceSize);
+
+    ACode[start] := Ord(vcPos);
+    Move(p.Index, ACode[start + 1], SizeOf(TTopazSourceSize));
+    Move(p.Line, ACode[start + 1 + SizeOf(TTopazSourceSize)], SizeOf(TTopazSourceSize));
+    Move(p.Column, ACode[start + 1 + 2 * SizeOf(TTopazSourceSize)], SizeOf(TTopazSourceSize));
   end;
 
   procedure AnalyzeDirectives(s: TTopazStatement; start: SizeInt; var len: SizeInt; AName: UInt32);
@@ -2183,7 +2214,12 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
 
   end;
 
-  procedure AnalyzeStatement(s: TTopazStatement; start: SizeInt; var len: SizeInt);
+  procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
+  begin
+
+  end;
+
+  procedure AnalyzeStatement(s: TTopazStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
   var
     h: UInt32;
     i, dlen: SizeInt;
@@ -2205,6 +2241,11 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
           len += 1;
 
           if s.Kind = skProtected then begin
+            dlen := 0;
+            AnalyzeDocPos(s.StartPos, start, dlen);
+            len += dlen;
+            start += dlen;
+
             IncSize(1);
             ACode[start] := Ord(vcCse);
             start += 1;
@@ -2234,7 +2275,7 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
         h := Hash(TTopazVarConstDeclStatement(s).Name.Term);
         FNames[h] := TTopazVarConstDeclStatement(s).Name.Term;
         dlen := 0;
-        AnalyzeDocComment(s, start, dlen, h);
+        AnalyzeDocComment(s.Doc, start, dlen, h);
         len += dlen;
         start += dlen;
 
@@ -2242,17 +2283,22 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
           AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, start, len);
 
         start += len;
-        IncSize(1 + SizeOf(TTopazSourceString) + SizeOf(UInt32));
+        IncSize(1 + SIZE_OF_STR_LITERAL + SizeOf(UInt32));
+
+        dlen := 0;
+        AnalyzeDocPos(TTopazVarConstDeclStatement(s).Name.StartPos, start, dlen);
+        len += dlen;
+        start += dlen;
 
         if TTopazVarConstDeclStatement(s).IsConst then
           ACode[start] := Ord(vcConst)
         else
           ACode[start] := Ord(vcVar);
 
-        Move(TTopazVarConstDeclStatement(s).Name.Term, ACode[start + 1], SizeOf(TTopazSourceString));
-        Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SizeOf(TTopazSourceString)], SizeOf(UInt32)); // PUInt32(@ACode[start+1])^
+        AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1);
+        Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SIZE_OF_STR_LITERAL], SizeOf(UInt32)); // PUInt32(@ACode[start+1])^
 
-        len += 1 + SizeOf(TTopazSourceString) + SizeOf(UInt32);
+        len += 1 + SIZE_OF_STR_LITERAL + SizeOf(UInt32);
 
         dlen := 0;
         AnalyzeDirectives(s, start, dlen, h);
@@ -2267,7 +2313,7 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
         if not Assigned(TTopazVarConstDeclStatement(s).Expression) then
           exit;
 
-        start += 1 + SizeOf(TTopazSourceString) + SizeOf(UInt32);
+        start += 1 + SIZE_OF_STR_LITERAL + SizeOf(UInt32);
         IncSize(1 + SizeOf(UInt32));
 
         ACode[start] := Ord(vcSet);
@@ -2275,6 +2321,8 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out ACode: TByteArray
 
         len += 1 + SizeOf(UInt32);
       end;
+      skFuncDecl:
+        AnalyzeFuncStatement(TTopazFuncDeclStatement(s), start, len, ALevel);
     end;
   end;
 
@@ -2282,13 +2330,14 @@ var
   dlen: SizeInt = 0;
 begin
   ACode := nil;
+  AStringLiterals := nil;
   AnalyzeStatement(AStatement, 0, dlen);
 end;
 
 function TTopazXEmitter.GetName(AHash: UInt32): TTopazSourceString;
 begin
   if not FNames.FindOnly(AHash, Result) then
-    Result := IntToHex(AHash);
+    Result := {%H-}IntToHex(AHash);
 end;
 
 initialization

@@ -683,6 +683,8 @@ type
     FCallerPosition: SizeInt;
     FCallerRefs: TTopazXAddressMap;
     FParent: TTopazXStackFrame;
+    FRuntimeCode: TTopazXRuntimeCode;
+    FSourcePos: TTopazSourcePosition;
     FValuesStack: TTopazXObjectStack;
     FVarConst: TTopazXVarConstMap;
     FVM: TTopazXVirtualMachine;
@@ -700,6 +702,9 @@ type
     property CallerFrame: SizeInt read FCallerFrame;
     property CallerPosition: SizeInt read FCallerPosition;
     property CallerRefs: TTopazXAddressMap read FCallerRefs;
+
+    property SourcePos: TTopazSourcePosition read FSourcePos write FSourcePos;
+    property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode write FRuntimeCode;
 
     property VarConst: TTopazXVarConstMap read FVarConst;
     property ValuesStack: TTopazXObjectStack read FValuesStack;
@@ -733,7 +738,8 @@ type
 
   TTopazXVirtualCode = (
     vcNop,
-    vcPushl, vcPush, vcPop,
+    vcPos,
+    vcPushl, vcPushstr, vcPush, vcPop,
     vcVar, vcConst,
     vcMove, vcSet,
     vcPushsf, vcPopsf,
@@ -757,7 +763,8 @@ type
     FCS: TCriticalSection;
   protected
     procedure InitGlobals;
-    procedure RunByteCode(ACode: TByteArray; const AFileName: TTopazSourceString; AEmitter: TObject);
+    procedure RunByteCode(ACode: TTopazXRuntimeCode; const AFileName: TTopazSourceString;
+      const ASource: TTopazSourceString; AEmitter: TObject);
     procedure ReportHints(ATypes: TTopazHintDirectiveKinds; constref AMsgs: TTopazHintDirectives);
     procedure ReportHint(AType: TTopazHintDirectiveKind; AMsg: TTopazSourceString);
   public
@@ -2968,6 +2975,8 @@ begin
   FCallerRefs := TTopazXAddressMap.Create();
   FVarConst := TTopazXVarConstMap.Create;
   FValuesStack := TTopazXObjectStack.Create;
+
+  FSourcePos := TTopazSourcePosition.Empty;
 end;
 
 constructor TTopazXStackFrame.Create(AVM: TTopazXVirtualMachine;
@@ -2983,6 +2992,8 @@ begin
   FCallerRefs := TTopazXAddressMap.Create();
   FVarConst := TTopazXVarConstMap.Create;
   FValuesStack := TTopazXObjectStack.Create;
+
+  FSourcePos := TTopazSourcePosition.Empty;
 end;
 
 destructor TTopazXStackFrame.Destroy;
@@ -3060,8 +3071,9 @@ begin
 
 end;
 
-procedure TTopazXVirtualMachine.RunByteCode(ACode: TByteArray;
-  const AFileName: TTopazSourceString; AEmitter: TObject);
+procedure TTopazXVirtualMachine.RunByteCode(ACode: TTopazXRuntimeCode;
+  const AFileName: TTopazSourceString; const ASource: TTopazSourceString;
+  AEmitter: TObject);
 var
   em: TTopazXEmitter absolute AEmitter;
   pos: SizeInt = 0;
@@ -3101,6 +3113,22 @@ var
       ReportHints(Result.HintDirectivesKinds, Result.FHintDirectives);
   end;
 
+  procedure DoPos; inline;
+  var
+    pid: TTopazSourceSize = 0;
+    pln: TTopazSourceSize = 0;
+    pcol: TTopazSourceSize = 0;
+  begin
+    Move(ACode[pos], pid, SizeOf(TTopazSourceSize));
+    Inc(pos, SizeOf(TTopazSourceSize));
+    Move(ACode[pos], pln, SizeOf(TTopazSourceSize));
+    Inc(pos, SizeOf(TTopazSourceSize));
+    Move(ACode[pos], pcol, SizeOf(TTopazSourceSize));
+    Inc(pos, SizeOf(TTopazSourceSize));
+
+    Modules[curmodule].Frames[curstackframe].SourcePos := TTopazSourcePosition.Create(ASource, AFileName, pid, pln, pcol);
+  end;
+
   procedure DoPushl; inline;
   var
     typid: UInt32 = 0;
@@ -3132,14 +3160,17 @@ var
     Modules[curmodule].Frames[curstackframe].ValuesStack.PopBack;
   end;
 
-  procedure DoVarConst(isconst: Boolean); inline;
+  procedure DoVarConst(isconst: Boolean); //inline;
   var
     v: TTopazXVariable;
+    pname: PTopazSourceString = nil;
     name: TTopazSourceString = '';
     hname: UInt32;
     typ: UInt32 = 0;
   begin
-    Move(ACode[pos], name, SizeOf(name));
+    Move(ACode[pos], pname, SizeOf(pname));
+    if Assigned(pname) then
+      name := pname^;
     Inc(pos, SizeOf(name));
     hname := Hash(name);
 
@@ -3175,15 +3206,22 @@ var
   end;
 
   procedure DoPushsf; inline;
+  var
+    sf: TTopazXStackFrame;
   begin
-    Modules[curmodule].Frames.Add(TTopazXStackFrame.Create(Self, Modules[curmodule].Frames[curstackframe]));
+    sf := TTopazXStackFrame.Create(Self, Modules[curmodule].Frames[curstackframe]);
+    Modules[curmodule].Frames.Add(sf);
     Inc(curstackframe);
+
+    sf.SourcePos := Modules[curmodule].Frames[curstackframe - 1].SourcePos;
+    sf.RuntimeCode := ACode;
   end;
 
   procedure DoPopsf; inline;
   begin
     Dec(curstackframe);
     Modules[curmodule].Frames.PopBack;
+    ACode := Modules[curmodule].Frames[curstackframe].RuntimeCode;
   end;
 
   procedure DoCse; inline;
@@ -3202,11 +3240,20 @@ var
     cs := false;
   end;
 
-  procedure DoDoc; inline;
+  procedure DoDoc; //inline;
   var
-    func: TTopazXFunction;
+    v: TTopazXVariable;
+    hname: UInt32 = 0;
+    d: PTopazSourceString = nil;
   begin
+    Move(ACode[pos], hname, SizeOf(hname));
+    Inc(pos, SizeOf(hname));
+    v := GetVarConst(hname);
+    Move(ACode[pos], d, SizeOf(d));
+    Inc(pos, SizeOf(d));
 
+    if Assigned(d) then
+      v.DocComment := d^;
   end;
 
 begin
@@ -3216,12 +3263,17 @@ begin
   if not Modules.FindOnly(curmodule) then
     Modules[curmodule] := TTopazXModule.Create(Self, AFileName, '');
 
+  Modules[curmodule].ResetFrames;
+  Modules[curmodule].Frames[curstackframe].RuntimeCode := ACode;
+
   try
     while pos < Length(ACode) do begin
       Inc(pos);
 
       case TTopazXVirtualCode(ACode[pos - 1]) of
         vcNop: ;
+        vcPos:
+          DoPos;
         vcPushl:
           DoPushl;
         vcPush:
@@ -3301,8 +3353,9 @@ var
   parser: TTopazXParser;
   emitter: TTopazXEmitter;
   statements: TTopazStatements = nil;
-  bc: TByteArray = nil;
+  bc: TTopazXRuntimeCode = nil;
   i: SizeInt;
+  literals: TTopazSourceStringArray = nil;
 begin
   Result := true;
   FLastError := '';
@@ -3323,8 +3376,8 @@ begin
       try
         for i := 0 to statements.Count-1 do begin
           SetLength(bc, 0);
-          emitter.Emit(statements[i], bc);
-          RunByteCode(bc, AFileName, emitter);
+          emitter.Emit(statements[i], bc, literals);
+          RunByteCode(bc, AFileName, ACode, emitter);
         end;
       finally
         emitter.Free;

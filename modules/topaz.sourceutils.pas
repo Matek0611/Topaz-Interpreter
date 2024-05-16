@@ -20,12 +20,14 @@ uses
 type
 
   TTopazSourceString = UnicodeString;
+  PTopazSourceString = ^TTopazSourceString;
   TTopazSourceChar = UnicodeChar;
   TTopazSourceSize = SizeInt;
   PRawByteString = ^RawByteString;
   RawPointerArray = array of Pointer;
   TBooleanArray = packed array of Boolean;
   TByteArray = packed array of Byte;
+  TTopazXRuntimeCode = array of Byte;
 
   TTopazSourceStringArray = packed array of TTopazSourceString;
 

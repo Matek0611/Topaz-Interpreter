@@ -291,6 +291,7 @@ end;
 destructor TTopazAbstractElement.Destroy;
 begin
   if Assigned(FAttributes) then FAttributes.Free;
+  FDoc := '';
 
   inherited Destroy;
 end;
