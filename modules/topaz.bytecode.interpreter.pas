@@ -542,11 +542,37 @@ type
     function TypeSize: SizeInt; override;
   end;
 
+  { TTopazXTypeDelegateParam }
+
+  TTopazXTypeDelegateParam = packed record
+  public
+    Name: UInt32;
+    ByRef: Boolean;
+    XType: TTopazXType;
+    DefValue: TTopazXObject;
+  public
+    constructor Create(AName: UInt32; AByRef: Boolean; AType: TTopazXType; ADefVal: TTopazXObject = nil);
+    class operator =(a, b: TTopazXTypeDelegateParam): Boolean; inline;
+  end;
+
+  { TTopazXTypeDelegateParams }
+
+  TTopazXTypeDelegateParams = class(specialize TTopazList<TTopazXTypeDelegateParam>)
+  public
+    function CompatibileWith(AParams: TTopazXTypeDelegateParams): Boolean;
+  end;
+
   { TTopazXTypeDelegate }
 
   TTopazXTypeDelegate = class(TTopazXType)
+  private
+    FAsync: Boolean;
+    FParams: TTopazXTypeDelegateParams;
+    FReturns: TTopazXType;
+    FVariadic: Boolean;
   public
     constructor Create; override;
+    destructor Destroy; override;
 
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
@@ -555,6 +581,11 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+
+    property Params: TTopazXTypeDelegateParams read FParams;
+    property Returns: TTopazXType read FReturns write FReturns;
+    property Variadic: Boolean read FVariadic write FVariadic;
+    property Async: Boolean read FAsync write FAsync;   // generics???
   end;
 
   TTopazXTypeRecord = class(TTopazXType)
@@ -659,9 +690,16 @@ type
   TTopazXVarConstMap = class(specialize TTopazXClassIdentifiersMap<TTopazXVariable>)
   public
     procedure AddVariable(AName: TTopazSourceString; ATyp: TTopazXType;
-      ADefaultValue: TTopazXObject = nil);
+      ADefaultValue: TTopazXObject = nil); inline;
     procedure AddConstant(AName: TTopazSourceString; ATyp: TTopazXType;
-      AValue: TTopazXObject);
+      AValue: TTopazXObject); inline;
+  end;
+
+  { TTopazXRefsMap }
+
+  TTopazXRefsMap = class(specialize TTopazXIdentifiersMap<TTopazXVariable>)
+  public
+    procedure AddRefVar(AName: UInt32; ARef: TTopazXVariable); inline;
   end;
 
   { TTopazXObjectStack }
@@ -683,6 +721,7 @@ type
     FCallerPosition: SizeInt;
     FCallerRefs: TTopazXAddressMap;
     FParent: TTopazXStackFrame;
+    FRefs: TTopazXRefsMap;
     FRuntimeCode: TTopazXRuntimeCode;
     FSourcePos: TTopazSourcePosition;
     FValuesStack: TTopazXObjectStack;
@@ -707,6 +746,7 @@ type
     property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode write FRuntimeCode;
 
     property VarConst: TTopazXVarConstMap read FVarConst;
+    property Refs: TTopazXRefsMap read FRefs;
     property ValuesStack: TTopazXObjectStack read FValuesStack;
   end;
 
@@ -2711,6 +2751,38 @@ begin
   Result := SizeOf(Pointer);
 end;
 
+{ TTopazXTypeDelegateParam }
+
+constructor TTopazXTypeDelegateParam.Create(AName: UInt32; AByRef: Boolean;
+  AType: TTopazXType; ADefVal: TTopazXObject);
+begin
+  Name := AName;
+  ByRef := AByRef;
+  XType := AType;
+  DefValue := ADefVal;
+end;
+
+class operator TTopazXTypeDelegateParam.=(a, b: TTopazXTypeDelegateParam
+  ): Boolean;
+begin
+  Result := (a.ByRef = b.ByRef) and (a.XType = b.XType) and (Assigned(a.DefValue) = Assigned(b.DefValue));
+end;
+
+{ TTopazXTypeDelegateParams }
+
+function TTopazXTypeDelegateParams.CompatibileWith(
+  AParams: TTopazXTypeDelegateParams): Boolean;
+var
+  i: SizeInt;
+begin
+  Result := Size = AParams.Size;
+  if not Result then exit;
+
+  for i := 0 to Size-1 do
+    if Item[i] <> AParams[i] then
+      exit(false);
+end;
+
 { TTopazXTypeDelegate }
 
 constructor TTopazXTypeDelegate.Create;
@@ -2718,17 +2790,31 @@ begin
   inherited Create;
 
   FKind := okCallable;
+
+  FParams := TTopazXTypeDelegateParams.Create();
+  FVariadic := false;
+  FAsync := false;
+end;
+
+destructor TTopazXTypeDelegate.Destroy;
+begin
+  FParams.Free;
+
+  inherited Destroy;
 end;
 
 function TTopazXTypeDelegate.CompatibileWith(const AType: TTopazXType;
   const ACheckClass: Boolean): Boolean;
+var
+  typ: TTopazXTypeDelegate absolute AType;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  Result := (AType is TTopazXTypeDelegate) and (typ.FVariadic = FVariadic)
+    and (typ.FAsync = FAsync) and (Params.CompatibileWith(typ.Params));
 end;
 
 function TTopazXTypeDelegate.CopyData(AObject: TTopazXObject): Pointer;
 begin
-  Result:=inherited CopyData(AObject);
+  Result := inherited CopyData(AObject);
 end;
 
 function TTopazXTypeDelegate.AsString(AObject: TTopazXObject): UnicodeString;
@@ -2960,6 +3046,13 @@ begin
   Self[v.NameHash] := v;
 end;
 
+{ TTopazXRefsMap }
+
+procedure TTopazXRefsMap.AddRefVar(AName: UInt32; ARef: TTopazXVariable);
+begin
+  Self[AName] := ARef;
+end;
+
 { TTopazXObjectStack }
 
 procedure TTopazXObjectStack.ElementFree(var AElement: TTopazXObject);
@@ -2986,6 +3079,7 @@ begin
   FCallerRefs := TTopazXAddressMap.Create();
   FVarConst := TTopazXVarConstMap.Create;
   FValuesStack := TTopazXObjectStack.Create;
+  FRefs := TTopazXRefsMap.Create();
 
   FSourcePos := TTopazSourcePosition.Empty;
 end;
@@ -3003,6 +3097,7 @@ begin
   FCallerRefs := TTopazXAddressMap.Create();
   FVarConst := TTopazXVarConstMap.Create;
   FValuesStack := TTopazXObjectStack.Create;
+  FRefs := TTopazXRefsMap.Create();
 
   FSourcePos := TTopazSourcePosition.Empty;
 end;
@@ -3012,6 +3107,7 @@ begin
   FCallerRefs.Free;
   FVarConst.Free;
   FValuesStack.Free;
+  FRefs.Free;
 
   inherited Destroy;
 end;
@@ -3111,8 +3207,9 @@ var
     Result := nil;
 
     for i := curstackframe downto 0 do
-      if Modules[curmodule].Frames[i].VarConst.FindOnly(AID, Result) then
-        break;
+      if Modules[curmodule].Frames[i].VarConst.FindOnly(AID, Result)
+        or Modules[curmodule].Frames[i].Refs.FindOnly(AID, Result) then
+          break;
 
     if not Assigned(Result) then
       GlobalVarConst.FindOnly(AID, Result);

@@ -31,7 +31,7 @@ type
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
     procedure CheckElementDirectives(AElement: TTopazAbstractElement; const AAttributes: Boolean = false;
-      const AFunction: Boolean = false);
+      const AFunction: Boolean = false; const AOnlyPrototype: Boolean = false);
     procedure CheckNilCondition(const AExpr: TTopazExpression);
 
     function StmtBlock: TTopazStatements;
@@ -244,7 +244,8 @@ begin
 end;
 
 procedure TTopazXParser.CheckElementDirectives(AElement: TTopazAbstractElement;
-  const AAttributes: Boolean; const AFunction: Boolean);
+  const AAttributes: Boolean; const AFunction: Boolean;
+  const AOnlyPrototype: Boolean);
 var
   m: TTopazSourceString;
   k_hd: TTopazHintDirectiveKind;
@@ -256,7 +257,23 @@ begin
   while Match(TopazSourceTokenDirectives, false) do begin
     pos := FCurrent.StartPos;
 
-    if FCurrent.Kind in TopazSourceTokenHintDirectives then begin
+    if AOnlyPrototype then begin
+      case FCurrent.Kind of
+        stkVarArgs: begin
+          if ds.IsVarArgs then
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['varargs']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+          else
+            ds.IsVarArgs := true;
+        end;
+        stkAsync: begin
+          if ds.IsAsync then
+            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['async']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+          else
+            ds.IsAsync := true;
+        end;
+        else raise ETopazSourceError.Create(pos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+      end;
+    end else if FCurrent.Kind in TopazSourceTokenHintDirectives then begin
       case FCurrent.Kind of
         stkDeprecated: k_hd := hdDeprecated;
         stkExperimental: k_hd := hdExperimental;
@@ -1572,14 +1589,12 @@ begin
       an.Returns := TTopazVarConstExpression.Create(tok, true);
     end;
 
-    if APrototype then exit;
-
     islambda := false;
-    if not Check(stkArrow) then begin
+    if not Check(stkArrow) or APrototype then begin
       gendirs := (ft = fdtGeneric) and Match([stkRoundLeft]);
       if not gendirs then Expect(stkSemicolon);
 
-      CheckElementDirectives(Result, true, true);
+      CheckElementDirectives(Result, true, true, APrototype);
 
       if gendirs then Match([stkRoundRight]);
 
@@ -1588,6 +1603,8 @@ begin
       islambda := true;
       Expect(stkArrow);
     end;
+
+    if APrototype then exit;
 
     if islambda and Check(stkExternal) then begin
       Expect(stkExternal);
