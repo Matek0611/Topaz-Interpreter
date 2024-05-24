@@ -149,6 +149,22 @@ const
     TopazSourceTokenClassDirectives + TopazSourceTokenFuncDirectives +
     TopazSourceTokenHintDirectives;
 
+type
+
+  TTopazObjectKind = (
+    okInstance := 0, okCallable,
+    okPointer,
+    okByte, okShortInt, okSmallInt, okWord, okLongInt, okLongWord, okInt64,
+    okQWord,
+    okSingle, okDouble, okCurrency,
+    okBoolean,
+    okChar, okWideChar,
+    okAnsiString, okWideString, okRawByteString,
+    okUnicodeString, okPChar, okPWideChar,
+    okEnum, okRange, okRecord, okUnion, okArray, okMetaClass, okType,
+    okNone
+  );
+
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
   operator * (a: WideString; b: SizeInt): WideString;
   operator * (b: SizeInt; a: WideString): WideString;

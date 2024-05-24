@@ -55,7 +55,7 @@ begin
   IsConsole := true;
   //UserInput := ;
 
-  vm.Run('', 'var a, b{** koment}: integer; begin var a: double; end;');
+  vm.Run('', 'const c := "dds"; var a, b{** koment}: integer; begin var a: double; end;');
   WriteLn('hello');
 
   Terminate;

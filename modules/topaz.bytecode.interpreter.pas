@@ -567,6 +567,7 @@ type
   TTopazXTypeDelegate = class(TTopazXType)
   private
     FAsync: Boolean;
+    FCode: TTopazXRuntimeCode;
     FParams: TTopazXTypeDelegateParams;
     FReturns: TTopazXType;
     FVariadic: Boolean;
@@ -586,6 +587,7 @@ type
     property Returns: TTopazXType read FReturns write FReturns;
     property Variadic: Boolean read FVariadic write FVariadic;
     property Async: Boolean read FAsync write FAsync;   // generics???
+    property Code: TTopazXRuntimeCode read FCode write FCode;
   end;
 
   TTopazXTypeRecord = class(TTopazXType)
@@ -779,7 +781,7 @@ type
   TTopazXVirtualCode = (
     vcNop,
     vcPos,
-    vcPushl, vcPush, vcPop,
+    vcPushl, vcPushstr, vcPush, vcPop,
     vcVar, vcConst,
     vcMove, vcSet,
     vcPushsf, vcPopsf,
@@ -3252,6 +3254,18 @@ var
     Modules[curmodule].Frames[curstackframe].ValuesStack.Add(obj);
   end;
 
+  procedure DoPushstr; inline;
+  var
+    pname: PTopazSourceString = nil;
+    obj: TTopazXObject;
+  begin
+    Move(ACode[pos], pname, SizeOf(pname));
+    Inc(pos, SizeOf(pname));
+    obj := TTopazXObject.Create(GlobalTypes[UNICODESTRING_HASH], true);
+    obj.Assign(pname);
+    Modules[curmodule].Frames[curstackframe].ValuesStack.Add(obj);
+  end;
+
   procedure DoPush; inline;
   var
     varconstid: UInt32 = 0;
@@ -3384,6 +3398,8 @@ begin
           DoPos;
         vcPushl:
           DoPushl;
+        vcPushstr:
+          DoPushstr;
         vcPush:
           DoPush;
         vcPop:

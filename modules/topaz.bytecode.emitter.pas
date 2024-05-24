@@ -132,6 +132,9 @@ type
     property Names: TTopazXEmitterNames read FNames;
   end;
 
+var
+  UNICODESTRING_HASH: UInt32; // treat as const!
+
 function Hash(const AText: TTopazSourceString): UInt32; inline;
 function IsBuiltInType(const AName: TTopazSourceString): Boolean;
 
@@ -173,6 +176,8 @@ begin
   ]);
 
   BuildInTypes.Sort(@CompareUStr);
+
+  UNICODESTRING_HASH := Hash('UNICODESTRING');
 end;
 
 function Hash(const AText: TTopazSourceString): UInt32;
@@ -2243,8 +2248,33 @@ const
   end;
 
   procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; var len: SizeInt);
+  var
+    dlen: SizeInt = 0;
   begin
+    case e.Kind of
+      ekLiteral: begin
+        AnalyzeDocPos(e.StartPos, start, dlen);
+        len += dlen;
+        start += len;
+        IncSize(1);
+        len += 1;
 
+        if TTopazXObject(TTopazXLiteralExpression(e).ObjectPtr).Typ.Kind = okUnicodeString then begin
+          ACode[start] := Ord(vcPushstr);
+          IncSize(SIZE_OF_STR_LITERAL);
+          len += SIZE_OF_STR_LITERAL;
+          AddStringLiteral(UnicodeString(TTopazXObject(TTopazXLiteralExpression(e).ObjectPtr).Data), start+1);
+        end else begin
+          ACode[start] := Ord(vcPushl);
+          IncSize(SizeOf(UInt32));
+          Move(TTopazXObject(TTopazXLiteralExpression(e).ObjectPtr).Typ.NameHash, ACode[start + 1], SizeOf(UInt32));
+          dlen := TTopazXObject(TTopazXLiteralExpression(e).ObjectPtr).Typ.TypeSize;
+          IncSize(dlen);
+          len += dlen + SizeOf(UInt32);
+          Move(TTopazXObject(TTopazXLiteralExpression(e).ObjectPtr).Data^, ACode[start + 1 + SizeOf(UInt32)], dlen);
+        end;
+      end;
+    end;
   end;
 
   procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
