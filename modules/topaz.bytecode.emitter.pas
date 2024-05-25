@@ -132,8 +132,9 @@ type
     property Names: TTopazXEmitterNames read FNames;
   end;
 
-var
-  UNICODESTRING_HASH: UInt32; // treat as const!
+var // treat as const!
+  AUTO_HASH,
+  UNICODESTRING_HASH: UInt32;
 
 function Hash(const AText: TTopazSourceString): UInt32; inline;
 function IsBuiltInType(const AName: TTopazSourceString): Boolean;
@@ -177,6 +178,7 @@ begin
 
   BuildInTypes.Sort(@CompareUStr);
 
+  AUTO_HASH := Hash('AUTO');
   UNICODESTRING_HASH := Hash('UNICODESTRING');
 end;
 
@@ -2133,8 +2135,11 @@ const
     SetLength(ACode, Length(ACode) + v);
   end;
 
-  function GetType(typexpr: TTopazExpression): UInt32;
+  function GetType(typexpr: TTopazExpression): UInt32; inline;
   begin
+    if not Assigned(typexpr) then
+      exit(AUTO_HASH);
+
     case typexpr.Kind of
       ekTypeDecl: begin
         Result := Hash(TopazUpperCase(TTopazTypeDeclExpression(typexpr).Identifier.Term));

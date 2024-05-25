@@ -162,7 +162,7 @@ type
     okAnsiString, okWideString, okRawByteString,
     okUnicodeString, okPChar, okPWideChar,
     okEnum, okRange, okRecord, okUnion, okArray, okMetaClass, okType,
-    okNone
+    okAuto, okNone
   );
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;

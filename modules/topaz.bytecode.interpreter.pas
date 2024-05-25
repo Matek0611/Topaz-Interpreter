@@ -96,7 +96,21 @@ type
   private
     FCurrentType: TTopazXType;
   public
+    constructor Create; override;
 
+    function DefaultValue: TTopazXObject; override;
+    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CopyData(AObject: TTopazXObject): Pointer; override;
+    procedure Assign(AFrom: Pointer; ATo: TTopazXObject); override;
+    function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean
+      ): Pointer; override;
+    function AsString(AObject: TTopazXObject): UnicodeString; override;
+    function Name: TTopazSourceString; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+    function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
 
     property CurrentType: TTopazXType read FCurrentType;
   end;
@@ -959,6 +973,109 @@ function TTopazXType.Cast(AObject: TTopazXObject; AType: TTopazXType; out
 begin
   Result := false;
   ACasted := nil;
+end;
+
+{ TTopazXTypeAuto }
+
+constructor TTopazXTypeAuto.Create;
+begin
+  inherited Create;
+
+  FKind := okAuto;
+
+  FCurrentType := nil;
+end;
+
+function TTopazXTypeAuto.DefaultValue: TTopazXObject;
+begin
+  if not Assigned(FCurrentType) then
+    exit(nil);
+
+  Result := FCurrentType.DefaultValue;
+end;
+
+function TTopazXTypeAuto.CompatibileWith(const AType: TTopazXType;
+  const ACheckClass: Boolean): Boolean;
+begin
+  if not Assigned(FCurrentType) then
+    exit(false);
+
+  Result := FCurrentType.CompatibileWith(AType, ACheckClass);
+end;
+
+function TTopazXTypeAuto.CopyData(AObject: TTopazXObject): Pointer;
+begin
+  if not Assigned(FCurrentType) then
+    exit(nil);
+
+  Result := FCurrentType.CopyData(AObject);
+end;
+
+procedure TTopazXTypeAuto.Assign(AFrom: Pointer; ATo: TTopazXObject);
+begin
+  if not Assigned(FCurrentType) then
+    exit;
+
+  FCurrentType.Assign(AFrom, ATo);
+end;
+
+function TTopazXTypeAuto.GetExternalPointer(AObject: TTopazXObject; out
+  AFree: Boolean): Pointer;
+begin
+  AFree := false;
+
+  if not Assigned(FCurrentType) then
+    exit(nil);
+
+  Result := FCurrentType.GetExternalPointer(AObject, AFree);
+end;
+
+function TTopazXTypeAuto.AsString(AObject: TTopazXObject): UnicodeString;
+begin
+  if not Assigned(FCurrentType) then
+    exit('');
+
+  Result := FCurrentType.AsString(AObject);
+end;
+
+function TTopazXTypeAuto.Name: TTopazSourceString;
+begin
+  Result := 'AUTO';
+end;
+
+procedure TTopazXTypeAuto.InitializeObject(AObject: TTopazXObject);
+begin
+  if not Assigned(FCurrentType) then
+    exit;
+
+  FCurrentType.InitializeObject(AObject);
+end;
+
+procedure TTopazXTypeAuto.FinalizeObject(AObject: TTopazXObject);
+begin
+  if not Assigned(FCurrentType) then
+    exit;
+
+  FCurrentType.FinalizeObject(AObject);
+end;
+
+function TTopazXTypeAuto.TypeSize: SizeInt;
+begin
+  if not Assigned(FCurrentType) then
+    exit(0);
+
+  Result := FCurrentType.TypeSize;
+end;
+
+function TTopazXTypeAuto.Cast(AObject: TTopazXObject; AType: TTopazXType; out
+  ACasted: TTopazXObject): Boolean;
+begin
+  ACasted := nil;
+
+  if not Assigned(FCurrentType) then
+    exit(false);
+
+  Result := FCurrentType.Cast(AObject, AType, ACasted);
 end;
 
 { TTopazXTypeNatural }
@@ -3003,7 +3120,7 @@ function TTopazXVariable.Assign(AObject: TTopazXObject): Boolean;
 begin
   Result := false;
 
-  if not FTyp.CompatibileWith(AObject.FTyp) then
+  if not FTyp.CompatibileWith(AObject.FTyp) and (FTyp.FKind <> okAuto) then
     exit;
 
   //todo set var val...
