@@ -699,7 +699,19 @@ type
     constructor Create; override;
   end;
 
-  TTopazXFunctions = class(specialize TTopazXClassIdentifiersMap<TTopazXFunction>);
+  { TTopazXFunctionOverloads }
+
+  TTopazXFunctionOverloads = class(specialize TTopazObjectList<TTopazXFunction>)
+  public
+
+  end;
+
+  { TTopazXFunctions }
+
+  TTopazXFunctions = class(specialize TTopazXClassIdentifiersMap<TTopazXFunctionOverloads>)
+  public
+
+  end;
 
   { TTopazXVarConstMap }
 
@@ -3120,7 +3132,9 @@ function TTopazXVariable.Assign(AObject: TTopazXObject): Boolean;
 begin
   Result := false;
 
-  if not FTyp.CompatibileWith(AObject.FTyp) and (FTyp.FKind <> okAuto) then
+  if FTyp.FKind = okAuto then
+    //Result := FTyp.
+  else if not FTyp.CompatibileWith(AObject.FTyp) then
     exit;
 
   //todo set var val...
