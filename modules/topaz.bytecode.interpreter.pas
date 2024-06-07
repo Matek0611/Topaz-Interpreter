@@ -84,17 +84,33 @@ type
     function NameHash: UInt32;
     function TypeSize: SizeInt; virtual;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted: TTopazXObject): Boolean; virtual;
+    function IsAuto: Boolean;
 
     property Kind: TTopazObjectKind read FKind;
   end;
 
   TTopazXTypes = class(specialize TTopazXClassIdentifiersMap<TTopazXType>);
 
+  { TTopazXTypeAutoData }
+
+  TTopazXTypeAutoData = class(TTopazXObjectTypData)
+  private
+    FType: TTopazXType;
+    FTypeData: TTopazXObjectTypData;
+  public
+    constructor Create(AObject: TTopazXObject); override;
+
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
+
+    function IsValid: Boolean;
+
+    property Typ: TTopazXType read FType;
+    property TypeData: TTopazXObjectTypData read FTypeData;
+  end;
+
   { TTopazXTypeAuto }
 
   TTopazXTypeAuto = class(TTopazXType)
-  private
-    FCurrentType: TTopazXType;
   public
     constructor Create; override;
 
@@ -111,8 +127,6 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-
-    property CurrentType: TTopazXType read FCurrentType;
   end;
 
   TTopazXTypeNaturalSize = (tnsTiny, tnsSmall, tnsNormal, tnsLong);
@@ -987,6 +1001,38 @@ begin
   ACasted := nil;
 end;
 
+function TTopazXType.IsAuto: Boolean;
+begin
+  Result := FKind = okAuto;
+end;
+
+{ TTopazXTypeAutoData }
+
+constructor TTopazXTypeAutoData.Create(AObject: TTopazXObject);
+begin
+  inherited Create(AObject);
+
+  FType := nil;
+  FTypeData := nil;
+end;
+
+function TTopazXTypeAutoData.Clone(ANewHost: TTopazXObject
+  ): TTopazXObjectTypData;
+begin
+  Result := TTopazXTypeAutoData.Create(ANewHost);
+  if not IsValid then exit;
+
+  with Result as TTopazXTypeAutoData do begin
+    FType := Self.FType;
+    FTypeData := Self.FTypeData.Clone(ANewHost);
+  end;
+end;
+
+function TTopazXTypeAutoData.IsValid: Boolean;
+begin
+  Result := Assigned(FType);
+end;
+
 { TTopazXTypeAuto }
 
 constructor TTopazXTypeAuto.Create;
@@ -994,8 +1040,6 @@ begin
   inherited Create;
 
   FKind := okAuto;
-
-  FCurrentType := nil;
 end;
 
 function TTopazXTypeAuto.DefaultValue: TTopazXObject;
@@ -1017,10 +1061,10 @@ end;
 
 function TTopazXTypeAuto.CopyData(AObject: TTopazXObject): Pointer;
 begin
-  if not Assigned(FCurrentType) then
+  if not Assigned(TTopazXTypeAutoData(AObject.FTypData).Typ) then
     exit(nil);
 
-  Result := FCurrentType.CopyData(AObject);
+  Result := TTopazXTypeAutoData(AObject.FTypData).Typ.CopyData(AObject);
 end;
 
 procedure TTopazXTypeAuto.Assign(AFrom: Pointer; ATo: TTopazXObject);
@@ -1057,26 +1101,17 @@ end;
 
 procedure TTopazXTypeAuto.InitializeObject(AObject: TTopazXObject);
 begin
-  if not Assigned(FCurrentType) then
-    exit;
-
-  FCurrentType.InitializeObject(AObject);
+  AObject.FTypData := TTopazXTypeAutoData.Create(AObject);
 end;
 
 procedure TTopazXTypeAuto.FinalizeObject(AObject: TTopazXObject);
 begin
-  if not Assigned(FCurrentType) then
-    exit;
-
-  FCurrentType.FinalizeObject(AObject);
+  TTopazXTypeAutoData(AObject.FTypData).Free;
 end;
 
 function TTopazXTypeAuto.TypeSize: SizeInt;
 begin
-  if not Assigned(FCurrentType) then
-    exit(0);
-
-  Result := FCurrentType.TypeSize;
+  Result := 0;
 end;
 
 function TTopazXTypeAuto.Cast(AObject: TTopazXObject; AType: TTopazXType; out
@@ -1084,10 +1119,10 @@ function TTopazXTypeAuto.Cast(AObject: TTopazXObject; AType: TTopazXType; out
 begin
   ACasted := nil;
 
-  if not Assigned(FCurrentType) then
+  if not Assigned(TTopazXTypeAutoData(AObject.FTypData).Typ) then
     exit(false);
 
-  Result := FCurrentType.Cast(AObject, AType, ACasted);
+  Result := TTopazXTypeAutoData(AObject.FTypData).Typ.Cast(AObject, AType, ACasted);
 end;
 
 { TTopazXTypeNatural }
