@@ -64,6 +64,8 @@ type
     property Host: TTopazXObject read FHost;
   end;
 
+  TTopazXObjectTypDataClassOf = class of TTopazXObjectTypData;
+
   { TTopazXType }
 
   TTopazXType = class(TTopazXDetailedAtom)
@@ -77,7 +79,7 @@ type
     procedure InitializeObject(AObject: TTopazXObject); virtual;
     procedure FinalizeObject(AObject: TTopazXObject); virtual;
     function CopyData(AObject: TTopazXObject): Pointer; virtual;
-    procedure Assign(AFrom: Pointer; ATo: TTopazXObject); virtual;
+    procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); virtual;
     function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean): Pointer; virtual;
     function AsString(AObject: TTopazXObject): UnicodeString; virtual;
     function Name: TTopazSourceString; virtual;
@@ -88,6 +90,8 @@ type
 
     property Kind: TTopazObjectKind read FKind;
   end;
+
+  TTopazXTypeClassOf = class of TTopazXType;
 
   TTopazXTypes = class(specialize TTopazXClassIdentifiersMap<TTopazXType>);
 
@@ -114,10 +118,9 @@ type
   public
     constructor Create; override;
 
-    function DefaultValue: TTopazXObject; override;
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
-    procedure Assign(AFrom: Pointer; ATo: TTopazXObject); override;
+    procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); override;
     function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean
       ): Pointer; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -355,7 +358,7 @@ type
 
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
-    procedure Assign(AFrom: Pointer; ATo: TTopazXObject); override; // AFrom = Pointer To String
+    procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); override; // AFrom = Pointer To String
     function AsString(AObject: TTopazXObject): UnicodeString; override;
     function Name: TTopazSourceString; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
@@ -656,7 +659,7 @@ type
 
     function CopyData: Pointer; inline;
     function CopyTypData(AObject: TTopazXObject): TTopazXObjectTypData; inline;
-    procedure Assign(AFrom: Pointer); // only literals
+    procedure Assign(AFrom: Pointer; AType: TTopazXType); // only literals
     function Clone: TTopazXObject;
     function AsString: UnicodeString;
 
@@ -868,9 +871,22 @@ type
     property LastError: TTopazSourceString read FLastError;
   end;
 
+function DefaultAutoType: TTopazXType; inline;
+function DefaultAutoTypeData: TTopazXObjectTypData; inline;
+
 implementation
 
 uses Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter;
+
+function DefaultAutoType: TTopazXType;
+begin
+  Result := TTopazXTypeInteger.Create(tnsNormal);
+end;
+
+function DefaultAutoTypeData: TTopazXObjectTypData;
+begin
+  Result := nil;
+end;
 
 { TTopazXAtom }
 
@@ -960,7 +976,7 @@ begin
   Result := nil;
 end;
 
-procedure TTopazXType.Assign(AFrom: Pointer; ATo: TTopazXObject);
+procedure TTopazXType.Assign(AFrom: Pointer; ATo, APrev: TTopazXObject);
 begin
   if not Assigned(ATo) then exit;
 
@@ -1012,8 +1028,8 @@ constructor TTopazXTypeAutoData.Create(AObject: TTopazXObject);
 begin
   inherited Create(AObject);
 
-  FType := nil;
-  FTypeData := nil;
+  FType := DefaultAutoType;
+  FTypeData := DefaultAutoTypeData;
 end;
 
 function TTopazXTypeAutoData.Clone(ANewHost: TTopazXObject
@@ -1042,21 +1058,10 @@ begin
   FKind := okAuto;
 end;
 
-function TTopazXTypeAuto.DefaultValue: TTopazXObject;
-begin
-  if not Assigned(FCurrentType) then
-    exit(nil);
-
-  Result := FCurrentType.DefaultValue;
-end;
-
 function TTopazXTypeAuto.CompatibileWith(const AType: TTopazXType;
   const ACheckClass: Boolean): Boolean;
 begin
-  if not Assigned(FCurrentType) then
-    exit(false);
-
-  Result := FCurrentType.CompatibileWith(AType, ACheckClass);
+  Result := true;
 end;
 
 function TTopazXTypeAuto.CopyData(AObject: TTopazXObject): Pointer;
@@ -1067,31 +1072,24 @@ begin
   Result := TTopazXTypeAutoData(AObject.FTypData).Typ.CopyData(AObject);
 end;
 
-procedure TTopazXTypeAuto.Assign(AFrom: Pointer; ATo: TTopazXObject);
+procedure TTopazXTypeAuto.Assign(AFrom: Pointer; ATo, APrev: TTopazXObject);
 begin
-  if not Assigned(FCurrentType) then
-    exit;
 
-  FCurrentType.Assign(AFrom, ATo);
 end;
 
 function TTopazXTypeAuto.GetExternalPointer(AObject: TTopazXObject; out
   AFree: Boolean): Pointer;
 begin
   AFree := false;
-
-  if not Assigned(FCurrentType) then
-    exit(nil);
-
-  Result := FCurrentType.GetExternalPointer(AObject, AFree);
+  Result := nil;
 end;
 
 function TTopazXTypeAuto.AsString(AObject: TTopazXObject): UnicodeString;
 begin
-  if not Assigned(FCurrentType) then
+  if not Assigned(AObject.FData) then
     exit('');
 
-  Result := FCurrentType.AsString(AObject);
+  Result := TTopazXTypeAutoData(AObject.FData).FType.AsString(AObject);
 end;
 
 function TTopazXTypeAuto.Name: TTopazSourceString;
@@ -2220,7 +2218,7 @@ begin
   end;
 end;
 
-procedure TTopazXTypeString.Assign(AFrom: Pointer; ATo: TTopazXObject);
+procedure TTopazXTypeString.Assign(AFrom: Pointer; ATo, APrev: TTopazXObject);
 begin
   if not Assigned(ATo) then exit;
 
@@ -3068,9 +3066,9 @@ begin
   Result := FTypData.Clone(AObject);
 end;
 
-procedure TTopazXObject.Assign(AFrom: Pointer);
+procedure TTopazXObject.Assign(AFrom: Pointer; AType: TTopazXType);
 begin
-  FTyp.Assign(AFrom, Self);
+  FTyp.Assign(AFrom, Self, nil);
 end;
 
 function TTopazXObject.Clone: TTopazXObject;
@@ -3415,7 +3413,7 @@ var
     typ := GlobalTypes[typid];
     Inc(pos, SizeOf(typid));
     obj := TTopazXObject.Create(typ, true);
-    obj.Assign(@ACode[pos]);
+    obj.Assign(@ACode[pos], typ);
     Inc(pos, typ.TypeSize);
     Modules[curmodule].Frames[curstackframe].ValuesStack.Add(obj);
   end;

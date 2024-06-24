@@ -30,39 +30,39 @@
     <Version Major="1"/>
     <Files Count="17">
       <Item1>
-        <Filename Value="..\Modules\topaz.sourceutils.pas"/>
+        <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
       </Item1>
       <Item2>
-        <Filename Value="..\Modules\topaz.lexer.pas"/>
+        <Filename Value="..\modules\topaz.lexer.pas"/>
         <UnitName Value="Topaz.Lexer"/>
       </Item2>
       <Item3>
-        <Filename Value="..\Modules\topaz.fastcontainers.pas"/>
+        <Filename Value="..\modules\topaz.fastcontainers.pas"/>
         <UnitName Value="Topaz.FastContainers"/>
       </Item3>
       <Item4>
-        <Filename Value="..\Modules\topaz.parser.statements.pas"/>
+        <Filename Value="..\modules\topaz.parser.statements.pas"/>
         <UnitName Value="Topaz.Parser.Statements"/>
       </Item4>
       <Item5>
-        <Filename Value="..\Modules\topaz.parser.common.pas"/>
+        <Filename Value="..\modules\topaz.parser.common.pas"/>
         <UnitName Value="Topaz.Parser.Common"/>
       </Item5>
       <Item6>
-        <Filename Value="..\Modules\topaz.parser.expressions.pas"/>
+        <Filename Value="..\modules\topaz.parser.expressions.pas"/>
         <UnitName Value="Topaz.Parser.Expressions"/>
       </Item6>
       <Item7>
-        <Filename Value="..\Modules\topaz.interpreter.pas"/>
+        <Filename Value="..\modules\topaz.interpreter.pas"/>
         <UnitName Value="Topaz.Interpreter"/>
       </Item7>
       <Item8>
-        <Filename Value="..\Modules\topaz.errorcodes.pas"/>
+        <Filename Value="..\modules\topaz.errorcodes.pas"/>
         <UnitName Value="Topaz.ErrorCodes"/>
       </Item8>
       <Item9>
-        <Filename Value="..\Modules\topaz.externalcalls.pas"/>
+        <Filename Value="..\modules\topaz.externalcalls.pas"/>
         <UnitName Value="Topaz.ExternalCalls"/>
       </Item9>
       <Item10>
@@ -108,7 +108,7 @@
       </Item2>
     </RequiredPkgs>
     <UsageOptions>
-      <UnitPath Value="$(PkgOutDir);$(PkgOutDir)\..\Modules"/>
+      <UnitPath Value="$(PkgOutDir);$(PkgOutDir)\..\modules"/>
     </UsageOptions>
     <PublishOptions>
       <Version Value="2"/>
