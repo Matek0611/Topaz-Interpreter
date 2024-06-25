@@ -23,11 +23,11 @@ type
     secIllegalChar, secIllegalQualifier, secIllegalExpression,
     secExpected, secExpectedChar,
     secInvalidNumber, secInvalidNumberSeparator, secInvalidAssignment,
-    secInvalidDirective, secInvalidEscape, secInvalidCodePoint,
+    secInvalidDirective, secInvalidEscape, secInvalidCodePoint, secInvalidInline,
     secInvalidTypeDeclaration, secInvalidVariableDeclaration,
     secInvalidConstantDeclaration,
-    secDirectiveExists, secDuplicateIdentifier, secAbstractBody,
-    secReservedName, secOutsideLoop
+    secDirectiveExists, secDuplicateIdentifier, secIdentifierNotFound,
+    secAbstractBody, secReservedName, secOutsideLoop, secInitItself
   );
 
   TTopazRuntimeErrorCode = (

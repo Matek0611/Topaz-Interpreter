@@ -250,7 +250,7 @@ begin
   UpdateLastDoc;
 
   if not Check(AKind) then
-    raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [TTopazSourceString(AKind), TTopazSourceString(FCurrent.Kind)]), TOPAZ_SOURCE_EXPECTED);
+    raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secExpected, [TTopazSourceString(AKind), TTopazSourceString(FCurrent.Kind)]);
 
   Next;
 end;
@@ -273,17 +273,17 @@ begin
       case FCurrent.Kind of
         stkVarArgs: begin
           if ds.IsVarArgs then
-            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['varargs']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['varargs'])
           else
             ds.IsVarArgs := true;
         end;
         stkAsync: begin
           if ds.IsAsync then
-            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['async']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['async'])
           else
             ds.IsAsync := true;
         end;
-        else raise ETopazSourceError.Create(pos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+        else raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secIllegalExpression, []);
       end;
     end else if FCurrent.Kind in TopazSourceTokenHintDirectives then begin
       case FCurrent.Kind of
@@ -303,7 +303,7 @@ begin
       end;
 
       if k_hd in AElement.HintDirectivesKinds then
-        raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, [TopazHintDirectiveToString[k_hd]]), TOPAZ_SOURCE_DIRECTIVE_EXISTS);
+        raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, [TopazHintDirectiveToString[k_hd]]);
 
       AElement.HintDirectivesKinds := AElement.HintDirectivesKinds + [k_hd];
       AElement.HintDirectives[k_hd] := m;
@@ -311,13 +311,13 @@ begin
       case FCurrent.Kind of
         stkPrivate: begin
           if AElement.IsLocal then
-            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['private']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['private'])
           else
             AElement.IsLocal := true;
         end;
         stkStatic: begin
           if AElement.IsStatic then
-            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['static']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['static'])
           else
             AElement.IsStatic := true;
         end;
@@ -330,24 +330,24 @@ begin
           ElmtAttributes(AElement.Attributes)
         else
           AElement.Attributes := ElmtAttributes;
-      end else raise ETopazSourceError.Create(pos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+      end else raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secIllegalExpression, []);
     end else if AFunction and (FCurrent.Kind in TopazSourceTokenFuncDirectives) then begin
       case FCurrent.Kind of
         stkVarArgs: begin
           if ds.IsVarArgs then
-            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['varargs']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['varargs'])
           else
             ds.IsVarArgs := true;
         end;
         stkAsync: begin
           if ds.IsAsync then
-            raise ETopazSourceError.Create(pos, FCurrent.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DIRECTIVE_EXISTS, ['async']), TOPAZ_SOURCE_DIRECTIVE_EXISTS)
+            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['async'])
           else
             ds.IsAsync := true;
         end;
         stkAbstract:
           if ds.Typ in [fdtOperator, fdtConstructor, fdtDestructor] then
-            raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_INVALID_DIRECTIVE_FOR_FUNC, ['abstract', TopazFuncTypeStrings[ds.Typ]]), TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC)
+            raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secInvalidDirective, ['abstract', TopazFuncTypeStrings[ds.Typ]])
           else ds.IsAbstract := true;
       end;
 
@@ -664,7 +664,7 @@ begin
   name := FCurrent;
 
   if IsBuiltInType(name.Term) then
-    raise ETopazSourceError.Create(name.StartPos, name.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+    raise ETopazSyntaxError.Create(name.StartPos, name.EndPos, secReservedName, [name.Term]);
 
   expr := ElmtDelegate(true) as TTopazDelegateExpression;
   Result := TTopazFuncDeclStatement.Create(name, expr);
@@ -966,7 +966,7 @@ begin
     repeat
       Expect(stkIdentifier);
       if IsBuiltInType(FPrevious.Term) then
-        raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+        raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
 
       part := TTopazUseStatement(Result).AddPart;
 
@@ -974,7 +974,7 @@ begin
       while Match([stkDot]) do begin
         Expect(stkIdentifier);
         if IsBuiltInType(FPrevious.Term) then
-          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
         part.Namespace.Add(FPrevious);
       end;
 
@@ -991,9 +991,9 @@ begin
           end else a := Default(TTopazSourceToken);
 
           if IsBuiltInType(a.Term) then
-            raise ETopazSourceError.Create(a.StartPos, a.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+            raise ETopazSyntaxError.Create(a.StartPos, a.EndPos, secReservedName, [a.Term]);
           if IsBuiltInType(n.Term) then
-            raise ETopazSourceError.Create(n.StartPos, n.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+            raise ETopazSyntaxError.Create(n.StartPos, n.EndPos, secReservedName, [n.Term]);
 
           part.Elements.Add(TTopazSourceTokenPair.Create(n, a));
         until not Match([stkComma]);
@@ -1002,7 +1002,7 @@ begin
       end else if Match([stkAs]) then begin
         Expect(stkIdentifier);
         if IsBuiltInType(FPrevious.Term) then
-          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
         part.NamespaceAlias := TopazUpperCase(FPrevious.Term);
       end;
 
@@ -1157,7 +1157,7 @@ begin
       if Assigned(e) then FreeAndNil(e);
       if Assigned(Result) then FreeAndNil(Result);
 
-      raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_ASSIGNMENT, TOPAZ_SOURCE_INVALID_ASSIGNMENT);
+      raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidAssignment, []);
     end;
   end;
 
@@ -1432,7 +1432,7 @@ begin
       Result := ElmtEnhancedString();
     stkFunction, stkProcedure, stkGeneric:
       Result := ElmtDelegate();
-    else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_ILLEGAL_EXPRESSION, TOPAZ_SOURCE_ILLEGAL_EXPRESSION);
+    else raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secIllegalExpression, []);
   end;
 
   CheckNilCondition(Result);
@@ -1494,7 +1494,7 @@ begin
 
   try
     if APrototype and (ft in [fdtOperator, fdtConstructor, fdtDestructor]) then
-      raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
+      raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secInvalidTypeDeclaration, []);
 
     case ft of
       fdtFunction, fdtProcedure, fdtGeneric:
@@ -1512,9 +1512,9 @@ begin
         FPrevious.Term := TopazUpperCase(FPrevious.Term);
 
         if IsBuiltInType(FPrevious.Term) then
-          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
         if an.GenericSpecs.Find(FPrevious) > -1 then
-          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT);
+          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secDuplicateIdentifier, [FPrevious.Term]);
 
         an.GenericSpecs.Add(FPrevious);
       until not Match([stkComma]);
@@ -1540,13 +1540,13 @@ begin
         FPrevious.Term := TopazUpperCase(FPrevious.Term);
 
         if IsBuiltInType(FPrevious.Term) then
-          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_BUILTIN_NAMES_RESERVED, TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED);
+          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
         if TTopazSourceTokenArrayHelper.FindElement(names, FPrevious) > -1 then
-          raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT);
+          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secDuplicateIdentifier, [FPrevious.Term]);
 
         for j := 0 to an.Params.Count-1 do begin
           if an.Params[j].Name = FPrevious then
-            raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, UnicodeFormat(TOPAZ_RS_SOURCE_DUPLICATE_IDENT, [FPrevious.Term]), TOPAZ_SOURCE_DUPLICATE_IDENT);
+            raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secDuplicateIdentifier, [FPrevious.Term]);
         end;
 
         SetLength(names, Length(names)+1);
@@ -1629,7 +1629,7 @@ begin
       an.IsExternal := true;
     end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric, fdtOperator]) then begin
       if an.IsAbstract then
-        raise ETopazSourceError.Create(an.StartPos, an.EndPos, TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY, TOPAZ_SOURCE_ABSTRACT_HAS_BODY)
+        raise ETopazSyntaxError.Create(an.StartPos, an.EndPos, secAbstractBody, [])
       else if (ft = fdtGeneric) and Check(stkBegin) then begin
         Expect(stkBegin);
         an.Body := StmtBlock();
@@ -1648,13 +1648,13 @@ begin
       Expect(stkBegin);
 
       if an.IsAbstract then
-        raise ETopazSourceError.Create(FPrevious.StartPos, FPrevious.EndPos, TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY, TOPAZ_SOURCE_ABSTRACT_HAS_BODY);
+        raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secAbstractBody, []);
 
       an.Body := StmtBlock();
     end;
 
     if an.IsAbstract and Assigned(an.Body) and not an.Body.Empty then
-      raise ETopazSourceError.Create(an.Body.First.StartPos, an.Body.Last.EndPos, TOPAZ_RS_SOURCE_ABSTRACT_HAS_BODY, TOPAZ_SOURCE_ABSTRACT_HAS_BODY);
+      raise ETopazSyntaxError.Create(an.Body.First.StartPos, an.Body.Last.EndPos, secAbstractBody, []);
   except
     if Assigned(Result) then
       FreeAndNil(Result);
@@ -1779,7 +1779,7 @@ begin
           if Assigned(exf) then exf.Free;
           if Assigned(ext) then ext.Free;
 
-          raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_SOURCE_INVALID_TYPE_DECL, TOPAZ_SOURCE_INVALID_TYPE_DECL);
+          raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidTypeDeclaration, []);
         end;
       end;
     end;
@@ -1802,7 +1802,7 @@ begin
     ex3 := ElmtExpression(true);
 
     Result := TTopazInlineIfExpression.Create(ex1, ex2, ex3);
-  end else raise ETopazSourceError.Create(FCurrent.StartPos, FCurrent.EndPos, TOPAZ_RS_RUNTIME_INVALID_INLINE, TOPAZ_RUNTIME_INVALID_INLINE);
+  end else raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidInline, []);
 end;
 
 constructor TTopazXParser.Create(AVM: TTopazXVirtualMachine);
@@ -1976,7 +1976,7 @@ begin
     end;
     skBreak, skContinue: begin
       if FLoops <= 0 then
-        raise ETopazSourceError.Create(AStmt.StartPos, AStmt.EndPos, UnicodeFormat(TOPAZ_RS_RESOLVER_OUTSIDE_LOOP, [IfThen(AStmt.Kind = skBreak, 'BREAK', 'CONTINUE')]), TOPAZ_RESOLVER_OUTSIDE_LOOP);
+        raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secOutsideLoop, [IfThen(AStmt.Kind = skBreak, 'break', 'continue')]);
 
       Resolve(TTopazLoopControlStatement(AStmt).Condition, AThread);
 
@@ -2032,7 +2032,7 @@ begin
         sc := FScopes.Last;
 
         if sc.FindOnly(TopazUpperCase(TTopazVarConstExpression(AExpr).Identifier.Term), v) and not v then
-          raise ETopazSourceError.Create(AExpr.StartPos, AExpr.EndPos, TOPAZ_RS_RESOLVER_INIT_ITSELF, TOPAZ_RESOLVER_INIT_ITSELF);
+          raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secInitItself, []);
       end;
 
       AExpr.Resolve(ResolveLocalElement(TTopazVarConstExpression(AExpr).Identifier));
@@ -2150,7 +2150,7 @@ const
         Result := Hash(TopazUpperCase(TTopazTypeDeclExpression(typexpr).Identifier.Term));
 
         if not FVM.GlobalTypes.FindOnly(Result) then
-          raise ETopazSourceError.Create(typexpr.StartPos, typexpr.EndPos, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [TTopazTypeDeclExpression(typexpr).Identifier.Term]), TOPAZ_RUNTIME_IDENT_NOT_FOUND);
+          raise ETopazSyntaxError.Create(typexpr.StartPos, typexpr.EndPos, secIdentifierNotFound, [TTopazTypeDeclExpression(typexpr).Identifier.Term]);
       end;
       ekTypeDeclArray: begin
 

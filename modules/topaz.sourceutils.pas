@@ -28,8 +28,10 @@ type
   TBooleanArray = packed array of Boolean;
   TByteArray = packed array of Byte;
   TTopazXRuntimeCode = array of Byte;
+  TVarRecArray = array of TVarRec;
 
   TTopazSourceStringArray = packed array of TTopazSourceString;
+  TTopazDefaultSourceStringArray = array of TTopazSourceString;
 
   { TTopazSourcePosition }
 
@@ -54,25 +56,35 @@ type
   ETopazException = class(Exception);
   ETopazExceptionClass = class of ETopazException;
 
-  { ETopazSyntaxError }
+  { ETopazError }
 
-  ETopazSyntaxError = class(ETopazException)
-  private
-    FCodeParams: TStringArray;
-    FEndPos: TTopazSourcePosition;
-    FStartPos: TTopazSourcePosition;
+  ETopazError = class(ETopazException)
   protected
     FCode: TTopazSyntaxErrorCode;
+    FCodeParams: TVarRecArray;
+  public
+    constructor Create(const ACode: TTopazSyntaxErrorCode; ACodeParams: array of const);
+
+    function ToString: TTopazSourceString; reintroduce; virtual;
+
+    property Code: TTopazSyntaxErrorCode read FCode;
+    property CodeParams: TVarRecArray read FCodeParams;
+  end;
+
+  { ETopazSyntaxError }
+
+  ETopazSyntaxError = class(ETopazError)
+  private
+    FEndPos: TTopazSourcePosition;
+    FStartPos: TTopazSourcePosition;
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
-      const ACode: TTopazSyntaxErrorCode; ACodeParams: array of string);
+      const ACode: TTopazSyntaxErrorCode; ACodeParams: array of const);
 
-    function ToString: TTopazSourceString; reintroduce;
+    function ToString: TTopazSourceString; override;
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
-    property Code: TTopazSyntaxErrorCode read FCode;
-    property CodeParams: TStringArray read FCodeParams;
   end;
 
   TTopazSourceTokenKind = (
@@ -521,15 +533,34 @@ begin
   Result := TTopazSourcePosition.Create('');
 end;
 
+{ ETopazError }
+
+constructor ETopazError.Create(const ACode: TTopazSyntaxErrorCode;
+  ACodeParams: array of const);
+var
+  i: SizeInt;
+begin
+  inherited Create('Topaz Error');
+
+  FCode := ACode;
+
+  SetLength(FCodeParams, Length(ACodeParams));
+  for i := Low(ACodeParams) to High(ACodeParams) do
+    FCodeParams[i] := ACodeParams[i];
+end;
+
+function ETopazError.ToString: TTopazSourceString;
+begin
+  Result := 'Undefined Topaz Error';
+end;
+
 { ETopazSyntaxError }
 
 constructor ETopazSyntaxError.Create(const AStart, AEnd: TTopazSourcePosition;
-  const ACode: TTopazSyntaxErrorCode; const ACodeParams: array of string);
+  const ACode: TTopazSyntaxErrorCode; ACodeParams: array of const);
 begin
-  inherited Create(String(AMsg));
+  inherited Create(ACode, ACodeParams);
 
-  FCode := ACode;
-  FCodeParams := ACodeParams;
   FStartPos := AStart;
   FEndPos := AEnd;
 end;

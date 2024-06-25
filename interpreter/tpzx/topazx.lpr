@@ -134,8 +134,8 @@ begin
   if VM.Verbosity = vmvSilent then exit;
 
   TTopazConsole.ErrorTextColor := ccRed;
-  if (E is ETopazSourceError) and not Assigned(ETopazSourceError(E).Interpreter) then
-    ConsoleError(ETopazSourceError(E).ToString)
+  if E is ETopazError then
+    ConsoleError(ETopazError(E).ToString)
   else
     ConsoleError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [E.ClassName, E.Message]));
   TTopazConsole.ResetColors(tcsError);

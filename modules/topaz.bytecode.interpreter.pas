@@ -19,7 +19,7 @@ uses
   {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
-  Topaz.ErrorCodes, Topaz.Lexer, Topaz.TopazAssembly;
+  Topaz.ErrorCodes, Topaz.Lexer;
 
 type
 
@@ -3096,8 +3096,8 @@ end;
 procedure TTopazXObject.PerformCast(AType: TTopazXType; out
   AResult: TTopazXObject);
 begin
-  if not FTyp.Cast(Self, AType, AResult) then
-    raise ETopazSourceError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTyp.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, nil);
+  if not FTyp.Cast(Self, AType, AResult) then ;
+    //raise ETopazSourceError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTyp.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, nil);
 end;
 
 procedure TTopazXObject.PerformUnaryOperation(
@@ -3368,7 +3368,7 @@ var
   procedure DoRaiseTopazException(msg: TTopazSourceString; ecode: TTopazSourceSize; catch: Boolean = False); inline;
   begin
     // zmienić na ręczne błędy
-    raise ETopazSourceError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil);
+    //raise ETopazSourceError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil);
   end;
 
   function GetVarConst(const AID: UInt32): TTopazXVariable; inline;
@@ -3691,7 +3691,7 @@ begin
         statements.Free;
     end;
   except
-    on E: ETopazSourceError do begin
+    on E: ETopazError do begin
       Result := false;
       FLastError := E.ToString;
     end;
@@ -3722,7 +3722,7 @@ begin
 
     Result := Run(AFileName, ucode);
   except
-    on E: ETopazSourceError do begin
+    on E: ETopazError do begin
       Result := false;
       FLastError := E.ToString;
     end;

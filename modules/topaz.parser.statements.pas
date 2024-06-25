@@ -15,7 +15,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers,
-  Topaz.Parser.Common, Topaz.TopazAssembly;
+  Topaz.Parser.Common;
 
 type
 
@@ -321,10 +321,10 @@ type
   TTopazAssemblyStatement = class(TTopazStatement)
   private
     FFileName: TTopazExpression;
-    FInstructions: TTopazAssemblyInstructions;
+    //FInstructions: TTopazAssemblyInstructions;
   public
     constructor Create(const AFileName: TTopazExpression);
-    constructor Create(const AInstructions: TTopazAssemblyInstructions);
+    //constructor Create(const AInstructions: TTopazAssemblyInstructions);
     destructor Destroy; override;
 
     function IsExternal: Boolean; inline;
@@ -332,7 +332,7 @@ type
     function Clone: TTopazAssemblyStatement; override;
 
     property FileName: TTopazExpression read FFileName;
-    property Instructions: TTopazAssemblyInstructions read FInstructions;
+    //property Instructions: TTopazAssemblyInstructions read FInstructions;
   end;
 
   { ETopazProgramExit }
@@ -1128,24 +1128,24 @@ begin
   FKind := skAsm;
 
   FFileName := AFileName;
-  FInstructions := nil;
+  //FInstructions := nil;
 end;
 
-constructor TTopazAssemblyStatement.Create(
-  const AInstructions: TTopazAssemblyInstructions);
-begin
-  inherited Create;
-
-  FKind := skAsm;
-
-  FInstructions := AInstructions;
-  FFileName := nil;
-end;
+//constructor TTopazAssemblyStatement.Create(
+//  const AInstructions: TTopazAssemblyInstructions);
+//begin
+//  inherited Create;
+//
+//  FKind := skAsm;
+//
+//  FInstructions := AInstructions;
+//  FFileName := nil;
+//end;
 
 destructor TTopazAssemblyStatement.Destroy;
 begin
   if Assigned(FFileName) then FFileName.Free;
-  if Assigned(FInstructions) then FInstructions.Free;
+  //if Assigned(FInstructions) then FInstructions.Free;
 
   inherited Destroy;
 end;
@@ -1165,7 +1165,7 @@ begin
   Result := TTopazAssemblyStatement.Create(FFileName);
   CloneBasics(Result);
 
-  Result.FInstructions := SafeClone(FInstructions);
+  //Result.FInstructions := SafeClone(FInstructions);
 end;
 
 { ETopazProgramExit }
