@@ -6,7 +6,7 @@
   Native Built-in Language Elements
 }
 
-unit Topaz.NativeElements;
+unit Topaz.NativeElements deprecated;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}

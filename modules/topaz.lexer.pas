@@ -12,6 +12,7 @@ unit Topaz.Lexer;
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
 {$modeswitch nestedprocvars}
+{$WARN 4105 off : Implicit string type conversion with potential data loss from "$1" to "$2"}
 
 interface
 
@@ -23,11 +24,7 @@ type
 
   { ETopazLexerError }
 
-  ETopazLexerError = class(ETopazSourceError)
-  public
-    constructor Create(const AStart, AEnd: TTopazSourcePosition; const ACode: TTopazSourceSize;
-      const AMsg: TTopazSourceString; const AInterpreter: TObject);
-  end;
+  ETopazLexerError = class(ETopazSyntaxError);
 
   TTopazSourceDefineItemValueKind = (vkUndefined, vkNone, vkInteger, vkDouble, vkString, vkBoolean);
 
@@ -222,10 +219,7 @@ type
   TTopazSourceLexerData = class
   private
     FDefines: TTopazSourceDefineList;
-    FLanguage: TTopazSourceString;
     FOnMessage: TTopazSourceLexerDataMsgProc;
-  public
-    KeywordsList, PrepList: array of TTopazSourceString;
   public
     constructor Create(const AMessage: TTopazSourceLexerDataMsgProc);
     destructor Destroy; override;
@@ -235,8 +229,6 @@ type
     function Parse(ACode: TTopazSourceString): TTopazSourceDefineNode;
     function Evaluate(AExpression: TTopazSourceString): TTopazSourceDefineItemValue;
 
-    function ChangeLang(AName: TTopazSourceString): Boolean;
-
     procedure ResetDefines;
     procedure AddDefine(AName: TTopazSourceString; AValue: TTopazSourceDefineItemValue); inline;
     procedure Undefine(AName: TTopazSourceString);
@@ -245,7 +237,6 @@ type
 
     property OnMessage: TTopazSourceLexerDataMsgProc read FOnMessage write FOnMessage;
     property Defines: TTopazSourceDefineList read FDefines;
-    property Language: TTopazSourceString read FLanguage;
   end;
 
   TTopazSourceLexer = class;
@@ -328,7 +319,7 @@ const
     stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract, stkDelegate
   );
 
-  TOPAZSOURCELEXER_KEYWORDS_ENGLISH: array of TTopazSourceString = (
+  TOPAZSOURCELEXER_KEYWORDS: array of TTopazSourceString = (
     'BEGIN', 'END', 'DIV', 'MOD', 'TYPE', 'SHL', 'SHR', 'NOT', 'IN', 'IS', 'AS',
     'AND', 'OR', 'OF', 'XOR', 'IF', 'THEN', 'FOR', 'WHILE', 'REPEAT', 'UNTIL',
     'DO', 'TO', 'DOWNTO', 'BREAK', 'CONTINUE', 'CASE', 'ARRAY', 'NIL', 'TRUE',
@@ -340,24 +331,9 @@ const
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE', 'AWAIT',
     'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC', 'ATTRIBUTE', 'EXTRACT', 'DELEGATE'
   );
-  TOPAZSOURCELEXER_KEYWORDS_POLISH: array of TTopazSourceString = (
-    'OTO', 'KONIEC', 'PRZEZ', 'MOD', 'TYP', 'PBL', 'PBP', 'NIE', 'W', 'JEST', 'JAKO',
-    'ORAZ', 'LUB', 'ZE', 'XOR', 'JEŚLI', 'TO', 'DLA', 'DOPÓKI', 'POWTARZAJ', 'AŻ',
-    'WYKONUJ', 'DO', 'AŻDO', 'PRZERWIJ', 'KONTYNUUJ', 'PRZYPADEK', 'TABLICA', 'NIC', 'PRAWDA',
-    'FAŁSZ', 'ZMIENNA', 'WARIADYCZNA', 'STAŁA', 'KLASA', 'INTERFEJS', 'SPECIALIZUJ',
-    'JA', 'DZIEDZICZNE', 'WYNIK', 'WYJDŹ', 'FUNKCJA', 'PROCEDURA', 'OPERATOR',
-    'KONSTRUKTOR', 'DESTRUKTOR', 'ENUMARATOR', 'WŁAŚCIWOŚĆ', 'ODCZYT', 'ZAPIS',
-    'PRYWATNE', 'CHRONIONE', 'PUBLICZNE', 'UŻYJ', 'PLATFORMA', 'NIEZAIMPLEMENTOWANE',
-    'PRZESTARZAŁE', 'EKSPERYMENTALNE', 'WIADOMOŚĆ', 'ZEWNĘTRZNA', 'ZGŁOŚ', 'SPRÓBUJ',
-    'WYJĄTEK', 'OSTATECZNIE', 'GDY', 'Z', 'STATYCZNA', 'ASYNCHRONICZNA', 'WBUDOWANE', 'OCZEKUJ',
-    'ABSTRAKCYJNA', 'ZAPIECZĘTOWANA', 'INACZEJ', 'ASM', 'OGÓLNA', 'ATRYBUT', 'WYDOBĄDŹ', 'DELEGAT'
-  );
 
-  TOPAZSOURCELEXER_PREP_ENGLISH: array of TTopazSourceString = (
-    'DEFINE', 'UNDEFINE', 'LANGUAGE', 'MESSAGE', 'IF', 'ELSE', 'END'
-  );
-  TOPAZSOURCELEXER_PREP_POLISH: array of TTopazSourceString = (
-    'ZDEFINUJ', 'ODDEFINIUJ', 'JĘZYK', 'WIADOMOŚĆ', 'JEŚLI', 'INACZEJ', 'KONIEC'
+  TOPAZSOURCELEXER_PREP: array of TTopazSourceString = (
+    'DEFINE', 'UNDEFINE', 'MESSAGE', 'IF', 'ELSE', 'END'
   );
 
 implementation
@@ -385,17 +361,6 @@ type
   begin
     inherited Create('Lexer Data Error');
   end;
-
-{ ETopazLexerError }
-
-constructor ETopazLexerError.Create(const AStart, AEnd: TTopazSourcePosition;
-  const ACode: TTopazSourceSize; const AMsg: TTopazSourceString;
-  const AInterpreter: TObject);
-begin
-  FName := 'Lexer Error';
-
-  inherited Create(AStart, AEnd, AMsg, ACode, AInterpreter);
-end;
 
 { TTopazSourceDefineItemValue }
 
@@ -931,9 +896,6 @@ begin
   FOnMessage := AMessage;
   FDefines := TTopazSourceDefineList.Create;
 
-  KeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
-  PrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
-
   ResetDefines;
 end;
 
@@ -1219,28 +1181,6 @@ begin
   end;
 end;
 
-function TTopazSourceLexerData.ChangeLang(AName: TTopazSourceString): Boolean;
-begin
-  Result := false;
-  AName := TopazUpperCase(AName);
-
-  case AName of
-    'PL': begin
-      Result := true;
-      KeywordsList := TOPAZSOURCELEXER_KEYWORDS_POLISH;
-      PrepList := TOPAZSOURCELEXER_PREP_POLISH;
-    end;
-    'EN', 'DEFAULT': begin
-      Result := true;
-      KeywordsList := TOPAZSOURCELEXER_KEYWORDS_ENGLISH;
-      PrepList := TOPAZSOURCELEXER_PREP_ENGLISH;
-    end;
-  end;
-
-  if Result then
-    FLanguage := AName;
-end;
-
 procedure TTopazSourceLexerData.ResetDefines;
 begin
   FDefines.Clear;
@@ -1429,7 +1369,7 @@ begin
   end;
 
   if FCurrent <> '}' then
-    raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+    raise ETopazLexerError.Create(sp, FPosition, secExpected, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
 
   if isdoc then
     FTokens.Add(TTopazSourceToken.Create(stkDocComment, Trim(docc), sp, FPosition));
@@ -1456,7 +1396,7 @@ begin
   end;
 
   if FCurrent <> #39 then
-    raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+    raise ETopazLexerError.Create(sp, FPosition, secExpected, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
 
   if Length(str) < 2 then begin
     if Length(str) = 1 then
@@ -1480,7 +1420,7 @@ var
   procedure CheckHexChar; inline;
   begin
     if not (FCurrent in ['0'..'9', 'a'..'f', 'A'..'F']) then
-      raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_INVALID_ESCAPE, WideFormat(TOPAZ_RS_SOURCE_INVALID_ESCAPE, [hexstr]), nil);
+      raise ETopazLexerError.Create(sp, FPosition, secInvalidEscape, [hexstr]);
   end;
 
 begin
@@ -1532,7 +1472,7 @@ begin
             try
               str += UTF8ToUTF16(UnicodeToUTF8(StrToDWord('$' + hexstr{%H-})));
             except
-              raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_INVALID_CODEPOINT, WideFormat(TOPAZ_RS_SOURCE_INVALID_CODEPOINT, [TopazUpperCase(hexstr)]), nil);
+              raise ETopazLexerError.Create(sp, FPosition, secInvalidCodePoint, [TopazUpperCase(hexstr)]);
             end;
           end;
           else str += FCurrent;
@@ -1568,7 +1508,7 @@ begin
           end;
 
           if FCurrent <> '}' then
-            raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['}' + '', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+            raise ETopazLexerError.Create(sp, FPosition, secExpected,['}' + '', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
 
           FTokens.Add(TTopazSourceToken.Create(stkInterpolationEnd, '}', FPosition, FPosition));
         end else str += '$' + FCurrent;
@@ -1580,7 +1520,7 @@ begin
   end;
 
   if FCurrent <> '"' then
-    raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['"' + '', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+    raise ETopazLexerError.Create(sp, FPosition, secExpected, ['"' + '', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
 
   FTokens.Add(TTopazSourceToken.Create(stkEnhancedString, str, sp, FPosition));
   Next;
@@ -1612,8 +1552,8 @@ begin
   strn := TopazUpperCase(str);
 
   if AKeywords and Assigned(FData) then begin
-    for i := Low(FData.KeywordsList) to High(FData.KeywordsList) do begin
-      if strn = FData.KeywordsList[i] then begin
+    for i := Low(TOPAZSOURCELEXER_KEYWORDS) to High(TOPAZSOURCELEXER_KEYWORDS) do begin
+      if strn = TOPAZSOURCELEXER_KEYWORDS[i] then begin
         AddToken(TOPAZSOURCELEXER_KEYWORDS_TOKENS[i]);
         break;
       end;
@@ -1639,12 +1579,12 @@ var
 
   procedure RaiseInvalidNumSepErr;
   begin
-    raise ETopazSourceError.Create(sp, FPosition, TOPAZ_RS_SOURCE_INVALID_USE_NUMSEP, TOPAZ_SOURCE_INVALID_USE_NUMSEP, nil);
+    raise ETopazLexerError.Create(sp, FPosition, secInvalidNumberSeparator, []);
   end;
 
   procedure RaiseInvalidNumErr;
   begin
-    raise ETopazSourceError.Create(sp, FPosition, WideFormat(TOPAZ_RS_SOURCE_INVALID_NUMBER, [n]), TOPAZ_SOURCE_INVALID_NUMBER, nil);
+    raise ETopazLexerError.Create(sp, FPosition, secInvalidNumber, [n]);
   end;
 
 begin
@@ -1777,11 +1717,11 @@ begin
           RaiseInvalidNumErr;
       end;
     end;
-    else raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['DIGIT', IfThen(FCurrent = #0, 'EOF', FCurrent)]), nil);
+    else raise ETopazLexerError.Create(sp, FPosition, secExpected, ['DIGIT', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
   end;
 
   if AIsChar and (k = stkFloat) then
-    raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, ['ORDINAL', n]), nil);
+    raise ETopazLexerError.Create(sp, FPosition, secExpected, ['ORDINAL', n]);
 
   if AIsChar then k := stkChar;
 
@@ -1817,26 +1757,15 @@ begin
   SkipWhitespaces;
   str := TopazUpperCase(str);
 
-  if str = FData.PrepList[0] then begin
+  if str = TOPAZSOURCELEXER_PREP[0] then begin
 
-  end else if str = FData.PrepList[1] then begin
+  end else if str = TOPAZSOURCELEXER_PREP[1] then begin
 
-  end else if str = FData.PrepList[2] then begin
-    sp := FPosition;
-    str := FCurrent;
-    Next;
+  end else if str = TOPAZSOURCELEXER_PREP[2] then begin
 
-    if str + FCurrent <> ':=' then
-      raise ETopazLexerError.Create(sp, FPosition, TOPAZ_SOURCE_EXPECTED, WideFormat(TOPAZ_RS_SOURCE_EXPECTED, [':=', IfThen(str = #0, 'EOF', str)]), nil);
+  end else if str = TOPAZSOURCELEXER_PREP[3] then begin
 
-    Next;
-    SkipWhitespaces;
-    FData.ChangeLang(ReadIdentifier);
-  end else if str = FData.PrepList[3] then begin
-
-  end else if str = FData.PrepList[4] then begin
-
-  end else if str = FData.PrepList[5] then begin
+  end else if str = TOPAZSOURCELEXER_PREP[4] then begin
 
   end else ;
 
@@ -2012,7 +1941,7 @@ begin
           p := FPosition;
           Next;
 
-          raise ETopazLexerError.Create(p, FPosition, TOPAZ_SOURCE_ILLEGAL_CHAR, WideFormat(TOPAZ_RS_SOURCE_ILLEGAL_CHAR, [FCurrent]), nil);
+          raise ETopazLexerError.Create(p, FPosition, secIllegalChar, [FCurrent]);
         end;
       end;
     end;

@@ -49,30 +49,30 @@ type
     class function Empty: TTopazSourcePosition; static;
   end;
 
+  { ETopazException }
+
   ETopazException = class(Exception);
   ETopazExceptionClass = class of ETopazException;
 
-  { ETopazSourceError }
+  { ETopazSyntaxError }
 
-  ETopazSourceError = class(ETopazException)
+  ETopazSyntaxError = class(ETopazException)
   private
+    FCodeParams: TStringArray;
     FEndPos: TTopazSourcePosition;
     FStartPos: TTopazSourcePosition;
   protected
-    FName: TTopazSourceString;
-    FCode: TTopazSourceSize;
-    FInterpreter: TObject;
+    FCode: TTopazSyntaxErrorCode;
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
-      const AMsg: TTopazSourceString; const ACode: TTopazSourceSize;
-      const AInterpreter: TObject = nil);
+      const ACode: TTopazSyntaxErrorCode; ACodeParams: array of string);
 
     function ToString: TTopazSourceString; reintroduce;
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
-    property Code: TTopazSourceSize read FCode;
-    property Interpreter: TObject read FInterpreter;
+    property Code: TTopazSyntaxErrorCode read FCode;
+    property CodeParams: TStringArray read FCodeParams;
   end;
 
   TTopazSourceTokenKind = (
@@ -243,7 +243,7 @@ var
 
 implementation
 
-uses LazUTF8, LazUTF16, Topaz.Interpreter, Topaz.ByteCode.Interpreter;
+uses LazUTF8, LazUTF16, Topaz.ByteCode.Interpreter;
 
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
@@ -521,35 +521,27 @@ begin
   Result := TTopazSourcePosition.Create('');
 end;
 
-{ ETopazSourceError }
+{ ETopazSyntaxError }
 
-constructor ETopazSourceError.Create(const AStart, AEnd: TTopazSourcePosition;
-  const AMsg: TTopazSourceString; const ACode: TTopazSourceSize;
-  const AInterpreter: TObject);
+constructor ETopazSyntaxError.Create(const AStart, AEnd: TTopazSourcePosition;
+  const ACode: TTopazSyntaxErrorCode; const ACodeParams: array of string);
 begin
   inherited Create(String(AMsg));
 
-  FName := 'General Error';
   FCode := ACode;
-
+  FCodeParams := ACodeParams;
   FStartPos := AStart;
   FEndPos := AEnd;
-  FInterpreter := AInterpreter;
-
-  if Assigned(AInterpreter) and (AInterpreter is TTopazInterpreter) then
-    TTopazInterpreter(AInterpreter).ReportError(ToString);
 end;
 
-function ETopazSourceError.ToString: TTopazSourceString;
+function ETopazSyntaxError.ToString: TTopazSourceString;
 begin
-  if (FStartPos = TTopazSourcePosition.Empty) or (FEndPos = TTopazSourcePosition.Empty) then
-    Result := WideFormat(TOPAZ_RS_ERROR_MSG, [ClassName, FName, TTopazSourceString(Message)])
-  else
-    Result := WideFormat(TOPAZ_RS_ERROR_MSG_POS + TOPAZ_RS_ERROR_MSG, [
-      FStartPos.FileName, FStartPos.Line, FStartPos.Column,
-      Copy(FStartPos.FileSource, FStartPos.RealIndex, FEndPos.RealIndex - FStartPos.RealIndex + 1),
-      ClassName, FName, TTopazSourceString(Message)
-    ]);
+  Result := '';
+
+  if (FStartPos <> TTopazSourcePosition.Empty) and (FEndPos <> TTopazSourcePosition.Empty) then
+    Result := WideFormat(TopazErrorPositionDescription, [FStartPos.FileName, FStartPos.Line, FStartPos.Column]);
+
+  Result += WideFormat(TopazSyntaxErrorName, [FCode]) + ': ' + WideFormat(TopazSyntaxErrorNames[FCode], FCodeParams, TopazConvertFormatSettings);
 end;
 
 { TTopazSourceToken }

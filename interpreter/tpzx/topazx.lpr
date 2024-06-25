@@ -21,10 +21,10 @@ uses
   cthreads,
   {$ENDIF}
   {$IFDEF WINDOWS}
-  Windows, Sockets,
+  Windows,
   {$ENDIF}
-  Classes, SysUtils, CustApp, Math,
-  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Console,
+  Classes, SysUtils, CustApp, Math, iostream,
+  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Console, Topaz.NativesAPI,
   Topaz.ByteCode.Interpreter;
 
 {$R *.res}
@@ -38,8 +38,7 @@ type
     WelcomeShown: Boolean;
     VM: TTopazXVirtualMachine;
     UserCode, UserInput: TTopazSourceString;
-    NestedCount, Comment: SizeInt;
-    ASMActive: Boolean;
+    Interactive: Boolean;
 
     procedure DoRun; override;
   public
@@ -52,23 +51,54 @@ type
 
 procedure TTopazXApplication.DoRun;
 begin
-  IsConsole := true;
-  //UserInput := ;
+  if HasOption('w', 'version') then begin
+    ConsoleWriteLine('');
+    exit;
+  end;
 
-  vm.Run('', 'const c := 2; var a, b{** koment}: integer; begin var a: double; end;');
-  WriteLn('hello');
+  if HasOption('?') or HasOption('h', 'help') then begin
+    ConsoleWriteLine('');
+    exit;
+  end;
+
+  UserInput := ConsoleReadLine;
+
+  vm.Run('', '{const c := 2;} var a, b{** koment}: integer; begin var a: double; end;');
+  ConsoleWriteLine(UserInput);
 
   Terminate;
 end;
 
 constructor TTopazXApplication.Create(TheOwner: TComponent);
+var
+  pom: String;
 begin
   inherited Create(TheOwner);
 
+  IsConsole := true;
+  CaseSensitiveOptions := false;
   StopOnException := false;
   WelcomeShown := false;
+  Interactive := HasOption('i', 'interactive');
 
   VM := TTopazXVirtualMachine.Create;
+
+  case LowerCase(GetOptionValue('v', 'verbosity')) of
+    's', 'silent':
+      VM.Verbosity := vmvSilent;
+    'm', 'moderate':
+      VM.Verbosity := vmvModerate;
+    'l', 'loud':
+      VM.Verbosity := vmvLoud;
+  end;
+
+  pom := Trim(GetOptionValue('c', 'corepath')).DeQuotedString;
+  if (pom <> '') and DirectoryExists(pom) then
+    VM.CorePath := {%H-}pom;
+
+  pom := Trim(GetOptionValue('l', 'language')).DeQuotedString;
+  if pom <> '' then
+    TranslateErrorsRes(pom{%H-});
 
   {$IFDEF DEBUG}
   if FileExists(Location + 'heapinfo.txt') then
@@ -88,10 +118,12 @@ procedure TTopazXApplication.HandleException(Sender: TObject);
 var
   Buf: ShortString;
 begin
+  if VM.Verbosity = vmvSilent then exit;
+
   if not (ExceptObject is Exception) then begin
     TTopazConsole.ErrorTextColor := ccRed;
     SetLength(Buf, ExceptionErrorMessage(ExceptObject, ExceptAddr, @Buf[1], 255));
-    WriteLn(StdErr, WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [ExceptObject.ClassName, Buf]));
+    ConsoleError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [ExceptObject.ClassName, Buf]));
     TTopazConsole.ResetColors(tcsError);
   end else
     inherited HandleException(Sender);
@@ -99,11 +131,13 @@ end;
 
 procedure TTopazXApplication.ShowException(E: Exception);
 begin
+  if VM.Verbosity = vmvSilent then exit;
+
   TTopazConsole.ErrorTextColor := ccRed;
   if (E is ETopazSourceError) and not Assigned(ETopazSourceError(E).Interpreter) then
-    WriteLn(StdErr, ETopazSourceError(E).ToString)
+    ConsoleError(ETopazSourceError(E).ToString)
   else
-    WriteLn(StdErr, WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [E.ClassName, E.Message]));
+    ConsoleError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [E.ClassName, E.Message]));
   TTopazConsole.ResetColors(tcsError);
 end;
 
@@ -113,7 +147,7 @@ var
 
 begin
   {$IFDEF WINDOWS}
-  //SetConsoleTitle(PChar('Topaz ' + '%d.%d.%d'.Format([TTopazInterpreter.TOPAZ_MAJOR, TTopazInterpreter.TOPAZ_MINOR, TTopazInterpreter.TOPAZ_RELEASE])));
+  SetConsoleTitle(PChar('Topaz ' + '%d.%d.%d'.Format([TOPAZ_MAJOR, TOPAZ_MINOR, TOPAZ_RELEASE])));
 
   OldConsoleEncoding := GetConsoleOutputCP;
   SetConsoleOutputCP(CP_UTF16);
@@ -132,7 +166,7 @@ begin
   {$ENDIF}
 
   {$IFDEF DEBUG_STOP}
-  ReadLn;
+  ConsoleReadChar;
   {$ENDIF}
 end.
 

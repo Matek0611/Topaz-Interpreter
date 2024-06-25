@@ -28,7 +28,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="17">
+    <Files Count="15">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -54,49 +54,41 @@
         <UnitName Value="Topaz.Parser.Expressions"/>
       </Item6>
       <Item7>
-        <Filename Value="..\modules\topaz.interpreter.pas"/>
-        <UnitName Value="Topaz.Interpreter"/>
-      </Item7>
-      <Item8>
         <Filename Value="..\modules\topaz.errorcodes.pas"/>
         <UnitName Value="Topaz.ErrorCodes"/>
-      </Item8>
-      <Item9>
+      </Item7>
+      <Item8>
         <Filename Value="..\modules\topaz.externalcalls.pas"/>
         <UnitName Value="Topaz.ExternalCalls"/>
-      </Item9>
-      <Item10>
-        <Filename Value="..\modules\topaz.nativeelements.pas"/>
-        <UnitName Value="Topaz.NativeElements"/>
-      </Item10>
-      <Item11>
-        <Filename Value="..\modules\topaz.topazassembly.pas"/>
-        <UnitName Value="Topaz.TopazAssembly"/>
-      </Item11>
-      <Item12>
+      </Item8>
+      <Item9>
         <Filename Value="..\modules\topaz.console.pas"/>
         <UnitName Value="Topaz.Console"/>
-      </Item12>
-      <Item13>
+      </Item9>
+      <Item10>
         <Filename Value="..\modules\topaz.codeanalyzer.pas"/>
         <UnitName Value="Topaz.CodeAnalyzer"/>
-      </Item13>
-      <Item14>
+      </Item10>
+      <Item11>
         <Filename Value="..\modules\topaz.regex.pas"/>
         <UnitName Value="Topaz.Regex"/>
-      </Item14>
-      <Item15>
+      </Item11>
+      <Item12>
         <Filename Value="..\modules\topaz.bytecode.interpreter.pas"/>
         <UnitName Value="Topaz.ByteCode.Interpreter"/>
-      </Item15>
-      <Item16>
+      </Item12>
+      <Item13>
         <Filename Value="..\modules\topaz.bytecode.natives.pas"/>
         <UnitName Value="Topaz.ByteCode.Natives"/>
-      </Item16>
-      <Item17>
+      </Item13>
+      <Item14>
         <Filename Value="..\modules\topaz.bytecode.emitter.pas"/>
         <UnitName Value="Topaz.ByteCode.Emitter"/>
-      </Item17>
+      </Item14>
+      <Item15>
+        <Filename Value="..\modules\topaz.nativesapi.pas"/>
+        <UnitName Value="Topaz.NativesAPI"/>
+      </Item15>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

@@ -1,3 +1,11 @@
+{
+  Author: Marcin S. (Matek0611)
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+
+  Topaz Byte Code Interpreter Utils
+}
+
 unit Topaz.ByteCode.Interpreter;
 
 {$mode objfpc}{$H+}
@@ -11,7 +19,7 @@ uses
   {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
-  Topaz.ErrorCodes, Topaz.Lexer, Topaz.TopazAssembly, Topaz.Interpreter;
+  Topaz.ErrorCodes, Topaz.Lexer, Topaz.TopazAssembly;
 
 type
 
@@ -835,10 +843,13 @@ type
     vcCall, vcCallobj, vcCallext, vcRet
   );
 
+  TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
+
   { TTopazXVirtualMachine }
 
   TTopazXVirtualMachine = class
   private
+    FCorePath: TTopazSourceString;
     FGlobalFunctions: TTopazXFunctions;
     FGlobalTypes: TTopazXTypes;
     FGlobalVarConst: TTopazXVarConstMap;
@@ -846,6 +857,7 @@ type
     FModules: TTopazXModules;
     FPreprocessor: TTopazSourceLexerData;
     FCS: TCriticalSection;
+    FVerbosity: TTopazXVirtualMachineVerbosity;
   protected
     procedure InitGlobals;
     procedure RunByteCode(ACode: TTopazXRuntimeCode; const AFileName: TTopazSourceString;
@@ -869,24 +881,17 @@ type
     property Modules: TTopazXModules read FModules;
     property Preprocessor: TTopazSourceLexerData read FPreprocessor;
     property LastError: TTopazSourceString read FLastError;
+    property Verbosity: TTopazXVirtualMachineVerbosity read FVerbosity write FVerbosity;
+    property CorePath: TTopazSourceString read FCorePath write FCorePath;
   end;
-
-function DefaultAutoType: TTopazXType; inline;
-function DefaultAutoTypeData: TTopazXObjectTypData; inline;
 
 implementation
 
-uses Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter;
+uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter;
 
-function DefaultAutoType: TTopazXType;
-begin
-  Result := TTopazXTypeInteger.Create(tnsNormal);
-end;
-
-function DefaultAutoTypeData: TTopazXObjectTypData;
-begin
-  Result := nil;
-end;
+var
+  DefaultAutoType: TTopazXType = nil;
+  KeyboardInterrupt: Boolean = false;
 
 { TTopazXAtom }
 
@@ -1029,7 +1034,7 @@ begin
   inherited Create(AObject);
 
   FType := DefaultAutoType;
-  FTypeData := DefaultAutoTypeData;
+  FTypeData := nil;
 end;
 
 function TTopazXTypeAutoData.Clone(ANewHost: TTopazXObject
@@ -3092,7 +3097,7 @@ procedure TTopazXObject.PerformCast(AType: TTopazXType; out
   AResult: TTopazXObject);
 begin
   if not FTyp.Cast(Self, AType, AResult) then
-    raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTyp.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, nil);
+    raise ETopazSourceError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTyp.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, nil);
 end;
 
 procedure TTopazXObject.PerformUnaryOperation(
@@ -3363,7 +3368,7 @@ var
   procedure DoRaiseTopazException(msg: TTopazSourceString; ecode: TTopazSourceSize; catch: Boolean = False); inline;
   begin
     // zmienić na ręczne błędy
-    raise ETopazRuntimeError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil, catch);
+    raise ETopazSourceError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil);
   end;
 
   function GetVarConst(const AID: UInt32): TTopazXVariable; inline;
@@ -3426,7 +3431,7 @@ var
     Move(ACode[pos], pname, SizeOf(pname));
     Inc(pos, SizeOf(pname));
     obj := TTopazXObject.Create(GlobalTypes[UNICODESTRING_HASH], true);
-    obj.Assign(pname);
+    obj.Assign(pname, obj.Typ);
     Modules[curmodule].Frames[curstackframe].ValuesStack.Add(obj);
   end;
 
@@ -3556,6 +3561,11 @@ begin
     while pos < Length(ACode) do begin
       Inc(pos);
 
+      if KeyboardInterrupt then begin
+        KeyboardInterrupt := false;
+        DoRaiseTopazException(TOPAZ_RS_SIGNAL_CTRL, TOPAZ_SIGNAL_CTRL);
+      end;
+
       case TTopazXVirtualCode(ACode[pos - 1]) of
         vcNop: ;
         vcPos:
@@ -3606,6 +3616,8 @@ end;
 procedure TTopazXVirtualMachine.ReportHint(AType: TTopazHintDirectiveKind;
   AMsg: TTopazSourceString);
 begin
+  if FVerbosity <> vmvLoud then exit;
+
 
 end;
 
@@ -3621,6 +3633,8 @@ begin
   FCS := TCriticalSection.Create;
 
   FLastError := '';
+  FVerbosity := vmvModerate;
+  FCorePath := TOPAZ_DEFAULT_CORE_PATH;
 
   InitGlobals;
 end;
@@ -3749,6 +3763,20 @@ procedure TTopazXVirtualMachine.AddGlobalFunction(AFunc: TTopazXFunction);
 begin
   //todo
 end;
+
+function TopazBreakHandler(ACtrlBreak: Boolean): Boolean;
+begin
+  KeyboardInterrupt := true;
+  Result := true;
+end;
+
+initialization
+  DefaultAutoType := TTopazXTypeInteger.Create(tnsNormal);
+
+  SysSetCtrlBreakHandler(@TopazBreakHandler);
+
+finalization
+  DefaultAutoType.Free;
 
 end.
 

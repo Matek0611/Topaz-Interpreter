@@ -182,8 +182,6 @@ type
   { TTopazBlockStatement }
 
   TTopazBlockStatement = class(TTopazStatement)
-  private
-    FContext: TObject;
   protected
     FStmts: TTopazStatements;
   public
@@ -194,7 +192,6 @@ type
     function Clone: TTopazBlockStatement; override;
 
     property Statements: TTopazStatements read FStmts write FStmts;
-    property Context: TObject read FContext write FContext;
   end;
 
   { TTopazProtectedBlockStatement }
@@ -517,7 +514,7 @@ type
 
 implementation
 
-uses Topaz.Interpreter, Topaz.Parser.Expressions;
+uses Topaz.Parser.Expressions;
 
 { TTopazErrorStatement }
 
@@ -867,7 +864,6 @@ begin
   FKind := skBlock;
 
   FStmts := AStmts;
-  FContext := nil;
 
   if not Assigned(AStmts) or AStmts.Empty then
     SetPos(Default(TTopazSourcePosition), Default(TTopazSourcePosition))
@@ -878,7 +874,6 @@ end;
 destructor TTopazBlockStatement.Destroy;
 begin
   if Assigned(FStmts) then FStmts.Free;
-  if Assigned(FContext) and not TTopazContext(FContext).IsGlobal then FContext.Free;
 
   inherited Destroy;
 end;
@@ -901,10 +896,6 @@ function TTopazBlockStatement.Clone: TTopazBlockStatement;
 begin
   Result := TTopazBlockStatement.Create(SafeClone(FStmts));
   CloneBasics(Result);
-
-  if Assigned(FContext) and not TTopazContext(FContext).IsGlobal then
-    Result.FContext := TTopazContext(FContext).Clone
-  else Result.FContext := FContext;
 end;
 
 { TTopazProtectedBlockStatement }
@@ -926,10 +917,6 @@ function TTopazProtectedBlockStatement.Clone: TTopazBlockStatement;
 begin
   Result := TTopazProtectedBlockStatement.Create(SafeClone(FStmts));
   CloneBasics(Result);
-
-  if Assigned(FContext) and not TTopazContext(FContext).IsGlobal then
-    Result.FContext := TTopazContext(FContext).Clone
-  else Result.FContext := FContext;
 end;
 
 { TTopazPackStatement }

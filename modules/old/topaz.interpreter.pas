@@ -6,7 +6,7 @@
   Topaz Interpreter Core Module
 }
 
-unit Topaz.Interpreter;
+unit Topaz.Interpreter deprecated;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
@@ -14685,7 +14685,7 @@ initialization
   SetPrecisionMode(pmDouble);
   Randomize;
 
-  SetCtrlHandler;
+  //SetCtrlHandler;
 
   ReturnNilIfGrowHeapFails := true;
 

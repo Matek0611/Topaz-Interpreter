@@ -19,7 +19,7 @@ unit Topaz.ExternalCalls;
 interface
 
 uses
-  Classes, SysUtils, Topaz.Interpreter, Topaz.SourceUtils;
+  Classes, SysUtils, Topaz.SourceUtils;
 
 const
   PTR_SIZE = SizeOf(Pointer);
@@ -82,14 +82,14 @@ const // reg offsets (+)
   //x86
 {$endif}
 
-  function CallExternalFunction(const AAddress: Pointer;
-    const AParams: TTopazObjectArray;
-    const AParamsRefState: array of Boolean;
-    out AResult: TTopazObject;
-    out AError: TTopazSourceString;
-    const AResultKind: TTopazObjectKind = okNone;
-    const AResultRangeKind: TTopazNativeRangeValueType = rvtInteger;
-    const {%H-}ACallingConvention: TTopazExternalCallingConvention = eccRegister): Boolean;
+  //function CallExternalFunction(const AAddress: Pointer;
+  //  const AParams: TTopazObjectArray;
+  //  const AParamsRefState: array of Boolean;
+  //  out AResult: TTopazObject;
+  //  out AError: TTopazSourceString;
+  //  const AResultKind: TTopazObjectKind = okNone;
+  //  const AResultRangeKind: TTopazNativeRangeValueType = rvtInteger;
+  //  const {%H-}ACallingConvention: TTopazExternalCallingConvention = eccRegister): Boolean;
 
 implementation
 
@@ -205,223 +205,223 @@ asm
   RET
 end;
 
-function CallExternalFunction(const AAddress: Pointer;
-  const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-  out AResult: TTopazObject; out AError: TTopazSourceString;
-  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
-  const ACallingConvention: TTopazExternalCallingConvention): Boolean;
-const
-  EMPTY_PCHAR: array[0..0] of Char = #0;
-  EMPTY_PWIDECHAR: array[0..0] of WideChar = #0;
-var
-  ASM_REG: TTopazExternalCallRegisters;
-  ASM_REG_SIZE: Byte = 0;
-  ASM_RAX: PtrUInt = 0;
-  ASM_XMM0: Double = 0;
-  ASM_STACK: array of Byte;
-  ASM_STACK_PTR: Pointer = nil;
-
-  procedure AddPointerToRegistry(const AValue: PtrUInt);
-  var
-    ptr: Pointer = nil;
-  begin
-    case ASM_REG_SIZE of
-      0: ASM_REG.ASM_RCX := AValue;
-      1: ASM_REG.ASM_RDX := AValue;
-      2: ASM_REG.ASM_R8 := AValue;
-      3: ASM_REG.ASM_R9 := AValue;
-      else begin
-        SetLength(ASM_STACK, Length(ASM_STACK)+PTR_SIZE);
-        ptr := @ASM_STACK[Length(ASM_STACK)-PTR_SIZE];
-        PtrUInt(ptr^) := AValue;
-      end;
-    end;
-
-    if ASM_REG_SIZE <= 3 then Inc(ASM_REG_SIZE);
-  end;
-
-  procedure AddSingleToRegistry(const AValue: Single);
-  var
-    ptr: Pointer = nil;
-  begin
-    case ASM_REG_SIZE of
-      0: ASM_XMM0 := AValue;
-      1: ASM_REG.ASM_XMM1 := AValue;
-      2: ASM_REG.ASM_XMM2 := AValue;
-      3: ASM_REG.ASM_XMM3 := AValue;
-      else begin
-        SetLength(ASM_STACK, Length(ASM_STACK)+PTR_SIZE);
-        ptr := @ASM_STACK[Length(ASM_STACK)-PTR_SIZE];
-        Double(ptr^) := AValue;
-      end;
-    end;
-
-    if ASM_REG_SIZE <= 3 then begin
-      ASM_REG.SingleBits := ASM_REG.SingleBits or (1 << ASM_REG_SIZE);
-      Inc(ASM_REG_SIZE);
-    end;
-  end;
-
-  procedure AddDoubleToRegistry(const AValue: Double);
-  var
-    ptr: Pointer = nil;
-  begin
-    case ASM_REG_SIZE of
-      0: ASM_XMM0 := AValue;
-      1: ASM_REG.ASM_XMM1 := AValue;
-      2: ASM_REG.ASM_XMM2 := AValue;
-      3: ASM_REG.ASM_XMM3 := AValue;
-      else begin
-        SetLength(ASM_STACK, Length(ASM_STACK)+PTR_SIZE);
-        ptr := @ASM_STACK[Length(ASM_STACK)-PTR_SIZE];
-        Double(ptr^) := AValue;
-      end;
-    end;
-
-    if ASM_REG_SIZE <= 3 then Inc(ASM_REG_SIZE);
-  end;
-
-  function AddObject(const AObject: TTopazObject; const AIsVar: Boolean): Boolean;
-  begin
-    Result := false;
-    if not Assigned(AObject) then exit;
-
-    if AIsVar then AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr))
-    else case AObject.DataType of
-      okInstance, okCallable, okAnsiString, okWideString, okUnicodeString,
-      okRawByteString, okCurrency:
-        AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
-      okByte, okShortInt, okChar:
-        AddPointerToRegistry(PtrUInt(Byte(AObject.Data.GetPtr^)));
-      okSmallInt, okWord, okWideChar:
-        AddPointerToRegistry(PtrUInt(Word(AObject.Data.GetPtr^)));
-      okLongWord, okLongInt:
-        AddPointerToRegistry(PtrUInt(LongWord(AObject.Data.GetPtr^)));
-      okQWord:
-        AddPointerToRegistry(PtrUInt(QWord(AObject.Data.GetPtr^)));
-      okInt64, okEnum:
-        AddPointerToRegistry(PtrUInt(Int64(AObject.Data.GetPtr^)));
-      okSingle:
-        AddSingleToRegistry(Single(AObject.Data.GetPtr^));
-      okDouble:
-        AddDoubleToRegistry(Double(AObject.Data.GetPtr^));
-      okBoolean:
-        AddPointerToRegistry(PtrUInt(Boolean(AObject.Data.GetPtr^)));
-      okPChar:
-        if AObject.Data.GetPtr = nil then
-          AddPointerToRegistry(PtrUInt(@EMPTY_PCHAR))
-        else
-          AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
-      okPWideChar:
-        if AObject.Data.GetPtr = nil then
-          AddPointerToRegistry(PtrUInt(@EMPTY_PWIDECHAR))
-        else
-          AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
-      okArray:
-        AddPointerToRegistry(PtrUInt(AObject.Data.FArray.GetRawPtr));
-      okRange:
-        case AObject.Data.FRange.Kind of
-          rvtInteger: AddPointerToRegistry(PtrUInt(LongWord(AObject.Data.GetPtr^)));
-          rvtDouble: AddDoubleToRegistry(Double(AObject.Data.GetPtr^));
-          rvtChar: AddPointerToRegistry(PtrUInt(Word(AObject.Data.GetPtr^)));
-          rvtString: AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
-        end;
-      okRecord:
-        AddPointerToRegistry(PtrUInt(AObject.Data.FRecord.Data));
-      okPointer:
-        AddPointerToRegistry(PtrUInt(AObject.Data.FPointer.Data));
-      else AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr));
-    end;
-
-    Result := true;
-  end;
-
-var
-  i, s: SizeInt;
-begin
-  Result := false;
-  AResult := nil;
-  AError := '';
-  if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
-
-  try
-    SetLength(ASM_STACK, 0);
-    FillChar(ASM_REG, SizeOf(TTopazExternalCallRegisters), 0);
-
-    if AResultKind = okSingle then
-      ASM_REG.SingleBits := 256;
-
-    if (AResultKind in [okAnsiString, okWideString, okUnicodeString, okRawByteString, okArray])
-    or ((AResultKind = okRange) and (AResultRangeKind = rvtString)) then begin
-      case AResultKind of
-        okAnsiString: AResult := TTopazObject.Create(AnsiString(''));
-        okWideString: AResult := TTopazObject.Create(WideString(''));
-        okUnicodeString, okRange: AResult := TTopazObject.Create(UnicodeString(''));
-        okRawByteString: AResult := TTopazObject.Create(RawByteString(''));
-        okArray: AResult := TTopazObject.Create(Default(TTopazNativeArray));
-      end;
-
-      AddObject(AResult, true);
-    end;
-
-    for i := Low(AParams) to High(AParams) do begin
-      if not AddObject(AParams[i], AParamsRefState[i]) then exit;
-    end;
-
-    s := Length(ASM_STACK) mod (PTR_SIZE * 2);
-    if s <> 0 then
-      SetLength(ASM_STACK, Length(ASM_STACK) + (PTR_SIZE * 2 - s));
-    if Length(ASM_STACK) > 0 then
-      ASM_STACK_PTR := @ASM_STACK[Length(ASM_STACK)-PTR_SIZE];
-
-    ASM_REG.Stack := ASM_STACK_PTR;
-    ASM_REG.StackSize := Length(ASM_STACK) div PTR_SIZE;
-
-    ExternalX64Call(AAddress, ASM_RAX, ASM_XMM0, ASM_REG);
-
-    if AResultKind <> okNone then begin
-      case AResultKind of
-        okBoolean: AResult := TTopazObject.Create(Boolean(ASM_RAX));
-        okSingle: AResult := TTopazObject.Create(CastDoubleToSingle(ASM_XMM0));
-        okDouble: AResult := TTopazObject.Create(Double(ASM_XMM0));
-        okPChar: AResult := TTopazObject.Create(PChar(ASM_RAX));
-        okPWideChar: AResult := TTopazObject.Create(PWideChar(ASM_RAX));
-        okByte: AResult := TTopazObject.Create(Byte(ASM_RAX));
-        okShortInt: AResult := TTopazObject.Create(ShortInt(Byte(ASM_RAX)));
-        okChar: AResult := TTopazObject.Create(Char(Byte(ASM_RAX)));
-        okWord: AResult := TTopazObject.Create(Word(ASM_RAX));
-        okSmallInt: AResult := TTopazObject.Create(SmallInt(Word(ASM_RAX)));
-        okWideChar: AResult := TTopazObject.Create(WideChar(Word(ASM_RAX)));
-        okLongWord: AResult := TTopazObject.Create(LongWord(ASM_RAX));
-        okLongInt: AResult := TTopazObject.Create(LongInt(LongWord(ASM_RAX)));
-        okQWord: AResult := TTopazObject.Create(QWord(ASM_RAX));
-        okInt64, okEnum: AResult := TTopazObject.Create(Int64(ASM_RAX), AResultKind = okEnum);
-        okCurrency: AResult := TTopazObject.Create(Currency(Int64(ASM_RAX)));
-        okRange: case AResultRangeKind of
-          rvtChar: AResult := TTopazObject.Create(Char(Byte(ASM_RAX)));
-          rvtInteger: AResult := TTopazObject.Create(LongInt(LongWord(ASM_RAX)));
-          rvtDouble: AResult := TTopazObject.Create(Double(ASM_XMM0));
-          rvtString: ;
-        end;
-        okAnsiString, okWideString, okUnicodeString, okRawByteString, okArray: ;
-        okPointer:
-          AResult := TTopazObject.Create(TTopazNativePointer.Create(Pointer(ASM_RAX), MemSize(Pointer(ASM_RAX))));
-        else if not Assigned(AResult) then
-          AResult := TTopazObject.Create(QWord(ASM_RAX));
-      end;
-    end;
-
-    Result := true;
-  except
-    on e: exception do begin
-      AError := e{%H-}.ToString;
-      Result := false;
-      if Assigned(AResult) then
-        FreeAndNil(AResult);
-    end;
-  end;
-end;
-
+//function CallExternalFunction(const AAddress: Pointer;
+//  const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
+//  out AResult: TTopazObject; out AError: TTopazSourceString;
+//  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
+//  const ACallingConvention: TTopazExternalCallingConvention): Boolean;
+//const
+//  EMPTY_PCHAR: array[0..0] of Char = #0;
+//  EMPTY_PWIDECHAR: array[0..0] of WideChar = #0;
+//var
+//  ASM_REG: TTopazExternalCallRegisters;
+//  ASM_REG_SIZE: Byte = 0;
+//  ASM_RAX: PtrUInt = 0;
+//  ASM_XMM0: Double = 0;
+//  ASM_STACK: array of Byte;
+//  ASM_STACK_PTR: Pointer = nil;
+//
+//  procedure AddPointerToRegistry(const AValue: PtrUInt);
+//  var
+//    ptr: Pointer = nil;
+//  begin
+//    case ASM_REG_SIZE of
+//      0: ASM_REG.ASM_RCX := AValue;
+//      1: ASM_REG.ASM_RDX := AValue;
+//      2: ASM_REG.ASM_R8 := AValue;
+//      3: ASM_REG.ASM_R9 := AValue;
+//      else begin
+//        SetLength(ASM_STACK, Length(ASM_STACK)+PTR_SIZE);
+//        ptr := @ASM_STACK[Length(ASM_STACK)-PTR_SIZE];
+//        PtrUInt(ptr^) := AValue;
+//      end;
+//    end;
+//
+//    if ASM_REG_SIZE <= 3 then Inc(ASM_REG_SIZE);
+//  end;
+//
+//  procedure AddSingleToRegistry(const AValue: Single);
+//  var
+//    ptr: Pointer = nil;
+//  begin
+//    case ASM_REG_SIZE of
+//      0: ASM_XMM0 := AValue;
+//      1: ASM_REG.ASM_XMM1 := AValue;
+//      2: ASM_REG.ASM_XMM2 := AValue;
+//      3: ASM_REG.ASM_XMM3 := AValue;
+//      else begin
+//        SetLength(ASM_STACK, Length(ASM_STACK)+PTR_SIZE);
+//        ptr := @ASM_STACK[Length(ASM_STACK)-PTR_SIZE];
+//        Double(ptr^) := AValue;
+//      end;
+//    end;
+//
+//    if ASM_REG_SIZE <= 3 then begin
+//      ASM_REG.SingleBits := ASM_REG.SingleBits or (1 << ASM_REG_SIZE);
+//      Inc(ASM_REG_SIZE);
+//    end;
+//  end;
+//
+//  procedure AddDoubleToRegistry(const AValue: Double);
+//  var
+//    ptr: Pointer = nil;
+//  begin
+//    case ASM_REG_SIZE of
+//      0: ASM_XMM0 := AValue;
+//      1: ASM_REG.ASM_XMM1 := AValue;
+//      2: ASM_REG.ASM_XMM2 := AValue;
+//      3: ASM_REG.ASM_XMM3 := AValue;
+//      else begin
+//        SetLength(ASM_STACK, Length(ASM_STACK)+PTR_SIZE);
+//        ptr := @ASM_STACK[Length(ASM_STACK)-PTR_SIZE];
+//        Double(ptr^) := AValue;
+//      end;
+//    end;
+//
+//    if ASM_REG_SIZE <= 3 then Inc(ASM_REG_SIZE);
+//  end;
+//
+//  function AddObject(const AObject: TTopazObject; const AIsVar: Boolean): Boolean;
+//  begin
+//    Result := false;
+//    if not Assigned(AObject) then exit;
+//
+//    if AIsVar then AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr))
+//    else case AObject.DataType of
+//      okInstance, okCallable, okAnsiString, okWideString, okUnicodeString,
+//      okRawByteString, okCurrency:
+//        AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
+//      okByte, okShortInt, okChar:
+//        AddPointerToRegistry(PtrUInt(Byte(AObject.Data.GetPtr^)));
+//      okSmallInt, okWord, okWideChar:
+//        AddPointerToRegistry(PtrUInt(Word(AObject.Data.GetPtr^)));
+//      okLongWord, okLongInt:
+//        AddPointerToRegistry(PtrUInt(LongWord(AObject.Data.GetPtr^)));
+//      okQWord:
+//        AddPointerToRegistry(PtrUInt(QWord(AObject.Data.GetPtr^)));
+//      okInt64, okEnum:
+//        AddPointerToRegistry(PtrUInt(Int64(AObject.Data.GetPtr^)));
+//      okSingle:
+//        AddSingleToRegistry(Single(AObject.Data.GetPtr^));
+//      okDouble:
+//        AddDoubleToRegistry(Double(AObject.Data.GetPtr^));
+//      okBoolean:
+//        AddPointerToRegistry(PtrUInt(Boolean(AObject.Data.GetPtr^)));
+//      okPChar:
+//        if AObject.Data.GetPtr = nil then
+//          AddPointerToRegistry(PtrUInt(@EMPTY_PCHAR))
+//        else
+//          AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
+//      okPWideChar:
+//        if AObject.Data.GetPtr = nil then
+//          AddPointerToRegistry(PtrUInt(@EMPTY_PWIDECHAR))
+//        else
+//          AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
+//      okArray:
+//        AddPointerToRegistry(PtrUInt(AObject.Data.FArray.GetRawPtr));
+//      okRange:
+//        case AObject.Data.FRange.Kind of
+//          rvtInteger: AddPointerToRegistry(PtrUInt(LongWord(AObject.Data.GetPtr^)));
+//          rvtDouble: AddDoubleToRegistry(Double(AObject.Data.GetPtr^));
+//          rvtChar: AddPointerToRegistry(PtrUInt(Word(AObject.Data.GetPtr^)));
+//          rvtString: AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr^));
+//        end;
+//      okRecord:
+//        AddPointerToRegistry(PtrUInt(AObject.Data.FRecord.Data));
+//      okPointer:
+//        AddPointerToRegistry(PtrUInt(AObject.Data.FPointer.Data));
+//      else AddPointerToRegistry(PtrUInt(AObject.Data.GetPtr));
+//    end;
+//
+//    Result := true;
+//  end;
+//
+//var
+//  i, s: SizeInt;
+//begin
+//  Result := false;
+//  AResult := nil;
+//  AError := '';
+//  if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
+//
+//  try
+//    SetLength(ASM_STACK, 0);
+//    FillChar(ASM_REG, SizeOf(TTopazExternalCallRegisters), 0);
+//
+//    if AResultKind = okSingle then
+//      ASM_REG.SingleBits := 256;
+//
+//    if (AResultKind in [okAnsiString, okWideString, okUnicodeString, okRawByteString, okArray])
+//    or ((AResultKind = okRange) and (AResultRangeKind = rvtString)) then begin
+//      case AResultKind of
+//        okAnsiString: AResult := TTopazObject.Create(AnsiString(''));
+//        okWideString: AResult := TTopazObject.Create(WideString(''));
+//        okUnicodeString, okRange: AResult := TTopazObject.Create(UnicodeString(''));
+//        okRawByteString: AResult := TTopazObject.Create(RawByteString(''));
+//        okArray: AResult := TTopazObject.Create(Default(TTopazNativeArray));
+//      end;
+//
+//      AddObject(AResult, true);
+//    end;
+//
+//    for i := Low(AParams) to High(AParams) do begin
+//      if not AddObject(AParams[i], AParamsRefState[i]) then exit;
+//    end;
+//
+//    s := Length(ASM_STACK) mod (PTR_SIZE * 2);
+//    if s <> 0 then
+//      SetLength(ASM_STACK, Length(ASM_STACK) + (PTR_SIZE * 2 - s));
+//    if Length(ASM_STACK) > 0 then
+//      ASM_STACK_PTR := @ASM_STACK[Length(ASM_STACK)-PTR_SIZE];
+//
+//    ASM_REG.Stack := ASM_STACK_PTR;
+//    ASM_REG.StackSize := Length(ASM_STACK) div PTR_SIZE;
+//
+//    ExternalX64Call(AAddress, ASM_RAX, ASM_XMM0, ASM_REG);
+//
+//    if AResultKind <> okNone then begin
+//      case AResultKind of
+//        okBoolean: AResult := TTopazObject.Create(Boolean(ASM_RAX));
+//        okSingle: AResult := TTopazObject.Create(CastDoubleToSingle(ASM_XMM0));
+//        okDouble: AResult := TTopazObject.Create(Double(ASM_XMM0));
+//        okPChar: AResult := TTopazObject.Create(PChar(ASM_RAX));
+//        okPWideChar: AResult := TTopazObject.Create(PWideChar(ASM_RAX));
+//        okByte: AResult := TTopazObject.Create(Byte(ASM_RAX));
+//        okShortInt: AResult := TTopazObject.Create(ShortInt(Byte(ASM_RAX)));
+//        okChar: AResult := TTopazObject.Create(Char(Byte(ASM_RAX)));
+//        okWord: AResult := TTopazObject.Create(Word(ASM_RAX));
+//        okSmallInt: AResult := TTopazObject.Create(SmallInt(Word(ASM_RAX)));
+//        okWideChar: AResult := TTopazObject.Create(WideChar(Word(ASM_RAX)));
+//        okLongWord: AResult := TTopazObject.Create(LongWord(ASM_RAX));
+//        okLongInt: AResult := TTopazObject.Create(LongInt(LongWord(ASM_RAX)));
+//        okQWord: AResult := TTopazObject.Create(QWord(ASM_RAX));
+//        okInt64, okEnum: AResult := TTopazObject.Create(Int64(ASM_RAX), AResultKind = okEnum);
+//        okCurrency: AResult := TTopazObject.Create(Currency(Int64(ASM_RAX)));
+//        okRange: case AResultRangeKind of
+//          rvtChar: AResult := TTopazObject.Create(Char(Byte(ASM_RAX)));
+//          rvtInteger: AResult := TTopazObject.Create(LongInt(LongWord(ASM_RAX)));
+//          rvtDouble: AResult := TTopazObject.Create(Double(ASM_XMM0));
+//          rvtString: ;
+//        end;
+//        okAnsiString, okWideString, okUnicodeString, okRawByteString, okArray: ;
+//        okPointer:
+//          AResult := TTopazObject.Create(TTopazNativePointer.Create(Pointer(ASM_RAX), MemSize(Pointer(ASM_RAX))));
+//        else if not Assigned(AResult) then
+//          AResult := TTopazObject.Create(QWord(ASM_RAX));
+//      end;
+//    end;
+//
+//    Result := true;
+//  except
+//    on e: exception do begin
+//      AError := e{%H-}.ToString;
+//      Result := false;
+//      if Assigned(AResult) then
+//        FreeAndNil(AResult);
+//    end;
+//  end;
+//end;
+//
 {$else}
 
 function CallExternalFunction(const AAddress: Pointer;

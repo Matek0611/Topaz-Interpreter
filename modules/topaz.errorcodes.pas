@@ -16,6 +16,32 @@ interface
 uses
   Classes, SysUtils, gettext;
 
+type
+
+  TTopazSyntaxErrorCode = (
+    secUnknown,
+    secIllegalChar, secIllegalQualifier, secIllegalExpression,
+    secExpected, secExpectedChar,
+    secInvalidNumber, secInvalidNumberSeparator, secInvalidAssignment,
+    secInvalidDirective, secInvalidEscape, secInvalidCodePoint,
+    secInvalidTypeDeclaration, secInvalidVariableDeclaration,
+    secInvalidConstantDeclaration,
+    secDirectiveExists, secDuplicateIdentifier, secAbstractBody,
+    secReservedName, secOutsideLoop
+  );
+
+  TTopazRuntimeErrorCode = (
+    recUnknown,
+    recKeyboardInterrupt
+  );
+
+var
+  TopazErrorPositionDescription,
+  TopazSyntaxErrorName, TopazRuntimeErrorName, TopazOtherErrorName: UnicodeString;
+
+  TopazSyntaxErrorNames: array[TTopazSyntaxErrorCode] of UnicodeString;
+  TopazRuntimeErrorNames: array[TTopazRuntimeErrorCode] of UnicodeString;
+
 const
   TOPAZ_GENERAL = 0;
   TOPAZ_SIGNAL_CTRL = 10;
@@ -187,6 +213,11 @@ uses Topaz.SourceUtils;
 
 procedure TranslateErrorsResENGLISH;
 begin
+  TopazErrorPositionDescription := '<%s>(%d,%d): ';
+  TopazSyntaxErrorName := 'Error TS%03d';
+  TopazRuntimeErrorName := 'Error TR%03d';
+  TopazOtherErrorName := 'Unhandled Error';
+
   TOPAZ_RS_ERROR_MSG_NATIVE :=
     'Exception class "%s" was raised with the message:' + LineEnding +
     '  %s';
@@ -658,6 +689,7 @@ begin
   case TopazLowerCase(AName) of
     'en': TranslateErrorsResENGLISH;
     'pl': TranslateErrorsResPOLISH;
+    'auto': TranslateErrorsResSYSTEM;
     else TranslateErrorsResCUSTOM(AName);
   end;
 end;

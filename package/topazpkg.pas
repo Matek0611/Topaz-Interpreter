@@ -10,10 +10,9 @@ interface
 uses
   Topaz.SourceUtils, Topaz.Lexer, Topaz.FastContainers, 
   Topaz.Parser.Statements, Topaz.Parser.Common, Topaz.Parser.Expressions, 
-  Topaz.Interpreter, Topaz.ErrorCodes, Topaz.ExternalCalls, 
-  Topaz.NativeElements, Topaz.TopazAssembly, Topaz.Console, 
-  Topaz.CodeAnalyzer, Topaz.Regex, Topaz.ByteCode.Interpreter, 
-  Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter, LazarusPackageIntf;
+  Topaz.ErrorCodes, Topaz.ExternalCalls, Topaz.Console, Topaz.CodeAnalyzer, 
+  Topaz.Regex, Topaz.ByteCode.Interpreter, Topaz.ByteCode.Natives, 
+  Topaz.ByteCode.Emitter, Topaz.NativesAPI, LazarusPackageIntf;
 
 implementation
 

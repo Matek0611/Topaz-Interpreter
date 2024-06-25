@@ -1,3 +1,11 @@
+{
+  Author: Marcin S. (Matek0611)
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+
+  Topaz Byte Code Parser, Resolver & Emitter
+}
+
 unit Topaz.ByteCode.Emitter;
 
 {$mode objfpc}{$H+}
@@ -156,9 +164,6 @@ procedure InitBuiltInTypes;
 begin
   BuildInTypes := TTopazStringList.Create([
     'SYSTEM', 'TTYPEINFO', 'SELF',
-
-    'ETOPAZEXCEPTION', 'ETOPAZSOURCEERROR', 'ETOPAZSOURCEEXPECTEDCHAR',
-    'ETOPAZRUNTIMEERROR', 'ETOPAZRESOLVERERROR', 'ETOPAZKEYBOARDINTERRUPT',
 
     'POINTER', 'TINYINTEGER', 'TINYNATURAL', 'SMALLINTEGER', 'SMALLNATURAL', 'INTEGER', 'NATURAL',
     'LONGINTEGER', 'LONGNATURAL', 'SINGLE', 'DOUBLE', 'CURRENCY', 'BOOLEAN', 'CHAR',
@@ -1848,7 +1853,7 @@ begin
       r.Free;
     end;
   except
-    on es: ETopazSourceError do begin
+    on es: ETopazSyntaxError do begin
       AError := es.ToString;
       FHasError := true;
     end;
@@ -2279,6 +2284,7 @@ const
           Move(TTopazXObject(TTopazXLiteralExpression(e).ObjectPtr).Data^, ACode[start + 1 + SizeOf(UInt32)], dlen);
         end;
       end;
+
     end;
   end;
 
@@ -2414,6 +2420,12 @@ end;
 
 initialization
   InitBuiltInTypes;
+
+  SetExceptionMask(GetExceptionMask + [exZeroDivide, exOverflow, exUnderflow,
+    exPrecision, exInvalidOp]);
+  SetPrecisionMode(pmDouble);
+
+  ReturnNilIfGrowHeapFails := true;
 
 finalization
   BuildInTypes.Free;

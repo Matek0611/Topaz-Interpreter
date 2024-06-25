@@ -15,7 +15,7 @@ interface
 
 uses
   Classes, SysUtils, fgl, syncobjs,
-  Topaz.Interpreter, Topaz.FastContainers, Topaz.SourceUtils,
+  Topaz.FastContainers, Topaz.SourceUtils, Topaz.NativesAPI,
   Topaz.Parser.Common, Topaz.Parser.Expressions, Topaz.Parser.Statements;
 
 type
@@ -799,10 +799,10 @@ end;
 procedure TTopazDocThread.Execute;
 var
   modul: TTopazDocModuleNode = nil;
-  parser: TTopazParser;
+  //parser: TTopazParser;
   stmts: TTopazStatements;
   i: SizeInt;
-  itp: TTopazInterpreter;
+  //itp: TTopazInterpreter;
 begin
   while FAnalyzer.GetUpdatingModulesCount >= TThread.ProcessorCount * 2 do begin
     Sleep(1000);
@@ -834,30 +834,30 @@ begin
 
     modul.Updating := true;
 
-    parser := TTopazParser.Create;
-    try
-      itp := TTopazInterpreter.Create;
-      try
-        itp.OnCustomStdErr := @InterpreterDummyError;
-        itp.OnCustomStdIn := @InterpreterDummyInput;
-        itp.OnCustomStdOut := @InterpreterDummyOutput;
-        itp.OnCustomHintReport := @InterpreterDummyHint;
-        itp.CorePath := FAnalyzer.CorePath;
-
-        parser.Interpreter := itp; // dummy
-        parser.Parse(FFileName, FSourceCode, stmts);
-      finally
-        itp.Free;
-      end;
-
-      for i := 0 to stmts.Count-1 do
-        AnalyzeStatement(stmts[i], modul, modul.FirstMutableContext);
-    finally
-      stmts.Free;
-      parser.Free;
-
-      modul.Updating := false;
-    end;
+    //parser := TTopazParser.Create;
+    //try
+    //  itp := TTopazInterpreter.Create;
+    //  try
+    //    itp.OnCustomStdErr := @InterpreterDummyError;
+    //    itp.OnCustomStdIn := @InterpreterDummyInput;
+    //    itp.OnCustomStdOut := @InterpreterDummyOutput;
+    //    itp.OnCustomHintReport := @InterpreterDummyHint;
+    //    itp.CorePath := FAnalyzer.CorePath;
+    //
+    //    parser.Interpreter := itp; // dummy
+    //    parser.Parse(FFileName, FSourceCode, stmts);
+    //  finally
+    //    itp.Free;
+    //  end;
+    //
+    //  for i := 0 to stmts.Count-1 do
+    //    AnalyzeStatement(stmts[i], modul, modul.FirstMutableContext);
+    //finally
+    //  stmts.Free;
+    //  parser.Free;
+    //
+    //  modul.Updating := false;
+    //end;
   except
     FAnalyzer.FCS.Enter;
     try
