@@ -829,6 +829,26 @@ type
 
   TTopazXModules = class(specialize TTopazXClassIdentifiersMap<TTopazXModule>);
 
+  TTopazXNamespaces = class;
+
+  { TTopazXNamespace }
+
+  TTopazXNamespace = class
+  private
+    FModule: TTopazXModule;
+    FNameHash: UInt32;
+    FNamespaces: TTopazXNamespaces;
+  public
+    constructor Create(ANameHash: UInt32; AModule: TTopazXModule = nil);
+    destructor Destroy; override;
+
+    property NameHash: UInt32 read FNameHash;
+    property Module: TTopazXModule read FModule write FModule;
+    property Namespaces: TTopazXNamespaces read FNamespaces;
+  end;
+
+  TTopazXNamespaces = class(specialize TTopazXClassIdentifiersMap<TTopazXNamespace>);
+
   TTopazXVirtualCode = (
     vcNop,
     vcPos,
@@ -855,6 +875,7 @@ type
     FGlobalVarConst: TTopazXVarConstMap;
     FLastError: TTopazSourceString;
     FModules: TTopazXModules;
+    FNamespaces: TTopazXNamespaces;
     FPreprocessor: TTopazSourceLexerData;
     FCS: TCriticalSection;
     FVerbosity: TTopazXVirtualMachineVerbosity;
@@ -879,6 +900,7 @@ type
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
     property GlobalFunctions: TTopazXFunctions read FGlobalFunctions;
     property Modules: TTopazXModules read FModules;
+    property Namespaces: TTopazXNamespaces read FNamespaces;
     property Preprocessor: TTopazSourceLexerData read FPreprocessor;
     property LastError: TTopazSourceString read FLastError;
     property Verbosity: TTopazXVirtualMachineVerbosity read FVerbosity write FVerbosity;
@@ -3170,7 +3192,7 @@ function TTopazXVariable.Assign(AObject: TTopazXObject): Boolean;
 begin
   Result := false;
 
-  if FTyp.FKind = okAuto then
+  if FTyp.IsAuto then
     //Result := FTyp.
   else if not FTyp.CompatibileWith(AObject.FTyp) then
     exit;
@@ -3311,6 +3333,26 @@ begin
   FFrames.Clear;
   FFrames.Add(TTopazXStackFrame.Create(FVM, nil, FID, 0, 0));
 end;
+
+{ TTopazXNamespace }
+
+constructor TTopazXNamespace.Create(ANameHash: UInt32; AModule: TTopazXModule);
+begin
+  inherited Create;
+
+  FNamespaces := TTopazXNamespaces.Create;
+
+  FNameHash := ANameHash;
+  FModule := AModule;
+end;
+
+destructor TTopazXNamespace.Destroy;
+begin
+  FNamespaces.Free;
+
+  inherited Destroy;
+end;
+
 
 { TTopazXVirtualMachine }
 
@@ -3629,6 +3671,7 @@ begin
   FGlobalTypes := TTopazXTypes.Create;
   FGlobalFunctions := TTopazXFunctions.Create;
   FModules := TTopazXModules.Create;
+  FNamespaces := TTopazXNamespaces.Create;
   FPreprocessor := TTopazSourceLexerData.Create(nil);
   FCS := TCriticalSection.Create;
 
@@ -3643,6 +3686,7 @@ destructor TTopazXVirtualMachine.Destroy;
 begin
   FPreprocessor.Free;
   FModules.Free;
+  FNamespaces.Free;
   FGlobalFunctions.Free;
   FGlobalVarConst.Free;
   FGlobalTypes.Free;

@@ -1,0 +1,7 @@
+name := 'JSON'
+version := '1.0.0'
+compatibility := '>=1.0'
+authors := []
+description := ''
+readme := ''
+dependencies := ['trl']
