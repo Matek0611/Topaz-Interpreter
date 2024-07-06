@@ -62,32 +62,32 @@
         <UnitName Value="Topaz.ExternalCalls"/>
       </Item8>
       <Item9>
-        <Filename Value="..\modules\topaz.console.pas"/>
-        <UnitName Value="Topaz.Console"/>
-      </Item9>
-      <Item10>
         <Filename Value="..\modules\topaz.codeanalyzer.pas"/>
         <UnitName Value="Topaz.CodeAnalyzer"/>
-      </Item10>
-      <Item11>
+      </Item9>
+      <Item10>
         <Filename Value="..\modules\topaz.regex.pas"/>
         <UnitName Value="Topaz.Regex"/>
-      </Item11>
-      <Item12>
+      </Item10>
+      <Item11>
         <Filename Value="..\modules\topaz.bytecode.interpreter.pas"/>
         <UnitName Value="Topaz.ByteCode.Interpreter"/>
-      </Item12>
-      <Item13>
+      </Item11>
+      <Item12>
         <Filename Value="..\modules\topaz.bytecode.natives.pas"/>
         <UnitName Value="Topaz.ByteCode.Natives"/>
-      </Item13>
-      <Item14>
+      </Item12>
+      <Item13>
         <Filename Value="..\modules\topaz.bytecode.emitter.pas"/>
         <UnitName Value="Topaz.ByteCode.Emitter"/>
-      </Item14>
-      <Item15>
+      </Item13>
+      <Item14>
         <Filename Value="..\modules\topaz.nativesapi.pas"/>
         <UnitName Value="Topaz.NativesAPI"/>
+      </Item14>
+      <Item15>
+        <Filename Value="..\modules\topaz.packages.pas"/>
+        <UnitName Value="Topaz.Packages"/>
       </Item15>
     </Files>
     <CompatibilityMode Value="True"/>

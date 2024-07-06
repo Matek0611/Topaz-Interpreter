@@ -884,7 +884,7 @@ begin
   FMap := TTopazDocModulesMap.Create;
   FThreads := TTopazDocThreads.Create;
 
-  FCorePath := TOPAZ_DEFAULT_CORE_PATH;
+  FCorePath := TOPAZ_DEFAULT_PACKAGES_PATH;
 
   Reset;
 end;

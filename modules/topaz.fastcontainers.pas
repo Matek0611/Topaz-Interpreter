@@ -384,6 +384,9 @@ type
 
   TTopazStringArrayWrapper = specialize TTopazArrayWrapper<UnicodeString>;
 
+  TTopazStringPair = specialize TTopazPairElement<UnicodeString, UnicodeString>;
+  TTopazStringPairs = specialize TTopazArrayWrapper<TTopazStringPair>;
+
   { TTopazAbstractHolder }
 
   TTopazAbstractHolder = packed class abstract

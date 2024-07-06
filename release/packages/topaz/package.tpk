@@ -1,0 +1,11 @@
+package Topaz;
+  version := '2024.1';
+
+  authors := 'Marcin Stefanowicz' => 'https://github.com/Matek0611';
+  description := 'Topaz Core Library';
+  readme := '../../docs/README.md';
+  category := 'Topaz';
+  keywords := 'topaz', 'topaz core', 'core', 'library';
+
+  contains '.', './win', './unix', './linux', './macos'; 
+end.

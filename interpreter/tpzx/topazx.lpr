@@ -23,8 +23,8 @@ uses
   {$IFDEF WINDOWS}
   Windows,
   {$ENDIF}
-  Classes, SysUtils, CustApp, Math, iostream,
-  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Console, Topaz.NativesAPI,
+  Classes, SysUtils, CustApp, Math,
+  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI,
   Topaz.ByteCode.Interpreter;
 
 {$R *.res}
@@ -35,7 +35,6 @@ type
 
   TTopazXApplication = class(TCustomApplication)
   protected
-    WelcomeShown: Boolean;
     VM: TTopazXVirtualMachine;
     UserCode, UserInput: TTopazSourceString;
     Interactive: Boolean;
@@ -50,23 +49,31 @@ type
   end;
 
 procedure TTopazXApplication.DoRun;
+var
+  txt: UnicodeString;
 begin
-  if HasOption('w', 'version') then begin
-    ConsoleWriteLine('');
-    exit;
+  if Interactive then begin
+    ConsoleWrite('>>> ', ConsoleRGB(255, 124, 0));
+
+    UserInput := ConsoleReadLine;
+    txt := UserInput;
+
+    while txt <> '' do begin
+      ConsoleWrite('... ', ConsoleRGB(78, 5, 155));
+
+      txt := ConsoleReadLine;
+      UserInput += txt;
+    end;
+
+    VM.Run(TOPAZ_CONSOLE_IO_NAME, UserInput);
+  end else begin
+    try
+      if not VM.RunFromFile(TopazArguments[0]) and (VM.LastError = SOURCE_FILE_READ_ERROR) then
+        raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secReadFile, [TopazArguments[0]]);
+    finally
+      Terminate;
+    end;
   end;
-
-  if HasOption('?') or HasOption('h', 'help') then begin
-    ConsoleWriteLine('');
-    exit;
-  end;
-
-  UserInput := ConsoleReadLine;
-
-  vm.Run('', '{const c := 2;} var a, b{** koment}: integer; begin var a: double; end;');
-  ConsoleWriteLine(UserInput);
-
-  Terminate;
 end;
 
 constructor TTopazXApplication.Create(TheOwner: TComponent);
@@ -78,8 +85,10 @@ begin
   IsConsole := true;
   CaseSensitiveOptions := false;
   StopOnException := false;
-  WelcomeShown := false;
   Interactive := HasOption('i', 'interactive');
+
+  if HasOption('virtual-terminal') then
+    TerminalVirtualProcessing := true;
 
   VM := TTopazXVirtualMachine.Create;
 
@@ -92,9 +101,9 @@ begin
       VM.Verbosity := vmvLoud;
   end;
 
-  pom := Trim(GetOptionValue('c', 'corepath')).DeQuotedString;
+  pom := Trim(GetOptionValue('p', 'packages')).DeQuotedString;
   if (pom <> '') and DirectoryExists(pom) then
-    VM.CorePath := {%H-}pom;
+    VM.Packages.Path := {%H-}pom;
 
   pom := Trim(GetOptionValue('l', 'language')).DeQuotedString;
   if pom <> '' then
@@ -121,10 +130,8 @@ begin
   if VM.Verbosity = vmvSilent then exit;
 
   if not (ExceptObject is Exception) then begin
-    TTopazConsole.ErrorTextColor := ccRed;
     SetLength(Buf, ExceptionErrorMessage(ExceptObject, ExceptAddr, @Buf[1], 255));
-    ConsoleError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [ExceptObject.ClassName, Buf]));
-    TTopazConsole.ResetColors(tcsError);
+    ConsoleErrorLine(UnicodeFormat(TopazOtherErrorName + ' (%s): ' + '%s', [ExceptObject.ClassName, Buf]), ConsoleRGB(255, 0, 0));
   end else
     inherited HandleException(Sender);
 end;
@@ -133,12 +140,10 @@ procedure TTopazXApplication.ShowException(E: Exception);
 begin
   if VM.Verbosity = vmvSilent then exit;
 
-  TTopazConsole.ErrorTextColor := ccRed;
   if E is ETopazError then
-    ConsoleError(ETopazError(E).ToString)
+    ConsoleErrorLine(ETopazError(E).ToString, ConsoleRGB(255, 0, 0))
   else
-    ConsoleError(WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [E.ClassName, E.Message]));
-  TTopazConsole.ResetColors(tcsError);
+    ConsoleErrorLine(UnicodeFormat(TopazOtherErrorName + ': ' + '%s', [StringReplace(E.ToString, LineEnding, ' ', [rfReplaceAll])]), ConsoleRGB(255, 0, 0));
 end;
 
 var
@@ -147,7 +152,7 @@ var
 
 begin
   {$IFDEF WINDOWS}
-  SetConsoleTitle(PChar('Topaz ' + '%d.%d.%d'.Format([TOPAZ_MAJOR, TOPAZ_MINOR, TOPAZ_RELEASE])));
+  SetConsoleTitle(PChar('Topaz ' + '%d.%d'.Format([TOPAZ_MAJOR, TOPAZ_MINOR])));
 
   OldConsoleEncoding := GetConsoleOutputCP;
   SetConsoleOutputCP(CP_UTF16);
@@ -155,8 +160,17 @@ begin
 
   Application := TTopazXApplication.Create(nil);
   try
-    Application.Title := 'Topaz';
-    Application.Run;
+    if Application.HasOption('w', 'version') then
+      ConsoleWriteLine(TopazVersionText)
+    else if Application.HasOption('?') or Application.HasOption('h', 'help') then
+      ConsoleWriteLine(TopazHelpText)
+    else begin
+      if Application.Interactive then
+        ConsoleWriteLine(TopazVersionText);
+
+      Application.Title := 'Topaz';
+      Application.Run;
+    end;
   finally
     Application.Free;
   end;

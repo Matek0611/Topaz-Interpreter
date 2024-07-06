@@ -19,7 +19,7 @@ uses
   {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
-  Topaz.ErrorCodes, Topaz.Lexer;
+  Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages;
 
 type
 
@@ -869,13 +869,13 @@ type
 
   TTopazXVirtualMachine = class
   private
-    FCorePath: TTopazSourceString;
     FGlobalFunctions: TTopazXFunctions;
     FGlobalTypes: TTopazXTypes;
     FGlobalVarConst: TTopazXVarConstMap;
     FLastError: TTopazSourceString;
     FModules: TTopazXModules;
     FNamespaces: TTopazXNamespaces;
+    FPackages: TTopazInternalPackageManager;
     FPreprocessor: TTopazSourceLexerData;
     FCS: TCriticalSection;
     FVerbosity: TTopazXVirtualMachineVerbosity;
@@ -904,8 +904,11 @@ type
     property Preprocessor: TTopazSourceLexerData read FPreprocessor;
     property LastError: TTopazSourceString read FLastError;
     property Verbosity: TTopazXVirtualMachineVerbosity read FVerbosity write FVerbosity;
-    property CorePath: TTopazSourceString read FCorePath write FCorePath;
+    property Packages: TTopazInternalPackageManager read FPackages;
   end;
+
+const
+  SOURCE_FILE_READ_ERROR = '!SourceFile';
 
 implementation
 
@@ -3672,12 +3675,12 @@ begin
   FGlobalFunctions := TTopazXFunctions.Create;
   FModules := TTopazXModules.Create;
   FNamespaces := TTopazXNamespaces.Create;
+  FPackages := TTopazInternalPackageManager.Create;
   FPreprocessor := TTopazSourceLexerData.Create(nil);
   FCS := TCriticalSection.Create;
 
   FLastError := '';
   FVerbosity := vmvModerate;
-  FCorePath := TOPAZ_DEFAULT_CORE_PATH;
 
   InitGlobals;
 end;
@@ -3687,6 +3690,7 @@ begin
   FPreprocessor.Free;
   FModules.Free;
   FNamespaces.Free;
+  FPackages.Free;
   FGlobalFunctions.Free;
   FGlobalVarConst.Free;
   FGlobalTypes.Free;
@@ -3707,6 +3711,8 @@ var
 begin
   Result := true;
   FLastError := '';
+
+  if Trim(ACode) = '' then exit;
 
   try
     try
@@ -3763,7 +3769,13 @@ begin
     finally
       ss.Free;
     end;
+  except
+    Result := false;
+    FLastError := SOURCE_FILE_READ_ERROR;
+    exit;
+  end;
 
+  try
     Result := Run(AFileName, ucode);
   except
     on E: ETopazError do begin

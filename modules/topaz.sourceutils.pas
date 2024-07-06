@@ -60,15 +60,18 @@ type
 
   ETopazError = class(ETopazException)
   protected
-    FCode: TTopazSyntaxErrorCode;
+    FCatchable: Boolean;
+    FCode: TTopazSourceSize;
     FCodeParams: TVarRecArray;
   public
-    constructor Create(const ACode: TTopazSyntaxErrorCode; ACodeParams: array of const);
+    constructor Create(const ACode: TTopazSourceSize;
+      ACodeParams: array of const; ACatchable: Boolean = false);
 
     function ToString: TTopazSourceString; reintroduce; virtual;
 
-    property Code: TTopazSyntaxErrorCode read FCode;
+    property Code: TTopazSourceSize read FCode;
     property CodeParams: TVarRecArray read FCodeParams;
+    property Catchable: Boolean read FCatchable;
   end;
 
   { ETopazSyntaxError }
@@ -85,6 +88,15 @@ type
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
+  end;
+
+  { ETopazRuntimeError }
+
+  ETopazRuntimeError = class(ETopazError)
+  public
+    constructor Create(const ACode: TTopazRuntimeErrorCode; ACodeParams: array of const);
+
+    function ToString: TTopazSourceString; override;
   end;
 
   TTopazSourceTokenKind = (
@@ -244,11 +256,7 @@ const
   );
 
   TOPAZ_AUTHORS: UnicodeString = 'Marcin Stefanowicz';
-  TOPAZ_CONTRIBUTORS: UnicodeString = '...';
-  TOPAZ_CONSOLE_IO_NAME: TTopazSourceString = '<stdio>';
-
-  COPYRIGHT_SYMBOL = '©';
-  COPYRIGHT_SYMBOL_ASCII = '(c)';
+  TOPAZ_CONSOLE_IO_NAME: TTopazSourceString = 'live';
 
 var
   TopazTokenKindStrings: array[TTopazSourceTokenKind] of TTopazSourceString;
@@ -535,8 +543,8 @@ end;
 
 { ETopazError }
 
-constructor ETopazError.Create(const ACode: TTopazSyntaxErrorCode;
-  ACodeParams: array of const);
+constructor ETopazError.Create(const ACode: TTopazSourceSize;
+  ACodeParams: array of const; ACatchable: Boolean);
 var
   i: SizeInt;
 begin
@@ -551,7 +559,7 @@ end;
 
 function ETopazError.ToString: TTopazSourceString;
 begin
-  Result := 'Undefined Topaz Error';
+  Result := 'Undefined Topaz Error (' + IntToStr(FCode) + ')';
 end;
 
 { ETopazSyntaxError }
@@ -559,7 +567,7 @@ end;
 constructor ETopazSyntaxError.Create(const AStart, AEnd: TTopazSourcePosition;
   const ACode: TTopazSyntaxErrorCode; ACodeParams: array of const);
 begin
-  inherited Create(ACode, ACodeParams);
+  inherited Create(Ord(ACode), ACodeParams);
 
   FStartPos := AStart;
   FEndPos := AEnd;
@@ -572,7 +580,20 @@ begin
   if (FStartPos <> TTopazSourcePosition.Empty) and (FEndPos <> TTopazSourcePosition.Empty) then
     Result := WideFormat(TopazErrorPositionDescription, [FStartPos.FileName, FStartPos.Line, FStartPos.Column]);
 
-  Result += WideFormat(TopazSyntaxErrorName, [FCode]) + ': ' + WideFormat(TopazSyntaxErrorNames[FCode], FCodeParams, TopazConvertFormatSettings);
+  Result += WideFormat(TopazSyntaxErrorName, [FCode]) + ': ' + WideFormat(TopazSyntaxErrorNames[TTopazSyntaxErrorCode(FCode)], FCodeParams, TopazConvertFormatSettings);
+end;
+
+{ ETopazRuntimeError }
+
+constructor ETopazRuntimeError.Create(const ACode: TTopazRuntimeErrorCode;
+  ACodeParams: array of const);
+begin
+  inherited Create(Ord(ACode), ACodeParams);
+end;
+
+function ETopazRuntimeError.ToString: TTopazSourceString;
+begin
+  Result := WideFormat(TopazRuntimeErrorName, [FCode]) + ': ' + WideFormat(TopazRuntimeErrorNames[TTopazRuntimeErrorCode(FCode)], FCodeParams, TopazConvertFormatSettings);
 end;
 
 { TTopazSourceToken }

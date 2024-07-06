@@ -20,6 +20,7 @@ type
 
   TTopazSyntaxErrorCode = (
     secUnknown,
+    secReadFile,
     secIllegalChar, secIllegalQualifier, secIllegalExpression,
     secExpected, secExpectedChar,
     secInvalidNumber, secInvalidNumberSeparator, secInvalidAssignment,
@@ -214,9 +215,15 @@ uses Topaz.SourceUtils;
 procedure TranslateErrorsResENGLISH;
 begin
   TopazErrorPositionDescription := '<%s>(%d,%d): ';
-  TopazSyntaxErrorName := 'Error TS%03d';
-  TopazRuntimeErrorName := 'Error TR%03d';
+  TopazSyntaxErrorName := 'Error TS%0.3d';
+  TopazRuntimeErrorName := 'Error TR%0.3d';
   TopazOtherErrorName := 'Unhandled Error';
+
+  TopazSyntaxErrorNames[secUnknown] := 'Unknown';
+  TopazSyntaxErrorNames[secReadFile] := 'Cannot open or read file "%s".';
+
+  TopazRuntimeErrorNames[recUnknown] := 'Unknown';
+  TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Keyboard interrupt.';
 
   TOPAZ_RS_ERROR_MSG_NATIVE :=
     'Exception class "%s" was raised with the message:' + LineEnding +
@@ -433,6 +440,17 @@ end;
 
 procedure TranslateErrorsResPOLISH;
 begin
+  TopazErrorPositionDescription := '<%s>(%d,%d): ';
+  TopazSyntaxErrorName := 'Błąd TS%0.3d';
+  TopazRuntimeErrorName := 'Błąd TR%0.3d';
+  TopazOtherErrorName := 'Nieobsłużony błąd';
+
+  TopazSyntaxErrorNames[secUnknown] := 'Nieznany';
+  TopazSyntaxErrorNames[secReadFile] := 'Nie można otworzyć lub odczytać pliku „%s”.';
+
+  TopazRuntimeErrorNames[recUnknown] := 'Nieznany';
+  TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Przerwanie klawiaturowe.';
+
   TOPAZ_RS_ERROR_MSG_NATIVE :=
     'Wyjątek klasy „%s” został zgłoszony wraz z wiadomością:' + LineEnding +
     '  %s';

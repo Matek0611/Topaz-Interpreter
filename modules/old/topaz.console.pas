@@ -45,6 +45,7 @@ type
     class var FErrorTextColor: TTopazConsoleColor;
     class var FOutputBackgroundColor: TTopazConsoleColor;
     class var FOutputTextColor: TTopazConsoleColor;
+    class var VirtualProcessing: Boolean;
 
     class procedure SetErrorBackgroundColor(AValue: TTopazConsoleColor); static;
     class procedure SetErrorTextColor(AValue: TTopazConsoleColor); static;
@@ -56,6 +57,9 @@ type
     class function GetStreamHandle(const AStream: TTopazConsoleStream): {$IFDEF WINDOWS}HANDLE{$ELSE}PText{$ENDIF};
     class procedure ResetColors(const AStream: TTopazConsoleStream = tcsOutput); static;
 
+    class procedure WriteFormattedText(AText, AStyle: UnicodeString);
+    class function WindowSize: TSize;
+
     class property OutputTextColor: TTopazConsoleColor read FOutputTextColor write SetOutputTextColor;
     class property ErrorTextColor: TTopazConsoleColor read FErrorTextColor write SetErrorTextColor;
     class property OutputBackgroundColor: TTopazConsoleColor read FOutputBackgroundColor write SetOutputBackgroundColor;
@@ -63,6 +67,8 @@ type
   end;
 
 implementation
+
+uses Topaz.NativesAPI;
 
 {$IFDEF WINDOWS}
 
@@ -73,6 +79,7 @@ var
 procedure InitWindowsConsoleProps;
 var
   info: TConsoleScreenBufferInfo;
+  lwMode: DWORD;
 begin
   info.wAttributes := 0;
   FillChar(info, SizeOf(info), 0);
@@ -84,6 +91,12 @@ begin
 
   CurrentOutConsoleAttr := StdConsoleAttr;
   CurrentErrConsoleAttr := StdConsoleAttr;
+
+  TTopazConsole.VirtualProcessing := false;
+  if GetConsoleMode(TTopazConsole.GetStreamHandle(tcsOutput), @lwMode) then begin
+    lwMode := lwMode or ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+    TTopazConsole.VirtualProcessing := SetConsoleMode(TTopazConsole.GetStreamHandle(tcsOutput), lwMode);
+  end;
 end;
 
 {$ENDIF}
@@ -204,9 +217,27 @@ begin
   UpdateAttributes(AStream);
 end;
 
+class procedure TTopazConsole.WriteFormattedText(AText, AStyle: UnicodeString);
+begin
+  if VirtualProcessing then
+    ConsoleWrite(AStyle);
+
+  ConsoleWrite(AText);
+
+  if VirtualProcessing then
+    UpdateAttributes(tcsOutput);
+end;
+
+class function TTopazConsole.WindowSize: TSize;
+begin
+
+end;
+
 initialization
   {$IFDEF WINDOWS}
   InitWindowsConsoleProps;
+  {$ELSE}
+  TTopazConsole.VirtualProcessing := true;
   {$ENDIF}
 
   TTopazConsole.ResetColors(tcsOutput);

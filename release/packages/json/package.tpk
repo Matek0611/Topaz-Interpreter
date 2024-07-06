@@ -1,7 +1,12 @@
-name := 'JSON'
-version := '1.0.0'
-compatibility := '>=1.0'
-authors := []
-description := ''
-readme := ''
-dependencies := ['trl']
+package JSON;
+  version := '1.0.0';
+  compatibility >= 2024.1;
+
+  authors := 'Matek0611';
+  description := 'Topaz Support For JSON Files';
+  readme := '';
+  category := 'JavaScript';
+  keywords := 'json', 'json parser', 'json reader', 'json writer', 'json file';
+
+  contains '.'; 
+end.
