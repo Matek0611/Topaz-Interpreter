@@ -99,6 +99,7 @@ type
     FParser: TTopazXParser;
     FScopes: TTopazXResolverList;
     FLoops: SizeInt;
+    FFuncs: SizeInt;
     FClassStack: TTopazSourceStringArrayWrapper;
   protected
     procedure StartScope; inline;
@@ -1911,6 +1912,7 @@ begin
   FParser := AParser;
   FScopes := TTopazXResolverList.Create;
   FLoops := 0;
+  FFuncs := 0;
   FClassStack.Reset;
 end;
 

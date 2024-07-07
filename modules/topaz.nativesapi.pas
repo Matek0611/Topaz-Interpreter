@@ -9,12 +9,61 @@
 unit Topaz.NativesAPI;
 
 {$mode objfpc}{$H+}
+{$codepage utf8}
+{$modeswitch advancedrecords}
 
 interface
 
 uses
   {$ifdef Windows}Windows,{$endif}
-  Classes, SysUtils, Character, FileUtil, Math;
+  Classes, SysUtils, Character, FileUtil, Math,
+  Topaz.SourceUtils;
+
+type
+
+  TTopazConsoleTableColumnAlignment = (tcaLeft, tcaCenter, tcaRight);
+
+  { TTopazConsoleTableCell }
+
+  TTopazConsoleTableCell = record
+  public
+    Content: UnicodeString;
+  public
+    constructor Create(AContent: UnicodeString);
+
+    function GetLines(const AAlignment: TTopazConsoleTableColumnAlignment;
+      AMaxWidth: SizeInt = 15): TTopazSourceStringArray;
+  end;
+
+  { TTopazConsoleTableColumn }
+
+  TTopazConsoleTableColumn = record
+  public
+    Name: TTopazConsoleTableCell;
+    Width: SizeInt;
+    Alignment: TTopazConsoleTableColumnAlignment;
+  public
+    constructor Create(AName: UnicodeString; AWidth: SizeInt = 15;
+      AAlignment: TTopazConsoleTableColumnAlignment = tcaLeft);
+  end;
+
+  { TTopazConsoleTable }
+
+  TTopazConsoleTable = record
+  public
+    Columns: array of TTopazConsoleTableColumn;
+    FirstRowIsHeader: Boolean;
+  private
+    Rows: array of array of TTopazConsoleTableCell;
+  public
+    constructor Create(AFirstRowIsHeader: Boolean);
+
+    procedure AddColumn(AName: UnicodeString; AWidth: SizeInt = 15;
+      AAlignment: TTopazConsoleTableColumnAlignment = tcaLeft);
+    procedure AddRow(ACells: array of UnicodeString);
+
+    function AsText: UnicodeString;
+  end;
 
 var
   TOPAZ_DEFAULT_PACKAGES_PATH: UnicodeString = 'packages' + DirectorySeparator;
@@ -30,11 +79,38 @@ const
   TOPAZ_BUILD_TIME = {$I %TIME%};
   TOPAZ_TARGET_OS = {$I %FPCTargetOS%};
   TOPAZ_TARGET_CPU = {$I %FPCTargetCPU%};
+  TOPAZ_AUTHORS = 'Marcin Stefanowicz';
+  TOPAZ_CONSOLE_IO_NAME = 'stdio';
 
   ESC_CHAR = #27;
   AEC_START = ESC_CHAR + '[';
   AEC_END = 'm';
   AEC_RESET = ESC_CHAR + '[0m';
+  AEC_BOLD = AEC_START + '1' + AEC_END;
+  AEC_ITALIC = AEC_START + '3' + AEC_END;
+  AEC_UNDERLINE = AEC_START + '4' + AEC_END;
+  AEC_CROSSED = AEC_START + '9' + AEC_END;
+
+  CONSOLE_TABLE_MIN_SIZE = 3;
+  CONSOLE_TABLE_HEADER_TOP_LEFT = #$250F;
+  CONSOLE_TABLE_HEADER_TOP_RIGHT = #$2513;
+  CONSOLE_TABLE_HEADER_TOP_MIDDLE = #$2533;
+  CONSOLE_TABLE_HEADER_BOTTOM_LEFT = #$2521;
+  CONSOLE_TABLE_HEADER_BOTTOM_RIGHT = #$2529;
+  CONSOLE_TABLE_HEADER_BOTTOM_MIDDLE = #$2547;
+  CONSOLE_TABLE_HEADER_VERT = #$2503;
+  CONSOLE_TABLE_HEADER_HORZ = #$2501;
+  CONSOLE_TABLE_TOP_LEFT = #$250C;
+  CONSOLE_TABLE_TOP_RIGHT = #$2510;
+  CONSOLE_TABLE_TOP_MIDDLE = #$252C;
+  CONSOLE_TABLE_CELL_VERT = #$2502;
+  CONSOLE_TABLE_CELL_HORZ = #$2500;
+  CONSOLE_TABLE_CELL_LEFT = #$251C;
+  CONSOLE_TABLE_CELL_RIGHT = #$2524;
+  CONSOLE_TABLE_CELL_MIDDLE = #$253C;
+  CONSOLE_TABLE_FOOTER_LEFT = #$2514;
+  CONSOLE_TABLE_FOOTER_RIGHT = #$2518;
+  CONSOLE_TABLE_FOOTER_MIDDLE = #$2534;
 
   function TopazVersionText: UnicodeString;
   function TopazHelpText: UnicodeString;
@@ -46,33 +122,296 @@ const
   procedure ConsoleWriteLine(AText: UnicodeString; AStyle: UnicodeString = ''); inline;
   procedure ConsoleError(AText: UnicodeString; AStyle: UnicodeString = '');
   procedure ConsoleErrorLine(AText: UnicodeString; AStyle: UnicodeString = ''); inline;
-  function ConsoleCheckResetStyles: UnicodeString; inline;
+  function ConsoleResetStyles: UnicodeString; inline;
   function ConsoleCheckStyles(AStyle: UnicodeString): UnicodeString; inline;
-  function ConsoleRGB(ARed, AGreen, ABlue: Byte; ABackground: Boolean = false): UnicodeString;
+  function ConsoleStripStyles(AText: UnicodeString): UnicodeString;
+  function ConsoleRGB(ARed, AGreen, ABlue: Byte; ABackground: Boolean = false): UnicodeString; inline;
+  function ConsoleAEC(AAEC: UnicodeString): UnicodeString; inline;
 
   function ResolvePath(ACurrent, ANew: UnicodeString): UnicodeString;
 
 implementation
 
-uses Topaz.ErrorCodes, Topaz.SourceUtils;
+uses Topaz.ErrorCodes;
+
+{ TTopazConsoleTableCell }
+
+constructor TTopazConsoleTableCell.Create(AContent: UnicodeString);
+begin
+  if AContent = '' then
+    Content := ' '
+  else
+    Content := AContent;
+end;
+
+function TTopazConsoleTableCell.GetLines(
+  const AAlignment: TTopazConsoleTableColumnAlignment; AMaxWidth: SizeInt
+  ): TTopazSourceStringArray;
+var
+  i: SizeInt = 1;
+  linetxt: UnicodeString = '';
+  linesize: SizeInt = 0;
+  wordstart: SizeInt = 1;
+
+  function SkipAEC: Boolean; inline;
+  begin
+    if (Content[i] <> ESC_CHAR) or ((i+1 <= Length(Content)) and (Content[i+1] <> '[')) then
+      exit(false);
+
+    Result := true;
+
+    Inc(i, 2);
+    linetxt += AEC_START;
+
+    while i <= Length(Content) do begin
+      linetxt += Content[i];
+
+      if Content[i] = AEC_END then begin
+        Inc(i);
+        break;
+      end;
+
+      Inc(i);
+    end;
+  end;
+
+  procedure AddLine(ANextChar: UnicodeChar = #0); inline;
+  var
+    pd, j: SizeInt;
+    nline: UnicodeString = '';
+  begin
+    if (ANextChar <> #0) and not TCharacter.IsWhiteSpace(linetxt[linesize]) and not TCharacter.IsWhiteSpace(ANextChar) then begin
+      for j := linesize downto 1 do begin
+        if TCharacter.IsWhiteSpace(linetxt[j]) then begin
+          nline := Copy(linetxt, j+1, Length(linetxt));
+          linetxt := Copy(linetxt, 1, j-1);
+          linesize := Length(linetxt);
+          break;
+        end;
+      end;
+    end;
+
+    pd := AMaxWidth - linesize;
+
+    if AAlignment = tcaCenter then
+      pd := pd div 2;
+
+    SetLength(Result, Length(Result) + 1);
+
+    case AAlignment of
+      tcaLeft : Result[High(Result)] := linetxt + (pd * ' ');
+      tcaCenter: Result[High(Result)] := (pd * ' ') + linetxt + ((pd + IfThen((AMaxWidth - linesize) mod 2 <> 0, 1, 0)) * ' ');
+      tcaRight: Result[High(Result)] := (pd * ' ') + linetxt;
+    end;
+
+    Result[High(Result)] := ConsoleResetStyles + Result[High(Result)] + ConsoleResetStyles;
+
+    linetxt := nline;
+    linesize := Length(nline);
+  end;
+
+begin
+  Result := nil;
+  SetLength(Result, 0);
+
+  while i <= Length(Content) do begin
+    if SkipAEC then
+      continue;
+
+    if Content[i] in [#10, #13] then begin
+      if ((Content[i] = #13) and (DefaultTextLineBreakStyle = tlbsCR))
+        or ((Content[i] = #10) and (DefaultTextLineBreakStyle <> tlbsCR)) then
+          AddLine(Content[i+1]);
+
+      Inc(i);
+      continue;
+    end;
+
+    if (linesize = 0) and TCharacter.IsWhiteSpace(Content[i]) then begin
+      Inc(i);
+      continue;
+    end;
+
+    linetxt += Content[i];
+    Inc(linesize);
+    Inc(i);
+
+    if linesize = AMaxWidth then
+      AddLine(Content[i]);
+  end;
+
+  if linetxt <> '' then
+    AddLine;
+end;
+
+{ TTopazConsoleTableColumn }
+
+constructor TTopazConsoleTableColumn.Create(AName: UnicodeString;
+  AWidth: SizeInt; AAlignment: TTopazConsoleTableColumnAlignment);
+begin
+  Name := TTopazConsoleTableCell.Create(AName);
+  Width := Max(AWidth, CONSOLE_TABLE_MIN_SIZE);
+  Alignment := AAlignment;
+end;
+
+{ TTopazConsoleTable }
+
+constructor TTopazConsoleTable.Create(AFirstRowIsHeader: Boolean);
+begin
+  Columns := nil;
+  Rows := nil;
+  FirstRowIsHeader := AFirstRowIsHeader;
+
+  SetLength(Rows, 1);
+end;
+
+procedure TTopazConsoleTable.AddColumn(AName: UnicodeString; AWidth: SizeInt;
+  AAlignment: TTopazConsoleTableColumnAlignment);
+begin
+  SetLength(Columns, Length(Columns) + 1);
+  SetLength(Rows[0], Length(Columns));
+
+  Columns[High(Columns)] := TTopazConsoleTableColumn.Create(AName, AWidth, AAlignment);
+  Rows[0, High(Columns)] := Columns[High(Columns)].Name;
+end;
+
+procedure TTopazConsoleTable.AddRow(ACells: array of UnicodeString);
+var
+  i: SizeInt;
+begin
+  SetLength(Rows, Length(Rows) + 1);
+  SetLength(Rows[High(Rows)], Length(ACells));
+
+  for i := Low(ACells) to High(ACells) do
+    Rows[High(Rows), i] := TTopazConsoleTableCell.Create(ACells[i]);
+end;
+
+function TTopazConsoleTable.AsText: UnicodeString;
+var
+  fullwidth, i: SizeInt;
+
+  function DrawLine(ALine, ALeft, AMiddle, ARight: UnicodeString): UnicodeString; inline;
+  var
+    j: SizeInt;
+  begin
+    Result := ALeft;
+
+    for j := Low(Columns) to High(Columns) do begin
+      Result += (Columns[j].Width + 2) * ALine;
+
+      if j < High(Columns) then
+        Result += AMiddle;
+    end;
+
+    Result += ARight + LineEnding;
+  end;
+
+  function DrawRow(AIndex: SizeInt; ASeparator: UnicodeString): UnicodeString;
+  var
+    j, k, oldsize: SizeInt;
+    rowlines: array of TTopazSourceStringArray = nil;
+    maxlines: SizeInt = 0;
+  begin
+    Result := '';
+    SetLength(rowlines, Length(Columns));
+
+    if (AIndex < 0) or (AIndex >= Length(Rows)) then
+      exit;
+
+    for j := Low(Rows[AIndex]) to High(Rows[AIndex]) do begin
+      rowlines[j] := Rows[AIndex, j].GetLines(Columns[j].Alignment, Columns[j].Width);
+      maxlines := Max(maxlines, Length(rowlines[j]));
+    end;
+
+    for j := Low(rowlines) to High(rowlines) do begin
+      oldsize := Length(rowlines[j]);
+
+      if oldsize >= maxlines then
+        continue;
+
+      SetLength(rowlines[j], maxlines);
+
+      for k := oldsize to maxlines-1 do
+        rowlines[j, k] := Columns[j].Width * ' ';
+    end;
+
+    for j := 0 to maxlines-1 do begin
+      Result += ASeparator;
+
+      for k := Low(Columns) to High(Columns) do begin
+        Result += ' ' + rowlines[k, j] + ' ';
+
+        if k < High(Columns) then
+          Result += ASeparator;
+      end;
+
+      Result += ASeparator + LineEnding;
+    end;
+  end;
+
+begin
+  Result := '';
+
+  if ((Length(Rows) = 0) and (Length(Columns) = 0)) or (Length(Columns) = 0) then
+    exit;
+
+  fullwidth := 4 + 3 * (Length(Columns) - 1);
+  for i := Low(Columns) to High(Columns) do
+    fullwidth += Columns[i].Width;
+
+  if FirstRowIsHeader then
+    Result += DrawLine(CONSOLE_TABLE_HEADER_HORZ, CONSOLE_TABLE_HEADER_TOP_LEFT, CONSOLE_TABLE_HEADER_TOP_MIDDLE, CONSOLE_TABLE_HEADER_TOP_RIGHT)
+  else
+    Result += DrawLine(CONSOLE_TABLE_CELL_HORZ, CONSOLE_TABLE_TOP_LEFT, CONSOLE_TABLE_TOP_MIDDLE, CONSOLE_TABLE_TOP_RIGHT);
+
+  if FirstRowIsHeader then begin
+    Result += DrawRow(0, IfThen(FirstRowIsHeader, CONSOLE_TABLE_HEADER_VERT, CONSOLE_TABLE_CELL_VERT));
+    Result += DrawLine(CONSOLE_TABLE_HEADER_HORZ, CONSOLE_TABLE_HEADER_BOTTOM_LEFT, CONSOLE_TABLE_HEADER_BOTTOM_MIDDLE, CONSOLE_TABLE_HEADER_BOTTOM_RIGHT);
+  end;
+
+  for i := 1 to High(Rows) do begin
+    Result += DrawRow(i, CONSOLE_TABLE_CELL_VERT);
+
+    if i < High(Rows) then
+      Result += DrawLine(CONSOLE_TABLE_CELL_HORZ, CONSOLE_TABLE_CELL_LEFT, CONSOLE_TABLE_CELL_MIDDLE, CONSOLE_TABLE_CELL_RIGHT);
+  end;
+
+  Result += DrawLine(CONSOLE_TABLE_CELL_HORZ, CONSOLE_TABLE_FOOTER_LEFT, CONSOLE_TABLE_FOOTER_MIDDLE, CONSOLE_TABLE_FOOTER_RIGHT);
+end;
+
 
 function TopazVersionText: UnicodeString;
 begin
-  Result := ConsoleCheckResetStyles + ConsoleRGB(255, 255, 255, true) +
+  Result := ConsoleResetStyles + ConsoleRGB(255, 255, 255, true) +
     ConsoleRGB(255, 124, 0) + 'T' +
     ConsoleRGB(255, 45, 32) + 'o' +
     ConsoleRGB(255, 19, 76) + 'p' +
     ConsoleRGB(159, 19, 78) + 'a' +
     ConsoleRGB(78, 5, 155) + 'z' +
-    UnicodeFormat(' %d.%d', [TOPAZ_MAJOR, TOPAZ_MINOR]) + ConsoleCheckResetStyles + ' ' + LineEnding +
+    UnicodeFormat(' %d.%d', [TOPAZ_MAJOR, TOPAZ_MINOR]) + ConsoleResetStyles + ' ' + LineEnding +
     '(' + TOPAZ_BUILD_DATE + ', ' + TOPAZ_BUILD_TIME + ') ' +
     '[' + TOPAZ_TARGET_OS + '/' + TOPAZ_TARGET_CPU + ']' + LineEnding +
     UnicodeFormat('Copyright (c) 2022-%d Marcin Stefanowicz et al.', [CurrentYear]) + LineEnding;
 end;
 
 function TopazHelpText: UnicodeString;
+var
+  table: TTopazConsoleTable;
 begin
+  Result := ConsoleResetStyles + ConsoleRGB(255, 124, 0) +
+    TopazHelpInfo[0] + ConsoleResetStyles + LineEnding +
+    '  topaz ' + TopazHelpInfo[1] + ConsoleResetStyles + LineEnding + LineEnding;
 
+  table := TTopazConsoleTable.Create(true);
+
+  table.AddColumn(ConsoleAEC(AEC_BOLD) + TopazHelpInfo[2], 18);
+  table.AddColumn(ConsoleAEC(AEC_BOLD) + TopazHelpInfo[3], 15, tcaCenter);
+  table.AddColumn(ConsoleAEC(AEC_BOLD) + TopazHelpInfo[4], 30);
+
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-?' + LineEnding + ConsoleAEC(AEC_ITALIC) + '-h' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--help', '-', TopazHelpInfo[5]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-i' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--interactive', '-', TopazHelpInfo[6]]);
+
+  Result += table.AsText;
 end;
 
 function ConsoleReadChar: UnicodeChar;
@@ -190,9 +529,19 @@ begin
 end;
 
 procedure ConsoleWrite(AText: UnicodeString; AStyle: UnicodeString);
+{$ifdef Windows}
+var
+  str: WideString;
+  written: DWORD;
+{$endif}
 begin
   try
-    Write(ConsoleCheckStyles(AStyle), AText, ConsoleCheckResetStyles);
+    {$ifdef Windows}
+    str := ConsoleCheckStyles(AStyle) + AText + ConsoleResetStyles;
+    WriteConsoleW(GetStdHandle(STD_OUTPUT_HANDLE), PWideChar(str), Length(str), written{%H-}, nil);
+    {$else}
+    Write(ConsoleCheckStyles(AStyle), AText, ConsoleResetStyles);
+    {$endif}
   except
   end;
 end;
@@ -203,9 +552,19 @@ begin
 end;
 
 procedure ConsoleError(AText: UnicodeString; AStyle: UnicodeString);
+{$ifdef Windows}
+var
+  str: WideString;
+  written: DWORD;
+{$endif}
 begin
   try
-    Write(StdErr, ConsoleCheckStyles(AStyle), AText, ConsoleCheckResetStyles);
+    {$ifdef Windows}
+    str := ConsoleCheckStyles(AStyle) + AText + ConsoleResetStyles;
+    WriteConsoleW(GetStdHandle(STD_ERROR_HANDLE), PWideChar(str), Length(str), written{%H-}, nil);
+    {$else}
+    Write(StdErr, ConsoleCheckStyles(AStyle), AText, ConsoleResetStyles);
+    {$endif}
   except
   end;
 end;
@@ -215,7 +574,7 @@ begin
   ConsoleError(AText + LineEnding, AStyle);
 end;
 
-function ConsoleCheckResetStyles: UnicodeString;
+function ConsoleResetStyles: UnicodeString;
 begin
   Result := '';
 
@@ -231,6 +590,29 @@ begin
     Result := AStyle;
 end;
 
+function ConsoleStripStyles(AText: UnicodeString): UnicodeString;
+var
+  i: SizeInt = 1;
+begin
+  Result := '';
+
+  while i <= Length(AText) do begin
+    if (AText[i] = ESC_CHAR) and (i+1 <= Length(AText)) and (AText[i+1] = '[') then begin
+      Inc(i, 2);
+
+      while i <= Length(AText) do begin
+        Inc(i);
+
+        if AText[i-1] = AEC_END then
+          break;
+      end;
+    end else begin
+      Result += AText[i];
+      Inc(i);
+    end;
+  end;
+end;
+
 function ConsoleRGB(ARed, AGreen, ABlue: Byte; ABackground: Boolean
   ): UnicodeString;
 begin
@@ -238,6 +620,14 @@ begin
     exit('');
 
   Result := UnicodeFormat(AEC_START + '%d8;2;%d;%d;%dm', [IfThen(ABackground, 4, 3), ARed, AGreen, ABlue]);
+end;
+
+function ConsoleAEC(AAEC: UnicodeString): UnicodeString;
+begin
+  if not TerminalVirtualProcessing then
+    exit('');
+
+  Result := AAEC;
 end;
 
 function ResolvePath(ACurrent, ANew: UnicodeString): UnicodeString;
@@ -269,7 +659,7 @@ end;
 procedure SetupArguments;
 var
   i, j: SizeInt;
-  p: String;
+  p: AnsiString;
 begin
   SetLength(TopazArguments, 1);
   TopazArguments[0] := '';

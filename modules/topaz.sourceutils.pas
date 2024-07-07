@@ -190,8 +190,8 @@ type
   );
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
-  operator * (a: WideString; b: SizeInt): WideString;
-  operator * (b: SizeInt; a: WideString): WideString;
+  operator * (a: TTopazSourceString; b: SizeInt): TTopazSourceString;
+  operator * (b: SizeInt; a: TTopazSourceString): TTopazSourceString;
   operator ** (a, b: QWord): QWord;
   operator ** (b, e: Double): Double; inline;
   operator mod (a, b: Double): Double; inline;
@@ -255,9 +255,6 @@ const
     TwoDigitYearCenturyWindow: 50;
   );
 
-  TOPAZ_AUTHORS: UnicodeString = 'Marcin Stefanowicz';
-  TOPAZ_CONSOLE_IO_NAME: TTopazSourceString = 'live';
-
 var
   TopazTokenKindStrings: array[TTopazSourceTokenKind] of TTopazSourceString;
 
@@ -274,7 +271,7 @@ begin
   Result := LowerCase(Copy(Result, 4, Length(Result)));
 end;
 
-operator *(a: WideString; b: SizeInt): WideString;
+operator *(a: TTopazSourceString; b: SizeInt): TTopazSourceString;
 var
   i: SizeInt;
 begin
@@ -284,7 +281,7 @@ begin
     Result += a;
 end;
 
-operator *(b: SizeInt; a: WideString): WideString;
+operator *(b: SizeInt; a: TTopazSourceString): TTopazSourceString;
 begin
   Result := a * b;
 end;

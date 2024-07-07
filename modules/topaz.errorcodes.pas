@@ -43,6 +43,8 @@ var
   TopazSyntaxErrorNames: array[TTopazSyntaxErrorCode] of UnicodeString;
   TopazRuntimeErrorNames: array[TTopazRuntimeErrorCode] of UnicodeString;
 
+  TopazHelpInfo: array[0..10] of UnicodeString;
+
 const
   TOPAZ_GENERAL = 0;
   TOPAZ_SIGNAL_CTRL = 10;
@@ -224,6 +226,14 @@ begin
 
   TopazRuntimeErrorNames[recUnknown] := 'Unknown';
   TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Keyboard interrupt.';
+
+  TopazHelpInfo[0] := 'Usage: ';
+  TopazHelpInfo[1] := '[options] [file] [arguments]';
+  TopazHelpInfo[2] := 'Option';
+  TopazHelpInfo[3] := 'Parameter';
+  TopazHelpInfo[4] := 'Description';
+  TopazHelpInfo[5] := 'Displays this help message and exits immediately.';
+  TopazHelpInfo[6] := 'Enters interactive mode, which uses standard console streams (input, output and error).';
 
   TOPAZ_RS_ERROR_MSG_NATIVE :=
     'Exception class "%s" was raised with the message:' + LineEnding +
@@ -450,6 +460,14 @@ begin
 
   TopazRuntimeErrorNames[recUnknown] := 'Nieznany';
   TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Przerwanie klawiaturowe.';
+
+  TopazHelpInfo[0] := 'Użycie: ';
+  TopazHelpInfo[1] := '[opcje] [plik] [argumenty]';
+  TopazHelpInfo[2] := 'Opcja';
+  TopazHelpInfo[3] := 'Parametr';
+  TopazHelpInfo[4] := 'Opis';
+  TopazHelpInfo[5] := 'Wyświetla ten komunikat pomocy i natychmiast kończy działanie.';
+  TopazHelpInfo[6] := 'Przechodzi w tryb interaktywny, który wykorzystuje standardowe strumienie konsoli (wejścia, wyjścia i błędów).';
 
   TOPAZ_RS_ERROR_MSG_NATIVE :=
     'Wyjątek klasy „%s” został zgłoszony wraz z wiadomością:' + LineEnding +
