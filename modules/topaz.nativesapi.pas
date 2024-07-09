@@ -306,7 +306,7 @@ var
     Result += ARight + LineEnding;
   end;
 
-  function DrawRow(AIndex: SizeInt; ASeparator: UnicodeString): UnicodeString;
+  function DrawRow(AIndex: SizeInt; ASeparator: UnicodeString): UnicodeString; inline;
   var
     j, k, oldsize: SizeInt;
     rowlines: array of TTopazSourceStringArray = nil;
@@ -404,14 +404,19 @@ begin
 
   table := TTopazConsoleTable.Create(true);
 
-  table.AddColumn(ConsoleAEC(AEC_BOLD) + TopazHelpInfo[2], 18);
-  table.AddColumn(ConsoleAEC(AEC_BOLD) + TopazHelpInfo[3], 15, tcaCenter);
-  table.AddColumn(ConsoleAEC(AEC_BOLD) + TopazHelpInfo[4], 30);
+  table.AddColumn(ConsoleAEC(AEC_BOLD) + TopazHelpInfo[3], 20);
+  table.AddColumn(ConsoleAEC(AEC_BOLD) + TopazHelpInfo[4], 15, tcaCenter);
+  table.AddColumn(ConsoleAEC(AEC_BOLD) + TopazHelpInfo[5], 30);
 
-  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-?' + LineEnding + ConsoleAEC(AEC_ITALIC) + '-h' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--help', '-', TopazHelpInfo[5]]);
-  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-i' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--interactive', '-', TopazHelpInfo[6]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-?' + LineEnding + ConsoleAEC(AEC_ITALIC) + '-h' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--help', '-', TopazHelpInfo[6]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-i' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--interactive', '-', TopazHelpInfo[7]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-l' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--language', TopazHelpInfo[8], TopazHelpInfo[9]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-p' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--packages', TopazHelpInfo[10], TopazHelpInfo[11]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-v' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--verbosity', TopazHelpInfo[12], TopazHelpInfo[13]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '--virtual-terminal', '-', TopazHelpInfo[14]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[15]]);
 
-  Result += table.AsText;
+  Result += ConsoleRGB(255, 124, 0) + TopazHelpInfo[2] + ConsoleResetStyles + LineEnding + table.AsText;
 end;
 
 function ConsoleReadChar: UnicodeChar;

@@ -43,7 +43,7 @@ var
   TopazSyntaxErrorNames: array[TTopazSyntaxErrorCode] of UnicodeString;
   TopazRuntimeErrorNames: array[TTopazRuntimeErrorCode] of UnicodeString;
 
-  TopazHelpInfo: array[0..10] of UnicodeString;
+  TopazHelpInfo: array[0..20] of UnicodeString;
 
 const
   TOPAZ_GENERAL = 0;
@@ -229,11 +229,20 @@ begin
 
   TopazHelpInfo[0] := 'Usage: ';
   TopazHelpInfo[1] := '[options] [file] [arguments]';
-  TopazHelpInfo[2] := 'Option';
-  TopazHelpInfo[3] := 'Parameter';
-  TopazHelpInfo[4] := 'Description';
-  TopazHelpInfo[5] := 'Displays this help message and exits immediately.';
-  TopazHelpInfo[6] := 'Enters interactive mode, which uses standard console streams (input, output and error).';
+  TopazHelpInfo[2] := 'Available options:';
+  TopazHelpInfo[3] := 'Option';
+  TopazHelpInfo[4] := 'Parameter';
+  TopazHelpInfo[5] := 'Description';
+  TopazHelpInfo[6] := 'Displays this help message and exits immediately.';
+  TopazHelpInfo[7] := 'Enters interactive mode, which uses standard console streams (input, output and error).';
+  TopazHelpInfo[8] := 'language name';
+  TopazHelpInfo[9] := 'Changes the language of all messages to the one given as a parameter: en - English (default), pl - Polish, auto - automatic language detection).';
+  TopazHelpInfo[10] := 'path';
+  TopazHelpInfo[11] := 'Changes the search path for all packages to the one specified in the parameter.';
+  TopazHelpInfo[12] := 'verbosity level';
+  TopazHelpInfo[13] := 'Sets the verbosity level to one of the following: s/silent (no notifications), m/moderate (errors only), l/loud (all message types).';
+  TopazHelpInfo[14] := 'Forces formatting of the virtual terminal.';
+  TopazHelpInfo[15] := 'Displays basic information about Topaz and exits immediately.';
 
   TOPAZ_RS_ERROR_MSG_NATIVE :=
     'Exception class "%s" was raised with the message:' + LineEnding +
@@ -463,11 +472,21 @@ begin
 
   TopazHelpInfo[0] := 'Użycie: ';
   TopazHelpInfo[1] := '[opcje] [plik] [argumenty]';
-  TopazHelpInfo[2] := 'Opcja';
-  TopazHelpInfo[3] := 'Parametr';
-  TopazHelpInfo[4] := 'Opis';
-  TopazHelpInfo[5] := 'Wyświetla ten komunikat pomocy i natychmiast kończy działanie.';
-  TopazHelpInfo[6] := 'Przechodzi w tryb interaktywny, który wykorzystuje standardowe strumienie konsoli (wejścia, wyjścia i błędów).';
+  TopazHelpInfo[2] := 'Dostępne opcje:';
+  TopazHelpInfo[3] := 'Opcja';
+  TopazHelpInfo[4] := 'Parametr';
+  TopazHelpInfo[5] := 'Opis';
+  TopazHelpInfo[6] := 'Wyświetla ten komunikat pomocy i natychmiast kończy działanie.';
+  TopazHelpInfo[7] := 'Przechodzi w tryb interaktywny, który wykorzystuje standardowe strumienie konsoli (wejścia, wyjścia i błędów).';
+  TopazHelpInfo[8] := 'nazwa języka';
+  TopazHelpInfo[9] := 'Zmienia język wszystkich komunikatów na określony w parametrze: en - angielski (domyślny), pl - polski, auto - automatyczne wykrywanie języka).';
+  TopazHelpInfo[10] := 'ścieżka';
+  TopazHelpInfo[11] := 'Zmienia ścieżkę poszukiwań dla wszystkich pakietów na tę podaną w parametrze.';
+  TopazHelpInfo[12] := 'poziom gadatliwości';
+  TopazHelpInfo[13] := 'Ustawia poziom gadatliwości na jeden z podanych: s/silent (brak powiadomień), m/moderate (tylko błędy), l/loud (wszystkie typy komunikatów).';
+  TopazHelpInfo[14] := 'Wymusza formatowanie wirtualnego terminala.';
+  TopazHelpInfo[15] := 'Wyświetla podstawowe informacje o Topazie i natychmiast kończy działanie.';
+  TopazHelpInfo[16] := '';
 
   TOPAZ_RS_ERROR_MSG_NATIVE :=
     'Wyjątek klasy „%s” został zgłoszony wraz z wiadomością:' + LineEnding +
@@ -690,7 +709,7 @@ end;
 procedure TranslateErrorsResCUSTOM(const AFileName: UnicodeString);
 begin
   if not FileExists(AFileName) then begin
-    TranslateErrorsResSYSTEM;
+    TranslateErrorsResENGLISH;
     exit;
   end;
 
@@ -731,7 +750,7 @@ begin
 end;
 
 initialization
-  TranslateErrorsRes();
+  TranslateErrorsResSYSTEM;
 
 end.
 
