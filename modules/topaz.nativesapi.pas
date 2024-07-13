@@ -80,7 +80,7 @@ const
   TOPAZ_TARGET_OS = {$I %FPCTargetOS%};
   TOPAZ_TARGET_CPU = {$I %FPCTargetCPU%};
   TOPAZ_AUTHORS = 'Marcin Stefanowicz';
-  TOPAZ_CONSOLE_IO_NAME = 'stdio';
+  TOPAZ_CONSOLE_IO_NAME = 'script';
 
   ESC_CHAR = #27;
   AEC_START = ESC_CHAR + '[';

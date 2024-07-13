@@ -75,5 +75,10 @@ pushl $F1 0
 op <=
 test %30
 
+generator test(): integer;
+begin
+  for var i := 0 to 9 do
+    yield i; // self.yield(i);
+end;
 
 

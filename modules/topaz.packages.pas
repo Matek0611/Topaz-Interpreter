@@ -101,6 +101,7 @@ type
     procedure AddPackage(APackage: TTopazPackage);
     procedure RemovePackage(AName: TTopazSourceString);
     function GetPackage(AName: TTopazSourceString; out APackage: TTopazPackage): Boolean;
+    function LoadPackage(AFileName: TTopazSourceString): Boolean;
 
     property Path: TTopazSourceString read FPath write FPath;
   end;
@@ -235,6 +236,31 @@ function TTopazInternalPackageManager.GetPackage(AName: TTopazSourceString; out
   APackage: TTopazPackage): Boolean;
 begin
   Result := FindPackage(AName, APackage) > -1;
+end;
+
+function TTopazInternalPackageManager.LoadPackage(AFileName: TTopazSourceString
+  ): Boolean;
+var
+  ss: TStringStream;
+begin
+  Result := FileExists(AFileName);
+
+  if not Result then exit;
+
+  try
+    ss := TStringStream.Create('');
+    try
+
+    finally
+      ss.Free;
+    end;
+
+
+  except
+    exit(false);
+  end;
+
+
 end;
 
 end.

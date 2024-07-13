@@ -12,7 +12,7 @@ uses
   Topaz.Parser.Statements, Topaz.Parser.Common, Topaz.Parser.Expressions, 
   Topaz.ErrorCodes, Topaz.ExternalCalls, Topaz.CodeAnalyzer, Topaz.Regex, 
   Topaz.ByteCode.Interpreter, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter, 
-  Topaz.NativesAPI, Topaz.Packages, LazarusPackageIntf;
+  Topaz.NativesAPI, Topaz.Packages, Topaz.ByteCode.GC, LazarusPackageIntf;
 
 implementation
 

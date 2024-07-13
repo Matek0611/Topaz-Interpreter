@@ -156,6 +156,20 @@ type
     class function Hash(AValue: UInt32): UInt32; override;
   end;
 
+  { TTopazHashMapUInt64Function }
+
+  TTopazHashMapUInt64Function = packed class(specialize TTopazHashMapAbstractFunction<UInt64>)
+  public
+    class function Hash(AValue: UInt64): UInt32; override;
+  end;
+
+  { TTopazHashMapDoubleFunction }
+
+  TTopazHashMapDoubleFunction = packed class(specialize TTopazHashMapAbstractFunction<Double>)
+  public
+    class function Hash(AValue: Double): UInt32; override;
+  end;
+
   { TTopazHashMapStringFunction }
 
   TTopazHashMapStringFunction = packed class(specialize TTopazHashMapAbstractFunction<UnicodeString>)
@@ -1063,6 +1077,27 @@ begin
   Result := AValue;
 end;
 
+{ TTopazHashMapUInt64Function }
+
+class function TTopazHashMapUInt64Function.Hash(AValue: UInt64): UInt32;
+begin
+  AValue := not AValue + (AValue shl 18);
+  AValue := AValue xor (AValue shr 31);
+  AValue := AValue * 21;
+  AValue := AValue xor (AValue shr 11);
+  AValue := AValue + (AValue shl 6);
+  AValue := AValue xor (AValue shr 22);
+
+  Result := UInt32(AValue and $3FFFFFFF);
+end;
+
+{ TTopazHashMapDoubleFunction }
+
+class function TTopazHashMapDoubleFunction.Hash(AValue: Double): UInt32;
+begin
+  Result := TTopazHashMapUInt64Function.Hash(TDoubleRec(AValue).Data);
+end;
+
 { TTopazHashMapStringFunction }
 
 class function TTopazHashMapStringFunction.Hash(AValue: UnicodeString): UInt32;
@@ -1084,7 +1119,7 @@ end;
 
 class function TTopazHashMapPointerFunction.Hash(AValue: Pointer): UInt32;
 begin
-  Result := {%H-}UInt32(AValue);
+  Result := TTopazHashMapUInt64Function.Hash({%H-}PtrUInt(AValue));
 end;
 
 { TTopazHashMap.TTopazHashMapIterator }

@@ -28,7 +28,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="15">
+    <Files Count="16">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -89,6 +89,10 @@
         <Filename Value="..\modules\topaz.packages.pas"/>
         <UnitName Value="Topaz.Packages"/>
       </Item15>
+      <Item16>
+        <Filename Value="..\modules\topaz.bytecode.gc.pas"/>
+        <UnitName Value="topaz.bytecode.gc"/>
+      </Item16>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

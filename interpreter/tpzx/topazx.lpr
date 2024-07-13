@@ -52,7 +52,7 @@ procedure TTopazXApplication.DoRun;
 var
   txt: UnicodeString;
 begin
-  if Interactive then begin
+  if Interactive or not FileExists(TopazArguments[0]) then begin
     ConsoleWrite('>>> ', ConsoleRGB(255, 124, 0));
 
     UserInput := ConsoleReadLine;

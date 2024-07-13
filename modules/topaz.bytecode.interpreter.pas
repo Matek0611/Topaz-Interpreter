@@ -19,7 +19,7 @@ uses
   {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
-  Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages;
+  Topaz.ByteCode.GC, Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages;
 
 type
 
@@ -95,6 +95,8 @@ type
     function TypeSize: SizeInt; virtual;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted: TTopazXObject): Boolean; virtual;
     function IsAuto: Boolean;
+    function ObjectHash(AObject: TTopazXObject): UInt32; virtual;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; virtual;
 
     property Kind: TTopazObjectKind read FKind;
   end;
@@ -180,6 +182,8 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Size: TTopazXTypeNaturalSize read FSize;
   end;
@@ -210,6 +214,8 @@ type
     procedure UpdateValueNormal(AObject: TTopazXObject; const AValue: LongInt); inline;
     procedure UpdateValueLong(AObject: TTopazXObject; const AValue: Int64); inline;
 
+    function AsLongInteger(AObject: TTopazXObject): Int64; inline;
+
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -217,6 +223,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Size: TTopazXTypeIntegerSize read FSize;
   end;
@@ -246,6 +254,8 @@ type
     procedure UpdateValueDouble(AObject: TTopazXObject; const AValue: Double); inline;
     procedure UpdateValueCurrency(AObject: TTopazXObject; const AValue: Currency); inline;
 
+    function AsDouble(AObject: TTopazXObject): Double; inline;
+
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -253,6 +263,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Size: TTopazXTypeFloatSize read FSize;
   end;
@@ -267,6 +279,8 @@ type
 
     procedure UpdateValue(AObject: TTopazXObject; const AValue: Boolean); inline;
 
+    function AsBoolean(AObject: TTopazXObject): Boolean; inline;
+
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -274,6 +288,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
 
   { TTopazXTypeChar }
@@ -296,6 +312,8 @@ type
     procedure UpdateValueChar(AObject: TTopazXObject; const AValue: Char); inline;
     procedure UpdateValueWideChar(AObject: TTopazXObject; const AValue: WideChar); inline;
 
+    function AsChar(AObject: TTopazXObject): WideChar; inline;
+
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -303,6 +321,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Wide: Boolean read FWide;
   end;
@@ -329,12 +349,13 @@ type
 
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
-    //procedure
     function AsString(AObject: TTopazXObject): UnicodeString; override;
     function Name: TTopazSourceString; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Wide: Boolean read FWide;
   end;
@@ -372,6 +393,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Coding: TTopazXTypeStringCoding read FCoding;
     property CustomCode: TSystemCodePage read FCustomCode;
@@ -402,6 +425,8 @@ type
 
     function TypeSize: SizeInt; override;
 
+    function AsValue(AObject: TTopazXObject): T; inline;
+
     property ValueFrom: T read FValueFrom;
     property ValueTo: T read FValueTo;
     property CustomName: TTopazSourceString read FCustomName;
@@ -428,6 +453,8 @@ type
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
 
   { TTopazXTypeFloatRange }
@@ -439,6 +466,8 @@ type
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
 
   { TTopazXTypeCharRange }
@@ -450,6 +479,8 @@ type
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
 
   { TTopazXTypeStringRange }
@@ -466,6 +497,8 @@ type
     function CopyData(AObject: TTopazXObject): Pointer; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
 
   { TTopazXTypeEnumElement }
@@ -506,6 +539,8 @@ type
     function CheckValue(AValue: Int64): Int64; inline;
     procedure UpdateValue(AObject: TTopazXObject; AValue: Int64); inline;
 
+    function AsValue(AObject: TTopazXObject): Int64; inline;
+
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
@@ -513,6 +548,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Elements: TTopazXTypeEnumElements read FElements;
     property EnumName: TTopazSourceString read FEnumName;
@@ -654,9 +691,7 @@ type
 
   { TTopazXObject }
 
-  TTopazXObject = class
-  private
-    FIsLiteral: Boolean;
+  TTopazXObject = class(TTopazXManagedObject)
   protected
     FData: Pointer;
     FTyp: TTopazXType;
@@ -670,6 +705,10 @@ type
     procedure Assign(AFrom: Pointer; AType: TTopazXType); // only literals
     function Clone: TTopazXObject;
     function AsString: UnicodeString;
+    function LiteralHash: UInt32; override;
+    function ObjectKind: TTopazObjectKind; override;
+
+    function Compare(A: TTopazXObject): TValueRelationship;
 
     procedure PerformCast(AType: TTopazXType; out AResult: TTopazXObject); inline;
     procedure PerformUnaryOperation(const AOperand: TTopazSourceTokenKind;
@@ -763,6 +802,8 @@ type
   end;
 
   TTopazXVirtualMachine = class;
+
+
 
   { TTopazXStackFrame }
 
@@ -1052,6 +1093,16 @@ begin
   Result := FKind = okAuto;
 end;
 
+function TTopazXType.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := 0;
+end;
+
+function TTopazXType.Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship;
+begin
+  Result := -1;
+end;
+
 { TTopazXTypeAutoData }
 
 constructor TTopazXTypeAutoData.Create(AObject: TTopazXObject);
@@ -1284,13 +1335,13 @@ function TTopazXTypeNatural.AsString(AObject: TTopazXObject): UnicodeString;
 begin
   case FSize of
     tnsTiny:
-      Result := IntToStr(PByte(AObject.FData)^);
+      Result := {%H-}IntToStr(PByte(AObject.FData)^);
     tnsSmall:
-      Result := IntToStr(PWord(AObject.FData)^);
+      Result := {%H-}IntToStr(PWord(AObject.FData)^);
     tnsNormal:
-      Result := IntToStr(PLongWord(AObject.FData)^);
+      Result := {%H-}IntToStr(PLongWord(AObject.FData)^);
     tnsLong:
-      Result := IntToStr(PQWord(AObject.FData)^);
+      Result := {%H-}IntToStr(PQWord(AObject.FData)^);
   end;
 end;
 
@@ -1433,8 +1484,41 @@ begin
         TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
       else DoCancel;
     end;
-    /// class instance?
     else DoCancel;
+  end;
+end;
+
+function TTopazXTypeNatural.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapUInt64Function.Hash(AsLongNatural(AObject));
+end;
+
+function TTopazXTypeNatural.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okByte, okWord, okLongWord, okQWord:
+      Result := CompareValue(AsLongNatural(AThisTyped), TTopazXTypeNatural(AAnother.FTyp).AsLongNatural(AAnother));
+    okShortInt, okSmallInt, okLongInt, okInt64:
+      Result := CompareValue(Int64(AsLongNatural(AThisTyped)), TTopazXTypeInteger(AAnother.FTyp).AsLongInteger(AAnother));
+    okSingle, okDouble, okCurrency:
+      Result := CompareValue(AsLongNatural(AThisTyped), TTopazXTypeFloat(AAnother.FTyp).AsDouble(AAnother));
+    okBoolean:
+      Result := CompareValue(AsLongNatural(AThisTyped), Ord(TTopazXTypeBoolean(AAnother.FTyp).AsBoolean(AAnother)));
+    okChar, okWideChar:
+      Result := CompareValue(AsLongNatural(AThisTyped), Ord(TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother)));
+    okEnum:
+      Result := CompareValue(Int64(AsLongNatural(AThisTyped)), TTopazXTypeEnum(AAnother.FTyp).AsValue(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeIntegerRange then
+        Result := CompareValue(Int64(AsLongNatural(AThisTyped)), TTopazXTypeIntegerRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeFloatRange then
+        Result := CompareValue(AsLongNatural(AThisTyped), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := CompareValue(AsLongNatural(AThisTyped), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
+      else Result := -1;
+    end;
+    else Result := -1;
   end;
 end;
 
@@ -1513,6 +1597,20 @@ begin
   PInt64(AObject.FData)^ := AValue;
 end;
 
+function TTopazXTypeInteger.AsLongInteger(AObject: TTopazXObject): Int64;
+begin
+  case FSize of
+    tnsTiny:
+      Result := PShortInt(AObject.FData)^;
+    tnsSmall:
+      Result := PSmallInt(AObject.FData)^;
+    tnsNormal:
+      Result := PLongint(AObject.FData)^;
+    tnsLong:
+      Result := PInt64(AObject.FData)^;
+  end;
+end;
+
 function TTopazXTypeInteger.CompatibileWith(const AType: TTopazXType;
   const ACheckClass: Boolean): Boolean;
 begin
@@ -1554,13 +1652,13 @@ function TTopazXTypeInteger.AsString(AObject: TTopazXObject): UnicodeString;
 begin
   case FSize of
     tnsTiny:
-      Result := IntToStr(PShortInt(AObject.FData)^);
+      Result := {%H-}IntToStr(PShortInt(AObject.FData)^);
     tnsSmall:
-      Result := IntToStr(PSmallInt(AObject.FData)^);
+      Result := {%H-}IntToStr(PSmallInt(AObject.FData)^);
     tnsNormal:
-      Result := IntToStr(PLongint(AObject.FData)^);
+      Result := {%H-}IntToStr(PLongint(AObject.FData)^);
     tnsLong:
-      Result := IntToStr(PInt64(AObject.FData)^);
+      Result := {%H-}IntToStr(PInt64(AObject.FData)^);
   end;
 end;
 
@@ -1646,6 +1744,40 @@ begin
   end;
 end;
 
+function TTopazXTypeInteger.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapUInt64Function.Hash(UInt64(AsLongInteger(AObject)));
+end;
+
+function TTopazXTypeInteger.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okByte, okWord, okLongWord, okQWord:
+      Result := CompareValue(AsLongInteger(AThisTyped), Int64(TTopazXTypeNatural(AAnother.FTyp).AsLongNatural(AAnother)));
+    okShortInt, okSmallInt, okLongInt, okInt64:
+      Result := CompareValue(AsLongInteger(AThisTyped), TTopazXTypeInteger(AAnother.FTyp).AsLongInteger(AAnother));
+    okSingle, okDouble, okCurrency:
+      Result := CompareValue(AsLongInteger(AThisTyped), TTopazXTypeFloat(AAnother.FTyp).AsDouble(AAnother));
+    okBoolean:
+      Result := CompareValue(AsLongInteger(AThisTyped), Ord(TTopazXTypeBoolean(AAnother.FTyp).AsBoolean(AAnother)));
+    okChar, okWideChar:
+      Result := CompareValue(AsLongInteger(AThisTyped), Ord(TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother)));
+    okEnum:
+      Result := CompareValue(AsLongInteger(AThisTyped), TTopazXTypeEnum(AAnother.FTyp).AsValue(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeIntegerRange then
+        Result := CompareValue(AsLongInteger(AThisTyped), TTopazXTypeIntegerRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeFloatRange then
+        Result := CompareValue(AsLongInteger(AThisTyped), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := CompareValue(AsLongInteger(AThisTyped), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
+      else Result := -1;
+    end;
+    else Result := -1;
+  end;
+end;
+
 { TTopazXTypeFloat }
 
 constructor TTopazXTypeFloat.Create(const ASize: TTopazXTypeFloatSize);
@@ -1706,6 +1838,18 @@ begin
   PCurrency(AObject.FData)^ := AValue;
 end;
 
+function TTopazXTypeFloat.AsDouble(AObject: TTopazXObject): Double;
+begin
+  case FSize of
+    tfsSingle:
+      Result := PSingle(AObject.FData)^;
+    tfsDouble:
+      Result := PDouble(AObject.FData)^;
+    tfsCurrency:
+      Result := PCurrency(AObject.FData)^;
+  end;
+end;
+
 function TTopazXTypeFloat.CompatibileWith(const AType: TTopazXType;
   const ACheckClass: Boolean): Boolean;
 begin
@@ -1742,11 +1886,11 @@ function TTopazXTypeFloat.AsString(AObject: TTopazXObject): UnicodeString;
 begin
   case FSize of
     tfsSingle:
-      Result := FloatToStr(PSingle(AObject.FData)^, TopazConvertFormatSettings);
+      Result := {%H-}FloatToStr(PSingle(AObject.FData)^, TopazConvertFormatSettings);
     tfsDouble:
-      Result := FloatToStr(PDouble(AObject.FData)^, TopazConvertFormatSettings);
+      Result := {%H-}FloatToStr(PDouble(AObject.FData)^, TopazConvertFormatSettings);
     tfsCurrency:
-      Result := FloatToStr(PCurrency(AObject.FData)^, TopazConvertFormatSettings);
+      Result := {%H-}FloatToStr(PCurrency(AObject.FData)^, TopazConvertFormatSettings);
   end;
 end;
 
@@ -1819,6 +1963,40 @@ begin
   end;
 end;
 
+function TTopazXTypeFloat.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapDoubleFunction.Hash(AsDouble(AObject));
+end;
+
+function TTopazXTypeFloat.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okByte, okWord, okLongWord, okQWord:
+      Result := CompareValue(AsDouble(AThisTyped), TTopazXTypeNatural(AAnother.FTyp).AsLongNatural(AAnother));
+    okShortInt, okSmallInt, okLongInt, okInt64:
+      Result := CompareValue(AsDouble(AThisTyped), TTopazXTypeInteger(AAnother.FTyp).AsLongInteger(AAnother));
+    okSingle, okDouble, okCurrency:
+      Result := CompareValue(AsDouble(AThisTyped), TTopazXTypeFloat(AAnother.FTyp).AsDouble(AAnother));
+    okBoolean:
+      Result := CompareValue(AsDouble(AThisTyped), Ord(TTopazXTypeBoolean(AAnother.FTyp).AsBoolean(AAnother)));
+    okChar, okWideChar:
+      Result := CompareValue(AsDouble(AThisTyped), Ord(TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother)));
+    okEnum:
+      Result := CompareValue(AsDouble(AThisTyped), TTopazXTypeEnum(AAnother.FTyp).AsValue(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeIntegerRange then
+        Result := CompareValue(AsDouble(AThisTyped), TTopazXTypeIntegerRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeFloatRange then
+        Result := CompareValue(AsDouble(AThisTyped), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := CompareValue(AsDouble(AThisTyped), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
+      else Result := -1;
+    end;
+    else Result := -1;
+  end;
+end;
+
 { TTopazXTypeBoolean }
 
 constructor TTopazXTypeBoolean.Create;
@@ -1840,6 +2018,11 @@ procedure TTopazXTypeBoolean.UpdateValue(AObject: TTopazXObject;
   const AValue: Boolean);
 begin
   PBoolean(AObject.FData)^ := AValue;
+end;
+
+function TTopazXTypeBoolean.AsBoolean(AObject: TTopazXObject): Boolean;
+begin
+  Result := PBoolean(AObject.FData)^;
 end;
 
 function TTopazXTypeBoolean.CompatibileWith(const AType: TTopazXType;
@@ -1892,6 +2075,40 @@ begin
   Result := SizeOf(Boolean);
 end;
 
+function TTopazXTypeBoolean.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapUInt32Function.Hash(Ord(AsBoolean(AObject)));
+end;
+
+function TTopazXTypeBoolean.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okByte, okWord, okLongWord, okQWord:
+      Result := CompareValue(Ord(AsBoolean(AThisTyped)), Int64(TTopazXTypeNatural(AAnother.FTyp).AsLongNatural(AAnother)));
+    okShortInt, okSmallInt, okLongInt, okInt64:
+      Result := CompareValue(Ord(AsBoolean(AThisTyped)), TTopazXTypeInteger(AAnother.FTyp).AsLongInteger(AAnother));
+    okSingle, okDouble, okCurrency:
+      Result := CompareValue(Ord(AsBoolean(AThisTyped)), TTopazXTypeFloat(AAnother.FTyp).AsDouble(AAnother));
+    okBoolean:
+      Result := CompareValue(Ord(AsBoolean(AThisTyped)), Ord(TTopazXTypeBoolean(AAnother.FTyp).AsBoolean(AAnother)));
+    okChar, okWideChar:
+      Result := CompareValue(Ord(AsBoolean(AThisTyped)), Ord(TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother)));
+    okEnum:
+      Result := CompareValue(Ord(AsBoolean(AThisTyped)), TTopazXTypeEnum(AAnother.FTyp).AsValue(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeIntegerRange then
+        Result := CompareValue(Ord(AsBoolean(AThisTyped)), TTopazXTypeIntegerRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeFloatRange then
+        Result := CompareValue(Ord(AsBoolean(AThisTyped)), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := CompareValue(Ord(AsBoolean(AThisTyped)), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
+      else Result := -1;
+    end;
+    else Result := -1;
+  end;
+end;
+
 { TTopazXTypeChar }
 
 constructor TTopazXTypeChar.Create(const AWide: Boolean);
@@ -1934,6 +2151,16 @@ begin
   PWideChar(AObject.FData)^ := AValue;
 end;
 
+function TTopazXTypeChar.AsChar(AObject: TTopazXObject): WideChar;
+begin
+  case FWide of
+    false:
+      Result := PChar(AObject.FData)^;
+    true:
+      Result := PWideChar(AObject.FData)^;
+  end;
+end;
+
 function TTopazXTypeChar.CompatibileWith(const AType: TTopazXType;
   const ACheckClass: Boolean): Boolean;
 begin
@@ -1963,7 +2190,7 @@ end;
 
 function TTopazXTypeChar.AsString(AObject: TTopazXObject): UnicodeString;
 begin
-  Result := IfThen(FWide, PWideChar(AObject.FData)^, PChar(AObject.FData)^);
+  Result := IfThen(FWide, PWideChar(AObject.FData)^, PChar(AObject.FData)^{%H-});
 end;
 
 function TTopazXTypeChar.Name: TTopazSourceString;
@@ -2010,6 +2237,42 @@ end;
 function TTopazXTypeChar.TypeSize: SizeInt;
 begin
   Result := IfThen(FWide, SizeOf(WideChar), SizeOf(Char));
+end;
+
+function TTopazXTypeChar.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapUInt32Function.Hash(Ord(AsChar(AObject)));
+end;
+
+function TTopazXTypeChar.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okByte, okWord, okLongWord, okQWord:
+      Result := CompareValue(Ord(AsChar(AThisTyped)), Int64(TTopazXTypeNatural(AAnother.FTyp).AsLongNatural(AAnother)));
+    okShortInt, okSmallInt, okLongInt, okInt64:
+      Result := CompareValue(Ord(AsChar(AThisTyped)), TTopazXTypeInteger(AAnother.FTyp).AsLongInteger(AAnother));
+    okSingle, okDouble, okCurrency:
+      Result := CompareValue(Ord(AsChar(AThisTyped)), TTopazXTypeFloat(AAnother.FTyp).AsDouble(AAnother));
+    okBoolean:
+      Result := CompareValue(Ord(AsChar(AThisTyped)), Ord(TTopazXTypeBoolean(AAnother.FTyp).AsBoolean(AAnother)));
+    okChar, okWideChar:
+      Result := CompareValue(Ord(AsChar(AThisTyped)), Ord(TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother)));
+    okEnum:
+      Result := CompareValue(Ord(AsChar(AThisTyped)), TTopazXTypeEnum(AAnother.FTyp).AsValue(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeIntegerRange then
+        Result := CompareValue(Ord(AsChar(AThisTyped)), TTopazXTypeIntegerRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeFloatRange then
+        Result := CompareValue(Ord(AsChar(AThisTyped)), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := CompareValue(Ord(AsChar(AThisTyped)), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
+      else Result := UnicodeCompareStr(AsString(AThisTyped), AAnother.FTyp.AsString(AAnother));
+    end;
+    okAnsiString, okWideString, okRawByteString, okUnicodeString, okPChar, okPWideChar:
+      Result := UnicodeCompareStr(AsString(AThisTyped), AAnother.FTyp.AsString(AAnother));
+    else Result := -1;
+  end;
 end;
 
 { TTopazXTypeCString }
@@ -2122,6 +2385,30 @@ end;
 function TTopazXTypeCString.TypeSize: SizeInt;
 begin
   Result := SizeOf(Pointer);
+end;
+
+function TTopazXTypeCString.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapStringFunction.Hash(AsString(AObject));
+end;
+
+function TTopazXTypeCString.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okChar, okWideChar:
+      Result := UnicodeCompareStr(AsString(AThisTyped), TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeStringRange then
+        Result := UnicodeCompareStr(AsString(AThisTyped), AAnother.FTyp.AsString(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := UnicodeCompareStr(AsString(AThisTyped), TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother))
+      else Result := -1;
+    end;
+    okAnsiString, okWideString, okRawByteString, okUnicodeString, okPChar, okPWideChar:
+      Result := UnicodeCompareStr(AsString(AThisTyped), AAnother.FTyp.AsString(AAnother));
+    else Result := -1;
+  end;
 end;
 
 { TTopazXTypeString }
@@ -2270,11 +2557,11 @@ function TTopazXTypeString.AsString(AObject: TTopazXObject): UnicodeString;
 begin
   case FCoding of
     tscAnsi:
-      Result := AnsiString(AObject.FData);
+      Result := {%H-}AnsiString(AObject.FData);
     tscWide:
       Result := WideString(AObject.FData);
     tscRaw, tscCustom:
-      Result := RawByteString(AObject.FData);
+      Result := {%H-}RawByteString(AObject.FData);
     tscUnicode:
       Result := UnicodeString(AObject.FData);
   end;
@@ -2321,6 +2608,30 @@ end;
 function TTopazXTypeString.TypeSize: SizeInt;
 begin
   Result := SizeOf(Pointer);
+end;
+
+function TTopazXTypeString.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapStringFunction.Hash(AsString(AObject));
+end;
+
+function TTopazXTypeString.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okChar, okWideChar:
+      Result := UnicodeCompareStr(AsString(AThisTyped), TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeStringRange then
+        Result := UnicodeCompareStr(AsString(AThisTyped), AAnother.FTyp.AsString(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := UnicodeCompareStr(AsString(AThisTyped), TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother))
+      else Result := -1;
+    end;
+    okAnsiString, okWideString, okRawByteString, okUnicodeString, okPChar, okPWideChar:
+      Result := UnicodeCompareStr(AsString(AThisTyped), AAnother.FTyp.AsString(AAnother));
+    else Result := -1;
+  end;
 end;
 
 { TTopazXTypeCustomRange }
@@ -2374,6 +2685,11 @@ end;
 function TTopazXTypeCustomRange.TypeSize: SizeInt;
 begin
   Result := SizeOf(T);
+end;
+
+function TTopazXTypeCustomRange.AsValue(AObject: TTopazXObject): T;
+begin
+  Result := PType(AObject.FData)^;
 end;
 
 { TTopazXTypeCustomSimpleRange }
@@ -2438,7 +2754,41 @@ end;
 function TTopazXTypeIntegerRange.AsString(AObject: TTopazXObject
   ): UnicodeString;
 begin
-  Result := IntToStr(PInt64(AObject.FData)^);
+  Result := {%H-}IntToStr(PInt64(AObject.FData)^);
+end;
+
+function TTopazXTypeIntegerRange.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapUInt64Function.Hash(AsValue(AObject));
+end;
+
+function TTopazXTypeIntegerRange.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okByte, okWord, okLongWord, okQWord:
+      Result := CompareValue(AsValue(AThisTyped), Int64(TTopazXTypeNatural(AAnother.FTyp).AsLongNatural(AAnother)));
+    okShortInt, okSmallInt, okLongInt, okInt64:
+      Result := CompareValue(AsValue(AThisTyped), TTopazXTypeInteger(AAnother.FTyp).AsLongInteger(AAnother));
+    okSingle, okDouble, okCurrency:
+      Result := CompareValue(AsValue(AThisTyped), TTopazXTypeFloat(AAnother.FTyp).AsDouble(AAnother));
+    okBoolean:
+      Result := CompareValue(AsValue(AThisTyped), Ord(TTopazXTypeBoolean(AAnother.FTyp).AsBoolean(AAnother)));
+    okChar, okWideChar:
+      Result := CompareValue(AsValue(AThisTyped), Ord(TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother)));
+    okEnum:
+      Result := CompareValue(AsValue(AThisTyped), TTopazXTypeEnum(AAnother.FTyp).AsValue(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeIntegerRange then
+        Result := CompareValue(AsValue(AThisTyped), TTopazXTypeIntegerRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeFloatRange then
+        Result := CompareValue(AsValue(AThisTyped), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := CompareValue(AsValue(AThisTyped), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
+      else Result := -1;
+    end;
+    else Result := -1;
+  end;
 end;
 
 { TTopazXTypeFloatRange }
@@ -2465,7 +2815,41 @@ end;
 
 function TTopazXTypeFloatRange.AsString(AObject: TTopazXObject): UnicodeString;
 begin
-  Result := FloatToStr(PDouble(AObject.FData)^, TopazConvertFormatSettings);
+  Result := {%H-}FloatToStr(PDouble(AObject.FData)^, TopazConvertFormatSettings);
+end;
+
+function TTopazXTypeFloatRange.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapDoubleFunction.Hash(AsValue(AObject));
+end;
+
+function TTopazXTypeFloatRange.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okByte, okWord, okLongWord, okQWord:
+      Result := CompareValue(AsValue(AThisTyped), TTopazXTypeNatural(AAnother.FTyp).AsLongNatural(AAnother));
+    okShortInt, okSmallInt, okLongInt, okInt64:
+      Result := CompareValue(AsValue(AThisTyped), TTopazXTypeInteger(AAnother.FTyp).AsLongInteger(AAnother));
+    okSingle, okDouble, okCurrency:
+      Result := CompareValue(AsValue(AThisTyped), TTopazXTypeFloat(AAnother.FTyp).AsDouble(AAnother));
+    okBoolean:
+      Result := CompareValue(AsValue(AThisTyped), Ord(TTopazXTypeBoolean(AAnother.FTyp).AsBoolean(AAnother)));
+    okChar, okWideChar:
+      Result := CompareValue(AsValue(AThisTyped), Ord(TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother)));
+    okEnum:
+      Result := CompareValue(AsValue(AThisTyped), TTopazXTypeEnum(AAnother.FTyp).AsValue(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeIntegerRange then
+        Result := CompareValue(AsValue(AThisTyped), TTopazXTypeIntegerRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeFloatRange then
+        Result := CompareValue(AsValue(AThisTyped), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := CompareValue(AsValue(AThisTyped), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
+      else Result := -1;
+    end;
+    else Result := -1;
+  end;
 end;
 
 { TTopazXTypeCharRange }
@@ -2493,6 +2877,42 @@ end;
 function TTopazXTypeCharRange.AsString(AObject: TTopazXObject): UnicodeString;
 begin
   Result := PWideChar(AObject.FData)^;
+end;
+
+function TTopazXTypeCharRange.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapUInt32Function.Hash(Ord(AsValue(AObject)));
+end;
+
+function TTopazXTypeCharRange.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okByte, okWord, okLongWord, okQWord:
+      Result := CompareValue(Ord(AsValue(AThisTyped)), Int64(TTopazXTypeNatural(AAnother.FTyp).AsLongNatural(AAnother)));
+    okShortInt, okSmallInt, okLongInt, okInt64:
+      Result := CompareValue(Ord(AsValue(AThisTyped)), TTopazXTypeInteger(AAnother.FTyp).AsLongInteger(AAnother));
+    okSingle, okDouble, okCurrency:
+      Result := CompareValue(Ord(AsValue(AThisTyped)), TTopazXTypeFloat(AAnother.FTyp).AsDouble(AAnother));
+    okBoolean:
+      Result := CompareValue(Ord(AsValue(AThisTyped)), Ord(TTopazXTypeBoolean(AAnother.FTyp).AsBoolean(AAnother)));
+    okChar, okWideChar:
+      Result := CompareValue(Ord(AsValue(AThisTyped)), Ord(TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother)));
+    okEnum:
+      Result := CompareValue(Ord(AsValue(AThisTyped)), TTopazXTypeEnum(AAnother.FTyp).AsValue(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeIntegerRange then
+        Result := CompareValue(Ord(AsValue(AThisTyped)), TTopazXTypeIntegerRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeFloatRange then
+        Result := CompareValue(Ord(AsValue(AThisTyped)), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := CompareValue(Ord(AsValue(AThisTyped)), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
+      else Result := UnicodeCompareStr(AsString(AThisTyped), AAnother.FTyp.AsString(AAnother));
+    end;
+    okAnsiString, okWideString, okRawByteString, okUnicodeString, okPChar, okPWideChar:
+      Result := UnicodeCompareStr(AsString(AThisTyped), AAnother.FTyp.AsString(AAnother));
+    else Result := -1;
+  end;
 end;
 
 { TTopazXTypeStringRange }
@@ -2541,6 +2961,30 @@ end;
 procedure TTopazXTypeStringRange.FinalizeObject(AObject: TTopazXObject);
 begin
   UnicodeString(AObject.FData) := '';
+end;
+
+function TTopazXTypeStringRange.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapStringFunction.Hash(AsValue(AObject));
+end;
+
+function TTopazXTypeStringRange.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okChar, okWideChar:
+      Result := UnicodeCompareStr(AsString(AThisTyped), TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeStringRange then
+        Result := UnicodeCompareStr(AsString(AThisTyped), AAnother.FTyp.AsString(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := UnicodeCompareStr(AsString(AThisTyped), TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother))
+      else Result := -1;
+    end;
+    okAnsiString, okWideString, okRawByteString, okUnicodeString, okPChar, okPWideChar:
+      Result := UnicodeCompareStr(AsString(AThisTyped), AAnother.FTyp.AsString(AAnother));
+    else Result := -1;
+  end;
 end;
 
 { TTopazXTypeEnumElement }
@@ -2650,6 +3094,11 @@ begin
   PInt64(AObject.FData)^ := AValue;
 end;
 
+function TTopazXTypeEnum.AsValue(AObject: TTopazXObject): Int64;
+begin
+  Result := PInt64(AObject.FData)^;
+end;
+
 function TTopazXTypeEnum.CompatibileWith(const AType: TTopazXType;
   const ACheckClass: Boolean): Boolean;
 begin
@@ -2669,7 +3118,7 @@ end;
 
 function TTopazXTypeEnum.AsString(AObject: TTopazXObject): UnicodeString;
 begin
-  Result := IntToStr(PInt64(AObject.FData)^);
+  Result := {%H-}IntToStr(PInt64(AObject.FData)^);
 end;
 
 function TTopazXTypeEnum.Name: TTopazSourceString;
@@ -2698,6 +3147,40 @@ end;
 function TTopazXTypeEnum.TypeSize: SizeInt;
 begin
   Result := SizeOf(Int64);
+end;
+
+function TTopazXTypeEnum.ObjectHash(AObject: TTopazXObject): UInt32;
+begin
+  Result := TTopazHashMapUInt64Function.Hash(AsValue(AObject));
+end;
+
+function TTopazXTypeEnum.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  case AAnother.Typ.Kind of
+    okByte, okWord, okLongWord, okQWord:
+      Result := CompareValue(AsValue(AThisTyped), Int64(TTopazXTypeNatural(AAnother.FTyp).AsLongNatural(AAnother)));
+    okShortInt, okSmallInt, okLongInt, okInt64:
+      Result := CompareValue(AsValue(AThisTyped), TTopazXTypeInteger(AAnother.FTyp).AsLongInteger(AAnother));
+    okSingle, okDouble, okCurrency:
+      Result := CompareValue(AsValue(AThisTyped), TTopazXTypeFloat(AAnother.FTyp).AsDouble(AAnother));
+    okBoolean:
+      Result := CompareValue(AsValue(AThisTyped), Ord(TTopazXTypeBoolean(AAnother.FTyp).AsBoolean(AAnother)));
+    okChar, okWideChar:
+      Result := CompareValue(AsValue(AThisTyped), Ord(TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother)));
+    okEnum:
+      Result := CompareValue(AsValue(AThisTyped), TTopazXTypeEnum(AAnother.FTyp).AsValue(AAnother));
+    okRange: begin
+      if AAnother.Typ is TTopazXTypeIntegerRange then
+        Result := CompareValue(AsValue(AThisTyped), TTopazXTypeIntegerRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeFloatRange then
+        Result := CompareValue(AsValue(AThisTyped), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
+      else if AAnother.Typ is TTopazXTypeCharRange then
+        Result := CompareValue(AsValue(AThisTyped), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
+      else Result := -1;
+    end;
+    else Result := -1;
+  end;
 end;
 
 { TTopazXTypeArrayData }
@@ -3116,6 +3599,30 @@ begin
   if not Assigned(FTyp) then exit;
 
   Result := FTyp.AsString(Self);
+end;
+
+function TTopazXObject.LiteralHash: UInt32;
+begin
+  Result := inherited LiteralHash;
+
+  if FIsLiteral and Assigned(FTyp) then
+    Result := FTyp.ObjectHash(Self);
+end;
+
+function TTopazXObject.ObjectKind: TTopazObjectKind;
+begin
+  Result := inherited ObjectKind;
+
+  if Assigned(FTyp) then
+    Result := FTyp.Kind;
+end;
+
+function TTopazXObject.Compare(A: TTopazXObject): TValueRelationship;
+begin
+  if not Assigned(A) or not Assigned(FTyp) or not Assigned(A.FTyp) then
+    Result := -1
+  else
+    Result := FTyp.Compare(Self, A);
 end;
 
 procedure TTopazXObject.PerformCast(AType: TTopazXType; out
