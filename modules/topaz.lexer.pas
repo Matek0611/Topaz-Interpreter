@@ -289,9 +289,6 @@ type
 
   function TokensToString(const ATokens: TTopazSourceTokenArray): TTopazSourceString;
 
-type
-  TTopazSourceLexerLanguage = (sllEnglish := 0, sllPolish);
-
 const
   TOPAZSOURCELEXER_KEYWORDS_TOKENS_SET: set of TTopazSourceTokenKind = [
     stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
@@ -303,7 +300,8 @@ const
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
-    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract, stkDelegate
+    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract,
+    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion
   ];
 
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
@@ -316,7 +314,8 @@ const
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
-    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract, stkDelegate
+    stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract,
+    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion
   );
 
   TOPAZSOURCELEXER_KEYWORDS: array of TTopazSourceString = (
@@ -329,7 +328,8 @@ const
     'PRIVATE', 'PROTECTED', 'PUBLIC', 'USE', 'PLATFORM', 'UNIMPLEMENTED',
     'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE', 'EXTERNAL', 'RAISE', 'TRY',
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE', 'AWAIT',
-    'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC', 'ATTRIBUTE', 'EXTRACT', 'DELEGATE'
+    'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC', 'ATTRIBUTE', 'EXTRACT',
+    'DELEGATE', 'YIELD', 'GENERATOR', 'RECORD', 'UNION'
   );
 
   TOPAZSOURCELEXER_PREP: array of TTopazSourceString = (

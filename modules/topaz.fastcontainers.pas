@@ -452,6 +452,10 @@ type
     class property MaxBlockSize: SizeInt read FMaxBlockSize write SetMaxBlockSize;
   end;
 
+  generic TTopazXIdentifiersMap<T> = class(specialize TTopazHashMap<UInt32, T, TTopazHashMapUInt32Function>);
+  generic TTopazXClassIdentifiersMap<T: class> = class(specialize TTopazClassHashMap<UInt32, T, TTopazHashMapUInt32Function>);
+  TTopazXAddressMap = class(specialize TTopazXIdentifiersMap<UInt32>);
+
 implementation
 
 { TTopazAnyHolder }

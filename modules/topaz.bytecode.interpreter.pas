@@ -23,12 +23,9 @@ uses
 
 type
 
-  generic TTopazXIdentifiersMap<T> = class(specialize TTopazHashMap<UInt32, T, TTopazHashMapUInt32Function>);
-  generic TTopazXClassIdentifiersMap<T: class> = class(specialize TTopazClassHashMap<UInt32, T, TTopazHashMapUInt32Function>);
-  TTopazXAddressMap = class(specialize TTopazXIdentifiersMap<UInt32>);
-
   TTopazXObject = class;
   TTopazXObjectArray = array of TTopazXObject;
+  TTopazXVirtualMachine = class;
 
   { TTopazXAtom }
 
@@ -79,6 +76,7 @@ type
   TTopazXType = class(TTopazXDetailedAtom)
   protected
     FKind: TTopazObjectKind;
+    FVM: TTopazXVirtualMachine;
   public
     constructor Create; override;
 
@@ -99,6 +97,7 @@ type
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; virtual;
 
     property Kind: TTopazObjectKind read FKind;
+    property VM: TTopazXVirtualMachine read FVM;
   end;
 
   TTopazXTypeClassOf = class of TTopazXType;
@@ -625,9 +624,8 @@ type
     Name: UInt32;
     ByRef: Boolean;
     XType: TTopazXType;
-    DefValue: TTopazXObject;
   public
-    constructor Create(AName: UInt32; AByRef: Boolean; AType: TTopazXType; ADefVal: TTopazXObject = nil);
+    constructor Create(AName: UInt32; AByRef: Boolean; AType: TTopazXType);
     class operator =(a, b: TTopazXTypeDelegateParam): Boolean; inline;
   end;
 
@@ -642,11 +640,9 @@ type
 
   TTopazXTypeDelegate = class(TTopazXType)
   private
-    FAsync: Boolean;
     FCode: TTopazXRuntimeCode;
     FParams: TTopazXTypeDelegateParams;
     FReturns: TTopazXType;
-    FVariadic: Boolean;
   public
     constructor Create; override;
     destructor Destroy; override;
@@ -661,9 +657,14 @@ type
 
     property Params: TTopazXTypeDelegateParams read FParams;
     property Returns: TTopazXType read FReturns write FReturns;
-    property Variadic: Boolean read FVariadic write FVariadic;
-    property Async: Boolean read FAsync write FAsync;   // generics???
     property Code: TTopazXRuntimeCode read FCode write FCode;
+  end;
+
+  { TTopazXTypeGenerator }
+
+  TTopazXTypeGenerator = class(TTopazXType)
+  public
+
   end;
 
   TTopazXTypeRecord = class(TTopazXType)
@@ -703,12 +704,14 @@ type
     function CopyData: Pointer; inline;
     function CopyTypData(AObject: TTopazXObject): TTopazXObjectTypData; inline;
     procedure Assign(AFrom: Pointer; AType: TTopazXType); // only literals
+    function RawClone: TTopazXManagedObject; override;
     function Clone: TTopazXObject;
     function AsString: UnicodeString;
     function LiteralHash: UInt32; override;
     function ObjectKind: TTopazObjectKind; override;
 
-    function Compare(A: TTopazXObject): TValueRelationship;
+    function Compare(A: TTopazXManagedObject): TValueRelationship; override; overload;
+    function Compare(A: TTopazXObject): TValueRelationship; overload;
 
     procedure PerformCast(AType: TTopazXType; out AResult: TTopazXObject); inline;
     procedure PerformUnaryOperation(const AOperand: TTopazSourceTokenKind;
@@ -723,11 +726,23 @@ type
     property IsLiteral: Boolean read FIsLiteral;
   end;
 
+  { TTopazXAnyVariable }
+
+  TTopazXAnyVariable = class(TTopazXDetailedAtom)
+  protected
+    FName: TTopazSourceString;
+  public
+    function NameHash: UInt32; inline;
+    function IsConst: Boolean; virtual;
+    function Assign(AObject: TTopazXObject): Boolean; virtual;
+
+    property Name: TTopazSourceString read FName;
+  end;
+
   { TTopazXVariable }
 
-  TTopazXVariable = class(TTopazXDetailedAtom)
+  TTopazXVariable = class(TTopazXAnyVariable)
   private
-    FName: TTopazSourceString;
     FTyp: TTopazXType;
     FValue: TTopazXObject;
   protected
@@ -738,11 +753,9 @@ type
       ADefaultValue: TTopazXObject = nil); reintroduce;
     destructor Destroy; override;
 
-    function NameHash: UInt32; inline;
-    function IsConst: Boolean; virtual;
-    function Assign(AObject: TTopazXObject): Boolean;
+    function IsConst: Boolean; override;
+    function Assign(AObject: TTopazXObject): Boolean; override;
 
-    property Name: TTopazSourceString read FName;
     property Typ: TTopazXType read FTyp;
     property Value: TTopazXObject read FValue write SetValue;
   end;
@@ -754,27 +767,6 @@ type
     procedure SetValue(const AValue: TTopazXObject); override;
   public
     function IsConst: Boolean; override;
-  end;
-
-  { TTopazXFunction }
-
-  TTopazXFunction = class(TTopazXDetailedAtom)
-  public
-    constructor Create; override;
-  end;
-
-  { TTopazXFunctionOverloads }
-
-  TTopazXFunctionOverloads = class(specialize TTopazObjectList<TTopazXFunction>)
-  public
-
-  end;
-
-  { TTopazXFunctions }
-
-  TTopazXFunctions = class(specialize TTopazXClassIdentifiersMap<TTopazXFunctionOverloads>)
-  public
-
   end;
 
   { TTopazXVarConstMap }
@@ -794,16 +786,50 @@ type
     procedure AddRefVar(AName: UInt32; ARef: TTopazXVariable); inline;
   end;
 
-  { TTopazXObjectStack }
+  { TTopazXObjectValues }
 
-  TTopazXObjectStack = class(specialize TTopazObjectList<TTopazXObject>)
-  protected
-    procedure ElementFree(var AElement: TTopazXObject); override; // free only literals
+  TTopazXObjectValues = class(specialize TTopazList<TTopazXObject>)
+  public
+    procedure PushValue(AObject: TTopazXObject); inline;
+    procedure PopValue; inline;
   end;
 
-  TTopazXVirtualMachine = class;
+  TTopazXStackFrame = class;
 
+  TTopazXChunkState = (csInitial, csRunning, csSuspended, csFinished);
 
+  { TTopazXChunk }
+
+  TTopazXChunk = class
+  private
+    FFrame: TTopazXStackFrame;
+    FRefs: TTopazXRefsMap;
+    FRuntimeCode: TTopazXRuntimeCode;
+    FRuntimePos: TTopazSourceSize;
+    FSourcePos: TTopazSourcePosition;
+    FState: TTopazXChunkState;
+    FValues: TTopazXObjectValues;
+    FVariables: TTopazXVarConstMap;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    property State: TTopazXChunkState read FState write FState;
+    property SourcePos: TTopazSourcePosition read FSourcePos write FSourcePos;
+    property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode write FRuntimeCode;
+    property RuntimePos: TTopazSourceSize read FRuntimePos write FRuntimePos;
+    property Variables: TTopazXVarConstMap read FVariables;
+    property Refs: TTopazXRefsMap read FRefs;
+    property Values: TTopazXObjectValues read FValues;
+    property Frame: TTopazXStackFrame read FFrame write FFrame;
+  end;
+
+  { TTopazXFunction }
+
+  TTopazXFunction = class(TTopazXAnyVariable)
+  public
+    constructor Create; override;
+  end;
 
   { TTopazXStackFrame }
 
@@ -814,16 +840,14 @@ type
     FCallerModule: UInt32;
     FCallerPosition: SizeInt;
     FCallerRefs: TTopazXAddressMap;
+    FChunk: TTopazXChunk;
     FParent: TTopazXStackFrame;
-    FRefs: TTopazXRefsMap;
-    FRuntimeCode: TTopazXRuntimeCode;
-    FSourcePos: TTopazSourcePosition;
-    FValuesStack: TTopazXObjectStack;
-    FVarConst: TTopazXVarConstMap;
     FVM: TTopazXVirtualMachine;
   public
     constructor Create(AVM: TTopazXVirtualMachine; AParent: TTopazXStackFrame;
       AModule: UInt32; AFrame, APosition: SizeInt);
+    constructor Create(AVM: TTopazXVirtualMachine; AParent: TTopazXStackFrame;
+      AChunk: TTopazXChunk);
     constructor Create(AVM: TTopazXVirtualMachine; AParent: TTopazXStackFrame);
     destructor Destroy; override;
 
@@ -836,12 +860,7 @@ type
     property CallerPosition: SizeInt read FCallerPosition;
     property CallerRefs: TTopazXAddressMap read FCallerRefs;
 
-    property SourcePos: TTopazSourcePosition read FSourcePos write FSourcePos;
-    property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode write FRuntimeCode;
-
-    property VarConst: TTopazXVarConstMap read FVarConst;
-    property Refs: TTopazXRefsMap read FRefs;
-    property ValuesStack: TTopazXObjectStack read FValuesStack;
+    property Chunk: TTopazXChunk read FChunk;
   end;
 
   TTopazXStackFrames = class(specialize TTopazObjectList<TTopazXStackFrame>);
@@ -891,7 +910,7 @@ type
   TTopazXNamespaces = class(specialize TTopazXClassIdentifiersMap<TTopazXNamespace>);
 
   TTopazXVirtualCode = (
-    vcNop,
+    vcNop := 0,
     vcPos,
     vcPushl, vcPushstr, vcPush, vcPop,
     vcVar, vcConst,
@@ -901,7 +920,7 @@ type
     vcDoc, vcHint, vcHintm, vcAttr,
     vcOpu, vcOpb, vcTest,
     vcLoop, vcLoopb, vcLoopc,
-    vcCall, vcCallobj, vcCallext, vcRet
+    vcCall, vcCallext, vcYield, vcRet
   );
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
@@ -910,7 +929,7 @@ type
 
   TTopazXVirtualMachine = class
   private
-    FGlobalFunctions: TTopazXFunctions;
+    FGC: TTopazXGarbageCollector;
     FGlobalTypes: TTopazXTypes;
     FGlobalVarConst: TTopazXVarConstMap;
     FLastError: TTopazSourceString;
@@ -921,7 +940,9 @@ type
     FCS: TCriticalSection;
     FVerbosity: TTopazXVirtualMachineVerbosity;
   protected
-    procedure InitGlobals;
+    procedure InitGlobals; inline;
+    procedure InitLiterals; inline;
+
     procedure RunByteCode(ACode: TTopazXRuntimeCode; const AFileName: TTopazSourceString;
       const ASource: TTopazSourceString; AEmitter: TObject);
     procedure ReportHints(ATypes: TTopazHintDirectiveKinds; constref AMsgs: TTopazHintDirectives);
@@ -939,13 +960,13 @@ type
 
     property GlobalVarConst: TTopazXVarConstMap read FGlobalVarConst;
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
-    property GlobalFunctions: TTopazXFunctions read FGlobalFunctions;
     property Modules: TTopazXModules read FModules;
     property Namespaces: TTopazXNamespaces read FNamespaces;
     property Preprocessor: TTopazSourceLexerData read FPreprocessor;
     property LastError: TTopazSourceString read FLastError;
     property Verbosity: TTopazXVirtualMachineVerbosity read FVerbosity write FVerbosity;
     property Packages: TTopazInternalPackageManager read FPackages;
+    property GC: TTopazXGarbageCollector read FGC;
   end;
 
 const
@@ -1019,11 +1040,13 @@ begin
   inherited Create;
 
   FKind := okNone;
+  FVM := nil;
 end;
 
 function TTopazXType.DefaultValue: TTopazXObject;
 begin
   Result := TTopazXObject.Create(Self);
+  FVM.FGC.Add(Result);
 end;
 
 function TTopazXType.CompatibileWith(const AType: TTopazXType;
@@ -3431,18 +3454,17 @@ end;
 { TTopazXTypeDelegateParam }
 
 constructor TTopazXTypeDelegateParam.Create(AName: UInt32; AByRef: Boolean;
-  AType: TTopazXType; ADefVal: TTopazXObject);
+  AType: TTopazXType);
 begin
   Name := AName;
   ByRef := AByRef;
   XType := AType;
-  DefValue := ADefVal;
 end;
 
 class operator TTopazXTypeDelegateParam.=(a, b: TTopazXTypeDelegateParam
   ): Boolean;
 begin
-  Result := (a.ByRef = b.ByRef) and (a.XType = b.XType) and (Assigned(a.DefValue) = Assigned(b.DefValue));
+  Result := (a.ByRef = b.ByRef) and (a.XType = b.XType);
 end;
 
 { TTopazXTypeDelegateParams }
@@ -3469,8 +3491,6 @@ begin
   FKind := okCallable;
 
   FParams := TTopazXTypeDelegateParams.Create();
-  FVariadic := false;
-  FAsync := false;
 end;
 
 destructor TTopazXTypeDelegate.Destroy;
@@ -3485,8 +3505,7 @@ function TTopazXTypeDelegate.CompatibileWith(const AType: TTopazXType;
 var
   typ: TTopazXTypeDelegate absolute AType;
 begin
-  Result := (AType is TTopazXTypeDelegate) and (typ.FVariadic = FVariadic)
-    and (typ.FAsync = FAsync) and (Params.CompatibileWith(typ.Params));
+  Result := (AType is TTopazXTypeDelegate) and (Params.CompatibileWith(typ.Params));
 end;
 
 function TTopazXTypeDelegate.CopyData(AObject: TTopazXObject): Pointer;
@@ -3584,6 +3603,11 @@ begin
   FTyp.Assign(AFrom, Self, nil);
 end;
 
+function TTopazXObject.RawClone: TTopazXManagedObject;
+begin
+  Result := Clone;
+end;
+
 function TTopazXObject.Clone: TTopazXObject;
 begin
   Result := TTopazXObject.Create(nil); // avoid init
@@ -3617,6 +3641,11 @@ begin
     Result := FTyp.Kind;
 end;
 
+function TTopazXObject.Compare(A: TTopazXManagedObject): TValueRelationship;
+begin
+  Result := Compare(TTopazXObject(A));
+end;
+
 function TTopazXObject.Compare(A: TTopazXObject): TValueRelationship;
 begin
   if not Assigned(A) or not Assigned(FTyp) or not Assigned(A.FTyp) then
@@ -3646,6 +3675,23 @@ begin
   AResult := nil;
 
 
+end;
+
+{ TTopazXAnyVariable }
+
+function TTopazXAnyVariable.NameHash: UInt32;
+begin
+  Result := Hash(FName);
+end;
+
+function TTopazXAnyVariable.IsConst: Boolean;
+begin
+  Result := true;
+end;
+
+function TTopazXAnyVariable.Assign(AObject: TTopazXObject): Boolean;
+begin
+  Result := false;
 end;
 
 { TTopazXVariable }
@@ -3678,19 +3724,16 @@ begin
     FValue := GetDefaultValue
   else
     FValue := ADefaultValue;
+
+  FValue.Connect;
 end;
 
 destructor TTopazXVariable.Destroy;
 begin
   if Assigned(FValue) then
-    FValue.Free;
+    FValue.Disconnect;
 
   inherited Destroy;
-end;
-
-function TTopazXVariable.NameHash: UInt32;
-begin
-  Result := Hash(FName);
 end;
 
 function TTopazXVariable.IsConst: Boolean;
@@ -3722,13 +3765,6 @@ begin
   Result := true;
 end;
 
-{ TTopazXFunction }
-
-constructor TTopazXFunction.Create;
-begin
-  inherited Create;
-end;
-
 { TTopazXVarConstMap }
 
 procedure TTopazXVarConstMap.AddVariable(AName: TTopazSourceString;
@@ -3756,12 +3792,54 @@ begin
   Self[AName] := ARef;
 end;
 
-{ TTopazXObjectStack }
+{ TTopazXObjectValues }
 
-procedure TTopazXObjectStack.ElementFree(var AElement: TTopazXObject);
+procedure TTopazXObjectValues.PushValue(AObject: TTopazXObject);
 begin
-  if Assigned(AElement) and AElement.IsLiteral then
-    AElement.Free;
+  if not Assigned(AObject) then
+    exit;
+
+  Add(AObject);
+end;
+
+procedure TTopazXObjectValues.PopValue;
+begin
+  PopBack;
+end;
+
+{ TTopazXChunk }
+
+constructor TTopazXChunk.Create;
+begin
+  inherited Create;
+
+  FState := csInitial;
+
+  FSourcePos := TTopazSourcePosition.Empty;
+  FRuntimeCode := nil;
+  FRuntimePos := 0;
+
+  FVariables := TTopazXVarConstMap.Create;
+  FRefs := TTopazXRefsMap.Create();
+  FValues := TTopazXObjectValues.Create();
+
+  FFrame := nil;
+end;
+
+destructor TTopazXChunk.Destroy;
+begin
+  FVariables.Free;
+  FRefs.Free;
+  FValues.Free;
+
+  inherited Destroy;
+end;
+
+{ TTopazXFunction }
+
+constructor TTopazXFunction.Create;
+begin
+  inherited Create;
 end;
 
 { TTopazXStackFrame }
@@ -3778,13 +3856,23 @@ begin
   FCallerModule := AModule;
   FCallerFrame := AFrame;
   FCallerPosition := APosition;
-
   FCallerRefs := TTopazXAddressMap.Create();
-  FVarConst := TTopazXVarConstMap.Create;
-  FValuesStack := TTopazXObjectStack.Create;
-  FRefs := TTopazXRefsMap.Create();
 
-  FSourcePos := TTopazSourcePosition.Empty;
+  FChunk := TTopazXChunk.Create;
+end;
+
+constructor TTopazXStackFrame.Create(AVM: TTopazXVirtualMachine;
+  AParent: TTopazXStackFrame; AChunk: TTopazXChunk);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FParent := AParent;
+
+  FCalled := false;
+  FCallerRefs := TTopazXAddressMap.Create();
+
+  FChunk := AChunk;
 end;
 
 constructor TTopazXStackFrame.Create(AVM: TTopazXVirtualMachine;
@@ -3796,21 +3884,17 @@ begin
   FParent := AParent;
 
   FCalled := false;
-
   FCallerRefs := TTopazXAddressMap.Create();
-  FVarConst := TTopazXVarConstMap.Create;
-  FValuesStack := TTopazXObjectStack.Create;
-  FRefs := TTopazXRefsMap.Create();
 
-  FSourcePos := TTopazSourcePosition.Empty;
+  FChunk := TTopazXChunk.Create;
 end;
 
 destructor TTopazXStackFrame.Destroy;
 begin
   FCallerRefs.Free;
-  FVarConst.Free;
-  FValuesStack.Free;
-  FRefs.Free;
+
+  if Assigned(FChunk) then
+    FChunk.Free;
 
   inherited Destroy;
 end;
@@ -3901,6 +3985,28 @@ begin
 
 end;
 
+procedure TTopazXVirtualMachine.InitLiterals;
+var
+  i: SizeInt;
+begin
+  with FGC do begin
+    Add(TTopazXTypeBoolean(FGlobalTypes[BOOLEAN_HASH]).CreateObject(false, true));
+    Add(TTopazXTypeBoolean(FGlobalTypes[BOOLEAN_HASH]).CreateObject(true, true));
+
+    for i := 0 to 255 do begin
+      Add(TTopazXTypeNatural(FGlobalTypes[TINYNATURAL_HASH]).CreateObjectTiny(i, true));
+      Add(TTopazXTypeNatural(FGlobalTypes[NATURAL_HASH]).CreateObjectNormal(i, true));
+      Add(TTopazXTypeNatural(FGlobalTypes[LONGNATURAL_HASH]).CreateObjectLong(i, true));
+      Add(TTopazXTypeInteger(FGlobalTypes[TINYINTEGER_HASH]).CreateObjectTiny(i, true));
+      Add(TTopazXTypeInteger(FGlobalTypes[INTEGER_HASH]).CreateObjectNormal(i, true));
+      Add(TTopazXTypeInteger(FGlobalTypes[LONGINTEGER_HASH]).CreateObjectLong(i, true));
+      Add(TTopazXTypeFloat(FGlobalTypes[DOUBLE_HASH]).CreateObjectDouble(i, true));
+      Add(TTopazXTypeChar(FGlobalTypes[CHAR_HASH]).CreateObjectChar(Char(i), true));
+      Add(TTopazXTypeChar(FGlobalTypes[WIDECHAR_HASH]).CreateObjectWideChar(WideChar(i), true));
+    end;
+  end;
+end;
+
 procedure TTopazXVirtualMachine.RunByteCode(ACode: TTopazXRuntimeCode;
   const AFileName: TTopazSourceString; const ASource: TTopazSourceString;
   AEmitter: TObject);
@@ -3917,7 +4023,8 @@ var
     finjmp, exjmp, endjmp: SizeInt;
   end = nil;
 
-  procedure DoRaiseTopazException(msg: TTopazSourceString; ecode: TTopazSourceSize; catch: Boolean = False); inline;
+  procedure DoRaiseTopazException(const ACode: TTopazRuntimeErrorCode;
+    ACodeParams: array of const; ACatchable: Boolean = false);
   begin
     // zmienić na ręczne błędy
     //raise ETopazSourceError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil);
@@ -3930,18 +4037,23 @@ var
     Result := nil;
 
     for i := curstackframe downto 0 do
-      if Modules[curmodule].Frames[i].VarConst.FindOnly(AID, Result)
-        or Modules[curmodule].Frames[i].Refs.FindOnly(AID, Result) then
+      if Modules[curmodule].Frames[i].Chunk.Variables.FindOnly(AID, Result)
+        or Modules[curmodule].Frames[i].Chunk.Refs.FindOnly(AID, Result) then
           break;
 
     if not Assigned(Result) then
       GlobalVarConst.FindOnly(AID, Result);
 
     if not Assigned(Result) then
-      DoRaiseTopazException(UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [em.GetName(AID)]), TOPAZ_RUNTIME_IDENT_NOT_FOUND);
+      DoRaiseTopazException(recUnknownIdentifier, [em.GetName(AID)]);
 
     if Result.HintDirectivesKinds <> [] then
       ReportHints(Result.HintDirectivesKinds, Result.FHintDirectives);
+  end;
+
+  procedure UpdatePos; inline;
+  begin
+    Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := pos;
   end;
 
   procedure DoPos; inline;
@@ -3957,22 +4069,25 @@ var
     Move(ACode[pos], pcol, SizeOf(TTopazSourceSize));
     Inc(pos, SizeOf(TTopazSourceSize));
 
-    Modules[curmodule].Frames[curstackframe].SourcePos := TTopazSourcePosition.Create(ASource, AFileName, pid, pln, pcol);
+    UpdatePos;
+
+    Modules[curmodule].Frames[curstackframe].Chunk.SourcePos := TTopazSourcePosition.Create(ASource, AFileName, pid, pln, pcol);
   end;
 
   procedure DoPushl; inline;
   var
-    typid: UInt32 = 0;
-    typ: TTopazXType;
-    obj: TTopazXObject;
+    ptr: PtrUInt = 0;
+    obj: TTopazXObject = nil;
   begin
-    Move(ACode[pos], typid, SizeOf(typid));
-    typ := GlobalTypes[typid];
-    Inc(pos, SizeOf(typid));
-    obj := TTopazXObject.Create(typ, true);
-    obj.Assign(@ACode[pos], typ);
-    Inc(pos, typ.TypeSize);
-    Modules[curmodule].Frames[curstackframe].ValuesStack.Add(obj);
+    Move(ACode[pos], ptr, SizeOf(ptr));
+    Inc(pos, SizeOf(ptr));
+    UpdatePos;
+    obj := TTopazXObject(ptr);
+
+    if not Assigned(obj) then
+      DoRaiseTopazException(recInvalidObject, []);
+
+    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(obj);
   end;
 
   procedure DoPushstr; inline;
@@ -3982,9 +4097,10 @@ var
   begin
     Move(ACode[pos], pname, SizeOf(pname));
     Inc(pos, SizeOf(pname));
+    UpdatePos;
     obj := TTopazXObject.Create(GlobalTypes[UNICODESTRING_HASH], true);
     obj.Assign(pname, obj.Typ);
-    Modules[curmodule].Frames[curstackframe].ValuesStack.Add(obj);
+    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(obj);
   end;
 
   procedure DoPush; inline;
@@ -3994,18 +4110,20 @@ var
   begin
     Move(ACode[pos], varconstid, SizeOf(varconstid));
     Inc(pos, SizeOf(varconstid));
+    UpdatePos;
     varconst := GetVarConst(varconstid);
-    Modules[curmodule].Frames[curstackframe].ValuesStack.Add(varconst.Value);
+    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(varconst.Value);
   end;
 
   procedure DoPop; inline;
   begin
-    Modules[curmodule].Frames[curstackframe].ValuesStack.PopBack;
+    Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
   end;
 
   procedure DoVarConst(isconst: Boolean); inline;
   var
     v: TTopazXVariable;
+    obj: TTopazXObject;
     pname: PTopazSourceString = nil;
     name: TTopazSourceString = '';
     hname: UInt32;
@@ -4015,15 +4133,23 @@ var
     if Assigned(pname) then
       name := Copy(pname^, 1, Length(pname^));
     Inc(pos, SizeOf(pname));
+    UpdatePos;
     hname := Hash(name);
 
-    if Modules[curmodule].Frames[curstackframe].VarConst.FindOnly(hname, v) then
-      DoRaiseTopazException(UnicodeFormat(TOPAZ_RS_SOURCE_ELEMENT_EXISTS, [name]), TOPAZ_SOURCE_ELEMENT_EXISTS);
+    if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
+      DoRaiseTopazException(recExistingElement, [name]);
 
     Move(ACode[pos], typ, SizeOf(typ));
     Inc(pos, SizeOf(typ));
+    UpdatePos;
 
-    Modules[curmodule].Frames[curstackframe].VarConst[hname] := TTopazXVariable.Create(name, GlobalTypes[typ]);
+    if isconst then begin
+      obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.Pop;
+      v := TTopazXConstant.Create(name, GlobalTypes[typ], obj);
+    end else
+      v := TTopazXVariable.Create(name, GlobalTypes[typ]);
+
+    Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
   end;
 
   procedure DoMove; inline;
@@ -4034,12 +4160,13 @@ var
   begin
     Move(ACode[pos], hname, SizeOf(hname));
     Inc(pos, SizeOf(hname));
+    UpdatePos;
 
     v := GetVarConst(hname);
-    obj := Modules[curmodule].Frames[curstackframe].ValuesStack.Last;
+    obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.Last;
 
     if not v.Assign(obj) then
-      DoRaiseTopazException(UnicodeFormat(TOPAZ_RS_RUNTIME_TYPES_NOT_COMPATIBILE, [v.Typ.Name, obj.Typ.Name]), TOPAZ_RUNTIME_TYPES_NOT_COMPATIBILE);
+      DoRaiseTopazException(recIncompatibileTypes, [v.Typ.Name, obj.Typ.Name]);
   end;
 
   procedure DoSet; inline;
@@ -4053,18 +4180,21 @@ var
     sf: TTopazXStackFrame;
   begin
     sf := TTopazXStackFrame.Create(Self, Modules[curmodule].Frames[curstackframe]);
+    sf.Chunk.State := csRunning;
     Modules[curmodule].Frames.Add(sf);
     Inc(curstackframe);
 
-    sf.SourcePos := Modules[curmodule].Frames[curstackframe - 1].SourcePos;
-    sf.RuntimeCode := ACode;
+    sf.Chunk.SourcePos := Modules[curmodule].Frames[curstackframe - 1].Chunk.SourcePos;
+    sf.Chunk.RuntimeCode := ACode;
+    UpdatePos;
   end;
 
   procedure DoPopsf; inline;
   begin
     Dec(curstackframe);
     Modules[curmodule].Frames.PopBack;
-    ACode := Modules[curmodule].Frames[curstackframe].RuntimeCode;
+    ACode := Modules[curmodule].Frames[curstackframe].Chunk.RuntimeCode;
+    pos := Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos;
   end;
 
   procedure DoCse; inline;
@@ -4072,7 +4202,7 @@ var
     if FCS.TryEnter then
       cs := true
     else
-      DoRaiseTopazException(TOPAZ_RS_RUNTIME_NOT_ENTER_CS, TOPAZ_RUNTIME_NOT_ENTER_CS);
+      DoRaiseTopazException(recEnterCS, []);
   end;
 
   procedure DoCsl; inline;
@@ -4094,6 +4224,7 @@ var
     v := GetVarConst(hname);
     Move(ACode[pos], d, SizeOf(d));
     Inc(pos, SizeOf(d));
+    UpdatePos;
 
     if Assigned(d) then
       v.DocComment := Copy(d^, 1, Length(d^));
@@ -4107,7 +4238,8 @@ begin
     Modules[curmodule] := TTopazXModule.Create(Self, AFileName, '');
 
   Modules[curmodule].ResetFrames;
-  Modules[curmodule].Frames[curstackframe].RuntimeCode := ACode;
+  Modules[curmodule].Frames[curstackframe].Chunk.RuntimeCode := ACode;
+  Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := 0;
 
   try
     while pos < Length(ACode) do begin
@@ -4115,7 +4247,7 @@ begin
 
       if KeyboardInterrupt then begin
         KeyboardInterrupt := false;
-        DoRaiseTopazException(TOPAZ_RS_SIGNAL_CTRL, TOPAZ_SIGNAL_CTRL);
+        DoRaiseTopazException(recKeyboardInterrupt, []);
       end;
 
       case TTopazXVirtualCode(ACode[pos - 1]) of
@@ -4179,17 +4311,18 @@ begin
 
   FGlobalVarConst := TTopazXVarConstMap.Create;
   FGlobalTypes := TTopazXTypes.Create;
-  FGlobalFunctions := TTopazXFunctions.Create;
   FModules := TTopazXModules.Create;
   FNamespaces := TTopazXNamespaces.Create;
   FPackages := TTopazInternalPackageManager.Create;
   FPreprocessor := TTopazSourceLexerData.Create(nil);
   FCS := TCriticalSection.Create;
+  FGC := TTopazXGarbageCollector.Create;
 
   FLastError := '';
   FVerbosity := vmvModerate;
 
   InitGlobals;
+  InitLiterals;
 end;
 
 destructor TTopazXVirtualMachine.Destroy;
@@ -4198,8 +4331,8 @@ begin
   FModules.Free;
   FNamespaces.Free;
   FPackages.Free;
-  FGlobalFunctions.Free;
   FGlobalVarConst.Free;
+  FGC.Free;
   FGlobalTypes.Free;
   FCS.Free;
 
@@ -4304,9 +4437,11 @@ begin
 
   nhash := AType.NameHash;
 
-  if FGlobalTypes.FindOnly(nhash) then exit;
+  if FGlobalTypes.FindOnly(nhash) then
+    exit;
 
   FGlobalTypes[nhash] := AType;
+  AType.FVM := Self;
 end;
 
 procedure TTopazXVirtualMachine.AddGlobalVarConst(AVarConst: TTopazXVariable);
@@ -4317,7 +4452,8 @@ begin
 
   nhash := AVarConst.NameHash;
 
-  if FGlobalVarConst.FindOnly(nhash) then exit;
+  if FGlobalVarConst.FindOnly(nhash) then
+    exit;
 
   FGlobalVarConst[nhash] := AVarConst;
 end;
@@ -4326,6 +4462,7 @@ procedure TTopazXVirtualMachine.AddGlobalFunction(AFunc: TTopazXFunction);
 begin
   //todo
 end;
+
 
 function TopazBreakHandler(ACtrlBreak: Boolean): Boolean;
 begin

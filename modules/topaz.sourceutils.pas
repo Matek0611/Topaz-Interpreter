@@ -118,16 +118,17 @@ type
       stkString, stkInteger, stkFloat, stkChar, stkIdentifier, stkType,
       stkEnhancedString, stkInterpolationStart, stkInterpolationEnd,
       stkNil, stkTrue, stkFalse, stkAs,
-      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,  // class = record ?
+      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,
       stkFunction, stkProcedure, stkConstructor, stkDestructor, stkEnumerator,
-      stkOperator, stkSpecialize, stkGeneric, stkRangeDots, stkInterface,
+      stkOperator, stkSpecialize, stkGeneric, stkGenerator, stkRangeDots,
+      stkInterface, stkRecord, stkUnion,
       stkProperty, stkRead, stkWrite,
       stkPrivate, stkProtected, stkPublic,
       stkDeprecated, stkExperimental, stkUnimplemented, stkPlatform, stkMessage,
       stkDocComment,
       stkUse,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
-      stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkLocal,
+      stkStatic, stkVarArgs, stkAsync, stkAwait, stkAbstract, stkYield,
       stkSealed, stkExternal, stkInline, stkExtract, stkDelegate,
       stkNilConditional, stkNilCoalescing,
       stkAttribute,
@@ -255,18 +256,12 @@ const
     TwoDigitYearCenturyWindow: 50;
   );
 
-var
-  TopazTokenKindStrings: array[TTopazSourceTokenKind] of TTopazSourceString;
-
 implementation
 
 uses LazUTF8, LazUTF16, Topaz.ByteCode.Interpreter;
 
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
-  Result := TopazTokenKindStrings[t];
-  if Length(Result) > 0 then exit;
-
   Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
   Result := LowerCase(Copy(Result, 4, Length(Result)));
 end;

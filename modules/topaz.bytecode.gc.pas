@@ -14,7 +14,8 @@ unit Topaz.ByteCode.GC;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers;
+  Classes, SysUtils, Math, syncobjs, Topaz.SourceUtils, Topaz.FastContainers,
+  Topaz.Parser.Expressions;
 
 type
 
@@ -25,10 +26,10 @@ type
   TTopazXManagedObject = class
   private
     FConnections: SizeInt;
-    FCollector: TTopazXGarbageCollector;
     FNextConnection: TTopazXManagedObject;
     FPrevConnection: TTopazXManagedObject;
   protected
+    FCollector: TTopazXGarbageCollector;
     FIsLiteral: Boolean;
   public
     constructor Create;
@@ -41,7 +42,10 @@ type
 
     function LiteralHash: UInt32; virtual;
     function ObjectKind: TTopazObjectKind; virtual;
+    function Compare(A: TTopazXManagedObject): TValueRelationship; virtual;
+    function RawClone: TTopazXManagedObject; virtual;
 
+    property Collector: TTopazXGarbageCollector read FCollector;
     property Connections: SizeInt read FConnections;
     property NextConnection: TTopazXManagedObject read FNextConnection;
     property PrevConnection: TTopazXManagedObject read FPrevConnection;
@@ -51,8 +55,10 @@ type
 
   TTopazXGarbageCollector = class
   private
+    FCS: TCriticalSection;
     FRoot: TTopazXManagedObject;
-    FLiterals: array[TTopazObjectKind] of TTopazXManagedObject;
+    FLiterals: array[TTopazObjectKind] of array of TTopazXManagedObject;
+    FCollecting: Boolean;
 
     function IsObjectSmaller(const A, B: TTopazXManagedObject; const AParams: array of Pointer): Boolean;
   public
@@ -65,16 +71,13 @@ type
     procedure Add(AObject: TTopazXManagedObject);
     procedure Remove(AObject: TTopazXManagedObject);
 
-    procedure SetLiteral(AObject: TTopazXManagedObject);
-    function GetLiteral(AHash: UInt32; AType: TTopazObjectKind): TTopazXManagedObject;
+    function GetLiteral(AValue: TTopazXLiteralExpression): TTopazXManagedObject;
     procedure ClearLiterals;
 
     property Root: TTopazXManagedObject read FRoot;
   end;
 
 implementation
-
-uses Topaz.ByteCode.Interpreter;
 
 { TTopazXManagedObject }
 
@@ -127,27 +130,42 @@ begin
   Result := okNone;
 end;
 
+function TTopazXManagedObject.Compare(A: TTopazXManagedObject
+  ): TValueRelationship;
+begin
+  Result := -1;
+end;
+
+function TTopazXManagedObject.RawClone: TTopazXManagedObject;
+begin
+  Result := TTopazXManagedObject.Create;
+end;
+
 { TTopazXGarbageCollector }
 
 function TTopazXGarbageCollector.IsObjectSmaller(const A, B: TTopazXManagedObject;
   const AParams: array of Pointer): Boolean;
 begin
-  Result := TTopazXObject(A).Compare(TTopazXObject(B)) < 0;
+  Result := A.Compare(B) < 0;
 end;
 
 constructor TTopazXGarbageCollector.Create;
 begin
   inherited Create;
 
+  FCS := TCriticalSection.Create;
   FRoot := nil;
+  FCollecting := false;
 
-
+  ClearLiterals;
 end;
 
 destructor TTopazXGarbageCollector.Destroy;
 begin
   Clear;
   ClearLiterals;
+
+  FCS.Free;
 
   inherited Destroy;
 end;
@@ -156,18 +174,28 @@ procedure TTopazXGarbageCollector.Collect;
 var
   curr, next: TTopazXManagedObject;
 begin
-  curr := FRoot;
+  if FCollecting then exit;
 
-  while Assigned(curr) do begin
-    next := curr.FNextConnection;
+  FCS.Enter;
+  try
+    FCollecting := true;
 
-    if curr.IsGarbage then
-      Remove(curr);
+    curr := FRoot;
 
-    curr := next;
+    while Assigned(curr) do begin
+      next := curr.FNextConnection;
 
-    if curr = FRoot then
-      break;
+      if curr.IsGarbage then
+        Remove(curr);
+
+      curr := next;
+
+      if curr = FRoot then
+        break;
+    end;
+  finally
+    FCollecting := false;
+    FCS.Leave;
   end;
 end;
 
@@ -175,15 +203,20 @@ procedure TTopazXGarbageCollector.Clear;
 var
   curr, next: TTopazXManagedObject;
 begin
-  curr := FRoot;
+  FCS.Enter;
+  try
+    curr := FRoot;
 
-  while Assigned(curr) do begin
-    next := curr.FNextConnection;
-    curr.Free;
-    curr := next;
+    while Assigned(curr) do begin
+      next := curr.FNextConnection;
+      curr.Free;
+      curr := next;
 
-    if curr = FRoot then
-      break;
+      if curr = FRoot then
+        break;
+    end;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -193,24 +226,31 @@ var
 begin
   if not Assigned(AObject) or AObject.IsManaged then exit;
 
-  if not Assigned(FRoot) then begin
-    FRoot := AObject;
-    FRoot.FNextConnection := AObject;
-    FRoot.FPrevConnection := AObject;
-    exit;
-  end;
+  FCS.Enter;
+  try
+    AObject.FCollector := self;
 
-  if Assigned(FRoot.FPrevConnection) then begin
-    pom := FRoot.FPrevConnection;
-    FRoot.FPrevConnection := AObject;
-    pom.FNextConnection := AObject;
-    AObject.FPrevConnection := pom;
-    AObject.FNextConnection := FRoot;
-  end else begin
-    FRoot.FNextConnection := AObject;
-    FRoot.FPrevConnection := AObject;
-    AObject.FNextConnection := FRoot;
-    AObject.FPrevConnection := FRoot;
+    if not Assigned(FRoot) then begin
+      FRoot := AObject;
+      FRoot.FNextConnection := AObject;
+      FRoot.FPrevConnection := AObject;
+      exit;
+    end;
+
+    if Assigned(FRoot.FPrevConnection) then begin
+      pom := FRoot.FPrevConnection;
+      FRoot.FPrevConnection := AObject;
+      pom.FNextConnection := AObject;
+      AObject.FPrevConnection := pom;
+      AObject.FNextConnection := FRoot;
+    end else begin
+      FRoot.FNextConnection := AObject;
+      FRoot.FPrevConnection := AObject;
+      AObject.FNextConnection := FRoot;
+      AObject.FPrevConnection := FRoot;
+    end;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -218,31 +258,76 @@ procedure TTopazXGarbageCollector.Remove(AObject: TTopazXManagedObject);
 begin
   if not Assigned(AObject) or not Assigned(FRoot) or not AObject.IsManaged then exit;
 
-  if AObject = FRoot then begin
+  FCS.Enter;
+  try
+    if AObject = FRoot then begin
+      AObject.Free;
+      FRoot := nil;
+      exit;
+    end;
+
+    if Assigned(AObject.FPrevConnection) then
+      AObject.FPrevConnection.FNextConnection := AObject.FNextConnection;
+
+    if Assigned(AObject.FNextConnection) then
+      AObject.FNextConnection.FPrevConnection := AObject.FPrevConnection;
+
     AObject.Free;
-    FRoot := nil;
-    exit;
+  finally
+    FCS.Leave;
   end;
-
-
 end;
 
-procedure TTopazXGarbageCollector.SetLiteral(AObject: TTopazXManagedObject);
-begin
-
-end;
-
-function TTopazXGarbageCollector.GetLiteral(AHash: UInt32;
-  AType: TTopazObjectKind): TTopazXManagedObject;
+function TTopazXGarbageCollector.GetLiteral(AValue: TTopazXLiteralExpression
+  ): TTopazXManagedObject;
+var
+  typ: TTopazObjectKind;
+  l, r, s: SizeInt;
 begin
   Result := nil;
+  if not Assigned(AValue) or not Assigned(AValue.ObjectPtr) then exit;
 
+  typ := TTopazXManagedObject(AValue.ObjectPtr).ObjectKind;
+  l := Low(FLiterals[typ]);
+  r := High(FLiterals[typ]);
 
+  while l <= r do begin
+    s := Floor64((l + r) / 2);
+
+    case FLiterals[typ, s].Compare(TTopazXManagedObject(AValue.ObjectPtr)) of
+      -1: l := s + 1;
+      0: exit(FLiterals[typ, s]);
+      1: r := s - 1;
+    end;
+  end;
+
+  FCS.Enter;
+  try
+    SetLength(FLiterals[typ], Length(FLiterals[typ]) + 1);
+    FLiterals[typ, High(FLiterals[typ])] := TTopazXManagedObject(AValue.ObjectPtr).RawClone();
+    Result := FLiterals[typ, High(FLiterals[typ])];
+    TTopazArraySorter.specialize Sort<TTopazXManagedObject>(FLiterals[typ], @IsObjectSmaller, []);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazXGarbageCollector.ClearLiterals;
+var
+  k: TTopazObjectKind;
+  i: SizeInt;
 begin
+  FCS.Enter;
+  try
+    for k := Low(FLiterals) to High(FLiterals) do begin
+      for i := Low(FLiterals[k]) to High(FLiterals[k]) do
+        FLiterals[k, i].Free;
 
+      SetLength(FLiterals[k], 0);
+    end;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 end.
