@@ -798,11 +798,14 @@ type
 
   TTopazXChunkState = (csInitial, csRunning, csSuspended, csFinished);
 
+  TTopazXStackFrameSnapshot = class(specialize TTopazObjectList<TTopazXStackFrame>);
+
   { TTopazXChunk }
 
   TTopazXChunk = class
   private
     FFrame: TTopazXStackFrame;
+    FFrameSnapshot: TTopazXStackFrameSnapshot;
     FRefs: TTopazXRefsMap;
     FRuntimeCode: TTopazXRuntimeCode;
     FRuntimePos: TTopazSourceSize;
@@ -822,6 +825,41 @@ type
     property Refs: TTopazXRefsMap read FRefs;
     property Values: TTopazXObjectValues read FValues;
     property Frame: TTopazXStackFrame read FFrame write FFrame;
+    property FrameSnapshot: TTopazXStackFrameSnapshot read FFrameSnapshot;
+  end;
+
+  TTopazXFunctionParamPrototypeKind = (ppkDefault, ppkConst, ppVar);
+
+  { TTopazXFunctionParamPrototype }
+
+  TTopazXFunctionParamPrototype = record
+  public
+    Kind: TTopazXFunctionParamPrototypeKind;
+    Name: TTopazSourceString;
+    XType: TTopazXType;
+    DefaultValue: TTopazXObject; // literal
+  public
+    class operator =(a, b: TTopazXFunctionParamPrototype): Boolean;
+  end;
+
+  { TTopazXFunctionPrototype }
+
+  TTopazXFunctionPrototype = class
+  public
+    Params: specialize TTopazArrayWrapper<TTopazXFunctionParamPrototype>;
+    Returns: TTopazXType;
+  public
+    //constructor Create;
+
+  end;
+
+  { TTopazXFunctionOverload }
+
+  TTopazXFunctionOverload = class(TTopazXDetailedAtom)
+  private
+    FPrototype: TTopazXFunctionPrototype;
+  public
+    property Prototype: TTopazXFunctionPrototype read FPrototype;
   end;
 
   { TTopazXFunction }
@@ -3823,6 +3861,8 @@ begin
   FRefs := TTopazXRefsMap.Create();
   FValues := TTopazXObjectValues.Create();
 
+  FFrameSnapshot := TTopazXStackFrameSnapshot.Create;
+
   FFrame := nil;
 end;
 
@@ -3832,7 +3872,18 @@ begin
   FRefs.Free;
   FValues.Free;
 
+  FFrameSnapshot.Free;
+
   inherited Destroy;
+end;
+
+{ TTopazXFunctionParamPrototype }
+
+class operator TTopazXFunctionParamPrototype.=(a,
+  b: TTopazXFunctionParamPrototype): Boolean;
+begin
+  Result := (a.Kind = b.Kind) and (a.Name = b.Name) and (a.XType.CompatibileWith(b.XType))
+    and (a.DefaultValue = b.DefaultValue);
 end;
 
 { TTopazXFunction }

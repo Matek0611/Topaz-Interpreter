@@ -207,7 +207,7 @@ var
 
 implementation
 
-uses Topaz.Interpreter;
+uses Topaz.ByteCode.Interpreter;
 
 { TTopazSyntaxPreprocessorCoord }
 
@@ -317,8 +317,8 @@ var
 begin
   FKeywordMap.Clear;
 
-  for i := Low(FLexerData.KeywordsList) to High(FLexerData.KeywordsList) do
-    FKeywordMap[FLexerData.KeywordsList[i]{%H-}] := i;
+  for i := Low(TOPAZSOURCELEXER_KEYWORDS) to High(TOPAZSOURCELEXER_KEYWORDS) do
+    FKeywordMap[TOPAZSOURCELEXER_KEYWORDS[i]{%H-}] := i;
 end;
 
 procedure TTopazSyntaxHighlighter.UnknownProc;
