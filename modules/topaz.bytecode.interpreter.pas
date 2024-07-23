@@ -771,7 +771,7 @@ type
 
   { TTopazXVarConstMap }
 
-  TTopazXVarConstMap = class(specialize TTopazXClassIdentifiersMap<TTopazXVariable>)
+  TTopazXVarConstMap = class(specialize TTopazXClassIdentifiersMap<TTopazXAnyVariable>)
   public
     procedure AddVariable(AName: TTopazSourceString; ATyp: TTopazXType;
       ADefaultValue: TTopazXObject = nil); inline;
@@ -781,7 +781,7 @@ type
 
   { TTopazXRefsMap }
 
-  TTopazXRefsMap = class(specialize TTopazXIdentifiersMap<TTopazXVariable>)
+  TTopazXRefsMap = class(specialize TTopazXIdentifiersMap<TTopazXAnyVariable>)
   public
     procedure AddRefVar(AName: UInt32; ARef: TTopazXVariable); inline;
   end;
@@ -828,18 +828,22 @@ type
     property FrameSnapshot: TTopazXStackFrameSnapshot read FFrameSnapshot;
   end;
 
-  TTopazXFunctionParamPrototypeKind = (ppkDefault, ppkConst, ppVar);
+  TTopazXFunctionParamRefType = (prfDefault, prfConst, prfVar);
+  TTopazXFunctionParamGenericType = (pgtNormal, pgtAlias);
 
   { TTopazXFunctionParamPrototype }
 
   TTopazXFunctionParamPrototype = record
   public
-    Kind: TTopazXFunctionParamPrototypeKind;
+    RefType: TTopazXFunctionParamRefType;
     Name: TTopazSourceString;
-    XType: TTopazXType;
     DefaultValue: TTopazXObject; // literal
   public
     class operator =(a, b: TTopazXFunctionParamPrototype): Boolean;
+  public
+    case GenericType: TTopazXFunctionParamGenericType of
+      pgtNormal: (XType: TTopazXType);
+      pgtAlias: (XAlias: UInt32);
   end;
 
   { TTopazXFunctionPrototype }
@@ -3882,7 +3886,7 @@ end;
 class operator TTopazXFunctionParamPrototype.=(a,
   b: TTopazXFunctionParamPrototype): Boolean;
 begin
-  Result := (a.Kind = b.Kind) and (a.Name = b.Name) and (a.XType.CompatibileWith(b.XType))
+  Result := (a.RefType = b.RefType) and (a.Name = b.Name) and (a.GenericType = b.GenericType)
     and (a.DefaultValue = b.DefaultValue);
 end;
 
@@ -4071,17 +4075,19 @@ var
     startjmp, endjmp: SizeInt;
   end = nil;
   tries: array of packed record
+    source: TTopazXRuntimeCode;
     finjmp, exjmp, endjmp: SizeInt;
   end = nil;
+  exceptobj: TTopazXObject = nil;
 
   procedure DoRaiseTopazException(const ACode: TTopazRuntimeErrorCode;
-    ACodeParams: array of const; ACatchable: Boolean = false);
+    ACodeParams: array of const; ACatchable: Boolean = false); inline;
   begin
     // zmienić na ręczne błędy
     //raise ETopazSourceError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil);
   end;
 
-  function GetVarConst(const AID: UInt32): TTopazXVariable; inline;
+  function GetVarConst(const AID: UInt32): TTopazXAnyVariable; inline;
   var
     i: SizeInt;
   begin
@@ -4157,13 +4163,17 @@ var
   procedure DoPush; inline;
   var
     varconstid: UInt32 = 0;
-    varconst: TTopazXVariable;
+    varconst: TTopazXAnyVariable;
   begin
     Move(ACode[pos], varconstid, SizeOf(varconstid));
     Inc(pos, SizeOf(varconstid));
     UpdatePos;
     varconst := GetVarConst(varconstid);
-    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(varconst.Value);
+
+    if not (varconst is TTopazXVariable) then
+      DoRaiseTopazException(recInvalidObject, []);
+
+    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(TTopazXVariable(varconst).Value);
   end;
 
   procedure DoPop; inline;
@@ -4173,7 +4183,7 @@ var
 
   procedure DoVarConst(isconst: Boolean); inline;
   var
-    v: TTopazXVariable;
+    v: TTopazXAnyVariable;
     obj: TTopazXObject;
     pname: PTopazSourceString = nil;
     name: TTopazSourceString = '';
@@ -4206,7 +4216,7 @@ var
   procedure DoMove; inline;
   var
     hname: UInt32 = 0;
-    v: TTopazXVariable;
+    v: TTopazXAnyVariable;
     obj: TTopazXObject;
   begin
     Move(ACode[pos], hname, SizeOf(hname));
@@ -4217,7 +4227,10 @@ var
     obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.Last;
 
     if not v.Assign(obj) then
-      DoRaiseTopazException(recIncompatibileTypes, [v.Typ.Name, obj.Typ.Name]);
+      if v is TTopazXVariable then
+        DoRaiseTopazException(recIncompatibileTypes, [TTopazXVariable(v).Typ.Name, obj.Typ.Name])
+      else
+        DoRaiseTopazException(recIncompatibileTypes, [v.Name, obj.Typ.Name]);
   end;
 
   procedure DoSet; inline;
@@ -4266,7 +4279,7 @@ var
 
   procedure DoDoc; inline;
   var
-    v: TTopazXVariable;
+    v: TTopazXAnyVariable;
     hname: UInt32 = 0;
     d: PTopazSourceString = nil;
   begin
