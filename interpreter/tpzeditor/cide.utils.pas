@@ -6,13 +6,14 @@ unit CIDE.Utils;
 interface
 
 uses
-  Classes, SysUtils, Graphics, Forms, Themes, Controls, Math
+  Classes, SysUtils, Graphics, Forms, Themes, Controls, Math, GraphUtil
   {$IFDEF WINDOWS}, Windows, DwmApi, UxTheme{$ENDIF};
 
 var
   AccentColor: TColor = $00007CFF;
   AccentTextColor: TColor = $009E054B;
   AccentBorderColor: TColor = $004C13FF;
+  AccentTitleBarColor: TColor = $00272727;
 
   DarkModeActive: Boolean = False;
 
@@ -20,11 +21,30 @@ procedure SetupFormTitleBar(AForm: TCustomForm); inline;
 procedure SetControlDarkMode(AControl: TWinControl; const AActive: Boolean); inline;
 procedure ApplyFormShadow(AForm: TCustomForm); inline;
 function FindFormControl(AForm: TCustomForm; AClass: TControlClass): TControl;
+function TitleBarRect(AForm: TForm): TRect;
+
+function Lighten(ARGB: TColor; APercentage: Integer): TColor;
 
 {$IFDEF WINDOWS}
-const
-  PrevWndProc: WNDPROC = nil;
+type
+  TCustomTitleBarHoveredButton = (ctbNone, ctbMinimize, ctbMaximize, ctbClose);
 
+  { TCustomTitleBarButtonRects }
+
+  TCustomTitleBarButtonRects = record
+    Minimize, Maximize, Close: TRect;
+  end;
+
+var
+  TitleBarMouseDown: Boolean = false;
+  PrevWndProc: WNDPROC = nil;
+  MainFormInst: TForm = nil;
+
+const
+  WIN32_BTN_SIZE = 47;
+
+function Win32TitleBarRect(AForm: TForm): TRect;
+function Win32TitleBarButtonRects(AForm: TForm): TCustomTitleBarButtonRects;
 function WndCallback(AHWnd: HWND; uMsg: UINT; wParam: WParam; lParam: LParam): LRESULT; stdcall;
 {$ENDIF}
 
@@ -97,7 +117,68 @@ begin
       exit(AForm.Controls[i]);
 end;
 
+function TitleBarRect(AForm: TForm): TRect;
+begin
+  {$ifdef windows}
+  Result := Win32TitleBarRect(AForm);
+  {$else}
+  Result := TRect.Create(0, 0, AForm.Width, ScaleY(40));
+  {$endif}
+end;
+
+function Brightness(AColor: TColor): double;
+begin
+  Result := 0.2126 * Red(AColor) + 0.7152 * Green(AColor) + 0.0722 * Blue(AColor);
+end;
+
+function Lighten(ARGB: TColor; APercentage: Integer): TColor;
+var
+  H, S, L: Word;
+begin
+  ColorRGBToHLS(ARGB, H, L, S);
+  L := (Cardinal(L) * APercentage) div 100;
+  Result := ColorHLSToRGB(H, L, S);
+end;
+
 {$ifdef windows}
+function Win32DPIScale(AValue: LongInt; ADPI: LongInt): LongInt;
+begin
+  Result := Trunc(AValue * ADPI / 96);
+end;
+
+function Win32TitleBarRect(AForm: TForm): TRect;
+var
+  tbsize: TSize;
+  theme: HTHEME;
+begin
+  theme := OpenThemeData(AForm.Handle, 'WINDOW');
+  GetThemePartSize(theme, 0, WP_CAPTION, CS_ACTIVE, nil, TS_TRUE, tbsize);
+  CloseThemeData(theme);
+
+  GetClientRect(AForm.Handle, Result);
+  Result.Top := IfThen(AForm.WindowState = wsMaximized, GetSystemMetrics(SM_CYSIZEFRAME));
+  Result.Height := 2 + Win32DPIScale(tbsize.cy + 10, AForm.Monitor.PixelsPerInch);
+end;
+
+function Win32TitleBarButtonRects(AForm: TForm): TCustomTitleBarButtonRects;
+var
+  btnsize: LongInt;
+begin
+  btnsize := Win32DPIScale(WIN32_BTN_SIZE, AForm.Monitor.PixelsPerInch);
+
+  Result.Close := Win32TitleBarRect(AForm);
+  //Result.Close.Top += 1;
+  Result.Close.Left := Result.Close.Right - btnsize;
+
+  Result.Maximize := Result.Close;
+  Result.Maximize.Left -= btnsize;
+  Result.Maximize.Right -= btnsize;
+
+  Result.Minimize := Result.Maximize;
+  Result.Minimize.Left -= btnsize;
+  Result.Minimize.Right -= btnsize;
+end;
+
 function WndCallback(AHWnd: HWND; uMsg: UINT; wParam: WParam; lParam: LParam): LRESULT; stdcall;
 const
   OBJID_MENU = LONG($FFFFFFFD);
@@ -106,34 +187,140 @@ var
   brush: TBrush;
   clientRect, windowRect: TRect;
   mbi: MENUBARINFO;
+  sframe: TSize;
+  padding: LongInt;
+  ncparams: PNCCALCSIZEPARAMS;
+  hit: LRESULT;
+  btn, hbtn: TCustomTitleBarHoveredButton;
+  cursorpt: TPoint;
+  btnrects: TCustomTitleBarButtonRects;
+  ps: PAINTSTRUCT;
+  canvas: TCanvas;
 begin
+  btn := TCustomTitleBarHoveredButton(GetWindowLongPtrW(AHWnd, GWLP_USERDATA));
+
   case uMsg of
-     WM_NCPAINT,
-     WM_NCACTIVATE: begin
-       Result := Windows.DefWindowProc(AHWnd, uMsg, WParam, LParam);
+     WM_CREATE: begin
+       GetWindowRect(AHWnd, clientRect);
+       SetWindowPos(AHWnd, 0, clientRect.left, clientRect.top,
+         clientRect.right - clientRect.left, clientRect.bottom - clientRect.top,
+         SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE);
+     end;
+     WM_ACTIVATE: begin
+       windowRect := Win32TitleBarRect(MainFormInst);
+       InvalidateRect(AHWnd, windowRect, FALSE);
+       SetWindowPos(AHWnd, 0, 0, 0, 0, 0, SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE);
+     end;
+     WM_NCCALCSIZE: begin
+       if wParam = 0 then
+         exit(CallWindowProc(PrevWndProc, AHWnd, uMsg, WParam, LParam));
 
-       FillChar(mbi{%H-}, SizeOf(mbi), 0);
-       mbi.cbSize := SizeOf(mbi);
-       if not GetMenuBarInfo(AHWnd, OBJID_MENU, 0, @mbi) then
-         exit;
+       sframe := TSize.Create(
+         Win32DPIScale(GetSystemMetrics(SM_CXFRAME), MainFormInst.Monitor.PixelsPerInch),
+         Win32DPIScale(GetSystemMetrics(SM_CYFRAME), MainFormInst.Monitor.PixelsPerInch)
+       );
+       padding := Win32DPIScale(GetSystemMetrics(SM_CXPADDEDBORDER), MainFormInst.Monitor.PixelsPerInch);
 
-       dc := GetWindowDC(AHWnd);
-       try
-         GetClientRect(AHWnd, clientRect);
-         MapWindowPoints(AHWnd, 0, clientRect, 2);
-         GetWindowRect(AHWnd, windowRect);
-         OffsetRect(clientRect, -windowRect.Left, -windowRect.Top);
-         clientRect.bottom := clientRect.Top;
-         Dec(clientRect.Top);
+       ncparams := {%H-}PNCCALCSIZEPARAMS(lParam);
+       ncparams^.rgrc[0].Right -= sframe.cx + padding;
+       ncparams^.rgrc[0].Left += sframe.cx + padding;
+       ncparams^.rgrc[0].Bottom -= sframe.cy + padding;
 
-         brush := TBrush.Create;
-         brush.Color := IfThen(DarkModeActive, $252525, $f8f8f8);
-         FillRect(dc, clientRect, brush.Reference.Handle);
-         FreeAndNil(brush);
-       finally
-         ReleaseDC(AHWnd, dc);
+       if MainFormInst.WindowState = wsMaximized then
+         ncparams^.rgrc[0].Top += padding;
+
+       exit(0);
+     end;
+     WM_NCHITTEST: begin
+       hit := CallWindowProc(PrevWndProc, AHWnd, uMsg, WParam, LParam);
+
+       if hit in [HTNOWHERE, HTRIGHT, HTLEFT, HTTOP, HTBOTTOM, HTTOPLEFT,
+         HTTOPRIGHT, HTBOTTOMRIGHT, HTBOTTOMLEFT] then
+           exit(hit);
+
+       case btn of
+         ctbClose:
+           exit(HTCLOSE);
+         ctbMinimize:
+           exit(HTMINBUTTON);
+         ctbMaximize:
+           exit(HTMAXBUTTON);
        end;
-       exit;
+
+       sframe.cy := Win32DPIScale(GetSystemMetrics(SM_CYFRAME), MainFormInst.Monitor.PixelsPerInch);
+       padding := Win32DPIScale(GetSystemMetrics(SM_CXPADDEDBORDER), MainFormInst.Monitor.PixelsPerInch);
+       cursorpt := TPoint.Create(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+       ScreenToClient(AHWnd, cursorpt);
+
+       if (cursorpt.y > 0) and (cursorpt.y < sframe.cy + padding) then
+         exit(HTTOP);
+
+       if (cursorpt.y < Win32TitleBarRect(MainFormInst).Bottom) then
+         exit(HTCAPTION);
+
+       exit(HTCLIENT);
+     end;
+     WM_NCMOUSEMOVE: begin
+       cursorpt := MainFormInst.ScreenToClient(Mouse.CursorPos);
+       btnrects := Win32TitleBarButtonRects(MainFormInst);
+       hbtn := ctbNone;
+
+       if btnrects.Close.Contains(cursorpt) then
+         hbtn := ctbClose
+       else if btnrects.Maximize.Contains(cursorpt) then
+         hbtn := ctbMaximize
+       else if btnrects.Minimize.Contains(cursorpt) then
+         hbtn := ctbMinimize;
+
+       if (hbtn <> btn) or (hbtn <> ctbNone) then begin
+         InvalidateRect(AHWnd, btnrects.Close, false);
+         InvalidateRect(AHWnd, btnrects.Maximize, false);
+         InvalidateRect(AHWnd, btnrects.Minimize, false);
+         SetWindowLongPtrW(AHWnd, GWLP_USERDATA, LONG_PTR(hbtn));
+       end;
+     end;
+     WM_MOUSEMOVE:
+     if (btn <> ctbNone) or TitleBarMouseDown then begin
+       if TitleBarMouseDown and (btn = ctbNone) then
+         TitleBarMouseDown := false;
+
+       windowRect := Win32TitleBarRect(MainFormInst);
+       InvalidateRect(AHWnd, windowRect, false);
+       SetWindowLongPtrW(AHWnd, GWLP_USERDATA, LONG_PTR(ctbNone));
+     end;
+     WM_NCMOUSELEAVE: begin
+       TitleBarMouseDown := false;
+
+       windowRect := Win32TitleBarRect(MainFormInst);
+       InvalidateRect(AHWnd, windowRect, false);
+     end;
+     WM_NCLBUTTONDOWN:
+     if btn <> ctbNone then begin
+       TitleBarMouseDown := true;
+
+       windowRect := Win32TitleBarRect(MainFormInst);
+       InvalidateRect(AHWnd, windowRect, false);
+       exit(0);
+     end;
+     WM_NCLBUTTONUP: begin
+       TitleBarMouseDown := false;
+
+       if btn <> ctbNone then begin
+         windowRect := Win32TitleBarRect(MainFormInst);
+         InvalidateRect(AHWnd, windowRect, false);
+       end;
+
+       case btn of
+         ctbClose:
+           PostMessageW(AHWnd, WM_CLOSE, 0, 0);
+         ctbMinimize:
+           ShowWindow(AHWnd, SW_MINIMIZE);
+         ctbMaximize:
+           ShowWindow(AHWnd, IfThen(MainFormInst.WindowState = wsMaximized, SW_NORMAL, SW_MAXIMIZE));
+       end;
+
+       if btn <> ctbNone then
+         exit(0);
      end;
   end;
 

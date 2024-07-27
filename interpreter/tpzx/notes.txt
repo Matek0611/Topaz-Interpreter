@@ -81,4 +81,14 @@ begin
     yield i; // self.yield(i);
 end;
 
+type tk = class
+  [static, attribute()]
+  method test(): integer;
+  begin
+
+  end;
+end;
+
+
+
 

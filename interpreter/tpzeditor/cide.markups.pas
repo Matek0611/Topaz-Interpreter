@@ -423,8 +423,8 @@ var
 
             _pkey := TopazUpperCase(_pkey);
 
-            if _pkey = data.PrepList[4] then Inc(extraifs)
-            else if _pkey = data.PrepList[6] then Dec(extraifs);
+            //if _pkey = data.PrepList[4] then Inc(extraifs)
+            //else if _pkey = data.PrepList[6] then Dec(extraifs);
 
             if extraifs < 1 then begin
               Inc(line);
@@ -496,116 +496,116 @@ begin
 
             pkey := TopazUpperCase(pkey);
 
-            if (pkey = data.PrepList[4]) and not CheckActive then
-              SkipInactiveIfs
-            else if pkey = data.PrepList[6] then begin // end
-              if not CheckActive then begin
-                FBounds[High(FBounds)].Right := col;
-                FBounds[High(FBounds)].Bottom := line - 1;
-              end;
-
-              TBooleanArrayHelper.PopBack(ifpact);
-
-              Inc(line);
-              col := 1;
-              continue;
-            end else if pkey = data.PrepList[5] then begin
-              SkipSpacesOrEndings;
-
-              if TopazUpperCase(Copy(SynEdit.Lines[line], col, Length(data.PrepList[4]))) = data.PrepList[4] then begin
-                Inc(col, Length(data.PrepList[4]));
-                SkipSpacesOrEndings;
-
-                defc := {%H-}GetDefContent();
-
-                if not CheckActive and (Length(FBounds) > 0) then begin
-                  FBounds[High(FBounds)].Right := col;
-                  FBounds[High(FBounds)].Bottom := line - 1;
-                end;
-
-                ifactive := data.Evaluate(defc).AsBoolean();
-                if Length(ifpact) < 1 then begin
-                  TBooleanArrayHelper.PushBack(ifpact, ifactive);
-                  ifres := ifactive;
-                end else if CheckActive then begin
-                  ifpact[High(ifpact)] := false;
-                  ifres := false;
-                end else begin
-                  ifpact[High(ifpact)] := ifactive;
-                  ifres := ifactive;
-                end;
-
-                if not ifres then begin
-                  SetLength(FBounds, Length(FBounds) + 1);
-                  FBounds[High(FBounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
-                end;
-              end else begin
-                if not CheckActive then begin
-                  FBounds[High(FBounds)].Right := col;
-                  FBounds[High(FBounds)].Bottom := line - 1;
-                //end else begin
-                  //SetLength(FBounds, Length(FBounds) + 1);
-                  //FBounds[High(FBounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
-                end;
-              end;
-
-              Inc(line);
-              col := 1;
-              continue;
-            end;
-
-            if not CheckActive then begin
-              Inc(line);
-              col := 1;
-              continue;
-            end;
-
-            if (pkey = data.PrepList[0]) or (pkey = data.PrepList[1]) then begin // define/undefine
-              SkipSpacesOrEndings;
-
-              defn := '';
-              while (col <= SynEdit.Lines[line].Length) and Identifiers[SynEdit.Lines[line][col]] do begin
-                defn += SynEdit{%H-}.Lines[line][col];
-                Inc(col);
-              end;
-              defn := TopazUpperCase(pkey);
-
-              if pkey = data.PrepList[1] then begin
-                data.Undefine(defn);
-              end else begin
-                SkipSpacesOrEndings;
-
-                if Copy(SynEdit.Lines[line], col, 2) = ':=' then begin
-                  col += 2;
-                  defc := {%H-}GetDefContent();
-                end else defc := '';
-
-                data.AddDefine(defn, data.Evaluate(defc));
-              end;
-
-              Inc(line);
-              col := 1;
-              continue;
-            end else if pkey = data.PrepList[2] then begin // language
-              SkipSpacesOrEndings;
-
-              if Copy(SynEdit.Lines[line], col, 2) = ':=' then begin
-                col += 2;
-                defc := {%H-}GetDefContent();
-                data.ChangeLang(defc);
-              end;
-            end else if pkey = data.PrepList[4] then begin // if
-              SkipSpacesOrEndings;
-              defc := {%H-}GetDefContent();
-              ifactive := data.Evaluate(defc).AsBoolean();
-
-              TBooleanArrayHelper.PushBack(ifpact, ifactive);
-
-              if not ifactive then begin
-                SetLength(FBounds, Length(FBounds) + 1);
-                FBounds[High(FBounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
-              end;
-            end;
+            //if (pkey = data.PrepList[4]) and not CheckActive then
+            //  SkipInactiveIfs
+            //else if pkey = data.PrepList[6] then begin // end
+            //  if not CheckActive then begin
+            //    FBounds[High(FBounds)].Right := col;
+            //    FBounds[High(FBounds)].Bottom := line - 1;
+            //  end;
+            //
+            //  TBooleanArrayHelper.PopBack(ifpact);
+            //
+            //  Inc(line);
+            //  col := 1;
+            //  continue;
+            //end else if pkey = data.PrepList[5] then begin
+            //  SkipSpacesOrEndings;
+            //
+            //  if TopazUpperCase(Copy(SynEdit.Lines[line], col, Length(data.PrepList[4]))) = data.PrepList[4] then begin
+            //    Inc(col, Length(data.PrepList[4]));
+            //    SkipSpacesOrEndings;
+            //
+            //    defc := {%H-}GetDefContent();
+            //
+            //    if not CheckActive and (Length(FBounds) > 0) then begin
+            //      FBounds[High(FBounds)].Right := col;
+            //      FBounds[High(FBounds)].Bottom := line - 1;
+            //    end;
+            //
+            //    ifactive := data.Evaluate(defc).AsBoolean();
+            //    if Length(ifpact) < 1 then begin
+            //      TBooleanArrayHelper.PushBack(ifpact, ifactive);
+            //      ifres := ifactive;
+            //    end else if CheckActive then begin
+            //      ifpact[High(ifpact)] := false;
+            //      ifres := false;
+            //    end else begin
+            //      ifpact[High(ifpact)] := ifactive;
+            //      ifres := ifactive;
+            //    end;
+            //
+            //    if not ifres then begin
+            //      SetLength(FBounds, Length(FBounds) + 1);
+            //      FBounds[High(FBounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
+            //    end;
+            //  end else begin
+            //    if not CheckActive then begin
+            //      FBounds[High(FBounds)].Right := col;
+            //      FBounds[High(FBounds)].Bottom := line - 1;
+            //    //end else begin
+            //      //SetLength(FBounds, Length(FBounds) + 1);
+            //      //FBounds[High(FBounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
+            //    end;
+            //  end;
+            //
+            //  Inc(line);
+            //  col := 1;
+            //  continue;
+            //end;
+            //
+            //if not CheckActive then begin
+            //  Inc(line);
+            //  col := 1;
+            //  continue;
+            //end;
+            //
+            //if (pkey = data.PrepList[0]) or (pkey = data.PrepList[1]) then begin // define/undefine
+            //  SkipSpacesOrEndings;
+            //
+            //  defn := '';
+            //  while (col <= SynEdit.Lines[line].Length) and Identifiers[SynEdit.Lines[line][col]] do begin
+            //    defn += SynEdit{%H-}.Lines[line][col];
+            //    Inc(col);
+            //  end;
+            //  defn := TopazUpperCase(pkey);
+            //
+            //  if pkey = data.PrepList[1] then begin
+            //    data.Undefine(defn);
+            //  end else begin
+            //    SkipSpacesOrEndings;
+            //
+            //    if Copy(SynEdit.Lines[line], col, 2) = ':=' then begin
+            //      col += 2;
+            //      defc := {%H-}GetDefContent();
+            //    end else defc := '';
+            //
+            //    data.AddDefine(defn, data.Evaluate(defc));
+            //  end;
+            //
+            //  Inc(line);
+            //  col := 1;
+            //  continue;
+            //end else if pkey = data.PrepList[2] then begin // language
+            //  SkipSpacesOrEndings;
+            //
+            //  if Copy(SynEdit.Lines[line], col, 2) = ':=' then begin
+            //    col += 2;
+            //    defc := {%H-}GetDefContent();
+            //    data.ChangeLang(defc);
+            //  end;
+            //end else if pkey = data.PrepList[4] then begin // if
+            //  SkipSpacesOrEndings;
+            //  defc := {%H-}GetDefContent();
+            //  ifactive := data.Evaluate(defc).AsBoolean();
+            //
+            //  TBooleanArrayHelper.PushBack(ifpact, ifactive);
+            //
+            //  if not ifactive then begin
+            //    SetLength(FBounds, Length(FBounds) + 1);
+            //    FBounds[High(FBounds)] := TTopazSyntaxPreprocessorCoordRange.Create(1, line + 1, 1, line + 1);
+            //  end;
+            //end;
           end;
         end;
 

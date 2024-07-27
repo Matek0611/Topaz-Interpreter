@@ -1,37 +1,45 @@
 object MainForm: TMainForm
   Left = 353
-  Height = 625
+  Height = 500
   Top = 250
-  Width = 875
+  Width = 700
   AllowDropFiles = True
   Caption = 'Topaz CIDE'
-  ClientHeight = 600
-  ClientWidth = 875
-  Constraints.MinHeight = 375
-  Constraints.MinWidth = 375
-  DesignTimePPI = 120
-  Menu = MainMenu
+  ClientHeight = 500
+  ClientWidth = 700
+  Constraints.MinHeight = 400
+  Constraints.MinWidth = 500
   OnActivate = FormActivate
+  OnChangeBounds = FormChangeBounds
   OnCreate = FormCreate
   OnDestroy = FormDestroy
+  OnMouseDown = FormMouseDown
+  OnMouseMove = FormMouseMove
+  OnMouseUp = FormMouseUp
+  OnPaint = FormPaint
+  OnResize = FormResize
+  OnWindowStateChange = FormWindowStateChange
   Position = poScreenCenter
   ShowHint = True
   LCLVersion = '2.2.4.0'
   inline MainEditor: TSynEdit
     Left = 0
-    Height = 600
-    Top = 0
-    Width = 875
+    Height = 450
+    Top = 50
+    Width = 700
     Align = alClient
-    Font.Height = -19
+    BorderSpacing.Top = 50
+    Font.Height = -15
     Font.Name = 'Consolas'
     Font.Pitch = fpFixed
     Font.Quality = fqCleartypeNatural
     ParentColor = False
     ParentFont = False
     TabOrder = 0
+    OnMouseEnter = MainEditorMouseEnter
+    OnMouseLeave = MainEditorMouseLeave
     BorderStyle = bsNone
-    Gutter.Width = 66
+    Gutter.Width = 53
     Gutter.MouseActions = <>
     RightGutter.Width = 0
     RightGutter.MouseActions = <>
@@ -459,6 +467,7 @@ object MainForm: TMainForm
     MouseActions = <>
     MouseTextActions = <>
     MouseSelActions = <>
+    OnResize = FormResize
     Options = [eoAutoIndent, eoBracketHighlight, eoGroupUndo, eoScrollPastEol, eoSmartTabs, eoTabIndent, eoTabsToSpaces, eoTrimTrailingSpaces, eoDragDropEditing]
     MouseOptions = [emAltSetsColumnMode, emDragDropEditing, emCtrlWheelZoom]
     VisibleSpecialChars = [vscSpace, vscTabAtLast]
@@ -489,11 +498,11 @@ object MainForm: TMainForm
     OnStatusChange = MainEditorStatusChange
     inline SynLeftGutterPartList1: TSynGutterPartList
       object SynGutterMarks1: TSynGutterMarks
-        Width = 30
+        Width = 24
         MouseActions = <>
       end
       object SynGutterLineNumber1: TSynGutterLineNumber
-        Width = 21
+        Width = 17
         MouseActions = <>
         MarkupInfo.Background = clNone
         MarkupInfo.Foreground = clNone
@@ -505,7 +514,7 @@ object MainForm: TMainForm
       end
       object SynGutterCodeFolding1: TSynGutterCodeFolding
         AutoSize = False
-        Width = 15
+        Width = 12
         MouseActions = <>
         MarkupInfo.Background = clNone
         MarkupInfo.Foreground = clNone
@@ -513,6 +522,33 @@ object MainForm: TMainForm
         MouseActionsCollapsed = <>
       end
     end
+  end
+  object MainTabs: TATTabs
+    Left = 88
+    Height = 39
+    Top = 9
+    Width = 328
+    ParentColor = False
+    Tabs = <>
+    OnDblClick = MainTabsDblClick
+    OnMouseLeave = MainTabsMouseLeave
+    OnMouseMove = MainTabsMouseMove
+    OnMouseDown = MainTabsMouseDown
+    DoubleBuffered = True
+    OptButtonLayout = '<,>v'
+    OptTabHeight = 35
+    OptShowFlat = True
+    OptShowPinnedText = '!'
+    OptHintForX = 'Close tab'
+    OptHintForPlus = 'Add tab'
+    OptHintForArrowLeft = 'Scroll tabs left'
+    OptHintForArrowRight = 'Scroll tabs right'
+    OptHintForArrowMenu = 'Show tabs list'
+    OptHintForUser0 = '0'
+    OptHintForUser1 = '1'
+    OptHintForUser2 = '2'
+    OptHintForUser3 = '3'
+    OptHintForUser4 = '4'
   end
   object MainSynPluginSyncroEdit: TSynPluginSyncroEdit
     KeystrokesSelecting = <    
@@ -589,8 +625,8 @@ object MainForm: TMainForm
     MarkupInfoArea.Background = clMoneyGreen
     MarkupInfoArea.Foreground = clNone
     Editor = MainEditor
-    Left = 414
-    Top = 21
+    Left = 331
+    Top = 17
   end
   object MainSynCompletion: TSynCompletion
     OnExecute = MainSynCompletionExecute
@@ -610,12 +646,12 @@ object MainForm: TMainForm
     ExecCommandID = ecSynCompletionExecute
     Editor = MainEditor
     ToggleReplaceWhole = True
-    Left = 478
-    Top = 21
+    Left = 382
+    Top = 17
   end
   object MainActionList: TActionList
-    Left = 549
-    Top = 151
+    Left = 439
+    Top = 121
     object acTheme: TAction
       Caption = 'Switch Theme'
       OnExecute = acThemeExecute
@@ -638,8 +674,8 @@ object MainForm: TMainForm
     end
   end
   object MainImageList: TImageList
-    Left = 279
-    Top = 83
+    Left = 223
+    Top = 66
     Bitmap = {
       4C7A010000001000000010000000B80100000000000078DA95D1614813611CC7
       F13F4804EB75E0CBB0207A93A0E2BB6DC6A445DBEEB6D52D86250D756F0B8264
@@ -981,93 +1017,5 @@ object MainForm: TMainForm
       EC6C3A15B22827D062AC3DF1BD95CA65AA63A8C71F31C12D66945BE43B637C67
       F2F019C0429FA98F066BB0064B6DEBFF463D51B0
     }
-  end
-  object MainMenu: TMainMenu
-    OwnerDraw = True
-    OnDrawItem = MainMenuDrawItem
-    OnMeasureItem = MainMenuMeasureItem
-    Left = 133
-    Top = 64
-    object MenuItem1: TMenuItem
-      Caption = 'File'
-      object MenuItem6: TMenuItem
-        Caption = 'MenuItem6'
-      end
-      object MenuItem7: TMenuItem
-        Caption = 'MenuItem7'
-      end
-    end
-    object MenuItem2: TMenuItem
-      Caption = 'Edit'
-      object MenuItem8: TMenuItem
-        Caption = 'MenuItem8'
-      end
-      object MenuItem9: TMenuItem
-        Caption = 'MenuItem9'
-      end
-      object MenuItem10: TMenuItem
-        Caption = 'MenuItem10'
-      end
-      object MenuItem11: TMenuItem
-        Caption = 'MenuItem11'
-      end
-    end
-    object MenuItem22: TMenuItem
-      Caption = 'Run'
-      object MenuItem23: TMenuItem
-        Caption = 'MenuItem23'
-      end
-      object MenuItem24: TMenuItem
-        Caption = 'MenuItem24'
-      end
-      object MenuItem25: TMenuItem
-        Caption = 'MenuItem25'
-      end
-    end
-    object MenuItem3: TMenuItem
-      Caption = 'Tools'
-      object MenuItem12: TMenuItem
-        Caption = 'MenuItem12'
-        object MenuItem26: TMenuItem
-          Caption = 'MenuItem26'
-        end
-        object MenuItem27: TMenuItem
-          Caption = 'MenuItem27'
-        end
-      end
-      object MenuItem13: TMenuItem
-        Caption = 'MenuItem13'
-      end
-      object MenuItem14: TMenuItem
-        Caption = 'MenuItem14'
-      end
-      object MenuItem15: TMenuItem
-        Caption = 'MenuItem15'
-      end
-    end
-    object MenuItem4: TMenuItem
-      Caption = 'View'
-      object MenuItem16: TMenuItem
-        Caption = 'MenuItem16'
-      end
-      object MenuItem17: TMenuItem
-        Caption = 'MenuItem17'
-      end
-      object MenuItem18: TMenuItem
-        Caption = 'MenuItem18'
-      end
-      object MenuItem19: TMenuItem
-        Caption = 'MenuItem19'
-      end
-    end
-    object MenuItem5: TMenuItem
-      Caption = 'Help'
-      object MenuItem20: TMenuItem
-        Caption = 'MenuItem20'
-      end
-      object MenuItem21: TMenuItem
-        Caption = 'MenuItem21'
-      end
-    end
   end
 end

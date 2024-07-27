@@ -846,24 +846,21 @@ type
       pgtAlias: (XAlias: UInt32);
   end;
 
+  TTopazXFunctionParamPrototypes = class(specialize TTopazList<TTopazXFunctionParamPrototype>);
+
   { TTopazXFunctionPrototype }
 
-  TTopazXFunctionPrototype = class
-  public
-    Params: specialize TTopazArrayWrapper<TTopazXFunctionParamPrototype>;
-    Returns: TTopazXType;
-  public
-    //constructor Create;
-
-  end;
-
-  { TTopazXFunctionOverload }
-
-  TTopazXFunctionOverload = class(TTopazXDetailedAtom)
+  TTopazXFunctionPrototype = class(TTopazXDetailedAtom)
   private
-    FPrototype: TTopazXFunctionPrototype;
+    FParams: TTopazXFunctionParamPrototypes;
+    FReturns: TTopazXType;
   public
-    property Prototype: TTopazXFunctionPrototype read FPrototype;
+    constructor Create; override;
+    destructor Destroy; override;
+
+    property Params: TTopazXFunctionParamPrototypes read FParams;
+    property Returns: TTopazXType read FReturns write FReturns;
+
   end;
 
   { TTopazXFunction }
@@ -3888,6 +3885,23 @@ class operator TTopazXFunctionParamPrototype.=(a,
 begin
   Result := (a.RefType = b.RefType) and (a.Name = b.Name) and (a.GenericType = b.GenericType)
     and (a.DefaultValue = b.DefaultValue);
+end;
+
+{ TTopazXFunctionPrototype }
+
+constructor TTopazXFunctionPrototype.Create;
+begin
+  inherited Create;
+
+  FParams := TTopazXFunctionParamPrototypes.Create();
+  FReturns := nil;
+end;
+
+destructor TTopazXFunctionPrototype.Destroy;
+begin
+  FParams.Free;
+
+  inherited Destroy;
 end;
 
 { TTopazXFunction }

@@ -472,13 +472,13 @@ begin
 
       s := TopazUpperCase(s);
 
-      if (s = FLexerData.PrepList[4]) then
-        StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)))
-      else if (s = FLexerData.PrepList[5]) then begin
-        EndCodeFoldBlock();
-        StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)));
-      end else if (s = FLexerData.PrepList[6]) then
-        EndCodeFoldBlock();
+      //if (s = FLexerData.PrepList[4]) then
+      //  StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)))
+      //else if (s = FLexerData.PrepList[5]) then begin
+      //  EndCodeFoldBlock();
+      //  StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)));
+      //end else if (s = FLexerData.PrepList[6]) then
+      //  EndCodeFoldBlock();
 
       while FLine[Run] <> #0 do begin
         if FLine[Run] in ['|', '~'] then exit;
@@ -788,28 +788,29 @@ begin
   SetString(s, FToIdent, FStringLen);
   s := {%H-}TopazUpperCase(s{%H-});
 
-  if s{%H-} = FLexerData.KeywordsList[0] then begin
-    StartCodeFoldBlock(Pointer(Ord(rsBlockContext)));
-    FRange := rsBlockContext;
-    exit(tkKeyword);
-  end else if s = 'ASM' then begin
-    StartCodeFoldBlock(Pointer(Ord(rsAsmContext)));
-    FRange := rsAsmContext;
-    exit(tkKeyword);
-  end else if s{%H-} = FLexerData.KeywordsList[26] then begin
-    StartCodeFoldBlock(Pointer(Ord(rsCase)));
-    FRange := rsCase;
-    exit(tkKeyword);
-  end else if s{%H-} = FLexerData.KeywordsList[34] then begin
-    StartCodeFoldBlock(Pointer(Ord(rsTypeClass)));
-    FRange := rsTypeClass;
-    exit(tkKeyword);
-  end else if s{%H-} = FLexerData.KeywordsList[1] then begin
-    EndCodeFoldBlock();
-    exit(tkKeyword);
-  end else if IsBuiltInTypeFast(s{%H-}) then
-    exit(tkBasicType)
-  else begin
+  //if s{%H-} = FLexerData.KeywordsList[0] then begin
+  //  StartCodeFoldBlock(Pointer(Ord(rsBlockContext)));
+  //  FRange := rsBlockContext;
+  //  exit(tkKeyword);
+  //end else if s = 'ASM' then begin
+  //  StartCodeFoldBlock(Pointer(Ord(rsAsmContext)));
+  //  FRange := rsAsmContext;
+  //  exit(tkKeyword);
+  //end else if s{%H-} = FLexerData.KeywordsList[26] then begin
+  //  StartCodeFoldBlock(Pointer(Ord(rsCase)));
+  //  FRange := rsCase;
+  //  exit(tkKeyword);
+  //end else if s{%H-} = FLexerData.KeywordsList[34] then begin
+  //  StartCodeFoldBlock(Pointer(Ord(rsTypeClass)));
+  //  FRange := rsTypeClass;
+  //  exit(tkKeyword);
+  //end else if s{%H-} = FLexerData.KeywordsList[1] then begin
+  //  EndCodeFoldBlock();
+  //  exit(tkKeyword);
+  //end else if IsBuiltInTypeFast(s{%H-}) then
+  //  exit(tkBasicType)
+  //else
+  begin
     //lang := GetLanguage(FLineNumber);
     //if (FLexerData.Language <> lang) and FLexerData.ChangeLang(lang) then
     //  RebuildKeywordMap;
@@ -1011,7 +1012,7 @@ begin
   inherited SetLine(NewValue, LineNumber);
 
   if LineNumber = 0 then begin
-    FLexerData.ChangeLang('EN');
+    //FLexerData.ChangeLang('EN');
     RebuildKeywordMap;
     SetLength(FPrepLangs, 1);
     TTopazSyntaxPreprocessorLangRegionHelper.PushBack(FPrepLangs, TTopazSyntaxPreprocessorLangRegion.Create(0, MaxInt, 'EN'));

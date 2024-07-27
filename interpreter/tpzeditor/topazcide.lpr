@@ -11,8 +11,7 @@ uses
   {$ENDIF}
   Interfaces, // this includes the LCL widgetset
   Forms, UnitMain, CIDE.TopazHighlighter, CIDE.Utils,
-  CIDE.Markups, CIDE.CodeHints
-  { you can add units after this };
+  CIDE.Markups, CIDE.CodeHints;
 
 {$R *.res}
 

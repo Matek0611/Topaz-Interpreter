@@ -8,13 +8,11 @@ interface
 uses
   {$IFDEF WINDOWS}Windows, {$ENDIF}
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, ComCtrls,
-  ActnList, Menus, GraphType, Math, Types, StdCtrls,
-  BGRABitmap, BGRABitmapTypes,
-  SynEdit, SynPluginSyncroEdit, SynEditMarkupHighAll,
-  SynCompletion, SynEditMarkupFoldColoring,
-  CIDE.TopazHighlighter, CIDE.Utils, CIDE.Markups, CIDE.CodeHints,
-  Topaz.SourceUtils, Topaz.CodeAnalyzer,
-  LCLType, LCLProc, LMessages, LCLIntf, SynEditTypes;
+  ActnList, Menus, GraphType, Math, Types, StdCtrls, BGRABitmap,
+  BGRABitmapTypes, SynEdit, SynPluginSyncroEdit, SynEditMarkupHighAll,
+  SynCompletion, SynEditMarkupFoldColoring, CIDE.TopazHighlighter, CIDE.Utils,
+  CIDE.Markups, CIDE.CodeHints, Topaz.SourceUtils, Topaz.CodeAnalyzer, LCLType,
+  LCLProc, LMessages, LCLIntf, attabs, SynEditTypes;
 
 type
 
@@ -27,45 +25,35 @@ type
     Action3: TAction;
     Action4: TAction;
     Action5: TAction;
+    MainTabs: TATTabs;
     MainImageList: TImageList;
     MainActionList: TActionList;
     MainEditor: TSynEdit;
-    MainMenu: TMainMenu;
     MainSynCompletion: TSynCompletion;
     MainSynPluginSyncroEdit: TSynPluginSyncroEdit;
-    MenuItem1: TMenuItem;
-    MenuItem10: TMenuItem;
-    MenuItem11: TMenuItem;
-    MenuItem12: TMenuItem;
-    MenuItem13: TMenuItem;
-    MenuItem14: TMenuItem;
-    MenuItem15: TMenuItem;
-    MenuItem16: TMenuItem;
-    MenuItem17: TMenuItem;
-    MenuItem18: TMenuItem;
-    MenuItem19: TMenuItem;
-    MenuItem2: TMenuItem;
-    MenuItem20: TMenuItem;
-    MenuItem21: TMenuItem;
-    MenuItem22: TMenuItem;
-    MenuItem23: TMenuItem;
-    MenuItem24: TMenuItem;
-    MenuItem25: TMenuItem;
-    MenuItem26: TMenuItem;
-    MenuItem27: TMenuItem;
-    MenuItem3: TMenuItem;
-    MenuItem4: TMenuItem;
-    MenuItem5: TMenuItem;
-    MenuItem6: TMenuItem;
-    MenuItem7: TMenuItem;
-    MenuItem8: TMenuItem;
-    MenuItem9: TMenuItem;
 
     procedure acThemeExecute(Sender: TObject);
+    procedure FormChangeBounds(Sender: TObject);
+    procedure FormResize(Sender: TObject);
+    procedure MainTabsDblClick(Sender: TObject);
+    procedure MainTabsMouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure MainTabsMouseLeave(Sender: TObject);
+    procedure MainTabsMouseMove(Sender: TObject; Shift: TShiftState; X,
+      Y: Integer);
     procedure FormActivate(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
+    procedure FormMouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure FormMouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
+    procedure FormMouseUp(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure FormPaint(Sender: TObject);
+    procedure FormWindowStateChange(Sender: TObject);
     procedure MainEditorChange(Sender: TObject);
+    procedure MainEditorMouseEnter(Sender: TObject);
+    procedure MainEditorMouseLeave(Sender: TObject);
     procedure MainEditorShowHint(Sender: TObject; HintInfo: PHintInfo);
     procedure MainEditorStatusChange(Sender: TObject; Changes: TSynStatusChanges
       );
@@ -76,10 +64,12 @@ type
     procedure MainSynCompletionExecute(Sender: TObject);
   private
     FCodeAnalyzer: TTopazDocCodeAnalyzer;
+    FTabsCursorPos: TPoint;
   public
     procedure UpdateTheme;
     procedure UpdateMenuTheme;
     procedure UpdateSynEditGlyphs;
+    procedure UpdateTitleBarBounds;
     function Highlighter: TTopazSyntaxHighlighter;
   end;
 
@@ -97,6 +87,8 @@ begin
   Caption := Application.Title;
 
   FCodeAnalyzer := TTopazDocCodeAnalyzer.Create;
+  MainTabs.ColorBg := AccentTitleBarColor;
+  FTabsCursorPos := TPoint.Create(-1, -1);
 
   //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Random.tpz');
   //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Messages.tpz');
@@ -120,9 +112,138 @@ begin
   FCodeAnalyzer.Free;
 end;
 
+procedure TMainForm.FormMouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  TitleBarMouseDown := true;
+  Invalidate;
+end;
+
+procedure TMainForm.FormMouseMove(Sender: TObject; Shift: TShiftState; X,
+  Y: Integer);
+begin
+
+end;
+
+procedure TMainForm.FormMouseUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  TitleBarMouseDown := false;
+  Invalidate;
+end;
+
+procedure TMainForm.FormPaint(Sender: TObject);
+var
+  r: TRect;
+  bmp, logo: TBGRABitmap;
+  padding, h: Integer;
+  {$ifdef windows}
+  rbtn: TCustomTitleBarButtonRects;
+  cbtn: TBGRAPixel;
+  mpoint: TPoint;
+  hbtn: TCustomTitleBarHoveredButton = ctbNone;
+  {$endif}
+begin
+  r := TitleBarRect(self);
+
+  Canvas.Brush.Color := AccentTitleBarColor;
+  Canvas.FillRect(r);
+
+  bmp := TBGRABitmap.Create(r.Width, r.Height, AccentTitleBarColor);
+  try
+    logo := TBGRABitmap.Create;
+    try
+      logo.LoadFromResource('TOPAZ_512');
+      padding := Round(r.Height * 0.15);
+      h := r.Height - padding * 2;
+      BGRAReplace(logo, logo.Resample(Round(logo.Width * h / logo.Height), h, rmFineResample));
+      bmp.PutImage(padding, padding, logo, dmDrawWithTransparency);
+    finally
+      logo.Free;
+    end;
+
+    {$ifdef windows}
+    rbtn := Win32TitleBarButtonRects(self);
+    rbtn.Close.Bottom -= rbtn.Close.Top;
+    rbtn.Close.Top := 0;
+    rbtn.Maximize.Bottom -= rbtn.Maximize.Top;
+    rbtn.Maximize.Top := 0;
+    rbtn.Minimize.Bottom -= rbtn.Minimize.Top;
+    rbtn.Minimize.Top := 0;
+
+    mpoint := ScreenToClient(Mouse.CursorPos);
+
+    if rbtn.Close.Contains(mpoint) then
+      hbtn := ctbClose
+    else if rbtn.Maximize.Contains(mpoint) then
+      hbtn := ctbMaximize
+    else if rbtn.Minimize.Contains(mpoint) then
+      hbtn := ctbMinimize;
+
+    cbtn := Lighten(IfThen(hbtn = ctbClose, RGB($CC, 0, 0), Lighten(AccentTitleBarColor, 160)), IfThen(TitleBarMouseDown, 80, 100));
+
+    if hbtn = ctbClose then
+      bmp.FillRect(rbtn.Close, cbtn, dmDrawWithTransparency)
+    else if hbtn = ctbMaximize then
+      bmp.FillRect(rbtn.Maximize, cbtn, dmDrawWithTransparency)
+    else if hbtn = ctbMinimize then
+      bmp.FillRect(rbtn.Minimize, cbtn, dmDrawWithTransparency);
+
+    h := Scale96ToForm(5);
+    padding := Scale96ToForm(2);
+
+    mpoint := rbtn.Close.CenterPoint;
+    cbtn := IfThen(Active or (hbtn = ctbClose), clWhite, $00AAAAAA);
+    bmp.DrawLineAntialias(mpoint.X - h, mpoint.Y - h, mpoint.X + h, mpoint.Y + h, cbtn, 1);
+    bmp.DrawLineAntialias(mpoint.X - h, mpoint.Y + h, mpoint.X + h, mpoint.Y - h, cbtn, 1);
+
+    mpoint := rbtn.Minimize.CenterPoint;
+    cbtn := IfThen(Active or (hbtn = ctbMinimize), clWhite, $00AAAAAA);
+    bmp.DrawLineAntialias(mpoint.X - h, mpoint.Y, mpoint.X + h, mpoint.Y, cbtn, 1);
+
+    mpoint := rbtn.Maximize.CenterPoint;
+    cbtn := IfThen(Active or (hbtn = ctbMaximize), clWhite, $00AAAAAA);
+    if WindowState = wsMaximized then begin
+      bmp.RoundRectAntialias(mpoint.X - h, mpoint.Y - h + padding, mpoint.X + h - padding, mpoint.Y + h, 2, 2, cbtn, 1);
+      bmp.DrawPolyLineAntialias(Concat([TPointF.Create(mpoint.X - h + padding, mpoint.Y - h)],
+      BezierCurve(TPointF.Create(mpoint.X + h - padding, mpoint.Y - h), TPointF.Create(mpoint.X + h, mpoint.Y - h),
+      TPointF.Create(mpoint.X + h, mpoint.Y)).ToPoints(), [TPointF.Create(mpoint.X + h, mpoint.Y + h - padding)]), cbtn, 1);
+    end else bmp.RoundRectAntialias(mpoint.X - h, mpoint.Y - h, mpoint.X + h, mpoint.Y + h, 2, 2, cbtn, 1);
+    {$endif}
+
+    bmp.Draw(Canvas, r.Left, r.Top, true);
+  finally
+    bmp.Free;
+  end;
+end;
+
+procedure TMainForm.FormWindowStateChange(Sender: TObject);
+begin
+  FTabsCursorPos := TPoint.Create(-1, -1);
+
+  if WindowState <> wsMaximized then begin
+    if Left < 0 then
+      Left := 0;
+    if Top < 0 then
+      Top := 0;
+  end;
+
+  UpdateTitleBarBounds;
+end;
+
 procedure TMainForm.MainEditorChange(Sender: TObject);
 begin
   FCodeAnalyzer.AnalyzeSourceCode(MainEditor.Lines.Text{%H-});
+end;
+
+procedure TMainForm.MainEditorMouseEnter(Sender: TObject);
+begin
+  Repaint;
+end;
+
+procedure TMainForm.MainEditorMouseLeave(Sender: TObject);
+begin
+  Repaint;
 end;
 
 procedure TMainForm.MainEditorShowHint(Sender: TObject; HintInfo: PHintInfo);
@@ -316,10 +437,57 @@ begin
   UpdateTheme;
 end;
 
+procedure TMainForm.FormChangeBounds(Sender: TObject);
+begin
+
+end;
+
+procedure TMainForm.FormResize(Sender: TObject);
+begin
+  UpdateTitleBarBounds;
+end;
+
+procedure TMainForm.MainTabsDblClick(Sender: TObject);
+var
+  dummy: Boolean;
+begin
+  if MainTabs.GetTabAt(FTabsCursorPos.X, FTabsCursorPos.Y, dummy) <> cTabIndexNone then exit;
+
+  {$ifdef windows}
+  if WindowState = wsMaximized then
+    WindowState := wsNormal
+  else if WindowState = wsNormal then
+    WindowState := wsMaximized;
+  {$endif}
+end;
+
+procedure TMainForm.MainTabsMouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+var
+  dummy: Boolean;
+begin
+  if MainTabs.GetTabAt(X, Y, dummy) <> cTabIndexNone then exit;
+
+  {$ifdef windows}
+  ReleaseCapture;
+  SendMessageW(Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+  {$endif}
+end;
+
+procedure TMainForm.MainTabsMouseLeave(Sender: TObject);
+begin
+  FTabsCursorPos := TPoint.Create(-1, -1);
+end;
+
+procedure TMainForm.MainTabsMouseMove(Sender: TObject; Shift: TShiftState; X,
+  Y: Integer);
+begin
+  FTabsCursorPos := TPoint.Create(X, Y);
+end;
+
 procedure TMainForm.FormActivate(Sender: TObject);
 begin
-  SetupFormTitleBar(Self);
-  MainEditor.Invalidate;
+  UpdateTitleBarBounds;
 end;
 
 procedure TMainForm.UpdateTheme;
@@ -368,15 +536,16 @@ var
 {$ENDIF}
 begin
   {$IFDEF WINDOWS}
+  MainFormInst := Self;
   Prev := Windows.WNDPROC(SetWindowLongPtr(Self.Handle, GWL_WNDPROC, {%H-}PtrInt(@WndCallback)));
   if not Assigned(PrevWndProc) then
     PrevWndProc:= Prev;
 
-  FillChar(mi{%H-}, sizeof(mi), 0);
-  mi.cbSize := sizeof(mi);
-  mi.fMask := MIM_BACKGROUND or MIM_APPLYTOSUBMENUS;
-  mi.hbrBack := CreateSolidBrush(IfThen(DarkModeActive, $252525, $f8f8f8));
-  SetMenuInfo(MainMenu.Handle, @mi);
+  //FillChar(mi{%H-}, sizeof(mi), 0);
+  //mi.cbSize := sizeof(mi);
+  //mi.fMask := MIM_BACKGROUND or MIM_APPLYTOSUBMENUS;
+  //mi.hbrBack := CreateSolidBrush(IfThen(DarkModeActive, $252525, $f8f8f8));
+  //SetMenuInfo(MainMenu.Handle, @mi);
   {$ENDIF}
 end;
 
@@ -401,6 +570,21 @@ begin
   finally
     bmp.Free;
   end;
+end;
+
+procedure TMainForm.UpdateTitleBarBounds;
+var
+  r: TRect;
+begin
+  r := TitleBarRect(self);
+  MainEditor.BorderSpacing.Top := r.Top + r.Height;
+  MainEditor.Invalidate;
+  MainTabs.Top := MainEditor.Top - MainTabs.Height;
+  {$ifdef windows}
+  MainTabs.Width := Win32TitleBarButtonRects(self).Minimize.Left - MainTabs.Left - 1;
+  {$else}
+  MainTabs.Width := Width - MainTabs.Left - 1;
+  {$endif}
 end;
 
 function TMainForm.Highlighter: TTopazSyntaxHighlighter;
