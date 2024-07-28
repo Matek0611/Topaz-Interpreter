@@ -35,6 +35,7 @@ object MainForm: TMainForm
     Font.Quality = fqCleartypeNatural
     ParentColor = False
     ParentFont = False
+    PopupMenu = EditorPopupMenu
     TabOrder = 0
     OnMouseEnter = MainEditorMouseEnter
     OnMouseLeave = MainEditorMouseLeave
@@ -534,10 +535,17 @@ object MainForm: TMainForm
     OnMouseLeave = MainTabsMouseLeave
     OnMouseMove = MainTabsMouseMove
     OnMouseDown = MainTabsMouseDown
+    OnResize = MainTabsResize
     DoubleBuffered = True
+    ColorCloseBgOver = 204
+    ColorCloseBorderOver = 204
+    ColorDropMark = clBlack
     OptButtonLayout = '<,>v'
+    OptVarWidth = True
+    OptTruncateCaption = acsmRight
     OptTabHeight = 35
     OptShowFlat = True
+    OptShowXButtons = atbxShowActiveAndMouseOver
     OptShowPinnedText = '!'
     OptHintForX = 'Close tab'
     OptHintForPlus = 'Add tab'
@@ -1017,5 +1025,17 @@ object MainForm: TMainForm
       EC6C3A15B22827D062AC3DF1BD95CA65AA63A8C71F31C12D66945BE43B637C67
       F2F019C0429FA98F066BB0064B6DEBFF463D51B0
     }
+  end
+  object EditorPopupMenu: TPopupMenu
+    OnDrawItem = MainMenuDrawItem
+    OnMeasureItem = MainMenuMeasureItem
+    Left = 216
+    Top = 121
+    object MenuItem1: TMenuItem
+      Caption = 'MenuItem1'
+    end
+    object MenuItem2: TMenuItem
+      Caption = 'MenuItem2'
+    end
   end
 end

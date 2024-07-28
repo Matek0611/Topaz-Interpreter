@@ -952,14 +952,14 @@ type
     vcNop := 0,
     vcPos,
     vcPushl, vcPushstr, vcPush, vcPop,
-    vcVar, vcConst,
+    vcVar, vcConst, vcRef,
     vcMove, vcSet,
     vcPushsf, vcPopsf,
     vcCse, vcCsl,
     vcDoc, vcHint, vcHintm, vcAttr,
     vcOpu, vcOpb, vcTest,
     vcLoop, vcLoopb, vcLoopc,
-    vcCall, vcCallext, vcYield, vcRet
+    vcCall, vcCallext, vcCallg, vcYield, vcRet
   );
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);

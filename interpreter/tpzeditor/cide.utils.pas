@@ -43,6 +43,7 @@ var
 const
   WIN32_BTN_SIZE = 47;
 
+procedure Win32MenuApplyBackColor(AHandle: HMENU; AColor: TColor);
 function Win32TitleBarRect(AForm: TForm): TRect;
 function Win32TitleBarButtonRects(AForm: TForm): TCustomTitleBarButtonRects;
 function WndCallback(AHWnd: HWND; uMsg: UINT; wParam: WParam; lParam: LParam): LRESULT; stdcall;
@@ -141,6 +142,25 @@ begin
 end;
 
 {$ifdef windows}
+procedure Win32MenuApplyBackColor(AHandle: HMENU; AColor: TColor);
+var
+  mi: TMENUINFO;
+  s: DWORD;
+begin
+  FillChar(mi{%H-}, sizeof(mi), 0);
+  mi.cbSize := sizeof(mi);
+
+  if not GetMenuInfo(AHandle, @mi) then exit;
+
+  s := mi.dwStyle;
+  FillChar(mi{%H-}, sizeof(mi), 0);
+  mi.cbSize := sizeof(mi);
+  mi.fMask := MIM_BACKGROUND or MIM_APPLYTOSUBMENUS or MIM_STYLE;
+  mi.hbrBack := CreateSolidBrush(AColor);
+  mi.dwStyle := s and not (WS_EX_DLGMODALFRAME or WS_EX_WINDOWEDGE or WS_EX_TOOLWINDOW);
+  SetMenuInfo(AHandle, @mi);
+end;
+
 function Win32DPIScale(AValue: LongInt; ADPI: LongInt): LongInt;
 begin
   Result := Trunc(AValue * ADPI / 96);

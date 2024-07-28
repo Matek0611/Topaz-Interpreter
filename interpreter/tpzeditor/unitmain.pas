@@ -31,6 +31,9 @@ type
     MainEditor: TSynEdit;
     MainSynCompletion: TSynCompletion;
     MainSynPluginSyncroEdit: TSynPluginSyncroEdit;
+    MenuItem1: TMenuItem;
+    MenuItem2: TMenuItem;
+    EditorPopupMenu: TPopupMenu;
 
     procedure acThemeExecute(Sender: TObject);
     procedure FormChangeBounds(Sender: TObject);
@@ -62,6 +65,7 @@ type
     procedure MainMenuMeasureItem(Sender: TObject; ACanvas: TCanvas;
       var AWidth, AHeight: Integer);
     procedure MainSynCompletionExecute(Sender: TObject);
+    procedure MainTabsResize(Sender: TObject);
   private
     FCodeAnalyzer: TTopazDocCodeAnalyzer;
     FTabsCursorPos: TPoint;
@@ -87,7 +91,6 @@ begin
   Caption := Application.Title;
 
   FCodeAnalyzer := TTopazDocCodeAnalyzer.Create;
-  MainTabs.ColorBg := AccentTitleBarColor;
   FTabsCursorPos := TPoint.Create(-1, -1);
 
   //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Random.tpz');
@@ -311,7 +314,7 @@ begin
   end;
 
   ACanvas.Font.Name := 'default';
-  ACanvas.Font.Size := IfThen(bInBar, 9, 10);
+  ACanvas.Font.Size := 9;
   ACanvas.Font.Style := [];
 
   Windows.GetTextExtentPoint(ACanvas.Handle, PChar(cSampleShort), Length(cSampleShort), ExtCell);
@@ -430,6 +433,11 @@ begin
   MainSynCompletion.TheForm.Font.Color := Highlighter.IdentifierAttr.Foreground;
 end;
 
+procedure TMainForm.MainTabsResize(Sender: TObject);
+begin
+  FTabsCursorPos := TPoint.Create(-1, -1);
+end;
+
 procedure TMainForm.acThemeExecute(Sender: TObject);
 begin
   acTheme.Checked := not acTheme.Checked;
@@ -518,14 +526,22 @@ begin
   MainSynPluginSyncroEdit.MarkupInfoCurrent.Background := Highlighter.SyncroMatchActive;
   MainSynPluginSyncroEdit.MarkupInfoSync.Background := Highlighter.SyncroMatchSync;
 
+  MainTabs.ColorActiveMark := AccentColor;
+  MainTabs.ColorArrow := $00AAAAAA;
+  MainTabs.ColorArrowOver := clWhite;
+  MainTabs.ColorBg := AccentTitleBarColor;
+  MainTabs.ColorSeparator := Lighten(AccentTitleBarColor, 160);
+  MainTabs.ColorTabActive := MainEditor.Color;
+  MainTabs.ColorTabPassive := Lighten(AccentTitleBarColor, 60);
+  MainTabs.ColorTabOver := Lighten(AccentTitleBarColor, 140);
+  MainTabs.ColorCloseX := $00AAAAAA;
+  MainTabs.ColorCloseXOver := clWhite;
+
   UpdateSynEditGlyphs;
 
   SetControlDarkMode(MainEditor, acTheme.Checked);
   SetControlDarkMode(FindFormControl(MainSynCompletion.TheForm, TScrollBar) as TWinControl, acTheme.Checked);
   UpdateMenuTheme;
-
-  Width := Width + 1;
-  Width := Width - 1;
 end;
 
 procedure TMainForm.UpdateMenuTheme;
@@ -540,6 +556,8 @@ begin
   Prev := Windows.WNDPROC(SetWindowLongPtr(Self.Handle, GWL_WNDPROC, {%H-}PtrInt(@WndCallback)));
   if not Assigned(PrevWndProc) then
     PrevWndProc:= Prev;
+
+  //Win32MenuApplyBackColor(EditorPopupMenu.Handle, IfThen(DarkModeActive, $252525, $f8f8f8));
 
   //FillChar(mi{%H-}, sizeof(mi), 0);
   //mi.cbSize := sizeof(mi);

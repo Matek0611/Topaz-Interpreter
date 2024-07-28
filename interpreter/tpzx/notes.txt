@@ -82,7 +82,7 @@ begin
 end;
 
 type tk = class
-  [static, attribute()]
+  @[static, attribute()]
   method test(): integer;
   begin
 

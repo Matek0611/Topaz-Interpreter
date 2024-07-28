@@ -111,3 +111,9 @@ begin
   yield value; ...
 end;
 ```
+
+## Extract Values
+
+```pascal
+extract collection to a, ..b;
+```
