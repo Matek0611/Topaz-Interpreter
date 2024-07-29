@@ -75,6 +75,7 @@ type
 
   TTopazXType = class(TTopazXDetailedAtom)
   protected
+    FCustomName: TTopazSourceString;
     FKind: TTopazObjectKind;
     FVM: TTopazXVirtualMachine;
   public
@@ -97,6 +98,7 @@ type
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; virtual;
 
     property Kind: TTopazObjectKind read FKind;
+    property CustomName: TTopazSourceString read FCustomName;
     property VM: TTopazXVirtualMachine read FVM;
   end;
 
@@ -367,7 +369,6 @@ type
   private
     FCoding: TTopazXTypeStringCoding;
     FCustomCode: TSystemCodePage;
-    FCustomName: TTopazSourceString;
   public
     constructor Create(const ACoding: TTopazXTypeStringCoding); overload;
     constructor Create(const ACustomCode: TSystemCodePage; ACustomName: TTopazSourceString); overload;
@@ -397,7 +398,6 @@ type
 
     property Coding: TTopazXTypeStringCoding read FCoding;
     property CustomCode: TSystemCodePage read FCustomCode;
-    property CustomName: TTopazSourceString read FCustomName;
   end;
 
   { TTopazXTypeCustomRange }
@@ -406,7 +406,6 @@ type
   protected type
     PType = ^T;
   private
-    FCustomName: TTopazSourceString;
     FValueFrom: T;
     FValueTo: T;
   protected
@@ -428,7 +427,6 @@ type
 
     property ValueFrom: T read FValueFrom;
     property ValueTo: T read FValueTo;
-    property CustomName: TTopazSourceString read FCustomName;
     property ValuesKind: TTopazObjectKind read FValuesKind;
   end;
 
@@ -528,7 +526,6 @@ type
   TTopazXTypeEnum = class(TTopazXType)
   private
     FElements: TTopazXTypeEnumElements;
-    FEnumName: TTopazSourceString;
   public
     constructor Create(const AName: TTopazSourceString); reintroduce;
     destructor Destroy; override;
@@ -551,7 +548,6 @@ type
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Elements: TTopazXTypeEnumElements read FElements;
-    property EnumName: TTopazSourceString read FEnumName;
   end;
 
   { TTopazXTypeArrayData }
@@ -713,7 +709,7 @@ type
     function Compare(A: TTopazXManagedObject): TValueRelationship; override; overload;
     function Compare(A: TTopazXObject): TValueRelationship; overload;
 
-    procedure PerformCast(AType: TTopazXType; out AResult: TTopazXObject); inline;
+    function PerformCast(AType: TTopazXType; out AResult: TTopazXObject): Boolean; inline;
     procedure PerformUnaryOperation(const AOperand: TTopazSourceTokenKind;
       out AResult: TTopazXObject);
     procedure PerformBinaryOperation(AOther: TTopazXObject;
@@ -1080,6 +1076,7 @@ begin
 
   FKind := okNone;
   FVM := nil;
+  FCustomName := '';
 end;
 
 function TTopazXType.DefaultValue: TTopazXObject;
@@ -1130,7 +1127,7 @@ end;
 
 function TTopazXType.Name: TTopazSourceString;
 begin
-  Result := '';
+  Result := FCustomName;
 end;
 
 function TTopazXType.NameHash: UInt32;
@@ -1237,7 +1234,10 @@ end;
 
 function TTopazXTypeAuto.Name: TTopazSourceString;
 begin
-  Result := 'AUTO';
+  Result := inherited Name;
+
+  if Result = '' then
+    Result := 'AUTO';
 end;
 
 procedure TTopazXTypeAuto.InitializeObject(AObject: TTopazXObject);
@@ -1409,6 +1409,9 @@ end;
 
 function TTopazXTypeNatural.Name: TTopazSourceString;
 begin
+  Result := inherited Name;
+
+  if Result = '' then
   case FSize of
     tnsTiny:
       Result := 'TINYNATURAL';
@@ -1726,6 +1729,9 @@ end;
 
 function TTopazXTypeInteger.Name: TTopazSourceString;
 begin
+  Result := inherited Name;
+
+  if Result = '' then
   case FSize of
     tnsTiny:
       Result := 'TINYINTEGER';
@@ -1958,6 +1964,9 @@ end;
 
 function TTopazXTypeFloat.Name: TTopazSourceString;
 begin
+  Result := inherited Name;
+
+  if Result = '' then
   case FSize of
     tfsSingle:
       Result := 'SINGLE';
@@ -2111,7 +2120,10 @@ end;
 
 function TTopazXTypeBoolean.Name: TTopazSourceString;
 begin
-  Result := 'BOOLEAN';
+  Result := inherited Name;
+
+  if Result = '' then
+    Result := 'BOOLEAN';
 end;
 
 procedure TTopazXTypeBoolean.InitializeObject(AObject: TTopazXObject);
@@ -2257,7 +2269,10 @@ end;
 
 function TTopazXTypeChar.Name: TTopazSourceString;
 begin
-  Result := IfThen(FWide, 'WIDECHAR', 'CHAR');
+  Result := inherited Name;
+
+  if Result = '' then
+    Result := IfThen(FWide, 'WIDECHAR', 'CHAR');
 end;
 
 procedure TTopazXTypeChar.InitializeObject(AObject: TTopazXObject);
@@ -2416,7 +2431,10 @@ end;
 
 function TTopazXTypeCString.Name: TTopazSourceString;
 begin
-  Result := IfThen(FWide, 'CWIDESTRING', 'CSTRING');
+  Result := inherited Name;
+
+  if Result = '' then
+    Result := IfThen(FWide, 'CWIDESTRING', 'CSTRING');
 end;
 
 procedure TTopazXTypeCString.InitializeObject(AObject: TTopazXObject);
@@ -2631,9 +2649,10 @@ end;
 
 function TTopazXTypeString.Name: TTopazSourceString;
 begin
-  if FCustomName <> '' then
-    Result := FCustomName
-  else case FCoding of
+  Result := inherited Name;
+
+  if Result = '' then
+  case FCoding of
     tscAnsi:
       Result := 'ANSISTRING';
     tscWide:
@@ -3121,7 +3140,7 @@ begin
   inherited Create;
 
   FElements := TTopazXTypeEnumElements.Create();
-  FEnumName := TopazUpperCase(AName);
+  FCustomName := TopazUpperCase(AName);
 end;
 
 destructor TTopazXTypeEnum.Destroy;
@@ -3185,7 +3204,7 @@ end;
 
 function TTopazXTypeEnum.Name: TTopazSourceString;
 begin
-  Result := FEnumName;
+  Result := FCustomName;
 end;
 
 procedure TTopazXTypeEnum.InitializeObject(AObject: TTopazXObject);
@@ -3420,7 +3439,10 @@ end;
 
 function TTopazXTypeArray.Name: TTopazSourceString;
 begin
-  Result := 'ARRAY OF ' + FArrayType.Name;
+  Result := inherited Name;
+
+  if Result = '' then
+    Result := 'ARRAY OF ' + FArrayType.Name;
 end;
 
 procedure TTopazXTypeArray.InitializeObject(AObject: TTopazXObject);
@@ -3472,7 +3494,10 @@ end;
 
 function TTopazXTypePointer.Name: TTopazSourceString;
 begin
-  Result := 'POINTER';
+  Result := inherited Name;
+
+  if Result = '' then
+    Result := 'POINTER';
 end;
 
 procedure TTopazXTypePointer.InitializeObject(AObject: TTopazXObject);
@@ -3559,7 +3584,10 @@ end;
 
 function TTopazXTypeDelegate.Name: TTopazSourceString;
 begin
-  Result := 'DELEGATE';
+  Result := inherited Name;
+
+  if Result = '' then
+    Result := 'DELEGATE';
 end;
 
 procedure TTopazXTypeDelegate.InitializeObject(AObject: TTopazXObject);
@@ -3693,11 +3721,10 @@ begin
     Result := FTyp.Compare(Self, A);
 end;
 
-procedure TTopazXObject.PerformCast(AType: TTopazXType; out
-  AResult: TTopazXObject);
+function TTopazXObject.PerformCast(AType: TTopazXType; out
+  AResult: TTopazXObject): Boolean;
 begin
-  if not FTyp.Cast(Self, AType, AResult) then ;
-    //raise ETopazSourceError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, UnicodeFormat(TOPAZ_RS_RUNTIME_INVALID_TYPECAST, [FTyp.Name, AType.Name]), TOPAZ_RUNTIME_INVALID_TYPECAST, nil);
+  Result := FTyp.Cast(Self, AType, AResult);
 end;
 
 procedure TTopazXObject.PerformUnaryOperation(
@@ -3740,10 +3767,13 @@ begin
   if FValue = AValue then exit;
 
   if Assigned(FValue) then
-    FValue.Free;
+    FValue.Disconnect;
 
-  FValue := AValue.Clone;
-  //FValue.cast;
+  FValue := AValue;
+  FValue.Connect;
+
+  if not FValue.IsManaged then
+    FTyp.FVM.FGC.Add(FValue);
 end;
 
 function TTopazXVariable.GetDefaultValue: TTopazXObject;
@@ -3781,15 +3811,15 @@ begin
 end;
 
 function TTopazXVariable.Assign(AObject: TTopazXObject): Boolean;
+var
+  casted: TTopazXObject;
 begin
-  Result := false;
+  Result := FTyp = AObject.Typ;
 
-  if FTyp.IsAuto then
-    //Result := FTyp.
-  else if not FTyp.CompatibileWith(AObject.FTyp) then
-    exit;
-
-  //todo set var val...
+  if Result then
+    Value := AObject
+  else if AObject.PerformCast(FTyp, casted) then
+    Value := casted;
 end;
 
 { TTopazXConstant }
