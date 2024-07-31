@@ -53,6 +53,7 @@ var
   txt: UnicodeString;
 begin
   if Interactive or not FileExists(TopazArguments[0]) then begin
+    Interactive := true;
     ConsoleWrite('>>> ', ConsoleRGB(255, 124, 0));
 
     UserInput := ConsoleReadLine;
@@ -65,10 +66,19 @@ begin
       UserInput += txt;
     end;
 
-    VM.Run(TOPAZ_CONSOLE_IO_NAME, UserInput);
+    if not VM.Run(TOPAZ_CONSOLE_IO_NAME, UserInput) and VM.LastError.Occured then begin
+      if VM.LastError.Kind = ETopazExit then
+        Terminate(VM.LastError.Code)
+      else begin
+        ConsoleErrorLine(VM.LastError.Message, ConsoleRGB(255, 0, 0));
+
+        if not Interactive then
+          Terminate(VM.LastError.Code);
+      end;
+    end;
   end else begin
     try
-      if not VM.RunFromFile(TopazArguments[0]) and (VM.LastError = SOURCE_FILE_READ_ERROR) then
+      if not VM.RunFromFile(TopazArguments[0]) and (VM.LastError.Code = -2) then
         raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secReadFile, [TopazArguments[0]]);
     finally
       Terminate;

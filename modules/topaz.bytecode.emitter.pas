@@ -83,7 +83,7 @@ type
     destructor Destroy; override;
 
     procedure Parse(const AFileName, ASource: TTopazSourceString;
-      out AStatements: TTopazStatements; out AError: TTopazSourceString);
+      out AStatements: TTopazStatements; out AError: TTopazExceptionInfo);
 
     property Current: TTopazSourceToken read FCurrent;
     property HasError: Boolean read FHasError;
@@ -141,10 +141,11 @@ type
     property Names: TTopazXEmitterNames read FNames;
   end;
 
-var // For literals. Treat as const!
+var // For literals and operators. Treat as const!
   AUTO_HASH, UNICODESTRING_HASH, BOOLEAN_HASH, DOUBLE_HASH, CHAR_HASH,
   WIDECHAR_HASH, INTEGER_HASH, LONGINTEGER_HASH, LONGNATURAL_HASH,
-  TINYNATURAL_HASH, NATURAL_HASH, TINYINTEGER_HASH: UInt32;
+  TINYNATURAL_HASH, NATURAL_HASH, TINYINTEGER_HASH,
+  CAST_HASH: UInt32;
 
 function Hash(const AText: TTopazSourceString): UInt32; inline;
 function IsBuiltInType(const AName: TTopazSourceString): Boolean;
@@ -197,6 +198,7 @@ begin
   TINYNATURAL_HASH := Hash('TINYNATURAL');
   NATURAL_HASH := Hash('NATURAL');
   TINYINTEGER_HASH := Hash('TINYINTEGER');
+  CAST_HASH := Hash(':=');
 end;
 
 function Hash(const AText: TTopazSourceString): UInt32;
@@ -1835,14 +1837,14 @@ begin
 end;
 
 procedure TTopazXParser.Parse(const AFileName, ASource: TTopazSourceString; out
-  AStatements: TTopazStatements; out AError: TTopazSourceString);
+  AStatements: TTopazStatements; out AError: TTopazExceptionInfo);
 var
   s: TTopazStatement;
   r: TTopazXResolver;
 begin
   try
     FHasError := false;
-    AError := '';
+    AError.Clear;
 
     AStatements := TTopazStatements.Create;
 
@@ -1865,12 +1867,18 @@ begin
       r.Free;
     end;
   except
-    on es: ETopazSyntaxError do begin
-      AError := es.ToString;
+    on E: ETopazSyntaxError do begin
+      AError.Occured := true;
+      AError.Message := E.ToString;
+      AError.Code := E.Code;
+      AError.Kind := ETopazSyntaxError;
       FHasError := true;
     end;
-    on e: Exception do begin
-      AError := WideFormat(TOPAZ_RS_ERROR_MSG_NATIVE, [e.ClassName, e.ToString]);
+    on E: Exception do begin
+      AError.Occured := true;
+      AError.Message := TopazOtherErrorName + ': ' + e.ToString;
+      AError.Code := -1;
+      AError.Kind := ETopazException;
       FHasError := true;
     end;
   end;

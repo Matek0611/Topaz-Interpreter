@@ -34,7 +34,8 @@ type
   TTopazRuntimeErrorCode = (
     recUnknown,
     recKeyboardInterrupt, recEnterCS, recInvalidObject,
-    recUnknownIdentifier, recExistingElement, recIncompatibileTypes
+    recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
+    recConstantAssigned
   );
 
 var

@@ -722,17 +722,23 @@ type
     property IsLiteral: Boolean read FIsLiteral;
   end;
 
+  TTopazXAnyVariableKind = (vkAny, vkVariable, vkConstant, vkFunction,
+    vkGenerator, vkGeneric);
+
   { TTopazXAnyVariable }
 
   TTopazXAnyVariable = class(TTopazXDetailedAtom)
   protected
     FName: TTopazSourceString;
+    FKind: TTopazXAnyVariableKind;
   public
+    constructor Create; override;
+
     function NameHash: UInt32; inline;
-    function IsConst: Boolean; virtual;
     function Assign(AObject: TTopazXObject): Boolean; virtual;
 
     property Name: TTopazSourceString read FName;
+    property Kind: TTopazXAnyVariableKind read FKind;
   end;
 
   { TTopazXVariable }
@@ -749,7 +755,6 @@ type
       ADefaultValue: TTopazXObject = nil); reintroduce;
     destructor Destroy; override;
 
-    function IsConst: Boolean; override;
     function Assign(AObject: TTopazXObject): Boolean; override;
 
     property Typ: TTopazXType read FTyp;
@@ -759,10 +764,15 @@ type
   { TTopazXConstant }
 
   TTopazXConstant = class(TTopazXVariable)
-  protected
-    procedure SetValue(const AValue: TTopazXObject); override;
+  private
+    FInitialized: Boolean;
   public
-    function IsConst: Boolean; override;
+    constructor Create(AName: TTopazSourceString; ATyp: TTopazXType;
+      ADefaultValue: TTopazXObject=nil); reintroduce;
+
+    function Assign(AObject: TTopazXObject): Boolean; override;
+
+    property Initialized: Boolean read FInitialized;
   end;
 
   { TTopazXVarConstMap }
@@ -955,7 +965,7 @@ type
     vcDoc, vcHint, vcHintm, vcAttr,
     vcOpu, vcOpb, vcTest,
     vcLoop, vcLoopb, vcLoopc,
-    vcCall, vcCallext, vcCallg, vcYield, vcRet
+    vcCall, vcCallext, vcCallg, vcYield, vcRet, vcExit
   );
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
@@ -967,7 +977,7 @@ type
     FGC: TTopazXGarbageCollector;
     FGlobalTypes: TTopazXTypes;
     FGlobalVarConst: TTopazXVarConstMap;
-    FLastError: TTopazSourceString;
+    FLastError: TTopazExceptionInfo;
     FModules: TTopazXModules;
     FNamespaces: TTopazXNamespaces;
     FPackages: TTopazInternalPackageManager;
@@ -998,7 +1008,7 @@ type
     property Modules: TTopazXModules read FModules;
     property Namespaces: TTopazXNamespaces read FNamespaces;
     property Preprocessor: TTopazSourceLexerData read FPreprocessor;
-    property LastError: TTopazSourceString read FLastError;
+    property LastError: TTopazExceptionInfo read FLastError;
     property Verbosity: TTopazXVirtualMachineVerbosity read FVerbosity write FVerbosity;
     property Packages: TTopazInternalPackageManager read FPackages;
     property GC: TTopazXGarbageCollector read FGC;
@@ -1547,8 +1557,21 @@ begin
         TTopazXTypeFloatRange(AType).UpdateValue(ACasted, v)
       else if AType is TTopazXTypeCharRange then
         TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v))
       else DoCancel;
     end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v));
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
     else DoCancel;
   end;
 end;
@@ -3745,14 +3768,17 @@ end;
 
 { TTopazXAnyVariable }
 
+constructor TTopazXAnyVariable.Create;
+begin
+  inherited Create;
+
+  FName := '';
+  FKind := vkAny;
+end;
+
 function TTopazXAnyVariable.NameHash: UInt32;
 begin
   Result := Hash(FName);
-end;
-
-function TTopazXAnyVariable.IsConst: Boolean;
-begin
-  Result := true;
 end;
 
 function TTopazXAnyVariable.Assign(AObject: TTopazXObject): Boolean;
@@ -3787,14 +3813,15 @@ begin
   inherited Create;
 
   FName := AName;
+  FKind := vkVariable;
   FTyp := ATyp;
 
-  if not Assigned(ADefaultValue) then
-    FValue := GetDefaultValue
-  else
-    FValue := ADefaultValue;
+  FValue := nil;
 
-  FValue.Connect;
+  if not Assigned(ADefaultValue) then
+    Assign(GetDefaultValue)
+  else
+    Assign(ADefaultValue);
 end;
 
 destructor TTopazXVariable.Destroy;
@@ -3803,11 +3830,6 @@ begin
     FValue.Disconnect;
 
   inherited Destroy;
-end;
-
-function TTopazXVariable.IsConst: Boolean;
-begin
-  Result := false;
 end;
 
 function TTopazXVariable.Assign(AObject: TTopazXObject): Boolean;
@@ -3824,14 +3846,22 @@ end;
 
 { TTopazXConstant }
 
-procedure TTopazXConstant.SetValue(const AValue: TTopazXObject);
+constructor TTopazXConstant.Create(AName: TTopazSourceString;
+  ATyp: TTopazXType; ADefaultValue: TTopazXObject);
 begin
-  //...
+  inherited Create(AName, ATyp, ADefaultValue);
+
+  FKind := vkConstant;
+  FInitialized := Assigned(ADefaultValue);
 end;
 
-function TTopazXConstant.IsConst: Boolean;
+function TTopazXConstant.Assign(AObject: TTopazXObject): Boolean;
 begin
-  Result := true;
+  if FInitialized then
+    exit(false);
+
+  Result := inherited Assign(AObject);
+  FInitialized := Result;
 end;
 
 { TTopazXVarConstMap }
@@ -4125,10 +4155,11 @@ var
   exceptobj: TTopazXObject = nil;
 
   procedure DoRaiseTopazException(const ACode: TTopazRuntimeErrorCode;
-    ACodeParams: array of const; ACatchable: Boolean = false); inline;
+    ACodeParams: array of const; ACatchable: Boolean = false);
   begin
-    // zmienić na ręczne błędy
-    //raise ETopazSourceError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, msg, ecode, nil);
+    if ACatchable then
+
+    else raise ETopazRuntimeError.Create(ACode, ACodeParams);
   end;
 
   function GetVarConst(const AID: UInt32): TTopazXAnyVariable; inline;
@@ -4214,7 +4245,7 @@ var
     UpdatePos;
     varconst := GetVarConst(varconstid);
 
-    if not (varconst is TTopazXVariable) then
+    if not (varconst.Kind in [vkVariable, vkConstant]) then
       DoRaiseTopazException(recInvalidObject, []);
 
     Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(TTopazXVariable(varconst).Value);
@@ -4270,11 +4301,23 @@ var
     v := GetVarConst(hname);
     obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.Last;
 
+    if not Assigned(obj) then
+      DoRaiseTopazException(recInvalidObject, []);
+
+    if (v.Kind in [vkVariable, vkConstant]) and (TTopazXVariable(v).Typ.Kind = okInstance) then
+      ;
+
     if not v.Assign(obj) then
-      if v is TTopazXVariable then
-        DoRaiseTopazException(recIncompatibileTypes, [TTopazXVariable(v).Typ.Name, obj.Typ.Name])
-      else
-        DoRaiseTopazException(recIncompatibileTypes, [v.Name, obj.Typ.Name]);
+    case v.Kind of
+      vkVariable:
+        DoRaiseTopazException(recIncompatibileTypes, [TTopazXVariable(v).Typ.Name, obj.Typ.Name]);
+      vkConstant:
+        if TTopazXConstant(v).Initialized then
+          DoRaiseTopazException(recConstantAssigned, [v.Name])
+        else
+          DoRaiseTopazException(recIncompatibileTypes, [TTopazXConstant(v).Typ.Name, obj.Typ.Name]);
+      else DoRaiseTopazException(recIncompatibileTypes, [v.Name, obj.Typ.Name]);
+    end;
   end;
 
   procedure DoSet; inline;
@@ -4426,7 +4469,7 @@ begin
   FCS := TCriticalSection.Create;
   FGC := TTopazXGarbageCollector.Create;
 
-  FLastError := '';
+  FLastError.Clear;
   FVerbosity := vmvModerate;
 
   InitGlobals;
@@ -4458,7 +4501,7 @@ var
   literals: TTopazSourceStringArray = nil;
 begin
   Result := true;
-  FLastError := '';
+  FLastError.Clear;
 
   if Trim(ACode) = '' then exit;
 
@@ -4471,7 +4514,7 @@ begin
         parser.Free;
       end;
 
-      if FLastError <> '' then
+      if FLastError.Occured then
         exit(false);
 
       emitter := TTopazXEmitter.Create(Self);
@@ -4489,13 +4532,26 @@ begin
         statements.Free;
     end;
   except
+    on E: ETopazExit do begin
+      Result := false;
+      FLastError.Occured := true;
+      FLastError.Message := E.ToString;
+      FLastError.Code := E.Code;
+      FLastError.Kind := ETopazExit;
+    end;
     on E: ETopazError do begin
       Result := false;
-      FLastError := E.ToString;
+      FLastError.Occured := true;
+      FLastError.Message := E.ToString;
+      FLastError.Code := E.Code;
+      FLastError.Kind := ETopazExceptionClass(E.ClassType);
     end;
     on E: Exception do begin
       Result := false;
-      FLastError := E{%H-}.ToString;
+      FLastError.Occured := true;
+      FLastError.Message := TopazOtherErrorName + ': ' + e.ToString;
+      FLastError.Code := -1;
+      FLastError.Kind := ETopazException;
     end;
   end;
 end;
@@ -4507,7 +4563,7 @@ var
   ucode: UnicodeString;
 begin
   Result := true;
-  FLastError := '';
+  FLastError.Clear;
 
   try
     ss := TStringStream.Create;
@@ -4519,7 +4575,10 @@ begin
     end;
   except
     Result := false;
-    FLastError := SOURCE_FILE_READ_ERROR;
+    FLastError.Occured := true;
+    FLastError.Message := SOURCE_FILE_READ_ERROR;
+    FLastError.Code := -2;
+    FLastError.Kind := ETopazException;
     exit;
   end;
 
@@ -4528,11 +4587,17 @@ begin
   except
     on E: ETopazError do begin
       Result := false;
-      FLastError := E.ToString;
+      FLastError.Occured := true;
+      FLastError.Message := E.ToString;
+      FLastError.Code := E.Code;
+      FLastError.Kind := ETopazExceptionClass(E.ClassType);
     end;
     on E: Exception do begin
       Result := false;
-      FLastError := E{%H-}.ToString;
+      FLastError.Occured := true;
+      FLastError.Message := TopazOtherErrorName + ': ' + e.ToString;
+      FLastError.Code := -1;
+      FLastError.Kind := ETopazException;
     end;
   end;
 end;

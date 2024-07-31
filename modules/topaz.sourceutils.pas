@@ -56,6 +56,18 @@ type
   ETopazException = class(Exception);
   ETopazExceptionClass = class of ETopazException;
 
+  { TTopazExceptionInfo }
+
+  TTopazExceptionInfo = record
+  public
+    Occured: Boolean;
+    Message: TTopazSourceString;
+    Code: Int64;
+    Kind: ETopazExceptionClass;
+  public
+    procedure Clear;
+  end;
+
   { ETopazError }
 
   ETopazError = class(ETopazException)
@@ -99,6 +111,17 @@ type
     function ToString: TTopazSourceString; override;
   end;
 
+  { ETopazExit }
+
+  ETopazExit = class(ETopazException)
+  private
+    FCode: LongInt;
+  public
+    constructor Create(const ACode: LongInt);
+
+    property Code: LongInt read FCode;
+  end;
+
   TTopazSourceTokenKind = (
       stkNone = 0,
       stkBegin, stkEnd,
@@ -118,7 +141,8 @@ type
       stkString, stkInteger, stkFloat, stkChar, stkIdentifier, stkType,
       stkEnhancedString, stkInterpolationStart, stkInterpolationEnd,
       stkNil, stkTrue, stkFalse, stkAs,
-      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkResult, stkExit,
+      stkVar, stkConst, stkClass, stkSelf, stkInherited,
+      stkResult, stkExit, stkReturn,
       stkFunction, stkProcedure, stkConstructor, stkDestructor, stkEnumerator,
       stkOperator, stkSpecialize, stkGeneric, stkGenerator, stkRangeDots,
       stkInterface, stkRecord, stkUnion,
@@ -533,6 +557,16 @@ begin
   Result := TTopazSourcePosition.Create('');
 end;
 
+{ TTopazExceptionInfo }
+
+procedure TTopazExceptionInfo.Clear;
+begin
+  Occured := false;
+  Message := '';
+  Code := 0;
+  Kind := ETopazException;
+end;
+
 { ETopazError }
 
 constructor ETopazError.Create(const ACode: TTopazSourceSize;
@@ -586,6 +620,15 @@ end;
 function ETopazRuntimeError.ToString: TTopazSourceString;
 begin
   Result := WideFormat(TopazRuntimeErrorName, [FCode]) + ': ' + WideFormat(TopazRuntimeErrorNames[TTopazRuntimeErrorCode(FCode)], FCodeParams, TopazConvertFormatSettings);
+end;
+
+{ ETopazExit }
+
+constructor ETopazExit.Create(const ACode: LongInt);
+begin
+  inherited Create('Topaz Exit');
+
+  FCode := ACode;
 end;
 
 { TTopazSourceToken }
