@@ -225,7 +225,7 @@ begin
     Next;
 
     if Match([stkSemicolon]) or Match([stkVar, stkConst, stkType, stkExit,
-      stkFunction, stkProcedure, stkProperty, stkOperator, stkClass, stkIf,
+      stkFunction, stkMethod, stkProperty, stkOperator, stkClass, stkIf,
       stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith, stkSpecialize,
       stkInline, stkBreak, stkContinue, stkAsm, stkProtected, stkDocComment],
       false) then break;
@@ -468,7 +468,7 @@ begin
         Next;
         Result := StmtProperty();
       end;
-      stkFunction, stkProcedure, stkOperator, stkGeneric: begin
+      stkFunction, stkMethod, stkOperator, stkGeneric: begin
         if FLexer.PeekToken.Kind in ([stkIdentifier] + TopazOverloadableOperators) then begin
           Next;
           Result := StmtFunc();
@@ -1444,8 +1444,8 @@ begin
       Result := ElmtInline();
     stkEnhancedString:
       Result := ElmtEnhancedString();
-    stkFunction, stkProcedure, stkGeneric:
-      Result := ElmtDelegate();
+    //stkFunction, stkProcedure, stkGeneric:
+    //  Result := ElmtDelegate();
     else raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secIllegalExpression, []);
   end;
 
@@ -1496,8 +1496,8 @@ var
   tok: TTopazSourceToken;
 begin
   case FPrevious.Kind of
-    stkFunction: ft := fdtFunction;
-    stkProcedure: ft := fdtProcedure;
+    //stkFunction: ft := fdtFunction;
+    //stkProcedure: ft := fdtProcedure;
     stkOperator: ft := fdtOperator;
     stkConstructor: ft := fdtConstructor;
     stkDestructor: ft := fdtDestructor;

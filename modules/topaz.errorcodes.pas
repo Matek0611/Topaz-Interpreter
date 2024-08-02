@@ -218,6 +218,10 @@ uses Topaz.SourceUtils;
 
 procedure TranslateErrorsResENGLISH;
 begin
+  {$ifdef windows}
+  {%H-}GetLocaleFormatSettings($0409, TopazVMFormatSettings);
+  {$endif}
+
   TopazErrorPositionDescription := '<%s>(%d,%d): ';
   TopazSyntaxErrorName := 'Error TS%0.3d';
   TopazRuntimeErrorName := 'Error TR%0.3d';
@@ -338,6 +342,10 @@ end;
 
 procedure TranslateErrorsResPOLISH;
 begin
+  {$ifdef windows}
+  {%H-}GetLocaleFormatSettings($0415, TopazVMFormatSettings);
+  {$endif}
+
   TopazErrorPositionDescription := '<%s>(%d,%d): ';
   TopazSyntaxErrorName := 'Błąd TS%0.3d';
   TopazRuntimeErrorName := 'Błąd TR%0.3d';

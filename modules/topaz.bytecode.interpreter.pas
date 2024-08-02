@@ -12,6 +12,7 @@ unit Topaz.ByteCode.Interpreter;
 {$modeswitch advancedrecords}
 {$modeswitch nestedprocvars}
 {$WARN 4104 off : Implicit string type conversion from "$1" to "$2"}
+{$WARN 4105 off : Implicit string type conversion with potential data loss from "$1" to "$2"}
 
 interface
 
@@ -224,6 +225,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
@@ -264,6 +267,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
@@ -289,6 +294,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
@@ -322,6 +329,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
@@ -355,6 +364,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
@@ -393,6 +404,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
@@ -450,6 +463,8 @@ type
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
@@ -463,6 +478,8 @@ type
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
@@ -476,6 +493,8 @@ type
     function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject): UnicodeString; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
@@ -494,6 +513,8 @@ type
     function CopyData(AObject: TTopazXObject): Pointer; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
@@ -544,6 +565,8 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
@@ -965,7 +988,7 @@ type
     vcDoc, vcHint, vcHintm, vcAttr,
     vcOpu, vcOpb, vcTest,
     vcLoop, vcLoopb, vcLoopc,
-    vcCall, vcCallext, vcCallg, vcYield, vcRet, vcExit
+    vcCall, vcCallext, vcCallg, vcYield, vcRet, vcExit, vcStop
   );
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
@@ -1835,6 +1858,80 @@ begin
   end;
 end;
 
+function TTopazXTypeInteger.Cast(AObject: TTopazXObject; AType: TTopazXType;
+  out ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: Int64;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsLongInteger(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, v);
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, v);
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, v);
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, v);
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, v);
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, v);
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, v);
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, v);
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, v);
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, v);
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, v);
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> 0);
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, Char(v));
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, WideChar(v));
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, v);
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v))
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v));
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+    else DoCancel;
+  end;
+end;
+
 function TTopazXTypeInteger.ObjectHash(AObject: TTopazXObject): UInt32;
 begin
   Result := TTopazHashMapUInt64Function.Hash(UInt64(AsLongInteger(AObject)));
@@ -2057,6 +2154,80 @@ begin
   end;
 end;
 
+function TTopazXTypeFloat.Cast(AObject: TTopazXObject; AType: TTopazXType; out
+  ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: Double;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsDouble(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, Trunc(v));
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, Trunc(v));
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, Trunc(v));
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, Trunc(v));
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, Trunc(v));
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, Trunc(v));
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, Trunc(v));
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, Trunc(v));
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, v);
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, v);
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, v);
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> 0);
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, Char(Trunc(v)));
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, WideChar(Trunc(v)));
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, Trunc(v));
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, Trunc(v))
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(Trunc(v)))
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, FloatToStr(v, TopazConvertFormatSettings))
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, FloatToStr(v, TopazConvertFormatSettings))
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+    else DoCancel;
+  end;
+end;
+
 function TTopazXTypeFloat.ObjectHash(AObject: TTopazXObject): UInt32;
 begin
   Result := TTopazHashMapDoubleFunction.Hash(AsDouble(AObject));
@@ -2170,6 +2341,80 @@ end;
 function TTopazXTypeBoolean.TypeSize: SizeInt;
 begin
   Result := SizeOf(Boolean);
+end;
+
+function TTopazXTypeBoolean.Cast(AObject: TTopazXObject; AType: TTopazXType;
+  out ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: Integer;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := Ord(AsBoolean(AObject));
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, v);
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, v);
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, v);
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, v);
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, v);
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, v);
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, v);
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, v);
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, v);
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, v);
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, v);
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> 0);
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, Char(v));
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, WideChar(v));
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, v);
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v))
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v));
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+    else DoCancel;
+  end;
 end;
 
 function TTopazXTypeBoolean.ObjectHash(AObject: TTopazXObject): UInt32;
@@ -2339,6 +2584,80 @@ begin
   Result := IfThen(FWide, SizeOf(WideChar), SizeOf(Char));
 end;
 
+function TTopazXTypeChar.Cast(AObject: TTopazXObject; AType: TTopazXType; out
+  ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: WideChar;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsChar(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, Ord(v));
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, Ord(v));
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, Ord(v));
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, Ord(v));
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, Ord(v));
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, Ord(v));
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, Ord(v));
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, Ord(v));
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, Ord(v));
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, Ord(v));
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, Ord(v));
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> #0);
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, v);
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, v);
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, Ord(v));
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, Ord(v))
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, Ord(v))
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, v)
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, v{%H-});
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, v);
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, v{%H-})
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
+    else DoCancel;
+  end;
+end;
+
 function TTopazXTypeChar.ObjectHash(AObject: TTopazXObject): UInt32;
 begin
   Result := TTopazHashMapUInt32Function.Hash(Ord(AsChar(AObject)));
@@ -2488,6 +2807,80 @@ end;
 function TTopazXTypeCString.TypeSize: SizeInt;
 begin
   Result := SizeOf(Pointer);
+end;
+
+function TTopazXTypeCString.Cast(AObject: TTopazXObject; AType: TTopazXType;
+  out ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: UnicodeString;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsString(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, StrToUInt64Def(v, 0));
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, StrToUInt64Def(v, 0));
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, StrToUInt64Def(v, 0));
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, StrToUInt64Def(v, 0));
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, StrToInt64Def(v, 0));
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, StrToInt64Def(v, 0));
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, StrToInt64Def(v, 0));
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, StrToInt64Def(v, 0));
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> '');
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, TopazCharAt(v, 1));
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, TopazCharAt(v, 1));
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, StrToInt64Def(v, 0));
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, StrToInt64Def(v, 0))
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings))
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, TopazCharAt(v, 1))
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, v)
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, v{%H-});
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, v);
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, v{%H-})
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
+    else DoCancel;
+  end;
 end;
 
 function TTopazXTypeCString.ObjectHash(AObject: TTopazXObject): UInt32;
@@ -2714,6 +3107,80 @@ begin
   Result := SizeOf(Pointer);
 end;
 
+function TTopazXTypeString.Cast(AObject: TTopazXObject; AType: TTopazXType; out
+  ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: UnicodeString;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsString(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, StrToUInt64Def(v, 0));
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, StrToUInt64Def(v, 0));
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, StrToUInt64Def(v, 0));
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, StrToUInt64Def(v, 0));
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, StrToInt64Def(v, 0));
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, StrToInt64Def(v, 0));
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, StrToInt64Def(v, 0));
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, StrToInt64Def(v, 0));
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> '');
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, TopazCharAt(v, 1));
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, TopazCharAt(v, 1));
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, StrToInt64Def(v, 0));
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, StrToInt64Def(v, 0))
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings))
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, TopazCharAt(v, 1))
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, v)
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, v{%H-});
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, v);
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, v{%H-})
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
+    else DoCancel;
+  end;
+end;
+
 function TTopazXTypeString.ObjectHash(AObject: TTopazXObject): UInt32;
 begin
   Result := TTopazHashMapStringFunction.Hash(AsString(AObject));
@@ -2861,6 +3328,80 @@ begin
   Result := {%H-}IntToStr(PInt64(AObject.FData)^);
 end;
 
+function TTopazXTypeIntegerRange.Cast(AObject: TTopazXObject;
+  AType: TTopazXType; out ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: Int64;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsValue(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, v);
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, v);
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, v);
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, v);
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, v);
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, v);
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, v);
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, v);
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, v);
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, v);
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, v);
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> 0);
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, Char(v));
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, WideChar(v));
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, v);
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v))
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v));
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+    else DoCancel;
+  end;
+end;
+
 function TTopazXTypeIntegerRange.ObjectHash(AObject: TTopazXObject): UInt32;
 begin
   Result := TTopazHashMapUInt64Function.Hash(AsValue(AObject));
@@ -2919,7 +3460,81 @@ end;
 
 function TTopazXTypeFloatRange.AsString(AObject: TTopazXObject): UnicodeString;
 begin
-  Result := {%H-}FloatToStr(PDouble(AObject.FData)^, TopazConvertFormatSettings);
+  Result := {%H-}FloatToStr(PDouble(AObject.FData)^, TopazVMFormatSettings);
+end;
+
+function TTopazXTypeFloatRange.Cast(AObject: TTopazXObject; AType: TTopazXType;
+  out ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: Double;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsValue(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, Trunc(v));
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, Trunc(v));
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, Trunc(v));
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, Trunc(v));
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, Trunc(v));
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, Trunc(v));
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, Trunc(v));
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, Trunc(v));
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, v);
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, v);
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, v);
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> 0);
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, Char(Trunc(v)));
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, WideChar(Trunc(v)));
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, Trunc(v));
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, Trunc(v))
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(Trunc(v)))
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, FloatToStr(v, TopazConvertFormatSettings))
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, FloatToStr(v, TopazConvertFormatSettings))
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+    else DoCancel;
+  end;
 end;
 
 function TTopazXTypeFloatRange.ObjectHash(AObject: TTopazXObject): UInt32;
@@ -2981,6 +3596,80 @@ end;
 function TTopazXTypeCharRange.AsString(AObject: TTopazXObject): UnicodeString;
 begin
   Result := PWideChar(AObject.FData)^;
+end;
+
+function TTopazXTypeCharRange.Cast(AObject: TTopazXObject; AType: TTopazXType;
+  out ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: WideChar;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsValue(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, Ord(v));
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, Ord(v));
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, Ord(v));
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, Ord(v));
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, Ord(v));
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, Ord(v));
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, Ord(v));
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, Ord(v));
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, Ord(v));
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, Ord(v));
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, Ord(v));
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> #0);
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, v);
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, v);
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, Ord(v));
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, Ord(v))
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, Ord(v))
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, v)
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, v{%H-});
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, v);
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, v{%H-})
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
+    else DoCancel;
+  end;
 end;
 
 function TTopazXTypeCharRange.ObjectHash(AObject: TTopazXObject): UInt32;
@@ -3065,6 +3754,80 @@ end;
 procedure TTopazXTypeStringRange.FinalizeObject(AObject: TTopazXObject);
 begin
   UnicodeString(AObject.FData) := '';
+end;
+
+function TTopazXTypeStringRange.Cast(AObject: TTopazXObject;
+  AType: TTopazXType; out ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: UnicodeString;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsString(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, StrToUInt64Def(v, 0));
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, StrToUInt64Def(v, 0));
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, StrToUInt64Def(v, 0));
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, StrToUInt64Def(v, 0));
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, StrToInt64Def(v, 0));
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, StrToInt64Def(v, 0));
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, StrToInt64Def(v, 0));
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, StrToInt64Def(v, 0));
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> '');
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, TopazCharAt(v, 1));
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, TopazCharAt(v, 1));
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, StrToInt64Def(v, 0));
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, StrToInt64Def(v, 0))
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings))
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, TopazCharAt(v, 1))
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, v)
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, v{%H-});
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, v);
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, v{%H-})
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
+    else DoCancel;
+  end;
 end;
 
 function TTopazXTypeStringRange.ObjectHash(AObject: TTopazXObject): UInt32;
@@ -3251,6 +4014,80 @@ end;
 function TTopazXTypeEnum.TypeSize: SizeInt;
 begin
   Result := SizeOf(Int64);
+end;
+
+function TTopazXTypeEnum.Cast(AObject: TTopazXObject; AType: TTopazXType; out
+  ACasted: TTopazXObject): Boolean;
+
+  procedure DoCancel; inline;
+  begin
+    ACasted.Free;
+    ACasted := nil;
+    Result := false;
+  end;
+
+var
+  v: Int64;
+begin
+  Result := true;
+  ACasted := TTopazXObject.Create(AType);
+  v := AsValue(AObject);
+
+  case AType.Kind of
+    okByte:
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, v);
+    okWord:
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, v);
+    okLongWord:
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, v);
+    okQWord:
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, v);
+    okShortInt:
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, v);
+    okSmallInt:
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, v);
+    okLongInt:
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, v);
+    okInt64:
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, v);
+    okSingle:
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, v);
+    okDouble:
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, v);
+    okCurrency:
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, v);
+    okBoolean:
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> 0);
+    okChar:
+      TTopazXTypeChar(AType).UpdateValueChar(ACasted, Char(v));
+    okWideChar:
+      TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, WideChar(v));
+    okEnum:
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, v);
+    okRange: begin
+      if AType is TTopazXTypeIntegerRange then
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeFloatRange then
+        TTopazXTypeFloatRange(AType).UpdateValue(ACasted, v)
+      else if AType is TTopazXTypeCharRange then
+        TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
+      else if AType is TTopazXTypeStringRange then
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v))
+      else DoCancel;
+    end;
+    okAnsiString:
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
+    okWideString:
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v));
+    okRawByteString:
+      if TTopazXTypeString(AType).Coding = tscCustom then
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
+      else
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
+    okUnicodeString:
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+    else DoCancel;
+  end;
 end;
 
 function TTopazXTypeEnum.ObjectHash(AObject: TTopazXObject): UInt32;
@@ -4381,6 +5218,17 @@ var
       v.DocComment := Copy(d^, 1, Length(d^));
   end;
 
+  procedure DoStop; inline;
+  var
+    ecode: LongInt = 0;
+  begin
+    Move(ACode[pos], ecode, SizeOf(ecode));
+    Inc(pos, SizeOf(ecode));
+    UpdatePos;
+
+    raise ETopazExit.Create(ecode);
+  end;
+
 begin
   SetLength(loops, 0);
   curmodule := Hash(AFileName);
@@ -4431,6 +5279,8 @@ begin
           DoCsl;
         vcDoc:
           DoDoc;
+        vcStop:
+          DoStop;
         //else error;
       end;
     end;

@@ -295,13 +295,13 @@ const
     stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
     stkDo, stkTo, stkDownto, stkBreak, stkContinue, stkCase, stkArray, stkNil, stkTrue,
     stkFalse, stkVar, stkVarArgs, stkConst, stkClass, stkInterface, stkSpecialize,
-    stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkProcedure, stkOperator,
+    stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkMethod, stkOperator,
     stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
     stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract,
-    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion, stkReturn
+    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion
   ];
 
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
@@ -309,13 +309,13 @@ const
     stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
     stkDo, stkTo, stkDownto, stkBreak, stkContinue, stkCase, stkArray, stkNil, stkTrue,
     stkFalse, stkVar, stkVarArgs, stkConst, stkClass, stkInterface, stkSpecialize,
-    stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkProcedure, stkOperator,
+    stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkMethod, stkOperator,
     stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
     stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract,
-    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion, stkReturn
+    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion
   );
 
   TOPAZSOURCELEXER_KEYWORDS: array of TTopazSourceString = (
@@ -323,13 +323,13 @@ const
     'AND', 'OR', 'OF', 'XOR', 'IF', 'THEN', 'FOR', 'WHILE', 'REPEAT', 'UNTIL',
     'DO', 'TO', 'DOWNTO', 'BREAK', 'CONTINUE', 'CASE', 'ARRAY', 'NIL', 'TRUE',
     'FALSE', 'VAR', 'VARARGS', 'CONST', 'CLASS', 'INTERFACE', 'SPECIALIZE',
-    'SELF', 'INHERITED', 'RESULT', 'EXIT', 'FUNCTION', 'PROCEDURE', 'OPERATOR',
+    'SELF', 'INHERITED', 'RESULT', 'EXIT', 'FUNCTION', 'METHOD', 'OPERATOR',
     'CONSTRUCTOR', 'DESTRUCTOR', 'ENUMARATOR', 'PROPERTY', 'READ', 'WRITE',
     'PRIVATE', 'PROTECTED', 'PUBLIC', 'USE', 'PLATFORM', 'UNIMPLEMENTED',
     'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE', 'EXTERNAL', 'RAISE', 'TRY',
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE', 'AWAIT',
     'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC', 'ATTRIBUTE', 'EXTRACT',
-    'DELEGATE', 'YIELD', 'GENERATOR', 'RECORD', 'UNION', 'RETURN'
+    'DELEGATE', 'YIELD', 'GENERATOR', 'RECORD', 'UNION'
   );
 
   TOPAZSOURCELEXER_PREP: array of TTopazSourceString = (

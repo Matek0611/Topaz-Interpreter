@@ -142,8 +142,8 @@ type
       stkEnhancedString, stkInterpolationStart, stkInterpolationEnd,
       stkNil, stkTrue, stkFalse, stkAs,
       stkVar, stkConst, stkClass, stkSelf, stkInherited,
-      stkResult, stkExit, stkReturn,
-      stkFunction, stkProcedure, stkConstructor, stkDestructor, stkEnumerator,
+      stkResult, stkExit,
+      stkFunction, stkMethod, stkConstructor, stkDestructor, stkEnumerator,
       stkOperator, stkSpecialize, stkGeneric, stkGenerator, stkRangeDots,
       stkInterface, stkRecord, stkUnion,
       stkProperty, stkRead, stkWrite,
@@ -279,6 +279,9 @@ const
     LongDayNames:  ('Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday');
     TwoDigitYearCenturyWindow: 50;
   );
+
+var
+  TopazVMFormatSettings: TFormatSettings;
 
 implementation
 
