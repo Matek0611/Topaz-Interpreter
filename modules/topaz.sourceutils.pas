@@ -185,7 +185,7 @@ const
   TopazOverloadableOperators = [stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR,
     stkMod, stkPower, stkShl, stkShr, stkAssign, stkNot, stkNotEqual, stkEqual,
     stkLess, stkGreater, stkLessEqual, stkGreaterEqual, stkDifference, stkIn,
-    stkAnd, stkOr, stkXor, stkEnumerator, stkExtract];
+    stkAnd, stkOr, stkXor, stkExtract];
 
   TopazSourceTokenAnyDirectives = [stkPrivate, stkStatic, stkAttribute];
   TopazSourceTokenClassDirectives = [stkSealed];
@@ -201,17 +201,22 @@ const
 type
 
   TTopazObjectKind = (
-    okInstance := 0, okCallable,
+    okNone := 0,
+    okInstance,
+    okDelegate,
     okPointer,
-    okByte, okShortInt, okSmallInt, okWord, okLongInt, okLongWord, okInt64,
-    okQWord,
+    okByte, okWord, okLongWord, okQWord,
+    okShortInt, okSmallInt, okLongInt, okInt64,
     okSingle, okDouble, okCurrency,
     okBoolean,
     okChar, okWideChar,
     okAnsiString, okWideString, okRawByteString,
     okUnicodeString, okPChar, okPWideChar,
-    okEnum, okRange, okRecord, okUnion, okArray, okMetaClass, okType,
-    okAuto, okNone
+    okEnum, okRange,
+    okRecord, okUnion,
+    okArray,
+    okMetaClass, okType,
+    okAuto
   );
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
@@ -374,9 +379,7 @@ end;
 
 operator and(a, b: Double): Double;
 begin
-  Result := 0;
-  Result.Exp := a.Exp and b.Exp;
-  Result.Frac := a.Frac and b.Frac;
+  TDoubleRec(Result).Data := TDoubleRec(a).Data and TDoubleRec(b).Data;
 end;
 
 operator and(a: Int64; b: Double): Double;
@@ -391,9 +394,7 @@ end;
 
 operator or(a, b: Double): Double;
 begin
-  Result := 0;
-  Result.Exp := a.Exp or b.Exp;
-  Result.Frac := a.Frac or b.Frac;
+  TDoubleRec(Result).Data := TDoubleRec(a).Data or TDoubleRec(b).Data;
 end;
 
 operator or(a: Int64; b: Double): Double;
@@ -408,9 +409,7 @@ end;
 
 operator xor(a, b: Double): Double;
 begin
-  Result := 0;
-  Result.Exp := a.Exp xor b.Exp;
-  Result.Frac := a.Frac xor b.Frac;
+  TDoubleRec(Result).Data := TDoubleRec(a).Data xor TDoubleRec(b).Data;
 end;
 
 operator xor(a: Int64; b: Double): Double;
@@ -425,16 +424,12 @@ end;
 
 operator not(a: Double): Double;
 begin
-  Result := 0;
-  Result.Exp := not a.Exp;
-  Result.Frac := not a.Frac;
+  TDoubleRec(Result).Data := not TDoubleRec(a).Data;
 end;
 
 operator not(a: Single): Single;
 begin
-  Result := 0;
-  Result.Exp := not a.Exp;
-  Result.Frac := not a.Frac;
+  TSingleRec(Result).Data := not TSingleRec(a).Data;
 end;
 
 function Min(a, b: QWord): QWord;

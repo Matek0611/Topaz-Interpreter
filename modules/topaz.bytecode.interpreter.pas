@@ -97,6 +97,7 @@ type
     function IsAuto: Boolean;
     function ObjectHash(AObject: TTopazXObject): UInt32; virtual;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; virtual;
+    function CurrentKind: TTopazObjectKind; virtual;
 
     property Kind: TTopazObjectKind read FKind;
     property CustomName: TTopazSourceString read FCustomName;
@@ -433,8 +434,8 @@ type
     function CheckValue(AValue: T): T; inline;
     procedure UpdateValue(AObject: TTopazXObject; const AValue: T); inline;
     function Name: TTopazSourceString; override;
-
     function TypeSize: SizeInt; override;
+    function CurrentKind: TTopazObjectKind; override;
 
     function AsValue(AObject: TTopazXObject): T; inline;
 
@@ -569,6 +570,7 @@ type
       ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
+    function CurrentKind: TTopazObjectKind; override;
 
     property Elements: TTopazXTypeEnumElements read FElements;
   end;
@@ -820,7 +822,7 @@ type
   TTopazXObjectValues = class(specialize TTopazList<TTopazXObject>)
   public
     procedure PushValue(AObject: TTopazXObject); inline;
-    procedure PopValue; inline;
+    function PopValue: TTopazXObject; inline;
   end;
 
   TTopazXStackFrame = class;
@@ -981,7 +983,7 @@ type
     vcNop := 0,
     vcPos,
     vcPushl, vcPushstr, vcPush, vcPop,
-    vcVar, vcConst, vcRef,
+    vcVar, vcConst, vcAutoVar, vcAutoConst, vcRef,
     vcMove, vcSet,
     vcPushsf, vcPopsf,
     vcCse, vcCsl,
@@ -1026,6 +1028,8 @@ type
     procedure AddGlobalVarConst(AVarConst: TTopazXVariable);
     procedure AddGlobalFunction(AFunc: TTopazXFunction);
 
+    function BasicTypeByKind(AKind: TTopazObjectKind): TTopazXType; inline;
+
     property GlobalVarConst: TTopazXVarConstMap read FGlobalVarConst;
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
     property Modules: TTopazXModules read FModules;
@@ -1042,7 +1046,8 @@ const
 
 implementation
 
-uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter;
+uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
+  Topaz.ByteCode.Operators;
 
 var
   DefaultAutoType: TTopazXType = nil;
@@ -1193,6 +1198,11 @@ end;
 function TTopazXType.Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship;
 begin
   Result := -1;
+end;
+
+function TTopazXType.CurrentKind: TTopazObjectKind;
+begin
+  Result := FKind;
 end;
 
 { TTopazXTypeAutoData }
@@ -1595,6 +1605,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(IntToStr(v)));
     else DoCancel;
   end;
 end;
@@ -1928,6 +1942,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(IntToStr(v)));
     else DoCancel;
   end;
 end;
@@ -2224,6 +2242,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, FloatToStr(v, TopazConvertFormatSettings));
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(FloatToStr(v, TopazConvertFormatSettings)));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(FloatToStr(v, TopazConvertFormatSettings)));
     else DoCancel;
   end;
 end;
@@ -2413,6 +2435,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(IntToStr(v)));
     else DoCancel;
   end;
 end;
@@ -2654,6 +2680,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(v + ''));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(v + ''));
     else DoCancel;
   end;
 end;
@@ -2879,6 +2909,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(v));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(v));
     else DoCancel;
   end;
 end;
@@ -3177,6 +3211,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(v));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(v));
     else DoCancel;
   end;
 end;
@@ -3256,6 +3294,11 @@ end;
 function TTopazXTypeCustomRange.TypeSize: SizeInt;
 begin
   Result := SizeOf(T);
+end;
+
+function TTopazXTypeCustomRange.CurrentKind: TTopazObjectKind;
+begin
+  Result := FValuesKind;
 end;
 
 function TTopazXTypeCustomRange.AsValue(AObject: TTopazXObject): T;
@@ -3398,6 +3441,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(IntToStr(v)));
     else DoCancel;
   end;
 end;
@@ -3533,6 +3580,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, FloatToStr(v, TopazConvertFormatSettings));
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(FloatToStr(v, TopazConvertFormatSettings)));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(FloatToStr(v, TopazConvertFormatSettings)));
     else DoCancel;
   end;
 end;
@@ -3668,6 +3719,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(v + ''));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(v + ''));
     else DoCancel;
   end;
 end;
@@ -3826,6 +3881,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(v));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(v));
     else DoCancel;
   end;
 end;
@@ -3924,6 +3983,8 @@ end;
 constructor TTopazXTypeEnum.Create(const AName: TTopazSourceString);
 begin
   inherited Create;
+
+  FKind := okEnum;
 
   FElements := TTopazXTypeEnumElements.Create();
   FCustomName := TopazUpperCase(AName);
@@ -4086,6 +4147,10 @@ begin
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+    okPChar:
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
+    okPWideChar:
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(IntToStr(v)));
     else DoCancel;
   end;
 end;
@@ -4122,6 +4187,11 @@ begin
     end;
     else Result := -1;
   end;
+end;
+
+function TTopazXTypeEnum.CurrentKind: TTopazObjectKind;
+begin
+  Result := okInt64;
 end;
 
 { TTopazXTypeArrayData }
@@ -4412,7 +4482,7 @@ constructor TTopazXTypeDelegate.Create;
 begin
   inherited Create;
 
-  FKind := okCallable;
+  FKind := okDelegate;
 
   FParams := TTopazXTypeDelegateParams.Create();
 end;
@@ -4589,10 +4659,17 @@ end;
 
 procedure TTopazXObject.PerformUnaryOperation(
   const AOperand: TTopazSourceTokenKind; out AResult: TTopazXObject);
+var
+  kind: TTopazObjectKind;
 begin
   AResult := nil;
+  kind := FTyp.CurrentKind;
 
+  if TopazInbuiltOperators.Results[AOperand, kind, okNone] = okNone then
+    exit;
 
+  AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperand, kind, okNone]));
+  TopazInbuiltOperators.Procs[AOperand, kind, okNone]([FData], AResult.FData);
 end;
 
 procedure TTopazXObject.PerformBinaryOperation(AOther: TTopazXObject;
@@ -4677,8 +4754,10 @@ begin
 
   if Result then
     Value := AObject
-  else if AObject.PerformCast(FTyp, casted) then
+  else if AObject.PerformCast(FTyp, casted) then begin
+    Result := true;
     Value := casted;
+  end;
 end;
 
 { TTopazXConstant }
@@ -4736,11 +4815,16 @@ begin
     exit;
 
   Add(AObject);
+  //AObject.Connect;
 end;
 
-procedure TTopazXObjectValues.PopValue;
+function TTopazXObjectValues.PopValue: TTopazXObject;
 begin
-  PopBack;
+  if not Assigned(Last) then
+    exit(nil);
+
+  Result := Pop;
+  //Result.Disconnect;
 end;
 
 { TTopazXChunk }
@@ -4765,7 +4849,12 @@ begin
 end;
 
 destructor TTopazXChunk.Destroy;
+var
+  i: SizeInt;
 begin
+  for i := 0 to FValues.Count-1 do
+    FValues[i].Disconnect;
+
   FVariables.Free;
   FRefs.Free;
   FValues.Free;
@@ -4956,19 +5045,19 @@ var
   i: SizeInt;
 begin
   with FGC do begin
-    Add(TTopazXTypeBoolean(FGlobalTypes[BOOLEAN_HASH]).CreateObject(false, true));
-    Add(TTopazXTypeBoolean(FGlobalTypes[BOOLEAN_HASH]).CreateObject(true, true));
+    Add(TTopazXTypeBoolean(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]]).CreateObject(false, true));
+    Add(TTopazXTypeBoolean(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]]).CreateObject(true, true));
 
     for i := 0 to 255 do begin
-      Add(TTopazXTypeNatural(FGlobalTypes[TINYNATURAL_HASH]).CreateObjectTiny(i, true));
-      Add(TTopazXTypeNatural(FGlobalTypes[NATURAL_HASH]).CreateObjectNormal(i, true));
-      Add(TTopazXTypeNatural(FGlobalTypes[LONGNATURAL_HASH]).CreateObjectLong(i, true));
-      Add(TTopazXTypeInteger(FGlobalTypes[TINYINTEGER_HASH]).CreateObjectTiny(i, true));
-      Add(TTopazXTypeInteger(FGlobalTypes[INTEGER_HASH]).CreateObjectNormal(i, true));
-      Add(TTopazXTypeInteger(FGlobalTypes[LONGINTEGER_HASH]).CreateObjectLong(i, true));
-      Add(TTopazXTypeFloat(FGlobalTypes[DOUBLE_HASH]).CreateObjectDouble(i, true));
-      Add(TTopazXTypeChar(FGlobalTypes[CHAR_HASH]).CreateObjectChar(Char(i), true));
-      Add(TTopazXTypeChar(FGlobalTypes[WIDECHAR_HASH]).CreateObjectWideChar(WideChar(i), true));
+      Add(TTopazXTypeNatural(FGlobalTypes[TopazInbuiltBasicHashes[okByte]]).CreateObjectTiny(i, true));
+      Add(TTopazXTypeNatural(FGlobalTypes[TopazInbuiltBasicHashes[okLongWord]]).CreateObjectNormal(i, true));
+      Add(TTopazXTypeNatural(FGlobalTypes[TopazInbuiltBasicHashes[okQWord]]).CreateObjectLong(i, true));
+      Add(TTopazXTypeInteger(FGlobalTypes[TopazInbuiltBasicHashes[okShortInt]]).CreateObjectTiny(i, true));
+      Add(TTopazXTypeInteger(FGlobalTypes[TopazInbuiltBasicHashes[okLongInt]]).CreateObjectNormal(i, true));
+      Add(TTopazXTypeInteger(FGlobalTypes[TopazInbuiltBasicHashes[okInt64]]).CreateObjectLong(i, true));
+      Add(TTopazXTypeFloat(FGlobalTypes[TopazInbuiltBasicHashes[okDouble]]).CreateObjectDouble(i, true));
+      Add(TTopazXTypeChar(FGlobalTypes[TopazInbuiltBasicHashes[okChar]]).CreateObjectChar(Char(i), true));
+      Add(TTopazXTypeChar(FGlobalTypes[TopazInbuiltBasicHashes[okWideChar]]).CreateObjectWideChar(WideChar(i), true));
     end;
   end;
 end;
@@ -4989,14 +5078,16 @@ var
     source: TTopazXRuntimeCode;
     finjmp, exjmp, endjmp: SizeInt;
   end = nil;
-  exceptobj: TTopazXObject = nil;
 
   procedure DoRaiseTopazException(const ACode: TTopazRuntimeErrorCode;
-    ACodeParams: array of const; ACatchable: Boolean = false);
+    ACodeParams: array of const);
   begin
-    if ACatchable then
+    raise ETopazRuntimeError.Create(ACode, ACodeParams);
+  end;
 
-    else raise ETopazRuntimeError.Create(ACode, ACodeParams);
+  procedure DoRaiseTopazCatchableException(const AObject: TTopazXObject);
+  begin
+
   end;
 
   function GetVarConst(const AID: UInt32): TTopazXAnyVariable; inline;
@@ -5067,7 +5158,7 @@ var
     Move(ACode[pos], pname, SizeOf(pname));
     Inc(pos, SizeOf(pname));
     UpdatePos;
-    obj := TTopazXObject.Create(GlobalTypes[UNICODESTRING_HASH], true);
+    obj := TTopazXObject.Create(GlobalTypes[TopazInbuiltBasicHashes[okUnicodeString]], true);
     obj.Assign(pname, obj.Typ);
     Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(obj);
   end;
@@ -5117,10 +5208,40 @@ var
     UpdatePos;
 
     if isconst then begin
-      obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.Pop;
+      obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
       v := TTopazXConstant.Create(name, GlobalTypes[typ], obj);
     end else
       v := TTopazXVariable.Create(name, GlobalTypes[typ]);
+
+    Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
+  end;
+
+  procedure DoAutoVarConst(isconst: Boolean); inline;
+  var
+    v: TTopazXAnyVariable;
+    obj: TTopazXObject;
+    pname: PTopazSourceString = nil;
+    name: TTopazSourceString = '';
+    hname: UInt32;
+    typ: TTopazXType;
+  begin
+    Move(ACode[pos], pname, SizeOf(pname));
+    if Assigned(pname) then
+      name := Copy(pname^, 1, Length(pname^));
+    Inc(pos, SizeOf(pname));
+    UpdatePos;
+    hname := Hash(name);
+
+    if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
+      DoRaiseTopazException(recExistingElement, [name]);
+
+    obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+    typ := obj.Typ;
+
+    if isconst then
+      v := TTopazXConstant.Create(name, typ, obj)
+    else
+      v := TTopazXVariable.Create(name, typ, obj);
 
     Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
   end;
@@ -5229,6 +5350,32 @@ var
     raise ETopazExit.Create(ecode);
   end;
 
+  procedure DoOpu; inline;
+  var
+    op: TTopazSourceTokenKind = stkNone;
+    obj, objr: TTopazXObject;
+  begin
+    Move(ACode[pos], op, SizeOf(op));
+    Inc(pos, SizeOf(op));
+    UpdatePos;
+
+    obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+
+    if not Assigned(obj) then
+      DoRaiseTopazException(recInvalidObject, []);
+
+    if obj.Typ.Kind = okInstance then
+      ;
+
+    obj.PerformUnaryOperation(op, objr);
+
+    if not Assigned(objr) then
+      DoRaiseTopazException(recInvalidUnary, [op, obj.Typ.Name]);
+
+    FGC.Add(objr);
+    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
+  end;
+
 begin
   SetLength(loops, 0);
   curmodule := Hash(AFileName);
@@ -5265,6 +5412,10 @@ begin
           DoVarConst(false);
         vcConst:
           DoVarConst(true);
+        vcAutoVar:
+          DoAutoVarConst(false);
+        vcAutoConst:
+          DoAutoVarConst(true);
         vcMove:
           DoMove;
         vcSet:
@@ -5281,6 +5432,8 @@ begin
           DoDoc;
         vcStop:
           DoStop;
+        vcOpu:
+          DoOpu;
         //else error;
       end;
     end;
@@ -5484,6 +5637,12 @@ end;
 procedure TTopazXVirtualMachine.AddGlobalFunction(AFunc: TTopazXFunction);
 begin
   //todo
+end;
+
+function TTopazXVirtualMachine.BasicTypeByKind(AKind: TTopazObjectKind
+  ): TTopazXType;
+begin
+  Result := GlobalTypes[TopazInbuiltBasicHashes[AKind]];
 end;
 
 

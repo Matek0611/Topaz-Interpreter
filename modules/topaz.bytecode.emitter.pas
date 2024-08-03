@@ -142,10 +142,7 @@ type
   end;
 
 var // For literals and operators. Treat as const!
-  AUTO_HASH, UNICODESTRING_HASH, BOOLEAN_HASH, DOUBLE_HASH, CHAR_HASH,
-  WIDECHAR_HASH, INTEGER_HASH, LONGINTEGER_HASH, LONGNATURAL_HASH,
-  TINYNATURAL_HASH, NATURAL_HASH, TINYINTEGER_HASH,
-  CAST_HASH: UInt32;
+  TopazInbuiltBasicHashes: array[TTopazObjectKind] of UInt32;
 
 function Hash(const AText: TTopazSourceString): UInt32; inline;
 function IsBuiltInType(const AName: TTopazSourceString): Boolean;
@@ -186,19 +183,38 @@ begin
 
   BuildInTypes.Sort(@CompareUStr);
 
-  AUTO_HASH := Hash('AUTO');
-  UNICODESTRING_HASH := Hash('UNICODESTRING');
-  BOOLEAN_HASH := Hash('BOOLEAN');
-  DOUBLE_HASH := Hash('DOUBLE');
-  CHAR_HASH := Hash('CHAR');
-  WIDECHAR_HASH := Hash('WIDECHAR');
-  INTEGER_HASH := Hash('INTEGER');
-  LONGINTEGER_HASH := Hash('LONGINTEGER');
-  LONGNATURAL_HASH := Hash('LONGNATURAL');
-  TINYNATURAL_HASH := Hash('TINYNATURAL');
-  NATURAL_HASH := Hash('NATURAL');
-  TINYINTEGER_HASH := Hash('TINYINTEGER');
-  CAST_HASH := Hash(':=');
+  TopazInbuiltBasicHashes[okNone] := Hash('');
+  TopazInbuiltBasicHashes[okInstance] := Hash('INSTANCE');
+  TopazInbuiltBasicHashes[okDelegate] := Hash('DELEGATE');
+  TopazInbuiltBasicHashes[okPointer] := Hash('POINTER');
+  TopazInbuiltBasicHashes[okByte] := Hash('TINYNATURAL');
+  TopazInbuiltBasicHashes[okWord] := Hash('SMALLNATURAL');
+  TopazInbuiltBasicHashes[okLongWord] := Hash('NATURAL');
+  TopazInbuiltBasicHashes[okQWord] := Hash('LONGNATURAL');
+  TopazInbuiltBasicHashes[okShortInt] := Hash('TINYINTEGER');
+  TopazInbuiltBasicHashes[okSmallInt] := Hash('SMALLINTEGER');
+  TopazInbuiltBasicHashes[okLongInt] := Hash('INTEGER');
+  TopazInbuiltBasicHashes[okInt64] := Hash('LONGINTEGER');
+  TopazInbuiltBasicHashes[okSingle] := Hash('SINGLE');
+  TopazInbuiltBasicHashes[okDouble] := Hash('DOUBLE');
+  TopazInbuiltBasicHashes[okCurrency] := Hash('CURRENCY');
+  TopazInbuiltBasicHashes[okBoolean] := Hash('BOOLEAN');
+  TopazInbuiltBasicHashes[okChar] := Hash('CHAR');
+  TopazInbuiltBasicHashes[okWideChar] := Hash('WIDECHAR');
+  TopazInbuiltBasicHashes[okAnsiString] := Hash('STRING');
+  TopazInbuiltBasicHashes[okWideString] := Hash('WIDESTRING');
+  TopazInbuiltBasicHashes[okRawByteString] := Hash('RAWBYTESTRING');
+  TopazInbuiltBasicHashes[okUnicodeString] := Hash('UNICODESTRING');
+  TopazInbuiltBasicHashes[okPChar] := Hash('CSTRING');
+  TopazInbuiltBasicHashes[okPWideChar] := Hash('CWIDESTRING');
+  TopazInbuiltBasicHashes[okEnum] := Hash('ENUM');
+  TopazInbuiltBasicHashes[okRange] := Hash('RANGE');
+  TopazInbuiltBasicHashes[okRecord] := Hash('RECORD');
+  TopazInbuiltBasicHashes[okUnion] := Hash('UNION');
+  TopazInbuiltBasicHashes[okArray] := Hash('ARRAY');
+  TopazInbuiltBasicHashes[okMetaClass] := Hash('META');
+  TopazInbuiltBasicHashes[okType] := Hash('TYPE');
+  TopazInbuiltBasicHashes[okAuto] := Hash('AUTO');
 end;
 
 function Hash(const AText: TTopazSourceString): UInt32;
@@ -1352,9 +1368,9 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
     TryStrToQWord(FPrevious.Term{%H-}, v);
 
     if v > 255 then
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeChar(FVM.GlobalTypes[CHAR_HASH]).CreateObjectChar(Char(v), true))
+      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeChar(FVM.GlobalTypes[TopazInbuiltBasicHashes[okChar]]).CreateObjectChar(Char(v), true))
     else
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeChar(FVM.GlobalTypes[WIDECHAR_HASH]).CreateObjectWideChar(WideChar(v), true));
+      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeChar(FVM.GlobalTypes[TopazInbuiltBasicHashes[okWideChar]]).CreateObjectWideChar(WideChar(v), true));
   end;
 
   procedure AnalyzeInteger; inline;
@@ -1365,10 +1381,10 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
     TryStrToQWord(FPrevious.Term{%H-}, v);
 
     if v <= High(LongInt) then
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeInteger(FVM.GlobalTypes[INTEGER_HASH]).CreateObjectNormal(v, true))
+      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeInteger(FVM.GlobalTypes[TopazInbuiltBasicHashes[okLongInt]]).CreateObjectNormal(v, true))
     else if v <= High(Int64) then
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeInteger(FVM.GlobalTypes[LONGINTEGER_HASH]).CreateObjectLong(v, true))
-    else Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeNatural(FVM.GlobalTypes[LONGNATURAL_HASH]).CreateObjectLong(v, true));
+      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeInteger(FVM.GlobalTypes[TopazInbuiltBasicHashes[okInt64]]).CreateObjectLong(v, true))
+    else Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeNatural(FVM.GlobalTypes[TopazInbuiltBasicHashes[okQWord]]).CreateObjectLong(v, true));
   end;
 
   procedure AnalyzeSubexpression; inline;
@@ -1409,15 +1425,15 @@ begin
   case FCurrent.Kind of
     stkString: begin
       Next;
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeString(FVM.GlobalTypes[UNICODESTRING_HASH]).CreateObjectUnicode(FPrevious.Term, true));
+      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeString(FVM.GlobalTypes[TopazInbuiltBasicHashes[okUnicodeString]]).CreateObjectUnicode(FPrevious.Term, true));
     end;
     stkTrue, stkFalse: begin
       Next;
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeBoolean(FVM.GlobalTypes[BOOLEAN_HASH]).CreateObject(FPrevious.Kind = stkTrue, true));
+      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeBoolean(FVM.GlobalTypes[TopazInbuiltBasicHashes[okBoolean]]).CreateObject(FPrevious.Kind = stkTrue, true));
     end;
     stkFloat: begin
       Next;
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeFloat(FVM.GlobalTypes[DOUBLE_HASH]).CreateObjectDouble(StrToFloatDef(FPrevious.Term{%H-}, 0.0, TopazConvertFormatSettings), true))
+      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeFloat(FVM.GlobalTypes[TopazInbuiltBasicHashes[okDouble]]).CreateObjectDouble(StrToFloatDef(FPrevious.Term{%H-}, 0.0, TopazConvertFormatSettings), true))
     end;
     stkSelf: begin
       Next;
@@ -2164,7 +2180,7 @@ const
   function GetType(typexpr: TTopazExpression): UInt32; inline;
   begin
     if not Assigned(typexpr) then
-      exit(AUTO_HASH);
+      exit(TopazInbuiltBasicHashes[okAuto]);
 
     case typexpr.Kind of
       ekTypeDecl: begin
@@ -2282,20 +2298,32 @@ const
   var
     dlen: SizeInt = 0;
   begin
+    AnalyzeDocPos(e.StartPos, start, dlen);
+    len += dlen;
+    start += len;
+    IncSize(1);
+    len += 1;
+
     case e.Kind of
       ekLiteral: begin
-        AnalyzeDocPos(e.StartPos, start, dlen);
-        len += dlen;
-        start += len;
-        IncSize(1);
-        len += 1;
-
         ACode[start] := Ord(vcPushl);
         IncSize(SizeOf(PtrUInt));
         Move(PtrUInt(FVM.GC.GetLiteral(TTopazXLiteralExpression(e))), ACode[start + 1], SizeOf(PtrUInt));
         len += SizeOf(PtrUInt);
       end;
+      ekUnary: begin
+        dlen := 0;
+        AnalyzeExpression(TTopazUnaryExpression(e).Operand, start, dlen);
+        len += dlen;
+        start += len;
+        IncSize(1);
+        len += 1;
 
+        ACode[start] := Ord(vcOpu);
+        IncSize(SizeOf(TTopazSourceTokenKind));
+        Move(TTopazUnaryExpression(e).Operation.Kind, ACode[start + 1], SizeOf(TTopazSourceTokenKind));
+        len += SizeOf(TTopazSourceTokenKind);
+      end;
     end;
   end;
 
@@ -2374,16 +2402,28 @@ const
         len += dlen;
         start += dlen;
 
-        if TTopazVarConstDeclStatement(s).IsConst then
-          ACode[start] := Ord(vcConst)
-        else
-          ACode[start] := Ord(vcVar);
+        if Assigned(TTopazVarConstDeclStatement(s).Typ) then begin
+          if TTopazVarConstDeclStatement(s).IsConst then
+            ACode[start] := Ord(vcConst)
+          else
+            ACode[start] := Ord(vcVar);
 
-        AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, false, h);
-        Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SIZE_OF_STR_LITERAL], SizeOf(UInt32)); // PUInt32(@ACode[start+1])^
+          AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, false, h);
+          Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SIZE_OF_STR_LITERAL], SizeOf(UInt32)); // PUInt32(@ACode[start+1])^
 
-        len += 1 + SIZE_OF_STR_LITERAL + SizeOf(UInt32);
-        start += 1 + SIZE_OF_STR_LITERAL + SizeOf(UInt32);
+          len += SizeOf(UInt32);
+          start += SizeOf(UInt32);
+        end else begin
+          if TTopazVarConstDeclStatement(s).IsConst then
+            ACode[start] := Ord(vcAutoConst)
+          else
+            ACode[start] := Ord(vcAutoVar);
+
+          AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, false, h);
+        end;
+
+        len += 1 + SIZE_OF_STR_LITERAL;
+        start += 1 + SIZE_OF_STR_LITERAL;
 
         dlen := 0;
         AnalyzeDirectives(s, start, dlen, h);
@@ -2400,8 +2440,8 @@ const
         len += dlen;
         start += dlen;
 
-        if not Assigned(TTopazVarConstDeclStatement(s).Expression) then
-          exit;
+        if not Assigned(TTopazVarConstDeclStatement(s).Expression) or
+          not Assigned(TTopazVarConstDeclStatement(s).Typ) then exit;
 
         IncSize(1 + SizeOf(UInt32));
 

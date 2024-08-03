@@ -35,7 +35,7 @@ type
     recUnknown,
     recKeyboardInterrupt, recEnterCS, recInvalidObject,
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
-    recConstantAssigned
+    recConstantAssigned, recInvalidUnary, recInvalidBinary
   );
 
 var

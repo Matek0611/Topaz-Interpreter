@@ -85,7 +85,7 @@ constructor TTopazXManagedObject.Create;
 begin
   inherited Create;
 
-  FConnections := 0;
+  FConnections := 1;
   FCollector := nil;
   FNextConnection := nil;
   FPrevConnection := nil;
@@ -256,7 +256,8 @@ end;
 
 procedure TTopazXGarbageCollector.Remove(AObject: TTopazXManagedObject);
 begin
-  if not Assigned(AObject) or not Assigned(FRoot) or not AObject.IsManaged then exit;
+  if not Assigned(AObject) or not Assigned(FRoot) or not AObject.IsManaged or
+    AObject.FIsLiteral then exit;
 
   FCS.Enter;
   try

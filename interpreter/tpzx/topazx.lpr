@@ -51,6 +51,7 @@ type
 procedure TTopazXApplication.DoRun;
 var
   txt: UnicodeString;
+  inputend: 0..2 = 0;
 begin
   if Interactive or not FileExists(TopazArguments[0]) then begin
     Interactive := true;
@@ -59,11 +60,16 @@ begin
     UserInput := ConsoleReadLine;
     txt := UserInput;
 
-    while txt <> '' do begin
+    while (txt <> '') or (inputend < 1) do begin
       ConsoleWrite('... ', ConsoleRGB(78, 5, 155));
 
       txt := ConsoleReadLine;
       UserInput += txt;
+
+      if txt = '' then
+        Inc(inputend)
+      else
+        inputend := 0;
     end;
 
     if not VM.Run(TOPAZ_CONSOLE_IO_NAME, UserInput) and VM.LastError.Occured then begin
