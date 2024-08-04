@@ -377,7 +377,7 @@ begin
         end;
         stkAbstract:
           if ds.Typ in [fdtOperator, fdtConstructor, fdtDestructor] then
-            raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secInvalidDirective, ['abstract', TopazFuncTypeStrings[ds.Typ]])
+            raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalQualifier, ['abstract'])
           else ds.IsAbstract := true;
       end;
 
@@ -967,9 +967,12 @@ function TTopazXParser.StmtExit: TTopazStatement;
 var
   code: TTopazExpression = nil;
   pos: TTopazSourcePosition;
+  stop: Boolean = False;
 begin
   Result := nil;
   pos := FPrevious.StartPos;
+
+  stop := Match([stkAsterisk]);
 
   if not Check(stkSemicolon) then
     code := ElmtExpression(false);
@@ -979,7 +982,10 @@ begin
 
   Expect(stkSemicolon);
 
-  Result := TTopazExitStatement.Create(code);
+  if stop then
+    Result := TTopazProgramExitStatement.Create(code)
+  else
+    Result := TTopazExitStatement.Create(code);
   Result.SetPos(pos, FPrevious.EndPos);
 end;
 
@@ -1878,7 +1884,7 @@ begin
 
     r := TTopazXResolver.Create(Self);
     try
-      r.Resolve(s, nil);
+      r.Resolve(AStatements, nil);
     finally
       r.Free;
     end;
@@ -2069,7 +2075,7 @@ begin
         sc := FScopes.Last;
 
         if sc.FindOnly(TopazUpperCase(TTopazVarConstExpression(AExpr).Identifier.Term), v) and not v then
-          raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secInitItself, []);
+          raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secIllegalExpression, []);
       end;
 
       AExpr.Resolve(ResolveLocalElement(TTopazVarConstExpression(AExpr).Identifier));
@@ -2296,32 +2302,60 @@ const
 
   procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; var len: SizeInt);
   var
-    dlen: SizeInt = 0;
-  begin
-    AnalyzeDocPos(e.StartPos, start, dlen);
-    len += dlen;
-    start += len;
-    IncSize(1);
-    len += 1;
+    dlen: SizeInt;
 
+    procedure AnalyzeInternalPos;
+    begin
+      dlen := 0;
+      AnalyzeDocPos(e.StartPos, start, dlen);
+      len += dlen;
+      start += dlen;
+      IncSize(1);
+      len += 1;
+    end;
+
+  begin
     case e.Kind of
       ekLiteral: begin
+        AnalyzeInternalPos;
         ACode[start] := Ord(vcPushl);
         IncSize(SizeOf(PtrUInt));
         Move(PtrUInt(FVM.GC.GetLiteral(TTopazXLiteralExpression(e))), ACode[start + 1], SizeOf(PtrUInt));
         len += SizeOf(PtrUInt);
       end;
+      ekVarConst: begin
+        AnalyzeInternalPos;
+        ACode[start] := Ord(vcPush);
+        IncSize(SizeOf(UInt32));
+        Move(Hash(TopazUpperCase(TTopazVarConstExpression(e).Identifier.Term)), ACode[start + 1], SizeOf(UInt32));
+        len += SizeOf(UInt32);
+      end;
       ekUnary: begin
         dlen := 0;
         AnalyzeExpression(TTopazUnaryExpression(e).Operand, start, dlen);
         len += dlen;
-        start += len;
-        IncSize(1);
-        len += 1;
+        start += dlen;
 
+        AnalyzeInternalPos;
         ACode[start] := Ord(vcOpu);
         IncSize(SizeOf(TTopazSourceTokenKind));
         Move(TTopazUnaryExpression(e).Operation.Kind, ACode[start + 1], SizeOf(TTopazSourceTokenKind));
+        len += SizeOf(TTopazSourceTokenKind);
+      end;
+      ekBinary: begin
+        dlen := 0;
+        AnalyzeExpression(TTopazBinaryExpression(e).Right, start, dlen);
+        len += dlen;
+        start += dlen;
+        dlen := 0;
+        AnalyzeExpression(TTopazBinaryExpression(e).Left, start, dlen);
+        len += dlen;
+        start += dlen;
+
+        AnalyzeInternalPos;
+        ACode[start] := Ord(vcOpb);
+        IncSize(SizeOf(TTopazSourceTokenKind));
+        Move(TTopazBinaryExpression(e).Operation.Kind, ACode[start + 1], SizeOf(TTopazSourceTokenKind));
         len += SizeOf(TTopazSourceTokenKind);
       end;
     end;
@@ -2452,6 +2486,27 @@ const
       end;
       skFuncDecl:
         AnalyzeFuncStatement(TTopazFuncDeclStatement(s), start, len, ALevel);
+      skExit, skStop: begin
+        if Assigned(TTopazExitStatement(s).CodeExpression) then begin
+          dlen := 0;
+          AnalyzeExpression(TTopazExitStatement(s).CodeExpression, start, dlen);
+          len += dlen;
+          start += dlen;
+          dlen := 0;
+        end;
+
+        IncSize(1);
+
+        if s.Kind = skStop then begin
+          if Assigned(TTopazExitStatement(s).CodeExpression) then
+            ACode[start] := Ord(vcStopc)
+          else
+            ACode[start] := Ord(vcStop);
+        end else ACode[start] := Ord(vcCsl);
+
+        start += 1;
+        len += 1;
+      end;
     end;
   end;
 

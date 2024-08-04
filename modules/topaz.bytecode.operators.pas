@@ -1,3 +1,11 @@
+{
+  Author: Marcin S. (Matek0611)
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+
+  Topaz Operators For Basic Built-in Types
+}
+
 unit Topaz.ByteCode.Operators;
 
 {$mode objfpc}{$H+}
@@ -238,7 +246,7 @@ end;
 procedure TTopazInbuiltOperators.InitDefaults;
 begin
   { Unary }
-
+  // +x
   Add(@TNPlusTN_, stkPlus, okByte, okNone, okByte);
   Add(@SNPlusSN_, stkPlus, okWord, okNone, okWord);
   Add(@NNPlusNN_, stkPlus, okLongWord, okNone, okLongWord);
@@ -250,7 +258,7 @@ begin
   Add(@SPlusS_, stkPlus, okSingle, okNone, okSingle);
   Add(@DPlusD_, stkPlus, okDouble, okNone, okDouble);
   Add(@CPlusC_, stkPlus, okCurrency, okNone, okCurrency);
-
+  // -x
   Add(@TNMinusTI_, stkMinus, okByte, okNone, okShortInt);
   Add(@SNMinusSI_, stkMinus, okWord, okNone, okSmallInt);
   Add(@NNMinusNI_, stkMinus, okLongWord, okNone, okLongInt);
@@ -262,7 +270,7 @@ begin
   Add(@SMinusS_, stkMinus, okSingle, okNone, okSingle);
   Add(@DMinusD_, stkMinus, okDouble, okNone, okDouble);
   Add(@CMinusC_, stkMinus, okCurrency, okNone, okCurrency);
-
+  // not x
   Add(@TNNotTN_, stkNot, okByte, okNone, okByte);
   Add(@SNNotSN_, stkNot, okWord, okNone, okWord);
   Add(@NNNotNN_, stkNot, okLongWord, okNone, okLongWord);
@@ -283,7 +291,46 @@ begin
   Add(@STRNotB_, stkNot, okUnicodeString, okNone, okBoolean);
   Add(@STRNotB_, stkNot, okPChar, okNone, okBoolean);
   Add(@STRNotB_, stkNot, okPWideChar, okNone, okBoolean);
+  Add(@ARRNotB_, stkNot, okArray, okNone, okBoolean);
 
+  { Binary }
+  // x + y
+
+  // x - y
+
+  // x * y
+
+  // x ** y
+
+  // x div y
+
+  // x / y
+
+  // x mod y
+
+  // x and y
+
+  // x or y
+
+  // x xor y
+
+  // x ?? y
+
+  // x < y
+
+  // x > y
+
+  // x = y
+
+  // x <= y
+
+  // x >= y
+
+  // x <> y
+
+  // x >< y
+
+  // x in y
 
 end;
 

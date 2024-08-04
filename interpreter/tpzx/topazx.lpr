@@ -12,10 +12,6 @@ program topazx;
 {$codepage utf8}
 {$macro on}
 
-{$IFDEF DEBUG}
-  {$DEFINE DEBUG_STOP}
-{$ENDIF}
-
 uses
   {$IFDEF UNIX}
   cthreads,
@@ -48,6 +44,19 @@ type
     procedure ShowException(E: Exception); override;
   end;
 
+  procedure VMWarningEvent(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
+    APos: TTopazSourcePosition);
+  var
+    msg: UnicodeString;
+  begin
+    msg := UnicodeFormat(TopazWarningName, [Ord(AKind)]) + ': ' + AMsg;
+
+    if APos <> TTopazSourcePosition.Empty then
+      msg := UnicodeFormat(TopazErrorPositionDescription, [AFileName, APos.Line, APos.Column]) + msg;
+
+    ConsoleErrorLine(msg, ConsoleRGB(9, 105, 218));
+  end;
+
 procedure TTopazXApplication.DoRun;
 var
   txt: UnicodeString;
@@ -57,14 +66,14 @@ begin
     Interactive := true;
     ConsoleWrite('>>> ', ConsoleRGB(255, 124, 0));
 
-    UserInput := ConsoleReadLine;
-    txt := UserInput;
+    UserInput := ConsoleReadLine + LineEnding;
+    txt := Trim(UserInput);
 
     while (txt <> '') or (inputend < 1) do begin
       ConsoleWrite('... ', ConsoleRGB(78, 5, 155));
 
-      txt := ConsoleReadLine;
-      UserInput += txt;
+      txt := Trim(ConsoleReadLine);
+      UserInput += txt + LineEnding;
 
       if txt = '' then
         Inc(inputend)
@@ -87,7 +96,10 @@ begin
       if not VM.RunFromFile(TopazArguments[0]) and (VM.LastError.Code = -2) then
         raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secReadFile, [TopazArguments[0]]);
     finally
-      Terminate;
+      if VM.LastError.Occured and (VM.LastError.Kind = ETopazExit) then
+        Terminate(VM.LastError.Code)
+      else
+        Terminate;
     end;
   end;
 end;
@@ -107,6 +119,7 @@ begin
     TerminalVirtualProcessing := true;
 
   VM := TTopazXVirtualMachine.Create;
+  VM.OnWarning := @VMWarningEvent;
 
   case LowerCase(GetOptionValue('v', 'verbosity')) of
     's', 'silent':

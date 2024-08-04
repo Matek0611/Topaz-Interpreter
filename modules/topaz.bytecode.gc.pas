@@ -85,7 +85,7 @@ constructor TTopazXManagedObject.Create;
 begin
   inherited Create;
 
-  FConnections := 1;
+  FConnections := 0;
   FCollector := nil;
   FNextConnection := nil;
   FPrevConnection := nil;

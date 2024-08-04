@@ -990,10 +990,14 @@ type
     vcDoc, vcHint, vcHintm, vcAttr,
     vcOpu, vcOpb, vcTest,
     vcLoop, vcLoopb, vcLoopc,
-    vcCall, vcCallext, vcCallg, vcYield, vcRet, vcExit, vcStop
+    vcCall, vcCallext, vcCallg, vcYield,
+    vcRet, vcExit, vcStop, vcStopc
   );
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
+
+  TTopazXVirtualMachineWarning = procedure(AKind: TTopazWarningCode;
+    AFileName, AMsg: UnicodeString; APos: TTopazSourcePosition);
 
   { TTopazXVirtualMachine }
 
@@ -1005,6 +1009,7 @@ type
     FLastError: TTopazExceptionInfo;
     FModules: TTopazXModules;
     FNamespaces: TTopazXNamespaces;
+    FOnWarning: TTopazXVirtualMachineWarning;
     FPackages: TTopazInternalPackageManager;
     FPreprocessor: TTopazSourceLexerData;
     FCS: TCriticalSection;
@@ -1015,8 +1020,10 @@ type
 
     procedure RunByteCode(ACode: TTopazXRuntimeCode; const AFileName: TTopazSourceString;
       const ASource: TTopazSourceString; AEmitter: TObject);
-    procedure ReportHints(ATypes: TTopazHintDirectiveKinds; constref AMsgs: TTopazHintDirectives);
-    procedure ReportHint(AType: TTopazHintDirectiveKind; AMsg: TTopazSourceString);
+    procedure ReportHints(ATypes: TTopazHintDirectiveKinds; AElement, AFileName: TTopazSourceString;
+      constref AMsgs: TTopazHintDirectives; APos: TTopazSourcePosition);
+    procedure ReportHint(AType: TTopazHintDirectiveKind;
+      AElement, AFileName, AMsg: TTopazSourceString; APos: TTopazSourcePosition);
   public
     constructor Create;
     destructor Destroy; override;
@@ -1029,6 +1036,8 @@ type
     procedure AddGlobalFunction(AFunc: TTopazXFunction);
 
     function BasicTypeByKind(AKind: TTopazObjectKind): TTopazXType; inline;
+    procedure SendWarning(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
+      APos: TTopazSourcePosition);
 
     property GlobalVarConst: TTopazXVarConstMap read FGlobalVarConst;
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
@@ -1039,6 +1048,7 @@ type
     property Verbosity: TTopazXVirtualMachineVerbosity read FVerbosity write FVerbosity;
     property Packages: TTopazInternalPackageManager read FPackages;
     property GC: TTopazXGarbageCollector read FGC;
+    property OnWarning: TTopazXVirtualMachineWarning read FOnWarning write FOnWarning;
   end;
 
 const
@@ -3055,13 +3065,13 @@ function TTopazXTypeString.CopyData(AObject: TTopazXObject): Pointer;
 begin
   case FCoding of
     tscAnsi:
-      AnsiString(Result) := AnsiString(AObject.FData);
+      AnsiString(Result) := Copy(AnsiString(AObject.FData), 1);
     tscWide:
-      WideString(Result) := WideString(AObject.FData);
+      WideString(Result) := Copy(WideString(AObject.FData), 1);
     tscRaw, tscCustom:
-      RawByteString(Result) := RawByteString(AObject.FData);
+      RawByteString(Result) := Copy(RawByteString(AObject.FData), 1);
     tscUnicode:
-      UnicodeString(Result) := UnicodeString(AObject.FData);
+      UnicodeString(Result) := Copy(UnicodeString(AObject.FData), 1);
   end;
 end;
 
@@ -4674,10 +4684,18 @@ end;
 
 procedure TTopazXObject.PerformBinaryOperation(AOther: TTopazXObject;
   const AOperand: TTopazSourceTokenKind; out AResult: TTopazXObject);
+var
+  lkind, rkind: TTopazObjectKind;
 begin
   AResult := nil;
+  lkind := FTyp.CurrentKind;
+  rkind := AOther.FTyp.CurrentKind;
 
+  if TopazInbuiltOperators.Results[AOperand, lkind, rkind] = okNone then
+    exit;
 
+  AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperand, lkind, rkind]));
+  TopazInbuiltOperators.Procs[AOperand, lkind, rkind]([FData, AOther.FData], AResult.FData);
 end;
 
 { TTopazXAnyVariable }
@@ -5082,7 +5100,7 @@ var
   procedure DoRaiseTopazException(const ACode: TTopazRuntimeErrorCode;
     ACodeParams: array of const);
   begin
-    raise ETopazRuntimeError.Create(ACode, ACodeParams);
+    raise ETopazRuntimeError.Create(ACode, ACodeParams, Modules[curmodule].Frames[curstackframe].Chunk.SourcePos);
   end;
 
   procedure DoRaiseTopazCatchableException(const AObject: TTopazXObject);
@@ -5108,7 +5126,7 @@ var
       DoRaiseTopazException(recUnknownIdentifier, [em.GetName(AID)]);
 
     if Result.HintDirectivesKinds <> [] then
-      ReportHints(Result.HintDirectivesKinds, Result.FHintDirectives);
+      ReportHints(Result.HintDirectivesKinds, Result.Name, AFileName, Result.FHintDirectives, Modules[curmodule].Frames[curstackframe].Chunk.SourcePos);
   end;
 
   procedure UpdatePos; inline;
@@ -5198,7 +5216,7 @@ var
       name := Copy(pname^, 1, Length(pname^));
     Inc(pos, SizeOf(pname));
     UpdatePos;
-    hname := Hash(name);
+    hname := Hash(TopazUpperCase(name));
 
     if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
       DoRaiseTopazException(recExistingElement, [name]);
@@ -5230,7 +5248,7 @@ var
       name := Copy(pname^, 1, Length(pname^));
     Inc(pos, SizeOf(pname));
     UpdatePos;
-    hname := Hash(name);
+    hname := Hash(TopazUpperCase(name));
 
     if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
       DoRaiseTopazException(recExistingElement, [name]);
@@ -5263,7 +5281,7 @@ var
       DoRaiseTopazException(recInvalidObject, []);
 
     if (v.Kind in [vkVariable, vkConstant]) and (TTopazXVariable(v).Typ.Kind = okInstance) then
-      ;
+      ; ///
 
     if not v.Assign(obj) then
     case v.Kind of
@@ -5339,15 +5357,31 @@ var
       v.DocComment := Copy(d^, 1, Length(d^));
   end;
 
-  procedure DoStop; inline;
+  procedure DoStopc; inline;
   var
+    obj, objc: TTopazXObject;
     ecode: LongInt = 0;
   begin
-    Move(ACode[pos], ecode, SizeOf(ecode));
-    Inc(pos, SizeOf(ecode));
-    UpdatePos;
+    obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+
+    if not Assigned(obj) then
+      DoRaiseTopazException(recInvalidObject, []);
+
+    if obj.Typ.Kind = okLongInt then
+      ecode := PLongint(obj.FData)^
+    else if obj.Typ.Kind = okInstance then begin
+      ///
+    end else if obj.PerformCast(FGlobalTypes[TopazInbuiltBasicHashes[okLongInt]], objc) then begin
+      ecode := PLongint(objc.FData)^;
+      objc.Free;
+    end;
 
     raise ETopazExit.Create(ecode);
+  end;
+
+  procedure DoStop; inline;
+  begin
+    raise ETopazExit.Create(0);
   end;
 
   procedure DoOpu; inline;
@@ -5364,13 +5398,38 @@ var
     if not Assigned(obj) then
       DoRaiseTopazException(recInvalidObject, []);
 
-    if obj.Typ.Kind = okInstance then
-      ;
-
-    obj.PerformUnaryOperation(op, objr);
+    if obj.Typ.Kind = okInstance then begin
+      ///
+    end else obj.PerformUnaryOperation(op, objr);
 
     if not Assigned(objr) then
       DoRaiseTopazException(recInvalidUnary, [op, obj.Typ.Name]);
+
+    FGC.Add(objr);
+    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
+  end;
+
+  procedure DoOpb; inline;
+  var
+    op: TTopazSourceTokenKind = stkNone;
+    obj1, obj2, objr: TTopazXObject;
+  begin
+    Move(ACode[pos], op, SizeOf(op));
+    Inc(pos, SizeOf(op));
+    UpdatePos;
+
+    obj1 := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+    obj2 := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+
+    if not Assigned(obj1) or not Assigned(obj2) then
+      DoRaiseTopazException(recInvalidObject, []);
+
+    if [obj1.Typ.Kind, obj2.Typ.Kind] * [okInstance] <> [] then begin
+      ///
+    end else obj1.PerformBinaryOperation(obj2, op, objr);
+
+    if not Assigned(objr) then
+      DoRaiseTopazException(recInvalidBinary, [obj1.Typ.Name, op, obj2.Typ.Name]);
 
     FGC.Add(objr);
     Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
@@ -5395,6 +5454,9 @@ begin
         KeyboardInterrupt := false;
         DoRaiseTopazException(recKeyboardInterrupt, []);
       end;
+
+      if not InRange(ACode[pos - 1], Ord(Low(TTopazXVirtualCode)), Ord(High(TTopazXVirtualCode))) then
+        DoRaiseTopazException(recInvalidOperation, [ACode[pos - 1]]);
 
       case TTopazXVirtualCode(ACode[pos - 1]) of
         vcNop: ;
@@ -5430,11 +5492,15 @@ begin
           DoCsl;
         vcDoc:
           DoDoc;
+        vcStopc:
+          DoStopc;
         vcStop:
           DoStop;
         vcOpu:
           DoOpu;
-        //else error;
+        vcOpb:
+          DoOpb;
+
       end;
     end;
   finally
@@ -5443,20 +5509,33 @@ begin
 end;
 
 procedure TTopazXVirtualMachine.ReportHints(ATypes: TTopazHintDirectiveKinds;
-  constref AMsgs: TTopazHintDirectives);
+  AElement, AFileName: TTopazSourceString; constref
+  AMsgs: TTopazHintDirectives; APos: TTopazSourcePosition);
 var
   d: TTopazHintDirectiveKind;
 begin
+  if FVerbosity <> vmvLoud then exit;
+
   for d in ATypes do
-    ReportHint(d, AMsgs[d]);
+    ReportHint(d, AElement, AFileName, AMsgs[d], APos);
 end;
 
 procedure TTopazXVirtualMachine.ReportHint(AType: TTopazHintDirectiveKind;
-  AMsg: TTopazSourceString);
+  AElement, AFileName, AMsg: TTopazSourceString; APos: TTopazSourcePosition);
+var
+  title: TTopazSourceString;
 begin
-  if FVerbosity <> vmvLoud then exit;
+  title := UnicodeFormat(TopazHintDirectivesMessages[AType], [AElement]);
 
+  if AMsg <> '' then
+    AMsg := title + ': ' + AMsg
+  else
+    AMsg := title;
 
+  if AMsg[High(AMsg)] <> '.' then
+    AMsg += '.';
+
+  SendWarning(wcNotification, AFileName, AMsg, APos);
 end;
 
 constructor TTopazXVirtualMachine.Create;
@@ -5471,6 +5550,7 @@ begin
   FPreprocessor := TTopazSourceLexerData.Create(nil);
   FCS := TCriticalSection.Create;
   FGC := TTopazXGarbageCollector.Create;
+  FOnWarning := nil;
 
   FLastError.Clear;
   FVerbosity := vmvModerate;
@@ -5643,6 +5723,15 @@ function TTopazXVirtualMachine.BasicTypeByKind(AKind: TTopazObjectKind
   ): TTopazXType;
 begin
   Result := GlobalTypes[TopazInbuiltBasicHashes[AKind]];
+end;
+
+procedure TTopazXVirtualMachine.SendWarning(AKind: TTopazWarningCode;
+  AFileName, AMsg: UnicodeString; APos: TTopazSourcePosition);
+begin
+  if FVerbosity <> vmvLoud then exit;
+
+  if Assigned(FOnWarning) then
+    FOnWarning(AKind, AFileName, AMsg, APos);
 end;
 
 

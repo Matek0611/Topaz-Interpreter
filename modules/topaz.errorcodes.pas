@@ -22,116 +22,38 @@ type
     secUnknown,
     secReadFile,
     secIllegalChar, secIllegalQualifier, secIllegalExpression,
-    secExpected, secExpectedChar,
+    secExpected,
     secInvalidNumber, secInvalidNumberSeparator, secInvalidAssignment,
-    secInvalidDirective, secInvalidEscape, secInvalidCodePoint, secInvalidInline,
-    secInvalidTypeDeclaration, secInvalidVariableDeclaration,
-    secInvalidConstantDeclaration,
+    secInvalidEscape, secInvalidCodePoint, secInvalidInline,
+    secInvalidTypeDeclaration,
     secDirectiveExists, secDuplicateIdentifier, secIdentifierNotFound,
-    secAbstractBody, secReservedName, secOutsideLoop, secInitItself
+    secAbstractBody, secReservedName, secOutsideLoop
   );
 
   TTopazRuntimeErrorCode = (
-    recUnknown,
+    recUnknown, recInvalidOperation,
     recKeyboardInterrupt, recEnterCS, recInvalidObject,
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
     recConstantAssigned, recInvalidUnary, recInvalidBinary
   );
 
+  TTopazWarningCode = (
+    wcUnknown, wcNotification,
+    wcBigPtrSize
+  );
+
 var
   TopazErrorPositionDescription,
-  TopazSyntaxErrorName, TopazRuntimeErrorName, TopazOtherErrorName: UnicodeString;
+  TopazSyntaxErrorName, TopazRuntimeErrorName, TopazWarningName,
+  TopazOtherErrorName: UnicodeString;
 
   TopazSyntaxErrorNames: array[TTopazSyntaxErrorCode] of UnicodeString;
   TopazRuntimeErrorNames: array[TTopazRuntimeErrorCode] of UnicodeString;
+  TopazWarningNames: array[TTopazWarningCode] of UnicodeString;
 
   TopazHelpInfo: array[0..20] of UnicodeString;
 
-const
-  TOPAZ_GENERAL = 0;
-  TOPAZ_SIGNAL_CTRL = 10;
-
-  TOPAZ_SOURCE_GENERAL = 1000;
-  TOPAZ_SOURCE_ILLEGAL_CHAR = TOPAZ_SOURCE_GENERAL + 1;
-  TOPAZ_SOURCE_EXPECTED_CHAR = TOPAZ_SOURCE_GENERAL + 2;
-  TOPAZ_SOURCE_EXPECTED = TOPAZ_SOURCE_GENERAL + 3;
-  TOPAZ_SOURCE_INVALID_NUMBER = TOPAZ_SOURCE_GENERAL + 4;
-  TOPAZ_SOURCE_ILLEGAL_QUALIFIER = TOPAZ_SOURCE_GENERAL + 5;
-  TOPAZ_SOURCE_ILLEGAL_EXPRESSION = TOPAZ_SOURCE_GENERAL + 6;
-  TOPAZ_SOURCE_INVALID_ASSIGNMENT = TOPAZ_SOURCE_GENERAL + 7;
-  TOPAZ_SOURCE_INVALID_TYPE_DECL = TOPAZ_SOURCE_GENERAL + 8;
-  TOPAZ_SOURCE_DIRECTIVE_EXISTS = TOPAZ_SOURCE_GENERAL + 9;
-  TOPAZ_SOURCE_INVALID_VAR_DECL = TOPAZ_SOURCE_GENERAL + 10;
-  TOPAZ_SOURCE_INVALID_CONST_DECL = TOPAZ_SOURCE_GENERAL + 11;
-  TOPAZ_SOURCE_INVALID_USE_NUMSEP = TOPAZ_SOURCE_GENERAL + 12;
-  TOPAZ_SOURCE_INVALID_DIRECTIVE_FOR_FUNC = TOPAZ_SOURCE_GENERAL + 13;
-  TOPAZ_SOURCE_DUPLICATE_IDENT = TOPAZ_SOURCE_GENERAL + 14;
-  TOPAZ_SOURCE_ABSTRACT_HAS_BODY = TOPAZ_SOURCE_GENERAL + 15;
-  TOPAZ_SOURCE_BUILTIN_NAMES_RESERVED = TOPAZ_SOURCE_GENERAL + 16;
-  TOPAZ_SOURCE_INVALID_ESCAPE = TOPAZ_SOURCE_GENERAL + 17;
-  TOPAZ_SOURCE_INVALID_CODEPOINT = TOPAZ_SOURCE_GENERAL + 18;
-  TOPAZ_SOURCE_ELEMENT_EXISTS = TOPAZ_SOURCE_GENERAL + 19;
-
-  TOPAZ_RESOLVER_GENERAL = 2000;
-  TOPAZ_RESOLVER_INIT_ITSELF = TOPAZ_RESOLVER_GENERAL + 1;
-  TOPAZ_RESOLVER_OUTSIDE_LOOP = TOPAZ_RESOLVER_GENERAL + 2;
-
-  TOPAZ_RUNTIME_GENERAL = 3000;
-  TOPAZ_RUNTIME_ILLEGAL_OPERATOR = TOPAZ_RUNTIME_GENERAL + 1;
-  TOPAZ_RUNTIME_OPERATOR_NOT_OVERLOADED = TOPAZ_RUNTIME_GENERAL + 2;
-  TOPAZ_RUNTIME_CONST_ASSIGNMENT = TOPAZ_RUNTIME_GENERAL + 3;
-  TOPAZ_RUNTIME_TYPES_INCOMPATIBILE = TOPAZ_RUNTIME_GENERAL + 4;
-  TOPAZ_RUNTIME_NO_PROPERTY_ACCESS = TOPAZ_RUNTIME_GENERAL + 5;
-  TOPAZ_RUNTIME_VARIABLE_EXPECTED = TOPAZ_RUNTIME_GENERAL + 6;
-  TOPAZ_RUNTIME_ABSTRACT_CALLED = TOPAZ_RUNTIME_GENERAL + 7;
-  TOPAZ_RUNTIME_INVALID_CALL = TOPAZ_RUNTIME_GENERAL + 8;
-  TOPAZ_RUNTIME_IDENT_NOT_FOUND = TOPAZ_RUNTIME_GENERAL + 9;
-  TOPAZ_RUNTIME_INVALID_TYPE = TOPAZ_RUNTIME_GENERAL + 10;
-  TOPAZ_RUNTIME_INVALID_RANGE = TOPAZ_RUNTIME_GENERAL + 11;
-  TOPAZ_RUNTIME_INVALID_PARAM_COUNT = TOPAZ_RUNTIME_GENERAL + 12;
-  TOPAZ_RUNTIME_INVALID_INPUT = TOPAZ_RUNTIME_GENERAL + 13;
-  TOPAZ_RUNTIME_ILLEGAL_OPERATION = TOPAZ_RUNTIME_GENERAL + 14;
-  TOPAZ_RUNTIME_VAR_NOT_FOUND = TOPAZ_RUNTIME_GENERAL + 15;
-  TOPAZ_RUNTIME_INBUILT_ILLEGAL_MODIFY = TOPAZ_RUNTIME_GENERAL + 16;
-  TOPAZ_RUNTIME_DLL_DEF_ERROR = TOPAZ_RUNTIME_GENERAL + 17;
-  TOPAZ_RUNTIME_DLL_INVOKE_ERROR = TOPAZ_RUNTIME_GENERAL + 18;
-  TOPAZ_RUNTIME_DLL_DEF_COMPLEX_TYPE_ERROR = TOPAZ_RUNTIME_GENERAL + 19;
-  TOPAZ_RUNTIME_INVALID_TYPEINFO = TOPAZ_RUNTIME_GENERAL + 20;
-  TOPAZ_RUNTIME_INVALID_INLINE = TOPAZ_RUNTIME_GENERAL + 21;
-  TOPAZ_RUNTIME_INVALID_BREAK_PARAM = TOPAZ_RUNTIME_GENERAL + 22;
-  TOPAZ_RUNTIME_INVALID_PARAM_BYREF = TOPAZ_RUNTIME_GENERAL + 23;
-  TOPAZ_RUNTIME_INVALID_ASM_INSTRUCTION = TOPAZ_RUNTIME_GENERAL + 24;
-  TOPAZ_RUNTIME_ASM_HALT = TOPAZ_RUNTIME_GENERAL + 25;
-  TOPAZ_RUNTIME_ASM_INVALID_FILE = TOPAZ_RUNTIME_GENERAL + 26;
-  TOPAZ_RUNTIME_ASM_INVALID_INSTRUCTION_ID = TOPAZ_RUNTIME_GENERAL + 27;
-  TOPAZ_RUNTIME_INVALID_PARAM_BYREF_TYPE = TOPAZ_RUNTIME_GENERAL + 28;
-  TOPAZ_RUNTIME_INVALID_GENERIC_SPEC = TOPAZ_RUNTIME_GENERAL + 29;
-  TOPAZ_RUNTIME_TYPE_STATIC_ONLY = TOPAZ_RUNTIME_GENERAL + 30;
-  TOPAZ_RUNTIME_ILLEGAL_QUALIFIER = TOPAZ_RUNTIME_GENERAL + 31;
-  TOPAZ_RUNTIME_NOT_ENTER_CS = TOPAZ_RUNTIME_GENERAL + 32;
-  TOPAZ_RUNTIME_MODULE_NOT_FOUND = TOPAZ_RUNTIME_GENERAL + 33;
-  TOPAZ_RUNTIME_MODULE_INVALID = TOPAZ_RUNTIME_GENERAL + 34;
-  TOPAZ_RUNTIME_MODULE_NAMESPACE_REMOVE = TOPAZ_RUNTIME_GENERAL + 35;
-  TOPAZ_RUNTIME_DETERMINE_FUNC = TOPAZ_RUNTIME_GENERAL + 36;
-  TOPAZ_RUNTIME_ASSERT_FAILED = TOPAZ_RUNTIME_GENERAL + 37;
-  TOPAZ_RUNTIME_INVALID_TYPECAST = TOPAZ_RUNTIME_GENERAL + 38;
-  TOPAZ_RUNTIME_INVALID_TYPECAST_PARAMS = TOPAZ_RUNTIME_GENERAL + 39;
-  TOPAZ_RUNTIME_ILLEGAL_PROC = TOPAZ_RUNTIME_GENERAL + 40;
-  TOPAZ_RUNTIME_INVALID_INC = TOPAZ_RUNTIME_GENERAL + 41;
-  TOPAZ_RUNTIME_INVALID_DEC = TOPAZ_RUNTIME_GENERAL + 42;
-  TOPAZ_RUNTIME_IMMUTABLE_ALIASES = TOPAZ_RUNTIME_GENERAL + 43;
-  TOPAZ_RUNTIME_INVALID_PTR_ACTION = TOPAZ_RUNTIME_GENERAL + 44;
-  TOPAZ_RUNTIME_TYPES_NOT_COMPATIBILE = TOPAZ_RUNTIME_GENERAL + 45;
-
 var
-  TOPAZ_RS_ERROR_MSG_NATIVE,
-  TOPAZ_RS_ERROR_MSG,
-  TOPAZ_RS_ERROR_MSG_POS,
-
-  TOPAZ_RS_SIGNAL_CTRL,
-
-  TOPAZ_RS_WARNING_PTR_BIGSIZE,
-
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR,
   TOPAZ_RS_SOURCE_EXPECTED,
   TOPAZ_RS_SOURCE_INVALID_NUMBER,
@@ -199,14 +121,7 @@ var
   TOPAZ_RS_RUNTIME_INVALID_DEC,
   TOPAZ_RS_RUNTIME_IMMUTABLE_ALIASES,
   TOPAZ_RS_RUNTIME_INVALID_PTR_ACTION,
-  TOPAZ_RS_RUNTIME_TYPES_NOT_COMPATIBILE,
-
-  TOPAZ_RS_HINT_DEPRECATED,
-  TOPAZ_RS_HINT_EXPERIMENTAL,
-  TOPAZ_RS_HINT_UNIMPLEMENTED,
-  TOPAZ_RS_HINT_PLATFORM,
-  TOPAZ_RS_HINT_MESSAGE,
-  TOPAZ_RS_HINT_WARNING
+  TOPAZ_RS_RUNTIME_TYPES_NOT_COMPATIBILE
   : UnicodeString;
 
   function GetSystemLanguage: UnicodeString;
@@ -214,24 +129,70 @@ var
 
 implementation
 
-uses Topaz.SourceUtils;
+uses Topaz.SourceUtils, Topaz.Parser.Common;
+
+const
+  TopazPolishFormatSettings: TFormatSettings = (
+    CurrencyFormat: 3;
+    NegCurrFormat: 8;
+    ThousandSeparator: '.';
+    DecimalSeparator: ',';
+    CurrencyDecimals: 2;
+    DateSeparator: '.';
+    TimeSeparator: ':';
+    ListSeparator: ',';
+    CurrencyString: 'zł';
+    ShortDateFormat: 'd.m.y';
+    LongDateFormat: 'dd" "mmmm" "yyyy';
+    TimeAMString: 'AM';
+    TimePMString: 'PM';
+    ShortTimeFormat: 'hh:nn';
+    LongTimeFormat: 'hh:nn:ss';
+    ShortMonthNames: ('Sty','Lut','Mar','Kwi','Maj','Cze',
+                      'Lip','Sie','Wrz','Paź','Lis','Gru');
+    LongMonthNames: ('Styczeń','Luty','Marzec','Kwiecień','Maj','Czerwiec',
+                     'Lipiec','Sierpień','Wrzesień','Październik','Listopad','Grudzień');
+    ShortDayNames: ('Niedz.', 'Pon.','Wt.','Śr.','Czw.','Pt.','Sob.');
+    LongDayNames:  ('Niedziela','Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota');
+    TwoDigitYearCenturyWindow: 50;
+  );
 
 procedure TranslateErrorsResENGLISH;
 begin
-  {$ifdef windows}
-  {%H-}GetLocaleFormatSettings($0409, TopazVMFormatSettings);
-  {$endif}
+  TopazVMFormatSettings := TopazConvertFormatSettings;
 
   TopazErrorPositionDescription := '<%s>(%d,%d): ';
   TopazSyntaxErrorName := 'Error TS%0.3d';
   TopazRuntimeErrorName := 'Error TR%0.3d';
+  TopazWarningName := 'Warning TW%0.3d';
   TopazOtherErrorName := 'Unhandled Error';
 
-  TopazSyntaxErrorNames[secUnknown] := 'Unknown';
+  TopazSyntaxErrorNames[secUnknown] := 'Unknown.';
   TopazSyntaxErrorNames[secReadFile] := 'Cannot open or read file "%s".';
+  TopazSyntaxErrorNames[secIllegalChar] := 'Illegal character "%s".';
+  TopazSyntaxErrorNames[secIllegalQualifier] := 'Illegal qualifier "%s".';
+  TopazSyntaxErrorNames[secIllegalExpression] := 'Illegal expression.';
+  TopazSyntaxErrorNames[secExpected] := '"%s" expected but "%s" found.';
+  TopazSyntaxErrorNames[secInvalidNumber] := '"%s" is not a valid number.';
+  TopazSyntaxErrorNames[secInvalidNumberSeparator] := 'Incorrect use of numeric separator.';
+  TopazSyntaxErrorNames[secInvalidAssignment] := 'Illegal assignment.';
+  TopazSyntaxErrorNames[secInvalidEscape] := 'Invalid escape sequence in enhanced string: \%s.';
+  TopazSyntaxErrorNames[secInvalidCodePoint] := 'Invalid Unicode code point: U+%06s.';
+  TopazSyntaxErrorNames[secInvalidInline] := 'Invalid inline expression.';
+  TopazSyntaxErrorNames[secInvalidTypeDeclaration] := 'Invalid type declaration.';
+  TopazSyntaxErrorNames[secDirectiveExists] := 'Directive "%s" is already set.';
+  TopazSyntaxErrorNames[secDuplicateIdentifier] := 'Duplicate identifier "%s".';
+  TopazSyntaxErrorNames[secIdentifierNotFound] := 'Identifier "%s" not found.';
+  TopazSyntaxErrorNames[secAbstractBody] := 'An abstract function cannot have any implementation.';
+  TopazSyntaxErrorNames[secReservedName] := 'The names of namespace parts, functions, parameters, modules, alises and exports cannot be names of built-in elements.';
+  TopazSyntaxErrorNames[secOutsideLoop] := '"%s" instruction cannot be placed outside the loop.';
 
-  TopazRuntimeErrorNames[recUnknown] := 'Unknown';
+  TopazRuntimeErrorNames[recUnknown] := 'Unknown.';
   TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Keyboard interrupt.';
+
+  TopazWarningNames[wcUnknown] := 'Unknown.';
+  TopazWarningNames[wcNotification] := 'Note: %s';
+  TopazWarningNames[wcBigPtrSize] := 'Attempting to allocate a large number of bytes.';
 
   TopazHelpInfo[0] := 'Usage: ';
   TopazHelpInfo[1] := '[options] [file] [arguments]';
@@ -249,19 +210,6 @@ begin
   TopazHelpInfo[13] := 'Sets the verbosity level to one of the following: s/silent (no notifications), m/moderate (errors only), l/loud (all message types).';
   TopazHelpInfo[14] := 'Forces formatting of the virtual terminal.';
   TopazHelpInfo[15] := 'Displays basic information about Topaz and exits immediately.';
-
-  TOPAZ_RS_ERROR_MSG_NATIVE :=
-    'Exception class "%s" was raised with the message:' + LineEnding +
-    '  %s';
-  TOPAZ_RS_ERROR_MSG :=
-    'Exception class "%s" named "%s" was raised with the message:' + LineEnding +
-    '  %s';
-  TOPAZ_RS_ERROR_MSG_POS :=
-    'In file "%s" at line %d, column %d:' + LineEnding + '  %s' + LineEnding;
-
-  TOPAZ_RS_WARNING_PTR_BIGSIZE := 'Attempting to allocate a large number of bytes.';
-
-  TOPAZ_RS_SIGNAL_CTRL := 'Keyboard interrupt.';
 
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR := 'Illegal character "%s".';
   TOPAZ_RS_SOURCE_EXPECTED := '"%s" expected but "%s" found.';
@@ -281,9 +229,6 @@ begin
   TOPAZ_RS_SOURCE_INVALID_ESCAPE := 'Invalid escape sequence in enhanced string: \%s.';
   TOPAZ_RS_SOURCE_INVALID_CODEPOINT := 'Invalid Unicode code point: U+%06s.';
   TOPAZ_RS_SOURCE_ELEMENT_EXISTS := 'Element "%s" is already declared in this context. Consider using a different name.';
-
-  TOPAZ_RS_RESOLVER_INIT_ITSELF := 'Cannot initialize the element with itself.';
-  TOPAZ_RS_RESOLVER_OUTSIDE_LOOP := '"%s" instruction cannot be placed outside the loop.';
 
   TOPAZ_RS_RUNTIME_ILLEGAL_OPERATOR := 'Illegal operator for build-in type "%s".';
   TOPAZ_RS_RUNTIME_UNARY_OPERATOR := 'Unary operator is not overloaded: %s "%s".';
@@ -332,30 +277,50 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_PTR_ACTION := 'Invalid pointer action: %s';
   TOPAZ_RS_RUNTIME_TYPES_NOT_COMPATIBILE := 'Types "%s" and "%s" are not compatibile.';
 
-  TOPAZ_RS_HINT_DEPRECATED := 'Element "%s" is deprecated';
-  TOPAZ_RS_HINT_EXPERIMENTAL := 'Element "%s" is experimental';
-  TOPAZ_RS_HINT_UNIMPLEMENTED := 'Element "%s" is not implemented';
-  TOPAZ_RS_HINT_PLATFORM := 'Element "%s" is not portable';
-  TOPAZ_RS_HINT_MESSAGE := 'Element "%s" is described';
-  TOPAZ_RS_HINT_WARNING := 'A warning occurred regarding "%s"';
+  TopazHintDirectivesMessages[hdDeprecated] := 'Element "%s" is deprecated';
+  TopazHintDirectivesMessages[hdExperimental] := 'Element "%s" is experimental';
+  TopazHintDirectivesMessages[hdUnimplemented] := 'Element "%s" is not implemented';
+  TopazHintDirectivesMessages[hdPlatform] := 'Element "%s" is not portable';
+  TopazHintDirectivesMessages[hdMessage] := 'Element "%s" is described';
+  TopazHintDirectivesMessages[hdWarning] := '';
 end;
 
 procedure TranslateErrorsResPOLISH;
 begin
-  {$ifdef windows}
-  {%H-}GetLocaleFormatSettings($0415, TopazVMFormatSettings);
-  {$endif}
+  TopazVMFormatSettings := TopazPolishFormatSettings;
 
   TopazErrorPositionDescription := '<%s>(%d,%d): ';
   TopazSyntaxErrorName := 'Błąd TS%0.3d';
   TopazRuntimeErrorName := 'Błąd TR%0.3d';
+  TopazWarningName := 'Ostrzeżenie TW%0.3d';
   TopazOtherErrorName := 'Nieobsłużony błąd';
 
-  TopazSyntaxErrorNames[secUnknown] := 'Nieznany';
+  TopazSyntaxErrorNames[secUnknown] := 'Nieznany.';
   TopazSyntaxErrorNames[secReadFile] := 'Nie można otworzyć lub odczytać pliku „%s”.';
+  TopazSyntaxErrorNames[secIllegalChar] := 'Niedozwolony znak „%s”.';
+  TopazSyntaxErrorNames[secIllegalQualifier] := 'Niedozwolony kwalifikator „%s”.';
+  TopazSyntaxErrorNames[secIllegalExpression] := 'Niedozwolone wyrażenie.';
+  TopazSyntaxErrorNames[secExpected] := 'Oczekiwano „%s”, ale znaleziono „%s”.';
+  TopazSyntaxErrorNames[secInvalidNumber] := '„%s” nie jest poprawną liczbą.';
+  TopazSyntaxErrorNames[secInvalidNumberSeparator] := 'Niepoprawne użycie separatora liczbowego.';
+  TopazSyntaxErrorNames[secInvalidAssignment] := 'Niedozwolone przypisanie.';
+  TopazSyntaxErrorNames[secInvalidEscape] := 'Nieprawidłowa sekwencja wyjścia w rozszerzonym łańcuchu: \%s.';
+  TopazSyntaxErrorNames[secInvalidCodePoint] := 'Nieprawidłowy punkt kodowy Unicode: U+%06s.';
+  TopazSyntaxErrorNames[secInvalidInline] := 'Nieprawidłowe wyrażenie wbudowane.';
+  TopazSyntaxErrorNames[secInvalidTypeDeclaration] := 'Nieprawidłowa deklaracja typu.';
+  TopazSyntaxErrorNames[secDirectiveExists] := 'Dyrektywa „%s” jest już ustawiona.';
+  TopazSyntaxErrorNames[secDuplicateIdentifier] := 'Zduplikowano identyfikator „%s”.';
+  TopazSyntaxErrorNames[secIdentifierNotFound] := 'Nie odnaleziono identyfikatora „%s”.';
+  TopazSyntaxErrorNames[secAbstractBody] := 'Funkcja abstrakcyjna nie może mieć żadnej implementacji.';
+  TopazSyntaxErrorNames[secReservedName] := 'Nazwy części przestrzeni nazw, funkcji, parametrów, modułów, aliasów i eksportów nie mogą być nazwami elementów wbudowanych.';
+  TopazSyntaxErrorNames[secOutsideLoop] := 'Instrukcja „%s” nie może być umieszczona poza pętlą.';
 
-  TopazRuntimeErrorNames[recUnknown] := 'Nieznany';
+  TopazRuntimeErrorNames[recUnknown] := 'Nieznany.';
   TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Przerwanie klawiaturowe.';
+
+  TopazWarningNames[wcUnknown] := 'Nieznane.';
+  TopazWarningNames[wcNotification] := 'Powiadomienie: %s';
+  TopazWarningNames[wcBigPtrSize] := 'Próba alokacji dużej liczby bajtów.';
 
   TopazHelpInfo[0] := 'Użycie: ';
   TopazHelpInfo[1] := '[opcje] [plik] [argumenty]';
@@ -374,19 +339,6 @@ begin
   TopazHelpInfo[14] := 'Wymusza formatowanie wirtualnego terminala.';
   TopazHelpInfo[15] := 'Wyświetla podstawowe informacje o Topazie i natychmiast kończy działanie.';
   TopazHelpInfo[16] := '';
-
-  TOPAZ_RS_ERROR_MSG_NATIVE :=
-    'Wyjątek klasy „%s” został zgłoszony wraz z wiadomością:' + LineEnding +
-    '  %s';
-  TOPAZ_RS_ERROR_MSG :=
-    'Wyjątek klasy „%s” o nazwie „%s” został zgłoszony wraz z wiadomością:' + LineEnding +
-    '  %s';
-  TOPAZ_RS_ERROR_MSG_POS :=
-    'W pliku „%s”, w wierszu %d. i kolumnie %d.:' + LineEnding + '  %s' + LineEnding;
-
-  TOPAZ_RS_WARNING_PTR_BIGSIZE := 'Próba alokacji dużej liczby bajtów.';
-
-  TOPAZ_RS_SIGNAL_CTRL := 'Przerwanie klawiaturowe.';
 
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR := 'Niedozwolony znak „%s”.';
   TOPAZ_RS_SOURCE_EXPECTED := 'Oczekiwano „%s”, ale znaleziono „%s”.';
@@ -457,12 +409,12 @@ begin
   TOPAZ_RS_RUNTIME_INVALID_PTR_ACTION := 'Nieprawidłowe działanie wskaźnika: %s';
   TOPAZ_RS_RUNTIME_TYPES_NOT_COMPATIBILE := 'Typy „%s” oraz „%s” nie są kompatybilne.';
 
-  TOPAZ_RS_HINT_DEPRECATED := 'Element „%s” jest przestarzały';
-  TOPAZ_RS_HINT_EXPERIMENTAL := 'Element „%s” jest eksperymentalny';
-  TOPAZ_RS_HINT_UNIMPLEMENTED := 'Element „%s” nie jest zaimplementowany';
-  TOPAZ_RS_HINT_PLATFORM := 'Element „%s” jest zależny od danej platformy';
-  TOPAZ_RS_HINT_MESSAGE := 'Element „%s” jest opisany';
-  TOPAZ_RS_HINT_WARNING := 'Wystąpiło ostrzeżenie dotyczące „%s”';
+  TopazHintDirectivesMessages[hdDeprecated] := 'Element „%s” jest przestarzały';
+  TopazHintDirectivesMessages[hdExperimental] := 'Element „%s” jest eksperymentalny';
+  TopazHintDirectivesMessages[hdUnimplemented] := 'Element „%s” nie jest zaimplementowany';
+  TopazHintDirectivesMessages[hdPlatform] := 'Element „%s” jest zależny od danej platformy';
+  TopazHintDirectivesMessages[hdMessage] := 'Element „%s” jest opisany';
+  TopazHintDirectivesMessages[hdWarning] := '';
 end;
 
 procedure TranslateErrorsResSYSTEM; inline;

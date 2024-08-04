@@ -34,6 +34,9 @@ const
     'deprecated', 'experimental', 'platform', 'unimplemented', 'message', 'warning'
   );
 
+var
+  TopazHintDirectivesMessages: TTopazHintDirectives;
+
 type
 
   TTopazVisitor = class;
@@ -53,7 +56,7 @@ type
     skArrayDecl, skSetDecl, skEnumDecl, skPointerDecl,
     skIf, skForSimple, skForComplex, skForeach, skWhile, skRepeat, skWith, skCase,
     skTryFinally, skTryExcept,
-    skBreak, skContinue, skExit,
+    skBreak, skContinue, skExit, skStop,
     skBlock, skAsm, skPack, skUse, skProtected
   );
 

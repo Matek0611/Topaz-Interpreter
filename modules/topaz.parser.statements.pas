@@ -335,17 +335,6 @@ type
     //property Instructions: TTopazAssemblyInstructions read FInstructions;
   end;
 
-  { ETopazProgramExit }
-
-  ETopazProgramExit = class(ETopazException)
-  private
-    FCode: LongInt;
-  public
-    constructor Create(const ACode: LongInt);
-
-    property Code: LongInt read FCode;
-  end;
-
   { TTopazExitStatement }
 
   TTopazExitStatement = class(TTopazStatement)
@@ -359,6 +348,16 @@ type
     function Clone: TTopazExitStatement; override;
 
     property CodeExpression: TTopazExpression read FCodeExpression write FCodeExpression;
+  end;
+
+  { TTopazProgramExitStatement }
+
+  TTopazProgramExitStatement = class(TTopazExitStatement)
+  public
+    constructor Create(const ACode: TTopazExpression); reintroduce;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExitStatement; override;
   end;
 
   TTopazUseStatementPart = class;
@@ -1168,15 +1167,6 @@ begin
   //Result.FInstructions := SafeClone(FInstructions);
 end;
 
-{ ETopazProgramExit }
-
-constructor ETopazProgramExit.Create(const ACode: LongInt);
-begin
-  inherited Create('PROGRAM EXIT (' + ACode.ToString + ')');
-
-  FCode := ACode;
-end;
-
 { TTopazExitStatement }
 
 constructor TTopazExitStatement.Create(const ACode: TTopazExpression);
@@ -1203,6 +1193,26 @@ end;
 function TTopazExitStatement.Clone: TTopazExitStatement;
 begin
   Result := TTopazExitStatement.Create(SafeClone(FCodeExpression));
+  CloneBasics(Result);
+end;
+
+{ TTopazProgramExitStatement }
+
+constructor TTopazProgramExitStatement.Create(const ACode: TTopazExpression);
+begin
+  inherited Create(ACode);
+
+  FKind := skStop;
+end;
+
+function TTopazProgramExitStatement.AsString: TTopazSourceString;
+begin
+  Result := '<program exit>';
+end;
+
+function TTopazProgramExitStatement.Clone: TTopazExitStatement;
+begin
+  Result := TTopazProgramExitStatement.Create(SafeClone(FCodeExpression));
   CloneBasics(Result);
 end;
 

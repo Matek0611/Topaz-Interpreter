@@ -1,0 +1,16 @@
+//literals
+1;
+//'xyz';
+'x';
+
+//unary
++1;
+-2;
+not 5.5;
+
+// vars & consts
+var a := not 6;
+//const b := a;
+
+// exit code
+exit* 1;

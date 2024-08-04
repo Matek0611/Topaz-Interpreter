@@ -105,10 +105,17 @@ type
   { ETopazRuntimeError }
 
   ETopazRuntimeError = class(ETopazError)
+  private
+    FDocPos: TTopazSourcePosition;
   public
-    constructor Create(const ACode: TTopazRuntimeErrorCode; ACodeParams: array of const);
+    constructor Create(const ACode: TTopazRuntimeErrorCode;
+      ACodeParams: array of const); overload;
+    constructor Create(const ACode: TTopazRuntimeErrorCode;
+      ACodeParams: array of const; ADocPos: TTopazSourcePosition); overload;
 
     function ToString: TTopazSourceString; override;
+
+    property DocPos: TTopazSourcePosition read FDocPos write FDocPos;
   end;
 
   { ETopazExit }
@@ -613,11 +620,26 @@ constructor ETopazRuntimeError.Create(const ACode: TTopazRuntimeErrorCode;
   ACodeParams: array of const);
 begin
   inherited Create(Ord(ACode), ACodeParams);
+
+  FDocPos := TTopazSourcePosition.Empty;
+end;
+
+constructor ETopazRuntimeError.Create(const ACode: TTopazRuntimeErrorCode;
+  ACodeParams: array of const; ADocPos: TTopazSourcePosition);
+begin
+  inherited Create(Ord(ACode), ACodeParams);
+
+  FDocPos := ADocPos;
 end;
 
 function ETopazRuntimeError.ToString: TTopazSourceString;
 begin
-  Result := WideFormat(TopazRuntimeErrorName, [FCode]) + ': ' + WideFormat(TopazRuntimeErrorNames[TTopazRuntimeErrorCode(FCode)], FCodeParams, TopazConvertFormatSettings);
+  Result := '';
+
+  if FDocPos <> TTopazSourcePosition.Empty then
+    Result := WideFormat(TopazErrorPositionDescription, [FDocPos.FileName, FDocPos.Line, FDocPos.Column]);
+
+  Result += WideFormat(TopazRuntimeErrorName, [FCode]) + ': ' + WideFormat(TopazRuntimeErrorNames[TTopazRuntimeErrorCode(FCode)], FCodeParams, TopazConvertFormatSettings);
 end;
 
 { ETopazExit }
