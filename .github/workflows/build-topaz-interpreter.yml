@@ -28,7 +28,7 @@ jobs:
         run: lazbuild -B "package/topazpkg.lpk"
 
       - name: Build Interpreter
-        run: lazbuild -B --bm=Debug "interpreter/topaz.lpi"
+        run: lazbuild -B --bm=Debug "interpreter/tpzx/topazx.lpi"
 
       - name: Test Interpreter
         if: success() || failure()
@@ -58,7 +58,7 @@ jobs:
         run: lazbuild -B "package/topazpkg.lpk"
 
       - name: Build Interpreter
-        run: lazbuild -B --bm=Debug "interpreter/topaz.lpi"
+        run: lazbuild -B --bm=Debug "interpreter/tpzx/topazx.lpi"
 
       - name: Set Memory
         run: ulimit -s unlimited
