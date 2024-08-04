@@ -424,35 +424,35 @@ end;
 //
 {$else}
 
-function CallExternalFunction(const AAddress: Pointer;
-  const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-  out AResult: TTopazObject; out AError: TTopazSourceString;
-  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
-  const ACallingConvention: TTopazExternalCallingConvention): Boolean;
-begin
-  Result := false;
-  AError := 'External function call is not available on this platform.';
-  if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
-
-  //...
-end;
+//function CallExternalFunction(const AAddress: Pointer;
+//  const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
+//  out AResult: TTopazObject; out AError: TTopazSourceString;
+//  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
+//  const ACallingConvention: TTopazExternalCallingConvention): Boolean;
+//begin
+//  Result := false;
+//  AError := 'External function call is not available on this platform.';
+//  if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
+//
+//  //...
+//end;
 
 {$endif}
 
 {$else}
 
-function CallExternalFunction(const AAddress: Pointer;
-  const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-  out AResult: TTopazObject; out AError: TTopazSourceString;
-  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
-  const ACallingConvention: TTopazExternalCallingConvention): Boolean;
-begin
-  Result := false;
-  AError := 'External function call is not available on this platform.';
-  if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
-
-  //...
-end;
+//function CallExternalFunction(const AAddress: Pointer;
+//  const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
+//  out AResult: TTopazObject; out AError: TTopazSourceString;
+//  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
+//  const ACallingConvention: TTopazExternalCallingConvention): Boolean;
+//begin
+//  Result := false;
+//  AError := 'External function call is not available on this platform.';
+//  if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
+//
+//  //...
+//end;
 
 {$endif}
 

@@ -13,4 +13,4 @@ var a := not 6;
 //const b := a;
 
 // exit code
-exit* 1;
+exit* 0;
