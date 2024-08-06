@@ -20,7 +20,8 @@ uses
   {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
-  Topaz.ByteCode.GC, Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages;
+  Topaz.Parser.Statements, Topaz.ByteCode.GC, Topaz.ErrorCodes, Topaz.Lexer,
+  Topaz.Packages;
 
 type
 
@@ -3063,15 +3064,17 @@ end;
 
 function TTopazXTypeString.CopyData(AObject: TTopazXObject): Pointer;
 begin
+  Result := nil;
+
   case FCoding of
     tscAnsi:
-      AnsiString(Result) := Copy(AnsiString(AObject.FData), 1);
+      AnsiString(Result) := AnsiString(AObject.FData);
     tscWide:
-      WideString(Result) := Copy(WideString(AObject.FData), 1);
+      WideString(Result) := WideString(AObject.FData);
     tscRaw, tscCustom:
-      RawByteString(Result) := Copy(RawByteString(AObject.FData), 1);
+      RawByteString(Result) := RawByteString(AObject.FData);
     tscUnicode:
-      UnicodeString(Result) := Copy(UnicodeString(AObject.FData), 1);
+      UnicodeString(Result) := UnicodeString(AObject.FData);
   end;
 end;
 
@@ -3808,6 +3811,7 @@ end;
 
 function TTopazXTypeStringRange.CopyData(AObject: TTopazXObject): Pointer;
 begin
+  Result := nil;
   UnicodeString(Result) := UnicodeString(AObject.FData);
 end;
 
@@ -5305,7 +5309,12 @@ var
   procedure DoPushsf; inline;
   var
     sf: TTopazXStackFrame;
+    endpos: SizeInt = 0;
   begin
+    Move(ACode[pos], endpos, SizeOf(endpos));
+    Inc(pos, SizeOf(endpos));
+    Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := endpos;
+
     sf := TTopazXStackFrame.Create(Self, Modules[curmodule].Frames[curstackframe]);
     sf.Chunk.State := csRunning;
     Modules[curmodule].Frames.Add(sf);
@@ -5442,7 +5451,6 @@ begin
   if not Modules.FindOnly(curmodule) then
     Modules[curmodule] := TTopazXModule.Create(Self, AFileName, '');
 
-  Modules[curmodule].ResetFrames;
   Modules[curmodule].Frames[curstackframe].Chunk.RuntimeCode := ACode;
   Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := 0;
 
@@ -5579,6 +5587,7 @@ var
   parser: TTopazXParser;
   emitter: TTopazXEmitter;
   statements: TTopazStatements = nil;
+  spack: TTopazPackStatement;
   bc: TTopazXRuntimeCode = nil;
   i: SizeInt;
   literals: TTopazSourceStringArray = nil;
@@ -5602,10 +5611,14 @@ begin
 
       emitter := TTopazXEmitter.Create(Self);
       try
-        for i := 0 to statements.Count-1 do begin
+        spack := TTopazPackStatement.Create(statements);
+        try
           SetLength(bc, 0);
-          emitter.Emit(statements[i], bc, literals);
+          emitter.Emit(spack, bc, literals);
           RunByteCode(bc, AFileName, ACode, emitter);
+        finally
+          spack.Free;
+          statements := nil;
         end;
       finally
         emitter.Free;

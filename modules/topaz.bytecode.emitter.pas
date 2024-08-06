@@ -2369,11 +2369,12 @@ const
   procedure AnalyzeStatement(s: TTopazStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
   var
     h: UInt32;
-    i, dlen: SizeInt;
+    i, dlen, prevpos: SizeInt;
   begin
     case s.Kind of
       skExpression:
-        AnalyzeExpression(TTopazExpressionStatement(s).Expression, start, len);
+        if TTopazExpressionStatement(s).Expression.Kind <> ekLiteral then
+          AnalyzeExpression(TTopazExpressionStatement(s).Expression, start, len);
       skPack:
         for i := 0 to TTopazPackStatement(s).Statements.Count-1 do begin
           dlen := 0;
@@ -2382,10 +2383,11 @@ const
         end;
       skBlock, skProtected:
         if not TTopazBlockStatement(s).Statements.Empty then begin
-          IncSize(1);
+          IncSize(1 + SizeOf(SizeInt));
           ACode[start] := Ord(vcPushsf);
-          start += 1;
-          len += 1;
+          prevpos := start + 1;
+          start += 1 + SizeOf(SizeInt);
+          len += 1 + SizeOf(SizeInt);
 
           if s.Kind = skProtected then begin
             dlen := 0;
@@ -2417,6 +2419,8 @@ const
           ACode[start] := Ord(vcPopsf);
           start += 1;
           len += 1;
+
+          Move(start, ACode[prevpos], SizeOf(SizeInt));
         end;
       skVarConstDecl: begin
         h := Hash(TTopazVarConstDeclStatement(s).Name.Term);
