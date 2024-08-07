@@ -5513,6 +5513,9 @@ begin
     end;
   finally
     DoCsl;
+
+    while Modules[curmodule].Frames.Size > 1 do
+      Modules[curmodule].Frames.PopBack;
   end;
 end;
 

@@ -10,11 +10,12 @@ unit Topaz.ByteCode.Operators;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$WARN 4104 off : Implicit string type conversion from "$1" to "$2"}
 
 interface
 
 uses
-  Classes, SysUtils, StrUtils, Topaz.SourceUtils;
+  Classes, SysUtils, StrUtils, Topaz.SourceUtils, Math;
 
 type
 
@@ -234,6 +235,179 @@ begin
   PBoolean(AResult)^ := Length(arr) = 0;
 end;
 
+procedure TNPlusTN_TN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PByte(AResult)^ := PByte(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusSN_SN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PWord(AResult)^ := PByte(AParams[0])^ + PWord(AParams[1])^;
+end;
+
+procedure SNPlusTN_SN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PWord(AResult)^ := PWord(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusNN_NN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PByte(AParams[0])^ + PLongWord(AParams[1])^;
+end;
+
+procedure NNPlusTN_NN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PLongWord(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusLN_LN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PQWord(AResult)^ := PByte(AParams[0])^ + PQWord(AParams[1])^;
+end;
+
+procedure LNPlusTN_LN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PQWord(AResult)^ := PQWord(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusTI_NI(AParams: array of Pointer; AResult: Pointer);
+begin
+  PLongint(AResult)^ := PByte(AParams[0])^ + PShortInt(AParams[1])^;
+end;
+
+procedure TIPlusTN_NI(AParams: array of Pointer; AResult: Pointer);
+begin
+  PLongint(AResult)^ := PShortInt(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusSI_NI(AParams: array of Pointer; AResult: Pointer);
+begin
+  PLongint(AResult)^ := PByte(AParams[0])^ + PSmallInt(AParams[1])^;
+end;
+
+procedure SIPlusTN_NI(AParams: array of Pointer; AResult: Pointer);
+begin
+  PLongint(AResult)^ := PSmallInt(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusNI_NI(AParams: array of Pointer; AResult: Pointer);
+begin
+  PLongint(AResult)^ := PByte(AParams[0])^ + PLongint(AParams[1])^;
+end;
+
+procedure NIPlusTN_NI(AParams: array of Pointer; AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongint(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusLI_LI(AParams: array of Pointer; AResult: Pointer);
+begin
+  PInt64(AResult)^ := PByte(AParams[0])^ + PInt64(AParams[1])^;
+end;
+
+procedure LIPlusTN_LI(AParams: array of Pointer; AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusS_S(AParams: array of Pointer; AResult: Pointer);
+begin
+  PSingle(AResult)^ := PByte(AParams[0])^ + PSingle(AParams[1])^;
+end;
+
+procedure SPlusTN_S(AParams: array of Pointer; AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusD_D(AParams: array of Pointer; AResult: Pointer);
+begin
+  PDouble(AResult)^ := PByte(AParams[0])^ + PDouble(AParams[1])^;
+end;
+
+procedure DPlusTN_D(AParams: array of Pointer; AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusC_C(AParams: array of Pointer; AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PByte(AParams[0])^ + PCurrency(AParams[1])^;
+end;
+
+procedure CPlusTN_C(AParams: array of Pointer; AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ + PByte(AParams[1])^;
+end;
+
+procedure TNPlusCHR_TN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PByte(AResult)^ := PByte(AParams[0])^ + Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRPlusTN_TN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PByte(AResult)^ := PByte(AParams[1])^ + Ord(PChar(AParams[0])^);
+end;
+
+procedure TNPlusWCHR_SN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PWord(AResult)^ := PByte(AParams[0])^ + Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRPlusTN_SN(AParams: array of Pointer; AResult: Pointer);
+begin
+  PWord(AResult)^ := PByte(AParams[1])^ + Ord(PWideChar(AParams[0])^);
+end;
+
+procedure TNPlusASTR_ASTR(AParams: array of Pointer; AResult: Pointer);
+begin
+  AResult := nil;
+  PAnsiString(AResult)^ := IntToStr(PByte(AParams[0])^) + PAnsiString(AParams[1])^;
+end;
+
+procedure ASTRPlusTN_ASTR(AParams: array of Pointer; AResult: Pointer);
+begin
+  AResult := nil;
+  PAnsiString(AResult)^ := IntToStr(PByte(AParams[1])^) + PAnsiString(AParams[0])^;
+end;
+
+procedure TNPlusWSTR_WSTR(AParams: array of Pointer; AResult: Pointer);
+begin
+  AResult := nil;
+  PWideString(AResult)^ := IntToStr(PByte(AParams[0])^) + PWideString(AParams[1])^;
+end;
+
+procedure WSTRPlusTN_WSTR(AParams: array of Pointer; AResult: Pointer);
+begin
+  AResult := nil;
+  PWideString(AResult)^ := IntToStr(PByte(AParams[1])^) + PWideString(AParams[0])^;
+end;
+
+procedure TNPlusRSTR_RSTR(AParams: array of Pointer; AResult: Pointer);
+begin
+  AResult := nil;
+  PRawByteString(AResult)^ := IntToStr(PByte(AParams[0])^) + PRawByteString(AParams[1])^;
+end;
+
+procedure RSTRPlusTN_RSTR(AParams: array of Pointer; AResult: Pointer);
+begin
+  AResult := nil;
+  PRawByteString(AResult)^ := IntToStr(PByte(AParams[1])^) + PRawByteString(AParams[0])^;
+end;
+
+procedure TNPlusUSTR_USTR(AParams: array of Pointer; AResult: Pointer);
+begin
+  AResult := nil;
+  PUnicodeString(AResult)^ := IntToStr(PByte(AParams[0])^) + PUnicodeString(AParams[1])^;
+end;
+
+procedure USTRPlusTN_USTR(AParams: array of Pointer; AResult: Pointer);
+begin
+  AResult := nil;
+  PUnicodeString(AResult)^ := IntToStr(PByte(AParams[1])^) + PUnicodeString(AParams[0])^;
+end;
+
 { TTopazInbuiltOperators }
 
 procedure TTopazInbuiltOperators.Add(AProc: TTopazInbuiltOperatorProc;
@@ -295,6 +469,39 @@ begin
 
   { Binary }
   // x + y
+  Add(@TNPlusTN_TN, stkPlus, okByte, okByte, okByte);
+  Add(@TNPlusSN_SN, stkPlus, okByte, okWord, okWord);
+  Add(@SNPlusTN_SN, stkPlus, okWord, okByte, okWord);
+  Add(@TNPlusNN_NN, stkPlus, okByte, okLongWord, okLongWord);
+  Add(@NNPlusTN_NN, stkPlus, okLongWord, okByte, okLongWord);
+  Add(@TNPlusLN_LN, stkPlus, okByte, okQWord, okQWord);
+  Add(@LNPlusTN_LN, stkPlus, okQWord, okByte, okQWord);
+  Add(@TNPlusTI_NI, stkPlus, okByte, okShortInt, okLongInt);
+  Add(@TIPlusTN_NI, stkPlus, okShortInt, okByte, okLongInt);
+  Add(@TNPlusSI_NI, stkPlus, okByte, okSmallInt, okLongInt);
+  Add(@SIPlusTN_NI, stkPlus, okSmallInt, okByte, okLongInt);
+  Add(@TNPlusNI_NI, stkPlus, okByte, okLongInt, okLongInt);
+  Add(@NIPlusTN_NI, stkPlus, okLongInt, okByte, okLongInt);
+  Add(@TNPlusLI_LI, stkPlus, okByte, okInt64, okInt64);
+  Add(@LIPlusTN_LI, stkPlus, okInt64, okByte, okInt64);
+  Add(@TNPlusS_S, stkPlus, okByte, okSingle, okSingle);
+  Add(@SPlusTN_S, stkPlus, okSingle, okByte, okSingle);
+  Add(@TNPlusD_D, stkPlus, okByte, okDouble, okDouble);
+  Add(@DPlusTN_D, stkPlus, okDouble, okByte, okDouble);
+  Add(@TNPlusC_C, stkPlus, okByte, okCurrency, okCurrency);
+  Add(@CPlusTN_C, stkPlus, okCurrency, okByte, okCurrency);
+  Add(@TNPlusCHR_TN, stkPlus, okByte, okChar, okByte);
+  Add(@CHRPlusTN_TN, stkPlus, okChar, okByte, okByte);
+  Add(@TNPlusWCHR_SN, stkPlus, okByte, okWideChar, okWord);
+  Add(@WCHRPlusTN_SN, stkPlus, okWideChar, okByte, okWord);
+  Add(@TNPlusASTR_ASTR, stkPlus, okByte, okAnsiString, okAnsiString);
+  Add(@ASTRPlusTN_ASTR, stkPlus, okAnsiString, okByte, okAnsiString);
+  Add(@TNPlusWSTR_WSTR, stkPlus, okByte, okWideString, okWideString);
+  Add(@WSTRPlusTN_WSTR, stkPlus, okWideString, okByte, okWideString);
+  Add(@TNPlusRSTR_RSTR, stkPlus, okByte, okRawByteString, okRawByteString);
+  Add(@RSTRPlusTN_RSTR, stkPlus, okRawByteString, okByte, okRawByteString);
+  Add(@TNPlusUSTR_USTR, stkPlus, okByte, okUnicodeString, okUnicodeString);
+  Add(@USTRPlusTN_USTR, stkPlus, okUnicodeString, okByte, okUnicodeString);
 
   // x - y
 
