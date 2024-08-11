@@ -836,6 +836,7 @@ type
 
   TTopazXChunk = class
   private
+    FCondition: Boolean;
     FFrame: TTopazXStackFrame;
     FFrameSnapshot: TTopazXStackFrameSnapshot;
     FRefs: TTopazXRefsMap;
@@ -856,6 +857,7 @@ type
     property Variables: TTopazXVarConstMap read FVariables;
     property Refs: TTopazXRefsMap read FRefs;
     property Values: TTopazXObjectValues read FValues;
+    property Condition: Boolean read FCondition write FCondition;
     property Frame: TTopazXStackFrame read FFrame write FFrame;
     property FrameSnapshot: TTopazXStackFrameSnapshot read FFrameSnapshot;
   end;
@@ -990,7 +992,7 @@ type
     vcCse, vcCsl,
     vcDoc, vcHint, vcHintm, vcAttr,
     vcOpu, vcOpb, vcTest,
-    vcLoop, vcLoopb, vcLoopc,
+    vcJump, vcJumpf, vcJumpt,
     vcCall, vcCallext, vcCallg, vcYield,
     vcRet, vcExit, vcStop, vcStopc
   );
@@ -4860,6 +4862,7 @@ begin
   FSourcePos := TTopazSourcePosition.Empty;
   FRuntimeCode := nil;
   FRuntimePos := 0;
+  FCondition := false;
 
   FVariables := TTopazXVarConstMap.Create;
   FRefs := TTopazXRefsMap.Create();
@@ -5444,6 +5447,53 @@ var
     Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
   end;
 
+  procedure DoTest; inline;
+  var
+    obj, objc: TTopazXObject;
+    res: Boolean = False;
+  begin
+    obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+
+    if Assigned(obj) then
+    case obj.Typ.Kind of
+      okInstance:
+        ; ///
+      okBoolean:
+        res := PBoolean(obj.Data)^;
+      else if obj.PerformCast(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]], objc) then begin
+        res := PBoolean(objc.Data)^;
+        objc.Free;
+      end;
+    end;
+
+    Modules[curmodule].Frames[curstackframe].Chunk.Condition := res;
+  end;
+
+  procedure DoJump; inline;
+  var
+    jmppos: SizeInt = 0;
+  begin
+    Move(ACode[pos], jmppos, SizeOf(jmppos));
+    pos := jmppos;
+    UpdatePos;
+  end;
+
+  procedure DoJumpf; inline;
+  begin
+    if Modules[curmodule].Frames[curstackframe].Chunk.Condition then
+      exit;
+
+    DoJump;
+  end;
+
+  procedure DoJumpt; inline;
+  begin
+    if not Modules[curmodule].Frames[curstackframe].Chunk.Condition then
+      exit;
+
+    DoJump;
+  end;
+
 begin
   SetLength(loops, 0);
   curmodule := Hash(AFileName);
@@ -5508,6 +5558,14 @@ begin
           DoOpu;
         vcOpb:
           DoOpb;
+        vcTest:
+          DoTest;
+        vcJump:
+          DoJump;
+        vcJumpf:
+          DoJumpf;
+        vcJumpt:
+          DoJumpt;
 
       end;
     end;

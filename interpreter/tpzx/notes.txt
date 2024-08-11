@@ -75,14 +75,14 @@ pushl $F1 0
 op <=
 test %30
 
-generator test(): integer;
+generator test(..varargs): integer;
 begin
-  for var i := 0 to 9 do
-    yield i; // self.yield(i);
+  for var i := 0 .. 9 do
+    yield i;
 end;
 
 type tk = class
-  @[static, attribute()]
+  @[static, myattribute]
   method test(): integer;
   begin
 
@@ -91,6 +91,12 @@ end;
 
 typeof a; // record TTypeInfo
 
-
+function Swap<T>(var A, B: T);
+begin
+  const tmp := A;
+  A := B;
+  B := tmp;
+end;
+Swap(a, b);
 
 

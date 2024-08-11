@@ -14,6 +14,11 @@ interface
 
 uses
   Classes, SysUtils, Character,
+  {$ifdef windows}
+  Signals,
+  {$else}
+  BaseUnix,
+  {$endif}
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Regex, Topaz.ErrorCodes;
 
 implementation

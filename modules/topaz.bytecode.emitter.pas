@@ -2369,7 +2369,7 @@ const
   procedure AnalyzeStatement(s: TTopazStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
   var
     h: UInt32;
-    i, dlen, prevpos: SizeInt;
+    i, dlen, prevpos, endpos: SizeInt;
   begin
     case s.Kind of
       skExpression:
@@ -2510,6 +2510,52 @@ const
 
         start += 1;
         len += 1;
+      end;
+      skIf: begin
+        dlen := 0;
+        AnalyzeExpression(TTopazIfStatement(s).Condition, start, dlen);
+        len += dlen;
+        start += dlen;
+
+        prevpos := start + 2;
+        endpos := -1;
+
+        IncSize(2 + SizeOf(SizeInt));
+        ACode[start] := Ord(vcTest);
+        ACode[start + 1] := Ord(vcJumpf);
+        start += 2 + SizeOf(SizeInt);
+        len += 2 + SizeOf(SizeInt);
+
+        if Assigned(TTopazIfStatement(s).TrueBranch) then begin
+          dlen := 0;
+          AnalyzeStatement(TTopazIfStatement(s).TrueBranch, start, dlen, ALevel);
+          len += dlen;
+          start += dlen;
+
+          IncSize(1 + SizeOf(SizeInt));
+          ACode[start] := Ord(vcJump);
+          endpos := start + 1;
+          start += 1 + SizeOf(SizeInt);
+          len += 1 + SizeOf(SizeInt);
+        end;
+
+        IncSize(1);
+        ACode[start] := Ord(vcNop);
+        Move(start, ACode[prevpos], SizeOf(SizeInt));
+        start += 1;
+        len += 1;
+
+        if Assigned(TTopazIfStatement(s).ElseBranch) then begin
+          dlen := 0;
+          AnalyzeStatement(TTopazIfStatement(s).ElseBranch, start, dlen, ALevel);
+          len += dlen;
+          start += dlen;
+        end;
+
+        if endpos > -1 then begin
+          start -= 1;
+          Move(start, ACode[endpos], SizeOf(SizeInt));
+        end;
       end;
     end;
   end;
