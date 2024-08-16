@@ -603,6 +603,7 @@ begin
   {$else}
   MainTabs.Width := Width - MainTabs.Left - 1;
   {$endif}
+  MainTabs.OptTabHeight := MainTabs.Height - 4;
 end;
 
 function TMainForm.Highlighter: TTopazSyntaxHighlighter;

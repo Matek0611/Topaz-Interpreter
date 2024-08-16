@@ -235,11 +235,8 @@ begin
        if wParam = 0 then
          exit(CallWindowProc(PrevWndProc, AHWnd, uMsg, WParam, LParam));
 
-       sframe := TSize.Create(
-         Win32DPIScale(GetSystemMetrics(SM_CXFRAME), MainFormInst.Monitor.PixelsPerInch),
-         Win32DPIScale(GetSystemMetrics(SM_CYFRAME), MainFormInst.Monitor.PixelsPerInch)
-       );
-       padding := Win32DPIScale(GetSystemMetrics(SM_CXPADDEDBORDER), MainFormInst.Monitor.PixelsPerInch);
+       sframe := TSize.Create(GetSystemMetrics(SM_CXFRAME), GetSystemMetrics(SM_CYFRAME));
+       padding := GetSystemMetrics(SM_CXPADDEDBORDER);
 
        ncparams := {%H-}PNCCALCSIZEPARAMS(lParam);
        ncparams^.rgrc[0].Right -= sframe.cx + padding;

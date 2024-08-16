@@ -185,7 +185,7 @@ begin
   TopazSyntaxErrorNames[secDuplicateIdentifier] := 'Duplicate identifier "%s".';
   TopazSyntaxErrorNames[secIdentifierNotFound] := 'Identifier "%s" not found.';
   TopazSyntaxErrorNames[secAbstractBody] := 'An abstract function cannot have any implementation.';
-  TopazSyntaxErrorNames[secReservedName] := 'The names of namespace parts, functions, parameters, modules, alises and exports cannot be names of built-in elements.';
+  TopazSyntaxErrorNames[secReservedName] := 'The names of namespace parts, functions, parameters, modules, aliases and exports cannot be names of built-in elements.';
   TopazSyntaxErrorNames[secOutsideLoop] := '"%s" instruction cannot be placed outside the loop.';
 
   TopazRuntimeErrorNames[recUnknown] := 'Unknown.';
