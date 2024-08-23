@@ -16,7 +16,7 @@ uses
   Classes, SysUtils, Math,
   Topaz.Parser.Common, Topaz.Parser.Expressions, Topaz.Parser.Statements,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.ErrorCodes, Topaz.Lexer,
-  Topaz.ByteCode.Interpreter;
+  Topaz.ByteCode.Operators, Topaz.ByteCode.Interpreter;
 
 type
 
@@ -627,48 +627,68 @@ var
   v, pv: TTopazExpression;
   pos: TTopazSourcePosition;
 begin
-  SetLength(s, 0);
-  SetLength(n, 0);
-
-  pos := FPrevious.StartPos;
-
-  repeat
-    Expect(stkIdentifier);
-
-    SetLength(n, Length(n)+1);
-    n[High(n)] := FPrevious;
-
-    if Check(stkColon) then break;
-  until not Match([stkComma]);
-
-  if Match([stkColon]) then begin
-    t := ElmtTypeDecl;
-    typed := true;
-  end else t := nil;
-
-  if (AIsConst or not typed) and not Match([stkAssign], false) then begin
-    if Assigned(t) then t.Free;
-    Expect(stkAssign);
-  end;
-
-  if Match([stkAssign]) then
-    v := ElmtExpression(false)
-  else
-    v := nil;
-
   try
-    for i := Low(n) to High(n) do begin
-      SetLength(s, Length(s)+1);
-      if not Assigned(t) then pt := nil
-      else pt := t.Clone;
-      if not Assigned(v) then pv := nil
-      else pv := v.Clone;
+    repeat
+      pos := FPrevious.StartPos;
 
-      s[High(s)] := TTopazVarConstDeclStatement.Create(n[i], pt, pv, AIsConst);
-    end;
-  finally
-    if Assigned(v) then v.Free;
-    if Assigned(t) then t.Free;
+      SetLength(n, 0);
+
+      repeat
+        Expect(stkIdentifier);
+
+        SetLength(n, Length(n)+1);
+        n[High(n)] := FPrevious;
+
+        if Check(stkColon) then break;
+      until not Match([stkComma]);
+
+      if Match([stkColon]) then begin
+        t := ElmtTypeDecl;
+        typed := true;
+      end else t := nil;
+
+      if (AIsConst or not typed) and not Match([stkAssign], false) then begin
+        if Assigned(t) then t.Free;
+        Expect(stkAssign);
+      end;
+
+      if Match([stkAssign]) then
+      try
+        v := ElmtExpression(false)
+      except
+        if Assigned(t) then t.Free;
+        raise;
+      end else v := nil;
+
+      try
+        for i := Low(n) to High(n) do begin
+          SetLength(s, Length(s)+1);
+          try
+            if not Assigned(t) then pt := nil
+            else pt := t.Clone;
+            if not Assigned(v) then pv := nil
+            else pv := v.Clone;
+          except
+            if Assigned(pv) then FreeAndNil(pv);
+            if Assigned(pt) then FreeAndNil(pt);
+            raise;
+          end;
+
+          s[High(s)] := TTopazVarConstDeclStatement.Create(n[i], pt, pv, AIsConst);
+        end;
+      finally
+        if Assigned(v) then v.Free;
+        if Assigned(t) then t.Free;
+      end;
+
+      Match([stkComma]);
+    until Match([stkSemicolon, stkEOF], false);
+  except
+    for i := Low(s) to High(s) do
+      s[i].Free;
+
+    s := nil;
+    raise;
   end;
 
   if Length(s) = 1 then
@@ -862,11 +882,11 @@ begin
 
         cntinit := ElmtExpression(false);
 
-        cntdown := Check(stkDownto);
-        if cntdown then
-          Expect(stkDownto)
-        else
-          Expect(stkTo);
+        //cntdown := Check(stkDownto);
+        //if cntdown then
+        //  Expect(stkDownto)
+        //else
+        //  Expect(stkTo);
 
         cntfin := ElmtExpression(false);
 
@@ -2183,17 +2203,20 @@ const
     SetLength(ACode, Length(ACode) + v);
   end;
 
-  function GetType(typexpr: TTopazExpression): UInt32; inline;
+  function GetType(typexpr: TTopazExpression): UInt32; //inline;
+  var
+    tname: UnicodeString;
   begin
     if not Assigned(typexpr) then
       exit(TopazInbuiltBasicHashes[okAuto]);
 
     case typexpr.Kind of
       ekTypeDecl: begin
-        Result := Hash(TopazUpperCase(TTopazTypeDeclExpression(typexpr).Identifier.Term));
+        tname := TTopazTypeDeclExpression(typexpr).Identifier.Term;
+        Result := Hash(TopazUpperCase(tname));
 
         if not FVM.GlobalTypes.FindOnly(Result) then
-          raise ETopazSyntaxError.Create(typexpr.StartPos, typexpr.EndPos, secIdentifierNotFound, [TTopazTypeDeclExpression(typexpr).Identifier.Term]);
+          raise ETopazSyntaxError.Create(typexpr.StartPos, typexpr.EndPos, secIdentifierNotFound, [tname]);
       end;
       ekTypeDeclArray: begin
 
@@ -2304,7 +2327,7 @@ const
   var
     dlen: SizeInt;
 
-    procedure AnalyzeInternalPos;
+    procedure AnalyzeInternalPos; inline;
     begin
       dlen := 0;
       AnalyzeDocPos(e.StartPos, start, dlen);
@@ -2312,6 +2335,70 @@ const
       start += dlen;
       IncSize(1);
       len += 1;
+    end;
+
+    function AnalyzeLiteralUnary: Boolean; inline;
+    var
+      obj, objr: TTopazXObject;
+      operand, ures: TTopazObjectKind;
+      operation: TTopazSourceTokenKind;
+    begin
+      obj := TTopazXObject(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand).ObjectPtr);
+      operand := obj.ObjectKind;
+      operation := TTopazUnaryExpression(e).Operation.Kind;
+      ures := TopazInbuiltOperators.Results[operation, operand, okNone];
+
+      Result := ures <> okNone;
+      if not Result then
+        exit;
+
+      if ures = operand then
+        TopazInbuiltOperators.Procs[operation, operand, okNone]([obj.Data], obj.Data)
+      else begin
+        obj.PerformUnaryOperation(operation, objr);
+
+        if not Assigned(objr) then
+          exit(false);
+
+        TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand).ObjectPtr := objr;
+        if not obj.IsManaged then
+          obj.Free;
+      end;
+
+      dlen := 0;
+      AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand), start, dlen);
+      len += dlen;
+    end;
+
+    function AnalyzeLiteralBinary: Boolean; inline;
+    var
+      objl, objr, objres: TTopazXObject;
+      operandl, operandr, ures: TTopazObjectKind;
+      operation: TTopazSourceTokenKind;
+    begin
+      objl := TTopazXObject(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left).ObjectPtr);
+      objr := TTopazXObject(TTopazXLiteralExpression(TTopazBinaryExpression(e).Right).ObjectPtr);
+      operandl := objl.ObjectKind;
+      operandr := objr.ObjectKind;
+      operation := TTopazBinaryExpression(e).Operation.Kind;
+      ures := TopazInbuiltOperators.Results[operation, operandl, operandr];
+
+      Result := ures <> okNone;
+      if not Result then
+        exit;
+
+      objl.PerformBinaryOperation(objr, operation, objres);
+
+      if not Assigned(objres) then
+        exit(false);
+
+      TTopazXLiteralExpression(TTopazBinaryExpression(e).Left).ObjectPtr := objres;
+      if not objl.IsManaged then
+        objl.Free;
+
+      dlen := 0;
+      AnalyzeExpression(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left), start, dlen);
+      len += dlen;
     end;
 
   begin
@@ -2331,6 +2418,9 @@ const
         len += SizeOf(UInt32);
       end;
       ekUnary: begin
+        if (TTopazUnaryExpression(e).Operand.Kind = ekLiteral) and
+          AnalyzeLiteralUnary then exit;
+
         dlen := 0;
         AnalyzeExpression(TTopazUnaryExpression(e).Operand, start, dlen);
         len += dlen;
@@ -2343,6 +2433,10 @@ const
         len += SizeOf(TTopazSourceTokenKind);
       end;
       ekBinary: begin
+        if (TTopazBinaryExpression(e).Left.Kind = ekLiteral) and
+          (TTopazBinaryExpression(e).Right.Kind = ekLiteral) and
+          AnalyzeLiteralBinary then exit;
+
         dlen := 0;
         AnalyzeExpression(TTopazBinaryExpression(e).Right, start, dlen);
         len += dlen;
@@ -2373,8 +2467,17 @@ const
   begin
     case s.Kind of
       skExpression:
-        if TTopazExpressionStatement(s).Expression.Kind <> ekLiteral then
-          AnalyzeExpression(TTopazExpressionStatement(s).Expression, start, len);
+        if TTopazExpressionStatement(s).Expression.Kind <> ekLiteral then begin
+          dlen := 0;
+          AnalyzeExpression(TTopazExpressionStatement(s).Expression, start, dlen);
+          len += dlen;
+          start += dlen;
+
+          IncSize(1);
+          ACode[start] := Ord(vcPop);
+          start += 1;
+          len += 1;
+        end;
       skPack:
         for i := 0 to TTopazPackStatement(s).Statements.Count-1 do begin
           dlen := 0;
@@ -2433,21 +2536,23 @@ const
           start += dlen;
         end;
 
-        IncSize(1 + SIZE_OF_STR_LITERAL + SizeOf(UInt32));
-
         dlen := 0;
         AnalyzeDocPos(TTopazVarConstDeclStatement(s).Name.StartPos, start, dlen);
         len += dlen;
         start += dlen;
 
+        IncSize(1 + SIZE_OF_STR_LITERAL);
+
         if Assigned(TTopazVarConstDeclStatement(s).Typ) then begin
+          IncSize(SizeOf(UInt32));
+
           if TTopazVarConstDeclStatement(s).IsConst then
             ACode[start] := Ord(vcConst)
           else
             ACode[start] := Ord(vcVar);
 
           AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, false, h);
-          Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SIZE_OF_STR_LITERAL], SizeOf(UInt32)); // PUInt32(@ACode[start+1])^
+          Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SIZE_OF_STR_LITERAL], SizeOf(UInt32));
 
           len += SizeOf(UInt32);
           start += SizeOf(UInt32);
@@ -2484,7 +2589,7 @@ const
         IncSize(1 + SizeOf(UInt32));
 
         ACode[start] := Ord(vcSet);
-        Move(h, ACode[start + 1], SizeOf(UInt32));
+        Move(Hash(TopazUpperCase(TTopazVarConstDeclStatement(s).Name.Term)), ACode[start + 1], SizeOf(UInt32));
 
         len += 1 + SizeOf(UInt32);
       end;
@@ -2506,7 +2611,12 @@ const
             ACode[start] := Ord(vcStopc)
           else
             ACode[start] := Ord(vcStop);
-        end else ACode[start] := Ord(vcCsl);
+        end else begin
+          if Assigned(TTopazExitStatement(s).CodeExpression) then
+            ACode[start] := Ord(vcExitv)
+          else
+            ACode[start] := Ord(vcExit);
+        end;
 
         start += 1;
         len += 1;
@@ -2571,7 +2681,7 @@ end;
 function TTopazXEmitter.GetName(AHash: UInt32): TTopazSourceString;
 begin
   if not FNames.FindOnly(AHash, Result) then
-    Result := {%H-}IntToHex(AHash);
+    Result := '$' {%H-}+ IntToHex(AHash);
 end;
 
 initialization

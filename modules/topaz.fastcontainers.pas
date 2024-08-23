@@ -1116,7 +1116,7 @@ begin
     Inc(r, (r shl 1) + (r shl 4) + (r shl 7) + (r shl 8) + {$IFDEF CPU64}(r shl 5) + (r shl 40){$ELSE}(r shl 24){$ENDIF});
   end;
 
-  Result := r;
+  Result := {$IFDEF CPU64}TTopazHashMapUInt64Function.Hash{$ENDIF}(r);
 end;
 
 { TTopazHashMapPointerFunction }

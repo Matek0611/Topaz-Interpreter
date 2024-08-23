@@ -82,14 +82,16 @@ begin
 end;
 
 type tk = class
-  @[static, myattribute]
+  <static, myattribute>
   method test(): integer;
   begin
 
   end;
 end;
 
-typeof a; // record TTypeInfo
+typeof a; // record TTypeInfo (nooooo)
+
+reflect x; // record TReflection
 
 function Swap<T>(var A, B: T);
 begin

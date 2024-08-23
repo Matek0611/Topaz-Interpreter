@@ -34,8 +34,7 @@ type
     recUnknown, recInvalidOperation,
     recKeyboardInterrupt, recEnterCS, recInvalidObject,
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
-    recConstantAssigned, recInvalidUnary, recInvalidBinary,
-    recOperatorNotOverloaded
+    recConstantAssigned, recInvalidUnary, recInvalidBinary
   );
 
   TTopazWarningCode = (
@@ -189,7 +188,16 @@ begin
   TopazSyntaxErrorNames[secOutsideLoop] := '"%s" instruction cannot be placed outside the loop.';
 
   TopazRuntimeErrorNames[recUnknown] := 'Unknown.';
+  TopazRuntimeErrorNames[recInvalidOperation] := 'Invalid operation.';
   TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Keyboard interrupt.';
+  TopazRuntimeErrorNames[recEnterCS] := 'Cannot enter critical section.';
+  TopazRuntimeErrorNames[recInvalidObject] := 'Invalid object found.';
+  TopazRuntimeErrorNames[recUnknownIdentifier] := 'Identifier "%s" is unknown.';
+  TopazRuntimeErrorNames[recExistingElement] := 'Element "%s" has already been declared.';
+  TopazRuntimeErrorNames[recIncompatibileTypes] := 'Types "%s" and "%s" are not compatibile.';
+  TopazRuntimeErrorNames[recConstantAssigned] := 'Constant value cannot be changed.';
+  TopazRuntimeErrorNames[recInvalidUnary] := 'Unary operator is not overloaded: %s "%s".';
+  TopazRuntimeErrorNames[recInvalidBinary] := 'Binary operator is not overloaded: "%s" %s "%s".';
 
   TopazWarningNames[wcUnknown] := 'Unknown.';
   TopazWarningNames[wcNotification] := 'Note: %s';
@@ -317,7 +325,16 @@ begin
   TopazSyntaxErrorNames[secOutsideLoop] := 'Instrukcja „%s” nie może być umieszczona poza pętlą.';
 
   TopazRuntimeErrorNames[recUnknown] := 'Nieznany.';
+  TopazRuntimeErrorNames[recInvalidOperation] := 'Niedozwolona operacja.';
   TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Przerwanie klawiaturowe.';
+  TopazRuntimeErrorNames[recEnterCS] := 'Nie można wejść do sekcji krytycznej.';
+  TopazRuntimeErrorNames[recInvalidObject] := 'Znaleziono nieprawidłowy obiekt.';
+  TopazRuntimeErrorNames[recUnknownIdentifier] := 'Identyfikator „%s” jest nieznany.';
+  TopazRuntimeErrorNames[recExistingElement] := 'Element „%s” został już zadeklarowany.';
+  TopazRuntimeErrorNames[recIncompatibileTypes] := 'Typy „%s” i „%s” nie są kompatybilne.';
+  TopazRuntimeErrorNames[recConstantAssigned] := 'Nie można zmienić wartości stałej.';
+  TopazRuntimeErrorNames[recInvalidUnary] := 'Operator jednoargumentowy nie jest przeciążony: %s „%s”.';
+  TopazRuntimeErrorNames[recInvalidBinary] := 'Operator dwuargumentowy nie jest przeciążony: „%s” %s „%s”.';
 
   TopazWarningNames[wcUnknown] := 'Nieznane.';
   TopazWarningNames[wcNotification] := 'Powiadomienie: %s';

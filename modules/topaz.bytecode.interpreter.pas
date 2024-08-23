@@ -736,10 +736,10 @@ type
     function Compare(A: TTopazXObject): TValueRelationship; overload;
 
     function PerformCast(AType: TTopazXType; out AResult: TTopazXObject): Boolean; inline;
-    procedure PerformUnaryOperation(const AOperand: TTopazSourceTokenKind;
+    procedure PerformUnaryOperation(const AOperator: TTopazSourceTokenKind;
       out AResult: TTopazXObject);
     procedure PerformBinaryOperation(AOther: TTopazXObject;
-      const AOperand: TTopazSourceTokenKind;
+      const AOperator: TTopazSourceTokenKind;
       out AResult: TTopazXObject);
 
     property Data: Pointer read FData;
@@ -994,7 +994,7 @@ type
     vcOpu, vcOpb, vcTest,
     vcJump, vcJumpf, vcJumpt,
     vcCall, vcCallext, vcCallg, vcYield,
-    vcRet, vcExit, vcStop, vcStopc
+    vcRet, vcExit, vcExitv, vcStop, vcStopc
   );
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
@@ -4674,22 +4674,22 @@ begin
 end;
 
 procedure TTopazXObject.PerformUnaryOperation(
-  const AOperand: TTopazSourceTokenKind; out AResult: TTopazXObject);
+  const AOperator: TTopazSourceTokenKind; out AResult: TTopazXObject);
 var
   kind: TTopazObjectKind;
 begin
   AResult := nil;
   kind := FTyp.CurrentKind;
 
-  if TopazInbuiltOperators.Results[AOperand, kind, okNone] = okNone then
+  if TopazInbuiltOperators.Results[AOperator, kind, okNone] = okNone then
     exit;
 
-  AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperand, kind, okNone]));
-  TopazInbuiltOperators.Procs[AOperand, kind, okNone]([FData], AResult.FData);
+  AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, kind, okNone]));
+  TopazInbuiltOperators.Procs[AOperator, kind, okNone]([FData], AResult.FData);
 end;
 
 procedure TTopazXObject.PerformBinaryOperation(AOther: TTopazXObject;
-  const AOperand: TTopazSourceTokenKind; out AResult: TTopazXObject);
+  const AOperator: TTopazSourceTokenKind; out AResult: TTopazXObject);
 var
   lkind, rkind: TTopazObjectKind;
 begin
@@ -4697,11 +4697,11 @@ begin
   lkind := FTyp.CurrentKind;
   rkind := AOther.FTyp.CurrentKind;
 
-  if TopazInbuiltOperators.Results[AOperand, lkind, rkind] = okNone then
+  if TopazInbuiltOperators.Results[AOperator, lkind, rkind] = okNone then
     exit;
 
-  AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperand, lkind, rkind]));
-  TopazInbuiltOperators.Procs[AOperand, lkind, rkind]([FData, AOther.FData], AResult.FData);
+  AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, lkind, rkind]));
+  TopazInbuiltOperators.Procs[AOperator, lkind, rkind]([FData, AOther.FData], AResult.FData);
 end;
 
 { TTopazXAnyVariable }
@@ -4736,7 +4736,7 @@ begin
   FValue := AValue;
   FValue.Connect;
 
-  if not FValue.IsManaged then
+  if FValue.IsCollectable then
     FTyp.FVM.FGC.Add(FValue);
 end;
 
@@ -5105,7 +5105,7 @@ var
   end = nil;
 
   procedure DoRaiseTopazException(const ACode: TTopazRuntimeErrorCode;
-    ACodeParams: array of const);
+    ACodeParams: array of Variant);
   begin
     raise ETopazRuntimeError.Create(ACode, ACodeParams, Modules[curmodule].Frames[curstackframe].Chunk.SourcePos);
   end;
@@ -5209,10 +5209,9 @@ var
     Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
   end;
 
-  procedure DoVarConst(isconst: Boolean); inline;
+  procedure DoVarConst(isconst: Boolean); //inline;
   var
     v: TTopazXAnyVariable;
-    obj: TTopazXObject;
     pname: PTopazSourceString = nil;
     name: TTopazSourceString = '';
     hname: UInt32;
@@ -5232,10 +5231,9 @@ var
     Inc(pos, SizeOf(typ));
     UpdatePos;
 
-    if isconst then begin
-      obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
-      v := TTopazXConstant.Create(name, GlobalTypes[typ], obj);
-    end else
+    if isconst then
+      v := TTopazXConstant.Create(name, GlobalTypes[typ])
+    else
       v := TTopazXVariable.Create(name, GlobalTypes[typ]);
 
     Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
@@ -5396,6 +5394,26 @@ var
     raise ETopazExit.Create(0);
   end;
 
+  procedure DoExit; inline;
+  begin
+    if curstackframe = 0 then begin
+      DoStop;
+      exit;
+    end;
+
+
+  end;
+
+  procedure DoExitv; inline;
+  begin
+    if curstackframe = 0 then begin
+      DoStopc;
+      exit;
+    end;
+
+
+  end;
+
   procedure DoOpu; inline;
   var
     op: TTopazSourceTokenKind = stkNone;
@@ -5415,7 +5433,7 @@ var
     end else obj.PerformUnaryOperation(op, objr);
 
     if not Assigned(objr) then
-      DoRaiseTopazException(recInvalidUnary, [op, obj.Typ.Name]);
+      DoRaiseTopazException(recInvalidUnary, [TTopazSourceString(op), obj.Typ.Name]);
 
     FGC.Add(objr);
     Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
@@ -5441,7 +5459,7 @@ var
     end else obj1.PerformBinaryOperation(obj2, op, objr);
 
     if not Assigned(objr) then
-      DoRaiseTopazException(recInvalidBinary, [obj1.Typ.Name, op, obj2.Typ.Name]);
+      DoRaiseTopazException(recInvalidBinary, [obj1.Typ.Name, TTopazSourceString(op), obj2.Typ.Name]);
 
     FGC.Add(objr);
     Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
@@ -5554,6 +5572,10 @@ begin
           DoStopc;
         vcStop:
           DoStop;
+        vcExit:
+          DoExit;
+        vcExitv:
+          DoExitv;
         vcOpu:
           DoOpu;
         vcOpb:

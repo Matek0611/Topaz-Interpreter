@@ -15,7 +15,7 @@ unit Topaz.SourceUtils;
 interface
 
 uses
-  Classes, SysUtils, typinfo, math, Topaz.ErrorCodes;
+  Classes, SysUtils, typinfo, math, Variants, Topaz.ErrorCodes;
 
 type
 
@@ -29,6 +29,7 @@ type
   TByteArray = packed array of Byte;
   TTopazXRuntimeCode = array of Byte;
   TVarRecArray = array of TVarRec;
+  TVariantArray = array of Variant;
 
   TTopazSourceStringArray = packed array of TTopazSourceString;
   TTopazDefaultSourceStringArray = array of TTopazSourceString;
@@ -74,15 +75,15 @@ type
   protected
     FCatchable: Boolean;
     FCode: TTopazSourceSize;
-    FCodeParams: TVarRecArray;
+    FCodeParams: TVariantArray;
   public
     constructor Create(const ACode: TTopazSourceSize;
-      ACodeParams: array of const; ACatchable: Boolean = false);
+      ACodeParams: array of Variant; ACatchable: Boolean = false);
 
     function ToString: TTopazSourceString; reintroduce; virtual;
 
     property Code: TTopazSourceSize read FCode;
-    property CodeParams: TVarRecArray read FCodeParams;
+    property CodeParams: TVariantArray read FCodeParams;
     property Catchable: Boolean read FCatchable;
   end;
 
@@ -94,7 +95,7 @@ type
     FStartPos: TTopazSourcePosition;
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
-      const ACode: TTopazSyntaxErrorCode; ACodeParams: array of const);
+      const ACode: TTopazSyntaxErrorCode; ACodeParams: array of Variant);
 
     function ToString: TTopazSourceString; override;
 
@@ -109,9 +110,9 @@ type
     FDocPos: TTopazSourcePosition;
   public
     constructor Create(const ACode: TTopazRuntimeErrorCode;
-      ACodeParams: array of const); overload;
+      ACodeParams: array of Variant); overload;
     constructor Create(const ACode: TTopazRuntimeErrorCode;
-      ACodeParams: array of const; ADocPos: TTopazSourcePosition); overload;
+      ACodeParams: array of Variant; ADocPos: TTopazSourcePosition); overload;
 
     function ToString: TTopazSourceString; override;
 
@@ -143,8 +144,8 @@ type
       stkGreaterEqual, stkDifference, stkIn, stkIs,
       stkAnd, stkOr, stkXor,
       stkArrow,
-      stkIf, stkThen, stkFor, stkWhile, stkBreak, stkContinue, stkTo,
-      stkDownto, stkDo, stkOf, stkArray, stkRepeat, stkUntil, stkElse, stkCase,
+      stkIf, stkThen, stkFor, stkWhile, stkBreak, stkContinue,
+      stkDo, stkOf, stkArray, stkRepeat, stkUntil, stkElse, stkCase,
       stkString, stkInteger, stkFloat, stkChar, stkIdentifier, stkType,
       stkEnhancedString, stkInterpolationStart, stkInterpolationEnd,
       stkNil, stkTrue, stkFalse, stkAs,
@@ -263,6 +264,7 @@ type
   function TopazCharAt(const s: TTopazSourceString; const APos: SizeInt): TTopazSourceChar;
   function UnicodeEnds(const AText: UnicodeString; const AEndings: array of UnicodeString): Boolean;
   function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
+  function VariantArrayOfConst(AArray: TVariantArray): TVarRecArray;
 
   generic procedure Swap<T>(var A, B: T); overload;
 
@@ -299,8 +301,49 @@ implementation
 
 uses LazUTF8, LazUTF16, Topaz.ByteCode.Interpreter;
 
+const
+  TopazSourceTokenKindStrings: array[TTopazSourceTokenKind] of TTopazSourceString = (
+    '',
+    '', '',
+    '+', '-', '*', 'div', '/', 'mod', '**',
+    '@', '^',
+    'shl', 'shr',
+    '(', ')', '[', ']',
+    '{', '}',
+    '.', ',', ':', ';', ':=',
+    '+=', '-=', '*=', '/=',
+    'not', '<>', '=', '<', '>', '<=',
+    '>=', '><', 'in', 'is',
+    'and', 'or', 'xor',
+    '=>',
+    '', '', '', '', '', '',
+    '', '', '', '', '', '', '',
+    '', '', '', '', '', '',
+    '', '${', '}',
+    '', '', '', '',
+    '', '', '', '', '',
+    '', '',
+    '', '', '', '', '',
+    '', '', '', '', '..',
+    '', '', '',
+    '', '', '',
+    '', '', '',
+    '', '', '', '', '',
+    '{** ... *}',
+    '',
+    '', '', '', '', '', '', '',
+    '', '', '', '', '', '',
+    '', '', '', '', '',
+    '??', '?',
+    '',
+    'EOF'
+  );
+
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
+  Result := TopazSourceTokenKindStrings[t];
+  if Result <> '' then exit;
+
   Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
   Result := LowerCase(Copy(Result, 4, Length(Result)));
 end;
@@ -512,6 +555,19 @@ begin
   end;
 end;
 
+function VariantArrayOfConst(AArray: TVariantArray): TVarRecArray;
+var
+  i: SizeInt;
+begin
+  Result := nil;
+  SetLength(Result, Length(AArray));
+
+  for i := Low(Result) to High(Result) do begin
+    Result[i].VType := vtVariant;
+    Result[i].VVariant := @AArray[i];
+  end;
+end;
+
 generic procedure Swap<T>(var A, B: T);
 var
   tmp: T;
@@ -573,9 +629,9 @@ begin
 end;
 
 { ETopazError }
-
+                         
 constructor ETopazError.Create(const ACode: TTopazSourceSize;
-  ACodeParams: array of const; ACatchable: Boolean);
+  ACodeParams: array of Variant; ACatchable: Boolean);
 var
   i: SizeInt;
 begin
@@ -590,13 +646,13 @@ end;
 
 function ETopazError.ToString: TTopazSourceString;
 begin
-  Result := 'Undefined Topaz Error (' + IntToStr(FCode) + ')';
+  Result := 'Undefined Topaz Error (' + IntToStr(FCode) {%H-}+ ')';
 end;
 
 { ETopazSyntaxError }
 
 constructor ETopazSyntaxError.Create(const AStart, AEnd: TTopazSourcePosition;
-  const ACode: TTopazSyntaxErrorCode; ACodeParams: array of const);
+  const ACode: TTopazSyntaxErrorCode; ACodeParams: array of Variant);
 begin
   inherited Create(Ord(ACode), ACodeParams);
 
@@ -609,15 +665,15 @@ begin
   Result := '';
 
   if (FStartPos <> TTopazSourcePosition.Empty) and (FEndPos <> TTopazSourcePosition.Empty) then
-    Result := WideFormat(TopazErrorPositionDescription, [FStartPos.FileName, FStartPos.Line, FStartPos.Column]);
+    Result := UnicodeFormat(TopazErrorPositionDescription, [FStartPos.FileName, FStartPos.Line, FStartPos.Column]);
 
-  Result += WideFormat(TopazSyntaxErrorName, [FCode]) + ': ' + WideFormat(TopazSyntaxErrorNames[TTopazSyntaxErrorCode(FCode)], FCodeParams, TopazConvertFormatSettings);
+  Result += UnicodeFormat(TopazSyntaxErrorName, [FCode]) + ': ' + UnicodeFormat(TopazSyntaxErrorNames[TTopazSyntaxErrorCode(FCode)], VariantArrayOfConst(FCodeParams), TopazConvertFormatSettings);
 end;
 
 { ETopazRuntimeError }
 
 constructor ETopazRuntimeError.Create(const ACode: TTopazRuntimeErrorCode;
-  ACodeParams: array of const);
+  ACodeParams: array of Variant);
 begin
   inherited Create(Ord(ACode), ACodeParams);
 
@@ -625,7 +681,7 @@ begin
 end;
 
 constructor ETopazRuntimeError.Create(const ACode: TTopazRuntimeErrorCode;
-  ACodeParams: array of const; ADocPos: TTopazSourcePosition);
+  ACodeParams: array of Variant; ADocPos: TTopazSourcePosition);
 begin
   inherited Create(Ord(ACode), ACodeParams);
 
@@ -637,9 +693,9 @@ begin
   Result := '';
 
   if FDocPos <> TTopazSourcePosition.Empty then
-    Result := WideFormat(TopazErrorPositionDescription, [FDocPos.FileName, FDocPos.Line, FDocPos.Column]);
+    Result := UnicodeFormat(TopazErrorPositionDescription, [FDocPos.FileName, FDocPos.Line, FDocPos.Column]);
 
-  Result += WideFormat(TopazRuntimeErrorName, [FCode]) + ': ' + WideFormat(TopazRuntimeErrorNames[TTopazRuntimeErrorCode(FCode)], FCodeParams, TopazConvertFormatSettings);
+  Result += UnicodeFormat(TopazRuntimeErrorName, [FCode]) + ': ' + UnicodeFormat(TopazRuntimeErrorNames[TTopazRuntimeErrorCode(FCode)], VariantArrayOfConst(FCodeParams), TopazConvertFormatSettings);
 end;
 
 { ETopazExit }

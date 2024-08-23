@@ -32,7 +32,7 @@ jobs:
 
       - name: Test Interpreter
         if: success() || failure()
-        run: release/topaz.exe release/demos/workflow.tpz
+        run: release/topaz.exe release/tests/workflow.tpz
 
       - name: Heap Info
         if: success() || failure()
@@ -65,7 +65,7 @@ jobs:
 
       - name: Test Interpreter
         if: success() || failure()
-        run: sudo ./release/topaz release/demos/workflow.tpz
+        run: sudo ./release/topaz release/tests/workflow.tpz
 
       - name: Heap Info
         if: success() || failure()
@@ -91,11 +91,11 @@ jobs:
  #       run: lazbuild -B --ws=cocoa "package/topazpkg.lpk"
 
  #     - name: Build Interpreter
- #       run: lazbuild -B --ws=cocoa --bm=Debug "interpreter/topaz.lpi"
+ #       run: lazbuild -B --ws=cocoa --bm=Debug "interpreter/tpzx/topazx.lpi"
 
  #     - name: Test Interpreter
  #       if: success() || failure()
- #       run: ./release/topaz release/demos/tests.tpz
+ #       run: ./release/topaz release/tests/workflow.tpz
 
 #      - name: Heap Info
 #        if: success() || failure()

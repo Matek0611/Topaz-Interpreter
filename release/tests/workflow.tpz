@@ -13,6 +13,9 @@ not 5.5;
 // vars & consts
 var a := not 6;
 const b := a;
+var a1, b1: widestring := 'test', c1: integer, d1, e1: double := 7.4, f1: char;
+a; b1; d1;
+
 
 // scope
 begin

@@ -293,7 +293,7 @@ const
   TOPAZSOURCELEXER_KEYWORDS_TOKENS_SET: set of TTopazSourceTokenKind = [
     stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
     stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
-    stkDo, stkTo, stkDownto, stkBreak, stkContinue, stkCase, stkArray, stkNil, stkTrue,
+    stkDo, stkBreak, stkContinue, stkCase, stkArray, stkNil, stkTrue,
     stkFalse, stkVar, stkVarArgs, stkConst, stkClass, stkInterface, stkSpecialize,
     stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkMethod, stkOperator,
     stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
@@ -307,7 +307,7 @@ const
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
     stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
     stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
-    stkDo, stkTo, stkDownto, stkBreak, stkContinue, stkCase, stkArray, stkNil, stkTrue,
+    stkDo, stkBreak, stkContinue, stkCase, stkArray, stkNil, stkTrue,
     stkFalse, stkVar, stkVarArgs, stkConst, stkClass, stkInterface, stkSpecialize,
     stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkMethod, stkOperator,
     stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
@@ -321,7 +321,7 @@ const
   TOPAZSOURCELEXER_KEYWORDS: array of TTopazSourceString = (
     'BEGIN', 'END', 'DIV', 'MOD', 'TYPE', 'SHL', 'SHR', 'NOT', 'IN', 'IS', 'AS',
     'AND', 'OR', 'OF', 'XOR', 'IF', 'THEN', 'FOR', 'WHILE', 'REPEAT', 'UNTIL',
-    'DO', 'TO', 'DOWNTO', 'BREAK', 'CONTINUE', 'CASE', 'ARRAY', 'NIL', 'TRUE',
+    'DO', 'BREAK', 'CONTINUE', 'CASE', 'ARRAY', 'NIL', 'TRUE',
     'FALSE', 'VAR', 'VARARGS', 'CONST', 'CLASS', 'INTERFACE', 'SPECIALIZE',
     'SELF', 'INHERITED', 'RESULT', 'EXIT', 'FUNCTION', 'METHOD', 'OPERATOR',
     'CONSTRUCTOR', 'DESTRUCTOR', 'ENUMARATOR', 'PROPERTY', 'READ', 'WRITE',

@@ -39,6 +39,7 @@ type
 
     function IsGarbage: Boolean; inline;
     function IsManaged: Boolean; inline;
+    function IsCollectable: Boolean; inline;
 
     function LiteralHash: UInt32; virtual;
     function ObjectKind: TTopazObjectKind; virtual;
@@ -118,6 +119,11 @@ end;
 function TTopazXManagedObject.IsManaged: Boolean;
 begin
   Result := Assigned(FCollector);
+end;
+
+function TTopazXManagedObject.IsCollectable: Boolean;
+begin
+  Result := not IsManaged and not FIsLiteral;
 end;
 
 function TTopazXManagedObject.LiteralHash: UInt32;
