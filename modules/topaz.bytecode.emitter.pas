@@ -2667,6 +2667,9 @@ const
           Move(start, ACode[endpos], SizeOf(SizeInt));
         end;
       end;
+      skWhile: begin
+
+      end;
     end;
   end;
 

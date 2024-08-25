@@ -5498,16 +5498,20 @@ var
 
   procedure DoJumpf; inline;
   begin
-    if Modules[curmodule].Frames[curstackframe].Chunk.Condition then
+    if Modules[curmodule].Frames[curstackframe].Chunk.Condition then begin
+      Inc(pos, SizeOf(SizeInt));
       exit;
+    end;
 
     DoJump;
   end;
 
   procedure DoJumpt; inline;
   begin
-    if not Modules[curmodule].Frames[curstackframe].Chunk.Condition then
+    if not Modules[curmodule].Frames[curstackframe].Chunk.Condition then begin
+      Inc(pos, SizeOf(SizeInt));
       exit;
+    end;
 
     DoJump;
   end;

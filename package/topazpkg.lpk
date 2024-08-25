@@ -9,6 +9,7 @@
       <Version Value="11"/>
       <PathDelim Value="\"/>
       <SearchPaths>
+        <IncludeFiles Value="..\modules"/>
         <OtherUnitFiles Value="..\modules"/>
         <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
@@ -95,7 +96,7 @@
       </Item16>
       <Item17>
         <Filename Value="..\modules\topaz.bytecode.operators.pas"/>
-        <UnitName Value="topaz.bytecode.operators"/>
+        <UnitName Value="Topaz.ByteCode.Operators"/>
       </Item17>
     </Files>
     <CompatibilityMode Value="True"/>
