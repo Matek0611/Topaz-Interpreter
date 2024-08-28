@@ -2337,40 +2337,36 @@ const
       len += 1;
     end;
 
-    function AnalyzeLiteralUnary: Boolean; inline; // needs fix!
+    function AnalyzeLiteralUnary: Boolean; inline;
     var
       obj, objr: TTopazXObject;
-      operand, ures: TTopazObjectKind;
+      operand: TTopazObjectKind;
       operation: TTopazSourceTokenKind;
     begin
       obj := TTopazXObject(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand).ObjectPtr);
       operand := obj.ObjectKind;
       operation := TTopazUnaryExpression(e).Operation.Kind;
-      ures := TopazInbuiltOperators.Results[operation, operand, okNone];
 
-      Result := ures <> okNone;
+      Result := TopazInbuiltOperators.Results[operation, operand, okNone] <> okNone;
       if not Result then
         exit;
 
-      if ures = operand then
-        TopazInbuiltOperators.Procs[operation, operand, okNone]([obj.Data], obj.Data)
-      else begin
-        obj.PerformUnaryOperation(operation, objr);
+      obj.PerformUnaryOperation(operation, objr);
 
-        if not Assigned(objr) then
-          exit(false);
+      if not Assigned(objr) then
+        exit(false);
 
-        TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand).ObjectPtr := objr;
-        if not obj.IsManaged then
-          obj.Free;
-      end;
+      TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand).ObjectPtr := objr;
+      objr.IsLiteral := true;
+      if not obj.IsManaged then
+        obj.Free;
 
       dlen := 0;
       AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand), start, dlen);
       len += dlen;
     end;
 
-    function AnalyzeLiteralBinary: Boolean; inline; // needs fix!
+    function AnalyzeLiteralBinary: Boolean; inline;
     var
       objl, objr, objres: TTopazXObject;
       operandl, operandr, ures: TTopazObjectKind;
@@ -2393,6 +2389,7 @@ const
         exit(false);
 
       TTopazXLiteralExpression(TTopazBinaryExpression(e).Left).ObjectPtr := objres;
+      objres.IsLiteral := true;
       if not objl.IsManaged then
         objl.Free;
 
@@ -2418,8 +2415,8 @@ const
         len += SizeOf(UInt32);
       end;
       ekUnary: begin
-        //if (TTopazUnaryExpression(e).Operand.Kind = ekLiteral) and
-        //  AnalyzeLiteralUnary then exit;
+        if (TTopazUnaryExpression(e).Operand.Kind = ekLiteral) and
+          AnalyzeLiteralUnary then exit;
 
         dlen := 0;
         AnalyzeExpression(TTopazUnaryExpression(e).Operand, start, dlen);
@@ -2433,9 +2430,9 @@ const
         len += SizeOf(TTopazSourceTokenKind);
       end;
       ekBinary: begin
-        //if (TTopazBinaryExpression(e).Left.Kind = ekLiteral) and
-        //  (TTopazBinaryExpression(e).Right.Kind = ekLiteral) and
-        //  AnalyzeLiteralBinary then exit;
+        if (TTopazBinaryExpression(e).Left.Kind = ekLiteral) and
+          (TTopazBinaryExpression(e).Right.Kind = ekLiteral) and
+          AnalyzeLiteralBinary then exit;
 
         dlen := 0;
         AnalyzeExpression(TTopazBinaryExpression(e).Right, start, dlen);

@@ -383,7 +383,7 @@ type
     FCoding: TTopazXTypeStringCoding;
     FCustomCode: TSystemCodePage;
   public
-    constructor Create(const ACoding: TTopazXTypeStringCoding); overload;
+    constructor Create(const ACoding: TTopazXTypeStringCoding; ACustomName: TTopazSourceString=''); overload;
     constructor Create(const ACustomCode: TSystemCodePage; ACustomName: TTopazSourceString); overload;
 
     function CreateObjectAnsi(const AValue: AnsiString; AIsLiteral: Boolean = false): TTopazXObject;
@@ -745,7 +745,7 @@ type
     property Data: Pointer read FData;
     property Typ: TTopazXType read FTyp;
     property TypData: TTopazXObjectTypData read FTypData;
-    property IsLiteral: Boolean read FIsLiteral;
+    property IsLiteral: Boolean read FIsLiteral write FIsLiteral;
   end;
 
   TTopazXAnyVariableKind = (vkAny, vkVariable, vkConstant, vkFunction,
@@ -2956,11 +2956,13 @@ end;
 
 { TTopazXTypeString }
 
-constructor TTopazXTypeString.Create(const ACoding: TTopazXTypeStringCoding);
+constructor TTopazXTypeString.Create(const ACoding: TTopazXTypeStringCoding;
+  ACustomName: TTopazSourceString);
 begin
   inherited Create;
 
   FCoding := ACoding;
+  FCustomName := ACustomName;
   FCustomCode := 0;
 
   case ACoding of
@@ -5063,6 +5065,8 @@ begin
 
   // other
 
+  // aliases
+  AddGlobalType(TTopazXTypeString.Create(tscUnicode, 'STRING'));
 end;
 
 procedure TTopazXVirtualMachine.InitLiterals;

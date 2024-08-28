@@ -9,6 +9,9 @@
 not 5.5;
 
 // binary
+1+5;
+'test' + ' x';
+var x1 := 'a' + 'bc';
 
 // vars & consts
 var a := not 6;

@@ -75,7 +75,8 @@ pushl $F1 0
 op <=
 test %30
 
-generator test(..varargs): integer;
+<varargs>
+generator test(): integer;
 begin
   for var i := 0 .. 9 do
     yield i;
@@ -93,7 +94,7 @@ typeof a; // record TTypeInfo (nooooo)
 
 reflect x; // record TReflection
 
-function Swap<T>(var A, B: T);
+function Swap(var A, B: *);
 begin
   const tmp := A;
   A := B;
