@@ -2460,7 +2460,7 @@ const
   procedure AnalyzeStatement(s: TTopazStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
   var
     h: UInt32;
-    i, dlen, prevpos, endpos: SizeInt;
+    i, dlen, startpos, prevpos, endpos: SizeInt;
   begin
     case s.Kind of
       skExpression:
@@ -2665,8 +2665,34 @@ const
         end;
       end;
       skWhile: begin
+        startpos := start;
 
+        dlen := 0;
+        AnalyzeExpression(TTopazWhileStatement(s).Condition, start, dlen);
+        len += dlen;
+        start += dlen;
+
+        IncSize(2 + SizeOf(SizeInt));
+        ACode[start] := Ord(vcTest);
+        ACode[start + 1] := Ord(vcJumpf);
+        prevpos := start + 2;
+        start += 2 + SizeOf(SizeInt);
+        len += 2 + SizeOf(SizeInt);
+
+        dlen := 0;
+        AnalyzeStatement(TTopazWhileStatement(s).Body, start, dlen, ALevel);
+        len += dlen;
+        start += dlen;
+
+        IncSize(1 + SizeOf(SizeInt));
+        ACode[start] := Ord(vcJump);
+        Move(startpos, ACode[start + 1], SizeOf(SizeInt));
+        start += 1 + SizeOf(SizeInt);
+        len += 1 + SizeOf(SizeInt);
+
+        Move(start, ACode[prevpos], SizeOf(SizeInt));
       end;
+
     end;
   end;
 
