@@ -2325,7 +2325,8 @@ const
 
   procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; var len: SizeInt);
   var
-    dlen: SizeInt;
+    dlen: SizeInt = 0;
+    h: UInt32;
 
     procedure AnalyzeInternalPos; inline;
     begin
@@ -2448,6 +2449,22 @@ const
         IncSize(SizeOf(TTopazSourceTokenKind));
         Move(TTopazBinaryExpression(e).Operation.Kind, ACode[start + 1], SizeOf(TTopazSourceTokenKind));
         len += SizeOf(TTopazSourceTokenKind);
+      end;
+      ekAssignment: begin
+        h := Hash(TopazUpperCase(TTopazAssignmentExpression(e).Identifier.Term));
+
+        if TTopazAssignmentExpression(e).Operation.Kind in [stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual] then begin
+          AnalyzeInternalPos;
+          ACode[start] := Ord(vcPush);
+          IncSize(SizeOf(UInt32));
+          Move(h, ACode[start + 1], SizeOf(UInt32));
+          len += SizeOf(UInt32);
+          start += SizeOf(UInt32);
+
+
+        end;
+
+
       end;
     end;
   end;

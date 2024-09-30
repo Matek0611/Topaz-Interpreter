@@ -19,11 +19,30 @@ uses
 
 type
 
+  TTopazXReferenceAtomKind = (
+    rakNone := 0,
+    rakObject,
+    rakVar,
+    rakConst,
+    rakFunction
+  );
+
+  { TTopazXReferenceAtom }
+
+  TTopazXReferenceAtom = class
+  protected
+    FRefKind: TTopazXReferenceAtomKind;
+  public
+    constructor Create;
+
+    property RefKind: TTopazXReferenceAtomKind read FRefKind;
+  end;
+
   TTopazXGarbageCollector = class;
 
   { TTopazXManagedObject }
 
-  TTopazXManagedObject = class
+  TTopazXManagedObject = class(TTopazXReferenceAtom)
   private
     FConnections: SizeInt;
     FNextConnection: TTopazXManagedObject;
@@ -80,12 +99,22 @@ type
 
 implementation
 
+{ TTopazXReferenceAtom }
+
+constructor TTopazXReferenceAtom.Create;
+begin
+  inherited Create;
+
+  FRefKind := rakNone;
+end;
+
 { TTopazXManagedObject }
 
 constructor TTopazXManagedObject.Create;
 begin
   inherited Create;
 
+  FRefKind := rakObject;
   FConnections := 0;
   FCollector := nil;
   FNextConnection := nil;

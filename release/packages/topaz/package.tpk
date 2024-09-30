@@ -1,5 +1,5 @@
 package Topaz;
-  version := '2024.1';
+  version := '2025.1';
 
   authors := 'Marcin Stefanowicz' => 'https://github.com/Matek0611';
   description := 'Topaz Core Library';

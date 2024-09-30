@@ -1,6 +1,6 @@
 package JSON;
   version := '1.0.0';
-  compatibility >= 2024.1;
+  compatibility >= 2025.1;
 
   authors := 'Matek0611';
   description := 'Topaz Support For JSON Files';

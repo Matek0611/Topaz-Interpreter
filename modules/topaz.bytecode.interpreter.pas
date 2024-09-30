@@ -31,7 +31,7 @@ type
 
   { TTopazXAtom }
 
-  TTopazXAtom = class
+  TTopazXAtom = class(TTopazXReferenceAtom)
   private
     FDocComment: TTopazSourceString;
   public
@@ -39,6 +39,8 @@ type
 
     property DocComment: TTopazSourceString read FDocComment write FDocComment;
   end;
+
+  TTopazXAtomClass = class of TTopazXAtom;
 
   { TTopazXDetailedAtom }
 
@@ -144,6 +146,18 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
+  end;
+
+  { TTopazXTypeAtomReference }
+
+  TTopazXTypeAtomReference = class(TTopazXType)
+    constructor Create; override;
+
+    procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); override;
+    function Name: TTopazSourceString; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+    function TypeSize: SizeInt; override;
   end;
 
   TTopazXTypeNaturalSize = (tnsTiny, tnsSmall, tnsNormal, tnsLong);
@@ -1320,6 +1334,41 @@ begin
     exit(false);
 
   Result := TTopazXTypeAutoData(AObject.FTypData).Typ.Cast(AObject, AType, ACasted);
+end;
+
+{ TTopazXTypeAtomReference }
+
+constructor TTopazXTypeAtomReference.Create;
+begin
+  inherited Create;
+
+  FKind := okReference;
+end;
+
+procedure TTopazXTypeAtomReference.Assign(AFrom: Pointer; ATo,
+  APrev: TTopazXObject);
+begin
+  //
+end;
+
+function TTopazXTypeAtomReference.Name: TTopazSourceString;
+begin
+  Result := 'REFERENCE';
+end;
+
+procedure TTopazXTypeAtomReference.InitializeObject(AObject: TTopazXObject);
+begin
+  AObject.FData := nil;
+end;
+
+procedure TTopazXTypeAtomReference.FinalizeObject(AObject: TTopazXObject);
+begin
+  AObject.FData := nil;
+end;
+
+function TTopazXTypeAtomReference.TypeSize: SizeInt;
+begin
+  Result := SizeOf(Pointer);
 end;
 
 { TTopazXTypeNatural }
@@ -4354,7 +4403,11 @@ begin
   Result := '[';
 
   for i := 0 to High(FArray) do begin
-    Result += FArray[i].AsString;
+    try
+      Result += FArray[i].AsString;
+    except
+      Result += '...';
+    end;
 
     if i < High(FArray) then
       Result += ', ';
@@ -4752,6 +4805,7 @@ constructor TTopazXVariable.Create(AName: TTopazSourceString;
 begin
   inherited Create;
 
+  FRefKind := rakVar;
   FName := AName;
   FKind := vkVariable;
   FTyp := ATyp;
@@ -4793,6 +4847,7 @@ constructor TTopazXConstant.Create(AName: TTopazSourceString;
 begin
   inherited Create(AName, ATyp, ADefaultValue);
 
+  FRefKind := rakConst;
   FKind := vkConstant;
   FInitialized := Assigned(ADefaultValue);
 end;
@@ -4922,6 +4977,8 @@ end;
 constructor TTopazXFunction.Create;
 begin
   inherited Create;
+
+  FRefKind := rakFunction;
 end;
 
 { TTopazXStackFrame }
@@ -5678,7 +5735,6 @@ var
   parser: TTopazXParser;
   emitter: TTopazXEmitter;
   statements: TTopazStatements = nil;
-  spack: TTopazPackStatement;
   bc: TTopazXRuntimeCode = nil;
   i: SizeInt;
   literals: TTopazSourceStringArray = nil;
@@ -5702,14 +5758,10 @@ begin
 
       emitter := TTopazXEmitter.Create(Self);
       try
-        spack := TTopazPackStatement.Create(statements);
-        try
+        for i := 0 to statements.Count-1 do begin
           SetLength(bc, 0);
-          emitter.Emit(spack, bc, literals);
+          emitter.Emit(statements[i], bc, literals);
           RunByteCode(bc, AFileName, ACode, emitter);
-        finally
-          spack.Free;
-          statements := nil;
         end;
       finally
         emitter.Free;

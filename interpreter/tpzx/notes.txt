@@ -82,6 +82,12 @@ begin
     yield i;
 end;
 
+<message('test func')>
+function test(<deprecated, platform> a: string);
+begin
+
+end;
+
 type tk = class
   <static, myattribute>
   method test(): integer;
@@ -101,5 +107,8 @@ begin
   B := tmp;
 end;
 Swap(a, b);
+
+// topaz xaml serialization
+
 
 

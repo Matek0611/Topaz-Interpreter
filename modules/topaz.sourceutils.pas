@@ -210,6 +210,7 @@ type
 
   TTopazObjectKind = (
     okNone := 0,
+    okReference,
     okInstance,
     okDelegate,
     okPointer,

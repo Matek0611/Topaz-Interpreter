@@ -9,7 +9,7 @@ Topaz is a new interpreted programming language based on Free Pascal.
 
 **The project is constantly being developed.** If you have any ideas, problems or suggestions, feel free to create a GitHub issue or send an email to the author or one of our contributors.
 
-**First Release: November 2024**
+**First Release: January 2025**
 
 ### Useful Links
 
