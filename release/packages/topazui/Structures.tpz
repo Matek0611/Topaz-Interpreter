@@ -1,3 +1,56 @@
 { TopazUI.Structures }
 
+type TUIPropertyName = UnicodeString;
+
+type TUIPropertyValue = union(
+  AsNatural: LongNatural,
+  AsInteger: LongInteger,
+  AsFloat: Double,
+  AsBoolean: Boolean,
+  AsChar: UnicodeChar,
+  AsString: UnicodeString,
+  AsPointer: Pointer
+);
+
+type TUIPropertyKind = enum(
+  pkNatural,
+  pkInteger,
+  pkFloat,
+  pkBoolean,
+  pkChar,
+  pkString,
+  pkPointer
+);
+
+type TUIProperty = record(
+  Name: TUIPropertyName,
+  Kind: TUIPropertyKind,
+  Value: TUIPropertyValue
+);
+
+type TUIProperties = array of TUIPropertyName;
+
+type TUIPropertyGroup = record(
+  Name: UnicodeString,
+  Properties: TUIProperties
+);
+
+type TUIPropertySet = array of TUIPropertyGroup;
+
+extension(TUIProperty)
+  operator =(A, B: TUIProperty): Boolean =>
+    (A.Name = B.Name) and (A.Kind = B.Kind) and (A.Value = B.Value);
+end;
+
+extension(TUIPropertyGroup)
+  method Find(AName: TUIPropertyName): TUIProperty =>
+    (Self.Properties.Search(delegate () ));
+
+  method Add(AProperty: TUIProperty);
+  begin
+    if Self.Properties.Find(delegate ()) then
+
+    Self.Properties.Sort(delegate () );
+  end;
+end;
 
