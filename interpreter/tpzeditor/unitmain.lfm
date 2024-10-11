@@ -1,18 +1,18 @@
 object MainForm: TMainForm
   Left = 353
-  Height = 625
+  Height = 500
   Top = 250
-  Width = 875
+  Width = 700
   AllowDropFiles = True
   Caption = 'Topaz CIDE'
-  ClientHeight = 625
-  ClientWidth = 875
-  Constraints.MinHeight = 500
-  Constraints.MinWidth = 625
-  DesignTimePPI = 120
+  ClientHeight = 500
+  ClientWidth = 700
+  Constraints.MinHeight = 400
+  Constraints.MinWidth = 500
   OnActivate = FormActivate
   OnChangeBounds = FormChangeBounds
   OnCreate = FormCreate
+  OnDeactivate = FormDeactivate
   OnDestroy = FormDestroy
   OnMouseDown = FormMouseDown
   OnMouseMove = FormMouseMove
@@ -25,12 +25,12 @@ object MainForm: TMainForm
   LCLVersion = '2.2.4.0'
   inline MainEditor: TSynEdit
     Left = 0
-    Height = 563
-    Top = 62
-    Width = 875
+    Height = 450
+    Top = 50
+    Width = 700
     Align = alClient
-    BorderSpacing.Top = 62
-    Font.Height = -19
+    BorderSpacing.Top = 50
+    Font.Height = -15
     Font.Name = 'Consolas'
     Font.Pitch = fpFixed
     Font.Quality = fqCleartypeNatural
@@ -41,7 +41,7 @@ object MainForm: TMainForm
     OnMouseEnter = MainEditorMouseEnter
     OnMouseLeave = MainEditorMouseLeave
     BorderStyle = bsNone
-    Gutter.Width = 66
+    Gutter.Width = 53
     Gutter.MouseActions = <>
     RightGutter.Width = 0
     RightGutter.MouseActions = <>
@@ -500,11 +500,11 @@ object MainForm: TMainForm
     OnStatusChange = MainEditorStatusChange
     inline SynLeftGutterPartList1: TSynGutterPartList
       object SynGutterMarks1: TSynGutterMarks
-        Width = 30
+        Width = 24
         MouseActions = <>
       end
       object SynGutterLineNumber1: TSynGutterLineNumber
-        Width = 21
+        Width = 17
         MouseActions = <>
         MarkupInfo.Background = clNone
         MarkupInfo.Foreground = clNone
@@ -516,7 +516,7 @@ object MainForm: TMainForm
       end
       object SynGutterCodeFolding1: TSynGutterCodeFolding
         AutoSize = False
-        Width = 15
+        Width = 12
         MouseActions = <>
         MarkupInfo.Background = clNone
         MarkupInfo.Foreground = clNone
@@ -526,10 +526,10 @@ object MainForm: TMainForm
     end
   end
   object MainTabs: TATTabs
-    Left = 112
-    Height = 49
-    Top = 11
-    Width = 410
+    Left = 90
+    Height = 39
+    Top = 9
+    Width = 328
     ParentColor = False
     Tabs = <>
     OnDblClick = MainTabsDblClick
@@ -634,8 +634,8 @@ object MainForm: TMainForm
     MarkupInfoArea.Background = clMoneyGreen
     MarkupInfoArea.Foreground = clNone
     Editor = MainEditor
-    Left = 414
-    Top = 21
+    Left = 331
+    Top = 17
   end
   object MainSynCompletion: TSynCompletion
     OnExecute = MainSynCompletionExecute
@@ -655,12 +655,12 @@ object MainForm: TMainForm
     ExecCommandID = ecSynCompletionExecute
     Editor = MainEditor
     ToggleReplaceWhole = True
-    Left = 478
-    Top = 21
+    Left = 382
+    Top = 17
   end
   object MainActionList: TActionList
-    Left = 549
-    Top = 151
+    Left = 439
+    Top = 121
     object acTheme: TAction
       Caption = 'Switch Theme'
       OnExecute = acThemeExecute
@@ -683,8 +683,8 @@ object MainForm: TMainForm
     end
   end
   object MainImageList: TImageList
-    Left = 279
-    Top = 83
+    Left = 223
+    Top = 66
     Bitmap = {
       4C7A010000001000000010000000B80100000000000078DA95D1614813611CC7
       F13F4804EB75E0CBB0207A93A0E2BB6DC6A445DBEEB6D52D86250D756F0B8264
@@ -1030,8 +1030,8 @@ object MainForm: TMainForm
   object EditorPopupMenu: TPopupMenu
     OnDrawItem = MainMenuDrawItem
     OnMeasureItem = MainMenuMeasureItem
-    Left = 270
-    Top = 151
+    Left = 216
+    Top = 121
     object MenuItem1: TMenuItem
       Caption = 'MenuItem1'
     end

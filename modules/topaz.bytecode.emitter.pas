@@ -184,6 +184,7 @@ begin
   BuildInTypes.Sort(@CompareUStr);
 
   TopazInbuiltBasicHashes[okNone] := Hash('');
+  TopazInbuiltBasicHashes[okReference] := Hash('REFERENCE');
   TopazInbuiltBasicHashes[okInstance] := Hash('INSTANCE');
   TopazInbuiltBasicHashes[okDelegate] := Hash('DELEGATE');
   TopazInbuiltBasicHashes[okPointer] := Hash('POINTER');

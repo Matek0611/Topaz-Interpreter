@@ -37,6 +37,7 @@ type
 
     procedure acThemeExecute(Sender: TObject);
     procedure FormChangeBounds(Sender: TObject);
+    procedure FormDeactivate(Sender: TObject);
     procedure FormResize(Sender: TObject);
     procedure MainTabsDblClick(Sender: TObject);
     procedure MainTabsMouseDown(Sender: TObject; Button: TMouseButton;
@@ -125,7 +126,10 @@ end;
 procedure TMainForm.FormMouseMove(Sender: TObject; Shift: TShiftState; X,
   Y: Integer);
 begin
-
+  {$ifndef windows}
+  if X < MainTabs.Left then
+    Refresh;
+  {$endif}
 end;
 
 procedure TMainForm.FormMouseUp(Sender: TObject; Button: TMouseButton;
@@ -137,9 +141,10 @@ end;
 
 procedure TMainForm.FormPaint(Sender: TObject);
 var
-  r: TRect;
+  r, rmenu: TRect;
   bmp, logo: TBGRABitmap;
   padding, h: Integer;
+  titlecolor: TColor;
   {$ifdef windows}
   rbtn: TCustomTitleBarButtonRects;
   cbtn: TBGRAPixel;
@@ -149,21 +154,33 @@ var
 begin
   r := TitleBarRect(self);
 
-  Canvas.Brush.Color := AccentTitleBarColor;
+  titlecolor := AccentTitleBarColor;
+  if not Active then
+    titlecolor := Lighten(titlecolor, 130);
+  if MainTabs.ColorBg <> titlecolor then
+    MainTabs.ColorBg := titlecolor;
+
+  Canvas.Brush.Color := titlecolor;
   Canvas.FillRect(r);
 
-  bmp := TBGRABitmap.Create(r.Width, r.Height, AccentTitleBarColor);
+  bmp := TBGRABitmap.Create(r.Width, r.Height, titlecolor);
   try
     logo := TBGRABitmap.Create;
     try
       logo.LoadFromResource('TOPAZ_512');
-      padding := Round(r.Height * 0.15);
+      padding := Round(r.Height * 0.25);
       h := r.Height - padding * 2;
       BGRAReplace(logo, logo.Resample(Round(logo.Width * h / logo.Height), h, rmFineResample));
       bmp.PutImage(padding, padding, logo, dmDrawWithTransparency);
     finally
       logo.Free;
     end;
+
+    rmenu := TRect.Create(r.Left + padding * 2 + h, r.Top, r.Left + padding * 2 + h, r.Top);
+    padding := Round(r.Height * 0.15);
+    h := r.Height - padding * 2;
+    rmenu := TRect.Create(rmenu.Left + padding, rmenu.Top + padding, rmenu.Right + padding + h, rmenu.Bottom + padding + h);
+    mpoint := ScreenToClient(Mouse.CursorPos);
 
     {$ifdef windows}
     rbtn := Win32TitleBarButtonRects(self);
@@ -172,9 +189,9 @@ begin
     rbtn.Maximize.Bottom -= rbtn.Maximize.Top;
     rbtn.Maximize.Top := 0;
     rbtn.Minimize.Bottom -= rbtn.Minimize.Top;
+    rmenu.Bottom -= rbtn.Minimize.Top;
+    rmenu.Top -= rbtn.Minimize.Top;
     rbtn.Minimize.Top := 0;
-
-    mpoint := ScreenToClient(Mouse.CursorPos);
 
     if rbtn.Close.Contains(mpoint) then
       hbtn := ctbClose
@@ -183,7 +200,7 @@ begin
     else if rbtn.Minimize.Contains(mpoint) then
       hbtn := ctbMinimize;
 
-    cbtn := Lighten(IfThen(hbtn = ctbClose, RGB($CC, 0, 0), Lighten(AccentTitleBarColor, 160)), IfThen(TitleBarMouseDown, 80, 100));
+    cbtn := Lighten(IfThen(hbtn = ctbClose, RGB($CC, 0, 0), Lighten(titlecolor, 160)), IfThen(TitleBarMouseDown, 80, 100));
 
     if hbtn = ctbClose then
       bmp.FillRect(rbtn.Close, cbtn, dmDrawWithTransparency)
@@ -191,7 +208,19 @@ begin
       bmp.FillRect(rbtn.Maximize, cbtn, dmDrawWithTransparency)
     else if hbtn = ctbMinimize then
       bmp.FillRect(rbtn.Minimize, cbtn, dmDrawWithTransparency);
+    {$endif}
 
+    if rmenu.Contains(mpoint) then begin
+      bmp.FillRoundRectAntialias(rmenu.Left, rmenu.Top, rmenu.Right, rmenu.Bottom, Scale96ToForm(5), Scale96ToForm(5), cbtn);
+      cbtn := clWhite;
+    end else cbtn := $00AAAAAA;
+
+    padding := rmenu.Height div 4;
+    bmp.DrawLineAntialias(rmenu.Left + padding, rmenu.Top + rmenu.Height / 3, rmenu.Right - 1 - padding, rmenu.Top + rmenu.Height / 3, cbtn, 1.5);
+    bmp.DrawLineAntialias(rmenu.Left + padding, rmenu.Top + rmenu.Height / 2, rmenu.Right - 1 - padding, rmenu.Top + rmenu.Height / 2, cbtn, 1.5);
+    bmp.DrawLineAntialias(rmenu.Left + padding, rmenu.Top + rmenu.Height / 3 * 2, rmenu.Right - 1 - padding, rmenu.Top + rmenu.Height / 3 * 2, cbtn, 1.5);
+
+    {$ifdef windows}
     h := Scale96ToForm(5);
     padding := Scale96ToForm(2);
 
@@ -450,6 +479,11 @@ begin
 
 end;
 
+procedure TMainForm.FormDeactivate(Sender: TObject);
+begin
+  UpdateTitleBarBounds;
+end;
+
 procedure TMainForm.FormResize(Sender: TObject);
 begin
   UpdateTitleBarBounds;
@@ -529,7 +563,6 @@ begin
   MainTabs.ColorActiveMark := AccentColor;
   MainTabs.ColorArrow := $00AAAAAA;
   MainTabs.ColorArrowOver := clWhite;
-  MainTabs.ColorBg := AccentTitleBarColor;
   MainTabs.ColorSeparator := Lighten(AccentTitleBarColor, 160);
   MainTabs.ColorTabActive := MainEditor.Color;
   MainTabs.ColorTabPassive := Lighten(AccentTitleBarColor, 60);

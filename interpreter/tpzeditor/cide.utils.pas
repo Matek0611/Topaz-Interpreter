@@ -13,7 +13,7 @@ var
   AccentColor: TColor = $00007CFF;
   AccentTextColor: TColor = $009E054B;
   AccentBorderColor: TColor = $004C13FF;
-  AccentTitleBarColor: TColor = $00272727;
+  AccentTitleBarColor: TColor = $002E2E2E;
 
   DarkModeActive: Boolean = False;
 
@@ -205,7 +205,7 @@ const
 var
   dc: HDC;
   brush: TBrush;
-  clientRect, windowRect: TRect;
+  clientRect, windowRect, titleRect: TRect;
   mbi: MENUBARINFO;
   sframe: TSize;
   padding: LongInt;
@@ -288,6 +288,8 @@ begin
          hbtn := ctbMaximize
        else if btnrects.Minimize.Contains(cursorpt) then
          hbtn := ctbMinimize;
+
+       InvalidateRect(AHWnd, TRect.Create(0, 0, MainFormInst.Scale96ToForm(90), btnrects.Close.Bottom), false);
 
        if (hbtn <> btn) or (hbtn <> ctbNone) then begin
          InvalidateRect(AHWnd, btnrects.Close, false);

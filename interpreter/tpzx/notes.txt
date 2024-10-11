@@ -100,7 +100,7 @@ typeof a; // record TTypeInfo (nooooo)
 
 reflect x; // record TReflection
 
-function Swap(var A, B: *);
+function Swap<T>(ref A, B: T);
 begin
   const tmp := A;
   A := B;
