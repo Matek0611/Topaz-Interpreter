@@ -876,22 +876,21 @@ type
     property FrameSnapshot: TTopazXStackFrameSnapshot read FFrameSnapshot;
   end;
 
-  TTopazXFunctionParamRefType = (prfDefault, prfConst, prfVar);
-  TTopazXFunctionParamGenericType = (pgtNormal, pgtAlias);
+  TTopazXFunctionParamRefType = (prfDefault, prfConst, prfRef);
 
   { TTopazXFunctionParamPrototype }
 
-  TTopazXFunctionParamPrototype = record
+  TTopazXFunctionParamPrototype = packed record
   public
     RefType: TTopazXFunctionParamRefType;
     Name: TTopazSourceString;
     DefaultValue: TTopazXObject; // literal
   public
-    class operator =(a, b: TTopazXFunctionParamPrototype): Boolean;
+    class operator =(A, B: TTopazXFunctionParamPrototype): Boolean;
   public
-    case GenericType: TTopazXFunctionParamGenericType of
-      pgtNormal: (XType: TTopazXType);
-      pgtAlias: (XAlias: UInt32);
+    case IsGeneric: Boolean of
+      False: (GType: TTopazXType);
+      True: (GId: UInt32);
   end;
 
   TTopazXFunctionParamPrototypes = class(specialize TTopazList<TTopazXFunctionParamPrototype>);
@@ -900,6 +899,7 @@ type
 
   TTopazXFunctionPrototype = class(TTopazXDetailedAtom)
   private
+    FGenericCount: SizeInt;
     FParams: TTopazXFunctionParamPrototypes;
     FReturns: TTopazXType;
   public
@@ -908,7 +908,7 @@ type
 
     property Params: TTopazXFunctionParamPrototypes read FParams;
     property Returns: TTopazXType read FReturns write FReturns;
-
+    property GenericCount: SizeInt read FGenericCount write FGenericCount;
   end;
 
   { TTopazXFunction }
@@ -4948,11 +4948,11 @@ end;
 
 { TTopazXFunctionParamPrototype }
 
-class operator TTopazXFunctionParamPrototype.=(a,
-  b: TTopazXFunctionParamPrototype): Boolean;
+class operator TTopazXFunctionParamPrototype.=(A,
+  B: TTopazXFunctionParamPrototype): Boolean;
 begin
-  Result := (a.RefType = b.RefType) and (a.Name = b.Name) and (a.GenericType = b.GenericType)
-    and (a.DefaultValue = b.DefaultValue);
+  Result := (a.RefType = b.RefType) and (a.Name = b.Name) and (a.IsGeneric = b.IsGeneric)
+    and (Assigned(a.DefaultValue) = Assigned(b.DefaultValue));
 end;
 
 { TTopazXFunctionPrototype }

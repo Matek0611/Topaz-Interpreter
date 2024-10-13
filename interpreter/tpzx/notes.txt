@@ -100,13 +100,17 @@ typeof a; // record TTypeInfo (nooooo)
 
 reflect x; // record TReflection
 
-function Swap<T>(ref A, B: T);
+function Swap::[T](ref A, B: T);
 begin
+  X + 5;
   const tmp := A;
   A := B;
   B := tmp;
 end;
-Swap(a, b);
+Swap::[Integer](ref a, ref b);
+
+
+
 
 // topaz xaml serialization
 
