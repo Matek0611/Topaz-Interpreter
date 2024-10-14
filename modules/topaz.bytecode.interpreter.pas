@@ -894,28 +894,50 @@ type
   end;
 
   TTopazXFunctionParamPrototypes = class(specialize TTopazList<TTopazXFunctionParamPrototype>);
+  TTopazXFunctionPrototypeGenerics = class(specialize TTopazXClassIdentifiersMap<TTopazXType>);
 
   { TTopazXFunctionPrototype }
 
   TTopazXFunctionPrototype = class(TTopazXDetailedAtom)
   private
-    FGenericCount: SizeInt;
+    FGenerics: TTopazXFunctionPrototypeGenerics;
     FParams: TTopazXFunctionParamPrototypes;
     FReturns: TTopazXType;
   public
-    constructor Create; override;
+    constructor Create(const AIsGeneric: Boolean); reintroduce;
     destructor Destroy; override;
 
     property Params: TTopazXFunctionParamPrototypes read FParams;
     property Returns: TTopazXType read FReturns write FReturns;
-    property GenericCount: SizeInt read FGenericCount write FGenericCount;
+    property Generics: TTopazXFunctionPrototypeGenerics read FGenerics write FGenerics;
   end;
+
+  { TTopazXFunctionOverload }
+
+  TTopazXFunctionOverload = class
+  private
+    FPrototype: TTopazXFunctionPrototype;
+    FRuntimeCode: TTopazXRuntimeCode;
+  public
+    constructor Create(const AIsGeneric: Boolean); reintroduce;
+    destructor Destroy; override;
+
+    property Prototype: TTopazXFunctionPrototype read FPrototype;
+    property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode write FRuntimeCode;
+  end;
+
+  TTopazXFunctionOverloads = class(specialize TTopazList<TTopazXFunctionOverload>);
 
   { TTopazXFunction }
 
   TTopazXFunction = class(TTopazXAnyVariable)
+  private
+    FOverloads: TTopazXFunctionOverloads;
   public
     constructor Create; override;
+    destructor Destroy; override;
+
+    property Overloads: TTopazXFunctionOverloads read FOverloads;
   end;
 
   { TTopazXStackFrame }
@@ -4957,17 +4979,41 @@ end;
 
 { TTopazXFunctionPrototype }
 
-constructor TTopazXFunctionPrototype.Create;
+constructor TTopazXFunctionPrototype.Create(const AIsGeneric: Boolean);
 begin
   inherited Create;
 
   FParams := TTopazXFunctionParamPrototypes.Create();
+
+  if AIsGeneric then
+    FGenerics := TTopazXFunctionPrototypeGenerics.Create();
+
   FReturns := nil;
 end;
 
 destructor TTopazXFunctionPrototype.Destroy;
 begin
   FParams.Free;
+
+  if Assigned(FGenerics) then
+    FGenerics.Free;
+
+  inherited Destroy;
+end;
+
+{ TTopazXFunctionOverload }
+
+constructor TTopazXFunctionOverload.Create(const AIsGeneric: Boolean);
+begin
+  inherited Create;
+
+  FPrototype := TTopazXFunctionPrototype.Create(AIsGeneric);
+  FRuntimeCode := nil;
+end;
+
+destructor TTopazXFunctionOverload.Destroy;
+begin
+  if Assigned(FPrototype) then exit;
 
   inherited Destroy;
 end;
@@ -4979,6 +5025,15 @@ begin
   inherited Create;
 
   FRefKind := rakFunction;
+
+  FOverloads := TTopazXFunctionOverloads.Create();
+end;
+
+destructor TTopazXFunction.Destroy;
+begin
+  FOverloads.Free;
+
+  inherited Destroy;
 end;
 
 { TTopazXStackFrame }

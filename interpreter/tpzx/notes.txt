@@ -96,19 +96,19 @@ type tk = class
   end;
 end;
 
-typeof a; // record TTypeInfo (nooooo)
+type of
+  ... // many type stmts
+end;
 
 reflect x; // record TReflection
 
-function Swap::[T](ref A, B: T);
+function Swap:(T)(ref A, B: T);
 begin
-  X + 5;
   const tmp := A;
   A := B;
   B := tmp;
 end;
-Swap::[Integer](ref a, ref b);
-
+Swap:(Integer)(ref a, ref b);
 
 
 

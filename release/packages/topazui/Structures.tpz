@@ -1,41 +1,43 @@
 { TopazUI.Structures }
 
-type TUIPropertyName = UnicodeString;
+type of
+  TUIPropertyName = UnicodeString;
 
-type TUIPropertyValue = union(
-  AsNatural: LongNatural,
-  AsInteger: LongInteger,
-  AsFloat: Double,
-  AsBoolean: Boolean,
-  AsChar: UnicodeChar,
-  AsString: UnicodeString,
-  AsPointer: Pointer
-);
+  TUIPropertyValue = union(
+    AsNatural: LongNatural,
+    AsInteger: LongInteger,
+    AsFloat: Double,
+    AsBoolean: Boolean,
+    AsChar: UnicodeChar,
+    AsString: UnicodeString,
+    AsPointer: Pointer
+  );
 
-type TUIPropertyKind = enum(
-  pkNatural,
-  pkInteger,
-  pkFloat,
-  pkBoolean,
-  pkChar,
-  pkString,
-  pkPointer
-);
+  type TUIPropertyKind = enum(
+    pkNatural,
+    pkInteger,
+    pkFloat,
+    pkBoolean,
+    pkChar,
+    pkString,
+    pkPointer
+  );
 
-type TUIProperty = record(
-  Name: TUIPropertyName,
-  Kind: TUIPropertyKind,
-  Value: TUIPropertyValue
-);
+  TUIProperty = record(
+    Name: TUIPropertyName,
+    Kind: TUIPropertyKind,
+    Value: TUIPropertyValue
+  );
 
-type TUIProperties = array of TUIPropertyName;
+  TUIProperties = array of TUIPropertyName;
 
-type TUIPropertyGroup = record(
-  Name: UnicodeString,
-  Properties: TUIProperties
-);
+  TUIPropertyGroup = record(
+    Name: UnicodeString,
+    Properties: TUIProperties
+  );
 
-type TUIPropertySet = array of TUIPropertyGroup;
+  TUIPropertySet = array of TUIPropertyGroup;
+end;
 
 extension(TUIProperty)
   operator =(A, B: TUIProperty): Boolean =>
