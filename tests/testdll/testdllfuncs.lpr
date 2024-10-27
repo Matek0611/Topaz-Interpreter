@@ -35,7 +35,17 @@ begin
   Result := p1 ** 0.5;
 end;
 
-exports test1, test2, test3, test4, test5, test6;
+type TTest7Callback = function (x: integer): double;
+
+function test7(p1: TTest7Callback; p2: integer): double;
+begin
+  Result := (p2 + 1) << 3;
+
+  if Assigned(p1) then
+    Result := p1(trunc(Result));
+end;
+
+exports test1, test2, test3, test4, test5, test6, test7;
 
 begin
 end.

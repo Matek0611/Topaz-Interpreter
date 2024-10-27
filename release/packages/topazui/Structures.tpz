@@ -13,7 +13,7 @@ type of
     AsPointer: Pointer
   );
 
-  type TUIPropertyKind = enum(
+  TUIPropertyKind = enum(
     pkNatural,
     pkInteger,
     pkFloat,
@@ -27,7 +27,10 @@ type of
     Name: TUIPropertyName,
     Kind: TUIPropertyKind,
     Value: TUIPropertyValue
-  );
+  )
+    operator =(A, B: TUIProperty): Boolean =>
+      (A.Name = B.Name) and (A.Kind = B.Kind) and (A.Value = B.Value);
+  end;
 
   TUIProperties = array of TUIPropertyName;
 
@@ -37,11 +40,6 @@ type of
   );
 
   TUIPropertySet = array of TUIPropertyGroup;
-end;
-
-extension(TUIProperty)
-  operator =(A, B: TUIProperty): Boolean =>
-    (A.Name = B.Name) and (A.Kind = B.Kind) and (A.Value = B.Value);
 end;
 
 extension(TUIPropertyGroup)

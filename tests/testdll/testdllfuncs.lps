@@ -9,8 +9,8 @@
         <Filename Value="testdllfuncs.lpr"/>
         <IsPartOfProject Value="True"/>
         <IsVisibleTab Value="True"/>
-        <TopLine Value="18"/>
-        <CursorPos X="66" Y="37"/>
+        <TopLine Value="25"/>
+        <CursorPos X="49" Y="35"/>
         <UsageCount Value="20"/>
         <Loaded Value="True"/>
       </Unit0>
@@ -22,7 +22,7 @@
         <UsageCount Value="10"/>
       </Unit1>
     </Units>
-    <JumpHistory Count="2" HistoryIndex="1">
+    <JumpHistory Count="3" HistoryIndex="2">
       <Position1>
         <Filename Value="testdllfuncs.lpr"/>
         <Caret Line="28" Column="42" TopLine="9"/>
@@ -31,6 +31,10 @@
         <Filename Value="testdllfuncs.lpr"/>
         <Caret Line="30" Column="68" TopLine="9"/>
       </Position2>
+      <Position3>
+        <Filename Value="testdllfuncs.lpr"/>
+        <Caret Line="46" Column="45" TopLine="25"/>
+      </Position3>
     </JumpHistory>
     <RunParams>
       <FormatVersion Value="2"/>

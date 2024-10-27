@@ -21,15 +21,48 @@ interface
 uses
   Classes, SysUtils, Topaz.SourceUtils;
 
-const
-  PTR_SIZE = SizeOf(Pointer);
-
 type
 
+  {$ifdef CPU32}
   TTopazExternalCallingConvention = (eccRegister = 0, eccPascal, eccCdecl,
     eccStdCall, eccSafeCall);
+  {$endif}
+
+  TTopazExternalCallback = function(AData: Pointer): PtrInt;
+
+  { TTopazExternalFunctionCallResult }
+
+  TTopazExternalFunctionCallResult = record
+  public
+    Success: Boolean;
+    ExceptionCode: PtrInt;
+    ExceptionDetails: UnicodeString;
+  end;
+
+  function CreateExternalCallback(ACallback: TTopazExternalCallback;
+    AData: Pointer): Pointer;
+
+  function CallExternalFunction(
+    const AAddress: Pointer;
+    const AArguments: array of Pointer;
+    const ATypes: array of TTopazObjectKind;
+    var AResult: Pointer;
+    const AResultType: TTopazObjectKind
+    {$ifdef CPU32}
+    ;const ACallingConvention: TTopazExternalCallingConvention = eccRegister
+    {$endif}
+    ): TTopazExternalFunctionCallResult;
+
+implementation
+
+const
+  PTR_SIZE = SizeOf(Pointer);
+  EMPTY_PCHAR: array[0..0] of Char = #0;
+  EMPTY_PWIDECHAR: array[0..0] of WideChar = #0;
 
 {$ifdef CPUX86_64}
+
+type
 
   TTopazExternalCallRegisters = packed record
   {$ifdef WINDOWS}
@@ -61,43 +94,22 @@ type
   {$endif}
   end;
 
-const // reg offsets (+)
-  {$ifdef WINDOWS}
-    D_RCX = PTR_SIZE * 0;
-    D_RDX = PTR_SIZE * 1;
-    D_R8 = PTR_SIZE * 2;
-    D_R9 = PTR_SIZE * 3;
-    D_XMM1 = PTR_SIZE * 4;
-    D_XMM2 = PTR_SIZE * 5;
-    D_XMM3 = PTR_SIZE * 6;
-    D_STACK = PTR_SIZE * 7;
-    D_STACK_SIZE = PTR_SIZE * 8;
-    D_SINGLE_BITS = PTR_SIZE * 9;
-  {$else}
-    D_RDI = 0;
-    //...
-  {$endif}
-
-{$else}
-  //x86
-{$endif}
-
-  //function CallExternalFunction(const AAddress: Pointer;
-  //  const AParams: TTopazObjectArray;
-  //  const AParamsRefState: array of Boolean;
-  //  out AResult: TTopazObject;
-  //  out AError: TTopazSourceString;
-  //  const AResultKind: TTopazObjectKind = okNone;
-  //  const AResultRangeKind: TTopazNativeRangeValueType = rvtInteger;
-  //  const {%H-}ACallingConvention: TTopazExternalCallingConvention = eccRegister): Boolean;
-
-implementation
-
-{$ifdef CPUX86_64}
-
 {$ifdef WINDOWS}
 
-const // arg offsets (-)
+const
+  // reg offsets (+)
+  D_RCX = PTR_SIZE * 0;
+  D_RDX = PTR_SIZE * 1;
+  D_R8 = PTR_SIZE * 2;
+  D_R9 = PTR_SIZE * 3;
+  D_XMM1 = PTR_SIZE * 4;
+  D_XMM2 = PTR_SIZE * 5;
+  D_XMM3 = PTR_SIZE * 6;
+  D_STACK = PTR_SIZE * 7;
+  D_STACK_SIZE = PTR_SIZE * 8;
+  D_SINGLE_BITS = PTR_SIZE * 9;
+
+  // arg offsets (-)
   ARG_ADDR = PTR_SIZE * 1; // AAddress
   ARG_RAX = PTR_SIZE * 2; // ASM_RAX
   ARG_XMM0 = PTR_SIZE * 3; // ASM_XMM0
@@ -205,14 +217,11 @@ asm
   RET
 end;
 
-//function CallExternalFunction(const AAddress: Pointer;
+//function WinCallExternalFunction(const AAddress: Pointer;
 //  const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
 //  out AResult: TTopazObject; out AError: TTopazSourceString;
 //  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
 //  const ACallingConvention: TTopazExternalCallingConvention): Boolean;
-//const
-//  EMPTY_PCHAR: array[0..0] of Char = #0;
-//  EMPTY_PWIDECHAR: array[0..0] of WideChar = #0;
 //var
 //  ASM_REG: TTopazExternalCallRegisters;
 //  ASM_REG_SIZE: Byte = 0;
@@ -424,37 +433,58 @@ end;
 //
 {$else}
 
-//function CallExternalFunction(const AAddress: Pointer;
-//  const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-//  out AResult: TTopazObject; out AError: TTopazSourceString;
-//  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
-//  const ACallingConvention: TTopazExternalCallingConvention): Boolean;
-//begin
-//  Result := false;
-//  AError := 'External function call is not available on this platform.';
-//  if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
-//
-//  //...
-//end;
+const
+  D_RDI = PTR_SIZE * 0;
+  D_RSI = PTR_SIZE * 1;
+  D_RDX = PTR_SIZE * 2;
+  D_RCX = PTR_SIZE * 3;
+  D_R8 = PTR_SIZE * 4;
+  D_R9 = PTR_SIZE * 5;
+  D_XMM1 = PTR_SIZE * 6;
+  D_XMM2 = PTR_SIZE * 7;
+  D_XMM3 = PTR_SIZE * 8;
+  D_XMM4 = PTR_SIZE * 9;
+  D_XMM5 = PTR_SIZE * 10;
+  D_XMM6 = PTR_SIZE * 11;
+  D_XMM7 = PTR_SIZE * 12;
+  D_SINGLE_BITS = PTR_SIZE * 13;
 
 {$endif}
 
 {$else}
 
-//function CallExternalFunction(const AAddress: Pointer;
-//  const AParams: TTopazObjectArray; const AParamsRefState: array of Boolean;
-//  out AResult: TTopazObject; out AError: TTopazSourceString;
-//  const AResultKind: TTopazObjectKind; const AResultRangeKind: TTopazNativeRangeValueType;
-//  const ACallingConvention: TTopazExternalCallingConvention): Boolean;
-//begin
-//  Result := false;
-//  AError := 'External function call is not available on this platform.';
-//  if (Length(AParams) <> Length(AParamsRefState)) or not Assigned(AAddress) then exit;
-//
-//  //...
-//end;
-
 {$endif}
+
+function CreateExternalCallback(ACallback: TTopazExternalCallback;
+  AData: Pointer): Pointer;
+begin
+
+end;
+
+function CallExternalFunction(const AAddress: Pointer;
+  const AArguments: array of Pointer; const ATypes: array of TTopazObjectKind;
+  var AResult: Pointer; const AResultType: TTopazObjectKind
+  {$ifdef CPU32}
+  ;const ACallingConvention: TTopazExternalCallingConvention = eccRegister
+  {$endif}
+  ): TTopazExternalFunctionCallResult;
+begin
+  Result.Success := False;
+  Result.ExceptionCode := 0;
+  Result.ExceptionDetails := '';
+
+  try
+
+
+    Result.Success := true;
+  except
+    on E: TObject do begin
+      Result.Success := false;
+      Result.ExceptionCode := GetLastOSError;
+      Result.ExceptionDetails := E.ToString;
+    end;
+  end;
+end;
 
 end.
 
