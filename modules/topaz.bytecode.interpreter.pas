@@ -21,7 +21,7 @@ uses
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.Parser.Statements, Topaz.ByteCode.GC, Topaz.ErrorCodes, Topaz.Lexer,
-  Topaz.Packages;
+  Topaz.Packages, Topaz.ByteCode.OOP;
 
 type
 
