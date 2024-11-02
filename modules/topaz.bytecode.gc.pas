@@ -29,7 +29,7 @@ type
 
   { TTopazXReferenceAtom }
 
-  TTopazXReferenceAtom = class
+  TTopazXReferenceAtom = class(TInterfacedObject)
   protected
     FRefKind: TTopazXReferenceAtomKind;
   public

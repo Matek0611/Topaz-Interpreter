@@ -21,7 +21,7 @@ uses
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.Parser.Statements, Topaz.ByteCode.GC, Topaz.ErrorCodes, Topaz.Lexer,
-  Topaz.Packages, Topaz.ByteCode.OOP;
+  Topaz.Packages;
 
 type
 
@@ -708,11 +708,35 @@ type
     //constructor Create; override;
   end;
 
+  TTopazXFunctionPrototype = class;
+  TTopazXFunctionPrototypes = class;
+
+  TTopazXTypeInterfaceMethod = procedure (ASelf: TTopazXObject; AParams: array of TTopazXObject; out AResult: TTopazXObject);
+
+  { TTopazXTypeInterface }
+
+  TTopazXTypeInterface = class(TTopazXType)
+  private
+    FIID: TGUID;
+    FParent: TTopazXTypeInterface;
+    FVTable: RawPointerArray;
+    FVTablePrototypes: TTopazXFunctionPrototypes;
+  public
+    constructor Create(AIID: TGUID; AParent: TTopazXTypeInterface = nil); reintroduce;
+
+    property IID: TGUID read FIID;
+    property Parent: TTopazXTypeInterface read FParent;
+    property VTable: RawPointerArray read FVTable;
+    property VTablePrototypes: TTopazXFunctionPrototypes read FVTablePrototypes;
+  end;
+
   { TTopazXTypeClass }
 
   TTopazXTypeClass = class(TTopazXType)
   public
     constructor Create; override;
+
+
   end;
 
   { TTopazXTypeMetaClass }
@@ -887,29 +911,36 @@ type
     DefaultValue: TTopazXObject; // literal
   public
     class operator =(A, B: TTopazXFunctionParamPrototype): Boolean;
-  public
-    case IsGeneric: Boolean of
-      False: (GType: TTopazXType);
-      True: (GId: UInt32);
   end;
 
   TTopazXFunctionParamPrototypes = class(specialize TTopazList<TTopazXFunctionParamPrototype>);
-  TTopazXFunctionPrototypeGenerics = class(specialize TTopazXClassIdentifiersMap<TTopazXType>);
+
+  TTopazXFunctionPrototypeFlag = (fpfExternal, fpfStatic, fpfPrivate, fpfProtected, fpfPublic);
+  TTopazXFunctionPrototypeFlags = set of TTopazXFunctionPrototypeFlag;
 
   { TTopazXFunctionPrototype }
 
-  TTopazXFunctionPrototype = class(TTopazXDetailedAtom)
+  TTopazXFunctionPrototype = class(TTopazXDetailedAtom, specialize ITopazClonable<TTopazXFunctionPrototype>)
   private
-    FGenerics: TTopazXFunctionPrototypeGenerics;
+    FFlags: TTopazXFunctionPrototypeFlags;
     FParams: TTopazXFunctionParamPrototypes;
     FReturns: TTopazXType;
   public
-    constructor Create(const AIsGeneric: Boolean); reintroduce;
+    constructor Create; override;
     destructor Destroy; override;
+
+    function Clone: TTopazXFunctionPrototype;
 
     property Params: TTopazXFunctionParamPrototypes read FParams;
     property Returns: TTopazXType read FReturns write FReturns;
-    property Generics: TTopazXFunctionPrototypeGenerics read FGenerics write FGenerics;
+    property Flags: TTopazXFunctionPrototypeFlags read FFlags write FFlags;
+  end;
+
+  { TTopazXFunctionPrototypes }
+
+  TTopazXFunctionPrototypes = class(specialize TTopazObjectList<TTopazXFunctionPrototype>)
+  public
+    procedure Assign(const AList: TTopazXFunctionPrototypes); reintroduce;
   end;
 
   { TTopazXFunctionOverload }
@@ -4628,6 +4659,26 @@ begin
   Result := SizeOf(Pointer);
 end;
 
+{ TTopazXTypeInterface }
+
+constructor TTopazXTypeInterface.Create(AIID: TGUID;
+  AParent: TTopazXTypeInterface);
+begin
+  inherited Create;
+
+  FKind := okInstance;
+
+  FIID := AIID;
+  FParent := AParent;
+  FVTable := nil;
+  FVTablePrototypes := TTopazXFunctionPrototypes.Create;
+
+  if Assigned(FParent) then begin
+    FVTable := Copy(FParent.FVTable);
+    FVTablePrototypes.Assign(FParent.FVTablePrototypes);
+  end;
+end;
+
 { TTopazXTypeClass }
 
 constructor TTopazXTypeClass.Create;
@@ -4973,21 +5024,17 @@ end;
 class operator TTopazXFunctionParamPrototype.=(A,
   B: TTopazXFunctionParamPrototype): Boolean;
 begin
-  Result := (a.RefType = b.RefType) and (a.Name = b.Name) and (a.IsGeneric = b.IsGeneric)
-    and (Assigned(a.DefaultValue) = Assigned(b.DefaultValue));
+  Result := (a.RefType = b.RefType) and (a.Name = b.Name) and
+    (Assigned(a.DefaultValue) = Assigned(b.DefaultValue));
 end;
 
 { TTopazXFunctionPrototype }
 
-constructor TTopazXFunctionPrototype.Create(const AIsGeneric: Boolean);
+constructor TTopazXFunctionPrototype.Create;
 begin
   inherited Create;
 
   FParams := TTopazXFunctionParamPrototypes.Create();
-
-  if AIsGeneric then
-    FGenerics := TTopazXFunctionPrototypeGenerics.Create();
-
   FReturns := nil;
 end;
 
@@ -4995,10 +5042,33 @@ destructor TTopazXFunctionPrototype.Destroy;
 begin
   FParams.Free;
 
-  if Assigned(FGenerics) then
-    FGenerics.Free;
-
   inherited Destroy;
+end;
+
+function TTopazXFunctionPrototype.Clone: TTopazXFunctionPrototype;
+begin
+  Result := TTopazXFunctionPrototype.Create;
+  Result.FParams.Assign(FParams);
+  Result.FReturns := FReturns;
+  Result.FFlags := FFlags;
+  // todo: attributes
+end;
+
+{ TTopazXFunctionPrototypes }
+
+procedure TTopazXFunctionPrototypes.Assign(
+  const AList: TTopazXFunctionPrototypes);
+var
+  i: SizeInt;
+begin
+  if not Assigned(AList) or (AList = self) then exit;
+
+  Clear;
+
+  FSize := AList.Count;
+  SetLength(FArray, Size);
+  for i := 0 to Size-1 do
+    FArray[i] := AList.FArray[i].Clone;
 end;
 
 { TTopazXFunctionOverload }
@@ -5007,7 +5077,7 @@ constructor TTopazXFunctionOverload.Create(const AIsGeneric: Boolean);
 begin
   inherited Create;
 
-  FPrototype := TTopazXFunctionPrototype.Create(AIsGeneric);
+  FPrototype := TTopazXFunctionPrototype.Create();
   FRuntimeCode := nil;
 end;
 
