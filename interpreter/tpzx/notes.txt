@@ -110,9 +110,12 @@ begin
 end;
 Swap:(Integer)(ref a, ref b);
 
-
-
 // topaz xaml serialization
+
+
+type ITest = interface
+  method x(): integer;
+end;
 
 
 
