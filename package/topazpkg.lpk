@@ -60,6 +60,7 @@
       </Item7>
       <Item8>
         <Filename Value="..\modules\topaz.externalcalls.pas"/>
+        <AddToUsesPkgSection Value="False"/>
         <UnitName Value="Topaz.ExternalCalls"/>
       </Item8>
       <Item9>
