@@ -62,8 +62,7 @@ var
   txt: UnicodeString;
   inputend: 0..2 = 0;
 begin
-  if Interactive or not FileExists(TopazArguments[0]) then begin
-    Interactive := true;
+  if Interactive then begin
     ConsoleWrite('>>> ', ConsoleRGB(255, 124, 0));
 
     UserInput := ConsoleReadLine + LineEnding;
@@ -113,7 +112,7 @@ begin
   IsConsole := true;
   CaseSensitiveOptions := false;
   StopOnException := false;
-  Interactive := HasOption('i', 'interactive');
+  Interactive := HasOption('i', 'interactive') or not FileExists(TopazArguments[0]);
 
   if HasOption('virtual-terminal') then
     TerminalVirtualProcessing := true;

@@ -88,6 +88,24 @@ begin
 
 end;
 
+function test2(a: integer; const b: string; ref c: double): string;
+begin
+  Result := a * b;
+end;
+
+var result
+var a
+const b
+ref c
+set c
+set b
+set a
+push a
+push b
+opb *
+set result
+ret
+
 type tk = class
   <static, myattribute>
   method test(): integer;
