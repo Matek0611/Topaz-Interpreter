@@ -2,6 +2,7 @@ unit CIDE.Utils;
 
 {$mode ObjFPC}{$H+}
 {$inline on}
+{$IFDEF DARWIN}{$modeswitch objectivec1}{$ENDIF}
 
 interface
 
@@ -16,6 +17,8 @@ var
   AccentTitleBarColor: TColor = $002E2E2E;
 
   DarkModeActive: Boolean = False;
+
+  TitleBarMouseDown: Boolean = False;
 
 procedure SetupFormTitleBar(AForm: TCustomForm); inline;
 procedure SetControlDarkMode(AControl: TWinControl; const AActive: Boolean); inline;
@@ -36,7 +39,6 @@ type
   end;
 
 var
-  TitleBarMouseDown: Boolean = false;
   PrevWndProc: WNDPROC = nil;
   MainFormInst: TForm = nil;
 
@@ -51,7 +53,12 @@ function WndCallback(AHWnd: HWND; uMsg: UINT; wParam: WParam; lParam: LParam): L
 
 implementation
 
+{$IFDEF DARWIN}
+uses CocoaAll, CocoaUtils;
+{$ENDIF}
+
 procedure SetupFormTitleBar(AForm: TCustomForm);
+{$IFDEF WINDOWS}
 const
   //DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1: Integer = 19;
   DWMWA_USE_IMMERSIVE_DARK_MODE: Integer = 20;
@@ -59,8 +66,9 @@ const
   DWMWA_CAPTION_COLOR = 35;
   DWMWA_TEXT_COLOR = 36;
   IsDarkMode: BOOL = true;
+{$ENDIF}
 var
-  AppTitleBackground, AppBorder, AppTitleText: COLORREF;
+  AppTitleBackground, AppBorder, AppTitleText: {$IFNDEF WINDOWS}TColor{$ELSE}COLORREF{$ENDIF};
 begin
   AppTitleBackground := AccentColor;
   AppBorder := AccentBorderColor;
@@ -73,6 +81,10 @@ begin
   DwmSetWindowAttribute(AForm.Handle, DWMWA_CAPTION_COLOR, @AppTitleBackground, SizeOf(AppTitleBackground));
   DwmSetWindowAttribute(AForm.Handle, DWMWA_BORDER_COLOR, @AppBorder, SizeOf(AppBorder));
   DwmSetWindowAttribute(AForm.Handle, DWMWA_TEXT_COLOR, @AppTitleText, SizeOf(AppTitleText));
+  {$ENDIF}
+  {$IFDEF DARWIN}
+  NSView(AForm.Handle).window.setTitlebarAppearsTransparent(true);
+  NSView(AForm.Handle).window.setStyleMask(NSView(AForm.Handle).window.styleMask or {fullSizeContentView}1 << 15);
   {$ENDIF}
 end;
 
@@ -123,7 +135,7 @@ begin
   {$ifdef windows}
   Result := Win32TitleBarRect(AForm);
   {$else}
-  Result := TRect.Create(0, 0, AForm.Width, ScaleY(40));
+  Result := TRect.Create(0, 0, AForm.Width, ScaleY(40, 96));
   {$endif}
 end;
 

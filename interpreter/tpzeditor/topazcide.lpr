@@ -17,7 +17,7 @@ uses
 
 begin
   RequireDerivedFormResource:=True;
-  Application.Title:='Topaz Compact Integrated Development Environment';
+  Application.Title:='Topaz Compact IDE';
   Application.MainFormOnTaskBar:=True;
   Application.Scaled:=True;
   Application.Initialize;

@@ -70,6 +70,8 @@ type
   private
     FCodeAnalyzer: TTopazDocCodeAnalyzer;
     FTabsCursorPos: TPoint;
+
+    procedure InitAppMenu;
   public
     procedure UpdateTheme;
     procedure UpdateMenuTheme;
@@ -91,7 +93,9 @@ procedure TMainForm.FormCreate(Sender: TObject);
 begin
   Caption := Application.Title;
 
-  FCodeAnalyzer := TTopazDocCodeAnalyzer.Create;
+  InitAppMenu;
+
+  //FCodeAnalyzer := TTopazDocCodeAnalyzer.Create;
   FTabsCursorPos := TPoint.Create(-1, -1);
 
   //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Random.tpz');
@@ -104,7 +108,11 @@ begin
   MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupPreprocessor.Create(MainEditor));
 
   if Screen.Fonts.IndexOf('Cascadia Code') > -1 then
-    MainEditor.Font.Name := 'Cascadia Code';
+    MainEditor.Font.Name := 'Cascadia Code'
+  else if Screen.Fonts.IndexOf('Consolas') > -1 then
+    MainEditor.Font.Name := 'Consolas'
+  else if Screen.Fonts.IndexOf('Andale Mono') > -1 then
+    MainEditor.Font.Name := 'Andale Mono';
 
   UpdateTheme;
 
@@ -113,7 +121,7 @@ end;
 
 procedure TMainForm.FormDestroy(Sender: TObject);
 begin
-  FCodeAnalyzer.Free;
+  //FCodeAnalyzer.Free;
 end;
 
 procedure TMainForm.FormMouseDown(Sender: TObject; Button: TMouseButton;
@@ -145,10 +153,10 @@ var
   bmp, logo: TBGRABitmap;
   padding, h: Integer;
   titlecolor: TColor;
-  {$ifdef windows}
-  rbtn: TCustomTitleBarButtonRects;
   cbtn: TBGRAPixel;
   mpoint: TPoint;
+  {$ifdef windows}
+  rbtn: TCustomTitleBarButtonRects;
   hbtn: TCustomTitleBarHoveredButton = ctbNone;
   {$endif}
 begin
@@ -159,6 +167,7 @@ begin
     titlecolor := Lighten(titlecolor, 130);
   if MainTabs.ColorBg <> titlecolor then
     MainTabs.ColorBg := titlecolor;
+  MainTabs.Refresh;
 
   Canvas.Brush.Color := titlecolor;
   Canvas.FillRect(r);
@@ -265,7 +274,7 @@ end;
 
 procedure TMainForm.MainEditorChange(Sender: TObject);
 begin
-  FCodeAnalyzer.AnalyzeSourceCode(MainEditor.Lines.Text{%H-});
+  //FCodeAnalyzer.AnalyzeSourceCode(MainEditor.Lines.Text{%H-});
 end;
 
 procedure TMainForm.MainEditorMouseEnter(Sender: TObject);
@@ -283,7 +292,7 @@ var
   cp: TPoint;
 begin
   cp := MainEditor.PixelsToRowColumn(HintInfo^.CursorPos);
-  HintInfo^.HintStr := FCodeAnalyzer{%H-}.GetHTMLHint(MainEditor.GetWordAtRowCol(cp){%H-}, TTopazDocNodePosition.Create(cp.X, cp.Y), '');
+  //HintInfo^.HintStr := FCodeAnalyzer{%H-}.GetHTMLHint(MainEditor.GetWordAtRowCol(cp){%H-}, TTopazDocNodePosition.Create(cp.X, cp.Y), '');
   HintInfo^.HintWindowClass := TTopazCodeHintWindow;
 end;
 
@@ -292,7 +301,7 @@ procedure TMainForm.MainEditorStatusChange(Sender: TObject;
 begin
   if not (scModified in Changes) then exit;
 
-  FCodeAnalyzer.AnalyzeSourceCode(MainEditor.Lines.Text{%H-});
+  //FCodeAnalyzer.AnalyzeSourceCode(MainEditor.Lines.Text{%H-});
 end;
 
 procedure TMainForm.MainMenuDrawItem(Sender: TObject; ACanvas: TCanvas;
@@ -465,6 +474,29 @@ end;
 procedure TMainForm.MainTabsResize(Sender: TObject);
 begin
   FTabsCursorPos := TPoint.Create(-1, -1);
+end;
+
+procedure TMainForm.InitAppMenu;
+
+  procedure InitAppleSpecialMenu;
+  var
+    amMainBtn, amAbout, amSettings: TMenuItem;
+  begin
+    Menu := TMainMenu.Create(self);
+
+    amMainBtn := TMenuItem.Create(self);
+    amMainBtn.Caption := UTF8Encode(WideChar($F8FF));
+    Menu.Items.Insert(0, amMainBtn);
+
+    amAbout := TMenuItem.Create(self);
+    amAbout.Caption := 'About';
+    amMainBtn.Add(amAbout);
+  end;
+
+begin
+  {$ifdef Darwin}
+  InitAppleSpecialMenu;
+  {$endif}
 end;
 
 procedure TMainForm.acThemeExecute(Sender: TObject);

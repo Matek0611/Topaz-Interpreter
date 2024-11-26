@@ -899,9 +899,9 @@ begin
     lst := FThreads.LockList;
 
     for i := 0 to lst.Count-1 do begin
-      TTopazDocThread(lst[i]).FDelete := false;
-      TTopazDocThread(lst[i]).Suspended := true;
-      TTopazDocThread(lst[i]).Free;
+      //TTopazDocThread(lst[i]).FDelete := false;
+      //TTopazDocThread(lst[i]).Terminate;
+      //TTopazDocThread(lst[i]).Free;
     end;
 
     FThreads.UnlockList;
