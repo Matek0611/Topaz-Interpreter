@@ -75,12 +75,14 @@ pushl $F1 0
 op <=
 test %30
 
-<varargs>
-generator test(): integer;
+<varargs(name)>
+generator test(): integer; // [fpfGenerator]:INTEGER.0__
 begin
-  for var i := 0 .. 9 do
+  for var i := 0 .. name.size()-1 do
     yield i;
 end;
+
+
 
 <message('test func')>
 function test(<deprecated, platform> a: string);

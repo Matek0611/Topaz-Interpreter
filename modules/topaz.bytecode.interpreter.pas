@@ -906,6 +906,7 @@ type
 
   TTopazXFunctionParamPrototype = packed record
   public
+    XType: TTopazXType;
     RefType: TTopazXFunctionParamRefType;
     Name: TTopazSourceString;
     DefaultValue: TTopazXObject; // literal
@@ -915,7 +916,11 @@ type
 
   TTopazXFunctionParamPrototypes = class(specialize TTopazList<TTopazXFunctionParamPrototype>);
 
-  TTopazXFunctionPrototypeFlag = (fpfExternal, fpfStatic, fpfPrivate, fpfProtected, fpfPublic);
+  TTopazXFunctionPrototypeFlag = (
+      fpfExternal, fpfStatic, fpfVariadic,
+      fpfPrivate, fpfProtected, fpfPublic,
+      fpfMethod, fpfConstructor, fpfDestructor, fpfOperator, fpfGenerator
+    );
   TTopazXFunctionPrototypeFlags = set of TTopazXFunctionPrototypeFlag;
 
   { TTopazXFunctionPrototype }
@@ -930,6 +935,7 @@ type
     destructor Destroy; override;
 
     function Clone: TTopazXFunctionPrototype;
+    function GenerateSignature: UInt32;
 
     property Params: TTopazXFunctionParamPrototypes read FParams;
     property Returns: TTopazXType read FReturns write FReturns;
@@ -957,7 +963,14 @@ type
     property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode write FRuntimeCode;
   end;
 
-  TTopazXFunctionOverloads = class(specialize TTopazList<TTopazXFunctionOverload>);
+  { TTopazXFunctionOverloads }
+
+  TTopazXFunctionOverloads = class(specialize TTopazList<TTopazXFunctionOverload>)
+  private
+    function IsOverloadSmaller(const A, B: TTopazXFunctionOverload; const AParams: array of Pointer): Boolean;
+  public
+    procedure UpdateOrder;
+  end;
 
   { TTopazXFunction }
 
@@ -5024,7 +5037,8 @@ end;
 class operator TTopazXFunctionParamPrototype.=(A,
   B: TTopazXFunctionParamPrototype): Boolean;
 begin
-  Result := (a.RefType = b.RefType) and (a.Name = b.Name) and
+  Result := Assigned(a.XType) and a.XType.CompatibileWith(b.XType) and
+    (a.RefType = b.RefType) and (a.Name = b.Name) and
     (Assigned(a.DefaultValue) = Assigned(b.DefaultValue));
 end;
 
@@ -5052,6 +5066,33 @@ begin
   Result.FReturns := FReturns;
   Result.FFlags := FFlags;
   // todo: attributes
+end;
+
+function TTopazXFunctionPrototype.GenerateSignature: UInt32;
+var
+  lsign: UnicodeString;
+  i: SizeInt;
+begin
+  lsign := IntToHex(LongInt(FFlags)) + ':';
+
+  if Assigned(FReturns) then
+    lsign += FReturns.Name
+  else
+    lsign += '$NIL$';
+
+  lsign += '.' + IntToHex(FParams.Count) + '__';
+
+  for i := 0 to FParams.Count-1 do begin
+    lsign += IntToHex(LongInt(FParams[i].RefType)) + '-' + FParams[i].XType.Name;
+
+    if Assigned(FParams[i].DefaultValue) then
+      lsign += '!';
+
+    if i < FParams.Count-1 then
+      lsign += '_';
+  end;
+
+  Result := TTopazHashMapStringFunction.Hash(lsign);
 end;
 
 { TTopazXFunctionPrototypes }
@@ -5086,6 +5127,19 @@ begin
   if Assigned(FPrototype) then exit;
 
   inherited Destroy;
+end;
+
+{ TTopazXFunctionOverloads }
+
+function TTopazXFunctionOverloads.IsOverloadSmaller(const A,
+  B: TTopazXFunctionOverload; const AParams: array of Pointer): Boolean;
+begin
+  Result := A.FPrototype.GenerateSignature < B.FPrototype.GenerateSignature;
+end;
+
+procedure TTopazXFunctionOverloads.UpdateOrder;
+begin
+  TTopazArraySorter.specialize Sort<TTopazXFunctionOverload>(FArray, @IsOverloadSmaller, []);
 end;
 
 { TTopazXFunction }
