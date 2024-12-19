@@ -970,6 +970,7 @@ type
     function IsOverloadSmaller(const A, B: TTopazXFunctionOverload; const AParams: array of Pointer): Boolean;
   public
     procedure UpdateOrder;
+    function Get(ASignature: UInt32): TTopazXFunctionOverload;
   end;
 
   { TTopazXFunction }
@@ -5140,6 +5141,27 @@ end;
 procedure TTopazXFunctionOverloads.UpdateOrder;
 begin
   TTopazArraySorter.specialize Sort<TTopazXFunctionOverload>(FArray, @IsOverloadSmaller, []);
+end;
+
+function TTopazXFunctionOverloads.Get(ASignature: UInt32
+  ): TTopazXFunctionOverload;
+var
+  l, r, s: SizeInt;
+begin
+  Result := nil;
+
+  l := 0;
+  r := Size - 1;
+
+  while l <= r do begin
+    s := Floor64((l + r) / 2);
+
+    case Sign(ASignature - FArray[s].FPrototype.GenerateSignature) of
+      -1: l := s + 1;
+      0: exit(FArray[s]);
+      1: r := s - 1;
+    end;
+  end;
 end;
 
 { TTopazXFunction }
