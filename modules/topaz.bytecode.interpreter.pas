@@ -711,8 +711,6 @@ type
   TTopazXFunctionPrototype = class;
   TTopazXFunctionPrototypes = class;
 
-  TTopazXTypeInterfaceMethod = procedure (ASelf: TTopazXObject; AParams: array of TTopazXObject; out AResult: TTopazXObject);
-
   { TTopazXTypeInterface }
 
   TTopazXTypeInterface = class(TTopazXType)
@@ -721,6 +719,10 @@ type
     FParent: TTopazXTypeInterface;
     FVTable: RawPointerArray;
     FVTablePrototypes: TTopazXFunctionPrototypes;
+  private class var
+    TopazXIUnknownInstance: TTopazXTypeInterface;
+  public
+    class function TopazXIUnknown: TTopazXTypeInterface;
   public
     constructor Create(AIID: TGUID; AParent: TTopazXTypeInterface = nil); reintroduce;
 
@@ -919,7 +921,8 @@ type
   TTopazXFunctionPrototypeFlag = (
       fpfExternal, fpfStatic, fpfVariadic,
       fpfPrivate, fpfProtected, fpfPublic,
-      fpfMethod, fpfConstructor, fpfDestructor, fpfOperator, fpfGenerator
+      fpfMethod, fpfConstructor, fpfDestructor,
+      fpfOperator, fpfGenerator
     );
   TTopazXFunctionPrototypeFlags = set of TTopazXFunctionPrototypeFlag;
 
@@ -4675,6 +4678,16 @@ end;
 
 { TTopazXTypeInterface }
 
+class function TTopazXTypeInterface.TopazXIUnknown: TTopazXTypeInterface;
+begin
+  if not Assigned(TopazXIUnknownInstance) then begin
+    TopazXIUnknownInstance := TTopazXTypeInterface.Create(IUnknown);
+
+  end;
+
+  Result := TopazXIUnknownInstance;
+end;
+
 constructor TTopazXTypeInterface.Create(AIID: TGUID;
   AParent: TTopazXTypeInterface);
 begin
@@ -6100,11 +6113,15 @@ end;
 
 initialization
   DefaultAutoType := TTopazXTypeInteger.Create(tnsNormal);
+  TTopazXTypeInterface.TopazXIUnknownInstance := nil;
 
   SysSetCtrlBreakHandler(@TopazBreakHandler);
 
 finalization
   DefaultAutoType.Free;
+
+  if Assigned(TTopazXTypeInterface.TopazXIUnknownInstance) then
+    FreeAndNil(TTopazXTypeInterface.TopazXIUnknownInstance);
 
 end.
 
