@@ -28,6 +28,7 @@ type
   TBooleanArray = packed array of Boolean;
   TByteArray = packed array of Byte;
   TTopazXRuntimeCode = array of Byte;
+  TTopazJITCode = TByteArray;
   TVarRecArray = array of TVarRec;
   TVariantArray = array of Variant;
 

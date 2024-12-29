@@ -30,8 +30,6 @@ type
     eccStdCall, eccSafeCall);
   {$endif}
 
-  TTopazExternalCallback = function(AData: Pointer): PtrInt;
-
   { TTopazExternalFunctionCallResult }
 
   TTopazExternalFunctionCallResult = record
@@ -41,10 +39,9 @@ type
     ExceptionDetails: UnicodeString;
   end;
 
-  function CreateExternalCallback(ACallback: TTopazExternalCallback;
-    AData: Pointer): Pointer;
 
   function CallExternalFunction(
+    const AVM: Pointer;
     const AAddress: Pointer;
     const AArguments: array of Pointer;
     const ATypes: array of TTopazObjectKind;
@@ -56,6 +53,15 @@ type
     ): TTopazExternalFunctionCallResult;
 
 implementation
+
+uses
+  Topaz.JIT, Topaz.ByteCode.Interpreter;
+
+function CreateExternalCallback(ACallback: TTopazXTypeDelegate;
+  AVM: TTopazXVirtualMachine): Pointer;
+begin
+
+end;
 
 const
   PTR_SIZE = SizeOf(Pointer);
@@ -457,13 +463,7 @@ const
 
 {$endif}
 
-function CreateExternalCallback(ACallback: TTopazExternalCallback;
-  AData: Pointer): Pointer;
-begin
-
-end;
-
-function CallExternalFunction(const AAddress: Pointer;
+function CallExternalFunction(const AVM: Pointer; const AAddress: Pointer;
   const AArguments: array of Pointer; const ATypes: array of TTopazObjectKind;
   var AResult: Pointer; const AResultType: TTopazObjectKind
   {$ifdef CPU32}

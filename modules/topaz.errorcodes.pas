@@ -32,7 +32,7 @@ type
 
   TTopazRuntimeErrorCode = (
     recUnknown, recInvalidOperation,
-    recKeyboardInterrupt, recEnterCS, recInvalidObject,
+    recKeyboardInterrupt, recEnterCS, recInvalidObject, recVirtualMemory,
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
     recConstantAssigned, recInvalidUnary, recInvalidBinary
   );

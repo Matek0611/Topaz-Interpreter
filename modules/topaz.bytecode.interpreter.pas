@@ -658,10 +658,9 @@ type
   TTopazXTypeDelegateParam = packed record
   public
     Name: UInt32;
-    ByRef: Boolean;
     XType: TTopazXType;
   public
-    constructor Create(AName: UInt32; AByRef: Boolean; AType: TTopazXType);
+    constructor Create(AName: UInt32; AType: TTopazXType);
     class operator =(a, b: TTopazXTypeDelegateParam): Boolean; inline;
   end;
 
@@ -670,13 +669,13 @@ type
   TTopazXTypeDelegateParams = class(specialize TTopazList<TTopazXTypeDelegateParam>)
   public
     function CompatibileWith(AParams: TTopazXTypeDelegateParams): Boolean;
+    function StartCode: TTopazXRuntimeCode;
   end;
 
   { TTopazXTypeDelegate }
 
   TTopazXTypeDelegate = class(TTopazXType)
   private
-    FCode: TTopazXRuntimeCode;
     FParams: TTopazXTypeDelegateParams;
     FReturns: TTopazXType;
   public
@@ -693,7 +692,6 @@ type
 
     property Params: TTopazXTypeDelegateParams read FParams;
     property Returns: TTopazXType read FReturns write FReturns;
-    property Code: TTopazXRuntimeCode read FCode write FCode;
   end;
 
   { TTopazXTypeGenerator }
@@ -4588,18 +4586,16 @@ end;
 
 { TTopazXTypeDelegateParam }
 
-constructor TTopazXTypeDelegateParam.Create(AName: UInt32; AByRef: Boolean;
-  AType: TTopazXType);
+constructor TTopazXTypeDelegateParam.Create(AName: UInt32; AType: TTopazXType);
 begin
   Name := AName;
-  ByRef := AByRef;
   XType := AType;
 end;
 
 class operator TTopazXTypeDelegateParam.=(a, b: TTopazXTypeDelegateParam
   ): Boolean;
 begin
-  Result := (a.ByRef = b.ByRef) and (a.XType = b.XType);
+  Result := (a.Name = b.Name) and (a.XType = b.XType);
 end;
 
 { TTopazXTypeDelegateParams }
@@ -4615,6 +4611,25 @@ begin
   for i := 0 to Size-1 do
     if Item[i] <> AParams[i] then
       exit(false);
+end;
+
+function TTopazXTypeDelegateParams.StartCode: TTopazXRuntimeCode;
+var
+  i: SizeUInt;
+begin
+  Result := nil;
+
+  for i := Low(FArray) to High(FArray) do begin
+    SetLength(Result, Length(Result) + 1);
+    Result[High(Result)] := Ord(specialize IfThen<TTopazXVirtualCode>(FArray[i].XType.Kind = okReference, vcRef, vcConst));
+
+    if FArray[i].XType.Kind = okReference then begin
+      //SetLength(Result, Length(Result) + SizeOf(PtrUInt));
+      //Move(, Result[Length(Result) - 1 - SizeOf(PtrUInt)]); //.....
+    end else begin
+
+    end;
+  end;
 end;
 
 { TTopazXTypeDelegate }
@@ -4664,10 +4679,14 @@ end;
 procedure TTopazXTypeDelegate.InitializeObject(AObject: TTopazXObject);
 begin
   inherited InitializeObject(AObject);
+
+  AObject.FData := nil;
 end;
 
 procedure TTopazXTypeDelegate.FinalizeObject(AObject: TTopazXObject);
 begin
+  AObject.FData := nil;
+
   inherited FinalizeObject(AObject);
 end;
 

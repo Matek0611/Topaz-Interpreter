@@ -72,7 +72,7 @@ var
   TopazArguments: array of UnicodeString;
 
 const
-  TOPAZ_MAJOR = 2024;
+  TOPAZ_MAJOR = 2025;
   TOPAZ_MINOR = 1;
   TOPAZ_FULL_VERSION = TOPAZ_MAJOR * 10000 + TOPAZ_MINOR;
   TOPAZ_BUILD_DATE = {$I %DATE%};
