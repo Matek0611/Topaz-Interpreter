@@ -140,6 +140,8 @@ end;
 native test1(Integer, Double[2]): Double;
 begin
   var a: integer := 1;
-  Result := sin(local(0) + a * local(1, 0));
+  Result := sin(local[0] + a * local[1, 0]);
 end;
+
+var w = test1(2, [4.5, 1]);
 

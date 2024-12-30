@@ -517,6 +517,7 @@ type
   private
     FParamCounts: TTopazIntegerList;
     FParams: TTopazSourceTokenList;
+    FReturns: TTopazSourceToken;
   public
     constructor Create; reintroduce;
     destructor Destroy; override;
@@ -524,6 +525,7 @@ type
     function AsString: TTopazSourceString; override;
     function Clone: TTopazNativeStatement; override;
 
+    property Returns: TTopazSourceToken read FReturns;
     property Params: TTopazSourceTokenList read FParams;
     property ParamCounts: TTopazIntegerList read FParamCounts;
   end;
@@ -1505,6 +1507,7 @@ begin
 
   FKind := skNative;
 
+  FReturns := Default(TTopazSourceToken);
   FParams := TTopazSourceTokenList.Create();
   FParamCounts := TTopazIntegerList.Create();
 end;
@@ -1528,6 +1531,7 @@ begin
   CloneBasics(Result);
 
   Result.FStmts := SafeClone(FStmts);
+  Result.FReturns := FReturns;
   Result.FParams.Assign(FParams);
   Result.FParamCounts.Assign(FParamCounts);
 end;

@@ -12,6 +12,7 @@ unit Topaz.JIT;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$WARN 4055 off : Conversion between ordinals and pointers is not portable}
 
 interface
 
@@ -23,6 +24,8 @@ uses
 
 type
 
+  TTopazExecutableMemoryFunc = function: QWord;
+
   { TTopazExecutableMemory }
 
   TTopazExecutableMemory = class
@@ -31,6 +34,7 @@ type
     FCode: TTopazJITCode;
     FSize: SizeUInt;
     FMemory: TByteArray;
+    FProtected: Boolean;
   public
     constructor Create(ACode: TTopazJITCode; AMemory: TByteArray);
     destructor Destroy; override;
@@ -38,6 +42,7 @@ type
     function Valid: Boolean;
     function Protect: Boolean;
     procedure UpdateCode;
+    function Invoke: QWord;
 
     property Code: TTopazJITCode read FCode;
     property Address: Pointer read FAddress;
@@ -74,7 +79,11 @@ type
     function Reserve(var ACode: TTopazJITCode; AInstructions: SizeInt): SizeInt;
     procedure SetInstruction(var ACode: TTopazJITCode; APosition: SizeInt;
       AInstruction: TTopazNativeEmitterInstruction);
-    procedure Return(var ACode: TTopazJITCode);
+    procedure AddInstruction(var ACode: TTopazJITCode; AInstruction: TTopazNativeEmitterInstruction); inline;
+    procedure AddInstructions(var ACode: TTopazJITCode; AInstructions: array of TTopazNativeEmitterInstruction);
+    procedure Return(var ACode: TTopazJITCode); inline;
+    procedure Push(var ACode: TTopazJITCode; ARegister: TTopazNativeEmitterRegister;
+      AAddress: Pointer);
     procedure PushLocal(var ACode: TTopazJITCode; ARegister: TTopazNativeEmitterRegister;
       AIndex, ASubIndex: SizeInt);
     procedure PushConst(var ACode: TTopazJITCode; ARegister: TTopazNativeEmitterRegister;
@@ -84,6 +93,12 @@ type
 
     function Emit(AStatement: TTopazNativeStatement): TTopazJITCode;
   end;
+
+const
+  TOPAZ_SUPPORTED_NATIVE_TYPES = [okByte..okWideChar, okEnum];
+
+  function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
+  function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
 
 implementation
 
@@ -95,6 +110,15 @@ uses
   BaseUnix, Unix, UnixType;
 {$endif}
 
+function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
+begin
+  Result := AType in TOPAZ_SUPPORTED_NATIVE_TYPES;
+end;
+
+function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
+begin
+  Result := not IsTypeSupportedNatively(AType);
+end;
 
 { TTopazExecutableMemory }
 
@@ -128,6 +152,7 @@ begin
   FMemory := AMemory;
   FAddress := nil;
   FSize := GetMemorySize;
+  FProtected := false;
 
   FAddress :=
     {$ifdef Windows}
@@ -172,8 +197,10 @@ var
   OldProtect: Cardinal = 0;
 {$endif}
 begin
+  if FProtected then
+    exit(true);
   if not Valid then
-    exit;
+    exit(false);
 
   Result :=
     {$ifdef Windows}
@@ -181,6 +208,8 @@ begin
     {$else}
       FpMProtect(FAddress, Length(FCode), PROT_READ or PROT_WRITE or PROT_EXEC) = 0;
     {$endif}
+
+  FProtected := Result;
 end;
 
 procedure TTopazExecutableMemory.UpdateCode;
@@ -189,6 +218,19 @@ begin
     exit;
 
   Move(FCode, FAddress^, Length(FCode));
+end;
+
+function TTopazExecutableMemory.Invoke: QWord;
+var
+  func: TTopazExecutableMemoryFunc;
+begin
+  Result := 0;
+
+  if not Protect then
+    exit;
+
+  func := TTopazExecutableMemoryFunc(FAddress);
+  Result := func();
 end;
 
 { TTopazNativeEmitterLocal }
@@ -228,6 +270,21 @@ begin
   {$endif}
 end;
 
+procedure TTopazNativeEmitter.AddInstruction(var ACode: TTopazJITCode;
+  AInstruction: TTopazNativeEmitterInstruction);
+begin
+  SetInstruction(ACode, Reserve(ACode, 1), AInstruction);
+end;
+
+procedure TTopazNativeEmitter.AddInstructions(var ACode: TTopazJITCode;
+  AInstructions: array of TTopazNativeEmitterInstruction);
+var
+  i: SizeInt;
+begin
+  for i := Low(AInstructions) to High(AInstructions) do
+    AddInstruction(ACode, AInstructions[i]);
+end;
+
 procedure TTopazNativeEmitter.Return(var ACode: TTopazJITCode);
 const
   OP_RET =
@@ -237,25 +294,92 @@ const
       $C3
     {$endif};
 begin
-  SetInstruction(ACode, Reserve(ACode, 1), OP_RET);
+  AddInstruction(ACode, OP_RET);
+end;
+
+procedure TTopazNativeEmitter.Push(var ACode: TTopazJITCode;
+  ARegister: TTopazNativeEmitterRegister; AAddress: Pointer);
+{$ifdef CPUAARCH64}
+const
+  OP_MOVZ_LSL48 = %11010010111000000000000000000000;
+  OP_MOVK_LSL32 = %11110010110000000000000000000000;
+  OP_MOVK_LSL16 = %11110010101000000000000000000000;
+  OP_MOVK_LSL0  = %11110010100000000000000000000000;
+{$endif}
+begin
+  {$ifdef CPUAARCH64}
+    // e.g. AAddress = 0xAAAABBBBCCCCDDDD
+    // movz x0, #0xAAAA, lsl #48
+    // movk x0, #0xBBBB, lsl #32
+    // movk x0, #0xCCCC, lsl #16
+    // movk x0, #0xDDDD, lsl #0
+    // ldr x0, [x0]
+    AddInstructions(ACode, [
+      OP_MOVZ_LSL48 or (Int64Rec(PtrUInt(AAddress)).Words[3] << 5),
+      OP_MOVK_LSL32 or (Int64Rec(PtrUInt(AAddress)).Words[2] << 5),
+      OP_MOVK_LSL16 or (Int64Rec(PtrUInt(AAddress)).Words[1] << 5),
+      OP_MOVK_LSL0  or (Int64Rec(PtrUInt(AAddress)).Words[0] << 5),
+      $F9400000
+    ]);
+
+    case ARegister of
+      erIntFirst:
+        // mov x1, x0
+        AddInstruction(ACode, $AA0003E1);
+      erIntSecond:
+        // mov x2, x0
+        AddInstruction(ACode, $AA0003E2);
+      erFloatFirst:
+        // scvtf d1, x0
+        AddInstruction(ACode, $9E620001);
+      erFloatSecond:
+        // scvtf d2, x0
+        AddInstruction(ACode, $9E620002);
+      erFloatResult:
+        // scvtf d0, x0
+        AddInstruction(ACode, $9E620000);
+    end;
+  {$else}
+    // movabs rax, ds:AAddress
+    AddInstructions(ACode, [$48, $A1]);
+    AddInstructions(ACode, Int64Rec(PtrUInt(AAddress)).Bytes);
+
+    case ARegister of
+      erIntFirst:
+        // mov rcx, QWORD PTR [rax]
+        AddInstructions(ACode, [$48, $8B, $08]);
+      erIntSecond:
+        // mov rdx, QWORD PTR [rax]
+        AddInstructions(ACode, [$48, $8B, $10]);
+      erFloatFirst:
+        // movsd xmm1, QWORD PTR [rax]
+        AddInstructions(ACode, [$F2, $0F, $10, $08]);
+      erFloatSecond:
+        // movsd xmm2, QWORD PTR [rax]
+        AddInstructions(ACode, [$F2, $0F, $10, $10]);
+      erFloatResult:
+        // movsd xmm0, QWORD PTR [rax]
+        AddInstructions(ACode, [$F2, $0F, $10, $00]);
+    end;
+  {$endif}
 end;
 
 procedure TTopazNativeEmitter.PushLocal(var ACode: TTopazJITCode;
   ARegister: TTopazNativeEmitterRegister; AIndex, ASubIndex: SizeInt);
-var
-  loc_addr: Pointer;
 begin
   if (AIndex < 0) or (ASubIndex < 0) or (AIndex >= Length(FLocals)) or (ASubIndex >= FLocals[AIndex].Count) then
     raise ETopazRuntimeError.Create(recInvalidLocalParam, [AIndex, ASubIndex]);
 
-  loc_addr := @FMemory[FLocals[AIndex].Index + ASubIndex * FLocals[AIndex].Size];
-  //...
+  Push(ACode, ARegister, @FMemory[FLocals[AIndex].Index + ASubIndex * FLocals[AIndex].Size]);
 end;
 
 procedure TTopazNativeEmitter.PushConst(var ACode: TTopazJITCode;
   ARegister: TTopazNativeEmitterRegister; AObject: TTopazXObject);
 begin
+  if not Assigned(AObject) or not Assigned(AObject.Data) then
+    raise ETopazRuntimeError.Create(recInvalidObject, []);
 
+  Push(ACode, ARegister, AObject.Data);
 end;
 
 constructor TTopazNativeEmitter.Create(AVM: TTopazXVirtualMachine);
@@ -270,6 +394,15 @@ end;
 function TTopazNativeEmitter.Emit(AStatement: TTopazNativeStatement
   ): TTopazJITCode;
 
+  function FindReturnType: TTopazXType;
+  begin
+    if not FVM.GlobalTypes.FindOnly(Hash(TopazUpperCase(AStatement.Returns.Term)), Result) then
+      raise ETopazSyntaxError.Create(AStatement.Returns.StartPos, AStatement.Returns.EndPos, secIdentifierNotFound, [AStatement.Returns.Term]);
+
+    if IsTypeUnsupportedNatively(Result.CurrentKind) then
+      raise ETopazSyntaxError.Create(AStatement.Returns.StartPos, AStatement.Returns.EndPos, secUnsupportedNativeType, [AStatement.Returns.Term]);
+  end;
+
   procedure InitLocals;
   var
     i: SizeInt;
@@ -279,13 +412,21 @@ function TTopazNativeEmitter.Emit(AStatement: TTopazNativeStatement
       if not FVM.GlobalTypes.FindOnly(Hash(TopazUpperCase(AStatement.Params[i].Term)), typ) then
         raise ETopazSyntaxError.Create(AStatement.Params[i].StartPos, AStatement.Params[i].EndPos, secIdentifierNotFound, [AStatement.Params[i].Term]);
 
+      if IsTypeUnsupportedNatively(typ.CurrentKind) then
+        raise ETopazSyntaxError.Create(AStatement.Params[i].StartPos, AStatement.Params[i].EndPos, secUnsupportedNativeType, [AStatement.Params[i].Term]);
+
       AddLocal(typ, AStatement.ParamCounts[i]);
     end;
   end;
 
+var
+  returns: TTopazXType = nil;
 begin
   Result := nil;
+  returns := FindReturnType;
   InitLocals;
+
+
 
   Return(Result);
 end;

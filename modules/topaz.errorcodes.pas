@@ -27,7 +27,8 @@ type
     secInvalidEscape, secInvalidCodePoint, secInvalidInline,
     secInvalidTypeDeclaration,
     secDirectiveExists, secDuplicateIdentifier, secIdentifierNotFound,
-    secAbstractBody, secReservedName, secOutsideLoop
+    secAbstractBody, secReservedName, secOutsideLoop,
+    secUnsupportedNativeType
   );
 
   TTopazRuntimeErrorCode = (
