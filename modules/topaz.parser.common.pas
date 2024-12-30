@@ -57,7 +57,7 @@ type
     skIf, skForSimple, skForComplex, skForeach, skWhile, skRepeat, skWith, skCase,
     skTryFinally, skTryExcept,
     skBreak, skContinue, skExit, skStop,
-    skBlock, skAsm, skPack, skUse, skProtected
+    skBlock, skAsm, skPack, skUse, skProtected, skNative
   );
 
   { TTopazAbstractElement }

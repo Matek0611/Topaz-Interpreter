@@ -137,5 +137,9 @@ type ITest = interface
   method x(): integer;
 end;
 
-
+native test1(Integer, Double[2]): Double;
+begin
+  var a: integer := 1;
+  Result := sin(local(0) + a * local(1, 0));
+end;
 

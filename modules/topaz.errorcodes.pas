@@ -34,7 +34,7 @@ type
     recUnknown, recInvalidOperation,
     recKeyboardInterrupt, recEnterCS, recInvalidObject, recVirtualMemory,
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
-    recConstantAssigned, recInvalidUnary, recInvalidBinary
+    recConstantAssigned, recInvalidUnary, recInvalidBinary, recInvalidLocalParam
   );
 
   TTopazWarningCode = (

@@ -511,6 +511,23 @@ type
     property Collection: TTopazExpression read FCollection write FCollection;
   end;
 
+  { TTopazNativeStatement }
+
+  TTopazNativeStatement = class(TTopazBlockStatement)
+  private
+    FParamCounts: TTopazIntegerList;
+    FParams: TTopazSourceTokenList;
+  public
+    constructor Create; reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazNativeStatement; override;
+
+    property Params: TTopazSourceTokenList read FParams;
+    property ParamCounts: TTopazIntegerList read FParamCounts;
+  end;
+
 implementation
 
 uses Topaz.Parser.Expressions;
@@ -1478,6 +1495,41 @@ begin
   CloneBasics(Result);
 
   Result.FCollection := SafeClone(FCollection);
+end;
+
+{ TTopazNativeStatement }
+
+constructor TTopazNativeStatement.Create;
+begin
+  inherited Create(nil);
+
+  FKind := skNative;
+
+  FParams := TTopazSourceTokenList.Create();
+  FParamCounts := TTopazIntegerList.Create();
+end;
+
+destructor TTopazNativeStatement.Destroy;
+begin
+  FParamCounts.Free;
+  FParams.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazNativeStatement.AsString: TTopazSourceString;
+begin
+  Result := '<native code block>';
+end;
+
+function TTopazNativeStatement.Clone: TTopazNativeStatement;
+begin
+  Result := TTopazNativeStatement.Create;
+  CloneBasics(Result);
+
+  Result.FStmts := SafeClone(FStmts);
+  Result.FParams.Assign(FParams);
+  Result.FParamCounts.Assign(FParamCounts);
 end;
 
 end.

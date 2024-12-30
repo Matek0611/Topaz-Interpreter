@@ -21,7 +21,8 @@ unit Topaz.ExternalCalls;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils;
+  Classes, SysUtils,
+  Topaz.SourceUtils;
 
 type
 
@@ -57,7 +58,32 @@ implementation
 uses
   Topaz.JIT, Topaz.ByteCode.Interpreter;
 
-function CreateExternalCallback(ACallback: TTopazXTypeDelegate;
+const
+  INTEGER_REGISTERS =
+    {$ifdef CPUX86_64}
+      {$ifdef Windows}4{$else}6{$endif}
+    {$else AArch64}
+      8
+    {$endif};
+  FLOAT_REGISTERS =
+    {$ifdef CPUX86_64}
+      {$ifdef Windows}4{$else}8{$endif}
+    {$else AArch64}
+      16
+    {$endif};
+  REGISTER_STACK_SIZE = 128 * SizeOf(Pointer);
+
+type
+
+  { TXCapturedRegisters }
+
+  TXCapturedRegisters = record
+    Integers: array[0..INTEGER_REGISTERS-1] of PtrUInt;
+    Floats: array[0..FLOAT_REGISTERS-1] of Double;
+    Stack: array[0..REGISTER_STACK_SIZE-1] of Pointer;
+  end;
+
+function CreateExternalCallback(ACallback: TTopazXObject;
   AVM: TTopazXVirtualMachine): Pointer;
 begin
 

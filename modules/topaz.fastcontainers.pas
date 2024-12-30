@@ -344,6 +344,7 @@ type
   end;
 
   TTopazStringList = class(specialize TTopazList<UnicodeString>);
+  TTopazIntegerList = class(specialize TTopazList<SizeInt>);
 
   { TTopazObjectList }
 
