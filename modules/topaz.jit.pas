@@ -24,6 +24,15 @@ uses
 
 type
 
+  { TTopazExecutableMemoryValue }
+
+  TTopazExecutableMemoryValue = packed record
+  public
+    case Kind: TTopazObjectKind of
+      okByte: (mvByte: Byte);
+
+  end;
+
   TTopazExecutableMemoryFunc = function: QWord;
 
   { TTopazExecutableMemory }
@@ -42,7 +51,7 @@ type
     function Valid: Boolean;
     function Protect: Boolean;
     procedure UpdateCode;
-    function Invoke: QWord;
+    function Invoke(AArguments: array of TTopazExecutableMemoryValue): QWord;
 
     property Code: TTopazJITCode read FCode;
     property Address: Pointer read FAddress;
@@ -53,12 +62,14 @@ type
 
   TTopazNativeEmitterLocal = packed record
   public
-    Index: SizeInt;
+    BaseOffset: SizeInt;
     Size: SizeInt;
     Count: SizeInt;
     IsFloat: Boolean;
   public
-    constructor Create(AIndex, ASize, ACount: SizeInt; AIsFloat: Boolean);
+    constructor Create(ABaseOffset, ASize, ACount: SizeInt; AIsFloat: Boolean);
+
+    function ReservedSpace: SizeInt;
   end;
 
   TTopazNativeEmitterLocals = array of TTopazNativeEmitterLocal;
@@ -71,10 +82,10 @@ type
   TTopazNativeEmitter = class // use once
   private
     FVM: TTopazXVirtualMachine;
-    FMemory: TByteArray;
     FLocals: TTopazNativeEmitterLocals;
   protected
     procedure AddLocal(AType: TTopazXType; ACount: SizeInt = 1);
+    function LocalFullSize: SizeInt;
 
     function Reserve(var ACode: TTopazJITCode; AInstructions: SizeInt): SizeInt;
     procedure SetInstruction(var ACode: TTopazJITCode; APosition: SizeInt;
@@ -82,6 +93,8 @@ type
     procedure AddInstruction(var ACode: TTopazJITCode; AInstruction: TTopazNativeEmitterInstruction); inline;
     procedure AddInstructions(var ACode: TTopazJITCode; AInstructions: array of TTopazNativeEmitterInstruction);
     procedure Return(var ACode: TTopazJITCode); inline;
+    procedure InitializeFunction(var ACode: TTopazJITCode);
+    procedure FinalizeFunction(var ACode: TTopazJITCode); inline;
     procedure Push(var ACode: TTopazJITCode; ARegister: TTopazNativeEmitterRegister;
       AAddress: Pointer);
     procedure PushLocal(var ACode: TTopazJITCode; ARegister: TTopazNativeEmitterRegister;
@@ -108,6 +121,12 @@ uses
   Windows;
 {$else}
   BaseUnix, Unix, UnixType;
+
+const
+  _SC_PAGESIZE = 30;
+
+function sysconf(i: cint): clong; cdecl; external name 'sysconf';
+
 {$endif}
 
 function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
@@ -220,7 +239,8 @@ begin
   Move(FCode, FAddress^, Length(FCode));
 end;
 
-function TTopazExecutableMemory.Invoke: QWord;
+function TTopazExecutableMemory.Invoke(AArguments: array of
+  TTopazExecutableMemoryValue): QWord;
 var
   func: TTopazExecutableMemoryFunc;
 begin
@@ -229,28 +249,49 @@ begin
   if not Protect then
     exit;
 
+  //setup func args...
+
   func := TTopazExecutableMemoryFunc(FAddress);
   Result := func();
 end;
 
 { TTopazNativeEmitterLocal }
 
-constructor TTopazNativeEmitterLocal.Create(AIndex, ASize, ACount: SizeInt;
+constructor TTopazNativeEmitterLocal.Create(ABaseOffset, ASize, ACount: SizeInt;
   AIsFloat: Boolean);
 begin
-  Index := AIndex;
+  BaseOffset := ABaseOffset;
   Size := ASize;
   Count := ACount;
   IsFloat := AIsFloat;
 end;
 
+function TTopazNativeEmitterLocal.ReservedSpace: SizeInt;
+begin
+  Result := Size * Count;
+end;
+
 { TTopazNativeEmitter }
 
 procedure TTopazNativeEmitter.AddLocal(AType: TTopazXType; ACount: SizeInt);
+var
+  boffset: SizeInt = 0;
 begin
+  if Length(FLocals) > 0 then
+    with FLocals[High(FLocals)] do
+      boffset := BaseOffset + ReservedSpace;
+
   SetLength(FLocals, Length(FLocals) + 1);
-  FLocals[High(FLocals)] := TTopazNativeEmitterLocal.Create(Length(FMemory), AType.TypeSize, ACount, AType.CurrentKind in [okSingle, okDouble, okCurrency]);
-  SetLength(FMemory, Length(FMemory) + AType.TypeSize * ACount);
+  FLocals[High(FLocals)] := TTopazNativeEmitterLocal.Create(boffset, AType.TypeSize, ACount, AType.CurrentKind in [okSingle, okDouble, okCurrency]);
+end;
+
+function TTopazNativeEmitter.LocalFullSize: SizeInt;
+begin
+  Result := 0;
+
+  if Length(FLocals) > 0 then
+    with FLocals[High(FLocals)] do
+      Result := BaseOffset + ReservedSpace;
 end;
 
 function TTopazNativeEmitter.Reserve(var ACode: TTopazJITCode;
@@ -295,6 +336,37 @@ const
     {$endif};
 begin
   AddInstruction(ACode, OP_RET);
+end;
+
+procedure TTopazNativeEmitter.InitializeFunction(var ACode: TTopazJITCode);
+begin
+  if Length(FLocals) < 1 then
+    exit;
+
+  {$ifdef CPUAARCH64}
+
+  {$else}
+    AddInstructions(ACode, [
+      $55, // push rbp
+      $48, $89, $E5, // mov rbp, rsp
+      $48, $8D //todo... lea rsp, [rsp - LocalFullSize]
+    ]);
+  {$endif}
+end;
+
+procedure TTopazNativeEmitter.FinalizeFunction(var ACode: TTopazJITCode);
+begin
+  if Length(FLocals) < 1 then
+    exit;
+
+  {$ifdef CPUAARCH64}
+
+  {$else}
+    AddInstructions(ACode, [
+      $48, $89, $EC, // mov rsp, rbp
+      $5D // pop rbp
+    ]);
+  {$endif}
 end;
 
 procedure TTopazNativeEmitter.Push(var ACode: TTopazJITCode;
@@ -370,7 +442,11 @@ begin
   if (AIndex < 0) or (ASubIndex < 0) or (AIndex >= Length(FLocals)) or (ASubIndex >= FLocals[AIndex].Count) then
     raise ETopazRuntimeError.Create(recInvalidLocalParam, [AIndex, ASubIndex]);
 
-  Push(ACode, ARegister, @FMemory[FLocals[AIndex].Index + ASubIndex * FLocals[AIndex].Size]);
+  {$ifdef CPUAARCH64}
+    // sub ...
+  {$else}
+    // rsp-...
+  {$endif}
 end;
 
 procedure TTopazNativeEmitter.PushConst(var ACode: TTopazJITCode;
@@ -387,7 +463,6 @@ begin
   inherited Create;
 
   FVM := AVM;
-  FMemory := nil;
   FLocals := nil;
 end;
 
@@ -424,10 +499,11 @@ var
 begin
   Result := nil;
   returns := FindReturnType;
+  InitializeFunction(Result);
   InitLocals;
 
 
-
+  FinalizeFunction(Result);
   Return(Result);
 end;
 
