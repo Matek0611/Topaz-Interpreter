@@ -5,7 +5,7 @@
 
   Inbuilt Topaz JIT Compiler Features
 
-  * Currently for Windows/Linux/macOS 64-bit.
+  * Currently for Windows/Linux/macOS, 64-bit, x64_86 & AArch64.
 }
 
 unit Topaz.JIT;
@@ -17,7 +17,7 @@ unit Topaz.JIT;
 interface
 
 uses
-  Classes, SysUtils,
+  Classes, SysUtils, Math,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common,
   Topaz.Parser.Expressions, Topaz.Parser.Statements,
   Topaz.ByteCode.Interpreter;
@@ -85,7 +85,7 @@ type
     FLocals: TTopazNativeEmitterLocals;
   protected
     procedure AddLocal(AType: TTopazXType; ACount: SizeInt = 1);
-    function LocalFullSize: SizeInt;
+    function LocalFullSize: Int32;
 
     function Reserve(var ACode: TTopazJITCode; AInstructions: SizeInt): SizeInt;
     procedure SetInstruction(var ACode: TTopazJITCode; APosition: SizeInt;
@@ -109,9 +109,12 @@ type
 
 const
   TOPAZ_SUPPORTED_NATIVE_TYPES = [okByte..okWideChar, okEnum];
+  TOPAZ_NATIVE_MAX_FUNC_ARGS = High(Word);
+  TOPAZ_STACK_ALIGNMENT = 16;
 
   function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
   function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
+  function IsNativeTopazSupported: Boolean;
 
 implementation
 
@@ -137,6 +140,16 @@ end;
 function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
 begin
   Result := not IsTypeSupportedNatively(AType);
+end;
+
+function IsNativeTopazSupported: Boolean;
+begin
+  Result :=
+    {$if defined(CPU64) and (defined(CPUAARCH64) or defined(CPUX86_64))}
+      True
+    {$else}
+      False
+    {$endif};
 end;
 
 { TTopazExecutableMemory }
@@ -285,13 +298,15 @@ begin
   FLocals[High(FLocals)] := TTopazNativeEmitterLocal.Create(boffset, AType.TypeSize, ACount, AType.CurrentKind in [okSingle, okDouble, okCurrency]);
 end;
 
-function TTopazNativeEmitter.LocalFullSize: SizeInt;
+function TTopazNativeEmitter.LocalFullSize: Int32;
 begin
   Result := 0;
 
   if Length(FLocals) > 0 then
     with FLocals[High(FLocals)] do
       Result := BaseOffset + ReservedSpace;
+                              
+  Result := Ceil(Result / 16) * 16;
 end;
 
 function TTopazNativeEmitter.Reserve(var ACode: TTopazJITCode;
@@ -349,8 +364,9 @@ begin
     AddInstructions(ACode, [
       $55, // push rbp
       $48, $89, $E5, // mov rbp, rsp
-      $48, $8D //todo... lea rsp, [rsp - LocalFullSize]
+      $48, $8D, $A4, $24 // lea rsp, [rsp ...
     ]);
+    AddInstructions(ACode, LongRec(-LocalFullSize).Bytes); // ... - LocalFullSize]
   {$endif}
 end;
 
@@ -478,7 +494,7 @@ function TTopazNativeEmitter.Emit(AStatement: TTopazNativeStatement
       raise ETopazSyntaxError.Create(AStatement.Returns.StartPos, AStatement.Returns.EndPos, secUnsupportedNativeType, [AStatement.Returns.Term]);
   end;
 
-  procedure InitLocals;
+  procedure AddLocals;
   var
     i: SizeInt;
     typ: TTopazXType;
@@ -499,8 +515,8 @@ var
 begin
   Result := nil;
   returns := FindReturnType;
+  AddLocals;
   InitializeFunction(Result);
-  InitLocals;
 
 
   FinalizeFunction(Result);

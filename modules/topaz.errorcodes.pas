@@ -28,7 +28,8 @@ type
     secInvalidTypeDeclaration,
     secDirectiveExists, secDuplicateIdentifier, secIdentifierNotFound,
     secAbstractBody, secReservedName, secOutsideLoop,
-    secUnsupportedNativeType
+    secUnsupportedNativeType, secUnsupportedNativeArch,
+    secInvalidPreprocessor
   );
 
   TTopazRuntimeErrorCode = (
@@ -187,6 +188,9 @@ begin
   TopazSyntaxErrorNames[secAbstractBody] := 'An abstract function cannot have any implementation.';
   TopazSyntaxErrorNames[secReservedName] := 'The names of namespace parts, functions, parameters, modules, aliases and exports cannot be names of built-in elements.';
   TopazSyntaxErrorNames[secOutsideLoop] := '"%s" instruction cannot be placed outside the loop.';
+  TopazSyntaxErrorNames[secUnsupportedNativeType] := 'Currently, "%s" type is not supported in a native function.';
+  TopazSyntaxErrorNames[secUnsupportedNativeArch] := 'Currently, native functions are not supported on your CPU (%s).';
+  TopazSyntaxErrorNames[secInvalidPreprocessor] := 'Invalid preprocessor construction.'
 
   TopazRuntimeErrorNames[recUnknown] := 'Unknown.';
   TopazRuntimeErrorNames[recInvalidOperation] := 'Invalid operation.';
@@ -199,6 +203,7 @@ begin
   TopazRuntimeErrorNames[recConstantAssigned] := 'Constant value cannot be changed.';
   TopazRuntimeErrorNames[recInvalidUnary] := 'Unary operator is not overloaded: %s "%s".';
   TopazRuntimeErrorNames[recInvalidBinary] := 'Binary operator is not overloaded: "%s" %s "%s".';
+  TopazRuntimeErrorNames[recInvalidLocalParam] := 'Invalid reference (%d, %d) to a local parameter of a native function.';
 
   TopazWarningNames[wcUnknown] := 'Unknown.';
   TopazWarningNames[wcNotification] := 'Note: %s';
@@ -324,6 +329,9 @@ begin
   TopazSyntaxErrorNames[secAbstractBody] := 'Funkcja abstrakcyjna nie może mieć żadnej implementacji.';
   TopazSyntaxErrorNames[secReservedName] := 'Nazwy części przestrzeni nazw, funkcji, parametrów, modułów, aliasów i eksportów nie mogą być nazwami elementów wbudowanych.';
   TopazSyntaxErrorNames[secOutsideLoop] := 'Instrukcja „%s” nie może być umieszczona poza pętlą.';
+  TopazSyntaxErrorNames[secUnsupportedNativeType] := 'Obecnie typ „%s” nie jest wspierany w natywnych funkcjach.';
+  TopazSyntaxErrorNames[secUnsupportedNativeArch] := 'Obecnie natywne funkcje nie są wspierane na twoim CPU (%s).';
+  TopazSyntaxErrorNames[secInvalidPreprocessor] := 'Nieprawidłowa konstrukcja preprocesora.'
 
   TopazRuntimeErrorNames[recUnknown] := 'Nieznany.';
   TopazRuntimeErrorNames[recInvalidOperation] := 'Niedozwolona operacja.';
@@ -336,6 +344,7 @@ begin
   TopazRuntimeErrorNames[recConstantAssigned] := 'Nie można zmienić wartości stałej.';
   TopazRuntimeErrorNames[recInvalidUnary] := 'Operator jednoargumentowy nie jest przeciążony: %s „%s”.';
   TopazRuntimeErrorNames[recInvalidBinary] := 'Operator dwuargumentowy nie jest przeciążony: „%s” %s „%s”.';
+  TopazRuntimeErrorNames[recInvalidLocalParam] := 'Nieprawidłowe odwołanie (%d, %d) do lokalnego parametru natywnej funkcji.';
 
   TopazWarningNames[wcUnknown] := 'Nieznane.';
   TopazWarningNames[wcNotification] := 'Powiadomienie: %s';

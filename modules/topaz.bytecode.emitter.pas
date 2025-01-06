@@ -149,6 +149,8 @@ function IsBuiltInType(const AName: TTopazSourceString): Boolean;
 
 implementation
 
+uses Topaz.JIT;
+
 type
   TTopazSourceTokenArrayHelper = specialize TTopazArrayHelper<TTopazSourceToken>;
 
@@ -2472,6 +2474,14 @@ const
 
   procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
   begin
+
+  end;
+
+  procedure AnalyzeNativeStatement(s: TTopazNativeStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
+  begin
+    if not IsNativeTopazSupported then
+      raise ETopazSyntaxError.Create(s.StartPos, s.EndPos, secUnsupportedNativeArch, [{$i %FPCTargetCPU%}]);
+
 
   end;
 

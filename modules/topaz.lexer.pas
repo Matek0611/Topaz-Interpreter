@@ -13,6 +13,7 @@ unit Topaz.Lexer;
 {$modeswitch advancedrecords}
 {$modeswitch nestedprocvars}
 {$WARN 4105 off : Implicit string type conversion with potential data loss from "$1" to "$2"}
+{$WARN 4104 off : Implicit string type conversion from "$1" to "$2"}
 
 interface
 
@@ -44,6 +45,7 @@ type
     function AsDouble: Double;
     function AsBoolean: Boolean;
     function AsString: UnicodeString;
+    function AsTopazSource: TTopazSourceString;
 
     class operator +(a: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
     class operator -(a: TTopazSourceDefineItemValue): TTopazSourceDefineItemValue;
@@ -332,11 +334,9 @@ const
     'DELEGATE', 'YIELD', 'GENERATOR', 'RECORD', 'UNION'
   );
 
-  TOPAZSOURCELEXER_PREP: array of TTopazSourceString = (
-    'DEFINE', 'UNDEFINE', 'MESSAGE', 'IF', 'ELSE', 'END'
-  );
-
 implementation
+
+uses Topaz.JIT;
 
 function TokensToString(const ATokens: TTopazSourceTokenArray
   ): TTopazSourceString;
@@ -464,6 +464,14 @@ begin
       Result := DataString;
     else Result := '';
   end;
+end;
+
+function TTopazSourceDefineItemValue.AsTopazSource: TTopazSourceString;
+begin
+  Result := AsString;
+
+  if Kind = vkString then
+    Result := #39 + AsString + #39;
 end;
 
 class operator TTopazSourceDefineItemValue.+(a: TTopazSourceDefineItemValue
@@ -763,7 +771,7 @@ function TTopazSourceDefineItemNativeFunctionDEF.CustomInvoke(
   AParams: TTopazSourceDefineNodeList; AData: TTopazSourceLexerData; out
   AResult: TTopazSourceDefineItemValue): Boolean;
 begin
-  Result := true;
+  Result := false;
   AResult := TTopazSourceDefineItemValue.Create((AParams[0].Kind = nkSymbol) and Assigned(AData.GetDefine(TTopazSourceDefineNodeSymbol(AParams[0]).Name)));
 end;
 
@@ -1205,6 +1213,9 @@ begin
   {$ELSEIF defined(CPU16)}
   AddDefine('CPU16', TTopazSourceDefineItemValue.Create);
   {$ENDIF}
+
+  AddDefine('TARGET_CPU', TTopazSourceDefineItemValue.Create({$include %FPCTargetCPU%}));
+  AddDefine('NATIVE_FUNCTIONS', TTopazSourceDefineItemValue.Create(IsNativeTopazSupported));
 
   FDefines['DEF'] := TTopazSourceDefineItemNativeFunctionDEF.Create;
   FDefines['NDEF'] := TTopazSourceDefineItemNativeFunctionNDEF.Create;
@@ -1740,6 +1751,11 @@ var
   |end ~ comment|
   }
 
+  procedure RaiseInvalidPrep; inline;
+  begin
+    raise ETopazLexerError.Create(FPosition, FPosition, secInvalidPreprocessor, []);
+  end;
+
   function ReadIdentifier: TTopazSourceString;
   begin
     Result := '';
@@ -1750,6 +1766,68 @@ var
     end;
   end;
 
+  function ReadWord: TTopazSourceString;
+  begin
+    Result := '';
+
+    while not (FCurrent in [#0, '~', '|']) and not TCharacter.IsWhiteSpace(FCurrent) do begin
+      Result += FCurrent;
+      Next;
+    end;
+  end;
+
+  procedure SkipComment;
+  begin
+    while (FCurrent <> #0) do begin
+      case FCurrent of
+        '~':
+          is_comment := true;
+        '|': begin
+          Next;
+          break;
+        end;
+        '\': begin
+          Next;
+          if FCurrent = '|' then Next;
+        end;
+      end;
+
+      Next;
+    end;
+  end;
+
+  procedure LDefine;
+  var
+    name: TTopazSourceString;
+  begin
+    name := ReadIdentifier;
+    SkipWhitespaces;
+
+    if FCurrent in ['~', '|'] then
+      SkipComment
+    else if FCurrent = ':' then begin
+      Next;
+
+      if FCurrent <> '=' then
+        RaiseInvalidPrep;
+
+      SkipWhitespaces;
+
+
+
+      SkipComment;
+    end else RaiseInvalidPrep;
+  end;
+
+  procedure LUndefine;
+  var
+    name: TTopazSourceString;
+  begin
+    name := ReadIdentifier;
+
+    if name
+  end;
+
 begin
   Next;
   str := ReadIdentifier;
@@ -1757,33 +1835,12 @@ begin
   SkipWhitespaces;
   str := TopazUpperCase(str);
 
-  if str = TOPAZSOURCELEXER_PREP[0] then begin
-
-  end else if str = TOPAZSOURCELEXER_PREP[1] then begin
-
-  end else if str = TOPAZSOURCELEXER_PREP[2] then begin
-
-  end else if str = TOPAZSOURCELEXER_PREP[3] then begin
-
-  end else if str = TOPAZSOURCELEXER_PREP[4] then begin
-
-  end else ;
-
-  while (FCurrent <> #0) do begin
-    case FCurrent of
-      '~':
-        is_comment := true;
-      '|': begin
-        Next;
-        break;
-      end;
-      '\': begin
-        Next;
-        if FCurrent = '|' then Next;
-      end;
-    end;
-
-    Next;
+  case str of
+    'DEFINE': LDefine;
+    'UNDEFINE': LUndefine;
+    'VALUE': LValue;
+    'IF': LIf;
+    else RaiseInvalidPrep;
   end;
 end;
 
