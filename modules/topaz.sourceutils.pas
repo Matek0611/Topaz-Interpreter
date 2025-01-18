@@ -114,6 +114,7 @@ type
       ACodeParams: array of Variant); overload;
     constructor Create(const ACode: TTopazRuntimeErrorCode;
       ACodeParams: array of Variant; ADocPos: TTopazSourcePosition); overload;
+    destructor Destroy; override;
 
     function ToString: TTopazSourceString; override;
 
@@ -267,6 +268,7 @@ type
   function UnicodeEnds(const AText: UnicodeString; const AEndings: array of UnicodeString): Boolean;
   function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
   function VariantArrayOfConst(AArray: TVariantArray): TVarRecArray;
+  function TextHas(const AText: UnicodeString; const AFragments: array of UnicodeString): Boolean;
 
   generic procedure Swap<T>(var A, B: T); overload;
 
@@ -301,7 +303,7 @@ var
 
 implementation
 
-uses LazUTF8, LazUTF16, Topaz.ByteCode.Interpreter;
+uses LazUTF8, LazUTF16, Topaz.ByteCode.Interpreter, Topaz.NativesAPI;
 
 const
   TopazSourceTokenKindStrings: array[TTopazSourceTokenKind] of TTopazSourceString = (
@@ -570,6 +572,17 @@ begin
   end;
 end;
 
+function TextHas(const AText: UnicodeString; const AFragments: array of UnicodeString): Boolean;
+var
+  i: SizeInt;
+begin
+  Result := false;
+
+  for i := Low(AFragments) to High(AFragments) do
+    if Pos(AFragments[i], AText) > 0 then
+      exit(True);
+end;
+
 generic procedure Swap<T>(var A, B: T);
 var
   tmp: T;
@@ -688,6 +701,14 @@ begin
   inherited Create(Ord(ACode), ACodeParams);
 
   FDocPos := ADocPos;
+end;
+
+destructor ETopazRuntimeError.Destroy;
+begin
+  if Code = Ord(recKeyboardInterrupt) then
+    CancelKeyboardInterrupt;
+
+  inherited Destroy;
 end;
 
 function ETopazRuntimeError.ToString: TTopazSourceString;

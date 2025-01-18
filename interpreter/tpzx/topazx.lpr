@@ -16,11 +16,14 @@ uses
   {$IFDEF UNIX}
   cthreads,
   {$ENDIF}
+  {$IFDEF DARWIN}
+  MacOSAll, CocoaAll,
+  {$ENDIF}
   {$IFDEF WINDOWS}
   Windows,
   {$ENDIF}
   Classes, SysUtils, CustApp, Math,
-  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI,
+  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI,
   Topaz.ByteCode.Interpreter;
 
 {$R *.res}
@@ -34,6 +37,7 @@ type
     VM: TTopazXVirtualMachine;
     UserCode, UserInput: TTopazSourceString;
     Interactive: Boolean;
+    CUIEnabled: Boolean;
 
     procedure DoRun; override;
   public
@@ -63,6 +67,11 @@ var
   inputend: 0..2 = 0;
 begin
   if Interactive then begin
+    if CUIEnabled then begin
+
+      exit;
+    end;
+
     ConsoleWrite('>>> ', ConsoleRGB(255, 124, 0));
 
     UserInput := ConsoleReadLine + LineEnding;
@@ -116,6 +125,8 @@ begin
 
   if HasOption('virtual-terminal') then
     TerminalVirtualProcessing := true;
+
+  CUIEnabled := not HasOption('simple-repl');
 
   VM := TTopazXVirtualMachine.Create;
   VM.OnWarning := @VMWarningEvent;

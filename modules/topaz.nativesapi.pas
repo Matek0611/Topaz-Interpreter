@@ -15,7 +15,7 @@ unit Topaz.NativesAPI;
 interface
 
 uses
-  {$ifdef Windows}Windows,{$endif}
+  {$ifdef Windows}Windows,{$else}BaseUnix, Unix, ctypes,{$endif}
   Classes, SysUtils, Character, FileUtil, Math,
   Topaz.SourceUtils;
 
@@ -115,6 +115,9 @@ const
   function TopazVersionText: UnicodeString;
   function TopazHelpText: UnicodeString;
 
+  function KeyboardInterrupted: Boolean;
+  procedure CancelKeyboardInterrupt;
+
   function ConsoleReadChar: UnicodeChar;
   function ConsoleReadLine: UnicodeString;
   function ConsoleRead: UnicodeString;
@@ -132,7 +135,17 @@ const
 
 implementation
 
-uses Topaz.ErrorCodes;
+uses Topaz.ErrorCodes, Topaz.CUI;
+
+{$ifndef Windows}
+function getwchar: WideChar; cdecl; external 'libc';
+
+const
+  WEOF = WideChar($FFFF);
+{$endif}
+
+var
+  KeyboardInterrupt: Boolean = false;
 
 { TTopazConsoleTableCell }
 
@@ -151,7 +164,6 @@ var
   i: SizeInt = 1;
   linetxt: UnicodeString = '';
   linesize: SizeInt = 0;
-  wordstart: SizeInt = 1;
 
   function SkipAEC: Boolean; inline;
   begin
@@ -419,6 +431,16 @@ begin
   Result += ConsoleRGB(255, 124, 0) + TopazHelpInfo[2] + ConsoleResetStyles + LineEnding + table.AsText;
 end;
 
+function KeyboardInterrupted: Boolean;
+begin
+  Result := KeyboardInterrupt;
+end;
+
+procedure CancelKeyboardInterrupt;
+begin
+  KeyboardInterrupt := false;
+end;
+
 function ConsoleReadChar: UnicodeChar;
 {$ifdef Windows}
 var
@@ -431,13 +453,16 @@ begin
   {$ifdef Windows}
     ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), @Result, 1, nread, nil);
   {$else}
-    Read(Result);
+    Result := getwchar;
+
+    if Result = WEOF then
+      raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
   {$endif}
   except
     Result := #0;
 
     {$ifndef Windows}
-    raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+    raise;
     {$endif}
   end;
 
@@ -448,9 +473,9 @@ begin
 end;
 
 function ConsoleReadLine: UnicodeString;
-{$ifdef Windows}
 var
   c: UnicodeChar;
+{$ifdef Windows}
   nread: DWORD = 0;
 {$endif}
 begin
@@ -470,13 +495,23 @@ begin
       Result += c;
     end;
   {$else}
-    ReadLn(Result);
+    while True do begin
+      c := getwchar;
+
+      if c = WEOF then
+        raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+
+      if c in [#0..#6, #10, #13] then
+        break;
+
+      Result += c;
+    end;
   {$endif}
   except
     Result := '';
 
     {$ifndef Windows}
-    raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+    raise;
     {$endif}
   end;
 
@@ -487,9 +522,9 @@ begin
 end;
 
 function ConsoleRead: UnicodeString;
-{$ifdef Windows}
 var
   c: UnicodeChar = #10;
+{$ifdef Windows}
   nread: DWORD = 0;
 {$endif}
 begin
@@ -517,13 +552,23 @@ begin
       ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), @c, 1, nread, nil);
     end;
   {$else}
-    Read(Result);
+    while True do begin
+      c := getwchar;
+
+      if c = WEOF then
+        raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+
+      if (c in [#0..#6, #10, #13]) or TCharacter.IsWhiteSpace(c) then
+        break;
+
+      Result += c;
+    end;
   {$endif}
   except
     Result := '';
 
     {$ifndef Windows}
-    raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+    raise;
     {$endif}
   end;
 
@@ -621,7 +666,7 @@ end;
 function ConsoleRGB(ARed, AGreen, ABlue: Byte; ABackground: Boolean
   ): UnicodeString;
 begin
-  if not TerminalVirtualProcessing then
+  if not TerminalVirtualProcessing or (TTCUIColor.SystemLevel < clTrueColor) then
     exit('');
 
   Result := UnicodeFormat(AEC_START + '%d8;2;%d;%d;%dm', [IfThen(ABackground, 4, 3), ARed, AGreen, ABlue]);
@@ -689,7 +734,26 @@ begin
     TopazArguments[j - i] := {%H-}ParamStr(j);
 end;
 
+{$ifndef Unix}
+function TopazBreakHandler(ACtrlBreak: Boolean): Boolean;
+begin
+  KeyboardInterrupt := true;
+  Result := true;
+end;
+{$else}
+procedure TopazBreakHandler(signum: Integer); cdecl;
+begin
+  KeyboardInterrupt := true;
+end;
+{$endif}
+
 initialization
+  {$ifdef Windows}
+  SysSetCtrlBreakHandler(@TopazBreakHandler);
+  {$else}
+  FpSignal(SIGINT, @TopazBreakHandler);
+  {$endif}
+
   TOPAZ_DEFAULT_PACKAGES_PATH := {%H-}ProgramDirectory + TOPAZ_DEFAULT_PACKAGES_PATH;
 
   SetupVirtualTerminalMode;

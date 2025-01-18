@@ -2,55 +2,10 @@
 
 type of
   TUIPropertyName = UnicodeString;
+  TUIPropertyValue = auto;
 
-  TUIPropertyValue = union(
-    AsNatural: LongNatural,
-    AsInteger: LongInteger,
-    AsFloat: Double,
-    AsBoolean: Boolean,
-    AsChar: UnicodeChar,
-    AsString: UnicodeString,
-    AsPointer: Pointer
-  );
-
-  TUIPropertyKind = enum(
-    pkNatural,
-    pkInteger,
-    pkFloat,
-    pkBoolean,
-    pkChar,
-    pkString,
-    pkPointer
-  );
-
-  TUIProperty = record(
-    Name: TUIPropertyName,
-    Kind: TUIPropertyKind,
-    Value: TUIPropertyValue
-  )
-    operator =(A, B: TUIProperty): Boolean =>
-      (A.Name = B.Name) and (A.Kind = B.Kind) and (A.Value = B.Value);
-  end;
-
-  TUIProperties = array of TUIPropertyName;
-
-  TUIPropertyGroup = record(
-    Name: UnicodeString,
-    Properties: TUIProperties
-  );
-
-  TUIPropertySet = array of TUIPropertyGroup;
+  TUIProperties = map of TUIPropertyName => TUIPropertyValue;
 end;
 
-extension(TUIPropertyGroup)
-  method Find(AName: TUIPropertyName): TUIProperty =>
-    (Self.Properties.Search(delegate () ));
 
-  method Add(AProperty: TUIProperty);
-  begin
-    if Self.Properties.Find(delegate ()) then
-
-    Self.Properties.Sort(delegate () );
-  end;
-end;
 

@@ -1825,7 +1825,7 @@ var
   begin
     name := ReadIdentifier;
 
-    if name
+    //if name
   end;
 
 begin
@@ -1838,8 +1838,8 @@ begin
   case str of
     'DEFINE': LDefine;
     'UNDEFINE': LUndefine;
-    'VALUE': LValue;
-    'IF': LIf;
+    //'VALUE': LValue;
+    //'IF': LIf;
     else RaiseInvalidPrep;
   end;
 end;

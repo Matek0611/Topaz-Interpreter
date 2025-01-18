@@ -13,7 +13,7 @@ uses
   Topaz.ErrorCodes, Topaz.CodeAnalyzer, Topaz.Regex, 
   Topaz.ByteCode.Interpreter, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter, 
   Topaz.NativesAPI, Topaz.Packages, Topaz.ByteCode.GC, 
-  Topaz.ByteCode.Operators, Topaz.JIT, LazarusPackageIntf;
+  Topaz.ByteCode.Operators, Topaz.JIT, Topaz.CUI, LazarusPackageIntf;
 
 implementation
 
@@ -22,5 +22,5 @@ begin
 end;
 
 initialization
-  RegisterPackage('TopazPkg', @Register);
+  RegisterPackage('TopazPkg',@Register);
 end.

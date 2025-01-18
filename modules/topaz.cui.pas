@@ -1,0 +1,478 @@
+unit Topaz.CUI;
+
+{$mode objfpc}{$H+}
+{$modeswitch advancedrecords}
+{$WARN 3031 off : Values in enumeration types have to be ascending}
+
+interface
+
+uses
+  Classes, SysUtils,
+  {$ifdef Windows}Win32Proc,{$endif}
+  Topaz.NativesAPI, Topaz.SourceUtils;
+
+type
+
+  TTCUIControlStatus = set of (csHovering, csPressing);
+
+  TTCUIControlState = (
+    csNormal,
+    csFocused, csInactive,
+    csHovered, csPressed
+  );
+
+  TTCUIBasicColor = 0..16;
+
+  TTCUINamedBasicColor = (
+    bcBlack, bcDarkBlue, bcDarkGreen, bcTeal, bcDarkRed, bcMagenta, bcOlive,
+    bcSilver, bcGray, bcBlue, bcGreen, bcAqua, bcRed, bcPink, bcYellow, bcWhite,
+    bcTransparent = $10
+  );
+
+  TTCUIColorLevel = (clNone, cl16, cl256, clTrueColor);
+
+  { TTCUIColor }
+
+  TTCUIColor = packed record
+  strict private class var
+    FSystemLevel: TTCUIColorLevel;
+  public
+    constructor Create(ABasic: TTCUIBasicColor);
+    constructor Create(AStandard: Byte);
+    constructor Create(ARed, AGreen, ABlue: Byte);
+
+    function IsTransparent: Boolean;
+    class function Transparent: TTCUIColor; static;
+
+    class property SystemLevel: TTCUIColorLevel read FSystemLevel;
+  public
+  case Level: TTCUIColorLevel of
+    clNone: ();
+    cl16: (Basic: TTCUIBasicColor);
+    cl256: (Standard: Byte);
+    clTrueColor: (Red, Green, Blue: Byte);
+  end;
+
+const
+  csSelected = csPressed;
+
+  operator :=(AName: TTCUINamedBasicColor): TTCUIBasicColor;
+  operator :=(AValue: TTCUIBasicColor): TTCUINamedBasicColor;
+  operator :=(AValue: TTCUIColor): TTCUIBasicColor;
+  operator :=(AValue: TTCUIBasicColor): TTCUIColor;
+
+  function DetermineSystemColorLevel: TTCUIColorLevel;
+
+type
+
+  { TTCUIColorSet }
+
+  TTCUIColorSet = packed record
+  public
+    Foreground, Background: TTCUIColor;
+  public
+    constructor Create(AForeground, ABackground: TTCUIColor);
+
+    function IsTransparent: Boolean;
+
+    class function Transparent: TTCUIColorSet; static;
+    class function Monochromatic: TTCUIColorSet; static;
+  end;
+
+  TTCUIControlStateColors = array[TTCUIControlState] of TTCUIColorSet;
+
+  { TTCUIChar }
+
+  TTCUIChar = packed record
+  public
+    Code: UnicodeChar;
+    Color: TTCUIColorSet;
+  public
+    constructor Create(ACode: UnicodeChar; AColor: TTCUIColorSet);
+
+    procedure Change(ACode: UnicodeChar; AColor: TTCUIColorSet);
+
+    class operator :=(AValue: UnicodeChar): TTCUIChar;
+    class operator :=(AValue: TTCUIChar): UnicodeChar;
+  end;
+
+  TTCUIChars = array of TTCUIChar;
+  TTCUICharOffsets = array of TTCUIChars;
+
+  { TTCUICursor }
+
+  TTCUICursor = packed record
+  public
+    Position: TPoint;
+    Visible: Boolean;
+  public
+    constructor Create(APosition: TPoint; AVisible: Boolean = True);
+  end;
+
+  { TTCUIClip }
+
+  TTCUIClip = packed record
+  public
+    Bounds: TRect;
+    Visible: Boolean;
+  public
+    constructor Create(ABounds: TRect; AVisible: Boolean = True);
+  end;
+
+  TTCUILineType = (
+    ltSingle, ltSingleRounded, ltDouble
+  );
+
+  { TTCUIRenderer }
+
+  TTCUIRenderer = class
+  protected
+    FChars: TTCUIChars;
+    FOffsets: TTCUICharOffsets;
+    FCursor: TTCUICursor;
+    FWidth: Integer;
+    FHeight: Integer;
+    FTranslation: TPoint;
+    FClip: TTCUIClip;
+    FLastClip: TTCUIClip;
+    FClipCopied: Boolean;
+  public
+    constructor Create;
+
+    function ShowCursor(APos: TPoint): Boolean; overload;
+    function ShowCursor(AX, AY: Integer): Boolean; overload;
+    procedure HideCursor;
+    function Visible: Boolean;
+
+    function ReadCharacter(AX, AY: Integer; var AChar: TTCUIChar): Boolean;
+    function WriteCharacter(AX, AY: Integer; ACode: UnicodeChar; AColor: TTCUIColorSet): Boolean;
+
+    procedure ClearSurface(ACode: UnicodeChar; AColor: TTCUIColorSet);
+    procedure Clear(ACode: UnicodeChar; AColor: TTCUIColorSet);
+
+    //procedure FillRect(ARect: TRect; AChar: TTCUIChar);
+    //procedure StrokeRect(ARect: TRect; );
+  end;
+
+implementation
+
+function HasEnvVar(AName: UnicodeString): Boolean; inline;
+begin
+  Result := GetEnvironmentVariable(AName) <> '';
+end;
+
+function EnvVar(AName: UnicodeString): UnicodeString; inline;
+begin
+  Result := GetEnvironmentVariable(AName);
+end;
+
+operator :=(AName: TTCUINamedBasicColor): TTCUIBasicColor;
+begin
+  Result := Ord(AName);
+end;
+
+operator :=(AValue: TTCUIBasicColor): TTCUINamedBasicColor;
+begin
+  Result := TTCUINamedBasicColor(AValue);
+end;
+
+operator :=(AValue: TTCUIColor): TTCUIBasicColor;
+begin
+  Result := AValue.Basic;
+end;
+
+operator :=(AValue: TTCUIBasicColor): TTCUIColor;
+begin
+  Result := TTCUIColor.Create(AValue);
+end;
+
+function DetermineSystemColorLevel: TTCUIColorLevel;
+var
+  t_version: LongInt;
+begin
+  Result := clNone;
+
+  if (EnvVar('TERM') = 'dumb') then
+    exit;
+
+  if (HasEnvVar('TF_BUILD') and HasEnvVar('AGENT_NAME')) then
+    exit(cl16);
+
+  {$ifdef Windows}
+  if (WindowsVersion >= wv10) and (Win32BuildNumber >= 10586) then begin
+    if Win32BuildNumber >= 14931 then
+      exit(clTrueColor)
+    else
+      exit(cl256);
+  end else exit(cl16);
+  {$endif}
+
+  if HasEnvVar('CI') then
+    case EnvVar('CI') of
+      'TRAVIS', 'APPVEYOR', 'GITLAB_CI', 'BUILDKITE', 'DRONE':
+        exit(cl16);
+      'GITHUB_ACTIONS', 'GITEA_ACTIONS', 'CIRCLECI':
+        exit(clTrueColor);
+      else exit;
+    end;
+
+  if (EnvVar('COLORTERM') = 'truecolor') or (EnvVar('TERM') = 'xterm-kitty') then
+    exit(clTrueColor);
+
+  if HasEnvVar('TERM_PROGRAM') then
+    case EnvVar('TERM_PROGRAM') of
+      'Apple_Terminal':
+        exit(cl256);
+      'iTerm.app': begin
+        if TryStrToInt(String(EnvVar('TERM_PROGRAM_VERSION')).Split('.')[0], t_version) then
+          if t_version >= 3 then
+            exit(clTrueColor)
+          else
+            exit(cl256);
+      end;
+    end;
+
+  if Pos('-256', EnvVar('TERM')) > 0 then
+    exit(cl256);
+
+  if HasEnvVar('COLORTERM') or TextHas(EnvVar('TERM'), ['screen', 'xterm', 'vt100', 'vt220', 'rxvt', 'color', 'ansi', 'cygwin', 'linux']) then
+    exit(cl16);
+end;
+
+{ TTCUIColor }
+
+constructor TTCUIColor.Create(ABasic: TTCUIBasicColor);
+begin
+  Level := cl16;
+  Basic := ABasic;
+end;
+
+constructor TTCUIColor.Create(AStandard: Byte);
+begin
+  Level := cl256;
+  Standard := AStandard;
+end;
+
+constructor TTCUIColor.Create(ARed, AGreen, ABlue: Byte);
+begin
+  Level := clTrueColor;
+  Red := ARed;
+  Green := AGreen;
+  Blue := ABlue;
+end;
+
+function TTCUIColor.IsTransparent: Boolean;
+begin
+  Result := (Level = cl16) and (Basic = TTCUIBasicColor(bcTransparent));
+end;
+
+class function TTCUIColor.Transparent: TTCUIColor;
+begin
+  Result := TTCUIColor.Create(bcTransparent);
+end;
+
+{ TTCUIColorSet }
+
+constructor TTCUIColorSet.Create(AForeground, ABackground: TTCUIColor);
+begin
+  Foreground := AForeground;
+  Background := ABackground;
+end;
+
+function TTCUIColorSet.IsTransparent: Boolean;
+begin
+  Result := Foreground.IsTransparent and Background.IsTransparent;
+end;
+
+class function TTCUIColorSet.Transparent: TTCUIColorSet;
+begin
+  Result := TTCUIColorSet.Create(TTCUIBasicColor(bcTransparent), TTCUIBasicColor(bcTransparent));
+end;
+
+class function TTCUIColorSet.Monochromatic: TTCUIColorSet;
+begin
+  Result := TTCUIColorSet.Create(TTCUIBasicColor(bcWhite), TTCUIBasicColor(bcBlack));
+end;
+
+{ TTCUIChar }
+
+constructor TTCUIChar.Create(ACode: UnicodeChar; AColor: TTCUIColorSet);
+begin
+  Code := ACode;
+  Color := AColor;
+end;
+
+procedure TTCUIChar.Change(ACode: UnicodeChar; AColor: TTCUIColorSet);
+begin
+  if ACode > #0 then
+    Code := ACode;
+
+  if not AColor.Foreground.IsTransparent then
+    Color.Foreground := AColor.Foreground;
+
+  if not AColor.Background.IsTransparent then
+    Color.Background := AColor.Background;
+end;
+
+class operator TTCUIChar.:=(AValue: UnicodeChar): TTCUIChar;
+begin
+  Result := TTCUIChar.Create(AValue, TTCUIColorSet.Monochromatic);
+end;
+
+class operator TTCUIChar.:=(AValue: TTCUIChar): UnicodeChar;
+begin
+  Result := AValue.Code;
+end;
+
+{ TTCUICursor }
+
+constructor TTCUICursor.Create(APosition: TPoint; AVisible: Boolean);
+begin
+  Position := APosition;
+  Visible := AVisible;
+end;
+
+{ TTCUIClip }
+
+constructor TTCUIClip.Create(ABounds: TRect; AVisible: Boolean);
+begin
+  Bounds := ABounds;
+  Visible := AVisible;
+end;
+
+{ TTCUIRenderer }
+
+constructor TTCUIRenderer.Create;
+begin
+  FChars := nil;
+  FOffsets := nil;
+  FCursor := TTCUICursor.Create(TPoint.Zero, False);
+  FWidth := 0;
+  FHeight := 0;
+  FTranslation := TPoint.Zero;
+  FClip := TTCUIClip.Create(TRect.Empty, False);
+  FLastClip := FClip;
+  FClipCopied := False;
+end;
+
+function TTCUIRenderer.ShowCursor(APos: TPoint): Boolean;
+begin
+  Result := False;
+  APos.Offset(FTranslation);
+
+  if not FClip.Bounds.Contains(APos) then begin
+    FCursor.Visible := false;
+    exit;
+  end;
+
+  FCursor.Visible := True;
+  FCursor.Position := APos;
+  Result := True;
+end;
+
+function TTCUIRenderer.ShowCursor(AX, AY: Integer): Boolean;
+begin
+  Result := ShowCursor(TPoint.Create(AX, AY));
+end;
+
+procedure TTCUIRenderer.HideCursor;
+begin
+  FCursor.Visible := False;
+end;
+
+function TTCUIRenderer.Visible: Boolean;
+begin
+  Result := Assigned(FChars) and FClip.Visible;
+end;
+
+function TTCUIRenderer.ReadCharacter(AX, AY: Integer; var AChar: TTCUIChar):
+  Boolean;
+var
+  pos: TPoint;
+  c: ^TTCUIChar;
+begin
+  Result := False;
+
+  if not Visible then
+    exit;
+
+  pos := TPoint.Create(AX, AY);
+  pos.Offset(FTranslation);
+
+  if not FClip.Bounds.Contains(pos) then
+    exit;
+
+  c := @FOffsets[pos.Y, AX];
+  AChar.Code := c^.Code;
+
+  if not c^.Color.IsTransparent then
+    AChar.Color := c^.Color
+  else begin
+    if not c^.Color.Foreground.IsTransparent then
+      AChar.Color.Foreground := c^.Color.Foreground;
+
+    if not c^.Color.Background.IsTransparent then
+      AChar.Color.Background := c^.Color.Background;
+  end;
+
+  Result := True;
+end;
+
+function TTCUIRenderer.WriteCharacter(AX, AY: Integer; ACode: UnicodeChar;
+  AColor: TTCUIColorSet): Boolean;
+var
+  pos: TPoint;
+  c: ^TTCUIChar;
+begin
+  Result := False;
+
+  if not Visible then
+    exit;
+
+  pos := TPoint.Create(AX, AY);
+  pos.Offset(FTranslation);
+
+  if not FClip.Bounds.Contains(pos) then
+    exit;
+
+  c := @FOffsets[pos.Y, AX];
+
+  if (ACode > #0) and not AColor.IsTransparent then
+    c^ := TTCUIChar.Create(ACode, AColor)
+  else
+    c^.Change(ACode, AColor);
+end;
+
+procedure TTCUIRenderer.ClearSurface(ACode: UnicodeChar; AColor: TTCUIColorSet);
+var
+  c: TTCUIChar;
+  i: SizeInt;
+begin
+  if not Visible then
+    exit;
+
+  c := TTCUIChar.Create(ACode, TTCUIColorSet.Monochromatic);
+
+  if not AColor.Foreground.IsTransparent then
+    c.Color.Foreground := AColor.Foreground;
+  if not AColor.Background.IsTransparent then
+    c.Color.Background := AColor.Background;
+
+  for i := Low(FChars) to High(FChars) do
+    FChars[i] := c;
+end;
+
+procedure TTCUIRenderer.Clear(ACode: UnicodeChar; AColor: TTCUIColorSet);
+begin
+  if not Visible then
+    exit;
+
+
+end;
+
+initialization
+  TTCUIColor.FSystemLevel := DetermineSystemColorLevel;
+  TerminalVirtualProcessing := TTCUIColor.FSystemLevel > cl16;
+
+end.
+

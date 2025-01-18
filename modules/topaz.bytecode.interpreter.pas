@@ -1146,7 +1146,6 @@ uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
 
 var
   DefaultAutoType: TTopazXType = nil;
-  KeyboardInterrupt: Boolean = false;
 
 { TTopazXAtom }
 
@@ -5824,8 +5823,8 @@ begin
     while pos < Length(ACode) do begin
       Inc(pos);
 
-      if KeyboardInterrupt then begin
-        KeyboardInterrupt := false;
+      if KeyboardInterrupted then begin
+        CancelKeyboardInterrupt;
         DoRaiseTopazException(recKeyboardInterrupt, []);
       end;
 
@@ -6123,18 +6122,9 @@ begin
     FOnWarning(AKind, AFileName, AMsg, APos);
 end;
 
-
-function TopazBreakHandler(ACtrlBreak: Boolean): Boolean;
-begin
-  KeyboardInterrupt := true;
-  Result := true;
-end;
-
 initialization
   DefaultAutoType := TTopazXTypeInteger.Create(tnsNormal);
   TTopazXTypeInterface.TopazXIUnknownInstance := nil;
-
-  SysSetCtrlBreakHandler(@TopazBreakHandler);
 
 finalization
   DefaultAutoType.Free;
