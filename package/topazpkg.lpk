@@ -101,11 +101,11 @@
       </Item17>
       <Item18>
         <Filename Value="..\modules\topaz.jit.pas"/>
-        <UnitName Value="topaz.jit"/>
+        <UnitName Value="Topaz.JIT"/>
       </Item18>
       <Item19>
         <Filename Value="..\modules\topaz.cui.pas"/>
-        <UnitName Value="topaz.cui"/>
+        <UnitName Value="Topaz.CUI"/>
       </Item19>
     </Files>
     <CompatibilityMode Value="True"/>

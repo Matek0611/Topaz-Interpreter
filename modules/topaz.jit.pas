@@ -366,7 +366,7 @@ begin
       $48, $89, $E5, // mov rbp, rsp
       $48, $8D, $A4, $24 // lea rsp, [rsp ...
     ]);
-    AddInstructions(ACode, LongRec(-LocalFullSize).Bytes); // ... - LocalFullSize]
+    AddInstructions(ACode, LongRec(Int32(-LocalFullSize)).Bytes); // ... - LocalFullSize]
   {$endif}
 end;
 

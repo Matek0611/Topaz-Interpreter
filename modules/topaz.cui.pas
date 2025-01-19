@@ -7,8 +7,7 @@ unit Topaz.CUI;
 interface
 
 uses
-  Classes, SysUtils,
-  {$ifdef Windows}Win32Proc,{$endif}
+  Classes, SysUtils, Types, Math,
   Topaz.NativesAPI, Topaz.SourceUtils;
 
 type
@@ -34,7 +33,7 @@ type
   { TTCUIColor }
 
   TTCUIColor = packed record
-  strict private class var
+  strict private {%H-}class var
     FSystemLevel: TTCUIColorLevel;
   public
     constructor Create(ABasic: TTCUIBasicColor);
@@ -120,7 +119,15 @@ type
   end;
 
   TTCUILineType = (
-    ltSingle, ltSingleRounded, ltDouble
+    ltSimple,
+    ltSingle, ltSingleRounded, ltSingleHeavy,
+    ltDashed, ltDashedHeavy,
+    ltDouble
+  );
+
+  TTCUILinePosition = (
+    lpTopLeft, lpTop, lpTopRight, lpRight, lpBottomRight, lpBottom,
+    lpBottomLeft, lpLeft
   );
 
   { TTCUIRenderer }
@@ -150,9 +157,20 @@ type
     procedure ClearSurface(ACode: UnicodeChar; AColor: TTCUIColorSet);
     procedure Clear(ACode: UnicodeChar; AColor: TTCUIColorSet);
 
-    //procedure FillRect(ARect: TRect; AChar: TTCUIChar);
-    //procedure StrokeRect(ARect: TRect; );
+    procedure FillRect(ARect: TRect; AChar: TTCUIChar);
+    procedure StrokeRect(ARect: TRect; AColor: TTCUIColorSet; ALineType: TTCUILineType);
   end;
+
+const
+  TCUILineCodes: array[TTCUILineType] of array[TTCUILinePosition] of UnicodeChar = (
+    ('+', '-', '+', '|', '+', '-', '+', '|'), // ltSimple
+    (#$250C, #$2500, #$2510, #$2502, #$2518, #$2500, #$2514, #$2502), // ltSingle
+    (#$256D, #$2500, #$256E, #$2502, #$256F, #$2500, #$2570, #$2502), // ltSingleRounded
+    (#$250F, #$2501, #$2513, #$2503, #$251B, #$2501, #$2517, #$2503), // ltSingleHeavy
+    (#$250C, #$2504, #$2510, #$2506, #$2518, #$2504, #$2514, #$2506), // ltDashed
+    (#$250F, #$2505, #$2513, #$2507, #$251B, #$2505, #$2517, #$2507), // ltDashedHeavy
+    (#$2554, #$2550, #$2557, #$2551, #$255D, #$2550, #$255A, #$2551)  // ltDouble
+  );
 
 implementation
 
@@ -199,7 +217,7 @@ begin
     exit(cl16);
 
   {$ifdef Windows}
-  if (WindowsVersion >= wv10) and (Win32BuildNumber >= 10586) then begin
+  if (Win32MajorVersion >= 10) and (Win32BuildNumber >= 10586) then begin
     if Win32BuildNumber >= 14931 then
       exit(clTrueColor)
     else
@@ -467,7 +485,79 @@ begin
   if not Visible then
     exit;
 
+  if (FClip.Bounds.Location = TPoint.Zero) and (FClip.Bounds.Size = TSize.Create(FWidth, FHeight)) then
+    ClearSurface(ACode, AColor)
+  else
+    FillRect(
+      TRect.Create(
+        FClip.Bounds.Left - FTranslation.X,
+        FClip.Bounds.Top - FTranslation.Y,
+        FClip.Bounds.Right - FTranslation.X,
+        FClip.Bounds.Bottom - FTranslation.Y
+      ),
+      TTCUIChar.Create(ACode, AColor)
+    );
+end;
 
+procedure TTCUIRenderer.FillRect(ARect: TRect; AChar: TTCUIChar);
+var
+  x, y: SizeInt;
+begin
+  if not Visible then
+    exit;
+
+  ARect.TopLeft.Offset(FTranslation);
+  ARect.BottomRight.Offset(FTranslation);
+
+  ARect := TRect.Create(
+    Max(ARect.Left, FClip.Bounds.Left),
+    Max(ARect.Top, FClip.Bounds.Top),
+    Min(ARect.Right, FClip.Bounds.Right),
+    Min(ARect.Bottom, FClip.Bounds.Bottom)
+  );
+
+  if (ARect.Left > ARect.Right) or (ARect.Top > ARect.Bottom) then
+    exit;
+
+  for y := ARect.Top to ARect.Bottom do
+    for x := ARect.Left to ARect.Right do
+      if (AChar.Code > #0) and not AChar.Color.IsTransparent then
+        FOffsets[y, x] := AChar
+      else
+        FOffsets[y, x].Change(AChar.Code, AChar.Color);
+end;
+
+procedure TTCUIRenderer.StrokeRect(ARect: TRect; AColor: TTCUIColorSet;
+  ALineType: TTCUILineType);
+var
+  origin: TRect;
+  x, y: SizeInt;
+begin
+  if not Visible then
+    exit;
+
+  ARect.TopLeft.Offset(FTranslation);
+  ARect.BottomRight.Offset(FTranslation);
+
+  origin := ARect;
+  ARect := TRect.Create(
+    Max(ARect.Left, FClip.Bounds.Left),
+    Max(ARect.Top, FClip.Bounds.Top),
+    Min(ARect.Right, FClip.Bounds.Right),
+    Min(ARect.Bottom, FClip.Bounds.Bottom)
+  );
+
+  if (ARect.Left > ARect.Right) or (ARect.Top > ARect.Bottom) then
+    exit;
+
+  if ARect.Top = origin.Top then
+    for x := ARect.Left to ARect.Right do
+      if AColor.IsTransparent then
+        FOffsets[ARect.Top, x].Change(TCUILineCodes[ALineType, lpTop], AColor)
+      else
+        FOffsets[ARect.Top, x] := TTCUIChar.Create(TCUILineCodes[ALineType, lpTop], AColor);
+
+  //...
 end;
 
 initialization
