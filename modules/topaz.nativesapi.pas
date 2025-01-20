@@ -139,9 +139,11 @@ uses Topaz.ErrorCodes, Topaz.CUI;
 
 {$ifndef Windows}
 function getwchar: WideChar; cdecl; external 'libc';
+procedure setlocale(cat: integer; p: pchar); cdecl; external 'libc';
 
 const
   WEOF = WideChar($FFFF);
+  LC_ALL = 6;
 {$endif}
 
 var
@@ -751,6 +753,7 @@ initialization
   {$ifdef Windows}
   SysSetCtrlBreakHandler(@TopazBreakHandler);
   {$else}
+  setlocale(LC_ALL, PChar(''));
   FpSignal(SIGINT, @TopazBreakHandler);
   {$endif}
 

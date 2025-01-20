@@ -54,6 +54,7 @@ type
 
 const
   csSelected = csPressed;
+  TCUINoneColor: TTCUIColor = (Level: clNone{%H-});
 
   operator :=(AName: TTCUINamedBasicColor): TTCUIBasicColor;
   operator :=(AValue: TTCUIBasicColor): TTCUINamedBasicColor;
@@ -79,6 +80,14 @@ type
   end;
 
   TTCUIControlStateColors = array[TTCUIControlState] of TTCUIColorSet;
+
+const
+  TCUIEmptyColorSet: TTCUIColorSet = (
+    Foreground: (Level: clNone{%H-});
+    Background: (Level: clNone{%H-})
+  );
+
+type
 
   { TTCUIChar }
 
@@ -118,6 +127,29 @@ type
     constructor Create(ABounds: TRect; AVisible: Boolean = True);
   end;
 
+  TTCUITextParamsFlag = (
+    pfMultiline, pfUseColors, pfShowShortcut, pfWidthClip, pfWidthTextFit,
+    pfWrap
+  );
+  TTCUITextParamsFlags = set of TTCUITextParamsFlag;
+
+  { TTCUITextParams }
+
+  TTCUITextParams = packed record
+  public
+    Position: TPoint;
+    Flags: TTCUITextParamsFlags;
+    Width: Integer;
+    Align: TAlignment;
+    Color: TTCUIColorSet;
+    ShortcutPosition: Integer;
+    ShortcutColor: TTCUIColorSet;
+  public
+    constructor Create(APosition: TPoint; AFlags: TTCUITextParamsFlags = [];
+      AWidth: Integer = 0; AAlign: TAlignment = taLeftJustify;
+      AShortcutPosition: Integer = -1);
+  end;
+
   TTCUILineType = (
     ltSimple,
     ltSingle, ltSingleRounded, ltSingleHeavy,
@@ -128,6 +160,13 @@ type
   TTCUILinePosition = (
     lpTopLeft, lpTop, lpTopRight, lpRight, lpBottomRight, lpBottom,
     lpBottomLeft, lpLeft
+  );
+
+  TTCUISpecialSymbol = (
+    ssEmpty, ssShadeLight, ssShadeMedium, ssShadeDark, ssFill,
+    ssMenu, ssClose, ssMaximize, ssRestore,
+    ssCheckboxOff, ssCheckboxOn, ssRadioOff, ssRadioOn
+
   );
 
   { TTCUIRenderer }
@@ -152,13 +191,33 @@ type
     function Visible: Boolean;
 
     function ReadCharacter(AX, AY: Integer; var AChar: TTCUIChar): Boolean;
-    function WriteCharacter(AX, AY: Integer; ACode: UnicodeChar; AColor: TTCUIColorSet): Boolean;
+    function WriteCharacter(AX, AY: Integer; ACode: UnicodeChar;
+      AColor: TTCUIColorSet): Boolean;
+    function WriteSpecialSymbol(AX, AY: Integer; ASymbol: TTCUISpecialSymbol;
+      AColor: TTCUIColorSet): Boolean; inline;
+    procedure WriteText(const AText: UnicodeString; const AParams: TTCUITextParams);
 
     procedure ClearSurface(ACode: UnicodeChar; AColor: TTCUIColorSet);
     procedure Clear(ACode: UnicodeChar; AColor: TTCUIColorSet);
 
     procedure FillRect(ARect: TRect; AChar: TTCUIChar);
     procedure StrokeRect(ARect: TRect; AColor: TTCUIColorSet; ALineType: TTCUILineType);
+    procedure Rectangle(ARect: TRect; AFill: TTCUIChar; ABorderColor: TTCUIColorSet;
+      ALineType: TTCUILineType); inline;
+  end;
+
+  { TTCUISurface }
+
+  TTCUISurface = class(TTCUIRenderer)
+  public
+    procedure Recreate(AWidth, AHeight: Integer; AFill: TTCUIChar);
+    procedure Resize(AWidth, AHeight: Integer; AFill: TTCUIChar);
+    procedure Reset; inline;
+
+    property Chars: TTCUIChars read FChars;
+    property Cursor: TTCUICursor read FCursor;
+    property Width: Integer read FWidth;
+    property Height: Integer read FHeight;
   end;
 
 const
@@ -170,6 +229,12 @@ const
     (#$250C, #$2504, #$2510, #$2506, #$2518, #$2504, #$2514, #$2506), // ltDashed
     (#$250F, #$2505, #$2513, #$2507, #$251B, #$2505, #$2517, #$2507), // ltDashedHeavy
     (#$2554, #$2550, #$2557, #$2551, #$255D, #$2550, #$255A, #$2551)  // ltDouble
+  );
+  TCUISpecialSymbols: array[TTCUISpecialSymbol] of UnicodeChar = (
+    #$0020, #$2591, #$2592, #$2593, #$2588,
+    #$2261, #$22A0, #$229E, #$22A1,
+    #$2610, #$2611, #$25CB, #$25CF
+
   );
 
 implementation
@@ -358,6 +423,21 @@ begin
   Visible := AVisible;
 end;
 
+{ TTCUITextParams }
+
+constructor TTCUITextParams.Create(APosition: TPoint;
+  AFlags: TTCUITextParamsFlags; AWidth: Integer; AAlign: TAlignment;
+  AShortcutPosition: Integer);
+begin
+  Position := APosition;
+  Flags := AFlags;
+  Width := AWidth;
+  Align := AAlign;
+  ShortcutPosition := AShortcutPosition;
+  Color := TCUIEmptyColorSet;
+  ShortcutColor := TCUIEmptyColorSet;
+end;
+
 { TTCUIRenderer }
 
 constructor TTCUIRenderer.Create;
@@ -461,6 +541,18 @@ begin
     c^.Change(ACode, AColor);
 end;
 
+function TTCUIRenderer.WriteSpecialSymbol(AX, AY: Integer;
+  ASymbol: TTCUISpecialSymbol; AColor: TTCUIColorSet): Boolean;
+begin
+  Result := WriteCharacter(AX, AY, TCUISpecialSymbols[ASymbol], AColor);
+end;
+
+procedure TTCUIRenderer.WriteText(const AText: UnicodeString;
+  const AParams: TTCUITextParams);
+begin
+
+end;
+
 procedure TTCUIRenderer.ClearSurface(ACode: UnicodeChar; AColor: TTCUIColorSet);
 var
   c: TTCUIChar;
@@ -557,7 +649,120 @@ begin
       else
         FOffsets[ARect.Top, x] := TTCUIChar.Create(TCUILineCodes[ALineType, lpTop], AColor);
 
+  if ARect.Bottom = origin.Bottom then
+    for x := ARect.Left to ARect.Right do
+      if AColor.IsTransparent then
+        FOffsets[ARect.Bottom, x].Change(TCUILineCodes[ALineType, lpBottom], AColor)
+      else
+        FOffsets[ARect.Bottom, x] := TTCUIChar.Create(TCUILineCodes[ALineType, lpBottom], AColor);
+
+  if ARect.Left = origin.Left then
+    for y := ARect.Top to ARect.Bottom do
+      if AColor.IsTransparent then
+        FOffsets[y, ARect.Left].Change(TCUILineCodes[ALineType, lpLeft], AColor)
+      else
+        FOffsets[y, ARect.Left] := TTCUIChar.Create(TCUILineCodes[ALineType, lpLeft], AColor);
+
+  if ARect.Right = origin.Right then
+    for y := ARect.Top to ARect.Bottom do
+      if AColor.IsTransparent then
+        FOffsets[y, ARect.Right].Change(TCUILineCodes[ALineType, lpRight], AColor)
+      else
+        FOffsets[y, ARect.Right] := TTCUIChar.Create(TCUILineCodes[ALineType, lpRight], AColor);
+
+  if ARect.Top = origin.Top then begin
+    if ARect.Left = origin.Left then
+      if AColor.IsTransparent then
+        FOffsets[ARect.Top, ARect.Left].Change(TCUILineCodes[ALineType, lpTopLeft], AColor)
+      else
+        FOffsets[ARect.Top, ARect.Left] := TTCUIChar.Create(TCUILineCodes[ALineType, lpTopLeft], AColor);
+
+    if ARect.Right = origin.Right then
+      if AColor.IsTransparent then
+        FOffsets[ARect.Top, ARect.Right].Change(TCUILineCodes[ALineType, lpTopRight], AColor)
+      else
+        FOffsets[ARect.Top, ARect.Right] := TTCUIChar.Create(TCUILineCodes[ALineType, lpTopRight], AColor);
+  end;
+
+  if ARect.Bottom = origin.Bottom then begin
+    if ARect.Left = origin.Left then
+      if AColor.IsTransparent then
+        FOffsets[ARect.Bottom, ARect.Left].Change(TCUILineCodes[ALineType, lpBottomLeft], AColor)
+      else
+        FOffsets[ARect.Bottom, ARect.Left] := TTCUIChar.Create(TCUILineCodes[ALineType, lpBottomLeft], AColor);
+
+    if ARect.Right = origin.Right then
+      if AColor.IsTransparent then
+        FOffsets[ARect.Bottom, ARect.Right].Change(TCUILineCodes[ALineType, lpBottomRight], AColor)
+      else
+        FOffsets[ARect.Bottom, ARect.Right] := TTCUIChar.Create(TCUILineCodes[ALineType, lpBottomRight], AColor);
+  end;
+end;
+
+procedure TTCUIRenderer.Rectangle(ARect: TRect; AFill: TTCUIChar;
+  ABorderColor: TTCUIColorSet; ALineType: TTCUILineType);
+begin
+  FillRect(ARect, AFill);
+  StrokeRect(ARect, ABorderColor, ALineType);
+end;
+
+{ TTCUISurface }
+
+procedure TTCUISurface.Recreate(AWidth, AHeight: Integer; AFill: TTCUIChar);
+var
+  y, x: SizeInt;
+begin
+  if (AWidth < 1) or (AHeight < 1) then
+    exit;
+
+  if (AWidth = FWidth) and (AHeight = FHeight) then begin
+    Clear(AFill.Code, AFill.Color);
+    exit;
+  end;
+
+  SetLength(FChars, AWidth * AHeight);
+  SetLength(FOffsets, AHeight);
+
+  for y := 0 to AHeight-1 do begin
+    SetLength(FOffsets[y], Width);
+
+    for x := 0 to AWidth-1 do begin
+      FOffsets[y, x] := AFill;
+      FChars[y * x + x] := AFill;
+    end;
+  end;
+
+  FWidth := AWidth;
+  FHeight := AHeight;
+  Reset;
+end;
+
+procedure TTCUISurface.Resize(AWidth, AHeight: Integer; AFill: TTCUIChar);
+begin
+  if not Assigned(FChars) then begin
+    Recreate(AWidth, AHeight, AFill);
+    exit;
+  end;
+
+  if (AWidth < 1) or (AHeight < 1) or ((AWidth = FWidth) and (AHeight = FHeight)) then
+    exit;
+
   //...
+
+  FWidth := AWidth;
+  FHeight := AHeight;
+  Reset;
+end;
+
+procedure TTCUISurface.Reset;
+begin
+  FTranslation := TPoint.Zero;
+  FClip.Bounds := TRect.Create(0, 0, FWidth - 1, FHeight - 1);
+  FClip.Visible := True;
+  FLastClip.Bounds := TRect.Empty;
+  FLastClip.Visible := False;
+  FClipCopied := False;
+  HideCursor;
 end;
 
 initialization
