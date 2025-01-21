@@ -121,10 +121,15 @@ type
 
   TTCUIClip = packed record
   public
+    ScreenPosition: TPoint;
     Bounds: TRect;
     Visible: Boolean;
   public
-    constructor Create(ABounds: TRect; AVisible: Boolean = True);
+    constructor Create(AScreenPos: TPoint; ABounds: TRect; AVisible: Boolean = True);
+
+    procedure Reset;
+    procedure Update(AX, AY, AWidth, AHeight: Integer); overload;
+    procedure Update(constref AParent: TTCUIClip; AX, AY, AWidth, AHeight: Integer); overload;
   end;
 
   TTCUITextParamsFlag = (
@@ -141,12 +146,14 @@ type
     Flags: TTCUITextParamsFlags;
     Width: Integer;
     Align: TAlignment;
+    VerticalAlign: TVerticalAlignment;
     Color: TTCUIColorSet;
     ShortcutPosition: Integer;
     ShortcutColor: TTCUIColorSet;
   public
     constructor Create(APosition: TPoint; AFlags: TTCUITextParamsFlags = [];
       AWidth: Integer = 0; AAlign: TAlignment = taLeftJustify;
+      AVerticalAlign: TVerticalAlignment = taVerticalCenter;
       AShortcutPosition: Integer = -1);
   end;
 
@@ -197,6 +204,10 @@ type
       AColor: TTCUIColorSet): Boolean; inline;
     procedure WriteText(const AText: UnicodeString; const AParams: TTCUITextParams);
 
+    procedure ResetClip; inline;
+    procedure UpdateClipRect(ARect: TRect); inline;
+    procedure UpdateClipMargins(AMargins: TRect); inline;
+
     procedure ClearSurface(ACode: UnicodeChar; AColor: TTCUIColorSet);
     procedure Clear(ACode: UnicodeChar; AColor: TTCUIColorSet);
 
@@ -214,10 +225,19 @@ type
     procedure Resize(AWidth, AHeight: Integer; AFill: TTCUIChar);
     procedure Reset; inline;
 
+    procedure ClearClip;
+    procedure UpdateAbsoluteClip(constref AClip: TTCUIClip);
+    procedure ExtendClip(AAmount: Integer);
+    procedure ExtendClipCorner;
+
+    procedure DarkenScreen;
+    procedure LightenScreen;
+
     property Chars: TTCUIChars read FChars;
     property Cursor: TTCUICursor read FCursor;
     property Width: Integer read FWidth;
     property Height: Integer read FHeight;
+    property Translation: TPoint read FTranslation write FTranslation;
   end;
 
 const
@@ -417,22 +437,104 @@ end;
 
 { TTCUIClip }
 
-constructor TTCUIClip.Create(ABounds: TRect; AVisible: Boolean);
+constructor TTCUIClip.Create(AScreenPos: TPoint; ABounds: TRect;
+  AVisible: Boolean);
 begin
+  ScreenPosition := AScreenPos;
   Bounds := ABounds;
   Visible := AVisible;
+end;
+
+procedure TTCUIClip.Reset;
+begin
+  ScreenPosition := TPoint.Zero;
+  Bounds := TRect.Empty;
+  Visible := False;
+end;
+
+procedure TTCUIClip.Update(AX, AY, AWidth, AHeight: Integer);
+begin
+  ScreenPosition := TPoint.Create(AX, AY);
+
+  if AX >= 0 then
+    Bounds.Left := AX
+  else begin
+    Bounds.Left := 0;
+    AWidth += AX;
+  end;
+
+  if AY >= 0 then
+    Bounds.Top := AY
+  else begin
+    Bounds.Top := 0;
+    AHeight += AY;
+  end;
+
+  if (AWidth > 0) and (AHeight > 0) then begin
+    Bounds.Width := AWidth;
+    Bounds.Height := AHeight;
+    Visible := True;
+  end else begin
+    Bounds.Width := 0;
+    Bounds.Height := 0;
+    Visible := False;
+  end;
+end;
+
+procedure TTCUIClip.Update(constref AParent: TTCUIClip; AX, AY, AWidth,
+  AHeight: Integer);
+var
+  offset: Integer;
+begin
+  ScreenPosition := TPoint.Create(AParent.ScreenPosition.X + AX, AParent.ScreenPosition.Y + AY);
+
+  if not AParent.Visible then begin
+    Visible := False;
+    exit;
+  end;
+
+  if AParent.Bounds.Left > ScreenPosition.X then begin
+    Bounds.Left := AParent.Bounds.Left;
+    AWidth -= AParent.Bounds.Left + ScreenPosition.X;
+  end else Bounds.Left := ScreenPosition.X;
+
+  if AParent.Bounds.Top > ScreenPosition.Y then begin
+    Bounds.Top := AParent.Bounds.Top;
+    AWidth -= AParent.Bounds.Top + ScreenPosition.Y;
+  end else Bounds.Top := ScreenPosition.Y;
+
+  if (AWidth > 0) and (AHeight > 0) then begin
+    offset := AParent.Bounds.Left + AParent.Bounds.Width;
+
+    if AWidth + Bounds.Left > offset then
+      AWidth := offset - Bounds.Left;
+    if AHeight + Bounds.Top > offset then
+      AHeight := offset - Bounds.Top;
+
+    if (AWidth > 0) and (AHeight > 0) then begin
+      Bounds.Width := AWidth;
+      Bounds.Height := AHeight;
+      Visible := True;
+      exit;
+    end;
+  end;
+
+  Bounds.Width := 0;
+  Bounds.Height := 0;
+  Visible := False;
 end;
 
 { TTCUITextParams }
 
 constructor TTCUITextParams.Create(APosition: TPoint;
   AFlags: TTCUITextParamsFlags; AWidth: Integer; AAlign: TAlignment;
-  AShortcutPosition: Integer);
+  AVerticalAlign: TVerticalAlignment; AShortcutPosition: Integer);
 begin
   Position := APosition;
   Flags := AFlags;
   Width := AWidth;
   Align := AAlign;
+  VerticalAlign := AVerticalAlign;
   ShortcutPosition := AShortcutPosition;
   Color := TCUIEmptyColorSet;
   ShortcutColor := TCUIEmptyColorSet;
@@ -448,7 +550,7 @@ begin
   FWidth := 0;
   FHeight := 0;
   FTranslation := TPoint.Zero;
-  FClip := TTCUIClip.Create(TRect.Empty, False);
+  FClip := TTCUIClip.Create(TPoint.Zero, TRect.Empty, False);
   FLastClip := FClip;
   FClipCopied := False;
 end;
@@ -551,6 +653,52 @@ procedure TTCUIRenderer.WriteText(const AText: UnicodeString;
   const AParams: TTCUITextParams);
 begin
 
+end;
+
+procedure TTCUIRenderer.ResetClip;
+begin
+  if FClipCopied then
+    exit;
+
+  FClip := FLastClip;
+end;
+
+procedure TTCUIRenderer.UpdateClipRect(ARect: TRect);
+begin
+  if not FClipCopied then begin
+    FLastClip := FClip;
+    FClipCopied := True;
+  end;
+
+  if not FLastClip.Visible then
+    exit;
+
+  FClip.Bounds := TRect.Create(
+    FLastClip.Bounds.Left + Max(0, ARect.Left),
+    FLastClip.Bounds.Top + Max(0, ARect.Top),
+    Min(FLastClip.Bounds.Right, FLastClip.Bounds.Left + ARect.Right),
+    Min(FLastClip.Bounds.Bottom, FLastClip.Bounds.Top + ARect.Bottom)
+  );
+  FClip.Visible := (FClip.Bounds.Left <= FClip.Bounds.Right) and (FClip.Bounds.Top <= FClip.Bounds.Bottom);
+end;
+
+procedure TTCUIRenderer.UpdateClipMargins(AMargins: TRect);
+begin
+  if not FClipCopied then begin
+    FLastClip := FClip;
+    FClipCopied := True;
+  end;
+
+  if not FLastClip.Visible then
+    exit;
+
+  FClip.Bounds := TRect.Create(
+    FLastClip.Bounds.Left + Max(0, AMargins.Left),
+    FLastClip.Bounds.Top + Max(0, AMargins.Top),
+    FLastClip.Bounds.Right - Max(0, AMargins.Right),
+    FLastClip.Bounds.Bottom - Max(0, AMargins.Bottom)
+  );
+  FClip.Visible := (FClip.Bounds.Left <= FClip.Bounds.Right) and (FClip.Bounds.Top <= FClip.Bounds.Bottom);
 end;
 
 procedure TTCUIRenderer.ClearSurface(ACode: UnicodeChar; AColor: TTCUIColorSet);
@@ -724,7 +872,7 @@ begin
   SetLength(FOffsets, AHeight);
 
   for y := 0 to AHeight-1 do begin
-    SetLength(FOffsets[y], Width);
+    SetLength(FOffsets[y], AWidth);
 
     for x := 0 to AWidth-1 do begin
       FOffsets[y, x] := AFill;
@@ -738,6 +886,8 @@ begin
 end;
 
 procedure TTCUISurface.Resize(AWidth, AHeight: Integer; AFill: TTCUIChar);
+var
+  y, x: SizeInt;
 begin
   if not Assigned(FChars) then begin
     Recreate(AWidth, AHeight, AFill);
@@ -747,7 +897,17 @@ begin
   if (AWidth < 1) or (AHeight < 1) or ((AWidth = FWidth) and (AHeight = FHeight)) then
     exit;
 
-  //...
+  SetLength(FChars, AWidth * AHeight);
+  SetLength(FOffsets, AHeight);
+
+  for y := 0 to AHeight-1 do begin
+    SetLength(FOffsets[y], AWidth);
+
+    for x := IfThen(y < FHeight, Min(FWidth, AWidth), 0) to AWidth-1 do begin
+      FOffsets[y, x] := AFill;
+      FChars[y * x + x] := AFill;
+    end;
+  end;
 
   FWidth := AWidth;
   FHeight := AHeight;
@@ -763,6 +923,76 @@ begin
   FLastClip.Visible := False;
   FClipCopied := False;
   HideCursor;
+end;
+
+procedure TTCUISurface.ClearClip;
+begin
+  FClip.Bounds := TRect.Create(0, 0, FWidth - 1, FHeight - 1);
+  FClip.Visible := True;
+  FClipCopied := False;
+end;
+
+procedure TTCUISurface.UpdateAbsoluteClip(constref AClip: TTCUIClip);
+begin
+  if not AClip.Visible then
+    FClip.Visible := False
+  else begin
+    FClip.Bounds := TRect.Create(
+      Max(0, AClip.Bounds.Left),
+      Max(0, AClip.Bounds.Top),
+      AClip.Bounds.Right,
+      AClip.Bounds.Bottom
+    );
+
+    if FClip.Bounds.Right >= FWidth then
+      FClip.Bounds.Right := FWidth - 1;
+    if FClip.Bounds.Bottom >= FHeight then
+      FClip.Bounds.Bottom := FHeight - 1;
+
+    FClip.Visible := (FClip.Bounds.Left <= FClip.Bounds.Right) and (FClip.Bounds.Top <= FClip.Bounds.Bottom);
+  end;
+
+  FClipCopied := False;
+end;
+
+procedure TTCUISurface.ExtendClip(AAmount: Integer);
+begin
+  if not FClip.Visible then
+    exit;
+
+  FClip.Bounds := TRect.Create(
+    Max(0, FClip.Bounds.Left - AAmount),
+    Max(0, FClip.Bounds.Top - AAmount),
+    Min(FClip.Bounds.Right + AAmount, FWidth - AAmount),
+    Min(FClip.Bounds.Bottom + AAmount, FHeight - AAmount)
+  );
+end;
+
+procedure TTCUISurface.ExtendClipCorner;
+begin
+  if not FClip.Visible then
+    exit;
+
+  if FClip.Bounds.Right + 1 < FWidth then
+    FClip.Bounds.Right += 1;
+  if FClip.Bounds.Bottom + 1 < FHeight then
+    FClip.Bounds.Bottom += 1;
+end;
+
+procedure TTCUISurface.DarkenScreen;
+var
+  i: SizeInt;
+begin
+  for i := Low(FChars) to High(FChars) do
+    FChars[i].Color := TTCUIColorSet.Create(TTCUIColor.Create(bcGray), TTCUIColor.Create(bcBlack));
+end;
+
+procedure TTCUISurface.LightenScreen;
+var
+  i: SizeInt;
+begin
+  for i := Low(FChars) to High(FChars) do
+    FChars[i].Color := TTCUIColorSet.Create(TTCUIColor.Create(bcGray), TTCUIColor.Create(bcWhite));
 end;
 
 initialization
