@@ -22,7 +22,7 @@ uses
   {$IFDEF WINDOWS}
   Windows,
   {$ENDIF}
-  Classes, SysUtils, CustApp, Math,
+  Interfaces, Classes, SysUtils, CustApp, Math,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI,
   Topaz.ByteCode.Interpreter;
 

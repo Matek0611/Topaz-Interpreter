@@ -7,7 +7,9 @@ unit Topaz.CUI;
 interface
 
 uses
-  Classes, SysUtils, Types, Math,
+  {$ifdef Windows}Windows,{$endif}
+  {$ifdef Unix}termio,{$endif}
+  Classes, SysUtils, Controls, Types, Math,
   Topaz.NativesAPI, Topaz.SourceUtils;
 
 type
@@ -105,7 +107,7 @@ type
   end;
 
   TTCUIChars = array of TTCUIChar;
-  TTCUICharOffsets = array of TTCUIChars;
+  TTCUICharOffsets = array of ^TTCUIChar;
 
   { TTCUICursor }
 
@@ -207,6 +209,7 @@ type
     procedure ResetClip; inline;
     procedure UpdateClipRect(ARect: TRect); inline;
     procedure UpdateClipMargins(AMargins: TRect); inline;
+    procedure Draw(AX, AY: Integer; ARenderer: TTCUIRenderer; AColor: TTCUIColorSet);
 
     procedure ClearSurface(ACode: UnicodeChar; AColor: TTCUIColorSet);
     procedure Clear(ACode: UnicodeChar; AColor: TTCUIColorSet);
@@ -239,6 +242,106 @@ type
     property Height: Integer read FHeight;
     property Translation: TPoint read FTranslation write FTranslation;
   end;
+
+  { TTCUITerminalInitializationParams }
+
+  TTCUITerminalInitializationParams = packed record
+  public
+    Width, Height: Integer;
+
+  end;
+
+  TTCUITerminalEventKind = (
+    teNone,
+    teKeyPressed, teShiftStateChanged,
+    teMouseDown, teMouseUp, teMouseMove, teMouseWheel, teMouseDblClick,
+    teResized,
+    teInvalidate, teClosed
+  );
+
+  TTCUITerminalMouseWheel = (mwUp, mwDown, mwLeft, mwRight);
+
+  { TTCUITerminalEvent }
+
+  TTCUITerminalEvent = packed record
+  public
+    case Kind: TTCUITerminalEventKind of
+      teNone, teClosed: ();
+      teKeyPressed, teShiftStateChanged:
+        (Character: UnicodeChar; ShiftState: TShiftState; Key: Word);
+      teMouseDown, teMouseUp, teMouseMove, teMouseWheel, teMouseDblClick:
+        (MousePosition: TPoint; MouseButton: set of TMouseButton;
+        MouseWheel: set of TTCUITerminalMouseWheel);
+      teResized: (Width, Height: Integer);
+  end;
+
+  { TTCUICustomTerminal }
+
+  TTCUICustomTerminal = class
+  private
+    FCurrentSurface: TTCUISurface;
+    FInitialized: Boolean;
+    FLastCursorPosition: TPoint;
+    FLastCursorVisible: Boolean;
+    FMemorySurface: TTCUISurface;
+  protected
+    procedure Uninitialize; virtual;
+  public
+    constructor Create; virtual;
+    destructor Destroy; override;
+
+    function Initialize(AParams: TTCUITerminalInitializationParams): Boolean; virtual;
+    procedure FlushScreen; overload; virtual;
+    procedure FlushScreen(ARect: TRect); overload; virtual;
+    function UpdateCursor: Boolean; virtual;
+    procedure RetrieveTerminalEvent(var AEvent: TTCUITerminalEvent); virtual;
+
+    procedure Update; virtual;
+
+    property LastCursorPosition: TPoint read FLastCursorPosition;
+    property LastCursorVisible: Boolean read FLastCursorVisible;
+    property MemorySurface: TTCUISurface read FMemorySurface;
+    property CurrentSurface: TTCUISurface read FCurrentSurface;
+    property Initialized: Boolean read FInitialized;
+  end;
+
+  { TTCUIVirtualTerminal }
+
+  TTCUIVirtualTerminal = class(TTCUICustomTerminal)
+  public
+    constructor Create; override;
+
+    function Initialize(AParams: TTCUITerminalInitializationParams): Boolean; override;
+    procedure FlushScreen; overload; override;
+    procedure FlushScreen(ARect: TRect); overload; override;
+    function UpdateCursor: Boolean; override;
+    procedure RetrieveTerminalEvent(var AEvent: TTCUITerminalEvent); override;
+  end;
+
+  {$ifdef Windows}
+
+  { TTCUIWindowsTerminal }
+
+  TTCUIWindowsTerminal = class(TTCUICustomTerminal)
+  private
+    FConsoleBuffer: array of CHAR_INFO;
+    FMemoryStdMode, FStdMode: DWORD;
+    FLastWidth, FLastHeight: Integer;
+    FLastMousePos: TPoint;
+    FShiftState: TShiftState;
+
+    function ResizeConsoleBuffer(AWidth, AHeight: Integer): Boolean;
+  public
+    constructor Create; override;
+
+    function Initialize(AParams: TTCUITerminalInitializationParams): Boolean; override;
+    procedure FlushScreen; overload; override;
+    procedure FlushScreen(ARect: TRect); overload; override;
+    function UpdateCursor: Boolean; override;
+    procedure RetrieveTerminalEvent(var AEvent: TTCUITerminalEvent); override;
+  end;
+
+  {$endif}
 
 const
   TCUILineCodes: array[TTCUILineType] of array[TTCUILinePosition] of UnicodeChar = (
@@ -701,6 +804,68 @@ begin
   FClip.Visible := (FClip.Bounds.Left <= FClip.Bounds.Right) and (FClip.Bounds.Top <= FClip.Bounds.Bottom);
 end;
 
+procedure TTCUIRenderer.Draw(AX, AY: Integer; ARenderer: TTCUIRenderer;
+  AColor: TTCUIColorSet);
+var
+  crect: TRect;
+  i, px: SizeInt;
+begin
+  if not FClip.Visible or not Assigned(FChars) then
+    exit;
+
+  if (AX = 0) and (AY = 0) and (FWidth = ARenderer.FWidth) and (FHeight = ARenderer.FHeight) then begin
+    FChars := Copy(ARenderer.FChars, Low(ARenderer.FChars), High(ARenderer.FChars));
+    exit;
+  end;
+
+  AX += FTranslation.X;
+  AY += FTranslation.Y;
+  crect := TRect.Empty;
+
+  if AX < FClip.Bounds.Left then begin
+    crect.Left := FClip.Bounds.Left - AX;
+    AX := FClip.Bounds.Left;
+  end;
+  if AY < FClip.Bounds.Top then begin
+    crect.Top := FClip.Bounds.Top - AY;
+    AY := FClip.Bounds.Top;
+  end;
+
+  if (AX > FClip.Bounds.Right) or (AY > FClip.Bounds.Bottom) or (crect.Left >= ARenderer.FWidth) or (crect.Top >= ARenderer.FHeight) then
+    exit;
+
+  crect.Height := Min(FClip.Bounds.Bottom - AY + 1, ARenderer.FHeight - crect.Top);
+  crect.Width := Min(FClip.Bounds.Right - AX + 1, ARenderer.FWidth - crect.Left);
+
+  if (crect.Width <= 0) or (crect.Height <= 0) then
+    exit;
+
+  if AColor.IsTransparent then
+    while crect.Height > 0 do begin
+      Move(ARenderer.FOffsets[crect.Top, crect.Left], FOffsets[AY, AX], crect.Width * sizeof(TTCUIChar));
+      crect.Top += 1;
+      crect.Height := crect.Height - 1;
+      AY += 1;
+    end
+  else
+    while crect.Height > 0 do begin
+      px := crect.Left;
+
+      for i := AX to AX + crect.Width - 1 do begin
+        if not AColor.IsTransparent then
+          FOffsets[AY, i] := TTCUIChar.Create(ARenderer.FOffsets[crect.Top, px], AColor)
+        else
+          FOffsets[AY, i].Change(ARenderer.FOffsets[crect.Top, px], AColor);
+
+        Inc(px);
+      end;
+
+      crect.Top += 1;
+      crect.Height := crect.Height - 1;
+      AY += 1;
+    end;
+end;
+
 procedure TTCUIRenderer.ClearSurface(ACode: UnicodeChar; AColor: TTCUIColorSet);
 var
   c: TTCUIChar;
@@ -872,12 +1037,10 @@ begin
   SetLength(FOffsets, AHeight);
 
   for y := 0 to AHeight-1 do begin
-    SetLength(FOffsets[y], AWidth);
+    FOffsets[y] := @FChars[y * AWidth];
 
-    for x := 0 to AWidth-1 do begin
+    for x := 0 to AWidth-1 do
       FOffsets[y, x] := AFill;
-      FChars[y * x + x] := AFill;
-    end;
   end;
 
   FWidth := AWidth;
@@ -901,12 +1064,10 @@ begin
   SetLength(FOffsets, AHeight);
 
   for y := 0 to AHeight-1 do begin
-    SetLength(FOffsets[y], AWidth);
+    FOffsets[y] := @FChars[y * AWidth];
 
-    for x := IfThen(y < FHeight, Min(FWidth, AWidth), 0) to AWidth-1 do begin
+    for x := IfThen(y < FHeight, Min(FWidth, AWidth), 0) to AWidth-1 do
       FOffsets[y, x] := AFill;
-      FChars[y * x + x] := AFill;
-    end;
   end;
 
   FWidth := AWidth;
@@ -994,6 +1155,302 @@ begin
   for i := Low(FChars) to High(FChars) do
     FChars[i].Color := TTCUIColorSet.Create(TTCUIColor.Create(bcGray), TTCUIColor.Create(bcWhite));
 end;
+
+{ TTCUICustomTerminal }
+
+procedure TTCUICustomTerminal.Uninitialize;
+begin
+  //
+end;
+
+constructor TTCUICustomTerminal.Create;
+begin
+  inherited Create;
+
+  FInitialized := False;
+  FLastCursorPosition := TPoint.Create(-1, -1);
+  FLastCursorVisible := False;
+
+  FCurrentSurface := TTCUISurface.Create;
+  FMemorySurface := TTCUISurface.Create;
+end;
+
+destructor TTCUICustomTerminal.Destroy;
+begin
+  FCurrentSurface.ClearSurface(' ', TTCUIColorSet.Monochromatic);
+  FMemorySurface.Draw(0, 0, FMemorySurface, TTCUIColorSet.Transparent);
+
+  FlushScreen;
+
+  if FMemorySurface.FCursor.Visible then
+    FCurrentSurface.ShowCursor(FMemorySurface.FCursor.Position)
+  else
+    FCurrentSurface.HideCursor;
+
+  UpdateCursor;
+  Uninitialize;
+
+  FCurrentSurface.Free;
+  FMemorySurface.Free;
+
+  inherited Destroy;
+end;
+
+function TTCUICustomTerminal.Initialize(
+  AParams: TTCUITerminalInitializationParams): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TTCUICustomTerminal.FlushScreen;
+begin
+  //
+end;
+
+procedure TTCUICustomTerminal.FlushScreen(ARect: TRect);
+begin
+  //
+end;
+
+function TTCUICustomTerminal.UpdateCursor: Boolean;
+begin
+  Result := False;
+end;
+
+procedure TTCUICustomTerminal.RetrieveTerminalEvent(
+  var AEvent: TTCUITerminalEvent);
+begin
+  FillByte(AEvent, SizeOf(AEvent), 0);
+end;
+
+procedure TTCUICustomTerminal.Update;
+begin
+  FlushScreen;
+
+  if (FCurrentSurface.Cursor.Visible = FLastCursorVisible) or (FCurrentSurface.Cursor.Position = FLastCursorPosition) then
+    exit;
+
+  if not UpdateCursor then
+    exit;
+
+  FLastCursorPosition := FCurrentSurface.Cursor.Position;
+  FLastCursorVisible := FCurrentSurface.Cursor.Visible;
+end;
+
+{ TTCUIVirtualTerminal }
+
+constructor TTCUIVirtualTerminal.Create;
+begin
+  inherited Create;
+end;
+
+function TTCUIVirtualTerminal.Initialize(
+  AParams: TTCUITerminalInitializationParams): Boolean;
+begin
+  Result := inherited Initialize(AParams);
+end;
+
+procedure TTCUIVirtualTerminal.FlushScreen;
+begin
+  inherited FlushScreen;
+end;
+
+procedure TTCUIVirtualTerminal.FlushScreen(ARect: TRect);
+begin
+  inherited FlushScreen(ARect);
+end;
+
+function TTCUIVirtualTerminal.UpdateCursor: Boolean;
+begin
+  Result := inherited UpdateCursor;
+end;
+
+procedure TTCUIVirtualTerminal.RetrieveTerminalEvent(
+  var AEvent: TTCUITerminalEvent);
+begin
+  inherited RetrieveTerminalEvent(AEvent);
+end;
+
+{$ifdef Windows}
+
+{ TTCUIWindowsTerminal }
+
+function TTCUIWindowsTerminal.ResizeConsoleBuffer(AWidth, AHeight: Integer
+  ): Boolean;
+var
+  newsize: Integer;
+begin
+  Result := False;
+  newsize := ((AWidth * AHeight) or $FF) + 1;
+
+  if newsize <= Length(FConsoleBuffer) then
+    exit(True);
+
+  SetLength(FConsoleBuffer, newsize);
+
+  if Length(FConsoleBuffer) <> newsize then
+    exit;
+
+  Result := True;
+end;
+
+constructor TTCUIWindowsTerminal.Create;
+begin
+  inherited Create;
+
+  FConsoleBuffer := nil;
+end;
+
+function TTCUIWindowsTerminal.Initialize(
+  AParams: TTCUITerminalInitializationParams): Boolean;
+begin
+  Result := inherited Initialize(AParams);
+end;
+
+procedure TTCUIWindowsTerminal.FlushScreen;
+begin
+
+end;
+
+procedure TTCUIWindowsTerminal.FlushScreen(ARect: TRect);
+begin
+
+end;
+
+function TTCUIWindowsTerminal.UpdateCursor: Boolean;
+var
+  cpos: COORD;
+  cinfo: CONSOLE_CURSOR_INFO;
+begin
+  Result := inherited UpdateCursor;
+
+  cinfo.dwSize := 10;
+  cinfo.bVisible := FCurrentSurface.Cursor.Visible;
+
+  if FCurrentSurface.Cursor.Visible then begin
+    cpos.X := FCurrentSurface.Cursor.Position.X;
+    cpos.Y := FCurrentSurface.Cursor.Position.Y;
+
+    if not SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), cpos) then
+      exit;
+  end else if not SetConsoleCursorInfo(GetStdHandle(STD_OUTPUT_HANDLE), cinfo) then
+    exit;
+
+  Result := True;
+end;
+
+procedure TTCUIWindowsTerminal.RetrieveTerminalEvent(
+  var AEvent: TTCUITerminalEvent);
+var
+  inrec: INPUT_RECORD;
+  nread: DWORD = 0;
+  sibuffer: CONSOLE_SCREEN_BUFFER_INFO;
+  nwidth, nheight: SmallInt;
+  wrect: SMALL_RECT;
+  bufsize: COORD;
+begin
+  inherited RetrieveTerminalEvent(AEvent);
+
+  if not ReadConsoleInputW(GetStdHandle(STD_INPUT_HANDLE), inrec{%H-}, 1, nread) or (nread <> 1) then
+    exit;
+
+  case inrec.EventType of
+    KEY_EVENT: begin
+      if inrec.Event.KeyEvent.bKeyDown and (inrec.Event.KeyEvent.UnicodeChar >= ' ') then
+        AEvent.Character := inrec.Event.KeyEvent.UnicodeChar;
+
+      AEvent.Key := inrec.Event.KeyEvent.wVirtualKeyCode;
+
+      if (inrec.Event.KeyEvent.dwControlKeyState and LEFT_ALT_PRESSED) <> 0 then
+        AEvent.ShiftState += [ssAlt];
+      if (inrec.Event.KeyEvent.dwControlKeyState and RIGHT_ALT_PRESSED) <> 0 then
+        AEvent.ShiftState += [ssAltGr];
+      if (inrec.Event.KeyEvent.dwControlKeyState and (LEFT_CTRL_PRESSED or RIGHT_CTRL_PRESSED)) <> 0 then
+        AEvent.ShiftState += [ssCtrl];
+      if (inrec.Event.KeyEvent.dwControlKeyState and SHIFT_PRESSED) <> 0 then
+        AEvent.ShiftState += [ssShift];
+
+      if AEvent.ShiftState * [ssAlt, ssAltGr, ssCtrl] <> [] then
+        AEvent.Character := #0;
+
+      if AEvent.Key = 0 then begin
+        if AEvent.ShiftState <> FShiftState then
+          AEvent.Kind := teShiftStateChanged
+        else if inrec.Event.KeyEvent.bKeyDown and (AEvent.Character > #0) then
+          AEvent.Kind := teKeyPressed;
+      end else if inrec.Event.KeyEvent.bKeyDown then
+        AEvent.Kind := teKeyPressed;
+    end;
+    _MOUSE_EVENT: begin
+      if inrec.Event.MouseEvent.dwEventFlags = MOUSE_MOVED then begin
+        if (inrec.Event.MouseEvent.dwMousePosition.X = FLastMousePos.X) and (inrec.Event.MouseEvent.dwMousePosition.Y = FLastMousePos.Y) then
+          exit;
+
+        FLastMousePos := TPoint.Create(inrec.Event.MouseEvent.dwMousePosition.X, inrec.Event.MouseEvent.dwMousePosition.Y);
+      end;
+
+      AEvent.MousePosition := TPoint.Create(inrec.Event.MouseEvent.dwMousePosition.X, inrec.Event.MouseEvent.dwMousePosition.Y);
+
+      if (inrec.Event.MouseEvent.dwButtonState and FROM_LEFT_1ST_BUTTON_PRESSED) <> 0 then
+        AEvent.MouseButton += [mbLeft];
+      if (inrec.Event.MouseEvent.dwButtonState and FROM_LEFT_2ND_BUTTON_PRESSED) <> 0 then
+        AEvent.MouseButton += [mbMiddle];
+      if (inrec.Event.MouseEvent.dwButtonState and FROM_LEFT_3RD_BUTTON_PRESSED) <> 0 then
+        AEvent.MouseButton += [mbExtra1];
+      if (inrec.Event.MouseEvent.dwButtonState and FROM_LEFT_4TH_BUTTON_PRESSED) <> 0 then
+        AEvent.MouseButton += [mbExtra2];
+      if (inrec.Event.MouseEvent.dwButtonState and RIGHTMOST_BUTTON_PRESSED) <> 0 then
+        AEvent.MouseButton += [mbRight];
+
+      case inrec.Event.MouseEvent.dwEventFlags of
+        0:
+          if inrec.Event.MouseEvent.dwButtonState <> 0 then
+            AEvent.Kind := teMouseDown
+          else
+            AEvent.Kind := teMouseUp;
+        MOUSE_MOVED:
+          AEvent.Kind := teMouseMove;
+        MOUSE_WHEELED: begin
+          AEvent.Kind := teMouseWheel;
+
+          if inrec.Event.MouseEvent.dwButtonState >= $80000000 then
+            AEvent.MouseWheel += [mwDown]
+          else
+            AEvent.MouseWheel += [mwUp];
+        end;
+        DOUBLE_CLICK:
+          AEvent.Kind := teMouseDblClick;
+      end;
+    end;
+    WINDOW_BUFFER_SIZE_EVENT:
+      if GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), sibuffer{%H-}) then begin
+        nwidth := sibuffer.srWindow.Right - sibuffer.srWindow.Left + 1;
+        nheight := sibuffer.srWindow.Bottom - sibuffer.srWindow.Top + 1;
+
+        wrect.Left := 0;
+        wrect.Top := 0;
+        wrect.Right := nwidth - 1;
+        wrect.Bottom := nheight - 1;
+
+        if not SetConsoleWindowInfo(GetStdHandle(STD_OUTPUT_HANDLE), True, wrect) then
+          exit;
+
+        bufsize.X := nwidth;
+        bufsize.Y := nheight;
+
+        if not SetConsoleScreenBufferSize(GetStdHandle(STD_OUTPUT_HANDLE), bufsize) then
+          exit;
+
+        if ResizeConsoleBuffer(nwidth, nheight) then begin
+          AEvent.Kind := teResized;
+          AEvent.Width := nwidth;
+          AEvent.Height := nheight;
+        end;
+      end;
+  end;
+end;
+
+{$endif}
 
 initialization
   TTCUIColor.FSystemLevel := DetermineSystemColorLevel;
