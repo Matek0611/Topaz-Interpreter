@@ -2,7 +2,9 @@ unit Topaz.CUI;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$macro on}
 {$WARN 3031 off : Values in enumeration types have to be ascending}
+{$WARN 4104 off : Implicit string type conversion from "$1" to "$2"}
 
 interface
 
@@ -11,6 +13,9 @@ uses
   {$ifdef Unix}termio,{$endif}
   Classes, SysUtils, Controls, Types, Math,
   Topaz.NativesAPI, Topaz.SourceUtils;
+
+{$define ESC := #$1B}
+{$define CSI := ESC'['}
 
 type
 
@@ -45,6 +50,8 @@ type
     function IsTransparent: Boolean;
     class function Transparent: TTCUIColor; static;
 
+    function AsEscapeSequence(ABackground: Boolean = False): UnicodeString;
+
     class property SystemLevel: TTCUIColorLevel read FSystemLevel;
   public
   case Level: TTCUIColorLevel of
@@ -58,6 +65,7 @@ const
   csSelected = csPressed;
   TCUINoneColor: TTCUIColor = (Level: clNone{%H-});
 
+  operator =(A, B: TTCUIColor): Boolean;
   operator :=(AName: TTCUINamedBasicColor): TTCUIBasicColor;
   operator :=(AValue: TTCUIBasicColor): TTCUINamedBasicColor;
   operator :=(AValue: TTCUIColor): TTCUIBasicColor;
@@ -243,14 +251,6 @@ type
     property Translation: TPoint read FTranslation write FTranslation;
   end;
 
-  { TTCUITerminalInitializationParams }
-
-  TTCUITerminalInitializationParams = packed record
-  public
-    Width, Height: Integer;
-
-  end;
-
   TTCUITerminalEventKind = (
     teNone,
     teKeyPressed, teShiftStateChanged,
@@ -290,7 +290,7 @@ type
     constructor Create; virtual;
     destructor Destroy; override;
 
-    function Initialize(AParams: TTCUITerminalInitializationParams): Boolean; virtual;
+    function Initialize: Boolean; virtual;
     procedure FlushScreen; overload; virtual;
     procedure FlushScreen(ARect: TRect); overload; virtual;
     function UpdateCursor: Boolean; virtual;
@@ -308,10 +308,12 @@ type
   { TTCUIVirtualTerminal }
 
   TTCUIVirtualTerminal = class(TTCUICustomTerminal)
+  protected
+    procedure Uninitialize; override;
   public
     constructor Create; override;
 
-    function Initialize(AParams: TTCUITerminalInitializationParams): Boolean; override;
+    function Initialize: Boolean; override;
     procedure FlushScreen; overload; override;
     procedure FlushScreen(ARect: TRect); overload; override;
     function UpdateCursor: Boolean; override;
@@ -325,16 +327,17 @@ type
   TTCUIWindowsTerminal = class(TTCUICustomTerminal)
   private
     FConsoleBuffer: array of CHAR_INFO;
-    FMemoryStdMode, FStdMode: DWORD;
-    FLastWidth, FLastHeight: Integer;
+    FMemoryStdMode: DWORD;
     FLastMousePos: TPoint;
     FShiftState: TShiftState;
 
     function ResizeConsoleBuffer(AWidth, AHeight: Integer): Boolean;
+  protected
+    procedure Uninitialize; override;
   public
     constructor Create; override;
 
-    function Initialize(AParams: TTCUITerminalInitializationParams): Boolean; override;
+    function Initialize: Boolean; override;
     procedure FlushScreen; overload; override;
     procedure FlushScreen(ARect: TRect); overload; override;
     function UpdateCursor: Boolean; override;
@@ -342,6 +345,50 @@ type
   end;
 
   {$endif}
+
+  TTCUIControl = class;
+
+  TTCUIControlTerminalEvent = procedure(AControl: TTCUIControl; AEvent: TTCUITerminalEvent; AControlID: Integer);
+  TTCUIControlPaintEvent = procedure(AControl: TTCUIControl; ARenderer: TTCUIRenderer);
+  TTCUIControlKeyPressEvent = procedure(AControl: TTCUIControl; AKey: Word; AChar: UnicodeChar);
+  TTCUIControlStartEvent = procedure(AControl: TTCUIControl);
+  TTCUIControlTextUpdated = procedure(AControl: TTCUIControl);
+
+  { TTCUIControl }
+
+  TTCUIControl = class
+  private
+    FOnKeyPress: TTCUIControlKeyPressEvent;
+    FOnPaint: TTCUIControlTerminalEvent;
+    FOnStart: TTCUIControlStartEvent;
+    FOnTerminalEvent: TTCUIControlTerminalEvent;
+    FOnTextUpdated: TTCUIControlTextUpdated;
+  public
+    property OnTerminalEvent: TTCUIControlTerminalEvent read FOnTerminalEvent write FOnTerminalEvent;
+    property OnPaint: TTCUIControlTerminalEvent read FOnPaint write FOnPaint;
+    property OnKeyPress: TTCUIControlKeyPressEvent read FOnKeyPress write FOnKeyPress;
+    property OnStart: TTCUIControlStartEvent read FOnStart write FOnStart;
+    property OnTextUpdated: TTCUIControlTextUpdated read FOnTextUpdated write FOnTextUpdated;
+  end;
+
+  { TTCUIControlContextLayout }
+
+  TTCUIControlContextLayout = packed record
+  public
+    Bounds: TRect;
+    MinWidth, MaxWidth: Integer;
+    MinHeight, MaxHeight: Integer;
+
+  end;
+
+  { TTCUIControlContext }
+
+  TTCUIControlContext = class
+  public
+    //property ScreenClip: TTCUIClip read FScreenClip;
+    //property FullClip: TTCUIClip read FFullClip;
+    //property Layout: TTCUIControlContextLayout read FLayout;
+  end;
 
 const
   TCUILineCodes: array[TTCUILineType] of array[TTCUILinePosition] of UnicodeChar = (
@@ -370,6 +417,21 @@ end;
 function EnvVar(AName: UnicodeString): UnicodeString; inline;
 begin
   Result := GetEnvironmentVariable(AName);
+end;
+
+operator =(A, B: TTCUIColor): Boolean;
+begin
+  Result := A.Level = B.Level;
+
+  if Result then
+    case A.Level of
+      cl16:
+        Result := A.Basic = B.Basic;
+      cl256:
+        Result := A.Standard = B.Standard;
+      clTrueColor:
+        Result := (A.Red = B.Red) and (A.Green = B.Green) and (A.Blue = B.Blue);
+    end;
 end;
 
 operator :=(AName: TTCUINamedBasicColor): TTCUIBasicColor;
@@ -475,6 +537,20 @@ end;
 class function TTCUIColor.Transparent: TTCUIColor;
 begin
   Result := TTCUIColor.Create(bcTransparent);
+end;
+
+function TTCUIColor.AsEscapeSequence(ABackground: Boolean): UnicodeString;
+begin
+  Result := CSI + IfThen(ABackground, '4', '3') + '8;';
+
+  case Level of
+    clNone:
+      exit(AEC_RESET);
+    cl16, cl256:
+      Result += '5;' + IntToStr(Standard);
+    clTrueColor:
+      Result += '2;' + IntToStr(Red) + ';' + IntToStr(Green) + ';' + IntToStr(Blue);
+  end;
 end;
 
 { TTCUIColorSet }
@@ -1196,8 +1272,7 @@ begin
   inherited Destroy;
 end;
 
-function TTCUICustomTerminal.Initialize(
-  AParams: TTCUITerminalInitializationParams): Boolean;
+function TTCUICustomTerminal.Initialize: Boolean;
 begin
   Result := False;
 end;
@@ -1239,15 +1314,19 @@ end;
 
 { TTCUIVirtualTerminal }
 
+procedure TTCUIVirtualTerminal.Uninitialize;
+begin
+  inherited Uninitialize;
+end;
+
 constructor TTCUIVirtualTerminal.Create;
 begin
   inherited Create;
 end;
 
-function TTCUIVirtualTerminal.Initialize(
-  AParams: TTCUITerminalInitializationParams): Boolean;
+function TTCUIVirtualTerminal.Initialize: Boolean;
 begin
-  Result := inherited Initialize(AParams);
+  Result := inherited Initialize;
 end;
 
 procedure TTCUIVirtualTerminal.FlushScreen;
@@ -1294,6 +1373,12 @@ begin
   Result := True;
 end;
 
+procedure TTCUIWindowsTerminal.Uninitialize;
+begin
+  if FInitialized then
+    SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), FMemoryStdMode);
+end;
+
 constructor TTCUIWindowsTerminal.Create;
 begin
   inherited Create;
@@ -1301,20 +1386,79 @@ begin
   FConsoleBuffer := nil;
 end;
 
-function TTCUIWindowsTerminal.Initialize(
-  AParams: TTCUITerminalInitializationParams): Boolean;
+function TTCUIWindowsTerminal.Initialize: Boolean;
 begin
-  Result := inherited Initialize(AParams);
+  Result := inherited Initialize;
+
+  if not GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), FMemoryStdMode) then
+    exit;
+  if not SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), FMemoryStdMode or ENABLE_WINDOW_INPUT or ENABLE_MOUSE_INPUT or ENABLE_EXTENDED_FLAGS) then
+    exit;
+
+  FInitialized := True;
 end;
 
 procedure TTCUIWindowsTerminal.FlushScreen;
 begin
-
+  FlushScreen(TRect.Create(0, 0, FCurrentSurface.Width - 1, FCurrentSurface.Height - 1));
 end;
 
 procedure TTCUIWindowsTerminal.FlushScreen(ARect: TRect);
+var
+  y, x: SizeInt;
+  srect: TRect;
+  cwin, cempty: COORD;
+  rwin: SMALL_RECT;
+  commands: UnicodeString = '';
+  prevcols: TTCUIColorSet;
 begin
+  srect := TRect.Create(
+    Max(0, ARect.Left),
+    Max(0, ARect.Top),
+    Min(FCurrentSurface.Width - 1, ARect.Right),
+    Min(FCurrentSurface.Height - 1, ARect.Bottom)
+  );
 
+  if (srect.Left > srect.Right) or (srect.Top > srect.Bottom) then
+    exit;
+
+  if TerminalVirtualProcessing then begin
+    prevcols := TCUIEmptyColorSet;
+
+    for y := srect.Top to srect.Bottom do
+      for x := srect.Left to srect.Right do begin
+        commands += CSI + IntToStr(y) + ';' + IntToStr(x) + 'H';
+
+        if FCurrentSurface.FOffsets[y][x].Color.Background <> prevcols.Background then begin
+          prevcols.Background := FCurrentSurface.FOffsets[y][x].Color.Background;
+          commands += prevcols.Background.AsEscapeSequence(True);
+        end;
+        if FCurrentSurface.FOffsets[y][x].Color.Foreground <> prevcols.Foreground then begin
+          prevcols.Foreground := FCurrentSurface.FOffsets[y][x].Color.Foreground;
+          commands += prevcols.Foreground.AsEscapeSequence;
+        end;
+
+        commands += FCurrentSurface.FOffsets[y][x].Code;
+      end;
+
+    ConsoleWrite(commands);
+  end else begin
+    for x := Low(FConsoleBuffer) to High(FConsoleBuffer) do begin
+      FConsoleBuffer[x].UnicodeChar := FCurrentSurface.Chars[x + srect.Width + 1].Code;
+      FConsoleBuffer[x].Attributes := FCurrentSurface.Chars[x + srect.Width + 1].Color.Foreground.Basic or (FCurrentSurface.Chars[x + srect.Width + 1].Color.Background.Basic << 4);
+    end;
+
+    cwin.X := srect.Width;
+    cwin.Y := srect.Height;
+    cempty.X := 0;
+    cempty.Y := 0;
+    rwin.Left := srect.Left;
+    rwin.Top := srect.Top;
+    rwin.Right := srect.Right;
+    rwin.Bottom := srect.Bottom;
+
+    WriteConsoleOutputW(GetStdHandle(STD_OUTPUT_HANDLE), @FConsoleBuffer[0], cwin, cempty, rwin);
+  end;
 end;
 
 function TTCUIWindowsTerminal.UpdateCursor: Boolean;
