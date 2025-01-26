@@ -25,9 +25,10 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.fastcontainers.pas"/>
         <UnitName Value="Topaz.FastContainers"/>
+        <IsVisibleTab Value="True"/>
         <EditorIndex Value="17"/>
-        <TopLine Value="453"/>
-        <CursorPos X="60" Y="453"/>
+        <TopLine Value="1735"/>
+        <CursorPos X="41" Y="1753"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
       </Unit>
@@ -254,11 +255,10 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.cui.pas"/>
         <UnitName Value="Topaz.CUI"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="11"/>
-        <TopLine Value="370"/>
-        <CursorPos X="31" Y="386"/>
-        <UsageCount Value="89"/>
+        <TopLine Value="461"/>
+        <CursorPos X="41" Y="489"/>
+        <UsageCount Value="91"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -376,123 +376,123 @@
     <JumpHistory HistoryIndex="29">
       <Position>
         <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1361" Column="19" TopLine="1344"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1364" Column="30" TopLine="1344"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1374" Column="61" TopLine="1360"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1371" Column="36" TopLine="1355"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1378" Column="43" TopLine="1361"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1372" Column="34" TopLine="1354"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1379" Column="19" TopLine="1355"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1380" Column="33" TopLine="1361"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.nativesapi.pas"/>
-        <Caret Line="125" Column="25" TopLine="109"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.nativesapi.pas"/>
-        <Caret Line="124" Column="20" TopLine="109"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.nativesapi.pas"/>
-        <Caret Line="594" Column="79" TopLine="583"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1537" Column="41" TopLine="1505"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="341" Column="22" TopLine="322"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1346" Column="13" TopLine="1320"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1347" Column="3" TopLine="1338"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="343" Column="38" TopLine="317"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1341" Column="9" TopLine="1321"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1350" Column="43" TopLine="1327"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="252" Column="7" TopLine="246"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="293" Column="24" TopLine="275"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="1279" Column="38" TopLine="1261"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="315" Column="20" TopLine="304"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="293" Column="18" TopLine="278"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="369" Column="94" TopLine="333"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="375" Column="5" TopLine="348"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="373" Column="19" TopLine="360"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="379" Column="3" TopLine="360"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
-        <Caret Line="312" Column="16" TopLine="306"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.cui.pas"/>
         <Caret Line="815" Column="32" TopLine="792"/>
       </Position>
       <Position>
         <Filename Value="..\..\modules\topaz.cui.pas"/>
         <Caret Line="359" Column="17" TopLine="341"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="378" Column="16" TopLine="358"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="1617" Column="25" TopLine="1585"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="378" Column="20" TopLine="360"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="1618" Column="23" TopLine="1597"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="412" Column="3" TopLine="382"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="1364" Column="69" TopLine="1347"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="397" Column="3" TopLine="375"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="381" Column="3" TopLine="357"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="437" Column="43" TopLine="408"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="427" Column="5" TopLine="408"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="455" Column="73" TopLine="426"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="459" Column="45" TopLine="426"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="123" Column="4" TopLine="94"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="170" Column="18" TopLine="154"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="809" Column="39" TopLine="803"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="468" Column="60" TopLine="450"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="98" Column="5" TopLine="75"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="478" Column="58" TopLine="447"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="495" Column="57" TopLine="468"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="494" Column="34" TopLine="468"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="1731" Column="3" TopLine="1708"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="467" Column="19" TopLine="445"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="1758" Column="28" TopLine="1715"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="481" Column="47" TopLine="449"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="476" Column="45" TopLine="452"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="489" Column="48" TopLine="469"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="492" Column="51" TopLine="462"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.cui.pas"/>
+        <Caret Line="489" Column="41" TopLine="461"/>
       </Position>
     </JumpHistory>
     <RunParams>

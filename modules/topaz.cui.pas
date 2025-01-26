@@ -12,7 +12,7 @@ uses
   {$ifdef Windows}Windows,{$endif}
   {$ifdef Unix}termio,{$endif}
   Classes, SysUtils, Controls, Types, Math,
-  Topaz.NativesAPI, Topaz.SourceUtils;
+  Topaz.NativesAPI, Topaz.SourceUtils, Topaz.FastContainers;
 
 {$define ESC := #$1B}
 {$define CSI := ESC'['}
@@ -117,6 +117,12 @@ type
   TTCUIChars = array of TTCUIChar;
   TTCUICharOffsets = array of ^TTCUIChar;
 
+  { TTCUICharBuffer }
+
+  TTCUICharBuffer = class(specialize TTopazList<TTCUIChar>)
+
+  end;
+
   { TTCUICursor }
 
   TTCUICursor = packed record
@@ -158,8 +164,8 @@ type
     Align: TAlignment;
     VerticalAlign: TVerticalAlignment;
     Color: TTCUIColorSet;
-    ShortcutPosition: Integer;
-    ShortcutColor: TTCUIColorSet;
+    ShortcutKeyPosition: Integer;
+    ShortcutKeyColor: TTCUIColorSet;
   public
     constructor Create(APosition: TPoint; AFlags: TTCUITextParamsFlags = [];
       AWidth: Integer = 0; AAlign: TAlignment = taLeftJustify;
@@ -305,6 +311,8 @@ type
     property Initialized: Boolean read FInitialized;
   end;
 
+  {$ifndef Windows}
+
   { TTCUIVirtualTerminal }
 
   TTCUIVirtualTerminal = class(TTCUICustomTerminal)
@@ -320,7 +328,7 @@ type
     procedure RetrieveTerminalEvent(var AEvent: TTCUITerminalEvent); override;
   end;
 
-  {$ifdef Windows}
+  {$else}
 
   { TTCUIWindowsTerminal }
 
@@ -347,6 +355,7 @@ type
   {$endif}
 
   TTCUIControl = class;
+  TTCUIControls = array of TTCUIControl;
 
   TTCUIControlTerminalEvent = procedure(AControl: TTCUIControl; AEvent: TTCUITerminalEvent; AControlID: Integer);
   TTCUIControlPaintEvent = procedure(AControl: TTCUIControl; ARenderer: TTCUIRenderer);
@@ -354,21 +363,32 @@ type
   TTCUIControlStartEvent = procedure(AControl: TTCUIControl);
   TTCUIControlTextUpdated = procedure(AControl: TTCUIControl);
 
-  { TTCUIControl }
+  { TTCUIControlLayoutValue }
 
-  TTCUIControl = class
-  private
-    FOnKeyPress: TTCUIControlKeyPressEvent;
-    FOnPaint: TTCUIControlTerminalEvent;
-    FOnStart: TTCUIControlStartEvent;
-    FOnTerminalEvent: TTCUIControlTerminalEvent;
-    FOnTextUpdated: TTCUIControlTextUpdated;
+  TTCUIControlLayoutValue = packed record
   public
-    property OnTerminalEvent: TTCUIControlTerminalEvent read FOnTerminalEvent write FOnTerminalEvent;
-    property OnPaint: TTCUIControlTerminalEvent read FOnPaint write FOnPaint;
-    property OnKeyPress: TTCUIControlKeyPressEvent read FOnKeyPress write FOnKeyPress;
-    property OnStart: TTCUIControlStartEvent read FOnStart write FOnStart;
-    property OnTextUpdated: TTCUIControlTextUpdated read FOnTextUpdated write FOnTextUpdated;
+    constructor Create(AValue: Integer; AIsPercentage: Boolean = False);
+
+    function Get(AParentValue: Integer): Integer;
+  public
+    case UsePercentages: Boolean of
+      False: (Characters: Integer);
+      True: (Percentage: Integer);
+  end;
+
+  TTCUIControlLayoutKind = (
+    lkNone, lkResizePoint, lkAll,
+    lkVerticalWidth, lkHorizontalHeight
+  );
+
+  { TTCUIControlContextLayoutFormat }
+
+  TTCUIControlContextLayoutFormat = packed record
+  public
+    Kind: TTCUIControlLayoutKind;
+    Align, Anchor: TAlignment;
+    X, Y, Width, Height: TTCUIControlLayoutValue;
+    AnchorLeft, AnchorTop, AnchorRight, AnchorBottom: TTCUIControlLayoutValue;
   end;
 
   { TTCUIControlContextLayout }
@@ -378,16 +398,121 @@ type
     Bounds: TRect;
     MinWidth, MaxWidth: Integer;
     MinHeight, MaxHeight: Integer;
-
+    Format: TTCUIControlContextLayoutFormat;
   end;
+
+  TTCUIControlLayoutFlag = (
+    lfVisible, lfEnabled, lfChecked,
+    lfTabStop, lfExpanded,
+    lfVScroll, lfHScroll
+  );
+  TTCUIControlLayoutFlags = set of TTCUIControlLayoutFlag;
+
+  { TTCUIControlContextLayoutMetrics }
+
+  TTCUIControlContextLayoutMetrics = packed record
+    Align, Anchor: TAlignment;
+    ParentWidth, ParentHeight: TTCUIControlLayoutValue;
+    X, Y, Width, Height: TTCUIControlLayoutValue;
+    AnchorLeft, AnchorTop, AnchorRight, AnchorBottom: TTCUIControlLayoutValue;
+  end;
+
+  { TTCUIControlContextLayoutInfo }
+
+  TTCUIControlContextLayoutInfo = packed record
+  public
+    Flags: TTCUIControlLayoutFlags;
+    Align, Dock: TAlignment;
+    X, Y, Width, Height: TTCUIControlLayoutValue;
+    Left, Top, Right, Bottom: TTCUIControlLayoutValue;
+  end;
+
+  { TTCUIControlContextScrollbar }
+
+  TTCUIControlContextScrollbar = packed record
+  public
+    Value, MaxValue: SizeInt;
+    Offset: Integer;
+  end;
+
+  { TTCUIControlContextScrollbars }
+
+  TTCUIControlContextScrollbars = packed record
+  public
+    NonClient: Boolean;
+    Vertical, Horizontal: TTCUIControlContextScrollbar;
+  end;
+
+  TTCUIControlContextFlag = (
+    cfAlign, cfDock,
+    cfLeft, cfTop, cfRight, cfBottom,
+    cfX, cfY,
+    cfWidth, cfHeight
+  );
+  TTCUIControlContextFlags = set of TTCUIControlContextFlag;
 
   { TTCUIControlContext }
 
   TTCUIControlContext = class
+  private
+    FChildren: TTCUIControls;
+    FFlags: TTCUIControlContextFlags;
+    FFocused: Boolean;
+    FFullClip: TTCUIClip;
+    FGroupID: SizeInt;
+    FHovered: Boolean;
+    FID: SizeInt;
+    FLayout: TTCUIControlContextLayout;
+    FMargins: TRect;
+    FParent: TTCUIControl;
+    FScreenClip: TTCUIClip;
+    FScrollbars: TTCUIControlContextScrollbars;
+    FShortcutKey: Word;
+    FShortcutKeyPosition: Integer;
+    FStarted: Boolean;
+    FText: TTCUICharBuffer;
   public
-    //property ScreenClip: TTCUIClip read FScreenClip;
-    //property FullClip: TTCUIClip read FFullClip;
-    //property Layout: TTCUIControlContextLayout read FLayout;
+    constructor Create;
+    destructor Destroy; override;
+
+    property Focused: Boolean read FFocused;
+    property Started: Boolean read FStarted;
+    property Hovered: Boolean read FHovered;
+    property ScreenClip: TTCUIClip read FScreenClip;
+    property FullClip: TTCUIClip read FFullClip;
+    property Layout: TTCUIControlContextLayout read FLayout;
+    property Margins: TRect read FMargins;
+    property Scrollbars: TTCUIControlContextScrollbars read FScrollbars;
+    property ID: SizeInt read FID;
+    property GroupID: SizeInt read FGroupID;
+    property ShortcutKey: Word read FShortcutKey;
+    property ShortcutKeyPosition: Integer read FShortcutKeyPosition;
+    property Flags: TTCUIControlContextFlags read FFlags;
+    property Text: TTCUICharBuffer read FText;
+    property Parent: TTCUIControl read FParent;
+    property Children: TTCUIControls read FChildren;
+  end;
+
+  { TTCUIControl }
+
+  TTCUIControl = class
+  private
+    FContext: TTCUIControlContext;
+    FOnKeyPress: TTCUIControlKeyPressEvent;
+    FOnPaint: TTCUIControlTerminalEvent;
+    FOnStart: TTCUIControlStartEvent;
+    FOnTerminalEvent: TTCUIControlTerminalEvent;
+    FOnTextUpdated: TTCUIControlTextUpdated;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    property Context: TTCUIControlContext read FContext;
+    property OnTerminalEvent: TTCUIControlTerminalEvent read FOnTerminalEvent write FOnTerminalEvent;
+    property OnPaint: TTCUIControlTerminalEvent read FOnPaint write FOnPaint;
+    property OnKeyPress: TTCUIControlKeyPressEvent read FOnKeyPress write FOnKeyPress;
+    property OnStart: TTCUIControlStartEvent read FOnStart write FOnStart;
+    property OnTextUpdated: TTCUIControlTextUpdated read FOnTextUpdated write FOnTextUpdated;
   end;
 
 const
@@ -707,16 +832,16 @@ end;
 
 constructor TTCUITextParams.Create(APosition: TPoint;
   AFlags: TTCUITextParamsFlags; AWidth: Integer; AAlign: TAlignment;
-  AVerticalAlign: TVerticalAlignment; AShortcutPosition: Integer);
+  AVerticalAlign: TVerticalAlignment; AShortcutKeyPosition: Integer);
 begin
   Position := APosition;
   Flags := AFlags;
   Width := AWidth;
   Align := AAlign;
   VerticalAlign := AVerticalAlign;
-  ShortcutPosition := AShortcutPosition;
+  ShortcutKeyPosition := AShortcutKeyPosition;
   Color := TCUIEmptyColorSet;
-  ShortcutColor := TCUIEmptyColorSet;
+  ShortcutKeyColor := TCUIEmptyColorSet;
 end;
 
 { TTCUIRenderer }
@@ -1312,6 +1437,8 @@ begin
   FLastCursorVisible := FCurrentSurface.Cursor.Visible;
 end;
 
+{$ifndef Windows}
+
 { TTCUIVirtualTerminal }
 
 procedure TTCUIVirtualTerminal.Uninitialize;
@@ -1350,7 +1477,7 @@ begin
   inherited RetrieveTerminalEvent(AEvent);
 end;
 
-{$ifdef Windows}
+{$else}
 
 { TTCUIWindowsTerminal }
 
@@ -1595,6 +1722,55 @@ begin
 end;
 
 {$endif}
+
+{ TTCUIControlLayoutValue }
+
+constructor TTCUIControlLayoutValue.Create(AValue: Integer;
+  AIsPercentage: Boolean);
+begin
+  UsePercentages := AIsPercentage;
+  Characters := AValue;
+end;
+
+function TTCUIControlLayoutValue.Get(AParentValue: Integer): Integer;
+begin
+  if UsePercentages then
+    Result := Percentage * AParentValue div 10000
+  else
+    Result := Characters;
+end;
+
+{ TTCUIControlContext }
+
+constructor TTCUIControlContext.Create;
+begin
+  inherited Create;
+
+
+end;
+
+destructor TTCUIControlContext.Destroy;
+begin
+
+
+  inherited Destroy;
+end;
+
+{ TTCUIControl }
+
+constructor TTCUIControl.Create;
+begin
+  inherited Create;
+
+
+end;
+
+destructor TTCUIControl.Destroy;
+begin
+
+
+  inherited Destroy;
+end;
 
 initialization
   TTCUIColor.FSystemLevel := DetermineSystemColorLevel;
