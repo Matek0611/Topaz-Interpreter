@@ -110,6 +110,7 @@ type
 
     procedure Change(ACode: UnicodeChar; AColor: TTCUIColorSet);
 
+    class operator =(A, B: TTCUIChar): Boolean;
     class operator :=(AValue: UnicodeChar): TTCUIChar;
     class operator :=(AValue: TTCUIChar): UnicodeChar;
   end;
@@ -170,7 +171,7 @@ type
     constructor Create(APosition: TPoint; AFlags: TTCUITextParamsFlags = [];
       AWidth: Integer = 0; AAlign: TAlignment = taLeftJustify;
       AVerticalAlign: TVerticalAlignment = taVerticalCenter;
-      AShortcutPosition: Integer = -1);
+      AShortcutKeyPosition: Integer = -1);
   end;
 
   TTCUILineType = (
@@ -188,7 +189,8 @@ type
   TTCUISpecialSymbol = (
     ssEmpty, ssShadeLight, ssShadeMedium, ssShadeDark, ssFill,
     ssMenu, ssClose, ssMaximize, ssRestore,
-    ssCheckboxOff, ssCheckboxOn, ssRadioOff, ssRadioOn
+    ssCheckboxOff, ssCheckboxOn, ssRadioOff, ssRadioOn,
+    ssArrowLeft, ssArrowTop, ssArrowRight, ssArrowBottom
 
   );
 
@@ -425,6 +427,8 @@ type
     Align, Dock: TAlignment;
     X, Y, Width, Height: TTCUIControlLayoutValue;
     Left, Top, Right, Bottom: TTCUIControlLayoutValue;
+  public
+    class function DefaultInfo: TTCUIControlContextLayoutInfo; static;
   end;
 
   { TTCUIControlContextScrollbar }
@@ -475,6 +479,8 @@ type
     constructor Create;
     destructor Destroy; override;
 
+    procedure CalculateLayout(AParent: TTCUIControl);
+
     property Focused: Boolean read FFocused;
     property Started: Boolean read FStarted;
     property Hovered: Boolean read FHovered;
@@ -507,6 +513,8 @@ type
     constructor Create;
     destructor Destroy; override;
 
+
+
     property Context: TTCUIControlContext read FContext;
     property OnTerminalEvent: TTCUIControlTerminalEvent read FOnTerminalEvent write FOnTerminalEvent;
     property OnPaint: TTCUIControlTerminalEvent read FOnPaint write FOnPaint;
@@ -514,6 +522,8 @@ type
     property OnStart: TTCUIControlStartEvent read FOnStart write FOnStart;
     property OnTextUpdated: TTCUIControlTextUpdated read FOnTextUpdated write FOnTextUpdated;
   end;
+
+
 
 const
   TCUILineCodes: array[TTCUILineType] of array[TTCUILinePosition] of UnicodeChar = (
@@ -528,7 +538,8 @@ const
   TCUISpecialSymbols: array[TTCUISpecialSymbol] of UnicodeChar = (
     #$0020, #$2591, #$2592, #$2593, #$2588,
     #$2261, #$22A0, #$229E, #$22A1,
-    #$2610, #$2611, #$25CB, #$25CF
+    #$2610, #$2611, #$25CB, #$25CF,
+    #$23F4, #$23F6, #$23F5, #$23F7
 
   );
 
@@ -719,6 +730,12 @@ begin
 
   if not AColor.Background.IsTransparent then
     Color.Background := AColor.Background;
+end;
+
+class operator TTCUIChar.=(A, B: TTCUIChar): Boolean;
+begin
+  Result := (A.Code = B.Code) and (A.Color.Foreground = B.Color.Foreground)
+    and (A.Color.Background = B.Color.Background);
 end;
 
 class operator TTCUIChar.:=(AValue: UnicodeChar): TTCUIChar;
@@ -1740,6 +1757,25 @@ begin
     Result := Characters;
 end;
 
+{ TTCUIControlContextLayoutInfo }
+
+class function TTCUIControlContextLayoutInfo.DefaultInfo: TTCUIControlContextLayoutInfo;
+begin
+  with Result do begin
+    Flags := [];
+    Align := taLeftJustify;
+    Dock := taLeftJustify;
+    X := TTCUIControlLayoutValue.Create(0);
+    Y := TTCUIControlLayoutValue.Create(0);
+    Width := TTCUIControlLayoutValue.Create(1);
+    Height := TTCUIControlLayoutValue.Create(1);
+    Left := TTCUIControlLayoutValue.Create(0);
+    Top := TTCUIControlLayoutValue.Create(0);
+    Right := TTCUIControlLayoutValue.Create(0);
+    Bottom := TTCUIControlLayoutValue.Create(0);
+  end;
+end;
+
 { TTCUIControlContext }
 
 constructor TTCUIControlContext.Create;
@@ -1754,6 +1790,22 @@ begin
 
 
   inherited Destroy;
+end;
+
+procedure TTCUIControlContext.CalculateLayout(AParent: TTCUIControl);
+var
+  size: TPoint;
+  metrics: TTCUIControlContextLayoutMetrics;
+begin
+  if not Assigned(AParent) then
+    AParent := FParent;
+
+  if not Assigned(AParent) then
+    exit;
+
+  size := AParent.ClientSize;
+
+
 end;
 
 { TTCUIControl }
@@ -1774,7 +1826,9 @@ end;
 
 initialization
   TTCUIColor.FSystemLevel := DetermineSystemColorLevel;
+  {$ifndef Windows}
   TerminalVirtualProcessing := TTCUIColor.FSystemLevel > cl16;
+  {$endif}
 
 end.
 
