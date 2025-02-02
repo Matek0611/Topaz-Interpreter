@@ -428,7 +428,8 @@ begin
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-p' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--packages', TopazHelpInfo[10], TopazHelpInfo[11]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-v' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--verbosity', TopazHelpInfo[12], TopazHelpInfo[13]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '--virtual-terminal', '-', TopazHelpInfo[14]]);
-  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[15]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '--simple-repl', '-', TopazHelpInfo[15]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[16]]);
 
   Result += ConsoleRGB(255, 124, 0) + TopazHelpInfo[2] + ConsoleResetStyles + LineEnding + table.AsText;
 end;

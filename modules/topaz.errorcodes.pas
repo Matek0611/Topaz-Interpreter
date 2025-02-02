@@ -224,7 +224,8 @@ begin
   TopazHelpInfo[12] := 'verbosity level';
   TopazHelpInfo[13] := 'Sets the verbosity level to one of the following: s/silent (no notifications), m/moderate (errors only), l/loud (all message types).';
   TopazHelpInfo[14] := 'Forces formatting of the virtual terminal.';
-  TopazHelpInfo[15] := 'Displays basic information about Topaz and exits immediately.';
+  TopazHelpInfo[15] := 'In interactive mode, disables the console IDE interface and switches Topaz to simple REPL mode.';
+  TopazHelpInfo[16] := 'Displays basic information about Topaz and exits immediately.';
 
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR := 'Illegal character "%s".';
   TOPAZ_RS_SOURCE_EXPECTED := '"%s" expected but "%s" found.';
@@ -365,8 +366,8 @@ begin
   TopazHelpInfo[12] := 'poziom gadatliwości';
   TopazHelpInfo[13] := 'Ustawia poziom gadatliwości na jeden z podanych: s/silent (brak powiadomień), m/moderate (tylko błędy), l/loud (wszystkie typy komunikatów).';
   TopazHelpInfo[14] := 'Wymusza formatowanie wirtualnego terminala.';
-  TopazHelpInfo[15] := 'Wyświetla podstawowe informacje o Topazie i natychmiast kończy działanie.';
-  TopazHelpInfo[16] := '';
+  TopazHelpInfo[15] := 'W trybie interaktywnym wyłącza konsolowy interfejs IDE i przełącza Topaza w tryb prostego REPLa.';
+  TopazHelpInfo[16] := 'Wyświetla podstawowe informacje o Topazie i natychmiast kończy działanie.';
 
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR := 'Niedozwolony znak „%s”.';
   TOPAZ_RS_SOURCE_EXPECTED := 'Oczekiwano „%s”, ale znaleziono „%s”.';

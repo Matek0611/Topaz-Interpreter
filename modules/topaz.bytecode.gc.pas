@@ -73,9 +73,8 @@ type
 
   { TTopazXGarbageCollector }
 
-  TTopazXGarbageCollector = class
+  TTopazXGarbageCollector = class(TTopazThreadsafeContainer)
   private
-    FCS: TCriticalSection;
     FRoot: TTopazXManagedObject;
     FLiterals: array[TTopazObjectKind] of array of TTopazXManagedObject;
     FCollecting: Boolean;
@@ -188,7 +187,6 @@ constructor TTopazXGarbageCollector.Create;
 begin
   inherited Create;
 
-  FCS := TCriticalSection.Create;
   FRoot := nil;
   FCollecting := false;
 
@@ -199,8 +197,6 @@ destructor TTopazXGarbageCollector.Destroy;
 begin
   Clear;
   ClearLiterals;
-
-  FCS.Free;
 
   inherited Destroy;
 end;

@@ -18,7 +18,7 @@ unit Topaz.FastContainers;
 interface
 
 uses
-  Classes, SysUtils, math;
+  Classes, SysUtils, Math, syncobjs;
 
 type
 
@@ -26,6 +26,16 @@ type
 
   generic ITopazClonable<T> = interface
     function Clone: T;
+  end;
+
+  { TTopazThreadsafeContainer }
+
+  TTopazThreadsafeContainer = class
+  protected
+    FCS: TCriticalSection;
+  public
+    constructor Create;
+    destructor Destroy; override;
   end;
 
   { TTopazPairElement }
@@ -68,7 +78,7 @@ type
 
   { TTopazMap } // Red-Black Tree
 
-  generic TTopazMap<K, V> = packed class
+  generic TTopazMap<K, V> = packed class(TTopazThreadsafeContainer)
   public type
     TTopazMapNodeFor = specialize TTopazMapNode<K, V>;
     TTopazMapNodePairFor = TTopazMapNodeFor.TTopazMapNodePair;
@@ -186,7 +196,7 @@ type
 
   { TTopazHashMap }
 
-  generic TTopazHashMap<K, V, F> = packed class
+  generic TTopazHashMap<K, V, F> = packed class(TTopazThreadsafeContainer)
   public const
     GROW_AMOUNT = 2;
     BUCKET_COUNT = 32;
@@ -285,7 +295,7 @@ type
 
   { TTopazList }
 
-  generic TTopazList<T> = packed class
+  generic TTopazList<T> = packed class(TTopazThreadsafeContainer)
   public type
     TTopazPT = ^T;
     TTopazListFreeElement = procedure (var AElement: T) of object;
@@ -459,27 +469,18 @@ type
 
 implementation
 
-{ TTopazAnyHolder }
+{ TTopazThreadsafeContainer }
 
-constructor TTopazAnyHolder.Create(const AData: T);
+constructor TTopazThreadsafeContainer.Create;
 begin
   inherited Create;
 
-  FData := AData;
+  FCS := TCriticalSection.Create;
 end;
 
-{ TTopazObjectHolder }
-
-constructor TTopazObjectHolder.Create(const AData: T; const AFree: Boolean);
+destructor TTopazThreadsafeContainer.Destroy;
 begin
-  inherited Create(AData);
-
-  FFree := AFree;
-end;
-
-destructor TTopazObjectHolder.Destroy;
-begin
-  if FFree then FData.Free;
+  FCS.Free;
 
   inherited Destroy;
 end;
@@ -719,88 +720,94 @@ var
   x, y, n, p: TTopazMapNodeFor;
 begin
   Result := FindNode(APair.Key);
-  if Assigned(Result) then begin
-    Result.FPair.Value := APair.Value;
-    exit;
-  end;
 
-  n := TTopazMapNodeFor.Create(APair, nil, nil, nil, tmcRed);
-  Result := n;
+  FCS.Enter;
+  try
+    if Assigned(Result) then begin
+      Result.FPair.Value := APair.Value;
+      exit;
+    end;
 
-  if not Assigned(FFirst) or (Compare(APair.Key, FFirst.Pair.Key) < 0) then
-    FFirst := n;
-  if not Assigned(FLast) or (Compare(FLast.Pair.Key, APair.Key) < 0) then
-    FLast := n;
+    n := TTopazMapNodeFor.Create(APair, nil, nil, nil, tmcRed);
+    Result := n;
 
-  x := FRoot;
-  y := nil;
+    if not Assigned(FFirst) or (Compare(APair.Key, FFirst.Pair.Key) < 0) then
+      FFirst := n;
+    if not Assigned(FLast) or (Compare(FLast.Pair.Key, APair.Key) < 0) then
+      FLast := n;
 
-  while Assigned(x) do begin
-    y := x;
+    x := FRoot;
+    y := nil;
 
-    case Compare(APair.Key, x.Pair.Key) of
-      -1: x := x.FLeft;
-      1: x := x.FRight;
-      0: begin // w razie czego
-        Result.Free;
-        Result := x;
-        x.FPair.Value := APair.Value;
-        exit;
+    while Assigned(x) do begin
+      y := x;
+
+      case Compare(APair.Key, x.Pair.Key) of
+        -1: x := x.FLeft;
+        1: x := x.FRight;
+        0: begin // w razie czego
+          Result.Free;
+          Result := x;
+          x.FPair.Value := APair.Value;
+          exit;
+        end;
       end;
     end;
-  end;
 
-  n.FParent := y;
-  if not Assigned(y) then
-    FRoot := n
-  else if Compare(APair.Key, y.Pair.Key) < 0 then
-    y.FLeft := n
-  else y.FRight := n;
+    n.FParent := y;
+    if not Assigned(y) then
+      FRoot := n
+    else if Compare(APair.Key, y.Pair.Key) < 0 then
+      y.FLeft := n
+    else y.FRight := n;
 
-  while (n <> FRoot) and (n.FParent.FColor = tmcRed) do begin
-    p := n.FParent.FParent;
+    while (n <> FRoot) and (n.FParent.FColor = tmcRed) do begin
+      p := n.FParent.FParent;
 
-    if n.FParent = p.FLeft then begin
-      y := p.FRight;
+      if n.FParent = p.FLeft then begin
+        y := p.FRight;
 
-      if Assigned(y) and (y.FColor = tmcRed) then begin
-        n.FParent.FColor := tmcBlack;
-        y.FColor := tmcBlack;
-        p.FColor := tmcRed;
-        n := p;
-      end else begin
-        if n = n.FParent.FRight then begin
-          n := n.FParent;
-          RotateLeft(n);
+        if Assigned(y) and (y.FColor = tmcRed) then begin
+          n.FParent.FColor := tmcBlack;
+          y.FColor := tmcBlack;
+          p.FColor := tmcRed;
+          n := p;
+        end else begin
+          if n = n.FParent.FRight then begin
+            n := n.FParent;
+            RotateLeft(n);
+          end;
+
+          n.FParent.FColor := tmcBlack;
+          p.FColor := tmcRed;
+          RotateRight(p);
         end;
-
-        n.FParent.FColor := tmcBlack;
-        p.FColor := tmcRed;
-        RotateRight(p);
-      end;
-    end else begin
-      y := p.FLeft;
-
-      if Assigned(y) and (y.FColor = tmcRed) then begin
-        n.FParent.FColor := tmcBlack;
-        y.FColor := tmcBlack;
-        p.FColor := tmcRed;
-        n := p;
       end else begin
-        if (n = n.FParent.FLeft) then begin
-          n := n.FParent;
-          RotateRight(n);
-        end;
+        y := p.FLeft;
 
-        n.FParent.FColor := tmcBlack;
-        p.FColor := tmcRed;
-        RotateLeft(p);
+        if Assigned(y) and (y.FColor = tmcRed) then begin
+          n.FParent.FColor := tmcBlack;
+          y.FColor := tmcBlack;
+          p.FColor := tmcRed;
+          n := p;
+        end else begin
+          if (n = n.FParent.FLeft) then begin
+            n := n.FParent;
+            RotateRight(n);
+          end;
+
+          n.FParent.FColor := tmcBlack;
+          p.FColor := tmcRed;
+          RotateLeft(p);
+        end;
       end;
     end;
-  end;
 
-  FRoot.FColor := tmcBlack;
-  Inc(FSize);
+    FRoot.FColor := tmcBlack;
+    Inc(FSize);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazMap.Remove(const AKey: K);
@@ -809,153 +816,159 @@ var
   c: TTopazMapColor;
 begin
   z := FindNode(AKey);
-  if not Assigned(z) then exit;
 
-  y := z;
-  x := nil;
-  p := nil;
+  FCS.Enter;
+  try
+    if not Assigned(z) then exit;
 
-  if not Assigned(y.FLeft) then
-    x := y.FRight
-  else begin
-    if not Assigned(y.FRight) then
-      x := y.FLeft
+    y := z;
+    x := nil;
+    p := nil;
+
+    if not Assigned(y.FLeft) then
+      x := y.FRight
     else begin
-      y := y.FRight;
-      while Assigned(y.FLeft) do begin
-        y := y.FLeft;
+      if not Assigned(y.FRight) then
+        x := y.FLeft
+      else begin
+        y := y.FRight;
+        while Assigned(y.FLeft) do begin
+          y := y.FLeft;
+        end;
+        x := y.FRight;
       end;
-      x := y.FRight;
     end;
-  end;
 
-  if y <> z then begin
-    z.FLeft.FParent := y;
-    y.FLeft := z.FLeft;
+    if y <> z then begin
+      z.FLeft.FParent := y;
+      y.FLeft := z.FLeft;
 
-    if y <> z.FRight then begin
+      if y <> z.FRight then begin
+        p := y.FParent;
+
+        if Assigned(x) then
+          x.FParent := y.FParent;
+
+        y.FParent.FLeft := x;
+        y.FRight := z.FRight;
+        z.FRight.FParent := y;
+      end else p := y;
+
+      if FRoot = z then
+        FRoot := y
+      else if (z.FParent.FLeft = z) then
+        z.FParent.FLeft := y
+      else z.FParent.FRight := y;
+
+      y.FParent := z.FParent;
+      c := y.FColor;
+      y.FColor := z.FColor;
+      z.FColor := c;
+      y := z;
+    end else begin
       p := y.FParent;
 
       if Assigned(x) then
         x.FParent := y.FParent;
 
-      y.FParent.FLeft := x;
-      y.FRight := z.FRight;
-      z.FRight.FParent := y;
-    end else p := y;
+      if FRoot = z then
+        FRoot := x
+      else begin
+        if z.FParent.FLeft = z then
+          z.FParent.FLeft := x
+        else z.FParent.FRight := x;
+      end;
 
-    if FRoot = z then
-      FRoot := y
-    else if (z.FParent.FLeft = z) then
-      z.FParent.FLeft := y
-    else z.FParent.FRight := y;
+      if FFirst = z then begin
+        if not Assigned(z.FRight) then
+          FFirst := z.FParent
+        else FFirst := FindMin(x);
+      end;
 
-    y.FParent := z.FParent;
-    c := y.FColor;
-    y.FColor := z.FColor;
-    z.FColor := c;
-    y := z;
-  end else begin
-    p := y.FParent;
-
-    if Assigned(x) then
-      x.FParent := y.FParent;
-
-    if FRoot = z then
-      FRoot := x
-    else begin
-      if z.FParent.FLeft = z then
-        z.FParent.FLeft := x
-      else z.FParent.FRight := x;
+      if FLast = z then begin
+        if not Assigned(z.FLeft) then
+          FLast := z.FParent
+        else FLast := FindMax(x);
+      end;
     end;
 
-    if FFirst = z then begin
-      if not Assigned(z.FRight) then
-        FFirst := z.FParent
-      else FFirst := FindMin(x);
-    end;
-
-    if FLast = z then begin
-      if not Assigned(z.FLeft) then
-        FLast := z.FParent
-      else FLast := FindMax(x);
-    end;
-  end;
-
-  if y.FColor = tmcBlack then begin
-    while (x <> FRoot) and (not Assigned(x) or (x.FColor = tmcBlack)) do begin
-      if x = p.FLeft then begin
-        n := p.FRight;
-
-        if n.FColor = tmcRed then begin
-          n.FColor := tmcBlack;
-          p.FColor := tmcRed;
-          RotateLeft(p);
+    if y.FColor = tmcBlack then begin
+      while (x <> FRoot) and (not Assigned(x) or (x.FColor = tmcBlack)) do begin
+        if x = p.FLeft then begin
           n := p.FRight;
-        end;
 
-        if (not Assigned(n.FLeft) or (n.FLeft.FColor = tmcBlack)) and
-          (not Assigned(n.FRight) or (n.FRight.FColor = tmcBlack)) then begin
-            n.FColor := tmcRed;
-            x := p;
-            p := p.FParent;
-        end else begin
-          if not Assigned(n.FRight) or (n.FRight.FColor = tmcBlack) then begin
-            n.FLeft.FColor := tmcBlack;
-            n.FColor := tmcRed;
-            RotateRight(n);
+          if n.FColor = tmcRed then begin
+            n.FColor := tmcBlack;
+            p.FColor := tmcRed;
+            RotateLeft(p);
             n := p.FRight;
           end;
 
-          n.FColor := p.FColor;
-          p.FColor := tmcBlack;
+          if (not Assigned(n.FLeft) or (n.FLeft.FColor = tmcBlack)) and
+            (not Assigned(n.FRight) or (n.FRight.FColor = tmcBlack)) then begin
+              n.FColor := tmcRed;
+              x := p;
+              p := p.FParent;
+          end else begin
+            if not Assigned(n.FRight) or (n.FRight.FColor = tmcBlack) then begin
+              n.FLeft.FColor := tmcBlack;
+              n.FColor := tmcRed;
+              RotateRight(n);
+              n := p.FRight;
+            end;
 
-          if Assigned(n.FRight) then
-            n.FRight.FColor := tmcBlack;
+            n.FColor := p.FColor;
+            p.FColor := tmcBlack;
 
-          RotateLeft(p);
-          x := FRoot;
-       end;
-      end else begin
-        n := p.FLeft;
+            if Assigned(n.FRight) then
+              n.FRight.FColor := tmcBlack;
 
-        if n.FColor = tmcRed then begin
-          n.FColor := tmcBlack;
-          p.FColor := tmcRed;
-          RotateRight(p);
-          n := p.FLeft;
-        end;
-
-        if ((n.FRight = nil) or (n.FRight.FColor = tmcBlack)) and
-          ((n.FLeft = nil) or (n.FLeft.FColor = tmcBlack)) then begin
-            n.FColor := tmcRed;
-            x := p;
-            p := p.FParent;
+            RotateLeft(p);
+            x := FRoot;
+         end;
         end else begin
-          if not Assigned(n.FLeft) or (n.FLeft.FColor = tmcBlack) then begin
-            n.FRight.FColor := tmcBlack;
-            n.FColor := tmcRed;
-            RotateLeft(n);
+          n := p.FLeft;
+
+          if n.FColor = tmcRed then begin
+            n.FColor := tmcBlack;
+            p.FColor := tmcRed;
+            RotateRight(p);
             n := p.FLeft;
           end;
 
-          n.FColor := p.FColor;
-          p.FColor := tmcBlack;
+          if ((n.FRight = nil) or (n.FRight.FColor = tmcBlack)) and
+            ((n.FLeft = nil) or (n.FLeft.FColor = tmcBlack)) then begin
+              n.FColor := tmcRed;
+              x := p;
+              p := p.FParent;
+          end else begin
+            if not Assigned(n.FLeft) or (n.FLeft.FColor = tmcBlack) then begin
+              n.FRight.FColor := tmcBlack;
+              n.FColor := tmcRed;
+              RotateLeft(n);
+              n := p.FLeft;
+            end;
 
-          if Assigned(n.FLeft) then
-            n.FLeft.FColor := tmcBlack;
+            n.FColor := p.FColor;
+            p.FColor := tmcBlack;
 
-          RotateRight(p);
-          x := FRoot;
+            if Assigned(n.FLeft) then
+              n.FLeft.FColor := tmcBlack;
+
+            RotateRight(p);
+            x := FRoot;
+          end;
         end;
       end;
+      if Assigned(x) then
+        x.FColor := tmcBlack;
     end;
-    if Assigned(x) then
-      x.FColor := tmcBlack;
-  end;
 
-  FreeNode(y);
-  Dec(FSize);
+    FreeNode(y);
+    Dec(FSize);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazMap.Find(const AKey: K): V;
@@ -968,19 +981,24 @@ function TTopazMap.FindNode(const AKey: K; AComparator: TTopazMapNodeCompare
 var
   c: TTopazMapNodeCompare;
 begin
-  Result := FRoot;
+  FCS.Enter;
+  try
+    Result := FRoot;
 
-  if Assigned(AComparator) then
-    c := AComparator
-  else
-    c := @Compare;
+    if Assigned(AComparator) then
+      c := AComparator
+    else
+      c := @Compare;
 
-  while Assigned(Result) do begin
-    case c(Result.Pair.Key, AKey) of
-      -1: Result := Result.Right;
-      1: Result := Result.Left;
-      0: exit;
+    while Assigned(Result) do begin
+      case c(Result.Pair.Key, AKey) of
+        -1: Result := Result.Right;
+        1: Result := Result.Left;
+        0: exit;
+      end;
     end;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -989,56 +1007,91 @@ var
   n: TTopazMapNodeFor;
 begin
   n := FindNode(AKey);
-  Result := Assigned(n);
 
-  if Result then
-    AValue := n.Pair.Value
-  else
-    AValue := DefaultFindValue;
+  FCS.Enter;
+  try
+    Result := Assigned(n);
+    if Result then
+      AValue := n.Pair.Value
+    else
+      AValue := DefaultFindValue;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazMap.FindOnly(const AKey: K): Boolean;
 begin
-  Result := Assigned(FindNode(AKey));
+  FCS.Enter;
+  try
+    Result := Assigned(FindNode(AKey));
+  finally
+    FCS.Enter;
+  end;
 end;
 
 function TTopazMap.Empty: Boolean;
 begin
-  Result := not Assigned(FRoot);
+  FCS.Enter;
+  try
+    Result := not Assigned(FRoot);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazMap.Clear;
 begin
-  if Assigned(FRoot) then
-    ClearElements(FRoot);
+  FCS.Enter;
+  try
+    if Assigned(FRoot) then
+      ClearElements(FRoot);
 
-  FRoot := nil;
-  FFirst := nil;
-  FLast := nil;
-  FSize := 0;
+    FRoot := nil;
+    FFirst := nil;
+    FLast := nil;
+    FSize := 0;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazMap.Assign(const AMap: TTopazMap);
 begin
-  Clear;
-  RecursiveInsert(AMap.FRoot);
+  FCS.Enter;
+  try
+    Clear;
+    RecursiveInsert(AMap.FRoot);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazMap.Clone(const ACloneProc: TTopazMapNodeClone): TTopazMap;
 begin
-  Result := TTopazMap.Create(FOnNodeFree);
-  CloneFrom(Result, ACloneProc);
+  FCS.Enter;
+  try
+    Result := TTopazMap.Create(FOnNodeFree);
+    CloneFrom(Result, ACloneProc);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazMap.CloneFrom(const AMap: TTopazMap;
   const ACloneProc: TTopazMapNodeClone);
 begin
-  if not Assigned(AMap) then exit;
+  FCS.Enter;
+  try
+    if not Assigned(AMap) then exit;
 
-  if not Assigned(ACloneProc) then
-    Assign(AMap)
-  else
-    RecursiveClone(AMap.FRoot, ACloneProc);
+    if not Assigned(ACloneProc) then
+      Assign(AMap)
+    else
+      RecursiveClone(AMap.FRoot, ACloneProc);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazMap.RemoveRepeatingElements(const AMap: TTopazMap;
@@ -1046,20 +1099,31 @@ procedure TTopazMap.RemoveRepeatingElements(const AMap: TTopazMap;
 var
   ev: TTopazMapNodeFreeProc = nil;
 begin
-  if not AFree and Assigned(FOnNodeFree) then begin
-    ev := FOnNodeFree;
-    FOnNodeFree := nil;
+  FCS.Enter;
+  try
+    if not AFree and Assigned(FOnNodeFree) then begin
+      ev := FOnNodeFree;
+      FOnNodeFree := nil;
+    end;
+
+    RecursiveRemoveRepeating(AMap.FRoot);
+
+    if not AFree and Assigned(ev) then
+      FOnNodeFree := ev;
+  finally
+    FCS.Leave;
   end;
-
-  RecursiveRemoveRepeating(AMap.FRoot);
-
-  if not AFree and Assigned(ev) then FOnNodeFree := ev;
 end;
 
 procedure TTopazMap.Foreach(const AProc: TTopazMapNodeForeachProc;
   const AFromTop: Boolean);
 begin
-  RecursiveForeach(FRoot, AProc, AFromTop);
+  FCS.Enter;
+  try
+    RecursiveForeach(FRoot, AProc, AFromTop);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 { TTopazClassMap }
@@ -1360,14 +1424,19 @@ function TTopazHashMap.First: TTopazHashMapIterator;
 var
   i: UInt32;
 begin
-  if Length(FBuckets) > 0 then begin
-    for i := 0 to FBucketsCount-1 do begin
-      if Assigned(FBuckets[i]) then
-        exit(TTopazHashMapIterator.Create(self, FBuckets[i]));
+  FCS.Enter;
+  try
+    if Length(FBuckets) > 0 then begin
+      for i := 0 to FBucketsCount-1 do begin
+        if Assigned(FBuckets[i]) then
+          exit(TTopazHashMapIterator.Create(self, FBuckets[i]));
+      end;
     end;
-  end;
 
-  Result := Last;
+    Result := Last;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazHashMap.Last: TTopazHashMapIterator;
@@ -1380,27 +1449,37 @@ var
   i: UInt32;
   n, next: PTopazHashMapNode;
 begin
-  if Length(FBuckets) = 0 then exit;
+  FCS.Enter;
+  try
+    if Length(FBuckets) = 0 then exit;
 
-  for i := 0 to FBucketsCount-1 do begin
-    n := FBuckets[i];
+    for i := 0 to FBucketsCount-1 do begin
+      n := FBuckets[i];
 
-    while Assigned(n) do begin
-      next := n^.Next;
-      InternalFreeNode(n);
-      n := next;
+      while Assigned(n) do begin
+        next := n^.Next;
+        InternalFreeNode(n);
+        n := next;
+      end;
+
+      FBuckets[i] := nil;
     end;
 
-    FBuckets[i] := nil;
+    FSize := 0;
+    SetLength(FBuckets, 0);
+  finally
+    FCS.Leave;
   end;
-
-  FSize := 0;
-  SetLength(FBuckets, 0);
 end;
 
 function TTopazHashMap.Empty: Boolean;
 begin
-  Result := FSize = 0;
+  FCS.Enter;
+  try
+    Result := FSize = 0;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazHashMap.Insert(const AKey: K; const AValue: V): Boolean;
@@ -1408,22 +1487,27 @@ var
   id: UInt32;
   n: PTopazHashMapNode;
 begin
-  n := InternalFindNode(AKey, id);
+  FCS.Enter;
+  try
+    n := InternalFindNode(AKey, id);
 
-  if not Assigned(n) then begin
-    if Length(FBuckets) = 0 then
-      SetLength(FBuckets, FBucketsCount);
+    if not Assigned(n) then begin
+      if Length(FBuckets) = 0 then
+        SetLength(FBuckets, FBucketsCount);
 
-    n := InternalCreateNode(id, FBuckets[id]);
-    FBuckets[id] := n;
-    n^.Key := AKey;
-    n^.Value := AValue;
+      n := InternalCreateNode(id, FBuckets[id]);
+      FBuckets[id] := n;
+      n^.Key := AKey;
+      n^.Value := AValue;
 
-    if FBucketsCount * GROW_AMOUNT < FSize then
-      InternalResize(FBucketsCount * GROW_AMOUNT);
-  end else n^.Value := AValue;
+      if FBucketsCount * GROW_AMOUNT < FSize then
+        InternalResize(FBucketsCount * GROW_AMOUNT);
+    end else n^.Value := AValue;
 
-  Result := true;
+    Result := true;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazHashMap.Add(const AKey: K; const AValue: V);
@@ -1433,12 +1517,22 @@ end;
 
 procedure TTopazHashMap.Remove(const AKey: K);
 begin
-  InternalRemoveNode(AKey);
+  FCS.Enter;
+  try
+    InternalRemoveNode(AKey);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazHashMap.Eject(const AKey: K);
 begin
-  InternalRemoveNode(AKey, false);
+  FCS.Enter;
+  try
+    InternalRemoveNode(AKey, false);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazHashMap.Find(const AKey: K): V;
@@ -1450,25 +1544,40 @@ function TTopazHashMap.FindOnly(const AKey: K; out AValue: V): Boolean;
 var
   it: TTopazHashMapIterator;
 begin
-  it := InternalFindNode(AKey);
-  Result := it <> Last;
+  FCS.Enter;
+  try
+    it := InternalFindNode(AKey);
+    Result := it <> Last;
 
-  if Result then
-    AValue := it.Node^.Value
-  else
-    AValue := DefaultFindValue;
+    if Result then
+      AValue := it.Node^.Value
+    else
+      AValue := DefaultFindValue;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazHashMap.FindOnly(const AKey: K): Boolean;
 begin
-  Result := InternalFindNode(AKey) <> Last;
+  FCS.Enter;
+  try
+    Result := InternalFindNode(AKey) <> Last;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazHashMap.Mutable(const AKey: K): PTopazHashMapNode;
 var
   xid: UInt32;
 begin
-  Result := InternalFindNode(AKey, xid);
+  FCS.Enter;
+  try
+    Result := InternalFindNode(AKey, xid);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazHashMap.Assign(const AMap: TTopazHashMap);
@@ -1476,27 +1585,37 @@ var
   i: UInt32;
   n: PTopazHashMapNode;
 begin
-  Clear;
+  FCS.Enter;
+  try
+    Clear;
 
-  FFreeProc := AMap.FFreeProc;
+    FFreeProc := AMap.FFreeProc;
 
-  if Length(AMap.FBuckets) = 0 then exit;
+    if Length(AMap.FBuckets) = 0 then exit;
 
-  for i := 0 to AMap.FBucketsCount-1 do begin
-    n := AMap.FBuckets[i];
+    for i := 0 to AMap.FBucketsCount-1 do begin
+      n := AMap.FBuckets[i];
 
-    while Assigned(n) do begin
-      Insert(n^.Key, n^.Value);
-      n := n^.Next;
+      while Assigned(n) do begin
+        Insert(n^.Key, n^.Value);
+        n := n^.Next;
+      end;
     end;
+  finally
+    FCS.Leave;
   end;
 end;
 
 function TTopazHashMap.Clone(const ACloneProc: TTopazHashMapElementCloneProc
   ): TTopazHashMap;
 begin
-  Result := TTopazHashMap.Create(FFreeProc);
-  CloneFrom(Result, ACloneProc);
+  FCS.Enter;
+  try
+    Result := TTopazHashMap.Create(FFreeProc);
+    CloneFrom(Result, ACloneProc);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazHashMap.CloneFrom(const AMap: TTopazHashMap;
@@ -1508,24 +1627,29 @@ var
 begin
   if not Assigned(AMap) then exit;
 
-  if not Assigned(ACloneProc) then
-    Assign(AMap)
-  else begin
-    Clear;
+  FCS.Enter;
+  try
+    if not Assigned(ACloneProc) then
+      Assign(AMap)
+    else begin
+      Clear;
 
-    FFreeProc := AMap.FFreeProc;
+      FFreeProc := AMap.FFreeProc;
 
-    if Length(AMap.FBuckets) = 0 then exit;
+      if Length(AMap.FBuckets) = 0 then exit;
 
-    for i := 0 to AMap.FBucketsCount-1 do begin
-      n := AMap.FBuckets[i];
+      for i := 0 to AMap.FBucketsCount-1 do begin
+        n := AMap.FBuckets[i];
 
-      while Assigned(n) do begin
-        ACloneProc(n^.Value, x);
-        Insert(n^.Key, x);
-        n := n^.Next;
+        while Assigned(n) do begin
+          ACloneProc(n^.Value, x);
+          Insert(n^.Key, x);
+          n := n^.Next;
+        end;
       end;
     end;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -1534,16 +1658,21 @@ var
   i: UInt32;
   n: PTopazHashMapNode;
 begin
-  if Length(FBuckets) = 0 then exit;
+  FCS.Enter;
+  try
+    if Length(FBuckets) = 0 then exit;
 
-  for i := 0 to FBucketsCount-1 do begin
-    n := FBuckets[i];
+    for i := 0 to FBucketsCount-1 do begin
+      n := FBuckets[i];
 
-    while Assigned(n) do begin
-      AProc(n);
-      if Assigned(n) then
-        n := n^.Next;
+      while Assigned(n) do begin
+        AProc(n);
+        if Assigned(n) then
+          n := n^.Next;
+      end;
     end;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -1552,16 +1681,21 @@ var
   i: UInt32;
   n: PTopazHashMapNode;
 begin
-  if Length(FBuckets) = 0 then exit;
+  FCS.Enter;
+  try
+    if Length(FBuckets) = 0 then exit;
 
-  for i := 0 to FBucketsCount-1 do begin
-    n := FBuckets[i];
+    for i := 0 to FBucketsCount-1 do begin
+      n := FBuckets[i];
 
-    while Assigned(n) do begin
-      AProc(n);
-      if Assigned(n) then
-        n := n^.Next;
+      while Assigned(n) do begin
+        AProc(n);
+        if Assigned(n) then
+          n := n^.Next;
+      end;
     end;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -1570,16 +1704,21 @@ var
   i: UInt32;
   n: PTopazHashMapNode;
 begin
-  if Length(FBuckets) = 0 then exit;
+  FCS.Enter;
+  try
+    if Length(FBuckets) = 0 then exit;
 
-  for i := 0 to FBucketsCount-1 do begin
-    n := FBuckets[i];
+    for i := 0 to FBucketsCount-1 do begin
+      n := FBuckets[i];
 
-    while Assigned(n) do begin
-      AProc(n);
-      if Assigned(n) then
-        n := n^.Next;
+      while Assigned(n) do begin
+        AProc(n);
+        if Assigned(n) then
+          n := n^.Next;
+      end;
     end;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -1605,17 +1744,27 @@ end;
 
 function TTopazList.GetItem(AIndex: SizeInt): T;
 begin
-  if (AIndex < 0) or (AIndex >= FSize) then
-    Result := Default(T)
-  else
-    Result := FArray[AIndex];
+  FCS.Enter;
+  try
+    if (AIndex < 0) or (AIndex >= FSize) then
+      Result := Default(T)
+    else
+      Result := FArray[AIndex];
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazList.SetItem(AIndex: SizeInt; AValue: T);
 begin
-  if (AIndex < 0) or (AIndex >= FSize) then exit;
+  FCS.Enter;
+  try
+    if (AIndex < 0) or (AIndex >= FSize) then exit;
 
-  FArray[AIndex] := AValue;
+    FArray[AIndex] := AValue;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazList.MergeArray(var AArray: TTopazListOfT; l, r, x, y: SizeInt;
@@ -1703,53 +1852,73 @@ end;
 
 procedure TTopazList.Add(const AItem: T);
 begin
-  if FSize >= MaxListSize then exit;
+  FCS.Enter;
+  try
+    if FSize >= MaxListSize then exit;
 
-  SetLength(FArray, FSize + 1);
-  FArray[FSize] := AItem;
-  FSize += 1;
+    SetLength(FArray, FSize + 1);
+    FArray[FSize] := AItem;
+    FSize += 1;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazList.Remove(const AItem: T; const AFree: Boolean);
 var
   id, i: SizeInt;
 begin
-  id := Find(AItem);
-
-  if id < 0 then exit;
-  if AFree and Assigned(FOnElementFree) then
+  FCS.Enter;
   try
-    FOnElementFree(FArray[id]);
-  except
+    id := Find(AItem);
+
+    if id < 0 then exit;
+    if AFree and Assigned(FOnElementFree) then
+    try
+      FOnElementFree(FArray[id]);
+    except
+    end;
+
+    for i := id to FSize-2 do
+      FArray[i] := FArray[i + 1];
+
+    FSize := FSize - 1;
+    SetLength(FArray, FSize);
+  finally
+    FCS.Leave;
   end;
-
-  for i := id to FSize-2 do
-    FArray[i] := FArray[i + 1];
-
-  FSize := FSize - 1;
-  SetLength(FArray, FSize);
 end;
 
 procedure TTopazList.Replace(const AIndex1, AIndex2: SizeInt);
 var
   pom: T;
 begin
-  if (AIndex1 = AIndex2) or (AIndex1 < 0) or (AIndex2 < 0) or (AIndex1 >= Count)
-    or (AIndex2 >= Count) then exit;
+  FCS.Enter;
+  try
+    if (AIndex1 = AIndex2) or (AIndex1 < 0) or (AIndex2 < 0) or (AIndex1 >= Count)
+      or (AIndex2 >= Count) then exit;
 
-  pom := Item[AIndex1];
-  Item[AIndex1] := Item[AIndex2];
-  Item[AIndex2] := pom;
+    pom := Item[AIndex1];
+    Item[AIndex1] := Item[AIndex2];
+    Item[AIndex2] := pom;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazList.Find(const AItem: T): SizeInt;
 var
   i: SizeInt;
 begin
-  Result := -1;
+  FCS.Enter;
+  try
+    Result := -1;
 
-  for i := 0 to FSize-1 do
-    if FArray[i] = AItem then exit(i);
+    for i := 0 to FSize-1 do
+      if FArray[i] = AItem then exit(i);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazList.QuickFind(const AItem: T; AComparator: TTopazListCompare
@@ -1757,19 +1926,24 @@ function TTopazList.QuickFind(const AItem: T; AComparator: TTopazListCompare
 var
   l, r, s: SizeInt;
 begin
-  Result := -1;
+  FCS.Enter;
+  try
+    Result := -1;
 
-  l := 0;
-  r := Size - 1;
+    l := 0;
+    r := Size - 1;
 
-  while l <= r do begin
-    s := Floor64((l + r) / 2);
+    while l <= r do begin
+      s := Floor64((l + r) / 2);
 
-    case AComparator(FArray[s], AItem) of
-      -1: l := s + 1;
-      0: exit(s);
-      1: r := s - 1;
+      case AComparator(FArray[s], AItem) of
+        -1: l := s + 1;
+        0: exit(s);
+        1: r := s - 1;
+      end;
     end;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -1778,94 +1952,129 @@ function TTopazList.QuickFind(const AItem: T;
 var
   l, r, s: SizeInt;
 begin
-  Result := -1;
+  FCS.Enter;
+  try
+    Result := -1;
 
-  l := 0;
-  r := Size - 1;
+    l := 0;
+    r := Size - 1;
 
-  while l <= r do begin
-    s := Floor64((l + r) / 2);
+    while l <= r do begin
+      s := Floor64((l + r) / 2);
 
-    case AComparator(FArray[s], AItem) of
-      -1: l := s + 1;
-      0: exit(s);
-      1: r := s - 1;
+      case AComparator(FArray[s], AItem) of
+        -1: l := s + 1;
+        0: exit(s);
+        1: r := s - 1;
+      end;
     end;
+  finally
+    FCS.Leave;
   end;
 end;
 
 procedure TTopazList.Sort(AComparator: TTopazListCompare);
 begin
-  if Empty or not Assigned(AComparator) then exit;
+  FCS.Enter;
+  try
+    if Empty or not Assigned(AComparator) then exit;
 
-  SortArray(FArray, 0, Length(FArray)-1, AComparator);
+    SortArray(FArray, 0, Length(FArray)-1, AComparator);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazList.Sort(AComparator: TTopazListCompareGlobal);
 begin
-  if Empty or not Assigned(AComparator) then exit;
+  FCS.Enter;
+  try
+    if Empty or not Assigned(AComparator) then exit;
 
-  FComp := AComparator;
-  SortArray(FArray, 0, Length(FArray)-1, @GlobalComp);
+    FComp := AComparator;
+    SortArray(FArray, 0, Length(FArray)-1, @GlobalComp);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazList.Insert(AIndex: SizeInt; const AItem: T);
 var
   i: SizeInt;
 begin
-  if Empty then begin
-    Add(AItem);
-    exit;
+  FCS.Enter;
+  try
+    if Empty then begin
+      Add(AItem);
+      exit;
+    end;
+
+    if AIndex < 0 then AIndex := 0
+    else if AIndex > Count-1 then AIndex := max(0, Count);
+
+    if AIndex < Count then begin
+      SetLength(FArray, Count+1);
+      FArray[Count] := Default(T);
+
+      for i := High(FArray) downto AIndex do
+        FArray[i] := FArray[i-1];
+
+      FArray[AIndex] := AItem;
+      FSize += 1;
+    end else Add(AItem);
+  finally
+    FCS.Leave;
   end;
-
-  if AIndex < 0 then AIndex := 0
-  else if AIndex > Count-1 then AIndex := max(0, Count);
-
-  if AIndex < Count then begin
-    SetLength(FArray, Count+1);
-    FArray[Count] := Default(T);
-
-    for i := High(FArray) downto AIndex do
-      FArray[i] := FArray[i-1];
-
-    FArray[AIndex] := AItem;
-    FSize += 1;
-  end else Add(AItem);
 end;
 
 procedure TTopazList.Assign(const AList: TTopazList);
 var
   i: SizeInt;
 begin
-  if not Assigned(AList) or (AList = self) then exit;
+  FCS.Enter;
+  try
+    if not Assigned(AList) or (AList = self) then exit;
 
-  Clear;
+    Clear;
 
-  FSize := AList.Count;
-  SetLength(FArray, FSize);
-  for i := 0 to FSize-1 do
-    FArray[i] := AList.FArray[i];
+    FSize := AList.Count;
+    SetLength(FArray, FSize);
+    for i := 0 to FSize-1 do
+      FArray[i] := AList.FArray[i];
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazList.Empty: Boolean;
 begin
-  Result := FSize < 1;
+  FCS.Enter;
+  try
+    Result := FSize < 1;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazList.Clear;
 var
   i: SizeInt;
 begin
-  if Assigned(FOnElementFree) then begin
-    for i := 0 to FSize-1 do
-    try
-      FOnElementFree(FArray[i]);
-    except
+  FCS.Enter;
+  try
+    if Assigned(FOnElementFree) then begin
+      for i := 0 to FSize-1 do
+      try
+        FOnElementFree(FArray[i]);
+      except
+      end;
     end;
-  end;
 
-  FSize := 0;
-  SetLength(FArray, FSize);
+    FSize := 0;
+    SetLength(FArray, FSize);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazList.Last: T;
@@ -1900,37 +2109,57 @@ end;
 
 function TTopazList.ArrayCopy: TTopazListOfT;
 begin
-  Result := nil;
-  SetLength(Result, FSize);
-  Result := Copy(FArray, 0, FSize);
+  FCS.Enter;
+  try
+    Result := nil;
+    SetLength(Result, FSize);
+    Result := Copy(FArray, 0, FSize);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazList.SetArray(const AArray: TTopazListOfT);
 begin
-  FSize := Length(AArray);
-  SetLength(FArray, FSize);
-  FArray := Copy(AArray, 0, FSize);
+  FCS.Enter;
+  try
+    FSize := Length(AArray);
+    SetLength(FArray, FSize);
+    FArray := Copy(AArray, 0, FSize);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazList.Append(const AArray: TTopazListOfT);
 begin
-  FArray := Concat(FArray, AArray);
-  FSize := Length(FArray);
+  FCS.Enter;
+  try
+    FArray := Concat(FArray, AArray);
+    FSize := Length(FArray);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazList.Resize(const ANewSize: SizeInt; const AFill: T);
 var
   i: SizeInt;
 begin
-  if (ANewSize < 0) or (ANewSize > MaxListSize) then exit;
+  FCS.Enter;
+  try
+    if (ANewSize < 0) or (ANewSize > MaxListSize) then exit;
 
-  SetLength(FArray, ANewSize);
+    SetLength(FArray, ANewSize);
 
-  if ANewSize > FSize then
-    for i := FSize to ANewSize-1 do
-      FArray[i] := AFill;
+    if ANewSize > FSize then
+      for i := FSize to ANewSize-1 do
+        FArray[i] := AFill;
 
-  FSize := ANewSize;
+    FSize := ANewSize;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 { TTopazObjectList }
@@ -2075,6 +2304,31 @@ end;
 procedure TTopazArrayWrapper.Assign(const AWrapper: TTopazArrayWrapper);
 begin
   FData := Copy(AWrapper.FData, 0, Length(AWrapper.FData));
+end;
+
+{ TTopazAnyHolder }
+
+constructor TTopazAnyHolder.Create(const AData: T);
+begin
+  inherited Create;
+
+  FData := AData;
+end;
+
+{ TTopazObjectHolder }
+
+constructor TTopazObjectHolder.Create(const AData: T; const AFree: Boolean);
+begin
+  inherited Create(AData);
+
+  FFree := AFree;
+end;
+
+destructor TTopazObjectHolder.Destroy;
+begin
+  if FFree then FData.Free;
+
+  inherited Destroy;
 end;
 
 { TTopazArraySorter }

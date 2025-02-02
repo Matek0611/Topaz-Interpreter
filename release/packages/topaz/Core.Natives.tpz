@@ -1,0 +1,26 @@
+{ Core.Natives }
+
+|if ndef(NATIVE_FUNCTIONS)|
+  exit;
+|end|
+
+native ln(Double): Double;
+begin
+  if local[0] <= 0 then
+    exit(-1e9);
+
+  const Exponent = (LongInteger(local[0] shr 52) and $7FF) - 1023;
+
+end;
+
+native sin(Double): Double;
+begin
+  const
+    FRAC1_6: Double := 0.16666666666666666,
+    FRAC1_120: Double := 0.008333333333333333,
+    FRAC1_5040: Double := 1.984126984126984e-4;
+
+  var XPower := local[0] ** 3;
+
+end;
+

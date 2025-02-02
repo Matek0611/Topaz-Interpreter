@@ -523,7 +523,7 @@ type
     property OnTextUpdated: TTCUIControlTextUpdated read FOnTextUpdated write FOnTextUpdated;
   end;
 
-
+  //TTCUIControl
 
 const
   TCUILineCodes: array[TTCUILineType] of array[TTCUILinePosition] of UnicodeChar = (
@@ -1803,7 +1803,7 @@ begin
   if not Assigned(AParent) then
     exit;
 
-  size := AParent.ClientSize;
+  //size := AParent.ClientSize;
 
 
 end;
