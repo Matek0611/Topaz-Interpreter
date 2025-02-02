@@ -2,7 +2,7 @@ unit CIDE.Utils;
 
 {$mode ObjFPC}{$H+}
 {$inline on}
-{$IFDEF DARWIN}{$modeswitch objectivec1}{$ENDIF}
+{$IFDEF DARWIN}{$modeswitch objectivec2}{$ENDIF}
 
 interface
 
@@ -20,7 +20,7 @@ var
 
   TitleBarMouseDown: Boolean = False;
 
-procedure SetupFormTitleBar(AForm: TCustomForm); inline;
+procedure SetupFormTitleBar(AForm: TCustomForm; ARemoveTitle: Boolean = False); inline;
 procedure SetControlDarkMode(AControl: TWinControl; const AActive: Boolean); inline;
 procedure ApplyFormShadow(AForm: TCustomForm); inline;
 function FindFormControl(AForm: TCustomForm; AClass: TControlClass): TControl;
@@ -57,7 +57,7 @@ implementation
 uses CocoaAll, CocoaUtils;
 {$ENDIF}
 
-procedure SetupFormTitleBar(AForm: TCustomForm);
+procedure SetupFormTitleBar(AForm: TCustomForm; ARemoveTitle: Boolean = False);
 {$IFDEF WINDOWS}
 const
   //DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1: Integer = 19;
@@ -67,6 +67,11 @@ const
   DWMWA_TEXT_COLOR = 36;
   IsDarkMode: BOOL = true;
 {$ENDIF}
+{$ifdef Darwin}
+var
+  TitlebarView: NSView;
+  FrameRect: NSRect;
+{$endif}
 var
   AppTitleBackground, AppBorder, AppTitleText: {$IFNDEF WINDOWS}TColor{$ELSE}COLORREF{$ENDIF};
 begin
@@ -86,6 +91,15 @@ begin
   NSView(AForm.Handle).window.setTitlebarAppearsTransparent(true);
   NSView(AForm.Handle).window.setStyleMask(NSView(AForm.Handle).window.styleMask or {fullSizeContentView}1 << 15);
   {$ENDIF}
+
+  if ARemoveTitle then begin
+    AForm.Caption := '';
+    {$ifdef Darwin}
+    NSView(AForm.Handle).window.setRepresentedURL(nil);
+    {$else}
+    AForm.Icon.Clear;
+    {$endif}
+  end;
 end;
 
 procedure SetControlDarkMode(AControl: TWinControl; const AActive: Boolean);
@@ -136,6 +150,7 @@ begin
   Result := Win32TitleBarRect(AForm);
   {$else}
   Result := TRect.Create(0, 0, AForm.Width, ScaleY(40, 96));
+  {$ifdef Darwin}Result.Offset(ScaleY(60, 96), 0){$endif}
   {$endif}
 end;
 

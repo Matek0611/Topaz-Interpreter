@@ -1,4 +1,4 @@
-{ TopazUI.Widgets }
+module TopazUI.Widgets;
 
 
 

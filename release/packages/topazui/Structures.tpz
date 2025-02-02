@@ -1,4 +1,4 @@
-{ TopazUI.Structures }
+module TopazUI.Structures;
 
 type of
   TUIPropertyName = UnicodeString;

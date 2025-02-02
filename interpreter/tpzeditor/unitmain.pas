@@ -2,13 +2,14 @@ unit UnitMain;
 
 {$mode objfpc}{$H+}
 {$inline on}
+{$IFDEF DARWIN}{$modeswitch objectivec2}{$ENDIF}
 
 interface
 
 uses
   {$IFDEF WINDOWS}Windows, {$ENDIF}
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, ComCtrls,
-  ActnList, Menus, GraphType, Math, Types, StdCtrls, BGRABitmap,
+  Classes, StdActns, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls,
+  ComCtrls, ActnList, Menus, GraphType, Math, Types, StdCtrls, BGRABitmap,
   BGRABitmapTypes, SynEdit, SynPluginSyncroEdit, SynEditMarkupHighAll,
   SynCompletion, SynEditMarkupFoldColoring, CIDE.TopazHighlighter, CIDE.Utils,
   CIDE.Markups, CIDE.CodeHints, Topaz.SourceUtils, Topaz.CodeAnalyzer, LCLType,
@@ -20,11 +21,11 @@ type
 
   TMainForm = class(TForm)
     acTheme: TAction;
-    Action1: TAction;
-    Action2: TAction;
-    Action3: TAction;
-    Action4: TAction;
-    Action5: TAction;
+    EditCopy1: TEditCopy;
+    EditCut1: TEditCut;
+    EditDelete1: TEditDelete;
+    EditPaste1: TEditPaste;
+    EditSelectAll1: TEditSelectAll;
     MainTabs: TATTabs;
     MainImageList: TImageList;
     MainActionList: TActionList;
@@ -34,6 +35,10 @@ type
     MenuItem1: TMenuItem;
     MenuItem2: TMenuItem;
     EditorPopupMenu: TPopupMenu;
+    MenuItem3: TMenuItem;
+    MenuItem4: TMenuItem;
+    MenuItem5: TMenuItem;
+    Separator1: TMenuItem;
 
     procedure acThemeExecute(Sender: TObject);
     procedure FormChangeBounds(Sender: TObject);
@@ -94,6 +99,10 @@ begin
   Caption := Application.Title;
 
   InitAppMenu;
+
+  {$ifndef Windows}
+  SetupFormTitleBar(Self, True);
+  {$endif}
 
   //FCodeAnalyzer := TTopazDocCodeAnalyzer.Create;
   FTabsCursorPos := TPoint.Create(-1, -1);
@@ -163,16 +172,18 @@ begin
   r := TitleBarRect(self);
 
   titlecolor := AccentTitleBarColor;
+  {$ifdef Windows}
   if not Active then
     titlecolor := Lighten(titlecolor, 130);
   if MainTabs.ColorBg <> titlecolor then
     MainTabs.ColorBg := titlecolor;
   MainTabs.Refresh;
+  {$endif}
 
   Canvas.Brush.Color := titlecolor;
-  Canvas.FillRect(r);
+  Canvas.FillRect(TRect.Create(0, 0, r.Right, r.Bottom));
 
-  bmp := TBGRABitmap.Create(r.Width, r.Height, titlecolor);
+  bmp := TBGRABitmap.Create(r.Width, r.Height);
   try
     logo := TBGRABitmap.Create;
     try
@@ -217,7 +228,6 @@ begin
       bmp.FillRect(rbtn.Maximize, cbtn, dmDrawWithTransparency)
     else if hbtn = ctbMinimize then
       bmp.FillRect(rbtn.Minimize, cbtn, dmDrawWithTransparency);
-    {$endif}
 
     if rmenu.Contains(mpoint) then begin
       bmp.FillRoundRectAntialias(rmenu.Left, rmenu.Top, rmenu.Right, rmenu.Bottom, Scale96ToForm(5), Scale96ToForm(5), cbtn);
@@ -229,7 +239,6 @@ begin
     bmp.DrawLineAntialias(rmenu.Left + padding, rmenu.Top + rmenu.Height / 2, rmenu.Right - 1 - padding, rmenu.Top + rmenu.Height / 2, cbtn, 1.5);
     bmp.DrawLineAntialias(rmenu.Left + padding, rmenu.Top + rmenu.Height / 3 * 2, rmenu.Right - 1 - padding, rmenu.Top + rmenu.Height / 3 * 2, cbtn, 1.5);
 
-    {$ifdef windows}
     h := Scale96ToForm(5);
     padding := Scale96ToForm(2);
 
@@ -252,7 +261,7 @@ begin
     end else bmp.RoundRectAntialias(mpoint.X - h, mpoint.Y - h, mpoint.X + h, mpoint.Y + h, 2, 2, cbtn, 1);
     {$endif}
 
-    bmp.Draw(Canvas, r.Left, r.Top, true);
+    bmp.Draw(Canvas, r.Left, r.Top, false);
   finally
     bmp.Free;
   end;
@@ -270,6 +279,10 @@ begin
   end;
 
   UpdateTitleBarBounds;
+
+  {$ifdef Darwin}
+  SetupFormTitleBar(Self, True);
+  {$endif}
 end;
 
 procedure TMainForm.MainEditorChange(Sender: TObject);
@@ -669,6 +682,13 @@ begin
   MainTabs.Width := Width - MainTabs.Left - 1;
   {$endif}
   MainTabs.OptTabHeight := MainTabs.Height - 4;
+  {$ifndef Windows}
+  MainTabs.ColorBg := AccentTitleBarColor;
+  MainTabs.Refresh;
+  {$ifdef Darwin}
+  MainTabs.Left := Round(TitleBarRect(self).Left * 1.15 + 32);
+  {$endif}
+  {$endif}
 end;
 
 function TMainForm.Highlighter: TTopazSyntaxHighlighter;

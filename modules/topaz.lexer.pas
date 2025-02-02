@@ -18,8 +18,9 @@ unit Topaz.Lexer;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common,
-  Topaz.FastContainers, character, LazUTF8, LazUnicode, Math;
+  Classes, SysUtils, character, LazUTF8, LazUnicode, Math,
+  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common, Topaz.NativesAPI,
+  Topaz.FastContainers;
 
 type
 
@@ -303,7 +304,7 @@ const
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
     stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract,
-    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion
+    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion, stkModule
   ];
 
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
@@ -317,7 +318,7 @@ const
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
     stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract,
-    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion
+    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion, stkModule
   );
 
   TOPAZSOURCELEXER_KEYWORDS: array of TTopazSourceString = (
@@ -331,7 +332,7 @@ const
     'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE', 'EXTERNAL', 'RAISE', 'TRY',
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE', 'AWAIT',
     'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC', 'ATTRIBUTE', 'EXTRACT',
-    'DELEGATE', 'YIELD', 'GENERATOR', 'RECORD', 'UNION'
+    'DELEGATE', 'YIELD', 'GENERATOR', 'RECORD', 'UNION', 'MODULE'
   );
 
 implementation
@@ -1215,7 +1216,8 @@ begin
   {$ENDIF}
 
   AddDefine('TARGET_CPU', TTopazSourceDefineItemValue.Create({$include %FPCTargetCPU%}));
-  AddDefine('NATIVE_FUNCTIONS', TTopazSourceDefineItemValue.Create(IsNativeTopazSupported));
+  AddDefine('TOPAZ_NATIVE', TTopazSourceDefineItemValue.Create(IsNativeTopazSupported));
+  AddDefine('TOPAZ_VERSION', TTopazSourceDefineItemValue.Create(TOPAZ_FULL_VERSION));
 
   FDefines['DEF'] := TTopazSourceDefineItemNativeFunctionDEF.Create;
   FDefines['NDEF'] := TTopazSourceDefineItemNativeFunctionNDEF.Create;
