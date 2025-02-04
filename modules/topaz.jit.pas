@@ -24,17 +24,6 @@ uses
 
 type
 
-  { TTopazExecutableMemoryValue }
-
-  TTopazExecutableMemoryValue = packed record
-  public
-    case Kind: TTopazObjectKind of
-      okByte: (mvByte: Byte);
-
-  end;
-
-  TTopazExecutableMemoryFunc = function: QWord;
-
   { TTopazExecutableMemory }
 
   TTopazExecutableMemory = class
@@ -51,7 +40,6 @@ type
     function Valid: Boolean;
     function Protect: Boolean;
     procedure UpdateCode;
-    function Invoke(AArguments: array of TTopazExecutableMemoryValue): QWord;
 
     property Code: TTopazJITCode read FCode;
     property Address: Pointer read FAddress;
@@ -250,22 +238,6 @@ begin
     exit;
 
   Move(FCode, FAddress^, Length(FCode));
-end;
-
-function TTopazExecutableMemory.Invoke(AArguments: array of
-  TTopazExecutableMemoryValue): QWord;
-var
-  func: TTopazExecutableMemoryFunc;
-begin
-  Result := 0;
-
-  if not Protect then
-    exit;
-
-  //setup func args...
-
-  func := TTopazExecutableMemoryFunc(FAddress);
-  Result := func();
 end;
 
 { TTopazNativeEmitterLocal }
