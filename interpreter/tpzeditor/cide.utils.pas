@@ -8,7 +8,8 @@ interface
 
 uses
   Classes, SysUtils, Graphics, Forms, Themes, Controls, Math, GraphUtil
-  {$IFDEF WINDOWS}, Windows, DwmApi, UxTheme{$ENDIF};
+  {$IFDEF WINDOWS}, Windows, DwmApi, UxTheme{$ENDIF}
+  {$IFDEF DARWIN}, CocoaAll, CocoaUtils{$ENDIF};
 
 var
   AccentColor: TColor = $00007CFF;
@@ -51,10 +52,34 @@ function Win32TitleBarButtonRects(AForm: TForm): TCustomTitleBarButtonRects;
 function WndCallback(AHWnd: HWND; uMsg: UINT; wParam: WParam; lParam: LParam): LRESULT; stdcall;
 {$ENDIF}
 
+{$ifdef Darwin}
+procedure ApplyCustomMenuAppearance(AMenu: NSMenu);
+{$endif}
+
 implementation
 
 {$IFDEF DARWIN}
-uses CocoaAll, CocoaUtils;
+
+procedure ApplyCustomMenuAppearance(AMenu: NSMenu);
+var
+  i: Integer;
+  MenuItem: NSMenuItem;
+begin
+  for i := 0 to AMenu.numberOfItems - 1 do
+  begin
+    MenuItem := AMenu.itemAtIndex(i);
+    if MenuItem <> nil then
+    begin
+      MenuItem.setAttributedTitle(NSAttributedString.alloc.initWithString_attributes(
+        MenuItem.title, NSDictionary.dictionaryWithObject_forKey(
+          ColorToNSColor(AccentColor), NSForegroundColorAttributeName)
+      ));
+      MenuItem.setEnabled(False);
+      MenuItem.setEnabled(True);
+    end;
+  end;
+end;
+
 {$ENDIF}
 
 procedure SetupFormTitleBar(AForm: TCustomForm; ARemoveTitle: Boolean = False);
@@ -88,8 +113,10 @@ begin
   DwmSetWindowAttribute(AForm.Handle, DWMWA_TEXT_COLOR, @AppTitleText, SizeOf(AppTitleText));
   {$ENDIF}
   {$IFDEF DARWIN}
-  NSView(AForm.Handle).window.setTitlebarAppearsTransparent(true);
-  NSView(AForm.Handle).window.setStyleMask(NSView(AForm.Handle).window.styleMask or {fullSizeContentView}1 << 15);
+  NSView(AForm.Handle).window.setTitlebarAppearsTransparent(ARemoveTitle);
+  NSView(AForm.Handle).window.setStyleMask(NSView(AForm.Handle).window.styleMask or NSTitledWindowMask or NSResizableWindowMask or IfThen(ARemoveTitle, NSFullSizeContentViewWindowMask or NSWindowTitleHidden));
+  NSView(AForm.Handle).window.setCollectionBehavior(NSWindowCollectionBehaviorFullScreenPrimary);
+  NSView(AForm.Handle).window.setMovableByWindowBackground(true);
   {$ENDIF}
 
   if ARemoveTitle then begin
@@ -150,7 +177,7 @@ begin
   Result := Win32TitleBarRect(AForm);
   {$else}
   Result := TRect.Create(0, 0, AForm.Width, ScaleY(40, 96));
-  {$ifdef Darwin}Result.Offset(ScaleY(60, 96), 0){$endif}
+  {$ifdef Darwin}Result.Offset(ScaleY(75, 96), 0){$endif}
   {$endif}
 end;
 

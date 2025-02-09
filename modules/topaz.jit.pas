@@ -92,13 +92,14 @@ type
   public
     constructor Create(AVM: TTopazXVirtualMachine);
 
-    function Emit(AStatement: TTopazNativeStatement): TTopazJITCode;
+    function Emit(AStatement: TTopazNativeStatement; AMemory: TByteArray): TTopazJITCode;
   end;
 
 const
   TOPAZ_SUPPORTED_NATIVE_TYPES = [okByte..okWideChar, okEnum];
-  TOPAZ_NATIVE_MAX_FUNC_ARGS = High(Word);
+  TOPAZ_NATIVE_MAX_FUNC_ARGS = High(Byte);
   TOPAZ_STACK_ALIGNMENT = 16;
+  TOPAZ_MAX_CALL_DEPTH = 3000;
 
   function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
   function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
@@ -278,7 +279,7 @@ begin
     with FLocals[High(FLocals)] do
       Result := BaseOffset + ReservedSpace;
                               
-  Result := Ceil(Result / 16) * 16;
+  Result := Ceil(Result / TOPAZ_STACK_ALIGNMENT) * TOPAZ_STACK_ALIGNMENT;
 end;
 
 function TTopazNativeEmitter.Reserve(var ACode: TTopazJITCode;
@@ -326,17 +327,28 @@ begin
 end;
 
 procedure TTopazNativeEmitter.InitializeFunction(var ACode: TTopazJITCode);
+{$ifdef CPUAARCH64}
+var
+  lsize: Int32;
+{$endif}
 begin
   if Length(FLocals) < 1 then
     exit;
 
   {$ifdef CPUAARCH64}
+    lsize := LocalFullSize;
 
+    AddInstructions(ACode, [
+      $A9BF7BFD, // stp x29, x30, [sp, -16]!
+      $910000FD // mov x29, sp
+    ]);
+    Push(ACode, erIntFirst, @lsize);
+    AddInstruction(ACode, $CB0100D1 { sub sp, sp, x1 });
   {$else}
     AddInstructions(ACode, [
       $55, // push rbp
       $48, $89, $E5, // mov rbp, rsp
-      $48, $8D, $A4, $24 // lea rsp, [rsp ...
+      $48, $8D, $64, $24 // lea rsp, [rsp ...
     ]);
     AddInstructions(ACode, LongRec(Int32(-LocalFullSize)).Bytes); // ... - LocalFullSize]
   {$endif}
@@ -348,7 +360,10 @@ begin
     exit;
 
   {$ifdef CPUAARCH64}
-
+    AddInstructions(ACode, [
+      $FD830091, // mov sp, x29
+      $A9C37BFD // ldp x29, x30, [sp], 16
+    ]);
   {$else}
     AddInstructions(ACode, [
       $48, $89, $EC, // mov rsp, rbp
@@ -454,8 +469,8 @@ begin
   FLocals := nil;
 end;
 
-function TTopazNativeEmitter.Emit(AStatement: TTopazNativeStatement
-  ): TTopazJITCode;
+function TTopazNativeEmitter.Emit(AStatement: TTopazNativeStatement; AMemory:
+  TByteArray): TTopazJITCode;
 
   function FindReturnType: TTopazXType;
   begin

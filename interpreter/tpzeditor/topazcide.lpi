@@ -21,6 +21,10 @@
         <Resource_0 FileName="..\..\resources\topaz_512.png" Type="RCDATA" ResourceName="TOPAZ_512"/>
       </Resources>
     </General>
+    <i18n>
+      <EnableI18N Value="True"/>
+      <OutDir Value="..\..\release\lang"/>
+    </i18n>
     <VersionInfo>
       <UseVersionInfo Value="True"/>
       <MajorVersionNr Value="1"/>
@@ -162,6 +166,11 @@
         <Filename Value="cide.codehints.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="CIDE.CodeHints"/>
+      </Unit>
+      <Unit>
+        <Filename Value="cide.files.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="CIDE.Files"/>
       </Unit>
     </Units>
   </ProjectOptions>

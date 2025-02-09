@@ -1,0 +1,248 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+#: tmainform.acabout.caption
+msgid "About"
+msgstr ""
+
+#: tmainform.accaselower.caption
+msgid "Lower Case"
+msgstr ""
+
+#: tmainform.accasereverse.caption
+msgid "Reverse Case"
+msgstr ""
+
+#: tmainform.accasetitle.caption
+msgid "Title Case"
+msgstr ""
+
+#: tmainform.accaseupper.caption
+msgid "Upper Case"
+msgstr ""
+
+#: tmainform.acclosefile.caption
+msgid "Close File"
+msgstr ""
+
+#: tmainform.accomment.caption
+msgid "Comment/Uncomment Selection"
+msgstr ""
+
+#: tmainform.aceditcopy.caption
+msgctxt "tmainform.aceditcopy.caption"
+msgid "Copy"
+msgstr ""
+
+#: tmainform.aceditcut.caption
+msgctxt "tmainform.aceditcut.caption"
+msgid "Cut"
+msgstr ""
+
+#: tmainform.aceditdelete.caption
+msgctxt "tmainform.aceditdelete.caption"
+msgid "Delete"
+msgstr ""
+
+#: tmainform.aceditpaste.caption
+msgctxt "tmainform.aceditpaste.caption"
+msgid "Paste"
+msgstr ""
+
+#: tmainform.aceditselectall.caption
+msgctxt "tmainform.aceditselectall.caption"
+msgid "Select All"
+msgstr ""
+
+#: tmainform.acexit.caption
+msgid "Exit"
+msgstr ""
+
+#: tmainform.acfoldblock.caption
+msgid "Fold Current Block"
+msgstr ""
+
+#: tmainform.acfoldlevel0.caption
+msgid "Fold Base Level"
+msgstr ""
+
+#: tmainform.acfoldlevel1.caption
+msgid "Fold First Level"
+msgstr ""
+
+#: tmainform.acfoldlevel2.caption
+msgid "Fold Second Level"
+msgstr ""
+
+#: tmainform.acfoldlevel3.caption
+msgid "Fold Third Level"
+msgstr ""
+
+#: tmainform.acfoldlevel4.caption
+msgid "Fold Fourth Level"
+msgstr ""
+
+#: tmainform.acfoldlevel5.caption
+msgid "Fold Fifth Level"
+msgstr ""
+
+#: tmainform.acfoldlevel6.caption
+msgid "Fold Sixth Level"
+msgstr ""
+
+#: tmainform.acfoldlevel7.caption
+msgid "Fold Seventh Level"
+msgstr ""
+
+#: tmainform.acfoldlevel8.caption
+msgid "Fold Eighth Level"
+msgstr ""
+
+#: tmainform.acfoldlevel9.caption
+msgid "Fold Nineth Level"
+msgstr ""
+
+#: tmainform.acindentlines.caption
+msgid "Indent Selected Lines"
+msgstr ""
+
+#: tmainform.acnewmodule.caption
+msgid "New Module Script"
+msgstr ""
+
+#: tmainform.acnewprogram.caption
+msgid "New Program Script"
+msgstr ""
+
+#: tmainform.acnewwindow.caption
+msgid "New Window Bundle"
+msgstr ""
+
+#: tmainform.acopen.caption
+msgid "Open"
+msgstr ""
+
+#: tmainform.acredo.caption
+msgid "Redo"
+msgstr ""
+
+#: tmainform.acsave.caption
+msgid "Save"
+msgstr ""
+
+#: tmainform.acsaveall.caption
+msgid "Save All"
+msgstr ""
+
+#: tmainform.acsaveas.caption
+msgid "Save As"
+msgstr ""
+
+#: tmainform.acselectclear.caption
+msgid "Clear Selection"
+msgstr ""
+
+#: tmainform.acselectline.caption
+msgid "Select Line"
+msgstr ""
+
+#: tmainform.acselectparagraph.caption
+msgid "Select Paragraph"
+msgstr ""
+
+#: tmainform.acselecttobrace.caption
+msgid "Select To Brace"
+msgstr ""
+
+#: tmainform.acselectword.caption
+msgid "Select Word"
+msgstr ""
+
+#: tmainform.actheme.caption
+msgid "Dark Mode"
+msgstr ""
+
+#: tmainform.acundo.caption
+msgid "Undo"
+msgstr ""
+
+#: tmainform.acunfoldblock.caption
+msgid "Unfold Current Block"
+msgstr ""
+
+#: tmainform.acunindentlines.caption
+msgid "Unindent Selected Lines"
+msgstr ""
+
+#: tmainform.aczoomin.caption
+msgid "Zoom In"
+msgstr ""
+
+#: tmainform.aczoomout.caption
+msgid "Zoom Out"
+msgstr ""
+
+#: tmainform.aczoomreset.caption
+msgid "Reset Zoom"
+msgstr ""
+
+#: tmainform.caption
+msgid "Topaz CIDE"
+msgstr ""
+
+#: tmainform.miall.caption
+msgid "..."
+msgstr ""
+
+#: tmainform.miblockfolding.caption
+msgid "Block Folding"
+msgstr ""
+
+#: tmainform.midebug.caption
+msgid "Debug"
+msgstr ""
+
+#: tmainform.miedit.caption
+msgid "Edit"
+msgstr ""
+
+#: tmainform.mifile.caption
+msgid "File"
+msgstr ""
+
+#: tmainform.mifind.caption
+msgid "Find"
+msgstr ""
+
+#: tmainform.mihelp.caption
+msgid "Help"
+msgstr ""
+
+#: tmainform.milastopened.caption
+msgid "Recently Opened Files"
+msgstr ""
+
+#: tmainform.milettercase.caption
+msgid "Change Letter Case"
+msgstr ""
+
+#: tmainform.minew.caption
+msgid "New File"
+msgstr ""
+
+#: tmainform.mitools.caption
+msgid "Tools"
+msgstr ""
+
+#: tmainform.miview.caption
+msgid "View"
+msgstr ""
+
+#: tmainform.miwindow.caption
+msgid "Window"
+msgstr ""
+
+#: tmainform.mizoom.caption
+msgid "Zoom"
+msgstr ""
+

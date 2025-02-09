@@ -68,7 +68,9 @@ var
 begin
   if Interactive then begin
     if CUIEnabled then begin
+      //...
 
+      Terminate;
       exit;
     end;
 

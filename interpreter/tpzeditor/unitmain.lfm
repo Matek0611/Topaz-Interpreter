@@ -9,10 +9,12 @@ object MainForm: TMainForm
   ClientWidth = 700
   Constraints.MinHeight = 400
   Constraints.MinWidth = 500
+  Menu = MainMenu
   Position = poScreenCenter
   ShowHint = True
   OnActivate = FormActivate
   OnChangeBounds = FormChangeBounds
+  OnClick = FormClick
   OnCreate = FormCreate
   OnDeactivate = FormDeactivate
   OnDestroy = FormDestroy
@@ -640,8 +642,8 @@ object MainForm: TMainForm
     MarkupInfoArea.Background = clMoneyGreen
     MarkupInfoArea.Foreground = clNone
     Editor = MainEditor
-    Left = 331
-    Top = 17
+    Left = 192
+    Top = 72
   end
   object MainSynCompletion: TSynCompletion
     OnExecute = MainSynCompletionExecute
@@ -661,63 +663,313 @@ object MainForm: TMainForm
     ExecCommandID = ecSynCompletionExecute
     Editor = MainEditor
     ToggleReplaceWhole = True
-    Left = 382
-    Top = 17
+    Left = 232
+    Top = 72
   end
   object MainActionList: TActionList
-    Left = 439
-    Top = 121
+    Left = 56
+    Top = 8
     object acTheme: TAction
-      Caption = 'Switch Theme'
+      Category = 'Tools'
+      Caption = 'Dark Mode'
       ShortCut = 24660
       OnExecute = acThemeExecute
     end
-    object EditCut1: TEditCut
+    object acEditCut: TEditCut
       Category = 'Edit'
       Caption = 'Cut'
-      Hint = 'Cut'
       SecondaryShortCuts.Strings = (
         'Meta+X'
       )
       ShortCut = 16472
     end
-    object EditCopy1: TEditCopy
+    object acEditCopy: TEditCopy
       Category = 'Edit'
       Caption = 'Copy'
-      Hint = 'Copy'
       SecondaryShortCuts.Strings = (
         'Meta+C'
       )
       ShortCut = 16451
     end
-    object EditPaste1: TEditPaste
+    object acEditPaste: TEditPaste
       Category = 'Edit'
       Caption = 'Paste'
-      Hint = 'Paste'
       SecondaryShortCuts.Strings = (
         'Meta+V'
       )
       ShortCut = 16470
     end
-    object EditSelectAll1: TEditSelectAll
+    object acEditSelectAll: TEditSelectAll
       Category = 'Edit'
       Caption = 'Select All'
-      Hint = 'Select All'
       SecondaryShortCuts.Strings = (
         'Meta+A'
       )
       ShortCut = 16449
     end
-    object EditDelete1: TEditDelete
+    object acEditDelete: TEditDelete
       Category = 'Edit'
       Caption = 'Delete'
-      Hint = 'Delete'
       ShortCut = 46
+    end
+    object acAbout: TAction
+      Category = 'Help'
+      Caption = 'About'
+      OnExecute = acAboutExecute
+    end
+    object acNewProgram: TAction
+      Category = 'File'
+      Caption = 'New Program Script'
+      SecondaryShortCuts.Strings = (
+        'Meta+N'
+      )
+      ShortCut = 16462
+    end
+    object acNewModule: TAction
+      Category = 'File'
+      Caption = 'New Module Script'
+      SecondaryShortCuts.Strings = (
+        'Meta+M'
+      )
+      ShortCut = 16461
+    end
+    object acNewWindow: TAction
+      Category = 'File'
+      Caption = 'New Window Bundle'
+      SecondaryShortCuts.Strings = (
+        'Shift+Meta+M'
+      )
+      ShortCut = 24653
+    end
+    object acOpen: TAction
+      Category = 'File'
+      Caption = 'Open'
+      SecondaryShortCuts.Strings = (
+        'Meta+O'
+      )
+      ShortCut = 16463
+    end
+    object acSave: TAction
+      Category = 'File'
+      Caption = 'Save'
+      SecondaryShortCuts.Strings = (
+        'Meta+S'
+      )
+      ShortCut = 16467
+    end
+    object acSaveAs: TAction
+      Category = 'File'
+      Caption = 'Save As'
+      SecondaryShortCuts.Strings = (
+        'Shift+Meta+S'
+      )
+      ShortCut = 24659
+    end
+    object acSaveAll: TAction
+      Category = 'File'
+      Caption = 'Save All'
+      SecondaryShortCuts.Strings = (
+        'Shift+Alt+Meta+S'
+      )
+      ShortCut = 57427
+    end
+    object acCloseFile: TAction
+      Category = 'File'
+      Caption = 'Close File'
+      SecondaryShortCuts.Strings = (
+        'Meta+W'
+      )
+      ShortCut = 16471
+    end
+    object acExit: TAction
+      Category = 'File'
+      Caption = 'Exit'
+      SecondaryShortCuts.Strings = (
+        'Meta+Q'
+      )
+      ShortCut = 32883
+    end
+    object acUndo: TAction
+      Category = 'Edit'
+      Caption = 'Undo'
+      SecondaryShortCuts.Strings = (
+        'Meta+Z'
+      )
+      ShortCut = 16474
+      OnExecute = acUndoExecute
+      OnUpdate = acUndoUpdate
+    end
+    object acRedo: TAction
+      Category = 'Edit'
+      Caption = 'Redo'
+      SecondaryShortCuts.Strings = (
+        'Meta+Y'
+      )
+      ShortCut = 16473
+      OnExecute = acRedoExecute
+      OnUpdate = acRedoUpdate
+    end
+    object acSelectWord: TAction
+      Category = 'Edit'
+      Caption = 'Select Word'
+      OnExecute = acSelectWordExecute
+    end
+    object acSelectLine: TAction
+      Category = 'Edit'
+      Caption = 'Select Line'
+      OnExecute = acSelectLineExecute
+    end
+    object acSelectParagraph: TAction
+      Category = 'Edit'
+      Caption = 'Select Paragraph'
+      OnExecute = acSelectParagraphExecute
+    end
+    object acSelectToBrace: TAction
+      Category = 'Edit'
+      Caption = 'Select To Brace'
+      OnExecute = acSelectToBraceExecute
+    end
+    object acSelectClear: TAction
+      Category = 'Edit'
+      Caption = 'Clear Selection'
+      OnExecute = acSelectClearExecute
+    end
+    object acIndentLines: TAction
+      Category = 'Edit'
+      Caption = 'Indent Selected Lines'
+      ShortCut = 16393
+      OnExecute = acIndentLinesExecute
+    end
+    object acUnindentLines: TAction
+      Category = 'Edit'
+      Caption = 'Unindent Selected Lines'
+      ShortCut = 8201
+      OnExecute = acUnindentLinesExecute
+    end
+    object acCaseUpper: TAction
+      Category = 'Edit'
+      Caption = 'Upper Case'
+      OnExecute = acCaseUpperExecute
+    end
+    object acCaseLower: TAction
+      Category = 'Edit'
+      Caption = 'Lower Case'
+      OnExecute = acCaseLowerExecute
+    end
+    object acCaseReverse: TAction
+      Category = 'Edit'
+      Caption = 'Reverse Case'
+      OnExecute = acCaseReverseExecute
+    end
+    object acCaseTitle: TAction
+      Category = 'Edit'
+      Caption = 'Title Case'
+      OnExecute = acCaseTitleExecute
+    end
+    object acComment: TAction
+      Category = 'Edit'
+      Caption = 'Comment/Uncomment Selection'
+      ShortCut = 16575
+      OnExecute = acCommentExecute
+    end
+    object acZoomReset: TAction
+      Category = 'View'
+      Caption = 'Reset Zoom'
+      ShortCut = 16432
+      OnExecute = acZoomResetExecute
+    end
+    object acZoomIn: TAction
+      Category = 'View'
+      Caption = 'Zoom In'
+      SecondaryShortCuts.Strings = (
+        'Meta+='
+      )
+      ShortCut = 16571
+      OnExecute = acZoomInExecute
+    end
+    object acZoomOut: TAction
+      Category = 'View'
+      Caption = 'Zoom Out'
+      SecondaryShortCuts.Strings = (
+        'Meta+-'
+      )
+      ShortCut = 16573
+      OnExecute = acZoomOutExecute
+    end
+    object acFoldBlock: TAction
+      Category = 'View'
+      Caption = 'Fold Current Block'
+      OnExecute = acFoldBlockExecute
+    end
+    object acUnfoldBlock: TAction
+      Category = 'View'
+      Caption = 'Unfold Current Block'
+      OnExecute = acUnfoldBlockExecute
+    end
+    object acFoldLevel0: TAction
+      Tag = 380
+      Category = 'View'
+      Caption = 'Fold Base Level'
+      OnExecute = acFoldLevel0Execute
+    end
+    object acFoldLevel1: TAction
+      Tag = 371
+      Category = 'View'
+      Caption = 'Fold First Level'
+      OnExecute = acFoldLevel0Execute
+    end
+    object acFoldLevel2: TAction
+      Tag = 372
+      Category = 'View'
+      Caption = 'Fold Second Level'
+      OnExecute = acFoldLevel0Execute
+    end
+    object acFoldLevel3: TAction
+      Tag = 373
+      Category = 'View'
+      Caption = 'Fold Third Level'
+      OnExecute = acFoldLevel0Execute
+    end
+    object acFoldLevel4: TAction
+      Tag = 374
+      Category = 'View'
+      Caption = 'Fold Fourth Level'
+      OnExecute = acFoldLevel0Execute
+    end
+    object acFoldLevel5: TAction
+      Tag = 375
+      Category = 'View'
+      Caption = 'Fold Fifth Level'
+      OnExecute = acFoldLevel0Execute
+    end
+    object acFoldLevel6: TAction
+      Tag = 376
+      Category = 'View'
+      Caption = 'Fold Sixth Level'
+      OnExecute = acFoldLevel0Execute
+    end
+    object acFoldLevel7: TAction
+      Tag = 377
+      Category = 'View'
+      Caption = 'Fold Seventh Level'
+      OnExecute = acFoldLevel0Execute
+    end
+    object acFoldLevel8: TAction
+      Tag = 378
+      Category = 'View'
+      Caption = 'Fold Eighth Level'
+      OnExecute = acFoldLevel0Execute
+    end
+    object acFoldLevel9: TAction
+      Tag = 379
+      Category = 'View'
+      Caption = 'Fold Nineth Level'
+      OnExecute = acFoldLevel0Execute
     end
   end
   object MainImageList: TImageList
-    Left = 223
-    Top = 66
+    Left = 168
+    Top = 8
     Bitmap = {
       4C7A010000001000000010000000B80100000000000078DA95D1614813611CC7
       F13F4804EB75E0CBB0207A93A0E2BB6DC6A445DBEEB6D52D86250D756F0B8264
@@ -1061,27 +1313,240 @@ object MainForm: TMainForm
     }
   end
   object EditorPopupMenu: TPopupMenu
+    OwnerDraw = True
     OnDrawItem = MainMenuDrawItem
     OnMeasureItem = MainMenuMeasureItem
-    Left = 216
-    Top = 121
-    object MenuItem1: TMenuItem
-      Action = EditCut1
+    Left = 56
+    Top = 72
+    object mipCut: TMenuItem
+      Action = acEditCut
     end
-    object MenuItem2: TMenuItem
-      Action = EditCopy1
+    object mipCopy: TMenuItem
+      Action = acEditCopy
     end
-    object MenuItem3: TMenuItem
-      Action = EditPaste1
+    object mipPaste: TMenuItem
+      Action = acEditPaste
     end
     object Separator1: TMenuItem
       Caption = '-'
     end
-    object MenuItem4: TMenuItem
-      Action = EditSelectAll1
+    object mipSelectAll: TMenuItem
+      Action = acEditSelectAll
     end
-    object MenuItem5: TMenuItem
-      Action = EditDelete1
+    object mipDelete: TMenuItem
+      Action = acEditDelete
     end
+    object Separator9: TMenuItem
+      Caption = '-'
+    end
+    object miAll: TMenuItem
+      Caption = '...'
+    end
+  end
+  object MainMenu: TMainMenu
+    Left = 16
+    Top = 8
+    object miFile: TMenuItem
+      Caption = 'File'
+      object miNew: TMenuItem
+        Caption = 'New File'
+        object miNewProgram: TMenuItem
+          Action = acNewProgram
+        end
+        object miNewModule: TMenuItem
+          Action = acNewModule
+        end
+        object miNewWindow: TMenuItem
+          Action = acNewWindow
+        end
+      end
+      object Separator2: TMenuItem
+        Caption = '-'
+      end
+      object miOpen: TMenuItem
+        Action = acOpen
+      end
+      object miLastOpened: TMenuItem
+        Caption = 'Recently Opened Files'
+      end
+      object Separator4: TMenuItem
+        Caption = '-'
+      end
+      object miSave: TMenuItem
+        Action = acSave
+      end
+      object miSaveAs: TMenuItem
+        Action = acSaveAs
+      end
+      object miSaveAll: TMenuItem
+        Action = acSaveAll
+      end
+      object Separator3: TMenuItem
+        Caption = '-'
+      end
+      object miCloseFile: TMenuItem
+        Action = acCloseFile
+      end
+      object miExit: TMenuItem
+        Action = acExit
+      end
+    end
+    object miEdit: TMenuItem
+      Caption = 'Edit'
+      object miUndo: TMenuItem
+        Action = acUndo
+      end
+      object miRedo: TMenuItem
+        Action = acRedo
+      end
+      object Separator5: TMenuItem
+        Caption = '-'
+      end
+      object miCopy: TMenuItem
+        Action = acEditCopy
+      end
+      object miCut: TMenuItem
+        Action = acEditCut
+      end
+      object miPaste: TMenuItem
+        Action = acEditPaste
+      end
+      object miDelete: TMenuItem
+        Action = acEditDelete
+      end
+      object miSelectClear: TMenuItem
+        Action = acSelectClear
+      end
+      object Separator6: TMenuItem
+        Caption = '-'
+      end
+      object miSelectAll: TMenuItem
+        Action = acEditSelectAll
+      end
+      object miSelectToBrace: TMenuItem
+        Action = acSelectToBrace
+      end
+      object miSelectWord: TMenuItem
+        Action = acSelectWord
+      end
+      object miSelectLine: TMenuItem
+        Action = acSelectLine
+      end
+      object miSelectParagraph: TMenuItem
+        Action = acSelectParagraph
+      end
+      object Separator7: TMenuItem
+        Caption = '-'
+      end
+      object miIndent: TMenuItem
+        Action = acIndentLines
+      end
+      object miDecTab: TMenuItem
+        Action = acUnindentLines
+      end
+      object Separator8: TMenuItem
+        Caption = '-'
+      end
+      object miLetterCase: TMenuItem
+        Caption = 'Change Letter Case'
+        object miCaseLower: TMenuItem
+          Action = acCaseLower
+        end
+        object miCaseUpper: TMenuItem
+          Action = acCaseUpper
+        end
+        object miCaseReverse: TMenuItem
+          Action = acCaseReverse
+        end
+        object miCaseTitle: TMenuItem
+          Action = acCaseTitle
+        end
+      end
+      object miComment: TMenuItem
+        Action = acComment
+      end
+    end
+    object miView: TMenuItem
+      Caption = 'View'
+      object miZoom: TMenuItem
+        Caption = 'Zoom'
+        object miZoomReset: TMenuItem
+          Action = acZoomReset
+        end
+        object miZoomIn: TMenuItem
+          Action = acZoomIn
+        end
+        object miZoomOut: TMenuItem
+          Action = acZoomOut
+        end
+      end
+      object miBlockFolding: TMenuItem
+        Caption = 'Block Folding'
+        object miFoldBlock: TMenuItem
+          Action = acFoldBlock
+        end
+        object miUnfoldBlock: TMenuItem
+          Action = acUnfoldBlock
+        end
+        object Separator10: TMenuItem
+          Caption = '-'
+        end
+        object miFoldLevel0: TMenuItem
+          Action = acFoldLevel0
+        end
+        object miFoldLevel1: TMenuItem
+          Action = acFoldLevel1
+        end
+        object miFoldLevel2: TMenuItem
+          Action = acFoldLevel2
+        end
+        object miFoldLevel3: TMenuItem
+          Action = acFoldLevel3
+        end
+        object miFoldLevel4: TMenuItem
+          Action = acFoldLevel4
+        end
+        object miFoldLevel5: TMenuItem
+          Action = acFoldLevel5
+        end
+        object miFoldLevel6: TMenuItem
+          Action = acFoldLevel6
+        end
+        object miFoldLevel7: TMenuItem
+          Action = acFoldLevel7
+        end
+        object miFoldLevel8: TMenuItem
+          Action = acFoldLevel8
+        end
+        object miFoldLevel9: TMenuItem
+          Action = acFoldLevel9
+        end
+      end
+      object miWindow: TMenuItem
+        Caption = 'Window'
+      end
+    end
+    object miFind: TMenuItem
+      Caption = 'Find'
+    end
+    object miDebug: TMenuItem
+      Caption = 'Debug'
+    end
+    object miTools: TMenuItem
+      Caption = 'Tools'
+      object miAcTheme: TMenuItem
+        Action = acTheme
+      end
+    end
+    object miHelp: TMenuItem
+      Caption = 'Help'
+    end
+  end
+  object MainPopupMenu: TPopupMenu
+    OwnerDraw = True
+    OnDrawItem = MainMenuDrawItem
+    OnMeasureItem = MainMenuMeasureItem
+    Left = 16
+    Top = 72
   end
 end

@@ -13,7 +13,7 @@ uses
   BGRABitmapTypes, SynEdit, SynPluginSyncroEdit, SynEditMarkupHighAll,
   SynCompletion, SynEditMarkupFoldColoring, CIDE.TopazHighlighter, CIDE.Utils,
   CIDE.Markups, CIDE.CodeHints, Topaz.SourceUtils, Topaz.CodeAnalyzer, LCLType,
-  LCLProc, LMessages, LCLIntf, attabs, SynEditTypes;
+  LCLProc, LMessages, LCLIntf, attabs, SynEditTypes, SynEditKeyCmds;
 
 type
 
@@ -21,27 +21,159 @@ type
 
   TMainForm = class(TForm)
     acTheme: TAction;
-    EditCopy1: TEditCopy;
-    EditCut1: TEditCut;
-    EditDelete1: TEditDelete;
-    EditPaste1: TEditPaste;
-    EditSelectAll1: TEditSelectAll;
+    acEditCopy: TEditCopy;
+    acEditCut: TEditCut;
+    acEditDelete: TEditDelete;
+    acEditPaste: TEditPaste;
+    acEditSelectAll: TEditSelectAll;
+    acAbout: TAction;
+    acNewProgram: TAction;
+    acNewModule: TAction;
+    acNewWindow: TAction;
+    acOpen: TAction;
+    acSave: TAction;
+    acSaveAs: TAction;
+    acSaveAll: TAction;
+    acCloseFile: TAction;
+    acExit: TAction;
+    acSelectWord: TAction;
+    acSelectLine: TAction;
+    acSelectParagraph: TAction;
+    acSelectToBrace: TAction;
+    acSelectClear: TAction;
+    acIndentLines: TAction;
+    acCaseUpper: TAction;
+    acCaseLower: TAction;
+    acCaseReverse: TAction;
+    acComment: TAction;
+    acCaseTitle: TAction;
+    acFoldBlock: TAction;
+    acFoldLevel0: TAction;
+    acFoldLevel1: TAction;
+    acFoldLevel2: TAction;
+    acFoldLevel3: TAction;
+    acFoldLevel4: TAction;
+    acFoldLevel5: TAction;
+    acFoldLevel6: TAction;
+    acFoldLevel7: TAction;
+    acFoldLevel8: TAction;
+    acFoldLevel9: TAction;
+    acUnfoldBlock: TAction;
+    acZoomIn: TAction;
+    acZoomOut: TAction;
+    acZoomReset: TAction;
+    acUnindentLines: TAction;
+    acUndo: TAction;
+    acRedo: TAction;
+    MainMenu: TMainMenu;
     MainTabs: TATTabs;
     MainImageList: TImageList;
     MainActionList: TActionList;
     MainEditor: TSynEdit;
     MainSynCompletion: TSynCompletion;
     MainSynPluginSyncroEdit: TSynPluginSyncroEdit;
-    MenuItem1: TMenuItem;
-    MenuItem2: TMenuItem;
+    miWindow: TMenuItem;
+    miFoldLevel1: TMenuItem;
+    miFoldLevel2: TMenuItem;
+    miFoldLevel3: TMenuItem;
+    miFoldLevel4: TMenuItem;
+    miFoldLevel5: TMenuItem;
+    miFoldLevel6: TMenuItem;
+    miFoldLevel7: TMenuItem;
+    miFoldLevel8: TMenuItem;
+    miFoldLevel9: TMenuItem;
+    miFoldBlock: TMenuItem;
+    miUnfoldBlock: TMenuItem;
+    miFoldLevel0: TMenuItem;
+    miBlockFolding: TMenuItem;
+    miAll: TMenuItem;
+    miZoomReset: TMenuItem;
+    miZoomIn: TMenuItem;
+    miZoomOut: TMenuItem;
+    miZoom: TMenuItem;
+    miCaseTitle: TMenuItem;
+    miComment: TMenuItem;
+    miCaseLower: TMenuItem;
+    miCaseUpper: TMenuItem;
+    miCaseReverse: TMenuItem;
+    miLetterCase: TMenuItem;
+    miIndent: TMenuItem;
+    miDecTab: TMenuItem;
+    miSelectClear: TMenuItem;
+    miSelectToBrace: TMenuItem;
+    miSelectWord: TMenuItem;
+    miSelectLine: TMenuItem;
+    miSelectParagraph: TMenuItem;
+    miDelete: TMenuItem;
+    miSelectAll: TMenuItem;
+    miUndo: TMenuItem;
+    miRedo: TMenuItem;
+    miCopy: TMenuItem;
+    miCut: TMenuItem;
+    miPaste: TMenuItem;
+    miCloseFile: TMenuItem;
+    miExit: TMenuItem;
+    miSaveAs: TMenuItem;
+    miSaveAll: TMenuItem;
+    mipCut: TMenuItem;
+    miSave: TMenuItem;
+    miNewWindow: TMenuItem;
+    miNewProgram: TMenuItem;
+    miNewModule: TMenuItem;
+    miAcTheme: TMenuItem;
+    miNew: TMenuItem;
+    miOpen: TMenuItem;
+    miLastOpened: TMenuItem;
+    miDebug: TMenuItem;
+    miTools: TMenuItem;
+    miHelp: TMenuItem;
+    mipCopy: TMenuItem;
     EditorPopupMenu: TPopupMenu;
-    MenuItem3: TMenuItem;
-    MenuItem4: TMenuItem;
-    MenuItem5: TMenuItem;
+    mipPaste: TMenuItem;
+    mipSelectAll: TMenuItem;
+    mipDelete: TMenuItem;
+    miFile: TMenuItem;
+    miEdit: TMenuItem;
+    miView: TMenuItem;
+    miFind: TMenuItem;
+    MainPopupMenu: TPopupMenu;
     Separator1: TMenuItem;
+    Separator10: TMenuItem;
+    Separator2: TMenuItem;
+    Separator3: TMenuItem;
+    Separator4: TMenuItem;
+    Separator5: TMenuItem;
+    Separator6: TMenuItem;
+    Separator7: TMenuItem;
+    Separator8: TMenuItem;
+    Separator9: TMenuItem;
 
+    procedure acAboutExecute(Sender: TObject);
+    procedure acCaseLowerExecute(Sender: TObject);
+    procedure acCaseReverseExecute(Sender: TObject);
+    procedure acCaseTitleExecute(Sender: TObject);
+    procedure acCaseUpperExecute(Sender: TObject);
+    procedure acCommentExecute(Sender: TObject);
+    procedure acFoldBlockExecute(Sender: TObject);
+    procedure acFoldLevel0Execute(Sender: TObject);
+    procedure acIndentLinesExecute(Sender: TObject);
+    procedure acRedoExecute(Sender: TObject);
+    procedure acRedoUpdate(Sender: TObject);
+    procedure acSelectClearExecute(Sender: TObject);
+    procedure acSelectParagraphExecute(Sender: TObject);
+    procedure acSelectToBraceExecute(Sender: TObject);
     procedure acThemeExecute(Sender: TObject);
+    procedure acSelectWordExecute(Sender: TObject);
+    procedure acSelectLineExecute(Sender: TObject);
+    procedure acUndoExecute(Sender: TObject);
+    procedure acUndoUpdate(Sender: TObject);
+    procedure acUnfoldBlockExecute(Sender: TObject);
+    procedure acUnindentLinesExecute(Sender: TObject);
+    procedure acZoomInExecute(Sender: TObject);
+    procedure acZoomOutExecute(Sender: TObject);
+    procedure acZoomResetExecute(Sender: TObject);
     procedure FormChangeBounds(Sender: TObject);
+    procedure FormClick(Sender: TObject);
     procedure FormDeactivate(Sender: TObject);
     procedure FormResize(Sender: TObject);
     procedure MainTabsDblClick(Sender: TObject);
@@ -91,6 +223,11 @@ var
 implementation
 
 {$R *.lfm}
+
+uses CIDE.Files
+  {$IFDEF DARWIN}
+   , CocoaAll, CocoaUtils
+  {$ENDIF};
 
 { TMainForm }
 
@@ -281,7 +418,7 @@ begin
   UpdateTitleBarBounds;
 
   {$ifdef Darwin}
-  SetupFormTitleBar(Self, True);
+  SetupFormTitleBar(Self, WindowState <> wsMaximized);
   {$endif}
 end;
 
@@ -493,22 +630,31 @@ procedure TMainForm.InitAppMenu;
 
   procedure InitAppleSpecialMenu;
   var
-    amMainBtn, amAbout, amSettings: TMenuItem;
+    amMainBtn, amAbout: TMenuItem;
   begin
-    Menu := TMainMenu.Create(self);
-
     amMainBtn := TMenuItem.Create(self);
     amMainBtn.Caption := UTF8Encode(WideChar($F8FF));
-    Menu.Items.Insert(0, amMainBtn);
+    MainMenu.Items.Insert(0, amMainBtn);
 
     amAbout := TMenuItem.Create(self);
-    amAbout.Caption := 'About';
+    amAbout.Action := acAbout;
     amMainBtn.Add(amAbout);
   end;
 
 begin
+  MainPopupMenu.Items.Assign(MainMenu.Items);
+  miAll.Assign(MainMenu.Items);
+  miAll.Caption := '...';
+
   {$ifdef Darwin}
   InitAppleSpecialMenu;
+  acExit.Visible := False;
+
+  ApplyCustomMenuAppearance(NSMenu(EditorPopupMenu.Handle));
+  {$endif}
+
+  {$ifdef Windows}
+  Self.Menu := nil;
   {$endif}
 end;
 
@@ -519,9 +665,153 @@ begin
   UpdateTheme;
 end;
 
+procedure TMainForm.acSelectWordExecute(Sender: TObject);
+begin
+  MainEditor.SelectWord;
+end;
+
+procedure TMainForm.acSelectLineExecute(Sender: TObject);
+begin
+  MainEditor.SelectLine();
+end;
+
+procedure TMainForm.acRedoUpdate(Sender: TObject);
+begin
+  acRedo.Enabled := MainEditor.CanRedo;
+end;
+
+procedure TMainForm.acSelectClearExecute(Sender: TObject);
+begin
+  MainEditor.ClearSelection;
+end;
+
+procedure TMainForm.acSelectParagraphExecute(Sender: TObject);
+begin
+  MainEditor.SelectParagraph;
+end;
+
+procedure TMainForm.acSelectToBraceExecute(Sender: TObject);
+begin
+  MainEditor.SelectToBrace;
+end;
+
+procedure TMainForm.acRedoExecute(Sender: TObject);
+begin
+  MainEditor.Redo;
+end;
+
+procedure TMainForm.acIndentLinesExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(ecBlockIndent, '', nil);
+end;
+
+procedure TMainForm.acCommentExecute(Sender: TObject);
+begin
+
+end;
+
+procedure TMainForm.acFoldBlockExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(EcFoldCurrent, '', nil);
+end;
+
+procedure TMainForm.acFoldLevel0Execute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand((Sender as TAction).Tag, '', nil);
+end;
+
+procedure TMainForm.acCaseUpperExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(ecUpperCase, '', nil);
+end;
+
+procedure TMainForm.acCaseLowerExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(ecLowerCase, '', nil);
+end;
+
+procedure TMainForm.acAboutExecute(Sender: TObject);
+begin
+  with TTaskDialog.Create(nil) do
+  try
+    Caption := Application.Title;
+    Flags := [];
+
+    Execute;
+  finally
+    Free;
+  end;
+end;
+
+procedure TMainForm.acCaseReverseExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(ecToggleCase, '', nil);
+end;
+
+procedure TMainForm.acCaseTitleExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(ecTitleCase, '', nil);
+end;
+
+procedure TMainForm.acUndoExecute(Sender: TObject);
+begin
+  MainEditor.Undo;
+end;
+
+procedure TMainForm.acUndoUpdate(Sender: TObject);
+begin
+  acUndo.Enabled := MainEditor.CanUndo;
+end;
+
+procedure TMainForm.acUnfoldBlockExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(EcUnFoldCurrent, '', nil);
+end;
+
+procedure TMainForm.acUnindentLinesExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(ecBlockUnindent, '', nil);
+end;
+
+procedure TMainForm.acZoomInExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(ecZoomIn, '', nil);
+end;
+
+procedure TMainForm.acZoomOutExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(ecZoomOut, '', nil);
+end;
+
+procedure TMainForm.acZoomResetExecute(Sender: TObject);
+begin
+  MainEditor.ExecuteCommand(ecZoomNorm, '', nil);
+end;
+
 procedure TMainForm.FormChangeBounds(Sender: TObject);
 begin
 
+end;
+
+procedure TMainForm.FormClick(Sender: TObject);
+{$ifdef Windows}
+var
+  r, rmenu: TRect;
+  mpoint: TPoint;
+  h, padding: Integer;
+{$endif}
+begin
+  {$ifdef Windows}
+  r := TitleBarRect(self);
+  rmenu := TRect.Create(r.Left + padding * 2 + h, r.Top, r.Left + padding * 2 + h, r.Top);
+  padding := Round(r.Height * 0.15);
+  h := r.Height - padding * 2;
+  rmenu := TRect.Create(rmenu.Left + padding, rmenu.Top + padding, rmenu.Right + padding + h, rmenu.Bottom + padding + h);
+  mpoint := ScreenToClient(Mouse.CursorPos);
+
+  if rmenu.Contains(mpoint) then
+    MainPopupMenu.PopUp(mpoint.X, mpoint.Y);
+  {$endif}
 end;
 
 procedure TMainForm.FormDeactivate(Sender: TObject);
@@ -588,6 +878,7 @@ begin
   MainEditor.SelectedColor.Background := Highlighter.SelectionColor;
   MainEditor.Gutter.Color := MainEditor.Color;
   MainEditor.Gutter.CodeFoldPart().MarkupInfo.Foreground := Highlighter.LinesColor;
+  MainEditor.Gutter.MarksPart().MarkupInfo.Background := MainEditor.Color;
   MainEditor.FoldedCodeColor.Foreground := Highlighter.LinesColor;
   MainEditor.FoldedCodeColor.FrameColor := Highlighter.LinesColor;
   MainEditor.LineHighlightColor.FrameColor := Highlighter.SelectedLineColor;
