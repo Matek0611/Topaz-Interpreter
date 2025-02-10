@@ -108,14 +108,12 @@ type
     FTokenPos: SizeInt;
     FTokenID: TTopazSyntaxTokenKind;
     FUnknownAttr: TSynHighlighterAttributes;
-    FKeywordMap: TTopazSyntaxHighlighterKeywordMap;
     FBaseTypesAttr: TSynHighlighterAttributes;
     FCommentBrackets: Integer;
 
     procedure PrepMsgEvent(AKind: TTopazHintDirectiveKind; AMessage: TTopazSourceString);
 
     procedure MakeMethodTables;
-    procedure RebuildKeywordMap;
 
     procedure UnknownProc;
     procedure NullProc;
@@ -167,13 +165,11 @@ type
     procedure SetRange(Value: Pointer); override;
     procedure ResetRange; override;
     procedure GetTokenEx(out TokenStart: PChar; out TokenLength: integer); override;
-    function GetLanguage(ALine: Integer): UnicodeString;
 
     procedure ChangeColorTheme(const AToDark: Boolean);
     procedure ResetBracketsColors;
   public
     BracketsLevelColors: TTopazBracketsLevelColors;
-    FPrepLangs: TTopazSyntaxPreprocessorLangRegions;
   published
     property LexerData: TTopazSourceLexerData read FLexerData;
 
@@ -207,7 +203,7 @@ var
 
 implementation
 
-uses Topaz.ByteCode.Interpreter;
+uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter;
 
 { TTopazSyntaxPreprocessorCoord }
 
@@ -309,16 +305,6 @@ begin
       else
         FProcTable[I] := @UnknownProc;
     end;
-end;
-
-procedure TTopazSyntaxHighlighter.RebuildKeywordMap;
-var
-  i: SizeInt;
-begin
-  FKeywordMap.Clear;
-
-  for i := Low(TOPAZSOURCELEXER_KEYWORDS) to High(TOPAZSOURCELEXER_KEYWORDS) do
-    FKeywordMap[TOPAZSOURCELEXER_KEYWORDS[i]{%H-}] := i;
 end;
 
 procedure TTopazSyntaxHighlighter.UnknownProc;
@@ -471,14 +457,16 @@ begin
       end;
 
       s := TopazUpperCase(s);
-
-      //if (s = FLexerData.PrepList[4]) then
-      //  StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)))
-      //else if (s = FLexerData.PrepList[5]) then begin
-      //  EndCodeFoldBlock();
-      //  StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)));
-      //end else if (s = FLexerData.PrepList[6]) then
-      //  EndCodeFoldBlock();
+      case s of
+        'IF':
+          StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)));
+        'ELSE': begin
+          EndCodeFoldBlock();
+          StartCodeFoldBlock({%H-}Pointer(Ord(rsPreprocessorContext)));
+        end;
+        'END':
+          EndCodeFoldBlock();
+      end;
 
       while FLine[Run] <> #0 do begin
         if FLine[Run] in ['|', '~'] then exit;
@@ -788,34 +776,37 @@ begin
   SetString(s, FToIdent, FStringLen);
   s := {%H-}TopazUpperCase(s{%H-});
 
-  //if s{%H-} = FLexerData.KeywordsList[0] then begin
-  //  StartCodeFoldBlock(Pointer(Ord(rsBlockContext)));
-  //  FRange := rsBlockContext;
-  //  exit(tkKeyword);
-  //end else if s = 'ASM' then begin
-  //  StartCodeFoldBlock(Pointer(Ord(rsAsmContext)));
-  //  FRange := rsAsmContext;
-  //  exit(tkKeyword);
-  //end else if s{%H-} = FLexerData.KeywordsList[26] then begin
-  //  StartCodeFoldBlock(Pointer(Ord(rsCase)));
-  //  FRange := rsCase;
-  //  exit(tkKeyword);
-  //end else if s{%H-} = FLexerData.KeywordsList[34] then begin
-  //  StartCodeFoldBlock(Pointer(Ord(rsTypeClass)));
-  //  FRange := rsTypeClass;
-  //  exit(tkKeyword);
-  //end else if s{%H-} = FLexerData.KeywordsList[1] then begin
-  //  EndCodeFoldBlock();
-  //  exit(tkKeyword);
-  //end else if IsBuiltInTypeFast(s{%H-}) then
-  //  exit(tkBasicType)
-  //else
-  begin
-    //lang := GetLanguage(FLineNumber);
-    //if (FLexerData.Language <> lang) and FLexerData.ChangeLang(lang) then
-    //  RebuildKeywordMap;
+  case s of
+    'BEGIN': begin
+      StartCodeFoldBlock(Pointer(Ord(rsBlockContext)));
+      FRange := rsBlockContext;
+      exit(tkKeyword);
+    end;
+    'ASM': begin
+      StartCodeFoldBlock(Pointer(Ord(rsAsmContext)));
+      FRange := rsAsmContext;
+      exit(tkKeyword);
+    end;
+    'CASE': begin
+      StartCodeFoldBlock(Pointer(Ord(rsCase)));
+      FRange := rsCase;
+      exit(tkKeyword);
+    end;
+    'CLASS', 'INTERFACE': begin
+      StartCodeFoldBlock(Pointer(Ord(rsTypeClass)));
+      FRange := rsTypeClass;
+      exit(tkKeyword);
+    end;
+    'END': begin
+      EndCodeFoldBlock();
+      exit(tkKeyword);
+    end;
+    else if IsBuiltInType(s{%H-}) then
+      exit(tkBasicType)
+    else for i := Low(TOPAZSOURCELEXER_KEYWORDS) to High(TOPAZSOURCELEXER_KEYWORDS) do begin
+      if s <> TOPAZSOURCELEXER_KEYWORDS[i] then
+        continue;
 
-    if FKeywordMap.FindOnly(s, i) then begin
       if CanAcceptKeywords then
         exit(tkKeyword)
       else
@@ -877,15 +868,10 @@ begin
   MakeMethodTables;
   FLexerData := TTopazSourceLexerData.Create(@PrepMsgEvent);
 
-  FKeywordMap := TTopazSyntaxHighlighterKeywordMap.Create();
-  RebuildKeywordMap;
-
   FRange := rsNone;
   FRangeLevel := rslDefault;
 
   FCommentBrackets := 0;
-
-  SetLength(FPrepLangs, 0);
 
   FUnknownAttr := TSynHighlighterAttributes.Create('Unknown', 'Unknown');
   FUnknownAttr.FrameStyle := slsWaved;
@@ -936,7 +922,6 @@ end;
 destructor TTopazSyntaxHighlighter.Destroy;
 begin
   FLexerData.Free;
-  FKeywordMap.Free;
 
   inherited Destroy;
 end;
@@ -1010,13 +995,6 @@ procedure TTopazSyntaxHighlighter.SetLine(const NewValue: String;
   LineNumber: Integer);
 begin
   inherited SetLine(NewValue, LineNumber);
-
-  if LineNumber = 0 then begin
-    //FLexerData.ChangeLang('EN');
-    RebuildKeywordMap;
-    SetLength(FPrepLangs, 1);
-    TTopazSyntaxPreprocessorLangRegionHelper.PushBack(FPrepLangs, TTopazSyntaxPreprocessorLangRegion.Create(0, MaxInt, 'EN'));
-  end;
 
   FLine := PChar(NewValue);
   Run := 0;
@@ -1093,29 +1071,6 @@ procedure TTopazSyntaxHighlighter.GetTokenEx(out TokenStart: PChar; out
 begin
   TokenLength := Run - FTokenPos;
   TokenStart := FLine + FTokenPos;
-end;
-
-function TTopazSyntaxHighlighter.GetLanguage(ALine: Integer): UnicodeString;
-var
-  i, l, r: integer;
-begin
-  Result := 'EN';
-
-  l := Low(FPrepLangs);
-  r := High(FPrepLangs);
-  i := l + (r - l) div 2;
-
-  repeat
-    if (ALine >= FPrepLangs[i].LineFrom) and (ALine <= FPrepLangs[i].LineTo) then
-      exit(FPrepLangs[i].Lang);
-
-    if ALine < FPrepLangs[i].LineFrom then
-      r := i - 1
-    else
-      l := i + 1;
-
-    i := l + (r - l) div 2;
-  until i = 0;
 end;
 
 procedure TTopazSyntaxHighlighter.ChangeColorTheme(const AToDark: Boolean);

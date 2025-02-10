@@ -1,7 +1,7 @@
 module Core.Natives: |value TOPAZ_NATIVE|;
 
 |define LN2_VALUE := 0.6931471805599453|
-|define LN2_INV_VALUE = 1.4426950408889634|
+|define LN2_INV_VALUE := 1.4426950408889634|
 
 native trunc(Double): LongInteger;
 begin

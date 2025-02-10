@@ -302,7 +302,7 @@ const
     stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
-    stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
+    stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
     stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract,
     stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion, stkModule, stkNative
   ];
@@ -316,7 +316,7 @@ const
     stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
     stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
-    stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline, stkAwait,
+    stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
     stkAbstract, stkSealed, stkElse, stkAsm, stkGeneric, stkAttribute, stkExtract,
     stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion, stkModule, stkNative
   );
@@ -330,7 +330,7 @@ const
     'CONSTRUCTOR', 'DESTRUCTOR', 'ENUMARATOR', 'PROPERTY', 'READ', 'WRITE',
     'PRIVATE', 'PROTECTED', 'PUBLIC', 'USE', 'PLATFORM', 'UNIMPLEMENTED',
     'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE', 'EXTERNAL', 'RAISE', 'TRY',
-    'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE', 'AWAIT',
+    'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE',
     'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'GENERIC', 'ATTRIBUTE', 'EXTRACT',
     'DELEGATE', 'YIELD', 'GENERATOR', 'RECORD', 'UNION', 'MODULE', 'NATIVE'
   );

@@ -7,7 +7,7 @@ unit CIDE.Utils;
 interface
 
 uses
-  Classes, SysUtils, Graphics, Forms, Themes, Controls, Math, GraphUtil
+  Classes, SysUtils, Graphics, Forms, Themes, Controls, Math, GraphUtil, Menus
   {$IFDEF WINDOWS}, Windows, DwmApi, UxTheme{$ENDIF}
   {$IFDEF DARWIN}, CocoaAll, CocoaUtils{$ENDIF};
 
@@ -52,32 +52,44 @@ function Win32TitleBarButtonRects(AForm: TForm): TCustomTitleBarButtonRects;
 function WndCallback(AHWnd: HWND; uMsg: UINT; wParam: WParam; lParam: LParam): LRESULT; stdcall;
 {$ENDIF}
 
-{$ifdef Darwin}
-procedure ApplyCustomMenuAppearance(AMenu: NSMenu);
-{$endif}
-
 implementation
 
 {$IFDEF DARWIN}
 
-procedure ApplyCustomMenuAppearance(AMenu: NSMenu);
+procedure NSSetControlAppearance(AControl: TWinControl; DarkMode: Boolean);
 var
-  i: Integer;
-  MenuItem: NSMenuItem;
+  Appearance: NSAppearance;
 begin
-  for i := 0 to AMenu.numberOfItems - 1 do
-  begin
-    MenuItem := AMenu.itemAtIndex(i);
-    if MenuItem <> nil then
-    begin
-      MenuItem.setAttributedTitle(NSAttributedString.alloc.initWithString_attributes(
-        MenuItem.title, NSDictionary.dictionaryWithObject_forKey(
-          ColorToNSColor(AccentColor), NSForegroundColorAttributeName)
-      ));
-      MenuItem.setEnabled(False);
-      MenuItem.setEnabled(True);
-    end;
-  end;
+  if DarkMode then
+    Appearance := NSAppearance.appearanceNamed(NSAppearanceNameVibrantDark)
+  else
+    Appearance := NSAppearance.appearanceNamed(NSAppearanceNameVibrantLight);
+
+  NSView(AControl.Handle).setAppearance(Appearance);
+end;
+
+procedure NSSetWindowAppearance(AWindow: NSWindow; DarkMode: Boolean);
+var
+  Appearance: NSAppearance;
+begin
+  if DarkMode then
+    Appearance := NSAppearance.appearanceNamed(NSAppearanceNameVibrantDark)
+  else
+    Appearance := NSAppearance.appearanceNamed(NSAppearanceNameVibrantLight);
+
+  AWindow.setAppearance(Appearance);
+end;
+
+procedure SetAppAppearance(DarkMode: Boolean);
+var
+  Appearance: NSAppearance;
+begin
+  if DarkMode then
+    Appearance := NSAppearance.appearanceNamed(NSAppearanceNameVibrantDark)
+  else
+    Appearance := NSAppearance.appearanceNamed(NSAppearanceNameVibrantLight);
+
+  NSApp.setAppearance(Appearance);
 end;
 
 {$ENDIF}
@@ -115,7 +127,6 @@ begin
   {$IFDEF DARWIN}
   NSView(AForm.Handle).window.setTitlebarAppearsTransparent(ARemoveTitle);
   NSView(AForm.Handle).window.setStyleMask(NSView(AForm.Handle).window.styleMask or NSTitledWindowMask or NSResizableWindowMask or IfThen(ARemoveTitle, NSFullSizeContentViewWindowMask or NSWindowTitleHidden));
-  NSView(AForm.Handle).window.setCollectionBehavior(NSWindowCollectionBehaviorFullScreenPrimary);
   NSView(AForm.Handle).window.setMovableByWindowBackground(true);
   {$ENDIF}
 
@@ -124,14 +135,22 @@ begin
     {$ifdef Darwin}
     NSView(AForm.Handle).window.setRepresentedURL(nil);
     {$else}
-    AForm.Icon.Clear;
+    // AForm.Icon.Clear;
     {$endif}
   end;
 end;
 
 procedure SetControlDarkMode(AControl: TWinControl; const AActive: Boolean);
 begin
-  if not Assigned(AControl) then exit;
+  if not Assigned(AControl) then
+    {$ifdef Darwin}
+    begin
+      SetAppAppearance(AActive);
+      exit;
+    end
+    {$else}
+      exit
+    {$endif};
 
   {$IFDEF WINDOWS}
   if AActive then
@@ -139,6 +158,12 @@ begin
   else
     SetWindowTheme(AControl.Handle, 'Explorer', nil);
   {$ENDIF}
+  {$ifdef Darwin}
+  if AControl is TCustomForm then
+    NSSetWindowAppearance(NSView(AControl.Handle).window, AActive)
+  else
+    NSSetControlAppearance(AControl, AActive);
+  {$endif}
 
   AControl.Invalidate;
 end;

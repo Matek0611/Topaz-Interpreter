@@ -649,8 +649,6 @@ begin
   {$ifdef Darwin}
   InitAppleSpecialMenu;
   acExit.Visible := False;
-
-  ApplyCustomMenuAppearance(NSMenu(EditorPopupMenu.Handle));
   {$endif}
 
   {$ifdef Windows}
@@ -908,8 +906,11 @@ begin
 
   UpdateSynEditGlyphs;
 
+  SetControlDarkMode(nil, acTheme.Checked);
+  SetControlDarkMode(Self, acTheme.Checked);
   SetControlDarkMode(MainEditor, acTheme.Checked);
   SetControlDarkMode(FindFormControl(MainSynCompletion.TheForm, TScrollBar) as TWinControl, acTheme.Checked);
+
   UpdateMenuTheme;
 end;
 

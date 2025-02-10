@@ -154,17 +154,31 @@ uses Topaz.JIT;
 type
   TTopazSourceTokenArrayHelper = specialize TTopazArrayHelper<TTopazSourceToken>;
 
-var
-  BuildInTypes: TTopazStringList;
+  TTopazStringListBI = class(TTopazStringList)
+  public
+    function BICompareStr(const A, B: TTopazSourceString; const AParams: array of Pointer): Boolean;
+  end;
 
-function CompareUStr(const A, B: UnicodeString): TValueSign;
+var
+  BuildInTypes: TTopazStringListBI;
+
+function TTopazStringListBI.BICompareStr(const A, B: TTopazSourceString; const AParams: array of Pointer): Boolean;
 begin
-  Result := UnicodeCompareStr(A, B);
+  Result := UnicodeCompareStr(A, B) < 1;
+end;
+
+function CompareUStr(const A, B: TTopazSourceString): TValueSign;
+begin
+  Result := Sign(UnicodeCompareStr(A, B));
 end;
 
 procedure InitBuiltInTypes;
+var
+  nameslist: TTopazDefaultSourceStringArray;
 begin
-  BuildInTypes := TTopazStringList.Create([
+  BuildInTypes := TTopazStringListBI.Create();
+
+  nameslist := TTopazDefaultSourceStringArray.Create(
     'SYSTEM', 'TTYPEINFO', 'SELF',
 
     'POINTER', 'TINYINTEGER', 'TINYNATURAL', 'SMALLINTEGER', 'SMALLNATURAL', 'INTEGER', 'NATURAL',
@@ -176,14 +190,10 @@ begin
 
     'OBJECT', 'AUTO', 'EXCEPTION', 'ATTRIBUTE',
 
-    'TCLASS',
-
-    'TSTRINGARRAY', 'TCHARARRAY', 'TWIDECHARARRAY',
-    'TTINYNATURALARRAY', 'TINTEGERARRAY', 'TDOUBLEARRAY', 'TATTRIBUTEARRAY',
-    'TBYTES', 'TAUTOARRAY'
-  ]);
-
-  BuildInTypes.Sort(@CompareUStr);
+    'TCLASS'
+  );
+  TTopazArraySorter.specialize Sort<TTopazSourceString>(nameslist, @BuildInTypes.BICompareStr, []);
+  BuildInTypes.SetArray(nameslist);
 
   TopazInbuiltBasicHashes[okNone] := Hash('');
   TopazInbuiltBasicHashes[okReference] := Hash('REFERENCE');
