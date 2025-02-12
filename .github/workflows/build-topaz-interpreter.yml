@@ -16,7 +16,7 @@ jobs:
         lazarus-versions: [dist, stable]
     steps:
       - name: Setup GIT
-        run: git config core.protectNTFS false
+        run: git config --global core.protectNTFS false
 
       - name: Checkout Source Code
         uses: actions/checkout@v4
