@@ -18,6 +18,7 @@ object MainForm: TMainForm
   OnCreate = FormCreate
   OnDeactivate = FormDeactivate
   OnDestroy = FormDestroy
+  OnDropFiles = FormDropFiles
   OnMouseDown = FormMouseDown
   OnMouseMove = FormMouseMove
   OnMouseUp = FormMouseUp
@@ -565,6 +566,8 @@ object MainForm: TMainForm
     OptHintForUser2 = '2'
     OptHintForUser3 = '3'
     OptHintForUser4 = '4'
+    OnTabPlusClick = MainTabsTabPlusClick
+    OnTabDragging = MainTabsTabDragging
   end
   object MainSynPluginSyncroEdit: TSynPluginSyncroEdit
     ScanModes = [spssNoCase, spssWithCase, spssCtxNoCase, spssCtxWithCase]
@@ -670,7 +673,7 @@ object MainForm: TMainForm
     Left = 56
     Top = 8
     object acTheme: TAction
-      Category = 'Tools'
+      Category = 'View'
       Caption = 'Dark Mode'
       ShortCut = 24660
       OnExecute = acThemeExecute
@@ -732,62 +735,6 @@ object MainForm: TMainForm
         'Meta+M'
       )
       ShortCut = 16461
-    end
-    object acNewWindow: TAction
-      Category = 'File'
-      Caption = 'New Window Bundle'
-      SecondaryShortCuts.Strings = (
-        'Shift+Meta+M'
-      )
-      ShortCut = 24653
-    end
-    object acOpen: TAction
-      Category = 'File'
-      Caption = 'Open'
-      SecondaryShortCuts.Strings = (
-        'Meta+O'
-      )
-      ShortCut = 16463
-    end
-    object acSave: TAction
-      Category = 'File'
-      Caption = 'Save'
-      SecondaryShortCuts.Strings = (
-        'Meta+S'
-      )
-      ShortCut = 16467
-    end
-    object acSaveAs: TAction
-      Category = 'File'
-      Caption = 'Save As'
-      SecondaryShortCuts.Strings = (
-        'Shift+Meta+S'
-      )
-      ShortCut = 24659
-    end
-    object acSaveAll: TAction
-      Category = 'File'
-      Caption = 'Save All'
-      SecondaryShortCuts.Strings = (
-        'Shift+Alt+Meta+S'
-      )
-      ShortCut = 57427
-    end
-    object acCloseFile: TAction
-      Category = 'File'
-      Caption = 'Close File'
-      SecondaryShortCuts.Strings = (
-        'Meta+W'
-      )
-      ShortCut = 16471
-    end
-    object acExit: TAction
-      Category = 'File'
-      Caption = 'Exit'
-      SecondaryShortCuts.Strings = (
-        'Meta+Q'
-      )
-      ShortCut = 32883
     end
     object acUndo: TAction
       Category = 'Edit'
@@ -875,6 +822,9 @@ object MainForm: TMainForm
     object acZoomReset: TAction
       Category = 'View'
       Caption = 'Reset Zoom'
+      SecondaryShortCuts.Strings = (
+        'Meta+0'
+      )
       ShortCut = 16432
       OnExecute = acZoomResetExecute
     end
@@ -965,6 +915,92 @@ object MainForm: TMainForm
       Category = 'View'
       Caption = 'Fold Nineth Level'
       OnExecute = acFoldLevel0Execute
+    end
+    object acNewWindow: TAction
+      Category = 'File'
+      Caption = 'New Window Bundle'
+      SecondaryShortCuts.Strings = (
+        'Shift+Meta+M'
+      )
+      ShortCut = 24653
+    end
+    object acNewClipbrd: TAction
+      Category = 'File'
+      Caption = 'New Script From Clipboard'
+      SecondaryShortCuts.Strings = (
+        'Shift+Meta+Alt+M'
+      )
+      ShortCut = 57421
+      OnExecute = acNewClipbrdExecute
+      OnUpdate = acNewClipbrdUpdate
+    end
+    object acOpen: TAction
+      Category = 'File'
+      Caption = 'Open'
+      SecondaryShortCuts.Strings = (
+        'Meta+O'
+      )
+      ShortCut = 16463
+    end
+    object acSave: TAction
+      Category = 'File'
+      Caption = 'Save'
+      SecondaryShortCuts.Strings = (
+        'Meta+S'
+      )
+      ShortCut = 16467
+    end
+    object acSaveAs: TAction
+      Category = 'File'
+      Caption = 'Save As'
+      SecondaryShortCuts.Strings = (
+        'Shift+Meta+S'
+      )
+      ShortCut = 24659
+    end
+    object acSaveAll: TAction
+      Category = 'File'
+      Caption = 'Save All'
+      SecondaryShortCuts.Strings = (
+        'Shift+Alt+Meta+S'
+      )
+      ShortCut = 57427
+    end
+    object acCloseFile: TAction
+      Category = 'File'
+      Caption = 'Close File'
+      SecondaryShortCuts.Strings = (
+        'Meta+W'
+      )
+      ShortCut = 16471
+    end
+    object acExit: TAction
+      Category = 'File'
+      Caption = 'Exit'
+      SecondaryShortCuts.Strings = (
+        'Meta+Q'
+      )
+      ShortCut = 32883
+    end
+    object acStayTop: TAction
+      Category = 'View'
+      AutoCheck = True
+      Caption = 'Always On Top'
+      OnExecute = acStayTopExecute
+      OnUpdate = acStayTopUpdate
+    end
+    object acFullScr: TAction
+      Category = 'View'
+      AutoCheck = True
+      Caption = 'Full Screen'
+      OnExecute = acFullScrExecute
+      OnUpdate = acFullScrUpdate
+    end
+    object acMinimize: TAction
+      Category = 'View'
+      Caption = 'Minimize'
+      OnExecute = acMinimizeExecute
+      OnUpdate = acMinimizeUpdate
     end
   end
   object MainImageList: TImageList
@@ -1318,6 +1354,12 @@ object MainForm: TMainForm
     OnMeasureItem = MainMenuMeasureItem
     Left = 56
     Top = 72
+    object miRunPopup: TMenuItem
+      Caption = 'miRunPopup'
+    end
+    object Separator9: TMenuItem
+      Caption = '-'
+    end
     object mipCut: TMenuItem
       Action = acEditCut
     end
@@ -1336,12 +1378,6 @@ object MainForm: TMainForm
     object mipDelete: TMenuItem
       Action = acEditDelete
     end
-    object Separator9: TMenuItem
-      Caption = '-'
-    end
-    object miAll: TMenuItem
-      Caption = '...'
-    end
   end
   object MainMenu: TMainMenu
     Left = 16
@@ -1358,6 +1394,9 @@ object MainForm: TMainForm
         end
         object miNewWindow: TMenuItem
           Action = acNewWindow
+        end
+        object miNewClipbrd: TMenuItem
+          Action = acNewClipbrd
         end
       end
       object Separator2: TMenuItem
@@ -1524,19 +1563,33 @@ object MainForm: TMainForm
       end
       object miWindow: TMenuItem
         Caption = 'Window'
+        object miStayTop: TMenuItem
+          Action = acStayTop
+          AutoCheck = True
+        end
+        object miFullScr: TMenuItem
+          Action = acFullScr
+          AutoCheck = True
+        end
+        object miMinimize: TMenuItem
+          Action = acMinimize
+        end
+      end
+      object Separator11: TMenuItem
+        Caption = '-'
+      end
+      object miAcTheme: TMenuItem
+        Action = acTheme
       end
     end
     object miFind: TMenuItem
       Caption = 'Find'
     end
-    object miDebug: TMenuItem
-      Caption = 'Debug'
+    object miRun: TMenuItem
+      Caption = 'Run'
     end
     object miTools: TMenuItem
       Caption = 'Tools'
-      object miAcTheme: TMenuItem
-        Action = acTheme
-      end
     end
     object miHelp: TMenuItem
       Caption = 'Help'

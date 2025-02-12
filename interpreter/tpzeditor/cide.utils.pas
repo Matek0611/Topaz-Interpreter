@@ -7,7 +7,8 @@ unit CIDE.Utils;
 interface
 
 uses
-  Classes, SysUtils, Graphics, Forms, Themes, Controls, Math, GraphUtil, Menus
+  Classes, SysUtils, Graphics, Forms, Themes, Controls, Math, GraphUtil, Menus,
+  Process
   {$IFDEF WINDOWS}, Windows, DwmApi, UxTheme{$ENDIF}
   {$IFDEF DARWIN}, CocoaAll, CocoaUtils{$ENDIF};
 
@@ -21,6 +22,8 @@ var
 
   TitleBarMouseDown: Boolean = False;
 
+  FixedFontList: TStringList = nil;
+
 procedure SetupFormTitleBar(AForm: TCustomForm; ARemoveTitle: Boolean = False); inline;
 procedure SetControlDarkMode(AControl: TWinControl; const AActive: Boolean); inline;
 procedure ApplyFormShadow(AForm: TCustomForm); inline;
@@ -28,6 +31,8 @@ function FindFormControl(AForm: TCustomForm; AClass: TControlClass): TControl;
 function TitleBarRect(AForm: TForm): TRect;
 
 function Lighten(ARGB: TColor; APercentage: Integer): TColor;
+function DefaultFixedFont: String;
+procedure TranslateApp(ALangID: String);
 
 {$IFDEF WINDOWS}
 type
@@ -126,7 +131,7 @@ begin
   {$ENDIF}
   {$IFDEF DARWIN}
   NSView(AForm.Handle).window.setTitlebarAppearsTransparent(ARemoveTitle);
-  NSView(AForm.Handle).window.setStyleMask(NSView(AForm.Handle).window.styleMask or NSTitledWindowMask or NSResizableWindowMask or IfThen(ARemoveTitle, NSFullSizeContentViewWindowMask or NSWindowTitleHidden));
+  NSView(AForm.Handle).window.setStyleMask(NSView(AForm.Handle).window.styleMask or NSMiniaturizableWindowMask or NSResizableWindowMask or IfThen(ARemoveTitle, NSFullSizeContentViewWindowMask or NSWindowTitleHidden));
   NSView(AForm.Handle).window.setMovableByWindowBackground(true);
   {$ENDIF}
 
@@ -218,6 +223,83 @@ begin
   ColorRGBToHLS(ARGB, H, L, S);
   L := (Cardinal(L) * APercentage) div 100;
   Result := ColorHLSToRGB(H, L, S);
+end;
+
+function DefaultFixedFont: String;
+begin
+  if FixedFontList.IndexOf('Menlo') > -1 then
+    Result := 'Menlo'
+  else if FixedFontList.IndexOf('Cascadia Code') > -1 then
+    Result := 'Cascadia Code'
+  else if FixedFontList.IndexOf('JetBrains Mono') > -1 then
+    Result := 'JetBrains Mono'
+  else if FixedFontList.IndexOf('Consolas') > -1 then
+    Result := 'Consolas'
+  else if FixedFontList.IndexOf('Courier New') > -1 then
+    Result := 'Courier New'
+  else Result := 'monospace';
+end;
+
+{$ifdef Darwin}
+procedure SetAppLanguage(const LangCode: string);
+var
+  defaults: NSUserDefaults;
+  languages: NSArray;
+begin
+  // Create an NSArray with the desired language code
+  languages := NSArray.arrayWithObject(NSSTR(LangCode));
+
+  // Access the system user defaults
+  defaults := NSUserDefaults.standardUserDefaults;
+
+  // Set the application language
+  defaults.setObject_forKey(languages, NSSTR('AppleLanguages'));
+
+  // Save changes
+  defaults.synchronize;
+end;
+
+procedure TranslateApplicationMenu;
+var
+  mnMain: NSMenu;
+  mnApp : NSMenu;
+  mnItem: NSMenuItem;
+  i: integer;
+  defaults: NSUserDefaults;
+begin
+  mnMain := NSApplication(NSApp).mainmenu;
+  mnItem := NSMenuItem(mnMain.itemArray.objectAtIndex(0));
+
+
+
+  //if (mnItem.hasSubmenu) then begin
+  //  mnApp := mnItem.submenu;
+  //
+  //  for i := 0 to mnApp.itemArray.count-1 do begin
+  //    mnItem := NSMenuItem(mnApp.itemArray.objectAtIndex(i));
+  //
+  //    if (not mnItem.isSeparatorItem) then begin
+  //      if (mnItem.title.UTF8String = 'Services') then
+  //        mnItem.setTitle(NSString.stringWithUTF8string('Dienste'));
+  //      if (mnItem.title.UTF8String = 'Hide Others') then
+  //        mnItem.setTitle(NSString.stringWithUTF8string('Andere ausblenden'));
+  //      if (mnItem.title.UTF8String = 'Show All') then
+  //        mnItem.setTitle(NSString.stringWithUTF8string('Alle einblenden'));
+  //      if (mnItem.title.UTF8String = 'Hide ' + Application.Title) then
+  //        mnItem.setTitle(NSString.stringWithUTF8string(PChar(Application.Title + ' ausblenden')));
+  //      if (mnItem.title.UTF8String = 'Quit ' + Application.Title) then
+  //        mnItem.setTitle(NSString.stringWithUTF8string(PChar(Application.Title + ' beenden')));
+  //    end;
+  //  end;
+  //end;
+end;
+{$endif}
+
+procedure TranslateApp(ALangID: String);
+begin
+  SetAppLanguage('pl');
+
+  //TranslateApplicationMenu;
 end;
 
 {$ifdef windows}
@@ -427,10 +509,77 @@ begin
 end;
 {$endif}
 
+{$ifdef Windows}
+function EnumFontFamProc(var LogFont: TLogFont; var TextMetric: TTextMetric;
+  FontType: DWORD; Data: LPARAM): Integer; stdcall;
+begin
+  if LogFont.lfPitchAndFamily and FIXED_PITCH <> 0 then
+    FixedFontList.Add(LogFont.lfFaceName);
+
+  Result := 1;
+end;
+{$endif}
+
+procedure InitSystemFixedFonts;
+var
+{$ifdef Windows}
+  DC: HDC;
+  LogFont: TLogFont;
+{$else}{$ifdef Darwin}
+  FontManager: NSFontManager;
+  FontArray: NSArray;
+  i: Integer;
+  FontName: NSString;
+  Font: NSFont;
+{$else}
+  Output: TStringList;
+  i: Integer;
+{$endif}{$endif}
+begin
+  {$ifdef Windows}
+  DC := GetDC(0);
+  try
+    FillChar(LogFont, SizeOf(LogFont), 0);
+    LogFont.lfCharSet := DEFAULT_CHARSET;
+    EnumFontFamiliesEx(DC, LogFont, @EnumFontFamProc, 0, 0);
+  finally
+    ReleaseDC(0, DC);
+  end;
+  {$else}{$ifdef Darwin}
+  FontManager := NSFontManager.sharedFontManager;
+  FontArray := FontManager.availableFontFamilies;
+
+  for i := 0 to FontArray.count - 1 do
+  begin
+    FontName := NSString(FontArray.objectAtIndex(i));
+    Font := NSFont.fontWithName_size(FontName, 12);
+
+    if (FontManager.traitsOfFont(Font) and NSFixedPitchFontMask) <> 0 then
+      FixedFontList.Add(NSStringToString(FontName));
+  end;
+  {$else}
+  Output := TStringList.Create;
+  try
+    if RunCommand('fc-list', [':spacing=mono', 'family'], Output.Text) then
+    begin
+      for i := 0 to Output.Count - 1 do
+        FixedFontList.Add(Output[i]);
+    end;
+  finally
+    Output.Free;
+  end;
+  {$endif}{$endif}
+end;
+
 initialization
   {$IFDEF WINDOWS}
   InitDwmLibrary;
   {$ENDIF}
+  FixedFontList := TStringList.Create;
+  InitSystemFixedFonts;
+
+finalization
+  FixedFontList.Free;
 
 end.
 

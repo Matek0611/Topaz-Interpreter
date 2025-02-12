@@ -3,37 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>pl</string>
+	<string>Polish</string>
 	<key>CFBundleExecutable</key>
 	<string>topazcide</string>
-	<key>CFBundleLocalizations</key>
-	<array>
-		<string>en</string>
-		<string>de</string>
-		<string>es</string>
-		<string>af_ZA</string>
-		<string>ar</string>
-		<string>ca</string>
-		<string>fi</string>
-		<string>he</string>
-		<string>ja</string>
-		<string>fr</string>
-		<string>id</string>
-		<string>lt</string>
-		<string>it</string>
-		<string>pl</string>
-		<string>nl</string>
-		<string>pb</string>
-		<string>ru</string>
-		<string>sk</string>
-		<string>tr</string>
-		<string>ua</string>
-		<string>zh_CN</string>
-	</array>
 	<key>CFBundleName</key>
 	<string>Topaz Compact IDE</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.topaz.topazcide</string>
+	<string>com.company.topazcide</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundlePackageType</key>
@@ -65,5 +41,16 @@
 	</array>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>CFBundleIconFile</key>
+	<string>topazcide</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>fr</string>
+		<string>de</string>
+		<string>it</string>
+		<string>pl</string>
+		<string>es</string>
+	</array>
 </dict>
 </plist>

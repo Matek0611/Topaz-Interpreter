@@ -6,7 +6,8 @@ unit CIDE.Files;
 interface
 
 uses
-  Classes, SysUtils, Clipbrd, attabs, DateUtils, Dialogs, Topaz.FastContainers;
+  Classes, SysUtils, Clipbrd, attabs, DateUtils, Dialogs, SynEdit,
+  Topaz.FastContainers;
 
 type
 
@@ -34,23 +35,26 @@ type
   TCIDEFileManager = class
   private
     FFiles: TCIDELoadedFiles;
+    FSynEdit: TSynEdit;
+    FTabs: TATTabs;
   public
     constructor Create;
     destructor Destroy; override;
 
-    procedure LoadFromText(ACode: UnicodeString);
+    procedure LoadFromText(ACode: UnicodeString; AFileName: UnicodeString = '');
     procedure LoadFromClipboard;
     procedure LoadFromFile(AFileName: UnicodeString);
 
     procedure Remove(AIndex: SizeInt);
+
+    property Tabs: TATTabs read FTabs write FTabs;
+    property SynEdit: TSynEdit read FSynEdit write FSynEdit;
   end;
 
 var
   GlobalFileManager: TCIDEFileManager = nil;
 
 implementation
-
-uses UnitMain;
 
 { TCIDELoadedFile }
 
@@ -82,6 +86,8 @@ begin
   inherited Create;
 
   FFiles := TCIDELoadedFiles.Create();
+  FTabs := nil;
+  FSynEdit := nil;
 end;
 
 destructor TCIDEFileManager.Destroy;
@@ -91,7 +97,7 @@ begin
   inherited Destroy;
 end;
 
-procedure TCIDEFileManager.LoadFromText(ACode: UnicodeString);
+procedure TCIDEFileManager.LoadFromText(ACode, AFileName: UnicodeString);
 begin
   //MainForm.MainTabs.AddTab();
 end;
@@ -102,8 +108,18 @@ begin
 end;
 
 procedure TCIDEFileManager.LoadFromFile(AFileName: UnicodeString);
+var
+  ss: TStringStream;
 begin
 
+
+  ss := TStringStream.Create;
+  try
+    ss.LoadFromFile(AFileName{%H-});
+    LoadFromText(ss.UnicodeDataString, AFileName);
+  finally
+    ss.Free;
+  end;
 end;
 
 procedure TCIDEFileManager.Remove(AIndex: SizeInt);

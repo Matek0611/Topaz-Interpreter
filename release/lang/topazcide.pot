@@ -102,8 +102,20 @@ msgstr ""
 msgid "Fold Nineth Level"
 msgstr ""
 
+#: tmainform.acfullscr.caption
+msgid "Full Screen"
+msgstr ""
+
 #: tmainform.acindentlines.caption
 msgid "Indent Selected Lines"
+msgstr ""
+
+#: tmainform.acminimize.caption
+msgid "Minimize"
+msgstr ""
+
+#: tmainform.acnewclipbrd.caption
+msgid "New Script From Clipboard"
 msgstr ""
 
 #: tmainform.acnewmodule.caption
@@ -158,6 +170,10 @@ msgstr ""
 msgid "Select Word"
 msgstr ""
 
+#: tmainform.acstaytop.caption
+msgid "Always On Top"
+msgstr ""
+
 #: tmainform.actheme.caption
 msgid "Dark Mode"
 msgstr ""
@@ -190,16 +206,8 @@ msgstr ""
 msgid "Topaz CIDE"
 msgstr ""
 
-#: tmainform.miall.caption
-msgid "..."
-msgstr ""
-
 #: tmainform.miblockfolding.caption
 msgid "Block Folding"
-msgstr ""
-
-#: tmainform.midebug.caption
-msgid "Debug"
 msgstr ""
 
 #: tmainform.miedit.caption
@@ -228,6 +236,14 @@ msgstr ""
 
 #: tmainform.minew.caption
 msgid "New File"
+msgstr ""
+
+#: tmainform.mirun.caption
+msgid "Run"
+msgstr ""
+
+#: tmainform.mirunpopup.caption
+msgid "miRunPopup"
 msgstr ""
 
 #: tmainform.mitools.caption

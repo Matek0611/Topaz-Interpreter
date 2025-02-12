@@ -13,7 +13,7 @@ uses
   BGRABitmapTypes, SynEdit, SynPluginSyncroEdit, SynEditMarkupHighAll,
   SynCompletion, SynEditMarkupFoldColoring, CIDE.TopazHighlighter, CIDE.Utils,
   CIDE.Markups, CIDE.CodeHints, Topaz.SourceUtils, Topaz.CodeAnalyzer, LCLType,
-  LCLProc, LMessages, LCLIntf, attabs, SynEditTypes, SynEditKeyCmds;
+  LCLProc, LMessages, LCLIntf, attabs, SynEditTypes, SynEditKeyCmds, Clipbrd;
 
 type
 
@@ -58,6 +58,10 @@ type
     acFoldLevel7: TAction;
     acFoldLevel8: TAction;
     acFoldLevel9: TAction;
+    acNewClipbrd: TAction;
+    acStayTop: TAction;
+    acFullScr: TAction;
+    acMinimize: TAction;
     acUnfoldBlock: TAction;
     acZoomIn: TAction;
     acZoomOut: TAction;
@@ -72,6 +76,12 @@ type
     MainEditor: TSynEdit;
     MainSynCompletion: TSynCompletion;
     MainSynPluginSyncroEdit: TSynPluginSyncroEdit;
+    miStayTop: TMenuItem;
+    miFullScr: TMenuItem;
+    miMinimize: TMenuItem;
+    miAcTheme: TMenuItem;
+    miRunPopup: TMenuItem;
+    miNewClipbrd: TMenuItem;
     miWindow: TMenuItem;
     miFoldLevel1: TMenuItem;
     miFoldLevel2: TMenuItem;
@@ -86,7 +96,6 @@ type
     miUnfoldBlock: TMenuItem;
     miFoldLevel0: TMenuItem;
     miBlockFolding: TMenuItem;
-    miAll: TMenuItem;
     miZoomReset: TMenuItem;
     miZoomIn: TMenuItem;
     miZoomOut: TMenuItem;
@@ -120,11 +129,10 @@ type
     miNewWindow: TMenuItem;
     miNewProgram: TMenuItem;
     miNewModule: TMenuItem;
-    miAcTheme: TMenuItem;
     miNew: TMenuItem;
     miOpen: TMenuItem;
     miLastOpened: TMenuItem;
-    miDebug: TMenuItem;
+    miRun: TMenuItem;
     miTools: TMenuItem;
     miHelp: TMenuItem;
     mipCopy: TMenuItem;
@@ -139,6 +147,7 @@ type
     MainPopupMenu: TPopupMenu;
     Separator1: TMenuItem;
     Separator10: TMenuItem;
+    Separator11: TMenuItem;
     Separator2: TMenuItem;
     Separator3: TMenuItem;
     Separator4: TMenuItem;
@@ -156,12 +165,20 @@ type
     procedure acCommentExecute(Sender: TObject);
     procedure acFoldBlockExecute(Sender: TObject);
     procedure acFoldLevel0Execute(Sender: TObject);
+    procedure acFullScrExecute(Sender: TObject);
+    procedure acFullScrUpdate(Sender: TObject);
     procedure acIndentLinesExecute(Sender: TObject);
+    procedure acMinimizeExecute(Sender: TObject);
+    procedure acMinimizeUpdate(Sender: TObject);
+    procedure acNewClipbrdExecute(Sender: TObject);
+    procedure acNewClipbrdUpdate(Sender: TObject);
     procedure acRedoExecute(Sender: TObject);
     procedure acRedoUpdate(Sender: TObject);
     procedure acSelectClearExecute(Sender: TObject);
     procedure acSelectParagraphExecute(Sender: TObject);
     procedure acSelectToBraceExecute(Sender: TObject);
+    procedure acStayTopExecute(Sender: TObject);
+    procedure acStayTopUpdate(Sender: TObject);
     procedure acThemeExecute(Sender: TObject);
     procedure acSelectWordExecute(Sender: TObject);
     procedure acSelectLineExecute(Sender: TObject);
@@ -175,6 +192,7 @@ type
     procedure FormChangeBounds(Sender: TObject);
     procedure FormClick(Sender: TObject);
     procedure FormDeactivate(Sender: TObject);
+    procedure FormDropFiles(Sender: TObject; const FileNames: array of string);
     procedure FormResize(Sender: TObject);
     procedure MainTabsDblClick(Sender: TObject);
     procedure MainTabsMouseDown(Sender: TObject; Button: TMouseButton;
@@ -204,11 +222,15 @@ type
       var AWidth, AHeight: Integer);
     procedure MainSynCompletionExecute(Sender: TObject);
     procedure MainTabsResize(Sender: TObject);
+    procedure MainTabsTabDragging(Sender: TObject; AIndexFrom, AIndexTo: integer
+      ; var ACanDrop: boolean);
+    procedure MainTabsTabPlusClick(Sender: TObject);
   private
     FCodeAnalyzer: TTopazDocCodeAnalyzer;
     FTabsCursorPos: TPoint;
 
     procedure InitAppMenu;
+    procedure InitActionListShortcuts;
   public
     procedure UpdateTheme;
     procedure UpdateMenuTheme;
@@ -236,33 +258,30 @@ begin
   Caption := Application.Title;
 
   InitAppMenu;
+  InitActionListShortcuts;
 
   {$ifndef Windows}
   SetupFormTitleBar(Self, True);
   {$endif}
 
+  GlobalFileManager.SynEdit := MainEditor;
+  GlobalFileManager.Tabs := MainTabs;
+
   //FCodeAnalyzer := TTopazDocCodeAnalyzer.Create;
   FTabsCursorPos := TPoint.Create(-1, -1);
 
-  //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Random.tpz');
-  //MainEditor.Lines.LoadFromFile('core/Topaz.Core.Messages.tpz');
-  //MainEditor.DoubleBuffered := true;
+  MainEditor.Font.Name := DefaultFixedFont;
   MainEditor.Highlighter := TTopazSyntaxHighlighter.Create(self);
   //MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
   MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupHighlightAllCaret.Create(MainEditor));
   //MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupRainbowBrackets.Create(MainEditor));
   MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupPreprocessor.Create(MainEditor));
 
-  if Screen.Fonts.IndexOf('Cascadia Code') > -1 then
-    MainEditor.Font.Name := 'Cascadia Code'
-  else if Screen.Fonts.IndexOf('Consolas') > -1 then
-    MainEditor.Font.Name := 'Consolas'
-  else if Screen.Fonts.IndexOf('Andale Mono') > -1 then
-    MainEditor.Font.Name := 'Andale Mono';
-
   UpdateTheme;
 
   TopazHintWindowHighlighter := Highlighter;
+
+  TranslateApp('');
 end;
 
 procedure TMainForm.FormDestroy(Sender: TObject);
@@ -626,6 +645,17 @@ begin
   FTabsCursorPos := TPoint.Create(-1, -1);
 end;
 
+procedure TMainForm.MainTabsTabDragging(Sender: TObject; AIndexFrom, AIndexTo:
+  integer; var ACanDrop: boolean);
+begin
+
+end;
+
+procedure TMainForm.MainTabsTabPlusClick(Sender: TObject);
+begin
+
+end;
+
 procedure TMainForm.InitAppMenu;
 
   procedure InitAppleSpecialMenu;
@@ -641,10 +671,10 @@ procedure TMainForm.InitAppMenu;
     amMainBtn.Add(amAbout);
   end;
 
+
+
 begin
   MainPopupMenu.Items.Assign(MainMenu.Items);
-  miAll.Assign(MainMenu.Items);
-  miAll.Caption := '...';
 
   {$ifdef Darwin}
   InitAppleSpecialMenu;
@@ -654,6 +684,24 @@ begin
   {$ifdef Windows}
   Self.Menu := nil;
   {$endif}
+end;
+
+procedure TMainForm.InitActionListShortcuts;
+var
+  i: SizeInt;
+  ac: TCustomAction;
+begin
+  for i := 0 to MainActionList.ActionCount-1 do begin
+    ac := TCustomAction(MainActionList.Actions[i]);
+
+    if ac.SecondaryShortCuts.Count < 1 then
+      continue;
+
+    {$ifdef Darwin}
+    ac.ShortCut := TextToShortCut(ac.SecondaryShortCuts[0]);
+    {$endif}
+    ac.SecondaryShortCuts.Clear;
+  end;
 end;
 
 procedure TMainForm.acThemeExecute(Sender: TObject);
@@ -693,6 +741,19 @@ begin
   MainEditor.SelectToBrace;
 end;
 
+procedure TMainForm.acStayTopExecute(Sender: TObject);
+begin
+  if FormStyle = fsSystemStayOnTop then
+    FormStyle := fsNormal
+  else
+    FormStyle := fsSystemStayOnTop;
+end;
+
+procedure TMainForm.acStayTopUpdate(Sender: TObject);
+begin
+  acStayTop.Checked := FormStyle = fsSystemStayOnTop;
+end;
+
 procedure TMainForm.acRedoExecute(Sender: TObject);
 begin
   MainEditor.Redo;
@@ -701,6 +762,30 @@ end;
 procedure TMainForm.acIndentLinesExecute(Sender: TObject);
 begin
   MainEditor.ExecuteCommand(ecBlockIndent, '', nil);
+end;
+
+procedure TMainForm.acMinimizeExecute(Sender: TObject);
+begin
+  {$ifdef Darwin}
+  NSView(Handle).window.miniaturize(NSView(Handle).window);
+  {$else}
+  Application.Minimize;
+  {$endif}
+end;
+
+procedure TMainForm.acMinimizeUpdate(Sender: TObject);
+begin
+  acMinimize.Enabled := WindowState <> wsMinimized;
+end;
+
+procedure TMainForm.acNewClipbrdExecute(Sender: TObject);
+begin
+  GlobalFileManager.LoadFromClipboard;
+end;
+
+procedure TMainForm.acNewClipbrdUpdate(Sender: TObject);
+begin
+  acNewClipbrd.Enabled := (Clipboard.HasFormat(CF_TEXT) or Clipboard.HasFormat(CF_HTML)) and (Trim(Clipboard.AsText) <> '');
 end;
 
 procedure TMainForm.acCommentExecute(Sender: TObject);
@@ -716,6 +801,27 @@ end;
 procedure TMainForm.acFoldLevel0Execute(Sender: TObject);
 begin
   MainEditor.ExecuteCommand((Sender as TAction).Tag, '', nil);
+end;
+
+procedure TMainForm.acFullScrExecute(Sender: TObject);
+begin
+  {$ifdef Darwin}
+  NSView(Handle).window.toggleFullScreen(NSView(Handle).window);
+  {$else}
+  if BorderStyle = bsNone then begin
+    WindowState := wsNormal;
+    BorderStyle := bsSizeable;
+  end else begin
+    BorderStyle := bsNone;
+    WindowState := wsMaximized;
+  end;
+  SetupFormTitleBar(Self);
+  {$endif}
+end;
+
+procedure TMainForm.acFullScrUpdate(Sender: TObject);
+begin
+  acFullScr.Checked := {$ifdef Darwin}CGRectToRect(NSView(Handle).window.frame) = CGRectToRect(NSScreen.mainScreen.frame){$else}BorderStyle = bsNone{$endif};
 end;
 
 procedure TMainForm.acCaseUpperExecute(Sender: TObject);
@@ -815,6 +921,12 @@ end;
 procedure TMainForm.FormDeactivate(Sender: TObject);
 begin
   UpdateTitleBarBounds;
+end;
+
+procedure TMainForm.FormDropFiles(Sender: TObject; const FileNames: array of
+  string);
+begin
+
 end;
 
 procedure TMainForm.FormResize(Sender: TObject);
