@@ -18,8 +18,7 @@
         <ComponentName Value="MainForm"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
-        <IsVisibleTab Value="True"/>
-        <TopLine Value="16"/>
+        <TopLine Value="15"/>
         <CursorPos X="47" Y="26"/>
         <UsageCount Value="43"/>
         <Loaded Value="True"/>
@@ -28,9 +27,9 @@
       <Unit>
         <Filename Value="topaz.designer.pas"/>
         <IsPartOfProject Value="True"/>
+        <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="167"/>
-        <CursorPos X="30" Y="187"/>
+        <CursorPos X="14" Y="92"/>
         <UsageCount Value="43"/>
         <Loaded Value="True"/>
       </Unit>

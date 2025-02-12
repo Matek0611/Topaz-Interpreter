@@ -17,6 +17,7 @@ jobs:
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
+        run: git config core.protectNTFS false
         
       - name: Install Lazarus
         uses: gcarreno/setup-lazarus@v3.3.1
