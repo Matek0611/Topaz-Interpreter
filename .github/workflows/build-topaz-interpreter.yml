@@ -15,9 +15,6 @@ jobs:
         operating-system: [windows-latest]
         lazarus-versions: [dist, stable]
     steps:
-      - name: Setup GIT
-        run: git config --global core.protectNTFS false
-
       - name: Checkout Source Code
         uses: actions/checkout@v4
         
@@ -68,7 +65,7 @@ jobs:
 
       - name: Test Interpreter
         if: success() || failure()
-        run: sudo ./release/topaz release/tests/workflow.tpz
+        run: sudo xvfb-run ./release/topaz release/tests/workflow.tpz
 
       - name: Heap Info
         if: success() || failure()
