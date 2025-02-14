@@ -97,6 +97,3 @@ jobs:
         if: success() || failure()
         run: open ./release/bin/topaz --args release/tests/workflow.tpz
 
-      - name: Heap Info
-        if: success() || failure()
-        run: cat ./release/bin/heapinfo.txt
