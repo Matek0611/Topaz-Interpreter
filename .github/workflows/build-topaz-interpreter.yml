@@ -25,7 +25,7 @@ jobs:
           with-cache: false
           
       - name: Build Package
-        run: lazbuild -B "package/topazpkg.lpk" && rmdir /s package\lib
+        run: lazbuild -B "package/topazpkg.lpk" ; Remove-Item package\lib* -Recurse -Force
 
       - name: Build Interpreter
         run: lazbuild -B --bm=Debug "interpreter/tpzx/topazx.lpi"
