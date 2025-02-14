@@ -8,7 +8,7 @@
 
 unit Topaz.ByteCode.Emitter;
 
-{$mode objfpc}{$H+}{$Q-}
+{$mode objfpc}{$H+}{$Q-}{$R-}
 
 interface
 

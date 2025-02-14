@@ -9,7 +9,7 @@
 unit Topaz.FastContainers;
 
 {$codepage utf8}
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$Q-}{$R-}
 {$modeswitch advancedrecords}
 {$modeswitch nestedprocvars}
 {$modeswitch typehelpers}
@@ -2567,6 +2567,10 @@ begin
 end;
 
 initialization
+  SetExceptionMask(GetExceptionMask + [exZeroDivide, exOverflow, exUnderflow,
+    exPrecision, exInvalidOp]);
+  SetPrecisionMode(pmDouble);
+
   Randomize;
 
   TTopazArraySorter.FBlockSize := 1 shl 4;

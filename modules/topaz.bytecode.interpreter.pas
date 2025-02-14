@@ -8,7 +8,7 @@
 
 unit Topaz.ByteCode.Interpreter;
 
-{$mode objfpc}{$H+}{$Q-}
+{$mode objfpc}{$H+}{$Q-}{$R-}
 {$modeswitch advancedrecords}
 {$modeswitch nestedprocvars}
 {$WARN 4104 off : Implicit string type conversion from "$1" to "$2"}
