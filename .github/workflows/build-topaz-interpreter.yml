@@ -32,11 +32,11 @@ jobs:
 
       - name: Test Interpreter
         if: success() || failure()
-        run: release/topaz.exe release/tests/workflow.tpz
+        run: release/bin/topaz.exe release/tests/workflow.tpz
 
       - name: Heap Info
         if: success() || failure()
-        run: type release/heapinfo.txt
+        run: type release/bin/heapinfo.txt
       
   build-linux:
     runs-on: ${{ matrix.operating-system }}
@@ -65,11 +65,11 @@ jobs:
 
       - name: Test Interpreter
         if: success() || failure()
-        run: sudo xvfb-run ./release/topaz release/tests/workflow.tpz
+        run: sudo xvfb-run ./release/bin/topaz release/tests/workflow.tpz
 
       - name: Heap Info
         if: success() || failure()
-        run: cat release/heapinfo.txt
+        run: cat release/bin/heapinfo.txt
 
   build-macos:
     runs-on: ${{ matrix.operating-system }}
@@ -95,8 +95,8 @@ jobs:
 
       - name: Test Interpreter
         if: success() || failure()
-        run: open ./release/topaz --args release/tests/workflow.tpz
+        run: open ./release/bin/topaz --args release/tests/workflow.tpz
 
-      # - name: Heap Info
-      #   if: success() || failure()
-      #   run: cat ./release/heapinfo.txt
+      - name: Heap Info
+        if: success() || failure()
+        run: cat ./release/bin/heapinfo.txt
