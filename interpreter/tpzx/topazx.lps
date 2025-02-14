@@ -110,8 +110,7 @@
         <Filename Value="..\..\modules\topaz.bytecode.emitter.pas"/>
         <UnitName Value="Topaz.ByteCode.Emitter"/>
         <EditorIndex Value="4"/>
-        <TopLine Value="2628"/>
-        <CursorPos X="19" Y="2660"/>
+        <CursorPos X="42" Y="143"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -233,8 +232,8 @@
         <UnitName Value="Topaz.JIT"/>
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="5"/>
-        <TopLine Value="94"/>
-        <CursorPos X="25" Y="125"/>
+        <TopLine Value="78"/>
+        <CursorPos X="3" Y="83"/>
         <UsageCount Value="107"/>
         <Loaded Value="True"/>
       </Unit>

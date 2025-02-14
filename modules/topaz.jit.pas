@@ -80,7 +80,7 @@ const
 implementation
 
 uses
-  Topaz.ByteCode.Emitter, Topaz.ByteCode.Interpreter,
+  Topaz.ByteCode.Interpreter,
 {$ifdef Windows}
   Windows;
 {$else}
