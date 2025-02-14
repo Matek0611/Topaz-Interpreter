@@ -24,8 +24,8 @@ jobs:
           lazarus-version: ${{ matrix.lazarus-versions }}
           with-cache: false
           
-      - name: Build Package
-        run: lazbuild -B "package/topazpkg.lpk" ; Remove-Item package\lib* -Recurse -Force
+      - name: Register Package
+        run: lazbuild --add-package-link="package/topazpkg.lpk"
 
       - name: Build Interpreter
         run: lazbuild -B --bm=Debug "interpreter/tpzx/topazx.lpi"
