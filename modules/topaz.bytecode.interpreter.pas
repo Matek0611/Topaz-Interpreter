@@ -6123,6 +6123,10 @@ begin
 end;
 
 initialization
+  SetExceptionMask(GetExceptionMask + [exZeroDivide, exOverflow, exUnderflow,
+    exPrecision, exInvalidOp]);
+  SetPrecisionMode(pmDouble);
+
   DefaultAutoType := TTopazXTypeInteger.Create(tnsNormal);
   TTopazXTypeInterface.TopazXIUnknownInstance := nil;
 
