@@ -28,7 +28,7 @@ jobs:
         run: lazbuild --add-package-link package/topazpkg.lpk
 
       - name: Build Interpreter
-        run: lazbuild -B --clean --build-all --bm=Debug "interpreter/tpzx/topazx.lpi"
+        run: lazbuild --clean --build-all --bm=Debug "interpreter/tpzx/topazx.lpi"
 
       - name: Test Interpreter
         if: success() || failure()
