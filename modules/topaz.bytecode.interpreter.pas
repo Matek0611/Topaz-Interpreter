@@ -1142,7 +1142,7 @@ const
 implementation
 
 uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
-  Topaz.ByteCode.Operators;
+  Topaz.ByteCode.Operators, Topaz.JIT;
 
 var
   DefaultAutoType: TTopazXType = nil;

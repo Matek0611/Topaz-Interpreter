@@ -4,6 +4,9 @@ unit Topaz.Regex;
 {$modeswitch advancedrecords}
 {$modeswitch typehelpers}
 {$inline on}
+{$ifdef Darwin}
+  {$interfaces corba}
+{$endif}
 
 interface
 
@@ -147,7 +150,7 @@ type
 
   { IRegExMatcher }
 
-  IRegExMatcher = interface
+  IRegExMatcher = interface(IUnknown)
     function Match(const AContext: TRegExContext): Boolean;
     function MatchNext(const AContext: TRegExContext): Boolean;
   end;
@@ -214,19 +217,23 @@ type
 
   { TRegExMatcherWithList }
 
-  TRegExMatcherWithList = class(TInterfacedObject)
+  generic TRegExMatcherWithList<T> = class(TInterfacedObject)
+  public type
+    TREList = class(specialize TFPGInterfacedObjectList<T>);
   protected
-    FList: TInterfaceList;
+    FList: TREList;
   public
     constructor Create;
     destructor Destroy; override;
 
-    property List: TInterfaceList read FList;
+    property List: TREList read FList;
   end;
+
+  TRegExDefaultMatcherWithList = class(specialize TRegExMatcherWithList<IRegExMatcher>);
 
   { TRegExMatcherList }
 
-  TRegExMatcherList = class(TRegExMatcherWithList, IRegExMatcher)
+  TRegExMatcherList = class(TRegExDefaultMatcherWithList, IRegExMatcher)
   private
     FIsRightToLeft: Boolean;
   public
@@ -240,7 +247,7 @@ type
 
   { TRegExMatcherAlternative }
 
-  TRegExMatcherAlternative = class(TRegExMatcherWithList, IRegExMatcher)
+  TRegExMatcherAlternative = class(TRegExDefaultMatcherWithList, IRegExMatcher)
   public
     function Match(const AContext: TRegExContext): Boolean;
     function MatchNext(const AContext: TRegExContext): Boolean;
@@ -327,7 +334,7 @@ type
 
   { IRegExMatchResult }
 
-  IRegExMatchResult = interface
+  IRegExMatchResult = interface(IUnknown)
     function IsMatched: Boolean;
 
     function GetStart: TRegExInt;
@@ -343,7 +350,7 @@ type
 
   { IRegExMatchResults }
 
-  IRegExMatchResults = interface
+  IRegExMatchResults = interface(IUnknown)
     function Count: TRegExInt;
     function Get(const AIndex: TRegExInt): IRegExMatchResult;
   end;
@@ -373,7 +380,7 @@ type
 
   { TRegExMatchResults }
 
-  TRegExMatchResults = class(TRegExMatcherWithList, IRegExMatchResults)
+  TRegExMatchResults = class(specialize TRegExMatcherWithList<IRegExMatchResult>, IRegExMatchResults)
   public
     function Count: TRegExInt;
     function Get(const AIndex: TRegExInt): IRegExMatchResult;
@@ -897,7 +904,7 @@ constructor TRegExMatcherWithList.Create;
 begin
   inherited Create;
 
-  FList := TInterfaceList.Create;
+  FList := TREList.Create;
 end;
 
 destructor TRegExMatcherWithList.Destroy;
@@ -919,6 +926,7 @@ end;
 function TRegExMatcherList.Match(const AContext: TRegExContext): Boolean;
 var
   line_start, line_end, step, i: TRegExInt;
+  matcher: IRegExMatcher;
 begin
   Result := false;
 
