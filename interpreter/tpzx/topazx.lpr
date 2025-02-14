@@ -8,7 +8,7 @@
 
 program topazx;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$Q-}
 {$codepage utf8}
 {$macro on}
 

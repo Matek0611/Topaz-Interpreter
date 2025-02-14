@@ -8,18 +8,16 @@
       <Unit>
         <Filename Value="topazx.lpr"/>
         <IsPartOfProject Value="True"/>
-        <TopLine Value="129"/>
-        <CursorPos X="22" Y="66"/>
+        <IsVisibleTab Value="True"/>
+        <CursorPos X="27" Y="10"/>
         <UsageCount Value="209"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
         <UnitName Value="Topaz.ByteCode.Interpreter"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="3"/>
-        <TopLine Value="6107"/>
-        <CursorPos X="28" Y="6126"/>
+        <CursorPos X="26" Y="11"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
       </Unit>
@@ -111,8 +109,7 @@
         <Filename Value="..\..\modules\topaz.bytecode.emitter.pas"/>
         <UnitName Value="Topaz.ByteCode.Emitter"/>
         <EditorIndex Value="6"/>
-        <TopLine Value="2731"/>
-        <CursorPos X="11" Y="2753"/>
+        <CursorPos X="31" Y="12"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -425,7 +422,7 @@
         <EditorIndex Value="25"/>
         <TopLine Value="170"/>
         <CursorPos X="29" Y="185"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="11"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
