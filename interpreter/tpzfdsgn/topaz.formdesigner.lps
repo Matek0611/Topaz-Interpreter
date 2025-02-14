@@ -19,7 +19,7 @@
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
         <TopLine Value="15"/>
-        <CursorPos X="47" Y="26"/>
+        <CursorPos Y="26"/>
         <UsageCount Value="43"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
@@ -29,7 +29,7 @@
         <IsPartOfProject Value="True"/>
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
-        <CursorPos X="14" Y="92"/>
+        <CursorPos X="43" Y="9"/>
         <UsageCount Value="43"/>
         <Loaded Value="True"/>
       </Unit>

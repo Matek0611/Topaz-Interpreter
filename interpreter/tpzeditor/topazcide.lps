@@ -20,7 +20,7 @@
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="UnitMain"/>
         <TopLine Value="269"/>
-        <CursorPos X="22" Y="284"/>
+        <CursorPos X="20" Y="284"/>
         <UsageCount Value="212"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
@@ -42,7 +42,7 @@
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="6"/>
         <TopLine Value="243"/>
-        <CursorPos X="50" Y="247"/>
+        <CursorPos X="22" Y="247"/>
         <UsageCount Value="201"/>
         <Loaded Value="True"/>
       </Unit>
@@ -300,7 +300,7 @@
         <EditorIndex Value="19"/>
         <TopLine Value="501"/>
         <CursorPos X="17" Y="501"/>
-        <UsageCount Value="94"/>
+        <UsageCount Value="95"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -325,7 +325,7 @@
         <EditorIndex Value="18"/>
         <TopLine Value="181"/>
         <CursorPos X="12" Y="185"/>
-        <UsageCount Value="82"/>
+        <UsageCount Value="83"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -407,7 +407,7 @@
         <EditorIndex Value="16"/>
         <TopLine Value="219"/>
         <CursorPos Y="174"/>
-        <UsageCount Value="63"/>
+        <UsageCount Value="64"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -495,7 +495,7 @@
         <EditorIndex Value="1"/>
         <TopLine Value="92"/>
         <CursorPos X="18" Y="93"/>
-        <UsageCount Value="45"/>
+        <UsageCount Value="46"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -511,7 +511,7 @@
         <EditorIndex Value="7"/>
         <TopLine Value="73"/>
         <CursorPos X="3" Y="73"/>
-        <UsageCount Value="56"/>
+        <UsageCount Value="57"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -557,7 +557,7 @@
         <EditorIndex Value="2"/>
         <TopLine Value="1133"/>
         <CursorPos X="16" Y="1137"/>
-        <UsageCount Value="50"/>
+        <UsageCount Value="51"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -566,7 +566,7 @@
         <EditorIndex Value="4"/>
         <TopLine Value="1220"/>
         <CursorPos X="22" Y="1255"/>
-        <UsageCount Value="51"/>
+        <UsageCount Value="52"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -583,7 +583,7 @@
         <EditorIndex Value="3"/>
         <TopLine Value="583"/>
         <CursorPos X="16" Y="583"/>
-        <UsageCount Value="50"/>
+        <UsageCount Value="51"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>

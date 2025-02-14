@@ -9,3 +9,4 @@ release/heapinfo.txt
 .DS_Store
 *.dSYM/
 *.app/
+release/bin/

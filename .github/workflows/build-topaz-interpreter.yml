@@ -25,7 +25,7 @@ jobs:
           with-cache: false
           
       - name: Build Package
-        run: lazbuild -B "package/topazpkg.lpk"
+        run: lazbuild -B "package/topazpkg.lpk && rm -r package/lib"
 
       - name: Build Interpreter
         run: lazbuild -B --bm=Debug "interpreter/tpzx/topazx.lpi"

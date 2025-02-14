@@ -113,7 +113,7 @@
         <UnitName Value="Topaz.ByteCode.Emitter"/>
         <EditorIndex Value="4"/>
         <TopLine Value="2628"/>
-        <CursorPos X="42" Y="2660"/>
+        <CursorPos X="19" Y="2660"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -235,7 +235,7 @@
         <UnitName Value="Topaz.JIT"/>
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="5"/>
-        <TopLine Value="427"/>
+        <TopLine Value="428"/>
         <CursorPos X="52" Y="437"/>
         <UsageCount Value="107"/>
         <Loaded Value="True"/>
