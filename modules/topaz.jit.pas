@@ -19,8 +19,7 @@ interface
 uses
   Classes, SysUtils, Math,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common,
-  Topaz.Parser.Expressions, Topaz.Parser.Statements,
-  Topaz.ByteCode.Interpreter;
+  Topaz.Parser.Expressions, Topaz.Parser.Statements;
 
 type
 
@@ -65,6 +64,37 @@ type
   TTopazNativeEmitterRegister = (erIntFirst, erIntSecond, erIntResult,
     erFloatFirst, erFloatSecond, erFloatResult);
 
+const
+  TOPAZ_SUPPORTED_NATIVE_TYPES = [okByte..okWideChar, okEnum];
+  TOPAZ_NATIVE_MAX_FUNC_ARGS = High(Byte);
+  TOPAZ_STACK_ALIGNMENT = 16;
+  TOPAZ_MAX_CALL_DEPTH = 3000;
+
+  procedure EmitMachineCode(AVM: TObject; AStatement: TTopazNativeStatement;
+    AMemory: TByteArray; out ACompiledCode: TTopazJITCode);
+
+  function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
+  function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
+  function IsNativeTopazSupported: Boolean;
+
+implementation
+
+uses
+  Topaz.ByteCode.Emitter, Topaz.ByteCode.Interpreter,
+{$ifdef Windows}
+  Windows;
+{$else}
+  BaseUnix, Unix, UnixType;
+
+const
+  _SC_PAGESIZE = 30;
+
+function sysconf(i: cint): clong; cdecl; external name 'sysconf';
+
+{$endif}
+
+type
+
   { TTopazNativeEmitter }
 
   TTopazNativeEmitter = class // use once
@@ -95,168 +125,6 @@ type
     function Emit(AStatement: TTopazNativeStatement; AMemory: TByteArray): TTopazJITCode;
   end;
 
-const
-  TOPAZ_SUPPORTED_NATIVE_TYPES = [okByte..okWideChar, okEnum];
-  TOPAZ_NATIVE_MAX_FUNC_ARGS = High(Byte);
-  TOPAZ_STACK_ALIGNMENT = 16;
-  TOPAZ_MAX_CALL_DEPTH = 3000;
-
-  function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
-  function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
-  function IsNativeTopazSupported: Boolean;
-
-implementation
-
-uses
-  Topaz.ByteCode.Emitter,
-{$ifdef Windows}
-  Windows;
-{$else}
-  BaseUnix, Unix, UnixType;
-
-const
-  _SC_PAGESIZE = 30;
-
-function sysconf(i: cint): clong; cdecl; external name 'sysconf';
-
-{$endif}
-
-function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
-begin
-  Result := AType in TOPAZ_SUPPORTED_NATIVE_TYPES;
-end;
-
-function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
-begin
-  Result := not IsTypeSupportedNatively(AType);
-end;
-
-function IsNativeTopazSupported: Boolean;
-begin
-  Result :=
-    {$if defined(CPU64) and (defined(CPUAARCH64) or defined(CPUX86_64))}
-      True
-    {$else}
-      False
-    {$endif};
-end;
-
-{ TTopazExecutableMemory }
-
-constructor TTopazExecutableMemory.Create(ACode: TTopazJITCode;
-  AMemory: TByteArray);
-
-  function GetPageSize: SizeUInt;
-  {$ifdef Windows}
-  var
-    SysInfo: TSystemInfo;
-  {$endif}
-  begin
-    {$ifdef Windows}
-      GetSystemInfo(SysInfo{%H-});
-      Result := SysInfo.dwPageSize;
-    {$else}
-      Result := sysconf(_SC_PAGESIZE);
-    {$endif}
-  end;
-
-  function GetMemorySize: SizeUInt;
-  var
-    psize: SizeUInt;
-  begin
-    psize := GetPageSize;
-    Result := (Length(ACode) + psize - 1) and not (psize - 1);
-  end;
-
-begin
-  FCode := ACode;
-  FMemory := AMemory;
-  FAddress := nil;
-  FSize := GetMemorySize;
-  FProtected := false;
-
-  FAddress :=
-    {$ifdef Windows}
-      VirtualAlloc(nil, FSize, MEM_COMMIT or MEM_RESERVE, PAGE_READWRITE);
-    {$else}
-      FpMmap(nil, Size, PROT_READ or PROT_WRITE, MAP_PRIVATE or MAP_ANONYMOUS, -1, 0);
-
-      if FAddress = MAP_FAILED then
-        FAddress := nil;
-    {$endif}
-
-  UpdateCode;
-end;
-
-destructor TTopazExecutableMemory.Destroy;
-
-  function TryFree: Boolean;
-  begin
-    Result :=
-      {$ifdef Windows}
-        VirtualFree(FAddress, 0, MEM_RELEASE);
-      {$else}
-        FpMunmap(FAddress, FSize) = 0;
-      {$endif}
-  end;
-
-begin
-  if Valid and not TryFree then
-    raise ETopazRuntimeError.Create(recVirtualMemory, []);
-
-  inherited Destroy;
-end;
-
-function TTopazExecutableMemory.Valid: Boolean;
-begin
-  Result := Assigned(FAddress) and (FSize > 0);
-end;
-
-function TTopazExecutableMemory.Protect: Boolean;
-{$ifdef Windows}
-var
-  OldProtect: Cardinal = 0;
-{$endif}
-begin
-  if FProtected then
-    exit(true);
-  if not Valid then
-    exit(false);
-
-  Result :=
-    {$ifdef Windows}
-      VirtualProtect(FAddress, Length(FCode), PAGE_EXECUTE_READWRITE, OldProtect);
-    {$else}
-      FpMProtect(FAddress, Length(FCode), PROT_READ or PROT_WRITE or PROT_EXEC) = 0;
-    {$endif}
-
-  FProtected := Result;
-end;
-
-procedure TTopazExecutableMemory.UpdateCode;
-begin
-  if not Valid then
-    exit;
-
-  Move(FCode, FAddress^, Length(FCode));
-end;
-
-{ TTopazNativeEmitterLocal }
-
-constructor TTopazNativeEmitterLocal.Create(ABaseOffset, ASize, ACount: SizeInt;
-  AIsFloat: Boolean);
-begin
-  BaseOffset := ABaseOffset;
-  Size := ASize;
-  Count := ACount;
-  IsFloat := AIsFloat;
-end;
-
-function TTopazNativeEmitterLocal.ReservedSpace: SizeInt;
-begin
-  Result := Size * Count;
-end;
-
 { TTopazNativeEmitter }
 
 procedure TTopazNativeEmitter.AddLocal(AType: TTopazXType; ACount: SizeInt);
@@ -278,7 +146,7 @@ begin
   if Length(FLocals) > 0 then
     with FLocals[High(FLocals)] do
       Result := BaseOffset + ReservedSpace;
-                              
+
   Result := Ceil(Result / TOPAZ_STACK_ALIGNMENT) * TOPAZ_STACK_ALIGNMENT;
 end;
 
@@ -508,6 +376,162 @@ begin
 
   FinalizeFunction(Result);
   Return(Result);
+end;
+
+{ Functions }
+
+procedure EmitMachineCode(AVM: TObject; AStatement: TTopazNativeStatement;
+  AMemory: TByteArray; out ACompiledCode: TTopazJITCode);
+var
+  emitter: TTopazNativeEmitter;
+begin
+  ACompiledCode := nil;
+
+  if not Assigned(AVM) or not Assigned(AStatement) or not (AVM is TTopazXVirtualMachine) then
+    exit;
+
+  emitter := TTopazNativeEmitter.Create(TTopazXVirtualMachine(AVM));
+  try
+    ACompiledCode := emitter.Emit(AStatement, AMemory);
+  finally
+    emitter.Free;
+  end;
+end;
+
+function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
+begin
+  Result := AType in TOPAZ_SUPPORTED_NATIVE_TYPES;
+end;
+
+function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
+begin
+  Result := not IsTypeSupportedNatively(AType);
+end;
+
+function IsNativeTopazSupported: Boolean;
+begin
+  Result :=
+    {$if defined(CPU64) and (defined(CPUAARCH64) or defined(CPUX86_64))}
+      True
+    {$else}
+      False
+    {$endif};
+end;
+
+{ TTopazExecutableMemory }
+
+constructor TTopazExecutableMemory.Create(ACode: TTopazJITCode;
+  AMemory: TByteArray);
+
+  function GetPageSize: SizeUInt;
+  {$ifdef Windows}
+  var
+    SysInfo: TSystemInfo;
+  {$endif}
+  begin
+    {$ifdef Windows}
+      GetSystemInfo(SysInfo{%H-});
+      Result := SysInfo.dwPageSize;
+    {$else}
+      Result := sysconf(_SC_PAGESIZE);
+    {$endif}
+  end;
+
+  function GetMemorySize: SizeUInt;
+  var
+    psize: SizeUInt;
+  begin
+    psize := GetPageSize;
+    Result := (Length(ACode) + psize - 1) and not (psize - 1);
+  end;
+
+begin
+  FCode := ACode;
+  FMemory := AMemory;
+  FAddress := nil;
+  FSize := GetMemorySize;
+  FProtected := false;
+
+  FAddress :=
+    {$ifdef Windows}
+      VirtualAlloc(nil, FSize, MEM_COMMIT or MEM_RESERVE, PAGE_READWRITE);
+    {$else}
+      FpMmap(nil, Size, PROT_READ or PROT_WRITE, MAP_PRIVATE or MAP_ANONYMOUS, -1, 0);
+
+      if FAddress = MAP_FAILED then
+        FAddress := nil;
+    {$endif}
+
+  UpdateCode;
+end;
+
+destructor TTopazExecutableMemory.Destroy;
+
+  function TryFree: Boolean;
+  begin
+    Result :=
+      {$ifdef Windows}
+        VirtualFree(FAddress, 0, MEM_RELEASE);
+      {$else}
+        FpMunmap(FAddress, FSize) = 0;
+      {$endif}
+  end;
+
+begin
+  if Valid and not TryFree then
+    raise ETopazRuntimeError.Create(recVirtualMemory, []);
+
+  inherited Destroy;
+end;
+
+function TTopazExecutableMemory.Valid: Boolean;
+begin
+  Result := Assigned(FAddress) and (FSize > 0);
+end;
+
+function TTopazExecutableMemory.Protect: Boolean;
+{$ifdef Windows}
+var
+  OldProtect: Cardinal = 0;
+{$endif}
+begin
+  if FProtected then
+    exit(true);
+  if not Valid then
+    exit(false);
+
+  Result :=
+    {$ifdef Windows}
+      VirtualProtect(FAddress, Length(FCode), PAGE_EXECUTE_READWRITE, OldProtect);
+    {$else}
+      FpMProtect(FAddress, Length(FCode), PROT_READ or PROT_WRITE or PROT_EXEC) = 0;
+    {$endif}
+
+  FProtected := Result;
+end;
+
+procedure TTopazExecutableMemory.UpdateCode;
+begin
+  if not Valid then
+    exit;
+
+  Move(FCode, FAddress^, Length(FCode));
+end;
+
+{ TTopazNativeEmitterLocal }
+
+constructor TTopazNativeEmitterLocal.Create(ABaseOffset, ASize, ACount: SizeInt;
+  AIsFloat: Boolean);
+begin
+  BaseOffset := ABaseOffset;
+  Size := ASize;
+  Count := ACount;
+  IsFloat := AIsFloat;
+end;
+
+function TTopazNativeEmitterLocal.ReservedSpace: SizeInt;
+begin
+  Result := Size * Count;
 end;
 
 end.
