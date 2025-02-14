@@ -2749,6 +2749,10 @@ begin
 end;
 
 initialization
+  SetExceptionMask(GetExceptionMask + [exZeroDivide, exOverflow, exUnderflow,
+    exPrecision, exInvalidOp]);
+  SetPrecisionMode(pmDouble);
+
   InitBuiltInTypes;
 
   ReturnNilIfGrowHeapFails := true;
