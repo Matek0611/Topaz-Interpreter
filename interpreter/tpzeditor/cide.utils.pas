@@ -8,7 +8,7 @@ interface
 
 uses
   Classes, SysUtils, Graphics, Forms, Themes, Controls, Math, GraphUtil, Menus,
-  Process
+  Process, gettext, LCLTranslator
   {$IFDEF WINDOWS}, Windows, DwmApi, UxTheme{$ENDIF}
   {$IFDEF DARWIN}, CocoaAll, CocoaUtils{$ENDIF};
 
@@ -23,6 +23,7 @@ var
   TitleBarMouseDown: Boolean = False;
 
   FixedFontList: TStringList = nil;
+  AppLangsDir: UnicodeString = './../lang';
 
 procedure SetupFormTitleBar(AForm: TCustomForm; ARemoveTitle: Boolean = False); inline;
 procedure SetControlDarkMode(AControl: TWinControl; const AActive: Boolean); inline;
@@ -32,7 +33,7 @@ function TitleBarRect(AForm: TForm): TRect;
 
 function Lighten(ARGB: TColor; APercentage: Integer): TColor;
 function DefaultFixedFont: String;
-procedure TranslateApp(ALangID: String);
+procedure TranslateApp(ALangFileName: String);
 
 {$IFDEF WINDOWS}
 type
@@ -56,6 +57,26 @@ function Win32TitleBarRect(AForm: TForm): TRect;
 function Win32TitleBarButtonRects(AForm: TForm): TCustomTitleBarButtonRects;
 function WndCallback(AHWnd: HWND; uMsg: UINT; wParam: WParam; lParam: LParam): LRESULT; stdcall;
 {$ENDIF}
+
+{$ifdef Darwin}
+var
+  AppMenuOffset: Integer;
+
+procedure TranslateAppMenuItems;
+{$endif}
+
+resourcestring
+  APP_LANG_ID = 'en-US';
+  APP_LANG_CODE = 'en';
+  APP_LANG_NAME = 'English';
+
+  APP_LANG_CHANGE_INFO = 'The application must be restarted for the new translation to be properly applied.';
+
+  APPLE_APPMENU_SERVICES = 'Services';
+  APPLE_APPMENU_HIDE_APP = 'Hide Topaz Compact IDE';
+  APPLE_APPMENU_HIDE_OTHERS = 'Hide Others';
+  APPLE_APPMENU_SHOW_ALL = 'Show All';
+  APPLE_APPMENU_QUIT = 'Quit Topaz Compact IDE';
 
 implementation
 
@@ -251,13 +272,44 @@ begin
   defaults.setObject_forKey(languages, NSSTR('AppleLanguages'));
   defaults.synchronize;
 end;
+
+procedure TranslateAppMenuItems;
+var
+  appMenu: NSMenu;
+begin
+  appMenu := NSApp.mainMenu.itemAtIndex(0).submenu;
+
+  if appMenu.numberOfItems < 1 then
+    exit;
+
+  appmenu.itemAtIndex(AppMenuOffset).setTitle(StrToNSStr(APPLE_APPMENU_SERVICES));
+  appMenu.itemAtIndex(AppMenuOffset + 2).setTitle(StrToNSStr(APPLE_APPMENU_HIDE_APP));
+  appMenu.itemAtIndex(AppMenuOffset + 3).setTitle(StrToNSStr(APPLE_APPMENU_HIDE_OTHERS));
+  appMenu.itemAtIndex(AppMenuOffset + 4).setTitle(StrToNSStr(APPLE_APPMENU_SHOW_ALL));
+  appMenu.itemAtIndex(AppMenuOffset + 6).setTitle(StrToNSStr(APPLE_APPMENU_QUIT));
+end;
 {$endif}
 
-procedure TranslateApp(ALangID: String);
+procedure TranslateApp(ALangFileName: String);
+var
+  gpath: UnicodeString;
 begin
-  SetAppLanguage('pl-PL');
+  if ALangFileName = '' then
+    ResetResourceTables
+  else
+    TranslateResourceStrings(ALangFileName);
 
+  gpath := {%H-}ExtractFilePath(Application.ExeName);
+  {$ifdef Darwin}
+  gpath := {%H-}ExpandFileName(IncludeTrailingPathDelimiter(gpath) + './../../../');
+  {$endif}
+  gpath := {%H-}IncludeTrailingPathDelimiter(ExpandFileName(IncludeTrailingPathDelimiter(gpath) + AppLangsDir));
 
+  SetDefaultLang(APP_LANG_CODE, gpath{%H-});
+
+  {$ifdef Darwin}
+  SetAppLanguage(APP_LANG_ID);
+  {$endif}
 end;
 
 {$ifdef windows}

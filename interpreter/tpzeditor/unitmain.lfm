@@ -4,7 +4,6 @@ object MainForm: TMainForm
   Top = 250
   Width = 700
   AllowDropFiles = True
-  Caption = 'Topaz CIDE'
   ClientHeight = 500
   ClientWidth = 700
   Constraints.MinHeight = 400
@@ -12,6 +11,7 @@ object MainForm: TMainForm
   Menu = MainMenu
   Position = poScreenCenter
   ShowHint = True
+  LCLVersion = '4.0.0.1'
   OnActivate = FormActivate
   OnChangeBounds = FormChangeBounds
   OnClick = FormClick
@@ -1590,6 +1590,17 @@ object MainForm: TMainForm
     end
     object miTools: TMenuItem
       Caption = 'Tools'
+      object miLang: TMenuItem
+        Caption = 'Language'
+        object miEnglish: TMenuItem
+          Caption = 'English (default)'
+          Default = True
+          OnClick = miEnglishClick
+        end
+        object Separator12: TMenuItem
+          Caption = '-'
+        end
+      end
     end
     object miHelp: TMenuItem
       Caption = 'Help'
@@ -1601,5 +1612,10 @@ object MainForm: TMainForm
     OnMeasureItem = MainMenuMeasureItem
     Left = 16
     Top = 72
+  end
+  object CIDEApplicationProperties: TApplicationProperties
+    OnActivate = CIDEApplicationPropertiesActivate
+    Left = 264
+    Top = 8
   end
 end

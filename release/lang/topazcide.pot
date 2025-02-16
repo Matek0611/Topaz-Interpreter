@@ -1,6 +1,43 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
+#: cide.utils.apple_appmenu_hide_app
+msgid "Hide Topaz Compact IDE"
+msgstr ""
+
+#: cide.utils.apple_appmenu_hide_others
+msgid "Hide Others"
+msgstr ""
+
+#: cide.utils.apple_appmenu_quit
+msgid "Quit Topaz Compact IDE"
+msgstr ""
+
+#: cide.utils.apple_appmenu_services
+msgid "Services"
+msgstr ""
+
+#: cide.utils.apple_appmenu_show_all
+msgid "Show All"
+msgstr ""
+
+#: cide.utils.app_lang_change_info
+msgid "The application must be restarted for the new translation to be properly applied."
+msgstr ""
+
+#: cide.utils.app_lang_code
+msgid "en"
+msgstr ""
+
+#: cide.utils.app_lang_id
+msgctxt "cide.utils.app_lang_id"
+msgid "en-US"
+msgstr ""
+
+#: cide.utils.app_lang_name
+msgid "English"
+msgstr ""
+
 #: tmainform.acabout.caption
 msgid "About"
 msgstr ""
@@ -202,16 +239,16 @@ msgstr ""
 msgid "Reset Zoom"
 msgstr ""
 
-#: tmainform.caption
-msgid "Topaz CIDE"
-msgstr ""
-
 #: tmainform.miblockfolding.caption
 msgid "Block Folding"
 msgstr ""
 
 #: tmainform.miedit.caption
 msgid "Edit"
+msgstr ""
+
+#: tmainform.mienglish.caption
+msgid "English (default)"
 msgstr ""
 
 #: tmainform.mifile.caption
@@ -224,6 +261,10 @@ msgstr ""
 
 #: tmainform.mihelp.caption
 msgid "Help"
+msgstr ""
+
+#: tmainform.milang.caption
+msgid "Language"
 msgstr ""
 
 #: tmainform.milastopened.caption

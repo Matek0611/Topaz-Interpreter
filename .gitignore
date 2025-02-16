@@ -10,3 +10,4 @@ release/heapinfo.txt
 *.dSYM/
 *.app/
 release/bin/
+release/bundles/

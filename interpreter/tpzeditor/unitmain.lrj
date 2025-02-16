@@ -1,5 +1,4 @@
 {"version":1,"strings":[
-{"hash":146918373,"name":"tmainform.caption","sourcebytes":[84,111,112,97,122,32,67,73,68,69],"value":"Topaz CIDE"},
 {"hash":148213541,"name":"tmainform.actheme.caption","sourcebytes":[68,97,114,107,32,77,111,100,101],"value":"Dark Mode"},
 {"hash":19140,"name":"tmainform.aceditcut.caption","sourcebytes":[67,117,116],"value":"Cut"},
 {"hash":304761,"name":"tmainform.aceditcopy.caption","sourcebytes":[67,111,112,121],"value":"Copy"},
@@ -62,5 +61,7 @@
 {"hash":315460,"name":"tmainform.mifind.caption","sourcebytes":[70,105,110,100],"value":"Find"},
 {"hash":22974,"name":"tmainform.mirun.caption","sourcebytes":[82,117,110],"value":"Run"},
 {"hash":5989939,"name":"tmainform.mitools.caption","sourcebytes":[84,111,111,108,115],"value":"Tools"},
+{"hash":139375349,"name":"tmainform.milang.caption","sourcebytes":[76,97,110,103,117,97,103,101],"value":"Language"},
+{"hash":186573817,"name":"tmainform.mienglish.caption","sourcebytes":[69,110,103,108,105,115,104,32,40,100,101,102,97,117,108,116,41],"value":"English (default)"},
 {"hash":322608,"name":"tmainform.mihelp.caption","sourcebytes":[72,101,108,112],"value":"Help"}
 ]}

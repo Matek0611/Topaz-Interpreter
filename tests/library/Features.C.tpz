@@ -1,7 +1,0 @@
-{ C/C++-like Global Types and Constants }
-
-type CInt8 = ShortInt;
-type CUInt8 = Byte;
-type CChar = CInt8;
-type CSChar = CInt8;
-type CUChar = CUInt8;

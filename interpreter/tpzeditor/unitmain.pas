@@ -13,7 +13,8 @@ uses
   BGRABitmapTypes, SynEdit, SynPluginSyncroEdit, SynEditMarkupHighAll,
   SynCompletion, SynEditMarkupFoldColoring, CIDE.TopazHighlighter, CIDE.Utils,
   CIDE.Markups, CIDE.CodeHints, Topaz.SourceUtils, Topaz.CodeAnalyzer, LCLType,
-  LCLProc, LMessages, LCLIntf, attabs, SynEditTypes, SynEditKeyCmds, Clipbrd;
+  LCLProc, LMessages, LCLIntf, attabs, SynEditTypes, SynEditKeyCmds, Clipbrd,
+  gettext, DefaultTranslator;
 
 type
 
@@ -69,6 +70,7 @@ type
     acUnindentLines: TAction;
     acUndo: TAction;
     acRedo: TAction;
+    CIDEApplicationProperties: TApplicationProperties;
     MainMenu: TMainMenu;
     MainTabs: TATTabs;
     MainImageList: TImageList;
@@ -76,6 +78,8 @@ type
     MainEditor: TSynEdit;
     MainSynCompletion: TSynCompletion;
     MainSynPluginSyncroEdit: TSynPluginSyncroEdit;
+    miEnglish: TMenuItem;
+    miLang: TMenuItem;
     miStayTop: TMenuItem;
     miFullScr: TMenuItem;
     miMinimize: TMenuItem;
@@ -148,6 +152,7 @@ type
     Separator1: TMenuItem;
     Separator10: TMenuItem;
     Separator11: TMenuItem;
+    Separator12: TMenuItem;
     Separator2: TMenuItem;
     Separator3: TMenuItem;
     Separator4: TMenuItem;
@@ -189,6 +194,7 @@ type
     procedure acZoomInExecute(Sender: TObject);
     procedure acZoomOutExecute(Sender: TObject);
     procedure acZoomResetExecute(Sender: TObject);
+    procedure CIDEApplicationPropertiesActivate(Sender: TObject);
     procedure FormChangeBounds(Sender: TObject);
     procedure FormClick(Sender: TObject);
     procedure FormDeactivate(Sender: TObject);
@@ -225,12 +231,15 @@ type
     procedure MainTabsTabDragging(Sender: TObject; AIndexFrom, AIndexTo: integer
       ; var ACanDrop: boolean);
     procedure MainTabsTabPlusClick(Sender: TObject);
+    procedure miEnglishClick(Sender: TObject);
+    procedure miCustomLangClick(Sender: TObject);
   private
     FCodeAnalyzer: TTopazDocCodeAnalyzer;
     FTabsCursorPos: TPoint;
 
     procedure InitAppMenu;
     procedure InitActionListShortcuts;
+    procedure InitMenuLangsList;
   public
     procedure UpdateTheme;
     procedure UpdateMenuTheme;
@@ -282,6 +291,7 @@ begin
   TopazHintWindowHighlighter := Highlighter;
 
   TranslateApp('');
+  InitMenuLangsList;
 end;
 
 procedure TMainForm.FormDestroy(Sender: TObject);
@@ -656,6 +666,36 @@ begin
 
 end;
 
+procedure TMainForm.miEnglishClick(Sender: TObject);
+begin
+  if APP_LANG_CODE = 'en' then
+    exit;
+
+  TranslateApp('');
+  {$ifdef Darwin}
+  TranslateAppMenuItems;
+  {$endif}
+
+  ShowMessage(APP_LANG_CHANGE_INFO);
+end;
+
+procedure TMainForm.miCustomLangClick(Sender: TObject);
+var
+  lng: String;
+begin
+  lng := (Sender as TMenuItem).Caption;
+
+  if APP_LANG_CODE = Copy(lng, Pos('(', lng) + 1, Pos(')', lng) - Pos('(', lng) - 1) then
+    exit;
+
+  TranslateApp((Sender as TMenuItem).Hint);
+  {$ifdef Darwin}
+  TranslateAppMenuItems;
+  {$endif}
+
+  ShowMessage(APP_LANG_CHANGE_INFO);
+end;
+
 procedure TMainForm.InitAppMenu;
 
   procedure InitAppleSpecialMenu;
@@ -669,9 +709,9 @@ procedure TMainForm.InitAppMenu;
     amAbout := TMenuItem.Create(self);
     amAbout.Action := acAbout;
     amMainBtn.Add(amAbout);
+
+    AppMenuOffset := 2;
   end;
-
-
 
 begin
   MainPopupMenu.Items.Assign(MainMenu.Items);
@@ -702,6 +742,49 @@ begin
     {$endif}
     ac.SecondaryShortCuts.Clear;
   end;
+end;
+
+procedure TMainForm.InitMenuLangsList;
+var
+  SearchRec: TSearchRec;
+  Res: Integer;
+  miNewLang: TMenuItem;
+  mo: TMOFile;
+  ldir: String;
+  gpath: UnicodeString;
+begin
+  while miLang.Count > 2 do
+    miLang.Delete(miLang.Count - 1);
+
+  gpath := {%H-}ExtractFilePath(Application.ExeName);
+  {$ifdef Darwin}
+  gpath := {%H-}ExpandFileName(IncludeTrailingPathDelimiter(gpath) + './../../../');
+  {$endif}
+  ldir := {%H-}IncludeTrailingPathDelimiter(ExpandFileName(IncludeTrailingPathDelimiter(gpath) + AppLangsDir));
+
+  Res := FindFirst(ldir + '*', faAnyFile, SearchRec);
+  while Res = 0 do begin
+    if (SearchRec.Name <> '.') and (SearchRec.Name <> '..') and (TopazUpperCase(ExtractFileExt(SearchRec.Name){%H-}) = '.MO') then begin
+      miNewLang := TMenuItem.Create(Self);
+      miLang.Add(miNewLang);
+      try
+        miNewLang.Hint := ConcatPaths([ldir, SearchRec.Name]);
+        miNewLang.OnClick := @miCustomLangClick;
+
+        mo := TMOFile.Create(miNewLang.Hint);
+        try
+          miNewLang.Caption := '%s (%s)'.Format([mo.Translate('English'), mo.Translate('en')]);
+        finally
+          mo.Free;
+        end;
+      except
+        miLang.Delete(miLang.IndexOf(miNewLang));
+      end;
+    end;
+
+    Res := FindNext(SearchRec);
+  end;
+  FindClose(SearchRec);
 end;
 
 procedure TMainForm.acThemeExecute(Sender: TObject);
@@ -892,6 +975,13 @@ begin
   MainEditor.ExecuteCommand(ecZoomNorm, '', nil);
 end;
 
+procedure TMainForm.CIDEApplicationPropertiesActivate(Sender: TObject);
+begin
+  {$ifdef Darwin}
+  TranslateAppMenuItems;
+  {$endif}
+end;
+
 procedure TMainForm.FormChangeBounds(Sender: TObject);
 begin
 
@@ -925,8 +1015,11 @@ end;
 
 procedure TMainForm.FormDropFiles(Sender: TObject; const FileNames: array of
   string);
+var
+  i: SizeInt;
 begin
-
+  for i := Low(FileNames) to High(FileNames) do
+    GlobalFileManager.LoadFromFile(FileNames[i]);
 end;
 
 procedure TMainForm.FormResize(Sender: TObject);
