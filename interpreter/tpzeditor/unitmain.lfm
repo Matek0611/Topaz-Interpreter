@@ -1620,4 +1620,10 @@ object MainForm: TMainForm
     Left = 264
     Top = 8
   end
+  object PopupTimer: TTimer
+    Interval = 10
+    OnTimer = PopupTimerTimer
+    Left = 376
+    Top = 8
+  end
 end

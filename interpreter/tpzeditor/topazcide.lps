@@ -8,9 +8,11 @@
       <Unit>
         <Filename Value="topazcide.lpr"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="-1"/>
-        <CursorPos X="74" Y="3"/>
+        <EditorIndex Value="1"/>
+        <TopLine Value="3"/>
+        <CursorPos Y="26"/>
         <UsageCount Value="212"/>
+        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="unitmain.pas"/>
@@ -20,8 +22,8 @@
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="UnitMain"/>
         <IsVisibleTab Value="True"/>
-        <TopLine Value="509"/>
-        <CursorPos X="5" Y="512"/>
+        <TopLine Value="754"/>
+        <CursorPos X="89" Y="767"/>
         <UsageCount Value="212"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
@@ -30,7 +32,7 @@
         <Filename Value="cide.topazhighlighter.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="CIDE.TopazHighlighter"/>
-        <EditorIndex Value="5"/>
+        <EditorIndex Value="6"/>
         <TopLine Value="873"/>
         <CursorPos X="40" Y="903"/>
         <UsageCount Value="212"/>
@@ -40,7 +42,7 @@
         <Filename Value="cide.utils.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="CIDE.Utils"/>
-        <EditorIndex Value="3"/>
+        <EditorIndex Value="4"/>
         <TopLine Value="446"/>
         <CursorPos X="82" Y="460"/>
         <UsageCount Value="201"/>
@@ -50,7 +52,7 @@
         <Filename Value="cide.markups.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="CIDE.Markups"/>
-        <EditorIndex Value="6"/>
+        <EditorIndex Value="7"/>
         <TopLine Value="479"/>
         <CursorPos X="17" Y="495"/>
         <UsageCount Value="200"/>
@@ -60,7 +62,7 @@
         <Filename Value="cide.codehints.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="CIDE.CodeHints"/>
-        <EditorIndex Value="4"/>
+        <EditorIndex Value="5"/>
         <TopLine Value="593"/>
         <CursorPos Y="616"/>
         <UsageCount Value="200"/>
@@ -70,19 +72,19 @@
         <Filename Value="cide.files.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="CIDE.Files"/>
-        <EditorIndex Value="1"/>
+        <EditorIndex Value="2"/>
         <CursorPos X="30" Y="3"/>
-        <UsageCount Value="133"/>
+        <UsageCount Value="134"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="cide.formdesigner.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="CIDE.FormDesigner"/>
-        <EditorIndex Value="2"/>
+        <EditorIndex Value="3"/>
         <TopLine Value="54"/>
         <CursorPos X="30" Y="3"/>
-        <UsageCount Value="42"/>
+        <UsageCount Value="43"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -120,7 +122,7 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
-        <EditorIndex Value="13"/>
+        <EditorIndex Value="14"/>
         <TopLine Value="209"/>
         <CursorPos X="29" Y="272"/>
         <UsageCount Value="100"/>
@@ -145,7 +147,7 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.lexer.pas"/>
         <UnitName Value="Topaz.Lexer"/>
-        <EditorIndex Value="8"/>
+        <EditorIndex Value="9"/>
         <CursorPos X="70" Y="22"/>
         <UsageCount Value="104"/>
         <Loaded Value="True"/>
@@ -153,7 +155,7 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.fastcontainers.pas"/>
         <UnitName Value="Topaz.FastContainers"/>
-        <EditorIndex Value="12"/>
+        <EditorIndex Value="13"/>
         <TopLine Value="447"/>
         <CursorPos X="64" Y="456"/>
         <UsageCount Value="100"/>
@@ -233,7 +235,7 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.parser.common.pas"/>
         <UnitName Value="Topaz.Parser.Common"/>
-        <EditorIndex Value="16"/>
+        <EditorIndex Value="17"/>
         <TopLine Value="47"/>
         <CursorPos X="34" Y="57"/>
         <UsageCount Value="100"/>
@@ -242,7 +244,7 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.errorcodes.pas"/>
         <UnitName Value="Topaz.ErrorCodes"/>
-        <EditorIndex Value="9"/>
+        <EditorIndex Value="10"/>
         <TopLine Value="396"/>
         <CursorPos Y="473"/>
         <UsageCount Value="106"/>
@@ -258,7 +260,7 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.codeanalyzer.pas"/>
         <UnitName Value="Topaz.CodeAnalyzer"/>
-        <EditorIndex Value="7"/>
+        <EditorIndex Value="8"/>
         <TopLine Value="873"/>
         <CursorPos X="9" Y="902"/>
         <UsageCount Value="100"/>
@@ -305,7 +307,7 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.parser.expressions.pas"/>
         <UnitName Value="Topaz.Parser.Expressions"/>
-        <EditorIndex Value="18"/>
+        <EditorIndex Value="19"/>
         <TopLine Value="501"/>
         <CursorPos X="17" Y="501"/>
         <UsageCount Value="100"/>
@@ -314,10 +316,10 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.parser.statements.pas"/>
         <UnitName Value="Topaz.Parser.Statements"/>
-        <EditorIndex Value="17"/>
+        <EditorIndex Value="18"/>
         <TopLine Value="181"/>
         <CursorPos X="12" Y="185"/>
-        <UsageCount Value="94"/>
+        <UsageCount Value="95"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -388,18 +390,18 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.bytecode.emitter.pas"/>
         <UnitName Value="Topaz.ByteCode.Emitter"/>
-        <EditorIndex Value="14"/>
+        <EditorIndex Value="15"/>
         <TopLine Value="143"/>
         <CursorPos X="22" Y="152"/>
-        <UsageCount Value="75"/>
+        <UsageCount Value="76"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
         <UnitName Value="Topaz.ByteCode.Interpreter"/>
-        <EditorIndex Value="11"/>
+        <EditorIndex Value="12"/>
         <CursorPos X="30" Y="11"/>
-        <UsageCount Value="12"/>
+        <UsageCount Value="13"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -720,10 +722,10 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.nativesapi.pas"/>
         <UnitName Value="Topaz.NativesAPI"/>
-        <EditorIndex Value="15"/>
+        <EditorIndex Value="16"/>
         <TopLine Value="56"/>
         <CursorPos X="21" Y="440"/>
-        <UsageCount Value="14"/>
+        <UsageCount Value="15"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -757,9 +759,9 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.jit.pas"/>
         <UnitName Value="Topaz.JIT"/>
-        <EditorIndex Value="10"/>
+        <EditorIndex Value="11"/>
         <CursorPos X="5" Y="408"/>
-        <UsageCount Value="12"/>
+        <UsageCount Value="13"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -800,22 +802,6 @@
       </Unit>
     </Units>
     <JumpHistory HistoryIndex="29">
-      <Position>
-        <Filename Value="unitmain.pas"/>
-        <Caret Line="234" Column="15" TopLine="223"/>
-      </Position>
-      <Position>
-        <Filename Value="unitmain.pas"/>
-        <Caret Line="670" Column="74" TopLine="660"/>
-      </Position>
-      <Position>
-        <Filename Value="unitmain.pas"/>
-        <Caret Line="797" TopLine="793"/>
-      </Position>
-      <Position>
-        <Filename Value="unitmain.pas"/>
-        <Caret Line="798" TopLine="793"/>
-      </Position>
       <Position>
         <Filename Value="unitmain.pas"/>
         <Caret Line="816" TopLine="805"/>
@@ -866,10 +852,6 @@
       </Position>
       <Position>
         <Filename Value="unitmain.pas"/>
-        <Caret Line="345" Column="16" TopLine="346"/>
-      </Position>
-      <Position>
-        <Filename Value="unitmain.pas"/>
         <Caret Line="1064" Column="30" TopLine="1048"/>
       </Position>
       <Position>
@@ -902,10 +884,6 @@
       </Position>
       <Position>
         <Filename Value="unitmain.pas"/>
-        <Caret Line="373" Column="24" TopLine="1080"/>
-      </Position>
-      <Position>
-        <Filename Value="unitmain.pas"/>
         <Caret Line="524" Column="38" TopLine="514"/>
       </Position>
       <Position>
@@ -919,6 +897,30 @@
       <Position>
         <Filename Value="unitmain.pas"/>
         <Caret Line="583" Column="27" TopLine="572"/>
+      </Position>
+      <Position>
+        <Filename Value="unitmain.pas"/>
+        <Caret Line="1055" Column="20" TopLine="1040"/>
+      </Position>
+      <Position>
+        <Filename Value="unitmain.pas"/>
+        <Caret Line="1062" Column="20" TopLine="1047"/>
+      </Position>
+      <Position>
+        <Filename Value="unitmain.pas"/>
+        <Caret Line="764" Column="11" TopLine="752"/>
+      </Position>
+      <Position>
+        <Filename Value="unitmain.pas"/>
+        <Caret Line="763" Column="82" TopLine="752"/>
+      </Position>
+      <Position>
+        <Filename Value="unitmain.pas"/>
+        <Caret Line="752" Column="39" TopLine="744"/>
+      </Position>
+      <Position>
+        <Filename Value="unitmain.pas"/>
+        <Caret Line="762" Column="30" TopLine="748"/>
       </Position>
     </JumpHistory>
     <RunParams>

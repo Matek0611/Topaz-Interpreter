@@ -161,6 +161,7 @@ type
     Separator7: TMenuItem;
     Separator8: TMenuItem;
     Separator9: TMenuItem;
+    PopupTimer: TTimer;
 
     procedure acAboutExecute(Sender: TObject);
     procedure acCaseLowerExecute(Sender: TObject);
@@ -235,6 +236,7 @@ type
     procedure MainTabsTabPlusClick(Sender: TObject);
     procedure miEnglishClick(Sender: TObject);
     procedure miCustomLangClick(Sender: TObject);
+    procedure PopupTimerTimer(Sender: TObject);
   private
     FCodeAnalyzer: TTopazDocCodeAnalyzer;
     FTabsCursorPos: TPoint;
@@ -267,6 +269,8 @@ uses CIDE.Files
 procedure TMainForm.FormCreate(Sender: TObject);
 begin
   Caption := Application.Title;
+
+  PopupTimer.Enabled := {$ifdef Windows}True{$else}False{$endif};
 
   InitAppMenu;
   InitActionListShortcuts;
@@ -526,10 +530,6 @@ var
   BufW: UnicodeString;
   R: TRect;
   bmp: TBGRABitmap;
-  pwin: HWND;
-  chDC: HDC;
-  chrc: TRect;
-  chBrush: HBRUSH;
 {$ENDIF}
 begin
   {$IFDEF WINDOWS}
@@ -561,20 +561,6 @@ begin
     ACanvas.Brush.Color := IfThen(DarkModeActive, $252525, $f8f8f8);
     ACanvas.FillRect(ARect);
     ACanvas.Brush.Style := bsClear;
-  end;
-
-  pwin := FindWindow('#32768', nil);
-  if pwin <> 0 then begin
-    chdc := GetWindowDC(pwin);
-    try
-      GetWindowRect(pwin, chrc);
-      chrc.Offset(-chrc.Left, -chrc.Top);
-      chBrush := CreateSolidBrush(ColorToRGB(ACanvas.Brush.Color));
-      FrameRect(chDC, chrc, chBrush);
-      DeleteObject(chBrush);
-    finally
-      ReleaseDC(pwin, chdc);
-    end;
   end;
 
   ACanvas.Font.Name := 'default';
@@ -745,6 +731,43 @@ begin
   MainPopupMenu.Items.Assign(MainMenu.Items);
 
   ShowMessage(APP_LANG_CHANGE_INFO);
+end;
+
+procedure TMainForm.PopupTimerTimer(Sender: TObject);
+{$ifdef Windows}
+var
+  pwin: HWND;
+  chDC: HDC;
+  chrc: TRect;
+  chBrush: HBRUSH;
+  winProcessID: DWORD;
+  BorderThickness: Integer;
+{$endif}
+begin
+  {$ifdef Windows}
+  pwin := FindWindow('#32768', nil);
+  GetWindowThreadProcessId(pwin, @winProcessID);
+
+  if (pwin <> 0) and (winProcessID = GetCurrentProcessId) then begin
+    chdc := GetWindowDC(pwin);
+    try
+      GetWindowRect(pwin, chrc);
+      chrc.Offset(-chrc.Left, -chrc.Top);
+      chBrush := CreateSolidBrush(ColorToRGB(IfThen(DarkModeActive, $252525, $f8f8f8)));
+      BorderThickness := Scale96ToForm(4);
+      FillRect(chDC, TRect.Create(chrc.Left, chrc.Top, chrc.Right, chrc.Top + BorderThickness), chBrush);
+      FillRect(chDC, TRect.Create(chrc.Left, chrc.Bottom - BorderThickness, chrc.Right, chrc.Bottom), chBrush);
+      FillRect(chDC, TRect.Create(chrc.Left, chrc.Top, chrc.Left + BorderThickness, chrc.Bottom), chBrush);
+      FillRect(chDC, TRect.Create(chrc.Right - BorderThickness, chrc.Top, chrc.Right, chrc.Bottom), chBrush);
+      DeleteObject(chBrush);
+      chBrush := CreateSolidBrush(ColorToRGB(IfThen(DarkModeActive, $454545, $d4d4d4)));
+      FrameRect(chDC, chrc, chBrush);
+      DeleteObject(chBrush);
+    finally
+      ReleaseDC(pwin, chdc);
+    end;
+  end;
+  {$endif}
 end;
 
 procedure TMainForm.InitAppMenu;
@@ -1049,18 +1072,8 @@ begin
 end;
 
 procedure TMainForm.EditorPopupMenuPopup(Sender: TObject);
-{$ifdef Windows}
-var
-  pwin: HWND;
-{$endif}
 begin
-  {$ifdef Windows}
-  pwin := FindWindow('#32768', nil);
-  if pwin <> 0 then begin
-    SetWindowPos(pwin, 0, 0, 0, 0, 0, SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE);
-    UpdateWindow(pwin);
-  end;
-  {$endif}
+
 end;
 
 procedure TMainForm.FormChangeBounds(Sender: TObject);
