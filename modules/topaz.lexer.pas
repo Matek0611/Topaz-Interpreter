@@ -337,8 +337,6 @@ const
 
 implementation
 
-uses Topaz.JIT;
-
 function TokensToString(const ATokens: TTopazSourceTokenArray
   ): TTopazSourceString;
 var

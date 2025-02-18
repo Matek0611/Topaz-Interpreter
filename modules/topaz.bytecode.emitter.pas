@@ -149,7 +149,7 @@ function IsBuiltInType(const AName: TTopazSourceString): Boolean;
 
 implementation
 
-uses Topaz.JIT;
+uses Topaz.NativesAPI;
 
 type
   TTopazSourceTokenArrayHelper = specialize TTopazArrayHelper<TTopazSourceToken>;

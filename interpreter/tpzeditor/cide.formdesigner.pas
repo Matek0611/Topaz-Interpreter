@@ -1,6 +1,6 @@
 unit CIDE.FormDesigner;
 
-{$mode ObjFPC}{$H+}
+{$mode ObjFPC}{$H+}{$Q-}{$R-}
 
 interface
 

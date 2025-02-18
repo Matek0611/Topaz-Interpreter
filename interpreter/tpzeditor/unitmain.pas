@@ -1,6 +1,6 @@
 unit UnitMain;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$Q-}{$R-}
 {$inline on}
 {$IFDEF DARWIN}{$modeswitch objectivec2}{$ENDIF}
 
@@ -168,6 +168,7 @@ type
     procedure acCaseTitleExecute(Sender: TObject);
     procedure acCaseUpperExecute(Sender: TObject);
     procedure acCommentExecute(Sender: TObject);
+    procedure acExitExecute(Sender: TObject);
     procedure acFoldBlockExecute(Sender: TObject);
     procedure acFoldLevel0Execute(Sender: TObject);
     procedure acFullScrExecute(Sender: TObject);
@@ -195,6 +196,7 @@ type
     procedure acZoomOutExecute(Sender: TObject);
     procedure acZoomResetExecute(Sender: TObject);
     procedure CIDEApplicationPropertiesActivate(Sender: TObject);
+    procedure EditorPopupMenuPopup(Sender: TObject);
     procedure FormChangeBounds(Sender: TObject);
     procedure FormClick(Sender: TObject);
     procedure FormDeactivate(Sender: TObject);
@@ -286,6 +288,9 @@ begin
   //MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupRainbowBrackets.Create(MainEditor));
   MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupPreprocessor.Create(MainEditor));
 
+  {$ifdef Windows}
+  SetupFormTitleBar(Self);
+  {$endif}
   UpdateTheme;
 
   TopazHintWindowHighlighter := Highlighter;
@@ -301,18 +306,41 @@ end;
 
 procedure TMainForm.FormMouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
+{$ifdef Windows}
+var
+  r, rmenu: TRect;
+  padding, h: Integer;
+  pnt: TPoint;
+{$endif}
 begin
   TitleBarMouseDown := true;
   Invalidate;
+
+  {$ifdef Windows}
+  if Button <> mbLeft then
+    exit;
+
+  r := TitleBarRect(self);
+  padding := Round(r.Height * 0.25);
+  h := r.Height - padding * 2;
+  rmenu := TRect.Create(r.Left + padding * 2 + h, r.Top, r.Left + padding * 2 + h, r.Top);
+  padding := Round(r.Height * 0.15);
+  h := r.Height - padding * 2;
+  rmenu := TRect.Create(rmenu.Left + padding, rmenu.Top + padding, rmenu.Right + padding + h, rmenu.Bottom + padding + h);
+
+  if not rmenu.Contains(TPoint.Create(X, Y)) then
+    exit;
+
+  pnt := ClientToScreen(TPoint.Create(rmenu.Left, rmenu.Bottom));
+  MainPopupMenu.PopUp(pnt.X, pnt.Y);
+  {$endif}
 end;
 
 procedure TMainForm.FormMouseMove(Sender: TObject; Shift: TShiftState; X,
   Y: Integer);
 begin
-  {$ifndef windows}
-  if X < MainTabs.Left then
+  if {$ifndef windows}(X < MainTabs.Left) or {$endif} (BorderStyle = bsNone) then
     Refresh;
-  {$endif}
 end;
 
 procedure TMainForm.FormMouseUp(Sender: TObject; Button: TMouseButton;
@@ -498,6 +526,10 @@ var
   BufW: UnicodeString;
   R: TRect;
   bmp: TBGRABitmap;
+  pwin: HWND;
+  chDC: HDC;
+  chrc: TRect;
+  chBrush: HBRUSH;
 {$ENDIF}
 begin
   {$IFDEF WINDOWS}
@@ -513,13 +545,14 @@ begin
     ACanvas.Rectangle(ARect);
 
     if not bDisabled then begin
-      bmp := TBGRABitmap.Create(ARect.Width, ARect.Height, BGRAPixelTransparent);
+      r := ARect;
+      if not bInBar then
+        r.Inflate(-Scale96ToForm(2), -Scale96ToForm(2));
+
+      bmp := TBGRABitmap.Create(r.Width, r.Height, BGRAPixelTransparent);
       try
-        r := ARect;
-        if not bInBar then
-          r.Inflate(-Scale96ToForm(1), -Scale96ToForm(1));
         bmp.FillRoundRectAntialias(0, 0, r.Width, r.Height, Scale96ToForm(5), Scale96ToForm(5), ColorToBGRA(IfThen(DarkModeActive, $353535, $e6e6e6)));
-        bmp.Draw(ACanvas, ARect.Left, ARect.Top, false);
+        bmp.Draw(ACanvas, ARect.Left + (ARect.Width - bmp.Width) div 2, ARect.Top + (ARect.Height - bmp.Height) div 2, false);
       finally
         bmp.Free;
       end;
@@ -528,6 +561,20 @@ begin
     ACanvas.Brush.Color := IfThen(DarkModeActive, $252525, $f8f8f8);
     ACanvas.FillRect(ARect);
     ACanvas.Brush.Style := bsClear;
+  end;
+
+  pwin := FindWindow('#32768', nil);
+  if pwin <> 0 then begin
+    chdc := GetWindowDC(pwin);
+    try
+      GetWindowRect(pwin, chrc);
+      chrc.Offset(-chrc.Left, -chrc.Top);
+      chBrush := CreateSolidBrush(ColorToRGB(ACanvas.Brush.Color));
+      FrameRect(chDC, chrc, chBrush);
+      DeleteObject(chBrush);
+    finally
+      ReleaseDC(pwin, chdc);
+    end;
   end;
 
   ACanvas.Font.Name := 'default';
@@ -638,7 +685,7 @@ begin
 
   Size := ACanvas.TextExtent(S);
   AWidth := Max(AWidth, Size.cx);
-  AHeight := Max(Scale96ToForm(30), Size.cy);
+  AHeight := Max(Scale96ToForm(IfThen(not mi.IsInMenuBar and (mi.Menu = MainPopupMenu), 45, 30)), Size.cy);
 end;
 
 procedure TMainForm.MainSynCompletionExecute(Sender: TObject);
@@ -676,6 +723,8 @@ begin
   TranslateAppMenuItems;
   {$endif}
 
+  MainPopupMenu.Items.Assign(MainMenu.Items);
+
   ShowMessage(APP_LANG_CHANGE_INFO);
 end;
 
@@ -692,6 +741,8 @@ begin
   {$ifdef Darwin}
   TranslateAppMenuItems;
   {$endif}
+
+  MainPopupMenu.Items.Assign(MainMenu.Items);
 
   ShowMessage(APP_LANG_CHANGE_INFO);
 end;
@@ -710,7 +761,9 @@ procedure TMainForm.InitAppMenu;
     amAbout.Action := acAbout;
     amMainBtn.Add(amAbout);
 
+    {$ifdef Darwin}
     AppMenuOffset := 2;
+    {$endif}
   end;
 
 begin
@@ -785,6 +838,8 @@ begin
     Res := FindNext(SearchRec);
   end;
   FindClose(SearchRec);
+
+  MainPopupMenu.Items.Assign(MainMenu.Items);
 end;
 
 procedure TMainForm.acThemeExecute(Sender: TObject);
@@ -830,11 +885,15 @@ begin
     FormStyle := fsNormal
   else
     FormStyle := fsSystemStayOnTop;
+
+  UpdateMenuTheme;
+  SetupFormTitleBar(Self);
 end;
 
 procedure TMainForm.acStayTopUpdate(Sender: TObject);
 begin
   acStayTop.Checked := FormStyle = fsSystemStayOnTop;
+  acStayTop.Enabled := BorderStyle <> bsNone;
 end;
 
 procedure TMainForm.acRedoExecute(Sender: TObject);
@@ -876,6 +935,11 @@ begin
 
 end;
 
+procedure TMainForm.acExitExecute(Sender: TObject);
+begin
+  Close;
+end;
+
 procedure TMainForm.acFoldBlockExecute(Sender: TObject);
 begin
   MainEditor.ExecuteCommand(EcFoldCurrent, '', nil);
@@ -894,10 +958,12 @@ begin
   if BorderStyle = bsNone then begin
     WindowState := wsNormal;
     BorderStyle := bsSizeable;
+    UpdateMenuTheme;
   end else begin
     BorderStyle := bsNone;
     WindowState := wsMaximized;
   end;
+
   SetupFormTitleBar(Self);
   {$endif}
 end;
@@ -982,30 +1048,29 @@ begin
   {$endif}
 end;
 
+procedure TMainForm.EditorPopupMenuPopup(Sender: TObject);
+{$ifdef Windows}
+var
+  pwin: HWND;
+{$endif}
+begin
+  {$ifdef Windows}
+  pwin := FindWindow('#32768', nil);
+  if pwin <> 0 then begin
+    SetWindowPos(pwin, 0, 0, 0, 0, 0, SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE);
+    UpdateWindow(pwin);
+  end;
+  {$endif}
+end;
+
 procedure TMainForm.FormChangeBounds(Sender: TObject);
 begin
 
 end;
 
 procedure TMainForm.FormClick(Sender: TObject);
-{$ifdef Windows}
-var
-  r, rmenu: TRect;
-  mpoint: TPoint;
-  h, padding: Integer;
-{$endif}
 begin
-  {$ifdef Windows}
-  r := TitleBarRect(self);
-  rmenu := TRect.Create(r.Left + padding * 2 + h, r.Top, r.Left + padding * 2 + h, r.Top);
-  padding := Round(r.Height * 0.15);
-  h := r.Height - padding * 2;
-  rmenu := TRect.Create(rmenu.Left + padding, rmenu.Top + padding, rmenu.Right + padding + h, rmenu.Bottom + padding + h);
-  mpoint := ScreenToClient(Mouse.CursorPos);
 
-  if rmenu.Contains(mpoint) then
-    MainPopupMenu.PopUp(mpoint.X, mpoint.Y);
-  {$endif}
 end;
 
 procedure TMainForm.FormDeactivate(Sender: TObject);
@@ -1019,7 +1084,7 @@ var
   i: SizeInt;
 begin
   for i := Low(FileNames) to High(FileNames) do
-    GlobalFileManager.LoadFromFile(FileNames[i]);
+    GlobalFileManager.LoadFromFile(FileNames[i]{%H-});
 end;
 
 procedure TMainForm.FormResize(Sender: TObject);
@@ -1031,12 +1096,15 @@ procedure TMainForm.MainTabsDblClick(Sender: TObject);
 var
   dummy: Boolean;
 begin
-  if MainTabs.GetTabAt(FTabsCursorPos.X, FTabsCursorPos.Y, dummy) <> cTabIndexNone then exit;
+  if (MainTabs.GetTabAt(FTabsCursorPos.X, FTabsCursorPos.Y, dummy) <> cTabIndexNone) or (BorderStyle = bsNone) then exit;
 
   {$ifdef windows}
-  if WindowState = wsMaximized then
-    WindowState := wsNormal
-  else if WindowState = wsNormal then
+  if WindowState = wsMaximized then begin
+    if BorderStyle = bsNone then
+      acFullScrExecute(acFullScr);
+
+    WindowState := wsNormal;
+  end else if WindowState = wsNormal then
     WindowState := wsMaximized;
   {$endif}
 end;
@@ -1046,7 +1114,7 @@ procedure TMainForm.MainTabsMouseDown(Sender: TObject; Button: TMouseButton;
 var
   dummy: Boolean;
 begin
-  if MainTabs.GetTabAt(X, Y, dummy) <> cTabIndexNone then exit;
+  if (MainTabs.GetTabAt(X, Y, dummy) <> cTabIndexNone) or (BorderStyle = bsNone) then exit;
 
   {$ifdef windows}
   ReleaseCapture;
@@ -1129,8 +1197,13 @@ begin
   {$IFDEF WINDOWS}
   MainFormInst := Self;
   Prev := Windows.WNDPROC(SetWindowLongPtr(Self.Handle, GWL_WNDPROC, {%H-}PtrInt(@WndCallback)));
+
   if not Assigned(PrevWndProc) then
     PrevWndProc:= Prev;
+
+  SetWindowPos(Handle, 0, clientRect.left, clientRect.top,
+    clientRect.right - clientRect.left, clientRect.bottom - clientRect.top,
+    SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE);
 
   //Win32MenuApplyBackColor(EditorPopupMenu.Handle, IfThen(DarkModeActive, $252525, $f8f8f8));
 

@@ -75,7 +75,6 @@ const
 
   function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
   function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
-  function IsNativeTopazSupported: Boolean;
 
 implementation
 
@@ -406,16 +405,6 @@ end;
 function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
 begin
   Result := not IsTypeSupportedNatively(AType);
-end;
-
-function IsNativeTopazSupported: Boolean;
-begin
-  Result :=
-    {$if defined(CPU64) and (defined(CPUAARCH64) or defined(CPUX86_64))}
-      True
-    {$else}
-      False
-    {$endif};
 end;
 
 { TTopazExecutableMemory }

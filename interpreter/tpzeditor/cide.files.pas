@@ -1,6 +1,6 @@
 unit CIDE.Files;
 
-{$mode ObjFPC}{$H+}
+{$mode ObjFPC}{$H+}{$Q-}{$R-}
 {$modeswitch advancedrecords}
 
 interface

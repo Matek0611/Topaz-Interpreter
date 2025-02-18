@@ -11,7 +11,6 @@ object MainForm: TMainForm
   Menu = MainMenu
   Position = poScreenCenter
   ShowHint = True
-  LCLVersion = '4.0.0.1'
   OnActivate = FormActivate
   OnChangeBounds = FormChangeBounds
   OnClick = FormClick
@@ -43,7 +42,7 @@ object MainForm: TMainForm
     OnMouseEnter = MainEditorMouseEnter
     OnMouseLeave = MainEditorMouseLeave
     BorderStyle = bsNone
-    Gutter.Width = 65
+    Gutter.Width = 53
     Gutter.MouseActions = <>
     RightGutter.Width = 0
     RightGutter.MouseActions = <>
@@ -511,7 +510,7 @@ object MainForm: TMainForm
         Options = [sgmoDeDuplicateMarksOnOverflow]
       end
       object SynGutterLineNumber1: TSynGutterLineNumber
-        Width = 29
+        Width = 17
         MouseActions = <>
         MarkupInfo.Background = clNone
         MarkupInfo.Foreground = clNone
@@ -981,6 +980,7 @@ object MainForm: TMainForm
         'Meta+Q'
       )
       ShortCut = 32883
+      OnExecute = acExitExecute
     end
     object acStayTop: TAction
       Category = 'View'
@@ -1352,6 +1352,7 @@ object MainForm: TMainForm
     OwnerDraw = True
     OnDrawItem = MainMenuDrawItem
     OnMeasureItem = MainMenuMeasureItem
+    OnPopup = EditorPopupMenuPopup
     Left = 56
     Top = 72
     object miRunPopup: TMenuItem
@@ -1610,6 +1611,7 @@ object MainForm: TMainForm
     OwnerDraw = True
     OnDrawItem = MainMenuDrawItem
     OnMeasureItem = MainMenuMeasureItem
+    OnPopup = EditorPopupMenuPopup
     Left = 16
     Top = 72
   end

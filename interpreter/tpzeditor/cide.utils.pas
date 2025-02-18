@@ -1,6 +1,6 @@
 unit CIDE.Utils;
 
-{$mode ObjFPC}{$H+}
+{$mode ObjFPC}{$H+}{$Q-}{$R-}
 {$inline on}
 {$IFDEF DARWIN}{$modeswitch objectivec2}{$ENDIF}
 
@@ -371,6 +371,23 @@ begin
 end;
 
 function WndCallback(AHWnd: HWND; uMsg: UINT; wParam: WParam; lParam: LParam): LRESULT; stdcall;
+
+  function IsMenuBtnHovered(X, Y: Integer): Boolean;
+  var
+    r, rmenu: TRect;
+    padding, h: Integer;
+  begin
+    r := TitleBarRect(MainFormInst);
+    padding := Round(r.Height * 0.25);
+    h := r.Height - padding * 2;
+    rmenu := TRect.Create(r.Left + padding * 2 + h, r.Top, r.Left + padding * 2 + h, r.Top);
+    padding := Round(r.Height * 0.15);
+    h := r.Height - padding * 2;
+    rmenu := TRect.Create(rmenu.Left + padding, rmenu.Top + padding, rmenu.Right + padding + h, rmenu.Bottom + padding + h);
+
+    Result := rmenu.Contains(TPoint.Create(X, Y));
+  end;
+
 const
   OBJID_MENU = LONG($FFFFFFFD);
 var
@@ -422,8 +439,8 @@ begin
      WM_NCHITTEST: begin
        hit := CallWindowProc(PrevWndProc, AHWnd, uMsg, WParam, LParam);
 
-       if hit in [HTNOWHERE, HTRIGHT, HTLEFT, HTTOP, HTBOTTOM, HTTOPLEFT,
-         HTTOPRIGHT, HTBOTTOMRIGHT, HTBOTTOMLEFT] then
+       if (MainFormInst.BorderStyle <> bsNone)
+         and (hit in [HTNOWHERE, HTRIGHT, HTLEFT, HTTOP, HTBOTTOM, HTTOPLEFT, HTTOPRIGHT, HTBOTTOMRIGHT, HTBOTTOMLEFT]) then
            exit(hit);
 
        case btn of
@@ -439,6 +456,9 @@ begin
        padding := Win32DPIScale(GetSystemMetrics(SM_CXPADDEDBORDER), MainFormInst.Monitor.PixelsPerInch);
        cursorpt := TPoint.Create(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
        ScreenToClient(AHWnd, cursorpt);
+
+       if IsMenuBtnHovered(cursorpt.X, cursorpt.Y) or (MainFormInst.BorderStyle = bsNone) then
+         exit(HTCLIENT);
 
        if (cursorpt.y > 0) and (cursorpt.y < sframe.cy + padding) then
          exit(HTTOP);
@@ -520,11 +540,11 @@ end;
 {$endif}
 
 {$ifdef Windows}
-function EnumFontFamProc(var LogFont: TLogFont; var TextMetric: TTextMetric;
-  FontType: DWORD; Data: LPARAM): Integer; stdcall;
+function EnumFontFamProc(var _para1: ENUMLOGFONTEXW; var _para2: NEWTEXTMETRICEXW;
+  _para3: LongInt; _para4: LPARAM): Integer; stdcall;
 begin
-  if LogFont.lfPitchAndFamily and FIXED_PITCH <> 0 then
-    FixedFontList.Add(LogFont.lfFaceName);
+  if (_para1.elfLogFont.lfPitchAndFamily and FIXED_PITCH) <> 0 then
+    FixedFontList.Add(_para1.elfLogFont.lfFaceName);
 
   Result := 1;
 end;
@@ -534,7 +554,7 @@ procedure InitSystemFixedFonts;
 var
 {$ifdef Windows}
   DC: HDC;
-  LogFont: TLogFont;
+  LogFont: TLogFontW;
 {$else}{$ifdef Darwin}
   FontManager: NSFontManager;
   FontArray: NSArray;
@@ -551,7 +571,7 @@ begin
   try
     FillChar(LogFont, SizeOf(LogFont), 0);
     LogFont.lfCharSet := DEFAULT_CHARSET;
-    EnumFontFamiliesEx(DC, LogFont, @EnumFontFamProc, 0, 0);
+    EnumFontFamiliesExW(DC, LogFont, @EnumFontFamProc, 0, 0);
   finally
     ReleaseDC(0, DC);
   end;

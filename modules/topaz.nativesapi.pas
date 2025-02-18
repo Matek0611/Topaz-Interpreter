@@ -115,6 +115,8 @@ const
   function TopazVersionText: UnicodeString;
   function TopazHelpText: UnicodeString;
 
+  function IsNativeTopazSupported: Boolean;
+
   function KeyboardInterrupted: Boolean;
   procedure CancelKeyboardInterrupt;
 
@@ -432,6 +434,16 @@ begin
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[16]]);
 
   Result += ConsoleRGB(255, 124, 0) + TopazHelpInfo[2] + ConsoleResetStyles + LineEnding + table.AsText;
+end;
+
+function IsNativeTopazSupported: Boolean;
+begin
+  Result :=
+    {$if defined(CPU64) and (defined(CPUAARCH64) or defined(CPUX86_64))}
+      True
+    {$else}
+      False
+    {$endif};
 end;
 
 function KeyboardInterrupted: Boolean;
