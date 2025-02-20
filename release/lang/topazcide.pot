@@ -1,6 +1,22 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
+#: cide.files.dialog_filter_tpz
+msgid "Topaz Source File|*.tpz"
+msgstr ""
+
+#: cide.files.dialog_filter_twb
+msgid "Topaz Window Bundle|*.twb"
+msgstr ""
+
+#: cide.files.dialog_load_caption
+msgid "Load Source Code"
+msgstr ""
+
+#: cide.files.dialog_save_caption
+msgid "Save Source Code"
+msgstr ""
+
 #: cide.utils.apple_appmenu_hide_app
 msgid "Hide Topaz Compact IDE"
 msgstr ""

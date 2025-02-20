@@ -11,6 +11,22 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: Poedit 3.5\n"
 
+#: cide.files.dialog_filter_tpz
+msgid "Topaz Source File|*.tpz"
+msgstr "Plik źródłowy Topaza|*.tpz"
+
+#: cide.files.dialog_filter_twb
+msgid "Topaz Window Bundle|*.twb"
+msgstr "Pakiet okna Topaza|*.twb"
+
+#: cide.files.dialog_load_caption
+msgid "Load Source Code"
+msgstr "Otwórz plik źródłowy"
+
+#: cide.files.dialog_save_caption
+msgid "Save Source Code"
+msgstr "Zapisz plik źródłowy"
+
 #: cide.utils.apple_appmenu_hide_app
 msgid "Hide Topaz Compact IDE"
 msgstr "Ukryj kompaktowy Topaz IDE"

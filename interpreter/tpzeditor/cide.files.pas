@@ -44,8 +44,12 @@ type
     procedure LoadFromText(ACode: UnicodeString; AFileName: UnicodeString = '');
     procedure LoadFromClipboard;
     procedure LoadFromFile(AFileName: UnicodeString);
+    procedure LoadFromDialog;
 
     procedure Remove(AIndex: SizeInt);
+
+    function GetLoadedFileIndex(AFileName: UnicodeString): SizeInt;
+    function HasLoadedFile(AFileName: UnicodeString): Boolean;
 
     property Tabs: TATTabs read FTabs write FTabs;
     property SynEdit: TSynEdit read FSynEdit write FSynEdit;
@@ -53,6 +57,13 @@ type
 
 var
   GlobalFileManager: TCIDEFileManager = nil;
+
+resourcestring
+  DIALOG_FILTER_TPZ = 'Topaz Source File|*.tpz';
+  DIALOG_FILTER_TWB = 'Topaz Window Bundle|*.twb';
+
+  DIALOG_LOAD_CAPTION = 'Load Source Code';
+  DIALOG_SAVE_CAPTION = 'Save Source Code';
 
 implementation
 
@@ -97,7 +108,8 @@ begin
   inherited Destroy;
 end;
 
-procedure TCIDEFileManager.LoadFromText(ACode, AFileName: UnicodeString);
+procedure TCIDEFileManager.LoadFromText(ACode: UnicodeString; AFileName:
+  UnicodeString);
 begin
   //MainForm.MainTabs.AddTab();
 end;
@@ -111,7 +123,8 @@ procedure TCIDEFileManager.LoadFromFile(AFileName: UnicodeString);
 var
   ss: TStringStream;
 begin
-
+  if not FileExists(AFileName) then
+    exit;
 
   ss := TStringStream.Create;
   try
@@ -122,14 +135,44 @@ begin
   end;
 end;
 
+procedure TCIDEFileManager.LoadFromDialog;
+begin
+
+end;
+
 procedure TCIDEFileManager.Remove(AIndex: SizeInt);
 var
   data: TCIDELoadedFiles.TTopazListOfT;
 begin
-
-
   data := FFiles.Data;
+
+  if (AIndex < 0) or (AIndex >= Length(data)) then
+    exit;
+
   Delete(data, AIndex, 1);
+  FTabs.DeleteTab(AIndex, false, false);
+
+  if Length(data) < 1 then
+    LoadFromText('');
+end;
+
+function TCIDEFileManager.GetLoadedFileIndex(AFileName: UnicodeString): SizeInt;
+var
+  i: SizeInt;
+begin
+  Result := -1;
+
+  if Trim(AFileName) = '' then
+    exit;
+
+  for i := 0 to FFiles.Count-1 do
+    if FFiles[i].Path = AFileName then
+      exit(i);
+end;
+
+function TCIDEFileManager.HasLoadedFile(AFileName: UnicodeString): Boolean;
+begin
+  Result := GetLoadedFileIndex(AFileName) > -1;
 end;
 
 initialization

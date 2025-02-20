@@ -827,16 +827,11 @@ var
   miNewLang: TMenuItem;
   mo: TMOFile;
   ldir: String;
-  gpath: UnicodeString;
 begin
   while miLang.Count > 2 do
     miLang.Delete(miLang.Count - 1);
 
-  gpath := {%H-}ExtractFilePath(Application.ExeName);
-  {$ifdef Darwin}
-  gpath := {%H-}ExpandFileName(IncludeTrailingPathDelimiter(gpath) + './../../../');
-  {$endif}
-  ldir := {%H-}IncludeTrailingPathDelimiter(ExpandFileName(IncludeTrailingPathDelimiter(gpath) + AppLangsDir));
+  ldir := {%H-}ProgramPath(AppLangsDir);
 
   Res := FindFirst(ldir + '*', faAnyFile, SearchRec);
   while Res = 0 do begin
@@ -910,7 +905,7 @@ begin
     FormStyle := fsSystemStayOnTop;
 
   UpdateMenuTheme;
-  SetupFormTitleBar(Self);
+  SetupFormTitleBar(Self{$ifdef Darwin}, True{$endif});
 end;
 
 procedure TMainForm.acStayTopUpdate(Sender: TObject);

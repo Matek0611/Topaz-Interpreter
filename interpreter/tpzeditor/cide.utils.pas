@@ -33,6 +33,7 @@ function TitleBarRect(AForm: TForm): TRect;
 
 function Lighten(ARGB: TColor; APercentage: Integer): TColor;
 function DefaultFixedFont: String;
+function ProgramPath(AIncludePath: UnicodeString = ''): UnicodeString;
 procedure TranslateApp(ALangFileName: String);
 
 {$IFDEF WINDOWS}
@@ -248,12 +249,12 @@ end;
 
 function DefaultFixedFont: String;
 begin
-  if FixedFontList.IndexOf('Menlo') > -1 then
-    Result := 'Menlo'
+  if FixedFontList.IndexOf('JetBrains Mono') > -1 then
+    Result := 'JetBrains Mono'
   else if FixedFontList.IndexOf('Cascadia Code') > -1 then
     Result := 'Cascadia Code'
-  else if FixedFontList.IndexOf('JetBrains Mono') > -1 then
-    Result := 'JetBrains Mono'
+  else if FixedFontList.IndexOf('Menlo') > -1 then
+    Result := 'Menlo'
   else if FixedFontList.IndexOf('Consolas') > -1 then
     Result := 'Consolas'
   else if FixedFontList.IndexOf('Courier New') > -1 then
@@ -290,22 +291,25 @@ begin
 end;
 {$endif}
 
+function ProgramPath(AIncludePath: UnicodeString): UnicodeString;
+begin
+  Result := {%H-}ExtractFilePath(Application.ExeName);
+  {$ifdef Darwin}
+  Result := {%H-}ExpandFileName(IncludeTrailingPathDelimiter(Result) + './../../../');
+  {$endif}
+
+  if AIncludePath <> '' then
+    Result := {%H-}IncludeTrailingPathDelimiter(ExpandFileName(IncludeTrailingPathDelimiter(Result) + AIncludePath));
+end;
+
 procedure TranslateApp(ALangFileName: String);
-var
-  gpath: UnicodeString;
 begin
   if ALangFileName = '' then
     ResetResourceTables
   else
     TranslateResourceStrings(ALangFileName);
 
-  gpath := {%H-}ExtractFilePath(Application.ExeName);
-  {$ifdef Darwin}
-  gpath := {%H-}ExpandFileName(IncludeTrailingPathDelimiter(gpath) + './../../../');
-  {$endif}
-  gpath := {%H-}IncludeTrailingPathDelimiter(ExpandFileName(IncludeTrailingPathDelimiter(gpath) + AppLangsDir));
-
-  SetDefaultLang(APP_LANG_CODE, gpath{%H-});
+  SetDefaultLang(APP_LANG_CODE, ProgramPath(AppLangsDir){%H-});
 
   {$ifdef Darwin}
   SetAppLanguage(APP_LANG_ID);

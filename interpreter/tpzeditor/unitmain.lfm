@@ -42,7 +42,7 @@ object MainForm: TMainForm
     OnMouseEnter = MainEditorMouseEnter
     OnMouseLeave = MainEditorMouseLeave
     BorderStyle = bsNone
-    Gutter.Width = 53
+    Gutter.Width = 65
     Gutter.MouseActions = <>
     RightGutter.Width = 0
     RightGutter.MouseActions = <>
@@ -510,7 +510,7 @@ object MainForm: TMainForm
         Options = [sgmoDeDuplicateMarksOnOverflow]
       end
       object SynGutterLineNumber1: TSynGutterLineNumber
-        Width = 17
+        Width = 29
         MouseActions = <>
         MarkupInfo.Background = clNone
         MarkupInfo.Foreground = clNone
