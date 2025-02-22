@@ -338,7 +338,7 @@ end;
 
 function Win32DPIScale(AValue: LongInt; ADPI: LongInt): LongInt;
 begin
-  Result := Trunc(AValue * ADPI / 96);
+  Result := Floor(AValue * ADPI / 96);
 end;
 
 function Win32TitleBarRect(AForm: TForm): TRect;
@@ -362,7 +362,6 @@ begin
   btnsize := Win32DPIScale(WIN32_BTN_SIZE, AForm.Monitor.PixelsPerInch);
 
   Result.Close := Win32TitleBarRect(AForm);
-  //Result.Close.Top += 1;
   Result.Close.Left := Result.Close.Right - btnsize;
 
   Result.Maximize := Result.Close;
@@ -427,8 +426,11 @@ begin
        if wParam = 0 then
          exit(CallWindowProc(PrevWndProc, AHWnd, uMsg, WParam, LParam));
 
-       sframe := TSize.Create(GetSystemMetrics(SM_CXFRAME), GetSystemMetrics(SM_CYFRAME));
-       padding := GetSystemMetrics(SM_CXPADDEDBORDER);
+       sframe := TSize.Create(
+         Win32DPIScale(GetSystemMetrics(SM_CXFRAME), MainFormInst.Monitor.PixelsPerInch),
+         Win32DPIScale(GetSystemMetrics(SM_CYFRAME), MainFormInst.Monitor.PixelsPerInch)
+       );
+       padding := Win32DPIScale(GetSystemMetrics(SM_CXPADDEDBORDER), MainFormInst.Monitor.PixelsPerInch);
 
        ncparams := {%H-}PNCCALCSIZEPARAMS(lParam);
        ncparams^.rgrc[0].Right -= sframe.cx + padding;

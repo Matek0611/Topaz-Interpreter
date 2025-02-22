@@ -564,7 +564,7 @@ begin
   end;
 
   ACanvas.Font.Name := 'default';
-  ACanvas.Font.Size := 9;
+  ACanvas.Font.Size := Scale96ToFont(9);
   ACanvas.Font.Style := [];
 
   Windows.GetTextExtentPoint(ACanvas.Handle, PChar(cSampleShort), Length(cSampleShort), ExtCell);
@@ -613,12 +613,14 @@ begin
   end;
 
   if mi.ShortCut <> 0 then begin
+    ACanvas.Font.Style := [fsItalic];
+
     if bDisabled then
       ACanvas.Font.Color := IfThen(DarkModeActive, $454545, $cfcfcf)
     else if bSel then
       ACanvas.Font.Color := IfThen(DarkModeActive, clWhite, clBlackOpaque)
     else
-     ACanvas.Font.Color := IfThen(DarkModeActive, $cccccc, $3b3b3b);
+      ACanvas.Font.Color := IfThen(DarkModeActive, $888888, $cccccc);
 
     BufW := UTF8Decode(ShortCutToText(mi.Shortcut));
     Windows.GetTextExtentPointW(ACanvas.Handle, PWideChar(BufW), Length(BufW), Ext2);
