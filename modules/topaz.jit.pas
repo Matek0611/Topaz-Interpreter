@@ -61,13 +61,45 @@ type
     function ReservedSpace: SizeInt;
   end;
 
+  TTopazNativeAssemblerX86_64Instruction = Byte;
+  TTopazNativeAssemblerAarch64Instruction = Cardinal;
+
   TTopazNativeEmitterLocals = array of TTopazNativeEmitterLocal;
-  TTopazNativeEmitterInstruction = {$ifdef CPUAARCH64}Cardinal{$else}Byte{$endif};
+  TTopazNativeEmitterInstruction =
+    {$ifdef CPUAARCH64}
+      TTopazNativeAssemblerAarch64Instruction
+    {$else}
+      TTopazNativeAssemblerX86_64Instruction
+    {$endif};
   TTopazNativeEmitterRegister = (
     erIntFirst, erIntSecond, erIntThird, erIntFourth, erIntResult,
     erFloatFirst, erFloatSecond, erFloatThird, erFloatFourth, erFloatResult,
     erTemporary
   );
+
+  TTopazNativeAssemblerMode = (namX86_64, namAArch64);
+  TTopazNativeAssemblerFlag = (afUpperCase, afIntelSyntax, afATTSyntax);
+  TTopazNativeAssemblerFlags = set of TTopazNativeAssemblerFlag;
+  TTopazNativeAssembleFunc = function(ASource: TTopazSourceString; AMode: TTopazNativeAssemblerMode; AFlags: TTopazNativeAssemblerFlags): TTopazJITCode;
+  TTopazNativeDisassembleFunc = function(ACode: TTopazJITCode; AMode: TTopazNativeAssemblerMode; AFlags: TTopazNativeAssemblerFlags): TTopazSourceString;
+
+  { TTopazNativeAssembler }
+
+  TTopazNativeAssembler = class
+  private
+    FFlags: TTopazNativeAssemblerFlags;
+    FMode: TTopazNativeAssemblerMode;
+
+    procedure SetFlags(AValue: TTopazNativeAssemblerFlags);
+  public
+    constructor Create(AMode: TTopazNativeAssemblerMode; AFlags: TTopazNativeAssemblerFlags = []);
+
+    function Assemble(ASource: TTopazSourceString): TTopazJITCode;
+    function Disassemble(ACode: TTopazJITCode): TTopazSourceString;
+
+    property Mode: TTopazNativeAssemblerMode read FMode;
+    property Flags: TTopazNativeAssemblerFlags read FFlags write SetFlags;
+  end;
 
 const
   TOPAZ_SUPPORTED_NATIVE_TYPES = [okByte..okWideChar, okEnum];
@@ -226,9 +258,7 @@ end;
 procedure TTopazNativeEmitter.InitializeFunction(var ACode: TTopazJITCode);
 var
   i: SizeInt;
-{$ifdef CPUAARCH64}
   lsize, isize, fsize, stsize, coffset: Int32;
-{$endif}
 begin
   if Length(FLocals) > 0 then begin
     stsize := LocalFullSize;
@@ -300,8 +330,8 @@ procedure TTopazNativeEmitter.ResetFunctionResult(var ACode: TTopazJITCode);
 begin
   {$ifdef CPUAARCH64}
     AddInstructions(ACode, [
-      $D2800000, // mov x0, xzr
-      $1E60C000 // fmov d0, #0.0
+      $AA1F03E0, // mov x0, xzr
+      $1E201000 // fmov d0, #0.0
     ]);
   {$else}
     AddInstructions(ACode, [
@@ -322,7 +352,7 @@ const
 {$endif}
 begin
   {$ifdef CPUAARCH64}
-    AddInstruction(ACode, $D2800000); // mov x0, x9
+    AddInstruction(ACode, $AA0903E0); // mov x0, x9
 
     // e.g. AAddress = 0xAAAABBBBCCCCDDDD
     // movz x0, #0xAAAA, lsl #48
@@ -625,6 +655,68 @@ end;
 function TTopazNativeEmitterLocal.ReservedSpace: SizeInt;
 begin
   Result := Size * Count;
+end;
+
+{ Topaz Assembler Internals }
+
+{$i inc/Topaz.JIT.X86_64.inc}
+{$i inc/Topaz.JIT.Aarch64.inc}
+
+const
+  TOPAZ_ASSEMBLE_FUNCS: array[TTopazNativeAssemblerMode] of TTopazNativeAssembleFunc = (
+    nil, nil
+  );
+  TOPAZ_DISASSEMBLE_FUNCS: array[TTopazNativeAssemblerMode] of TTopazNativeDisassembleFunc = (
+    @DisassembleX86_64, @DisassembleAarch64
+  );
+
+{ TTopazNativeAssembler }
+
+procedure TTopazNativeAssembler.SetFlags(AValue: TTopazNativeAssemblerFlags);
+var
+  tflags: TTopazNativeAssemblerFlags;
+begin
+  case FMode of
+    namX86_64: begin
+      tflags := AValue * [afIntelSyntax, afATTSyntax];
+
+      if tflags = [] then
+        AValue += [afIntelSyntax]
+      else if tflags = [afIntelSyntax, afATTSyntax] then
+        AValue -= [afIntelSyntax];
+    end;
+    namAArch64:
+      AValue -= [afIntelSyntax, afATTSyntax];
+  end;
+
+  if FFlags = AValue then
+    exit;
+
+  FFlags := AValue;
+end;
+
+constructor TTopazNativeAssembler.Create(AMode: TTopazNativeAssemblerMode;
+  AFlags: TTopazNativeAssemblerFlags);
+begin
+  inherited Create;
+
+  FMode := AMode;
+  Flags := AFlags;
+end;
+
+function TTopazNativeAssembler.Assemble(ASource: TTopazSourceString):
+  TTopazJITCode;
+begin
+  Result := TOPAZ_ASSEMBLE_FUNCS[FMode](ASource, FMode, FFlags);
+end;
+
+function TTopazNativeAssembler.Disassemble(ACode: TTopazJITCode):
+  TTopazSourceString;
+begin
+  Result := TOPAZ_DISASSEMBLE_FUNCS[FMode](ACode, FMode, FFlags);
+
+  if afUpperCase in FFlags then
+    Result := TopazUpperCase(Result);
 end;
 
 end.
