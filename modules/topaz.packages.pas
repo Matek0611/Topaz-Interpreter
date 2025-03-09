@@ -19,7 +19,9 @@ uses
 
 type
 
-  TTopazPackageDependencyRequirement = (drOlder, drOlderEqual, drEqual, drNewer, drNewerEqual);
+  TTopazPackageDependencyRequirement = (
+    drOlder, drOlderEqual, drEqual, drNewer, drNewerEqual, drNotEqual
+  );
 
   { TTopazPackageDependency }
 
@@ -102,6 +104,7 @@ type
     procedure RemovePackage(AName: TTopazSourceString);
     function GetPackage(AName: TTopazSourceString; out APackage: TTopazPackage): Boolean;
     function LoadPackage(AFileName: TTopazSourceString): Boolean;
+    procedure UpdatePackages;
 
     property Path: TTopazSourceString read FPath write FPath;
   end;
@@ -260,6 +263,11 @@ begin
     exit(false);
   end;
 
+
+end;
+
+procedure TTopazInternalPackageManager.UpdatePackages;
+begin
 
 end;
 

@@ -7,5 +7,5 @@ package Topaz;
   category := 'Topaz';
   keywords := 'topaz', 'topaz core', 'core', 'library';
 
-  contains '.', './win', './unix', './linux', './macos'; 
+  contains '.', './win', './linux', './macos'; 
 end.
