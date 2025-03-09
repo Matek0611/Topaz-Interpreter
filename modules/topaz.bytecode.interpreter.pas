@@ -13,6 +13,7 @@ unit Topaz.ByteCode.Interpreter;
 {$modeswitch nestedprocvars}
 {$WARN 4104 off : Implicit string type conversion from "$1" to "$2"}
 {$WARN 4105 off : Implicit string type conversion with potential data loss from "$1" to "$2"}
+{$WARN 6058 off : Call to subroutine "$1" marked as inline is not inlined}
 
 interface
 
@@ -1075,7 +1076,9 @@ type
     vcDoc, vcHint, vcHintm, vcAttr,
     vcOpu, vcOpb, vcTest,
     vcJump, vcJumpf, vcJumpt,
-    vcCall, vcCallext, vcCallg, vcYield,
+    vcTrye, vcTryl,
+    vcMemb, vcGet,
+    vcCall, vcCallext, vcYield,
     vcRet, vcExit, vcExitv, vcStop, vcStopc
   );
 
@@ -5389,11 +5392,8 @@ var
   curmodule: UInt32;
   curstackframe: SizeInt = 0;
   cs: Boolean = false;
-  loops: array of packed record
-    startjmp, endjmp: SizeInt;
-  end = nil;
   tries: array of packed record
-    source: TTopazXRuntimeCode;
+    sframe: SizeInt;
     finjmp, exjmp, endjmp: SizeInt;
   end = nil;
 
@@ -5502,7 +5502,7 @@ var
     Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
   end;
 
-  procedure DoVarConst(isconst: Boolean); //inline;
+  procedure DoVarConst(isconst: Boolean); inline;
   var
     v: TTopazXAnyVariable;
     pname: PTopazSourceString = nil;
@@ -5810,7 +5810,6 @@ var
   end;
 
 begin
-  SetLength(loops, 0);
   curmodule := Hash(AFileName);
 
   if not Modules.FindOnly(curmodule) then
@@ -5969,7 +5968,6 @@ var
   statements: TTopazStatements = nil;
   bc: TTopazXRuntimeCode = nil;
   i: SizeInt;
-  literals: TTopazSourceStringArray = nil;
 begin
   Result := true;
   FLastError.Clear;
@@ -5992,7 +5990,7 @@ begin
       try
         for i := 0 to statements.Count-1 do begin
           SetLength(bc, 0);
-          emitter.Emit(statements[i], bc, literals);
+          emitter.Emit(statements[i], bc);
           RunByteCode(bc, AFileName, ACode, emitter);
         end;
       finally

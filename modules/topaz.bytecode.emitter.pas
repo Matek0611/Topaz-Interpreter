@@ -9,6 +9,7 @@
 unit Topaz.ByteCode.Emitter;
 
 {$mode objfpc}{$H+}{$Q-}{$R-}
+{$WARN 6058 off : Call to subroutine "$1" marked as inline is not inlined}
 
 interface
 
@@ -133,8 +134,7 @@ type
     constructor Create(AVM: TTopazXVirtualMachine);
     destructor Destroy; override;
 
-    procedure Emit(AStatement: TTopazStatement; out ACode: TTopazXRuntimeCode;
-      var AStringLiterals: TTopazSourceStringArray);
+    procedure Emit(AStatement: TTopazStatement; out ACode: TTopazXRuntimeCode);
     function GetName(AHash: UInt32): TTopazSourceString; inline;
 
     property VM: TTopazXVirtualMachine read FVM;
@@ -2206,7 +2206,7 @@ begin
 end;
 
 procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
-  ACode: TTopazXRuntimeCode; var AStringLiterals: TTopazSourceStringArray);
+  ACode: TTopazXRuntimeCode);
 
 const
   SIZE_OF_STR_LITERAL = SizeOf(PTopazSourceString);
@@ -2243,19 +2243,17 @@ const
     end;
   end;
 
-  procedure AddStringLiteral(AValue: TTopazSourceString; AStart: SizeInt; AStoredInArray: Boolean = true; AHash: UInt32 = 0); inline;
+  procedure AddStringLiteral(AValue: TTopazSourceString; AStart: SizeInt; AHash: UInt32 = 0); inline;
   var
     p: PTopazSourceString;
   begin
     if AValue = '' then exit;
 
-    SetLength(AStringLiterals, Length(AStringLiterals) + 1);
-    AStringLiterals[High(AStringLiterals)] := Copy(AValue, 1, Length(AValue));
+    if AHash = 0 then
+      AHash := Hash(AValue);
 
-    if AStoredInArray then
-      p := @AStringLiterals[High(AStringLiterals)]
-    else
-      p := @FNames.Mutable(AHash)^.Value;
+    FNames[AHash]; // ensure that literal exists
+    p := @FNames.Mutable(AHash)^.Value;
 
     Move(p, ACode[AStart], SizeOf(p));
   end;
@@ -2544,6 +2542,10 @@ const
             AnalyzeStatement(TTopazBlockStatement(s).Statements[i], start, dlen);
             len += dlen;
             start += dlen;
+
+            // ignore unreachable statements
+            if TTopazBlockStatement(s).Statements[i].Kind in [skBreak, skContinue, skExit, skStop] then
+              break;
           end;
 
           if s.Kind = skProtected then begin
@@ -2586,7 +2588,7 @@ const
           else
             ACode[start] := Ord(vcVar);
 
-          AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, false, h);
+          AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, h);
           Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SIZE_OF_STR_LITERAL], SizeOf(UInt32));
 
           len += SizeOf(UInt32);
@@ -2597,7 +2599,7 @@ const
           else
             ACode[start] := Ord(vcAutoVar);
 
-          AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, false, h);
+          AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, h);
         end;
 
         len += 1 + SIZE_OF_STR_LITERAL;
@@ -2738,7 +2740,6 @@ var
   dlen: SizeInt = 0;
 begin
   ACode := nil;
-  AStringLiterals := nil;
   AnalyzeStatement(AStatement, 0, dlen);
 end;
 

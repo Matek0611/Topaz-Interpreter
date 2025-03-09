@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="21">
+    <Files Count="19">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -107,14 +107,6 @@
         <Filename Value="..\modules\topaz.cui.pas"/>
         <UnitName Value="Topaz.CUI"/>
       </Item19>
-      <Item20>
-        <Filename Value="..\modules\inc\Topaz.JIT.Aarch64.inc"/>
-        <Type Value="Include"/>
-      </Item20>
-      <Item21>
-        <Filename Value="..\modules\inc\Topaz.JIT.X86_64.inc"/>
-        <Type Value="Include"/>
-      </Item21>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="3">
