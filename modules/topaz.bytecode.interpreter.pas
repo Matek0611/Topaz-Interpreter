@@ -22,7 +22,7 @@ uses
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.Parser.Statements, Topaz.ByteCode.GC, Topaz.ErrorCodes, Topaz.Lexer,
-  Topaz.Packages;
+  Topaz.Packages, Topaz.ByteCode.Types;
 
 type
 
@@ -1064,23 +1064,6 @@ type
   end;
 
   TTopazXNamespaces = class(specialize TTopazXClassIdentifiersMap<TTopazXNamespace>);
-
-  TTopazXVirtualCode = (
-    vcNop := 0,
-    vcPos,
-    vcPushl, vcPushstr, vcPush, vcPop,
-    vcVar, vcConst, vcAutoVar, vcAutoConst, vcRef,
-    vcMove, vcSet,
-    vcPushsf, vcPopsf,
-    vcCse, vcCsl,
-    vcDoc, vcHint, vcHintm, vcAttr,
-    vcOpu, vcOpb, vcTest,
-    vcJump, vcJumpf, vcJumpt,
-    vcTrye, vcTryl,
-    vcMemb, vcGet,
-    vcCall, vcCallext, vcYield,
-    vcRet, vcExit, vcExitv, vcStop, vcStopc
-  );
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
 
@@ -5435,21 +5418,26 @@ var
   end;
 
   procedure DoPos; inline;
-  var
-    pid: TTopazSourceSize = 0;
-    pln: TTopazSourceSize = 0;
-    pcol: TTopazSourceSize = 0;
   begin
-    Move(ACode[pos], pid, SizeOf(TTopazSourceSize));
-    Inc(pos, SizeOf(TTopazSourceSize));
-    Move(ACode[pos], pln, SizeOf(TTopazSourceSize));
-    Inc(pos, SizeOf(TTopazSourceSize));
-    Move(ACode[pos], pcol, SizeOf(TTopazSourceSize));
-    Inc(pos, SizeOf(TTopazSourceSize));
+    Modules[curmodule].Frames[curstackframe].Chunk.SourcePos :=
+      TTopazSourcePosition.Create(ASource, AFileName, 0, ACode[pos].Source.First, ACode[pos].Source.Second);
 
+    Inc(pos);
+    UpdatePos;
+  end;
+
+  procedure DoDoc; inline;
+  var
+    v: TTopazXAnyVariable;
+    d: PTopazSourceString = nil;
+  begin
+    v := GetVarConst(ACode[pos].Destination);
+    d := Pointer(ACode[pos].Source.Immediate);
+    Inc(pos);
     UpdatePos;
 
-    Modules[curmodule].Frames[curstackframe].Chunk.SourcePos := TTopazSourcePosition.Create(ASource, AFileName, pid, pln, pcol);
+    if Assigned(d) then
+      v.DocComment := Copy(d^, 1, Length(d^));
   end;
 
   procedure DoPushl; inline;
@@ -5641,23 +5629,6 @@ var
       FCS.Leave;
 
     cs := false;
-  end;
-
-  procedure DoDoc; inline;
-  var
-    v: TTopazXAnyVariable;
-    hname: UInt32 = 0;
-    d: PTopazSourceString = nil;
-  begin
-    Move(ACode[pos], hname, SizeOf(hname));
-    Inc(pos, SizeOf(hname));
-    v := GetVarConst(hname);
-    Move(ACode[pos], d, SizeOf(d));
-    Inc(pos, SizeOf(d));
-    UpdatePos;
-
-    if Assigned(d) then
-      v.DocComment := Copy(d^, 1, Length(d^));
   end;
 
   procedure DoStopc; inline;

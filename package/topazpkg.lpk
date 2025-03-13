@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="19">
+    <Files Count="20">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -107,6 +107,10 @@
         <Filename Value="..\modules\topaz.cui.pas"/>
         <UnitName Value="Topaz.CUI"/>
       </Item19>
+      <Item20>
+        <Filename Value="..\modules\topaz.bytecode.types.pas"/>
+        <UnitName Value="topaz.bytecode.types"/>
+      </Item20>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="3">

@@ -15,7 +15,8 @@ unit Topaz.SourceUtils;
 interface
 
 uses
-  Classes, SysUtils, typinfo, math, Variants, Topaz.ErrorCodes;
+  Classes, SysUtils, typinfo, math, Variants, Topaz.ErrorCodes,
+  Topaz.ByteCode.Types;
 
 type
 
@@ -23,11 +24,12 @@ type
   PTopazSourceString = ^TTopazSourceString;
   TTopazSourceChar = UnicodeChar;
   TTopazSourceSize = SizeInt;
+  TTopazSourceCoord = Integer;
   PRawByteString = ^RawByteString;
   RawPointerArray = array of Pointer;
   TBooleanArray = packed array of Boolean;
   TByteArray = packed array of Byte;
-  TTopazXRuntimeCode = array of Byte;
+  TTopazXRuntimeCode = array of TTopazXVirtualCode;
   TTopazJITCode = TByteArray;
   TVarRecArray = array of TVarRec;
   TVariantArray = array of Variant;
@@ -40,11 +42,12 @@ type
   TTopazSourcePosition = packed record
   public
     FileName, FileSource: TTopazSourceString;
-    Index, Line, Column: TTopazSourceSize;
+    Index: TTopazSourceSize;
+    Line, Column: TTopazSourceCoord;
   public
     constructor Create(ASource: TTopazSourceString; AName: TTopazSourceString = '';
-      AIndex: TTopazSourceSize = 0; ALine: TTopazSourceSize = 1;
-      AColumn: TTopazSourceSize = 0);
+      AIndex: TTopazSourceSize = 0; ALine: TTopazSourceCoord = 1;
+      AColumn: TTopazSourceCoord = 0);
 
     procedure Next(const AChar: TTopazSourceChar = #0);
     function RealIndex: TTopazSourceSize; inline;
@@ -596,7 +599,7 @@ end;
 
 constructor TTopazSourcePosition.Create(ASource: TTopazSourceString;
   AName: TTopazSourceString; AIndex: TTopazSourceSize;
-  ALine: TTopazSourceSize; AColumn: TTopazSourceSize);
+  ALine: TTopazSourceCoord; AColumn: TTopazSourceCoord);
 begin
   FileSource := ASource;
   FileName := AName;

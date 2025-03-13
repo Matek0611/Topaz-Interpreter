@@ -17,7 +17,7 @@ uses
   Classes, SysUtils, Math,
   Topaz.Parser.Common, Topaz.Parser.Expressions, Topaz.Parser.Statements,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.ErrorCodes, Topaz.Lexer,
-  Topaz.ByteCode.Operators, Topaz.ByteCode.Interpreter;
+  Topaz.ByteCode.Operators, Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types;
 
 type
 
@@ -2208,15 +2208,26 @@ end;
 procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
   ACode: TTopazXRuntimeCode);
 
-const
-  SIZE_OF_STR_LITERAL = SizeOf(PTopazSourceString);
-
-  procedure IncSize(v: SizeInt); inline;
+  procedure AddVirtualCode(AVirtualCode: TTopazXVirtualCode);
   begin
-    SetLength(ACode, Length(ACode) + v);
+    SetLength(ACode, Length(ACode) + 1);
+    ACode[High(ACode)] := AVirtualCode;
   end;
 
-  function GetType(typexpr: TTopazExpression): UInt32; //inline;
+  function GetStringLiteral(AValue: TTopazSourceString; AHash: UInt32 = 0): PtrUInt; inline;
+  var
+    p: PTopazSourceString;
+  begin
+    if AHash = 0 then
+      AHash := Hash(AValue);
+
+    FNames[AHash]; // ensure that literal exists
+    p := @FNames.Mutable(AHash)^.Value;
+
+    Result := {%H-}PtrUInt(p);
+  end;
+
+  function GetType(typexpr: TTopazExpression): UInt32; inline;
   var
     tname: UnicodeString;
   begin
@@ -2243,110 +2254,72 @@ const
     end;
   end;
 
-  procedure AddStringLiteral(AValue: TTopazSourceString; AStart: SizeInt; AHash: UInt32 = 0); inline;
+  procedure AnalyzeDocComment(sdoc: TTopazSourceString; AName: UInt32); inline;
   var
-    p: PTopazSourceString;
-  begin
-    if AValue = '' then exit;
-
-    if AHash = 0 then
-      AHash := Hash(AValue);
-
-    FNames[AHash]; // ensure that literal exists
-    p := @FNames.Mutable(AHash)^.Value;
-
-    Move(p, ACode[AStart], SizeOf(p));
-  end;
-
-  procedure AnalyzeDocComment(sdoc: TTopazSourceString; start: SizeInt; var len: SizeInt; AName: UInt32); inline;
+    VirtualCode: TTopazXVirtualCode;
   begin
     if sdoc = '' then exit;
 
-    IncSize(1 + SizeOf(UInt32) + SIZE_OF_STR_LITERAL);
-    len += 1 + SizeOf(UInt32) + SIZE_OF_STR_LITERAL;
+    with VirtualCode do begin
+      Reset;
+      Instruction := viDoc;
+      Modes[msDestination] := rmReference;
+      Destination := AName;
+      Source.Immediate := GetStringLiteral(sdoc);
+    end;
 
-    ACode[start] := Ord(vcDoc);
-    Move(AName, ACode[start + 1], SizeOf(UInt32));
-    AddStringLiteral(sdoc, start + 1 + SizeOf(UInt32));
+    AddVirtualCode(VirtualCode);
   end;
 
-  procedure AnalyzeDocPos(p: TTopazSourcePosition; start: SizeInt; var len: SizeInt); inline;
+  procedure AnalyzeDocPos(p: TTopazSourcePosition); inline;
+  var
+    VirtualCode: TTopazXVirtualCode;
   begin
     if p = TTopazSourcePosition.Empty then exit;
 
-    IncSize(1 + 3 * SizeOf(TTopazSourceSize));
-    len += 1 + 3 * SizeOf(TTopazSourceSize);
-
-    ACode[start] := Ord(vcPos);
-    Move(p.Index, ACode[start + 1], SizeOf(TTopazSourceSize));
-    Move(p.Line, ACode[start + 1 + SizeOf(TTopazSourceSize)], SizeOf(TTopazSourceSize));
-    Move(p.Column, ACode[start + 1 + 2 * SizeOf(TTopazSourceSize)], SizeOf(TTopazSourceSize));
-  end;
-
-  procedure AnalyzeDirectives(s: TTopazStatement; start: SizeInt; var len: SizeInt; AName: UInt32);
-  var
-    ht: TTopazHintDirectiveKind;
-  begin
-    for ht in s.HintDirectivesKinds do begin
-      IncSize(2 + SizeOf(UInt32));
-      len += 2 + SizeOf(UInt32);
-
-      if s.HintDirectives[ht] <> '' then begin
-        IncSize(SizeOf(TTopazSourceString));
-        ACode[start] := Ord(vcHintm);
-        Move(AName, ACode[start + 1], SizeOf(UInt32));
-        ACode[start + 1 + SizeOf(UInt32)] := Ord(ht);
-        Move(s.HintDirectives[ht], ACode[start + 2 + SizeOf(UInt32)], SizeOf(TTopazSourceString));
-        start += SizeOf(TTopazSourceString);
-        len += SizeOf(TTopazSourceString);
-      end else begin
-        ACode[start] := Ord(vcHint);
-        Move(AName, ACode[start + 1], SizeOf(UInt32));
-        ACode[start + 1 + SizeOf(UInt32)] := Ord(ht);
-      end;
-
-      start += 2 + SizeOf(UInt32);
+    with VirtualCode do begin
+      Reset;
+      Instruction := viPos;
+      Modes[msFirstSource] := rmImmediate;
+      Modes[msSecondSource] := rmImmediate;
+      Source.First := p.Line;
+      Source.Second := p.Column;
     end;
+
+    AddVirtualCode(VirtualCode);
   end;
 
-  procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; var len: SizeInt); forward;
+  function AnalyzeExpression(e: TTopazExpression): UInt32; forward;
 
-  procedure AnalyzeAttributes(s: TTopazStatement; start: SizeInt; var len: SizeInt; AName: UInt32);
+  procedure AnalyzeAttributes(s: TTopazStatement; AName: UInt32);
   var
-    i, dlen: SizeInt;
+    i: SizeInt;
     pe: TTopazPackExpression;
+    VirtualCode: TTopazXVirtualCode;
   begin
     if not Assigned(s.Attributes) then exit;
 
     pe := TTopazPackExpression(s.Attributes);
 
     for i := 0 to pe.Elements.Count-1 do begin
-      dlen := 0;
-      AnalyzeExpression(pe.Elements[i], start, dlen);
-      len += dlen;
-      start += dlen;
-
-      IncSize(1 + SizeOf(UInt32));
-      len += 1 + SizeOf(UInt32);
-      ACode[start] := Ord(vcAttr);
-      Move(AName, ACode[start + 1], SizeOf(UInt32));
-      start += 1 + SizeOf(UInt32);
+      with VirtualCode do begin
+        Reset;
+        Instruction := viAttr;
+        Modes[msFirstSource] := rmImmediate;
+        Modes[msSecondSource] := rmImmediate;
+        Source.First := AName;
+        Source.Second := AnalyzeExpression(pe.Elements[i]);
+      end;
     end;
   end;
 
-  procedure AnalyzeExpression(e: TTopazExpression; start: SizeInt; var len: SizeInt);
+  function AnalyzeExpression(e: TTopazExpression): UInt32;
   var
-    dlen: SizeInt = 0;
     h: UInt32;
 
     procedure AnalyzeInternalPos; inline;
     begin
-      dlen := 0;
-      AnalyzeDocPos(e.StartPos, start, dlen);
-      len += dlen;
-      start += dlen;
-      IncSize(1);
-      len += 1;
+      AnalyzeDocPos(e.StartPos);
     end;
 
     function AnalyzeLiteralUnary: Boolean; inline;
@@ -2373,9 +2346,7 @@ const
       if not obj.IsManaged then
         obj.Free;
 
-      dlen := 0;
-      AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand), start, dlen);
-      len += dlen;
+      AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand));
     end;
 
     function AnalyzeLiteralBinary: Boolean; inline;
@@ -2405,9 +2376,7 @@ const
       if not objl.IsManaged then
         objl.Free;
 
-      dlen := 0;
-      AnalyzeExpression(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left), start, dlen);
-      len += dlen;
+      AnalyzeExpression(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left));
     end;
 
   begin
