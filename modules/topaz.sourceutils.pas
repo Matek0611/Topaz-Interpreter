@@ -29,7 +29,7 @@ type
   RawPointerArray = array of Pointer;
   TBooleanArray = packed array of Boolean;
   TByteArray = packed array of Byte;
-  TTopazXRuntimeCode = array of TTopazXVirtualCode;
+  TTopazXRuntimeCode = TTopazVirtualByteCode;
   TTopazJITCode = TByteArray;
   TVarRecArray = array of TVarRec;
   TVariantArray = array of Variant;
@@ -272,6 +272,7 @@ type
   function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
   function VariantArrayOfConst(AArray: TVariantArray): TVarRecArray;
   function TextHas(const AText: UnicodeString; const AFragments: array of UnicodeString): Boolean;
+
 
   generic procedure Swap<T>(var A, B: T); overload;
 

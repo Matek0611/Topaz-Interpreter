@@ -857,6 +857,37 @@ type
     procedure AddRefVar(AName: UInt32; ARef: TTopazXVariable); inline;
   end;
 
+  { TTopazXRegisters }
+  {
+    R0..Rn (n = 8 by default) - topaz objects stored in registers
+    C - condition for checking boolean values
+  }
+
+  TTopazXRegisters = class
+  public type
+
+    { TRegisterList }
+
+    TRegisterList = class(specialize TTopazObjectList<TTopazXObject>)
+    protected
+      procedure ElementFree(var AElement: TTopazXObject); override;
+    public
+      constructor Create;
+    end;
+  private
+    FC: Boolean;
+    FR: TRegisterList;
+
+    function GetR(const AIndex: UInt32): TTopazXObject; inline;
+    procedure SetR(const AIndex: UInt32; AValue: TTopazXObject); inline;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    property C: Boolean read FC write FC;
+    property R[const AIndex: UInt32]: TTopazXObject read GetR write SetR;
+  end;
+
   { TTopazXObjectValues }
 
   TTopazXObjectValues = class(specialize TTopazList<TTopazXObject>)
@@ -1069,6 +1100,8 @@ type
 
   TTopazXVirtualMachineWarning = procedure(AKind: TTopazWarningCode;
     AFileName, AMsg: UnicodeString; APos: TTopazSourcePosition);
+  TTopazXVirtualMachineByteCodeEmitted = procedure(AByteCode: TTopazXRuntimeCode;
+    var ARun: Boolean);
 
   { TTopazXVirtualMachine }
 
@@ -1080,6 +1113,7 @@ type
     FLastError: TTopazExceptionInfo;
     FModules: TTopazXModules;
     FNamespaces: TTopazXNamespaces;
+    FOnByteCodeEmitted: TTopazXVirtualMachineByteCodeEmitted;
     FOnWarning: TTopazXVirtualMachineWarning;
     FPackages: TTopazInternalPackageManager;
     FPreprocessor: TTopazSourceLexerData;
@@ -1120,6 +1154,7 @@ type
     property Packages: TTopazInternalPackageManager read FPackages;
     property GC: TTopazXGarbageCollector read FGC;
     property OnWarning: TTopazXVirtualMachineWarning read FOnWarning write FOnWarning;
+    property OnByteCodeEmitted: TTopazXVirtualMachineByteCodeEmitted read FOnByteCodeEmitted write FOnByteCodeEmitted;
   end;
 
 const
@@ -4992,6 +5027,60 @@ begin
   Self[AName] := ARef;
 end;
 
+{ TTopazXRegisters }
+
+function TTopazXRegisters.GetR(const AIndex: UInt32): TTopazXObject;
+begin
+  if (AIndex < 0) or (AIndex >= FR.Count) then
+    exit(nil);
+
+  Result := FR[AIndex];
+end;
+
+procedure TTopazXRegisters.SetR(const AIndex: UInt32; AValue: TTopazXObject);
+begin
+  if (AIndex < 0) or (AIndex > MAX_REGISTERS_COUNT) then
+    exit;
+
+  if AIndex >= FR.Count then
+    FR.Resize(AIndex + 1, nil)
+  else if Assigned(FR[AIndex]) then
+    FR.ElementFree(FR[AIndex]);
+
+  FR[AIndex] := AValue;
+end;
+
+constructor TTopazXRegisters.Create;
+begin
+  inherited Create;
+
+  FC := False;
+  FR := TRegisterList.Create;
+end;
+
+destructor TTopazXRegisters.Destroy;
+begin
+  FR.Free;
+
+  inherited Destroy;
+end;
+
+{ TTopazXRegisters.TRegisterList }
+
+procedure TTopazXRegisters.TRegisterList.ElementFree(var AElement: TTopazXObject
+  );
+begin
+  if not Assigned(AElement) or not AElement.IsCollectable then
+    exit;
+
+  FreeAndNil(AElement);
+end;
+
+constructor TTopazXRegisters.TRegisterList.Create;
+begin
+  inherited Create(Self.TTopazListOfT.Create(nil, nil, nil, nil, nil, nil, nil, nil));
+end;
+
 { TTopazXObjectValues }
 
 procedure TTopazXObjectValues.PushValue(AObject: TTopazXObject);
@@ -5909,6 +5998,7 @@ begin
   FCS := TCriticalSection.Create;
   FGC := TTopazXGarbageCollector.Create;
   FOnWarning := nil;
+  FOnByteCodeEmitted := nil;
 
   FLastError.Clear;
   FVerbosity := vmvModerate;
@@ -5962,6 +6052,10 @@ begin
         for i := 0 to statements.Count-1 do begin
           SetLength(bc, 0);
           emitter.Emit(statements[i], bc);
+
+          if Assigned(FOnByteCodeEmitted) then
+            FOnByteCodeEmitted(bc);
+
           RunByteCode(bc, AFileName, ACode, emitter);
         end;
       finally

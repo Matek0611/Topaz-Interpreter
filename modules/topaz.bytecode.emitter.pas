@@ -2207,11 +2207,47 @@ end;
 
 procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
   ACode: TTopazXRuntimeCode);
+type
+  TRegisters = array of Boolean;
+  TUsedRegisters = array of UInt32;
+var
+  Registers: TRegisters;
 
   procedure AddVirtualCode(AVirtualCode: TTopazXVirtualCode);
   begin
     SetLength(ACode, Length(ACode) + 1);
     ACode[High(ACode)] := AVirtualCode;
+  end;
+
+  function GetAvailableRegistry(AElement: TTopazAbstractElement; AExprRegisters: TUsedRegisters): UInt32;
+  var
+    i: UInt32;
+  begin
+    for i := Low(Registers) to High(Registers) do
+      if not Registers[i] then begin
+        Registers[i] := true;
+        exit(i);
+      end;
+
+    if Length(Registers) = MAX_REGISTERS_COUNT then
+      raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secRegistersOverflow, []);
+
+    SetLength(Registers, Min(Length(Registers) * 2, MAX_REGISTERS_COUNT));
+    Result := i + 1;
+    Registers[Result] := True;
+
+    SetLength(AExprRegisters, Length(AExprRegisters) + 1);
+    AExprRegisters[High(AExprRegisters)] := Result;
+  end;
+
+  procedure ClearRegistry(var AExprRegisters: TUsedRegisters);
+  var
+    i: UInt32;
+  begin
+    for i := Low(AExprRegisters) to High(AExprRegisters) do
+      Registers[AExprRegisters[i]] := false;
+
+    AExprRegisters := nil;
   end;
 
   function GetStringLiteral(AValue: TTopazSourceString; AHash: UInt32 = 0): PtrUInt; inline;
@@ -2225,6 +2261,11 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
     p := @FNames.Mutable(AHash)^.Value;
 
     Result := {%H-}PtrUInt(p);
+  end;
+
+  function GetVarConstID(AValue: TTopazVarConstExpression): UInt32;
+  begin
+    Result := Hash(TopazUpperCase(AValue.Identifier.Term));
   end;
 
   function GetType(typexpr: TTopazExpression): UInt32; inline;
@@ -2289,9 +2330,9 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
     AddVirtualCode(VirtualCode);
   end;
 
-  function AnalyzeExpression(e: TTopazExpression): UInt32; forward;
+  function AnalyzeExpression(e: TTopazExpression; r: TUsedRegisters): UInt32; forward;
 
-  procedure AnalyzeAttributes(s: TTopazStatement; AName: UInt32);
+  procedure AnalyzeAttributes(s: TTopazStatement; AName: UInt32; r: TUsedRegisters);
   var
     i: SizeInt;
     pe: TTopazPackExpression;
@@ -2308,12 +2349,12 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
         Modes[msFirstSource] := rmImmediate;
         Modes[msSecondSource] := rmImmediate;
         Source.First := AName;
-        Source.Second := AnalyzeExpression(pe.Elements[i]);
+        Source.Second := AnalyzeExpression(pe.Elements[i], r);
       end;
     end;
   end;
 
-  function AnalyzeExpression(e: TTopazExpression): UInt32;
+  function AnalyzeExpression(e: TTopazExpression; r: TUsedRegisters): UInt32;
   var
     h: UInt32;
 
@@ -2322,7 +2363,7 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
       AnalyzeDocPos(e.StartPos);
     end;
 
-    function AnalyzeLiteralUnary: Boolean; inline;
+    function AnalyzeLiteralUnary(var ARegister: UInt32): Boolean; inline;
     var
       obj, objr: TTopazXObject;
       operand: TTopazObjectKind;
@@ -2346,10 +2387,10 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
       if not obj.IsManaged then
         obj.Free;
 
-      AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand));
+      ARegister := AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand), r);
     end;
 
-    function AnalyzeLiteralBinary: Boolean; inline;
+    function AnalyzeLiteralBinary(var ARegister: UInt32): Boolean; inline;
     var
       objl, objr, objres: TTopazXObject;
       operandl, operandr, ures: TTopazObjectKind;
@@ -2376,44 +2417,51 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
       if not objl.IsManaged then
         objl.Free;
 
-      AnalyzeExpression(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left));
+      ARegister := AnalyzeExpression(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left), r);
     end;
 
+  var
+    VirtualCode: TTopazXVirtualCode;
+    Reg: UInt32;
   begin
     case e.Kind of
       ekLiteral: begin
-        AnalyzeInternalPos;
-        ACode[start] := Ord(vcPushl);
-        IncSize(SizeOf(PtrUInt));
-        Move(PtrUInt(FVM.GC.GetLiteral(TTopazXLiteralExpression(e))), ACode[start + 1], SizeOf(PtrUInt));
-        len += SizeOf(PtrUInt);
-      end;
-      ekVarConst: begin
-        AnalyzeInternalPos;
-        ACode[start] := Ord(vcPush);
-        IncSize(SizeOf(UInt32));
-        Move(Hash(TopazUpperCase(TTopazVarConstExpression(e).Identifier.Term)), ACode[start + 1], SizeOf(UInt32));
-        len += SizeOf(UInt32);
+        with VirtualCode do begin
+          Reset;
+          Instruction := viStore;
+          Source.Immediate := PtrUInt(FVM.GC.GetLiteral(TTopazXLiteralExpression(e)));
+        end;
+        AddVirtualCode(VirtualCode);
+        Result := GetAvailableRegistry(e, r);
       end;
       ekUnary: begin
         if (TTopazUnaryExpression(e).Operand.Kind = ekLiteral) and
-          AnalyzeLiteralUnary then exit;
+          AnalyzeLiteralUnary(Result) then exit;
 
-        dlen := 0;
-        AnalyzeExpression(TTopazUnaryExpression(e).Operand, start, dlen);
-        len += dlen;
-        start += dlen;
+        with VirtualCode do begin
+          Reset;
+          //Instruction := token -> vi;
+
+          if TTopazUnaryExpression(e).Operand.Kind = ekVarConst then begin
+            Reg := GetAvailableRegistry(e, r);
+            Modes[msFirstSource] := rmReference;
+            Source.First := GetVarConstID(TTopazVarConstExpression(TTopazUnaryExpression(e).Operand));
+          end else begin
+            Reg := AnalyzeExpression(TTopazUnaryExpression(e).Operand, r);
+            Modes[msFirstSource] := rmRegister;
+            Source.First := Reg;
+          end;
+
+          Modes[msDestination] := rmRegister;
+          Destination := Reg;
+        end;
 
         AnalyzeInternalPos;
-        ACode[start] := Ord(vcOpu);
-        IncSize(SizeOf(TTopazSourceTokenKind));
-        Move(TTopazUnaryExpression(e).Operation.Kind, ACode[start + 1], SizeOf(TTopazSourceTokenKind));
-        len += SizeOf(TTopazSourceTokenKind);
       end;
       ekBinary: begin
         if (TTopazBinaryExpression(e).Left.Kind = ekLiteral) and
           (TTopazBinaryExpression(e).Right.Kind = ekLiteral) and
-          AnalyzeLiteralBinary then exit;
+          AnalyzeLiteralBinary(Result) then exit;
 
         dlen := 0;
         AnalyzeExpression(TTopazBinaryExpression(e).Right, start, dlen);
@@ -2473,23 +2521,11 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
   begin
     case s.Kind of
       skExpression:
-        if TTopazExpressionStatement(s).Expression.Kind <> ekLiteral then begin
-          dlen := 0;
-          AnalyzeExpression(TTopazExpressionStatement(s).Expression, start, dlen);
-          len += dlen;
-          start += dlen;
-
-          IncSize(1);
-          ACode[start] := Ord(vcPop);
-          start += 1;
-          len += 1;
-        end;
+        if TTopazExpressionStatement(s).Expression.Kind <> ekLiteral then
+          AnalyzeExpression(TTopazExpressionStatement(s).Expression);
       skPack:
-        for i := 0 to TTopazPackStatement(s).Statements.Count-1 do begin
-          dlen := 0;
-          AnalyzeStatement(TTopazPackStatement(s).Statements[i], start + len, dlen);
-          len += dlen;
-        end;
+        for i := 0 to TTopazPackStatement(s).Statements.Count-1 do
+          AnalyzeStatement(TTopazPackStatement(s).Statements[i]);
       skBlock, skProtected:
         if not TTopazBlockStatement(s).Statements.Empty then begin
           IncSize(1 + SizeOf(SizeInt));
@@ -2709,11 +2745,11 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
     end;
   end;
 
-var
-  dlen: SizeInt = 0;
 begin
   ACode := nil;
-  AnalyzeStatement(AStatement, 0, dlen);
+  Registers := TRegisters.Create(False, False, False, False, False, False, False, False);
+
+  AnalyzeStatement(AStatement);
 end;
 
 function TTopazXEmitter.GetName(AHash: UInt32): TTopazSourceString;

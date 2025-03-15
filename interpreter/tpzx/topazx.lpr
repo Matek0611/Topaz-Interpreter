@@ -24,7 +24,7 @@ uses
   {$ENDIF}
   Interfaces, Classes, SysUtils, CustApp, Math,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI,
-  Topaz.ByteCode.Interpreter;
+  Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types;
 
 {$R *.res}
 
@@ -38,6 +38,7 @@ type
     UserCode, UserInput: TTopazSourceString;
     Interactive: Boolean;
     CUIEnabled: Boolean;
+    DisasmFile: TTopazSourceString;
 
     procedure DoRun; override;
   public
@@ -48,18 +49,60 @@ type
     procedure ShowException(E: Exception); override;
   end;
 
-  procedure VMWarningEvent(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
-    APos: TTopazSourcePosition);
-  var
-    msg: UnicodeString;
-  begin
-    msg := UnicodeFormat(TopazWarningName, [Ord(AKind)]) + ': ' + AMsg;
+var
+  Application: TTopazXApplication;
+  {$IFDEF WINDOWS} OldConsoleEncoding: TSystemCodePage; {$ENDIF}
 
-    if APos <> TTopazSourcePosition.Empty then
-      msg := UnicodeFormat(TopazErrorPositionDescription, [AFileName, APos.Line, APos.Column]) + msg;
+procedure VMWarningEvent(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
+  APos: TTopazSourcePosition);
+var
+  msg: UnicodeString;
+begin
+  msg := UnicodeFormat(TopazWarningName, [Ord(AKind)]) + ': ' + AMsg;
 
-    ConsoleErrorLine(msg, ConsoleRGB(9, 105, 218));
+  if APos <> TTopazSourcePosition.Empty then
+    msg := UnicodeFormat(TopazErrorPositionDescription, [AFileName, APos.Line, APos.Column]) + msg;
+
+  ConsoleErrorLine(msg, ConsoleRGB(9, 105, 218));
+end;
+
+procedure CUIVMWarningEvent(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
+  APos: TTopazSourcePosition);
+begin
+  //
+end;
+
+procedure VMByteCodeEmittedEvent(AByteCode: TTopazXRuntimeCode; var ARun: Boolean);
+var
+  ss: TStringStream;
+begin
+  if Application.DisasmFile <> '' then begin
+    ARun := False;
+    try
+      ss := TStringStream.Create();
+      try
+        ss.LoadFromFile(Application.DisasmFile);
+        ss.Seek(0, soEnd);
+        ss.WriteUnicodeString(ByteCodeToString(AByteCode) + LineEnding);
+        ss.SaveToFile(Application.DisasmFile);
+      finally
+        ss.Free;
+      end;
+    except
+    end;
+  end else begin
+    ConsoleErrorLine(LineEnding + ByteCodeToString(AByteCode), ConsoleRGB(255, 128, 0));
+    ARun := True;
   end;
+end;
+
+procedure CUIVMByteCodeEmittedEvent(AByteCode: TTopazXRuntimeCode; var ARun: Boolean);
+begin
+  //
+  ARun := True;
+end;
+
+{ TTopazXApplication }
 
 procedure TTopazXApplication.DoRun;
 var
@@ -103,7 +146,12 @@ begin
     end;
   end else begin
     try
-      if not VM.RunFromFile(TopazArguments[0]) and (VM.LastError.Code = -2) then
+      if HasOption('c', 'code') then
+        txt := GetOptionValue('c', 'code')
+      else
+        txt := TopazArguments[0];
+
+      if not VM.RunFromFile(txt) and (VM.LastError.Code = -2) then
         raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secReadFile, [TopazArguments[0]]);
     finally
       if VM.LastError.Occured and (VM.LastError.Kind = ETopazExit) then
@@ -117,6 +165,7 @@ end;
 constructor TTopazXApplication.Create(TheOwner: TComponent);
 var
   pom: String;
+  ss: TStringStream;
 begin
   inherited Create(TheOwner);
 
@@ -124,14 +173,19 @@ begin
   CaseSensitiveOptions := false;
   StopOnException := false;
   Interactive := HasOption('i', 'interactive') or not FileExists(TopazArguments[0]);
+  DisasmFile := '';
 
   if HasOption('virtual-terminal') then
     TerminalVirtualProcessing := true;
 
-  CUIEnabled := not HasOption('simple-repl');
+  CUIEnabled := HasOption('cui-repl');
 
   VM := TTopazXVirtualMachine.Create;
-  VM.OnWarning := @VMWarningEvent;
+
+  if Interactive and CUIEnabled then
+    VM.OnWarning := @CUIVMWarningEvent
+  else
+    VM.OnWarning := @VMWarningEvent;
 
   case LowerCase(GetOptionValue('v', 'verbosity')) of
     's', 'silent':
@@ -145,6 +199,29 @@ begin
   pom := Trim(GetOptionValue('p', 'packages')).DeQuotedString;
   if (pom <> '') and DirectoryExists(pom) then
     VM.Packages.Path := {%H-}pom;
+
+  if HasOption('d', 'disassemble') then begin
+    VM.OnByteCodeEmitted := @VMByteCodeEmittedEvent;
+
+    if Interactive and CUIEnabled then
+      VM.OnByteCodeEmitted := @CUIVMByteCodeEmittedEvent
+    else begin
+      DisasmFile := Trim(GetOptionValue('d', 'disassemble')).DeQuotedString;
+
+      if FileExists(DisasmFile) then
+      try
+        ss := TStringStream.Create();
+        try
+          ss.LoadFromFile(DisasmFile);
+          ss.Clear;
+          ss.SaveToFile(DisasmFile);
+        finally
+          ss.Free;
+        end;
+      except
+      end;
+    end;
+  end;
 
   pom := Trim(GetOptionValue('l', 'language')).DeQuotedString;
   if pom <> '' then
@@ -186,10 +263,6 @@ begin
   else
     ConsoleErrorLine(UnicodeFormat(TopazOtherErrorName + ': ' + '%s', [StringReplace(E.ToString, LineEnding, ' ', [rfReplaceAll])]), ConsoleRGB(255, 0, 0));
 end;
-
-var
-  Application: TTopazXApplication;
-  {$IFDEF WINDOWS} OldConsoleEncoding: TSystemCodePage; {$ENDIF}
 
 begin
   {$IFDEF WINDOWS}

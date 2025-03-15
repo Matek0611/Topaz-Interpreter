@@ -14,7 +14,7 @@ unit Topaz.ByteCode.Types;
 interface
 
 uses
-  Classes, SysUtils;
+  Classes, SysUtils, TypInfo;
 
 type
 
@@ -22,6 +22,13 @@ type
   TTopazXVirtualInstruction = (
     viNop := 0,
     viPos, viDoc,
+    viStore, viMov, viTest,
+    viVar, viConst, viAutoVar, viAutoConst,
+    viPlus, viMinus, viNot,
+    viAdd, viSub, viMul, viPow, viDiv, viFDiv, viMod, viAnd, viOr, viXor,
+    viNullC, viLt, viGt, viEq, viLte, viGte, viNEq, viDiff, viIn, viShl, viShr,
+    viAs, viIs,
+
     viAttr
 
     //vcPushl, vcPushstr, vcPush, vcPop,
@@ -46,6 +53,7 @@ type
   TTopazXVirtualCode = packed record
   public
     procedure Reset;
+    function ToString: UnicodeString;
   public
   case Byte of
     0: (
@@ -63,13 +71,91 @@ type
     );
   end;
 
+  TTopazVirtualByteCode = array of TTopazXVirtualCode;
+
+const
+  MAX_REGISTERS_COUNT = High(UInt32) div (SizeOf(Pointer) * 1024);
+
+  function ByteCodeToString(ACode: TTopazVirtualByteCode; ASimple: Boolean = False): UnicodeString;
+
 implementation
+
+function ByteCodeToString(ACode: TTopazVirtualByteCode; ASimple: Boolean
+  ): UnicodeString;
+var
+  i: SizeInt;
+begin
+  Result := '';
+
+  for i := Low(ACode) to High(ACode) do begin
+    if ASimple then
+      Result += IntToHex(ACode[i].Code[0]) + '[' + IntToHex(ACode[i].Code[0]) {%H-}+ ']'
+    else
+      Result += ACode[i].ToString;
+
+    if i < High(ACode) then
+      Result += LineEnding;
+  end;
+end;
 
 { TTopazXVirtualCode }
 
 procedure TTopazXVirtualCode.Reset;
 begin
   FillChar(Self, SizeOf(TTopazXVirtualCode), 0);
+end;
+
+function TTopazXVirtualCode.ToString: UnicodeString;
+
+  function ValToString(AValue: UInt64; AMode: TTopazXVirtualInstructionMode): UnicodeString;
+  begin
+    case AMode of
+      rmNone:
+        Result := '';
+      rmImmediate:
+        Result := '#';
+      rmReference:
+        Result := '@';
+      rmRegister:
+        Result := 'R';
+    end;
+
+    Result += {%H-}TrimLeft(IntToHex(AValue));
+  end;
+
+  function ImmToString(AMode: TTopazXVirtualInstructionMode): UnicodeString;
+  begin
+    Result := ValToString(Source.Immediate, AMode);
+  end;
+
+  function AddrToString(AModeSpace: TTopazXVirtualInstructionModeSpace): UnicodeString;
+  begin
+    case AModeSpace of
+      msDestination:
+        Result := ValToString(Destination, Modes[AModeSpace]);
+      msFirstSource:
+        Result := ValToString(Source.First, Modes[AModeSpace]);
+      msSecondSource:
+        Result := ValToString(Source.Second, Modes[AModeSpace]);
+    end;
+  end;
+
+begin
+  Result := UnicodeString({%H-}LowerCase(Copy(GetEnumName(TypeInfo(TTopazXVirtualInstruction), Integer(Instruction)), 3))) + ' ';
+
+  try
+    case Instruction of
+      viPos:
+        Result += AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
+      viDoc:
+        Result += AddrToString(msDestination);
+      viStore:
+        Result += ImmToString(rmReference);
+      //...
+    end;
+  except
+    Result := '';
+  end;
 end;
 
 end.

@@ -29,7 +29,7 @@ type
     secDirectiveExists, secDuplicateIdentifier, secIdentifierNotFound,
     secAbstractBody, secReservedName, secOutsideLoop,
     secUnsupportedNativeType, secUnsupportedNativeArch,
-    secInvalidPreprocessor
+    secInvalidPreprocessor, secRegistersOverflow
   );
 
   TTopazRuntimeErrorCode = (
@@ -191,6 +191,7 @@ begin
   TopazSyntaxErrorNames[secUnsupportedNativeType] := 'Currently, "%s" type is not supported in a native function.';
   TopazSyntaxErrorNames[secUnsupportedNativeArch] := 'Currently, native functions are not supported on your CPU (%s).';
   TopazSyntaxErrorNames[secInvalidPreprocessor] := 'Invalid preprocessor construction.';
+  TopazSyntaxErrorNames[secRegistersOverflow] := 'Register overflow due to too many complex expressions.';
 
   TopazRuntimeErrorNames[recUnknown] := 'Unknown.';
   TopazRuntimeErrorNames[recInvalidOperation] := 'Invalid operation.';
@@ -224,8 +225,12 @@ begin
   TopazHelpInfo[12] := 'verbosity level';
   TopazHelpInfo[13] := 'Sets the verbosity level to one of the following: s/silent (no notifications), m/moderate (errors only), l/loud (all message types).';
   TopazHelpInfo[14] := 'Forces formatting of the virtual terminal.';
-  TopazHelpInfo[15] := 'In interactive mode, disables the console IDE interface and switches Topaz to simple REPL mode.';
-  TopazHelpInfo[16] := 'Displays basic information about Topaz and exits immediately.';
+  TopazHelpInfo[15] := 'In interactive mode, enables the console IDE interface.';
+  TopazHelpInfo[16] := 'Interprets the given Topaz source code (does not work in interactive mode).';
+  TopazHelpInfo[17] := 'code';
+  TopazHelpInfo[18] := 'Displays basic information about Topaz and exits immediately.';
+  TopazHelpInfo[19] := 'file';
+  TopazHelpInfo[20] := 'Disassembles the compiled Topaz source code and writes it to file (when a file path is given) or displays it to the console (otherwise).';
 
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR := 'Illegal character "%s".';
   TOPAZ_RS_SOURCE_EXPECTED := '"%s" expected but "%s" found.';
@@ -333,6 +338,7 @@ begin
   TopazSyntaxErrorNames[secUnsupportedNativeType] := 'Obecnie typ „%s” nie jest wspierany w natywnych funkcjach.';
   TopazSyntaxErrorNames[secUnsupportedNativeArch] := 'Obecnie natywne funkcje nie są wspierane na twoim CPU (%s).';
   TopazSyntaxErrorNames[secInvalidPreprocessor] := 'Nieprawidłowa konstrukcja preprocesora.';
+  TopazSyntaxErrorNames[secRegistersOverflow] := 'Przepełnienie rejestrów ze względu na zbyt dużą liczbę skomplikowanych wyrażeń.';
 
   TopazRuntimeErrorNames[recUnknown] := 'Nieznany.';
   TopazRuntimeErrorNames[recInvalidOperation] := 'Niedozwolona operacja.';
@@ -366,8 +372,12 @@ begin
   TopazHelpInfo[12] := 'poziom gadatliwości';
   TopazHelpInfo[13] := 'Ustawia poziom gadatliwości na jeden z podanych: s/silent (brak powiadomień), m/moderate (tylko błędy), l/loud (wszystkie typy komunikatów).';
   TopazHelpInfo[14] := 'Wymusza formatowanie wirtualnego terminala.';
-  TopazHelpInfo[15] := 'W trybie interaktywnym wyłącza konsolowy interfejs IDE i przełącza Topaza w tryb prostego REPLa.';
-  TopazHelpInfo[16] := 'Wyświetla podstawowe informacje o Topazie i natychmiast kończy działanie.';
+  TopazHelpInfo[15] := 'W trybie interaktywnym włącza konsolowy interfejs IDE.';
+  TopazHelpInfo[16] := 'Interpretuje podany kod źródłowy Topaza (nie działa w trybie interaktywnym).';
+  TopazHelpInfo[17] := 'kod';
+  TopazHelpInfo[18] := 'Wyświetla podstawowe informacje o Topazie i natychmiast kończy działanie.';
+  TopazHelpInfo[19] := 'plik';
+  TopazHelpInfo[20] := 'Wykonuje dezasemblację skompilowanego kodu źródłowego Topaza i zapisuje go do pliku (jeśli podano ścieżkę do pliku) lub wyświetla na konsoli (w przeciwnym wypadku).';
 
   TOPAZ_RS_SOURCE_ILLEGAL_CHAR := 'Niedozwolony znak „%s”.';
   TOPAZ_RS_SOURCE_EXPECTED := 'Oczekiwano „%s”, ale znaleziono „%s”.';

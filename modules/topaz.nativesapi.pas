@@ -430,8 +430,10 @@ begin
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-p' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--packages', TopazHelpInfo[10], TopazHelpInfo[11]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-v' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--verbosity', TopazHelpInfo[12], TopazHelpInfo[13]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '--virtual-terminal', '-', TopazHelpInfo[14]]);
-  table.AddRow([ConsoleAEC(AEC_ITALIC) + '--simple-repl', '-', TopazHelpInfo[15]]);
-  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[16]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '--cui-repl', '-', TopazHelpInfo[15]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-c' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--code', TopazHelpInfo[16], TopazHelpInfo[17]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[18]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-d' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--disassemble', TopazHelpInfo[19] + '*', TopazHelpInfo[20]]);
 
   Result += ConsoleRGB(255, 124, 0) + TopazHelpInfo[2] + ConsoleResetStyles + LineEnding + table.AsText;
 end;
@@ -736,7 +738,7 @@ begin
     if p[1] <> '-' then
       break;
 
-    if LowerCase(p[2]) in ['v', 'p', 'l'] then // interpreter opts with an arg
+    if LowerCase(p[2]) in ['v', 'p', 'l', 'c', 'd'] then // interpreter opts with an arg
       Inc(i);
 
     Inc(i);
