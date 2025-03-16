@@ -2440,7 +2440,7 @@ var
 
         with VirtualCode do begin
           Reset;
-          //Instruction := token -> vi;
+          Instruction := TokenKindToVI(TTopazUnaryExpression(e).Operation.Kind);
 
           if TTopazUnaryExpression(e).Operand.Kind = ekVarConst then begin
             Reg := GetAvailableRegistry(e, r);

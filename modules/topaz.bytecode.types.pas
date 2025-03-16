@@ -26,7 +26,7 @@ type
     viVar, viConst, viAutoVar, viAutoConst,
     viPlus, viMinus, viNot,
     viAdd, viSub, viMul, viPow, viDiv, viFDiv, viMod, viAnd, viOr, viXor,
-    viNullC, viLt, viGt, viEq, viLte, viGte, viNEq, viDiff, viIn, viShl, viShr,
+    viNullC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
 
     viAttr

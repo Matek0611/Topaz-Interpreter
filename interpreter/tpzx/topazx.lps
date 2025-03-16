@@ -8,8 +8,8 @@
       <Unit>
         <Filename Value="topazx.lpr"/>
         <IsPartOfProject Value="True"/>
-        <TopLine Value="78"/>
-        <CursorPos X="22" Y="80"/>
+        <TopLine Value="56"/>
+        <CursorPos X="83" Y="70"/>
         <UsageCount Value="209"/>
         <Loaded Value="True"/>
       </Unit>
@@ -17,8 +17,8 @@
         <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
         <UnitName Value="Topaz.ByteCode.Interpreter"/>
         <EditorIndex Value="3"/>
-        <TopLine Value="5619"/>
-        <CursorPos X="27" Y="5632"/>
+        <TopLine Value="5522"/>
+        <CursorPos X="39" Y="5535"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
       </Unit>
@@ -58,8 +58,8 @@
         <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
         <EditorIndex Value="9"/>
-        <TopLine Value="254"/>
-        <CursorPos X="3" Y="275"/>
+        <TopLine Value="682"/>
+        <CursorPos X="11" Y="693"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
       </Unit>
@@ -85,7 +85,7 @@
         <UnitName Value="Topaz.ErrorCodes"/>
         <EditorIndex Value="11"/>
         <TopLine Value="364"/>
-        <CursorPos X="86" Y="380"/>
+        <CursorPos X="103" Y="377"/>
         <UsageCount Value="102"/>
         <Loaded Value="True"/>
       </Unit>
@@ -103,7 +103,7 @@
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="4"/>
         <TopLine Value="2440"/>
-        <CursorPos X="42" Y="2443"/>
+        <CursorPos X="40" Y="2453"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -111,8 +111,8 @@
         <Filename Value="..\..\modules\topaz.parser.expressions.pas"/>
         <UnitName Value="Topaz.Parser.Expressions"/>
         <EditorIndex Value="17"/>
-        <TopLine Value="524"/>
-        <CursorPos X="16" Y="543"/>
+        <TopLine Value="46"/>
+        <CursorPos X="14" Y="56"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
       </Unit>
@@ -174,8 +174,8 @@
         <Filename Value="..\..\modules\topaz.bytecode.operators.pas"/>
         <UnitName Value="Topaz.ByteCode.Operators"/>
         <EditorIndex Value="6"/>
-        <TopLine Value="2049"/>
-        <CursorPos X="38" Y="2069"/>
+        <TopLine Value="2054"/>
+        <CursorPos X="15" Y="2061"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -211,8 +211,8 @@
         <Filename Value="..\..\modules\topaz.jit.pas"/>
         <UnitName Value="Topaz.JIT"/>
         <EditorIndex Value="12"/>
-        <TopLine Value="254"/>
-        <CursorPos X="13" Y="264"/>
+        <TopLine Value="290"/>
+        <CursorPos X="43" Y="302"/>
         <UsageCount Value="107"/>
         <Loaded Value="True"/>
       </Unit>
@@ -229,7 +229,7 @@
         <Filename Value="..\..\release\packages\topaz\Core.Natives.tpz"/>
         <EditorIndex Value="2"/>
         <TopLine Value="4"/>
-        <CursorPos X="6" Y="12"/>
+        <CursorPos X="51" Y="9"/>
         <UsageCount Value="119"/>
         <Loaded Value="True"/>
         <DefaultSyntaxHighlighter Value="None"/>
@@ -305,9 +305,9 @@
         <Filename Value="..\..\modules\topaz.bytecode.types.pas"/>
         <UnitName Value="Topaz.ByteCode.Types"/>
         <EditorIndex Value="5"/>
-        <TopLine Value="109"/>
-        <CursorPos X="37" Y="31"/>
-        <UsageCount Value="42"/>
+        <TopLine Value="19"/>
+        <CursorPos X="65" Y="32"/>
+        <UsageCount Value="43"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -385,31 +385,7 @@
     <OtherDefines Count="1">
       <Define0 Value="DEBUG"/>
     </OtherDefines>
-    <JumpHistory HistoryIndex="27">
-      <Position>
-        <Filename Value="topazx.lpr"/>
-        <Caret Line="168" Column="73" TopLine="154"/>
-      </Position>
-      <Position>
-        <Filename Value="topazx.lpr"/>
-        <Caret Line="191" Column="31" TopLine="178"/>
-      </Position>
-      <Position>
-        <Filename Value="topazx.lpr"/>
-        <Caret Line="80" Column="45" TopLine="71"/>
-      </Position>
-      <Position>
-        <Filename Value="topazx.lpr"/>
-        <Caret Line="87" Column="50" TopLine="71"/>
-      </Position>
-      <Position>
-        <Filename Value="topazx.lpr"/>
-        <Caret Line="85" Column="15" TopLine="71"/>
-      </Position>
-      <Position>
-        <Filename Value="topazx.lpr"/>
-        <Caret Line="86" Column="77" TopLine="71"/>
-      </Position>
+    <JumpHistory HistoryIndex="28">
       <Position>
         <Filename Value="topazx.lpr"/>
         <Caret Line="150" Column="31" TopLine="139"/>
@@ -425,10 +401,6 @@
       <Position>
         <Filename Value="topazx.lpr"/>
         <Caret Line="168" Column="6" TopLine="164"/>
-      </Position>
-      <Position>
-        <Filename Value="topazx.lpr"/>
-        <Caret Line="181" Column="43" TopLine="272"/>
       </Position>
       <Position>
         <Filename Value="..\..\modules\topaz.nativesapi.pas"/>
@@ -498,6 +470,38 @@
         <Filename Value="..\..\modules\topaz.bytecode.emitter.pas"/>
         <Caret Line="2443" Column="44" TopLine="2433"/>
       </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
+        <Caret Line="276" Column="19" TopLine="263"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
+        <Caret Line="595" Column="5" TopLine="585"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
+        <Caret Line="608" Column="24" TopLine="590"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
+        <Caret Line="610" Column="13" TopLine="590"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
+        <Caret Line="623" Column="20" TopLine="605"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
+        <Caret Line="640" Column="21" TopLine="623"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.bytecode.emitter.pas"/>
+        <Caret Line="2443" Column="79" TopLine="2433"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
+        <Caret Line="693" Column="11" TopLine="682"/>
+      </Position>
     </JumpHistory>
     <RunParams>
       <FormatVersion Value="2"/>
@@ -535,26 +539,25 @@
         <Item1 Value="C:\Windows\system32\cmd.exe /C ${TargetCmdLine}"/>
         <Item2 Value="C:\Windows\system32\cmd.exe \C ${TargetCmdLine}"/>
       </List>
-      <List Name="CommandLineParameters" Count="18">
+      <List Name="CommandLineParameters" Count="17">
         <Item1 Value="--verbosity=loud -i"/>
-        <Item3 Value="-w"/>
-        <Item4 Value="-v l &quot;.\tests\workflow.tpz&quot;"/>
-        <Item5 Value="-?"/>
-        <Item6 Value="--verbosity=loud -i --simple-repl"/>
-        <Item7 Value="-v l &quot;./tests/workflow.tpz&quot;"/>
-        <Item8 Value="-v l &quot;./demos/workflow.tpz&quot;"/>
-        <Item9 Value="-l en"/>
-        <Item10 Value="--verbosity=&quot;loud&quot; -i X"/>
-        <Item11 Value="--verbosity &quot;loud&quot; -i X"/>
-        <Item12 Value="--verbosity=&quot;loud&quot; -i"/>
-        <Item13 Value="-verbosity=&quot;loud&quot; -i"/>
-        <Item14 Value="-verbosity loud -i"/>
-        <Item15 Value="-verbosity loud"/>
-        <Item16 Value="-v loud"/>
-        <Item17 Value="--v loud"/>
-        <Item18 Value="--verbosity loud"/>
+        <Item2 Value="-w"/>
+        <Item3 Value="-v l &quot;.\tests\workflow.tpz&quot;"/>
+        <Item4 Value="-?"/>
+        <Item5 Value="--verbosity=loud -i --simple-repl"/>
+        <Item6 Value="-v l &quot;./tests/workflow.tpz&quot;"/>
+        <Item7 Value="-v l &quot;./demos/workflow.tpz&quot;"/>
+        <Item8 Value="-l en"/>
+        <Item9 Value="--verbosity=&quot;loud&quot; -i X"/>
+        <Item10 Value="--verbosity &quot;loud&quot; -i X"/>
+        <Item11 Value="--verbosity=&quot;loud&quot; -i"/>
+        <Item12 Value="-verbosity=&quot;loud&quot; -i"/>
+        <Item13 Value="-verbosity loud -i"/>
+        <Item14 Value="-verbosity loud"/>
+        <Item15 Value="-v loud"/>
+        <Item16 Value="--v loud"/>
+        <Item17 Value="--verbosity loud"/>
       </List>
-      <List Name="WorkingDirectory" Type="File" Count="1"/>
     </HistoryLists>
   </ProjectSession>
   <Debugging>

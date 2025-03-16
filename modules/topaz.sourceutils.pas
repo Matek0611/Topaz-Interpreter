@@ -272,7 +272,8 @@ type
   function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
   function VariantArrayOfConst(AArray: TVariantArray): TVarRecArray;
   function TextHas(const AText: UnicodeString; const AFragments: array of UnicodeString): Boolean;
-
+  function TokenKindToVI(const ATokenKind: TTopazSourceTokenKind): TTopazXVirtualInstruction;
+  function VIToTokenKind(const AVI: TTopazXVirtualInstruction): TTopazSourceTokenKind;
 
   generic procedure Swap<T>(var A, B: T); overload;
 
@@ -585,6 +586,114 @@ begin
   for i := Low(AFragments) to High(AFragments) do
     if Pos(AFragments[i], AText) > 0 then
       exit(True);
+end;
+
+function TokenKindToVI(const ATokenKind: TTopazSourceTokenKind
+  ): TTopazXVirtualInstruction;
+begin
+  case ATokenKind of
+    stkPlus:
+      Result := viPlus;
+    stkMinus:
+      Result := viMinus;
+    stkAsterisk:
+      Result := viMul;
+    stkDivI:
+      Result := viDiv;
+    stkDivR:
+      Result := viFDiv;
+    stkMod:
+      Result := viMod;
+    stkPower:
+      Result := viPow;
+    stkShl:
+      Result := viShl;
+    stkShr:
+      Result := viShr;
+    stkNot:
+      Result := viNot;
+    stkNotEqual:
+      Result := viNEq;
+    stkEqual:
+      Result := viEq;
+    stkLess:
+      Result := viLt;
+    stkGreater:
+      Result := viGt;
+    stkLessEqual:
+      Result := viLEq;
+    stkGreaterEqual:
+      Result := viGEq;
+    stkDifference:
+      Result := viDiff;
+    stkIn:
+      Result := viIn;
+    stkIs:
+      Result := viIs;
+    stkAnd:
+      Result := viAnd;
+    stkOr:
+      Result := viOr;
+    stkXor:
+      Result := viXor;
+    stkAs:
+      Result := viAs;
+    else Result := viNop;
+  end;
+end;
+
+function VIToTokenKind(const AVI: TTopazXVirtualInstruction
+  ): TTopazSourceTokenKind;
+begin
+  case AVI of
+    viPlus:
+      Result := stkPlus;
+    viMinus:
+      Result := stkMinus;
+    viMul:
+      Result := stkAsterisk;
+    viDiv:
+      Result := stkDivI;
+    viFDiv:
+      Result := stkDivR;
+    viMod:
+      Result := stkMod;
+    viPow:
+      Result := stkPower;
+    viShl:
+      Result := stkShl;
+    viShr:
+      Result := stkShr;
+    viNot:
+      Result := stkNot;
+    viNEq:
+      Result := stkNotEqual;
+    viEq:
+      Result := stkEqual;
+    viLt:
+      Result := stkLess;
+    viGt:
+      Result := stkGreater;
+    viLEq:
+      Result := stkLessEqual;
+    viGEq:
+      Result := stkGreaterEqual;
+    viDiff:
+      Result := stkDifference;
+    viIn:
+      Result := stkIn;
+    viIs:
+      Result := stkIs;
+    viAnd:
+      Result := stkAnd;
+    viOr:
+      Result := stkOr;
+    viXor:
+      Result := stkXor;
+    viAs:
+      Result := stkAs;
+    else Result := stkNone;
+  end;
 end;
 
 generic procedure Swap<T>(var A, B: T);
