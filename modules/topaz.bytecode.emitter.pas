@@ -2347,9 +2347,9 @@ var
         Reset;
         Instruction := viAttr;
         Modes[msFirstSource] := rmImmediate;
-        Modes[msSecondSource] := rmImmediate;
+        Modes[msSecondSource] := rmRegister;
         Source.First := AName;
-        Source.Second := AnalyzeExpression(pe.Elements[i], r);
+        Source.Second := AnalyzeExpression(pe.Elements[i], r); // fix this: what if equals to varconst?
       end;
     end;
   end;
@@ -2463,20 +2463,36 @@ var
           (TTopazBinaryExpression(e).Right.Kind = ekLiteral) and
           AnalyzeLiteralBinary(Result) then exit;
 
-        dlen := 0;
-        AnalyzeExpression(TTopazBinaryExpression(e).Right, start, dlen);
-        len += dlen;
-        start += dlen;
-        dlen := 0;
-        AnalyzeExpression(TTopazBinaryExpression(e).Left, start, dlen);
-        len += dlen;
-        start += dlen;
+        with VirtualCode do begin
+          Reset;
+          Instruction := TokenKindToVI(TTopazBinaryExpression(e).Operation.Kind);
+
+          if TTopazBinaryExpression(e).Left.Kind = ekVarConst then begin
+            Modes[msFirstSource] := rmReference;
+            Source.First := GetVarConstID(TTopazVarConstExpression(TTopazBinaryExpression(e).Left));
+          end else begin
+            Modes[msFirstSource] := rmRegister;
+            Source.First := AnalyzeExpression(TTopazBinaryExpression(e).Left, r);
+          end;
+
+          if TTopazBinaryExpression(e).Right.Kind = ekVarConst then begin
+            Modes[msSecondSource] := rmReference;
+            Source.Second := GetVarConstID(TTopazVarConstExpression(TTopazBinaryExpression(e).Right));
+          end else begin
+            Modes[msSecondSource] := rmRegister;
+            Source.Second := AnalyzeExpression(TTopazBinaryExpression(e).Right, r);
+          end;
+
+          if (TTopazBinaryExpression(e).Left.Kind = ekVarConst) and
+            (TTopazBinaryExpression(e).Right.Kind = ekVarConst) then
+            Destination := GetAvailableRegistry(e, r)
+          else if TTopazBinaryExpression(e).Left.Kind = ekVarConst then
+            Destination := Source.Second
+          else
+            Destination := Source.First;
+        end;
 
         AnalyzeInternalPos;
-        ACode[start] := Ord(vcOpb);
-        IncSize(SizeOf(TTopazSourceTokenKind));
-        Move(TTopazBinaryExpression(e).Operation.Kind, ACode[start + 1], SizeOf(TTopazSourceTokenKind));
-        len += SizeOf(TTopazSourceTokenKind);
       end;
       ekAssignment: begin
         h := Hash(TopazUpperCase(TTopazAssignmentExpression(e).Identifier.Term));
@@ -2501,12 +2517,12 @@ var
     end;
   end;
 
-  procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
+  procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement);
   begin
 
   end;
 
-  procedure AnalyzeNativeStatement(s: TTopazNativeStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
+  procedure AnalyzeNativeStatement(s: TTopazNativeStatement);
   begin
     if not IsNativeTopazSupported then
       raise ETopazSyntaxError.Create(s.StartPos, s.EndPos, secUnsupportedNativeArch, [{$i %FPCTargetCPU%}]);
@@ -2514,15 +2530,16 @@ var
 
   end;
 
-  procedure AnalyzeStatement(s: TTopazStatement; start: SizeInt; var len: SizeInt; ALevel: TTopazSourceString = '');
+  procedure AnalyzeStatement(s: TTopazStatement);
   var
     h: UInt32;
     i, dlen, startpos, prevpos, endpos: SizeInt;
+    r: TUsedRegisters = nil;
   begin
     case s.Kind of
       skExpression:
         if TTopazExpressionStatement(s).Expression.Kind <> ekLiteral then
-          AnalyzeExpression(TTopazExpressionStatement(s).Expression);
+          AnalyzeExpression(TTopazExpressionStatement(s).Expression, r);
       skPack:
         for i := 0 to TTopazPackStatement(s).Statements.Count-1 do
           AnalyzeStatement(TTopazPackStatement(s).Statements[i]);
@@ -2743,6 +2760,8 @@ var
       end;
 
     end;
+
+    ClearRegistry(r);
   end;
 
 begin
