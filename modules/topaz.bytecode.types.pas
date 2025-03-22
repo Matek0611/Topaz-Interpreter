@@ -28,21 +28,18 @@ type
     viAdd, viSub, viMul, viPow, viDiv, viFDiv, viMod, viAnd, viOr, viXor,
     viNullC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
-
+    viPushSF, viPopSF, viCSe, viCSl,
+    viJump, viJumpF, viJumpT,
+    viStop, viExit,
+    viArgNew, viArgPop,
     viAttr
 
-    //vcPushl, vcPushstr, vcPush, vcPop,
-    //vcVar, vcConst, vcAutoVar, vcAutoConst, vcRef,
-    //vcMove, vcSet,
-    //vcPushsf, vcPopsf,
-    //vcCse, vcCsl,
-    //vcDoc, vcHint, vcHintm, vcAttr,
-    //vcOpu, vcOpb, vcTest,
-    //vcJump, vcJumpf, vcJumpt,
+    //vcRef,
+    //vcHint, vcHintm,
     //vcTrye, vcTryl,
     //vcMemb, vcGet,
     //vcCall, vcCallext, vcYield,
-    //vcRet, vcExit, vcExitv, vcStop, vcStopc
+    //vcRet, vcExit, vcExitv
   );
   TTopazXVirtualInstructionModeSpace = (msDestination, msFirstSource, msSecondSource);
   TTopazXVirtualInstructionMode = (rmNone, rmImmediate, rmReference, rmRegister);
@@ -147,15 +144,35 @@ begin
     case Instruction of
       viPos:
         Result += AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
-      viDoc:
+      viDoc, viPushSF:
         Result += AddrToString(msDestination);
       viStore:
-        Result += ImmToString(rmReference);
-      //...
+        Result += AddrToString(msDestination) + ', ' + ImmToString(rmReference);
+      viMov:
+        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
+      viAutoVar, viAutoConst:
+        Result += ImmToString(rmReference) + ' [' + AddrToString(msFirstSource) + ']';
+      viVar, viConst:
+        Result += ImmToString(rmReference) + ': ' + AddrToString(msDestination);
+      viTest, viPlus, viMinus, viNot:
+        Result += AddrToString(msFirstSource);
+      viJump, viJumpT, viJumpF:
+        Result += '^' + ImmToString(rmImmediate);
+      viAdd..viShr:
+        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
+      viStop, viExit:
+        if Modes[msDestination] <> rmNone then
+          Result += '[' + AddrToString(msDestination) + ']';
+      viAttr:
+        Result += AddrToString(msFirstSource) + ' :: ' + AddrToString(msSecondSource);
+      viPopSF, viCSe, viCSl: {...};
+      else raise Exception.Create('');
     end;
   except
     Result := '';
   end;
+
+  Result := Trim(Result);
 end;
 
 end.

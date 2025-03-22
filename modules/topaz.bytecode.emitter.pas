@@ -2219,7 +2219,7 @@ var
     ACode[High(ACode)] := AVirtualCode;
   end;
 
-  function GetAvailableRegistry(AElement: TTopazAbstractElement; AExprRegisters: TUsedRegisters): UInt32;
+  function GetAvailableRegistry(AElement: TTopazAbstractElement; var AExprRegisters: TUsedRegisters): UInt32;
   var
     i: UInt32;
   begin
@@ -2330,9 +2330,9 @@ var
     AddVirtualCode(VirtualCode);
   end;
 
-  function AnalyzeExpression(e: TTopazExpression; r: TUsedRegisters): UInt32; forward;
+  function AnalyzeExpression(e: TTopazExpression; var r: TUsedRegisters): UInt32; forward;
 
-  procedure AnalyzeAttributes(s: TTopazStatement; AName: UInt32; r: TUsedRegisters);
+  procedure AnalyzeAttributes(s: TTopazStatement; AName: UInt32; var r: TUsedRegisters);
   var
     i: SizeInt;
     pe: TTopazPackExpression;
@@ -2346,15 +2346,22 @@ var
       with VirtualCode do begin
         Reset;
         Instruction := viAttr;
-        Modes[msFirstSource] := rmImmediate;
-        Modes[msSecondSource] := rmRegister;
+
+        Modes[msFirstSource] := rmReference;
         Source.First := AName;
-        Source.Second := AnalyzeExpression(pe.Elements[i], r); // fix this: what if equals to varconst?
+
+        if pe.Elements[i].Kind = ekVarConst then begin
+          Modes[msSecondSource] := rmReference;
+          Source.Second := GetVarConstID(TTopazVarConstExpression(pe.Elements[i]));
+        end else begin
+          Modes[msSecondSource] := rmRegister;
+          Source.Second := AnalyzeExpression(pe.Elements[i], r);
+        end;
       end;
     end;
   end;
 
-  function AnalyzeExpression(e: TTopazExpression; r: TUsedRegisters): UInt32;
+  function AnalyzeExpression(e: TTopazExpression; var r: TUsedRegisters): UInt32;
   var
     h: UInt32;
 
@@ -2429,11 +2436,15 @@ var
         with VirtualCode do begin
           Reset;
           Instruction := viStore;
+          Modes[msDestination] := rmRegister;
+          Destination := GetAvailableRegistry(e, r);
           Source.Immediate := PtrUInt(FVM.GC.GetLiteral(TTopazXLiteralExpression(e)));
         end;
         AddVirtualCode(VirtualCode);
-        Result := GetAvailableRegistry(e, r);
+        Result := VirtualCode.Destination;
       end;
+      ekVarConst:
+        Result := GetVarConstID(TTopazVarConstExpression(e));
       ekUnary: begin
         if (TTopazUnaryExpression(e).Operand.Kind = ekLiteral) and
           AnalyzeLiteralUnary(Result) then exit;
@@ -2499,11 +2510,6 @@ var
 
         if TTopazAssignmentExpression(e).Operation.Kind in [stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual] then begin
           AnalyzeInternalPos;
-          ACode[start] := Ord(vcPush);
-          IncSize(SizeOf(UInt32));
-          Move(h, ACode[start + 1], SizeOf(UInt32));
-          len += SizeOf(UInt32);
-          start += SizeOf(UInt32);
 
 
         end;
@@ -2530,11 +2536,11 @@ var
 
   end;
 
-  procedure AnalyzeStatement(s: TTopazStatement);
+  procedure AnalyzeStatement(s: TTopazStatement; var r: TUsedRegisters);
   var
-    h: UInt32;
-    i, dlen, startpos, prevpos, endpos: SizeInt;
-    r: TUsedRegisters = nil;
+    h, vreg: UInt32;
+    i, prevpos, startpos, endpos: SizeInt;
+    VirtualCode: TTopazXVirtualCode;
   begin
     case s.Kind of
       skExpression:
@@ -2542,32 +2548,30 @@ var
           AnalyzeExpression(TTopazExpressionStatement(s).Expression, r);
       skPack:
         for i := 0 to TTopazPackStatement(s).Statements.Count-1 do
-          AnalyzeStatement(TTopazPackStatement(s).Statements[i]);
+          AnalyzeStatement(TTopazPackStatement(s).Statements[i], r);
       skBlock, skProtected:
         if not TTopazBlockStatement(s).Statements.Empty then begin
-          IncSize(1 + SizeOf(SizeInt));
-          ACode[start] := Ord(vcPushsf);
-          prevpos := start + 1;
-          start += 1 + SizeOf(SizeInt);
-          len += 1 + SizeOf(SizeInt);
+          with VirtualCode do begin
+            Reset;
+            Instruction := viPushSF;
+            Modes[msDestination] := rmImmediate;
+          end;
+          AddVirtualCode(VirtualCode);
+
+          prevpos := High(ACode);
 
           if s.Kind = skProtected then begin
-            dlen := 0;
-            AnalyzeDocPos(s.StartPos, start, dlen);
-            len += dlen;
-            start += dlen;
+            AnalyzeDocPos(s.StartPos);
 
-            IncSize(1);
-            ACode[start] := Ord(vcCse);
-            start += 1;
-            len += 1;
+            with VirtualCode do begin
+              Reset;
+              Instruction := viCSe;
+            end;
+            AddVirtualCode(VirtualCode);
           end;
 
           for i := 0 to TTopazBlockStatement(s).Statements.Count-1 do begin
-            dlen := 0;
-            AnalyzeStatement(TTopazBlockStatement(s).Statements[i], start, dlen);
-            len += dlen;
-            start += dlen;
+            AnalyzeStatement(TTopazBlockStatement(s).Statements[i], r);
 
             // ignore unreachable statements
             if TTopazBlockStatement(s).Statements[i].Kind in [skBreak, skContinue, skExit, skStop] then
@@ -2575,188 +2579,166 @@ var
           end;
 
           if s.Kind = skProtected then begin
-            IncSize(1);
-            ACode[start] := Ord(vcCsl);
-            start += 1;
-            len += 1;
+            with VirtualCode do begin
+              Reset;
+              Instruction := viCSl;
+            end;
+            AddVirtualCode(VirtualCode);
           end;
 
-          IncSize(1);
-          ACode[start] := Ord(vcPopsf);
-          start += 1;
-          len += 1;
+          with VirtualCode do begin
+            Reset;
+            Instruction := viPopSF;
+          end;
+          AddVirtualCode(VirtualCode);
 
-          Move(start, ACode[prevpos], SizeOf(SizeInt));
+          ACode[prevpos].Destination := Length(ACode);
         end;
       skVarConstDecl: begin
+        if Assigned(TTopazVarConstDeclStatement(s).Expression) then
+          vreg := AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, r);
+
+        AnalyzeDocPos(TTopazVarConstDeclStatement(s).Name.StartPos);
+
         h := Hash(TTopazVarConstDeclStatement(s).Name.Term);
         FNames[h] := TTopazVarConstDeclStatement(s).Name.Term;
 
-        if Assigned(TTopazVarConstDeclStatement(s).Expression) then begin
-          dlen := 0;
-          AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, start, dlen);
-          len += dlen;
-          start += dlen;
-        end;
-
-        dlen := 0;
-        AnalyzeDocPos(TTopazVarConstDeclStatement(s).Name.StartPos, start, dlen);
-        len += dlen;
-        start += dlen;
-
-        IncSize(1 + SIZE_OF_STR_LITERAL);
+        VirtualCode.Reset;
+        VirtualCode.Source.Immediate := GetStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, h);
 
         if Assigned(TTopazVarConstDeclStatement(s).Typ) then begin
-          IncSize(SizeOf(UInt32));
-
           if TTopazVarConstDeclStatement(s).IsConst then
-            ACode[start] := Ord(vcConst)
+            VirtualCode.Instruction := viConst
           else
-            ACode[start] := Ord(vcVar);
+            VirtualCode.Instruction := viVar;
 
-          AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, h);
-          Move(GetType(TTopazVarConstDeclStatement(s).Typ), ACode[start + 1 + SIZE_OF_STR_LITERAL], SizeOf(UInt32));
-
-          len += SizeOf(UInt32);
-          start += SizeOf(UInt32);
+          VirtualCode.Modes[msDestination] := rmReference;
+          VirtualCode.Destination := GetType(TTopazVarConstDeclStatement(s).Typ);
         end else begin
           if TTopazVarConstDeclStatement(s).IsConst then
-            ACode[start] := Ord(vcAutoConst)
+            VirtualCode.Instruction := viAutoConst
           else
-            ACode[start] := Ord(vcAutoVar);
+            VirtualCode.Instruction := viAutoVar;
 
-          AddStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, start + 1, h);
+          if TTopazVarConstDeclStatement(s).Expression.Kind = ekVarConst then
+            VirtualCode.Modes[msDestination] := rmReference
+          else
+            VirtualCode.Modes[msDestination] := rmRegister;
+
+          VirtualCode.Destination := vreg;
         end;
 
-        len += 1 + SIZE_OF_STR_LITERAL;
-        start += 1 + SIZE_OF_STR_LITERAL;
+        AddVirtualCode(VirtualCode);
 
-        dlen := 0;
-        AnalyzeDirectives(s, start, dlen, h);
-        len += dlen;
-        start += dlen;
-
-        dlen := 0;
-        AnalyzeAttributes(s, start, dlen, h);
-        len += dlen;
-        start += dlen;
-
-        dlen := 0;
-        AnalyzeDocComment(s.Doc, start, dlen, h);
-        len += dlen;
-        start += dlen;
+        //AnalyzeDirectives(s, h);
+        AnalyzeAttributes(s, h, r);
+        AnalyzeDocComment(s.Doc, h);
 
         if not Assigned(TTopazVarConstDeclStatement(s).Expression) or
           not Assigned(TTopazVarConstDeclStatement(s).Typ) then exit;
 
-        IncSize(1 + SizeOf(UInt32));
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viMov;
+        VirtualCode.Modes[msDestination] := rmReference;
+        VirtualCode.Destination := Hash(TopazUpperCase(TTopazVarConstDeclStatement(s).Name.Term));
+        VirtualCode.Source.First := vreg;
 
-        ACode[start] := Ord(vcSet);
-        Move(Hash(TopazUpperCase(TTopazVarConstDeclStatement(s).Name.Term)), ACode[start + 1], SizeOf(UInt32));
+        if TTopazVarConstDeclStatement(s).Expression.Kind = ekVarConst then
+          VirtualCode.Modes[msFirstSource] := rmReference
+        else
+          VirtualCode.Modes[msFirstSource] := rmRegister;
 
-        len += 1 + SizeOf(UInt32);
+        AddVirtualCode(VirtualCode);
       end;
       skFuncDecl:
-        AnalyzeFuncStatement(TTopazFuncDeclStatement(s), start, len, ALevel);
+        AnalyzeFuncStatement(TTopazFuncDeclStatement(s));
       skExit, skStop: begin
+        VirtualCode.Reset;
+
+        if s.Kind = skStop then
+          VirtualCode.Instruction := viStop
+        else
+          VirtualCode.Instruction := viExit;
+
         if Assigned(TTopazExitStatement(s).CodeExpression) then begin
-          dlen := 0;
-          AnalyzeExpression(TTopazExitStatement(s).CodeExpression, start, dlen);
-          len += dlen;
-          start += dlen;
-          dlen := 0;
+          VirtualCode.Destination := AnalyzeExpression(TTopazExitStatement(s).CodeExpression, r);
+
+          if TTopazExitStatement(s).CodeExpression.Kind = ekVarConst then
+            VirtualCode.Modes[msDestination] := rmReference
+          else
+            VirtualCode.Modes[msDestination] := rmRegister;
         end;
 
-        IncSize(1);
-
-        if s.Kind = skStop then begin
-          if Assigned(TTopazExitStatement(s).CodeExpression) then
-            ACode[start] := Ord(vcStopc)
-          else
-            ACode[start] := Ord(vcStop);
-        end else begin
-          if Assigned(TTopazExitStatement(s).CodeExpression) then
-            ACode[start] := Ord(vcExitv)
-          else
-            ACode[start] := Ord(vcExit);
-        end;
-
-        start += 1;
-        len += 1;
+        AddVirtualCode(VirtualCode);
       end;
       skIf: begin
-        dlen := 0;
-        AnalyzeExpression(TTopazIfStatement(s).Condition, start, dlen);
-        len += dlen;
-        start += dlen;
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viTest;
+        VirtualCode.Source.First := AnalyzeExpression(TTopazIfStatement(s).Condition, r);
 
-        prevpos := start + 2;
+        if TTopazIfStatement(s).Condition.Kind = ekVarConst then
+          VirtualCode.Modes[msFirstSource] := rmReference
+        else
+          VirtualCode.Modes[msFirstSource] := rmRegister;
+
+        AddVirtualCode(VirtualCode);
+
+        prevpos := Length(ACode);
         endpos := -1;
 
-        IncSize(2 + SizeOf(SizeInt));
-        ACode[start] := Ord(vcTest);
-        ACode[start + 1] := Ord(vcJumpf);
-        start += 2 + SizeOf(SizeInt);
-        len += 2 + SizeOf(SizeInt);
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viJumpF;
+        AddVirtualCode(VirtualCode);
 
         if Assigned(TTopazIfStatement(s).TrueBranch) then begin
-          dlen := 0;
-          AnalyzeStatement(TTopazIfStatement(s).TrueBranch, start, dlen, ALevel);
-          len += dlen;
-          start += dlen;
+          AnalyzeStatement(TTopazIfStatement(s).TrueBranch, r);
 
-          IncSize(1 + SizeOf(SizeInt));
-          ACode[start] := Ord(vcJump);
-          endpos := start + 1;
-          start += 1 + SizeOf(SizeInt);
-          len += 1 + SizeOf(SizeInt);
+          VirtualCode.Reset;
+          VirtualCode.Instruction := viJump;
+          VirtualCode.Source.Immediate := Length(ACode);
+          AddVirtualCode(VirtualCode);
+          endpos := High(ACode);
         end;
 
-        IncSize(1);
-        ACode[start] := Ord(vcNop);
-        Move(start, ACode[prevpos], SizeOf(SizeInt));
-        start += 1;
-        len += 1;
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viNop;
+        AddVirtualCode(VirtualCode);
 
-        if Assigned(TTopazIfStatement(s).ElseBranch) then begin
-          dlen := 0;
-          AnalyzeStatement(TTopazIfStatement(s).ElseBranch, start, dlen, ALevel);
-          len += dlen;
-          start += dlen;
-        end;
+        ACode[prevpos].Source.Immediate := High(ACode);
 
-        if endpos > -1 then begin
-          start -= 1;
-          Move(start, ACode[endpos], SizeOf(SizeInt));
-        end;
+        if Assigned(TTopazIfStatement(s).ElseBranch) then
+          AnalyzeStatement(TTopazIfStatement(s).ElseBranch, r);
+
+        if endpos > -1 then
+          ACode[endpos].Source.Immediate := High(ACode);
       end;
       skWhile: begin
-        startpos := start;
+        startpos := Length(ACode);
 
-        dlen := 0;
-        AnalyzeExpression(TTopazWhileStatement(s).Condition, start, dlen);
-        len += dlen;
-        start += dlen;
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viTest;
+        VirtualCode.Source.First := AnalyzeExpression(TTopazWhileStatement(s).Condition, r);
 
-        IncSize(2 + SizeOf(SizeInt));
-        ACode[start] := Ord(vcTest);
-        ACode[start + 1] := Ord(vcJumpf);
-        prevpos := start + 2;
-        start += 2 + SizeOf(SizeInt);
-        len += 2 + SizeOf(SizeInt);
+        if TTopazWhileStatement(s).Condition.Kind = ekVarConst then
+          VirtualCode.Modes[msFirstSource] := rmReference
+        else
+          VirtualCode.Modes[msFirstSource] := rmRegister;
 
-        dlen := 0;
-        AnalyzeStatement(TTopazWhileStatement(s).Body, start, dlen, ALevel);
-        len += dlen;
-        start += dlen;
+        AddVirtualCode(VirtualCode);
 
-        IncSize(1 + SizeOf(SizeInt));
-        ACode[start] := Ord(vcJump);
-        Move(startpos, ACode[start + 1], SizeOf(SizeInt));
-        start += 1 + SizeOf(SizeInt);
-        len += 1 + SizeOf(SizeInt);
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viJumpF;
+        AddVirtualCode(VirtualCode);
+        prevpos := High(ACode);
 
-        Move(start, ACode[prevpos], SizeOf(SizeInt));
+        AnalyzeStatement(TTopazWhileStatement(s).Body, r);
+
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viJump;
+        VirtualCode.Source.Immediate := startpos;
+        AddVirtualCode(VirtualCode);
+
+        ACode[prevpos].Source.Immediate := Length(ACode);
       end;
 
     end;
@@ -2764,11 +2746,13 @@ var
     ClearRegistry(r);
   end;
 
+var
+  usedregs: TUsedRegisters = nil;
 begin
   ACode := nil;
   Registers := TRegisters.Create(False, False, False, False, False, False, False, False);
 
-  AnalyzeStatement(AStatement);
+  AnalyzeStatement(AStatement, usedregs);
 end;
 
 function TTopazXEmitter.GetName(AHash: UInt32): TTopazSourceString;

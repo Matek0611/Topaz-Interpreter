@@ -885,7 +885,7 @@ type
     destructor Destroy; override;
 
     property C: Boolean read FC write FC;
-    property R[const AIndex: UInt32]: TTopazXObject read GetR write SetR;
+    property R[const AIndex: UInt32]: TTopazXObject read GetR write SetR; default;
   end;
 
   { TTopazXObjectValues }
@@ -910,11 +910,12 @@ type
     FFrame: TTopazXStackFrame;
     FFrameSnapshot: TTopazXStackFrameSnapshot;
     FRefs: TTopazXRefsMap;
+    FRegisters: TTopazXRegisters;
     FRuntimeCode: TTopazXRuntimeCode;
     FRuntimePos: TTopazSourceSize;
     FSourcePos: TTopazSourcePosition;
     FState: TTopazXChunkState;
-    FValues: TTopazXObjectValues;
+    FArguments: TTopazXObjectValues;
     FVariables: TTopazXVarConstMap;
   public
     constructor Create;
@@ -926,8 +927,8 @@ type
     property RuntimePos: TTopazSourceSize read FRuntimePos write FRuntimePos;
     property Variables: TTopazXVarConstMap read FVariables;
     property Refs: TTopazXRefsMap read FRefs;
-    property Values: TTopazXObjectValues read FValues;
-    property Condition: Boolean read FCondition write FCondition;
+    property Arguments: TTopazXObjectValues read FArguments;
+    property Registers: TTopazXRegisters read FRegisters;
     property Frame: TTopazXStackFrame read FFrame write FFrame;
     property FrameSnapshot: TTopazXStackFrameSnapshot read FFrameSnapshot;
   end;
@@ -1741,20 +1742,20 @@ begin
       else if AType is TTopazXTypeCharRange then
         TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
       else if AType is TTopazXTypeStringRange then
-        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v))
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v){%H-})
       else DoCancel;
     end;
     okAnsiString:
       TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
     okWideString:
-      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v){%H-});
     okRawByteString:
       if TTopazXTypeString(AType).Coding = tscCustom then
         TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
       else
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
     okUnicodeString:
-      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v){%H-});
     okPChar:
       TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
     okPWideChar:
@@ -2078,20 +2079,20 @@ begin
       else if AType is TTopazXTypeCharRange then
         TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
       else if AType is TTopazXTypeStringRange then
-        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v))
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v){%H-})
       else DoCancel;
     end;
     okAnsiString:
       TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
     okWideString:
-      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v){%H-});
     okRawByteString:
       if TTopazXTypeString(AType).Coding = tscCustom then
         TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
       else
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
     okUnicodeString:
-      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v){%H-});
     okPChar:
       TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
     okPWideChar:
@@ -2378,20 +2379,20 @@ begin
       else if AType is TTopazXTypeCharRange then
         TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(Trunc(v)))
       else if AType is TTopazXTypeStringRange then
-        TTopazXTypeStringRange(AType).UpdateValue(ACasted, FloatToStr(v, TopazConvertFormatSettings))
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, FloatToStr(v, TopazConvertFormatSettings){%H-})
       else DoCancel;
     end;
     okAnsiString:
       TTopazXTypeString(AType).UpdateValueAnsi(ACasted, FloatToStr(v, TopazConvertFormatSettings));
     okWideString:
-      TTopazXTypeString(AType).UpdateValueWide(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, FloatToStr(v, TopazConvertFormatSettings){%H-});
     okRawByteString:
       if TTopazXTypeString(AType).Coding = tscCustom then
         TTopazXTypeString(AType).UpdateValueCustom(ACasted, FloatToStr(v, TopazConvertFormatSettings))
       else
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, FloatToStr(v, TopazConvertFormatSettings));
     okUnicodeString:
-      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, FloatToStr(v, TopazConvertFormatSettings){%H-});
     okPChar:
       TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(FloatToStr(v, TopazConvertFormatSettings)));
     okPWideChar:
@@ -2571,20 +2572,20 @@ begin
       else if AType is TTopazXTypeCharRange then
         TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
       else if AType is TTopazXTypeStringRange then
-        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v))
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v){%H-})
       else DoCancel;
     end;
     okAnsiString:
       TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
     okWideString:
-      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v){%H-});
     okRawByteString:
       if TTopazXTypeString(AType).Coding = tscCustom then
         TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
       else
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
     okUnicodeString:
-      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v){%H-});
     okPChar:
       TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
     okPWideChar:
@@ -3008,21 +3009,21 @@ begin
 
   case AType.Kind of
     okByte:
-      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, StrToUInt64Def(v{%H-}, 0));
     okWord:
-      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, StrToUInt64Def(v{%H-}, 0));
     okLongWord:
-      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, StrToUInt64Def(v{%H-}, 0));
     okQWord:
-      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, StrToUInt64Def(v{%H-}, 0));
     okShortInt:
-      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, StrToInt64Def(v{%H-}, 0));
     okSmallInt:
-      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, StrToInt64Def(v{%H-}, 0));
     okLongInt:
-      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, StrToInt64Def(v{%H-}, 0));
     okInt64:
-      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, StrToInt64Def(v{%H-}, 0));
     okSingle:
       TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
     okDouble:
@@ -3036,10 +3037,10 @@ begin
     okWideChar:
       TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, TopazCharAt(v, 1));
     okEnum:
-      TTopazXTypeEnum(AType).UpdateValue(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, StrToInt64Def(v{%H-}, 0));
     okRange: begin
       if AType is TTopazXTypeIntegerRange then
-        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, StrToInt64Def(v, 0))
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, StrToInt64Def(v{%H-}, 0))
       else if AType is TTopazXTypeFloatRange then
         TTopazXTypeFloatRange(AType).UpdateValue(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings))
       else if AType is TTopazXTypeCharRange then
@@ -3314,21 +3315,21 @@ begin
 
   case AType.Kind of
     okByte:
-      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, StrToUInt64Def(v{%H-}, 0));
     okWord:
-      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, StrToUInt64Def(v{%H-}, 0));
     okLongWord:
-      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, StrToUInt64Def(v{%H-}, 0));
     okQWord:
-      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, StrToUInt64Def(v{%H-}, 0));
     okShortInt:
-      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, StrToInt64Def(v{%H-}, 0));
     okSmallInt:
-      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, StrToInt64Def(v{%H-}, 0));
     okLongInt:
-      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, StrToInt64Def(v{%H-}, 0));
     okInt64:
-      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, StrToInt64Def(v{%H-}, 0));
     okSingle:
       TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
     okDouble:
@@ -3581,20 +3582,20 @@ begin
       else if AType is TTopazXTypeCharRange then
         TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
       else if AType is TTopazXTypeStringRange then
-        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v))
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v){%H-})
       else DoCancel;
     end;
     okAnsiString:
       TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
     okWideString:
-      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v){%H-});
     okRawByteString:
       if TTopazXTypeString(AType).Coding = tscCustom then
         TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
       else
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
     okUnicodeString:
-      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v){%H-});
     okPChar:
       TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
     okPWideChar:
@@ -3720,20 +3721,20 @@ begin
       else if AType is TTopazXTypeCharRange then
         TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(Trunc(v)))
       else if AType is TTopazXTypeStringRange then
-        TTopazXTypeStringRange(AType).UpdateValue(ACasted, FloatToStr(v, TopazConvertFormatSettings))
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, FloatToStr(v, TopazConvertFormatSettings){%H-})
       else DoCancel;
     end;
     okAnsiString:
       TTopazXTypeString(AType).UpdateValueAnsi(ACasted, FloatToStr(v, TopazConvertFormatSettings));
     okWideString:
-      TTopazXTypeString(AType).UpdateValueWide(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, FloatToStr(v, TopazConvertFormatSettings){%H-});
     okRawByteString:
       if TTopazXTypeString(AType).Coding = tscCustom then
         TTopazXTypeString(AType).UpdateValueCustom(ACasted, FloatToStr(v, TopazConvertFormatSettings))
       else
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, FloatToStr(v, TopazConvertFormatSettings));
     okUnicodeString:
-      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, FloatToStr(v, TopazConvertFormatSettings));
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, FloatToStr(v, TopazConvertFormatSettings){%H-});
     okPChar:
       TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(FloatToStr(v, TopazConvertFormatSettings)));
     okPWideChar:
@@ -3985,21 +3986,21 @@ begin
 
   case AType.Kind of
     okByte:
-      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueTiny(ACasted, StrToUInt64Def(v{%H-}, 0));
     okWord:
-      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueSmall(ACasted, StrToUInt64Def(v{%H-}, 0));
     okLongWord:
-      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueNormal(ACasted, StrToUInt64Def(v{%H-}, 0));
     okQWord:
-      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, StrToUInt64Def(v, 0));
+      TTopazXTypeNatural(AType).UpdateValueLong(ACasted, StrToUInt64Def(v{%H-}, 0));
     okShortInt:
-      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueTiny(ACasted, StrToInt64Def(v{%H-}, 0));
     okSmallInt:
-      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueSmall(ACasted, StrToInt64Def(v{%H-}, 0));
     okLongInt:
-      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueNormal(ACasted, StrToInt64Def(v{%H-}, 0));
     okInt64:
-      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeInteger(AType).UpdateValueLong(ACasted, StrToInt64Def(v{%H-}, 0));
     okSingle:
       TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
     okDouble:
@@ -4288,20 +4289,20 @@ begin
       else if AType is TTopazXTypeCharRange then
         TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
       else if AType is TTopazXTypeStringRange then
-        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v))
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v){%H-})
       else DoCancel;
     end;
     okAnsiString:
       TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
     okWideString:
-      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v){%H-});
     okRawByteString:
       if TTopazXTypeString(AType).Coding = tscCustom then
         TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
       else
         TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
     okUnicodeString:
-      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v){%H-});
     okPChar:
       TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
     okPWideChar:
@@ -4641,7 +4642,7 @@ begin
 
   for i := Low(FArray) to High(FArray) do begin
     SetLength(Result, Length(Result) + 1);
-    Result[High(Result)] := Ord(specialize IfThen<TTopazXVirtualCode>(FArray[i].XType.Kind = okReference, vcRef, vcConst));
+    //Result[High(Result)] := Ord(specialize IfThen<TTopazXVirtualCode>(FArray[i].XType.Kind = okReference, vcRef, vcConst));
 
     if FArray[i].XType.Kind = okReference then begin
       //SetLength(Result, Length(Result) + SizeOf(PtrUInt));
@@ -5031,21 +5032,25 @@ end;
 
 function TTopazXRegisters.GetR(const AIndex: UInt32): TTopazXObject;
 begin
-  if (AIndex < 0) or (AIndex >= FR.Count) then
+  if AIndex >= FR.Count then
     exit(nil);
 
   Result := FR[AIndex];
 end;
 
 procedure TTopazXRegisters.SetR(const AIndex: UInt32; AValue: TTopazXObject);
+var
+  obj: TTopazXObject;
 begin
-  if (AIndex < 0) or (AIndex > MAX_REGISTERS_COUNT) then
+  if AIndex > MAX_REGISTERS_COUNT then
     exit;
 
   if AIndex >= FR.Count then
     FR.Resize(AIndex + 1, nil)
-  else if Assigned(FR[AIndex]) then
-    FR.ElementFree(FR[AIndex]);
+  else if Assigned(FR[AIndex]) then begin
+    obj := FR[AIndex];
+    FR.ElementFree(obj);
+  end;
 
   FR[AIndex] := AValue;
 end;
@@ -5116,7 +5121,8 @@ begin
 
   FVariables := TTopazXVarConstMap.Create;
   FRefs := TTopazXRefsMap.Create();
-  FValues := TTopazXObjectValues.Create();
+  FArguments := TTopazXObjectValues.Create();
+  FRegisters := TTopazXRegisters.Create;
 
   FFrameSnapshot := TTopazXStackFrameSnapshot.Create;
 
@@ -5127,12 +5133,13 @@ destructor TTopazXChunk.Destroy;
 var
   i: SizeInt;
 begin
-  for i := 0 to FValues.Count-1 do
-    FValues[i].Disconnect;
+  for i := 0 to FArguments.Count-1 do
+    FArguments[i].Disconnect;
 
   FVariables.Free;
   FRefs.Free;
-  FValues.Free;
+  FArguments.Free;
+  FRegisters.Free;
 
   FFrameSnapshot.Free;
 
@@ -5180,17 +5187,17 @@ var
   lsign: UnicodeString;
   i: SizeInt;
 begin
-  lsign := IntToHex(LongInt(FFlags)) + ':';
+  lsign := IntToHex(LongInt(FFlags)) {%H-}+ ':';
 
   if Assigned(FReturns) then
     lsign += FReturns.Name
   else
     lsign += '$NIL$';
 
-  lsign += '.' + IntToHex(FParams.Count) + '__';
+  lsign += '.' + IntToHex(FParams.Count) {%H-}+ '__';
 
   for i := 0 to FParams.Count-1 do begin
-    lsign += IntToHex(LongInt(FParams[i].RefType)) + '-' + FParams[i].XType.Name;
+    lsign += IntToHex(LongInt(FParams[i].RefType)) {%H-}+ '-' + FParams[i].XType.Name;
 
     if Assigned(FParams[i].DefaultValue) then
       lsign += '!';
@@ -5501,6 +5508,36 @@ var
       ReportHints(Result.HintDirectivesKinds, Result.Name, AFileName, Result.FHintDirectives, Modules[curmodule].Frames[curstackframe].Chunk.SourcePos);
   end;
 
+  function GetXObject(AID: UInt32; AMode: TTopazXVirtualInstructionMode; out AMutable: Boolean): TTopazXObject; inline; overload;
+  var
+    v: TTopazXAnyVariable;
+  begin
+    Result := nil;
+    AMutable := True;
+
+    case AMode of
+      rmRegister:
+        Result := Modules[curmodule].Frames[curstackframe].Chunk.Registers[AID];
+      rmReference: begin
+        v := GetVarConst(AID);
+        AMutable := v.Kind = vkVariable;
+
+        if AMutable then
+          Result := TTopazXVariable(v).Value;
+      end;
+    end;
+
+    if not Assigned(Result) then
+      DoRaiseTopazException(recInvalidObject, []);
+  end;
+
+  function GetXObject(AID: UInt32; AMode: TTopazXVirtualInstructionMode): TTopazXObject; inline; overload;
+  var
+    dummy: Boolean;
+  begin
+    Result := GetXObject(AID, AMode, dummy);
+  end;
+
   procedure UpdatePos; inline;
   begin
     Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := pos;
@@ -5510,9 +5547,6 @@ var
   begin
     Modules[curmodule].Frames[curstackframe].Chunk.SourcePos :=
       TTopazSourcePosition.Create(ASource, AFileName, 0, ACode[pos].Source.First, ACode[pos].Source.Second);
-
-    Inc(pos);
-    UpdatePos;
   end;
 
   procedure DoDoc; inline;
@@ -5521,62 +5555,15 @@ var
     d: PTopazSourceString = nil;
   begin
     v := GetVarConst(ACode[pos].Destination);
-    d := Pointer(ACode[pos].Source.Immediate);
-    Inc(pos);
-    UpdatePos;
+    d := {%H-}Pointer(ACode[pos].Source.Immediate);
 
     if Assigned(d) then
       v.DocComment := Copy(d^, 1, Length(d^));
   end;
 
-  procedure DoPushl; inline;
-  var
-    ptr: PtrUInt = 0;
-    obj: TTopazXObject = nil;
+  procedure DoStore;
   begin
-    Move(ACode[pos], ptr, SizeOf(ptr));
-    Inc(pos, SizeOf(ptr));
-    UpdatePos;
-    obj := TTopazXObject(ptr);
-
-    if not Assigned(obj) then
-      DoRaiseTopazException(recInvalidObject, []);
-
-    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(obj);
-  end;
-
-  procedure DoPushstr; inline;
-  var
-    pname: PTopazSourceString = nil;
-    obj: TTopazXObject;
-  begin
-    Move(ACode[pos], pname, SizeOf(pname));
-    Inc(pos, SizeOf(pname));
-    UpdatePos;
-    obj := TTopazXObject.Create(GlobalTypes[TopazInbuiltBasicHashes[okUnicodeString]], true);
-    obj.Assign(pname, obj.Typ);
-    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(obj);
-  end;
-
-  procedure DoPush; inline;
-  var
-    varconstid: UInt32 = 0;
-    varconst: TTopazXAnyVariable;
-  begin
-    Move(ACode[pos], varconstid, SizeOf(varconstid));
-    Inc(pos, SizeOf(varconstid));
-    UpdatePos;
-    varconst := GetVarConst(varconstid);
-
-    if not (varconst.Kind in [vkVariable, vkConstant]) then
-      DoRaiseTopazException(recInvalidObject, []);
-
-    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(TTopazXVariable(varconst).Value);
-  end;
-
-  procedure DoPop; inline;
-  begin
-    Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+    Modules[curmodule].Frames[curstackframe].Chunk.Registers[ACode[pos].Destination] := TTopazXObject(ACode[pos].Source.Immediate);
   end;
 
   procedure DoVarConst(isconst: Boolean); inline;
@@ -5590,8 +5577,8 @@ var
     Move(ACode[pos], pname, SizeOf(pname));
     if Assigned(pname) then
       name := Copy(pname^, 1, Length(pname^));
-    Inc(pos, SizeOf(pname));
-    UpdatePos;
+    //Inc(pos, SizeOf(pname));
+    //UpdatePos;
     hname := Hash(TopazUpperCase(name));
 
     if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
@@ -5671,20 +5658,11 @@ var
     end;
   end;
 
-  procedure DoSet; inline;
-  begin
-    DoMove;
-    DoPop;
-  end;
-
   procedure DoPushsf; inline;
   var
     sf: TTopazXStackFrame;
-    endpos: SizeInt = 0;
   begin
-    Move(ACode[pos], endpos, SizeOf(endpos));
-    Inc(pos, SizeOf(endpos));
-    Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := endpos;
+    Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := ACode[pos].Source.Immediate;
 
     sf := TTopazXStackFrame.Create(Self, Modules[curmodule].Frames[curstackframe]);
     sf.Chunk.State := csRunning;
@@ -5693,7 +5671,6 @@ var
 
     sf.Chunk.SourcePos := Modules[curmodule].Frames[curstackframe - 1].Chunk.SourcePos;
     sf.Chunk.RuntimeCode := ACode;
-    UpdatePos;
   end;
 
   procedure DoPopsf; inline;
@@ -5767,63 +5744,63 @@ var
 
   end;
 
-  procedure DoOpu; inline;
-  var
-    op: TTopazSourceTokenKind = stkNone;
-    obj, objr: TTopazXObject;
-  begin
-    Move(ACode[pos], op, SizeOf(op));
-    Inc(pos, SizeOf(op));
-    UpdatePos;
+  //procedure DoOpu; inline;
+  //var
+  //  op: TTopazSourceTokenKind = stkNone;
+  //  obj, objr: TTopazXObject;
+  //begin
+  //  Move(ACode[pos], op, SizeOf(op));
+  //  Inc(pos, SizeOf(op));
+  //  UpdatePos;
+  //
+  //  obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+  //
+  //  if not Assigned(obj) then
+  //    DoRaiseTopazException(recInvalidObject, []);
+  //
+  //  if obj.Typ.Kind = okInstance then begin
+  //    ///
+  //  end else obj.PerformUnaryOperation(op, objr);
+  //
+  //  if not Assigned(objr) then
+  //    DoRaiseTopazException(recInvalidUnary, [TTopazSourceString(op), obj.Typ.Name]);
+  //
+  //  FGC.Add(objr);
+  //  Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
+  //end;
 
-    obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
-
-    if not Assigned(obj) then
-      DoRaiseTopazException(recInvalidObject, []);
-
-    if obj.Typ.Kind = okInstance then begin
-      ///
-    end else obj.PerformUnaryOperation(op, objr);
-
-    if not Assigned(objr) then
-      DoRaiseTopazException(recInvalidUnary, [TTopazSourceString(op), obj.Typ.Name]);
-
-    FGC.Add(objr);
-    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
-  end;
-
-  procedure DoOpb; inline;
-  var
-    op: TTopazSourceTokenKind = stkNone;
-    obj1, obj2, objr: TTopazXObject;
-  begin
-    Move(ACode[pos], op, SizeOf(op));
-    Inc(pos, SizeOf(op));
-    UpdatePos;
-
-    obj1 := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
-    obj2 := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
-
-    if not Assigned(obj1) or not Assigned(obj2) then
-      DoRaiseTopazException(recInvalidObject, []);
-
-    if [obj1.Typ.Kind, obj2.Typ.Kind] * [okInstance] <> [] then begin
-      ///
-    end else obj1.PerformBinaryOperation(obj2, op, objr);
-
-    if not Assigned(objr) then
-      DoRaiseTopazException(recInvalidBinary, [obj1.Typ.Name, TTopazSourceString(op), obj2.Typ.Name]);
-
-    FGC.Add(objr);
-    Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
-  end;
+  //procedure DoOpb; inline;
+  //var
+  //  op: TTopazSourceTokenKind = stkNone;
+  //  obj1, obj2, objr: TTopazXObject;
+  //begin
+  //  Move(ACode[pos], op, SizeOf(op));
+  //  Inc(pos, SizeOf(op));
+  //  UpdatePos;
+  //
+  //  obj1 := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+  //  obj2 := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+  //
+  //  if not Assigned(obj1) or not Assigned(obj2) then
+  //    DoRaiseTopazException(recInvalidObject, []);
+  //
+  //  if [obj1.Typ.Kind, obj2.Typ.Kind] * [okInstance] <> [] then begin
+  //    ///
+  //  end else obj1.PerformBinaryOperation(obj2, op, objr);
+  //
+  //  if not Assigned(objr) then
+  //    DoRaiseTopazException(recInvalidBinary, [obj1.Typ.Name, TTopazSourceString(op), obj2.Typ.Name]);
+  //
+  //  FGC.Add(objr);
+  //  Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
+  //end;
 
   procedure DoTest; inline;
   var
     obj, objc: TTopazXObject;
     res: Boolean = False;
   begin
-    obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+    obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
 
     if Assigned(obj) then
     case obj.Typ.Kind of
@@ -5837,34 +5814,27 @@ var
       end;
     end;
 
-    Modules[curmodule].Frames[curstackframe].Chunk.Condition := res;
+    Modules[curmodule].Frames[curstackframe].Chunk.Registers.C := res;
   end;
 
   procedure DoJump; inline;
-  var
-    jmppos: SizeInt = 0;
   begin
-    Move(ACode[pos], jmppos, SizeOf(jmppos));
-    pos := jmppos;
+    pos := ACode[pos].Source.Immediate - 1;
     UpdatePos;
   end;
 
   procedure DoJumpf; inline;
   begin
-    if Modules[curmodule].Frames[curstackframe].Chunk.Condition then begin
-      Inc(pos, SizeOf(SizeInt));
+    if Modules[curmodule].Frames[curstackframe].Chunk.Registers.C then
       exit;
-    end;
 
     DoJump;
   end;
 
   procedure DoJumpt; inline;
   begin
-    if not Modules[curmodule].Frames[curstackframe].Chunk.Condition then begin
-      Inc(pos, SizeOf(SizeInt));
+    if not Modules[curmodule].Frames[curstackframe].Chunk.Registers.C then
       exit;
-    end;
 
     DoJump;
   end;
@@ -5880,72 +5850,59 @@ begin
 
   try
     while pos < Length(ACode) do begin
-      Inc(pos);
-
       if KeyboardInterrupted then begin
         CancelKeyboardInterrupt;
         DoRaiseTopazException(recKeyboardInterrupt, []);
       end;
 
-      if not InRange(ACode[pos - 1], Ord(Low(TTopazXVirtualCode)), Ord(High(TTopazXVirtualCode))) then
-        DoRaiseTopazException(recInvalidOperation, [ACode[pos - 1]]);
+      if not InRange(Ord(ACode[pos].Instruction), Ord(Low(TTopazXVirtualInstruction)), Ord(High(TTopazXVirtualInstruction))) then
+        DoRaiseTopazException(recInvalidOperation, [Ord(ACode[pos].Instruction)]);
 
-      case TTopazXVirtualCode(ACode[pos - 1]) of
-        vcNop: ;
-        vcPos:
+      case ACode[pos - 1].Instruction of
+        viNop: ;
+        viPos:
           DoPos;
-        vcPushl:
-          DoPushl;
-        vcPushstr:
-          DoPushstr;
-        vcPush:
-          DoPush;
-        vcPop:
-          DoPop;
-        vcVar:
-          DoVarConst(false);
-        vcConst:
-          DoVarConst(true);
-        vcAutoVar:
-          DoAutoVarConst(false);
-        vcAutoConst:
-          DoAutoVarConst(true);
-        vcMove:
-          DoMove;
-        vcSet:
-          DoSet;
-        vcPushsf:
-          DoPushsf;
-        vcPopsf:
-          DoPopsf;
-        vcCse:
-          DoCse;
-        vcCsl:
-          DoCsl;
-        vcDoc:
+        viDoc:
           DoDoc;
-        vcStopc:
-          DoStopc;
-        vcStop:
+        viMov:
+          DoMove;
+        viStore:
+          DoStore;
+        viVar:
+          DoVarConst(false);
+        viPlus, viMinus, viNot: ;
+        viAdd..viShr: ;
+        viConst:
+          DoVarConst(true);
+        viAutoVar:
+          DoAutoVarConst(false);
+        viAutoConst:
+          DoAutoVarConst(true);
+        viPushSF:
+          DoPushsf;
+        viPopSF:
+          DoPopsf;
+        viCSe:
+          DoCse;
+        viCSl:
+          DoCsl;
+        viStop:
           DoStop;
-        vcExit:
+        viExit:
           DoExit;
-        vcExitv:
-          DoExitv;
-        vcOpu:
-          DoOpu;
-        vcOpb:
-          DoOpb;
-        vcTest:
+        viTest:
           DoTest;
-        vcJump:
+        viJump:
           DoJump;
-        vcJumpf:
+        viJumpF:
           DoJumpf;
-        vcJumpt:
+        viJumpT:
           DoJumpt;
 
       end;
+
+      Inc(pos);
+      UpdatePos;
     end;
   finally
     DoCsl;
@@ -6029,6 +5986,7 @@ var
   statements: TTopazStatements = nil;
   bc: TTopazXRuntimeCode = nil;
   i: SizeInt;
+  runnable: Boolean = True;
 begin
   Result := true;
   FLastError.Clear;
@@ -6054,9 +6012,10 @@ begin
           emitter.Emit(statements[i], bc);
 
           if Assigned(FOnByteCodeEmitted) then
-            FOnByteCodeEmitted(bc);
+            FOnByteCodeEmitted(bc, runnable);
 
-          RunByteCode(bc, AFileName, ACode, emitter);
+          if runnable then
+            RunByteCode(bc, AFileName, ACode, emitter);
         end;
       finally
         emitter.Free;
