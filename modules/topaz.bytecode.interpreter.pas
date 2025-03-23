@@ -5042,7 +5042,7 @@ procedure TTopazXRegisters.SetR(const AIndex: UInt32; AValue: TTopazXObject);
 var
   obj: TTopazXObject;
 begin
-  if AIndex > MAX_REGISTERS_COUNT then
+  if AIndex >= MAX_REGISTERS_COUNT then
     exit;
 
   if AIndex >= FR.Count then
@@ -5078,7 +5078,10 @@ begin
   if not Assigned(AElement) or not AElement.IsCollectable then
     exit;
 
-  FreeAndNil(AElement);
+  if AElement.IsManaged then
+    AElement.Disconnect
+  else
+    FreeAndNil(AElement);
 end;
 
 constructor TTopazXRegisters.TRegisterList.Create;
@@ -5538,6 +5541,18 @@ var
     Result := GetXObject(AID, AMode, dummy);
   end;
 
+  procedure SetXObject(ADestID: UInt32; AMode: TTopazXVirtualInstructionMode; AValue: TTopazXObject); inline;
+  begin
+    case AMode of
+      rmReference:
+        if not GetVarConst(ADestID).Assign(AValue) then
+          DoRaiseTopazException(recInvalidOperation, []);
+      rmRegister:
+        Modules[curmodule].Frames[curstackframe].Chunk.Registers[ADestID] := AValue;
+      else DoRaiseTopazException(recInvalidObject, []);
+    end;
+  end;
+
   procedure UpdatePos; inline;
   begin
     Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := pos;
@@ -5566,78 +5581,13 @@ var
     Modules[curmodule].Frames[curstackframe].Chunk.Registers[ACode[pos].Destination] := TTopazXObject(ACode[pos].Source.Immediate);
   end;
 
-  procedure DoVarConst(isconst: Boolean); inline;
-  var
-    v: TTopazXAnyVariable;
-    pname: PTopazSourceString = nil;
-    name: TTopazSourceString = '';
-    hname: UInt32;
-    typ: UInt32 = 0;
-  begin
-    Move(ACode[pos], pname, SizeOf(pname));
-    if Assigned(pname) then
-      name := Copy(pname^, 1, Length(pname^));
-    //Inc(pos, SizeOf(pname));
-    //UpdatePos;
-    hname := Hash(TopazUpperCase(name));
-
-    if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
-      DoRaiseTopazException(recExistingElement, [name]);
-
-    Move(ACode[pos], typ, SizeOf(typ));
-    Inc(pos, SizeOf(typ));
-    UpdatePos;
-
-    if isconst then
-      v := TTopazXConstant.Create(name, GlobalTypes[typ])
-    else
-      v := TTopazXVariable.Create(name, GlobalTypes[typ]);
-
-    Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
-  end;
-
-  procedure DoAutoVarConst(isconst: Boolean); inline;
-  var
-    v: TTopazXAnyVariable;
-    obj: TTopazXObject;
-    pname: PTopazSourceString = nil;
-    name: TTopazSourceString = '';
-    hname: UInt32;
-    typ: TTopazXType;
-  begin
-    Move(ACode[pos], pname, SizeOf(pname));
-    if Assigned(pname) then
-      name := Copy(pname^, 1, Length(pname^));
-    Inc(pos, SizeOf(pname));
-    UpdatePos;
-    hname := Hash(TopazUpperCase(name));
-
-    if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
-      DoRaiseTopazException(recExistingElement, [name]);
-
-    obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
-    typ := obj.Typ;
-
-    if isconst then
-      v := TTopazXConstant.Create(name, typ, obj)
-    else
-      v := TTopazXVariable.Create(name, typ, obj);
-
-    Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
-  end;
-
   procedure DoMove; inline;
   var
-    hname: UInt32 = 0;
     v: TTopazXAnyVariable;
     obj: TTopazXObject;
   begin
-    Move(ACode[pos], hname, SizeOf(hname));
-    Inc(pos, SizeOf(hname));
-    UpdatePos;
-
-    v := GetVarConst(hname);
-    obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.Last;
+    v := GetVarConst(ACode[pos].Destination);
+    obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
 
     if not Assigned(obj) then
       DoRaiseTopazException(recInvalidObject, []);
@@ -5658,11 +5608,102 @@ var
     end;
   end;
 
+  procedure DoOpu; inline;
+  var
+    op: TTopazSourceTokenKind = stkNone;
+    obj, objr: TTopazXObject;
+  begin
+    op := VIToTokenKind(ACode[pos].Instruction);
+    obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
+
+    if obj.Typ.Kind = okInstance then begin
+      ///
+    end else obj.PerformUnaryOperation(op, objr);
+
+    if not Assigned(objr) then
+      DoRaiseTopazException(recInvalidUnary, [TTopazSourceString(op), obj.Typ.Name]);
+
+    FGC.Add(objr);
+    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], objr);
+  end;
+
+  procedure DoOpb; inline;
+  var
+    op: TTopazSourceTokenKind = stkNone;
+    obj1, obj2, objr: TTopazXObject;
+  begin
+    op := VIToTokenKind(ACode[pos].Instruction);
+    obj1 := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
+    obj2 := GetXObject(ACode[pos].Source.Second, ACode[pos].Modes[msSecondSource]);
+
+    if [obj1.Typ.Kind, obj2.Typ.Kind] * [okInstance] <> [] then begin
+      ///
+    end else obj1.PerformBinaryOperation(obj2, op, objr);
+
+    if not Assigned(objr) then
+      DoRaiseTopazException(recInvalidBinary, [obj1.Typ.Name, TTopazSourceString(op), obj2.Typ.Name]);
+
+    FGC.Add(objr);
+    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], objr);
+  end;
+
+  procedure DoVarConst(isconst: Boolean); inline;
+  var
+    v: TTopazXAnyVariable;
+    pname: PTopazSourceString = nil;
+    name: TTopazSourceString = '';
+    hname: UInt32;
+    typ: UInt32 = 0;
+  begin
+    pname := {%H-}PTopazSourceString(ACode[pos].Source.Immediate);
+    name := Copy(pname^, 1, Length(pname^));
+    hname := Hash(TopazUpperCase(name));
+
+    if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
+      DoRaiseTopazException(recExistingElement, [name]);
+
+    typ := ACode[pos].Destination;
+
+    if isconst then
+      v := TTopazXConstant.Create(name, GlobalTypes[typ])
+    else
+      v := TTopazXVariable.Create(name, GlobalTypes[typ]);
+
+    Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
+  end;
+
+  procedure DoAutoVarConst(isconst: Boolean); inline;
+  var
+    v: TTopazXAnyVariable;
+    obj: TTopazXObject;
+    pname: PTopazSourceString = nil;
+    name: TTopazSourceString = '';
+    hname: UInt32;
+    typ: TTopazXType;
+  begin
+    pname := {%H-}PTopazSourceString(ACode[pos].Source.Immediate);
+    name := Copy(pname^, 1, Length(pname^));
+    hname := Hash(TopazUpperCase(name));
+
+    if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
+      DoRaiseTopazException(recExistingElement, [name]);
+
+    obj := GetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination]);
+    typ := obj.Typ;
+
+    if isconst then
+      v := TTopazXConstant.Create(name, typ, obj)
+    else
+      v := TTopazXVariable.Create(name, typ, obj);
+
+    Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
+  end;
+
   procedure DoPushsf; inline;
   var
     sf: TTopazXStackFrame;
   begin
-    Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := ACode[pos].Source.Immediate;
+    Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := ACode[pos].Destination;
 
     sf := TTopazXStackFrame.Create(Self, Modules[curmodule].Frames[curstackframe]);
     sf.Chunk.State := csRunning;
@@ -5702,7 +5743,7 @@ var
     obj, objc: TTopazXObject;
     ecode: LongInt = 0;
   begin
-    obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
+    obj := GetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination]);
 
     if not Assigned(obj) then
       DoRaiseTopazException(recInvalidObject, []);
@@ -5721,17 +5762,10 @@ var
 
   procedure DoStop; inline;
   begin
-    raise ETopazExit.Create(0);
-  end;
-
-  procedure DoExit; inline;
-  begin
-    if curstackframe = 0 then begin
-      DoStop;
-      exit;
-    end;
-
-
+    if ACode[pos].Modes[msDestination] <> rmNone then
+      DoStopc
+    else
+      raise ETopazExit.Create(0);
   end;
 
   procedure DoExitv; inline;
@@ -5744,56 +5778,17 @@ var
 
   end;
 
-  //procedure DoOpu; inline;
-  //var
-  //  op: TTopazSourceTokenKind = stkNone;
-  //  obj, objr: TTopazXObject;
-  //begin
-  //  Move(ACode[pos], op, SizeOf(op));
-  //  Inc(pos, SizeOf(op));
-  //  UpdatePos;
-  //
-  //  obj := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
-  //
-  //  if not Assigned(obj) then
-  //    DoRaiseTopazException(recInvalidObject, []);
-  //
-  //  if obj.Typ.Kind = okInstance then begin
-  //    ///
-  //  end else obj.PerformUnaryOperation(op, objr);
-  //
-  //  if not Assigned(objr) then
-  //    DoRaiseTopazException(recInvalidUnary, [TTopazSourceString(op), obj.Typ.Name]);
-  //
-  //  FGC.Add(objr);
-  //  Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
-  //end;
+  procedure DoExit; inline;
+  begin
+    if curstackframe = 0 then begin
+      DoStop;
+      exit;
+    end;
 
-  //procedure DoOpb; inline;
-  //var
-  //  op: TTopazSourceTokenKind = stkNone;
-  //  obj1, obj2, objr: TTopazXObject;
-  //begin
-  //  Move(ACode[pos], op, SizeOf(op));
-  //  Inc(pos, SizeOf(op));
-  //  UpdatePos;
-  //
-  //  obj1 := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
-  //  obj2 := Modules[curmodule].Frames[curstackframe].Chunk.Values.PopValue;
-  //
-  //  if not Assigned(obj1) or not Assigned(obj2) then
-  //    DoRaiseTopazException(recInvalidObject, []);
-  //
-  //  if [obj1.Typ.Kind, obj2.Typ.Kind] * [okInstance] <> [] then begin
-  //    ///
-  //  end else obj1.PerformBinaryOperation(obj2, op, objr);
-  //
-  //  if not Assigned(objr) then
-  //    DoRaiseTopazException(recInvalidBinary, [obj1.Typ.Name, TTopazSourceString(op), obj2.Typ.Name]);
-  //
-  //  FGC.Add(objr);
-  //  Modules[curmodule].Frames[curstackframe].Chunk.Values.PushValue(objr);
-  //end;
+    if ACode[pos].Modes[msDestination] <> rmNone then
+
+    else ;
+  end;
 
   procedure DoTest; inline;
   var
@@ -5858,20 +5853,22 @@ begin
       if not InRange(Ord(ACode[pos].Instruction), Ord(Low(TTopazXVirtualInstruction)), Ord(High(TTopazXVirtualInstruction))) then
         DoRaiseTopazException(recInvalidOperation, [Ord(ACode[pos].Instruction)]);
 
-      case ACode[pos - 1].Instruction of
+      case ACode[pos].Instruction of
         viNop: ;
         viPos:
           DoPos;
         viDoc:
           DoDoc;
-        viMov:
-          DoMove;
         viStore:
           DoStore;
+        viMov:
+          DoMove;
+        viPlus, viMinus, viNot:
+          DoOpu;
+        viAdd..viShr:
+          DoOpb;
         viVar:
           DoVarConst(false);
-        viPlus, viMinus, viNot: ;
-        viAdd..viShr: ;
         viConst:
           DoVarConst(true);
         viAutoVar:

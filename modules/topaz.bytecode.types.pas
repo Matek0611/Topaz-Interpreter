@@ -14,7 +14,7 @@ unit Topaz.ByteCode.Types;
 interface
 
 uses
-  Classes, SysUtils, TypInfo;
+  Classes, SysUtils, TypInfo, StrUtils;
 
 type
 
@@ -93,6 +93,8 @@ begin
     if i < High(ACode) then
       Result += LineEnding;
   end;
+
+  Result := Trim({%H-}StringReplace(StringReplace(Result{%H-}, LineEnding + LineEnding + LineEnding, LineEnding, [rfReplaceAll]), LineEnding + LineEnding, LineEnding, [rfReplaceAll]));
 end;
 
 { TTopazXVirtualCode }
@@ -114,10 +116,10 @@ function TTopazXVirtualCode.ToString: UnicodeString;
       rmReference:
         Result := '@';
       rmRegister:
-        Result := 'R';
+        exit('R' {%H-}+ IntToStr(AValue));
     end;
 
-    Result += {%H-}TrimLeft(IntToHex(AValue));
+    Result += {%H-}TrimLeftSet(IntToHex(AValue), [' ', '0']);
   end;
 
   function ImmToString(AMode: TTopazXVirtualInstructionMode): UnicodeString;
@@ -151,7 +153,7 @@ begin
       viMov:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
       viAutoVar, viAutoConst:
-        Result += ImmToString(rmReference) + ' [' + AddrToString(msFirstSource) + ']';
+        Result += ImmToString(rmReference) + ' [' + AddrToString(msDestination) + ']';
       viVar, viConst:
         Result += ImmToString(rmReference) + ': ' + AddrToString(msDestination);
       viTest, viPlus, viMinus, viNot:
@@ -165,7 +167,7 @@ begin
           Result += '[' + AddrToString(msDestination) + ']';
       viAttr:
         Result += AddrToString(msFirstSource) + ' :: ' + AddrToString(msSecondSource);
-      viPopSF, viCSe, viCSl: {...};
+      viNop, viPopSF, viCSe, viCSl: {...};
       else raise Exception.Create('');
     end;
   except

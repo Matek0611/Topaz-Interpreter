@@ -2220,12 +2220,20 @@ var
   end;
 
   function GetAvailableRegistry(AElement: TTopazAbstractElement; var AExprRegisters: TUsedRegisters): UInt32;
+
+    procedure AddUsedReg(const RegID: UInt32);
+    begin
+      SetLength(AExprRegisters, Length(AExprRegisters) + 1);
+      AExprRegisters[High(AExprRegisters)] := RegID;
+    end;
+
   var
     i: UInt32;
   begin
     for i := Low(Registers) to High(Registers) do
       if not Registers[i] then begin
         Registers[i] := true;
+        AddUsedReg(i);
         exit(i);
       end;
 
@@ -2235,19 +2243,20 @@ var
     SetLength(Registers, Min(Length(Registers) * 2, MAX_REGISTERS_COUNT));
     Result := i + 1;
     Registers[Result] := True;
-
-    SetLength(AExprRegisters, Length(AExprRegisters) + 1);
-    AExprRegisters[High(AExprRegisters)] := Result;
+    AddUsedReg(Result);
   end;
 
   procedure ClearRegistry(var AExprRegisters: TUsedRegisters);
   var
     i: UInt32;
   begin
+    if (Length(AExprRegisters) < 0) or not Assigned(AExprRegisters) then
+      exit;
+
     for i := Low(AExprRegisters) to High(AExprRegisters) do
       Registers[AExprRegisters[i]] := false;
 
-    AExprRegisters := nil;
+    SetLength(AExprRegisters, 0);
   end;
 
   function GetStringLiteral(AValue: TTopazSourceString; AHash: UInt32 = 0): PtrUInt; inline;

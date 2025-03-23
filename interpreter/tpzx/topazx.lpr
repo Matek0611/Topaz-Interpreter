@@ -11,6 +11,7 @@ program topazx;
 {$mode objfpc}{$H+}{$Q-}{$R-}
 {$codepage utf8}
 {$macro on}
+{$WARN 4105 off : Implicit string type conversion with potential data loss from "$1" to "$2"}
 
 uses
   {$IFDEF UNIX}
@@ -74,16 +75,22 @@ end;
 
 procedure VMByteCodeEmittedEvent(AByteCode: TTopazXRuntimeCode; var ARun: Boolean);
 var
-  ss: TStringStream;
+  ss: TStringList;
+  code: UnicodeString;
 begin
+  code := ByteCodeToString(AByteCode);
+  if code = '' then
+    exit;
+
   if Application.DisasmFile <> '' then begin
-    ARun := False;
+    ARun := Application.Interactive;
     try
-      ss := TStringStream.Create();
+      ss := TStringList.Create();
       try
-        ss.LoadFromFile(Application.DisasmFile);
-        ss.Seek(0, soEnd);
-        ss.WriteUnicodeString(ByteCodeToString(AByteCode) + LineEnding);
+        if FileExists(Application.DisasmFile) then
+          ss.LoadFromFile(Application.DisasmFile);
+
+        ss.Add(code);
         ss.SaveToFile(Application.DisasmFile);
       finally
         ss.Free;
@@ -91,7 +98,7 @@ begin
     except
     end;
   end else begin
-    ConsoleErrorLine(LineEnding + ByteCodeToString(AByteCode), ConsoleRGB(255, 128, 0));
+    ConsoleErrorLine(LineEnding + code, ConsoleRGB(255, 128, 0));
     ARun := True;
   end;
 end;
@@ -147,7 +154,7 @@ begin
   end else begin
     try
       if HasOption('c', 'code') then
-        txt := GetOptionValue('c', 'code')
+        txt := {%H-}GetOptionValue('c', 'code')
       else
         txt := TopazArguments[0];
 
@@ -206,7 +213,7 @@ begin
     if Interactive and CUIEnabled then
       VM.OnByteCodeEmitted := @CUIVMByteCodeEmittedEvent
     else begin
-      DisasmFile := Trim(GetOptionValue('d', 'disassemble')).DeQuotedString;
+      DisasmFile := Trim(GetOptionValue('d', 'disassemble')){%H-}.DeQuotedString;
 
       if FileExists(DisasmFile) then
       try
