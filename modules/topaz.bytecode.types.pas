@@ -150,13 +150,13 @@ begin
         Result += AddrToString(msDestination);
       viStore:
         Result += AddrToString(msDestination) + ', ' + ImmToString(rmReference);
-      viMov:
+      viMov, viPlus, viMinus, viNot:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
       viAutoVar, viAutoConst:
         Result += ImmToString(rmReference) + ' [' + AddrToString(msDestination) + ']';
       viVar, viConst:
         Result += ImmToString(rmReference) + ': ' + AddrToString(msDestination);
-      viTest, viPlus, viMinus, viNot:
+      viTest:
         Result += AddrToString(msFirstSource);
       viJump, viJumpT, viJumpF:
         Result += '^' + ImmToString(rmImmediate);

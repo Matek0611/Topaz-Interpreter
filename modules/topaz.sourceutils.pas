@@ -272,7 +272,7 @@ type
   function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
   function VariantArrayOfConst(AArray: TVariantArray): TVarRecArray;
   function TextHas(const AText: UnicodeString; const AFragments: array of UnicodeString): Boolean;
-  function TokenKindToVI(const ATokenKind: TTopazSourceTokenKind): TTopazXVirtualInstruction;
+  function TokenKindToVI(const ATokenKind: TTopazSourceTokenKind; const AIsBinary: Boolean = False): TTopazXVirtualInstruction;
   function VIToTokenKind(const AVI: TTopazXVirtualInstruction): TTopazSourceTokenKind;
 
   generic procedure Swap<T>(var A, B: T); overload;
@@ -588,14 +588,20 @@ begin
       exit(True);
 end;
 
-function TokenKindToVI(const ATokenKind: TTopazSourceTokenKind
-  ): TTopazXVirtualInstruction;
+function TokenKindToVI(const ATokenKind: TTopazSourceTokenKind; const AIsBinary
+  : Boolean): TTopazXVirtualInstruction;
 begin
   case ATokenKind of
     stkPlus:
-      Result := viPlus;
+      if AIsBinary then
+        Result := viAdd
+      else
+        Result := viPlus;
     stkMinus:
-      Result := viMinus;
+      if AIsBinary then
+        Result := viSub
+      else
+        Result := viMinus;
     stkAsterisk:
       Result := viMul;
     stkDivI:
@@ -646,9 +652,9 @@ function VIToTokenKind(const AVI: TTopazXVirtualInstruction
   ): TTopazSourceTokenKind;
 begin
   case AVI of
-    viPlus:
+    viPlus, viAdd:
       Result := stkPlus;
-    viMinus:
+    viMinus, viSub:
       Result := stkMinus;
     viMul:
       Result := stkAsterisk;

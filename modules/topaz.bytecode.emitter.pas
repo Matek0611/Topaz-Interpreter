@@ -2367,6 +2367,8 @@ var
           Source.Second := AnalyzeExpression(pe.Elements[i], r);
         end;
       end;
+
+      AddVirtualCode(VirtualCode);
     end;
   end;
 
@@ -2476,6 +2478,8 @@ var
           Destination := Reg;
         end;
 
+        AddVirtualCode(VirtualCode);
+        Result := VirtualCode.Destination;
         AnalyzeInternalPos;
       end;
       ekBinary: begin
@@ -2485,7 +2489,7 @@ var
 
         with VirtualCode do begin
           Reset;
-          Instruction := TokenKindToVI(TTopazBinaryExpression(e).Operation.Kind);
+          Instruction := TokenKindToVI(TTopazBinaryExpression(e).Operation.Kind, True);
 
           if TTopazBinaryExpression(e).Left.Kind = ekVarConst then begin
             Modes[msFirstSource] := rmReference;
@@ -2503,6 +2507,7 @@ var
             Source.Second := AnalyzeExpression(TTopazBinaryExpression(e).Right, r);
           end;
 
+          Modes[msDestination] := rmRegister;
           if (TTopazBinaryExpression(e).Left.Kind = ekVarConst) and
             (TTopazBinaryExpression(e).Right.Kind = ekVarConst) then
             Destination := GetAvailableRegistry(e, r)
@@ -2512,6 +2517,8 @@ var
             Destination := Source.First;
         end;
 
+        AddVirtualCode(VirtualCode);
+        Result := VirtualCode.Destination;
         AnalyzeInternalPos;
       end;
       ekAssignment: begin

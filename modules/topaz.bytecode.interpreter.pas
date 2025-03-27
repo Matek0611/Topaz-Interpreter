@@ -5524,9 +5524,7 @@ var
       rmReference: begin
         v := GetVarConst(AID);
         AMutable := v.Kind = vkVariable;
-
-        if AMutable then
-          Result := TTopazXVariable(v).Value;
+        Result := TTopazXVariable(v).Value;
       end;
     end;
 
