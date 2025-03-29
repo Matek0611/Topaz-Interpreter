@@ -145,6 +145,7 @@ type
       stkCurlyLeft, stkCurlyRight,
       stkDot, stkComma, stkColon, stkSemicolon, stkAssign,
       stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual,
+      stkShlEqual, stkShrEqual, stkPowEqual,
       stkNot, stkNotEqual, stkEqual, stkLess, stkGreater, stkLessEqual,
       stkGreaterEqual, stkDifference, stkIn, stkIs,
       stkAnd, stkOr, stkXor,
@@ -199,6 +200,8 @@ const
     stkMod, stkPower, stkShl, stkShr, stkAssign, stkNot, stkNotEqual, stkEqual,
     stkLess, stkGreater, stkLessEqual, stkGreaterEqual, stkDifference, stkIn,
     stkAnd, stkOr, stkXor, stkExtract];
+  TopazShortAssignments = [stkPlusEqual, stkMinusEqual, stkAsteriskEqual,
+    stkDivEqual, stkShlEqual, stkShrEqual, stkPowEqual];
 
   TopazSourceTokenAnyDirectives = [stkPrivate, stkStatic, stkAttribute];
   TopazSourceTokenClassDirectives = [stkSealed];
@@ -320,7 +323,7 @@ const
     '(', ')', '[', ']',
     '{', '}',
     '.', ',', ':', ';', ':=',
-    '+=', '-=', '*=', '/=',
+    '+=', '-=', '*=', '/=', '<<=', '>>=', '**=',
     'not', '<>', '=', '<', '>', '<=',
     '>=', '><', 'in', 'is',
     'and', 'or', 'xor',
@@ -592,29 +595,29 @@ function TokenKindToVI(const ATokenKind: TTopazSourceTokenKind; const AIsBinary
   : Boolean): TTopazXVirtualInstruction;
 begin
   case ATokenKind of
-    stkPlus:
+    stkPlus, stkPlusEqual:
       if AIsBinary then
         Result := viAdd
       else
         Result := viPlus;
-    stkMinus:
+    stkMinus, stkMinusEqual:
       if AIsBinary then
         Result := viSub
       else
         Result := viMinus;
-    stkAsterisk:
+    stkAsterisk, stkAsteriskEqual:
       Result := viMul;
     stkDivI:
       Result := viDiv;
-    stkDivR:
+    stkDivR, stkDivEqual:
       Result := viFDiv;
     stkMod:
       Result := viMod;
-    stkPower:
+    stkPower, stkPowEqual:
       Result := viPow;
-    stkShl:
+    stkShl, stkShlEqual:
       Result := viShl;
-    stkShr:
+    stkShr, stkShrEqual:
       Result := viShr;
     stkNot:
       Result := viNot;

@@ -5540,11 +5540,28 @@ var
   end;
 
   procedure SetXObject(ADestID: UInt32; AMode: TTopazXVirtualInstructionMode; AValue: TTopazXObject); inline;
+  var
+    v: TTopazXAnyVariable;
   begin
     case AMode of
-      rmReference:
-        if not GetVarConst(ADestID).Assign(AValue) then
-          DoRaiseTopazException(recInvalidOperation, []);
+      rmReference: begin
+        v := GetVarConst(ADestID);
+
+        if (v.Kind in [vkVariable, vkConstant]) and (TTopazXVariable(v).Typ.Kind = okInstance) then
+          ; ///
+
+        if not v.Assign(AValue) then
+        case v.Kind of
+          vkVariable:
+            DoRaiseTopazException(recIncompatibileTypes, [TTopazXVariable(v).Typ.Name, AValue.Typ.Name]);
+          vkConstant:
+            if TTopazXConstant(v).Initialized then
+              DoRaiseTopazException(recConstantAssigned, [v.Name])
+            else
+              DoRaiseTopazException(recIncompatibileTypes, [TTopazXConstant(v).Typ.Name, AValue.Typ.Name]);
+          else DoRaiseTopazException(recIncompatibileTypes, [v.Name, AValue.Typ.Name]);
+        end;
+      end;
       rmRegister:
         Modules[curmodule].Frames[curstackframe].Chunk.Registers[ADestID] := AValue;
       else DoRaiseTopazException(recInvalidObject, []);
@@ -5574,36 +5591,17 @@ var
       v.DocComment := Copy(d^, 1, Length(d^));
   end;
 
-  procedure DoStore;
+  procedure DoStore; inline;
   begin
     Modules[curmodule].Frames[curstackframe].Chunk.Registers[ACode[pos].Destination] := TTopazXObject(ACode[pos].Source.Immediate);
   end;
 
   procedure DoMove; inline;
   var
-    v: TTopazXAnyVariable;
     obj: TTopazXObject;
   begin
-    v := GetVarConst(ACode[pos].Destination);
     obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
-
-    if not Assigned(obj) then
-      DoRaiseTopazException(recInvalidObject, []);
-
-    if (v.Kind in [vkVariable, vkConstant]) and (TTopazXVariable(v).Typ.Kind = okInstance) then
-      ; ///
-
-    if not v.Assign(obj) then
-    case v.Kind of
-      vkVariable:
-        DoRaiseTopazException(recIncompatibileTypes, [TTopazXVariable(v).Typ.Name, obj.Typ.Name]);
-      vkConstant:
-        if TTopazXConstant(v).Initialized then
-          DoRaiseTopazException(recConstantAssigned, [v.Name])
-        else
-          DoRaiseTopazException(recIncompatibileTypes, [TTopazXConstant(v).Typ.Name, obj.Typ.Name]);
-      else DoRaiseTopazException(recIncompatibileTypes, [v.Name, obj.Typ.Name]);
-    end;
+    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
   end;
 
   procedure DoOpu; inline;

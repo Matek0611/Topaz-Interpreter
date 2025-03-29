@@ -2359,7 +2359,7 @@ var
         Modes[msFirstSource] := rmReference;
         Source.First := AName;
 
-        if pe.Elements[i].Kind = ekVarConst then begin
+        if pe.Elements[i].Kind.EmitsVarRef then begin
           Modes[msSecondSource] := rmReference;
           Source.Second := GetVarConstID(TTopazVarConstExpression(pe.Elements[i]));
         end else begin
@@ -2464,7 +2464,7 @@ var
           Reset;
           Instruction := TokenKindToVI(TTopazUnaryExpression(e).Operation.Kind);
 
-          if TTopazUnaryExpression(e).Operand.Kind = ekVarConst then begin
+          if TTopazUnaryExpression(e).Operand.Kind.EmitsVarRef then begin
             Reg := GetAvailableRegistry(e, r);
             Modes[msFirstSource] := rmReference;
             Source.First := GetVarConstID(TTopazVarConstExpression(TTopazUnaryExpression(e).Operand));
@@ -2491,7 +2491,7 @@ var
           Reset;
           Instruction := TokenKindToVI(TTopazBinaryExpression(e).Operation.Kind, True);
 
-          if TTopazBinaryExpression(e).Left.Kind = ekVarConst then begin
+          if TTopazBinaryExpression(e).Left.Kind.EmitsVarRef then begin
             Modes[msFirstSource] := rmReference;
             Source.First := GetVarConstID(TTopazVarConstExpression(TTopazBinaryExpression(e).Left));
           end else begin
@@ -2499,7 +2499,7 @@ var
             Source.First := AnalyzeExpression(TTopazBinaryExpression(e).Left, r);
           end;
 
-          if TTopazBinaryExpression(e).Right.Kind = ekVarConst then begin
+          if TTopazBinaryExpression(e).Right.Kind.EmitsVarRef then begin
             Modes[msSecondSource] := rmReference;
             Source.Second := GetVarConstID(TTopazVarConstExpression(TTopazBinaryExpression(e).Right));
           end else begin
@@ -2508,10 +2508,10 @@ var
           end;
 
           Modes[msDestination] := rmRegister;
-          if (TTopazBinaryExpression(e).Left.Kind = ekVarConst) and
-            (TTopazBinaryExpression(e).Right.Kind = ekVarConst) then
+          if (TTopazBinaryExpression(e).Left.Kind.EmitsVarRef) and
+            (TTopazBinaryExpression(e).Right.Kind.EmitsVarRef) then
             Destination := GetAvailableRegistry(e, r)
-          else if TTopazBinaryExpression(e).Left.Kind = ekVarConst then
+          else if TTopazBinaryExpression(e).Left.Kind.EmitsVarRef then
             Destination := Source.Second
           else
             Destination := Source.First;
@@ -2523,13 +2523,25 @@ var
       end;
       ekAssignment: begin
         h := Hash(TopazUpperCase(TTopazAssignmentExpression(e).Identifier.Term));
+        Result := h;
+        AnalyzeInternalPos;
 
-        if TTopazAssignmentExpression(e).Operation.Kind in [stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual] then begin
-          AnalyzeInternalPos;
+        VirtualCode.Reset;
+        VirtualCode.Modes[msDestination] := rmReference;
+        VirtualCode.Destination := h;
+
+        if TTopazAssignmentExpression(e).Operation.Kind in TopazShortAssignments then begin
+          VirtualCode.Instruction := TokenKindToVI(TTopazAssignmentExpression(e).Operation.Kind, True);
+          VirtualCode.Modes[msFirstSource] := rmReference;
+          VirtualCode.Source.First := h;
+
+        end else begin
+          VirtualCode.Instruction := viMov;
 
 
         end;
 
+        AddVirtualCode(VirtualCode);
 
       end;
       ekRetrieve: begin
@@ -2636,7 +2648,7 @@ var
           else
             VirtualCode.Instruction := viAutoVar;
 
-          if TTopazVarConstDeclStatement(s).Expression.Kind = ekVarConst then
+          if TTopazVarConstDeclStatement(s).Expression.Kind.EmitsVarRef then
             VirtualCode.Modes[msDestination] := rmReference
           else
             VirtualCode.Modes[msDestination] := rmRegister;
@@ -2659,7 +2671,7 @@ var
         VirtualCode.Destination := Hash(TopazUpperCase(TTopazVarConstDeclStatement(s).Name.Term));
         VirtualCode.Source.First := vreg;
 
-        if TTopazVarConstDeclStatement(s).Expression.Kind = ekVarConst then
+        if TTopazVarConstDeclStatement(s).Expression.Kind.EmitsVarRef then
           VirtualCode.Modes[msFirstSource] := rmReference
         else
           VirtualCode.Modes[msFirstSource] := rmRegister;
@@ -2679,7 +2691,7 @@ var
         if Assigned(TTopazExitStatement(s).CodeExpression) then begin
           VirtualCode.Destination := AnalyzeExpression(TTopazExitStatement(s).CodeExpression, r);
 
-          if TTopazExitStatement(s).CodeExpression.Kind = ekVarConst then
+          if TTopazExitStatement(s).CodeExpression.Kind.EmitsVarRef then
             VirtualCode.Modes[msDestination] := rmReference
           else
             VirtualCode.Modes[msDestination] := rmRegister;
@@ -2692,7 +2704,7 @@ var
         VirtualCode.Instruction := viTest;
         VirtualCode.Source.First := AnalyzeExpression(TTopazIfStatement(s).Condition, r);
 
-        if TTopazIfStatement(s).Condition.Kind = ekVarConst then
+        if TTopazIfStatement(s).Condition.Kind.EmitsVarRef then
           VirtualCode.Modes[msFirstSource] := rmReference
         else
           VirtualCode.Modes[msFirstSource] := rmRegister;
@@ -2735,7 +2747,7 @@ var
         VirtualCode.Instruction := viTest;
         VirtualCode.Source.First := AnalyzeExpression(TTopazWhileStatement(s).Condition, r);
 
-        if TTopazWhileStatement(s).Condition.Kind = ekVarConst then
+        if TTopazWhileStatement(s).Condition.Kind.EmitsVarRef then
           VirtualCode.Modes[msFirstSource] := rmReference
         else
           VirtualCode.Modes[msFirstSource] := rmRegister;

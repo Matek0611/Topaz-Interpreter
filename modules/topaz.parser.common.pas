@@ -9,6 +9,7 @@
 unit Topaz.Parser.Common;
 
 {$mode objfpc}{$H+}
+{$modeswitch typehelpers}
 
 interface
 
@@ -148,7 +149,7 @@ type
 
     procedure CloneBasics(AExpr: TTopazExpression); reintroduce;
   public
-    constructor Create;
+    constructor Create; reintroduce;
 
     function Accept(AVisitor: TTopazVisitor; const AThread: TThread): Pointer; virtual;
     function AsString: TTopazSourceString; virtual; abstract;
@@ -215,6 +216,13 @@ type
 
   TTopazFuncType = (fdtFunction, fdtOperator, fdtProcedure, fdtConstructor,
     fdtDestructor, fdtGeneric);
+
+  { TTopazExpressionKindHelper }
+
+  TTopazExpressionKindHelper = type helper for TTopazExpressionKind
+  public
+    function EmitsVarRef: Boolean;
+  end;
 
 const
   TopazFuncTypeStrings: array[TTopazFuncType] of TTopazSourceString = (
@@ -409,6 +417,13 @@ begin
   Result := TTopazFuncParamDeclList.Create;
 
   for i := 0 to Count-1 do Result.Add(Item[i].Clone);
+end;
+
+{ TTopazExpressionKindHelper }
+
+function TTopazExpressionKindHelper.EmitsVarRef: Boolean;
+begin
+  Result := Self in [ekVarConst, ekAssignment];
 end;
 
 end.

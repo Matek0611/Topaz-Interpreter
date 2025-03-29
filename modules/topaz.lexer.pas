@@ -1946,8 +1946,11 @@ begin
           AddToken(stkAsteriskEqual, '*=');
           Next;
         end else if FCurrent = '*' then begin
-          AddToken(stkPower, '**');
           Next;
+          if FCurrent = '=' then begin
+            Next;
+            AddToken(stkPowEqual, '**=');
+          end else AddToken(stkPower, '**');
         end else AddToken(stkAsterisk, '*');
       end;
       '=': begin
@@ -1966,8 +1969,11 @@ begin
           AddToken(stkLessEqual, '<=');
           Next;
         end else if FCurrent = '<' then begin
-          AddToken(stkShl, 'SHL');
           Next;
+          if FCurrent = '=' then begin
+            Next;
+            AddToken(stkShlEqual, '<<=');
+          end else AddToken(stkShl, 'SHL');
         end else AddToken(stkLess, '<');
       end;
       '>': begin
@@ -1979,14 +1985,17 @@ begin
           AddToken(stkGreaterEqual, '>=');
           Next;
         end else if FCurrent = '>' then begin
-          AddToken(stkShl, 'SHR');
           Next;
+          if FCurrent = '=' then begin
+            Next;
+            AddToken(stkShrEqual, '>>=');
+          end else AddToken(stkShr, 'SHR');
         end else AddToken(stkGreater, '<');
       end;
-      //'^': begin
-      //  AddToken(stkCaret, FCurrent);
-      //  Next;
-      //end;
+      '^': begin
+        AddToken(stkCaret, FCurrent);
+        Next;
+      end;
       #39: ConsumeString;
       '"': ConsumeEnhancedString;
       '#': ConsumeNumberOrChar(true);
