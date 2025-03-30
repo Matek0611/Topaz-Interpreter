@@ -710,6 +710,8 @@ type
   TTopazXFunctionPrototype = class;
   TTopazXFunctionPrototypes = class;
 
+
+
   { TTopazXTypeInterface }
 
   TTopazXTypeInterface = class(TTopazXType)
@@ -888,14 +890,6 @@ type
     property R[const AIndex: UInt32]: TTopazXObject read GetR write SetR; default;
   end;
 
-  { TTopazXObjectValues }
-
-  TTopazXObjectValues = class(specialize TTopazList<TTopazXObject>)
-  public
-    procedure PushValue(AObject: TTopazXObject); inline;
-    function PopValue: TTopazXObject; inline;
-  end;
-
   TTopazXStackFrame = class;
 
   TTopazXChunkState = (csInitial, csRunning, csSuspended, csFinished);
@@ -906,7 +900,6 @@ type
 
   TTopazXChunk = class
   private
-    FCondition: Boolean;
     FFrame: TTopazXStackFrame;
     FFrameSnapshot: TTopazXStackFrameSnapshot;
     FRefs: TTopazXRefsMap;
@@ -915,7 +908,6 @@ type
     FRuntimePos: TTopazSourceSize;
     FSourcePos: TTopazSourcePosition;
     FState: TTopazXChunkState;
-    FArguments: TTopazXObjectValues;
     FVariables: TTopazXVarConstMap;
   public
     constructor Create;
@@ -927,7 +919,6 @@ type
     property RuntimePos: TTopazSourceSize read FRuntimePos write FRuntimePos;
     property Variables: TTopazXVarConstMap read FVariables;
     property Refs: TTopazXRefsMap read FRefs;
-    property Arguments: TTopazXObjectValues read FArguments;
     property Registers: TTopazXRegisters read FRegisters;
     property Frame: TTopazXStackFrame read FFrame write FFrame;
     property FrameSnapshot: TTopazXStackFrameSnapshot read FFrameSnapshot;
@@ -5053,6 +5044,9 @@ begin
   end;
 
   FR[AIndex] := AValue;
+
+  if Assigned(FR[AIndex]) and FR[AIndex].IsManaged then
+    FR[AIndex].Connect;
 end;
 
 constructor TTopazXRegisters.Create;
@@ -5089,26 +5083,6 @@ begin
   inherited Create(Self.TTopazListOfT.Create(nil, nil, nil, nil, nil, nil, nil, nil));
 end;
 
-{ TTopazXObjectValues }
-
-procedure TTopazXObjectValues.PushValue(AObject: TTopazXObject);
-begin
-  if not Assigned(AObject) then
-    exit;
-
-  Add(AObject);
-  //AObject.Connect;
-end;
-
-function TTopazXObjectValues.PopValue: TTopazXObject;
-begin
-  if not Assigned(Last) then
-    exit(nil);
-
-  Result := Pop;
-  //Result.Disconnect;
-end;
-
 { TTopazXChunk }
 
 constructor TTopazXChunk.Create;
@@ -5120,11 +5094,9 @@ begin
   FSourcePos := TTopazSourcePosition.Empty;
   FRuntimeCode := nil;
   FRuntimePos := 0;
-  FCondition := false;
 
   FVariables := TTopazXVarConstMap.Create;
   FRefs := TTopazXRefsMap.Create();
-  FArguments := TTopazXObjectValues.Create();
   FRegisters := TTopazXRegisters.Create;
 
   FFrameSnapshot := TTopazXStackFrameSnapshot.Create;
@@ -5133,15 +5105,9 @@ begin
 end;
 
 destructor TTopazXChunk.Destroy;
-var
-  i: SizeInt;
 begin
-  for i := 0 to FArguments.Count-1 do
-    FArguments[i].Disconnect;
-
   FVariables.Free;
   FRefs.Free;
-  FArguments.Free;
   FRegisters.Free;
 
   FFrameSnapshot.Free;

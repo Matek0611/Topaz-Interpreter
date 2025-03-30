@@ -24,7 +24,7 @@ uses
   Windows,
   {$ENDIF}
   Interfaces, Classes, SysUtils, CustApp, Math,
-  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI,
+  TopazPkg, Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI,
   Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types;
 
 {$R *.res}

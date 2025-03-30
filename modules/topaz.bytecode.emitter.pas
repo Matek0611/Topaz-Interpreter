@@ -2478,9 +2478,9 @@ var
           Destination := Reg;
         end;
 
+        AnalyzeInternalPos;
         AddVirtualCode(VirtualCode);
         Result := VirtualCode.Destination;
-        AnalyzeInternalPos;
       end;
       ekBinary: begin
         if (TTopazBinaryExpression(e).Left.Kind = ekLiteral) and
@@ -2517,32 +2517,42 @@ var
             Destination := Source.First;
         end;
 
+        AnalyzeInternalPos;
         AddVirtualCode(VirtualCode);
         Result := VirtualCode.Destination;
-        AnalyzeInternalPos;
       end;
       ekAssignment: begin
         h := Hash(TopazUpperCase(TTopazAssignmentExpression(e).Identifier.Term));
         Result := h;
-        AnalyzeInternalPos;
 
         VirtualCode.Reset;
         VirtualCode.Modes[msDestination] := rmReference;
         VirtualCode.Destination := h;
 
+        Reg := AnalyzeExpression(TTopazAssignmentExpression(e).Value, r);
+        AnalyzeInternalPos;
+
         if TTopazAssignmentExpression(e).Operation.Kind in TopazShortAssignments then begin
           VirtualCode.Instruction := TokenKindToVI(TTopazAssignmentExpression(e).Operation.Kind, True);
           VirtualCode.Modes[msFirstSource] := rmReference;
           VirtualCode.Source.First := h;
+          VirtualCode.Source.Second := Reg;
 
+          if TTopazAssignmentExpression(e).Value.Kind.EmitsVarRef then
+            VirtualCode.Modes[msSecondSource] := rmReference
+          else
+            VirtualCode.Modes[msSecondSource] := rmRegister;
         end else begin
           VirtualCode.Instruction := viMov;
+          VirtualCode.Source.First := Reg;
 
-
+          if TTopazAssignmentExpression(e).Value.Kind.EmitsVarRef then
+            VirtualCode.Modes[msFirstSource] := rmReference
+          else
+            VirtualCode.Modes[msFirstSource] := rmRegister;
         end;
 
         AddVirtualCode(VirtualCode);
-
       end;
       ekRetrieve: begin
 
@@ -2665,6 +2675,8 @@ var
         if not Assigned(TTopazVarConstDeclStatement(s).Expression) or
           not Assigned(TTopazVarConstDeclStatement(s).Typ) then exit;
 
+        AnalyzeDocPos(TTopazVarConstDeclStatement(s).Expression.StartPos);
+
         VirtualCode.Reset;
         VirtualCode.Instruction := viMov;
         VirtualCode.Modes[msDestination] := rmReference;
@@ -2681,6 +2693,7 @@ var
       skFuncDecl:
         AnalyzeFuncStatement(TTopazFuncDeclStatement(s));
       skExit, skStop: begin
+        AnalyzeDocPos(s.StartPos);
         VirtualCode.Reset;
 
         if s.Kind = skStop then

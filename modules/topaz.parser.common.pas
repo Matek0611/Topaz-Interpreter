@@ -307,8 +307,7 @@ begin
   inherited Destroy;
 end;
 
-procedure TTopazAbstractElement.SetPos(const AStart, AEnd: TTopazSourcePosition
-  );
+procedure TTopazAbstractElement.SetPos(const AStart, AEnd: TTopazSourcePosition);
 begin
   FStartPos := AStart;
   FEndPos := AEnd;
