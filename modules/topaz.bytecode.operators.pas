@@ -41,8 +41,6 @@ var
 
 implementation
 
-uses Topaz.ByteCode.Interpreter;
-
 procedure TNPlusTN_(AParams: array of Pointer; var AResult: Pointer);
 begin
   PByte(AResult)^ := PByte(AParams[0])^;
@@ -230,7 +228,7 @@ end;
 
 procedure ARRNotB_(AParams: array of Pointer; var AResult: Pointer);
 var
-  arr: array of TTopazXObject;
+  arr: array of Pointer;
 begin
   arr := AParams[0];
   PBoolean(AResult)^ := Length(arr) = 0;

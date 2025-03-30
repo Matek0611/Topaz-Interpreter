@@ -94,8 +94,8 @@
         <Filename Value="..\..\modules\topaz.bytecode.emitter.pas"/>
         <UnitName Value="Topaz.ByteCode.Emitter"/>
         <EditorIndex Value="4"/>
-        <TopLine Value="2525"/>
-        <CursorPos X="30" Y="2532"/>
+        <TopLine Value="10"/>
+        <CursorPos X="22" Y="20"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -165,9 +165,10 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.bytecode.operators.pas"/>
         <UnitName Value="Topaz.ByteCode.Operators"/>
+        <IsVisibleTab Value="True"/>
         <EditorIndex Value="6"/>
-        <TopLine Value="2045"/>
-        <CursorPos X="11" Y="2052"/>
+        <TopLine Value="216"/>
+        <CursorPos X="36" Y="233"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -277,7 +278,7 @@
         <Filename Value="..\..\modules\topaz.bytecode.types.pas"/>
         <UnitName Value="Topaz.ByteCode.Types"/>
         <EditorIndex Value="5"/>
-        <TopLine Value="152"/>
+        <TopLine Value="86"/>
         <CursorPos X="47" Y="160"/>
         <UsageCount Value="105"/>
         <Loaded Value="True"/>
@@ -346,12 +347,11 @@
         <UnitName Value="TopazPkg"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="24" Y="17"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="9"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.oop.pas"/>
         <UnitName Value="Topaz.OOP"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="21"/>
         <CursorPos X="21" Y="16"/>
         <UsageCount Value="12"/>
@@ -370,10 +370,6 @@
       <Define0 Value="DEBUG"/>
     </OtherDefines>
     <JumpHistory HistoryIndex="29">
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
-        <Caret Line="5633" TopLine="5623"/>
-      </Position>
       <Position>
         <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
         <Caret Line="5634" TopLine="5623"/>
@@ -489,6 +485,10 @@
       <Position>
         <Filename Value="..\..\modules\topaz.oop.pas"/>
         <Caret Line="21" Column="14"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.bytecode.operators.pas"/>
+        <Caret Line="42" Column="15" TopLine="31"/>
       </Position>
     </JumpHistory>
     <RunParams>
