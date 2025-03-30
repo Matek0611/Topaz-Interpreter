@@ -70,6 +70,24 @@ type
 
   TTopazVirtualByteCode = array of TTopazXVirtualCode;
 
+  { TTopazVirtualMachineBase }
+
+  TTopazVirtualMachineBase = class
+  public
+    function HasGlobalType(AID: UInt32): Boolean; virtual;
+    function GetLiteralEx(AValue: Pointer): Pointer; virtual;
+    function GetPreprocessorEx: Pointer; virtual;
+
+    function CreateObjectUnicode(AText: UnicodeString): Pointer; virtual;
+    function CreateObjectChar(AChar: Char): Pointer; virtual;
+    function CreateObjectWideChar(AChar: WideChar): Pointer; virtual;
+    function CreateObjectInteger(ANumber: LongInt): Pointer; virtual;
+    function CreateObjectLongInteger(ANumber: Int64): Pointer; virtual;
+    function CreateObjectLongNatural(ANumber: QWord): Pointer; virtual;
+    function CreateObjectFloat(ANumber: Double): Pointer; virtual;
+    function CreateObjectBoolean(AValue: Boolean): Pointer; virtual;
+  end;
+
 const
   MAX_REGISTERS_COUNT = High(UInt32) div (SizeOf(Pointer) * 1024);
 
@@ -175,6 +193,66 @@ begin
   end;
 
   Result := Trim(Result);
+end;
+
+{ TTopazVirtualMachineBase }
+
+function TTopazVirtualMachineBase.HasGlobalType(AID: UInt32): Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.GetLiteralEx(AValue: Pointer): Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.GetPreprocessorEx: Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateObjectUnicode(AText: UnicodeString):
+  Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateObjectChar(AChar: Char): Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateObjectWideChar(AChar: WideChar): Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateObjectInteger(ANumber: LongInt): Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateObjectLongInteger(ANumber: Int64):
+  Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateObjectLongNatural(ANumber: QWord):
+  Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateObjectFloat(ANumber: Double): Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateObjectBoolean(AValue: Boolean): Pointer;
+begin
+  Result := nil;
 end;
 
 end.

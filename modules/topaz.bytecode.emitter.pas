@@ -17,7 +17,7 @@ uses
   Classes, SysUtils, Math,
   Topaz.Parser.Common, Topaz.Parser.Expressions, Topaz.Parser.Statements,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.ErrorCodes, Topaz.Lexer,
-  Topaz.ByteCode.Operators, Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types;
+  Topaz.ByteCode.Operators, Topaz.ByteCode.Types;
 
 type
 
@@ -27,7 +27,7 @@ type
   public type
     TTopazParserBinaryOperation = function: TTopazExpression of object;
   private
-    FVM: TTopazXVirtualMachine;
+    FVM: TTopazVirtualMachineBase;
     FCurrent, FPrevious: TTopazSourceToken;
     FLexer: TTopazSourceLexer;
     FHasError: Boolean;
@@ -80,7 +80,7 @@ type
     function ElmtTypeDecl: TTopazExpression;
     function ElmtInline: TTopazExpression;
   public
-    constructor Create(AVM: TTopazXVirtualMachine);
+    constructor Create(AVM: TTopazVirtualMachineBase);
     destructor Destroy; override;
 
     procedure Parse(const AFileName, ASource: TTopazSourceString;
@@ -129,15 +129,15 @@ type
   TTopazXEmitter = class
   private
     FNames: TTopazXEmitterNames;
-    FVM: TTopazXVirtualMachine;
+    FVM: TTopazVirtualMachineBase;
   public
-    constructor Create(AVM: TTopazXVirtualMachine);
+    constructor Create(AVM: TTopazVirtualMachineBase);
     destructor Destroy; override;
 
     procedure Emit(AStatement: TTopazStatement; out ACode: TTopazXRuntimeCode);
     function GetName(AHash: UInt32): TTopazSourceString; inline;
 
-    property VM: TTopazXVirtualMachine read FVM;
+    property VM: TTopazVirtualMachineBase read FVM;
     property Names: TTopazXEmitterNames read FNames;
   end;
 
@@ -149,7 +149,7 @@ function IsBuiltInType(const AName: TTopazSourceString): Boolean;
 
 implementation
 
-uses Topaz.NativesAPI;
+uses Topaz.NativesAPI, Topaz.ByteCode.GC;
 
 type
   TTopazSourceTokenArrayHelper = specialize TTopazArrayHelper<TTopazSourceToken>;
@@ -1407,9 +1407,9 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
     TryStrToQWord(FPrevious.Term{%H-}, v);
 
     if v > 255 then
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeChar(FVM.GlobalTypes[TopazInbuiltBasicHashes[okChar]]).CreateObjectChar(Char(v), true))
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectChar(Char(v)))
     else
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeChar(FVM.GlobalTypes[TopazInbuiltBasicHashes[okWideChar]]).CreateObjectWideChar(WideChar(v), true));
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectWideChar(WideChar(v)));
   end;
 
   procedure AnalyzeInteger; inline;
@@ -1420,10 +1420,10 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
     TryStrToQWord(FPrevious.Term{%H-}, v);
 
     if v <= High(LongInt) then
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeInteger(FVM.GlobalTypes[TopazInbuiltBasicHashes[okLongInt]]).CreateObjectNormal(v, true))
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectInteger(v))
     else if v <= High(Int64) then
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeInteger(FVM.GlobalTypes[TopazInbuiltBasicHashes[okInt64]]).CreateObjectLong(v, true))
-    else Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeNatural(FVM.GlobalTypes[TopazInbuiltBasicHashes[okQWord]]).CreateObjectLong(v, true));
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectLongInteger(v))
+    else Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectLongNatural(v));
   end;
 
   procedure AnalyzeSubexpression; inline;
@@ -1464,15 +1464,15 @@ begin
   case FCurrent.Kind of
     stkString: begin
       Next;
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeString(FVM.GlobalTypes[TopazInbuiltBasicHashes[okUnicodeString]]).CreateObjectUnicode(FPrevious.Term, true));
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectUnicode(FPrevious.Term));
     end;
     stkTrue, stkFalse: begin
       Next;
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeBoolean(FVM.GlobalTypes[TopazInbuiltBasicHashes[okBoolean]]).CreateObject(FPrevious.Kind = stkTrue, true));
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectBoolean(FPrevious.Kind = stkTrue));
     end;
     stkFloat: begin
       Next;
-      Result := TTopazXLiteralExpression.Create(FPrevious, TTopazXTypeFloat(FVM.GlobalTypes[TopazInbuiltBasicHashes[okDouble]]).CreateObjectDouble(StrToFloatDef(FPrevious.Term{%H-}, 0.0, TopazConvertFormatSettings), true))
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectFloat(StrToFloatDef(FPrevious.Term{%H-}, 0.0, TopazConvertFormatSettings)))
     end;
     stkSelf: begin
       Next;
@@ -1511,18 +1511,16 @@ function TTopazXParser.ElmtEnhancedString: TTopazExpression;
 var
   es: TTopazEnhancedStringExpression absolute Result;
   expr: TTopazExpression;
-  typ: TTopazXTypeString;
 begin
   Result := nil;
   Expect(stkEnhancedString);
   Result := TTopazEnhancedStringExpression.Create;
-  typ := TTopazXTypeString(FVM.GlobalTypes[Hash('UNICODESTRING')]);
-  es.Elements.Add(TTopazXLiteralExpression.Create(FPrevious, typ.CreateObjectUnicode(FPrevious.Term, true)));
+  es.Elements.Add(TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectUnicode(FPrevious.Term)));
 
   try
     while Match([stkEnhancedString, stkInterpolationStart]) do begin
       if FPrevious.Kind = stkEnhancedString then
-        es.Elements.Add(TTopazXLiteralExpression.Create(FPrevious, typ.CreateObjectUnicode(FPrevious.Term, true)))
+        es.Elements.Add(TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectUnicode(FPrevious.Term)))
       else begin
         expr := ElmtExpression(false);
         es.Elements.Add(expr);
@@ -1874,12 +1872,12 @@ begin
   end else raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidInline, []);
 end;
 
-constructor TTopazXParser.Create(AVM: TTopazXVirtualMachine);
+constructor TTopazXParser.Create(AVM: TTopazVirtualMachineBase);
 begin
   inherited Create;
 
   FLexer := TTopazSourceLexer.Create;
-  FLexer.Data := AVM.Preprocessor;
+  FLexer.Data := TTopazSourceLexerData(AVM.GetPreprocessorEx);
   FHasError := false;
   FVM := AVM;
 end;
@@ -2190,7 +2188,7 @@ end;
 
 { TTopazXEmitter }
 
-constructor TTopazXEmitter.Create(AVM: TTopazXVirtualMachine);
+constructor TTopazXEmitter.Create(AVM: TTopazVirtualMachineBase);
 begin
   inherited Create;
 
@@ -2289,7 +2287,7 @@ var
         tname := TTopazTypeDeclExpression(typexpr).Identifier.Term;
         Result := Hash(TopazUpperCase(tname));
 
-        if not FVM.GlobalTypes.FindOnly(Result) then
+        if not FVM.HasGlobalType(Result) then
           raise ETopazSyntaxError.Create(typexpr.StartPos, typexpr.EndPos, secIdentifierNotFound, [tname]);
       end;
       ekTypeDeclArray: begin
@@ -2383,11 +2381,11 @@ var
 
     function AnalyzeLiteralUnary(var ARegister: UInt32): Boolean; inline;
     var
-      obj, objr: TTopazXObject;
+      obj, objr: TTopazXManagedObject;
       operand: TTopazObjectKind;
       operation: TTopazSourceTokenKind;
     begin
-      obj := TTopazXObject(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand).ObjectPtr);
+      obj := TTopazXManagedObject(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand).ObjectPtr);
       operand := obj.ObjectKind;
       operation := TTopazUnaryExpression(e).Operation.Kind;
 
@@ -2395,7 +2393,7 @@ var
       if not Result then
         exit;
 
-      obj.PerformUnaryOperation(operation, objr);
+      objr := obj.PerformUnaryOperationEx(operation);
 
       if not Assigned(objr) then
         exit(false);
@@ -2410,12 +2408,12 @@ var
 
     function AnalyzeLiteralBinary(var ARegister: UInt32): Boolean; inline;
     var
-      objl, objr, objres: TTopazXObject;
+      objl, objr, objres: TTopazXManagedObject;
       operandl, operandr, ures: TTopazObjectKind;
       operation: TTopazSourceTokenKind;
     begin
-      objl := TTopazXObject(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left).ObjectPtr);
-      objr := TTopazXObject(TTopazXLiteralExpression(TTopazBinaryExpression(e).Right).ObjectPtr);
+      objl := TTopazXManagedObject(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left).ObjectPtr);
+      objr := TTopazXManagedObject(TTopazXLiteralExpression(TTopazBinaryExpression(e).Right).ObjectPtr);
       operandl := objl.ObjectKind;
       operandr := objr.ObjectKind;
       operation := TTopazBinaryExpression(e).Operation.Kind;
@@ -2425,7 +2423,7 @@ var
       if not Result then
         exit;
 
-      objl.PerformBinaryOperation(objr, operation, objres);
+      objres := objl.PerformBinaryOperationEx(objr, operation);
 
       if not Assigned(objres) then
         exit(false);
@@ -2449,7 +2447,7 @@ var
           Instruction := viStore;
           Modes[msDestination] := rmRegister;
           Destination := GetAvailableRegistry(e, r);
-          Source.Immediate := PtrUInt(FVM.GC.GetLiteral(TTopazXLiteralExpression(e)));
+          Source.Immediate := PtrUInt(FVM.GetLiteralEx(e));
         end;
         AddVirtualCode(VirtualCode);
         Result := VirtualCode.Destination;

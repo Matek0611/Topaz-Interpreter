@@ -65,10 +65,15 @@ type
     function Compare(A: TTopazXManagedObject): TValueRelationship; virtual;
     function RawClone: TTopazXManagedObject; virtual;
 
+    function PerformUnaryOperationEx(const AOperator: TTopazSourceTokenKind): TTopazXManagedObject; virtual; overload;
+    function PerformBinaryOperationEx(AOther: TTopazXManagedObject;
+      const AOperator: TTopazSourceTokenKind): TTopazXManagedObject; virtual; overload;
+
     property Collector: TTopazXGarbageCollector read FCollector;
     property Connections: SizeInt read FConnections;
     property NextConnection: TTopazXManagedObject read FNextConnection;
     property PrevConnection: TTopazXManagedObject read FPrevConnection;
+    property IsLiteral: Boolean read FIsLiteral write FIsLiteral;
   end;
 
   { TTopazXGarbageCollector }
@@ -173,6 +178,19 @@ end;
 function TTopazXManagedObject.RawClone: TTopazXManagedObject;
 begin
   Result := TTopazXManagedObject.Create;
+end;
+
+function TTopazXManagedObject.PerformUnaryOperationEx(const AOperator:
+  TTopazSourceTokenKind): TTopazXManagedObject;
+begin
+  Result := nil;
+end;
+
+function TTopazXManagedObject.PerformBinaryOperationEx(AOther:
+  TTopazXManagedObject; const AOperator: TTopazSourceTokenKind):
+  TTopazXManagedObject;
+begin
+  Result := nil;
 end;
 
 { TTopazXGarbageCollector }

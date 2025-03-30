@@ -21,8 +21,8 @@ uses
   {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
-  Topaz.Parser.Statements, Topaz.ByteCode.GC, Topaz.ErrorCodes, Topaz.Lexer,
-  Topaz.Packages, Topaz.ByteCode.Types;
+  Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ByteCode.GC,
+  Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages, Topaz.ByteCode.Types;
 
 type
 
@@ -777,11 +777,15 @@ type
     function Compare(A: TTopazXObject): TValueRelationship; overload;
 
     function PerformCast(AType: TTopazXType; out AResult: TTopazXObject): Boolean; inline;
+    function PerformUnaryOperationEx(const AOperator: TTopazSourceTokenKind):
+      TTopazXManagedObject; override; overload;
+    function PerformBinaryOperationEx(AOther: TTopazXManagedObject; const AOperator:
+      TTopazSourceTokenKind): TTopazXManagedObject; override; overload;
     procedure PerformUnaryOperation(const AOperator: TTopazSourceTokenKind;
-      out AResult: TTopazXObject);
+      out AResult: TTopazXObject); overload;
     procedure PerformBinaryOperation(AOther: TTopazXObject;
       const AOperator: TTopazSourceTokenKind;
-      out AResult: TTopazXObject);
+      out AResult: TTopazXObject); overload;
 
     property Data: Pointer read FData;
     property Typ: TTopazXType read FTyp;
@@ -1097,7 +1101,7 @@ type
 
   { TTopazXVirtualMachine }
 
-  TTopazXVirtualMachine = class
+  TTopazXVirtualMachine = class(TTopazVirtualMachineBase)
   private
     FGC: TTopazXGarbageCollector;
     FGlobalTypes: TTopazXTypes;
@@ -1131,6 +1135,19 @@ type
     procedure AddGlobalType(AType: TTopazXType);
     procedure AddGlobalVarConst(AVarConst: TTopazXVariable);
     procedure AddGlobalFunction(AFunc: TTopazXFunction);
+
+    function HasGlobalType(AID: UInt32): Boolean; override;
+    function GetLiteralEx(AValue: Pointer): Pointer; override;
+    function GetPreprocessorEx: Pointer; override;
+
+    function CreateObjectUnicode(AText: UnicodeString): Pointer; override;
+    function CreateObjectChar(AChar: Char): Pointer; override;
+    function CreateObjectWideChar(AChar: WideChar): Pointer; override;
+    function CreateObjectInteger(ANumber: LongInt): Pointer; override;
+    function CreateObjectLongInteger(ANumber: Int64): Pointer; override;
+    function CreateObjectLongNatural(ANumber: QWord): Pointer; override;
+    function CreateObjectFloat(ANumber: Double): Pointer; override;
+    function CreateObjectBoolean(AValue: Boolean): Pointer; override;
 
     function BasicTypeByKind(AKind: TTopazObjectKind): TTopazXType; inline;
     procedure SendWarning(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
@@ -4859,6 +4876,24 @@ begin
   Result := FTyp.Cast(Self, AType, AResult);
 end;
 
+function TTopazXObject.PerformUnaryOperationEx(const AOperator:
+  TTopazSourceTokenKind): TTopazXManagedObject;
+var
+  obj: TTopazXObject;
+begin
+  PerformUnaryOperation(AOperator, obj);
+  Result := obj;
+end;
+
+function TTopazXObject.PerformBinaryOperationEx(AOther: TTopazXManagedObject;
+  const AOperator: TTopazSourceTokenKind): TTopazXManagedObject;
+var
+  obj: TTopazXObject;
+begin
+  PerformBinaryOperation(TTopazXObject(AOther), AOperator, obj);
+  Result := obj;
+end;
+
 procedure TTopazXObject.PerformUnaryOperation(
   const AOperator: TTopazSourceTokenKind; out AResult: TTopazXObject);
 var
@@ -6086,6 +6121,62 @@ end;
 procedure TTopazXVirtualMachine.AddGlobalFunction(AFunc: TTopazXFunction);
 begin
   //todo
+end;
+
+function TTopazXVirtualMachine.HasGlobalType(AID: UInt32): Boolean;
+begin
+  Result := GlobalTypes.FindOnly(AID);
+end;
+
+function TTopazXVirtualMachine.GetLiteralEx(AValue: Pointer): Pointer;
+begin
+  Result := FGC.GetLiteral(TTopazXLiteralExpression(AValue));
+end;
+
+function TTopazXVirtualMachine.GetPreprocessorEx: Pointer;
+begin
+  Result := FPreprocessor;
+end;
+
+function TTopazXVirtualMachine.CreateObjectUnicode(AText: UnicodeString):
+  Pointer;
+begin
+  Result := TTopazXTypeString(BasicTypeByKind(okUnicodeString)).CreateObjectUnicode(AText, True);
+end;
+
+function TTopazXVirtualMachine.CreateObjectChar(AChar: Char): Pointer;
+begin
+  Result := TTopazXTypeChar(BasicTypeByKind(okChar)).CreateObjectChar(AChar, True);
+end;
+
+function TTopazXVirtualMachine.CreateObjectWideChar(AChar: WideChar): Pointer;
+begin
+  Result := TTopazXTypeChar(BasicTypeByKind(okWideChar)).CreateObjectWideChar(AChar, True);
+end;
+
+function TTopazXVirtualMachine.CreateObjectInteger(ANumber: LongInt): Pointer;
+begin
+  Result := TTopazXTypeInteger(BasicTypeByKind(okLongInt)).CreateObjectNormal(ANumber, True);
+end;
+
+function TTopazXVirtualMachine.CreateObjectLongInteger(ANumber: Int64): Pointer;
+begin
+  Result := TTopazXTypeInteger(BasicTypeByKind(okInt64)).CreateObjectLong(ANumber, True);
+end;
+
+function TTopazXVirtualMachine.CreateObjectLongNatural(ANumber: QWord): Pointer;
+begin
+  Result := TTopazXTypeNatural(BasicTypeByKind(okQWord)).CreateObjectLong(ANumber, True);
+end;
+
+function TTopazXVirtualMachine.CreateObjectFloat(ANumber: Double): Pointer;
+begin
+  Result := TTopazXTypeFloat(BasicTypeByKind(okDouble)).CreateObjectDouble(ANumber, True);
+end;
+
+function TTopazXVirtualMachine.CreateObjectBoolean(AValue: Boolean): Pointer;
+begin
+  Result := TTopazXTypeBoolean(BasicTypeByKind(okBoolean)).CreateObject(AValue, True);
 end;
 
 function TTopazXVirtualMachine.BasicTypeByKind(AKind: TTopazObjectKind
