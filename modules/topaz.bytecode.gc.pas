@@ -69,6 +69,8 @@ type
     function PerformBinaryOperationEx(AOther: TTopazXManagedObject;
       const AOperator: TTopazSourceTokenKind): TTopazXManagedObject; virtual; overload;
 
+    function Supports(AIID: TGuid): Boolean; virtual;
+
     property Collector: TTopazXGarbageCollector read FCollector;
     property Connections: SizeInt read FConnections;
     property NextConnection: TTopazXManagedObject read FNextConnection;
@@ -191,6 +193,11 @@ function TTopazXManagedObject.PerformBinaryOperationEx(AOther:
   TTopazXManagedObject;
 begin
   Result := nil;
+end;
+
+function TTopazXManagedObject.Supports(AIID: TGuid): Boolean;
+begin
+  Result := false;
 end;
 
 { TTopazXGarbageCollector }

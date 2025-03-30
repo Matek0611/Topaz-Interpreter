@@ -20,7 +20,7 @@ interface
 uses
   {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs,
-  Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
+  Topaz.SourceUtils, Topaz.FastContainers, Topaz.OOP, Topaz.Parser.Common,
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ByteCode.GC,
   Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages, Topaz.ByteCode.Types;
 
@@ -710,27 +710,20 @@ type
   TTopazXFunctionPrototype = class;
   TTopazXFunctionPrototypes = class;
 
-
-
   { TTopazXTypeInterface }
 
   TTopazXTypeInterface = class(TTopazXType)
   private
-    FIID: TGUID;
+    FMethodIntf: PTopazInterface;
     FParent: TTopazXTypeInterface;
-    FVTable: RawPointerArray;
-    FVTablePrototypes: TTopazXFunctionPrototypes;
-  private class var
-    TopazXIUnknownInstance: TTopazXTypeInterface;
+    FMethodPrototypes: TTopazXFunctionPrototypes;
   public
-    class function TopazXIUnknown: TTopazXTypeInterface;
-  public
-    constructor Create(AIID: TGUID; AParent: TTopazXTypeInterface = nil); reintroduce;
+    constructor Create(AIID: TGuid; AParent: TTopazXTypeInterface = nil); reintroduce;
+    destructor Destroy; override;
 
-    property IID: TGUID read FIID;
     property Parent: TTopazXTypeInterface read FParent;
-    property VTable: RawPointerArray read FVTable;
-    property VTablePrototypes: TTopazXFunctionPrototypes read FVTablePrototypes;
+    property MethodIntf: PTopazInterface read FMethodIntf;
+    property MethodPrototypes: TTopazXFunctionPrototypes read FMethodPrototypes;
   end;
 
   { TTopazXTypeClass }
@@ -4726,32 +4719,30 @@ end;
 
 { TTopazXTypeInterface }
 
-class function TTopazXTypeInterface.TopazXIUnknown: TTopazXTypeInterface;
-begin
-  if not Assigned(TopazXIUnknownInstance) then begin
-    TopazXIUnknownInstance := TTopazXTypeInterface.Create(IUnknown);
-
-  end;
-
-  Result := TopazXIUnknownInstance;
-end;
-
-constructor TTopazXTypeInterface.Create(AIID: TGUID;
-  AParent: TTopazXTypeInterface);
+constructor TTopazXTypeInterface.Create(AIID: TGuid; AParent:
+  TTopazXTypeInterface);
+var
+  pintf: PTopazInterface = nil;
 begin
   inherited Create;
 
   FKind := okInstance;
 
-  FIID := AIID;
   FParent := AParent;
-  FVTable := nil;
-  FVTablePrototypes := TTopazXFunctionPrototypes.Create;
+  FMethodPrototypes := TTopazXFunctionPrototypes.Create;
 
-  if Assigned(FParent) then begin
-    FVTable := Copy(FParent.FVTable);
-    FVTablePrototypes.Assign(FParent.FVTablePrototypes);
-  end;
+  if Assigned(AParent) then
+    pintf := AParent.FMethodIntf;
+
+  InitInterface(FMethodIntf, AIID, pintf);
+end;
+
+destructor TTopazXTypeInterface.Destroy;
+begin
+  FMethodPrototypes.Free;
+  DoneInterface(FMethodIntf);
+
+  inherited Destroy;
 end;
 
 { TTopazXTypeClass }
@@ -6200,13 +6191,9 @@ initialization
   SetPrecisionMode(pmDouble);
 
   DefaultAutoType := TTopazXTypeInteger.Create(tnsNormal);
-  TTopazXTypeInterface.TopazXIUnknownInstance := nil;
 
 finalization
   DefaultAutoType.Free;
-
-  if Assigned(TTopazXTypeInterface.TopazXIUnknownInstance) then
-    FreeAndNil(TTopazXTypeInterface.TopazXIUnknownInstance);
 
 end.
 
