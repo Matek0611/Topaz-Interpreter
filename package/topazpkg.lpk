@@ -9,7 +9,7 @@
       <Version Value="11"/>
       <PathDelim Value="\"/>
       <SearchPaths>
-        <IncludeFiles Value="..\modules;..\modules\inc"/>
+        <IncludeFiles Value="..\modules\inc"/>
         <OtherUnitFiles Value="..\modules"/>
         <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="20">
+    <Files Count="21">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -109,8 +109,12 @@
       </Item19>
       <Item20>
         <Filename Value="..\modules\topaz.bytecode.types.pas"/>
-        <UnitName Value="topaz.bytecode.types"/>
+        <UnitName Value="Topaz.ByteCode.Types"/>
       </Item20>
+      <Item21>
+        <Filename Value="..\modules\topaz.oop.pas"/>
+        <UnitName Value="Topaz.OOP"/>
+      </Item21>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="3">
