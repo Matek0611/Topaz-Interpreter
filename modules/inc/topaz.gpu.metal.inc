@@ -199,8 +199,13 @@ begin
   Result.depth := numthreads.Z mod device.maxThreadsPerThreadgroup.depth;
 end;
 
-procedure RunKernelCode(ASource: String; AInputBuffer, AOutputBuffer: Pointer;
-  AInputSize, AOutputSize: SizeUInt; ANumThreads: TTopazGPUNumThreads);
+procedure FreeKernelCompiledData(AData: Pointer);
+begin
+
+end;
+
+procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
+  AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
 var
   inbuffer, outbuffer: MTLBufferProtocol;
   commandqueue: MTLCommandQueueProtocol;

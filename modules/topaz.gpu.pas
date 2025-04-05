@@ -30,8 +30,7 @@ uses
   Windows,
   {$endif}
   Classes, SysUtils, ctypes,
-  Topaz.Parser.Common, Topaz.Parser.Statements, Topaz.ErrorCodes,
-  Topaz.SourceUtils;
+  Topaz.Parser.Statements, Topaz.ErrorCodes, Topaz.SourceUtils;
 
 type
 
@@ -40,6 +39,13 @@ type
     gvTinyNatural, gvSmallNatural, gvNatural, gvLongNatural,
     gvSingle, gvDouble
   );
+
+  { TTopazGPUVariableKindHelper }
+
+  TTopazGPUVariableKindHelper = type helper for TTopazGPUVariableKind
+  public
+    function Size: SizeUInt; inline;
+  end;
 
   { TTopazGPUVariable }
 
@@ -64,15 +70,26 @@ type
 
   { TTopazGPUKernel }
 
-  TTopazGPUKernel = packed record
+  TTopazGPUKernel = class
   public
     Arguments: array of TTopazGPUVariable;
     NumThreads: TTopazGPUNumThreads;
     SourceCode: String;
+    CompiledData: Pointer;
+  public
+    constructor Create;
+    destructor Destroy; override;
   end;
 
-  procedure RunKernelCode(ASource: String; AInputBuffer, AOutputBuffer: Pointer;
-    AInputSize, AOutputSize: SizeUInt; ANumThreads: TTopazGPUNumThreads); platform;
+  { TTopazGPUKernelMatrix }
+
+  generic TTopazGPUKernelMatrix<T> = packed record
+  public
+    Data: array of array of T;
+  end;
+
+  procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer, AOutputBuffer: Pointer;
+    AInputSize, AOutputSize: SizeUInt);
   procedure CompileKernel(AStmt: TTopazKernelStatement; out AKernel: TTopazGPUKernel);
 
   function GPUMemoryLimit: SizeUInt;
@@ -86,6 +103,7 @@ procedure InitializeGPU; forward;
 procedure FinalizeGPU; forward;
 
 function VariableKindAsString(AKind: TTopazGPUVariableKind): String; forward;
+procedure FreeKernelCompiledData(AData: Pointer); forward;
 
 {$ifdef Windows}
   {$i inc/topaz.gpu.d3d12.inc}
@@ -97,17 +115,24 @@ function VariableKindAsString(AKind: TTopazGPUVariableKind): String; forward;
   {$endif}
 {$endif}
 
-{ TTopazGPUVariable }
+{ TTopazGPUVariableKindHelper }
 
-function TTopazGPUVariable.FullSize: SizeUInt;
+function TTopazGPUVariableKindHelper.Size: SizeUInt;
 const
   ByteSizes: array[TTopazGPUVariableKind] of Byte = (
-    SizeOf(Int8), SizeOf(Int16), SizeOf(Int32), SizeOf(Int64),
-    SizeOf(UInt8), SizeOf(UInt16), SizeOf(UInt32), SizeOf(UInt64),
+    SizeOf({$ifdef Windows}Int16{$else}Int8{$endif}), SizeOf(Int16), SizeOf(Int32), SizeOf(Int64),
+    SizeOf({$ifdef Windows}UInt16{$else}UInt8{$endif}), SizeOf(UInt16), SizeOf(UInt32), SizeOf(UInt64),
     SizeOf(Single), SizeOf(Double)
   );
 begin
-  Result := Size * Rows * Cols * ByteSizes[Kind];
+  Result := ByteSizes[Self];
+end;
+
+{ TTopazGPUVariable }
+
+function TTopazGPUVariable.FullSize: SizeUInt;
+begin
+  Result := Size * Rows * Cols * Kind.Size;
 end;
 
 function TTopazGPUVariable.AsString: String;
@@ -122,6 +147,26 @@ begin
   X := AX;
   Y := AY;
   Z := AZ;
+end;
+
+{ TTopazGPUKernel }
+
+constructor TTopazGPUKernel.Create;
+begin
+  inherited Create;
+
+  Arguments := nil;
+  NumThreads := TTopazGPUNumThreads.Create(1);
+  SourceCode := '';
+  CompiledData := nil;
+end;
+
+destructor TTopazGPUKernel.Destroy;
+begin
+  if Assigned(CompiledData) then
+    FreeKernelCompiledData(CompiledData);
+
+  inherited Destroy;
 end;
 
 initialization

@@ -538,7 +538,7 @@ type
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
-    function Clone: TTopazNativeStatement; override;
+    function Clone: TTopazKernelStatement; override;
 
 
   end;
@@ -1570,7 +1570,7 @@ begin
   Result := '<kernel>';
 end;
 
-function TTopazKernelStatement.Clone: TTopazNativeStatement;
+function TTopazKernelStatement.Clone: TTopazKernelStatement;
 begin
   Result := TTopazKernelStatement.Create;
   CloneBasics(Result);

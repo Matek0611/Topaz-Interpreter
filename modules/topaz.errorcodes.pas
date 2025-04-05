@@ -33,7 +33,7 @@ type
   );
 
   TTopazRuntimeErrorCode = (
-    recUnknown, recInvalidOperation,
+    recUnknown, recInvalidOperation, recAccessViolation,
     recKeyboardInterrupt, recEnterCS, recInvalidObject,
     recVirtualMemory, recKernel,
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
@@ -196,6 +196,7 @@ begin
 
   TopazRuntimeErrorNames[recUnknown] := 'Unknown.';
   TopazRuntimeErrorNames[recInvalidOperation] := 'Invalid operation.';
+  TopazRuntimeErrorNames[recAccessViolation] := 'Access violation.';
   TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Keyboard interrupt.';
   TopazRuntimeErrorNames[recEnterCS] := 'Cannot enter critical section.';
   TopazRuntimeErrorNames[recInvalidObject] := 'Invalid object found.';
@@ -345,6 +346,7 @@ begin
 
   TopazRuntimeErrorNames[recUnknown] := 'Nieznany.';
   TopazRuntimeErrorNames[recInvalidOperation] := 'Niedozwolona operacja.';
+  TopazRuntimeErrorNames[recAccessViolation] := 'Naruszenie dostępu.';
   TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Przerwanie klawiaturowe.';
   TopazRuntimeErrorNames[recEnterCS] := 'Nie można wejść do sekcji krytycznej.';
   TopazRuntimeErrorNames[recInvalidObject] := 'Znaleziono nieprawidłowy obiekt.';

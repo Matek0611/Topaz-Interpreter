@@ -31,7 +31,6 @@ type
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT,
     viStop, viExit,
-    viArgNew, viArgPop,
     viAttr
 
     //vcRef,

@@ -7,8 +7,13 @@ const
     '%s' + LineEnding + '}';
 
 
-procedure RunKernelCode(ASource: String; AInputBuffer, AOutputBuffer: Pointer;
-  AInputSize, AOutputSize: SizeUInt; ANumThreads: TTopazGPUNumThreads);
+procedure FreeKernelCompiledData(AData: Pointer);
+begin
+
+end;
+
+procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
+  AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
 begin
 
 end;

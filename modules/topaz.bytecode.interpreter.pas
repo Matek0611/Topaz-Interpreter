@@ -6024,6 +6024,13 @@ begin
       FLastError.Code := E.Code;
       FLastError.Kind := ETopazExceptionClass(E.ClassType);
     end;
+    on E: EAccessViolation do begin
+      Result := false;
+      FLastError.Occured := true;
+      FLastError.Message := TopazRuntimeErrorNames[recAccessViolation];
+      FLastError.Code := Ord(recAccessViolation);
+      FLastError.Kind := ETopazRuntimeError;
+    end;
     on E: Exception do begin
       Result := false;
       FLastError.Occured := true;
@@ -6060,24 +6067,7 @@ begin
     exit;
   end;
 
-  try
-    Result := Run(AFileName, ucode);
-  except
-    on E: ETopazError do begin
-      Result := false;
-      FLastError.Occured := true;
-      FLastError.Message := E.ToString;
-      FLastError.Code := E.Code;
-      FLastError.Kind := ETopazExceptionClass(E.ClassType);
-    end;
-    on E: Exception do begin
-      Result := false;
-      FLastError.Occured := true;
-      FLastError.Message := TopazOtherErrorName + ': ' + e.ToString;
-      FLastError.Code := -1;
-      FLastError.Kind := ETopazException;
-    end;
-  end;
+  Result := Run(AFileName, ucode);
 end;
 
 procedure TTopazXVirtualMachine.AddGlobalType(AType: TTopazXType);
