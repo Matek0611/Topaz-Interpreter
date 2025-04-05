@@ -40,7 +40,8 @@ type
   { TTopazInterfaceEntry }
 
   TTopazInterfaceEntry = packed record
-    MethodsVtbl: ^TTopazVtblMethod;
+    Offset: SizeUInt;
+    VTable: TTopazVtblArray;
     IID: TGuid;
   end;
 
@@ -50,8 +51,8 @@ type
   { TTopazInterface }
 
   TTopazInterface = packed record
-    Vtbl: ^TTopazInterfaceVtbl;
-    VParent: PTopazInterface;
+    Parent: PTopazInterface;
+    Vtbl: TTopazInterfaceVtbl;
     Entries: TTopazInterfaceEntries;
   end;
 
@@ -113,27 +114,27 @@ end;
 procedure InitInterface(AInterface: PTopazInterface; AIID: TGuid; AParent:
   PTopazInterface);
 begin
-  New(AInterface^.Vtbl);
-
-  AInterface^.VParent := AParent;
-
-  if Assigned(AParent) then
-    AInterface^.Vtbl^.MethodsVtbl := Copy(AParent^.Vtbl^.MethodsVtbl);
-
-  SetLength(AInterface^.Entries, 2);
-  AInterface^.Entries[0].IID := IUnknown;
-  AInterface^.Entries[0].MethodsVtbl := @AInterface^.Vtbl^.UnknownVtbl.QueryInterface;
-  AInterface^.Entries[1].IID := AIID;
-  AInterface^.Entries[1].MethodsVtbl := @AInterface^.Vtbl^.MethodsVtbl[Length(AInterface^.Vtbl^.MethodsVtbl)]; //???
-
-  AInterface^.Vtbl^.UnknownVtbl.QueryInterface := @QueryInterfaceProc;
-  AInterface^.Vtbl^.UnknownVtbl.AddRef := @AddRefProc;
-  AInterface^.Vtbl^.UnknownVtbl.Release := @ReleaseProc;
+  //New(AInterface^.Vtbl);
+  //
+  //AInterface^.VParent := AParent;
+  //
+  //if Assigned(AParent) then
+  //  AInterface^.Vtbl^.MethodsVtbl := Copy(AParent^.Vtbl^.MethodsVtbl);
+  //
+  //SetLength(AInterface^.Entries, 2);
+  //AInterface^.Entries[0].IID := IUnknown;
+  //AInterface^.Entries[0].MethodsVtbl := @AInterface^.Vtbl^.UnknownVtbl.QueryInterface;
+  //AInterface^.Entries[1].IID := AIID;
+  //AInterface^.Entries[1].MethodsVtbl := @AInterface^.Vtbl^.MethodsVtbl[Length(AInterface^.Vtbl^.MethodsVtbl)]; //???
+  //
+  //AInterface^.Vtbl^.UnknownVtbl.QueryInterface := @QueryInterfaceProc;
+  //AInterface^.Vtbl^.UnknownVtbl.AddRef := @AddRefProc;
+  //AInterface^.Vtbl^.UnknownVtbl.Release := @ReleaseProc;
 end;
 
 procedure DoneInterface(AInterface: PTopazInterface);
 begin
-  Dispose(AInterface^.Vtbl);
+  //Dispose(AInterface^.Vtbl);
 end;
 
 procedure AddInterfaceEntry(AInterface: PTopazInterface; AIID: TGuid; AMethods:
@@ -141,26 +142,26 @@ procedure AddInterfaceEntry(AInterface: PTopazInterface; AIID: TGuid; AMethods:
 var
   i: SizeInt;
 begin
-  if InterfaceSupports(@AInterface, AIID) then
-    exit;
-
-  for i := Low(AMethods) to High(AMethods) do begin
-    SetLength(AInterface^.Vtbl^.MethodsVtbl, Length(AInterface^.Vtbl^.MethodsVtbl) + 1);
-    AInterface^.Vtbl^.MethodsVtbl[High(AInterface^.Vtbl^.MethodsVtbl)] := AMethods[i];
-  end;
-
-  SetLength(AInterface^.Entries, Length(AInterface^.Entries) + 1);
-  AInterface^.Entries[High(AInterface^.Entries)].IID := AIID;
-  AInterface^.Entries[High(AInterface^.Entries)].MethodsVtbl := @AInterface^.Vtbl^.MethodsVtbl[Length(AInterface^.Vtbl^.MethodsVtbl) - Length(AMethods)];
+  //if InterfaceSupports(@AInterface, AIID) then
+  //  exit;
+  //
+  //for i := Low(AMethods) to High(AMethods) do begin
+  //  SetLength(AInterface^.Vtbl^.MethodsVtbl, Length(AInterface^.Vtbl^.MethodsVtbl) + 1);
+  //  AInterface^.Vtbl^.MethodsVtbl[High(AInterface^.Vtbl^.MethodsVtbl)] := AMethods[i];
+  //end;
+  //
+  //SetLength(AInterface^.Entries, Length(AInterface^.Entries) + 1);
+  //AInterface^.Entries[High(AInterface^.Entries)].IID := AIID;
+  //AInterface^.Entries[High(AInterface^.Entries)].MethodsVtbl := @AInterface^.Vtbl^.MethodsVtbl[Length(AInterface^.Vtbl^.MethodsVtbl) - Length(AMethods)];
 end;
 
 procedure AddInterfaceMethod(AInterface: PTopazInterface; AMethod:
   TTopazVtblMethod);
 begin
-  if Length(AInterface^.Entries) > 2 then
-    Insert(AMethod, AInterface^.Vtbl^.MethodsVtbl, AInterface^.Entries[2].MethodsVtbl - AInterface^.Entries[1].MethodsVtbl)
-  else
-    Insert(AMethod, AInterface^.Vtbl^.MethodsVtbl, Length(AInterface^.Vtbl^.MethodsVtbl));
+  //if Length(AInterface^.Entries) > 2 then
+  //  Insert(AMethod, AInterface^.Vtbl^.MethodsVtbl, AInterface^.Entries[2].MethodsVtbl - AInterface^.Entries[1].MethodsVtbl)
+  //else
+  //  Insert(AMethod, AInterface^.Vtbl^.MethodsVtbl, Length(AInterface^.Vtbl^.MethodsVtbl));
 end;
 
 function InterfaceSupports(AInterface: PTopazInterface; AIID: TGuid): Boolean;
@@ -170,14 +171,14 @@ var
 begin
   Result := False;
 
-  intf := AInterface;
-  while Assigned(intf) do begin
-    for i := Low(intf^.Entries) to High(intf^.Entries) do
-      if IsEqualGUID(AIID, intf^.Entries[i].IID) then
-        exit(True);
-
-    intf := intf^.VParent;
-  end;
+  //intf := AInterface;
+  //while Assigned(intf) do begin
+  //  for i := Low(intf^.Entries) to High(intf^.Entries) do
+  //    if IsEqualGUID(AIID, intf^.Entries[i].IID) then
+  //      exit(True);
+  //
+  //  intf := intf^.VParent;
+  //end;
 end;
 
 end.

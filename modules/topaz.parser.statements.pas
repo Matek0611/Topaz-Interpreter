@@ -530,6 +530,12 @@ type
     property ParamCounts: TTopazIntegerList read FParamCounts;
   end;
 
+  { TTopazKernelStatement }
+
+  TTopazKernelStatement = class(TTopazStatement)
+
+  end;
+
 implementation
 
 uses Topaz.Parser.Expressions;

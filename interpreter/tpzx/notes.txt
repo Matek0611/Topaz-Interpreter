@@ -86,12 +86,11 @@ end;
 
 <message('test func')>
 function test(<deprecated, platform> a: string);
-begin
+begin // optional
 
 end;
 
 function test2(a: integer; const b: string; ref c: double): string;
-begin
   Result := a * b;
 end;
 
@@ -111,7 +110,6 @@ ret
 type tk = class
   <static, myattribute>
   method test(): integer;
-  begin
 
   end;
 end;
@@ -123,7 +121,6 @@ end;
 reflect x; // record TReflection
 
 function Swap:(T)(ref A, B: T);
-begin
   const tmp := A;
   A := B;
   B := tmp;
@@ -138,10 +135,13 @@ type ITest = interface
 end;
 
 native test1(Integer, Double[2]): Double;
-begin
   var a: integer := 1;
   Result := sin(local[0] + a * local[1, 0]);
 end;
 
 var w = test1(2, [4.5, 1]);
+
+kernel test2(a, c: Integer, b: Single(2, 3)[10]): single;
+  result := local.a + 5;
+end;
 
