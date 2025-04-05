@@ -141,7 +141,8 @@ end;
 
 var w = test1(2, [4.5, 1]);
 
-kernel test2(a, c: Integer, b: Single(2, 3)[10]): single;
+
+kernel test2<1, 1, 1>(a, c: Integer; b: Single(2, 3)[10]): single;
   result := local.a + 5;
 end;
 

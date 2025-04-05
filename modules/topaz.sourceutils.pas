@@ -155,7 +155,7 @@ type
       stkString, stkInteger, stkFloat, stkChar, stkIdentifier, stkType,
       stkEnhancedString, stkInterpolationStart, stkInterpolationEnd,
       stkNil, stkTrue, stkFalse, stkAs,
-      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkNative,
+      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkNative, stkKernel,
       stkResult, stkExit,
       stkFunction, stkMethod, stkConstructor, stkDestructor, stkEnumerator,
       stkOperator, stkSpecialize, stkGeneric, stkGenerator, stkRangeDots,

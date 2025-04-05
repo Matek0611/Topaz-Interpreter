@@ -29,29 +29,28 @@ uses
   {$ifdef Windows}
   Windows,
   {$endif}
-  Classes, SysUtils,
+  Classes, SysUtils, ctypes,
   Topaz.Parser.Common, Topaz.Parser.Statements, Topaz.ErrorCodes,
   Topaz.SourceUtils;
 
 type
 
-  TTopazGPUArgumentKind = (
-    gatTinyInteger, gatSmallInteger, gatInteger, gatLongInteger,
-    gatTinyNatural, gatSmallNatural, gatNatural, gatLongNatural,
-    gatSingle, gatDouble
+  TTopazGPUVariableKind = (
+    gvTinyInteger, gvSmallInteger, gvInteger, gvLongInteger,
+    gvTinyNatural, gvSmallNatural, gvNatural, gvLongNatural,
+    gvSingle, gvDouble
   );
 
-  { TTopazGPUArgument }
+  { TTopazGPUVariable }
 
-  TTopazGPUArgument = packed record
+  TTopazGPUVariable = packed record
   public
     Rows, Cols: 1..4;
     Size: UInt32;
-    Kind: TTopazGPUArgumentKind;
+    Kind: TTopazGPUVariableKind;
   public
-    function FullSize: SizeUInt;
-    function IsValid: Boolean;
-    function AsString: String;
+    function FullSize: SizeUInt; inline;
+    function AsString: String; inline;
   end;
 
   { TTopazGPUNumThreads }
@@ -67,20 +66,26 @@ type
 
   TTopazGPUKernel = packed record
   public
-    Arguments: array of TTopazGPUArgument;
-
+    Arguments: array of TTopazGPUVariable;
+    NumThreads: TTopazGPUNumThreads;
+    SourceCode: String;
   end;
 
   procedure RunKernelCode(ASource: String; AInputBuffer, AOutputBuffer: Pointer;
     AInputSize, AOutputSize: SizeUInt; ANumThreads: TTopazGPUNumThreads); platform;
   procedure CompileKernel(AStmt: TTopazKernelStatement; out AKernel: TTopazGPUKernel);
 
-  function MaxArgSize: SizeUInt;
+  function GPUMemoryLimit: SizeUInt;
 
 const
   TOPAZ_GPU_KERNEL_ENTRYPOINT = 'TopazKernelMain';
 
 implementation
+
+procedure InitializeGPU; forward;
+procedure FinalizeGPU; forward;
+
+function VariableKindAsString(AKind: TTopazGPUVariableKind): String; forward;
 
 {$ifdef Windows}
   {$i inc/topaz.gpu.d3d12.inc}
@@ -92,11 +97,11 @@ implementation
   {$endif}
 {$endif}
 
-{ TTopazGPUArgument }
+{ TTopazGPUVariable }
 
-function TTopazGPUArgument.FullSize: SizeUInt;
+function TTopazGPUVariable.FullSize: SizeUInt;
 const
-  ByteSizes: array[TTopazGPUArgumentKind] of Byte = (
+  ByteSizes: array[TTopazGPUVariableKind] of Byte = (
     SizeOf(Int8), SizeOf(Int16), SizeOf(Int32), SizeOf(Int64),
     SizeOf(UInt8), SizeOf(UInt16), SizeOf(UInt32), SizeOf(UInt64),
     SizeOf(Single), SizeOf(Double)
@@ -105,14 +110,9 @@ begin
   Result := Size * Rows * Cols * ByteSizes[Kind];
 end;
 
-function TTopazGPUArgument.IsValid: Boolean;
+function TTopazGPUVariable.AsString: String;
 begin
-  Result := FullSize <= MaxArgSize;
-end;
-
-function TTopazGPUArgument.AsString: String;
-begin
-
+  Result := VariableKindAsString(Kind);
 end;
 
 { TTopazGPUNumThreads }
@@ -123,6 +123,12 @@ begin
   Y := AY;
   Z := AZ;
 end;
+
+initialization
+  InitializeGPU;
+
+finalization
+  FinalizeGPU;
 
 end.
 

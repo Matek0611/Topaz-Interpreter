@@ -59,6 +59,8 @@ type
   MTLResourceOptions = NSUInteger;
 
   MTLDeviceProtocol = objcprotocol external name 'MTLDevice' (NSObjectProtocol)
+    function maxThreadsPerThreadgroup: MTLSize; message 'maxThreadsPerThreadgroup';
+    function recommendedMaxWorkingSetSize: cuint64; message 'recommendedMaxWorkingSetSize';
     function newBufferWithLength_options(length: NSUInteger; options: MTLResourceOptions): MTLBufferProtocol; message 'newBufferWithLength:options:';
     function newCommandQueue: MTLCommandQueueProtocol; message 'newCommandQueue';
     function newLibraryWithSource_options_error(source: NSString; options: MTLCompileOptions; error: NSErrorPtr): MTLLibraryProtocol; message 'newLibraryWithSource:options:error:';
@@ -178,6 +180,8 @@ const
       'const uint3 index [[thread_position_in_grid]])' + LineEnding +
     '{ %s }';
 
+var
+  device: MTLDeviceProtocol = nil;
 
 function MTLCreateSystemDefaultDevice: MTLDeviceProtocol; cdecl; external;
 
@@ -190,16 +194,15 @@ end;
 
 function MTLSizeMake(numthreads: TTopazGPUNumThreads): MTLSize; overload;
 begin
-  Result.width := numthreads.X mod 31;
-  Result.height := numthreads.Y mod 31;
-  Result.depth := numthreads.Z mod 31;
+  Result.width := numthreads.X mod device.maxThreadsPerThreadgroup.width;
+  Result.height := numthreads.Y mod device.maxThreadsPerThreadgroup.height;
+  Result.depth := numthreads.Z mod device.maxThreadsPerThreadgroup.depth;
 end;
 
 procedure RunKernelCode(ASource: String; AInputBuffer, AOutputBuffer: Pointer;
   AInputSize, AOutputSize: SizeUInt; ANumThreads: TTopazGPUNumThreads);
 var
   inbuffer, outbuffer: MTLBufferProtocol;
-  device: MTLDeviceProtocol;
   commandqueue: MTLCommandQueueProtocol;
   options: MTLCompileOptions;
   lib: MTLLibraryProtocol;
@@ -209,12 +212,8 @@ var
   commandbuffer: MTLCommandBufferProtocol;
   commandencoder: MTLComputeCommandEncoderProtocol;
 begin
-  device := MTLCreateSystemDefaultDevice;
-
   if not Assigned(device) then
     raise ETopazRuntimeError.Create(recKernel, ['Metal is not supported on this device.']);
-
-  device.autorelease;
 
   commandqueue := device.newCommandQueue.autorelease;
   options := MTLCompileOptions.alloc.init.autorelease;
@@ -258,8 +257,45 @@ begin
 
 end;
 
-function MaxArgSize: SizeUInt;
+function GPUMemoryLimit: SizeUInt;
 begin
+  Result := device.recommendedMaxWorkingSetSize;
+end;
 
+function VariableKindAsString(AKind: TTopazGPUVariableKind): String;
+begin
+  case AKind of
+    gvTinyInteger:
+      Result := 'char';
+    gvSmallInteger:
+      Result := 'short';
+    gvInteger:
+      Result := 'int';
+    gvLongInteger:
+      Result := 'long';
+    gvTinyNatural:
+      Result := 'uchar';
+    gvSmallNatural:
+      Result := 'ushort';
+    gvNatural:
+      Result := 'uint';
+    gvLongNatural:
+      Result := 'ulong';
+    gvSingle:
+      Result := 'float';
+    gvDouble:
+      Result := 'double';
+  end;
+end;
+
+procedure InitializeGPU;
+begin
+  device := MTLCreateSystemDefaultDevice;
+end;
+
+procedure FinalizeGPU;
+begin
+  if Assigned(device) then
+    device.release;
 end;
 

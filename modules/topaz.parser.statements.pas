@@ -533,6 +533,13 @@ type
   { TTopazKernelStatement }
 
   TTopazKernelStatement = class(TTopazStatement)
+  public
+    constructor Create; reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazNativeStatement; override;
+
 
   end;
 
@@ -1540,6 +1547,35 @@ begin
   Result.FReturns := FReturns;
   Result.FParams.Assign(FParams);
   Result.FParamCounts.Assign(FParamCounts);
+end;
+
+{ TTopazKernelStatement }
+
+constructor TTopazKernelStatement.Create;
+begin
+  inherited Create;
+
+  FKind := skKernel;
+
+
+end;
+
+destructor TTopazKernelStatement.Destroy;
+begin
+  inherited Destroy;
+end;
+
+function TTopazKernelStatement.AsString: TTopazSourceString;
+begin
+  Result := '<kernel>';
+end;
+
+function TTopazKernelStatement.Clone: TTopazNativeStatement;
+begin
+  Result := TTopazKernelStatement.Create;
+  CloneBasics(Result);
+
+
 end;
 
 end.

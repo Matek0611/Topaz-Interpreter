@@ -279,3 +279,56 @@ const
     pInclude: ID3DInclude; pEntrypoint: PAnsiChar; pTarget: PAnsiChar; Flags1: UINT; Flags2: UINT; out ppCode: ID3DBlob;
     out ppErrorMsgs: ID3DBlob): HResult; stdcall; external D3DCOMPILER_DLL; // change to dynlib
 
+
+procedure RunKernelCode(ASource: String; AInputBuffer, AOutputBuffer: Pointer;
+  AInputSize, AOutputSize: SizeUInt; ANumThreads: TTopazGPUNumThreads);
+begin
+
+end;
+
+procedure CompileKernel(AStmt: TTopazKernelStatement; out AKernel: TTopazGPUKernel);
+begin
+
+end;
+
+function GPUMemoryLimit: SizeUInt;
+begin
+
+end;
+
+function VariableKindAsString(AKind: TTopazGPUVariableKind): String;
+begin
+  case AKind of
+    gvTinyInteger:
+      Result := 'min12int';
+    gvSmallInteger:
+      Result := 'int16_t';
+    gvInteger:
+      Result := 'int';
+    gvLongInteger:
+      Result := 'int64_t';
+    gvTinyNatural:
+      Result := 'min12uint';
+    gvSmallNatural:
+      Result := 'uint16_t';
+    gvNatural:
+      Result := 'uint';
+    gvLongNatural:
+      Result := 'uint64_t';
+    gvSingle:
+      Result := 'float';
+    gvDouble:
+      Result := 'double';
+  end;
+end;
+
+procedure InitializeGPU;
+begin
+
+end;
+
+procedure FinalizeGPU;
+begin
+
+end;
+
