@@ -15,25 +15,27 @@ type
 
   { TCIDELoadedFile }
 
-  TCIDELoadedFile = record
+  TCIDELoadedFile = class
   public
-    Name, Path: UnicodeString;
+    Name, Path, Source: UnicodeString;
     DateSaved: TDateTime;
     Modified: Boolean;
+    LastCaret: TPoint;
   public
     constructor Create(AName, APath: UnicodeString);
 
     function Save: Boolean;
 
-    class operator =(a, b: TCIDELoadedFile): Boolean;
+    function Equals(Obj: TObject): boolean; override;
   end;
 
-  TCIDELoadedFiles = class(specialize TTopazList<TCIDELoadedFile>);
+  TCIDELoadedFiles = class(specialize TTopazObjectList<TCIDELoadedFile>);
 
   { TCIDEFileManager }
 
   TCIDEFileManager = class
   private
+    FInternalCounter: UInt64;
     FFiles: TCIDELoadedFiles;
     FSynEdit: TSynEdit;
     FTabs: TATTabs;
@@ -41,12 +43,14 @@ type
     constructor Create;
     destructor Destroy; override;
 
+    procedure LoadEmpty;
     procedure LoadFromText(ACode: UnicodeString; AFileName: UnicodeString = '');
     procedure LoadFromClipboard;
     procedure LoadFromFile(AFileName: UnicodeString);
     procedure LoadFromDialog;
 
     procedure Remove(AIndex: SizeInt);
+    procedure ResetCounter;
 
     function GetLoadedFileIndex(AFileName: UnicodeString): SizeInt;
     function HasLoadedFile(AFileName: UnicodeString): Boolean;
@@ -65,6 +69,9 @@ resourcestring
   DIALOG_LOAD_CAPTION = 'Load Source Code';
   DIALOG_SAVE_CAPTION = 'Save Source Code';
 
+  FILE_UNTITLED = 'Untitled Source (%d)';
+  BUNDLE_UNTITLED = 'Untitled Bundle (%d)';
+
 implementation
 
 { TCIDELoadedFile }
@@ -75,6 +82,7 @@ begin
   Path := APath;
   DateSaved := 0;
   Modified := (APath = '') or not FileExists(APath);
+  LastCaret := TPoint.Zero;
 end;
 
 function TCIDELoadedFile.Save: Boolean;
@@ -82,12 +90,18 @@ begin
 
 end;
 
-class operator TCIDELoadedFile.=(a, b: TCIDELoadedFile): Boolean;
+function TCIDELoadedFile.Equals(Obj: TObject): boolean;
+var
+  lobj: TCIDELoadedFile absolute Obj;
 begin
-  Result := a.Path = b.Path;
+  Result := Obj is TCIDELoadedFile;
 
-  if a.Path = b.Path then
-    Result := (a.Name = b.Name) and (a.DateSaved = b.DateSaved);
+  if Result then begin
+    Result := Path = lobj.Path;
+
+    if Path = lobj.Path then
+      Result := Name = lobj.Name;
+  end;
 end;
 
 { TCIDEFileManager }
@@ -99,6 +113,7 @@ begin
   FFiles := TCIDELoadedFiles.Create();
   FTabs := nil;
   FSynEdit := nil;
+  FInternalCounter := 1;
 end;
 
 destructor TCIDEFileManager.Destroy;
@@ -108,10 +123,30 @@ begin
   inherited Destroy;
 end;
 
+procedure TCIDEFileManager.LoadEmpty;
+begin
+  LoadFromText('');
+end;
+
 procedure TCIDEFileManager.LoadFromText(ACode: UnicodeString; AFileName:
   UnicodeString);
+var
+  name: UnicodeString;
+  f: TCIDELoadedFile;
 begin
-  //MainForm.MainTabs.AddTab();
+  if AFileName = '' then begin
+    name := {%H-}Format(FILE_UNTITLED, [FInternalCounter]);
+    Inc(FInternalCounter);
+  end else name := ExtractFileName(AFileName);
+
+  f := TCIDELoadedFile.Create(name, AFileName);
+  FFiles.Add(f);
+  f.Source := ACode;
+
+  if FileExists(AFileName) then
+    f.DateSaved := Now;
+
+  FTabs.AddTab(FTabs.TabCount, f.Name{%H-}, f);
 end;
 
 procedure TCIDEFileManager.LoadFromClipboard;
@@ -153,7 +188,12 @@ begin
   FTabs.DeleteTab(AIndex, false, false);
 
   if Length(data) < 1 then
-    LoadFromText('');
+    LoadEmpty;
+end;
+
+procedure TCIDEFileManager.ResetCounter;
+begin
+  FInternalCounter := 1;
 end;
 
 function TCIDEFileManager.GetLoadedFileIndex(AFileName: UnicodeString): SizeInt;

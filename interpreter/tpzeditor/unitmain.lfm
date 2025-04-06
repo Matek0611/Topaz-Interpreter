@@ -11,7 +11,6 @@ object MainForm: TMainForm
   Menu = MainMenu
   Position = poScreenCenter
   ShowHint = True
-  LCLVersion = '4.0.0.2'
   OnActivate = FormActivate
   OnChangeBounds = FormChangeBounds
   OnClick = FormClick
@@ -537,7 +536,11 @@ object MainForm: TMainForm
     Height = 39
     Top = 9
     Width = 328
+    Font.Height = -13
     ParentColor = False
+    ParentFont = False
+    ParentShowHint = False
+    ShowHint = True
     Tabs = <>
     OnDblClick = MainTabsDblClick
     OnMouseLeave = MainTabsMouseLeave
@@ -556,6 +559,8 @@ object MainForm: TMainForm
     OptShowFlat = True
     OptShowXButtons = atbxShowActiveAndMouseOver
     OptShowPinnedText = '!'
+    OptMouseDragEnabled = False
+    OptMouseDragOutEnabled = False
     OptHintForX = 'Close tab'
     OptHintForPlus = 'Add tab'
     OptHintForArrowLeft = 'Scroll tabs left'
@@ -566,7 +571,9 @@ object MainForm: TMainForm
     OptHintForUser2 = '2'
     OptHintForUser3 = '3'
     OptHintForUser4 = '4'
+    OnTabChanged = MainTabsTabChanged
     OnTabPlusClick = MainTabsTabPlusClick
+    OnTabClose = MainTabsTabClose
     OnTabDragging = MainTabsTabDragging
   end
   object MainSynPluginSyncroEdit: TSynPluginSyncroEdit
@@ -994,6 +1001,7 @@ object MainForm: TMainForm
       Category = 'View'
       AutoCheck = True
       Caption = 'Full Screen'
+      ShortCut = 122
       OnExecute = acFullScrExecute
       OnUpdate = acFullScrUpdate
     end

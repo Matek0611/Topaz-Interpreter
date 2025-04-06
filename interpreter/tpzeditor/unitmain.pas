@@ -14,7 +14,7 @@ uses
   SynCompletion, SynEditMarkupFoldColoring, CIDE.TopazHighlighter, CIDE.Utils,
   CIDE.Markups, CIDE.CodeHints, Topaz.SourceUtils, Topaz.CodeAnalyzer, LCLType,
   LCLProc, LMessages, LCLIntf, attabs, SynEditTypes, SynEditKeyCmds, Clipbrd,
-  gettext, DefaultTranslator;
+  gettext, DefaultTranslator, Character;
 
 type
 
@@ -231,8 +231,12 @@ type
       var AWidth, AHeight: Integer);
     procedure MainSynCompletionExecute(Sender: TObject);
     procedure MainTabsResize(Sender: TObject);
+    procedure MainTabsTabChanged(Sender: TObject);
+    procedure MainTabsTabClose(Sender: TObject; ATabIndex: integer;
+      var ACanClose, ACanContinue: boolean);
     procedure MainTabsTabDragging(Sender: TObject; AIndexFrom, AIndexTo: integer
       ; var ACanDrop: boolean);
+    procedure MainTabsTabMenuClick(Sender: TObject);
     procedure MainTabsTabPlusClick(Sender: TObject);
     procedure miEnglishClick(Sender: TObject);
     procedure miCustomLangClick(Sender: TObject);
@@ -240,6 +244,8 @@ type
   private
     FCodeAnalyzer: TTopazDocCodeAnalyzer;
     FTabsCursorPos: TPoint;
+    FPrevState: TWindowState;
+    FPrevBounds: TRect;
 
     procedure InitAppMenu;
     procedure InitActionListShortcuts;
@@ -272,6 +278,9 @@ begin
 
   PopupTimer.Enabled := {$ifdef Windows}True{$else}False{$endif};
 
+  FPrevState := wsNormal;
+  FPrevBounds := BoundsRect;
+
   InitAppMenu;
   InitActionListShortcuts;
 
@@ -281,13 +290,14 @@ begin
 
   GlobalFileManager.SynEdit := MainEditor;
   GlobalFileManager.Tabs := MainTabs;
+  GlobalFileManager.LoadEmpty;
 
   //FCodeAnalyzer := TTopazDocCodeAnalyzer.Create;
   FTabsCursorPos := TPoint.Create(-1, -1);
 
   MainEditor.Font.Name := DefaultFixedFont;
   MainEditor.Highlighter := TTopazSyntaxHighlighter.Create(self);
-  //MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
+  MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
   MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupHighlightAllCaret.Create(MainEditor));
   //MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupRainbowBrackets.Create(MainEditor));
   MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupPreprocessor.Create(MainEditor));
@@ -470,6 +480,8 @@ begin
   FTabsCursorPos := TPoint.Create(-1, -1);
 
   if WindowState <> wsMaximized then begin
+    BoundsRect := FPrevBounds;
+
     if Left < 0 then
       Left := 0;
     if Top < 0 then
@@ -484,7 +496,18 @@ begin
 end;
 
 procedure TMainForm.MainEditorChange(Sender: TObject);
+var
+  tdata: TATTabData;
+  fdata: TCIDELoadedFile;
 begin
+  if MainTabs.TabIndex < 0 then exit;
+
+  tdata := TATTabData(MainTabs.Tabs.Items[MainTabs.TabIndex]);
+  fdata := TCIDELoadedFile(tdata.TabObject);
+
+  fdata.Source := MainEditor{%H-}.Lines.Text;
+  fdata.LastCaret := MainEditor.LogicalCaretXY;
+
   //FCodeAnalyzer.AnalyzeSourceCode(MainEditor.Lines.Text{%H-});
 end;
 
@@ -509,8 +532,14 @@ end;
 
 procedure TMainForm.MainEditorStatusChange(Sender: TObject;
   Changes: TSynStatusChanges);
+var
+  tdata: TATTabData;
+  fdata: TCIDELoadedFile;
 begin
-  if not (scModified in Changes) then exit;
+  if not (scModified in Changes) or (MainTabs.TabIndex < 0) then exit;
+
+  tdata := TATTabData(MainTabs.Tabs.Items[MainTabs.TabIndex]);
+  fdata := TCIDELoadedFile(tdata.TabObject);
 
   //FCodeAnalyzer.AnalyzeSourceCode(MainEditor.Lines.Text{%H-});
 end;
@@ -527,7 +556,7 @@ var
   ExtCell, ExtTall, Ext2: Types.TSize;
   NDrawFlags: UINT = 0;
   bSel, bDisabled, bInBar, bHasSubmenu: boolean;
-  BufW: UnicodeString;
+  BufW, mark: UnicodeString;
   R: TRect;
   bmp: TBGRABitmap;
 {$ENDIF}
@@ -603,13 +632,11 @@ begin
   Windows.DrawTextW(ACanvas.Handle, PWideChar(BufW), Length(BufW), R, NDrawFlags);
 
   if mi.Checked then begin
-    //if mi.RadioItem then
-    //  mark := MenuStylerTheme.CharRadiomark
-    //else
-    //  mark := MenuStylerTheme.CharCheckmark;
-    //Windows.TextOutW(ACanvas.Handle,
-    //  ARect.Left+ (dx-dxCell) div 2,
-    //  Y, @mark, 1);
+    if mi.RadioItem then
+      mark := #$25CF
+    else
+      mark := #$2716;
+    Windows.TextOutW(ACanvas.Handle, ARect.Left + (dx - dxCell) div 2, Y, PWideChar(mark), Length(mark));
   end;
 
   if mi.ShortCut <> 0 then begin
@@ -690,15 +717,46 @@ begin
   FTabsCursorPos := TPoint.Create(-1, -1);
 end;
 
+procedure TMainForm.MainTabsTabChanged(Sender: TObject);
+var
+  tdata: TATTabData;
+  fdata: TCIDELoadedFile;
+begin
+  if MainTabs.TabIndex < 0 then exit;
+
+  tdata := TATTabData(MainTabs.Tabs.Items[MainTabs.TabIndex]);
+  fdata := TCIDELoadedFile(tdata.TabObject);
+
+  MainEditor.Lines.Text := fdata.Source{%H-};
+  MainEditor.LogicalCaretXY := fdata.LastCaret;
+end;
+
+procedure TMainForm.MainTabsTabClose(Sender: TObject; ATabIndex: integer;
+  var ACanClose, ACanContinue: boolean);
+begin
+  ACanClose := true;
+  ACanContinue := true;
+
+  if MainTabs.TabCount < 2 then begin
+    GlobalFileManager.ResetCounter;
+    GlobalFileManager.LoadEmpty;
+  end;
+end;
+
 procedure TMainForm.MainTabsTabDragging(Sender: TObject; AIndexFrom, AIndexTo:
   integer; var ACanDrop: boolean);
 begin
 
 end;
 
+procedure TMainForm.MainTabsTabMenuClick(Sender: TObject);
+begin
+  MainTabs.TabIndex := (Sender as TComponent).Tag;
+end;
+
 procedure TMainForm.MainTabsTabPlusClick(Sender: TObject);
 begin
-
+  GlobalFileManager.LoadEmpty;
 end;
 
 procedure TMainForm.miEnglishClick(Sender: TObject);
@@ -802,6 +860,15 @@ begin
   {$ifdef Windows}
   Self.Menu := nil;
   {$endif}
+
+  if not Assigned(MainTabs.TabMenuExternal) then begin
+    MainTabs.TabMenuExternal := TPopupMenu.Create(Self);
+    with MainTabs.TabMenuExternal do begin
+      OwnerDraw := true;
+      OnDrawItem := @MainMenuDrawItem;
+      OnMeasureItem := @MainMenuMeasureItem;
+    end;
+  end;
 end;
 
 procedure TMainForm.InitActionListShortcuts;
@@ -865,8 +932,18 @@ end;
 procedure TMainForm.acThemeExecute(Sender: TObject);
 begin
   acTheme.Checked := not acTheme.Checked;
-  Highlighter.ChangeColorTheme(acTheme.Checked);
+
+  {$ifndef Darwin}
+  if (BorderStyle = bsNone) and (WindowState = wsMaximized) then
+    WindowState := wsNormal;
+  {$endif}
+
   UpdateTheme;
+
+  {$ifndef Darwin}
+  if (BorderStyle = bsNone) and (WindowState = wsNormal) then
+    WindowState := wsMaximized;
+  {$endif}
 end;
 
 procedure TMainForm.acSelectWordExecute(Sender: TObject);
@@ -976,15 +1053,25 @@ begin
   NSView(Handle).window.toggleFullScreen(NSView(Handle).window);
   {$else}
   if BorderStyle = bsNone then begin
-    WindowState := wsNormal;
     BorderStyle := bsSizeable;
-    UpdateMenuTheme;
+    WindowState := FPrevState;
+
+    if WindowState <> wsMaximized then
+      BoundsRect := FPrevBounds;
   end else begin
+    FPrevState := WindowState;
+
+    if WindowState <> wsMaximized then
+      FPrevBounds := BoundsRect;
+
     BorderStyle := bsNone;
     WindowState := wsMaximized;
   end;
 
   SetupFormTitleBar(Self);
+
+  UpdateMenuTheme;
+  UpdateTheme;
   {$endif}
 end;
 
@@ -1075,12 +1162,38 @@ end;
 
 procedure TMainForm.FormChangeBounds(Sender: TObject);
 begin
-
+  if WindowState <> wsMaximized then
+    FPrevBounds := BoundsRect;
 end;
 
 procedure TMainForm.FormClick(Sender: TObject);
+{$ifdef Windows}
+var
+  pt: TPoint;
+  rbtn: TCustomTitleBarButtonRects;
+{$endif}
 begin
+  {$ifdef Windows}
+  if (WindowState = wsMaximized) and (BorderStyle = bsNone) then begin
+    pt := ScreenToClient(Mouse.CursorPos);
+    rbtn := Win32TitleBarButtonRects(self);
+    rbtn.Close.Bottom -= rbtn.Close.Top;
+    rbtn.Close.Top := 0;
+    rbtn.Maximize.Bottom -= rbtn.Maximize.Top;
+    rbtn.Maximize.Top := 0;
+    rbtn.Minimize.Bottom -= rbtn.Minimize.Top;
+    rbtn.Minimize.Top := 0;
 
+    if rbtn.Close.Contains(pt) then
+      PostMessageW(Handle, WM_CLOSE, 0, 0)
+    else if rbtn.Maximize.Contains(pt) then
+      acFullScr.Execute
+    else if rbtn.Minimize.Contains(pt) then begin
+      acFullScr.Execute;
+      ShowWindow(Handle, SW_MINIMIZE);
+    end;
+  end;
+  {$endif}
 end;
 
 procedure TMainForm.FormDeactivate(Sender: TObject);
@@ -1106,7 +1219,7 @@ procedure TMainForm.MainTabsDblClick(Sender: TObject);
 var
   dummy: Boolean;
 begin
-  if (MainTabs.GetTabAt(FTabsCursorPos.X, FTabsCursorPos.Y, dummy) <> cTabIndexNone) or (BorderStyle = bsNone) then exit;
+  if (MainTabs.GetTabAt(FTabsCursorPos.X, FTabsCursorPos.Y, dummy) <> cTabIndexEmptyArea) or (BorderStyle = bsNone) then exit;
 
   {$ifdef windows}
   if WindowState = wsMaximized then begin
@@ -1123,8 +1236,30 @@ procedure TMainForm.MainTabsMouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
 var
   dummy: Boolean;
+  i: integer;
+  data: TATTabData;
+  mi: TMenuItem;
 begin
-  if (MainTabs.GetTabAt(X, Y, dummy) <> cTabIndexNone) or (BorderStyle = bsNone) then exit;
+  if MainTabs.GetTabAt(X, Y, dummy) = cTabIndexArrowMenu then begin
+    MainTabs.TabMenuExternal.Items.Clear;
+
+    for i := 0 to MainTabs.TabCount-1 do
+    begin
+      data:= MainTabs.GetTabData(i);
+
+      if data.TabVisible then begin
+        mi := TMenuItem.Create(Self);
+        mi.Tag := i;
+        mi.Caption := data.TabCaptionFull;
+        mi.OnClick := @MainTabsTabMenuClick;
+        mi.RadioItem := true;
+        mi.Checked := i = MainTabs.TabIndex;
+        MainTabs.TabMenuExternal.Items.Add(mi);
+      end;
+    end;
+  end;
+
+  if (MainTabs.GetTabAt(X, Y, dummy) <> cTabIndexEmptyArea) or (BorderStyle = bsNone) then exit;
 
   {$ifdef windows}
   ReleaseCapture;
@@ -1151,6 +1286,7 @@ end;
 procedure TMainForm.UpdateTheme;
 begin
   DarkModeActive := acTheme.Checked;
+  Highlighter.ChangeColorTheme(acTheme.Checked);
 
   Color := Highlighter.BgColor;
 
@@ -1181,7 +1317,7 @@ begin
   MainTabs.ColorArrow := $00AAAAAA;
   MainTabs.ColorArrowOver := clWhite;
   MainTabs.ColorSeparator := Lighten(AccentTitleBarColor, 160);
-  MainTabs.ColorTabActive := MainEditor.Color;
+  MainTabs.ColorTabActive := Lighten(AccentTitleBarColor, 90);
   MainTabs.ColorTabPassive := Lighten(AccentTitleBarColor, 60);
   MainTabs.ColorTabOver := Lighten(AccentTitleBarColor, 140);
   MainTabs.ColorCloseX := $00AAAAAA;

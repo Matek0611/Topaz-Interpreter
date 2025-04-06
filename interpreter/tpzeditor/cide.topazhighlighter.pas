@@ -7,7 +7,7 @@ unit CIDE.TopazHighlighter;
 interface
 
 uses
-  Classes, SysUtils, Graphics, Character, Math,
+  Classes, SysUtils, Graphics, Character, Math, IniFiles,
   LCLIntf, LCLType,
   SynEditHighlighter, SynEditTypes, SynEditStrConst, SynEditHighlighterFoldBase,
   Topaz.SourceUtils, Topaz.Lexer, Topaz.FastContainers, Topaz.Parser.Common;
@@ -200,6 +200,7 @@ const
 
 var
   Identifiers: array[#0..#255] of ByteBool;
+  Keywords: THashedStringList;
 
 implementation
 
@@ -769,6 +770,7 @@ var
 begin
   FToIdent := MayBe;
   pom := MayBe;
+  Result := tkNone;
 
   while Identifiers[pom^] do Inc(pom);
 
@@ -803,15 +805,11 @@ begin
     end;
     else if IsBuiltInType(s{%H-}) then
       exit(tkBasicType)
-    else for i := Low(TOPAZSOURCELEXER_KEYWORDS) to High(TOPAZSOURCELEXER_KEYWORDS) do begin
-      if s <> TOPAZSOURCELEXER_KEYWORDS[i] then
-        continue;
-
-      if CanAcceptKeywords then
-        exit(tkKeyword)
+    else if Keywords.IndexOf(s{%H-}) > -1 then
+      if not CanAcceptKeywords then
+        exit(tkNone)
       else
-        exit(tkNone);
-    end;
+        exit(tkKeyword);
   end;
 
   Result := tkIdentifier;
@@ -1136,8 +1134,22 @@ begin
     Identifiers[I] := (I in ['_', '$', '0'..'9', 'a'..'z', 'A'..'Z']) or (I in TSynSpecialChars);
 end;
 
+procedure MakeKeywordsList;
+var
+  i: SizeInt;
+begin
+  Keywords := THashedStringList.Create;
+
+  for i := Low(TOPAZSOURCELEXER_KEYWORDS) to High(TOPAZSOURCELEXER_KEYWORDS) do
+    Keywords.Add(TOPAZSOURCELEXER_KEYWORDS[i]{%H-});
+end;
+
 initialization
   MakeIdentTable;
+  MakeKeywordsList;
+
+finalization
+  Keywords.Free;
 
 end.
 

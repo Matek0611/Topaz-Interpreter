@@ -8,7 +8,7 @@ interface
 
 uses
   Classes, SysUtils, Graphics, Forms, Themes, Controls, Math, GraphUtil, Menus,
-  Process, gettext, LCLTranslator
+  Process, gettext, LCLTranslator, attabs
   {$IFDEF WINDOWS}, Windows, DwmApi, UxTheme{$ENDIF}
   {$IFDEF DARWIN}, CocoaAll, CocoaUtils{$ENDIF};
 
@@ -351,7 +351,7 @@ begin
   CloseThemeData(theme);
 
   GetClientRect(AForm.Handle, Result);
-  Result.Top := IfThen(AForm.WindowState = wsMaximized, GetSystemMetrics(SM_CYSIZEFRAME));
+  Result.Top := IfThen((AForm.WindowState = wsMaximized) and (AForm.BorderStyle <> bsNone), GetSystemMetrics(SM_CYSIZEFRAME));
   Result.Height := 2 + Win32DPIScale(tbsize.cy + 10, AForm.Monitor.PixelsPerInch);
 end;
 
@@ -431,11 +431,13 @@ begin
          Win32DPIScale(GetSystemMetrics(SM_CYFRAME), MainFormInst.Monitor.PixelsPerInch)
        );
        padding := Win32DPIScale(GetSystemMetrics(SM_CXPADDEDBORDER), MainFormInst.Monitor.PixelsPerInch);
-
        ncparams := {%H-}PNCCALCSIZEPARAMS(lParam);
-       ncparams^.rgrc[0].Right -= sframe.cx + padding;
-       ncparams^.rgrc[0].Left += sframe.cx + padding;
-       ncparams^.rgrc[0].Bottom -= sframe.cy + padding;
+
+       if MainFormInst.BorderStyle <> bsNone then begin
+         ncparams^.rgrc[0].Right -= sframe.cx + padding;
+         ncparams^.rgrc[0].Left += sframe.cx + padding;
+         ncparams^.rgrc[0].Bottom -= sframe.cy + padding;
+       end;
 
        if MainFormInst.WindowState = wsMaximized then
          ncparams^.rgrc[0].Top += padding;

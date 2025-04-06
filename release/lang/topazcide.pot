@@ -1,6 +1,11 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
+#: cide.files.bundle_untitled
+#, object-pascal-format
+msgid "Untitled Bundle (%d)"
+msgstr ""
+
 #: cide.files.dialog_filter_tpz
 msgid "Topaz Source File|*.tpz"
 msgstr ""
@@ -15,6 +20,11 @@ msgstr ""
 
 #: cide.files.dialog_save_caption
 msgid "Save Source Code"
+msgstr ""
+
+#: cide.files.file_untitled
+#, object-pascal-format
+msgid "Untitled Source (%d)"
 msgstr ""
 
 #: cide.utils.apple_appmenu_hide_app
