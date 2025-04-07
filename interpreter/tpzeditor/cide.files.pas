@@ -49,7 +49,7 @@ type
     procedure LoadFromFile(AFileName: UnicodeString);
     procedure LoadFromDialog;
 
-    procedure Remove(AIndex: SizeInt);
+    procedure Remove(AIndex: SizeInt; AFileOnly: Boolean = true);
     procedure ResetCounter;
 
     function GetLoadedFileIndex(AFileName: UnicodeString): SizeInt;
@@ -57,6 +57,8 @@ type
 
     property Tabs: TATTabs read FTabs write FTabs;
     property SynEdit: TSynEdit read FSynEdit write FSynEdit;
+    property Counter: UInt64 read FInternalCounter;
+    property Files: TCIDELoadedFiles read FFiles;
   end;
 
 var
@@ -134,6 +136,8 @@ var
   name: UnicodeString;
   f: TCIDELoadedFile;
 begin
+  if GetLoadedFileIndex(AFileName) > -1 then exit;
+
   if AFileName = '' then begin
     name := {%H-}Format(FILE_UNTITLED, [FInternalCounter]);
     Inc(FInternalCounter);
@@ -142,11 +146,13 @@ begin
   f := TCIDELoadedFile.Create(name, AFileName);
   FFiles.Add(f);
   f.Source := ACode;
+  f.Path := AFileName;
 
   if FileExists(AFileName) then
     f.DateSaved := Now;
 
   FTabs.AddTab(FTabs.TabCount, f.Name{%H-}, f);
+  FTabs.TabIndex := FTabs.TabCount - 1;
 end;
 
 procedure TCIDEFileManager.LoadFromClipboard;
@@ -172,10 +178,20 @@ end;
 
 procedure TCIDEFileManager.LoadFromDialog;
 begin
+  with TOpenDialog.Create(nil) do
+  try
+    Title := DIALOG_LOAD_CAPTION;
+    DefaultExt := '.tpz';
+    Filter := DIALOG_FILTER_TPZ + '|' + DIALOG_FILTER_TWB;
 
+    if Execute then
+      LoadFromFile(FileName{%H-});
+  finally
+    Free;
+  end;
 end;
 
-procedure TCIDEFileManager.Remove(AIndex: SizeInt);
+procedure TCIDEFileManager.Remove(AIndex: SizeInt; AFileOnly: Boolean);
 var
   data: TCIDELoadedFiles.TTopazListOfT;
 begin
@@ -185,10 +201,15 @@ begin
     exit;
 
   Delete(data, AIndex, 1);
+
+  if AFileOnly then exit;
+
   FTabs.DeleteTab(AIndex, false, false);
 
-  if Length(data) < 1 then
+  if Length(data) < 1 then begin
+    ResetCounter;
     LoadEmpty;
+  end;
 end;
 
 procedure TCIDEFileManager.ResetCounter;

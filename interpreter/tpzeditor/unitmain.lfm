@@ -536,7 +536,7 @@ object MainForm: TMainForm
     Height = 39
     Top = 9
     Width = 328
-    Font.Height = -13
+    Font.Quality = fqCleartypeNatural
     ParentColor = False
     ParentFont = False
     ParentShowHint = False
@@ -556,6 +556,7 @@ object MainForm: TMainForm
     OptVarWidth = True
     OptTruncateCaption = acsmRight
     OptTabHeight = 35
+    OptSpaceBeforeText = 12
     OptShowFlat = True
     OptShowXButtons = atbxShowActiveAndMouseOver
     OptShowPinnedText = '!'
@@ -571,9 +572,11 @@ object MainForm: TMainForm
     OptHintForUser2 = '2'
     OptHintForUser3 = '3'
     OptHintForUser4 = '4'
+    OnTabClick = MainTabsTabClick
     OnTabChanged = MainTabsTabChanged
     OnTabPlusClick = MainTabsTabPlusClick
     OnTabClose = MainTabsTabClose
+    OnTabChangeQuery = MainTabsTabChangeQuery
     OnTabDragging = MainTabsTabDragging
   end
   object MainSynPluginSyncroEdit: TSynPluginSyncroEdit
@@ -734,6 +737,7 @@ object MainForm: TMainForm
         'Meta+N'
       )
       ShortCut = 16462
+      OnExecute = acNewProgramExecute
     end
     object acNewModule: TAction
       Category = 'File'
@@ -742,6 +746,7 @@ object MainForm: TMainForm
         'Meta+M'
       )
       ShortCut = 16461
+      OnExecute = acNewModuleExecute
     end
     object acUndo: TAction
       Category = 'Edit'
@@ -948,6 +953,7 @@ object MainForm: TMainForm
         'Meta+O'
       )
       ShortCut = 16463
+      OnExecute = acOpenExecute
     end
     object acSave: TAction
       Category = 'File'
@@ -980,6 +986,7 @@ object MainForm: TMainForm
         'Meta+W'
       )
       ShortCut = 16471
+      OnExecute = acCloseFileExecute
     end
     object acExit: TAction
       Category = 'File'

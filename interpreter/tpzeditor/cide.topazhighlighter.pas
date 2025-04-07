@@ -765,12 +765,9 @@ function TTopazSyntaxHighlighter.IdentKind(MayBe: PChar): TTopazSyntaxTokenKind;
 var
   pom: PChar;
   s: string;
-  lang: UnicodeString;
-  i: SizeInt;
 begin
   FToIdent := MayBe;
   pom := MayBe;
-  Result := tkNone;
 
   while Identifiers[pom^] do Inc(pom);
 
@@ -805,11 +802,12 @@ begin
     end;
     else if IsBuiltInType(s{%H-}) then
       exit(tkBasicType)
-    else if Keywords.IndexOf(s{%H-}) > -1 then
+    else if Keywords.IndexOf(s{%H-}) > -1 then begin
       if not CanAcceptKeywords then
         exit(tkNone)
       else
         exit(tkKeyword);
+    end;
   end;
 
   Result := tkIdentifier;

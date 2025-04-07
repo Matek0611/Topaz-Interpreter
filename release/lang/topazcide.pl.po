@@ -57,6 +57,10 @@ msgstr "Usługi"
 msgid "Show All"
 msgstr "Pokaż wszystkie"
 
+#: cide.utils.app_info
+msgid "Compact integrated development environment for the Topaz language"
+msgstr ""
+
 #: cide.utils.app_lang_change_info
 msgid "The application must be restarted for the new translation to be properly applied."
 msgstr "Aby nowe tłumaczenie zostało w pełni zastosowane, należy uruchomić ponownie aplikację."

@@ -12,7 +12,8 @@ uses
   ComCtrls, ActnList, Menus, GraphType, Math, Types, StdCtrls, BGRABitmap,
   BGRABitmapTypes, SynEdit, SynPluginSyncroEdit, SynEditMarkupHighAll,
   SynCompletion, SynEditMarkupFoldColoring, CIDE.TopazHighlighter, CIDE.Utils,
-  CIDE.Markups, CIDE.CodeHints, Topaz.SourceUtils, Topaz.CodeAnalyzer, LCLType,
+  CIDE.Markups, CIDE.CodeHints, Topaz.SourceUtils, Topaz.CodeAnalyzer,
+  Topaz.NativesAPI, LCLType,
   LCLProc, LMessages, LCLIntf, attabs, SynEditTypes, SynEditKeyCmds, Clipbrd,
   gettext, DefaultTranslator, Character;
 
@@ -168,6 +169,7 @@ type
     procedure acCaseReverseExecute(Sender: TObject);
     procedure acCaseTitleExecute(Sender: TObject);
     procedure acCaseUpperExecute(Sender: TObject);
+    procedure acCloseFileExecute(Sender: TObject);
     procedure acCommentExecute(Sender: TObject);
     procedure acExitExecute(Sender: TObject);
     procedure acFoldBlockExecute(Sender: TObject);
@@ -179,6 +181,9 @@ type
     procedure acMinimizeUpdate(Sender: TObject);
     procedure acNewClipbrdExecute(Sender: TObject);
     procedure acNewClipbrdUpdate(Sender: TObject);
+    procedure acNewModuleExecute(Sender: TObject);
+    procedure acNewProgramExecute(Sender: TObject);
+    procedure acOpenExecute(Sender: TObject);
     procedure acRedoExecute(Sender: TObject);
     procedure acRedoUpdate(Sender: TObject);
     procedure acSelectClearExecute(Sender: TObject);
@@ -232,6 +237,9 @@ type
     procedure MainSynCompletionExecute(Sender: TObject);
     procedure MainTabsResize(Sender: TObject);
     procedure MainTabsTabChanged(Sender: TObject);
+    procedure MainTabsTabChangeQuery(Sender: TObject; ANewTabIndex: integer;
+      var ACanChange: boolean);
+    procedure MainTabsTabClick(Sender: TObject);
     procedure MainTabsTabClose(Sender: TObject; ATabIndex: integer;
       var ACanClose, ACanContinue: boolean);
     procedure MainTabsTabDragging(Sender: TObject; AIndexFrom, AIndexTo: integer
@@ -255,7 +263,9 @@ type
     procedure UpdateMenuTheme;
     procedure UpdateSynEditGlyphs;
     procedure UpdateTitleBarBounds;
+
     function Highlighter: TTopazSyntaxHighlighter;
+    procedure ChangeFileTab(ANewIndex: SizeInt);
   end;
 
 var
@@ -273,6 +283,8 @@ uses CIDE.Files
 { TMainForm }
 
 procedure TMainForm.FormCreate(Sender: TObject);
+var
+  i: SizeInt;
 begin
   Caption := Application.Title;
 
@@ -290,14 +302,23 @@ begin
 
   GlobalFileManager.SynEdit := MainEditor;
   GlobalFileManager.Tabs := MainTabs;
-  GlobalFileManager.LoadEmpty;
+
+  if ParamCount < 2 then
+    GlobalFileManager.LoadEmpty
+  else begin
+    for i := 1 to ParamCount do
+      GlobalFileManager.LoadFromFile(ParamStr(i){%H-});
+
+    if GlobalFileManager.Files.Empty then
+      GlobalFileManager.LoadEmpty;
+  end;
 
   //FCodeAnalyzer := TTopazDocCodeAnalyzer.Create;
   FTabsCursorPos := TPoint.Create(-1, -1);
 
   MainEditor.Font.Name := DefaultFixedFont;
   MainEditor.Highlighter := TTopazSyntaxHighlighter.Create(self);
-  MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
+  //MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupFoldColors.Create(MainEditor));
   MainEditor.MarkupManager.AddMarkUp(TSynEditMarkupHighlightAllCaret.Create(MainEditor));
   //MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupRainbowBrackets.Create(MainEditor));
   MainEditor.MarkupManager.AddMarkUp(TTopazSynEditMarkupPreprocessor.Create(MainEditor));
@@ -500,7 +521,7 @@ var
   tdata: TATTabData;
   fdata: TCIDELoadedFile;
 begin
-  if MainTabs.TabIndex < 0 then exit;
+  if (MainTabs.TabIndex < 0) or (MainTabs.TabIndex >= MainTabs.TabCount) then exit;
 
   tdata := TATTabData(MainTabs.Tabs.Items[MainTabs.TabIndex]);
   fdata := TCIDELoadedFile(tdata.TabObject);
@@ -513,12 +534,12 @@ end;
 
 procedure TMainForm.MainEditorMouseEnter(Sender: TObject);
 begin
-  Repaint;
+  //Repaint;
 end;
 
 procedure TMainForm.MainEditorMouseLeave(Sender: TObject);
 begin
-  Repaint;
+  //Repaint;
 end;
 
 procedure TMainForm.MainEditorShowHint(Sender: TObject; HintInfo: PHintInfo);
@@ -596,7 +617,7 @@ begin
   ACanvas.Font.Size := Scale96ToFont(9);
   ACanvas.Font.Style := [];
 
-  Windows.GetTextExtentPoint(ACanvas.Handle, PChar(cSampleShort), Length(cSampleShort), ExtCell);
+  Windows.GetTextExtentPoint(ACanvas.Handle, PChar(cSampleShort), Length(cSampleShort), ExtCell{%H-});
   dxCell := ExtCell.cx;
   dxMin := dxCell * 50 div 100;
   dxBig := Scale96ToForm(25);
@@ -615,7 +636,7 @@ begin
   else
     ACanvas.Font.Color := IfThen(DarkModeActive, $cccccc, $3b3b3b);
 
-  Windows.GetTextExtentPoint(ACanvas.Handle, PChar(cSampleTall), Length(cSampleTall), ExtTall);
+  Windows.GetTextExtentPoint(ACanvas.Handle, PChar(cSampleTall), Length(cSampleTall), ExtTall{%H-});
 
   dx := IfThen(bInBar, dxCell, dxBig);
   Y:= (ARect.Top + ARect.Bottom - ExtTall.cy) div 2;
@@ -649,7 +670,7 @@ begin
     else
       ACanvas.Font.Color := IfThen(DarkModeActive, $888888, $cccccc);
 
-    BufW := UTF8Decode(ShortCutToText(mi.Shortcut));
+    BufW := UTF8Decode(ShortCutToText(mi.Shortcut){%H-});
     Windows.GetTextExtentPointW(ACanvas.Handle, PWideChar(BufW), Length(BufW), Ext2);
     Windows.TextOutW(ACanvas.Handle, ARect.Right - Ext2.cx - dxCell * 250 div 100,
       Y, PWideChar(BufW), Length(BufW));
@@ -693,7 +714,7 @@ begin
   begin
     S:= '     ' + S;
     if mi.ShortCut <> 0 then
-      S+= '  ' + ShortCutToText(mi.ShortCut);
+      S+= '  ' + {%H-}ShortCutToText(mi.ShortCut);
     if mi.Count > 0 then;
       S+= ' >';
   end;
@@ -718,17 +739,21 @@ begin
 end;
 
 procedure TMainForm.MainTabsTabChanged(Sender: TObject);
-var
-  tdata: TATTabData;
-  fdata: TCIDELoadedFile;
 begin
-  if MainTabs.TabIndex < 0 then exit;
+  ChangeFileTab(MainTabs.TabIndex);
+end;
 
-  tdata := TATTabData(MainTabs.Tabs.Items[MainTabs.TabIndex]);
-  fdata := TCIDELoadedFile(tdata.TabObject);
+procedure TMainForm.MainTabsTabChangeQuery(Sender: TObject;
+  ANewTabIndex: integer; var ACanChange: boolean);
+begin
+  ACanChange := true;
+  MainEditorChange(MainEditor);
+  ChangeFileTab(ANewTabIndex);
+end;
 
-  MainEditor.Lines.Text := fdata.Source{%H-};
-  MainEditor.LogicalCaretXY := fdata.LastCaret;
+procedure TMainForm.MainTabsTabClick(Sender: TObject);
+begin
+  ChangeFileTab(MainTabs.TabIndex);
 end;
 
 procedure TMainForm.MainTabsTabClose(Sender: TObject; ATabIndex: integer;
@@ -741,6 +766,16 @@ begin
     GlobalFileManager.ResetCounter;
     GlobalFileManager.LoadEmpty;
   end;
+
+  GlobalFileManager.Remove(ATabIndex);
+
+  if ATabIndex = 0 then
+    ATabIndex += 1
+  else
+    ATabIndex -= 1;
+
+  MainTabs.TabIndex := ATabIndex;
+  ChangeFileTab(ATabIndex);
 end;
 
 procedure TMainForm.MainTabsTabDragging(Sender: TObject; AIndexFrom, AIndexTo:
@@ -811,7 +846,7 @@ begin
   if (pwin <> 0) and (winProcessID = GetCurrentProcessId) then begin
     chdc := GetWindowDC(pwin);
     try
-      GetWindowRect(pwin, chrc);
+      GetWindowRect(pwin, chrc{%H-});
       chrc.Offset(-chrc.Left, -chrc.Top);
       chBrush := CreateSolidBrush(ColorToRGB(IfThen(DarkModeActive, $252525, $f8f8f8)));
       BorderThickness := Scale96ToForm(4);
@@ -831,10 +866,12 @@ begin
 end;
 
 procedure TMainForm.InitAppMenu;
+var
+  amAbout: TMenuItem;
 
   procedure InitAppleSpecialMenu;
   var
-    amMainBtn, amAbout: TMenuItem;
+    amMainBtn: TMenuItem;
   begin
     amMainBtn := TMenuItem.Create(self);
     amMainBtn.Caption := UTF8Encode(WideChar($F8FF));
@@ -855,6 +892,10 @@ begin
   {$ifdef Darwin}
   InitAppleSpecialMenu;
   acExit.Visible := False;
+  {$else}
+  amAbout := TMenuItem.Create(self);
+  amAbout.Action := acAbout;
+  miHelp.Add(amAbout);
   {$endif}
 
   {$ifdef Windows}
@@ -1027,6 +1068,21 @@ begin
   acNewClipbrd.Enabled := (Clipboard.HasFormat(CF_TEXT) or Clipboard.HasFormat(CF_HTML)) and (Trim(Clipboard.AsText) <> '');
 end;
 
+procedure TMainForm.acNewModuleExecute(Sender: TObject);
+begin
+  GlobalFileManager.LoadFromText('module New' + IntToStr(GlobalFileManager.Counter) + ';' + LineEnding + LineEnding{%H-});
+end;
+
+procedure TMainForm.acNewProgramExecute(Sender: TObject);
+begin
+  GlobalFileManager.LoadEmpty;
+end;
+
+procedure TMainForm.acOpenExecute(Sender: TObject);
+begin
+  GlobalFileManager.LoadFromDialog;
+end;
+
 procedure TMainForm.acCommentExecute(Sender: TObject);
 begin
 
@@ -1085,6 +1141,11 @@ begin
   MainEditor.ExecuteCommand(ecUpperCase, '', nil);
 end;
 
+procedure TMainForm.acCloseFileExecute(Sender: TObject);
+begin
+  MainTabs.DeleteTab(MainTabs.TabIndex, true, false);
+end;
+
 procedure TMainForm.acCaseLowerExecute(Sender: TObject);
 begin
   MainEditor.ExecuteCommand(ecLowerCase, '', nil);
@@ -1095,6 +1156,9 @@ begin
   with TTaskDialog.Create(nil) do
   try
     Caption := Application.Title;
+    Title := APP_INFO;
+    Text := {%H-}TopazVersionText;
+    CommonButtons := [tcbOk];
     Flags := [];
 
     Execute;
@@ -1236,11 +1300,13 @@ procedure TMainForm.MainTabsMouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
 var
   dummy: Boolean;
-  i: integer;
+  i, id: integer;
   data: TATTabData;
   mi: TMenuItem;
 begin
-  if MainTabs.GetTabAt(X, Y, dummy) = cTabIndexArrowMenu then begin
+  id := MainTabs.GetTabAt(X, Y, dummy);
+
+  if id = cTabIndexArrowMenu then begin
     MainTabs.TabMenuExternal.Items.Clear;
 
     for i := 0 to MainTabs.TabCount-1 do
@@ -1259,11 +1325,13 @@ begin
     end;
   end;
 
-  if (MainTabs.GetTabAt(X, Y, dummy) <> cTabIndexEmptyArea) or (BorderStyle = bsNone) then exit;
+  if BorderStyle = bsNone then exit;
 
   {$ifdef windows}
-  ReleaseCapture;
-  SendMessageW(Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+  if (Button = mbMiddle) or ((Button = mbLeft) and ((id = cTabIndexEmptyArea) or (id = cTabIndexNone) or ([ssShift, ssMiddle] * Shift <> []))) then begin
+    ReleaseCapture;
+    SendMessageW(Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+  end;
   {$endif}
 end;
 
@@ -1295,6 +1363,7 @@ begin
   MainEditor.SelectedColor.Background := Highlighter.SelectionColor;
   MainEditor.Gutter.Color := MainEditor.Color;
   MainEditor.Gutter.CodeFoldPart().MarkupInfo.Foreground := Highlighter.LinesColor;
+  MainEditor.Gutter.CodeFoldPart().MarkupInfoCurrentFold.Foreground := AccentColor;
   MainEditor.Gutter.MarksPart().MarkupInfo.Background := MainEditor.Color;
   MainEditor.FoldedCodeColor.Foreground := Highlighter.LinesColor;
   MainEditor.FoldedCodeColor.FrameColor := Highlighter.LinesColor;
@@ -1316,12 +1385,13 @@ begin
   MainTabs.ColorActiveMark := AccentColor;
   MainTabs.ColorArrow := $00AAAAAA;
   MainTabs.ColorArrowOver := clWhite;
-  MainTabs.ColorSeparator := Lighten(AccentTitleBarColor, 160);
+  MainTabs.ColorSeparator := Lighten(AccentTitleBarColor, 120);
   MainTabs.ColorTabActive := Lighten(AccentTitleBarColor, 90);
   MainTabs.ColorTabPassive := Lighten(AccentTitleBarColor, 60);
   MainTabs.ColorTabOver := Lighten(AccentTitleBarColor, 140);
   MainTabs.ColorCloseX := $00AAAAAA;
   MainTabs.ColorCloseXOver := clWhite;
+  MainTabs.ColorScrollMark := Lighten(AccentTitleBarColor, 150);
 
   UpdateSynEditGlyphs;
 
@@ -1410,6 +1480,20 @@ end;
 function TMainForm.Highlighter: TTopazSyntaxHighlighter;
 begin
   Result := MainEditor.Highlighter as TTopazSyntaxHighlighter;
+end;
+
+procedure TMainForm.ChangeFileTab(ANewIndex: SizeInt);
+var
+  tdata: TATTabData;
+  fdata: TCIDELoadedFile;
+begin
+  if (ANewIndex < 0) or (ANewIndex >= MainTabs.TabCount) then exit;
+
+  tdata := TATTabData(MainTabs.Tabs.Items[ANewIndex]);
+  fdata := TCIDELoadedFile(tdata.TabObject);
+
+  MainEditor.Lines.Text := fdata.Source{%H-};
+  MainEditor.LogicalCaretXY := fdata.LastCaret;
 end;
 
 end.

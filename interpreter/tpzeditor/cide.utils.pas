@@ -72,6 +72,7 @@ resourcestring
   APP_LANG_NAME = 'English';
 
   APP_LANG_CHANGE_INFO = 'The application must be restarted for the new translation to be properly applied.';
+  APP_INFO = 'Compact integrated development environment for the Topaz language';
 
   APPLE_APPMENU_SERVICES = 'Services';
   APPLE_APPMENU_HIDE_APP = 'Hide Topaz Compact IDE';
