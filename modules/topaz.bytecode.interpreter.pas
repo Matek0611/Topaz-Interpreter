@@ -20,7 +20,7 @@ interface
 uses
   {$IFDEF WINDOWS}Windows{$ELSE}BaseUnix, Unix, ctypes{$ENDIF},
   Classes, SysUtils, Math, syncobjs,
-  Topaz.SourceUtils, Topaz.FastContainers, Topaz.OOP, Topaz.Parser.Common,
+  Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ByteCode.GC,
   Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages, Topaz.ByteCode.Types;
 
@@ -710,19 +710,32 @@ type
   TTopazXFunctionPrototype = class;
   TTopazXFunctionPrototypes = class;
 
+  { TTopazXTypeInterfaceBaseVtbl }
+
+  TTopazXTypeInterfaceBaseVtbl = packed record
+    QueryInterface: function(this: Pointer; {$IFDEF FPC_HAS_CONSTREF}constref{$ELSE}const{$ENDIF} iid: TGuid; out obj): LongInt;{$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
+    AddRef: function(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
+    Release: function(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
+    Methods: array of Pointer;
+  end;
+
   { TTopazXTypeInterface }
 
   TTopazXTypeInterface = class(TTopazXType)
   private
-    FMethodIntf: PTopazInterface;
+    FIID: TGUID;
+    FMethodIntf: TTopazXTypeInterfaceBaseVtbl;
     FParent: TTopazXTypeInterface;
     FMethodPrototypes: TTopazXFunctionPrototypes;
+  protected
+    procedure InitBase; inline;
   public
-    constructor Create(AIID: TGuid; AParent: TTopazXTypeInterface = nil); reintroduce;
+    constructor Create(AIID: TGUID; AParent: TTopazXTypeInterface = nil); reintroduce;
     destructor Destroy; override;
 
     property Parent: TTopazXTypeInterface read FParent;
-    property MethodIntf: PTopazInterface read FMethodIntf;
+    property IID: TGUID read FIID;
+    property MethodIntf: TTopazXTypeInterfaceBaseVtbl read FMethodIntf;
     property MethodPrototypes: TTopazXFunctionPrototypes read FMethodPrototypes;
   end;
 
@@ -1161,6 +1174,7 @@ type
 
 const
   SOURCE_FILE_READ_ERROR = '!SourceFile';
+  E_INVALIDARG = HRESULT($80070057);
 
 implementation
 
@@ -1169,6 +1183,45 @@ uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
 
 var
   DefaultAutoType: TTopazXType = nil;
+
+function AddRefProc(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
+var
+  xobj: TTopazXManagedObject absolute this;
+begin
+  if not Assigned(this) then
+    exit;
+
+  xobj.Connect;
+  Result := xobj.Connections;
+end;
+
+function ReleaseProc(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
+var
+  xobj: TTopazXManagedObject absolute this;
+begin
+  if not Assigned(this) then
+    exit;
+
+  xobj.Disconnect;
+  Result := xobj.Connections;
+end;
+
+function QueryInterfaceProc(this: Pointer; {$IFDEF FPC_HAS_CONSTREF}constref{$ELSE}const{$ENDIF} iid: TGuid; out obj): LongInt;{$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
+var
+  xobj: TTopazXManagedObject absolute this;
+begin
+  Pointer(obj) := nil;
+
+  if not Assigned(this) then
+    Result := LongInt(E_INVALIDARG)
+  else if not xobj.Supports(iid) then
+    Result := LongInt(E_NOINTERFACE)
+  else begin
+    Result := S_OK;
+    Pointer(obj) := this;
+    AddRefProc(this);
+  end;
+end;
 
 { TTopazXAtom }
 
@@ -4719,10 +4772,16 @@ end;
 
 { TTopazXTypeInterface }
 
-constructor TTopazXTypeInterface.Create(AIID: TGuid; AParent:
-  TTopazXTypeInterface);
-var
-  pintf: PTopazInterface = nil;
+procedure TTopazXTypeInterface.InitBase;
+begin
+  FMethodIntf.QueryInterface := @QueryInterfaceProc;
+  FMethodIntf.AddRef := @AddRefProc;
+  FMethodIntf.Release := @ReleaseProc;
+  FMethodIntf.Methods := nil;
+end;
+
+constructor TTopazXTypeInterface.Create(AIID: TGUID;
+  AParent: TTopazXTypeInterface);
 begin
   inherited Create;
 
@@ -4730,17 +4789,14 @@ begin
 
   FParent := AParent;
   FMethodPrototypes := TTopazXFunctionPrototypes.Create;
+  FIID := AIID;
 
-  if Assigned(AParent) then
-    pintf := AParent.FMethodIntf;
-
-  InitInterface(FMethodIntf, AIID, pintf);
+  InitBase;
 end;
 
 destructor TTopazXTypeInterface.Destroy;
 begin
   FMethodPrototypes.Free;
-  DoneInterface(FMethodIntf);
 
   inherited Destroy;
 end;

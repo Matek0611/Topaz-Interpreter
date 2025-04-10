@@ -14,7 +14,7 @@ uses
   Topaz.ByteCode.Interpreter, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter, 
   Topaz.NativesAPI, Topaz.Packages, Topaz.ByteCode.GC, 
   Topaz.ByteCode.Operators, Topaz.JIT, Topaz.CUI, Topaz.ByteCode.Types, 
-  Topaz.OOP, Topaz.GPU, LazarusPackageIntf;
+  Topaz.GPU, LazarusPackageIntf;
 
 implementation
 

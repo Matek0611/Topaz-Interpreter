@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="25">
+    <Files Count="24">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -111,25 +111,21 @@
         <UnitName Value="Topaz.ByteCode.Types"/>
       </Item20>
       <Item21>
-        <Filename Value="..\modules\topaz.oop.pas"/>
-        <UnitName Value="Topaz.OOP"/>
-      </Item21>
-      <Item22>
         <Filename Value="..\modules\topaz.gpu.pas"/>
         <UnitName Value="topaz.gpu"/>
+      </Item21>
+      <Item22>
+        <Filename Value="..\modules\inc\topaz.gpu.d3d12.inc"/>
+        <Type Value="Binary"/>
       </Item22>
       <Item23>
-        <Filename Value="..\modules\inc\topaz.gpu.d3d12.inc"/>
+        <Filename Value="..\modules\inc\topaz.gpu.metal.inc"/>
         <Type Value="Binary"/>
       </Item23>
       <Item24>
-        <Filename Value="..\modules\inc\topaz.gpu.metal.inc"/>
-        <Type Value="Binary"/>
-      </Item24>
-      <Item25>
         <Filename Value="..\modules\inc\topaz.gpu.opencl.inc"/>
         <Type Value="Binary"/>
-      </Item25>
+      </Item24>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="3">
