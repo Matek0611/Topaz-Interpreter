@@ -11,13 +11,15 @@ interface
 uses
   {$ifdef Windows}Windows,{$endif}
   {$ifdef Unix}termio,{$endif}
-  Classes, SysUtils, Controls, Types, Math,
+  Classes, SysUtils, Types, Math,
   Topaz.NativesAPI, Topaz.SourceUtils, Topaz.FastContainers;
 
 {$define ESC := #$1B}
 {$define CSI := ESC'['}
 
 type
+
+  TMouseButton = (mbLeft, mbRight, mbMiddle, mbExtra1, mbExtra2);
 
   TTCUIControlStatus = set of (csHovering, csPressing);
 

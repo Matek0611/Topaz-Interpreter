@@ -215,8 +215,9 @@ type
     function Clone: TTopazFuncParamDeclList;
   end;
 
-  TTopazFuncType = (fdtFunction, fdtOperator, fdtProcedure, fdtConstructor,
-    fdtDestructor, fdtGeneric);
+  TTopazFuncType = (
+    fdtFunction, fdtOperator, fdtProcedure, fdtConstructor, fdtDestructor
+  );
 
   { TTopazExpressionKindHelper }
 
@@ -227,7 +228,7 @@ type
 
 const
   TopazFuncTypeStrings: array[TTopazFuncType] of TTopazSourceString = (
-    'function', 'operator', 'procedure', 'constructor', 'destructor', 'generic'
+    'function', 'operator', 'procedure', 'constructor', 'destructor'
   );
 
   function SafeClone(AExpr: TTopazExpression): TTopazExpression; overload;

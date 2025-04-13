@@ -107,6 +107,7 @@ opb *
 set result
 ret
 
+<sealed>
 type tk = class
   <static, myattribute>
   method test(): integer;
@@ -129,6 +130,19 @@ Swap:(Integer)(ref a, ref b);
 
 // topaz xaml serialization
 
+function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
+  nNumberOfBytesToRead: Natural; var lpNumberOfBytesRead: Natural;
+  lpOverlapped: Pointer): Boolean => external in 'kernel32'; // old
+
+
+external function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
+  nNumberOfBytesToRead: Natural; ref lpNumberOfBytesRead: Natural;
+  lpOverlapped: Pointer): Boolean as 1234 in 'kernel32';
+
+
+type ID3DInclude = external interface
+
+end;
 
 type ITest = interface
   method x(): integer;

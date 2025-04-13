@@ -29,7 +29,7 @@ type
     secDirectiveExists, secDuplicateIdentifier, secIdentifierNotFound,
     secAbstractBody, secReservedName, secOutsideLoop,
     secUnsupportedNativeType, secUnsupportedNativeArch,
-    secInvalidPreprocessor, secRegistersOverflow
+    secInvalidPreprocessor, secRegistersOverflow, secMaxArguments
   );
 
   TTopazRuntimeErrorCode = (
@@ -37,7 +37,8 @@ type
     recKeyboardInterrupt, recEnterCS, recInvalidObject,
     recVirtualMemory, recKernel,
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
-    recConstantAssigned, recInvalidUnary, recInvalidBinary, recInvalidLocalParam
+    recConstantAssigned, recInvalidUnary, recInvalidBinary, recInvalidLocalParam,
+    recArgumentStackOverflow
   );
 
   TTopazWarningCode = (
@@ -193,6 +194,7 @@ begin
   TopazSyntaxErrorNames[secUnsupportedNativeArch] := 'Currently, native functions are not supported on your CPU (%s).';
   TopazSyntaxErrorNames[secInvalidPreprocessor] := 'Invalid preprocessor construction.';
   TopazSyntaxErrorNames[secRegistersOverflow] := 'Register overflow due to too many complex expressions.';
+  TopazSyntaxErrorNames[secMaxArguments] := 'No function can accept more than %d arguments.';
 
   TopazRuntimeErrorNames[recUnknown] := 'Unknown.';
   TopazRuntimeErrorNames[recInvalidOperation] := 'Invalid operation.';
@@ -209,6 +211,7 @@ begin
   TopazRuntimeErrorNames[recInvalidUnary] := 'Unary operator is not overloaded: %s "%s".';
   TopazRuntimeErrorNames[recInvalidBinary] := 'Binary operator is not overloaded: "%s" %s "%s".';
   TopazRuntimeErrorNames[recInvalidLocalParam] := 'Invalid reference (%d, %d) to a local parameter of a native function.';
+  TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Stack overflow of arguments passed during existing function calls.';
 
   TopazWarningNames[wcUnknown] := 'Unknown.';
   TopazWarningNames[wcNotification] := 'Note: %s';
@@ -343,6 +346,7 @@ begin
   TopazSyntaxErrorNames[secUnsupportedNativeArch] := 'Obecnie natywne funkcje nie są wspierane na twoim CPU (%s).';
   TopazSyntaxErrorNames[secInvalidPreprocessor] := 'Nieprawidłowa konstrukcja preprocesora.';
   TopazSyntaxErrorNames[secRegistersOverflow] := 'Przepełnienie rejestrów ze względu na zbyt dużą liczbę skomplikowanych wyrażeń.';
+  TopazSyntaxErrorNames[secMaxArguments] := 'Żadna funkcja nie może przyjmować argumentów powyżej %d.';
 
   TopazRuntimeErrorNames[recUnknown] := 'Nieznany.';
   TopazRuntimeErrorNames[recInvalidOperation] := 'Niedozwolona operacja.';
@@ -359,6 +363,7 @@ begin
   TopazRuntimeErrorNames[recInvalidUnary] := 'Operator jednoargumentowy nie jest przeciążony: %s „%s”.';
   TopazRuntimeErrorNames[recInvalidBinary] := 'Operator dwuargumentowy nie jest przeciążony: „%s” %s „%s”.';
   TopazRuntimeErrorNames[recInvalidLocalParam] := 'Nieprawidłowe odwołanie (%d, %d) do lokalnego parametru natywnej funkcji.';
+  TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Przepełnienie stosu argumentów przekazywanych podczas wywoływania dotychczasowych funkcji.';
 
   TopazWarningNames[wcUnknown] := 'Nieznane.';
   TopazWarningNames[wcNotification] := 'Powiadomienie: %s';

@@ -1679,6 +1679,831 @@ begin
   UnicodeString(AResult) := UnicodeString(AParams[0]) + UnicodeString(AParams[1]);
 end;
 
+procedure TNMinusTN_TN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PByte(AResult)^ := PByte(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusSN_SN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PWord(AResult)^ := PByte(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusTN_SN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PWord(AResult)^ := PWord(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusNN_NN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PByte(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusTN_NN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PLongWord(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusLN_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PByte(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusTN_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PQWord(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusTI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PByte(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusTN_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PShortInt(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusSI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PByte(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusTN_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PSmallInt(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusNI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PByte(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusTN_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongint(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PByte(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusTN_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PByte(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusTN_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PByte(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusTN_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PByte(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusTN_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - PByte(AParams[1])^;
+end;
+
+procedure TNMinusCHR_TN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PByte(AResult)^ := PByte(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusTN_TN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PByte(AResult)^ := PByte(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure TNMinusWCHR_SN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PWord(AResult)^ := PByte(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusTN_SN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PWord(AResult)^ := PByte(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
+procedure SNMinusSN_SN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PWord(AResult)^ := PWord(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusNN_NN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PWord(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusSN_NN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PLongWord(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusLN_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PWord(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusSN_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PQWord(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusTI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PWord(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusSN_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PShortInt(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusSI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PWord(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusSN_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PSmallInt(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusNI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PWord(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusSN_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongint(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PWord(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusSN_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PWord(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusSN_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PWord(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusSN_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PWord(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusSN_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - PWord(AParams[1])^;
+end;
+
+procedure SNMinusCHR_SN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PWord(AResult)^ := PWord(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusSN_SN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PWord(AResult)^ := PWord(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure SNMinusWCHR_SN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PWord(AResult)^ := PWord(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusSN_SN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PWord(AResult)^ := PWord(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
+procedure NNMinusNN_NN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PLongWord(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusLN_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PLongWord(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusNN_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PQWord(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusTI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongWord(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusNN_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PShortInt(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusSI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongWord(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusNN_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PSmallInt(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusNI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongWord(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusNN_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongint(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PLongWord(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusNN_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PLongWord(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusNN_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PLongWord(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusNN_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PLongWord(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusNN_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - PLongWord(AParams[1])^;
+end;
+
+procedure NNMinusCHR_NN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PLongWord(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusNN_NN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PLongWord(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure NNMinusWCHR_NN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PLongWord(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusNN_NN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongWord(AResult)^ := PLongWord(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
+procedure LNMinusLN_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PQWord(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusTI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PQWord(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusLN_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PShortInt(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusSI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PQWord(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusLN_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PSmallInt(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusNI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PQWord(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusLN_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PLongint(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PQWord(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusLN_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PQWord(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusLN_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PQWord(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusLN_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PQWord(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusLN_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - PQWord(AParams[1])^;
+end;
+
+procedure LNMinusCHR_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PQWord(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusLN_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PQWord(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure LNMinusWCHR_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PQWord(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusLN_LN(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PQWord(AResult)^ := PQWord(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
+procedure TIMinusTI_TI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PShortInt(AResult)^ := PShortInt(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusSI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PShortInt(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusTI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PSmallInt(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusNI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PShortInt(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusTI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PLongint(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PShortInt(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusTI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PShortInt(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusTI_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PShortInt(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusTI_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PShortInt(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusTI_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - PShortInt(AParams[1])^;
+end;
+
+procedure TIMinusCHR_TI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PShortInt(AResult)^ := PShortInt(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusTI_TI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PShortInt(AResult)^ := PShortInt(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure TIMinusWCHR_SI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSmallInt(AResult)^ := PShortInt(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusTI_SI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSmallInt(AResult)^ := PShortInt(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
+procedure SIMinusSI_SI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSmallInt(AResult)^ := PSmallInt(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusNI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PSmallInt(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusSI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PLongint(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PSmallInt(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusSI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSmallInt(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusSI_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PSmallInt(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusSI_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PSmallInt(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusSI_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - PSmallInt(AParams[1])^;
+end;
+
+procedure SIMinusCHR_SI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSmallInt(AResult)^ := PSmallInt(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusSI_SI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSmallInt(AResult)^ := PSmallInt(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure SIMinusWCHR_SI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSmallInt(AResult)^ := PSmallInt(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusSI_SI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSmallInt(AResult)^ := PSmallInt(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
+procedure NIMinusNI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongint(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PLongint(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusNI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PLongint(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusNI_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PLongint(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusNI_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PLongint(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusNI_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - PLongint(AParams[1])^;
+end;
+
+procedure NIMinusCHR_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongint(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusNI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongint(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure NIMinusWCHR_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongint(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusNI_NI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PLongint(AResult)^ := PLongint(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
+procedure LIMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PInt64(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusLI_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PInt64(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusLI_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PInt64(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusLI_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - PInt64(AParams[1])^;
+end;
+
+procedure LIMinusCHR_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure LIMinusWCHR_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PInt64(AResult)^ := PInt64(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
+procedure SMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PSingle(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusS_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PSingle(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusS_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - PSingle(AParams[1])^;
+end;
+
+procedure SMinusCHR_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure SMinusWCHR_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusS_S(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PSingle(AResult)^ := PSingle(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
+procedure DMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusC_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PCurrency(AParams[0])^ - PDouble(AParams[1])^;
+end;
+
+procedure DMinusCHR_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure DMinusWCHR_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusD_D(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PDouble(AResult)^ := PDouble(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
+procedure CMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - PCurrency(AParams[1])^;
+end;
+
+procedure CMinusCHR_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - Ord(PChar(AParams[1])^);
+end;
+
+procedure CHRMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[1])^ - Ord(PChar(AParams[0])^);
+end;
+
+procedure CMinusWCHR_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[0])^ - Ord(PWideChar(AParams[1])^);
+end;
+
+procedure WCHRMinusC_C(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PCurrency(AResult)^ := PCurrency(AParams[1])^ - Ord(PWideChar(AParams[0])^);
+end;
+
 { TTopazInbuiltOperators }
 
 procedure TTopazInbuiltOperators.Add(AProc: TTopazInbuiltOperatorProc;
@@ -2030,7 +2855,171 @@ begin
   Add(@USTRPlusRSTR_USTR, stkPlus, okUnicodeString, okRawByteString, okUnicodeString);
   Add(@USTRPlusUSTR_USTR, stkPlus, okUnicodeString, okUnicodeString, okUnicodeString);
   // x - y
-
+  Add(@TNMinusTN_TN, stkMinus, okByte, okByte, okByte);
+  Add(@TNMinusSN_SN, stkMinus, okByte, okWord, okWord);
+  Add(@SNMinusTN_SN, stkMinus, okWord, okByte, okWord);
+  Add(@TNMinusNN_NN, stkMinus, okByte, okLongWord, okLongWord);
+  Add(@NNMinusTN_NN, stkMinus, okLongWord, okByte, okLongWord);
+  Add(@TNMinusLN_LN, stkMinus, okByte, okQWord, okQWord);
+  Add(@LNMinusTN_LN, stkMinus, okQWord, okByte, okQWord);
+  Add(@TNMinusTI_NI, stkMinus, okByte, okShortInt, okLongInt);
+  Add(@TIMinusTN_NI, stkMinus, okShortInt, okByte, okLongInt);
+  Add(@TNMinusSI_NI, stkMinus, okByte, okSmallInt, okLongInt);
+  Add(@SIMinusTN_NI, stkMinus, okSmallInt, okByte, okLongInt);
+  Add(@TNMinusNI_NI, stkMinus, okByte, okLongInt, okLongInt);
+  Add(@NIMinusTN_NI, stkMinus, okLongInt, okByte, okLongInt);
+  Add(@TNMinusLI_LI, stkMinus, okByte, okInt64, okInt64);
+  Add(@LIMinusTN_LI, stkMinus, okInt64, okByte, okInt64);
+  Add(@TNMinusS_S, stkMinus, okByte, okSingle, okSingle);
+  Add(@SMinusTN_S, stkMinus, okSingle, okByte, okSingle);
+  Add(@TNMinusD_D, stkMinus, okByte, okDouble, okDouble);
+  Add(@DMinusTN_D, stkMinus, okDouble, okByte, okDouble);
+  Add(@TNMinusC_C, stkMinus, okByte, okCurrency, okCurrency);
+  Add(@CMinusTN_C, stkMinus, okCurrency, okByte, okCurrency);
+  Add(@TNMinusCHR_TN, stkMinus, okByte, okChar, okByte);
+  Add(@CHRMinusTN_TN, stkMinus, okChar, okByte, okByte);
+  Add(@TNMinusWCHR_SN, stkMinus, okByte, okWideChar, okWord);
+  Add(@WCHRMinusTN_SN, stkMinus, okWideChar, okByte, okWord);
+  Add(@SNMinusSN_SN, stkMinus, okWord, okWord, okWord);
+  Add(@SNMinusNN_NN, stkMinus, okWord, okLongWord, okLongWord);
+  Add(@NNMinusSN_NN, stkMinus, okLongWord, okWord, okLongWord);
+  Add(@SNMinusLN_LN, stkMinus, okWord, okQWord, okQWord);
+  Add(@LNMinusSN_LN, stkMinus, okQWord, okWord, okQWord);
+  Add(@SNMinusTI_NI, stkMinus, okWord, okShortInt, okLongInt);
+  Add(@TIMinusSN_NI, stkMinus, okShortInt, okWord, okLongInt);
+  Add(@SNMinusSI_NI, stkMinus, okWord, okSmallInt, okLongInt);
+  Add(@SIMinusSN_NI, stkMinus, okSmallInt, okWord, okLongInt);
+  Add(@SNMinusNI_NI, stkMinus, okWord, okLongInt, okLongInt);
+  Add(@NIMinusSN_NI, stkMinus, okLongInt, okWord, okLongInt);
+  Add(@SNMinusLI_LI, stkMinus, okWord, okInt64, okInt64);
+  Add(@LIMinusSN_LI, stkMinus, okInt64, okWord, okInt64);
+  Add(@SNMinusS_S, stkMinus, okWord, okSingle, okSingle);
+  Add(@SMinusSN_S, stkMinus, okSingle, okWord, okSingle);
+  Add(@SNMinusD_D, stkMinus, okWord, okDouble, okDouble);
+  Add(@DMinusSN_D, stkMinus, okDouble, okWord, okDouble);
+  Add(@SNMinusC_C, stkMinus, okWord, okCurrency, okCurrency);
+  Add(@CMinusSN_C, stkMinus, okCurrency, okWord, okCurrency);
+  Add(@SNMinusCHR_SN, stkMinus, okWord, okChar, okWord);
+  Add(@CHRMinusSN_SN, stkMinus, okChar, okWord, okWord);
+  Add(@SNMinusWCHR_SN, stkMinus, okWord, okWideChar, okWord);
+  Add(@WCHRMinusSN_SN, stkMinus, okWideChar, okWord, okWord);
+  Add(@NNMinusNN_NN, stkMinus, okLongWord, okLongWord, okLongWord);
+  Add(@NNMinusLN_LN, stkMinus, okLongWord, okQWord, okQWord);
+  Add(@LNMinusNN_LN, stkMinus, okQWord, okLongWord, okQWord);
+  Add(@NNMinusTI_NI, stkMinus, okLongWord, okShortInt, okLongInt);
+  Add(@TIMinusNN_NI, stkMinus, okShortInt, okLongWord, okLongInt);
+  Add(@NNMinusSI_NI, stkMinus, okLongWord, okSmallInt, okLongInt);
+  Add(@SIMinusNN_NI, stkMinus, okSmallInt, okLongWord, okLongInt);
+  Add(@NNMinusNI_NI, stkMinus, okLongWord, okLongInt, okLongInt);
+  Add(@NIMinusNN_NI, stkMinus, okLongInt, okLongWord, okLongInt);
+  Add(@NNMinusLI_LI, stkMinus, okLongWord, okInt64, okInt64);
+  Add(@LIMinusNN_LI, stkMinus, okInt64, okLongWord, okInt64);
+  Add(@NNMinusS_S, stkMinus, okLongWord, okSingle, okSingle);
+  Add(@SMinusNN_S, stkMinus, okSingle, okLongWord, okSingle);
+  Add(@NNMinusD_D, stkMinus, okLongWord, okDouble, okDouble);
+  Add(@DMinusNN_D, stkMinus, okDouble, okLongWord, okDouble);
+  Add(@NNMinusC_C, stkMinus, okLongWord, okCurrency, okCurrency);
+  Add(@CMinusNN_C, stkMinus, okCurrency, okLongWord, okCurrency);
+  Add(@NNMinusCHR_NN, stkMinus, okLongWord, okChar, okLongWord);
+  Add(@CHRMinusNN_NN, stkMinus, okChar, okLongWord, okLongWord);
+  Add(@NNMinusWCHR_NN, stkMinus, okLongWord, okWideChar, okLongWord);
+  Add(@WCHRMinusNN_NN, stkMinus, okWideChar, okLongWord, okLongWord);
+  Add(@LNMinusLN_LN, stkMinus, okQWord, okQWord, okQWord);
+  Add(@LNMinusTI_LI, stkMinus, okQWord, okShortInt, okInt64);
+  Add(@TIMinusLN_LI, stkMinus, okShortInt, okQWord, okInt64);
+  Add(@LNMinusSI_LI, stkMinus, okQWord, okSmallInt, okInt64);
+  Add(@SIMinusLN_LI, stkMinus, okSmallInt, okQWord, okInt64);
+  Add(@LNMinusNI_LI, stkMinus, okQWord, okLongInt, okInt64);
+  Add(@NIMinusLN_LI, stkMinus, okLongInt, okQWord, okInt64);
+  Add(@LNMinusLI_LI, stkMinus, okQWord, okInt64, okInt64);
+  Add(@LIMinusLN_LI, stkMinus, okInt64, okQWord, okInt64);
+  Add(@LNMinusS_S, stkMinus, okQWord, okSingle, okSingle);
+  Add(@SMinusLN_S, stkMinus, okSingle, okQWord, okSingle);
+  Add(@LNMinusD_D, stkMinus, okQWord, okDouble, okDouble);
+  Add(@DMinusLN_D, stkMinus, okDouble, okQWord, okDouble);
+  Add(@LNMinusC_C, stkMinus, okQWord, okCurrency, okCurrency);
+  Add(@CMinusLN_C, stkMinus, okCurrency, okQWord, okCurrency);
+  Add(@LNMinusCHR_LN, stkMinus, okQWord, okChar, okQWord);
+  Add(@CHRMinusLN_LN, stkMinus, okChar, okQWord, okQWord);
+  Add(@LNMinusWCHR_LN, stkMinus, okQWord, okWideChar, okQWord);
+  Add(@WCHRMinusLN_LN, stkMinus, okWideChar, okQWord, okQWord);
+  Add(@TIMinusTI_TI, stkMinus, okShortInt, okShortInt, okShortInt);
+  Add(@TIMinusSI_LI, stkMinus, okShortInt, okSmallInt, okInt64);
+  Add(@SIMinusTI_LI, stkMinus, okSmallInt, okShortInt, okInt64);
+  Add(@TIMinusNI_LI, stkMinus, okShortInt, okLongInt, okInt64);
+  Add(@NIMinusTI_LI, stkMinus, okLongInt, okShortInt, okInt64);
+  Add(@TIMinusLI_LI, stkMinus, okShortInt, okInt64, okInt64);
+  Add(@LIMinusTI_LI, stkMinus, okInt64, okShortInt, okInt64);
+  Add(@TIMinusS_S, stkMinus, okShortInt, okSingle, okSingle);
+  Add(@SMinusTI_S, stkMinus, okSingle, okShortInt, okSingle);
+  Add(@TIMinusD_D, stkMinus, okShortInt, okDouble, okDouble);
+  Add(@DMinusTI_D, stkMinus, okDouble, okShortInt, okDouble);
+  Add(@TIMinusC_C, stkMinus, okShortInt, okCurrency, okCurrency);
+  Add(@CMinusTI_C, stkMinus, okCurrency, okShortInt, okCurrency);
+  Add(@TIMinusCHR_TI, stkMinus, okShortInt, okChar, okShortInt);
+  Add(@CHRMinusTI_TI, stkMinus, okChar, okShortInt, okShortInt);
+  Add(@TIMinusWCHR_SI, stkMinus, okShortInt, okWideChar, okSmallInt);
+  Add(@WCHRMinusTI_SI, stkMinus, okWideChar, okShortInt, okSmallInt);
+  Add(@SIMinusSI_SI, stkMinus, okSmallInt, okSmallInt, okSmallInt);
+  Add(@SIMinusNI_LI, stkMinus, okSmallInt, okLongInt, okInt64);
+  Add(@NIMinusSI_LI, stkMinus, okLongInt, okSmallInt, okInt64);
+  Add(@SIMinusLI_LI, stkMinus, okSmallInt, okInt64, okInt64);
+  Add(@LIMinusSI_LI, stkMinus, okInt64, okSmallInt, okInt64);
+  Add(@SIMinusS_S, stkMinus, okSmallInt, okSingle, okSingle);
+  Add(@SMinusSI_S, stkMinus, okSingle, okSmallInt, okSingle);
+  Add(@SIMinusD_D, stkMinus, okSmallInt, okDouble, okDouble);
+  Add(@DMinusSI_D, stkMinus, okDouble, okSmallInt, okDouble);
+  Add(@SIMinusC_C, stkMinus, okSmallInt, okCurrency, okCurrency);
+  Add(@CMinusSI_C, stkMinus, okCurrency, okSmallInt, okCurrency);
+  Add(@SIMinusCHR_SI, stkMinus, okSmallInt, okChar, okSmallInt);
+  Add(@CHRMinusSI_SI, stkMinus, okChar, okSmallInt, okSmallInt);
+  Add(@SIMinusWCHR_SI, stkMinus, okSmallInt, okWideChar, okSmallInt);
+  Add(@WCHRMinusSI_SI, stkMinus, okWideChar, okSmallInt, okSmallInt);
+  Add(@NIMinusNI_NI, stkMinus, okLongInt, okLongInt, okLongInt);
+  Add(@NIMinusLI_LI, stkMinus, okLongInt, okInt64, okInt64);
+  Add(@LIMinusNI_LI, stkMinus, okInt64, okLongInt, okInt64);
+  Add(@NIMinusS_S, stkMinus, okLongInt, okSingle, okSingle);
+  Add(@SMinusNI_S, stkMinus, okSingle, okLongInt, okSingle);
+  Add(@NIMinusD_D, stkMinus, okLongInt, okDouble, okDouble);
+  Add(@DMinusNI_D, stkMinus, okDouble, okLongInt, okDouble);
+  Add(@NIMinusC_C, stkMinus, okLongInt, okCurrency, okCurrency);
+  Add(@CMinusNI_C, stkMinus, okCurrency, okLongInt, okCurrency);
+  Add(@NIMinusCHR_NI, stkMinus, okLongInt, okChar, okLongInt);
+  Add(@CHRMinusNI_NI, stkMinus, okChar, okLongInt, okLongInt);
+  Add(@NIMinusWCHR_NI, stkMinus, okLongInt, okWideChar, okLongInt);
+  Add(@WCHRMinusNI_NI, stkMinus, okWideChar, okLongInt, okLongInt);
+  Add(@LIMinusLI_LI, stkMinus, okInt64, okInt64, okInt64);
+  Add(@LIMinusS_S, stkMinus, okInt64, okSingle, okSingle);
+  Add(@SMinusLI_S, stkMinus, okSingle, okInt64, okSingle);
+  Add(@LIMinusD_D, stkMinus, okInt64, okDouble, okDouble);
+  Add(@DMinusLI_D, stkMinus, okDouble, okInt64, okDouble);
+  Add(@LIMinusC_C, stkMinus, okInt64, okCurrency, okCurrency);
+  Add(@CMinusLI_C, stkMinus, okCurrency, okInt64, okCurrency);
+  Add(@LIMinusCHR_LI, stkMinus, okInt64, okChar, okInt64);
+  Add(@CHRMinusLI_LI, stkMinus, okChar, okInt64, okInt64);
+  Add(@LIMinusWCHR_LI, stkMinus, okInt64, okWideChar, okInt64);
+  Add(@WCHRMinusLI_LI, stkMinus, okWideChar, okInt64, okInt64);
+  Add(@SMinusS_S, stkMinus, okSingle, okSingle, okSingle);
+  Add(@SMinusD_D, stkMinus, okSingle, okDouble, okDouble);
+  Add(@DMinusS_D, stkMinus, okDouble, okSingle, okDouble);
+  Add(@SMinusC_C, stkMinus, okSingle, okCurrency, okCurrency);
+  Add(@CMinusS_C, stkMinus, okCurrency, okSingle, okCurrency);
+  Add(@SMinusCHR_S, stkMinus, okSingle, okChar, okSingle);
+  Add(@CHRMinusS_S, stkMinus, okChar, okSingle, okSingle);
+  Add(@SMinusWCHR_S, stkMinus, okSingle, okWideChar, okSingle);
+  Add(@WCHRMinusS_S, stkMinus, okWideChar, okSingle, okSingle);
+  Add(@DMinusD_D, stkMinus, okDouble, okDouble, okDouble);
+  Add(@DMinusC_D, stkMinus, okDouble, okCurrency, okDouble);
+  Add(@CMinusD_D, stkMinus, okCurrency, okDouble, okDouble);
+  Add(@DMinusCHR_D, stkMinus, okDouble, okChar, okDouble);
+  Add(@CHRMinusD_D, stkMinus, okChar, okDouble, okDouble);
+  Add(@DMinusWCHR_D, stkMinus, okDouble, okWideChar, okDouble);
+  Add(@WCHRMinusD_D, stkMinus, okWideChar, okDouble, okDouble);
+  Add(@CMinusC_C, stkMinus, okCurrency, okCurrency, okCurrency);
+  Add(@CMinusCHR_C, stkMinus, okCurrency, okChar, okCurrency);
+  Add(@CHRMinusC_C, stkMinus, okChar, okCurrency, okCurrency);
+  Add(@CMinusWCHR_C, stkMinus, okCurrency, okWideChar, okCurrency);
+  Add(@WCHRMinusC_C, stkMinus, okWideChar, okCurrency, okCurrency);
   // x * y
 
   // x ** y

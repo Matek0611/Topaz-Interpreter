@@ -23,7 +23,7 @@ uses
   {$IFDEF WINDOWS}
   Windows,
   {$ENDIF}
-  Interfaces, Classes, SysUtils, CustApp, Math,
+  Classes, SysUtils, CustApp, Math,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI,
   Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types;
 
@@ -98,7 +98,7 @@ begin
     except
     end;
   end else begin
-    ConsoleErrorLine(LineEnding + code, ConsoleRGB(255, 128, 0));
+    ConsoleErrorLine(LineEnding + code, ConsoleRGB(255, 19, 76));
     ARun := True;
   end;
 end;
@@ -159,7 +159,7 @@ begin
         txt := TopazArguments[0];
 
       if not VM.RunFromFile(txt) and (VM.LastError.Code = -2) then
-        raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secReadFile, [TopazArguments[0]]);
+        raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secReadFile, [TopazArguments{%H-}[0]]);
     finally
       if VM.LastError.Occured and (VM.LastError.Kind = ETopazExit) then
         Terminate(VM.LastError.Code)

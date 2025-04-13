@@ -20,7 +20,7 @@
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="UnitMain"/>
         <IsVisibleTab Value="True"/>
-        <TopLine Value="298"/>
+        <TopLine Value="299"/>
         <CursorPos X="29" Y="309"/>
         <UsageCount Value="212"/>
         <Loaded Value="True"/>
@@ -41,7 +41,7 @@
         <UnitName Value="CIDE.Utils"/>
         <EditorIndex Value="1"/>
         <TopLine Value="64"/>
-        <CursorPos X="101" Y="67"/>
+        <CursorPos X="31" Y="73"/>
         <UsageCount Value="201"/>
         <Loaded Value="True"/>
       </Unit>
@@ -721,7 +721,7 @@
         <UsageCount Value="10"/>
       </Unit>
     </Units>
-    <JumpHistory HistoryIndex="28">
+    <JumpHistory HistoryIndex="24">
       <Position>
         <Filename Value="cide.files.pas"/>
         <Caret Line="49" Column="23" TopLine="30"/>
@@ -796,27 +796,11 @@
       </Position>
       <Position>
         <Filename Value="unitmain.pas"/>
-        <Caret Line="763" Column="20" TopLine="1052"/>
-      </Position>
-      <Position>
-        <Filename Value="unitmain.pas"/>
-        <Caret Line="756" Column="8" TopLine="1085"/>
-      </Position>
-      <Position>
-        <Filename Value="unitmain.pas"/>
         <Caret Line="1143" Column="31" TopLine="1126"/>
       </Position>
       <Position>
         <Filename Value="unitmain.pas"/>
-        <Caret Line="551" Column="47" TopLine="1402"/>
-      </Position>
-      <Position>
-        <Filename Value="unitmain.pas"/>
         <Caret Line="257" Column="22" TopLine="250"/>
-      </Position>
-      <Position>
-        <Filename Value="unitmain.pas"/>
-        <Caret Line="861" Column="54" TopLine="1120"/>
       </Position>
       <Position>
         <Filename Value="cide.files.pas"/>

@@ -739,7 +739,6 @@ begin
     fdtProcedure: Result := 'procedure';
     fdtConstructor: Result := 'constructor';
     fdtDestructor: Result := 'destructor';
-    fdtGeneric: Result := 'generic';
     fdtFunction: Result := 'function';
   end;
 

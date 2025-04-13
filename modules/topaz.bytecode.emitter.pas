@@ -76,7 +76,6 @@ type
     function ElmtDelegate(const AWithName: Boolean = false; const APrototype: Boolean = false): TTopazExpression;
     function ElmtAttribute: TTopazExpression;
     function ElmtAttributes(AExistingList: TTopazExpression = nil): TTopazExpression;
-    function ElmtSpecialize: TTopazExpression;
     function ElmtTypeDecl: TTopazExpression;
     function ElmtInline: TTopazExpression;
   public
@@ -255,8 +254,8 @@ begin
 
     if Match([stkSemicolon]) or Match([stkVar, stkConst, stkType, stkExit,
       stkFunction, stkMethod, stkProperty, stkOperator, stkClass, stkIf,
-      stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith, stkSpecialize,
-      stkInline, stkBreak, stkContinue, stkAsm, stkProtected, stkDocComment],
+      stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith, stkInline,
+      stkBreak, stkContinue, stkAsm, stkProtected, stkDocComment],
       false) then break;
   end;
 end;
@@ -497,7 +496,7 @@ begin
         Next;
         Result := StmtProperty();
       end;
-      stkFunction, stkMethod, stkOperator, stkGeneric: begin
+      stkFunction, stkMethod, stkOperator: begin
         if FLexer.PeekToken.Kind in ([stkIdentifier] + TopazOverloadableOperators) then begin
           Next;
           Result := StmtFunc();
@@ -1374,19 +1373,13 @@ begin
 
         CheckNilCondition(Result);
 
-        if Check(stkSpecialize) then begin
-          args := ElmtSpecialize();
-          Result := TTopazRetrieveExpression.Create(rkDot, Result);
-          TTopazRetrieveExpression(Result).Specialized := args;
-        end else begin
-          if not Match([stkType, stkAttribute]) then begin
-            if not Check(stkIdentifier) and Assigned(Result) then
-              Result.Free;
-            Expect(stkIdentifier);
-          end;
-
-          Result := TTopazRetrieveExpression.Create(rkDot, Result, FPrevious);
+        if not Match([stkType, stkAttribute]) then begin
+          if not Check(stkIdentifier) and Assigned(Result) then
+            Result.Free;
+          Expect(stkIdentifier);
         end;
+
+        Result := TTopazRetrieveExpression.Create(rkDot, Result, FPrevious);
       end else break;
     end;
   except
@@ -1493,8 +1486,6 @@ begin
     stkSquareLeft:
       AnalyzeList;
     // nil,...
-    stkSpecialize:
-      Result := ElmtSpecialize();
     stkInline:
       Result := ElmtInline();
     stkEnhancedString:
@@ -1554,7 +1545,6 @@ begin
     stkOperator: ft := fdtOperator;
     stkConstructor: ft := fdtConstructor;
     stkDestructor: ft := fdtDestructor;
-    stkGeneric: ft := fdtGeneric;
   end;
 
   Result := TTopazDelegateExpression.Create(ft);
@@ -1564,7 +1554,7 @@ begin
       raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secInvalidTypeDeclaration, []);
 
     case ft of
-      fdtFunction, fdtProcedure, fdtGeneric:
+      fdtFunction, fdtProcedure:
         if AWithName then Expect(stkIdentifier);
       fdtOperator:
         if not Match(TopazOverloadableOperators) then Expect(stkOperator);
@@ -1572,21 +1562,21 @@ begin
         Expect(stkIdentifier);
     end;
 
-    if (ft = fdtGeneric) and Check(stkLess) then begin
-      Expect(stkLess);
-      repeat
-        Expect(stkIdentifier);
-        FPrevious.Term := TopazUpperCase(FPrevious.Term);
-
-        if IsBuiltInType(FPrevious.Term) then
-          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
-        if an.GenericSpecs.Find(FPrevious) > -1 then
-          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secDuplicateIdentifier, [FPrevious.Term]);
-
-        an.GenericSpecs.Add(FPrevious);
-      until not Match([stkComma]);
-      Expect(stkGreater);
-    end;
+    //if (ft = fdtGeneric) and Check(stkLess) then begin
+    //  Expect(stkLess);
+    //  repeat
+    //    Expect(stkIdentifier);
+    //    FPrevious.Term := TopazUpperCase(FPrevious.Term);
+    //
+    //    if IsBuiltInType(FPrevious.Term) then
+    //      raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
+    //    if an.GenericSpecs.Find(FPrevious) > -1 then
+    //      raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secDuplicateIdentifier, [FPrevious.Term]);
+    //
+    //    an.GenericSpecs.Add(FPrevious);
+    //  until not Match([stkComma]);
+    //  Expect(stkGreater);
+    //end;
 
     Expect(stkRoundLeft);
     hasdef := false;
@@ -1661,16 +1651,17 @@ begin
     if ft in [fdtFunction, fdtOperator] then begin
       Expect(stkColon);
       an.Returns := ElmtExpression(false);
-    end else if ft = fdtGeneric then begin
-      tok := FPrevious;
-      tok.Kind := stkIdentifier;
-      tok.Term := 'AUTO';
-      an.Returns := TTopazVarConstExpression.Create(tok, true);
     end;
+    //else if ft = fdtGeneric then begin
+    //  tok := FPrevious;
+    //  tok.Kind := stkIdentifier;
+    //  tok.Term := 'AUTO';
+    //  an.Returns := TTopazVarConstExpression.Create(tok, true);
+    //end;
 
     islambda := false;
     if not Check(stkArrow) or APrototype then begin
-      gendirs := (ft = fdtGeneric) and Match([stkRoundLeft]);
+      //gendirs := (ft = fdtGeneric) and Match([stkRoundLeft]);
       if not gendirs then Expect(stkSemicolon);
 
       CheckElementDirectives(Result, true, true, APrototype);
@@ -1694,13 +1685,14 @@ begin
       Expect(stkIn);
       an.ExternalDLL := ElmtExpression(false);
       an.IsExternal := true;
-    end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtGeneric, fdtOperator]) then begin
+    end else if islambda and (ft in [fdtFunction, fdtProcedure, fdtOperator]) then begin
       if an.IsAbstract then
         raise ETopazSyntaxError.Create(an.StartPos, an.EndPos, secAbstractBody, [])
-      else if (ft = fdtGeneric) and Check(stkBegin) then begin
-        Expect(stkBegin);
-        an.Body := StmtBlock();
-      end else begin
+      //else if (ft = fdtGeneric) and Check(stkBegin) then begin
+      //  Expect(stkBegin);
+      //  an.Body := StmtBlock();
+      //end
+      else begin
         an.Body := TTopazStatements.Create;
         if ft = fdtFunction then begin
           tok := FPrevious;
@@ -1779,34 +1771,6 @@ begin
   end;
 end;
 
-function TTopazXParser.ElmtSpecialize: TTopazExpression;
-var
-  id, spos: TTopazSourceToken;
-  tab: TTopazSourceTokenArray = nil;
-  spec: TTopazSpecializeExpression absolute Result;
-begin
-  Result := nil;
-  Expect(stkSpecialize);
-  spos := FPrevious;
-  Expect(stkIdentifier);
-  id := FPrevious;
-
-  Expect(stkLess);
-  SetLength(tab, 0);
-  repeat
-    Expect(stkIdentifier);
-    SetLength(tab, Length(tab)+1);
-    tab[High(tab)] := FPrevious;
-
-    if Check(stkGreater) then break;
-  until not Match([stkComma]);
-  Expect(stkGreater);
-
-  Result := TTopazSpecializeExpression.Create(id);
-  spec.Types.SetArray(tab);
-  spec.SetPos(spos.StartPos, FPrevious.EndPos);
-end;
-
 function TTopazXParser.ElmtTypeDecl: TTopazExpression;
 var
   td: TTopazTypeDeclExpression;
@@ -1826,8 +1790,6 @@ begin
       Next;
       Result := ElmtDelegate(false, true);
     end;
-    stkSpecialize:
-      Result := ElmtSpecialize;
     stkArray: begin
       Next;
       Expect(stkOf);
@@ -2210,6 +2172,7 @@ type
   TUsedRegisters = array of UInt32;
 var
   Registers: TRegisters;
+  Arguments: SizeInt = 0;
 
   procedure AddVirtualCode(AVirtualCode: TTopazXVirtualCode);
   begin
@@ -2437,8 +2400,8 @@ var
     end;
 
   var
-    VirtualCode: TTopazXVirtualCode;
-    Reg: UInt32;
+    VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
+    Reg, i: UInt32;
   begin
     case e.Kind of
       ekLiteral: begin
@@ -2552,10 +2515,57 @@ var
 
         AddVirtualCode(VirtualCode);
       end;
-      ekRetrieve: begin
+      ekCall: begin
+        if TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size > MAX_ARGUMENTS_COUNT then
+          raise ETopazSyntaxError.Create(e.StartPos, e.EndPos, secMaxArguments, [MAX_ARGUMENTS_COUNT]);
 
+        for i := 0 to TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size-1 do begin
+          with VirtualCode do begin
+            Reset;
+            Instruction := viArgNew;
+            Source.First := AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i], r);
 
+            if TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i].Kind.EmitsVarRef then
+              Modes[msFirstSource] := rmReference
+            else
+              Modes[msFirstSource] := rmRegister;
+          end;
+          AddVirtualCode(VirtualCode);
+        end;
+
+        with VirtualCode do begin
+          Reset;
+          Instruction := viCall;
+
+          if TTopazCallExpression(e).Callee.Kind.EmitsVarRef then begin
+            Modes[msDestination] := rmReference;
+            Destination := AnalyzeExpression(TTopazCallExpression(e).Callee, r);
+          end else begin
+            Modes[msDestination] := rmRegister;
+            if (TTopazCallExpression(e).Callee.Kind = ekRetrieve)
+            and (TTopazRetrieveExpression(TTopazCallExpression(e).Callee).RKind = rkDot) then begin
+              with VirtualCodeEx do begin
+                Reset;
+                //Instruction := vi;
+              end;
+            end else Destination := AnalyzeExpression(TTopazCallExpression(e).Callee, r);
+          end;
+
+          Source.Immediate := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size;
+        end;
+        AddVirtualCode(VirtualCode);
       end;
+      ekRetrieve: begin
+        with VirtualCode do begin
+          Reset;
+          Instruction := viMemb;
+          Destination := AnalyzeExpression(TTopazRetrieveExpression(e).Element, r);
+
+
+        end;
+      end;
+
+
     end;
   end;
 

@@ -112,7 +112,7 @@
       </Item20>
       <Item21>
         <Filename Value="..\modules\topaz.gpu.pas"/>
-        <UnitName Value="topaz.gpu"/>
+        <UnitName Value="Topaz.GPU"/>
       </Item21>
       <Item22>
         <Filename Value="..\modules\inc\topaz.gpu.d3d12.inc"/>
@@ -128,16 +128,13 @@
       </Item24>
     </Files>
     <CompatibilityMode Value="True"/>
-    <RequiredPkgs Count="3">
+    <RequiredPkgs Count="2">
       <Item1>
-        <PackageName Value="LCLBase"/>
+        <PackageName Value="LazUtils"/>
       </Item1>
       <Item2>
-        <PackageName Value="LazUtils"/>
-      </Item2>
-      <Item3>
         <PackageName Value="FCL"/>
-      </Item3>
+      </Item2>
     </RequiredPkgs>
     <UsageOptions>
       <UnitPath Value="$(PkgOutDir);$(PkgOutDir)\..\modules"/>

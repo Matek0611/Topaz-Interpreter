@@ -28,17 +28,16 @@ type
     viAdd, viSub, viMul, viPow, viDiv, viFDiv, viMod, viAnd, viOr, viXor,
     viNullC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
+    viRef, viMemb,
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT,
-    viStop, viExit,
+    viStop, viExit, viYield,
+    viArgNew, viCall,
     viAttr
 
-    //vcRef,
     //vcHint, vcHintm,
     //vcTrye, vcTryl,
     //vcMemb, vcGet,
-    //vcCall, vcCallext, vcYield,
-    //vcRet, vcExit, vcExitv
   );
   TTopazXVirtualInstructionModeSpace = (msDestination, msFirstSource, msSecondSource);
   TTopazXVirtualInstructionMode = (rmNone, rmImmediate, rmReference, rmRegister);
@@ -89,6 +88,8 @@ type
 
 const
   MAX_REGISTERS_COUNT = High(UInt32) div (SizeOf(Pointer) * 1024);
+  MAX_ARGUMENTS_COUNT = 256;
+  MAX_ARGUMENT_REGISTERS_COUNT = High(UInt32) div MAX_ARGUMENTS_COUNT;
 
   function ByteCodeToString(ACode: TTopazVirtualByteCode; ASimple: Boolean = False): UnicodeString;
 
@@ -165,7 +166,7 @@ begin
         Result += AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viDoc, viPushSF:
         Result += AddrToString(msDestination);
-      viStore:
+      viStore, viMemb:
         Result += AddrToString(msDestination) + ', ' + ImmToString(rmReference);
       viMov, viPlus, viMinus, viNot:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
@@ -173,10 +174,12 @@ begin
         Result += ImmToString(rmReference) + ' [' + AddrToString(msDestination) + ']';
       viVar, viConst:
         Result += ImmToString(rmReference) + ': ' + AddrToString(msDestination);
-      viTest:
+      viTest, viArgNew:
         Result += AddrToString(msFirstSource);
       viJump, viJumpT, viJumpF:
         Result += '^' + ImmToString(rmImmediate);
+      viCall:
+        Result += AddrToString(msDestination) + ' (' + ImmToString(rmNone) + ')';
       viAdd..viShr:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viStop, viExit:

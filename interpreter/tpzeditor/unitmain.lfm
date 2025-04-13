@@ -931,10 +931,12 @@ object MainForm: TMainForm
     object acNewWindow: TAction
       Category = 'File'
       Caption = 'New Window Bundle'
+      Enabled = False
       SecondaryShortCuts.Strings = (
         'Shift+Meta+M'
       )
       ShortCut = 24653
+      Visible = False
     end
     object acNewClipbrd: TAction
       Category = 'File'

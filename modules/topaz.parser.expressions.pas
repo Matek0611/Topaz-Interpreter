@@ -109,7 +109,7 @@ type
     property Value: TTopazExpression read FValue;
   end;
 
-  TTopazRetrieveKind = (rkDot, rkBrackets, rkRange);
+  TTopazRetrieveKind = (rkDot, rkBrackets);
 
   { TTopazRetrieveExpression }
 

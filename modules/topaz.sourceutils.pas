@@ -155,10 +155,11 @@ type
       stkString, stkInteger, stkFloat, stkChar, stkIdentifier, stkType,
       stkEnhancedString, stkInterpolationStart, stkInterpolationEnd,
       stkNil, stkTrue, stkFalse, stkAs,
-      stkVar, stkConst, stkClass, stkSelf, stkInherited, stkNative, stkKernel,
+      stkVar, stkConst, stkRef, stkClass, stkSelf, stkInherited,
+      stkNative, stkKernel,
       stkResult, stkExit,
       stkFunction, stkMethod, stkConstructor, stkDestructor, stkEnumerator,
-      stkOperator, stkSpecialize, stkGeneric, stkGenerator, stkRangeDots,
+      stkOperator, stkGenerator, stkRangeDots,
       stkInterface, stkRecord, stkUnion,
       stkProperty, stkRead, stkWrite,
       stkPrivate, stkProtected, stkPublic,
@@ -313,49 +314,8 @@ implementation
 
 uses LazUTF8, LazUTF16, Topaz.ByteCode.Interpreter, Topaz.NativesAPI;
 
-const
-  TopazSourceTokenKindStrings: array[TTopazSourceTokenKind] of TTopazSourceString = (
-    '',
-    '', '',
-    '+', '-', '*', 'div', '/', 'mod', '**',
-    '@', '^',
-    'shl', 'shr',
-    '(', ')', '[', ']',
-    '{', '}',
-    '.', ',', ':', ';', ':=',
-    '+=', '-=', '*=', '/=', '<<=', '>>=', '**=',
-    'not', '<>', '=', '<', '>', '<=',
-    '>=', '><', 'in', 'is',
-    'and', 'or', 'xor',
-    '=>',
-    '', '', '', '', '', '',
-    '', '', '', '', '', '', '', '',
-    '', '', '', '', '', '',
-    '', '${', '}',
-    '', '', '', '',
-    '', '', '', '', '',
-    '', '', '',
-    '', '', '', '', '',
-    '', '', '', '', '..',
-    '', '', '',
-    '', '', '',
-    '', '', '',
-    '', '', '', '', '',
-    '{** ... *}',
-    '', '',
-    '', '', '', '', '', '', '',
-    '', '', '', '', '',
-    '', '', '', '', '',
-    '??', '?',
-    '',
-    'EOF'
-  );
-
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
-  Result := TopazSourceTokenKindStrings[t];
-  if Result <> '' then exit;
-
   Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
   Result := LowerCase(Copy(Result, 4, Length(Result)));
 end;

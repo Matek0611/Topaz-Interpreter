@@ -695,12 +695,7 @@ type
     property Returns: TTopazXType read FReturns write FReturns;
   end;
 
-  { TTopazXTypeGenerator }
-
-  TTopazXTypeGenerator = class(TTopazXType)
-  public
-
-  end;
+  { TTopazXTypeRecord }
 
   TTopazXTypeRecord = class(TTopazXType)
   public
@@ -757,6 +752,13 @@ type
     constructor Create(const AOfClass: TTopazXTypeClass); reintroduce;
 
     property OfClass: TTopazXTypeClass read FOfClass;
+  end;
+
+  { TTopazXTypeGenerator }
+
+  TTopazXTypeGenerator = class(TTopazXTypeClass)
+  public
+
   end;
 
   { TTopazXObject }
@@ -871,7 +873,8 @@ type
 
   { TTopazXRegisters }
   {
-    R0..Rn (n = 8 by default) - topaz objects stored in registers
+    R0..Rn (n = 8 by default) - Topaz objects stored in registers
+    A - arguments stack (default capacity = 16)
     C - condition for checking boolean values
   }
 
@@ -884,11 +887,24 @@ type
     protected
       procedure ElementFree(var AElement: TTopazXObject); override;
     public
-      constructor Create;
+      constructor Create; overload;
+    end;
+
+    { TArgumentsStack }
+
+    TArgumentsStack = class(TRegisterList)
+    protected
+      FCurrentSize, FCapacity: SizeInt;
+    public
+      constructor Create; overload;
+
+      procedure Push(AArgument: TTopazXObject);
+      procedure Release(const ASize: SizeInt; var AArgs: array of TTopazXObject);
     end;
   private
     FC: Boolean;
     FR: TRegisterList;
+    FA: TArgumentsStack;
 
     function GetR(const AIndex: UInt32): TTopazXObject; inline;
     procedure SetR(const AIndex: UInt32; AValue: TTopazXObject); inline;
@@ -898,6 +914,7 @@ type
 
     property C: Boolean read FC write FC;
     property R[const AIndex: UInt32]: TTopazXObject read GetR write SetR; default;
+    property A: TArgumentsStack read FA;
   end;
 
   TTopazXStackFrame = class;
@@ -5137,11 +5154,13 @@ begin
 
   FC := False;
   FR := TRegisterList.Create;
+  FA := TArgumentsStack.Create;
 end;
 
 destructor TTopazXRegisters.Destroy;
 begin
   FR.Free;
+  FA.Free;
 
   inherited Destroy;
 end;
@@ -5162,7 +5181,38 @@ end;
 
 constructor TTopazXRegisters.TRegisterList.Create;
 begin
-  inherited Create(Self.TTopazListOfT.Create(nil, nil, nil, nil, nil, nil, nil, nil));
+  inherited Create(TTopazListOfT.Create(nil, nil, nil, nil, nil, nil, nil, nil));
+end;
+
+{ TTopazXRegisters.TArgumentsStack }
+
+constructor TTopazXRegisters.TArgumentsStack.Create;
+begin
+  inherited Create(TTopazListOfT.Create(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil));
+
+  FCurrentSize := 0;
+end;
+
+procedure TTopazXRegisters.TArgumentsStack.Push(AArgument: TTopazXObject);
+var
+  cap: array of TTopazXObject = nil;
+begin
+  Item[FCurrentSize] := AArgument;
+  Inc(FCurrentSize);
+
+  if FCurrentSize >= Size then begin
+    if Size * 2 > MAX_ARGUMENT_REGISTERS_COUNT then
+      raise ETopazRuntimeError.Create(recArgumentStackOverflow, []);
+
+    SetLength(cap, Size);
+    Append(cap);
+  end;
+end;
+
+procedure TTopazXRegisters.TArgumentsStack.Release(const ASize: SizeInt;
+  var AArgs: array of TTopazXObject);
+begin
+
 end;
 
 { TTopazXChunk }
