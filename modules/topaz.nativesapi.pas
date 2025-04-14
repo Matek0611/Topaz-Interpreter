@@ -135,6 +135,8 @@ const
 
   function ResolvePath(ACurrent, ANew: UnicodeString): UnicodeString;
 
+  function TopazHash(const AValue: Pointer; const ASize: SizeUInt): UInt64; inline;
+
 implementation
 
 uses Topaz.ErrorCodes, Topaz.CUI;
@@ -702,6 +704,106 @@ begin
   Result := '';
 
 
+end;
+
+function TopazHash(const AValue: Pointer; const ASize: SizeUInt): UInt64;
+type
+  TIntValue = packed record
+    case Byte of
+      0: (v64: UInt64);
+      1: (v8: array[0..7] of Byte);
+  end;
+
+  function RotL64(v: UInt64; n: Byte): UInt64; inline;
+  begin
+    Result := (v shl n) or (v shr (64 - n));
+  end;
+
+  procedure SipRound(var v0, v1, v2, v3: UInt64); inline;
+  begin
+    v0 += v1;
+    v1 := RotL64(v1, 13) xor v0;
+    v0 := RotL64(v0, 32);
+
+    v2 += v3;
+    v3 := RotL64(v3, 16) xor v2;
+
+    v2 += v1;
+    v1 := RotL64(v1, 17) xor v2;
+    v2 := RotL64(v2, 32);
+
+    v0 += v3;
+    v3 := RotL64(v3, 21) xor v0;
+  end;
+
+  procedure SipCompress2(var v0, v1, v2, v3: UInt64; m: UInt64); inline;
+  begin
+    v3 := v3 xor m;
+    SipRound(v0, v1, v2, v3);
+    SipRound(v0, v1, v2, v3);
+    v0 := v0 xor m;
+  end;
+
+  function Get64LE(x: Byte): UInt64; inline;
+  var
+    i: Byte;
+    p: PByte;
+  begin
+    p := AValue + x * 8;
+    Result := 0;
+
+    for i := 0 to 7 do
+      Result := Result or (UInt64(p[i]) shl (i * 8));
+  end;
+
+  procedure Put64LE(v: UInt64; out r: UInt64); inline;
+  var
+    i: Byte;
+  begin
+    for i := 0 to 7 do
+      TIntValue(r).v8[i] := Byte(v shr (i * 8));
+  end;
+
+  function SipLast: UInt64; inline;
+  var
+    i: Byte;
+  begin
+    Result := 0;
+
+    for i := 0 to ASize mod 8 do
+      Result := Result xor (PUInt64(AValue + (ASize div 8) * 8 + i)^ shl (i * 8));
+
+    Result := Result xor ((ASize mod 256) shl 56);
+  end;
+
+  procedure SipHash2_4(const key: UInt64; out res: UInt64); inline;
+  var
+    key0, key1, v0, v1, v2, v3, i: UInt64;
+  begin
+    key0 := Get64LE(0);
+    key1 := Get64LE(1);
+
+    v0 := key0 xor $736F6D6570736575;
+    v1 := key1 xor $646F72616E646F6D;
+    v2 := key0 xor $6C7967656E657261;
+    v3 := key1 xor $7465646279746573;
+
+    for i := 0 to ASize div 8 do
+      SipCompress2(v0, v1, v2, v3, Get64LE(i));
+
+    SipCompress2(v0, v1, v2, v3, SipLast);
+    v2 := v2 xor $FF;
+
+    SipRound(v0, v1, v2, v3);
+    SipRound(v0, v1, v2, v3);
+    SipRound(v0, v1, v2, v3);
+    SipRound(v0, v1, v2, v3);
+
+    Put64LE(v0 xor v1 xor v2 xor v3, res);
+  end;
+
+begin
+  SipHash2_4(TopazHashSeed, Result);
 end;
 
 procedure SetupVirtualTerminalMode;

@@ -112,7 +112,7 @@ begin
       Result += LineEnding;
   end;
 
-  Result := Trim({%H-}StringReplace(StringReplace(Result{%H-}, LineEnding + LineEnding + LineEnding, LineEnding, [rfReplaceAll]), LineEnding + LineEnding, LineEnding, [rfReplaceAll]));
+  Result := {%H-}Trim({%H-}StringReplace(StringReplace(Result{%H-}, LineEnding + LineEnding + LineEnding, LineEnding, [rfReplaceAll]), LineEnding + LineEnding, LineEnding, [rfReplaceAll]));
 end;
 
 { TTopazXVirtualCode }

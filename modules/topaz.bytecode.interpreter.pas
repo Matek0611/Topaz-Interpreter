@@ -99,7 +99,7 @@ type
     function TypeSize: SizeInt; virtual;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted: TTopazXObject): Boolean; virtual;
     function IsAuto: Boolean;
-    function ObjectHash(AObject: TTopazXObject): UInt32; virtual;
+    function ObjectHash(AObject: TTopazXObject): UInt64; virtual;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; virtual;
     function CurrentKind: TTopazObjectKind; virtual;
 
@@ -147,6 +147,7 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
+    function ObjectHash(AObject: TTopazXObject): UInt64; override;
   end;
 
   { TTopazXTypeAtomReference }
@@ -201,7 +202,6 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Size: TTopazXTypeNaturalSize read FSize;
@@ -244,7 +244,6 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Size: TTopazXTypeIntegerSize read FSize;
@@ -286,7 +285,6 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Size: TTopazXTypeFloatSize read FSize;
@@ -313,7 +311,6 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
 
@@ -348,7 +345,6 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Wide: Boolean read FWide;
@@ -383,7 +379,7 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Wide: Boolean read FWide;
@@ -423,7 +419,7 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
 
     property Coding: TTopazXTypeStringCoding read FCoding;
@@ -482,7 +478,6 @@ type
     function AsString(AObject: TTopazXObject): UnicodeString; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
 
@@ -497,7 +492,6 @@ type
     function AsString(AObject: TTopazXObject): UnicodeString; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
 
@@ -512,7 +506,6 @@ type
     function AsString(AObject: TTopazXObject): UnicodeString; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
 
@@ -532,7 +525,7 @@ type
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
   end;
 
@@ -584,7 +577,7 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
-    function ObjectHash(AObject: TTopazXObject): UInt32; override;
+    function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
     function CurrentKind: TTopazObjectKind; override;
 
@@ -1377,9 +1370,9 @@ begin
   Result := FKind = okAuto;
 end;
 
-function TTopazXType.ObjectHash(AObject: TTopazXObject): UInt32;
+function TTopazXType.ObjectHash(AObject: TTopazXObject): UInt64;
 begin
-  Result := 0;
+  Result := TopazHash(AObject.FData, TypeSize);
 end;
 
 function TTopazXType.Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship;
@@ -1459,7 +1452,7 @@ begin
   if not Assigned(AObject.FData) then
     exit('');
 
-  Result := TTopazXTypeAutoData(AObject.FData).FType.AsString(AObject);
+  Result := TTopazXTypeAutoData(AObject.FTypData).FType.AsString(AObject);
 end;
 
 function TTopazXTypeAuto.Name: TTopazSourceString;
@@ -1494,6 +1487,11 @@ begin
     exit(false);
 
   Result := TTopazXTypeAutoData(AObject.FTypData).Typ.Cast(AObject, AType, ACasted);
+end;
+
+function TTopazXTypeAuto.ObjectHash(AObject: TTopazXObject): UInt64;
+begin
+  Result := TTopazXTypeAutoData(AObject.FTypData).Typ.ObjectHash(AObject);
 end;
 
 { TTopazXTypeAtomReference }
@@ -1835,11 +1833,6 @@ begin
   end;
 end;
 
-function TTopazXTypeNatural.ObjectHash(AObject: TTopazXObject): UInt32;
-begin
-  Result := TTopazHashMapUInt64Function.Hash(AsLongNatural(AObject));
-end;
-
 function TTopazXTypeNatural.Compare(AThisTyped, AAnother: TTopazXObject
   ): TValueRelationship;
 begin
@@ -2172,11 +2165,6 @@ begin
   end;
 end;
 
-function TTopazXTypeInteger.ObjectHash(AObject: TTopazXObject): UInt32;
-begin
-  Result := TTopazHashMapUInt64Function.Hash(UInt64(AsLongInteger(AObject)));
-end;
-
 function TTopazXTypeInteger.Compare(AThisTyped, AAnother: TTopazXObject
   ): TValueRelationship;
 begin
@@ -2472,11 +2460,6 @@ begin
   end;
 end;
 
-function TTopazXTypeFloat.ObjectHash(AObject: TTopazXObject): UInt32;
-begin
-  Result := TTopazHashMapDoubleFunction.Hash(AsDouble(AObject));
-end;
-
 function TTopazXTypeFloat.Compare(AThisTyped, AAnother: TTopazXObject
   ): TValueRelationship;
 begin
@@ -2663,11 +2646,6 @@ begin
       TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(IntToStr(v)));
     else DoCancel;
   end;
-end;
-
-function TTopazXTypeBoolean.ObjectHash(AObject: TTopazXObject): UInt32;
-begin
-  Result := TTopazHashMapUInt32Function.Hash(Ord(AsBoolean(AObject)));
 end;
 
 function TTopazXTypeBoolean.Compare(AThisTyped, AAnother: TTopazXObject
@@ -2910,11 +2888,6 @@ begin
   end;
 end;
 
-function TTopazXTypeChar.ObjectHash(AObject: TTopazXObject): UInt32;
-begin
-  Result := TTopazHashMapUInt32Function.Hash(Ord(AsChar(AObject)));
-end;
-
 function TTopazXTypeChar.Compare(AThisTyped, AAnother: TTopazXObject
   ): TValueRelationship;
 begin
@@ -3139,9 +3112,9 @@ begin
   end;
 end;
 
-function TTopazXTypeCString.ObjectHash(AObject: TTopazXObject): UInt32;
+function TTopazXTypeCString.ObjectHash(AObject: TTopazXObject): UInt64;
 begin
-  Result := TTopazHashMapStringFunction.Hash(AsString(AObject));
+  Result := TopazHash(AObject.FData, strlen(PChar(AObject.FData)));
 end;
 
 function TTopazXTypeCString.Compare(AThisTyped, AAnother: TTopazXObject
@@ -3414,10 +3387,10 @@ begin
     okWideChar:
       TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, TopazCharAt(v, 1));
     okEnum:
-      TTopazXTypeEnum(AType).UpdateValue(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, StrToInt64Def(v{%H-}, 0));
     okRange: begin
       if AType is TTopazXTypeIntegerRange then
-        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, StrToInt64Def(v, 0))
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, StrToInt64Def(v{%H-}, 0))
       else if AType is TTopazXTypeFloatRange then
         TTopazXTypeFloatRange(AType).UpdateValue(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings))
       else if AType is TTopazXTypeCharRange then
@@ -3445,9 +3418,9 @@ begin
   end;
 end;
 
-function TTopazXTypeString.ObjectHash(AObject: TTopazXObject): UInt32;
+function TTopazXTypeString.ObjectHash(AObject: TTopazXObject): UInt64;
 begin
-  Result := TTopazHashMapStringFunction.Hash(AsString(AObject));
+  Result := TopazHash(AObject.FData, ByteLength(AsString(AObject)));
 end;
 
 function TTopazXTypeString.Compare(AThisTyped, AAnother: TTopazXObject
@@ -3675,11 +3648,6 @@ begin
   end;
 end;
 
-function TTopazXTypeIntegerRange.ObjectHash(AObject: TTopazXObject): UInt32;
-begin
-  Result := TTopazHashMapUInt64Function.Hash(AsValue(AObject));
-end;
-
 function TTopazXTypeIntegerRange.Compare(AThisTyped, AAnother: TTopazXObject
   ): TValueRelationship;
 begin
@@ -3812,11 +3780,6 @@ begin
       TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(FloatToStr(v, TopazConvertFormatSettings)));
     else DoCancel;
   end;
-end;
-
-function TTopazXTypeFloatRange.ObjectHash(AObject: TTopazXObject): UInt32;
-begin
-  Result := TTopazHashMapDoubleFunction.Hash(AsValue(AObject));
 end;
 
 function TTopazXTypeFloatRange.Compare(AThisTyped, AAnother: TTopazXObject
@@ -3953,11 +3916,6 @@ begin
   end;
 end;
 
-function TTopazXTypeCharRange.ObjectHash(AObject: TTopazXObject): UInt32;
-begin
-  Result := TTopazHashMapUInt32Function.Hash(Ord(AsValue(AObject)));
-end;
-
 function TTopazXTypeCharRange.Compare(AThisTyped, AAnother: TTopazXObject
   ): TValueRelationship;
 begin
@@ -4085,10 +4043,10 @@ begin
     okWideChar:
       TTopazXTypeChar(AType).UpdateValueWideChar(ACasted, TopazCharAt(v, 1));
     okEnum:
-      TTopazXTypeEnum(AType).UpdateValue(ACasted, StrToInt64Def(v, 0));
+      TTopazXTypeEnum(AType).UpdateValue(ACasted, StrToInt64Def(v{%H-}, 0));
     okRange: begin
       if AType is TTopazXTypeIntegerRange then
-        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, StrToInt64Def(v, 0))
+        TTopazXTypeIntegerRange(AType).UpdateValue(ACasted, StrToInt64Def(v{%H-}, 0))
       else if AType is TTopazXTypeFloatRange then
         TTopazXTypeFloatRange(AType).UpdateValue(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings))
       else if AType is TTopazXTypeCharRange then
@@ -4116,9 +4074,9 @@ begin
   end;
 end;
 
-function TTopazXTypeStringRange.ObjectHash(AObject: TTopazXObject): UInt32;
+function TTopazXTypeStringRange.ObjectHash(AObject: TTopazXObject): UInt64;
 begin
-  Result := TTopazHashMapStringFunction.Hash(AsValue(AObject));
+  Result := TopazHash(AObject.FData, ByteLength(AsValue(AObject)));
 end;
 
 function TTopazXTypeStringRange.Compare(AThisTyped, AAnother: TTopazXObject
@@ -4382,9 +4340,9 @@ begin
   end;
 end;
 
-function TTopazXTypeEnum.ObjectHash(AObject: TTopazXObject): UInt32;
+function TTopazXTypeEnum.ObjectHash(AObject: TTopazXObject): UInt64;
 begin
-  Result := TTopazHashMapUInt64Function.Hash(AsValue(AObject));
+  Result := TopazHash(AObject.FData, SizeOf(Int64));
 end;
 
 function TTopazXTypeEnum.Compare(AThisTyped, AAnother: TTopazXObject
@@ -6119,7 +6077,7 @@ begin
     on E: ETopazExit do begin
       Result := false;
       FLastError.Occured := true;
-      FLastError.Message := E.ToString;
+      FLastError.Message := E{%H-}.ToString;
       FLastError.Code := E.Code;
       FLastError.Kind := ETopazExit;
     end;
@@ -6140,7 +6098,7 @@ begin
     on E: Exception do begin
       Result := false;
       FLastError.Occured := true;
-      FLastError.Message := TopazOtherErrorName + ': ' + e.ToString;
+      FLastError.Message := TopazOtherErrorName + ': ' + e{%H-}.ToString;
       FLastError.Code := -1;
       FLastError.Kind := ETopazException;
     end;

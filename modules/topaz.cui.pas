@@ -12,7 +12,7 @@ uses
   {$ifdef Windows}Windows,{$endif}
   {$ifdef Unix}termio,{$endif}
   Classes, SysUtils, Types, Math,
-  Topaz.NativesAPI, Topaz.SourceUtils, Topaz.FastContainers;
+  Topaz.SourceUtils, Topaz.FastContainers;
 
 {$define ESC := #$1B}
 {$define CSI := ESC'['}
@@ -546,6 +546,8 @@ const
   );
 
 implementation
+
+uses Topaz.NativesAPI;
 
 function HasEnvVar(AName: UnicodeString): Boolean; inline;
 begin
