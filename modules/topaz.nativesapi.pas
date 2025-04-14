@@ -71,6 +71,8 @@ var
   TerminalVirtualProcessing: Boolean = {$ifdef Windows}false{$else}true{$endif};
   TopazArguments: array of UnicodeString;
 
+  TopazHashSeed: array[0..1] of UInt64;
+
 const
   TOPAZ_MAJOR = 2025;
   TOPAZ_MINOR = 1;
@@ -744,12 +746,12 @@ type
     v0 := v0 xor m;
   end;
 
-  function Get64LE(x: Byte): UInt64; inline;
+  function Get64LE(d: Pointer; x: Byte): UInt64; inline;
   var
     i: Byte;
     p: PByte;
   begin
-    p := AValue + x * 8;
+    p := d + x * 8;
     Result := 0;
 
     for i := 0 to 7 do
@@ -776,12 +778,12 @@ type
     Result := Result xor ((ASize mod 256) shl 56);
   end;
 
-  procedure SipHash2_4(const key: UInt64; out res: UInt64); inline;
+  procedure SipHash2_4(const key: array of UInt64; out res: UInt64); inline;
   var
     key0, key1, v0, v1, v2, v3, i: UInt64;
   begin
-    key0 := Get64LE(0);
-    key1 := Get64LE(1);
+    key0 := Get64LE(@key[0], 0);
+    key1 := Get64LE(@key[0], 1);
 
     v0 := key0 xor $736F6D6570736575;
     v1 := key1 xor $646F72616E646F6D;
@@ -789,7 +791,7 @@ type
     v3 := key1 xor $7465646279746573;
 
     for i := 0 to ASize div 8 do
-      SipCompress2(v0, v1, v2, v3, Get64LE(i));
+      SipCompress2(v0, v1, v2, v3, Get64LE(AValue, i));
 
     SipCompress2(v0, v1, v2, v3, SipLast);
     v2 := v2 xor $FF;
@@ -878,6 +880,10 @@ initialization
 
   SetupVirtualTerminalMode;
   SetupArguments;
+
+  Randomize;
+  TopazHashSeed[0] := Random(High(Int64));
+  TopazHashSeed[1] := Random(High(Int64));
 
 end.
 

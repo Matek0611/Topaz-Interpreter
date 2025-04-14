@@ -309,7 +309,6 @@ const
 
 var
   TopazVMFormatSettings: TFormatSettings;
-  TopazHashSeed: UInt64;
 
 implementation
 
@@ -863,10 +862,6 @@ class operator TTopazSourceToken.:=(a: TTopazSourceToken): TTopazSourceString;
 begin
   Result := 'Token(' + TTopazSourceString(a.Kind) + ', "' + a.Term + '")';
 end;
-
-initialization
-  Randomize;
-  TopazHashSeed := Random(High(Int64));
 
 end.
 
