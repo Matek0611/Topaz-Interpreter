@@ -632,6 +632,42 @@ type
     property ArrayType: TTopazXType read FArrayType;
   end;
 
+  { TTopazXTypeMapDataEntry }
+
+  TTopazXTypeMapDataEntry = packed record
+  public
+    Key, Value: TTopazXObject;
+  public
+    procedure Connect; inline;
+    procedure Disconnect; inline;
+  end;
+
+  TTopazXTypeMapDataEntries = array of TTopazXTypeMapDataEntry;
+
+  { TTopazXTypeMapData }
+
+  TTopazXTypeMapData = class(TTopazXObjectTypData)
+  private
+    FCapacity: SizeInt;
+    FLength: SizeInt;
+    FEntries: TTopazXTypeMapDataEntries;
+
+    function GetIndex(AObject: TTopazXObject): SizeInt; inline;
+    function GetElement(const AKey: TTopazXObject): TTopazXObject;
+    procedure SetElement(const AKey: TTopazXObject; AValue: TTopazXObject);
+  public
+    constructor Create(AObject: TTopazXObject); override;
+    destructor Destroy; override;
+
+    procedure Clear;
+    procedure Resize; inline;
+    procedure Remove(AKey: TTopazXObject);
+
+    property Element[const AKey: TTopazXObject]: TTopazXObject read GetElement write SetElement; default;
+  end;
+
+
+
   { TTopazXTypePointer }
 
   TTopazXTypePointer = class(TTopazXType)
@@ -961,7 +997,7 @@ type
   TTopazXFunctionParamPrototypes = class(specialize TTopazList<TTopazXFunctionParamPrototype>);
 
   TTopazXFunctionPrototypeFlag = (
-      fpfExternal, fpfStatic, fpfVariadic,
+      fpfExternal, fpfStatic, fpfVariadic, fpfMappedArgs,
       fpfPrivate, fpfProtected, fpfPublic,
       fpfMethod, fpfConstructor, fpfDestructor,
       fpfOperator, fpfGenerator
@@ -4399,8 +4435,9 @@ procedure TTopazXTypeArrayData.SetElement(AID: SizeInt;
 begin
   if (AID < 0) or (AID >= Length(FArray)) then exit;
 
-  FArray[AID].Free;
-  FArray[AID] := AValue.Clone;
+  FArray[AID].Disconnect;
+  FArray[AID] := AValue;
+  FArray[AID].Connect;
 end;
 
 constructor TTopazXTypeArrayData.Create(AObject: TTopazXObject);
@@ -4442,32 +4479,28 @@ begin
 
   for i := 0 to Length(FArray) - 1 do begin
     ptr := Result + i * tsize;
-    Move(FArray[i].FData, ptr, tsize);
+    Move(FArray[i].FData^, ptr, tsize);
   end;
 end;
 
 procedure TTopazXTypeArrayData.Add(AObject: TTopazXObject);
-var
-  obj: TTopazXObject;
 begin
-  obj := AObject.Clone;
   SetLength(FArray, Length(FArray) + 1);
-  FArray[High(FArray)] := obj;
+  FArray[High(FArray)] := AObject;
+  AObject.Connect;
 end;
 
 procedure TTopazXTypeArrayData.Insert(AID: SizeInt; AObject: TTopazXObject);
-var
-  obj: TTopazXObject;
 begin
-  obj := AObject.Clone;
-  System.Insert(obj, FArray, AID);
+  System.Insert(AObject, FArray, AID);
+  AObject.Connect;
 end;
 
 procedure TTopazXTypeArrayData.Remove(AID: SizeInt);
 begin
   if (AID < 0) or (AID >= Length(FArray)) then exit;
 
-  FArray[AID].Free;
+  FArray[AID].Disconnect;
   System.Delete(FArray, AID, 1);
 end;
 
@@ -4484,7 +4517,7 @@ begin
   end;
 
   for i := AFrom to ATo do
-    FArray[i].Free;
+    FArray[i].Disconnect;
 
   System.Delete(FArray, AFrom, ATo - AFrom + 1);
 end;
@@ -4492,20 +4525,24 @@ end;
 procedure TTopazXTypeArrayData.Resize(ASize: SizeInt);
 var
   old, i: SizeInt;
+  obj: TTopazXObject;
 begin
   if ASize < 0 then exit;
 
   if ASize <= Length(FArray) then begin
     for i := ASize to Length(FArray) - 1 do
-      FArray[i].Free;
+      FArray[i].Disconnect;
 
     SetLength(FArray, ASize);
   end else begin
     old := Length(FArray);
     SetLength(FArray, ASize);
+    obj := FHost.FTyp.DefaultValue;
 
-    for i := old to ASize - 1 do
-      FArray[i] := FHost.FTyp.DefaultValue;
+    for i := old to ASize - 1 do begin
+      FArray[i] := obj;
+      obj.Connect;
+    end;
   end;
 end;
 
@@ -4561,7 +4598,7 @@ begin
   Result := inherited Name;
 
   if Result = '' then
-    Result := 'ARRAY OF ' + FArrayType.Name;
+    Result := 'ARRAY(' + FArrayType.Name + ')';
 end;
 
 procedure TTopazXTypeArray.InitializeObject(AObject: TTopazXObject);
@@ -4584,6 +4621,130 @@ end;
 function TTopazXTypeArray.TypeSize: SizeInt;
 begin
   Result := SizeOf(Pointer);
+end;
+
+{ TTopazXTypeMapDataEntry }
+
+procedure TTopazXTypeMapDataEntry.Connect;
+begin
+  Key.Connect;
+  Value.Connect;
+end;
+
+procedure TTopazXTypeMapDataEntry.Disconnect;
+begin
+  if Assigned(Key) then
+    Key.Disconnect;
+  if Assigned(Value) then
+    Value.Disconnect;
+
+  Key := nil;
+  Value := nil;
+end;
+
+{ TTopazXTypeMapData }
+
+function TTopazXTypeMapData.GetIndex(AObject: TTopazXObject): SizeInt;
+begin
+  Result := AObject.Typ.ObjectHash(AObject) and (FCapacity - 1);
+end;
+
+function TTopazXTypeMapData.GetElement(const AKey: TTopazXObject): TTopazXObject;
+var
+  id: UInt64;
+begin
+  Result := nil;
+  id := GetIndex(AKey);
+
+  while id < FLength do begin
+    if not Assigned(FEntries[id].Key) then
+      exit;
+
+    if FEntries[id].Key.Compare(AKey) = 0 then
+      exit(FEntries[id].Value);
+
+    id := (id + 1) and (FCapacity - 1);
+  end;
+end;
+
+procedure TTopazXTypeMapData.SetElement(const AKey: TTopazXObject; AValue:
+  TTopazXObject);
+var
+  id: UInt64;
+begin
+  if (FLength / FCapacity >= 0.75) then
+    Resize;
+
+  id := GetIndex(AKey);
+
+  while Assigned(FEntries[id].Key) do begin
+    if FEntries[id].Key.Compare(AKey) = 0 then begin
+      FEntries[id].Value.Disconnect;
+      FEntries[id].Value := AValue;
+      AValue.Connect;
+      exit;
+    end;
+
+    id := (id + 1) and (FCapacity - 1);
+  end;
+
+  FEntries[id].Key := AKey;
+  FEntries[id].Value := AValue;
+  FEntries[id].Connect;
+  Inc(FLength);
+end;
+
+constructor TTopazXTypeMapData.Create(AObject: TTopazXObject);
+begin
+  inherited Create(AObject);
+
+  FCapacity := 16;
+  FLength := 0;
+  SetLength(FEntries, FCapacity);
+
+  AObject.FData := @FEntries;
+end;
+
+destructor TTopazXTypeMapData.Destroy;
+begin
+  Clear;
+  FHost.FData := nil;
+
+  inherited Destroy;
+end;
+
+procedure TTopazXTypeMapData.Clear;
+var
+  i: SizeInt;
+begin
+  for i := 0 to FLength-1 do
+    FEntries[i].Disconnect;
+
+  FLength := 0;
+  SetLength(FEntries, 0);
+end;
+
+procedure TTopazXTypeMapData.Resize;
+begin
+  FCapacity *= 2;
+  SetLength(FEntries, FCapacity);
+end;
+
+procedure TTopazXTypeMapData.Remove(AKey: TTopazXObject);
+var
+  id: UInt64;
+begin
+  id := GetIndex(AKey);
+
+  while Assigned(FEntries[id].Key) do begin
+    if FEntries[id].Key.Compare(AKey) = 0 then begin
+      FEntries[id].Disconnect;
+      Dec(FLength);
+      exit;
+    end;
+
+    id := (id + 1) and (FCapacity - 1);
+  end;
 end;
 
 { TTopazXTypePointer }

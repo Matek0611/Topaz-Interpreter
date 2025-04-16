@@ -220,41 +220,41 @@ begin
   if not Assigned(device) then
     raise ETopazRuntimeError.Create(recKernel, ['Metal is not supported on this device.']);
 
-  commandqueue := device.newCommandQueue.autorelease;
-  options := MTLCompileOptions.alloc.init.autorelease;
-  options.setLanguageVersion(MTLLanguageVersion2_0);
-  lib := device.newLibraryWithSource_options_error(NSStr(ASource), options, @error);
-
-  if not Assigned(lib) then
-    raise ETopazRuntimeError.Create(recKernel, [UTF8String(error.localizedDescription)]);
-
-  lib.autorelease;
-  kernel := lib.newFunctionWithName(NSStr(TOPAZ_GPU_KERNEL_ENTRYPOINT));
-
-  if not Assigned(kernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Failed to initialize kernel entry point.']);
-
-  kernel.autorelease;
-  pipelinestate := device.newComputePipelineStateWithFunction_error(kernel, @error);
-
-  if not Assigned(pipelinestate) then
-    raise ETopazRuntimeError.Create(recKernel, [UTF8String(error.localizedDescription)]);
-
-  pipelinestate.autorelease;
-  inbuffer := device.newBufferWithLength_options(AInputSize, MTLResourceStorageModeShared).autorelease;
-  outbuffer := device.newBufferWithLength_options(AOutputSize, MTLResourceStorageModeShared).autorelease;
-
-  Move(AInputBuffer^, inbuffer.contents^, AInputSize);
-  commandbuffer := commandQueue.commandBuffer;
-  commandencoder := commandBuffer.computeCommandEncoder;
-  commandEncoder.setComputePipelineState(pipelinestate);
-  commandEncoder.setBuffer_offset_atIndex(inbuffer, 0, 0);
-  commandEncoder.setBuffer_offset_atIndex(outbuffer, 0, 1);
-  commandEncoder.dispatchThreadgroups_threadsPerThreadgroup(MTLSizeMake(ANumThreads), MTLSizeMake(ANumThreads));
-  commandEncoder.endEncoding;
-  commandBuffer.commit;
-  commandBuffer.waitUntilCompleted;
-  Move(outbuffer.contents^, AOutputBuffer^, AOutputSize);
+  //commandqueue := device.newCommandQueue.autorelease;
+  //options := MTLCompileOptions.alloc.init.autorelease;
+  //options.setLanguageVersion(MTLLanguageVersion2_0);
+  //lib := device.newLibraryWithSource_options_error(NSStr(ASource), options, @error);
+  //
+  //if not Assigned(lib) then
+  //  raise ETopazRuntimeError.Create(recKernel, [UTF8String(error.localizedDescription)]);
+  //
+  //lib.autorelease;
+  //kernel := lib.newFunctionWithName(NSStr(TOPAZ_GPU_KERNEL_ENTRYPOINT));
+  //
+  //if not Assigned(kernel) then
+  //  raise ETopazRuntimeError.Create(recKernel, ['Failed to initialize kernel entry point.']);
+  //
+  //kernel.autorelease;
+  //pipelinestate := device.newComputePipelineStateWithFunction_error(kernel, @error);
+  //
+  //if not Assigned(pipelinestate) then
+  //  raise ETopazRuntimeError.Create(recKernel, [UTF8String(error.localizedDescription)]);
+  //
+  //pipelinestate.autorelease;
+  //inbuffer := device.newBufferWithLength_options(AInputSize, MTLResourceStorageModeShared).autorelease;
+  //outbuffer := device.newBufferWithLength_options(AOutputSize, MTLResourceStorageModeShared).autorelease;
+  //
+  //Move(AInputBuffer^, inbuffer.contents^, AInputSize);
+  //commandbuffer := commandQueue.commandBuffer;
+  //commandencoder := commandBuffer.computeCommandEncoder;
+  //commandEncoder.setComputePipelineState(pipelinestate);
+  //commandEncoder.setBuffer_offset_atIndex(inbuffer, 0, 0);
+  //commandEncoder.setBuffer_offset_atIndex(outbuffer, 0, 1);
+  //commandEncoder.dispatchThreadgroups_threadsPerThreadgroup(MTLSizeMake(ANumThreads), MTLSizeMake(ANumThreads));
+  //commandEncoder.endEncoding;
+  //commandBuffer.commit;
+  //commandBuffer.waitUntilCompleted;
+  //Move(outbuffer.contents^, AOutputBuffer^, AOutputSize);
 end;
 
 procedure CompileKernel(AStmt: TTopazKernelStatement; out AKernel: TTopazGPUKernel);

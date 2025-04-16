@@ -151,7 +151,7 @@ type
       stkAnd, stkOr, stkXor,
       stkArrow,
       stkIf, stkThen, stkFor, stkWhile, stkBreak, stkContinue,
-      stkDo, stkOf, stkArray, stkRepeat, stkUntil, stkElse, stkCase,
+      stkDo, stkOf, stkArray, stkMap, stkRepeat, stkUntil, stkElse, stkCase,
       stkString, stkInteger, stkFloat, stkChar, stkIdentifier, stkType,
       stkEnhancedString, stkInterpolationStart, stkInterpolationEnd,
       stkNil, stkTrue, stkFalse, stkAs,
@@ -159,7 +159,8 @@ type
       stkNative, stkKernel,
       stkResult, stkExit,
       stkFunction, stkMethod, stkConstructor, stkDestructor, stkEnumerator,
-      stkOperator, stkGenerator, stkRangeDots,
+      stkOperator, stkGenerator,
+      stkRangeDots,
       stkInterface, stkRecord, stkUnion,
       stkProperty, stkRead, stkWrite,
       stkPrivate, stkProtected, stkPublic,
@@ -167,7 +168,7 @@ type
       stkDocComment,
       stkUse, stkModule,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
-      stkStatic, stkVarArgs, stkAsync, stkAbstract, stkYield,
+      stkStatic, stkVarArgs, stkMapArgs, stkAsync, stkAbstract, stkYield,
       stkSealed, stkExternal, stkInline, stkExtract, stkDelegate,
       stkNilConditional, stkNilCoalescing,
       stkAttribute,
@@ -206,7 +207,7 @@ const
 
   TopazSourceTokenAnyDirectives = [stkPrivate, stkStatic, stkAttribute];
   TopazSourceTokenClassDirectives = [stkSealed];
-  TopazSourceTokenFuncDirectives = [stkVarArgs, stkAsync, stkAbstract];
+  TopazSourceTokenFuncDirectives = [stkVarArgs, stkMapArgs, stkAsync, stkAbstract];
   TopazSourceTokenHintDirectives = [stkDeprecated, stkExperimental,
     stkUnimplemented, stkPlatform, stkMessage];
   TopazSourceTokenAnyFuncDirectives = TopazSourceTokenAnyDirectives +
@@ -232,7 +233,7 @@ type
     okUnicodeString, okPChar, okPWideChar,
     okEnum, okRange,
     okRecord, okUnion,
-    okArray,
+    okArray, okMap,
     okMetaClass, okType,
     okAuto
   );

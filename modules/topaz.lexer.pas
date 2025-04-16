@@ -296,7 +296,7 @@ const
   TOPAZSOURCELEXER_KEYWORDS_TOKENS_SET: set of TTopazSourceTokenKind = [
     stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
     stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
-    stkDo, stkBreak, stkContinue, stkCase, stkArray, stkNil, stkTrue,
+    stkDo, stkBreak, stkContinue, stkCase, stkArray, stkMap, stkNil, stkTrue,
     stkFalse, stkVar, stkVarArgs, stkConst, stkClass, stkInterface,
     stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkMethod, stkOperator,
     stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
@@ -305,13 +305,13 @@ const
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
     stkAbstract, stkSealed, stkElse, stkAsm, stkAttribute, stkExtract,
     stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion, stkModule,
-    stkNative, stkKernel, stkRef
+    stkNative, stkKernel, stkRef, stkMapArgs
   ];
 
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
     stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
     stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
-    stkDo, stkBreak, stkContinue, stkCase, stkArray, stkNil, stkTrue,
+    stkDo, stkBreak, stkContinue, stkCase, stkArray, stkMap, stkNil, stkTrue,
     stkFalse, stkVar, stkVarArgs, stkConst, stkClass, stkInterface,
     stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkMethod, stkOperator,
     stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
@@ -320,13 +320,13 @@ const
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
     stkAbstract, stkSealed, stkElse, stkAsm, stkAttribute, stkExtract,
     stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion, stkModule,
-    stkNative, stkKernel, stkRef
+    stkNative, stkKernel, stkRef, stkMapArgs
   );
 
   TOPAZSOURCELEXER_KEYWORDS: array of TTopazSourceString = (
     'BEGIN', 'END', 'DIV', 'MOD', 'TYPE', 'SHL', 'SHR', 'NOT', 'IN', 'IS', 'AS',
     'AND', 'OR', 'OF', 'XOR', 'IF', 'THEN', 'FOR', 'WHILE', 'REPEAT', 'UNTIL',
-    'DO', 'BREAK', 'CONTINUE', 'CASE', 'ARRAY', 'NIL', 'TRUE',
+    'DO', 'BREAK', 'CONTINUE', 'CASE', 'ARRAY', 'MAP', 'NIL', 'TRUE',
     'FALSE', 'VAR', 'VARARGS', 'CONST', 'CLASS', 'INTERFACE',
     'SELF', 'INHERITED', 'RESULT', 'EXIT', 'FUNCTION', 'METHOD', 'OPERATOR',
     'CONSTRUCTOR', 'DESTRUCTOR', 'ENUMARATOR', 'PROPERTY', 'READ', 'WRITE',
@@ -335,7 +335,7 @@ const
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE',
     'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'ATTRIBUTE', 'EXTRACT',
     'DELEGATE', 'YIELD', 'GENERATOR', 'RECORD', 'UNION', 'MODULE',
-    'NATIVE', 'KERNEL', 'REF'
+    'NATIVE', 'KERNEL', 'REF', 'MAPARGS'
   );
 
 implementation
