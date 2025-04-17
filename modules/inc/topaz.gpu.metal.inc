@@ -175,7 +175,7 @@ const
     'using namespace metal;' + LineEnding +
     'struct TopazInput { %s };' + LineEnding +
     'struct TopazOutput { %s };' + LineEnding +
-    'kernel void ' + TOPAZ_GPU_KERNEL_ENTRYPOINT +
+    '[[kernel]] void ' + TOPAZ_GPU_KERNEL_ENTRYPOINT +
       'TopazInput local [[buffer(0)]], TopazOutput result [[buffer(1)]], ' +
       'const uint3 index [[thread_position_in_grid]])' + LineEnding +
     '{ %s }';

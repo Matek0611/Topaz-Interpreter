@@ -628,6 +628,7 @@ type
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean): Pointer; override;
     function TypeSize: SizeInt; override;
+    function ObjectHash(AObject: TTopazXObject): UInt64; override;
 
     property ArrayType: TTopazXType read FArrayType;
   end;
@@ -659,14 +660,40 @@ type
     constructor Create(AObject: TTopazXObject); override;
     destructor Destroy; override;
 
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
+
     procedure Clear;
     procedure Resize; inline;
     procedure Remove(AKey: TTopazXObject);
 
+    function AsString: UnicodeString;
+
     property Element[const AKey: TTopazXObject]: TTopazXObject read GetElement write SetElement; default;
+    property Length: SizeInt read FLength;
+    property Size: SizeInt read FLength;
   end;
 
+  { TTopazXTypeMap }
 
+  TTopazXTypeMap = class(TTopazXType)
+  private
+    FKeyType: TTopazXType;
+    FValueType: TTopazXType;
+  public
+    constructor Create(AKeyType, AValueType: TTopazXType); reintroduce;
+
+    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function AsString(AObject: TTopazXObject): UnicodeString; override;
+    function Name: TTopazSourceString; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+    function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean): Pointer; override;
+    function TypeSize: SizeInt; override;
+    function ObjectHash(AObject: TTopazXObject): UInt64; override;
+
+    property KeyType: TTopazXType read FKeyType;
+    property ValueType: TTopazXType read FValueType;
+  end;
 
   { TTopazXTypePointer }
 
@@ -4623,6 +4650,11 @@ begin
   Result := SizeOf(Pointer);
 end;
 
+function TTopazXTypeArray.ObjectHash(AObject: TTopazXObject): UInt64;
+begin
+  Result := TopazHash(AObject.FData, SizeOf(TTopazXObject) * TTopazXTypeArrayData(AObject.FTypData).Size);
+end;
+
 { TTopazXTypeMapDataEntry }
 
 procedure TTopazXTypeMapDataEntry.Connect;
@@ -4672,7 +4704,7 @@ procedure TTopazXTypeMapData.SetElement(const AKey: TTopazXObject; AValue:
 var
   id: UInt64;
 begin
-  if (FLength / FCapacity >= 0.75) then
+  if (FLength / FCapacity >= 0.95) then
     Resize;
 
   id := GetIndex(AKey);
@@ -4713,6 +4745,17 @@ begin
   inherited Destroy;
 end;
 
+function TTopazXTypeMapData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
+var
+  dat: TTopazXTypeMapData absolute Result;
+  i: SizeInt;
+begin
+  Result := TTopazXTypeMapData.Create(ANewHost);
+
+  for i := 0 to FLength - 1 do
+    dat[FEntries[i].Key] := FEntries[i].Value;
+end;
+
 procedure TTopazXTypeMapData.Clear;
 var
   i: SizeInt;
@@ -4745,6 +4788,80 @@ begin
 
     id := (id + 1) and (FCapacity - 1);
   end;
+end;
+
+function TTopazXTypeMapData.AsString: UnicodeString;
+var
+  i: SizeInt;
+begin
+  Result := '#[';
+
+  for i := 0 to FLength - 1 do begin // todo: handle recurence
+    Result += FEntries[i].Key.AsString + ': ' + FEntries[i].Value.AsString;
+
+    if i < FLength - 1 then
+      Result += ', ';
+  end;
+
+  Result += ']';
+end;
+
+{ TTopazXTypeMap }
+
+constructor TTopazXTypeMap.Create(AKeyType, AValueType: TTopazXType);
+begin
+  inherited Create;
+
+  FKind := okMap;
+
+  FKeyType := AKeyType;
+  FValueType := AValueType;
+end;
+
+function TTopazXTypeMap.CompatibileWith(const AType: TTopazXType; const
+  ACheckClass: Boolean): Boolean;
+begin
+  Result := inherited CompatibileWith(AType, ACheckClass);
+end;
+
+function TTopazXTypeMap.AsString(AObject: TTopazXObject): UnicodeString;
+begin
+  Result := inherited AsString(AObject);
+end;
+
+function TTopazXTypeMap.Name: TTopazSourceString;
+begin
+  Result := inherited Name;
+
+  if Result = '' then
+    Result := 'MAP(' + FKeyType.Name + ', ' + FValueType.Name + ')';
+end;
+
+procedure TTopazXTypeMap.InitializeObject(AObject: TTopazXObject);
+begin
+  AObject.FTypData := TTopazXTypeMapData.Create(AObject);
+end;
+
+procedure TTopazXTypeMap.FinalizeObject(AObject: TTopazXObject);
+begin
+  TTopazXTypeMapData(AObject.FTypData).Free;
+end;
+
+function TTopazXTypeMap.GetExternalPointer(AObject: TTopazXObject; out AFree:
+  Boolean): Pointer;
+begin
+  Result := AObject.FData;
+  AFree := False;
+end;
+
+function TTopazXTypeMap.TypeSize: SizeInt;
+begin
+  Result := SizeOf(Pointer);
+end;
+
+function TTopazXTypeMap.ObjectHash(AObject: TTopazXObject): UInt64;
+begin
+  Result := TopazHash(AObject.FData, SizeOf(TTopazXTypeMapDataEntry) * TTopazXTypeMapData(AObject.FTypData).Length);
 end;
 
 { TTopazXTypePointer }
