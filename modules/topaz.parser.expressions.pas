@@ -483,9 +483,11 @@ begin
 end;
 
 function TTopazXLiteralExpression.AsString: TTopazSourceString;
+var
+  seen: TTopazXObjectArray = nil;
 begin
   if Assigned(FObjectPtr) then
-    Result := TTopazXObject(FObjectPtr).AsString()
+    Result := TTopazXObject(FObjectPtr).AsString(seen)
   else
     Result := 'nil';
 

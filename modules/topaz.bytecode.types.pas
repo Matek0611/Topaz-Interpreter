@@ -19,6 +19,7 @@ uses
 type
 
   {$PACKENUM 1}
+
   TTopazXVirtualInstruction = (
     viNop := 0,
     viPos, viDoc,
@@ -32,23 +33,46 @@ type
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT,
     viStop, viExit, viYield,
-    viArgNew, viCall,
+    viCall,
     viAttr
 
     //vcHint, vcHintm,
     //vcTrye, vcTryl,
     //vcMemb, vcGet,
   );
-  TTopazXVirtualInstructionModeSpace = (msDestination, msFirstSource, msSecondSource);
-  TTopazXVirtualInstructionMode = (rmNone, rmImmediate, rmReference, rmRegister);
+
+  TTopazXVirtualInstructionModeSpace = (
+    msDestination = 0,
+    msFirstSource = 1,
+    msSecondSource = 2
+  );
+
+  TTopazXVirtualInstructionMode = (
+    rmNone = 0,
+    rmImmediate = 1,
+    rmReference = 2,
+    rmRegister = 3
+  );
+
+  TTopazXVirtualFlags = (
+    vfNewArgument
+  );
+
   {$PACKENUM DEFAULT}
 
   { TTopazXVirtualCode }
 
   TTopazXVirtualCode = packed record
+  private
+    function GetModes(const ASpace: TTopazXVirtualInstructionModeSpace):
+      TTopazXVirtualInstructionMode;
+    procedure SetModes(const ASpace: TTopazXVirtualInstructionModeSpace;
+      SetPropertyVariablenameEdit: TTopazXVirtualInstructionMode);
   public
     procedure Reset;
     function ToString: UnicodeString;
+
+    property Modes[const ASpace: TTopazXVirtualInstructionModeSpace]: TTopazXVirtualInstructionMode read GetModes write SetModes;
   public
   case Byte of
     0: (
@@ -56,7 +80,8 @@ type
     );
     1: (
       Instruction: TTopazXVirtualInstruction;
-      Modes: array[TTopazXVirtualInstructionModeSpace] of TTopazXVirtualInstructionMode;
+      ModeSpaces: UInt16;
+      Flags: TTopazXVirtualFlags;
       Destination: UInt32;
       Source: record
         case Boolean of
@@ -87,6 +112,39 @@ type
   end;
 
 const
+  MASK_VI_MODESPACES: UInt16 = %0110001100011000;
+  MASK_VI_MODES: UInt16 = %0001110011100111;
+
+  MASK_VI_MODESPACE_DEST: UInt16 = %0000000000011000; // poprawić: niepotrzebne te modespace, wystarczy podzielić miejsce na trzy
+  MASK_VI_MODESPACE_1SRC: UInt16 = %0000001100000000;
+  MASK_VI_MODESPACE_2SRC: UInt16 = %0110000000000000;
+
+  MASK_VI_MODESPACE_DEST_SHIFT = 3;
+  MASK_VI_MODESPACE_1SRC_SHIFT = MASK_VI_MODESPACE_DEST_SHIFT + 5;
+  MASK_VI_MODESPACE_2SRC_SHIFT = MASK_VI_MODESPACE_1SRC_SHIFT + 4;
+
+  VI_MODESPACES_MASKS: array[TTopazXVirtualInstructionModeSpace] of UInt16 = (
+    MASK_VI_MODESPACE_DEST, MASK_VI_MODESPACE_1SRC, MASK_VI_MODESPACE_2SRC
+  );
+  VI_MODESPACES_SHIFTS: array[TTopazXVirtualInstructionModeSpace] of UInt16 = (
+    MASK_VI_MODESPACE_DEST_SHIFT, MASK_VI_MODESPACE_1SRC_SHIFT, MASK_VI_MODESPACE_2SRC_SHIFT
+  );
+
+  MASK_VI_MODE_DEST: UInt16 = %0000000000000111;
+  MASK_VI_MODE_1SRC: UInt16 = %0000000011100000;
+  MASK_VI_MODE_2SRC: UInt16 = %0001110000000000;
+
+  MASK_VI_MODE_DEST_SHIFT = 0;
+  MASK_VI_MODE_1SRC_SHIFT = MASK_VI_MODE_DEST_SHIFT + 5;
+  MASK_VI_MODE_2SRC_SHIFT = MASK_VI_MODE_1SRC_SHIFT + 5;
+
+  VI_MODES_MASKS: array[TTopazXVirtualInstructionModeSpace] of UInt16 = (
+    MASK_VI_MODE_DEST, MASK_VI_MODE_1SRC, MASK_VI_MODE_2SRC
+  );
+  VI_MODES_SHIFTS: array[TTopazXVirtualInstructionModeSpace] of UInt16 = (
+    MASK_VI_MODE_DEST_SHIFT, MASK_VI_MODE_1SRC_SHIFT, MASK_VI_MODE_2SRC_SHIFT
+  );
+
   MAX_REGISTERS_COUNT = High(UInt32) div (SizeOf(Pointer) * 1024);
   MAX_ARGUMENTS_COUNT = 256;
   MAX_ARGUMENT_REGISTERS_COUNT = High(UInt32) div MAX_ARGUMENTS_COUNT;
@@ -116,6 +174,19 @@ begin
 end;
 
 { TTopazXVirtualCode }
+
+function TTopazXVirtualCode.GetModes(const ASpace:
+  TTopazXVirtualInstructionModeSpace): TTopazXVirtualInstructionMode;
+begin
+
+end;
+
+procedure TTopazXVirtualCode.SetModes(const ASpace:
+  TTopazXVirtualInstructionModeSpace; SetPropertyVariablenameEdit:
+  TTopazXVirtualInstructionMode);
+begin
+  //ModeSpaces := ModeSpaces or (ModeSpaces and );
+end;
 
 procedure TTopazXVirtualCode.Reset;
 begin
@@ -174,7 +245,7 @@ begin
         Result += ImmToString(rmReference) + ' [' + AddrToString(msDestination) + ']';
       viVar, viConst:
         Result += ImmToString(rmReference) + ': ' + AddrToString(msDestination);
-      viTest, viArgNew:
+      viTest:
         Result += AddrToString(msFirstSource);
       viJump, viJumpT, viJumpF:
         Result += '^' + ImmToString(rmImmediate);

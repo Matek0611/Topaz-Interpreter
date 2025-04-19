@@ -1606,6 +1606,10 @@ begin
   if AIsChar then Next;
 
   case FCurrent of
+    '[': begin
+      FTokens.Add(TTopazSourceToken.Create(stkMapSquareLeft, '#[', sp, FPosition));
+      exit;
+    end;
     '%': begin
       Next;
 

@@ -142,7 +142,7 @@ type
       stkAt, stkCaret,
       stkShl, stkShr,
       stkRoundLeft, stkRoundRight, stkSquareLeft, stkSquareRight,
-      stkCurlyLeft, stkCurlyRight,
+      stkCurlyLeft, stkCurlyRight, stkMapSquareLeft,
       stkDot, stkComma, stkColon, stkSemicolon, stkAssign,
       stkPlusEqual, stkMinusEqual, stkAsteriskEqual, stkDivEqual,
       stkShlEqual, stkShrEqual, stkPowEqual,
