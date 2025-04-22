@@ -1177,6 +1177,8 @@ type
     AFileName, AMsg: UnicodeString; APos: TTopazSourcePosition);
   TTopazXVirtualMachineByteCodeEmitted = procedure(AByteCode: TTopazXRuntimeCode;
     var ARun: Boolean);
+  TTopazXVirtualMachineBreakpoint = procedure(const AVirtualCode: TTopazXVirtualCode;
+    AChunk: TTopazXChunk);
 
   { TTopazXVirtualMachine }
 
@@ -1188,6 +1190,7 @@ type
     FLastError: TTopazExceptionInfo;
     FModules: TTopazXModules;
     FNamespaces: TTopazXNamespaces;
+    FOnBreakpoint: TTopazXVirtualMachineBreakpoint;
     FOnByteCodeEmitted: TTopazXVirtualMachineByteCodeEmitted;
     FOnWarning: TTopazXVirtualMachineWarning;
     FPackages: TTopazInternalPackageManager;
@@ -1243,7 +1246,8 @@ type
     property GC: TTopazXGarbageCollector read FGC;
     property OnWarning: TTopazXVirtualMachineWarning read FOnWarning write FOnWarning;
     property OnByteCodeEmitted: TTopazXVirtualMachineByteCodeEmitted read FOnByteCodeEmitted write FOnByteCodeEmitted;
-  end;
+    property OnBreakpoint: TTopazXVirtualMachineBreakpoint read FOnBreakpoint write FOnBreakpoint;
+    end;
 
 const
   SOURCE_FILE_READ_ERROR = '!SourceFile';
@@ -5496,9 +5500,6 @@ procedure TTopazXRegisters.TArgumentsStack.Push(AArgument: TTopazXObject);
 var
   cap: array of TTopazXObject = nil;
 begin
-  Item[FCurrentSize] := AArgument;
-  Inc(FCurrentSize);
-
   if FCurrentSize >= Size then begin
     if Size * 2 > MAX_ARGUMENT_REGISTERS_COUNT then
       raise ETopazRuntimeError.Create(recArgumentStackOverflow, []);
@@ -5506,6 +5507,10 @@ begin
     SetLength(cap, Size);
     Append(cap);
   end;
+
+  Item[FCurrentSize] := AArgument;
+  Inc(FCurrentSize);
+  AArgument.Connect;
 end;
 
 procedure TTopazXRegisters.TArgumentsStack.Release(const ASize: SizeInt;
@@ -5965,6 +5970,12 @@ var
     end;
   end;
 
+  procedure StoreXObjectAsArgument(AStore: Boolean; AObject: TTopazXObject); inline;
+  begin
+    if AStore then
+      Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Push(AObject);
+  end;
+
   procedure UpdatePos; inline;
   begin
     Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := pos;
@@ -5989,8 +6000,12 @@ var
   end;
 
   procedure DoStore; inline;
+  var
+    obj: TTopazXObject;
   begin
-    Modules[curmodule].Frames[curstackframe].Chunk.Registers[ACode[pos].Destination] := TTopazXObject(ACode[pos].Source.Immediate);
+    obj := TTopazXObject(ACode[pos].Source.Immediate);
+    Modules[curmodule].Frames[curstackframe].Chunk.Registers[ACode[pos].Destination] := obj;
+    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
   end;
 
   procedure DoMove; inline;
@@ -5999,6 +6014,7 @@ var
   begin
     obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
     SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
+    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
   end;
 
   procedure DoOpu; inline;
@@ -6018,6 +6034,7 @@ var
 
     FGC.Add(objr);
     SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], objr);
+    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, objr);
   end;
 
   procedure DoOpb; inline;
@@ -6038,6 +6055,7 @@ var
 
     FGC.Add(objr);
     SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], objr);
+    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, objr);
   end;
 
   procedure DoVarConst(isconst: Boolean); inline;
@@ -6241,10 +6259,10 @@ begin
       if KeyboardInterrupted then begin
         CancelKeyboardInterrupt;
         DoRaiseTopazException(recKeyboardInterrupt, []);
-      end;
-
-      if not InRange(Ord(ACode[pos].Instruction), Ord(Low(TTopazXVirtualInstruction)), Ord(High(TTopazXVirtualInstruction))) then
-        DoRaiseTopazException(recInvalidOperation, [Ord(ACode[pos].Instruction)]);
+      end else if not InRange(ACode[pos].CodeBytes[0], Ord(Low(TTopazXVirtualInstruction)), Ord(High(TTopazXVirtualInstruction))) then
+        DoRaiseTopazException(recInvalidOperation, [Ord(ACode[pos].Instruction)])
+      else if ACode[pos].HasBreakpoint and Assigned(FOnBreakpoint) then
+        FOnBreakpoint(ACode[pos], Modules[curmodule].Frames[curstackframe].Chunk);
 
       case ACode[pos].Instruction of
         viNop: ;
@@ -6346,6 +6364,7 @@ begin
   FGC := TTopazXGarbageCollector.Create;
   FOnWarning := nil;
   FOnByteCodeEmitted := nil;
+
 
   FLastError.Clear;
   FVerbosity := vmvModerate;

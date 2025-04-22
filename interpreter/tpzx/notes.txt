@@ -134,10 +134,10 @@ function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
   nNumberOfBytesToRead: Natural; var lpNumberOfBytesRead: Natural;
   lpOverlapped: Pointer): Boolean => external in 'kernel32'; // old
 
-
-external function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
+<external('ReadFileW' in 'kernel32')>
+function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
   nNumberOfBytesToRead: Natural; ref lpNumberOfBytesRead: Natural;
-  lpOverlapped: Pointer): Boolean as 1234 in 'kernel32';
+  lpOverlapped: Pointer): Boolean;
 
 
 type ID3DInclude = external interface

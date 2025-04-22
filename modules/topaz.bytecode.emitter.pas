@@ -2170,14 +2170,20 @@ procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
 type
   TRegisters = array of Boolean;
   TUsedRegisters = array of UInt32;
+const
+  DATAEX_STORE_ARG_SELF = 1;
 var
   Registers: TRegisters;
-  Arguments: SizeInt = 0;
 
-  procedure AddVirtualCode(AVirtualCode: TTopazXVirtualCode);
+  procedure AddVirtualCode(AVirtualCode: TTopazXVirtualCode); inline;
   begin
     SetLength(ACode, Length(ACode) + 1);
     ACode[High(ACode)] := AVirtualCode;
+  end;
+
+  procedure UpdateVirtualCodeBreakpoint(var AVirtualCode: TTopazXVirtualCode; AElement: TTopazAbstractElement); inline;
+  begin
+    AVirtualCode.HasBreakpoint := AElement.Breakpoint;
   end;
 
   function GetAvailableRegistry(AElement: TTopazAbstractElement; var AExprRegisters: TUsedRegisters): UInt32;
@@ -2300,7 +2306,7 @@ var
     AddVirtualCode(VirtualCode);
   end;
 
-  function AnalyzeExpression(e: TTopazExpression; var r: TUsedRegisters): UInt32; forward;
+  function AnalyzeExpression(e: TTopazExpression; var r: TUsedRegisters; a: Boolean; dataex: UInt8 = 0): UInt32; forward;
 
   procedure AnalyzeAttributes(s: TTopazStatement; AName: UInt32; var r: TUsedRegisters);
   var
@@ -2325,7 +2331,7 @@ var
           Source.Second := GetVarConstID(TTopazVarConstExpression(pe.Elements[i]));
         end else begin
           Modes[msSecondSource] := rmRegister;
-          Source.Second := AnalyzeExpression(pe.Elements[i], r);
+          Source.Second := AnalyzeExpression(pe.Elements[i], r, false);
         end;
       end;
 
@@ -2333,7 +2339,7 @@ var
     end;
   end;
 
-  function AnalyzeExpression(e: TTopazExpression; var r: TUsedRegisters): UInt32;
+  function AnalyzeExpression(e: TTopazExpression; var r: TUsedRegisters; a: Boolean; dataex: UInt8 = 0): UInt32;
   var
     h: UInt32;
 
@@ -2342,7 +2348,7 @@ var
       AnalyzeDocPos(e.StartPos);
     end;
 
-    function AnalyzeLiteralUnary(var ARegister: UInt32): Boolean; inline;
+    function AnalyzeLiteralUnary(var ARegister: UInt32; a: Boolean): Boolean; inline;
     var
       obj, objr: TTopazXManagedObject;
       operand: TTopazObjectKind;
@@ -2366,10 +2372,10 @@ var
       if not obj.IsManaged then
         obj.Free;
 
-      ARegister := AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand), r);
+      ARegister := AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand), r, a);
     end;
 
-    function AnalyzeLiteralBinary(var ARegister: UInt32): Boolean; inline;
+    function AnalyzeLiteralBinary(var ARegister: UInt32; a: Boolean): Boolean; inline;
     var
       objl, objr, objres: TTopazXManagedObject;
       operandl, operandr, ures: TTopazObjectKind;
@@ -2396,7 +2402,7 @@ var
       if not objl.IsManaged then
         objl.Free;
 
-      ARegister := AnalyzeExpression(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left), r);
+      ARegister := AnalyzeExpression(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left), r, a);
     end;
 
   var
@@ -2410,16 +2416,19 @@ var
           Instruction := viStore;
           Modes[msDestination] := rmRegister;
           Destination := GetAvailableRegistry(e, r);
-          Source.Immediate := PtrUInt(FVM.GetLiteralEx(e));
+          Source.Immediate := {%H-}PtrUInt(FVM.GetLiteralEx(e));
         end;
+
+        UpdateVirtualCodeBreakpoint(VirtualCode, e);
         AddVirtualCode(VirtualCode);
+
         Result := VirtualCode.Destination;
       end;
       ekVarConst:
         Result := GetVarConstID(TTopazVarConstExpression(e));
       ekUnary: begin
         if (TTopazUnaryExpression(e).Operand.Kind = ekLiteral) and
-          AnalyzeLiteralUnary(Result) then exit;
+          AnalyzeLiteralUnary(Result, a) then exit;
 
         with VirtualCode do begin
           Reset;
@@ -2430,23 +2439,25 @@ var
             Modes[msFirstSource] := rmReference;
             Source.First := GetVarConstID(TTopazVarConstExpression(TTopazUnaryExpression(e).Operand));
           end else begin
-            Reg := AnalyzeExpression(TTopazUnaryExpression(e).Operand, r);
+            Reg := AnalyzeExpression(TTopazUnaryExpression(e).Operand, r, false);
             Modes[msFirstSource] := rmRegister;
             Source.First := Reg;
           end;
 
           Modes[msDestination] := rmRegister;
           Destination := Reg;
+          StoredAsArgument := a;
         end;
 
         AnalyzeInternalPos;
+        UpdateVirtualCodeBreakpoint(VirtualCode, e);
         AddVirtualCode(VirtualCode);
         Result := VirtualCode.Destination;
       end;
       ekBinary: begin
         if (TTopazBinaryExpression(e).Left.Kind = ekLiteral) and
           (TTopazBinaryExpression(e).Right.Kind = ekLiteral) and
-          AnalyzeLiteralBinary(Result) then exit;
+          AnalyzeLiteralBinary(Result, a) then exit;
 
         with VirtualCode do begin
           Reset;
@@ -2457,7 +2468,7 @@ var
             Source.First := GetVarConstID(TTopazVarConstExpression(TTopazBinaryExpression(e).Left));
           end else begin
             Modes[msFirstSource] := rmRegister;
-            Source.First := AnalyzeExpression(TTopazBinaryExpression(e).Left, r);
+            Source.First := AnalyzeExpression(TTopazBinaryExpression(e).Left, r, false);
           end;
 
           if TTopazBinaryExpression(e).Right.Kind.EmitsVarRef then begin
@@ -2465,7 +2476,7 @@ var
             Source.Second := GetVarConstID(TTopazVarConstExpression(TTopazBinaryExpression(e).Right));
           end else begin
             Modes[msSecondSource] := rmRegister;
-            Source.Second := AnalyzeExpression(TTopazBinaryExpression(e).Right, r);
+            Source.Second := AnalyzeExpression(TTopazBinaryExpression(e).Right, r, false);
           end;
 
           Modes[msDestination] := rmRegister;
@@ -2476,9 +2487,12 @@ var
             Destination := Source.Second
           else
             Destination := Source.First;
+
+          StoredAsArgument := a;
         end;
 
         AnalyzeInternalPos;
+        UpdateVirtualCodeBreakpoint(VirtualCode, e);
         AddVirtualCode(VirtualCode);
         Result := VirtualCode.Destination;
       end;
@@ -2489,8 +2503,9 @@ var
         VirtualCode.Reset;
         VirtualCode.Modes[msDestination] := rmReference;
         VirtualCode.Destination := h;
+        VirtualCode.StoredAsArgument := a;
 
-        Reg := AnalyzeExpression(TTopazAssignmentExpression(e).Value, r);
+        Reg := AnalyzeExpression(TTopazAssignmentExpression(e).Value, r, false);
         AnalyzeInternalPos;
 
         if TTopazAssignmentExpression(e).Operation.Kind in TopazShortAssignments then begin
@@ -2513,6 +2528,7 @@ var
             VirtualCode.Modes[msFirstSource] := rmRegister;
         end;
 
+        UpdateVirtualCodeBreakpoint(VirtualCode, e);
         AddVirtualCode(VirtualCode);
       end;
       ekCall: begin
@@ -2522,47 +2538,76 @@ var
         for i := 0 to TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size-1 do begin
           with VirtualCode do begin
             Reset;
-            Instruction := viArgNew;
-            Source.First := AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i], r);
+            Instruction := viMov;
+            Modes[msFirstSource] := rmReference;
+            Source.First := AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i], r, true);
 
-            if TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i].Kind.EmitsVarRef then
-              Modes[msFirstSource] := rmReference
-            else
-              Modes[msFirstSource] := rmRegister;
+            if TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i].Kind <> ekVarConst then
+              continue;
+
+            Modes[msDestination] := rmRegister;
+            Destination := GetAvailableRegistry(TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i], r);
+            StoredAsArgument := true;
           end;
+
+          UpdateVirtualCodeBreakpoint(VirtualCode, TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i]);
           AddVirtualCode(VirtualCode);
         end;
 
         with VirtualCode do begin
           Reset;
           Instruction := viCall;
+          StoredAsArgument := a;
 
-          if TTopazCallExpression(e).Callee.Kind.EmitsVarRef then begin
-            Modes[msDestination] := rmReference;
-            Destination := AnalyzeExpression(TTopazCallExpression(e).Callee, r);
-          end else begin
+          if (TTopazCallExpression(e).Callee.Kind = ekRetrieve)
+            and (TTopazRetrieveExpression(TTopazCallExpression(e).Callee).RKind = rkDot) then
+              Reg := DATAEX_STORE_ARG_SELF
+          else
+            Reg := 0;
+
+          Destination := AnalyzeExpression(TTopazCallExpression(e).Callee, r, false, Reg);
+
+          if TTopazCallExpression(e).Callee.Kind.EmitsVarRef then
+            Modes[msDestination] := rmReference
+          else
             Modes[msDestination] := rmRegister;
-            if (TTopazCallExpression(e).Callee.Kind = ekRetrieve)
-            and (TTopazRetrieveExpression(TTopazCallExpression(e).Callee).RKind = rkDot) then begin
-              with VirtualCodeEx do begin
-                Reset;
-                //Instruction := vi;
-              end;
-            end else Destination := AnalyzeExpression(TTopazCallExpression(e).Callee, r);
-          end;
 
           Source.Immediate := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size;
         end;
+
+        UpdateVirtualCodeBreakpoint(VirtualCode, e);
         AddVirtualCode(VirtualCode);
       end;
       ekRetrieve: begin
         with VirtualCode do begin
           Reset;
           Instruction := viMemb;
-          Destination := AnalyzeExpression(TTopazRetrieveExpression(e).Element, r);
+          Modes[msDestination] := rmRegister;
+          Destination := AnalyzeExpression(TTopazRetrieveExpression(e).Element, r, (dataex and DATAEX_STORE_ARG_SELF) <> 0);
+          StoredAsArgument := a;
 
+          if TTopazRetrieveExpression(e).Element.Kind.EmitsVarRef then begin
+            with VirtualCodeEx do begin
+              Reset;
+              Instruction := viMov;
+              StoredAsArgument := false;
+              Modes[msDestination] := rmRegister;
+              Destination := GetAvailableRegistry(TTopazRetrieveExpression(e).Element, r);
+              Modes[msFirstSource] := rmReference;
+              Source.First := VirtualCode.Destination;
 
+              AddVirtualCode(VirtualCodeEx);
+              VirtualCode.Destination := VirtualCodeEx.Destination;
+            end;
+          end;
+
+          h := Hash(TTopazRetrieveExpression(e).Identifier.Term);
+          FNames[h] := TTopazRetrieveExpression(e).Identifier.Term;
+          VirtualCode.Source.Immediate := GetStringLiteral(TTopazRetrieveExpression(e).Identifier.Term, h);
         end;
+
+        UpdateVirtualCodeBreakpoint(VirtualCode, e);
+        AddVirtualCode(VirtualCode);
       end;
 
 
@@ -2591,7 +2636,7 @@ var
     case s.Kind of
       skExpression:
         if TTopazExpressionStatement(s).Expression.Kind <> ekLiteral then
-          AnalyzeExpression(TTopazExpressionStatement(s).Expression, r);
+          AnalyzeExpression(TTopazExpressionStatement(s).Expression, r, false);
       skPack:
         for i := 0 to TTopazPackStatement(s).Statements.Count-1 do
           AnalyzeStatement(TTopazPackStatement(s).Statements[i], r);
@@ -2602,6 +2647,8 @@ var
             Instruction := viPushSF;
             Modes[msDestination] := rmImmediate;
           end;
+
+          UpdateVirtualCodeBreakpoint(VirtualCode, s);
           AddVirtualCode(VirtualCode);
 
           prevpos := High(ACode);
@@ -2642,7 +2689,7 @@ var
         end;
       skVarConstDecl: begin
         if Assigned(TTopazVarConstDeclStatement(s).Expression) then
-          vreg := AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, r);
+          vreg := AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, r, false);
 
         AnalyzeDocPos(TTopazVarConstDeclStatement(s).Name.StartPos);
 
@@ -2674,6 +2721,7 @@ var
           VirtualCode.Destination := vreg;
         end;
 
+        UpdateVirtualCodeBreakpoint(VirtualCode, s);
         AddVirtualCode(VirtualCode);
 
         //AnalyzeDirectives(s, h);
@@ -2710,7 +2758,7 @@ var
           VirtualCode.Instruction := viExit;
 
         if Assigned(TTopazExitStatement(s).CodeExpression) then begin
-          VirtualCode.Destination := AnalyzeExpression(TTopazExitStatement(s).CodeExpression, r);
+          VirtualCode.Destination := AnalyzeExpression(TTopazExitStatement(s).CodeExpression, r, false);
 
           if TTopazExitStatement(s).CodeExpression.Kind.EmitsVarRef then
             VirtualCode.Modes[msDestination] := rmReference
@@ -2718,18 +2766,20 @@ var
             VirtualCode.Modes[msDestination] := rmRegister;
         end;
 
+        UpdateVirtualCodeBreakpoint(VirtualCode, s);
         AddVirtualCode(VirtualCode);
       end;
       skIf: begin
         VirtualCode.Reset;
         VirtualCode.Instruction := viTest;
-        VirtualCode.Source.First := AnalyzeExpression(TTopazIfStatement(s).Condition, r);
+        VirtualCode.Source.First := AnalyzeExpression(TTopazIfStatement(s).Condition, r, false);
 
         if TTopazIfStatement(s).Condition.Kind.EmitsVarRef then
           VirtualCode.Modes[msFirstSource] := rmReference
         else
           VirtualCode.Modes[msFirstSource] := rmRegister;
 
+        UpdateVirtualCodeBreakpoint(VirtualCode, s);
         AddVirtualCode(VirtualCode);
 
         prevpos := Length(ACode);
@@ -2766,13 +2816,14 @@ var
 
         VirtualCode.Reset;
         VirtualCode.Instruction := viTest;
-        VirtualCode.Source.First := AnalyzeExpression(TTopazWhileStatement(s).Condition, r);
+        VirtualCode.Source.First := AnalyzeExpression(TTopazWhileStatement(s).Condition, r, false);
 
         if TTopazWhileStatement(s).Condition.Kind.EmitsVarRef then
           VirtualCode.Modes[msFirstSource] := rmReference
         else
           VirtualCode.Modes[msFirstSource] := rmRegister;
 
+        UpdateVirtualCodeBreakpoint(VirtualCode, s);
         AddVirtualCode(VirtualCode);
 
         VirtualCode.Reset;

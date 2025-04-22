@@ -54,34 +54,39 @@ type
     rmRegister = 3
   );
 
-  TTopazXVirtualFlags = (
-    vfNewArgument
-  );
-
   {$PACKENUM DEFAULT}
 
   { TTopazXVirtualCode }
 
   TTopazXVirtualCode = packed record
   private
+    function GetHasBreakpoint: Boolean; inline;
+    procedure SetHasBreakpoint(AValue: Boolean); inline;
+    function GetStoredAsArgument: Boolean; inline;
+    procedure SetStoredAsArgument(AValue: Boolean); inline;
     function GetModes(const ASpace: TTopazXVirtualInstructionModeSpace):
-      TTopazXVirtualInstructionMode;
+      TTopazXVirtualInstructionMode; inline;
     procedure SetModes(const ASpace: TTopazXVirtualInstructionModeSpace;
-      SetPropertyVariablenameEdit: TTopazXVirtualInstructionMode);
+      AValue: TTopazXVirtualInstructionMode); inline;
   public
     procedure Reset;
     function ToString: UnicodeString;
 
     property Modes[const ASpace: TTopazXVirtualInstructionModeSpace]: TTopazXVirtualInstructionMode read GetModes write SetModes;
+    property StoredAsArgument: Boolean read GetStoredAsArgument write SetStoredAsArgument;
+    property HasBreakpoint: Boolean read GetHasBreakpoint write SetHasBreakpoint;
   public
   case Byte of
     0: (
       Code: array [0..1] of UInt64;
     );
     1: (
+      CodeBytes: array[0..15] of UInt8;
+    );
+    2: (
       Instruction: TTopazXVirtualInstruction;
-      ModeSpaces: UInt16;
-      Flags: TTopazXVirtualFlags;
+      Properties: UInt8;
+      Metadata: UInt16;
       Destination: UInt32;
       Source: record
         case Boolean of
@@ -112,37 +117,21 @@ type
   end;
 
 const
-  MASK_VI_MODESPACES: UInt16 = %0110001100011000;
-  MASK_VI_MODES: UInt16 = %0001110011100111;
+  MASK_VI_MODESPACE_DEST = UInt8(%00000011);
+  MASK_VI_MODESPACE_1SRC = UInt8(%00001100);
+  MASK_VI_MODESPACE_2SRC = UInt8(%00110000);
+  MASK_VI_ARGUMENT_STACK = UInt8(%01000000);
+  MASK_VI_BREAKPOINT = UInt8(%10000000);
 
-  MASK_VI_MODESPACE_DEST: UInt16 = %0000000000011000; // poprawić: niepotrzebne te modespace, wystarczy podzielić miejsce na trzy
-  MASK_VI_MODESPACE_1SRC: UInt16 = %0000001100000000;
-  MASK_VI_MODESPACE_2SRC: UInt16 = %0110000000000000;
+  MASK_VI_MODESPACE_DEST_SHIFT = 0;
+  MASK_VI_MODESPACE_1SRC_SHIFT = MASK_VI_MODESPACE_DEST_SHIFT + 2;
+  MASK_VI_MODESPACE_2SRC_SHIFT = MASK_VI_MODESPACE_1SRC_SHIFT + 2;
 
-  MASK_VI_MODESPACE_DEST_SHIFT = 3;
-  MASK_VI_MODESPACE_1SRC_SHIFT = MASK_VI_MODESPACE_DEST_SHIFT + 5;
-  MASK_VI_MODESPACE_2SRC_SHIFT = MASK_VI_MODESPACE_1SRC_SHIFT + 4;
-
-  VI_MODESPACES_MASKS: array[TTopazXVirtualInstructionModeSpace] of UInt16 = (
+  VI_MODESPACES_MASKS: array[TTopazXVirtualInstructionModeSpace] of UInt8 = (
     MASK_VI_MODESPACE_DEST, MASK_VI_MODESPACE_1SRC, MASK_VI_MODESPACE_2SRC
   );
-  VI_MODESPACES_SHIFTS: array[TTopazXVirtualInstructionModeSpace] of UInt16 = (
+  VI_MODESPACES_SHIFTS: array[TTopazXVirtualInstructionModeSpace] of UInt8 = (
     MASK_VI_MODESPACE_DEST_SHIFT, MASK_VI_MODESPACE_1SRC_SHIFT, MASK_VI_MODESPACE_2SRC_SHIFT
-  );
-
-  MASK_VI_MODE_DEST: UInt16 = %0000000000000111;
-  MASK_VI_MODE_1SRC: UInt16 = %0000000011100000;
-  MASK_VI_MODE_2SRC: UInt16 = %0001110000000000;
-
-  MASK_VI_MODE_DEST_SHIFT = 0;
-  MASK_VI_MODE_1SRC_SHIFT = MASK_VI_MODE_DEST_SHIFT + 5;
-  MASK_VI_MODE_2SRC_SHIFT = MASK_VI_MODE_1SRC_SHIFT + 5;
-
-  VI_MODES_MASKS: array[TTopazXVirtualInstructionModeSpace] of UInt16 = (
-    MASK_VI_MODE_DEST, MASK_VI_MODE_1SRC, MASK_VI_MODE_2SRC
-  );
-  VI_MODES_SHIFTS: array[TTopazXVirtualInstructionModeSpace] of UInt16 = (
-    MASK_VI_MODE_DEST_SHIFT, MASK_VI_MODE_1SRC_SHIFT, MASK_VI_MODE_2SRC_SHIFT
   );
 
   MAX_REGISTERS_COUNT = High(UInt32) div (SizeOf(Pointer) * 1024);
@@ -175,17 +164,42 @@ end;
 
 { TTopazXVirtualCode }
 
+function TTopazXVirtualCode.GetHasBreakpoint: Boolean;
+begin
+  Result := (Properties and MASK_VI_BREAKPOINT) <> 0;
+end;
+
+procedure TTopazXVirtualCode.SetHasBreakpoint(AValue: Boolean);
+begin
+  Properties := Properties and not MASK_VI_BREAKPOINT;
+
+  if AValue then
+    Properties := Properties or MASK_VI_BREAKPOINT;
+end;
+
+function TTopazXVirtualCode.GetStoredAsArgument: Boolean;
+begin
+  Result := (Properties and MASK_VI_ARGUMENT_STACK) <> 0;
+end;
+
+procedure TTopazXVirtualCode.SetStoredAsArgument(AValue: Boolean);
+begin
+  Properties := Properties and not MASK_VI_ARGUMENT_STACK;
+
+  if AValue then
+    Properties := Properties or MASK_VI_ARGUMENT_STACK;
+end;
+
 function TTopazXVirtualCode.GetModes(const ASpace:
   TTopazXVirtualInstructionModeSpace): TTopazXVirtualInstructionMode;
 begin
-
+  Result := TTopazXVirtualInstructionMode((Properties and VI_MODESPACES_MASKS[ASpace]) shr VI_MODESPACES_SHIFTS[ASpace]);
 end;
 
 procedure TTopazXVirtualCode.SetModes(const ASpace:
-  TTopazXVirtualInstructionModeSpace; SetPropertyVariablenameEdit:
-  TTopazXVirtualInstructionMode);
+  TTopazXVirtualInstructionModeSpace; AValue: TTopazXVirtualInstructionMode);
 begin
-  //ModeSpaces := ModeSpaces or (ModeSpaces and );
+  Properties := Properties or ((Ord(AValue) shl VI_MODESPACES_SHIFTS[ASpace]) and VI_MODESPACES_MASKS[ASpace]);
 end;
 
 procedure TTopazXVirtualCode.Reset;
@@ -261,6 +275,9 @@ begin
       viNop, viPopSF, viCSe, viCSl: {...};
       else raise Exception.Create('');
     end;
+
+    if StoredAsArgument then
+      Result += ' !A';
   except
     Result := '';
   end;

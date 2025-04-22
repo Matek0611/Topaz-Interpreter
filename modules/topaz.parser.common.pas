@@ -65,6 +65,8 @@ type
   { TTopazAbstractElement }
 
   TTopazAbstractElement = class abstract(TInterfacedObject)
+  private
+    FBreakpoint: Boolean;
   protected
     FEndPos: TTopazSourcePosition;
     FStartPos: TTopazSourcePosition;
@@ -90,6 +92,7 @@ type
     property IsStatic: Boolean read FIsStatic write FIsStatic;
     property Attributes: TTopazExpression read FAttributes write FAttributes;
     property Doc: TTopazSourceString read FDoc write FDoc;
+    property Breakpoint: Boolean read FBreakpoint write FBreakpoint;
     property ClassStack: TTopazSourceStringArrayWrapper read FClassStack;
   end;
 
@@ -298,6 +301,7 @@ begin
   FIsStatic := false;
   FAttributes := nil;
   FDoc := '';
+  FBreakpoint := False;
   FClassStack.Reset;
 end;
 
