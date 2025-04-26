@@ -4,11 +4,11 @@
     <PathDelim Value="\"/>
     <Version Value="12"/>
     <BuildModes Active="Default"/>
-    <Units Count="8">
+    <Units Count="9">
       <Unit0>
         <Filename Value="topaz.lib.lpr"/>
         <IsPartOfProject Value="True"/>
-        <CursorPos X="30" Y="14"/>
+        <CursorPos X="7" Y="17"/>
         <UsageCount Value="26"/>
         <Loaded Value="True"/>
       </Unit0>
@@ -17,7 +17,8 @@
         <IsPartOfProject Value="True"/>
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
-        <CursorPos X="33" Y="13"/>
+        <TopLine Value="4"/>
+        <CursorPos X="16" Y="18"/>
         <UsageCount Value="26"/>
         <Loaded Value="True"/>
       </Unit1>
@@ -60,14 +61,23 @@
       <Unit7>
         <Filename Value="..\..\modules\topaz.lexer.pas"/>
         <UnitName Value="Topaz.Lexer"/>
-        <EditorIndex Value="2"/>
+        <EditorIndex Value="3"/>
         <TopLine Value="231"/>
         <CursorPos Y="240"/>
         <UsageCount Value="12"/>
         <Loaded Value="True"/>
       </Unit7>
+      <Unit8>
+        <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
+        <UnitName Value="Topaz.ByteCode.Interpreter"/>
+        <EditorIndex Value="2"/>
+        <TopLine Value="1232"/>
+        <CursorPos X="70" Y="1250"/>
+        <UsageCount Value="10"/>
+        <Loaded Value="True"/>
+      </Unit8>
     </Units>
-    <JumpHistory Count="14" HistoryIndex="13">
+    <JumpHistory Count="15" HistoryIndex="14">
       <Position1>
         <Filename Value="topaz.lib.elements.pas"/>
         <Caret Line="36" Column="22" TopLine="11"/>
@@ -123,6 +133,10 @@
         <Filename Value="topaz.lib.elements.pas"/>
         <Caret Line="87" Column="56" TopLine="68"/>
       </Position14>
+      <Position15>
+        <Filename Value="topaz.lib.elements.pas"/>
+        <Caret Line="27" Column="90" TopLine="4"/>
+      </Position15>
     </JumpHistory>
     <RunParams>
       <FormatVersion Value="2"/>

@@ -12,9 +12,10 @@ unit topaz.lib.elements;
 interface
 
 uses
-  Classes, SysUtils, Topaz.Interpreter;
+  Classes, SysUtils,
+  Topaz.ByteCode.Types, Topaz.ErrorCodes, Topaz.ByteCode.Interpreter;
 
-type
+type // todo...
 
   TTopazInterpreterHandle = type Pointer;
   TTopazInterpreterEventKind = (iekInput := 0, iekOutput, iekError, iekHint);

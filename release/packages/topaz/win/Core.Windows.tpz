@@ -1,5 +1,0 @@
-{ Topaz.Core.Windows }
-
-|if ndef(Windows)|
-  exit;
-|end|

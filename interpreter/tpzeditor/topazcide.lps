@@ -20,7 +20,7 @@
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="UnitMain"/>
         <IsVisibleTab Value="True"/>
-        <TopLine Value="299"/>
+        <TopLine Value="300"/>
         <CursorPos X="29" Y="309"/>
         <UsageCount Value="212"/>
         <Loaded Value="True"/>

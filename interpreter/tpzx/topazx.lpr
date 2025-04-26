@@ -24,7 +24,7 @@ uses
   Windows,
   {$ENDIF}
   Classes, SysUtils, CustApp, Math,
-  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI,
+  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI, Topaz.UI,
   Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types;
 
 {$R *.res}
@@ -271,6 +271,8 @@ begin
     ConsoleErrorLine(UnicodeFormat(TopazOtherErrorName + ': ' + '%s', [StringReplace(E.ToString, LineEnding, ' ', [rfReplaceAll])]), ConsoleRGB(255, 0, 0));
 end;
 
+var app: PTopazUIApplication; wnd: PTopazUIWindow;
+
 begin
   {$IFDEF WINDOWS}
   SetConsoleTitle(PChar('Topaz ' + '%d.%d'.Format([TOPAZ_MAJOR, TOPAZ_MINOR])));
@@ -278,6 +280,23 @@ begin
   OldConsoleEncoding := GetConsoleOutputCP;
   SetConsoleOutputCP(CP_UTF16);
   {$ENDIF}
+
+  New(app);
+  try
+    app^.Init;
+    New(wnd);
+    try
+      wnd^.Init(wnd, app, nil);
+      wnd^.Show;
+      app^.Run;
+    finally
+      wnd^.Done;
+      Dispose(wnd);
+    end;
+  finally
+    app^.Done;
+    Dispose(app);
+  end;
 
   Application := TTopazXApplication.Create(nil);
   try

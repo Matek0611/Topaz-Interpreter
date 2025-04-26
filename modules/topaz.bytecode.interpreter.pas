@@ -751,6 +751,14 @@ type
     property Returns: TTopazXType read FReturns write FReturns;
   end;
 
+  { TTopazXTypeRecordField }
+
+  TTopazXTypeRecordField = packed record
+  public
+    Offset: SizeUInt;
+    XType: TTopazXType;
+  end;
+
   { TTopazXTypeRecord }
 
   TTopazXTypeRecord = class(TTopazXType)
@@ -1024,11 +1032,12 @@ type
   TTopazXFunctionParamPrototypes = class(specialize TTopazList<TTopazXFunctionParamPrototype>);
 
   TTopazXFunctionPrototypeFlag = (
-      fpfExternal, fpfStatic, fpfVariadic, fpfMappedArgs,
-      fpfPrivate, fpfProtected, fpfPublic,
-      fpfMethod, fpfConstructor, fpfDestructor,
-      fpfOperator, fpfGenerator
-    );
+    fpfInternal,
+    fpfExternal, fpfStatic, fpfVariadic, fpfMappedArgs,
+    fpfPrivate, fpfProtected, fpfPublic,
+    fpfMethod, fpfConstructor, fpfDestructor,
+    fpfOperator, fpfGenerator
+  );
   TTopazXFunctionPrototypeFlags = set of TTopazXFunctionPrototypeFlag;
 
   { TTopazXFunctionPrototype }
@@ -1064,7 +1073,7 @@ type
     FPrototype: TTopazXFunctionPrototype;
     FRuntimeCode: TTopazXRuntimeCode;
   public
-    constructor Create(const AIsGeneric: Boolean); reintroduce;
+    constructor Create;
     destructor Destroy; override;
 
     property Prototype: TTopazXFunctionPrototype read FPrototype;
@@ -1135,6 +1144,7 @@ type
     FFrames: TTopazXStackFrames;
     FID: SizeInt;
     FLocation: TTopazSourceString;
+    FTypes: TTopazXTypes;
     FVM: TTopazXVirtualMachine;
   public
     constructor Create(AVM: TTopazXVirtualMachine; ALocation, AAliasName: TTopazSourceString);
@@ -1142,11 +1152,15 @@ type
 
     procedure ResetFrames;
 
+    procedure AddType(AType: TTopazXType);
+    procedure AddVariable(AVariable: TTopazXAnyVariable);
+
     property ID: SizeInt read FID;
     property VM: TTopazXVirtualMachine read FVM;
     property Frames: TTopazXStackFrames read FFrames;
     property Location: TTopazSourceString read FLocation;
     property AliasHash: UInt32 read FAliasHash;
+    property Types: TTopazXTypes read FTypes;
   end;
 
   TTopazXModules = class(specialize TTopazXClassIdentifiersMap<TTopazXModule>);
@@ -1216,9 +1230,9 @@ type
 
     procedure AddGlobalType(AType: TTopazXType);
     procedure AddGlobalVarConst(AVarConst: TTopazXVariable);
-    procedure AddGlobalFunction(AFunc: TTopazXFunction);
 
     function HasGlobalType(AID: UInt32): Boolean; override;
+    function HasType(AModuleID, ATypeID: UInt32): Boolean; override;
     function GetLiteralEx(AValue: Pointer): Pointer; override;
     function GetPreprocessorEx: Pointer; override;
 
@@ -5633,7 +5647,7 @@ end;
 
 { TTopazXFunctionOverload }
 
-constructor TTopazXFunctionOverload.Create(const AIsGeneric: Boolean);
+constructor TTopazXFunctionOverload.Create;
 begin
   inherited Create;
 
@@ -5768,6 +5782,7 @@ begin
   FID := Hash(ALocation);
   FLocation := ALocation;
   FAliasHash := Hash(AAliasName);
+  FTypes := TTopazXTypes.Create;
 
   FFrames := TTopazXStackFrames.Create;
   ResetFrames;
@@ -5776,6 +5791,7 @@ end;
 destructor TTopazXModule.Destroy;
 begin
   FFrames.Free;
+  FTypes.Free;
 
   inherited Destroy;
 end;
@@ -5784,6 +5800,16 @@ procedure TTopazXModule.ResetFrames;
 begin
   FFrames.Clear;
   FFrames.Add(TTopazXStackFrame.Create(FVM, nil, FID, 0, 0));
+end;
+
+procedure TTopazXModule.AddType(AType: TTopazXType);
+begin
+
+end;
+
+procedure TTopazXModule.AddVariable(AVariable: TTopazXAnyVariable);
+begin
+
 end;
 
 { TTopazXNamespace }
@@ -6523,14 +6549,16 @@ begin
   FGlobalVarConst[nhash] := AVarConst;
 end;
 
-procedure TTopazXVirtualMachine.AddGlobalFunction(AFunc: TTopazXFunction);
-begin
-  //todo
-end;
-
 function TTopazXVirtualMachine.HasGlobalType(AID: UInt32): Boolean;
 begin
   Result := GlobalTypes.FindOnly(AID);
+end;
+
+function TTopazXVirtualMachine.HasType(AModuleID, ATypeID: UInt32): Boolean;
+var
+  m: TTopazXModule;
+begin
+  Result := FModules.FindOnly(AModuleID, m) and m.Types.FindOnly(ATypeID);
 end;
 
 function TTopazXVirtualMachine.GetLiteralEx(AValue: Pointer): Pointer;

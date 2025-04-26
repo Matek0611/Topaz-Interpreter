@@ -103,6 +103,7 @@ type
   TTopazVirtualMachineBase = class
   public
     function HasGlobalType(AID: UInt32): Boolean; virtual;
+    function HasType(AModuleID, ATypeID: UInt32): Boolean; virtual;
     function GetLiteralEx(AValue: Pointer): Pointer; virtual;
     function GetPreprocessorEx: Pointer; virtual;
 
@@ -288,6 +289,11 @@ end;
 { TTopazVirtualMachineBase }
 
 function TTopazVirtualMachineBase.HasGlobalType(AID: UInt32): Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.HasType(AModuleID, ATypeID: UInt32): Boolean;
 begin
   Result := False;
 end;

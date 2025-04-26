@@ -16,7 +16,8 @@ unit Topaz.ByteCode.Operators;
 interface
 
 uses
-  Classes, SysUtils, StrUtils, Topaz.SourceUtils, Math;
+  Classes, SysUtils, StrUtils, Math,
+  Topaz.SourceUtils;
 
 type
 

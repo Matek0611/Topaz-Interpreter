@@ -19,9 +19,14 @@ uses
   {$else}
   BaseUnix,
   {$endif}
-  Topaz.SourceUtils, Topaz.FastContainers, Topaz.Regex, Topaz.ErrorCodes;
+  Topaz.SourceUtils, Topaz.FastContainers, Topaz.Regex, Topaz.ErrorCodes,
+  Topaz.ByteCode.Types;
+
+
 
 implementation
+
+uses Topaz.ByteCode.Interpreter;
 
 end.
 
