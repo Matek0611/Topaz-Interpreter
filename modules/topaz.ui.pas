@@ -26,7 +26,7 @@ type
     uiePaint
   );
 
-  TTopazUIEvent = procedure(AType: TTopazUIEventType; AData: Pointer);
+  TTopazUIEvent = procedure(AType: TTopazUIEventType; AData, AResult: Pointer);
 
   { TTopazUIBoxPart }
 
@@ -66,6 +66,12 @@ type
   );
   TTopazUIWindowUpdateParts = set of TTopazUIWindowUpdatePart;
 
+  TTopazUIWindowBorderStyle = (
+    wbsNormal,
+    wbsPlain, wbsBorderless,
+    wbsDialog, wbsUtility
+  );
+
   { TTopazUIWindow }
 
   TTopazUIWindow = packed record
@@ -74,6 +80,8 @@ type
     Application: PTopazUIApplication;
     Parent: PTopazUIWindow;
     Title: UnicodeString;
+    Sizeable: Boolean;
+    BorderStyle: TTopazUIWindowBorderStyle;
   public
     procedure Init(ASelf: PTopazUIWindow; AApplication: PTopazUIApplication;
       AParent: PTopazUIWindow);

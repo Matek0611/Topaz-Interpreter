@@ -11,6 +11,9 @@ var
   pstruct: TPAINTSTRUCT;
   hd: HDC;
   bgbrush: HBRUSH;
+  padding: LongInt;
+  ncparams: PNCCALCSIZEPARAMS;
+  sframe: TSize;
 
   function HasEvent: Boolean;
   begin
@@ -26,7 +29,7 @@ begin
   case AMessage of
     WM_CREATE: begin
       if HasEvent then
-        Self^.Base.Events(uieCreate, nil);
+        Self^.Base.Events(uieCreate, nil, nil);
 
       GetWindowRect(AHandle, wrect{%H-});
       SetWindowPos(AHandle, 0, wrect.Left, wrect.Top,
@@ -35,7 +38,7 @@ begin
     end;
     WM_DESTROY: begin
       if HasEvent then
-        Self^.Base.Events(uieDestroy, nil);
+        Self^.Base.Events(uieDestroy, nil, nil);
 
       PostQuitMessage(0);
       exit(0);
@@ -48,11 +51,25 @@ begin
       EndPaint(AHandle, pstruct);
 
       if HasEvent then
-        Self^.Base.Events(uiePaint, nil);
+        Self^.Base.Events(uiePaint, nil, nil);
     end;
     WM_NCCALCSIZE:
-    if (AWParam <> 0) and Assigned(Self) then begin
+    if (AWParam <> 0) and Assigned(Self) and (Self^.BorderStyle = wbsBorderless) then begin
+      padding := Self^.Application^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
+      ncparams := {%H-}PNCCALCSIZEPARAMS(ALParam);
+      sframe := TSize.Create(
+        Self^.Application^.ScaleValue(GetSystemMetrics(SM_CXFRAME)),
+        Self^.Application^.ScaleValue(GetSystemMetrics(SM_CYFRAME))
+      );
 
+      ncparams^.rgrc[0].Right -= sframe.cx + padding;
+      ncparams^.rgrc[0].Left += sframe.cx + padding;
+      ncparams^.rgrc[0].Bottom -= sframe.cy + padding;
+
+      exit(0);
+    end;
+    WM_NCHITTEST: begin
+      //exit(HTCLIENT);
     end;
 
   end;
@@ -115,6 +132,8 @@ begin
   Base.Box.Height := TOPAZ_WINDOW_HEIGHT_DEF;
 
   Title := 'Window';
+  Sizeable := true;
+  BorderStyle := wbsNormal;
 
   if Assigned(Parent) then
     hparent := Parent^.Base.Handle;
