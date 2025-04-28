@@ -4,16 +4,43 @@ const
   TOPAZ_WND_CLASS_NAME: PWideChar = 'TOPAZ_WINDOW';
 
 
+function TopazToColorRef(AColor: TTopazUIColor): TCOLORREF; inline;
+begin
+  AColor := AColor shr 8;
+  Result := (AColor shr 16) or (AColor and $FF00) or ((AColor and $FF) shl 16);
+end;
+
+function IsWindowMaximized(AHandle: HWND): Boolean;
+var
+  plc: WINDOWPLACEMENT;
+begin
+  FillChar(plc{%H-}, SizeOf(plc), 0);
+  plc.length := SizeOf(plc);
+
+  Result := GetWindowPlacement(AHandle, plc) and (plc.showCmd = SW_SHOWMAXIMIZED);
+end;
+
+procedure WindowFrameChanged(AHandle: HWND);
+var
+  wrect: TRect;
+begin
+  GetWindowRect(AHandle, wrect{%H-});
+  SetWindowPos(AHandle, 0, wrect.Left, wrect.Top,
+    wrect.Right - wrect.Left, wrect.Bottom - wrect.Top,
+    SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE);
+end;
+
 function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
 var
   Self: PTopazUIWindow = nil;
-  wrect: TRect;
   pstruct: TPAINTSTRUCT;
   hd: HDC;
   bgbrush: HBRUSH;
   padding: LongInt;
   ncparams: PNCCALCSIZEPARAMS;
   sframe: TSize;
+  hit: LRESULT;
+  wrect: TRect;
 
   function HasEvent: Boolean;
   begin
@@ -31,10 +58,7 @@ begin
       if HasEvent then
         Self^.Base.Events(uieCreate, nil, nil);
 
-      GetWindowRect(AHandle, wrect{%H-});
-      SetWindowPos(AHandle, 0, wrect.Left, wrect.Top,
-        wrect.Right - wrect.Left, wrect.Bottom - wrect.Top,
-        SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE);
+      WindowFrameChanged(AHandle);
     end;
     WM_DESTROY: begin
       if HasEvent then
@@ -43,18 +67,30 @@ begin
       PostQuitMessage(0);
       exit(0);
     end;
-    WM_PAINT: begin
+    WM_PAINT: if Assigned(Self) then begin
       hd := BeginPaint(AHandle, pstruct{%H-});
-      bgbrush := CreateSolidBrush(RGB(250, 250, 250));
+
+      bgbrush := CreateSolidBrush(TopazToColorRef(Self^.Color));
       FillRect(hd, pstruct.rcPaint, bgbrush);
       DeleteObject(bgbrush);
+
+      if (Self^.BorderStyle <> wbsPlain) and Assigned(Self^.Application) then begin
+        bgbrush := GetStockObject(BLACK_BRUSH);
+        FillRect(hd, TRect.Create(pstruct.rcPaint.Left, pstruct.rcPaint.Top, pstruct.rcPaint.Right, pstruct.rcPaint.Top + Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Top)), bgbrush);
+        FillRect(hd, TRect.Create(pstruct.rcPaint.Left, pstruct.rcPaint.Bottom - Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Bottom), pstruct.rcPaint.Right, pstruct.rcPaint.Bottom), bgbrush);
+        FillRect(hd, TRect.Create(pstruct.rcPaint.Left, pstruct.rcPaint.Top, pstruct.rcPaint.Left + Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Left), pstruct.rcPaint.Bottom), bgbrush);
+        FillRect(hd, TRect.Create(pstruct.rcPaint.Right - Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Right), pstruct.rcPaint.Top, pstruct.rcPaint.Right, pstruct.rcPaint.Bottom), bgbrush);
+      end;
+
       EndPaint(AHandle, pstruct);
 
-      if HasEvent then
-        Self^.Base.Events(uiePaint, nil, nil);
+      if HasEvent then begin
+        Self^.Base.Events(uiePaintContent, nil, nil);
+        Self^.Base.Events(uiePaintTitlebar, nil, nil); // fix rects (2 param)
+      end;
     end;
     WM_NCCALCSIZE:
-    if (AWParam <> 0) and Assigned(Self) and (Self^.BorderStyle = wbsBorderless) then begin
+    if (AWParam <> 0) and Assigned(Self) and (Self^.BorderStyle <> wbsPlain) and (not Self^.Titlebar.Visible) then begin
       padding := Self^.Application^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
       ncparams := {%H-}PNCCALCSIZEPARAMS(ALParam);
       sframe := TSize.Create(
@@ -66,10 +102,40 @@ begin
       ncparams^.rgrc[0].Left += sframe.cx + padding;
       ncparams^.rgrc[0].Bottom -= sframe.cy + padding;
 
+      if IsWindowMaximized(AHandle) then
+        ncparams^.rgrc[0].Top += padding;
+
       exit(0);
     end;
-    WM_NCHITTEST: begin
-      //exit(HTCLIENT);
+    WM_NCHITTEST: if Assigned(Self) then begin
+      if HasEvent and Self^.Base.Events(uieHitTest, nil, @Result) then
+        exit;
+
+      if Self^.BorderStyle = wbsPlain then
+        exit(HTCLIENT);
+
+      hit := DefWindowProcW(AHandle, AMessage, AWParam, ALParam);
+      if (Self^.BorderStyle <> wbsPlain) and (Self^.Titlebar.Visible)
+        and (hit in [HTNOWHERE, HTRIGHT, HTLEFT, HTTOP, HTBOTTOM, HTTOPLEFT, HTTOPRIGHT, HTBOTTOMRIGHT, HTBOTTOMLEFT]) then
+          exit(hit);
+
+      GetClientRect(AHandle, wrect{%H-});
+      wrect.Left += Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Left);
+      wrect.Top += Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Top);
+      wrect.Right -= Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Right);
+      wrect.Bottom -= Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Bottom);
+
+      if wrect.Contains(Self^.MousePosition) then
+        exit(HTCLIENT);
+    end;
+    WM_NCMOUSEMOVE: ;
+    WM_MOUSEMOVE: if Assigned(Self) then begin
+      if GetCursorPos(Self^.MousePosition) then
+        ScreenToClient(AHandle, Self^.MousePosition)
+      else
+        Self^.MousePosition := TPoint.Create(-1, -1);
+
+
     end;
 
   end;
@@ -81,6 +147,8 @@ procedure InitializeUI;
 var
   wndcls: WNDCLASSEXW;
 begin
+  InitDwmLibrary;
+
   FillChar(wndcls{%H-}, SizeOf(WNDCLASSEXW), 0);
   wndcls.cbSize := SizeOf(WNDCLASSEXW);
   wndcls.lpszClassName := TOPAZ_WND_CLASS_NAME;
@@ -122,28 +190,34 @@ begin
   Parent := AParent;
 
   Base.Reset;
-  Base.Box.Padding := TTopazUIBoxPart.Create(
-    GetSystemMetrics(SM_CXFRAME), GetSystemMetrics(SM_CYFRAME)
-  );
+  Base.Box.Padding := TTopazUIBoxPart.Create(0);
   Base.Box.Margins := TTopazUIBoxPart.Create(0);
   Base.Box.Left := 0;
   Base.Box.Top := 0;
   Base.Box.Width := TOPAZ_WINDOW_WIDTH_DEF;
   Base.Box.Height := TOPAZ_WINDOW_HEIGHT_DEF;
 
-  Title := 'Window';
+  Titlebar.Title := TOPAZ_WINDOW_TITLE;
+  Titlebar.Buttons := [wtbMinimize, wtbMaximizeOrRestore, wtbClose];
+  Titlebar.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
+  Titlebar.Visible := true;
+
   Sizeable := true;
   BorderStyle := wbsNormal;
+  Color := TOPAZ_WINDOW_COLOR;
+  MousePosition := TPoint.Zero;
 
   if Assigned(Parent) then
     hparent := Parent^.Base.Handle;
 
   Base.Handle := CreateWindowExW(
-    WS_EX_OVERLAPPEDWINDOW, TOPAZ_WND_CLASS_NAME, PWideChar(Title),
+    WS_EX_APPWINDOW, TOPAZ_WND_CLASS_NAME, PWideChar(Titlebar.Title),
     WS_THICKFRAME or WS_SYSMENU or WS_MAXIMIZEBOX or WS_MINIMIZEBOX,
     0, 0, Application^.ScaleValue(Base.Box.Width), Application^.ScaleValue(Base.Box.Height),
     hparent, 0, HINSTANCE, ASelf
   );
+
+  Update([wupBoxPadding, wupTitlebarColor]);
 end;
 
 procedure TTopazUIWindow.Done;
@@ -156,17 +230,58 @@ end;
 
 procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
-  procedure UpdateTitle;
+  procedure UpdateBoxPadding; inline;
+  var
+    padding: MARGINS;
   begin
-    SetWindowTextW(Base.Handle, PWideChar(Title));
+    if (BorderStyle = wbsPlain) or not Assigned(DwmExtendFrameIntoClientArea) or not Assigned(Application) then
+      exit;
+
+    padding.cxLeftWidth := Application^.ScaleValue(Base.Box.Padding.Left);
+    padding.cyTopHeight := Application^.ScaleValue(Base.Box.Padding.Top);
+    padding.cxRightWidth := Application^.ScaleValue(Base.Box.Padding.Right);
+    padding.cyBottomHeight := Application^.ScaleValue(Base.Box.Padding.Bottom);
+
+    DwmExtendFrameIntoClientArea(Base.Handle, @padding);
+    WindowFrameChanged(Base.Handle);
+  end;
+
+  procedure UpdateTitle; inline;
+  begin
+    SetWindowTextW(Base.Handle, PWideChar(Titlebar.Title));
+  end;
+
+  procedure UpdateTitlebarColor; inline;
+  const
+    DWMWA_BORDER_COLOR = 34;
+    DWMWA_CAPTION_COLOR = 35;
+  var
+    tbcolor: TCOLORREF;
+  begin
+    tbcolor := TopazToColorRef(Titlebar.Color);
+
+    if not Assigned(DwmSetWindowAttribute) then
+      exit;
+
+    DwmSetWindowAttribute(Base.Handle, DWMWA_CAPTION_COLOR, @tbcolor, SizeOf(tbcolor));
+    DwmSetWindowAttribute(Base.Handle, DWMWA_BORDER_COLOR, @tbcolor, SizeOf(tbcolor));
   end;
 
 begin
   if not Base.Initialized then
     exit;
 
+  if wupBoxPadding in AParts then
+    UpdateBoxPadding;
+
   if wupTitle in AParts then
     UpdateTitle;
+
+  if wupTitlebarColor in AParts then
+    UpdateTitlebarColor;
+
+  if wupTitlebarVisibility in AParts then
+    WindowFrameChanged(Base.Handle);
 
 
 end;

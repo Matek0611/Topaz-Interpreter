@@ -10,7 +10,7 @@ uses
   MacOSAll, CocoaAll,
   {$ENDIF}
   {$IFDEF WINDOWS}
-  Windows, ComObj,
+  Windows, ComObj, DwmApi, UxTheme,
   {$ENDIF}
   Classes, SysUtils;
 
@@ -21,12 +21,15 @@ type
   PTopazUIApplication = ^TTopazUIApplication;
   PTopazUIWindow = ^TTopazUIWindow;
 
+  TTopazUIColor = $00000000..$FFFFFFFF; // #RRGGBBAA
+
   TTopazUIEventType = (
     uieCreate, uieDestroy,
-    uiePaint
+    uiePaintContent, uiePaintTitlebar,
+    uieHitTest
   );
 
-  TTopazUIEvent = procedure(AType: TTopazUIEventType; AData, AResult: Pointer);
+  TTopazUIEvent = function(AType: TTopazUIEventType; AData, AResult: Pointer): Boolean;
 
   { TTopazUIBoxPart }
 
@@ -61,16 +64,36 @@ type
   end;
 
   TTopazUIWindowUpdatePart = (
+    wupBoxMargins, wupBoxPadding,
     wupTitle,
-    wupBoxMargins, wupBoxPadding
+    wupTitlebarButtons, wupTitlebarColor, wupTitlebarVisibility,
+    wupSizeable, wupBorderStyle, wupColor
   );
   TTopazUIWindowUpdateParts = set of TTopazUIWindowUpdatePart;
 
   TTopazUIWindowBorderStyle = (
-    wbsNormal,
-    wbsPlain, wbsBorderless,
-    wbsDialog, wbsUtility
+    wbsNormal, wbsDialog, wbsUtility, wbsPlain
   );
+
+  TTopazUIWindowEffect = (
+    weDark = 1, weShadow, weBlur
+  );
+  TTopazUIWindowEffects = set of TTopazUIWindowEffect;
+
+  TTopazUIWindowTitlebarButton = (
+    wtbMinimize, wtbMaximizeOrRestore, wtbClose
+  );
+  TTopazUIWindowTitlebarButtons = set of TTopazUIWindowTitlebarButton;
+
+  { TTopazUIWindowTitlebar }
+
+  TTopazUIWindowTitlebar = packed record
+  public
+    Title: UnicodeString;
+    Buttons: TTopazUIWindowTitlebarButtons;
+    Color: TTopazUIColor;
+    Visible: Boolean;
+  end;
 
   { TTopazUIWindow }
 
@@ -79,9 +102,12 @@ type
     Base: TTopazUIControl;
     Application: PTopazUIApplication;
     Parent: PTopazUIWindow;
-    Title: UnicodeString;
+    Titlebar: TTopazUIWindowTitlebar;
     Sizeable: Boolean;
     BorderStyle: TTopazUIWindowBorderStyle;
+    Color: TTopazUIColor;
+    Effects: TTopazUIWindowEffects;
+    MousePosition: TPoint;
   public
     procedure Init(ASelf: PTopazUIWindow; AApplication: PTopazUIApplication;
       AParent: PTopazUIWindow);
@@ -114,6 +140,9 @@ type
 const
   TOPAZ_WINDOW_WIDTH_DEF = 350;
   TOPAZ_WINDOW_HEIGHT_DEF = 200;
+  TOPAZ_WINDOW_COLOR = $F7F8FAFF;
+  TOPAZ_WINDOW_TITLEBAR_COLOR = $185ABDFF;
+  TOPAZ_WINDOW_TITLE = 'Window';
 
 implementation
 
@@ -141,7 +170,7 @@ end;
 constructor TTopazUIBoxPart.Create(AAll: Int64);
 begin
   Left := AAll;
-  Right := AAll;
+  Top := AAll;
   Right := AAll;
   Bottom := AAll;
 end;

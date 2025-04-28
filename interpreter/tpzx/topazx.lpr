@@ -287,6 +287,8 @@ begin
     New(wnd);
     try
       wnd^.Init(wnd, app, nil);
+      wnd^.Titlebar.Visible := false;
+      wnd^.Update([wupTitlebarVisibility]);
       wnd^.Show;
       app^.Run;
     finally
