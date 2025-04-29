@@ -288,7 +288,8 @@ begin
     try
       wnd^.Init(wnd, app, nil);
       wnd^.Titlebar.Visible := false;
-      wnd^.Update([wupTitlebarVisibility]);
+      wnd^.Base.Box.Padding.Top := 50;
+      wnd^.Update([wupTitlebarVisibility, wupBoxPadding]);
       wnd^.Show;
       app^.Run;
     finally

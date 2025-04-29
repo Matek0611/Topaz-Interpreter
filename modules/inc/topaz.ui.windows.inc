@@ -39,7 +39,6 @@ var
   padding: LongInt;
   ncparams: PNCCALCSIZEPARAMS;
   sframe: TSize;
-  hit: LRESULT;
   wrect: TRect;
 
   function HasEvent: Boolean;
@@ -108,33 +107,53 @@ begin
       exit(0);
     end;
     WM_NCHITTEST: if Assigned(Self) then begin
+      padding := Self^.Application^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
+      Self^.MousePosition := TPoint.Create(GET_X_LPARAM(ALParam), GET_Y_LPARAM(ALParam));
+      ScreenToClient(AHandle, Self^.MousePosition);
+
       if HasEvent and Self^.Base.Events(uieHitTest, nil, @Result) then
         exit;
 
       if Self^.BorderStyle = wbsPlain then
         exit(HTCLIENT);
 
-      hit := DefWindowProcW(AHandle, AMessage, AWParam, ALParam);
-      if (Self^.BorderStyle <> wbsPlain) and (Self^.Titlebar.Visible)
-        and (hit in [HTNOWHERE, HTRIGHT, HTLEFT, HTTOP, HTBOTTOM, HTTOPLEFT, HTTOPRIGHT, HTBOTTOMRIGHT, HTBOTTOMLEFT]) then
-          exit(hit);
-
       GetClientRect(AHandle, wrect{%H-});
-      wrect.Left += Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Left);
-      wrect.Top += Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Top);
-      wrect.Right -= Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Right);
-      wrect.Bottom -= Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Bottom);
+      wrect.Left += Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Left + GetSystemMetrics(SM_CXFRAME));
+      wrect.Top += Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Top + GetSystemMetrics(SM_CYFRAME));
+      wrect.Right -= Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Right + GetSystemMetrics(SM_CXFRAME));
+      wrect.Bottom -= Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Bottom + GetSystemMetrics(SM_CYFRAME));
+      wrect.Inflate(-padding, -padding);
 
-      if wrect.Contains(Self^.MousePosition) then
-        exit(HTCLIENT);
+      if Self^.MousePosition.X < wrect.Left then begin
+        if Self^.MousePosition.Y < wrect.Top then
+          exit(HTTOPLEFT)
+        else if Self^.MousePosition.Y > wrect.Bottom then
+          exit(HTBOTTOMLEFT)
+        else
+          exit(HTLEFT);
+      end else if Self^.MousePosition.X > wrect.Right then begin
+        if Self^.MousePosition.Y < wrect.Top then
+          exit(HTTOPRIGHT)
+        else if Self^.MousePosition.Y > wrect.Bottom then
+          exit(HTBOTTOMRIGHT)
+        else
+          exit(HTRIGHT);
+      end else if Self^.MousePosition.Y < wrect.Top then
+        exit(HTTOP)
+      else if Self^.MousePosition.Y > wrect.Bottom then
+        exit(HTBOTTOM)
+      else exit(HTCLIENT);
     end;
-    WM_NCMOUSEMOVE: ;
-    WM_MOUSEMOVE: if Assigned(Self) then begin
+    WM_NCMOUSEMOVE, WM_MOUSEMOVE: if Assigned(Self) then begin
       if GetCursorPos(Self^.MousePosition) then
         ScreenToClient(AHandle, Self^.MousePosition)
       else
         Self^.MousePosition := TPoint.Create(-1, -1);
 
+
+    end;
+    WM_SETCURSOR: begin
+      SetCursor(LoadCursor(0, IDC_ARROW));
 
     end;
 
