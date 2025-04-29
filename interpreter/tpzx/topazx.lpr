@@ -287,9 +287,11 @@ begin
     New(wnd);
     try
       wnd^.Init(wnd, app, nil);
-      wnd^.Titlebar.Visible := false;
-      wnd^.Base.Box.Padding.Top := 50;
-      wnd^.Update([wupTitlebarVisibility, wupBoxPadding]);
+      //wnd^.Titlebar.Buttons -= [wtbClose];
+      //wnd^.Titlebar.Visible := false;
+      //wnd^.Sizeable := false;
+      wnd^.BorderStyle := wbsUtility;
+      wnd^.Update([wupTitlebarVisibility, wupBoxPadding, wupBorderStyle, wupTitlebarButtons, wupSizeable]);
       wnd^.Show;
       app^.Run;
     finally

@@ -3,6 +3,22 @@
 const
   TOPAZ_WND_CLASS_NAME: PWideChar = 'TOPAZ_WINDOW';
 
+  TOPAZ_WND_BORDER_STYLE_BASE = WS_CLIPCHILDREN or WS_CLIPSIBLINGS;
+  TOPAZ_WND_BORDER_STYLES_MASK = WS_OVERLAPPED or WS_THICKFRAME or WS_CAPTION or WS_POPUP or WS_BORDER;
+  TOPAZ_WND_BORDER_STYLES: array[TTopazUIWindowBorderStyle] of DWORD = (
+    WS_OVERLAPPED or WS_THICKFRAME or WS_CAPTION,
+    WS_POPUP or WS_BORDER or WS_CAPTION,
+    WS_OVERLAPPED or WS_BORDER or WS_CAPTION,
+    0
+  );
+  TOPAZ_WND_BORDER_EX_STYLES_MASK = WS_EX_DLGMODALFRAME or WS_EX_WINDOWEDGE or WS_EX_TOOLWINDOW;
+  TOPAZ_WND_BORDER_EX_STYLES: array[TTopazUIWindowBorderStyle] of DWORD = (
+    0,
+    WS_EX_DLGMODALFRAME or WS_EX_WINDOWEDGE,
+    WS_EX_TOOLWINDOW,
+    0
+  );
+
 
 function TopazToColorRef(AColor: TTopazUIColor): TCOLORREF; inline;
 begin
@@ -28,6 +44,26 @@ begin
   SetWindowPos(AHandle, 0, wrect.Left, wrect.Top,
     wrect.Right - wrect.Left, wrect.Bottom - wrect.Top,
     SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE);
+end;
+
+procedure UpdateWindowStyle(AHandle: HWND; AStyle, AStyleMask: LONG_PTR);
+var
+  CurrentStyle,
+  NewStyle: LONG_PTR;
+begin
+  CurrentStyle := GetWindowLongPtrW(AHandle, GWL_STYLE);
+  NewStyle := (AStyle and AStyleMask) or (CurrentStyle and (not AStyleMask));
+  SetWindowLongPtrW(AHandle, GWL_STYLE, NewStyle);
+end;
+
+procedure UpdateWindowExStyle(AHandle: HWND; AStyle, AStyleMask: LONG_PTR);
+var
+  CurrentStyle,
+  NewStyle: LONG_PTR;
+begin
+  CurrentStyle := GetWindowLongPtrW(AHandle, GWL_EXSTYLE);
+  NewStyle := (AStyle and AStyleMask) or (CurrentStyle and (not AStyleMask));
+  SetWindowLongPtrW(AHandle, GWL_EXSTYLE, NewStyle);
 end;
 
 function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
@@ -114,8 +150,10 @@ begin
       if HasEvent and Self^.Base.Events(uieHitTest, nil, @Result) then
         exit;
 
-      if Self^.BorderStyle = wbsPlain then
-        exit(HTCLIENT);
+      if (Self^.BorderStyle = wbsPlain) or not Self^.Sizeable then
+        exit(HTCLIENT)
+      else if Self^.Titlebar.Visible then
+        exit(DefWindowProcW(AHandle, AMessage, AWParam, ALParam));
 
       GetClientRect(AHandle, wrect{%H-});
       wrect.Left += Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Left + GetSystemMetrics(SM_CXFRAME));
@@ -230,8 +268,8 @@ begin
     hparent := Parent^.Base.Handle;
 
   Base.Handle := CreateWindowExW(
-    WS_EX_APPWINDOW, TOPAZ_WND_CLASS_NAME, PWideChar(Titlebar.Title),
-    WS_THICKFRAME or WS_SYSMENU or WS_MAXIMIZEBOX or WS_MINIMIZEBOX,
+    TOPAZ_WND_BORDER_EX_STYLES[BorderStyle], TOPAZ_WND_CLASS_NAME, PWideChar(Titlebar.Title),
+    TOPAZ_WND_BORDER_STYLE_BASE or TOPAZ_WND_BORDER_STYLES[BorderStyle] or WS_SIZEBOX or WS_SYSMENU or WS_MAXIMIZEBOX or WS_MINIMIZEBOX,
     0, 0, Application^.ScaleValue(Base.Box.Width), Application^.ScaleValue(Base.Box.Height),
     hparent, 0, HINSTANCE, ASelf
   );
@@ -248,6 +286,41 @@ begin
 end;
 
 procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
+
+  procedure UpdateTitlebarAndBorders; inline;
+  var
+    titlebarbtns: LongInt = 0;
+    menuhandle: HMENU;
+    bstyle: TTopazUIWindowBorderStyle;
+  begin
+    if (BorderStyle = wbsUtility) and Sizeable then
+      bstyle := wbsNormal
+    else
+      bstyle := BorderStyle;
+
+    if Titlebar.Buttons <> [] then begin
+      titlebarbtns := WS_SYSMENU;
+
+      if wtbMinimize in Titlebar.Buttons then
+        titlebarbtns += WS_MINIMIZEBOX;
+      if wtbMaximizeOrRestore in Titlebar.Buttons then
+        titlebarbtns += WS_MAXIMIZEBOX;
+    end;
+
+    UpdateWindowStyle(Base.Handle, TOPAZ_WND_BORDER_STYLES[bstyle], TOPAZ_WND_BORDER_STYLES_MASK);
+    UpdateWindowStyle(Base.Handle, titlebarbtns, WS_SYSMENU or WS_MINIMIZEBOX or WS_MAXIMIZEBOX);
+    UpdateWindowExStyle(Base.Handle, TOPAZ_WND_BORDER_EX_STYLES[BorderStyle], TOPAZ_WND_BORDER_EX_STYLES_MASK);
+    RedrawWindow(Base.Handle, nil, 0, RDW_FRAME or RDW_ERASE or RDW_INVALIDATE or RDW_NOCHILDREN);
+
+    if Titlebar.Buttons <> [] then begin
+      menuhandle := GetSystemMenu(Base.Handle, false);
+
+      if wtbClose in Titlebar.Buttons then
+        EnableMenuItem(menuhandle, SC_CLOSE, MF_ENABLED)
+      else
+        EnableMenuItem(menuhandle, SC_CLOSE, MF_GRAYED);
+    end;
+  end;
 
   procedure UpdateBoxPadding; inline;
   var
@@ -289,6 +362,9 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 begin
   if not Base.Initialized then
     exit;
+
+  if [wupBorderStyle, wupTitlebarButtons, wupSizeable] * AParts <> [] then
+    UpdateTitlebarAndBorders;
 
   if wupBoxPadding in AParts then
     UpdateBoxPadding;
