@@ -290,8 +290,11 @@ begin
       //wnd^.Titlebar.Buttons -= [wtbClose];
       //wnd^.Titlebar.Visible := false;
       //wnd^.Sizeable := false;
-      wnd^.BorderStyle := wbsUtility;
-      wnd^.Update([wupTitlebarVisibility, wupBoxPadding, wupBorderStyle, wupTitlebarButtons, wupSizeable]);
+      //wnd^.Base.Box.Padding.Top := 40;
+      wnd^.Border.Style := wbsNormal;
+      //wnd^.Border.Color := $FA00AA00;
+      wnd^.Effects := [weDark, weBlur];
+      wnd^.Update(wupAll);
       wnd^.Show;
       app^.Run;
     finally

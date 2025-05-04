@@ -2,6 +2,7 @@ unit Topaz.UI;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$modeswitch typehelpers}
 
 interface
 
@@ -21,7 +22,15 @@ type
   PTopazUIApplication = ^TTopazUIApplication;
   PTopazUIWindow = ^TTopazUIWindow;
 
-  TTopazUIColor = $00000000..$FFFFFFFF; // #RRGGBBAA
+  TTopazUIColor = type $00000000..$FFFFFFFF; // #RRGGBBAA
+
+  { TTopazUIColorHelper }
+
+  TTopazUIColorHelper = type helper for TTopazUIColor
+  public
+    function IsTransparent: Boolean;
+    function IsSemiTransparent: Boolean;
+  end;
 
   TTopazUIEventType = (
     uieCreate, uieDestroy,
@@ -64,16 +73,13 @@ type
   end;
 
   TTopazUIWindowUpdatePart = (
-    wupBoxMargins, wupBoxPadding,
+    wupBoxBounds, wupBoxPadding,
     wupTitle,
     wupTitlebarButtons, wupTitlebarColor, wupTitlebarVisibility,
-    wupSizeable, wupBorderStyle, wupColor
+    wupSizeable, wupColor, wupEffects,
+    wupBorderStyle, wupBorderColor, wupBorderVisibility
   );
   TTopazUIWindowUpdateParts = set of TTopazUIWindowUpdatePart;
-
-  TTopazUIWindowBorderStyle = (
-    wbsNormal, wbsDialog, wbsUtility, wbsPlain
-  );
 
   TTopazUIWindowEffect = (
     weDark = 1, weShadow, weBlur
@@ -95,6 +101,19 @@ type
     Visible: Boolean;
   end;
 
+  TTopazUIWindowBorderStyle = (
+    wbsNormal, wbsDialog, wbsUtility, wbsPlain
+  );
+
+  { TTopazUIWindowBorder }
+
+  TTopazUIWindowBorder = packed record
+  public
+    Style: TTopazUIWindowBorderStyle;
+    Color: TTopazUIColor;
+    Visible: Boolean;
+  end;
+
   { TTopazUIWindow }
 
   TTopazUIWindow = packed record
@@ -104,7 +123,7 @@ type
     Parent: PTopazUIWindow;
     Titlebar: TTopazUIWindowTitlebar;
     Sizeable: Boolean;
-    BorderStyle: TTopazUIWindowBorderStyle;
+    Border: TTopazUIWindowBorder;
     Color: TTopazUIColor;
     Effects: TTopazUIWindowEffects;
     MousePosition: TPoint;
@@ -144,10 +163,26 @@ const
   TOPAZ_WINDOW_TITLEBAR_COLOR = $185ABDFF;
   TOPAZ_WINDOW_TITLE = 'Window';
 
+  wupAll = [Low(TTopazUIWindowUpdatePart)..High(TTopazUIWindowUpdatePart)];
+  wupTitlebar = [wupTitlebarButtons, wupTitlebarColor, wupTitlebarVisibility];
+  wupBorder = [wupBorderStyle, wupBorderColor, wupBorderVisibility];
+
 implementation
 
 procedure InitializeUI; forward;
 procedure FinalizeUI; forward;
+
+{ TTopazUIColorHelper }
+
+function TTopazUIColorHelper.IsTransparent: Boolean;
+begin
+  Result := (Self and $000000FF) = 0;
+end;
+
+function TTopazUIColorHelper.IsSemiTransparent: Boolean;
+begin
+  Result := (Self and $000000FF) < $FF;
+end;
 
 { TTopazUIBoxPart }
 

@@ -1,7 +1,7 @@
 { Windows Forms }
 
 const
-  TOPAZ_WND_CLASS_NAME: PWideChar = 'TOPAZ_WINDOW';
+  TOPAZ_WND_CLASS_NAME: PWideChar = 'TopazWindowClass';
 
   TOPAZ_WND_BORDER_STYLE_BASE = WS_CLIPCHILDREN or WS_CLIPSIBLINGS;
   TOPAZ_WND_BORDER_STYLES_MASK = WS_OVERLAPPED or WS_THICKFRAME or WS_CAPTION or WS_POPUP or WS_BORDER;
@@ -9,7 +9,7 @@ const
     WS_OVERLAPPED or WS_THICKFRAME or WS_CAPTION,
     WS_POPUP or WS_BORDER or WS_CAPTION,
     WS_OVERLAPPED or WS_BORDER or WS_CAPTION,
-    0
+    WS_POPUP
   );
   TOPAZ_WND_BORDER_EX_STYLES_MASK = WS_EX_DLGMODALFRAME or WS_EX_WINDOWEDGE or WS_EX_TOOLWINDOW;
   TOPAZ_WND_BORDER_EX_STYLES: array[TTopazUIWindowBorderStyle] of DWORD = (
@@ -102,14 +102,21 @@ begin
       PostQuitMessage(0);
       exit(0);
     end;
+    WM_ERASEBKGND:
+      exit(1);
     WM_PAINT: if Assigned(Self) then begin
       hd := BeginPaint(AHandle, pstruct{%H-});
 
-      bgbrush := CreateSolidBrush(TopazToColorRef(Self^.Color));
-      FillRect(hd, pstruct.rcPaint, bgbrush);
-      DeleteObject(bgbrush);
+      if weBlur in Self^.Effects then begin
+        bgbrush := GetStockObject(BLACK_BRUSH);
+        FillRect(hd, pstruct.rcPaint, bgbrush);
+      end else begin
+        bgbrush := CreateSolidBrush(TopazToColorRef(Self^.Color));
+        FillRect(hd, pstruct.rcPaint, bgbrush);
+        DeleteObject(bgbrush);
+      end;
 
-      if (Self^.BorderStyle <> wbsPlain) and Assigned(Self^.Application) then begin
+      if (Self^.Border.Style <> wbsPlain) and Assigned(Self^.Application) then begin
         bgbrush := GetStockObject(BLACK_BRUSH);
         FillRect(hd, TRect.Create(pstruct.rcPaint.Left, pstruct.rcPaint.Top, pstruct.rcPaint.Right, pstruct.rcPaint.Top + Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Top)), bgbrush);
         FillRect(hd, TRect.Create(pstruct.rcPaint.Left, pstruct.rcPaint.Bottom - Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Bottom), pstruct.rcPaint.Right, pstruct.rcPaint.Bottom), bgbrush);
@@ -125,7 +132,7 @@ begin
       end;
     end;
     WM_NCCALCSIZE:
-    if (AWParam <> 0) and Assigned(Self) and (Self^.BorderStyle <> wbsPlain) and (not Self^.Titlebar.Visible) then begin
+    if (AWParam <> 0) and Assigned(Self) and (Self^.Border.Style <> wbsPlain) and (not Self^.Titlebar.Visible) then begin
       padding := Self^.Application^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
       ncparams := {%H-}PNCCALCSIZEPARAMS(ALParam);
       sframe := TSize.Create(
@@ -150,7 +157,7 @@ begin
       if HasEvent and Self^.Base.Events(uieHitTest, nil, @Result) then
         exit;
 
-      if (Self^.BorderStyle = wbsPlain) or not Self^.Sizeable then
+      if (Self^.Border.Style = wbsPlain) or not Self^.Sizeable then
         exit(HTCLIENT)
       else if Self^.Titlebar.Visible then
         exit(DefWindowProcW(AHandle, AMessage, AWParam, ALParam));
@@ -259,22 +266,26 @@ begin
   Titlebar.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
   Titlebar.Visible := true;
 
+  Border.Style := wbsNormal;
+  Border.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
+  Border.Visible := true;
+
   Sizeable := true;
-  BorderStyle := wbsNormal;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
+  Effects := [];
 
   if Assigned(Parent) then
     hparent := Parent^.Base.Handle;
 
   Base.Handle := CreateWindowExW(
-    TOPAZ_WND_BORDER_EX_STYLES[BorderStyle], TOPAZ_WND_CLASS_NAME, PWideChar(Titlebar.Title),
-    TOPAZ_WND_BORDER_STYLE_BASE or TOPAZ_WND_BORDER_STYLES[BorderStyle] or WS_SIZEBOX or WS_SYSMENU or WS_MAXIMIZEBOX or WS_MINIMIZEBOX,
+    TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_CLASS_NAME, PWideChar(Titlebar.Title),
+    TOPAZ_WND_BORDER_STYLE_BASE or TOPAZ_WND_BORDER_STYLES[Border.Style] or WS_SIZEBOX or WS_SYSMENU or WS_MAXIMIZEBOX or WS_MINIMIZEBOX,
     0, 0, Application^.ScaleValue(Base.Box.Width), Application^.ScaleValue(Base.Box.Height),
     hparent, 0, HINSTANCE, ASelf
   );
 
-  Update([wupBoxPadding, wupTitlebarColor]);
+  Update([wupBoxPadding, wupTitlebarColor, wupBorderColor]);
 end;
 
 procedure TTopazUIWindow.Done;
@@ -293,10 +304,10 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     menuhandle: HMENU;
     bstyle: TTopazUIWindowBorderStyle;
   begin
-    if (BorderStyle = wbsUtility) and Sizeable then
+    if (Border.Style = wbsUtility) and Sizeable then
       bstyle := wbsNormal
     else
-      bstyle := BorderStyle;
+      bstyle := Border.Style;
 
     if Titlebar.Buttons <> [] then begin
       titlebarbtns := WS_SYSMENU;
@@ -309,7 +320,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
     UpdateWindowStyle(Base.Handle, TOPAZ_WND_BORDER_STYLES[bstyle], TOPAZ_WND_BORDER_STYLES_MASK);
     UpdateWindowStyle(Base.Handle, titlebarbtns, WS_SYSMENU or WS_MINIMIZEBOX or WS_MAXIMIZEBOX);
-    UpdateWindowExStyle(Base.Handle, TOPAZ_WND_BORDER_EX_STYLES[BorderStyle], TOPAZ_WND_BORDER_EX_STYLES_MASK);
+    UpdateWindowExStyle(Base.Handle, TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_BORDER_EX_STYLES_MASK);
     RedrawWindow(Base.Handle, nil, 0, RDW_FRAME or RDW_ERASE or RDW_INVALIDATE or RDW_NOCHILDREN);
 
     if Titlebar.Buttons <> [] then begin
@@ -322,11 +333,16 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     end;
   end;
 
+  procedure UpdateBoxBounds; inline;
+  begin
+
+  end;
+
   procedure UpdateBoxPadding; inline;
   var
     padding: MARGINS;
   begin
-    if (BorderStyle = wbsPlain) or not Assigned(DwmExtendFrameIntoClientArea) or not Assigned(Application) then
+    if (Border.Style = wbsPlain) or not Assigned(DwmExtendFrameIntoClientArea) or not Assigned(Application) then
       exit;
 
     padding.cxLeftWidth := Application^.ScaleValue(Base.Box.Padding.Left);
@@ -350,13 +366,62 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   var
     tbcolor: TCOLORREF;
   begin
-    tbcolor := TopazToColorRef(Titlebar.Color);
-
     if not Assigned(DwmSetWindowAttribute) then
       exit;
 
+    if weBlur in Effects then
+      tbcolor := $FFFFFFFE
+    else
+      tbcolor := TopazToColorRef(Titlebar.Color);
+
     DwmSetWindowAttribute(Base.Handle, DWMWA_CAPTION_COLOR, @tbcolor, SizeOf(tbcolor));
+
+    if not (Border.Visible) or (Border.Color.IsTransparent) then
+      tbcolor := $FFFFFFFE
+    else
+      tbcolor := TopazToColorRef(Border.Color);
+
     DwmSetWindowAttribute(Base.Handle, DWMWA_BORDER_COLOR, @tbcolor, SizeOf(tbcolor));
+  end;
+
+  procedure UpdateEffects; //inline;
+  const
+    DWMWA_USE_HOSTBACKDROPBRUSH = 19;
+    DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    DWMWA_SYSTEMBACKDROP_TYPE = 38;
+    CS_DROPSHADOW = $00020000;
+    DWMWCP_ROUND: Byte = 2;
+    DARK_BOOL: Boolean = true;
+    BACKDROP_VALUE: Int32 = 4;
+    FULL_MARGINS: TMargins = (cxLeftWidth: -1; cxRightWidth: -1; cyTopHeight: -1; cyBottomHeight: -1);
+  var
+    hostbrush: Boolean;
+    shadowclsl: LONG_PTR;
+  begin
+    if not Assigned(DwmSetWindowAttribute) then
+      exit;
+
+    if weDark in Effects then
+      DwmSetWindowAttribute(Base.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, @DARK_BOOL, SizeOf(DARK_BOOL));
+
+    hostbrush := weBlur in Effects;
+    DwmSetWindowAttribute(Base.Handle, DWMWA_USE_HOSTBACKDROPBRUSH, @hostbrush, SizeOf(hostbrush));
+
+    if weBlur in Effects then begin
+      DwmExtendFrameIntoClientArea(Base.Handle, @FULL_MARGINS);
+      DwmSetWindowAttribute(Base.Handle, DWMWA_SYSTEMBACKDROP_TYPE, @BACKDROP_VALUE, SizeOf(BACKDROP_VALUE));
+    end;
+
+    DwmSetWindowAttribute(Base.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, @DWMWCP_ROUND, SizeOf(DWMWCP_ROUND));
+
+    shadowclsl := GetClassLongPtrW(Base.Handle, GCL_STYLE);
+    if (weShadow in Effects) and (Border.Style = wbsPlain) and ((shadowclsl and CS_DROPSHADOW) = 0) then
+      SetClassLongPtrW(Base.Handle, GCL_STYLE, shadowclsl or CS_DROPSHADOW)
+    else if (shadowclsl and CS_DROPSHADOW) <> 0 then
+      SetClassLongPtrW(Base.Handle, GCL_STYLE, shadowclsl and not CS_DROPSHADOW);
+
+    WindowFrameChanged(Base.Handle);
   end;
 
 begin
@@ -365,6 +430,9 @@ begin
 
   if [wupBorderStyle, wupTitlebarButtons, wupSizeable] * AParts <> [] then
     UpdateTitlebarAndBorders;
+
+  if wupBoxBounds in AParts then
+    UpdateBoxBounds;
 
   if wupBoxPadding in AParts then
     UpdateBoxPadding;
@@ -375,10 +443,10 @@ begin
   if wupTitlebarColor in AParts then
     UpdateTitlebarColor;
 
+  UpdateEffects;
+
   if wupTitlebarVisibility in AParts then
     WindowFrameChanged(Base.Handle);
-
-
 end;
 
 procedure TTopazUIWindow.Show;
