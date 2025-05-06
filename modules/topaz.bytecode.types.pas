@@ -18,7 +18,7 @@ uses
 
 type
 
-  {$PACKENUM 1}
+  {$packenum 1}
 
   TTopazXVirtualInstruction = (
     viNop := 0,
@@ -53,8 +53,6 @@ type
     rmReference = 2,
     rmRegister = 3
   );
-
-  {$PACKENUM DEFAULT}
 
   { TTopazXVirtualCode }
 
@@ -98,6 +96,37 @@ type
 
   TTopazVirtualByteCode = array of TTopazXVirtualCode;
 
+  TTopazFunctionPrototypeParamRefType = (prfDefault, prfConst, prfRef);
+
+  { TTopazFunctionPrototypeParamProperty }
+
+  TTopazFunctionPrototypeParamProperty = packed record
+  public
+    XType: Pointer;
+    RefType: TTopazFunctionPrototypeParamRefType;
+    DefaultValue: Pointer;
+  public
+    constructor Create(AXType: Pointer; ARefType: TTopazFunctionPrototypeParamRefType;
+      ADefaultValue: Pointer = nil);
+  end;
+
+  TTopazFunctionPrototypeParamProperties = packed array of TTopazFunctionPrototypeParamProperty;
+
+  { TTopazFunctionPrototype }
+
+  TTopazFunctionPrototype = packed record
+  public
+    Params: packed record
+      Properties: TTopazFunctionPrototypeParamProperties;
+      Names: packed array of UnicodeString;
+    end;
+
+  public
+    procedure AddParam(AName: UnicodeString; AProperty: TTopazFunctionPrototypeParamProperty); inline;
+    function Hashed: UInt64; inline;
+    function Equals(constref AProperty: TTopazFunctionPrototype): Boolean; inline;
+  end;
+
   { TTopazVirtualMachineBase }
 
   TTopazVirtualMachineBase = class
@@ -116,6 +145,8 @@ type
     function CreateObjectFloat(ANumber: Double): Pointer; virtual;
     function CreateObjectBoolean(AValue: Boolean): Pointer; virtual;
   end;
+
+  {$packenum default}
 
 const
   MASK_VI_MODESPACE_DEST = UInt8(%00000011);
@@ -142,6 +173,8 @@ const
   function ByteCodeToString(ACode: TTopazVirtualByteCode; ASimple: Boolean = False): UnicodeString;
 
 implementation
+
+uses Topaz.NativesAPI;
 
 function ByteCodeToString(ACode: TTopazVirtualByteCode; ASimple: Boolean
   ): UnicodeString;
@@ -284,6 +317,36 @@ begin
   end;
 
   Result := Trim(Result);
+end;
+
+{ TTopazFunctionPrototypeParamProperty }
+
+constructor TTopazFunctionPrototypeParamProperty.Create(AXType: Pointer;
+  ARefType: TTopazFunctionPrototypeParamRefType; ADefaultValue: Pointer);
+begin
+  XType := AXType;
+  RefType := ARefType;
+  DefaultValue := ADefaultValue;
+end;
+
+procedure TTopazFunctionPrototype.AddParam(AName: UnicodeString;
+  AProperty: TTopazFunctionPrototypeParamProperty);
+begin
+  SetLength(Params.Names, Length(Params.Names) + 1);
+  SetLength(Params.Properties, Length(Params.Properties) + 1);
+  Params.Names[High(Params.Names)] := AName;
+  Params.Properties[High(Params.Properties)] := AProperty;
+end;
+
+function TTopazFunctionPrototype.Hashed: UInt64;
+begin
+  Result := TopazHash(@Params.Properties[0], Length(Params.Properties) * SizeOf(TTopazFunctionPrototypeParamProperty));
+end;
+
+function TTopazFunctionPrototype.Equals(constref
+  AProperty: TTopazFunctionPrototype): Boolean;
+begin
+  Result := Hashed = AProperty.Hashed;
 end;
 
 { TTopazVirtualMachineBase }

@@ -293,6 +293,8 @@ begin
       //wnd^.Base.Box.Padding.Top := 40;
       wnd^.Border.Style := wbsNormal;
       //wnd^.Border.Color := $FA00AA00;
+      //wnd^.Color := $eeeeee00;
+      wnd^.Opacity := 250;
       wnd^.Effects := [weDark, weBlur];
       wnd^.Update(wupAll);
       wnd^.Show;

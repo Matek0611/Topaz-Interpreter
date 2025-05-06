@@ -135,9 +135,15 @@ function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
   lpOverlapped: Pointer): Boolean => external in 'kernel32'; // old
 
 <external('ReadFileW' in 'kernel32')>
+<fancy>
 function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
   nNumberOfBytesToRead: Natural; ref lpNumberOfBytesRead: Natural;
   lpOverlapped: Pointer): Boolean;
+
+funcdef ReadFile, #111
+funcbody 0 (size)
+...
+attr #ReadFile, fancy
 
 
 type ID3DInclude = external interface

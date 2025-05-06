@@ -11,7 +11,7 @@ uses
   MacOSAll, CocoaAll,
   {$ENDIF}
   {$IFDEF WINDOWS}
-  Windows, ComObj, DwmApi, UxTheme,
+  Windows, ComObj, DwmApi, UxTheme, CommCtrl,
   {$ENDIF}
   Classes, SysUtils;
 
@@ -29,12 +29,12 @@ type
   TTopazUIColorHelper = type helper for TTopazUIColor
   public
     function IsTransparent: Boolean;
-    function IsSemiTransparent: Boolean;
+    function HasTransparency: Boolean;
   end;
 
   TTopazUIEventType = (
     uieCreate, uieDestroy,
-    uiePaintContent, uiePaintTitlebar,
+    uiePaint,
     uieHitTest
   );
 
@@ -49,6 +49,8 @@ type
     constructor Create(ALeft, ATop, ARight, ABottom: Int64);
     constructor Create(AInline, ABlock: Int64);
     constructor Create(AAll: Int64);
+
+    function IsEmpty: Boolean; inline;
   end;
 
   { TTopazUIBox }
@@ -76,7 +78,7 @@ type
     wupBoxBounds, wupBoxPadding,
     wupTitle,
     wupTitlebarButtons, wupTitlebarColor, wupTitlebarVisibility,
-    wupSizeable, wupColor, wupEffects,
+    wupSizeable, wupColor, wupEffects, wupOpacity,
     wupBorderStyle, wupBorderColor, wupBorderVisibility
   );
   TTopazUIWindowUpdateParts = set of TTopazUIWindowUpdatePart;
@@ -127,6 +129,7 @@ type
     Color: TTopazUIColor;
     Effects: TTopazUIWindowEffects;
     MousePosition: TPoint;
+    Opacity: Byte;
   public
     procedure Init(ASelf: PTopazUIWindow; AApplication: PTopazUIApplication;
       AParent: PTopazUIWindow);
@@ -179,7 +182,7 @@ begin
   Result := (Self and $000000FF) = 0;
 end;
 
-function TTopazUIColorHelper.IsSemiTransparent: Boolean;
+function TTopazUIColorHelper.HasTransparency: Boolean;
 begin
   Result := (Self and $000000FF) < $FF;
 end;
@@ -208,6 +211,11 @@ begin
   Top := AAll;
   Right := AAll;
   Bottom := AAll;
+end;
+
+function TTopazUIBoxPart.IsEmpty: Boolean;
+begin
+  Result := (Left <= 0) and (Top <= 0) and (Right <= 0) and (Bottom <= 0);
 end;
 
 {$ifdef Windows}

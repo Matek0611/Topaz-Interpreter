@@ -11,6 +11,7 @@ const
     WS_OVERLAPPED or WS_BORDER or WS_CAPTION,
     WS_POPUP
   );
+  TOPAZ_WND_BORDER_EX_STYLE_BASE = 0;
   TOPAZ_WND_BORDER_EX_STYLES_MASK = WS_EX_DLGMODALFRAME or WS_EX_WINDOWEDGE or WS_EX_TOOLWINDOW;
   TOPAZ_WND_BORDER_EX_STYLES: array[TTopazUIWindowBorderStyle] of DWORD = (
     0,
@@ -67,6 +68,9 @@ begin
 end;
 
 function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
+const
+  DC_BRUSH = 18;
+  DC_PEN = 19;
 var
   Self: PTopazUIWindow = nil;
   pstruct: TPAINTSTRUCT;
@@ -76,6 +80,7 @@ var
   ncparams: PNCCALCSIZEPARAMS;
   sframe: TSize;
   wrect: TRect;
+  obrush: HGDIOBJ;
 
   function HasEvent: Boolean;
   begin
@@ -106,8 +111,9 @@ begin
       exit(1);
     WM_PAINT: if Assigned(Self) then begin
       hd := BeginPaint(AHandle, pstruct{%H-});
+      obrush := SelectObject(hd, GetStockObject(DC_BRUSH));
 
-      if weBlur in Self^.Effects then begin
+      if (weBlur in Self^.Effects) and Self^.Color.HasTransparency then begin
         bgbrush := GetStockObject(BLACK_BRUSH);
         FillRect(hd, pstruct.rcPaint, bgbrush);
       end else begin
@@ -124,12 +130,11 @@ begin
         FillRect(hd, TRect.Create(pstruct.rcPaint.Right - Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Right), pstruct.rcPaint.Top, pstruct.rcPaint.Right, pstruct.rcPaint.Bottom), bgbrush);
       end;
 
+      SelectObject(hd, obrush);
       EndPaint(AHandle, pstruct);
 
-      if HasEvent then begin
-        Self^.Base.Events(uiePaintContent, nil, nil);
-        Self^.Base.Events(uiePaintTitlebar, nil, nil); // fix rects (2 param)
-      end;
+      if HasEvent then
+        Self^.Base.Events(uiePaint, nil, nil);
     end;
     WM_NCCALCSIZE:
     if (AWParam <> 0) and Assigned(Self) and (Self^.Border.Style <> wbsPlain) and (not Self^.Titlebar.Visible) then begin
@@ -159,8 +164,12 @@ begin
 
       if (Self^.Border.Style = wbsPlain) or not Self^.Sizeable then
         exit(HTCLIENT)
-      else if Self^.Titlebar.Visible then
-        exit(DefWindowProcW(AHandle, AMessage, AWParam, ALParam));
+      else if Self^.Titlebar.Visible then begin
+        if (Self^.Base.Box.Padding.Top > 0) and (Self^.MousePosition.Y < Self^.Base.Box.Padding.Top) and (Self^.MousePosition.Y > 0) then
+          exit(HTCAPTION)
+        else
+          exit(DefWindowProcW(AHandle, AMessage, AWParam, ALParam));
+      end;
 
       GetClientRect(AHandle, wrect{%H-});
       wrect.Left += Self^.Application^.ScaleValue(Self^.Base.Box.Padding.Left + GetSystemMetrics(SM_CXFRAME));
@@ -201,6 +210,12 @@ begin
       SetCursor(LoadCursor(0, IDC_ARROW));
 
     end;
+    WM_MOVE: begin
+      GetClientRect(AHandle, wrect);
+      InvalidateRect(AHandle, wrect, true);
+
+
+    end;
 
   end;
 
@@ -210,13 +225,25 @@ end;
 procedure InitializeUI;
 var
   wndcls: WNDCLASSEXW;
+  icc: TINITCOMMONCONTROLSEX;
 begin
   InitDwmLibrary;
+
+  FillChar(icc{%H-}, SizeOf(icc), 0);
+  icc.dwSize := SizeOf(icc);
+  icc.dwICC := ICC_LISTVIEW_CLASSES or ICC_TREEVIEW_CLASSES or ICC_BAR_CLASSES
+    or ICC_TAB_CLASSES or ICC_UPDOWN_CLASS or ICC_PROGRESS_CLASS
+    or ICC_HOTKEY_CLASS or ICC_ANIMATE_CLASS or ICC_DATE_CLASSES
+    or ICC_USEREX_CLASSES or ICC_COOL_CLASSES or ICC_INTERNET_CLASSES
+    or ICC_PAGESCROLLER_CLASS or ICC_NATIVEFNTCTL_CLASS or ICC_STANDARD_CLASSES
+    or ICC_LINK_CLASS;
+  InitCommonControlsEx(icc);
 
   FillChar(wndcls{%H-}, SizeOf(WNDCLASSEXW), 0);
   wndcls.cbSize := SizeOf(WNDCLASSEXW);
   wndcls.lpszClassName := TOPAZ_WND_CLASS_NAME;
   wndcls.style := CS_HREDRAW or CS_VREDRAW;
+  wndcls.hbrBackground := GetStockObject(WHITE_BRUSH);
   wndcls.lpfnWndProc := @TopazWindowCallback;
   RegisterClassExW(wndcls);
 end;
@@ -253,6 +280,9 @@ begin
   Application := AApplication;
   Parent := AParent;
 
+  if Assigned(Application) then
+    Insert(ASelf, Application^.Windows, Length(Application^.Windows));
+
   Base.Reset;
   Base.Box.Padding := TTopazUIBoxPart.Create(0);
   Base.Box.Margins := TTopazUIBoxPart.Create(0);
@@ -274,12 +304,13 @@ begin
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
   Effects := [];
+  Opacity := 255;
 
   if Assigned(Parent) then
     hparent := Parent^.Base.Handle;
 
   Base.Handle := CreateWindowExW(
-    TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_CLASS_NAME, PWideChar(Titlebar.Title),
+    TOPAZ_WND_BORDER_EX_STYLE_BASE or TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_CLASS_NAME, PWideChar(Titlebar.Title),
     TOPAZ_WND_BORDER_STYLE_BASE or TOPAZ_WND_BORDER_STYLES[Border.Style] or WS_SIZEBOX or WS_SYSMENU or WS_MAXIMIZEBOX or WS_MINIMIZEBOX,
     0, 0, Application^.ScaleValue(Base.Box.Width), Application^.ScaleValue(Base.Box.Height),
     hparent, 0, HINSTANCE, ASelf
@@ -384,7 +415,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     DwmSetWindowAttribute(Base.Handle, DWMWA_BORDER_COLOR, @tbcolor, SizeOf(tbcolor));
   end;
 
-  procedure UpdateEffects; //inline;
+  procedure UpdateEffects; inline;
   const
     DWMWA_USE_HOSTBACKDROPBRUSH = 19;
     DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
@@ -424,6 +455,23 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     WindowFrameChanged(Base.Handle);
   end;
 
+  procedure UpdateOpacity; inline;
+  var
+    exstyle: DWORD;
+  begin
+    exstyle := GetWindowLong(Base.Handle, GWL_EXSTYLE);
+
+    if Opacity = 255 then begin
+      if (exstyle and WS_EX_LAYERED) <> 0 then
+        SetWindowLong(Base.Handle, GWL_EXSTYLE, exstyle and not WS_EX_LAYERED);
+      RedrawWindow(Base.Handle, nil, 0, RDW_ERASE or RDW_INVALIDATE or RDW_FRAME or RDW_ALLCHILDREN);
+    end else begin
+      if (exstyle and WS_EX_LAYERED) = 0 then
+        SetWindowLong(Base.Handle, GWL_EXSTYLE, exstyle or WS_EX_LAYERED);
+      SetLayeredWindowAttributes(Base.Handle, 0, Opacity, LWA_ALPHA);
+    end;
+  end;
+
 begin
   if not Base.Initialized then
     exit;
@@ -444,6 +492,9 @@ begin
     UpdateTitlebarColor;
 
   UpdateEffects;
+
+  if wupOpacity in AParts then
+    UpdateOpacity;
 
   if wupTitlebarVisibility in AParts then
     WindowFrameChanged(Base.Handle);
