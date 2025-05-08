@@ -112,6 +112,19 @@ type
 
   TTopazFunctionPrototypeParamProperties = packed array of TTopazFunctionPrototypeParamProperty;
 
+  {$packset 8}
+
+  TTopazFunctionPrototypeFlag = (
+    fpfInternal,
+    fpfExternal, fpfStatic, fpfVariadic, fpfMappedArgs,
+    fpfPrivate, fpfProtected, fpfPublic,
+    fpfMethod, fpfConstructor, fpfDestructor,
+    fpfOperator, fpfGenerator
+  );
+  TTopazFunctionPrototypeFlags = set of TTopazFunctionPrototypeFlag;
+
+  {$packset default}
+
   { TTopazFunctionPrototype }
 
   TTopazFunctionPrototype = packed record
@@ -120,11 +133,16 @@ type
       Properties: TTopazFunctionPrototypeParamProperties;
       Names: packed array of UnicodeString;
     end;
-
+    ReturnXType: Pointer;
+    Flags: TTopazFunctionPrototypeFlags;
+    HashCache: UInt64;
   public
     procedure AddParam(AName: UnicodeString; AProperty: TTopazFunctionPrototypeParamProperty); inline;
     function Hashed: UInt64; inline;
+    procedure UpdateHash; inline;
     function Equals(constref AProperty: TTopazFunctionPrototype): Boolean; inline;
+
+    class operator =(a, b: TTopazFunctionPrototype): Boolean; inline;
   end;
 
   { TTopazVirtualMachineBase }
@@ -339,14 +357,30 @@ begin
 end;
 
 function TTopazFunctionPrototype.Hashed: UInt64;
+var
+  hvals: array[0..2] of PtrUInt;
 begin
-  Result := TopazHash(@Params.Properties[0], Length(Params.Properties) * SizeOf(TTopazFunctionPrototypeParamProperty));
+  hvals[0] := TopazHash(@Params.Properties[0], Length(Params.Properties) * SizeOf(TTopazFunctionPrototypeParamProperty));
+  hvals[1] := {%H-}PtrUInt(ReturnXType);
+  hvals[2] := PtrUInt(Flags);
+  Result := TopazHash(@hvals[0], SizeOf(PtrUInt) * Length(hvals));
+end;
+
+procedure TTopazFunctionPrototype.UpdateHash;
+begin
+  HashCache := Hashed;
 end;
 
 function TTopazFunctionPrototype.Equals(constref
   AProperty: TTopazFunctionPrototype): Boolean;
 begin
-  Result := Hashed = AProperty.Hashed;
+  Result := HashCache = AProperty.HashCache;
+end;
+
+class operator TTopazFunctionPrototype.= (a, b: TTopazFunctionPrototype
+  ): Boolean;
+begin
+  Result := a.Equals(b);
 end;
 
 { TTopazVirtualMachineBase }

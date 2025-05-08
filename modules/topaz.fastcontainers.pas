@@ -2028,8 +2028,6 @@ begin
 end;
 
 procedure TTopazList.Assign(const AList: TTopazList);
-var
-  i: SizeInt;
 begin
   FCS.Enter;
   try
@@ -2039,8 +2037,7 @@ begin
 
     FSize := AList.Count;
     SetLength(FArray, FSize);
-    for i := 0 to FSize-1 do
-      FArray[i] := AList.FArray[i];
+    FArray := Copy(AList.FArray, Low(AList.FArray), Length(AList.FArray));
   finally
     FCS.Leave;
   end;

@@ -766,7 +766,6 @@ type
     //constructor Create; override;
   end;
 
-  TTopazXFunctionPrototype = class;
   TTopazXFunctionPrototypes = class;
 
   { TTopazXTypeInterfaceBaseVtbl }
@@ -1015,68 +1014,21 @@ type
     property FrameSnapshot: TTopazXStackFrameSnapshot read FFrameSnapshot;
   end;
 
-  TTopazXFunctionParamRefType = (prfDefault, prfConst, prfRef);
-
-  { TTopazXFunctionParamPrototype }
-
-  TTopazXFunctionParamPrototype = packed record
-  public
-    XType: TTopazXType;
-    RefType: TTopazXFunctionParamRefType;
-    Name: TTopazSourceString;
-    DefaultValue: TTopazXObject; // literal
-  public
-    class operator =(A, B: TTopazXFunctionParamPrototype): Boolean;
-  end;
-
-  TTopazXFunctionParamPrototypes = class(specialize TTopazList<TTopazXFunctionParamPrototype>);
-
-  TTopazXFunctionPrototypeFlag = (
-    fpfInternal,
-    fpfExternal, fpfStatic, fpfVariadic, fpfMappedArgs,
-    fpfPrivate, fpfProtected, fpfPublic,
-    fpfMethod, fpfConstructor, fpfDestructor,
-    fpfOperator, fpfGenerator
-  );
-  TTopazXFunctionPrototypeFlags = set of TTopazXFunctionPrototypeFlag;
-
-  { TTopazXFunctionPrototype }
-
-  TTopazXFunctionPrototype = class(TTopazXDetailedAtom, specialize ITopazClonable<TTopazXFunctionPrototype>)
-  private
-    FFlags: TTopazXFunctionPrototypeFlags;
-    FParams: TTopazXFunctionParamPrototypes;
-    FReturns: TTopazXType;
-  public
-    constructor Create; override;
-    destructor Destroy; override;
-
-    function Clone: TTopazXFunctionPrototype;
-    function GenerateSignature: UInt32;
-
-    property Params: TTopazXFunctionParamPrototypes read FParams;
-    property Returns: TTopazXType read FReturns write FReturns;
-    property Flags: TTopazXFunctionPrototypeFlags read FFlags write FFlags;
-  end;
-
   { TTopazXFunctionPrototypes }
 
-  TTopazXFunctionPrototypes = class(specialize TTopazObjectList<TTopazXFunctionPrototype>)
-  public
-    procedure Assign(const AList: TTopazXFunctionPrototypes); reintroduce;
-  end;
+  TTopazXFunctionPrototypes = class(specialize TTopazList<TTopazFunctionPrototype>);
 
   { TTopazXFunctionOverload }
 
   TTopazXFunctionOverload = class
   private
-    FPrototype: TTopazXFunctionPrototype;
+    FPrototype: TTopazFunctionPrototype;
     FRuntimeCode: TTopazXRuntimeCode;
   public
     constructor Create;
     destructor Destroy; override;
 
-    property Prototype: TTopazXFunctionPrototype read FPrototype;
+    property Prototype: TTopazFunctionPrototype read FPrototype;
     property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode write FRuntimeCode;
   end;
 
@@ -1087,7 +1039,7 @@ type
     function IsOverloadSmaller(const A, B: TTopazXFunctionOverload; const AParams: array of Pointer): Boolean;
   public
     procedure UpdateOrder;
-    function Get(ASignature: UInt32): TTopazXFunctionOverload;
+    function Get(AHash: UInt64): TTopazXFunctionOverload;
   end;
 
   { TTopazXFunction }
@@ -5565,99 +5517,18 @@ begin
   inherited Destroy;
 end;
 
-{ TTopazXFunctionParamPrototype }
-
-class operator TTopazXFunctionParamPrototype.=(A,
-  B: TTopazXFunctionParamPrototype): Boolean;
-begin
-  Result := Assigned(a.XType) and a.XType.CompatibileWith(b.XType) and
-    (a.RefType = b.RefType) and (a.Name = b.Name) and
-    (Assigned(a.DefaultValue) = Assigned(b.DefaultValue));
-end;
-
-{ TTopazXFunctionPrototype }
-
-constructor TTopazXFunctionPrototype.Create;
-begin
-  inherited Create;
-
-  FParams := TTopazXFunctionParamPrototypes.Create();
-  FReturns := nil;
-end;
-
-destructor TTopazXFunctionPrototype.Destroy;
-begin
-  FParams.Free;
-
-  inherited Destroy;
-end;
-
-function TTopazXFunctionPrototype.Clone: TTopazXFunctionPrototype;
-begin
-  Result := TTopazXFunctionPrototype.Create;
-  Result.FParams.Assign(FParams);
-  Result.FReturns := FReturns;
-  Result.FFlags := FFlags;
-  // todo: attributes
-end;
-
-function TTopazXFunctionPrototype.GenerateSignature: UInt32;
-var
-  lsign: UnicodeString;
-  i: SizeInt;
-begin
-  lsign := IntToHex(LongInt(FFlags)) {%H-}+ ':';
-
-  if Assigned(FReturns) then
-    lsign += FReturns.Name
-  else
-    lsign += '$NIL$';
-
-  lsign += '.' + IntToHex(FParams.Count) {%H-}+ '__';
-
-  for i := 0 to FParams.Count-1 do begin
-    lsign += IntToHex(LongInt(FParams[i].RefType)) {%H-}+ '-' + FParams[i].XType.Name;
-
-    if Assigned(FParams[i].DefaultValue) then
-      lsign += '!';
-
-    if i < FParams.Count-1 then
-      lsign += '_';
-  end;
-
-  Result := TTopazHashMapStringFunction.Hash(lsign);
-end;
-
-{ TTopazXFunctionPrototypes }
-
-procedure TTopazXFunctionPrototypes.Assign(
-  const AList: TTopazXFunctionPrototypes);
-var
-  i: SizeInt;
-begin
-  if not Assigned(AList) or (AList = self) then exit;
-
-  Clear;
-
-  FSize := AList.Count;
-  SetLength(FArray, Size);
-  for i := 0 to Size-1 do
-    FArray[i] := AList.FArray[i].Clone;
-end;
-
 { TTopazXFunctionOverload }
 
 constructor TTopazXFunctionOverload.Create;
 begin
   inherited Create;
 
-  FPrototype := TTopazXFunctionPrototype.Create();
+  FPrototype := Default(TTopazFunctionPrototype);
   FRuntimeCode := nil;
 end;
 
 destructor TTopazXFunctionOverload.Destroy;
 begin
-  if Assigned(FPrototype) then exit;
 
   inherited Destroy;
 end;
@@ -5667,7 +5538,7 @@ end;
 function TTopazXFunctionOverloads.IsOverloadSmaller(const A,
   B: TTopazXFunctionOverload; const AParams: array of Pointer): Boolean;
 begin
-  Result := A.FPrototype.GenerateSignature < B.FPrototype.GenerateSignature;
+  Result := A.FPrototype.HashCache < B.FPrototype.HashCache;
 end;
 
 procedure TTopazXFunctionOverloads.UpdateOrder;
@@ -5675,8 +5546,7 @@ begin
   TTopazArraySorter.specialize Sort<TTopazXFunctionOverload>(FArray, @IsOverloadSmaller, []);
 end;
 
-function TTopazXFunctionOverloads.Get(ASignature: UInt32
-  ): TTopazXFunctionOverload;
+function TTopazXFunctionOverloads.Get(AHash: UInt64): TTopazXFunctionOverload;
 var
   l, r, s: SizeInt;
 begin
@@ -5688,7 +5558,7 @@ begin
   while l <= r do begin
     s := Floor64((l + r) / 2);
 
-    case Sign(ASignature - FArray[s].FPrototype.GenerateSignature) of
+    case Sign(Double(AHash) - FArray[s].FPrototype.HashCache) of
       -1: l := s + 1;
       0: exit(FArray[s]);
       1: r := s - 1;
