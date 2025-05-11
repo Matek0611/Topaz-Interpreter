@@ -162,7 +162,7 @@ begin
       if HasEvent and Self^.Base.Events(uieHitTest, nil, @Result) then
         exit;
 
-      if (Self^.Border.Style = wbsPlain) or not Self^.Sizeable then
+      if (Self^.Border.Style = wbsPlain) or not Self^.Resizeable then
         exit(HTCLIENT)
       else if Self^.Titlebar.Visible then begin
         if (Self^.Base.Box.Padding.Top > 0) and (Self^.MousePosition.Y < Self^.Base.Box.Padding.Top) and (Self^.MousePosition.Y > 0) then
@@ -300,7 +300,7 @@ begin
   Border.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
   Border.Visible := true;
 
-  Sizeable := true;
+  Resizeable := true;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
   Effects := [];
@@ -335,7 +335,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     menuhandle: HMENU;
     bstyle: TTopazUIWindowBorderStyle;
   begin
-    if (Border.Style = wbsUtility) and Sizeable then
+    if (Border.Style = wbsUtility) and Resizeable then
       bstyle := wbsNormal
     else
       bstyle := Border.Style;
@@ -476,7 +476,7 @@ begin
   if not Base.Initialized then
     exit;
 
-  if [wupBorderStyle, wupTitlebarButtons, wupSizeable] * AParts <> [] then
+  if [wupBorderStyle, wupTitlebarButtons, wupResizeable] * AParts <> [] then
     UpdateTitlebarAndBorders;
 
   if wupBoxBounds in AParts then
@@ -525,6 +525,7 @@ end;
 
 procedure TTopazUIApplication.Done;
 begin
+  ClearWindows;
 
 end;
 
@@ -538,10 +539,5 @@ begin
   end;
 
   Terminated := true;
-end;
-
-function TTopazUIApplication.ScaleValue(AValue: Int64): Int64;
-begin
-  Result := Round(AValue * PPI / 96);
 end;
 

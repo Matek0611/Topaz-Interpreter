@@ -3,16 +3,19 @@ unit Topaz.UI;
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
 {$modeswitch typehelpers}
+{$ifdef Darwin}
+  {$modeswitch objectivec2}
+{$endif}
 
 interface
 
 uses
-  {$IFDEF DARWIN}
+  {$ifdef Darwin}
   MacOSAll, CocoaAll,
-  {$ENDIF}
-  {$IFDEF WINDOWS}
+  {$endif}
+  {$ifdef Windows}
   Windows, ComObj, DwmApi, UxTheme, CommCtrl,
-  {$ENDIF}
+  {$endif}
   Classes, SysUtils;
 
 {$packenum 1}
@@ -78,7 +81,7 @@ type
     wupBoxBounds, wupBoxPadding,
     wupTitle,
     wupTitlebarButtons, wupTitlebarColor, wupTitlebarVisibility,
-    wupSizeable, wupColor, wupEffects, wupOpacity,
+    wupResizeable, wupColor, wupEffects, wupOpacity,
     wupBorderStyle, wupBorderColor, wupBorderVisibility
   );
   TTopazUIWindowUpdateParts = set of TTopazUIWindowUpdatePart;
@@ -124,7 +127,7 @@ type
     Application: PTopazUIApplication;
     Parent: PTopazUIWindow;
     Titlebar: TTopazUIWindowTitlebar;
-    Sizeable: Boolean;
+    Resizeable: Boolean;
     Border: TTopazUIWindowBorder;
     Color: TTopazUIColor;
     Effects: TTopazUIWindowEffects;
@@ -154,10 +157,17 @@ type
 
     procedure Run;
 
-    function ScaleValue(AValue: Int64): Int64;
+    function ScaleValue(AValue: Int64): Int64; overload;
+    function ScaleValue(AValue: Double): Double; overload;
+
+    function CreateWindow(AParent: PTopazUIWindow = nil): PTopazUIWindow;
+    function RemoveWindow(AWindow: PTopazUIWindow): Boolean;
+    procedure ClearWindows;
   end;
 
 {$packenum default}
+
+  function TopazApplication: PTopazUIApplication;
 
 const
   TOPAZ_WINDOW_WIDTH_DEF = 350;
@@ -218,6 +228,62 @@ begin
   Result := (Left <= 0) and (Top <= 0) and (Right <= 0) and (Bottom <= 0);
 end;
 
+{ TTopazUIApplication }
+
+function TTopazUIApplication.ScaleValue(AValue: Int64): Int64;
+begin
+  Result := Round(AValue * PPI / 96);
+end;
+
+function TTopazUIApplication.ScaleValue(AValue: Double): Double;
+begin
+  Result := AValue * PPI / 96;
+end;
+
+function TTopazUIApplication.CreateWindow(AParent: PTopazUIWindow = nil): PTopazUIWindow;
+begin
+  New(Result);
+
+  if Assigned(Result) then
+    Result^.Init(Result, @Self, AParent);
+end;
+
+function TTopazUIApplication.RemoveWindow(AWindow: PTopazUIWindow): Boolean;
+var
+  i, wpos: SizeInt;
+begin
+  Result := false;
+  wpos := -1;
+
+  if not Assigned(AWindow) or (AWindow^.Application <> @Self) then
+    exit;
+
+  for i := Low(Windows) to High(Windows) do
+    if Windows[i] = AWindow then begin
+      wpos := i;
+      break;
+    end;
+
+  if wpos < 0 then
+    exit;
+
+  Delete(Windows, wpos, 1);
+  AWindow^.Done;
+  Dispose(AWindow);
+end;
+
+procedure TTopazUIApplication.ClearWindows;
+var
+  i: SizeInt;
+begin
+  for i := Low(Windows) to High(Windows) do begin
+    Windows[i]^.Done;
+    Dispose(Windows[i]);
+  end;
+
+  SetLength(Windows, 0);
+end;
+
 {$ifdef Windows}
   {$i inc/topaz.ui.windows.inc}
 {$else}
@@ -228,11 +294,29 @@ end;
   {$endif}
 {$endif}
 
+var
+  App: PTopazUIApplication = nil;
+
+function TopazApplication: PTopazUIApplication;
+begin
+  if not Assigned(App) then begin
+    New(App);
+    App^.Init;
+  end;
+
+  Result := App;
+end;
+
 initialization
   InitializeUI;
 
 finalization
   FinalizeUI;
+
+  if Assigned(App) then begin
+    App^.Done;
+    Dispose(App);
+  end;
 
 end.
 

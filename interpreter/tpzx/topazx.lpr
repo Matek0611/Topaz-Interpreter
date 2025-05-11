@@ -271,8 +271,6 @@ begin
     ConsoleErrorLine(UnicodeFormat(TopazOtherErrorName + ': ' + '%s', [StringReplace(E.ToString, LineEnding, ' ', [rfReplaceAll])]), ConsoleRGB(255, 0, 0));
 end;
 
-var app: PTopazUIApplication; wnd: PTopazUIWindow;
-
 begin
   {$IFDEF WINDOWS}
   SetConsoleTitle(PChar('Topaz ' + '%d.%d'.Format([TOPAZ_MAJOR, TOPAZ_MINOR])));
@@ -281,31 +279,23 @@ begin
   SetConsoleOutputCP(CP_UTF16);
   {$ENDIF}
 
-  New(app);
-  try
-    app^.Init;
-    New(wnd);
-    try
-      wnd^.Init(wnd, app, nil);
-      //wnd^.Titlebar.Buttons -= [wtbClose];
-      //wnd^.Titlebar.Visible := false;
-      //wnd^.Sizeable := false;
-      //wnd^.Base.Box.Padding.Top := 40;
-      wnd^.Border.Style := wbsNormal;
-      //wnd^.Border.Color := $FA00AA00;
-      //wnd^.Color := $eeeeee00;
-      wnd^.Opacity := 250;
-      wnd^.Effects := [weDark, weBlur];
-      wnd^.Update(wupAll);
-      wnd^.Show;
-      app^.Run;
-    finally
-      wnd^.Done;
-      Dispose(wnd);
+  with TopazApplication^ do begin
+    with CreateWindow(nil)^ do begin
+      //Titlebar.Buttons -= [wtbClose, wtbMaximizeOrRestore];
+      //Titlebar.Visible := false;
+      //Titlebar.Title := 'Zażółć gęślą jaźń';
+      //Sizeable := false;
+      //Base.Box.Padding.Top := 40;
+      Border.Style := wbsUtility;
+      //Border.Color := $FA00AA00;
+      //Color := $eeeeee00;
+      Opacity := 250;
+      Effects := [weDark, weBlur];
+      Update(wupAll);
+      Show;
     end;
-  finally
-    app^.Done;
-    Dispose(app);
+
+    Run;
   end;
 
   Application := TTopazXApplication.Create(nil);
