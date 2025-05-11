@@ -962,7 +962,7 @@ type
       constructor Create; overload;
 
       procedure Push(AArgument: TTopazXObject);
-      procedure Release(const ASize: SizeInt; var AArgs: array of TTopazXObject);
+      procedure Release(const ASize: SizeInt; var AArgs: TTopazXObjectArray);
     end;
   private
     FC: Boolean;
@@ -1018,18 +1018,30 @@ type
 
   TTopazXFunctionPrototypes = class(specialize TTopazList<TTopazFunctionPrototype>);
 
+  TTopazXFunctionOverloadCompability = (focNo, focPartial, focExact);
+  TTopazXFunctionOverloadCodePtr = procedure (AArguments: TTopazXObjectArray; var AResult: TTopazXObject);
+
   { TTopazXFunctionOverload }
 
   TTopazXFunctionOverload = class
   private
     FPrototype: TTopazFunctionPrototype;
     FRuntimeCode: TTopazXRuntimeCode;
+    FCodePtr: Pointer;
+
+    function GetInternalCodePtr: TTopazXFunctionOverloadCodePtr;
+    procedure SetInternalCodePtr(AValue: TTopazXFunctionOverloadCodePtr);
   public
     constructor Create;
     destructor Destroy; override;
 
+    function CheckCompatibilityWith(APrototype: TTopazFunctionPrototype): TTopazXFunctionOverloadCompability;
+
     property Prototype: TTopazFunctionPrototype read FPrototype;
+
     property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode write FRuntimeCode;
+    property InternalCodePtr: TTopazXFunctionOverloadCodePtr read GetInternalCodePtr write SetInternalCodePtr;
+    property ExternalCodePtr: Pointer read FCodePtr write FCodePtr;
   end;
 
   { TTopazXFunctionOverloads }
@@ -5480,7 +5492,7 @@ begin
 end;
 
 procedure TTopazXRegisters.TArgumentsStack.Release(const ASize: SizeInt;
-  var AArgs: array of TTopazXObject);
+  var AArgs: TTopazXObjectArray);
 begin
 
 end;
@@ -5519,18 +5531,44 @@ end;
 
 { TTopazXFunctionOverload }
 
+function TTopazXFunctionOverload.GetInternalCodePtr: TTopazXFunctionOverloadCodePtr;
+begin
+  Result := TTopazXFunctionOverloadCodePtr(FCodePtr);
+end;
+
+procedure TTopazXFunctionOverload.SetInternalCodePtr(
+  AValue: TTopazXFunctionOverloadCodePtr);
+begin
+  if TTopazXFunctionOverloadCodePtr(FCodePtr) = AValue then
+    exit;
+
+  FCodePtr := AValue;
+end;
+
 constructor TTopazXFunctionOverload.Create;
 begin
   inherited Create;
 
   FPrototype := Default(TTopazFunctionPrototype);
   FRuntimeCode := nil;
+  FCodePtr := nil;
 end;
 
 destructor TTopazXFunctionOverload.Destroy;
 begin
 
   inherited Destroy;
+end;
+
+function TTopazXFunctionOverload.CheckCompatibilityWith(
+  APrototype: TTopazFunctionPrototype): TTopazXFunctionOverloadCompability;
+begin
+  Result := focNo;
+
+  if FPrototype.HashCache = APrototype.HashCache then
+    exit(focExact);
+
+
 end;
 
 { TTopazXFunctionOverloads }
@@ -6141,6 +6179,12 @@ var
     DoJump;
   end;
 
+  procedure DoCall; inline;
+  begin
+    // ref => func name, reg => callable obj
+
+  end;
+
 begin
   curmodule := Hash(AFileName);
 
@@ -6202,6 +6246,8 @@ begin
           DoJumpf;
         viJumpT:
           DoJumpt;
+        viCall:
+          DoCall;
 
       end;
 
