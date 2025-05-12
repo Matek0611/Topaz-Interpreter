@@ -3,6 +3,7 @@ unit Topaz.UI;
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
 {$modeswitch typehelpers}
+{$macro on}
 {$ifdef Darwin}
   {$modeswitch objectivec2}
 {$endif}
@@ -123,6 +124,7 @@ type
 
   TTopazUIWindow = packed record
   public
+    SelfPtr: ^TTopazUIWindow;
     Base: TTopazUIControl;
     Application: PTopazUIApplication;
     Parent: PTopazUIWindow;

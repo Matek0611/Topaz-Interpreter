@@ -90,6 +90,13 @@ type
     TopazWindowPtr: Pointer;
   end;
 
+  { TTopazCocoaPanelWindow }
+
+  TTopazCocoaPanelWindow = objcclass(NSPanel)
+  public
+    TopazWindowPtr: Pointer;
+  end;
+
   { TTopazCocoaWindowDelegate }
 
   TTopazCocoaWindowDelegate = objcclass(NSObject, NSWindowDelegateProtocol)
@@ -103,21 +110,63 @@ procedure TTopazCocoaWindowDelegate.windowWillClose(notification: NSNotification
   );
 var
   WindowObject: NSWindow;
-  CurrentWindow: TTopazCocoaWindow;
   WndPtr: PTopazUIWindow;
 begin
   WindowObject := NSWindow(notification.object_);
 
-  if not WindowObject.isKindOfClass(TTopazCocoaWindow) then
+  if WindowObject.isKindOfClass(TTopazCocoaWindow) then
+    WndPtr := TTopazCocoaWindow(WindowObject).TopazWindowPtr
+  else if WindowObject.isKindOfClass(TTopazCocoaPanelWindow) then
+    WndPtr := TTopazCocoaPanelWindow(WindowObject).TopazWindowPtr
+  else
     exit;
-
-  CurrentWindow := TTopazCocoaWindow(WindowObject);
-  WndPtr := CurrentWindow.TopazWindowPtr;
 
   if not Assigned(WndPtr) or not Assigned(WndPtr^.Application) then
     exit;
 
   WndPtr^.Application^.RemoveWindow(WndPtr);
+end;
+
+procedure RecreateWnd(constref AWnd: PTopazUIWindow); inline;
+{$define
+  RecreateWnd_Window_Init_TEMPLATE := alloc.initWithContentRect_styleMask_backing_defer(
+    NSMakeScaledRect(AWnd^.Application, AWnd^.Base.Box.Left, AWnd^.Base.Box.Top, AWnd^.Base.Box.Width, AWnd^.Base.Box.Height),
+    TOPAZ_WND_BORDER_STYLES[AWnd^.Border.Style], NSBackingStoreBuffered, false
+  )
+}
+var
+  WindowObject: NSWindow;
+begin
+  if not Assigned(AWnd) then
+    exit;
+
+  if AWnd^.Base.Initialized then begin
+    WindowObject := NSWindow(AWnd^.Base.Handle);
+
+    if (WindowObject.isKindOfClass(TTopazCocoaWindow) and (AWnd^.Border.Style in [wbsNormal, wbsPlain]))
+      or (WindowObject.isKindOfClass(TTopazCocoaPanelWindow) and (AWnd^.Border.Style in [wbsDialog, wbsUtility])) then
+        exit;
+
+    NSWindow(AWnd^.Base.Handle).setDelegate(nil);
+    AWnd^.Done;
+  end;
+
+  if AWnd^.Border.Style in [wbsNormal, wbsPlain] then begin
+    AWnd^.Base.Handle := UInt64(TTopazCocoaWindow.RecreateWnd_Window_Init_TEMPLATE);
+    TTopazCocoaWindow(AWnd^.Base.Handle).TopazWindowPtr := AWnd;
+  end else begin
+    AWnd^.Base.Handle := UInt64(TTopazCocoaPanelWindow.RecreateWnd_Window_Init_TEMPLATE);
+    TTopazCocoaPanelWindow(AWnd^.Base.Handle).TopazWindowPtr := AWnd;
+  end;
+
+  NSWindow(AWnd^.Base.Handle).setDelegate(TTopazCocoaWindowDelegate.alloc.init.autorelease);
+  NSWindow(AWnd^.Base.Handle).setReleasedWhenClosed(true);
+
+  if Assigned(AWnd^.Parent) then
+    NSWindow(AWnd^.Base.Handle).setParentWindow(NSWindow(AWnd^.Parent^.Base.Handle));
+
+  if Assigned(AWnd^.Base.Events) then
+    AWnd^.Base.Events(uieCreate, nil, nil);
 end;
 
 { TTopazUIWindow }
@@ -130,6 +179,7 @@ begin
 
   Application := AApplication;
   Parent := AParent;
+  SelfPtr := ASelf;
 
   if Assigned(Application) then
     Insert(ASelf, Application^.Windows, Length(Application^.Windows));
@@ -157,18 +207,7 @@ begin
   Effects := [];
   Opacity := 255;
 
-  Base.Handle := UInt64(TTopazCocoaWindow.alloc.initWithContentRect_styleMask_backing_defer(
-    NSMakeScaledRect(Application, Base.Box.Left, Base.Box.Top, Base.Box.Width, Base.Box.Height),
-    TOPAZ_WND_BORDER_STYLES[Border.Style], NSBackingStoreBuffered, false
-  ));
-
-  TTopazCocoaWindow(Base.Handle).TopazWindowPtr := ASelf;
-  TTopazCocoaWindow(Base.Handle).setDelegate(TTopazCocoaWindowDelegate.alloc.init.autorelease);
-  TTopazCocoaWindow(Base.Handle).setReleasedWhenClosed(false);
-
-  if Assigned(Parent) then
-    TTopazCocoaWindow(Base.Handle).setParentWindow(TTopazCocoaWindow(Parent^.Base.Handle));
-
+  RecreateWnd(ASelf);
   Update(wupAll);
 end;
 
@@ -177,8 +216,10 @@ begin
   if not Base.Initialized then
     exit;
 
-  TTopazCocoaWindow(Base.Handle).close;
-  TTopazCocoaWindow(Base.Handle).release;
+  if Assigned(Base.Events) then
+    Base.Events(uieDestroy, nil, nil);
+
+  NSWindow(Base.Handle).close;
 end;
 
 procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
@@ -186,8 +227,9 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   procedure UpdateTitlebarAndBorders; inline;
   var
     wndmask: NSUInteger = 0;
-    wndb: Boolean;    toolbar: NSToolbar;
   begin
+    RecreateWnd(SelfPtr);
+
     wndmask := TOPAZ_WND_BORDER_STYLES[Border.Style];
 
     if Titlebar.Buttons <> [] then begin
@@ -200,25 +242,17 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     if Resizeable then
       wndmask := wndmask or NSWindowStyleMaskResizable;
 
-    TTopazCocoaWindow(Base.Handle).setStyleMask(wndmask);
+    NSWindow(Base.Handle).setStyleMask(wndmask);
 
     if Titlebar.Buttons <> [] then begin
-      TTopazCocoaWindow(Base.Handle).standardWindowButton(NSWindowCloseButton).setEnabled(wtbClose in Titlebar.Buttons);
+      NSWindow(Base.Handle).standardWindowButton(NSWindowCloseButton).setEnabled(wtbClose in Titlebar.Buttons);
 
       if Titlebar.Buttons = [wtbClose] then
-        TTopazCocoaWindow(Base.Handle).standardWindowButton(NSWindowMiniaturizeButton).setHidden(true)
+        NSWindow(Base.Handle).standardWindowButton(NSWindowMiniaturizeButton).setHidden(true)
       else
-        TTopazCocoaWindow(Base.Handle).standardWindowButton(NSWindowMiniaturizeButton).setEnabled(wtbMinimize in Titlebar.Buttons);
+        NSWindow(Base.Handle).standardWindowButton(NSWindowMiniaturizeButton).setEnabled(wtbMinimize in Titlebar.Buttons);
 
-      TTopazCocoaWindow(Base.Handle).standardWindowButton(NSWindowZoomButton).setHidden(not (wtbMaximizeOrRestore in Titlebar.Buttons));
-    end;
-
-    if Border.Style in [wbsDialog, wbsUtility] then begin
-      toolbar := NSToolbar.alloc.init.autorelease;
-      toolbar.setDisplayMode(NSToolbarDisplayModeIconOnly);
-      if toolbar.respondsToSelector(sel_registerName('setToolbarStyle')) then
-        objc_msgSend(toolbar, sel_registerName('setToolbarStyle'), 4 {NSToolbarStyleUnifiedCompact});
-      TTopazCocoaWindow(Base.Handle).setToolbar(toolbar);
+      NSWindow(Base.Handle).standardWindowButton(NSWindowZoomButton).setHidden(not (wtbMaximizeOrRestore in Titlebar.Buttons));
     end;
   end;
 
@@ -245,7 +279,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
   procedure UpdateTitle; inline;
   begin
-    TTopazCocoaWindow(Base.Handle).setTitle(UnicodeStringToNSString(Titlebar.Title));
+    NSWindow(Base.Handle).setTitle(UnicodeStringToNSString(Titlebar.Title));
   end;
 
   procedure UpdateTitlebarColor; inline;
@@ -358,7 +392,7 @@ end;
 
 procedure TTopazUIWindow.Show;
 begin
-  TTopazCocoaWindow(Base.Handle).makeKeyAndOrderFront(nil);
+  NSWindow(Base.Handle).makeKeyAndOrderFront(nil);
 end;
 
 type
