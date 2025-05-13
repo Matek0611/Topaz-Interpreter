@@ -143,6 +143,9 @@ type
     procedure Update(AParts: TTopazUIWindowUpdateParts);
 
     procedure Show;
+
+    function ScaleValue(AValue: Int64): Int64; overload;
+    function ScaleValue(AValue: Double): Double; overload;
   end;
 
   { TTopazUIApplication }
@@ -228,6 +231,13 @@ end;
 function TTopazUIBoxPart.IsEmpty: Boolean;
 begin
   Result := (Left <= 0) and (Top <= 0) and (Right <= 0) and (Bottom <= 0);
+end;
+
+{ TTopazUIWindow }
+
+function TTopazUIWindow.ScaleValue(AValue: Int64): Int64;
+begin
+  Result := Round(ScaleValue(Double(AValue)));
 end;
 
 { TTopazUIApplication }

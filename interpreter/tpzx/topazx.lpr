@@ -286,10 +286,10 @@ begin
       //Titlebar.Title := 'Zażółć gęślą jaźń';
       //Sizeable := false;
       //Base.Box.Padding.Top := 40;
-      Border.Style := wbsUtility;
+      //Border.Style := wbsUtility;
       //Border.Color := $FA00AA00;
-      //Color := $eeeeee00;
-      Opacity := 250;
+      Color := $aabbccff;
+      //Opacity := 250;
       Effects := [weDark, weBlur];
       Update(wupAll);
       Show;

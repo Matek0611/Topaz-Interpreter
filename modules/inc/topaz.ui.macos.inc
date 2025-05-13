@@ -43,10 +43,20 @@ begin
   Result := NSString.alloc.initWithUTF8String(PAnsiChar(UTF8Str)).autorelease;
 end;
 
-function NSMakeScaledRect(a: PTopazUIApplication; x, y: CGFloat; w, h: CGFloat): NSRect;
+function NSMakeScaledRect(a: PTopazUIWindow; x, y: CGFloat; w, h: CGFloat): NSRect;
 begin
   Result := NSMakeRect(
     a^.ScaleValue(x), a^.ScaleValue(y), a^.ScaleValue(w), a^.ScaleValue(h)
+  );
+end;
+
+function TopazToNSColor(AColor: TTopazUIColor): NSColor;
+begin          
+  Result := NSColor.colorWithCalibratedRed_green_blue_alpha(
+    (AColor shr 24) / 255,
+    ((AColor shr 16) and $FF) / 255,
+    ((AColor shr 8) and $FF) / 255,
+    (AColor and $FF) / 255
   );
 end;
 
@@ -56,7 +66,7 @@ begin
   MainPool := NSAutoreleasePool.alloc.init;
 
   MainMenu := NSMenu.alloc.init.autorelease;
-  //MainMenu.addItem(NSMenuItem.alloc.initWithTitle_action_keyEquivalent(NSSTR(#$EF#$A3#$BF), nil, nil).autorelease);
+  MainMenu.addItem(NSMenuItem.alloc.init.autorelease);
 end;
 
 procedure FinalizeUI;
@@ -130,7 +140,7 @@ end;
 procedure RecreateWnd(constref AWnd: PTopazUIWindow); inline;
 {$define
   RecreateWnd_Window_Init_TEMPLATE := alloc.initWithContentRect_styleMask_backing_defer(
-    NSMakeScaledRect(AWnd^.Application, AWnd^.Base.Box.Left, AWnd^.Base.Box.Top, AWnd^.Base.Box.Width, AWnd^.Base.Box.Height),
+    NSMakeScaledRect(AWnd, AWnd^.Base.Box.Left, AWnd^.Base.Box.Top, AWnd^.Base.Box.Width, AWnd^.Base.Box.Height),
     TOPAZ_WND_BORDER_STYLES[AWnd^.Border.Style], NSBackingStoreBuffered, false
   )
 }
@@ -283,20 +293,18 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   end;
 
   procedure UpdateTitlebarColor; inline;
-  //const
-  //  DWMWA_BORDER_COLOR = 34;
-  //  DWMWA_CAPTION_COLOR = 35;
-  //var
-  //  tbcolor: TCOLORREF;
+  var
+    tbcolor: NSColor;
   begin
-    //if not Assigned(DwmSetWindowAttribute) then
-    //  exit;
-    //
-    //if weBlur in Effects then
-    //  tbcolor := $FFFFFFFE
-    //else
-    //  tbcolor := TopazToColorRef(Titlebar.Color);
-    //
+    NSWindow(Base.Handle).setTitlebarAppearsTransparent(true);
+
+    if weBlur in Effects then
+      tbcolor := TopazToNSColor($FFFFFF00)
+    else
+      tbcolor := TopazToNSColor(Titlebar.Color);
+
+
+
     //DwmSetWindowAttribute(Base.Handle, DWMWA_CAPTION_COLOR, @tbcolor, SizeOf(tbcolor));
     //
     //if not (Border.Visible) or (Border.Color.IsTransparent) then
@@ -305,6 +313,11 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     //  tbcolor := TopazToColorRef(Border.Color);
     //
     //DwmSetWindowAttribute(Base.Handle, DWMWA_BORDER_COLOR, @tbcolor, SizeOf(tbcolor));
+  end;
+
+  procedure UpdateColor; inline;
+  begin
+    NSWindow(Base.Handle).setBackgroundColor(TopazToNSColor(Color));
   end;
 
   procedure UpdateEffects; inline;
@@ -348,18 +361,13 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   end;
 
   procedure UpdateOpacity; inline;
+  var
+    opval: CGFloat = 1;
   begin
-    //exstyle := GetWindowLong(Base.Handle, GWL_EXSTYLE);
-    //
-    //if Opacity = 255 then begin
-    //  if (exstyle and WS_EX_LAYERED) <> 0 then
-    //    SetWindowLong(Base.Handle, GWL_EXSTYLE, exstyle and not WS_EX_LAYERED);
-    //  RedrawWindow(Base.Handle, nil, 0, RDW_ERASE or RDW_INVALIDATE or RDW_FRAME or RDW_ALLCHILDREN);
-    //end else begin
-    //  if (exstyle and WS_EX_LAYERED) = 0 then
-    //    SetWindowLong(Base.Handle, GWL_EXSTYLE, exstyle or WS_EX_LAYERED);
-    //  SetLayeredWindowAttributes(Base.Handle, 0, Opacity, LWA_ALPHA);
-    //end;
+    if Opacity < 255 then
+      opval := Opacity / 255;
+
+    NSWindow(Base.Handle).setAlphaValue(opval);
   end;
 
 begin
@@ -381,6 +389,9 @@ begin
   if wupTitlebarColor in AParts then
     UpdateTitlebarColor;
 
+  if wupColor in AParts then
+    UpdateColor;
+
   UpdateEffects;
 
   if wupOpacity in AParts then
@@ -393,6 +404,16 @@ end;
 procedure TTopazUIWindow.Show;
 begin
   NSWindow(Base.Handle).makeKeyAndOrderFront(nil);
+end;
+
+function TTopazUIWindow.ScaleValue(AValue: Double): Double;
+begin
+  Result := AValue;
+
+  if Base.Initialized then
+    Result := NSWindow(Base.Handle).backingScaleFactor * AValue
+  else if Assigned(Application) then
+    Result := Application^.ScaleValue(AValue);
 end;
 
 type
