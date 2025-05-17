@@ -281,17 +281,18 @@ begin
 
   with TopazApplication^ do begin
     with CreateWindow(nil)^ do begin
-      //Titlebar.Buttons -= [wtbClose, wtbMaximizeOrRestore];
+      //Titlebar.Buttons -= [wtbClose, wtbZoom];
       //Titlebar.Visible := false;
-      //Titlebar.Title := 'Zażółć gęślą jaźń';
-      //Sizeable := false;
+      Titlebar.Title := 'Zażółć gęślą jaźń';
+      //Resizeable := false;
       //Base.Box.Padding.Top := 40;
       //Border.Style := wbsUtility;
-      //Border.Color := $FA00AA00;
-      Color := $aabbccff;
+      //Border.Color := $FA00AA55;
+      //Color := $aabbccaa;
       //Opacity := 250;
-      Effects := [weDark, weBlur];
+      //Effects := [weBlur, weDark];
       Update(wupAll);
+      Center();
       Show;
     end;
 

@@ -24,6 +24,8 @@ const
   NSWindowStyleMaskDocModalWindow = 64;
   NSWindowStyleMaskNonactivatingPanel = 128;
 
+  NSVisualEffectMaterialSidebar = 7;
+
   TOPAZ_WND_BORDER_STYLES: array[TTopazUIWindowBorderStyle] of NSUInteger = (
     NSWindowStyleMaskTitled or NSWindowStyleMaskClosable,
     NSWindowStyleMaskTitled or NSWindowStyleMaskClosable,
@@ -43,11 +45,25 @@ begin
   Result := NSString.alloc.initWithUTF8String(PAnsiChar(UTF8Str)).autorelease;
 end;
 
-function NSMakeScaledRect(a: PTopazUIWindow; x, y: CGFloat; w, h: CGFloat): NSRect;
+function TopazToNSRect(ALeft, ATop, ARight, ABottom: CGFloat; AParentHeight: CGFloat = -1): NSRect;
 begin
-  Result := NSMakeRect(
-    a^.ScaleValue(x), a^.ScaleValue(y), a^.ScaleValue(w), a^.ScaleValue(h)
+  Result.origin.x := ALeft;
+  Result.origin.y := AParentHeight - ABottom - 2 * ATop;
+  Result.size.width := ARight - ALeft;
+  Result.size.height := ABottom - ATop;
+end;
+
+function NSMakeScaledRect(a: PTopazUIWindow; x, y, w, h: CGFloat; ph: CGFloat = -1): NSRect;
+begin
+  Result := TopazToNSRect(
+    a^.ScaleValue(x), a^.ScaleValue(y), a^.ScaleValue(w), a^.ScaleValue(h), ph
   );
+end;
+
+function NSPointInRect(APoint: NSPoint; ARect: NSRect): Boolean;
+begin
+  Result := (APoint.x >= ARect.origin.x) and (APoint.x < ARect.origin.x + ARect.size.width)
+    and (APoint.y >= ARect.origin.y) and (APoint.y < ARect.origin.y + ARect.size.height);
 end;
 
 function TopazToNSColor(AColor: TTopazUIColor): NSColor;
@@ -57,16 +73,27 @@ begin
     ((AColor shr 16) and $FF) / 255,
     ((AColor shr 8) and $FF) / 255,
     (AColor and $FF) / 255
-  );
+  ).autorelease;
+end;
+
+function DescaleValue(AWindow: NSWindow; AValue: Double): Double;
+begin
+  Result := AValue / AWindow.backingScaleFactor;
 end;
 
 procedure InitializeUI;
+var
+  AppMenuItem: NSMenuItem;
+  AppMainMenu: NSMenu;
 begin
   FinalizeUI;
   MainPool := NSAutoreleasePool.alloc.init;
 
   MainMenu := NSMenu.alloc.init.autorelease;
-  MainMenu.addItem(NSMenuItem.alloc.init.autorelease);
+  AppMenuItem := NSMenuItem.alloc.init.autorelease;
+  MainMenu.addItem(AppMenuItem);
+  AppMainMenu := NSMenu.alloc.init.autorelease;
+  AppMenuItem.setSubmenu(AppMainMenu);
 end;
 
 procedure FinalizeUI;
@@ -77,21 +104,32 @@ begin
   end;
 end;
 
-{ TTopazUIControl }
-
-procedure TTopazUIControl.Reset;
-begin
-  Handle := 0;
-  Events := nil;
-  FillChar(Box, SizeOf(TTopazUIBox), 0);
-end;
-
-function TTopazUIControl.Initialized: Boolean;
-begin
-  Result := Handle <> 0;
-end;
-
 type
+
+  { TTopazCocoaWindowMetadata }
+
+  TTopazCocoaWindowMetadata = packed record
+  public
+    EffectView: NSVisualEffectView;
+  public
+    procedure Init;
+    procedure Detach;
+  end;
+
+  PTopazCocoaWindowMetadata = ^TTopazCocoaWindowMetadata;
+
+  { TTopazCocoaWindowContentView }
+
+  TTopazCocoaWindowContentView = objcclass(NSView)
+  public
+    function getWindowPtr: Pointer; message 'getWindowPtr';
+
+    function acceptsFirstResponder: Boolean; message 'acceptsFirstResponder'; override;
+    procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
+    function wantsLayer: ObjCBOOL; message 'wantsLayer'; override;
+
+    procedure mouseMoved(theEvent: NSEvent); message 'mouseMoved:'; override;
+  end;
 
   { TTopazCocoaWindow }
 
@@ -111,10 +149,148 @@ type
 
   TTopazCocoaWindowDelegate = objcclass(NSObject, NSWindowDelegateProtocol)
   public
+    function getWindowPtr(windowObject: NSWindow): Pointer; message 'getWindowPtr:';
+
+    function windowShouldClose(sender: id): ObjCBOOL; message 'windowShouldClose:';
     procedure windowWillClose(notification: NSNotification); message 'windowWillClose:';
+    procedure windowDidResize(notification: NSNotification); message 'windowDidResize:';
+    procedure windowDidMove(notification: NSNotification); message 'windowDidMove:';
   end;
 
+{ TTopazCocoaWindowMetadata }
+
+procedure TTopazCocoaWindowMetadata.Init;
+begin
+  EffectView := NSVisualEffectView.alloc.init.autorelease;
+  EffectView.setBlendingMode(NSVisualEffectBlendingModeBehindWindow);
+end;
+
+procedure TTopazCocoaWindowMetadata.Detach;
+begin
+  EffectView.removeFromSuperview;
+end;
+
+{ TTopazCocoaWindowContentView }
+
+function TTopazCocoaWindowContentView.getWindowPtr: Pointer;
+begin
+  Result := nil;
+
+  if window.isKindOfClass(TTopazCocoaWindow) then
+    Result := TTopazCocoaWindow(window).TopazWindowPtr
+  else if window.isKindOfClass(TTopazCocoaPanelWindow) then
+    Result := TTopazCocoaPanelWindow(window).TopazWindowPtr;
+end;
+
+function TTopazCocoaWindowContentView.acceptsFirstResponder: Boolean;
+begin
+  Result := true;
+end;
+
+procedure TTopazCocoaWindowContentView.drawRect(dirtyRect: NSRect);
+const
+  BORDER_RADIUSES: array[TTopazUIWindowBorderStyle] of CGFloat = (
+    10, 10, 8, 0
+  );
+var
+  WndPtr: PTopazUIWindow;
+  path: NSBezierPath;
+  bradius: CGFloat;
+begin
+  inherited drawRect(dirtyRect);
+
+  WndPtr := getWindowPtr;
+
+  if not Assigned(WndPtr) or (WndPtr^.Border.Style = wbsPlain) or (window.styleMask and NSFullScreenWindowMask <> 0) then
+    exit;
+
+  if WndPtr^.Titlebar.Visible then begin
+    TopazToNSColor(WndPtr^.Titlebar.Color).setFill;
+    path := NSBezierPath.bezierPathWithRect(TopazToNSRect(
+      0, 0,
+      NSWidth(window.contentView.frame),
+      NSHeight(window.contentView.frame) - NSHeight(window.contentLayoutRect),
+      superview.frame.size.height
+    ));
+    path.fill;
+  end;
+
+  bradius := window.backingScaleFactor * BORDER_RADIUSES[WndPtr^.Border.Style];
+  TopazToNSColor(WndPtr^.Border.Color).setStroke;
+
+  path := NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius(window.contentView.frame, bradius, bradius);
+  path.setLineWidth(2 * window.backingScaleFactor);
+  path.stroke;
+end;
+
+function TTopazCocoaWindowContentView.wantsLayer: ObjCBOOL;
+begin
+  Result := true;
+end;
+
+procedure TTopazCocoaWindowContentView.mouseMoved(theEvent: NSEvent);
+var
+  WndPtr: PTopazUIWindow;
+  pt: NSPoint;
+  wrect: NSRect;
+  titleheight: CGFloat;
+  EventEx: TTopazUIEvent;
+begin
+  WndPtr := getWindowPtr;
+  pt := NSMakePoint(theEvent.locationInWindow.x, bounds.size.height - theEvent.locationInWindow.y);
+  wrect := frame;
+  titleheight := NSHeight(window.contentView.frame) - NSHeight(window.contentLayoutRect);
+
+  if not Assigned(WndPtr) then begin
+    inherited mouseMoved(theEvent);
+    exit;
+  end;
+
+  if WndPtr^.Titlebar.Visible then begin
+    pt.y -= titleheight;
+    wrect.size.height -= titleheight;
+  end;
+
+  if not NSPointInRect(pt, wrect) then begin
+    inherited mouseMoved(theEvent);
+    exit;
+  end;
+
+  WndPtr^.MousePosition := TPoint.Create(Round(pt.x), Round(pt.y));
+
+  EventEx := TTopazUIEvent.Create(uieMouseMove, WndPtr);
+  EventEx.LocalPosition := WndPtr^.MousePosition;
+  EventEx.GlobalPosition := TPoint.Create(Round(theEvent.mouseLocation.x), Round(window.screen.frame.size.height - theEvent.mouseLocation.y));
+
+  if not WndPtr^.Base.SendEvent(EventEx) then
+    inherited mouseMoved(theEvent);
+end;
+
 { TTopazCocoaWindowDelegate }
+
+function TTopazCocoaWindowDelegate.getWindowPtr(windowObject: NSWindow): Pointer;
+begin
+  Result := nil;
+
+  if WindowObject.isKindOfClass(TTopazCocoaWindow) then
+    Result := TTopazCocoaWindow(WindowObject).TopazWindowPtr
+  else if WindowObject.isKindOfClass(TTopazCocoaPanelWindow) then
+    Result := TTopazCocoaPanelWindow(WindowObject).TopazWindowPtr;
+end;
+
+function TTopazCocoaWindowDelegate.windowShouldClose(sender: id): ObjCBOOL;
+var
+  should: Boolean absolute Result;
+  WndPtr: PTopazUIWindow;
+begin
+  should := true;
+  WndPtr := getWindowPtr(NSWindow(sender));
+
+  if not Assigned(WndPtr) then
+    exit;
+
+  WndPtr^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, WndPtr, @should));
+end;
 
 procedure TTopazCocoaWindowDelegate.windowWillClose(notification: NSNotification
   );
@@ -124,12 +300,10 @@ var
 begin
   WindowObject := NSWindow(notification.object_);
 
-  if WindowObject.isKindOfClass(TTopazCocoaWindow) then
-    WndPtr := TTopazCocoaWindow(WindowObject).TopazWindowPtr
-  else if WindowObject.isKindOfClass(TTopazCocoaPanelWindow) then
-    WndPtr := TTopazCocoaPanelWindow(WindowObject).TopazWindowPtr
-  else
-    exit;
+  if WindowObject.styleMask and NSFullScreenWindowMask <> 0 then
+    WindowObject.toggleFullScreen(WindowObject);
+
+  WndPtr := getWindowPtr(WindowObject);
 
   if not Assigned(WndPtr) or not Assigned(WndPtr^.Application) then
     exit;
@@ -137,10 +311,52 @@ begin
   WndPtr^.Application^.RemoveWindow(WndPtr);
 end;
 
+procedure TTopazCocoaWindowDelegate.windowDidResize(notification: NSNotification
+  );
+var
+  WindowObject: NSWindow;
+  WndPtr: PTopazUIWindow;
+  EventEx: TTopazUIEvent;
+begin
+  WindowObject := NSWindow(notification.object_);
+  WndPtr := getWindowPtr(WindowObject);
+
+  if not Assigned(WndPtr) then
+    exit;
+
+  WndPtr^.Base.Box.Width := Round(DescaleValue(WindowObject, WindowObject.frame.size.width));
+  WndPtr^.Base.Box.Height := Round(DescaleValue(WindowObject, WindowObject.frame.size.height));
+
+  EventEx := TTopazUIEvent.Create(uieResize, WndPtr);
+  EventEx.Dimensions := TPoint.Create(WndPtr^.Base.Box.Width, WndPtr^.Base.Box.Height);
+  WndPtr^.Base.SendEvent(EventEx);
+end;
+
+procedure TTopazCocoaWindowDelegate.windowDidMove(notification: NSNotification);
+var
+  WindowObject: NSWindow;
+  WndPtr: PTopazUIWindow;
+  EventEx: TTopazUIEvent;
+begin
+  WindowObject := NSWindow(notification.object_);
+  WndPtr := getWindowPtr(WindowObject);
+
+  if not Assigned(WndPtr) then
+    exit;
+
+  WndPtr^.Base.Box.Left := Round(DescaleValue(WindowObject, WindowObject.frame.origin.x) - WndPtr^.Base.Box.Margins.Left);
+  WndPtr^.Base.Box.Top := Round(DescaleValue(WindowObject, WindowObject.screen.frame.size.height - WindowObject.frame.size.height - WindowObject.frame.origin.y) - WndPtr^.Base.Box.Margins.Top);
+
+  EventEx := TTopazUIEvent.Create(uieMove, WndPtr);
+  EventEx.GlobalOrigin := TPoint.Create(WndPtr^.Base.Box.Left, WndPtr^.Base.Box.Top);
+  EventEx.LocalOrigin := EventEx.GlobalOrigin;
+  WndPtr^.Base.SendEvent(EventEx);
+end;
+
 procedure RecreateWnd(constref AWnd: PTopazUIWindow); inline;
 {$define
   RecreateWnd_Window_Init_TEMPLATE := alloc.initWithContentRect_styleMask_backing_defer(
-    NSMakeScaledRect(AWnd, AWnd^.Base.Box.Left, AWnd^.Base.Box.Top, AWnd^.Base.Box.Width, AWnd^.Base.Box.Height),
+    NSMakeRect(AWnd^.Base.Box.Left, AWnd^.Base.Box.Top, AWnd^.Base.Box.Width, AWnd^.Base.Box.Height),
     TOPAZ_WND_BORDER_STYLES[AWnd^.Border.Style], NSBackingStoreBuffered, false
   )
 }
@@ -158,25 +374,32 @@ begin
         exit;
 
     NSWindow(AWnd^.Base.Handle).setDelegate(nil);
+    PTopazCocoaWindowMetadata(AWnd^.Metadata)^.Detach;
+
     AWnd^.Done;
+
+    New(PTopazCocoaWindowMetadata(AWnd^.Metadata));
+    PTopazCocoaWindowMetadata(AWnd^.Metadata)^.Init;
   end;
 
   if AWnd^.Border.Style in [wbsNormal, wbsPlain] then begin
-    AWnd^.Base.Handle := UInt64(TTopazCocoaWindow.RecreateWnd_Window_Init_TEMPLATE);
+    AWnd^.Base.Handle := TTopazUIHandle(TTopazCocoaWindow.RecreateWnd_Window_Init_TEMPLATE);
     TTopazCocoaWindow(AWnd^.Base.Handle).TopazWindowPtr := AWnd;
   end else begin
-    AWnd^.Base.Handle := UInt64(TTopazCocoaPanelWindow.RecreateWnd_Window_Init_TEMPLATE);
+    AWnd^.Base.Handle := TTopazUIHandle(TTopazCocoaPanelWindow.RecreateWnd_Window_Init_TEMPLATE);
     TTopazCocoaPanelWindow(AWnd^.Base.Handle).TopazWindowPtr := AWnd;
   end;
 
   NSWindow(AWnd^.Base.Handle).setDelegate(TTopazCocoaWindowDelegate.alloc.init.autorelease);
   NSWindow(AWnd^.Base.Handle).setReleasedWhenClosed(true);
+  NSWindow(AWnd^.Base.Handle).setContentView(TTopazCocoaWindowContentView.alloc.init.autorelease);
+  NSWindow(AWnd^.Base.Handle).setAcceptsMouseMovedEvents(true);
+  //NSWindow(AWnd^.Base.Handle).setCollectionBehavior(NSWindowCollectionBehaviorCanJoinAllSpaces);
 
   if Assigned(AWnd^.Parent) then
     NSWindow(AWnd^.Base.Handle).setParentWindow(NSWindow(AWnd^.Parent^.Base.Handle));
 
-  if Assigned(AWnd^.Base.Events) then
-    AWnd^.Base.Events(uieCreate, nil, nil);
+  AWnd^.Base.SendEvent(TTopazUIEvent.Create(uieCreate, AWnd));
 end;
 
 { TTopazUIWindow }
@@ -189,7 +412,9 @@ begin
 
   Application := AApplication;
   Parent := AParent;
-  SelfPtr := ASelf;
+
+  New(PTopazCocoaWindowMetadata(Metadata));
+  PTopazCocoaWindowMetadata(Metadata)^.Init;
 
   if Assigned(Application) then
     Insert(ASelf, Application^.Windows, Length(Application^.Windows));
@@ -203,7 +428,7 @@ begin
   Base.Box.Height := TOPAZ_WINDOW_HEIGHT_DEF;
 
   Titlebar.Title := TOPAZ_WINDOW_TITLE;
-  Titlebar.Buttons := [wtbMinimize, wtbMaximizeOrRestore, wtbClose];
+  Titlebar.Buttons := [wtbMinimize, wtbZoom, wtbClose];
   Titlebar.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
   Titlebar.Visible := true;
 
@@ -223,11 +448,13 @@ end;
 
 procedure TTopazUIWindow.Done;
 begin
+  Dispose(PTopazCocoaWindowMetadata(Metadata));
+  Metadata := nil;
+
   if not Base.Initialized then
     exit;
 
-  if Assigned(Base.Events) then
-    Base.Events(uieDestroy, nil, nil);
+  Base.SendEvent(TTopazUIEvent.Create(uieDestroy, @Self));
 
   NSWindow(Base.Handle).close;
 end;
@@ -238,9 +465,9 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   var
     wndmask: NSUInteger = 0;
   begin
-    RecreateWnd(SelfPtr);
+    RecreateWnd(@Self);
 
-    wndmask := TOPAZ_WND_BORDER_STYLES[Border.Style];
+    wndmask := TOPAZ_WND_BORDER_STYLES[Border.Style] or NSWindowStyleMaskFullSizeContentView;
 
     if Titlebar.Buttons <> [] then begin
       wndmask := wndmask or NSWindowStyleMaskClosable;
@@ -262,29 +489,28 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
       else
         NSWindow(Base.Handle).standardWindowButton(NSWindowMiniaturizeButton).setEnabled(wtbMinimize in Titlebar.Buttons);
 
-      NSWindow(Base.Handle).standardWindowButton(NSWindowZoomButton).setHidden(not (wtbMaximizeOrRestore in Titlebar.Buttons));
+      NSWindow(Base.Handle).standardWindowButton(NSWindowZoomButton).setHidden(not (wtbZoom in Titlebar.Buttons));
     end;
   end;
 
   procedure UpdateBoxBounds; inline;
   begin
-
+    NSWindow(Base.Handle).setFrame_display_animate(
+      NSMakeScaledRect(
+        @Self,
+        Base.Box.Left + Base.Box.Margins.Left,
+        Base.Box.Top + Base.Box.Margins.Top,
+        Base.Box.Width - Base.Box.Margins.Right,
+        Base.Box.Height - Base.Box.Margins.Bottom,
+        NSWindow(Base.Handle).screen.frame.size.height
+      ),
+      true, true
+    );
   end;
 
   procedure UpdateBoxPadding; inline;
-  //var
-  //  padding: MARGINS;
   begin
-    //if (Border.Style = wbsPlain) or not Assigned(DwmExtendFrameIntoClientArea) or not Assigned(Application) then
-    //  exit;
-    //
-    //padding.cxLeftWidth := Application^.ScaleValue(Base.Box.Padding.Left);
-    //padding.cyTopHeight := Application^.ScaleValue(Base.Box.Padding.Top);
-    //padding.cxRightWidth := Application^.ScaleValue(Base.Box.Padding.Right);
-    //padding.cyBottomHeight := Application^.ScaleValue(Base.Box.Padding.Bottom);
-    //
-    //DwmExtendFrameIntoClientArea(Base.Handle, @padding);
-    //WindowFrameChanged(Base.Handle);
+
   end;
 
   procedure UpdateTitle; inline;
@@ -292,27 +518,10 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     NSWindow(Base.Handle).setTitle(UnicodeStringToNSString(Titlebar.Title));
   end;
 
-  procedure UpdateTitlebarColor; inline;
-  var
-    tbcolor: NSColor;
+  procedure UpdateTitlebar; inline;
   begin
     NSWindow(Base.Handle).setTitlebarAppearsTransparent(true);
-
-    if weBlur in Effects then
-      tbcolor := TopazToNSColor($FFFFFF00)
-    else
-      tbcolor := TopazToNSColor(Titlebar.Color);
-
-
-
-    //DwmSetWindowAttribute(Base.Handle, DWMWA_CAPTION_COLOR, @tbcolor, SizeOf(tbcolor));
-    //
-    //if not (Border.Visible) or (Border.Color.IsTransparent) then
-    //  tbcolor := $FFFFFFFE
-    //else
-    //  tbcolor := TopazToColorRef(Border.Color);
-    //
-    //DwmSetWindowAttribute(Base.Handle, DWMWA_BORDER_COLOR, @tbcolor, SizeOf(tbcolor));
+    NSWindow(Base.Handle).setTitleVisibility(Ord(not Titlebar.Visible));
   end;
 
   procedure UpdateColor; inline;
@@ -321,43 +530,29 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   end;
 
   procedure UpdateEffects; inline;
-  //const
-  //  DWMWA_USE_HOSTBACKDROPBRUSH = 19;
-  //  DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
-  //  DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-  //  DWMWA_SYSTEMBACKDROP_TYPE = 38;
-  //  CS_DROPSHADOW = $00020000;
-  //  DWMWCP_ROUND: Byte = 2;
-  //  DARK_BOOL: Boolean = true;
-  //  BACKDROP_VALUE: Int32 = 4;
-  //  FULL_MARGINS: TMargins = (cxLeftWidth: -1; cxRightWidth: -1; cyTopHeight: -1; cyBottomHeight: -1);
-  //var
-  //  hostbrush: Boolean;
-  //  shadowclsl: LONG_PTR;
+  var
+    effectview: NSVisualEffectView;
+    effectadded: Boolean;
   begin
-    //if not Assigned(DwmSetWindowAttribute) then
-    //  exit;
-    //
-    //if weDark in Effects then
-    //  DwmSetWindowAttribute(Base.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, @DARK_BOOL, SizeOf(DARK_BOOL));
-    //
-    //hostbrush := weBlur in Effects;
-    //DwmSetWindowAttribute(Base.Handle, DWMWA_USE_HOSTBACKDROPBRUSH, @hostbrush, SizeOf(hostbrush));
-    //
-    //if weBlur in Effects then begin
-    //  DwmExtendFrameIntoClientArea(Base.Handle, @FULL_MARGINS);
-    //  DwmSetWindowAttribute(Base.Handle, DWMWA_SYSTEMBACKDROP_TYPE, @BACKDROP_VALUE, SizeOf(BACKDROP_VALUE));
-    //end;
-    //
-    //DwmSetWindowAttribute(Base.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, @DWMWCP_ROUND, SizeOf(DWMWCP_ROUND));
-    //
-    //shadowclsl := GetClassLongPtrW(Base.Handle, GCL_STYLE);
-    //if (weShadow in Effects) and (Border.Style = wbsPlain) and ((shadowclsl and CS_DROPSHADOW) = 0) then
-    //  SetClassLongPtrW(Base.Handle, GCL_STYLE, shadowclsl or CS_DROPSHADOW)
-    //else if (shadowclsl and CS_DROPSHADOW) <> 0 then
-    //  SetClassLongPtrW(Base.Handle, GCL_STYLE, shadowclsl and not CS_DROPSHADOW);
-    //
-    //WindowFrameChanged(Base.Handle);
+    if weDark in Effects then
+      NSWindow(Base.Handle).setAppearance(NSAppearance.alloc.appearanceNamed(NSAppearanceNameVibrantDark).autorelease)
+    else
+      NSWindow(Base.Handle).setAppearance(NSAppearance.alloc.appearanceNamed(NSAppearanceNameVibrantLight).autorelease);
+
+    NSWindow(Base.Handle).setTitlebarAppearsTransparent(weBlur in Effects);
+
+    effectview := PTopazCocoaWindowMetadata(Metadata)^.EffectView;
+    effectadded := NSWindow(Base.Handle).contentView.doesContain(effectview);
+    if weBlur in Effects then begin
+      if not effectadded then begin
+        NSWindow(Base.Handle).contentView.addSubview_positioned_relativeTo(effectview, NSWindowAbove, NSWindow(Base.Handle).contentView);
+        effectview.setFrame(NSWindow(Base.Handle).contentView.frame);
+        effectview.setAutoresizingMask(NSViewWidthSizable or NSViewHeightSizable or NSViewMinXMargin or NSViewMinYMargin or NSViewMaxXMargin or NSViewMaxYMargin);
+      end;
+    end else if effectadded then
+      effectview.removeFromSuperview;
+
+    NSWindow(Base.Handle).setHasShadow((weShadow in Effects) or (Border.Style <> wbsPlain));
   end;
 
   procedure UpdateOpacity; inline;
@@ -374,7 +569,7 @@ begin
   if not Base.Initialized then
     exit;
 
-  if [wupBorderStyle, wupTitlebarButtons, wupResizeable] * AParts <> [] then
+  if [wupBorderStyle, wupTitlebarButtons, wupResizeable, wupEffects] * AParts <> [] then
     UpdateTitlebarAndBorders;
 
   if wupBoxBounds in AParts then
@@ -386,24 +581,38 @@ begin
   if wupTitle in AParts then
     UpdateTitle;
 
-  if wupTitlebarColor in AParts then
-    UpdateTitlebarColor;
+  if wupEffects in AParts then
+    UpdateEffects;
+
+  if [wupTitlebarColor, wupTitlebarVisibility] * AParts <> [] then
+    UpdateTitlebar;
 
   if wupColor in AParts then
     UpdateColor;
 
-  UpdateEffects;
-
   if wupOpacity in AParts then
     UpdateOpacity;
+end;
 
-  //if wupTitlebarVisibility in AParts then
-  //  WindowFrameChanged(Base.Handle);
+procedure TTopazUIWindow.Center(ARelativeToParent: Boolean);
+var
+  ParentFrame, ChildFrame: NSRect;
+begin
+  if ARelativeToParent and Assigned(Parent) then begin
+    ParentFrame := NSWindow(Parent^.Base.Handle).frame;
+    ChildFrame := NSWindow(Base.Handle).frame;
+
+    NSWindow(Base.Handle).setFrameOrigin(NSMakePoint(
+      NSMidX(parentFrame) - (childFrame.size.width / 2),
+      NSMidY(parentFrame) - (childFrame.size.height / 2)
+    ));
+  end else NSWindow(Base.Handle).center;
 end;
 
 procedure TTopazUIWindow.Show;
 begin
   NSWindow(Base.Handle).makeKeyAndOrderFront(nil);
+  NSWindow(Base.Handle).orderFrontRegardless;
 end;
 
 function TTopazUIWindow.ScaleValue(AValue: Double): Double;
@@ -442,6 +651,7 @@ procedure TTopazUIApplication.Done;
 begin
   ClearWindows;
 
+  NSApp.setMainMenu(nil);
 end;
 
 procedure TTopazUIApplication.Run;

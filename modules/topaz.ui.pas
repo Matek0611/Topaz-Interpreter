@@ -37,12 +37,53 @@ type
   end;
 
   TTopazUIEventType = (
+    // base events
     uieCreate, uieDestroy,
+    // drawing events
     uiePaint,
-    uieHitTest
+    // window events
+    uieHitTest, uieCloseQuery,
+    // bounds events
+    uieResize, uieMove,
+    // mouse events
+    uieMouseEnter, uieMouseLeave, uieMouseMove, uieMouseDown, uieMouseUp,
+    uieClick
   );
 
-  TTopazUIEvent = function(AType: TTopazUIEventType; AData, AResult: Pointer): Boolean;
+  TTopazUIEventMouseButton = (
+    embPrimary := 1, embSecondary := 2, embAuxiliary := 4,
+    embFirstExtra := 8, embSecondExtra := 16
+  );
+
+  { TTopazUIEvent }
+
+  TTopazUIEvent = packed record
+  public
+    &Type: TTopazUIEventType;
+    Target: Pointer;
+    Result: Pointer;
+    TimeStamp: TDateTime;
+    Dimensions: TPoint;
+    LocalOrigin, GlobalOrigin: TPoint;
+    LocalPosition, GlobalPosition: TPoint;
+    MouseButtons: UInt8;
+    MouseClicks: UInt8;
+    ScrollingDeltaX, ScrollingDeltaY: Double;
+    ShiftKey: Boolean;
+    AltKey: Boolean;
+    AltGrKey: Boolean;
+    CtrlKey: Boolean;
+    MetaKey: Boolean;
+    KeyCode: UInt16;
+    //todo: touch
+  private
+    procedure InitGlobals; inline;
+  public
+    constructor Create(AType: TTopazUIEventType; ATarget: Pointer; AResult: Pointer = nil);
+  end;
+
+  PTopazUIEvent = ^TTopazUIEvent;
+  TTopazUIEventProc = function(AEvent: PTopazUIEvent): Boolean;
 
   { TTopazUIBoxPart }
 
@@ -66,16 +107,29 @@ type
     Left, Top, Width, Height: Int64;
   end;
 
-  { TTopazUIControl }
+  TTopazUIHandle = UInt64;
 
-  TTopazUIControl = packed record
+  { TTopazUIBase }
+
+  TTopazUIBase = packed record
   public
-    Handle: UInt64;
-    Events: TTopazUIEvent;
+    Handle: TTopazUIHandle;
+    Events: TTopazUIEventProc;
     Box: TTopazUIBox;
   public
     procedure Reset;
     function Initialized: Boolean;
+
+    function SendEvent(AEvent: TTopazUIEvent): Boolean;
+  end;
+
+  { TTopazUIElement }
+
+  TTopazUIElement = packed record
+  public
+    Base: TTopazUIBase;
+    Parent: TTopazUIHandle;
+    //Properties: ;
   end;
 
   TTopazUIWindowUpdatePart = (
@@ -93,7 +147,7 @@ type
   TTopazUIWindowEffects = set of TTopazUIWindowEffect;
 
   TTopazUIWindowTitlebarButton = (
-    wtbMinimize, wtbMaximizeOrRestore, wtbClose
+    wtbMinimize, wtbZoom, wtbClose
   );
   TTopazUIWindowTitlebarButtons = set of TTopazUIWindowTitlebarButton;
 
@@ -124,8 +178,8 @@ type
 
   TTopazUIWindow = packed record
   public
-    SelfPtr: ^TTopazUIWindow;
-    Base: TTopazUIControl;
+    Base: TTopazUIBase;
+    Metadata: Pointer;
     Application: PTopazUIApplication;
     Parent: PTopazUIWindow;
     Titlebar: TTopazUIWindowTitlebar;
@@ -142,6 +196,7 @@ type
 
     procedure Update(AParts: TTopazUIWindowUpdateParts);
 
+    procedure Center(ARelativeToParent: Boolean = false);
     procedure Show;
 
     function ScaleValue(AValue: Int64): Int64; overload;
@@ -202,6 +257,38 @@ begin
   Result := (Self and $000000FF) < $FF;
 end;
 
+{ TTopazUIEvent }
+
+procedure TTopazUIEvent.InitGlobals;
+begin
+  TimeStamp := Now;
+  Dimensions := TPoint.Zero;
+  LocalOrigin := TPoint.Zero;
+  GlobalOrigin := TPoint.Zero;
+  LocalPosition := TPoint.Zero;
+  GlobalPosition := TPoint.Zero;
+  MouseButtons := 0;
+  MouseClicks := 0;
+  ScrollingDeltaX := 0;
+  ScrollingDeltaY := 0;
+  ShiftKey := false;
+  AltKey := false;
+  AltGrKey := false;
+  CtrlKey := false;
+  MetaKey := false;
+  KeyCode := 0;
+end;
+
+constructor TTopazUIEvent.Create(AType: TTopazUIEventType; ATarget: Pointer;
+  AResult: Pointer);
+begin
+  InitGlobals;
+
+  &Type := AType;
+  Target := ATarget;
+  Result := AResult;
+end;
+
 { TTopazUIBoxPart }
 
 constructor TTopazUIBoxPart.Create(ALeft, ATop, ARight, ABottom: Int64);
@@ -231,6 +318,28 @@ end;
 function TTopazUIBoxPart.IsEmpty: Boolean;
 begin
   Result := (Left <= 0) and (Top <= 0) and (Right <= 0) and (Bottom <= 0);
+end;
+
+{ TTopazUIBase }
+
+procedure TTopazUIBase.Reset;
+begin
+  Handle := 0;
+  Events := nil;
+  FillChar(Box, SizeOf(TTopazUIBox), 0);
+end;
+
+function TTopazUIBase.Initialized: Boolean;
+begin
+  Result := Handle <> 0;
+end;
+
+function TTopazUIBase.SendEvent(AEvent: TTopazUIEvent): Boolean;
+begin
+  Result := false;
+
+  if Assigned(Events) then
+    Result := Events(@AEvent);
 end;
 
 { TTopazUIWindow }

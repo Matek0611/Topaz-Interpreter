@@ -279,7 +279,7 @@ begin
 
   Application := AApplication;
   Parent := AParent;
-  SelfPtr := ASelf;
+  Metadata := nil;
 
   if Assigned(Application) then
     Insert(ASelf, Application^.Windows, Length(Application^.Windows));
