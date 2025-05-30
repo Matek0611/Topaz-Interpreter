@@ -304,8 +304,8 @@ const
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
     stkAbstract, stkSealed, stkElse, stkAsm, stkAttribute, stkExtract,
-    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion, stkModule,
-    stkNative, stkKernel, stkRef, stkMapArgs
+    stkYield, stkGenerator, stkRecord, stkUnion, stkModule, stkNative, stkKernel,
+    stkRef, stkMapArgs
   ];
 
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
@@ -319,8 +319,8 @@ const
     stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
     stkAbstract, stkSealed, stkElse, stkAsm, stkAttribute, stkExtract,
-    stkDelegate, stkYield, stkGenerator, stkRecord, stkUnion, stkModule,
-    stkNative, stkKernel, stkRef, stkMapArgs
+    stkYield, stkGenerator, stkRecord, stkUnion, stkModule, stkNative, stkKernel,
+    stkRef, stkMapArgs
   );
 
   TOPAZSOURCELEXER_KEYWORDS: array of TTopazSourceString = (
@@ -334,8 +334,8 @@ const
     'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE', 'EXTERNAL', 'RAISE', 'TRY',
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE',
     'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'ATTRIBUTE', 'EXTRACT',
-    'DELEGATE', 'YIELD', 'GENERATOR', 'RECORD', 'UNION', 'MODULE',
-    'NATIVE', 'KERNEL', 'REF', 'MAPARGS'
+    'YIELD', 'GENERATOR', 'RECORD', 'UNION', 'MODULE', 'NATIVE', 'KERNEL',
+    'REF', 'MAPARGS'
   );
 
 implementation

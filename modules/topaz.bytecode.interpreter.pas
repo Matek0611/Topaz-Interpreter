@@ -148,6 +148,8 @@ type
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship;
+      override;
   end;
 
   { TTopazXTypeAtomReference }
@@ -1494,7 +1496,10 @@ end;
 
 procedure TTopazXTypeAuto.Assign(AFrom: Pointer; ATo, APrev: TTopazXObject);
 begin
+  if not Assigned(TTopazXTypeAutoData(APrev.FTypData).Typ) then
+    exit;
 
+  inherited Assign(AFrom, ATo, APrev);
 end;
 
 function TTopazXTypeAuto.GetExternalPointer(AObject: TTopazXObject; out
@@ -1502,6 +1507,11 @@ function TTopazXTypeAuto.GetExternalPointer(AObject: TTopazXObject; out
 begin
   AFree := false;
   Result := nil;
+
+  if not Assigned(TTopazXTypeAutoData(AObject.FTypData).Typ) then
+    exit;
+
+  Result := TTopazXTypeAutoData(AObject.FTypData).Typ.GetExternalPointer(AObject, AFree);
 end;
 
 function TTopazXTypeAuto.AsString(AObject: TTopazXObject; var ASeen:
@@ -1549,7 +1559,21 @@ end;
 
 function TTopazXTypeAuto.ObjectHash(AObject: TTopazXObject): UInt64;
 begin
+  if not Assigned(TTopazXTypeAutoData(AObject.FTypData).Typ) then
+    exit(0);
+
   Result := TTopazXTypeAutoData(AObject.FTypData).Typ.ObjectHash(AObject);
+end;
+
+function TTopazXTypeAuto.Compare(AThisTyped, AAnother: TTopazXObject):
+  TValueRelationship;
+begin
+  Result := inherited Compare(AThisTyped, AAnother);
+
+  if not Assigned(TTopazXTypeAutoData(AThisTyped.FTypData).Typ) then
+    exit;
+
+  Result := TTopazXTypeAutoData(AThisTyped.FTypData).Typ.Compare(AThisTyped, AAnother);
 end;
 
 { TTopazXTypeAtomReference }
@@ -6179,9 +6203,14 @@ var
     DoJump;
   end;
 
+  procedure DoRef; inline;
+  begin
+
+  end;
+
   procedure DoCall; inline;
   begin
-    // ref => func name, reg => callable obj
+    // ref => func name, reg => callable obj, meta = arg count
 
   end;
 
@@ -6246,6 +6275,8 @@ begin
           DoJumpf;
         viJumpT:
           DoJumpt;
+        viRef:
+          DoRef;
         viCall:
           DoCall;
 

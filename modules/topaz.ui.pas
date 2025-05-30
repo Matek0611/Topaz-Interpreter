@@ -23,6 +23,18 @@ uses
 
 type
 
+  { TPointF }
+
+  TPointF = packed record
+  public
+    X, Y: Double;
+  public
+    constructor Create(AX, AY: Double);
+
+    class operator :=(P: TPointF): TPoint;
+    class operator :=(P: TPoint): TPointF;
+  end;
+
   PTopazUIApplication = ^TTopazUIApplication;
   PTopazUIWindow = ^TTopazUIWindow;
 
@@ -47,13 +59,28 @@ type
     uieResize, uieMove,
     // mouse events
     uieMouseEnter, uieMouseLeave, uieMouseMove, uieMouseDown, uieMouseUp,
-    uieClick
+    uieClick,
+    uieTouch
   );
 
   TTopazUIEventMouseButton = (
     embPrimary := 1, embSecondary := 2, embAuxiliary := 4,
     embFirstExtra := 8, embSecondExtra := 16
   );
+
+  TTopazUIEventTouchType = (
+    ettBegin := 1, ettUpdate := 2, ettEnd := 4, ettCancel := 8
+  );
+
+  { TTopazUIEventTouch }
+
+  TTopazUIEventTouch = packed record
+  public
+    ScreenOrigin: TPoint;
+    Radius: TPointF;
+    Rotation: Double;
+    Force: Single;
+  end;
 
   { TTopazUIEvent }
 
@@ -75,7 +102,8 @@ type
     CtrlKey: Boolean;
     MetaKey: Boolean;
     KeyCode: UInt16;
-    //todo: touch
+    TouchType: TTopazUIEventTouchType;
+    Touches: array of TTopazUIEventTouch;
   private
     procedure InitGlobals; inline;
   public
@@ -123,12 +151,14 @@ type
     function SendEvent(AEvent: TTopazUIEvent): Boolean;
   end;
 
+  PTopazUIElement = ^TTopazUIElement;
+
   { TTopazUIElement }
 
   TTopazUIElement = packed record
   public
     Base: TTopazUIBase;
-    Parent: TTopazUIHandle;
+    Parent: PTopazUIElement;
     //Properties: ;
   end;
 
@@ -244,6 +274,25 @@ implementation
 
 procedure InitializeUI; forward;
 procedure FinalizeUI; forward;
+
+{ TPointF }
+
+constructor TPointF.Create(AX, AY: Double);
+begin
+  X := AX;
+  Y := AY;
+end;
+
+class operator TPointF. := (P: TPointF): TPoint;
+begin
+  Result.X := Round(P.X);
+  Result.Y := Round(P.Y);
+end;
+
+class operator TPointF. := (P: TPoint): TPointF;
+begin
+  Result := TPointF.Create(P.X, P.Y);
+end;
 
 { TTopazUIColorHelper }
 

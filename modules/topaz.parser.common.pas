@@ -52,9 +52,9 @@ type
   TTopazStatementKind = (
     skExpression,
     skVarConstDecl, skFuncDecl, skPropertyDecl,
-    skClassDecl, skSpecializedClassDecl, skMetaclassDecl,
+    skClassDecl, skMetaclassDecl,
     skRecordDecl, skUnionDecl,
-    skArrayDecl, skSetDecl, skEnumDecl, skPointerDecl,
+    skArrayDecl, skSetDecl, skEnumDecl,
     skIf, skForSimple, skForComplex, skForeach, skWhile, skRepeat, skWith, skCase,
     skTryFinally, skTryExcept,
     skBreak, skContinue, skExit, skStop,
@@ -123,9 +123,9 @@ type
     ekLiteral, ekVarConst, ekAssignment, ekComplexAssignment,
     ekTypeDecl, ekTypeDeclArray, ekTypeDeclRange,
     ekCall, ekRetrieve,
-    ekSelf, ekInherited, ekSpecialize,
-    ekDelegate,
-    ekInlineIf, ekInlineFor, ekInlineBlock,
+    ekRef, ekSelf, ekInherited,
+    ekClosure,
+    ekInlineIf, ekInlineFor,
     ekEnhancedString,
     ekList, ekArraySpread, ekPack
   );
@@ -134,8 +134,7 @@ const
   TopazDummyExpressionStatements = [
     ekLiteral,
     ekTypeDecl, ekTypeDeclArray, ekTypeDeclRange,
-    ekSelf,
-    ekInlineIf, ekInlineFor, ekInlineBlock,
+    ekRef, ekSelf,
     ekEnhancedString,
     ekArraySpread
   ];

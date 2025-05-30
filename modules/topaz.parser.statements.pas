@@ -162,23 +162,6 @@ type
 
   end;
 
-  { TTopazSpecializedClassDeclStatement }
-
-  TTopazSpecializedClassDeclStatement = class(TTopazStatement)
-  protected
-    FName: TTopazSourceToken;
-    FSpecializePart: TTopazExpression;
-  public
-    constructor Create(const AName: TTopazSourceToken; const ASpec: TTopazExpression); reintroduce;
-    destructor Destroy; override;
-
-    function AsString: TTopazSourceString; override;
-    function Clone: TTopazSpecializedClassDeclStatement; override;
-
-    property Name: TTopazSourceToken read FName write FName;
-    property SpecializePart: TTopazExpression read FSpecializePart write FSpecializePart;
-  end;
-
   { TTopazBlockStatement }
 
   TTopazBlockStatement = class(TTopazStatement)
@@ -850,39 +833,6 @@ end;
 function TTopazClassDeclStatement.Clone: TTopazStatement;
 begin
   Result:=inherited Clone;
-end;
-
-{ TTopazSpecializedClassDeclStatement }
-
-constructor TTopazSpecializedClassDeclStatement.Create(
-  const AName: TTopazSourceToken; const ASpec: TTopazExpression);
-begin
-  inherited Create;
-
-  FKind := skSpecializedClassDecl;
-
-  FName := AName;
-  FSpecializePart := ASpec;
-
-  SetPos(FName.StartPos, FName.EndPos);
-end;
-
-destructor TTopazSpecializedClassDeclStatement.Destroy;
-begin
-  if Assigned(FSpecializePart) then FSpecializePart.Free;
-
-  inherited Destroy;
-end;
-
-function TTopazSpecializedClassDeclStatement.AsString: TTopazSourceString;
-begin
-  Result := '<specialized class "' + FName.Term + '">';
-end;
-
-function TTopazSpecializedClassDeclStatement.Clone: TTopazSpecializedClassDeclStatement;
-begin
-  Result := TTopazSpecializedClassDeclStatement.Create(FName, SafeClone(FSpecializePart));
-  CloneBasics(Result);
 end;
 
 { TTopazBlockStatement }

@@ -185,7 +185,7 @@ const
   );
 
   MAX_REGISTERS_COUNT = High(UInt32) div (SizeOf(Pointer) * 1024);
-  MAX_ARGUMENTS_COUNT = 1024;
+  MAX_ARGUMENTS_COUNT = High(UInt16);
   MAX_ARGUMENT_REGISTERS_COUNT = High(UInt32) div MAX_ARGUMENTS_COUNT;
 
   function ByteCodeToString(ACode: TTopazVirtualByteCode; ASimple: Boolean = False): UnicodeString;
@@ -303,7 +303,7 @@ begin
         Result += AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viDoc, viPushSF:
         Result += AddrToString(msDestination);
-      viStore, viMemb:
+      viStore, viMemb, viRef:
         Result += AddrToString(msDestination) + ', ' + ImmToString(rmReference);
       viMov, viPlus, viMinus, viNot:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);

@@ -1786,10 +1786,10 @@ begin
       Next;
       Result := TTopazTypeDeclExpression.Create(FPrevious);
     end;
-    stkDelegate: begin
-      Next;
-      Result := ElmtDelegate(false, true);
-    end;
+    //stkDelegate: begin
+    //  Next;
+    //  Result := ElmtDelegate(false, true);
+    //end;
     stkArray: begin
       Next;
       Expect(stkOf);
@@ -2113,12 +2113,12 @@ begin
       Resolve(TTopazInlineIfExpression(AExpr).TrueExpr, AThread);
       Resolve(TTopazInlineIfExpression(AExpr).FalseExpr, AThread);
     end;
-    ekDelegate: begin
-      Resolve(TTopazDelegateExpression(AExpr).Body, AThread);
-      Resolve(TTopazDelegateExpression(AExpr).ExternalDLL, AThread);
-      Resolve(TTopazDelegateExpression(AExpr).ExternalName, AThread);
-      Resolve(TTopazDelegateExpression(AExpr).Returns, AThread);
-    end;
+    //ekDelegate: begin
+    //  Resolve(TTopazDelegateExpression(AExpr).Body, AThread);
+    //  Resolve(TTopazDelegateExpression(AExpr).ExternalDLL, AThread);
+    //  Resolve(TTopazDelegateExpression(AExpr).ExternalName, AThread);
+    //  Resolve(TTopazDelegateExpression(AExpr).Returns, AThread);
+    //end;
   end;
 
   AExpr.ClassStack.Assign(FClassStack);
@@ -2263,9 +2263,6 @@ var
 
       end;
       ekTypeDeclRange: begin
-
-      end;
-      ekSpecialize: begin
 
       end;
     end;

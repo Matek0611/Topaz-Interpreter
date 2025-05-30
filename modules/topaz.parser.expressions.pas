@@ -322,23 +322,6 @@ type
     property ToValue: TTopazExpression read FToValue;
   end;
 
-  { TTopazSpecializeExpression }
-
-  TTopazSpecializeExpression = class(TTopazExpression)
-  private
-    FName: TTopazSourceToken;
-    FTypes: TTopazSourceTokenList;
-  public
-    constructor Create(const AName: TTopazSourceToken);
-    destructor Destroy; override;
-
-    function AsString: TTopazSourceString; override;
-    function Clone: TTopazExpression; override;
-
-    property Name: TTopazSourceToken read FName;
-    property Types: TTopazSourceTokenList read FTypes;
-  end;
-
   { TTopazInlineExpression }
 
   TTopazInlineExpression = class(TTopazExpression);
@@ -718,7 +701,7 @@ constructor TTopazDelegateExpression.Create(const ATyp: TTopazFuncType);
 begin
   inherited Create;
 
-  FKind := ekDelegate;
+  //FKind := ekDelegate;
 
   FReturns := nil;
   FParams := TTopazFuncParamDeclList.Create();
@@ -981,46 +964,6 @@ end;
 function TTopazTypeDeclRangeExpression.Clone: TTopazExpression;
 begin
   Result := TTopazTypeDeclRangeExpression.Create(FFromValue.Clone, FToValue.Clone);
-  CloneBasics(Result);
-end;
-
-{ TTopazSpecializeExpression }
-
-constructor TTopazSpecializeExpression.Create(const AName: TTopazSourceToken);
-begin
-  inherited Create;
-
-  FKind := ekSpecialize;
-
-  FName := AName;
-  FTypes := TTopazSourceTokenList.Create();
-end;
-
-destructor TTopazSpecializeExpression.Destroy;
-begin
-  FTypes.Free;
-
-  inherited Destroy;
-end;
-
-function TTopazSpecializeExpression.AsString: TTopazSourceString;
-var
-  i: SizeInt;
-begin
-  Result := 'specialize ' + FName.Term + '<';
-
-  for i := 0 to FTypes.Count-1 do begin
-    Result += FTypes[i].Term;
-    if i < FTypes.Count-1 then Result += ', ';
-  end;
-
-  Result += '>';
-end;
-
-function TTopazSpecializeExpression.Clone: TTopazExpression;
-begin
-  Result := TTopazSpecializeExpression.Create(FName);
-  TTopazSpecializeExpression(Result).FTypes.Assign(FTypes);
   CloneBasics(Result);
 end;
 

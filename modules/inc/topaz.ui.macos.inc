@@ -122,9 +122,8 @@ type
 
   TTopazCocoaWindowContentView = objcclass(NSView)
   public
-    function getWindowPtr: Pointer; message 'getWindowPtr';
-
     function acceptsFirstResponder: Boolean; message 'acceptsFirstResponder'; override;
+    function acceptsTouchEvents: ObjCBOOL; message'acceptsTouchEvents'; override;
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
     function wantsLayer: ObjCBOOL; message 'wantsLayer'; override;
 
@@ -145,16 +144,27 @@ type
     TopazWindowPtr: Pointer;
   end;
 
+  { TTopazCocoaWindowHelper }
+
+  TTopazCocoaWindowHelper = objccategory(NSWindow)
+    function isTopazWindow: ObjCBOOL; message 'isTopazWindow';
+    function getTopazWindow: Pointer; message 'getTopazWindow';
+  end;
+
   { TTopazCocoaWindowDelegate }
 
   TTopazCocoaWindowDelegate = objcclass(NSObject, NSWindowDelegateProtocol)
   public
-    function getWindowPtr(windowObject: NSWindow): Pointer; message 'getWindowPtr:';
-
     function windowShouldClose(sender: id): ObjCBOOL; message 'windowShouldClose:';
     procedure windowWillClose(notification: NSNotification); message 'windowWillClose:';
     procedure windowDidResize(notification: NSNotification); message 'windowDidResize:';
     procedure windowDidMove(notification: NSNotification); message 'windowDidMove:';
+  end;
+
+  { TTopazCocoaViewHelper }
+
+  TTopazCocoaViewHelper = objccategory(NSView)
+    function isTopazView: ObjCBOOL; message 'isTopazView';
   end;
 
 { TTopazCocoaWindowMetadata }
@@ -170,19 +180,33 @@ begin
   EffectView.removeFromSuperview;
 end;
 
-{ TTopazCocoaWindowContentView }
+{ Cocoa Base Events }
 
-function TTopazCocoaWindowContentView.getWindowPtr: Pointer;
+function CocoaBaseEventPaint(AView: NSView; ARect: NSRect): Boolean;
+//var
+//  WndPtr: PTopazUIControl;
 begin
-  Result := nil;
+  Result := Assigned(AView) and AView.isTopazView;
 
-  if window.isKindOfClass(TTopazCocoaWindow) then
-    Result := TTopazCocoaWindow(window).TopazWindowPtr
-  else if window.isKindOfClass(TTopazCocoaPanelWindow) then
-    Result := TTopazCocoaPanelWindow(window).TopazWindowPtr;
+  if not Result then
+    exit;
+
+  //WndPtr := AView.getTopazControl;
+
+  //if not Assigned(WndPtr) then
+  //  exit(false);
+
+  //Result :=
 end;
 
+{ TTopazCocoaWindowContentView }
+
 function TTopazCocoaWindowContentView.acceptsFirstResponder: Boolean;
+begin
+  Result := true;
+end;
+
+function TTopazCocoaWindowContentView.acceptsTouchEvents: ObjCBOOL;
 begin
   Result := true;
 end;
@@ -199,7 +223,7 @@ var
 begin
   inherited drawRect(dirtyRect);
 
-  WndPtr := getWindowPtr;
+  WndPtr := window.getTopazWindow;
 
   if not Assigned(WndPtr) or (WndPtr^.Border.Style = wbsPlain) or (window.styleMask and NSFullScreenWindowMask <> 0) then
     exit;
@@ -236,7 +260,7 @@ var
   titleheight: CGFloat;
   EventEx: TTopazUIEvent;
 begin
-  WndPtr := getWindowPtr;
+  WndPtr := window.getTopazWindow;
   pt := NSMakePoint(theEvent.locationInWindow.x, bounds.size.height - theEvent.locationInWindow.y);
   wrect := frame;
   titleheight := NSHeight(window.contentView.frame) - NSHeight(window.contentLayoutRect);
@@ -266,17 +290,26 @@ begin
     inherited mouseMoved(theEvent);
 end;
 
-{ TTopazCocoaWindowDelegate }
+{ TTopazCocoaWindowHelper }
 
-function TTopazCocoaWindowDelegate.getWindowPtr(windowObject: NSWindow): Pointer;
+function TTopazCocoaWindowHelper.isTopazWindow: ObjCBOOL;
 begin
-  Result := nil;
-
-  if WindowObject.isKindOfClass(TTopazCocoaWindow) then
-    Result := TTopazCocoaWindow(WindowObject).TopazWindowPtr
-  else if WindowObject.isKindOfClass(TTopazCocoaPanelWindow) then
-    Result := TTopazCocoaPanelWindow(WindowObject).TopazWindowPtr;
+  Result := self.isKindOfClass(TTopazCocoaWindow) or self.isKindOfClass(TTopazCocoaPanelWindow);
 end;
+
+function TTopazCocoaWindowHelper.getTopazWindow: Pointer;
+var
+  obj: NSObject;
+begin
+  obj := NSObject(self);
+
+  if obj.isKindOfClass(TTopazCocoaWindow) then
+    Result := TTopazCocoaWindow(obj).TopazWindowPtr
+  else if obj.isKindOfClass(TTopazCocoaPanelWindow) then
+    Result := TTopazCocoaPanelWindow(obj).TopazWindowPtr;
+end;
+
+{ TTopazCocoaWindowDelegate }
 
 function TTopazCocoaWindowDelegate.windowShouldClose(sender: id): ObjCBOOL;
 var
@@ -284,7 +317,7 @@ var
   WndPtr: PTopazUIWindow;
 begin
   should := true;
-  WndPtr := getWindowPtr(NSWindow(sender));
+  WndPtr := NSWindow(sender).getTopazWindow;
 
   if not Assigned(WndPtr) then
     exit;
@@ -303,7 +336,7 @@ begin
   if WindowObject.styleMask and NSFullScreenWindowMask <> 0 then
     WindowObject.toggleFullScreen(WindowObject);
 
-  WndPtr := getWindowPtr(WindowObject);
+  WndPtr := WindowObject.getTopazWindow;
 
   if not Assigned(WndPtr) or not Assigned(WndPtr^.Application) then
     exit;
@@ -319,7 +352,7 @@ var
   EventEx: TTopazUIEvent;
 begin
   WindowObject := NSWindow(notification.object_);
-  WndPtr := getWindowPtr(WindowObject);
+  WndPtr := WindowObject.getTopazWindow;
 
   if not Assigned(WndPtr) then
     exit;
@@ -339,7 +372,7 @@ var
   EventEx: TTopazUIEvent;
 begin
   WindowObject := NSWindow(notification.object_);
-  WndPtr := getWindowPtr(WindowObject);
+  WndPtr := WindowObject.getTopazWindow;
 
   if not Assigned(WndPtr) then
     exit;
@@ -352,6 +385,15 @@ begin
   EventEx.LocalOrigin := EventEx.GlobalOrigin;
   WndPtr^.Base.SendEvent(EventEx);
 end;
+
+{ TTopazCocoaViewHelper }
+
+function TTopazCocoaViewHelper.isTopazView: ObjCBOOL;
+begin
+  Result := window.isTopazWindow;
+end;
+
+{ Recreate Cocoa Window View }
 
 procedure RecreateWnd(constref AWnd: PTopazUIWindow); inline;
 {$define

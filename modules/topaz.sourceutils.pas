@@ -169,7 +169,7 @@ type
       stkUse, stkModule,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
       stkStatic, stkVarArgs, stkMapArgs, stkAsync, stkAbstract, stkYield,
-      stkSealed, stkExternal, stkInline, stkExtract, stkDelegate,
+      stkSealed, stkExternal, stkInline, stkExtract,
       stkNilConditional, stkNilCoalescing,
       stkAttribute,
       stkEOF
