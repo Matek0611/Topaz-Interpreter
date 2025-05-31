@@ -17,7 +17,7 @@ uses
   {$ifdef Windows}
   Windows, ComObj, DwmApi, UxTheme, CommCtrl,
   {$endif}
-  Classes, SysUtils;
+  Classes, SysUtils, Math;
 
 {$packenum 1}
 
@@ -60,7 +60,7 @@ type
     // mouse events
     uieMouseEnter, uieMouseLeave, uieMouseMove, uieMouseDown, uieMouseUp,
     uieClick,
-    uieTouch
+    uieTouch, uieGesture
   );
 
   TTopazUIEventMouseButton = (
@@ -69,6 +69,7 @@ type
   );
 
   TTopazUIEventTouchType = (
+    ettNone := 0,
     ettBegin := 1, ettUpdate := 2, ettEnd := 4, ettCancel := 8
   );
 
@@ -76,11 +77,30 @@ type
 
   TTopazUIEventTouch = packed record
   public
+    &Type: TTopazUIEventTouchType;
     ScreenOrigin: TPoint;
     Radius: TPointF;
     Rotation: Double;
     Force: Single;
   end;
+
+  TTopazUIEventGestureType = (
+    egNone := 0,
+    egStart := 1, egEnd := 2,
+    egZoom := 4, egPan := 8, egRotate := 16,
+    egDoubleTap := 32, egPressedTap := 64
+  );
+
+  { TTopazUIEventGesture }
+
+  TTopazUIEventGesture = packed record
+  public
+    &Type: TTopazUIEventGestureType;
+    Rotation: Double;
+    Scale: Single;
+  end;
+
+  TTopazUIEventTouchMode = (etmSimple := 0, etmAdvanced := 1);
 
   { TTopazUIEvent }
 
@@ -102,7 +122,8 @@ type
     CtrlKey: Boolean;
     MetaKey: Boolean;
     KeyCode: UInt16;
-    TouchType: TTopazUIEventTouchType;
+    TouchMode: TTopazUIEventTouchMode;
+    Gesture: TTopazUIEventGesture;
     Touches: array of TTopazUIEventTouch;
   private
     procedure InitGlobals; inline;
@@ -143,7 +164,9 @@ type
   public
     Handle: TTopazUIHandle;
     Events: TTopazUIEventProc;
+    Metadata: Pointer;
     Box: TTopazUIBox;
+    TouchMode: TTopazUIEventTouchMode;
   public
     procedure Reset;
     function Initialized: Boolean;
@@ -163,7 +186,7 @@ type
   end;
 
   TTopazUIWindowUpdatePart = (
-    wupBoxBounds, wupBoxPadding,
+    wupBoxBounds, wupBoxPadding, wupTouchMode,
     wupTitle,
     wupTitlebarButtons, wupTitlebarColor, wupTitlebarVisibility,
     wupResizeable, wupColor, wupEffects, wupOpacity,
@@ -209,7 +232,6 @@ type
   TTopazUIWindow = packed record
   public
     Base: TTopazUIBase;
-    Metadata: Pointer;
     Application: PTopazUIApplication;
     Parent: PTopazUIWindow;
     Titlebar: TTopazUIWindowTitlebar;
@@ -326,6 +348,13 @@ begin
   CtrlKey := false;
   MetaKey := false;
   KeyCode := 0;
+  TouchMode := etmSimple;
+  with Gesture do begin
+    &Type := egNone;
+    Rotation := 0;
+    Scale := 1;
+  end;
+  Touches := nil;
 end;
 
 constructor TTopazUIEvent.Create(AType: TTopazUIEventType; ATarget: Pointer;
@@ -375,7 +404,9 @@ procedure TTopazUIBase.Reset;
 begin
   Handle := 0;
   Events := nil;
+  Metadata := nil;
   FillChar(Box, SizeOf(TTopazUIBox), 0);
+  TouchMode := etmSimple;
 end;
 
 function TTopazUIBase.Initialized: Boolean;

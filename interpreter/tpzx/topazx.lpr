@@ -291,6 +291,7 @@ begin
       //Color := $aabbccaa;
       //Opacity := 250;
       //Effects := [weBlur, weDark];
+      Base.TouchMode := etmAdvanced;
       Update(wupAll);
       Center();
       Show;

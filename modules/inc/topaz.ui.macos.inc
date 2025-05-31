@@ -377,8 +377,8 @@ begin
   if not Assigned(WndPtr) then
     exit;
 
-  WndPtr^.Base.Box.Left := Round(DescaleValue(WindowObject, WindowObject.frame.origin.x) - WndPtr^.Base.Box.Margins.Left);
-  WndPtr^.Base.Box.Top := Round(DescaleValue(WindowObject, WindowObject.screen.frame.size.height - WindowObject.frame.size.height - WindowObject.frame.origin.y) - WndPtr^.Base.Box.Margins.Top);
+  WndPtr^.Base.Box.Left := Round(DescaleValue(WindowObject, WindowObject.frame.origin.x));
+  WndPtr^.Base.Box.Top := Round(DescaleValue(WindowObject, WindowObject.screen.frame.size.height - WindowObject.frame.size.height - WindowObject.frame.origin.y));
 
   EventEx := TTopazUIEvent.Create(uieMove, WndPtr);
   EventEx.GlobalOrigin := TPoint.Create(WndPtr^.Base.Box.Left, WndPtr^.Base.Box.Top);

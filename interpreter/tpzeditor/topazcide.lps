@@ -82,7 +82,7 @@
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="3"/>
         <TopLine Value="60"/>
-        <CursorPos X="19" Y="68"/>
+        <CursorPos X="3" Y="79"/>
         <UsageCount Value="106"/>
         <Loaded Value="True"/>
       </Unit>
@@ -720,8 +720,23 @@
         <CursorPos X="20" Y="176"/>
         <UsageCount Value="10"/>
       </Unit>
+      <Unit>
+        <Filename Value="C:\lazarus\lcl\controls.pp"/>
+        <UnitName Value="Controls"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="1724"/>
+        <CursorPos X="23" Y="1735"/>
+        <UsageCount Value="10"/>
+      </Unit>
+      <Unit>
+        <Filename Value="C:\lazarus\lcl\include\control.inc"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="1653"/>
+        <CursorPos X="33" Y="1662"/>
+        <UsageCount Value="10"/>
+      </Unit>
     </Units>
-    <JumpHistory HistoryIndex="24">
+    <JumpHistory HistoryIndex="25">
       <Position>
         <Filename Value="cide.files.pas"/>
         <Caret Line="49" Column="23" TopLine="30"/>
@@ -821,6 +836,10 @@
       <Position>
         <Filename Value="cide.files.pas"/>
         <Caret Line="49" Column="19" TopLine="39"/>
+      </Position>
+      <Position>
+        <Filename Value="cide.formdesigner.pas"/>
+        <Caret Line="79" Column="18" TopLine="60"/>
       </Position>
     </JumpHistory>
     <RunParams>
