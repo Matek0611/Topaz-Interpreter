@@ -115,7 +115,7 @@ type
   {$packset 8}
 
   TTopazFunctionPrototypeFlag = (
-    fpfInternal, fpfExternal,
+    fpfInternal, fpfExternal, fpfAsync,
     fpfVariadic, fpfMappedArgs,
     fpfPrivate, fpfProtected, fpfPublic,
     fpfMethod, fpfConstructor, fpfDestructor,
@@ -144,6 +144,15 @@ type
 
     class operator =(a, b: TTopazFunctionPrototype): Boolean; inline;
   end;
+
+  { TTopazFunctionExternalInfo }
+
+  TTopazFunctionExternalInfo = packed record
+  public
+    FunctionName, LibraryName: UnicodeString;
+  end;
+
+  TTopazFunctionInternalProc = function (AParams: array of Pointer; var AResult: Pointer): Boolean;
 
   { TTopazVirtualMachineBase }
 

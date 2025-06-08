@@ -179,36 +179,14 @@ type
 
   TTopazDelegateExpression = class(TTopazExpression)
   private
-    FIsAbstract: Boolean;
-    FIsAsync: Boolean;
-    FIsExternal: Boolean;
-    FIsVarArgs: Boolean;
-    FTyp: TTopazFuncType;
-    FBody: TTopazStatements;
-    FExternalName, FExternalDLL: TTopazExpression; // named funcs always, lambda must have both
-    FReturns: TTopazExpression;
-    FParams: TTopazFuncParamDeclList;
-    FDirectives: TTopazSourceTokenList;
-    FGenericSpecs: TTopazSourceTokenList;
   public
-    constructor Create(const ATyp: TTopazFuncType);
+    constructor Create();
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazExpression; override;
 
-    property Returns: TTopazExpression read FReturns write FReturns;
-    property Params: TTopazFuncParamDeclList read FParams write FParams;
-    property Body: TTopazStatements read FBody write FBody;
-    property Directives: TTopazSourceTokenList read FDirectives write FDirectives;
-    property GenericSpecs: TTopazSourceTokenList read FGenericSpecs;
-    property Typ: TTopazFuncType read FTyp;
-    property IsVarArgs: Boolean read FIsVarArgs write FIsVarArgs;
-    property IsAsync: Boolean read FIsAsync write FIsAsync;
-    property IsAbstract: Boolean read FIsAbstract write FIsAbstract;
-    property IsExternal: Boolean read FIsExternal write FIsExternal;
-    property ExternalName: TTopazExpression read FExternalName write FExternalName;
-    property ExternalDLL: TTopazExpression read FExternalDLL write FExternalDLL;
+    // todo
   end;
 
   { TTopazSelfExpression }
@@ -697,38 +675,15 @@ end;
 
 { TTopazDelegateExpression }
 
-constructor TTopazDelegateExpression.Create(const ATyp: TTopazFuncType);
+constructor TTopazDelegateExpression.Create;
 begin
   inherited Create;
 
   //FKind := ekDelegate;
-
-  FReturns := nil;
-  FParams := TTopazFuncParamDeclList.Create();
-  FBody := nil;
-  FDirectives := TTopazSourceTokenList.Create();
-  FGenericSpecs := TTopazSourceTokenList.Create();
-  FTyp := ATyp;
-
-  FIsExternal := false;
-  FExternalName := nil;
-  FExternalDLL := nil;
-
-  FIsAbstract := false;
-  FIsStatic := false;
-  FIsAsync := false;
-  FIsVarArgs := false;
 end;
 
 destructor TTopazDelegateExpression.Destroy;
 begin
-  if Assigned(FExternalName) then FExternalName.Free;
-  if Assigned(FExternalDLL) then FExternalDLL.Free;
-  if Assigned(FParams) then FParams.Free;
-  if Assigned(FBody) then FBody.Free;
-  if Assigned(FDirectives) then FDirectives.Free;
-  if Assigned(FGenericSpecs) then FGenericSpecs.Free;
-  if Assigned(FReturns) then FReturns.Free;
 
   inherited Destroy;
 end;
@@ -742,31 +697,31 @@ function TTopazDelegateExpression.Clone: TTopazExpression;
 var
   res: TTopazDelegateExpression absolute Result;
 begin
-  Result := TTopazDelegateExpression.Create(FTyp);
-  CloneBasics(Result);
-
-  if Assigned(FReturns) then res.FReturns := FReturns.Clone;
-  if Assigned(FParams) and not FParams.Empty then begin
-    if Assigned(res.FParams) then res.FParams.Free;
-    res.FParams := FParams.Clone;
-  end;
-  if Assigned(FBody) and not FBody.Empty then begin
-    if Assigned(res.FBody) then res.FBody.Free;
-    res.FBody := SafeClone(FBody);
-  end;
-
-  res.FDirectives.Assign(FDirectives);
-  res.FGenericSpecs.Assign(FGenericSpecs);
-  res.FTyp := FTyp;
-
-  res.IsExternal := FIsExternal;
-  if Assigned(FExternalName) then res.FExternalName := FExternalName.Clone;
-  if Assigned(FExternalDLL) then res.FExternalDLL := FExternalDLL.Clone;
-
-  res.FIsAbstract := FIsAbstract;
-  res.FIsStatic := FIsStatic;
-  res.FIsAsync := FIsAsync;
-  res.FIsVarArgs := FIsVarArgs;
+  //Result := TTopazDelegateExpression.Create(FTyp);
+  //CloneBasics(Result);
+  //
+  //if Assigned(FReturns) then res.FReturns := FReturns.Clone;
+  //if Assigned(FParams) and not FParams.Empty then begin
+  //  if Assigned(res.FParams) then res.FParams.Free;
+  //  res.FParams := FParams.Clone;
+  //end;
+  //if Assigned(FBody) and not FBody.Empty then begin
+  //  if Assigned(res.FBody) then res.FBody.Free;
+  //  res.FBody := SafeClone(FBody);
+  //end;
+  //
+  //res.FDirectives.Assign(FDirectives);
+  //res.FGenericSpecs.Assign(FGenericSpecs);
+  //res.FTyp := FTyp;
+  //
+  //res.IsExternal := FIsExternal;
+  //if Assigned(FExternalName) then res.FExternalName := FExternalName.Clone;
+  //if Assigned(FExternalDLL) then res.FExternalDLL := FExternalDLL.Clone;
+  //
+  //res.FIsAbstract := FIsAbstract;
+  //res.FIsStatic := FIsStatic;
+  //res.FIsAsync := FIsAsync;
+  //res.FIsVarArgs := FIsVarArgs;
 end;
 
 { TTopazSelfExpression }

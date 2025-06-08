@@ -14,7 +14,7 @@ unit Topaz.Parser.Statements;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers,
+  Classes, SysUtils, Topaz.ByteCode.Types, Topaz.SourceUtils, Topaz.FastContainers,
   Topaz.Parser.Common;
 
 type
@@ -67,46 +67,22 @@ type
 
   TTopazFuncDeclStatement = class(TTopazStatement)
   private
-    FBase: TTopazExpression;
-
-    function GetBody: TTopazStatements; inline;
-    function GetDirectives: TTopazSourceTokenList; inline;
-    function GetExternalDLL: TTopazExpression; inline;
-    function GetExternalName: TTopazExpression; inline;
-    function GetGenericSpecs: TTopazSourceTokenList; inline;
-    function GetIsAbstract: Boolean; inline;
-    function GetIsAsync: Boolean; inline;
-    function GetIsExternal: Boolean; inline;
-    function GetIsStatic: Boolean; inline;
-    function GetIsVarArgs: Boolean; inline;
-    function GetParams: TTopazFuncParamDeclList; inline;
-    function GetReturns: TTopazExpression; inline;
-    function GetTyp: TTopazFuncType; inline;
+    FExternalInfo: TTopazFunctionExternalInfo;
+    FInternalProc: TTopazFunctionInternalProc;
+    FPrototype: TTopazFunctionPrototype;
   protected
     FName: TTopazSourceToken;
   public
-    constructor Create(const AName: TTopazSourceToken; ABase: TTopazExpression); reintroduce;
+    constructor Create(const AName: TTopazSourceToken); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazFuncDeclStatement; override;
 
     property Name: TTopazSourceToken read FName write FName;
-    property Base: TTopazExpression read FBase write FBase;
-
-    property Returns: TTopazExpression read GetReturns;
-    property Params: TTopazFuncParamDeclList read GetParams;
-    property Body: TTopazStatements read GetBody;
-    property Directives: TTopazSourceTokenList read GetDirectives;
-    property GenericSpecs: TTopazSourceTokenList read GetGenericSpecs;
-    property Typ: TTopazFuncType read GetTyp;
-    property IsVarArgs: Boolean read GetIsVarArgs;
-    property IsAsync: Boolean read GetIsAsync;
-    property IsStatic: Boolean read GetIsStatic;
-    property IsAbstract: Boolean read GetIsAbstract;
-    property IsExternal: Boolean read GetIsExternal;
-    property ExternalName: TTopazExpression read GetExternalName;
-    property ExternalDLL: TTopazExpression read GetExternalDLL;
+    property Prototype: TTopazFunctionPrototype read FPrototype write FPrototype;
+    property ExternalInfo: TTopazFunctionExternalInfo read FExternalInfo write FExternalInfo;
+    property InternalProc: TTopazFunctionInternalProc read FInternalProc write FInternalProc;
   end;
 
   TTopazVarConstDeclStatements = specialize TTopazObjectList<TTopazVarConstDeclStatement>;
@@ -686,8 +662,7 @@ begin
   Result := TTopazDelegateExpression(FBase).Typ;
 end;
 
-constructor TTopazFuncDeclStatement.Create(const AName: TTopazSourceToken;
-  ABase: TTopazExpression);
+constructor TTopazFuncDeclStatement.Create(const AName: TTopazSourceToken);
 begin
   inherited Create;
 

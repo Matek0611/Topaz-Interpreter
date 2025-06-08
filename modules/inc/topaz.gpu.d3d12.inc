@@ -2013,6 +2013,8 @@ type
 
   {$interfaces com}
 
+{$ifndef D3D12_HEADER_ONLY}
+
   { TKernelCompiledData }
 
   TKernelCompiledData = record
@@ -2041,7 +2043,6 @@ var
   D3DCompile: function (pSrcData: Pointer; SrcDataSize: SIZE_T; pSourceName: PAnsiChar; pDefines: PD3D_SHADER_MACRO;
     pInclude: ID3DInclude; pEntrypoint: PAnsiChar; pTarget: PAnsiChar; Flags1: UINT; Flags2: UINT; out ppCode: ID3DBlob;
     out ppErrorMsgs: ID3DBlob): HResult; stdcall;
-
 
 procedure FreeKernelCompiledData(AData: Pointer);
 begin
@@ -2150,4 +2151,6 @@ begin
   if D3DLib <> NilHandle then
     FreeLibrary(D3DLib);
 end;
+
+{$endif}
 

@@ -1,5 +1,8 @@
 { Windows Forms }
 
+{$define D3D12_HEADER_ONLY}
+{$i topaz.gpu.d3d12.inc}
+
 type
 
   { tagMonitorInfo }

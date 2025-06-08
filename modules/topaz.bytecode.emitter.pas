@@ -308,106 +308,106 @@ var
   s: TTopazPackStatement absolute AElement;
   ds: TTopazDelegateExpression absolute AElement;
 begin
-  while Match(TopazSourceTokenDirectives, false) do begin
-    pos := FCurrent.StartPos;
-
-    if AOnlyPrototype then begin
-      case FCurrent.Kind of
-        stkVarArgs: begin
-          if ds.IsVarArgs then
-            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['varargs'])
-          else
-            ds.IsVarArgs := true;
-        end;
-        stkAsync: begin
-          if ds.IsAsync then
-            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['async'])
-          else
-            ds.IsAsync := true;
-        end;
-        else raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secIllegalExpression, []);
-      end;
-    end else if FCurrent.Kind in TopazSourceTokenHintDirectives then begin
-      case FCurrent.Kind of
-        stkDeprecated: k_hd := hdDeprecated;
-        stkExperimental: k_hd := hdExperimental;
-        stkUnimplemented: k_hd := hdUnimplemented;
-        stkPlatform: k_hd := hdPlatform;
-        stkMessage: k_hd := hdMessage;
-      end;
-
-      Next;
-      m := '';
-
-      if Check(stkString) then begin
-        m := FCurrent.Term;
-        Next;
-      end;
-
-      if k_hd in AElement.HintDirectivesKinds then
-        raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, [TopazHintDirectiveToString[k_hd]]);
-
-      AElement.HintDirectivesKinds := AElement.HintDirectivesKinds + [k_hd];
-      AElement.HintDirectives[k_hd] := m;
-    end else if FCurrent.Kind in TopazSourceTokenAnyDirectives then begin
-      case FCurrent.Kind of
-        stkPrivate: begin
-          if AElement.IsLocal then
-            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['private'])
-          else
-            AElement.IsLocal := true;
-        end;
-        stkStatic: begin
-          if AElement.IsStatic then
-            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['static'])
-          else
-            AElement.IsStatic := true;
-        end;
-      end;
-
-      Next;
-    end else if FCurrent.Kind = stkAttribute then begin
-      if AAttributes and (AFunction or ((AElement is TTopazStatement) and (TTopazStatement(AElement).Kind in [skVarConstDecl, skFuncDecl, skPropertyDecl, skClassDecl, skRecordDecl, skUnionDecl, skSetDecl, skEnumDecl]))) then begin
-        if Assigned(AElement.Attributes) then
-          ElmtAttributes(AElement.Attributes)
-        else
-          AElement.Attributes := ElmtAttributes;
-      end else raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secIllegalExpression, []);
-    end else if AFunction and (FCurrent.Kind in TopazSourceTokenFuncDirectives) then begin
-      case FCurrent.Kind of
-        stkVarArgs: begin
-          if ds.IsVarArgs then
-            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['varargs'])
-          else
-            ds.IsVarArgs := true;
-        end;
-        stkAsync: begin
-          if ds.IsAsync then
-            raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['async'])
-          else
-            ds.IsAsync := true;
-        end;
-        stkAbstract:
-          if ds.Typ in [fdtOperator, fdtConstructor, fdtDestructor] then
-            raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalQualifier, ['abstract'])
-          else ds.IsAbstract := true;
-      end;
-
-      Next;
-    end;
-
-    if Check(stkRoundRight) then break;
-    Expect(stkSemicolon);
-  end;
-
-  if AElement is TTopazPackStatement then begin
-    for i := 0 to s.Statements.Count-1 do begin
-      s.Statements[i].HintDirectivesKinds := AElement.HintDirectivesKinds;
-      s.Statements[i].HintDirectives := AElement.HintDirectives;
-      s.Statements[i].IsLocal := AElement.IsLocal;
-      s.Statements[i].IsStatic := AElement.IsStatic;
-    end;
-  end;
+  //while Match(TopazSourceTokenDirectives, false) do begin
+  //  pos := FCurrent.StartPos;
+  //
+  //  if AOnlyPrototype then begin
+  //    case FCurrent.Kind of
+  //      stkVarArgs: begin
+  //        if ds.IsVarArgs then
+  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['varargs'])
+  //        else
+  //          ds.IsVarArgs := true;
+  //      end;
+  //      stkAsync: begin
+  //        if ds.IsAsync then
+  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['async'])
+  //        else
+  //          ds.IsAsync := true;
+  //      end;
+  //      else raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secIllegalExpression, []);
+  //    end;
+  //  end else if FCurrent.Kind in TopazSourceTokenHintDirectives then begin
+  //    case FCurrent.Kind of
+  //      stkDeprecated: k_hd := hdDeprecated;
+  //      stkExperimental: k_hd := hdExperimental;
+  //      stkUnimplemented: k_hd := hdUnimplemented;
+  //      stkPlatform: k_hd := hdPlatform;
+  //      stkMessage: k_hd := hdMessage;
+  //    end;
+  //
+  //    Next;
+  //    m := '';
+  //
+  //    if Check(stkString) then begin
+  //      m := FCurrent.Term;
+  //      Next;
+  //    end;
+  //
+  //    if k_hd in AElement.HintDirectivesKinds then
+  //      raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, [TopazHintDirectiveToString[k_hd]]);
+  //
+  //    AElement.HintDirectivesKinds := AElement.HintDirectivesKinds + [k_hd];
+  //    AElement.HintDirectives[k_hd] := m;
+  //  end else if FCurrent.Kind in TopazSourceTokenAnyDirectives then begin
+  //    case FCurrent.Kind of
+  //      stkPrivate: begin
+  //        if AElement.IsLocal then
+  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['private'])
+  //        else
+  //          AElement.IsLocal := true;
+  //      end;
+  //      stkStatic: begin
+  //        if AElement.IsStatic then
+  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['static'])
+  //        else
+  //          AElement.IsStatic := true;
+  //      end;
+  //    end;
+  //
+  //    Next;
+  //  end else if FCurrent.Kind = stkAttribute then begin
+  //    if AAttributes and (AFunction or ((AElement is TTopazStatement) and (TTopazStatement(AElement).Kind in [skVarConstDecl, skFuncDecl, skPropertyDecl, skClassDecl, skRecordDecl, skUnionDecl, skSetDecl, skEnumDecl]))) then begin
+  //      if Assigned(AElement.Attributes) then
+  //        ElmtAttributes(AElement.Attributes)
+  //      else
+  //        AElement.Attributes := ElmtAttributes;
+  //    end else raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secIllegalExpression, []);
+  //  end else if AFunction and (FCurrent.Kind in TopazSourceTokenFuncDirectives) then begin
+  //    case FCurrent.Kind of
+  //      stkVarArgs: begin
+  //        if ds.IsVarArgs then
+  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['varargs'])
+  //        else
+  //          ds.IsVarArgs := true;
+  //      end;
+  //      stkAsync: begin
+  //        if ds.IsAsync then
+  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['async'])
+  //        else
+  //          ds.IsAsync := true;
+  //      end;
+  //      stkAbstract:
+  //        if ds.Typ in [fdtOperator, fdtConstructor, fdtDestructor] then
+  //          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalQualifier, ['abstract'])
+  //        else ds.IsAbstract := true;
+  //    end;
+  //
+  //    Next;
+  //  end;
+  //
+  //  if Check(stkRoundRight) then break;
+  //  Expect(stkSemicolon);
+  //end;
+  //
+  //if AElement is TTopazPackStatement then begin
+  //  for i := 0 to s.Statements.Count-1 do begin
+  //    s.Statements[i].HintDirectivesKinds := AElement.HintDirectivesKinds;
+  //    s.Statements[i].HintDirectives := AElement.HintDirectives;
+  //    s.Statements[i].IsLocal := AElement.IsLocal;
+  //    s.Statements[i].IsStatic := AElement.IsStatic;
+  //  end;
+  //end;
 end;
 
 procedure TTopazXParser.CheckNilCondition(const AExpr: TTopazExpression);

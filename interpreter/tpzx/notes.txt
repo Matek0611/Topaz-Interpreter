@@ -128,14 +128,22 @@ function Swap:(T)(ref A, B: T);
 end;
 Swap:(Integer)(ref a, ref b);
 
+@Generic(T)
+function Swap(ref A, B: T);
+  const tmp := A;
+  A := B;
+  B := tmp;
+end;
+
 // topaz xaml serialization
 
 function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
   nNumberOfBytesToRead: Natural; var lpNumberOfBytesRead: Natural;
   lpOverlapped: Pointer): Boolean => external in 'kernel32'; // old
 
-@External(name: 'ReadFileW', library: 'kernel32')
+
 @Private
+@External(Name := 'ReadFileW', Library := 'kernel32')
 function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
   nNumberOfBytesToRead: Natural; ref lpNumberOfBytesRead: Natural;
   lpOverlapped: Pointer): Boolean;
@@ -145,14 +153,18 @@ funcbody 0 (size)
 ...
 attr #ReadFile, fancy
 
-
-@MapArgs
 attribute external()
   const name: String := MapArgs['NAME', type(Target).Name], library: String := MapArgs['MODULE'];
 end;
 
+type External = attribute(function, method, interface)
+  Name: UnicodeString := '';
+  Library: UnicodeString;
+end;
 
-type ID3DInclude = external interface
+
+@External(Library := 'd3dcompiler_47')
+type ID3DInclude = interface
 
 end;
 
@@ -171,4 +183,6 @@ var w = test1(2, [4.5, 1]);
 kernel test2<1, 1, 1>(a, c: Integer; b: Single(2, 3)[10]): single;
   result := local.a + 5;
 end;
+
+
 

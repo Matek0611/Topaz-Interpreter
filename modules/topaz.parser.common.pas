@@ -10,6 +10,7 @@ unit Topaz.Parser.Common;
 
 {$mode objfpc}{$H+}
 {$modeswitch typehelpers}
+{$modeswitch advancedrecords}
 
 interface
 
@@ -62,6 +63,37 @@ type
     skNative, skKernel
   );
 
+  { TTopazElementAttributeElement }
+
+  TTopazElementAttributeElement = packed record
+  public
+    Name: TTopazSourceString;
+    Value: Pointer;
+  public
+    constructor Create(AName: TTopazSourceString; AValue: Pointer = nil);
+  end;
+
+  TTopazElementAttributeTarget = (
+    eatVar, eatProperty,
+    eatFunction, eatMethod,
+    eatClass, eatInterface, eatRecord, eatUnion
+  );
+
+  TTopazElementAttributeTargets = set of TTopazElementAttributeTarget;
+
+  { TTopazElementAttribute }
+
+  TTopazElementAttribute = packed record
+  public
+    Name: TTopazSourceString;
+    Elements: array of TTopazElementAttributeElement;
+    Doc: TTopazSourceString;
+    Repeatable: Boolean;
+    Targets: TTopazElementAttributeTargets;
+  public
+    constructor Create(AName: TTopazSourceString);
+  end;
+
   { TTopazAbstractElement }
 
   TTopazAbstractElement = class abstract(TInterfacedObject)
@@ -74,7 +106,6 @@ type
     FIsStatic: Boolean;
     FAttributes: TTopazExpression;
     FDoc: TTopazSourceString;
-    FClassStack: TTopazSourceStringArrayWrapper;
 
     procedure CloneBasics(AElement: TTopazAbstractElement); virtual;
   public
@@ -93,7 +124,6 @@ type
     property Attributes: TTopazExpression read FAttributes write FAttributes;
     property Doc: TTopazSourceString read FDoc write FDoc;
     property Breakpoint: Boolean read FBreakpoint write FBreakpoint;
-    property ClassStack: TTopazSourceStringArrayWrapper read FClassStack;
   end;
 
   { TTopazStatement }
@@ -187,51 +217,12 @@ type
     function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind; const AThread: TThread = nil): Pointer; virtual; abstract; overload;
   end;
 
-  { TTopazFuncParamDecl }
-
-  TTopazFuncParamDecl = class
-  private
-    FByRef: Boolean;
-    FDefValue: TTopazExpression;
-    FIsConst: Boolean;
-    FName: TTopazSourceToken;
-    FTyp: TTopazExpression;
-  public
-    constructor Create(const AName: TTopazSourceToken; const ATyp, ADefValue: TTopazExpression;
-      const AByRef, AIsConst: Boolean);
-    destructor Destroy; override;
-
-    function Clone: TTopazFuncParamDecl;
-
-    property Name: TTopazSourceToken read FName write FName;
-    property Typ: TTopazExpression read FTyp write FTyp;
-    property ByRef: Boolean read FByRef write FByRef;
-    property IsConst: Boolean read FIsConst write FIsConst;
-    property DefValue: TTopazExpression read FDefValue write FDefValue;
-  end;
-
-  { TTopazFuncParamDeclList }
-
-  TTopazFuncParamDeclList = class(specialize TTopazObjectList<TTopazFuncParamDecl>)
-  public
-    function Clone: TTopazFuncParamDeclList;
-  end;
-
-  TTopazFuncType = (
-    fdtFunction, fdtOperator, fdtProcedure, fdtConstructor, fdtDestructor
-  );
-
   { TTopazExpressionKindHelper }
 
   TTopazExpressionKindHelper = type helper for TTopazExpressionKind
   public
     function EmitsVarRef: Boolean;
   end;
-
-const
-  TopazFuncTypeStrings: array[TTopazFuncType] of TTopazSourceString = (
-    'function', 'operator', 'procedure', 'constructor', 'destructor'
-  );
 
   function SafeClone(AExpr: TTopazExpression): TTopazExpression; overload;
   function SafeClone(AStmt: TTopazStatement): TTopazStatement; overload;
@@ -274,6 +265,26 @@ begin
   end else Result := nil;
 end;
 
+{ TTopazElementAttributeElement }
+
+constructor TTopazElementAttributeElement.Create(AName: TTopazSourceString;
+  AValue: Pointer);
+begin
+  Name := TopazUpperCase(AName);
+  Value := AValue;
+end;
+
+{ TTopazElementAttribute }
+
+constructor TTopazElementAttribute.Create(AName: TTopazSourceString);
+begin
+  Name := AName;
+  Elements := nil;
+  Doc := '';
+  Repeatable := false;
+  Targets := [Low(TTopazElementAttributeTargets)..High(TTopazElementAttributeTargets)];
+end;
+
 { TTopazAbstractElement }
 
 procedure TTopazAbstractElement.CloneBasics(AElement: TTopazAbstractElement);
@@ -301,7 +312,6 @@ begin
   FAttributes := nil;
   FDoc := '';
   FBreakpoint := False;
-  FClassStack.Reset;
 end;
 
 destructor TTopazAbstractElement.Destroy;
@@ -378,49 +388,6 @@ begin
   Result := TTopazExpression.Create{%H-};
 
   CloneBasics(Result);
-end;
-
-{ TTopazFuncParamDecl }
-
-constructor TTopazFuncParamDecl.Create(const AName: TTopazSourceToken;
-  const ATyp, ADefValue: TTopazExpression; const AByRef, AIsConst: Boolean);
-begin
-  inherited Create;
-
-  FName := AName;
-  FTyp := ATyp;
-  FDefValue := ADefValue;
-  FByRef := AByRef;
-  FIsConst := AIsConst;
-end;
-
-destructor TTopazFuncParamDecl.Destroy;
-begin
-  if Assigned(FTyp) then FTyp.Free;
-  if Assigned(FDefValue) then FDefValue.Free;
-
-  inherited Destroy;
-end;
-
-function TTopazFuncParamDecl.Clone: TTopazFuncParamDecl;
-var
-  ft, fv: TTopazExpression;
-begin
-  if Assigned(FTyp) then ft := FTyp.Clone else ft := nil;
-  if Assigned(FDefValue) then fv := FDefValue.Clone else fv := nil;
-
-  Result := TTopazFuncParamDecl.Create(FName, ft, fv, FByRef, FIsConst);
-end;
-
-{ TTopazFuncParamDeclList }
-
-function TTopazFuncParamDeclList.Clone: TTopazFuncParamDeclList;
-var
-  i: SizeInt;
-begin
-  Result := TTopazFuncParamDeclList.Create;
-
-  for i := 0 to Count-1 do Result.Add(Item[i].Clone);
 end;
 
 { TTopazExpressionKindHelper }
