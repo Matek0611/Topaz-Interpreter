@@ -74,6 +74,7 @@ type
   end;
 
   TTopazElementAttributeTarget = (
+    eatNone,
     eatVar, eatProperty,
     eatFunction, eatMethod,
     eatClass, eatInterface, eatRecord, eatUnion
@@ -85,6 +86,7 @@ type
 
   TTopazElementAttribute = packed record
   public
+    ID: UInt64;
     Name: TTopazSourceString;
     Elements: array of TTopazElementAttributeElement;
     Doc: TTopazSourceString;
@@ -92,6 +94,29 @@ type
     Targets: TTopazElementAttributeTargets;
   public
     constructor Create(AName: TTopazSourceString);
+  end;
+
+  TTopazElementAttributeList = array of TTopazElementAttribute;
+
+  TTopazElementNewAttributeResult = (
+    afrAdded,
+    afrRepeated, afrTarget
+  );
+
+  { TTopazElementAttributes }
+
+  TTopazElementAttributes = packed record
+  public
+    Target: TTopazElementAttributeTarget;
+    List: TTopazElementAttributeList;
+  public
+    constructor Create(ATarget: TTopazElementAttributeTarget);
+
+    function Find(AID: UInt64): TTopazElementAttributeList; overload;
+    function Find(AName: TTopazSourceString): TTopazElementAttributeList; overload;
+    function Add(AAttribute: TTopazElementAttribute): TTopazElementNewAttributeResult;
+    function Clone: TTopazElementAttributes;
+    procedure Reset; inline;
   end;
 
   { TTopazAbstractElement }
@@ -104,7 +129,7 @@ type
     FStartPos: TTopazSourcePosition;
     FIsLocal: Boolean;
     FIsStatic: Boolean;
-    FAttributes: TTopazExpression;
+    FAttributes: TTopazElementAttributes;
     FDoc: TTopazSourceString;
 
     procedure CloneBasics(AElement: TTopazAbstractElement); virtual;
@@ -121,7 +146,7 @@ type
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property IsLocal: Boolean read FIsLocal write FIsLocal;
     property IsStatic: Boolean read FIsStatic write FIsStatic;
-    property Attributes: TTopazExpression read FAttributes write FAttributes;
+    property Attributes: TTopazElementAttributes read FAttributes;
     property Doc: TTopazSourceString read FDoc write FDoc;
     property Breakpoint: Boolean read FBreakpoint write FBreakpoint;
   end;
@@ -231,6 +256,8 @@ type
 
 implementation
 
+uses Topaz.NativesAPI;
+
 function SafeClone(AExpr: TTopazExpression): TTopazExpression;
 begin
   if Assigned(AExpr) then Result := AExpr.Clone
@@ -278,11 +305,69 @@ end;
 
 constructor TTopazElementAttribute.Create(AName: TTopazSourceString);
 begin
-  Name := AName;
+  Name := TopazUpperCase(AName);
+  ID := TopazHash(Pointer(Name), ByteLength(Name));
   Elements := nil;
   Doc := '';
   Repeatable := false;
   Targets := [Low(TTopazElementAttributeTargets)..High(TTopazElementAttributeTargets)];
+end;
+
+{ TTopazElementAttributes }
+
+constructor TTopazElementAttributes.Create(ATarget: TTopazElementAttributeTarget);
+begin
+  Target := ATarget;
+  Reset;
+end;
+
+function TTopazElementAttributes.Find(AID: UInt64): TTopazElementAttributeList;
+var
+  i: SizeInt;
+begin
+  Result := nil;
+
+  for i := Low(List) to High(List) do
+    if List[i].ID = AID then
+      Insert(List[i], Result, High(Result));
+end;
+
+function TTopazElementAttributes.Find(AName: TTopazSourceString
+  ): TTopazElementAttributeList;
+begin
+  Result := Find(TopazHash(Pointer(TopazUpperCase(AName)), ByteLength(AName)));
+end;
+
+function TTopazElementAttributes.Add(AAttribute: TTopazElementAttribute
+  ): TTopazElementNewAttributeResult;
+var
+  i: SizeInt;
+  exattr: TTopazElementAttributeList;
+begin
+  if not (Target in AAttribute.Targets) then
+    exit(afrTarget);
+
+  exattr := Find(AAttribute.ID);
+
+  for i := Low(exattr) to High(exattr) do begin
+    if not (exattr[i].Repeatable and AAttribute.Repeatable) then
+      exit(afrRepeated);
+  end;
+
+  Insert(AAttribute, List, High(List));
+
+  Result := afrAdded;
+end;
+
+function TTopazElementAttributes.Clone: TTopazElementAttributes;
+begin
+  Result.Target := Target;
+  Result.List := Copy(List, Low(List), Length(List));
+end;
+
+procedure TTopazElementAttributes.Reset;
+begin
+  List := nil;
 end;
 
 { TTopazAbstractElement }
@@ -296,7 +381,7 @@ begin
 
   AElement.FIsLocal := FIsLocal;
   AElement.FIsStatic := FIsStatic;
-  AElement.FAttributes := SafeClone(FAttributes);
+  AElement.FAttributes := FAttributes.Clone;
 end;
 
 constructor TTopazAbstractElement.Create;
@@ -309,14 +394,13 @@ begin
 
   FIsLocal := false;
   FIsStatic := false;
-  FAttributes := nil;
+  FAttributes := TTopazElementAttributes.Create(eatNone);
   FDoc := '';
   FBreakpoint := False;
 end;
 
 destructor TTopazAbstractElement.Destroy;
 begin
-  if Assigned(FAttributes) then FAttributes.Free;
   FDoc := '';
 
   inherited Destroy;

@@ -74,7 +74,6 @@ type
     FName: TTopazSourceToken;
   public
     constructor Create(const AName: TTopazSourceToken); reintroduce;
-    destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazFuncDeclStatement; override;
@@ -597,71 +596,6 @@ end;
 
 { TTopazFuncDeclStatement }
 
-function TTopazFuncDeclStatement.GetBody: TTopazStatements;
-begin
-  Result := TTopazDelegateExpression(FBase).Body;
-end;
-
-function TTopazFuncDeclStatement.GetDirectives: TTopazSourceTokenList;
-begin
-  Result := TTopazDelegateExpression(FBase).Directives;
-end;
-
-function TTopazFuncDeclStatement.GetExternalDLL: TTopazExpression;
-begin
-  Result := TTopazDelegateExpression(FBase).ExternalDLL;
-end;
-
-function TTopazFuncDeclStatement.GetExternalName: TTopazExpression;
-begin
-  Result := TTopazDelegateExpression(FBase).ExternalName;
-end;
-
-function TTopazFuncDeclStatement.GetGenericSpecs: TTopazSourceTokenList;
-begin
-  Result := TTopazDelegateExpression(FBase).GenericSpecs;
-end;
-
-function TTopazFuncDeclStatement.GetIsAbstract: Boolean;
-begin
-  Result := TTopazDelegateExpression(FBase).IsAbstract;
-end;
-
-function TTopazFuncDeclStatement.GetIsAsync: Boolean;
-begin
-  Result := TTopazDelegateExpression(FBase).IsAsync;
-end;
-
-function TTopazFuncDeclStatement.GetIsExternal: Boolean;
-begin
-  Result := TTopazDelegateExpression(FBase).IsExternal;
-end;
-
-function TTopazFuncDeclStatement.GetIsStatic: Boolean;
-begin
-  Result := TTopazDelegateExpression(FBase).IsStatic;
-end;
-
-function TTopazFuncDeclStatement.GetIsVarArgs: Boolean;
-begin
-  Result := TTopazDelegateExpression(FBase).IsVarArgs;
-end;
-
-function TTopazFuncDeclStatement.GetParams: TTopazFuncParamDeclList;
-begin
-  Result := TTopazDelegateExpression(FBase).Params;
-end;
-
-function TTopazFuncDeclStatement.GetReturns: TTopazExpression;
-begin
-  Result := TTopazDelegateExpression(FBase).Returns;
-end;
-
-function TTopazFuncDeclStatement.GetTyp: TTopazFuncType;
-begin
-  Result := TTopazDelegateExpression(FBase).Typ;
-end;
-
 constructor TTopazFuncDeclStatement.Create(const AName: TTopazSourceToken);
 begin
   inherited Create;
@@ -669,43 +603,24 @@ begin
   FKind := skFuncDecl;
 
   FName := AName;
-  FBase := ABase;
-
-  if Assigned(FBase) then begin
-    SetPos(FName.StartPos, FBase.EndPos);
-
-    if Assigned(ABase.Attributes) then begin // transform attributes from expr to stmt
-      FAttributes := ABase.Attributes;
-      ABase.Attributes := nil;
-    end;
-  end else
-    SetPos(FName.StartPos, FName.EndPos);
-end;
-
-destructor TTopazFuncDeclStatement.Destroy;
-begin
-  if Assigned(FBase) then FBase.Free;
-
-  inherited Destroy;
+  FPrototype := Default(TTopazFunctionPrototype);
+  FExternalInfo.FunctionName := '';
+  FExternalInfo.LibraryName := '';
+  FInternalProc := nil;
+  SetPos(FName.StartPos, FName.EndPos);
 end;
 
 function TTopazFuncDeclStatement.AsString: TTopazSourceString;
 begin
-  if not Assigned(FBase) then exit('<nil func>');
-
-  case TTopazDelegateExpression(FBase).Typ of
-    fdtProcedure: Result := 'procedure';
-    fdtConstructor: Result := 'constructor';
-    fdtDestructor: Result := 'destructor';
-    fdtFunction: Result := 'function';
-  end;
-
-  Result := '<' + Result + ' ' + FName.Term + '>';
+  Result := '<' + 'function ' + FName.Term + '>';
 end;
 
 function TTopazFuncDeclStatement.Clone: TTopazFuncDeclStatement;
 begin
-  Result := TTopazFuncDeclStatement.Create(FName, SafeClone(FBase));
+  Result := TTopazFuncDeclStatement.Create(FName);
+  Result.FPrototype := FPrototype;
+  Result.FExternalInfo := FExternalInfo;
+  Result.FInternalProc := FInternalProc;
   CloneBasics(Result);
 end;
 

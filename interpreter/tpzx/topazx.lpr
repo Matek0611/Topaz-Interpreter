@@ -287,10 +287,10 @@ begin
       //Resizeable := false;
       //Base.Box.Padding.Top := 40;
       //Border.Style := wbsUtility;
-      //Border.Color := $FA00AA55;
-      //Color := $aabbccaa;
+      Border.Color := $FA00AA55;
+      Color := $aabbccaa;
       //Opacity := 250;
-      //Effects := [weBlur, weDark];
+      Effects := [weBlur, weDark];
       Base.TouchMode := etmAdvanced;
       Update(wupAll);
       Center();
