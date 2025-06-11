@@ -32,7 +32,7 @@ type
     FLexer: TTopazSourceLexer;
     FHasError: Boolean;
     FLastDoc: TTopazSourceString;
-    FLastAttributes: TTopazElementAttributeList;
+    FLastAttributes: TTopazAttributeExpressions;
 
     procedure Next;
     procedure Skip;
@@ -412,24 +412,33 @@ end;
 
 procedure TTopazXParser.ProcessAttributes;
 var
-  attr: TTopazElementAttribute;
+  attr: TTopazAttributeExpression;
 begin
-  FLastAttributes := nil;
+  if Assigned(FLastAttributes) then
+    FreeAndNil(FLastAttributes);
+
+  FLastAttributes := TTopazAttributeExpressions.Create;
 
   while Match([stkAt]) do begin
     Expect(stkIdentifier);
 
-    attr := TTopazElementAttribute.Create(FCurrent.Term);
+    attr := TTopazAttributeExpression.Create;
+    attr.Name := TTopazVarConstExpression.Create(FPrevious, true);
 
-    if Match([stkRoundLeft]) then begin
-      while not (FCurrent.Kind in [stkEOF, stkRoundRight]) do begin
-        // todo
+    try
+      while Match([stkDot]) do begin
+        Expect(stkIdentifier);
+        attr.Name := TTopazRetrieveExpression.Create(rkDot, attr.Name, FPrevious);
       end;
 
-      Expect(stkRoundRight);
+      if Match([stkRoundLeft]) then
+        attr.Params := ElmtExpressions(true, [stkRoundRight]);
+    except
+      FreeAndNil(attr);
+      raise;
     end;
 
-    Insert(attr, FLastAttributes, High(FLastAttributes));
+    FLastAttributes.Add(attr);
   end;
 end;
 
@@ -1817,11 +1826,15 @@ begin
   FLexer := TTopazSourceLexer.Create;
   FLexer.Data := TTopazSourceLexerData(AVM.GetPreprocessorEx);
   FHasError := false;
+  FLastAttributes := nil;
   FVM := AVM;
 end;
 
 destructor TTopazXParser.Destroy;
 begin
+  if Assigned(FLastAttributes) then
+    FreeAndNil(FLastAttributes);
+
   FLexer.Free;
 
   inherited Destroy;
@@ -1842,7 +1855,10 @@ begin
     FLexer.Load(AFileName, ASource);
     FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
     FLastDoc := '';
-    FLastAttributes := nil;
+
+    if Assigned(FLastAttributes) then
+      FreeAndNil(FLastAttributes);
+
     Next;
 
     while not Check(stkEOF) do begin

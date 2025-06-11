@@ -119,6 +119,9 @@ type
     procedure Reset; inline;
   end;
 
+  TTopazAttributeExpression = class;
+  TTopazAttributeExpressions = class(specialize TTopazObjectList<TTopazAttributeExpression>);
+
   { TTopazAbstractElement }
 
   TTopazAbstractElement = class abstract(TInterfacedObject)
@@ -129,7 +132,7 @@ type
     FStartPos: TTopazSourcePosition;
     FIsLocal: Boolean;
     FIsStatic: Boolean;
-    FAttributes: TTopazElementAttributes;
+    FAttributes: TTopazAttributeExpressions;
     FDoc: TTopazSourceString;
 
     procedure CloneBasics(AElement: TTopazAbstractElement); virtual;
@@ -146,7 +149,7 @@ type
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
     property IsLocal: Boolean read FIsLocal write FIsLocal;
     property IsStatic: Boolean read FIsStatic write FIsStatic;
-    property Attributes: TTopazElementAttributes read FAttributes;
+    property Attributes: TTopazAttributeExpressions read FAttributes write FAttributes;
     property Doc: TTopazSourceString read FDoc write FDoc;
     property Breakpoint: Boolean read FBreakpoint write FBreakpoint;
   end;
@@ -174,6 +177,7 @@ type
   ITopazExpressionVisitor = interface;
 
   TTopazExpressionKind = (
+    ekAttributes,
     ekBinary, ekUnary,
     ekLiteral, ekVarConst, ekAssignment, ekComplexAssignment,
     ekTypeDecl, ekTypeDeclArray, ekTypeDeclRange,
@@ -187,7 +191,7 @@ type
 
 const
   TopazDummyExpressionStatements = [
-    ekLiteral,
+    ekLiteral, ekAttributes,
     ekTypeDecl, ekTypeDeclArray, ekTypeDeclRange,
     ekRef, ekSelf,
     ekEnhancedString,
@@ -242,6 +246,22 @@ type
     function Visit(AExpr: TTopazExpression; const AKind: TTopazExpressionKind; const AThread: TThread = nil): Pointer; virtual; abstract; overload;
   end;
 
+  { TTopazAttributesExpression }
+
+  TTopazAttributeExpression = class(TInterfacedObject)
+  private
+    FName: TTopazExpression;
+    FParams: TTopazExpression;
+  public
+    constructor Create; reintroduce;
+    destructor Destroy; override;
+
+    function Clone: TTopazAttributeExpression;
+
+    property Name: TTopazExpression read FName write FName;
+    property Params: TTopazExpression read FParams write FParams;
+  end;
+
   { TTopazExpressionKindHelper }
 
   TTopazExpressionKindHelper = type helper for TTopazExpressionKind
@@ -253,6 +273,7 @@ type
   function SafeClone(AStmt: TTopazStatement): TTopazStatement; overload;
   function SafeClone(AExprs: TTopazExpressions): TTopazExpressions; overload;
   function SafeClone(AStmts: TTopazStatements): TTopazStatements; overload;
+  function SafeClone(AAttrs: TTopazAttributeExpressions): TTopazAttributeExpressions; overload;
 
 implementation
 
@@ -289,6 +310,18 @@ begin
     Result := TTopazStatements.Create;
     for i := 0 to AStmts.Count-1 do
       Result.Add(AStmts[i].Clone);
+  end else Result := nil;
+end;
+
+function SafeClone(AAttrs: TTopazAttributeExpressions
+  ): TTopazAttributeExpressions;
+var
+  i: SizeInt;
+begin
+  if Assigned(AAttrs) then begin
+    Result := TTopazAttributeExpressions.Create;
+    for i := 0 to AAttrs.Count-1 do
+      Result.Add(AAttrs[i].Clone);
   end else Result := nil;
 end;
 
@@ -381,7 +414,7 @@ begin
 
   AElement.FIsLocal := FIsLocal;
   AElement.FIsStatic := FIsStatic;
-  AElement.FAttributes := FAttributes.Clone;
+  AElement.FAttributes := SafeClone(FAttributes);
 end;
 
 constructor TTopazAbstractElement.Create;
@@ -394,7 +427,7 @@ begin
 
   FIsLocal := false;
   FIsStatic := false;
-  FAttributes := TTopazElementAttributes.Create(eatNone);
+  FAttributes := nil;
   FDoc := '';
   FBreakpoint := False;
 end;
@@ -402,6 +435,9 @@ end;
 destructor TTopazAbstractElement.Destroy;
 begin
   FDoc := '';
+
+  if Assigned(FAttributes) then
+    FAttributes.Free;
 
   inherited Destroy;
 end;
@@ -472,6 +508,34 @@ begin
   Result := TTopazExpression.Create{%H-};
 
   CloneBasics(Result);
+end;
+
+{ TTopazAttributeExpression }
+
+constructor TTopazAttributeExpression.Create;
+begin
+  inherited Create;
+
+  FName := nil;
+  FParams := nil;
+end;
+
+destructor TTopazAttributeExpression.Destroy;
+begin
+  if Assigned(FParams) then
+    FParams.Free;
+
+  if Assigned(FName) then
+    FName.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazAttributeExpression.Clone: TTopazAttributeExpression;
+begin
+  Result := TTopazAttributeExpression.Create;
+  Result.FName := SafeClone(FName);
+  Result.FParams := SafeClone(FParams);
 end;
 
 { TTopazExpressionKindHelper }
