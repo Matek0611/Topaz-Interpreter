@@ -137,9 +137,6 @@ type
 
     procedure CloneBasics(AElement: TTopazAbstractElement); virtual;
   public
-    HintDirectives: TTopazHintDirectives;
-    HintDirectivesKinds: TTopazHintDirectiveKinds;
-
     constructor Create; virtual;
     destructor Destroy; override;
 
@@ -409,9 +406,6 @@ procedure TTopazAbstractElement.CloneBasics(AElement: TTopazAbstractElement);
 begin
   if not Assigned(AElement) then exit;
 
-  AElement.HintDirectives := HintDirectives;
-  AElement.HintDirectivesKinds := HintDirectivesKinds;
-
   AElement.FIsLocal := FIsLocal;
   AElement.FIsStatic := FIsStatic;
   AElement.FAttributes := SafeClone(FAttributes);
@@ -421,9 +415,6 @@ constructor TTopazAbstractElement.Create;
 begin
   FStartPos := TTopazSourcePosition.Empty;
   FEndPos := TTopazSourcePosition.Empty;
-
-  HintDirectives := DefTopazHintDirectives;
-  HintDirectivesKinds := [];
 
   FIsLocal := false;
   FIsStatic := false;

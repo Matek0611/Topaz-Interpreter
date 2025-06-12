@@ -40,9 +40,7 @@ type
     function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
-    procedure CheckElementDirectives(AElement: TTopazAbstractElement; const AAttributes: Boolean = false;
-      const AFunction: Boolean = false; const AOnlyPrototype: Boolean = false);
-    procedure ProcessAttributes;
+    procedure ProcessAttributes(out AStmt: TTopazStatement);
     procedure CheckNilCondition(const AExpr: TTopazExpression);
 
     function StmtBlock: TTopazStatements;
@@ -297,120 +295,7 @@ begin
   Next;
 end;
 
-procedure TTopazXParser.CheckElementDirectives(AElement: TTopazAbstractElement;
-  const AAttributes: Boolean; const AFunction: Boolean;
-  const AOnlyPrototype: Boolean);
-var
-  m: TTopazSourceString;
-  k_hd: TTopazHintDirectiveKind;
-  pos: TTopazSourcePosition;
-  i: SizeInt;
-  s: TTopazPackStatement absolute AElement;
-  ds: TTopazDelegateExpression absolute AElement;
-begin
-  //while Match(TopazSourceTokenDirectives, false) do begin
-  //  pos := FCurrent.StartPos;
-  //
-  //  if AOnlyPrototype then begin
-  //    case FCurrent.Kind of
-  //      stkVarArgs: begin
-  //        if ds.IsVarArgs then
-  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['varargs'])
-  //        else
-  //          ds.IsVarArgs := true;
-  //      end;
-  //      stkAsync: begin
-  //        if ds.IsAsync then
-  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['async'])
-  //        else
-  //          ds.IsAsync := true;
-  //      end;
-  //      else raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secIllegalExpression, []);
-  //    end;
-  //  end else if FCurrent.Kind in TopazSourceTokenHintDirectives then begin
-  //    case FCurrent.Kind of
-  //      stkDeprecated: k_hd := hdDeprecated;
-  //      stkExperimental: k_hd := hdExperimental;
-  //      stkUnimplemented: k_hd := hdUnimplemented;
-  //      stkPlatform: k_hd := hdPlatform;
-  //      stkMessage: k_hd := hdMessage;
-  //    end;
-  //
-  //    Next;
-  //    m := '';
-  //
-  //    if Check(stkString) then begin
-  //      m := FCurrent.Term;
-  //      Next;
-  //    end;
-  //
-  //    if k_hd in AElement.HintDirectivesKinds then
-  //      raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, [TopazHintDirectiveToString[k_hd]]);
-  //
-  //    AElement.HintDirectivesKinds := AElement.HintDirectivesKinds + [k_hd];
-  //    AElement.HintDirectives[k_hd] := m;
-  //  end else if FCurrent.Kind in TopazSourceTokenAnyDirectives then begin
-  //    case FCurrent.Kind of
-  //      stkPrivate: begin
-  //        if AElement.IsLocal then
-  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['private'])
-  //        else
-  //          AElement.IsLocal := true;
-  //      end;
-  //      stkStatic: begin
-  //        if AElement.IsStatic then
-  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['static'])
-  //        else
-  //          AElement.IsStatic := true;
-  //      end;
-  //    end;
-  //
-  //    Next;
-  //  end else if FCurrent.Kind = stkAttribute then begin
-  //    if AAttributes and (AFunction or ((AElement is TTopazStatement) and (TTopazStatement(AElement).Kind in [skVarConstDecl, skFuncDecl, skPropertyDecl, skClassDecl, skRecordDecl, skUnionDecl, skSetDecl, skEnumDecl]))) then begin
-  //      if Assigned(AElement.Attributes) then
-  //        ElmtAttributes(AElement.Attributes)
-  //      else
-  //        AElement.Attributes := ElmtAttributes;
-  //    end else raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secIllegalExpression, []);
-  //  end else if AFunction and (FCurrent.Kind in TopazSourceTokenFuncDirectives) then begin
-  //    case FCurrent.Kind of
-  //      stkVarArgs: begin
-  //        if ds.IsVarArgs then
-  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['varargs'])
-  //        else
-  //          ds.IsVarArgs := true;
-  //      end;
-  //      stkAsync: begin
-  //        if ds.IsAsync then
-  //          raise ETopazSyntaxError.Create(pos, FCurrent.EndPos, secDirectiveExists, ['async'])
-  //        else
-  //          ds.IsAsync := true;
-  //      end;
-  //      stkAbstract:
-  //        if ds.Typ in [fdtOperator, fdtConstructor, fdtDestructor] then
-  //          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalQualifier, ['abstract'])
-  //        else ds.IsAbstract := true;
-  //    end;
-  //
-  //    Next;
-  //  end;
-  //
-  //  if Check(stkRoundRight) then break;
-  //  Expect(stkSemicolon);
-  //end;
-  //
-  //if AElement is TTopazPackStatement then begin
-  //  for i := 0 to s.Statements.Count-1 do begin
-  //    s.Statements[i].HintDirectivesKinds := AElement.HintDirectivesKinds;
-  //    s.Statements[i].HintDirectives := AElement.HintDirectives;
-  //    s.Statements[i].IsLocal := AElement.IsLocal;
-  //    s.Statements[i].IsStatic := AElement.IsStatic;
-  //  end;
-  //end;
-end;
-
-procedure TTopazXParser.ProcessAttributes;
+procedure TTopazXParser.ProcessAttributes(out AStmt: TTopazStatement);
 var
   attr: TTopazAttributeExpression;
 begin
@@ -440,6 +325,8 @@ begin
 
     FLastAttributes.Add(attr);
   end;
+
+  AStmt := StmtDeclaration();
 end;
 
 procedure TTopazXParser.CheckNilCondition(const AExpr: TTopazExpression);
@@ -486,7 +373,7 @@ begin
       stkDocComment:
         UpdateLastDoc;
       stkAt:
-        ProcessAttributes;
+        ProcessAttributes(Result);
       stkBegin: begin
         Next;
         try
@@ -530,15 +417,9 @@ begin
         Next;
         Result := StmtProperty();
       end;
-      stkFunction, stkMethod, stkOperator: begin
-        if FLexer.PeekToken.Kind in ([stkIdentifier] + TopazOverloadableOperators) then begin
-          Next;
-          Result := StmtFunc();
-        end else begin
-          expr := ElmtExpression();
-          Result := TTopazExpressionStatement.Create(expr);
-          Expect(stkSemicolon);
-        end;
+      stkFunction, stkMethod, stkOperator, stkConstructor, stkDestructor: begin
+        Next;
+        Result := StmtFunc();
       end;
       stkIf: begin
         Next;
@@ -652,6 +533,9 @@ begin
     end;
   end;
 
+  if Assigned(FLastAttributes) then
+    FreeAndNil(FLastAttributes);
+
   if (FLastDoc <> '') and Assigned(Result) then begin
     Result.Doc := FLastDoc;
 
@@ -747,27 +631,43 @@ begin
 
   Result.StartPos := pos;
   Result.EndPos := FPrevious.EndPos;
-
-  CheckElementDirectives(Result);
 end;
 
 function TTopazXParser.StmtFunc: TTopazStatement;
 var
-  expr: TTopazDelegateExpression;
   name: TTopazSourceToken;
+  ftyp: TTopazSourceTokenKind;
 begin
   Result := nil;
-  name := FCurrent;
+  ftyp := FPrevious.Kind;
+  Expect(stkIdentifier);
+  name := FPrevious;
 
-  if IsBuiltInType(name.Term) then
-    raise ETopazSyntaxError.Create(name.StartPos, name.EndPos, secReservedName, [name.Term]);
+  try
+    Result := TTopazFuncDeclStatement.Create(name);
 
-  expr := ElmtDelegate(true) as TTopazDelegateExpression;
-  //Result := TTopazFuncDeclStatement.Create(name, expr);
+    if (name.Kind = stkOperator) and not (ftyp in TopazSourceTokenHintDirectives) then
+      raise ETopazSyntaxError.Create(name.StartPos, name.EndPos, secIllegalExpression, [])
+    else if IsBuiltInType(name.Term) then
+      raise ETopazSyntaxError.Create(name.StartPos, name.EndPos, secReservedName, [name.Term]);
 
-  //if expr.IsAbstract then exit;
-  if not Check(stkSemicolon) then FreeAndNil(Result);
-  Expect(stkSemicolon);
+    Expect(stkRoundLeft);
+    repeat
+      //todo
+    until not Match([stkSemicolon]);
+    Expect(stkRoundRight);
+
+    if not (FCurrent.Kind in [stkConstructor, stkDestructor]) and Match([stkColon]) then
+      //TTopazFuncDeclStatement(Result).Prototype.ReturnXType := ;  //todo
+
+    Expect(stkEnd);
+    Expect(stkSemicolon);
+  except
+    if Assigned(Result) then
+      FreeAndNil(Result);
+
+    raise;
+  end;
 end;
 
 function TTopazXParser.StmtType: TTopazStatement;
@@ -852,8 +752,6 @@ begin
   //  r.Attributes := ElmtAttributes();
 
   Expect(stkSemicolon);
-
-  CheckElementDirectives(r);
 end;
 
 function TTopazXParser.StmtIf: TTopazStatement;
@@ -1120,8 +1018,6 @@ begin
     Expect(stkSemicolon);
 
     Result.EndPos := FPrevious.EndPos;
-
-    CheckElementDirectives(Result);
   except
     on e: Exception do begin
       FreeAndNil(Result);
