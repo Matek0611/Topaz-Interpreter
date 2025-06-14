@@ -63,23 +63,67 @@ type
     property Typ: TTopazExpression read FTyp write FTyp;
   end;
 
+  { TTopazFunctionPrototypeDeclParam }
+
+  TTopazFunctionPrototypeDeclParam = class
+  private
+    FDefaultValue: TTopazExpression;
+    FName: TTopazSourceToken;
+    FParamRefType: TTopazFunctionPrototypeParamRefType;
+    FParamXType: TTopazExpression;
+  public
+    constructor Create(AName: TTopazSourceToken; AXType: TTopazExpression;
+      ARefType: TTopazFunctionPrototypeParamRefType; ADefaultValue: TTopazExpression);
+    destructor Destroy; override;
+
+    function Clone: TTopazFunctionPrototypeDeclParam;
+
+    property Name: TTopazSourceToken read FName;
+    property ParamXType: TTopazExpression read FParamXType;
+    property ParamRefType: TTopazFunctionPrototypeParamRefType read FParamRefType;
+    property DefaultValue: TTopazExpression read FDefaultValue;
+  end;
+
+  TTopazFunctionPrototypeDeclParams = class(specialize TTopazObjectList<TTopazFunctionPrototypeDeclParam>);
+
+  { TTopazFunctionPrototypeDecl }
+
+  TTopazFunctionPrototypeDecl = class
+  private
+    FFlags: TTopazFunctionPrototypeFlags;
+    FParams: TTopazFunctionPrototypeDeclParams;
+    FReturnType: TTopazExpression;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    procedure Assign(AFrom: TTopazFunctionPrototypeDecl);
+
+    property ReturnType: TTopazExpression read FReturnType write FReturnType;
+    property Params: TTopazFunctionPrototypeDeclParams read FParams;
+    property Flags: TTopazFunctionPrototypeFlags read FFlags write FFlags;
+  end;
+
   { TTopazFuncDeclStatement }
 
   TTopazFuncDeclStatement = class(TTopazStatement)
   private
+    FBody: TTopazStatement;
     FExternalInfo: TTopazFunctionExternalInfo;
     FInternalProc: TTopazFunctionInternalProc;
-    FPrototype: TTopazFunctionPrototype;
+    FPrototype: TTopazFunctionPrototypeDecl;
   protected
     FName: TTopazSourceToken;
   public
     constructor Create(const AName: TTopazSourceToken); reintroduce;
+    destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazFuncDeclStatement; override;
 
     property Name: TTopazSourceToken read FName write FName;
-    property Prototype: TTopazFunctionPrototype read FPrototype write FPrototype;
+    property Prototype: TTopazFunctionPrototypeDecl read FPrototype write FPrototype;
+    property Body: TTopazStatement read FBody write FBody;
     property ExternalInfo: TTopazFunctionExternalInfo read FExternalInfo write FExternalInfo;
     property InternalProc: TTopazFunctionInternalProc read FInternalProc write FInternalProc;
   end;
@@ -594,6 +638,76 @@ begin
   CloneBasics(Result);
 end;
 
+{ TTopazFunctionPrototypeDeclParam }
+
+constructor TTopazFunctionPrototypeDeclParam.Create(AName: TTopazSourceToken;
+  AXType: TTopazExpression; ARefType: TTopazFunctionPrototypeParamRefType;
+  ADefaultValue: TTopazExpression);
+begin
+  FName := AName;
+  FParamXType := AXType;
+  FParamRefType := ARefType;
+  FDefaultValue := ADefaultValue;
+end;
+
+destructor TTopazFunctionPrototypeDeclParam.Destroy;
+begin
+  if Assigned(FParamXType) then
+    FParamXType.Free;
+
+  if Assigned(FDefaultValue) then
+    FDefaultValue.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazFunctionPrototypeDeclParam.Clone: TTopazFunctionPrototypeDeclParam;
+begin
+  Result := TTopazFunctionPrototypeDeclParam.Create(
+    FName, SafeClone(FParamXType), FParamRefType, SafeClone(FDefaultValue)
+  );
+end;
+
+{ TTopazFunctionPrototypeDecl }
+
+constructor TTopazFunctionPrototypeDecl.Create;
+begin
+  inherited Create;
+
+  FFlags := [];
+  FReturnType := nil;
+  FParams := TTopazFunctionPrototypeDeclParams.Create;
+end;
+
+destructor TTopazFunctionPrototypeDecl.Destroy;
+begin
+  if Assigned(FReturnType) then
+    FReturnType.Free;
+
+  FParams.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazFunctionPrototypeDecl.Assign(AFrom: TTopazFunctionPrototypeDecl);
+var
+  i: SizeInt;
+begin
+  if not Assigned(AFrom) then
+    exit;
+
+  FFlags := AFrom.FFlags;
+
+  if Assigned(FReturnType) then
+    FReturnType.Free;
+
+  FReturnType := SafeClone(AFrom.FReturnType);
+
+  FParams.Clear;
+  for i := 0 to AFrom.FParams.Count-1 do
+    FParams.Add(AFrom.FParams[i].Clone);
+end;
+
 { TTopazFuncDeclStatement }
 
 constructor TTopazFuncDeclStatement.Create(const AName: TTopazSourceToken);
@@ -603,11 +717,22 @@ begin
   FKind := skFuncDecl;
 
   FName := AName;
-  FPrototype := Default(TTopazFunctionPrototype);
+  FPrototype := TTopazFunctionPrototypeDecl.Create;
+  FBody := nil;
   FExternalInfo.FunctionName := '';
   FExternalInfo.LibraryName := '';
   FInternalProc := nil;
   SetPos(FName.StartPos, FName.EndPos);
+end;
+
+destructor TTopazFuncDeclStatement.Destroy;
+begin
+  FPrototype.Free;
+
+  if Assigned(FBody) then
+    FBody.Free;
+
+  inherited Destroy;
 end;
 
 function TTopazFuncDeclStatement.AsString: TTopazSourceString;
@@ -618,9 +743,10 @@ end;
 function TTopazFuncDeclStatement.Clone: TTopazFuncDeclStatement;
 begin
   Result := TTopazFuncDeclStatement.Create(FName);
-  Result.FPrototype := FPrototype;
+  Result.FPrototype.Assign(FPrototype);
   Result.FExternalInfo := FExternalInfo;
   Result.FInternalProc := FInternalProc;
+  Result.FBody := SafeClone(FBody);
   CloneBasics(Result);
 end;
 

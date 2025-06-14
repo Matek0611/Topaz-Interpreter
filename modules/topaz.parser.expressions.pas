@@ -283,6 +283,23 @@ type
     property ArrayType: TTopazTypeDeclExpression read FArrayType;
   end;
 
+  { TTopazTypeDeclMapExpression }
+
+  TTopazTypeDeclMapExpression = class(TTopazTypeDeclExpression)
+  private
+    FKeyType: TTopazTypeDeclExpression;
+    FValueType: TTopazTypeDeclExpression;
+  public
+    constructor Create(const AKeyType, AValueType: TTopazTypeDeclExpression); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+
+    property KeyType: TTopazTypeDeclExpression read FKeyType;
+    property ValueType: TTopazTypeDeclExpression read FValueType;
+  end;
+
   { TTopazTypeDeclRangeExpression }
 
   TTopazTypeDeclRangeExpression = class(TTopazTypeDeclExpression)
@@ -873,7 +890,8 @@ end;
 
 destructor TTopazTypeDeclArrayExpression.Destroy;
 begin
-  if Assigned(FArrayType) then FArrayType.Free;
+  if Assigned(FArrayType) then
+    FArrayType.Free;
 
   inherited Destroy;
 end;
@@ -886,6 +904,42 @@ end;
 function TTopazTypeDeclArrayExpression.Clone: TTopazExpression;
 begin
   Result := TTopazTypeDeclArrayExpression.Create(FArrayType.Clone as TTopazTypeDeclExpression);
+  CloneBasics(Result);
+end;
+
+{ TTopazTypeDeclMapExpression }
+
+constructor TTopazTypeDeclMapExpression.Create(const AKeyType,
+  AValueType: TTopazTypeDeclExpression);
+begin
+  inherited Create(Default(TTopazSourceToken));
+
+  FKind := ekTypeDeclMap;
+  FKeyType := AKeyType;
+  FValueType := AValueType;
+end;
+
+destructor TTopazTypeDeclMapExpression.Destroy;
+begin
+  if Assigned(FKeyType) then
+    FKeyType.Free;
+  if Assigned(FValueType) then
+    FValueType.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazTypeDeclMapExpression.AsString: TTopazSourceString;
+begin
+  Result := 'map of (' + FKeyType.AsString() + ', ' + FValueType.AsString + ')';
+end;
+
+function TTopazTypeDeclMapExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazTypeDeclMapExpression.Create(
+    FKeyType.Clone as TTopazTypeDeclExpression,
+    FValueType.Clone as TTopazTypeDeclExpression
+  );
   CloneBasics(Result);
 end;
 

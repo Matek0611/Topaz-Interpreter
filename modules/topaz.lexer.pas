@@ -1908,6 +1908,10 @@ begin
         AddToken(stkComma, FCurrent);
         Next;
       end;
+      '@': begin
+        AddToken(stkAt, FCurrent);
+        Next;
+      end;
       '.': begin
         Next;
         if FCurrent = '.' then begin

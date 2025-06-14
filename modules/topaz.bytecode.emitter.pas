@@ -305,7 +305,8 @@ begin
   FLastAttributes := TTopazAttributeExpressions.Create;
 
   while Match([stkAt]) do begin
-    Expect(stkIdentifier);
+    if not Match(TopazSourceTokenAnyFuncDirectives) then
+      Expect(stkIdentifier);
 
     attr := TTopazAttributeExpression.Create;
     attr.Name := TTopazVarConstExpression.Create(FPrevious, true);
@@ -316,8 +317,10 @@ begin
         attr.Name := TTopazRetrieveExpression.Create(rkDot, attr.Name, FPrevious);
       end;
 
-      if Match([stkRoundLeft]) then
+      if Match([stkRoundLeft]) then begin
         attr.Params := ElmtExpressions(true, [stkRoundRight]);
+        Expect(stkRoundRight);
+      end;
     except
       FreeAndNil(attr);
       raise;
@@ -417,7 +420,7 @@ begin
         Next;
         Result := StmtProperty();
       end;
-      stkFunction, stkMethod, stkOperator, stkConstructor, stkDestructor: begin
+      stkFunction, stkMethod, stkOperator, stkConstructor, stkDestructor, stkGenerator: begin
         Next;
         Result := StmtFunc();
       end;
@@ -533,9 +536,6 @@ begin
     end;
   end;
 
-  if Assigned(FLastAttributes) then
-    FreeAndNil(FLastAttributes);
-
   if (FLastDoc <> '') and Assigned(Result) then begin
     Result.Doc := FLastDoc;
 
@@ -635,8 +635,13 @@ end;
 
 function TTopazXParser.StmtFunc: TTopazStatement;
 var
+  i: SizeInt;
   name: TTopazSourceToken;
   ftyp: TTopazSourceTokenKind;
+  rtyp: TTopazFunctionPrototypeParamRefType;
+  etyp: TTopazExpression = nil;
+  pnames: array of TTopazSourceToken;
+  pdefv: TTopazExpression = nil;
 begin
   Result := nil;
   ftyp := FPrevious.Kind;
@@ -652,17 +657,65 @@ begin
       raise ETopazSyntaxError.Create(name.StartPos, name.EndPos, secReservedName, [name.Term]);
 
     Expect(stkRoundLeft);
+    if not Check(stkRoundRight) then
     repeat
-      //todo
-    until not Match([stkSemicolon]);
+      if Match([stkRef]) then
+        rtyp := prfRef
+      else if Match([stkConst]) then
+        rtyp := prfConst
+      else
+        rtyp := prfDefault;
+
+      if Match([stkRoundLeft]) then begin
+        pnames := nil;
+        while Match([stkIdentifier]) do begin
+          SetLength(pnames, Length(pnames) + 1);
+          pnames[High(pnames)] := FPrevious;
+
+          if not Match([stkComma, stkColon]) then
+            break;
+        end;
+        Expect(stkRoundRight);
+      end else begin
+        Expect(stkIdentifier);
+        SetLength(pnames, 1);
+        pnames[0] := FPrevious;
+      end;
+
+      Expect(stkColon);
+      etyp := ElmtTypeDecl;
+
+      if Match([stkAssign]) then
+        pdefv := ElmtBasic;
+
+      for i := Low(pnames) to High(pnames) do
+        TTopazFuncDeclStatement(Result).Prototype.Params.Add(
+          TTopazFunctionPrototypeDeclParam.Create(pnames[i], SafeClone(etyp), rtyp, SafeClone(pdefv))
+        );
+
+      FreeAndNil(etyp);
+      if Assigned(pdefv) then
+        FreeAndNil(pdefv);
+    until not Match([stkComma]);
     Expect(stkRoundRight);
 
     if not (FCurrent.Kind in [stkConstructor, stkDestructor]) and Match([stkColon]) then
-      //TTopazFuncDeclStatement(Result).Prototype.ReturnXType := ;  //todo
+      TTopazFuncDeclStatement(Result).Prototype.ReturnType := ElmtTypeDecl;
 
+    Expect(stkSemicolon);
+    TTopazFuncDeclStatement(Result).Body := StmtDeclaration();
     Expect(stkEnd);
     Expect(stkSemicolon);
+
+    if Assigned(FLastAttributes) then begin
+      TTopazFuncDeclStatement(Result).Attributes := FLastAttributes;
+      FLastAttributes := nil;
+    end;
   except
+    if Assigned(etyp) then
+      FreeAndNil(etyp);
+    if Assigned(pdefv) then
+      FreeAndNil(pdefv);
     if Assigned(Result) then
       FreeAndNil(Result);
 
@@ -1375,10 +1428,18 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
   begin
     a := FPrevious;
     Result := ElmtExpressions(false, [stkSquareRight]);
+
     if not Check(stkSquareRight) then
       FreeAndNil(Result);
+
     Expect(stkSquareRight);
     Result := TTopazListExpression.Create(a, FPrevious, Result);
+  end;
+
+  procedure AnalyzeMap; inline;
+  begin
+    Next;
+    //todo
   end;
 
 begin
@@ -1415,6 +1476,8 @@ begin
       AnalyzeInherited;
     stkSquareLeft:
       AnalyzeList;
+    stkMapSquareLeft:
+      AnalyzeMap;
     // nil,...
     stkInline:
       Result := ElmtInline();
@@ -1656,6 +1719,7 @@ function TTopazXParser.ElmtTypeDecl: TTopazExpression;
 var
   td: TTopazTypeDeclExpression;
   exf, ext: TTopazExpression;
+  ktk, vtk: TTopazSourceToken;
 begin
   Result := nil;
   exf := nil;
@@ -1667,16 +1731,24 @@ begin
       Next;
       Result := TTopazTypeDeclExpression.Create(FPrevious);
     end;
-    //stkDelegate: begin
-    //  Next;
-    //  Result := ElmtDelegate(false, true);
-    //end;
     stkArray: begin
       Next;
       Expect(stkOf);
       Expect(stkIdentifier);
       td := TTopazTypeDeclExpression.Create(FPrevious);
       Result := TTopazTypeDeclArrayExpression.Create(td);
+    end;
+    stkMap: begin
+      Next;
+      Expect(stkOf);
+      Expect(stkRoundLeft);
+      Expect(stkIdentifier);
+      ktk := FPrevious;
+      Expect(stkComma);
+      Expect(stkIdentifier);
+      vtk := FPrevious;
+      Expect(stkRoundRight);
+      Result := TTopazTypeDeclMapExpression.Create(TTopazTypeDeclExpression.Create(ktk), TTopazTypeDeclExpression.Create(vtk));
     end;
     else begin
       try
@@ -2147,6 +2219,9 @@ var
       ekTypeDeclArray: begin
 
       end;
+      ekTypeDeclMap: begin
+
+      end;
       ekTypeDeclRange: begin
 
       end;
@@ -2498,7 +2573,7 @@ var
 
   procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement);
   begin
-
+    if Assigned(s) then;
   end;
 
   procedure AnalyzeNativeStatement(s: TTopazNativeStatement);
@@ -2607,7 +2682,7 @@ var
         AddVirtualCode(VirtualCode);
 
         //AnalyzeDirectives(s, h);
-        AnalyzeAttributes(s, h, r);
+        //AnalyzeAttributes(s, h, r);
         AnalyzeDocComment(s.Doc, h);
 
         if not Assigned(TTopazVarConstDeclStatement(s).Expression) or

@@ -130,8 +130,6 @@ type
   protected
     FEndPos: TTopazSourcePosition;
     FStartPos: TTopazSourcePosition;
-    FIsLocal: Boolean;
-    FIsStatic: Boolean;
     FAttributes: TTopazAttributeExpressions;
     FDoc: TTopazSourceString;
 
@@ -144,8 +142,6 @@ type
 
     property StartPos: TTopazSourcePosition read FStartPos write FStartPos;
     property EndPos: TTopazSourcePosition read FEndPos write FEndPos;
-    property IsLocal: Boolean read FIsLocal write FIsLocal;
-    property IsStatic: Boolean read FIsStatic write FIsStatic;
     property Attributes: TTopazAttributeExpressions read FAttributes write FAttributes;
     property Doc: TTopazSourceString read FDoc write FDoc;
     property Breakpoint: Boolean read FBreakpoint write FBreakpoint;
@@ -177,13 +173,13 @@ type
     ekAttributes,
     ekBinary, ekUnary,
     ekLiteral, ekVarConst, ekAssignment, ekComplexAssignment,
-    ekTypeDecl, ekTypeDeclArray, ekTypeDeclRange,
+    ekTypeDecl, ekTypeDeclArray, ekTypeDeclMap, ekTypeDeclRange,
     ekCall, ekRetrieve,
     ekRef, ekSelf, ekInherited,
     ekClosure,
     ekInlineIf, ekInlineFor,
     ekEnhancedString,
-    ekList, ekArraySpread, ekPack
+    ekList, ekMap, ekArraySpread, ekPack
   );
 
 const
@@ -406,8 +402,6 @@ procedure TTopazAbstractElement.CloneBasics(AElement: TTopazAbstractElement);
 begin
   if not Assigned(AElement) then exit;
 
-  AElement.FIsLocal := FIsLocal;
-  AElement.FIsStatic := FIsStatic;
   AElement.FAttributes := SafeClone(FAttributes);
 end;
 
@@ -416,8 +410,6 @@ begin
   FStartPos := TTopazSourcePosition.Empty;
   FEndPos := TTopazSourcePosition.Empty;
 
-  FIsLocal := false;
-  FIsStatic := false;
   FAttributes := nil;
   FDoc := '';
   FBreakpoint := False;

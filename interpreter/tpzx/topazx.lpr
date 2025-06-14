@@ -279,26 +279,26 @@ begin
   SetConsoleOutputCP(CP_UTF16);
   {$ENDIF}
 
-  with TopazApplication^ do begin
-    with CreateWindow(nil)^ do begin
-      //Titlebar.Buttons -= [wtbClose, wtbZoom];
-      //Titlebar.Visible := false;
-      Titlebar.Title := 'Zażółć gęślą jaźń';
-      //Resizeable := false;
-      //Base.Box.Padding.Top := 40;
-      //Border.Style := wbsUtility;
-      Border.Color := $FA00AA55;
-      Color := $aabbccaa;
-      //Opacity := 250;
-      Effects := [weBlur, weDark];
-      Base.TouchMode := etmAdvanced;
-      Update(wupAll);
-      Center();
-      Show;
-    end;
-
-    Run;
-  end;
+  //with TopazApplication^ do begin
+  //  with CreateWindow(nil)^ do begin
+  //    //Titlebar.Buttons -= [wtbClose, wtbZoom];
+  //    //Titlebar.Visible := false;
+  //    Titlebar.Title := 'Zażółć gęślą jaźń';
+  //    //Resizeable := false;
+  //    //Base.Box.Padding.Top := 40;
+  //    //Border.Style := wbsUtility;
+  //    Border.Color := $FA00AA55;
+  //    Color := $aabbccaa;
+  //    //Opacity := 250;
+  //    Effects := [weBlur, weDark];
+  //    Base.TouchMode := etmAdvanced;
+  //    Update(wupAll);
+  //    Center();
+  //    Show;
+  //  end;
+  //
+  //  Run;
+  //end;
 
   Application := TTopazXApplication.Create(nil);
   try

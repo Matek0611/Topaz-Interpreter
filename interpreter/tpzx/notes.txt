@@ -128,11 +128,15 @@ function Swap:(T)(ref A, B: T);
 end;
 Swap:(Integer)(ref a, ref b);
 
-@Generic(T)
+@Generic(T) // only for classes?
 function Swap(ref A, B: T);
   const tmp := A;
   A := B;
   B := tmp;
+end;
+
+function test(var a, b; c: integer);
+
 end;
 
 // topaz xaml serialization
@@ -141,11 +145,10 @@ function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
   nNumberOfBytesToRead: Natural; var lpNumberOfBytesRead: Natural;
   lpOverlapped: Pointer): Boolean => external in 'kernel32'; // old
 
-
 @Private
-@External(Name := 'ReadFileW', Library := 'kernel32')
-function ReadFile(hFile: TFileHandle; lpBuffer: Pointer;
-  nNumberOfBytesToRead: Natural; ref lpNumberOfBytesRead: Natural;
+@External(Name := 'ReadFileW', Library := 'kernel32', Delayed := true)
+function ReadFile(hFile: TFileHandle, lpBuffer: Pointer,
+  nNumberOfBytesToRead: Natural, ref lpNumberOfBytesRead: Natural,
   lpOverlapped: Pointer): Boolean;
 
 funcdef ReadFile, #111
@@ -153,13 +156,10 @@ funcbody 0 (size)
 ...
 attr #ReadFile, fancy
 
-attribute external()
-  const name: String := MapArgs['NAME', type(Target).Name], library: String := MapArgs['MODULE'];
-end;
-
 type External = attribute(function, method, interface)
   Name: UnicodeString := '';
   Library: UnicodeString;
+  Delayed: Boolean := true;
 end;
 
 
@@ -180,9 +180,16 @@ end;
 var w = test1(2, [4.5, 1]);
 
 
-kernel test2<1, 1, 1>(a, c: Integer; b: Single(2, 3)[10]): single;
+kernel test2<1, 1, 1>((a, c): Integer, b: Single(2, 3)[10]): single;
   result := local.a + 5;
 end;
 
+
+var a: array of string;
+var b: map of (string, integer);
+
+function test1(a: integer, ref b: double, (c, d): string): integer;
+  Result := '';
+end;
 
 

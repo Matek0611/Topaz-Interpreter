@@ -858,6 +858,9 @@ end;
 {$ifndef Unix}
 function TopazBreakHandler(ACtrlBreak: Boolean): Boolean;
 begin
+  if KeyboardInterrupt then
+    exit(false);
+
   KeyboardInterrupt := true;
   Result := true;
 end;
