@@ -109,8 +109,6 @@ type
   TTopazFuncDeclStatement = class(TTopazStatement)
   private
     FBody: TTopazStatement;
-    FExternalInfo: TTopazFunctionExternalInfo;
-    FInternalProc: TTopazFunctionInternalProc;
     FPrototype: TTopazFunctionPrototypeDecl;
   protected
     FName: TTopazSourceToken;
@@ -124,8 +122,6 @@ type
     property Name: TTopazSourceToken read FName write FName;
     property Prototype: TTopazFunctionPrototypeDecl read FPrototype write FPrototype;
     property Body: TTopazStatement read FBody write FBody;
-    property ExternalInfo: TTopazFunctionExternalInfo read FExternalInfo write FExternalInfo;
-    property InternalProc: TTopazFunctionInternalProc read FInternalProc write FInternalProc;
   end;
 
   TTopazVarConstDeclStatements = specialize TTopazObjectList<TTopazVarConstDeclStatement>;
@@ -719,9 +715,6 @@ begin
   FName := AName;
   FPrototype := TTopazFunctionPrototypeDecl.Create;
   FBody := nil;
-  FExternalInfo.FunctionName := '';
-  FExternalInfo.LibraryName := '';
-  FInternalProc := nil;
   SetPos(FName.StartPos, FName.EndPos);
 end;
 
@@ -744,8 +737,6 @@ function TTopazFuncDeclStatement.Clone: TTopazFuncDeclStatement;
 begin
   Result := TTopazFuncDeclStatement.Create(FName);
   Result.FPrototype.Assign(FPrototype);
-  Result.FExternalInfo := FExternalInfo;
-  Result.FInternalProc := FInternalProc;
   Result.FBody := SafeClone(FBody);
   CloneBasics(Result);
 end;

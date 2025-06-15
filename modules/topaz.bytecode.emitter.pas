@@ -309,11 +309,13 @@ begin
       Expect(stkIdentifier);
 
     attr := TTopazAttributeExpression.Create;
+    FPrevious.Term := TopazUpperCase(FPrevious.Term);
     attr.Name := TTopazVarConstExpression.Create(FPrevious, true);
 
     try
       while Match([stkDot]) do begin
         Expect(stkIdentifier);
+        FPrevious.Term := TopazUpperCase(FPrevious.Term);
         attr.Name := TTopazRetrieveExpression.Create(rkDot, attr.Name, FPrevious);
       end;
 
@@ -1852,7 +1854,7 @@ begin
     end;
     on E: Exception do begin
       AError.Occured := true;
-      AError.Message := TopazOtherErrorName + ': ' + e.ToString;
+      AError.Message := TopazOtherErrorName + ': ' + e{%H-}.ToString;
       AError.Code := -1;
       AError.Kind := ETopazException;
       FHasError := true;
@@ -2572,8 +2574,19 @@ var
   end;
 
   procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement);
+  var
+    i: SizeInt;
+    fproto: TTopazFunctionPrototype;
   begin
-    if Assigned(s) then;
+    fproto := Default(TTopazFunctionPrototype);
+
+    for i := 0 to s.Attributes.Count-1 do begin
+      if (s.Attributes[i].Name.Kind = ekVarConst) then
+      case TTopazVarConstExpression(s.Attributes[i].Name).Identifier.Term of
+        'DEPRECATED': ; // todo
+      end;
+    end;
+
   end;
 
   procedure AnalyzeNativeStatement(s: TTopazNativeStatement);

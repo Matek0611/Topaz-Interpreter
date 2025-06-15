@@ -14,7 +14,7 @@ unit Topaz.ByteCode.Types;
 interface
 
 uses
-  Classes, SysUtils, TypInfo, StrUtils;
+  Classes, SysUtils, TypInfo, StrUtils, Math;
 
 type
 
@@ -145,19 +145,23 @@ type
     class operator =(a, b: TTopazFunctionPrototype): Boolean; inline;
   end;
 
-  { TTopazFunctionExternalInfo }
-
-  TTopazFunctionExternalInfo = packed record
-  public
-    FunctionName, LibraryName: UnicodeString;
-  end;
-
-  TTopazFunctionInternalProc = function (AParams: array of Pointer; var AResult: Pointer): Boolean;
+  PTopazFunctionPrototype = ^TTopazFunctionPrototype;
 
   { TTopazVirtualMachineBase }
 
   TTopazVirtualMachineBase = class
+  private
+    FFunctionPrototypes: array of TTopazFunctionPrototype;
+
+    function GetFunctionPrototype(const AID: UInt64): PTopazFunctionPrototype;
+    procedure SetFunctionPrototype(const AID: UInt64;
+      AValue: PTopazFunctionPrototype);
+
+    function GetFunctionPrototypeIndex(const AID: UInt64): SizeInt;
+    procedure InsertFunctionPrototype(AValue: PTopazFunctionPrototype);
   public
+    constructor Create; virtual;
+
     function HasGlobalType(AID: UInt32): Boolean; virtual;
     function HasType(AModuleID, ATypeID: UInt32): Boolean; virtual;
     function GetLiteralEx(AValue: Pointer): Pointer; virtual;
@@ -171,6 +175,8 @@ type
     function CreateObjectLongNatural(ANumber: QWord): Pointer; virtual;
     function CreateObjectFloat(ANumber: Double): Pointer; virtual;
     function CreateObjectBoolean(AValue: Boolean): Pointer; virtual;
+
+    property FunctionPrototype[const AID: UInt64]: PTopazFunctionPrototype read GetFunctionPrototype write SetFunctionPrototype;
   end;
 
   {$packenum default}
@@ -393,6 +399,77 @@ begin
 end;
 
 { TTopazVirtualMachineBase }
+
+function TTopazVirtualMachineBase.GetFunctionPrototype(const AID: UInt64
+  ): PTopazFunctionPrototype;
+var
+  id: SizeInt;
+begin
+  Result := nil;
+  id := GetFunctionPrototypeIndex(AID);
+
+  if id >= 0 then
+    Result := @FFunctionPrototypes[id];
+end;
+
+procedure TTopazVirtualMachineBase.SetFunctionPrototype(const AID: UInt64;
+  AValue: PTopazFunctionPrototype);
+begin
+  if GetFunctionPrototypeIndex(AID) < 0 then
+    InsertFunctionPrototype(AValue);
+end;
+
+function TTopazVirtualMachineBase.GetFunctionPrototypeIndex(const AID: UInt64
+  ): SizeInt;
+var
+  l, r, s: SizeInt;
+begin
+  Result := -1;
+  l := 0;
+  r := Length(FFunctionPrototypes) - 1;
+
+  while l <= r do begin
+    s := Floor64((l + r) / 2);
+
+    case Sign(Double(FFunctionPrototypes[s].HashCache) - AID) of
+      -1: l := s + 1;
+      0: exit(s);
+      1: r := s - 1;
+    end;
+  end;
+end;
+
+procedure TTopazVirtualMachineBase.InsertFunctionPrototype(
+  AValue: PTopazFunctionPrototype);
+var
+  l, r, s: SizeInt;
+begin
+  if not Assigned(AValue) then
+    exit;
+
+  AValue^.UpdateHash;
+
+  s := 0;
+  l := 0;
+  r := Length(FFunctionPrototypes) - 1;
+  while l <= r do begin
+    s := Floor64((l + r) / 2);
+
+    case Sign(Double(FFunctionPrototypes[s].HashCache) - AValue^.HashCache) of
+      -1: l := s + 1;
+      1: r := s - 1;
+    end;
+  end;
+
+  Insert(AValue^, FFunctionPrototypes, s);
+end;
+
+constructor TTopazVirtualMachineBase.Create;
+begin
+  inherited Create;
+
+  FFunctionPrototypes := nil;
+end;
 
 function TTopazVirtualMachineBase.HasGlobalType(AID: UInt32): Boolean;
 begin

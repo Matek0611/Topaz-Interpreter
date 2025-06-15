@@ -1188,7 +1188,7 @@ type
     procedure ReportHint(AType: TTopazHintDirectiveKind;
       AElement, AFileName, AMsg: TTopazSourceString; APos: TTopazSourcePosition);
   public
-    constructor Create;
+    constructor Create; override;
     destructor Destroy; override;
 
     function Run(const AFileName, ACode: TTopazSourceString): Boolean;

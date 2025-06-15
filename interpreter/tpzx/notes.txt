@@ -192,4 +192,11 @@ function test1(a: integer, ref b: double, (c, d): string): integer;
   Result := '';
 end;
 
+funcdecl #name #protoid
+funcbody #size
+...
+ret
+attr #attrsize #protoid
+... // attr data aligned to sizeof(attr record value)
+
 
