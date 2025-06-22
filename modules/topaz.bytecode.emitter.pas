@@ -2273,7 +2273,7 @@ var
     pe: TTopazPackExpression;
     VirtualCode: TTopazXVirtualCode;
   begin
-    //if not Assigned(s.Attributes) then exit;
+    if not Assigned(s.Attributes) then exit;
 
     //pe := TTopazPackExpression(s.Attributes);
 
@@ -2576,16 +2576,112 @@ var
   procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement);
   var
     i: SizeInt;
+    expr: TTopazExpression;
     fproto: TTopazFunctionPrototype;
+    attrmode: Byte;
+    hk: TTopazHintDirectiveKind;
+    hks: TTopazHintDirectiveKinds = [];
+    pfl: TTopazFunctionPrototypeFlag;
+    txt: TTopazSourceString;
+
+    procedure AnalyzeFlag(AFlag: TTopazFunctionPrototypeFlag; AName: TTopazSourceString); inline;
+    begin
+      if Assigned(s.Attributes[i].Params) then
+        raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
+
+      if AFlag in fproto.Flags then
+        raise ETopazSyntaxError.Create(s.Attributes[i].Name.StartPos, s.Attributes[i].Name.EndPos, secDirectiveExists, [AName])
+      else
+        fproto.Flags += [AFlag];
+    end;
+
   begin
     fproto := Default(TTopazFunctionPrototype);
+    fproto.Flags := s.Prototype.Flags;
 
     for i := 0 to s.Attributes.Count-1 do begin
+      attrmode := 0;
+      txt := '';
+
       if (s.Attributes[i].Name.Kind = ekVarConst) then
       case TTopazVarConstExpression(s.Attributes[i].Name).Identifier.Term of
-        'DEPRECATED': ; // todo
+        'DEPRECATED': begin
+          hk := hdDeprecated;
+          attrmode := 1;
+        end;
+        'EXPERIMENTAL': begin
+          hk := hdExperimental;
+          attrmode := 1;
+        end;
+        'PLATFORM': begin
+          hk := hdPlatform;
+          attrmode := 1;
+        end;
+        'UNIMPLEMENTED': begin
+          hk := hdUnimplemented;
+          attrmode := 1;
+        end;
+        'MESSAGE': begin
+          hk := hdMessage;
+          attrmode := 1;
+        end;
+        'WARNING': begin
+          hk := hdWarning;
+          attrmode := 1;
+        end;
+        'ASYNC': begin
+          txt := 'Async';
+          pfl := fpfAsync;
+          attrmode := 2;
+        end;
+        'VARARGS': begin
+          txt := 'VarArgs';
+          pfl := fpfVariadic;
+          attrmode := 2;
+        end;
+        'MAPARGS': begin
+          txt := 'MapArgs';
+          pfl := fpfMappedArgs;
+          attrmode := 2;
+        end;
+        'INTERNAL': begin
+          txt := 'Internal';
+          pfl := fpfInternal;
+          attrmode := 2;
+        end;
+        else attrmode := 255;
       end;
+
+      case attrmode of
+        0: continue;
+        1: begin
+          if hk in hks then
+            raise ETopazSyntaxError.Create(s.Attributes[i].Name.StartPos, s.Attributes[i].Name.EndPos, secDirectiveExists, [TTopazSourceString(hk)]);
+
+          if Assigned(s.Attributes[i].Params) then begin
+            if (s.Attributes[i].Params.Kind <> ekPack)
+              or (TTopazPackExpression(s.Attributes[i].Params).Elements.Count <> 1) then
+                raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
+
+            expr := TTopazPackExpression(s.Attributes[i].Params).Elements[0];
+            case expr.Kind of
+              ekLiteral:
+                ;
+              ekAssignment:
+                ;
+              else raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
+            end;
+          end;
+        end;
+        2: AnalyzeFlag(pfl, txt);
+        255: ;
+      end;
+
     end;
+
+    if Assigned(s.Prototype.ReturnType) then
+      fproto.ReturnXType := FVM.GetGlobalType(GetType(s.Prototype.ReturnType));
+
 
   end;
 

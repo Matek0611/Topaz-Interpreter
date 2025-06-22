@@ -1199,6 +1199,7 @@ type
 
     function HasGlobalType(AID: UInt32): Boolean; override;
     function HasType(AModuleID, ATypeID: UInt32): Boolean; override;
+    function GetGlobalType(AID: UInt32): Pointer; override;
     function GetLiteralEx(AValue: Pointer): Pointer; override;
     function GetPreprocessorEx: Pointer; override;
 
@@ -6506,6 +6507,11 @@ var
   m: TTopazXModule;
 begin
   Result := FModules.FindOnly(AModuleID, m) and m.Types.FindOnly(ATypeID);
+end;
+
+function TTopazXVirtualMachine.GetGlobalType(AID: UInt32): Pointer;
+begin
+  Result := FGlobalTypes.Find(AID);
 end;
 
 function TTopazXVirtualMachine.GetLiteralEx(AValue: Pointer): Pointer;

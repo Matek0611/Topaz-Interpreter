@@ -162,6 +162,10 @@ type External = attribute(function, method, interface)
   Delayed: Boolean := true;
 end;
 
+type Deprecated = attribute
+  Details*: UnicodeString := '';
+end;
+
 
 @External(Library := 'd3dcompiler_47')
 type ID3DInclude = interface
@@ -192,7 +196,7 @@ function test1(a: integer, ref b: double, (c, d): string): integer;
   Result := '';
 end;
 
-funcdecl #name #protoid
+funcdecl #protoid #name
 funcbody #size
 ...
 ret

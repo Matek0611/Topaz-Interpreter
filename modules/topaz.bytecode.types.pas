@@ -34,11 +34,10 @@ type
     viJump, viJumpF, viJumpT,
     viStop, viExit, viYield,
     viCall,
-    viAttr
+    viAttr, viFuncAttr
 
-    //vcHint, vcHintm,
     //vcTrye, vcTryl,
-    //vcMemb, vcGet,
+    //vcGet,
   );
 
   TTopazXVirtualInstructionModeSpace = (
@@ -164,6 +163,7 @@ type
 
     function HasGlobalType(AID: UInt32): Boolean; virtual;
     function HasType(AModuleID, ATypeID: UInt32): Boolean; virtual;
+    function GetGlobalType(AID: UInt32): Pointer; virtual;
     function GetLiteralEx(AValue: Pointer): Pointer; virtual;
     function GetPreprocessorEx: Pointer; virtual;
 
@@ -479,6 +479,11 @@ end;
 function TTopazVirtualMachineBase.HasType(AModuleID, ATypeID: UInt32): Boolean;
 begin
   Result := False;
+end;
+
+function TTopazVirtualMachineBase.GetGlobalType(AID: UInt32): Pointer;
+begin
+  Result := nil;
 end;
 
 function TTopazVirtualMachineBase.GetLiteralEx(AValue: Pointer): Pointer;

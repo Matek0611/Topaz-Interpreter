@@ -15,7 +15,8 @@ unit Topaz.Parser.Common;
 interface
 
 uses
-  Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers;
+  Classes, SysUtils, TypInfo,
+  Topaz.SourceUtils, Topaz.FastContainers;
 
 type
 
@@ -29,6 +30,8 @@ type
   TTopazHintDirectiveKind = (hdDeprecated, hdExperimental, hdPlatform, hdUnimplemented, hdMessage, hdWarning);
   TTopazHintDirectiveKinds = set of TTopazHintDirectiveKind;
   TTopazHintDirectives = array[TTopazHintDirectiveKind] of TTopazSourceString;
+
+operator := (AHintDirective: TTopazHintDirectiveKind): TTopazSourceString;
 
 const
   DefTopazHintDirectives: TTopazHintDirectives = ('', '', '', '', '', '');
@@ -271,6 +274,12 @@ type
 implementation
 
 uses Topaz.NativesAPI;
+
+operator := (AHintDirective: TTopazHintDirectiveKind): TTopazSourceString;
+begin
+  Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazHintDirectiveKind), Ord(AHintDirective)));
+  Result := Copy(Result, 3, Length(Result));
+end;
 
 function SafeClone(AExpr: TTopazExpression): TTopazExpression;
 begin
