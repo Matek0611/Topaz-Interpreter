@@ -163,7 +163,7 @@ type External = attribute(function, method, interface)
 end;
 
 type Deprecated = attribute
-  Details*: UnicodeString := '';
+  default Details: UnicodeString := '';
 end;
 
 
@@ -197,10 +197,12 @@ function test1(a: integer, ref b: double, (c, d): string): integer;
 end;
 
 funcdecl #protoid #name
-funcbody #size
+funcimpl #size
 ...
 ret
-attr #attrsize #protoid
+funchint #type @msg
+funcattr #attrsize ...
 ... // attr data aligned to sizeof(attr record value)
+funcend
 
 

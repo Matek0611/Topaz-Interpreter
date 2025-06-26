@@ -131,7 +131,8 @@ type
     constructor Create(AVM: TTopazVirtualMachineBase);
     destructor Destroy; override;
 
-    procedure Emit(AStatement: TTopazStatement; out ACode: TTopazXRuntimeCode);
+    procedure Emit(AStatement: TTopazStatement; out ACode: TTopazXRuntimeCode;
+      AModuleID: UInt32 = 0);
     function GetName(AHash: UInt32): TTopazSourceString; inline;
 
     property VM: TTopazVirtualMachineBase read FVM;
@@ -2125,7 +2126,7 @@ begin
 end;
 
 procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
-  ACode: TTopazXRuntimeCode);
+  ACode: TTopazXRuntimeCode; AModuleID: UInt32);
 type
   TRegisters = array of Boolean;
   TUsedRegisters = array of UInt32;
@@ -2205,7 +2206,8 @@ var
 
   function GetType(typexpr: TTopazExpression): UInt32; inline;
   var
-    tname: UnicodeString;
+    tname, kname, vname: UnicodeString;
+    ktyp, vtyp: UInt32;
   begin
     if not Assigned(typexpr) then
       exit(TopazInbuiltBasicHashes[okAuto]);
@@ -2215,11 +2217,17 @@ var
         tname := TTopazTypeDeclExpression(typexpr).Identifier.Term;
         Result := Hash(TopazUpperCase(tname));
 
-        if not FVM.HasGlobalType(Result) then
+        if not FVM.HasType(AModuleID, Result) and not FVM.HasGlobalType(Result) then
           raise ETopazSyntaxError.Create(typexpr.StartPos, typexpr.EndPos, secIdentifierNotFound, [tname]);
       end;
       ekTypeDeclArray: begin
+        kname := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclArrayExpression(typexpr).ArrayType).Identifier.Term);
+        ktyp := GetType(TTopazTypeDeclArrayExpression(typexpr).ArrayType);
+        tname := 'ARRAY(' + kname + ')';
 
+        FVM.GetType(AModuleID, ktyp); // check only
+        FVM.AddArrayType('', ktyp, AModuleID);
+        Result := Hash(tname);
       end;
       ekTypeDeclMap: begin
 
@@ -2263,39 +2271,6 @@ var
     end;
 
     AddVirtualCode(VirtualCode);
-  end;
-
-  function AnalyzeExpression(e: TTopazExpression; var r: TUsedRegisters; a: Boolean; dataex: UInt8 = 0): UInt32; forward;
-
-  procedure AnalyzeAttributes(s: TTopazStatement; AName: UInt32; var r: TUsedRegisters);
-  var
-    i: SizeInt;
-    pe: TTopazPackExpression;
-    VirtualCode: TTopazXVirtualCode;
-  begin
-    if not Assigned(s.Attributes) then exit;
-
-    //pe := TTopazPackExpression(s.Attributes);
-
-    //for i := 0 to pe.Elements.Count-1 do begin
-    //  with VirtualCode do begin
-    //    Reset;
-    //    Instruction := viAttr;
-    //
-    //    Modes[msFirstSource] := rmReference;
-    //    Source.First := AName;
-    //
-    //    if pe.Elements[i].Kind.EmitsVarRef then begin
-    //      Modes[msSecondSource] := rmReference;
-    //      Source.Second := GetVarConstID(TTopazVarConstExpression(pe.Elements[i]));
-    //    end else begin
-    //      Modes[msSecondSource] := rmRegister;
-    //      Source.Second := AnalyzeExpression(pe.Elements[i], r, false);
-    //    end;
-    //  end;
-    //
-    //  AddVirtualCode(VirtualCode);
-    //end;
   end;
 
   function AnalyzeExpression(e: TTopazExpression; var r: TUsedRegisters; a: Boolean; dataex: UInt8 = 0): UInt32;
@@ -2584,6 +2559,31 @@ var
     pfl: TTopazFunctionPrototypeFlag;
     txt: TTopazSourceString;
 
+    procedure AnalyzeHint; inline;
+    var
+      msg: TTopazSourceString;
+    begin
+      if hk in hks then
+        raise ETopazSyntaxError.Create(s.Attributes[i].Name.StartPos, s.Attributes[i].Name.EndPos, secDirectiveExists, [TTopazSourceString(hk)]);
+
+      if Assigned(s.Attributes[i].Params) then begin
+        if (s.Attributes[i].Params.Kind <> ekPack)
+          or (TTopazPackExpression(s.Attributes[i].Params).Elements.Count <> 1) then
+            raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
+
+        expr := TTopazPackExpression(s.Attributes[i].Params).Elements[0];
+        case expr.Kind of
+          ekLiteral:
+            ; //TTopazXLiteralExpression(expr).ObjectPtr;
+          ekAssignment:
+            ;
+          else raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
+        end;
+
+
+      end;
+    end;
+
     procedure AnalyzeFlag(AFlag: TTopazFunctionPrototypeFlag; AName: TTopazSourceString); inline;
     begin
       if Assigned(s.Attributes[i].Params) then
@@ -2654,33 +2654,28 @@ var
 
       case attrmode of
         0: continue;
-        1: begin
-          if hk in hks then
-            raise ETopazSyntaxError.Create(s.Attributes[i].Name.StartPos, s.Attributes[i].Name.EndPos, secDirectiveExists, [TTopazSourceString(hk)]);
-
-          if Assigned(s.Attributes[i].Params) then begin
-            if (s.Attributes[i].Params.Kind <> ekPack)
-              or (TTopazPackExpression(s.Attributes[i].Params).Elements.Count <> 1) then
-                raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
-
-            expr := TTopazPackExpression(s.Attributes[i].Params).Elements[0];
-            case expr.Kind of
-              ekLiteral:
-                ;
-              ekAssignment:
-                ;
-              else raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
-            end;
-          end;
-        end;
+        1: AnalyzeHint;
         2: AnalyzeFlag(pfl, txt);
         255: ;
       end;
-
     end;
 
     if Assigned(s.Prototype.ReturnType) then
-      fproto.ReturnXType := FVM.GetGlobalType(GetType(s.Prototype.ReturnType));
+      fproto.ReturnXType := FVM.GetType(AModuleID, GetType(s.Prototype.ReturnType));
+
+    for i := 0 to s.Prototype.Params.Count-1 do begin
+      fproto.AddParam(
+        s.Prototype.Params[i].Name.Term,
+        TTopazFunctionPrototypeParamProperty.Create(
+          FVM.GetType(AModuleID, GetType(s.Prototype.Params[i].ParamXType)),
+          s.Prototype.Params[i].ParamRefType,
+          nil // todo: fix!
+        )
+      );
+    end;
+
+    fproto.UpdateHash;
+    FVM.FunctionPrototype[fproto.HashCache] := @fproto;
 
 
   end;

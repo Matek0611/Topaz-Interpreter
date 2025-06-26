@@ -164,8 +164,10 @@ type
     function HasGlobalType(AID: UInt32): Boolean; virtual;
     function HasType(AModuleID, ATypeID: UInt32): Boolean; virtual;
     function GetGlobalType(AID: UInt32): Pointer; virtual;
+    function GetType(AModuleID, AID: UInt32): Pointer; virtual;
     function GetLiteralEx(AValue: Pointer): Pointer; virtual;
     function GetPreprocessorEx: Pointer; virtual;
+    function AddArrayType(AName: UnicodeString; ATypeID: UInt32; AModuleID: UInt32 = 0): Boolean; virtual;
 
     function CreateObjectUnicode(AText: UnicodeString): Pointer; virtual;
     function CreateObjectChar(AChar: Char): Pointer; virtual;
@@ -367,7 +369,7 @@ procedure TTopazFunctionPrototype.AddParam(AName: UnicodeString;
 begin
   SetLength(Params.Names, Length(Params.Names) + 1);
   SetLength(Params.Properties, Length(Params.Properties) + 1);
-  Params.Names[High(Params.Names)] := AName;
+  Params.Names[High(Params.Names)] := UpperCase(AName);
   Params.Properties[High(Params.Properties)] := AProperty;
 end;
 
@@ -486,6 +488,11 @@ begin
   Result := nil;
 end;
 
+function TTopazVirtualMachineBase.GetType(AModuleID, AID: UInt32): Pointer;
+begin
+  Result := nil;
+end;
+
 function TTopazVirtualMachineBase.GetLiteralEx(AValue: Pointer): Pointer;
 begin
   Result := nil;
@@ -494,6 +501,12 @@ end;
 function TTopazVirtualMachineBase.GetPreprocessorEx: Pointer;
 begin
   Result := nil;
+end;
+
+function TTopazVirtualMachineBase.AddArrayType(AName: UnicodeString;
+  ATypeID: UInt32; AModuleID: UInt32): Boolean;
+begin
+  Result := false;
 end;
 
 function TTopazVirtualMachineBase.CreateObjectUnicode(AText: UnicodeString):

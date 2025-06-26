@@ -1196,10 +1196,13 @@ type
 
     procedure AddGlobalType(AType: TTopazXType);
     procedure AddGlobalVarConst(AVarConst: TTopazXVariable);
+    function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
+      AModuleID: UInt32 = 0): Boolean; override;
 
     function HasGlobalType(AID: UInt32): Boolean; override;
     function HasType(AModuleID, ATypeID: UInt32): Boolean; override;
     function GetGlobalType(AID: UInt32): Pointer; override;
+    function GetType(AModuleID, AID: UInt32): Pointer; override;
     function GetLiteralEx(AValue: Pointer): Pointer; override;
     function GetPreprocessorEx: Pointer; override;
 
@@ -5737,12 +5740,18 @@ end;
 
 procedure TTopazXModule.AddType(AType: TTopazXType);
 begin
+  if not Assigned(AType) or FTypes.FindOnly(AType.NameHash) then
+    exit;
 
+  FTypes[AType.NameHash] := AType;
 end;
 
 procedure TTopazXModule.AddVariable(AVariable: TTopazXAnyVariable);
 begin
+  if not Assigned(AVariable) or (FFrames.Count < 1) or FFrames[0].Chunk.Variables.FindOnly(AVariable.NameHash) then
+    exit;
 
+  FFrames[0].Chunk.Variables[AVariable.NameHash] := AVariable;
 end;
 
 { TTopazXNamespace }
@@ -6497,6 +6506,34 @@ begin
   FGlobalVarConst[nhash] := AVarConst;
 end;
 
+function TTopazXVirtualMachine.AddArrayType(AName: UnicodeString;
+  ATypeID: UInt32; AModuleID: UInt32): Boolean;
+var
+  tmod: TTopazXModule;
+  typ: TTopazXType;
+  tname: UnicodeString;
+  hname: UInt32;
+begin
+  Result := false;
+  typ := TTopazXType(GetType(AModuleID, ATypeID));
+
+  if not Assigned(typ) then
+    exit;
+
+  tname := 'ARRAY(' + typ.Name + ')';
+  hname := Hash(tname);
+
+  if HasType(AModuleID, hname) or HasGlobalType(hname) then
+    exit(true);
+
+  if FModules.FindOnly(AModuleID, tmod) then
+    tmod.AddType(TTopazXTypeArray.Create(typ))
+  else
+    FGlobalTypes[hname] := TTopazXTypeArray.Create(typ);
+
+  Result := true;
+end;
+
 function TTopazXVirtualMachine.HasGlobalType(AID: UInt32): Boolean;
 begin
   Result := GlobalTypes.FindOnly(AID);
@@ -6512,6 +6549,19 @@ end;
 function TTopazXVirtualMachine.GetGlobalType(AID: UInt32): Pointer;
 begin
   Result := FGlobalTypes.Find(AID);
+end;
+
+function TTopazXVirtualMachine.GetType(AModuleID, AID: UInt32): Pointer;
+var
+  m: TTopazXModule;
+begin
+  Result := nil;
+
+  if FModules.FindOnly(AModuleID, m) then
+    Result := m.Types.Find(AID);
+
+  if not Assigned(Result) then
+    Result := GetGlobalType(AID);
 end;
 
 function TTopazXVirtualMachine.GetLiteralEx(AValue: Pointer): Pointer;
