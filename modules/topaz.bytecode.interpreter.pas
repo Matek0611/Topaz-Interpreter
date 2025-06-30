@@ -5802,6 +5802,7 @@ begin
   AddGlobalType(TTopazXTypeString.Create(tscWide));
   AddGlobalType(TTopazXTypeString.Create(tscUnicode));
   AddGlobalType(TTopazXTypeString.Create(tscRaw));
+  AddGlobalType(TTopazXTypePointer.Create);
 
   // var/const
 
@@ -5820,6 +5821,7 @@ begin
   with FGC do begin
     Add(TTopazXTypeBoolean(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]]).CreateObject(false, true));
     Add(TTopazXTypeBoolean(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]]).CreateObject(true, true));
+    //Add(TTopazXTypePointer(FGlobalTypes[TopazInbuiltBasicHashes[okPointer]]).CreateObject(nil));
 
     for i := 0 to 255 do begin
       Add(TTopazXTypeNatural(FGlobalTypes[TopazInbuiltBasicHashes[okByte]]).CreateObjectTiny(i, true));
@@ -6221,6 +6223,11 @@ var
   procedure DoCall; inline;
   begin
     // ref => func name, reg => callable obj, meta = arg count
+
+  end;
+
+  procedure DoFuncDecl; inline;
+  begin
 
   end;
 

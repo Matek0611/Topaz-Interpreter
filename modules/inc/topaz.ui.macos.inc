@@ -416,12 +416,12 @@ begin
         exit;
 
     NSWindow(AWnd^.Base.Handle).setDelegate(nil);
-    PTopazCocoaWindowMetadata(AWnd^.Metadata)^.Detach;
+    PTopazCocoaWindowMetadata(AWnd^.Base.Metadata)^.Detach;
 
     AWnd^.Done;
 
-    New(PTopazCocoaWindowMetadata(AWnd^.Metadata));
-    PTopazCocoaWindowMetadata(AWnd^.Metadata)^.Init;
+    New(PTopazCocoaWindowMetadata(AWnd^.Base.Metadata));
+    PTopazCocoaWindowMetadata(AWnd^.Base.Metadata)^.Init;
   end;
 
   if AWnd^.Border.Style in [wbsNormal, wbsPlain] then begin
@@ -455,8 +455,8 @@ begin
   Application := AApplication;
   Parent := AParent;
 
-  New(PTopazCocoaWindowMetadata(Metadata));
-  PTopazCocoaWindowMetadata(Metadata)^.Init;
+  New(PTopazCocoaWindowMetadata(Base.Metadata));
+  PTopazCocoaWindowMetadata(Base.Metadata)^.Init;
 
   if Assigned(Application) then
     Insert(ASelf, Application^.Windows, Length(Application^.Windows));
@@ -490,8 +490,8 @@ end;
 
 procedure TTopazUIWindow.Done;
 begin
-  Dispose(PTopazCocoaWindowMetadata(Metadata));
-  Metadata := nil;
+  Dispose(PTopazCocoaWindowMetadata(Base.Metadata));
+  Base.Metadata := nil;
 
   if not Base.Initialized then
     exit;
@@ -583,7 +583,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
     NSWindow(Base.Handle).setTitlebarAppearsTransparent(weBlur in Effects);
 
-    effectview := PTopazCocoaWindowMetadata(Metadata)^.EffectView;
+    effectview := PTopazCocoaWindowMetadata(Base.Metadata)^.EffectView;
     effectadded := NSWindow(Base.Handle).contentView.doesContain(effectview);
     if weBlur in Effects then begin
       if not effectadded then begin

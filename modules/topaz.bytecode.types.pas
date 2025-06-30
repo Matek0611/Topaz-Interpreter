@@ -33,8 +33,8 @@ type
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT,
     viStop, viExit, viYield,
-    viCall,
-    viAttr, viFuncAttr
+    viCall, viAttr,
+    viFuncDecl, viFuncImpl, viFuncHint, viFuncAttr
 
     //vcTrye, vcTryl,
     //vcGet,
@@ -177,6 +177,7 @@ type
     function CreateObjectLongNatural(ANumber: QWord): Pointer; virtual;
     function CreateObjectFloat(ANumber: Double): Pointer; virtual;
     function CreateObjectBoolean(AValue: Boolean): Pointer; virtual;
+    function RetrieveNilObject: Pointer; virtual;
 
     property FunctionPrototype[const AID: UInt64]: PTopazFunctionPrototype read GetFunctionPrototype write SetFunctionPrototype;
   end;
@@ -339,6 +340,10 @@ begin
       viStop, viExit:
         if Modes[msDestination] <> rmNone then
           Result += '[' + AddrToString(msDestination) + ']';
+      viFuncDecl:
+        Result += AddrToString(msDestination) + ' (' + ImmToString(rmImmediate) + ')';
+      viFuncImpl:
+        Result += '[' + ImmToString(rmNone) + ']';
       viAttr:
         Result += AddrToString(msFirstSource) + ' :: ' + AddrToString(msSecondSource);
       viNop, viPopSF, viCSe, viCSl: {...};
@@ -548,6 +553,11 @@ begin
 end;
 
 function TTopazVirtualMachineBase.CreateObjectBoolean(AValue: Boolean): Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.RetrieveNilObject: Pointer;
 begin
   Result := nil;
 end;

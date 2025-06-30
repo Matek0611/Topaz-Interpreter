@@ -688,8 +688,12 @@ begin
       Expect(stkColon);
       etyp := ElmtTypeDecl;
 
-      if Match([stkAssign]) then
+      if Match([stkAssign]) then begin
         pdefv := ElmtBasic;
+
+        if not Assigned(pdefv) then
+          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
+      end;
 
       for i := Low(pnames) to High(pnames) do
         TTopazFuncDeclStatement(Result).Prototype.Params.Add(
@@ -1460,6 +1464,10 @@ begin
     stkFloat: begin
       Next;
       Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectFloat(StrToFloatDef(FPrevious.Term{%H-}, 0.0, TopazConvertFormatSettings)))
+    end;
+    stkNil: begin
+      Next;
+      //Result := TTopazXLiteralExpression.Create(FPrevious, FVM.cr);
     end;
     stkSelf: begin
       Next;
@@ -2548,9 +2556,11 @@ var
     end;
   end;
 
+  procedure AnalyzeStatement(s: TTopazStatement; var r: TUsedRegisters); forward;
+
   procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement);
   var
-    i: SizeInt;
+    i, sizepos: SizeInt;
     expr: TTopazExpression;
     fproto: TTopazFunctionPrototype;
     attrmode: Byte;
@@ -2558,10 +2568,12 @@ var
     hks: TTopazHintDirectiveKinds = [];
     pfl: TTopazFunctionPrototypeFlag;
     txt: TTopazSourceString;
+    VirtualCode: TTopazXVirtualCode;
+    fregs: TUsedRegisters = nil;
 
     procedure AnalyzeHint; inline;
     var
-      msg: TTopazSourceString;
+      msg: TTopazSourceString = '';
     begin
       if hk in hks then
         raise ETopazSyntaxError.Create(s.Attributes[i].Name.StartPos, s.Attributes[i].Name.EndPos, secDirectiveExists, [TTopazSourceString(hk)]);
@@ -2582,6 +2594,8 @@ var
 
 
       end;
+
+
     end;
 
     procedure AnalyzeFlag(AFlag: TTopazFunctionPrototypeFlag; AName: TTopazSourceString); inline;
@@ -2599,6 +2613,7 @@ var
     fproto := Default(TTopazFunctionPrototype);
     fproto.Flags := s.Prototype.Flags;
 
+    if Assigned(s.Attributes) then
     for i := 0 to s.Attributes.Count-1 do begin
       attrmode := 0;
       txt := '';
@@ -2669,7 +2684,7 @@ var
         TTopazFunctionPrototypeParamProperty.Create(
           FVM.GetType(AModuleID, GetType(s.Prototype.Params[i].ParamXType)),
           s.Prototype.Params[i].ParamRefType,
-          nil // todo: fix!
+          FVM.GetLiteralEx(s.Prototype.Params[i].DefaultValue)
         )
       );
     end;
@@ -2677,7 +2692,26 @@ var
     fproto.UpdateHash;
     FVM.FunctionPrototype[fproto.HashCache] := @fproto;
 
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viFuncDecl;
+    VirtualCode.Modes[msDestination] := rmReference;
+    VirtualCode.Destination := Hash(TopazUpperCase(s.Name.Term));
+    VirtualCode.Source.Immediate := fproto.HashCache;
+    AddVirtualCode(VirtualCode);
 
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viFuncImpl;
+    AddVirtualCode(VirtualCode);
+    sizepos := High(ACode);
+    AnalyzeStatement(s.Body, fregs);
+
+    if not (ACode[High(ACode)].Instruction in [viStop, viExit]) then begin
+      VirtualCode.Reset;
+      VirtualCode.Instruction := viExit;
+      AddVirtualCode(VirtualCode);
+    end;
+
+    ACode[sizepos].Source.Immediate := High(ACode) - sizepos;
   end;
 
   procedure AnalyzeNativeStatement(s: TTopazNativeStatement);
@@ -2694,6 +2728,9 @@ var
     i, prevpos, startpos, endpos: SizeInt;
     VirtualCode: TTopazXVirtualCode;
   begin
+    if not Assigned(s) then
+      exit;
+
     case s.Kind of
       skExpression:
         if TTopazExpressionStatement(s).Expression.Kind <> ekLiteral then
