@@ -192,6 +192,7 @@ end;
 var a: array of string;
 var b: map of (string, integer);
 
+@Deprecated
 function test1(a: integer, ref b: double, (c, d): string): integer;
   Result := '';
 end;

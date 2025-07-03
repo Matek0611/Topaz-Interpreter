@@ -318,7 +318,7 @@ begin
         Expect(stkIdentifier);
         FPrevious.Term := TopazUpperCase(FPrevious.Term);
         attr.Name := TTopazRetrieveExpression.Create(rkDot, attr.Name, FPrevious);
-      end;
+      end;  // todo: handle duplicated params + transform to literals
 
       if Match([stkRoundLeft]) then begin
         attr.Params := ElmtExpressions(true, [stkRoundRight]);
@@ -2561,7 +2561,6 @@ var
   procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement);
   var
     i, sizepos: SizeInt;
-    expr: TTopazExpression;
     fproto: TTopazFunctionPrototype;
     attrmode: Byte;
     hk: TTopazHintDirectiveKind;
@@ -2569,7 +2568,30 @@ var
     pfl: TTopazFunctionPrototypeFlag;
     txt: TTopazSourceString;
     VirtualCode: TTopazXVirtualCode;
+    excodes: array of TTopazXVirtualCode = nil;
     fregs: TUsedRegisters = nil;
+    extinfo: record
+      libname, funcname: UnicodeString;
+      delayed: Boolean;
+    end;
+
+    function ExtractObject(AExpr: TTopazExpression): Pointer; inline;
+    begin
+      Result := nil;
+
+      case AExpr.Kind of
+        ekLiteral:
+          Result := FVM.GetLiteralEx(AExpr);
+        ekAssignment:
+          Result := FVM.GetLiteralEx(TTopazAssignmentExpression(AExpr).Value);
+        else raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
+      end;
+    end;
+
+    function ExtractObjectData(AObject: Pointer): Pointer; inline;
+    begin
+      Result := FVM.GetObjectDataPtr(AObject);
+    end;
 
     procedure AnalyzeHint; inline;
     var
@@ -2583,19 +2605,15 @@ var
           or (TTopazPackExpression(s.Attributes[i].Params).Elements.Count <> 1) then
             raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
 
-        expr := TTopazPackExpression(s.Attributes[i].Params).Elements[0];
-        case expr.Kind of
-          ekLiteral:
-            ; //TTopazXLiteralExpression(expr).ObjectPtr;
-          ekAssignment:
-            ;
-          else raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
-        end;
-
-
+        msg := TTopazSourceString(ExtractObjectData(TTopazPackExpression(s.Attributes[i].Params).Elements[0]));
       end;
 
-
+      VirtualCode.Reset;
+      VirtualCode.Instruction := viFuncHint;
+      VirtualCode.Modes[msDestination] := rmImmediate;
+      VirtualCode.Destination := UInt32(hk);
+      VirtualCode.Source.Immediate := GetStringLiteral(msg);
+      Insert(VirtualCode, excodes, 0);
     end;
 
     procedure AnalyzeFlag(AFlag: TTopazFunctionPrototypeFlag; AName: TTopazSourceString); inline;
@@ -2609,9 +2627,72 @@ var
         fproto.Flags += [AFlag];
     end;
 
+    procedure AnalyzeExternal(AAttr: TTopazAttributeExpression); inline;
+
+      procedure ProcessLibName(AElement: TTopazExpression); inline;
+      begin
+        extinfo.libname := UnicodeString(ExtractObjectData(ExtractObject(AElement)));
+      end;
+
+      procedure ProcessFuncName(AElement: TTopazExpression); inline;
+      begin
+        extinfo.funcname := UnicodeString(ExtractObjectData(ExtractObject(AElement)));
+      end;
+
+      procedure ProcessDelayed(AElement: TTopazExpression); inline;
+      begin
+        extinfo.delayed := Boolean(ExtractObjectData(ExtractObject(AElement))^);
+      end;
+
+    var
+      j: Byte;
+      attrexpr: TTopazExpression;
+    begin
+      if fpfExternal in fproto.Flags then
+        raise ETopazSyntaxError.Create(AAttr.Name.StartPos, AAttr.Name.EndPos, secDirectiveExists, ['External']);
+
+      fproto.Flags += [fpfExternal];
+
+      if not Assigned(AAttr.Params) or (TTopazPackExpression(AAttr.Params).Elements.Count > 3) then
+        raise ETopazSyntaxError.Create(AAttr.Name.StartPos, AAttr.Name.EndPos, secIllegalExpression, []);
+
+      if TTopazPackExpression(AAttr.Params).Elements.Count = 1 then begin
+        attrexpr := TTopazPackExpression(AAttr.Params).Elements[0];
+
+        if attrexpr.Kind = ekAssignment then begin
+          if TopazUpperCase(TTopazAssignmentExpression(attrexpr).Identifier.Term) <> 'LIBRARY' then
+            raise ETopazSyntaxError.Create(
+              TTopazAssignmentExpression(attrexpr).Identifier.StartPos,
+              TTopazAssignmentExpression(attrexpr).Identifier.EndPos,
+              secInvalidAssignment, []
+            );
+
+          ProcessLibName(TTopazAssignmentExpression(attrexpr).Value);
+        end else ProcessLibName(attrexpr);
+      end else begin
+        for j := 0 to TTopazPackExpression(AAttr.Params).Elements.Count-1 do begin
+          attrexpr := TTopazPackExpression(AAttr.Params).Elements[i];
+
+          case TopazUpperCase(TTopazAssignmentExpression(attrexpr).Identifier.Term) of
+            'LIBRARY': ProcessLibName(TTopazAssignmentExpression(attrexpr).Value);
+            'NAME': ProcessFuncName(TTopazAssignmentExpression(attrexpr).Value);
+            'DELAYED': ProcessDelayed(TTopazAssignmentExpression(attrexpr).Value);
+            else raise ETopazSyntaxError.Create(attrexpr.StartPos, attrexpr.EndPos, secInvalidAssignment, []);
+          end;
+        end;
+      end;
+
+      if extinfo.libname = '' then
+        raise ETopazSyntaxError.Create(AAttr.Name.StartPos, AAttr.Name.EndPos, secIllegalExpression, []);
+
+      if extinfo.funcname = '' then
+        extinfo.funcname := s.Name.Term;
+    end;
+
   begin
     fproto := Default(TTopazFunctionPrototype);
     fproto.Flags := s.Prototype.Flags;
+    FillChar(extinfo{%H-}, SizeOf(extinfo), 0);
 
     if Assigned(s.Attributes) then
     for i := 0 to s.Attributes.Count-1 do begin
@@ -2664,6 +2745,7 @@ var
           pfl := fpfInternal;
           attrmode := 2;
         end;
+        'EXTERNAL': attrmode := 3;
         else attrmode := 255;
       end;
 
@@ -2671,6 +2753,7 @@ var
         0: continue;
         1: AnalyzeHint;
         2: AnalyzeFlag(pfl, txt);
+        3: AnalyzeExternal(s.Attributes[i]);
         255: ;
       end;
     end;
@@ -2699,19 +2782,38 @@ var
     VirtualCode.Source.Immediate := fproto.HashCache;
     AddVirtualCode(VirtualCode);
 
+    GetStringLiteral(TopazUpperCase(s.Name.Term));
     VirtualCode.Reset;
-    VirtualCode.Instruction := viFuncImpl;
-    AddVirtualCode(VirtualCode);
-    sizepos := High(ACode);
-    AnalyzeStatement(s.Body, fregs);
 
-    if not (ACode[High(ACode)].Instruction in [viStop, viExit]) then begin
-      VirtualCode.Reset;
-      VirtualCode.Instruction := viExit;
+    if fpfExternal in fproto.Flags then begin
+      VirtualCode.Instruction := viFuncExt;
+      VirtualCode.Modes[msFirstSource] := rmReference;
+      VirtualCode.Modes[msSecondSource] := rmReference;
+      VirtualCode.Modes[msDestination] := rmImmediate;
+      VirtualCode.Source.First := Hash(extinfo.libname);
+      VirtualCode.Source.Second := Hash(extinfo.funcname);
+      VirtualCode.Destination := Ord(extinfo.delayed);
       AddVirtualCode(VirtualCode);
+
+      GetStringLiteral(extinfo.libname);
+      GetStringLiteral(extinfo.funcname);
+    end else begin
+      VirtualCode.Instruction := viFuncImpl;
+      AddVirtualCode(VirtualCode);
+      sizepos := High(ACode);
+      AnalyzeStatement(s.Body, fregs);
+
+      if not (ACode[High(ACode)].Instruction in [viStop, viExit]) then begin
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viExit;
+        AddVirtualCode(VirtualCode);
+      end;
+
+      ACode[sizepos].Source.Immediate := High(ACode) - sizepos;
     end;
 
-    ACode[sizepos].Source.Immediate := High(ACode) - sizepos;
+    for i := Low(excodes) to High(excodes) do
+      AddVirtualCode(excodes[i]);
   end;
 
   procedure AnalyzeNativeStatement(s: TTopazNativeStatement);

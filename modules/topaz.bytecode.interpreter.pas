@@ -1028,22 +1028,40 @@ type
   TTopazXFunctionOverload = class
   private
     FPrototype: TTopazFunctionPrototype;
-    FRuntimeCode: TTopazXRuntimeCode;
-    FCodePtr: Pointer;
-
-    function GetInternalCodePtr: TTopazXFunctionOverloadCodePtr;
-    procedure SetInternalCodePtr(AValue: TTopazXFunctionOverloadCodePtr);
   public
-    constructor Create;
+    constructor Create; virtual;
     destructor Destroy; override;
 
     function CheckCompatibilityWith(APrototype: TTopazFunctionPrototype): TTopazXFunctionOverloadCompability;
 
-    property Prototype: TTopazFunctionPrototype read FPrototype;
+    property Prototype: TTopazFunctionPrototype read FPrototype write FPrototype;
+  end;
 
-    property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode write FRuntimeCode;
-    property InternalCodePtr: TTopazXFunctionOverloadCodePtr read GetInternalCodePtr write SetInternalCodePtr;
-    property ExternalCodePtr: Pointer read FCodePtr write FCodePtr;
+  { TTopazXFunctionDefaultOverload }
+
+  TTopazXFunctionDefaultOverload = class(TTopazXFunctionOverload)
+  private
+    FRuntimeCode: TTopazXRuntimeCode;
+  public
+    constructor Create(ACode: TTopazXRuntimeCode); reintroduce;
+
+    property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode;
+  end;
+
+  { TTopazXFunctionExternalOverload }
+
+  TTopazXFunctionExternalOverload = class(TTopazXFunctionOverload)
+  private
+    FDelayed: Boolean;
+    FLibName: TTopazSourceString;
+    FFuncName: TTopazSourceString;
+  public
+    constructor Create(AFunc, ALib: TTopazSourceString; ADelayed: Boolean); reintroduce;
+    destructor Destroy; override;
+
+    property FuncName: TTopazSourceString read FFuncName;
+    property LibName: TTopazSourceString read FLibName;
+    property Delayed: Boolean read FDelayed;
   end;
 
   { TTopazXFunctionOverloads }
@@ -1062,7 +1080,7 @@ type
   private
     FOverloads: TTopazXFunctionOverloads;
   public
-    constructor Create; override;
+    constructor Create(AName: TTopazSourceString); reintroduce;
     destructor Destroy; override;
 
     property Overloads: TTopazXFunctionOverloads read FOverloads;
@@ -1205,6 +1223,7 @@ type
     function GetType(AModuleID, AID: UInt32): Pointer; override;
     function GetLiteralEx(AValue: Pointer): Pointer; override;
     function GetPreprocessorEx: Pointer; override;
+    function GetObjectDataPtr(AObject: Pointer): Pointer; override;
 
     function CreateObjectUnicode(AText: UnicodeString): Pointer; override;
     function CreateObjectChar(AChar: Char): Pointer; override;
@@ -5559,27 +5578,11 @@ end;
 
 { TTopazXFunctionOverload }
 
-function TTopazXFunctionOverload.GetInternalCodePtr: TTopazXFunctionOverloadCodePtr;
-begin
-  Result := TTopazXFunctionOverloadCodePtr(FCodePtr);
-end;
-
-procedure TTopazXFunctionOverload.SetInternalCodePtr(
-  AValue: TTopazXFunctionOverloadCodePtr);
-begin
-  if TTopazXFunctionOverloadCodePtr(FCodePtr) = AValue then
-    exit;
-
-  FCodePtr := AValue;
-end;
-
 constructor TTopazXFunctionOverload.Create;
 begin
   inherited Create;
 
   FPrototype := Default(TTopazFunctionPrototype);
-  FRuntimeCode := nil;
-  FCodePtr := nil;
 end;
 
 destructor TTopazXFunctionOverload.Destroy;
@@ -5597,6 +5600,34 @@ begin
     exit(focExact);
 
 
+end;
+
+{ TTopazXFunctionDefaultOverload }
+
+constructor TTopazXFunctionDefaultOverload.Create(ACode: TTopazXRuntimeCode);
+begin
+  inherited Create;
+
+  FRuntimeCode := ACode;
+end;
+
+{ TTopazXFunctionExternalOverload }
+
+constructor TTopazXFunctionExternalOverload.Create(AFunc, ALib:
+  TTopazSourceString; ADelayed: Boolean);
+begin
+  inherited Create;
+
+  FFuncName := AFunc;
+  FLibName := ALib;
+  FDelayed := ADelayed;
+end;
+
+destructor TTopazXFunctionExternalOverload.Destroy;
+begin
+
+
+  inherited Destroy;
 end;
 
 { TTopazXFunctionOverloads }
@@ -5634,12 +5665,12 @@ end;
 
 { TTopazXFunction }
 
-constructor TTopazXFunction.Create;
+constructor TTopazXFunction.Create(AName: TTopazSourceString);
 begin
   inherited Create;
 
   FRefKind := rakFunction;
-
+  FName := TopazUpperCase(AName);
   FOverloads := TTopazXFunctionOverloads.Create();
 end;
 
@@ -6226,9 +6257,55 @@ var
 
   end;
 
-  procedure DoFuncDecl; inline;
+  procedure DoFuncDecl; //inline;
+  var
+    varfunc: TTopazXAnyVariable = nil;
+    funcs: TTopazXFunction absolute varfunc;
+    funcovld: TTopazXFunctionOverload;
+    proto: TTopazFunctionPrototype;
   begin
+    if not Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(ACode[pos].Destination, varfunc) then begin
+      varfunc := TTopazXFunction.Create(em.GetName(ACode[pos].Destination));
+      Modules[curmodule].Frames[curstackframe].Chunk.Variables[ACode[pos].Destination] := varfunc;
+    end;
 
+    if Assigned(funcs.Overloads.Get(ACode[pos].Source.Immediate)) then
+      DoRaiseTopazException(recExistingElement, [funcs.Name + ACode{%H-}[pos].Source.Immediate.ToString()]);
+
+    proto := FunctionPrototype[ACode[pos].Source.Immediate]^;
+
+    Inc(pos);
+    UpdatePos;
+
+    case ACode[pos].Instruction of
+      viFuncImpl: begin
+        funcovld := TTopazXFunctionDefaultOverload.Create(Copy(ACode, pos + 1, ACode[pos].Source.Immediate));
+        pos += ACode[pos].Source.Immediate;
+        UpdatePos;
+      end;
+      viFuncExt:
+        funcovld := TTopazXFunctionExternalOverload.Create(
+          em.GetName(ACode[pos].Source.Second),
+          em.GetName(ACode[pos].Source.First),
+          (ACode[pos].Destination and 1) <> 0
+        );
+      else DoRaiseTopazException(recInvalidOperation, []);
+    end;
+
+    funcovld.Prototype := proto;
+
+    if (pos < Length(ACode)) and (ACode[pos + 1].Instruction in [viFuncHint, viFuncAttr]) then begin
+      Inc(pos);
+      while ACode[pos].Instruction in [viFuncHint, viFuncAttr] do begin
+        Inc(pos);
+        case ACode[pos].Instruction of
+          viFuncHint: ;
+          viFuncAttr: ;
+        end;
+      end;
+    end;
+
+    funcs.Overloads.Add(funcovld);
   end;
 
 begin
@@ -6296,6 +6373,8 @@ begin
           DoRef;
         viCall:
           DoCall;
+        viFuncDecl:
+          DoFuncDecl;
 
       end;
 
@@ -6579,6 +6658,16 @@ end;
 function TTopazXVirtualMachine.GetPreprocessorEx: Pointer;
 begin
   Result := FPreprocessor;
+end;
+
+function TTopazXVirtualMachine.GetObjectDataPtr(AObject: Pointer): Pointer;
+begin
+  Result := nil;
+
+  if not Assigned(AObject) then
+    exit;
+
+  Result := TTopazXObject(AObject).Data;
 end;
 
 function TTopazXVirtualMachine.CreateObjectUnicode(AText: UnicodeString):

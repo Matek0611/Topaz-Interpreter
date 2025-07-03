@@ -34,7 +34,7 @@ type
     viJump, viJumpF, viJumpT,
     viStop, viExit, viYield,
     viCall, viAttr,
-    viFuncDecl, viFuncImpl, viFuncHint, viFuncAttr
+    viFuncDecl, viFuncImpl, viFuncExt, viFuncHint, viFuncAttr
 
     //vcTrye, vcTryl,
     //vcGet,
@@ -167,6 +167,7 @@ type
     function GetType(AModuleID, AID: UInt32): Pointer; virtual;
     function GetLiteralEx(AValue: Pointer): Pointer; virtual;
     function GetPreprocessorEx: Pointer; virtual;
+    function GetObjectDataPtr(AObject: Pointer): Pointer; virtual;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32; AModuleID: UInt32 = 0): Boolean; virtual;
 
     function CreateObjectUnicode(AText: UnicodeString): Pointer; virtual;
@@ -344,6 +345,8 @@ begin
         Result += AddrToString(msDestination) + ' (' + ImmToString(rmImmediate) + ')';
       viFuncImpl:
         Result += '[' + ImmToString(rmNone) + ']';
+      viFuncExt:
+        Result += AddrToString(msSecondSource) + '@' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
       viAttr:
         Result += AddrToString(msFirstSource) + ' :: ' + AddrToString(msSecondSource);
       viNop, viPopSF, viCSe, viCSl: {...};
@@ -504,6 +507,11 @@ begin
 end;
 
 function TTopazVirtualMachineBase.GetPreprocessorEx: Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.GetObjectDataPtr(AObject: Pointer): Pointer;
 begin
   Result := nil;
 end;
