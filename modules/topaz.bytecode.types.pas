@@ -33,7 +33,7 @@ type
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT,
     viStop, viExit, viYield,
-    viCall, viAttr,
+    viCall,
     viFuncDecl, viFuncImpl, viFuncExt, viFuncHint, viFuncAttr
 
     //vcTrye, vcTryl,
@@ -114,7 +114,7 @@ type
   {$packset 8}
 
   TTopazFunctionPrototypeFlag = (
-    fpfInternal, fpfExternal, fpfAsync,
+    fpfInternal, fpfExternal, fpfAsync, fpfGenerator,
     fpfVariadic, fpfMappedArgs,
     fpfPrivate, fpfProtected, fpfPublic,
     fpfMethod, fpfConstructor, fpfDestructor,
@@ -135,9 +135,10 @@ type
     ReturnXType: Pointer;
     Flags: TTopazFunctionPrototypeFlags;
     HashCache: UInt64;
+    CompareHashCache: UInt64;
   public
     procedure AddParam(AName: UnicodeString; AProperty: TTopazFunctionPrototypeParamProperty); inline;
-    function Hashed: UInt64; inline;
+    function Hashed(ACompare: Boolean = False): UInt64; inline;
     procedure UpdateHash; inline;
     function Equals(constref AProperty: TTopazFunctionPrototype): Boolean; inline;
 
@@ -281,6 +282,8 @@ end;
 function TTopazXVirtualCode.ToString: UnicodeString;
 
   function ValToString(AValue: UInt64; AMode: TTopazXVirtualInstructionMode): UnicodeString;
+  var
+    v: UnicodeString = '0';
   begin
     case AMode of
       rmNone:
@@ -293,15 +296,18 @@ function TTopazXVirtualCode.ToString: UnicodeString;
         exit('R' {%H-}+ IntToStr(AValue));
     end;
 
-    Result += {%H-}TrimLeftSet(IntToHex(AValue), [' ', '0']);
+    if AValue <> 0 then
+      v := {%H-}TrimLeftSet(IntToHex(AValue), [' ', '0']);
+
+    Result += v;
   end;
 
-  function ImmToString(AMode: TTopazXVirtualInstructionMode): UnicodeString;
+  function ImmToString(AMode: TTopazXVirtualInstructionMode): UnicodeString; inline;
   begin
     Result := ValToString(Source.Immediate, AMode);
   end;
 
-  function AddrToString(AModeSpace: TTopazXVirtualInstructionModeSpace): UnicodeString;
+  function AddrToString(AModeSpace: TTopazXVirtualInstructionModeSpace): UnicodeString; inline;
   begin
     case AModeSpace of
       msDestination:
@@ -335,20 +341,20 @@ begin
       viJump, viJumpT, viJumpF:
         Result += '^' + ImmToString(rmImmediate);
       viCall:
-        Result += AddrToString(msDestination) + ' (' + ImmToString(rmNone) + ')';
+        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' (' + AddrToString(msSecondSource) + ')';
       viAdd..viShr:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viStop, viExit:
         if Modes[msDestination] <> rmNone then
           Result += '[' + AddrToString(msDestination) + ']';
       viFuncDecl:
-        Result += AddrToString(msDestination) + ' (' + ImmToString(rmImmediate) + ')';
+        Result += AddrToString(msDestination) + ' (' + ImmToString(rmNone) + ')';
       viFuncImpl:
-        Result += '[' + ImmToString(rmNone) + ']';
+        Result += '[' + ImmToString(rmImmediate) + ']';
       viFuncExt:
         Result += AddrToString(msSecondSource) + '@' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
-      viAttr:
-        Result += AddrToString(msFirstSource) + ' :: ' + AddrToString(msSecondSource);
+      viFuncHint:
+        Result += AddrToString(msDestination) + ': [' + ImmToString(rmReference) + ']';
       viNop, viPopSF, viCSe, viCSl: {...};
       else raise Exception.Create('');
     end;
@@ -381,19 +387,30 @@ begin
   Params.Properties[High(Params.Properties)] := AProperty;
 end;
 
-function TTopazFunctionPrototype.Hashed: UInt64;
+function TTopazFunctionPrototype.Hashed(ACompare: Boolean): UInt64;
 var
   hvals: array[0..2] of PtrUInt;
 begin
-  hvals[0] := TopazHash(@Params.Properties[0], Length(Params.Properties) * SizeOf(TTopazFunctionPrototypeParamProperty));
-  hvals[1] := {%H-}PtrUInt(ReturnXType);
-  hvals[2] := PtrUInt(Flags);
+  if Length(Params.Properties) < 1 then
+    hvals[0] := 0
+  else
+    hvals[0] := TopazHash(@Params.Properties[0], Length(Params.Properties) * SizeOf(TTopazFunctionPrototypeParamProperty));
+
+  if ACompare then begin
+    hvals[1] := 0;
+    hvals[2] := PtrUInt(TTopazFunctionPrototypeFlags(Flags * [fpfVariadic, fpfMappedArgs]));
+  end else begin
+    hvals[1] := {%H-}PtrUInt(ReturnXType);
+    hvals[2] := PtrUInt(Flags);
+  end;
+
   Result := TopazHash(@hvals[0], SizeOf(PtrUInt) * Length(hvals));
 end;
 
 procedure TTopazFunctionPrototype.UpdateHash;
 begin
   HashCache := Hashed;
+  CompareHashCache := Hashed(True);
 end;
 
 function TTopazFunctionPrototype.Equals(constref
@@ -402,7 +419,7 @@ begin
   Result := HashCache = AProperty.HashCache;
 end;
 
-class operator TTopazFunctionPrototype.= (a, b: TTopazFunctionPrototype
+class operator TTopazFunctionPrototype.=(a, b: TTopazFunctionPrototype
   ): Boolean;
 begin
   Result := a.Equals(b);

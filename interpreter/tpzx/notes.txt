@@ -205,4 +205,18 @@ funchint #type @msg
 funcattr #attrsize ...
 ... // attr data aligned to sizeof(attr record value)
 
+function fact(n: double): double;
+  if n > 1 then
+    Result := n * fact(n-1)
+  else
+    Result := 1;
+end;
+
+function test1();
+end;
+
+@External('libc')
+function getwchar: WideChar;
+end;
+
 

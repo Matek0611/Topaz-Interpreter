@@ -416,6 +416,8 @@ end;
 
 constructor TTopazAbstractElement.Create;
 begin
+  inherited Create;
+
   FStartPos := TTopazSourcePosition.Empty;
   FEndPos := TTopazSourcePosition.Empty;
 

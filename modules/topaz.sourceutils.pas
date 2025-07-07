@@ -83,6 +83,7 @@ type
   public
     constructor Create(const ACode: TTopazSourceSize;
       ACodeParams: array of Variant; ACatchable: Boolean = false);
+    destructor Destroy; override;
 
     function ToString: TTopazSourceString; reintroduce; virtual;
 
@@ -100,6 +101,7 @@ type
   public
     constructor Create(const AStart, AEnd: TTopazSourcePosition;
       const ACode: TTopazSyntaxErrorCode; ACodeParams: array of Variant);
+    destructor Destroy; override;
 
     function ToString: TTopazSourceString; override;
 
@@ -207,7 +209,8 @@ const
 
   TopazSourceTokenAnyDirectives = [stkPrivate, stkStatic, stkAttribute];
   TopazSourceTokenClassDirectives = [stkSealed];
-  TopazSourceTokenFuncDirectives = [stkVarArgs, stkMapArgs, stkAsync, stkAbstract];
+  TopazSourceTokenFuncDirectives = [stkVarArgs, stkMapArgs, stkAsync,
+    stkAbstract, stkExternal];
   TopazSourceTokenHintDirectives = [stkDeprecated, stkExperimental,
     stkUnimplemented, stkPlatform, stkMessage];
   TopazSourceTokenAnyFuncDirectives = TopazSourceTokenAnyDirectives +
@@ -275,6 +278,7 @@ type
   function TopazCharAt(const s: TTopazSourceString; const APos: SizeInt): TTopazSourceChar;
   function UnicodeEnds(const AText: UnicodeString; const AEndings: array of UnicodeString): Boolean;
   function UnicodeStarts(const AText: UnicodeString; const AStarts: array of UnicodeString): Boolean;
+  function UnicodeCompareSign(const AFirst, ASecond: UnicodeString): TValueRelationship;
   function VariantArrayOfConst(AArray: TVariantArray): TVarRecArray;
   function TextHas(const AText: UnicodeString; const AFragments: array of UnicodeString): Boolean;
   function TokenKindToVI(const ATokenKind: TTopazSourceTokenKind; const AIsBinary: Boolean = False): TTopazXVirtualInstruction;
@@ -528,6 +532,12 @@ begin
   end;
 end;
 
+function UnicodeCompareSign(const AFirst, ASecond: UnicodeString):
+  TValueRelationship;
+begin
+  Result := Sign(UnicodeCompareStr(AFirst, ASecond));
+end;
+
 function VariantArrayOfConst(AArray: TVariantArray): TVarRecArray;
 var
   i: SizeInt;
@@ -742,6 +752,16 @@ begin
     FCodeParams[i] := ACodeParams[i];
 end;
 
+destructor ETopazError.Destroy;
+var
+  i: SizeInt;
+begin
+  for i := Low(FCodeParams) to High(FCodeParams) do
+    VarClear(FCodeParams[i]);
+
+  inherited Destroy;
+end;
+
 function ETopazError.ToString: TTopazSourceString;
 begin
   Result := 'Undefined Topaz Error (' + IntToStr(FCode) {%H-}+ ')';
@@ -756,6 +776,14 @@ begin
 
   FStartPos := AStart;
   FEndPos := AEnd;
+end;
+
+destructor ETopazSyntaxError.Destroy;
+begin
+  Finalize(FStartPos);
+  Finalize(FEndPos);
+
+  inherited Destroy;
 end;
 
 function ETopazSyntaxError.ToString: TTopazSourceString;

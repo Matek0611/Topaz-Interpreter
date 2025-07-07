@@ -76,6 +76,8 @@ type
 
   TTopazXObjectTypDataClassOf = class of TTopazXObjectTypData;
 
+  TTopazXTypeCompabilityLevel = (tclDifferent, tclSimilar, tclExact);
+
   { TTopazXType }
 
   TTopazXType = class(TTopazXDetailedAtom)
@@ -87,7 +89,7 @@ type
     constructor Create; override;
 
     function DefaultValue: TTopazXObject; virtual;
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; virtual;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; virtual;
     procedure InitializeObject(AObject: TTopazXObject); virtual;
     procedure FinalizeObject(AObject: TTopazXObject); virtual;
     function CopyData(AObject: TTopazXObject): Pointer; virtual;
@@ -135,7 +137,7 @@ type
   public
     constructor Create; override;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); override;
     function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean
@@ -195,7 +197,7 @@ type
 
     function AsLongNatural(AObject: TTopazXObject): QWord; inline;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
@@ -237,7 +239,7 @@ type
 
     function AsLongInteger(AObject: TTopazXObject): Int64; inline;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
@@ -278,7 +280,7 @@ type
 
     function AsDouble(AObject: TTopazXObject): Double; inline;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
@@ -304,7 +306,7 @@ type
 
     function AsBoolean(AObject: TTopazXObject): Boolean; inline;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
@@ -338,7 +340,7 @@ type
 
     function AsChar(AObject: TTopazXObject): WideChar; inline;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
@@ -372,7 +374,7 @@ type
     procedure UpdateValueCString(AObject: TTopazXObject; const AValue: PChar); inline;
     procedure UpdateValueCWideString(AObject: TTopazXObject; const AValue: PWideChar); inline;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
@@ -411,7 +413,7 @@ type
     procedure UpdateValueUnicode(AObject: TTopazXObject; const AValue: UnicodeString); inline;
     procedure UpdateValueCustom(AObject: TTopazXObject; const AValue: RawByteString); inline;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); override; // AFrom = Pointer To String
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
@@ -475,7 +477,7 @@ type
   public
     constructor Create(const AFrom, ATo: Int64; ACustomName: TTopazSourceString=''); override;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
@@ -489,7 +491,7 @@ type
   public
     constructor Create(const AFrom, ATo: Double; ACustomName: TTopazSourceString=''); override;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
@@ -503,7 +505,7 @@ type
   public
     constructor Create(const AFrom, ATo: WideChar; ACustomName: TTopazSourceString=''); override;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
@@ -519,7 +521,7 @@ type
   public
     constructor Create(const AFrom, ATo: UnicodeString; ACustomName: TTopazSourceString=''); override;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function Name: TTopazSourceString; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
@@ -547,11 +549,15 @@ type
 
   TTopazXTypeEnumElements = class(specialize TTopazList<TTopazXTypeEnumElement>)
   private
+    FHashCache: UInt64;
+
     function CompareElements(const A, B: TTopazXTypeEnumElement): TValueSign;
   public
     procedure Add(const AItem: TTopazXTypeEnumElement); override;
     function FindByValue(const AValue: Int64; out ANameHash: UInt32): Boolean;
     function FindByName(const ANameHash: UInt32; out AValue: Int64): Boolean;
+
+    property HashCache: UInt64 read FHashCache;
   end;
 
   { TTopazXTypeEnum }
@@ -570,7 +576,7 @@ type
 
     function AsValue(AObject: TTopazXObject): Int64; inline;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
@@ -623,7 +629,7 @@ type
   public
     constructor Create(AArrayType: TTopazXType); reintroduce;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
@@ -684,7 +690,7 @@ type
   public
     constructor Create(AKeyType, AValueType: TTopazXType); reintroduce;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
@@ -703,7 +709,7 @@ type
   public
     constructor Create; override;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
@@ -741,7 +747,7 @@ type
     constructor Create; override;
     destructor Destroy; override;
 
-    function CompatibileWith(const AType: TTopazXType; const ACheckClass: Boolean = true): Boolean; override;
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
@@ -866,8 +872,7 @@ type
     property IsLiteral: Boolean read FIsLiteral write FIsLiteral;
   end;
 
-  TTopazXAnyVariableKind = (vkAny, vkVariable, vkConstant, vkFunction,
-    vkGenerator, vkGeneric);
+  TTopazXAnyVariableKind = (vkAny, vkVariable, vkConstant, vkFunction, vkGeneric);
 
   { TTopazXAnyVariable }
 
@@ -1025,14 +1030,14 @@ type
 
   { TTopazXFunctionOverload }
 
-  TTopazXFunctionOverload = class
+  TTopazXFunctionOverload = class(TTopazXDetailedAtom)
   private
     FPrototype: TTopazFunctionPrototype;
   public
-    constructor Create; virtual;
+    constructor Create; override;
     destructor Destroy; override;
 
-    function CheckCompatibilityWith(APrototype: TTopazFunctionPrototype): TTopazXFunctionOverloadCompability;
+    function CheckCompatibilityWith(AArguments: TTopazXObjectArray): TTopazXFunctionOverloadCompability;
 
     property Prototype: TTopazFunctionPrototype read FPrototype write FPrototype;
   end;
@@ -1066,12 +1071,13 @@ type
 
   { TTopazXFunctionOverloads }
 
-  TTopazXFunctionOverloads = class(specialize TTopazList<TTopazXFunctionOverload>)
+  TTopazXFunctionOverloads = class(specialize TTopazObjectList<TTopazXFunctionOverload>)
   private
     function IsOverloadSmaller(const A, B: TTopazXFunctionOverload; const AParams: array of Pointer): Boolean;
   public
     procedure UpdateOrder;
-    function Get(AHash: UInt64): TTopazXFunctionOverload;
+    function Get(AHash: UInt64): TTopazXFunctionOverload; overload;
+    function Get(AArguments: TTopazXObjectArray): TTopazXFunctionOverload; overload;
   end;
 
   { TTopazXFunction }
@@ -1384,10 +1390,10 @@ begin
   FVM.FGC.Add(Result);
 end;
 
-function TTopazXType.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXType.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := false;
+  Result := tclDifferent;
 end;
 
 procedure TTopazXType.InitializeObject(AObject: TTopazXObject);
@@ -1503,10 +1509,13 @@ begin
   FKind := okAuto;
 end;
 
-function TTopazXTypeAuto.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeAuto.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := true;
+  if AType.Kind = okAuto then
+    Result := tclExact
+  else
+    Result := tclSimilar;
 end;
 
 function TTopazXTypeAuto.CopyData(AObject: TTopazXObject): Pointer;
@@ -1724,10 +1733,14 @@ begin
   end;
 end;
 
-function TTopazXTypeNatural.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeNatural.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else if AType.Kind in [okByte..okCurrency] then
+    Result := tclSimilar
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeNatural.CopyData(AObject: TTopazXObject): Pointer;
@@ -2057,10 +2070,14 @@ begin
   end;
 end;
 
-function TTopazXTypeInteger.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeInteger.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else if AType.Kind in [okByte..okCurrency] then
+    Result := tclSimilar
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeInteger.CopyData(AObject: TTopazXObject): Pointer;
@@ -2373,10 +2390,14 @@ begin
   end;
 end;
 
-function TTopazXTypeFloat.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeFloat.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else if AType.Kind in [okSingle..okCurrency] then
+    Result := tclSimilar
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeFloat.CopyData(AObject: TTopazXObject): Pointer;
@@ -2625,10 +2646,12 @@ begin
   Result := PBoolean(AObject.FData)^;
 end;
 
-function TTopazXTypeBoolean.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeBoolean.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeBoolean.CopyData(AObject: TTopazXObject): Pointer;
@@ -2838,10 +2861,14 @@ begin
   end;
 end;
 
-function TTopazXTypeChar.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeChar.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else if AType.Kind in [okChar..okUnicodeString] then
+    Result := tclSimilar
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeChar.CopyData(AObject: TTopazXObject): Pointer;
@@ -3023,10 +3050,10 @@ begin
         Result := CompareValue(Ord(AsChar(AThisTyped)), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
       else if AAnother.Typ is TTopazXTypeCharRange then
         Result := CompareValue(Ord(AsChar(AThisTyped)), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
-      else Result := UnicodeCompareStr(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
+      else Result := UnicodeCompareSign(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
     end;
     okAnsiString, okWideString, okRawByteString, okUnicodeString, okPChar, okPWideChar:
-      Result := UnicodeCompareStr(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
+      Result := UnicodeCompareSign(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
     else Result := -1;
   end;
 end;
@@ -3075,10 +3102,12 @@ begin
   AObject.FData := strnew(AValue);
 end;
 
-function TTopazXTypeCString.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeCString.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeCString.CopyData(AObject: TTopazXObject): Pointer;
@@ -3238,16 +3267,16 @@ var
 begin
   case AAnother.Typ.Kind of
     okChar, okWideChar:
-      Result := UnicodeCompareStr(AsString(AThisTyped, seen), TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother));
+      Result := UnicodeCompareSign(AsString(AThisTyped, seen), TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother));
     okRange: begin
       if AAnother.Typ is TTopazXTypeStringRange then
-        Result := UnicodeCompareStr(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen))
+        Result := UnicodeCompareSign(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen))
       else if AAnother.Typ is TTopazXTypeCharRange then
-        Result := UnicodeCompareStr(AsString(AThisTyped, seen), TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother))
+        Result := UnicodeCompareSign(AsString(AThisTyped, seen), TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother))
       else Result := -1;
     end;
     okAnsiString, okWideString, okRawByteString, okUnicodeString, okPChar, okPWideChar:
-      Result := UnicodeCompareStr(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
+      Result := UnicodeCompareSign(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
     else Result := -1;
   end;
 end;
@@ -3358,10 +3387,14 @@ begin
   SetCodePage(RawByteString(AObject.FData), FCustomCode);
 end;
 
-function TTopazXTypeString.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeString.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else if AType.Kind in [okAnsiString..okUnicodeString] then
+    Result := tclSimilar
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeString.CopyData(AObject: TTopazXObject): Pointer;
@@ -3550,16 +3583,16 @@ var
 begin
   case AAnother.Typ.Kind of
     okChar, okWideChar:
-      Result := UnicodeCompareStr(AsString(AThisTyped, seen), TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother));
+      Result := UnicodeCompareSign(AsString(AThisTyped, seen), TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother));
     okRange: begin
       if AAnother.Typ is TTopazXTypeStringRange then
-        Result := UnicodeCompareStr(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen))
+        Result := UnicodeCompareSign(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen))
       else if AAnother.Typ is TTopazXTypeCharRange then
-        Result := UnicodeCompareStr(AsString(AThisTyped, seen), TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother))
+        Result := UnicodeCompareSign(AsString(AThisTyped, seen), TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother))
       else Result := -1;
     end;
     okAnsiString, okWideString, okRawByteString, okUnicodeString, okPChar, okPWideChar:
-      Result := UnicodeCompareStr(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
+      Result := UnicodeCompareSign(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
     else Result := -1;
   end;
 end;
@@ -3674,10 +3707,14 @@ begin
   FValuesKind := okInt64;
 end;
 
-function TTopazXTypeIntegerRange.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeIntegerRange.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else if AType.Kind in [okByte..okCurrency] then
+    Result := tclSimilar
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeIntegerRange.Name: TTopazSourceString;
@@ -3809,10 +3846,14 @@ begin
   FValuesKind := okDouble;
 end;
 
-function TTopazXTypeFloatRange.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeFloatRange.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else if AType.Kind in [okSingle..okCurrency] then
+    Result := tclSimilar
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeFloatRange.Name: TTopazSourceString;
@@ -3944,10 +3985,14 @@ begin
   FValuesKind := okWideChar;
 end;
 
-function TTopazXTypeCharRange.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeCharRange.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else if AType.Kind in [okChar..okUnicodeString] then
+    Result := tclSimilar
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeCharRange.Name: TTopazSourceString;
@@ -4065,10 +4110,10 @@ begin
         Result := CompareValue(Ord(AsValue(AThisTyped)), TTopazXTypeFloatRange(AAnother.FTyp).AsValue(AAnother))
       else if AAnother.Typ is TTopazXTypeCharRange then
         Result := CompareValue(Ord(AsValue(AThisTyped)), Ord(TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother)))
-      else Result := UnicodeCompareStr(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
+      else Result := UnicodeCompareSign(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
     end;
     okAnsiString, okWideString, okRawByteString, okUnicodeString, okPChar, okPWideChar:
-      Result := UnicodeCompareStr(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
+      Result := UnicodeCompareSign(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
     else Result := -1;
   end;
 end;
@@ -4089,10 +4134,14 @@ begin
   FValuesKind := okUnicodeString;
 end;
 
-function TTopazXTypeStringRange.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeStringRange.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else if AType.Kind in [okAnsiString..okUnicodeString] then
+    Result := tclSimilar
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeStringRange.Name: TTopazSourceString;
@@ -4214,16 +4263,16 @@ var
 begin
   case AAnother.Typ.Kind of
     okChar, okWideChar:
-      Result := UnicodeCompareStr(AsString(AThisTyped, seen), TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother));
+      Result := UnicodeCompareSign(AsString(AThisTyped, seen), TTopazXTypeChar(AAnother.FTyp).AsChar(AAnother));
     okRange: begin
       if AAnother.Typ is TTopazXTypeStringRange then
-        Result := UnicodeCompareStr(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen))
+        Result := UnicodeCompareSign(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen))
       else if AAnother.Typ is TTopazXTypeCharRange then
-        Result := UnicodeCompareStr(AsString(AThisTyped, seen), TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother))
+        Result := UnicodeCompareSign(AsString(AThisTyped, seen), TTopazXTypeCharRange(AAnother.FTyp).AsValue(AAnother))
       else Result := -1;
     end;
     okAnsiString, okWideString, okRawByteString, okUnicodeString, okPChar, okPWideChar:
-      Result := UnicodeCompareStr(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
+      Result := UnicodeCompareSign(AsString(AThisTyped, seen), AAnother.FTyp.AsString(AAnother, seen));
     else Result := -1;
   end;
 end;
@@ -4265,6 +4314,7 @@ begin
   inherited Add(AItem);
 
   TTopazArraySorter.specialize Sort<TTopazXTypeEnumElement>(FArray, []);
+  FHashCache := TopazHash(@FArray[0], Length(FArray) * SizeOf(FArray[0]));
 end;
 
 function TTopazXTypeEnumElements.FindByValue(const AValue: Int64; out
@@ -4342,10 +4392,12 @@ begin
   Result := PInt64(AObject.FData)^;
 end;
 
-function TTopazXTypeEnum.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeEnum.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if (AType.Kind = okEnum) and (Elements.HashCache = TTopazXTypeEnum(AType).Elements.HashCache) then
+    Result := tclExact
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeEnum.CopyData(AObject: TTopazXObject): Pointer;
@@ -4685,10 +4737,12 @@ begin
   FArrayType := AArrayType;
 end;
 
-function TTopazXTypeArray.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeArray.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if (Kind = AType.Kind) and (FArrayType.CompatibileWith(TTopazXTypeArray(AType).FArrayType) = tclExact) then
+    Result := tclExact
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeArray.AsString(AObject: TTopazXObject; var ASeen:
@@ -4907,10 +4961,13 @@ begin
   FValueType := AValueType;
 end;
 
-function TTopazXTypeMap.CompatibileWith(const AType: TTopazXType; const
-  ACheckClass: Boolean): Boolean;
+function TTopazXTypeMap.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if (Kind = AType.Kind) and (FKeyType.CompatibileWith(TTopazXTypeMap(AType).FKeyType) = tclExact)
+  and (FValueType.CompatibileWith(TTopazXTypeMap(AType).FValueType) = tclExact) then
+    Result := tclExact
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeMap.AsString(AObject: TTopazXObject; var ASeen:
@@ -4963,10 +5020,12 @@ begin
   FKind := okPointer;
 end;
 
-function TTopazXTypePointer.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypePointer.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType, ACheckClass);
+  if Kind = AType.Kind then
+    Result := tclExact
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypePointer.CopyData(AObject: TTopazXObject): Pointer;
@@ -5069,12 +5128,14 @@ begin
   inherited Destroy;
 end;
 
-function TTopazXTypeDelegate.CompatibileWith(const AType: TTopazXType;
-  const ACheckClass: Boolean): Boolean;
+function TTopazXTypeDelegate.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
 var
   typ: TTopazXTypeDelegate absolute AType;
 begin
-  Result := (AType is TTopazXTypeDelegate) and (Params.CompatibileWith(typ.Params));
+  if (Kind = AType.Kind) and (Params.CompatibileWith(typ.Params)) then
+    Result := tclExact
+  else Result := tclDifferent;
 end;
 
 function TTopazXTypeDelegate.CopyData(AObject: TTopazXObject): Pointer;
@@ -5540,8 +5601,20 @@ end;
 
 procedure TTopazXRegisters.TArgumentsStack.Release(const ASize: SizeInt;
   var AArgs: TTopazXObjectArray);
+var
+  i: SizeInt;
 begin
+  if ASize > Count then
+    raise ETopazRuntimeError.Create(recArgumentStackOverflow, []);
 
+  SetLength(AArgs, ASize);
+
+  for i := 0 to ASize - 1 do begin
+    AArgs[i] := FArray[FCurrentSize - 1 - i];
+    FArray[FCurrentSize - 1 - i] := nil;
+  end;
+
+  FCurrentSize -= ASize;
 end;
 
 { TTopazXChunk }
@@ -5591,15 +5664,33 @@ begin
   inherited Destroy;
 end;
 
-function TTopazXFunctionOverload.CheckCompatibilityWith(
-  APrototype: TTopazFunctionPrototype): TTopazXFunctionOverloadCompability;
+function TTopazXFunctionOverload.CheckCompatibilityWith(AArguments:
+  TTopazXObjectArray): TTopazXFunctionOverloadCompability;
+const
+  lvltocomp: array[TTopazXTypeCompabilityLevel] of TTopazXFunctionOverloadCompability = (
+    focNo, focPartial, focExact
+  );
+var
+  i: SizeInt;
+  pclvl: TTopazXTypeCompabilityLevel = tclExact;
 begin
   Result := focNo;
 
-  if FPrototype.HashCache = APrototype.HashCache then
-    exit(focExact);
+  for i := 0 to Min(High(AArguments), High(FPrototype.Params.Properties)) do
+  case AArguments[i].Typ.CompatibileWith(TTopazXType(FPrototype.Params.Properties[i].XType)) of
+    tclDifferent:
+      exit;
+    tclSimilar:
+      if FPrototype.Params.Properties[i].RefType = prfRef then
+        exit
+      else
+        pclvl := tclSimilar;
+  end;
 
+  if (Length(AArguments) > Length(FPrototype.Params.Properties)) and (FPrototype.Flags * [fpfVariadic, fpfMappedArgs] <> []) then
+    exit;
 
+  Result := lvltocomp[pclvl];
 end;
 
 { TTopazXFunctionDefaultOverload }
@@ -5635,7 +5726,7 @@ end;
 function TTopazXFunctionOverloads.IsOverloadSmaller(const A,
   B: TTopazXFunctionOverload; const AParams: array of Pointer): Boolean;
 begin
-  Result := A.FPrototype.HashCache < B.FPrototype.HashCache;
+  Result := A.FPrototype.CompareHashCache < B.FPrototype.CompareHashCache;
 end;
 
 procedure TTopazXFunctionOverloads.UpdateOrder;
@@ -5655,11 +5746,27 @@ begin
   while l <= r do begin
     s := Floor64((l + r) / 2);
 
-    case Sign(Double(AHash) - FArray[s].FPrototype.HashCache) of
+    case Sign(Double(AHash) - FArray[s].FPrototype.CompareHashCache) of
       -1: l := s + 1;
       0: exit(FArray[s]);
       1: r := s - 1;
     end;
+  end;
+end;
+
+function TTopazXFunctionOverloads.Get(AArguments: TTopazXObjectArray):
+  TTopazXFunctionOverload;
+var
+  i: SizeInt;
+begin
+  Result := nil;
+
+  for i := 0 to Count-1 do
+  case Item[i].CheckCompatibilityWith(AArguments) of
+    focPartial:
+      Result := Item[i];
+    focExact:
+      exit(Item[i]);
   end;
 end;
 
@@ -5977,6 +6084,28 @@ var
       Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Push(AObject);
   end;
 
+  procedure FindFunction(AID: UInt32; constref AArgs: TTopazXObjectArray; out AFuncOverload: TTopazXFunctionOverload);
+  var
+    i: SizeInt;
+    varobj: TTopazXAnyVariable;
+    chunk: TTopazXChunk;
+  begin
+    AFuncOverload := nil;
+
+    for i := curstackframe downto 0 do begin
+      chunk := Modules[curmodule].Frames[i].Chunk;
+
+      if chunk.Variables.FindOnly(AID, varobj) and (varobj.Kind = vkFunction) then
+        AFuncOverload := TTopazXFunction(varobj).Overloads.Get(AArgs);
+
+      if not Assigned(AFuncOverload) and chunk.Refs.FindOnly(AID, varobj) and (varobj.Kind = vkFunction) then
+        AFuncOverload := TTopazXFunction(varobj).Overloads.Get(AArgs);
+
+      if Assigned(AFuncOverload) then
+        exit;
+    end;
+  end;
+
   procedure UpdatePos; inline;
   begin
     Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := pos;
@@ -6252,16 +6381,28 @@ var
   end;
 
   procedure DoCall; inline;
+  var
+    args: TTopazXObjectArray = nil;
+    funcovld: TTopazXFunctionOverload = nil;
   begin
-    // ref => func name, reg => callable obj, meta = arg count
+    Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.Second, args);
 
+    case ACode[pos].Modes[msFirstSource] of
+      rmReference: begin
+        FindFunction(ACode[pos].Source.First, args, funcovld);
+
+      end;
+      rmRegister: ;
+      else DoRaiseTopazException(recInvalidOperation, []);
+    end;
   end;
 
   procedure DoFuncDecl; //inline;
   var
     varfunc: TTopazXAnyVariable = nil;
     funcs: TTopazXFunction absolute varfunc;
-    funcovld: TTopazXFunctionOverload;
+    funcovld: TTopazXFunctionOverload = nil;
+    pname: PTopazSourceString = nil;
     proto: TTopazFunctionPrototype;
   begin
     if not Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(ACode[pos].Destination, varfunc) then begin
@@ -6269,10 +6410,10 @@ var
       Modules[curmodule].Frames[curstackframe].Chunk.Variables[ACode[pos].Destination] := varfunc;
     end;
 
-    if Assigned(funcs.Overloads.Get(ACode[pos].Source.Immediate)) then
-      DoRaiseTopazException(recExistingElement, [funcs.Name + ACode{%H-}[pos].Source.Immediate.ToString()]);
-
     proto := FunctionPrototype[ACode[pos].Source.Immediate]^;
+
+    if Assigned(funcs.Overloads.Get(proto.CompareHashCache)) then
+      DoRaiseTopazException(recExistingElement, [funcs.Name + ACode{%H-}[pos].Source.Immediate.ToString()]);
 
     Inc(pos);
     UpdatePos;
@@ -6299,7 +6440,11 @@ var
       while ACode[pos].Instruction in [viFuncHint, viFuncAttr] do begin
         Inc(pos);
         case ACode[pos].Instruction of
-          viFuncHint: ;
+          viFuncHint: begin
+            funcovld.FHintDirectivesKinds += [TTopazHintDirectiveKind(ACode[pos].Destination)];
+            pname := {%H-}PTopazSourceString(ACode[pos].Source.Immediate);
+            funcovld.FHintDirectives[TTopazHintDirectiveKind(ACode[pos].Destination)] := Copy(pname^, 1, Length(pname^));
+          end;
           viFuncAttr: ;
         end;
       end;

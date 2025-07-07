@@ -234,7 +234,7 @@ begin
   if pom <> '' then
     TranslateErrorsRes(pom{%H-});
 
-  {$IFDEF DEBUG}
+  {$IF defined(DEBUG)}
   if FileExists(Location + 'heapinfo.txt') then
     DeleteFile(Location + 'heapinfo.txt');
   SetHeapTraceOutput(Location + 'heapinfo.txt');
