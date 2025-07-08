@@ -238,8 +238,12 @@ type
     okRecord, okUnion,
     okArray, okMap,
     okMetaClass, okType,
-    okAuto
+    okAuto,
+    okModule
   );
+
+const
+  TopazInternalObjectKinds = [okNone, okReference, okModule];
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
   operator * (a: TTopazSourceString; b: SizeInt): TTopazSourceString;

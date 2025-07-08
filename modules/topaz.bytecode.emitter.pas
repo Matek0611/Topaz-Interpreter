@@ -2400,6 +2400,8 @@ var
             end;
           end;
 
+          // todo: args
+
           h := Hash(TTopazRetrieveExpression(e).Identifier.Term);
           FNames[h] := TTopazRetrieveExpression(e).Identifier.Term;
           Source.Immediate := GetStringLiteral(TTopazRetrieveExpression(e).Identifier.Term, h);

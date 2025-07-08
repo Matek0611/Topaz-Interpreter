@@ -215,6 +215,10 @@ end;
 function test1();
 end;
 
+function test2(): integer;
+  result := a.b.c(1)[9,7];
+end;
+
 @External('libc')
 function getwchar: WideChar;
 end;

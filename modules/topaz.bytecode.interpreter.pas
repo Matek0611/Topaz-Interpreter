@@ -28,6 +28,7 @@ type
 
   TTopazXObject = class;
   TTopazXObjectArray = array of TTopazXObject;
+  TTopazXModule = class;
   TTopazXVirtualMachine = class;
 
   { TTopazXAtom }
@@ -104,6 +105,7 @@ type
     function ObjectHash(AObject: TTopazXObject): UInt64; virtual;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; virtual;
     function CurrentKind: TTopazObjectKind; virtual;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; virtual;
 
     property Kind: TTopazObjectKind read FKind;
     property CustomName: TTopazSourceString read FCustomName;
@@ -157,6 +159,7 @@ type
   { TTopazXTypeAtomReference }
 
   TTopazXTypeAtomReference = class(TTopazXType)
+  public
     constructor Create; override;
 
     procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); override;
@@ -164,6 +167,27 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+  end;
+
+  { TTopazXTypeModule }
+
+  TTopazXTypeModule = class(TTopazXType)
+  private
+    class var FGlobal: TTopazXTypeModule;
+  public
+    constructor Create; override;
+
+    function CreateModuleObject(AModule: TTopazXModule): TTopazXObject;
+
+    procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); override;
+    function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean
+      ): Pointer; override;
+    function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
+    function Name: TTopazSourceString; override;
+    function TypeSize: SizeInt; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+
+    class property Global: TTopazXTypeModule read FGlobal;
   end;
 
   TTopazXTypeNaturalSize = (tnsTiny, tnsSmall, tnsNormal, tnsLong);
@@ -1053,6 +1077,17 @@ type
     property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode;
   end;
 
+  { TTopazXFunctionInternalOverload }
+
+  TTopazXFunctionInternalOverload = class(TTopazXFunctionOverload)
+  private
+    FCodePtr: TTopazXFunctionOverloadCodePtr;
+  public
+    constructor Create(ACodePtr: TTopazXFunctionOverloadCodePtr); reintroduce;
+
+    property CodePtr: TTopazXFunctionOverloadCodePtr read FCodePtr;
+  end;
+
   { TTopazXFunctionExternalOverload }
 
   TTopazXFunctionExternalOverload = class(TTopazXFunctionOverload)
@@ -1060,13 +1095,17 @@ type
     FDelayed: Boolean;
     FLibName: TTopazSourceString;
     FFuncName: TTopazSourceString;
+    FFuncHandle: TLibHandle;
+
+    function GetExtHandle: TLibHandle;
+    procedure UpdateExtHandle;
   public
     constructor Create(AFunc, ALib: TTopazSourceString; ADelayed: Boolean); reintroduce;
-    destructor Destroy; override;
 
     property FuncName: TTopazSourceString read FFuncName;
     property LibName: TTopazSourceString read FLibName;
     property Delayed: Boolean read FDelayed;
+    property ExtHandle: TLibHandle read GetExtHandle;
   end;
 
   { TTopazXFunctionOverloads }
@@ -1134,6 +1173,7 @@ type
     FFrames: TTopazXStackFrames;
     FID: SizeInt;
     FLocation: TTopazSourceString;
+    FModuleObject: TTopazXObject;
     FTypes: TTopazXTypes;
     FVM: TTopazXVirtualMachine;
   public
@@ -1151,6 +1191,7 @@ type
     property Location: TTopazSourceString read FLocation;
     property AliasHash: UInt32 read FAliasHash;
     property Types: TTopazXTypes read FTypes;
+    property ModuleObject: TTopazXObject read FModuleObject;
   end;
 
   TTopazXModules = class(specialize TTopazXClassIdentifiersMap<TTopazXModule>);
@@ -1265,7 +1306,7 @@ const
 implementation
 
 uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
-  Topaz.ByteCode.Operators, Topaz.JIT;
+  Topaz.ByteCode.Operators, Topaz.JIT, Topaz.Externals.Libraries;
 
 var
   DefaultAutoType: TTopazXType = nil;
@@ -1473,6 +1514,12 @@ begin
   Result := FKind;
 end;
 
+function TTopazXType.GetMember(ABase: TTopazXObject; const ANameHash: UInt32):
+  TTopazXObject;
+begin
+  Result := nil;
+end;
+
 { TTopazXTypeAutoData }
 
 constructor TTopazXTypeAutoData.Create(AObject: TTopazXObject);
@@ -1641,6 +1688,65 @@ end;
 function TTopazXTypeAtomReference.TypeSize: SizeInt;
 begin
   Result := SizeOf(Pointer);
+end;
+
+{ TTopazXTypeModule }
+
+constructor TTopazXTypeModule.Create;
+begin
+  inherited Create;
+
+  FKind := okModule;
+end;
+
+function TTopazXTypeModule.CreateModuleObject(AModule: TTopazXModule):
+  TTopazXObject;
+begin
+  Result := TTopazXObject.Create(Self);
+  Result.FData := AModule;
+  Result.IsLiteral := False;
+end;
+
+procedure TTopazXTypeModule.Assign(AFrom: Pointer; ATo, APrev: TTopazXObject);
+begin
+  //
+end;
+
+function TTopazXTypeModule.GetExternalPointer(AObject: TTopazXObject; out AFree
+  : Boolean): Pointer;
+begin
+  Result := nil;
+  AFree := False;
+end;
+
+function TTopazXTypeModule.AsString(AObject: TTopazXObject; var ASeen:
+  TTopazXObjectArray): UnicodeString;
+begin
+  Result := 'module(' + TTopazXModule(AObject.FData).Location + ')';
+end;
+
+function TTopazXTypeModule.Name: TTopazSourceString;
+begin
+  Result := inherited Name;
+
+  if Result = '' then
+    Result := 'MODULE';
+end;
+
+function TTopazXTypeModule.TypeSize: SizeInt;
+begin
+  Result := SizeOf(Pointer);
+end;
+
+function TTopazXTypeModule.GetMember(ABase: TTopazXObject; const ANameHash:
+  UInt32): TTopazXObject;
+var
+  v: TTopazXAnyVariable;
+begin
+  if TTopazXModule(ABase.FData).FFrames[0].Chunk.Variables.FindOnly(ANameHash, v) and (v.Kind = vkConstant) and (TTopazXConstant(v).FValue.FTyp.Kind = okModule) then
+    Result := TTopazXConstant(v).FValue
+  else
+    Result := nil;
 end;
 
 { TTopazXTypeNatural }
@@ -5702,7 +5808,30 @@ begin
   FRuntimeCode := ACode;
 end;
 
+{ TTopazXFunctionInternalOverload }
+
+constructor TTopazXFunctionInternalOverload.Create(ACodePtr:
+  TTopazXFunctionOverloadCodePtr);
+begin
+  inherited Create;
+
+  FCodePtr := ACodePtr;
+end;
+
 { TTopazXFunctionExternalOverload }
+
+function TTopazXFunctionExternalOverload.GetExtHandle: TLibHandle;
+begin
+  if (FFuncHandle = NilHandle) and FDelayed then
+    UpdateExtHandle;
+
+  Result := FFuncHandle;
+end;
+
+procedure TTopazXFunctionExternalOverload.UpdateExtHandle;
+begin
+  FFuncHandle := ExternalLibraryManager.FindFunction(FLibName, FFuncName);
+end;
 
 constructor TTopazXFunctionExternalOverload.Create(AFunc, ALib:
   TTopazSourceString; ADelayed: Boolean);
@@ -5712,13 +5841,10 @@ begin
   FFuncName := AFunc;
   FLibName := ALib;
   FDelayed := ADelayed;
-end;
+  FFuncHandle := NilHandle;
 
-destructor TTopazXFunctionExternalOverload.Destroy;
-begin
-
-
-  inherited Destroy;
+  if not FDelayed then
+    UpdateExtHandle;
 end;
 
 { TTopazXFunctionOverloads }
@@ -5860,10 +5986,18 @@ begin
 
   FFrames := TTopazXStackFrames.Create;
   ResetFrames;
+
+  FModuleObject := TTopazXTypeModule.Global.CreateModuleObject(Self);
+  FModuleObject.Connect;
 end;
 
 destructor TTopazXModule.Destroy;
 begin
+  if FModuleObject.IsManaged then
+    FModuleObject.Collector.Remove(FModuleObject)
+  else
+    FModuleObject.Free;
+
   FFrames.Free;
   FTypes.Free;
 
@@ -6229,8 +6363,12 @@ var
     if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
       DoRaiseTopazException(recExistingElement, [name]);
 
-    obj := GetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination]);
     typ := obj.Typ;
+
+    if typ.Kind in TopazInternalObjectKinds then
+      DoRaiseTopazException(recInvalidOperation, []);
+
+    obj := GetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination]);
 
     if isconst then
       v := TTopazXConstant.Create(name, typ, obj)
@@ -6388,12 +6526,21 @@ var
     Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.Second, args);
 
     case ACode[pos].Modes[msFirstSource] of
-      rmReference: begin
+      rmReference:
         FindFunction(ACode[pos].Source.First, args, funcovld);
-
-      end;
       rmRegister: ;
       else DoRaiseTopazException(recInvalidOperation, []);
+    end;
+
+    if not Assigned(funcovld) then
+      DoRaiseTopazException(recInvalidObject, []);
+
+    if fpfInternal in funcovld.Prototype.Flags then
+
+    else if fpfExternal in funcovld.Prototype.Flags then
+
+    else begin
+
     end;
   end;
 
@@ -6877,9 +7024,11 @@ initialization
   SetPrecisionMode(pmDouble);
 
   DefaultAutoType := TTopazXTypeInteger.Create(tnsNormal);
+  TTopazXTypeModule.FGlobal := TTopazXTypeModule.Create;
 
 finalization
   DefaultAutoType.Free;
+  TTopazXTypeModule.FGlobal.Free;
 
 end.
 
