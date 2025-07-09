@@ -29,7 +29,7 @@ type
     viAdd, viSub, viMul, viPow, viDiv, viFDiv, viMod, viAnd, viOr, viXor,
     viNullC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
-    viRef, viMemb,
+    viRef, viVarRef, viMemb,
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT,
     viStop, viExit, viYield,

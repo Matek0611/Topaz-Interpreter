@@ -1095,9 +1095,9 @@ type
     FDelayed: Boolean;
     FLibName: TTopazSourceString;
     FFuncName: TTopazSourceString;
-    FFuncHandle: TLibHandle;
+    FFuncHandle: Pointer;
 
-    function GetExtHandle: TLibHandle;
+    function GetExtHandle: Pointer;
     procedure UpdateExtHandle;
   public
     constructor Create(AFunc, ALib: TTopazSourceString; ADelayed: Boolean); reintroduce;
@@ -1105,7 +1105,7 @@ type
     property FuncName: TTopazSourceString read FFuncName;
     property LibName: TTopazSourceString read FLibName;
     property Delayed: Boolean read FDelayed;
-    property ExtHandle: TLibHandle read GetExtHandle;
+    property ExtHandle: Pointer read GetExtHandle;
   end;
 
   { TTopazXFunctionOverloads }
@@ -1306,7 +1306,8 @@ const
 implementation
 
 uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
-  Topaz.ByteCode.Operators, Topaz.JIT, Topaz.Externals.Libraries;
+  Topaz.ByteCode.Operators, Topaz.JIT, Topaz.Externals.Libraries,
+  Topaz.Externals.Calls;
 
 var
   DefaultAutoType: TTopazXType = nil;
@@ -4727,8 +4728,10 @@ var
   ptr: Pointer;
 begin
   tsize := TTopazXTypeArray(FHost.FTyp).ArrayType.TypeSize;
-
   GetMem(Result, tsize * Length(FArray));
+
+  if not Assigned(Result) then
+    exit;
 
   for i := 0 to Length(FArray) - 1 do begin
     ptr := Result + i * tsize;
@@ -5820,9 +5823,9 @@ end;
 
 { TTopazXFunctionExternalOverload }
 
-function TTopazXFunctionExternalOverload.GetExtHandle: TLibHandle;
+function TTopazXFunctionExternalOverload.GetExtHandle: Pointer;
 begin
-  if (FFuncHandle = NilHandle) and FDelayed then
+  if not Assigned(FFuncHandle) and FDelayed then
     UpdateExtHandle;
 
   Result := FFuncHandle;
@@ -5841,7 +5844,7 @@ begin
   FFuncName := AFunc;
   FLibName := ALib;
   FDelayed := ADelayed;
-  FFuncHandle := NilHandle;
+  FFuncHandle := nil;
 
   if not FDelayed then
     UpdateExtHandle;
@@ -6363,12 +6366,11 @@ var
     if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v) then
       DoRaiseTopazException(recExistingElement, [name]);
 
+    obj := GetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination]);
     typ := obj.Typ;
 
     if typ.Kind in TopazInternalObjectKinds then
       DoRaiseTopazException(recInvalidOperation, []);
-
-    obj := GetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination]);
 
     if isconst then
       v := TTopazXConstant.Create(name, typ, obj)
@@ -6518,10 +6520,32 @@ var
 
   end;
 
-  procedure DoCall; inline;
+  procedure DoCall;
   var
     args: TTopazXObjectArray = nil;
     funcovld: TTopazXFunctionOverload = nil;
+
+    procedure DoCallInternalFunc; inline;
+    begin
+
+    end;
+
+    procedure DoCallExternalFunc; inline;
+    var
+      callres: TTopazExternalFunctionCallResult;
+    begin
+      //callres := CallExternalFunction();
+    end;
+
+    procedure DoCallNormalFunc; inline;
+    begin
+      DoPushsf;
+
+
+
+      //if fpfAsync in funcovld.Prototype.Flags then ;
+    end;
+
   begin
     Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.Second, args);
 
@@ -6536,12 +6560,10 @@ var
       DoRaiseTopazException(recInvalidObject, []);
 
     if fpfInternal in funcovld.Prototype.Flags then
-
+      DoCallInternalFunc
     else if fpfExternal in funcovld.Prototype.Flags then
-
-    else begin
-
-    end;
+      DoCallExternalFunc
+    else DoCallNormalFunc;
   end;
 
   procedure DoFuncDecl; //inline;

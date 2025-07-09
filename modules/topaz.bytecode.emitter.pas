@@ -2657,10 +2657,20 @@ var
 
       GetStringLiteral(extinfo.libname);
       GetStringLiteral(extinfo.funcname);
-    end else begin
+    end else if not (fpfInternal in fproto.Flags) then begin
       VirtualCode.Instruction := viFuncImpl;
       AddVirtualCode(VirtualCode);
       sizepos := High(ACode);
+
+      if Assigned(fproto.ReturnXType) then begin
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viVar;
+        VirtualCode.Source.Immediate := GetStringLiteral('RESULT');
+        VirtualCode.Destination := GetType(s.Prototype.ReturnType);
+        VirtualCode.Modes[msDestination] := rmReference;
+        AddVirtualCode(VirtualCode);
+      end;
+
       AnalyzeStatement(s.Body, fregs);
 
       if not (ACode[High(ACode)].Instruction in [viStop, viExit]) then begin

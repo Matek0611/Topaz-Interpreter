@@ -59,8 +59,8 @@
         <UnitName Value="Topaz.ErrorCodes"/>
       </Item7>
       <Item8>
-        <Filename Value="..\modules\topaz.externalcalls.pas"/>
-        <UnitName Value="Topaz.ExternalCalls"/>
+        <Filename Value="..\modules\topaz.externals.calls.pas"/>
+        <UnitName Value="Topaz.Externals.Calls"/>
       </Item8>
       <Item9>
         <Filename Value="..\modules\topaz.externals.libraries.pas"/>

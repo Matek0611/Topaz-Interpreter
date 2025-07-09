@@ -8,7 +8,7 @@
   * Currently only for Windows x64.
 }
 
-unit Topaz.ExternalCalls;
+unit Topaz.Externals.Calls;
 
 {$mode delphi}{$H+}
 {$ifdef CPUX86_64}
@@ -42,12 +42,10 @@ type
 
 
   function CallExternalFunction(
-    const AVM: Pointer;
     const AAddress: Pointer;
     const AArguments: array of Pointer;
     const ATypes: array of TTopazObjectKind;
-    var AResult: Pointer;
-    const AResultType: TTopazObjectKind
+    var AResult: Pointer
     {$ifdef CPU32}
     ;const ACallingConvention: TTopazExternalCallingConvention = eccRegister
     {$endif}
@@ -56,7 +54,7 @@ type
 implementation
 
 uses
-  Topaz.JIT, Topaz.ByteCode.Interpreter;
+  Topaz.JIT;
 
 const
   INTEGER_REGISTERS =
@@ -83,11 +81,11 @@ type
     Stack: array[0..REGISTER_STACK_SIZE-1] of Pointer;
   end;
 
-function CreateExternalCallback(ACallback: TTopazXObject;
-  AVM: TTopazXVirtualMachine): Pointer;
-begin
-
-end;
+//function CreateExternalCallback(ACallback: TTopazXObject;
+//  AVM: TTopazXVirtualMachine): Pointer;
+//begin
+//
+//end;
 
 const
   PTR_SIZE = SizeOf(Pointer);
@@ -154,101 +152,102 @@ procedure ExternalX64Call(const AAddress: Pointer;
   var ARegisters: TTopazExternalCallRegisters); assembler; nostackframe;
 asm
   // frame base pointer
-  PUSH RBP
-  MOV RBP, RSP
+  push rbp
+  mov rbp, rsp
 
   // parameters (AAddress, ASM_RAX, ASM_XMM0, ARegisters)
-  PUSH RCX
-  PUSH RDX
-  PUSH R8
-  PUSH R9
+  push rcx
+  push rdx
+  push r8
+  push r9
 
-  MOV RAX, [RBP-ARG_REG]
-  MOV RDX, [RAX+D_STACK]
-  MOV RCX, [RAX+D_STACK_SIZE]
+  mov rax, [rbp - ARG_REG]
+  mov rdx, [rax + D_STACK]
+  mov rcx, [rax + D_STACK_SIZE]
 
-  JMP @setupstack // stack setup
+  // stack setup
+  jmp @setupstack
 
   @stackelement:
-    PUSH QWORD PTR [RDX]
-    DEC RCX
-    SUB RDX, PTR_SIZE
+    push qword ptr [rdx]
+    dec rcx
+    sub rdx, PTR_SIZE
 
   @setupstack:
-    OR RCX, RCX
-    JNZ @stackelement
+    or rcx, rcx
+    jnz @stackelement
 
   // reg copy
-  MOV RCX, [RAX+D_SINGLE_BITS]
+  mov rcx, [rax + D_SINGLE_BITS]
 
   // xmm1
-  BT RCX, 1
-  JNC @rc1
-    CVTSD2SS XMM1, [RAX+D_XMM1]
-    JMP @rc1e
+  bt rcx, 1
+  jnc @rc1
+    cvtsd2ss xmm1, [rax + D_XMM1]
+    jmp @rc1e
   @rc1:
-    MOVSD XMM1, [RAX+D_XMM1]
+    movsd xmm1, [rax + D_XMM1]
   @rc1e: // done
 
   // xmm2
-  BT RCX, 2
-  JNC @rc2
-    CVTSD2SS XMM2, [RAX+D_XMM2]
-    JMP @rc2e
+  bt rcx, 2
+  jnc @rc2
+    cvtsd2ss xmm2, [rax + D_XMM2]
+    jmp @rc2e
   @rc2:
-    MOVSD XMM2, [RAX+D_XMM2]
+    movsd xmm2, [rax + D_XMM2]
   @rc2e: // done
 
   // xmm3
-  BT RCX, 3
-  JNC @rc3
-    CVTSD2SS XMM3, [RAX+D_XMM3]
-    JMP @rc3e
+  bt rcx, 3
+  jnc @rc3
+    cvtsd2ss xmm3, [rax + D_XMM3]
+    jmp @rc3e
   @rc3:
-    MOVSD XMM3, [RAX+D_XMM3]
+    movsd xmm3, [rax + D_XMM3]
   @rc3e: // done
 
   // xmm0
-  BT RCX, 0
-  JNC @rc0
-    MOV RDX, [RBP-ARG_XMM0]
-    CVTSD2SS XMM0, [RDX]
-    JMP @rc0e
+  bt rcx, 0
+  jnc @rc0
+    mov rdx, [rbp - ARG_XMM0]
+    cvtsd2ss xmm0, [rdx]
+    jmp @rc0e
   @rc0:
-    MOV RDX, [RBP-ARG_XMM0]
-    MOVSD XMM0, [RDX]
+    mov rdx, [rbp - ARG_XMM0]
+    movsd xmm0, [rdx]
   @rc0e: // done
 
   // rest
-  MOV RCX, [RAX+D_RCX]
-  MOV RDX, [RAX+D_RDX]
-  MOV R8, [RAX+D_R8]
-  MOV R9, [RAX+D_R9]
-  MOV RAX, [RBP-ARG_ADDR]
+  mov rcx, [rax + D_RCX]
+  mov rdx, [rax + D_RDX]
+  mov r8, [rax + D_R8]
+  mov r9, [rax + D_R9]
+  mov rax, [rbp - ARG_ADDR]
 
   // call
-  SUB RSP, 32
-  CALL RAX
-  ADD RSP, 32
+  sub rsp, 32
+  call rax
+  add rsp, 32
 
   // result copy
-  MOV RDX, [RBP-ARG_RAX]
-  MOV [RDX], RAX
-  MOV RAX, [RBP-ARG_REG]
+  mov rdx, [rbp - ARG_RAX]
+  mov [rdx], rax
+  mov rax, [rbp - ARG_REG]
 
-  BT [RAX+D_SINGLE_BITS], PTR_SIZE
-  JNC @rcs
-    CVTSS2SD XMM1, XMM0
-    MOV RDX, [RBP-ARG_XMM0]
-    MOVSD QWORD PTR [RDX], XMM1
-    JMP @rcse
+  bt [rax + D_SINGLE_BITS], PTR_SIZE
+  jnc @rcs
+    cvtss2sd xmm1, xmm0
+    mov rdx, [rbp - ARG_XMM0]
+    movsd qword ptr [rdx], xmm1
+    jmp @rcse
   @rcs:
-    MOV RDX, [RBP-ARG_XMM0]
-    MOVSD QWORD PTR [RDX], XMM0
+    mov rdx, [rbp - ARG_XMM0]
+    movsd qword ptr [rdx], xmm0
   @rcse: // done
 
-  LEAVE
-  RET
+  leave
+  ret
 end;
 
 //function WinCallExternalFunction(const AAddress: Pointer;
@@ -468,6 +467,7 @@ end;
 {$else}
 
 const
+  // reg offsets
   D_RDI = PTR_SIZE * 0;
   D_RSI = PTR_SIZE * 1;
   D_RDX = PTR_SIZE * 2;
@@ -483,15 +483,174 @@ const
   D_XMM7 = PTR_SIZE * 12;
   D_SINGLE_BITS = PTR_SIZE * 13;
 
+
+
 {$endif}
+
+
 
 {$else}
+{$if defined(CPUAARCH64) or defined(CPUARM)}
+
+type
+
+  { TTopazExternalCallRegisters }
+
+  TTopazExternalCallRegisters = packed record
+    ASM_X0, ASM_X1, ASM_X2, ASM_X3: PtrUInt;
+    ASM_X4, ASM_X5, ASM_X6, ASM_X7: PtrUInt;
+    ASM_V0, ASM_V1, ASM_V2, ASM_V3: Double;
+    ASM_V4, ASM_V5, ASM_V6, ASM_V7: Double;
+    Stack: Pointer;
+    StackSize: PtrUInt;
+    SingleBits: LongInt;
+  end;
+
+const
+  // reg offsets
+  D_X0 = PTR_SIZE * 0;
+  D_X1 = PTR_SIZE * 1;
+  D_X2 = PTR_SIZE * 2;
+  D_X3 = PTR_SIZE * 3;
+  D_X4 = PTR_SIZE * 4;
+  D_X5 = PTR_SIZE * 5;
+  D_X6 = PTR_SIZE * 6;
+  D_X7 = PTR_SIZE * 7;
+  D_V0 = PTR_SIZE * 8;
+  D_V1 = PTR_SIZE * 9;
+  D_V2 = PTR_SIZE * 10;
+  D_V3 = PTR_SIZE * 11;
+  D_V4 = PTR_SIZE * 12;
+  D_V5 = PTR_SIZE * 13;
+  D_V6 = PTR_SIZE * 14;
+  D_V7 = PTR_SIZE * 15;
+  D_STACK = PTR_SIZE * 16;
+  D_STACK_SIZE = PTR_SIZE * 17;
+  D_SINGLE_BITS = PTR_SIZE * 18;
+
+procedure ExternalX64Call(const AAddress: Pointer;
+  out ASM_X0: PtrUInt; var ASM_V0: Double;
+  var ARegisters: TTopazExternalCallRegisters); assembler; nostackframe;
+label
+  SetupStack, StackSetupDone,
+  LoadV0Double, V0Loaded, LoadV1Double, V1Loaded, LoadV2Double, V2Loaded,
+  LoadV3Double, V3Loaded, LoadV4Double, V4Loaded, LoadV5Double, V5Loaded,
+  LoadV6Double, V6Loaded, LoadV7Double, V7Loaded,
+  StoreV0Double, StoreV0Done;
+asm
+  // frame base pointer
+  stp x29, x30, [sp, #-16]!
+  mov x29, sp
+
+  // load stack pointer and size
+  ldr x4, [x3, #D_STACK]
+  ldr x5, [x3, #D_STACK_SIZE]
+
+  // stack setup
+  SetupStack:
+    cbz x5, StackSetupDone
+    sub x5, x5, #PTR_SIZE
+    ldr x6, [x4, x5]
+    str x6, [sp, #-PTR_SIZE]!
+    b SetupStack
+  StackSetupDone:
+
+  // setup floats
+  ldr w6, [x3, #D_SINGLE_BITS]
+
+  tbz w6, #0, LoadV0Double
+  ldr s0, [x3, #D_V0]
+  b V0Loaded
+  LoadV0Double:
+    ldr     d0, [x3, #D_V0]
+  V0Loaded:
+
+  tbz w6, #1, LoadV1Double
+  ldr s1, [x3, #D_V1]
+  b V1Loaded
+  LoadV1Double:
+    ldr d1, [x3, #D_V1]
+  V1Loaded:
+
+  tbz w6, #2, LoadV2Double
+  ldr s2, [x3, #D_V2]
+  b V2Loaded
+  LoadV2Double:
+    ldr d2, [x3, #D_V2]
+  V2Loaded:
+
+  tbz w6, #3, LoadV3Double
+  ldr s3, [x3, #D_V3]
+  b V3Loaded
+  LoadV3Double:
+    ldr d3, [x3, #D_V3]
+  V3Loaded:
+
+  tbz w6, #4, LoadV4Double
+  ldr s4, [x3, #D_V4]
+  b V4Loaded
+  LoadV4Double:
+    ldr d4, [x3, #D_V4]
+  V4Loaded:
+
+  tbz w6, #5, LoadV5Double
+  ldr s5, [x3, #D_V5]
+  b V5Loaded
+  LoadV5Double:
+    ldr d5, [x3, #D_V5]
+  V5Loaded:
+
+  tbz w6, #6, LoadV6Double
+  ldr s6, [x3, #D_V6]
+  b V6Loaded
+  LoadV6Double:
+    ldr d6, [x3, #D_V6]
+  V6Loaded:
+
+  tbz w6, #7, LoadV7Double
+  ldr s7, [x3, #D_V7]
+  b V7Loaded
+  LoadV7Double:
+    ldr d7, [x3, #D_V7]
+  V7Loaded:
+
+  // general regs
+  mov x16, x0
+  ldr x0, [x3, #D_X0]
+  ldr x1, [x3, #D_X1]
+  ldr x2, [x3, #D_X2]
+  ldr x3, [x3, #D_X3]
+  ldr x4, [x3, #D_X4]
+  ldr x5, [x3, #D_X5]
+  ldr x6, [x3, #D_X6]
+  ldr x7, [x3, #D_X7]
+
+  // call
+  blr x16
+
+  // store int result
+  str x0, [x1]
+
+  // convert to float
+  ldr w6, [x3, #D_SINGLE_BITS]
+  tbz w6, #8, StoreV0Double
+  fcvt d1, s0
+  str d1, [x2]
+  b StoreV0Done
+  StoreV0Double:
+    str d0, [x2]
+  StoreV0Done:
+
+  ldp x29, x30, [sp], #16
+  ret
+end;
 
 {$endif}
+{$endif}
 
-function CallExternalFunction(const AVM: Pointer; const AAddress: Pointer;
+function CallExternalFunction(const AAddress: Pointer;
   const AArguments: array of Pointer; const ATypes: array of TTopazObjectKind;
-  var AResult: Pointer; const AResultType: TTopazObjectKind
+  var AResult: Pointer
   {$ifdef CPU32}
   ;const ACallingConvention: TTopazExternalCallingConvention = eccRegister
   {$endif}
