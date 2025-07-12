@@ -1119,7 +1119,7 @@ function TTopazSourceLexerData.Evaluate(AExpression: TTopazSourceString
         if Assigned(item) then
           Result := item.Value
         else
-          SendMessage(hdWarning, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [TTopazSourceDefineNodeSymbol(ANode).Name]));
+          SendMessage(hdWarning, UnicodeFormat(TopazSyntaxErrorNames[secIdentifierNotFound], [TTopazSourceDefineNodeSymbol(ANode).Name]));
       end;
       nkUnary:
         case TTopazSourceDefineNodeUnary(ANode).OperatorType of
@@ -1244,7 +1244,7 @@ begin
   n := TopazUpperCase(AName);
 
   if FDefines.FindOnly(n) then
-    SendMessage(hdWarning, UnicodeFormat(TOPAZ_RS_SOURCE_ELEMENT_EXISTS, [AName]))
+    SendMessage(hdWarning, UnicodeFormat(TopazSyntaxErrorNames[secDuplicateIdentifier], [AName]))
   else
     FDefines[n] := AValue;
 end;
@@ -1253,7 +1253,7 @@ function TTopazSourceLexerData.GetDefine(AName: TTopazSourceString
   ): TTopazSourceDefineItem;
 begin
   if not FDefines.FindOnly(TopazUpperCase(AName), Result) then
-    SendMessage(hdWarning, UnicodeFormat(TOPAZ_RS_RUNTIME_IDENT_NOT_FOUND, [AName]));
+    SendMessage(hdWarning, UnicodeFormat(TopazSyntaxErrorNames[secIdentifierNotFound], [AName]));
 end;
 
 { TTopazSourceLexer }

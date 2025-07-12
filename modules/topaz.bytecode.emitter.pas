@@ -96,11 +96,13 @@ type
     FParser: TTopazXParser;
     FScopes: TTopazXResolverList;
     FLoops: SizeInt;
-    FFuncs: SizeInt;
-    FClassStack: TTopazSourceStringArrayWrapper;
+    FFuncReturns: array of Boolean;
   protected
     procedure StartScope; inline;
     procedure EndScope; inline;
+    procedure StartFunction(AReturns: Boolean); inline;
+    procedure EndFunction; inline;
+
     function ResolveLocalElement(const AToken: TTopazSourceToken): SizeInt;
     procedure DeclareElement(const AToken: TTopazSourceToken);
     procedure DefineElement(const AToken: TTopazSourceToken);
@@ -140,6 +142,7 @@ type
 
 var // For literals and operators. Treat as const!
   TopazInbuiltBasicHashes: array[TTopazObjectKind] of UInt32;
+  TopazBasicHashResult: UInt32 = 0;
 
 function Hash(const AText: TTopazSourceString): UInt32; inline;
 function IsBuiltInType(const AName: TTopazSourceString): Boolean;
@@ -158,6 +161,7 @@ type
 
 var
   BuildInTypes: TTopazStringListBI;
+  ResultLiteral: TTopazSourceString = 'RESULT';
 
 function TTopazStringListBI.BICompareStr(const A, B: TTopazSourceString; const AParams: array of Pointer): Boolean;
 begin
@@ -225,6 +229,8 @@ begin
   TopazInbuiltBasicHashes[okMetaClass] := Hash('META');
   TopazInbuiltBasicHashes[okType] := Hash('TYPE');
   TopazInbuiltBasicHashes[okAuto] := Hash('AUTO');
+
+  TopazBasicHashResult := Hash('RESULT');
 end;
 
 function Hash(const AText: TTopazSourceString): UInt32;
@@ -750,9 +756,10 @@ begin
 
     if not AProtoOnly then begin
       if not Check(stkEnd) then
-        TTopazFuncDeclStatement(Result).Body := StmtDeclaration();
+        TTopazFuncDeclStatement(Result).Body := TTopazBlockStatement.Create(StmtBlock())
+      else
+        Expect(stkEnd);
 
-      Expect(stkEnd);
       Expect(stkSemicolon);
     end;
 
@@ -1735,6 +1742,17 @@ begin
   FScopes.Pop.Free;
 end;
 
+procedure TTopazXResolver.StartFunction(AReturns: Boolean);
+begin
+  SetLength(FFuncReturns, Length(FFuncReturns) + 1);
+  FFuncReturns[High(FFuncReturns)] := AReturns;
+end;
+
+procedure TTopazXResolver.EndFunction;
+begin
+  Delete(FFuncReturns, High(FFuncReturns), 1);
+end;
+
 function TTopazXResolver.ResolveLocalElement(const AToken: TTopazSourceToken
   ): SizeInt;
 var
@@ -1770,8 +1788,7 @@ begin
   FParser := AParser;
   FScopes := TTopazXResolverList.Create;
   FLoops := 0;
-  FFuncs := 0;
-  FClassStack.Reset;
+  FFuncReturns := nil;
 end;
 
 destructor TTopazXResolver.Destroy;
@@ -1848,11 +1865,18 @@ begin
     skAsm: begin
       if TTopazAssemblyStatement(AStmt).IsExternal then
         Resolve(TTopazAssemblyStatement(AStmt).FileName, AThread);
-    end; // todo
-    //skFuncDecl:
-    //  Resolve(TTopazFuncDeclStatement(AStmt).Base, AThread);
-    skExit:
+    end;
+    skFuncDecl: begin
+      StartFunction(Assigned(TTopazFuncDeclStatement(AStmt).Prototype.ReturnType));
+      Resolve(TTopazFuncDeclStatement(AStmt).Body, AThread);
+      EndFunction;
+    end;
+    skExit, skStop: begin
+      if (AKind = skExit) and (Length(FFuncReturns) > 0) and (Assigned(TTopazExitStatement(AStmt).CodeExpression) <> FFuncReturns[High(FFuncReturns)]) then
+        raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secFuncNotReturn, []);
+
       Resolve(TTopazExitStatement(AStmt).CodeExpression, AThread);
+    end;
     skWith: begin
       Resolve(TTopazWithStatement(AStmt).Elements, AThread);
       Resolve(TTopazWithStatement(AStmt).Body, AThread);
@@ -1915,6 +1939,9 @@ begin
       Resolve(TTopazCallExpression(AExpr).Arguments, AThread);
     end;
     ekAssignment: begin
+      if (TopazUpperCase(TTopazAssignmentExpression(AExpr).Identifier.Term) = 'RESULT') and (Length(FFuncReturns) > 0) and not FFuncReturns[High(FFuncReturns)] then
+        raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secFuncNotReturn, []);
+
       Resolve(TTopazAssignmentExpression(AExpr).Value, AThread);
       AExpr.Resolve(ResolveLocalElement(TTopazAssignmentExpression(AExpr).Identifier));
     end;
@@ -1930,17 +1957,16 @@ begin
     end;
     ekTypeDeclArray:
       Resolve(TTopazTypeDeclArrayExpression(AExpr).ArrayType, AThread);
+    ekTypeDeclMap: begin
+      Resolve(TTopazTypeDeclMapExpression(AExpr).KeyType, AThread);
+      Resolve(TTopazTypeDeclMapExpression(AExpr).ValueType, AThread);
+    end;
     ekInlineIf: begin
       Resolve(TTopazInlineIfExpression(AExpr).Condition, AThread);
       Resolve(TTopazInlineIfExpression(AExpr).TrueExpr, AThread);
       Resolve(TTopazInlineIfExpression(AExpr).FalseExpr, AThread);
     end;
-    //ekDelegate: begin
-    //  Resolve(TTopazDelegateExpression(AExpr).Body, AThread);
-    //  Resolve(TTopazDelegateExpression(AExpr).ExternalDLL, AThread);
-    //  Resolve(TTopazDelegateExpression(AExpr).ExternalName, AThread);
-    //  Resolve(TTopazDelegateExpression(AExpr).Returns, AThread);
-    //end;
+
   end;
 end;
 
@@ -1976,6 +2002,7 @@ begin
 
   FVM := AVM;
   FNames := TTopazXEmitterNames.Create();
+  FNames[Hash(ResultLiteral)] := ResultLiteral;
 end;
 
 destructor TTopazXEmitter.Destroy;
@@ -2053,7 +2080,7 @@ var
     if AHash = 0 then
       AHash := Hash(AValue);
 
-    FNames[AHash]; // ensure that literal exists
+    FNames[AHash];
     p := @FNames.Mutable(AHash)^.Value;
 
     Result := {%H-}PtrUInt(p);
@@ -2333,11 +2360,18 @@ var
           with VirtualCode do begin
             Reset;
             Instruction := viMov;
-            Modes[msFirstSource] := rmReference;
-            Source.First := AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i], r, true);
 
-            if TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i].Kind <> ekVarConst then
-              continue;
+            case TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i].Kind of
+              ekVarConst:
+                Modes[msFirstSource] := rmReference;
+              ekLiteral:
+                Modes[msFirstSource] := rmRegister;
+              else begin
+                AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i], r, true);
+                continue;
+              end;
+            end;
+            Source.First := AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i], r, true);
 
             Modes[msDestination] := rmRegister;
             Destination := GetAvailableRegistry(TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i], r);
@@ -2623,7 +2657,7 @@ var
 
     for i := 0 to s.Prototype.Params.Count-1 do begin
       fproto.AddParam(
-        s.Prototype.Params[i].Name.Term,
+        TopazUpperCase(s.Prototype.Params[i].Name.Term),
         TTopazFunctionPrototypeParamProperty.Create(
           FVM.GetType(AModuleID, GetType(s.Prototype.Params[i].ParamXType)),
           s.Prototype.Params[i].ParamRefType,
@@ -2641,8 +2675,7 @@ var
     VirtualCode.Destination := Hash(TopazUpperCase(s.Name.Term));
     VirtualCode.Source.Immediate := fproto.HashCache;
     AddVirtualCode(VirtualCode);
-
-    GetStringLiteral(TopazUpperCase(s.Name.Term));
+    FNames[VirtualCode.Destination] := TopazUpperCase(s.Name.Term);
     VirtualCode.Reset;
 
     if fpfExternal in fproto.Flags then begin
@@ -2655,8 +2688,8 @@ var
       VirtualCode.Destination := Ord(extinfo.delayed);
       AddVirtualCode(VirtualCode);
 
-      GetStringLiteral(extinfo.libname);
-      GetStringLiteral(extinfo.funcname);
+      FNames[VirtualCode.Source.First] := extinfo.libname;
+      FNames[VirtualCode.Source.Second] := extinfo.funcname;
     end else if not (fpfInternal in fproto.Flags) then begin
       VirtualCode.Instruction := viFuncImpl;
       AddVirtualCode(VirtualCode);
@@ -2665,13 +2698,18 @@ var
       if Assigned(fproto.ReturnXType) then begin
         VirtualCode.Reset;
         VirtualCode.Instruction := viVar;
-        VirtualCode.Source.Immediate := GetStringLiteral('RESULT');
+        VirtualCode.Source.Immediate := {%H-}PtrUInt(@ResultLiteral);
         VirtualCode.Destination := GetType(s.Prototype.ReturnType);
         VirtualCode.Modes[msDestination] := rmReference;
         AddVirtualCode(VirtualCode);
       end;
 
-      AnalyzeStatement(s.Body, fregs);
+      if Assigned(s.Body) then begin
+        if s.Body.Kind <> skBlock then
+          AnalyzeStatement(s.Body, fregs)
+        else for i := 0 to TTopazBlockStatement(s.Body).Statements.Count-1 do
+          AnalyzeStatement(TTopazBlockStatement(s.Body).Statements[i], fregs);
+      end;
 
       if not (ACode[High(ACode)].Instruction in [viStop, viExit]) then begin
         VirtualCode.Reset;

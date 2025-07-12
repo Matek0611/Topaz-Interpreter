@@ -215,8 +215,21 @@ end;
 function test1();
 end;
 
-function test2(): integer;
-  result := a.b.c(1)[9,7];
+function test2(a: integer): integer;
+  result := a * a;
+end;
+
+function test2(a: integer): integer;
+  result := a + a;
+end;
+
+function test3();
+  exit 3;
+end;
+
+function test4();
+   var a := 5;
+   Result := a + 1;
 end;
 
 @External('libc')
