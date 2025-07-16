@@ -6099,6 +6099,8 @@ end;
 procedure TTopazXVirtualMachine.RunByteCode(ACode: TTopazXRuntimeCode;
   const AFileName: TTopazSourceString; const ASource: TTopazSourceString;
   AEmitter: TObject);
+label
+  tpz_error_jmp;
 var
   em: TTopazXEmitter absolute AEmitter;
   pos: SizeInt = 0;
@@ -6119,6 +6121,8 @@ var
   procedure DoRaiseTopazCatchableException(const AObject: TTopazXObject);
   begin
 
+
+    //goto tpz_error_jmp;
   end;
 
   function GetVarConst(const AID: UInt32): TTopazXAnyVariable; inline;
@@ -6520,9 +6524,33 @@ var
 
     procedure DoCallExternalFunc; inline;
     var
+      i: SizeInt;
+      fn: TTopazXFunctionExternalOverload absolute funcovld;
+      extinfo: TTopazExternalFunctionInfo;
       callres: TTopazExternalFunctionCallResult;
     begin
-      //callres := CallExternalFunction();
+      extinfo.Address := fn.ExtHandle;
+      SetLength(extinfo.Parameters, Length(args));
+
+      for i := Low(args) to High(args) do
+        with extinfo.Parameters[i] do begin
+          if args[i].Typ.Kind = okReference then begin
+            Flags := tefpByRef;
+            SetLength(Value, SizeOf(Pointer));
+            //Move(@args[i].FData, Value, SizeOf(Pointer));
+          end else begin
+            SetLength(Value, args[i].Typ.TypeSize);
+            // todo:.....
+          end;
+
+        end;
+
+      callres := CallExternalFunction(extinfo);
+
+      if not callres.Success then
+        DoRaiseTopazException(recFunctionCall, [fn.FuncName, callres.ExceptionCode, callres.ExceptionDetails]);
+
+
     end;
 
     procedure DoCallNormalFunc; //inline;

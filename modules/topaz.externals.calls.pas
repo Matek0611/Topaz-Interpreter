@@ -22,14 +22,44 @@ interface
 
 uses
   Classes, SysUtils,
-  Topaz.SourceUtils;
+  Topaz.SourceUtils, Topaz.ErrorCodes;
+
+const
+
+  { External Function Flags }
+
+  tefpNone = 0;
+  tefpFree = 1;
+  tefpIntegerRange = 2;
+  tefpFloatRange = 4;
+  tefpCharRange = 8;
+  tefpStringRange = 16;
+  tefpByRef = 32;
 
 type
 
-  {$ifdef CPU32}
   TTopazExternalCallingConvention = (eccRegister = 0, eccPascal, eccCdecl,
     eccStdCall, eccSafeCall);
-  {$endif}
+
+  { TTopazExternalFunctionParameter }
+
+  TTopazExternalFunctionParameter = packed record
+  public
+    Value: TByteArray;
+    Kind: TTopazObjectKind;
+    Flags: UInt64;
+    Length: SizeInt;
+  end;
+
+  { TTopazExternalFunctionInfo }
+
+  TTopazExternalFunctionInfo = packed record
+  public
+    Address: Pointer;
+    Parameters: array of TTopazExternalFunctionParameter;
+    Returns: array[0..1] of Pointer; // 0 - integer, 1 - double
+    CallingConvention: TTopazExternalCallingConvention;
+  end;
 
   { TTopazExternalFunctionCallResult }
 
@@ -40,23 +70,13 @@ type
     ExceptionDetails: UnicodeString;
   end;
 
-
-  function CallExternalFunction(
-    const AAddress: Pointer;
-    const AArguments: array of Pointer;
-    const ATypes: array of TTopazObjectKind;
-    var AResult: Pointer
-    {$ifdef CPU32}
-    ;const ACallingConvention: TTopazExternalCallingConvention = eccRegister
-    {$endif}
-    ): TTopazExternalFunctionCallResult;
+  function CallExternalFunction(constref AInfo: TTopazExternalFunctionInfo): TTopazExternalFunctionCallResult;
 
 implementation
 
-uses
-  Topaz.JIT;
-
 const
+  PTR_SIZE = SizeOf(Pointer);
+
   INTEGER_REGISTERS =
     {$ifdef CPUX86_64}
       {$ifdef Windows}4{$else}6{$endif}
@@ -67,19 +87,107 @@ const
     {$ifdef CPUX86_64}
       {$ifdef Windows}4{$else}8{$endif}
     {$else AArch64}
-      16
+      8
     {$endif};
-  REGISTER_STACK_SIZE = 128 * SizeOf(Pointer);
 
 type
 
-  { TXCapturedRegisters }
+  { TTopazXCapturedRegisters }
 
-  TXCapturedRegisters = record
+  TTopazXCapturedRegisters = packed record
+  public
     Integers: array[0..INTEGER_REGISTERS-1] of PtrUInt;
     Floats: array[0..FLOAT_REGISTERS-1] of Double;
-    Stack: array[0..REGISTER_STACK_SIZE-1] of Pointer;
+    Stack: array of Pointer;
+    StackSize: PtrInt;
   end;
+
+  { TTopazXRegisterCaptureManager }
+
+  TTopazXRegisterCaptureManager = packed record
+  public
+    Registers: TTopazXCapturedRegisters;
+    IntegerUsage, FloatUsage: Byte;
+  public
+    procedure Init;
+
+    procedure AddInteger(AValue: Int64);
+    procedure AddNatural(AValue: UInt64);
+    procedure AddFloat(AValue: Double);
+    procedure AddRecord(AValue: TByteArray; ASize: SizeInt);
+    procedure AddPointer(AValue: Pointer);
+
+    procedure AlignStack;
+    procedure UpdateStackSize;
+  end;
+
+  { TTopazXRegisterCaptureManager }
+
+procedure TTopazXRegisterCaptureManager.Init;
+begin
+  FillChar(Self, SizeOf(Self), 0);
+end;
+
+procedure TTopazXRegisterCaptureManager.AddInteger(AValue: Int64);
+begin
+  if IntegerUsage < INTEGER_REGISTERS then begin
+    Registers.Integers[IntegerUsage] := AValue;
+    Inc(IntegerUsage);
+  end else begin
+    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+    PInt64(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+  end;
+end;
+
+procedure TTopazXRegisterCaptureManager.AddNatural(AValue: UInt64);
+begin
+  if IntegerUsage < INTEGER_REGISTERS then begin
+    Registers.Integers[IntegerUsage] := AValue;
+    Inc(IntegerUsage);
+  end else begin
+    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+    PUInt64(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+  end;
+end;
+
+procedure TTopazXRegisterCaptureManager.AddFloat(AValue: Double);
+begin
+  if FloatUsage < FLOAT_REGISTERS then begin
+    Registers.Floats[FloatUsage] := AValue;
+    Inc(FloatUsage);
+  end else begin
+    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+    PDouble(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+  end;
+end;
+
+procedure TTopazXRegisterCaptureManager.AddRecord(AValue: TByteArray; ASize:
+  SizeInt);
+var
+  sv: PtrUInt = 0;
+begin
+  if ASize < PTR_SIZE then begin
+    Move(AValue[0], sv, ASize);
+    AddNatural(sv);
+  end else
+    AddPointer(@AValue[0]);
+end;
+
+procedure TTopazXRegisterCaptureManager.AddPointer(AValue: Pointer);
+begin
+  AddNatural(PtrUInt(AValue));
+end;
+
+procedure TTopazXRegisterCaptureManager.AlignStack;
+begin
+  if Length(Registers.Stack) mod 16 <> 0 then
+    SetLength(Registers.Stack, Length(Registers.Stack) + 16 - Length(Registers.Stack) mod 16);
+end;
+
+procedure TTopazXRegisterCaptureManager.UpdateStackSize;
+begin
+  Registers.StackSize := Length(Registers.Stack);
+end;
 
 //function CreateExternalCallback(ACallback: TTopazXObject;
 //  AVM: TTopazXVirtualMachine): Pointer;
@@ -87,10 +195,6 @@ type
 //
 //end;
 
-const
-  PTR_SIZE = SizeOf(Pointer);
-  EMPTY_PCHAR: array[0..0] of Char = #0;
-  EMPTY_PWIDECHAR: array[0..0] of WideChar = #0;
 
 {$ifdef CPUX86_64}
 
@@ -648,20 +752,177 @@ end;
 {$endif}
 {$endif}
 
-function CallExternalFunction(const AAddress: Pointer;
-  const AArguments: array of Pointer; const ATypes: array of TTopazObjectKind;
-  var AResult: Pointer
-  {$ifdef CPU32}
-  ;const ACallingConvention: TTopazExternalCallingConvention = eccRegister
-  {$endif}
-  ): TTopazExternalFunctionCallResult;
+{$ifdef CPUX86_64}
+
+procedure PerformNativeExternalCall(
+  AAddress: Pointer;
+  constref ARegisters: TTopazXCapturedRegisters;
+  AResult: Pointer
+); assembler; nostackframe;
+asm
+
+end;
+
+{$else}
+{$ifdef CPUAARCH64}
+
+procedure PerformNativeExternalCall(
+  AAddress: Pointer;
+  constref ARegisters: TTopazXCapturedRegisters;
+  AResult: Pointer
+); assembler; nostackframe;
+label
+  copy_stack_item_loop;
+asm
+  // setup sf
+  stp x29, x30, [sp, #-16]!
+  mov x29, sp
+
+  // copy data
+  mov x9, x0   // address
+  mov x10, x1  // registers
+  mov x11, x2  // result ptr
+  ldr x12, [x10, #128] // stack size
+  ldr x13, [x10, #136] // stack ptr
+
+  // setup stack
+  mov x14, x12
+  lsl x14, x14, #3
+  add x14, x14, #15
+  and x14, x14, #~15
+  sub sp, sp, x14
+
+  mov x0, x12
+  mov x1, x13
+  add x1, x1, x14
+  mov x3, x14
+
+  copy_stack_item_loop:
+    sub x1, x1, #8
+    ldr x2, [x1]
+    sub x3, x3, #8
+    str x2, [sp, x3]
+    subs x0, x0, #1
+    cbnz x0, copy_stack_item_loop
+
+  // setup integers
+  ldr x0, [x10, #0]
+  ldr x1, [x10, #8]
+  ldr x2, [x10, #16]
+  ldr x3, [x10, #24]
+  ldr x4, [x10, #32]
+  ldr x5, [x10, #40]
+  ldr x6, [x10, #48]
+  ldr x7, [x10, #56]
+
+  // setup floats
+  ldr d0, [x10, #64]
+  ldr d1, [x10, #72]
+  ldr d2, [x10, #80]
+  ldr d3, [x10, #88]
+  ldr d4, [x10, #96]
+  ldr d5, [x10, #104]
+  ldr d6, [x10, #112]
+  ldr d7, [x10, #120]
+
+  // perform call
+  blr x9
+
+  // store result
+  str x0, [x11]
+  str d0, [x11, #8]
+
+  // restore stack
+  add sp, sp, x14
+
+  // finish sf
+  ldp x29, x30, [sp], #16
+  ret
+end;
+
+{$else}
+
+procedure PerformNativeExternalCall(
+  AAddress: Pointer;
+  constref ARegisters: TTopazXCapturedRegisters;
+  var AResult: Pointer;
+  const ACC: TTopazExternalCallingConvention = eccRegister
+);
+begin
+  raise ETopazRuntimeError.Create(recInvalidOperation, []);
+end;
+
+{$endif}
+{$endif}
+
+function CallExternalFunction(constref AInfo: TTopazExternalFunctionInfo):
+  TTopazExternalFunctionCallResult;
+//const
+//  EMPTY_PCHAR: array[0..0] of Char = #0;
+//  EMPTY_PWIDECHAR: array[0..0] of WideChar = #0;
+var
+  cmanager: TTopazXRegisterCaptureManager;
+  i: SizeInt;
 begin
   Result.Success := False;
   Result.ExceptionCode := 0;
   Result.ExceptionDetails := '';
 
   try
+    cmanager.Init;
 
+    for i := Low(AInfo.Parameters) to High(AInfo.Parameters) do begin
+      if (AInfo.Parameters[i].Flags and tefpByRef) <> 0 then
+        cmanager.AddPointer(Pointer(@AInfo.Parameters[i].Value[0]))
+      else case AInfo.Parameters[i].Kind of
+        okByte, okChar, okBoolean:
+          cmanager.AddNatural(AInfo.Parameters[i].Value[0]);
+        okWord, okWideChar:
+          cmanager.AddNatural(PUInt16(@AInfo.Parameters[i].Value[0])^);
+        okLongWord:
+          cmanager.AddNatural(PUInt32(@AInfo.Parameters[i].Value[0])^);
+        okQWord:
+          cmanager.AddNatural(PUInt64(@AInfo.Parameters[i].Value[0])^);
+        okShortInt:
+          cmanager.AddInteger(AInfo.Parameters[i].Value[0]);
+        okSmallInt:
+          cmanager.AddInteger(PInt16(@AInfo.Parameters[i].Value[0])^);
+        okLongInt:
+          cmanager.AddInteger(PInt32(@AInfo.Parameters[i].Value[0])^);
+        okInt64, okEnum:
+          cmanager.AddInteger(PInt64(@AInfo.Parameters[i].Value[0])^);
+        okSingle:
+          cmanager.AddFloat(PSingle(@AInfo.Parameters[i].Value[0])^);
+        okDouble:
+          cmanager.AddFloat(PDouble(@AInfo.Parameters[i].Value[0])^);
+        okCurrency:
+          cmanager.AddFloat(PCurrency(@AInfo.Parameters[i].Value[0])^);
+        okRecord, okUnion:
+          cmanager.AddRecord(AInfo.Parameters[i].Value, AInfo.Parameters[i].Length);
+        okRange:
+          case (AInfo.Parameters[i].Flags and 30) of
+            tefpIntegerRange:
+              cmanager.AddInteger(PInt64(@AInfo.Parameters[i].Value[0])^);
+            tefpFloatRange:
+              cmanager.AddFloat(PDouble(@AInfo.Parameters[i].Value[0])^);
+            tefpCharRange:
+              cmanager.AddNatural(PUInt16(@AInfo.Parameters[i].Value[0])^);
+            else cmanager.AddPointer(Pointer(@AInfo.Parameters[i].Value[0]));
+          end;
+
+        else cmanager.AddPointer(Pointer(@AInfo.Parameters[i].Value[0]));
+      end;
+    end;
+
+    cmanager.AlignStack;
+    cmanager.UpdateStackSize;
+
+    PerformNativeExternalCall(
+      AInfo.Address,
+      cmanager.Registers,
+      @AInfo.Returns[0]
+      {$ifdef CPU32}, AInfo.CallingConvention{$endif}
+    );
 
     Result.Success := true;
   except
