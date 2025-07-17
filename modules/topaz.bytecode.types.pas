@@ -170,6 +170,7 @@ type
     function GetLiteralEx(AValue: Pointer): Pointer; virtual;
     function GetPreprocessorEx: Pointer; virtual;
     function GetObjectDataPtr(AObject: Pointer): Pointer; virtual;
+    function GetObjectKind(AObject: Pointer): Byte; virtual;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32; AModuleID: UInt32 = 0): Boolean; virtual;
 
     function CreateObjectUnicode(AText: UnicodeString): Pointer; virtual;
@@ -353,15 +354,21 @@ begin
       viFuncImpl:
         Result += '[' + ImmToString(rmImmediate) + ']';
       viFuncExt:
-        Result += AddrToString(msSecondSource) + '@' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
+        Result += AddrToString(msSecondSource) + '/' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
       viFuncHint:
         Result += AddrToString(msDestination) + ': [' + ImmToString(rmReference) + ']';
       viNop, viPopSF, viCSe, viCSl: {...};
       else raise Exception.Create('');
     end;
 
+    if Metadata <> 0 then
+      Result += ' &' {%H-}+ IntToHex(Metadata);
+
     if StoredAsArgument then
-      Result += ' !A';
+      Result += ' +A';
+
+    if HasBreakpoint then
+      Result += ' !';
   except
     Result := '';
   end;
@@ -532,6 +539,11 @@ end;
 function TTopazVirtualMachineBase.GetObjectDataPtr(AObject: Pointer): Pointer;
 begin
   Result := nil;
+end;
+
+function TTopazVirtualMachineBase.GetObjectKind(AObject: Pointer): Byte;
+begin
+  Result := 0;
 end;
 
 function TTopazVirtualMachineBase.AddArrayType(AName: UnicodeString;

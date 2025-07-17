@@ -2228,7 +2228,7 @@ var
 
   var
     VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
-    Reg, i: UInt32;
+    Reg, i: SizeInt;
   begin
     case e.Kind of
       ekLiteral: begin
@@ -2467,6 +2467,7 @@ var
     extinfo: record
       libname, funcname: UnicodeString;
       delayed: Boolean;
+      cc: Byte;
     end;
 
     function ExtractObject(AExpr: TTopazExpression): Pointer; inline;
@@ -2521,7 +2522,7 @@ var
         fproto.Flags += [AFlag];
     end;
 
-    procedure AnalyzeExternal(AAttr: TTopazAttributeExpression); //inline;
+    procedure AnalyzeExternal(AAttr: TTopazAttributeExpression); // todo: check attribute types
 
       procedure ProcessLibName(AElement: TTopazExpression); inline;
       begin
@@ -2536,6 +2537,23 @@ var
       procedure ProcessDelayed(AElement: TTopazExpression); inline;
       begin
         extinfo.delayed := Boolean(ExtractObjectData(ExtractObject(AElement))^);
+      end;
+
+      procedure ProcessCC(AElement: TTopazExpression); inline;
+      begin
+        case TopazUpperCase(UnicodeString(ExtractObjectData(ExtractObject(AElement)))) of
+          'REGISTER':
+            extinfo.cc := 0;
+          'PASCAL':
+            extinfo.cc := 1;
+          'CDECL':
+            extinfo.cc := 2;
+          'STDCALL':
+            extinfo.cc := 3;
+          'SAFECALL':
+            extinfo.cc := 4;
+          else raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secIllegalExpression, []);
+        end;
       end;
 
     var
@@ -2571,6 +2589,7 @@ var
             'LIBRARY': ProcessLibName(TTopazAssignmentExpression(attrexpr).Value);
             'NAME': ProcessFuncName(TTopazAssignmentExpression(attrexpr).Value);
             'DELAYED': ProcessDelayed(TTopazAssignmentExpression(attrexpr).Value);
+            'CALLINGCONVENTION': ProcessCC(TTopazAssignmentExpression(attrexpr).Value);
             else raise ETopazSyntaxError.Create(attrexpr.StartPos, attrexpr.EndPos, secInvalidAssignment, []);
           end;
         end;
@@ -2587,6 +2606,7 @@ var
     fproto := Default(TTopazFunctionPrototype);
     fproto.Flags := s.Prototype.Flags;
     FillChar(extinfo{%H-}, SizeOf(extinfo), 0);
+    extinfo.cc := {$ifdef Windows}3{$else}2{$endif};
 
     if Assigned(s.Attributes) then
     for i := 0 to s.Attributes.Count-1 do begin
@@ -2685,7 +2705,7 @@ var
       VirtualCode.Modes[msDestination] := rmImmediate;
       VirtualCode.Source.First := Hash(extinfo.libname);
       VirtualCode.Source.Second := Hash(extinfo.funcname);
-      VirtualCode.Destination := Ord(extinfo.delayed);
+      VirtualCode.Destination := Ord(extinfo.delayed) or (extinfo.cc << 1);
       AddVirtualCode(VirtualCode);
 
       FNames[VirtualCode.Source.First] := extinfo.libname;

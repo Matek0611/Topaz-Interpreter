@@ -145,7 +145,7 @@ begin
   TopazRuntimeErrorNames[recInvalidLocalParam] := 'Invalid reference (%d, %d) to a local parameter of a native function.';
   TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Stack overflow of arguments passed during existing function calls.';
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'The function could not be called because no suitable overload was found.';
-  TopazRuntimeErrorNames[recFunctionCall] := 'Call to function "%s" resulted in error #%d: %s';
+  TopazRuntimeErrorNames[recFunctionCall] := 'Call to function "%s" resulted in error (%d): %s';
 
   TopazWarningNames[wcUnknown] := 'Unknown.';
   TopazWarningNames[wcNotification] := 'Note: %s';
@@ -234,7 +234,7 @@ begin
   TopazRuntimeErrorNames[recInvalidLocalParam] := 'Nieprawidłowe odwołanie (%d, %d) do lokalnego parametru natywnej funkcji.';
   TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Przepełnienie stosu argumentów przekazywanych podczas wywoływania dotychczasowych funkcji.';
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'Nie można wywołać funkcji, ponieważ nie odnaleziono jej odpowiedniego przeciążenia.';
-  TopazRuntimeErrorNames[recFunctionCall] := 'Wywołanie funkcji „%s” zakończyło się błędem #%d: %s';
+  TopazRuntimeErrorNames[recFunctionCall] := 'Wywołanie funkcji „%s” zakończyło się błędem (%d): %s';
 
   TopazWarningNames[wcUnknown] := 'Nieznane.';
   TopazWarningNames[wcNotification] := 'Powiadomienie: %s';

@@ -232,8 +232,12 @@ function test4();
    Result := a + 1;
 end;
 
+@External(Library := 'libSystem.dylib', CallingConvention := 'cdecl')
+function getwchar(): WideChar;
+
 @External('libc')
-function getwchar: WideChar;
-end;
+@VarArgs
+function printf(const format: CString): Integer;
+
 
 

@@ -772,7 +772,7 @@ procedure PerformNativeExternalCall(
   AResult: Pointer
 ); assembler; nostackframe;
 label
-  copy_stack_item_loop;
+  copy_stack_item_loop, finish_stack_setup;
 asm
   // setup sf
   stp x29, x30, [sp, #-16]!
@@ -786,6 +786,8 @@ asm
   ldr x13, [x10, #136] // stack ptr
 
   // setup stack
+  cbnz x12, finish_stack_setup
+
   mov x14, x12
   lsl x14, x14, #3
   add x14, x14, #15
@@ -804,6 +806,8 @@ asm
     str x2, [sp, x3]
     subs x0, x0, #1
     cbnz x0, copy_stack_item_loop
+
+  finish_stack_setup:
 
   // setup integers
   ldr x0, [x10, #0]

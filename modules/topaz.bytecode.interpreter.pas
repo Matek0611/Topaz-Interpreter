@@ -1094,6 +1094,7 @@ type
 
   TTopazXFunctionExternalOverload = class(TTopazXFunctionOverload)
   private
+    FCallingConvention: Byte;
     FDelayed: Boolean;
     FLibName: TTopazSourceString;
     FFuncName: TTopazSourceString;
@@ -1102,11 +1103,13 @@ type
     function GetExtHandle: Pointer;
     procedure UpdateExtHandle;
   public
-    constructor Create(AFunc, ALib: TTopazSourceString; ADelayed: Boolean); reintroduce;
+    constructor Create(AFunc, ALib: TTopazSourceString; ADelayed: Boolean;
+      ACC: Byte = 0); reintroduce;
 
     property FuncName: TTopazSourceString read FFuncName;
     property LibName: TTopazSourceString read FLibName;
     property Delayed: Boolean read FDelayed;
+    property CallingConvention: Byte read FCallingConvention;
     property ExtHandle: Pointer read GetExtHandle;
   end;
 
@@ -5846,7 +5849,7 @@ begin
 end;
 
 constructor TTopazXFunctionExternalOverload.Create(AFunc, ALib:
-  TTopazSourceString; ADelayed: Boolean);
+  TTopazSourceString; ADelayed: Boolean; ACC: Byte);
 begin
   inherited Create;
 
@@ -5854,6 +5857,7 @@ begin
   FLibName := ALib;
   FDelayed := ADelayed;
   FFuncHandle := nil;
+  FCallingConvention := ACC;
 
   if not FDelayed then
     UpdateExtHandle;
@@ -6522,27 +6526,38 @@ var
 
     end;
 
-    procedure DoCallExternalFunc; inline;
+    procedure DoCallExternalFunc; //inline;
     var
       i: SizeInt;
       fn: TTopazXFunctionExternalOverload absolute funcovld;
       extinfo: TTopazExternalFunctionInfo;
       callres: TTopazExternalFunctionCallResult;
+      freeval: Boolean;
+      obj: TTopazXObject;
     begin
       extinfo.Address := fn.ExtHandle;
+
+      if not Assigned(extinfo.Address) then
+        DoRaiseTopazException(recFunctionCall, [fn.FuncName, 1, 'Function address is null.']);
+
+      extinfo.CallingConvention := TTopazExternalCallingConvention(fn.CallingConvention);
       SetLength(extinfo.Parameters, Length(args));
 
       for i := Low(args) to High(args) do
         with extinfo.Parameters[i] do begin
+          Flags := 0;
+
           if args[i].Typ.Kind = okReference then begin
-            Flags := tefpByRef;
+            Flags := Flags or tefpByRef;
             SetLength(Value, SizeOf(Pointer));
-            //Move(@args[i].FData, Value, SizeOf(Pointer));
+            Move(args[i].FData, Value, SizeOf(Pointer));
           end else begin
             SetLength(Value, args[i].Typ.TypeSize);
-            // todo:.....
-          end;
+            Move(args[i].Typ.GetExternalPointer(args[i], freeval), Value[0], System.Length(Value));
 
+            if freeval then
+              Flags := Flags or tefpFree;
+          end;
         end;
 
       callres := CallExternalFunction(extinfo);
@@ -6550,7 +6565,26 @@ var
       if not callres.Success then
         DoRaiseTopazException(recFunctionCall, [fn.FuncName, callres.ExceptionCode, callres.ExceptionDetails]);
 
+      if not Assigned(fn.Prototype.ReturnXType) then
+        exit;
 
+      obj := TTopazXObject.Create(TTopazXType(fn.Prototype.ReturnXType));
+
+      case TTopazXType(fn.Prototype.ReturnXType).Kind of
+        okSingle:
+          Single(obj.FData^) := Double(extinfo.Returns[1]);
+        okDouble:
+          Double(obj.FData^) := Double(extinfo.Returns[1]);
+        okCurrency:
+          Currency(obj.FData^) := Double(extinfo.Returns[1]);
+        okRecord:
+          ; // todo
+        okRange:
+          ;
+        else UInt64(obj.FData^) := {%H-}UInt64(extinfo.Returns[0]);
+      end;
+
+      SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
     end;
 
     procedure DoCallNormalFunc; //inline;
@@ -6666,7 +6700,8 @@ var
         funcovld := TTopazXFunctionExternalOverload.Create(
           em.GetName(ACode[pos].Source.Second),
           em.GetName(ACode[pos].Source.First),
-          (ACode[pos].Destination and 1) <> 0
+          (ACode[pos].Destination and 1) <> 0,
+          (ACode[pos].Destination >> 1) and $FF
         );
       else DoRaiseTopazException(recInvalidOperation, []);
     end;

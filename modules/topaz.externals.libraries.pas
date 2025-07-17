@@ -106,14 +106,17 @@ function TTopazExternalLibraryManager.FindFunction(ALibrary, AFunc:
   UnicodeString): Pointer;
 var
   libh: TLibHandle;
+  fname: AnsiString;
 begin
   Result := nil;
+  fname := AnsiString(AFunc);
   libh := GetLibHandle(ALibrary);
 
   if libh = NilHandle then
     exit;
 
-  Result := GetProcedureAddress(libh, AFunc{%H-});
+  Result := GetProcedureAddress(libh, fname);
+  //WriteLn(SysErrorMessage(GetLastOSError));
 end;
 
 finalization
