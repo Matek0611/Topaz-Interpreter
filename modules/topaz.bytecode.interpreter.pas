@@ -404,6 +404,7 @@ type
 
     function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
+    function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
@@ -2987,7 +2988,7 @@ function TTopazXTypeChar.CompatibileWith(const AType: TTopazXType):
 begin
   if Kind = AType.Kind then
     Result := tclExact
-  else if AType.Kind in [okChar..okUnicodeString] then
+  else if AType.Kind in [okChar..okPWideChar] then
     Result := tclSimilar
   else Result := tclDifferent;
 end;
@@ -3228,6 +3229,8 @@ function TTopazXTypeCString.CompatibileWith(const AType: TTopazXType):
 begin
   if Kind = AType.Kind then
     Result := tclExact
+  else if AType.Kind in [okAnsiString..okPWideChar] then
+    Result := tclSimilar
   else Result := tclDifferent;
 end;
 
@@ -3248,6 +3251,22 @@ begin
       Result := strnew(ptr.ptrW);
     end;
   end;
+end;
+
+function TTopazXTypeCString.GetExternalPointer(AObject: TTopazXObject; out AFree
+  : Boolean): Pointer;
+const
+  EMPTY_PCHAR: array[0..0] of Char = #0;
+  EMPTY_PWIDECHAR: array[0..0] of WideChar = #0;
+begin
+  AFree := False;
+
+  if Assigned(AObject.FData) then
+    Result := AObject.FData
+  else if FWide then
+    Result := @EMPTY_PWIDECHAR[0]
+  else
+    Result := @EMPTY_PCHAR[0];
 end;
 
 function TTopazXTypeCString.AsString(AObject: TTopazXObject; var ASeen:
@@ -3369,7 +3388,7 @@ begin
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
     okPChar:
-      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(v));
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(AnsiString(v)));
     okPWideChar:
       TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(v));
     else DoCancel;
@@ -3513,7 +3532,7 @@ function TTopazXTypeString.CompatibileWith(const AType: TTopazXType):
 begin
   if Kind = AType.Kind then
     Result := tclExact
-  else if AType.Kind in [okAnsiString..okUnicodeString] then
+  else if AType.Kind in [okAnsiString..okPWideChar] then
     Result := tclSimilar
   else Result := tclDifferent;
 end;
@@ -3683,7 +3702,7 @@ begin
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
     okPChar:
-      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(v));
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(AnsiString(v)));
     okPWideChar:
       TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(v));
     else DoCancel;
@@ -4111,7 +4130,7 @@ function TTopazXTypeCharRange.CompatibileWith(const AType: TTopazXType):
 begin
   if Kind = AType.Kind then
     Result := tclExact
-  else if AType.Kind in [okChar..okUnicodeString] then
+  else if AType.Kind in [okChar..okPWideChar] then
     Result := tclSimilar
   else Result := tclDifferent;
 end;
@@ -4260,7 +4279,7 @@ function TTopazXTypeStringRange.CompatibileWith(const AType: TTopazXType):
 begin
   if Kind = AType.Kind then
     Result := tclExact
-  else if AType.Kind in [okAnsiString..okUnicodeString] then
+  else if AType.Kind in [okAnsiString..okPWideChar] then
     Result := tclSimilar
   else Result := tclDifferent;
 end;
@@ -4365,7 +4384,7 @@ begin
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
     okPChar:
-      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(v));
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(AnsiString(v)));
     okPWideChar:
       TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(v));
     else DoCancel;
@@ -5733,7 +5752,7 @@ begin
   SetLength(AArgs, ASize);
 
   for i := 0 to ASize - 1 do begin
-    AArgs[i] := FArray[FCurrentSize - 1 - i];
+    AArgs[ASize - 1 - i] := FArray[FCurrentSize - 1 - i];
     FArray[FCurrentSize - 1 - i] := nil;
   end;
 
@@ -5808,7 +5827,7 @@ begin
         pclvl := tclSimilar;
   end;
 
-  if (Length(AArguments) > Length(FPrototype.Params.Properties)) and (FPrototype.Flags * [fpfVariadic, fpfMappedArgs] <> []) then
+  if (Length(AArguments) > Length(FPrototype.Params.Properties)) and (FPrototype.Flags * [fpfVariadic, fpfMappedArgs] = []) then
     exit;
 
   Result := lvltocomp[pclvl];
@@ -6521,6 +6540,38 @@ var
     args: TTopazXObjectArray = nil;
     funcovld: TTopazXFunctionOverload = nil;
 
+    procedure AdjustArgsTypes; inline;
+    var
+      i: SizeInt;
+      obj: TTopazXObject = nil;
+    begin
+      for i := Low(args) to Min(High(args), High(funcovld.Prototype.Params.Properties)) do begin
+        if (args[i].ObjectKind = okReference) or (Pointer(args[i].Typ) = funcovld.Prototype.Params.Properties[i].XType) then
+          continue;
+
+        if not args[i].PerformCast(TTopazXType(funcovld.Prototype.Params.Properties[i].XType), obj) then
+          DoRaiseTopazException(recIncompatibileTypes, []);
+
+        FGC.Add(obj);
+        obj.Connect;
+        args[i].Disconnect;
+        args[i] := obj;
+      end;
+    end;
+
+    procedure AddDefaultArgs; inline;
+    var
+      i, len: SizeInt;
+    begin
+      len := Length(args);
+      for i := High(funcovld.Prototype.Params.Properties) downto len do begin
+        if not Assigned(funcovld.Prototype.Params.Properties[i].DefaultValue) then
+          exit;
+
+        Insert(funcovld.Prototype.Params.Properties[i].DefaultValue, args, Length(args));
+      end;
+    end;
+
     procedure DoCallInbuiltFunc; inline;
     begin
 
@@ -6542,19 +6593,19 @@ var
 
       extinfo.CallingConvention := TTopazExternalCallingConvention(fn.CallingConvention);
       SetLength(extinfo.Parameters, Length(args));
+      AdjustArgsTypes;
 
       for i := Low(args) to High(args) do
         with extinfo.Parameters[i] do begin
           Flags := 0;
+          Size := args[i].Typ.TypeSize;
+          Kind := args[i].Typ.Kind;
 
           if args[i].Typ.Kind = okReference then begin
             Flags := Flags or tefpByRef;
-            SetLength(Value, SizeOf(Pointer));
-            Move(args[i].FData, Value, SizeOf(Pointer));
+            Value := @args[i].FData;
           end else begin
-            SetLength(Value, args[i].Typ.TypeSize);
-            Move(args[i].Typ.GetExternalPointer(args[i], freeval), Value[0], System.Length(Value));
-
+            Value := args[i].Typ.GetExternalPointer(args[i], freeval);
             if freeval then
               Flags := Flags or tefpFree;
           end;
@@ -6581,7 +6632,12 @@ var
           ; // todo
         okRange:
           ;
-        else UInt64(obj.FData^) := {%H-}UInt64(extinfo.Returns[0]);
+        else case obj.Typ.TypeSize of
+          1: UInt8(obj.FData^) := {%H-}UInt8(extinfo.Returns[0]);
+          2: UInt16(obj.FData^) := {%H-}UInt16(extinfo.Returns[0]);
+          4: UInt32(obj.FData^) := {%H-}UInt32(extinfo.Returns[0]);
+          8: UInt64(obj.FData^) := {%H-}UInt64(extinfo.Returns[0]);
+        end;
       end;
 
       SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
@@ -6619,7 +6675,9 @@ var
               TTopazXObject(fn.Prototype.Params.Properties[i].DefaultValue)
             );
             Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
-            v.Assign(args[i]);
+
+            if Length(args) >= Length(fn.Prototype.Params.Properties) then
+              v.Assign(args[i]);
           end;
           prfConst: begin
             v := TTopazXConstant.Create(
@@ -6629,7 +6687,9 @@ var
             );
             Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
             TTopazXConstant(v).FInitialized := False;
-            v.Assign(args[i]);
+
+            if Length(args) >= Length(fn.Prototype.Params.Properties) then
+              v.Assign(args[i]);
           end;
           prfRef: begin
             Modules[curmodule].Frames[curstackframe].Chunk.Refs.AddRefVar(
@@ -6652,6 +6712,8 @@ var
   begin
     Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.Second, args);
 
+    // todo: cast
+
     case ACode[pos].Modes[msFirstSource] of
       rmReference:
         FindFunction(ACode[pos].Source.First, args, funcovld);
@@ -6661,6 +6723,8 @@ var
 
     if not Assigned(funcovld) then
       DoRaiseTopazException(recInvalidFunctionCall, []);
+
+    AddDefaultArgs;
 
     if fpfInbuilt in funcovld.Prototype.Flags then
       DoCallInbuiltFunc

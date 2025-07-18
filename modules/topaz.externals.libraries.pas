@@ -64,6 +64,8 @@ begin
   {$ifdef Windows}
   Result := GetModuleHandleW(AName);
   {$else}
+  Result := NilHandle;
+
   for i := Low(FLibs) to High(FLibs) do
     if UnicodeCompareStr(FLibs[i].LName, AName) = 0 then
       exit(FLibs[i].LHandle);
@@ -116,7 +118,6 @@ begin
     exit;
 
   Result := GetProcedureAddress(libh, fname);
-  //WriteLn(SysErrorMessage(GetLastOSError));
 end;
 
 finalization
