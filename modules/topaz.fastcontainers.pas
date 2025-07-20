@@ -28,6 +28,13 @@ type
     function Clone: T;
   end;
 
+  { TTopazCloneableInterfacedObject }
+
+  TTopazCloneableInterfacedObject = class(TInterfacedObject)
+  public
+    function CloneObject: Pointer; virtual;
+  end;
+
   { TTopazThreadsafeContainer }
 
   TTopazThreadsafeContainer = class
@@ -468,6 +475,13 @@ type
   TTopazXAddressMap = class(specialize TTopazXIdentifiersMap<UInt32>);
 
 implementation
+
+{ TTopazCloneableInterfacedObject }
+
+function TTopazCloneableInterfacedObject.CloneObject: Pointer;
+begin
+  Result := TTopazCloneableInterfacedObject.Create;
+end;
 
 { TTopazThreadsafeContainer }
 

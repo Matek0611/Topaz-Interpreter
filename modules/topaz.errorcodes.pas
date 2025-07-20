@@ -40,7 +40,7 @@ type
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
     recConstantAssigned, recInvalidUnary, recInvalidBinary, recInvalidLocalParam,
     recArgumentStackOverflow,
-    recInvalidFunctionCall, recFunctionCall
+    recInvalidFunctionCall, recFunctionCall, recInvalidTypeCast
   );
 
   TTopazWarningCode = (
@@ -146,6 +146,7 @@ begin
   TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Stack overflow of arguments passed during existing function calls.';
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'The function could not be called because no suitable overload was found.';
   TopazRuntimeErrorNames[recFunctionCall] := 'Call to function "%s" resulted in error (%d): %s';
+  TopazRuntimeErrorNames[recInvalidTypeCast] := 'Invalid "%s" type cast.';
 
   TopazWarningNames[wcUnknown] := 'Unknown.';
   TopazWarningNames[wcNotification] := 'Note: %s';
@@ -235,6 +236,7 @@ begin
   TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Przepełnienie stosu argumentów przekazywanych podczas wywoływania dotychczasowych funkcji.';
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'Nie można wywołać funkcji, ponieważ nie odnaleziono jej odpowiedniego przeciążenia.';
   TopazRuntimeErrorNames[recFunctionCall] := 'Wywołanie funkcji „%s” zakończyło się błędem (%d): %s';
+  TopazRuntimeErrorNames[recInvalidTypeCast] := 'Nieprawidłowe rzutowanie typu „%s”.';
 
   TopazWarningNames[wcUnknown] := 'Nieznane.';
   TopazWarningNames[wcNotification] := 'Powiadomienie: %s';

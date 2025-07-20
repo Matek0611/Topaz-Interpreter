@@ -366,8 +366,6 @@ type
 
 implementation
 
-uses Topaz.ByteCode.Interpreter;
-
 { TTopazBinaryExpression }
 
 constructor TTopazBinaryExpression.Create(const ALeft,
@@ -455,17 +453,15 @@ end;
 destructor TTopazXLiteralExpression.Destroy;
 begin
   if Assigned(FObjectPtr) then
-    TTopazXObject(FObjectPtr).Free;
+    TObject(FObjectPtr).Free;
 
   inherited Destroy;
 end;
 
 function TTopazXLiteralExpression.AsString: TTopazSourceString;
-var
-  seen: TTopazXObjectArray = nil;
 begin
   if Assigned(FObjectPtr) then
-    Result := TTopazXObject(FObjectPtr).AsString(seen)
+    Result := 'object'
   else
     Result := 'nil';
 
@@ -478,7 +474,7 @@ begin
   CloneBasics(Result);
 
   if Assigned(FObjectPtr) then
-    TTopazXLiteralExpression(Result).FObjectPtr := TTopazXObject(FObjectPtr).Clone();
+    TTopazXLiteralExpression(Result).FObjectPtr := TTopazCloneableInterfacedObject(FObjectPtr).CloneObject();
 end;
 
 { TTopazVarConstExpression }

@@ -235,9 +235,14 @@ end;
 @External('libSystem.B.dylib')
 function getwchar(): WideChar;
 
-@External('libSystem.B.dylib')
+@External('libSystem.dylib')
 @VarArgs
 function printf(const format: CString): Integer;
+printf("x = %d + %s %f\n", 6, CString('xd'), 8.0);
 
+use package XXX in '../fff/'; // add pkg to pkg manager and use package.tpz if exists
+use module MMM as m in '../..';
+use Topaz.Pointers as ptr;
+use (fmod, stddev as sd) of Topaz.Math; // ??? is it necessary? yes...
 
 

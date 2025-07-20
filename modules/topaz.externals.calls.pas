@@ -59,6 +59,7 @@ type
     Parameters: array of TTopazExternalFunctionParameter;
     Returns: array[0..1] of Pointer; // 0 - integer, 1 - double
     CallingConvention: TTopazExternalCallingConvention;
+    VariadicStart: SizeInt;
   end;
 
   { TTopazExternalFunctionCallResult }
@@ -98,8 +99,8 @@ type
   public
     Integers: array[0..INTEGER_REGISTERS-1] of PtrUInt;
     Floats: array[0..FLOAT_REGISTERS-1] of Double;
-    Stack: array of Pointer;
     StackSize: PtrInt;
+    Stack: array of Pointer;
   end;
 
   { TTopazXRegisterCaptureManager }
@@ -116,6 +117,8 @@ type
     procedure AddFloat(AValue: Double);
     procedure AddRecord(AValue: TByteArray; ASize: SizeInt);
     procedure AddPointer(AValue: Pointer);
+    procedure AddValueOnStack(AValue: Pointer; ASize: SizeInt;
+      AKind: TTopazObjectKind; AFlags: UInt64);
 
     procedure AlignStack;
     procedure UpdateStackSize;
@@ -178,10 +181,40 @@ begin
   AddNatural(PtrUInt(AValue));
 end;
 
+procedure TTopazXRegisterCaptureManager.AddValueOnStack(AValue: Pointer; ASize:
+  SizeInt; AKind: TTopazObjectKind; AFlags: UInt64);
+begin
+  SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+
+  case AKind of
+    okNone..okPointer, okAnsiString..okPWideChar, okRecord..High(TTopazObjectKind):
+      Registers.Stack[High(Registers.Stack)] := AValue;
+    okRange:
+      case (AFlags and 30) of
+        tefpIntegerRange:
+          Registers.Stack[High(Registers.Stack)] := Pointer(PInt64(AValue)^);
+        tefpFloatRange:
+          Registers.Stack[High(Registers.Stack)] := Pointer(PDouble(AValue)^);
+        tefpCharRange:
+          Registers.Stack[High(Registers.Stack)] := Pointer(PUInt16(AValue)^);
+        else Registers.Stack[High(Registers.Stack)] := AValue;
+      end;
+    else case ASize of
+      1: Registers.Stack[High(Registers.Stack)] := Pointer(UInt8(AValue^));
+      2: Registers.Stack[High(Registers.Stack)] := Pointer(UInt16(AValue^));
+      4: Registers.Stack[High(Registers.Stack)] := Pointer(UInt32(AValue^));
+      8: Registers.Stack[High(Registers.Stack)] := Pointer(UInt64(AValue^));
+      else Registers.Stack[High(Registers.Stack)] := AValue;
+    end;
+  end;
+end;
+
 procedure TTopazXRegisterCaptureManager.AlignStack;
 begin
-  if Length(Registers.Stack) mod 16 <> 0 then
-    SetLength(Registers.Stack, Length(Registers.Stack) + 16 - Length(Registers.Stack) mod 16);
+  if Length(Registers.Stack) mod 2 <> 0 then
+    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+
+  UpdateStackSize;
 end;
 
 procedure TTopazXRegisterCaptureManager.UpdateStackSize;
@@ -415,7 +448,6 @@ asm
   lsl x14, x14, #3
   add x14, x14, #15
   and x14, x14, #~15
-  add x14, x14, #16
   sub sp, sp, x14
   mov x23, x14
 
@@ -423,14 +455,12 @@ asm
 
   mov x0, x21
   mov x1, x22
-  add x1, x1, x14
-  mov x3, x14
+  mov x3, xzr
 
   copy_stack_item_loop:
-    sub x1, x1, #8
-    ldr x2, [x1]
-    sub x3, x3, #8
+    ldr x2, [x1], #8
     str x2, [sp, x3]
+    add x3, x3, #8
     subs x0, x0, #1
     cbnz x0, copy_stack_item_loop
 
@@ -499,6 +529,16 @@ begin
     cmanager.Init;
 
     for i := Low(AInfo.Parameters) to High(AInfo.Parameters) do begin
+      {$if defined(Darwin) and defined(CPUAARCH64)}
+      if i >= AInfo.VariadicStart then
+        cmanager.AddValueOnStack(
+          AInfo.Parameters[i].Value,
+          AInfo.Parameters[i].Size,
+          AInfo.Parameters[i].Kind,
+          AInfo.Parameters[i].Flags
+        )
+      else
+      {$endif}
       if (AInfo.Parameters[i].Flags and tefpByRef) <> 0 then
         cmanager.AddPointer(AInfo.Parameters[i].Value)
       else case AInfo.Parameters[i].Kind of
@@ -542,7 +582,6 @@ begin
     end;
 
     cmanager.AlignStack;
-    cmanager.UpdateStackSize;
 
     try
       PerformNativeExternalCall(

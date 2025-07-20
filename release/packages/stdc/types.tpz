@@ -1,0 +1,8 @@
+module Types;
+
+type of
+  
+  CBool = Boolean;
+  CChar = Char;
+
+end;

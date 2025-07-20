@@ -109,7 +109,7 @@ type
     function WithoutRef(AObject: TTopazXObject): TTopazXType; virtual;
 
     property Kind: TTopazObjectKind read FKind;
-    property CustomName: TTopazSourceString read FCustomName;
+    property CustomName: TTopazSourceString read FCustomName write FCustomName;
     property VM: TTopazXVirtualMachine read FVM;
   end;
 
@@ -1241,6 +1241,7 @@ type
     FCS: TCriticalSection;
     FVerbosity: TTopazXVirtualMachineVerbosity;
   protected
+    procedure InitSystem; inline;
     procedure InitGlobals; inline;
     procedure InitLiterals; inline;
 
@@ -6057,10 +6058,31 @@ end;
 
 { TTopazXVirtualMachine }
 
+procedure TTopazXVirtualMachine.InitSystem;
+var
+  sysm: TTopazXModule;
+  typ: TTopazXType;
+begin
+  sysm := TTopazXModule.Create(Self, '', 'SYSTEM');
+  Modules[Hash('SYSTEM')] := sysm;
+
+  with sysm do begin
+    {$ifdef Windows}
+    typ := TTopazXTypeNatural.Create({$ifdef CPU64}tnsLong{$else}tnsNormal{$endif});
+    {$else}
+    typ := TTopazXTypeInteger.Create(tnsNormal);
+    {$endif}
+    typ.CustomName := 'THANDLE';
+    AddType(typ);
+
+
+  end;
+end;
+
 procedure TTopazXVirtualMachine.InitGlobals;
 begin
   // modules
-  Modules[Hash('SYSTEM')] := TTopazXModule.Create(Self, '', 'SYSTEM');
+  InitSystem;
 
   // built-in types
   AddGlobalType(TTopazXTypeNatural.Create(tnsTiny));
@@ -6128,6 +6150,7 @@ var
   em: TTopazXEmitter absolute AEmitter;
   pos: SizeInt = 0;
   curmodule: UInt32;
+  lmodules: array of UInt32 = nil;
   curstackframe: SizeInt = 0;
   cs: Boolean = false;
   tries: array of packed record
@@ -6167,6 +6190,22 @@ var
 
     if Result.HintDirectivesKinds <> [] then
       ReportHints(Result.HintDirectivesKinds, Result.Name, AFileName, Result.FHintDirectives, Modules[curmodule].Frames[curstackframe].Chunk.SourcePos);
+  end;
+
+  function GetXType(AID: UInt32): TTopazXType;
+  var
+    i: SizeInt;
+  begin
+    Result := nil;
+
+    if Modules[curmodule].Types.FindOnly(AID, Result) then
+      exit;
+
+    for i := High(lmodules) downto Low(lmodules) do
+      if Modules[lmodules[i]].Types.FindOnly(AID, Result) then
+        exit;
+
+    FGlobalTypes.FindOnly(AID, Result);
   end;
 
   function GetXObject(AID: UInt32; AMode: TTopazXVirtualInstructionMode; out AMutable: Boolean): TTopazXObject; {inline;} overload;
@@ -6355,9 +6394,9 @@ var
     typ := ACode[pos].Destination;
 
     if isconst then
-      v := TTopazXConstant.Create(name, GlobalTypes[typ])
+      v := TTopazXConstant.Create(name, GetXType(typ))
     else
-      v := TTopazXVariable.Create(name, GlobalTypes[typ]);
+      v := TTopazXVariable.Create(name, GetXType(typ));
 
     Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
   end;
@@ -6482,8 +6521,10 @@ var
 
     DoPopsf;
 
-    if Assigned(obj) then
+    if Assigned(obj) then begin
       SetXObject(prevcode.Destination, prevcode.Modes[msDestination], obj);
+      StoreXObjectAsArgument(prevcode.StoredAsArgument, obj);
+    end;
   end;
 
   procedure DoTest; inline;
@@ -6592,6 +6633,7 @@ var
         DoRaiseTopazException(recFunctionCall, [fn.FuncName, 1, 'Function address is null.']);
 
       extinfo.CallingConvention := TTopazExternalCallingConvention(fn.CallingConvention);
+      extinfo.VariadicStart := Length(fn.Prototype.Params.Properties);
       SetLength(extinfo.Parameters, Length(args));
       AdjustArgsTypes;
 
@@ -6641,6 +6683,7 @@ var
       end;
 
       SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
+      StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
     end;
 
     procedure DoCallNormalFunc; //inline;
@@ -6709,15 +6752,27 @@ var
       end;
     end;
 
+  var
+    obj: TTopazXObject = nil;
+    typptr: Pointer = nil;
   begin
     Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.Second, args);
 
-    // todo: cast
-
     case ACode[pos].Modes[msFirstSource] of
-      rmReference:
-        FindFunction(ACode[pos].Source.First, args, funcovld);
-      rmRegister: ;
+      rmReference: begin
+        typptr := GetType(curmodule, ACode[pos].Source.First);
+
+        if Assigned(typptr) then begin
+          if (Length(args) <> 1) or not args[0].PerformCast(TTopazXType(typptr), obj) then
+            DoRaiseTopazException(recInvalidTypeCast, [TTopazXType(typptr).Name]);
+
+          SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
+          StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
+          exit;
+        end else FindFunction(ACode[pos].Source.First, args, funcovld);
+      end;
+      rmRegister:
+        ;
       else DoRaiseTopazException(recInvalidOperation, []);
     end;
 
@@ -6798,6 +6853,8 @@ begin
 
   Modules[curmodule].Frames[curstackframe].Chunk.RuntimeCode := ACode;
   Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := 0;
+
+  Insert(Hash('SYSTEM'), lmodules, Length(lmodules));
 
   try
     while pos < Length(ACode) do begin

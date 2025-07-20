@@ -1,0 +1,12 @@
+package StdC;
+  version := '1.0.0';
+  compatibility >= 2025.1;
+
+  authors := 'Matek0611';
+  description := 'Topaz Standard C Library Bindings';
+  readme := '';
+  category := 'C';
+  keywords := 'c', 'libc', 'stdclib', 'libstdc';
+
+  contains '.'; 
+end.

@@ -130,8 +130,6 @@ begin
     txt := Trim(UserInput);
 
     while (txt <> '') or (inputend < 1) do begin
-      ConsoleWrite('... ', ConsoleRGB(78, 5, 155));
-
       txt := Trim(ConsoleReadLine);
       UserInput += txt + LineEnding;
 

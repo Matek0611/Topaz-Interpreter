@@ -2238,6 +2238,7 @@ var
           Modes[msDestination] := rmRegister;
           Destination := GetAvailableRegistry(e, r);
           Source.Immediate := {%H-}PtrUInt(FVM.GetLiteralEx(e));
+          StoredAsArgument := a;
         end;
 
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
@@ -2352,6 +2353,27 @@ var
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
         AddVirtualCode(VirtualCode);
       end;
+      ekEnhancedString: begin
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viMov;
+        VirtualCode.Modes[msFirstSource] := rmRegister;
+        VirtualCode.Source.First := AnalyzeExpression(TTopazEnhancedStringExpression(e).Elements[0], r, false);
+        VirtualCode.Modes[msDestination] := rmRegister;
+        VirtualCode.Destination := GetAvailableRegistry(TTopazEnhancedStringExpression(e).Elements[0], r);
+        Result := VirtualCode.Destination;
+
+        if TTopazEnhancedStringExpression(e).Elements.Size < 2 then begin
+          VirtualCode.StoredAsArgument := a;
+          AddVirtualCode(VirtualCode);
+        end else begin
+          AddVirtualCode(VirtualCode);
+
+          for i := 1 to TTopazEnhancedStringExpression(e).Elements.Size-1 do begin
+            if TTopazEnhancedStringExpression(e).Elements[i].Kind.EmitsVarRef then
+              ; // todo
+          end;
+        end;
+      end;
       ekCall: begin
         if TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size > MAX_ARGUMENTS_COUNT then
           raise ETopazSyntaxError.Create(e.StartPos, e.EndPos, secMaxArguments, [MAX_ARGUMENTS_COUNT]);
@@ -2362,10 +2384,8 @@ var
             Instruction := viMov;
 
             case TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i].Kind of
-              ekVarConst:
+              ekVarConst, ekAssignment:
                 Modes[msFirstSource] := rmReference;
-              ekLiteral:
-                Modes[msFirstSource] := rmRegister;
               else begin
                 AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i], r, true);
                 continue;

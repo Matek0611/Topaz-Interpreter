@@ -29,7 +29,7 @@ type
 
   { TTopazXReferenceAtom }
 
-  TTopazXReferenceAtom = class(TInterfacedObject)
+  TTopazXReferenceAtom = class(TTopazCloneableInterfacedObject)
   protected
     FRefKind: TTopazXReferenceAtomKind;
   public
@@ -64,6 +64,7 @@ type
     function ObjectKind: TTopazObjectKind; virtual;
     function Compare(A: TTopazXManagedObject): TValueRelationship; virtual;
     function RawClone: TTopazXManagedObject; virtual;
+    function CloneObject: Pointer; override;
 
     function PerformUnaryOperationEx(const AOperator: TTopazSourceTokenKind): TTopazXManagedObject; virtual; overload;
     function PerformBinaryOperationEx(AOther: TTopazXManagedObject;
@@ -180,6 +181,11 @@ end;
 function TTopazXManagedObject.RawClone: TTopazXManagedObject;
 begin
   Result := TTopazXManagedObject.Create;
+end;
+
+function TTopazXManagedObject.CloneObject: Pointer;
+begin
+  Result := RawClone();
 end;
 
 function TTopazXManagedObject.PerformUnaryOperationEx(const AOperator:
