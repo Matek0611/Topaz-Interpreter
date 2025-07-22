@@ -66,7 +66,7 @@ type
   end;
 
 var
-  TOPAZ_DEFAULT_PACKAGES_PATH: UnicodeString = 'packages' + DirectorySeparator;
+  TOPAZ_DEFAULT_PACKAGES_PATH: UnicodeString = '../packages' + DirectorySeparator;
 
   TerminalVirtualProcessing: Boolean = {$ifdef Windows}false{$else}true{$endif};
   TopazArguments: array of UnicodeString;
@@ -83,6 +83,7 @@ const
   TOPAZ_TARGET_CPU = {$I %FPCTargetCPU%};
   TOPAZ_AUTHORS = 'Marcin Stefanowicz';
   TOPAZ_CONSOLE_IO_NAME = 'script';
+  TOPAZ_CONSOLE_ARG_NAME = 'string script';
 
   ESC_CHAR = #27;
   AEC_START = ESC_CHAR + '[';

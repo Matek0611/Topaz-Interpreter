@@ -168,7 +168,7 @@ type
       stkPrivate, stkProtected, stkPublic,
       stkDeprecated, stkExperimental, stkUnimplemented, stkPlatform, stkMessage,
       stkDocComment,
-      stkUse, stkModule,
+      stkUse, stkModule, stkPackage,
       stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
       stkStatic, stkVarArgs, stkMapArgs, stkAsync, stkAbstract, stkYield,
       stkSealed, stkExternal, stkInline, stkExtract,

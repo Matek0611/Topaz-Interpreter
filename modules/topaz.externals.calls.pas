@@ -5,7 +5,7 @@
 
   Inbuilt DLL Function Call Feature
 
-  * Currently only for Windows x64.
+  * Currently for Windows/Linux/macOS x64/ARM64.
 }
 
 unit Topaz.Externals.Calls;

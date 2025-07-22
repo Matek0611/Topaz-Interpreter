@@ -18,7 +18,7 @@ unit Topaz.Lexer;
 interface
 
 uses
-  Classes, SysUtils, character, LazUTF8, LazUnicode, Math,
+  Classes, SysUtils, Character, LazUTF8, LazUnicode, Math,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common, Topaz.NativesAPI,
   Topaz.FastContainers;
 
@@ -305,7 +305,7 @@ const
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
     stkAbstract, stkSealed, stkElse, stkAsm, stkAttribute, stkExtract,
     stkYield, stkGenerator, stkRecord, stkUnion, stkModule, stkNative, stkKernel,
-    stkRef, stkMapArgs
+    stkRef, stkMapArgs, stkPackage
   ];
 
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
@@ -320,7 +320,7 @@ const
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
     stkAbstract, stkSealed, stkElse, stkAsm, stkAttribute, stkExtract,
     stkYield, stkGenerator, stkRecord, stkUnion, stkModule, stkNative, stkKernel,
-    stkRef, stkMapArgs
+    stkRef, stkMapArgs, stkPackage
   );
 
   TOPAZSOURCELEXER_KEYWORDS: array of TTopazSourceString = (
@@ -335,7 +335,7 @@ const
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE',
     'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'ATTRIBUTE', 'EXTRACT',
     'YIELD', 'GENERATOR', 'RECORD', 'UNION', 'MODULE', 'NATIVE', 'KERNEL',
-    'REF', 'MAPARGS'
+    'REF', 'MAPARGS', 'PACKAGE'
   );
 
 implementation

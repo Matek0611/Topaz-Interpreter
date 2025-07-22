@@ -235,7 +235,7 @@ end;
 @External('libSystem.B.dylib')
 function getwchar(): WideChar;
 
-@External('libSystem.dylib')
+@External('libSystem')
 @VarArgs
 function printf(const format: CString): Integer;
 printf("x = %d + %s %f\n", 6, CString('xd'), 8.0);

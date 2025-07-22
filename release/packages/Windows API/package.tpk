@@ -1,6 +1,6 @@
 package Windows;
   version := '1.0.0';
-  compatibility >= 2025.1;
+  compatibility >= '2025.1';
 
   authors := 'Matek0611';
   description := 'Topaz Windows API';
@@ -8,5 +8,5 @@ package Windows;
   category := 'Windows';
   keywords := 'windows', 'win', 'win32', 'win64';
 
-  contains '.'; 
+  contains := '.'; 
 end.

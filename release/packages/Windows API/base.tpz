@@ -60,7 +60,7 @@ type of
   PLONG64 = pointer to LONG64;
 
   DWORDLONG  = LongNatural;
-  PDWORDLONG = ^DWORDLONG;
+  PDWORDLONG = pointer to DWORDLONG;
 
   PCHAR = CString;
   PWCHR = CWideString;
@@ -72,6 +72,6 @@ type of
 
   HANDLE = System.THandle;
   HRESULT = System.HResult;
-  PHRESULT= ^HRESULT;
+  PHRESULT= pointer to HRESULT;
 
 end;

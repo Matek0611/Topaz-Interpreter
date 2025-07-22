@@ -40,7 +40,8 @@ type
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
     recConstantAssigned, recInvalidUnary, recInvalidBinary, recInvalidLocalParam,
     recArgumentStackOverflow,
-    recInvalidFunctionCall, recFunctionCall, recInvalidTypeCast
+    recInvalidFunctionCall, recFunctionCall, recInvalidTypeCast,
+    recInvalidPackageSource, recPackageLoaded, recIncompatibilePackage
   );
 
   TTopazWarningCode = (
@@ -147,6 +148,9 @@ begin
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'The function could not be called because no suitable overload was found.';
   TopazRuntimeErrorNames[recFunctionCall] := 'Call to function "%s" resulted in error (%d): %s';
   TopazRuntimeErrorNames[recInvalidTypeCast] := 'Invalid "%s" type cast.';
+  TopazRuntimeErrorNames[recInvalidPackageSource] := 'Package source could not be loaded correctly.';
+  TopazRuntimeErrorNames[recPackageLoaded] := 'The package "%s" is already loaded.';
+  TopazRuntimeErrorNames[recIncompatibilePackage] := 'The package "%s" version %s is incompatible with the current Topaz environment configuration.';
 
   TopazWarningNames[wcUnknown] := 'Unknown.';
   TopazWarningNames[wcNotification] := 'Note: %s';
@@ -237,6 +241,9 @@ begin
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'Nie można wywołać funkcji, ponieważ nie odnaleziono jej odpowiedniego przeciążenia.';
   TopazRuntimeErrorNames[recFunctionCall] := 'Wywołanie funkcji „%s” zakończyło się błędem (%d): %s';
   TopazRuntimeErrorNames[recInvalidTypeCast] := 'Nieprawidłowe rzutowanie typu „%s”.';
+  TopazRuntimeErrorNames[recInvalidPackageSource] := 'Źródło pakietu nie może zostać poprawnie załadowane.';
+  TopazRuntimeErrorNames[recPackageLoaded] := 'Pakiet „%s” jest już załadowany.';
+  TopazRuntimeErrorNames[recIncompatibilePackage] := 'Pakiet „%s” w wersji %s jest niekompatybilny z obecną konfiguracją środowiska Topaza.';
 
   TopazWarningNames[wcUnknown] := 'Nieznane.';
   TopazWarningNames[wcNotification] := 'Powiadomienie: %s';

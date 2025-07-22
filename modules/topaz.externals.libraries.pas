@@ -41,6 +41,8 @@ function ExternalLibraryManager: TTopazExternalLibraryManager;
 
 implementation
 
+uses Topaz.SourceUtils;
+
 var
   XExternalLibraryManager: TTopazExternalLibraryManager = nil;
 
@@ -73,6 +75,11 @@ begin
 
   if Result = NilHandle then begin
     Result := SafeLoadLibrary(AName);
+
+    if (Result = NilHandle) and not UnicodeEnds(AName, ['.' + SharedSuffix]) then begin
+      AName += '.' + SharedSuffix;
+      Result := SafeLoadLibrary(AName);
+    end;
 
     if Result = NilHandle then
       exit;

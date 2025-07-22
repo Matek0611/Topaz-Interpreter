@@ -7008,7 +7008,8 @@ begin
   Result := true;
   FLastError.Clear;
 
-  if Trim(ACode) = '' then exit;
+  if Trim(ACode) = '' then
+    exit;
 
   try
     try

@@ -24,7 +24,7 @@ uses
   Windows,
   {$ENDIF}
   Classes, SysUtils, CustApp, Math,
-  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI, Topaz.UI,
+  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI,
   Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types;
 
 {$R *.res}
@@ -153,15 +153,24 @@ begin
     try
       if HasOption('c', 'code') then
         txt := {%H-}GetOptionValue('c', 'code')
-      else
+      else begin
         txt := TopazArguments[0];
 
-      if not VM.RunFromFile(txt) and (VM.LastError.Code = -2) then
+        if txt = '' then begin
+          Interactive := True;
+          ConsoleWriteLine(TopazVersionText);
+          exit;
+        end;
+      end;
+
+      if HasOption('c', 'code') then
+        VM.Run(TOPAZ_CONSOLE_ARG_NAME, txt)
+      else if not VM.RunFromFile(txt) and (VM.LastError.Code = -2) then
         raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secReadFile, [TopazArguments{%H-}[0]]);
     finally
       if VM.LastError.Occured and (VM.LastError.Kind = ETopazExit) then
         Terminate(VM.LastError.Code)
-      else
+      else if txt <> '' then
         Terminate;
     end;
   end;
@@ -177,7 +186,7 @@ begin
   IsConsole := true;
   CaseSensitiveOptions := false;
   StopOnException := false;
-  Interactive := HasOption('i', 'interactive') or not FileExists(TopazArguments[0]);
+  Interactive := HasOption('i', 'interactive');
   DisasmFile := '';
 
   if HasOption('virtual-terminal') then
@@ -204,6 +213,7 @@ begin
   pom := Trim(GetOptionValue('p', 'packages')).DeQuotedString;
   if (pom <> '') and DirectoryExists(pom) then
     VM.Packages.Path := {%H-}pom;
+  VM.Packages.UpdatePackages;
 
   if HasOption('d', 'disassemble') then begin
     VM.OnByteCodeEmitted := @VMByteCodeEmittedEvent;
