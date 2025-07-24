@@ -393,7 +393,7 @@ type
   generic TTopazArrayWrapper<T> = packed record
   public type
     THelperOfT = specialize TTopazArrayHelper<T>;
-  private
+  public
     FData: THelperOfT.THelperArray;
 
     function GetElement(AID: SizeInt): T;
