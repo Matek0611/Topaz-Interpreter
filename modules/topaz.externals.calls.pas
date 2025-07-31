@@ -172,8 +172,10 @@ begin
   if ASize < PTR_SIZE then begin
     Move(AValue[0], sv, ASize);
     AddNatural(sv);
-  end else
-    AddPointer(@AValue[0]);
+  end else if Length(AValue) > 0 then
+    AddPointer(@AValue[0])
+  else
+    AddPointer(nil);
 end;
 
 procedure TTopazXRegisterCaptureManager.AddPointer(AValue: Pointer);

@@ -142,13 +142,14 @@ type
 
     function LoadModuleSource(APackageName, AModuleName: TTopazSourceString;
       out ASourceCode: TTopazSourceString): Boolean;
+    procedure LoadCompressedSet(AFileName: TTopazSourceString);
 
     property Path: TTopazSourceString read FPath write FPath;
   end;
 
 implementation
 
-uses Topaz.ErrorCodes, Topaz.Lexer, Topaz.NativesAPI;
+uses Zipper, Topaz.ErrorCodes, Topaz.Lexer, Topaz.NativesAPI;
 
 { TTopazPackageCompatibility }
 
@@ -894,6 +895,7 @@ begin
             on e: Exception do begin
               Result := False;
               ASourceCode := '';
+              break;
             end;
           end;
         end;
@@ -908,6 +910,15 @@ begin
     if Result then
       exit;
   end;
+end;
+
+procedure TTopazInternalPackageManager.LoadCompressedSet(AFileName:
+  TTopazSourceString);
+begin
+  if not FileExists(AFileName) then
+    exit;
+
+
 end;
 
 end.

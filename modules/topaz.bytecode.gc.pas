@@ -99,6 +99,8 @@ type
     procedure Remove(AObject: TTopazXManagedObject);
 
     function GetLiteral(AValue: TTopazXLiteralExpression): TTopazXManagedObject;
+    procedure AddLiteral(AObject: TTopazXManagedObject);
+    function HasLiteral(AObject: TTopazXManagedObject): Boolean;
     procedure ClearLiterals;
 
     property Root: TTopazXManagedObject read FRoot;
@@ -286,7 +288,13 @@ procedure TTopazXGarbageCollector.Add(AObject: TTopazXManagedObject);
 var
   pom: TTopazXManagedObject;
 begin
-  if not Assigned(AObject) or AObject.IsManaged then exit;
+  if not Assigned(AObject) or AObject.IsManaged then
+    exit;
+
+  if AObject.IsLiteral then begin
+    AddLiteral(AObject);
+    exit;
+  end;
 
   FCS.Enter;
   try
@@ -348,7 +356,9 @@ var
   l, r, s: SizeInt;
 begin
   Result := nil;
-  if not Assigned(AValue) or not Assigned(AValue.ObjectPtr) then exit;
+
+  if not Assigned(AValue) or not Assigned(AValue.ObjectPtr) then
+    exit;
 
   typ := TTopazXManagedObject(AValue.ObjectPtr).ObjectKind;
   l := Low(FLiterals[typ]);
@@ -367,11 +377,56 @@ begin
   FCS.Enter;
   try
     SetLength(FLiterals[typ], Length(FLiterals[typ]) + 1);
-    FLiterals[typ, High(FLiterals[typ])] := TTopazXManagedObject(AValue.ObjectPtr).RawClone();
-    Result := FLiterals[typ, High(FLiterals[typ])];
+    Result := TTopazXManagedObject(AValue.ObjectPtr).RawClone();
+    FLiterals[typ, High(FLiterals[typ])] := Result;
     TTopazArraySorter.specialize Sort<TTopazXManagedObject>(FLiterals[typ], @IsObjectSmaller, []);
   finally
     FCS.Leave;
+  end;
+end;
+
+procedure TTopazXGarbageCollector.AddLiteral(AObject: TTopazXManagedObject);
+var
+  typ: TTopazObjectKind;
+begin
+  if not AObject.IsLiteral or HasLiteral(AObject) then
+    exit;
+
+  typ := AObject.ObjectKind;
+
+  FCS.Enter;
+  try
+    SetLength(FLiterals[typ], Length(FLiterals[typ]) + 1);
+    FLiterals[typ, High(FLiterals[typ])] := AObject;
+    TTopazArraySorter.specialize Sort<TTopazXManagedObject>(FLiterals[typ], @IsObjectSmaller, []);
+  finally
+    FCS.Leave;
+  end;           // todo: fix mem leaks
+end;
+
+function TTopazXGarbageCollector.HasLiteral(AObject: TTopazXManagedObject):
+  Boolean;
+var
+  typ: TTopazObjectKind;
+  l, r, s: SizeInt;
+begin
+  Result := False;
+
+  if not Assigned(AObject) then
+    exit;
+
+  typ := AObject.ObjectKind;
+  l := Low(FLiterals[typ]);
+  r := High(FLiterals[typ]);
+
+  while l <= r do begin
+    s := Floor64((l + r) / 2);
+
+    case FLiterals[typ, s].Compare(AObject) of
+      -1: l := s + 1;
+      0: exit(True);
+      1: r := s - 1;
+    end;
   end;
 end;
 

@@ -1053,7 +1053,7 @@ type
   TTopazXFunctionPrototypes = class(specialize TTopazList<TTopazFunctionPrototype>);
 
   TTopazXFunctionOverloadCompability = (focNo, focPartial, focExact);
-  TTopazXFunctionOverloadCodePtr = procedure (AArguments: TTopazXObjectArray; var AResult: TTopazXObject);
+  TTopazXFunctionOverloadCodePtr = procedure (AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject);
 
   { TTopazXFunctionOverload }
 
@@ -1259,7 +1259,7 @@ type
     function RunFromFile(const AFileName: TTopazSourceString): Boolean;
 
     procedure AddGlobalType(AType: TTopazXType);
-    procedure AddGlobalVarConst(AVarConst: TTopazXVariable);
+    procedure AddGlobalVariable(AVarConst: TTopazXAnyVariable);
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; override;
 
@@ -6075,8 +6075,10 @@ begin
     typ.CustomName := 'THANDLE';
     AddType(typ);
 
-
+    //...
   end;
+
+
 end;
 
 procedure TTopazXVirtualMachine.InitGlobals;
@@ -6108,11 +6110,8 @@ begin
   AddGlobalType(TTopazXTypePointer.Create);
   AddGlobalType(TTopazXTypeAtomReference.Create);
 
-  // var/const
-
-  // funcs
-
-  // other
+  // var/const/funcs etc.
+  RegisterStdIO(Self);
 
   // aliases
   AddGlobalType(TTopazXTypeString.Create(tscUnicode, 'STRING'));
@@ -6291,6 +6290,9 @@ var
       if Assigned(AFuncOverload) then
         exit;
     end;
+
+    if FGlobalVarConst.FindOnly(AID, varobj) and (varobj.Kind = vkFunction) then
+      AFuncOverload := TTopazXFunction(varobj).Overloads.Get(AArgs);
   end;
 
   procedure UpdatePos; inline;
@@ -6614,8 +6616,20 @@ var
     end;
 
     procedure DoCallInbuiltFunc; inline;
+    var
+      fn: TTopazXFunctionInbuiltOverload absolute funcovld;
+      obj: TTopazXObject = nil;
     begin
+      if not Assigned(fn.CodePtr) then
+        DoRaiseTopazException(recFunctionCall, ['<inbuilt>', 1, 'Function address is null.']);
 
+      fn.CodePtr(Self, args, obj);
+
+      if not Assigned(fn.Prototype.ReturnXType) then
+        exit;
+
+      SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
+      StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
     end;
 
     procedure DoCallExternalFunc; //inline;
@@ -6744,7 +6758,7 @@ var
         end;
       end;
 
-      if fpfVariadic in fn.Prototype.Flags then begin
+      if (Length(fn.Prototype.Params.Properties) < Length(args)) and (fpfVariadic in fn.Prototype.Flags) then begin
 
         if fpfMappedArgs in fn.Prototype.Flags then begin
           // last arg as map?
@@ -6771,8 +6785,10 @@ var
           exit;
         end else FindFunction(ACode[pos].Source.First, args, funcovld);
       end;
-      rmRegister:
-        ;
+      rmRegister: begin
+        obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
+        //...
+      end;
       else DoRaiseTopazException(recInvalidOperation, []);
     end;
 
@@ -7118,7 +7134,7 @@ begin
   AType.FVM := Self;
 end;
 
-procedure TTopazXVirtualMachine.AddGlobalVarConst(AVarConst: TTopazXVariable);
+procedure TTopazXVirtualMachine.AddGlobalVariable(AVarConst: TTopazXAnyVariable);
 var
   nhash: UInt32;
 begin

@@ -212,7 +212,10 @@ begin
 
   pom := Trim(GetOptionValue('p', 'packages')).DeQuotedString;
   if (pom <> '') and DirectoryExists(pom) then
-    VM.Packages.Path := {%H-}pom;
+    VM.Packages.Path := TTopazSourceString(pom);
+  pom := Trim(GetOptionValue('package-set')).DeQuotedString;
+  if pom <> '' then
+    VM.Packages.LoadCompressedSet(TTopazSourceString(pom));
   VM.Packages.UpdatePackages;
 
   if HasOption('d', 'disassemble') then begin

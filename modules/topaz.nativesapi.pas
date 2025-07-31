@@ -136,8 +136,6 @@ const
   function ConsoleRGB(ARed, AGreen, ABlue: Byte; ABackground: Boolean = false): UnicodeString; inline;
   function ConsoleAEC(AAEC: UnicodeString): UnicodeString; inline;
 
-  function ResolvePath(ACurrent, ANew: UnicodeString): UnicodeString;
-
   function TopazHash(const AValue: Pointer; const ASize: SizeUInt): UInt64; inline;
 
 implementation
@@ -700,13 +698,6 @@ begin
     exit('');
 
   Result := AAEC;
-end;
-
-function ResolvePath(ACurrent, ANew: UnicodeString): UnicodeString;
-begin
-  Result := '';
-
-
 end;
 
 function TopazHash(const AValue: Pointer; const ASize: SizeUInt): UInt64;
