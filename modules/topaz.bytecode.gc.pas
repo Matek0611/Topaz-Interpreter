@@ -389,7 +389,7 @@ procedure TTopazXGarbageCollector.AddLiteral(AObject: TTopazXManagedObject);
 var
   typ: TTopazObjectKind;
 begin
-  if not AObject.IsLiteral or HasLiteral(AObject) then
+  if not AObject.IsLiteral then
     exit;
 
   typ := AObject.ObjectKind;
@@ -401,7 +401,7 @@ begin
     TTopazArraySorter.specialize Sort<TTopazXManagedObject>(FLiterals[typ], @IsObjectSmaller, []);
   finally
     FCS.Leave;
-  end;           // todo: fix mem leaks
+  end;
 end;
 
 function TTopazXGarbageCollector.HasLiteral(AObject: TTopazXManagedObject):
