@@ -148,6 +148,36 @@ type
 
   PTopazFunctionPrototype = ^TTopazFunctionPrototype;
 
+  { TTopazMethodOverload }
+
+  TTopazMethodOverload = packed record
+  public
+    Prototype: TTopazFunctionPrototype;
+    CompatibileHashes: array of UInt64;
+    Code: Pointer;
+  public
+    procedure Reset;
+
+    function IsSmaller(const B: TTopazMethodOverload; const AParams: array of Pointer): Boolean;
+  end;
+
+  PTopazMethodOverload = ^TTopazMethodOverload;
+
+  { TTopazMethod }
+
+  TTopazMethod = packed record
+  public
+    Name: UnicodeString;
+    NameHash: UInt64;
+    Overloads: array of TTopazMethodOverload;
+  public
+    constructor Create(AName: UnicodeString);
+
+    procedure AddOverload(APrototype: TTopazFunctionPrototype; ACode: Pointer);
+    function GetOverloadID(ACompareHash: UInt64): SizeInt;
+    function FindOverload(ACompareHash: UInt64): PTopazMethodOverload;
+  end;
+
   { TTopazVirtualMachineBase }
 
   TTopazVirtualMachineBase = class
@@ -214,7 +244,7 @@ const
 
 implementation
 
-uses Topaz.NativesAPI;
+uses Topaz.NativesAPI, Topaz.FastContainers;
 
 function ByteCodeToString(ACode: TTopazVirtualByteCode; ASimple: Boolean
   ): UnicodeString;
@@ -431,6 +461,93 @@ class operator TTopazFunctionPrototype.=(a, b: TTopazFunctionPrototype
   ): Boolean;
 begin
   Result := a.Equals(b);
+end;
+
+{ TTopazMethodOverload }
+
+procedure TTopazMethodOverload.Reset;
+begin
+  FillChar(Prototype, SizeOf(Prototype), 0);
+  Code := nil;
+
+  Prototype.Flags := [fpfMethod];
+end;
+
+function TTopazMethodOverload.IsSmaller(const B: TTopazMethodOverload; const
+  AParams: array of Pointer): Boolean;
+begin
+  Result := Prototype.CompareHashCache < B.Prototype.CompareHashCache;
+end;
+
+{ TTopazMethod }
+
+constructor TTopazMethod.Create(AName: UnicodeString);
+begin
+  Name := UnicodeUpperCase(AName);
+  NameHash := TopazHash(PWideChar(Name), ByteLength(Name));
+  Overloads := nil;
+end;
+
+procedure TTopazMethod.AddOverload(APrototype: TTopazFunctionPrototype; ACode:
+  Pointer);
+var
+  mthov: TTopazMethodOverload;
+begin
+  mthov.Reset;
+  mthov.Prototype := APrototype;
+  mthov.Prototype.Flags += [fpfMethod];
+  mthov.Prototype.UpdateHash;
+  mthov.Code := ACode;
+
+  if GetOverloadID(mthov.Prototype.CompareHashCache) < 0 then
+    Insert(mthov, Overloads, Length(Overloads));
+
+  TTopazArraySorter.specialize Sort<TTopazMethodOverload>(Overloads, []);
+end;
+
+function TTopazMethod.GetOverloadID(ACompareHash: UInt64): SizeInt;
+var
+  l, h, p: SizeInt;
+begin
+  Result := -1;
+  l := 0;
+  h := Length(Overloads) - 1;
+
+  while l <= h do begin
+    p := l;
+    if Overloads[l].Prototype.CompareHashCache <> Overloads[h].Prototype.CompareHashCache then
+      p += ((ACompareHash - Overloads[l].Prototype.CompareHashCache) * (h - l)) div (Overloads[h].Prototype.CompareHashCache - Overloads[l].Prototype.CompareHashCache);
+    p := EnsureRange(p, l, h);
+
+    if Overloads[p].Prototype.CompareHashCache = ACompareHash then
+      exit(p);
+
+    if (p <= l + (h - l) div 2) then begin
+      p := l + (h - l) div 2;
+
+      if Overloads[p].Prototype.CompareHashCache = ACompareHash then
+        exit(p);
+
+      if ACompareHash < Overloads[p].Prototype.CompareHashCache then
+        h := p - 1
+      else
+        l := p + 1;
+    end else if ACompareHash < Overloads[p].Prototype.CompareHashCache then
+      h := p - 1
+    else
+      l := p + 1;
+  end;
+end;
+
+function TTopazMethod.FindOverload(ACompareHash: UInt64): PTopazMethodOverload;
+var
+  id: SizeInt;
+begin
+  Result := nil;
+  id := GetOverloadID(ACompareHash);
+
+  if id >= 0 then
+    Result := @Overloads[id];
 end;
 
 { TTopazVirtualMachineBase }

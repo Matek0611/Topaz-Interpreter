@@ -1445,9 +1445,9 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
     TryStrToQWord(FPrevious.Term{%H-}, v);
 
     if v > 255 then
-      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectChar(Char(v)))
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectWideChar(WideChar(v)))
     else
-      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectWideChar(WideChar(v)));
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectChar(Char(v)));
   end;
 
   procedure AnalyzeInteger; inline;

@@ -10,6 +10,8 @@ unit Topaz.ByteCode.GC;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$optimization orderfields on}
+{$align 1}
 
 interface
 
@@ -19,37 +21,17 @@ uses
 
 type
 
-  TTopazXReferenceAtomKind = (
-    rakNone := 0,
-    rakObject,
-    rakVar,
-    rakConst,
-    rakFunction
-  );
-
-  { TTopazXReferenceAtom }
-
-  TTopazXReferenceAtom = class(TTopazCloneableInterfacedObject)
-  protected
-    FRefKind: TTopazXReferenceAtomKind;
-  public
-    constructor Create;
-
-    property RefKind: TTopazXReferenceAtomKind read FRefKind;
-  end;
-
   TTopazXGarbageCollector = class;
 
   { TTopazXManagedObject }
 
-  TTopazXManagedObject = class(TTopazXReferenceAtom)
-  private
-    FConnections: SizeInt;
-    FNextConnection: TTopazXManagedObject;
-    FPrevConnection: TTopazXManagedObject;
+  TTopazXManagedObject = class
   protected
+    FConnections: SizeInt;
+    FNextConnection: Pointer;
+    FPrevConnection: Pointer;
     FCollector: TTopazXGarbageCollector;
-    FIsLiteral: Boolean;
+    FIsLiteral: ByteBool;
   public
     constructor Create;
 
@@ -64,7 +46,7 @@ type
     function ObjectKind: TTopazObjectKind; virtual;
     function Compare(A: TTopazXManagedObject): TValueRelationship; virtual;
     function RawClone: TTopazXManagedObject; virtual;
-    function CloneObject: Pointer; override;
+    function CloneObject: Pointer; virtual;
 
     function PerformUnaryOperationEx(const AOperator: TTopazSourceTokenKind): TTopazXManagedObject; virtual; overload;
     function PerformBinaryOperationEx(AOther: TTopazXManagedObject;
@@ -74,9 +56,7 @@ type
 
     property Collector: TTopazXGarbageCollector read FCollector;
     property Connections: SizeInt read FConnections;
-    property NextConnection: TTopazXManagedObject read FNextConnection;
-    property PrevConnection: TTopazXManagedObject read FPrevConnection;
-    property IsLiteral: Boolean read FIsLiteral write FIsLiteral;
+    property IsLiteral: ByteBool read FIsLiteral write FIsLiteral;
   end;
 
   { TTopazXGarbageCollector }
@@ -108,22 +88,12 @@ type
 
 implementation
 
-{ TTopazXReferenceAtom }
-
-constructor TTopazXReferenceAtom.Create;
-begin
-  inherited Create;
-
-  FRefKind := rakNone;
-end;
-
 { TTopazXManagedObject }
 
 constructor TTopazXManagedObject.Create;
 begin
   inherited Create;
 
-  FRefKind := rakObject;
   FConnections := 0;
   FCollector := nil;
   FNextConnection := nil;
@@ -247,7 +217,7 @@ begin
     curr := FRoot;
 
     while Assigned(curr) do begin
-      next := curr.FNextConnection;
+      next := TTopazXManagedObject(curr.FNextConnection);
 
       if curr.IsGarbage then
         Remove(curr);
@@ -272,7 +242,7 @@ begin
     curr := FRoot;
 
     while Assigned(curr) do begin
-      next := curr.FNextConnection;
+      next := TTopazXManagedObject(curr.FNextConnection);
       curr.Free;
       curr := next;
 
@@ -308,7 +278,7 @@ begin
     end;
 
     if Assigned(FRoot.FPrevConnection) then begin
-      pom := FRoot.FPrevConnection;
+      pom := TTopazXManagedObject(FRoot.FPrevConnection);
       FRoot.FPrevConnection := AObject;
       pom.FNextConnection := AObject;
       AObject.FPrevConnection := pom;
@@ -338,10 +308,10 @@ begin
     end;
 
     if Assigned(AObject.FPrevConnection) then
-      AObject.FPrevConnection.FNextConnection := AObject.FNextConnection;
+      TTopazXManagedObject(AObject.FPrevConnection).FNextConnection := AObject.FNextConnection;
 
     if Assigned(AObject.FNextConnection) then
-      AObject.FNextConnection.FPrevConnection := AObject.FPrevConnection;
+      TTopazXManagedObject(AObject.FNextConnection).FPrevConnection := AObject.FPrevConnection;
 
     AObject.Free;
   finally

@@ -11,6 +11,8 @@ unit Topaz.ByteCode.Interpreter;
 {$mode objfpc}{$H+}{$Q-}{$R-}
 {$modeswitch advancedrecords}
 {$modeswitch nestedprocvars}
+{$optimization orderfields on}
+{$align 1}
 {$WARN 4104 off : Implicit string type conversion from "$1" to "$2"}
 {$WARN 4105 off : Implicit string type conversion with potential data loss from "$1" to "$2"}
 {$WARN 6058 off : Call to subroutine "$1" marked as inline is not inlined}
@@ -33,7 +35,7 @@ type
 
   { TTopazXAtom }
 
-  TTopazXAtom = class(TTopazXReferenceAtom)
+  TTopazXAtom = class
   private
     FDocComment: TTopazSourceString;
   public
@@ -898,7 +900,6 @@ type
     property Data: Pointer read FData;
     property Typ: TTopazXType read FTyp;
     property TypData: TTopazXObjectTypData read FTypData;
-    property IsLiteral: Boolean read FIsLiteral write FIsLiteral;
   end;
 
   TTopazXAnyVariableKind = (vkAny, vkVariable, vkConstant, vkFunction, vkGeneric);
@@ -5567,7 +5568,6 @@ constructor TTopazXVariable.Create(AName: TTopazSourceString;
 begin
   inherited Create;
 
-  FRefKind := rakVar;
   FName := AName;
   FKind := vkVariable;
   FTyp := ATyp;
@@ -5609,7 +5609,6 @@ constructor TTopazXConstant.Create(AName: TTopazSourceString;
 begin
   inherited Create(AName, ATyp, ADefaultValue);
 
-  FRefKind := rakConst;
   FKind := vkConstant;
   FInitialized := Assigned(ADefaultValue);
 end;
@@ -5939,7 +5938,6 @@ begin
   inherited Create;
 
   FKind := vkFunction;
-  FRefKind := rakFunction;
   FName := TopazUpperCase(AName);
   FOverloads := TTopazXFunctionOverloads.Create();
 end;
@@ -6128,16 +6126,11 @@ begin
 
     for i := 0 to 255 do begin
       Add(TTopazXTypeNatural(FGlobalTypes[TopazInbuiltBasicHashes[okByte]]).CreateObjectTiny(i, true));
-      Add(TTopazXTypeNatural(FGlobalTypes[TopazInbuiltBasicHashes[okLongWord]]).CreateObjectNormal(i, true));
-      Add(TTopazXTypeNatural(FGlobalTypes[TopazInbuiltBasicHashes[okQWord]]).CreateObjectLong(i, true));
-      Add(TTopazXTypeInteger(FGlobalTypes[TopazInbuiltBasicHashes[okShortInt]]).CreateObjectTiny(i, true));
-      Add(TTopazXTypeInteger(FGlobalTypes[TopazInbuiltBasicHashes[okLongInt]]).CreateObjectNormal(i, true));
-      Add(TTopazXTypeInteger(FGlobalTypes[TopazInbuiltBasicHashes[okInt64]]).CreateObjectLong(i, true));
-      Add(TTopazXTypeFloat(FGlobalTypes[TopazInbuiltBasicHashes[okDouble]]).CreateObjectDouble(i, true));
       Add(TTopazXTypeChar(FGlobalTypes[TopazInbuiltBasicHashes[okChar]]).CreateObjectChar(Char(i), true));
-      Add(TTopazXTypeChar(FGlobalTypes[TopazInbuiltBasicHashes[okWideChar]]).CreateObjectWideChar(WideChar(i), true));
     end;
   end;
+
+  WriteLn(TTopazXObject.InstanceSize);
 end;
 
 procedure TTopazXVirtualMachine.RunByteCode(ACode: TTopazXRuntimeCode;
@@ -6804,7 +6797,7 @@ var
     else DoCallNormalFunc;
   end;
 
-  procedure DoFuncDecl; //inline;
+  procedure DoFuncDecl;
   var
     varfunc: TTopazXAnyVariable = nil;
     funcs: TTopazXFunction absolute varfunc;
