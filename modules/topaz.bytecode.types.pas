@@ -159,6 +159,7 @@ type
     procedure Reset;
 
     function IsSmaller(const B: TTopazMethodOverload; const AParams: array of Pointer): Boolean;
+    function IsCompatibile(ACompareHash: UInt64): Boolean;
   end;
 
   PTopazMethodOverload = ^TTopazMethodOverload;
@@ -176,6 +177,8 @@ type
     procedure AddOverload(APrototype: TTopazFunctionPrototype; ACode: Pointer);
     function GetOverloadID(ACompareHash: UInt64): SizeInt;
     function FindOverload(ACompareHash: UInt64): PTopazMethodOverload;
+
+    procedure ClearCache;
   end;
 
   { TTopazVirtualMachineBase }
@@ -479,6 +482,20 @@ begin
   Result := Prototype.CompareHashCache < B.Prototype.CompareHashCache;
 end;
 
+function TTopazMethodOverload.IsCompatibile(ACompareHash: UInt64): Boolean;
+var
+  i: SizeInt;
+begin
+  Result := Prototype.CompareHashCache = ACompareHash;
+
+  if Result then
+    exit;
+
+  for i := Low(CompatibileHashes) to High(CompatibileHashes) do
+    if CompatibileHashes[i] = ACompareHash then
+      exit(True);
+end;
+
 { TTopazMethod }
 
 constructor TTopazMethod.Create(AName: UnicodeString);
@@ -519,13 +536,13 @@ begin
       p += ((ACompareHash - Overloads[l].Prototype.CompareHashCache) * (h - l)) div (Overloads[h].Prototype.CompareHashCache - Overloads[l].Prototype.CompareHashCache);
     p := EnsureRange(p, l, h);
 
-    if Overloads[p].Prototype.CompareHashCache = ACompareHash then
+    if Overloads[p].IsCompatibile(ACompareHash) then
       exit(p);
 
     if (p <= l + (h - l) div 2) then begin
       p := l + (h - l) div 2;
 
-      if Overloads[p].Prototype.CompareHashCache = ACompareHash then
+      if Overloads[p].IsCompatibile(ACompareHash) then
         exit(p);
 
       if ACompareHash < Overloads[p].Prototype.CompareHashCache then
@@ -548,6 +565,14 @@ begin
 
   if id >= 0 then
     Result := @Overloads[id];
+end;
+
+procedure TTopazMethod.ClearCache;
+var
+  i: SizeInt;
+begin
+  for i := Low(Overloads) to High(Overloads) do
+    Overloads[i].CompatibileHashes := nil;
 end;
 
 { TTopazVirtualMachineBase }

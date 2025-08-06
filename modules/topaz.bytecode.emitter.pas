@@ -152,8 +152,6 @@ implementation
 uses Topaz.NativesAPI, Topaz.ByteCode.GC, Topaz.GPU;
 
 type
-  TTopazSourceTokenArrayHelper = specialize TTopazArrayHelper<TTopazSourceToken>;
-
   TTopazStringListBI = class(TTopazStringList)
   public
     function BICompareStr(const A, B: TTopazSourceString; const AParams: array of Pointer): Boolean;
