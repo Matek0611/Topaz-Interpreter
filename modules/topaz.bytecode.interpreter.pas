@@ -794,55 +794,52 @@ type
 
   TTopazXTypeRecordField = packed record
   public
+    Name: UnicodeString;
+    NameHash: UInt64;
     Offset: SizeUInt;
     XType: TTopazXType;
+    Size: SizeInt;
   end;
 
   { TTopazXTypeRecord }
 
   TTopazXTypeRecord = class(TTopazXType)
+  private
+    FFields: array of TTopazXTypeRecordField;
   public
-    //constructor Create; override;
+    constructor Create; override;
+    destructor Destroy; override;
+
+
   end;
 
   TTopazXFunctionPrototypes = class;
-
-  { TTopazXTypeInterfaceBaseVtbl }
-
-  TTopazXTypeInterfaceBaseVtbl = packed record
-    QueryInterface: function(this: Pointer; {$IFDEF FPC_HAS_CONSTREF}constref{$ELSE}const{$ENDIF} iid: TGuid; out obj): LongInt;{$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
-    AddRef: function(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
-    Release: function(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
-    Methods: array of Pointer;
-  end;
 
   { TTopazXTypeInterface }
 
   TTopazXTypeInterface = class(TTopazXType)
   private
-    FIID: TGUID;
-    FMethodIntf: TTopazXTypeInterfaceBaseVtbl;
     FParent: TTopazXTypeInterface;
-    FMethodPrototypes: TTopazXFunctionPrototypes;
-  protected
-    procedure InitBase; inline;
+    FEntry: TTopazInterfaceEntry;
   public
     constructor Create(AIID: TGUID; AParent: TTopazXTypeInterface = nil); reintroduce;
     destructor Destroy; override;
 
     property Parent: TTopazXTypeInterface read FParent;
-    property IID: TGUID read FIID;
-    property MethodIntf: TTopazXTypeInterfaceBaseVtbl read FMethodIntf;
-    property MethodPrototypes: TTopazXFunctionPrototypes read FMethodPrototypes;
+    property IID: TGUID read FEntry.IID;
   end;
 
   { TTopazXTypeClass }
 
   TTopazXTypeClass = class(TTopazXType)
+  private
+    FVMT: TTopazVMT;
+
+    function GetVMT: PTopazVMT;
   public
-    constructor Create; override;
+    constructor Create(constref AVMT: TTopazVMT); reintroduce;
 
-
+    property VMT: PTopazVMT read GetVMT;
   end;
 
   { TTopazXTypeMetaClass }
@@ -854,13 +851,6 @@ type
     constructor Create(const AOfClass: TTopazXTypeClass); reintroduce;
 
     property OfClass: TTopazXTypeClass read FOfClass;
-  end;
-
-  { TTopazXTypeGenerator }
-
-  TTopazXTypeGenerator = class(TTopazXTypeClass)
-  public
-
   end;
 
   { TTopazXObject }
@@ -5320,15 +5310,21 @@ begin
   Result := SizeOf(Pointer);
 end;
 
-{ TTopazXTypeInterface }
+{ TTopazXTypeRecord }
 
-procedure TTopazXTypeInterface.InitBase;
+constructor TTopazXTypeRecord.Create;
 begin
-  FMethodIntf.QueryInterface := @QueryInterfaceProc;
-  FMethodIntf.AddRef := @AddRefProc;
-  FMethodIntf.Release := @ReleaseProc;
-  FMethodIntf.Methods := nil;
+  inherited Create;
+
+  FFields := nil;
 end;
+
+destructor TTopazXTypeRecord.Destroy;
+begin
+  inherited Destroy;
+end;
+
+{ TTopazXTypeInterface }
 
 constructor TTopazXTypeInterface.Create(AIID: TGUID;
   AParent: TTopazXTypeInterface);
@@ -5338,26 +5334,53 @@ begin
   FKind := okInstance;
 
   FParent := AParent;
-  FMethodPrototypes := TTopazXFunctionPrototypes.Create;
-  FIID := AIID;
 
-  InitBase;
+  if Assigned(AParent) then
+    FEntry.Parent := @AParent.FEntry;
+
+  FEntry.IID := AIID;
+  FEntry.Offset := 0;
+  FEntry.RTTI := nil;
+  FEntry.VTable := nil;
 end;
 
 destructor TTopazXTypeInterface.Destroy;
 begin
-  FMethodPrototypes.Free;
+  //FMethodPrototypes.Free;
 
   inherited Destroy;
 end;
 
 { TTopazXTypeClass }
 
-constructor TTopazXTypeClass.Create;
+function TTopazXTypeClass.GetVMT: PTopazVMT;
+begin
+  Result := @FVMT;
+end;
+
+constructor TTopazXTypeClass.Create(constref AVMT: TTopazVMT);
+var
+  fproto: TTopazFunctionPrototype;
 begin
   inherited Create;
 
   FKind := okInstance;
+
+  FVMT := AVMT;
+
+  with FVMT.Methods.CodePtr do begin
+    QueryInterface := @QueryInterfaceProc;
+    AddRef := @AddRefProc;
+    Release := @ReleaseProc;
+  end;
+
+  //fproto. ...
+  fproto.UpdateHash;
+  with FVMT.Interfaces[0].RTTI[0] do begin
+    Create('QUERYINTERFACE');
+    AddOverload(FVM.FunctionPrototype[fproto.HashCache], FVMT.Methods.CodePtr.QueryInterface);
+  end;
+  //...
 end;
 
 { TTopazXTypeMetaClass }

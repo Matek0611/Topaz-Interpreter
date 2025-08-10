@@ -127,7 +127,7 @@ type
 
   { TTopazFunctionPrototype }
 
-  TTopazFunctionPrototype = packed record
+  TTopazFunctionPrototype = record
   public
     Params: packed record
       Properties: TTopazFunctionPrototypeParamProperties;
@@ -150,11 +150,12 @@ type
 
   { TTopazMethodOverload }
 
-  TTopazMethodOverload = packed record
+  TTopazMethodOverload = record
   public
-    Prototype: TTopazFunctionPrototype;
+    Prototype: PTopazFunctionPrototype;
     CompatibileHashes: array of UInt64;
-    Code: Pointer;
+    OffsetPtr: Pointer;
+    Attributes: array of Pointer;
   public
     procedure Reset;
 
@@ -166,7 +167,7 @@ type
 
   { TTopazMethod }
 
-  TTopazMethod = packed record
+  TTopazMethod = record
   public
     Name: UnicodeString;
     NameHash: UInt64;
@@ -174,11 +175,78 @@ type
   public
     constructor Create(AName: UnicodeString);
 
-    procedure AddOverload(APrototype: TTopazFunctionPrototype; ACode: Pointer);
+    procedure AddOverload(APrototype: PTopazFunctionPrototype; AOffsetPtr: Pointer);
     function GetOverloadID(ACompareHash: UInt64): SizeInt;
     function FindOverload(ACompareHash: UInt64): PTopazMethodOverload;
 
     procedure ClearCache;
+  end;
+
+  { TTopazField }
+
+  TTopazField = record
+  public
+    Name: UnicodeString;
+    NameHash: UInt64;
+    XType: Pointer;
+
+    case IsStatic: Boolean of
+      False: ();
+      True: (OffsetPtr: Pointer);
+  end;
+
+  { TTopazProperty }
+
+  TTopazProperty = record
+  public
+    Name: UnicodeString;
+    NameHash: UInt64;
+    XType: Pointer;
+    GetterPtr, SetterPtr: TTopazVirtualByteCode;
+  end;
+
+  PTopazInterfaceEntry = ^TTopazInterfaceEntry;
+
+  { TTopazInterfaceEntry }
+
+  TTopazInterfaceEntry = record
+  public
+    Parent: PTopazInterfaceEntry;
+    IID: TGuid;
+    VTable: Pointer;
+    Offset: SizeInt;
+    RTTI: array of TTopazMethod;
+  end;
+
+  { TTopazXIUnknown }
+
+  TTopazXIUnknown = packed record
+    QueryInterface: function(this: Pointer; {$IFDEF FPC_HAS_CONSTREF}constref{$ELSE}const{$ENDIF} iid: TGuid; out obj): LongInt;{$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
+    AddRef: function(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
+    Release: function(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
+    Methods: array of Pointer;
+  end;
+
+  PTopazVMT = ^TTopazVMT;
+
+  { TTopazVMT }
+
+  TTopazVMT = record
+  public
+    Parent: PTopazVMT;
+    Name: UnicodeString;
+    Fields: record
+      RTTI: array of TTopazField;
+      DataPtr: array of Pointer;
+    end;
+    Methods: record
+      RTTI: array of TTopazMethod;
+      CodePtr: TTopazXIUnknown;
+    end;
+    Interfaces: array of TTopazInterfaceEntry;
+    Properties: array of TTopazProperty;
+  public
+    procedure Init;
   end;
 
   { TTopazVirtualMachineBase }
@@ -470,23 +538,22 @@ end;
 
 procedure TTopazMethodOverload.Reset;
 begin
-  FillChar(Prototype, SizeOf(Prototype), 0);
-  Code := nil;
-
-  Prototype.Flags := [fpfMethod];
+  Prototype := nil;
+  CompatibileHashes := nil;
+  OffsetPtr := nil;
 end;
 
 function TTopazMethodOverload.IsSmaller(const B: TTopazMethodOverload; const
   AParams: array of Pointer): Boolean;
 begin
-  Result := Prototype.CompareHashCache < B.Prototype.CompareHashCache;
+  Result := Prototype^.CompareHashCache < B.Prototype^.CompareHashCache;
 end;
 
 function TTopazMethodOverload.IsCompatibile(ACompareHash: UInt64): Boolean;
 var
   i: SizeInt;
 begin
-  Result := Prototype.CompareHashCache = ACompareHash;
+  Result := Prototype^.CompareHashCache = ACompareHash;
 
   if Result then
     exit;
@@ -505,21 +572,32 @@ begin
   Overloads := nil;
 end;
 
-procedure TTopazMethod.AddOverload(APrototype: TTopazFunctionPrototype; ACode:
-  Pointer);
+procedure TTopazMethod.AddOverload(APrototype: PTopazFunctionPrototype;
+  AOffsetPtr: Pointer);
 var
   mthov: TTopazMethodOverload;
+  l, h, s: SizeInt;
 begin
   mthov.Reset;
   mthov.Prototype := APrototype;
-  mthov.Prototype.Flags += [fpfMethod];
-  mthov.Prototype.UpdateHash;
-  mthov.Code := ACode;
+  mthov.OffsetPtr := AOffsetPtr;
 
-  if GetOverloadID(mthov.Prototype.CompareHashCache) < 0 then
-    Insert(mthov, Overloads, Length(Overloads));
+  if GetOverloadID(mthov.Prototype^.CompareHashCache) >= 0 then
+    exit;
 
-  TTopazArraySorter.specialize Sort<TTopazMethodOverload>(Overloads, []);
+  l := Low(Overloads);
+  h := High(Overloads);
+
+  while l <= h do begin
+    s := (l + h) shr 1;
+
+    if Overloads[s].Prototype^.CompareHashCache < APrototype^.CompareHashCache then
+      l := s + 1
+    else
+      h := s - 1;
+  end;
+
+  Insert(mthov, Overloads, l);
 end;
 
 function TTopazMethod.GetOverloadID(ACompareHash: UInt64): SizeInt;
@@ -532,24 +610,24 @@ begin
 
   while l <= h do begin
     p := l;
-    if Overloads[l].Prototype.CompareHashCache <> Overloads[h].Prototype.CompareHashCache then
-      p += ((ACompareHash - Overloads[l].Prototype.CompareHashCache) * (h - l)) div (Overloads[h].Prototype.CompareHashCache - Overloads[l].Prototype.CompareHashCache);
+    if Overloads[l].Prototype^.CompareHashCache <> Overloads[h].Prototype^.CompareHashCache then
+      p += ((ACompareHash - Overloads[l].Prototype^.CompareHashCache) * (h - l)) div (Overloads[h].Prototype^.CompareHashCache - Overloads[l].Prototype^.CompareHashCache);
     p := EnsureRange(p, l, h);
 
     if Overloads[p].IsCompatibile(ACompareHash) then
       exit(p);
 
-    if (p <= l + (h - l) div 2) then begin
-      p := l + (h - l) div 2;
+    if (p <= l + (h - l) shr 1) then begin
+      p := l + (h - l) shr 1;
 
       if Overloads[p].IsCompatibile(ACompareHash) then
         exit(p);
 
-      if ACompareHash < Overloads[p].Prototype.CompareHashCache then
+      if ACompareHash < Overloads[p].Prototype^.CompareHashCache then
         h := p - 1
       else
         l := p + 1;
-    end else if ACompareHash < Overloads[p].Prototype.CompareHashCache then
+    end else if ACompareHash < Overloads[p].Prototype^.CompareHashCache then
       h := p - 1
     else
       l := p + 1;
@@ -573,6 +651,21 @@ var
 begin
   for i := Low(Overloads) to High(Overloads) do
     Overloads[i].CompatibileHashes := nil;
+end;
+
+{ TTopazVMT }
+
+procedure TTopazVMT.Init;
+begin
+  FillChar(Self, SizeOf(Self), 0);
+  SetLength(Interfaces, 1);
+  with Interfaces[0] do begin
+    Parent := nil;
+    IID := IUnknown;
+    VTable := @Methods.CodePtr;
+    Offset := 0;
+    SetLength(RTTI, 3);
+  end;
 end;
 
 { TTopazVirtualMachineBase }
