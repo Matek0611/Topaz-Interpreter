@@ -22,11 +22,53 @@ uses
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Regex, Topaz.ErrorCodes,
   Topaz.ByteCode.Types;
 
+procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdIO(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdTypes(AVM: TTopazVirtualMachineBase);
 
 implementation
 
-uses Topaz.ByteCode.Interpreter, Topaz.NativesAPI;
+uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.NativesAPI;
+
+procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
+var
+  vm: TTopazXVirtualMachine absolute AVM;
+  sysm: TTopazXModule;
+  typ: TTopazXType;
+  grec: TTopazXTypeRecord;
+begin
+  sysm := vm.Modules[Hash('SYSTEM')];
+
+  with sysm do begin
+    {$ifdef Windows}
+    typ := TTopazXTypeNatural.Create({$ifdef CPU64}tnsLong{$else}tnsNormal{$endif});
+    {$else}
+    typ := TTopazXTypeInteger.Create(tnsNormal);
+    {$endif}
+    typ.CustomName := 'THANDLE';
+    AddType(typ);
+
+    //...
+  end;
+
+  grec := TTopazXTypeRecord.Create('UUID', True);
+  grec.AddField(TTopazXTypeRecordField.Create(Hash('RAW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 16));
+  grec.AddField(TTopazXTypeRecordField.Create(Hash('DATA'), [
+    TTopazXTypeRecordField.Create(Hash('DATA1'), vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]]),
+    TTopazXTypeRecordField.Create(Hash('DATA2'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+    TTopazXTypeRecordField.Create(Hash('DATA3'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+    TTopazXTypeRecordField.Create(Hash('DATA4'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 8)
+  ]));
+  grec.AddField(TTopazXTypeRecordField.Create(Hash('RFC4122'), [
+    TTopazXTypeRecordField.Create(Hash('TIME_LOW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]]),
+    TTopazXTypeRecordField.Create(Hash('TIME_MID'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+    TTopazXTypeRecordField.Create(Hash('TIME_HI_AND_VERSION'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+    TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_HI_AND_RESERVED'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]),
+    TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_LOW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]),
+    TTopazXTypeRecordField.Create(Hash('NODE'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 6)
+  ]));
+  sysm.AddType(grec);
+end;
 
 procedure XPrint(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject);
@@ -78,6 +120,13 @@ begin
   fvar.Overloads.Add(fov);
   vm.AddGlobalVariable(fvar);
 
+
+end;
+
+procedure RegisterStdTypes(AVM: TTopazVirtualMachineBase);
+var
+  vm: TTopazXVirtualMachine absolute AVM;
+begin
 
 end;
 
