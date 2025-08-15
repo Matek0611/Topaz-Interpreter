@@ -3,6 +3,41 @@ module Types;
 type of
   
   CBool = Boolean;
-  CChar = Char;
+
+  CInt8 = TinyInteger;
+  CUInt8 = TinyNatural;
+  CInt16 = SmallInteger;
+  CUInt16 = SmallNatural;
+  CInt32 = Integer;
+  CUInt32 = Natural;
+  CInt64 = LongInteger;
+  CUInt64 = LongNatural;
+
+  CFloat = Single;
+  CDouble = Double;
+  CLongDouble = Double;
+
+  CChar = CInt8;
+  CUChar = CUInt8;
+
+  CShort = CInt16;
+  CUShort = CUInt16;
+  CLong = CInt32;
+  CULong = CUInt32;
+  CLongLong = CInt64;
+  CULongLong = CUInt64;
+
+  |if def(CPU16)|
+    CInt = CInt16;
+    CUInt = CUInt16;
+  |else|
+    CInt = CInt32;
+    CUInt = CUInt32;
+  |end|
+
+  CSigned = CInt;
+  CUnsigned = CUInt;
+
+  CSize_t = |if def(CPU64)|Long|end|Natural;
 
 end;

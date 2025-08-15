@@ -1835,6 +1835,16 @@ var
     //if name
   end;
 
+  procedure LValue;
+  begin
+
+  end;
+
+  function LIf: TTopazSourceString;
+  begin
+
+  end;
+
 begin
   Next;
   str := ReadIdentifier;
@@ -1845,10 +1855,12 @@ begin
   case str of
     'DEFINE': LDefine;
     'UNDEFINE': LUndefine;
-    //'VALUE': LValue;
-    //'IF': LIf;
+    '#': LValue;
+    'IF': LIf;
     else RaiseInvalidPrep;
   end;
+
+
 end;
 
 function TTopazSourceLexer.Tokenize(ALimit: Int64): TTopazSourceTokenArray;

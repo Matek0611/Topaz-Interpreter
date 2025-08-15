@@ -103,7 +103,7 @@ type
     function NameHash: UInt32;
     function TypeSize: SizeInt; virtual;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted: TTopazXObject): Boolean; virtual;
-    function IsAuto: Boolean;
+    function IsAuto: Boolean; virtual;
     function ObjectHash(AObject: TTopazXObject): UInt64; virtual;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; virtual;
     function CurrentKind: TTopazObjectKind; virtual;
@@ -118,6 +118,31 @@ type
   TTopazXTypeClassOf = class of TTopazXType;
 
   TTopazXTypes = class(specialize TTopazXClassIdentifiersMap<TTopazXType>);
+
+  { TTopazXTypeAlias }
+
+  TTopazXTypeAlias = class(TTopazXType)
+  private
+    FBaseType: TTopazXType;
+  public
+    constructor Create(AName: TTopazSourceString; ABaseType: TTopazXType); reintroduce;
+
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+    function CopyData(AObject: TTopazXObject): Pointer; override;
+    procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); override;
+    function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean): Pointer; override;
+    function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
+    function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted: TTopazXObject): Boolean; override;
+    function IsAuto: Boolean; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
+    function CurrentKind: TTopazObjectKind; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+
+    property BaseType: TTopazXType read FBaseType;
+  end;
 
   { TTopazXTypeAutoData }
 
@@ -1272,6 +1297,8 @@ type
 
     procedure AddGlobalType(AType: TTopazXType);
     procedure AddGlobalVariable(AVarConst: TTopazXAnyVariable);
+    function AddAliasType(AName: UnicodeString; ATypeID: UInt32;
+      AModuleID: UInt32 = 0): Boolean; override;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; override;
 
@@ -1535,6 +1562,91 @@ end;
 function TTopazXType.WithoutRef(AObject: TTopazXObject): TTopazXType;
 begin
   Result := AObject.Typ;
+end;
+
+{ TTopazXTypeAlias }
+
+constructor TTopazXTypeAlias.Create(AName: TTopazSourceString; ABaseType:
+  TTopazXType);
+begin
+  inherited Create;
+
+  FCustomName := TopazUpperCase(AName);
+  FBaseType := ABaseType;
+end;
+
+function TTopazXTypeAlias.CompatibileWith(const AType: TTopazXType):
+  TTopazXTypeCompabilityLevel;
+begin
+  Result := FBaseType.CompatibileWith(AType);
+end;
+
+procedure TTopazXTypeAlias.InitializeObject(AObject: TTopazXObject);
+begin
+  FBaseType.InitializeObject(AObject);
+end;
+
+procedure TTopazXTypeAlias.FinalizeObject(AObject: TTopazXObject);
+begin
+  FBaseType.FinalizeObject(AObject);
+end;
+
+function TTopazXTypeAlias.CopyData(AObject: TTopazXObject): Pointer;
+begin
+  Result := FBaseType.CopyData(AObject);
+end;
+
+procedure TTopazXTypeAlias.Assign(AFrom: Pointer; ATo, APrev: TTopazXObject);
+begin
+  FBaseType.Assign(AFrom, ATo, APrev);
+end;
+
+function TTopazXTypeAlias.GetExternalPointer(AObject: TTopazXObject; out AFree:
+  Boolean): Pointer;
+begin
+  Result := FBaseType.GetExternalPointer(AObject, AFree);
+end;
+
+function TTopazXTypeAlias.AsString(AObject: TTopazXObject; var ASeen:
+  TTopazXObjectArray): UnicodeString;
+begin
+  Result := FBaseType.AsString(AObject, ASeen);
+end;
+
+function TTopazXTypeAlias.TypeSize: SizeInt;
+begin
+  Result := FBaseType.TypeSize;
+end;
+
+function TTopazXTypeAlias.Cast(AObject: TTopazXObject; AType: TTopazXType; out
+  ACasted: TTopazXObject): Boolean;
+begin
+  Result := FBaseType.Cast(AObject, AType, ACasted);
+
+  if Result and Assigned(ACasted) then
+    ACasted.FTyp := Self;
+end;
+
+function TTopazXTypeAlias.IsAuto: Boolean;
+begin
+  Result := FBaseType.IsAuto;
+end;
+
+function TTopazXTypeAlias.Compare(AThisTyped, AAnother: TTopazXObject):
+  TValueRelationship;
+begin
+  Result := FBaseType.Compare(AThisTyped, AAnother);
+end;
+
+function TTopazXTypeAlias.CurrentKind: TTopazObjectKind;
+begin
+  Result := FBaseType.CurrentKind;
+end;
+
+function TTopazXTypeAlias.GetMember(ABase: TTopazXObject; const ANameHash:
+  UInt32): TTopazXObject;
+begin
+  Result := FBaseType.GetMember(ABase, ANameHash);
 end;
 
 { TTopazXTypeAutoData }
@@ -7292,11 +7404,41 @@ begin
   FGlobalVarConst[nhash] := AVarConst;
 end;
 
+function TTopazXVirtualMachine.AddAliasType(AName: UnicodeString; ATypeID:
+  UInt32; AModuleID: UInt32): Boolean;
+var
+  tmod: TTopazXModule;
+  typ, restyp: TTopazXType;
+  hname: UInt32;
+begin
+  Result := false;
+  typ := TTopazXType(GetType(AModuleID, ATypeID));
+
+  if not Assigned(typ) or (AName = '') then
+    exit;
+
+  AName := TopazUpperCase(AName);
+  hname := Hash(AName);
+
+  if HasType(AModuleID, hname) or HasGlobalType(hname) then
+    exit;
+
+  restyp := TTopazXTypeAlias.Create(AName, typ);
+  restyp.FVM := Self;
+
+  if FModules.FindOnly(AModuleID, tmod) then
+    tmod.AddType(restyp)
+  else
+    FGlobalTypes[hname] := restyp;
+
+  Result := true;
+end;
+
 function TTopazXVirtualMachine.AddArrayType(AName: UnicodeString;
   ATypeID: UInt32; AModuleID: UInt32): Boolean;
 var
   tmod: TTopazXModule;
-  typ: TTopazXType;
+  typ, restyp: TTopazXType;
   tname: UnicodeString;
   hname: UInt32;
 begin
@@ -7306,16 +7448,22 @@ begin
   if not Assigned(typ) then
     exit;
 
-  tname := 'ARRAY(' + typ.Name + ')';
+  if AName = '' then
+    tname := 'ARRAY(' + typ.Name + ')'
+  else
+    tname := AName;
   hname := Hash(tname);
 
   if HasType(AModuleID, hname) or HasGlobalType(hname) then
-    exit(true);
+    exit;
+
+  restyp := TTopazXTypeArray.Create(typ);
+  restyp.FVM := Self;
 
   if FModules.FindOnly(AModuleID, tmod) then
-    tmod.AddType(TTopazXTypeArray.Create(typ))
+    tmod.AddType(restyp)
   else
-    FGlobalTypes[hname] := TTopazXTypeArray.Create(typ);
+    FGlobalTypes[hname] := restyp;
 
   Result := true;
 end;

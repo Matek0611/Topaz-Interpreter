@@ -40,7 +40,7 @@ type
     function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
-    procedure ProcessAttributes(out AStmt: TTopazStatement);
+    procedure ProcessAttributes(out AStmt: TTopazStatement; AOnlyAttr: Boolean = False);
     procedure CheckNilCondition(const AExpr: TTopazExpression);
 
     function StmtBlock: TTopazStatements;
@@ -299,12 +299,15 @@ begin
   Next;
 end;
 
-procedure TTopazXParser.ProcessAttributes(out AStmt: TTopazStatement);
+procedure TTopazXParser.ProcessAttributes(out AStmt: TTopazStatement; AOnlyAttr
+  : Boolean);
 var
   i: SizeInt;
   attr: TTopazAttributeExpression;
   params: TTopazExpressions;
 begin
+  AStmt := nil;
+
   if Assigned(FLastAttributes) then
     FreeAndNil(FLastAttributes);
 
@@ -349,7 +352,8 @@ begin
       FLastAttributes.Add(attr);
     end;
 
-    AStmt := StmtDeclaration();
+    if not AOnlyAttr then
+      AStmt := StmtDeclaration();
   except
     on e: Exception do begin
       if Assigned(FLastAttributes) then
@@ -405,8 +409,15 @@ begin
         Next; // ignore extra semicolons
       stkDocComment:
         UpdateLastDoc;
-      stkAt:
+      stkAt: begin
         ProcessAttributes(Result);
+
+        if not (Result.Kind in [skVarConstDecl, skFuncDecl]) then
+          if Assigned(Result) then
+            raise ETopazSyntaxError.Create(Result.StartPos, Result.EndPos, secIllegalExpression, [])
+          else
+            raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
+      end;
       stkBegin: begin
         Next;
         try
@@ -780,8 +791,72 @@ begin
 end;
 
 function TTopazXParser.StmtType: TTopazStatement;
+
+  function AnalyzeBasicType(AName: TTopazSourceToken): TTopazStatement;
+  begin
+    Result := TTopazBasicTypeDeclStatement.Create(AName, ElmtTypeDecl());
+  end;
+
+  function AnalyzeRecordUnion(AName: TTopazSourceToken): TTopazStatement;
+  begin
+
+  end;
+
+  function AnalyzeType: TTopazStatement;
+  var
+    dummy: TTopazStatement = nil;
+    name: TTopazSourceToken;
+  begin
+    Result := nil;
+    if Check(stkAt) then
+      ProcessAttributes(dummy, True)
+    else
+      FreeAndNil(FLastAttributes);
+    Expect(stkIdentifier);
+    name := FPrevious;
+    Expect(stkEqual);
+
+    if Assigned(FLastAttributes) and not (FCurrent.Kind in [stkRecord, stkUnion, stkClass, stkInterface]) then
+      raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidTypeDeclaration, []);
+
+    case FCurrent.Kind of
+      stkRecord, stkUnion:
+        Result := AnalyzeRecordUnion(name);
+      // todo
+      else
+        Result := AnalyzeBasicType(name);
+    end;
+
+    Expect(stkSemicolon);
+  end;
+
+  function MultipleTypes: TTopazStatement;
+  var
+    stmts: TTopazStatements;
+  begin
+    Result := nil;
+    stmts := TTopazStatements.Create();
+
+    try
+      while not Match([stkEnd]) do
+        stmts.Add(AnalyzeType());
+
+      Expect(stkSemicolon);
+      Result := TTopazPackStatement.Create(stmts);
+    except
+      FreeAndNil(stmts);
+
+      if Assigned(Result) then
+        FreeAndNil(Result);
+
+      raise;
+    end;
+  end;
 begin
-  //
+  if Match([stkOf]) then
+    Result := MultipleTypes
+  else
+    Result := AnalyzeType;
 end;
 
 function TTopazXParser.StmtExpression(const ASemicolon: Boolean
@@ -2770,6 +2845,30 @@ var
 
   end;
 
+  procedure HandleDuplicatedTypes(s: TTopazStatement; AID: UInt32; AName: TTopazSourceString); inline;
+  begin
+    if FVM.HasGlobalType(AID) or FVM.HasType(AModuleID, AID) then
+      raise ETopazSyntaxError.Create(s.StartPos, s.EndPos, secDuplicateIdentifier, [AName]);
+  end;
+
+  procedure AnalyzeBasicTypeDeclStatement(s: TTopazBasicTypeDeclStatement);
+  var
+    name: TTopazSourceString;
+    hname: UInt32;
+  begin
+    name := TopazUpperCase(s.Name.Term);
+    hname := Hash(name);
+    HandleDuplicatedTypes(s, hname, name);
+
+    case s.BaseType.Kind of
+      ekTypeDecl:
+        FVM.AddAliasType(name, Hash(TopazUpperCase(TTopazTypeDeclExpression(s.BaseType).Identifier.Term)), AModuleID);
+      ekTypeDeclArray:
+        FVM.AddArrayType(name, Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclArrayExpression(s.BaseType).ArrayType).Identifier.Term)), AModuleID);
+      // todo
+    end;
+  end;
+
   procedure AnalyzeStatement(s: TTopazStatement; var r: TUsedRegisters);
   var
     h, vreg: UInt32;
@@ -2915,6 +3014,8 @@ var
         UpdateVirtualCodeBreakpoint(VirtualCode, s);
         AddVirtualCode(VirtualCode);
       end;
+      skBasicTypeDecl:
+        AnalyzeBasicTypeDeclStatement(TTopazBasicTypeDeclStatement(s));
       skIf: begin
         VirtualCode.Reset;
         VirtualCode.Instruction := viTest;

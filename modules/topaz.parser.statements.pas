@@ -127,6 +127,23 @@ type
   TTopazVarConstDeclStatements = specialize TTopazObjectList<TTopazVarConstDeclStatement>;
   TTopazFuncDeclStatements = specialize TTopazObjectList<TTopazFuncDeclStatement>;
 
+  { TTopazBasicTypeDeclStatement }
+
+  TTopazBasicTypeDeclStatement = class(TTopazStatement)
+  private
+    FBaseType: TTopazExpression;
+    FName: TTopazSourceToken;
+  public
+    constructor Create(const AName: TTopazSourceToken; ABaseType: TTopazExpression); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazStatement; override;
+
+    property Name: TTopazSourceToken read FName write FName;
+    property BaseType: TTopazExpression read FBaseType write FBaseType;
+  end;
+
   { TTopazPropertyDeclStatement }
 
   TTopazPropertyDeclStatement = class(TTopazStatement)
@@ -738,6 +755,38 @@ begin
   Result := TTopazFuncDeclStatement.Create(FName);
   Result.FPrototype.Assign(FPrototype);
   Result.FBody := SafeClone(FBody);
+  CloneBasics(Result);
+end;
+
+{ TTopazBasicTypeDeclStatement }
+
+constructor TTopazBasicTypeDeclStatement.Create(const AName: TTopazSourceToken; ABaseType
+  : TTopazExpression);
+begin
+  inherited Create;
+
+  FKind := skBasicTypeDecl;
+
+  FName := AName;
+  FBaseType := ABaseType;
+end;
+
+destructor TTopazBasicTypeDeclStatement.Destroy;
+begin
+  if Assigned(FBaseType) then
+    FBaseType.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazBasicTypeDeclStatement.AsString: TTopazSourceString;
+begin
+  Result := '<basic type "' + FName.Term + '">';
+end;
+
+function TTopazBasicTypeDeclStatement.Clone: TTopazStatement;
+begin
+  Result := TTopazBasicTypeDeclStatement.Create(FName, SafeClone(FBaseType));
   CloneBasics(Result);
 end;
 

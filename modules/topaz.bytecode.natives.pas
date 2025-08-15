@@ -40,12 +40,8 @@ begin
   sysm := vm.Modules[Hash('SYSTEM')];
 
   with sysm do begin
-    {$ifdef Windows}
-    typ := TTopazXTypeNatural.Create({$ifdef CPU64}tnsLong{$else}tnsNormal{$endif});
-    {$else}
-    typ := TTopazXTypeInteger.Create(tnsNormal);
-    {$endif}
-    typ.CustomName := 'THANDLE';
+    typ := {$ifdef Windows}TTopazXTypeNatural{$else}TTopazXTypeInteger{$endif}.Create({$ifdef CPU64}tnsLong{$else}tnsNormal{$endif});
+    typ.CustomName := 'HANDLE';
     AddType(typ);
 
     //...

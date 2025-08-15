@@ -272,7 +272,10 @@ type
     function GetPreprocessorEx: Pointer; virtual;
     function GetObjectDataPtr(AObject: Pointer): Pointer; virtual;
     function GetObjectKind(AObject: Pointer): Byte; virtual;
-    function AddArrayType(AName: UnicodeString; ATypeID: UInt32; AModuleID: UInt32 = 0): Boolean; virtual;
+    function AddAliasType(AName: UnicodeString; ATypeID: UInt32;
+      AModuleID: UInt32 = 0): Boolean; virtual;
+    function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
+      AModuleID: UInt32 = 0): Boolean; virtual;
 
     function CreateObjectUnicode(AText: UnicodeString): Pointer; virtual;
     function CreateObjectChar(AChar: Char): Pointer; virtual;
@@ -779,6 +782,12 @@ end;
 function TTopazVirtualMachineBase.GetObjectKind(AObject: Pointer): Byte;
 begin
   Result := 0;
+end;
+
+function TTopazVirtualMachineBase.AddAliasType(AName: UnicodeString; ATypeID:
+  UInt32; AModuleID: UInt32): Boolean;
+begin
+  Result := false;
 end;
 
 function TTopazVirtualMachineBase.AddArrayType(AName: UnicodeString;
