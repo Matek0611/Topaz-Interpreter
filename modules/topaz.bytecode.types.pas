@@ -182,6 +182,8 @@ type
     procedure ClearCache;
   end;
 
+  TTopazMethodTable = array of TTopazMethod;
+
   { TTopazField }
 
   TTopazField = record
@@ -211,11 +213,10 @@ type
 
   TTopazInterfaceEntry = record
   public
-    Parent: PTopazInterfaceEntry;
     IID: TGuid;
     VTable: Pointer;
     Offset: SizeInt;
-    RTTI: array of TTopazMethod;
+    RTTI: TTopazMethodTable;
   end;
 
   { TTopazXIUnknown }
@@ -240,7 +241,7 @@ type
       DataPtr: array of Pointer;
     end;
     Methods: record
-      RTTI: array of TTopazMethod;
+      RTTI: TTopazMethodTable;
       CodePtr: TTopazXIUnknown;
     end;
     Interfaces: array of TTopazInterfaceEntry;

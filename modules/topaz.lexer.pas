@@ -83,6 +83,7 @@ type
   TTopazSourceDefineNode = class;
   TTopazSourceDefineNodeList = class;
   TTopazSourceLexerData = class;
+  TTopazSourceDefineList = class;
 
   { TTopazSourceDefineItem }
 
@@ -221,6 +222,7 @@ type
 
   TTopazSourceLexerData = class
   private
+    FCallCount: SizeInt;
     FDefines: TTopazSourceDefineList;
     FOnMessage: TTopazSourceLexerDataMsgProc;
   public
@@ -230,12 +232,13 @@ type
     procedure SendMessage(AKind: TTopazHintDirectiveKind; AMessage: TTopazSourceString);
 
     function Parse(ACode: TTopazSourceString): TTopazSourceDefineNode;
-    function Evaluate(AExpression: TTopazSourceString): TTopazSourceDefineItemValue;
+    function Evaluate(AExpression: TTopazSourceString; AParamDefines: TTopazSourceDefineList = nil): TTopazSourceDefineItemValue; overload;
+    function Evaluate(ANode: TTopazSourceDefineNode; AParamDefines: TTopazSourceDefineList = nil): TTopazSourceDefineItemValue; overload;
 
     procedure ResetDefines;
     procedure AddDefine(AName: TTopazSourceString; AValue: TTopazSourceDefineItemValue); inline;
     procedure Undefine(AName: TTopazSourceString);
-    procedure SetDefine(AName: TTopazSourceString; AValue: TTopazSourceDefineItem); inline;
+    function SetDefine(AName: TTopazSourceString; AValue: TTopazSourceDefineItem): Boolean; inline;
     function GetDefine(AName: TTopazSourceString): TTopazSourceDefineItem;
 
     property OnMessage: TTopazSourceLexerDataMsgProc read FOnMessage write FOnMessage;
@@ -243,6 +246,18 @@ type
   end;
 
   TTopazSourceLexer = class;
+
+  { TTopazSourceLexerPositionRange }
+
+  TTopazSourceLexerPositionRange = record
+  public
+    StartPos, BackPos: TTopazSourcePosition;
+    LastIndex: SizeInt;
+  public
+    constructor Create(AStartPos, ABackPos: TTopazSourcePosition; ALastID: SizeInt);
+  end;
+
+  TTopazSourceLexerPositionRanges = array of TTopazSourceLexerPositionRange;
 
   { TTopazSourceLexer }
 
@@ -257,6 +272,7 @@ type
     FNextTokens: TTopazSourceTokenArray;
     FNextTokenPos: SizeInt;
     FExtraStopChars: TSysCharSet;
+    FRanges: TTopazSourceLexerPositionRanges;
   public
     constructor Create(const AFileName, ACode: TTopazSourceString);
     constructor Create;
@@ -293,6 +309,8 @@ type
   function TokensToString(const ATokens: TTopazSourceTokenArray): TTopazSourceString;
 
 const
+  TOPAZSOURCELEXER_MAX_CALL_DEPTH = High(UInt16);
+
   TOPAZSOURCELEXER_KEYWORDS_TOKENS_SET: set of TTopazSourceTokenKind = [
     stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
     stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
@@ -473,7 +491,7 @@ begin
   Result := AsString;
 
   if Kind = vkString then
-    Result := #39 + AsString + #39;
+    Result := #39 + Result + #39;
 end;
 
 class operator TTopazSourceDefineItemValue.+(a: TTopazSourceDefineItemValue
@@ -588,6 +606,8 @@ begin
       Result := TTopazSourceDefineItemValue.Create(a.DataInteger - b.AsInteger);
     vkDouble:
       Result := TTopazSourceDefineItemValue.Create(a.DataDouble - b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(Ord(a.DataBoolean) - Ord(b.AsBoolean));
     else Result := UndefinedSourceDefineValue;
   end;
 end;
@@ -600,6 +620,8 @@ begin
       Result := TTopazSourceDefineItemValue.Create(a.DataInteger * b.AsInteger);
     vkDouble:
       Result := TTopazSourceDefineItemValue.Create(a.DataDouble * b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(Ord(a.DataBoolean) * Ord(b.AsBoolean));
     else Result := UndefinedSourceDefineValue;
   end;
 end;
@@ -612,6 +634,8 @@ begin
       Result := TTopazSourceDefineItemValue.Create(a.DataInteger / b.AsInteger);
     vkDouble:
       Result := TTopazSourceDefineItemValue.Create(a.DataDouble / b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(Ord(a.DataBoolean) / Ord(b.AsBoolean));
     else Result := UndefinedSourceDefineValue;
   end;
 end;
@@ -624,6 +648,8 @@ begin
       Result := TTopazSourceDefineItemValue.Create(a.DataInteger div b.AsInteger);
     vkDouble:
       Result := TTopazSourceDefineItemValue.Create(a.DataDouble / b.AsDouble);
+    vkBoolean:
+      Result := TTopazSourceDefineItemValue.Create(Ord(a.DataBoolean) / Ord(b.AsBoolean));
     else Result := UndefinedSourceDefineValue;
   end;
 end;
@@ -755,16 +781,29 @@ end;
 
 function TTopazSourceDefineItem.Invoke(AParams: TTopazSourceDefineNodeList;
   AData: TTopazSourceLexerData): TTopazSourceDefineItemValue;
+var
+  i: SizeInt;
+  pdefs: TTopazSourceDefineList = nil;
 begin
   Result := UndefinedSourceDefineValue;
 
-  if not Assigned(AData) or not Assigned(AParams) or (AParams.Count <> Length(FParams)) then exit;
+  if not Assigned(AData) or not Assigned(AParams) or (AParams.Count <> Length(FParams))
+    or CustomInvoke(AParams, AData, Result) or not Assigned(FBody) then
+      exit;
 
-  if CustomInvoke(AParams, AData, Result) then exit;
+  try
+    if not AParams.Empty then begin
+      pdefs := TTopazSourceDefineList.Create;
 
-  if not Assigned(FBody) then exit;
+      for i := 0 to AParams.Count - 1 do
+        pdefs[FParams[i]] := TTopazSourceDefineItem.Create(FParams[i], AData.Evaluate(AParams[i]));
+    end;
 
-  //...
+    Result := AData.Evaluate(FBody, pdefs);
+  finally
+    if Assigned(pdefs) then
+      FreeAndNil(pdefs);
+  end;
 end;
 
 { TTopazSourceDefineItemNativeFunctionDEF }
@@ -905,6 +944,7 @@ begin
 
   FOnMessage := AMessage;
   FDefines := TTopazSourceDefineList.Create;
+  FCallCount := 0;
 
   ResetDefines;
 end;
@@ -1099,8 +1139,24 @@ begin
   end;
 end;
 
-function TTopazSourceLexerData.Evaluate(AExpression: TTopazSourceString
-  ): TTopazSourceDefineItemValue;
+function TTopazSourceLexerData.Evaluate(AExpression: TTopazSourceString;
+  AParamDefines: TTopazSourceDefineList): TTopazSourceDefineItemValue;
+var
+  node: TTopazSourceDefineNode;
+begin
+  Result := UndefinedSourceDefineValue;
+
+  node := Parse(AExpression);
+  if Assigned(node) then
+  try
+    Result := Evaluate(node, AParamDefines);
+  finally
+    node.Free;
+  end;
+end;
+
+function TTopazSourceLexerData.Evaluate(ANode: TTopazSourceDefineNode;
+  AParamDefines: TTopazSourceDefineList): TTopazSourceDefineItemValue;
 
   function Analyze(ANode: TTopazSourceDefineNode): TTopazSourceDefineItemValue;
   var
@@ -1114,7 +1170,9 @@ function TTopazSourceLexerData.Evaluate(AExpression: TTopazSourceString
         Result := TTopazSourceDefineNodeLiteral(ANode).Value;
       nkSymbol: begin
         Result := UndefinedSourceDefineValue;
-        item := GetDefine(TTopazSourceDefineNodeSymbol(ANode).Name);
+
+        if not Assigned(AParamDefines) or not AParamDefines.FindOnly(TTopazSourceDefineNodeSymbol(ANode).Name, item) then
+          item := GetDefine(TTopazSourceDefineNodeSymbol(ANode).Name);
 
         if Assigned(item) then
           Result := item.Value
@@ -1171,24 +1229,20 @@ function TTopazSourceLexerData.Evaluate(AExpression: TTopazSourceString
         Result := UndefinedSourceDefineValue;
         item := GetDefine(TTopazSourceDefineNodeFunction(ANode).Name);
 
-        if Assigned(item) then
-          Result := item.Invoke(TTopazSourceDefineNodeFunction(ANode).Params, self);
+        if Assigned(item) and (FCallCount < TOPAZSOURCELEXER_MAX_CALL_DEPTH) then begin
+          InterlockedIncrement64(FCallCount);
+          try
+            Result := item.Invoke(TTopazSourceDefineNodeFunction(ANode).Params, self);
+          finally
+            InterlockedDecrement64(FCallCount);
+          end;
+        end;
       end;
     end;
   end;
 
-var
-  node: TTopazSourceDefineNode;
 begin
-  Result := UndefinedSourceDefineValue;
-
-  node := Parse(AExpression);
-  if Assigned(node) then
-  try
-    Result := Analyze(node);
-  finally
-    node.Free;
-  end;
+  Result := Analyze(ANode);
 end;
 
 procedure TTopazSourceLexerData.ResetDefines;
@@ -1226,8 +1280,13 @@ end;
 
 procedure TTopazSourceLexerData.AddDefine(AName: TTopazSourceString;
   AValue: TTopazSourceDefineItemValue);
+var
+  item: TTopazSourceDefineItem;
 begin
-  FDefines[TopazUpperCase(AName)] := TTopazSourceDefineItem.Create(AName, AValue);
+  item := TTopazSourceDefineItem.Create(AName, AValue);
+
+  if not SetDefine(AName, item) then
+    FreeAndNil(item);
 end;
 
 procedure TTopazSourceLexerData.Undefine(AName: TTopazSourceString);
@@ -1235,18 +1294,24 @@ begin
   FDefines.Remove(AName);
 end;
 
-procedure TTopazSourceLexerData.SetDefine(AName: TTopazSourceString;
-  AValue: TTopazSourceDefineItem);
+function TTopazSourceLexerData.SetDefine(AName: TTopazSourceString; AValue:
+  TTopazSourceDefineItem): Boolean;
 var
   n: TTopazSourceString;
 begin
-  if not Assigned(AValue) then exit;
+  Result := False;
+
+  if not Assigned(AValue) or (AName = '') then
+    exit;
+
   n := TopazUpperCase(AName);
 
   if FDefines.FindOnly(n) then
     SendMessage(hdWarning, UnicodeFormat(TopazSyntaxErrorNames[secDuplicateIdentifier], [AName]))
-  else
+  else begin
     FDefines[n] := AValue;
+    Result := True;
+  end;
 end;
 
 function TTopazSourceLexerData.GetDefine(AName: TTopazSourceString
@@ -1254,6 +1319,16 @@ function TTopazSourceLexerData.GetDefine(AName: TTopazSourceString
 begin
   if not FDefines.FindOnly(TopazUpperCase(AName), Result) then
     SendMessage(hdWarning, UnicodeFormat(TopazSyntaxErrorNames[secIdentifierNotFound], [AName]));
+end;
+
+{ TTopazSourceLexerPositionRange }
+
+constructor TTopazSourceLexerPositionRange.Create(AStartPos, ABackPos:
+  TTopazSourcePosition; ALastID: SizeInt);
+begin
+  StartPos := AStartPos;
+  BackPos := ABackPos;
+  LastIndex := ALastID;
 end;
 
 { TTopazSourceLexer }
@@ -1302,6 +1377,7 @@ begin
   FPosition := TTopazSourcePosition.Create(ACode, AFileName);
   SetLength(FNextTokens, 0);
   FNextTokenPos := 0;
+  FRanges := nil;
 
   Next;
 end;
@@ -1318,6 +1394,7 @@ begin
   Result.FNextTokens := Copy(FNextTokens, 0, Length(FNextTokens));
   Result.FNextTokenPos := FNextTokenPos;
   Result.FTokens.Assign(FTokens);
+  Result.FRanges := Copy(FRanges);
 end;
 
 procedure TTopazSourceLexer.Assign(const ALexer: TTopazSourceLexer);
@@ -1334,7 +1411,16 @@ end;
 
 procedure TTopazSourceLexer.Next;
 begin
-  FPosition.Next(FCurrent);
+  if Length(FRanges) > 0 then begin
+    while FPosition.Index = FRanges[High(FRanges)].LastIndex do begin
+      if Length(FRanges) = 1 then
+        FPosition := FRanges[High(FRanges)].BackPos
+      else
+        FPosition := FRanges[High(FRanges) - 1].StartPos;
+
+      Delete(FRanges, High(FRanges), 1);
+    end;
+  end else FPosition.Next(FCurrent);
 
   if FPosition.Index <= Length(FCode) then
     FCurrent := FCode[FPosition.Index]
@@ -1346,10 +1432,13 @@ procedure TTopazSourceLexer.SkipSingleComment;
 begin
   Next;
 
-  while not (FCurrent in [#0, #10, #13]) do Next;
+  while not (FCurrent in [#0, #10, #13]) do
+    Next;
 
   Next;
-  if FCurrent = #10 then Next;
+
+  if FCurrent = #10 then
+    Next;
 end;
 
 procedure TTopazSourceLexer.SkipMultiComment;
@@ -1393,7 +1482,8 @@ end;
 
 procedure TTopazSourceLexer.SkipWhitespaces;
 begin
-  while (FCurrent > #0) and TCharacter.IsWhiteSpace(FCurrent) do Next;
+  while (FCurrent > #0) and TCharacter.IsWhiteSpace(FCurrent) do
+    Next;
 end;
 
 procedure TTopazSourceLexer.ConsumeString;
@@ -1749,8 +1839,6 @@ end;
 procedure TTopazSourceLexer.ConsumePreprocessor;
 var
   str: TTopazSourceString = '';
-  sp: TTopazSourcePosition;
-  is_comment: Boolean = false;
 
   {
   |if def(symbol) ~ comment|
@@ -1787,15 +1875,15 @@ var
   begin
     while (FCurrent <> #0) do begin
       case FCurrent of
-        '~':
-          is_comment := true;
+        '~': ;
         '|': begin
           Next;
           break;
         end;
         '\': begin
           Next;
-          if FCurrent = '|' then Next;
+          if FCurrent = '|' then
+            Next;
         end;
       end;
 
@@ -1805,9 +1893,14 @@ var
 
   procedure LDefine;
   var
-    name: TTopazSourceString;
+    i: SizeInt;
+    name, value: TTopazSourceString;
+    pnames: TTopazStringArrayWrapper;
+    fdef: TTopazSourceDefineItem;
   begin
-    name := ReadIdentifier;
+    SkipWhitespaces;
+    name := TopazUpperCase(ReadIdentifier);
+    value := '';
     SkipWhitespaces;
 
     if FCurrent in ['~', '|'] then
@@ -1820,9 +1913,63 @@ var
 
       SkipWhitespaces;
 
-
+      while not (FCurrent in ['~', '|', #0]) do begin
+        value += FCurrent;
+        Next;
+      end;
 
       SkipComment;
+      FData.AddDefine(name, FData.Evaluate(value));
+    end else if FCurrent = '(' then begin
+      Next;
+      pnames.Reset;
+
+      while not (FCurrent in [')', '~', '|', #0]) do begin
+        SkipWhitespaces;
+        value := TopazUpperCase(ReadIdentifier);
+        SkipWhitespaces;
+
+        for i := 0 to pnames.Size - 1 do
+          if pnames[i] = value then
+            exit;
+
+        pnames.Add(value);
+
+        if FCurrent = ',' then
+          Next;
+      end;
+
+      if FCurrent <> ')' then
+        exit;
+
+      Next;
+      SkipWhitespaces;
+
+      if FCurrent <> ':' then
+        exit;
+
+      Next;
+
+      if FCurrent <> '=' then
+        exit;
+
+      Next;
+      SkipWhitespaces;
+      value := '';
+
+      while not (FCurrent in ['~', '|', #0]) do begin
+        value += FCurrent;
+        Next;
+      end;
+
+      SkipComment;
+
+      fdef := TTopazSourceDefineItem.Create(name, TTopazSourceDefineItemValue.Create);
+      fdef.FParams := Copy(pnames.FData);
+      fdef.FBody := FData.Parse(value);
+
+      if not FData.SetDefine(name, fdef) then
+        fdef.Free;
     end else RaiseInvalidPrep;
   end;
 
@@ -1830,37 +1977,108 @@ var
   var
     name: TTopazSourceString;
   begin
-    name := ReadIdentifier;
+    name := TopazUpperCase(ReadIdentifier);
+    SkipWhitespaces;
 
-    //if name
+    case name of
+      'DEF', 'NDEF', '': ;
+      else FData.Undefine(name);
+    end;
+
+    SkipWhitespaces;
+    SkipComment;
   end;
 
   procedure LValue;
+  var
+    spos, epos: TTopazSourcePosition;
+    valcode: TTopazSourceString = '';
+    valev: TTopazSourceDefineItemValue;
   begin
+    spos := FPosition;
+    SkipWhitespaces;
+
+    while not (FCurrent in ['~', '|', #0]) do begin
+      valcode += FCurrent;
+      Next;
+    end;
+
+    epos := FPosition;
+    SkipComment;
+
+    valev := FData.Evaluate(valcode);
+    case valev.Kind of
+      vkInteger:
+        FTokens.Add(TTopazSourceToken.Create(stkInteger, valev.AsString, spos, epos));
+      vkDouble:
+        FTokens.Add(TTopazSourceToken.Create(stkFloat, valev.AsString, spos, epos));
+      vkString:
+        FTokens.Add(TTopazSourceToken.Create(stkString, valev.AsString, spos, epos));
+      vkBoolean:
+        FTokens.Add(TTopazSourceToken.Create(specialize IfThen<TTopazSourceTokenKind>(valev.AsBoolean, stkTrue, stkFalse), valev.AsString, spos, epos));
+      else
+        FTokens.Add(TTopazSourceToken.Create(stkInteger, '0', spos, epos));
+    end;
+  end;
+
+  procedure LIf;
+  begin
+    SkipWhitespaces;
+
 
   end;
 
-  function LIf: TTopazSourceString;
+  procedure LWarning;
+  var
+    msg: TTopazSourceString = '';
   begin
+    SkipWhitespaces;
 
+    while not (FCurrent in ['~', '|', #0]) do begin
+      msg += FCurrent;
+      Next;
+    end;
+
+    SkipWhitespaces;
+    SkipComment;
+
+    FData.SendMessage(hdWarning, msg);
+  end;
+
+  procedure LError;
+  var
+    spos: TTopazSourcePosition;
+    msg: TTopazSourceString = '';
+  begin
+    spos := FPosition;
+    spos.Index -= 1;
+    SkipWhitespaces;
+
+    while not (FCurrent in ['~', '|', #0]) do begin
+      msg += FCurrent;
+      Next;
+    end;
+
+    SkipWhitespaces;
+    SkipComment;
+
+    raise ETopazLexerError.Create(spos, FPosition, secCustom, [msg]);
   end;
 
 begin
   Next;
-  str := ReadIdentifier;
-
   SkipWhitespaces;
-  str := TopazUpperCase(str);
+  str := TopazUpperCase(ReadIdentifier);
 
   case str of
-    'DEFINE': LDefine;
-    'UNDEFINE': LUndefine;
-    '#': LValue;
+    'DEF', 'DEFINE': LDefine;
+    'UNDEF', 'UNDEFINE': LUndefine;
+    'VAL', 'VALUE': LValue;
     'IF': LIf;
+    'WARN', 'WARNING': LWarning;
+    'FATAL', 'ERROR': LError;
     else RaiseInvalidPrep;
   end;
-
-
 end;
 
 function TTopazSourceLexer.Tokenize(ALimit: Int64): TTopazSourceTokenArray;

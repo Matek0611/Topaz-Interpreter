@@ -865,14 +865,18 @@ type
 
   TTopazXTypeInterface = class(TTopazXType)
   private
+    FMethodPrototypes: TTopazMethodTable;
     FParent: TTopazXTypeInterface;
-    FEntry: TTopazInterfaceEntry;
+    FIID: TGUID;
   public
     constructor Create(AIID: TGUID; AParent: TTopazXTypeInterface = nil); reintroduce;
     destructor Destroy; override;
 
+    procedure AddMethodProrotype(AName: UnicodeString; AProto: PTopazFunctionPrototype);
+
     property Parent: TTopazXTypeInterface read FParent;
-    property IID: TGUID read FEntry.IID;
+    property IID: TGUID read FIID;
+    property MethodPrototypes: TTopazMethodTable read FMethodPrototypes;
   end;
 
   { TTopazXTypeClass }
@@ -5592,14 +5596,8 @@ begin
   FKind := okInstance;
 
   FParent := AParent;
-
-  if Assigned(AParent) then
-    FEntry.Parent := @AParent.FEntry;
-
-  FEntry.IID := AIID;
-  FEntry.Offset := 0;
-  FEntry.RTTI := nil;
-  FEntry.VTable := nil;
+  FIID := AIID;
+  FMethodPrototypes := nil;
 end;
 
 destructor TTopazXTypeInterface.Destroy;
@@ -5607,6 +5605,13 @@ begin
   //FMethodPrototypes.Free;
 
   inherited Destroy;
+end;
+
+procedure TTopazXTypeInterface.AddMethodProrotype(AName: UnicodeString; AProto:
+  PTopazFunctionPrototype);
+begin
+  AName := TopazUpperCase(AName);
+
 end;
 
 { TTopazXTypeClass }
@@ -5699,14 +5704,14 @@ end;
 
 function TTopazXObject.RawClone: TTopazXManagedObject;
 begin
-  Result := Clone;
+  Result := Clone();
 end;
 
 function TTopazXObject.Clone: TTopazXObject;
 begin
   Result := TTopazXObject.Create(nil); // avoid init
   Result.FTyp := FTyp;
-  Result.FData := CopyData;
+  Result.FData := CopyData();
   Result.FTypData := CopyTypData(Result);
   Result.FIsLiteral := FIsLiteral;
 end;
@@ -6389,10 +6394,8 @@ begin
     Add(TTopazXTypeBoolean(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]]).CreateObject(true, true));
     //Add(TTopazXTypePointer(FGlobalTypes[TopazInbuiltBasicHashes[okPointer]]).CreateObject(nil));
 
-    for i := 0 to 255 do begin
+    for i := 0 to 255 do
       Add(TTopazXTypeNatural(FGlobalTypes[TopazInbuiltBasicHashes[okByte]]).CreateObjectTiny(i, true));
-      Add(TTopazXTypeChar(FGlobalTypes[TopazInbuiltBasicHashes[okChar]]).CreateObjectChar(Char(i), true));
-    end;
   end;
 end;
 

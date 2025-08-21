@@ -19,7 +19,7 @@ uses
 type
 
   TTopazSyntaxErrorCode = (
-    secUnknown,
+    secUnknown, secCustom,
     secReadFile,
     secIllegalChar, secIllegalQualifier, secIllegalExpression,
     secExpected,
@@ -104,6 +104,7 @@ begin
   TopazOtherErrorName := 'Unhandled Error';
 
   TopazSyntaxErrorNames[secUnknown] := 'Unknown.';
+  TopazSyntaxErrorNames[secCustom] := '%s';
   TopazSyntaxErrorNames[secReadFile] := 'Cannot open or read file "%s".';
   TopazSyntaxErrorNames[secIllegalChar] := 'Illegal character "%s".';
   TopazSyntaxErrorNames[secIllegalQualifier] := 'Illegal qualifier "%s".';
@@ -197,6 +198,7 @@ begin
   TopazOtherErrorName := 'Nieobsłużony błąd';
 
   TopazSyntaxErrorNames[secUnknown] := 'Nieznany.';
+  TopazSyntaxErrorNames[secCustom] := '%s';
   TopazSyntaxErrorNames[secReadFile] := 'Nie można otworzyć lub odczytać pliku „%s”.';
   TopazSyntaxErrorNames[secIllegalChar] := 'Niedozwolony znak „%s”.';
   TopazSyntaxErrorNames[secIllegalQualifier] := 'Niedozwolony kwalifikator „%s”.';

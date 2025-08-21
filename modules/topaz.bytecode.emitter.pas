@@ -1525,16 +1525,18 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
 
   procedure AnalyzeInteger; inline;
   var
-    v: QWord = 0;
+    vw: QWord = 0;
+    vi: Int64 = 0;
   begin
     Next;
-    TryStrToQWord(FPrevious.Term{%H-}, v);
+    TryStrToQWord(FPrevious.Term{%H-}, vw);
+    TryStrToInt64(FPrevious.Term{%H-}, vi);
 
-    if v <= High(LongInt) then
-      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectInteger(v))
-    else if v <= High(Int64) then
-      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectLongInteger(v))
-    else Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectLongNatural(v));
+    if vi <= High(LongInt) then
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectInteger(vi))
+    else if vw <= High(Int64) then
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectLongInteger(vi))
+    else Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectLongNatural(vw));
   end;
 
   procedure AnalyzeSubexpression; inline;

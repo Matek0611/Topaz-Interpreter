@@ -25,7 +25,7 @@ type
 
   { TTopazXManagedObject }
 
-  TTopazXManagedObject = class
+  TTopazXManagedObject = class(TTopazCloneableInterfacedObject)
   protected
     FConnections: SizeInt;
     FNextConnection: Pointer;
@@ -46,7 +46,7 @@ type
     function ObjectKind: TTopazObjectKind; virtual;
     function Compare(A: TTopazXManagedObject): TValueRelationship; virtual;
     function RawClone: TTopazXManagedObject; virtual;
-    function CloneObject: Pointer; virtual;
+    function CloneObject: Pointer; override;
 
     function PerformUnaryOperationEx(const AOperator: TTopazSourceTokenKind): TTopazXManagedObject; virtual; overload;
     function PerformBinaryOperationEx(AOther: TTopazXManagedObject;

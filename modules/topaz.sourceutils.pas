@@ -50,6 +50,7 @@ type
       AColumn: TTopazSourceCoord = 0);
 
     procedure Next(const AChar: TTopazSourceChar = #0);
+    procedure Previous(const AChar: TTopazSourceChar = #0);
     function RealIndex: TTopazSourceSize; inline;
 
     class operator =(a, b: TTopazSourcePosition): Boolean;
@@ -712,6 +713,11 @@ begin
     Inc(Line);
     Column := 1;
   end;
+end;
+
+procedure TTopazSourcePosition.Previous(const AChar: TTopazSourceChar);
+begin
+
 end;
 
 function TTopazSourcePosition.RealIndex: TTopazSourceSize;
