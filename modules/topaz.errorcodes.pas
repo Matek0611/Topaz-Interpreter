@@ -38,6 +38,7 @@ type
     recKeyboardInterrupt, recEnterCS, recInvalidObject,
     recVirtualMemory, recKernel,
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
+    recInvalidMember,
     recConstantAssigned, recInvalidUnary, recInvalidBinary, recInvalidLocalParam,
     recArgumentStackOverflow,
     recInvalidFunctionCall, recFunctionCall, recInvalidTypeCast,
@@ -141,6 +142,7 @@ begin
   TopazRuntimeErrorNames[recUnknownIdentifier] := 'Identifier "%s" is unknown.';
   TopazRuntimeErrorNames[recExistingElement] := 'Element "%s" has already been declared.';
   TopazRuntimeErrorNames[recIncompatibileTypes] := 'Types "%s" and "%s" are not compatibile.';
+  TopazRuntimeErrorNames[recInvalidMember] := 'Type "%s" has no member named "%s".';
   TopazRuntimeErrorNames[recConstantAssigned] := 'Constant value cannot be changed.';
   TopazRuntimeErrorNames[recInvalidUnary] := 'Unary operator is not overloaded: %s "%s".';
   TopazRuntimeErrorNames[recInvalidBinary] := 'Binary operator is not overloaded: "%s" %s "%s".';
@@ -235,6 +237,7 @@ begin
   TopazRuntimeErrorNames[recUnknownIdentifier] := 'Identyfikator „%s” jest nieznany.';
   TopazRuntimeErrorNames[recExistingElement] := 'Element „%s” został już zadeklarowany.';
   TopazRuntimeErrorNames[recIncompatibileTypes] := 'Typy „%s” i „%s” nie są kompatybilne.';
+  TopazRuntimeErrorNames[recInvalidMember] := 'Typ „%s” nie ma członka o nazwie „%s”.';
   TopazRuntimeErrorNames[recConstantAssigned] := 'Nie można zmienić wartości stałej.';
   TopazRuntimeErrorNames[recInvalidUnary] := 'Operator jednoargumentowy nie jest przeciążony: %s „%s”.';
   TopazRuntimeErrorNames[recInvalidBinary] := 'Operator dwuargumentowy nie jest przeciążony: „%s” %s „%s”.';

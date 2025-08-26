@@ -326,7 +326,7 @@ begin
         while Match([stkDot]) do begin
           Expect(stkIdentifier);
           FPrevious.Term := TopazUpperCase(FPrevious.Term);
-          attr.Name := TTopazRetrieveExpression.Create(rkDot, attr.Name, FPrevious);
+          attr.Name := TTopazRetrieveExpression.Create(attr.Name, FPrevious);
         end;
 
         if Match([stkRoundLeft]) then
@@ -1475,12 +1475,7 @@ begin
           p := stkSquareRight;
 
         args := ElmtExpressions(false, [p]);
-
-        if p = stkSquareRight then
-          Result := TTopazRetrieveExpression.Create(rkBrackets, Result, args)
-        else
-          Result := TTopazCallExpression.Create(Result, args);
-
+        Result := TTopazCallExpression.Create(Result, args, p = stkSquareRight);
         CheckNilCondition(Result);
 
         if not Check(p) and Assigned(Result) then Result.Free;
@@ -1497,7 +1492,7 @@ begin
           Expect(stkIdentifier);
         end;
 
-        Result := TTopazRetrieveExpression.Create(rkDot, Result, FPrevious);
+        Result := TTopazRetrieveExpression.Create(Result, FPrevious);
       end else break;
     end;
   except
@@ -2002,7 +1997,6 @@ begin
     end;
     ekRetrieve: begin
       Resolve(TTopazRetrieveExpression(AExpr).Element, AThread);
-      Resolve(TTopazRetrieveExpression(AExpr).Arguments, AThread);
       AExpr.Resolve(ResolveLocalElement(TTopazRetrieveExpression(AExpr).Identifier));
     end;
     ekPack: begin
@@ -2479,12 +2473,15 @@ var
 
         with VirtualCode do begin
           Reset;
-          Instruction := viCall;
           StoredAsArgument := a;
 
-          if (TTopazCallExpression(e).Callee.Kind = ekRetrieve)
-            and (TTopazRetrieveExpression(TTopazCallExpression(e).Callee).RKind = rkDot) then
-              Reg := DATAEX_STORE_ARG_SELF
+          if TTopazCallExpression(e).ArrayStyled then
+            Instruction := viMapCall
+          else
+            Instruction := viCall;
+
+          if TTopazCallExpression(e).Callee.Kind = ekRetrieve then
+            Reg := DATAEX_STORE_ARG_SELF
           else
             Reg := 0;
 
@@ -2510,30 +2507,20 @@ var
         with VirtualCode do begin
           Reset;
           Instruction := viMemb;
-          Modes[msDestination] := rmRegister;
-          Destination := AnalyzeExpression(TTopazRetrieveExpression(e).Element, r, (dataex and DATAEX_STORE_ARG_SELF) <> 0);
           StoredAsArgument := a;
+          Destination := GetAvailableRegistry(e, r);
+          Modes[msDestination] := rmRegister;
+          Source.First := AnalyzeExpression(TTopazRetrieveExpression(e).Element, r, (dataex and DATAEX_STORE_ARG_SELF) <> 0);
 
-          if TTopazRetrieveExpression(e).Element.Kind.EmitsVarRef then begin
-            with VirtualCodeEx do begin
-              Reset;
-              Instruction := viMov;
-              StoredAsArgument := false;
-              Modes[msDestination] := rmRegister;
-              Destination := GetAvailableRegistry(TTopazRetrieveExpression(e).Element, r);
-              Modes[msFirstSource] := rmReference;
-              Source.First := VirtualCode.Destination;
+          if TTopazRetrieveExpression(e).Element.Kind.EmitsVarRef then
+            Modes[msFirstSource] := rmReference
+          else
+            Modes[msFirstSource] := rmRegister;
 
-              AddVirtualCode(VirtualCodeEx);
-              VirtualCode.Destination := VirtualCodeEx.Destination;
-            end;
-          end;
-
-          // todo: args
-
-          h := Hash(TTopazRetrieveExpression(e).Identifier.Term);
-          FNames[h] := TTopazRetrieveExpression(e).Identifier.Term;
-          Source.Immediate := GetStringLiteral(TTopazRetrieveExpression(e).Identifier.Term, h);
+          h := Hash(TopazUpperCase(TTopazRetrieveExpression(e).Identifier.Term));
+          FNames[h] := TopazUpperCase(TTopazRetrieveExpression(e).Identifier.Term);
+          Source.Second := h;
+          Modes[msSecondSource] := rmReference;
         end;
 
         Result := VirtualCode.Destination;

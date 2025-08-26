@@ -32,6 +32,7 @@ type
   TTopazXObjectArray = array of TTopazXObject;
   TTopazXModule = class;
   TTopazXVirtualMachine = class;
+  TTopazXFunctionOverload = class;
 
   { TTopazXAtom }
 
@@ -108,6 +109,7 @@ type
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; virtual;
     function CurrentKind: TTopazObjectKind; virtual;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; virtual;
+    function GetPropertyIndexer(AGetter: Boolean): TTopazXFunctionOverload; virtual;
     function WithoutRef(AObject: TTopazXObject): TTopazXType; virtual;
 
     property Kind: TTopazObjectKind read FKind;
@@ -1559,6 +1561,12 @@ end;
 
 function TTopazXType.GetMember(ABase: TTopazXObject; const ANameHash: UInt32):
   TTopazXObject;
+begin
+  Result := nil;
+end;
+
+function TTopazXType.GetPropertyIndexer(AGetter: Boolean):
+  TTopazXFunctionOverload;
 begin
   Result := nil;
 end;
@@ -6636,7 +6644,7 @@ var
     StoreXObjectAsArgument(ACode[pos].StoredAsArgument, objr);
   end;
 
-  procedure DoVarConst(isconst: Boolean); //inline;
+  procedure DoVarConst(isconst: Boolean); inline;
   var
     v: TTopazXAnyVariable;
     pname: PTopazSourceString = nil;
@@ -7036,17 +7044,23 @@ var
         typptr := GetType(curmodule, ACode[pos].Source.First);
 
         if Assigned(typptr) then begin
-          if (Length(args) <> 1) or not args[0].PerformCast(TTopazXType(typptr), obj) then
+          if (ACode[pos].Instruction = viMapCall) or (Length(args) <> 1) or not args[0].PerformCast(TTopazXType(typptr), obj) then
             DoRaiseTopazException(recInvalidTypeCast, [TTopazXType(typptr).Name]);
 
           SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
           StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
           exit;
-        end else FindFunction(ACode[pos].Source.First, args, funcovld);
+        end else if ACode[pos].Instruction = viMapCall then
+          funcovld := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]).Typ.GetPropertyIndexer(True)
+        else FindFunction(ACode[pos].Source.First, args, funcovld);
       end;
       rmRegister: begin
         obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
-        //...
+
+        if ACode[pos].Instruction = viMapCall then
+          funcovld := obj.Typ.GetPropertyIndexer(True)
+        else
+          funcovld := TTopazXFunctionOverloads(obj.FData).Get(args);
       end;
       else DoRaiseTopazException(recInvalidOperation, []);
     end;
@@ -7120,6 +7134,22 @@ var
     funcs.Overloads.Add(funcovld);
   end;
 
+  procedure DoMemb;
+  var
+    tname: TTopazSourceString;
+    obj: TTopazXObject;
+  begin
+    obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
+    tname := obj.Typ.Name;
+    obj := obj.Typ.GetMember(obj, ACode[pos].Source.Second);
+
+    if not Assigned(obj) then
+      DoRaiseTopazException(recInvalidMember, [tname, em.GetName(ACode[pos].Source.Second)]);
+
+    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
+    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
+  end;
+
 begin
   curmodule := Hash(AFileName);
 
@@ -7185,10 +7215,12 @@ begin
           DoJumpt;
         viRef:
           DoRef;
-        viCall:
+        viCall, viMapCall:
           DoCall;
         viFuncDecl:
           DoFuncDecl;
+        viMemb:
+          DoMemb;
 
       end;
 

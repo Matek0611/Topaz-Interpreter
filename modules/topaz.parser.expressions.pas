@@ -109,34 +109,23 @@ type
     property Value: TTopazExpression read FValue;
   end;
 
-  TTopazRetrieveKind = (rkDot, rkBrackets);
-
   { TTopazRetrieveExpression }
 
   TTopazRetrieveExpression = class(TTopazExpression)
   private
-    FArguments: TTopazExpression;
     FElement: TTopazExpression;
     FIdentifier: TTopazSourceToken;
-    FRKind: TTopazRetrieveKind;
-    FSpecialized: TTopazExpression;
   public
-    constructor Create(const AKind: TTopazRetrieveKind;
-      const AElement: TTopazExpression);
-    constructor Create(const AKind: TTopazRetrieveKind;
-      const AElement: TTopazExpression; const AIdentifier: TTopazSourceToken);
-    constructor Create(const AKind: TTopazRetrieveKind;
-      const AElement, AArgs: TTopazExpression);
+    constructor Create(const AElement: TTopazExpression);
+    constructor Create(const AElement: TTopazExpression;
+      const AIdentifier: TTopazSourceToken);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazExpression; override;
 
-    property RKind: TTopazRetrieveKind read FRKind;
     property Element: TTopazExpression read FElement;
     property Identifier: TTopazSourceToken read FIdentifier;
-    property Arguments: TTopazExpression read FArguments;
-    property Specialized: TTopazExpression read FSpecialized write FSpecialized;
   end;
 
   { TTopazCAssignmentExpression }
@@ -163,9 +152,11 @@ type
   TTopazCallExpression = class(TTopazExpression)
   private
     FArguments: TTopazExpression;
+    FArrayStyled: Boolean;
     FCallee: TTopazExpression;
   public
-    constructor Create(const ACallee, AArguments: TTopazExpression);
+    constructor Create(const ACallee, AArguments: TTopazExpression;
+      AArrayStyled: Boolean);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -173,6 +164,7 @@ type
 
     property Callee: TTopazExpression read FCallee;
     property Arguments: TTopazExpression read FArguments;
+    property ArrayStyled: Boolean read FArrayStyled;
   end;
 
   { TTopazDelegateExpression }
@@ -539,52 +531,32 @@ end;
 
 { TTopazRetrieveExpression }
 
-constructor TTopazRetrieveExpression.Create(const AKind: TTopazRetrieveKind;
-  const AElement: TTopazExpression);
+constructor TTopazRetrieveExpression.Create(const AElement: TTopazExpression);
 begin
   inherited Create;
 
   FKind := ekRetrieve;
 
   FIdentifier := Default(TTopazSourceToken);
-  FArguments := nil;
-  FSpecialized := nil;
-
-  FRKind := AKind;
   FElement := AElement;
 
   SetPos(AElement.StartPos, AElement.EndPos);
 end;
 
-constructor TTopazRetrieveExpression.Create(const AKind: TTopazRetrieveKind;
-  const AElement: TTopazExpression; const AIdentifier: TTopazSourceToken);
+constructor TTopazRetrieveExpression.Create(const AElement: TTopazExpression;
+  const AIdentifier: TTopazSourceToken);
 begin
-  Create(AKind, AElement);
+  Create(AElement);
 
   FIdentifier := AIdentifier;
 
   SetPos(FIdentifier.StartPos, FIdentifier.EndPos);
 end;
 
-constructor TTopazRetrieveExpression.Create(const AKind: TTopazRetrieveKind;
-  const AElement, AArgs: TTopazExpression);
-begin
-  Create(AKind, AElement);
-
-  FArguments := AArgs;
-
-  if Assigned(AArgs) then
-    if (AArgs is TTopazPackExpression) and not TTopazPackExpression(AArgs).Elements.Empty then
-      SetPos(TTopazPackExpression(AArgs).Elements.First.StartPos, TTopazPackExpression(AArgs).Elements.Last.EndPos)
-    else
-      SetPos(AArgs.StartPos, AArgs.EndPos);
-end;
-
 destructor TTopazRetrieveExpression.Destroy;
 begin
-  if Assigned(FArguments) then FArguments.Free;
-  if Assigned(FElement) then FElement.Free;
-  if Assigned(FSpecialized) then FSpecialized.Free;
+  if Assigned(FElement) then
+    FElement.Free;
 
   inherited Destroy;
 end;
@@ -596,10 +568,8 @@ end;
 
 function TTopazRetrieveExpression.Clone: TTopazExpression;
 begin
-  Result := TTopazRetrieveExpression.Create(FRKind, FElement.Clone);
+  Result := TTopazRetrieveExpression.Create(SafeClone(FElement));
   Result.SetPos(StartPos, EndPos);
-  if Assigned(FArguments) then
-    TTopazRetrieveExpression(Result).FArguments := FArguments.Clone;
   TTopazRetrieveExpression(Result).FIdentifier := FIdentifier;
   CloneBasics(Result);
 end;
@@ -639,8 +609,8 @@ end;
 
 { TTopazCallExpression }
 
-constructor TTopazCallExpression.Create(const ACallee,
-  AArguments: TTopazExpression);
+constructor TTopazCallExpression.Create(const ACallee, AArguments:
+  TTopazExpression; AArrayStyled: Boolean);
 begin
   inherited Create;
 
@@ -648,6 +618,7 @@ begin
 
   FCallee := ACallee;
   FArguments := AArguments;
+  FArrayStyled := AArrayStyled;
 
   if Assigned(ACallee) then begin
     StartPos := ACallee.StartPos;
@@ -676,13 +647,8 @@ begin
 end;
 
 function TTopazCallExpression.Clone: TTopazExpression;
-var
-  c, a: TTopazExpression;
 begin
-  if Assigned(FCallee) then c := FCallee.Clone else c := nil;
-  if Assigned(FArguments) then a := FArguments.Clone else a := nil;
-
-  Result := TTopazCallExpression.Create(c, a);
+  Result := TTopazCallExpression.Create(SafeClone(FCallee), SafeClone(FArguments), FArrayStyled);
   CloneBasics(Result);
 end;
 

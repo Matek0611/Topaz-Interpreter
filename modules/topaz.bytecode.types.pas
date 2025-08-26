@@ -33,7 +33,7 @@ type
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT,
     viStop, viExit, viYield,
-    viCall,
+    viCall, viMapCall,
     viFuncDecl, viFuncImpl, viFuncExt, viFuncHint, viFuncAttr
 
     //vcTrye, vcTryl,
@@ -435,7 +435,7 @@ begin
         Result += AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viDoc, viPushSF:
         Result += AddrToString(msDestination);
-      viStore, viMemb, viRef:
+      viStore, viRef:
         Result += AddrToString(msDestination) + ', ' + ImmToString(rmReference);
       viMov, viPlus, viMinus, viNot:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
@@ -449,6 +449,8 @@ begin
         Result += '^' + ImmToString(rmImmediate);
       viCall:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' (' + AddrToString(msSecondSource) + ')';
+      viMemb:
+        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + '.' + AddrToString(msSecondSource);
       viAdd..viShr:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viStop, viExit:
