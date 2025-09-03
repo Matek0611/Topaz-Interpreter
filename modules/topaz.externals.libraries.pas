@@ -64,7 +64,7 @@ var
 {$endif}
 begin
   {$ifdef Windows}
-  Result := GetModuleHandleW(AName);
+  Result := GetModuleHandleW(PWideChar(AName));
   {$else}
   Result := NilHandle;
 

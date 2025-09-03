@@ -91,6 +91,8 @@ const
       8
     {$endif};
 
+  STACK_OFFSET = INTEGER_REGISTERS * SizeOf(PtrUInt) + FLOAT_REGISTERS * SizeOf(Double);
+
 type
 
   { TTopazXCapturedRegisters }
@@ -230,189 +232,6 @@ end;
 //
 //end;
 
-
-{$ifdef CPUX86_64}
-
-type
-
-  TTopazExternalCallRegisters = packed record
-  {$ifdef WINDOWS}
-    ASM_RCX,
-    ASM_RDX: PtrUInt;
-    ASM_R8,
-    ASM_R9: PtrUInt;
-    ASM_XMM1,
-    ASM_XMM2,
-    ASM_XMM3: Double;
-    Stack: Pointer;
-    StackSize: PtrUInt;
-    SingleBits: LongInt;
-  {$else}
-    ASM_RDI,
-    ASM_RSI,
-    ASM_RDX,
-    ASM_RCX: PtrUInt;
-    ASM_R8,
-    ASM_R9: PtrUInt;
-    ASM_XMM1,
-    ASM_XMM2,
-    ASM_XMM3,
-    ASM_XMM4,
-    ASM_XMM5,
-    ASM_XMM6,
-    ASM_XMM7: Double;
-    SingleBits: LongInt;
-  {$endif}
-  end;
-
-{$ifdef WINDOWS}
-
-const
-  // reg offsets (+)
-  D_RCX = PTR_SIZE * 0;
-  D_RDX = PTR_SIZE * 1;
-  D_R8 = PTR_SIZE * 2;
-  D_R9 = PTR_SIZE * 3;
-  D_XMM1 = PTR_SIZE * 4;
-  D_XMM2 = PTR_SIZE * 5;
-  D_XMM3 = PTR_SIZE * 6;
-  D_STACK = PTR_SIZE * 7;
-  D_STACK_SIZE = PTR_SIZE * 8;
-  D_SINGLE_BITS = PTR_SIZE * 9;
-
-  // arg offsets (-)
-  ARG_ADDR = PTR_SIZE * 1; // AAddress
-  ARG_RAX = PTR_SIZE * 2; // ASM_RAX
-  ARG_XMM0 = PTR_SIZE * 3; // ASM_XMM0
-  ARG_REG = PTR_SIZE * 4; // ARegisters
-
-procedure ExternalX64Call(const AAddress: Pointer;
-  out ASM_RAX: PtrUInt; var ASM_XMM0: Double;
-  var ARegisters: TTopazExternalCallRegisters); assembler; nostackframe;
-asm
-  // frame base pointer
-  push rbp
-  mov rbp, rsp
-
-  // parameters (AAddress, ASM_RAX, ASM_XMM0, ARegisters)
-  push rcx
-  push rdx
-  push r8
-  push r9
-
-  mov rax, [rbp - ARG_REG]
-  mov rdx, [rax + D_STACK]
-  mov rcx, [rax + D_STACK_SIZE]
-
-  // stack setup
-  jmp @setupstack
-
-  @stackelement:
-    push qword ptr [rdx]
-    dec rcx
-    sub rdx, PTR_SIZE
-
-  @setupstack:
-    or rcx, rcx
-    jnz @stackelement
-
-  // reg copy
-  mov rcx, [rax + D_SINGLE_BITS]
-
-  // xmm1
-  bt rcx, 1
-  jnc @rc1
-    cvtsd2ss xmm1, [rax + D_XMM1]
-    jmp @rc1e
-  @rc1:
-    movsd xmm1, [rax + D_XMM1]
-  @rc1e: // done
-
-  // xmm2
-  bt rcx, 2
-  jnc @rc2
-    cvtsd2ss xmm2, [rax + D_XMM2]
-    jmp @rc2e
-  @rc2:
-    movsd xmm2, [rax + D_XMM2]
-  @rc2e: // done
-
-  // xmm3
-  bt rcx, 3
-  jnc @rc3
-    cvtsd2ss xmm3, [rax + D_XMM3]
-    jmp @rc3e
-  @rc3:
-    movsd xmm3, [rax + D_XMM3]
-  @rc3e: // done
-
-  // xmm0
-  bt rcx, 0
-  jnc @rc0
-    mov rdx, [rbp - ARG_XMM0]
-    cvtsd2ss xmm0, [rdx]
-    jmp @rc0e
-  @rc0:
-    mov rdx, [rbp - ARG_XMM0]
-    movsd xmm0, [rdx]
-  @rc0e: // done
-
-  // rest
-  mov rcx, [rax + D_RCX]
-  mov rdx, [rax + D_RDX]
-  mov r8, [rax + D_R8]
-  mov r9, [rax + D_R9]
-  mov rax, [rbp - ARG_ADDR]
-
-  // call
-  sub rsp, 32
-  call rax
-  add rsp, 32
-
-  // result copy
-  mov rdx, [rbp - ARG_RAX]
-  mov [rdx], rax
-  mov rax, [rbp - ARG_REG]
-
-  bt [rax + D_SINGLE_BITS], PTR_SIZE
-  jnc @rcs
-    cvtss2sd xmm1, xmm0
-    mov rdx, [rbp - ARG_XMM0]
-    movsd qword ptr [rdx], xmm1
-    jmp @rcse
-  @rcs:
-    mov rdx, [rbp - ARG_XMM0]
-    movsd qword ptr [rdx], xmm0
-  @rcse: // done
-
-  leave
-  ret
-end;
-{$else}
-
-const
-  // reg offsets
-  D_RDI = PTR_SIZE * 0;
-  D_RSI = PTR_SIZE * 1;
-  D_RDX = PTR_SIZE * 2;
-  D_RCX = PTR_SIZE * 3;
-  D_R8 = PTR_SIZE * 4;
-  D_R9 = PTR_SIZE * 5;
-  D_XMM1 = PTR_SIZE * 6;
-  D_XMM2 = PTR_SIZE * 7;
-  D_XMM3 = PTR_SIZE * 8;
-  D_XMM4 = PTR_SIZE * 9;
-  D_XMM5 = PTR_SIZE * 10;
-  D_XMM6 = PTR_SIZE * 11;
-  D_XMM7 = PTR_SIZE * 12;
-  D_SINGLE_BITS = PTR_SIZE * 13;
-
-
-
-{$endif}{$endif}
-
-
-
 {$if defined(CPUX86_64)}
 
 procedure PerformNativeExternalCall(
@@ -421,7 +240,88 @@ procedure PerformNativeExternalCall(
   AResult: Pointer
 ); assembler; nostackframe;
 asm
+  // setup sf
+  push rbp
+  mov  rbp, rsp
+  push rbx
+  push r12
+  push r13
 
+  // copy data
+  {$ifdef Windows}
+  mov r11, rcx // address
+  mov r12, r8  // result ptr
+  mov r13, rdx // registers
+  {$else}
+  mov r11, rdi // address
+  mov r12, rdx // result ptr
+  mov r13, rsi // registers
+  {$endif}
+
+  mov rax, QWORD PTR [r13 + STACK_OFFSET] // stack size
+  mov rbx, QWORD PTR [r13 + STACK_OFFSET + PTR_SIZE] // stack ptr
+
+  // setup stack
+  jmp @setup_stack
+
+  @add_stack_element:
+    push qword ptr [rbx]
+    dec rax
+    sub rbx, PTR_SIZE
+
+  @setup_stack:
+    or rax, rax
+    jnz @add_stack_element
+
+  // setup integers
+  {$ifdef Windows}
+  mov rcx, QWORD PTR [r13 + 0]
+  mov rdx, QWORD PTR [r13 + 8]
+  mov r8, QWORD PTR [r13 + 16]
+  mov r9, QWORD PTR [r13 + 24]
+  {$else}
+  mov rdi, QWORD PTR [r13 + 0]
+  mov rsi, QWORD PTR [r13 + 8]
+  mov rdx, QWORD PTR [r13 + 16]
+  mov rcx, QWORD PTR [r13 + 24]
+  mov r8, QWORD PTR [r13 + 32]
+  mov r9, QWORD PTR [r13 + 40]
+  {$endif}
+
+  // setup floats
+  movsd xmm0, QWORD PTR [r13 + 64]
+  movsd xmm1, QWORD PTR [r13 + 72]
+  movsd xmm2, QWORD PTR [r13 + 80]
+  movsd xmm3, QWORD PTR [r13 + 88]
+  {$ifndef Windows}
+  movsd xmm4, QWORD PTR [r13 + 96]
+  movsd xmm5, QWORD PTR [r13 + 104]
+  movsd xmm6, QWORD PTR [r13 + 112]
+  movsd xmm7, QWORD PTR [r13 + 120]
+  {$endif}
+
+  // perform call
+  push rsp
+  and rsp, -16
+  {$ifdef Windows}
+  sub rsp, 32
+  {$endif}
+  call r11
+  {$ifdef Windows}
+  add rsp, 32
+  {$endif}
+  pop rsp
+
+  // store result
+  mov QWORD PTR [r12], rax
+  movsd QWORD PTR [r12 + 8], xmm0
+
+  // finish sf
+  pop  r13
+  pop  r12
+  pop  rbx
+  pop  rbp
+  ret
 end;
 
 {$elseif defined(CPUAARCH64)}

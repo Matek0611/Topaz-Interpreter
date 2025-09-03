@@ -420,6 +420,9 @@ type
         false: (ptrS: PChar);
         true: (ptrW: PWideChar);
     end;
+  public const
+    EMPTY_PCHAR: array[0..0] of Char = #0;
+    EMPTY_PWIDECHAR: array[0..0] of WideChar = #0;
   private
     FWide: Boolean;
   public
@@ -3392,13 +3395,10 @@ end;
 
 function TTopazXTypeCString.GetExternalPointer(AObject: TTopazXObject; out AFree
   : Boolean): Pointer;
-const
-  EMPTY_PCHAR: array[0..0] of Char = #0;
-  EMPTY_PWIDECHAR: array[0..0] of WideChar = #0;
 begin
   AFree := False;
 
-  if Assigned(AObject.FData) then
+  if Assigned(AObject.FData) and (strlen(AObject.FData) > 0) then
     Result := AObject.FData
   else if FWide then
     Result := @EMPTY_PWIDECHAR[0]
