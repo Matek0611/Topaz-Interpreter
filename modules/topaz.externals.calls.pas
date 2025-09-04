@@ -91,7 +91,8 @@ const
       8
     {$endif};
 
-  STACK_OFFSET = INTEGER_REGISTERS * SizeOf(PtrUInt) + FLOAT_REGISTERS * SizeOf(Double);
+  FLOATS_OFFSET = INTEGER_REGISTERS * SizeOf(PtrUInt);
+  STACK_OFFSET = FLOATS_OFFSET + FLOAT_REGISTERS * SizeOf(Double);
 
 type
 
@@ -289,28 +290,32 @@ asm
   {$endif}
 
   // setup floats
-  movsd xmm0, QWORD PTR [r13 + 64]
-  movsd xmm1, QWORD PTR [r13 + 72]
-  movsd xmm2, QWORD PTR [r13 + 80]
-  movsd xmm3, QWORD PTR [r13 + 88]
+  movsd xmm0, QWORD PTR [r13 + FLOATS_OFFSET]
+  movsd xmm1, QWORD PTR [r13 + FLOATS_OFFSET + PTR_SIZE]
+  movsd xmm2, QWORD PTR [r13 + FLOATS_OFFSET + PTR_SIZE * 2]
+  movsd xmm3, QWORD PTR [r13 + FLOATS_OFFSET + PTR_SIZE * 3]
   {$ifndef Windows}
-  movsd xmm4, QWORD PTR [r13 + 96]
-  movsd xmm5, QWORD PTR [r13 + 104]
-  movsd xmm6, QWORD PTR [r13 + 112]
-  movsd xmm7, QWORD PTR [r13 + 120]
+  movsd xmm4, QWORD PTR [r13 + FLOATS_OFFSET + PTR_SIZE * 4]
+  movsd xmm5, QWORD PTR [r13 + FLOATS_OFFSET + PTR_SIZE * 5]
+  movsd xmm6, QWORD PTR [r13 + FLOATS_OFFSET + PTR_SIZE * 6]
+  movsd xmm7, QWORD PTR [r13 + FLOATS_OFFSET + PTR_SIZE * 7]
   {$endif}
 
   // perform call
-  push rsp
-  and rsp, -16
+  mov rax, rsp
+  and rax, 15
+  xor rbx, rbx
+  cmp rax, 0
+  je @stack_aligned
+    mov rbx, 16
+    sub rbx, rax
+  @stack_aligned:
   {$ifdef Windows}
-  sub rsp, 32
+  add rbx, 32
   {$endif}
+  sub rsp, rbx
   call r11
-  {$ifdef Windows}
-  add rsp, 32
-  {$endif}
-  pop rsp
+  add rsp, rbx
 
   // store result
   mov QWORD PTR [r12], rax
@@ -461,10 +466,25 @@ begin
         okInt64, okEnum:
           cmanager.AddInteger(PInt64(AInfo.Parameters[i].Value)^);
         okSingle:
+          {$if not (defined(Darwin) and defined(CPUAARCH64))}
+          if i >= AInfo.VariadicStart then
+            cmanager.AddNatural(TSingleRec(PSingle(AInfo.Parameters[i].Value)^).Data)
+          else
+          {$endif}
           cmanager.AddFloat(PSingle(AInfo.Parameters[i].Value)^);
         okDouble:
+          {$if not (defined(Darwin) and defined(CPUAARCH64))}
+          if i >= AInfo.VariadicStart then
+            cmanager.AddNatural(TDoubleRec(PDouble(AInfo.Parameters[i].Value)^).Data)
+          else
+          {$endif}
           cmanager.AddFloat(PDouble(AInfo.Parameters[i].Value)^);
         okCurrency:
+          {$if not (defined(Darwin) and defined(CPUAARCH64))}
+          if i >= AInfo.VariadicStart then
+            cmanager.AddNatural(TDoubleRec(Double(PCurrency(AInfo.Parameters[i].Value)^)).Data)
+          else
+          {$endif}
           cmanager.AddFloat(PCurrency(AInfo.Parameters[i].Value)^);
         okRecord, okUnion:
           cmanager.AddRecord(AInfo.Parameters[i].Value, AInfo.Parameters[i].Size);
@@ -473,6 +493,11 @@ begin
             tefpIntegerRange:
               cmanager.AddInteger(PInt64(AInfo.Parameters[i].Value)^);
             tefpFloatRange:
+              {$if not (defined(Darwin) and defined(CPUAARCH64))}
+              if i >= AInfo.VariadicStart then
+                cmanager.AddNatural(TDoubleRec(PDouble(AInfo.Parameters[i].Value)^).Data)
+              else
+              {$endif}
               cmanager.AddFloat(PDouble(AInfo.Parameters[i].Value)^);
             tefpCharRange:
               cmanager.AddNatural(PUInt16(AInfo.Parameters[i].Value)^);
