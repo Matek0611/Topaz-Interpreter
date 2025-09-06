@@ -20,7 +20,7 @@ interface
 
 uses
   Classes, SysUtils, Math,
-  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.Parser.Common,
+  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.ByteCode.Types, Topaz.Parser.Common,
   Topaz.Parser.Expressions, Topaz.Parser.Statements;
 
 type
@@ -52,41 +52,23 @@ type
   TTopazNativeEmitterLocal = packed record
   public
     BaseOffset: SizeInt;
-    Size: SizeInt;
+    TypeSize: SizeInt;
     Count: SizeInt;
     IsFloat: Boolean;
   public
-    constructor Create(ABaseOffset, ASize, ACount: SizeInt; AIsFloat: Boolean);
+    constructor Create(ABaseOffset, ATypeSize, ACount: SizeInt; AIsFloat: Boolean);
 
     function ReservedSpace: SizeInt;
   end;
-
-  TTopazNativeAssemblerX86_64Instruction = Byte;
-  TTopazNativeAssemblerAarch64Instruction = Cardinal;
-
-  TTopazNativeEmitterLocals = array of TTopazNativeEmitterLocal;
-  TTopazNativeEmitterInstruction =
-    {$ifdef CPUAARCH64}
-      TTopazNativeAssemblerAarch64Instruction
-    {$else}
-      TTopazNativeAssemblerX86_64Instruction
-    {$endif};
-  TTopazNativeEmitterRegister = (
-    erIntFirst, erIntSecond, erIntThird, erIntFourth, erIntResult,
-    erFloatFirst, erFloatSecond, erFloatThird, erFloatFourth, erFloatResult,
-    erTemporary
-  );
 
 const
   TOPAZ_SUPPORTED_NATIVE_TYPES = [okByte..okWideChar, okEnum];
   TOPAZ_NATIVE_MAX_FUNC_ARGS = High(Byte);
   TOPAZ_STACK_ALIGNMENT = 16;
   TOPAZ_MAX_CALL_DEPTH = 3000;
-  TOPAZ_INTEGER_PARAMS_WITHOUT_STACK = {$ifdef Windows}4{$else}8{$endif};
-  TOPAZ_FLOAT_PARAMS_WITHOUT_STACK = TOPAZ_INTEGER_PARAMS_WITHOUT_STACK;
 
-  procedure EmitMachineCode(AVM: TObject; AStatement: TTopazNativeStatement;
-    AMemory: TByteArray; out ACompiledCode: TTopazJITCode);
+  procedure EmitMachineCode(AVM: TTopazVirtualMachineBase;
+    AStatement: TTopazNativeStatement; out ACompiledCode: TTopazJITCode);
 
   function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
   function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
@@ -94,7 +76,6 @@ const
 implementation
 
 uses
-  Topaz.ByteCode.Interpreter,
 {$ifdef Windows}
   Windows;
 {$else}
@@ -109,411 +90,61 @@ function sysconf(i: cint): clong; cdecl; external name 'sysconf';
 
 type
 
-  { TTopazNativeEmitter }
+  { TTopazNativeBaseEmitter }
 
-  TTopazNativeEmitter = class // use once
+  TTopazNativeBaseEmitter = class
   private
-    FVM: TTopazXVirtualMachine;
-    FLocals: TTopazNativeEmitterLocals;
+    FVM: TTopazVirtualMachineBase;
   protected
-    procedure AddLocal(AType: TTopazXType; ACount: SizeInt = 1);
-    function LocalFullSize: Int32;
-    function LocalIntCount: Int32;
-    function LocalFloatCount: Int32;
-
-    function Reserve(var ACode: TTopazJITCode; AInstructions: SizeInt): SizeInt;
-    procedure SetInstruction(var ACode: TTopazJITCode; APosition: SizeInt;
-      AInstruction: TTopazNativeEmitterInstruction);
-    procedure AddInstruction(var ACode: TTopazJITCode; AInstruction: TTopazNativeEmitterInstruction); inline;
-    procedure AddInstructions(var ACode: TTopazJITCode; AInstructions: array of TTopazNativeEmitterInstruction);
-    procedure Return(var ACode: TTopazJITCode); inline;
-    procedure InitializeFunction(var ACode: TTopazJITCode);
-    procedure FinalizeFunction(var ACode: TTopazJITCode); inline;
-    procedure ResetFunctionResult(var ACode: TTopazJITCode); inline;
-    procedure Push(var ACode: TTopazJITCode; ARegister: TTopazNativeEmitterRegister;
-      AAddress: Pointer);
-    procedure PushLocal(var ACode: TTopazJITCode; ARegister: TTopazNativeEmitterRegister;
-      AIndex, ASubIndex: SizeInt);
-    procedure PushObject(var ACode: TTopazJITCode; ARegister: TTopazNativeEmitterRegister;
-      AObject: TTopazXObject);
-    procedure PushBits(var ACode: TTopazJITCode; ARegister: TTopazNativeEmitterRegister;
-      ABits: QWord);
+    FOutput: TTopazJITCode;
   public
-    constructor Create(AVM: TTopazXVirtualMachine);
+    constructor Create(AVM: TTopazVirtualMachineBase);
 
-    function Emit(AStatement: TTopazNativeStatement; AMemory: TByteArray): TTopazJITCode;
+    function Emit(AStatement: TTopazNativeStatement): TTopazJITCode; virtual;
+
+    property VM: TTopazVirtualMachineBase read FVM;
   end;
 
-{ TTopazNativeEmitter }
+  { TTopazNativeBaseEmitter }
 
-procedure TTopazNativeEmitter.AddLocal(AType: TTopazXType; ACount: SizeInt);
-var
-  boffset: SizeInt = 0;
-begin
-  if Length(FLocals) > 0 then
-    with FLocals[High(FLocals)] do
-      boffset := BaseOffset + ReservedSpace;
+  constructor TTopazNativeBaseEmitter.Create(AVM: TTopazVirtualMachineBase);
+  begin
+    inherited Create;
 
-  SetLength(FLocals, Length(FLocals) + 1);
-  FLocals[High(FLocals)] := TTopazNativeEmitterLocal.Create(boffset, AType.TypeSize, ACount, AType.CurrentKind in [okSingle, okDouble, okCurrency]);
-end;
-
-function TTopazNativeEmitter.LocalFullSize: Int32;
-begin
-  Result := 0;
-
-  if Length(FLocals) > 0 then
-    with FLocals[High(FLocals)] do
-      Result := BaseOffset + ReservedSpace;
-
-  Result := Ceil(Result / TOPAZ_STACK_ALIGNMENT) * TOPAZ_STACK_ALIGNMENT;
-end;
-
-function TTopazNativeEmitter.LocalIntCount: Int32;
-begin
-  Result := 0;
-
-  if Length(FLocals) > 0 then
-    with FLocals[High(FLocals)] do
-      if not IsFloat then
-        Inc(Result);
-end;
-
-function TTopazNativeEmitter.LocalFloatCount: Int32;
-begin
-  Result := 0;
-
-  if Length(FLocals) > 0 then
-    with FLocals[High(FLocals)] do
-      if IsFloat then
-        Inc(Result);
-end;
-
-function TTopazNativeEmitter.Reserve(var ACode: TTopazJITCode;
-  AInstructions: SizeInt): SizeInt;
-begin
-  Result := Length(ACode);
-  SetLength(ACode, Length(ACode) + AInstructions {$ifdef CPUAARCH64}* SizeOf(TTopazNativeEmitterInstruction){$endif});
-end;
-
-procedure TTopazNativeEmitter.SetInstruction(var ACode: TTopazJITCode;
-  APosition: SizeInt; AInstruction: TTopazNativeEmitterInstruction);
-begin
-  {$ifdef CPUAARCH64}
-    Move(AInstruction, ACode[APosition], SizeOf(TTopazNativeEmitterInstruction));
-  {$else}
-    ACode[APosition] := AInstruction;
-  {$endif}
-end;
-
-procedure TTopazNativeEmitter.AddInstruction(var ACode: TTopazJITCode;
-  AInstruction: TTopazNativeEmitterInstruction);
-begin
-  {$if defined(FPC_BIG_ENDIAN)}
-  AInstruction := LEtoN(AInstruction);
-  {$endif}
-
-  SetInstruction(ACode, Reserve(ACode, 1), AInstruction);
-end;
-
-procedure TTopazNativeEmitter.AddInstructions(var ACode: TTopazJITCode;
-  AInstructions: array of TTopazNativeEmitterInstruction);
-var
-  i: SizeInt;
-begin
-  for i := Low(AInstructions) to High(AInstructions) do
-    AddInstruction(ACode, AInstructions[i]);
-end;
-
-procedure TTopazNativeEmitter.Return(var ACode: TTopazJITCode);
-const
-  OP_RET =
-    {$ifdef CPUAARCH64}
-      $C0035FD6
-    {$else}
-      $C3
-    {$endif};
-begin
-  AddInstruction(ACode, OP_RET);
-end;
-
-procedure TTopazNativeEmitter.InitializeFunction(var ACode: TTopazJITCode);
-var
-  i: SizeInt;
-  isize, fsize, stsize: Int32;
-begin
-  if Length(FLocals) > 0 then begin
-    stsize := LocalFullSize;
-    isize := Min(TOPAZ_INTEGER_PARAMS_WITHOUT_STACK, LocalIntCount);
-    fsize := Min(TOPAZ_FLOAT_PARAMS_WITHOUT_STACK, LocalFloatCount);
-
-    {$ifdef CPUAARCH64}
-      AddInstructions(ACode, [
-        $FD7BBFA9, // stp x29, x30, [sp, -16]!
-        $FD030091 // mov x29, sp
-      ]);
-      PushBits(ACode, erTemporary, stsize);
-      AddInstruction(ACode, $FF6329CB { sub sp, sp, x9 });
-    {$else}
-      AddInstructions(ACode, [
-        $55, // push rbp
-        $48, $89, $E5, // mov rbp, rsp
-        $48, $8D, $64, $24 // lea rsp, [rsp ...
-      ]);
-      AddInstructions(ACode, LongRec(Int32(-stsize)).Bytes); // ... - lsize]
-    {$endif}
-
-    if (fsize = 0) and (isize = 0) then begin
-
-
-      for i := Low(FLocals) to High(FLocals) do begin
-        if (fsize = 0) and (isize = 0) then
-          break;
-
-        if FLocals[i].IsFloat then begin
-          if fsize > 0 then begin
-
-
-            Dec(fsize);
-          end;
-        end else begin
-          if isize > 0 then begin
-
-
-            Dec(isize);
-          end;
-        end;
-      end;
-    end;
+    FVM := AVM;
+    FOutput := nil;
   end;
 
-  ResetFunctionResult(ACode);
-end;
+  function TTopazNativeBaseEmitter.Emit(AStatement: TTopazNativeStatement
+    ): TTopazJITCode;
+  begin
+    Result := nil;
+  end;
 
-procedure TTopazNativeEmitter.FinalizeFunction(var ACode: TTopazJITCode);
-begin
-  if Length(FLocals) < 1 then
-    exit;
-
-  {$ifdef CPUAARCH64}
-    AddInstructions(ACode, [
-      $BF030091, // mov sp, x29
-      $FD7BC1A8 // ldp x29, x30, [sp], 16
-    ]);
-  {$else}
-    AddInstructions(ACode, [
-      $48, $89, $EC, // mov rsp, rbp
-      $5D // pop rbp
-    ]);
-  {$endif}
-end;
-
-procedure TTopazNativeEmitter.ResetFunctionResult(var ACode: TTopazJITCode);
-begin
-  {$ifdef CPUAARCH64}
-    AddInstructions(ACode, [
-      $E0031FAA, // mov x0, xzr
-      $E003679E // fmov d0, #0.0
-    ]);
-  {$else}
-    AddInstructions(ACode, [
-      $48, $31, $C0, // xor rax, rax
-      $66, $0F, $57, $C0 // xorpd xmm0, xmm0
-    ]);
-  {$endif}
-end;
-
-procedure TTopazNativeEmitter.Push(var ACode: TTopazJITCode;
-  ARegister: TTopazNativeEmitterRegister; AAddress: Pointer);
-{$ifdef CPUAARCH64}
-const
-  OP_MOVZ_LSL48 = %11010010111000000000000000000000;
-  OP_MOVK_LSL32 = %11110010110000000000000000000000;
-  OP_MOVK_LSL16 = %11110010101000000000000000000000;
-  OP_MOVK_LSL0  = %11110010100000000000000000000000;
+{$if defined(CPUX86_64)}
+  {$i inc/topaz.jit.x64.inc}
+{$elseif defined(CPUAARCH64)}
+  {$i inc/topaz.jit.arm64.inc}
+{$else}
+type
+  TTopazNativeEmitter = class(TTopazNativeBaseEmitter);
 {$endif}
-begin
-  {$ifdef CPUAARCH64}
-    AddInstruction(ACode, $E00309AA); // mov x0, x9
-
-    // e.g. AAddress = 0xAAAABBBBCCCCDDDD
-    // movz x0, #0xAAAA, lsl #48
-    // movk x0, #0xBBBB, lsl #32
-    // movk x0, #0xCCCC, lsl #16
-    // movk x0, #0xDDDD, lsl #0
-    // ldr x0, [x0]
-    AddInstructions(ACode, [
-      BEtoN(OP_MOVZ_LSL48 or (Int64Rec(PtrUInt(AAddress)).Words[3] << 5)),
-      BEtoN(OP_MOVK_LSL32 or (Int64Rec(PtrUInt(AAddress)).Words[2] << 5)),
-      BEtoN(OP_MOVK_LSL16 or (Int64Rec(PtrUInt(AAddress)).Words[1] << 5)),
-      BEtoN(OP_MOVK_LSL0  or (Int64Rec(PtrUInt(AAddress)).Words[0] << 5)),
-      $000040F9
-    ]);
-
-    case ARegister of
-      erIntFirst:
-        // mov x1, x0
-        AddInstruction(ACode, $E10300AA);
-      erIntSecond:
-        // mov x2, x0
-        AddInstruction(ACode, $E20300AA);
-      erIntThird:
-        // mov x3, x0
-        AddInstruction(ACode, $E30300AA);
-      erIntFourth:
-        // mov x4, x0
-        AddInstruction(ACode, $E40300AA);
-      erFloatFirst:
-        // scvtf d1, x0
-        AddInstruction(ACode, $0100629E);
-      erFloatSecond:
-        // scvtf d2, x0
-        AddInstruction(ACode, $0200629E);
-      erFloatThird:
-        // scvtf d3, x0
-        AddInstruction(ACode, $0300629E);
-      erFloatFourth:
-        // scvtf d4, x0
-        AddInstruction(ACode, $0400629E);
-      erFloatResult:
-        // scvtf d0, x0
-        AddInstruction(ACode, $0000629E);
-    end;
-
-    AddInstruction(ACode, $E90300AA); // mov x9, x0
-  {$else}
-    AddInstructions(ACode, [$49, $89, $D2]); // mov r10, rax
-
-    // movabs rax, ds:AAddress
-    AddInstructions(ACode, [$48, $A1]);
-    AddInstructions(ACode, Int64Rec(PtrUInt(AAddress)).Bytes);
-
-    case ARegister of
-      erIntFirst:
-        // mov rcx, QWORD PTR [rax]
-        AddInstructions(ACode, [$48, $8B, $08]);
-      erIntSecond:
-        // mov rdx, QWORD PTR [rax]
-        AddInstructions(ACode, [$48, $8B, $10]);
-      erIntThird:
-        // mov r8, QWORD PTR [rax]
-        AddInstructions(ACode, [$4C, $8B, $00]);
-      erIntFourth:
-        // mov r9, QWORD PTR [rax]
-        AddInstructions(ACode, [$4C, $8B, $08]);
-      erFloatFirst:
-        // movsd xmm1, QWORD PTR [rax]
-        AddInstructions(ACode, [$F2, $0F, $10, $08]);
-      erFloatSecond:
-        // movsd xmm2, QWORD PTR [rax]
-        AddInstructions(ACode, [$F2, $0F, $10, $10]);
-      erFloatThird:
-        // movsd xmm3, QWORD PTR [rax]
-        AddInstructions(ACode, [$F2, $0F, $10, $18]);
-      erFloatFourth:
-        // movsd xmm4, QWORD PTR [rax]
-        AddInstructions(ACode, [$F2, $0F, $10, $20]);
-      erFloatResult:
-        // movsd xmm0, QWORD PTR [rax]
-        AddInstructions(ACode, [$F2, $0F, $10, $00]);
-    end;
-
-    AddInstructions(ACode, [$49, $89, $D0]); // mov rax, r10
-  {$endif}
-end;
-
-procedure TTopazNativeEmitter.PushLocal(var ACode: TTopazJITCode;
-  ARegister: TTopazNativeEmitterRegister; AIndex, ASubIndex: SizeInt);
-begin
-  if (AIndex < 0) or (ASubIndex < 0) or (AIndex >= Length(FLocals)) or (ASubIndex >= FLocals[AIndex].Count) then
-    raise ETopazRuntimeError.Create(recInvalidLocalParam, [AIndex, ASubIndex]);
-
-  {$ifdef CPUAARCH64}
-    // sub ...
-  {$else}
-    // rsp-...
-  {$endif}
-end;
-
-procedure TTopazNativeEmitter.PushObject(var ACode: TTopazJITCode;
-  ARegister: TTopazNativeEmitterRegister; AObject: TTopazXObject);
-begin
-  if not Assigned(AObject) or not Assigned(AObject.Data) then
-    raise ETopazRuntimeError.Create(recInvalidObject, []);
-
-  Push(ACode, ARegister, AObject.Data);
-end;
-
-procedure TTopazNativeEmitter.PushBits(var ACode: TTopazJITCode;
-  ARegister: TTopazNativeEmitterRegister; ABits: QWord);
-begin
-
-end;
-
-constructor TTopazNativeEmitter.Create(AVM: TTopazXVirtualMachine);
-begin
-  inherited Create;
-
-  FVM := AVM;
-  FLocals := nil;
-end;
-
-function TTopazNativeEmitter.Emit(AStatement: TTopazNativeStatement; AMemory:
-  TByteArray): TTopazJITCode;
-
-  function FindReturnType: TTopazXType;
-  begin
-    if not FVM.GlobalTypes.FindOnly(Hash(TopazUpperCase(AStatement.Returns.Term)), Result) then
-      raise ETopazSyntaxError.Create(AStatement.Returns.StartPos, AStatement.Returns.EndPos, secIdentifierNotFound, [AStatement.Returns.Term]);
-
-    if IsTypeUnsupportedNatively(Result.CurrentKind) then
-      raise ETopazSyntaxError.Create(AStatement.Returns.StartPos, AStatement.Returns.EndPos, secUnsupportedNativeType, [AStatement.Returns.Term]);
-  end;
-
-  procedure AddLocals;
-  var
-    i: SizeInt;
-    typ: TTopazXType;
-  begin
-    for i := 0 to AStatement.Params.Count-1 do begin
-      if not FVM.GlobalTypes.FindOnly(Hash(TopazUpperCase(AStatement.Params[i].Term)), typ) then
-        raise ETopazSyntaxError.Create(AStatement.Params[i].StartPos, AStatement.Params[i].EndPos, secIdentifierNotFound, [AStatement.Params[i].Term]);
-
-      if IsTypeUnsupportedNatively(typ.CurrentKind) then
-        raise ETopazSyntaxError.Create(AStatement.Params[i].StartPos, AStatement.Params[i].EndPos, secUnsupportedNativeType, [AStatement.Params[i].Term]);
-
-      AddLocal(typ, AStatement.ParamCounts[i]);
-    end;
-  end;
-
-var
-  returns: TTopazXType = nil;
-begin
-  Result := nil;
-  returns := FindReturnType;
-  AddLocals;
-  InitializeFunction(Result);
-
-
-  FinalizeFunction(Result);
-  Return(Result);
-end;
 
 { Functions }
 
-procedure EmitMachineCode(AVM: TObject; AStatement: TTopazNativeStatement;
-  AMemory: TByteArray; out ACompiledCode: TTopazJITCode);
+procedure EmitMachineCode(AVM: TTopazVirtualMachineBase;
+  AStatement: TTopazNativeStatement; out ACompiledCode: TTopazJITCode);
 var
   emitter: TTopazNativeEmitter;
 begin
   ACompiledCode := nil;
 
-  if not Assigned(AVM) or not Assigned(AStatement) or not (AVM is TTopazXVirtualMachine) then
+  if not Assigned(AVM) or not Assigned(AStatement) then
     exit;
 
-  emitter := TTopazNativeEmitter.Create(TTopazXVirtualMachine(AVM));
+  emitter := TTopazNativeEmitter.Create(AVM);
   try
-    ACompiledCode := emitter.Emit(AStatement, AMemory);
+    ACompiledCode := emitter.Emit(AStatement);
   finally
     emitter.Free;
   end;
@@ -631,18 +262,18 @@ end;
 
 { TTopazNativeEmitterLocal }
 
-constructor TTopazNativeEmitterLocal.Create(ABaseOffset, ASize, ACount: SizeInt;
+constructor TTopazNativeEmitterLocal.Create(ABaseOffset, ATypeSize, ACount: SizeInt;
   AIsFloat: Boolean);
 begin
   BaseOffset := ABaseOffset;
-  Size := ASize;
+  TypeSize := ATypeSize;
   Count := ACount;
   IsFloat := AIsFloat;
 end;
 
 function TTopazNativeEmitterLocal.ReservedSpace: SizeInt;
 begin
-  Result := Size * Count;
+  Result := TypeSize * Count;
 end;
 
 end.

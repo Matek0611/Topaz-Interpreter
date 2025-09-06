@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="29">
+    <Files Count="31">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -64,7 +64,7 @@
       </Item8>
       <Item9>
         <Filename Value="..\modules\topaz.externals.libraries.pas"/>
-        <UnitName Value="topaz.externals.libraries"/>
+        <UnitName Value="Topaz.Externals.Libraries"/>
       </Item9>
       <Item10>
         <Filename Value="..\modules\topaz.codeanalyzer.pas"/>
@@ -146,6 +146,14 @@
         <Filename Value="..\modules\inc\topaz.ui.windows.inc"/>
         <Type Value="Include"/>
       </Item29>
+      <Item30>
+        <Filename Value="..\modules\inc\topaz.jit.x64.inc"/>
+        <Type Value="Binary"/>
+      </Item30>
+      <Item31>
+        <Filename Value="..\modules\inc\topaz.jit.arm64.inc"/>
+        <Type Value="Binary"/>
+      </Item31>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">
