@@ -63,7 +63,7 @@ type
     skTryFinally, skTryExcept,
     skBreak, skContinue, skExit, skStop,
     skBlock, skAsm, skPack, skUse, skProtected,
-    skNative, skKernel
+    skKernel
   );
 
   { TTopazElementAttributeElement }

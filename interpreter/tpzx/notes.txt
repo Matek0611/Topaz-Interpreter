@@ -256,4 +256,7 @@ use module MMM as m in '../..';
 use Topaz.Pointers as ptr;
 use (fmod, stddev as sd) of Topaz.Math; // ??? is it necessary? yes...
 
+var a := 6;
+PrintLine("x = ${4+a}, ${a}.");
+
 

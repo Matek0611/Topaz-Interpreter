@@ -68,7 +68,7 @@ const
   TOPAZ_MAX_CALL_DEPTH = 3000;
 
   procedure EmitMachineCode(AVM: TTopazVirtualMachineBase;
-    AStatement: TTopazNativeStatement; out ACompiledCode: TTopazJITCode);
+    AStatement: TTopazFuncDeclStatement; out ACompiledCode: TTopazJITCode);
 
   function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
   function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
@@ -98,9 +98,9 @@ type
   protected
     FOutput: TTopazJITCode;
   public
-    constructor Create(AVM: TTopazVirtualMachineBase);
+    constructor Create(AVM: TTopazVirtualMachineBase); virtual;
 
-    function Emit(AStatement: TTopazNativeStatement): TTopazJITCode; virtual;
+    function Emit(AStatement: TTopazFuncDeclStatement): TTopazJITCode; virtual;
 
     property VM: TTopazVirtualMachineBase read FVM;
   end;
@@ -115,7 +115,7 @@ type
     FOutput := nil;
   end;
 
-  function TTopazNativeBaseEmitter.Emit(AStatement: TTopazNativeStatement
+  function TTopazNativeBaseEmitter.Emit(AStatement: TTopazFuncDeclStatement
     ): TTopazJITCode;
   begin
     Result := nil;
@@ -133,7 +133,7 @@ type
 { Functions }
 
 procedure EmitMachineCode(AVM: TTopazVirtualMachineBase;
-  AStatement: TTopazNativeStatement; out ACompiledCode: TTopazJITCode);
+  AStatement: TTopazFuncDeclStatement; out ACompiledCode: TTopazJITCode);
 var
   emitter: TTopazNativeEmitter;
 begin

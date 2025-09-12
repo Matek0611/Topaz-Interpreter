@@ -121,12 +121,12 @@ type
     procedure AddCodeByte(var ACode: TTopazJITCode; AByte: Byte);
     procedure AddCodeBytes(var ACode: TTopazJITCode; ABytes: array of Byte);
 
-    function EmitFunction(var AState: TTopazX64EmitterState): TTopazJITCode;
-    function EmitBlock(var AState: TTopazX64EmitterState): TTopazJITCode;
+    function EmitFunction(const AStmt: TTopazFuncDeclStatement;
+      var AState: TTopazX64EmitterState): TTopazJITCode;
+    function EmitBlock(const AStmt: TTopazBlockStatement;
+      var AState: TTopazX64EmitterState): TTopazJITCode;
   public
-    constructor Create(AVM: TTopazVirtualMachineBase);
-                               // -> func stmt??
-    function Emit(AStatement: TTopazNativeStatement): TTopazJITCode; override;
+    function Emit(AStatement: TTopazFuncDeclStatement): TTopazJITCode; override;
   end;
 
 { TTopazX64EmitterStateVariable }
@@ -198,38 +198,51 @@ begin
     ACode[i] := ABytes[i - prevsize];
 end;
 
-function TTopazX64Emitter.EmitFunction(var AState: TTopazX64EmitterState
-  ): TTopazJITCode;
+function TTopazX64Emitter.EmitFunction(const AStmt: TTopazFuncDeclStatement;
+  var AState: TTopazX64EmitterState): TTopazJITCode;
 begin
   Result := nil;
 
-  AddCodeBytes(Result, []);
+  AddCodeBytes(Result, [
+    $55, // push rbp
+    $48, $89, $E5 // mov rbp, rsp
+  ]);
 
-  AddCodeByte(Result, $C3); // ret
+  if Assigned(AStmt.Prototype.ReturnType) then
+    AddCodeBytes(Result, [
+      $48, $31, $C0, // xor rax, rax
+      $66, $0F, $EF, $C0 // pxor xmm0, xmm0
+    ]);
+
+  if Assigned(AStmt.Body) then
+    AddCodeBytes(Result, EmitBlock(TTopazBlockStatement(AStmt.Body), AState));
+
+  AddCodeBytes(Result, [
+    $C9, // leave
+    $C3  // ret
+  ]);
 end;
 
-function TTopazX64Emitter.EmitBlock(var AState: TTopazX64EmitterState
-  ): TTopazJITCode;
+function TTopazX64Emitter.EmitBlock(const AStmt: TTopazBlockStatement;
+  var AState: TTopazX64EmitterState): TTopazJITCode;
 begin
   Result := nil;
 
 
 end;
 
-constructor TTopazX64Emitter.Create(AVM: TTopazVirtualMachineBase);
-begin
-  inherited Create(AVM);
-
-
-end;
-
-function TTopazX64Emitter.Emit(AStatement: TTopazNativeStatement
+function TTopazX64Emitter.Emit(AStatement: TTopazFuncDeclStatement
   ): TTopazJITCode;
 var
   state: TTopazX64EmitterState;
 begin
+  Result := nil;
+
+  if not Assigned(AStatement) or not (fpfNative in AStatement.Prototype.Flags) then
+    exit;
+
   ResetRegisters;
   state := TTopazX64EmitterState.Create(nil);
-  Result := EmitFunction(state);
+  Result := EmitFunction(AStatement, state);
 end;
 

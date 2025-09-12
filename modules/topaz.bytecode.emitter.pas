@@ -149,7 +149,7 @@ function IsBuiltInType(const AName: TTopazSourceString): Boolean;
 
 implementation
 
-uses Topaz.NativesAPI, Topaz.ByteCode.GC, Topaz.GPU;
+uses Topaz.NativesAPI, Topaz.ByteCode.GC, Topaz.GPU, Topaz.JIT;
 
 type
   TTopazStringListBI = class(TTopazStringList)
@@ -1631,6 +1631,7 @@ function TTopazXParser.ElmtEnhancedString: TTopazExpression;
 var
   es: TTopazEnhancedStringExpression absolute Result;
   expr: TTopazExpression;
+  pexpr: TTopazPackExpression;
 begin
   Result := nil;
   Expect(stkEnhancedString);
@@ -1643,6 +1644,16 @@ begin
         es.Elements.Add(TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectUnicode(FPrevious.Term)))
       else begin
         expr := ElmtExpression(false);
+
+        if expr.Kind <> ekPack then begin
+          pexpr := TTopazPackExpression.Create;
+          pexpr.Elements.Add(expr);
+          pexpr.StartPos := expr.StartPos;
+          pexpr.EndPos := expr.EndPos;
+          expr := pexpr;
+        end;
+
+        expr := TTopazCallExpression.Create(TTopazVarConstExpression.Create(TTopazSourceToken.Create(stkIdentifier, 'UNICODESTRING', expr.StartPos, expr.EndPos), true), expr, false);
         es.Elements.Add(expr);
         Expect(stkInterpolationEnd);
       end;
@@ -2298,6 +2309,8 @@ var
   var
     VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
     Reg, i: SizeInt;
+    rcopy: TRegisters;
+    urcopy: TUsedRegisters;
   begin
     case e.Kind of
       ekLiteral: begin
@@ -2438,8 +2451,24 @@ var
           AddVirtualCode(VirtualCode);
 
           for i := 1 to TTopazEnhancedStringExpression(e).Elements.Size-1 do begin
+            VirtualCodeEx.Reset;
+            VirtualCodeEx.Instruction := viAdd;
+            VirtualCodeEx.Destination := VirtualCode.Destination;
+            VirtualCodeEx.Modes[msDestination] := VirtualCode.Modes[msDestination];
+            VirtualCodeEx.Source.First := VirtualCodeEx.Destination;
+            VirtualCodeEx.Modes[msFirstSource] := VirtualCodeEx.Modes[msDestination];
+
             if TTopazEnhancedStringExpression(e).Elements[i].Kind.EmitsVarRef then
-              ; // todo
+              VirtualCodeEx.Modes[msSecondSource] := rmReference
+            else
+              VirtualCodeEx.Modes[msSecondSource] := rmRegister;
+
+            rcopy := Copy(Registers);
+            urcopy := Copy(r);
+            VirtualCodeEx.Source.Second := AnalyzeExpression(TTopazEnhancedStringExpression(e).Elements[i], urcopy, false);
+            VirtualCodeEx.StoredAsArgument := a and (i = TTopazEnhancedStringExpression(e).Elements.Size-1);
+            AddVirtualCode(VirtualCodeEx);
+            Registers := rcopy;
           end;
         end;
       end;
@@ -2826,12 +2855,16 @@ var
       AddVirtualCode(excodes[i]);
   end;
 
-  procedure AnalyzeNativeStatement(s: TTopazNativeStatement);
+  procedure AnalyzeNativeStatement(s: TTopazFuncDeclStatement);
+  var
+    code: TTopazJITCode;
   begin
     if not IsNativeTopazSupported then
       raise ETopazSyntaxError.Create(s.StartPos, s.EndPos, secUnsupportedNativeArch, [{$i %FPCTargetCPU%}]);
 
+    EmitMachineCode(FVM, s, code);
 
+    // todo
   end;
 
   procedure HandleDuplicatedTypes(s: TTopazStatement; AID: UInt32; AName: TTopazSourceString); inline;

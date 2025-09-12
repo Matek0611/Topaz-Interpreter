@@ -21,7 +21,7 @@ type
   public
     constructor Create(AVM: TTopazVirtualMachineBase);
 
-    function Emit(AStatement: TTopazNativeStatement): TTopazJITCode; override;
+    function Emit(AStatement: TTopazFuncDeclStatement): TTopazJITCode; override;
   end;
 
 constructor TTopazARM64Emitter.Create(AVM: TTopazVirtualMachineBase);
@@ -31,7 +31,7 @@ begin
   //...
 end;
 
-function TTopazARM64Emitter.Emit(AStatement: TTopazNativeStatement
+function TTopazARM64Emitter.Emit(AStatement: TTopazFuncDeclStatement
   ): TTopazJITCode;
 begin
   Result := inherited Emit(AStatement);

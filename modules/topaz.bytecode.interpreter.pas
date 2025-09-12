@@ -184,6 +184,8 @@ type
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship;
       override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32
+      ): TTopazXObject; override;
   end;
 
   { TTopazXTypeAtomReference }
@@ -1353,8 +1355,7 @@ const
 implementation
 
 uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
-  Topaz.ByteCode.Operators, Topaz.JIT, Topaz.Externals.Libraries,
-  Topaz.Externals.Calls;
+  Topaz.ByteCode.Operators, Topaz.Externals.Libraries, Topaz.Externals.Calls;
 
 var
   DefaultAutoType: TTopazXType = nil;
@@ -1797,6 +1798,17 @@ begin
     exit;
 
   Result := TTopazXTypeAutoData(AThisTyped.FTypData).Typ.Compare(AThisTyped, AAnother);
+end;
+
+function TTopazXTypeAuto.GetMember(ABase: TTopazXObject; const ANameHash: UInt32
+  ): TTopazXObject;
+begin
+  Result := inherited GetMember(ABase, ANameHash);
+
+  if not Assigned(TTopazXTypeAutoData(ABase.FTypData).Typ) then
+    exit;
+
+  Result := TTopazXTypeAutoData(ABase.FTypData).Typ.GetMember(ABase, ANameHash);
 end;
 
 { TTopazXTypeAtomReference }
