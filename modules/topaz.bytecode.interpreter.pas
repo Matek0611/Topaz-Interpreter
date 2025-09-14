@@ -5346,8 +5346,41 @@ end;
 
 procedure TTopazXTypeMap.SetObjectItems(AObject: TTopazXObject;
   AItems: TTopazXObjectArray);
+var
+  mapd: TTopazXTypeMapData;
+  i: SizeInt = 0;
+  obj, objk, objv: TTopazXObject;
 begin
+  if not Assigned(AObject) or (Length(AItems) < 1) or (Length(AItems) mod 2 <> 0) then
+    exit;
 
+  mapd := TTopazXTypeMapData(AObject.FTypData);
+
+  while i < Length(AItems) do begin
+    objk := AItems[i];
+    objv := AItems[i + 1];
+
+    if not FKeyType.IsAuto and (objk.Typ.CompatibileWith(FKeyType) <> tclExact) then begin
+      if objk.PerformCast(FKeyType, obj) then
+        objk := obj
+      else
+        objk := FKeyType.DefaultValue;
+
+      AItems[i].Disconnect;
+    end;
+
+    if not FValueType.IsAuto and (objv.Typ.CompatibileWith(FValueType) <> tclExact) then begin
+      if objv.PerformCast(FValueType, obj) then
+        objv := obj
+      else
+        objv := FValueType.DefaultValue;
+
+      AItems[i + 1].Disconnect;
+    end;
+
+    mapd.SetElement(objk, objv);
+    i += 2;
+  end;
 end;
 
 { TTopazXTypePointer }
@@ -6419,6 +6452,7 @@ end;
 procedure TTopazXVirtualMachine.InitGlobals;
 begin
   // built-in atomic types
+  AddGlobalType(TTopazXTypeAuto.Create);
   AddGlobalType(TTopazXTypeNatural.Create(tnsTiny));
   AddGlobalType(TTopazXTypeNatural.Create(tnsSmall));
   AddGlobalType(TTopazXTypeNatural.Create(tnsNormal));
@@ -7230,8 +7264,8 @@ var
       case args[i].FTyp.CompatibileWith(typ) of
         tclSimilar: begin
           if args[i].PerformCast(typ, obj) then begin
-            FGC.Add(obj);
             obj.Connect;
+            FGC.Add(obj);
             args[i].Disconnect;
             args[i] := obj;
           end else DoRaiseTopazException(recIncompatibileTypes, [args[i].Typ.Name, typ.Name]);
@@ -7257,10 +7291,6 @@ var
   procedure DoNewMap;
   var
     args: TTopazXObjectArray = nil;
-    typ: TTopazXType;
-    i: SizeInt;
-    name: UnicodeString;
-    hname: UInt32;
     obj: TTopazXObject;
   begin
     if ACode[pos].Source.First mod 2 <> 0 then
@@ -7268,7 +7298,11 @@ var
 
     Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.First, args);
 
-
+    obj := TTopazXObject.Create(GetXType(TopazBasicHashAutoMap));
+    FGC.Add(obj);
+    TTopazXTypeMap(obj.Typ).SetObjectItems(obj, args);
+    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
+    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
   end;
 
 begin

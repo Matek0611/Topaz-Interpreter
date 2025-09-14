@@ -123,6 +123,7 @@ procedure RegisterStdTypes(AVM: TTopazVirtualMachineBase);
 var
   vm: TTopazXVirtualMachine absolute AVM;
 begin
+  vm.AddMapType('', TopazInbuiltBasicHashes[okAuto], TopazInbuiltBasicHashes[okAuto]);
 
 end;
 

@@ -143,6 +143,7 @@ type
 var // For literals and operators. Treat as const!
   TopazInbuiltBasicHashes: array[TTopazObjectKind] of UInt32;
   TopazBasicHashResult: UInt32 = 0;
+  TopazBasicHashAutoMap: UInt32 = 0;
 
 function Hash(const AText: TTopazSourceString): UInt32; inline;
 function IsBuiltInType(const AName: TTopazSourceString): Boolean;
@@ -229,6 +230,7 @@ begin
   TopazInbuiltBasicHashes[okAuto] := Hash('AUTO');
 
   TopazBasicHashResult := Hash('RESULT');
+  TopazBasicHashAutoMap := Hash('MAP(AUTO, AUTO)');
 end;
 
 function Hash(const AText: TTopazSourceString): UInt32;
@@ -1569,19 +1571,22 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
     Result := TTopazListExpression.Create(prev, FPrevious, Result);
   end;
 
-  procedure AnalyzeMap; inline;
+  procedure AnalyzeMap; //inline;
   var
     prev: TTopazSourceToken;
     keys, values: TTopazPackExpression;
   begin
-    prev := FPrevious;
+    prev := FCurrent;
     Next;
 
     keys := TTopazPackExpression.Create;
     values := TTopazPackExpression.Create;
     try
       while not Match([stkSquareRight]) do begin
-
+        keys.Elements.Add(ElmtExpression(false));
+        Expect(stkColon);
+        values.Elements.Add(ElmtExpression(false));
+        Match([stkComma]);
       end;
     except
       FreeAndNil(keys);
@@ -2527,6 +2532,7 @@ var
           end;
         end;
 
+        VirtualCode.Source.First *= 2;
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
         AddVirtualCode(VirtualCode);
       end;

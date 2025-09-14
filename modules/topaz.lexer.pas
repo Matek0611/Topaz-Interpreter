@@ -1698,6 +1698,7 @@ begin
   case FCurrent of
     '[': begin
       FTokens.Add(TTopazSourceToken.Create(stkMapSquareLeft, '#[', sp, FPosition));
+      Next;
       exit;
     end;
     '%': begin
