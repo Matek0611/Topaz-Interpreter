@@ -89,8 +89,10 @@ type
     FCustomName: TTopazSourceString;
     FKind: TTopazObjectKind;
     FVM: TTopazXVirtualMachine;
+    FDefaultValue: TTopazXObject;
   public
     constructor Create; override;
+    destructor Destroy; override;
 
     function DefaultValue: TTopazXObject; virtual;
     function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; virtual;
@@ -701,6 +703,8 @@ type
     function TypeSize: SizeInt; override;
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
 
+    procedure SetObjectItems(AObject: TTopazXObject; AItems: TTopazXObjectArray);
+
     property ArrayType: TTopazXType read FArrayType;
   end;
 
@@ -761,6 +765,8 @@ type
     function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean): Pointer; override;
     function TypeSize: SizeInt; override;
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
+
+    procedure SetObjectItems(AObject: TTopazXObject; AItems: TTopazXObjectArray);
 
     property KeyType: TTopazXType read FKeyType;
     property ValueType: TTopazXType read FValueType;
@@ -1312,6 +1318,8 @@ type
       AModuleID: UInt32 = 0): Boolean; override;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; override;
+    function AddMapType(AName: UnicodeString; AKeysID, AValuesID: UInt32;
+      AModuleID: UInt32 = 0): Boolean; override;
 
     function HasGlobalType(AID: UInt32): Boolean; override;
     function HasType(AModuleID, ATypeID: UInt32): Boolean; override;
@@ -1472,12 +1480,29 @@ begin
   FKind := okNone;
   FVM := nil;
   FCustomName := '';
+  FDefaultValue := nil;
+end;
+
+destructor TTopazXType.Destroy;
+begin
+  if Assigned(FDefaultValue) then begin
+    if FDefaultValue.IsManaged then
+      FDefaultValue.Collector.Remove(FDefaultValue)
+    else
+      FDefaultValue.Free;
+  end;
+
+  inherited Destroy;
 end;
 
 function TTopazXType.DefaultValue: TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
-  FVM.FGC.Add(Result);
+  if not Assigned(FDefaultValue) then begin
+    FDefaultValue := TTopazXObject.Create(Self);
+    FDefaultValue.Connect;
+  end;
+
+  Result := FDefaultValue;
 end;
 
 function TTopazXType.CompatibileWith(const AType: TTopazXType):
@@ -4976,6 +5001,7 @@ begin
     old := Length(FArray);
     SetLength(FArray, ASize);
     obj := FHost.FTyp.DefaultValue;
+    obj.Connect;
 
     for i := old to ASize - 1 do begin
       FArray[i] := obj;
@@ -5075,6 +5101,22 @@ end;
 function TTopazXTypeArray.ObjectHash(AObject: TTopazXObject): UInt64;
 begin
   Result := TopazHash(AObject.FData, SizeOf(TTopazXObject) * TTopazXTypeArrayData(AObject.FTypData).Size);
+end;
+
+procedure TTopazXTypeArray.SetObjectItems(AObject: TTopazXObject;
+  AItems: TTopazXObjectArray);
+var
+  arrd: TTopazXTypeArrayData;
+  i: SizeInt;
+begin
+  if not Assigned(AObject) or (Length(AItems) < 1) then
+    exit;
+
+  arrd := TTopazXTypeArrayData(AObject.FTypData);
+  arrd.Resize(Length(AItems));
+
+  for i := 0 to High(AItems) do
+    arrd.SetElement(i, AItems[i]);
 end;
 
 { TTopazXTypeMapDataEntry }
@@ -5300,6 +5342,12 @@ end;
 function TTopazXTypeMap.ObjectHash(AObject: TTopazXObject): UInt64;
 begin
   Result := TopazHash(AObject.FData, SizeOf(TTopazXTypeMapDataEntry) * TTopazXTypeMapData(AObject.FTypData).Length);
+end;
+
+procedure TTopazXTypeMap.SetObjectItems(AObject: TTopazXObject;
+  AItems: TTopazXObjectArray);
+begin
+
 end;
 
 { TTopazXTypePointer }
@@ -6872,7 +6920,7 @@ var
           continue;
 
         if not args[i].PerformCast(TTopazXType(funcovld.Prototype.Params.Properties[i].XType), obj) then
-          DoRaiseTopazException(recIncompatibileTypes, []);
+          DoRaiseTopazException(recIncompatibileTypes, [args[i].Typ.Name, TTopazXType(funcovld.Prototype.Params.Properties[i].XType).Name]);
 
         FGC.Add(obj);
         obj.Connect;
@@ -6979,7 +7027,7 @@ var
       StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
     end;
 
-    procedure DoCallNormalFunc; //inline;
+    procedure DoCallNormalFunc;
     var
       i: SizeInt;
       fn: TTopazXFunctionDefaultOverload absolute funcovld;
@@ -7162,6 +7210,67 @@ var
     StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
   end;
 
+  procedure DoNewList;
+  var
+    args: TTopazXObjectArray = nil;
+    typ: TTopazXType;
+    i: SizeInt;
+    name: UnicodeString;
+    hname: UInt32;
+    obj: TTopazXObject;
+  begin
+    Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.First, args);
+
+    if Length(args) < 1 then
+      typ := GlobalTypes[TopazInbuiltBasicHashes[okAuto]]
+    else begin
+      typ := args[0].FTyp;
+
+      for i := 1 to High(args) do
+      case args[i].FTyp.CompatibileWith(typ) of
+        tclSimilar: begin
+          if args[i].PerformCast(typ, obj) then begin
+            FGC.Add(obj);
+            obj.Connect;
+            args[i].Disconnect;
+            args[i] := obj;
+          end else DoRaiseTopazException(recIncompatibileTypes, [args[i].Typ.Name, typ.Name]);
+        end;
+        tclDifferent: begin
+          typ := GlobalTypes[TopazInbuiltBasicHashes[okAuto]];
+          break;
+        end;
+      end;
+    end;
+
+    name := 'ARRAY(' + typ.Name + ')';
+    hname := Hash(name);
+    AddArrayType(name, typ.NameHash, curmodule);
+    typ := GetXType(hname);
+    obj := TTopazXObject.Create(typ);
+    FGC.Add(obj);
+    TTopazXTypeArray(typ).SetObjectItems(obj, args);
+    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
+    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
+  end;
+
+  procedure DoNewMap;
+  var
+    args: TTopazXObjectArray = nil;
+    typ: TTopazXType;
+    i: SizeInt;
+    name: UnicodeString;
+    hname: UInt32;
+    obj: TTopazXObject;
+  begin
+    if ACode[pos].Source.First mod 2 <> 0 then
+      DoRaiseTopazException(recInvalidOperation, []);
+
+    Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.First, args);
+
+
+  end;
+
 begin
   curmodule := Hash(AFileName);
 
@@ -7233,6 +7342,10 @@ begin
           DoFuncDecl;
         viMemb:
           DoMemb;
+        viNewList:
+          DoNewList;
+        viNewMap:
+          DoNewMap;
 
       end;
 
@@ -7303,11 +7416,12 @@ end;
 destructor TTopazXVirtualMachine.Destroy;
 begin
   FPreprocessor.Free;
+  FGC.Free;
   FModules.Free;
   FNamespaces.Free;
   FPackages.Free;
   FGlobalVarConst.Free;
-  FGC.Free;
+
   FGlobalTypes.Free;
   FCS.Free;
 
@@ -7505,6 +7619,41 @@ begin
     exit;
 
   restyp := TTopazXTypeArray.Create(typ);
+  restyp.FVM := Self;
+
+  if FModules.FindOnly(AModuleID, tmod) then
+    tmod.AddType(restyp)
+  else
+    FGlobalTypes[hname] := restyp;
+
+  Result := true;
+end;
+
+function TTopazXVirtualMachine.AddMapType(AName: UnicodeString; AKeysID,
+  AValuesID: UInt32; AModuleID: UInt32): Boolean;
+var
+  tmod: TTopazXModule;
+  ktyp, vtyp, restyp: TTopazXType;
+  tname: UnicodeString;
+  hname: UInt32;
+begin
+  Result := false;
+  ktyp := TTopazXType(GetType(AModuleID, AKeysID));
+  vtyp := TTopazXType(GetType(AModuleID, AValuesID));
+
+  if not Assigned(ktyp) or not Assigned(vtyp) then
+    exit;
+
+  if AName = '' then
+    tname := 'MAP(' + ktyp.Name + ', ' + vtyp.Name + ')'
+  else
+    tname := AName;
+  hname := Hash(tname);
+
+  if HasType(AModuleID, hname) or HasGlobalType(hname) then
+    exit;
+
+  restyp := TTopazXTypeMap.Create(ktyp, vtyp);
   restyp.FVM := Self;
 
   if FModules.FindOnly(AModuleID, tmod) then

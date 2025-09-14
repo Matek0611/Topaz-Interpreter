@@ -214,7 +214,7 @@ type
   { TTopazListExpression }
 
   TTopazListExpression = class(TTopazExpression)
-  private
+  protected
     FElements: TTopazExpression;
     FLeftBracket: TTopazSourceToken;
     FRightBracket: TTopazSourceToken;
@@ -229,6 +229,23 @@ type
     property LeftBracket: TTopazSourceToken read FLeftBracket write FLeftBracket;
     property RightBracket: TTopazSourceToken read FRightBracket write FRightBracket;
     property Elements: TTopazExpression read FElements;
+  end;
+
+  { TTopazMapExpression }
+
+  TTopazMapExpression = class(TTopazListExpression)
+  private
+    FKeys: TTopazExpression;
+  public
+    constructor Create(const ALeft, ARight: TTopazSourceToken;
+      const AKeys, AValues: TTopazExpression);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+
+    property Keys: TTopazExpression read FKeys;
+    property Values: TTopazExpression read FElements;
   end;
 
   { TTopazPackExpression }
@@ -768,7 +785,8 @@ end;
 
 destructor TTopazListExpression.Destroy;
 begin
-  if Assigned(FElements) then FElements.Free;
+  if Assigned(FElements) then
+    FElements.Free;
 
   inherited Destroy;
 end;
@@ -780,7 +798,38 @@ end;
 
 function TTopazListExpression.Clone: TTopazExpression;
 begin
-  Result := TTopazListExpression.Create(FLeftBracket, FRightBracket, FElements.Clone);
+  Result := TTopazListExpression.Create(FLeftBracket, FRightBracket, SafeClone(FElements));
+  CloneBasics(Result);
+end;
+
+{ TTopazMapExpression }
+
+constructor TTopazMapExpression.Create(const ALeft, ARight: TTopazSourceToken;
+  const AKeys, AValues: TTopazExpression);
+begin
+  inherited Create(ALeft, ARight, AValues);
+
+  FKind := ekMap;
+
+  FKeys := AKeys;
+end;
+
+destructor TTopazMapExpression.Destroy;
+begin
+  if Assigned(FKeys) then
+    FKeys.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazMapExpression.AsString: TTopazSourceString;
+begin
+  Result := '<map>';
+end;
+
+function TTopazMapExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazMapExpression.Create(FLeftBracket, FRightBracket, SafeClone(FKeys), SafeClone(FElements));
   CloneBasics(Result);
 end;
 

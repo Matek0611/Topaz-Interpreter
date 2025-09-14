@@ -30,6 +30,7 @@ type
     viNullC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
     viRef, viMemb,
+    viNewList, viNewMap,
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT,
     viStop, viExit, viYield,
@@ -277,6 +278,8 @@ type
       AModuleID: UInt32 = 0): Boolean; virtual;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; virtual;
+    function AddMapType(AName: UnicodeString; AKeysID, AValuesID: UInt32;
+      AModuleID: UInt32 = 0): Boolean; virtual;
 
     function CreateObjectUnicode(AText: UnicodeString): Pointer; virtual;
     function CreateObjectChar(AChar: Char): Pointer; virtual;
@@ -451,6 +454,8 @@ begin
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' (' + AddrToString(msSecondSource) + ')';
       viMemb:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + '.' + AddrToString(msSecondSource);
+      viNewList, viNewMap:
+        Result += AddrToString(msDestination) + ' (' + AddrToString(msFirstSource) + ')';
       viAdd..viShr:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viStop, viExit:
@@ -795,6 +800,12 @@ end;
 
 function TTopazVirtualMachineBase.AddArrayType(AName: UnicodeString;
   ATypeID: UInt32; AModuleID: UInt32): Boolean;
+begin
+  Result := false;
+end;
+
+function TTopazVirtualMachineBase.AddMapType(AName: UnicodeString; AKeysID,
+  AValuesID: UInt32; AModuleID: UInt32): Boolean;
 begin
   Result := false;
 end;
