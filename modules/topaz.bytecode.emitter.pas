@@ -144,6 +144,8 @@ var // For literals and operators. Treat as const!
   TopazInbuiltBasicHashes: array[TTopazObjectKind] of UInt32;
   TopazBasicHashResult: UInt32 = 0;
   TopazBasicHashAutoMap: UInt32 = 0;
+  TopazBasicHashVarArgs: UInt32 = 0;
+  TopazBasicHashMapArgs: UInt32 = 0;
 
 function Hash(const AText: TTopazSourceString): UInt32; inline;
 function IsBuiltInType(const AName: TTopazSourceString): Boolean;
@@ -231,6 +233,8 @@ begin
 
   TopazBasicHashResult := Hash('RESULT');
   TopazBasicHashAutoMap := Hash('MAP(AUTO, AUTO)');
+  TopazBasicHashVarArgs := Hash('ARRAY(AUTO)');
+  TopazBasicHashMapArgs := Hash('MAP(UNICODESTRING, AUTO)');
 end;
 
 function Hash(const AText: TTopazSourceString): UInt32;
@@ -1571,7 +1575,7 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
     Result := TTopazListExpression.Create(prev, FPrevious, Result);
   end;
 
-  procedure AnalyzeMap; //inline;
+  procedure AnalyzeMap; inline;
   var
     prev: TTopazSourceToken;
     keys, values: TTopazPackExpression;
@@ -1637,7 +1641,6 @@ begin
       AnalyzeList;
     stkMapSquareLeft:
       AnalyzeMap;
-    // nil,...
     stkInline:
       Result := ElmtInline();
     stkEnhancedString:
@@ -2493,6 +2496,7 @@ var
           AddVirtualCode(VirtualCodeEx);
         end;
 
+        Result := VirtualCode.Destination;
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
         AddVirtualCode(VirtualCode);
       end;
@@ -2533,6 +2537,7 @@ var
         end;
 
         VirtualCode.Source.First *= 2;
+        Result := VirtualCode.Destination;
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
         AddVirtualCode(VirtualCode);
       end;

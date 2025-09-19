@@ -124,6 +124,7 @@ var
   vm: TTopazXVirtualMachine absolute AVM;
 begin
   vm.AddMapType('', TopazInbuiltBasicHashes[okAuto], TopazInbuiltBasicHashes[okAuto]);
+  vm.AddAliasType('AUTOMAP', TopazBasicHashAutoMap);
 
 end;
 

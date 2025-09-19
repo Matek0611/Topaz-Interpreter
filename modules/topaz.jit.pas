@@ -47,24 +47,10 @@ type
     property Size: SizeUInt read FSize;
   end;
 
-  { TTopazNativeEmitterLocal }
-
-  TTopazNativeEmitterLocal = packed record
-  public
-    BaseOffset: SizeInt;
-    TypeSize: SizeInt;
-    Count: SizeInt;
-    IsFloat: Boolean;
-  public
-    constructor Create(ABaseOffset, ATypeSize, ACount: SizeInt; AIsFloat: Boolean);
-
-    function ReservedSpace: SizeInt;
-  end;
-
 const
   TOPAZ_SUPPORTED_NATIVE_TYPES = [okByte..okWideChar, okEnum];
   TOPAZ_NATIVE_MAX_FUNC_ARGS = High(Byte);
-  TOPAZ_STACK_ALIGNMENT = 16;
+  TOPAZ_MEMORY_ALIGNMENT = 16;
   TOPAZ_MAX_CALL_DEPTH = 3000;
 
   procedure EmitMachineCode(AVM: TTopazVirtualMachineBase;
@@ -258,22 +244,6 @@ begin
     exit;
 
   Move(FCode, FAddress^, Length(FCode));
-end;
-
-{ TTopazNativeEmitterLocal }
-
-constructor TTopazNativeEmitterLocal.Create(ABaseOffset, ATypeSize, ACount: SizeInt;
-  AIsFloat: Boolean);
-begin
-  BaseOffset := ABaseOffset;
-  TypeSize := ATypeSize;
-  Count := ACount;
-  IsFloat := AIsFloat;
-end;
-
-function TTopazNativeEmitterLocal.ReservedSpace: SizeInt;
-begin
-  Result := TypeSize * Count;
 end;
 
 end.

@@ -156,13 +156,14 @@ type
     FTypeData: TTopazXObjectTypData;
   public
     constructor Create(AObject: TTopazXObject); override;
+    destructor Destroy; override;
 
     function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
 
     function IsValid: Boolean;
 
-    property Typ: TTopazXType read FType;
-    property TypeData: TTopazXObjectTypData read FTypeData;
+    property Typ: TTopazXType read FType write FType;
+    property TypeData: TTopazXObjectTypData read FTypeData write FTypeData;
   end;
 
   { TTopazXTypeAuto }
@@ -702,6 +703,10 @@ type
     function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean): Pointer; override;
     function TypeSize: SizeInt; override;
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32
+      ): TTopazXObject; override;
+    function GetPropertyIndexer(AGetter: Boolean): TTopazXFunctionOverload;
+      override;
 
     procedure SetObjectItems(AObject: TTopazXObject; AItems: TTopazXObjectArray);
 
@@ -1700,6 +1705,14 @@ begin
   FTypeData := nil;
 end;
 
+destructor TTopazXTypeAutoData.Destroy;
+begin
+  if Assigned(FTypeData) then
+    FreeAndNil(FTypeData);
+
+  inherited Destroy;
+end;
+
 function TTopazXTypeAutoData.Clone(ANewHost: TTopazXObject
   ): TTopazXObjectTypData;
 begin
@@ -1783,10 +1796,12 @@ end;
 procedure TTopazXTypeAuto.InitializeObject(AObject: TTopazXObject);
 begin
   AObject.FTypData := TTopazXTypeAutoData.Create(AObject);
+ TTopazXTypeAutoData(AObject.FTypData).FType.InitializeObject(AObject);
 end;
 
 procedure TTopazXTypeAuto.FinalizeObject(AObject: TTopazXObject);
 begin
+  TTopazXTypeAutoData(AObject.FTypData).FType.FinalizeObject(AObject);
   TTopazXTypeAutoData(AObject.FTypData).Free;
 end;
 
@@ -5103,10 +5118,23 @@ begin
   Result := TopazHash(AObject.FData, SizeOf(TTopazXObject) * TTopazXTypeArrayData(AObject.FTypData).Size);
 end;
 
+function TTopazXTypeArray.GetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32): TTopazXObject;
+begin
+  Result := inherited GetMember(ABase, ANameHash);
+end;
+
+function TTopazXTypeArray.GetPropertyIndexer(AGetter: Boolean
+  ): TTopazXFunctionOverload;
+begin
+  Result := inherited GetPropertyIndexer(AGetter);
+end;
+
 procedure TTopazXTypeArray.SetObjectItems(AObject: TTopazXObject;
   AItems: TTopazXObjectArray);
 var
   arrd: TTopazXTypeArrayData;
+  obj: TTopazXObject;
   i: SizeInt;
 begin
   if not Assigned(AObject) or (Length(AItems) < 1) then
@@ -5115,8 +5143,16 @@ begin
   arrd := TTopazXTypeArrayData(AObject.FTypData);
   arrd.Resize(Length(AItems));
 
-  for i := 0 to High(AItems) do
-    arrd.SetElement(i, AItems[i]);
+  for i := 0 to High(AItems) do begin
+    if AItems[i].Typ.CompatibileWith(FArrayType) <> tclExact then begin
+      if not AItems[i].PerformCast(FArrayType, obj) then begin
+        obj := DefaultValue;
+        AItems[i].Disconnect;
+      end
+    end else obj := AItems[i];
+
+    arrd.SetElement(i, obj);
+  end;
 end;
 
 { TTopazXTypeMapDataEntry }
@@ -5258,6 +5294,7 @@ function TTopazXTypeMapData.AsString(var ASeen: TTopazXObjectArray):
   UnicodeString;
 var
   i: SizeInt;
+  pi: SizeInt = 0;
 begin
   if IsObjectSeen(FHost, ASeen) then
     exit('#[...]');
@@ -5267,10 +5304,13 @@ begin
 
   Result := '#[';
 
-  for i := 0 to FLength - 1 do begin
-    Result += FEntries[i].Key.AsString(ASeen) + ': ' + FEntries[i].Value.AsString(ASeen);
+  for i := 0 to System.Length(FEntries) - 1 do begin
+    if Assigned(FEntries[i].Key) and Assigned(FEntries[i].Value) then begin
+      Result += FEntries[i].Key.AsString(ASeen) + ': ' + FEntries[i].Value.AsString(ASeen);
+      pi += 1;
+    end;
 
-    if i < FLength - 1 then
+    if pi < FLength - 1 then
       Result += ', ';
   end;
 
@@ -5360,7 +5400,7 @@ begin
     objk := AItems[i];
     objv := AItems[i + 1];
 
-    if not FKeyType.IsAuto and (objk.Typ.CompatibileWith(FKeyType) <> tclExact) then begin
+    if objk.Typ.CompatibileWith(FKeyType) <> tclExact then begin
       if objk.PerformCast(FKeyType, obj) then
         objk := obj
       else
@@ -5369,7 +5409,7 @@ begin
       AItems[i].Disconnect;
     end;
 
-    if not FValueType.IsAuto and (objv.Typ.CompatibileWith(FValueType) <> tclExact) then begin
+    if objv.Typ.CompatibileWith(FValueType) <> tclExact then begin
       if objv.PerformCast(FValueType, obj) then
         objv := obj
       else
@@ -5857,7 +5897,26 @@ end;
 function TTopazXObject.PerformCast(AType: TTopazXType; out
   AResult: TTopazXObject): Boolean;
 begin
-  Result := FTyp.Cast(Self, AType, AResult);
+  Result := False;
+
+  if AType.IsAuto then begin
+    AResult := TTopazXObject.Create(TTopazXType(AType.VM.GetGlobalType(TopazInbuiltBasicHashes[okAuto])));
+    if FTyp.Kind = okInstance then begin
+      // todo
+    end else begin
+      if TTopazXTypeAutoData(AResult.FTypData).FType.Kind = okInstance then
+        ; // todo: inst -> dec ref
+      TTopazXTypeAutoData(AResult.FTypData).FType.FinalizeObject(AResult);
+      AResult.FData := CopyData; // todo: inst -> inc ref
+      TTopazXTypeAutoData(AResult.FTypData).FType := FTyp;
+      TTopazXTypeAutoData(AResult.FTypData).FTypeData := CopyTypData(AResult);
+    end;
+
+    AResult.Connect;
+    AType.FVM.GC.Add(AResult);
+    Result := True;
+  end else
+    Result := FTyp.Cast(Self, AType, AResult);
 end;
 
 function TTopazXObject.PerformUnaryOperationEx(const AOperator:

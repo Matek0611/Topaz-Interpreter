@@ -200,6 +200,12 @@ end;
 
 function TTopazX64Emitter.EmitFunction(const AStmt: TTopazFuncDeclStatement;
   var AState: TTopazX64EmitterState): TTopazJITCode;
+
+  procedure SetupArguments;
+  begin
+
+  end;
+
 begin
   Result := nil;
 
@@ -213,6 +219,9 @@ begin
       $48, $31, $C0, // xor rax, rax
       $66, $0F, $EF, $C0 // pxor xmm0, xmm0
     ]);
+
+  if not AStmt.Prototype.Params.Empty then
+    SetupArguments;
 
   if Assigned(AStmt.Body) then
     AddCodeBytes(Result, EmitBlock(TTopazBlockStatement(AStmt.Body), AState));
