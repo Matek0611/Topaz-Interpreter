@@ -2486,6 +2486,7 @@ var
             continue;
           end;
 
+          VirtualCodeEx.Reset;
           VirtualCodeEx.Instruction := viMov;
           VirtualCodeEx.Modes[msFirstSource] := rmReference;
           VirtualCodeEx.Source.First := AnalyzeExpression(expr, r, true);
@@ -2512,6 +2513,7 @@ var
           expr := TTopazPackExpression(TTopazMapExpression(e).Keys).Elements[i];
           exprv := TTopazPackExpression(TTopazMapExpression(e).Values).Elements[i];
 
+          VirtualCodeEx.Reset;
           VirtualCodeEx.Instruction := viMov;
           VirtualCodeEx.Modes[msFirstSource] := rmReference;
           VirtualCodeEx.Modes[msDestination] := rmRegister;
