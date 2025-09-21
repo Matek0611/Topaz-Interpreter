@@ -2342,7 +2342,7 @@ var
 
   var
     VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
-    Reg, i: SizeInt;
+    Reg, i, lpos: SizeInt;
     rcopy: TRegisters;
     urcopy: TUsedRegisters;
     expr, exprv: TTopazExpression;
@@ -2472,7 +2472,7 @@ var
       end;
       ekList: begin
         VirtualCode.Reset;
-        VirtualCode.Instruction := viNewList;
+        VirtualCode.Instruction := viNewArray;
         VirtualCode.Destination := GetAvailableRegistry(e, r);
         VirtualCode.Modes[msDestination] := rmRegister;
         VirtualCode.Source.First := TTopazPackExpression(TTopazListExpression(e).Elements).Elements.Count;
@@ -2585,6 +2585,16 @@ var
         if TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size > MAX_ARGUMENTS_COUNT then
           raise ETopazSyntaxError.Create(e.StartPos, e.EndPos, secMaxArguments, [MAX_ARGUMENTS_COUNT]);
 
+        if TTopazCallExpression(e).ArrayStyled then begin
+          VirtualCodeEx.Reset;
+          VirtualCodeEx.Instruction := viMov;
+          VirtualCodeEx.Modes[msDestination] := rmRegister;
+          VirtualCodeEx.Destination := GetAvailableRegistry(TTopazCallExpression(e).Callee, r);
+          VirtualCodeEx.StoredAsArgument := true;
+          AddVirtualCode(VirtualCodeEx);
+          lpos := High(ACode);
+        end;
+
         for i := 0 to TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size-1 do begin
           with VirtualCode do begin
             Reset;
@@ -2629,10 +2639,17 @@ var
             Modes[msFirstSource] := rmRegister;
 
           Source.Second := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size;
-          Modes[msSecondSource] := rmImmediate;
+          if Instruction = viMapCall then
+            Source.Second += 1;
 
+          Modes[msSecondSource] := rmImmediate;
           Destination := GetAvailableRegistry(e, r);
           Modes[msDestination] := rmRegister;
+
+          if Instruction = viMapCall then begin
+            ACode[lpos].Modes[msFirstSource] := Modes[msFirstSource];
+            ACode[lpos].Source.First := Source.First;
+          end;
         end;
 
         Result := VirtualCode.Destination;

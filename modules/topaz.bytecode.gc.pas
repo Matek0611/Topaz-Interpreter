@@ -34,6 +34,7 @@ type
     FIsLiteral: ByteBool;
   public
     constructor Create;
+    destructor Destroy; override;
 
     procedure Connect; inline;
     procedure Disconnect; inline;
@@ -54,7 +55,7 @@ type
 
     function Supports(AIID: TGuid): Boolean; virtual;
 
-    property Collector: TTopazXGarbageCollector read FCollector;
+    property Collector: TTopazXGarbageCollector read FCollector write FCollector;
     property Connections: SizeInt read FConnections;
     property IsLiteral: ByteBool read FIsLiteral write FIsLiteral;
   end;
@@ -76,7 +77,7 @@ type
     procedure Clear;
 
     procedure Add(AObject: TTopazXManagedObject);
-    procedure Remove(AObject: TTopazXManagedObject);
+    procedure Remove(AObject: TTopazXManagedObject; AFree: Boolean = True);
 
     function GetLiteral(AValue: TTopazXLiteralExpression): TTopazXManagedObject;
     procedure AddLiteral(AObject: TTopazXManagedObject);
@@ -100,6 +101,14 @@ begin
   FPrevConnection := nil;
 end;
 
+destructor TTopazXManagedObject.Destroy;
+begin
+  //if IsManaged then
+  //  FCollector.Remove(Self, False);
+
+  inherited Destroy;
+end;
+
 procedure TTopazXManagedObject.Connect;
 begin
   if FIsLiteral then exit;
@@ -114,7 +123,7 @@ begin
   if InterlockedDecrement64(FConnections) < 1 then begin
     InterlockedExchange64(FConnections, 0);
 
-    if Assigned(FCollector) then
+    if IsManaged then
       FCollector.Collect;
   end;
 end;
@@ -243,6 +252,10 @@ begin
 
     while Assigned(curr) do begin
       next := TTopazXManagedObject(curr.FNextConnection);
+
+      if curr = next then
+        next := nil;
+
       curr.Free;
       curr := next;
 
@@ -294,15 +307,19 @@ begin
   end;
 end;
 
-procedure TTopazXGarbageCollector.Remove(AObject: TTopazXManagedObject);
+procedure TTopazXGarbageCollector.Remove(AObject: TTopazXManagedObject;
+  AFree: Boolean);
 begin
   if not Assigned(AObject) or not Assigned(FRoot) or not AObject.IsManaged or
     AObject.FIsLiteral then exit;
 
   FCS.Enter;
   try
+    AObject.FCollector := nil;
+
     if AObject = FRoot then begin
-      AObject.Free;
+      if AFree then
+        AObject.Free;
       FRoot := nil;
       exit;
     end;
@@ -313,7 +330,8 @@ begin
     if Assigned(AObject.FNextConnection) then
       TTopazXManagedObject(AObject.FNextConnection).FPrevConnection := AObject.FPrevConnection;
 
-    AObject.Free;
+    if AFree then
+      AObject.Free;
   finally
     FCS.Leave;
   end;

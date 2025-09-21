@@ -66,26 +66,30 @@ begin
   sysm.AddType(grec);
 end;
 
-procedure XPrint(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject);
+function XPrint(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var
   i: SizeInt;
   txt: UnicodeString = '';
   seen: TTopazXObjectArray = nil;
 begin
+  Result := True;
+
   for i := Low(AArguments) to High(AArguments) do
     txt += AArguments[i].AsString(seen);
 
   ConsoleWrite(txt);
 end;
 
-procedure XPrintLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject);
+function XPrintLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var
   i: SizeInt;
   txt: UnicodeString = '';
   seen: TTopazXObjectArray = nil;
 begin
+  Result := True;
+
   for i := Low(AArguments) to High(AArguments) do
     txt += AArguments[i].AsString(seen);
 

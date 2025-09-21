@@ -41,7 +41,7 @@ type
     recInvalidMember,
     recConstantAssigned, recInvalidUnary, recInvalidBinary, recInvalidLocalParam,
     recArgumentStackOverflow,
-    recInvalidFunctionCall, recFunctionCall, recInvalidTypeCast,
+    recInvalidFunctionCall, recFunctionCall, recFunctionCallInside, recInvalidTypeCast,
     recInvalidPackageSource, recPackageLoaded, recIncompatibilePackage
   );
 
@@ -150,6 +150,7 @@ begin
   TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Stack overflow of arguments passed during existing function calls.';
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'The function could not be called because no suitable overload was found.';
   TopazRuntimeErrorNames[recFunctionCall] := 'Call to function "%s" resulted in error (%d): %s';
+  TopazRuntimeErrorNames[recFunctionCallInside] := 'The call to function "%s" failed.';
   TopazRuntimeErrorNames[recInvalidTypeCast] := 'Invalid "%s" type cast.';
   TopazRuntimeErrorNames[recInvalidPackageSource] := 'Package source could not be loaded correctly.';
   TopazRuntimeErrorNames[recPackageLoaded] := 'The package "%s" is already loaded.';
@@ -245,6 +246,7 @@ begin
   TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Przepełnienie stosu argumentów przekazywanych podczas wywoływania dotychczasowych funkcji.';
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'Nie można wywołać funkcji, ponieważ nie odnaleziono jej odpowiedniego przeciążenia.';
   TopazRuntimeErrorNames[recFunctionCall] := 'Wywołanie funkcji „%s” zakończyło się błędem (%d): %s';
+  TopazRuntimeErrorNames[recFunctionCallInside] := 'Wywołanie funkcji „%s” nie powiodło się.';
   TopazRuntimeErrorNames[recInvalidTypeCast] := 'Nieprawidłowe rzutowanie typu „%s”.';
   TopazRuntimeErrorNames[recInvalidPackageSource] := 'Źródło pakietu nie może zostać poprawnie załadowane.';
   TopazRuntimeErrorNames[recPackageLoaded] := 'Pakiet „%s” jest już załadowany.';
