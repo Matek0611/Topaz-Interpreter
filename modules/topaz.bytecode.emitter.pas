@@ -1339,11 +1339,13 @@ begin
       finally
         pom.Free;
       end;
-    end else if Assigned(e) then begin //// poprawić na Result.Kind in []
-      Result := TTopazComplexAssignmentExpression.Create(Result, e, t);
-    end else begin
-      if Assigned(e) then FreeAndNil(e);
-      if Assigned(Result) then FreeAndNil(Result);
+    end else if Assigned(e) and (Result.Kind in [ekRetrieve, ekInherited]) then
+      Result := TTopazComplexAssignmentExpression.Create(Result, e, t)
+    else begin
+      if Assigned(e) then
+        FreeAndNil(e);
+      if Assigned(Result) then
+        FreeAndNil(Result);
 
       raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidAssignment, []);
     end;
@@ -1590,7 +1592,11 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
         keys.Elements.Add(ElmtExpression(false));
         Expect(stkColon);
         values.Elements.Add(ElmtExpression(false));
-        Match([stkComma]);
+
+        if not Match([stkComma]) then begin
+          Expect(stkSquareLeft);
+          break;
+        end;
       end;
     except
       FreeAndNil(keys);
@@ -2837,6 +2843,22 @@ var
         extinfo.funcname := s.Name.Term;
     end;
 
+    procedure AnalyzeNative(s: TTopazFuncDeclStatement);
+    var
+      code: TTopazJITCode = nil;
+      ptr: Pointer = nil;
+    begin
+      if not IsNativeTopazSupported then
+        raise ETopazSyntaxError.Create(s.StartPos, s.EndPos, secUnsupportedNativeArch, [{$i %FPCTargetCPU%}]);
+
+      EmitMachineCode(FVM, s, code);
+
+      if (Length(code) < 1) or not ExecutableMemoryManager.Add(code, ptr) then
+        raise ETopazSyntaxError.Create(s.StartPos, s.EndPos, recVirtualMemory, ['']);
+
+
+    end;
+
   begin
     fproto := Default(TTopazFunctionPrototype);
     fproto.Flags := s.Prototype.Flags;
@@ -2894,7 +2916,13 @@ var
           pfl := fpfInternal;
           attrmode := 2;
         end;
-        'EXTERNAL': attrmode := 3;
+        'NATIVE': begin
+          txt := 'Native';
+          pfl := fpfNative;
+          attrmode := 2;
+        end;
+        'EXTERNAL':
+          attrmode := 3;
         else attrmode := 255;
       end;
 
@@ -2945,7 +2973,9 @@ var
 
       FNames[VirtualCode.Source.First] := extinfo.libname;
       FNames[VirtualCode.Source.Second] := extinfo.funcname;
-    end else if not (fpfInternal in fproto.Flags) then begin
+    end else if fpfNative in fproto.Flags then
+      AnalyzeNative(s)
+    else if not (fpfInternal in fproto.Flags) then begin
       VirtualCode.Instruction := viFuncImpl;
       AddVirtualCode(VirtualCode);
       sizepos := High(ACode);
@@ -2977,18 +3007,6 @@ var
 
     for i := Low(excodes) to High(excodes) do
       AddVirtualCode(excodes[i]);
-  end;
-
-  procedure AnalyzeNativeStatement(s: TTopazFuncDeclStatement);
-  var
-    code: TTopazJITCode;
-  begin
-    if not IsNativeTopazSupported then
-      raise ETopazSyntaxError.Create(s.StartPos, s.EndPos, secUnsupportedNativeArch, [{$i %FPCTargetCPU%}]);
-
-    EmitMachineCode(FVM, s, code);
-
-    // todo
   end;
 
   procedure HandleDuplicatedTypes(s: TTopazStatement; AID: UInt32; AName: TTopazSourceString); inline;

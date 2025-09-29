@@ -1368,6 +1368,7 @@ type
     function HasType(AModuleID, ATypeID: UInt32): Boolean; override;
     function GetGlobalType(AID: UInt32): Pointer; override;
     function GetType(AModuleID, AID: UInt32): Pointer; override;
+    function GetTypeKind(APtr: Pointer): Byte; override;
     function GetLiteralEx(AValue: Pointer): Pointer; override;
     function GetPreprocessorEx: Pointer; override;
     function GetObjectDataPtr(AObject: Pointer): Pointer; override;
@@ -8172,6 +8173,14 @@ begin
 
   if not Assigned(Result) then
     Result := GetGlobalType(AID);
+end;
+
+function TTopazXVirtualMachine.GetTypeKind(APtr: Pointer): Byte;
+begin
+  Result := inherited GetTypeKind(APtr);
+
+  if Assigned(APtr) then
+    Result := Ord(TTopazXType(APtr).CurrentKind);
 end;
 
 function TTopazXVirtualMachine.GetLiteralEx(AValue: Pointer): Pointer;

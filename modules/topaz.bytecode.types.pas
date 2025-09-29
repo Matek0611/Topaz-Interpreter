@@ -35,7 +35,7 @@ type
     viJump, viJumpF, viJumpT,
     viStop, viExit, viYield,
     viCall, viMapCall,
-    viFuncDecl, viFuncImpl, viFuncExt, viFuncHint, viFuncAttr
+    viFuncDecl, viFuncImpl, viFuncAddr, viFuncExt, viFuncHint, viFuncAttr
 
     //vcTrye, vcTryl,
     //vcGet,
@@ -270,6 +270,7 @@ type
     function HasType(AModuleID, ATypeID: UInt32): Boolean; virtual;
     function GetGlobalType(AID: UInt32): Pointer; virtual;
     function GetType(AModuleID, AID: UInt32): Pointer; virtual;
+    function GetTypeKind(APtr: Pointer): Byte; virtual;
     function GetLiteralEx(AValue: Pointer): Pointer; virtual;
     function GetPreprocessorEx: Pointer; virtual;
     function GetObjectDataPtr(AObject: Pointer): Pointer; virtual;
@@ -467,6 +468,8 @@ begin
         Result += AddrToString(msDestination) + ' (' + ImmToString(rmNone) + ')';
       viFuncImpl:
         Result += '[' + ImmToString(rmImmediate) + ']';
+      viFuncAddr:
+        Result += '^(' + ImmToString(rmReference) + ')';
       viFuncExt:
         Result += AddrToString(msSecondSource) + '/' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
       viFuncHint:
@@ -772,6 +775,11 @@ end;
 function TTopazVirtualMachineBase.GetType(AModuleID, AID: UInt32): Pointer;
 begin
   Result := nil;
+end;
+
+function TTopazVirtualMachineBase.GetTypeKind(APtr: Pointer): Byte;
+begin
+  Result := 0;
 end;
 
 function TTopazVirtualMachineBase.GetLiteralEx(AValue: Pointer): Pointer;

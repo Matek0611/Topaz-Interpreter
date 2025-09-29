@@ -214,11 +214,13 @@ begin
     $48, $89, $E5 // mov rbp, rsp
   ]);
 
-  if Assigned(AStmt.Prototype.ReturnType) then
+  if Assigned(AStmt.Prototype.ReturnType) then begin
+
     AddCodeBytes(Result, [
       $48, $31, $C0, // xor rax, rax
       $66, $0F, $EF, $C0 // pxor xmm0, xmm0
     ]);
+  end;
 
   if not AStmt.Prototype.Params.Empty then
     SetupArguments;
@@ -237,7 +239,13 @@ function TTopazX64Emitter.EmitBlock(const AStmt: TTopazBlockStatement;
 begin
   Result := nil;
 
+  if AStmt.Kind = skProtected then
+    ;
 
+
+
+  if AStmt.Kind = skProtected then
+    ;
 end;
 
 function TTopazX64Emitter.Emit(AStatement: TTopazFuncDeclStatement

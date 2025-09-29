@@ -20,8 +20,8 @@ interface
 
 uses
   Classes, SysUtils, Math,
-  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.ByteCode.Types, Topaz.Parser.Common,
-  Topaz.Parser.Expressions, Topaz.Parser.Statements;
+  Topaz.SourceUtils, Topaz.FastContainers, Topaz.ErrorCodes, Topaz.ByteCode.Types,
+  Topaz.Parser.Common, Topaz.Parser.Expressions, Topaz.Parser.Statements;
 
 type
 
@@ -32,19 +32,36 @@ type
     FAddress: Pointer;
     FCode: TTopazJITCode;
     FSize: SizeUInt;
-    FMemory: TByteArray;
     FProtected: Boolean;
   public
-    constructor Create(ACode: TTopazJITCode; AMemory: TByteArray);
+    constructor Create(ACode: TTopazJITCode);
     destructor Destroy; override;
 
     function Valid: Boolean;
     function Protect: Boolean;
+
+    procedure AddCode(ACode: TTopazJITCode);
     procedure UpdateCode;
+
+    function FreeSpace: SizeInt; inline;
 
     property Code: TTopazJITCode read FCode;
     property Address: Pointer read FAddress;
     property Size: SizeUInt read FSize;
+  end;
+
+  TTopazExecutableMemoryBlocks = class(specialize TTopazObjectList<TTopazExecutableMemory>);
+
+  { TTopazExecutableMemoryManager }
+
+  TTopazExecutableMemoryManager = class
+  private
+    FMemoryBlocks: TTopazExecutableMemoryBlocks;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function Add(ACode: TTopazJITCode; out AAddress: Pointer): Boolean;
   end;
 
 const
@@ -56,8 +73,10 @@ const
   procedure EmitMachineCode(AVM: TTopazVirtualMachineBase;
     AStatement: TTopazFuncDeclStatement; out ACompiledCode: TTopazJITCode);
 
-  function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean;
-  function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean;
+  function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean; inline;
+  function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean; inline;
+
+  function ExecutableMemoryManager: TTopazExecutableMemoryManager; inline;
 
 implementation
 
@@ -146,10 +165,20 @@ begin
   Result := not IsTypeSupportedNatively(AType);
 end;
 
+var
+  MemMgr: TTopazExecutableMemoryManager = nil;
+
+function ExecutableMemoryManager: TTopazExecutableMemoryManager;
+begin
+  if not Assigned(MemMgr) then
+    MemMgr := TTopazExecutableMemoryManager.Create;
+
+  Result := MemMgr;
+end;
+
 { TTopazExecutableMemory }
 
-constructor TTopazExecutableMemory.Create(ACode: TTopazJITCode;
-  AMemory: TByteArray);
+constructor TTopazExecutableMemory.Create(ACode: TTopazJITCode);
 
   function GetPageSize: SizeUInt;
   {$ifdef Windows}
@@ -175,7 +204,6 @@ constructor TTopazExecutableMemory.Create(ACode: TTopazJITCode;
 
 begin
   FCode := ACode;
-  FMemory := AMemory;
   FAddress := nil;
   FSize := GetMemorySize;
   FProtected := false;
@@ -224,9 +252,9 @@ var
 {$endif}
 begin
   if FProtected then
-    exit(true);
+    exit(True);
   if not Valid then
-    exit(false);
+    exit(False);
 
   Result :=
     {$ifdef Windows}
@@ -238,6 +266,12 @@ begin
   FProtected := Result;
 end;
 
+procedure TTopazExecutableMemory.AddCode(ACode: TTopazJITCode);
+begin
+  FCode := Concat(FCode, ACode);
+  UpdateCode;
+end;
+
 procedure TTopazExecutableMemory.UpdateCode;
 begin
   if not Valid then
@@ -245,6 +279,39 @@ begin
 
   Move(FCode, FAddress^, Length(FCode));
 end;
+
+function TTopazExecutableMemory.FreeSpace: SizeInt;
+begin
+  Result := FSize - Length(FCode);
+end;
+
+{ TTopazExecutableMemoryManager }
+
+constructor TTopazExecutableMemoryManager.Create;
+begin
+  inherited Create;
+
+  FMemoryBlocks := TTopazExecutableMemoryBlocks.Create;
+end;
+
+destructor TTopazExecutableMemoryManager.Destroy;
+begin
+  FMemoryBlocks.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazExecutableMemoryManager.Add(ACode: TTopazJITCode; out
+  AAddress: Pointer): Boolean;
+begin
+  Result := False;
+
+
+end;
+
+finalization
+  if Assigned(MemMgr) then
+    FreeAndNil(MemMgr);
 
 end.
 

@@ -188,7 +188,7 @@ kernel test2<1, 1, 1>((a, c): Integer, b: Single(2, 3)[10]): single;
   result := local.a + 5;
 end;
 
-@Threads(2, 1, 1)
+@Threads([2, 1, 1])
 kernel test3(tab: array of Integer): Single;
   Result := 0;
   for i := 0..tab.Size - 1 do
