@@ -238,13 +238,14 @@ type
     okEnum, okRange,
     okRecord, okUnion,
     okArray, okMap,
-    okMetaClass, okType,
+    okAttribute,
+    okType, okMetaType,
     okAuto,
     okModule
   );
 
 const
-  TopazInternalObjectKinds = [okNone, okReference, okModule];
+  TopazInternalObjectKinds = [okNone, okReference, okModule, okAttribute];
 
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
   operator * (a: TTopazSourceString; b: SizeInt): TTopazSourceString;
@@ -623,6 +624,8 @@ begin
       Result := viXor;
     stkAs:
       Result := viAs;
+    stkNilCoalescing:
+      Result := viNilC;
     else Result := viNop;
   end;
 end;

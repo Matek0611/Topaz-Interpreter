@@ -243,6 +243,55 @@ type
     class property Global: TTopazXTypeModule read FGlobal;
   end;
 
+  { TTopazXTypeAttributeDataItem }
+
+  TTopazXTypeAttributeDataItem = record
+  public
+    Name: UnicodeString;
+    NameHash: UInt32;
+    Value: TTopazXObject;
+  public
+    constructor Create(AName: UnicodeString; AValue: TTopazXObject);
+  end;
+
+  { TTopazXTypeAttributeData }
+
+  TTopazXTypeAttributeData = class(TTopazXObjectTypData)
+  private
+    FData: array of TTopazXTypeAttributeDataItem;
+  public
+    constructor Create(AObject: TTopazXObject); override;
+    destructor Destroy; override;
+
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
+  end;
+
+  { TTopazXTypeAttribute }
+
+  TTopazXTypeAttribute = class(TTopazXType)
+  private
+
+  public
+    constructor Create; override;
+
+    function CopyData(AObject: TTopazXObject): Pointer; override;
+    procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); override;
+    function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
+    function Name: TTopazSourceString; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+    function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out
+      ACasted: TTopazXObject): Boolean; override;
+    function ObjectHash(AObject: TTopazXObject): UInt64; override;
+    function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship;
+      override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32
+      ): TTopazXObject; override;
+
+    //property Properties: ttopaz read FProperties write SetProperties;
+  end;
+
   TTopazXTypeNaturalSize = (tnsTiny, tnsSmall, tnsNormal, tnsLong);
   TTopazXTypeIntegerSize = TTopazXTypeNaturalSize;
 
@@ -974,6 +1023,7 @@ type
     function LiteralHash: UInt32; override;
     function ObjectKind: TTopazObjectKind; override;
     function CoreObjectKind: TTopazObjectKind;
+    function IsNil: Boolean; inline;
 
     function Compare(A: TTopazXManagedObject): TValueRelationship; override; overload;
     function Compare(A: TTopazXObject): TValueRelationship; overload;
@@ -995,7 +1045,7 @@ type
     property TypData: TTopazXObjectTypData read GetTypData write SetTypData;
   end;
 
-  TTopazXAnyVariableKind = (vkAny, vkVariable, vkConstant, vkFunction, vkGeneric);
+  TTopazXAnyVariableKind = (vkAny, vkVariable, vkConstant, vkFunction);
 
   { TTopazXAnyVariable }
 
@@ -1061,7 +1111,7 @@ type
 
   TTopazXRefsMap = class(specialize TTopazXIdentifiersMap<TTopazXAnyVariable>)
   public
-    procedure AddRefVar(AName: UInt32; ARef: TTopazXVariable); inline;
+    function AddRefVar(AName: UInt32; ARef: TTopazXVariable): TTopazXVariable; inline;
   end;
 
   { TTopazXRegisters }
@@ -1309,6 +1359,28 @@ type
     property Namespaces: TTopazXNamespaces read FNamespaces;
   end;
 
+  { TTopazXVirtualMachineRunState }
+
+  TTopazXVirtualMachineRunState = record
+  public
+    FileName: TTopazSourceString;
+    SourceCode: TTopazSourceString;
+    Code: TTopazXRuntimeCode;
+    Emmiter: TObject;
+    Position: SizeInt;
+    CurrentModule: UInt32;
+    LoadedModules: array of UInt32;
+    CurentStackFrame: SizeInt;
+    CS: Boolean;
+    Tries: array of packed record
+      StackFrame: SizeInt;
+      FinJmp, ExJmp, EndJmp: SizeInt;
+    end;
+  public
+    constructor Create(AFileName, ASourceCode: TTopazSourceString;
+      ACode: TTopazXRuntimeCode; AEmitter: TObject);
+  end;
+
   TTopazXNamespaces = class(specialize TTopazXClassIdentifiersMap<TTopazXNamespace>);
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
@@ -1338,12 +1410,72 @@ type
     FCS: TCriticalSection;
     FVerbosity: TTopazXVirtualMachineVerbosity;
   protected
+    procedure InternalUpdatePosition(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure InternalRaiseTopazException(var AState: TTopazXVirtualMachineRunState;
+      const ACode: TTopazRuntimeErrorCode; ACodeParams: array of Variant); virtual;
+    procedure InternalRaiseTopazCatchableException(var AState: TTopazXVirtualMachineRunState;
+      const AObject: TTopazXObject);
+    function InternalGetVarConst(var AState: TTopazXVirtualMachineRunState;
+      AID: UInt32): TTopazXAnyVariable;
+    function InternalGetXType(var AState: TTopazXVirtualMachineRunState;
+      AID: UInt32): TTopazXType;
+    function InternalGetXObject(var AState: TTopazXVirtualMachineRunState;
+      AID: UInt32; AMode: TTopazXVirtualInstructionMode): TTopazXObject;
+    procedure InternalSetXObject(var AState: TTopazXVirtualMachineRunState;
+      ADestID: UInt32; AMode: TTopazXVirtualInstructionMode;
+      AValue: TTopazXObject);
+    procedure InternalStoreXObjectAsArgument(var AState: TTopazXVirtualMachineRunState;
+      AStore: Boolean; AObject: TTopazXObject);
+    procedure InternalFindFunction(var AState: TTopazXVirtualMachineRunState;
+      AID: UInt32; constref AArgs: TTopazXObjectArray;
+      out AFuncOverload: TTopazXFunctionOverload);
+
+    procedure PerformNOP(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformPOS(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformDOC(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformSTORE(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformMOV(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformTEST(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformTESTNIL(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformVARCONST(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformAUTOVARCONST(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformOPU(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformOPBIN(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformNILC(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformREF(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformNEWARRAY(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformNEWMAP(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformPUSHSF(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformPOPSF(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformCSE(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformCSL(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformJUMP(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformJUMPF(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformJUMPT(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformJUMPNIL(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformSTOP(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformEXIT(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformYIELD(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformCALL(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformFUNCDECL(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformFUNCIMPL(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformFUNCADDR(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformFUNCEXT(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformFUNCHINT(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformFUNCATTR(var AState: TTopazXVirtualMachineRunState); virtual;
+  public type
+    TTopazXVirtualMachineInstructionMethod = procedure(var AState: TTopazXVirtualMachineRunState) of object;
+  protected
+    InstructionMethods: array[TTopazXVirtualInstruction] of TTopazXVirtualMachineInstructionMethod;
+  protected
+    procedure InitInstructionMethods; virtual;
     procedure InitSystem; inline;
     procedure InitGlobals; inline;
-    procedure InitLiterals; //inline;
+    procedure InitLiterals; inline;
 
-    procedure RunByteCode(ACode: TTopazXRuntimeCode; const AFileName: TTopazSourceString;
-      const ASource: TTopazSourceString; AEmitter: TObject);
+    procedure RunCode(ACode: TTopazXRuntimeCode; const AFileName, ASource: TTopazSourceString;
+      AEmitter: TObject);
     procedure ReportHints(ATypes: TTopazHintDirectiveKinds; AElement, AFileName: TTopazSourceString;
       constref AMsgs: TTopazHintDirectives; APos: TTopazSourcePosition);
     procedure ReportHint(AType: TTopazHintDirectiveKind;
@@ -2008,10 +2140,106 @@ function TTopazXTypeModule.GetMember(ABase: TTopazXObject; const ANameHash:
 var
   v: TTopazXAnyVariable;
 begin
-  if TTopazXModule(ABase.FData).FFrames[0].Chunk.Variables.FindOnly(ANameHash, v) and (v.Kind = vkConstant) and (TTopazXConstant(v).FValue.FTyp.Kind = okModule) then
-    Result := TTopazXConstant(v).FValue
+  if TTopazXModule(ABase.FData).FFrames[0].Chunk.Variables.FindOnly(ANameHash, v) and (v.Kind in [vkVariable, vkConstant]) then
+    Result := TTopazXVariable(v).FValue
   else
     Result := nil;
+end;
+
+{ TTopazXTypeAttributeDataItem }
+
+constructor TTopazXTypeAttributeDataItem.Create(AName: UnicodeString;
+  AValue: TTopazXObject);
+begin
+  Name := TopazUpperCase(AName);
+  NameHash := Hash(Name);
+  Value := AValue;
+
+  if Assigned(Value) then
+    Value.Connect;
+end;
+
+{ TTopazXTypeAttributeData }
+
+constructor TTopazXTypeAttributeData.Create(AObject: TTopazXObject);
+begin
+  inherited Create(AObject);
+end;
+
+destructor TTopazXTypeAttributeData.Destroy;
+begin
+  inherited Destroy;
+end;
+
+function TTopazXTypeAttributeData.Clone(ANewHost: TTopazXObject
+  ): TTopazXObjectTypData;
+begin
+  Result := inherited Clone(ANewHost);
+end;
+
+constructor TTopazXTypeAttribute.Create;
+begin
+  inherited Create;
+end;
+
+function TTopazXTypeAttribute.CopyData(AObject: TTopazXObject): Pointer;
+begin
+  Result := inherited CopyData(AObject);
+end;
+
+procedure TTopazXTypeAttribute.Assign(AFrom: Pointer; ATo, APrev: TTopazXObject
+  );
+begin
+  inherited Assign(AFrom, ATo, APrev);
+end;
+
+function TTopazXTypeAttribute.AsString(AObject: TTopazXObject;
+  var ASeen: TTopazXObjectArray): UnicodeString;
+begin
+  Result := inherited AsString(AObject, ASeen);
+end;
+
+function TTopazXTypeAttribute.Name: TTopazSourceString;
+begin
+  Result := inherited Name;
+end;
+
+procedure TTopazXTypeAttribute.InitializeObject(AObject: TTopazXObject);
+begin
+  inherited InitializeObject(AObject);
+end;
+
+procedure TTopazXTypeAttribute.FinalizeObject(AObject: TTopazXObject);
+begin
+  inherited FinalizeObject(AObject);
+end;
+
+function TTopazXTypeAttribute.TypeSize: SizeInt;
+begin
+  Result := inherited TypeSize;
+end;
+
+function TTopazXTypeAttribute.Cast(AObject: TTopazXObject; AType: TTopazXType;
+  out ACasted: TTopazXObject): Boolean;
+begin
+  Result := inherited Cast(AObject, AType, ACasted);
+end;
+
+function TTopazXTypeAttribute.ObjectHash(AObject: TTopazXObject): UInt64;
+begin
+  Result := inherited ObjectHash(AObject);
+end;
+
+function TTopazXTypeAttribute.Compare(AThisTyped, AAnother: TTopazXObject
+  ): TValueRelationship;
+begin
+  Result := inherited Compare(AThisTyped, AAnother);
+end;
+
+function TTopazXTypeAttribute.GetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32): TTopazXObject;
+begin
+  Result := inherited GetMember(ABase, ANameHash);
 end;
 
 { TTopazXTypeNatural }
@@ -6144,7 +6372,7 @@ constructor TTopazXTypeMetaClass.Create(const AOfClass: TTopazXTypeClass);
 begin
   inherited Create;
 
-  FKind := okMetaClass;
+  FKind := okMetaType;
 
   FOfClass := AOfClass;
 end;
@@ -6262,6 +6490,11 @@ begin
 
   if Assigned(FTyp) and FTyp.IsAuto then
     Result := TTopazXTypeAutoData(FTypData).Typ.Kind;
+end;
+
+function TTopazXObject.IsNil: Boolean;
+begin
+  Result := (CoreObjectKind in [okInstance, okDelegate, okPointer]) and not Assigned(FData);
 end;
 
 function TTopazXObject.Compare(A: TTopazXManagedObject): TValueRelationship;
@@ -6473,9 +6706,11 @@ end;
 
 { TTopazXRefsMap }
 
-procedure TTopazXRefsMap.AddRefVar(AName: UInt32; ARef: TTopazXVariable);
+function TTopazXRefsMap.AddRefVar(AName: UInt32; ARef: TTopazXVariable
+  ): TTopazXVariable;
 begin
   Self[AName] := ARef;
+  Result := ARef;
 end;
 
 { TTopazXRegisters }
@@ -6883,8 +7118,1000 @@ begin
   inherited Destroy;
 end;
 
+{ TTopazXVirtualMachineRunState }
+
+constructor TTopazXVirtualMachineRunState.Create(AFileName,
+  ASourceCode: TTopazSourceString; ACode: TTopazXRuntimeCode; AEmitter: TObject
+  );
+begin
+  FileName := AFileName;
+  SourceCode := ASourceCode;
+  Code := ACode;
+  Emmiter := AEmitter;
+  Position := 0;
+  CurrentModule := 0;
+  LoadedModules := [Hash('SYSTEM')];
+  CurentStackFrame := 0;
+  CS := False;
+  Tries := nil;
+end;
 
 { TTopazXVirtualMachine }
+
+procedure TTopazXVirtualMachine.InternalUpdatePosition(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.RuntimePos := AState.Position;
+end;
+
+procedure TTopazXVirtualMachine.InternalRaiseTopazException(
+  var AState: TTopazXVirtualMachineRunState;
+  const ACode: TTopazRuntimeErrorCode; ACodeParams: array of Variant);
+begin
+  raise ETopazRuntimeError.Create(ACode, ACodeParams, Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.SourcePos);
+end;
+
+procedure TTopazXVirtualMachine.InternalRaiseTopazCatchableException(
+  var AState: TTopazXVirtualMachineRunState; const AObject: TTopazXObject);
+begin
+  // todo
+end;
+
+function TTopazXVirtualMachine.InternalGetVarConst(
+  var AState: TTopazXVirtualMachineRunState; AID: UInt32): TTopazXAnyVariable;
+var
+  i: SizeInt;
+  Module: TTopazXModule;
+  Chunk: TTopazXChunk;
+begin
+  Result := nil;
+  Module := Modules[AState.CurrentModule];
+
+  for i := AState.CurentStackFrame downto 0 do begin
+    Chunk := Module.Frames[i].Chunk;
+    if Chunk.Variables.FindOnly(AID, Result) or Chunk.Refs.FindOnly(AID, Result) then
+      break;
+  end;
+
+  if not Assigned(Result) and not GlobalVarConst.FindOnly(AID, Result) then
+    InternalRaiseTopazException(AState, recUnknownIdentifier, [TTopazXEmitter(AState.Emmiter).GetName(AID)]);
+
+  ReportHints(Result.HintDirectivesKinds, Result.Name, AState.FileName, Result.FHintDirectives, Module.Frames[AState.CurentStackFrame].Chunk.SourcePos);
+end;
+
+function TTopazXVirtualMachine.InternalGetXType(
+  var AState: TTopazXVirtualMachineRunState; AID: UInt32): TTopazXType;
+var
+  i: SizeInt;
+begin
+  Result := nil;
+
+  if Modules[AState.CurrentModule].Types.FindOnly(AID, Result) then
+    exit;
+
+  for i := High(AState.LoadedModules) downto Low(AState.LoadedModules) do
+    if Modules[AState.LoadedModules[i]].Types.FindOnly(AID, Result) then
+      exit;
+
+  FGlobalTypes.FindOnly(AID, Result);
+end;
+
+function TTopazXVirtualMachine.InternalGetXObject(
+  var AState: TTopazXVirtualMachineRunState; AID: UInt32;
+  AMode: TTopazXVirtualInstructionMode): TTopazXObject;
+begin
+  Result := nil;
+
+  case AMode of
+    rmRegister:
+      Result := Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers[AID];
+    rmReference:
+      Result := TTopazXVariable(InternalGetVarConst(AState, AID)).Value;
+  end;
+
+  if not Assigned(Result) then
+    InternalRaiseTopazException(AState, recInvalidObject, []);
+end;
+
+procedure TTopazXVirtualMachine.InternalSetXObject(
+  var AState: TTopazXVirtualMachineRunState; ADestID: UInt32;
+  AMode: TTopazXVirtualInstructionMode; AValue: TTopazXObject);
+var
+  v: TTopazXAnyVariable;
+begin
+  case AMode of
+    rmReference: begin
+      v := InternalGetVarConst(AState, ADestID);
+
+      if (v.Kind in [vkVariable, vkConstant]) and (TTopazXVariable(v).Typ.Kind = okInstance) then
+        ; ///
+
+      if not v.Assign(AValue) then
+      case v.Kind of
+        vkVariable:
+          InternalRaiseTopazException(AState, recIncompatibileTypes, [TTopazXVariable(v).Typ.Name, AValue.Typ.Name]);
+        vkConstant:
+          if TTopazXConstant(v).Initialized then
+            InternalRaiseTopazException(AState, recConstantAssigned, [v.Name])
+          else
+            InternalRaiseTopazException(AState, recIncompatibileTypes, [TTopazXConstant(v).Typ.Name, AValue.Typ.Name]);
+        else InternalRaiseTopazException(AState, recIncompatibileTypes, [v.Name, AValue.Typ.Name]);
+      end;
+    end;
+    rmRegister:
+      Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers[ADestID] := AValue;
+    else InternalRaiseTopazException(AState, recInvalidObject, []);
+  end;
+end;
+
+procedure TTopazXVirtualMachine.InternalStoreXObjectAsArgument(
+  var AState: TTopazXVirtualMachineRunState; AStore: Boolean;
+  AObject: TTopazXObject);
+begin
+  if AStore then
+    Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.A.Push(AObject);
+end;
+
+procedure TTopazXVirtualMachine.InternalFindFunction(
+  var AState: TTopazXVirtualMachineRunState; AID: UInt32; constref
+  AArgs: TTopazXObjectArray; out AFuncOverload: TTopazXFunctionOverload);
+var
+  i: SizeInt;
+  Module: TTopazXModule;
+  VarObj: TTopazXAnyVariable;
+  Chunk: TTopazXChunk;
+begin
+  AFuncOverload := nil;
+  Module := Modules[AState.CurrentModule];
+
+  for i := AState.CurentStackFrame downto 0 do begin
+    Chunk := Module.Frames[i].Chunk;
+
+    if Chunk.Variables.FindOnly(AID, VarObj) and (VarObj.Kind = vkFunction) then
+      AFuncOverload := TTopazXFunction(VarObj).Overloads.Get(AArgs);
+
+    if not Assigned(AFuncOverload) and Chunk.Refs.FindOnly(AID, VarObj) and (VarObj.Kind = vkFunction) then
+      AFuncOverload := TTopazXFunction(VarObj).Overloads.Get(AArgs);
+
+    if Assigned(AFuncOverload) then
+      exit;
+  end;
+
+  if FGlobalVarConst.FindOnly(AID, VarObj) and (VarObj.Kind = vkFunction) then
+    AFuncOverload := TTopazXFunction(VarObj).Overloads.Get(AArgs);
+end;
+
+procedure TTopazXVirtualMachine.PerformNOP(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  // no operation
+end;
+
+procedure TTopazXVirtualMachine.PerformPOS(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.SourcePos :=
+    TTopazSourcePosition.Create(
+      AState.SourceCode,
+      AState.FileName,
+      0,
+      AState.Code[AState.Position].Source.First,
+      AState.Code[AState.Position].Source.Second
+    );
+end;
+
+procedure TTopazXVirtualMachine.PerformDOC(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  v: TTopazXAnyVariable;
+  d: PTopazSourceString = nil;
+begin
+  v := InternalGetVarConst(AState, AState.Code[AState.Position].Destination);
+  d := {%H-}Pointer(AState.Code[AState.Position].Source.Immediate);
+
+  if Assigned(d) then
+    v.DocComment := Copy(d^, 1, Length(d^));
+end;
+
+procedure TTopazXVirtualMachine.PerformSTORE(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Obj: TTopazXObject;
+begin
+  Obj := TTopazXObject(AState.Code[AState.Position].Source.Immediate);
+  Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers[AState.Code[AState.Position].Destination] := Obj;
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+end;
+
+procedure TTopazXVirtualMachine.PerformMOV(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Obj: TTopazXObject;
+begin
+  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+end;
+
+procedure TTopazXVirtualMachine.PerformTEST(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Obj, ObjC: TTopazXObject;
+  Res: Boolean = False;
+begin
+  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+
+  if Assigned(Obj) then
+  case Obj.Typ.Kind of
+    okInstance:
+      ; ///
+    okBoolean:
+      Res := PBoolean(Obj.Data)^;
+    else if Obj.PerformCast(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]], ObjC) then begin
+      Res := PBoolean(ObjC.Data)^;
+      ObjC.Free;
+    end;
+  end;
+
+  Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.C := Res;
+end;
+
+procedure TTopazXVirtualMachine.PerformTESTNIL(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Obj: TTopazXObject;
+begin
+  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+  Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.C := Obj.IsNil;
+end;
+
+procedure TTopazXVirtualMachine.PerformVARCONST(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  v: TTopazXAnyVariable;
+  PName: PTopazSourceString = nil;
+  Name: TTopazSourceString = '';
+  HName: UInt32;
+  Typ: UInt32 = 0;
+  Chunk: TTopazXChunk;
+begin
+  PName := {%H-}PTopazSourceString(AState.Code[AState.Position].Source.Immediate);
+  Name := Copy(PName^, 1, Length(PName^));
+  HName := Hash(TopazUpperCase(Name));
+  Chunk := Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk;
+
+  if Chunk.Variables.FindOnly(HName, v) or Chunk.Refs.FindOnly(HName, v) then
+    InternalRaiseTopazException(AState, recExistingElement, [Name]);
+
+  Typ := AState.Code[AState.Position].Destination;
+
+  if AState.Code[AState.Position].Instruction = viConst then
+    v := TTopazXConstant.Create(Name, InternalGetXType(AState, Typ))
+  else
+    v := TTopazXVariable.Create(Name, InternalGetXType(AState, Typ));
+
+  Chunk.Variables[HName] := v;
+end;
+
+procedure TTopazXVirtualMachine.PerformAUTOVARCONST(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  v: TTopazXAnyVariable;
+  Obj: TTopazXObject;
+  PName: PTopazSourceString = nil;
+  Name: TTopazSourceString = '';
+  HName: UInt32;
+  Typ: TTopazXType;
+  Chunk: TTopazXChunk;
+begin
+  PName := {%H-}PTopazSourceString(AState.Code[AState.Position].Source.Immediate);
+  Name := Copy(PName^, 1, Length(PName^));
+  HName := Hash(TopazUpperCase(Name));
+  Chunk := Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk;
+
+  if Chunk.Variables.FindOnly(HName, v) or Chunk.Refs.FindOnly(HName, v) then
+    InternalRaiseTopazException(AState, recExistingElement, [Name]);
+
+  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination]);
+  Typ := Obj.Typ;
+
+  if Typ.Kind in TopazInternalObjectKinds then
+    InternalRaiseTopazException(AState, recInvalidOperation, []);
+
+  if AState.Code[AState.Position].Instruction = viAutoConst then
+    v := TTopazXConstant.Create(Name, Typ, Obj)
+  else
+    v := TTopazXVariable.Create(Name, Typ, Obj);
+
+  Chunk.Variables[HName] := v;
+end;
+
+procedure TTopazXVirtualMachine.PerformOPU(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Op: TTopazSourceTokenKind = stkNone;
+  Obj, ObjR: TTopazXObject;
+begin
+  Op := VIToTokenKind(AState.Code[AState.Position].Instruction);
+  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+
+  if Obj.Typ.Kind = okInstance then begin
+    ///
+  end else Obj.PerformUnaryOperation(Op, ObjR);
+
+  if not Assigned(ObjR) then
+    InternalRaiseTopazException(AState, recInvalidUnary, [TTopazSourceString(Op), Obj.Typ.Name]);
+
+  FGC.Add(ObjR);
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, ObjR);
+end;
+
+procedure TTopazXVirtualMachine.PerformOPBIN(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Op: TTopazSourceTokenKind = stkNone;
+  Obj1, Obj2, ObjR: TTopazXObject;
+begin
+  Op := VIToTokenKind(AState.Code[AState.Position].Instruction);
+  Obj1 := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+  Obj2 := InternalGetXObject(AState, AState.Code[AState.Position].Source.Second, AState.Code[AState.Position].Modes[msSecondSource]);
+
+  if [Obj1.Typ.Kind, Obj2.Typ.Kind] * [okInstance] <> [] then begin
+    ///
+  end else Obj1.PerformBinaryOperation(Obj2, Op, ObjR);
+
+  if not Assigned(ObjR) then
+    InternalRaiseTopazException(AState, recInvalidBinary, [Obj1.Typ.Name, TTopazSourceString(Op), Obj2.Typ.Name]);
+
+  FGC.Add(ObjR);
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, ObjR);
+end;
+
+procedure TTopazXVirtualMachine.PerformNILC(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Obj: TTopazXObject;
+begin
+  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+
+  if Obj.IsNil then
+    Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.Second, AState.Code[AState.Position].Modes[msSecondSource]);
+
+  FGC.Add(Obj);
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+end;
+
+procedure TTopazXVirtualMachine.PerformREF(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+
+end;
+
+procedure TTopazXVirtualMachine.PerformMEMB(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  NameT: TTopazSourceString;
+  Obj: TTopazXObject;
+begin
+  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+  NameT := Obj.Typ.Name;
+  Obj := Obj.Typ.GetMember(Obj, AState.Code[AState.Position].Source.Second);
+
+  if not Assigned(Obj) then
+    ; // todo: extension -> new Obj of overloads if NameT exists
+
+  if not Assigned(Obj) then
+    InternalRaiseTopazException(AState, recInvalidMember, [NameT, TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.Second)]);
+
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+end;
+
+procedure TTopazXVirtualMachine.PerformNEWARRAY(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  i: SizeInt;
+  Args: TTopazXObjectArray = nil;
+  Typ: TTopazXType;
+  Name: UnicodeString;
+  HName: UInt32;
+  Obj: TTopazXObject;
+begin
+  Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.A.Release(AState.Code[AState.Position].Source.First, Args);
+
+  if Length(Args) < 1 then
+    Typ := GlobalTypes[TopazInbuiltBasicHashes[okAuto]]
+  else begin
+    Typ := Args[0].FTyp;
+
+    for i := 1 to High(Args) do
+    case Args[i].FTyp.CompatibileWith(Typ) of
+      tclSimilar: begin
+        if Args[i].PerformCast(Typ, Obj) then begin
+          Obj.Connect;
+          FGC.Add(Obj);
+          Args[i].Disconnect;
+          Args[i] := Obj;
+        end else InternalRaiseTopazException(AState, recIncompatibileTypes, [Args[i].Typ.Name, Typ.Name]);
+      end;
+      tclDifferent: begin
+        Typ := GlobalTypes[TopazInbuiltBasicHashes[okAuto]];
+        break;
+      end;
+    end;
+  end;
+
+  Name := 'ARRAY(' + Typ.Name + ')';
+  HName := Hash(Name);
+  AddArrayType(Name, Typ.NameHash, AState.CurrentModule);
+  Typ := InternalGetXType(AState, HName);
+  Obj := TTopazXObject.Create(Typ);
+  FGC.Add(Obj);
+  TTopazXTypeArray(Typ).SetObjectItems(Obj, Args);
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+end;
+
+procedure TTopazXVirtualMachine.PerformNEWMAP(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Args: TTopazXObjectArray = nil;
+  Obj: TTopazXObject;
+begin
+  if AState.Code[AState.Position].Source.First mod 2 <> 0 then
+    InternalRaiseTopazException(AState, recInvalidOperation, []);
+
+  Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.A.Release(AState.Code[AState.Position].Source.First, Args);
+
+  Obj := TTopazXObject.Create(InternalGetXType(AState, TopazBasicHashAutoMap));
+  FGC.Add(Obj);
+  TTopazXTypeMap(Obj.Typ).SetObjectItems(Obj, Args);
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+end;
+
+procedure TTopazXVirtualMachine.PerformPUSHSF(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Module: TTopazXModule;
+  CurrentFrame, NewFrame: TTopazXStackFrame;
+begin
+  Module := Modules[AState.CurrentModule];
+  CurrentFrame := Module.Frames[AState.CurentStackFrame];
+  CurrentFrame.Chunk.RuntimePos := AState.Code[AState.Position].Destination;
+
+  NewFrame := TTopazXStackFrame.Create(Self, CurrentFrame);
+  Module.Frames.Add(NewFrame);
+  with NewFrame.Chunk do begin
+    State := csRunning;
+    SourcePos := Module.Frames[AState.CurentStackFrame].Chunk.SourcePos;
+    RuntimeCode := AState.Code;
+  end;
+
+  Inc(AState.CurentStackFrame);
+end;
+
+procedure TTopazXVirtualMachine.PerformPOPSF(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Module: TTopazXModule;
+begin
+  Dec(AState.CurentStackFrame);
+
+  Module := Modules[AState.CurrentModule];
+  Module.Frames.PopBack;
+
+  with Module.Frames[AState.CurentStackFrame].Chunk do begin
+    AState.Code := RuntimeCode;
+    AState.Position := RuntimePos;
+  end;
+end;
+
+procedure TTopazXVirtualMachine.PerformCSE(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  AState.CS := FCS.TryEnter;
+
+  if not AState.CS then
+    InternalRaiseTopazException(AState, recEnterCS, []);
+end;
+
+procedure TTopazXVirtualMachine.PerformCSL(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  if AState.CS then
+    FCS.Leave;
+
+  AState.CS := False;
+end;
+
+procedure TTopazXVirtualMachine.PerformJUMP(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  AState.Position := AState.Code[AState.Position].Source.Immediate - 1;
+  InternalUpdatePosition(AState);
+end;
+
+procedure TTopazXVirtualMachine.PerformJUMPF(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  if Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.C then
+    exit;
+
+  PerformJUMP(AState);
+end;
+
+procedure TTopazXVirtualMachine.PerformJUMPT(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  if not Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.C then
+    exit;
+
+  PerformJUMP(AState);
+end;
+
+procedure TTopazXVirtualMachine.PerformJUMPNIL(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Obj: TTopazXObject;
+begin
+  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination]);
+
+  if Obj.IsNil then
+    PerformJUMP(AState);
+end;
+
+procedure TTopazXVirtualMachine.PerformSTOP(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Obj, ObjC: TTopazXObject;
+  ECode: LongInt = 0;
+begin
+  if AState.Code[AState.Position].Modes[msDestination] = rmNone then
+    raise ETopazExit.Create(0);
+
+  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination]);
+
+  if not Assigned(Obj) then
+    InternalRaiseTopazException(AState, recInvalidObject, []);
+
+  if Obj.Typ.Kind = okLongInt then
+    ECode := PLongint(Obj.FData)^
+  else if Obj.Typ.Kind = okInstance then begin
+    ///
+  end else if Obj.PerformCast(FGlobalTypes[TopazInbuiltBasicHashes[okLongInt]], ObjC) then begin
+    ECode := PLongint(ObjC.FData)^;
+    ObjC.Free;
+  end;
+
+  raise ETopazExit.Create(ECode);
+end;
+
+procedure TTopazXVirtualMachine.PerformEXIT(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Obj: TTopazXObject = nil;
+  PrevCode: TTopazXVirtualCode;
+  Chunk: TTopazXChunk;
+  v: TTopazXAnyVariable;
+begin
+  if AState.CurentStackFrame = 0 then begin
+    PerformSTOP(AState);
+    exit;
+  end;
+
+  Chunk := Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk;
+  PrevCode := Chunk.CallerCode;
+
+  if Chunk.Variables.FindOnly(TopazBasicHashResult, v) then begin
+    Obj := TTopazXVariable(v).Value;
+    Obj.Connect;
+  end;
+
+  PerformPOPSF(AState);
+
+  if Assigned(Obj) then begin
+    InternalSetXObject(AState, PrevCode.Destination, PrevCode.Modes[msDestination], Obj);
+    InternalStoreXObjectAsArgument(AState, PrevCode.StoredAsArgument, Obj);
+  end;
+end;
+
+procedure TTopazXVirtualMachine.PerformYIELD(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+
+end;
+
+procedure TTopazXVirtualMachine.PerformCALL(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Args: TTopazXObjectArray = nil;
+  FuncOvld: TTopazXFunctionOverload = nil;
+
+  procedure AdjustArgsTypes;
+  var
+    i: SizeInt;
+    Obj: TTopazXObject = nil;
+  begin
+    for i := Low(Args) to Min(High(Args), High(FuncOvld.Prototype.Params.Properties)) do begin
+      if (Args[i].ObjectKind = okReference) or (Pointer(Args[i].Typ) = FuncOvld.Prototype.Params.Properties[i].XType) then
+        continue;
+
+      if not Args[i].PerformCast(TTopazXType(FuncOvld.Prototype.Params.Properties[i].XType), Obj) then
+        InternalRaiseTopazException(AState, recIncompatibileTypes, [Args[i].Typ.Name, TTopazXType(FuncOvld.Prototype.Params.Properties[i].XType).Name]);
+
+      FGC.Add(Obj);
+      Obj.Connect;
+      Args[i].Disconnect;
+      Args[i] := Obj;
+    end;
+  end;
+
+  procedure AddDefaultArgs;
+  var
+    i, Len: SizeInt;
+  begin
+    Len := Length(Args);
+    for i := High(FuncOvld.Prototype.Params.Properties) downto Len do begin
+      if not Assigned(FuncOvld.Prototype.Params.Properties[i].DefaultValue) then
+        exit;
+
+      Insert(FuncOvld.Prototype.Params.Properties[i].DefaultValue, Args, Length(Args));
+    end;
+  end;
+
+  procedure DoCallInbuiltFunc;
+  var
+    fn: TTopazXFunctionInbuiltOverload absolute FuncOvld;
+    Obj: TTopazXObject = nil;
+  begin
+    if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, Args, Obj) then
+      InternalRaiseTopazException(AState, recFunctionCallInside, [fn.Name]);
+
+    if not Assigned(fn.Prototype.ReturnXType) then
+      exit;
+
+    InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
+    InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+  end;
+
+  procedure DoCallExternalFunc;
+  var
+    i: SizeInt;
+    fn: TTopazXFunctionExternalOverload absolute FuncOvld;
+    extinfo: TTopazExternalFunctionInfo;
+    callres: TTopazExternalFunctionCallResult;
+    freeval: Boolean;
+    Obj: TTopazXObject;
+  begin
+    extinfo.Address := fn.ExtHandle;
+
+    if not Assigned(extinfo.Address) then
+      InternalRaiseTopazException(AState, recFunctionCallInside, [fn.FuncName]);
+
+    extinfo.CallingConvention := TTopazExternalCallingConvention(fn.CallingConvention);
+    extinfo.VariadicStart := Length(fn.Prototype.Params.Properties);
+    SetLength(extinfo.Parameters, Length(Args));
+    AdjustArgsTypes;
+
+    for i := Low(Args) to High(Args) do
+      with extinfo.Parameters[i] do begin
+        Flags := 0;
+        Size := Args[i].Typ.TypeSize;
+        Kind := Args[i].Typ.Kind;
+
+        if Args[i].Typ.Kind = okReference then begin
+          Flags := Flags or tefpByRef;
+          Value := @Args[i].FData;
+        end else begin
+          Value := Args[i].Typ.GetExternalPointer(Args[i], freeval);
+          if freeval then
+            Flags := Flags or tefpFree;
+        end;
+      end;
+
+    callres := CallExternalFunction(extinfo);
+
+    if not callres.Success then
+      InternalRaiseTopazException(AState, recFunctionCall, [fn.FuncName, callres.ExceptionCode, callres.ExceptionDetails]);
+
+    if not Assigned(fn.Prototype.ReturnXType) then
+      exit;
+
+    Obj := TTopazXObject.Create(TTopazXType(fn.Prototype.ReturnXType));
+
+    case TTopazXType(fn.Prototype.ReturnXType).Kind of
+      okSingle:
+        Single(Obj.FData^) := Double(extinfo.Returns[1]);
+      okDouble:
+        Double(Obj.FData^) := Double(extinfo.Returns[1]);
+      okCurrency:
+        Currency(Obj.FData^) := Double(extinfo.Returns[1]);
+      okRecord:
+        ; // todo
+      okRange:
+        ;
+      else case Obj.Typ.TypeSize of
+        1: UInt8(Obj.FData^) := {%H-}UInt8(extinfo.Returns[0]);
+        2: UInt16(Obj.FData^) := {%H-}UInt16(extinfo.Returns[0]);
+        4: UInt32(Obj.FData^) := {%H-}UInt32(extinfo.Returns[0]);
+        8: UInt64(Obj.FData^) := {%H-}UInt64(extinfo.Returns[0]);
+      end;
+    end;
+
+    InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
+    InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+  end;
+
+  procedure DoCallNormalFunc;
+  var
+    i: SizeInt;
+    fn: TTopazXFunctionDefaultOverload absolute FuncOvld;
+    v: TTopazXAnyVariable;
+    HName: UInt32;
+    NewFrame: TTopazXStackFrame;
+    Module: TTopazXModule;
+    Chunk: TTopazXChunk;
+  begin
+    //if fpfAsync in FuncOvld.Prototype.Flags then ;
+
+    Module := Modules[AState.CurrentModule];
+    Chunk := Module.Frames[AState.CurentStackFrame].Chunk;
+    Chunk.RuntimePos := AState.Position + 1;
+
+    NewFrame := TTopazXStackFrame.Create(Self, Module.Frames[AState.CurentStackFrame]);
+    Module.Frames.Add(NewFrame);
+    with NewFrame.Chunk do begin
+      State := csRunning;
+      SourcePos := Chunk.SourcePos;
+      RuntimeCode := fn.RuntimeCode;
+      CallerCode := AState.Code[AState.Position];
+    end;
+
+    AState.Code := fn.RuntimeCode;
+    AState.Position := -1;
+
+    Inc(AState.CurentStackFrame);
+    Chunk := Module.Frames[AState.CurentStackFrame].Chunk;
+
+    for i := 0 to Length(fn.Prototype.Params.Properties) - 1 do begin
+      HName := Hash(fn.Prototype.Params.Names[i]);
+
+      case fn.Prototype.Params.Properties[i].RefType of
+        prfDefault: begin
+          v := TTopazXVariable.Create(
+            fn.Prototype.Params.Names[i],
+            TTopazXType(fn.Prototype.Params.Properties[i].XType),
+            TTopazXObject(fn.Prototype.Params.Properties[i].DefaultValue)
+          );
+          Chunk.Variables[HName] := v;
+
+          if Length(Args) >= Length(fn.Prototype.Params.Properties) then
+            v.Assign(Args[i]);
+        end;
+        prfConst: begin
+          v := TTopazXConstant.Create(
+            fn.Prototype.Params.Names[i],
+            TTopazXType(fn.Prototype.Params.Properties[i].XType),
+            TTopazXObject(fn.Prototype.Params.Properties[i].DefaultValue)
+          );
+          Chunk.Variables[HName] := v;
+          TTopazXConstant(v).FInitialized := False;
+
+          if Length(Args) >= Length(fn.Prototype.Params.Properties) then
+            v.Assign(Args[i]);
+        end;
+        prfRef:
+          Chunk.Refs.AddRefVar(HName, TTopazXVariable(Args[i].Data)).Assign(Args[i]);
+      end;
+    end;
+
+    if (Length(fn.Prototype.Params.Properties) < Length(Args)) and (fpfVariadic in fn.Prototype.Flags) then begin
+
+      if fpfMappedArgs in fn.Prototype.Flags then begin
+        // last arg as map?
+      end;
+    end;
+  end;
+
+var
+  Obj: TTopazXObject = nil;
+  typptr: Pointer = nil;
+begin
+  Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.A.Release(AState.Code[AState.Position].Source.Second, Args);
+
+  case AState.Code[AState.Position].Modes[msFirstSource] of
+    rmReference: begin
+      typptr := GetType(AState.CurrentModule, AState.Code[AState.Position].Source.First);
+
+      if Assigned(typptr) then begin
+        if (AState.Code[AState.Position].Instruction = viMapCall) or (Length(Args) <> 1) or not Args[0].PerformCast(TTopazXType(typptr), Obj) then
+          InternalRaiseTopazException(AState, recInvalidTypeCast, [TTopazXType(typptr).Name]);
+
+        InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
+        InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+        exit;
+      end else if AState.Code[AState.Position].Instruction = viMapCall then
+        FuncOvld := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]).Typ.GetPropertyIndexer(True)
+      else InternalFindFunction(AState, AState.Code[AState.Position].Source.First, Args, FuncOvld);
+    end;
+    rmRegister: begin
+      Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+
+      if AState.Code[AState.Position].Instruction = viMapCall then
+        FuncOvld := Obj.Typ.GetPropertyIndexer(True)
+      else
+        FuncOvld := TTopazXFunctionOverloads(Obj.FData).Get(Args);
+    end;
+  end;
+
+  if not Assigned(FuncOvld) then
+    InternalRaiseTopazException(AState, recInvalidFunctionCall, []);
+
+  AddDefaultArgs;
+
+  if fpfInbuilt in FuncOvld.Prototype.Flags then
+    DoCallInbuiltFunc
+  else if fpfExternal in FuncOvld.Prototype.Flags then
+    DoCallExternalFunc
+  else DoCallNormalFunc;
+end;
+
+procedure TTopazXVirtualMachine.PerformFUNCDECL(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Chunk: TTopazXChunk;
+  VarFunc: TTopazXAnyVariable = nil;
+  Funcs: TTopazXFunction absolute VarFunc;
+  FuncOvld: TTopazXFunctionOverload = nil;
+  PName: PTopazSourceString = nil;
+  Proto: TTopazFunctionPrototype;
+begin
+  Chunk := Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk;
+  if not Chunk.Variables.FindOnly(AState.Code[AState.Position].Destination, VarFunc) then begin
+    VarFunc := TTopazXFunction.Create(TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Destination));
+    Chunk.Variables[AState.Code[AState.Position].Destination] := VarFunc;
+  end;
+
+  Proto := FunctionPrototype[AState.Code[AState.Position].Source.Immediate]^;
+
+  if Assigned(Funcs.Overloads.Get(Proto.CompareHashCache)) then
+    InternalRaiseTopazException(AState, recExistingElement, [Funcs.Name + AState.Code{%H-}[AState.Position].Source.Immediate.ToString()]);
+
+  Inc(AState.Position);
+  InternalUpdatePosition(AState);
+
+  case AState.Code[AState.Position].Instruction of
+    viFuncImpl: begin
+      FuncOvld := TTopazXFunctionDefaultOverload.Create(Copy(AState.Code, AState.Position + 1, AState.Code[AState.Position].Source.Immediate));
+      AState.Position += AState.Code[AState.Position].Source.Immediate;
+      InternalUpdatePosition(AState);
+    end;
+    viFuncExt:
+      FuncOvld := TTopazXFunctionExternalOverload.Create(
+        TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.Second),
+        TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.First),
+        (AState.Code[AState.Position].Destination and 1) <> 0,
+        (AState.Code[AState.Position].Destination >> 1) and $FF
+      );
+    else InternalRaiseTopazException(AState, recInvalidOperation, []);
+  end;
+
+  FuncOvld.Prototype := Proto;
+
+  if (AState.Position < Length(AState.Code)) and (AState.Code[AState.Position + 1].Instruction in [viFuncHint, viFuncAttr]) then begin
+    Inc(AState.Position);
+    while AState.Code[AState.Position].Instruction in [viFuncHint, viFuncAttr] do begin
+      Inc(AState.Position);
+      case AState.Code[AState.Position].Instruction of
+        viFuncHint: begin
+          FuncOvld.FHintDirectivesKinds += [TTopazHintDirectiveKind(AState.Code[AState.Position].Destination)];
+          PName := {%H-}PTopazSourceString(AState.Code[AState.Position].Source.Immediate);
+          FuncOvld.FHintDirectives[TTopazHintDirectiveKind(AState.Code[AState.Position].Destination)] := Copy(PName^, 1, Length(PName^));
+        end;
+        viFuncAttr: ;
+      end;
+    end;
+  end;
+
+  Funcs.Overloads.Add(FuncOvld);
+end;
+
+procedure TTopazXVirtualMachine.PerformFUNCIMPL(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+
+end;
+
+procedure TTopazXVirtualMachine.PerformFUNCADDR(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+
+end;
+
+procedure TTopazXVirtualMachine.PerformFUNCEXT(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+
+end;
+
+procedure TTopazXVirtualMachine.PerformFUNCHINT(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+
+end;
+
+procedure TTopazXVirtualMachine.PerformFUNCATTR(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+
+end;
+
+procedure TTopazXVirtualMachine.InitInstructionMethods;
+begin
+  InstructionMethods[viNop] := @PerformNOP;
+  InstructionMethods[viPos] := @PerformPOS;
+  InstructionMethods[viDoc] := @PerformDOC;
+  InstructionMethods[viStore] := @PerformSTORE;
+  InstructionMethods[viMov] := @PerformMOV;
+  InstructionMethods[viTest] := @PerformTEST;
+  InstructionMethods[viVar] := @PerformVARCONST;
+  InstructionMethods[viConst] := @PerformVARCONST;
+  InstructionMethods[viAutoVar] := @PerformAUTOVARCONST;
+  InstructionMethods[viAutoConst] := @PerformAUTOVARCONST;
+  InstructionMethods[viPlus] := @PerformOPU;
+  InstructionMethods[viMinus] := @PerformOPU;
+  InstructionMethods[viNot] := @PerformOPU;
+  InstructionMethods[viAdd] := @PerformOPBIN;
+  InstructionMethods[viSub] := @PerformOPBIN;
+  InstructionMethods[viMul] := @PerformOPBIN;
+  InstructionMethods[viPow] := @PerformOPBIN;
+  InstructionMethods[viDiv] := @PerformOPBIN;
+  InstructionMethods[viFDiv] := @PerformOPBIN;
+  InstructionMethods[viMod] := @PerformOPBIN;
+  InstructionMethods[viAnd] := @PerformOPBIN;
+  InstructionMethods[viOr] := @PerformOPBIN;
+  InstructionMethods[viXor] := @PerformOPBIN;
+  InstructionMethods[viNilC] := @PerformNILC;
+  InstructionMethods[viLt] := @PerformOPBIN;
+  InstructionMethods[viGt] := @PerformOPBIN;
+  InstructionMethods[viEq] := @PerformOPBIN;
+  InstructionMethods[viLEq] := @PerformOPBIN;
+  InstructionMethods[viGEq] := @PerformOPBIN;
+  InstructionMethods[viNEq] := @PerformOPBIN;
+  InstructionMethods[viDiff] := @PerformOPBIN;
+  InstructionMethods[viIn] := @PerformOPBIN;
+  InstructionMethods[viShl] := @PerformOPBIN;
+  InstructionMethods[viShr] := @PerformOPBIN;
+  InstructionMethods[viAs] := @PerformOPBIN;
+  InstructionMethods[viIs] := @PerformOPBIN;
+  InstructionMethods[viRef] := @PerformREF;
+  InstructionMethods[viMemb] := @PerformMEMB;
+  InstructionMethods[viNewArray] := @PerformNEWARRAY;
+  InstructionMethods[viNewMap] := @PerformNEWMAP;
+  InstructionMethods[viPushSF] := @PerformPUSHSF;
+  InstructionMethods[viPopSF] := @PerformPOPSF;
+  InstructionMethods[viCSe] := @PerformCSE;
+  InstructionMethods[viCSl] := @PerformCSL;
+  InstructionMethods[viJump] := @PerformJUMP;
+  InstructionMethods[viJumpF] := @PerformJUMPF;
+  InstructionMethods[viJumpT] := @PerformJUMPT;
+  InstructionMethods[viJumpNil] := @PerformJUMPNIL;
+  InstructionMethods[viStop] := @PerformSTOP;
+  InstructionMethods[viExit] := @PerformEXIT;
+  InstructionMethods[viYield] := @PerformYIELD;
+  InstructionMethods[viCall] := @PerformCALL;
+  InstructionMethods[viMapCall] := @PerformCALL;
+  InstructionMethods[viFuncDecl] := @PerformFUNCDECL;
+  InstructionMethods[viFuncImpl] := @PerformFUNCIMPL;
+  InstructionMethods[viFuncAddr] := @PerformFUNCADDR;
+  InstructionMethods[viFuncExt] := @PerformFUNCEXT;
+  InstructionMethods[viFuncHint] := @PerformFUNCHINT;
+  InstructionMethods[viFuncAttr] := @PerformFUNCATTR;
+end;
 
 procedure TTopazXVirtualMachine.InitSystem;
 begin
@@ -6894,7 +8121,7 @@ end;
 
 procedure TTopazXVirtualMachine.InitGlobals;
 begin
-  // built-in atomic types
+  // built-in managed types
   AddGlobalType(TTopazXTypeAuto.Create);
   AddGlobalType(TTopazXTypeNatural.Create(tnsTiny));
   AddGlobalType(TTopazXTypeNatural.Create(tnsSmall));
@@ -6944,896 +8171,43 @@ begin
   end;
 end;
 
-procedure TTopazXVirtualMachine.RunByteCode(ACode: TTopazXRuntimeCode;
-  const AFileName: TTopazSourceString; const ASource: TTopazSourceString;
-  AEmitter: TObject);
-label
-  tpz_error_jmp;
+procedure TTopazXVirtualMachine.RunCode(ACode: TTopazXRuntimeCode;
+  const AFileName, ASource: TTopazSourceString; AEmitter: TObject);
 var
-  em: TTopazXEmitter absolute AEmitter;
-  pos: SizeInt = 0;
-  curmodule: UInt32;
-  lmodules: array of UInt32 = nil;
-  curstackframe: SizeInt = 0;
-  cs: Boolean = false;
-  tries: array of packed record
-    sframe: SizeInt;
-    finjmp, exjmp, endjmp: SizeInt;
-  end = nil;
-
-  procedure DoRaiseTopazException(const ACode: TTopazRuntimeErrorCode;
-    ACodeParams: array of Variant);
-  begin
-    raise ETopazRuntimeError.Create(ACode, ACodeParams, Modules[curmodule].Frames[curstackframe].Chunk.SourcePos);
-  end;
-
-  procedure DoRaiseTopazCatchableException(const AObject: TTopazXObject);
-  begin
-
-
-    //goto tpz_error_jmp;
-  end;
-
-  function GetVarConst(const AID: UInt32): TTopazXAnyVariable; inline;
-  var
-    i: SizeInt;
-  begin
-    Result := nil;
-
-    for i := curstackframe downto 0 do
-      if Modules[curmodule].Frames[i].Chunk.Variables.FindOnly(AID, Result)
-        or Modules[curmodule].Frames[i].Chunk.Refs.FindOnly(AID, Result) then
-          break;
-
-    if not Assigned(Result) then
-      GlobalVarConst.FindOnly(AID, Result);
-
-    if not Assigned(Result) then
-      DoRaiseTopazException(recUnknownIdentifier, [em.GetName(AID)]);
-
-    if Result.HintDirectivesKinds <> [] then
-      ReportHints(Result.HintDirectivesKinds, Result.Name, AFileName, Result.FHintDirectives, Modules[curmodule].Frames[curstackframe].Chunk.SourcePos);
-  end;
-
-  function GetXType(AID: UInt32): TTopazXType;
-  var
-    i: SizeInt;
-  begin
-    Result := nil;
-
-    if Modules[curmodule].Types.FindOnly(AID, Result) then
-      exit;
-
-    for i := High(lmodules) downto Low(lmodules) do
-      if Modules[lmodules[i]].Types.FindOnly(AID, Result) then
-        exit;
-
-    FGlobalTypes.FindOnly(AID, Result);
-  end;
-
-  function GetXObject(AID: UInt32; AMode: TTopazXVirtualInstructionMode; out AMutable: Boolean): TTopazXObject; {inline;} overload;
-  var
-    v: TTopazXAnyVariable;
-  begin
-    Result := nil;
-    AMutable := True;
-
-    case AMode of
-      rmRegister:
-        Result := Modules[curmodule].Frames[curstackframe].Chunk.Registers[AID];
-      rmReference: begin
-        v := GetVarConst(AID);
-        AMutable := v.Kind = vkVariable;
-        Result := TTopazXVariable(v).Value;
-      end;
-    end;
-
-    if not Assigned(Result) then
-      DoRaiseTopazException(recInvalidObject, []);
-  end;
-
-  function GetXObject(AID: UInt32; AMode: TTopazXVirtualInstructionMode): TTopazXObject; inline; overload;
-  var
-    dummy: Boolean;
-  begin
-    Result := GetXObject(AID, AMode, dummy);
-  end;
-
-  procedure SetXObject(ADestID: UInt32; AMode: TTopazXVirtualInstructionMode; AValue: TTopazXObject); inline;
-  var
-    v: TTopazXAnyVariable;
-  begin
-    case AMode of
-      rmReference: begin
-        v := GetVarConst(ADestID);
-
-        if (v.Kind in [vkVariable, vkConstant]) and (TTopazXVariable(v).Typ.Kind = okInstance) then
-          ; ///
-
-        if not v.Assign(AValue) then
-        case v.Kind of
-          vkVariable:
-            DoRaiseTopazException(recIncompatibileTypes, [TTopazXVariable(v).Typ.Name, AValue.Typ.Name]);
-          vkConstant:
-            if TTopazXConstant(v).Initialized then
-              DoRaiseTopazException(recConstantAssigned, [v.Name])
-            else
-              DoRaiseTopazException(recIncompatibileTypes, [TTopazXConstant(v).Typ.Name, AValue.Typ.Name]);
-          else DoRaiseTopazException(recIncompatibileTypes, [v.Name, AValue.Typ.Name]);
-        end;
-      end;
-      rmRegister:
-        Modules[curmodule].Frames[curstackframe].Chunk.Registers[ADestID] := AValue;
-      else DoRaiseTopazException(recInvalidObject, []);
-    end;
-  end;
-
-  procedure StoreXObjectAsArgument(AStore: Boolean; AObject: TTopazXObject); inline;
-  begin
-    if AStore then
-      Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Push(AObject);
-  end;
-
-  procedure FindFunction(AID: UInt32; constref AArgs: TTopazXObjectArray; out AFuncOverload: TTopazXFunctionOverload);
-  var
-    i: SizeInt;
-    varobj: TTopazXAnyVariable;
-    chunk: TTopazXChunk;
-  begin
-    AFuncOverload := nil;
-
-    for i := curstackframe downto 0 do begin
-      chunk := Modules[curmodule].Frames[i].Chunk;
-
-      if chunk.Variables.FindOnly(AID, varobj) and (varobj.Kind = vkFunction) then
-        AFuncOverload := TTopazXFunction(varobj).Overloads.Get(AArgs);
-
-      if not Assigned(AFuncOverload) and chunk.Refs.FindOnly(AID, varobj) and (varobj.Kind = vkFunction) then
-        AFuncOverload := TTopazXFunction(varobj).Overloads.Get(AArgs);
-
-      if Assigned(AFuncOverload) then
-        exit;
-    end;
-
-    if FGlobalVarConst.FindOnly(AID, varobj) and (varobj.Kind = vkFunction) then
-      AFuncOverload := TTopazXFunction(varobj).Overloads.Get(AArgs);
-  end;
-
-  procedure UpdatePos; inline;
-  begin
-    Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := pos;
-  end;
-
-  procedure DoPos; inline;
-  begin
-    Modules[curmodule].Frames[curstackframe].Chunk.SourcePos :=
-      TTopazSourcePosition.Create(ASource, AFileName, 0, ACode[pos].Source.First, ACode[pos].Source.Second);
-  end;
-
-  procedure DoDoc; inline;
-  var
-    v: TTopazXAnyVariable;
-    d: PTopazSourceString = nil;
-  begin
-    v := GetVarConst(ACode[pos].Destination);
-    d := {%H-}Pointer(ACode[pos].Source.Immediate);
-
-    if Assigned(d) then
-      v.DocComment := Copy(d^, 1, Length(d^));
-  end;
-
-  procedure DoStore; inline;
-  var
-    obj: TTopazXObject;
-  begin
-    obj := TTopazXObject(ACode[pos].Source.Immediate);
-    Modules[curmodule].Frames[curstackframe].Chunk.Registers[ACode[pos].Destination] := obj;
-    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
-  end;
-
-  procedure DoMove; inline;
-  var
-    obj: TTopazXObject;
-  begin
-    obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
-    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
-    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
-  end;
-
-  procedure DoOpu; inline;
-  var
-    op: TTopazSourceTokenKind = stkNone;
-    obj, objr: TTopazXObject;
-  begin
-    op := VIToTokenKind(ACode[pos].Instruction);
-    obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
-
-    if obj.Typ.Kind = okInstance then begin
-      ///
-    end else obj.PerformUnaryOperation(op, objr);
-
-    if not Assigned(objr) then
-      DoRaiseTopazException(recInvalidUnary, [TTopazSourceString(op), obj.Typ.Name]);
-
-    FGC.Add(objr);
-    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], objr);
-    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, objr);
-  end;
-
-  procedure DoOpb; inline;
-  var
-    op: TTopazSourceTokenKind = stkNone;
-    obj1, obj2, objr: TTopazXObject;
-  begin
-    op := VIToTokenKind(ACode[pos].Instruction);
-    obj1 := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
-    obj2 := GetXObject(ACode[pos].Source.Second, ACode[pos].Modes[msSecondSource]);
-
-    if [obj1.Typ.Kind, obj2.Typ.Kind] * [okInstance] <> [] then begin
-      ///
-    end else obj1.PerformBinaryOperation(obj2, op, objr);
-
-    if not Assigned(objr) then
-      DoRaiseTopazException(recInvalidBinary, [obj1.Typ.Name, TTopazSourceString(op), obj2.Typ.Name]);
-
-    FGC.Add(objr);
-    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], objr);
-    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, objr);
-  end;
-
-  procedure DoVarConst(isconst: Boolean); inline;
-  var
-    v: TTopazXAnyVariable;
-    pname: PTopazSourceString = nil;
-    name: TTopazSourceString = '';
-    hname: UInt32;
-    typ: UInt32 = 0;
-  begin
-    pname := {%H-}PTopazSourceString(ACode[pos].Source.Immediate);
-    name := Copy(pname^, 1, Length(pname^));
-    hname := Hash(TopazUpperCase(name));
-
-    if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v)
-      or Modules[curmodule].Frames[curstackframe].Chunk.Refs.FindOnly(hname, v) then
-        DoRaiseTopazException(recExistingElement, [name]);
-
-    typ := ACode[pos].Destination;
-
-    if isconst then
-      v := TTopazXConstant.Create(name, GetXType(typ))
-    else
-      v := TTopazXVariable.Create(name, GetXType(typ));
-
-    Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
-  end;
-
-  procedure DoAutoVarConst(isconst: Boolean); inline;
-  var
-    v: TTopazXAnyVariable;
-    obj: TTopazXObject;
-    pname: PTopazSourceString = nil;
-    name: TTopazSourceString = '';
-    hname: UInt32;
-    typ: TTopazXType;
-  begin
-    pname := {%H-}PTopazSourceString(ACode[pos].Source.Immediate);
-    name := Copy(pname^, 1, Length(pname^));
-    hname := Hash(TopazUpperCase(name));
-
-    if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(hname, v)
-      or Modules[curmodule].Frames[curstackframe].Chunk.Refs.FindOnly(hname, v) then
-        DoRaiseTopazException(recExistingElement, [name]);
-
-    obj := GetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination]);
-    typ := obj.Typ;
-
-    if typ.Kind in TopazInternalObjectKinds then
-      DoRaiseTopazException(recInvalidOperation, []);
-
-    if isconst then
-      v := TTopazXConstant.Create(name, typ, obj)
-    else
-      v := TTopazXVariable.Create(name, typ, obj);
-
-    Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
-  end;
-
-  procedure DoPushsf; inline;
-  var
-    sf: TTopazXStackFrame;
-  begin
-    Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := ACode[pos].Destination;
-
-    sf := TTopazXStackFrame.Create(Self, Modules[curmodule].Frames[curstackframe]);
-    sf.Chunk.State := csRunning;
-    Modules[curmodule].Frames.Add(sf);
-    Inc(curstackframe);
-
-    sf.Chunk.SourcePos := Modules[curmodule].Frames[curstackframe - 1].Chunk.SourcePos;
-    sf.Chunk.RuntimeCode := ACode;
-  end;
-
-  procedure DoPopsf; inline;
-  begin
-    Dec(curstackframe);
-    Modules[curmodule].Frames.PopBack;
-    ACode := Modules[curmodule].Frames[curstackframe].Chunk.RuntimeCode;
-    pos := Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos;
-  end;
-
-  procedure DoCse; inline;
-  begin
-    if FCS.TryEnter then
-      cs := true
-    else
-      DoRaiseTopazException(recEnterCS, []);
-  end;
-
-  procedure DoCsl; inline;
-  begin
-    if cs then
-      FCS.Leave;
-
-    cs := false;
-  end;
-
-  procedure DoStopc; inline;
-  var
-    obj, objc: TTopazXObject;
-    ecode: LongInt = 0;
-  begin
-    obj := GetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination]);
-
-    if not Assigned(obj) then
-      DoRaiseTopazException(recInvalidObject, []);
-
-    if obj.Typ.Kind = okLongInt then
-      ecode := PLongint(obj.FData)^
-    else if obj.Typ.Kind = okInstance then begin
-      ///
-    end else if obj.PerformCast(FGlobalTypes[TopazInbuiltBasicHashes[okLongInt]], objc) then begin
-      ecode := PLongint(objc.FData)^;
-      objc.Free;
-    end;
-
-    raise ETopazExit.Create(ecode);
-  end;
-
-  procedure DoStop; inline;
-  begin
-    if ACode[pos].Modes[msDestination] <> rmNone then
-      DoStopc
-    else
-      raise ETopazExit.Create(0);
-  end;
-
-  procedure DoExit; inline;
-  var
-    obj: TTopazXObject = nil;
-    prevcode: TTopazXVirtualCode;
-    v: TTopazXAnyVariable;
-  begin
-    if curstackframe = 0 then begin
-      DoStop;
-      exit;
-    end;
-
-    prevcode := Modules[curmodule].Frames[curstackframe].Chunk.CallerCode;
-
-    if Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(TopazBasicHashResult, v) then begin
-      obj := TTopazXVariable(v).Value;
-      obj.Connect;
-    end;
-
-    DoPopsf;
-
-    if Assigned(obj) then begin
-      SetXObject(prevcode.Destination, prevcode.Modes[msDestination], obj);
-      StoreXObjectAsArgument(prevcode.StoredAsArgument, obj);
-    end;
-  end;
-
-  procedure DoTest; inline;
-  var
-    obj, objc: TTopazXObject;
-    res: Boolean = False;
-  begin
-    obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
-
-    if Assigned(obj) then
-    case obj.Typ.Kind of
-      okInstance:
-        ; ///
-      okBoolean:
-        res := PBoolean(obj.Data)^;
-      else if obj.PerformCast(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]], objc) then begin
-        res := PBoolean(objc.Data)^;
-        objc.Free;
-      end;
-    end;
-
-    Modules[curmodule].Frames[curstackframe].Chunk.Registers.C := res;
-  end;
-
-  procedure DoJump; inline;
-  begin
-    pos := ACode[pos].Source.Immediate - 1;
-    UpdatePos;
-  end;
-
-  procedure DoJumpf; inline;
-  begin
-    if Modules[curmodule].Frames[curstackframe].Chunk.Registers.C then
-      exit;
-
-    DoJump;
-  end;
-
-  procedure DoJumpt; inline;
-  begin
-    if not Modules[curmodule].Frames[curstackframe].Chunk.Registers.C then
-      exit;
-
-    DoJump;
-  end;
-
-  procedure DoRef; inline;
-  begin
-
-  end;
-
-  procedure DoCall;
-  var
-    args: TTopazXObjectArray = nil;
-    funcovld: TTopazXFunctionOverload = nil;
-
-    procedure AdjustArgsTypes; inline;
-    var
-      i: SizeInt;
-      obj: TTopazXObject = nil;
-    begin
-      for i := Low(args) to Min(High(args), High(funcovld.Prototype.Params.Properties)) do begin
-        if (args[i].ObjectKind = okReference) or (Pointer(args[i].Typ) = funcovld.Prototype.Params.Properties[i].XType) then
-          continue;
-
-        if not args[i].PerformCast(TTopazXType(funcovld.Prototype.Params.Properties[i].XType), obj) then
-          DoRaiseTopazException(recIncompatibileTypes, [args[i].Typ.Name, TTopazXType(funcovld.Prototype.Params.Properties[i].XType).Name]);
-
-        FGC.Add(obj);
-        obj.Connect;
-        args[i].Disconnect;
-        args[i] := obj;
-      end;
-    end;
-
-    procedure AddDefaultArgs; inline;
-    var
-      i, len: SizeInt;
-    begin
-      len := Length(args);
-      for i := High(funcovld.Prototype.Params.Properties) downto len do begin
-        if not Assigned(funcovld.Prototype.Params.Properties[i].DefaultValue) then
-          exit;
-
-        Insert(funcovld.Prototype.Params.Properties[i].DefaultValue, args, Length(args));
-      end;
-    end;
-
-    procedure DoCallInbuiltFunc; inline;
-    var
-      fn: TTopazXFunctionInbuiltOverload absolute funcovld;
-      obj: TTopazXObject = nil;
-    begin
-      if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, args, obj) then
-        DoRaiseTopazException(recFunctionCallInside, [fn.Name]);
-
-      if not Assigned(fn.Prototype.ReturnXType) then
-        exit;
-
-      SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
-      StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
-    end;
-
-    procedure DoCallExternalFunc; //inline;
-    var
-      i: SizeInt;
-      fn: TTopazXFunctionExternalOverload absolute funcovld;
-      extinfo: TTopazExternalFunctionInfo;
-      callres: TTopazExternalFunctionCallResult;
-      freeval: Boolean;
-      obj: TTopazXObject;
-    begin
-      extinfo.Address := fn.ExtHandle;
-
-      if not Assigned(extinfo.Address) then
-        DoRaiseTopazException(recFunctionCallInside, [fn.FuncName]);
-
-      extinfo.CallingConvention := TTopazExternalCallingConvention(fn.CallingConvention);
-      extinfo.VariadicStart := Length(fn.Prototype.Params.Properties);
-      SetLength(extinfo.Parameters, Length(args));
-      AdjustArgsTypes;
-
-      for i := Low(args) to High(args) do
-        with extinfo.Parameters[i] do begin
-          Flags := 0;
-          Size := args[i].Typ.TypeSize;
-          Kind := args[i].Typ.Kind;
-
-          if args[i].Typ.Kind = okReference then begin
-            Flags := Flags or tefpByRef;
-            Value := @args[i].FData;
-          end else begin
-            Value := args[i].Typ.GetExternalPointer(args[i], freeval);
-            if freeval then
-              Flags := Flags or tefpFree;
-          end;
-        end;
-
-      callres := CallExternalFunction(extinfo);
-
-      if not callres.Success then
-        DoRaiseTopazException(recFunctionCall, [fn.FuncName, callres.ExceptionCode, callres.ExceptionDetails]);
-
-      if not Assigned(fn.Prototype.ReturnXType) then
-        exit;
-
-      obj := TTopazXObject.Create(TTopazXType(fn.Prototype.ReturnXType));
-
-      case TTopazXType(fn.Prototype.ReturnXType).Kind of
-        okSingle:
-          Single(obj.FData^) := Double(extinfo.Returns[1]);
-        okDouble:
-          Double(obj.FData^) := Double(extinfo.Returns[1]);
-        okCurrency:
-          Currency(obj.FData^) := Double(extinfo.Returns[1]);
-        okRecord:
-          ; // todo
-        okRange:
-          ;
-        else case obj.Typ.TypeSize of
-          1: UInt8(obj.FData^) := {%H-}UInt8(extinfo.Returns[0]);
-          2: UInt16(obj.FData^) := {%H-}UInt16(extinfo.Returns[0]);
-          4: UInt32(obj.FData^) := {%H-}UInt32(extinfo.Returns[0]);
-          8: UInt64(obj.FData^) := {%H-}UInt64(extinfo.Returns[0]);
-        end;
-      end;
-
-      SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
-      StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
-    end;
-
-    procedure DoCallNormalFunc;
-    var
-      i: SizeInt;
-      fn: TTopazXFunctionDefaultOverload absolute funcovld;
-      v: TTopazXAnyVariable;
-      hname: UInt32;
-      sf: TTopazXStackFrame;
-    begin
-      //if fpfAsync in funcovld.Prototype.Flags then ;
-
-      Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := pos + 1;
-      sf := TTopazXStackFrame.Create(Self, Modules[curmodule].Frames[curstackframe]);
-      sf.Chunk.State := csRunning;
-      Modules[curmodule].Frames.Add(sf);
-      Inc(curstackframe);
-      sf.Chunk.SourcePos := Modules[curmodule].Frames[curstackframe - 1].Chunk.SourcePos;
-      sf.Chunk.RuntimeCode := fn.RuntimeCode;
-      sf.Chunk.CallerCode := ACode[pos];
-      ACode := fn.RuntimeCode;
-      pos := -1;
-
-      for i := 0 to Length(fn.Prototype.Params.Properties) - 1 do begin
-        hname := Hash(fn.Prototype.Params.Names[i]);
-
-        case fn.Prototype.Params.Properties[i].RefType of
-          prfDefault: begin
-            v := TTopazXVariable.Create(
-              fn.Prototype.Params.Names[i],
-              TTopazXType(fn.Prototype.Params.Properties[i].XType),
-              TTopazXObject(fn.Prototype.Params.Properties[i].DefaultValue)
-            );
-            Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
-
-            if Length(args) >= Length(fn.Prototype.Params.Properties) then
-              v.Assign(args[i]);
-          end;
-          prfConst: begin
-            v := TTopazXConstant.Create(
-              fn.Prototype.Params.Names[i],
-              TTopazXType(fn.Prototype.Params.Properties[i].XType),
-              TTopazXObject(fn.Prototype.Params.Properties[i].DefaultValue)
-            );
-            Modules[curmodule].Frames[curstackframe].Chunk.Variables[hname] := v;
-            TTopazXConstant(v).FInitialized := False;
-
-            if Length(args) >= Length(fn.Prototype.Params.Properties) then
-              v.Assign(args[i]);
-          end;
-          prfRef: begin
-            Modules[curmodule].Frames[curstackframe].Chunk.Refs.AddRefVar(
-              hname,
-              TTopazXVariable(args[i].Data)
-            );
-            Modules[curmodule].Frames[curstackframe].Chunk.Refs[hname].Assign(args[i]);
-          end;
-        end;
-      end;
-
-      if (Length(fn.Prototype.Params.Properties) < Length(args)) and (fpfVariadic in fn.Prototype.Flags) then begin
-
-        if fpfMappedArgs in fn.Prototype.Flags then begin
-          // last arg as map?
-        end;
-      end;
-    end;
-
-  var
-    obj: TTopazXObject = nil;
-    typptr: Pointer = nil;
-  begin
-    Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.Second, args);
-
-    case ACode[pos].Modes[msFirstSource] of
-      rmReference: begin
-        typptr := GetType(curmodule, ACode[pos].Source.First);
-
-        if Assigned(typptr) then begin
-          if (ACode[pos].Instruction = viMapCall) or (Length(args) <> 1) or not args[0].PerformCast(TTopazXType(typptr), obj) then
-            DoRaiseTopazException(recInvalidTypeCast, [TTopazXType(typptr).Name]);
-
-          SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
-          StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
-          exit;
-        end else if ACode[pos].Instruction = viMapCall then
-          funcovld := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]).Typ.GetPropertyIndexer(True)
-        else FindFunction(ACode[pos].Source.First, args, funcovld);
-      end;
-      rmRegister: begin
-        obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
-
-        if ACode[pos].Instruction = viMapCall then
-          funcovld := obj.Typ.GetPropertyIndexer(True)
-        else
-          funcovld := TTopazXFunctionOverloads(obj.FData).Get(args);
-      end;
-    end;
-
-    if not Assigned(funcovld) then
-      DoRaiseTopazException(recInvalidFunctionCall, []);
-
-    AddDefaultArgs;
-
-    if fpfInbuilt in funcovld.Prototype.Flags then
-      DoCallInbuiltFunc
-    else if fpfExternal in funcovld.Prototype.Flags then
-      DoCallExternalFunc
-    else DoCallNormalFunc;
-  end;
-
-  procedure DoFuncDecl;
-  var
-    varfunc: TTopazXAnyVariable = nil;
-    funcs: TTopazXFunction absolute varfunc;
-    funcovld: TTopazXFunctionOverload = nil;
-    pname: PTopazSourceString = nil;
-    proto: TTopazFunctionPrototype;
-  begin
-    if not Modules[curmodule].Frames[curstackframe].Chunk.Variables.FindOnly(ACode[pos].Destination, varfunc) then begin
-      varfunc := TTopazXFunction.Create(em.GetName(ACode[pos].Destination));
-      Modules[curmodule].Frames[curstackframe].Chunk.Variables[ACode[pos].Destination] := varfunc;
-    end;
-
-    proto := FunctionPrototype[ACode[pos].Source.Immediate]^;
-
-    if Assigned(funcs.Overloads.Get(proto.CompareHashCache)) then
-      DoRaiseTopazException(recExistingElement, [funcs.Name + ACode{%H-}[pos].Source.Immediate.ToString()]);
-
-    Inc(pos);
-    UpdatePos;
-
-    case ACode[pos].Instruction of
-      viFuncImpl: begin
-        funcovld := TTopazXFunctionDefaultOverload.Create(Copy(ACode, pos + 1, ACode[pos].Source.Immediate));
-        pos += ACode[pos].Source.Immediate;
-        UpdatePos;
-      end;
-      viFuncExt:
-        funcovld := TTopazXFunctionExternalOverload.Create(
-          em.GetName(ACode[pos].Source.Second),
-          em.GetName(ACode[pos].Source.First),
-          (ACode[pos].Destination and 1) <> 0,
-          (ACode[pos].Destination >> 1) and $FF
-        );
-      else DoRaiseTopazException(recInvalidOperation, []);
-    end;
-
-    funcovld.Prototype := proto;
-
-    if (pos < Length(ACode)) and (ACode[pos + 1].Instruction in [viFuncHint, viFuncAttr]) then begin
-      Inc(pos);
-      while ACode[pos].Instruction in [viFuncHint, viFuncAttr] do begin
-        Inc(pos);
-        case ACode[pos].Instruction of
-          viFuncHint: begin
-            funcovld.FHintDirectivesKinds += [TTopazHintDirectiveKind(ACode[pos].Destination)];
-            pname := {%H-}PTopazSourceString(ACode[pos].Source.Immediate);
-            funcovld.FHintDirectives[TTopazHintDirectiveKind(ACode[pos].Destination)] := Copy(pname^, 1, Length(pname^));
-          end;
-          viFuncAttr: ;
-        end;
-      end;
-    end;
-
-    funcs.Overloads.Add(funcovld);
-  end;
-
-  procedure DoMemb;
-  var
-    tname: TTopazSourceString;
-    obj: TTopazXObject;
-  begin
-    obj := GetXObject(ACode[pos].Source.First, ACode[pos].Modes[msFirstSource]);
-    tname := obj.Typ.Name;
-    obj := obj.Typ.GetMember(obj, ACode[pos].Source.Second);
-
-    if not Assigned(obj) then
-      ; // todo: extension -> new obj of overloads if tname exists
-
-    if not Assigned(obj) then
-      DoRaiseTopazException(recInvalidMember, [tname, em.GetName(ACode[pos].Source.Second)]);
-
-    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
-    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
-  end;
-
-  procedure DoNewArray;
-  var
-    args: TTopazXObjectArray = nil;
-    typ: TTopazXType;
-    i: SizeInt;
-    name: UnicodeString;
-    hname: UInt32;
-    obj: TTopazXObject;
-  begin
-    Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.First, args);
-
-    if Length(args) < 1 then
-      typ := GlobalTypes[TopazInbuiltBasicHashes[okAuto]]
-    else begin
-      typ := args[0].FTyp;
-
-      for i := 1 to High(args) do
-      case args[i].FTyp.CompatibileWith(typ) of
-        tclSimilar: begin
-          if args[i].PerformCast(typ, obj) then begin
-            obj.Connect;
-            FGC.Add(obj);
-            args[i].Disconnect;
-            args[i] := obj;
-          end else DoRaiseTopazException(recIncompatibileTypes, [args[i].Typ.Name, typ.Name]);
-        end;
-        tclDifferent: begin
-          typ := GlobalTypes[TopazInbuiltBasicHashes[okAuto]];
-          break;
-        end;
-      end;
-    end;
-
-    name := 'ARRAY(' + typ.Name + ')';
-    hname := Hash(name);
-    AddArrayType(name, typ.NameHash, curmodule);
-    typ := GetXType(hname);
-    obj := TTopazXObject.Create(typ);
-    FGC.Add(obj);
-    TTopazXTypeArray(typ).SetObjectItems(obj, args);
-    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
-    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
-  end;
-
-  procedure DoNewMap;
-  var
-    args: TTopazXObjectArray = nil;
-    obj: TTopazXObject;
-  begin
-    if ACode[pos].Source.First mod 2 <> 0 then
-      DoRaiseTopazException(recInvalidOperation, []);
-
-    Modules[curmodule].Frames[curstackframe].Chunk.Registers.A.Release(ACode[pos].Source.First, args);
-
-    obj := TTopazXObject.Create(GetXType(TopazBasicHashAutoMap));
-    FGC.Add(obj);
-    TTopazXTypeMap(obj.Typ).SetObjectItems(obj, args);
-    SetXObject(ACode[pos].Destination, ACode[pos].Modes[msDestination], obj);
-    StoreXObjectAsArgument(ACode[pos].StoredAsArgument, obj);
-  end;
-
+  RunState: TTopazXVirtualMachineRunState;
+  CurrentXModule: TTopazXModule;
 begin
-  curmodule := Hash(AFileName);
-
-  if not Modules.FindOnly(curmodule) then
-    Modules[curmodule] := TTopazXModule.Create(Self, AFileName, '');
-
-  Modules[curmodule].Frames[curstackframe].Chunk.RuntimeCode := ACode;
-  Modules[curmodule].Frames[curstackframe].Chunk.RuntimePos := 0;
-
-  Insert(Hash('SYSTEM'), lmodules, Length(lmodules));
-
+  RunState := TTopazXVirtualMachineRunState.Create(AFileName, ASource, ACode, AEmitter);
   try
-    while pos < Length(ACode) do begin
+    RunState.CurrentModule := Hash(AFileName);
+
+    if not Modules.FindOnly(RunState.CurrentModule, CurrentXModule) then begin
+      CurrentXModule := TTopazXModule.Create(Self, AFileName, '');
+      Modules[RunState.CurrentModule] := CurrentXModule;
+    end;
+
+    with CurrentXModule.Frames[RunState.CurentStackFrame].Chunk do begin
+      RuntimeCode := RunState.Code;
+      RuntimePos := 0;
+    end;
+
+    while RunState.Position < Length(RunState.Code) do begin
       if KeyboardInterrupted then begin
         CancelKeyboardInterrupt;
-        DoRaiseTopazException(recKeyboardInterrupt, []);
-      end else if not InRange(ACode[pos].CodeBytes[0], Ord(Low(TTopazXVirtualInstruction)), Ord(High(TTopazXVirtualInstruction))) then
-        DoRaiseTopazException(recInvalidOperation, [Ord(ACode[pos].Instruction)])
-      else if ACode[pos].HasBreakpoint and Assigned(FOnBreakpoint) then
-        FOnBreakpoint(ACode[pos], Modules[curmodule].Frames[curstackframe].Chunk);
+        InternalRaiseTopazException(RunState, recKeyboardInterrupt, []);
+      end else if Word(RunState.Code[RunState.Position].CodeBytes[0]) > Word(Ord(High(TTopazXVirtualInstruction))) then
+        InternalRaiseTopazException(RunState, recInvalidOperation, [RunState.Code[RunState.Position].CodeBytes[0]])
+      else if Assigned(FOnBreakpoint) and RunState.Code[RunState.Position].HasBreakpoint then
+        FOnBreakpoint(RunState.Code[RunState.Position], Modules[RunState.CurrentModule].Frames[RunState.CurentStackFrame].Chunk);
 
-      case ACode[pos].Instruction of
-        viNop: ;
-        viPos:
-          DoPos;
-        viDoc:
-          DoDoc;
-        viStore:
-          DoStore;
-        viMov:
-          DoMove;
-        viPlus, viMinus, viNot:
-          DoOpu;
-        viAdd..viShr:
-          DoOpb;
-        viVar:
-          DoVarConst(false);
-        viConst:
-          DoVarConst(true);
-        viAutoVar:
-          DoAutoVarConst(false);
-        viAutoConst:
-          DoAutoVarConst(true);
-        viPushSF:
-          DoPushsf;
-        viPopSF:
-          DoPopsf;
-        viCSe:
-          DoCse;
-        viCSl:
-          DoCsl;
-        viStop:
-          DoStop;
-        viExit:
-          DoExit;
-        viTest:
-          DoTest;
-        viJump:
-          DoJump;
-        viJumpF:
-          DoJumpf;
-        viJumpT:
-          DoJumpt;
-        viRef:
-          DoRef;
-        viCall, viMapCall:
-          DoCall;
-        viFuncDecl:
-          DoFuncDecl;
-        viMemb:
-          DoMemb;
-        viNewArray:
-          DoNewArray;
-        viNewMap:
-          DoNewMap;
+      InstructionMethods[ACode[RunState.Position].Instruction](RunState);
 
-      end;
-
-      Inc(pos);
-      UpdatePos;
+      Inc(RunState.Position);
+      InternalUpdatePosition(RunState);
     end;
   finally
-    DoCsl;
-
-    while Modules[curmodule].Frames.Size > 1 do
-      Modules[curmodule].Frames.PopBack;
+    InstructionMethods[viCSl](RunState);
+    Modules[RunState.CurrentModule].Frames.Resize(1, nil);
   end;
 end;
 
@@ -7843,7 +8217,8 @@ procedure TTopazXVirtualMachine.ReportHints(ATypes: TTopazHintDirectiveKinds;
 var
   d: TTopazHintDirectiveKind;
 begin
-  if FVerbosity <> vmvLoud then exit;
+  if (ATypes = []) or (FVerbosity <> vmvLoud) then
+    exit;
 
   for d in ATypes do
     ReportHint(d, AElement, AFileName, AMsgs[d], APos);
@@ -7886,6 +8261,7 @@ begin
   FLastError.Clear;
   FVerbosity := vmvModerate;
 
+  InitInstructionMethods;
   InitGlobals;
   InitLiterals;
 end;
@@ -7943,7 +8319,7 @@ begin
             FOnByteCodeEmitted(bc, runnable);
 
           if runnable then
-            RunByteCode(bc, AFileName, ACode, emitter);
+            RunCode(bc, AFileName, ACode, emitter);
         end;
       finally
         emitter.Free;

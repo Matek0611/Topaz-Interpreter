@@ -227,8 +227,10 @@ begin
   TopazInbuiltBasicHashes[okRecord] := Hash('RECORD');
   TopazInbuiltBasicHashes[okUnion] := Hash('UNION');
   TopazInbuiltBasicHashes[okArray] := Hash('ARRAY');
-  TopazInbuiltBasicHashes[okMetaClass] := Hash('META');
+  TopazInbuiltBasicHashes[okMap] := Hash('MAP');
+  TopazInbuiltBasicHashes[okAttribute] := Hash('ATTRIBUTE');
   TopazInbuiltBasicHashes[okType] := Hash('TYPE');
+  TopazInbuiltBasicHashes[okMetaType] := Hash('METATYPE');
   TopazInbuiltBasicHashes[okAuto] := Hash('AUTO');
 
   TopazBasicHashResult := Hash('RESULT');
@@ -1474,8 +1476,6 @@ begin
 
   try
     while true do begin
-      CheckNilCondition(Result);
-
       if Match([stkRoundLeft, stkSquareLeft]) then begin
         if FPrevious.Kind = stkRoundLeft then
           p := stkRoundRight
@@ -1484,7 +1484,6 @@ begin
 
         args := ElmtExpressions(false, [p]);
         Result := TTopazCallExpression.Create(Result, args, p = stkSquareRight);
-        CheckNilCondition(Result);
 
         if not Check(p) and Assigned(Result) then Result.Free;
         Expect(p);
@@ -1594,7 +1593,7 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
         values.Elements.Add(ElmtExpression(false));
 
         if not Match([stkComma]) then begin
-          Expect(stkSquareLeft);
+          Expect(stkSquareRight);
           break;
         end;
       end;
@@ -2483,6 +2482,7 @@ var
         VirtualCode.Modes[msDestination] := rmRegister;
         VirtualCode.Source.First := TTopazPackExpression(TTopazListExpression(e).Elements).Elements.Count;
         VirtualCode.Modes[msFirstSource] := rmImmediate;
+        VirtualCode.StoredAsArgument := a;
 
         for i := 0 to VirtualCode.Source.First-1 do begin
           expr := TTopazPackExpression(TTopazListExpression(e).Elements).Elements[i];
@@ -2514,6 +2514,7 @@ var
         VirtualCode.Modes[msDestination] := rmRegister;
         VirtualCode.Source.First := TTopazPackExpression(TTopazMapExpression(e).Keys).Elements.Count;
         VirtualCode.Modes[msFirstSource] := rmImmediate;
+        VirtualCode.StoredAsArgument := a;
 
         for i := 0 to VirtualCode.Source.First-1 do begin
           expr := TTopazPackExpression(TTopazMapExpression(e).Keys).Elements[i];
@@ -2854,7 +2855,7 @@ var
       EmitMachineCode(FVM, s, code);
 
       if (Length(code) < 1) or not ExecutableMemoryManager.Add(code, ptr) then
-        raise ETopazSyntaxError.Create(s.StartPos, s.EndPos, recVirtualMemory, ['']);
+        raise ETopazRuntimeError.Create(recVirtualMemory, [], s.EndPos);
 
 
     end;

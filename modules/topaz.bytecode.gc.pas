@@ -275,7 +275,8 @@ begin
     exit;
 
   if AObject.IsLiteral then begin
-    AddLiteral(AObject);
+    if not HasLiteral(AObject) then
+      AddLiteral(AObject);
     exit;
   end;
 

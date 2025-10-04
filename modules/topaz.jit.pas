@@ -57,6 +57,7 @@ type
   TTopazExecutableMemoryManager = class
   private
     FMemoryBlocks: TTopazExecutableMemoryBlocks;
+    FAvailableIndex: SizeInt;
   public
     constructor Create;
     destructor Destroy; override;
@@ -292,6 +293,7 @@ begin
   inherited Create;
 
   FMemoryBlocks := TTopazExecutableMemoryBlocks.Create;
+  FAvailableIndex := 0;
 end;
 
 destructor TTopazExecutableMemoryManager.Destroy;

@@ -137,7 +137,7 @@ begin
   TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Keyboard interrupt.';
   TopazRuntimeErrorNames[recEnterCS] := 'Cannot enter critical section.';
   TopazRuntimeErrorNames[recInvalidObject] := 'Invalid object found.';
-  TopazRuntimeErrorNames[recVirtualMemory] := 'Virtual memory error: %s';
+  TopazRuntimeErrorNames[recVirtualMemory] := 'Illegal virtual memory management action.';
   TopazRuntimeErrorNames[recKernel] := 'GPU compute kernel error: %s';
   TopazRuntimeErrorNames[recUnknownIdentifier] := 'Identifier "%s" is unknown.';
   TopazRuntimeErrorNames[recExistingElement] := 'Element "%s" has already been declared.';
@@ -233,7 +233,7 @@ begin
   TopazRuntimeErrorNames[recKeyboardInterrupt] := 'Przerwanie klawiaturowe.';
   TopazRuntimeErrorNames[recEnterCS] := 'Nie można wejść do sekcji krytycznej.';
   TopazRuntimeErrorNames[recInvalidObject] := 'Znaleziono nieprawidłowy obiekt.';
-  TopazRuntimeErrorNames[recVirtualMemory] := 'Błąd pamięci wirtualnej: %s';
+  TopazRuntimeErrorNames[recVirtualMemory] := 'Niedozwolona akcja zarządzania pamięcią wirtualną.';
   TopazRuntimeErrorNames[recKernel] := 'Błąd jądra obliczeniowego GPU: %s';
   TopazRuntimeErrorNames[recUnknownIdentifier] := 'Identyfikator „%s” jest nieznany.';
   TopazRuntimeErrorNames[recExistingElement] := 'Element „%s” został już zadeklarowany.';

@@ -2159,7 +2159,15 @@ var
 begin
   FCS.Enter;
   try
-    if (ANewSize < 0) or (ANewSize > MaxListSize) then exit;
+    if (ANewSize < 0) or (ANewSize > MaxListSize) then
+      exit;
+
+    if (ANewSize < FSize) and Assigned(FOnElementFree) then
+      for i := ANewSize to FSize-1 do
+      try
+        FOnElementFree(FArray[i]);
+      except
+      end;
 
     SetLength(FArray, ANewSize);
 

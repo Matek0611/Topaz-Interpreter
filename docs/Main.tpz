@@ -1,0 +1,13 @@
+{ Topaz Documentation }
+
+use Core.Arguments(ArgumentParser), Core.HTTP(HTTPServer), Routes;
+
+const args := ArgumentParser.Create();
+args.AddArgument('host', UnicodeString, ['--host', '-h'], 'localhost', 'Host Name');
+args.AddArgument('port', SmallNatural, ['--port', '-p'], 9000, 'Port');
+args.Parse(System.Arguments);
+
+const server := HTTPServer.New(args['host'] ?? 'localhost', args['port'] ?? 9000);
+server.AddRoutes(Routes.Pages);
+server.start();
+

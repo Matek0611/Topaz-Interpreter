@@ -23,16 +23,16 @@ type
   TTopazXVirtualInstruction = (
     viNop := 0,
     viPos, viDoc,
-    viStore, viMov, viTest,
+    viStore, viMov, viTest, viTestNil,
     viVar, viConst, viAutoVar, viAutoConst,
     viPlus, viMinus, viNot,
     viAdd, viSub, viMul, viPow, viDiv, viFDiv, viMod, viAnd, viOr, viXor,
-    viNullC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
+    viNilC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
     viRef, viMemb,
     viNewArray, viNewMap,
     viPushSF, viPopSF, viCSe, viCSl,
-    viJump, viJumpF, viJumpT,
+    viJump, viJumpF, viJumpT, viJumpNil,
     viStop, viExit, viYield,
     viCall, viMapCall,
     viFuncDecl, viFuncImpl, viFuncAddr, viFuncExt, viFuncHint, viFuncAttr
@@ -447,9 +447,9 @@ begin
         Result += ImmToString(rmReference) + ' [' + AddrToString(msDestination) + ']';
       viVar, viConst:
         Result += ImmToString(rmReference) + ': ' + AddrToString(msDestination);
-      viTest:
+      viTest, viTestNil:
         Result += AddrToString(msFirstSource);
-      viJump, viJumpT, viJumpF:
+      viJump, viJumpT, viJumpF, viJumpNil:
         Result += '^' + ImmToString(rmImmediate);
       viCall:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' (' + AddrToString(msSecondSource) + ')';
