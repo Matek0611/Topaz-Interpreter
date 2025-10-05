@@ -1,0 +1,43 @@
+{ Topaz Visual IDE }
+
+use Core.UI(Application, TUIWindow, TUIMainMenu, TUIColor);
+
+const TOPAZ_APP_TITLE := 'Topaz Visual IDE';
+const TOPAZ_APP_ACCENT := TUIColor($D76D08FF);
+
+type of
+
+  MainWindow = class(TUIWindow)
+  private
+    method SetupVisuals();
+      Self.Titlebar.Title := TOPAZ_APP_TITLE;
+      Self.Titlebar.Color := TOPAZ_APP_ACCENT;
+      Self.Border.Color := TOPAZ_APP_ACCENT;
+    end;
+
+    method SetupBounds();
+      Self.Base.Box.Bounds := [0, 0, 800, 600];
+      Self.Center();
+    end;
+
+    method SetupComponents();
+      //...
+    end;
+  public
+    constructor New;
+      Self.SetupVisuals();
+      Self.SetupBounds();
+      Self.SetupComponents();
+    end;
+  end;
+
+end;
+
+@Volatile
+const MainWnd := MainWindow.New();
+
+Application.Title := TOPAZ_APP_TITLE;
+Application.MainWindow := MainWnd;
+
+MainWnd.Show();
+

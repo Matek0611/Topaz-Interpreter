@@ -1341,7 +1341,7 @@ begin
       finally
         pom.Free;
       end;
-    end else if Assigned(e) and (Result.Kind in [ekRetrieve, ekInherited]) then
+    end else if Assigned(e) and ((Result.Kind in [ekRetrieve, ekInherited]) or ((Result.Kind = ekCall) and TTopazCallExpression(Result).ArrayStyled)) then
       Result := TTopazComplexAssignmentExpression.Create(Result, e, t)
     else begin
       if Assigned(e) then
@@ -2474,6 +2474,16 @@ var
 
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
         AddVirtualCode(VirtualCode);
+      end;
+      ekComplexAssignment: begin
+        VirtualCode.Reset;
+
+        case TTopazComplexAssignmentExpression(e).Element.Kind of
+          ekRetrieve: ;
+          ekInherited: ;
+          ekCall: ; // map call
+        end;
+        // todo
       end;
       ekList: begin
         VirtualCode.Reset;
