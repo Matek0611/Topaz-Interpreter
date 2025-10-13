@@ -248,6 +248,24 @@ type
     property Values: TTopazExpression read FElements;
   end;
 
+  { TTopazNamedPackExpressionItem }
+
+  TTopazNamedPackExpressionItem = class(TTopazExpression)
+  private
+    FName: TTopazSourceToken;
+    FValue: TTopazExpression;
+  public
+    constructor Create(const AName: TTopazSourceToken;
+      const AValue: TTopazExpression);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+
+    property Name: TTopazSourceToken read FName;
+    property Value: TTopazExpression read FValue;
+  end;
+
   { TTopazPackExpression }
 
   TTopazPackExpression = class(TTopazExpression)
@@ -387,6 +405,8 @@ begin
   FLeft := ALeft;
   FRight := ARight;
   FOperation := AOperation;
+
+  SetPos(FLeft.StartPos, FRight.EndPos);
 end;
 
 destructor TTopazBinaryExpression.Destroy;
@@ -526,11 +546,17 @@ begin
   FOperation := AOperation;
   FValue := AValue;
   FDepth := -1;
+
+  if Assigned(AValue) then
+    SetPos(FIdentifier.StartPos, AValue.EndPos)
+  else
+    SetPos(FIdentifier.StartPos, FIdentifier.EndPos);
 end;
 
 destructor TTopazAssignmentExpression.Destroy;
 begin
-  FValue.Free;
+  if Assigned(FValue) then
+    FValue.Free;
 
   inherited Destroy;
 end;
@@ -603,6 +629,8 @@ begin
   FElement := AElement;
   FValue := AValue;
   FOperation := AOperation;
+
+  SetPos(FElement.StartPos, FValue.EndPos);
 end;
 
 destructor TTopazComplexAssignmentExpression.Destroy;
@@ -652,8 +680,10 @@ end;
 
 destructor TTopazCallExpression.Destroy;
 begin
-  if Assigned(FCallee) then FCallee.Free;
-  if Assigned(FArguments) then FArguments.Free;
+  if Assigned(FCallee) then
+    FCallee.Free;
+  if Assigned(FArguments) then
+    FArguments.Free;
 
   inherited Destroy;
 end;
@@ -781,6 +811,9 @@ begin
   FLeftBracket := ALeft;
   FRightBracket := ARight;
   FElements := AElements;
+
+  if Assigned(FElements) then
+    SetPos(FElements.StartPos, FElements.EndPos);
 end;
 
 destructor TTopazListExpression.Destroy;
@@ -812,6 +845,7 @@ begin
   FKind := ekMap;
 
   FKeys := AKeys;
+  SetPos(ALeft.StartPos, ARight.EndPos);
 end;
 
 destructor TTopazMapExpression.Destroy;
@@ -830,6 +864,49 @@ end;
 function TTopazMapExpression.Clone: TTopazExpression;
 begin
   Result := TTopazMapExpression.Create(FLeftBracket, FRightBracket, SafeClone(FKeys), SafeClone(FElements));
+  CloneBasics(Result);
+end;
+
+{ TTopazNamedPackExpressionItem }
+
+constructor TTopazNamedPackExpressionItem.Create(
+  const AName: TTopazSourceToken; const AValue: TTopazExpression);
+begin
+  inherited Create;
+
+  FKind := ekNamedParam;
+
+  FName := AName;
+  FValue := AValue;
+
+  StartPos := FName.StartPos;
+  if Assigned(FValue) then
+    EndPos := FValue.EndPos
+  else
+    EndPos := FName.EndPos;
+end;
+
+destructor TTopazNamedPackExpressionItem.Destroy;
+begin
+  if Assigned(FValue) then
+    FreeAndNil(FValue);
+
+  inherited Destroy;
+end;
+
+function TTopazNamedPackExpressionItem.AsString: TTopazSourceString;
+begin
+  Result := '<parameter "' + FName.Term + '"';
+
+  if Assigned(FValue) then
+    Result += '="' + FValue.AsString + '"';
+
+  Result += '>';
+end;
+
+function TTopazNamedPackExpressionItem.Clone: TTopazExpression;
+begin
+  Result := TTopazNamedPackExpressionItem.Create(FName, SafeClone(FValue));
   CloneBasics(Result);
 end;
 
@@ -875,6 +952,8 @@ begin
 
   FKind := ekTypeDecl;
   FIdentifier := AIdentifier;
+
+  SetPos(FIdentifier.StartPos, FIdentifier.EndPos);
 end;
 
 function TTopazTypeDeclExpression.AsString: TTopazSourceString;
@@ -897,6 +976,9 @@ begin
 
   FKind := ekTypeDeclArray;
   FArrayType := AType;
+
+  if Assigned(FArrayType) then
+    SetPos(FArrayType.StartPos, FArrayType.EndPos);
 end;
 
 destructor TTopazTypeDeclArrayExpression.Destroy;
@@ -928,6 +1010,9 @@ begin
   FKind := ekTypeDeclMap;
   FKeyType := AKeyType;
   FValueType := AValueType;
+
+  if Assigned(FKeyType) and Assigned(FValueType) then
+    SetPos(FKeyType.StartPos, FValueType.EndPos);
 end;
 
 destructor TTopazTypeDeclMapExpression.Destroy;
@@ -970,8 +1055,10 @@ end;
 
 destructor TTopazTypeDeclRangeExpression.Destroy;
 begin
-  if Assigned(FFromValue) then FFromValue.Free;
-  if Assigned(FToValue) then FToValue.Free;
+  if Assigned(FFromValue) then
+    FFromValue.Free;
+  if Assigned(FToValue) then
+    FToValue.Free;
 
   inherited Destroy;
 end;
@@ -999,14 +1086,18 @@ begin
   FTrueExpr := ATrue;
   FFalseExpr := AFalse;
 
-  SetPos(FCondition.StartPos, FFalseExpr.EndPos);
+  if Assigned(FCondition) and Assigned(FFalseExpr) then
+    SetPos(FCondition.StartPos, FFalseExpr.EndPos);
 end;
 
 destructor TTopazInlineIfExpression.Destroy;
 begin
-  if Assigned(FCondition) then FCondition.Free;
-  if Assigned(FTrueExpr) then FTrueExpr.Free;
-  if Assigned(FFalseExpr) then FFalseExpr.Free;
+  if Assigned(FCondition) then
+    FCondition.Free;
+  if Assigned(FTrueExpr) then
+    FTrueExpr.Free;
+  if Assigned(FFalseExpr) then
+    FFalseExpr.Free;
 
   inherited Destroy;
 end;

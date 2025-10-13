@@ -1,6 +1,6 @@
 { Topaz Visual IDE }
 
-use Core.UI(Application, TUIWindow, TUIMainMenu, TUIColor);
+use Core.GUI(Application, TUIWindow, TUIMainMenu, TUIColor);
 
 const TOPAZ_APP_TITLE := 'Topaz Visual IDE';
 const TOPAZ_APP_ACCENT := TUIColor($D76D08FF);
@@ -24,7 +24,9 @@ type of
       //...
     end;
   public
-    constructor New;
+    constructor New();
+      inherited New();
+
       Self.SetupVisuals();
       Self.SetupBounds();
       Self.SetupComponents();

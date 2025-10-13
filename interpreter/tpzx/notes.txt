@@ -259,4 +259,11 @@ use (fmod, stddev as sd) of Topaz.Math; // ??? is it necessary? yes...
 var a := 6;
 PrintLine("x = ${4+a}, ${a}.");
 
+type Point2D = record(
+  (X, Y): Double,
+  constructor: begin end,
+  destructor: begin end
+);
+
+var pt := Point2D(X: 5, Y: 10); <=> #['X': 5, 'Y': 10]
 

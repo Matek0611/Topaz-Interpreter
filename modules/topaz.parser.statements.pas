@@ -144,28 +144,64 @@ type
     property BaseType: TTopazExpression read FBaseType write FBaseType;
   end;
 
+  { TTopazRecordUnionDeclStatementField }
+
+  TTopazRecordUnionDeclStatementField = record
+  public
+    Name: TTopazSourceToken;
+    Typ: TTopazExpression;
+  public
+    //constructor Create();
+  end;
+
+  //TTopazRecordUnionDeclStatementFields = class(specialize TTopazList<TTopazRecordUnionDeclStatementField>);
+
+  { TTopazRecordUnionDeclStatement }
+
+  TTopazRecordUnionDeclStatement = class(TTopazStatement)
+  private
+    FFinalizer: TTopazStatement;
+    FInitializer: TTopazStatement;
+    FIsUnion: Boolean;
+    FName: TTopazSourceToken;
+  public
+    constructor Create(const AName: TTopazSourceToken; const AIsUnion: Boolean); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazStatement; override;
+
+    property Name: TTopazSourceToken read FName;
+    property IsUnion: Boolean read FIsUnion;
+    property Initializer: TTopazStatement read FInitializer write FInitializer;
+    property Finalizer: TTopazStatement read FFinalizer write FFinalizer;
+  end;
+
   { TTopazPropertyDeclStatement }
 
   TTopazPropertyDeclStatement = class(TTopazStatement)
   protected
-    FName, FTyp: TTopazSourceToken;
+    FGetter: TTopazStatement;
+    FSetter: TTopazStatement;
+    FName: TTopazSourceToken;
     FParams: TTopazSourceTokenPairs;
-    FReadFunc, FWriteFunc: TTopazExpression;
+    FTyp: TTopazExpression;
   public
-    constructor Create(const AName, AType: TTopazSourceToken); reintroduce;
+    constructor Create(const AName: TTopazSourceToken; AType: TTopazExpression;
+      AGetter, ASetter: TTopazStatement); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazStatement; override;
 
     property Name: TTopazSourceToken read FName write FName;
-    property Typ: TTopazSourceToken read FTyp write FTyp;
-    property ReadFunc: TTopazExpression read FReadFunc write FReadFunc;
-    property WriteFunc: TTopazExpression read FWriteFunc write FWriteFunc;
+    property Typ: TTopazExpression read FTyp write FTyp;
+    property Getter: TTopazStatement read FGetter write FGetter;
+    property Setter: TTopazStatement read FSetter write FSetter;
     property Params: TTopazSourceTokenPairs read FParams write FParams;
   end;
 
-  TTopazPropertyDeclStatements = specialize TTopazObjectList<TTopazPropertyDeclStatement>;
+  TTopazPropertyDeclStatements = class(specialize TTopazObjectList<TTopazPropertyDeclStatement>);
 
   { TTopazClassDeclStatement }
 
@@ -581,11 +617,8 @@ begin
 end;
 
 function TTopazExpressionStatement.Clone: TTopazExpressionStatement;
-var
-  expr: TTopazExpression;
 begin
-  if Assigned(FExpression) then expr := FExpression.Clone else FExpression := nil;
-  Result := TTopazExpressionStatement.Create(expr);
+  Result := TTopazExpressionStatement.Create(SafeClone(FExpression));
   CloneBasics(Result);
 end;
 
@@ -603,15 +636,19 @@ begin
   FIsConst := AIsConst;
   FExpression := AExpr;
 
-  if Assigned(AExpr) then SetPos(FName.StartPos, AExpr.EndPos)
-  else if Assigned(AType) then SetPos(FName.StartPos, FTyp.EndPos)
+  if Assigned(AExpr) then
+    SetPos(FName.StartPos, AExpr.EndPos)
+  else if Assigned(AType) then
+    SetPos(FName.StartPos, FTyp.EndPos)
   else SetPos(FName.StartPos, FName.EndPos);
 end;
 
 destructor TTopazVarConstDeclStatement.Destroy;
 begin
-  if Assigned(FExpression) then FExpression.Free;
-  if Assigned(FTyp) then FTyp.Free;
+  if Assigned(FExpression) then
+    FExpression.Free;
+  if Assigned(FTyp) then
+    FTyp.Free;
 
   inherited Destroy;
 end;
@@ -648,7 +685,6 @@ destructor TTopazFunctionPrototypeDeclParam.Destroy;
 begin
   if Assigned(FParamXType) then
     FParamXType.Free;
-
   if Assigned(FDefaultValue) then
     FDefaultValue.Free;
 
@@ -750,6 +786,11 @@ begin
 
   FName := AName;
   FBaseType := ABaseType;
+
+  if Assigned(FBaseType) then
+    SetPos(FName.StartPos, FBaseType.EndPos)
+  else
+    SetPos(FName.StartPos, FName.EndPos);
 end;
 
 destructor TTopazBasicTypeDeclStatement.Destroy;
@@ -771,10 +812,48 @@ begin
   CloneBasics(Result);
 end;
 
+{ TTopazRecordUnionDeclStatement }
+
+constructor TTopazRecordUnionDeclStatement.Create(
+  const AName: TTopazSourceToken; const AIsUnion: Boolean);
+begin
+  inherited Create;
+
+  FKind := skRecordUnionDecl;
+
+  FName := AName;
+  FIsUnion := AIsUnion;
+  FInitializer := nil;
+  FFinalizer := nil;
+
+  SetPos(FName.StartPos, FName.EndPos);
+end;
+
+destructor TTopazRecordUnionDeclStatement.Destroy;
+begin
+  if Assigned(FInitializer) then
+    FInitializer.Free;
+  if Assigned(FFinalizer) then
+    FFinalizer.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazRecordUnionDeclStatement.AsString: TTopazSourceString;
+begin
+  Result := '<' + IfThen(FIsUnion, 'union', 'record') + ' "' + FName.Term + '">';
+end;
+
+function TTopazRecordUnionDeclStatement.Clone: TTopazStatement;
+begin
+  Result := TTopazRecordUnionDeclStatement.Create(FName, FIsUnion);
+  CloneBasics(Result);
+end;
+
 { TTopazPropertyDeclStatement }
 
-constructor TTopazPropertyDeclStatement.Create(const AName,
-  AType: TTopazSourceToken);
+constructor TTopazPropertyDeclStatement.Create(const AName: TTopazSourceToken;
+  AType: TTopazExpression; AGetter, ASetter: TTopazStatement);
 begin
   inherited Create;
 
@@ -782,18 +861,22 @@ begin
 
   FName := AName;
   FTyp := AType;
-
-  FReadFunc := nil;
-  FWriteFunc := nil;
+  FGetter := AGetter;
+  FSetter := ASetter;
 
   FParams := TTopazSourceTokenPairs.Create();
+
+  SetPos(FName.StartPos, FName.EndPos);
 end;
 
 destructor TTopazPropertyDeclStatement.Destroy;
 begin
-  if Assigned(FParams) then FParams.Free;
-  if Assigned(FReadFunc) then FReadFunc.Free;
-  if Assigned(FWriteFunc) then FWriteFunc.Free;
+  if Assigned(FParams) then
+    FParams.Free;
+  if Assigned(FGetter) then
+    FGetter.Free;
+  if Assigned(FSetter) then
+    FSetter.Free;
 
   inherited Destroy;
 end;
@@ -816,13 +899,14 @@ begin
     Result += ']';
   end;
 
-  Result += ': ' + FTyp.Term;
+  Result += ': ' + FTyp.AsString;
   Result += '>';
 end;
 
 function TTopazPropertyDeclStatement.Clone: TTopazStatement;
 begin
-  Result:=inherited Clone;
+  Result := TTopazPropertyDeclStatement.Create(FName, SafeClone(FTyp), SafeClone(FGetter), SafeClone(FSetter));
+  CloneBasics(Result);
 end;
 
 { TTopazClassDeclStatement }
@@ -978,23 +1062,29 @@ begin
   FTrueBranch := ATrue;
   FElseBranch := AElse;
 
-  if Assigned(FCondition) then SetPos(FCondition.StartPos, FCondition.EndPos);
-  if Assigned(FElseBranch) then EndPos := FElseBranch.EndPos
-  else if Assigned(FTrueBranch) then EndPos := FTrueBranch.EndPos;
+  if Assigned(FCondition) then
+    SetPos(FCondition.StartPos, FCondition.EndPos);
+  if Assigned(FElseBranch) then
+    EndPos := FElseBranch.EndPos
+  else if Assigned(FTrueBranch) then
+    EndPos := FTrueBranch.EndPos;
 end;
 
 destructor TTopazIfStatement.Destroy;
 begin
-  if Assigned(FCondition) then FCondition.Free;
-  if Assigned(FTrueBranch) then FTrueBranch.Free;
-  if Assigned(FElseBranch) then FElseBranch.Free;
+  if Assigned(FCondition) then
+    FCondition.Free;
+  if Assigned(FTrueBranch) then
+    FTrueBranch.Free;
+  if Assigned(FElseBranch) then
+    FElseBranch.Free;
 
   inherited Destroy;
 end;
 
 function TTopazIfStatement.AsString: TTopazSourceString;
 begin
-  Result := '<if statement>';
+  Result := '<if>';
 end;
 
 function TTopazIfStatement.Clone: TTopazIfStatement;
@@ -1015,14 +1105,18 @@ begin
   FCondition := ACondition;
   FBody := ABody;
 
-  if Assigned(FCondition) then SetPos(FCondition.StartPos, FCondition.EndPos);
-  if Assigned(FBody) then EndPos := FBody.EndPos;
+  if Assigned(FCondition) then
+    SetPos(FCondition.StartPos, FCondition.EndPos);
+  if Assigned(FBody) then
+    EndPos := FBody.EndPos;
 end;
 
 destructor TTopazWhileStatement.Destroy;
 begin
-  if Assigned(FCondition) then FCondition.Free;
-  if Assigned(FBody) then FBody.Free;
+  if Assigned(FCondition) then
+    FCondition.Free;
+  if Assigned(FBody) then
+    FBody.Free;
 
   inherited Destroy;
 end;
@@ -1049,12 +1143,14 @@ begin
   FCondition := ACondition;
 
   SetPos(FToken.StartPos, FToken.EndPos);
-  if Assigned(FCondition) then EndPos := FCondition.EndPos;
+  if Assigned(FCondition) then
+    EndPos := FCondition.EndPos;
 end;
 
 destructor TTopazLoopControlStatement.Destroy;
 begin
-  if Assigned(FCondition) then FCondition.Free;
+  if Assigned(FCondition) then
+    FCondition.Free;
 
   inherited Destroy;
 end;
@@ -1194,11 +1290,15 @@ begin
   FKind := skExit;
 
   FCodeExpression := ACode;
+
+  if Assigned(FCodeExpression) then
+    SetPos(FCodeExpression.StartPos, FCodeExpression.EndPos);
 end;
 
 destructor TTopazExitStatement.Destroy;
 begin
-  if Assigned(FCodeExpression) then FCodeExpression.Free;
+  if Assigned(FCodeExpression) then
+    FCodeExpression.Free;
 
   inherited Destroy;
 end;
@@ -1316,8 +1416,10 @@ end;
 
 destructor TTopazWithStatement.Destroy;
 begin
-  if Assigned(FElements) then FElements.Free;
-  if Assigned(FBody) then FBody.Free;
+  if Assigned(FElements) then
+    FElements.Free;
+  if Assigned(FBody) then
+    FBody.Free;
 
   inherited Destroy;
 end;
@@ -1346,8 +1448,10 @@ end;
 
 destructor TTopazCaseStatementPart.Destroy;
 begin
-  if Assigned(FConditions) then FConditions.Free;
-  if Assigned(FStatement) then FStatement.Free;
+  if Assigned(FConditions) then
+    FConditions.Free;
+  if Assigned(FStatement) then
+    FStatement.Free;
 
   inherited Destroy;
 end;
@@ -1374,8 +1478,10 @@ destructor TTopazCaseStatement.Destroy;
 begin
   FCases.Free;
 
-  if Assigned(FValue) then FValue.Free;
-  if Assigned(FDefaultCase) then FDefaultCase.Free;
+  if Assigned(FValue) then
+    FValue.Free;
+  if Assigned(FDefaultCase) then
+    FDefaultCase.Free;
 
   inherited Destroy;
 end;

@@ -146,6 +146,7 @@ var // For literals and operators. Treat as const!
   TopazBasicHashAutoMap: UInt32 = 0;
   TopazBasicHashVarArgs: UInt32 = 0;
   TopazBasicHashMapArgs: UInt32 = 0;
+  TopazBasicHashMapArgsINTERNAL: UInt32 = 0;
 
 function Hash(const AText: TTopazSourceString): UInt32; inline;
 function IsBuiltInType(const AName: TTopazSourceString): Boolean;
@@ -237,6 +238,7 @@ begin
   TopazBasicHashAutoMap := Hash('MAP(AUTO, AUTO)');
   TopazBasicHashVarArgs := Hash('ARRAY(AUTO)');
   TopazBasicHashMapArgs := Hash('MAP(UNICODESTRING, AUTO)');
+  TopazBasicHashMapArgsINTERNAL := Hash('!MAPARGS');
 end;
 
 function Hash(const AText: TTopazSourceString): UInt32;
@@ -897,7 +899,7 @@ begin
 
   Result := nil;
   Match([stkIdentifier]);
-  r := TTopazPropertyDeclStatement.Create(FPrevious, Default(TTopazSourceToken));
+  //r := TTopazPropertyDeclStatement.Create(FPrevious, Default(TTopazSourceToken));
 
   if Match([stkSquareLeft]) then begin
     repeat
@@ -924,7 +926,7 @@ begin
 
   Expect(stkColon);
   Expect(stkIdentifier);
-  r.Typ := FPrevious;
+  //r.Typ := FPrevious;
 
   if Match([stkRead]) then begin
     Expect(stkRoundLeft);
@@ -1689,6 +1691,8 @@ begin
         Expect(stkInterpolationEnd);
       end;
     end;
+
+    es.SetPos(es.Elements.First.StartPos, es.Elements.Last.EndPos);
   except
     on Exception do begin
       FreeAndNil(Result);
@@ -2484,6 +2488,8 @@ var
           ekCall: ; // map call
         end;
         // todo
+
+        AnalyzeInternalPos;
       end;
       ekList: begin
         VirtualCode.Reset;
@@ -2515,6 +2521,7 @@ var
 
         Result := VirtualCode.Destination;
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
+        AnalyzeInternalPos;
         AddVirtualCode(VirtualCode);
       end;
       ekMap: begin
@@ -2558,6 +2565,7 @@ var
         VirtualCode.Source.First *= 2;
         Result := VirtualCode.Destination;
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
+        AnalyzeInternalPos;
         AddVirtualCode(VirtualCode);
       end;
       ekEnhancedString: begin
@@ -2569,6 +2577,7 @@ var
         VirtualCode.Destination := GetAvailableRegistry(TTopazEnhancedStringExpression(e).Elements[0], r);
         Result := VirtualCode.Destination;
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
+        AnalyzeInternalPos;
 
         if TTopazEnhancedStringExpression(e).Elements.Size < 2 then begin
           VirtualCode.StoredAsArgument := a;
@@ -2631,6 +2640,7 @@ var
           end;
 
           UpdateVirtualCodeBreakpoint(VirtualCode, expr);
+          AnalyzeInternalPos;
           AddVirtualCode(VirtualCode);
         end;
 
@@ -2671,6 +2681,7 @@ var
 
         Result := VirtualCode.Destination;
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
+        AnalyzeInternalPos;
         AddVirtualCode(VirtualCode);
       end;
       ekRetrieve: begin
@@ -2695,6 +2706,7 @@ var
 
         Result := VirtualCode.Destination;
         UpdateVirtualCodeBreakpoint(VirtualCode, e);
+        AnalyzeInternalPos;
         AddVirtualCode(VirtualCode);
       end;
 

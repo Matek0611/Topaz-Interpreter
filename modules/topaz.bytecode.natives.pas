@@ -129,6 +129,7 @@ var
 begin
   vm.AddMapType('', TopazInbuiltBasicHashes[okAuto], TopazInbuiltBasicHashes[okAuto]);
   vm.AddAliasType('AUTOMAP', TopazBasicHashAutoMap);
+  vm.AddAliasType('!MAPARGS', TopazBasicHashMapArgs);
 
 end;
 

@@ -988,15 +988,15 @@ type
     property VMT: PTopazVMT read GetVMT;
   end;
 
-  { TTopazXTypeMetaClass }
+  { TTopazXTypeMetaType }
 
-  TTopazXTypeMetaClass = class(TTopazXType)
+  TTopazXTypeMetaType = class(TTopazXType)
   private
-    FOfClass: TTopazXTypeClass;
+    FOfType: TTopazXType;
   public
-    constructor Create(const AOfClass: TTopazXTypeClass); reintroduce;
+    constructor Create(const AOfType: TTopazXType); reintroduce;
 
-    property OfClass: TTopazXTypeClass read FOfClass;
+    property OfType: TTopazXType read FOfType;
   end;
 
   { TTopazXObject }
@@ -6366,15 +6366,15 @@ begin
   //...
 end;
 
-{ TTopazXTypeMetaClass }
+{ TTopazXTypeMetaType }
 
-constructor TTopazXTypeMetaClass.Create(const AOfClass: TTopazXTypeClass);
+constructor TTopazXTypeMetaType.Create(const AOfType: TTopazXType);
 begin
   inherited Create;
 
   FKind := okMetaType;
 
-  FOfClass := AOfClass;
+  FOfType := AOfType;
 end;
 
 { TTopazXObject }

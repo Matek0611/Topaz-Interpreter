@@ -182,7 +182,7 @@ type
     ekClosure,
     ekInlineIf, ekInlineFor,
     ekEnhancedString,
-    ekList, ekMap, ekArraySpread, ekPack
+    ekList, ekMap, ekArraySpread, ekPack, ekNamedParam
   );
 
 const
