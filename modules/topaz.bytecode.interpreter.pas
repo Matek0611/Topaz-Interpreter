@@ -1446,6 +1446,7 @@ type
     procedure PerformMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWARRAY(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWMAP(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformNEWMAPARGS(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformPUSHSF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformPOPSF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformCSE(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -1539,7 +1540,8 @@ const
 implementation
 
 uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
-  Topaz.ByteCode.Operators, Topaz.Externals.Libraries, Topaz.Externals.Calls;
+  Topaz.ByteCode.Operators, Topaz.Externals.Libraries, Topaz.Externals.Calls,
+  Topaz.UI;
 
 var
   DefaultAutoType: TTopazXType = nil;
@@ -7573,6 +7575,24 @@ begin
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
 end;
 
+procedure TTopazXVirtualMachine.PerformNEWMAPARGS(var AState:
+  TTopazXVirtualMachineRunState);
+var
+  Args: TTopazXObjectArray = nil;
+  Obj: TTopazXObject;
+begin
+  if AState.Code[AState.Position].Source.First mod 2 <> 0 then
+    InternalRaiseTopazException(AState, recInvalidOperation, []);
+
+  Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.A.Release(AState.Code[AState.Position].Source.First, Args);
+
+  Obj := TTopazXObject.Create(InternalGetXType(AState, TopazBasicHashMapArgsINTERNAL));
+  FGC.Add(Obj);
+  TTopazXTypeMap(Obj.Typ).SetObjectItems(Obj, Args);
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+end;
+
 procedure TTopazXVirtualMachine.PerformPUSHSF(
   var AState: TTopazXVirtualMachineRunState);
 var
@@ -7912,7 +7932,7 @@ var
     if (Length(fn.Prototype.Params.Properties) < Length(Args)) and (fpfVariadic in fn.Prototype.Flags) then begin
 
       if fpfMappedArgs in fn.Prototype.Flags then begin
-        // last arg as map?
+        // todo: last arg as map? yes!!!!
       end;
     end;
   end;
@@ -8092,6 +8112,7 @@ begin
   InstructionMethods[viMemb] := @PerformMEMB;
   InstructionMethods[viNewArray] := @PerformNEWARRAY;
   InstructionMethods[viNewMap] := @PerformNEWMAP;
+  InstructionMethods[viNewMapArgs] := @PerformNEWMAPARGS;
   InstructionMethods[viPushSF] := @PerformPUSHSF;
   InstructionMethods[viPopSF] := @PerformPOPSF;
   InstructionMethods[viCSe] := @PerformCSE;
@@ -8204,6 +8225,11 @@ begin
 
       Inc(RunState.Position);
       InternalUpdatePosition(RunState);
+
+      {$ifdef Darwin}
+      if IsTopazApplicationInitialized then
+        TopazApplication^.UpdateEvents;
+      {$endif}
     end;
   finally
     InstructionMethods[viCSl](RunState);

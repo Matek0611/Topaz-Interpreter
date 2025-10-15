@@ -81,6 +81,23 @@ begin
   Result := AValue / AWindow.backingScaleFactor;
 end;
 
+type
+
+  { TTopazAppDelegate }
+
+  TTopazAppDelegate = objcclass(NSObject, NSApplicationDelegateProtocol)
+  public
+    function applicationShouldTerminateAfterLastWindowClosed(sender: NSApplication): Boolean; message 'applicationShouldTerminateAfterLastWindowClosed:';
+  end;
+
+  { TTopazAppDelegate }
+
+  function TTopazAppDelegate.applicationShouldTerminateAfterLastWindowClosed(
+    sender: NSApplication): Boolean;
+  begin
+    Result := False;
+  end;
+
 procedure InitializeUI;
 var
   AppMenuItem: NSMenuItem;
@@ -94,6 +111,9 @@ begin
   MainMenu.addItem(AppMenuItem);
   AppMainMenu := NSMenu.alloc.init.autorelease;
   AppMenuItem.setSubmenu(AppMainMenu);
+  AppMainMenu.addItem(NSMenuItem.alloc.init);
+
+  NSApplication.sharedApplication.setDelegate(TTopazAppDelegate.alloc.init);
 end;
 
 procedure FinalizeUI;
@@ -146,9 +166,10 @@ type
 
   { TTopazCocoaWindowHelper }
 
-  TTopazCocoaWindowHelper = objccategory(NSWindow)
-    function isTopazWindow: ObjCBOOL; message 'isTopazWindow';
-    function getTopazWindow: Pointer; message 'getTopazWindow';
+  TTopazCocoaWindowHelper = class
+  public
+    class function IsTopazWindow(AWindow: NSWindow): Boolean; static;
+    class function GetTopazWindow(AWindow: NSWindow): Pointer; static;
   end;
 
   { TTopazCocoaWindowDelegate }
@@ -223,7 +244,7 @@ var
 begin
   inherited drawRect(dirtyRect);
 
-  WndPtr := window.getTopazWindow;
+  WndPtr :=  TTopazCocoaWindowHelper.getTopazWindow(window);
 
   if not Assigned(WndPtr) or (WndPtr^.Border.Style = wbsPlain) or (window.styleMask and NSFullScreenWindowMask <> 0) then
     exit;
@@ -260,7 +281,7 @@ var
   titleheight: CGFloat;
   EventEx: TTopazUIEvent;
 begin
-  WndPtr := window.getTopazWindow;
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
   pt := NSMakePoint(theEvent.locationInWindow.x, bounds.size.height - theEvent.locationInWindow.y);
   wrect := frame;
   titleheight := NSHeight(window.contentView.frame) - NSHeight(window.contentLayoutRect);
@@ -292,16 +313,18 @@ end;
 
 { TTopazCocoaWindowHelper }
 
-function TTopazCocoaWindowHelper.isTopazWindow: ObjCBOOL;
+class function TTopazCocoaWindowHelper.IsTopazWindow(AWindow: NSWindow): Boolean
+  ;
 begin
-  Result := self.isKindOfClass(TTopazCocoaWindow) or self.isKindOfClass(TTopazCocoaPanelWindow);
+  Result := AWindow.isKindOfClass(TTopazCocoaWindow) or AWindow.isKindOfClass(TTopazCocoaPanelWindow);
 end;
 
-function TTopazCocoaWindowHelper.getTopazWindow: Pointer;
+class function TTopazCocoaWindowHelper.GetTopazWindow(AWindow: NSWindow):
+  Pointer;
 var
   obj: NSObject;
 begin
-  obj := NSObject(self);
+  obj := NSObject(AWindow);
 
   if obj.isKindOfClass(TTopazCocoaWindow) then
     Result := TTopazCocoaWindow(obj).TopazWindowPtr
@@ -317,7 +340,7 @@ var
   WndPtr: PTopazUIWindow;
 begin
   should := true;
-  WndPtr := NSWindow(sender).getTopazWindow;
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(NSWindow(sender));
 
   if not Assigned(WndPtr) then
     exit;
@@ -336,7 +359,7 @@ begin
   if WindowObject.styleMask and NSFullScreenWindowMask <> 0 then
     WindowObject.toggleFullScreen(WindowObject);
 
-  WndPtr := WindowObject.getTopazWindow;
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(WindowObject);
 
   if not Assigned(WndPtr) or not Assigned(WndPtr^.Application) then
     exit;
@@ -352,7 +375,7 @@ var
   EventEx: TTopazUIEvent;
 begin
   WindowObject := NSWindow(notification.object_);
-  WndPtr := WindowObject.getTopazWindow;
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(WindowObject);
 
   if not Assigned(WndPtr) then
     exit;
@@ -372,7 +395,7 @@ var
   EventEx: TTopazUIEvent;
 begin
   WindowObject := NSWindow(notification.object_);
-  WndPtr := WindowObject.getTopazWindow;
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(WindowObject);
 
   if not Assigned(WndPtr) then
     exit;
@@ -390,7 +413,7 @@ end;
 
 function TTopazCocoaViewHelper.isTopazView: ObjCBOOL;
 begin
-  Result := window.isTopazWindow;
+  Result := TTopazCocoaWindowHelper.isTopazWindow(window);
 end;
 
 { Recreate Cocoa Window View }
@@ -432,6 +455,11 @@ begin
     TTopazCocoaPanelWindow(AWnd^.Base.Handle).TopazWindowPtr := AWnd;
   end;
 
+  if not Assigned(AWnd^.Base.Metadata) then begin
+    New(PTopazCocoaWindowMetadata(AWnd^.Base.Metadata));
+    PTopazCocoaWindowMetadata(AWnd^.Base.Metadata)^.Init;
+  end;
+
   NSWindow(AWnd^.Base.Handle).setDelegate(TTopazCocoaWindowDelegate.alloc.init.autorelease);
   NSWindow(AWnd^.Base.Handle).setReleasedWhenClosed(true);
   NSWindow(AWnd^.Base.Handle).setContentView(TTopazCocoaWindowContentView.alloc.init.autorelease);
@@ -454,9 +482,6 @@ begin
 
   Application := AApplication;
   Parent := AParent;
-
-  New(PTopazCocoaWindowMetadata(Base.Metadata));
-  PTopazCocoaWindowMetadata(Base.Metadata)^.Init;
 
   if Assigned(Application) then
     Insert(ASelf, Application^.Windows, Length(Application^.Windows));
@@ -490,7 +515,8 @@ end;
 
 procedure TTopazUIWindow.Done;
 begin
-  Dispose(PTopazCocoaWindowMetadata(Base.Metadata));
+  if Assigned(Base.Metadata) then
+    Dispose(PTopazCocoaWindowMetadata(Base.Metadata));
   Base.Metadata := nil;
 
   if not Base.Initialized then
@@ -571,7 +597,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     NSWindow(Base.Handle).setBackgroundColor(TopazToNSColor(Color));
   end;
 
-  procedure UpdateEffects; inline;
+  procedure UpdateEffects; //inline;
   var
     effectview: NSVisualEffectView;
     effectadded: Boolean;
@@ -583,16 +609,18 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
     NSWindow(Base.Handle).setTitlebarAppearsTransparent(weBlur in Effects);
 
-    effectview := PTopazCocoaWindowMetadata(Base.Metadata)^.EffectView;
-    effectadded := NSWindow(Base.Handle).contentView.doesContain(effectview);
-    if weBlur in Effects then begin
-      if not effectadded then begin
-        NSWindow(Base.Handle).contentView.addSubview_positioned_relativeTo(effectview, NSWindowAbove, NSWindow(Base.Handle).contentView);
-        effectview.setFrame(NSWindow(Base.Handle).contentView.frame);
-        effectview.setAutoresizingMask(NSViewWidthSizable or NSViewHeightSizable or NSViewMinXMargin or NSViewMinYMargin or NSViewMaxXMargin or NSViewMaxYMargin);
-      end;
-    end else if effectadded then
-      effectview.removeFromSuperview;
+    if Assigned(Base.Metadata) then begin
+      effectview := PTopazCocoaWindowMetadata(Base.Metadata)^.EffectView;
+      effectadded := NSWindow(Base.Handle).contentView.doesContain(effectview);
+      if weBlur in Effects then begin
+        if not effectadded then begin
+          NSWindow(Base.Handle).contentView.addSubview_positioned_relativeTo(effectview, NSWindowAbove, NSWindow(Base.Handle).contentView);
+          effectview.setFrame(NSWindow(Base.Handle).contentView.frame);
+          effectview.setAutoresizingMask(NSViewWidthSizable or NSViewHeightSizable or NSViewMinXMargin or NSViewMinYMargin or NSViewMaxXMargin or NSViewMaxYMargin);
+        end;
+      end else if effectadded then
+        effectview.removeFromSuperview;
+    end;
 
     NSWindow(Base.Handle).setHasShadow((weShadow in Effects) or (Border.Style <> wbsPlain));
   end;
@@ -696,23 +724,22 @@ begin
   NSApp.setMainMenu(nil);
 end;
 
+function GetsEvent(out event: NSEvent): Boolean; inline;
+begin
+  event := NSApp.nextEventMatchingMask_untilDate_inMode_dequeue(
+    NSAnyEventMask,
+    NSDate.distantFuture,
+    NSDefaultRunLoopMode,
+    true
+  );
+  Result := Assigned(event);
+end;
+
 procedure TTopazUIApplication.Run;
 var
   event: NSEvent;
-
-  function GetsEvent: Boolean; inline;
-  begin
-    event := NSApp.nextEventMatchingMask_untilDate_inMode_dequeue(
-      NSAnyEventMask,
-      NSDate.distantFuture,
-      NSDefaultRunLoopMode,
-      true
-    );
-    Result := Assigned(event);
-  end;
-
 begin
-  while not Terminated and GetsEvent do begin
+  while not Terminated and GetsEvent(event) do begin
     if Length(Windows) < 1 then
       break;
 
@@ -721,5 +748,15 @@ begin
   end;
 
   Terminated := true;
+end;
+
+procedure TTopazUIApplication.UpdateEvents;
+var
+  event: NSEvent;
+begin
+  if Terminated and GetsEvent(event) then begin
+    NSApp.sendEvent(event);
+    NSApp.updateWindows;
+  end;
 end;
 

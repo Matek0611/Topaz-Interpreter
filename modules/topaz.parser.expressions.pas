@@ -252,17 +252,16 @@ type
 
   TTopazNamedPackExpressionItem = class(TTopazExpression)
   private
-    FName: TTopazSourceToken;
+    FName: TTopazExpression;
     FValue: TTopazExpression;
   public
-    constructor Create(const AName: TTopazSourceToken;
-      const AValue: TTopazExpression);
+    constructor Create(const AName, AValue: TTopazExpression);
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazExpression; override;
 
-    property Name: TTopazSourceToken read FName;
+    property Name: TTopazExpression read FName;
     property Value: TTopazExpression read FValue;
   end;
 
@@ -869,8 +868,8 @@ end;
 
 { TTopazNamedPackExpressionItem }
 
-constructor TTopazNamedPackExpressionItem.Create(
-  const AName: TTopazSourceToken; const AValue: TTopazExpression);
+constructor TTopazNamedPackExpressionItem.Create(const AName, AValue:
+  TTopazExpression);
 begin
   inherited Create;
 
@@ -879,15 +878,19 @@ begin
   FName := AName;
   FValue := AValue;
 
-  StartPos := FName.StartPos;
-  if Assigned(FValue) then
-    EndPos := FValue.EndPos
-  else
-    EndPos := FName.EndPos;
+  if Assigned(FName) then begin
+    StartPos := FName.StartPos;
+    if Assigned(FValue) then
+      EndPos := FValue.EndPos
+    else
+      EndPos := FName.EndPos;
+  end;
 end;
 
 destructor TTopazNamedPackExpressionItem.Destroy;
 begin
+  if Assigned(FName) then
+    FreeAndNil(FName);
   if Assigned(FValue) then
     FreeAndNil(FValue);
 
@@ -896,7 +899,7 @@ end;
 
 function TTopazNamedPackExpressionItem.AsString: TTopazSourceString;
 begin
-  Result := '<parameter "' + FName.Term + '"';
+  Result := '<parameter "' + FName.AsString + '"';
 
   if Assigned(FValue) then
     Result += '="' + FValue.AsString + '"';
@@ -906,7 +909,7 @@ end;
 
 function TTopazNamedPackExpressionItem.Clone: TTopazExpression;
 begin
-  Result := TTopazNamedPackExpressionItem.Create(FName, SafeClone(FValue));
+  Result := TTopazNamedPackExpressionItem.Create(SafeClone(FName), SafeClone(FValue));
   CloneBasics(Result);
 end;
 

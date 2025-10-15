@@ -117,6 +117,11 @@ var
   inputend: 0..2 = 0;
 begin
   if Interactive then begin
+    {$ifdef Darwin}
+    if IsTopazApplicationInitialized then
+      TopazApplication^.UpdateEvents;
+    {$endif}
+
     if CUIEnabled then begin
       //...
 
@@ -301,7 +306,7 @@ begin
   //    Border.Color := $FA00AA55;
   //    Color := $aabbccaa;
   //    //Opacity := 250;
-  //    Effects := [weBlur, weDark];
+  //    //Effects := [weBlur, weDark];
   //    Base.TouchMode := etmAdvanced;
   //    Update(wupAll);
   //    Center();

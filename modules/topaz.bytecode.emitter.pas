@@ -1368,6 +1368,8 @@ var
   p: array of TTopazExpression = nil;
   spos: TTopazSourcePosition;
   i: SizeInt;
+  isnamed: Boolean = False;
+  name: TTopazSourceToken;
 begin
   Result := nil;
   SetLength(p, 0);
@@ -1378,7 +1380,14 @@ begin
     repeat
       SetLength(p, Length(p)+1);
       p[High(p)] := nil;
-      p[High(p)] := ElmtExpression(AWithAsgn, false, true);
+
+      if isnamed or ((FCurrent.Kind = stkIdentifier) and (FLexer.PeekToken.Kind = stkColon)) then begin
+        isnamed := True;
+        name := FCurrent;
+        Expect(stkIdentifier);
+        Expect(stkColon);
+        p[High(p)] := TTopazNamedPackExpressionItem.Create(TTopazXLiteralExpression.Create(name, FVM.CreateObjectUnicode(TopazUpperCase(name.Term))), ElmtExpression(false, false, false));
+      end else p[High(p)] := ElmtExpression(AWithAsgn, false, true);
     until not Match([stkComma]);
   except
     on e: Exception do begin
@@ -2351,7 +2360,7 @@ var
 
   var
     VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
-    Reg, i, lpos: SizeInt;
+    Reg, i, j, lpos, clen: SizeInt;
     rcopy: TRegisters;
     urcopy: TUsedRegisters;
     expr, exprv: TTopazExpression;
@@ -2621,10 +2630,27 @@ var
           lpos := High(ACode);
         end;
 
-        for i := 0 to TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size-1 do begin
+        clen := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size;
+        for i := 0 to clen - 1 do begin
           with VirtualCode do begin
             Reset;
             expr := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i];
+
+            if expr.Kind = ekNamedParam then begin
+              VirtualCode.Instruction := viNewMapArgs;
+              VirtualCode.Destination := GetAvailableRegistry(e, r);
+              VirtualCode.Modes[msDestination] := rmRegister;
+              VirtualCode.Source.First := clen - i;
+              VirtualCode.Modes[msFirstSource] := rmImmediate;
+              VirtualCode.StoredAsArgument := true;
+
+              for j := i to clen - 1 do begin
+                // todo
+              end;
+
+              clen := i + 1;
+              break;
+            end;
 
             if not expr.Kind.EmitsVarRef then begin
               AnalyzeExpression(expr, r, true);
@@ -2665,7 +2691,7 @@ var
           else
             Modes[msFirstSource] := rmRegister;
 
-          Source.Second := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size;
+          Source.Second := clen;
           if Instruction = viMapCall then
             Source.Second += 1;
 

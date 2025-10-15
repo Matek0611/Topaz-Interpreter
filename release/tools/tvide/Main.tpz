@@ -35,11 +35,7 @@ type of
 
 end;
 
-@Volatile
-const MainWnd := MainWindow.New();
-
 Application.Title := TOPAZ_APP_TITLE;
-Application.MainWindow := MainWnd;
-
-MainWnd.Show();
+Application.MainWindow := MainWindow.New();
+Application.Run();
 

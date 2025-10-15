@@ -5,7 +5,7 @@ unit Topaz.UI;
 {$modeswitch typehelpers}
 {$macro on}
 {$ifdef Darwin}
-  {$modeswitch objectivec2}
+  {$modeswitch objectivec1}
 {$endif}
 
 interface
@@ -268,6 +268,7 @@ type
     procedure Done;
 
     procedure Run;
+    procedure UpdateEvents;
 
     function ScaleValue(AValue: Int64): Int64; overload;
     function ScaleValue(AValue: Double): Double; overload;
@@ -279,6 +280,7 @@ type
 
 {$packenum default}
 
+  function IsTopazApplicationInitialized: Boolean;
   function TopazApplication: PTopazUIApplication;
 
 const
@@ -497,6 +499,11 @@ end;
 
 var
   App: PTopazUIApplication = nil;
+
+function IsTopazApplicationInitialized: Boolean;
+begin
+  Result := Assigned(App);
+end;
 
 function TopazApplication: PTopazUIApplication;
 begin

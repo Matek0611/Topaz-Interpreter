@@ -30,7 +30,7 @@ type
     viNilC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
     viRef, viMemb,
-    viNewArray, viNewMap,
+    viNewArray, viNewMap, viNewMapArgs,
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT, viJumpNil,
     viStop, viExit, viYield,
@@ -457,7 +457,7 @@ begin
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' [' + AddrToString(msSecondSource) + ']';
       viMemb:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + '.' + AddrToString(msSecondSource);
-      viNewArray, viNewMap:
+      viNewArray, viNewMap, viNewMapArgs:
         Result += AddrToString(msDestination) + ' (' + AddrToString(msFirstSource) + ')';
       viAdd..viShr:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
