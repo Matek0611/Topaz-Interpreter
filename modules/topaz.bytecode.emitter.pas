@@ -1641,7 +1641,7 @@ begin
       Next;
       Result := TTopazSelfExpression.Create(FPrevious);
     end;
-    stkIdentifier, stkResult, stkVarArgs: begin
+    stkIdentifier, stkResult, stkVarArgs, stkMapArgs: begin
       Next;
       Result := TTopazVarConstExpression.Create(FPrevious, true);
     end;
@@ -2211,8 +2211,12 @@ var
   end;
 
   function GetVarConstID(AValue: TTopazVarConstExpression): UInt32;
+  var
+    t: TTopazSourceString;
   begin
-    Result := Hash(TopazUpperCase(AValue.Identifier.Term));
+    t := TopazUpperCase(AValue.Identifier.Term);
+    Result := Hash(t);
+    FNames[Result] := t;
   end;
 
   function GetType(typexpr: TTopazExpression): UInt32; inline;
@@ -2631,6 +2635,12 @@ var
         end;
 
         clen := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size;
+        VirtualCodeEx.Reset;
+        VirtualCodeEx.Instruction := viMov;
+        VirtualCodeEx.Modes[msFirstSource] := rmReference;
+        VirtualCodeEx.Modes[msDestination] := rmRegister;
+        VirtualCodeEx.StoredAsArgument := true;
+
         for i := 0 to clen - 1 do begin
           with VirtualCode do begin
             Reset;
@@ -2640,13 +2650,33 @@ var
               VirtualCode.Instruction := viNewMapArgs;
               VirtualCode.Destination := GetAvailableRegistry(e, r);
               VirtualCode.Modes[msDestination] := rmRegister;
-              VirtualCode.Source.First := clen - i;
+              VirtualCode.Source.First := (clen - i) * 2;
               VirtualCode.Modes[msFirstSource] := rmImmediate;
               VirtualCode.StoredAsArgument := true;
 
               for j := i to clen - 1 do begin
-                // todo
+                expr := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[j];
+
+                if not TTopazNamedPackExpressionItem(expr).Name.Kind.EmitsVarRef then
+                  AnalyzeExpression(TTopazNamedPackExpressionItem(expr).Name, r, true)
+                else begin
+                  VirtualCodeEx.Source.First := AnalyzeExpression(TTopazNamedPackExpressionItem(expr).Name, r, true);
+                  VirtualCodeEx.Destination := GetAvailableRegistry(TTopazNamedPackExpressionItem(expr).Name, r);
+                  UpdateVirtualCodeBreakpoint(VirtualCodeEx, TTopazNamedPackExpressionItem(expr).Name);
+                  AddVirtualCode(VirtualCodeEx);
+                end;
+
+                if not TTopazNamedPackExpressionItem(expr).Value.Kind.EmitsVarRef then
+                  AnalyzeExpression(TTopazNamedPackExpressionItem(expr).Value, r, true)
+                else begin
+                  VirtualCodeEx.Source.First := AnalyzeExpression(TTopazNamedPackExpressionItem(expr).Value, r, true);
+                  VirtualCodeEx.Destination := GetAvailableRegistry(TTopazNamedPackExpressionItem(expr).Value, r);
+                  UpdateVirtualCodeBreakpoint(VirtualCodeEx, TTopazNamedPackExpressionItem(expr).Value);
+                  AddVirtualCode(VirtualCodeEx);
+                end;
               end;
+
+              AddVirtualCode(VirtualCode);
 
               clen := i + 1;
               break;
@@ -2959,6 +2989,9 @@ var
           txt := 'MapArgs';
           pfl := fpfMappedArgs;
           attrmode := 2;
+
+          if fpfExternal in fproto.Flags then
+            raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
         end;
         'INTERNAL': begin
           txt := 'Internal';
@@ -2970,8 +3003,12 @@ var
           pfl := fpfNative;
           attrmode := 2;
         end;
-        'EXTERNAL':
+        'EXTERNAL': begin
           attrmode := 3;
+
+          if fpfMappedArgs in fproto.Flags then
+            raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
+        end
         else attrmode := 255;
       end;
 

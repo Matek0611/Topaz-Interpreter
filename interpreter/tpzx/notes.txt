@@ -251,6 +251,11 @@ printf("x = %d + %s %f\n", 6, CString('xd'), 8.0);
 function MessageBoxW(hwnd: LongNatural, (lpText, lpCaption): CWideString, uType: Natural): Integer;
 MessageBoxW(0, 'Opis to jest', 'Tytuł', $41);
 
+@MapArgs
+function mt();
+  PrintLine(MapArgs['x']);
+end;
+
 use package XXX in '../fff/'; // add pkg to pkg manager and use package.tpz if exists
 use module MMM as m in '../..';
 use Topaz.Pointers as ptr;
