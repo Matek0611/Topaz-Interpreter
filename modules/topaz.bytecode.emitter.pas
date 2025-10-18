@@ -128,6 +128,8 @@ type
   private
     FNames: TTopazXEmitterNames;
     FVM: TTopazVirtualMachineBase;
+
+    procedure InitInternalNames;
   public
     constructor Create(AVM: TTopazVirtualMachineBase);
     destructor Destroy; override;
@@ -163,7 +165,7 @@ type
 
 var
   BuildInTypes: TTopazStringListBI;
-  ResultLiteral: TTopazSourceString = 'RESULT';
+  InternalNames: array[0..2] of TTopazSourceString = ('RESULT', 'VARARGS', 'MAPARGS');
 
 function TTopazStringListBI.BICompareStr(const A, B: TTopazSourceString; const AParams: array of Pointer): Boolean;
 begin
@@ -2120,13 +2122,22 @@ end;
 
 { TTopazXEmitter }
 
+procedure TTopazXEmitter.InitInternalNames;
+var
+  i: SizeInt;
+begin
+  for i := Low(InternalNames) to High(InternalNames) do
+    FNames[Hash(InternalNames[i])] := InternalNames[i];
+end;
+
 constructor TTopazXEmitter.Create(AVM: TTopazVirtualMachineBase);
 begin
   inherited Create;
 
   FVM := AVM;
   FNames := TTopazXEmitterNames.Create();
-  FNames[Hash(ResultLiteral)] := ResultLiteral;
+
+  InitInternalNames;
 end;
 
 destructor TTopazXEmitter.Destroy;
@@ -3069,7 +3080,7 @@ var
       if Assigned(fproto.ReturnXType) then begin
         VirtualCode.Reset;
         VirtualCode.Instruction := viVar;
-        VirtualCode.Source.Immediate := {%H-}PtrUInt(@ResultLiteral);
+        VirtualCode.Source.Immediate := {%H-}PtrUInt(@InternalNames[0]);
         VirtualCode.Destination := GetType(s.Prototype.ReturnType);
         VirtualCode.Modes[msDestination] := rmReference;
         AddVirtualCode(VirtualCode);

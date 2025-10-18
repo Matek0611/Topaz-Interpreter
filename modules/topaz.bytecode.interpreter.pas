@@ -124,7 +124,7 @@ type
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; virtual;
     function CurrentKind: TTopazObjectKind; virtual;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; virtual;
-    function GetPropertyIndexer(AGetter: Boolean): TTopazXFunctionOverload; virtual;
+    function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload; virtual;
     function WithoutRef(AObject: TTopazXObject): TTopazXType; virtual;
     function WithoutAlias: TTopazXType; virtual;
 
@@ -156,9 +156,12 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted: TTopazXObject): Boolean; override;
     function IsAuto: Boolean; override;
+    function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
     function CurrentKind: TTopazObjectKind; override;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+    function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
+      override;
     function WithoutAlias: TTopazXType; override;
 
     property BaseType: TTopazXType read FBaseType;
@@ -204,6 +207,8 @@ type
       override;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32
       ): TTopazXObject; override;
+    function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
+      override;
   end;
 
   { TTopazXTypeAtomReference }
@@ -774,7 +779,7 @@ type
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out
       ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
-    function GetPropertyIndexer(AGetter: Boolean): TTopazXFunctionOverload;
+    function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
       override;
 
     procedure SetObjectItems(AObject: TTopazXObject; AItems: TTopazXObjectArray);
@@ -845,7 +850,7 @@ type
     function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean): Pointer; override;
     function TypeSize: SizeInt; override;
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
-    function GetPropertyIndexer(AGetter: Boolean): TTopazXFunctionOverload;
+    function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
       override;
 
     procedure SetObjectItems(AObject: TTopazXObject; AItems: TTopazXObjectArray);
@@ -1788,8 +1793,8 @@ begin
   FMembers.FindOnly(ANameHash, Result);
 end;
 
-function TTopazXType.GetPropertyIndexer(AGetter: Boolean):
-  TTopazXFunctionOverload;
+function TTopazXType.GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean)
+  : TTopazXFunctionOverload;
 begin
   Result := nil;
 end;
@@ -1872,6 +1877,11 @@ begin
   Result := FBaseType.IsAuto;
 end;
 
+function TTopazXTypeAlias.ObjectHash(AObject: TTopazXObject): UInt64;
+begin
+  Result := FBaseType.ObjectHash(AObject);
+end;
+
 function TTopazXTypeAlias.Compare(AThisTyped, AAnother: TTopazXObject):
   TValueRelationship;
 begin
@@ -1887,6 +1897,12 @@ function TTopazXTypeAlias.GetMember(ABase: TTopazXObject; const ANameHash:
   UInt32): TTopazXObject;
 begin
   Result := FBaseType.GetMember(ABase, ANameHash);
+end;
+
+function TTopazXTypeAlias.GetPropertyIndexer(ABase: TTopazXObject; AGetter:
+  Boolean): TTopazXFunctionOverload;
+begin
+  Result := FBaseType.GetPropertyIndexer(ABase, AGetter);
 end;
 
 function TTopazXTypeAlias.WithoutAlias: TTopazXType;
@@ -2040,6 +2056,17 @@ begin
     exit;
 
   Result := TTopazXTypeAutoData(ABase.FTypData).Typ.GetMember(ABase, ANameHash);
+end;
+
+function TTopazXTypeAuto.GetPropertyIndexer(ABase: TTopazXObject; AGetter:
+  Boolean): TTopazXFunctionOverload;
+begin
+  Result := inherited GetPropertyIndexer(ABase, AGetter);
+
+  if not Assigned(TTopazXTypeAutoData(ABase.FTypData).Typ) then
+    exit;
+
+  Result := TTopazXTypeAutoData(ABase.FTypData).Typ.GetPropertyIndexer(ABase, AGetter);
 end;
 
 { TTopazXTypeAtomReference }
@@ -5518,8 +5545,8 @@ begin
   Result := TopazHash(AObject.FData, SizeOf(TTopazXObject) * TTopazXTypeArrayData(AObject.TypData).Size);
 end;
 
-function TTopazXTypeArray.GetPropertyIndexer(AGetter: Boolean
-  ): TTopazXFunctionOverload;
+function TTopazXTypeArray.GetPropertyIndexer(ABase: TTopazXObject; AGetter:
+  Boolean): TTopazXFunctionOverload;
 begin
   case AGetter of
     False:
@@ -5856,7 +5883,7 @@ begin
     exit;
 
   mapobj := AArguments[0];
-  idtyp := TTopazXTypeMap(mapobj.Typ).KeyType;
+  idtyp := TTopazXTypeMap(mapobj.Typ.WithoutAlias).KeyType;
   idobj := AArguments[1];
 
   if idobj.Typ.CompatibileWith(idtyp) <> tclExact then
@@ -5889,10 +5916,10 @@ begin
   fproto.AddParam('INDEX', TTopazFunctionPrototypeParamProperty.Create(FKeyType, prfConst));
   fproto.UpdateHash;
 
-  FGetter := TTopazXFunctionInbuiltOverload.Create(@MapGetter, Name + '[INDEX]');
+  FGetter := TTopazXFunctionInbuiltOverload.Create(@MapGetter, Name + '[KEY]');
   FGetter.Prototype := fproto;
 
-  FSetter := TTopazXFunctionInbuiltOverload.Create(@MapSetter, Name + '(INDEX, VALUE)');
+  FSetter := TTopazXFunctionInbuiltOverload.Create(@MapSetter, Name + '(KEY, VALUE)');
   fproto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(FValueType, prfConst));
   fproto.ReturnXType := nil;
   fproto.UpdateHash;
@@ -5949,8 +5976,8 @@ begin
   Result := TopazHash(AObject.FData, SizeOf(TTopazXTypeMapDataEntry) * TTopazXTypeMapData(AObject.TypData).Length);
 end;
 
-function TTopazXTypeMap.GetPropertyIndexer(AGetter: Boolean
-  ): TTopazXFunctionOverload;
+function TTopazXTypeMap.GetPropertyIndexer(ABase: TTopazXObject; AGetter:
+  Boolean): TTopazXFunctionOverload;
 begin
   case AGetter of
     False:
@@ -7667,10 +7694,8 @@ end;
 procedure TTopazXVirtualMachine.PerformJUMPT(
   var AState: TTopazXVirtualMachineRunState);
 begin
-  if not Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.C then
-    exit;
-
-  PerformJUMP(AState);
+  if Modules[AState.CurrentModule].Frames[AState.CurentStackFrame].Chunk.Registers.C then
+    PerformJUMP(AState);
 end;
 
 procedure TTopazXVirtualMachine.PerformJUMPNIL(
@@ -7940,18 +7965,22 @@ var
       end;
     end;
 
-    if (Length(fn.Prototype.Params.Properties) < Length(Args)) and (fpfVariadic in fn.Prototype.Flags) then begin
-      Typ := TTopazXType(GetType(AState.CurrentModule, TopazBasicHashVarArgs));
-      Obj := TTopazXObject.Create(Typ);
-      Chunk.Variables.AddConstant('VARARGS', Typ, Obj);
-      FGC.Add(Obj);
+    if Length(fn.Prototype.Params.Properties) < Length(Args) then begin
+      if fpfVariadic in fn.Prototype.Flags then begin
+        Typ := TTopazXType(GetType(AState.CurrentModule, TopazBasicHashVarArgs));
+        Obj := TTopazXObject.Create(Typ);
+        Chunk.Variables.AddConstant('VARARGS', Typ, Obj);
+        FGC.Add(Obj);
+      end;
 
-      j := Length(Args) - Length(fn.Prototype.Params.Properties);
-      HasMapArgs := Args[High(Args)].Typ.NameHash = TopazBasicHashMapArgsINTERNAL;
-      if (fpfMappedArgs in fn.Prototype.Flags) and HasMapArgs then
-        j -= 1;
+      if fpfMappedArgs in fn.Prototype.Flags then begin
+        j := Length(Args) - Length(fn.Prototype.Params.Properties);
+        HasMapArgs := Args[High(Args)].Typ.NameHash = TopazBasicHashMapArgsINTERNAL;
+        if (fpfMappedArgs in fn.Prototype.Flags) and HasMapArgs then
+          j -= 1;
+      end;
 
-      if j >= Length(fn.Prototype.Params.Properties) then
+      if (fpfVariadic in fn.Prototype.Flags) and (j >= Length(fn.Prototype.Params.Properties)) then
         TTopazXTypeArray(Typ).SetObjectItems(Obj, Copy(Args, Length(fn.Prototype.Params.Properties), j));
 
       if fpfMappedArgs in fn.Prototype.Flags then begin
@@ -7984,15 +8013,16 @@ begin
           InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
           InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
           exit;
-        end else if AState.Code[AState.Position].Instruction = viMapCall then
-          FuncOvld := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]).Typ.GetPropertyIndexer(True)
-        else InternalFindFunction(AState, AState.Code[AState.Position].Source.First, Args, FuncOvld);
+        end else if AState.Code[AState.Position].Instruction = viMapCall then begin
+          Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+          FuncOvld := Obj.Typ.GetPropertyIndexer(Obj, True);
+        end else InternalFindFunction(AState, AState.Code[AState.Position].Source.First, Args, FuncOvld);
       end;
       rmRegister: begin
         Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
 
         if AState.Code[AState.Position].Instruction = viMapCall then
-          FuncOvld := Obj.Typ.GetPropertyIndexer(True)
+          FuncOvld := Obj.Typ.GetPropertyIndexer(Obj, True)
         else
           FuncOvld := TTopazXFunctionOverloads(Obj.FData).Get(Args);
       end;
@@ -8076,31 +8106,31 @@ end;
 procedure TTopazXVirtualMachine.PerformFUNCIMPL(
   var AState: TTopazXVirtualMachineRunState);
 begin
-
+  // in funcdecl
 end;
 
 procedure TTopazXVirtualMachine.PerformFUNCADDR(
   var AState: TTopazXVirtualMachineRunState);
 begin
-
+  // in funcdecl
 end;
 
 procedure TTopazXVirtualMachine.PerformFUNCEXT(
   var AState: TTopazXVirtualMachineRunState);
 begin
-
+  // in funcdecl
 end;
 
 procedure TTopazXVirtualMachine.PerformFUNCHINT(
   var AState: TTopazXVirtualMachineRunState);
 begin
-
+  // in funcdecl
 end;
 
 procedure TTopazXVirtualMachine.PerformFUNCATTR(
   var AState: TTopazXVirtualMachineRunState);
 begin
-
+  // in funcdecl
 end;
 
 procedure TTopazXVirtualMachine.InitInstructionMethods;
@@ -8254,7 +8284,7 @@ begin
       else if Assigned(FOnBreakpoint) and RunState.Code[RunState.Position].HasBreakpoint then
         FOnBreakpoint(RunState.Code[RunState.Position], Modules[RunState.CurrentModule].Frames[RunState.CurentStackFrame].Chunk);
 
-      InstructionMethods[ACode[RunState.Position].Instruction](RunState);
+      InstructionMethods[RunState.Code[RunState.Position].Instruction](RunState);
 
       Inc(RunState.Position);
       InternalUpdatePosition(RunState);

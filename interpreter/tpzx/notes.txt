@@ -234,7 +234,7 @@ function test3();
   exit 3;
 end;
 
-function test4();
+function test4(): Integer;
    var a := 5;
    Result := a + 1;
 end;
@@ -253,7 +253,7 @@ MessageBoxW(0, 'Opis to jest', 'Tytuł', $41);
 
 @MapArgs
 function mt();
-  PrintLine(MapArgs['x']);
+  PrintLine(MapArgs['X']);
 end;
 
 use package XXX in '../fff/'; // add pkg to pkg manager and use package.tpz if exists
