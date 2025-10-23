@@ -4215,8 +4215,10 @@ end;
 function TTopazXTypeString.ObjectHash(AObject: TTopazXObject): UInt64;
 var
   seen: TTopazXObjectArray = nil;
+  str: UnicodeString;
 begin
-  Result := TopazHash(AObject.FData, ByteLength(AsString(AObject, seen)));
+  str := AsString(AObject, seen);
+  Result := TopazHash(Pointer(str), ByteLength(str));
 end;
 
 function TTopazXTypeString.Compare(AThisTyped, AAnother: TTopazXObject

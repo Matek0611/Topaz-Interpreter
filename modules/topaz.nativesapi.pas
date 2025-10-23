@@ -743,7 +743,7 @@ type
     i: Byte;
     p: PByte;
   begin
-    p := d + x * 8;
+    p := PByte(d) + x * 8;
     Result := 0;
 
     for i := 0 to 7 do
@@ -758,21 +758,29 @@ type
       TIntValue(r).v8[i] := Byte(v shr (i * 8));
   end;
 
+  function GetOct(AOffset: SizeInt): UInt8; inline;
+  begin
+    Result := PByte(AValue)[AOffset];
+  end;
+
   function SipLast: UInt64; inline;
   var
-    i: Byte;
+    i, Rem: SizeUInt;
   begin
     Result := 0;
+    Rem := ASize mod 8;
 
-    for i := 0 to ASize mod 8 do
-      Result := Result xor (PUInt64(AValue + (ASize div 8) * 8 + i)^ shl (i * 8));
+    if Rem > 0 then
+      for i := 0 to Rem - 1 do
+        Result := Result or (UInt64(GetOct((ASize div 8) * 8 + i)) shl (i * 8));
 
-    Result := Result xor ((ASize mod 256) shl 56);
+    Result := Result or (UInt64(ASize and $FF) shl 56);
   end;
 
   procedure SipHash2_4(const key: array of UInt64; out res: UInt64); inline;
   var
-    key0, key1, v0, v1, v2, v3, i: UInt64;
+    key0, key1, v0, v1, v2, v3: UInt64;
+    i, fblocks: SizeUInt;
   begin
     key0 := Get64LE(@key[0], 0);
     key1 := Get64LE(@key[0], 1);
@@ -782,8 +790,10 @@ type
     v2 := key0 xor $6C7967656E657261;
     v3 := key1 xor $7465646279746573;
 
-    for i := 0 to ASize div 8 do
-      SipCompress2(v0, v1, v2, v3, Get64LE(AValue, i));
+    fblocks := ASize div 8;
+    if fblocks > 0 then
+      for i := 0 to fblocks - 1 do
+        SipCompress2(v0, v1, v2, v3, Get64LE(AValue, i));
 
     SipCompress2(v0, v1, v2, v3, SipLast);
     v2 := v2 xor $FF;
@@ -797,6 +807,7 @@ type
   end;
 
 begin
+  Result := 0;
   SipHash2_4(TopazHashSeed, Result);
 end;
 
