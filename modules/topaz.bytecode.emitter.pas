@@ -1369,13 +1369,14 @@ function TTopazXParser.ElmtExpressions(const AWithAsgn: Boolean;
 var
   p: array of TTopazExpression = nil;
   spos: TTopazSourcePosition;
-  i: SizeInt;
+  i, namedstart: SizeInt;
   isnamed: Boolean = False;
   name: TTopazSourceToken;
 begin
   Result := nil;
   SetLength(p, 0);
   spos := FCurrent.StartPos;
+  namedstart := -1;
 
   try
     if not Match(ATokensStop, false) then
@@ -1384,11 +1385,20 @@ begin
       p[High(p)] := nil;
 
       if isnamed or ((FCurrent.Kind = stkIdentifier) and (FLexer.PeekToken.Kind = stkColon)) then begin
-        isnamed := True;
+        if not isnamed then
+          namedstart := High(p);
+
         name := FCurrent;
         Expect(stkIdentifier);
         Expect(stkColon);
         p[High(p)] := TTopazNamedPackExpressionItem.Create(TTopazXLiteralExpression.Create(name, FVM.CreateObjectUnicode(TopazUpperCase(name.Term))), ElmtExpression(false, false, false));
+
+        if isnamed then
+          for i := namedstart to High(p) - 1 do
+            if TTopazXManagedObject(TTopazXLiteralExpression(TTopazNamedPackExpressionItem(p[i]).Name).ObjectPtr).Compare(TTopazXManagedObject(TTopazXLiteralExpression(TTopazNamedPackExpressionItem(p[High(p)]).Name).ObjectPtr)) = 0 then
+              raise ETopazSyntaxError.Create(p[High(p)].StartPos, p[High(p)].EndPos, secDuplicateIdentifier, [TopazUpperCase(name.Term)]);
+
+        isnamed := True;
       end else p[High(p)] := ElmtExpression(AWithAsgn, false, true);
     until not Match([stkComma]);
   except
@@ -2289,11 +2299,17 @@ var
     AddVirtualCode(VirtualCode);
   end;
 
+var
+  prevpos: TTopazSourcePosition;
+
   procedure AnalyzeDocPos(p: TTopazSourcePosition); inline;
   var
     VirtualCode: TTopazXVirtualCode;
   begin
-    if p = TTopazSourcePosition.Empty then exit;
+    if (p = TTopazSourcePosition.Empty) or (p = prevpos) then
+      exit;
+
+    prevpos := p;
 
     with VirtualCode do begin
       Reset;
@@ -2776,7 +2792,21 @@ var
         AnalyzeInternalPos;
         AddVirtualCode(VirtualCode);
       end;
+      ekRef: begin
+        with VirtualCode do begin
+          Reset;
+          Instruction := viRef;
+          StoredAsArgument := a;
+          Destination := GetAvailableRegistry(e, r);
+          Modes[msDestination] := rmRegister;
+          //Source.Immediate := ;
+        end;
 
+        Result := VirtualCode.Destination;
+        UpdateVirtualCodeBreakpoint(VirtualCode, e);
+        AnalyzeInternalPos;
+        AddVirtualCode(VirtualCode);
+      end;
 
     end;
   end;
@@ -3357,6 +3387,7 @@ var
 var
   usedregs: TUsedRegisters = nil;
 begin
+  prevpos := TTopazSourcePosition.Empty;
   ACode := nil;
   Registers := TRegisters.Create(False, False, False, False, False, False, False, False);
 

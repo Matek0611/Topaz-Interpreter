@@ -272,3 +272,8 @@ type Point2D = record(
 
 var pt := Point2D(X: 5, Y: 10); <=> #['X': 5, 'Y': 10]
 
+extension Integer.method Inc(): Integer;
+  Result := Self + 1;
+end;
+
+

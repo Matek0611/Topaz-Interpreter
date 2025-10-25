@@ -250,6 +250,8 @@ const
   operator := (t: TTopazSourceTokenKind): TTopazSourceString;
   operator * (a: TTopazSourceString; b: SizeInt): TTopazSourceString;
   operator * (b: SizeInt; a: TTopazSourceString): TTopazSourceString;
+  operator * (a: AnsiString; b: SizeInt): AnsiString;
+  operator * (b: SizeInt; a: AnsiString): AnsiString;
   operator ** (a, b: QWord): QWord;
   operator ** (b, e: Double): Double; inline;
   operator mod (a, b: Double): Double; inline;
@@ -342,6 +344,21 @@ begin
 end;
 
 operator *(b: SizeInt; a: TTopazSourceString): TTopazSourceString;
+begin
+  Result := a * b;
+end;
+
+operator *(a: AnsiString; b: SizeInt): AnsiString;
+var
+  i: SizeInt;
+begin
+  Result := '';
+
+  for i := 1 to b do
+    Result += a;
+end;
+
+operator *(b: SizeInt; a: AnsiString): AnsiString;
 begin
   Result := a * b;
 end;

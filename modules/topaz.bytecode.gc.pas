@@ -42,6 +42,7 @@ type
     function IsGarbage: Boolean; inline;
     function IsManaged: Boolean; inline;
     function IsCollectable: Boolean; inline;
+    function IsCollectionEnabled: Boolean; virtual;
 
     function LiteralHash: UInt32; virtual;
     function ObjectKind: TTopazObjectKind; virtual;
@@ -141,6 +142,11 @@ end;
 function TTopazXManagedObject.IsCollectable: Boolean;
 begin
   Result := not IsManaged and not FIsLiteral;
+end;
+
+function TTopazXManagedObject.IsCollectionEnabled: Boolean;
+begin
+  Result := True;
 end;
 
 function TTopazXManagedObject.LiteralHash: UInt32;
@@ -271,7 +277,7 @@ procedure TTopazXGarbageCollector.Add(AObject: TTopazXManagedObject);
 var
   pom: TTopazXManagedObject;
 begin
-  if not Assigned(AObject) or AObject.IsManaged then
+  if not Assigned(AObject) or AObject.IsManaged or not AObject.IsCollectionEnabled then
     exit;
 
   if AObject.IsLiteral then begin
@@ -312,7 +318,7 @@ procedure TTopazXGarbageCollector.Remove(AObject: TTopazXManagedObject;
   AFree: Boolean);
 begin
   if not Assigned(AObject) or not Assigned(FRoot) or not AObject.IsManaged or
-    AObject.FIsLiteral then exit;
+    AObject.FIsLiteral or not AObject.IsCollectionEnabled then exit;
 
   FCS.Enter;
   try
@@ -378,7 +384,7 @@ procedure TTopazXGarbageCollector.AddLiteral(AObject: TTopazXManagedObject);
 var
   typ: TTopazObjectKind;
 begin
-  if not AObject.IsLiteral then
+  if not AObject.IsLiteral or not AObject.IsCollectionEnabled then
     exit;
 
   typ := AObject.ObjectKind;

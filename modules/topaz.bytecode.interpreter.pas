@@ -29,6 +29,7 @@ uses
 type
 
   TTopazXObject = class;
+  TTopazXStaticObject = class;
   TTopazXObjectArray = array of TTopazXObject;
 
   TTopazXFunctionOverload = class;
@@ -87,7 +88,7 @@ type
   TTopazXTypeCompabilityLevel = (tclDifferent, tclSimilar, tclExact);
 
   TTopazXTypeMembers = class(specialize TTopazHashMap<UInt32, TTopazXObject, TTopazHashMapUInt32Function>);
-  TTopazXTypeExtensions = class(specialize TTopazClassHashMap<UInt32, TTopazXFunctionOverloads, TTopazHashMapUInt32Function>);
+  TTopazXTypeExtensions = class(specialize TTopazClassHashMap<UInt32, TTopazXStaticObject, TTopazHashMapUInt32Function>);
 
   { TTopazXType }
 
@@ -1050,6 +1051,13 @@ type
     property TypData: TTopazXObjectTypData read GetTypData write SetTypData;
   end;
 
+  { TTopazXStaticObject }
+
+  TTopazXStaticObject = class(TTopazXObject)
+  public
+    function IsCollectionEnabled: Boolean; override;
+  end;
+
   TTopazXAnyVariableKind = (vkAny, vkVariable, vkConstant, vkFunction);
 
   { TTopazXAnyVariable }
@@ -1658,7 +1666,7 @@ end;
 
 procedure TTopazXType.MemberFree(var AElement: TTopazXObject);
 begin
-  if not Assigned(FVM) and Assigned(AElement) then
+  if Assigned(AElement) then
     AElement.Free;
 end;
 
@@ -1676,7 +1684,7 @@ end;
 
 destructor TTopazXType.Destroy;
 begin
-  if not Assigned(FVM) and Assigned(FDefaultValue) then
+  if Assigned(FDefaultValue) then
     FDefaultValue.Free;
 
   FMembers.Free;
@@ -1693,12 +1701,9 @@ end;
 function TTopazXType.DefaultValue: TTopazXObject;
 begin
   if not Assigned(FDefaultValue) then begin
-    FDefaultValue := TTopazXObject.Create(Self);
+    FDefaultValue := TTopazXStaticObject.Create(Self);
     FDefaultValue.Connect;
   end;
-
-  if Assigned(FVM) and not FDefaultValue.IsManaged then
-    FVM.GC.Add(FDefaultValue);
 
   Result := FDefaultValue;
 end;
@@ -2128,7 +2133,7 @@ end;
 function TTopazXTypeModule.CreateModuleObject(AModule: TTopazXModule):
   TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXStaticObject.Create(Self);
   Result.FData := AModule;
   Result.IsLiteral := False;
 end;
@@ -2172,7 +2177,7 @@ begin
   if TTopazXModule(ABase.FData).FFrames[0].Chunk.Variables.FindOnly(ANameHash, v) and (v.Kind in [vkVariable, vkConstant]) then
     Result := TTopazXVariable(v).FValue
   else
-    Result := nil;
+    Result := inherited GetMember(ABase, ANameHash);
 end;
 
 { TTopazXTypeAttributeDataItem }
@@ -6615,6 +6620,13 @@ begin
   TopazInbuiltOperators.Procs[AOperator, lkind, rkind]([FData, AOther.FData], AResult.FData);
 end;
 
+{ TTopazXStaticObject }
+
+function TTopazXStaticObject.IsCollectionEnabled: Boolean;
+begin
+  Result := False;
+end;
+
 { TTopazXAnyVariable }
 
 constructor TTopazXAnyVariable.Create;
@@ -7532,7 +7544,7 @@ begin
   Obj := Obj.Typ.GetMember(Obj, AState.Code[AState.Position].Source.Second);
 
   if not Assigned(Obj) then
-    ; // todo: extension -> new Obj of overloads if NameT exists
+    Obj := Obj.Typ.Extensions.Find(AState.Code[AState.Position].Source.Second);
 
   if not Assigned(Obj) then
     InternalRaiseTopazException(AState, recInvalidMember, [NameT, TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.Second)]);
