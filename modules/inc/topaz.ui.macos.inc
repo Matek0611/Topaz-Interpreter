@@ -102,6 +102,10 @@ procedure InitializeUI;
 var
   AppMenuItem: NSMenuItem;
   AppMainMenu: NSMenu;
+  CustomView: NSView;
+  Btn1, Btn2: NSButton;
+  ViewItem, mi: NSMenuItem;
+  CustomMenu: NSMenu;
 begin
   FinalizeUI;
   MainPool := NSAutoreleasePool.alloc.init;
@@ -111,9 +115,23 @@ begin
   MainMenu.addItem(AppMenuItem);
   AppMainMenu := NSMenu.alloc.init.autorelease;
   AppMenuItem.setSubmenu(AppMainMenu);
-  AppMainMenu.addItem(NSMenuItem.alloc.init);
 
   NSApplication.sharedApplication.setDelegate(TTopazAppDelegate.alloc.init);
+
+  mi := NSMenuItem.alloc.init;
+  AppMainMenu.addItem(mi);
+  ViewItem := NSMenuItem.alloc.initWithTitle_action_keyEquivalent(NSStr(''), nil, NSStr(''));
+  CustomView := NSView.alloc.initWithFrame(NSMakeRect(0, 0, 200, 30));
+  Btn1 := NSButton.alloc.initWithFrame(NSMakeRect(10, 3, 80, 24));
+  Btn1.setTitle(NSStr('Button 1'));
+  Btn2 := NSButton.alloc.initWithFrame(NSMakeRect(110, 3, 80, 24));
+  Btn2.setTitle(NSStr('Button 2'));
+  CustomView.addSubview(Btn1);
+  CustomView.addSubview(Btn2);
+  ViewItem.setView(CustomView);
+  CustomMenu := NSMenu.alloc.initWithTitle(NSStr('Custom Controls'));
+  CustomMenu.addItem(ViewItem);
+  mi.setSubmenu(CustomMenu);
 end;
 
 procedure FinalizeUI;

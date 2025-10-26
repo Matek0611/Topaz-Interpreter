@@ -810,8 +810,110 @@ function TTopazXParser.StmtType: TTopazStatement;
   end;
 
   function AnalyzeRecordUnion(AName: TTopazSourceToken): TTopazStatement;
-  begin
+  var
+    res: TTopazRecordUnionDeclStatement absolute Result;
+    names: array of TTopazSourceToken = nil;
 
+    function CheckIfFieldExists(AName: TTopazSourceString): Boolean;
+    var
+      i: SizeInt;
+    begin
+      Result := False;
+
+      for i := Low(names) to High(names) do
+        if names[i].Term = AName then
+          exit(True);
+    end;
+
+    procedure AddFieldName(AName: TTopazSourceToken); inline;
+    begin
+      SetLength(names, Length(names) + 1);
+      names[High(names)] := AName;
+    end;
+
+    procedure AddField;
+    begin
+      Expect(stkIdentifier);
+      FPrevious.Term := TopazUpperCase(FPrevious.Term);
+
+      if CheckIfFieldExists(FPrevious.Term) then
+        raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secDuplicateIdentifier, [FPrevious.Term]);
+
+      AddFieldName(FPrevious);
+    end;
+
+  var
+    i: SizeInt;
+    nstart: SizeInt = 0;
+    typ: TTopazTypeDeclExpression = nil;
+    subrec: TTopazRecordUnionDeclStatement = nil;
+  begin
+    Result := TTopazRecordUnionDeclStatement.Create(AName, FCurrent.Kind = stkUnion);
+    Next;
+
+    Expect(stkRoundLeft);
+
+    while not Match([stkRoundRight]) do begin
+      case FCurrent.Kind of
+        stkConstructor: begin
+          if Assigned(res.Initializer) then
+            raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secDuplicateIdentifier, [FCurrent.Term]);
+
+          Expect(stkColon);
+
+          if Match([stkBegin]) then
+            res.Initializer := TTopazBlockStatement.Create(StmtBlock())
+          else
+            res.Initializer := StmtExpression(false);
+        end;
+        stkDestructor: begin
+          if Assigned(res.Finalizer) then
+            raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secDuplicateIdentifier, [FCurrent.Term]);
+
+          Expect(stkColon);
+
+          if Match([stkBegin]) then
+            res.Finalizer := TTopazBlockStatement.Create(StmtBlock())
+          else
+            res.Finalizer := StmtExpression(false);
+        end;
+        else begin
+          nstart := Length(names);
+
+          if Match([stkRoundLeft]) then begin
+            while Match([stkRoundRight]) do begin
+              AddField;
+
+              if not Match([stkComma]) then begin
+                Expect(stkRoundRight);
+                break;
+              end;
+            end;
+          end else AddField;
+
+          Expect(stkColon);
+
+          try
+
+            if Length(names) = 0 then
+              raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
+
+            for i := nstart to High(names) do
+              if Assigned(typ) then
+                res.Fields.Add(TTopazRecordUnionDeclStatementField.Create(names[i], typ))
+              else
+                res.Fields.Add(TTopazRecordUnionDeclStatementField.Create(names[i], subrec));
+          finally
+
+          end;
+        end;
+      end;
+
+      if Match([stkComma]) and Match([stkRoundRight]) then
+        break;
+    end;
+
+    Expect(stkSemicolon);
   end;
 
   function AnalyzeType: TTopazStatement;
@@ -879,8 +981,12 @@ begin
   expr := ElmtExpression();
   Result := TTopazExpressionStatement.Create(expr);
 
-  if not ASemicolon then exit;
-  if not Check(stkSemicolon) then FreeAndNil(Result);
+  if not ASemicolon then
+    exit;
+
+  if not Check(stkSemicolon) then
+    FreeAndNil(Result);
+
   Expect(stkSemicolon);
 end;
 

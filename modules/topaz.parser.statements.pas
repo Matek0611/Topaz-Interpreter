@@ -144,17 +144,27 @@ type
     property BaseType: TTopazExpression read FBaseType write FBaseType;
   end;
 
+  TTopazRecordUnionDeclStatement = class;
+
   { TTopazRecordUnionDeclStatementField }
 
-  TTopazRecordUnionDeclStatementField = record
+  TTopazRecordUnionDeclStatementField = class
+  public
+    constructor Create(AName: TTopazSourceToken; ATyp: TTopazExpression);
+    constructor Create(AName: TTopazSourceToken; ASub: TTopazRecordUnionDeclStatement);
+    destructor Destroy; override;
+
+    function Clone: TTopazRecordUnionDeclStatementField;
   public
     Name: TTopazSourceToken;
-    Typ: TTopazExpression;
-  public
-    //constructor Create();
+    Decl: record
+      case HasSubDecl: Boolean of
+        False: (Typ: TTopazExpression);
+        True: (SubDecl: TTopazRecordUnionDeclStatement);
+    end;
   end;
 
-  //TTopazRecordUnionDeclStatementFields = class(specialize TTopazList<TTopazRecordUnionDeclStatementField>);
+  TTopazRecordUnionDeclStatementFields = class(specialize TTopazObjectList<TTopazRecordUnionDeclStatementField>);
 
   { TTopazRecordUnionDeclStatement }
 
@@ -164,6 +174,7 @@ type
     FInitializer: TTopazStatement;
     FIsUnion: Boolean;
     FName: TTopazSourceToken;
+    FFields: TTopazRecordUnionDeclStatementFields;
   public
     constructor Create(const AName: TTopazSourceToken; const AIsUnion: Boolean); reintroduce;
     destructor Destroy; override;
@@ -173,6 +184,7 @@ type
 
     property Name: TTopazSourceToken read FName;
     property IsUnion: Boolean read FIsUnion;
+    property Fields: TTopazRecordUnionDeclStatementFields read FFields;
     property Initializer: TTopazStatement read FInitializer write FInitializer;
     property Finalizer: TTopazStatement read FFinalizer write FFinalizer;
   end;
@@ -738,6 +750,49 @@ begin
     FParams.Add(AFrom.FParams[i].Clone);
 end;
 
+{ TTopazRecordUnionDeclStatementField }
+
+constructor TTopazRecordUnionDeclStatementField.Create(AName: TTopazSourceToken;
+  ATyp: TTopazExpression);
+begin
+  inherited Create;
+
+  Name := AName;
+  Decl.HasSubDecl := False;
+  Decl.Typ := ATyp;
+end;
+
+constructor TTopazRecordUnionDeclStatementField.Create(AName: TTopazSourceToken;
+  ASub: TTopazRecordUnionDeclStatement);
+begin
+  inherited Create;
+
+  Name := AName;
+  Decl.HasSubDecl := True;
+  Decl.SubDecl := ASub;
+end;
+
+destructor TTopazRecordUnionDeclStatementField.Destroy;
+begin
+  if Decl.HasSubDecl then
+    FreeAndNil(Decl.SubDecl)
+  else
+    FreeAndNil(Decl.Typ);
+
+  inherited Destroy;
+end;
+
+function TTopazRecordUnionDeclStatementField.Clone:
+  TTopazRecordUnionDeclStatementField;
+begin
+  case Decl.HasSubDecl of
+    False:
+      Result := TTopazRecordUnionDeclStatementField.Create(Name, SafeClone(Decl.Typ));
+    True:
+      Result := TTopazRecordUnionDeclStatementField.Create(Name, TTopazRecordUnionDeclStatement(Decl.SubDecl.Clone()));
+  end;
+end;
+
 { TTopazFuncDeclStatement }
 
 constructor TTopazFuncDeclStatement.Create(const AName: TTopazSourceToken);
@@ -826,11 +881,15 @@ begin
   FInitializer := nil;
   FFinalizer := nil;
 
+  FFields := TTopazRecordUnionDeclStatementFields.Create;
+
   SetPos(FName.StartPos, FName.EndPos);
 end;
 
 destructor TTopazRecordUnionDeclStatement.Destroy;
 begin
+  FFields.Free;
+
   if Assigned(FInitializer) then
     FInitializer.Free;
   if Assigned(FFinalizer) then
@@ -847,6 +906,7 @@ end;
 function TTopazRecordUnionDeclStatement.Clone: TTopazStatement;
 begin
   Result := TTopazRecordUnionDeclStatement.Create(FName, FIsUnion);
+  TTopazRecordUnionDeclStatement(Result).FFields.ArrayCopy;
   CloneBasics(Result);
 end;
 
