@@ -173,6 +173,8 @@ type
   TTopazCocoaWindow = objcclass(NSWindow)
   public
     TopazWindowPtr: Pointer;
+  public
+    procedure setFrameOrigin(aPoint: NSPoint); message'setFrameOrigin:'; override;
   end;
 
   { TTopazCocoaPanelWindow }
@@ -180,6 +182,8 @@ type
   TTopazCocoaPanelWindow = objcclass(NSPanel)
   public
     TopazWindowPtr: Pointer;
+  public
+    procedure setFrameOrigin(aPoint: NSPoint); message'setFrameOrigin:'; override;
   end;
 
   { TTopazCocoaWindowHelper }
@@ -329,6 +333,42 @@ begin
     inherited mouseMoved(theEvent);
 end;
 
+{ TTopazCocoaWindow }
+
+procedure TTopazCocoaWindow.setFrameOrigin(aPoint: NSPoint);
+var
+  WndPtr: PTopazUIWindow;
+  EventEx: TTopazUIEvent;
+begin
+  inherited setFrameOrigin(aPoint);
+
+  if not Assigned(TopazWindowPtr) then
+    exit;
+
+  WndPtr := TopazWindowPtr;
+  EventEx := TTopazUIEvent.Create(uieMoving, WndPtr);
+  EventEx.GlobalPosition := TPoint.Create(Round(frame.origin.x), Round(screen.frame.size.height - frame.origin.y));
+  WndPtr^.Base.SendEvent(EventEx);
+end;
+
+{ TTopazCocoaPanelWindow }
+
+procedure TTopazCocoaPanelWindow.setFrameOrigin(aPoint: NSPoint);
+var
+  WndPtr: PTopazUIWindow;
+  EventEx: TTopazUIEvent;
+begin
+  inherited setFrameOrigin(aPoint);
+
+  if not Assigned(TopazWindowPtr) then
+    exit;
+
+  WndPtr := TopazWindowPtr;
+  EventEx := TTopazUIEvent.Create(uieMoving, WndPtr);
+  EventEx.GlobalPosition := TPoint.Create(Round(frame.origin.x), Round(screen.frame.size.height - frame.origin.y));
+  WndPtr^.Base.SendEvent(EventEx);
+end;
+
 { TTopazCocoaWindowHelper }
 
 class function TTopazCocoaWindowHelper.IsTopazWindow(AWindow: NSWindow): Boolean
@@ -421,7 +461,7 @@ begin
   WndPtr^.Base.Box.Left := Round(DescaleValue(WindowObject, WindowObject.frame.origin.x));
   WndPtr^.Base.Box.Top := Round(DescaleValue(WindowObject, WindowObject.screen.frame.size.height - WindowObject.frame.size.height - WindowObject.frame.origin.y));
 
-  EventEx := TTopazUIEvent.Create(uieMove, WndPtr);
+  EventEx := TTopazUIEvent.Create(uieMoved, WndPtr);
   EventEx.GlobalOrigin := TPoint.Create(WndPtr^.Base.Box.Left, WndPtr^.Base.Box.Top);
   EventEx.LocalOrigin := EventEx.GlobalOrigin;
   WndPtr^.Base.SendEvent(EventEx);

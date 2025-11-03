@@ -272,8 +272,23 @@ type Point2D = record(
 
 var pt := Point2D(X: 5, Y: 10); <=> #['X': 5, 'Y': 10]
 
+type SomeRec = record(
+  (A, B): Integer,
+  C: union(X: String, Y: Double),
+  D: record(X: record(Q: Natural));
+);
+
 extension Integer.method Inc(): Integer;
   Result := Self + 1;
+end;
+
+generator test(): LongNatural;
+  var a := 0;
+  while true do
+  begin
+    yield a;
+    a += 1;
+  end;
 end;
 
 

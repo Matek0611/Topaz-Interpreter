@@ -56,7 +56,7 @@ type
     // window events
     uieHitTest, uieCloseQuery,
     // bounds events
-    uieResize, uieMove,
+    uieResize, uieMoved, uieMoving,
     // mouse events
     uieMouseEnter, uieMouseLeave, uieMouseMove, uieMouseDown, uieMouseUp,
     uieClick,

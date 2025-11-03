@@ -916,36 +916,40 @@ type
     property Returns: TTopazXType read FReturns write FReturns;
   end;
 
-  PTopazXTypeRecordField = ^TTopazXTypeRecordField;
+  TTopazXTypeRecordField = class;
+  TTopazXTypeRecordFieldList = array of TTopazXTypeRecordField;
 
   { TTopazXTypeRecordField }
 
-  TTopazXTypeRecordField = packed record
+  TTopazXTypeRecordField = class
+  public
+    constructor Create(ANameHash: UInt32; AType: TTopazXType; ASize: SizeInt = 1;
+      AOffset: SizeUInt = 0); overload;
+    constructor Create(ANameHash: UInt32; AFields: TTopazXTypeRecordFieldList;
+      AOffset: SizeUInt = 0); overload;
+    destructor Destroy; override;
+
+    function FullSize: SizeInt;
   public
     NameHash: UInt32;
     Offset: SizeUInt;
-  public
-    constructor Create(ANameHash: UInt32; AType: TTopazXType; ASize: SizeInt = 1);
-    constructor Create(ANameHash: UInt32; AFields: array of TTopazXTypeRecordField);
-
-    procedure Finalize;
-    function FullSize: SizeInt;
-  public
-    case IsAnonymous: Boolean of
-      False: (XType: TTopazXType; Size: SizeInt);
-      True: (Fields: PTopazXTypeRecordField);
+    XType: TTopazXType;
+    Size: SizeInt;
+    SubFields: TTopazXTypeRecordFieldList;
   end;
-
-  TTopazXTypeRecordFieldList = array of TTopazXTypeRecordField;
 
   { TTopazXTypeRecord }
 
   TTopazXTypeRecord = class(TTopazXType)
   private
     FFields: TTopazXTypeRecordFieldList;
+    FConstructorCode: TTopazVirtualByteCode;
+    FDestructorCode: TTopazVirtualByteCode;
   public
     constructor Create(AName: UnicodeString; AIsUnion: Boolean); reintroduce;
     destructor Destroy; override;
+
+    procedure Setup; override;
 
     function IsUnion: Boolean;
     procedure AddField(AField: TTopazXTypeRecordField);
@@ -957,8 +961,14 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted:
+      TTopazXObject): Boolean; override;
+    function ObjectHash(AObject: TTopazXObject): UInt64; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
 
     property Fields: TTopazXTypeRecordFieldList read FFields;
+    property ConstructorCode: TTopazVirtualByteCode read FConstructorCode write FConstructorCode;
+    property DestructorCode: TTopazVirtualByteCode read FDestructorCode write FDestructorCode;
   end;
 
   TTopazXFunctionPrototypes = class;
@@ -967,9 +977,8 @@ type
 
   TTopazXTypeInterface = class(TTopazXType)
   private
-    FMethodPrototypes: TTopazMethodTable;
     FParent: TTopazXTypeInterface;
-    FIID: TGUID;
+    FData: TTopazInterface;
   public
     constructor Create(AIID: TGUID; AParent: TTopazXTypeInterface = nil); reintroduce;
     destructor Destroy; override;
@@ -977,8 +986,8 @@ type
     procedure AddMethodProrotype(AName: UnicodeString; AProto: PTopazFunctionPrototype);
 
     property Parent: TTopazXTypeInterface read FParent;
-    property IID: TGUID read FIID;
-    property MethodPrototypes: TTopazMethodTable read FMethodPrototypes;
+    property IID: TGUID read FData.IID;
+    property MethodPrototypes: TTopazMethodTable read FData.RTTI;
   end;
 
   { TTopazXTypeClass }
@@ -1509,6 +1518,9 @@ type
       AModuleID: UInt32 = 0): Boolean; override;
     function AddMapType(AName: UnicodeString; AKeysID, AValuesID: UInt32;
       AModuleID: UInt32 = 0): Boolean; override;
+    function AddRecordType(AName: UnicodeString; AUnion: Boolean; AFields: array of
+      Pointer; AInit, AFinal: TTopazVirtualByteCode; AModuleID: UInt32 = 0):
+      Boolean; override;
 
     function HasGlobalType(AID: UInt32): Boolean; override;
     function HasType(AModuleID, ATypeID: UInt32): Boolean; override;
@@ -1527,6 +1539,10 @@ type
     function CreateObjectLongNatural(ANumber: QWord): Pointer; override;
     function CreateObjectFloat(ANumber: Double): Pointer; override;
     function CreateObjectBoolean(AValue: Boolean): Pointer; override;
+    function CreateRecordField(AName: UnicodeString; AType: Pointer; ASize:
+      SizeInt): Pointer; override; overload;
+    function CreateRecordField(AName: UnicodeString; ASubFields: array of
+      Pointer): Pointer; override; overload;
 
     function BasicTypeByKind(AKind: TTopazObjectKind): TTopazXType; inline;
     procedure SendWarning(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
@@ -1547,7 +1563,7 @@ type
     end;
 
 const
-  SOURCE_FILE_READ_ERROR = '!SourceFile';
+  SOURCE_FILE_READ_ERROR = '!FileRead';
   E_INVALIDARG = HRESULT($80070057);
 
 implementation
@@ -6201,43 +6217,35 @@ end;
 { TTopazXTypeRecordField }
 
 constructor TTopazXTypeRecordField.Create(ANameHash: UInt32; AType: TTopazXType;
-  ASize: SizeInt);
+  ASize: SizeInt; AOffset: SizeUInt);
 begin
-  IsAnonymous := False;
   NameHash := ANameHash;
+  Offset := AOffset;
   XType := AType;
   Size := ASize;
-  Offset := 0;
+  SubFields := nil;
 end;
 
-constructor TTopazXTypeRecordField.Create(ANameHash: UInt32; AFields: array of
-  TTopazXTypeRecordField);
+constructor TTopazXTypeRecordField.Create(ANameHash: UInt32;
+  AFields: TTopazXTypeRecordFieldList; AOffset: SizeUInt);
+begin
+  NameHash := ANameHash;
+  Offset := AOffset;
+  XType := nil;
+  Size := Length(AFields);
+  SubFields := AFields;
+end;
+
+destructor TTopazXTypeRecordField.Destroy;
 var
   i: SizeInt;
 begin
-  IsAnonymous := True;
-  NameHash := ANameHash;
-  Offset := 0;
-  Size := Length(AFields);
+  for i := Low(SubFields) to High(SubFields) do
+    FreeAndNil(SubFields[i]);
 
-  if Size > 0 then
-    Fields := AllocMem(Size * SizeOf(TTopazXTypeRecordField))
-  else
-    Fields := nil;
+  SubFields := nil;
 
-  for i := 0 to Length(AFields) - 1 do
-    Fields[i] := AFields[i];
-end;
-
-procedure TTopazXTypeRecordField.Finalize;
-begin
-  if not IsAnonymous then
-    exit;
-
-  if Size > 0 then
-    FreeMem(Fields);
-
-  Size := 0;
+  inherited Destroy;
 end;
 
 function TTopazXTypeRecordField.FullSize: SizeInt;
@@ -6246,11 +6254,11 @@ var
 begin
   Result := 0;
 
-  if IsAnonymous then
-    for i := 0 to Size - 1 do
-      Result += Fields[i].FullSize
+  if Assigned(XType) then
+    Result := XType.TypeSize() * Size
   else
-    Result := XType.TypeSize * Size;
+    for i := 0 to Size - 1 do
+      Result += SubFields[i].FullSize();
 end;
 
 { TTopazXTypeRecord }
@@ -6266,6 +6274,8 @@ begin
 
   FCustomName := TopazUpperCase(AName);
   FFields := nil;
+  FConstructorCode := nil;
+  FDestructorCode := nil;
 end;
 
 destructor TTopazXTypeRecord.Destroy;
@@ -6273,9 +6283,14 @@ var
   i: SizeInt;
 begin
   for i := Low(FFields) to High(FFields) do
-    FFields[i].Finalize;
+    FFields[i].Free;
 
   inherited Destroy;
+end;
+
+procedure TTopazXTypeRecord.Setup;
+begin
+  inherited Setup;
 end;
 
 function TTopazXTypeRecord.IsUnion: Boolean;
@@ -6317,10 +6332,15 @@ begin
   inherited InitializeObject(AObject);
 
   AObject.FData := AllocMem(TypeSize);
+
+  //if Assigned(FConstructorCode) then
+    //FVM.RunCode(); // todo!
 end;
 
 procedure TTopazXTypeRecord.FinalizeObject(AObject: TTopazXObject);
 begin
+
+
   FreeMemAndNil(AObject.FData);
 
   inherited FinalizeObject(AObject);
@@ -6342,6 +6362,23 @@ begin
     Result := Max(Result, FFields[i].FullSize);
 end;
 
+function TTopazXTypeRecord.Cast(AObject: TTopazXObject; AType: TTopazXType; out
+  ACasted: TTopazXObject): Boolean;
+begin
+  Result := inherited Cast(AObject, AType, ACasted);
+end;
+
+function TTopazXTypeRecord.ObjectHash(AObject: TTopazXObject): UInt64;
+begin
+  Result := inherited ObjectHash(AObject);
+end;
+
+function TTopazXTypeRecord.GetMember(ABase: TTopazXObject; const ANameHash:
+  UInt32): TTopazXObject;
+begin
+  Result := inherited GetMember(ABase, ANameHash);
+end;
+
 { TTopazXTypeInterface }
 
 constructor TTopazXTypeInterface.Create(AIID: TGUID;
@@ -6352,8 +6389,8 @@ begin
   FKind := okInstance;
 
   FParent := AParent;
-  FIID := AIID;
-  FMethodPrototypes := nil;
+  FData.IID := AIID;
+  FData.RTTI := nil;
 end;
 
 destructor TTopazXTypeInterface.Destroy;
@@ -6367,6 +6404,7 @@ procedure TTopazXTypeInterface.AddMethodProrotype(AName: UnicodeString; AProto:
   PTopazFunctionPrototype);
 begin
   AName := TopazUpperCase(AName);
+
 
 end;
 
@@ -8529,7 +8567,7 @@ var
   typ, restyp: TTopazXType;
   hname: UInt32;
 begin
-  Result := false;
+  Result := False;
   typ := TTopazXType(GetType(AModuleID, ATypeID));
 
   if not Assigned(typ) or (AName = '') then
@@ -8550,7 +8588,7 @@ begin
   else
     FGlobalTypes[hname] := restyp;
 
-  Result := true;
+  Result := True;
 end;
 
 function TTopazXVirtualMachine.AddArrayType(AName: UnicodeString;
@@ -8561,7 +8599,7 @@ var
   tname: UnicodeString;
   hname: UInt32;
 begin
-  Result := false;
+  Result := False;
   typ := TTopazXType(GetType(AModuleID, ATypeID));
 
   if not Assigned(typ) then
@@ -8585,7 +8623,7 @@ begin
   else
     FGlobalTypes[hname] := restyp;
 
-  Result := true;
+  Result := True;
 end;
 
 function TTopazXVirtualMachine.AddMapType(AName: UnicodeString; AKeysID,
@@ -8596,7 +8634,7 @@ var
   tname: UnicodeString;
   hname: UInt32;
 begin
-  Result := false;
+  Result := False;
   ktyp := TTopazXType(GetType(AModuleID, AKeysID));
   vtyp := TTopazXType(GetType(AModuleID, AValuesID));
 
@@ -8621,7 +8659,40 @@ begin
   else
     FGlobalTypes[hname] := restyp;
 
-  Result := true;
+  Result := True;
+end;
+
+function TTopazXVirtualMachine.AddRecordType(AName: UnicodeString; AUnion:
+  Boolean; AFields: array of Pointer; AInit, AFinal: TTopazVirtualByteCode;
+  AModuleID: UInt32): Boolean;
+var
+  i: SizeInt;
+  hname: UInt32;
+  restyp: TTopazXTypeRecord;
+  tmod: TTopazXModule;
+begin
+  Result := False;
+  AName := TopazUpperCase(AName);
+  hname := Hash(AName);
+
+  if (AName = '') or HasType(AModuleID, hname) or HasGlobalType(hname) then
+    exit;
+
+  restyp := TTopazXTypeRecord.Create(AName, AUnion);
+  restyp.FVM := Self;
+  restyp.ConstructorCode := AInit;
+  restyp.DestructorCode := AFinal;
+  restyp.Setup;
+
+  for i := Low(AFields) to High(AFields) do
+    restyp.AddField(TTopazXTypeRecordField(AFields[i]));
+
+  if FModules.FindOnly(AModuleID, tmod) then
+    tmod.AddType(restyp)
+  else
+    FGlobalTypes[hname] := restyp;
+
+  Result := True;
 end;
 
 function TTopazXVirtualMachine.HasGlobalType(AID: UInt32): Boolean;
@@ -8721,6 +8792,25 @@ end;
 function TTopazXVirtualMachine.CreateObjectBoolean(AValue: Boolean): Pointer;
 begin
   Result := TTopazXTypeBoolean(BasicTypeByKind(okBoolean)).CreateObject(AValue, True);
+end;
+
+function TTopazXVirtualMachine.CreateRecordField(AName: UnicodeString; AType:
+  Pointer; ASize: SizeInt): Pointer;
+begin
+  Result := TTopazXTypeRecordField.Create(Hash(TopazUpperCase(AName)), TTopazXType(AType), ASize);
+end;
+
+function TTopazXVirtualMachine.CreateRecordField(AName: UnicodeString;
+  ASubFields: array of Pointer): Pointer;
+var
+  i: SizeInt;
+  sfields: TTopazXTypeRecordFieldList = nil;
+begin
+  SetLength(sfields, Length(ASubFields));
+  for i := Low(sfields) to High(sfields) do
+    sfields[i] := TTopazXTypeRecordField(ASubFields[i]);
+
+  Result := TTopazXTypeRecordField.Create(Hash(TopazUpperCase(AName)), sfields);
 end;
 
 function TTopazXVirtualMachine.BasicTypeByKind(AKind: TTopazObjectKind

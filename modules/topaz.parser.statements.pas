@@ -150,13 +150,16 @@ type
 
   TTopazRecordUnionDeclStatementField = class
   public
-    constructor Create(AName: TTopazSourceToken; ATyp: TTopazExpression);
-    constructor Create(AName: TTopazSourceToken; ASub: TTopazRecordUnionDeclStatement);
+    constructor Create(AName: TTopazSourceToken; ATyp: TTopazExpression;
+      ACount: UInt32);
+    constructor Create(AName: TTopazSourceToken;
+      ASub: TTopazRecordUnionDeclStatement; ACount: UInt32);
     destructor Destroy; override;
 
     function Clone: TTopazRecordUnionDeclStatementField;
   public
     Name: TTopazSourceToken;
+    Count: UInt32;
     Decl: record
       case HasSubDecl: Boolean of
         False: (Typ: TTopazExpression);
@@ -753,21 +756,23 @@ end;
 { TTopazRecordUnionDeclStatementField }
 
 constructor TTopazRecordUnionDeclStatementField.Create(AName: TTopazSourceToken;
-  ATyp: TTopazExpression);
+  ATyp: TTopazExpression; ACount: UInt32);
 begin
   inherited Create;
 
   Name := AName;
+  Count := ACount;
   Decl.HasSubDecl := False;
   Decl.Typ := ATyp;
 end;
 
 constructor TTopazRecordUnionDeclStatementField.Create(AName: TTopazSourceToken;
-  ASub: TTopazRecordUnionDeclStatement);
+  ASub: TTopazRecordUnionDeclStatement; ACount: UInt32);
 begin
   inherited Create;
 
   Name := AName;
+  Count := ACount;
   Decl.HasSubDecl := True;
   Decl.SubDecl := ASub;
 end;
@@ -787,9 +792,9 @@ function TTopazRecordUnionDeclStatementField.Clone:
 begin
   case Decl.HasSubDecl of
     False:
-      Result := TTopazRecordUnionDeclStatementField.Create(Name, SafeClone(Decl.Typ));
+      Result := TTopazRecordUnionDeclStatementField.Create(Name, SafeClone(Decl.Typ), Count);
     True:
-      Result := TTopazRecordUnionDeclStatementField.Create(Name, TTopazRecordUnionDeclStatement(Decl.SubDecl.Clone()));
+      Result := TTopazRecordUnionDeclStatementField.Create(Name, TTopazRecordUnionDeclStatement(Decl.SubDecl.Clone()), Count);
   end;
 end;
 

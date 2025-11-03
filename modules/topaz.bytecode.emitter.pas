@@ -845,8 +845,9 @@ function TTopazXParser.StmtType: TTopazStatement;
   var
     i: SizeInt;
     nstart: SizeInt = 0;
-    typ: TTopazTypeDeclExpression = nil;
-    subrec: TTopazRecordUnionDeclStatement = nil;
+    typ: TTopazTypeDeclExpression;
+    subrec: TTopazRecordUnionDeclStatement;
+    cnt: UInt32;
   begin
     Result := TTopazRecordUnionDeclStatement.Create(AName, FCurrent.Kind = stkUnion);
     Next;
@@ -879,6 +880,9 @@ function TTopazXParser.StmtType: TTopazStatement;
         end;
         else begin
           nstart := Length(names);
+          cnt := 1;
+          typ := nil;
+          subrec := nil;
 
           if Match([stkRoundLeft]) then begin
             while Match([stkRoundRight]) do begin
@@ -894,17 +898,37 @@ function TTopazXParser.StmtType: TTopazStatement;
           Expect(stkColon);
 
           try
+            if Match([stkRecord, stkUnion], False) then begin
+              subrec := TTopazRecordUnionDeclStatement(AnalyzeRecordUnion(FCurrent));
+
+              if Assigned(subrec.Initializer) or Assigned(subrec.Finalizer) then
+                raise ETopazSyntaxError.Create(subrec.StartPos, subrec.EndPos, secInvalidTypeDeclaration, []);
+            end else begin
+              typ := TTopazTypeDeclExpression(ElmtTypeDecl());
+
+              if Match([stkSquareLeft]) then begin
+                Expect(stkInteger);
+
+                if not TryStrToDWord(AnsiString(FPrevious.Term), cnt) then
+                  raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secInvalidNumber, [FPrevious.Term]);
+
+                Expect(stkSquareRight);
+              end;
+            end;
 
             if Length(names) = 0 then
               raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
 
             for i := nstart to High(names) do
               if Assigned(typ) then
-                res.Fields.Add(TTopazRecordUnionDeclStatementField.Create(names[i], typ))
+                res.Fields.Add(TTopazRecordUnionDeclStatementField.Create(names[i], SafeClone(typ), cnt))
               else
-                res.Fields.Add(TTopazRecordUnionDeclStatementField.Create(names[i], subrec));
+                res.Fields.Add(TTopazRecordUnionDeclStatementField.Create(names[i], TTopazRecordUnionDeclStatement(SafeClone(subrec)), cnt));
           finally
-
+            if Assigned(typ) then
+              FreeAndNil(typ);
+            if Assigned(subrec) then
+              FreeAndNil(subrec);
           end;
         end;
       end;
@@ -939,6 +963,11 @@ function TTopazXParser.StmtType: TTopazStatement;
       // todo
       else
         Result := AnalyzeBasicType(name);
+    end;
+
+    if Assigned(FLastAttributes) then begin
+      Result.Attributes := FLastAttributes;
+      FLastAttributes := nil;
     end;
 
     Expect(stkSemicolon);
@@ -3259,11 +3288,46 @@ var
 
     case s.BaseType.Kind of
       ekTypeDecl:
-        FVM.AddAliasType(name, Hash(TopazUpperCase(TTopazTypeDeclExpression(s.BaseType).Identifier.Term)), AModuleID);
+        FVM.AddAliasType(
+          name,
+          Hash(TopazUpperCase(TTopazTypeDeclExpression(s.BaseType).Identifier.Term)),
+          AModuleID
+        );
       ekTypeDeclArray:
-        FVM.AddArrayType(name, Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclArrayExpression(s.BaseType).ArrayType).Identifier.Term)), AModuleID);
+        FVM.AddArrayType(
+          name,
+          Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclArrayExpression(s.BaseType).ArrayType).Identifier.Term)),
+          AModuleID
+        );
+      ekTypeDeclMap:
+        FVM.AddMapType(
+          name,
+          Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(s.BaseType).KeyType).Identifier.Term)),
+          Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(s.BaseType).ValueType).Identifier.Term)),
+          AModuleID
+        );
       // todo
     end;
+  end;
+
+  procedure AnalyzeRecordUnionDeclStatement(s: TTopazRecordUnionDeclStatement);
+  var
+    name: TTopazSourceString;
+    hname: UInt32;
+    fields, subfields: array of Pointer;
+    i: SizeInt;
+  begin
+    name := TopazUpperCase(s.Name.Term);
+    hname := Hash(name);
+    HandleDuplicatedTypes(s, hname, name);
+    SetLength(fields, s.Fields.Count);
+
+    for i := Low(fields) to High(fields) do begin
+      if s.Fields[i].Decl.HasSubDecl then ;
+        //fields[i] := ;
+    end;
+
+    //FVM.AddRecordType(name, s.IsUnion, fields, AModuleID);
   end;
 
   procedure AnalyzeStatement(s: TTopazStatement; var r: TUsedRegisters);
@@ -3388,8 +3452,6 @@ var
 
         AddVirtualCode(VirtualCode);
       end;
-      skFuncDecl:
-        AnalyzeFuncStatement(TTopazFuncDeclStatement(s));
       skExit, skStop: begin
         AnalyzeDocPos(s.StartPos);
         VirtualCode.Reset;
@@ -3411,8 +3473,6 @@ var
         UpdateVirtualCodeBreakpoint(VirtualCode, s);
         AddVirtualCode(VirtualCode);
       end;
-      skBasicTypeDecl:
-        AnalyzeBasicTypeDeclStatement(TTopazBasicTypeDeclStatement(s));
       skIf: begin
         VirtualCode.Reset;
         VirtualCode.Instruction := viTest;
@@ -3484,6 +3544,12 @@ var
 
         ACode[prevpos].Source.Immediate := Length(ACode);
       end;
+      skFuncDecl:
+        AnalyzeFuncStatement(TTopazFuncDeclStatement(s));
+      skBasicTypeDecl:
+        AnalyzeBasicTypeDeclStatement(TTopazBasicTypeDeclStatement(s));
+      skRecordUnionDecl:
+        AnalyzeRecordUnionDeclStatement(TTopazRecordUnionDeclStatement(s));
 
     end;
 

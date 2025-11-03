@@ -208,6 +208,16 @@ type
     GetterPtr, SetterPtr: TTopazVirtualByteCode;
   end;
 
+  PTopazInterface = ^TTopazInterface;
+
+  { TTopazInterface }
+
+  TTopazInterface = record
+  public
+    IID: TGuid;
+    RTTI: TTopazMethodTable;
+  end;
+
   PTopazInterfaceEntry = ^TTopazInterfaceEntry;
 
   { TTopazInterfaceEntry }
@@ -275,11 +285,15 @@ type
     function GetPreprocessorEx: Pointer; virtual;
     function GetObjectDataPtr(AObject: Pointer): Pointer; virtual;
     function GetObjectKind(AObject: Pointer): Byte; virtual;
+
     function AddAliasType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; virtual;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; virtual;
     function AddMapType(AName: UnicodeString; AKeysID, AValuesID: UInt32;
+      AModuleID: UInt32 = 0): Boolean; virtual;
+    function AddRecordType(AName: UnicodeString; AUnion: Boolean;
+      AFields: array of Pointer; AInit, AFinal: TTopazVirtualByteCode;
       AModuleID: UInt32 = 0): Boolean; virtual;
 
     function CreateObjectUnicode(AText: UnicodeString): Pointer; virtual;
@@ -290,6 +304,8 @@ type
     function CreateObjectLongNatural(ANumber: QWord): Pointer; virtual;
     function CreateObjectFloat(ANumber: Double): Pointer; virtual;
     function CreateObjectBoolean(AValue: Boolean): Pointer; virtual;
+    function CreateRecordField(AName: UnicodeString; AType: Pointer; ASize: SizeInt): Pointer; virtual; overload;
+    function CreateRecordField(AName: UnicodeString; ASubFields: array of Pointer): Pointer; virtual; overload;
     function RetrieveNilObject: Pointer; virtual;
 
     property FunctionPrototype[const AID: UInt64]: PTopazFunctionPrototype read GetFunctionPrototype write SetFunctionPrototype;
@@ -805,19 +821,26 @@ end;
 function TTopazVirtualMachineBase.AddAliasType(AName: UnicodeString; ATypeID:
   UInt32; AModuleID: UInt32): Boolean;
 begin
-  Result := false;
+  Result := False;
 end;
 
 function TTopazVirtualMachineBase.AddArrayType(AName: UnicodeString;
   ATypeID: UInt32; AModuleID: UInt32): Boolean;
 begin
-  Result := false;
+  Result := False;
 end;
 
 function TTopazVirtualMachineBase.AddMapType(AName: UnicodeString; AKeysID,
   AValuesID: UInt32; AModuleID: UInt32): Boolean;
 begin
-  Result := false;
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.AddRecordType(AName: UnicodeString; AUnion:
+  Boolean; AFields: array of Pointer; AInit, AFinal: TTopazVirtualByteCode;
+  AModuleID: UInt32): Boolean;
+begin
+  Result := False;
 end;
 
 function TTopazVirtualMachineBase.CreateObjectUnicode(AText: UnicodeString):
@@ -859,6 +882,18 @@ begin
 end;
 
 function TTopazVirtualMachineBase.CreateObjectBoolean(AValue: Boolean): Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateRecordField(AName: UnicodeString; AType
+  : Pointer; ASize: SizeInt): Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateRecordField(AName: UnicodeString;
+  ASubFields: array of Pointer): Pointer;
 begin
   Result := nil;
 end;
