@@ -1494,6 +1494,7 @@ type
   protected
     procedure InitInstructionMethods; virtual;
     procedure InitSystem; inline;
+    procedure InitCoreModules; inline;
     procedure InitGlobals; inline;
     procedure InitLiterals; inline;
 
@@ -6332,15 +6333,10 @@ begin
   inherited InitializeObject(AObject);
 
   AObject.FData := AllocMem(TypeSize);
-
-  //if Assigned(FConstructorCode) then
-    //FVM.RunCode(); // todo!
 end;
 
 procedure TTopazXTypeRecord.FinalizeObject(AObject: TTopazXObject);
 begin
-
-
   FreeMemAndNil(AObject.FData);
 
   inherited FinalizeObject(AObject);
@@ -8062,6 +8058,9 @@ begin
           if (AState.Code[AState.Position].Instruction = viMapCall) or (Length(Args) <> 1) or not Args[0].PerformCast(TTopazXType(typptr), Obj) then
             InternalRaiseTopazException(AState, recInvalidTypeCast, [TTopazXType(typptr).Name]);
 
+          if Obj.CoreObjectKind in [okRecord, okUnion] then
+            RunCode(TTopazXTypeRecord(Obj.Typ.WithoutAlias).ConstructorCode, AState.FileName, AState.SourceCode, AState.Emmiter);
+
           InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
           InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
           exit;
@@ -8255,6 +8254,24 @@ begin
   RegisterStdSystem(Self);
 end;
 
+procedure TTopazXVirtualMachine.InitCoreModules;
+var
+  CoreModule, NewModule: TTopazXModule;
+begin
+  CoreModule := TTopazXModule.Create(Self, '', 'CORE');
+  Modules[Hash('CORE')] := CoreModule;
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.REGEX');
+  Modules[Hash('CORE.REGEX')] := NewModule;
+  CoreModule.AddVariable(TTopazXConstant.Create('REGEX', TTopazXTypeModule.Global, NewModule.ModuleObject));
+  RegisterStdRegex(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.GUI');
+  Modules[Hash('CORE.GUI')] := NewModule;
+  CoreModule.AddVariable(TTopazXConstant.Create('GUI', TTopazXTypeModule.Global, NewModule.ModuleObject));
+  RegisterStdGUI(Self);
+end;
+
 procedure TTopazXVirtualMachine.InitGlobals;
 begin
   // built-in managed types
@@ -8291,6 +8308,9 @@ begin
 
   // aliases
   AddGlobalType(TTopazXTypeString.Create(tscUnicode, 'STRING'));
+
+  // core modules
+  InitCoreModules;
 end;
 
 procedure TTopazXVirtualMachine.InitLiterals;

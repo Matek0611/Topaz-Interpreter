@@ -11,18 +11,18 @@ program topazx;
 {$mode objfpc}{$H+}{$Q-}{$R-}
 {$codepage utf8}
 {$macro on}
-{$WARN 4105 off : Implicit string type conversion with potential data loss from "$1" to "$2"}
+{$warn 4105 off : Implicit string type conversion with potential data loss from "$1" to "$2"}
 
 uses
-  {$IFDEF UNIX}
-  cthreads,
-  {$ENDIF}
-  {$IFDEF DARWIN}
+  {$ifdef Unix}
+  cthreads, initc,
+  {$endif}
+  {$ifdef Darwin}
   MacOSAll, CocoaAll,
-  {$ENDIF}
-  {$IFDEF WINDOWS}
+  {$endif}
+  {$ifdef Windows}
   Windows,
-  {$ENDIF}
+  {$endif}
   Classes, SysUtils, CustApp, Math,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI, Topaz.UI,
   Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types;
@@ -52,7 +52,7 @@ type
 
 var
   Application: TTopazXApplication;
-  {$IFDEF WINDOWS} OldConsoleEncoding: TSystemCodePage; {$ENDIF}
+  {$ifdef Windows} OldConsoleEncoding: TSystemCodePage; {$endif}
 
 procedure VMWarningEvent(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
   APos: TTopazSourcePosition);
@@ -197,7 +197,7 @@ begin
   if HasOption('virtual-terminal') then
     TerminalVirtualProcessing := true;
 
-  CUIEnabled := HasOption('cui-repl');
+  CUIEnabled := False;//HasOption('cui-repl');
 
   VM := TTopazXVirtualMachine.Create;
 
@@ -250,11 +250,11 @@ begin
   if pom <> '' then
     TranslateErrorsRes(pom{%H-});
 
-  {$IF defined(DEBUG)}
+  {$if defined(DEBUG)}
   if FileExists(Location + 'heapinfo.txt') then
     DeleteFile(Location + 'heapinfo.txt');
   SetHeapTraceOutput(Location + 'heapinfo.txt');
-  {$ENDIF}
+  {$endif}
 end;
 
 destructor TTopazXApplication.Destroy;
@@ -287,13 +287,22 @@ begin
     ConsoleErrorLine(UnicodeFormat(TopazOtherErrorName + ': ' + '%s', [StringReplace(E.ToString, LineEnding, ' ', [rfReplaceAll])]), ConsoleRGB(255, 0, 0));
 end;
 
+{$ifdef Unix}
+const
+  LC_ALL = 6;
+procedure setlocale(cat: integer; p: PAnsiChar); cdecl; external clib;
+{$endif}
+
 begin
-  {$IFDEF WINDOWS}
+  {$ifdef Windows}
   SetConsoleTitle(PChar('Topaz ' + '%d.%d'.Format([TOPAZ_MAJOR, TOPAZ_MINOR])));
 
   OldConsoleEncoding := GetConsoleOutputCP;
   SetConsoleOutputCP(CP_UTF16);
-  {$ENDIF}
+  {$endif}
+  {$ifdef Unix}
+  setlocale(LC_ALL, '');
+  {$endif}
 
   //with TopazApplication^ do begin
   //  with CreateWindow(nil)^ do begin
@@ -333,12 +342,12 @@ begin
     Application.Free;
   end;
 
-  {$IFDEF WINDOWS}
+  {$ifdef Windows}
   SetConsoleOutputCP(OldConsoleEncoding);
   {$ENDIF}
 
-  {$IFDEF DEBUG_STOP}
+  {$ifdef DEBUG_STOP}
   ConsoleReadChar;
-  {$ENDIF}
+  {$endif}
 end.
 

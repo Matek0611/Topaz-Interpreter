@@ -112,14 +112,14 @@ end;
 
 procedure TTopazXManagedObject.Connect;
 begin
-  if FIsLiteral then exit;
+  if FIsLiteral or IsCollectionEnabled then exit;
 
   InterlockedIncrement64(FConnections);
 end;
 
 procedure TTopazXManagedObject.Disconnect;
 begin
-  if FIsLiteral then exit;
+  if FIsLiteral or IsCollectionEnabled then exit;
 
   if InterlockedDecrement64(FConnections) < 1 then begin
     InterlockedExchange64(FConnections, 0);

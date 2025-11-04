@@ -3311,23 +3311,57 @@ var
   end;
 
   procedure AnalyzeRecordUnionDeclStatement(s: TTopazRecordUnionDeclStatement);
+
+    function AnalyzeRecordField(AFieldDecl: TTopazRecordUnionDeclStatementField): Pointer;
+    var
+      typ: Pointer = nil;
+    begin
+      if AFieldDecl.Decl.HasSubDecl then begin
+
+      end else begin
+        //typ := ;
+        Result := FVM.CreateRecordField(TopazUpperCase(AFieldDecl.Name.Term), typ, AFieldDecl.Count);
+      end;
+    end;
+
   var
     name: TTopazSourceString;
     hname: UInt32;
-    fields, subfields: array of Pointer;
+    fields: array of Pointer = nil;
     i: SizeInt;
+    initc, finalc: TTopazVirtualByteCode;
+    VirtualCode: TTopazXVirtualCode;
   begin
     name := TopazUpperCase(s.Name.Term);
     hname := Hash(name);
     HandleDuplicatedTypes(s, hname, name);
     SetLength(fields, s.Fields.Count);
+    VirtualCode.Reset;
 
-    for i := Low(fields) to High(fields) do begin
-      if s.Fields[i].Decl.HasSubDecl then ;
-        //fields[i] := ;
-    end;
+    for i := Low(fields) to High(fields) do
+      fields[i] := AnalyzeRecordField(s.Fields[i]);
 
-    //FVM.AddRecordType(name, s.IsUnion, fields, AModuleID);
+    if Assigned(s.Initializer) then begin
+      Emit(s.Initializer, initc, AModuleID);
+      if not (s.Initializer.Kind in [skProtected, skBlock]) then begin
+        VirtualCode.Instruction := viPushSF;
+        Insert(VirtualCode, initc, 0);
+        VirtualCode.Instruction := viPopSF;
+        Insert(VirtualCode, initc, Length(initc));
+      end;
+    end else initc := nil;
+
+    if Assigned(s.Finalizer) then begin
+      Emit(s.Finalizer, finalc, AModuleID);
+      if not (s.Finalizer.Kind in [skProtected, skBlock]) then begin
+        VirtualCode.Instruction := viPushSF;
+        Insert(VirtualCode, finalc, 0);
+        VirtualCode.Instruction := viPopSF;
+        Insert(VirtualCode, finalc, Length(finalc));
+      end;
+    end else finalc := nil;
+
+    FVM.AddRecordType(name, s.IsUnion, fields, initc, finalc, AModuleID);
   end;
 
   procedure AnalyzeStatement(s: TTopazStatement; var r: TUsedRegisters);

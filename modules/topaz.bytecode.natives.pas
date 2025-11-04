@@ -25,10 +25,13 @@ uses
 procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdIO(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdTypes(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdRegex(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdGUI(AVM: TTopazVirtualMachineBase);
 
 implementation
 
-uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.NativesAPI;
+uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.NativesAPI,
+  Topaz.UI;
 
 procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
 var
@@ -131,6 +134,20 @@ begin
   vm.AddAliasType('AUTOMAP', TopazBasicHashAutoMap);
   vm.AddMapType('', TopazInbuiltBasicHashes[okUnicodeString], TopazInbuiltBasicHashes[okAuto]);
   vm.AddAliasType('!MAPARGS', TopazBasicHashMapArgs);
+
+end;
+
+procedure RegisterStdRegex(AVM: TTopazVirtualMachineBase);
+var
+  vm: TTopazXVirtualMachine absolute AVM;
+begin
+
+end;
+
+procedure RegisterStdGUI(AVM: TTopazVirtualMachineBase);
+var
+  vm: TTopazXVirtualMachine absolute AVM;
+begin
 
 end;
 

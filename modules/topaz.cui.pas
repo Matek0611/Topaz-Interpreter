@@ -117,8 +117,9 @@ type
     class operator :=(AValue: TTCUIChar): UnicodeChar;
   end;
 
+  PTCUIChar = ^TTCUIChar;
   TTCUIChars = array of TTCUIChar;
-  TTCUICharOffsets = array of ^TTCUIChar;
+  TTCUICharOffsets = array of PTCUIChar;
 
   { TTCUICharBuffer }
 
@@ -176,6 +177,13 @@ type
       AShortcutKeyPosition: Integer = -1);
   end;
 
+  { TTCUIDrawTextInfo }
+
+  TTCUIDrawTextInfo = packed record
+  public
+
+  end;
+
   TTCUILineType = (
     ltSimple,
     ltSingle, ltSingleRounded, ltSingleHeavy,
@@ -222,7 +230,7 @@ type
       AColor: TTCUIColorSet): Boolean;
     function WriteSpecialSymbol(AX, AY: Integer; ASymbol: TTCUISpecialSymbol;
       AColor: TTCUIColorSet): Boolean; inline;
-    procedure WriteText(const AText: UnicodeString; const AParams: TTCUITextParams);
+    procedure WriteText(const AText: UnicodeString; constref AParams: TTCUITextParams);
 
     procedure ResetClip; inline;
     procedure UpdateClipRect(ARect: TRect); inline;
@@ -525,7 +533,6 @@ type
     property OnTextUpdated: TTCUIControlTextUpdated read FOnTextUpdated write FOnTextUpdated;
   end;
 
-  //TTCUIControl
 
 const
   TCUILineCodes: array[TTCUILineType] of array[TTCUILinePosition] of UnicodeChar = (
@@ -974,8 +981,8 @@ begin
   Result := WriteCharacter(AX, AY, TCUISpecialSymbols[ASymbol], AColor);
 end;
 
-procedure TTCUIRenderer.WriteText(const AText: UnicodeString;
-  const AParams: TTCUITextParams);
+procedure TTCUIRenderer.WriteText(const AText: UnicodeString; constref AParams:
+  TTCUITextParams);
 begin
 
 end;
@@ -1064,7 +1071,7 @@ begin
 
   if AColor.IsTransparent then
     while crect.Height > 0 do begin
-      Move(ARenderer.FOffsets[crect.Top, crect.Left], FOffsets[AY, AX], crect.Width * sizeof(TTCUIChar));
+      System.Move(ARenderer.FOffsets[crect.Top, crect.Left], FOffsets[AY, AX], crect.Width * sizeof(TTCUIChar));
       crect.Top += 1;
       crect.Height := crect.Height - 1;
       AY += 1;
@@ -1464,17 +1471,30 @@ end;
 
 procedure TTCUIVirtualTerminal.Uninitialize;
 begin
-  inherited Uninitialize;
+
 end;
 
 constructor TTCUIVirtualTerminal.Create;
 begin
   inherited Create;
+
+
 end;
 
 function TTCUIVirtualTerminal.Initialize: Boolean;
+var
+  w, h: Int32;
+  c: TTCUIChar;
 begin
-  Result := inherited Initialize;
+  Result := False;
+
+
+
+  c := TTCUIChar.Create(' ', TTCUIColorSet.Monochromatic);
+  FCurrentSurface.Recreate(w, h, c);
+  FMemorySurface.Recreate(w, h, c);
+
+  Result := True;
 end;
 
 procedure TTCUIVirtualTerminal.FlushScreen;
@@ -1535,6 +1555,8 @@ begin
 end;
 
 function TTCUIWindowsTerminal.Initialize: Boolean;
+var
+  csbi: CONSOLE_SCREEN_BUFFER_INFOEX;
 begin
   Result := inherited Initialize;
 
@@ -1542,6 +1564,11 @@ begin
     exit;
   if not SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), FMemoryStdMode or ENABLE_WINDOW_INPUT or ENABLE_MOUSE_INPUT or ENABLE_EXTENDED_FLAGS) then
     exit;
+
+  csbi := SizeOf(csbi);
+  GetConsoleScreenBufferInfoEx(GetStdHandle(STD_OUTPUT_HANDLE), csbi);
+
+  // todo...
 
   FInitialized := True;
 end;
