@@ -860,6 +860,7 @@ function TTopazXParser.StmtType: TTopazStatement;
           if Assigned(res.Initializer) then
             raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secDuplicateIdentifier, [FCurrent.Term]);
 
+          Next;
           Expect(stkColon);
 
           if Match([stkBegin]) then
@@ -871,6 +872,7 @@ function TTopazXParser.StmtType: TTopazStatement;
           if Assigned(res.Finalizer) then
             raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secDuplicateIdentifier, [FCurrent.Term]);
 
+          Next;
           Expect(stkColon);
 
           if Match([stkBegin]) then
@@ -885,7 +887,7 @@ function TTopazXParser.StmtType: TTopazStatement;
           subrec := nil;
 
           if Match([stkRoundLeft]) then begin
-            while Match([stkRoundRight]) do begin
+            while FCurrent.Kind <> stkEOF do begin
               AddField;
 
               if not Match([stkComma]) then begin
@@ -969,8 +971,6 @@ function TTopazXParser.StmtType: TTopazStatement;
       Result.Attributes := FLastAttributes;
       FLastAttributes := nil;
     end;
-
-    Expect(stkSemicolon);
   end;
 
   function MultipleTypes: TTopazStatement;
@@ -3315,11 +3315,32 @@ var
     function AnalyzeRecordField(AFieldDecl: TTopazRecordUnionDeclStatementField): Pointer;
     var
       typ: Pointer = nil;
+      subfields: array of Pointer = nil;
+      i, j: SizeInt;
     begin
-      if AFieldDecl.Decl.HasSubDecl then begin
+      Result := nil;
 
+      if AFieldDecl.Decl.HasSubDecl then begin
+        SetLength(subfields, AFieldDecl.Decl.SubDecl.Fields.Count);
+
+        for i := Low(subfields) to High(subfields) do begin
+          subfields[i] := AnalyzeRecordField(AFieldDecl.Decl.SubDecl.Fields[i]);
+
+          if not Assigned(subfields[i]) then begin
+            for j := Low(subfields) to i - 1 do
+              FreeAndNil(subfields[i]);
+            exit;
+          end;
+        end;
+
+        Result := FVM.CreateRecordField(TopazUpperCase(AFieldDecl.Name.Term), subfields);
       end else begin
-        //typ := ;
+        try
+          typ := FVM.GetType(AModuleID, GetType(AFieldDecl.Decl.Typ));
+        except
+          exit;
+        end;
+
         Result := FVM.CreateRecordField(TopazUpperCase(AFieldDecl.Name.Term), typ, AFieldDecl.Count);
       end;
     end;
@@ -3328,7 +3349,7 @@ var
     name: TTopazSourceString;
     hname: UInt32;
     fields: array of Pointer = nil;
-    i: SizeInt;
+    i, j: SizeInt;
     initc, finalc: TTopazVirtualByteCode;
     VirtualCode: TTopazXVirtualCode;
   begin
@@ -3338,8 +3359,15 @@ var
     SetLength(fields, s.Fields.Count);
     VirtualCode.Reset;
 
-    for i := Low(fields) to High(fields) do
+    for i := Low(fields) to High(fields) do begin
       fields[i] := AnalyzeRecordField(s.Fields[i]);
+
+      if not Assigned(fields[i]) then begin
+        for j := Low(fields) to i - 1 do
+          FreeAndNil(fields[i]);
+        raise ETopazSyntaxError.Create(s.Fields[i].Name.StartPos, s.Fields[i].Name.EndPos, secInvalidTypeDeclaration, []);
+      end;
+    end;
 
     if Assigned(s.Initializer) then begin
       Emit(s.Initializer, initc, AModuleID);

@@ -112,14 +112,16 @@ end;
 
 procedure TTopazXManagedObject.Connect;
 begin
-  if FIsLiteral or IsCollectionEnabled then exit;
+  if FIsLiteral or not IsCollectionEnabled then
+    exit;
 
   InterlockedIncrement64(FConnections);
 end;
 
 procedure TTopazXManagedObject.Disconnect;
 begin
-  if FIsLiteral or IsCollectionEnabled then exit;
+  if FIsLiteral or not IsCollectionEnabled then
+    exit;
 
   if InterlockedDecrement64(FConnections) < 1 then begin
     InterlockedExchange64(FConnections, 0);
@@ -141,7 +143,7 @@ end;
 
 function TTopazXManagedObject.IsCollectable: Boolean;
 begin
-  Result := not IsManaged and not FIsLiteral;
+  Result := not IsManaged and not FIsLiteral and IsCollectionEnabled;
 end;
 
 function TTopazXManagedObject.IsCollectionEnabled: Boolean;

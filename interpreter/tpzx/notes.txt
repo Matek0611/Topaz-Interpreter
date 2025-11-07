@@ -266,7 +266,7 @@ PrintLine("x = ${4+a}, ${a}.");
 
 type Point2D = record(
   (X, Y): Double,
-  constructor: initrec(ref self),
+  constructor: 0,
   destructor: begin end
 );
 
