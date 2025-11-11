@@ -8334,7 +8334,7 @@ begin
       Modules[RunState.CurrentModule] := CurrentXModule;
     end;
 
-    RunState.StackFrames.Add(TTopazXStackFrame.Create(Self, CurrentXModule.MainFrame)); // todo: fix missing vars -> global ones should be added to the mainframe
+    RunState.StackFrames.Add(CurrentXModule.MainFrame);
 
     with RunState.ActiveStackFrame.Chunk do begin
       RuntimeCode := RunState.Code;
@@ -8363,8 +8363,11 @@ begin
   finally
     InstructionMethods[viCSl](RunState);
 
-    if Assigned(RunState.StackFrames) then
+    if Assigned(RunState.StackFrames) then begin
+      if RunState.StackFrames[0] = CurrentXModule.MainFrame then
+        RunState.StackFrames[0] := nil;
       FreeAndNil(RunState.StackFrames);
+    end;
   end;
 end;
 

@@ -56,10 +56,11 @@ type
     // window events
     uieHitTest, uieCloseQuery,
     // bounds events
-    uieResize, uieMoved, uieMoving,
+    uieResized, uieResizing, uieMoved, uieMoving,
     // mouse events
     uieMouseEnter, uieMouseLeave, uieMouseMove, uieMouseDown, uieMouseUp,
     uieClick,
+    // touch screen events
     uieTouch, uieGesture
   );
 
@@ -114,7 +115,7 @@ type
     LocalOrigin, GlobalOrigin: TPoint;
     LocalPosition, GlobalPosition: TPoint;
     MouseButtons: UInt8;
-    MouseClicks: UInt8;
+    MouseClicks: UInt16;
     ScrollingDeltaX, ScrollingDeltaY: Double;
     ShiftKey: Boolean;
     AltKey: Boolean;
@@ -195,7 +196,7 @@ type
   TTopazUIWindowUpdateParts = set of TTopazUIWindowUpdatePart;
 
   TTopazUIWindowEffect = (
-    weDark = 1, weShadow, weBlur
+    weDark = 1, weShadow, weBlur, weBackdrop
   );
   TTopazUIWindowEffects = set of TTopazUIWindowEffect;
 

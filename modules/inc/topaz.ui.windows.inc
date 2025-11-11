@@ -125,6 +125,8 @@ var
   SetGestureConfig: function (AHandle: HWND; dwReserved: DWORD; cIDs: UINT; var pGestureConfig: GESTURECONFIG; cbSize: UINT): BOOL; stdcall;
 
 const
+  WIN_CLICK_TIMER_ID = $CC0CC0CC;
+
   MONITOR_DEFAULTTONULL = 0;
   MONITOR_DEFAULTTOPRIMARY = 1;
   MONITOR_DEFAULTTONEAREST = 2;
@@ -251,13 +253,17 @@ type
   TTopazWin32WindowMetadata = packed record
   public
     GestureState: TTopazWin32GestureState;
+    ClickCount: UInt16;
   public
     procedure Init;
   end;
 
+  PTopazWin32WindowMetadata = ^TTopazWin32WindowMetadata;
+
 procedure TTopazWin32WindowMetadata.Init;
 begin
   FillChar(GestureState, SizeOf(GestureState), 0);
+  ClickCount := 0;
 end;
 
 function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
@@ -281,6 +287,19 @@ var
   tpointerscount: UINT32 = 100;
   tinputs: array of TOUCHINPUT = nil;
   tpointers: array[0..99] of TPOINTER_TOUCH_INFO;
+
+  procedure UpdateEventMousePosition;
+  begin
+    if GetCursorPos(EventEx.GlobalPosition) then begin
+      Self^.MousePosition := EventEx.GlobalPosition;
+      ScreenToClient(AHandle, Self^.MousePosition);
+    end else begin
+      Self^.MousePosition := TPoint.Create(-1, -1);
+      EventEx.GlobalPosition := Self^.MousePosition;
+    end;
+    EventEx.LocalPosition := Self^.MousePosition;
+  end;
+
 begin
   if AMessage = WM_CREATE then begin
     Self := {%H-}PCREATESTRUCT(ALParam)^.lpCreateParams;
@@ -405,44 +424,57 @@ begin
     end;
     WM_NCMOUSEMOVE, WM_MOUSEMOVE: if Assigned(Self) then begin
       EventEx := TTopazUIEvent.Create(uieMouseMove, Self);
-
-      if GetCursorPos(EventEx.GlobalPosition) then begin
-        Self^.MousePosition := EventEx.GlobalPosition;
-        ScreenToClient(AHandle, Self^.MousePosition);
-      end else begin
-        Self^.MousePosition := TPoint.Create(-1, -1);
-        EventEx.GlobalPosition := Self^.MousePosition;
-      end;
-
-      EventEx.LocalPosition := Self^.MousePosition;
+      UpdateEventMousePosition;
       Self^.Base.SendEvent(EventEx);
     end;
     WM_SETCURSOR: begin
       SetCursor(LoadCursor(0, IDC_ARROW));
 
     end;
-    WM_MOVE: begin
+    WM_MOVE, WM_MOVING: begin
       GetWindowRect(AHandle, wrect);
       InvalidateRect(AHandle, wrect, true);
 
       Self^.Base.Box.Left := Round(DescaleValue(Self^.Base.Handle, wrect.Left));
       Self^.Base.Box.Top := Round(DescaleValue(Self^.Base.Handle, wrect.Top));
 
-      EventEx := TTopazUIEvent.Create(uieMove, Self);
+      EventEx := TTopazUIEvent.Create(specialize IfThen<TTopazUIEventType>(AMessage = WM_MOVE, uieMoved, uieMoving), Self);
       EventEx.GlobalOrigin := TPoint.Create(Self^.Base.Box.Left, Self^.Base.Box.Top);
       EventEx.LocalOrigin := EventEx.GlobalOrigin;
       Self^.Base.SendEvent(EventEx);
     end;
-    WM_SIZE: begin
+    WM_SIZE, WM_SIZING: begin
       GetClientRect(AHandle, wrect);
       InvalidateRect(AHandle, wrect, true);
 
       Self^.Base.Box.Width := Round(DescaleValue(Self^.Base.Handle, wrect.Width));
       Self^.Base.Box.Height := Round(DescaleValue(Self^.Base.Handle, wrect.Height));
 
-      EventEx := TTopazUIEvent.Create(uieMove, Self);
+      EventEx := TTopazUIEvent.Create(specialize IfThen<TTopazUIEventType>(AMessage = WM_SIZE, uieResized, uieResizing), Self);
       EventEx.Dimensions := TPoint.Create(Self^.Base.Box.Width, Self^.Base.Box.Height);
       Self^.Base.SendEvent(EventEx);
+    end;
+    WM_LBUTTONDOWN: begin
+      if Assigned(Self) then begin
+        Inc(PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount);
+        KillTimer(AHandle, WIN_CLICK_TIMER_ID);
+        SetTimer(AHandle, WIN_CLICK_TIMER_ID, GetDoubleClickTime, nil);
+
+        EventEx := TTopazUIEvent.Create(uieClick, Self);
+        EventEx.MouseClicks := PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount;
+        UpdateEventMousePosition;
+        Self^.Base.SendEvent(EventEx);
+      end;
+
+
+    end;
+    WM_TIMER: begin
+      if AWParam = WIN_CLICK_TIMER_ID then begin
+        KillTimer(AHandle, WIN_CLICK_TIMER_ID);
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount := 0;
+      end;
+
+
     end;
     WM_TOUCH:
     if Assigned(Self) and (Self^.Base.TouchMode = etmAdvanced) then begin
@@ -540,7 +572,6 @@ begin
       if Self^.Base.SendEvent(EventEx) then
         exit(0);
     end;
-
   end;
 
   Result := DefWindowProcW(AHandle, AMessage, AWParam, ALParam);
@@ -631,6 +662,9 @@ begin
   Base.Box.Width := TOPAZ_WINDOW_WIDTH_DEF;
   Base.Box.Height := TOPAZ_WINDOW_HEIGHT_DEF;
 
+  New(PTopazWin32WindowMetadata(Base.Metadata));
+  PTopazWin32WindowMetadata(Base.Metadata)^.Init;
+
   Titlebar.Title := TOPAZ_WINDOW_TITLE;
   Titlebar.Buttons := [wtbMinimize, wtbZoom, wtbClose];
   Titlebar.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
@@ -663,6 +697,8 @@ procedure TTopazUIWindow.Done;
 begin
   if not Base.Initialized then
     exit;
+
+  Dispose(PTopazWin32WindowMetadata(Base.Metadata));
 
   if Assigned(UnregisterTouchWindow) and Assigned(IsTouchWindow) and IsTouchWindow(Base.Handle, nil) then
     UnregisterTouchWindow(Base.Handle);
@@ -765,9 +801,9 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     CS_DROPSHADOW = $00020000;
     DWMWCP_ROUND: Byte = 2;
     DARK_BOOL: Boolean = true;
-    BACKDROP_VALUE: Int32 = 4;
     FULL_MARGINS: TMargins = (cxLeftWidth: -1; cxRightWidth: -1; cyTopHeight: -1; cyBottomHeight: -1);
   var
+    BACKDROP_VALUE: Int32 = 4;
     hostbrush: Boolean;
     shadowclsl: LONG_PTR;
   begin
@@ -780,7 +816,9 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     hostbrush := weBlur in Effects;
     DwmSetWindowAttribute(Base.Handle, DWMWA_USE_HOSTBACKDROPBRUSH, @hostbrush, SizeOf(hostbrush));
 
-    if weBlur in Effects then begin
+    if hostbrush then begin
+      if weBackdrop in Effects then
+        BACKDROP_VALUE := 3;
       DwmExtendFrameIntoClientArea(Base.Handle, @FULL_MARGINS);
       DwmSetWindowAttribute(Base.Handle, DWMWA_SYSTEMBACKDROP_TYPE, @BACKDROP_VALUE, SizeOf(BACKDROP_VALUE));
     end;
@@ -941,5 +979,15 @@ begin
   end;
 
   Terminated := true;
+end;
+
+procedure TTopazUIApplication.UpdateEvents;
+var
+  message: TMSG;
+begin
+  if GetMessageW(message{%H-}, 0, 0, 0) then begin
+    TranslateMessage(message);
+    DispatchMessageW(message);
+  end;
 end;
 

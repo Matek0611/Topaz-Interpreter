@@ -315,7 +315,7 @@ begin
   //    Border.Color := $FA00AA55;
   //    Color := $aabbccaa;
   //    //Opacity := 250;
-  //    //Effects := [weBlur, weDark];
+  //    Effects := [weBlur, weDark, weBackdrop];
   //    Base.TouchMode := etmAdvanced;
   //    Update(wupAll);
   //    Center();

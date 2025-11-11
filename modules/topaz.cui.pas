@@ -1556,7 +1556,7 @@ end;
 
 function TTCUIWindowsTerminal.Initialize: Boolean;
 var
-  csbi: CONSOLE_SCREEN_BUFFER_INFOEX;
+  csbi: _CONSOLE_SCREEN_BUFFER_INFOEX;
 begin
   Result := inherited Initialize;
 
@@ -1565,8 +1565,8 @@ begin
   if not SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), FMemoryStdMode or ENABLE_WINDOW_INPUT or ENABLE_MOUSE_INPUT or ENABLE_EXTENDED_FLAGS) then
     exit;
 
-  csbi := SizeOf(csbi);
-  GetConsoleScreenBufferInfoEx(GetStdHandle(STD_OUTPUT_HANDLE), csbi);
+  csbi.cbSize := SizeOf(csbi);
+  GetConsoleScreenBufferInfoEx(GetStdHandle(STD_OUTPUT_HANDLE), @csbi);
 
   // todo...
 
