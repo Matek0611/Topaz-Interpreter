@@ -377,13 +377,15 @@ type
 
   generic TTopazArrayHelper<T> = bitpacked record
   public type
-    THelperArray = packed array of T;
+    THelperArray = array of T;
+    TArrayItemCompare = function (A: T; const B: Pointer): TValueRelationship;
   public
     class procedure PushBack(var AArray: THelperArray; const AElement: T); static; inline;
     class procedure PopBack(var AArray: THelperArray); static; inline;
     class function Convert(AArray: array of T; APopCount: SizeInt; APushElements: array of T): THelperArray; static;
     class procedure FinalizeElements(var AArray: THelperArray); static;
     class function FindElement(var AArray: THelperArray; const AElement: T): SizeInt; static;
+    class function BinaryFindElement(var AArray: THelperArray; const AElement: Pointer; AComparator: TArrayItemCompare): SizeInt; static;
   end;
 
   TTopazBooleanArrayHelper = specialize TTopazArrayHelper<Boolean>;
@@ -2250,6 +2252,27 @@ begin
 
   for i := Low(AArray) to High(AArray) do
     if AArray[i] = AElement then exit(i);
+end;
+
+class function TTopazArrayHelper.BinaryFindElement(var AArray: THelperArray;
+  const AElement: Pointer; AComparator: TArrayItemCompare): SizeInt;
+var
+  l, r, s: SizeInt;
+begin
+  Result := -1;
+
+  l := 0;
+  r := Length(AArray) - 1;
+
+  while l <= r do begin
+    s := Floor64((l + r) / 2);
+
+    case AComparator(AArray[s], AElement) of
+      -1: l := s + 1;
+      0: exit(s);
+      1: r := s - 1;
+    end;
+  end;
 end;
 
 { TTopazArrayWrapper }

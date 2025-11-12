@@ -183,7 +183,10 @@ type
   public
     Base: TTopazUIBase;
     Parent: PTopazUIElement;
-    //Properties: ;
+    Children: array of PTopazUIElement;
+  public
+    //procedure Init;
+    //procedure Done;
   end;
 
   TTopazUIWindowUpdatePart = (

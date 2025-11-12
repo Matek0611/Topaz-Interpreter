@@ -306,8 +306,8 @@ begin
 
   //with TopazApplication^ do begin
   //  with CreateWindow(nil)^ do begin
-  //    //Titlebar.Buttons -= [wtbClose, wtbZoom];
-  //    //Titlebar.Visible := false;
+  //    Titlebar.Buttons := [];
+  //    Titlebar.Visible := false;
   //    Titlebar.Title := 'Zażółć gęślą jaźń';
   //    //Resizeable := false;
   //    //Base.Box.Padding.Top := 40;

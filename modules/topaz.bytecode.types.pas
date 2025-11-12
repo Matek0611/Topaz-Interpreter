@@ -249,7 +249,7 @@ type
     Name: UnicodeString;
     Fields: record
       RTTI: array of TTopazField;
-      DataPtr: array of Pointer;
+      DataPtr: array of Pointer; // only static fields
     end;
     Methods: record
       RTTI: TTopazMethodTable;
@@ -259,6 +259,23 @@ type
     Properties: array of TTopazProperty;
   public
     procedure Init;
+  end;
+
+  PTopazInstance = ^TTopazInstance;
+
+  { TTopazInstance }
+
+  TTopazInstance = packed record
+  public
+    Connections: SizeInt;
+    Fields: array of Pointer;
+  public
+    procedure Init;
+    procedure Done;
+
+    procedure Connect;
+    procedure Disconnect;
+    function IsGarbage: Boolean;
   end;
 
   { TTopazVirtualMachineBase }
@@ -698,6 +715,39 @@ begin
     Offset := 0;
     SetLength(RTTI, 3);
   end;
+end;
+
+{ TTopazInstance }
+
+procedure TTopazInstance.Init;
+begin
+  Connections := 1;
+  Fields := nil;
+end;
+
+procedure TTopazInstance.Done;
+var
+  i: SizeInt;
+begin
+  Connections := 0;
+
+  for i := Low(Fields) to High(Fields) do
+    FreeAndNil(Fields[i]);
+end;
+
+procedure TTopazInstance.Connect;
+begin
+  InterlockedIncrement64(Connections);
+end;
+
+procedure TTopazInstance.Disconnect;
+begin
+  InterlockedDecrement64(Connections);
+end;
+
+function TTopazInstance.IsGarbage: Boolean;
+begin
+  Result := Connections < 1;
 end;
 
 { TTopazVirtualMachineBase }
