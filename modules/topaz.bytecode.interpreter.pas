@@ -41,7 +41,7 @@ type
 
   { TTopazXAtom }
 
-  TTopazXAtom = class
+  TTopazXAtom = class(TInterfacedObject)
   private
     FDocComment: TTopazSourceString;
   public
@@ -989,7 +989,14 @@ type
 
   { TTopazXTypeInterface }
 
-  TTopazXTypeInterface = class(TTopazXType)
+  TTopazXTypeInterfaceBase = class(TTopazXType)
+  public
+    function Supports(AIID: TGuid): Boolean; virtual; abstract;
+  end;
+
+  { TTopazXTypeInterface }
+
+  TTopazXTypeInterface = class(TTopazXTypeInterfaceBase)
   private
     FParent: TTopazXTypeInterface;
     FData: TTopazInterface;
@@ -1001,6 +1008,7 @@ type
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
 
     procedure AddMethodProrotype(AName: UnicodeString; AProto: PTopazFunctionPrototype);
+    function Supports(AIID: TGuid): Boolean; override;
 
     property Parent: TTopazXTypeInterface read FParent;
     property IID: TGUID read FData.IID;
@@ -1009,7 +1017,7 @@ type
 
   { TTopazXTypeClass }
 
-  TTopazXTypeClass = class(TTopazXType)
+  TTopazXTypeClass = class(TTopazXTypeInterfaceBase)
   private
     FVMT: TTopazVMT;
     FParent: TTopazXTypeClass;
@@ -1034,6 +1042,8 @@ type
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
       override;
+
+    function Supports(AIID: TGuid): Boolean; override;
 
     property VMT: PTopazVMT read GetVMT;
   end;
@@ -1088,6 +1098,8 @@ type
     procedure PerformBinaryOperation(AOther: TTopazXObject;
       const AOperator: TTopazSourceTokenKind;
       out AResult: TTopazXObject); overload;
+
+    function Supports(AIID: TGuid): Boolean; override;
 
     property Data: Pointer read FData;
     property Typ: TTopazXType read FTyp;
@@ -1465,7 +1477,7 @@ type
     FOnWarning: TTopazXVirtualMachineWarning;
     FPackages: TTopazInternalPackageManager;
     FPreprocessor: TTopazSourceLexerData;
-    FCS: TCriticalSection;
+    FCS, FICS: TCriticalSection;
     FVerbosity: TTopazXVirtualMachineVerbosity;
   protected
     procedure InternalUpdatePosition(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -1614,24 +1626,27 @@ var
 
 function AddRefProc(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
 var
-  xobj: TTopazXManagedObject absolute this;
+  xobj: TTopazXObject absolute this;
 begin
-  if not Assigned(this) then
+  if not Assigned(this) or (xobj.CoreObjectKind <> okInstance) then
     exit;
 
-  xobj.Connect;
-  Result := xobj.Connections;
+  PTopazInstance(xobj.Data)^.Connect;
+  Result := PTopazInstance(xobj.Data)^.Connections;
 end;
 
 function ReleaseProc(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
 var
-  xobj: TTopazXManagedObject absolute this;
+  xobj: TTopazXObject absolute this;
 begin
-  if not Assigned(this) then
+  if not Assigned(this) or (xobj.CoreObjectKind <> okInstance) then
     exit;
 
-  Result := Max(0, xobj.Connections - 1);
-  xobj.Disconnect;
+  if PTopazInstance(xobj.Data)^.Connections < 2 then
+    exit;
+
+  PTopazInstance(xobj.Data)^.Disconnect;
+  Result := PTopazInstance(xobj.Data)^.Connections;
 end;
 
 function QueryInterfaceProc(this: Pointer; {$IFDEF FPC_HAS_CONSTREF}constref{$ELSE}const{$ENDIF} iid: TGuid; out obj): LongInt;{$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
@@ -6485,6 +6500,14 @@ begin
 
 end;
 
+function TTopazXTypeInterface.Supports(AIID: TGuid): Boolean;
+begin
+  Result := IsEqualGUID(FData.IID, AIID);
+
+  if not Result and Assigned(FParent) then
+    Result := FParent.Supports(AIID);
+end;
+
 { TTopazXTypeClass }
 
 function TTopazXTypeClass.GetVMT: PTopazVMT;
@@ -6535,10 +6558,13 @@ begin
     Create('RELEASE');
     AddOverload(FVM.FunctionPrototype[fproto.HashCache], FVMT.Methods.CodePtr.Release);
   end;
+  FVMT.Interfaces[0].TypeData := FVM.GetGlobalType(Hash('IUNKNOWN'));
 end;
 
 destructor TTopazXTypeClass.Destroy;
 begin
+
+
   inherited Destroy;
 end;
 
@@ -6624,6 +6650,11 @@ function TTopazXTypeClass.GetPropertyIndexer(ABase: TTopazXObject;
   AGetter: Boolean): TTopazXFunctionOverload;
 begin
   Result := inherited GetPropertyIndexer(ABase, AGetter);
+end;
+
+function TTopazXTypeClass.Supports(AIID: TGuid): Boolean;
+begin
+
 end;
 
 { TTopazXTypeMetaType }
@@ -6842,6 +6873,16 @@ begin
 
   AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, lkind, rkind]));
   TopazInbuiltOperators.Procs[AOperator, lkind, rkind]([FData, AOther.FData], AResult.FData);
+end;
+
+function TTopazXObject.Supports(AIID: TGuid): Boolean;
+begin
+  Result := False;
+
+  if CoreObjectKind <> okInstance then
+    exit;
+
+  Result := TTopazXTypeInterfaceBase(FTyp.WithoutAlias).Supports(AIID);
 end;
 
 { TTopazXStaticObject }
@@ -8294,7 +8335,7 @@ begin
   Proto := FunctionPrototype[AState.Code[AState.Position].Source.Immediate]^;
 
   if Assigned(Funcs.Overloads.Get(Proto.CompareHashCache)) then
-    InternalRaiseTopazException(AState, recExistingElement, [Funcs.Name + AState.Code{%H-}[AState.Position].Source.Immediate.ToString()]);
+    InternalRaiseTopazException(AState, recExistingElement, [Funcs.Name + AState{%H-}.Code{%H-}[AState.Position].Source.Immediate.ToString()]);
 
   Inc(AState.Position);
   InternalUpdatePosition(AState);
@@ -8479,6 +8520,8 @@ begin
   AddGlobalType(TTopazXTypeString.Create(tscRaw));
   AddGlobalType(TTopazXTypePointer.Create);
   AddGlobalType(TTopazXTypeAtomReference.Create);
+  AddGlobalType(TTopazXTypeInterface.Create(IUnknown));
+  AddGlobalType(TTopazXTypeClass.Create(Self, nil));
 
   // modules
   InitSystem;
@@ -8539,7 +8582,12 @@ begin
       else if Assigned(FOnBreakpoint) and RunState.Code[RunState.Position].HasBreakpoint then
         FOnBreakpoint(RunState.Code[RunState.Position], RunState.ActiveStackFrame.Chunk);
 
-      InstructionMethods[RunState.Code[RunState.Position].Instruction](RunState);
+      FICS.Enter;
+      try
+        InstructionMethods[RunState.Code[RunState.Position].Instruction](RunState);
+      finally
+        FICS.Leave;
+      end;
 
       Inc(RunState.Position);
       InternalUpdatePosition(RunState);
@@ -8602,10 +8650,10 @@ begin
   FPackages := TTopazInternalPackageManager.Create;
   FPreprocessor := TTopazSourceLexerData.Create(nil);
   FCS := TCriticalSection.Create;
+  FICS := TCriticalSection.Create;
   FGC := TTopazXGarbageCollector.Create;
   FOnWarning := nil;
   FOnByteCodeEmitted := nil;
-
 
   FLastError.Clear;
   FVerbosity := vmvModerate;
@@ -8626,6 +8674,7 @@ begin
 
   FGlobalTypes.Free;
   FCS.Free;
+  FICS.Free;
 
   inherited Destroy;
 end;

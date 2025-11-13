@@ -224,9 +224,8 @@ type
 
   TTopazInterfaceEntry = record
   public
-    IID: TGuid;
+    TypeData: Pointer;
     VTable: Pointer;
-    Offset: SizeInt;
     RTTI: TTopazMethodTable;
   end;
 
@@ -709,10 +708,8 @@ begin
   FillChar(Self, SizeOf(Self), 0);
   SetLength(Interfaces, 1);
   with Interfaces[0] do begin
-    Parent := nil;
-    IID := IUnknown;
+    TypeData := nil;
     VTable := @Methods.CodePtr;
-    Offset := 0;
     SetLength(RTTI, 3);
   end;
 end;
