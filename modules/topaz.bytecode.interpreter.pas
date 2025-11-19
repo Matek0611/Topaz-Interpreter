@@ -1451,6 +1451,8 @@ type
     function ActiveStackFrame: TTopazXStackFrame; inline;
   end;
 
+  PTopazXVirtualMachineRunState = ^TTopazXVirtualMachineRunState;
+
   TTopazXNamespaces = class(specialize TTopazXClassIdentifiersMap<TTopazXNamespace>);
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
@@ -1479,6 +1481,7 @@ type
     FPreprocessor: TTopazSourceLexerData;
     FCS, FICS: TCriticalSection;
     FVerbosity: TTopazXVirtualMachineVerbosity;
+    FMainThreadRunState: PTopazXVirtualMachineRunState;
   protected
     procedure InternalUpdatePosition(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure InternalRaiseTopazException(var AState: TTopazXVirtualMachineRunState;
@@ -1547,7 +1550,7 @@ type
     procedure InitLiterals; inline;
 
     procedure RunCode(ACode: TTopazXRuntimeCode; const AFileName, ASource: TTopazSourceString;
-      AEmitter: TObject);
+      AEmitter: TObject; AIsMain: Boolean = False);
     procedure ReportHints(ATypes: TTopazHintDirectiveKinds; AElement, AFileName: TTopazSourceString;
       constref AMsgs: TTopazHintDirectives; APos: TTopazSourcePosition);
     procedure ReportHint(AType: TTopazHintDirectiveKind;
@@ -1619,7 +1622,7 @@ implementation
 
 uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
   Topaz.ByteCode.Operators, Topaz.Externals.Libraries, Topaz.Externals.Calls,
-  Topaz.UI;
+  Topaz.Threading, Topaz.UI;
 
 var
   DefaultAutoType: TTopazXType = nil;
@@ -6483,7 +6486,7 @@ end;
 
 function TTopazXTypeInterface.TypeSize: SizeInt;
 begin
-  Result := inherited TypeSize;
+  Result := SizeOf(Pointer);
 end;
 
 function TTopazXTypeInterface.GetMember(ABase: TTopazXObject;
@@ -8521,7 +8524,7 @@ begin
   AddGlobalType(TTopazXTypePointer.Create);
   AddGlobalType(TTopazXTypeAtomReference.Create);
   AddGlobalType(TTopazXTypeInterface.Create(IUnknown));
-  AddGlobalType(TTopazXTypeClass.Create(Self, nil));
+  //AddGlobalType(TTopazXTypeClass.Create(Self, nil));
 
   // modules
   InitSystem;
@@ -8552,13 +8555,17 @@ begin
 end;
 
 procedure TTopazXVirtualMachine.RunCode(ACode: TTopazXRuntimeCode;
-  const AFileName, ASource: TTopazSourceString; AEmitter: TObject);
+  const AFileName, ASource: TTopazSourceString; AEmitter: TObject;
+  AIsMain: Boolean);
 var
   RunState: TTopazXVirtualMachineRunState;
   CurrentXModule: TTopazXModule;
 begin
   RunState := TTopazXVirtualMachineRunState.Create(AFileName, ASource, ACode, AEmitter);
   try
+    if AIsMain then
+      FMainThreadRunState := @RunState;
+
     RunState.CurrentModule := Hash(AFileName);
 
     if not Modules.FindOnly(RunState.CurrentModule, CurrentXModule) then begin
@@ -8599,6 +8606,9 @@ begin
     end;
   finally
     InstructionMethods[viCSl](RunState);
+
+    if AIsMain then
+      FMainThreadRunState := nil;
 
     if Assigned(RunState.StackFrames) then begin
       if RunState.StackFrames[0] = CurrentXModule.MainFrame then
@@ -8654,6 +8664,7 @@ begin
   FGC := TTopazXGarbageCollector.Create;
   FOnWarning := nil;
   FOnByteCodeEmitted := nil;
+  FMainThreadRunState := nil;
 
   FLastError.Clear;
   FVerbosity := vmvModerate;
@@ -8709,6 +8720,7 @@ begin
 
       emitter := TTopazXEmitter.Create(Self);
       try
+
         for i := 0 to statements.Count-1 do begin
           SetLength(bc, 0);
           emitter.Emit(statements[i], bc);
@@ -8717,7 +8729,7 @@ begin
             FOnByteCodeEmitted(bc, runnable);
 
           if runnable then
-            RunCode(bc, AFileName, ACode, emitter);
+            RunCode(bc, AFileName, ACode, emitter, True);
         end;
       finally
         emitter.Free;

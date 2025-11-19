@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="31">
+    <Files Count="32">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -154,6 +154,10 @@
         <Filename Value="..\modules\inc\topaz.jit.arm64.inc"/>
         <Type Value="Binary"/>
       </Item31>
+      <Item32>
+        <Filename Value="..\modules\topaz.threading.pas"/>
+        <UnitName Value="topaz.threading"/>
+      </Item32>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

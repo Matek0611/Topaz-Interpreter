@@ -291,4 +291,12 @@ generator test(): LongNatural;
   end;
 end;
 
+@Async
+function Sum(a: array of Double): Double;
+  for var e in a do
+    Result += e;
+end;
+
+var s: task of Double := Sum([1, 6, -7, 2, 1, 5, 2]);
+print('x');
 
