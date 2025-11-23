@@ -19,13 +19,29 @@ uses
 
 type
 
+  TTopazAsyncTask = class;
+
+  TTopazAsyncFutureDataKind = (fdkInbuilt, fdkNormal);
+  TTopazAsyncFutureStatus = (afsCreated, afsRunning, afsDone, afsCanceled, afsFaulted);
+
+  { TTopazAsyncFutureData }
+
+  TTopazAsyncFutureData = record
+  public
+    Kind: TTopazAsyncFutureDataKind;
+    Data: array of Pointer;
+  public
+    constructor Create(AKind: TTopazAsyncFutureDataKind; AData: array of Pointer);
+  end;
+
   { TTopazAsyncFuture }
 
   TTopazAsyncFuture = class
   private
+    FData: TTopazAsyncFutureData;
     FLock: TCriticalSection;
     FEvent: TEvent;
-    FDone: Boolean;
+    FStatus: TTopazAsyncFutureStatus;
     FResultObject: TObject;
     FExceptionObject: TObject;
 
@@ -36,14 +52,16 @@ type
     destructor Destroy; override;
 
     procedure Await;
+    function IsDone: Boolean;
 
-    property Done: Boolean read FDone;
+    property Status: TTopazAsyncFutureStatus read FStatus;
     property ResultObject: TObject read FResultObject write SetResultObject;
     property ExceptionObject: TObject read FExceptionObject write SetExceptionObject;
+    property Data: TTopazAsyncFutureData read FData write FData;
   end;
 
   TTopazAsyncTaskPriority = (atpHigh, atpNormal, atpLow);
-  TTopazAsyncTaskProcedure = procedure(out AResult: TObject) of object;
+  TTopazAsyncTaskProcedure = procedure(const ATask: TTopazAsyncTask; out AResult: TObject) of object;
 
   { TTopazAsyncTask }
 
@@ -56,10 +74,12 @@ type
   protected
     FPoolNext: Pointer;
   public
-    constructor Create(AProc: TTopazAsyncTaskProcedure; APriority: TTopazAsyncTaskPriority = atpNormal);
+    constructor Create(AProc: TTopazAsyncTaskProcedure;
+      APriority: TTopazAsyncTaskPriority = atpNormal);
     destructor Destroy; override;
 
     procedure Execute;
+    procedure Cancel;
     procedure Reset;
 
     property Future: TTopazAsyncFuture read FFuture;
@@ -118,13 +138,14 @@ type
     destructor Destroy; override;
 
     procedure Submit(ATask: TTopazAsyncTask);
-    function RentTask(AProc: TTopazAsyncTaskProcedure;
+    function RentTask(AProc: TTopazAsyncTaskProcedure; AFutureData: TTopazAsyncFutureData;
       APriority: TTopazAsyncTaskPriority = atpNormal): TTopazAsyncTask;
     procedure ReturnTask(ATask: TTopazAsyncTask);
     procedure Shutdown;
 
     procedure RunAsync(AProc: TTopazAsyncTaskProcedure;
-      APriority: TTopazAsyncTaskPriority; out ATask: TTopazAsyncTask);
+      APriority: TTopazAsyncTaskPriority; AFutureData: TTopazAsyncFutureData;
+      out ATask: TTopazAsyncTask);
   end;
 
 var
@@ -168,11 +189,11 @@ procedure TTopazAsyncFuture.SetExceptionObject(AValue: TObject);
 begin
   FLock.Acquire;
   try
-    if FDone then
+    if IsDone then
       exit;
 
     FExceptionObject := AValue;
-    FDone := True;
+    FStatus := afsFaulted;
     FEvent.SetEvent;
   finally
     FLock.Release;
@@ -183,11 +204,11 @@ procedure TTopazAsyncFuture.SetResultObject(AValue: TObject);
 begin
   FLock.Acquire;
   try
-    if FDone then
+    if IsDone then
       exit;
 
     FResultObject := AValue;
-    FDone := True;
+    FStatus := afsDone;
     FEvent.SetEvent;
   finally
     FLock.Release;
@@ -200,9 +221,10 @@ begin
 
   FLock := TCriticalSection.Create;
   FEvent := TEvent.Create(nil, True, False, '');
-  FDone := False;
+  FStatus := afsCreated;
   FResultObject := nil;
   FExceptionObject := nil;
+  FillChar(FData, SizeOf(FData), 0);
 end;
 
 destructor TTopazAsyncFuture.Destroy;
@@ -216,6 +238,11 @@ end;
 procedure TTopazAsyncFuture.Await;
 begin
   FEvent.WaitFor(INFINITE);
+end;
+
+function TTopazAsyncFuture.IsDone: Boolean;
+begin
+  Result := FStatus in [afsDone, afsCanceled, afsFaulted];
 end;
 
 { TTopazAsyncTask }
@@ -247,8 +274,11 @@ var
   res: TTopazXManagedObject = nil;
 begin
   try
+    if Assigned(FFuture) then
+      FFuture.FStatus := afsRunning;
+
     if Assigned(FProc) then
-      FProc(res);
+      FProc(Self, res);
 
     if Assigned(FFuture) then
       FFuture.SetResultObject(res)
@@ -256,8 +286,13 @@ begin
       res.Free;
   except
     //on e: Exception do
-      //FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
+    //  FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
   end;
+end;
+
+procedure TTopazAsyncTask.Cancel;
+begin
+  // todo
 end;
 
 procedure TTopazAsyncTask.Reset;
@@ -270,6 +305,20 @@ begin
   finally
     FLock.Release;
   end;
+end;
+
+{ TTopazAsyncFutureData }
+
+constructor TTopazAsyncFutureData.Create(AKind: TTopazAsyncFutureDataKind;
+  AData: array of Pointer);
+var
+  i: SizeInt;
+begin
+  Kind := AKind;
+  SetLength(Data, Length(AData));
+
+  for i := Low(AData) to High(AData) do
+    Data[i] := AData[i];
 end;
 
 { TTopazAsyncRingLF }
@@ -525,7 +574,8 @@ begin
 end;
 
 function TTopazAsyncPool.RentTask(AProc: TTopazAsyncTaskProcedure;
-  APriority: TTopazAsyncTaskPriority): TTopazAsyncTask;
+  AFutureData: TTopazAsyncFutureData; APriority: TTopazAsyncTaskPriority
+  ): TTopazAsyncTask;
 var
   List: TList;
 begin
@@ -546,10 +596,14 @@ begin
   else begin
     Result.Reset;
     Result.FProc := AProc;
+    Result.FPriority := APriority;
   end;
+
+  Result.FFuture.FStatus := afsCreated;
+  Result.FFuture.Data := AFutureData;
 end;
 
-procedure TTopazAsyncPool.ReturnTask(ATask: TTopazAsyncTask);
+procedure TTopazAsyncPool.ReturnTask(ATask: TTopazAsyncTask); // todo: use this somewhere
 begin
   FFreeTasks.Add(ATask);
 end;
@@ -562,9 +616,10 @@ begin
 end;
 
 procedure TTopazAsyncPool.RunAsync(AProc: TTopazAsyncTaskProcedure;
-  APriority: TTopazAsyncTaskPriority; out ATask: TTopazAsyncTask);
+  APriority: TTopazAsyncTaskPriority; AFutureData: TTopazAsyncFutureData; out
+  ATask: TTopazAsyncTask);
 begin
-  ATask := RentTask(AProc, APriority);
+  ATask := RentTask(AProc, AFutureData, APriority);
   Submit(ATask);
 end;
 

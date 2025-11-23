@@ -3155,6 +3155,9 @@ var
           txt := 'Async';
           pfl := fpfAsync;
           attrmode := 2;
+
+          if fpfExternal in fproto.Flags then
+            raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
         end;
         'VARARGS': begin
           txt := 'VarArgs';
@@ -3182,7 +3185,7 @@ var
         'EXTERNAL': begin
           attrmode := 3;
 
-          if fpfMappedArgs in fproto.Flags then
+          if [fpfAsync, fpfMappedArgs] * fproto.Flags <> [] then
             raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
         end
         else attrmode := 255;

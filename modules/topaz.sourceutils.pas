@@ -240,7 +240,7 @@ type
     okArray, okMap,
     okAttribute,
     okType, okMetaType,
-    okAuto,
+    okTask, okAuto,
     okModule
   );
 

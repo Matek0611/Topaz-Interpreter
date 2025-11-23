@@ -24,7 +24,8 @@ uses
   Classes, SysUtils, Math, syncobjs,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ByteCode.GC,
-  Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages, Topaz.ByteCode.Types;
+  Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages, Topaz.ByteCode.Types,
+  Topaz.Threading;
 
 type
 
@@ -247,6 +248,23 @@ type
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
 
     class property Global: TTopazXTypeModule read FGlobal;
+  end;
+
+  { TTopazXTypeTask }
+
+  TTopazXTypeTask = class(TTopazXType)
+  private
+    FReturnType: TTopazXType;
+  public
+    constructor Create(AReturnType: TTopazXType); reintroduce;
+
+    function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean
+      ): Pointer; override;
+    function Name: TTopazSourceString; override;
+    function TypeSize: SizeInt; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+
+    property ReturnType: TTopazXType read FReturnType;
   end;
 
   { TTopazXTypeAttributeDataItem }
@@ -1502,6 +1520,8 @@ type
     procedure InternalFindFunction(var AState: TTopazXVirtualMachineRunState;
       AID: UInt32; constref AArgs: TTopazXObjectArray;
       out AFuncOverload: TTopazXFunctionOverload);
+    procedure InternalInvokeAsyncFunction(const ATask: TTopazAsyncTask;
+      out AResult: TObject); virtual;
 
     procedure PerformNOP(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformPOS(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -1622,7 +1642,7 @@ implementation
 
 uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
   Topaz.ByteCode.Operators, Topaz.Externals.Libraries, Topaz.Externals.Calls,
-  Topaz.Threading, Topaz.UI;
+  Topaz.UI;
 
 var
   DefaultAutoType: TTopazXType = nil;
@@ -1811,7 +1831,7 @@ function TTopazXType.GetExternalPointer(AObject: TTopazXObject; out
   AFree: Boolean): Pointer;
 begin
   Result := AObject.FData;
-  AFree := false;
+  AFree := False;
 end;
 
 function TTopazXType.AsString(AObject: TTopazXObject; var ASeen:
@@ -2249,6 +2269,46 @@ begin
     Result := TTopazXVariable(v).FValue
   else
     Result := inherited GetMember(ABase, ANameHash);
+end;
+
+{ TTopazXTypeTask }
+
+constructor TTopazXTypeTask.Create(AReturnType: TTopazXType);
+begin
+  inherited Create;
+
+  FKind := okTask;
+  FReturnType := AReturnType;
+end;
+
+function TTopazXTypeTask.GetExternalPointer(AObject: TTopazXObject; out
+  AFree: Boolean): Pointer;
+begin
+  Result := nil;
+  AFree := False;
+end;
+
+function TTopazXTypeTask.Name: TTopazSourceString;
+begin
+  Result := inherited Name;
+
+  if Result = '' then begin
+    Result := 'TASK';
+
+    if Assigned(FReturnType) then
+      Result += '(' + FReturnType.Name + ')';
+  end;
+end;
+
+function TTopazXTypeTask.TypeSize: SizeInt;
+begin
+  Result := SizeOf(Pointer);
+end;
+
+function TTopazXTypeTask.GetMember(ABase: TTopazXObject; const ANameHash: UInt32
+  ): TTopazXObject;
+begin
+  Result := inherited GetMember(ABase, ANameHash);
 end;
 
 { TTopazXTypeAttributeDataItem }
@@ -7587,6 +7647,41 @@ begin
     AFuncOverload := TTopazXFunction(VarObj).Overloads.Get(AArgs);
 end;
 
+procedure TTopazXVirtualMachine.InternalInvokeAsyncFunction(
+  const ATask: TTopazAsyncTask; out AResult: TObject);
+var
+  FuncOvld: TTopazXFunctionOverload;
+  Args: TTopazXObjectArray;
+  RunState: TTopazXVirtualMachineRunState;
+
+  procedure InvokeInbuilt;
+  var
+    fn: TTopazXFunctionInbuiltOverload absolute FuncOvld;
+  begin
+    if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, Args, TTopazXObject(AResult)) then
+      InternalRaiseTopazException(RunState, recFunctionCallInside, [fn.Name]);
+  end;
+
+  procedure InvokeNormal;
+  var
+    fn: TTopazXFunctionDefaultOverload absolute FuncOvld;
+  begin
+
+  end;
+
+begin
+  FuncOvld := TTopazXFunctionOverload(ATask.Future.Data.Data[0]);
+  Args := TTopazXObjectArray(ATask.Future.Data.Data[1]);
+  RunState := PTopazXVirtualMachineRunState(ATask.Future.Data.Data[2])^;
+
+  case ATask.Future.Data.Kind of
+    fdkInbuilt:
+      InvokeInbuilt;
+    fdkNormal:
+      InvokeNormal;
+  end;
+end;
+
 procedure TTopazXVirtualMachine.PerformNOP(
   var AState: TTopazXVirtualMachineRunState);
 begin
@@ -8095,12 +8190,27 @@ var
   var
     fn: TTopazXFunctionInbuiltOverload absolute FuncOvld;
     Obj: TTopazXObject = nil;
+    Task: TTopazAsyncTask = nil;
+    Typ: TTopazXType = nil;
   begin
-    if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, Args, Obj) then
-      InternalRaiseTopazException(AState, recFunctionCallInside, [fn.Name]);
+    if fpfAsync in fn.Prototype.Flags then begin
+      //Typ := get;
+      GlobalTopazAsyncPool.RunAsync(
+        @InternalInvokeAsyncFunction,
+        atpLow,
+        TTopazAsyncFutureData.Create(fdkInbuilt, [fn, Pointer(Copy(Args)), @AState]),
+        Task
+      );
+      Obj := TTopazXObject.Create(Typ);
+      Obj.FData := Task;
+      // todo: task should be freed separately (another gc?)
+    end else begin
+      if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, Args, Obj) then
+        InternalRaiseTopazException(AState, recFunctionCallInside, [fn.Name]);
 
-    if not Assigned(fn.Prototype.ReturnXType) then
-      exit;
+      if not Assigned(fn.Prototype.ReturnXType) then
+        exit;
+    end;
 
     InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
     InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
@@ -8501,6 +8611,7 @@ procedure TTopazXVirtualMachine.InitGlobals;
 begin
   // built-in managed types
   AddGlobalType(TTopazXTypeAuto.Create);
+  AddGlobalType(TTopazXTypeTask.Create(nil));
   AddGlobalType(TTopazXTypeNatural.Create(tnsTiny));
   AddGlobalType(TTopazXTypeNatural.Create(tnsSmall));
   AddGlobalType(TTopazXTypeNatural.Create(tnsNormal));
