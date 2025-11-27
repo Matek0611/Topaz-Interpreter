@@ -20,6 +20,7 @@ uses
 type
 
   TTopazAsyncTask = class;
+  TTopazAsyncPool = class;
 
   TTopazAsyncFutureDataKind = (fdkInbuilt, fdkNormal);
   TTopazAsyncFutureStatus = (afsCreated, afsRunning, afsDone, afsCanceled, afsFaulted);
@@ -71,8 +72,8 @@ type
     FPriority: TTopazAsyncTaskPriority;
     FProc: TTopazAsyncTaskProcedure;
     FLock: TCriticalSection;
-  protected
-    FPoolNext: Pointer;
+    FConnections: SizeInt;
+    FPool: TTopazAsyncPool;
   public
     constructor Create(AProc: TTopazAsyncTaskProcedure;
       APriority: TTopazAsyncTaskPriority = atpNormal);
@@ -82,9 +83,13 @@ type
     procedure Cancel;
     procedure Reset;
 
+    procedure Connect;
+    procedure Disconnect;
+
     property Future: TTopazAsyncFuture read FFuture;
     property Proc: TTopazAsyncTaskProcedure read FProc;
     property Priority: TTopazAsyncTaskPriority read FPriority;
+    property Connections: SizeInt read FConnections;
   end;
 
   { TTopazAsyncRingLF }
@@ -103,11 +108,10 @@ type
     destructor Destroy; override;
 
     procedure PushBack(const AItem: TTopazAsyncTask);
+    function Remove(const AItem: TTopazAsyncTask): Boolean;
     function PopBack(out AItem: TTopazAsyncTask): Boolean;
     function PopFront(out AItem: TTopazAsyncTask): Boolean;
   end;
-
-  TTopazAsyncPool = class;
 
   { TTopazAsyncWorkerThread }
 
@@ -143,9 +147,9 @@ type
     procedure ReturnTask(ATask: TTopazAsyncTask);
     procedure Shutdown;
 
-    procedure RunAsync(AProc: TTopazAsyncTaskProcedure;
+    function RunAsync(AProc: TTopazAsyncTaskProcedure;
       APriority: TTopazAsyncTaskPriority; AFutureData: TTopazAsyncFutureData;
-      out ATask: TTopazAsyncTask);
+      out ATask: TTopazAsyncTask): Boolean;
   end;
 
 var
@@ -161,6 +165,24 @@ begin
   Result := InterlockedExchangeAdd64(ATarget, 0);
   {$else}
   Result := InterlockedExchangeAdd(ATarget, 0);
+  {$endif}
+end;
+
+function AtomicIncNative(var ATarget: NativeInt): NativeInt; inline;
+begin
+  {$ifdef cpu64}
+  Result := InterlockedIncrement64(ATarget);
+  {$else}
+  Result := InterlockedIncrement(ATarget);
+  {$endif}
+end;
+
+function AtomicDecNative(var ATarget: NativeInt): NativeInt; inline;
+begin
+  {$ifdef cpu64}
+  Result := InterlockedDecrement64(ATarget);
+  {$else}
+  Result := InterlockedDecrement(ATarget);
   {$endif}
 end;
 
@@ -255,8 +277,8 @@ begin
   FProc := AProc;
   FPriority := APriority;
   FFuture := TTopazAsyncFuture.Create;
-  FPoolNext := nil;
   FLock := TCriticalSection.Create;
+  FConnections := 0;
 end;
 
 destructor TTopazAsyncTask.Destroy;
@@ -274,19 +296,24 @@ var
   res: TTopazXManagedObject = nil;
 begin
   try
-    if Assigned(FFuture) then
-      FFuture.FStatus := afsRunning;
+    try
+      if Assigned(FFuture) then
+        FFuture.FStatus := afsRunning;
 
-    if Assigned(FProc) then
-      FProc(Self, res);
+      if Assigned(FProc) then
+        FProc(Self, res);
 
-    if Assigned(FFuture) then
-      FFuture.SetResultObject(res)
-    else if Assigned(res) then
-      res.Free;
-  except
-    //on e: Exception do
-    //  FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
+      if Assigned(FFuture) then
+        FFuture.SetResultObject(res)
+      else if Assigned(res) then
+        res.Free;
+    except
+      //on e: Exception do
+      //  FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
+    end;
+  finally
+    // todo: remove from ringlf
+    FPool.ReturnTask(Self);
   end;
 end;
 
@@ -301,10 +328,21 @@ begin
   try
     FreeAndNil(FFuture);
     FFuture := TTopazAsyncFuture.Create;
-    FPoolNext := nil;
+    FConnections := 0;
   finally
     FLock.Release;
   end;
+end;
+
+procedure TTopazAsyncTask.Connect;
+begin
+  AtomicIncNative(FConnections);
+end;
+
+procedure TTopazAsyncTask.Disconnect;
+begin
+  if AtomicReadNative(FConnections) > 0 then
+    AtomicDecNative(FConnections);
 end;
 
 { TTopazAsyncFutureData }
@@ -396,6 +434,24 @@ begin
   until False;
 end;
 
+function TTopazAsyncRingLF.Remove(const AItem: TTopazAsyncTask): Boolean;
+var
+  t, b, Cnt: NativeInt;
+  i, Idx, NewIdx: NativeInt;
+begin
+  Result := False;
+
+  FLock.Acquire;
+  try
+    //todo
+
+    FTop := 0;
+    Dec(FBottom);
+  finally
+    FLock.Release;
+  end;
+end;
+
 function TTopazAsyncRingLF.PopBack(out AItem: TTopazAsyncTask): Boolean;
 var
   b, t: NativeInt;
@@ -406,7 +462,8 @@ begin
     b := AtomicReadNative(FBottom) - 1;
     t := AtomicReadNative(FTop);
 
-    if t > b then Exit(False);
+    if t > b then
+      exit(False);
 
     if AtomicCasNative(FBottom, b + 1, b) then begin
       AItem := FArray[b and FMask];
@@ -500,6 +557,7 @@ end;
 procedure TTopazAsyncPool.EnqueueToWorker(AIndex: SizeInt;
   ATask: TTopazAsyncTask);
 begin
+  ATask.Connect;
   FDeques[AIndex][ATask.Priority].PushBack(ATask);
   FWakeEvent.SetEvent;
 end;
@@ -578,15 +636,21 @@ function TTopazAsyncPool.RentTask(AProc: TTopazAsyncTaskProcedure;
   ): TTopazAsyncTask;
 var
   List: TList;
+  i: SizeInt;
 begin
   Result := nil;
 
   List := FFreeTasks.LockList;
   try
-    if List.Count > 0 then begin
-      Result := TTopazAsyncTask(List[0]);
-      List.Delete(0);
-    end;
+    if List.Count >= MaxListSize div TTopazAsyncTask.InstanceSize then
+      exit;
+
+    for i := 0 to List.Count - 1 do
+      if TTopazAsyncTask(List[i]).Connections < 1 then begin
+        Result := TTopazAsyncTask(List[i]);
+        List.Delete(i);
+        break;
+      end;
   finally
     FFreeTasks.UnlockList;
   end;
@@ -599,11 +663,12 @@ begin
     Result.FPriority := APriority;
   end;
 
+  Result.FPool := Self;
   Result.FFuture.FStatus := afsCreated;
   Result.FFuture.Data := AFutureData;
 end;
 
-procedure TTopazAsyncPool.ReturnTask(ATask: TTopazAsyncTask); // todo: use this somewhere
+procedure TTopazAsyncPool.ReturnTask(ATask: TTopazAsyncTask);
 begin
   FFreeTasks.Add(ATask);
 end;
@@ -615,12 +680,16 @@ begin
     FWakeEvent.SetEvent;
 end;
 
-procedure TTopazAsyncPool.RunAsync(AProc: TTopazAsyncTaskProcedure;
+function TTopazAsyncPool.RunAsync(AProc: TTopazAsyncTaskProcedure;
   APriority: TTopazAsyncTaskPriority; AFutureData: TTopazAsyncFutureData; out
-  ATask: TTopazAsyncTask);
+  ATask: TTopazAsyncTask): Boolean;
 begin
+  Result := False;
   ATask := RentTask(AProc, AFutureData, APriority);
-  Submit(ATask);
+  Result := Assigned(ATask);
+
+  if Result then
+    Submit(ATask);
 end;
 
 initialization

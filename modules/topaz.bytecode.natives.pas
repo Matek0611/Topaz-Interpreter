@@ -13,8 +13,8 @@ unit Topaz.ByteCode.Natives;
 interface
 
 uses
-  Classes, SysUtils, Character,
-  {$ifdef windows}
+  Classes, SysUtils, Character, Math,
+  {$ifdef Windows}
   Signals,
   {$else}
   BaseUnix,
@@ -33,40 +33,93 @@ implementation
 uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.NativesAPI,
   Topaz.UI;
 
+function XDefer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  TThread.Yield;
+end;
+
+function XSleep(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  TThread.Sleep(UInt32(AArguments[0].Data^));
+end;
+
+function XTicks(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[{$ifdef CPU64}okQWord{$else}okLongWord{$endif}])));
+  {$ifdef CPU64}QWord{$else}LongWord{$endif}(AResult.Data^) := {$ifdef CPU64}GetTickCount64{$else}GetTickCount{$endif};
+end;
+
 procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
 var
   vm: TTopazXVirtualMachine absolute AVM;
   sysm: TTopazXModule;
   typ: TTopazXType;
   grec: TTopazXTypeRecord;
+  fvar: TTopazXFunction;
+  fov: TTopazXFunctionOverload;
+  fproto: TTopazFunctionPrototype;
+
+  procedure AddHandleType; inline;
+  begin
+    typ := {$ifdef Windows}TTopazXTypeNatural{$else}TTopazXTypeInteger{$endif}.Create({$ifdef CPU64}tnsLong{$else}tnsNormal{$endif});
+    typ.CustomName := 'HANDLE';
+    sysm.AddType(typ);
+  end;
+
+  procedure AddUUIDType; inline;
+  begin
+    grec := TTopazXTypeRecord.Create('UUID', True);
+    grec.AddField(TTopazXTypeRecordField.Create(Hash('RAW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 16));
+    grec.AddField(TTopazXTypeRecordField.Create(Hash('DATA'), [
+      TTopazXTypeRecordField.Create(Hash('DATA1'), vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]]),
+      TTopazXTypeRecordField.Create(Hash('DATA2'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+      TTopazXTypeRecordField.Create(Hash('DATA3'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+      TTopazXTypeRecordField.Create(Hash('DATA4'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 8)
+    ]));
+    grec.AddField(TTopazXTypeRecordField.Create(Hash('RFC4122'), [
+      TTopazXTypeRecordField.Create(Hash('TIME_LOW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]]),
+      TTopazXTypeRecordField.Create(Hash('TIME_MID'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+      TTopazXTypeRecordField.Create(Hash('TIME_HI_AND_VERSION'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+      TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_HI_AND_RESERVED'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]),
+      TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_LOW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]),
+      TTopazXTypeRecordField.Create(Hash('NODE'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 6)
+    ]));
+    sysm.AddType(grec);
+  end;
+
+  procedure AddThreadFuncs; inline;
+  begin
+    fvar := TTopazXFunction.Create('DEFER');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XDefer);
+    fproto := Default(TTopazFunctionPrototype);
+    fproto.Flags := [fpfInbuilt];
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+
+    fvar := TTopazXFunction.Create('SLEEP');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XSleep);
+    fproto.AddParam('DURATION', TTopazFunctionPrototypeParamProperty.Create(vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]], prfConst));
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+
+
+  end;
+
 begin
   sysm := vm.Modules[Hash('SYSTEM')];
 
-  with sysm do begin
-    typ := {$ifdef Windows}TTopazXTypeNatural{$else}TTopazXTypeInteger{$endif}.Create({$ifdef CPU64}tnsLong{$else}tnsNormal{$endif});
-    typ.CustomName := 'HANDLE';
-    AddType(typ);
+  AddHandleType;
+  AddUUIDType;
 
-    //...
-  end;
-
-  grec := TTopazXTypeRecord.Create('UUID', True);
-  grec.AddField(TTopazXTypeRecordField.Create(Hash('RAW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 16));
-  grec.AddField(TTopazXTypeRecordField.Create(Hash('DATA'), [
-    TTopazXTypeRecordField.Create(Hash('DATA1'), vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]]),
-    TTopazXTypeRecordField.Create(Hash('DATA2'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
-    TTopazXTypeRecordField.Create(Hash('DATA3'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
-    TTopazXTypeRecordField.Create(Hash('DATA4'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 8)
-  ]));
-  grec.AddField(TTopazXTypeRecordField.Create(Hash('RFC4122'), [
-    TTopazXTypeRecordField.Create(Hash('TIME_LOW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]]),
-    TTopazXTypeRecordField.Create(Hash('TIME_MID'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
-    TTopazXTypeRecordField.Create(Hash('TIME_HI_AND_VERSION'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
-    TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_HI_AND_RESERVED'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]),
-    TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_LOW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]),
-    TTopazXTypeRecordField.Create(Hash('NODE'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 6)
-  ]));
-  sysm.AddType(grec);
+  AddThreadFuncs;
 end;
 
 function XPrint(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -105,24 +158,31 @@ var
   fvar: TTopazXFunction;
   fov: TTopazXFunctionOverload;
   fproto: TTopazFunctionPrototype;
+
+  procedure AddPrintFuncs; inline;
+  begin
+    fvar := TTopazXFunction.Create('PRINT');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XPrint);
+    fproto := Default(TTopazFunctionPrototype);
+    fproto.Flags := [fpfInbuilt, fpfVariadic];
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    vm.AddGlobalVariable(fvar);
+
+    fvar := TTopazXFunction.Create('PRINTLINE');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XPrintLine);
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    vm.AddGlobalVariable(fvar);
+  end;
+
+
+
 begin
   if not Assigned(vm) then
     exit;
 
-  fvar := TTopazXFunction.Create('PRINT');
-  fov := TTopazXFunctionInbuiltOverload.Create(@XPrint);
-  fproto := Default(TTopazFunctionPrototype);
-  fproto.Flags := [fpfInbuilt, fpfVariadic];
-  fov.Prototype := fproto;
-  fvar.Overloads.Add(fov);
-  vm.AddGlobalVariable(fvar);
-
-  fvar := TTopazXFunction.Create('PRINTLINE');
-  fov := TTopazXFunctionInbuiltOverload.Create(@XPrintLine);
-  fov.Prototype := fproto;
-  fvar.Overloads.Add(fov);
-  vm.AddGlobalVariable(fvar);
-
+  AddPrintFuncs;
 
 end;
 

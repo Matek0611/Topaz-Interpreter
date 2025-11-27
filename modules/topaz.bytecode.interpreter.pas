@@ -2264,10 +2264,15 @@ function TTopazXTypeModule.GetMember(ABase: TTopazXObject; const ANameHash:
   UInt32): TTopazXObject;
 var
   v: TTopazXAnyVariable;
+  t: TTopazXType;
 begin
   if TTopazXModule(ABase.FData).FMainFrame.Chunk.Variables.FindOnly(ANameHash, v) and (v.Kind in [vkVariable, vkConstant]) then
     Result := TTopazXVariable(v).FValue
-  else
+    //todo: else if v.kind in func... then ...
+  else if TTopazXModule(ABase.FData).FTypes.FindOnly(ANameHash, t) then begin
+    Result := TTopazXObject.Create(VM.GlobalTypes[TopazInbuiltBasicHashes[okType]]);
+    Result.FData := t;
+  end else
     Result := inherited GetMember(ABase, ANameHash);
 end;
 
