@@ -10,6 +10,7 @@ unit Topaz.UniversalAssembly;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$modeswitch typehelpers}
 {$packset 8}
 
 interface
@@ -27,12 +28,21 @@ uses
 
 type
 
-  TTUAOpcode = (
-    // 0. category
-    opNop, opRet, opMem, opPush, opPop,
-    // 1. category
-    opMov, opInc, opDec, opNot, opNeg, opSgn,
-    // 2. category
+  TTUAOpcodeOf1stCategory = (
+    opNop,
+    opRet,
+    opMem,
+    opPush, opPop
+  );
+
+  TTUAOpcodeOf2ndCategory = (
+    opMov,
+    opInc, opDec,
+    opNot, opNeg,
+    opSgn
+  );
+
+  TTUAOpcodeOf3rdCategory = (
     opAdd, opSub, opMul, opDiv
   );
 
@@ -63,11 +73,29 @@ type
     IP: UInt64;
     FLAGS: UInt8; // result equals 0, ... , fatal error
   public
-    procedure ;
+    //procedure ;
   end;
 
   TTUAInstruction = UInt64;
   TTUAInstructions = array of TTUAInstruction;
+
+  { TTUAInstructionHelper }
+
+  TTUAInstructionHelper = type helper for TTUAInstruction
+  public
+    function Category: Byte; inline;
+    function Opcode: UInt8; inline;
+    function FirstRegisterType: TTUARegisterType; inline;
+    function SecondRegisterType: TTUARegisterType; inline;
+    function ThirdRegisterType: TTUARegisterType; inline;
+    function C1Data: UInt64; inline;
+    function C1Offset: UInt64; inline;
+    function C2FirstOffset: UInt32; inline;
+    function C2SecondOffset: UInt32; inline;
+    function C3FirstOffset: UInt16; inline;
+    function C3SecondOffset: UInt16; inline;
+    function C3ThirdOffset: UInt16; inline;
+  end;
 
   TTUAString = UnicodeString;
 
@@ -76,21 +104,238 @@ type
   TTUAModule = packed record
   public
     Name: TTUAString;
-
+    // funcs, vars, consts
   end;
+
+  PTUAModule = ^TTUAModule;
+  PTUAStackFrame = ^TTUAStackFrame;
+
+  { TTUAStackFrame }
+
+  TTUAStackFrame = packed record
+  public
+    ID: SizeInt;
+    PSF: PTUAStackFrame;
+    RIP: UInt64;
+    SP: array of UInt8;
+    Module: PTUAModule;
+  public
+    constructor Create(AParent: PTUAStackFrame; AReturnIP: UInt64; AModule: PTUAModule);
+  end;
+
+  TTUAPerformInstructionOperation = procedure (const AInstruction: TTUAInstruction;
+    ASF: PTUAStackFrame) of object;
 
   { TTUAVirtualMachine }
 
   TTUAVirtualMachine = class
+  private
+    FMaxSFCount: UInt64;
+  protected
+    Registers: TTUARegisters;
+    Modules: array of TTUAModule;
+    Operations: array[0..2, UInt8] of TTUAPerformInstructionOperation;
+
+    procedure InitOperations;
+    function NewStackFrame(AParent: PTUAStackFrame; AReturnIP: UInt64;
+      AModule: PTUAModule): PTUAStackFrame;
+    procedure FreeStackFrame(var ASF: PTUAStackFrame);
+
+    procedure PerformUNKNOWN(const AInstruction: TTUAInstruction; ASF: PTUAStackFrame);
+    procedure PerformNOP(const AInstruction: TTUAInstruction; ASF: PTUAStackFrame);
   public
     constructor Create;
     destructor Destroy; override;
 
-    function Compile(ASourceCode: TTUAString): Boolean;
-    function Run();
+    function Compile(ASourceCode: TTUAString; out AInstructions: TTUAInstructions): Boolean;
+    function Run(AInstructions: TTUAInstructions; ASF: PTUAStackFrame = nil): Boolean;
+
+    property MaxSFCount: UInt64 read FMaxSFCount write FMaxSFCount;
   end;
 
 implementation
+
+const
+  TUA_CATEGORY_MASK = %1100000000000000000000000000000000000000000000000000000000000000;
+  TUA_OPCODE_MASK = %0011111111000000000000000000000000000000000000000000000000000000;
+
+{ TTUAInstructionHelper }
+
+function TTUAInstructionHelper.Category: Byte;
+begin
+  Result := (Self and TUA_CATEGORY_MASK) shr 62;
+end;
+
+function TTUAInstructionHelper.Opcode: UInt8;
+begin
+  Result := (Self and TUA_OPCODE_MASK) shr 54;
+end;
+
+function TTUAInstructionHelper.FirstRegisterType: TTUARegisterType;
+begin
+
+end;
+
+function TTUAInstructionHelper.SecondRegisterType: TTUARegisterType;
+begin
+
+end;
+
+function TTUAInstructionHelper.ThirdRegisterType: TTUARegisterType;
+begin
+
+end;
+
+function TTUAInstructionHelper.C1Data: UInt64;
+begin
+
+end;
+
+function TTUAInstructionHelper.C1Offset: UInt64;
+begin
+
+end;
+
+function TTUAInstructionHelper.C2FirstOffset: UInt32;
+begin
+
+end;
+
+function TTUAInstructionHelper.C2SecondOffset: UInt32;
+begin
+
+end;
+
+function TTUAInstructionHelper.C3FirstOffset: UInt16;
+begin
+
+end;
+
+function TTUAInstructionHelper.C3SecondOffset: UInt16;
+begin
+
+end;
+
+function TTUAInstructionHelper.C3ThirdOffset: UInt16;
+begin
+
+end;
+
+{ TTUAStackFrame }
+
+constructor TTUAStackFrame.Create(AParent: PTUAStackFrame; AReturnIP: UInt64;
+  AModule: PTUAModule);
+begin
+  PSF := AParent;
+  RIP := AReturnIP;
+  SP := nil;
+  Module := AModule;
+
+  if Assigned(AParent) then
+    ID := AParent^.ID + 1
+  else
+    ID := 0;
+end;
+
+{ TTUAVirtualMachine }
+
+procedure TTUAVirtualMachine.InitOperations;
+var
+  i, category: UInt16;
+begin
+  for category := 0 to 2 do
+    for i := Low(Operations[category]) to High(Operations[category]) do
+      Operations[category][i] := @PerformUNKNOWN;
+
+  Operations[0][Ord(opNop)] := @PerformNOP;
+
+end;
+
+function TTUAVirtualMachine.NewStackFrame(AParent: PTUAStackFrame;
+  AReturnIP: UInt64; AModule: PTUAModule): PTUAStackFrame;
+begin
+  Result := nil;
+
+  if Assigned(AParent) and (AParent^.ID + 1 >= FMaxSFCount) then
+    exit;
+
+  New(Result);
+
+  if not Assigned(Result) then
+    exit;
+
+  Result^ := TTUAStackFrame.Create(AParent, AReturnIP, AModule);
+end;
+
+procedure TTUAVirtualMachine.FreeStackFrame(var ASF: PTUAStackFrame);
+var
+  sf, tmp: PTUAStackFrame;
+begin
+  sf := ASF;
+  while Assigned(sf) do begin
+    tmp := sf;
+    sf := sf^.PSF;
+    Dispose(tmp);
+  end;
+  ASF := nil;
+end;
+
+procedure TTUAVirtualMachine.PerformUNKNOWN(
+  const AInstruction: TTUAInstruction; ASF: PTUAStackFrame);
+begin
+  //AModule.Registers.FLAGS.Fatal := True;
+end;
+
+procedure TTUAVirtualMachine.PerformNOP(const AInstruction: TTUAInstruction;
+  ASF: PTUAStackFrame);
+begin
+  //
+end;
+
+constructor TTUAVirtualMachine.Create;
+begin
+  inherited Create;
+
+  FMaxSFCount := High(Word);
+  InitOperations;
+end;
+
+destructor TTUAVirtualMachine.Destroy;
+begin
+
+
+  inherited Destroy;
+end;
+
+function TTUAVirtualMachine.Compile(ASourceCode: TTUAString; out
+  AInstructions: TTUAInstructions): Boolean;
+begin
+  Result := False;
+
+
+end;
+
+function TTUAVirtualMachine.Run(AInstructions: TTUAInstructions;
+  ASF: PTUAStackFrame): Boolean;
+var
+  pip: UInt64 = 0;
+begin
+  Result := False;
+
+  if not Assigned(ASF) then
+    ASF := NewStackFrame(nil, Length(AInstructions), @Modules[0])
+  else
+    pip := Registers.IP;
+  try
+    while (pip < Length(AInstructions)) {and (Registers.FLAGS.IsFatal)} do
+      Operations[AInstructions[pip].Category][AInstructions[pip].Opcode](AInstructions[pip], ASF);
+
+    Result := True;
+  finally
+    Dispose(ASF);
+    ASF := nil;
+  end;
+end;
 
 end.
 
