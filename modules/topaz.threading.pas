@@ -443,10 +443,17 @@ begin
 
   FLock.Acquire;
   try
-    //todo
+    for i := Low(FArray) to High(FArray) do begin
+      if FArray[i] <> AItem then
+        continue;
 
-    FTop := 0;
-    Dec(FBottom);
+      Delete(FArray, i, 1);
+      SetLength(FArray, Length(FArray)+1);
+      FArray[High(FArray)] := nil;
+      FTop := 0;
+      Dec(FBottom);
+      break;
+    end;
   finally
     FLock.Release;
   end;

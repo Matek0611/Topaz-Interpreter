@@ -893,6 +893,12 @@ type
     function TypeSize: SizeInt; override;
   end;
 
+  { TTopazXTypeFunctionOverloads }
+
+  TTopazXTypeFunctionOverloads = class(TTopazXType)
+
+  end;
+
   { TTopazXTypeDelegateParam }
 
   TTopazXTypeDelegateParam = packed record
@@ -2203,7 +2209,7 @@ end;
 function TTopazXTypeAtomReference.Cast(AObject: TTopazXObject; AType:
   TTopazXType; out ACasted: TTopazXObject): Boolean;
 begin
-  Result := inherited Cast(AObject, AType, ACasted);
+  Result := False;
 end;
 
 function TTopazXTypeAtomReference.WithoutRef(AObject: TTopazXObject):
@@ -6036,9 +6042,6 @@ begin
     end else exit;
 
   AResult := TTopazXTypeMapData(mapobj.TypData).GetElement(idobj);
-  if not Assigned(AResult) then
-    exit;
-
   Result := Assigned(AResult);
 end;
 

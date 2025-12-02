@@ -1,0 +1,10 @@
+const size: SmallNatural := 400;
+var a, b, c: array of DoubleArray;
+
+a.Resize(size);
+b.Resize(size);
+c.Resize(size);
+
+for var i := 0..size-1 do
+  for var j :=
+
