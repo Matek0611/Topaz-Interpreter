@@ -300,3 +300,11 @@ end;
 var s: task of Double := Sum([1, 6, -7, 2, 1, 5, 2]);
 print('x');
 
+asm
+  func f(ilx, ilx): ilx
+  mul rilx, spil, spil(8)
+  ret
+end;
+
+PrintLine(System.Assembly.f(5, 6));
+

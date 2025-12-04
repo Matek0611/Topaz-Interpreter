@@ -306,16 +306,16 @@ begin
 
   //with TopazApplication^ do begin
   //  with CreateWindow(nil)^ do begin
-  //    Titlebar.Buttons := [];
-  //    Titlebar.Visible := false;
+  //    //Titlebar.Buttons := [];
+  //    //Titlebar.Visible := false;
   //    Titlebar.Title := 'Zażółć gęślą jaźń';
   //    //Resizeable := false;
-  //    //Base.Box.Padding.Top := 40;
-  //    //Border.Style := wbsUtility;
+  //    Base.Box.Padding.Top := 40;
+  //    Border.Style := wbsUtility;
   //    Border.Color := $FA00AA55;
   //    Color := $aabbccaa;
   //    //Opacity := 250;
-  //    Effects := [weBlur, weDark, weBackdrop];
+  //    //Effects := [weBlur, weDark, weBackdrop];
   //    Base.TouchMode := etmAdvanced;
   //    Update(wupAll);
   //    Center();

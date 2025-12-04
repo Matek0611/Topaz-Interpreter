@@ -25,7 +25,7 @@ uses
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ByteCode.GC,
   Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages, Topaz.ByteCode.Types,
-  Topaz.Threading;
+  Topaz.Threading, Topaz.UniversalAssembly;
 
 type
 
@@ -1506,6 +1506,7 @@ type
     FCS, FICS: TCriticalSection;
     FVerbosity: TTopazXVirtualMachineVerbosity;
     FMainThreadRunState: PTopazXVirtualMachineRunState;
+    FTUAVM: TTUAVirtualMachine;
   protected
     procedure InternalUpdatePosition(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure InternalRaiseTopazException(var AState: TTopazXVirtualMachineRunState;
@@ -7493,8 +7494,8 @@ end;
 { TTopazXVirtualMachineRunState }
 
 constructor TTopazXVirtualMachineRunState.Create(AFileName,
-  ASourceCode: TTopazSourceString; ACode: TTopazXRuntimeCode; AEmitter: TObject
-  );
+  ASourceCode: TTopazSourceString; ACode: TTopazXRuntimeCode;
+  AEmitter: TObject);
 begin
   FileName := AFileName;
   SourceCode := ASourceCode;
@@ -8003,7 +8004,6 @@ end;
 procedure TTopazXVirtualMachine.PerformPUSHSF(
   var AState: TTopazXVirtualMachineRunState);
 var
-  Module: TTopazXModule;
   CurrentFrame, NewFrame: TTopazXStackFrame;
 begin
   CurrentFrame := AState.ActiveStackFrame;
@@ -8022,8 +8022,6 @@ end;
 
 procedure TTopazXVirtualMachine.PerformPOPSF(
   var AState: TTopazXVirtualMachineRunState);
-var
-  Module: TTopazXModule;
 begin
   Dec(AState.CurentStackFrame);
 
@@ -8784,6 +8782,7 @@ begin
   FOnWarning := nil;
   FOnByteCodeEmitted := nil;
   FMainThreadRunState := nil;
+  FTUAVM := TTUAVirtualMachine.Create;
 
   FLastError.Clear;
   FVerbosity := vmvModerate;
@@ -8795,6 +8794,7 @@ end;
 
 destructor TTopazXVirtualMachine.Destroy;
 begin
+  FTUAVM.Free;
   FPreprocessor.Free;
   FGC.Free;
   FModules.Free;

@@ -510,21 +510,18 @@ end;
 
 procedure TTopazAsyncWorkerThread.Execute;
 var
-  Pool: TTopazAsyncPool;
   Task: TTopazAsyncTask;
   p: TTopazAsyncTaskPriority;
   IdleSpin: Word = 0;
 begin
-  Pool := TTopazAsyncPool(FPool);
-
   while not Terminated do begin
-    if Pool.FShutdown then Exit;
+    if FPool.FShutdown then Exit;
 
     Task := nil;
     for p := High(TTopazAsyncTaskPriority) downto Low(TTopazAsyncTaskPriority) do
-      if Pool.FDeques[FIndex][p].PopBack(Task) then begin
+      if FPool.FDeques[FIndex][p].PopBack(Task) then begin
         Task.Execute;
-        Pool.ReturnTask(Task);
+        FPool.ReturnTask(Task);
         IdleSpin := 0;
         continue;
       end;
@@ -533,7 +530,7 @@ begin
     if IdleSpin < 100 then
       TThread.Yield
     else begin
-      Pool.FWakeEvent.WaitFor(10);
+      FPool.FWakeEvent.WaitFor(10);
       IdleSpin := 0;
     end;
   end;
