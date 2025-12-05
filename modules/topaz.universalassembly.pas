@@ -13,6 +13,7 @@ unit Topaz.UniversalAssembly;
 {$modeswitch typehelpers}
 
 {$packset 8}
+{$packenum 1}
 {$macro on}
 
 {$ifdef CPUX86_64}
@@ -27,11 +28,16 @@ uses
 {
    TUA Instruction (64-bit)
 
-   1: category [2] + opcode [8] + (data [54] / register type [4] + offset[50])
-   2: category [2] + opcode [8] + register types [4] * 2 + offsets [23] * 2
-   3: category [2] + opcode [8] + register types [4] * 3 + offsets [14] * 3
+   1: category [2] + opcode [8] + (data [54] / register type [6] + offset[48])
+   2: category [2] + opcode [8] + register types [6] * 2 + offsets [21] * 2
+   3: category [2] + opcode [8] + register types [6] * 3 + offsets [12] * 3
 
    offsets in bytes
+   rx        -> result reg (128-bit)
+   rti0, ... -> global typed regs
+   [sti + 2] -> local stack (vars)
+   [sti - 2] -> global stack
+
 }
 
 type
@@ -51,25 +57,22 @@ type
   );
 
   TTUAOpcodeOf3rdCategory = (
-    opAdd, opSub, opMul, opDiv
+    opAdd, opSub,
+    opMul, opDiv, opMod,
+    opShl, opShr,
+    opAnd, opOr, opXor, opNand, opNor
   );
 
   TTUARegisterType = (
-    rtI8  = %0000, // ITX
-    rtI16 = %0001, // ISX
-    rtI32 = %0010, // IX
-    rtI64 = %0011, // ILX
-    rtN8  = %0100, // NTX
-    rtN16 = %0101, // NSX
-    rtN32 = %0110, // NX
-    rtN64 = %0111, // NLX
-    rtF32 = %1000, // FX
-    rtF64 = %1001, // DX
-    rtV   = %1010, // VX
-    rtSPI = %1011, // SPI
-    rtSPN = %1100, // SPN
-    rtSPF = %1110, // SPF
-    rtSPV = %1111  // SPV
+    rtRX,
+    rtRTI, rtRSI, rtRI, rtRLI,
+    rtRTN, rtRSN, rtRN, rtRLN,
+    rtRF, rtRD,
+    rtRV,
+    rtSTI, rtSSI, rtSI, rtSLI,
+    rtSTN, rtSSN, rtSN, rtSLN,
+    rtSF, rtSD,
+    rtSV
   );
 
   { TTUARegisters }
@@ -78,7 +81,7 @@ type
   public
     R: array[0..63] of Int128Rec;
     RX: Int128Rec;
-    SP: array of UInt64;
+    S: array of UInt8;
     IP: UInt64;
     FLAGS: UInt8; // result equals 0, ... , fatal error
   public
@@ -132,7 +135,7 @@ type
     ID: SizeInt;
     PSF: PTUAStackFrame;
     RIP: UInt64;
-    SP: array of UInt64;
+    S: array of UInt8;
     Module: PTUAModule;
     Registers: PTUARegisters;
   public
@@ -142,6 +145,8 @@ type
 
   TTUAPerformInstructionOperation = procedure (const AInstruction: TTUAInstruction;
     var ASF: PTUAStackFrame) of object;
+  TTUARegSetter = procedure (const ASF: PTUAStackFrame; const AOffset: UInt32;
+    constref AValue: Int128Rec) of object;
 
   { TTUAVirtualMachine }
 
@@ -152,13 +157,62 @@ type
     Memory: TBytes;
     Modules: array of TTUAModule;
     Operations: array[0..2, UInt8] of TTUAPerformInstructionOperation;
+    RegSetters: array[TTUARegisterType] of TTUARegSetter;
 
     procedure InitOperations;
+    procedure InitRegSetters;
 
     function NewStackFrame(AParent: PTUAStackFrame; AReturnIP: UInt64;
       AModule: PTUAModule): PTUAStackFrame;
     procedure FreeStackFrame(var ASF: PTUAStackFrame);
     procedure FreeStackFrames(var ASF: PTUAStackFrame);
+
+    procedure RegSetRX(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRTI(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRSI(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRI(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRLI(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRTN(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRSN(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRN(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRLN(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRF(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRD(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetRV(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSTI(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSSI(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSI(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSLI(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSTN(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSSN(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSN(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSLN(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSF(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSD(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
+    procedure RegSetSV(const ASF: PTUAStackFrame; const AOffset: UInt32;
+      constref AValue: Int128Rec);
 
     function GetFirstArgumentValue(const AInstruction: TTUAInstruction; ASF: PTUAStackFrame): Int128Rec; inline;
     function GetSecondArgumentValue(const AInstruction: TTUAInstruction; ASF: PTUAStackFrame): Int128Rec; inline;
@@ -185,16 +239,16 @@ implementation
 const
   TUA_CATEGORY_MASK = 3 << 62;
   TUA_OPCODE_MASK = 255 << 54;
-  TUA_1STREG_MASK = 15 << 50;
-  TUA_2NDREG_MASK = 15 << 46;
-  TUA_3RDREG_MASK = 15 << 42;
+  TUA_1STREG_MASK = 63 << 48;
+  TUA_2NDREG_MASK = 63 << 42;
+  TUA_3RDREG_MASK = 63 << 36;
   TUA_C1DATA_MASK = not (TUA_CATEGORY_MASK or TUA_OPCODE_MASK);
   TUA_C1OFFS1_MASK = not (TUA_CATEGORY_MASK or TUA_OPCODE_MASK or TUA_1STREG_MASK);
-  TUA_C2OFFS2_MASK = $7FFFFF;
-  TUA_C2OFFS1_MASK = TUA_C2OFFS2_MASK << 23;
-  TUA_C3OFFS3_MASK = $3FFF;
-  TUA_C3OFFS2_MASK = TUA_C3OFFS3_MASK << 14;
-  TUA_C3OFFS1_MASK = TUA_C3OFFS2_MASK << 14;
+  TUA_C2OFFS2_MASK = $1FFFFF;
+  TUA_C2OFFS1_MASK = TUA_C2OFFS2_MASK << 21;
+  TUA_C3OFFS3_MASK = $FFF;
+  TUA_C3OFFS2_MASK = TUA_C3OFFS3_MASK << 12;
+  TUA_C3OFFS1_MASK = TUA_C3OFFS2_MASK << 12;
 
 {$if defined(CPUX64) or defined(CPUAARCH64) }
 procedure ClearInt128(out AResult: Int128Rec); assembler; nostackframe;
@@ -324,7 +378,7 @@ constructor TTUAStackFrame.Create(AParent: PTUAStackFrame; AReturnIP: UInt64;
 begin
   PSF := AParent;
   RIP := AReturnIP;
-  SP := nil;
+  S := nil;
   Module := AModule;
   Registers := ARegisters;
 
@@ -346,6 +400,33 @@ begin
 
   Operations[0][Ord(opNop)] := @PerformNOP;
 
+end;
+
+procedure TTUAVirtualMachine.InitRegSetters;
+begin
+  RegSetters[rtRX] := @RegSetRX;
+  RegSetters[rtRTI] := @RegSetRTI;
+  RegSetters[rtRSI] := @RegSetRSI;
+  RegSetters[rtRI] := @RegSetRI;
+  RegSetters[rtRLI] := @RegSetRLI;
+  RegSetters[rtRTN] := @RegSetRTN;
+  RegSetters[rtRSN] := @RegSetRSN;
+  RegSetters[rtRN] := @RegSetRN;
+  RegSetters[rtRLN] := @RegSetRLN;
+  RegSetters[rtRF] := @RegSetRF;
+  RegSetters[rtRD] := @RegSetRD;
+  RegSetters[rtRV] := @RegSetRV;
+  RegSetters[rtSTI] := @RegSetSTI;
+  RegSetters[rtSSI] := @RegSetSSI;
+  RegSetters[rtSI] := @RegSetSI;
+  RegSetters[rtSLI] := @RegSetSLI;
+  RegSetters[rtSTN] := @RegSetSTN;
+  RegSetters[rtSSN] := @RegSetSSN;
+  RegSetters[rtSN] := @RegSetSN;
+  RegSetters[rtSLN] := @RegSetSLN;
+  RegSetters[rtSF] := @RegSetSF;
+  RegSetters[rtSD] := @RegSetSD;
+  RegSetters[rtSV] := @RegSetSV;
 end;
 
 function TTUAVirtualMachine.NewStackFrame(AParent: PTUAStackFrame;
@@ -381,6 +462,147 @@ begin
     FreeStackFrame(tmp);
   end;
   ASF := nil;
+end;
+
+procedure TTUAVirtualMachine.RegSetRX(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.RX := AValue;
+end;
+
+procedure TTUAVirtualMachine.RegSetRTI(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset].Bytes[0] := AValue.Bytes[0];
+end;
+
+procedure TTUAVirtualMachine.RegSetRSI(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset].Words[0] := AValue.Words[0];
+end;
+
+procedure TTUAVirtualMachine.RegSetRI(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset].DWords[0] := AValue.DWords[0];
+end;
+
+procedure TTUAVirtualMachine.RegSetRLI(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset].Lo := AValue.Lo;
+end;
+
+procedure TTUAVirtualMachine.RegSetRTN(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset].Bytes[0] := AValue.Bytes[0];
+end;
+
+procedure TTUAVirtualMachine.RegSetRSN(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset].Words[0] := AValue.Words[0];
+end;
+
+procedure TTUAVirtualMachine.RegSetRN(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset].DWords[0] := AValue.DWords[0];
+end;
+
+procedure TTUAVirtualMachine.RegSetRLN(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset].Lo := AValue.Lo;
+end;
+
+procedure TTUAVirtualMachine.RegSetRF(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset].DWords[0] := AValue.DWords[0];
+end;
+
+procedure TTUAVirtualMachine.RegSetRD(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset].Lo := AValue.Lo;
+end;
+
+procedure TTUAVirtualMachine.RegSetRV(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+  ASF^.Registers^.R[AOffset] := AValue;
+end;
+
+procedure TTUAVirtualMachine.RegSetSTI(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+//var
+
+begin
+  //if (AOffset + 1 >= Length(ASF^.S)) or (Abs(AOffset) + 1 >= Length(ASF^.Registers^.S)) then
+  //  exit;
+end;
+
+procedure TTUAVirtualMachine.RegSetSSI(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+
+end;
+
+procedure TTUAVirtualMachine.RegSetSI(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+
+end;
+
+procedure TTUAVirtualMachine.RegSetSLI(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+
+end;
+
+procedure TTUAVirtualMachine.RegSetSTN(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+
+end;
+
+procedure TTUAVirtualMachine.RegSetSSN(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+
+end;
+
+procedure TTUAVirtualMachine.RegSetSN(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+
+end;
+
+procedure TTUAVirtualMachine.RegSetSLN(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+
+end;
+
+procedure TTUAVirtualMachine.RegSetSF(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+
+end;
+
+procedure TTUAVirtualMachine.RegSetSD(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+
+end;
+
+procedure TTUAVirtualMachine.RegSetSV(const ASF: PTUAStackFrame;
+  const AOffset: UInt32; constref AValue: Int128Rec);
+begin
+
 end;
 
 function TTUAVirtualMachine.GetFirstArgumentValue(
@@ -431,36 +653,8 @@ end;
 
 procedure TTUAVirtualMachine.SetRegisterValue(
   const AInstruction: TTUAInstruction; ASF: PTUAStackFrame; AValue: Int128Rec);
-var
-  regtype: TTUARegisterType;
-  offset: UInt32;
-  start: PByte;
 begin
-  regtype := AInstruction.FirstRegisterType;
-  offset := AInstruction.FirstOffset;
-
-  if regtype < rtSPI then begin
-    if offset >= Length(ASF^.Registers^.R) * SizeOf(Int128Rec) then
-      exit;
-    start := PByte(@ASF^.Registers^.R[0]) + offset;
-  end else begin
-    if offset >= Length(ASF^.Registers^.SP) * SizeOf(UInt64) then
-      exit;
-    start := PByte(@ASF^.Registers^.SP[0]) + offset;
-  end;
-
-  case regtype of
-    rtI8, rtN8:
-      Move(AValue.Bytes[0], start^, 1);
-    rtI16, rtN16:
-      Move(AValue.Bytes[0], start^, 2);
-    rtI32, rtN32:
-      Move(AValue.Bytes[0], start^, 4);
-    rtI64, rtN64, rtSPI..rtSPF:
-      Move(AValue.Bytes[0], start^, 8);
-    rtV, rtSPV:
-      Move(AValue.Bytes[0], start^, 16);
-  end;
+  RegSetters[AInstruction.FirstRegisterType](ASF, AInstruction.FirstOffset, AValue);
 end;
 
 procedure TTUAVirtualMachine.PerformUNKNOWN(
@@ -496,6 +690,7 @@ begin
   Memory := nil;
 
   InitOperations;
+  InitRegSetters;
 end;
 
 destructor TTUAVirtualMachine.Destroy;
@@ -527,7 +722,7 @@ begin
 
   ASF^.Registers := @regs;
   try
-    while (pip < Length(AInstructions)) {and (Registers.FLAGS.IsFatal)} do
+    while (pip < Length(AInstructions)) {and not (Registers.FLAGS.IsFatal)} do
       Operations[AInstructions[pip].Category][AInstructions[pip].Opcode](AInstructions[pip], ASF);
 
     Result := True;
