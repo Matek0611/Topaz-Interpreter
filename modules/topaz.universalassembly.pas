@@ -37,7 +37,6 @@ uses
    rti0, ... -> global typed regs
    [sti + 2] -> local stack (vars)
    [gti + 2] -> global stack
-
 }
 
 type
@@ -64,13 +63,22 @@ type
     opAnd, opOr, opXor, opNand, opNor
   );
 
-  TTUAOpcodeTypeVariant = (
-    otvTI, otvSI, otvI, otvLI,
-    otvTN, otvSN, otvN, otvLN,
-    otvS, otvD,
-    otvVTI, otvVSI, otvVI, otvVLI,
-    otvVTN, otvVSN, otvVN, otvVLN,
-    otvVS, otvVD
+  TTUAOpcodeVariantOf1stCategory = (
+    opvNone
+  );
+
+  TTUAOpcodeVariantOf2ndCategory = (
+    opvNone
+  );
+
+  TTUAOpcodeVariantOf3rdCategory = (
+    opvNone,
+    opvTI, opvSI, opvI, opvLI,
+    opvTN, opvSN, opvN, opvLN,
+    opvS, opvD,
+    opvVTI, opvVSI, opvVI, opvVLI,
+    opvVTN, opvVSN, opvVN, opvVLN,
+    opvVS, opvVD
   );
 
   TTUARegisterType = (
@@ -388,16 +396,17 @@ implementation
 const
   TUA_CATEGORY_MASK = 3 << 62;
   TUA_OPCODE_MASK = 255 << 54;
-  TUA_1STREG_MASK = 63 << 48;
-  TUA_2NDREG_MASK = 63 << 42;
-  TUA_3RDREG_MASK = 63 << 36;
+  TUA_OPCODE_TYPE = 63 << 48;
+  TUA_1STREG_MASK = 63 << 42;
+  TUA_2NDREG_MASK = 63 << 36;
+  TUA_3RDREG_MASK = 63 << 32;
   TUA_C1DATA_MASK = not (TUA_CATEGORY_MASK or TUA_OPCODE_MASK);
   TUA_C1OFFS1_MASK = not (TUA_CATEGORY_MASK or TUA_OPCODE_MASK or TUA_1STREG_MASK);
-  TUA_C2OFFS2_MASK = $1FFFFF; // todo: fix - opcode type...
-  TUA_C2OFFS1_MASK = TUA_C2OFFS2_MASK << 21;
-  TUA_C3OFFS3_MASK = $FFF;
-  TUA_C3OFFS2_MASK = TUA_C3OFFS3_MASK << 12;
-  TUA_C3OFFS1_MASK = TUA_C3OFFS2_MASK << 12;
+  TUA_C2OFFS2_MASK = $3FFFF;
+  TUA_C2OFFS1_MASK = TUA_C2OFFS2_MASK << 18;
+  TUA_C3OFFS3_MASK = $3FF;
+  TUA_C3OFFS2_MASK = TUA_C3OFFS3_MASK << 10;
+  TUA_C3OFFS1_MASK = TUA_C3OFFS2_MASK << 10;
 
 {$if defined(CPUX64) or defined(CPUAARCH64) }
 procedure ClearInt128(out AResult: TTUAV128); assembler; nostackframe;
