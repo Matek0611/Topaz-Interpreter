@@ -53,7 +53,8 @@ type
     opMov,
     opInc, opDec,
     opNot, opNeg,
-    opSgn
+    opSgn,
+    opCvtI2S, opCvtI2D, opCvtS2I, opCvtD2I
   );
 
   TTUAOpcodeOf3rdCategory = (
@@ -64,15 +65,15 @@ type
   );
 
   TTUAOpcodeVariantOf1stCategory = (
-    opvNone
+    opvNone1
   );
 
   TTUAOpcodeVariantOf2ndCategory = (
-    opvNone
+    opvNone2
   );
 
   TTUAOpcodeVariantOf3rdCategory = (
-    opvNone,
+    opvNone3,
     opvTI, opvSI, opvI, opvLI,
     opvTN, opvSN, opvN, opvLN,
     opvS, opvD,
@@ -108,11 +109,15 @@ type
     function GetLarge: UInt64; inline;
     function GetNormal: UInt32; inline;
     function GetOctet(const AIndex: TTUAV128Octets): UInt8; inline;
+    function GetSDouble: Double; inline;
+    function GetSFloat: Single; inline;
     function GetSmall: UInt16; inline;
     function GetTiny: UInt8; inline;
     procedure SetLarge(AValue: UInt64); inline;
     procedure SetNormal(AValue: UInt32); inline;
     procedure SetOctet(const AIndex: TTUAV128Octets; AValue: UInt8); inline;
+    procedure SetSDouble(AValue: Double); inline;
+    procedure SetSFloat(AValue: Single); inline;
     procedure SetSmall(AValue: UInt16); inline;
     procedure SetTiny(AValue: UInt8); inline;
   public
@@ -121,6 +126,8 @@ type
     property Small: UInt16 read GetSmall write SetSmall;
     property Normal: UInt32 read GetNormal write SetNormal;
     property Large: UInt64 read GetLarge write SetLarge;
+    property SFloat: Single read GetSFloat write SetSFloat;
+    property SDouble: Double read GetSDouble write SetSDouble;
   end;
 
   TTUARegisterNumbers = 0..63;
@@ -155,6 +162,7 @@ type
   public
     function Category: TTUAInstructionCategory; inline;
     function Opcode: UInt8; inline;
+    function OpcodeType: UInt8; inline;
     function FirstRegisterType: TTUARegisterType; inline;
     function SecondRegisterType: TTUARegisterType; inline;
     function ThirdRegisterType: TTUARegisterType; inline;
@@ -378,6 +386,7 @@ type
     procedure PerformUNKNOWN(const AInstruction: TTUAInstruction; var ASF: PTUAStackFrame);
 
     procedure PerformNOP(const AInstruction: TTUAInstruction; var ASF: PTUAStackFrame);
+    procedure PerformRET(const AInstruction: TTUAInstruction; var ASF: PTUAStackFrame);
 
     procedure PerformADD(const AInstruction: TTUAInstruction; var ASF: PTUAStackFrame);
     procedure PerformSUB(const AInstruction: TTUAInstruction; var ASF: PTUAStackFrame);
@@ -396,7 +405,7 @@ implementation
 const
   TUA_CATEGORY_MASK = 3 << 62;
   TUA_OPCODE_MASK = 255 << 54;
-  TUA_OPCODE_TYPE = 63 << 48;
+  TUA_OPCODE_TYPE_MASK = 63 << 48;
   TUA_1STREG_MASK = 63 << 42;
   TUA_2NDREG_MASK = 63 << 36;
   TUA_3RDREG_MASK = 63 << 32;
@@ -436,11 +445,6 @@ begin
     Result := TTUARegisterNumbers(AValue);
 end;
 
-procedure Adjust;
-begin
-
-end;
-
 { TTUAV128Helper }
 
 function TTUAV128Helper.GetLarge: UInt64;
@@ -456,6 +460,16 @@ end;
 function TTUAV128Helper.GetOctet(const AIndex: TTUAV128Octets): UInt8;
 begin
   Result := Self.Bytes[{$ifndef FPC_LITTLE_ENDIAN}High(TTUAV128Octets) - {$endif}AIndex];
+end;
+
+function TTUAV128Helper.GetSDouble: Double;
+begin
+  Result := Double(GetLarge);
+end;
+
+function TTUAV128Helper.GetSFloat: Single;
+begin
+  Result := Single(GetNormal);
 end;
 
 function TTUAV128Helper.GetSmall: UInt16;
@@ -481,6 +495,16 @@ end;
 procedure TTUAV128Helper.SetOctet(const AIndex: TTUAV128Octets; AValue: UInt8);
 begin
   Self.Bytes[{$ifndef FPC_LITTLE_ENDIAN}High(TTUAV128Octets) - {$endif}AIndex] := AValue;
+end;
+
+procedure TTUAV128Helper.SetSDouble(AValue: Double);
+begin
+  SetLarge(TDoubleRec(AValue).Data);
+end;
+
+procedure TTUAV128Helper.SetSFloat(AValue: Single);
+begin
+  SetNormal(TSingleRec(AValue).Data);
 end;
 
 procedure TTUAV128Helper.SetSmall(AValue: UInt16);
@@ -522,19 +546,24 @@ begin
   Result := (Self and TUA_OPCODE_MASK) shr 54;
 end;
 
+function TTUAInstructionHelper.OpcodeType: UInt8;
+begin
+  Result := (Self and TUA_OPCODE_TYPE_MASK) shr 48;
+end;
+
 function TTUAInstructionHelper.FirstRegisterType: TTUARegisterType;
 begin
-  Result := TTUARegisterType((Self and TUA_1STREG_MASK) shr 50);
+  Result := TTUARegisterType((Self and TUA_1STREG_MASK) shr 42);
 end;
 
 function TTUAInstructionHelper.SecondRegisterType: TTUARegisterType;
 begin
-  Result := TTUARegisterType((Self and TUA_2NDREG_MASK) shr 46);
+  Result := TTUARegisterType((Self and TUA_2NDREG_MASK) shr 36);
 end;
 
 function TTUAInstructionHelper.ThirdRegisterType: TTUARegisterType;
 begin
-  Result := TTUARegisterType((Self and TUA_3RDREG_MASK) shr 42);
+  Result := TTUARegisterType((Self and TUA_3RDREG_MASK) shr 32);
 end;
 
 function TTUAInstructionHelper.C1Data: UInt64;
@@ -549,7 +578,7 @@ end;
 
 function TTUAInstructionHelper.C2FirstOffset: UInt32;
 begin
-  Result := (Self and TUA_C2OFFS1_MASK) >> 23;
+  Result := (Self and TUA_C2OFFS1_MASK) >> 18;
 end;
 
 function TTUAInstructionHelper.C2SecondOffset: UInt32;
@@ -559,12 +588,12 @@ end;
 
 function TTUAInstructionHelper.C3FirstOffset: UInt16;
 begin
-  Result := (Self and TUA_C3OFFS1_MASK) >> 28;
+  Result := (Self and TUA_C3OFFS1_MASK) >> 20;
 end;
 
 function TTUAInstructionHelper.C3SecondOffset: UInt16;
 begin
-  Result := (Self and TUA_C3OFFS2_MASK) >> 14;
+  Result := (Self and TUA_C3OFFS2_MASK) >> 10;
 end;
 
 function TTUAInstructionHelper.C3ThirdOffset: UInt16;
@@ -1371,6 +1400,12 @@ begin
   //
 end;
 
+procedure TTUAVirtualMachine.PerformRET(const AInstruction: TTUAInstruction;
+  var ASF: PTUAStackFrame);
+begin
+
+end;
+
 procedure TTUAVirtualMachine.PerformADD(const AInstruction: TTUAInstruction;
   var ASF: PTUAStackFrame);
 var
@@ -1379,9 +1414,77 @@ begin
   FirstArg := GetFirstArgumentValue(AInstruction, ASF);
   SecondArg := GetSecondArgumentValue(AInstruction, ASF);
 
+  {$if defined(CPUX86_64)}
+  case TTUAOpcodeVariantOf3rdCategory(AInstruction.OpcodeType) of
+    opvTI, opvTN: asm
+      mov al, byte ptr [FirstArg.Lo]
+      add al, byte ptr [SecondArg.Lo]
+      mov byte ptr [Result.Lo], al
+    end ['al'];
+    opvSI, opvSN: asm
+      mov ax, word ptr [FirstArg.Lo]
+      add ax, word ptr [SecondArg.Lo]
+      mov word ptr [Result.Lo], ax
+    end ['ax'];
+    opvI, opvN: asm
+      mov eax, dword ptr [FirstArg.Lo]
+      add eax, dword ptr [SecondArg.Lo]
+      mov dword ptr [Result.Lo], eax
+    end ['eax'];
+    opvLI, opvLN: asm
+      mov rax, [FirstArg.Lo]
+      add rax, [SecondArg.Lo]
+      mov [Result.Lo], rax
+    end ['rax'];
+    opvS: asm
+      movss xmm0, dword ptr [FirstArg.Lo]
+      addss xmm0, dword ptr [SecondArg.Lo]
+      movss dword ptr [Result.Lo], xmm0
+    end ['xmm0'];
+    opvD: asm
+      movsd xmm0, [FirstArg.Lo]
+      addsd xmm0, [SecondArg.Lo]
+      movsd [Result.Lo], xmm0
+    end ['xmm0'];
+    opvVTI, opvVTN: asm
+      vmovdqa xmm0, [FirstArg]
+      vpaddb xmm0, xmm0, [SecondArg]
+      vmovdqa [Result], xmm0
+    end ['xmm0'];
+    opvVSI, opvVSN: asm
+      vmovdqa xmm0, [FirstArg]
+      vpaddw xmm0, xmm0, [SecondArg]
+      vmovdqa [Result], xmm0
+    end ['xmm0'];
+    opvVI, opvVN: asm
+      vmovdqa xmm0, [FirstArg]
+      vpaddd xmm0, xmm0, [SecondArg]
+      vmovdqa [Result], xmm0
+    end ['xmm0'];
+    opvVLI, opvVLN: asm
+      vmovdqa xmm0, [FirstArg]
+      vpaddq xmm0, xmm0, [SecondArg]
+      vmovdqa [Result], xmm0
+    end ['xmm0'];
+    opvVS: asm
+      vmovaps xmm0, [FirstArg]
+      vaddps xmm0, xmm0, [SecondArg]
+      vmovaps [Result], xmm0
+    end ['xmm0'];
+    opvVD: asm
+      vmovapd xmm0, [FirstArg]
+      vaddpd xmm0, xmm0, [SecondArg]
+      vmovapd [Result], xmm0
+    end ['xmm0'];
+  end;
 
+  {$elseif defined(CPUAARCH64)}
+
+  {$else}
+  {$endif}
 
   SetRegisterValue(AInstruction, ASF, Result);
+  Inc(ASF^.Registers^.IP);
 end;
 
 procedure TTUAVirtualMachine.PerformSUB(const AInstruction: TTUAInstruction;
@@ -1421,7 +1524,6 @@ end;
 function TTUAVirtualMachine.Run(AInstructions: TTUAInstructions;
   ASF: PTUAStackFrame): Boolean;
 var
-  pip: UInt64 = 0;
   regs: TTUARegisters;
 begin
   Result := False;
@@ -1430,10 +1532,11 @@ begin
   if not Assigned(ASF) then
     ASF := NewStackFrame(nil, Length(AInstructions), @Modules[0]);
 
+  ASF^.RIP := Length(AInstructions);
   ASF^.Registers := @regs;
   try
-    while (pip < Length(AInstructions)) and ASF^.Registers^.IsValid do
-      Operations[AInstructions[pip].Category][AInstructions[pip].Opcode](AInstructions[pip], ASF);
+    while (ASF^.Registers^.IP < Length(AInstructions)) and ASF^.Registers^.IsValid do
+      Operations[AInstructions[ASF^.Registers^.IP].Category][AInstructions[ASF^.Registers^.IP].Opcode](AInstructions[ASF^.Registers^.IP], ASF);
 
     Result := ASF^.Registers^.IsValid;
   finally
