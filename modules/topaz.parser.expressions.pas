@@ -326,6 +326,21 @@ type
     property ValueType: TTopazTypeDeclExpression read FValueType;
   end;
 
+  { TTopazTypeDeclTaskExpression }
+
+  TTopazTypeDeclTaskExpression = class(TTopazTypeDeclExpression)
+  private
+    FTaskType: TTopazTypeDeclExpression;
+  public
+    constructor Create(const AType: TTopazTypeDeclExpression); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+
+    property TaskType: TTopazTypeDeclExpression read FTaskType;
+  end;
+
   { TTopazTypeDeclRangeExpression }
 
   TTopazTypeDeclRangeExpression = class(TTopazTypeDeclExpression)
@@ -1039,6 +1054,39 @@ begin
     FKeyType.Clone as TTopazTypeDeclExpression,
     FValueType.Clone as TTopazTypeDeclExpression
   );
+  CloneBasics(Result);
+end;
+
+{ TTopazTypeDeclTaskExpression }
+
+constructor TTopazTypeDeclTaskExpression.Create(
+  const AType: TTopazTypeDeclExpression);
+begin
+  inherited Create(Default(TTopazSourceToken));
+
+  FKind := ekTypeDeclTask;
+  FTaskType := AType;
+
+  if Assigned(FTaskType) then
+    SetPos(FTaskType.StartPos, FTaskType.EndPos);
+end;
+
+destructor TTopazTypeDeclTaskExpression.Destroy;
+begin
+  if Assigned(FTaskType) then
+    FTaskType.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazTypeDeclTaskExpression.AsString: TTopazSourceString;
+begin
+  Result := 'task of ' + TTopazSourceString(FTaskType.ToString());
+end;
+
+function TTopazTypeDeclTaskExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazTypeDeclTaskExpression.Create(FTaskType.Clone as TTopazTypeDeclExpression);
   CloneBasics(Result);
 end;
 

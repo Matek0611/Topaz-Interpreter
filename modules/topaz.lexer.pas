@@ -323,7 +323,7 @@ const
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
     stkAbstract, stkSealed, stkElse, stkAsm, stkAttribute, stkExtract,
     stkYield, stkGenerator, stkRecord, stkUnion, stkModule, stkNative, stkKernel,
-    stkRef, stkMapArgs, stkPackage
+    stkRef, stkMapArgs, stkPackage, stkTask
   ];
 
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
@@ -338,7 +338,7 @@ const
     stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
     stkAbstract, stkSealed, stkElse, stkAsm, stkAttribute, stkExtract,
     stkYield, stkGenerator, stkRecord, stkUnion, stkModule, stkNative, stkKernel,
-    stkRef, stkMapArgs, stkPackage
+    stkRef, stkMapArgs, stkPackage, stkTask
   );
 
   TOPAZSOURCELEXER_KEYWORDS: array of TTopazSourceString = (
@@ -353,7 +353,7 @@ const
     'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE',
     'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'ATTRIBUTE', 'EXTRACT',
     'YIELD', 'GENERATOR', 'RECORD', 'UNION', 'MODULE', 'NATIVE', 'KERNEL',
-    'REF', 'MAPARGS', 'PACKAGE'
+    'REF', 'MAPARGS', 'PACKAGE', 'TASK'
   );
 
 implementation

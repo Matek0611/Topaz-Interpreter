@@ -236,6 +236,9 @@ begin
     while Assigned(curr) do begin
       next := TTopazXManagedObject(curr.FNextConnection);
 
+      if curr = next then
+        break;
+
       if curr.IsGarbage then
         Remove(curr);
 

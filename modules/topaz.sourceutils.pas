@@ -164,7 +164,7 @@ type
       stkFunction, stkMethod, stkConstructor, stkDestructor, stkEnumerator,
       stkOperator, stkGenerator,
       stkRangeDots,
-      stkInterface, stkRecord, stkUnion,
+      stkInterface, stkRecord, stkUnion, stkTask,
       stkProperty, stkRead, stkWrite,
       stkPrivate, stkProtected, stkPublic,
       stkDeprecated, stkExperimental, stkUnimplemented, stkPlatform, stkMessage,

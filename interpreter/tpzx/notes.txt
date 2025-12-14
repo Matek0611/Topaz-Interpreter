@@ -292,6 +292,24 @@ generator test(): LongNatural;
 end;
 
 @Async
+function atest();
+  var i := 100;  // todo: fix loops!!!
+  while i do begin
+    PrintLine(i);
+    i := i - 1;
+  end;
+end;
+
+@Async
+function PrintA(n: Integer);
+  var i := 0;
+  while i < n do begin
+    PrintLine(i);
+    i += 1;
+  end;
+end;
+
+@Async
 function Sum(a: array of Double): Double;
   for var e in a do
     Result += e;

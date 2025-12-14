@@ -1503,6 +1503,7 @@ type
     FOnWarning: TTopazXVirtualMachineWarning;
     FPackages: TTopazInternalPackageManager;
     FPreprocessor: TTopazSourceLexerData;
+    FEmitter: TObject;
     FCS, FICS: TCriticalSection;
     FVerbosity: TTopazXVirtualMachineVerbosity;
     FMainThreadRunState: PTopazXVirtualMachineRunState;
@@ -1577,7 +1578,7 @@ type
     procedure InitLiterals; inline;
 
     procedure RunCode(ACode: TTopazXRuntimeCode; const AFileName, ASource: TTopazSourceString;
-      AEmitter: TObject; AIsMain: Boolean = False);
+      AEmitter: TObject; AIsMain: Boolean = False; ASF: TTopazXStackFrame = nil);
     procedure ReportHints(ATypes: TTopazHintDirectiveKinds; AElement, AFileName: TTopazSourceString;
       constref AMsgs: TTopazHintDirectives; APos: TTopazSourcePosition);
     procedure ReportHint(AType: TTopazHintDirectiveKind;
@@ -1596,6 +1597,8 @@ type
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; override;
     function AddMapType(AName: UnicodeString; AKeysID, AValuesID: UInt32;
+      AModuleID: UInt32 = 0): Boolean; override;
+    function AddTaskType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; override;
     function AddRecordType(AName: UnicodeString; AUnion: Boolean; AFields: array of
       Pointer; AInit, AFinal: TTopazVirtualByteCode; AModuleID: UInt32 = 0):
@@ -7667,6 +7670,8 @@ var
   var
     fn: TTopazXFunctionInbuiltOverload absolute FuncOvld;
   begin
+    RunState := PTopazXVirtualMachineRunState(ATask.Future.Data.Data[2])^;
+
     if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, Args, TTopazXObject(AResult)) then
       InternalRaiseTopazException(RunState, recFunctionCallInside, [fn.Name]);
   end;
@@ -7675,13 +7680,12 @@ var
   var
     fn: TTopazXFunctionDefaultOverload absolute FuncOvld;
   begin
-
+    RunCode(fn.RuntimeCode, 'thread', '', FEmitter, False, TTopazXStackFrame(ATask.Future.Data.Data[2]));
   end;
 
 begin
   FuncOvld := TTopazXFunctionOverload(ATask.Future.Data.Data[0]);
   Args := TTopazXObjectArray(ATask.Future.Data.Data[1]);
-  RunState := PTopazXVirtualMachineRunState(ATask.Future.Data.Data[2])^;
 
   case ATask.Future.Data.Kind of
     fdkInbuilt:
@@ -8200,16 +8204,23 @@ var
     Typ: TTopazXType = nil;
   begin
     if fpfAsync in fn.Prototype.Flags then begin
-      //Typ := get;
+      if Assigned(fn.Prototype.ReturnXType) then begin
+        AddTaskType('',  TTopazXType(fn.Prototype.ReturnXType).NameHash, AState.CurrentModule);
+        Typ := InternalGetXType(AState, Hash('TASK(' + TTopazXType(fn.Prototype.ReturnXType).Name + ')'));
+      end else
+        Typ := FGlobalTypes[TopazInbuiltBasicHashes[okAuto]];
+
       GlobalTopazAsyncPool.RunAsync(
         @InternalInvokeAsyncFunction,
         atpLow,
         TTopazAsyncFutureData.Create(fdkInbuilt, [fn, Pointer(Copy(Args)), @AState]),
         Task
       );
+
       Obj := TTopazXObject.Create(Typ);
+      Obj.Connect;
+      Task.Connect;
       Obj.FData := Task;
-      // todo: task should be freed separately (another gc?)
     end else begin
       if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, Args, Obj) then
         InternalRaiseTopazException(AState, recFunctionCallInside, [fn.Name]);
@@ -8296,31 +8307,35 @@ var
     fn: TTopazXFunctionDefaultOverload absolute FuncOvld;
     v: TTopazXAnyVariable;
     HName: UInt32;
-    NewFrame: TTopazXStackFrame;
+    NewFrame: TTopazXStackFrame = nil;
     Chunk: TTopazXChunk;
     Typ: TTopazXType;
     Obj: TTopazXObject;
     HasMapArgs: Boolean;
+    Task: TTopazAsyncTask;
   begin
-    //if fpfAsync in FuncOvld.Prototype.Flags then ;
+    if fpfAsync in FuncOvld.Prototype.Flags then begin
+      NewFrame := TTopazXStackFrame.Create(Self, FMainThreadRunState^.StackFrames[0]);
+      Chunk := NewFrame.Chunk;
+    end else begin
+      Chunk := AState.ActiveStackFrame.Chunk;
+      Chunk.RuntimePos := AState.Position + 1;
 
-    Chunk := AState.ActiveStackFrame.Chunk;
-    Chunk.RuntimePos := AState.Position + 1;
+      NewFrame := TTopazXStackFrame.Create(Self, AState.ActiveStackFrame);
+      AState.StackFrames.Add(NewFrame);
+      with NewFrame.Chunk do begin
+        State := csRunning;
+        SourcePos := Chunk.SourcePos;
+        RuntimeCode := fn.RuntimeCode;
+        CallerCode := AState.Code[AState.Position];
+      end;
 
-    NewFrame := TTopazXStackFrame.Create(Self, AState.ActiveStackFrame);
-    AState.StackFrames.Add(NewFrame);
-    with NewFrame.Chunk do begin
-      State := csRunning;
-      SourcePos := Chunk.SourcePos;
-      RuntimeCode := fn.RuntimeCode;
-      CallerCode := AState.Code[AState.Position];
+      AState.Code := fn.RuntimeCode;
+      AState.Position := -1;
+
+      Inc(AState.CurentStackFrame);
+      Chunk := AState.ActiveStackFrame.Chunk;
     end;
-
-    AState.Code := fn.RuntimeCode;
-    AState.Position := -1;
-
-    Inc(AState.CurentStackFrame);
-    Chunk := AState.ActiveStackFrame.Chunk;
 
     for i := 0 to Length(fn.Prototype.Params.Properties) - 1 do begin
       HName := Hash(fn.Prototype.Params.Names[i]);
@@ -8382,6 +8397,26 @@ var
           FGC.Add(Obj);
         end;
       end;
+    end;
+
+    if fpfAsync in FuncOvld.Prototype.Flags then begin
+      if Assigned(fn.Prototype.ReturnXType) then begin
+        AddTaskType('',  TTopazXType(fn.Prototype.ReturnXType).NameHash, AState.CurrentModule);
+        Typ := InternalGetXType(AState, Hash('TASK(' + TTopazXType(fn.Prototype.ReturnXType).Name + ')'));
+      end else
+        Typ := FGlobalTypes[TopazInbuiltBasicHashes[okAuto]];
+
+      GlobalTopazAsyncPool.RunAsync(
+        @InternalInvokeAsyncFunction,
+        atpNormal,
+        TTopazAsyncFutureData.Create(fdkNormal, [fn, Pointer(Copy(Args)), NewFrame]),
+        Task
+      );
+
+      Obj := TTopazXObject.Create(Typ);
+      Obj.Connect;
+      Task.Connect;
+      Obj.FData := Task;
     end;
   end;
 
@@ -8617,7 +8652,7 @@ procedure TTopazXVirtualMachine.InitGlobals;
 begin
   // built-in managed types
   AddGlobalType(TTopazXTypeAuto.Create);
-  AddGlobalType(TTopazXTypeTask.Create(nil));
+  AddGlobalType(TTopazXTypeTask.Create(FGlobalTypes[TopazInbuiltBasicHashes[okAuto]]));
   AddGlobalType(TTopazXTypeNatural.Create(tnsTiny));
   AddGlobalType(TTopazXTypeNatural.Create(tnsSmall));
   AddGlobalType(TTopazXTypeNatural.Create(tnsNormal));
@@ -8673,7 +8708,7 @@ end;
 
 procedure TTopazXVirtualMachine.RunCode(ACode: TTopazXRuntimeCode;
   const AFileName, ASource: TTopazSourceString; AEmitter: TObject;
-  AIsMain: Boolean);
+  AIsMain: Boolean; ASF: TTopazXStackFrame);
 var
   RunState: TTopazXVirtualMachineRunState;
   CurrentXModule: TTopazXModule;
@@ -8690,7 +8725,10 @@ begin
       Modules[RunState.CurrentModule] := CurrentXModule;
     end;
 
-    RunState.StackFrames.Add(CurrentXModule.MainFrame);
+    if Assigned(ASF) then
+      RunState.StackFrames.Add(ASF)
+    else
+      RunState.StackFrames.Add(CurrentXModule.MainFrame);
 
     with RunState.ActiveStackFrame.Chunk do begin
       RuntimeCode := RunState.Code;
@@ -8776,6 +8814,7 @@ begin
   FNamespaces := TTopazXNamespaces.Create;
   FPackages := TTopazInternalPackageManager.Create;
   FPreprocessor := TTopazSourceLexerData.Create(nil);
+  FEmitter := TTopazXEmitter.Create(Self);;
   FCS := TCriticalSection.Create;
   FICS := TCriticalSection.Create;
   FGC := TTopazXGarbageCollector.Create;
@@ -8794,8 +8833,11 @@ end;
 
 destructor TTopazXVirtualMachine.Destroy;
 begin
+  GlobalTopazAsyncPool.Shutdown;
+
   FTUAVM.Free;
   FPreprocessor.Free;
+  FEmitter.Free;
   FGC.Free;
   FModules.Free;
   FNamespaces.Free;
@@ -8812,76 +8854,71 @@ end;
 function TTopazXVirtualMachine.Run(const AFileName, ACode: TTopazSourceString
   ): Boolean;
 var
-  parser: TTopazXParser;
-  emitter: TTopazXEmitter;
-  statements: TTopazStatements = nil;
-  bc: TTopazXRuntimeCode = nil;
   i: SizeInt;
-  runnable: Boolean = True;
+  Parser: TTopazXParser;
+  Emitter: TTopazXEmitter;
+  Statements: TTopazStatements = nil;
+  BCode: TTopazXRuntimeCode = nil;
+  Runnable: Boolean = True;
 begin
-  Result := true;
+  Result := True;
   FLastError.Clear;
+  Emitter := TTopazXEmitter(FEmitter);
 
   if Trim(ACode) = '' then
     exit;
 
   try
     try
-      parser := TTopazXParser.Create(Self);
+      Parser := TTopazXParser.Create(Self);
       try
-        parser.Parse(AFileName, ACode, statements, FLastError);
+        Parser.Parse(AFileName, ACode, Statements, FLastError);
       finally
-        parser.Free;
+        Parser.Free;
       end;
 
       if FLastError.Occured then
         exit(false);
 
-      emitter := TTopazXEmitter.Create(Self);
-      try
+      for i := 0 to Statements.Count-1 do begin
+        SetLength(BCode, 0);
+        Emitter.Emit(Statements[i], BCode);
 
-        for i := 0 to statements.Count-1 do begin
-          SetLength(bc, 0);
-          emitter.Emit(statements[i], bc);
+        if Assigned(FOnByteCodeEmitted) then
+          FOnByteCodeEmitted(BCode, Runnable);
 
-          if Assigned(FOnByteCodeEmitted) then
-            FOnByteCodeEmitted(bc, runnable);
-
-          if runnable then
-            RunCode(bc, AFileName, ACode, emitter, True);
-        end;
-      finally
-        emitter.Free;
+        if Runnable then
+          RunCode(BCode, AFileName, ACode, Emitter, True);
       end;
     finally
-      if Assigned(statements) then
-        statements.Free;
+      if Assigned(Statements) then
+        Statements.Free;
     end;
   except
     on E: ETopazExit do begin
       Result := false;
-      FLastError.Occured := true;
+      FLastError.Occured := True;
       FLastError.Message := E{%H-}.ToString;
       FLastError.Code := E.Code;
       FLastError.Kind := ETopazExit;
     end;
     on E: ETopazError do begin
-      Result := false;
-      FLastError.Occured := true;
+      Result := False;
+      FLastError.Occured := True;
       FLastError.Message := E.ToString;
       FLastError.Code := E.Code;
       FLastError.Kind := ETopazExceptionClass(E.ClassType);
     end;
     on E: EAccessViolation do begin
-      Result := false;
-      FLastError.Occured := true;
+      Result := False;
+      FLastError.Occured := True;
       FLastError.Message := TopazRuntimeErrorNames[recAccessViolation];
       FLastError.Code := Ord(recAccessViolation);
       FLastError.Kind := ETopazRuntimeError;
     end;
     on E: Exception do begin
-      Result := false;
-      FLastError.Occured := true;
+      Result := False;
+      FLastError.Occured := True;
       FLastError.Message := TopazOtherErrorName + ': ' + e{%H-}.ToString;
       FLastError.Code := -1;
       FLastError.Kind := ETopazException;
@@ -8907,7 +8944,7 @@ begin
       ss.Free;
     end;
   except
-    Result := false;
+    Result := False;
     FLastError.Occured := true;
     FLastError.Message := SOURCE_FILE_READ_ERROR;
     FLastError.Code := -2;
@@ -9039,6 +9076,41 @@ begin
     exit;
 
   restyp := TTopazXTypeMap.Create(ktyp, vtyp);
+  restyp.FVM := Self;
+  restyp.Setup;
+
+  if FModules.FindOnly(AModuleID, tmod) then
+    tmod.AddType(restyp)
+  else
+    FGlobalTypes[hname] := restyp;
+
+  Result := True;
+end;
+
+function TTopazXVirtualMachine.AddTaskType(AName: UnicodeString;
+  ATypeID: UInt32; AModuleID: UInt32): Boolean;
+var
+  tmod: TTopazXModule;
+  typ, restyp: TTopazXType;
+  tname: UnicodeString;
+  hname: UInt32;
+begin
+  Result := False;
+  typ := TTopazXType(GetType(AModuleID, ATypeID));
+
+  if not Assigned(typ) then
+    exit;
+
+  if AName = '' then
+    tname := 'TASK(' + typ.Name + ')'
+  else
+    tname := AName;
+  hname := Hash(tname);
+
+  if HasType(AModuleID, hname) or HasGlobalType(hname) then
+    exit;
+
+  restyp := TTopazXTypeTask.Create(typ);
   restyp.FVM := Self;
   restyp.Setup;
 

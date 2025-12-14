@@ -312,7 +312,6 @@ begin
       //  FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
     end;
   finally
-    // todo: remove from ringlf
     FPool.ReturnTask(Self);
   end;
 end;
@@ -382,7 +381,12 @@ begin
 end;
 
 destructor TTopazAsyncRingLF.Destroy;
+var
+  i: SizeInt;
 begin
+  for i := Low(FArray) to High(FArray) do
+    FArray[i].FPool.ReturnTask(FArray[i]);
+
   FLock.Free;
 
   inherited Destroy;
@@ -436,8 +440,7 @@ end;
 
 function TTopazAsyncRingLF.Remove(const AItem: TTopazAsyncTask): Boolean;
 var
-  t, b, Cnt: NativeInt;
-  i, Idx, NewIdx: NativeInt;
+  i: NativeInt;
 begin
   Result := False;
 
@@ -515,7 +518,8 @@ var
   IdleSpin: Word = 0;
 begin
   while not Terminated do begin
-    if FPool.FShutdown then Exit;
+    if FPool.FShutdown then
+      exit;
 
     Task := nil;
     for p := High(TTopazAsyncTaskPriority) downto Low(TTopazAsyncTaskPriority) do
@@ -583,6 +587,7 @@ begin
       FDeques[i][p] := TTopazAsyncRingLF.Create(ARingCapacityPerPriority);
 
   FFreeTasks := TThreadList.Create;
+  FFreeTasks.Duplicates := dupIgnore;
   FWakeEvent := TEvent.Create(nil, False, False, '');
   FShutdown := False;
 
@@ -594,6 +599,7 @@ destructor TTopazAsyncPool.Destroy;
 var
   i: SizeInt;
   p: TTopazAsyncTaskPriority;
+  List: TList;
 begin
   Shutdown;
 
@@ -615,6 +621,15 @@ begin
         FDeques[i][p].Free;
 
   FreeAndNil(FWakeEvent);
+
+  List := FFreeTasks.LockList;
+  try
+    for i := 0 to List.Count-1 do
+      if Assigned(List[i]) then
+        TTopazAsyncTask(List[i]).Free;
+  finally
+    FFreeTasks.UnlockList;
+  end;
   FreeAndNil(FFreeTasks);
 
   inherited Destroy;

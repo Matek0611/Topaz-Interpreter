@@ -235,6 +235,7 @@ begin
   TopazInbuiltBasicHashes[okType] := Hash('TYPE');
   TopazInbuiltBasicHashes[okMetaType] := Hash('METATYPE');
   TopazInbuiltBasicHashes[okAuto] := Hash('AUTO');
+  TopazInbuiltBasicHashes[okTask] := Hash('TASK');
 
   TopazBasicHashResult := Hash('RESULT');
   TopazBasicHashAutoMap := Hash('MAP(AUTO, AUTO)');
@@ -1892,6 +1893,17 @@ begin
       Expect(stkRoundRight);
       Result := TTopazTypeDeclMapExpression.Create(TTopazTypeDeclExpression.Create(ktk), TTopazTypeDeclExpression.Create(vtk));
     end;
+    stkTask: begin
+      Next;
+      if Check(stkOf) then begin
+        Expect(stkOf);
+        Expect(stkIdentifier);
+        td := TTopazTypeDeclExpression.Create(FPrevious);
+      end else
+        td := TTopazTypeDeclExpression.Create(TTopazSourceToken.Create(stkIdentifier, 'AUTO', FPrevious.EndPos, FCurrent.StartPos));
+
+      Result := TTopazTypeDeclTaskExpression.Create(td);
+    end;
     else begin
       try
         exf := ElmtExpression(false, true);
@@ -1900,8 +1912,10 @@ begin
         Result := TTopazTypeDeclRangeExpression.Create(exf, ext);
       except
         on e: exception do begin
-          if Assigned(exf) then exf.Free;
-          if Assigned(ext) then ext.Free;
+          if Assigned(exf) then
+            exf.Free;
+          if Assigned(ext) then
+            ext.Free;
 
           raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidTypeDeclaration, []);
         end;
@@ -2409,6 +2423,15 @@ var
 
         FVM.GetType(AModuleID, ktyp); // check only
         FVM.AddMapType('', ktyp, vtyp, AModuleID);
+        Result := Hash(tname);
+      end;
+      ekTypeDeclTask: begin
+        kname := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclTaskExpression(typexpr).TaskType).Identifier.Term);
+        ktyp := GetType(TTopazTypeDeclTaskExpression(typexpr).TaskType);
+        tname := 'TASK(' + kname + ')';
+
+        FVM.GetType(AModuleID, ktyp); // check only
+        FVM.AddTaskType('', ktyp, AModuleID);
         Result := Hash(tname);
       end;
       ekTypeDeclRange: begin

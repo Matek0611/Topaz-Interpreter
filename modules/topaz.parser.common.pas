@@ -176,7 +176,7 @@ type
     ekAttributes,
     ekBinary, ekUnary,
     ekLiteral, ekVarConst, ekAssignment, ekComplexAssignment,
-    ekTypeDecl, ekTypeDeclArray, ekTypeDeclMap, ekTypeDeclRange,
+    ekTypeDecl, ekTypeDeclArray, ekTypeDeclMap, ekTypeDeclTask, ekTypeDeclRange,
     ekCall, ekRetrieve,
     ekRef, ekSelf, ekInherited,
     ekClosure,

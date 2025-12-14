@@ -308,6 +308,8 @@ type
       AModuleID: UInt32 = 0): Boolean; virtual;
     function AddMapType(AName: UnicodeString; AKeysID, AValuesID: UInt32;
       AModuleID: UInt32 = 0): Boolean; virtual;
+    function AddTaskType(AName: UnicodeString; ATypeID: UInt32;
+      AModuleID: UInt32 = 0): Boolean; virtual;
     function AddRecordType(AName: UnicodeString; AUnion: Boolean;
       AFields: array of Pointer; AInit, AFinal: TTopazVirtualByteCode;
       AModuleID: UInt32 = 0): Boolean; virtual;
@@ -879,6 +881,12 @@ end;
 
 function TTopazVirtualMachineBase.AddMapType(AName: UnicodeString; AKeysID,
   AValuesID: UInt32; AModuleID: UInt32): Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.AddTaskType(AName: UnicodeString;
+  ATypeID: UInt32; AModuleID: UInt32): Boolean;
 begin
   Result := False;
 end;
