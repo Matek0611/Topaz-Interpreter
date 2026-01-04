@@ -8011,7 +8011,7 @@ var
   CurrentFrame, NewFrame: TTopazXStackFrame;
 begin
   CurrentFrame := AState.ActiveStackFrame;
-  CurrentFrame.Chunk.RuntimePos := AState.Code[AState.Position].Destination;
+  CurrentFrame.Chunk.RuntimePos := CurrentFrame.Chunk.RuntimePos + AState.Code[AState.Position].Destination - 1;
 
   NewFrame := TTopazXStackFrame.Create(Self, CurrentFrame);
   AState.StackFrames.Add(NewFrame);

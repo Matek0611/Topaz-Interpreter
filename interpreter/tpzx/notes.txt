@@ -291,20 +291,20 @@ generator test(): LongNatural;
   end;
 end;
 
-@Async
-function atest();
-  var i := 100;  // todo: fix loops!!!
+@Async // fix for more than 2 calls
+function atest(p: UnicodeString);
+  var i := 100;
   while i do begin
-    PrintLine(i);
-    i := i - 1;
+    PrintLine(p, ': ', i);
+    i -= 1;
   end;
 end;
 
 @Async
-function PrintA(n: Integer);
+function PrintA(p: UnicodeString, n: Integer);
   var i := 0;
   while i < n do begin
-    PrintLine(i);
+    PrintLine("${p}: ${i}");
     i += 1;
   end;
 end;

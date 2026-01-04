@@ -385,7 +385,8 @@ var
   i: SizeInt;
 begin
   for i := Low(FArray) to High(FArray) do
-    FArray[i].FPool.ReturnTask(FArray[i]);
+    if Assigned(FArray[i]) then
+      FArray[i].FPool.ReturnTask(FArray[i]);
 
   FLock.Free;
 

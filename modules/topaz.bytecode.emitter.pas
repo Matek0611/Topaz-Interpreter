@@ -2315,6 +2315,7 @@ const
   DATAEX_STORE_ARG_SELF = 1;
 var
   Registers: TRegisters;
+  JumpOffset: SizeInt = 0;
 
   procedure AddVirtualCode(AVirtualCode: TTopazXVirtualCode); inline;
   begin
@@ -3137,6 +3138,8 @@ var
 
     end;
 
+  var
+    prevoffset: SizeInt = 0;
   begin
     fproto := Default(TTopazFunctionPrototype);
     fproto.Flags := s.Prototype.Flags;
@@ -3267,6 +3270,8 @@ var
       VirtualCode.Instruction := viFuncImpl;
       AddVirtualCode(VirtualCode);
       sizepos := High(ACode);
+      prevoffset := JumpOffset;
+      JumpOffset := Length(ACode);
 
       if Assigned(fproto.ReturnXType) then begin
         VirtualCode.Reset;
@@ -3290,6 +3295,7 @@ var
         AddVirtualCode(VirtualCode);
       end;
 
+      JumpOffset := prevoffset;
       ACode[sizepos].Source.Immediate := High(ACode) - sizepos;
     end;
 
@@ -3398,7 +3404,7 @@ var
     if Assigned(s.Initializer) then begin
       Emit(s.Initializer, initc, AModuleID);
       if not (s.Initializer.Kind in [skProtected, skBlock]) then begin
-        VirtualCode.Instruction := viPushSF;
+        VirtualCode.Instruction := viPushSF; // todo: fix - destination
         Insert(VirtualCode, initc, 0);
         VirtualCode.Instruction := viPopSF;
         Insert(VirtualCode, initc, Length(initc));
@@ -3479,7 +3485,7 @@ var
           end;
           AddVirtualCode(VirtualCode);
 
-          ACode[prevpos].Destination := Length(ACode);
+          ACode[prevpos].Destination := Length(ACode) - prevpos;
         end;
       skVarConstDecl: begin
         if Assigned(TTopazVarConstDeclStatement(s).Expression) then
@@ -3586,7 +3592,7 @@ var
 
           VirtualCode.Reset;
           VirtualCode.Instruction := viJump;
-          VirtualCode.Source.Immediate := Length(ACode);
+          VirtualCode.Source.Immediate := Length(ACode) - JumpOffset;
           AddVirtualCode(VirtualCode);
           endpos := High(ACode);
         end;
@@ -3595,13 +3601,13 @@ var
         VirtualCode.Instruction := viNop;
         AddVirtualCode(VirtualCode);
 
-        ACode[prevpos].Source.Immediate := High(ACode);
+        ACode[prevpos].Source.Immediate := High(ACode) - JumpOffset;
 
         if Assigned(TTopazIfStatement(s).ElseBranch) then
           AnalyzeStatement(TTopazIfStatement(s).ElseBranch, r);
 
         if endpos > -1 then
-          ACode[endpos].Source.Immediate := High(ACode);
+          ACode[endpos].Source.Immediate := High(ACode) - JumpOffset;
       end;
       skWhile: begin
         startpos := Length(ACode);
@@ -3627,10 +3633,10 @@ var
 
         VirtualCode.Reset;
         VirtualCode.Instruction := viJump;
-        VirtualCode.Source.Immediate := startpos;
+        VirtualCode.Source.Immediate := startpos - JumpOffset;
         AddVirtualCode(VirtualCode);
 
-        ACode[prevpos].Source.Immediate := Length(ACode);
+        ACode[prevpos].Source.Immediate := Length(ACode) - JumpOffset;
       end;
       skFuncDecl:
         AnalyzeFuncStatement(TTopazFuncDeclStatement(s));
