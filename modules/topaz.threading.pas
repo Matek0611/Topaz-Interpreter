@@ -308,8 +308,8 @@ begin
       else if Assigned(res) then
         res.Free;
     except
-      //on e: Exception do
-      //  FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
+      on e: Exception do
+        FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
     end;
   finally
     FPool.ReturnTask(Self);

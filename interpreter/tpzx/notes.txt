@@ -166,11 +166,11 @@ type Deprecated = attribute
   default Details: UnicodeString := '';
 end;
 
+type
+  @External(Library := 'd3dcompiler_47')
+  ID3DInclude = interface
 
-@External(Library := 'd3dcompiler_47')
-type ID3DInclude = interface
-
-end;
+  end;
 
 type ITest = interface
   method x(): integer;
@@ -299,6 +299,7 @@ function atest(p: UnicodeString);
     i -= 1;
   end;
 end;
+atest('A'); atest('B'); atest('C');
 
 @Async
 function PrintA(p: UnicodeString, n: Integer);
@@ -325,4 +326,25 @@ asm
 end;
 
 PrintLine(System.Assembly.f(5, 6));
+
+type Complex = class
+  @Public
+  constructor New(Re, Im: Double);
+    inherited New();
+
+    Self.Re := Re;
+    Self.Im := Im;
+  end;
+
+  @Public
+  operator +(a: Complex): Complex;
+    Result := Complex.New(Self.Re + a.Re, Self.Im + a.Im);
+  end;
+
+  @Private
+  var Re, Im: Double;
+
+  @Public
+  property Real: Double read (Self.Re) write (Self.Re := Value);
+end;
 

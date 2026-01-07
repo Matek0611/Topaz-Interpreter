@@ -185,6 +185,8 @@ type
 
   TTopazMethodTable = array of TTopazMethod;
 
+  TTopazVMTElementVisibility = (evPrivate, evProtected, evPublic);
+
   { TTopazField }
 
   TTopazField = record
@@ -192,6 +194,7 @@ type
     Name: UnicodeString;
     NameHash: UInt64;
     XType: Pointer;
+    Visibility: TTopazVMTElementVisibility;
 
     case IsStatic: Boolean of
       False: ();
@@ -206,6 +209,7 @@ type
     NameHash: UInt64;
     XType: Pointer;
     GetterPtr, SetterPtr: TTopazVirtualByteCode;
+    Visibility: TTopazVMTElementVisibility;
   end;
 
   PTopazInterface = ^TTopazInterface;

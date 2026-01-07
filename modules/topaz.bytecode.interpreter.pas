@@ -1508,6 +1508,7 @@ type
     FVerbosity: TTopazXVirtualMachineVerbosity;
     FMainThreadRunState: PTopazXVirtualMachineRunState;
     FTUAVM: TTUAVirtualMachine;
+    FAsyncCallCount: UInt64;
   protected
     procedure InternalUpdatePosition(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure InternalRaiseTopazException(var AState: TTopazXVirtualMachineRunState;
@@ -6646,7 +6647,12 @@ end;
 function TTopazXTypeClass.CompatibileWith(const AType: TTopazXType
   ): TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType);
+  if AType = Self then
+    Result := tclExact
+  else if Assigned(FParent) and (AType.CompatibileWith(FParent) = tclExact) then
+    Result := tclSimilar
+  else
+    Result := tclDifferent;
 end;
 
 procedure TTopazXTypeClass.InitializeObject(AObject: TTopazXObject);
@@ -7665,6 +7671,7 @@ var
   FuncOvld: TTopazXFunctionOverload;
   Args: TTopazXObjectArray;
   RunState: TTopazXVirtualMachineRunState;
+  Obj: TTopazXObject = nil;
 
   procedure InvokeInbuilt;
   var
@@ -7687,11 +7694,21 @@ begin
   FuncOvld := TTopazXFunctionOverload(ATask.Future.Data.Data[0]);
   Args := TTopazXObjectArray(ATask.Future.Data.Data[1]);
 
-  case ATask.Future.Data.Kind of
-    fdkInbuilt:
-      InvokeInbuilt;
-    fdkNormal:
-      InvokeNormal;
+  if Length(ATask.Future.Data.Data) > 2 then
+    Obj := TTopazXObject(ATask.Future.Data.Data[High(ATask.Future.Data.Data)]);
+
+  try
+    case ATask.Future.Data.Kind of
+      fdkInbuilt:
+        InvokeInbuilt;
+      fdkNormal:
+        InvokeNormal;
+    end;
+  finally
+    InterLockedDecrement64(FAsyncCallCount);
+
+    if Assigned(Obj) then
+      Obj.Disconnect;
   end;
 end;
 
@@ -8210,17 +8227,20 @@ var
       end else
         Typ := FGlobalTypes[TopazInbuiltBasicHashes[okAuto]];
 
+      Obj := TTopazXObject.Create(Typ);
+      Obj.Connect;
+      FGC.Add(Obj);
+
       GlobalTopazAsyncPool.RunAsync(
         @InternalInvokeAsyncFunction,
         atpLow,
-        TTopazAsyncFutureData.Create(fdkInbuilt, [fn, Pointer(Copy(Args)), @AState]),
+        TTopazAsyncFutureData.Create(fdkInbuilt, [fn, Pointer(Copy(Args)), @AState, Obj]),
         Task
       );
 
-      Obj := TTopazXObject.Create(Typ);
-      Obj.Connect;
       Task.Connect;
       Obj.FData := Task;
+      InterLockedIncrement64(FAsyncCallCount);
     end else begin
       if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, Args, Obj) then
         InternalRaiseTopazException(AState, recFunctionCallInside, [fn.Name]);
@@ -8315,7 +8335,7 @@ var
     Task: TTopazAsyncTask;
   begin
     if fpfAsync in FuncOvld.Prototype.Flags then begin
-      NewFrame := TTopazXStackFrame.Create(Self, FMainThreadRunState^.StackFrames[0]);
+      NewFrame := TTopazXStackFrame.Create(Self, nil);
       Chunk := NewFrame.Chunk;
     end else begin
       Chunk := AState.ActiveStackFrame.Chunk;
@@ -8406,17 +8426,20 @@ var
       end else
         Typ := FGlobalTypes[TopazInbuiltBasicHashes[okAuto]];
 
+      Obj := TTopazXObject.Create(Typ);
+      Obj.Connect;
+      FGC.Add(Obj);
+
       GlobalTopazAsyncPool.RunAsync(
         @InternalInvokeAsyncFunction,
         atpNormal,
-        TTopazAsyncFutureData.Create(fdkNormal, [fn, Pointer(Copy(Args)), NewFrame]),
+        TTopazAsyncFutureData.Create(fdkNormal, [fn, Pointer(Copy(Args)), NewFrame, Obj]),
         Task
       );
 
-      Obj := TTopazXObject.Create(Typ);
-      Obj.Connect;
       Task.Connect;
       Obj.FData := Task;
+      InterLockedIncrement64(FAsyncCallCount);
     end;
   end;
 
@@ -8637,15 +8660,15 @@ begin
   CoreModule := TTopazXModule.Create(Self, '', 'CORE');
   Modules[Hash('CORE')] := CoreModule;
 
-  //NewModule := TTopazXModule.Create(Self, '', 'CORE.REGEX');
-  //Modules[Hash('CORE.REGEX')] := NewModule;               // todo: error -> vm = nil
-  //CoreModule.AddVariable(TTopazXConstant.Create('REGEX', TTopazXTypeModule.Global, NewModule.ModuleObject));
-  //RegisterStdRegex(Self);
-  //
-  //NewModule := TTopazXModule.Create(Self, '', 'CORE.GUI');
-  //Modules[Hash('CORE.GUI')] := NewModule;
-  //CoreModule.AddVariable(TTopazXConstant.Create('GUI', TTopazXTypeModule.Global, NewModule.ModuleObject));
-  //RegisterStdGUI(Self);
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.REGEX');
+  Modules[Hash('CORE.REGEX')] := NewModule;
+  CoreModule.AddVariable(TTopazXConstant.Create('REGEX', TTopazXTypeModule.Global, NewModule.ModuleObject));
+  RegisterStdRegex(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.GUI');
+  Modules[Hash('CORE.GUI')] := NewModule;
+  CoreModule.AddVariable(TTopazXConstant.Create('GUI', TTopazXTypeModule.Global, NewModule.ModuleObject));
+  RegisterStdGUI(Self);
 end;
 
 procedure TTopazXVirtualMachine.InitGlobals;
@@ -8712,6 +8735,15 @@ procedure TTopazXVirtualMachine.RunCode(ACode: TTopazXRuntimeCode;
 var
   RunState: TTopazXVirtualMachineRunState;
   CurrentXModule: TTopazXModule;
+
+  procedure AddCustomStackFrames(AStackFrame: TTopazXStackFrame); inline;
+  begin
+    if Assigned(AStackFrame.Parent) then
+      AddCustomStackFrames(AStackFrame.Parent);
+
+    RunState.StackFrames.Add(AStackFrame);
+  end;
+
 begin
   RunState := TTopazXVirtualMachineRunState.Create(AFileName, ASource, ACode, AEmitter);
   try
@@ -8726,7 +8758,7 @@ begin
     end;
 
     if Assigned(ASF) then
-      RunState.StackFrames.Add(ASF)
+      AddCustomStackFrames(ASF)
     else
       RunState.StackFrames.Add(CurrentXModule.MainFrame);
 
@@ -8766,7 +8798,7 @@ begin
       FMainThreadRunState := nil;
 
     if Assigned(RunState.StackFrames) then begin
-      if RunState.StackFrames[0] = CurrentXModule.MainFrame then
+      if (RunState.StackFrames[0] = CurrentXModule.MainFrame) or (not AIsMain and (FAsyncCallCount > 0)) then
         RunState.StackFrames[0] := nil;
       FreeAndNil(RunState.StackFrames);
     end;

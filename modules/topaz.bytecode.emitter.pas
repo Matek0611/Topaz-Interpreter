@@ -943,6 +943,20 @@ function TTopazXParser.StmtType: TTopazStatement;
     Expect(stkSemicolon);
   end;
 
+  function AnalyzeInterface(name: TTopazSourceToken): TTopazStatement;
+  //var
+  //  typ: TTopazInterfaceDeclStatement absolute Result;
+  begin
+
+  end;
+
+  function AnalyzeClass(name: TTopazSourceToken): TTopazStatement;
+  var
+    typ: TTopazClassDeclStatement absolute Result;
+  begin
+
+  end;
+
   function AnalyzeType: TTopazStatement;
   var
     dummy: TTopazStatement = nil;
@@ -963,6 +977,10 @@ function TTopazXParser.StmtType: TTopazStatement;
     case FCurrent.Kind of
       stkRecord, stkUnion:
         Result := AnalyzeRecordUnion(name);
+      stkInterface:
+        AnalyzeInterface(name);
+      stkClass:
+        AnalyzeClass(name);
       // todo
       else
         Result := AnalyzeBasicType(name);
