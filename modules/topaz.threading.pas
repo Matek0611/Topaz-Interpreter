@@ -121,6 +121,7 @@ type
     FIndex: SizeInt;
   protected
     procedure Execute; override;
+    destructor Destroy; override;
   public
     constructor Create(APool: TTopazAsyncPool; AIndex: SizeInt);
   end;
@@ -539,6 +540,11 @@ begin
       IdleSpin := 0;
     end;
   end;
+end;
+
+destructor TTopazAsyncWorkerThread.Destroy;
+begin
+  inherited Destroy;
 end;
 
 constructor TTopazAsyncWorkerThread.Create(APool: TTopazAsyncPool;

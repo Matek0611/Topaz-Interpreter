@@ -1630,6 +1630,7 @@ type
     function BasicTypeByKind(AKind: TTopazObjectKind): TTopazXType; inline;
     procedure SendWarning(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
       APos: TTopazSourcePosition);
+    function IsAsyncCodeRunning: Boolean; inline;
 
     property GlobalVarConst: TTopazXVarConstMap read FGlobalVarConst;
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
@@ -1640,10 +1641,11 @@ type
     property Verbosity: TTopazXVirtualMachineVerbosity read FVerbosity write FVerbosity;
     property Packages: TTopazInternalPackageManager read FPackages;
     property GC: TTopazXGarbageCollector read FGC;
+
     property OnWarning: TTopazXVirtualMachineWarning read FOnWarning write FOnWarning;
     property OnByteCodeEmitted: TTopazXVirtualMachineByteCodeEmitted read FOnByteCodeEmitted write FOnByteCodeEmitted;
     property OnBreakpoint: TTopazXVirtualMachineBreakpoint read FOnBreakpoint write FOnBreakpoint;
-    end;
+  end;
 
 const
   SOURCE_FILE_READ_ERROR = '!FileRead';
@@ -7413,6 +7415,7 @@ begin
   FVM := AVM;
   FParent := AParent;
   FChunk := AChunk;
+  FChunk.Frame := Self;
 end;
 
 constructor TTopazXStackFrame.Create(AVM: TTopazXVirtualMachine;
@@ -7423,6 +7426,7 @@ begin
   FVM := AVM;
   FParent := AParent;
   FChunk := TTopazXChunk.Create;
+  FChunk.Frame := Self;
 end;
 
 destructor TTopazXStackFrame.Destroy;
@@ -8337,6 +8341,12 @@ var
     if fpfAsync in FuncOvld.Prototype.Flags then begin
       NewFrame := TTopazXStackFrame.Create(Self, nil);
       Chunk := NewFrame.Chunk;
+      with Chunk do begin
+        State := csRunning;
+        SourcePos := AState.ActiveStackFrame.Chunk.SourcePos;
+        RuntimeCode := fn.RuntimeCode;
+        CallerCode := AState.Code[AState.Position];
+      end;
     end else begin
       Chunk := AState.ActiveStackFrame.Chunk;
       Chunk.RuntimePos := AState.Position + 1;
@@ -8384,7 +8394,7 @@ var
           if Length(Args) >= Length(fn.Prototype.Params.Properties) then
             v.Assign(Args[i]);
         end;
-        prfRef:
+        prfRef: // todo: for async only global vars could be referenced
           Chunk.Refs.AddRefVar(HName, TTopazXVariable(Args[i].Data)).Assign(Args[i]);
       end;
     end;
@@ -8762,6 +8772,8 @@ begin
     else
       RunState.StackFrames.Add(CurrentXModule.MainFrame);
 
+    RunState.CurentStackFrame := RunState.StackFrames.Size - 1;
+
     with RunState.ActiveStackFrame.Chunk do begin
       RuntimeCode := RunState.Code;
       RuntimePos := 0;
@@ -8798,7 +8810,7 @@ begin
       FMainThreadRunState := nil;
 
     if Assigned(RunState.StackFrames) then begin
-      if (RunState.StackFrames[0] = CurrentXModule.MainFrame) or (not AIsMain and (FAsyncCallCount > 0)) then
+      if (RunState.StackFrames[0] = CurrentXModule.MainFrame) then
         RunState.StackFrames[0] := nil;
       FreeAndNil(RunState.StackFrames);
     end;
@@ -9329,6 +9341,11 @@ begin
 
   if Assigned(FOnWarning) then
     FOnWarning(AKind, AFileName, AMsg, APos);
+end;
+
+function TTopazXVirtualMachine.IsAsyncCodeRunning: Boolean;
+begin
+  Result := FAsyncCallCount > 0;
 end;
 
 initialization

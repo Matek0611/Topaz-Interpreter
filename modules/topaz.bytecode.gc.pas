@@ -225,7 +225,8 @@ procedure TTopazXGarbageCollector.Collect;
 var
   curr, next: TTopazXManagedObject;
 begin
-  if FCollecting then exit;
+  if FCollecting then
+    exit;
 
   FCS.Enter;
   try
@@ -286,8 +287,14 @@ begin
     exit;
 
   if AObject.IsLiteral then begin
-    if not HasLiteral(AObject) then
-      AddLiteral(AObject);
+    FCS.Enter;
+    try
+      if not HasLiteral(AObject) then
+        AddLiteral(AObject);
+    finally
+      FCS.Leave;
+    end;
+
     exit;
   end;
 
@@ -392,10 +399,10 @@ begin
   if not AObject.IsLiteral or not AObject.IsCollectionEnabled then
     exit;
 
-  typ := AObject.ObjectKind;
-
   FCS.Enter;
   try
+    typ := AObject.ObjectKind;
+
     SetLength(FLiterals[typ], Length(FLiterals[typ]) + 1);
     FLiterals[typ, High(FLiterals[typ])] := AObject;
     TTopazArraySorter.specialize Sort<TTopazXManagedObject>(FLiterals[typ], @IsObjectSmaller, []);

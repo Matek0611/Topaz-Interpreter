@@ -291,6 +291,13 @@ generator test(): LongNatural;
   end;
 end;
 
+var i := 10000;
+while i do begin
+  Print(' ', i);
+  i -= 1;
+end;
+PrintLine();
+
 @Async // fix for more than 2 calls
 function atest(p: UnicodeString);
   var i := 100;
@@ -328,7 +335,8 @@ end;
 PrintLine(System.Assembly.f(5, 6));
 
 type Complex = class
-  @Public
+  public
+
   constructor New(Re, Im: Double);
     inherited New();
 
@@ -336,15 +344,14 @@ type Complex = class
     Self.Im := Im;
   end;
 
-  @Public
   operator +(a: Complex): Complex;
     Result := Complex.New(Self.Re + a.Re, Self.Im + a.Im);
   end;
 
-  @Private
+  private:
   var Re, Im: Double;
 
-  @Public
+  public
   property Real: Double read (Self.Re) write (Self.Re := Value);
 end;
 

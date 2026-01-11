@@ -129,6 +129,9 @@ begin
       exit;
     end;
 
+    while VM.IsAsyncCodeRunning do
+      TThread.Yield;
+
     ConsoleWrite('>>> ', ConsoleRGB(255, 124, 0));
 
     UserInput := ConsoleReadLine + LineEnding;
