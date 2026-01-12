@@ -424,8 +424,7 @@ asm
   vpxor xmm0, xmm0, xmm0
   vmovdqa [{$ifdef Windows}rcx{$else}rdi{$endif}], xmm0
   {$else}
-  eor v0.16B, v0.16B, v0.16B
-  str q0, [x0]
+  stp xzr, xzr, [x0]
   {$endif}
   ret
 end;

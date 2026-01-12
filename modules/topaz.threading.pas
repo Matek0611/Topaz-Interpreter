@@ -98,19 +98,15 @@ type
   public const
     MAX_RING_CAPACITY = High(Word);
   private
-    FMask: NativeInt;
     FArray: array of TTopazAsyncTask;
-    FBottom: NativeInt;
-    FTop: NativeInt;
+    FCount: SizeInt;
     FLock: TCriticalSection;
   public
-    constructor Create(Capacity: NativeInt = 1024);
+    constructor Create(Capacity: Cardinal = 1024);
     destructor Destroy; override;
 
-    procedure PushBack(const AItem: TTopazAsyncTask);
-    function Remove(const AItem: TTopazAsyncTask): Boolean;
-    function PopBack(out AItem: TTopazAsyncTask): Boolean;
-    function PopFront(out AItem: TTopazAsyncTask): Boolean;
+    procedure Push(const AItem: TTopazAsyncTask);
+    function Pop(out AItem: TTopazAsyncTask): Boolean;
   end;
 
   { TTopazAsyncWorkerThread }
@@ -121,7 +117,6 @@ type
     FIndex: SizeInt;
   protected
     procedure Execute; override;
-    destructor Destroy; override;
   public
     constructor Create(APool: TTopazAsyncPool; AIndex: SizeInt);
   end;
@@ -135,6 +130,7 @@ type
     FWakeEvent: TEvent;
     FShutdown: Boolean;
     FFreeTasks: TThreadList;
+    FLock: TCriticalSection;
 
     function GetWorkerIndex: SizeInt;
     procedure EnqueueToWorker(AIndex: SizeInt; ATask: TTopazAsyncTask);
@@ -152,9 +148,6 @@ type
       APriority: TTopazAsyncTaskPriority; AFutureData: TTopazAsyncFutureData;
       out ATask: TTopazAsyncTask): Boolean;
   end;
-
-var
-  GlobalTopazAsyncPool: TTopazAsyncPool = nil;
 
 implementation
 
@@ -204,6 +197,25 @@ end;
 function AlignUp(AValue, AAlign: NativeInt): NativeInt; inline;
 begin
   Result := ((AValue + AAlign - 1) div AAlign) * AAlign;
+end;
+
+function RoundUpToPowerOfTwo(n: Cardinal): Cardinal;
+begin
+  if n = 0 then
+    exit(1);
+
+  if (n and (n - 1)) = 0 then
+    exit(n);
+
+  Dec(n);
+  n := n or (n shr 1);
+  n := n or (n shr 2);
+  n := n or (n shr 4);
+  n := n or (n shr 8);
+  n := n or (n shr 16);
+  Inc(n);
+
+  Result := n;
 end;
 
 { TTopazAsyncFuture }
@@ -309,10 +321,11 @@ begin
       else if Assigned(res) then
         res.Free;
     except
-      on e: Exception do
-        FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
+      //on e: Exception do
+      //  FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
     end;
   finally
+    WriteLn(HexStr(FPool));
     FPool.ReturnTask(Self);
   end;
 end;
@@ -361,22 +374,14 @@ end;
 
 { TTopazAsyncRingLF }
 
-constructor TTopazAsyncRingLF.Create(Capacity: NativeInt);
-var
-  CapPow2: NativeInt = 1;
+constructor TTopazAsyncRingLF.Create(Capacity: Cardinal);
 begin
   inherited Create;
 
-  if Capacity < 8 then
-    Capacity := 8;
+  Capacity := Min(Max(8, RoundUpToPowerOfTwo(Capacity)), MAX_RING_CAPACITY);
 
-  while CapPow2 < Capacity do
-    CapPow2 := CapPow2 shl 1;
-
-  SetLength(FArray, CapPow2);
-  FMask := CapPow2 - 1;
-  FBottom := 0;
-  FTop := 0;
+  SetLength(FArray, Capacity);
+  FCount := 0;
 
   FLock := TCriticalSection.Create;
 end;
@@ -394,42 +399,40 @@ begin
   inherited Destroy;
 end;
 
-procedure TTopazAsyncRingLF.PushBack(const AItem: TTopazAsyncTask);
+procedure TTopazAsyncRingLF.Push(const AItem: TTopazAsyncTask);
+
+  procedure Add;
+  begin
+    FArray[FCount] := AItem;
+    AtomicIncNative(FCount);
+  end;
+
 var
-  b, t: NativeInt;
   Spin: Word = 0;
-  NewLength: SizeInt;
-  NewArray: array of TTopazAsyncTask = nil;
 begin
   repeat
-    b := AtomicReadNative(FBottom);
-    t := AtomicReadNative(FTop);
-
-    if b - t >= Length(FArray) then begin
-      if Length(FArray) >= MAX_RING_CAPACITY then
-      begin
+    if FCount + 1 >= Length(FArray) then begin
+      if FCount >= MAX_RING_CAPACITY then begin
         TThread.Yield;
         continue;
       end;
 
       FLock.Acquire;
       try
-        if b - t >= Length(FArray) then begin
-          NewLength := Min(Length(FArray) * 2, MAX_RING_CAPACITY);
-          SetLength(NewArray, NewLength);
-          Move(FArray[0], NewArray[0], Length(FArray) * SizeOf(TTopazAsyncTask));
-          FArray := NewArray;
-          FMask := NewLength - 1;
-        end;
+        SetLength(FArray, Min(RoundUpToPowerOfTwo(FCount + 1), MAX_RING_CAPACITY));
+        Add;
+        exit;
       finally
         FLock.Release;
       end;
-      continue;
     end;
 
-    if AtomicCasNative(FBottom, b, b + 1) then begin
-      FArray[b and FMask] := AItem;
+    FLock.Acquire;
+    try
+      Add;
       exit;
+    finally
+      FLock.Release;
     end;
 
     Inc(Spin);
@@ -440,75 +443,21 @@ begin
   until False;
 end;
 
-function TTopazAsyncRingLF.Remove(const AItem: TTopazAsyncTask): Boolean;
-var
-  i: NativeInt;
+function TTopazAsyncRingLF.Pop(out AItem: TTopazAsyncTask): Boolean;
 begin
   Result := False;
+
+  if FCount < 1 then
+    exit;
 
   FLock.Acquire;
   try
-    for i := Low(FArray) to High(FArray) do begin
-      if FArray[i] <> AItem then
-        continue;
-
-      Delete(FArray, i, 1);
-      SetLength(FArray, Length(FArray)+1);
-      FArray[High(FArray)] := nil;
-      FTop := 0;
-      Dec(FBottom);
-      break;
-    end;
+    AItem := FArray[FCount - 1];
+    AtomicDecNative(FCount);
+    Result := True;
   finally
     FLock.Release;
   end;
-end;
-
-function TTopazAsyncRingLF.PopBack(out AItem: TTopazAsyncTask): Boolean;
-var
-  b, t: NativeInt;
-begin
-  Result := False;
-
-  repeat
-    b := AtomicReadNative(FBottom) - 1;
-    t := AtomicReadNative(FTop);
-
-    if t > b then
-      exit(False);
-
-    if AtomicCasNative(FBottom, b + 1, b) then begin
-      AItem := FArray[b and FMask];
-
-      if t = b then
-        if not AtomicCasNative(FTop, t, t + 1) then begin
-          AtomicCasNative(FBottom, b, b + 1);
-          exit(False);
-        end;
-
-      exit(True);
-    end;
-  until False;
-end;
-
-function TTopazAsyncRingLF.PopFront(out AItem: TTopazAsyncTask): Boolean;
-var
-  t, b: NativeInt;
-begin
-  Result := False;
-
-  repeat
-    t := AtomicReadNative(FTop);
-    b := AtomicReadNative(FBottom);
-
-    if t >= b then
-      exit(False);
-
-    AItem := FArray[t and FMask];
-
-    if AtomicCasNative(FTop, t, t + 1) then
-      exit(True);
-  until False;
 end;
 
 { TTopazAsyncWorkerThread }
@@ -524,10 +473,9 @@ begin
       exit;
 
     Task := nil;
-    for p := High(TTopazAsyncTaskPriority) downto Low(TTopazAsyncTaskPriority) do
-      if FPool.FDeques[FIndex][p].PopBack(Task) then begin
+    for p := Low(TTopazAsyncTaskPriority) to High(TTopazAsyncTaskPriority) do
+      if FPool.FDeques[FIndex][p].Pop(Task) then begin
         Task.Execute;
-        FPool.ReturnTask(Task);
         IdleSpin := 0;
         continue;
       end;
@@ -540,11 +488,6 @@ begin
       IdleSpin := 0;
     end;
   end;
-end;
-
-destructor TTopazAsyncWorkerThread.Destroy;
-begin
-  inherited Destroy;
 end;
 
 constructor TTopazAsyncWorkerThread.Create(APool: TTopazAsyncPool;
@@ -573,7 +516,7 @@ procedure TTopazAsyncPool.EnqueueToWorker(AIndex: SizeInt;
   ATask: TTopazAsyncTask);
 begin
   ATask.Connect;
-  FDeques[AIndex][ATask.Priority].PushBack(ATask);
+  FDeques[AIndex][ATask.Priority].Push(ATask);
   FWakeEvent.SetEvent;
 end;
 
@@ -583,6 +526,8 @@ var
   i: SizeInt;
   p: TTopazAsyncTaskPriority;
 begin
+  FLock := TCriticalSection.Create;
+
   if AWorkerCount <= 0 then
     AWorkerCount := Max(TThread.ProcessorCount, 1);
 
@@ -638,6 +583,8 @@ begin
     FFreeTasks.UnlockList;
   end;
   FreeAndNil(FFreeTasks);
+
+  FLock.Free;
 
   inherited Destroy;
 end;
@@ -711,19 +658,21 @@ function TTopazAsyncPool.RunAsync(AProc: TTopazAsyncTaskProcedure;
   ATask: TTopazAsyncTask): Boolean;
 begin
   Result := False;
-  ATask := RentTask(AProc, AFutureData, APriority);
-  Result := Assigned(ATask);
 
-  if Result then
-    Submit(ATask);
+  FLock.Acquire;
+  try
+    ATask := RentTask(AProc, AFutureData, APriority);
+    Result := Assigned(ATask);
+
+    if Result then
+      Submit(ATask);
+  finally
+    FLock.Release;
+  end;
 end;
 
 initialization
   Randomize;
-  GlobalTopazAsyncPool := TTopazAsyncPool.Create();
-
-finalization
-  FreeAndNil(GlobalTopazAsyncPool);
 
 end.
 

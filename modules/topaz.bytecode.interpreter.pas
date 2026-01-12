@@ -1464,6 +1464,7 @@ type
     StackFrames: TTopazXStackFrames;
     CurentStackFrame: SizeInt;
     CS: Boolean;
+    IsAsync: Boolean;
     Tries: array of packed record
       StackFrame: SizeInt;
       FinJmp, ExJmp, EndJmp: SizeInt;
@@ -1508,6 +1509,7 @@ type
     FVerbosity: TTopazXVirtualMachineVerbosity;
     FMainThreadRunState: PTopazXVirtualMachineRunState;
     FTUAVM: TTUAVirtualMachine;
+    FAsyncPool: TTopazAsyncPool;
     FAsyncCallCount: UInt64;
   protected
     procedure InternalUpdatePosition(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -1579,7 +1581,8 @@ type
     procedure InitLiterals; inline;
 
     procedure RunCode(ACode: TTopazXRuntimeCode; const AFileName, ASource: TTopazSourceString;
-      AEmitter: TObject; AIsMain: Boolean = False; ASF: TTopazXStackFrame = nil);
+      AEmitter: TObject; AIsMain: Boolean = False; ASF: TTopazXStackFrame = nil;
+      AIsAsync: Boolean = False);
     procedure ReportHints(ATypes: TTopazHintDirectiveKinds; AElement, AFileName: TTopazSourceString;
       constref AMsgs: TTopazHintDirectives; APos: TTopazSourcePosition);
     procedure ReportHint(AType: TTopazHintDirectiveKind;
@@ -7521,6 +7524,7 @@ begin
   CS := False;
   Tries := nil;
   StackFrames := TTopazXStackFrames.Create();
+  IsAsync := False;
 end;
 
 function TTopazXVirtualMachineRunState.ActiveStackFrame: TTopazXStackFrame;
@@ -7676,6 +7680,7 @@ var
   Args: TTopazXObjectArray;
   RunState: TTopazXVirtualMachineRunState;
   Obj: TTopazXObject = nil;
+  i: SizeInt;
 
   procedure InvokeInbuilt;
   var
@@ -7691,7 +7696,7 @@ var
   var
     fn: TTopazXFunctionDefaultOverload absolute FuncOvld;
   begin
-    RunCode(fn.RuntimeCode, 'thread', '', FEmitter, False, TTopazXStackFrame(ATask.Future.Data.Data[2]));
+    RunCode(fn.RuntimeCode, 'thread', '', FEmitter, False, TTopazXStackFrame(ATask.Future.Data.Data[2]), True);
   end;
 
 begin
@@ -7713,6 +7718,10 @@ begin
 
     if Assigned(Obj) then
       Obj.Disconnect;
+
+    for i := Low(Args) to High(Args) do
+      if Assigned(Args[i]) then
+        Args[i].Disconnect;
   end;
 end;
 
@@ -8116,6 +8125,9 @@ var
   Obj, ObjC: TTopazXObject;
   ECode: LongInt = 0;
 begin
+  if AState.IsAsync then
+    InternalRaiseTopazException(AState, recInvalidOperation, []);
+
   if AState.Code[AState.Position].Modes[msDestination] = rmNone then
     raise ETopazExit.Create(0);
 
@@ -8145,7 +8157,11 @@ var
   v: TTopazXAnyVariable;
 begin
   if AState.CurentStackFrame = 0 then begin
-    PerformSTOP(AState);
+    if AState.IsAsync then begin
+      AState.Position := Length(AState.ActiveStackFrame.Chunk.FRuntimeCode);
+      InternalUpdatePosition(AState);
+    end else
+      PerformSTOP(AState);
     exit;
   end;
 
@@ -8235,7 +8251,7 @@ var
       Obj.Connect;
       FGC.Add(Obj);
 
-      GlobalTopazAsyncPool.RunAsync(
+      FAsyncPool.RunAsync(
         @InternalInvokeAsyncFunction,
         atpLow,
         TTopazAsyncFutureData.Create(fdkInbuilt, [fn, Pointer(Copy(Args)), @AState, Obj]),
@@ -8440,7 +8456,7 @@ var
       Obj.Connect;
       FGC.Add(Obj);
 
-      GlobalTopazAsyncPool.RunAsync(
+      FAsyncPool.RunAsync(
         @InternalInvokeAsyncFunction,
         atpNormal,
         TTopazAsyncFutureData.Create(fdkNormal, [fn, Pointer(Copy(Args)), NewFrame, Obj]),
@@ -8499,7 +8515,8 @@ begin
       DoCallExternalFunc
     else DoCallNormalFunc;
   finally
-    DisconnectArgs;
+    if not AState.IsAsync then
+      DisconnectArgs;
   end;
 end;
 
@@ -8739,9 +8756,9 @@ begin
   end;
 end;
 
-procedure TTopazXVirtualMachine.RunCode(ACode: TTopazXRuntimeCode;
-  const AFileName, ASource: TTopazSourceString; AEmitter: TObject;
-  AIsMain: Boolean; ASF: TTopazXStackFrame);
+procedure TTopazXVirtualMachine.RunCode(ACode: TTopazXRuntimeCode; const
+  AFileName, ASource: TTopazSourceString; AEmitter: TObject; AIsMain: Boolean;
+  ASF: TTopazXStackFrame; AIsAsync: Boolean);
 var
   RunState: TTopazXVirtualMachineRunState;
   CurrentXModule: TTopazXModule;
@@ -8760,6 +8777,7 @@ begin
     if AIsMain then
       FMainThreadRunState := @RunState;
 
+    RunState.IsAsync := AIsAsync;
     RunState.CurrentModule := Hash(AFileName);
 
     if not Modules.FindOnly(RunState.CurrentModule, CurrentXModule) then begin
@@ -8870,6 +8888,8 @@ begin
   FLastError.Clear;
   FVerbosity := vmvModerate;
 
+  FAsyncPool := TTopazAsyncPool.Create();
+
   InitInstructionMethods;
   InitGlobals;
   InitLiterals;
@@ -8877,7 +8897,8 @@ end;
 
 destructor TTopazXVirtualMachine.Destroy;
 begin
-  GlobalTopazAsyncPool.Shutdown;
+  FAsyncPool.Shutdown;
+  FAsyncPool.Free;
 
   FTUAVM.Free;
   FPreprocessor.Free;

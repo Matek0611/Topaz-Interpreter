@@ -441,7 +441,7 @@ begin
   WndPtr^.Base.Box.Width := Round(DescaleValue(WindowObject, WindowObject.frame.size.width));
   WndPtr^.Base.Box.Height := Round(DescaleValue(WindowObject, WindowObject.frame.size.height));
 
-  EventEx := TTopazUIEvent.Create(uieResize, WndPtr);
+  EventEx := TTopazUIEvent.Create(uieResized, WndPtr);
   EventEx.Dimensions := TPoint.Create(WndPtr^.Base.Box.Width, WndPtr^.Base.Box.Height);
   WndPtr^.Base.SendEvent(EventEx);
 end;
