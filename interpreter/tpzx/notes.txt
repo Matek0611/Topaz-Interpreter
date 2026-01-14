@@ -298,15 +298,16 @@ while i do begin
 end;
 PrintLine();
 
-@Async // fix for more than 2 calls
+@Async // fix mem leaks and obj freeing for calls >4
 function atest(p: UnicodeString);
-  var i := 100;
+  var i := 1000;
   while i do begin
-    PrintLine(p, ': ', i);
+    Print(p, ': ', i, ' ');
     i -= 1;
   end;
+  PrintLine();
 end;
-atest('A'); atest('B'); atest('C');
+atest('A'); atest('B'); atest('C'); atest('D'); atest('E'); atest('F');
 
 @Async
 function PrintA(p: UnicodeString, n: Integer);

@@ -7677,7 +7677,8 @@ procedure TTopazXVirtualMachine.InternalInvokeAsyncFunction(
   const ATask: TTopazAsyncTask; out AResult: TObject);
 var
   FuncOvld: TTopazXFunctionOverload;
-  Args: TTopazXObjectArray;
+  Args: ^TTopazXObject;
+  XArgs: TTopazXObjectArray absolute Args;
   RunState: TTopazXVirtualMachineRunState;
   Obj: TTopazXObject = nil;
   i: SizeInt;
@@ -7688,7 +7689,7 @@ var
   begin
     RunState := PTopazXVirtualMachineRunState(ATask.Future.Data.Data[2])^;
 
-    if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, Args, TTopazXObject(AResult)) then
+    if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, XArgs, TTopazXObject(AResult)) then
       InternalRaiseTopazException(RunState, recFunctionCallInside, [fn.Name]);
   end;
 
@@ -7701,7 +7702,7 @@ var
 
 begin
   FuncOvld := TTopazXFunctionOverload(ATask.Future.Data.Data[0]);
-  Args := TTopazXObjectArray(ATask.Future.Data.Data[1]);
+  Args := ATask.Future.Data.Data[1];
 
   if Length(ATask.Future.Data.Data) > 2 then
     Obj := TTopazXObject(ATask.Future.Data.Data[High(ATask.Future.Data.Data)]);
@@ -7717,11 +7718,18 @@ begin
     InterLockedDecrement64(FAsyncCallCount);
 
     if Assigned(Obj) then
-      Obj.Disconnect;
+      if Obj.Connections < 2 then begin
+        Obj.FData := nil;
+        Obj.Disconnect;
+        Obj := nil;
+      end else Obj.Disconnect;
 
-    for i := Low(Args) to High(Args) do
-      if Assigned(Args[i]) then
-        Args[i].Disconnect;
+    for i := Low(XArgs) to High(XArgs) do
+      if Assigned(XArgs[i]) then
+        XArgs[i].Disconnect;
+
+    if Assigned(Args) then
+      FreeMem(Args);
   end;
 end;
 
@@ -8191,6 +8199,7 @@ procedure TTopazXVirtualMachine.PerformCALL(
   var AState: TTopazXVirtualMachineRunState);
 var
   Args: TTopazXObjectArray = nil;
+  CArgs: ^TTopazXObject = nil;
   FuncOvld: TTopazXFunctionOverload = nil;
 
   procedure AdjustArgsTypes;
@@ -8225,12 +8234,35 @@ var
     end;
   end;
 
+  procedure ConnectArgs;
+  var
+    i: SizeInt;
+  begin
+    for i := Low(Args) to High(Args) do
+      Args[i].Connect;
+  end;
+
   procedure DisconnectArgs;
   var
     i: SizeInt;
   begin
     for i := Low(Args) to High(Args) do
       Args[i].Disconnect;
+  end;
+
+  procedure DoCreateCArgs;
+  begin
+    if Length(Args) < 1 then
+      exit;
+
+    GetMem(CArgs, SizeOf(TTopazXObject) * Length(Args));
+    Move(Args[0], CArgs^, SizeOf(TTopazXObject) * Length(Args));
+  end;
+
+  procedure DoFreeCArgs;
+  begin
+    if Assigned(CArgs) then
+      FreeMem(CArgs);
   end;
 
   procedure DoCallInbuiltFunc;
@@ -8250,17 +8282,23 @@ var
       Obj := TTopazXObject.Create(Typ);
       Obj.Connect;
       FGC.Add(Obj);
+      ConnectArgs;
+      DoCreateCArgs;
 
-      FAsyncPool.RunAsync(
-        @InternalInvokeAsyncFunction,
-        atpLow,
-        TTopazAsyncFutureData.Create(fdkInbuilt, [fn, Pointer(Copy(Args)), @AState, Obj]),
-        Task
-      );
-
-      Task.Connect;
-      Obj.FData := Task;
-      InterLockedIncrement64(FAsyncCallCount);
+      if FAsyncPool.RunAsync(
+          @InternalInvokeAsyncFunction,
+          atpLow,
+          TTopazAsyncFutureData.Create(fdkInbuilt, [fn, Pointer(Args), @AState, Obj]),
+          Task
+        ) then begin
+          Obj.FData := Task;
+          InterLockedIncrement64(FAsyncCallCount);
+        end else begin
+          Obj.Disconnect;
+          DisconnectArgs;
+          DoFreeCArgs;
+          InternalRaiseTopazException(AState, recInvalidOperation, []);
+        end;
     end else begin
       if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, Args, Obj) then
         InternalRaiseTopazException(AState, recFunctionCallInside, [fn.Name]);
@@ -8455,17 +8493,23 @@ var
       Obj := TTopazXObject.Create(Typ);
       Obj.Connect;
       FGC.Add(Obj);
+      ConnectArgs;
+      DoCreateCArgs;
 
-      FAsyncPool.RunAsync(
-        @InternalInvokeAsyncFunction,
-        atpNormal,
-        TTopazAsyncFutureData.Create(fdkNormal, [fn, Pointer(Copy(Args)), NewFrame, Obj]),
-        Task
-      );
-
-      Task.Connect;
-      Obj.FData := Task;
-      InterLockedIncrement64(FAsyncCallCount);
+      if FAsyncPool.RunAsync(
+          @InternalInvokeAsyncFunction,
+          atpNormal,
+          TTopazAsyncFutureData.Create(fdkNormal, [fn, CArgs, NewFrame, Obj]),
+          Task
+        ) then begin
+          Obj.FData := Task;
+          InterLockedIncrement64(FAsyncCallCount);
+        end else begin
+          Obj.Disconnect;
+          DoFreeCArgs;
+          DisconnectArgs;
+          InternalRaiseTopazException(AState, recInvalidOperation, []);
+        end;
     end;
   end;
 
@@ -8515,8 +8559,7 @@ begin
       DoCallExternalFunc
     else DoCallNormalFunc;
   finally
-    if not AState.IsAsync then
-      DisconnectArgs;
+    DisconnectArgs;
   end;
 end;
 

@@ -14,7 +14,7 @@ unit Topaz.Threading;
 interface
 
 uses
-  Classes, SysUtils, SyncObjs, Math,
+  Classes, SysUtils, SyncObjs, Math, ctypes,
   Topaz.FastContainers;
 
 type
@@ -132,7 +132,6 @@ type
     FFreeTasks: TThreadList;
     FLock: TCriticalSection;
 
-    function GetWorkerIndex: SizeInt;
     procedure EnqueueToWorker(AIndex: SizeInt; ATask: TTopazAsyncTask);
   public
     constructor Create(AWorkerCount: SizeInt = 0; ARingCapacityPerPriority: NativeInt = 1024);
@@ -218,6 +217,25 @@ begin
   Result := n;
 end;
 
+{$ifdef Darwin}
+function sysctlbyname(name: PChar; oldp: Pointer; var oldlenp: csize_t;
+  newp: Pointer; newlen: csize_t): cint; cdecl; external 'c';
+{$endif}
+
+function GetLogicalCPUCount: Integer;
+{$ifdef Darwin}
+var
+  size: csize_t;
+{$endif}
+begin
+  Result := 1;
+  size := SizeOf(Result);
+  {$ifdef Darwin}
+  if (sysctlbyname('hw.logicalcpu', @Result, size, nil, 0) <> 0) or (Result < 1) then
+  {$endif}
+    Result := TThread.ProcessorCount;
+end;
+
 { TTopazAsyncFuture }
 
 procedure TTopazAsyncFuture.SetExceptionObject(AValue: TObject);
@@ -296,10 +314,10 @@ end;
 
 destructor TTopazAsyncTask.Destroy;
 begin
+  FLock.Free;
+
   if Assigned(FFuture) then
     FreeAndNil(FFuture);
-
-  FLock.Free;
 
   inherited Destroy;
 end;
@@ -325,7 +343,9 @@ begin
       //  FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
     end;
   finally
-    WriteLn(HexStr(FPool));
+    if not Assigned(res) then
+      Disconnect;
+
     FPool.ReturnTask(Self);
   end;
 end;
@@ -454,6 +474,7 @@ begin
   try
     AItem := FArray[FCount - 1];
     AtomicDecNative(FCount);
+    FArray[FCount] := nil;
     Result := True;
   finally
     FLock.Release;
@@ -502,16 +523,6 @@ end;
 
 { TTopazAsyncPool }
 
-function TTopazAsyncPool.GetWorkerIndex: SizeInt;
-var i: SizeInt;
-begin
-  Result := -1;
-
-  for i := Low(FWorkers) to High(FWorkers) do
-    if TThread.CurrentThread = FWorkers[i] then
-      exit(i);
-end;
-
 procedure TTopazAsyncPool.EnqueueToWorker(AIndex: SizeInt;
   ATask: TTopazAsyncTask);
 begin
@@ -529,7 +540,7 @@ begin
   FLock := TCriticalSection.Create;
 
   if AWorkerCount <= 0 then
-    AWorkerCount := Max(TThread.ProcessorCount, 1);
+    AWorkerCount := Max(GetLogicalCPUCount, 1);
 
   SetLength(FWorkers, AWorkerCount);
   SetLength(FDeques, AWorkerCount);
@@ -590,18 +601,11 @@ begin
 end;
 
 procedure TTopazAsyncPool.Submit(ATask: TTopazAsyncTask);
-var
-  idx: SizeInt;
 begin
   if FShutdown then
     exit;
 
-  idx := GetWorkerIndex;
-
-  if idx >= 0 then
-    EnqueueToWorker(idx, ATask)
-  else
-    EnqueueToWorker(Random(Length(FWorkers)), ATask);
+  EnqueueToWorker(Random(Length(FWorkers)), ATask);
 end;
 
 function TTopazAsyncPool.RentTask(AProc: TTopazAsyncTaskProcedure;
