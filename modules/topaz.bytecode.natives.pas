@@ -14,10 +14,10 @@ interface
 
 uses
   Classes, SysUtils, Character, Math,
-  {$ifdef Windows}
-  Signals,
-  {$else}
-  BaseUnix,
+  {$if defined(Windows)}
+  Windows, Signals,
+  {$elseif defined(Unix)}
+  BaseUnix, {$ifdef Darwin} MacOSAll, {$endif}
   {$endif}
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Regex, Topaz.ErrorCodes,
   Topaz.ByteCode.Types;
@@ -53,6 +53,69 @@ begin
   Result := True;
   AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[{$ifdef CPU64}okQWord{$else}okLongWord{$endif}])));
   {$ifdef CPU64}QWord{$else}LongWord{$endif}(AResult.Data^) := {$ifdef CPU64}GetTickCount64{$else}GetTickCount{$endif};
+end;
+
+{$if defined(Windows)}
+
+var
+  OSTimeFrequency: UInt64;
+
+function OSMonoTime: UInt64; inline;
+var
+  Counter: Int64;
+begin
+  QueryPerformanceCounter(Counter);
+  Result := UInt64(Counter * UInt64(1000000000)) div OSTimeFrequency;
+end;
+
+{$elseif defined(UNIX)}
+
+const
+  CLOCK_MONOTONIC = 1;
+
+function clock_gettime(clk_id: LongInt; tp: ptimespec): LongInt; cdecl; external 'c';
+
+function OSMonoTime: UInt64; inline;
+var
+  ts: timespec;
+begin
+  clock_gettime(CLOCK_MONOTONIC, @ts);
+  Result := UInt64(ts.tv_sec * UInt64(1000000000)) + ts.tv_nsec;
+end;
+
+{$else}
+
+function OSMonoTime: UInt64; inline;
+begin
+  Result := GetTickCount64;
+end;
+
+{$endif}
+
+function XMonoTime(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okQWord])));
+  UInt64(AResult.Data^) := OSMonoTime;
+end;
+
+threadvar
+  XMonoTimerValue: UInt64;
+
+function XResetMonoTimer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  XMonoTimerValue := OSMonoTime;
+end;
+
+function XCheckMonoTimer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okQWord])));
+  UInt64(AResult.Data^) := OSMonoTime - XMonoTimerValue;
 end;
 
 procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
@@ -103,14 +166,46 @@ var
     fvar.Overloads.Add(fov);
     sysm.AddVariable(fvar);
 
+    fvar := TTopazXFunction.Create('TICKS');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XTicks);
+    fproto.ReturnXType := vm.GlobalTypes[TopazInbuiltBasicHashes[{$ifdef CPU64}okQWord{$else}okLongWord{$endif}]];
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+
     fvar := TTopazXFunction.Create('SLEEP');
     fov := TTopazXFunctionInbuiltOverload.Create(@XSleep);
+    fproto.ReturnXType := nil;
     fproto.AddParam('DURATION', TTopazFunctionPrototypeParamProperty.Create(vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]], prfConst));
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+  end;
+
+  procedure AddTimeFuncs; inline;
+  begin
+    fproto := Default(TTopazFunctionPrototype);
+    fproto.Flags := [fpfInbuilt];
+
+    fvar := TTopazXFunction.Create('RESETMONOTIMER');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XResetMonoTimer);
     fov.Prototype := fproto;
     fvar.Overloads.Add(fov);
     sysm.AddVariable(fvar);
 
 
+    fvar := TTopazXFunction.Create('MONOTIME');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XMonoTime);
+    fproto.ReturnXType := vm.GlobalTypes[TopazInbuiltBasicHashes[okInt64]];
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+
+    fvar := TTopazXFunction.Create('CHECKMONOTIMER');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XCheckMonoTimer);
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
   end;
 
 begin
@@ -120,6 +215,7 @@ begin
   AddUUIDType;
 
   AddThreadFuncs;
+  AddTimeFuncs;
 end;
 
 function XPrint(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -211,6 +307,14 @@ begin
 
 end;
 
+initialization
+  Randomize;
+
+  {$if defined(Windows)}
+  QueryPerformanceFrequency(OSTimeFrequency);
+  {$endif}
+
+  XMonoTimerValue := OSMonoTime;
 
 end.
 

@@ -79,6 +79,7 @@ type
 
     procedure Add(AObject: TTopazXManagedObject);
     procedure Remove(AObject: TTopazXManagedObject; AFree: Boolean = True);
+    function HasObject(AObject: TTopazXManagedObject): Boolean;
 
     function GetLiteral(AValue: TTopazXLiteralExpression): TTopazXManagedObject;
     procedure AddLiteral(AObject: TTopazXManagedObject);
@@ -328,9 +329,11 @@ end;
 
 procedure TTopazXGarbageCollector.Remove(AObject: TTopazXManagedObject;
   AFree: Boolean);
+var
+  Obj: TTopazXManagedObject;
 begin
-  if not Assigned(AObject) or not Assigned(FRoot) or not AObject.IsManaged or
-    AObject.FIsLiteral or not AObject.IsCollectionEnabled then exit;
+  if not Assigned(AObject) or not AObject.IsManaged or AObject.FIsLiteral
+    or not AObject.IsCollectionEnabled then exit;
 
   FCS.Enter;
   try
@@ -343,14 +346,56 @@ begin
       exit;
     end;
 
-    if Assigned(AObject.FPrevConnection) then
-      TTopazXManagedObject(AObject.FPrevConnection).FNextConnection := AObject.FNextConnection;
+    if Assigned(AObject.FPrevConnection) then begin
+      if TTopazXManagedObject(AObject.FNextConnection) = AObject then
+        Obj := nil
+      else
+        Obj := TTopazXManagedObject(AObject.FNextConnection);
 
-    if Assigned(AObject.FNextConnection) then
-      TTopazXManagedObject(AObject.FNextConnection).FPrevConnection := AObject.FPrevConnection;
+      TTopazXManagedObject(AObject.FPrevConnection).FNextConnection := Obj;
+    end;
+
+    if Assigned(AObject.FNextConnection) then begin
+      if TTopazXManagedObject(AObject.FPrevConnection) = AObject then
+        Obj := nil
+      else
+        Obj := TTopazXManagedObject(AObject.FPrevConnection);
+
+      TTopazXManagedObject(AObject.FNextConnection).FPrevConnection := Obj;
+    end;
 
     if AFree then
       AObject.Free;
+  finally
+    FCS.Leave;
+  end;
+end;
+
+function TTopazXGarbageCollector.HasObject(AObject: TTopazXManagedObject):
+  Boolean;
+var
+  curr, next: TTopazXManagedObject;
+begin
+  Result := False;
+
+  FCS.Enter;
+  try
+    curr := FRoot;
+
+    while Assigned(curr) do begin
+      next := TTopazXManagedObject(curr.FNextConnection);
+
+      if curr = next then
+        next := nil;
+
+      if curr = AObject then
+        exit(True);
+
+      curr := next;
+
+      if curr = FRoot then
+        break;
+    end;
   finally
     FCS.Leave;
   end;

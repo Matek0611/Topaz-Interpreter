@@ -7720,7 +7720,7 @@ begin
     if Assigned(Obj) then
       if Obj.Connections < 2 then begin
         Obj.FData := nil;
-        Obj.Disconnect;
+        FGC.Remove(Obj);
         Obj := nil;
       end else Obj.Disconnect;
 
@@ -8946,13 +8946,15 @@ begin
   FTUAVM.Free;
   FPreprocessor.Free;
   FEmitter.Free;
-  FGC.Free;
+
   FModules.Free;
   FNamespaces.Free;
   FPackages.Free;
-  FGlobalVarConst.Free;
 
+  FGlobalVarConst.Free;
+  FGC.Free;
   FGlobalTypes.Free;
+
   FCS.Free;
   FICS.Free;
 

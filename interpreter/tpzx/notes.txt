@@ -242,7 +242,7 @@ end;
 @External('libSystem.B.dylib')
 function getwchar(): WideChar;
 
-@External('msvcrt') // 'libSystem'
+@External('msvcrt') // @External('libSystem')
 @VarArgs
 function printf(const format: CString): Integer;
 printf("x = %d + %s %f\n", 6, CString('xd'), 8.0);
@@ -291,14 +291,21 @@ generator test(): LongNatural;
   end;
 end;
 
+System.ResetMonoTimer();
 var i := 10000;
 while i do begin
   Print(' ', i);
   i -= 1;
 end;
-PrintLine();
+PrintLine(System.CheckMonoTimer());
 
-@Async // fix mem leaks and obj freeing for calls >4
+@Async
+function atest();
+  PrintLine('!');
+end;
+atest(); atest(); atest(); atest(); atest(); atest();
+
+@Async // fix mem leaks
 function atest(p: UnicodeString);
   var i := 1000;
   while i do begin
