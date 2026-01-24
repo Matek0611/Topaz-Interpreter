@@ -8,18 +8,17 @@
       <Unit>
         <Filename Value="topazx.lpr"/>
         <IsPartOfProject Value="True"/>
-        <TopLine Value="250"/>
-        <CursorPos Y="265"/>
+        <TopLine Value="112"/>
+        <CursorPos X="9" Y="119"/>
         <UsageCount Value="209"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
         <UnitName Value="Topaz.ByteCode.Interpreter"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="4"/>
-        <TopLine Value="883"/>
-        <CursorPos X="5" Y="899"/>
+        <TopLine Value="243"/>
+        <CursorPos X="37" Y="262"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
       </Unit>
@@ -27,8 +26,8 @@
         <Filename Value="..\..\modules\topaz.fastcontainers.pas"/>
         <UnitName Value="Topaz.FastContainers"/>
         <EditorIndex Value="22"/>
-        <TopLine Value="1419"/>
-        <CursorPos Y="1434"/>
+        <TopLine Value="334"/>
+        <CursorPos X="17" Y="334"/>
         <UsageCount Value="110"/>
         <Loaded Value="True"/>
       </Unit>
@@ -81,8 +80,8 @@
         <Filename Value="..\..\modules\topaz.bytecode.natives.pas"/>
         <UnitName Value="Topaz.ByteCode.Natives"/>
         <EditorIndex Value="13"/>
-        <TopLine Value="92"/>
-        <CursorPos X="59" Y="118"/>
+        <TopLine Value="185"/>
+        <CursorPos X="38" Y="200"/>
         <UsageCount Value="183"/>
         <Loaded Value="True"/>
       </Unit>
@@ -117,7 +116,7 @@
         <Filename Value="..\..\modules\topaz.nativesapi.pas"/>
         <UnitName Value="Topaz.NativesAPI"/>
         <EditorIndex Value="20"/>
-        <TopLine Value="696"/>
+        <TopLine Value="782"/>
         <CursorPos X="38" Y="811"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
@@ -134,8 +133,8 @@
       <Unit>
         <Filename Value="notes.txt"/>
         <EditorIndex Value="3"/>
-        <TopLine Value="289"/>
-        <CursorPos X="15" Y="299"/>
+        <TopLine Value="290"/>
+        <CursorPos X="39" Y="298"/>
         <SyntaxHighlighter Value="FreePascal"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
@@ -144,9 +143,10 @@
       <Unit>
         <Filename Value="..\..\modules\topaz.packages.pas"/>
         <UnitName Value="Topaz.Packages"/>
+        <IsVisibleTab Value="True"/>
         <EditorIndex Value="16"/>
-        <TopLine Value="49"/>
-        <CursorPos X="8" Y="881"/>
+        <TopLine Value="726"/>
+        <CursorPos X="32" Y="800"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -163,7 +163,7 @@
         <Filename Value="..\..\modules\topaz.bytecode.types.pas"/>
         <UnitName Value="Topaz.ByteCode.Types"/>
         <EditorIndex Value="9"/>
-        <TopLine Value="136"/>
+        <TopLine Value="125"/>
         <CursorPos X="15" Y="142"/>
         <UsageCount Value="105"/>
         <Loaded Value="True"/>
@@ -208,7 +208,7 @@
         <Filename Value="..\..\modules\topaz.jit.pas"/>
         <UnitName Value="Topaz.JIT"/>
         <EditorIndex Value="21"/>
-        <TopLine Value="280"/>
+        <TopLine Value="289"/>
         <CursorPos Y="311"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
@@ -218,13 +218,13 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="206"/>
         <CursorPos X="25" Y="218"/>
-        <UsageCount Value="69"/>
+        <UsageCount Value="47"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="28" Y="14"/>
-        <UsageCount Value="69"/>
+        <UsageCount Value="47"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.cui.pas"/>
@@ -239,7 +239,7 @@
         <Filename Value="..\..\release\tools\tvide\Main.tpz"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="33" Y="25"/>
-        <UsageCount Value="68"/>
+        <UsageCount Value="46"/>
         <DefaultSyntaxHighlighter Value="None"/>
       </Unit>
       <Unit>
@@ -260,13 +260,6 @@
         <Loaded Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="..\..\..\..\lazarus\fpc\3.2.2\sources\packages\cocoaint\src\appkit\NSWindow.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="276"/>
-        <CursorPos X="15" Y="276"/>
-        <UsageCount Value="11"/>
-      </Unit>
-      <Unit>
         <Filename Value="..\..\modules\inc\topaz.ui.windows.inc"/>
         <EditorIndex Value="11"/>
         <TopLine Value="497"/>
@@ -278,7 +271,7 @@
         <Filename Value="..\..\modules\topaz.threading.pas"/>
         <UnitName Value="Topaz.Threading"/>
         <EditorIndex Value="5"/>
-        <TopLine Value="458"/>
+        <TopLine Value="59"/>
         <CursorPos Y="335"/>
         <UsageCount Value="110"/>
         <Loaded Value="True"/>
@@ -287,89 +280,31 @@
         <Filename Value="..\..\release\tests\matrices.tpz"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="27"/>
-        <UsageCount Value="71"/>
+        <UsageCount Value="49"/>
         <DefaultSyntaxHighlighter Value="None"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.universalassembly.pas"/>
         <UnitName Value="Topaz.UniversalAssembly"/>
         <EditorIndex Value="7"/>
-        <TopLine Value="401"/>
-        <CursorPos X="23" Y="428"/>
+        <TopLine Value="1457"/>
+        <CursorPos X="31" Y="1476"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="..\..\..\..\lazarus\fpc\3.2.2\sources\rtl\unix\baseunix.pp"/>
-        <UnitName Value="BaseUnix"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="71"/>
-        <UsageCount Value="10"/>
-      </Unit>
-      <Unit>
-        <Filename Value="..\..\..\..\lazarus\fpc\3.2.2\sources\rtl\unix\aliasptp.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="60"/>
-        <CursorPos X="5" Y="69"/>
-        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\..\lazarus\fpc\3.2.2\sources\rtl\darwin\ptypes.inc"/>
         <EditorIndex Value="14"/>
         <TopLine Value="102"/>
         <CursorPos X="22" Y="103"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="120"/>
         <Loaded Value="True"/>
       </Unit>
     </Units>
     <OtherDefines Count="1">
       <Define0 Value="DEBUG"/>
     </OtherDefines>
-    <JumpHistory HistoryIndex="27">
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.gc.pas"/>
-        <Caret Line="81" Column="19" TopLine="71"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.gc.pas"/>
-        <Caret Line="335" TopLine="324"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.gc.pas"/>
-        <Caret Line="336" TopLine="324"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.gc.pas"/>
-        <Caret Line="338" TopLine="324"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
-        <Caret Line="8495" Column="16" TopLine="8487"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.gc.pas"/>
-        <Caret Line="335" TopLine="318"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.gc.pas"/>
-        <Caret Line="338" TopLine="318"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
-        <Caret Line="8495" TopLine="8487"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.gc.pas"/>
-        <Caret Line="335" TopLine="318"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.gc.pas"/>
-        <Caret Line="338" TopLine="318"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
-        <Caret Line="8495" Column="16" TopLine="8487"/>
-      </Position>
+    <JumpHistory HistoryIndex="28">
       <Position>
         <Filename Value="..\..\modules\topaz.bytecode.gc.pas"/>
         <Caret Line="335" Column="46" TopLine="318"/>
@@ -437,6 +372,54 @@
       <Position>
         <Filename Value="..\..\modules\topaz.bytecode.natives.pas"/>
         <Caret Line="54" Column="29" TopLine="97"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
+        <Caret Line="871" Column="18" TopLine="852"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.universalassembly.pas"/>
+        <Caret Line="1538" Column="60" TopLine="1517"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.universalassembly.pas"/>
+        <Caret Line="1540" Column="100" TopLine="1515"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.packages.pas"/>
+        <Caret Line="745" Column="22" TopLine="736"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.packages.pas"/>
+        <Caret Line="136" Column="20" TopLine="123"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.nativesapi.pas"/>
+        <Caret Line="811" Column="38" TopLine="695"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.packages.pas"/>
+        <Caret Line="711" Column="30" TopLine="693"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.packages.pas"/>
+        <Caret Line="141" Column="17" TopLine="127"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.packages.pas"/>
+        <Caret Line="588" Column="28" TopLine="564"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.packages.pas"/>
+        <Caret Line="424" Column="37" TopLine="403"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.packages.pas"/>
+        <Caret Line="143" Column="26" TopLine="122"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\topaz.packages.pas"/>
+        <Caret Line="136" Column="20" TopLine="121"/>
       </Position>
     </JumpHistory>
     <RunParams>

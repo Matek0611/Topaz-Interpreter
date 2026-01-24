@@ -1535,7 +1535,7 @@ begin
   ASF^.Registers := @regs;
   try
     while (ASF^.Registers^.IP < Length(AInstructions)) and ASF^.Registers^.IsValid do
-      Operations[AInstructions[ASF^.Registers^.IP].Category][AInstructions[ASF^.Registers^.IP].Opcode](AInstructions[ASF^.Registers^.IP], ASF);
+      Operations[AInstructions[ASF^.Registers^.IP].Category, AInstructions[ASF^.Registers^.IP].Opcode](AInstructions[ASF^.Registers^.IP], ASF);
 
     Result := ASF^.Registers^.IsValid;
   finally

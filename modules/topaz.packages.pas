@@ -738,7 +738,8 @@ procedure TTopazInternalPackageManager.AddPackage(APackage: TTopazPackage);
 var
   pkg: TTopazPackage;
 begin
-  if not Assigned(APackage) or GetPackage(APackage.Name, pkg) then exit;
+  if not Assigned(APackage) or GetPackage(APackage.Name, pkg) then
+    exit;
 
   FPackages.Add(APackage);
   FPackages.Sort;
