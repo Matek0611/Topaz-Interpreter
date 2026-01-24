@@ -1731,10 +1731,23 @@ begin
     '&': begin
       Next;
 
-      while FCurrent in ['0'..'7'] do begin
-        n += FCurrent;
+      if FCurrent = '_' then RaiseInvalidNumSepErr;
+
+      while FCurrent in ['0'..'7', '_'] do begin
+        if FCurrent = '_' then begin
+          if not is_num_sep and (pchr <> '_') then
+            is_num_sep := true
+          else RaiseInvalidNumSepErr;
+        end else begin
+          n += FCurrent;
+          is_num_sep := false;
+        end;
+
+        pchr := FCurrent;
         Next;
       end;
+
+      if pchr = '_' then RaiseInvalidNumSepErr;
 
       n := '&' + n;
       if n = '&' then begin
@@ -1751,10 +1764,23 @@ begin
     '$': begin
       Next;
 
-      while FCurrent in ['0'..'9', 'A'..'F', 'a'..'f'] do begin
-        n += FCurrent;
+      if FCurrent = '_' then RaiseInvalidNumSepErr;
+
+      while FCurrent in ['0'..'9', 'A'..'F', 'a'..'f', '_'] do begin
+        if FCurrent = '_' then begin
+          if not is_num_sep and (pchr <> '_') then
+            is_num_sep := true
+          else RaiseInvalidNumSepErr;
+        end else begin
+          n += FCurrent;
+          is_num_sep := false;
+        end;
+
+        pchr := FCurrent;
         Next;
       end;
+
+      if pchr = '_' then RaiseInvalidNumSepErr;
 
       n := '$' + n;
       if not TryStrToQWord(n, nq) then
@@ -1766,10 +1792,23 @@ begin
       n := FCurrent;
       Next;
 
-      while FCurrent in ['0'..'9'] do begin
-        n += FCurrent;
+      if n = '_' then RaiseInvalidNumSepErr;
+
+      while FCurrent in ['0'..'9', '_'] do begin
+        if FCurrent = '_' then begin
+          if not is_num_sep and (pchr <> '_') then
+            is_num_sep := true
+          else RaiseInvalidNumSepErr;
+        end else begin
+          n += FCurrent;
+          is_num_sep := false;
+        end;
+
+        pchr := FCurrent;
         Next;
       end;
+
+      if pchr = '_' then RaiseInvalidNumSepErr;
 
       cp := FPosition;
 

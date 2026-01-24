@@ -297,7 +297,7 @@ while i do begin
   Print(' ', i);
   i -= 1;
 end;
-PrintLine(System.CheckMonoTimer());
+PrintLine(System.CheckMonoTimer() / 1_000_000_000);
 
 @Async
 function atest();
@@ -305,7 +305,7 @@ function atest();
 end;
 atest(); atest(); atest(); atest(); atest(); atest();
 
-@Async // fix mem leaks
+@Async // fix mem leaks - now works?
 function atest(p: UnicodeString);
   var i := 1000;
   while i do begin

@@ -7162,10 +7162,10 @@ begin
   if not Assigned(AElement) or not AElement.IsCollectable then
     exit;
 
-  if AElement.IsManaged then
-    AElement.Disconnect
-  else
-    FreeAndNil(AElement);
+  //if AElement.IsManaged then
+  //  AElement.Disconnect
+  //else
+  //  FreeAndNil(AElement);
 end;
 
 constructor TTopazXRegisters.TRegisterList.Create;
@@ -7196,7 +7196,7 @@ begin
 
   Item[FCurrentSize] := AArgument;
   Inc(FCurrentSize);
-  AArgument.Connect;
+  //AArgument.Connect;
 end;
 
 procedure TTopazXRegisters.TArgumentsStack.Release(const ASize: SizeInt;
@@ -7632,8 +7632,12 @@ begin
         else InternalRaiseTopazException(AState, recIncompatibileTypes, [v.Name, AValue.Typ.Name]);
       end;
     end;
-    rmRegister:
+    rmRegister: begin
+      if Assigned(AState.ActiveStackFrame.Chunk.Registers[ADestID]) then
+        AState.ActiveStackFrame.Chunk.Registers[ADestID].Disconnect;
+      AValue.Connect;
       AState.ActiveStackFrame.Chunk.Registers[ADestID] := AValue;
+    end
     else InternalRaiseTopazException(AState, recInvalidObject, []);
   end;
 end;
@@ -7697,7 +7701,7 @@ var
   var
     fn: TTopazXFunctionDefaultOverload absolute FuncOvld;
   begin
-    RunCode(fn.RuntimeCode, 'thread', '', FEmitter, False, TTopazXStackFrame(ATask.Future.Data.Data[2]), True);
+    RunCode(fn.RuntimeCode, 'task#' + IntToHex(TTopazAsyncTask(Obj.FData).ID){%H-}, '', FEmitter, False, TTopazXStackFrame(ATask.Future.Data.Data[2]), True);
   end;
 
 begin
@@ -7717,12 +7721,8 @@ begin
   finally
     InterLockedDecrement64(FAsyncCallCount);
 
-    if Assigned(Obj) then
-      if Obj.Connections < 2 then begin
-        Obj.FData := nil;
-        FGC.Remove(Obj);
-        Obj := nil;
-      end else Obj.Disconnect;
+    //if Assigned(Obj) then
+    //  Obj.Disconnect;
 
     for i := Low(XArgs) to High(XArgs) do
       if Assigned(XArgs[i]) then
@@ -8277,7 +8277,7 @@ var
         AddTaskType('',  TTopazXType(fn.Prototype.ReturnXType).NameHash, AState.CurrentModule);
         Typ := InternalGetXType(AState, Hash('TASK(' + TTopazXType(fn.Prototype.ReturnXType).Name + ')'));
       end else
-        Typ := FGlobalTypes[TopazInbuiltBasicHashes[okAuto]];
+        Typ := FGlobalTypes[TopazInbuiltBasicHashes[okTask]];
 
       Obj := TTopazXObject.Create(Typ);
       Obj.Connect;
@@ -8488,12 +8488,11 @@ var
         AddTaskType('',  TTopazXType(fn.Prototype.ReturnXType).NameHash, AState.CurrentModule);
         Typ := InternalGetXType(AState, Hash('TASK(' + TTopazXType(fn.Prototype.ReturnXType).Name + ')'));
       end else
-        Typ := FGlobalTypes[TopazInbuiltBasicHashes[okAuto]];
+        Typ := FGlobalTypes[TopazInbuiltBasicHashes[okTask]];
 
       Obj := TTopazXObject.Create(Typ);
-      Obj.Connect;
       FGC.Add(Obj);
-      ConnectArgs;
+      //ConnectArgs;
       DoCreateCArgs;
 
       if FAsyncPool.RunAsync(
@@ -8507,7 +8506,7 @@ var
         end else begin
           Obj.Disconnect;
           DoFreeCArgs;
-          DisconnectArgs;
+          //DisconnectArgs;
           InternalRaiseTopazException(AState, recInvalidOperation, []);
         end;
     end;
@@ -8745,6 +8744,7 @@ procedure TTopazXVirtualMachine.InitGlobals;
 begin
   // built-in managed types
   AddGlobalType(TTopazXTypeAuto.Create);
+  AddGlobalType(TTopazXTypeTask.Create(nil));
   AddGlobalType(TTopazXTypeTask.Create(FGlobalTypes[TopazInbuiltBasicHashes[okAuto]]));
   AddGlobalType(TTopazXTypeNatural.Create(tnsTiny));
   AddGlobalType(TTopazXTypeNatural.Create(tnsSmall));
@@ -8997,12 +8997,18 @@ begin
         if Assigned(FOnByteCodeEmitted) then
           FOnByteCodeEmitted(BCode, Runnable);
 
+        if KeyboardInterrupted then
+          CancelKeyboardInterrupt;
+
         if Runnable then
           RunCode(BCode, AFileName, ACode, Emitter, True);
       end;
     finally
       if Assigned(Statements) then
         Statements.Free;
+
+      if KeyboardInterrupted then
+        CancelKeyboardInterrupt;
     end;
   except
     on E: ETopazExit do begin

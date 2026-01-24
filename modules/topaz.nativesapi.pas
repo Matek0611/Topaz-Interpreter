@@ -553,10 +553,10 @@ begin
   try
   {$ifdef Windows}
     ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), @c, 1, nread, nil);
-    while TCharacter.IsWhiteSpace(c) and (c <> #0) do
+    while TCharacter.IsWhiteSpace(c) and (c <> #0) and not KeyboardInterrupted do
       ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), @c, 1, nread, nil);
 
-    while c <> #0 do begin
+    while (c <> #0) and not KeyboardInterrupted do begin
       if TCharacter.IsWhiteSpace(c) then
         break;
 
@@ -593,7 +593,7 @@ begin
   end;
 
   {$ifdef Windows}
-  if (nread = 0) and (c in [#0..#6]) and (Result = '') then
+  if ((nread = 0) and (c in [#0..#6]) and (Result = '')) or KeyboardInterrupted then
     raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
   {$endif}
 end;
@@ -859,6 +859,11 @@ begin
 end;
 
 {$ifndef Unix}
+
+{$ifdef Windows}
+function CancelSynchronousIo(hThread: THandle): BOOL; stdcall; external kernel32;
+{$endif}
+
 function TopazBreakHandler(ACtrlBreak: Boolean): Boolean;
 begin
   if KeyboardInterrupt then
@@ -866,6 +871,10 @@ begin
 
   KeyboardInterrupt := true;
   Result := true;
+
+  {$ifdef Windows}
+  CancelSynchronousIo(GetCurrentThread);
+  {$endif}
 end;
 {$else}
 procedure TopazBreakHandler(signum: Integer); cdecl;

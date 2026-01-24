@@ -58,7 +58,7 @@ end;
 {$if defined(Windows)}
 
 var
-  OSTimeFrequency: UInt64;
+  OSTimeFrequency: Int64;
 
 function OSMonoTime: UInt64; inline;
 var
@@ -248,6 +248,42 @@ begin
   ConsoleWriteLine(txt);
 end;
 
+function XScan(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  c: WideChar = #0;
+begin
+  Result := True;
+
+  try
+    c := ConsoleReadChar;
+  except
+    Result := False;
+    raise;
+  end;
+
+  AResult := TTopazXTypeChar(AVM.GetGlobalType(TopazInbuiltBasicHashes[okWideChar])).CreateObjectWideChar(c);
+  TTopazXVirtualMachine(AVM).GC.Add(AResult);
+end;
+
+function XScanLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  txt: UnicodeString = '';
+begin
+  Result := True;
+
+  try
+    txt := ConsoleReadLine;
+  except
+    Result := False;
+    raise;
+  end;
+
+  AResult := TTopazXTypeString(AVM.GetGlobalType(TopazInbuiltBasicHashes[okUnicodeString])).CreateObjectUnicode(txt);
+  TTopazXVirtualMachine(AVM).GC.Add(AResult);
+end;
+
 procedure RegisterStdIO(AVM: TTopazVirtualMachineBase);
 var
   vm: TTopazXVirtualMachine absolute AVM;
@@ -272,14 +308,31 @@ var
     vm.AddGlobalVariable(fvar);
   end;
 
+  procedure AddScanFuncs; inline;
+  begin
+    fvar := TTopazXFunction.Create('SCAN');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XScan);
+    fproto := Default(TTopazFunctionPrototype);
+    fproto.Flags := [fpfInbuilt];
+    fproto.ReturnXType := vm.GetGlobalType(TopazInbuiltBasicHashes[okWideChar]);
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    vm.AddGlobalVariable(fvar);
 
+    fvar := TTopazXFunction.Create('SCANLINE');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XScanLine);
+    fproto.ReturnXType := vm.GetGlobalType(TopazInbuiltBasicHashes[okUnicodeString]);
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    vm.AddGlobalVariable(fvar);
+  end;
 
 begin
   if not Assigned(vm) then
     exit;
 
   AddPrintFuncs;
-
+  AddScanFuncs;
 end;
 
 procedure RegisterStdTypes(AVM: TTopazVirtualMachineBase);

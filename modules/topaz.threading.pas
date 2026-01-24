@@ -69,11 +69,15 @@ type
   TTopazAsyncTask = class
   private
     FFuture: TTopazAsyncFuture;
+    FID: UInt64;
     FPriority: TTopazAsyncTaskPriority;
     FProc: TTopazAsyncTaskProcedure;
     FLock: TCriticalSection;
     FConnections: SizeInt;
     FPool: TTopazAsyncPool;
+    FStartedTime: TDateTime;
+
+    function GetID: UInt64;
   public
     constructor Create(AProc: TTopazAsyncTaskProcedure;
       APriority: TTopazAsyncTaskPriority = atpNormal);
@@ -90,6 +94,8 @@ type
     property Proc: TTopazAsyncTaskProcedure read FProc;
     property Priority: TTopazAsyncTaskPriority read FPriority;
     property Connections: SizeInt read FConnections;
+    property StartedTime: TDateTime read FStartedTime;
+    property ID: UInt64 read GetID;
   end;
 
   { TTopazAsyncRingLF }
@@ -150,7 +156,7 @@ type
 
 implementation
 
-uses Topaz.ByteCode.GC;
+uses Topaz.ByteCode.GC, Topaz.NativesAPI;
 
 function AtomicReadNative(var ATarget: NativeInt): NativeInt; inline;
 begin
@@ -229,8 +235,8 @@ var
 {$endif}
 begin
   Result := 1;
-  size := SizeOf(Result);
   {$ifdef Darwin}
+  size := SizeOf(Result);
   if (sysctlbyname('hw.logicalcpu', @Result, size, nil, 0) <> 0) or (Result < 1) then
   {$endif}
     Result := TThread.ProcessorCount;
@@ -300,6 +306,16 @@ end;
 
 { TTopazAsyncTask }
 
+function TTopazAsyncTask.GetID: UInt64;
+var
+  HData: array[0..2] of UInt64;
+begin
+  HData[0] := PtrUInt(Self);
+  HData[1] := PtrUInt(FFuture);
+  HData[2] := TDoubleRec(FStartedTime).Data;
+  Result := TopazHash(@HData[0], SizeOf(@HData[0]) * Length(HData));
+end;
+
 constructor TTopazAsyncTask.Create(AProc: TTopazAsyncTaskProcedure;
   APriority: TTopazAsyncTaskPriority);
 begin
@@ -310,6 +326,7 @@ begin
   FFuture := TTopazAsyncFuture.Create;
   FLock := TCriticalSection.Create;
   FConnections := 0;
+  FStartedTime := Now;
 end;
 
 destructor TTopazAsyncTask.Destroy;
@@ -330,6 +347,8 @@ begin
     try
       if Assigned(FFuture) then
         FFuture.FStatus := afsRunning;
+
+      FStartedTime := Now;
 
       if Assigned(FProc) then
         FProc(Self, res);

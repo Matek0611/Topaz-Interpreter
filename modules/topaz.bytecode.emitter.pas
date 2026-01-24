@@ -1651,39 +1651,32 @@ var
 begin
   Result := ElmtBasic;
 
-  try
-    while true do begin
-      if Match([stkRoundLeft, stkSquareLeft]) then begin
-        if FPrevious.Kind = stkRoundLeft then
-          p := stkRoundRight
-        else
-          p := stkSquareRight;
+  while True do begin
+    if Match([stkRoundLeft, stkSquareLeft]) then begin
+      if FPrevious.Kind = stkRoundLeft then
+        p := stkRoundRight
+      else
+        p := stkSquareRight;
 
-        args := ElmtExpressions(false, [p]);
-        Result := TTopazCallExpression.Create(Result, args, p = stkSquareRight);
+      args := ElmtExpressions(false, [p]);
+      Result := TTopazCallExpression.Create(Result, args, p = stkSquareRight);
 
-        if not Check(p) and Assigned(Result) then Result.Free;
-        Expect(p);
-      end else if Match([stkDot]) then begin
-        if Match([stkRead, stkWrite], false) then
-          FCurrent.Kind := stkIdentifier;
+      if not Check(p) and Assigned(Result) then Result.Free;
+      Expect(p);
+    end else if Match([stkDot]) then begin
+      if Match([stkRead, stkWrite], false) then
+        FCurrent.Kind := stkIdentifier;
 
-        CheckNilCondition(Result);
+      CheckNilCondition(Result);
 
-        if not Match([stkType, stkAttribute]) then begin
-          if not Check(stkIdentifier) and Assigned(Result) then
-            Result.Free;
-          Expect(stkIdentifier);
-        end;
+      if not Match([stkType, stkAttribute]) then begin
+        if not Check(stkIdentifier) and Assigned(Result) then
+          FreeAndNil(Result);
+        Expect(stkIdentifier);
+      end;
 
-        Result := TTopazRetrieveExpression.Create(Result, FPrevious);
-      end else break;
-    end;
-  except
-    on e: Exception do begin
-      FreeAndNil(Result);
-      raise;
-    end;
+      Result := TTopazRetrieveExpression.Create(Result, FPrevious);
+    end else break;
   end;
 end;
 
