@@ -12,8 +12,8 @@ uses
   Topaz.Parser.Statements, Topaz.Parser.Common, Topaz.Parser.Expressions, 
   Topaz.ErrorCodes, Topaz.Externals.Calls, Topaz.Externals.Libraries, 
   Topaz.CodeAnalyzer, Topaz.Regex, Topaz.ByteCode.Interpreter, 
-  Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter, Topaz.NativesAPI, 
-  Topaz.Packages, Topaz.ByteCode.GC, Topaz.ByteCode.Operators, Topaz.JIT, 
+  Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter, Topaz.Packages, 
+  Topaz.ByteCode.GC, Topaz.ByteCode.Operators, Topaz.NativesAPI, Topaz.JIT, 
   Topaz.CUI, Topaz.ByteCode.Types, Topaz.GPU, Topaz.UI, Topaz.Threading, 
   Topaz.UniversalAssembly, LazarusPackageIntf;
 

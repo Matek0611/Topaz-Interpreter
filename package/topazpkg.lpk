@@ -87,20 +87,20 @@
         <UnitName Value="Topaz.ByteCode.Emitter"/>
       </Item14>
       <Item15>
-        <Filename Value="..\modules\topaz.nativesapi.pas"/>
-        <UnitName Value="Topaz.NativesAPI"/>
-      </Item15>
-      <Item16>
         <Filename Value="..\modules\topaz.packages.pas"/>
         <UnitName Value="Topaz.Packages"/>
-      </Item16>
-      <Item17>
+      </Item15>
+      <Item16>
         <Filename Value="..\modules\topaz.bytecode.gc.pas"/>
         <UnitName Value="Topaz.ByteCode.GC"/>
-      </Item17>
-      <Item18>
+      </Item16>
+      <Item17>
         <Filename Value="..\modules\topaz.bytecode.operators.pas"/>
         <UnitName Value="Topaz.ByteCode.Operators"/>
+      </Item17>
+      <Item18>
+        <Filename Value="..\modules\topaz.nativesapi.pas"/>
+        <UnitName Value="Topaz.NativesAPI"/>
       </Item18>
       <Item19>
         <Filename Value="..\modules\topaz.jit.pas"/>
@@ -156,11 +156,11 @@
       </Item31>
       <Item32>
         <Filename Value="..\modules\topaz.threading.pas"/>
-        <UnitName Value="topaz.threading"/>
+        <UnitName Value="Topaz.Threading"/>
       </Item32>
       <Item33>
         <Filename Value="..\modules\topaz.universalassembly.pas"/>
-        <UnitName Value="topaz.universalassembly"/>
+        <UnitName Value="Topaz.UniversalAssembly"/>
       </Item33>
     </Files>
     <CompatibilityMode Value="True"/>

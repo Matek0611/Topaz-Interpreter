@@ -251,7 +251,7 @@ end;
 function XScan(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  c: WideChar = #0;
+  c: System.WideChar = #0;
 begin
   Result := True;
 

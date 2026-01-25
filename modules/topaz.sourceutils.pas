@@ -254,6 +254,9 @@ const
   operator * (b: SizeInt; a: AnsiString): AnsiString;
   operator ** (a, b: QWord): QWord;
   operator ** (b, e: Double): Double; inline;
+  operator div (a, b: Double): Double; inline;
+  operator div (a: Int64; b: Double): Double; inline;
+  operator div (a: Double; b: Int64): Double; inline;
   operator mod (a, b: Double): Double; inline;
   operator mod (a: Int64; b: Double): Double; inline;
   operator mod (a: Double; b: Int64): Double; inline;
@@ -380,6 +383,21 @@ begin
     Result := NaN
   else
     Result := power(b, e);
+end;
+
+operator div(a, b: Double): Double;
+begin
+  Result := Trunc(a / b);
+end;
+
+operator div(a: Int64; b: Double): Double;
+begin
+  Result := Double(a) div b;
+end;
+
+operator div(a: Double; b: Int64): Double;
+begin
+  Result := a div Double(b);
 end;
 
 operator mod(a, b: Double): Double;

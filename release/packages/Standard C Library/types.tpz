@@ -38,6 +38,6 @@ type of
   CSigned = CInt;
   CUnsigned = CUInt;
 
-  CSize_t = |if def(CPU64)|Long|end|Natural;
+  CSize_t = |if def(CPU64)|LongNatural|else|Natural|end|;
 
 end;

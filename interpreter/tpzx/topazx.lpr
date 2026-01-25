@@ -314,9 +314,9 @@ begin
   //    Titlebar.Title := 'Zażółć gęślą jaźń';
   //    //Resizeable := false;
   //    Base.Box.Padding.Top := 40;
-  //    Border.Style := wbsUtility;
-  //    Border.Color := $FA00AA55;
-  //    Color := $aabbccaa;
+  //    //Border.Style := wbsUtility;
+  //    //Border.Color := $FA00AA55;
+  //    //Color := $aabbccaa;
   //    //Opacity := 250;
   //    //Effects := [weBlur, weDark, weBackdrop];
   //    Base.TouchMode := etmAdvanced;

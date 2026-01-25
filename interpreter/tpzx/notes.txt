@@ -307,7 +307,7 @@ atest(); atest(); atest(); atest(); atest(); atest();
 
 @Async // fix mem leaks - now works?
 function atest(p: UnicodeString);
-  var i := 1000;
+  var i := 10000;
   while i do begin
     Print(p, ': ', i, ' ');
     i -= 1;
