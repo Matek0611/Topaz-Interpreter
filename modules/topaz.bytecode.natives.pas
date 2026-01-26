@@ -60,12 +60,12 @@ end;
 var
   OSTimeFrequency: Int64;
 
-function OSMonoTime: UInt64; inline;
+function OSMonoTime: Int64; inline;
 var
   Counter: Int64;
 begin
   QueryPerformanceCounter(Counter);
-  Result := UInt64(Counter * UInt64(1000000000)) div OSTimeFrequency;
+  Result := Counter * 1000000000 div OSTimeFrequency;
 end;
 
 {$elseif defined(UNIX)}
@@ -75,17 +75,17 @@ const
 
 function clock_gettime(clk_id: LongInt; tp: ptimespec): LongInt; cdecl; external 'c';
 
-function OSMonoTime: UInt64; inline;
+function OSMonoTime: Int64; inline;
 var
   ts: timespec;
 begin
   clock_gettime(CLOCK_MONOTONIC, @ts);
-  Result := UInt64(ts.tv_sec * UInt64(1000000000)) + ts.tv_nsec;
+  Result := ts.tv_sec * 1000000000 + ts.tv_nsec;
 end;
 
 {$else}
 
-function OSMonoTime: UInt64; inline;
+function OSMonoTime: Int64; inline;
 begin
   Result := GetTickCount64;
 end;
@@ -96,12 +96,12 @@ function XMonoTime(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okQWord])));
-  UInt64(AResult.Data^) := OSMonoTime;
+  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
+  Int64(AResult.Data^) := OSMonoTime;
 end;
 
 threadvar
-  XMonoTimerValue: UInt64;
+  XMonoTimerValue: Int64;
 
 function XResetMonoTimer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
@@ -114,8 +114,8 @@ function XCheckMonoTimer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjec
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okQWord])));
-  UInt64(AResult.Data^) := OSMonoTime - XMonoTimerValue;
+  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
+  Int64(AResult.Data^) := OSMonoTime - XMonoTimerValue;
 end;
 
 procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);

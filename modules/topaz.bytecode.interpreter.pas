@@ -896,7 +896,16 @@ type
   { TTopazXTypeFunctionOverloads }
 
   TTopazXTypeFunctionOverloads = class(TTopazXType)
+  public
+    constructor Create; override;
 
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
+    function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
+    function Name: TTopazSourceString; override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+    function TypeSize: SizeInt; override;
+
+    function CreateObject(const AOverloads: TTopazXFunctionOverloads): TTopazXObject;
   end;
 
   { TTopazXTypeDelegateParam }
@@ -1376,9 +1385,12 @@ type
   TTopazXFunction = class(TTopazXAnyVariable)
   private
     FOverloads: TTopazXFunctionOverloads;
+    FOverloadsObject: TTopazXObject;
   public
     constructor Create(AName: TTopazSourceString); reintroduce;
     destructor Destroy; override;
+
+    function OverloadsObject(const AVM: TTopazXVirtualMachine): TTopazXObject;
 
     property Overloads: TTopazXFunctionOverloads read FOverloads;
   end;
@@ -2282,9 +2294,11 @@ var
   v: TTopazXAnyVariable;
   t: TTopazXType;
 begin
-  if TTopazXModule(ABase.FData).FMainFrame.Chunk.Variables.FindOnly(ANameHash, v) and (v.Kind in [vkVariable, vkConstant]) then
-    Result := TTopazXVariable(v).FValue
-    //todo: else if v.kind in func... then ...
+  if TTopazXModule(ABase.FData).FMainFrame.Chunk.Variables.FindOnly(ANameHash, v) then
+    if v.Kind in [vkVariable, vkConstant] then
+      Result := TTopazXVariable(v).FValue
+    else
+      Result := TTopazXFunction(v).OverloadsObject(TTopazXModule(ABase.FData).VM)
   else if TTopazXModule(ABase.FData).FTypes.FindOnly(ANameHash, t) then begin
     Result := TTopazXObject.Create(VM.GlobalTypes[TopazInbuiltBasicHashes[okType]]);
     Result.FData := t;
@@ -6233,6 +6247,56 @@ begin
   Result := SizeOf(Pointer);
 end;
 
+{ TTopazXTypeFunctionOverloads }
+
+constructor TTopazXTypeFunctionOverloads.Create;
+begin
+  inherited Create;
+
+  FKind := okFunctionOverloads;
+end;
+
+function TTopazXTypeFunctionOverloads.CompatibileWith(const AType: TTopazXType)
+  : TTopazXTypeCompabilityLevel;
+begin
+  if AType.CurrentKind = okFunctionOverloads then
+    Result := tclExact
+  else
+    Result := tclDifferent;
+end;
+
+function TTopazXTypeFunctionOverloads.AsString(AObject: TTopazXObject; var ASeen
+  : TTopazXObjectArray): UnicodeString;
+begin
+  Result := '';
+end;
+
+function TTopazXTypeFunctionOverloads.Name: TTopazSourceString;
+begin
+  Result := inherited Name;
+
+  if Result = '' then
+    Result := '!FUNCTIONOVERLOADS';
+end;
+
+procedure TTopazXTypeFunctionOverloads.FinalizeObject(AObject: TTopazXObject);
+begin
+  AObject.FData := nil;
+end;
+
+function TTopazXTypeFunctionOverloads.TypeSize: SizeInt;
+begin
+  Result := SizeOf(Pointer);
+end;
+
+function TTopazXTypeFunctionOverloads.CreateObject(const AOverloads:
+  TTopazXFunctionOverloads): TTopazXObject;
+begin
+  Result := TTopazXStaticObject.Create(Self);
+  Result.FData := AOverloads;
+  Result.IsLiteral := False;
+end;
+
 { TTopazXTypeDelegateParam }
 
 constructor TTopazXTypeDelegateParam.Create(AName: UInt32; AType: TTopazXType);
@@ -7399,13 +7463,26 @@ begin
   FKind := vkFunction;
   FName := TopazUpperCase(AName);
   FOverloads := TTopazXFunctionOverloads.Create();
+  FOverloadsObject := nil;
 end;
 
 destructor TTopazXFunction.Destroy;
 begin
+  if Assigned(FOverloadsObject) then
+    FOverloadsObject.Free;
+
   FOverloads.Free;
 
   inherited Destroy;
+end;
+
+function TTopazXFunction.OverloadsObject(const AVM: TTopazXVirtualMachine):
+  TTopazXObject;
+begin
+  if not Assigned(FOverloadsObject) then
+    FOverloadsObject := TTopazXTypeFunctionOverloads(AVM.GetGlobalType(TopazInbuiltBasicHashes[okFunctionOverloads])).CreateObject(FOverloads);
+
+  Result := FOverloadsObject;
 end;
 
 { TTopazXStackFrame }
@@ -7946,20 +8023,20 @@ procedure TTopazXVirtualMachine.PerformMEMB(
   var AState: TTopazXVirtualMachineRunState);
 var
   NameT: TTopazSourceString;
-  Obj: TTopazXObject;
+  BObj, CObj: TTopazXObject;
 begin
-  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
-  NameT := Obj.Typ.Name;
-  Obj := Obj.Typ.GetMember(Obj, AState.Code[AState.Position].Source.Second);
+  BObj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+  NameT := BObj.Typ.Name;
+  CObj := BObj.Typ.GetMember(BObj, AState.Code[AState.Position].Source.Second);
 
-  if not Assigned(Obj) then
-    Obj := Obj.Typ.Extensions.Find(AState.Code[AState.Position].Source.Second);
+  if not Assigned(CObj) then
+    CObj := BObj.Typ.Extensions.Find(AState.Code[AState.Position].Source.Second);
 
-  if not Assigned(Obj) then
+  if not Assigned(CObj) then
     InternalRaiseTopazException(AState, recInvalidMember, [NameT, TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.Second)]);
 
-  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
-  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], CObj);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, CObj);
 end;
 
 procedure TTopazXVirtualMachine.PerformNEWARRAY(
@@ -8717,8 +8794,12 @@ begin
 end;
 
 procedure TTopazXVirtualMachine.InitSystem;
+var
+  SysModule: TTopazXModule;
 begin
-  Modules[Hash('SYSTEM')] := TTopazXModule.Create(Self, '', 'SYSTEM');
+  SysModule := TTopazXModule.Create(Self, '', 'SYSTEM');
+  Modules[Hash('SYSTEM')] := SysModule;
+  AddGlobalVariable(TTopazXConstant.Create('SYSTEM', TTopazXTypeModule.Global, SysModule.ModuleObject));
   RegisterStdSystem(Self);
 end;
 
@@ -8767,6 +8848,7 @@ begin
   AddGlobalType(TTopazXTypeString.Create(tscUnicode));
   AddGlobalType(TTopazXTypeString.Create(tscRaw));
   AddGlobalType(TTopazXTypePointer.Create);
+  AddGlobalType(TTopazXTypeFunctionOverloads.Create);
   AddGlobalType(TTopazXTypeAtomReference.Create);
   AddGlobalType(TTopazXTypeInterface.Create(IUnknown));
   //AddGlobalType(TTopazXTypeClass.Create(Self, nil));

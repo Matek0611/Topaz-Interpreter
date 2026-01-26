@@ -291,13 +291,15 @@ generator test(): LongNatural;
   end;
 end;
 
-System.ResetMonoTimer();
-var i := 10000;
+var result := 1; // fix mem leak!
+
+System.ResetMonoTimer(); // 2 leaks
+var i := 100000;
 while i do begin
   Print(' ', i);
   i -= 1;
 end;
-PrintLine(System.CheckMonoTimer() / 1_000_000_000);
+PrintLine(System.CheckMonoTimer(), ' ns');
 
 @Async
 function atest();

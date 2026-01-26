@@ -204,6 +204,7 @@ begin
   TopazInbuiltBasicHashes[okReference] := Hash('REFERENCE');
   TopazInbuiltBasicHashes[okInstance] := Hash('INSTANCE');
   TopazInbuiltBasicHashes[okDelegate] := Hash('DELEGATE');
+  TopazInbuiltBasicHashes[okFunctionOverloads] := Hash('!FUNCTIONOVERLOADS');
   TopazInbuiltBasicHashes[okPointer] := Hash('POINTER');
   TopazInbuiltBasicHashes[okByte] := Hash('TINYNATURAL');
   TopazInbuiltBasicHashes[okWord] := Hash('SMALLNATURAL');
@@ -613,6 +614,8 @@ var
   v, pv: TTopazExpression;
   pos: TTopazSourcePosition;
 begin
+  Result := nil;
+
   try
     repeat
       pos := FPrevious.StartPos;
@@ -684,7 +687,8 @@ begin
   else
     Result := TTopazPackStatement.Create(TTopazStatements.Create(s));
 
-  if not Check(stkSemicolon) then Result.Free;
+  if not Check(stkSemicolon) then
+    FreeAndNil(Result);
   Expect(stkSemicolon);
 
   Result.StartPos := pos;
@@ -1978,7 +1982,7 @@ end;
 procedure TTopazXParser.Parse(const AFileName, ASource: TTopazSourceString; out
   AStatements: TTopazStatements; out AError: TTopazExceptionInfo);
 var
-  s: TTopazStatement;
+  s: TTopazStatement = nil;
   r: TTopazXResolver;
 begin
   try
@@ -1997,10 +2001,21 @@ begin
     Next;
 
     while not Check(stkEOF) do begin
-      s := StmtDeclaration(true);
+      try
+        s := StmtDeclaration(true);
+      except
+        if Assigned(s) then
+          FreeAndNil(s);
+
+        raise;
+      end;
 
       if Assigned(s) then
-        AStatements.Add(s) else break;
+        AStatements.Add(s)
+      else
+        break;
+
+      s := nil;
     end;
 
     r := TTopazXResolver.Create(Self);

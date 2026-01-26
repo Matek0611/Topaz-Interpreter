@@ -226,7 +226,7 @@ type
     okNone := 0,
     okReference,
     okInstance,
-    okDelegate,
+    okDelegate, okFunctionOverloads,
     okPointer,
     okByte, okWord, okLongWord, okQWord,
     okShortInt, okSmallInt, okLongInt, okInt64,
