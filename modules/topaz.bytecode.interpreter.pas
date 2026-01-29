@@ -1218,8 +1218,8 @@ type
 
   { TTopazXRegisters }
   {
-    R0..Rn (n = 8 by default) - Topaz objects stored in registers
-    A - arguments stack (default capacity = 16)
+    R0..Rn (n = 4 by default) - Topaz objects stored in registers
+    A - arguments stack (default capacity = 8)
     C - condition for checking boolean values
   }
 
@@ -1523,6 +1523,8 @@ type
     FTUAVM: TTUAVirtualMachine;
     FAsyncPool: TTopazAsyncPool;
     FAsyncCallCount: UInt64;
+
+    procedure SetOptimizationLevel(AValue: TTopazOptimizationLevel);
   protected
     procedure InternalUpdatePosition(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure InternalRaiseTopazException(var AState: TTopazXVirtualMachineRunState;
@@ -1656,6 +1658,7 @@ type
     property Verbosity: TTopazXVirtualMachineVerbosity read FVerbosity write FVerbosity;
     property Packages: TTopazInternalPackageManager read FPackages;
     property GC: TTopazXGarbageCollector read FGC;
+    property OptimizationLevel: TTopazOptimizationLevel read FOptimizationLevel write SetOptimizationLevel;
 
     property OnWarning: TTopazXVirtualMachineWarning read FOnWarning write FOnWarning;
     property OnByteCodeEmitted: TTopazXVirtualMachineByteCodeEmitted read FOnByteCodeEmitted write FOnByteCodeEmitted;
@@ -7234,14 +7237,14 @@ end;
 
 constructor TTopazXRegisters.TRegisterList.Create;
 begin
-  inherited Create(TTopazListOfT.Create(nil, nil, nil, nil, nil, nil, nil, nil));
+  inherited Create(TTopazListOfT.Create(nil, nil, nil, nil));
 end;
 
 { TTopazXRegisters.TArgumentsStack }
 
 constructor TTopazXRegisters.TArgumentsStack.Create;
 begin
-  inherited Create(TTopazListOfT.Create(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil));
+  inherited Create(TTopazListOfT.Create(nil, nil, nil, nil, nil, nil, nil, nil));
 
   FCurrentSize := 0;
 end;
@@ -7611,6 +7614,16 @@ end;
 
 { TTopazXVirtualMachine }
 
+procedure TTopazXVirtualMachine.SetOptimizationLevel(AValue:
+  TTopazOptimizationLevel);
+begin
+  if AValue = FOptimizationLevel then
+    exit;
+
+  FOptimizationLevel := AValue;
+  //FTUAVM.OptimizationLevel := AValue;  // todo
+end;
+
 procedure TTopazXVirtualMachine.InternalUpdatePosition(
   var AState: TTopazXVirtualMachineRunState);
 begin
@@ -7971,6 +7984,7 @@ begin
   if not Assigned(ObjR) then
     InternalRaiseTopazException(AState, recInvalidUnary, [TTopazSourceString(Op), Obj.Typ.Name]);
 
+  ObjR.Connect;
   FGC.Add(ObjR);
   InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, ObjR);
@@ -7993,6 +8007,7 @@ begin
   if not Assigned(ObjR) then
     InternalRaiseTopazException(AState, recInvalidBinary, [Obj1.Typ.Name, TTopazSourceString(Op), Obj2.Typ.Name]);
 
+  ObjR.Connect;
   FGC.Add(ObjR);
   InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, ObjR);
@@ -8008,6 +8023,7 @@ begin
   if Obj.IsNil then
     Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.Second, AState.Code[AState.Position].Modes[msSecondSource]);
 
+  Obj.Connect;
   FGC.Add(Obj);
   InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
@@ -8810,6 +8826,11 @@ begin
   CoreModule := TTopazXModule.Create(Self, '', 'CORE');
   Modules[Hash('CORE')] := CoreModule;
 
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.MATH');
+  Modules[Hash('CORE.MATH')] := NewModule;
+  CoreModule.AddVariable(TTopazXConstant.Create('MATH', TTopazXTypeModule.Global, NewModule.ModuleObject));
+  RegisterStdMath(Self);
+
   NewModule := TTopazXModule.Create(Self, '', 'CORE.REGEX');
   Modules[Hash('CORE.REGEX')] := NewModule;
   CoreModule.AddVariable(TTopazXConstant.Create('REGEX', TTopazXTypeModule.Global, NewModule.ModuleObject));
@@ -9012,6 +9033,7 @@ begin
 
   FLastError.Clear;
   FVerbosity := vmvModerate;
+  FOptimizationLevel := tlO0;
 
   FAsyncPool := TTopazAsyncPool.Create();
 

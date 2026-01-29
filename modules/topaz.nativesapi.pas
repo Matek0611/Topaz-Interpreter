@@ -128,6 +128,8 @@ const
   function ConsoleRead: UnicodeString;
   procedure ConsoleWrite(AText: UnicodeString; AStyle: UnicodeString = '');
   procedure ConsoleWriteLine(AText: UnicodeString; AStyle: UnicodeString = ''); inline;
+  procedure ConsoleFlushFast;
+  procedure ConsoleWriteFast(AText: UnicodeString);
   procedure ConsoleError(AText: UnicodeString; AStyle: UnicodeString = '');
   procedure ConsoleErrorLine(AText: UnicodeString; AStyle: UnicodeString = ''); inline;
   function ConsoleResetStyles: UnicodeString; inline;
@@ -606,7 +608,7 @@ var
 {$endif}
 begin
   try
-    {$ifdef Windows}
+    {$if defined(Windows)}
     str := ConsoleCheckStyles(AStyle) + AText + ConsoleResetStyles;
     WriteConsoleW(GetStdHandle(STD_OUTPUT_HANDLE), PWideChar(str), Length(str), written{%H-}, nil);
     {$else}
@@ -619,6 +621,51 @@ end;
 procedure ConsoleWriteLine(AText: UnicodeString; AStyle: UnicodeString);
 begin
   ConsoleWrite(AText + LineEnding, AStyle);
+end;
+
+const
+  FastMaxBuf = 8192;
+
+var
+  FastConsoleBuf: array[0..FastMaxBuf-1] of WideChar;
+  FastBufIndex: Integer = 0;
+
+procedure ConsoleFlushFast;
+var
+{$ifdef Windows}
+  written: DWORD;
+{$else}
+  s: UnicodeString;
+{$endif}
+begin
+  if FastBufIndex = 0 then
+    exit;
+
+  {$ifdef Windows}
+  WriteConsoleW(GetStdHandle(STD_OUTPUT_HANDLE), @FastConsoleBuf[0], FastBufIndex, mwritten{%H-}, nil);
+  {$else}
+  SetLength(s, FastBufIndex);
+  Move(FastConsoleBuf[0], s[1], FastBufIndex * SizeOf(WideChar));
+  Write(s);
+  Flush(Output);
+  {$endif}
+
+  FastBufIndex := 0;
+end;
+
+
+procedure ConsoleWriteFast(AText: UnicodeString);
+var
+  Len: SizeInt;
+begin
+  Len := Length(AText);
+  if Len = 0 then Exit;
+
+  if Len > FastMaxBuf - FastBufIndex then
+    ConsoleFlushFast;
+
+  Move(Pointer(AText)^, FastConsoleBuf[FastBufIndex], Len * SizeOf(WideChar));
+  Inc(FastBufIndex, Len);
 end;
 
 procedure ConsoleError(AText: UnicodeString; AStyle: UnicodeString);
@@ -895,6 +942,8 @@ initialization
 
   SetupVirtualTerminalMode;
   SetupArguments;
+
+  AddExitProc(@ConsoleFlushFast);
 
   Randomize;
   TopazHashSeed[0] := Random(High(Int64));

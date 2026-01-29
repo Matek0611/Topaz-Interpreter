@@ -96,6 +96,8 @@ type
 
   TTopazVirtualByteCode = array of TTopazXVirtualCode;
 
+  TTopazOptimizationLevel = (tlO0, tlO1, tlO2, tlO3, tlO4);
+
   TTopazFunctionPrototypeParamRefType = (prfDefault, prfConst, prfRef);
 
   { TTopazFunctionPrototypeParamProperty }
@@ -293,6 +295,8 @@ type
 
     function GetFunctionPrototypeIndex(const AID: UInt64): SizeInt;
     procedure InsertFunctionPrototype(AValue: PTopazFunctionPrototype);
+  protected
+    FOptimizationLevel: TTopazOptimizationLevel;
   public
     constructor Create; virtual;
 
@@ -331,6 +335,7 @@ type
     function RetrieveNilObject: Pointer; virtual;
 
     property FunctionPrototype[const AID: UInt64]: PTopazFunctionPrototype read GetFunctionPrototype write SetFunctionPrototype;
+    property OptimizationLevel: TTopazOptimizationLevel read FOptimizationLevel write FOptimizationLevel;
   end;
 
   {$packenum default}
@@ -824,6 +829,7 @@ begin
   inherited Create;
 
   FFunctionPrototypes := nil;
+  FOptimizationLevel := tlO0;
 end;
 
 function TTopazVirtualMachineBase.HasGlobalType(AID: UInt32): Boolean;

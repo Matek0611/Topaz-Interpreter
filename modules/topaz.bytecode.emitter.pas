@@ -2491,7 +2491,7 @@ var
   var
     VirtualCode: TTopazXVirtualCode;
   begin
-    if (p = TTopazSourcePosition.Empty) or (p = prevpos) then
+    if (p = TTopazSourcePosition.Empty) or (p = prevpos) or (FVM.OptimizationLevel > tlO1) then
       exit;
 
     prevpos := p;
@@ -3454,7 +3454,20 @@ var
   var
     h, vreg: UInt32;
     i, prevpos, startpos, endpos: SizeInt;
+    optblock: Boolean = False;
     VirtualCode: TTopazXVirtualCode;
+
+    function CheckIfBlockNeeded(const AStmts: TTopazStatements): Boolean;
+    var
+      i: SizeInt;
+    begin
+      Result := False;
+
+      for i := 0 to AStmts.Count-1 do
+        if AStmts[i].Kind in [skVarConstDecl, skFuncDecl, skPropertyDecl] then
+          exit(True);
+    end;
+
   begin
     if not Assigned(s) then
       exit;
@@ -3468,14 +3481,18 @@ var
           AnalyzeStatement(TTopazPackStatement(s).Statements[i], r);
       skBlock, skProtected:
         if not TTopazBlockStatement(s).Statements.Empty then begin
-          with VirtualCode do begin
-            Reset;
-            Instruction := viPushSF;
-            Modes[msDestination] := rmImmediate;
-          end;
+          optblock := CheckIfBlockNeeded(TTopazBlockStatement(s).Statements) or (FVM.OptimizationLevel < tlO2);
 
-          UpdateVirtualCodeBreakpoint(VirtualCode, s);
-          AddVirtualCode(VirtualCode);
+          if optblock then begin
+            with VirtualCode do begin
+              Reset;
+              Instruction := viPushSF;
+              Modes[msDestination] := rmImmediate;
+            end;
+
+            UpdateVirtualCodeBreakpoint(VirtualCode, s);
+            AddVirtualCode(VirtualCode);
+          end;
 
           prevpos := High(ACode);
 
@@ -3492,8 +3509,7 @@ var
           for i := 0 to TTopazBlockStatement(s).Statements.Count-1 do begin
             AnalyzeStatement(TTopazBlockStatement(s).Statements[i], r);
 
-            // ignore unreachable statements
-            if TTopazBlockStatement(s).Statements[i].Kind in [skBreak, skContinue, skExit, skStop] then
+            if (FVM.OptimizationLevel > tlO0) and (TTopazBlockStatement(s).Statements[i].Kind in [skBreak, skContinue, skExit, skStop]) then
               break;
           end;
 
@@ -3505,11 +3521,14 @@ var
             AddVirtualCode(VirtualCode);
           end;
 
-          with VirtualCode do begin
-            Reset;
-            Instruction := viPopSF;
+          if optblock then begin
+            with VirtualCode do begin
+              Reset;
+              Instruction := viPopSF;
+            end;
+
+            AddVirtualCode(VirtualCode);
           end;
-          AddVirtualCode(VirtualCode);
 
           ACode[prevpos].Destination := Length(ACode) - prevpos;
         end;

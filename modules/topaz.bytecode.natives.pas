@@ -25,6 +25,7 @@ uses
 procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdIO(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdTypes(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdMath(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdRegex(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdGUI(AVM: TTopazVirtualMachineBase);
 
@@ -68,10 +69,29 @@ begin
   Result := Counter * 1000000000 div OSTimeFrequency;
 end;
 
+{$elseif defined(Darwin)}
+
+type
+  mach_timebase_info_data_t = record
+    numer: UInt32;
+    denom: UInt32;
+  end;
+
+function mach_timebase_info(out info: mach_timebase_info_data_t): cint; cdecl; external 'c';
+function mach_absolute_time: UInt64; cdecl; external 'c';
+
+function OSMonoTime: Int64;
+var
+  info: mach_timebase_info_data_t;
+begin
+  mach_timebase_info(info);
+  Result := Int64(mach_absolute_time * info.numer div info.denom);
+end;
+
 {$elseif defined(UNIX)}
 
 const
-  CLOCK_MONOTONIC = 1;
+  CLOCK_MONOTONIC = {$ifdef Darwin}6{$else}1{$endif};
 
 function clock_gettime(clk_id: LongInt; tp: ptimespec): LongInt; cdecl; external 'c';
 
@@ -230,7 +250,7 @@ begin
   for i := Low(AArguments) to High(AArguments) do
     txt += AArguments[i].AsString(seen);
 
-  ConsoleWrite(txt);
+  ConsoleWriteFast(txt);
 end;
 
 function XPrintLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -245,7 +265,7 @@ begin
   for i := Low(AArguments) to High(AArguments) do
     txt += AArguments[i].AsString(seen);
 
-  ConsoleWriteLine(txt);
+  ConsoleWriteFast(txt + LineEnding);
 end;
 
 function XScan(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -344,6 +364,51 @@ begin
   vm.AddMapType('', TopazInbuiltBasicHashes[okUnicodeString], TopazInbuiltBasicHashes[okAuto]);
   vm.AddAliasType('!MAPARGS', TopazBasicHashMapArgs);
 
+end;
+
+procedure RegisterStdMath(AVM: TTopazVirtualMachineBase);
+var
+  vm: TTopazXVirtualMachine absolute AVM;
+  MathM: TTopazXModule;
+  DType: TTopazXTypeFloat;
+
+  procedure AddConstants;
+
+    procedure AddDoubleConst(AName: TTopazSourceString; AValue: Double); inline;
+    var
+      Obj: TTopazXObject;
+    begin
+      Obj := dtype.CreateObjectDouble(AValue);
+      Obj.Connect;
+      MathM.AddVariable(TTopazXConstant.Create(AName, dtype, Obj));
+    end;
+
+  const
+    _E = 2.71828182845904523536028747135266249775724709369995957496696763;
+    _PI = 3.14159265358979323846264338327950288419716939937510582097494459;
+    _PHI = 1.61803398874989484820458683436563811772030917980576286213544862;
+    _TAU = 2 * _PI;
+    _SQRT2 = 1.41421356237309504880168872420969807856967187537694807317667974;
+    _SQRT3 = 1.73205080756887729352744634150587236694280525381038062805580698;
+    _SQRT5 = 2.23606797749978969640917366873127623544061835961152572427089725;
+    _SILVER = 1 + _SQRT2;
+  begin
+    AddDoubleConst('E', _E);
+    AddDoubleConst('PI', _PI);
+    AddDoubleConst('PHI', _PHI);
+    AddDoubleConst('TAU', _TAU);
+    AddDoubleConst('SQRT2', _SQRT2);
+    AddDoubleConst('SQRT3', _SQRT3);
+    AddDoubleConst('SQRT5', _SQRT5);
+    AddDoubleConst('SILVER_RATIO', _SILVER);
+    AddDoubleConst('GOLDEN_RATIO', _PHI);
+  end;
+
+begin
+  mathm := vm.Modules[Hash('CORE.MATH')];
+  dtype := TTopazXTypeFloat(vm.BasicTypeByKind(okDouble));
+
+  AddConstants;
 end;
 
 procedure RegisterStdRegex(AVM: TTopazVirtualMachineBase);

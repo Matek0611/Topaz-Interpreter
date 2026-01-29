@@ -294,12 +294,14 @@ end;
 var result := 1; // fix mem leak!
 
 System.ResetMonoTimer(); // 2 leaks
-var i := 100000;
+var i := 1000;
 while i do begin
   Print(' ', i);
   i -= 1;
 end;
 PrintLine(System.CheckMonoTimer(), ' ns');
+
+var i := 1_000_000; while i do begin i -= 1; end; PrintLine(i);
 
 @Async
 function atest();

@@ -129,6 +129,8 @@ begin
       exit;
     end;
 
+    ConsoleFlushFast;
+
     while VM.IsAsyncCodeRunning do
       TThread.Yield;
 
@@ -225,6 +227,14 @@ begin
   if pom <> '' then
     VM.Packages.LoadCompressedSet(TTopazSourceString(pom));
   VM.Packages.UpdatePackages;
+
+  case GetOptionValue('O', 'optimization-level').Trim of
+    '0': VM.OptimizationLevel := tlO0;
+    '1': VM.OptimizationLevel := tlO1;
+    '2': VM.OptimizationLevel := tlO2;
+    '3': VM.OptimizationLevel := tlO3;
+    '4': VM.OptimizationLevel := tlO4;
+  end;
 
   if HasOption('d', 'disassemble') then begin
     VM.OnByteCodeEmitted := @VMByteCodeEmittedEvent;
