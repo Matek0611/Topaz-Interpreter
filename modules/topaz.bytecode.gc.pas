@@ -241,7 +241,7 @@ begin
       if curr = next then
         break;
 
-      if curr.IsGarbage then
+      if curr.IsGarbage and curr.IsCollectable then
         Remove(curr);
 
       curr := next;

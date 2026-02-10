@@ -30,7 +30,7 @@ type
     secAbstractBody, secReservedName, secOutsideLoop,
     secUnsupportedNativeType, secUnsupportedNativeArch,
     secInvalidPreprocessor, secRegistersOverflow, secMaxArguments,
-    secFuncNotReturn
+    secFuncNotReturn, secLocalsLimit
   );
 
   TTopazRuntimeErrorCode = (
@@ -130,6 +130,7 @@ begin
   TopazSyntaxErrorNames[secRegistersOverflow] := 'Register overflow due to too many complex expressions.';
   TopazSyntaxErrorNames[secMaxArguments] := 'No function can accept more than %d arguments.';
   TopazSyntaxErrorNames[secFuncNotReturn] := 'The enclosing function returns no value.';
+  TopazSyntaxErrorNames[secLocalsLimit] := 'Scope cannot have more locals or depth greater than %d.';
 
   TopazRuntimeErrorNames[recUnknown] := 'Unknown.';
   TopazRuntimeErrorNames[recInvalidOperation] := 'Invalid operation.';
@@ -226,6 +227,7 @@ begin
   TopazSyntaxErrorNames[secRegistersOverflow] := 'Przepełnienie rejestrów ze względu na zbyt dużą liczbę skomplikowanych wyrażeń.';
   TopazSyntaxErrorNames[secMaxArguments] := 'Żadna funkcja nie może przyjmować argumentów powyżej %d.';
   TopazSyntaxErrorNames[secFuncNotReturn] := 'Obejmująca funkcja nie zwraca żadnej wartości.';
+  TopazSyntaxErrorNames[secLocalsLimit] := 'Zakres nie może mieć głębokości oraz liczby zmiennych lokalnych większej niż %d.';
 
   TopazRuntimeErrorNames[recUnknown] := 'Nieznany.';
   TopazRuntimeErrorNames[recInvalidOperation] := 'Niedozwolona operacja.';

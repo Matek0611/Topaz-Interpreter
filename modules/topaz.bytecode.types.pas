@@ -33,7 +33,7 @@ type
     viNewArray, viNewMap, viNewMapArgs,
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT, viJumpNil,
-    viStop, viExit, viYield,
+    viStop, viExit, viReturn, viYield,
     viCall, viMapCall,
     viFuncDecl, viFuncImpl, viFuncAddr, viFuncExt, viFuncHint, viFuncAttr
 
@@ -48,10 +48,10 @@ type
   );
 
   TTopazXVirtualInstructionMode = (
-    rmNone = 0,
-    rmImmediate = 1,
-    rmReference = 2,
-    rmRegister = 3
+    rmImmediate = 0,
+    rmReference = 1,
+    rmRegister = 2,
+    rmLocal = 3
   );
 
   { TTopazXVirtualCode }
@@ -358,9 +358,12 @@ const
     MASK_VI_MODESPACE_DEST_SHIFT, MASK_VI_MODESPACE_1SRC_SHIFT, MASK_VI_MODESPACE_2SRC_SHIFT
   );
 
-  MAX_REGISTERS_COUNT = High(UInt32) div (SizeOf(Pointer) * 1024);
-  MAX_ARGUMENTS_COUNT = High(UInt16);
-  MAX_ARGUMENT_REGISTERS_COUNT = High(UInt32) div MAX_ARGUMENTS_COUNT;
+  TOPAZ_SCOPE_REGISTERS = 2 << 10;
+  TOPAZ_SCOPE_LOCALS_SHIFT = 16;
+  TOPAZ_SCOPE_LOCALS = 2 << TOPAZ_SCOPE_LOCALS_SHIFT;
+  TOPAZ_SCOPE_LOCALS_MASK = %1111111111111111;
+  TOPAZ_REGISTERS_COUNT = High(UInt64) div SizeOf(Pointer);
+  TOPAZ_ARGUMENTS_COUNT = TOPAZ_REGISTERS_COUNT;
 
   function ByteCodeToString(ACode: TTopazVirtualByteCode; ASimple: Boolean = False): UnicodeString;
 
@@ -440,14 +443,14 @@ function TTopazXVirtualCode.ToString: UnicodeString;
     v: UnicodeString = '0';
   begin
     case AMode of
-      rmNone:
-        Result := '';
       rmImmediate:
         Result := '#';
       rmReference:
         Result := '@';
       rmRegister:
         exit('R' {%H-}+ IntToStr(AValue));
+      rmLocal:
+        exit(UnicodeFormat('L%d(^%d)', [AValue and TOPAZ_SCOPE_LOCALS_MASK, (AValue >> TOPAZ_SCOPE_LOCALS_SHIFT) and TOPAZ_SCOPE_LOCALS_MASK]));
     end;
 
     if AValue <> 0 then
@@ -480,8 +483,10 @@ begin
     case Instruction of
       viPos:
         Result += AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
-      viDoc, viPushSF:
+      viDoc:
         Result += AddrToString(msDestination);
+      viPushSF:
+        Result += AddrToString(msDestination) + ' L(' + AddrToString(msFirstSource) + ')';
       viStore, viRef:
         Result += AddrToString(msDestination) + ', ' + ImmToString(rmReference);
       viMov, viPlus, viMinus, viNot:
@@ -504,11 +509,10 @@ begin
         Result += AddrToString(msDestination) + ' (' + AddrToString(msFirstSource) + ')';
       viAdd..viShr:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
-      viStop, viExit:
-        if Modes[msDestination] <> rmNone then
-          Result += '[' + AddrToString(msDestination) + ']';
+      viStop:
+        Result += '[' + AddrToString(msDestination) + ']';
       viFuncDecl:
-        Result += AddrToString(msDestination) + ' (' + ImmToString(rmNone) + ')';
+        Result += AddrToString(msDestination) + ' (' + ImmToString(rmImmediate) + ')';
       viFuncImpl:
         Result += '[' + ImmToString(rmImmediate) + ']';
       viFuncAddr:
@@ -517,7 +521,7 @@ begin
         Result += AddrToString(msSecondSource) + '/' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
       viFuncHint:
         Result += AddrToString(msDestination) + ': [' + ImmToString(rmReference) + ']';
-      viNop, viPopSF, viCSe, viCSl: {...};
+      viNop, viPopSF, viCSe, viCSl, viExit, viReturn: {...};
       else raise Exception.Create('');
     end;
 

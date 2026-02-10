@@ -238,14 +238,16 @@ function test4(): Integer;
    var a := 5;
    Result := a + 1;
 end;
+// returns 1 wtf???
 
 @External('libSystem.B.dylib')
 function getwchar(): WideChar;
 
-@External('msvcrt') // @External('libSystem')
+//@External('msvcrt')
+@External('libSystem')
 @VarArgs
 function printf(const format: CString): Integer;
-printf("x = %d + %s %f\n", 6, CString('xd'), 8.0);
+printf("x = %d + %s %f\n", 6, CString('xd'), 8.5);
 
 @External('user32')
 function MessageBoxW(hwnd: LongNatural, (lpText, lpCaption): CWideString, uType: Natural): Integer;

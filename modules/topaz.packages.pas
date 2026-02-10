@@ -166,8 +166,8 @@ function TTopazPackageCompatibility.IsCompatibileWith(AMajor, AMinor: UInt32):
 var
   ma, mi: TValueRelationship;
 begin
-  ma := CompareValue(Major, AMajor);
-  mi := CompareValue(Minor, AMinor);
+  ma := CompareValue(AMajor, Major);
+  mi := CompareValue(AMinor, Minor);
 
   case Requirement of
     drOlder:

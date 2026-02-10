@@ -74,7 +74,7 @@ var
   TopazHashSeed: array[0..1] of UInt64;
 
 const
-  TOPAZ_MAJOR = 2025;
+  TOPAZ_MAJOR = 2026;
   TOPAZ_MINOR = 1;
   TOPAZ_FULL_VERSION = TOPAZ_MAJOR * 10000 + TOPAZ_MINOR;
   TOPAZ_BUILD_DATE = {$I %DATE%};

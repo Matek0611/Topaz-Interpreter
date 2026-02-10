@@ -9,6 +9,7 @@
 unit Topaz.ByteCode.Emitter;
 
 {$mode objfpc}{$H+}{$Q-}{$R-}
+{$modeswitch advancedrecords}
 {$WARN 6058 off : Call to subroutine "$1" marked as inline is not inlined}
 
 interface
@@ -120,16 +121,173 @@ type
     property Parser: TTopazXParser read FParser write FParser;
   end;
 
-  TTopazXEmitterNames = class(specialize TTopazHashMap<UInt32, TTopazSourceString, TTopazHashMapUInt32Function>);
+  TTopazXEmitter = class;
+
+  { TTopazXEmitterNames }
+
+  TTopazXEmitterNames = class(specialize TTopazHashMap<UInt32, TTopazSourceString, TTopazHashMapUInt32Function>)
+  public
+    function AddName(const AName: TTopazSourceString): UInt32;
+  end;
+
+  TTopazXEmitterRegisters = array of Boolean;
+  TTopazXEmitterUsedRegisters = array of UInt32;
+
+  { TTopazXEmitterStateLocal }
+
+  TTopazXEmitterStateLocal = record
+  public
+    ID: UInt16;
+    Depth: UInt16;
+    HashName: UInt32;
+    UsedCount: SizeInt;
+  end;
+
+  PTopazXEmitterStateLocal = ^TTopazXEmitterStateLocal;
+  TTopazXEmitterStateLocalArray = array of TTopazXEmitterStateLocal;
+
+  { TTopazXEmitterStateLocals }
+
+  TTopazXEmitterStateLocals = record
+  public
+    Emitter: TTopazXEmitter;
+    List: TTopazXEmitterStateLocalArray;
+    Depth: UInt16;
+  public
+    procedure AddLocal(constref ALocal: TTopazXEmitterStateLocal);
+    function FindLocal(AHash: UInt32): PTopazXEmitterStateLocal;
+  end;
+
+  TTopazXEmitterLocalsStackSnapshot = array of TTopazXEmitterStateLocals;
+
+  { TTopazXEmitterState }
+
+  TTopazXEmitterState = record
+  public
+    Emitter: TTopazXEmitter;
+    Code: TTopazXRuntimeCode;
+    Registers: TTopazXEmitterRegisters;
+    UsedRegisters: TTopazXEmitterUsedRegisters;
+    LocalsStack: TTopazXEmitterLocalsStackSnapshot;
+    JumpOffset: SizeInt;
+    AsArgument: array of Boolean;
+    PrevPos: TTopazSourcePosition;
+    ModuleID: UInt32;
+    DataEx: UInt8;
+  public
+    procedure Init(const AEmitter: TTopazXEmitter);
+
+    procedure AddVirtualCode(constref ACode: TTopazXVirtualCode);
+    procedure ClearUsedRegisters;
+    function FindLocal(AHashName: UInt32): PTopazXEmitterStateLocal;
+
+    procedure PushStoredAsArgument(AValue: Boolean);
+    procedure PopStoredAsArgument;
+    function IsStoredAsArgument: Boolean;
+
+    procedure PushStackFrame;
+    procedure PopStackFrame;
+  end;
+
+  TTopazXEmitterLocalsStackSnapshots = class(specialize TTopazXIdentifiersMap<TTopazXEmitterLocalsStackSnapshot>);
+
+  { TTopazXEmitterExpressionResult }
+
+  TTopazXEmitterExpressionResult = record
+  public
+    Value: UInt32;
+    Mode: TTopazXVirtualInstructionMode;
+  end;
+
+  TTopazXEmitterExpressionAnalysis = function (const AExpr: TTopazExpression;
+    var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult of object;
+  TTopazXEmitterStatementAnalysis = procedure (const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState) of object;
 
   { TTopazXEmitter }
 
   TTopazXEmitter = class
+  public const
+    DATAEX_STORE_SELF_ARG = 1;
   private
     FNames: TTopazXEmitterNames;
+    FModuleLocalsStacks: TTopazXEmitterLocalsStackSnapshots;
     FVM: TTopazVirtualMachineBase;
 
     procedure InitInternalNames;
+
+    procedure UpdateVirtualCodeBreakpoint(var AVirtualCode: TTopazXVirtualCode;
+      const AElement: TTopazAbstractElement); inline;
+    function GetAvailableRegistry(const AElement: TTopazAbstractElement;
+      var AState: TTopazXEmitterState): UInt32;
+    function GetVarConstID(ATerm: TTopazSourceString;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    procedure AnalyzeDocPos(APos: TTopazSourcePosition;
+      var AState: TTopazXEmitterState); inline;
+    procedure AnalyzeDocComment(ASDoc: TTopazSourceString; AName: UInt32;
+      var AState: TTopazXEmitterState); inline;
+    function IsLocalSmaller(const A, B: TTopazXEmitterStateLocal;
+      const AParams: array of Pointer): Boolean;
+    procedure HandleDuplicatedTypes(AStmt: TTopazStatement;
+      ATypeID, AModuleID: UInt32; AName: TTopazSourceString); inline;
+    function GetType(ATypeExpr: TTopazExpression; AModuleID: UInt32): UInt32; inline;
+    function GetStringLiteral(AValue: TTopazSourceString; AHash: UInt32 = 0): PtrUInt; inline;
+  protected
+    FExpressionAnalysisTable: array[TTopazExpressionKind] of TTopazXEmitterExpressionAnalysis;
+    FStatementAnalysisTable: array[TTopazStatementKind] of TTopazXEmitterStatementAnalysis;
+
+    function AnalyzeExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeLiteralExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeVarConstExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeUnaryExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeBinaryExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeAssignmentExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeComplexAssignmentExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeListExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeMapExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeEnhancedStringExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeCallExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeRetrieveExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeRefExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+
+    procedure AnalyzeStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeExpressionStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzePackStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeBlockAndProtectedStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeReturnStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeIfStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeWhileStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeVarConstDeclStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeFuncDeclStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeBasicTypeDeclStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeRecordUnionDeclStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+
+    procedure InitTables;
+    procedure OptimizeByteCode(var ACode: TTopazXRuntimeCode);
   public
     constructor Create(AVM: TTopazVirtualMachineBase);
     destructor Destroy; override;
@@ -149,6 +307,8 @@ var // For literals and operators. Treat as const!
   TopazBasicHashVarArgs: UInt32 = 0;
   TopazBasicHashMapArgs: UInt32 = 0;
   TopazBasicHashMapArgsINTERNAL: UInt32 = 0;
+  TopazBasicHashVarArgsIDENTIFIER: UInt32 = 0;
+  TopazBasicHashMapArgsIDENTIFIER: UInt32 = 0;
 
 function Hash(const AText: TTopazSourceString): UInt32; inline;
 function IsBuiltInType(const AName: TTopazSourceString): Boolean;
@@ -243,6 +403,8 @@ begin
   TopazBasicHashVarArgs := Hash('ARRAY(AUTO)');
   TopazBasicHashMapArgs := Hash('MAP(UNICODESTRING, AUTO)');
   TopazBasicHashMapArgsINTERNAL := Hash('!MAPARGS');
+  TopazBasicHashVarArgsIDENTIFIER := Hash('VARARGS');
+  TopazBasicHashMapArgsIDENTIFIER := Hash('MAPARGS');
 end;
 
 function Hash(const AText: TTopazSourceString): UInt32;
@@ -2305,6 +2467,144 @@ begin
     AExpr.Accept(self, AThread);
 end;
 
+{ TTopazXEmitterNames }
+
+function TTopazXEmitterNames.AddName(const AName: TTopazSourceString): UInt32;
+begin
+  Result := Hash(AName);
+  Element[Result] := AName;
+end;
+
+{ TTopazXEmitterStateLocals }
+
+procedure TTopazXEmitterStateLocals.AddLocal(constref ALocal:
+  TTopazXEmitterStateLocal);
+begin
+  if Length(List) >= TOPAZ_SCOPE_LOCALS then
+    raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secLocalsLimit, [TOPAZ_SCOPE_LOCALS]);
+
+  if Assigned(FindLocal(ALocal.HashName)) then
+    exit;
+
+  SetLength(List, Length(List) + 1);
+
+  List[High(List)] := ALocal;
+  List[High(List)].ID := High(List);
+
+  TTopazArraySorter.specialize Sort<TTopazXEmitterStateLocal>(List, @Emitter.IsLocalSmaller, []);
+end;
+
+function TTopazXEmitterStateLocals.FindLocal(AHash: UInt32):
+  PTopazXEmitterStateLocal;
+var
+  ID: SizeInt = -1;
+  l, r, s: SizeInt;
+begin
+  Result := nil;
+  l := 0;
+  r := Length(List) - 1;
+
+  while l <= r do begin
+    s := Floor64((l + r) / 2);
+
+    case Sign(List[s].HashName - Int64(AHash)) of
+      -1: l := s + 1;
+      0: begin
+        ID := s;
+        break;
+      end;
+      1: r := s - 1;
+    end;
+  end;
+
+  if ID > -1 then
+    Result := @List[ID];
+end;
+
+{ TTopazXEmitterState }
+
+procedure TTopazXEmitterState.Init(const AEmitter: TTopazXEmitter);
+begin
+  Emitter := AEmitter;
+  Code := nil;
+
+  SetLength(Registers, TOPAZ_SCOPE_REGISTERS);
+  FillByte(Registers[0], Length(Registers) * SizeOf(Registers[0]), 0);
+  UsedRegisters := nil;
+
+  PrevPos := TTopazSourcePosition.Empty;
+  JumpOffset := 0;
+  AsArgument := TBooleanArray.Create(False);
+  ModuleID := 0;
+  DataEx := 0;
+
+  LocalsStack := nil;
+  PushStackFrame;
+end;
+
+procedure TTopazXEmitterState.AddVirtualCode(constref ACode: TTopazXVirtualCode);
+begin
+  SetLength(Code, Length(Code) + 1);
+  Code[High(Code)] := ACode;
+end;
+
+procedure TTopazXEmitterState.ClearUsedRegisters;
+var
+  i: UInt32;
+begin
+  if (Length(UsedRegisters) < 0) or not Assigned(UsedRegisters) then
+    exit;
+
+  for i := Low(UsedRegisters) to High(UsedRegisters) do
+    Registers[UsedRegisters[i]] := False;
+
+  SetLength(UsedRegisters, 0);
+end;
+
+function TTopazXEmitterState.FindLocal(AHashName: UInt32):
+  PTopazXEmitterStateLocal;
+var
+  i: SizeInt;
+begin
+  for i := High(LocalsStack) downto Low(LocalsStack) do begin
+    Result := LocalsStack[i].FindLocal(AHashName);
+
+    if Assigned(Result) then
+      exit;
+  end;
+end;
+
+procedure TTopazXEmitterState.PushStoredAsArgument(AValue: Boolean);
+begin
+  SetLength(AsArgument, Length(AsArgument) + 1);
+  AsArgument[High(AsArgument)] := AValue;
+end;
+
+procedure TTopazXEmitterState.PopStoredAsArgument;
+begin
+  Delete(AsArgument, High(AsArgument), 1);
+end;
+
+function TTopazXEmitterState.IsStoredAsArgument: Boolean;
+begin
+  Result := (Length(AsArgument) > 0) and AsArgument[High(AsArgument)];
+end;
+
+procedure TTopazXEmitterState.PushStackFrame;
+begin
+  if Length(LocalsStack) >= TOPAZ_SCOPE_LOCALS then
+    raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secLocalsLimit, [TOPAZ_SCOPE_LOCALS]);
+
+  SetLength(LocalsStack, Length(LocalsStack) + 1);
+  LocalsStack[High(LocalsStack)].Emitter := Emitter;
+  LocalsStack[High(LocalsStack)].Depth := High(LocalsStack);
+end;
+
+procedure TTopazXEmitterState.PopStackFrame;
+begin
+  Delete(LocalsStack, High(LocalsStack), 1);
+end;
+
 { TTopazXEmitter }
 
 procedure TTopazXEmitter.InitInternalNames;
@@ -2315,18 +2615,1720 @@ begin
     FNames[Hash(InternalNames[i])] := InternalNames[i];
 end;
 
+procedure TTopazXEmitter.UpdateVirtualCodeBreakpoint(var AVirtualCode:
+  TTopazXVirtualCode; const AElement: TTopazAbstractElement);
+begin
+  AVirtualCode.HasBreakpoint := AElement.Breakpoint;
+end;
+
+function TTopazXEmitter.GetAvailableRegistry(const AElement:
+  TTopazAbstractElement; var AState: TTopazXEmitterState): UInt32;
+
+  procedure AddUsedRegister(const RegID: UInt32);
+  begin
+    SetLength(AState.UsedRegisters, Length(AState.UsedRegisters) + 1);
+    AState.UsedRegisters[High(AState.UsedRegisters)] := RegID;
+  end;
+
+var
+  i: UInt32;
+begin
+  for i := Low(AState.Registers) to High(AState.Registers) do
+    if not AState.Registers[i] then begin
+      AState.Registers[i] := True;
+      AddUsedRegister(i);
+      exit(i);
+    end;
+
+  if Length(AState.Registers) = TOPAZ_SCOPE_REGISTERS then
+    raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secRegistersOverflow, []);
+
+  SetLength(AState.Registers, Min(Length(AState.Registers) * 2, TOPAZ_SCOPE_REGISTERS));
+  Result := i + 1;
+  AState.Registers[Result] := True;
+  AddUsedRegister(Result);
+end;
+
+function TTopazXEmitter.GetVarConstID(ATerm: TTopazSourceString; var AState:
+  TTopazXEmitterState): TTopazXEmitterExpressionResult;
+var
+  VCName: TTopazSourceString;
+  IDHash: UInt32;
+  VCLocal: PTopazXEmitterStateLocal;
+begin
+  VCName := TopazUpperCase(ATerm);
+  IDHash := Hash(VCName);
+  FNames[IDHash] := VCName;
+
+  VCLocal := AState.FindLocal(IDHash);
+
+  with Result do begin
+    if Assigned(VCLocal) then begin
+      Value := VCLocal^.ID or ((High(AState.LocalsStack) - VCLocal^.Depth) << TOPAZ_SCOPE_LOCALS_SHIFT);
+      Mode := rmLocal;
+    end else begin
+      Value := IDHash;
+      Mode := rmReference;
+    end;
+  end;
+end;
+
+procedure TTopazXEmitter.AnalyzeDocPos(APos: TTopazSourcePosition; var AState:
+  TTopazXEmitterState);
+var
+  VirtualCode: TTopazXVirtualCode;
+begin
+  if (APos = TTopazSourcePosition.Empty) or (APos = AState.PrevPos) or (FVM.OptimizationLevel > tlO2) then
+    exit;
+
+  AState.PrevPos := APos;
+
+  with VirtualCode do begin
+    Reset;
+    Instruction := viPos;
+    Modes[msFirstSource] := rmImmediate;
+    Modes[msSecondSource] := rmImmediate;
+    Source.First := APos.Line;
+    Source.Second := APos.Column;
+  end;
+
+  AState.AddVirtualCode(VirtualCode);
+end;
+
+procedure TTopazXEmitter.AnalyzeDocComment(ASDoc: TTopazSourceString; AName:
+  UInt32; var AState: TTopazXEmitterState);
+var
+  VirtualCode: TTopazXVirtualCode;
+begin
+  if (ASDoc = '') or (FVM.OptimizationLevel > tlO3) then
+    exit;
+
+  with VirtualCode do begin
+    Reset;
+    Instruction := viDoc;
+    Modes[msDestination] := rmReference;
+    Destination := AName;
+    Source.Immediate := GetStringLiteral(ASDoc);
+  end;
+
+  AState.AddVirtualCode(VirtualCode);
+end;
+
+function TTopazXEmitter.IsLocalSmaller(const A, B: TTopazXEmitterStateLocal;
+  const AParams: array of Pointer): Boolean;
+begin
+  Result := A.HashName < B.HashName;
+end;
+
+procedure TTopazXEmitter.HandleDuplicatedTypes(AStmt: TTopazStatement; ATypeID,
+  AModuleID: UInt32; AName: TTopazSourceString);
+begin
+  if FVM.HasGlobalType(ATypeID) or FVM.HasType(AModuleID, ATypeID) then
+    raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secDuplicateIdentifier, [AName]);
+end;
+
+function TTopazXEmitter.GetType(ATypeExpr: TTopazExpression; AModuleID: UInt32)
+  : UInt32;
+var
+  TName, KName, VName: UnicodeString;
+  KTyp, VTyp: UInt32;
+begin
+  if not Assigned(ATypeExpr) then
+    exit(TopazInbuiltBasicHashes[okAuto]);
+
+  case ATypeExpr.Kind of
+    ekTypeDecl: begin
+      TName := TTopazTypeDeclExpression(ATypeExpr).Identifier.Term;
+      Result := Hash(TopazUpperCase(TName));
+
+      if not FVM.HasType(AModuleID, Result) and not FVM.HasGlobalType(Result) then
+        raise ETopazSyntaxError.Create(ATypeExpr.StartPos, ATypeExpr.EndPos, secIdentifierNotFound, [TName]);
+    end;
+    ekTypeDeclArray: begin
+      KName := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclArrayExpression(ATypeExpr).ArrayType).Identifier.Term);
+      KTyp := GetType(TTopazTypeDeclArrayExpression(ATypeExpr).ArrayType, AModuleID);
+      TName := 'ARRAY(' + KName + ')';
+
+      FVM.GetType(AModuleID, KTyp); // check only
+      FVM.AddArrayType('', KTyp, AModuleID);
+      Result := Hash(TName);
+    end;
+    ekTypeDeclMap: begin
+      KName := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(ATypeExpr).KeyType).Identifier.Term);
+      VName := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(ATypeExpr).ValueType).Identifier.Term);
+      KTyp := GetType(TTopazTypeDeclMapExpression(ATypeExpr).KeyType, AModuleID);
+      VTyp := GetType(TTopazTypeDeclMapExpression(ATypeExpr).ValueType, AModuleID);
+      TName := 'MAP(' + KName + ', ' + VName + ')';
+
+      FVM.GetType(AModuleID, KTyp); // check only
+      FVM.AddMapType('', KTyp, VTyp, AModuleID);
+      Result := Hash(TName);
+    end;
+    ekTypeDeclTask: begin
+      KName := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclTaskExpression(ATypeExpr).TaskType).Identifier.Term);
+      KTyp := GetType(TTopazTypeDeclTaskExpression(ATypeExpr).TaskType, AModuleID);
+      TName := 'TASK(' + KName + ')';
+
+      FVM.GetType(AModuleID, KTyp); // check only
+      FVM.AddTaskType('', KTyp, AModuleID);
+      Result := Hash(TName);
+    end;
+    ekTypeDeclRange: begin
+
+    end;
+  end;
+end;
+
+function TTopazXEmitter.GetStringLiteral(AValue: TTopazSourceString; AHash:
+  UInt32): PtrUInt;
+var
+  PStr: PTopazSourceString;
+begin
+  if AHash = 0 then
+    AHash := Hash(AValue);
+
+  FNames[AHash];
+  PStr := @FNames.Mutable(AHash)^.Value;
+
+  Result := {%H-}PtrUInt(PStr);
+end;
+
+function TTopazXEmitter.AnalyzeExpression(const AExpr: TTopazExpression; var
+  AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+var
+  Func: TTopazXEmitterExpressionAnalysis;
+begin
+  Func := FExpressionAnalysisTable[AExpr.Kind];
+
+  if Assigned(Func) then
+    Result := Func(AExpr, AState);
+end;
+
+function TTopazXEmitter.AnalyzeLiteralExpression(const AExpr: TTopazExpression;
+  var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+var
+  VirtualCode: TTopazXVirtualCode;
+begin
+  with VirtualCode do begin
+    Reset;
+    Instruction := viStore;
+    Modes[msDestination] := rmRegister;
+    Destination := GetAvailableRegistry(AExpr, AState);
+    Source.Immediate := {%H-}PtrUInt(FVM.GetLiteralEx(AExpr));
+    StoredAsArgument := AState.IsStoredAsArgument;
+  end;
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AState.AddVirtualCode(VirtualCode);
+
+  Result.Value := VirtualCode.Destination;
+  Result.Mode := rmRegister;
+end;
+
+function TTopazXEmitter.AnalyzeVarConstExpression(const AExpr: TTopazExpression;
+  var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+begin
+  Result := GetVarConstID(TTopazVarConstExpression(AExpr).Identifier.Term, AState);
+end;
+
+function TTopazXEmitter.AnalyzeUnaryExpression(const AExpr: TTopazExpression;
+  var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+
+  function AnalyzeLiteralUnary(out AResult: TTopazXEmitterExpressionResult): Boolean; inline;
+  var
+    obj, objr: TTopazXManagedObject;
+    operand: TTopazObjectKind;
+    operation: TTopazSourceTokenKind;
+  begin
+    obj := TTopazXManagedObject(TTopazXLiteralExpression(TTopazUnaryExpression(AExpr).Operand).ObjectPtr);
+    operand := obj.ObjectKind;
+    operation := TTopazUnaryExpression(AExpr).Operation.Kind;
+
+    Result := TopazInbuiltOperators.Results[operation, operand, okNone] <> okNone;
+    if not Result then
+      exit;
+
+    objr := obj.PerformUnaryOperationEx(operation);
+
+    if not Assigned(objr) then
+      exit(False);
+
+    TTopazXLiteralExpression(TTopazUnaryExpression(AExpr).Operand).ObjectPtr := objr;
+    objr.IsLiteral := true;
+    if not obj.IsManaged then
+      obj.Free;
+
+    AResult := AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(AExpr).Operand), AState);
+  end;
+
+var
+  Reg: TTopazXEmitterExpressionResult;
+  VirtualCode: TTopazXVirtualCode;
+begin
+  if (FVM.OptimizationLevel > tlO0) and
+    (TTopazUnaryExpression(AExpr).Operand.Kind = ekLiteral) and
+    AnalyzeLiteralUnary(Result) then exit;
+
+  with VirtualCode do begin
+    Reset;
+    Instruction := TokenKindToVI(TTopazUnaryExpression(AExpr).Operation.Kind);
+
+    if TTopazUnaryExpression(AExpr).Operand.Kind.EmitsVarRef then begin
+      Reg.Value := GetAvailableRegistry(AExpr, AState);
+      Reg.Mode := rmRegister;
+
+      with AnalyzeVarConstExpression(TTopazVarConstExpression(TTopazUnaryExpression(AExpr).Operand), AState) do begin
+        Modes[msFirstSource] := Mode;
+        Source.First := Value;
+      end;
+    end else begin
+      AState.PushStoredAsArgument(False);
+      Reg := AnalyzeExpression(TTopazUnaryExpression(AExpr).Operand, AState);
+      AState.PopStoredAsArgument;
+      Modes[msFirstSource] := Reg.Mode;
+      Source.First := Reg.Value;
+    end;
+
+    Modes[msDestination] := Reg.Mode;
+    Destination := Reg.Value;
+    StoredAsArgument := AState.IsStoredAsArgument;
+  end;
+
+  AnalyzeDocPos(AExpr.StartPos, AState);
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AState.AddVirtualCode(VirtualCode);
+
+  Result.Value := VirtualCode.Destination;
+  Result.Mode := VirtualCode.Modes[msDestination];
+end;
+
+function TTopazXEmitter.AnalyzeBinaryExpression(const AExpr: TTopazExpression;
+  var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+
+  function AnalyzeLiteralBinary(out AResult: TTopazXEmitterExpressionResult): Boolean; inline;
+  var
+    objl, objr, objres: TTopazXManagedObject;
+    operandl, operandr, ures: TTopazObjectKind;
+    operation: TTopazSourceTokenKind;
+  begin
+    objl := TTopazXManagedObject(TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Left).ObjectPtr);
+    objr := TTopazXManagedObject(TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Right).ObjectPtr);
+    operandl := objl.ObjectKind;
+    operandr := objr.ObjectKind;
+    operation := TTopazBinaryExpression(AExpr).Operation.Kind;
+    ures := TopazInbuiltOperators.Results[operation, operandl, operandr];
+
+    Result := ures <> okNone;
+    if not Result then
+      exit;
+
+    objres := objl.PerformBinaryOperationEx(objr, operation);
+
+    if not Assigned(objres) then
+      exit(false);
+
+    TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Left).ObjectPtr := objres;
+    objres.IsLiteral := true;
+    if not objl.IsManaged then
+      objl.Free;
+
+    AResult := AnalyzeExpression(TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Left), AState);
+  end;
+
+var
+  VirtualCode: TTopazXVirtualCode;
+  Reg: TTopazXEmitterExpressionResult;
+begin
+  if (FVM.OptimizationLevel > tlO0) and
+    (TTopazBinaryExpression(AExpr).Left.Kind = ekLiteral) and
+    (TTopazBinaryExpression(AExpr).Right.Kind = ekLiteral) and
+    AnalyzeLiteralBinary(Result) then exit;
+
+  with VirtualCode do begin
+    Reset;
+    Instruction := TokenKindToVI(TTopazBinaryExpression(AExpr).Operation.Kind, True);
+
+    if TTopazBinaryExpression(AExpr).Left.Kind.EmitsVarRef then begin
+      with AnalyzeVarConstExpression(TTopazVarConstExpression(TTopazBinaryExpression(AExpr).Left), AState) do begin
+        Modes[msFirstSource] := Mode;
+        Source.First := Value;
+      end;
+    end else begin
+      Modes[msFirstSource] := rmRegister;
+      AState.PushStoredAsArgument(False);
+      Reg := AnalyzeExpression(TTopazBinaryExpression(AExpr).Left, AState);
+      AState.PopStoredAsArgument;
+      Modes[msFirstSource] := Reg.Mode;
+      Source.First := Reg.Value;
+    end;
+
+    if TTopazBinaryExpression(AExpr).Right.Kind.EmitsVarRef then begin
+      with AnalyzeVarConstExpression(TTopazVarConstExpression(TTopazBinaryExpression(AExpr).Right), AState) do begin
+        Modes[msSecondSource] := Mode;
+        Source.Second := Value;
+      end;
+    end else begin
+      Modes[msSecondSource] := rmRegister;
+      AState.PushStoredAsArgument(False);
+      Reg := AnalyzeExpression(TTopazBinaryExpression(AExpr).Right, AState);
+      AState.PopStoredAsArgument;
+      Modes[msSecondSource] := Reg.Mode;
+      Source.Second := Reg.Value;
+    end;
+
+    Modes[msDestination] := rmRegister;
+    if (TTopazBinaryExpression(AExpr).Left.Kind.EmitsVarRef) and
+      (TTopazBinaryExpression(AExpr).Right.Kind.EmitsVarRef) then
+      Destination := GetAvailableRegistry(AExpr, AState)
+    else if TTopazBinaryExpression(AExpr).Left.Kind.EmitsVarRef then
+      Destination := Source.Second
+    else
+      Destination := Source.First;
+
+    StoredAsArgument := AState.IsStoredAsArgument;
+  end;
+
+  AnalyzeDocPos(AExpr.StartPos, AState);
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AState.AddVirtualCode(VirtualCode);
+
+  Result.Value := VirtualCode.Destination;
+  Result.Mode := VirtualCode.Modes[msDestination];
+end;
+
+function TTopazXEmitter.AnalyzeAssignmentExpression(const AExpr:
+  TTopazExpression; var AState: TTopazXEmitterState):
+  TTopazXEmitterExpressionResult;
+var
+  VirtualCode: TTopazXVirtualCode;
+  Reg: TTopazXEmitterExpressionResult;
+begin
+  Result := GetVarConstID(TTopazAssignmentExpression(AExpr).Identifier.Term, AState);
+
+  VirtualCode.Reset;
+  VirtualCode.Modes[msDestination] := Result.Mode;
+  VirtualCode.Destination := Result.Value;
+  VirtualCode.StoredAsArgument := AState.IsStoredAsArgument;
+
+  AState.PushStoredAsArgument(False);
+  Reg := AnalyzeExpression(TTopazAssignmentExpression(AExpr).Value, AState);
+  AState.PopStoredAsArgument;
+  AnalyzeDocPos(AExpr.StartPos, AState);
+
+  if TTopazAssignmentExpression(AExpr).Operation.Kind in TopazShortAssignments then begin
+    VirtualCode.Instruction := TokenKindToVI(TTopazAssignmentExpression(AExpr).Operation.Kind, True);
+    VirtualCode.Source.First := Result.Value;
+    VirtualCode.Modes[msFirstSource] := Result.Mode;
+    VirtualCode.Source.Second := Reg.Value;
+    VirtualCode.Modes[msSecondSource] := Reg.Mode;
+  end else begin
+    VirtualCode.Instruction := viMov;
+    VirtualCode.Source.First := Reg.Value;
+    VirtualCode.Modes[msFirstSource] := Reg.Mode;
+  end;
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AState.AddVirtualCode(VirtualCode);
+end;
+
+function TTopazXEmitter.AnalyzeComplexAssignmentExpression(const AExpr:
+  TTopazExpression; var AState: TTopazXEmitterState):
+  TTopazXEmitterExpressionResult;
+var
+  VirtualCode: TTopazXVirtualCode;
+begin
+  VirtualCode.Reset;
+
+  case TTopazComplexAssignmentExpression(AExpr).Element.Kind of
+    ekRetrieve: ;
+    ekInherited: ;
+    ekCall: ; // map call
+  end;
+  // todo
+
+  AnalyzeDocPos(AExpr.StartPos, AState);
+end;
+
+function TTopazXEmitter.AnalyzeListExpression(const AExpr: TTopazExpression;
+  var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+var
+  i: SizeInt;
+  VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
+  Expr: TTopazExpression;
+begin
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viNewArray;
+  VirtualCode.Destination := GetAvailableRegistry(AExpr, AState);
+  VirtualCode.Modes[msDestination] := rmRegister;
+  VirtualCode.Source.First := TTopazPackExpression(TTopazListExpression(AExpr).Elements).Elements.Count;
+  VirtualCode.Modes[msFirstSource] := rmImmediate;
+  VirtualCode.StoredAsArgument := AState.IsStoredAsArgument;
+
+  for i := 0 to VirtualCode.Source.First-1 do begin
+    Expr := TTopazPackExpression(TTopazListExpression(AExpr).Elements).Elements[i];
+
+    if not Expr.Kind.EmitsVarRef then begin
+      AState.PushStoredAsArgument(True);
+      AnalyzeExpression(Expr, AState);
+      AState.PopStoredAsArgument;
+      continue;
+    end;
+
+    VirtualCodeEx.Reset;
+    VirtualCodeEx.Instruction := viMov;
+    AState.PushStoredAsArgument(True);
+    with AnalyzeExpression(Expr, AState) do begin
+      VirtualCodeEx.Source.First := Value;
+      VirtualCodeEx.Modes[msFirstSource] := Mode;
+    end;
+    AState.PopStoredAsArgument;
+    VirtualCodeEx.Modes[msDestination] := rmRegister;
+    VirtualCodeEx.Destination := GetAvailableRegistry(Expr, AState);
+    VirtualCodeEx.StoredAsArgument := True;
+    UpdateVirtualCodeBreakpoint(VirtualCodeEx, Expr);
+    AState.AddVirtualCode(VirtualCodeEx);
+  end;
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AnalyzeDocPos(AExpr.StartPos, AState);
+  AState.AddVirtualCode(VirtualCode);
+
+  Result.Value := VirtualCode.Destination;
+  Result.Mode := VirtualCode.Modes[msDestination];
+end;
+
+function TTopazXEmitter.AnalyzeMapExpression(const AExpr: TTopazExpression; var
+  AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+var
+  i: SizeInt;
+  VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
+  Expr, ExprV: TTopazExpression;
+begin
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viNewMap;
+  VirtualCode.Destination := GetAvailableRegistry(AExpr, AState);
+  VirtualCode.Modes[msDestination] := rmRegister;
+  VirtualCode.Source.First := TTopazPackExpression(TTopazMapExpression(AExpr).Keys).Elements.Count;
+  VirtualCode.Modes[msFirstSource] := rmImmediate;
+  VirtualCode.StoredAsArgument := AState.IsStoredAsArgument;
+
+  for i := 0 to VirtualCode.Source.First-1 do begin
+    Expr := TTopazPackExpression(TTopazMapExpression(AExpr).Keys).Elements[i];
+    ExprV := TTopazPackExpression(TTopazMapExpression(AExpr).Values).Elements[i];
+
+    VirtualCodeEx.Reset;
+    VirtualCodeEx.Instruction := viMov;
+    VirtualCodeEx.Modes[msDestination] := rmRegister;
+    VirtualCodeEx.StoredAsArgument := true;
+
+    AState.PushStoredAsArgument(True);
+
+    if not Expr.Kind.EmitsVarRef then
+      AnalyzeExpression(Expr, AState)
+    else begin
+      with AnalyzeExpression(Expr, AState) do begin
+        VirtualCodeEx.Source.First := Value;
+        VirtualCodeEx.Modes[msFirstSource] := Mode;
+      end;
+      VirtualCodeEx.Destination := GetAvailableRegistry(Expr, AState);
+      UpdateVirtualCodeBreakpoint(VirtualCodeEx, Expr);
+      AState.AddVirtualCode(VirtualCodeEx);
+    end;
+
+    if not ExprV.Kind.EmitsVarRef then
+      AnalyzeExpression(ExprV, AState)
+    else begin
+      with AnalyzeExpression(ExprV, AState) do begin
+        VirtualCodeEx.Source.First := Value;
+        VirtualCodeEx.Modes[msFirstSource] := Mode;
+      end;
+      VirtualCodeEx.Destination := GetAvailableRegistry(ExprV, AState);
+      UpdateVirtualCodeBreakpoint(VirtualCodeEx, ExprV);
+      AState.AddVirtualCode(VirtualCodeEx);
+    end;
+
+    AState.PopStoredAsArgument;
+  end;
+
+  VirtualCode.Source.First *= 2;
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AnalyzeDocPos(AExpr.StartPos, AState);
+  AState.AddVirtualCode(VirtualCode);
+
+  Result.Value := VirtualCode.Destination;
+  Result.Mode := VirtualCode.Modes[msDestination];
+end;
+
+function TTopazXEmitter.AnalyzeEnhancedStringExpression(const AExpr:
+  TTopazExpression; var AState: TTopazXEmitterState):
+  TTopazXEmitterExpressionResult;
+var
+  i: SizeInt;
+  VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
+  RCopy: TTopazXEmitterRegisters;
+  URCopy: TTopazXEmitterUsedRegisters;
+begin
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viMov;
+  AState.PushStoredAsArgument(False);
+  with AnalyzeExpression(TTopazEnhancedStringExpression(AExpr).Elements[0], AState) do begin
+    VirtualCode.Source.First := Value;
+    VirtualCode.Modes[msFirstSource] := Mode;
+  end;
+  AState.PopStoredAsArgument;
+  VirtualCode.Modes[msDestination] := rmRegister;
+  VirtualCode.Destination := GetAvailableRegistry(TTopazEnhancedStringExpression(AExpr).Elements[0], AState);
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AnalyzeDocPos(AExpr.StartPos, AState);
+
+  Result.Value := VirtualCode.Destination;
+  Result.Mode := VirtualCode.Modes[msDestination];
+
+  if TTopazEnhancedStringExpression(AExpr).Elements.Size < 2 then begin
+    VirtualCode.StoredAsArgument := AState.IsStoredAsArgument;
+    AState.AddVirtualCode(VirtualCode);
+  end else begin
+    AState.AddVirtualCode(VirtualCode);
+
+    for i := 1 to TTopazEnhancedStringExpression(AExpr).Elements.Size-1 do begin
+      VirtualCodeEx.Reset;
+      VirtualCodeEx.Instruction := viAdd;
+      VirtualCodeEx.Destination := VirtualCode.Destination;
+      VirtualCodeEx.Modes[msDestination] := VirtualCode.Modes[msDestination];
+      VirtualCodeEx.Source.First := VirtualCodeEx.Destination;
+      VirtualCodeEx.Modes[msFirstSource] := VirtualCodeEx.Modes[msDestination];
+
+      RCopy := Copy(AState.Registers);
+      URCopy := Copy(AState.UsedRegisters);
+
+      with AnalyzeExpression(TTopazEnhancedStringExpression(AExpr).Elements[i], AState) do begin
+        VirtualCodeEx.Source.Second := Value;
+        VirtualCodeEx.Modes[msSecondSource] := Mode;
+      end;
+
+      VirtualCodeEx.StoredAsArgument := AState.IsStoredAsArgument and (i = TTopazEnhancedStringExpression(AExpr).Elements.Size-1);
+
+      AState.AddVirtualCode(VirtualCodeEx);
+      AState.Registers := RCopy;
+      AState.UsedRegisters := URCopy;
+    end;
+  end;
+end;
+
+function TTopazXEmitter.AnalyzeCallExpression(const AExpr: TTopazExpression;
+  var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+var
+  i, j, LPos, CLen: SizeInt;
+  VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
+  Expr: TTopazExpression;
+  DEx: UInt8;
+begin
+  if TTopazPackExpression(TTopazCallExpression(AExpr).Arguments).Elements.Size > TOPAZ_ARGUMENTS_COUNT then
+    raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secMaxArguments, [TOPAZ_ARGUMENTS_COUNT]);
+
+  if TTopazCallExpression(AExpr).ArrayStyled then begin
+    VirtualCodeEx.Reset;
+    VirtualCodeEx.Instruction := viMov;
+    VirtualCodeEx.Modes[msDestination] := rmRegister;
+    VirtualCodeEx.Destination := GetAvailableRegistry(TTopazCallExpression(AExpr).Callee, AState);
+    VirtualCodeEx.StoredAsArgument := true;
+    AState.AddVirtualCode(VirtualCodeEx);
+    LPos := High(AState.Code);
+  end;
+
+  CLen := TTopazPackExpression(TTopazCallExpression(AExpr).Arguments).Elements.Size;
+
+  VirtualCodeEx.Reset;
+  VirtualCodeEx.Instruction := viMov;
+  VirtualCodeEx.Modes[msDestination] := rmRegister;
+  VirtualCodeEx.StoredAsArgument := True;
+
+  for i := 0 to CLen - 1 do begin
+    with VirtualCode do begin
+      Reset;
+      Expr := TTopazPackExpression(TTopazCallExpression(AExpr).Arguments).Elements[i];
+
+      if Expr.Kind = ekNamedParam then begin
+        VirtualCode.Instruction := viNewMapArgs;
+        VirtualCode.Destination := GetAvailableRegistry(AExpr, AState);
+        VirtualCode.Modes[msDestination] := rmRegister;
+        VirtualCode.Source.First := (CLen - i) * 2;
+        VirtualCode.Modes[msFirstSource] := rmImmediate;
+        VirtualCode.StoredAsArgument := True;
+
+        for j := i to CLen - 1 do begin
+          Expr := TTopazPackExpression(TTopazCallExpression(AExpr).Arguments).Elements[j];
+          AState.PushStoredAsArgument(True);
+
+          if not TTopazNamedPackExpressionItem(Expr).Name.Kind.EmitsVarRef then
+            AnalyzeExpression(TTopazNamedPackExpressionItem(Expr).Name, AState)
+          else begin
+            with AnalyzeExpression(TTopazNamedPackExpressionItem(Expr).Name, AState) do begin
+              VirtualCodeEx.Source.First := Value;
+              VirtualCodeEx.Modes[msFirstSource] := Mode;
+            end;
+            VirtualCodeEx.Destination := GetAvailableRegistry(TTopazNamedPackExpressionItem(Expr).Name, AState);
+            UpdateVirtualCodeBreakpoint(VirtualCodeEx, TTopazNamedPackExpressionItem(Expr).Name);
+            AState.AddVirtualCode(VirtualCodeEx);
+          end;
+
+          if not TTopazNamedPackExpressionItem(Expr).Value.Kind.EmitsVarRef then
+            AnalyzeExpression(TTopazNamedPackExpressionItem(Expr).Value, AState)
+          else begin
+            with AnalyzeExpression(TTopazNamedPackExpressionItem(Expr).Value, AState) do begin
+              VirtualCodeEx.Source.First := Value;
+              VirtualCodeEx.Modes[msFirstSource] := Mode;
+            end;
+            VirtualCodeEx.Destination := GetAvailableRegistry(TTopazNamedPackExpressionItem(Expr).Value, AState);
+            UpdateVirtualCodeBreakpoint(VirtualCodeEx, TTopazNamedPackExpressionItem(Expr).Value);
+            AState.AddVirtualCode(VirtualCodeEx);
+          end;
+
+          AState.PopStoredAsArgument;
+        end;
+
+        AState.AddVirtualCode(VirtualCode);
+
+        CLen := i + 1;
+        break;
+      end;
+
+      if not Expr.Kind.EmitsVarRef then begin
+        AState.PushStoredAsArgument(True);
+        AnalyzeExpression(Expr, AState);
+        AState.PopStoredAsArgument;
+        continue;
+      end;
+
+      Instruction := viMov;
+      AState.PushStoredAsArgument(True);
+      with AnalyzeExpression(Expr, AState) do begin
+        Source.First := Value;
+        Modes[msFirstSource] := Mode;
+      end;
+      AState.PopStoredAsArgument;
+      Modes[msDestination] := rmRegister;
+      Destination := GetAvailableRegistry(Expr, AState);
+      StoredAsArgument := True;
+    end;
+
+    UpdateVirtualCodeBreakpoint(VirtualCode, Expr);
+    AnalyzeDocPos(Expr.StartPos, AState);
+    AState.AddVirtualCode(VirtualCode);
+  end;
+
+  with VirtualCode do begin
+    Reset;
+    StoredAsArgument := AState.IsStoredAsArgument;
+
+    if TTopazCallExpression(AExpr).ArrayStyled then
+      Instruction := viMapCall
+    else
+      Instruction := viCall;
+
+    DEx := AState.DataEx;
+    if TTopazCallExpression(AExpr).Callee.Kind = ekRetrieve then
+      AState.DataEx := AState.DataEx or DATAEX_STORE_SELF_ARG
+    else
+      AState.DataEx := AState.DataEx and not DATAEX_STORE_SELF_ARG;
+
+    AState.PushStoredAsArgument(False);
+    with AnalyzeExpression(TTopazCallExpression(AExpr).Callee, AState) do begin
+      Source.First := Value;
+      Modes[msFirstSource] := Mode;
+    end;
+    AState.PopStoredAsArgument;
+    AState.DataEx := DEx;
+
+    Source.Second := CLen;
+    if Instruction = viMapCall then
+      Source.Second += 1;
+
+    Modes[msSecondSource] := rmImmediate;
+    Destination := GetAvailableRegistry(AExpr, AState);
+    Modes[msDestination] := rmRegister;
+
+    if Instruction = viMapCall then begin
+      AState.Code[LPos].Modes[msFirstSource] := Modes[msFirstSource];
+      AState.Code[LPos].Source.First := Source.First;
+    end;
+  end;
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AnalyzeDocPos(AExpr.StartPos, AState);
+  AState.AddVirtualCode(VirtualCode);
+
+  Result.Value := VirtualCode.Destination;
+  Result.Mode := VirtualCode.Modes[msDestination];
+end;
+
+function TTopazXEmitter.AnalyzeRetrieveExpression(const AExpr: TTopazExpression;
+  var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+var
+  VirtualCode: TTopazXVirtualCode;
+begin
+  with VirtualCode do begin
+    Reset;
+    Instruction := viMemb;
+    StoredAsArgument := AState.IsStoredAsArgument;
+    Destination := GetAvailableRegistry(AExpr, AState);
+    Modes[msDestination] := rmRegister;
+    AState.PushStoredAsArgument((AState.DataEx and DATAEX_STORE_SELF_ARG) <> 0);
+    with AnalyzeExpression(TTopazRetrieveExpression(AExpr).Element, AState) do begin
+      Source.First := Value;
+      Modes[msFirstSource] := Mode;
+    end;
+    AState.PopStoredAsArgument;
+
+    Source.Second := FNames.AddName(TopazUpperCase(TTopazRetrieveExpression(AExpr).Identifier.Term));
+    Modes[msSecondSource] := rmReference;
+  end;
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AnalyzeDocPos(AExpr.StartPos, AState);
+  AState.AddVirtualCode(VirtualCode);
+
+  Result.Value := VirtualCode.Destination;
+  Result.Mode := VirtualCode.Modes[msDestination];
+end;
+
+function TTopazXEmitter.AnalyzeRefExpression(const AExpr: TTopazExpression; var
+  AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+var
+  VirtualCode: TTopazXVirtualCode;
+begin
+  with VirtualCode do begin
+    Reset;
+    Instruction := viRef;
+    StoredAsArgument := AState.IsStoredAsArgument;
+    Destination := GetAvailableRegistry(AExpr, AState);
+    Modes[msDestination] := rmRegister;
+    //Source.Immediate := ;
+  end;
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AnalyzeDocPos(AExpr.StartPos, AState);
+  AState.AddVirtualCode(VirtualCode);
+
+  Result.Value := VirtualCode.Destination;
+  Result.Mode := VirtualCode.Modes[msDestination];
+end;
+
+procedure TTopazXEmitter.AnalyzeStatement(const AStmt: TTopazStatement; var
+  AState: TTopazXEmitterState);
+var
+  Proc: TTopazXEmitterStatementAnalysis;
+begin
+  Proc := FStatementAnalysisTable[AStmt.Kind];
+
+  if Assigned(Proc) then
+    Proc(AStmt, AState);
+end;
+
+procedure TTopazXEmitter.AnalyzeExpressionStatement(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState);
+begin
+  if TTopazExpressionStatement(AStmt).Expression.Kind = ekLiteral then
+    exit;
+
+  AState.PushStoredAsArgument(False);
+  AnalyzeExpression(TTopazExpressionStatement(AStmt).Expression, AState);
+  AState.PopStoredAsArgument;
+end;
+
+procedure TTopazXEmitter.AnalyzePackStatement(const AStmt: TTopazStatement; var
+  AState: TTopazXEmitterState);
+var
+  i: SizeInt;
+begin
+  for i := 0 to TTopazPackStatement(AStmt).Statements.Count-1 do
+    AnalyzeStatement(TTopazPackStatement(AStmt).Statements[i], AState);
+end;
+
+procedure TTopazXEmitter.AnalyzeBlockAndProtectedStatement(const AStmt:
+  TTopazStatement; var AState: TTopazXEmitterState);
+
+  function CheckIfBlockNeeded(const AStmts: TTopazStatements): Boolean;
+  var
+    i: SizeInt;
+  begin
+    Result := False;
+
+    for i := 0 to AStmts.Count-1 do
+      case AStmts[i].Kind of
+        skVarConstDecl, skFuncDecl, skPropertyDecl:
+          exit(True);
+        skPack:
+          if CheckIfBlockNeeded(TTopazPackStatement(AStmts[i]).Statements) then
+            exit(True);
+      end;
+  end;
+
+  function CountLocals(const AStmts: TTopazStatements): UInt32;
+  var
+    i: SizeInt;
+  begin
+    Result := 0;
+
+    for i := 0 to AStmts.Count-1 do
+      case AStmts[i].Kind of
+        skFuncDecl, skPropertyDecl, skVarConstDecl:
+          Result += 1;
+        skPack:
+          Result += CountLocals(TTopazPackStatement(AStmts[i]).Statements);
+      end;
+  end;
+
+var
+  i, PrevPos: SizeInt;
+  VirtualCode: TTopazXVirtualCode;
+  OptBlock: Boolean;
+begin
+  if TTopazBlockStatement(AStmt).Statements.Empty then
+    exit;
+
+  OptBlock := CheckIfBlockNeeded(TTopazBlockStatement(AStmt).Statements) or (FVM.OptimizationLevel < tlO2);
+
+  if OptBlock then begin
+    with VirtualCode do begin
+      Reset;
+      Instruction := viPushSF;
+      Modes[msDestination] := rmImmediate;
+      Source.First := CountLocals(TTopazBlockStatement(AStmt).Statements);
+      Modes[msFirstSource] := rmImmediate;
+    end;
+
+    UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+    AState.AddVirtualCode(VirtualCode);
+    AState.PushStackFrame;
+    PrevPos := High(AState.Code);
+  end;
+
+  if AStmt.Kind = skProtected then begin
+    AnalyzeDocPos(AStmt.StartPos, AState);
+
+    with VirtualCode do begin
+      Reset;
+      Instruction := viCSe;
+    end;
+    AState.AddVirtualCode(VirtualCode);
+  end;
+
+  for i := 0 to TTopazBlockStatement(AStmt).Statements.Count-1 do begin
+    AnalyzeStatement(TTopazBlockStatement(AStmt).Statements[i], AState);
+
+    if (FVM.OptimizationLevel > tlO0) and (TTopazBlockStatement(AStmt).Statements[i].Kind in [skBreak, skContinue, skExit, skStop]) then
+      break;
+  end;
+
+  if AStmt.Kind = skProtected then begin
+    with VirtualCode do begin
+      Reset;
+      Instruction := viCSl;
+    end;
+    AState.AddVirtualCode(VirtualCode);
+  end;
+
+  if OptBlock then begin
+    with VirtualCode do begin
+      Reset;
+      Instruction := viPopSF;
+    end;
+
+    AState.AddVirtualCode(VirtualCode);
+    AState.Code[PrevPos].Destination := Length(AState.Code) - PrevPos;
+    AState.PopStackFrame;
+  end;
+end;
+
+procedure TTopazXEmitter.AnalyzeReturnStatement(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState);
+var
+  VirtualCode: TTopazXVirtualCode;
+begin
+  AnalyzeDocPos(AStmt.StartPos, AState);
+  VirtualCode.Reset;
+
+  if AStmt.Kind = skStop then
+    VirtualCode.Instruction := viStop
+  else
+    VirtualCode.Instruction := viExit;
+
+  if Assigned(TTopazExitStatement(AStmt).CodeExpression) then begin
+    if VirtualCode.Instruction = viExit then
+      VirtualCode.Instruction := viReturn;
+
+    AState.PushStoredAsArgument(False);
+    with AnalyzeExpression(TTopazExitStatement(AStmt).CodeExpression, AState) do begin
+      VirtualCode.Destination := Value;
+      VirtualCode.Modes[msDestination] := Mode;
+    end;
+    AState.PopStoredAsArgument;
+  end;
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+  AState.AddVirtualCode(VirtualCode);
+end;
+
+procedure TTopazXEmitter.AnalyzeIfStatement(const AStmt: TTopazStatement; var
+  AState: TTopazXEmitterState);
+var
+  VirtualCode: TTopazXVirtualCode;
+  PrevPos, EndPos: SizeInt;
+begin
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viTest;
+
+  AState.PushStoredAsArgument(False);
+  with AnalyzeExpression(TTopazIfStatement(AStmt).Condition, AState) do begin
+    VirtualCode.Source.First := Value;
+    VirtualCode.Modes[msFirstSource] := Mode;
+  end;
+  AState.PopStoredAsArgument;
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+  AState.AddVirtualCode(VirtualCode);
+
+  PrevPos := Length(AState.Code);
+  EndPos := -1;
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viJumpF;
+  AState.AddVirtualCode(VirtualCode);
+
+  if Assigned(TTopazIfStatement(AStmt).TrueBranch) then begin
+    AnalyzeStatement(TTopazIfStatement(AStmt).TrueBranch, AState);
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viJump;
+    VirtualCode.Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+    AState.AddVirtualCode(VirtualCode);
+    EndPos := High(AState.Code);
+  end;
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viNop;
+  AState.AddVirtualCode(VirtualCode);
+
+  AState.Code[PrevPos].Source.Immediate := High(AState.Code) - AState.JumpOffset;
+
+  if Assigned(TTopazIfStatement(AStmt).ElseBranch) then
+    AnalyzeStatement(TTopazIfStatement(AStmt).ElseBranch, AState);
+
+  if EndPos > -1 then
+    AState.Code[EndPos].Source.Immediate := High(AState.Code) - AState.JumpOffset;
+end;
+
+procedure TTopazXEmitter.AnalyzeWhileStatement(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState);
+var
+  VirtualCode: TTopazXVirtualCode;
+  PrevPos, StartPos: SizeInt;
+begin
+  StartPos := Length(AState.Code);
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viTest;
+
+  AState.PushStoredAsArgument(False);
+  with AnalyzeExpression(TTopazWhileStatement(AStmt).Condition, AState) do begin
+    VirtualCode.Source.First := Value;
+    VirtualCode.Modes[msFirstSource] := Mode;
+  end;
+  AState.PopStoredAsArgument;
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+  AState.AddVirtualCode(VirtualCode);
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viJumpF;
+  AState.AddVirtualCode(VirtualCode);
+  PrevPos := High(AState.Code);
+
+  AnalyzeStatement(TTopazWhileStatement(AStmt).Body, AState);
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viJump;
+  VirtualCode.Source.Immediate := StartPos - AState.JumpOffset;
+  AState.AddVirtualCode(VirtualCode);
+
+  AState.Code[PrevPos].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+end;
+
+procedure TTopazXEmitter.AnalyzeVarConstDeclStatement(const AStmt:
+  TTopazStatement; var AState: TTopazXEmitterState);
+var
+  VirtualCode: TTopazXVirtualCode;
+  VRes: TTopazXEmitterExpressionResult;
+  Name: TTopazSourceString;
+  NameHash: UInt32;
+  Local: TTopazXEmitterStateLocal;
+begin
+  if Assigned(TTopazVarConstDeclStatement(AStmt).Expression) then begin
+    AState.PushStoredAsArgument(False);
+    VRes := AnalyzeExpression(TTopazVarConstDeclStatement(AStmt).Expression, AState);
+    AState.PopStoredAsArgument;
+  end;
+
+  AnalyzeDocPos(TTopazVarConstDeclStatement(AStmt).Name.StartPos, AState);
+
+  Name := TTopazVarConstDeclStatement(AStmt).Name.Term;
+  FNames.AddName(Name);
+  Name := TopazUpperCase(Name);
+  NameHash := FNames.AddName(Name);
+
+  if Assigned(AState.LocalsStack[High(AState.LocalsStack)].FindLocal(NameHash)) then
+    raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secDuplicateIdentifier, [TTopazVarConstDeclStatement(AStmt).Name.Term]);
+
+  Local := Default(TTopazXEmitterStateLocal);
+  Local.HashName := NameHash;
+  Local.Depth := High(AState.LocalsStack);
+  AState.LocalsStack[High(AState.LocalsStack)].AddLocal(Local);
+
+  VirtualCode.Reset;
+  VirtualCode.Source.Immediate := GetStringLiteral(Name, NameHash);
+
+  if Assigned(TTopazVarConstDeclStatement(AStmt).Typ) then begin
+    if TTopazVarConstDeclStatement(AStmt).IsConst then
+      VirtualCode.Instruction := viConst
+    else
+      VirtualCode.Instruction := viVar;
+
+    VirtualCode.Modes[msDestination] := rmReference;
+    VirtualCode.Destination := GetType(TTopazVarConstDeclStatement(AStmt).Typ, AState.ModuleID);
+  end else begin
+    if TTopazVarConstDeclStatement(AStmt).IsConst then
+      VirtualCode.Instruction := viAutoConst
+    else
+      VirtualCode.Instruction := viAutoVar;
+
+    VirtualCode.Destination := VRes.Value;
+    VirtualCode.Modes[msDestination] := VRes.Mode;
+  end;
+
+  UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+  AState.AddVirtualCode(VirtualCode);
+
+  //AnalyzeDirectives(AStmt, NameHash);
+  //AnalyzeAttributes(AStmt, NameHash, r);
+  AnalyzeDocComment(AStmt.Doc, NameHash, AState);
+
+  if not Assigned(TTopazVarConstDeclStatement(AStmt).Expression) or
+    not Assigned(TTopazVarConstDeclStatement(AStmt).Typ) then exit;
+
+  AnalyzeDocPos(TTopazVarConstDeclStatement(AStmt).Expression.StartPos, AState);
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viMov;
+  with GetVarConstID(Name, AState) do begin
+    VirtualCode.Destination := Value;
+    VirtualCode.Modes[msDestination] := Mode;
+  end;
+
+  VirtualCode.Source.First := VRes.Value;
+  VirtualCode.Modes[msFirstSource] := VRes.Mode;
+
+  AState.AddVirtualCode(VirtualCode);
+end;
+
+procedure TTopazXEmitter.AnalyzeFuncDeclStatement(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState);
+var
+  S: TTopazFuncDeclStatement absolute AStmt;
+  i, SizePos: SizeInt;
+  FuncProto: TTopazFunctionPrototype;
+  AttrMode: Byte;
+  HintKind: TTopazHintDirectiveKind;
+  HintKinds: TTopazHintDirectiveKinds = [];
+  ProtoFlag: TTopazFunctionPrototypeFlag;
+  Txt: TTopazSourceString;
+  VirtualCode: TTopazXVirtualCode;
+  ExCodes: array of TTopazXVirtualCode = nil;
+  FuncRegs: TTopazXEmitterRegisters = nil;
+  FuncUsedRegs: TTopazXEmitterUsedRegisters = nil;
+  FuncLocals: TTopazXEmitterLocalsStackSnapshot = nil;
+  FuncLocal, InbuiltLocal: TTopazXEmitterStateLocal;
+  ExtInfo: record
+    LibName, FuncName: UnicodeString;
+    Delayed: Boolean;
+    CC: Byte;
+  end;
+
+  function ExtractObject(AExpr: TTopazExpression): Pointer; inline;
+  begin
+    Result := nil;
+
+    case AExpr.Kind of
+      ekLiteral:
+        Result := FVM.GetLiteralEx(AExpr);
+      ekAssignment:
+        Result := FVM.GetLiteralEx(TTopazAssignmentExpression(AExpr).Value);
+      else raise ETopazSyntaxError.Create(S.Attributes[i].Params.StartPos, S.Attributes[i].Params.EndPos, secIllegalExpression, []);
+    end;
+  end;
+
+  function ExtractObjectData(AObject: Pointer): Pointer; inline;
+  begin
+    Result := FVM.GetObjectDataPtr(AObject);
+  end;
+
+  procedure AnalyzeHint; inline;
+  var
+    Msg: TTopazSourceString = '';
+  begin
+    if HintKind in HintKinds then
+      raise ETopazSyntaxError.Create(S.Attributes[i].Name.StartPos, S.Attributes[i].Name.EndPos, secDirectiveExists, [TTopazSourceString(HintKind)]);
+
+    if Assigned(S.Attributes[i].Params) then begin
+      if (S.Attributes[i].Params.Kind <> ekPack)
+        or (TTopazPackExpression(S.Attributes[i].Params).Elements.Count <> 1) then
+          raise ETopazSyntaxError.Create(S.Attributes[i].Params.StartPos, S.Attributes[i].Params.EndPos, secIllegalExpression, []);
+
+      Msg := TTopazSourceString(ExtractObjectData(TTopazPackExpression(S.Attributes[i].Params).Elements[0]));
+    end;
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viFuncHint;
+    VirtualCode.Modes[msDestination] := rmImmediate;
+    VirtualCode.Destination := UInt32(HintKind);
+    VirtualCode.Source.Immediate := GetStringLiteral(Msg);
+    Insert(VirtualCode, ExCodes, 0);
+  end;
+
+  procedure AnalyzeFlag(AFlag: TTopazFunctionPrototypeFlag; AName: TTopazSourceString); inline;
+  begin
+    if Assigned(S.Attributes[i].Params) then
+      raise ETopazSyntaxError.Create(S.Attributes[i].Params.StartPos, S.Attributes[i].Params.EndPos, secIllegalExpression, []);
+
+    if AFlag in FuncProto.Flags then
+      raise ETopazSyntaxError.Create(S.Attributes[i].Name.StartPos, S.Attributes[i].Name.EndPos, secDirectiveExists, [AName])
+    else
+      FuncProto.Flags += [AFlag];
+  end;
+
+  procedure AnalyzeExternal(AAttr: TTopazAttributeExpression);
+
+    function ExtractObjectString(AElement: TTopazExpression): UnicodeString;
+    var
+      Obj, ObjData: Pointer;
+    begin
+      Result := '';
+      Obj := ExtractObject(AElement);
+      ObjData := ExtractObjectData(Obj);
+
+      if not Assigned(ObjData) then
+        exit;
+
+      case TTopazObjectKind(FVM.GetObjectKind(Obj)) of
+        okUnicodeString:
+          Result := Copy(UnicodeString(ObjData), 1);
+        okWideString:
+          Result := Copy(WideString(ObjData), 1);
+        okAnsiString:
+          Result := UTF8ToString(Copy(AnsiString(ObjData), 1));
+        okRawByteString:
+          Result := UTF8ToString(Copy(RawByteString(ObjData), 1));
+        okChar:
+          Result := WideChar(Char(ObjData^));
+        okWideChar:
+          Result := WideChar(ObjData^);
+        else raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secIllegalExpression, []);
+      end;
+    end;
+
+    function ExtractObjectBoolean(AElement: TTopazExpression): Boolean;
+    var
+      Obj, ObjData: Pointer;
+    begin
+      Result := False;
+      Obj := ExtractObject(AElement);
+      ObjData := ExtractObjectData(Obj);
+
+      if not Assigned(ObjData) then
+        exit;
+
+      case TTopazObjectKind(FVM.GetObjectKind(Obj)) of
+        okBoolean:
+          Result := Boolean(ObjData^);
+        else raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secIllegalExpression, []);
+      end;
+    end;
+
+    procedure ProcessLibName(AElement: TTopazExpression); inline;
+    begin
+      ExtInfo.LibName := ExtractObjectString(AElement);
+    end;
+
+    procedure ProcessFuncName(AElement: TTopazExpression); inline;
+    begin
+      ExtInfo.FuncName := ExtractObjectString(AElement);
+    end;
+
+    procedure ProcessDelayed(AElement: TTopazExpression); inline;
+    begin
+      ExtInfo.Delayed := ExtractObjectBoolean(AElement);
+    end;
+
+    procedure ProcessCC(AElement: TTopazExpression); inline;
+    begin
+      case TopazUpperCase(ExtractObjectString(AElement)) of
+        'REGISTER':
+          ExtInfo.CC := 0;
+        'PASCAL':
+          ExtInfo.CC := 1;
+        'CDECL':
+          ExtInfo.CC := 2;
+        'STDCALL':
+          ExtInfo.CC := 3;
+        'SAFECALL':
+          ExtInfo.CC := 4;
+        else raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secIllegalExpression, []);
+      end;
+    end;
+
+  var
+    j: Byte;
+    AttrExpr: TTopazExpression;
+  begin
+    if fpfExternal in FuncProto.Flags then
+      raise ETopazSyntaxError.Create(AAttr.Name.StartPos, AAttr.Name.EndPos, secDirectiveExists, ['External']);
+
+    FuncProto.Flags += [fpfExternal];
+
+    if not Assigned(AAttr.Params) or (TTopazPackExpression(AAttr.Params).Elements.Count > 3) then
+      raise ETopazSyntaxError.Create(AAttr.Name.StartPos, AAttr.Name.EndPos, secIllegalExpression, []);
+
+    if TTopazPackExpression(AAttr.Params).Elements.Count = 1 then begin
+      AttrExpr := TTopazPackExpression(AAttr.Params).Elements[0];
+
+      if AttrExpr.Kind = ekAssignment then begin
+        if TopazUpperCase(TTopazAssignmentExpression(AttrExpr).Identifier.Term) <> 'LIBRARY' then
+          raise ETopazSyntaxError.Create(
+            TTopazAssignmentExpression(AttrExpr).Identifier.StartPos,
+            TTopazAssignmentExpression(AttrExpr).Identifier.EndPos,
+            secInvalidAssignment, []
+          );
+
+        ProcessLibName(TTopazAssignmentExpression(AttrExpr).Value);
+      end else ProcessLibName(AttrExpr);
+    end else begin
+      for j := 0 to TTopazPackExpression(AAttr.Params).Elements.Count-1 do begin
+        AttrExpr := TTopazPackExpression(AAttr.Params).Elements[j];
+
+        case TopazUpperCase(TTopazAssignmentExpression(AttrExpr).Identifier.Term) of
+          'LIBRARY':
+            ProcessLibName(TTopazAssignmentExpression(AttrExpr).Value);
+          'NAME':
+            ProcessFuncName(TTopazAssignmentExpression(AttrExpr).Value);
+          'DELAYED':
+            ProcessDelayed(TTopazAssignmentExpression(AttrExpr).Value);
+          'CALLINGCONVENTION':
+            ProcessCC(TTopazAssignmentExpression(AttrExpr).Value);
+          else raise ETopazSyntaxError.Create(AttrExpr.StartPos, AttrExpr.EndPos, secInvalidAssignment, []);
+        end;
+      end;
+    end;
+
+    if ExtInfo.LibName = '' then
+      raise ETopazSyntaxError.Create(AAttr.Name.StartPos, AAttr.Name.EndPos, secIllegalExpression, []);
+
+    if ExtInfo.FuncName = '' then
+      ExtInfo.FuncName := S.Name.Term;
+  end;
+
+  procedure AnalyzeNative(S: TTopazFuncDeclStatement);
+  var
+    code: TTopazJITCode = nil;
+    ptr: Pointer = nil;
+  begin
+    if not IsNativeTopazSupported then
+      raise ETopazSyntaxError.Create(S.StartPos, S.EndPos, secUnsupportedNativeArch, [{$i %FPCTargetCPU%}]);
+
+    EmitMachineCode(FVM, S, code);
+
+    if (Length(code) < 1) or not ExecutableMemoryManager.Add(code, ptr) then
+      raise ETopazRuntimeError.Create(recVirtualMemory, [], S.EndPos);
+
+    // todo
+  end;
+
+var
+  PrevOffset: SizeInt = 0;
+begin
+  FuncProto := Default(TTopazFunctionPrototype);
+  FuncProto.Flags := S.Prototype.Flags;
+  FillChar(ExtInfo{%H-}, SizeOf(ExtInfo), 0);
+  ExtInfo.CC := {$ifdef Windows}3{$else}2{$endif};
+
+  if Assigned(S.Attributes) then
+  for i := 0 to S.Attributes.Count-1 do begin
+    AttrMode := 0;
+    Txt := '';
+
+    if (S.Attributes[i].Name.Kind = ekVarConst) then
+    case TTopazVarConstExpression(S.Attributes[i].Name).Identifier.Term of
+      'DEPRECATED': begin
+        HintKind := hdDeprecated;
+        AttrMode := 1;
+      end;
+      'EXPERIMENTAL': begin
+        HintKind := hdExperimental;
+        AttrMode := 1;
+      end;
+      'PLATFORM': begin
+        HintKind := hdPlatform;
+        AttrMode := 1;
+      end;
+      'UNIMPLEMENTED': begin
+        HintKind := hdUnimplemented;
+        AttrMode := 1;
+      end;
+      'MESSAGE': begin
+        HintKind := hdMessage;
+        AttrMode := 1;
+      end;
+      'WARNING': begin
+        HintKind := hdWarning;
+        AttrMode := 1;
+      end;
+      'ASYNC': begin
+        Txt := 'Async';
+        ProtoFlag := fpfAsync;
+        AttrMode := 2;
+
+        if fpfExternal in FuncProto.Flags then
+          raise ETopazSyntaxError.Create(S.Attributes[i].Params.StartPos, S.Attributes[i].Params.EndPos, secIllegalExpression, []);
+      end;
+      'VARARGS': begin
+        Txt := 'VarArgs';
+        ProtoFlag := fpfVariadic;
+        AttrMode := 2;
+      end;
+      'MAPARGS': begin
+        Txt := 'MapArgs';
+        ProtoFlag := fpfMappedArgs;
+        AttrMode := 2;
+
+        if fpfExternal in FuncProto.Flags then
+          raise ETopazSyntaxError.Create(S.Attributes[i].Params.StartPos, S.Attributes[i].Params.EndPos, secIllegalExpression, []);
+      end;
+      'INTERNAL': begin
+        Txt := 'Internal';
+        ProtoFlag := fpfInternal;
+        AttrMode := 2;
+      end;
+      'NATIVE': begin
+        Txt := 'Native';
+        ProtoFlag := fpfNative;
+        AttrMode := 2;
+      end;
+      'EXTERNAL': begin
+        AttrMode := 3;
+
+        if [fpfAsync, fpfMappedArgs] * FuncProto.Flags <> [] then
+          raise ETopazSyntaxError.Create(S.Attributes[i].Params.StartPos, S.Attributes[i].Params.EndPos, secIllegalExpression, []);
+      end
+      else AttrMode := 255;
+    end;
+
+    case AttrMode of
+      0: continue;
+      1: AnalyzeHint;
+      2: AnalyzeFlag(ProtoFlag, Txt);
+      3: AnalyzeExternal(S.Attributes[i]);
+      255: ;
+    end;
+  end;
+
+  if Assigned(S.Prototype.ReturnType) then
+    FuncProto.ReturnXType := FVM.GetType(AState.ModuleID, GetType(S.Prototype.ReturnType, AState.ModuleID));
+
+  for i := 0 to S.Prototype.Params.Count-1 do
+    FuncProto.AddParam(
+      TopazUpperCase(S.Prototype.Params[i].Name.Term),
+      TTopazFunctionPrototypeParamProperty.Create(
+        FVM.GetType(AState.ModuleID, GetType(S.Prototype.Params[i].ParamXType, AState.ModuleID)),
+        S.Prototype.Params[i].ParamRefType,
+        FVM.GetLiteralEx(S.Prototype.Params[i].DefaultValue)
+      )
+    );
+
+  FuncProto.UpdateHash;
+  FVM.FunctionPrototype[FuncProto.HashCache] := @FuncProto;
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viFuncDecl;
+  VirtualCode.Modes[msDestination] := rmReference;
+  VirtualCode.Destination := Hash(TopazUpperCase(S.Name.Term));
+  FuncLocal := Default(TTopazXEmitterStateLocal);
+  FuncLocal.HashName := VirtualCode.Destination;
+  FuncLocal.Depth := High(AState.LocalsStack);
+  VirtualCode.Source.Immediate := FuncProto.HashCache;
+  AState.AddVirtualCode(VirtualCode);
+  FNames[VirtualCode.Destination] := TopazUpperCase(S.Name.Term);
+  VirtualCode.Reset;
+
+  if fpfExternal in FuncProto.Flags then begin
+    VirtualCode.Instruction := viFuncExt;
+    VirtualCode.Modes[msFirstSource] := rmReference;
+    VirtualCode.Modes[msSecondSource] := rmReference;
+    VirtualCode.Modes[msDestination] := rmImmediate;
+    VirtualCode.Source.First := Hash(ExtInfo.LibName);
+    VirtualCode.Source.Second := Hash(ExtInfo.FuncName);
+    VirtualCode.Destination := Ord(ExtInfo.Delayed) or (ExtInfo.CC << 1);
+    AState.AddVirtualCode(VirtualCode);
+
+    FNames[VirtualCode.Source.First] := ExtInfo.LibName;
+    FNames[VirtualCode.Source.Second] := ExtInfo.FuncName;
+  end else if fpfNative in FuncProto.Flags then
+    AnalyzeNative(S)
+  else if not (fpfInternal in FuncProto.Flags) then begin
+    VirtualCode.Instruction := viFuncImpl;
+    AState.AddVirtualCode(VirtualCode);
+    SizePos := High(AState.Code);
+    PrevOffset := AState.JumpOffset;
+    AState.JumpOffset := Length(AState.Code);
+
+    if Assigned(FuncProto.ReturnXType) then begin
+      VirtualCode.Reset;
+      VirtualCode.Instruction := viVar;
+      VirtualCode.Source.Immediate := {%H-}PtrUInt(@InternalNames[0]);
+      VirtualCode.Destination := GetType(S.Prototype.ReturnType, AState.ModuleID);
+      VirtualCode.Modes[msDestination] := rmReference;
+      AState.AddVirtualCode(VirtualCode);
+    end;
+
+    if Assigned(S.Body) then begin
+      FuncRegs := Copy(AState.Registers);
+      FuncUsedRegs := Copy(AState.UsedRegisters);
+      FuncLocals := Copy(AState.LocalsStack);
+      InbuiltLocal := Default(TTopazXEmitterStateLocal);
+      AState.ClearUsedRegisters;
+      AState.LocalsStack := nil;
+      AState.PushStackFrame;
+
+      if Assigned(FuncProto.ReturnXType) then begin
+        InbuiltLocal.HashName := TopazBasicHashResult;
+        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
+      end;
+
+      if fpfVariadic in FuncProto.Flags then begin
+        InbuiltLocal.HashName := TopazBasicHashVarArgsIDENTIFIER;
+        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
+      end;
+
+      if fpfMappedArgs in FuncProto.Flags then begin
+        InbuiltLocal.HashName := TopazBasicHashMapArgsIDENTIFIER;
+        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
+      end;
+
+      for i := 0 to S.Prototype.Params.Count-1 do begin
+        InbuiltLocal.HashName := Hash(TopazUpperCase(S.Prototype.Params[i].Name.Term));
+        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
+      end;
+
+      if S.Body.Kind <> skBlock then
+        AnalyzeStatement(S.Body, AState)
+      else for i := 0 to TTopazBlockStatement(S.Body).Statements.Count-1 do
+        AnalyzeStatement(TTopazBlockStatement(S.Body).Statements[i], AState);
+
+      AState.Registers := FuncRegs;
+      AState.UsedRegisters := FuncUsedRegs;
+      AState.LocalsStack := FuncLocals;
+    end;
+
+    if not (AState.Code[High(AState.Code)].Instruction in [viStop, viExit, viReturn]) then begin
+      VirtualCode.Reset;
+
+      if Assigned(FuncProto.ReturnXType) then
+        VirtualCode.Instruction := viReturn
+      else
+        VirtualCode.Instruction := viExit;
+
+      AState.AddVirtualCode(VirtualCode);
+    end;
+
+    AState.JumpOffset := PrevOffset;
+    AState.Code[SizePos].Source.Immediate := High(AState.Code) - SizePos;
+  end;
+
+  for i := Low(ExCodes) to High(ExCodes) do
+    AState.AddVirtualCode(ExCodes[i]);
+
+  AState.LocalsStack[High(AState.LocalsStack)].AddLocal(FuncLocal);
+end;
+
+procedure TTopazXEmitter.AnalyzeBasicTypeDeclStatement(const AStmt:
+  TTopazStatement; var AState: TTopazXEmitterState);
+var
+  S: TTopazBasicTypeDeclStatement absolute AStmt;
+  Name: TTopazSourceString;
+  NameHash: UInt32;
+begin
+  Name := TopazUpperCase(S.Name.Term);
+  NameHash := Hash(Name);
+  HandleDuplicatedTypes(S, NameHash, AState.ModuleID, Name);
+
+  case S.BaseType.Kind of
+    ekTypeDecl:
+      FVM.AddAliasType(
+        Name,
+        Hash(TopazUpperCase(TTopazTypeDeclExpression(S.BaseType).Identifier.Term)),
+        AState.ModuleID
+      );
+    ekTypeDeclArray:
+      FVM.AddArrayType(
+        Name,
+        Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclArrayExpression(S.BaseType).ArrayType).Identifier.Term)),
+        AState.ModuleID
+      );
+    ekTypeDeclMap:
+      FVM.AddMapType(
+        Name,
+        Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(S.BaseType).KeyType).Identifier.Term)),
+        Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(S.BaseType).ValueType).Identifier.Term)),
+        AState.ModuleID
+      );
+    // todo
+  end;
+end;
+
+procedure TTopazXEmitter.AnalyzeRecordUnionDeclStatement(const AStmt:
+  TTopazStatement; var AState: TTopazXEmitterState);
+
+  function AnalyzeRecordField(AFieldDecl: TTopazRecordUnionDeclStatementField): Pointer;
+  var
+    Typ: Pointer = nil;
+    SubFields: array of Pointer = nil;
+    i, j: SizeInt;
+  begin
+    Result := nil;
+
+    if AFieldDecl.Decl.HasSubDecl then begin
+      SetLength(SubFields, AFieldDecl.Decl.SubDecl.Fields.Count);
+
+      for i := Low(SubFields) to High(SubFields) do begin
+        SubFields[i] := AnalyzeRecordField(AFieldDecl.Decl.SubDecl.Fields[i]);
+
+        if not Assigned(SubFields[i]) then begin
+          for j := Low(SubFields) to i - 1 do
+            FreeAndNil(SubFields[i]);
+          exit;
+        end;
+      end;
+
+      Result := FVM.CreateRecordField(TopazUpperCase(AFieldDecl.Name.Term), SubFields);
+    end else begin
+      try
+        Typ := FVM.GetType(AState.ModuleID, GetType(AFieldDecl.Decl.Typ, AState.ModuleID));
+      except
+        exit;
+      end;
+
+      Result := FVM.CreateRecordField(TopazUpperCase(AFieldDecl.Name.Term), Typ, AFieldDecl.Count);
+    end;
+  end;
+
+var
+  S: TTopazRecordUnionDeclStatement absolute AStmt;
+  Name: TTopazSourceString;
+  NameHash: UInt32;
+  Fields: array of Pointer = nil;
+  i, j: SizeInt;
+  InitC, FinalC: TTopazVirtualByteCode;
+  VirtualCode: TTopazXVirtualCode;
+begin
+  Name := TopazUpperCase(S.Name.Term);
+  NameHash := Hash(Name);
+  HandleDuplicatedTypes(S, NameHash, AState.ModuleID, Name);
+  SetLength(Fields, S.Fields.Count);
+  VirtualCode.Reset;
+
+  for i := Low(Fields) to High(Fields) do begin
+    Fields[i] := AnalyzeRecordField(S.Fields[i]);
+
+    if not Assigned(Fields[i]) then begin
+      for j := Low(Fields) to i - 1 do
+        FreeAndNil(Fields[i]);
+      raise ETopazSyntaxError.Create(S.Fields[i].Name.StartPos, S.Fields[i].Name.EndPos, secInvalidTypeDeclaration, []);
+    end;
+  end;
+
+  if Assigned(S.Initializer) then begin
+    Emit(S.Initializer, InitC, AState.ModuleID);
+
+    if not (S.Initializer.Kind in [skProtected, skBlock]) then begin
+      VirtualCode.Instruction := viPushSF; // todo: fix - destination
+      Insert(VirtualCode, InitC, 0);
+      VirtualCode.Instruction := viPopSF;
+      Insert(VirtualCode, InitC, Length(InitC));
+    end;
+  end else InitC := nil;
+
+  if Assigned(S.Finalizer) then begin
+    Emit(S.Finalizer, FinalC, AState.ModuleID);
+
+    if not (S.Finalizer.Kind in [skProtected, skBlock]) then begin
+      VirtualCode.Instruction := viPushSF;
+      Insert(VirtualCode, FinalC, 0);
+      VirtualCode.Instruction := viPopSF;
+      Insert(VirtualCode, FinalC, Length(FinalC));
+    end;
+  end else FinalC := nil;
+
+  FVM.AddRecordType(Name, S.IsUnion, Fields, InitC, FinalC, AState.ModuleID);
+end;
+
+procedure TTopazXEmitter.InitTables;
+begin
+  FExpressionAnalysisTable[ekLiteral] := @AnalyzeLiteralExpression;
+  FExpressionAnalysisTable[ekVarConst] := @AnalyzeVarConstExpression;
+  FExpressionAnalysisTable[ekUnary] := @AnalyzeUnaryExpression;
+  FExpressionAnalysisTable[ekBinary] := @AnalyzeBinaryExpression;
+  FExpressionAnalysisTable[ekAssignment] := @AnalyzeAssignmentExpression;
+  FExpressionAnalysisTable[ekComplexAssignment] := @AnalyzeComplexAssignmentExpression;
+  FExpressionAnalysisTable[ekList] := @AnalyzeListExpression;
+  FExpressionAnalysisTable[ekMap] := @AnalyzeMapExpression;
+  FExpressionAnalysisTable[ekEnhancedString] := @AnalyzeEnhancedStringExpression;
+  FExpressionAnalysisTable[ekCall] := @AnalyzeCallExpression;
+  FExpressionAnalysisTable[ekRetrieve] := @AnalyzeRetrieveExpression;
+  FExpressionAnalysisTable[ekRef] := @AnalyzeRefExpression;
+
+  FStatementAnalysisTable[skExpression] := @AnalyzeExpressionStatement;
+  FStatementAnalysisTable[skPack] := @AnalyzePackStatement;
+  FStatementAnalysisTable[skBlock] := @AnalyzeBlockAndProtectedStatement;
+  FStatementAnalysisTable[skProtected] := @AnalyzeBlockAndProtectedStatement;
+  FStatementAnalysisTable[skStop] := @AnalyzeReturnStatement;
+  FStatementAnalysisTable[skExit] := @AnalyzeReturnStatement;
+  FStatementAnalysisTable[skIf] := @AnalyzeIfStatement;
+  FStatementAnalysisTable[skWhile] := @AnalyzeWhileStatement;
+  FStatementAnalysisTable[skVarConstDecl] := @AnalyzeVarConstDeclStatement;
+  FStatementAnalysisTable[skFuncDecl] := @AnalyzeFuncDeclStatement;
+  FStatementAnalysisTable[skBasicTypeDecl] := @AnalyzeBasicTypeDeclStatement;
+  FStatementAnalysisTable[skRecordUnionDecl] := @AnalyzeRecordUnionDeclStatement;
+end;
+
+procedure TTopazXEmitter.OptimizeByteCode(var ACode: TTopazXRuntimeCode);
+begin
+
+end;
+
 constructor TTopazXEmitter.Create(AVM: TTopazVirtualMachineBase);
 begin
   inherited Create;
 
   FVM := AVM;
   FNames := TTopazXEmitterNames.Create();
+  FModuleLocalsStacks := TTopazXEmitterLocalsStackSnapshots.Create();
 
   InitInternalNames;
+  InitTables;
 end;
 
 destructor TTopazXEmitter.Destroy;
 begin
+  FModuleLocalsStacks.Free;
   FNames.Free;
 
   inherited Destroy;
@@ -2334,1375 +4336,24 @@ end;
 
 procedure TTopazXEmitter.Emit(AStatement: TTopazStatement; out
   ACode: TTopazXRuntimeCode; AModuleID: UInt32);
-type
-  TRegisters = array of Boolean;
-  TUsedRegisters = array of UInt32;
-const
-  DATAEX_STORE_ARG_SELF = 1;
 var
-  Registers: TRegisters;
-  JumpOffset: SizeInt = 0;
-
-  procedure AddVirtualCode(AVirtualCode: TTopazXVirtualCode); inline;
-  begin
-    SetLength(ACode, Length(ACode) + 1);
-    ACode[High(ACode)] := AVirtualCode;
-  end;
-
-  procedure UpdateVirtualCodeBreakpoint(var AVirtualCode: TTopazXVirtualCode; AElement: TTopazAbstractElement); inline;
-  begin
-    AVirtualCode.HasBreakpoint := AElement.Breakpoint;
-  end;
-
-  function GetAvailableRegistry(AElement: TTopazAbstractElement; var AExprRegisters: TUsedRegisters): UInt32;
-
-    procedure AddUsedReg(const RegID: UInt32);
-    begin
-      SetLength(AExprRegisters, Length(AExprRegisters) + 1);
-      AExprRegisters[High(AExprRegisters)] := RegID;
-    end;
-
-  var
-    i: UInt32;
-  begin
-    for i := Low(Registers) to High(Registers) do
-      if not Registers[i] then begin
-        Registers[i] := true;
-        AddUsedReg(i);
-        exit(i);
-      end;
-
-    if Length(Registers) = MAX_REGISTERS_COUNT then
-      raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secRegistersOverflow, []);
-
-    SetLength(Registers, Min(Length(Registers) * 2, MAX_REGISTERS_COUNT));
-    Result := i + 1;
-    Registers[Result] := True;
-    AddUsedReg(Result);
-  end;
-
-  procedure ClearRegistry(var AExprRegisters: TUsedRegisters);
-  var
-    i: UInt32;
-  begin
-    if (Length(AExprRegisters) < 0) or not Assigned(AExprRegisters) then
-      exit;
-
-    for i := Low(AExprRegisters) to High(AExprRegisters) do
-      Registers[AExprRegisters[i]] := false;
-
-    SetLength(AExprRegisters, 0);
-  end;
-
-  function GetStringLiteral(AValue: TTopazSourceString; AHash: UInt32 = 0): PtrUInt; inline;
-  var
-    p: PTopazSourceString;
-  begin
-    if AHash = 0 then
-      AHash := Hash(AValue);
-
-    FNames[AHash];
-    p := @FNames.Mutable(AHash)^.Value;
-
-    Result := {%H-}PtrUInt(p);
-  end;
-
-  function GetVarConstID(AValue: TTopazVarConstExpression): UInt32;
-  var
-    t: TTopazSourceString;
-  begin
-    t := TopazUpperCase(AValue.Identifier.Term);
-    Result := Hash(t);
-    FNames[Result] := t;
-  end;
-
-  function GetType(typexpr: TTopazExpression): UInt32; inline;
-  var
-    tname, kname, vname: UnicodeString;
-    ktyp, vtyp: UInt32;
-  begin
-    if not Assigned(typexpr) then
-      exit(TopazInbuiltBasicHashes[okAuto]);
-
-    case typexpr.Kind of
-      ekTypeDecl: begin
-        tname := TTopazTypeDeclExpression(typexpr).Identifier.Term;
-        Result := Hash(TopazUpperCase(tname));
-
-        if not FVM.HasType(AModuleID, Result) and not FVM.HasGlobalType(Result) then
-          raise ETopazSyntaxError.Create(typexpr.StartPos, typexpr.EndPos, secIdentifierNotFound, [tname]);
-      end;
-      ekTypeDeclArray: begin
-        kname := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclArrayExpression(typexpr).ArrayType).Identifier.Term);
-        ktyp := GetType(TTopazTypeDeclArrayExpression(typexpr).ArrayType);
-        tname := 'ARRAY(' + kname + ')';
-
-        FVM.GetType(AModuleID, ktyp); // check only
-        FVM.AddArrayType('', ktyp, AModuleID);
-        Result := Hash(tname);
-      end;
-      ekTypeDeclMap: begin
-        kname := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(typexpr).KeyType).Identifier.Term);
-        vname := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(typexpr).ValueType).Identifier.Term);
-        ktyp := GetType(TTopazTypeDeclMapExpression(typexpr).KeyType);
-        vtyp := GetType(TTopazTypeDeclMapExpression(typexpr).ValueType);
-        tname := 'MAP(' + kname + ', ' + vname + ')';
-
-        FVM.GetType(AModuleID, ktyp); // check only
-        FVM.AddMapType('', ktyp, vtyp, AModuleID);
-        Result := Hash(tname);
-      end;
-      ekTypeDeclTask: begin
-        kname := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclTaskExpression(typexpr).TaskType).Identifier.Term);
-        ktyp := GetType(TTopazTypeDeclTaskExpression(typexpr).TaskType);
-        tname := 'TASK(' + kname + ')';
-
-        FVM.GetType(AModuleID, ktyp); // check only
-        FVM.AddTaskType('', ktyp, AModuleID);
-        Result := Hash(tname);
-      end;
-      ekTypeDeclRange: begin
-
-      end;
-    end;
-  end;
-
-  procedure AnalyzeDocComment(sdoc: TTopazSourceString; AName: UInt32); inline;
-  var
-    VirtualCode: TTopazXVirtualCode;
-  begin
-    if sdoc = '' then exit;
-
-    with VirtualCode do begin
-      Reset;
-      Instruction := viDoc;
-      Modes[msDestination] := rmReference;
-      Destination := AName;
-      Source.Immediate := GetStringLiteral(sdoc);
-    end;
-
-    AddVirtualCode(VirtualCode);
-  end;
-
-var
-  prevpos: TTopazSourcePosition;
-
-  procedure AnalyzeDocPos(p: TTopazSourcePosition); inline;
-  var
-    VirtualCode: TTopazXVirtualCode;
-  begin
-    if (p = TTopazSourcePosition.Empty) or (p = prevpos) or (FVM.OptimizationLevel > tlO1) then
-      exit;
-
-    prevpos := p;
-
-    with VirtualCode do begin
-      Reset;
-      Instruction := viPos;
-      Modes[msFirstSource] := rmImmediate;
-      Modes[msSecondSource] := rmImmediate;
-      Source.First := p.Line;
-      Source.Second := p.Column;
-    end;
-
-    AddVirtualCode(VirtualCode);
-  end;
-
-  function AnalyzeExpression(e: TTopazExpression; var r: TUsedRegisters; a: Boolean; dataex: UInt8 = 0): UInt32;
-  var
-    h: UInt32;
-
-    procedure AnalyzeInternalPos; inline;
-    begin
-      AnalyzeDocPos(e.StartPos);
-    end;
-
-    function AnalyzeLiteralUnary(var ARegister: UInt32; a: Boolean): Boolean; inline;
-    var
-      obj, objr: TTopazXManagedObject;
-      operand: TTopazObjectKind;
-      operation: TTopazSourceTokenKind;
-    begin
-      obj := TTopazXManagedObject(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand).ObjectPtr);
-      operand := obj.ObjectKind;
-      operation := TTopazUnaryExpression(e).Operation.Kind;
-
-      Result := TopazInbuiltOperators.Results[operation, operand, okNone] <> okNone;
-      if not Result then
-        exit;
-
-      objr := obj.PerformUnaryOperationEx(operation);
-
-      if not Assigned(objr) then
-        exit(false);
-
-      TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand).ObjectPtr := objr;
-      objr.IsLiteral := true;
-      if not obj.IsManaged then
-        obj.Free;
-
-      ARegister := AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(e).Operand), r, a);
-    end;
-
-    function AnalyzeLiteralBinary(var ARegister: UInt32; a: Boolean): Boolean; inline;
-    var
-      objl, objr, objres: TTopazXManagedObject;
-      operandl, operandr, ures: TTopazObjectKind;
-      operation: TTopazSourceTokenKind;
-    begin
-      objl := TTopazXManagedObject(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left).ObjectPtr);
-      objr := TTopazXManagedObject(TTopazXLiteralExpression(TTopazBinaryExpression(e).Right).ObjectPtr);
-      operandl := objl.ObjectKind;
-      operandr := objr.ObjectKind;
-      operation := TTopazBinaryExpression(e).Operation.Kind;
-      ures := TopazInbuiltOperators.Results[operation, operandl, operandr];
-
-      Result := ures <> okNone;
-      if not Result then
-        exit;
-
-      objres := objl.PerformBinaryOperationEx(objr, operation);
-
-      if not Assigned(objres) then
-        exit(false);
-
-      TTopazXLiteralExpression(TTopazBinaryExpression(e).Left).ObjectPtr := objres;
-      objres.IsLiteral := true;
-      if not objl.IsManaged then
-        objl.Free;
-
-      ARegister := AnalyzeExpression(TTopazXLiteralExpression(TTopazBinaryExpression(e).Left), r, a);
-    end;
-
-  var
-    VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
-    Reg, i, j, lpos, clen: SizeInt;
-    rcopy: TRegisters;
-    urcopy: TUsedRegisters;
-    expr, exprv: TTopazExpression;
-  begin
-    case e.Kind of
-      ekLiteral: begin
-        with VirtualCode do begin
-          Reset;
-          Instruction := viStore;
-          Modes[msDestination] := rmRegister;
-          Destination := GetAvailableRegistry(e, r);
-          Source.Immediate := {%H-}PtrUInt(FVM.GetLiteralEx(e));
-          StoredAsArgument := a;
-        end;
-
-        UpdateVirtualCodeBreakpoint(VirtualCode, e);
-        AddVirtualCode(VirtualCode);
-
-        Result := VirtualCode.Destination;
-      end;
-      ekVarConst:
-        Result := GetVarConstID(TTopazVarConstExpression(e));
-      ekUnary: begin
-        if (TTopazUnaryExpression(e).Operand.Kind = ekLiteral) and
-          AnalyzeLiteralUnary(Result, a) then exit;
-
-        with VirtualCode do begin
-          Reset;
-          Instruction := TokenKindToVI(TTopazUnaryExpression(e).Operation.Kind);
-
-          if TTopazUnaryExpression(e).Operand.Kind.EmitsVarRef then begin
-            Reg := GetAvailableRegistry(e, r);
-            Modes[msFirstSource] := rmReference;
-            Source.First := GetVarConstID(TTopazVarConstExpression(TTopazUnaryExpression(e).Operand));
-          end else begin
-            Reg := AnalyzeExpression(TTopazUnaryExpression(e).Operand, r, false);
-            Modes[msFirstSource] := rmRegister;
-            Source.First := Reg;
-          end;
-
-          Modes[msDestination] := rmRegister;
-          Destination := Reg;
-          StoredAsArgument := a;
-        end;
-
-        AnalyzeInternalPos;
-        UpdateVirtualCodeBreakpoint(VirtualCode, e);
-        AddVirtualCode(VirtualCode);
-        Result := VirtualCode.Destination;
-      end;
-      ekBinary: begin
-        if (TTopazBinaryExpression(e).Left.Kind = ekLiteral) and
-          (TTopazBinaryExpression(e).Right.Kind = ekLiteral) and
-          AnalyzeLiteralBinary(Result, a) then exit;
-
-        with VirtualCode do begin
-          Reset;
-          Instruction := TokenKindToVI(TTopazBinaryExpression(e).Operation.Kind, True);
-
-          if TTopazBinaryExpression(e).Left.Kind.EmitsVarRef then begin
-            Modes[msFirstSource] := rmReference;
-            Source.First := GetVarConstID(TTopazVarConstExpression(TTopazBinaryExpression(e).Left));
-          end else begin
-            Modes[msFirstSource] := rmRegister;
-            Source.First := AnalyzeExpression(TTopazBinaryExpression(e).Left, r, false);
-          end;
-
-          if TTopazBinaryExpression(e).Right.Kind.EmitsVarRef then begin
-            Modes[msSecondSource] := rmReference;
-            Source.Second := GetVarConstID(TTopazVarConstExpression(TTopazBinaryExpression(e).Right));
-          end else begin
-            Modes[msSecondSource] := rmRegister;
-            Source.Second := AnalyzeExpression(TTopazBinaryExpression(e).Right, r, false);
-          end;
-
-          Modes[msDestination] := rmRegister;
-          if (TTopazBinaryExpression(e).Left.Kind.EmitsVarRef) and
-            (TTopazBinaryExpression(e).Right.Kind.EmitsVarRef) then
-            Destination := GetAvailableRegistry(e, r)
-          else if TTopazBinaryExpression(e).Left.Kind.EmitsVarRef then
-            Destination := Source.Second
-          else
-            Destination := Source.First;
-
-          StoredAsArgument := a;
-        end;
-
-        AnalyzeInternalPos;
-        UpdateVirtualCodeBreakpoint(VirtualCode, e);
-        AddVirtualCode(VirtualCode);
-        Result := VirtualCode.Destination;
-      end;
-      ekAssignment: begin
-        h := Hash(TopazUpperCase(TTopazAssignmentExpression(e).Identifier.Term));
-        Result := h;
-
-        VirtualCode.Reset;
-        VirtualCode.Modes[msDestination] := rmReference;
-        VirtualCode.Destination := h;
-        VirtualCode.StoredAsArgument := a;
-
-        Reg := AnalyzeExpression(TTopazAssignmentExpression(e).Value, r, false);
-        AnalyzeInternalPos;
-
-        if TTopazAssignmentExpression(e).Operation.Kind in TopazShortAssignments then begin
-          VirtualCode.Instruction := TokenKindToVI(TTopazAssignmentExpression(e).Operation.Kind, True);
-          VirtualCode.Modes[msFirstSource] := rmReference;
-          VirtualCode.Source.First := h;
-          VirtualCode.Source.Second := Reg;
-
-          if TTopazAssignmentExpression(e).Value.Kind.EmitsVarRef then
-            VirtualCode.Modes[msSecondSource] := rmReference
-          else
-            VirtualCode.Modes[msSecondSource] := rmRegister;
-        end else begin
-          VirtualCode.Instruction := viMov;
-          VirtualCode.Source.First := Reg;
-
-          if TTopazAssignmentExpression(e).Value.Kind.EmitsVarRef then
-            VirtualCode.Modes[msFirstSource] := rmReference
-          else
-            VirtualCode.Modes[msFirstSource] := rmRegister;
-        end;
-
-        UpdateVirtualCodeBreakpoint(VirtualCode, e);
-        AddVirtualCode(VirtualCode);
-      end;
-      ekComplexAssignment: begin
-        VirtualCode.Reset;
-
-        case TTopazComplexAssignmentExpression(e).Element.Kind of
-          ekRetrieve: ;
-          ekInherited: ;
-          ekCall: ; // map call
-        end;
-        // todo
-
-        AnalyzeInternalPos;
-      end;
-      ekList: begin
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viNewArray;
-        VirtualCode.Destination := GetAvailableRegistry(e, r);
-        VirtualCode.Modes[msDestination] := rmRegister;
-        VirtualCode.Source.First := TTopazPackExpression(TTopazListExpression(e).Elements).Elements.Count;
-        VirtualCode.Modes[msFirstSource] := rmImmediate;
-        VirtualCode.StoredAsArgument := a;
-
-        for i := 0 to VirtualCode.Source.First-1 do begin
-          expr := TTopazPackExpression(TTopazListExpression(e).Elements).Elements[i];
-
-          if not expr.Kind.EmitsVarRef then begin
-            AnalyzeExpression(expr, r, true);
-            continue;
-          end;
-
-          VirtualCodeEx.Reset;
-          VirtualCodeEx.Instruction := viMov;
-          VirtualCodeEx.Modes[msFirstSource] := rmReference;
-          VirtualCodeEx.Source.First := AnalyzeExpression(expr, r, true);
-          VirtualCodeEx.Modes[msDestination] := rmRegister;
-          VirtualCodeEx.Destination := GetAvailableRegistry(expr, r);
-          VirtualCodeEx.StoredAsArgument := true;
-          UpdateVirtualCodeBreakpoint(VirtualCodeEx, expr);
-          AddVirtualCode(VirtualCodeEx);
-        end;
-
-        Result := VirtualCode.Destination;
-        UpdateVirtualCodeBreakpoint(VirtualCode, e);
-        AnalyzeInternalPos;
-        AddVirtualCode(VirtualCode);
-      end;
-      ekMap: begin
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viNewMap;
-        VirtualCode.Destination := GetAvailableRegistry(e, r);
-        VirtualCode.Modes[msDestination] := rmRegister;
-        VirtualCode.Source.First := TTopazPackExpression(TTopazMapExpression(e).Keys).Elements.Count;
-        VirtualCode.Modes[msFirstSource] := rmImmediate;
-        VirtualCode.StoredAsArgument := a;
-
-        for i := 0 to VirtualCode.Source.First-1 do begin
-          expr := TTopazPackExpression(TTopazMapExpression(e).Keys).Elements[i];
-          exprv := TTopazPackExpression(TTopazMapExpression(e).Values).Elements[i];
-
-          VirtualCodeEx.Reset;
-          VirtualCodeEx.Instruction := viMov;
-          VirtualCodeEx.Modes[msFirstSource] := rmReference;
-          VirtualCodeEx.Modes[msDestination] := rmRegister;
-          VirtualCodeEx.StoredAsArgument := true;
-
-          if not expr.Kind.EmitsVarRef then
-            AnalyzeExpression(expr, r, true)
-          else begin
-            VirtualCodeEx.Source.First := AnalyzeExpression(expr, r, true);
-            VirtualCodeEx.Destination := GetAvailableRegistry(expr, r);
-            UpdateVirtualCodeBreakpoint(VirtualCodeEx, expr);
-            AddVirtualCode(VirtualCodeEx);
-          end;
-
-          if not exprv.Kind.EmitsVarRef then
-            AnalyzeExpression(exprv, r, true)
-          else begin
-            VirtualCodeEx.Source.First := AnalyzeExpression(exprv, r, true);
-            VirtualCodeEx.Destination := GetAvailableRegistry(exprv, r);
-            UpdateVirtualCodeBreakpoint(VirtualCodeEx, exprv);
-            AddVirtualCode(VirtualCodeEx);
-          end;
-        end;
-
-        VirtualCode.Source.First *= 2;
-        Result := VirtualCode.Destination;
-        UpdateVirtualCodeBreakpoint(VirtualCode, e);
-        AnalyzeInternalPos;
-        AddVirtualCode(VirtualCode);
-      end;
-      ekEnhancedString: begin
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viMov;
-        VirtualCode.Modes[msFirstSource] := rmRegister;
-        VirtualCode.Source.First := AnalyzeExpression(TTopazEnhancedStringExpression(e).Elements[0], r, false);
-        VirtualCode.Modes[msDestination] := rmRegister;
-        VirtualCode.Destination := GetAvailableRegistry(TTopazEnhancedStringExpression(e).Elements[0], r);
-        Result := VirtualCode.Destination;
-        UpdateVirtualCodeBreakpoint(VirtualCode, e);
-        AnalyzeInternalPos;
-
-        if TTopazEnhancedStringExpression(e).Elements.Size < 2 then begin
-          VirtualCode.StoredAsArgument := a;
-          AddVirtualCode(VirtualCode);
-        end else begin
-          AddVirtualCode(VirtualCode);
-
-          for i := 1 to TTopazEnhancedStringExpression(e).Elements.Size-1 do begin
-            VirtualCodeEx.Reset;
-            VirtualCodeEx.Instruction := viAdd;
-            VirtualCodeEx.Destination := VirtualCode.Destination;
-            VirtualCodeEx.Modes[msDestination] := VirtualCode.Modes[msDestination];
-            VirtualCodeEx.Source.First := VirtualCodeEx.Destination;
-            VirtualCodeEx.Modes[msFirstSource] := VirtualCodeEx.Modes[msDestination];
-
-            if TTopazEnhancedStringExpression(e).Elements[i].Kind.EmitsVarRef then
-              VirtualCodeEx.Modes[msSecondSource] := rmReference
-            else
-              VirtualCodeEx.Modes[msSecondSource] := rmRegister;
-
-            rcopy := Copy(Registers);
-            urcopy := Copy(r);
-            VirtualCodeEx.Source.Second := AnalyzeExpression(TTopazEnhancedStringExpression(e).Elements[i], urcopy, false);
-            VirtualCodeEx.StoredAsArgument := a and (i = TTopazEnhancedStringExpression(e).Elements.Size-1);
-            AddVirtualCode(VirtualCodeEx);
-            Registers := rcopy;
-          end;
-        end;
-      end;
-      ekCall: begin
-        if TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size > MAX_ARGUMENTS_COUNT then
-          raise ETopazSyntaxError.Create(e.StartPos, e.EndPos, secMaxArguments, [MAX_ARGUMENTS_COUNT]);
-
-        if TTopazCallExpression(e).ArrayStyled then begin
-          VirtualCodeEx.Reset;
-          VirtualCodeEx.Instruction := viMov;
-          VirtualCodeEx.Modes[msDestination] := rmRegister;
-          VirtualCodeEx.Destination := GetAvailableRegistry(TTopazCallExpression(e).Callee, r);
-          VirtualCodeEx.StoredAsArgument := true;
-          AddVirtualCode(VirtualCodeEx);
-          lpos := High(ACode);
-        end;
-
-        clen := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements.Size;
-        VirtualCodeEx.Reset;
-        VirtualCodeEx.Instruction := viMov;
-        VirtualCodeEx.Modes[msFirstSource] := rmReference;
-        VirtualCodeEx.Modes[msDestination] := rmRegister;
-        VirtualCodeEx.StoredAsArgument := true;
-
-        for i := 0 to clen - 1 do begin
-          with VirtualCode do begin
-            Reset;
-            expr := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[i];
-
-            if expr.Kind = ekNamedParam then begin
-              VirtualCode.Instruction := viNewMapArgs;
-              VirtualCode.Destination := GetAvailableRegistry(e, r);
-              VirtualCode.Modes[msDestination] := rmRegister;
-              VirtualCode.Source.First := (clen - i) * 2;
-              VirtualCode.Modes[msFirstSource] := rmImmediate;
-              VirtualCode.StoredAsArgument := true;
-
-              for j := i to clen - 1 do begin
-                expr := TTopazPackExpression(TTopazCallExpression(e).Arguments).Elements[j];
-
-                if not TTopazNamedPackExpressionItem(expr).Name.Kind.EmitsVarRef then
-                  AnalyzeExpression(TTopazNamedPackExpressionItem(expr).Name, r, true)
-                else begin
-                  VirtualCodeEx.Source.First := AnalyzeExpression(TTopazNamedPackExpressionItem(expr).Name, r, true);
-                  VirtualCodeEx.Destination := GetAvailableRegistry(TTopazNamedPackExpressionItem(expr).Name, r);
-                  UpdateVirtualCodeBreakpoint(VirtualCodeEx, TTopazNamedPackExpressionItem(expr).Name);
-                  AddVirtualCode(VirtualCodeEx);
-                end;
-
-                if not TTopazNamedPackExpressionItem(expr).Value.Kind.EmitsVarRef then
-                  AnalyzeExpression(TTopazNamedPackExpressionItem(expr).Value, r, true)
-                else begin
-                  VirtualCodeEx.Source.First := AnalyzeExpression(TTopazNamedPackExpressionItem(expr).Value, r, true);
-                  VirtualCodeEx.Destination := GetAvailableRegistry(TTopazNamedPackExpressionItem(expr).Value, r);
-                  UpdateVirtualCodeBreakpoint(VirtualCodeEx, TTopazNamedPackExpressionItem(expr).Value);
-                  AddVirtualCode(VirtualCodeEx);
-                end;
-              end;
-
-              AddVirtualCode(VirtualCode);
-
-              clen := i + 1;
-              break;
-            end;
-
-            if not expr.Kind.EmitsVarRef then begin
-              AnalyzeExpression(expr, r, true);
-              continue;
-            end;
-
-            Instruction := viMov;
-            Modes[msFirstSource] := rmReference;
-            Source.First := AnalyzeExpression(expr, r, true);
-            Modes[msDestination] := rmRegister;
-            Destination := GetAvailableRegistry(expr, r);
-            StoredAsArgument := true;
-          end;
-
-          UpdateVirtualCodeBreakpoint(VirtualCode, expr);
-          AnalyzeInternalPos;
-          AddVirtualCode(VirtualCode);
-        end;
-
-        with VirtualCode do begin
-          Reset;
-          StoredAsArgument := a;
-
-          if TTopazCallExpression(e).ArrayStyled then
-            Instruction := viMapCall
-          else
-            Instruction := viCall;
-
-          if TTopazCallExpression(e).Callee.Kind = ekRetrieve then
-            Reg := DATAEX_STORE_ARG_SELF
-          else
-            Reg := 0;
-
-          Source.First := AnalyzeExpression(TTopazCallExpression(e).Callee, r, false, Reg);
-
-          if TTopazCallExpression(e).Callee.Kind.EmitsVarRef then
-            Modes[msFirstSource] := rmReference
-          else
-            Modes[msFirstSource] := rmRegister;
-
-          Source.Second := clen;
-          if Instruction = viMapCall then
-            Source.Second += 1;
-
-          Modes[msSecondSource] := rmImmediate;
-          Destination := GetAvailableRegistry(e, r);
-          Modes[msDestination] := rmRegister;
-
-          if Instruction = viMapCall then begin
-            ACode[lpos].Modes[msFirstSource] := Modes[msFirstSource];
-            ACode[lpos].Source.First := Source.First;
-          end;
-        end;
-
-        Result := VirtualCode.Destination;
-        UpdateVirtualCodeBreakpoint(VirtualCode, e);
-        AnalyzeInternalPos;
-        AddVirtualCode(VirtualCode);
-      end;
-      ekRetrieve: begin
-        with VirtualCode do begin
-          Reset;
-          Instruction := viMemb;
-          StoredAsArgument := a;
-          Destination := GetAvailableRegistry(e, r);
-          Modes[msDestination] := rmRegister;
-          Source.First := AnalyzeExpression(TTopazRetrieveExpression(e).Element, r, (dataex and DATAEX_STORE_ARG_SELF) <> 0);
-
-          if TTopazRetrieveExpression(e).Element.Kind.EmitsVarRef then
-            Modes[msFirstSource] := rmReference
-          else
-            Modes[msFirstSource] := rmRegister;
-
-          h := Hash(TopazUpperCase(TTopazRetrieveExpression(e).Identifier.Term));
-          FNames[h] := TopazUpperCase(TTopazRetrieveExpression(e).Identifier.Term);
-          Source.Second := h;
-          Modes[msSecondSource] := rmReference;
-        end;
-
-        Result := VirtualCode.Destination;
-        UpdateVirtualCodeBreakpoint(VirtualCode, e);
-        AnalyzeInternalPos;
-        AddVirtualCode(VirtualCode);
-      end;
-      ekRef: begin
-        with VirtualCode do begin
-          Reset;
-          Instruction := viRef;
-          StoredAsArgument := a;
-          Destination := GetAvailableRegistry(e, r);
-          Modes[msDestination] := rmRegister;
-          //Source.Immediate := ;
-        end;
-
-        Result := VirtualCode.Destination;
-        UpdateVirtualCodeBreakpoint(VirtualCode, e);
-        AnalyzeInternalPos;
-        AddVirtualCode(VirtualCode);
-      end;
-
-    end;
-  end;
-
-  procedure AnalyzeStatement(s: TTopazStatement; var r: TUsedRegisters); forward;
-
-  procedure AnalyzeFuncStatement(s: TTopazFuncDeclStatement);
-  var
-    i, sizepos: SizeInt;
-    fproto: TTopazFunctionPrototype;
-    attrmode: Byte;
-    hk: TTopazHintDirectiveKind;
-    hks: TTopazHintDirectiveKinds = [];
-    pfl: TTopazFunctionPrototypeFlag;
-    txt: TTopazSourceString;
-    VirtualCode: TTopazXVirtualCode;
-    excodes: array of TTopazXVirtualCode = nil;
-    fregs: TUsedRegisters = nil;
-    extinfo: record
-      libname, funcname: UnicodeString;
-      delayed: Boolean;
-      cc: Byte;
-    end;
-
-    function ExtractObject(AExpr: TTopazExpression): Pointer; inline;
-    begin
-      Result := nil;
-
-      case AExpr.Kind of
-        ekLiteral:
-          Result := FVM.GetLiteralEx(AExpr);
-        ekAssignment:
-          Result := FVM.GetLiteralEx(TTopazAssignmentExpression(AExpr).Value);
-        else raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
-      end;
-    end;
-
-    function ExtractObjectData(AObject: Pointer): Pointer; inline;
-    begin
-      Result := FVM.GetObjectDataPtr(AObject);
-    end;
-
-    procedure AnalyzeHint; inline;
-    var
-      msg: TTopazSourceString = '';
-    begin
-      if hk in hks then
-        raise ETopazSyntaxError.Create(s.Attributes[i].Name.StartPos, s.Attributes[i].Name.EndPos, secDirectiveExists, [TTopazSourceString(hk)]);
-
-      if Assigned(s.Attributes[i].Params) then begin
-        if (s.Attributes[i].Params.Kind <> ekPack)
-          or (TTopazPackExpression(s.Attributes[i].Params).Elements.Count <> 1) then
-            raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
-
-        msg := TTopazSourceString(ExtractObjectData(TTopazPackExpression(s.Attributes[i].Params).Elements[0]));
-      end;
-
-      VirtualCode.Reset;
-      VirtualCode.Instruction := viFuncHint;
-      VirtualCode.Modes[msDestination] := rmImmediate;
-      VirtualCode.Destination := UInt32(hk);
-      VirtualCode.Source.Immediate := GetStringLiteral(msg);
-      Insert(VirtualCode, excodes, 0);
-    end;
-
-    procedure AnalyzeFlag(AFlag: TTopazFunctionPrototypeFlag; AName: TTopazSourceString); inline;
-    begin
-      if Assigned(s.Attributes[i].Params) then
-        raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
-
-      if AFlag in fproto.Flags then
-        raise ETopazSyntaxError.Create(s.Attributes[i].Name.StartPos, s.Attributes[i].Name.EndPos, secDirectiveExists, [AName])
-      else
-        fproto.Flags += [AFlag];
-    end;
-
-    procedure AnalyzeExternal(AAttr: TTopazAttributeExpression); // todo: check attribute types
-
-      procedure ProcessLibName(AElement: TTopazExpression); inline;
-      begin
-        extinfo.libname := Copy(UnicodeString(ExtractObjectData(ExtractObject(AElement))), 1);
-      end;
-
-      procedure ProcessFuncName(AElement: TTopazExpression); inline;
-      begin
-        extinfo.funcname := Copy(UnicodeString(ExtractObjectData(ExtractObject(AElement))), 1);
-      end;
-
-      procedure ProcessDelayed(AElement: TTopazExpression); inline;
-      begin
-        extinfo.delayed := Boolean(ExtractObjectData(ExtractObject(AElement))^);
-      end;
-
-      procedure ProcessCC(AElement: TTopazExpression); inline;
-      begin
-        case TopazUpperCase(UnicodeString(ExtractObjectData(ExtractObject(AElement)))) of
-          'REGISTER':
-            extinfo.cc := 0;
-          'PASCAL':
-            extinfo.cc := 1;
-          'CDECL':
-            extinfo.cc := 2;
-          'STDCALL':
-            extinfo.cc := 3;
-          'SAFECALL':
-            extinfo.cc := 4;
-          else raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secIllegalExpression, []);
-        end;
-      end;
-
-    var
-      j: Byte;
-      attrexpr: TTopazExpression;
-    begin
-      if fpfExternal in fproto.Flags then
-        raise ETopazSyntaxError.Create(AAttr.Name.StartPos, AAttr.Name.EndPos, secDirectiveExists, ['External']);
-
-      fproto.Flags += [fpfExternal];
-
-      if not Assigned(AAttr.Params) or (TTopazPackExpression(AAttr.Params).Elements.Count > 3) then
-        raise ETopazSyntaxError.Create(AAttr.Name.StartPos, AAttr.Name.EndPos, secIllegalExpression, []);
-
-      if TTopazPackExpression(AAttr.Params).Elements.Count = 1 then begin
-        attrexpr := TTopazPackExpression(AAttr.Params).Elements[0];
-
-        if attrexpr.Kind = ekAssignment then begin
-          if TopazUpperCase(TTopazAssignmentExpression(attrexpr).Identifier.Term) <> 'LIBRARY' then
-            raise ETopazSyntaxError.Create(
-              TTopazAssignmentExpression(attrexpr).Identifier.StartPos,
-              TTopazAssignmentExpression(attrexpr).Identifier.EndPos,
-              secInvalidAssignment, []
-            );
-
-          ProcessLibName(TTopazAssignmentExpression(attrexpr).Value);
-        end else ProcessLibName(attrexpr);
-      end else begin
-        for j := 0 to TTopazPackExpression(AAttr.Params).Elements.Count-1 do begin
-          attrexpr := TTopazPackExpression(AAttr.Params).Elements[j];
-
-          case TopazUpperCase(TTopazAssignmentExpression(attrexpr).Identifier.Term) of
-            'LIBRARY': ProcessLibName(TTopazAssignmentExpression(attrexpr).Value);
-            'NAME': ProcessFuncName(TTopazAssignmentExpression(attrexpr).Value);
-            'DELAYED': ProcessDelayed(TTopazAssignmentExpression(attrexpr).Value);
-            'CALLINGCONVENTION': ProcessCC(TTopazAssignmentExpression(attrexpr).Value);
-            else raise ETopazSyntaxError.Create(attrexpr.StartPos, attrexpr.EndPos, secInvalidAssignment, []);
-          end;
-        end;
-      end;
-
-      if extinfo.libname = '' then
-        raise ETopazSyntaxError.Create(AAttr.Name.StartPos, AAttr.Name.EndPos, secIllegalExpression, []);
-
-      if extinfo.funcname = '' then
-        extinfo.funcname := s.Name.Term;
-    end;
-
-    procedure AnalyzeNative(s: TTopazFuncDeclStatement);
-    var
-      code: TTopazJITCode = nil;
-      ptr: Pointer = nil;
-    begin
-      if not IsNativeTopazSupported then
-        raise ETopazSyntaxError.Create(s.StartPos, s.EndPos, secUnsupportedNativeArch, [{$i %FPCTargetCPU%}]);
-
-      EmitMachineCode(FVM, s, code);
-
-      if (Length(code) < 1) or not ExecutableMemoryManager.Add(code, ptr) then
-        raise ETopazRuntimeError.Create(recVirtualMemory, [], s.EndPos);
-
-
-    end;
-
-  var
-    prevoffset: SizeInt = 0;
-  begin
-    fproto := Default(TTopazFunctionPrototype);
-    fproto.Flags := s.Prototype.Flags;
-    FillChar(extinfo{%H-}, SizeOf(extinfo), 0);
-    extinfo.cc := {$ifdef Windows}3{$else}2{$endif};
-
-    if Assigned(s.Attributes) then
-    for i := 0 to s.Attributes.Count-1 do begin
-      attrmode := 0;
-      txt := '';
-
-      if (s.Attributes[i].Name.Kind = ekVarConst) then
-      case TTopazVarConstExpression(s.Attributes[i].Name).Identifier.Term of
-        'DEPRECATED': begin
-          hk := hdDeprecated;
-          attrmode := 1;
-        end;
-        'EXPERIMENTAL': begin
-          hk := hdExperimental;
-          attrmode := 1;
-        end;
-        'PLATFORM': begin
-          hk := hdPlatform;
-          attrmode := 1;
-        end;
-        'UNIMPLEMENTED': begin
-          hk := hdUnimplemented;
-          attrmode := 1;
-        end;
-        'MESSAGE': begin
-          hk := hdMessage;
-          attrmode := 1;
-        end;
-        'WARNING': begin
-          hk := hdWarning;
-          attrmode := 1;
-        end;
-        'ASYNC': begin
-          txt := 'Async';
-          pfl := fpfAsync;
-          attrmode := 2;
-
-          if fpfExternal in fproto.Flags then
-            raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
-        end;
-        'VARARGS': begin
-          txt := 'VarArgs';
-          pfl := fpfVariadic;
-          attrmode := 2;
-        end;
-        'MAPARGS': begin
-          txt := 'MapArgs';
-          pfl := fpfMappedArgs;
-          attrmode := 2;
-
-          if fpfExternal in fproto.Flags then
-            raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
-        end;
-        'INTERNAL': begin
-          txt := 'Internal';
-          pfl := fpfInternal;
-          attrmode := 2;
-        end;
-        'NATIVE': begin
-          txt := 'Native';
-          pfl := fpfNative;
-          attrmode := 2;
-        end;
-        'EXTERNAL': begin
-          attrmode := 3;
-
-          if [fpfAsync, fpfMappedArgs] * fproto.Flags <> [] then
-            raise ETopazSyntaxError.Create(s.Attributes[i].Params.StartPos, s.Attributes[i].Params.EndPos, secIllegalExpression, []);
-        end
-        else attrmode := 255;
-      end;
-
-      case attrmode of
-        0: continue;
-        1: AnalyzeHint;
-        2: AnalyzeFlag(pfl, txt);
-        3: AnalyzeExternal(s.Attributes[i]);
-        255: ;
-      end;
-    end;
-
-    if Assigned(s.Prototype.ReturnType) then
-      fproto.ReturnXType := FVM.GetType(AModuleID, GetType(s.Prototype.ReturnType));
-
-    for i := 0 to s.Prototype.Params.Count-1 do begin
-      fproto.AddParam(
-        TopazUpperCase(s.Prototype.Params[i].Name.Term),
-        TTopazFunctionPrototypeParamProperty.Create(
-          FVM.GetType(AModuleID, GetType(s.Prototype.Params[i].ParamXType)),
-          s.Prototype.Params[i].ParamRefType,
-          FVM.GetLiteralEx(s.Prototype.Params[i].DefaultValue)
-        )
-      );
-    end;
-
-    fproto.UpdateHash;
-    FVM.FunctionPrototype[fproto.HashCache] := @fproto;
-
-    VirtualCode.Reset;
-    VirtualCode.Instruction := viFuncDecl;
-    VirtualCode.Modes[msDestination] := rmReference;
-    VirtualCode.Destination := Hash(TopazUpperCase(s.Name.Term));
-    VirtualCode.Source.Immediate := fproto.HashCache;
-    AddVirtualCode(VirtualCode);
-    FNames[VirtualCode.Destination] := TopazUpperCase(s.Name.Term);
-    VirtualCode.Reset;
-
-    if fpfExternal in fproto.Flags then begin
-      VirtualCode.Instruction := viFuncExt;
-      VirtualCode.Modes[msFirstSource] := rmReference;
-      VirtualCode.Modes[msSecondSource] := rmReference;
-      VirtualCode.Modes[msDestination] := rmImmediate;
-      VirtualCode.Source.First := Hash(extinfo.libname);
-      VirtualCode.Source.Second := Hash(extinfo.funcname);
-      VirtualCode.Destination := Ord(extinfo.delayed) or (extinfo.cc << 1);
-      AddVirtualCode(VirtualCode);
-
-      FNames[VirtualCode.Source.First] := extinfo.libname;
-      FNames[VirtualCode.Source.Second] := extinfo.funcname;
-    end else if fpfNative in fproto.Flags then
-      AnalyzeNative(s)
-    else if not (fpfInternal in fproto.Flags) then begin
-      VirtualCode.Instruction := viFuncImpl;
-      AddVirtualCode(VirtualCode);
-      sizepos := High(ACode);
-      prevoffset := JumpOffset;
-      JumpOffset := Length(ACode);
-
-      if Assigned(fproto.ReturnXType) then begin
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viVar;
-        VirtualCode.Source.Immediate := {%H-}PtrUInt(@InternalNames[0]);
-        VirtualCode.Destination := GetType(s.Prototype.ReturnType);
-        VirtualCode.Modes[msDestination] := rmReference;
-        AddVirtualCode(VirtualCode);
-      end;
-
-      if Assigned(s.Body) then begin
-        if s.Body.Kind <> skBlock then
-          AnalyzeStatement(s.Body, fregs)
-        else for i := 0 to TTopazBlockStatement(s.Body).Statements.Count-1 do
-          AnalyzeStatement(TTopazBlockStatement(s.Body).Statements[i], fregs);
-      end;
-
-      if not (ACode[High(ACode)].Instruction in [viStop, viExit]) then begin
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viExit;
-        AddVirtualCode(VirtualCode);
-      end;
-
-      JumpOffset := prevoffset;
-      ACode[sizepos].Source.Immediate := High(ACode) - sizepos;
-    end;
-
-    for i := Low(excodes) to High(excodes) do
-      AddVirtualCode(excodes[i]);
-  end;
-
-  procedure HandleDuplicatedTypes(s: TTopazStatement; AID: UInt32; AName: TTopazSourceString); inline;
-  begin
-    if FVM.HasGlobalType(AID) or FVM.HasType(AModuleID, AID) then
-      raise ETopazSyntaxError.Create(s.StartPos, s.EndPos, secDuplicateIdentifier, [AName]);
-  end;
-
-  procedure AnalyzeBasicTypeDeclStatement(s: TTopazBasicTypeDeclStatement);
-  var
-    name: TTopazSourceString;
-    hname: UInt32;
-  begin
-    name := TopazUpperCase(s.Name.Term);
-    hname := Hash(name);
-    HandleDuplicatedTypes(s, hname, name);
-
-    case s.BaseType.Kind of
-      ekTypeDecl:
-        FVM.AddAliasType(
-          name,
-          Hash(TopazUpperCase(TTopazTypeDeclExpression(s.BaseType).Identifier.Term)),
-          AModuleID
-        );
-      ekTypeDeclArray:
-        FVM.AddArrayType(
-          name,
-          Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclArrayExpression(s.BaseType).ArrayType).Identifier.Term)),
-          AModuleID
-        );
-      ekTypeDeclMap:
-        FVM.AddMapType(
-          name,
-          Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(s.BaseType).KeyType).Identifier.Term)),
-          Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(s.BaseType).ValueType).Identifier.Term)),
-          AModuleID
-        );
-      // todo
-    end;
-  end;
-
-  procedure AnalyzeRecordUnionDeclStatement(s: TTopazRecordUnionDeclStatement);
-
-    function AnalyzeRecordField(AFieldDecl: TTopazRecordUnionDeclStatementField): Pointer;
-    var
-      typ: Pointer = nil;
-      subfields: array of Pointer = nil;
-      i, j: SizeInt;
-    begin
-      Result := nil;
-
-      if AFieldDecl.Decl.HasSubDecl then begin
-        SetLength(subfields, AFieldDecl.Decl.SubDecl.Fields.Count);
-
-        for i := Low(subfields) to High(subfields) do begin
-          subfields[i] := AnalyzeRecordField(AFieldDecl.Decl.SubDecl.Fields[i]);
-
-          if not Assigned(subfields[i]) then begin
-            for j := Low(subfields) to i - 1 do
-              FreeAndNil(subfields[i]);
-            exit;
-          end;
-        end;
-
-        Result := FVM.CreateRecordField(TopazUpperCase(AFieldDecl.Name.Term), subfields);
-      end else begin
-        try
-          typ := FVM.GetType(AModuleID, GetType(AFieldDecl.Decl.Typ));
-        except
-          exit;
-        end;
-
-        Result := FVM.CreateRecordField(TopazUpperCase(AFieldDecl.Name.Term), typ, AFieldDecl.Count);
-      end;
-    end;
-
-  var
-    name: TTopazSourceString;
-    hname: UInt32;
-    fields: array of Pointer = nil;
-    i, j: SizeInt;
-    initc, finalc: TTopazVirtualByteCode;
-    VirtualCode: TTopazXVirtualCode;
-  begin
-    name := TopazUpperCase(s.Name.Term);
-    hname := Hash(name);
-    HandleDuplicatedTypes(s, hname, name);
-    SetLength(fields, s.Fields.Count);
-    VirtualCode.Reset;
-
-    for i := Low(fields) to High(fields) do begin
-      fields[i] := AnalyzeRecordField(s.Fields[i]);
-
-      if not Assigned(fields[i]) then begin
-        for j := Low(fields) to i - 1 do
-          FreeAndNil(fields[i]);
-        raise ETopazSyntaxError.Create(s.Fields[i].Name.StartPos, s.Fields[i].Name.EndPos, secInvalidTypeDeclaration, []);
-      end;
-    end;
-
-    if Assigned(s.Initializer) then begin
-      Emit(s.Initializer, initc, AModuleID);
-      if not (s.Initializer.Kind in [skProtected, skBlock]) then begin
-        VirtualCode.Instruction := viPushSF; // todo: fix - destination
-        Insert(VirtualCode, initc, 0);
-        VirtualCode.Instruction := viPopSF;
-        Insert(VirtualCode, initc, Length(initc));
-      end;
-    end else initc := nil;
-
-    if Assigned(s.Finalizer) then begin
-      Emit(s.Finalizer, finalc, AModuleID);
-      if not (s.Finalizer.Kind in [skProtected, skBlock]) then begin
-        VirtualCode.Instruction := viPushSF;
-        Insert(VirtualCode, finalc, 0);
-        VirtualCode.Instruction := viPopSF;
-        Insert(VirtualCode, finalc, Length(finalc));
-      end;
-    end else finalc := nil;
-
-    FVM.AddRecordType(name, s.IsUnion, fields, initc, finalc, AModuleID);
-  end;
-
-  procedure AnalyzeStatement(s: TTopazStatement; var r: TUsedRegisters);
-  var
-    h, vreg: UInt32;
-    i, prevpos, startpos, endpos: SizeInt;
-    optblock: Boolean = False;
-    VirtualCode: TTopazXVirtualCode;
-
-    function CheckIfBlockNeeded(const AStmts: TTopazStatements): Boolean;
-    var
-      i: SizeInt;
-    begin
-      Result := False;
-
-      for i := 0 to AStmts.Count-1 do
-        if AStmts[i].Kind in [skVarConstDecl, skFuncDecl, skPropertyDecl] then
-          exit(True);
-    end;
-
-  begin
-    if not Assigned(s) then
-      exit;
-
-    case s.Kind of
-      skExpression:
-        if TTopazExpressionStatement(s).Expression.Kind <> ekLiteral then
-          AnalyzeExpression(TTopazExpressionStatement(s).Expression, r, false);
-      skPack:
-        for i := 0 to TTopazPackStatement(s).Statements.Count-1 do
-          AnalyzeStatement(TTopazPackStatement(s).Statements[i], r);
-      skBlock, skProtected:
-        if not TTopazBlockStatement(s).Statements.Empty then begin
-          optblock := CheckIfBlockNeeded(TTopazBlockStatement(s).Statements) or (FVM.OptimizationLevel < tlO2);
-
-          if optblock then begin
-            with VirtualCode do begin
-              Reset;
-              Instruction := viPushSF;
-              Modes[msDestination] := rmImmediate;
-            end;
-
-            UpdateVirtualCodeBreakpoint(VirtualCode, s);
-            AddVirtualCode(VirtualCode);
-          end;
-
-          prevpos := High(ACode);
-
-          if s.Kind = skProtected then begin
-            AnalyzeDocPos(s.StartPos);
-
-            with VirtualCode do begin
-              Reset;
-              Instruction := viCSe;
-            end;
-            AddVirtualCode(VirtualCode);
-          end;
-
-          for i := 0 to TTopazBlockStatement(s).Statements.Count-1 do begin
-            AnalyzeStatement(TTopazBlockStatement(s).Statements[i], r);
-
-            if (FVM.OptimizationLevel > tlO0) and (TTopazBlockStatement(s).Statements[i].Kind in [skBreak, skContinue, skExit, skStop]) then
-              break;
-          end;
-
-          if s.Kind = skProtected then begin
-            with VirtualCode do begin
-              Reset;
-              Instruction := viCSl;
-            end;
-            AddVirtualCode(VirtualCode);
-          end;
-
-          if optblock then begin
-            with VirtualCode do begin
-              Reset;
-              Instruction := viPopSF;
-            end;
-
-            AddVirtualCode(VirtualCode);
-          end;
-
-          ACode[prevpos].Destination := Length(ACode) - prevpos;
-        end;
-      skVarConstDecl: begin
-        if Assigned(TTopazVarConstDeclStatement(s).Expression) then
-          vreg := AnalyzeExpression(TTopazVarConstDeclStatement(s).Expression, r, false);
-
-        AnalyzeDocPos(TTopazVarConstDeclStatement(s).Name.StartPos);
-
-        h := Hash(TTopazVarConstDeclStatement(s).Name.Term);
-        FNames[h] := TTopazVarConstDeclStatement(s).Name.Term;
-
-        VirtualCode.Reset;
-        VirtualCode.Source.Immediate := GetStringLiteral(TTopazVarConstDeclStatement(s).Name.Term, h);
-
-        if Assigned(TTopazVarConstDeclStatement(s).Typ) then begin
-          if TTopazVarConstDeclStatement(s).IsConst then
-            VirtualCode.Instruction := viConst
-          else
-            VirtualCode.Instruction := viVar;
-
-          VirtualCode.Modes[msDestination] := rmReference;
-          VirtualCode.Destination := GetType(TTopazVarConstDeclStatement(s).Typ);
-        end else begin
-          if TTopazVarConstDeclStatement(s).IsConst then
-            VirtualCode.Instruction := viAutoConst
-          else
-            VirtualCode.Instruction := viAutoVar;
-
-          if TTopazVarConstDeclStatement(s).Expression.Kind.EmitsVarRef then
-            VirtualCode.Modes[msDestination] := rmReference
-          else
-            VirtualCode.Modes[msDestination] := rmRegister;
-
-          VirtualCode.Destination := vreg;
-        end;
-
-        UpdateVirtualCodeBreakpoint(VirtualCode, s);
-        AddVirtualCode(VirtualCode);
-
-        //AnalyzeDirectives(s, h);
-        //AnalyzeAttributes(s, h, r);
-        AnalyzeDocComment(s.Doc, h);
-
-        if not Assigned(TTopazVarConstDeclStatement(s).Expression) or
-          not Assigned(TTopazVarConstDeclStatement(s).Typ) then exit;
-
-        AnalyzeDocPos(TTopazVarConstDeclStatement(s).Expression.StartPos);
-
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viMov;
-        VirtualCode.Modes[msDestination] := rmReference;
-        VirtualCode.Destination := Hash(TopazUpperCase(TTopazVarConstDeclStatement(s).Name.Term));
-        VirtualCode.Source.First := vreg;
-
-        if TTopazVarConstDeclStatement(s).Expression.Kind.EmitsVarRef then
-          VirtualCode.Modes[msFirstSource] := rmReference
-        else
-          VirtualCode.Modes[msFirstSource] := rmRegister;
-
-        AddVirtualCode(VirtualCode);
-      end;
-      skExit, skStop: begin
-        AnalyzeDocPos(s.StartPos);
-        VirtualCode.Reset;
-
-        if s.Kind = skStop then
-          VirtualCode.Instruction := viStop
-        else
-          VirtualCode.Instruction := viExit;
-
-        if Assigned(TTopazExitStatement(s).CodeExpression) then begin
-          VirtualCode.Destination := AnalyzeExpression(TTopazExitStatement(s).CodeExpression, r, false);
-
-          if TTopazExitStatement(s).CodeExpression.Kind.EmitsVarRef then
-            VirtualCode.Modes[msDestination] := rmReference
-          else
-            VirtualCode.Modes[msDestination] := rmRegister;
-        end;
-
-        UpdateVirtualCodeBreakpoint(VirtualCode, s);
-        AddVirtualCode(VirtualCode);
-      end;
-      skIf: begin
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viTest;
-        VirtualCode.Source.First := AnalyzeExpression(TTopazIfStatement(s).Condition, r, false);
-
-        if TTopazIfStatement(s).Condition.Kind.EmitsVarRef then
-          VirtualCode.Modes[msFirstSource] := rmReference
-        else
-          VirtualCode.Modes[msFirstSource] := rmRegister;
-
-        UpdateVirtualCodeBreakpoint(VirtualCode, s);
-        AddVirtualCode(VirtualCode);
-
-        prevpos := Length(ACode);
-        endpos := -1;
-
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viJumpF;
-        AddVirtualCode(VirtualCode);
-
-        if Assigned(TTopazIfStatement(s).TrueBranch) then begin
-          AnalyzeStatement(TTopazIfStatement(s).TrueBranch, r);
-
-          VirtualCode.Reset;
-          VirtualCode.Instruction := viJump;
-          VirtualCode.Source.Immediate := Length(ACode) - JumpOffset;
-          AddVirtualCode(VirtualCode);
-          endpos := High(ACode);
-        end;
-
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viNop;
-        AddVirtualCode(VirtualCode);
-
-        ACode[prevpos].Source.Immediate := High(ACode) - JumpOffset;
-
-        if Assigned(TTopazIfStatement(s).ElseBranch) then
-          AnalyzeStatement(TTopazIfStatement(s).ElseBranch, r);
-
-        if endpos > -1 then
-          ACode[endpos].Source.Immediate := High(ACode) - JumpOffset;
-      end;
-      skWhile: begin
-        startpos := Length(ACode);
-
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viTest;
-        VirtualCode.Source.First := AnalyzeExpression(TTopazWhileStatement(s).Condition, r, false);
-
-        if TTopazWhileStatement(s).Condition.Kind.EmitsVarRef then
-          VirtualCode.Modes[msFirstSource] := rmReference
-        else
-          VirtualCode.Modes[msFirstSource] := rmRegister;
-
-        UpdateVirtualCodeBreakpoint(VirtualCode, s);
-        AddVirtualCode(VirtualCode);
-
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viJumpF;
-        AddVirtualCode(VirtualCode);
-        prevpos := High(ACode);
-
-        AnalyzeStatement(TTopazWhileStatement(s).Body, r);
-
-        VirtualCode.Reset;
-        VirtualCode.Instruction := viJump;
-        VirtualCode.Source.Immediate := startpos - JumpOffset;
-        AddVirtualCode(VirtualCode);
-
-        ACode[prevpos].Source.Immediate := Length(ACode) - JumpOffset;
-      end;
-      skFuncDecl:
-        AnalyzeFuncStatement(TTopazFuncDeclStatement(s));
-      skBasicTypeDecl:
-        AnalyzeBasicTypeDeclStatement(TTopazBasicTypeDeclStatement(s));
-      skRecordUnionDecl:
-        AnalyzeRecordUnionDeclStatement(TTopazRecordUnionDeclStatement(s));
-
-    end;
-
-    ClearRegistry(r);
-  end;
-
-var
-  usedregs: TUsedRegisters = nil;
+  NewState: TTopazXEmitterState;
+  LocalsSnapshot: TTopazXEmitterLocalsStackSnapshot = nil;
 begin
-  prevpos := TTopazSourcePosition.Empty;
   ACode := nil;
-  Registers := TRegisters.Create(False, False, False, False, False, False, False, False);
 
-  AnalyzeStatement(AStatement, usedregs);
+  NewState.Init(Self);
+  NewState.ModuleID := AModuleID;
+
+  if FModuleLocalsStacks.FindOnly(AModuleID, LocalsSnapshot) then
+    NewState.LocalsStack := LocalsSnapshot;
+
+  AnalyzeStatement(AStatement, NewState);
+  OptimizeByteCode(NewState.Code);
+
+  FModuleLocalsStacks[AModuleID] := NewState.LocalsStack;
+
+  ACode := NewState.Code;
 end;
 
 function TTopazXEmitter.GetName(AHash: UInt32): TTopazSourceString;
