@@ -4090,15 +4090,6 @@ begin
     PrevOffset := AState.JumpOffset;
     AState.JumpOffset := Length(AState.Code);
 
-    if Assigned(FuncProto.ReturnXType) then begin
-      VirtualCode.Reset;
-      VirtualCode.Instruction := viVar;
-      VirtualCode.Source.Immediate := {%H-}PtrUInt(@InternalNames[0]);
-      VirtualCode.Destination := GetType(S.Prototype.ReturnType, AState.ModuleID);
-      VirtualCode.Modes[msDestination] := rmReference;
-      AState.AddVirtualCode(VirtualCode);
-    end;
-
     if Assigned(S.Body) then begin
       FuncRegs := Copy(AState.Registers);
       FuncUsedRegs := Copy(AState.UsedRegisters);

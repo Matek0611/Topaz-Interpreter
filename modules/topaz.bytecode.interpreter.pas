@@ -1297,7 +1297,7 @@ type
 
     function Find(const ANameHash: UInt32; out ALocalVar: TTopazXAnyVariable): Boolean;
 
-    function ResultConst: TTopazXAnyVariable;
+    function ResultVariable: TTopazXAnyVariable;
     function VarArgsConst: TTopazXAnyVariable;
     function MapArgsConst: TTopazXAnyVariable;
 
@@ -7024,6 +7024,7 @@ function TTopazXObject.PerformCast(AType: TTopazXType; out
   AResult: TTopazXObject): Boolean;
 begin
   Result := False;
+  AResult := nil;
 
   if AType.IsAuto then begin
     AResult := TTopazXObject.Create(AType);
@@ -7038,11 +7039,12 @@ begin
       TTopazXTypeAutoData(AResult.FTypData).FTypeData := CopyTypData(AResult);
     end;
 
-    //AResult.Connect;
-    AType.FVM.GC.Add(AResult);
     Result := True;
   end else
     Result := FTyp.Cast(Self, AType, AResult);
+
+  if Result then
+    AType.FVM.GC.Add(AResult);
 end;
 
 function TTopazXObject.PerformUnaryOperationEx(const AOperator:
@@ -7438,7 +7440,7 @@ begin
     end;
 end;
 
-function TTopazXChunkLocals.ResultConst: TTopazXAnyVariable;
+function TTopazXChunkLocals.ResultVariable: TTopazXAnyVariable;
 begin
   if (LSize >= 1) and Assigned(L[0].Variable) and (L[0].Variable.NameHash = TopazBasicHashResult) then
     Result := L[0].Variable
@@ -7450,7 +7452,7 @@ function TTopazXChunkLocals.VarArgsConst: TTopazXAnyVariable;
 var
   Offset: Byte = 0;
 begin
-  if Assigned(ResultConst) then
+  if Assigned(ResultVariable) then
     Offset := 1;
 
   if (LSize >= Offset + 1) and Assigned(L[Offset].Variable) and (L[Offset].Variable.NameHash = TopazBasicHashVarArgsIDENTIFIER) then
@@ -7463,7 +7465,7 @@ function TTopazXChunkLocals.MapArgsConst: TTopazXAnyVariable;
 var
   Offset: Byte = 0;
 begin
-  if Assigned(ResultConst) then
+  if Assigned(ResultVariable) then
     Offset := 1;
 
   if Assigned(VarArgsConst) then
@@ -8506,7 +8508,7 @@ begin
   Chunk := AState.ActiveStackFrame.Chunk;
   PrevCode := Chunk.CallerCode;
 
-  ResVar := TTopazXVariable(Chunk.Locals.ResultConst);
+  ResVar := TTopazXVariable(Chunk.Locals.ResultVariable);
   if Assigned(ResVar) then begin
     Obj := ResVar.Value;
     Obj.Connect;
@@ -8646,23 +8648,23 @@ var
   var
     i: SizeInt;
     fn: TTopazXFunctionExternalOverload absolute FuncOvld;
-    extinfo: TTopazExternalFunctionInfo;
-    callres: TTopazExternalFunctionCallResult;
-    freeval: Boolean;
+    ExtInfo: TTopazExternalFunctionInfo;
+    CallRes: TTopazExternalFunctionCallResult;
+    FreeVal: Boolean;
     Obj: TTopazXObject;
   begin
-    extinfo.Address := fn.ExtHandle;
+    ExtInfo.Address := fn.ExtHandle;
 
-    if not Assigned(extinfo.Address) then
+    if not Assigned(ExtInfo.Address) then
       InternalRaiseTopazException(AState, recFunctionCallInside, [fn.FuncName]);
 
-    extinfo.CallingConvention := TTopazExternalCallingConvention(fn.CallingConvention);
-    extinfo.VariadicStart := Length(fn.Prototype.Params.Properties);
-    SetLength(extinfo.Parameters, Length(Args));
+    ExtInfo.CallingConvention := TTopazExternalCallingConvention(fn.CallingConvention);
+    ExtInfo.VariadicStart := Length(fn.Prototype.Params.Properties);
+    SetLength(ExtInfo.Parameters, Length(Args));
     AdjustArgsTypes;
 
     for i := Low(Args) to High(Args) do
-      with extinfo.Parameters[i] do begin
+      with ExtInfo.Parameters[i] do begin
         Flags := 0;
         Size := Args[i].Typ.TypeSize;
         Kind := Args[i].Typ.Kind;
@@ -8671,16 +8673,16 @@ var
           Flags := Flags or tefpByRef;
           Value := @Args[i].FData;
         end else begin
-          Value := Args[i].Typ.GetExternalPointer(Args[i], freeval);
-          if freeval then
+          Value := Args[i].Typ.GetExternalPointer(Args[i], FreeVal);
+          if FreeVal then
             Flags := Flags or tefpFree;
         end;
       end;
 
-    callres := CallExternalFunction(extinfo);
+    CallRes := CallExternalFunction(ExtInfo);
 
-    if not callres.Success then
-      InternalRaiseTopazException(AState, recFunctionCall, [fn.FuncName, callres.ExceptionCode, callres.ExceptionDetails]);
+    if not CallRes.Success then
+      InternalRaiseTopazException(AState, recFunctionCall, [fn.FuncName, CallRes.ExceptionCode, CallRes.ExceptionDetails]);
 
     if not Assigned(fn.Prototype.ReturnXType) then
       exit;
@@ -8689,20 +8691,20 @@ var
 
     case TTopazXType(fn.Prototype.ReturnXType).Kind of
       okSingle:
-        Single(Obj.FData^) := Double(extinfo.Returns[1]);
+        Single(Obj.FData^) := Double(ExtInfo.Returns[1]);
       okDouble:
-        Double(Obj.FData^) := Double(extinfo.Returns[1]);
+        Double(Obj.FData^) := Double(ExtInfo.Returns[1]);
       okCurrency:
-        Currency(Obj.FData^) := Double(extinfo.Returns[1]);
+        Currency(Obj.FData^) := Double(ExtInfo.Returns[1]);
       okRecord, okUnion:
         ; // todo
       okRange:
         ;
       else case Obj.Typ.TypeSize of
-        1: UInt8(Obj.FData^) := {%H-}UInt8(extinfo.Returns[0]);
-        2: UInt16(Obj.FData^) := {%H-}UInt16(extinfo.Returns[0]);
-        4: UInt32(Obj.FData^) := {%H-}UInt32(extinfo.Returns[0]);
-        8: UInt64(Obj.FData^) := {%H-}UInt64(extinfo.Returns[0]);
+        1: UInt8(Obj.FData^) := {%H-}UInt8(ExtInfo.Returns[0]);
+        2: UInt16(Obj.FData^) := {%H-}UInt16(ExtInfo.Returns[0]);
+        4: UInt32(Obj.FData^) := {%H-}UInt32(ExtInfo.Returns[0]);
+        8: UInt64(Obj.FData^) := {%H-}UInt64(ExtInfo.Returns[0]);
       end;
     end;
 
