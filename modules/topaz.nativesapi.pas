@@ -65,6 +65,8 @@ type
     function AsText: UnicodeString;
   end;
 
+  TTopazConsoleColorLevel = (cclNone, ccl16, ccl256, cclTrueColor);
+
 var
   TOPAZ_DEFAULT_PACKAGES_PATH: UnicodeString = '../packages' + DirectorySeparator;
 
@@ -87,6 +89,8 @@ const
 
   ESC_CHAR = #27;
   AEC_START = ESC_CHAR + '[';
+  ESC = ESC_CHAR;
+  CSI = AEC_START;
   AEC_END = 'm';
   AEC_RESET = ESC_CHAR + '[0m';
   AEC_BOLD = AEC_START + '1' + AEC_END;
@@ -140,9 +144,14 @@ const
 
   function TopazHash(const AValue: Pointer; const ASize: SizeUInt): UInt64; inline;
 
+  function HasEnvVar(AName: UnicodeString): Boolean; inline;
+  function EnvVar(AName: UnicodeString): UnicodeString; inline;
+
+  function SystemConsoleColorLevel: TTopazConsoleColorLevel; inline;
+
 implementation
 
-uses Topaz.ErrorCodes, Topaz.CUI;
+uses Topaz.ErrorCodes;
 
 {$ifndef Windows}
 function getwchar: WideChar; cdecl; external 'libc';
@@ -353,7 +362,7 @@ var
       SetLength(rowlines[j], maxlines);
 
       for k := oldsize to maxlines-1 do
-        rowlines[j, k] := Columns[j].Width * ' ';
+        rowlines[j, k] := Columns[j].Width {%H-}* ' ';
     end;
 
     for j := 0 to maxlines-1 do begin
@@ -733,7 +742,7 @@ end;
 function ConsoleRGB(ARed, AGreen, ABlue: Byte; ABackground: Boolean
   ): UnicodeString;
 begin
-  if not TerminalVirtualProcessing or (TTCUIColor.SystemLevel < clTrueColor) then
+  if not TerminalVirtualProcessing or (SystemConsoleColorLevel < cclTrueColor) then
     exit('');
 
   Result := UnicodeFormat(AEC_START + '%d8;2;%d;%d;%dm', [IfThen(ABackground, 4, 3), ARed, AGreen, ABlue]);
@@ -824,7 +833,7 @@ type
     Result := Result or (UInt64(ASize and $FF) shl 56);
   end;
 
-  procedure SipHash2_4(const key: array of UInt64; out res: UInt64); inline;
+  procedure SipHash2_4(const key: array of UInt64; out res: UInt64);
   var
     key0, key1, v0, v1, v2, v3: UInt64;
     i, fblocks: SizeUInt;
@@ -856,6 +865,77 @@ type
 begin
   Result := 0;
   SipHash2_4(TopazHashSeed, Result);
+end;
+
+function HasEnvVar(AName: UnicodeString): Boolean;
+begin
+  Result := GetEnvironmentVariable(AName) <> '';
+end;
+
+function EnvVar(AName: UnicodeString): UnicodeString;
+begin
+  Result := GetEnvironmentVariable(AName);
+end;
+
+var
+  SysConsoleColLvl: TTopazConsoleColorLevel = cclNone;
+
+function SystemConsoleColorLevel: TTopazConsoleColorLevel;
+begin
+  Result := SysConsoleColLvl;
+end;
+
+function DetermineSystemColorLevel: TTopazConsoleColorLevel;
+var
+  TermVersion: LongInt;
+begin
+  Result := cclNone;
+
+  if (EnvVar('TERM') = 'dumb') then
+    exit;
+
+  if (HasEnvVar('TF_BUILD') and HasEnvVar('AGENT_NAME')) then
+    exit(ccl16);
+
+  {$ifdef Windows}
+  if (Win32MajorVersion >= 10) and (Win32BuildNumber >= 10586) then begin
+    if Win32BuildNumber >= 14931 then
+      exit(cclTrueColor)
+    else
+      exit(ccl256);
+  end else exit(ccl16);
+  {$endif}
+
+  if HasEnvVar('CI') then
+    case EnvVar('CI') of
+      'TRAVIS', 'APPVEYOR', 'GITLAB_CI', 'BUILDKITE', 'DRONE':
+        exit(ccl16);
+      'GITHUB_ACTIONS', 'GITEA_ACTIONS', 'CIRCLECI':
+        exit(cclTrueColor);
+      else exit;
+    end;
+
+  if (EnvVar('COLORTERM') = 'truecolor') or (EnvVar('TERM') = 'xterm-kitty') then
+    exit(cclTrueColor);
+
+  if HasEnvVar('TERM_PROGRAM') then
+    case EnvVar('TERM_PROGRAM') of
+      'Apple_Terminal':
+        exit(ccl256);
+      'iTerm.app': begin
+        if TryStrToInt(String(EnvVar('TERM_PROGRAM_VERSION')).Split('.')[0], TermVersion) then
+          if TermVersion >= 3 then
+            exit(cclTrueColor)
+          else
+            exit(ccl256);
+      end;
+    end;
+
+  if Pos('-256', EnvVar('TERM')) > 0 then
+    exit(ccl256);
+
+  if HasEnvVar('COLORTERM') or TextHas(EnvVar('TERM'), ['screen', 'xterm', 'vt100', 'vt220', 'rxvt', 'color', 'ansi', 'cygwin', 'linux']) then
+    exit(ccl16);
 end;
 
 procedure SetupVirtualTerminalMode;
@@ -948,6 +1028,8 @@ initialization
   Randomize;
   TopazHashSeed[0] := Random(High(Int64));
   TopazHashSeed[1] := Random(High(Int64));
+
+  SysConsoleColLvl := DetermineSystemColorLevel;
 
 end.
 

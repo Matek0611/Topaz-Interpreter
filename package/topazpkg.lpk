@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="33">
+    <Files Count="34">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -162,6 +162,10 @@
         <Filename Value="..\modules\topaz.universalassembly.pas"/>
         <UnitName Value="Topaz.UniversalAssembly"/>
       </Item33>
+      <Item34>
+        <Filename Value="..\modules\topaz.tui.pas"/>
+        <UnitName Value="topaz.tui"/>
+      </Item34>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">
