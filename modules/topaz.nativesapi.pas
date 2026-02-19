@@ -130,6 +130,7 @@ const
   function ConsoleReadChar: UnicodeChar;
   function ConsoleReadLine: UnicodeString;
   function ConsoleRead: UnicodeString;
+  function ConsoleReadBuffer(var ABuffer: array of UnicodeChar): Boolean;
   procedure ConsoleWrite(AText: UnicodeString; AStyle: UnicodeString = '');
   procedure ConsoleWriteLine(AText: UnicodeString; AStyle: UnicodeString = ''); inline;
   procedure ConsoleFlushFast;
@@ -155,7 +156,12 @@ uses Topaz.ErrorCodes;
 
 {$ifndef Windows}
 function getwchar: WideChar; cdecl; external 'libc';
+function fgetws(s: PWideChar; n: Integer; stream: Pointer): PWideChar; cdecl; external 'libc';
+function fdopen(fd: Integer; mode: PChar): Pointer; cdecl; external 'libc';
 procedure setlocale(cat: integer; p: pchar); cdecl; external 'libc';
+
+var
+  CStdIn: Pointer;
 
 const
   WEOF = WideChar($FFFF);
@@ -444,7 +450,7 @@ begin
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-p' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--packages', TopazHelpInfo[10], TopazHelpInfo[11]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-v' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--verbosity', TopazHelpInfo[12], TopazHelpInfo[13]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '--virtual-terminal', '-', TopazHelpInfo[14]]);
-  table.AddRow([ConsoleAEC(AEC_ITALIC) + '--cui-repl', '-', TopazHelpInfo[15]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '--tui', '-', TopazHelpInfo[15]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-c' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--code', TopazHelpInfo[16], TopazHelpInfo[17]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[18]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-d' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--disassemble', TopazHelpInfo[19] + '*', TopazHelpInfo[20]]);
@@ -606,6 +612,22 @@ begin
   {$ifdef Windows}
   if ((nread = 0) and (c in [#0..#6]) and (Result = '')) or KeyboardInterrupted then
     raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+  {$endif}
+end;
+
+function ConsoleReadBuffer(var ABuffer: array of UnicodeChar): Boolean;
+{$ifdef Windows}
+var
+  nread: DWORD = 0;
+{$endif}
+begin
+  {$ifdef Windows}
+  Result := ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), ABuffer, Length(ABuffer), nread, nil);
+  if nread < Length(ABuffer) then
+    ABuffer[nread] := #0;
+  {$else}
+  FillChar(ABuffer[0], Length(ABuffer) * SizeOf(UnicodeChar), 0);
+  Result := Assigned(fgetws(ABuffer, Length(ABuffer), CStdIn));
   {$endif}
 end;
 
@@ -1015,6 +1037,7 @@ initialization
   SysSetCtrlBreakHandler(@TopazBreakHandler);
   {$else}
   setlocale(LC_ALL, PChar(''));
+  CStdIn := fdopen(StdInputHandle, 'r');
   FpSignal(SIGINT, @TopazBreakHandler);
   {$endif}
 
@@ -1030,6 +1053,7 @@ initialization
   TopazHashSeed[1] := Random(High(Int64));
 
   SysConsoleColLvl := DetermineSystemColorLevel;
+  TerminalVirtualProcessing := SysConsoleColLvl > ccl16;
 
 end.
 

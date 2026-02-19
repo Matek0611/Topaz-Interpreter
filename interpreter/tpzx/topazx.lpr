@@ -24,7 +24,7 @@ uses
   Windows,
   {$endif}
   Classes, SysUtils, CustApp, Math,
-  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.CUI, Topaz.UI,
+  Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.TUI, Topaz.UI,
   Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types;
 
 {$R *.res}
@@ -38,7 +38,8 @@ type
     VM: TTopazXVirtualMachine;
     UserCode, UserInput: TTopazSourceString;
     Interactive: Boolean;
-    CUIEnabled: Boolean;
+    TUIEnabled: Boolean;
+    TUITerminal: TTUITerminal;
     DisasmFile: TTopazSourceString;
 
     procedure DoRun; override;
@@ -122,8 +123,8 @@ begin
       TopazApplication^.UpdateEvents;
     {$endif}
 
-    if CUIEnabled then begin
-      //...
+    if TUIEnabled then begin
+      TUITerminal.Start;
 
       Terminate;
       exit;
@@ -134,7 +135,7 @@ begin
     while VM.IsAsyncCodeRunning do
       TThread.Yield;
 
-    ConsoleWrite('>>> ', ConsoleRGB(255, 124, 0));
+    ConsoleWrite('>>> ', ConsoleRGB(255, 124, 0){%H-});
 
     UserInput := ConsoleReadLine + LineEnding;
     txt := Trim(UserInput);
@@ -153,7 +154,7 @@ begin
       if VM.LastError.Kind = ETopazExit then
         Terminate(VM.LastError.Code)
       else begin
-        ConsoleErrorLine(VM.LastError.Message, ConsoleRGB(255, 0, 0));
+        ConsoleErrorLine(VM.LastError.Message, ConsoleRGB(255, 0, 0){%H-});
 
         if not Interactive then
           Terminate(VM.LastError.Code);
@@ -202,11 +203,15 @@ begin
   if HasOption('virtual-terminal') then
     TerminalVirtualProcessing := true;
 
-  CUIEnabled := False;//HasOption('cui-repl');
+  TUIEnabled := HasOption('tui');
+  TUITerminal := nil;
+
+  if TUIEnabled then
+    TUITerminal := TTUITerminal.Create;
 
   VM := TTopazXVirtualMachine.Create;
 
-  if Interactive and CUIEnabled then
+  if Interactive and TUIEnabled then
     VM.OnWarning := @CUIVMWarningEvent
   else
     VM.OnWarning := @VMWarningEvent;
@@ -239,7 +244,7 @@ begin
   if HasOption('d', 'disassemble') then begin
     VM.OnByteCodeEmitted := @VMByteCodeEmittedEvent;
 
-    if Interactive and CUIEnabled then
+    if Interactive and TUIEnabled then
       VM.OnByteCodeEmitted := @CUIVMByteCodeEmittedEvent
     else begin
       DisasmFile := Trim(GetOptionValue('d', 'disassemble')){%H-}.DeQuotedString;
@@ -272,6 +277,9 @@ end;
 
 destructor TTopazXApplication.Destroy;
 begin
+  if Assigned(TUITerminal) then
+    TUITerminal.Free;
+
   VM.Free;
 
   inherited Destroy;

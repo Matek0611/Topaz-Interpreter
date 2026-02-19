@@ -143,6 +143,8 @@ type
   TTUISurfaceTextAlignment = (staLeft, staCenter, staRight);
   TTUISurfaceTextLayout = (stlTop, stlCenter, stlBottom);
 
+  PTUISurface = ^TTUISurface;
+
   { TTUISurface }
 
   TTUISurface = record
@@ -157,6 +159,7 @@ type
     procedure Offset(const ALeft, ATop: LongInt);
 
     procedure UpdatePixel(const AX, AY: LongInt; const APixel: TTUIPixel); inline;
+    procedure Draw(const ASurface: PTUISurface);
 
     procedure Clear; inline;
     procedure FillRect(ARect: TRect; APixel: TTUIPixel);
@@ -171,7 +174,32 @@ type
       ATextLayout: TTUISurfaceTextLayout = stlTop);
   end;
 
-  PTUISurface = ^TTUISurface;
+  TTUITerminalEventKind = (
+    teNone,
+    teKeyPressed, teShiftStateChanged,
+    teMouseDown, teMouseUp, teMouseMove, teMouseWheel, teMouseDblClick,
+    teResized,
+    teInvalidate, teClosed
+  );
+
+  TTUITerminalMouseWheel = (mwUp, mwDown, mwLeft, mwRight);
+  TTUITerminalMouseWheels = set of TTUITerminalMouseWheel;
+  TTUITerminalMouseButton = (mbLeft, mbRight, mbMiddle, mbExtra1, mbExtra2);
+  TTUITerminalMouseButtons = set of TTUITerminalMouseButton;
+
+  { TTUIEvent }
+
+  TTUIEvent = packed record
+  public
+    case Kind: TTUITerminalEventKind of
+      teNone, teClosed: ();
+      teKeyPressed, teShiftStateChanged:
+        (Character: UnicodeChar; ShiftState: TShiftState; Key: Word);
+      teMouseDown, teMouseUp, teMouseMove, teMouseWheel, teMouseDblClick:
+        (MousePosition: TPoint; MouseButton: TTUITerminalMouseButtons;
+        MouseWheel: TTUITerminalMouseWheels);
+      teResized: (Width, Height: Integer);
+  end;
 
   TTUIComponent = class;
   TTUIComponents = array of TTUIComponent;
@@ -186,7 +214,31 @@ type
     constructor Create;
 
     procedure Draw(const ASurface: PTUISurface);
+    procedure Render;
+    procedure ProcessEvent(var AEvent: TTUIEvent); virtual;
+
     procedure Redraw; virtual;
+    procedure Close; virtual;
+    procedure KeyPress(ACharacter: UnicodeChar; AShiftState: TShiftState;
+      AKey: Word); virtual;
+    procedure ShiftStateChange(ACharacter: UnicodeChar; AShiftState: TShiftState;
+      AKey: Word); virtual;
+    procedure MouseDown(AMousePosition: TPoint;
+      AMouseButton: TTUITerminalMouseButtons;
+      AMouseWheel: TTUITerminalMouseWheels); virtual;
+    procedure MouseUp(AMousePosition: TPoint;
+      AMouseButton: TTUITerminalMouseButtons;
+      AMouseWheel: TTUITerminalMouseWheels); virtual;
+    procedure MouseMove(AMousePosition: TPoint;
+      AMouseButton: TTUITerminalMouseButtons;
+      AMouseWheel: TTUITerminalMouseWheels); virtual;
+    procedure MouseWheel(AMousePosition: TPoint;
+      AMouseButton: TTUITerminalMouseButtons;
+      AMouseWheel: TTUITerminalMouseWheels); virtual;
+    procedure MouseDblClick(AMousePosition: TPoint;
+      AMouseButton: TTUITerminalMouseButtons;
+      AMouseWheel: TTUITerminalMouseWheels); virtual;
+    procedure Resize(AWidth, AHeight: Integer); virtual;
 
     property Surface: TTUISurface read FSurface;
     property Children: TTUIComponents read FChildren;
@@ -195,13 +247,29 @@ type
   { TTUIScreen }
 
   TTUIScreen = class(TTUIComponent)
-
+  public
+    procedure FitTerminalSize;
   end;
 
   { TTUITerminal }
 
   TTUITerminal = class
+  private
+    FBuffer: array[0..63] of UnicodeChar;
+    FRunning: Boolean;
+    FScreen: TTUIScreen;
+  protected
+    procedure Update;
+  public
+    constructor Create; reintroduce;
+    destructor Destroy; override;
 
+    procedure Render; inline;
+    procedure Start;
+    procedure Stop;
+
+    property Running: Boolean read FRunning;
+    property Screen: TTUIScreen read FScreen;
   end;
 
 implementation
@@ -331,6 +399,59 @@ begin
   Content[AY * Bounds.Width + AX] := APixel;
 end;
 
+procedure TTUISurface.Draw(const ASurface: PTUISurface);
+var
+  SrcPtr, DstPtr: PTUIPixel;
+  SrcStride, DstStride: NativeInt;
+  CopyLeft, CopyTop: NativeInt;
+  CopyWidth, CopyHeight: NativeInt;
+  SrcStartX, SrcStartY: NativeInt;
+  y: NativeInt;
+begin
+  if (ASurface = nil) or (Bounds.Width <= 0) or (Bounds.Height <= 0) then
+    exit;
+
+  CopyLeft := Bounds.Left;
+  CopyTop := Bounds.Top;
+  CopyWidth := Bounds.Width;
+  CopyHeight := Bounds.Height;
+
+  if CopyLeft < 0 then begin
+    SrcStartX := -CopyLeft;
+    Dec(CopyWidth, SrcStartX);
+    CopyLeft := 0;
+  end else
+    SrcStartX := 0;
+
+  if CopyTop < 0 then begin
+    SrcStartY := -CopyTop;
+    Dec(CopyHeight, SrcStartY);
+    CopyTop := 0;
+  end else
+    SrcStartY := 0;
+
+  if CopyLeft + CopyWidth > ASurface^.Bounds.Width then
+    CopyWidth := ASurface^.Bounds.Width - CopyLeft;
+
+  if CopyTop + CopyHeight > ASurface^.Bounds.Height then
+    CopyHeight := ASurface^.Bounds.Height - CopyTop;
+
+  if (CopyWidth <= 0) or (CopyHeight <= 0) then
+    exit;
+
+  SrcStride := Bounds.Width;
+  DstStride := ASurface^.Bounds.Width;
+  SrcPtr := @Content[SrcStartY * SrcStride + SrcStartX];
+  DstPtr := @ASurface^.Content[CopyTop * DstStride + CopyLeft];
+
+  for y := 0 to CopyHeight - 1 do begin
+    Move(SrcPtr^, DstPtr^, CopyWidth * SizeOf(TTUIPixel));
+
+    Inc(SrcPtr, SrcStride);
+    Inc(DstPtr, DstStride);
+  end;
+end;
+
 procedure TTUISurface.Clear;
 begin
   FillRect(TRect.Create(0, 0, Bounds.Width, Bounds.Height), TUIEmptyPixel);
@@ -419,8 +540,7 @@ begin
   CurrentY := AFrom.Y;
 
   while True do begin
-    if (CurrentX >= 0) and (CurrentX < Bounds.Width) and (CurrentY >= 0) and (CurrentY < Bounds.Height) then
-      UpdatePixel(CurrentX, CurrentY, APixel);
+    UpdatePixel(CurrentX, CurrentY, APixel);
 
     if (CurrentX >= ATo.X) and (CurrentY >= ATo.Y) then
       break;
@@ -442,8 +562,67 @@ end;
 procedure TTUISurface.WriteText(const AText: UnicodeString; ARect: TRect;
   APixel: TTUIPixel; ATextAlignment: TTUISurfaceTextAlignment;
   ATextLayout: TTUISurfaceTextLayout);
+var
+  TextLen: LongInt;
+  StartX, StartY: LongInt;
+  VisibleWidth: LongInt;
+  SurfWidth: LongInt;
+  P: PTUIPixel;
+  x: LongInt;
 begin
+  TextLen := Length(AText);
 
+  if (TextLen = 0) or (ARect.Width <= 0) or (ARect.Height <= 0) then
+    exit;
+
+  SurfWidth := Bounds.Width;
+
+  case ATextLayout of
+    stlTop:
+      StartY := ARect.Top;
+    stlCenter:
+      StartY := ARect.Top + (ARect.Height div 2);
+    stlBottom:
+      StartY := ARect.Bottom - 1;
+  end;
+
+  if (StartY < 0) or (StartY >= Bounds.Height) then
+    exit;
+
+  case ATextAlignment of
+    staLeft:
+      StartX := ARect.Left;
+    staCenter:
+      StartX := ARect.Left + (ARect.Width - TextLen) div 2;
+    staRight:
+      StartX := ARect.Right - TextLen;
+  end;
+
+  x := 0;
+
+  if StartX < 0 then begin
+    x := -StartX;
+    Inc(StartX, x);
+  end;
+
+  VisibleWidth := TextLen - x;
+
+  if StartX + VisibleWidth > Bounds.Width then
+    VisibleWidth := Bounds.Width - StartX;
+
+  if VisibleWidth <= 0 then
+    exit;
+
+  P := @Content[StartY * SurfWidth + StartX];
+
+  while VisibleWidth > 0 do begin
+    APixel.Code := AText[x + 1];
+    P^ := APixel;
+
+    Inc(P);
+    Inc(x);
+    Dec(VisibleWidth);
+  end;
 end;
 
 { TTUIComponent }
@@ -455,13 +634,186 @@ begin
 end;
 
 procedure TTUIComponent.Draw(const ASurface: PTUISurface);
+var
+  i: SizeInt;
 begin
+  FSurface.Draw(ASurface);
 
+  for i := Low(FChildren) to High(FChildren) do
+    FChildren[i].Draw(ASurface);
+end;
+
+procedure TTUIComponent.Render;
+var
+  i: SizeInt;
+begin
+  Redraw;
+
+  for i := Low(FChildren) to High(FChildren) do
+    FChildren[i].Redraw;
+end;
+
+procedure TTUIComponent.ProcessEvent(var AEvent: TTUIEvent);
+begin
+  case AEvent.Kind of
+    teClosed:
+      Close;
+    teKeyPressed:
+      KeyPress(AEvent.Character, AEvent.ShiftState, AEvent.Key);
+    teShiftStateChanged:
+      ShiftStateChange(AEvent.Character, AEvent.ShiftState, AEvent.Key);
+    teMouseDown:
+      MouseDown(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+    teMouseUp:
+      MouseUp(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+    teMouseMove:
+      MouseMove(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+    teMouseWheel:
+      MouseWheel(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+    teMouseDblClick:
+      MouseDblClick(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+    teResized: begin
+      FSurface.Resize(AEvent.Width, AEvent.Height);
+      Resize(AEvent.Width, AEvent.Height);
+      Redraw;
+    end;
+  end;
 end;
 
 procedure TTUIComponent.Redraw;
 begin
+  //
+end;
 
+procedure TTUIComponent.Close;
+begin
+  //
+end;
+
+procedure TTUIComponent.KeyPress(ACharacter: UnicodeChar;
+  AShiftState: TShiftState; AKey: Word);
+begin
+  //
+end;
+
+procedure TTUIComponent.ShiftStateChange(ACharacter: UnicodeChar;
+  AShiftState: TShiftState; AKey: Word);
+begin
+  //
+end;
+
+procedure TTUIComponent.MouseDown(AMousePosition: TPoint;
+  AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+begin
+  //
+end;
+
+procedure TTUIComponent.MouseUp(AMousePosition: TPoint;
+  AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+begin
+  //
+end;
+
+procedure TTUIComponent.MouseMove(AMousePosition: TPoint;
+  AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+begin
+  //
+end;
+
+procedure TTUIComponent.MouseWheel(AMousePosition: TPoint;
+  AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+begin
+  //
+end;
+
+procedure TTUIComponent.MouseDblClick(AMousePosition: TPoint;
+  AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+begin
+  //
+end;
+
+procedure TTUIComponent.Resize(AWidth, AHeight: Integer);
+begin
+  //
+end;
+
+{ TTUIScreen }
+
+procedure TTUIScreen.FitTerminalSize;
+var
+  NewWidth, NewHeight: Integer;
+{$ifdef Windows}
+  HOut: THandle;
+  Csbi: TConsoleScreenBufferInfo;
+{$else}
+  ws: winsize;
+{$endif}
+begin
+  {$ifdef Windows}
+  HOut := GetStdHandle(STD_OUTPUT_HANDLE);
+
+  if (HOut = INVALID_HANDLE_VALUE) or not GetConsoleScreenBufferInfo(HOut, Csbi) then
+    exit;
+
+  NewWidth  := Csbi.srWindow.Right - Csbi.srWindow.Left + 1;
+  NewHeight := Csbi.srWindow.Bottom - Csbi.srWindow.Top + 1;
+  {$else}
+  if fpIOCtl(StdOutputHandle, TIOCGWINSZ, @ws) <> 0 then
+    exit;
+
+  NewWidth  := ws.ws_col;
+  NewHeight := ws.ws_row;
+  {$endif}
+
+  if (NewWidth <= 0) or (NewHeight <= 0) or (FSurface.Bounds.Width = NewWidth) and
+    (FSurface.Bounds.Height = NewHeight) then exit;
+
+  FSurface.Resize(NewWidth, NewHeight);
+  Resize(NewWidth, NewHeight);
+  Redraw;
+end;
+
+{ TTUITerminal }
+
+procedure TTUITerminal.Update;
+begin
+
+end;
+
+constructor TTUITerminal.Create;
+begin
+  inherited Create;
+
+  Stop;
+
+  FScreen := TTUIScreen.Create;
+end;
+
+destructor TTUITerminal.Destroy;
+begin
+  Stop;
+  FScreen.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTUITerminal.Render;
+begin
+  FScreen.Render;
+end;
+
+procedure TTUITerminal.Start;
+begin
+  FScreen.FitTerminalSize;
+  FRunning := True;
+
+  while FRunning and ConsoleReadBuffer(FBuffer) do
+    Update;
+end;
+
+procedure TTUITerminal.Stop;
+begin
+  FRunning := False;
 end;
 
 end.
