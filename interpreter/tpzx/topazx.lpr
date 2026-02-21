@@ -43,6 +43,7 @@ type
     DisasmFile: TTopazSourceString;
 
     procedure DoRun; override;
+    procedure SetupTUI;
   public
     constructor Create(TheOwner: TComponent); override;
     destructor Destroy; override;
@@ -187,6 +188,39 @@ begin
   end;
 end;
 
+procedure TTopazXApplication.SetupTUI;
+var
+  mi: TTUIMenuItem;
+
+  procedure SetupMainMenu;
+  begin
+    mi := TTUIMenuItem.Create(nil);
+    mi.Caption := 'File';
+    TUITerminal.Screen.MainMenu.Items.Add(mi);
+    mi := TTUIMenuItem.Create(nil);
+    mi.Caption := 'Edit';
+    TUITerminal.Screen.MainMenu.Items.Add(mi);
+    mi := TTUIMenuItem.Create(nil);
+    mi.Caption := 'View';
+    TUITerminal.Screen.MainMenu.Items.Add(mi);
+    mi := TTUIMenuItem.Create(nil);
+    mi.Caption := 'Code';
+    TUITerminal.Screen.MainMenu.Items.Add(mi);
+    mi := TTUIMenuItem.Create(nil);
+    mi.Caption := 'Build';
+    TUITerminal.Screen.MainMenu.Items.Add(mi);
+    mi := TTUIMenuItem.Create(nil);
+    mi.Caption := 'Window';
+    TUITerminal.Screen.MainMenu.Items.Add(mi);
+    mi := TTUIMenuItem.Create(nil);
+    mi.Caption := 'Help';
+    TUITerminal.Screen.MainMenu.Items.Add(mi);
+  end;
+
+begin
+  SetupMainMenu;
+end;
+
 constructor TTopazXApplication.Create(TheOwner: TComponent);
 var
   pom: String;
@@ -206,8 +240,10 @@ begin
   TUIEnabled := HasOption('tui');
   TUITerminal := nil;
 
-  if TUIEnabled then
+  if TUIEnabled then begin
     TUITerminal := TTUITerminal.Create;
+    SetupTUI;
+  end;
 
   VM := TTopazXVirtualMachine.Create;
 

@@ -92,7 +92,14 @@ const
   ESC = ESC_CHAR;
   CSI = AEC_START;
   AEC_END = 'm';
-  AEC_RESET = ESC_CHAR + '[0m';
+  AEC_RESET = CSI + '0m';
+  AEC_RESET_CURSOR = CSI + 'H';
+  AEC_CLEAR_SCREEN = CSI + '2J';
+  AEC_CLEAR_SCROLLBACK = CSI + '3J';
+  AEC_ALTERNATE_BUFFER = CSI + '?1049';
+  AEC_ALTERNATE_BUFFER_ON = AEC_ALTERNATE_BUFFER + 'h';
+  AEC_ALTERNATE_BUFFER_OFF = AEC_ALTERNATE_BUFFER + 'l';
+  AEC_EVENTS = CSI + '?1000h' + CSI + '?1002h' + CSI + '?1003h' + CSI + '?1006h';
   AEC_BOLD = AEC_START + '1' + AEC_END;
   AEC_ITALIC = AEC_START + '3' + AEC_END;
   AEC_UNDERLINE = AEC_START + '4' + AEC_END;
@@ -156,12 +163,7 @@ uses Topaz.ErrorCodes;
 
 {$ifndef Windows}
 function getwchar: WideChar; cdecl; external 'libc';
-function fgetws(s: PWideChar; n: Integer; stream: Pointer): PWideChar; cdecl; external 'libc';
-function fdopen(fd: Integer; mode: PChar): Pointer; cdecl; external 'libc';
 procedure setlocale(cat: integer; p: pchar); cdecl; external 'libc';
-
-var
-  CStdIn: Pointer;
 
 const
   WEOF = WideChar($FFFF);
@@ -616,19 +618,100 @@ begin
 end;
 
 function ConsoleReadBuffer(var ABuffer: array of UnicodeChar): Boolean;
-{$ifdef Windows}
 var
-  nread: DWORD = 0;
+  ByteBuf: array[0..255] of Byte;
+  BytesRead: Integer;
+  i, o: Integer;
+  b: Byte;
+  CodePoint: Cardinal;
+{$ifdef Windows}
+  ReadCount: DWORD = 0;
 {$endif}
 begin
+  Result := False;
+  if Length(ABuffer) = 0 then
+    exit;
+
+  FillChar(ABuffer[0], Length(ABuffer) * SizeOf(ABuffer[0]), 0);
+
   {$ifdef Windows}
-  Result := ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), ABuffer, Length(ABuffer), nread, nil);
-  if nread < Length(ABuffer) then
-    ABuffer[nread] := #0;
+  if not ReadFile(GetStdHandle(STD_INPUT_HANDLE), ByteBuf, SizeOf(ByteBuf), ReadCount, nil) then
+    exit;
+  BytesRead := ReadCount;
   {$else}
-  FillChar(ABuffer[0], Length(ABuffer) * SizeOf(UnicodeChar), 0);
-  Result := Assigned(fgetws(ABuffer, Length(ABuffer), CStdIn));
+  BytesRead := fpRead(StdInputHandle, @ByteBuf[0], SizeOf(ByteBuf));
+  if BytesRead <= 0 then
+    exit;
   {$endif}
+
+  i := 0;
+  o := 0;
+
+  while (i < BytesRead) and (o < Length(ABuffer)) do begin
+    b := ByteBuf[i];
+
+    if b < $80 then
+    begin
+      ABuffer[o] := UnicodeChar(b);
+      Inc(i);
+      Inc(o);
+      continue;
+    end;
+
+    if (b and $E0) = $C0 then begin
+      if i + 1 >= BytesRead then
+        break;
+
+      CodePoint := ((b and $1F) shl 6) or (ByteBuf[i+1] and $3F);
+
+      ABuffer[o] := UnicodeChar(CodePoint);
+      Inc(i, 2);
+      Inc(o);
+      continue;
+    end;
+
+    if (b and $F0) = $E0 then begin
+      if i + 2 >= BytesRead then
+        break;
+
+      CodePoint := ((b and $0F) shl 12) or ((ByteBuf[i+1] and $3F) shl 6) or
+        (ByteBuf[i+2] and $3F);
+
+      ABuffer[o] := UnicodeChar(CodePoint);
+      Inc(i, 3);
+      Inc(o);
+      continue;
+    end;
+
+    if (b and $F8) = $F0 then begin
+      if i + 3 >= BytesRead then
+        break;
+
+      CodePoint := ((b and $07) shl 18) or ((ByteBuf[i+1] and $3F) shl 12) or
+        ((ByteBuf[i+2] and $3F) shl 6) or (ByteBuf[i+3] and $3F);
+
+      Dec(CodePoint, $10000);
+
+      if o + 1 >= Length(ABuffer) then
+        break;
+
+      ABuffer[o] :=
+        UnicodeChar($D800 or (CodePoint shr 10));
+      ABuffer[o+1] :=
+        UnicodeChar($DC00 or (CodePoint and $3FF));
+
+      Inc(i, 4);
+      Inc(o, 2);
+      continue;
+    end;
+
+    Inc(i);
+  end;
+
+  if o < Length(ABuffer) then
+    ABuffer[o] := #0;
+
+  Result := o > 0;
 end;
 
 procedure ConsoleWrite(AText: UnicodeString; AStyle: UnicodeString);
@@ -1037,7 +1120,6 @@ initialization
   SysSetCtrlBreakHandler(@TopazBreakHandler);
   {$else}
   setlocale(LC_ALL, PChar(''));
-  CStdIn := fdopen(StdInputHandle, 'r');
   FpSignal(SIGINT, @TopazBreakHandler);
   {$endif}
 
