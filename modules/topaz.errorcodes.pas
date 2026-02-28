@@ -50,6 +50,22 @@ type
     wcBigPtrSize
   );
 
+  { TTopazTUIStrings }
+
+  TTUIStrings = class sealed
+  public class var
+    MenuBar: record
+      &File, Edit, View, Code, Build, Window, Help: UnicodeString;
+    end;
+    &File: record
+      NewModule, NewPackage: UnicodeString;
+      Save, SaveAll, SaveAs: UnicodeString;
+      Open, OpenRecent: UnicodeString;
+      Settings: UnicodeString;
+      &Exit: UnicodeString;
+    end;
+  end;
+
 var
   TopazErrorPositionDescription,
   TopazSyntaxErrorName, TopazRuntimeErrorName, TopazWarningName,
@@ -189,6 +205,28 @@ begin
   TopazHintDirectivesMessages[hdPlatform] := 'Element "%s" is not portable';
   TopazHintDirectivesMessages[hdMessage] := 'Element "%s" is described';
   TopazHintDirectivesMessages[hdWarning] := '';
+
+  with TTUIStrings.MenuBar do begin
+    &File := '&File';
+    Edit := '&Edit';
+    View := '&View';
+    Code := '&Code';
+    Build := '&Build';
+    Window := '&Window';
+    Help := '&Help';
+  end;
+
+  with TTUIStrings.&File do begin
+    NewModule := 'New &Module';
+    NewPackage := 'New Packa&ge';
+    Save := '&Save';
+    SaveAll := 'Save &All';
+    SaveAs := 'Sa&ve As';
+    Open := '&Open';
+    OpenRecent := 'Open &Recent';
+    Settings := 'Se&ttings';
+    &Exit := '&Exit';
+  end;
 end;
 
 procedure TranslateErrorsResPOLISH;
@@ -286,6 +324,28 @@ begin
   TopazHintDirectivesMessages[hdPlatform] := 'Element „%s” jest zależny od danej platformy';
   TopazHintDirectivesMessages[hdMessage] := 'Element „%s” jest opisany';
   TopazHintDirectivesMessages[hdWarning] := '';
+
+  with TTUIStrings.MenuBar do begin
+    &File := '&Plik';
+    Edit := '&Edycja';
+    View := '&Widok';
+    Code := '&Kod';
+    Build := '&Budowanie';
+    Window := '&Okno';
+    Help := 'Po&moc';
+  end;
+
+  with TTUIStrings.&File do begin
+    NewModule := 'Nowy &moduł';
+    NewPackage := 'Nowy pa&kiet';
+    Save := '&Zapisz';
+    SaveAll := 'Zapisz &wszystko';
+    SaveAs := 'Za&pisz jako';
+    Open := 'Otw&órz';
+    OpenRecent := 'Ostatnio &otwierane';
+    Settings := 'U&stawienia';
+    &Exit := '&Wyjdź';
+  end;
 end;
 
 procedure TranslateErrorsResSYSTEM; inline;

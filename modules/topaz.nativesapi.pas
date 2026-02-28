@@ -94,6 +94,8 @@ const
   AEC_END = 'm';
   AEC_RESET = CSI + '0m';
   AEC_RESET_CURSOR = CSI + 'H';
+  AEC_HIDE_CURSOR = CSI + '?25l';
+  AEC_SHOW_CURSOR = CSI + '?25h';
   AEC_CLEAR_SCREEN = CSI + '2J';
   AEC_CLEAR_SCROLLBACK = CSI + '3J';
   AEC_ALTERNATE_BUFFER = CSI + '?1049';
@@ -126,6 +128,8 @@ const
   CONSOLE_TABLE_FOOTER_RIGHT = #$2518;
   CONSOLE_TABLE_FOOTER_MIDDLE = #$2534;
 
+  scMeta = $1000;
+
   function TopazVersionText: UnicodeString;
   function TopazHelpText: UnicodeString;
 
@@ -154,6 +158,9 @@ const
 
   function HasEnvVar(AName: UnicodeString): Boolean; inline;
   function EnvVar(AName: UnicodeString): UnicodeString; inline;
+
+  function ShortcutAsText(const AShortCut: TShortCut): UnicodeString;
+  function KeyToShortcut(const AKey: Word; const AShift: TShiftState): TShortCut;
 
   function SystemConsoleColorLevel: TTopazConsoleColorLevel; inline;
 
@@ -980,6 +987,86 @@ end;
 function EnvVar(AName: UnicodeString): UnicodeString;
 begin
   Result := GetEnvironmentVariable(AName);
+end;
+
+function ShortcutAsText(const AShortCut: TShortCut): UnicodeString;
+var
+  Key: Byte;
+  Shift: Byte;
+begin
+  Result := '';
+
+  if AShortCut = 0 then
+    exit;
+
+  if (AShortCut and scShift) <> 0 then
+    Result += #$21E7;
+  if (AShortCut and scCtrl) <> 0 then
+    Result += #$2303;
+  if (AShortCut and scAlt) <> 0 then
+    Result += {$ifdef Darwin}#$2325{$else}#$2387{$endif};
+  if (AShortCut and scMeta) <> 0 then
+    Result += {$ifdef Darwin}#$2318{$else}#$229E{$endif};
+
+  Key := AShortCut and $FF;
+
+  case Key of
+    Ord('A')..Ord('Z'):
+      Result += WideChar(Key);
+    Ord('0')..Ord('9'):
+      Result += WideChar(Key);
+    $70..$87:
+      Result += 'F' {%H-}+ IntToStr(Key - $70 + 1);
+    $0D:
+      Result += #$21B5;
+    $20:
+      Result += #$2423;
+    $09:
+      Result += #$21B9;
+    $1B:
+      Result += #$238B;
+    $08:
+      Result += #$232B;
+    $2E:
+      Result += #$2421;
+    $26:
+      Result += #$2191;
+    $28:
+      Result += #$2193;
+    $25:
+      Result += #$2190;
+    $27:
+      Result += #$2192;
+    $2D:
+      Result += 'Ins';
+    $24:
+      Result += #$212F;
+    $23:
+      Result += #$21F2;
+    $21:
+      Result += 'PgUp';
+    $22:
+      Result += 'PgDn';
+    else
+      Result += WideChar(Key);
+  end;
+end;
+
+function KeyToShortcut(const AKey: Word; const AShift: TShiftState): TShortCut;
+begin
+  if (AKey and $FF00) <> 0 then
+    exit(0);
+
+  Result := AKey;
+
+  if ssShift in AShift then
+    Inc(Result, scShift);
+  if ssCtrl in AShift then
+    Inc(Result, scCtrl);
+  if ssAlt in AShift then
+    Inc(Result, scAlt);
+  if ssMeta in AShift then
+    Inc(Result, scMeta);
 end;
 
 var
