@@ -205,7 +205,7 @@ var
     mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.SaveAll, nil, KeyToShortcut(Ord('S'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssAlt])))));
     mi.SubItems.Add(TTUIMenuItem.CreateSeparator(mi));
     mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.Open, nil, KeyToShortcut(Ord('O'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
-    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.OpenRecent, nil, 0, true,false)))); // todo fix
+    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.OpenRecent, nil, KeyToShortcut(Ord('O'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssAlt])))));
     mi.SubItems.Add(TTUIMenuItem.CreateSeparator(mi));
     mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.Settings, nil, KeyToShortcut(Ord('U'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
     mi.SubItems.Add(TTUIMenuItem.CreateSeparator(mi));

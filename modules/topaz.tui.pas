@@ -1892,13 +1892,21 @@ begin
   if FHighlightedItem = AID then
     exit;
 
+  if FCurrentItems^.Items[AID].FBounds.Bottom < FBounds.Top + 1 then begin
+    FScrollPosition := -FCurrentItems^.Items[AID].FBounds.Top + 1;
+    RecalculateItemsBounds;
+  end else if FCurrentItems^.Items[AID].FBounds.Top >= FBounds.Bottom then begin
+    FScrollPosition := FCurrentItems^.Items[AID].FBounds.Top + FScrollPosition - FBounds.Bottom + 1;
+    RecalculateItemsBounds;
+  end;
+
   FHighlightedItem := AID;
   Refresh;
 end;
 
 procedure TTUIPopupManager.SelectItem(AID: SizeInt);
 begin
-  if (AID <> FHighlightedItem) and (not HighlightItem(AID) or not FCurrentItems^.Items[AID].Enabled) then
+  if ((AID <> FHighlightedItem) and not HighlightItem(AID)) or not FCurrentItems^.Items[AID].Enabled then
     exit;
 
   FCurrentItems^.Items[AID].Execute;
@@ -1944,14 +1952,13 @@ begin
     px.Code := ' ';
   end;
 
-  px.Foreground := FForeground;
-
   for i := Low(FCurrentItems^.Items) to High(FCurrentItems^.Items) do begin
     if not FCurrentItems^.Items[i].Visible then
       continue;
 
     CapRec := FCurrentItems^.Items[i].FBounds;
     px.Background := FBackground;
+    px.Foreground := FForeground;
 
     if (CapRec.Top > FBounds.Bottom - 1) or (CapRec.Bottom <= FBounds.Top) then
       continue;
@@ -1969,18 +1976,16 @@ begin
     end;
 
     if FHighlightedItem = i then begin
-      px.Background := FTerminal.Accent.AutoLight(10);
+      px.Background := FTerminal.Accent;
 
-      if not FCurrentItems^.Items[i].Enabled then
-        px.Background := px.Background.AutoLight(10);
+      if FCurrentItems^.Items[i].Enabled then
+        px.Foreground := FTerminal.Accent.AutoLight(-75)
+      else
+        px.Background := FBackground.AutoLight(15);
 
       ASurface.FillRect(FCurrentItems^.Items[i].FBounds, px);
-    end;
-
-    if FCurrentItems^.Items[i].Enabled then
-      px.Foreground := FForeground
-    else
-      px.Foreground := FForeground.AutoLight(20);
+    end else if not FCurrentItems^.Items[i].Enabled then
+      px.Foreground := FBackground.AutoLight(45);
 
     if FCurrentItems^.Items[i].Shortcut > 0 then begin
       ShcTxt := ShortcutAsText(FCurrentItems^.Items[i].Shortcut);
@@ -2000,6 +2005,8 @@ begin
 
     if FCurrentItems^.Items[i].Shortcut > 0 then begin
       px.TextStyles += [ptsItalic];
+      if FHighlightedItem <> i then
+        px.Foreground := px.Background.AutoLight(60);
       ASurface.WriteText(ShcTxt, ShcRec, px, staRight, stlCenter);
       px.TextStyles -= [ptsItalic];
     end;
