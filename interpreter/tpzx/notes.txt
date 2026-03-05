@@ -257,6 +257,7 @@ MessageBoxW(0, 'Opis to jest', 'Tytuł', $41);
 function mt();
   PrintLine(MapArgs['X']);
 end;
+mt(x: 5);
 
 use package XXX in '../fff/'; // add pkg to pkg manager and use package.tpz if exists
 use module MMM as m in '../..';
@@ -295,10 +296,10 @@ end;
 
 var result := 1; // fix mem leak!
 
-System.ResetMonoTimer(); // 2 leaks
-var i := 1000;
-while i do begin
-  Print(' ', i);
+System.ResetMonoTimer();
+var i := 1;
+while i do begin // leaks here
+  //Print(' ', i);
   i -= 1;
 end;
 PrintLine(System.CheckMonoTimer(), ' ns');

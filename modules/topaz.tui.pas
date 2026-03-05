@@ -323,7 +323,7 @@ type
   end;
 
   TTUIMainMenu = class;
-  TTUIPopupManager = class;
+  TTUIPopupMenusManager = class;
 
   { TTUIScreen }
 
@@ -331,7 +331,7 @@ type
   private
     FMainMenu: TTUIMainMenu;
     FPattern: TTUIPixel;
-    FPopupManager: TTUIPopupManager;
+    FPopupMenusManager: TTUIPopupMenusManager;
   public
     constructor Create(const ATerminal: TTUITerminal); override;
     destructor Destroy; override;
@@ -346,7 +346,7 @@ type
     property Visible: Boolean read FVisible;
     property Pattern: TTUIPixel read FPattern write FPattern;
     property MainMenu: TTUIMainMenu read FMainMenu;
-    property PopupManager: TTUIPopupManager read FPopupManager;
+    property PopupMenusManager: TTUIPopupMenusManager read FPopupMenusManager;
   end;
 
   TTUIMenuItem = class;
@@ -467,9 +467,9 @@ type
     procedure Resize(AWidth, AHeight: Integer); override;
   end;
 
-  { TTUIPopupManager }
+  { TTUIPopupMenusManager }
 
-  TTUIPopupManager = class(TTUIComponent)
+  TTUIPopupMenusManager = class(TTUIComponent)
   private
     FBackground: TTUIColor;
     FCurrentItems: PTUIMenuItems;
@@ -1358,12 +1358,12 @@ begin
 
   FPattern := TTUIPixel.Create(' ', [], TTUIColor.Create(21, 20, 26), TTUIColor.Create(250, 250, 250));
   FMainMenu := TTUIMainMenu.Create(ATerminal);
-  FPopupManager := TTUIPopupManager.Create(ATerminal);
+  FPopupMenusManager := TTUIPopupMenusManager.Create(ATerminal);
 end;
 
 destructor TTUIScreen.Destroy;
 begin
-  FPopupManager.Free;
+  FPopupMenusManager.Free;
   FMainMenu.Free;
 
   inherited Destroy;
@@ -1413,7 +1413,7 @@ function TTUIScreen.ProcessEvent(var AEvent: TTUIEvent): Boolean;
 begin
   {$B+}
   Result := inherited ProcessEvent(AEvent) or FMainMenu.ProcessEvent(AEvent)
-    or FPopupManager.ProcessEvent(AEvent);
+    or FPopupMenusManager.ProcessEvent(AEvent);
   {$B-}
 end;
 
@@ -1426,7 +1426,7 @@ begin
   if FMainMenu.Visible then
     FMainMenu.Draw(ASurface);
 
-  FPopupManager.Draw(ASurface);
+  FPopupMenusManager.Draw(ASurface);
 end;
 
 procedure TTUIScreen.Resize(AWidth, AHeight: Integer);
@@ -1434,7 +1434,7 @@ begin
   inherited Resize(AWidth, AHeight);
 
   FMainMenu.Resize(AWidth, AHeight);
-  FPopupManager.Resize(AWidth, AHeight);
+  FPopupMenusManager.Resize(AWidth, AHeight);
 end;
 
 { TTUIMenuItem }
@@ -1674,10 +1674,10 @@ const
 
   function IsPopupActive: Boolean;
   begin
-    if not Assigned(FTerminal.FScreen.PopupManager.CurrentItems) or (Length(FItems.Items[i].FSubItems.Items) < 1) then
+    if not Assigned(FTerminal.FScreen.PopupMenusManager.CurrentItems) or (Length(FItems.Items[i].FSubItems.Items) < 1) then
       exit(False);
 
-    Result := @FItems.Items[i].FSubItems = FTerminal.FScreen.PopupManager.CurrentItems;
+    Result := @FItems.Items[i].FSubItems = FTerminal.FScreen.PopupMenusManager.CurrentItems;
   end;
 
   function ItemLength: SizeInt;
@@ -1811,15 +1811,15 @@ begin
   NewItemID := FindMenuItem(AMousePosition, ItemR);
 
   if NewItemID > -1 then begin
-    if @FItems.Items[NewItemID].FSubItems <> FTerminal.FScreen.PopupManager.CurrentItems then
-      FTerminal.FScreen.PopupManager.Hide;
+    if @FItems.Items[NewItemID].FSubItems <> FTerminal.FScreen.PopupMenusManager.CurrentItems then
+      FTerminal.FScreen.PopupMenusManager.Hide;
 
     FActiveMenuItem := NewItemID;
 
     if Length(FItems.Items[NewItemID].FSubItems.Items) > 0 then
-      FTerminal.FScreen.PopupManager.Popup(ItemR.Left, ItemR.Bottom, @FItems.Items[NewItemID].FSubItems);
+      FTerminal.FScreen.PopupMenusManager.Popup(ItemR.Left, ItemR.Bottom, @FItems.Items[NewItemID].FSubItems);
   end else
-    FTerminal.FScreen.PopupManager.Hide;
+    FTerminal.FScreen.PopupMenusManager.Hide;
 end;
 
 procedure TTUIMainMenu.MouseMove(AMousePosition: TPoint;
@@ -1837,15 +1837,15 @@ begin
   Bounds := TRect.Create(0, 0, AWidth, 0);
 end;
 
-{ TTUIPopupManager }
+{ TTUIPopupMenusManager }
 
-procedure TTUIPopupManager.RecalculateAll;
+procedure TTUIPopupMenusManager.RecalculateAll;
 begin
   RecalculateFormBounds;
   RecalculateItemsBounds;
 end;
 
-procedure TTUIPopupManager.RecalculateFormBounds;
+procedure TTUIPopupMenusManager.RecalculateFormBounds;
 var
   i: SizeInt;
   MaxItemWidth: SizeInt = 0;
@@ -1861,7 +1861,7 @@ begin
   FBounds.Height := EnsureRange(Length(FCurrentItems^.Items), 1, FTerminal.FSurface.Bounds.Height div 3 * 2) + 1;
 end;
 
-procedure TTUIPopupManager.RecalculateItemsBounds;
+procedure TTUIPopupMenusManager.RecalculateItemsBounds;
 var
   i: SizeInt;
 begin
@@ -1882,7 +1882,7 @@ begin
   end;
 end;
 
-function TTUIPopupManager.HighlightItem(AID: SizeInt): Boolean;
+function TTUIPopupMenusManager.HighlightItem(AID: SizeInt): Boolean;
 begin
   if (AID < 0) or not Assigned(FCurrentItems) or (AID >= Length(FCurrentItems^.Items)) or (FCurrentItems^.Items[AID].Caption = '-') then
     exit(False);
@@ -1904,16 +1904,19 @@ begin
   Refresh;
 end;
 
-procedure TTUIPopupManager.SelectItem(AID: SizeInt);
+procedure TTUIPopupMenusManager.SelectItem(AID: SizeInt);
+var
+  Item: TTUIMenuItem;
 begin
   if ((AID <> FHighlightedItem) and not HighlightItem(AID)) or not FCurrentItems^.Items[AID].Enabled then
     exit;
 
-  FCurrentItems^.Items[AID].Execute;
+  Item := FCurrentItems^.Items[AID];
   Hide;
+  Item.Execute;
 end;
 
-constructor TTUIPopupManager.Create(const ATerminal: TTUITerminal);
+constructor TTUIPopupMenusManager.Create(const ATerminal: TTUITerminal);
 begin
   inherited Create(ATerminal);
 
@@ -1925,7 +1928,7 @@ begin
   HandlesExternalEvents := True;
 end;
 
-procedure TTUIPopupManager.Paint(constref ASurface: TTUISurface);
+procedure TTUIPopupMenusManager.Paint(constref ASurface: TTUISurface);
 var
   i: SizeInt;
   px: TTUIPixel;
@@ -2013,7 +2016,7 @@ begin
   end;
 end;
 
-procedure TTUIPopupManager.KeyPress(AKey: UnicodeChar; AShiftState: TShiftState);
+procedure TTUIPopupMenusManager.KeyPress(AKey: UnicodeChar; AShiftState: TShiftState);
 
   function FindItemAbove: SizeInt;
   begin
@@ -2045,7 +2048,7 @@ begin
     HighlightItem(FindItemBelow);
 end;
 
-procedure TTUIPopupManager.MouseDown(AMousePosition: TPoint;
+procedure TTUIPopupMenusManager.MouseDown(AMousePosition: TPoint;
   AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
 begin
   inherited MouseDown(AMousePosition, AMouseButton, AMouseWheel);
@@ -2059,7 +2062,7 @@ begin
   SelectItem(GetItemAt(AMousePosition));
 end;
 
-procedure TTUIPopupManager.MouseMove(AMousePosition: TPoint;
+procedure TTUIPopupMenusManager.MouseMove(AMousePosition: TPoint;
   AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
 var
   ID: SizeInt;
@@ -2071,7 +2074,7 @@ begin
     HighlightItem(ID);
 end;
 
-procedure TTUIPopupManager.MouseWheel(AMousePosition: TPoint;
+procedure TTUIPopupMenusManager.MouseWheel(AMousePosition: TPoint;
   AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
 begin
   inherited MouseWheel(AMousePosition, AMouseButton, AMouseWheel);
@@ -2085,14 +2088,14 @@ begin
     ScrollDown;
 end;
 
-procedure TTUIPopupManager.Resize(AWidth, AHeight: Integer);
+procedure TTUIPopupMenusManager.Resize(AWidth, AHeight: Integer);
 begin
   inherited Resize(AWidth, AHeight);
 
   Hide;
 end;
 
-procedure TTUIPopupManager.Popup(AX, AY: SizeInt; const AItems: PTUIMenuItems);
+procedure TTUIPopupMenusManager.Popup(AX, AY: SizeInt; const AItems: PTUIMenuItems);
 begin
   if not Assigned(AItems) then
     exit;
@@ -2107,7 +2110,7 @@ begin
   Invalidate;
 end;
 
-procedure TTUIPopupManager.Hide;
+procedure TTUIPopupMenusManager.Hide;
 begin
   if not Assigned(FCurrentItems) then
     exit;
@@ -2117,7 +2120,7 @@ begin
   Invalidate;
 end;
 
-procedure TTUIPopupManager.ScrollUp;
+procedure TTUIPopupMenusManager.ScrollUp;
 begin
   if (FScrollPosition + 1) + (FBounds.Height - 2) >= FVisibleItemsCount then
     exit;
@@ -2127,7 +2130,7 @@ begin
   Invalidate;
 end;
 
-procedure TTUIPopupManager.ScrollDown;
+procedure TTUIPopupMenusManager.ScrollDown;
 begin
   if FScrollPosition <= 0 then
     exit;
@@ -2137,7 +2140,7 @@ begin
   Invalidate;
 end;
 
-function TTUIPopupManager.GetItemAt(APosition: TPoint): SizeInt;
+function TTUIPopupMenusManager.GetItemAt(APosition: TPoint): SizeInt;
 var
   i: SizeInt;
 begin
@@ -2223,7 +2226,7 @@ begin
   TcSetAttr(StdInputHandle, TCSANOW, OldTermios);
   {$endif}
 
-  Write(AEC_ALTERNATE_BUFFER_OFF);
+  Write(AEC_EVENTS_NONE + AEC_ALTERNATE_BUFFER_OFF + AEC_RESET_CURSOR + AEC_RESET);
 
   ModeEnabled := False;
 end;

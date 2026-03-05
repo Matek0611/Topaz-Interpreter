@@ -1281,13 +1281,13 @@ type
 
   { TTopazXChunkLocals }
 
-  TTopazXChunkLocals = record
+  TTopazXChunkLocals = class
   public
     L: array of TTopazXChunkLocal;
     LSize: SizeInt;
   public
-    class operator Initialize(var ARecord: TTopazXChunkLocals);
-    class operator Finalize(var ARecord: TTopazXChunkLocals);
+    constructor Create; virtual;
+    destructor Destroy; override;
 
     procedure UpdateCapacity(AValue: SizeInt);
 
@@ -1320,6 +1320,7 @@ type
     FState: TTopazXChunkState;
   public
     constructor Create(const ARegistersOffset, ALocalsCount: SizeInt);
+    destructor Destroy; override;
 
     property State: TTopazXChunkState read FState write FState;
     property SourcePos: TTopazSourcePosition read FSourcePos write FSourcePos;
@@ -7295,7 +7296,7 @@ end;
 procedure TTopazXRegisters.TRegisterList.ElementFree(var AElement: TTopazXObject
   );
 begin
-  if Assigned(AElement) and AElement.IsCollectable then
+  if IsTopazObjectValid(AElement) and AElement.IsCollectable then
     AElement.Disconnect;
 
   AElement := nil;
@@ -7372,18 +7373,22 @@ end;
 
 { TTopazXChunkLocals }
 
-class operator TTopazXChunkLocals.Initialize(var ARecord: TTopazXChunkLocals);
+constructor TTopazXChunkLocals.Create;
 begin
-  ARecord.LSize := 0;
-  SetLength(ARecord.L, 1);
+  inherited Create;
+
+  LSize := 0;
+  SetLength(L, 1);
 end;
 
-class operator TTopazXChunkLocals.Finalize(var ARecord: TTopazXChunkLocals);
+destructor TTopazXChunkLocals.Destroy;
 var
   i: SizeInt;
 begin
-  for i := 0 to ARecord.LSize-1 do
-    ARecord.L[i].Clear;
+  for i := 0 to LSize-1 do
+    L[i].Clear;
+
+  inherited Destroy;
 end;
 
 procedure TTopazXChunkLocals.UpdateCapacity(AValue: SizeInt);
@@ -7495,7 +7500,15 @@ begin
 
   FCallerCode.Reset;
 
+  FLocals := TTopazXChunkLocals.Create;
   FLocals.UpdateCapacity(ALocalsCount);
+end;
+
+destructor TTopazXChunk.Destroy;
+begin
+  FLocals.Free;
+
+  inherited Destroy;
 end;
 
 { TTopazXFunctionOverload }
@@ -8636,7 +8649,9 @@ var
       if not Assigned(fn.CodePtr) or not fn.CodePtr(Self, Args, Obj) then
         InternalRaiseTopazException(AState, recFunctionCallInside, [fn.Name]);
 
-      if not Assigned(fn.Prototype.ReturnXType) then
+      if Assigned(fn.Prototype.ReturnXType) then
+        FGC.Add(Obj)
+      else
         exit;
     end;
 
@@ -8710,6 +8725,8 @@ var
 
     InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
     InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+
+    FGC.Add(Obj);
   end;
 
   procedure DoCallNormalFunc;
@@ -8721,7 +8738,7 @@ var
     Chunk: TTopazXChunk;
     Typ: TTopazXType;
     Obj: TTopazXObject;
-    HasMapArgs: Boolean;
+    HasMapArgs: Boolean = False;
     Task: TTopazAsyncTask;
   begin
     if fpfAsync in FuncOvld.Prototype.Flags then begin
@@ -8760,15 +8777,16 @@ var
       Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(v, False));
     end;
 
-    if Length(fn.Prototype.Params.Properties) < Length(Args) then begin
-      if fpfVariadic in fn.Prototype.Flags then begin
-        Typ := TTopazXType(GetType(AState.CurrentModule, TopazBasicHashVarArgs));
-        Obj := TTopazXObject.Create(Typ);
-        v := TTopazXConstant.Create('VARARGS', Typ, Obj);
-        Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(v, False));
-        FGC.Add(Obj);
-      end;
+    if fpfVariadic in fn.Prototype.Flags then begin
+      Typ := TTopazXType(GetType(AState.CurrentModule, TopazBasicHashVarArgs));
+      Obj := TTopazXObject.Create(Typ);
+      v := TTopazXConstant.Create('VARARGS', Typ, Obj);
+      Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(v, False));
+      FGC.Add(Obj);
+    end;
 
+    j := 0;
+    if Length(fn.Prototype.Params.Properties) < Length(Args) then begin
       if fpfMappedArgs in fn.Prototype.Flags then begin
         j := Length(Args) - Length(fn.Prototype.Params.Properties);
         HasMapArgs := Args[High(Args)].Typ.NameHash = TopazBasicHashMapArgsINTERNAL;
@@ -8778,18 +8796,18 @@ var
 
       if (fpfVariadic in fn.Prototype.Flags) and (j >= Length(fn.Prototype.Params.Properties)) then
         TTopazXTypeArray(Typ).SetObjectItems(Obj, Copy(Args, Length(fn.Prototype.Params.Properties), j));
+    end;
 
-      if fpfMappedArgs in fn.Prototype.Flags then begin
-        if HasMapArgs then begin
-          v := TTopazXConstant.Create('MAPARGS', Args[High(Args)].Typ, Args[High(Args)]);
-          Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(v, False));
-        end else begin
-          Typ := TTopazXType(GetType(AState.CurrentModule, TopazBasicHashMapArgsINTERNAL));
-          Obj := TTopazXObject.Create(Typ);
-          v := TTopazXConstant.Create('MAPARGS', Typ, Obj);
-          Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(v, False));
-          FGC.Add(Obj);
-        end;
+    if fpfMappedArgs in fn.Prototype.Flags then begin
+      if HasMapArgs then begin
+        v := TTopazXConstant.Create('MAPARGS', Args[High(Args)].Typ, Args[High(Args)]);
+        Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(v, False));
+      end else begin
+        Typ := TTopazXType(GetType(AState.CurrentModule, TopazBasicHashMapArgsINTERNAL));
+        Obj := TTopazXObject.Create(Typ);
+        v := TTopazXConstant.Create('MAPARGS', Typ, Obj);
+        Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(v, False));
+        FGC.Add(Obj);
       end;
     end;
 

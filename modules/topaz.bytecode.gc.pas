@@ -26,14 +26,17 @@ type
   { TTopazXManagedObject }
 
   TTopazXManagedObject = class(TTopazCloneableInterfacedObject)
+  public class var
+    MEMORY_VALID_MARK: UInt64;
   protected
+    FMemoryMark: UInt64;
     FConnections: SizeInt;
     FNextConnection: Pointer;
     FPrevConnection: Pointer;
     FCollector: TTopazXGarbageCollector;
     FIsLiteral: ByteBool;
   public
-    constructor Create;
+    constructor Create; virtual;
     destructor Destroy; override;
 
     procedure Connect; inline;
@@ -89,7 +92,14 @@ type
     property Root: TTopazXManagedObject read FRoot;
   end;
 
+function IsTopazObjectValid(AObject: TTopazXManagedObject): Boolean;
+
 implementation
+
+function IsTopazObjectValid(AObject: TTopazXManagedObject): Boolean;
+begin
+  Result := Assigned(AObject) and (AObject.FMemoryMark = TTopazXManagedObject.MEMORY_VALID_MARK);
+end;
 
 { TTopazXManagedObject }
 
@@ -97,6 +107,7 @@ constructor TTopazXManagedObject.Create;
 begin
   inherited Create;
 
+  FMemoryMark := MEMORY_VALID_MARK;
   FConnections := 0;
   FCollector := nil;
   FNextConnection := nil;
@@ -235,7 +246,7 @@ begin
 
     curr := FRoot;
 
-    while Assigned(curr) do begin
+    while IsTopazObjectValid(curr) do begin
       next := TTopazXManagedObject(curr.FNextConnection);
 
       if curr = next then
@@ -263,7 +274,7 @@ begin
   try
     curr := FRoot;
 
-    while Assigned(curr) do begin
+    while IsTopazObjectValid(curr) do begin
       next := TTopazXManagedObject(curr.FNextConnection);
 
       if curr = next then
@@ -284,7 +295,7 @@ procedure TTopazXGarbageCollector.Add(AObject: TTopazXManagedObject);
 var
   pom: TTopazXManagedObject;
 begin
-  if not Assigned(AObject) or AObject.IsManaged or not AObject.IsCollectionEnabled then
+  if not IsTopazObjectValid(AObject) or AObject.IsManaged or not AObject.IsCollectionEnabled then
     exit;
 
   if AObject.IsLiteral then begin
@@ -332,7 +343,7 @@ procedure TTopazXGarbageCollector.Remove(AObject: TTopazXManagedObject;
 var
   Obj: TTopazXManagedObject;
 begin
-  if not Assigned(AObject) or not AObject.IsManaged or AObject.FIsLiteral
+  if not IsTopazObjectValid(AObject) or not AObject.IsManaged or AObject.FIsLiteral
     or not AObject.IsCollectionEnabled then exit;
 
   FCS.Enter;
@@ -382,7 +393,7 @@ begin
   try
     curr := FRoot;
 
-    while Assigned(curr) do begin
+    while IsTopazObjectValid(curr) do begin
       next := TTopazXManagedObject(curr.FNextConnection);
 
       if curr = next then
@@ -491,7 +502,8 @@ begin
   try
     for k := Low(FLiterals) to High(FLiterals) do begin
       for i := Low(FLiterals[k]) to High(FLiterals[k]) do
-        FLiterals[k, i].Free;
+        if IsTopazObjectValid(FLiterals[k, i]) then
+          FLiterals[k, i].Free;
 
       SetLength(FLiterals[k], 0);
     end;
@@ -499,6 +511,11 @@ begin
     FCS.Leave;
   end;
 end;
+
+initialization
+
+  Randomize;
+  TTopazXManagedObject.MEMORY_VALID_MARK := $FEEDCAB123 + Random(1000);
 
 end.
 
