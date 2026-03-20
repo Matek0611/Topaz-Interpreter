@@ -407,6 +407,8 @@ type
 
 implementation
 
+uses Topaz.ByteCode.GC;
+
 { TTopazBinaryExpression }
 
 constructor TTopazBinaryExpression.Create(const ALeft,
@@ -495,8 +497,8 @@ end;
 
 destructor TTopazXLiteralExpression.Destroy;
 begin
-  if Assigned(FObjectPtr) then
-    TObject(FObjectPtr).Free;
+  //if Assigned(FObjectPtr) and not TTopazXManagedObject(FObjectPtr).IsManaged then
+  //  TTopazXManagedObject(FObjectPtr).Free;
 
   inherited Destroy;
 end;

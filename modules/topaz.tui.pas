@@ -819,10 +819,18 @@ end;
 procedure TTUISurface.Flush;
 var
   x, y: SizeInt;
+  {$ifdef Windows}
+  Res: UnicodeString = '';
+  {$endif}
 begin
   for y := 0 to Bounds.Height - 1 do
     for x := 0 to Bounds.Width - 1 do
+      {$ifndef Windows}
       ConsoleWrite(Content[y * Bounds.Width + x].AsEscapeSequence());
+      {$else}
+        Res += Content[y * Bounds.Width + x].AsEscapeSequence();
+      ConsoleWrite(Res);
+      {$endif}
 end;
 
 procedure TTUISurface.UpdateFrame(APaintProc: TTUISurfacePaintProc;
@@ -2184,11 +2192,11 @@ begin
   HIn  := GetStdHandle(STD_INPUT_HANDLE);
   HOut := GetStdHandle(STD_OUTPUT_HANDLE);
 
-  GetConsoleMode(HIn, State.InMode);
-  GetConsoleMode(HOut, State.OutMode);
+  GetConsoleMode(HIn, InMode);
+  GetConsoleMode(HOut, OutMode);
 
-  SetConsoleMode(HIn, State.InMode and not (ENABLE_LINE_INPUT or ENABLE_ECHO_INPUT or ENABLE_PROCESSED_INPUT));
-  SetConsoleMode(HOut, State.OutMode or ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+  SetConsoleMode(HIn, ENABLE_EXTENDED_FLAGS or ENABLE_VIRTUAL_TERMINAL_INPUT);
+  SetConsoleMode(HOut, OutMode or ENABLE_VIRTUAL_TERMINAL_PROCESSING or DISABLE_NEWLINE_AUTO_RETURN);
   {$else}
   TcGetAttr(StdInputHandle, OldTermios);
 

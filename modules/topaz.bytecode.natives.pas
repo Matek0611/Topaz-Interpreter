@@ -63,7 +63,7 @@ var
 
 function OSMonoTime: Int64; inline;
 var
-  Counter: Int64;
+  Counter: Int64 = 0;
 begin
   QueryPerformanceCounter(Counter);
   Result := Counter * 1000000000 div OSTimeFrequency;
@@ -213,7 +213,6 @@ var
     fvar.Overloads.Add(fov);
     sysm.AddVariable(fvar);
 
-
     fvar := TTopazXFunction.Create('MONOTIME');
     fov := TTopazXFunctionInbuiltOverload.Create(@XMonoTime);
     fproto.ReturnXType := vm.GlobalTypes[TopazInbuiltBasicHashes[okInt64]];
@@ -283,7 +282,7 @@ begin
   end;
 
   AResult := TTopazXTypeChar(AVM.GetGlobalType(TopazInbuiltBasicHashes[okWideChar])).CreateObjectWideChar(c);
-  TTopazXVirtualMachine(AVM).GC.Add(AResult);
+  AResult.Collector := TTopazXVirtualMachine(AVM).GC;
 end;
 
 function XScanLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -301,7 +300,7 @@ begin
   end;
 
   AResult := TTopazXTypeString(AVM.GetGlobalType(TopazInbuiltBasicHashes[okUnicodeString])).CreateObjectUnicode(txt);
-  TTopazXVirtualMachine(AVM).GC.Add(AResult);
+  AResult.Collector := TTopazXVirtualMachine(AVM).GC;
 end;
 
 procedure RegisterStdIO(AVM: TTopazVirtualMachineBase);
@@ -379,8 +378,7 @@ var
       Obj: TTopazXObject;
     begin
       Obj := dtype.CreateObjectDouble(AValue);
-      Obj.Connect;
-      MathM.AddVariable(TTopazXConstant.Create(AName, dtype, Obj));
+      MathM.AddVariable(TTopazXConstant.Create(AName, DType, Obj));
     end;
 
   const
@@ -405,8 +403,8 @@ var
   end;
 
 begin
-  mathm := vm.Modules[Hash('CORE.MATH')];
-  dtype := TTopazXTypeFloat(vm.BasicTypeByKind(okDouble));
+  MathM := vm.Modules[Hash('CORE.MATH')];
+  DType := TTopazXTypeFloat(vm.BasicTypeByKind(okDouble));
 
   AddConstants;
 end;

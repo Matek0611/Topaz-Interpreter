@@ -755,7 +755,7 @@ var
 procedure ConsoleFlushFast;
 var
 {$ifdef Windows}
-  written: DWORD;
+  mwritten: DWORD;
 {$else}
   s: UnicodeString;
 {$endif}

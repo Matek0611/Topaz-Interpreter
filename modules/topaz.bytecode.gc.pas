@@ -21,31 +21,57 @@ uses
 
 type
 
+  TTopazXGarbageObjectMarkState = (
+    gmsCandidateForCollection,
+    gmsDiscoveredNotScanned,
+    gmsReachableAndScanned
+  );
+
+  TTopazXManagedObject = class;
+
+  PTopazXChildNode = ^TTopazXChildNode;
+
+  { TTopazXChildNode }
+
+  TTopazXChildNode = record
+  public
+    Obj: TTopazXManagedObject;
+    Next: PTopazXChildNode;
+  end;
+
   TTopazXGarbageCollector = class;
 
   { TTopazXManagedObject }
 
   TTopazXManagedObject = class(TTopazCloneableInterfacedObject)
-  public class var
-    MEMORY_VALID_MARK: UInt64;
   protected
-    FMemoryMark: UInt64;
-    FConnections: SizeInt;
-    FNextConnection: Pointer;
-    FPrevConnection: Pointer;
+    function GetCollector: TTopazXGarbageCollector; virtual;
+    function GetIsLiteral: ByteBool; virtual;
+    function GetIsYoung: ByteBool; virtual;
+    procedure SetCollector(AValue: TTopazXGarbageCollector); virtual;
+    procedure SetIsLiteral(AValue: ByteBool); virtual;
+    procedure SetIsYoung(AValue: ByteBool); virtual;
+  protected
+    FNextObject: TTopazXManagedObject;
     FCollector: TTopazXGarbageCollector;
-    FIsLiteral: ByteBool;
+    FMarkState: TTopazXGarbageObjectMarkState;
+    FChildren: PTopazXChildNode;
+    FChildrenCount: SizeInt;
+    FGCMeta: Byte;
   public
     constructor Create; virtual;
     destructor Destroy; override;
 
-    procedure Connect; inline;
-    procedure Disconnect; inline;
-
-    function IsGarbage: Boolean; inline;
     function IsManaged: Boolean; inline;
     function IsCollectable: Boolean; inline;
     function IsCollectionEnabled: Boolean; virtual;
+
+    procedure AddChild(AChild: TTopazXManagedObject);
+    procedure AppendChild(AChild: TTopazXManagedObject);
+    procedure RemoveChild(AChild: TTopazXManagedObject);
+    procedure PopChild;
+    procedure ClearChildren;
+    function GetChild(AID: SizeInt): PTopazXChildNode;
 
     function LiteralHash: UInt32; virtual;
     function ObjectKind: TTopazObjectKind; virtual;
@@ -59,93 +85,126 @@ type
 
     function Supports(AIID: TGuid): Boolean; virtual;
 
-    property Collector: TTopazXGarbageCollector read FCollector write FCollector;
-    property Connections: SizeInt read FConnections;
-    property IsLiteral: ByteBool read FIsLiteral write FIsLiteral;
+    property Collector: TTopazXGarbageCollector read GetCollector write SetCollector;
+    property IsLiteral: ByteBool read GetIsLiteral write SetIsLiteral;
+    property IsYoung: ByteBool read GetIsYoung write SetIsYoung;
+    property Children: PTopazXChildNode read FChildren;
+  end;
+
+  { TTopazXCollectableObject }
+
+  TTopazXCollectableObject = class(TTopazXManagedObject)
+  public
+    function IsCollectionEnabled: Boolean; override;
   end;
 
   { TTopazXGarbageCollector }
 
   TTopazXGarbageCollector = class(TTopazThreadsafeContainer)
   private
-    FRoot: TTopazXManagedObject;
     FLiterals: array[TTopazObjectKind] of array of TTopazXManagedObject;
     FCollecting: Boolean;
+    FObjects: TTopazXManagedObject;
+    FRoot: TTopazXManagedObject;
+    FRootCount, FRootCapacity: SizeInt;
+    FRoots: array of TTopazXManagedObject;
+    FGrayStackTop: PTopazXChildNode;
+    FAutoStep: SizeInt;
 
     function IsObjectSmaller(const A, B: TTopazXManagedObject; const AParams: array of Pointer): Boolean;
+
+    procedure PushGray(AObject: TTopazXManagedObject);
+    function PopGray: TTopazXManagedObject;
+
+    procedure DiscoverObject(AObject: TTopazXManagedObject);
+    procedure ScanObject(AObject: TTopazXManagedObject);
+
+    procedure Sweep;
+    procedure EnsureRootCapacity;
   public
     constructor Create;
     destructor Destroy; override;
 
+    procedure StartIncrementalCollection;
+    procedure Step;
     procedure Collect;
+    procedure AutoCollect;
     procedure Clear;
 
-    procedure Add(AObject: TTopazXManagedObject);
-    procedure Remove(AObject: TTopazXManagedObject; AFree: Boolean = True);
-    function HasObject(AObject: TTopazXManagedObject): Boolean;
+    procedure Track(AObject: TTopazXManagedObject);
+    procedure Untrack(AObject: TTopazXManagedObject);
+    procedure AddRoot(AObject: TTopazXManagedObject);
+    procedure RemoveRoot(AObject: TTopazXManagedObject);
+    procedure WriteBarrier(AParent, AChild: TTopazXManagedObject);
 
     function GetLiteral(AValue: TTopazXLiteralExpression): TTopazXManagedObject;
     procedure AddLiteral(AObject: TTopazXManagedObject);
-    function HasLiteral(AObject: TTopazXManagedObject): Boolean;
+    function HasLiteral(AObject: TTopazXManagedObject): TValueSign;
     procedure ClearLiterals;
 
     property Root: TTopazXManagedObject read FRoot;
   end;
 
-function IsTopazObjectValid(AObject: TTopazXManagedObject): Boolean;
-
 implementation
 
-function IsTopazObjectValid(AObject: TTopazXManagedObject): Boolean;
+{ TTopazXManagedObject }
+
+function TTopazXManagedObject.GetCollector: TTopazXGarbageCollector;
 begin
-  Result := Assigned(AObject) and (AObject.FMemoryMark = TTopazXManagedObject.MEMORY_VALID_MARK);
+  Result := FCollector;
 end;
 
-{ TTopazXManagedObject }
+function TTopazXManagedObject.GetIsLiteral: ByteBool;
+begin
+  Result := FGCMeta and 1 <> 0;
+end;
+
+function TTopazXManagedObject.GetIsYoung: ByteBool;
+begin
+  Result := FGCMeta and 2 <> 0;
+end;
+
+procedure TTopazXManagedObject.SetCollector(AValue: TTopazXGarbageCollector);
+begin
+  if FCollector = AValue then
+    exit;
+
+  if Assigned(FCollector) then
+    FCollector.Untrack(Self);
+
+  FCollector := AValue;
+
+  if Assigned(FCollector) then
+    FCollector.Track(Self);
+end;
+
+procedure TTopazXManagedObject.SetIsLiteral(AValue: ByteBool);
+begin
+  FGCMeta := (FGCMeta and not 1) or Ord(AValue);
+end;
+
+procedure TTopazXManagedObject.SetIsYoung(AValue: ByteBool);
+begin
+  FGCMeta := (FGCMeta and not 2) or Ord(AValue);
+end;
 
 constructor TTopazXManagedObject.Create;
 begin
   inherited Create;
 
-  FMemoryMark := MEMORY_VALID_MARK;
-  FConnections := 0;
+  FNextObject := nil;
+  FMarkState := gmsCandidateForCollection;
   FCollector := nil;
-  FNextConnection := nil;
-  FPrevConnection := nil;
+  FGCMeta := %00000000;
+  FChildren := nil;
+  FChildrenCount := 0;
 end;
 
 destructor TTopazXManagedObject.Destroy;
 begin
-  //if IsManaged then
-  //  FCollector.Remove(Self, False);
+  ClearChildren;
 
   inherited Destroy;
-end;
-
-procedure TTopazXManagedObject.Connect;
-begin
-  if FIsLiteral or not IsCollectionEnabled then
-    exit;
-
-  InterlockedIncrement64(FConnections);
-end;
-
-procedure TTopazXManagedObject.Disconnect;
-begin
-  if FIsLiteral or not IsCollectionEnabled then
-    exit;
-
-  if InterlockedDecrement64(FConnections) < 1 then begin
-    InterlockedExchange64(FConnections, 0);
-
-    if IsManaged then
-      FCollector.Collect;
-  end;
-end;
-
-function TTopazXManagedObject.IsGarbage: Boolean;
-begin
-  Result := FConnections < 1;
 end;
 
 function TTopazXManagedObject.IsManaged: Boolean;
@@ -155,12 +214,147 @@ end;
 
 function TTopazXManagedObject.IsCollectable: Boolean;
 begin
-  Result := not IsManaged and not FIsLiteral and IsCollectionEnabled;
+  Result := not IsManaged and not IsLiteral and IsCollectionEnabled;
 end;
 
 function TTopazXManagedObject.IsCollectionEnabled: Boolean;
 begin
-  Result := True;
+  Result := False;
+end;
+
+procedure TTopazXManagedObject.AddChild(AChild: TTopazXManagedObject);
+var
+  Node: PTopazXChildNode;
+begin
+  if not AChild.IsCollectionEnabled then
+    exit;
+
+  if AChild.Collector <> FCollector then
+    AChild.Collector := FCollector;
+
+  New(Node);
+  Node^.Obj := AChild;
+  Node^.Next := FChildren;
+  FChildren := Node;
+  InterlockedIncrement64(FChildrenCount);
+
+  if Assigned(FCollector) then
+    FCollector.WriteBarrier(Self, AChild);
+end;
+
+procedure TTopazXManagedObject.AppendChild(AChild: TTopazXManagedObject);
+var
+  Node, Cur: PTopazXChildNode;
+begin
+  if not AChild.IsCollectionEnabled then
+    exit;
+
+  if AChild.Collector <> FCollector then
+    AChild.Collector := FCollector;
+
+  New(Node);
+  Node^.Obj := AChild;
+  Node^.Next := nil;
+
+  if FChildren = nil then
+    FChildren := Node
+  else begin
+    Cur := FChildren;
+
+    while Assigned(Cur^.Next) do
+      Cur := Cur^.Next;
+
+    Cur^.Next := Node;
+  end;
+
+  InterlockedIncrement64(FChildrenCount);
+
+  if Assigned(FCollector) then
+    FCollector.WriteBarrier(Self, AChild);
+end;
+
+procedure TTopazXManagedObject.RemoveChild(AChild: TTopazXManagedObject);
+var
+  Node, PrevNode: PTopazXChildNode;
+begin
+  Node := FChildren;
+  PrevNode := nil;
+
+  while Assigned(Node) do begin
+    if Node^.Obj = AChild then begin
+      if PrevNode = nil then
+        FChildren := Node^.Next
+      else
+        PrevNode^.Next := Node^.Next;
+
+      InterlockedDecrement64(FChildrenCount);
+      Dispose(Node);
+      exit;
+    end;
+
+    PrevNode := Node;
+    Node := Node^.Next;
+  end;
+end;
+
+procedure TTopazXManagedObject.PopChild;
+var
+  Cur, Prev: PTopazXChildNode;
+begin
+  if FChildren = nil then
+    exit;
+
+  Cur := FChildren;
+  Prev := nil;
+
+  while Assigned(Cur^.Next) do begin
+    Prev := Cur;
+    Cur := Cur^.Next;
+  end;
+
+  if Prev = nil then
+    FChildren := nil
+  else
+    Prev^.Next := nil;
+
+  Dispose(Cur);
+  InterlockedDecrement64(FChildrenCount);
+end;
+
+procedure TTopazXManagedObject.ClearChildren;
+var
+  Node, NextNode: PTopazXChildNode;
+begin
+  Node := FChildren;
+
+  while Assigned(Node) do begin
+    NextNode := Node^.Next;
+    Dispose(Node);
+    Node := NextNode;
+  end;
+
+  FChildren := nil;
+  FChildrenCount := 0;
+end;
+
+function TTopazXManagedObject.GetChild(AID: SizeInt): PTopazXChildNode;
+var
+  Node: PTopazXChildNode;
+  Counter: SizeInt = 0;
+begin
+  Result := nil;
+
+  if (AID < 0) or (AID >= FChildrenCount) then
+    exit;
+
+  Node := FChildren;
+  while Assigned(Node) do begin
+    if Counter = AID then
+      exit(Node);
+
+    InterlockedIncrement64(Counter);
+    Node := Node^.Next;
+  end;
 end;
 
 function TTopazXManagedObject.LiteralHash: UInt32;
@@ -182,11 +376,13 @@ end;
 function TTopazXManagedObject.RawClone: TTopazXManagedObject;
 begin
   Result := TTopazXManagedObject.Create;
+  Result.Collector := FCollector;
 end;
 
 function TTopazXManagedObject.CloneObject: Pointer;
 begin
   Result := RawClone();
+  TTopazXManagedObject(Result).Collector := FCollector;
 end;
 
 function TTopazXManagedObject.PerformUnaryOperationEx(const AOperator:
@@ -204,7 +400,14 @@ end;
 
 function TTopazXManagedObject.Supports(AIID: TGuid): Boolean;
 begin
-  Result := false;
+  Result := False;
+end;
+
+{ TTopazXCollectableObject }
+
+function TTopazXCollectableObject.IsCollectionEnabled: Boolean;
+begin
+  Result := True;
 end;
 
 { TTopazXGarbageCollector }
@@ -215,94 +418,278 @@ begin
   Result := A.Compare(B) < 0;
 end;
 
+procedure TTopazXGarbageCollector.PushGray(AObject: TTopazXManagedObject);
+var
+  Node: PTopazXChildNode;
+begin
+  if AObject.FMarkState <> gmsCandidateForCollection then
+    exit;
+
+  New(Node);
+  Node^.Obj := AObject;
+  Node^.Next := FGrayStackTop;
+  FGrayStackTop := Node;
+end;
+
+function TTopazXGarbageCollector.PopGray: TTopazXManagedObject;
+var
+  Node: PTopazXChildNode;
+begin
+  if not Assigned(FGrayStackTop) then
+    exit(nil);
+
+  Node := FGrayStackTop;
+  Result := Node^.Obj;
+  FGrayStackTop := Node^.Next;
+  Dispose(Node);
+end;
+
+procedure TTopazXGarbageCollector.DiscoverObject(AObject: TTopazXManagedObject);
+begin
+  if not Assigned(AObject) or (AObject.FMarkState <> gmsCandidateForCollection) then
+    exit;
+
+  AObject.FMarkState := gmsDiscoveredNotScanned;
+  PushGray(AObject);
+end;
+
+procedure TTopazXGarbageCollector.ScanObject(AObject: TTopazXManagedObject);
+var
+  Node: PTopazXChildNode;
+begin
+  Node := AObject.FChildren;
+
+  while Assigned(Node) do begin
+    DiscoverObject(Node^.Obj);
+    Node := Node^.Next;
+  end;
+
+  AObject.FMarkState := gmsReachableAndScanned;
+  AObject.IsYoung := False;
+end;
+
+procedure TTopazXGarbageCollector.Sweep;
+var
+  Cur, Prev, Next: TTopazXManagedObject;
+begin
+  Prev := nil;
+  Cur := FObjects;
+
+  while Assigned(Cur) do begin
+    Next := Cur.FNextObject;
+
+    if Cur.FMarkState = gmsCandidateForCollection then begin
+      if not Assigned(Prev) then
+        FObjects := Next
+      else
+        Prev.FNextObject := Next;
+
+      Cur.Free;
+    end else begin
+      Cur.FMarkState := gmsCandidateForCollection;
+      Prev := Cur;
+    end;
+
+    Cur := Next;
+  end;
+end;
+
+procedure TTopazXGarbageCollector.EnsureRootCapacity;
+begin
+  if FRootCount >= FRootCapacity then begin
+    FRootCapacity := FRootCapacity * 2;
+    SetLength(FRoots, FRootCapacity);
+  end;
+end;
+
 constructor TTopazXGarbageCollector.Create;
 begin
   inherited Create;
 
-  FRoot := nil;
-  FCollecting := false;
+  FCollecting := False;
+  FAutoStep := 1;
+
+  FRootCapacity := 1024;
+  FRootCount := 0;
+  SetLength(FRoots, FRootCapacity);
+
+  FObjects := nil;
+  FGrayStackTop := nil;
 
   ClearLiterals;
 end;
 
 destructor TTopazXGarbageCollector.Destroy;
 begin
-  Clear;
   ClearLiterals;
+  Collect;
+  Clear;
 
   inherited Destroy;
 end;
 
-procedure TTopazXGarbageCollector.Collect;
+procedure TTopazXGarbageCollector.StartIncrementalCollection;
 var
-  curr, next: TTopazXManagedObject;
+  i: SizeInt;
+  k: TTopazObjectKind;
+  Cur: TTopazXManagedObject;
+begin
+  while Assigned(FGrayStackTop) do
+    PopGray;
+
+  Cur := FObjects;
+
+  while Assigned(Cur) do begin
+    Cur.FMarkState := gmsCandidateForCollection;
+    Cur := Cur.FNextObject;
+  end;
+
+  for i := 0 to FRootCount - 1 do
+    DiscoverObject(FRoots[i]);
+
+  for k := Low(FLiterals) to High(FLiterals) do
+    for i := Low(FLiterals[k]) to High(FLiterals[k]) do
+      DiscoverObject(FLiterals[k, i]);
+end;
+
+procedure TTopazXGarbageCollector.Step;
+begin
+  FCS.Enter;
+  try
+    if Assigned(FGrayStackTop) then
+      ScanObject(PopGray);
+  finally
+    FCS.Leave;
+  end;
+end;
+
+procedure TTopazXGarbageCollector.Collect;
 begin
   if FCollecting then
     exit;
 
   FCS.Enter;
   try
-    FCollecting := true;
+    FCollecting := True;
+    StartIncrementalCollection;
 
-    curr := FRoot;
+    while Assigned(FGrayStackTop) do
+      Step;
 
-    while IsTopazObjectValid(curr) do begin
-      next := TTopazXManagedObject(curr.FNextConnection);
-
-      if curr = next then
-        break;
-
-      if curr.IsGarbage and curr.IsCollectable then
-        Remove(curr);
-
-      curr := next;
-
-      if curr = FRoot then
-        break;
-    end;
+    Sweep;
   finally
-    FCollecting := false;
+    FCollecting := False;
     FCS.Leave;
   end;
+end;
+
+procedure TTopazXGarbageCollector.AutoCollect;
+begin
+  FAutoStep := (FAutoStep + 1) mod 1000;
+
+  if FAutoStep = 0 then
+    Collect
+  else if FAutoStep mod 10 = 0 then
+    Step;
 end;
 
 procedure TTopazXGarbageCollector.Clear;
 var
-  curr, next: TTopazXManagedObject;
+  Cur, Next: TTopazXManagedObject;
+  Node: PTopazXChildNode;
 begin
   FCS.Enter;
   try
-    curr := FRoot;
+    Cur := FObjects;
+    while Assigned(Cur) do begin
+      Next := Cur.FNextObject;
+      Cur.Free;
+      Cur := Next;
+    end;
 
-    while IsTopazObjectValid(curr) do begin
-      next := TTopazXManagedObject(curr.FNextConnection);
+    FObjects := nil;
 
-      if curr = next then
-        next := nil;
+    while Assigned(FGrayStackTop) do begin
+      Node := FGrayStackTop;
+      FGrayStackTop := Node^.Next;
+      Dispose(Node);
+    end;
 
-      curr.Free;
-      curr := next;
+    SetLength(FRoots,0);
+    FRootCount := 0;
+    FRootCapacity := 0;
+  finally
+    FCS.Leave;
+  end;
+end;
 
-      if curr = FRoot then
+procedure TTopazXGarbageCollector.Track(AObject: TTopazXManagedObject);
+begin
+  if not Assigned(AObject) then
+    exit;
+
+  if AObject.IsLiteral then begin
+    AddRoot(AObject);
+    exit;
+  end else if not AObject.IsCollectionEnabled then
+    exit;
+
+  FCS.Enter;
+  try
+    AObject.FNextObject := FObjects;
+    FObjects := AObject;
+    DiscoverObject(AObject);
+  finally
+    FCS.Leave;
+  end;
+end;
+
+procedure TTopazXGarbageCollector.Untrack(AObject: TTopazXManagedObject);
+var
+  Cur, Prev: TTopazXManagedObject;
+begin
+  if not Assigned(AObject) then
+    exit;
+
+  FCS.Enter;
+  try
+    Cur := FObjects;
+    Prev := nil;
+
+    while Assigned(Cur) do begin
+      if Cur = AObject then begin
+        if not Assigned(Prev) then
+          FObjects := Cur.FNextObject
+        else
+          Prev.FNextObject := Cur.FNextObject;
+
+        Cur.FNextObject := nil;
         break;
+      end;
+
+      Prev := Cur;
+      Cur := Cur.FNextObject;
     end;
   finally
     FCS.Leave;
   end;
 end;
 
-procedure TTopazXGarbageCollector.Add(AObject: TTopazXManagedObject);
-var
-  pom: TTopazXManagedObject;
+procedure TTopazXGarbageCollector.AddRoot(AObject: TTopazXManagedObject);
 begin
-  if not IsTopazObjectValid(AObject) or AObject.IsManaged or not AObject.IsCollectionEnabled then
+  if not Assigned(AObject) then
+    exit;
+
+  if not AObject.IsCollectionEnabled and not AObject.IsLiteral then
     exit;
 
   if AObject.IsLiteral then begin
     FCS.Enter;
     try
-      if not HasLiteral(AObject) then
-        AddLiteral(AObject);
+      case HasLiteral(AObject) of
+        0: AddLiteral(AObject);
+        1: AObject.FCollector := nil;
+      end;
     finally
       FCS.Leave;
     end;
@@ -312,104 +699,45 @@ begin
 
   FCS.Enter;
   try
-    AObject.FCollector := self;
-
-    if not Assigned(FRoot) then begin
-      FRoot := AObject;
-      FRoot.FNextConnection := AObject;
-      FRoot.FPrevConnection := AObject;
-      exit;
-    end;
-
-    if Assigned(FRoot.FPrevConnection) then begin
-      pom := TTopazXManagedObject(FRoot.FPrevConnection);
-      FRoot.FPrevConnection := AObject;
-      pom.FNextConnection := AObject;
-      AObject.FPrevConnection := pom;
-      AObject.FNextConnection := FRoot;
-    end else begin
-      FRoot.FNextConnection := AObject;
-      FRoot.FPrevConnection := AObject;
-      AObject.FNextConnection := FRoot;
-      AObject.FPrevConnection := FRoot;
-    end;
+    EnsureRootCapacity;
+    FRoots[FRootCount] := AObject;
+    Inc(FRootCount);
   finally
     FCS.Leave;
   end;
 end;
 
-procedure TTopazXGarbageCollector.Remove(AObject: TTopazXManagedObject;
-  AFree: Boolean);
+procedure TTopazXGarbageCollector.RemoveRoot(AObject: TTopazXManagedObject);
 var
-  Obj: TTopazXManagedObject;
+  i, j: SizeInt;
 begin
-  if not IsTopazObjectValid(AObject) or not AObject.IsManaged or AObject.FIsLiteral
+  if not Assigned(AObject) or not AObject.IsManaged or AObject.IsLiteral
     or not AObject.IsCollectionEnabled then exit;
 
   FCS.Enter;
   try
-    AObject.FCollector := nil;
+    for i := 0 to FRootCount - 1 do
+      if FRoots[i] = AObject then begin
+        for j := i to FRootCount - 2 do
+          FRoots[j] := FRoots[j + 1];
 
-    if AObject = FRoot then begin
-      if AFree then
-        AObject.Free;
-      FRoot := nil;
-      exit;
-    end;
-
-    if Assigned(AObject.FPrevConnection) then begin
-      if TTopazXManagedObject(AObject.FNextConnection) = AObject then
-        Obj := nil
-      else
-        Obj := TTopazXManagedObject(AObject.FNextConnection);
-
-      TTopazXManagedObject(AObject.FPrevConnection).FNextConnection := Obj;
-    end;
-
-    if Assigned(AObject.FNextConnection) then begin
-      if TTopazXManagedObject(AObject.FPrevConnection) = AObject then
-        Obj := nil
-      else
-        Obj := TTopazXManagedObject(AObject.FPrevConnection);
-
-      TTopazXManagedObject(AObject.FNextConnection).FPrevConnection := Obj;
-    end;
-
-    if AFree then
-      AObject.Free;
+        Dec(FRootCount);
+        break;
+      end;
   finally
     FCS.Leave;
   end;
 end;
 
-function TTopazXGarbageCollector.HasObject(AObject: TTopazXManagedObject):
-  Boolean;
-var
-  curr, next: TTopazXManagedObject;
+procedure TTopazXGarbageCollector.WriteBarrier(AParent,
+  AChild: TTopazXManagedObject);
 begin
-  Result := False;
+  if not Assigned(AParent) or not Assigned(AChild) then
+    exit;
 
-  FCS.Enter;
-  try
-    curr := FRoot;
-
-    while IsTopazObjectValid(curr) do begin
-      next := TTopazXManagedObject(curr.FNextConnection);
-
-      if curr = next then
-        next := nil;
-
-      if curr = AObject then
-        exit(True);
-
-      curr := next;
-
-      if curr = FRoot then
-        break;
-    end;
-  finally
-    FCS.Leave;
-  end;
+  if (AParent.FMarkState = gmsReachableAndScanned) and
+     (AChild.FMarkState = gmsCandidateForCollection) then
+       DiscoverObject(AChild);
 end;
 
 function TTopazXGarbageCollector.GetLiteral(AValue: TTopazXLiteralExpression
@@ -417,42 +745,55 @@ function TTopazXGarbageCollector.GetLiteral(AValue: TTopazXLiteralExpression
 var
   typ: TTopazObjectKind;
   l, r, s: SizeInt;
+  Obj: TTopazXManagedObject;
 begin
   Result := nil;
 
   if not Assigned(AValue) or not Assigned(AValue.ObjectPtr) then
     exit;
 
-  typ := TTopazXManagedObject(AValue.ObjectPtr).ObjectKind;
+  Obj := TTopazXManagedObject(AValue.ObjectPtr);
+  Obj.IsLiteral := True;
+
+  if Assigned(Obj.Collector) and (Obj.Collector <> Self) then
+    Obj.Collector.Untrack(Obj);
+
+  Untrack(Obj);
+
+  typ := Obj.ObjectKind;
   l := Low(FLiterals[typ]);
   r := High(FLiterals[typ]);
 
   while l <= r do begin
     s := Floor64((l + r) / 2);
 
-    case FLiterals[typ, s].Compare(TTopazXManagedObject(AValue.ObjectPtr)) of
+    case FLiterals[typ, s].Compare(Obj) of
       -1: l := s + 1;
-      0: exit(FLiterals[typ, s]);
+      0: begin
+        Result := FLiterals[typ, s];
+        if Obj <> Result then
+          Obj.Free;
+        AValue.ObjectPtr := Result;
+        exit;
+      end;
       1: r := s - 1;
     end;
   end;
 
-  FCS.Enter;
-  try
-    SetLength(FLiterals[typ], Length(FLiterals[typ]) + 1);
-    Result := TTopazXManagedObject(AValue.ObjectPtr).RawClone();
-    FLiterals[typ, High(FLiterals[typ])] := Result;
-    TTopazArraySorter.specialize Sort<TTopazXManagedObject>(FLiterals[typ], @IsObjectSmaller, []);
-  finally
-    FCS.Leave;
-  end;
+  Result := Obj;
+  AValue.ObjectPtr := Result;
+
+  if Obj.Collector <> Self then
+    Result.Collector := Self
+  else
+    AddLiteral(Result);
 end;
 
 procedure TTopazXGarbageCollector.AddLiteral(AObject: TTopazXManagedObject);
 var
   typ: TTopazObjectKind;
 begin
-  if not AObject.IsLiteral or not AObject.IsCollectionEnabled then
+  if not AObject.IsLiteral then
     exit;
 
   FCS.Enter;
@@ -467,13 +808,13 @@ begin
   end;
 end;
 
-function TTopazXGarbageCollector.HasLiteral(AObject: TTopazXManagedObject):
-  Boolean;
+function TTopazXGarbageCollector.HasLiteral(AObject: TTopazXManagedObject
+  ): TValueSign;
 var
   typ: TTopazObjectKind;
   l, r, s: SizeInt;
 begin
-  Result := False;
+  Result := 0;
 
   if not Assigned(AObject) then
     exit;
@@ -485,9 +826,12 @@ begin
   while l <= r do begin
     s := Floor64((l + r) / 2);
 
+    if FLiterals[typ, s] = AObject then
+      exit(-1);
+
     case FLiterals[typ, s].Compare(AObject) of
       -1: l := s + 1;
-      0: exit(True);
+      0: exit(1);
       1: r := s - 1;
     end;
   end;
@@ -502,8 +846,10 @@ begin
   try
     for k := Low(FLiterals) to High(FLiterals) do begin
       for i := Low(FLiterals[k]) to High(FLiterals[k]) do
-        if IsTopazObjectValid(FLiterals[k, i]) then
+        if Assigned(FLiterals[k, i]) then begin
+          FLiterals[k, i].FCollector := nil;
           FLiterals[k, i].Free;
+        end;
 
       SetLength(FLiterals[k], 0);
     end;
@@ -511,11 +857,6 @@ begin
     FCS.Leave;
   end;
 end;
-
-initialization
-
-  Randomize;
-  TTopazXManagedObject.MEMORY_VALID_MARK := $FEEDCAB123 + Random(1000);
 
 end.
 

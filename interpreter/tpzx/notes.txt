@@ -297,9 +297,9 @@ end;
 var result := 1; // fix mem leak!
 
 System.ResetMonoTimer();
-var i := 1;
-while i do begin // leaks here
-  //Print(' ', i);
+var i := 1000; // dla większych liczb jest bug
+while i do begin
+  Print(' ', i);
   i -= 1;
 end;
 PrintLine(System.CheckMonoTimer(), ' ns');

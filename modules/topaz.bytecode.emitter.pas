@@ -232,6 +232,7 @@ type
       ATypeID, AModuleID: UInt32; AName: TTopazSourceString); inline;
     function GetType(ATypeExpr: TTopazExpression; AModuleID: UInt32): UInt32; inline;
     function GetStringLiteral(AValue: TTopazSourceString; AHash: UInt32 = 0): PtrUInt; inline;
+    function EvaluateExpression(AValue: TTopazExpression): TValueSign; inline;
   protected
     FExpressionAnalysisTable: array[TTopazExpressionKind] of TTopazXEmitterExpressionAnalysis;
     FStatementAnalysisTable: array[TTopazStatementKind] of TTopazXEmitterStatementAnalysis;
@@ -397,6 +398,7 @@ begin
   TopazInbuiltBasicHashes[okMetaType] := Hash('METATYPE');
   TopazInbuiltBasicHashes[okAuto] := Hash('AUTO');
   TopazInbuiltBasicHashes[okTask] := Hash('TASK');
+  TopazInbuiltBasicHashes[okModule] := Hash('MODULE');
 
   TopazBasicHashResult := Hash('RESULT');
   TopazBasicHashAutoMap := Hash('MAP(AUTO, AUTO)');
@@ -2793,6 +2795,64 @@ begin
   Result := {%H-}PtrUInt(PStr);
 end;
 
+function TTopazXEmitter.EvaluateExpression(AValue: TTopazExpression
+  ): TValueSign;
+
+  function EvalLiteral(AObject: Pointer): TValueSign;
+  var
+    DataPtr: Pointer;
+  begin
+    Result := -1;
+    DataPtr := FVM.GetObjectDataPtr(AObject);
+
+    case TTopazObjectKind(FVM.GetObjectKind(AObject)) of
+      okReference..okPointer, okAnsiString..okPWideChar:
+        Result := IfThen(Assigned(DataPtr), 1, 0);
+      okByte, okShortInt, okChar:
+        Result := IfThen(UInt8(DataPtr^) <> 0, 1, 0);
+      okWord, okSmallInt, okWideChar:
+        Result := IfThen(UInt16(DataPtr^) <> 0, 1, 0);
+      okLongWord, okLongInt:
+        Result := IfThen(UInt32(DataPtr^) <> 0, 1, 0);
+      okQWord, okInt64, okEnum:
+        Result := IfThen(UInt64(DataPtr^) <> 0, 1, 0);
+    end;
+  end;
+
+  procedure EvalUnary;
+  var
+    UExpr: TTopazUnaryExpression absolute AValue;
+    Res: TValueSign = -1;
+  begin
+    if UExpr.Operand.Kind <> ekLiteral then
+      exit;
+
+    Res := EvalLiteral(TTopazXLiteralExpression(UExpr.Operand).ObjectPtr);
+
+    if Res < 0 then
+      exit;
+
+    if UExpr.Operation.Kind = stkNot then
+      Res := 1 - Res;
+
+    Result := Res;
+  end;
+
+begin
+  Result := -1;
+
+  if not Assigned(AValue) then
+    exit;
+
+  case AValue.Kind of
+    ekLiteral:
+      Result := EvalLiteral(TTopazXLiteralExpression(AValue).ObjectPtr);
+    ekUnary:
+      EvalUnary;
+    // todo more...
+  end;
+end;
+
 function TTopazXEmitter.AnalyzeExpression(const AExpr: TTopazExpression; var
   AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
 var
@@ -3576,47 +3636,52 @@ procedure TTopazXEmitter.AnalyzeIfStatement(const AStmt: TTopazStatement; var
 var
   VirtualCode: TTopazXVirtualCode;
   PrevPos, EndPos: SizeInt;
+  IsTrueCondition: Boolean = True;
 begin
-  VirtualCode.Reset;
-  VirtualCode.Instruction := viTest;
+  IsTrueCondition := (FVM.OptimizationLevel < tlO2) or (EvaluateExpression(TTopazIfStatement(AStmt).Condition) <> 0);
 
-  AState.PushStoredAsArgument(False);
-  with AnalyzeExpression(TTopazIfStatement(AStmt).Condition, AState) do begin
-    VirtualCode.Source.First := Value;
-    VirtualCode.Modes[msFirstSource] := Mode;
-  end;
-  AState.PopStoredAsArgument;
+  if IsTrueCondition then begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viTest;
 
-  UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
-  AState.AddVirtualCode(VirtualCode);
+    AState.PushStoredAsArgument(False);
+    with AnalyzeExpression(TTopazIfStatement(AStmt).Condition, AState) do begin
+      VirtualCode.Source.First := Value;
+      VirtualCode.Modes[msFirstSource] := Mode;
+    end;
+    AState.PopStoredAsArgument;
 
-  PrevPos := Length(AState.Code);
-  EndPos := -1;
+    UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+    AState.AddVirtualCode(VirtualCode);
 
-  VirtualCode.Reset;
-  VirtualCode.Instruction := viJumpF;
-  AState.AddVirtualCode(VirtualCode);
-
-  if Assigned(TTopazIfStatement(AStmt).TrueBranch) then begin
-    AnalyzeStatement(TTopazIfStatement(AStmt).TrueBranch, AState);
+    PrevPos := Length(AState.Code);
+    EndPos := -1;
 
     VirtualCode.Reset;
-    VirtualCode.Instruction := viJump;
-    VirtualCode.Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+    VirtualCode.Instruction := viJumpF;
     AState.AddVirtualCode(VirtualCode);
-    EndPos := High(AState.Code);
+
+    if Assigned(TTopazIfStatement(AStmt).TrueBranch) then begin
+      AnalyzeStatement(TTopazIfStatement(AStmt).TrueBranch, AState);
+
+      VirtualCode.Reset;
+      VirtualCode.Instruction := viJump;
+      VirtualCode.Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+      AState.AddVirtualCode(VirtualCode);
+      EndPos := High(AState.Code);
+    end;
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viNop;
+    AState.AddVirtualCode(VirtualCode);
+
+    AState.Code[PrevPos].Source.Immediate := High(AState.Code) - AState.JumpOffset;
   end;
-
-  VirtualCode.Reset;
-  VirtualCode.Instruction := viNop;
-  AState.AddVirtualCode(VirtualCode);
-
-  AState.Code[PrevPos].Source.Immediate := High(AState.Code) - AState.JumpOffset;
 
   if Assigned(TTopazIfStatement(AStmt).ElseBranch) then
     AnalyzeStatement(TTopazIfStatement(AStmt).ElseBranch, AState);
 
-  if EndPos > -1 then
+  if IsTrueCondition and (EndPos > -1) then
     AState.Code[EndPos].Source.Immediate := High(AState.Code) - AState.JumpOffset;
 end;
 
@@ -3626,6 +3691,9 @@ var
   VirtualCode: TTopazXVirtualCode;
   PrevPos, StartPos: SizeInt;
 begin
+  if (FVM.OptimizationLevel > tlO1) and (EvaluateExpression(TTopazIfStatement(AStmt).Condition) = 0) then
+    exit;
+
   StartPos := Length(AState.Code);
 
   VirtualCode.Reset;
@@ -4360,7 +4428,7 @@ initialization
 
   InitBuiltInTypes;
 
-  ReturnNilIfGrowHeapFails := true;
+  ReturnNilIfGrowHeapFails := True;
 
 finalization
   BuildInTypes.Free;
