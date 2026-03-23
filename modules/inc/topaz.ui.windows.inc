@@ -495,7 +495,7 @@ begin
             EventEx.Touches[i].&Type := ettEnd
           else EventEx.Touches[i].&Type := ettNone;
 
-          EventEx.Touches[i].ScreenOrigin := TPoint.Create(x, y);
+          EventEx.Touches[i].ScreenOrigin := TPoint.Create(x, y); // todo fix
         end;
       finally
         CloseTouchInputHandle(ALParam);

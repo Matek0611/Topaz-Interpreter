@@ -1446,6 +1446,7 @@ type
   TTopazXStackFrame = class(TTopazXManagedObject)
   private
     FChunk: TTopazXChunk;
+    FIsMain: Boolean;
     FParent: TTopazXStackFrame;
     FVM: TTopazXVirtualMachine;
   public
@@ -1454,11 +1455,13 @@ type
     constructor Create(AVM: TTopazXVirtualMachine; AParent: TTopazXStackFrame);
     destructor Destroy; override;
 
+    procedure SetCollector(AValue: TTopazXGarbageCollector); override;
     function IsCollectionEnabled: Boolean; override;
 
     property VM: TTopazXVirtualMachine read FVM;
     property Parent: TTopazXStackFrame read FParent;
     property Chunk: TTopazXChunk read FChunk;
+    property IsMain: Boolean read FIsMain write FIsMain;
   end;
 
   { TTopazXStackFrames }
@@ -1898,8 +1901,8 @@ end;
 
 destructor TTopazXType.Destroy;
 begin
-  if Assigned(FDefaultValue) then
-    FDefaultValue.Free;
+  //if Assigned(FDefaultValue) and (FVM.GC.HasLiteral(FDefaultValue) > -1) then
+  //  FDefaultValue.Free;
 
   if Assigned(FTypeObject) then
     FTypeObject.Free;
@@ -7768,12 +7771,11 @@ constructor TTopazXStackFrame.Create(AVM: TTopazXVirtualMachine;
 begin
   inherited Create;
 
+  FIsMain := False;
   FVM := AVM;
   FParent := AParent;
   FChunk := AChunk;
   FChunk.Frame := Self;
-  Collector := AVM.GC;
-  FChunk.Collector := AVM.GC;
   AddChild(FChunk);
 end;
 
@@ -7782,12 +7784,11 @@ constructor TTopazXStackFrame.Create(AVM: TTopazXVirtualMachine;
 begin
   inherited Create;
 
+  FIsMain := False;
   FVM := AVM;
   FParent := AParent;
   FChunk := TTopazXChunk.Create(0, 0);
   FChunk.Frame := Self;
-  Collector := AVM.GC;
-  FChunk.Collector := AVM.GC;
   AddChild(FChunk);
 end;
 
@@ -7796,6 +7797,14 @@ begin
   RemoveChild(FChunk);
 
   inherited Destroy;
+end;
+
+procedure TTopazXStackFrame.SetCollector(AValue: TTopazXGarbageCollector);
+begin
+  if Assigned(FChunk) then
+    FChunk.Collector := AValue;
+
+  inherited SetCollector(AValue);
 end;
 
 function TTopazXStackFrame.IsCollectionEnabled: Boolean;
@@ -7810,7 +7819,7 @@ begin
   if (AItemID < 0) or (AItemID >= FChildrenCount) then
     exit(nil);
 
-  Result := TTopazXStackFrame(GetChild(AItemID)^.Obj);
+  Result := TTopazXStackFrame(GetChild(AItemID));
 end;
 
 procedure TTopazXStackFrames.SetFrame(const AItemID: SizeInt;
@@ -7819,7 +7828,7 @@ begin
   if (AItemID < 0) or (AItemID >= FChildrenCount) then
     exit;
 
-  GetChild(AItemID)^.Obj := AValue;
+  FChildren[AItemID] := AValue;
   FCollector.WriteBarrier(Self, AValue);
 end;
 
@@ -7857,6 +7866,8 @@ begin
   FTypes := TTopazXTypes.Create;
 
   FMainFrame := TTopazXStackFrame.Create(FVM, nil);
+  FMainFrame.Collector := FVM.GC;
+  FMainFrame.IsMain := True;
   FVM.GC.AddRoot(FMainFrame);
 
   FGlobals := TTopazXVarConstMap.Create(FVM);
@@ -8166,10 +8177,8 @@ var
   end;
 
   procedure InvokeNormal;
-  var
-    fn: TTopazXFunctionDefaultOverload absolute FuncOvld;
   begin
-    RunCode(fn.RuntimeCode, 'task#' + IntToHex(TTopazAsyncTask(Obj.FData).ID){%H-}, '', FEmitter, False, TTopazXStackFrame(ATask.Future.Data.Data[2]), True);
+    RunCode(TTopazXFunctionDefaultOverload(FuncOvld).RuntimeCode, 'task#' + IntToHex(TTopazAsyncTask(Obj.FData).ID){%H-}, '', FEmitter, False, TTopazXStackFrame(ATask.Future.Data.Data[2]), True);
   end;
 
 begin
@@ -8189,15 +8198,15 @@ begin
   finally
     InterLockedDecrement64(FAsyncCallCount);
 
-    //if Assigned(Obj) then
-    //  Obj.Disconnect;
-
     for i := Low(XArgs) to High(XArgs) do
       if Assigned(XArgs[i]) then
         Obj.RemoveChild(XArgs[i]);
 
     if Assigned(Args) then
       FreeMem(Args);
+
+    if Assigned(Obj) then
+      FGC.RemoveRoot(Obj);
   end;
 end;
 
@@ -8734,6 +8743,7 @@ var
 
       Obj := TTopazXObject.Create(Typ);
       Obj.Collector := FGC;
+      FGC.AddRoot(Obj);
       DoCreateCArgs;
 
       if FAsyncPool.RunAsync(
@@ -8745,6 +8755,7 @@ var
           Obj.FData := Task;
           InterLockedIncrement64(FAsyncCallCount);
         end else begin
+          FGC.RemoveRoot(Obj);
           DoFreeCArgs;
           InternalRaiseTopazException(AState, recInvalidOperation, []);
         end;
@@ -8846,6 +8857,7 @@ var
   begin
     if fpfAsync in FuncOvld.Prototype.Flags then begin
       NewFrame := TTopazXStackFrame.Create(Self, nil);
+      FGC.AddRoot(NewFrame);
       Chunk := NewFrame.Chunk;
       with Chunk do begin
         State := csRunning;
@@ -8953,6 +8965,7 @@ var
 
       Obj := TTopazXObject.Create(Typ);
       Obj.Collector := FGC;
+      FGC.AddRoot(Obj);
       DoCreateCArgs;
 
       if FAsyncPool.RunAsync(
@@ -8964,6 +8977,7 @@ var
           Obj.FData := Task;
           InterLockedIncrement64(FAsyncCallCount);
         end else begin
+          FGC.RemoveRoot(Obj);
           DoFreeCArgs;
           InternalRaiseTopazException(AState, recInvalidOperation, []);
         end;
@@ -9339,6 +9353,9 @@ begin
 
     if AIsMain then
       FMainThreadRunState := nil;
+
+    if AIsAsync then
+      ConsoleFlushFast;
 
     RunState.Finalize;
 

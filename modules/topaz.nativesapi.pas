@@ -746,7 +746,7 @@ begin
 end;
 
 const
-  FastMaxBuf = 8192;
+  FastMaxBuf = High(UInt16);
 
 var
   FastConsoleBuf: array[0..FastMaxBuf-1] of WideChar;
@@ -774,7 +774,6 @@ begin
 
   FastBufIndex := 0;
 end;
-
 
 procedure ConsoleWriteFast(AText: UnicodeString);
 var

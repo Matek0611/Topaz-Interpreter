@@ -294,15 +294,15 @@ generator test(): LongNatural;
   end;
 end;
 
-var result := 1; // fix mem leak!
+var result := 1; // fix mem leak! - fixed for now
 
 System.ResetMonoTimer();
-var i := 1000; // dla większych liczb jest bug
+var i := 100000;
 while i do begin
-  Print(' ', i);
+  //Print(' ', i);
   i -= 1;
 end;
-PrintLine(System.CheckMonoTimer(), ' ns');
+PrintLine(System.CheckMonoTimer() / 1000000000, ' s');
 
 var i := 1_000_000; while i do begin i -= 1; end; PrintLine(i);
 
@@ -314,7 +314,7 @@ atest(); atest(); atest(); atest(); atest(); atest();
 
 @Async // fix mem leaks - now works?
 function atest(p: UnicodeString);
-  var i := 10000;
+  var i := 1000;
   while i do begin
     Print(p, ': ', i, ' ');
     i -= 1;
