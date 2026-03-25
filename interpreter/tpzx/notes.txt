@@ -297,7 +297,7 @@ end;
 var result := 1; // fix mem leak! - fixed for now
 
 System.ResetMonoTimer();
-var i := 100000;
+var i := 10000000;
 while i do begin
   //Print(' ', i);
   i -= 1;

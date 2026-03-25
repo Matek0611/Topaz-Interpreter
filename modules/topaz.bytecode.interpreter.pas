@@ -1127,10 +1127,10 @@ type
     function PerformBinaryOperationEx(AOther: TTopazXManagedObject; const AOperator:
       TTopazSourceTokenKind): TTopazXManagedObject; override; overload;
     procedure PerformUnaryOperation(const AOperator: TTopazSourceTokenKind;
-      out AResult: TTopazXObject); overload;
+      var AResult: TTopazXObject); overload;
     procedure PerformBinaryOperation(AOther: TTopazXObject;
       const AOperator: TTopazSourceTokenKind;
-      out AResult: TTopazXObject); overload;
+      var AResult: TTopazXObject); overload;
 
     function Supports(AIID: TGuid): Boolean; override;
 
@@ -7101,33 +7101,39 @@ begin
 end;
 
 procedure TTopazXObject.PerformUnaryOperation(
-  const AOperator: TTopazSourceTokenKind; out AResult: TTopazXObject);
+  const AOperator: TTopazSourceTokenKind; var AResult: TTopazXObject);
 var
   kind: TTopazObjectKind;
 begin
-  AResult := nil;
   kind := FTyp.CurrentKind;
 
-  if TopazInbuiltOperators.Results[AOperator, kind, okNone] = okNone then
+  if TopazInbuiltOperators.Results[AOperator, kind, okNone] = okNone then begin
+    AResult := nil;
     exit;
+  end;
 
-  AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, kind, okNone]));
+  if (AResult <> Self) or (TopazInbuiltOperators.Results[AOperator, kind, okNone] <> kind) then
+    AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, kind, okNone]));
+
   TopazInbuiltOperators.Procs[AOperator, kind, okNone]([FData], AResult.FData);
 end;
 
 procedure TTopazXObject.PerformBinaryOperation(AOther: TTopazXObject;
-  const AOperator: TTopazSourceTokenKind; out AResult: TTopazXObject);
+  const AOperator: TTopazSourceTokenKind; var AResult: TTopazXObject);
 var
   lkind, rkind: TTopazObjectKind;
 begin
-  AResult := nil;
   lkind := FTyp.CurrentKind;
   rkind := AOther.FTyp.CurrentKind;
 
-  if TopazInbuiltOperators.Results[AOperator, lkind, rkind] = okNone then
+  if TopazInbuiltOperators.Results[AOperator, lkind, rkind] = okNone then begin
+    AResult := nil;
     exit;
+  end;
 
-  AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, lkind, rkind]));
+  if ((AResult <> Self) and (AResult <> AOther)) or not (TopazInbuiltOperators.Results[AOperator, lkind, rkind] in [lkind, rkind]) then
+    AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, lkind, rkind]));
+
   TopazInbuiltOperators.Procs[AOperator, lkind, rkind]([FData, AOther.FData], AResult.FData);
 end;
 
@@ -7819,7 +7825,7 @@ begin
   if (AItemID < 0) or (AItemID >= FChildrenCount) then
     exit(nil);
 
-  Result := TTopazXStackFrame(GetChild(AItemID));
+  Result := TTopazXStackFrame(FChildren[AItemID]);
 end;
 
 procedure TTopazXStackFrames.SetFrame(const AItemID: SizeInt;
@@ -8005,14 +8011,16 @@ function TTopazXVirtualMachine.InternalGetLocal(
   var AState: TTopazXVirtualMachineRunState; AID: UInt32): TTopazXAnyVariable;
 var
   LocalID, StackFrameID: SizeInt;
+  Frame: TTopazXStackFrame = nil;
 begin
   LocalID := AID and TOPAZ_SCOPE_LOCALS_MASK;
   StackFrameID := AState.StackFrames.Count - 1 - (AID >> TOPAZ_SCOPE_LOCALS_SHIFT);
+  Frame := AState.StackFrames[StackFrameID];
 
-  if (StackFrameID < 0) or (StackFrameID >= AState.StackFrames.Count) then
+  if not Assigned(Frame) then
     InternalRaiseTopazException(AState, recInvalidOperation, []);
 
-  Result := AState.StackFrames[StackFrameID].FChunk.Locals[LocalID].Variable;
+  Result := Frame.FChunk.Locals[LocalID].Variable;
 
   if not Assigned(Result) then
     InternalRaiseTopazException(AState, recInvalidOperation, []);
@@ -8048,25 +8056,39 @@ begin
     Result := nil;
 end;
 
+function GetObjectFromNone(const AVariable: TTopazXAnyVariable; const AVM: TTopazXVirtualMachine): TTopazXObject;
+begin
+  Result := nil;
+end;
+
+function GetObjectFromVariable(const AVariable: TTopazXAnyVariable; const AVM: TTopazXVirtualMachine): TTopazXObject;
+begin
+  Result := TTopazXVariable(AVariable).Value;
+end;
+
+function GetObjectFromConst(const AVariable: TTopazXAnyVariable; const AVM: TTopazXVirtualMachine): TTopazXObject;
+begin
+  Result := TTopazXConstant(AVariable).Value;
+end;
+
+function GetObjectFromFunction(const AVariable: TTopazXAnyVariable; const AVM: TTopazXVirtualMachine): TTopazXObject;
+begin
+  Result := TTopazXFunction(AVariable).OverloadsObject(AVM);
+end;
+
+type GetObjectFromFunc = function (const AVariable: TTopazXAnyVariable; const AVM: TTopazXVirtualMachine): TTopazXObject;
+
+const GetObjectFromFuncs: array[TTopazXAnyVariableKind] of GetObjectFromFunc = (
+  @GetObjectFromNone, @GetObjectFromVariable, @GetObjectFromConst, @GetObjectFromFunction
+);
+
 function TTopazXVirtualMachine.InternalGetXObject(
   var AState: TTopazXVirtualMachineRunState; AID: UInt32;
   AMode: TTopazXVirtualInstructionMode): TTopazXObject;
 
-  function GetObjectFromVariable(const AVariable: TTopazXAnyVariable): TTopazXObject;
+  function GetObjectFrom(const AVariable: TTopazXAnyVariable): TTopazXObject; inline;
   begin
-    Result := nil;
-
-    if not Assigned(AVariable) then
-      exit;
-
-    case AVariable.Kind of
-      vkVariable:
-        Result := TTopazXVariable(AVariable).Value;
-      vkConstant:
-        Result := TTopazXConstant(AVariable).Value;
-      vkFunction:
-        Result := TTopazXFunction(AVariable).OverloadsObject(Self);
-    end;
+    Result := GetObjectFromFuncs[AVariable.Kind](AVariable, Self);
   end;
 
 begin
@@ -8079,10 +8101,10 @@ begin
       Result := InternalGetXTypeObject(AState, AID);
 
       if not Assigned(Result) then
-        Result := GetObjectFromVariable(InternalGetVarConst(AState, AID));
+        Result := GetObjectFrom(InternalGetVarConst(AState, AID));
     end;
     rmLocal:
-      Result := GetObjectFromVariable(InternalGetLocal(AState, AID));
+      Result := GetObjectFrom(InternalGetLocal(AState, AID));
   end;
 
   if not Assigned(Result) then
@@ -8135,22 +8157,9 @@ procedure TTopazXVirtualMachine.InternalFindFunction(
   var AState: TTopazXVirtualMachineRunState; AID: UInt32; constref
   AArgs: TTopazXObjectArray; out AFuncOverload: TTopazXFunctionOverload);
 var
-  i: SizeInt;
   VarObj: TTopazXAnyVariable;
-  Chunk: TTopazXChunk;
 begin
   AFuncOverload := nil;
-
-  // todo
-  //for i := AState.CurentStackFrame downto 0 do begin
-  //  Chunk := AState.StackFrames[i].Chunk;
-  //
-  //  if Chunk.Locals[] and (VarObj.Kind = vkFunction) then
-  //    AFuncOverload := TTopazXFunction(VarObj).Overloads.Get(AArgs);
-  //
-  //  if Assigned(AFuncOverload) then
-  //    exit;
-  //end;
 
   if FGlobalVarConst.FindOnly(AID, VarObj) and (VarObj.Kind = vkFunction) then
     AFuncOverload := TTopazXFunction(VarObj).Overloads.Get(AArgs);
@@ -8352,6 +8361,7 @@ var
   Obj, ObjR: TTopazXObject;
 begin
   Op := VIToTokenKind(AState.Code[AState.Position].Instruction);
+  ObjR := InternalGetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination]);
   Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
 
   if Obj.Typ.Kind = okInstance then begin
@@ -8361,8 +8371,10 @@ begin
   if not Assigned(ObjR) then
     InternalRaiseTopazException(AState, recInvalidUnary, [TTopazSourceString(Op), Obj.Typ.Name]);
 
-  ObjR.Collector := FGC;
-  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
+  if ObjR <> Obj then begin
+    ObjR.Collector := FGC;
+    InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
+  end;
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, ObjR);
 end;
 
@@ -8373,6 +8385,7 @@ var
   Obj1, Obj2, ObjR: TTopazXObject;
 begin
   Op := VIToTokenKind(AState.Code[AState.Position].Instruction);
+  ObjR := InternalGetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination]);
   Obj1 := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
   Obj2 := InternalGetXObject(AState, AState.Code[AState.Position].Source.Second, AState.Code[AState.Position].Modes[msSecondSource]);
 
@@ -8383,8 +8396,10 @@ begin
   if not Assigned(ObjR) then
     InternalRaiseTopazException(AState, recInvalidBinary, [Obj1.Typ.Name, TTopazSourceString(Op), Obj2.Typ.Name]);
 
-  ObjR.Collector := FGC;
-  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
+  if (ObjR <> Obj1) and (ObjR <> Obj2) then begin
+    ObjR.Collector := FGC;
+    InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
+  end;
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, ObjR);
 end;
 
@@ -8616,7 +8631,7 @@ begin
     ///
   end else if Obj.PerformCast(FGlobalTypes[TopazInbuiltBasicHashes[okLongInt]], ObjC) then begin
     ECode := PLongint(ObjC.FData)^;
-    ObjC.Free;
+    ObjC.Collector := FGC;
   end;
 
   raise ETopazExit.Create(ECode);

@@ -562,11 +562,11 @@ end;
 
 procedure TTopazXGarbageCollector.AutoCollect;
 begin
-  FAutoStep := (FAutoStep + 1) mod 10000;
+  FAutoStep := (FAutoStep + 1) mod 1000000;
 
   if FAutoStep = 0 then
     Collect
-  else if FAutoStep mod 10 = 0 then
+  else if FAutoStep mod 1000 = 0 then
     Step;
 end;
 
