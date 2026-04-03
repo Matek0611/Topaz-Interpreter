@@ -3,6 +3,5832 @@
 {$define D3D12_HEADER_ONLY}
 {$i topaz.gpu.d3d12.inc}
 
+{ D2D1 }
+
+const
+  D2D1_DLL = 'd2d1.dll';
+  DComp_DLL = 'dcomp.dll';
+
+  UINT_MAX = UINT($ffffffff);
+  ULONGLONG_MAX = UINT64($ffffffffffffffff);
+
+  D2D1_INVALID_PROPERTY_INDEX = UINT_MAX;
+  FACILITY_D2D = $899;
+
+  MAKE_D2DHR_ERR = longword(1 shl 31) or longword(FACILITY_D2D shl 16);
+
+  D2D1_INVALID_TAG = ULONGLONG_MAX;
+  D2D1_DEFAULT_FLATTENING_TOLERANCE = 0.25;
+
+  D2D1_INTERPOLATION_MODE_DEFINITION_NEAREST_NEIGHBOR = 0;
+  D2D1_INTERPOLATION_MODE_DEFINITION_LINEAR = 1;
+  D2D1_INTERPOLATION_MODE_DEFINITION_CUBIC = 2;
+  D2D1_INTERPOLATION_MODE_DEFINITION_MULTI_SAMPLE_LINEAR = 3;
+  D2D1_INTERPOLATION_MODE_DEFINITION_ANISOTROPIC = 4;
+  D2D1_INTERPOLATION_MODE_DEFINITION_HIGH_QUALITY_CUBIC = 5;
+  D2D1_INTERPOLATION_MODE_DEFINITION_FANT = 6;
+  D2D1_INTERPOLATION_MODE_DEFINITION_MIPMAP_LINEAR = 7;
+
+  DXGI_USAGE_RENDER_TARGET_OUTPUT = $00000020;
+
+type
+
+  PIUnknown = ^IUnknown;
+
+  TtagPROPBAG2_TYPE = (
+    PROPBAG2_TYPE_UNDEFINED = 0,
+    PROPBAG2_TYPE_DATA = 1,
+    PROPBAG2_TYPE_URL = 2,
+    PROPBAG2_TYPE_OBJECT = 3,
+    PROPBAG2_TYPE_STREAM = 4,
+    PROPBAG2_TYPE_STORAGE = 5,
+    PROPBAG2_TYPE_MONIKER = 6
+  );
+
+  { TtagPROPBAG2 }
+
+  TtagPROPBAG2 = record
+    dwType: DWORD;
+    vt: TVARTYPE;
+    cfType: TClipFormat;
+    dwHint: DWORD;
+    pstrName: POLESTR;
+    clsid: TGUID;
+  end;
+
+  PtagPROPBAG2 = ^TtagPROPBAG2;
+
+  TPROPBAG2 = TtagPROPBAG2;
+  PPROPBAG2 = ^TPROPBAG2;
+
+  { IPropertyBag2 }
+
+  IPropertyBag2 = interface(IUnknown)
+    ['{22f55882-280b-11d0-a8a9-00a0c90c2004}']
+    function Read(cProperties: ULONG; pPropBag: PPROPBAG2; pErrLog: IErrorLog; pvarValue: PVARIANT;
+        var phrError: HRESULT): HResult; stdcall;
+    function Write(cProperties: ULONG; pPropBag: PPROPBAG2; pvarValue: PVARIANT): HResult; stdcall;
+    function CountProperties(out pcProperties: ULONG): HResult; stdcall;
+    function GetPropertyInfo(iProperty: ULONG; cProperties: ULONG; out pPropBag: PPROPBAG2; out pcProperties: ULONG): HResult; stdcall;
+    function LoadObject(pstrName: POleStr; dwHint: DWORD; pUnkObject: IUnknown; pErrLog: IErrorLog): HResult; stdcall;
+  end;
+
+  PIPropertyBag2 = ^IPropertyBag2;
+
+  TDWRITE_MEASURING_MODE = (
+    DWRITE_MEASURING_MODE_NATURAL,
+    DWRITE_MEASURING_MODE_GDI_CLASSIC,
+    DWRITE_MEASURING_MODE_GDI_NATURAL
+  );
+
+  TDWRITE_GLYPH_IMAGE_FORMATS = (
+    DWRITE_GLYPH_IMAGE_FORMATS_NONE = $00000000,
+    DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE = $00000001,
+    DWRITE_GLYPH_IMAGE_FORMATS_CFF = $00000002,
+    DWRITE_GLYPH_IMAGE_FORMATS_COLR = $00000004,
+
+    DWRITE_GLYPH_IMAGE_FORMATS_SVG = $00000008,
+    DWRITE_GLYPH_IMAGE_FORMATS_PNG = $00000010,
+    DWRITE_GLYPH_IMAGE_FORMATS_JPEG = $00000020,
+    DWRITE_GLYPH_IMAGE_FORMATS_TIFF = $00000040,
+    DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8 = $00000080
+  );
+
+  TD2D1_ALPHA_MODE = (
+    D2D1_ALPHA_MODE_UNKNOWN = 0,
+    D2D1_ALPHA_MODE_PREMULTIPLIED = 1,
+    D2D1_ALPHA_MODE_STRAIGHT = 2,
+    D2D1_ALPHA_MODE_IGNORE = 3,
+    D2D1_ALPHA_MODE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_PIXEL_FORMAT = record
+    format: TDXGI_FORMAT;
+    alphaMode: TD2D1_ALPHA_MODE;
+  end;
+
+  PD2D1_PIXEL_FORMAT = ^TD2D1_PIXEL_FORMAT;
+
+  { TD2D_POINT_2U }
+
+  TD2D_POINT_2U = record
+    x: UINT32;
+    y: UINT32;
+  end;
+
+  { TD2D_POINT_2F }
+
+  TD2D_POINT_2F = record
+    x: single;
+    y: single;
+  end;
+
+  TD2D_POINT_2L = TPOINT;
+
+  { TD2D_VECTOR_2F }
+
+  TD2D_VECTOR_2F = record
+    x: single;
+    y: single;
+  end;
+
+  { TD2D_VECTOR_3F }
+
+  TD2D_VECTOR_3F = record
+    x: single;
+    y: single;
+    z: single;
+  end;
+
+  { TD2D_VECTOR_4F }
+
+  TD2D_VECTOR_4F = record
+    x: single;
+    y: single;
+    z: single;
+    w: single;
+  end;
+
+  { TD2D_RECT_F }
+
+  TD2D_RECT_F = record
+  public
+    left: single;
+    top: single;
+    right: single;
+    bottom: single;
+  public
+    procedure Init(ALeft: single = 0; ATop: single = 0; ARight: single = 0; ABottom: single = 0);
+  end;
+
+  { TD2D_RECT_U }
+
+  TD2D_RECT_U = record
+  public
+    left: UINT32;
+    top: UINT32;
+    right: UINT32;
+    bottom: UINT32;
+  public
+    class operator =(a, b: TD2D_RECT_U): longbool;
+  end;
+
+  TD2D_RECT_L = TRECT;
+
+  { TD2D_SIZE_F }
+
+  TD2D_SIZE_F = record
+  public
+    Width: single;
+    Height: single;
+  end;
+
+  { TD2D_SIZE_U }
+
+  TD2D_SIZE_U = record
+  public
+    Width: UINT32;
+    Height: UINT32;
+  public
+    class operator =(a, b: TD2D_SIZE_U): longbool;
+  end;
+
+  TD2D_COLOR_F = TD3DCOLORVALUE;
+
+  TD2D1_POINT_2U = TD2D_POINT_2U;
+  PD2D1_POINT_2U = ^TD2D1_POINT_2U;
+
+  TD2D1_POINT_2F = TD2D_POINT_2F;
+  PD2D1_POINT_2F = ^TD2D1_POINT_2F;
+
+  TD2D1_RECT_F = TD2D_RECT_F;
+  PD2D1_RECT_F = ^TD2D1_RECT_F;
+
+  TD2D1_RECT_U = TD2D_RECT_U;
+  PD2D1_RECT_U = ^TD2D1_RECT_U;
+
+  TD2D1_SIZE_F = TD2D_SIZE_F;
+  PD2D1_SIZE_F = ^TD2D1_SIZE_F;
+
+  TD2D1_SIZE_U = TD2D_SIZE_U;
+  PD2D1_SIZE_U = ^TD2D1_SIZE_U;
+
+  TD2D1_COLOR_F = TD2D_COLOR_F;
+  PD2D1_COLOR_F = ^TD2D1_COLOR_F;
+
+  TD2D1_VECTOR_2F = TD2D_VECTOR_2F;
+  TD2D1_VECTOR_3F = TD2D_VECTOR_3F;
+  TD2D1_VECTOR_4F = TD2D_VECTOR_4F;
+
+  { TD2D_MATRIX_3X2_F }
+
+  TD2D_MATRIX_3X2_F = record
+  public
+    _11: single;
+    _12: single;
+    _21: single;
+    _22: single;
+    _31: single;
+    _32: single;
+  public
+    class operator *(a: TD2D_MATRIX_3X2_F; b: TD2D_MATRIX_3X2_F): TD2D_MATRIX_3X2_F; overload;
+    class operator *(a: TD2D_POINT_2F; b: TD2D_MATRIX_3X2_F): TD2D_POINT_2F; overload;
+
+    procedure Identity;
+    procedure Translation(size: TD2D_SIZE_F); overload;
+    procedure Translation(x, y: single); overload;
+    procedure Rotation(angle: single; center: TD2D_POINT_2F); overload;
+    procedure Rotation(angle: single; x, y: single); overload;
+    procedure Rotation(angle: single); overload;
+    procedure Skew(angleX, angleY: single; center: TD2D_POINT_2F); overload;
+    procedure Skew(angleX, angleY: single); overload;
+    procedure Scale(size: TD2D_SIZE_F; center: TD2D_POINT_2F); overload;
+    procedure Scale(x, y: single; center: TD2D_POINT_2F); overload;
+    procedure Scale(size: TD2D_SIZE_F); overload;
+    procedure Scale(x, y: single); overload;
+    function Determinant: single;
+    function IsInvertible: longbool;
+    function Invert: longbool;
+    function IsIdentity: longbool;
+    procedure SetProduct(a, b: TD2D_MATRIX_3X2_F);
+    function TransformPoint(point: TD2D_POINT_2F): TD2D_POINT_2F;
+  end;
+
+  TD2D1_MATRIX_3X2_F = TD2D_MATRIX_3X2_F;
+  PD2D1_MATRIX_3X2_F = ^TD2D1_MATRIX_3X2_F;
+
+  { TD2D_MATRIX_4X3_F }
+
+  TD2D_MATRIX_4X3_F = record
+  public
+    procedure Init; overload;
+    procedure Init(m11, m12, m13, m21, m22, m23, m31, m32, m33, m41, m42, m43: single); overload;
+  public
+    case integer of
+      0: (_11, _12, _13: single;
+          _21, _22, _23: single;
+          _31, _32, _33: single;
+          _41, _42, _43: single);
+      1: (m: array [0 .. 3, 0 .. 2] of single);
+  end;
+
+  { TD2D_MATRIX_4X4_F }
+
+  TD2D_MATRIX_4X4_F = record
+  public
+    procedure Translation(x, y, z: single);
+    procedure Scale(x, y, z: single);
+    procedure RotationX(degreeX: single);
+    procedure RotationY(degreeY: single);
+    procedure RotationZ(degreeZ: single);
+    procedure RotationArbitraryAxis(x, y, z, degree: single);
+    procedure SkewX(degreeX: single);
+    procedure SkewY(degreeY: single);
+    procedure PerspectiveProjection(depth: single);
+    procedure Init; overload;
+    procedure Init(m11, m12, m13, m14, m21, m22, m23, m24, m31, m32, m33, m34, m41, m42, m43, m44: single); overload;
+    function Determinant: single;
+    function IsIdentity: longbool;
+    procedure SetProduct(a, b: TD2D_MATRIX_4X4_F);
+
+    class operator *(a: TD2D_MATRIX_4X4_F; b: TD2D_MATRIX_4X4_F): TD2D_MATRIX_4X4_F;
+    class operator =(a, b: TD2D_MATRIX_4X4_F): longbool;
+    class operator <>(a, b: TD2D_MATRIX_4X4_F): longbool;
+  public
+    case integer of
+      0: (_11, _12, _13, _14: single;
+          _21, _22, _23, _24: single;
+          _31, _32, _33, _34: single;
+          _41, _42, _43, _44: single);
+      1: (m: array [0 .. 3, 0 .. 3] of single);
+  end;
+
+  { TD2D_MATRIX_5X4_F }
+
+  TD2D_MATRIX_5X4_F = record
+  public
+    procedure Init; overload;
+    procedure Init(m11, m12, m13, m14, m21, m22, m23, m24, m31, m32, m33, m34,
+      m41, m42, m43, m44, m51, m52, m53, m54: single); overload;
+  public
+    case integer of
+      0: (_11, _12, _13, _14: single;
+          _21, _22, _23, _24: single;
+          _31, _32, _33, _34: single;
+          _41, _42, _43, _44: single;
+          _51, _52, _53, _54: single);
+      1: (m: array [0..4, 0..3] of single);
+  end;
+
+  TD2D1_MATRIX_4X3_F = TD2D_MATRIX_4X3_F;
+  PD2D1_MATRIX_4X3_F = ^TD2D1_MATRIX_4X3_F;
+
+  TD2D1_MATRIX_4X4_F = TD2D_MATRIX_4X4_F;
+  PD2D1_MATRIX_4X4_F = ^TD2D1_MATRIX_4X4_F;
+
+  TD2D1_MATRIX_5X4_F = TD2D_MATRIX_5X4_F;
+  PD2D1_MATRIX_5X4_F = ^TD2D1_MATRIX_5X4_F;
+
+  { TD3DMATRIX }
+
+  TD3DMATRIX = record
+    case integer of
+      0: (
+          _11, _12, _13, _14: single;
+          _21, _22, _23, _24: single;
+          _31, _32, _33, _34: single;
+          _41, _42, _43, _44: single
+      );
+      1: (m: array[0..3, 0..3] of single);
+  end;
+
+procedure D2D1SinCos(angle: single; out s: single; out c: single); stdcall; external D2D1_DLL;
+function D2D1Tan(angle: single): single; stdcall; external D2D1_DLL;
+function D2D1Vec3Length(x: single; y: single; z: single): single; stdcall; external D2D1_DLL;
+
+procedure D2D1MakeRotateMatrix(angle: single; center: TD2D1_POINT_2F; out matrix: TD2D1_MATRIX_3X2_F); stdcall; external D2D1_DLL;
+procedure D2D1MakeSkewMatrix(angleX: single; angleY: single; center: TD2D1_POINT_2F; out matrix: TD2D1_MATRIX_3X2_F); stdcall; external D2D1_DLL;
+function D2D1IsMatrixInvertible(matrix: PD2D1_MATRIX_3X2_F): longbool; stdcall; external D2D1_DLL;
+function D2D1InvertMatrix(var matrix: TD2D1_MATRIX_3X2_F): longbool; stdcall; external D2D1_DLL;
+
+function ColorF(rgb: UINT32; a: single): TD2D1_COLOR_F;
+begin
+  Result.Init(rgb, a);
+end;
+
+function ColorF(r, g, b: single; a: single = 1): TD2D1_COLOR_F;
+begin
+  Result.r := r;
+  Result.g := g;
+  Result.b := b;
+  Result.a := a;
+end;
+
+function SizeF(Width: single = 0; Height: single = 0): TD2D1_SIZE_F;
+begin
+  Result.Width := Width;
+  Result.Height := Height;
+end;
+
+function Point2F(x: single = 0; y: single = 0): TD2D1_POINT_2F;
+begin
+  Result.x := x;
+  Result.y := y;
+end;
+
+function Point2U(x: UINT32 = 0; y: UINT32 = 0): TD2D1_POINT_2U;
+begin
+  Result.x := x;
+  Result.y := y;
+end;
+
+{ TD2D_RECT_F }
+
+procedure TD2D_RECT_F.Init(ALeft: single; ATop: single; ARight: single; ABottom: single);
+begin
+  Left := ALeft;
+  Top := ATop;
+  Right := ARight;
+  Bottom := ABottom;
+end;
+
+{ TD2D_RECT_U }
+
+class operator TD2D_RECT_U.=(a, b: TD2D_RECT_U): longbool;
+begin
+  Result := (a.left = b.left) and (a.top = b.top) and (a.right = b.right) and (a.bottom = b.bottom);
+end;
+
+{ TD2D_SIZE_U }
+
+class operator TD2D_SIZE_U.=(a, b: TD2D_SIZE_U): longbool;
+begin
+  Result := (a.Width = b.Width) and (a.Height = b.Height);
+end;
+
+{ TD2D_MATRIX_3X2_F }
+
+class operator TD2D_MATRIX_3X2_F.*(a: TD2D_MATRIX_3X2_F; b: TD2D_MATRIX_3X2_F): TD2D_MATRIX_3X2_F;
+var
+  c: TD2D_MATRIX_3X2_F;
+begin
+  c.SetProduct(a, b);
+  Result := c;
+end;
+
+class operator TD2D_MATRIX_3X2_F.*(a: TD2D_POINT_2F; b: TD2D_MATRIX_3X2_F): TD2D_POINT_2F;
+begin
+  Result := b.TransformPoint(a);
+end;
+
+procedure TD2D_MATRIX_3X2_F.Identity;
+begin
+  _11 := 1.0;
+  _12 := 0.0;
+  _21 := 0.0;
+  _22 := 1.0;
+  _31 := 0.0;
+  _32 := 0.0;
+end;
+
+procedure TD2D_MATRIX_3X2_F.Translation(size: TD2D_SIZE_F);
+begin
+  _11 := 1.0;
+  _12 := 0.0;
+  _21 := 0.0;
+  _22 := 1.0;
+  _31 := size.Width;
+  _32 := size.Height;
+end;
+
+procedure TD2D_MATRIX_3X2_F.Translation(x, y: single);
+begin
+  _11 := 1.0;
+  _12 := 0.0;
+  _21 := 0.0;
+  _22 := 1.0;
+  _31 := x;
+  _32 := y;
+end;
+
+procedure TD2D_MATRIX_3X2_F.Rotation(angle: single; center: TD2D_POINT_2F);
+var
+  xrotation: TD2D_MATRIX_3X2_F;
+begin
+  D2D1MakeRotateMatrix(angle, center, xrotation);
+  _11 := xrotation._11;
+  _12 := xrotation._12;
+  _21 := xrotation._21;
+  _22 := xrotation._22;
+  _31 := xrotation._31;
+  _32 := xrotation._32;
+end;
+
+procedure TD2D_MATRIX_3X2_F.Rotation(angle: single; x, y: single);
+var
+  center: TD2D_POINT_2F;
+  xrotation: TD2D_MATRIX_3X2_F;
+begin
+  center := Point2F(x, y);
+  D2D1MakeRotateMatrix(angle, center, xrotation);
+
+  _11 := xrotation._11;
+  _12 := xrotation._12;
+  _21 := xrotation._21;
+  _22 := xrotation._22;
+  _31 := xrotation._31;
+  _32 := xrotation._32;
+end;
+
+procedure TD2D_MATRIX_3X2_F.Rotation(angle: single);
+var
+  center: TD2D_POINT_2F;
+begin
+  center := Point2F();
+  Rotation(angle, center);
+end;
+
+procedure TD2D_MATRIX_3X2_F.Skew(angleX, angleY: single; center: TD2D_POINT_2F);
+var
+  xskew: TD2D_MATRIX_3X2_F;
+begin
+  D2D1MakeSkewMatrix(angleX, angleY, center, xskew);
+  _11 := xskew._11;
+  _12 := xskew._12;
+  _21 := xskew._21;
+  _22 := xskew._22;
+  _31 := xskew._31;
+  _32 := xskew._32;
+end;
+
+procedure TD2D_MATRIX_3X2_F.Skew(angleX, angleY: single);
+var
+  center: TD2D_POINT_2F;
+begin
+  center := Point2F();
+  Skew(angleX, angleY, center);
+end;
+
+procedure TD2D_MATRIX_3X2_F.Scale(size: TD2D_SIZE_F; center: TD2D_POINT_2F);
+begin
+  _11 := size.Width;
+  _12 := 0.0;
+  _21 := 0.0;
+  _22 := size.Height;
+  _31 := center.x - size.Width * center.x;
+  _32 := center.y - size.Height * center.y;
+end;
+
+procedure TD2D_MATRIX_3X2_F.Scale(x, y: single; center: TD2D_POINT_2F);
+begin
+  _11 := x;
+  _12 := 0.0;
+  _21 := 0.0;
+  _22 := y;
+  _31 := center.x - x * center.x;
+  _32 := center.y - y * center.y;
+end;
+
+procedure TD2D_MATRIX_3X2_F.Scale(size: TD2D_SIZE_F);
+begin
+  _11 := size.Width;
+  _12 := 0.0;
+  _21 := 0.0;
+  _22 := size.Height;
+  _31 := 0;
+  _32 := 0;
+end;
+
+procedure TD2D_MATRIX_3X2_F.Scale(x, y: single);
+begin
+  _11 := x;
+  _12 := 0.0;
+  _21 := 0.0;
+  _22 := y;
+  _31 := 0;
+  _32 := 0;
+end;
+
+function TD2D_MATRIX_3X2_F.Determinant: single;
+begin
+  Result := (_11 * _22) - (_12 * _21);
+end;
+
+function TD2D_MATRIX_3X2_F.IsInvertible: longbool;
+begin
+  Result := D2D1IsMatrixInvertible(@self);
+end;
+
+function TD2D_MATRIX_3X2_F.Invert: longbool;
+begin
+  Result := D2D1InvertMatrix(self);
+end;
+
+function TD2D_MATRIX_3X2_F.IsIdentity: longbool;
+begin
+  Result := (_11 = 1.0) and (_12 = 0.0) and (_21 = 0.0) and (_22 = 1.0) and (_31 = 0.0) and (_32 = 0.0);
+end;
+
+procedure TD2D_MATRIX_3X2_F.SetProduct(a, b: TD2D_MATRIX_3X2_F);
+begin
+  _11 := a._11 * b._11 + a._12 * b._21;
+  _12 := a._11 * b._12 + a._12 * b._22;
+  _21 := a._21 * b._11 + a._22 * b._21;
+  _22 := a._21 * b._12 + a._22 * b._22;
+  _31 := a._31 * b._11 + a._32 * b._21 + b._31;
+  _32 := a._31 * b._12 + a._32 * b._22 + b._32;
+end;
+
+function TD2D_MATRIX_3X2_F.TransformPoint(point: TD2D_POINT_2F): TD2D_POINT_2F;
+begin
+  Result.x := point.x * _11 + point.y * _21 + _31;
+  Result.y := point.x * _12 + point.y * _22 + _32;
+end;
+
+{ TD2D_MATRIX_4X3_F }
+
+procedure TD2D_MATRIX_4X3_F.Init;
+begin
+  _11 := 1;
+  _12 := 0;
+  _13 := 0;
+
+  _21 := 0;
+  _22 := 1;
+  _23 := 0;
+
+  _31 := 0;
+  _32 := 0;
+  _33 := 1;
+
+  _41 := 0;
+  _42 := 0;
+  _43 := 0;
+end;
+
+procedure TD2D_MATRIX_4X3_F.Init(m11, m12, m13, m21, m22, m23, m31, m32, m33, m41, m42, m43: single);
+begin
+  _11 := m11;
+  _12 := m12;
+  _13 := m13;
+
+  _21 := m21;
+  _22 := m22;
+  _23 := m23;
+
+  _31 := m31;
+  _32 := m32;
+  _33 := m33;
+
+  _41 := m41;
+  _42 := m42;
+  _43 := m43;
+end;
+
+{ TD2D_MATRIX_4X4_F }
+
+procedure TD2D_MATRIX_4X4_F.Translation(x, y, z: single);
+begin
+  _11 := 1.0;
+  _12 := 0.0;
+  _13 := 0.0;
+  _14 := 0.0;
+  _21 := 0.0;
+  _22 := 1.0;
+  _23 := 0.0;
+  _24 := 0.0;
+  _31 := 0.0;
+  _32 := 0.0;
+  _33 := 1.0;
+  _34 := 0.0;
+  _41 := x;
+  _42 := y;
+  _43 := z;
+  _44 := 1.0;
+end;
+
+procedure TD2D_MATRIX_4X4_F.Scale(x, y, z: single);
+begin
+  _11 := x;
+  _12 := 0.0;
+  _13 := 0.0;
+  _14 := 0.0;
+  _21 := 0.0;
+  _22 := y;
+  _23 := 0.0;
+  _24 := 0.0;
+  _31 := 0.0;
+  _32 := 0.0;
+  _33 := z;
+  _34 := 0.0;
+  _41 := 0.0;
+  _42 := 0.0;
+  _43 := 0.0;
+  _44 := 1.0;
+end;
+
+procedure TD2D_MATRIX_4X4_F.RotationX(degreeX: single);
+var
+  angleInRadian: single;
+  sinAngle: single;
+  cosAngle: single;
+begin
+  angleInRadian := degreeX * (Pi / 180.0);
+
+  sinAngle := 0.0;
+  cosAngle := 0.0;
+  D2D1SinCos(angleInRadian, sinAngle, cosAngle);
+
+  Init(
+    1, 0, 0, 0,
+    0, cosAngle, sinAngle, 0,
+    0, -sinAngle, cosAngle, 0,
+    0, 0, 0, 1
+  );
+end;
+
+procedure TD2D_MATRIX_4X4_F.RotationY(degreeY: single);
+var
+  angleInRadian: single;
+  sinAngle: single;
+  cosAngle: single;
+begin
+  angleInRadian := degreeY * (Pi / 180.0);
+
+  sinAngle := 0.0;
+  cosAngle := 0.0;
+  D2D1SinCos(angleInRadian, sinAngle, cosAngle);
+
+  Init(
+      cosAngle, 0, -sinAngle, 0,
+      0, 1, 0, 0,
+      sinAngle, 0, cosAngle, 0,
+      0, 0, 0, 1
+      );
+end;
+
+procedure TD2D_MATRIX_4X4_F.RotationZ(degreeZ: single);
+var
+  angleInRadian: single;
+  sinAngle: single;
+  cosAngle: single;
+begin
+  angleInRadian := degreeZ * (Pi / 180.0);
+
+  sinAngle := 0.0;
+  cosAngle := 0.0;
+  D2D1SinCos(angleInRadian, sinAngle, cosAngle);
+
+  Init(
+      cosAngle, sinAngle, 0, 0, -sinAngle, cosAngle, 0, 0,
+      0, 0, 1, 0,
+      0, 0, 0, 1
+      );
+end;
+
+procedure TD2D_MATRIX_4X4_F.RotationArbitraryAxis(x, y, z, degree: single);
+var
+  magnitude: single;
+  angleInRadian: single;
+  sinAngle: single;
+  cosAngle: single;
+  oneMinusCosAngle: single;
+begin
+  magnitude := D2D1Vec3Length(x, y, z);
+  x := x / magnitude;
+  y := y / magnitude;
+  z := z / magnitude;
+
+  angleInRadian := degree * (Pi / 180.0);
+
+  sinAngle := 0.0;
+  cosAngle := 0.0;
+  D2D1SinCos(angleInRadian, sinAngle, cosAngle);
+
+  oneMinusCosAngle := 1 - cosAngle;
+
+  Init(
+    1 + oneMinusCosAngle * (x * x - 1),
+    z * sinAngle + oneMinusCosAngle * x * y, -y * sinAngle + oneMinusCosAngle * x * z,
+    0, -z * sinAngle + oneMinusCosAngle * y * x,
+    1 + oneMinusCosAngle * (y * y - 1),
+    x * sinAngle + oneMinusCosAngle * y * z,
+    0,
+    y * sinAngle + oneMinusCosAngle * z * x, -x * sinAngle + oneMinusCosAngle * z * y,
+    1 + oneMinusCosAngle * (z * z - 1),
+    0,
+    0, 0, 0, 1
+  );
+end;
+
+procedure TD2D_MATRIX_4X4_F.SkewX(degreeX: single);
+var
+  angleInRadian: single;
+  tanAngle: single;
+begin
+  angleInRadian := degreeX * (Pi / 180.0);
+
+  tanAngle := D2D1Tan(angleInRadian);
+
+  Init(
+    1, 0, 0, 0,
+    tanAngle, 1, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1
+  );
+end;
+
+procedure TD2D_MATRIX_4X4_F.SkewY(degreeY: single);
+var
+  angleInRadian: single;
+  tanAngle: single;
+begin
+  angleInRadian := degreeY * (Pi / 180.0);
+
+  tanAngle := D2D1Tan(angleInRadian);
+
+  Init(
+    1, tanAngle, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1
+  );
+end;
+
+procedure TD2D_MATRIX_4X4_F.PerspectiveProjection(depth: single);
+var
+  proj: single = 0;
+begin
+  if (depth > 0) then
+    proj := -1 / depth;
+
+  Init(
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, proj,
+    0, 0, 0, 1
+  );
+end;
+
+procedure TD2D_MATRIX_4X4_F.Init;
+begin
+  _11 := 1;
+  _12 := 0;
+  _13 := 0;
+  _14 := 0;
+
+  _21 := 0;
+  _22 := 1;
+  _23 := 0;
+  _24 := 0;
+
+  _31 := 0;
+  _32 := 0;
+  _33 := 1;
+  _34 := 0;
+
+  _41 := 0;
+  _42 := 0;
+  _43 := 0;
+  _44 := 1;
+end;
+
+procedure TD2D_MATRIX_4X4_F.Init(m11, m12, m13, m14, m21, m22, m23, m24, m31, m32, m33, m34, m41, m42, m43, m44: single);
+begin
+  _11 := m11;
+  _12 := m12;
+  _13 := m13;
+  _14 := m14;
+
+  _21 := m21;
+  _22 := m22;
+  _23 := m23;
+  _24 := m24;
+
+  _31 := m31;
+  _32 := m32;
+  _33 := m33;
+  _34 := m34;
+
+  _41 := m41;
+  _42 := m42;
+  _43 := m43;
+  _44 := m44;
+end;
+
+function TD2D_MATRIX_4X4_F.Determinant: single;
+var
+  minor1: single;
+  minor2: single;
+  minor3: single;
+  minor4: single;
+begin
+  minor1 := _41 * (_12 * (_23 * _34 - _33 * _24) - _13 * (_22 * _34 - _24 * _32) + _14 * (_22 * _33 - _23 * _32));
+  minor2 := _42 * (_11 * (_21 * _34 - _31 * _24) - _13 * (_21 * _34 - _24 * _31) + _14 * (_21 * _33 - _23 * _31));
+  minor3 := _43 * (_11 * (_22 * _34 - _32 * _24) - _12 * (_21 * _34 - _24 * _31) + _14 * (_21 * _32 - _22 * _31));
+  minor4 := _44 * (_11 * (_22 * _33 - _32 * _23) - _12 * (_21 * _33 - _23 * _31) + _13 * (_21 * _32 - _22 * _31));
+
+  Result := minor1 - minor2 + minor3 - minor4;
+end;
+
+function TD2D_MATRIX_4X4_F.IsIdentity: longbool;
+begin
+  Result := (_11 = 1.0) and (_12 = 0.0) and (_13 = 0.0) and (_14 = 0.0) and (_21 = 0.0) and (_22 = 1.0) and
+    (_23 = 0.0) and (_24 = 0.0) and (_31 = 0.0) and (_32 = 0.0) and (_33 = 1.0) and (_34 = 0.0) and (_41 = 0.0) and
+    (_42 = 0.0) and (_43 = 0.0) and (_44 = 1.0);
+end;
+
+procedure TD2D_MATRIX_4X4_F.SetProduct(a, b: TD2D_MATRIX_4X4_F);
+begin
+  _11 := a._11 * b._11 + a._12 * b._21 + a._13 * b._31 + a._14 * b._41;
+  _12 := a._11 * b._12 + a._12 * b._22 + a._13 * b._32 + a._14 * b._42;
+  _13 := a._11 * b._13 + a._12 * b._23 + a._13 * b._33 + a._14 * b._43;
+  _14 := a._11 * b._14 + a._12 * b._24 + a._13 * b._34 + a._14 * b._44;
+
+  _21 := a._21 * b._11 + a._22 * b._21 + a._23 * b._31 + a._24 * b._41;
+  _22 := a._21 * b._12 + a._22 * b._22 + a._23 * b._32 + a._24 * b._42;
+  _23 := a._21 * b._13 + a._22 * b._23 + a._23 * b._33 + a._24 * b._43;
+  _24 := a._21 * b._14 + a._22 * b._24 + a._23 * b._34 + a._24 * b._44;
+
+  _31 := a._31 * b._11 + a._32 * b._21 + a._33 * b._31 + a._34 * b._41;
+  _32 := a._31 * b._12 + a._32 * b._22 + a._33 * b._32 + a._34 * b._42;
+  _33 := a._31 * b._13 + a._32 * b._23 + a._33 * b._33 + a._34 * b._43;
+  _34 := a._31 * b._14 + a._32 * b._24 + a._33 * b._34 + a._34 * b._44;
+
+  _41 := a._41 * b._11 + a._42 * b._21 + a._43 * b._31 + a._44 * b._41;
+  _42 := a._41 * b._12 + a._42 * b._22 + a._43 * b._32 + a._44 * b._42;
+  _43 := a._41 * b._13 + a._42 * b._23 + a._43 * b._33 + a._44 * b._43;
+  _44 := a._41 * b._14 + a._42 * b._24 + a._43 * b._34 + a._44 * b._44;
+end;
+
+class operator TD2D_MATRIX_4X4_F.*(a: TD2D_MATRIX_4X4_F; b: TD2D_MATRIX_4X4_F): TD2D_MATRIX_4X4_F;
+var
+  c: TD2D_MATRIX_4X4_F;
+begin
+  c.SetProduct(a, b);
+  Result := c;
+end;
+
+class operator TD2D_MATRIX_4X4_F.=(a, b: TD2D_MATRIX_4X4_F): longbool;
+begin
+  Result := (a._11 = b._11) and (a._12 = b._12) and (a._13 = b._13) and (a._14 = b._14) and (a._21 = b._21) and
+    (a._22 = b._22) and (a._23 = b._23) and (a._24 = b._24) and (a._31 = b._31) and (a._32 = b._32) and
+    (a._33 = b._33) and (a._34 = b._34) and (a._41 = b._41) and (a._42 = b._42) and (a._43 = b._43) and (a._44 = b._44);
+end;
+
+class operator TD2D_MATRIX_4X4_F.<>(a, b: TD2D_MATRIX_4X4_F): longbool;
+begin
+  Result := (a._11 <> b._11) or (a._12 <> b._12) or (a._13 <> b._13) or (a._14 <> b._14) or (a._21 <> b._21) or
+    (a._22 <> b._22) or (a._23 <> b._23) or (a._24 <> b._24) or (a._31 <> b._31) or (a._32 <> b._32) or
+    (a._33 <> b._33) or (a._34 <> b._34) or (a._41 <> b._41) or (a._42 <> b._42) or (a._43 <> b._43) or (a._44 <> b._44);
+end;
+
+{ TD2D_MATRIX_5X4_F }
+
+procedure TD2D_MATRIX_5X4_F.Init;
+begin
+  _11 := 1;
+  _12 := 0;
+  _13 := 0;
+  _14 := 0;
+
+  _21 := 0;
+  _22 := 1;
+  _23 := 0;
+  _24 := 0;
+
+  _31 := 0;
+  _32 := 0;
+  _33 := 1;
+  _34 := 0;
+
+  _41 := 0;
+  _42 := 0;
+  _43 := 0;
+  _44 := 1;
+
+  _51 := 0;
+  _52 := 0;
+  _53 := 0;
+  _54 := 0;
+end;
+
+procedure TD2D_MATRIX_5X4_F.Init(m11, m12, m13, m14, m21, m22, m23, m24, m31,
+  m32, m33, m34, m41, m42, m43, m44, m51, m52, m53, m54: single);
+begin
+  _11 := m11;
+  _12 := m12;
+  _13 := m13;
+  _14 := m14;
+
+  _21 := m21;
+  _22 := m22;
+  _23 := m23;
+  _24 := m24;
+
+  _31 := m31;
+  _32 := m32;
+  _33 := m33;
+  _34 := m34;
+
+  _41 := m41;
+  _42 := m42;
+  _43 := m43;
+  _44 := m44;
+
+  _51 := m51;
+  _52 := m52;
+  _53 := m53;
+  _54 := m54;
+end;
+
+type
+  Unsigned_Bits1 = 0..(1 shl 1) - 1;
+  Unsigned_Bits2 = 0..(1 shl 2) - 1;
+  Unsigned_Bits4 = 0..(1 shl 4) - 1;
+  Unsigned_Bits8 = 0..(1 shl 8) - 1;
+  Unsigned_Bits9 = 0..(1 shl 9) - 1;
+  Unsigned_Bits11 = 0..(1 shl 11) - 1;
+  Unsigned_Bits12 = 0..(1 shl 12) - 1;
+  Unsigned_Bits15 = 0..(1 shl 15) - 1;
+  Unsigned_Bits25 = 0..(1 shl 25) - 1;
+  Unsigned_Bits26 = 0..(1 shl 26) - 1;
+  Unsigned_Bits30 = 0..(1 shl 30) - 1;
+
+type
+
+  TDWRITE_FONT_FILE_TYPE = (
+    DWRITE_FONT_FILE_TYPE_UNKNOWN,
+    DWRITE_FONT_FILE_TYPE_CFF,
+    DWRITE_FONT_FILE_TYPE_TRUETYPE,
+    DWRITE_FONT_FILE_TYPE_OPENTYPE_COLLECTION,
+    DWRITE_FONT_FILE_TYPE_TYPE1_PFM,
+    DWRITE_FONT_FILE_TYPE_TYPE1_PFB,
+    DWRITE_FONT_FILE_TYPE_VECTOR,
+    DWRITE_FONT_FILE_TYPE_BITMAP,
+    DWRITE_FONT_FILE_TYPE_TRUETYPE_COLLECTION = DWRITE_FONT_FILE_TYPE_OPENTYPE_COLLECTION
+  {%H-});
+
+  TDWRITE_FONT_FACE_TYPE = (
+    DWRITE_FONT_FACE_TYPE_CFF,
+    DWRITE_FONT_FACE_TYPE_TRUETYPE,
+    DWRITE_FONT_FACE_TYPE_OPENTYPE_COLLECTION,
+    DWRITE_FONT_FACE_TYPE_TYPE1,
+    DWRITE_FONT_FACE_TYPE_VECTOR,
+    DWRITE_FONT_FACE_TYPE_BITMAP,
+    DWRITE_FONT_FACE_TYPE_UNKNOWN,
+    DWRITE_FONT_FACE_TYPE_RAW_CFF,
+    DWRITE_FONT_FACE_TYPE_TRUETYPE_COLLECTION = DWRITE_FONT_FACE_TYPE_OPENTYPE_COLLECTION
+  {%H-});
+
+  TDWRITE_FONT_SIMULATIONS = (
+    DWRITE_FONT_SIMULATIONS_NONE = $0000,
+    DWRITE_FONT_SIMULATIONS_BOLD = $0001,
+    DWRITE_FONT_SIMULATIONS_OBLIQUE = $0002
+  );
+
+  TDWRITE_FONT_WEIGHT = (
+    DWRITE_FONT_WEIGHT_THIN = 100,
+    DWRITE_FONT_WEIGHT_EXTRA_LIGHT = 200,
+    DWRITE_FONT_WEIGHT_ULTRA_LIGHT = 200{%H-},
+    DWRITE_FONT_WEIGHT_LIGHT = 300,
+    DWRITE_FONT_WEIGHT_SEMI_LIGHT = 350,
+    DWRITE_FONT_WEIGHT_NORMAL = 400,
+    DWRITE_FONT_WEIGHT_REGULAR = 400,
+    DWRITE_FONT_WEIGHT_MEDIUM = 500,
+    DWRITE_FONT_WEIGHT_DEMI_BOLD = 600,
+    DWRITE_FONT_WEIGHT_SEMI_BOLD = 600,
+    DWRITE_FONT_WEIGHT_BOLD = 700,
+    DWRITE_FONT_WEIGHT_EXTRA_BOLD = 800,
+    DWRITE_FONT_WEIGHT_ULTRA_BOLD = 800,
+    DWRITE_FONT_WEIGHT_BLACK = 900,
+    DWRITE_FONT_WEIGHT_HEAVY = 900,
+    DWRITE_FONT_WEIGHT_EXTRA_BLACK = 950,
+    DWRITE_FONT_WEIGHT_ULTRA_BLACK = 950
+  );
+
+  TDWRITE_FONT_STRETCH = (
+    DWRITE_FONT_STRETCH_UNDEFINED = 0,
+    DWRITE_FONT_STRETCH_ULTRA_CONDENSED = 1,
+    DWRITE_FONT_STRETCH_EXTRA_CONDENSED = 2,
+    DWRITE_FONT_STRETCH_CONDENSED = 3,
+    DWRITE_FONT_STRETCH_SEMI_CONDENSED = 4,
+    DWRITE_FONT_STRETCH_NORMAL = 5,
+    DWRITE_FONT_STRETCH_MEDIUM = 5{%H-},
+    DWRITE_FONT_STRETCH_SEMI_EXPANDED = 6,
+    DWRITE_FONT_STRETCH_EXPANDED = 7,
+    DWRITE_FONT_STRETCH_EXTRA_EXPANDED = 8,
+    DWRITE_FONT_STRETCH_ULTRA_EXPANDED = 9
+  );
+
+  TDWRITE_FONT_STYLE = (
+    DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_STYLE_OBLIQUE,
+    DWRITE_FONT_STYLE_ITALIC
+  );
+
+  TDWRITE_INFORMATIONAL_STRING_ID = (
+    DWRITE_INFORMATIONAL_STRING_NONE,
+    DWRITE_INFORMATIONAL_STRING_COPYRIGHT_NOTICE,
+    DWRITE_INFORMATIONAL_STRING_VERSION_STRINGS,
+    DWRITE_INFORMATIONAL_STRING_TRADEMARK,
+    DWRITE_INFORMATIONAL_STRING_MANUFACTURER,
+    DWRITE_INFORMATIONAL_STRING_DESIGNER,
+    DWRITE_INFORMATIONAL_STRING_DESIGNER_URL,
+    DWRITE_INFORMATIONAL_STRING_DESCRIPTION,
+    DWRITE_INFORMATIONAL_STRING_FONT_VENDOR_URL,
+    DWRITE_INFORMATIONAL_STRING_LICENSE_DESCRIPTION,
+    DWRITE_INFORMATIONAL_STRING_LICENSE_INFO_URL,
+    DWRITE_INFORMATIONAL_STRING_WIN32_FAMILY_NAMES,
+    DWRITE_INFORMATIONAL_STRING_WIN32_SUBFAMILY_NAMES,
+    DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_FAMILY_NAMES,
+    DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_SUBFAMILY_NAMES,
+    DWRITE_INFORMATIONAL_STRING_SAMPLE_TEXT,
+    DWRITE_INFORMATIONAL_STRING_FULL_NAME,
+    DWRITE_INFORMATIONAL_STRING_POSTSCRIPT_NAME,
+    DWRITE_INFORMATIONAL_STRING_POSTSCRIPT_CID_NAME,
+    DWRITE_INFORMATIONAL_STRING_WEIGHT_STRETCH_STYLE_FAMILY_NAME,
+    DWRITE_INFORMATIONAL_STRING_DESIGN_SCRIPT_LANGUAGE_TAG,
+    DWRITE_INFORMATIONAL_STRING_SUPPORTED_SCRIPT_LANGUAGE_TAG,
+
+    DWRITE_INFORMATIONAL_STRING_PREFERRED_FAMILY_NAMES = DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_FAMILY_NAMES{%H-},
+    DWRITE_INFORMATIONAL_STRING_PREFERRED_SUBFAMILY_NAMES = DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_SUBFAMILY_NAMES,
+    DWRITE_INFORMATIONAL_STRING_WWS_FAMILY_NAME = DWRITE_INFORMATIONAL_STRING_WEIGHT_STRETCH_STYLE_FAMILY_NAME
+  );
+
+  { TDWRITE_FONT_METRICS }
+
+  TDWRITE_FONT_METRICS = record
+    designUnitsPerEm: UINT16;
+    ascent: UINT16;
+    descent: UINT16;
+    lineGap: INT16;
+    capHeight: UINT16;
+    xHeight: UINT16;
+    underlinePosition: INT16;
+    underlineThickness: UINT16;
+    strikethroughPosition: INT16;
+    strikethroughThickness: UINT16;
+  end;
+
+  { TDWRITE_GLYPH_METRICS }
+
+  TDWRITE_GLYPH_METRICS = record
+    leftSideBearing: INT32;
+    advanceWidth: UINT32;
+    rightSideBearing: INT32;
+    topSideBearing: INT32;
+    advanceHeight: UINT32;
+    bottomSideBearing: INT32;
+    verticalOriginY: INT32;
+  end;
+
+  PDWRITE_GLYPH_METRICS = ^TDWRITE_GLYPH_METRICS;
+
+  { TDWRITE_GLYPH_OFFSET }
+
+  TDWRITE_GLYPH_OFFSET = record
+    advanceOffset: single;
+    ascenderOffset: single;
+  end;
+
+  PDWRITE_GLYPH_OFFSET = ^TDWRITE_GLYPH_OFFSET;
+
+  TDWRITE_FACTORY_TYPE = (
+    DWRITE_FACTORY_TYPE_SHARED,
+    DWRITE_FACTORY_TYPE_ISOLATED
+  );
+
+  TDWRITE_PIXEL_GEOMETRY = (
+    DWRITE_PIXEL_GEOMETRY_FLAT,
+    DWRITE_PIXEL_GEOMETRY_RGB,
+    DWRITE_PIXEL_GEOMETRY_BGR
+  );
+
+  TDWRITE_RENDERING_MODE = (
+    DWRITE_RENDERING_MODE_DEFAULT,
+    DWRITE_RENDERING_MODE_ALIASED,
+    DWRITE_RENDERING_MODE_GDI_CLASSIC,
+    DWRITE_RENDERING_MODE_GDI_NATURAL,
+    DWRITE_RENDERING_MODE_NATURAL,
+    DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
+    DWRITE_RENDERING_MODE_OUTLINE,
+    DWRITE_RENDERING_MODE_CLEARTYPE_GDI_CLASSIC = DWRITE_RENDERING_MODE_GDI_CLASSIC{%H-},
+    DWRITE_RENDERING_MODE_CLEARTYPE_GDI_NATURAL = DWRITE_RENDERING_MODE_GDI_NATURAL,
+    DWRITE_RENDERING_MODE_CLEARTYPE_NATURAL = DWRITE_RENDERING_MODE_NATURAL,
+    DWRITE_RENDERING_MODE_CLEARTYPE_NATURAL_SYMMETRIC = DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC
+  );
+
+  { TDWRITE_MATRIX }
+
+  TDWRITE_MATRIX = record
+      m11: single;
+      m12: single;
+      m21: single;
+      m22: single;
+      dx: single;
+      dy: single;
+  end;
+
+  PDWRITE_MATRIX = ^TDWRITE_MATRIX;
+
+  TDWRITE_READING_DIRECTION = (
+    DWRITE_READING_DIRECTION_LEFT_TO_RIGHT = 0,
+    DWRITE_READING_DIRECTION_RIGHT_TO_LEFT = 1,
+    DWRITE_READING_DIRECTION_TOP_TO_BOTTOM = 2,
+    DWRITE_READING_DIRECTION_BOTTOM_TO_TOP = 3
+  );
+
+  TDWRITE_FLOW_DIRECTION = (
+    DWRITE_FLOW_DIRECTION_TOP_TO_BOTTOM = 0,
+    DWRITE_FLOW_DIRECTION_BOTTOM_TO_TOP = 1,
+    DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT = 2,
+    DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT = 3
+  );
+
+  TDWRITE_TEXT_ALIGNMENT = (
+    DWRITE_TEXT_ALIGNMENT_LEADING,
+    DWRITE_TEXT_ALIGNMENT_TRAILING,
+    DWRITE_TEXT_ALIGNMENT_CENTER,
+    DWRITE_TEXT_ALIGNMENT_JUSTIFIED
+  );
+
+  TDWRITE_PARAGRAPH_ALIGNMENT = (
+    DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+    DWRITE_PARAGRAPH_ALIGNMENT_FAR,
+    DWRITE_PARAGRAPH_ALIGNMENT_CENTER
+  );
+
+  TDWRITE_WORD_WRAPPING = (
+    DWRITE_WORD_WRAPPING_WRAP = 0,
+    DWRITE_WORD_WRAPPING_NO_WRAP = 1,
+    DWRITE_WORD_WRAPPING_EMERGENCY_BREAK = 2,
+    DWRITE_WORD_WRAPPING_WHOLE_WORD = 3,
+    DWRITE_WORD_WRAPPING_CHARACTER = 4
+  );
+
+  TDWRITE_LINE_SPACING_METHOD = (
+    DWRITE_LINE_SPACING_METHOD_DEFAULT,
+    DWRITE_LINE_SPACING_METHOD_UNIFORM
+  );
+
+  TDWRITE_TRIMMING_GRANULARITY = (
+    DWRITE_TRIMMING_GRANULARITY_NONE,
+    DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+    DWRITE_TRIMMING_GRANULARITY_WORD
+  );
+
+  TDWRITE_FONT_FEATURE_TAG = (
+    DWRITE_FONT_FEATURE_TAG_ALTERNATIVE_FRACTIONS = $63726661, // 'afrc'
+    DWRITE_FONT_FEATURE_TAG_PETITE_CAPITALS_FROM_CAPITALS = $63703263{%H-}, // 'c2pc'
+    DWRITE_FONT_FEATURE_TAG_SMALL_CAPITALS_FROM_CAPITALS = $63733263, // 'c2sc'
+    DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_ALTERNATES = $746c6163, // 'calt'
+    DWRITE_FONT_FEATURE_TAG_CASE_SENSITIVE_FORMS = $65736163, // 'case'
+    DWRITE_FONT_FEATURE_TAG_GLYPH_COMPOSITION_DECOMPOSITION = $706d6363, // 'ccmp'
+    DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_LIGATURES = $67696c63, // 'clig'
+    DWRITE_FONT_FEATURE_TAG_CAPITAL_SPACING = $70737063, // 'cpsp'
+    DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_SWASH = $68777363, // 'cswh'
+    DWRITE_FONT_FEATURE_TAG_CURSIVE_POSITIONING = $73727563, // 'curs'
+    DWRITE_FONT_FEATURE_TAG_DEFAULT = $746c6664, // 'dflt'
+    DWRITE_FONT_FEATURE_TAG_DISCRETIONARY_LIGATURES = $67696c64, // 'dlig'
+    DWRITE_FONT_FEATURE_TAG_EXPERT_FORMS = $74707865, // 'expt'
+    DWRITE_FONT_FEATURE_TAG_FRACTIONS = $63617266, // 'frac'
+    DWRITE_FONT_FEATURE_TAG_FULL_WIDTH = $64697766, // 'fwid'
+    DWRITE_FONT_FEATURE_TAG_HALF_FORMS = $666c6168, // 'half'
+    DWRITE_FONT_FEATURE_TAG_HALANT_FORMS = $6e6c6168, // 'haln'
+    DWRITE_FONT_FEATURE_TAG_ALTERNATE_HALF_WIDTH = $746c6168, // 'halt'
+    DWRITE_FONT_FEATURE_TAG_HISTORICAL_FORMS = $74736968, // 'hist'
+    DWRITE_FONT_FEATURE_TAG_HORIZONTAL_KANA_ALTERNATES = $616e6b68, // 'hkna'
+    DWRITE_FONT_FEATURE_TAG_HISTORICAL_LIGATURES = $67696c68, // 'hlig'
+    DWRITE_FONT_FEATURE_TAG_HALF_WIDTH = $64697768, // 'hwid'
+    DWRITE_FONT_FEATURE_TAG_HOJO_KANJI_FORMS = $6f6a6f68, // 'hojo'
+    DWRITE_FONT_FEATURE_TAG_JIS04_FORMS = $3430706a, // 'jp04'
+    DWRITE_FONT_FEATURE_TAG_JIS78_FORMS = $3837706a, // 'jp78'
+    DWRITE_FONT_FEATURE_TAG_JIS83_FORMS = $3338706a, // 'jp83'
+    DWRITE_FONT_FEATURE_TAG_JIS90_FORMS = $3039706a, // 'jp90'
+    DWRITE_FONT_FEATURE_TAG_KERNING = $6e72656b, // 'kern'
+    DWRITE_FONT_FEATURE_TAG_STANDARD_LIGATURES = $6167696c, // 'liga'
+    DWRITE_FONT_FEATURE_TAG_LINING_FIGURES = $6d756e6c, // 'lnum'
+    DWRITE_FONT_FEATURE_TAG_LOCALIZED_FORMS = $6c636f6c, // 'locl'
+    DWRITE_FONT_FEATURE_TAG_MARK_POSITIONING = $6b72616d, // 'mark'
+    DWRITE_FONT_FEATURE_TAG_MATHEMATICAL_GREEK = $6b72676d, // 'mgrk'
+    DWRITE_FONT_FEATURE_TAG_MARK_TO_MARK_POSITIONING = $6b6d6b6d, // 'mkmk'
+    DWRITE_FONT_FEATURE_TAG_ALTERNATE_ANNOTATION_FORMS = $746c616e, // 'nalt'
+    DWRITE_FONT_FEATURE_TAG_NLC_KANJI_FORMS = $6b636c6e, // 'nlck'
+    DWRITE_FONT_FEATURE_TAG_OLD_STYLE_FIGURES = $6d756e6f, // 'onum'
+    DWRITE_FONT_FEATURE_TAG_ORDINALS = $6e64726f, // 'ordn'
+    DWRITE_FONT_FEATURE_TAG_PROPORTIONAL_ALTERNATE_WIDTH = $746c6170, // 'palt'
+    DWRITE_FONT_FEATURE_TAG_PETITE_CAPITALS = $70616370, // 'pcap'
+    DWRITE_FONT_FEATURE_TAG_PROPORTIONAL_FIGURES = $6d756e70, // 'pnum'
+    DWRITE_FONT_FEATURE_TAG_PROPORTIONAL_WIDTHS = $64697770, // 'pwid'
+    DWRITE_FONT_FEATURE_TAG_QUARTER_WIDTHS = $64697771, // 'qwid'
+    DWRITE_FONT_FEATURE_TAG_REQUIRED_LIGATURES = $67696c72, // 'rlig'
+    DWRITE_FONT_FEATURE_TAG_RUBY_NOTATION_FORMS = $79627572, // 'ruby'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_ALTERNATES = $746c6173, // 'salt'
+    DWRITE_FONT_FEATURE_TAG_SCIENTIFIC_INFERIORS = $666e6973, // 'sinf'
+    DWRITE_FONT_FEATURE_TAG_SMALL_CAPITALS = $70636d73, // 'smcp'
+    DWRITE_FONT_FEATURE_TAG_SIMPLIFIED_FORMS = $6c706d73, // 'smpl'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_1 = $31307373, // 'ss01'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_2 = $32307373, // 'ss02'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_3 = $33307373, // 'ss03'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_4 = $34307373, // 'ss04'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_5 = $35307373, // 'ss05'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_6 = $36307373, // 'ss06'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_7 = $37307373, // 'ss07'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_8 = $38307373, // 'ss08'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_9 = $39307373, // 'ss09'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_10 = $30317373, // 'ss10'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_11 = $31317373, // 'ss11'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_12 = $32317373, // 'ss12'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_13 = $33317373, // 'ss13'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_14 = $34317373, // 'ss14'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_15 = $35317373, // 'ss15'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_16 = $36317373, // 'ss16'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_17 = $37317373, // 'ss17'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_18 = $38317373, // 'ss18'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_19 = $39317373, // 'ss19'
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_20 = $30327373, // 'ss20'
+    DWRITE_FONT_FEATURE_TAG_SUBSCRIPT = $73627573, // 'subs'
+    DWRITE_FONT_FEATURE_TAG_SUPERSCRIPT = $73707573, // 'sups'
+    DWRITE_FONT_FEATURE_TAG_SWASH = $68737773, // 'swsh'
+    DWRITE_FONT_FEATURE_TAG_TITLING = $6c746974, // 'titl'
+    DWRITE_FONT_FEATURE_TAG_TRADITIONAL_NAME_FORMS = $6d616e74, // 'tnam'
+    DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES = $6d756e74, // 'tnum'
+    DWRITE_FONT_FEATURE_TAG_TRADITIONAL_FORMS = $64617274, // 'trad'
+    DWRITE_FONT_FEATURE_TAG_THIRD_WIDTHS = $64697774, // 'twid'
+    DWRITE_FONT_FEATURE_TAG_UNICASE = $63696e75, // 'unic'
+    DWRITE_FONT_FEATURE_TAG_VERTICAL_WRITING = $74726576, // 'vert'
+    DWRITE_FONT_FEATURE_TAG_VERTICAL_ALTERNATES_AND_ROTATION = $32747276, // 'vrt2'
+    DWRITE_FONT_FEATURE_TAG_SLASHED_ZERO = $6f72657a // 'zero'
+  );
+
+  PDWRITE_FONT_FEATURE_TAG = ^TDWRITE_FONT_FEATURE_TAG;
+
+  { TDWRITE_TEXT_RANGE }
+
+  TDWRITE_TEXT_RANGE = record
+    startPosition: UINT32;
+    length: UINT32;
+  end;
+
+  PDWRITE_TEXT_RANGE = ^TDWRITE_TEXT_RANGE;
+
+  { TDWRITE_FONT_FEATURE }
+
+  TDWRITE_FONT_FEATURE = record
+    nameTag: TDWRITE_FONT_FEATURE_TAG;
+    parameter: UINT32;
+  end;
+
+  PDWRITE_FONT_FEATURE = TDWRITE_FONT_FEATURE;
+
+  { TDWRITE_TYPOGRAPHIC_FEATURES }
+
+  TDWRITE_TYPOGRAPHIC_FEATURES = record
+    features: PDWRITE_FONT_FEATURE;
+    featureCount: UINT32;
+  end;
+
+  PDWRITE_TYPOGRAPHIC_FEATURES = ^TDWRITE_TYPOGRAPHIC_FEATURES;
+
+  { TDWRITE_TRIMMING }
+
+  TDWRITE_TRIMMING = record
+    granularity: TDWRITE_TRIMMING_GRANULARITY;
+    delimiter: UINT32;
+    delimiterCount: UINT32;
+  end;
+
+  PDWRITE_TRIMMING = ^TDWRITE_TRIMMING;
+
+  TDWRITE_SCRIPT_SHAPES = (
+    DWRITE_SCRIPT_SHAPES_DEFAULT = 0,
+    DWRITE_SCRIPT_SHAPES_NO_VISUAL = 1
+  );
+
+  { TDWRITE_SCRIPT_ANALYSIS }
+
+  TDWRITE_SCRIPT_ANALYSIS = record
+    script: UINT16;
+    shapes: TDWRITE_SCRIPT_SHAPES;
+  end;
+
+  PDWRITE_SCRIPT_ANALYSIS = ^TDWRITE_SCRIPT_ANALYSIS;
+
+  TDWRITE_BREAK_CONDITION = (
+    DWRITE_BREAK_CONDITION_NEUTRAL,
+    DWRITE_BREAK_CONDITION_CAN_BREAK,
+    DWRITE_BREAK_CONDITION_MAY_NOT_BREAK,
+    DWRITE_BREAK_CONDITION_MUST_BREAK
+  );
+
+  TDWRITE_NUMBER_SUBSTITUTION_METHOD = (
+    DWRITE_NUMBER_SUBSTITUTION_METHOD_FROM_CULTURE,
+    DWRITE_NUMBER_SUBSTITUTION_METHOD_CONTEXTUAL,
+    DWRITE_NUMBER_SUBSTITUTION_METHOD_NONE,
+    DWRITE_NUMBER_SUBSTITUTION_METHOD_NATIONAL,
+    DWRITE_NUMBER_SUBSTITUTION_METHOD_TRADITIONAL
+  );
+
+  { IDWriteFontFileStream }
+
+  IDWriteFontFileStream = interface(IUnknown)
+    ['{6d4865fe-0ab8-4d91-8f62-5dd6be34a3e0}']
+    function ReadFileFragment(out fragmentStart: Pointer; fileOffset: UINT64; fragmentSize: UINT64;
+        out fragmentContext: Pointer): HResult; stdcall;
+    procedure ReleaseFileFragment(fragmentContext: Pointer); stdcall;
+    function GetFileSize(out fileSize: UINT64): HResult; stdcall;
+    function GetLastWriteTime(out lastWriteTime: UINT64): HResult; stdcall;
+  end;
+
+  { IDWriteFontFileLoader }
+
+  IDWriteFontFileLoader = interface(IUnknown)
+    ['{727cad4e-d6af-4c9e-8a08-d695b11caa49}']
+    function CreateStreamFromKey(fontFileReferenceKey: Pointer; fontFileReferenceKeySize: UINT32;
+        out fontFileStream: IDWriteFontFileStream): HResult; stdcall;
+  end;
+
+  { IDWriteLocalFontFileLoader }
+
+  IDWriteLocalFontFileLoader = interface(IDWriteFontFileLoader)
+    ['{b2d9f3ec-c9fe-4a11-a2ec-d86208f7c0a2}']
+    function GetFilePathLengthFromKey(fontFileReferenceKey: Pointer; fontFileReferenceKeySize: UINT32;
+        out filePathLength: UINT32): HResult; stdcall;
+    function GetFilePathFromKey(fontFileReferenceKey: Pointer; fontFileReferenceKeySize: UINT32;
+        filePath: PWideChar; filePathSize: UINT32): HResult; stdcall;
+    function GetLastWriteTimeFromKey(fontFileReferenceKey: Pointer; fontFileReferenceKeySize: UINT32;
+        out lastWriteTime: TFILETIME): HResult; stdcall;
+  end;
+
+  { IDWriteFontFile }
+
+  IDWriteFontFile = interface(IUnknown)
+    ['{739d886a-cef5-47dc-8769-1a8b41bebbb0}']
+    function GetReferenceKey(out fontFileReferenceKey: pointer; out fontFileReferenceKeySize: UINT32): HResult; stdcall;
+    function GetLoader(out fontFileLoader: IDWriteFontFileLoader): HResult; stdcall;
+    function Analyze(out isSupportedFontType: longbool; out fontFileType: TDWRITE_FONT_FILE_TYPE;
+        out fontFaceType: TDWRITE_FONT_FACE_TYPE; out numberOfFaces: UINT32): HResult; stdcall;
+  end;
+
+  PIDWriteFontFile = ^IDWriteFontFile;
+
+  { IDWriteRenderingParams }
+
+  IDWriteRenderingParams = interface(IUnknown)
+    ['{2f0da53a-2add-47cd-82ee-d9ec34688e75}']
+    function GetGamma(): single; stdcall;
+    function GetEnhancedContrast(): single; stdcall;
+    function GetClearTypeLevel(): single; stdcall;
+    function GetPixelGeometry(): TDWRITE_PIXEL_GEOMETRY; stdcall;
+    function GetRenderingMode(): TDWRITE_RENDERING_MODE; stdcall;
+  end;
+
+  { IDWriteFontFace }
+
+  IDWriteFontFace = interface(IUnknown)
+    ['{5f49804d-7024-4d43-bfa9-d25984f53849}']
+    function GetType(): TDWRITE_FONT_FACE_TYPE; stdcall;
+    function GetFiles(var numberOfFiles: UINT32; out fontFiles: PIDWriteFontFile): HResult; stdcall;
+    function GetIndex(): UINT32; stdcall;
+    function GetSimulations(): TDWRITE_FONT_SIMULATIONS; stdcall;
+    function IsSymbolFont(): longbool; stdcall;
+    procedure GetMetrics(out fontFaceMetrics: TDWRITE_FONT_METRICS); stdcall;
+    function GetGlyphCount(): UINT16; stdcall;
+    function GetDesignGlyphMetrics(glyphIndices: PUINT16; glyphCount: UINT32; out glyphMetrics: PDWRITE_GLYPH_METRICS;
+        isSideways: longbool = False): HResult; stdcall;
+    function GetGlyphIndices(codePoints: PUINT32; codePointCount: UINT32; out glyphIndices: PUINT16): HResult; stdcall;
+    function TryGetFontTable(openTypeTableTag: UINT32; out tableData: Pointer; out tableSize: UINT32;
+        out tableContext: pointer; out exists: longbool): HResult; stdcall;
+    procedure ReleaseFontTable(tableContext: pointer); stdcall;
+    function GetGlyphRunOutline(emSize: single; glyphIndices: pUINT16; glyphAdvances: PSingle;
+        glyphOffsets: PDWRITE_GLYPH_OFFSET; glyphCount: UINT32; isSideways: longbool; isRightToLeft: longbool;
+        geometrySink: {IDWriteGeometrySink} IUnknown): HResult; stdcall;
+    function GetRecommendedRenderingMode(emSize: single; pixelsPerDip: single; measuringMode: TDWRITE_MEASURING_MODE;
+        renderingParams: IDWriteRenderingParams; out renderingMode: TDWRITE_RENDERING_MODE): HResult; stdcall;
+    function GetGdiCompatibleMetrics(emSize: single; pixelsPerDip: single; transform: PDWRITE_MATRIX;
+        out fontFaceMetrics: TDWRITE_FONT_METRICS): HResult; stdcall;
+    function GetGdiCompatibleGlyphMetrics(emSize: single; pixelsPerDip: single; transform: PDWRITE_MATRIX;
+        useGdiNatural: longbool; glyphIndices: PUINT16; glyphCount: UINT32; out glyphMetrics: PDWRITE_GLYPH_METRICS;
+        isSideways: longbool = False): HResult; stdcall;
+  end;
+
+  { TDWRITE_GLYPH_RUN }
+
+  TDWRITE_GLYPH_RUN = record
+    fontFace: IDWriteFontFace;
+    fontEmSize: single;
+    glyphCount: UINT32;
+    glyphIndices: PUINT16;
+    glyphAdvances: PSingle;
+    glyphOffsets: PDWRITE_GLYPH_OFFSET;
+    isSideways: longbool;
+    bidiLevel: UINT32;
+  end;
+
+  PDWRITE_GLYPH_RUN = ^TDWRITE_GLYPH_RUN;
+
+  { TDWRITE_GLYPH_RUN_DESCRIPTION }
+
+  TDWRITE_GLYPH_RUN_DESCRIPTION = record
+    localeName: PWideChar;
+    _string: PWideChar;
+    stringLength: UINT32;
+    clusterMap: PUINT16;
+    textPosition: UINT32;
+  end;
+
+  PDWRITE_GLYPH_RUN_DESCRIPTION = ^TDWRITE_GLYPH_RUN_DESCRIPTION;
+
+  { TDWRITE_UNDERLINE }
+
+  TDWRITE_UNDERLINE = record
+    Width: single;
+    thickness: single;
+    offset: single;
+    runHeight: single;
+    readingDirection: TDWRITE_READING_DIRECTION;
+    flowDirection: TDWRITE_FLOW_DIRECTION;
+    localeName: PWideChar;
+    measuringMode: TDWRITE_MEASURING_MODE;
+  end;
+
+  PDWRITE_UNDERLINE = ^TDWRITE_UNDERLINE;
+
+  { TDWRITE_STRIKETHROUGH }
+
+  TDWRITE_STRIKETHROUGH = record
+    Width: single;
+    thickness: single;
+    offset: single;
+    readingDirection: TDWRITE_READING_DIRECTION;
+    flowDirection: TDWRITE_FLOW_DIRECTION;
+    localeName: PWideChar;
+    measuringMode: TDWRITE_MEASURING_MODE;
+  end;
+
+  PDWRITE_STRIKETHROUGH = ^TDWRITE_STRIKETHROUGH;
+
+  { TDWRITE_LINE_METRICS }
+
+  TDWRITE_LINE_METRICS = record
+    length: UINT32;
+    trailingWhitespaceLength: UINT32;
+    newlineLength: UINT32;
+    Height: single;
+    baseline: single;
+    isTrimmed: longbool;
+  end;
+
+  PDWRITE_LINE_METRICS = ^TDWRITE_LINE_METRICS;
+
+  { IDWriteFontFileEnumerator }
+
+  IDWriteFontFileEnumerator = interface(IUnknown)
+    ['{72755049-5ff7-435d-8348-4be97cfa6c7c}']
+    function MoveNext(out hasCurrentFile: longbool): HResult; stdcall;
+    function GetCurrentFontFile(out fontFile: IDWriteFontFile): HResult; stdcall;
+  end;
+
+  IDWriteFactory = interface;
+
+  { IDWriteFontCollectionLoader }
+
+  IDWriteFontCollectionLoader = interface(IUnknown)
+    ['{cca920e4-52f0-492b-bfa8-29c72ee0a468}']
+    function CreateEnumeratorFromKey(factory: IDWriteFactory; collectionKey: pointer; collectionKeySize: UINT32;
+        out fontFileEnumerator: IDWriteFontFileEnumerator): HResult; stdcall;
+  end;
+
+  { IDWriteLocalizedStrings }
+
+  IDWriteLocalizedStrings = interface(IUnknown)
+    ['{08256209-099a-4b34-b86d-c22b110e7771}']
+    function GetCount(): UINT32; stdcall;
+    function FindLocaleName(localeName: PWideChar; out index: UINT32; out exists: longbool): HResult; stdcall;
+    function GetLocaleNameLength(index: UINT32; out length: UINT32): HResult; stdcall;
+    function GetLocaleName(index: UINT32; out localeName: PWideChar; size: UINT32): HResult; stdcall;
+    function GetStringLength(index: UINT32; out length: UINT32): HResult; stdcall;
+    function GetString(index: UINT32; out stringBuffer: PWideChar; size: UINT32): HResult; stdcall;
+  end;
+
+  IDWriteFontFamily = interface;
+  IDWriteFont = interface;
+
+  { IDWriteFontCollection }
+
+  IDWriteFontCollection = interface(IUnknown)
+    ['{a84cee02-3eea-4eee-a827-87c1a02a0fcc}']
+    function GetFontFamilyCount(): UINT32; stdcall;
+    function GetFontFamily(index: UINT32; out fontFamily: IDWriteFontFamily): HResult; stdcall;
+    function FindFamilyName(familyName: PWideChar; out index: UINT32; out exists: longbool): HResult; stdcall;
+    function GetFontFromFontFace(fontFace: IDWriteFontFace; out font: IDWriteFont): HResult; stdcall;
+  end;
+
+  { IDWriteFontList }
+
+  IDWriteFontList = interface(IUnknown)
+    ['{1a0d8438-1d97-4ec1-aef9-a2fb86ed6acb}']
+    function GetFontCollection(out fontCollection: IDWriteFontCollection): HResult; stdcall;
+    function GetFontCount(): UINT32; stdcall;
+    function GetFont(index: UINT32; out font: IDWriteFont): HResult; stdcall;
+  end;
+
+  IDWriteFontFamily = interface(IDWriteFontList)
+    ['{da20d8ef-812a-4c43-9802-62ec4abd7add}']
+    function GetFamilyNames(out names: IDWriteLocalizedStrings): HResult; stdcall;
+    function GetFirstMatchingFont(weight: TDWRITE_FONT_WEIGHT; stretch: TDWRITE_FONT_STRETCH; style: TDWRITE_FONT_STYLE;
+        out matchingFont: IDWriteFont): HResult; stdcall;
+    function GetMatchingFonts(weight: TDWRITE_FONT_WEIGHT; stretch: TDWRITE_FONT_STRETCH; style: TDWRITE_FONT_STYLE;
+        out matchingFonts: IDWriteFontList): HResult; stdcall;
+  end;
+
+  { IDWriteFont }
+
+  IDWriteFont = interface(IUnknown)
+    ['{acd16696-8c14-4f5d-877e-fe3fc1d32737}']
+    function GetFontFamily(out fontFamily: IDWriteFontFamily): HResult; stdcall;
+    function GetWeight(): TDWRITE_FONT_WEIGHT; stdcall;
+    function GetStretch(): TDWRITE_FONT_STRETCH; stdcall;
+    function GetStyle(): TDWRITE_FONT_STYLE; stdcall;
+    function IsSymbolFont(): longbool; stdcall;
+    function GetFaceNames(out names: IDWriteLocalizedStrings): HResult; stdcall;
+    function GetInformationalStrings(informationalStringID: TDWRITE_INFORMATIONAL_STRING_ID;
+        out informationalStrings: IDWriteLocalizedStrings; out exists: longbool): HResult; stdcall;
+    function GetSimulations(): TDWRITE_FONT_SIMULATIONS; stdcall;
+    procedure GetMetrics(out fontMetrics: TDWRITE_FONT_METRICS); stdcall;
+    function HasCharacter(unicodeValue: UINT32; out exists: longbool): HResult; stdcall;
+    function CreateFontFace(out fontFace: IDWriteFontFace): HResult; stdcall;
+  end;
+
+  IDWriteInlineObject = interface;
+
+  { IDWriteTextFormat }
+
+  IDWriteTextFormat = interface(IUnknown)
+    ['{9c906818-31d7-4fd3-a151-7c5e225db55a}']
+    function SetTextAlignment(textAlignment: TDWRITE_TEXT_ALIGNMENT): HResult; stdcall;
+    function SetParagraphAlignment(paragraphAlignment: TDWRITE_PARAGRAPH_ALIGNMENT): HResult; stdcall;
+    function SetWordWrapping(wordWrapping: TDWRITE_WORD_WRAPPING): HResult; stdcall;
+    function SetReadingDirection(readingDirection: TDWRITE_READING_DIRECTION): HResult; stdcall;
+    function SetFlowDirection(flowDirection: TDWRITE_FLOW_DIRECTION): HResult; stdcall;
+    function SetIncrementalTabStop(incrementalTabStop: single): HResult; stdcall;
+    function SetTrimming(trimmingOptions: PDWRITE_TRIMMING; trimmingSign: IDWriteInlineObject): HResult; stdcall;
+    function SetLineSpacing(lineSpacingMethod: TDWRITE_LINE_SPACING_METHOD; lineSpacing: single; baseline: single): HResult; stdcall;
+    function GetTextAlignment(): TDWRITE_TEXT_ALIGNMENT; stdcall;
+    function GetParagraphAlignment(): TDWRITE_PARAGRAPH_ALIGNMENT; stdcall;
+    function GetWordWrapping(): TDWRITE_WORD_WRAPPING; stdcall;
+    function GetReadingDirection(): TDWRITE_READING_DIRECTION; stdcall;
+    function GetFlowDirection(): TDWRITE_FLOW_DIRECTION; stdcall;
+    function GetIncrementalTabStop(): single; stdcall;
+    function GetTrimming(out trimmingOptions: TDWRITE_TRIMMING; out trimmingSign: IDWriteInlineObject): HResult; stdcall;
+    function GetLineSpacing(out lineSpacingMethod: TDWRITE_LINE_SPACING_METHOD; out lineSpacing: single;
+        out baseline: single): HResult; stdcall;
+    function GetFontCollection(out fontCollection: IDWriteFontCollection): HResult; stdcall;
+    function GetFontFamilyNameLength(): HResult; stdcall;
+    function GetFontFamilyName(out fontFamilyName: PWideChar; nameSize: UINT32): UINT32; stdcall;
+    function GetFontWeight(): TDWRITE_FONT_WEIGHT; stdcall;
+    function GetFontStyle(): TDWRITE_FONT_STYLE; stdcall;
+    function GetFontStretch(): TDWRITE_FONT_STRETCH; stdcall;
+    function GetFontSize(): single; stdcall;
+    function GetLocaleNameLength(): HResult; stdcall;
+    function GetLocaleName(out localeName: PWideChar; nameSize: UINT32): UINT32; stdcall;
+  end;
+
+  { IDWriteTypography }
+
+  IDWriteTypography = interface(IUnknown)
+    ['{55f1112b-1dc2-4b3c-9541-f46894ed85b6}']
+    function AddFontFeature(fontFeature: TDWRITE_FONT_FEATURE): HResult; stdcall;
+    function GetFontFeatureCount(): UINT32; stdcall;
+    function GetFontFeature(fontFeatureIndex: UINT32; out fontFeature: TDWRITE_FONT_FEATURE): HResult; stdcall;
+  end;
+
+  { TDWRITE_CLUSTER_METRICS }
+
+  TDWRITE_CLUSTER_METRICS = {bitpacked}record
+    Width: single;
+    length: UINT16;
+    canWrapLineAfter: Unsigned_Bits1;
+    isWhitespace: Unsigned_Bits1;
+    isNewline: Unsigned_Bits1;
+    isSoftHyphen: Unsigned_Bits1;
+    isRightToLeft: Unsigned_Bits1;
+    padding: Unsigned_Bits11;
+  end;
+
+  PDWRITE_CLUSTER_METRICS = ^TDWRITE_CLUSTER_METRICS;
+
+  { TDWRITE_TEXT_METRICS }
+
+  TDWRITE_TEXT_METRICS = record
+    left: single;
+    top: single;
+    Width: single;
+    widthIncludingTrailingWhitespace: single;
+    Height: single;
+    layoutWidth: single;
+    layoutHeight: single;
+    maxBidiReorderingDepth: UINT32;
+    lineCount: UINT32;
+  end;
+
+  PDWRITE_TEXT_METRICS = ^TDWRITE_TEXT_METRICS;
+
+  { TDWRITE_INLINE_OBJECT_METRICS }
+
+  TDWRITE_INLINE_OBJECT_METRICS = record
+    Width: single;
+    Height: single;
+    baseline: single;
+    supportsSideways: longbool;
+  end;
+
+  PDWRITE_INLINE_OBJECT_METRICS = ^TDWRITE_INLINE_OBJECT_METRICS;
+
+  { TDWRITE_OVERHANG_METRICS }
+
+  TDWRITE_OVERHANG_METRICS = record
+    left: single;
+    top: single;
+    right: single;
+    bottom: single;
+  end;
+
+  PDWRITE_OVERHANG_METRICS = ^TDWRITE_OVERHANG_METRICS;
+
+  { TDWRITE_HIT_TEST_METRICS }
+
+  TDWRITE_HIT_TEST_METRICS = record
+    textPosition: UINT32;
+    length: UINT32;
+    left: single;
+    top: single;
+    Width: single;
+    Height: single;
+    bidiLevel: UINT32;
+    isText: longbool;
+    isTrimmed: longbool;
+  end;
+
+  PDWRITE_HIT_TEST_METRICS = ^TDWRITE_HIT_TEST_METRICS;
+
+  IDWriteTextRenderer = interface;
+
+  IDWriteTextLayout = interface(IDWriteTextFormat)
+    ['{53737037-6d14-410b-9bfe-0b182bb70961}']
+    function SetMaxWidth(maxWidth: single): HResult; stdcall;
+    function SetMaxHeight(maxHeight: single): HResult; stdcall;
+    function SetFontCollection(fontCollection: IDWriteFontCollection; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetFontFamilyName(fontFamilyName: PWideChar; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetFontWeight(fontWeight: TDWRITE_FONT_WEIGHT; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetFontStyle(fontStyle: TDWRITE_FONT_STYLE; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetFontStretch(fontStretch: TDWRITE_FONT_STRETCH; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetFontSize(fontSize: single; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetUnderline(hasUnderline: longbool; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetStrikethrough(hasStrikethrough: longbool; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetDrawingEffect(drawingEffect: IUnknown; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetInlineObject(inlineObject: IDWriteInlineObject; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetTypography(typography: IDWriteTypography; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetLocaleName(localeName: PWideChar; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function GetMaxWidth(): single; stdcall;
+    function GetMaxHeight(): single; stdcall;
+    function GetFontCollection(currentPosition: UINT32; out fontCollection: IDWriteFontCollection;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
+    function GetFontFamilyNameLength(currentPosition: UINT32; out nameLength: UINT32;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
+    function GetFontFamilyName(currentPosition: UINT32; out fontFamilyName: PWideChar; nameSize: UINT32;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
+    function GetFontWeight(currentPosition: UINT32; out fontWeight: TDWRITE_FONT_WEIGHT;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
+    function GetFontStyle(currentPosition: UINT32; out fontStyle: TDWRITE_FONT_STYLE;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
+    function GetFontStretch(currentPosition: UINT32; out fontStretch: TDWRITE_FONT_STRETCH;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
+    function GetFontSize(currentPosition: UINT32; out fontSize: single; out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
+    function GetUnderline(currentPosition: UINT32; out hasUnderline: longbool; out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function GetStrikethrough(currentPosition: UINT32; out hasStrikethrough: longbool;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function GetDrawingEffect(currentPosition: UINT32; out drawingEffect: IUnknown;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function GetInlineObject(currentPosition: UINT32; out inlineObject: IDWriteInlineObject;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function GetTypography(currentPosition: UINT32; out typography: IDWriteTypography;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function GetLocaleNameLength(currentPosition: UINT32; out nameLength: UINT32;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
+    function GetLocaleName(currentPosition: UINT32; out localeName: PWideChar; nameSize: UINT32;
+        out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
+    function Draw(clientDrawingContext: Pointer; renderer: IDWriteTextRenderer; originX: single; originY: single): HResult; stdcall;
+    function GetLineMetrics(out lineMetrics: PDWRITE_LINE_METRICS; maxLineCount: UINT32;
+        out actualLineCount: UINT32): HResult; stdcall;
+    function GetMetrics(out textMetrics: TDWRITE_TEXT_METRICS): HResult; stdcall;
+    function GetOverhangMetrics(out overhangs: TDWRITE_OVERHANG_METRICS): HResult; stdcall;
+    function GetClusterMetrics(out clusterMetrics: PDWRITE_CLUSTER_METRICS; maxClusterCount: UINT32;
+        out actualClusterCount: UINT32): HResult; stdcall;
+    function DetermineMinWidth(out minWidth: single): HResult; stdcall;
+    function HitTestPoint(pointX: single; pointY: single; out isTrailingHit: longbool; out isInside: longbool;
+        out hitTestMetrics: TDWRITE_HIT_TEST_METRICS): HResult; stdcall;
+    function HitTestTextPosition(textPosition: UINT32; isTrailingHit: longbool; out pointX: single;
+        out pointY: single; out hitTestMetrics: TDWRITE_HIT_TEST_METRICS): HResult; stdcall;
+    function HitTestTextRange(textPosition: UINT32; textLength: UINT32; originX: single; originY: single;
+        out hitTestMetrics: PDWRITE_HIT_TEST_METRICS; maxHitTestMetricsCount: UINT32; out actualHitTestMetricsCount: UINT32): HResult; stdcall;
+  end;
+
+  { TDWRITE_LINE_BREAKPOINT }
+
+  TDWRITE_LINE_BREAKPOINT = {bitpacked} record
+    breakConditionBefore: Unsigned_Bits2;
+    breakConditionAfter: Unsigned_Bits2;
+    isWhitespace: Unsigned_Bits1;
+    isSoftHyphen: Unsigned_Bits1;
+    padding: Unsigned_Bits2;
+  end;
+
+  { TDWRITE_SHAPING_TEXT_PROPERTIES }
+
+  TDWRITE_SHAPING_TEXT_PROPERTIES = {bitpacked} record
+    isShapedAlone: Unsigned_Bits1;
+    reserved: Unsigned_Bits15;
+  end;
+
+  { TDWRITE_SHAPING_GLYPH_PROPERTIES }
+
+  TDWRITE_SHAPING_GLYPH_PROPERTIES = {bitpacked} record
+    justification: Unsigned_Bits4;
+    isClusterStart: Unsigned_Bits1;
+    isDiacritic: Unsigned_Bits1;
+    isZeroWidthSpace: Unsigned_Bits1;
+    reserved: Unsigned_Bits9;
+  end;
+
+  PDWRITE_LINE_BREAKPOINT = ^TDWRITE_LINE_BREAKPOINT;
+  PDWRITE_SHAPING_TEXT_PROPERTIES = ^TDWRITE_SHAPING_TEXT_PROPERTIES;
+  PDWRITE_SHAPING_GLYPH_PROPERTIES = ^TDWRITE_SHAPING_GLYPH_PROPERTIES;
+
+  { IDWriteNumberSubstitution }
+
+  IDWriteNumberSubstitution = interface(IUnknown)
+    ['{14885CC9-BAB0-4f90-B6ED-5C366A2CD03D}']
+  end;
+
+  { IDWriteTextAnalysisSource }
+
+  IDWriteTextAnalysisSource = interface(IUnknown)
+    ['{688e1a58-5094-47c8-adc8-fbcea60ae92b}']
+    function GetTextAtPosition(textPosition: UINT32; out textString: PWideChar; out textLength: UINT32): HResult; stdcall;
+    function GetTextBeforePosition(textPosition: UINT32; out textString: PWideChar; out textLength: UINT32): HResult; stdcall;
+    function GetParagraphReadingDirection(): TDWRITE_READING_DIRECTION; stdcall;
+    function GetLocaleName(textPosition: UINT32; out textLength: UINT32; out localeName: PWideChar): HResult; stdcall;
+    function GetNumberSubstitution(textPosition: UINT32; out textLength: UINT32;
+        out numberSubstitution: IDWriteNumberSubstitution): HResult; stdcall;
+  end;
+
+  { IDWriteTextAnalysisSink }
+
+  IDWriteTextAnalysisSink = interface(IUnknown)
+    ['{5810cd44-0ca0-4701-b3fa-bec5182ae4f6}']
+    function SetScriptAnalysis(textPosition: UINT32; textLength: UINT32; scriptAnalysis: PDWRITE_SCRIPT_ANALYSIS): HResult; stdcall;
+    function SetLineBreakpoints(textPosition: UINT32; textLength: UINT32; lineBreakpoints: PDWRITE_LINE_BREAKPOINT): HResult; stdcall;
+    function SetBidiLevel(textPosition: UINT32; textLength: UINT32; explicitLevel: UINT8; resolvedLevel: UINT8): HResult; stdcall;
+    function SetNumberSubstitution(textPosition: UINT32; textLength: UINT32;
+        numberSubstitution: IDWriteNumberSubstitution): HResult; stdcall;
+  end;
+
+  { IDWriteTextAnalyzer }
+
+  IDWriteTextAnalyzer = interface(IUnknown)
+    ['{b7e6163e-7f46-43b4-84b3-e4e6249c365d}']
+    function AnalyzeScript(analysisSource: IDWriteTextAnalysisSource; textPosition: UINT32; textLength: UINT32;
+        analysisSink: IDWriteTextAnalysisSink): HResult; stdcall;
+    function AnalyzeBidi(analysisSource: IDWriteTextAnalysisSource; textPosition: UINT32; textLength: UINT32;
+        analysisSink: IDWriteTextAnalysisSink): HResult; stdcall;
+    function AnalyzeNumberSubstitution(analysisSource: IDWriteTextAnalysisSource; textPosition: UINT32;
+        textLength: UINT32; analysisSink: IDWriteTextAnalysisSink): HResult; stdcall;
+    function AnalyzeLineBreakpoints(analysisSource: IDWriteTextAnalysisSource; textPosition: UINT32;
+        textLength: UINT32; analysisSink: IDWriteTextAnalysisSink): HResult; stdcall;
+    function GetGlyphs(textString: PWideChar; textLength: UINT32; fontFace: IDWriteFontFace; isSideways: longbool;
+        isRightToLeft: longbool; scriptAnalysis: PDWRITE_SCRIPT_ANALYSIS; localeName: PWideChar;
+        numberSubstitution: IDWriteNumberSubstitution; features: PDWRITE_TYPOGRAPHIC_FEATURES; featureRangeLengths: PUINT32;
+        featureRanges: UINT32; maxGlyphCount: UINT32; out clusterMap: PUINT16; out textProps: PDWRITE_SHAPING_TEXT_PROPERTIES;
+        out glyphIndices: PUINT16; out glyphProps: PDWRITE_SHAPING_GLYPH_PROPERTIES; out actualGlyphCount: UINT32): HResult; stdcall;
+    function GetGlyphPlacements(textString: PWideChar; clusterMap: PUINT16; textProps: PDWRITE_SHAPING_TEXT_PROPERTIES;
+        textLength: UINT32; glyphIndices: UINT16; glyphProps: PDWRITE_SHAPING_GLYPH_PROPERTIES; glyphCount: UINT32;
+        fontFace: IDWriteFontFace; fontEmSize: single; isSideways: longbool; isRightToLeft: longbool;
+        scriptAnalysis: PDWRITE_SCRIPT_ANALYSIS; localeName: PWideChar; features: PDWRITE_TYPOGRAPHIC_FEATURES;
+        featureRangeLengths: PUINT32; featureRanges: UINT32; out glyphAdvances: PSingle;
+        out glyphOffsets: PDWRITE_GLYPH_OFFSET): HResult; stdcall;
+    function GetGdiCompatibleGlyphPlacements(textString: PWideChar; clusterMap: PUINT16;
+        textProps: PDWRITE_SHAPING_TEXT_PROPERTIES; textLength: UINT32; glyphIndices: PUINT16;
+        glyphProps: PDWRITE_SHAPING_GLYPH_PROPERTIES; glyphCount: UINT32; fontFace: IDWriteFontFace;
+        fontEmSize: single; pixelsPerDip: single; transform: PDWRITE_MATRIX; useGdiNatural: longbool;
+        isSideways: longbool; isRightToLeft: longbool; scriptAnalysis: PDWRITE_SCRIPT_ANALYSIS; localeName: PWideChar;
+        features: PDWRITE_TYPOGRAPHIC_FEATURES; featureRangeLengths: PUINT32; featureRanges: UINT32;
+        out glyphAdvances: PSingle; out glyphOffsets: PDWRITE_GLYPH_OFFSET): HResult; stdcall;
+  end;
+
+  { IDWriteBitmapRenderTarget }
+
+  IDWriteBitmapRenderTarget = interface(IUnknown)
+    ['{5e5a32a3-8dff-4773-9ff6-0696eab77267}']
+    function DrawGlyphRun(baselineOriginX: single; baselineOriginY: single; measuringMode: TDWRITE_MEASURING_MODE;
+        glyphRun: PDWRITE_GLYPH_RUN; renderingParams: IDWriteRenderingParams; textColor: TCOLORREF;
+        out blackBoxRect: TRECT): HResult; stdcall;
+    function GetMemoryDC(): HDC; stdcall;
+    function GetPixelsPerDip(): single; stdcall;
+    function SetPixelsPerDip(pixelsPerDip: single): HResult; stdcall;
+    function GetCurrentTransform(out transform: TDWRITE_MATRIX): HResult; stdcall;
+    function SetCurrentTransform(transform: PDWRITE_MATRIX): HResult; stdcall;
+    function GetSize(out size: TSIZE): HResult; stdcall;
+    function Resize(Width: UINT32; Height: UINT32): HResult; stdcall;
+  end;
+
+  { IDWriteGdiInterop }
+
+  IDWriteGdiInterop = interface(IUnknown)
+    ['{1edd9491-9853-4299-898f-6432983b6f3a}']
+    function CreateFontFromLOGFONT(logFont: PLOGFONTW; out font: IDWriteFont): HResult; stdcall;
+    function ConvertFontToLOGFONT(font: IDWriteFont; out logFont: TLOGFONTW; out isSystemFont: longbool): HResult; stdcall;
+    function ConvertFontFaceToLOGFONT(font: IDWriteFontFace; out logFont: LOGFONTW): HResult; stdcall;
+    function CreateFontFaceFromHdc(hdc: HDC; out fontFace: IDWriteFontFace): HResult; stdcall;
+    function CreateBitmapRenderTarget(hdc: HDC; Width: UINT32; Height: UINT32;
+        out renderTarget: IDWriteBitmapRenderTarget): HResult; stdcall;
+  end;
+
+  TDWRITE_TEXTURE_TYPE = (
+    DWRITE_TEXTURE_ALIASED_1x1,
+    DWRITE_TEXTURE_CLEARTYPE_3x1
+  );
+
+  { IDWriteGlyphRunAnalysis }
+
+  IDWriteGlyphRunAnalysis = interface(IUnknown)
+    ['{7d97dbf7-e085-42d4-81e3-6a883bded118}']
+    function GetAlphaTextureBounds(textureType: TDWRITE_TEXTURE_TYPE; out textureBounds: TRECT): HResult; stdcall;
+    function CreateAlphaTexture(textureType: TDWRITE_TEXTURE_TYPE; textureBounds: PRECT; out alphaValues: PBYTE;
+        bufferSize: UINT32): HResult; stdcall;
+    function GetAlphaBlendParams(renderingParams: IDWriteRenderingParams; out blendGamma: single;
+        out blendEnhancedContrast: single; out blendClearTypeLevel: single): HResult; stdcall;
+  end;
+
+  { IDWriteFactory }
+
+  IDWriteFactory = interface(IUnknown)
+    ['{b859ee5a-d838-4b5b-a2e8-1adc7d93db48}']
+    function GetSystemFontCollection(out fontCollection: IDWriteFontCollection; checkForUpdates: longbool = False): HResult; stdcall;
+    function CreateCustomFontCollection(collectionLoader: IDWriteFontCollectionLoader; collectionKey: pointer;
+        collectionKeySize: UINT32; out fontCollection: IDWriteFontCollection): HResult; stdcall;
+    function RegisterFontCollectionLoader(fontCollectionLoader: IDWriteFontCollectionLoader): HResult; stdcall;
+    function UnregisterFontCollectionLoader(fontCollectionLoader: IDWriteFontCollectionLoader): HResult; stdcall;
+    function CreateFontFileReference(filePath: PWideChar; lastWriteTime: PFILETIME; out fontFile: IDWriteFontFile): HResult; stdcall;
+    function CreateCustomFontFileReference(fontFileReferenceKey: Pointer; fontFileReferenceKeySize: UINT32;
+        fontFileLoader: IDWriteFontFileLoader; out fontFile: IDWriteFontFile): HResult; stdcall;
+    function CreateFontFace(fontFaceType: TDWRITE_FONT_FACE_TYPE; numberOfFiles: UINT32; fontFiles: PIDWriteFontFile;
+        faceIndex: UINT32; fontFaceSimulationFlags: TDWRITE_FONT_SIMULATIONS; out fontFace: IDWriteFontFace): HResult; stdcall;
+    function CreateRenderingParams(out renderingParams: IDWriteRenderingParams): HResult; stdcall;
+    function CreateMonitorRenderingParams(monitor: HMONITOR; out renderingParams: IDWriteRenderingParams): HResult; stdcall;
+    function CreateCustomRenderingParams(gamma: single; enhancedContrast: single; clearTypeLevel: single;
+        pixelGeometry: TDWRITE_PIXEL_GEOMETRY; renderingMode: TDWRITE_RENDERING_MODE; out renderingParams: IDWriteRenderingParams): HResult;
+        stdcall;
+    function RegisterFontFileLoader(fontFileLoader: IDWriteFontFileLoader): HResult; stdcall;
+    function UnregisterFontFileLoader(fontFileLoader: IDWriteFontFileLoader): HResult; stdcall;
+    function CreateTextFormat(fontFamilyName: PWideChar; fontCollection: IDWriteFontCollection;
+        fontWeight: TDWRITE_FONT_WEIGHT; fontStyle: TDWRITE_FONT_STYLE; fontStretch: TDWRITE_FONT_STRETCH;
+        fontSize: single; localeName: PWideChar; out textFormat: IDWriteTextFormat): HResult; stdcall;
+    function CreateTypography(out typography: IDWriteTypography): HResult; stdcall;
+    function GetGdiInterop(out gdiInterop: IDWriteGdiInterop): HResult; stdcall;
+    function CreateTextLayout(_string: PWideChar; stringLength: UINT32; textFormat: IDWriteTextFormat;
+        maxWidth: single; maxHeight: single; out textLayout: IDWriteTextLayout): HResult; stdcall;
+    function CreateGdiCompatibleTextLayout(_string: PWideChar; stringLength: UINT32; textFormat: IDWriteTextFormat;
+        layoutWidth: single; layoutHeight: single; pixelsPerDip: single; transform: PDWRITE_MATRIX; useGdiNatural: longbool;
+        out textLayout: IDWriteTextLayout): HResult; stdcall;
+    function CreateEllipsisTrimmingSign(textFormat: IDWriteTextFormat; out trimmingSign: IDWriteInlineObject): HResult; stdcall;
+    function CreateTextAnalyzer(out textAnalyzer: IDWriteTextAnalyzer): HResult; stdcall;
+    function CreateNumberSubstitution(substitutionMethod: TDWRITE_NUMBER_SUBSTITUTION_METHOD; localeName: PWideChar;
+        ignoreUserOverride: longbool; out numberSubstitution: IDWriteNumberSubstitution): HResult;
+        stdcall;
+    function CreateGlyphRunAnalysis(glyphRun: PDWRITE_GLYPH_RUN; pixelsPerDip: single; transform: PDWRITE_MATRIX;
+        renderingMode: TDWRITE_RENDERING_MODE; measuringMode: TDWRITE_MEASURING_MODE; baselineOriginX: single;
+        baselineOriginY: single; out glyphRunAnalysis: IDWriteGlyphRunAnalysis): HResult;
+        stdcall;
+  end;
+
+  { IDWriteInlineObject }
+
+  IDWriteInlineObject = interface(IUnknown)
+    ['{8339FDE3-106F-47ab-8373-1C6295EB10B3}']
+    function Draw(clientDrawingContext: Pointer; renderer: IDWriteTextRenderer; originX: single; originY: single;
+        isSideways: longbool; isRightToLeft: longbool; clientDrawingEffect: IUnknown): HResult; stdcall;
+    function GetMetrics(out metrics: TDWRITE_INLINE_OBJECT_METRICS): HResult; stdcall;
+    function GetOverhangMetrics(out overhangs: TDWRITE_OVERHANG_METRICS): HResult; stdcall;
+    function GetBreakConditions(out breakConditionBefore: TDWRITE_BREAK_CONDITION;
+        out breakConditionAfter: TDWRITE_BREAK_CONDITION): HResult; stdcall;
+  end;
+
+  { IDWritePixelSnapping }
+
+  IDWritePixelSnapping = interface(IUnknown)
+    ['{eaf3a2da-ecf4-4d24-b644-b34f6842024b}']
+    function IsPixelSnappingDisabled(clientDrawingContext: Pointer; out isDisabled: longbool): HResult; stdcall;
+    function GetCurrentTransform(clientDrawingContext: Pointer; out transform: TDWRITE_MATRIX): HResult; stdcall;
+    function GetPixelsPerDip(clientDrawingContext: Pointer; out pixelsPerDip: single): HResult; stdcall;
+  end;
+
+  { IDWriteTextRenderer }
+
+  IDWriteTextRenderer = interface(IDWritePixelSnapping)
+    ['{ef8a8135-5cc6-45fe-8825-c5a0724eb819}']
+    function DrawGlyphRun(clientDrawingContext: Pointer; baselineOriginX: single; baselineOriginY: single;
+        measuringMode: TDWRITE_MEASURING_MODE; glyphRun: PDWRITE_GLYPH_RUN; glyphRunDescription: PDWRITE_GLYPH_RUN_DESCRIPTION;
+        clientDrawingEffect: IUnknown): HResult; stdcall;
+    function DrawUnderline(clientDrawingContext: Pointer; baselineOriginX: single; baselineOriginY: single;
+        underline: PDWRITE_UNDERLINE; clientDrawingEffect: IUnknown): HResult; stdcall;
+    function DrawStrikethrough(clientDrawingContext: Pointer; baselineOriginX: single; baselineOriginY: single;
+        strikethrough: PDWRITE_STRIKETHROUGH; clientDrawingEffect: IUnknown): HResult; stdcall;
+    function DrawInlineObject(clientDrawingContext: POinter; originX: single; originY: single;
+        inlineObject: IDWriteInlineObject; isSideways: longbool; isRightToLeft: longbool;
+        clientDrawingEffect: IUnknown): HResult; stdcall;
+  end;
+
+  IWICBitmapSource = interface;
+
+  WICInProcPointer = PByte;
+  PWICInProcPointer = Pointer;
+
+  TREFWICPixelFormatGUID = TGUID;
+  PREFWICPixelFormatGUID = ^TREFWICPixelFormatGUID;
+
+  TWICPixelFormatGUID = TGUID;
+  PWICPixelFormatGUID = ^TWICPixelFormatGUID;
+
+  TWICColor = UINT32;
+  PWICColor = ^TWICColor;
+
+  TWICColorArray = array of TWICColor;
+  PWICColorArray = ^TWICColorArray;
+
+  { TWICRect }
+
+  TWICRect = record
+    X: INT32;
+    Y: INT32;
+    Width: INT32;
+    Height: INT32;
+  end;
+
+  PWICRect = ^TWICRect;
+
+  { TWICBitmapPattern }
+
+  TWICBitmapPattern = record
+    Position: ULARGE_INTEGER;
+    Length: ULONG;
+    Pattern: PBYTE;
+    Mask: PBYTE;
+    EndOfStream: longbool;
+  end;
+
+  PWICBitmapPattern = ^TWICBitmapPattern;
+
+  TWICBitmapInterpolationMode = (
+    WICBitmapInterpolationModeNearestNeighbor = 0,
+    WICBitmapInterpolationModeLinear = $1,
+    WICBitmapInterpolationModeCubic = $2,
+    WICBitmapInterpolationModeFant = $3,
+    WICBITMAPINTERPOLATIONMODE_FORCE_DWORD = $7fffffff
+  );
+
+  TWICBitmapPaletteType = (
+    WICBitmapPaletteTypeCustom = 0,
+    WICBitmapPaletteTypeMedianCut = $1,
+    WICBitmapPaletteTypeFixedBW = $2,
+    WICBitmapPaletteTypeFixedHalftone8 = $3,
+    WICBitmapPaletteTypeFixedHalftone27 = $4,
+    WICBitmapPaletteTypeFixedHalftone64 = $5,
+    WICBitmapPaletteTypeFixedHalftone125 = $6,
+    WICBitmapPaletteTypeFixedHalftone216 = $7,
+    WICBitmapPaletteTypeFixedWebPalette = WICBitmapPaletteTypeFixedHalftone216{%H-},
+    WICBitmapPaletteTypeFixedHalftone252 = $8,
+    WICBitmapPaletteTypeFixedHalftone256 = $9,
+    WICBitmapPaletteTypeFixedGray4 = $a,
+    WICBitmapPaletteTypeFixedGray16 = $b,
+    WICBitmapPaletteTypeFixedGray256 = $c,
+    WICBITMAPPALETTETYPE_FORCE_DWORD = $7fffffff
+  );
+
+  TWICBitmapDitherType = (
+    WICBitmapDitherTypeNone = 0,
+    WICBitmapDitherTypeSolid = 0{%H-},
+    WICBitmapDitherTypeOrdered4x4 = $1,
+    WICBitmapDitherTypeOrdered8x8 = $2,
+    WICBitmapDitherTypeOrdered16x16 = $3,
+    WICBitmapDitherTypeSpiral4x4 = $4,
+    WICBitmapDitherTypeSpiral8x8 = $5,
+    WICBitmapDitherTypeDualSpiral4x4 = $6,
+    WICBitmapDitherTypeDualSpiral8x8 = $7,
+    WICBitmapDitherTypeErrorDiffusion = $8,
+    WICBITMAPDITHERTYPE_FORCE_DWORD = $7fffffff
+  );
+
+  TWICBitmapAlphaChannelOption = (
+    WICBitmapUseAlpha = 0,
+    WICBitmapUsePremultipliedAlpha = $1,
+    WICBitmapIgnoreAlpha = $2,
+    WICBITMAPALPHACHANNELOPTIONS_FORCE_DWORD = $7fffffff
+  );
+
+  TWICBitmapTransformOptions = (
+    WICBitmapTransformRotate0 = 0,
+    WICBitmapTransformRotate90 = $1,
+    WICBitmapTransformRotate180 = $2,
+    WICBitmapTransformRotate270 = $3,
+    WICBitmapTransformFlipHorizontal = $8,
+    WICBitmapTransformFlipVertical = $10,
+    WICBITMAPTRANSFORMOPTIONS_FORCE_DWORD = $7fffffff
+  );
+
+  TWICBitmapLockFlags = (
+    WICBitmapLockRead = $1,
+    WICBitmapLockWrite = $2,
+    WICBITMAPLOCKFLAGS_FORCE_DWORD = $7fffffff
+  );
+
+  TWICBitmapDecoderCapabilities = (
+    WICBitmapDecoderCapabilitySameEncoder = $1,
+    WICBitmapDecoderCapabilityCanDecodeAllImages = $2,
+    WICBitmapDecoderCapabilityCanDecodeSomeImages = $4,
+    WICBitmapDecoderCapabilityCanEnumerateMetadata = $8,
+    WICBitmapDecoderCapabilityCanDecodeThumbnail = $10,
+    WICBITMAPDECODERCAPABILITIES_FORCE_DWORD = $7fffffff
+  );
+
+  { TWICImageParameters }
+
+  TWICImageParameters = record
+    PixelFormat: TD2D1_PIXEL_FORMAT;
+    DpiX: single;
+    DpiY: single;
+    Top: single;
+    Left: single;
+    PixelWidth: UINT32;
+    PixelHeight: UINT32;
+  end;
+
+  PWICImageParameters = ^TWICImageParameters;
+
+  { TWICBitmapPlaneDescription }
+
+  TWICBitmapPlaneDescription = record
+    Format: TWICPixelFormatGUID;
+    Width: UINT;
+    Height: UINT;
+  end;
+
+  PWICBitmapPlaneDescription = ^TWICBitmapPlaneDescription;
+
+  { TWICBitmapPlane }
+
+  TWICBitmapPlane = record
+    Format: TWICPixelFormatGUID;
+    pbBuffer: PBYTE;
+    cbStride: UINT;
+    cbBufferSize: UINT;
+  end;
+
+  PWICBitmapPlane = ^TWICBitmapPlane;
+
+  TWICBitmapCreateCacheOption = (
+    WICBitmapNoCache = 0,
+    WICBitmapCacheOnDemand = $1,
+    WICBitmapCacheOnLoad = $2,
+    WICBITMAPCREATECACHEOPTION_FORCE_DWORD = $7fffffff
+  );
+
+  { IWICPalette }
+
+  IWICPalette = interface(IUnknown)
+    ['{00000040-a8f2-4877-ba0a-fd2b6645fb94}']
+    function InitializePredefined(ePaletteType: TWICBitmapPaletteType; fAddTransparentColor: longbool): HResult; stdcall;
+    function InitializeCustom(pColors: PWICColor; cCount: UINT): HResult; stdcall;
+    function InitializeFromBitmap(pISurface: IWICBitmapSource; cCount: UINT; fAddTransparentColor: longbool): HResult; stdcall;
+    function InitializeFromPalette(pIPalette: IWICPalette): HResult; stdcall;
+    function GetType(out pePaletteType: TWICBitmapPaletteType): HResult; stdcall;
+    function GetColorCount(out pcCount: UINT): HResult; stdcall;
+    function GetColors(cCount: UINT; var pColors: PWICColor; out pcActualColors: UINT): HResult; stdcall;
+    function IsBlackWhite(out pfIsBlackWhite: longbool): HResult; stdcall;
+    function IsGrayscale(out pfIsGrayscale: longbool): HResult; stdcall;
+    function HasAlpha(out pfHasAlpha: longbool): HResult; stdcall;
+  end;
+
+  { IWICBitmapSource }
+
+  IWICBitmapSource = interface(IUnknown)
+    ['{00000120-a8f2-4877-ba0a-fd2b6645fb94}']
+    function GetSize(out puiWidth: UINT; out puiHeight: UINT): HResult; stdcall;
+    function GetPixelFormat(out pPixelFormat: TWICPixelFormatGUID): HResult; stdcall;
+    function GetResolution(out pDpiX: double; out pDpiY: double): HResult; stdcall;
+    function CopyPalette(pIPalette: IWICPalette): HResult; stdcall;
+    function CopyPixels(prc: PWICRect; cbStride: UINT; cbBufferSize: UINT; out pbBuffer: PBYTE): HResult; stdcall;
+  end;
+
+  PIWICBitmapSource = ^IWICBitmapSource;
+
+  { IWICBitmapScaler }
+
+  IWICBitmapScaler = interface(IWICBitmapSource)
+    ['{00000302-a8f2-4877-ba0a-fd2b6645fb94}']
+    function Initialize(pISource: IWICBitmapSource; uiWidth: UINT; uiHeight: UINT;
+        mode: TWICBitmapInterpolationMode): HResult; stdcall;
+  end;
+
+  { IWICBitmapClipper }
+
+  IWICBitmapClipper = interface(IWICBitmapSource)
+    ['{E4FBCF03-223D-4e81-9333-D635556DD1B5}']
+    function Initialize(pISource: IWICBitmapSource; prc: PWICRect): HResult; stdcall;
+  end;
+
+  { IWICBitmapFlipRotator }
+
+  IWICBitmapFlipRotator = interface(IWICBitmapSource)
+    ['{5009834F-2D6A-41ce-9E1B-17C5AFF7A782}']
+    function Initialize(pISource: IWICBitmapSource; options: TWICBitmapTransformOptions): HResult; stdcall;
+  end;
+
+  { IWICBitmapLock }
+
+  IWICBitmapLock = interface(IUnknown)
+    ['{00000123-a8f2-4877-ba0a-fd2b6645fb94}']
+    function GetSize(out puiWidth: UINT; out puiHeight: UINT): HResult; stdcall;
+    function GetStride(out pcbStride: UINT): HResult; stdcall;
+    function GetDataPointer(out pcbBufferSize: UINT; out ppbData: PWICInProcPointer): HResult; stdcall;
+    function GetPixelFormat(out pPixelFormat: TWICPixelFormatGUID): HResult; stdcall;
+  end;
+
+  { IWICBitmap }
+
+  IWICBitmap = interface(IWICBitmapSource)
+    ['{00000121-a8f2-4877-ba0a-fd2b6645fb94}']
+    function Lock(prcLock: PWICRect; flags: DWORD; out ppILock: IWICBitmapLock): HResult; stdcall;
+    function SetPalette(pIPalette: IWICPalette): HResult; stdcall;
+    function SetResolution(dpiX: double; dpiY: double): HResult; stdcall;
+  end;
+
+  PIWICBitmap = ^IWICBitmap;
+
+  TWICColorContextType = (
+    WICColorContextUninitialized = 0,
+    WICColorContextProfile = $1,
+    WICColorContextExifColorSpace = $2
+  );
+
+  { IWICColorContext }
+
+  IWICColorContext = interface(IUnknown)
+    ['{3C613A02-34B2-44ea-9A7C-45AEA9C6FD6D}']
+    function InitializeFromFilename(wzFilename: PWideChar): HResult; stdcall;
+    function InitializeFromMemory(pbBuffer: PBYTE; cbBufferSize: UINT): HResult; stdcall;
+    function InitializeFromExifColorSpace(Value: UINT): HResult; stdcall;
+    function GetType(out pType: TWICColorContextType): HResult; stdcall;
+    function GetProfileBytes(cbBuffer: UINT; var pbBuffer: PBYTE; out pcbActual: UINT): HResult; stdcall;
+    function GetExifColorSpace(out pValue: UINT): HResult; stdcall;
+  end;
+
+  PIWICColorContext = ^IWICColorContext;
+
+  { IWICMetadataQueryReader }
+
+  IWICMetadataQueryReader = interface(IUnknown)
+    ['{30989668-e1c9-4597-b395-458eedb808df}']
+    function GetContainerFormat(out pguidContainerFormat: TGUID): HResult; stdcall;
+    function GetLocation(cchMaxLength: UINT; var wzNamespace: PWideChar; out pcchActualLength: UINT): HResult; stdcall;
+    function GetMetadataByName(wzName: PWideChar; var pvarValue: TPROPVARIANT): HResult; stdcall;
+    function GetEnumerator(out ppIEnumString: IEnumString): HResult; stdcall;
+  end;
+
+  { IWICMetadataQueryWriter }
+
+  IWICMetadataQueryWriter = interface(IWICMetadataQueryReader)
+    ['{a721791a-0def-4d06-bd91-2118bf1db10b}']
+    function SetMetadataByName(wzName: PWideChar; pvarValue: PPROPVARIANT): HResult; stdcall;
+    function RemoveMetadataByName(wzName: PWideChar): HResult; stdcall;
+  end;
+
+  TWICDecodeOptions = (
+    WICDecodeMetadataCacheOnDemand = 0,
+    WICDecodeMetadataCacheOnLoad = $1,
+    WICMETADATACACHEOPTION_FORCE_DWORD = $7fffffff
+    );
+
+  TWICBitmapEncoderCacheOption = (
+    WICBitmapEncoderCacheInMemory = 0,
+    WICBitmapEncoderCacheTempFile = $1,
+    WICBitmapEncoderNoCache = $2,
+    WICBITMAPENCODERCACHEOPTION_FORCE_DWORD = $7fffffff
+  );
+
+  TWICComponentType = (
+    WICDecoder = $1,
+    WICEncoder = $2,
+    WICPixelFormatConverter = $4,
+    WICMetadataReader = $8,
+    WICMetadataWriter = $10,
+    WICPixelFormat = $20,
+    WICAllComponents = $3f,
+    WICCOMPONENTTYPE_FORCE_DWORD = $7fffffff
+  );
+
+  { IWICStream }
+
+  IWICStream = interface(IStream)
+    ['{135ff860-22b7-4ddf-b0f6-218f4f299a43}']
+    function InitializeFromIStream(pIStream: IStream): HResult; stdcall;
+    function InitializeFromFilename(wzFileName: PWideChar; dwDesiredAccess: DWORD): HResult; stdcall;
+    function InitializeFromMemory(pbBuffer: PWICInProcPointer; cbBufferSize: DWORD): HResult; stdcall;
+    function InitializeFromIStreamRegion(pIStream: IStream; ulOffset: ULARGE_INTEGER; ulMaxSize: ULARGE_INTEGER): HResult; stdcall;
+  end;
+
+  IWICBitmapFrameEncode = interface;
+  IWICBitmapEncoderInfo = interface;
+
+  { IWICBitmapEncoder }
+
+  IWICBitmapEncoder = interface(IUnknown)
+    ['{00000103-a8f2-4877-ba0a-fd2b6645fb94}']
+    function Initialize(pIStream: IStream; cacheOption: TWICBitmapEncoderCacheOption): HResult; stdcall;
+    function GetContainerFormat(out pguidContainerFormat: TGUID): HResult; stdcall;
+    function GetEncoderInfo(out ppIEncoderInfo: IWICBitmapEncoderInfo): HResult; stdcall;
+    function SetColorContexts(cCount: UINT; ppIColorContext: PIWICColorContext): HResult; stdcall;
+    function SetPalette(pIPalette: IWICPalette): HResult; stdcall;
+    function SetThumbnail(pIThumbnail: IWICBitmapSource): HResult; stdcall;
+    function SetPreview(pIPreview: IWICBitmapSource): HResult; stdcall;
+    function CreateNewFrame(out ppIFrameEncode: IWICBitmapFrameEncode; var ppIEncoderOptions: IPropertyBag2): HResult; stdcall;
+    function Commit(): HResult; stdcall;
+    function GetMetadataQueryWriter(out ppIMetadataQueryWriter: IWICMetadataQueryWriter): HResult; stdcall;
+  end;
+
+  IWICBitmapFrameDecode = interface;
+  IWICBitmapDecoderInfo = interface;
+
+  { IWICBitmapDecoder }
+
+  IWICBitmapDecoder = interface(IUnknown)
+    ['{9edde9e7-8dee-47ea-99df-e6faf2ed44bf}']
+    function QueryCapability(pIStream: IStream; out pdwCapability: DWORD): HResult; stdcall;
+    function Initialize(pIStream: IStream; cacheOptions: TWICDecodeOptions): HResult; stdcall;
+    function GetContainerFormat(out pguidContainerFormat: TGUID): HResult; stdcall;
+    function GetDecoderInfo(out pIDecoderInfo: IWICBitmapDecoderInfo): HResult; stdcall;
+    function CopyPalette(pIPalette: IWICPalette): HResult; stdcall;
+    function GetMetadataQueryReader(out ppIMetadataQueryReader: IWICMetadataQueryReader): HResult; stdcall;
+    function GetPreview(out ppIBitmapSource: IWICBitmapSource): HResult; stdcall;
+    function GetColorContexts(cCount: UINT; var ppIColorContexts: PIWICColorContext; out pcActualCount: UINT): HResult; stdcall;
+    function GetThumbnail(out ppIThumbnail: IWICBitmapSource): HResult; stdcall;
+    function GetFrameCount(out pCount: UINT): HResult; stdcall;
+    function GetFrame(index: UINT; out ppIBitmapFrame: IWICBitmapFrameDecode): HResult; stdcall;
+  end;
+
+  { IWICComponentInfo }
+
+  IWICComponentInfo = interface(IUnknown)
+    ['{23bc3f0a-698b-4357-886b-f24d50671334}']
+    function GetComponentType(out pType: TWICComponentType): HResult; stdcall;
+    function GetCLSID(out pclsid: TGUID): HResult; stdcall;
+    function GetSigningStatus(out pStatus: DWORD): HResult; stdcall;
+    function GetAuthor(cchAuthor: UINT; var wzAuthor: PWideChar; out pcchActual: UINT): HResult; stdcall;
+    function GetVendorGUID(out pguidVendor: TGUID): HResult; stdcall;
+    function GetVersion(cchVersion: UINT; var wzVersion: PWideChar; out pcchActual: UINT): HResult; stdcall;
+    function GetSpecVersion(cchSpecVersion: UINT; var wzSpecVersion: PWideChar; out pcchActual: UINT): HResult; stdcall;
+    function GetFriendlyName(cchFriendlyName: UINT; var wzFriendlyName: PWideChar; out pcchActual: UINT): HResult; stdcall;
+  end;
+
+  { IWICBitmapCodecInfo }
+
+  IWICBitmapCodecInfo = interface(IWICComponentInfo)
+    ['{e87a44c4-b76e-4c47-8b09-298eb12a2714}']
+    function GetContainerFormat(out pguidContainerFormat: TGUID): HResult; stdcall;
+    function GetPixelFormats(cFormats: UINT; var pguidPixelFormats: PGUID; out pcActual: UINT): HResult; stdcall;
+    function GetColorManagementVersion(cchColorManagementVersion: UINT; var wzColorManagementVersion: PWideChar;
+        out pcchActual: UINT): HResult; stdcall;
+    function GetDeviceManufacturer(cchDeviceManufacturer: UINT; var wzDeviceManufacturer: PWideChar;
+        out pcchActual: UINT): HResult; stdcall;
+    function GetDeviceModels(cchDeviceModels: UINT; var wzDeviceModels: PWideChar; out pcchActual: UINT): HResult; stdcall;
+    function GetMimeTypes(cchMimeTypes: UINT; var wzMimeTypes: PWideChar; out pcchActual: UINT): HResult; stdcall;
+    function GetFileExtensions(cchFileExtensions: UINT; var wzFileExtensions: PWideChar; out pcchActual: UINT): HResult; stdcall;
+    function DoesSupportAnimation(out pfSupportAnimation: longbool): HResult; stdcall;
+    function DoesSupportChromakey(out pfSupportChromakey: longbool): HResult; stdcall;
+    function DoesSupportLossless(out pfSupportLossless: longbool): HResult; stdcall;
+    function DoesSupportMultiframe(out pfSupportMultiframe: longbool): HResult; stdcall;
+    function MatchesMimeType(wzMimeType: PWideChar; out pfMatches: longbool): HResult; stdcall;
+  end;
+
+  { IWICBitmapEncoderInfo }
+
+  IWICBitmapEncoderInfo = interface(IWICBitmapCodecInfo)
+    ['{94c9b4ee-a09f-4f92-8a1e-4a9bce7e76fb}']
+    function CreateInstance(out ppIBitmapEncoder: IWICBitmapEncoder): HResult; stdcall;
+  end;
+
+  { IWICBitmapDecoderInfo }
+
+  IWICBitmapDecoderInfo = interface(IWICBitmapCodecInfo)
+    ['{d8cd007f-d08f-4191-9bfc-236ea7f0e4b5}']
+    function GetPatterns(cbSizePatterns: UINT; out pPatterns: PWICBitmapPattern; var pcPatterns: UINT;
+        var pcbPatternsActual: UINT): HResult; stdcall;
+    function MatchesPattern(pIStream: IStream; out pfMatches: longbool): HResult; stdcall;
+    function CreateInstance(out ppIBitmapDecoder: IWICBitmapDecoder): HResult; stdcall;
+  end;
+
+  { IWICBitmapFrameEncode }
+
+  IWICBitmapFrameEncode = interface(IUnknown)
+    ['{00000105-a8f2-4877-ba0a-fd2b6645fb94}']
+    function Initialize(pIEncoderOptions: IPropertyBag2): HResult; stdcall;
+    function SetSize(uiWidth: UINT; uiHeight: UINT): HResult; stdcall;
+    function SetResolution(dpiX: double; dpiY: double): HResult; stdcall;
+    function SetPixelFormat(var pPixelFormat: TWICPixelFormatGUID): HResult; stdcall;
+    function SetColorContexts(cCount: UINT; ppIColorContext: PIWICColorContext): HResult; stdcall;
+    function SetPalette(pIPalette: IWICPalette): HResult; stdcall;
+    function SetThumbnail(pIThumbnail: IWICBitmapSource): HResult; stdcall;
+    function WritePixels(lineCount: UINT; cbStride: UINT; cbBufferSize: UINT; pbPixels: PBYTE): HResult; stdcall;
+    function WriteSource(pIBitmapSource: IWICBitmapSource; prc: PWICRect): HResult; stdcall;
+    function Commit(): HResult; stdcall;
+    function GetMetadataQueryWriter(out ppIMetadataQueryWriter: IWICMetadataQueryWriter): HResult; stdcall;
+    end;
+
+  { IWICPlanarBitmapFrameEncode }
+
+  IWICPlanarBitmapFrameEncode = interface(IUnknown)
+    ['{f928b7b8-2221-40c1-b72e-7e82f1974d1a}']
+    function WritePixels(lineCount: UINT; pPlanes: PWICBitmapPlane; cPlanes: UINT): HResult; stdcall;
+    function WriteSource(ppPlanes: PIWICBitmapSource; cPlanes: UINT; prcSource: PWICRect): HResult; stdcall;
+  end;
+
+  { IWICBitmapFrameDecode }
+
+  IWICBitmapFrameDecode = interface(IWICBitmapSource)
+    ['{3b16811b-6a43-4ec9-a813-3d930c13b940}']
+    function GetMetadataQueryReader(out ppIMetadataQueryReader: IWICMetadataQueryReader): HResult; stdcall;
+    function GetColorContexts(cCount: UINT; var ppIColorContexts: PIWICColorContext; out pcActualCount: UINT): HResult; stdcall;
+    function GetThumbnail(out ppIThumbnail: IWICBitmapSource): HResult; stdcall;
+  end;
+
+  IWICFormatConverter = interface;
+
+  { IWICFormatConverterInfo }
+
+  IWICFormatConverterInfo = interface(IWICComponentInfo)
+    ['{9f34fb65-13f4-4f15-bc57-3726b5e53d9f}']
+    function GetPixelFormats(cFormats: UINT; var pPixelFormatGUIDs: PWICPixelFormatGUID; out pcActual: UINT): HResult; stdcall;
+    function CreateInstance(out ppIConverter: IWICFormatConverter): HResult; stdcall;
+  end;
+
+  { IWICFormatConverter }
+
+  IWICFormatConverter = interface(IWICBitmapSource)
+    ['{00000301-a8f2-4877-ba0a-fd2b6645fb94}']
+    function Initialize(pISource: IWICBitmapSource; const dstFormat: TREFWICPixelFormatGUID; dither: TWICBitmapDitherType;
+        pIPalette: IWICPalette; alphaThresholdPercent: double; paletteTranslate: TWICBitmapPaletteType): HResult; stdcall;
+    function CanConvert(const srcPixelFormat: TREFWICPixelFormatGUID; const dstPixelFormat: TREFWICPixelFormatGUID;
+        out pfCanConvert: longbool): HResult; stdcall;
+  end;
+
+  { IWICFastMetadataEncoder }
+
+  IWICFastMetadataEncoder = interface(IUnknown)
+    ['{b84e2c09-78c9-4ac4-8bd3-524ae1663a2f}']
+    function Commit(): HResult; stdcall;
+    function GetMetadataQueryWriter(out ppIMetadataQueryWriter: IWICMetadataQueryWriter): HResult; stdcall;
+  end;
+
+  { IWICColorTransform }
+
+  IWICColorTransform = interface(IWICBitmapSource)
+    ['{B66F034F-D0E2-40ab-B436-6DE39E321A94}']
+    function Initialize(pIBitmapSource: IWICBitmapSource; pIContextSource: IWICColorContext;
+        pIContextDest: IWICColorContext; const pixelFmtDest: TREFWICPixelFormatGUID): HResult; stdcall;
+  end;
+
+  { IWICImagingFactory }
+
+  IWICImagingFactory = interface(IUnknown)
+    ['{ec5ec8a9-c395-4314-9c77-54d7a935ff70}']
+    function CreateDecoderFromFilename(wzFilename: PWideChar; pguidVendor: PGUID;
+        dwDesiredAccess: DWORD; metadataOptions: TWICDecodeOptions; out ppIDecoder: IWICBitmapDecoder): HResult; stdcall;
+    function CreateDecoderFromStream(pIStream: IStream; pguidVendor: PGUID; metadataOptions: TWICDecodeOptions;
+        out ppIDecoder: IWICBitmapDecoder): HResult; stdcall;
+    function CreateDecoderFromFileHandle(hFile: Pointer; pguidVendor: PGUID; metadataOptions: TWICDecodeOptions;
+        out ppIDecoder: IWICBitmapDecoder): HResult; stdcall;
+    function CreateComponentInfo(clsidComponent: TGUID; out ppIInfo: IWICComponentInfo): HResult; stdcall;
+    function CreateDecoder(const guidContainerFormat: TGUID; pguidVendor: PGUID; out ppIDecoder: IWICBitmapDecoder): HResult; stdcall;
+    function CreateEncoder(const guidContainerFormat: TGUID; pguidVendor: PGUID; out ppIEncoder: IWICBitmapEncoder): HResult; stdcall;
+    function CreatePalette(out ppIPalette: IWICPalette): HResult; stdcall;
+    function CreateFormatConverter(out ppIFormatConverter: IWICFormatConverter): HResult; stdcall;
+    function CreateBitmapScaler(out ppIBitmapScaler: IWICBitmapScaler): HResult; stdcall;
+    function CreateBitmapClipper(out ppIBitmapClipper: IWICBitmapClipper): HResult; stdcall;
+    function CreateBitmapFlipRotator(out ppIBitmapFlipRotator: IWICBitmapFlipRotator): HResult; stdcall;
+    function CreateStream(out ppIWICStream: IWICStream): HResult; stdcall;
+    function CreateColorContext(out ppIWICColorContext: IWICColorContext): HResult; stdcall;
+    function CreateColorTransformer(out ppIWICColorTransform: IWICColorTransform): HResult; stdcall;
+    function CreateBitmap(uiWidth: UINT; uiHeight: UINT;
+        const pixelFormat: TREFWICPixelFormatGUID; option: TWICBitmapCreateCacheOption; out ppIBitmap: IWICBitmap): HResult; stdcall;
+    function CreateBitmapFromSource(pIBitmapSource: IWICBitmapSource; option: TWICBitmapCreateCacheOption;
+        out ppIBitmap: IWICBitmap): HResult; stdcall;
+    function CreateBitmapFromSourceRect(pIBitmapSource: IWICBitmapSource; x: UINT; y: UINT; Width: UINT;
+        Height: UINT; out ppIBitmap: IWICBitmap): HResult; stdcall;
+    function CreateBitmapFromMemory(uiWidth: UINT; uiHeight: UINT; const pixelFormat: TREFWICPixelFormatGUID;
+        cbStride: UINT; cbBufferSize: UINT; pbBuffer: PBYTE; out ppIBitmap: IWICBitmap): HResult; stdcall;
+    function CreateBitmapFromHBITMAP(hBitmap: HBITMAP; hPalette: HPALETTE; options: TWICBitmapAlphaChannelOption;
+        out ppIBitmap: IWICBitmap): HResult; stdcall;
+    function CreateBitmapFromHICON(hIcon: HICON; out ppIBitmap: IWICBitmap): HResult; stdcall;
+    function CreateComponentEnumerator(componentTypes: DWORD; options: DWORD; out ppIEnumUnknown: IEnumUnknown): HResult; stdcall;
+    function CreateFastMetadataEncoderFromDecoder(pIDecoder: IWICBitmapDecoder;
+        out ppIFastEncoder: IWICFastMetadataEncoder): HResult; stdcall;
+    function CreateFastMetadataEncoderFromFrameDecode(pIFrameDecoder: IWICBitmapFrameDecode;
+        out ppIFastEncoder: IWICFastMetadataEncoder): HResult; stdcall;
+    function CreateQueryWriter(guidMetadataFormat: TGUID; pguidVendor: PGUID;
+        out ppIQueryWriter: IWICMetadataQueryWriter): HResult; stdcall;
+    function CreateQueryWriterFromReader(pIQueryReader: IWICMetadataQueryReader; pguidVendor: PGUID;
+        out ppIQueryWriter: IWICMetadataQueryWriter): HResult; stdcall;
+  end;
+
+  TD2D1_TAG = UINT64;
+  PD2D1_TAG = ^TD2D1_TAG;
+
+  TD2D1_GAMMA = (
+    D2D1_GAMMA_2_2 = 0,
+    D2D1_GAMMA_1_0 = 1,
+    D2D1_GAMMA_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_OPACITY_MASK_CONTENT = (
+    D2D1_OPACITY_MASK_CONTENT_GRAPHICS = 0,
+    D2D1_OPACITY_MASK_CONTENT_TEXT_NATURAL = 1,
+    D2D1_OPACITY_MASK_CONTENT_TEXT_GDI_COMPATIBLE = 2,
+    D2D1_OPACITY_MASK_CONTENT_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_EXTEND_MODE = (
+    D2D1_EXTEND_MODE_CLAMP = 0,
+    D2D1_EXTEND_MODE_WRAP = 1,
+    D2D1_EXTEND_MODE_MIRROR = 2,
+    D2D1_EXTEND_MODE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  PD2D1_EXTEND_MODE = ^TD2D1_EXTEND_MODE;
+
+  TD2D1_ANTIALIAS_MODE = (
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE = 0,
+    D2D1_ANTIALIAS_MODE_ALIASED = 1,
+    D2D1_ANTIALIAS_MODE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_TEXT_ANTIALIAS_MODE = (
+    D2D1_TEXT_ANTIALIAS_MODE_DEFAULT = 0,
+    D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE = 1,
+    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE = 2,
+    D2D1_TEXT_ANTIALIAS_MODE_ALIASED = 3,
+    D2D1_TEXT_ANTIALIAS_MODE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_BITMAP_INTERPOLATION_MODE = (
+    D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR = D2D1_INTERPOLATION_MODE_DEFINITION_NEAREST_NEIGHBOR,
+    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR = D2D1_INTERPOLATION_MODE_DEFINITION_LINEAR,
+    D2D1_BITMAP_INTERPOLATION_MODE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_DRAW_TEXT_OPTIONS = (
+    D2D1_DRAW_TEXT_OPTIONS_NONE = $00000000,
+    D2D1_DRAW_TEXT_OPTIONS_NO_SNAP = $00000001,
+    D2D1_DRAW_TEXT_OPTIONS_CLIP = $00000002,
+    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT = $00000004,
+    D2D1_DRAW_TEXT_OPTIONS_DISABLE_COLOR_BITMAP_SNAPPING = $00000008,
+    D2D1_DRAW_TEXT_OPTIONS_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_PRIMITIVE_BLEND = (
+    D2D1_PRIMITIVE_BLEND_SOURCE_OVER = 0,
+    D2D1_PRIMITIVE_BLEND_COPY = 1,
+    D2D1_PRIMITIVE_BLEND_MIN = 2,
+    D2D1_PRIMITIVE_BLEND_ADD = 3,
+    D2D1_PRIMITIVE_BLEND_MAX = 4,
+    D2D1_PRIMITIVE_BLEND_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_UNIT_MODE = (
+    D2D1_UNIT_MODE_DIPS = 0,
+    D2D1_UNIT_MODE_PIXELS = 1,
+    D2D1_UNIT_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_COMPOSITE_MODE = (
+    D2D1_COMPOSITE_MODE_SOURCE_OVER = 0,
+    D2D1_COMPOSITE_MODE_DESTINATION_OVER = 1,
+    D2D1_COMPOSITE_MODE_SOURCE_IN = 2,
+    D2D1_COMPOSITE_MODE_DESTINATION_IN = 3,
+    D2D1_COMPOSITE_MODE_SOURCE_OUT = 4,
+    D2D1_COMPOSITE_MODE_DESTINATION_OUT = 5,
+    D2D1_COMPOSITE_MODE_SOURCE_ATOP = 6,
+    D2D1_COMPOSITE_MODE_DESTINATION_ATOP = 7,
+    D2D1_COMPOSITE_MODE_XOR = 8,
+    D2D1_COMPOSITE_MODE_PLUS = 9,
+    D2D1_COMPOSITE_MODE_SOURCE_COPY = 10,
+    D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY = 11,
+    D2D1_COMPOSITE_MODE_MASK_INVERT = 12,
+    D2D1_COMPOSITE_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  { TD2D1_BITMAP_PROPERTIES }
+
+  TD2D1_BITMAP_PROPERTIES = record
+    pixelFormat: TD2D1_PIXEL_FORMAT;
+    dpiX: single;
+    dpiY: single;
+  end;
+
+  PD2D1_BITMAP_PROPERTIES = ^TD2D1_BITMAP_PROPERTIES;
+
+  { TD2D1_GRADIENT_STOP }
+
+  TD2D1_GRADIENT_STOP = record
+    position: single;
+    color: TD2D1_COLOR_F;
+  end;
+
+  PD2D1_GRADIENT_STOP = ^TD2D1_GRADIENT_STOP;
+
+  { TD2D1_BRUSH_PROPERTIES }
+
+  TD2D1_BRUSH_PROPERTIES = record
+    opacity: single;
+    transform: TD2D1_MATRIX_3X2_F;
+  end;
+
+  PD2D1_BRUSH_PROPERTIES = ^TD2D1_BRUSH_PROPERTIES;
+
+  { TD2D1_BITMAP_BRUSH_PROPERTIES }
+
+  TD2D1_BITMAP_BRUSH_PROPERTIES = record
+    extendModeX: TD2D1_EXTEND_MODE;
+    extendModeY: TD2D1_EXTEND_MODE;
+    interpolationMode: TD2D1_BITMAP_INTERPOLATION_MODE;
+  end;
+
+  PD2D1_BITMAP_BRUSH_PROPERTIES = ^TD2D1_BITMAP_BRUSH_PROPERTIES;
+
+  { TD2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES }
+
+  TD2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES = record
+    startPoint: TD2D1_POINT_2F;
+    endPoint: TD2D1_POINT_2F;
+  end;
+
+  PD2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES = ^TD2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES;
+
+  { TD2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES }
+
+  TD2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES = record
+    center: TD2D1_POINT_2F;
+    gradientOriginOffset: TD2D1_POINT_2F;
+    radiusX: single;
+    radiusY: single;
+  end;
+
+  PD2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES = ^TD2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES;
+
+  TD2D1_ARC_SIZE = (
+    D2D1_ARC_SIZE_SMALL = 0,
+    D2D1_ARC_SIZE_LARGE = 1,
+    D2D1_ARC_SIZE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_CAP_STYLE = (
+    D2D1_CAP_STYLE_FLAT = 0,
+    D2D1_CAP_STYLE_SQUARE = 1,
+    D2D1_CAP_STYLE_ROUND = 2,
+    D2D1_CAP_STYLE_TRIANGLE = 3,
+    D2D1_CAP_STYLE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_DASH_STYLE = (
+    D2D1_DASH_STYLE_SOLID = 0,
+    D2D1_DASH_STYLE_DASH = 1,
+    D2D1_DASH_STYLE_DOT = 2,
+    D2D1_DASH_STYLE_DASH_DOT = 3,
+    D2D1_DASH_STYLE_DASH_DOT_DOT = 4,
+    D2D1_DASH_STYLE_CUSTOM = 5,
+    D2D1_DASH_STYLE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_LINE_JOIN = (
+    D2D1_LINE_JOIN_MITER = 0,
+    D2D1_LINE_JOIN_BEVEL = 1,
+    D2D1_LINE_JOIN_ROUND = 2,
+    D2D1_LINE_JOIN_MITER_OR_BEVEL = 3,
+    D2D1_LINE_JOIN_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_COMBINE_MODE = (
+    D2D1_COMBINE_MODE_UNION = 0,
+    D2D1_COMBINE_MODE_INTERSECT = 1,
+    D2D1_COMBINE_MODE_XOR = 2,
+    D2D1_COMBINE_MODE_EXCLUDE = 3,
+    D2D1_COMBINE_MODE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_GEOMETRY_RELATION = (
+    D2D1_GEOMETRY_RELATION_UNKNOWN = 0,
+    D2D1_GEOMETRY_RELATION_DISJOINT = 1,
+    D2D1_GEOMETRY_RELATION_IS_CONTAINED = 2,
+    D2D1_GEOMETRY_RELATION_CONTAINS = 3,
+    D2D1_GEOMETRY_RELATION_OVERLAP = 4,
+    D2D1_GEOMETRY_RELATION_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_GEOMETRY_SIMPLIFICATION_OPTION = (
+    D2D1_GEOMETRY_SIMPLIFICATION_OPTION_CUBICS_AND_LINES = 0,
+    D2D1_GEOMETRY_SIMPLIFICATION_OPTION_LINES = 1,
+    D2D1_GEOMETRY_SIMPLIFICATION_OPTION_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_FIGURE_BEGIN = (
+    D2D1_FIGURE_BEGIN_FILLED = 0,
+    D2D1_FIGURE_BEGIN_HOLLOW = 1,
+    D2D1_FIGURE_BEGIN_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_FIGURE_END = (
+    D2D1_FIGURE_END_OPEN = 0,
+    D2D1_FIGURE_END_CLOSED = 1,
+    D2D1_FIGURE_END_FORCE_DWORD = $FFFFFFFF
+  );
+
+  { TD2D1_BEZIER_SEGMENT }
+
+  TD2D1_BEZIER_SEGMENT = record
+    point1: TD2D1_POINT_2F;
+    point2: TD2D1_POINT_2F;
+    point3: TD2D1_POINT_2F;
+  end;
+
+  PD2D1_BEZIER_SEGMENT = ^TD2D1_BEZIER_SEGMENT;
+
+  { TD2D1_TRIANGLE }
+
+  TD2D1_TRIANGLE = record
+    point1: TD2D1_POINT_2F;
+    point2: TD2D1_POINT_2F;
+    point3: TD2D1_POINT_2F;
+  end;
+
+  PD2D1_TRIANGLE = ^TD2D1_TRIANGLE;
+
+  TD2D1_PATH_SEGMENT = (
+    D2D1_PATH_SEGMENT_NONE = $00000000,
+    D2D1_PATH_SEGMENT_FORCE_UNSTROKED = $00000001,
+    D2D1_PATH_SEGMENT_FORCE_ROUND_LINE_JOIN = $00000002,
+    D2D1_PATH_SEGMENT_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_SWEEP_DIRECTION = (
+    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE = 0,
+    D2D1_SWEEP_DIRECTION_CLOCKWISE = 1,
+    D2D1_SWEEP_DIRECTION_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_FILL_MODE = (
+    D2D1_FILL_MODE_ALTERNATE = 0,
+    D2D1_FILL_MODE_WINDING = 1,
+    D2D1_FILL_MODE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  { TD2D1_ARC_SEGMENT }
+
+  TD2D1_ARC_SEGMENT = record
+    point: TD2D1_POINT_2F;
+    size: TD2D1_SIZE_F;
+    rotationAngle: single;
+    sweepDirection: TD2D1_SWEEP_DIRECTION;
+    arcSize: TD2D1_ARC_SIZE;
+  end;
+
+  PD2D1_ARC_SEGMENT = ^TD2D1_ARC_SEGMENT;
+
+  { TD2D1_QUADRATIC_BEZIER_SEGMENT }
+
+  TD2D1_QUADRATIC_BEZIER_SEGMENT = record
+    point1: TD2D1_POINT_2F;
+    point2: TD2D1_POINT_2F;
+  end;
+
+  PD2D1_QUADRATIC_BEZIER_SEGMENT = ^TD2D1_QUADRATIC_BEZIER_SEGMENT;
+
+  { TD2D1_ELLIPSE }
+
+  TD2D1_ELLIPSE = record
+    point: TD2D1_POINT_2F;
+    radiusX: single;
+    radiusY: single;
+  end;
+
+  PD2D1_ELLIPSE = ^TD2D1_ELLIPSE;
+
+  { TD2D1_ROUNDED_RECT }
+
+  TD2D1_ROUNDED_RECT = record
+    rect: TD2D1_RECT_F;
+    radiusX: single;
+    radiusY: single;
+  end;
+
+  PD2D1_ROUNDED_RECT = ^TD2D1_ROUNDED_RECT;
+
+  { TD2D1_STROKE_STYLE_PROPERTIES }
+
+  TD2D1_STROKE_STYLE_PROPERTIES = record
+    startCap: TD2D1_CAP_STYLE;
+    endCap: TD2D1_CAP_STYLE;
+    dashCap: TD2D1_CAP_STYLE;
+    lineJoin: TD2D1_LINE_JOIN;
+    miterLimit: single;
+    dashStyle: TD2D1_DASH_STYLE;
+    dashOffset: single;
+  end;
+
+  TD2D1_BORDER_MODE = (
+    D2D1_BORDER_MODE_SOFT = 0,
+    D2D1_BORDER_MODE_HARD = 1,
+    D2D1_BORDER_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_CHANNEL_SELECTOR = (
+    D2D1_CHANNEL_SELECTOR_R = 0,
+    D2D1_CHANNEL_SELECTOR_G = 1,
+    D2D1_CHANNEL_SELECTOR_B = 2,
+    D2D1_CHANNEL_SELECTOR_A = 3,
+    D2D1_CHANNEL_SELECTOR_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_BITMAPSOURCE_ORIENTATION = (
+    D2D1_BITMAPSOURCE_ORIENTATION_DEFAULT = 1,
+    D2D1_BITMAPSOURCE_ORIENTATION_FLIP_HORIZONTAL = 2,
+    D2D1_BITMAPSOURCE_ORIENTATION_ROTATE_CLOCKWISE180 = 3,
+    D2D1_BITMAPSOURCE_ORIENTATION_ROTATE_CLOCKWISE180_FLIP_HORIZONTAL = 4,
+    D2D1_BITMAPSOURCE_ORIENTATION_ROTATE_CLOCKWISE270_FLIP_HORIZONTAL = 5,
+    D2D1_BITMAPSOURCE_ORIENTATION_ROTATE_CLOCKWISE90 = 6,
+    D2D1_BITMAPSOURCE_ORIENTATION_ROTATE_CLOCKWISE90_FLIP_HORIZONTAL = 7,
+    D2D1_BITMAPSOURCE_ORIENTATION_ROTATE_CLOCKWISE270 = 8,
+    D2D1_BITMAPSOURCE_ORIENTATION_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_GAUSSIANBLUR_PROP = (
+    D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION = 0,
+    D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION = 1,
+    D2D1_GAUSSIANBLUR_PROP_BORDER_MODE = 2,
+    D2D1_GAUSSIANBLUR_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_GAUSSIANBLUR_OPTIMIZATION = (
+    D2D1_GAUSSIANBLUR_OPTIMIZATION_SPEED = 0,
+    D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED = 1,
+    D2D1_GAUSSIANBLUR_OPTIMIZATION_QUALITY = 2,
+    D2D1_GAUSSIANBLUR_OPTIMIZATION_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DIRECTIONALBLUR_PROP = (
+    D2D1_DIRECTIONALBLUR_PROP_STANDARD_DEVIATION = 0,
+    D2D1_DIRECTIONALBLUR_PROP_ANGLE = 1,
+    D2D1_DIRECTIONALBLUR_PROP_OPTIMIZATION = 2,
+    D2D1_DIRECTIONALBLUR_PROP_BORDER_MODE = 3,
+    D2D1_DIRECTIONALBLUR_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DIRECTIONALBLUR_OPTIMIZATION = (
+    D2D1_DIRECTIONALBLUR_OPTIMIZATION_SPEED = 0,
+    D2D1_DIRECTIONALBLUR_OPTIMIZATION_BALANCED = 1,
+    D2D1_DIRECTIONALBLUR_OPTIMIZATION_QUALITY = 2,
+    D2D1_DIRECTIONALBLUR_OPTIMIZATION_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_SHADOW_PROP = (
+    D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION = 0,
+    D2D1_SHADOW_PROP_COLOR = 1,
+    D2D1_SHADOW_PROP_OPTIMIZATION = 2,
+    D2D1_SHADOW_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_SHADOW_OPTIMIZATION = (
+    D2D1_SHADOW_OPTIMIZATION_SPEED = 0,
+    D2D1_SHADOW_OPTIMIZATION_BALANCED = 1,
+    D2D1_SHADOW_OPTIMIZATION_QUALITY = 2,
+    D2D1_SHADOW_OPTIMIZATION_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_BLEND_PROP = (
+    D2D1_BLEND_PROP_MODE = 0,
+    D2D1_BLEND_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_BLEND_MODE = (
+    D2D1_BLEND_MODE_MULTIPLY = 0,
+    D2D1_BLEND_MODE_SCREEN = 1,
+    D2D1_BLEND_MODE_DARKEN = 2,
+    D2D1_BLEND_MODE_LIGHTEN = 3,
+    D2D1_BLEND_MODE_DISSOLVE = 4,
+    D2D1_BLEND_MODE_COLOR_BURN = 5,
+    D2D1_BLEND_MODE_LINEAR_BURN = 6,
+    D2D1_BLEND_MODE_DARKER_COLOR = 7,
+    D2D1_BLEND_MODE_LIGHTER_COLOR = 8,
+    D2D1_BLEND_MODE_COLOR_DODGE = 9,
+    D2D1_BLEND_MODE_LINEAR_DODGE = 10,
+    D2D1_BLEND_MODE_OVERLAY = 11,
+    D2D1_BLEND_MODE_SOFT_LIGHT = 12,
+    D2D1_BLEND_MODE_HARD_LIGHT = 13,
+    D2D1_BLEND_MODE_VIVID_LIGHT = 14,
+    D2D1_BLEND_MODE_LINEAR_LIGHT = 15,
+    D2D1_BLEND_MODE_PIN_LIGHT = 16,
+    D2D1_BLEND_MODE_HARD_MIX = 17,
+    D2D1_BLEND_MODE_DIFFERENCE = 18,
+    D2D1_BLEND_MODE_EXCLUSION = 19,
+    D2D1_BLEND_MODE_HUE = 20,
+    D2D1_BLEND_MODE_SATURATION = 21,
+    D2D1_BLEND_MODE_COLOR = 22,
+    D2D1_BLEND_MODE_LUMINOSITY = 23,
+    D2D1_BLEND_MODE_SUBTRACT = 24,
+    D2D1_BLEND_MODE_DIVISION = 25,
+    D2D1_BLEND_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_SATURATION_PROP = (
+    D2D1_SATURATION_PROP_SATURATION = 0,
+    D2D1_SATURATION_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_HUEROTATION_PROP = (
+    D2D1_HUEROTATION_PROP_ANGLE = 0,
+    D2D1_HUEROTATION_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_COLORMATRIX_PROP = (
+    D2D1_COLORMATRIX_PROP_COLOR_MATRIX = 0,
+    D2D1_COLORMATRIX_PROP_ALPHA_MODE = 1,
+    D2D1_COLORMATRIX_PROP_CLAMP_OUTPUT = 2,
+    D2D1_COLORMATRIX_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_COLORMATRIX_ALPHA_MODE = (
+    D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED = 1,
+    D2D1_COLORMATRIX_ALPHA_MODE_STRAIGHT = 2,
+    D2D1_COLORMATRIX_ALPHA_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_BITMAPSOURCE_PROP = (
+    D2D1_BITMAPSOURCE_PROP_WIC_BITMAP_SOURCE = 0,
+    D2D1_BITMAPSOURCE_PROP_SCALE = 1,
+    D2D1_BITMAPSOURCE_PROP_INTERPOLATION_MODE = 2,
+    D2D1_BITMAPSOURCE_PROP_ENABLE_DPI_CORRECTION = 3,
+    D2D1_BITMAPSOURCE_PROP_ALPHA_MODE = 4,
+    D2D1_BITMAPSOURCE_PROP_ORIENTATION = 5,
+    D2D1_BITMAPSOURCE_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_BITMAPSOURCE_INTERPOLATION_MODE = (
+    D2D1_BITMAPSOURCE_INTERPOLATION_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_BITMAPSOURCE_INTERPOLATION_MODE_LINEAR = 1,
+    D2D1_BITMAPSOURCE_INTERPOLATION_MODE_CUBIC = 2,
+    D2D1_BITMAPSOURCE_INTERPOLATION_MODE_FANT = 6,
+    D2D1_BITMAPSOURCE_INTERPOLATION_MODE_MIPMAP_LINEAR = 7,
+    D2D1_BITMAPSOURCE_INTERPOLATION_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_BITMAPSOURCE_ALPHA_MODE = (
+    D2D1_BITMAPSOURCE_ALPHA_MODE_PREMULTIPLIED = 1,
+    D2D1_BITMAPSOURCE_ALPHA_MODE_STRAIGHT = 2,
+    D2D1_BITMAPSOURCE_ALPHA_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_COMPOSITE_PROP = (
+    D2D1_COMPOSITE_PROP_MODE = 0,
+    D2D1_COMPOSITE_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_3DTRANSFORM_PROP = (
+    D2D1_3DTRANSFORM_PROP_INTERPOLATION_MODE = 0,
+    D2D1_3DTRANSFORM_PROP_BORDER_MODE = 1,
+    D2D1_3DTRANSFORM_PROP_TRANSFORM_MATRIX = 2,
+    D2D1_3DTRANSFORM_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_3DTRANSFORM_INTERPOLATION_MODE = (
+      D2D1_3DTRANSFORM_INTERPOLATION_MODE_NEAREST_NEIGHBOR = 0,
+      D2D1_3DTRANSFORM_INTERPOLATION_MODE_LINEAR = 1,
+      D2D1_3DTRANSFORM_INTERPOLATION_MODE_CUBIC = 2,
+      D2D1_3DTRANSFORM_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR = 3,
+      D2D1_3DTRANSFORM_INTERPOLATION_MODE_ANISOTROPIC = 4,
+      D2D1_3DTRANSFORM_INTERPOLATION_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_3DPERSPECTIVETRANSFORM_PROP = (
+    D2D1_3DPERSPECTIVETRANSFORM_PROP_INTERPOLATION_MODE = 0,
+    D2D1_3DPERSPECTIVETRANSFORM_PROP_BORDER_MODE = 1,
+    D2D1_3DPERSPECTIVETRANSFORM_PROP_DEPTH = 2,
+    D2D1_3DPERSPECTIVETRANSFORM_PROP_PERSPECTIVE_ORIGIN = 3,
+    D2D1_3DPERSPECTIVETRANSFORM_PROP_LOCAL_OFFSET = 4,
+    D2D1_3DPERSPECTIVETRANSFORM_PROP_GLOBAL_OFFSET = 5,
+    D2D1_3DPERSPECTIVETRANSFORM_PROP_ROTATION_ORIGIN = 6,
+    D2D1_3DPERSPECTIVETRANSFORM_PROP_ROTATION = 7,
+    D2D1_3DPERSPECTIVETRANSFORM_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_3DPERSPECTIVETRANSFORM_INTERPOLATION_MODE = (
+    D2D1_3DPERSPECTIVETRANSFORM_INTERPOLATION_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_3DPERSPECTIVETRANSFORM_INTERPOLATION_MODE_LINEAR = 1,
+    D2D1_3DPERSPECTIVETRANSFORM_INTERPOLATION_MODE_CUBIC = 2,
+    D2D1_3DPERSPECTIVETRANSFORM_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_3DPERSPECTIVETRANSFORM_INTERPOLATION_MODE_ANISOTROPIC = 4,
+    D2D1_3DPERSPECTIVETRANSFORM_INTERPOLATION_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_2DAFFINETRANSFORM_PROP = (
+    D2D1_2DAFFINETRANSFORM_PROP_INTERPOLATION_MODE = 0,
+    D2D1_2DAFFINETRANSFORM_PROP_BORDER_MODE = 1,
+    D2D1_2DAFFINETRANSFORM_PROP_TRANSFORM_MATRIX = 2,
+    D2D1_2DAFFINETRANSFORM_PROP_SHARPNESS = 3,
+    D2D1_2DAFFINETRANSFORM_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE = (
+    D2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE_LINEAR = 1,
+    D2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE_CUBIC = 2,
+    D2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE_ANISOTROPIC = 4,
+    D2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC = 5,
+    D2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DPICOMPENSATION_PROP = (
+    D2D1_DPICOMPENSATION_PROP_INTERPOLATION_MODE = 0,
+    D2D1_DPICOMPENSATION_PROP_BORDER_MODE = 1,
+    D2D1_DPICOMPENSATION_PROP_INPUT_DPI = 2,
+    D2D1_DPICOMPENSATION_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DPICOMPENSATION_INTERPOLATION_MODE = (
+    D2D1_DPICOMPENSATION_INTERPOLATION_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_DPICOMPENSATION_INTERPOLATION_MODE_LINEAR = 1,
+    D2D1_DPICOMPENSATION_INTERPOLATION_MODE_CUBIC = 2,
+    D2D1_DPICOMPENSATION_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_DPICOMPENSATION_INTERPOLATION_MODE_ANISOTROPIC = 4,
+    D2D1_DPICOMPENSATION_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC = 5,
+    D2D1_DPICOMPENSATION_INTERPOLATION_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_SCALE_PROP = (
+    D2D1_SCALE_PROP_SCALE = 0,
+    D2D1_SCALE_PROP_CENTER_POINT = 1,
+    D2D1_SCALE_PROP_INTERPOLATION_MODE = 2,
+    D2D1_SCALE_PROP_BORDER_MODE = 3,
+    D2D1_SCALE_PROP_SHARPNESS = 4,
+    D2D1_SCALE_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_SCALE_INTERPOLATION_MODE = (
+    D2D1_SCALE_INTERPOLATION_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_SCALE_INTERPOLATION_MODE_LINEAR = 1,
+    D2D1_SCALE_INTERPOLATION_MODE_CUBIC = 2,
+    D2D1_SCALE_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_SCALE_INTERPOLATION_MODE_ANISOTROPIC = 4,
+    D2D1_SCALE_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC = 5,
+    D2D1_SCALE_INTERPOLATION_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_TURBULENCE_PROP = (
+    D2D1_TURBULENCE_PROP_OFFSET = 0,
+    D2D1_TURBULENCE_PROP_SIZE = 1,
+    D2D1_TURBULENCE_PROP_BASE_FREQUENCY = 2,
+    D2D1_TURBULENCE_PROP_NUM_OCTAVES = 3,
+    D2D1_TURBULENCE_PROP_SEED = 4,
+    D2D1_TURBULENCE_PROP_NOISE = 5,
+    D2D1_TURBULENCE_PROP_STITCHABLE = 6,
+    D2D1_TURBULENCE_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_TURBULENCE_NOISE = (
+    D2D1_TURBULENCE_NOISE_FRACTAL_SUM = 0,
+    D2D1_TURBULENCE_NOISE_TURBULENCE = 1,
+    D2D1_TURBULENCE_NOISE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DISPLACEMENTMAP_PROP = (
+    D2D1_DISPLACEMENTMAP_PROP_SCALE = 0,
+    D2D1_DISPLACEMENTMAP_PROP_X_CHANNEL_SELECT = 1,
+    D2D1_DISPLACEMENTMAP_PROP_Y_CHANNEL_SELECT = 2,
+    D2D1_DISPLACEMENTMAP_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_COLORMANAGEMENT_PROP = (
+    D2D1_COLORMANAGEMENT_PROP_SOURCE_COLOR_CONTEXT = 0,
+    D2D1_COLORMANAGEMENT_PROP_SOURCE_RENDERING_INTENT = 1,
+    D2D1_COLORMANAGEMENT_PROP_DESTINATION_COLOR_CONTEXT = 2,
+    D2D1_COLORMANAGEMENT_PROP_DESTINATION_RENDERING_INTENT = 3,
+    D2D1_COLORMANAGEMENT_PROP_ALPHA_MODE = 4,
+    D2D1_COLORMANAGEMENT_PROP_QUALITY = 5,
+    D2D1_COLORMANAGEMENT_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_COLORMANAGEMENT_ALPHA_MODE = (
+    D2D1_COLORMANAGEMENT_ALPHA_MODE_PREMULTIPLIED = 1,
+    D2D1_COLORMANAGEMENT_ALPHA_MODE_STRAIGHT = 2,
+    D2D1_COLORMANAGEMENT_ALPHA_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_COLORMANAGEMENT_QUALITY = (
+    D2D1_COLORMANAGEMENT_QUALITY_PROOF = 0,
+    D2D1_COLORMANAGEMENT_QUALITY_NORMAL = 1,
+    D2D1_COLORMANAGEMENT_QUALITY_BEST = 2,
+    D2D1_COLORMANAGEMENT_QUALITY_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_COLORMANAGEMENT_RENDERING_INTENT = (
+    D2D1_COLORMANAGEMENT_RENDERING_INTENT_PERCEPTUAL = 0,
+    D2D1_COLORMANAGEMENT_RENDERING_INTENT_RELATIVE_COLORIMETRIC = 1,
+    D2D1_COLORMANAGEMENT_RENDERING_INTENT_SATURATION = 2,
+    D2D1_COLORMANAGEMENT_RENDERING_INTENT_ABSOLUTE_COLORIMETRIC = 3,
+    D2D1_COLORMANAGEMENT_RENDERING_INTENT_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_HISTOGRAM_PROP = (
+    D2D1_HISTOGRAM_PROP_NUM_BINS = 0,
+    D2D1_HISTOGRAM_PROP_CHANNEL_SELECT = 1,
+    D2D1_HISTOGRAM_PROP_HISTOGRAM_OUTPUT = 2,
+    D2D1_HISTOGRAM_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_POINTSPECULAR_PROP = (
+    D2D1_POINTSPECULAR_PROP_LIGHT_POSITION = 0,
+    D2D1_POINTSPECULAR_PROP_SPECULAR_EXPONENT = 1,
+    D2D1_POINTSPECULAR_PROP_SPECULAR_CONSTANT = 2,
+    D2D1_POINTSPECULAR_PROP_SURFACE_SCALE = 3,
+    D2D1_POINTSPECULAR_PROP_COLOR = 4,
+    D2D1_POINTSPECULAR_PROP_KERNEL_UNIT_LENGTH = 5,
+    D2D1_POINTSPECULAR_PROP_SCALE_MODE = 6,
+    D2D1_POINTSPECULAR_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_POINTSPECULAR_SCALE_MODE = (
+    D2D1_POINTSPECULAR_SCALE_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_POINTSPECULAR_SCALE_MODE_LINEAR = 1,
+    D2D1_POINTSPECULAR_SCALE_MODE_CUBIC = 2,
+    D2D1_POINTSPECULAR_SCALE_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_POINTSPECULAR_SCALE_MODE_ANISOTROPIC = 4,
+    D2D1_POINTSPECULAR_SCALE_MODE_HIGH_QUALITY_CUBIC = 5,
+    D2D1_POINTSPECULAR_SCALE_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_SPOTSPECULAR_PROP = (
+    D2D1_SPOTSPECULAR_PROP_LIGHT_POSITION = 0,
+    D2D1_SPOTSPECULAR_PROP_POINTS_AT = 1,
+    D2D1_SPOTSPECULAR_PROP_FOCUS = 2,
+    D2D1_SPOTSPECULAR_PROP_LIMITING_CONE_ANGLE = 3,
+    D2D1_SPOTSPECULAR_PROP_SPECULAR_EXPONENT = 4,
+    D2D1_SPOTSPECULAR_PROP_SPECULAR_CONSTANT = 5,
+    D2D1_SPOTSPECULAR_PROP_SURFACE_SCALE = 6,
+    D2D1_SPOTSPECULAR_PROP_COLOR = 7,
+    D2D1_SPOTSPECULAR_PROP_KERNEL_UNIT_LENGTH = 8,
+    D2D1_SPOTSPECULAR_PROP_SCALE_MODE = 9,
+    D2D1_SPOTSPECULAR_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_SPOTSPECULAR_SCALE_MODE = (
+    D2D1_SPOTSPECULAR_SCALE_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_SPOTSPECULAR_SCALE_MODE_LINEAR = 1,
+    D2D1_SPOTSPECULAR_SCALE_MODE_CUBIC = 2,
+    D2D1_SPOTSPECULAR_SCALE_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_SPOTSPECULAR_SCALE_MODE_ANISOTROPIC = 4,
+    D2D1_SPOTSPECULAR_SCALE_MODE_HIGH_QUALITY_CUBIC = 5,
+    D2D1_SPOTSPECULAR_SCALE_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DISTANTSPECULAR_PROP = (
+    D2D1_DISTANTSPECULAR_PROP_AZIMUTH = 0,
+    D2D1_DISTANTSPECULAR_PROP_ELEVATION = 1,
+    D2D1_DISTANTSPECULAR_PROP_SPECULAR_EXPONENT = 2,
+    D2D1_DISTANTSPECULAR_PROP_SPECULAR_CONSTANT = 3,
+    D2D1_DISTANTSPECULAR_PROP_SURFACE_SCALE = 4,
+    D2D1_DISTANTSPECULAR_PROP_COLOR = 5,
+    D2D1_DISTANTSPECULAR_PROP_KERNEL_UNIT_LENGTH = 6,
+    D2D1_DISTANTSPECULAR_PROP_SCALE_MODE = 7,
+    D2D1_DISTANTSPECULAR_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DISTANTSPECULAR_SCALE_MODE = (
+    D2D1_DISTANTSPECULAR_SCALE_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_DISTANTSPECULAR_SCALE_MODE_LINEAR = 1,
+    D2D1_DISTANTSPECULAR_SCALE_MODE_CUBIC = 2,
+    D2D1_DISTANTSPECULAR_SCALE_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_DISTANTSPECULAR_SCALE_MODE_ANISOTROPIC = 4,
+    D2D1_DISTANTSPECULAR_SCALE_MODE_HIGH_QUALITY_CUBIC = 5,
+    D2D1_DISTANTSPECULAR_SCALE_MODE_FORCE_DWORD = $ffffffff
+  );
+
+
+  TD2D1_POINTDIFFUSE_PROP = (
+    D2D1_POINTDIFFUSE_PROP_LIGHT_POSITION = 0,
+    D2D1_POINTDIFFUSE_PROP_DIFFUSE_CONSTANT = 1,
+    D2D1_POINTDIFFUSE_PROP_SURFACE_SCALE = 2,
+    D2D1_POINTDIFFUSE_PROP_COLOR = 3,
+    D2D1_POINTDIFFUSE_PROP_KERNEL_UNIT_LENGTH = 4,
+    D2D1_POINTDIFFUSE_PROP_SCALE_MODE = 5,
+    D2D1_POINTDIFFUSE_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_POINTDIFFUSE_SCALE_MODE = (
+    D2D1_POINTDIFFUSE_SCALE_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_POINTDIFFUSE_SCALE_MODE_LINEAR = 1,
+    D2D1_POINTDIFFUSE_SCALE_MODE_CUBIC = 2,
+    D2D1_POINTDIFFUSE_SCALE_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_POINTDIFFUSE_SCALE_MODE_ANISOTROPIC = 4,
+    D2D1_POINTDIFFUSE_SCALE_MODE_HIGH_QUALITY_CUBIC = 5,
+    D2D1_POINTDIFFUSE_SCALE_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_SPOTDIFFUSE_PROP = (
+    D2D1_SPOTDIFFUSE_PROP_LIGHT_POSITION = 0,
+    D2D1_SPOTDIFFUSE_PROP_POINTS_AT = 1,
+    D2D1_SPOTDIFFUSE_PROP_FOCUS = 2,
+    D2D1_SPOTDIFFUSE_PROP_LIMITING_CONE_ANGLE = 3,
+    D2D1_SPOTDIFFUSE_PROP_DIFFUSE_CONSTANT = 4,
+    D2D1_SPOTDIFFUSE_PROP_SURFACE_SCALE = 5,
+    D2D1_SPOTDIFFUSE_PROP_COLOR = 6,
+    D2D1_SPOTDIFFUSE_PROP_KERNEL_UNIT_LENGTH = 7,
+    D2D1_SPOTDIFFUSE_PROP_SCALE_MODE = 8,
+    D2D1_SPOTDIFFUSE_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_SPOTDIFFUSE_SCALE_MODE = (
+    D2D1_SPOTDIFFUSE_SCALE_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_SPOTDIFFUSE_SCALE_MODE_LINEAR = 1,
+    D2D1_SPOTDIFFUSE_SCALE_MODE_CUBIC = 2,
+    D2D1_SPOTDIFFUSE_SCALE_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_SPOTDIFFUSE_SCALE_MODE_ANISOTROPIC = 4,
+    D2D1_SPOTDIFFUSE_SCALE_MODE_HIGH_QUALITY_CUBIC = 5,
+    D2D1_SPOTDIFFUSE_SCALE_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DISTANTDIFFUSE_PROP = (
+    D2D1_DISTANTDIFFUSE_PROP_AZIMUTH = 0,
+    D2D1_DISTANTDIFFUSE_PROP_ELEVATION = 1,
+    D2D1_DISTANTDIFFUSE_PROP_DIFFUSE_CONSTANT = 2,
+    D2D1_DISTANTDIFFUSE_PROP_SURFACE_SCALE = 3,
+    D2D1_DISTANTDIFFUSE_PROP_COLOR = 4,
+    D2D1_DISTANTDIFFUSE_PROP_KERNEL_UNIT_LENGTH = 5,
+    D2D1_DISTANTDIFFUSE_PROP_SCALE_MODE = 6,
+    D2D1_DISTANTDIFFUSE_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DISTANTDIFFUSE_SCALE_MODE = (
+    D2D1_DISTANTDIFFUSE_SCALE_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_DISTANTDIFFUSE_SCALE_MODE_LINEAR = 1,
+    D2D1_DISTANTDIFFUSE_SCALE_MODE_CUBIC = 2,
+    D2D1_DISTANTDIFFUSE_SCALE_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_DISTANTDIFFUSE_SCALE_MODE_ANISOTROPIC = 4,
+    D2D1_DISTANTDIFFUSE_SCALE_MODE_HIGH_QUALITY_CUBIC = 5,
+    D2D1_DISTANTDIFFUSE_SCALE_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_FLOOD_PROP = (
+    D2D1_FLOOD_PROP_COLOR = 0,
+    D2D1_FLOOD_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_LINEARTRANSFER_PROP = (
+    D2D1_LINEARTRANSFER_PROP_RED_Y_INTERCEPT = 0,
+    D2D1_LINEARTRANSFER_PROP_RED_SLOPE = 1,
+    D2D1_LINEARTRANSFER_PROP_RED_DISABLE = 2,
+    D2D1_LINEARTRANSFER_PROP_GREEN_Y_INTERCEPT = 3,
+    D2D1_LINEARTRANSFER_PROP_GREEN_SLOPE = 4,
+    D2D1_LINEARTRANSFER_PROP_GREEN_DISABLE = 5,
+    D2D1_LINEARTRANSFER_PROP_BLUE_Y_INTERCEPT = 6,
+    D2D1_LINEARTRANSFER_PROP_BLUE_SLOPE = 7,
+    D2D1_LINEARTRANSFER_PROP_BLUE_DISABLE = 8,
+    D2D1_LINEARTRANSFER_PROP_ALPHA_Y_INTERCEPT = 9,
+    D2D1_LINEARTRANSFER_PROP_ALPHA_SLOPE = 10,
+    D2D1_LINEARTRANSFER_PROP_ALPHA_DISABLE = 11,
+    D2D1_LINEARTRANSFER_PROP_CLAMP_OUTPUT = 12,
+    D2D1_LINEARTRANSFER_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_GAMMATRANSFER_PROP = (
+    D2D1_GAMMATRANSFER_PROP_RED_AMPLITUDE = 0,
+    D2D1_GAMMATRANSFER_PROP_RED_EXPONENT = 1,
+    D2D1_GAMMATRANSFER_PROP_RED_OFFSET = 2,
+    D2D1_GAMMATRANSFER_PROP_RED_DISABLE = 3,
+    D2D1_GAMMATRANSFER_PROP_GREEN_AMPLITUDE = 4,
+    D2D1_GAMMATRANSFER_PROP_GREEN_EXPONENT = 5,
+    D2D1_GAMMATRANSFER_PROP_GREEN_OFFSET = 6,
+    D2D1_GAMMATRANSFER_PROP_GREEN_DISABLE = 7,
+    D2D1_GAMMATRANSFER_PROP_BLUE_AMPLITUDE = 8,
+    D2D1_GAMMATRANSFER_PROP_BLUE_EXPONENT = 9,
+    D2D1_GAMMATRANSFER_PROP_BLUE_OFFSET = 10,
+    D2D1_GAMMATRANSFER_PROP_BLUE_DISABLE = 11,
+    D2D1_GAMMATRANSFER_PROP_ALPHA_AMPLITUDE = 12,
+    D2D1_GAMMATRANSFER_PROP_ALPHA_EXPONENT = 13,
+    D2D1_GAMMATRANSFER_PROP_ALPHA_OFFSET = 14,
+    D2D1_GAMMATRANSFER_PROP_ALPHA_DISABLE = 15,
+    D2D1_GAMMATRANSFER_PROP_CLAMP_OUTPUT = 16,
+    D2D1_GAMMATRANSFER_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_TABLETRANSFER_PROP = (
+    D2D1_TABLETRANSFER_PROP_RED_TABLE = 0,
+    D2D1_TABLETRANSFER_PROP_RED_DISABLE = 1,
+    D2D1_TABLETRANSFER_PROP_GREEN_TABLE = 2,
+    D2D1_TABLETRANSFER_PROP_GREEN_DISABLE = 3,
+    D2D1_TABLETRANSFER_PROP_BLUE_TABLE = 4,
+    D2D1_TABLETRANSFER_PROP_BLUE_DISABLE = 5,
+    D2D1_TABLETRANSFER_PROP_ALPHA_TABLE = 6,
+    D2D1_TABLETRANSFER_PROP_ALPHA_DISABLE = 7,
+    D2D1_TABLETRANSFER_PROP_CLAMP_OUTPUT = 8,
+    D2D1_TABLETRANSFER_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DISCRETETRANSFER_PROP = (
+    D2D1_DISCRETETRANSFER_PROP_RED_TABLE = 0,
+    D2D1_DISCRETETRANSFER_PROP_RED_DISABLE = 1,
+    D2D1_DISCRETETRANSFER_PROP_GREEN_TABLE = 2,
+    D2D1_DISCRETETRANSFER_PROP_GREEN_DISABLE = 3,
+    D2D1_DISCRETETRANSFER_PROP_BLUE_TABLE = 4,
+    D2D1_DISCRETETRANSFER_PROP_BLUE_DISABLE = 5,
+    D2D1_DISCRETETRANSFER_PROP_ALPHA_TABLE = 6,
+    D2D1_DISCRETETRANSFER_PROP_ALPHA_DISABLE = 7,
+    D2D1_DISCRETETRANSFER_PROP_CLAMP_OUTPUT = 8,
+    D2D1_DISCRETETRANSFER_PROP_FORCE_DWORD = $ffffffff
+  );
+
+
+  TD2D1_CONVOLVEMATRIX_PROP = (
+    D2D1_CONVOLVEMATRIX_PROP_KERNEL_UNIT_LENGTH = 0,
+    D2D1_CONVOLVEMATRIX_PROP_SCALE_MODE = 1,
+    D2D1_CONVOLVEMATRIX_PROP_KERNEL_SIZE_X = 2,
+    D2D1_CONVOLVEMATRIX_PROP_KERNEL_SIZE_Y = 3,
+    D2D1_CONVOLVEMATRIX_PROP_KERNEL_MATRIX = 4,
+    D2D1_CONVOLVEMATRIX_PROP_DIVISOR = 5,
+    D2D1_CONVOLVEMATRIX_PROP_BIAS = 6,
+    D2D1_CONVOLVEMATRIX_PROP_KERNEL_OFFSET = 7,
+    D2D1_CONVOLVEMATRIX_PROP_PRESERVE_ALPHA = 8,
+    D2D1_CONVOLVEMATRIX_PROP_BORDER_MODE = 9,
+    D2D1_CONVOLVEMATRIX_PROP_CLAMP_OUTPUT = 10,
+    D2D1_CONVOLVEMATRIX_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_CONVOLVEMATRIX_SCALE_MODE = (
+    D2D1_CONVOLVEMATRIX_SCALE_MODE_NEAREST_NEIGHBOR = 0,
+    D2D1_CONVOLVEMATRIX_SCALE_MODE_LINEAR = 1,
+    D2D1_CONVOLVEMATRIX_SCALE_MODE_CUBIC = 2,
+    D2D1_CONVOLVEMATRIX_SCALE_MODE_MULTI_SAMPLE_LINEAR = 3,
+    D2D1_CONVOLVEMATRIX_SCALE_MODE_ANISOTROPIC = 4,
+    D2D1_CONVOLVEMATRIX_SCALE_MODE_HIGH_QUALITY_CUBIC = 5,
+    D2D1_CONVOLVEMATRIX_SCALE_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_BRIGHTNESS_PROP = (
+    D2D1_BRIGHTNESS_PROP_WHITE_POINT = 0,
+    D2D1_BRIGHTNESS_PROP_BLACK_POINT = 1,
+    D2D1_BRIGHTNESS_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_ARITHMETICCOMPOSITE_PROP = (
+    D2D1_ARITHMETICCOMPOSITE_PROP_COEFFICIENTS = 0,
+    D2D1_ARITHMETICCOMPOSITE_PROP_CLAMP_OUTPUT = 1,
+    D2D1_ARITHMETICCOMPOSITE_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_CROP_PROP = (
+    D2D1_CROP_PROP_RECT = 0,
+    D2D1_CROP_PROP_BORDER_MODE = 1,
+    D2D1_CROP_PROP_FORCE_DWORD = $ffffffff
+  );
+
+
+  TD2D1_BORDER_PROP = (
+    D2D1_BORDER_PROP_EDGE_MODE_X = 0,
+    D2D1_BORDER_PROP_EDGE_MODE_Y = 1,
+    D2D1_BORDER_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_BORDER_EDGE_MODE = (
+    D2D1_BORDER_EDGE_MODE_CLAMP = 0,
+    D2D1_BORDER_EDGE_MODE_WRAP = 1,
+    D2D1_BORDER_EDGE_MODE_MIRROR = 2,
+    D2D1_BORDER_EDGE_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_MORPHOLOGY_PROP = (
+    D2D1_MORPHOLOGY_PROP_MODE = 0,
+    D2D1_MORPHOLOGY_PROP_WIDTH = 1,
+    D2D1_MORPHOLOGY_PROP_HEIGHT = 2,
+    D2D1_MORPHOLOGY_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_MORPHOLOGY_MODE = (
+    D2D1_MORPHOLOGY_MODE_ERODE = 0,
+    D2D1_MORPHOLOGY_MODE_DILATE = 1,
+    D2D1_MORPHOLOGY_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_TILE_PROP = (
+    D2D1_TILE_PROP_RECT = 0,
+    D2D1_TILE_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_ATLAS_PROP = (
+    D2D1_ATLAS_PROP_INPUT_RECT = 0,
+    D2D1_ATLAS_PROP_INPUT_PADDING_RECT = 1,
+    D2D1_ATLAS_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_OPACITYMETADATA_PROP = (
+    D2D1_OPACITYMETADATA_PROP_INPUT_OPAQUE_RECT = 0,
+    D2D1_OPACITYMETADATA_PROP_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_DC_INITIALIZE_MODE = (
+    D2D1_DC_INITIALIZE_MODE_COPY = 0,
+    D2D1_DC_INITIALIZE_MODE_CLEAR = 1,
+    D2D1_DC_INITIALIZE_MODE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_DEBUG_LEVEL = (
+    D2D1_DEBUG_LEVEL_NONE = 0,
+    D2D1_DEBUG_LEVEL_ERROR = 1,
+    D2D1_DEBUG_LEVEL_WARNING = 2,
+    D2D1_DEBUG_LEVEL_INFORMATION = 3,
+    D2D1_DEBUG_LEVEL_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_FACTORY_TYPE = (
+    D2D1_FACTORY_TYPE_SINGLE_THREADED = 0,
+    D2D1_FACTORY_TYPE_MULTI_THREADED = 1,
+    D2D1_FACTORY_TYPE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  PD2D1_STROKE_STYLE_PROPERTIES = ^TD2D1_STROKE_STYLE_PROPERTIES;
+
+  TD2D1_LAYER_OPTIONS = (
+    D2D1_LAYER_OPTIONS_NONE = $00000000,
+    D2D1_LAYER_OPTIONS_INITIALIZE_FOR_CLEARTYPE = $00000001,
+    D2D1_LAYER_OPTIONS_FORCE_DWORD = $FFFFFFFF
+  );
+
+  { TD2D1_MAPPED_RECT }
+
+  TD2D1_MAPPED_RECT = record
+    pitch: UINT32;
+    bits: PBYTE;
+  end;
+
+  PD2D1_MAPPED_RECT = ^TD2D1_MAPPED_RECT;
+
+  TD2D1_INTERPOLATION_MODE = (
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR = D2D1_INTERPOLATION_MODE_DEFINITION_NEAREST_NEIGHBOR,
+    D2D1_INTERPOLATION_MODE_LINEAR = D2D1_INTERPOLATION_MODE_DEFINITION_LINEAR,
+    D2D1_INTERPOLATION_MODE_CUBIC = D2D1_INTERPOLATION_MODE_DEFINITION_CUBIC,
+    D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR = D2D1_INTERPOLATION_MODE_DEFINITION_MULTI_SAMPLE_LINEAR,
+    D2D1_INTERPOLATION_MODE_ANISOTROPIC = D2D1_INTERPOLATION_MODE_DEFINITION_ANISOTROPIC,
+    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC = D2D1_INTERPOLATION_MODE_DEFINITION_HIGH_QUALITY_CUBIC,
+    D2D1_INTERPOLATION_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_STROKE_TRANSFORM_TYPE = (
+    D2D1_STROKE_TRANSFORM_TYPE_NORMAL = 0,
+    D2D1_STROKE_TRANSFORM_TYPE_FIXED = 1,
+    D2D1_STROKE_TRANSFORM_TYPE_HAIRLINE = 2,
+    D2D1_STROKE_TRANSFORM_TYPE_FORCE_DWORD = $ffffffff
+  );
+
+  { TD2D1_IMAGE_BRUSH_PROPERTIES }
+
+  TD2D1_IMAGE_BRUSH_PROPERTIES = record
+    sourceRectangle: TD2D1_RECT_F;
+    extendModeX: TD2D1_EXTEND_MODE;
+    extendModeY: TD2D1_EXTEND_MODE;
+    interpolationMode: TD2D1_INTERPOLATION_MODE;
+  end;
+
+  PD2D1_IMAGE_BRUSH_PROPERTIES = ^TD2D1_IMAGE_BRUSH_PROPERTIES;
+
+  { TD2D1_BITMAP_BRUSH_PROPERTIES1 }
+
+  TD2D1_BITMAP_BRUSH_PROPERTIES1 = record
+    extendModeX: TD2D1_EXTEND_MODE;
+    extendModeY: TD2D1_EXTEND_MODE;
+    interpolationMode: TD2D1_INTERPOLATION_MODE;
+  end;
+
+  PD2D1_BITMAP_BRUSH_PROPERTIES1 = ^TD2D1_BITMAP_BRUSH_PROPERTIES1;
+
+  { TD2D1_STROKE_STYLE_PROPERTIES1 }
+
+  TD2D1_STROKE_STYLE_PROPERTIES1 = record
+    startCap: TD2D1_CAP_STYLE;
+    endCap: TD2D1_CAP_STYLE;
+    dashCap: TD2D1_CAP_STYLE;
+    lineJoin: TD2D1_LINE_JOIN;
+    miterLimit: single;
+    dashStyle: TD2D1_DASH_STYLE;
+    dashOffset: single;
+    transformType: TD2D1_STROKE_TRANSFORM_TYPE;
+  end;
+
+  PD2D1_STROKE_STYLE_PROPERTIES1 = ^TD2D1_STROKE_STYLE_PROPERTIES1;
+
+  ID2D1Geometry = interface;
+  ID2D1Brush = interface;
+
+  { TD2D1_LAYER_PARAMETERS }
+
+  TD2D1_LAYER_PARAMETERS = record
+    contentBounds: TD2D1_RECT_F;
+    geometricMask: ID2D1Geometry;
+    maskAntialiasMode: TD2D1_ANTIALIAS_MODE;
+    maskTransform: TD2D1_MATRIX_3X2_F;
+    opacity: single;
+    opacityBrush: ID2D1Brush;
+    layerOptions: TD2D1_LAYER_OPTIONS;
+  end;
+
+  PD2D1_LAYER_PARAMETERS = ^TD2D1_LAYER_PARAMETERS;
+
+  TD2D1_WINDOW_STATE = (
+    D2D1_WINDOW_STATE_NONE = $0000000,
+    D2D1_WINDOW_STATE_OCCLUDED = $0000001,
+    D2D1_WINDOW_STATE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_RENDER_TARGET_TYPE = (
+    D2D1_RENDER_TARGET_TYPE_DEFAULT = 0,
+    D2D1_RENDER_TARGET_TYPE_SOFTWARE = 1,
+    D2D1_RENDER_TARGET_TYPE_HARDWARE = 2,
+    D2D1_RENDER_TARGET_TYPE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_FEATURE_LEVEL = (
+    D2D1_FEATURE_LEVEL_DEFAULT = 0,
+    D2D1_FEATURE_LEVEL_9 = Ord(D3D_FEATURE_LEVEL_9_1),
+    D2D1_FEATURE_LEVEL_10 = Ord(D3D_FEATURE_LEVEL_10_0),
+    D2D1_FEATURE_LEVEL_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_RENDER_TARGET_USAGE = (
+    D2D1_RENDER_TARGET_USAGE_NONE = $00000000,
+    D2D1_RENDER_TARGET_USAGE_FORCE_BITMAP_REMOTING = $00000001,
+    D2D1_RENDER_TARGET_USAGE_GDI_COMPATIBLE = $00000002,
+    D2D1_RENDER_TARGET_USAGE_FORCE_DWORD = $FFFFFFFF
+  );
+
+  TD2D1_PRESENT_OPTIONS = (
+    D2D1_PRESENT_OPTIONS_NONE = $00000000,
+    D2D1_PRESENT_OPTIONS_RETAIN_CONTENTS = $00000001,
+    D2D1_PRESENT_OPTIONS_IMMEDIATELY = $00000002,
+    D2D1_PRESENT_OPTIONS_FORCE_DWORD = $FFFFFFFF
+  );
+
+  { TD2D1_RENDER_TARGET_PROPERTIES }
+
+  TD2D1_RENDER_TARGET_PROPERTIES = record
+    _type: TD2D1_RENDER_TARGET_TYPE;
+    pixelFormat: TD2D1_PIXEL_FORMAT;
+    dpiX: single;
+    dpiY: single;
+    usage: TD2D1_RENDER_TARGET_USAGE;
+    minLevel: TD2D1_FEATURE_LEVEL;
+  end;
+
+  PD2D1_RENDER_TARGET_PROPERTIES = ^TD2D1_RENDER_TARGET_PROPERTIES;
+
+  { TD2D1_HWND_RENDER_TARGET_PROPERTIES }
+
+  TD2D1_HWND_RENDER_TARGET_PROPERTIES = record
+    hwnd: hwnd;
+    pixelSize: TD2D1_SIZE_U;
+    presentOptions: TD2D1_PRESENT_OPTIONS;
+  end;
+
+  PD2D1_HWND_RENDER_TARGET_PROPERTIES = ^TD2D1_HWND_RENDER_TARGET_PROPERTIES;
+
+  TD2D1_COMPATIBLE_RENDER_TARGET_OPTIONS = (
+    D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE = $00000000,
+    D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_GDI_COMPATIBLE = $00000001,
+    D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_FORCE_DWORD = $FFFFFFFF
+  );
+
+  { TD2D1_DRAWING_STATE_DESCRIPTION }
+
+  TD2D1_DRAWING_STATE_DESCRIPTION = record
+    antialiasMode: TD2D1_ANTIALIAS_MODE;
+    textAntialiasMode: TD2D1_TEXT_ANTIALIAS_MODE;
+    tag1: TD2D1_TAG;
+    tag2: TD2D1_TAG;
+    transform: TD2D1_MATRIX_3X2_F;
+  end;
+
+  PD2D1_DRAWING_STATE_DESCRIPTION = ^TD2D1_DRAWING_STATE_DESCRIPTION;
+
+  TD2D1_COLOR_SPACE = (
+    D2D1_COLOR_SPACE_CUSTOM = 0,
+    D2D1_COLOR_SPACE_SRGB = 1,
+    D2D1_COLOR_SPACE_SCRGB = 2,
+    D2D1_COLOR_SPACE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_BUFFER_PRECISION = (
+    D2D1_BUFFER_PRECISION_UNKNOWN = 0,
+    D2D1_BUFFER_PRECISION_8BPC_UNORM = 1,
+    D2D1_BUFFER_PRECISION_8BPC_UNORM_SRGB = 2,
+    D2D1_BUFFER_PRECISION_16BPC_UNORM = 3,
+    D2D1_BUFFER_PRECISION_16BPC_FLOAT = 4,
+    D2D1_BUFFER_PRECISION_32BPC_FLOAT = 5,
+    D2D1_BUFFER_PRECISION_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_COLOR_INTERPOLATION_MODE = (
+    D2D1_COLOR_INTERPOLATION_MODE_STRAIGHT = 0,
+    D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED = 1,
+    D2D1_COLOR_INTERPOLATION_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  { TD2D1_RENDERING_CONTROLS }
+
+  TD2D1_RENDERING_CONTROLS = record
+    bufferPrecision: TD2D1_BUFFER_PRECISION;
+    tileSize: TD2D1_SIZE_U;
+  end;
+
+  PD2D1_RENDERING_CONTROLS = ^TD2D1_RENDERING_CONTROLS;
+
+  { TD2D1_FACTORY_OPTIONS }
+
+  TD2D1_FACTORY_OPTIONS = record
+    debugLevel: TD2D1_DEBUG_LEVEL;
+  end;
+
+  PD2D1_FACTORY_OPTIONS = ^TD2D1_FACTORY_OPTIONS;
+
+  ID2D1Factory = interface;
+
+  { ID2D1Resource }
+
+  ID2D1Resource = interface(IUnknown)
+    ['{2cd90691-12e2-11dc-9fed-001143a055f9}']
+    procedure GetFactory(out factory: ID2D1Factory); stdcall;
+  end;
+
+  { ID2D1Image }
+
+  ID2D1Image = interface(ID2D1Resource)
+    ['{65019f75-8da2-497c-b32c-dfa34e48ede6}']
+  end;
+
+  ID2D1RenderTarget = interface;
+  ID2D1ColorContext = interface;
+  IDXGISurface = interface;
+
+  { TD2D1_POINT_DESCRIPTION }
+
+  TD2D1_POINT_DESCRIPTION = record
+    point: TD2D1_POINT_2F;
+    unitTangentVector: TD2D1_POINT_2F;
+    endSegment: UINT32;
+    endFigure: UINT32;
+    lengthToEndSegment: single;
+  end;
+
+  PD2D1_POINT_DESCRIPTION = ^TD2D1_POINT_DESCRIPTION;
+
+  TD2D1_PROPERTY_TYPE = (
+    D2D1_PROPERTY_TYPE_UNKNOWN = 0,
+    D2D1_PROPERTY_TYPE_STRING = 1,
+    D2D1_PROPERTY_TYPE_BOOL = 2,
+    D2D1_PROPERTY_TYPE_UINT32 = 3,
+    D2D1_PROPERTY_TYPE_INT32 = 4,
+    D2D1_PROPERTY_TYPE_FLOAT = 5,
+    D2D1_PROPERTY_TYPE_VECTOR2 = 6,
+    D2D1_PROPERTY_TYPE_VECTOR3 = 7,
+    D2D1_PROPERTY_TYPE_VECTOR4 = 8,
+    D2D1_PROPERTY_TYPE_BLOB = 9,
+    D2D1_PROPERTY_TYPE_IUNKNOWN = 10,
+    D2D1_PROPERTY_TYPE_ENUM = 11,
+    D2D1_PROPERTY_TYPE_ARRAY = 12,
+    D2D1_PROPERTY_TYPE_CLSID = 13,
+    D2D1_PROPERTY_TYPE_MATRIX_3X2 = 14,
+    D2D1_PROPERTY_TYPE_MATRIX_4X3 = 15,
+    D2D1_PROPERTY_TYPE_MATRIX_4X4 = 16,
+    D2D1_PROPERTY_TYPE_MATRIX_5X4 = 17,
+    D2D1_PROPERTY_TYPE_COLOR_CONTEXT = 18,
+    D2D1_PROPERTY_TYPE_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_PROPERTY = (
+    D2D1_PROPERTY_CLSID = $80000000,
+    D2D1_PROPERTY_DISPLAYNAME = $80000001,
+    D2D1_PROPERTY_AUTHOR = $80000002,
+    D2D1_PROPERTY_CATEGORY = $80000003,
+    D2D1_PROPERTY_DESCRIPTION = $80000004,
+    D2D1_PROPERTY_INPUTS = $80000005,
+    D2D1_PROPERTY_CACHED = $80000006,
+    D2D1_PROPERTY_PRECISION = $80000007,
+    D2D1_PROPERTY_MIN_INPUTS = $80000008,
+    D2D1_PROPERTY_MAX_INPUTS = $80000009,
+    D2D1_PROPERTY_FORCE_DWORD = $ffffffff
+  );
+
+  TD2D1_SUBPROPERTY = (
+    D2D1_SUBPROPERTY_DISPLAYNAME = $80000000,
+    D2D1_SUBPROPERTY_ISREADONLY = $80000001,
+    D2D1_SUBPROPERTY_MIN = $80000002,
+    D2D1_SUBPROPERTY_MAX = $80000003,
+    D2D1_SUBPROPERTY_DEFAULT = $80000004,
+    D2D1_SUBPROPERTY_FIELDS = $80000005,
+    D2D1_SUBPROPERTY_INDEX = $80000006,
+    D2D1_SUBPROPERTY_FORCE_DWORD = $ffffffff
+  );
+
+  { ID2D1Properties }
+
+  ID2D1Properties = interface(IUnknown)
+    ['{483473d7-cd46-4f9d-9d3a-3112aa80159d}']
+    function GetPropertyCount(): UINT32; stdcall;
+    function GetPropertyName(index: UINT32; out Name: PWideChar; nameCount: UINT32): HResult; stdcall;
+    function GetPropertyNameLength(index: UINT32): UINT32; stdcall;
+    function GetType(index: UINT32): TD2D1_PROPERTY_TYPE; stdcall;
+    function GetPropertyIndex(Name: PWideChar): UINT32; stdcall;
+    function SetValueByName(Name: PWideChar; _type: TD2D1_PROPERTY_TYPE; Data: PBYTE; dataSize: UINT32): HResult; stdcall;
+    function SetValue(index: UINT32; _type: TD2D1_PROPERTY_TYPE; Data: PBYTE; dataSize: UINT32): HResult; stdcall;
+    function GetValueByName(Name: PWideChar; _type: TD2D1_PROPERTY_TYPE; out Data: PBYTE; dataSize: UINT32): HResult; stdcall;
+    function GetValue(index: UINT32; _type: TD2D1_PROPERTY_TYPE; out Data: PBYTE; dataSize: UINT32): HResult; stdcall;
+    function GetValueSize(index: UINT32): UINT32; stdcall;
+    function GetSubProperties(index: UINT32; out subProperties: ID2D1Properties): HResult; stdcall;
+  end;
+
+  { ID2D1Effect }
+
+  ID2D1Effect = interface(ID2D1Properties)
+    ['{28211a43-7d89-476f-8181-2d6159b220ad}']
+    procedure SetInput(index: UINT32; input: ID2D1Image; invalidate: longbool = True); stdcall;
+    function SetInputCount(inputCount: UINT32): HResult; stdcall;
+    procedure GetInput(index: UINT32; out input: ID2D1Image); stdcall;
+    function GetInputCount(): UINT32; stdcall;
+    procedure GetOutput(out outputImage: ID2D1Image); stdcall;
+  end;
+
+  TD2D1_BITMAP_OPTIONS = (
+    D2D1_BITMAP_OPTIONS_NONE = $00000000,
+    D2D1_BITMAP_OPTIONS_TARGET = $00000001,
+    D2D1_BITMAP_OPTIONS_CANNOT_DRAW = $00000002,
+    D2D1_BITMAP_OPTIONS_CPU_READ = $00000004,
+    D2D1_BITMAP_OPTIONS_GDI_COMPATIBLE = $00000008,
+    D2D1_BITMAP_OPTIONS_FORCE_DWORD = $ffffffff
+  );
+
+  { TD2D1_BITMAP_PROPERTIES1 }
+
+  TD2D1_BITMAP_PROPERTIES1 = record
+    pixelFormat: TD2D1_PIXEL_FORMAT;
+    dpiX: single;
+    dpiY: single;
+    bitmapOptions: TD2D1_BITMAP_OPTIONS;
+    colorContext: ID2D1ColorContext;
+  end;
+
+  PD2D1_BITMAP_PROPERTIES1 = ^TD2D1_BITMAP_PROPERTIES1;
+
+  { ID2D1Bitmap }
+
+  ID2D1Bitmap = interface(ID2D1Image)
+    ['{a2296057-ea42-4099-983b-539fb6505426}']
+    function GetSize(): TD2D1_SIZE_F; stdcall;
+    function GetPixelSize(): TD2D1_SIZE_U; stdcall;
+    function GetPixelFormat(): TD2D1_PIXEL_FORMAT; stdcall;
+    procedure GetDpi(out dpiX: single; out dpiY: single); stdcall;
+    function CopyFromBitmap( destPoint: PD2D1_POINT_2U; bitmap: ID2D1Bitmap;  srcRect: PD2D1_RECT_U): HResult; stdcall;  //=== ct9999 ====
+    function CopyFromRenderTarget(const destPoint: TD2D1_POINT_2U; renderTarget: ID2D1RenderTarget;
+        const srcRect: TD2D1_RECT_U): HResult; stdcall;
+    function CopyFromMemory(dstRect: PD2D1_RECT_U; srcData: Pointer; pitch: UINT32): HResult; stdcall;
+  end;
+
+  TD2D1_MAP_OPTIONS = (
+    D2D1_MAP_OPTIONS_NONE = 0,
+    D2D1_MAP_OPTIONS_READ = 1,
+    D2D1_MAP_OPTIONS_WRITE = 2,
+    D2D1_MAP_OPTIONS_DISCARD = 4,
+    D2D1_MAP_OPTIONS_FORCE_DWORD = $ffffffff
+  );
+
+  { ID2D1Bitmap1 }
+
+  ID2D1Bitmap1 = interface(ID2D1Bitmap)
+    ['{a898a84c-3873-4588-b08b-ebbf978df041}']
+    procedure GetColorContext(out colorContext: ID2D1ColorContext); stdcall;
+    function GetOptions(): TD2D1_BITMAP_OPTIONS; stdcall;
+    function GetSurface(out dxgiSurface: IDXGISurface): HResult; stdcall;
+    function Map(options: TD2D1_MAP_OPTIONS; out mappedRect: TD2D1_MAPPED_RECT): HResult; stdcall;
+    function Unmap(): HResult; stdcall;
+  end;
+
+  { ID2D1GradientStopCollection }
+
+  ID2D1GradientStopCollection = interface(ID2D1Resource)
+    ['{2cd906a7-12e2-11dc-9fed-001143a055f9}']
+    function GetGradientStopCount(): UINT32; stdcall;
+    procedure GetGradientStops(out gradientStops: PD2D1_GRADIENT_STOP; gradientStopsCount: UINT32); stdcall;
+    function GetColorInterpolationGamma(): TD2D1_GAMMA; stdcall;
+    function GetExtendMode(): TD2D1_EXTEND_MODE; stdcall;
+  end;
+
+  { ID2D1Brush }
+
+  ID2D1Brush = interface(ID2D1Resource)
+    ['{2cd906a8-12e2-11dc-9fed-001143a055f9}']
+    procedure SetOpacity(opacity: single); stdcall;
+    procedure SetTransform(transform: PD2D1_MATRIX_3X2_F); stdcall;
+    function GetOpacity(): single; stdcall;
+    procedure GetTransform(out transform: TD2D1_MATRIX_3X2_F); stdcall;
+  end;
+
+  { ID2D1BitmapBrush }
+
+  ID2D1BitmapBrush = interface(ID2D1Brush)
+    ['{2cd906aa-12e2-11dc-9fed-001143a055f9}']
+    procedure SetExtendModeX(extendModeX: TD2D1_EXTEND_MODE); stdcall;
+    procedure SetExtendModeY(extendModeY: TD2D1_EXTEND_MODE); stdcall;
+    procedure SetInterpolationMode(interpolationMode: TD2D1_BITMAP_INTERPOLATION_MODE); stdcall;
+    procedure SetBitmap(bitmap: ID2D1Bitmap); stdcall;
+    function GetExtendModeX(): TD2D1_EXTEND_MODE; stdcall;
+    function GetExtendModeY(): TD2D1_EXTEND_MODE; stdcall;
+    function GetInterpolationMode(): TD2D1_BITMAP_INTERPOLATION_MODE; stdcall;
+    procedure GetBitmap(out bitmap: ID2D1Bitmap); stdcall;
+  end;
+
+  { ID2D1SolidColorBrush }
+
+  ID2D1SolidColorBrush = interface(ID2D1Brush)
+    ['{2cd906a9-12e2-11dc-9fed-001143a055f9}']
+    procedure SetColor(color: PD2D1_COLOR_F); stdcall;
+    function GetColor(): TD2D1_COLOR_F; stdcall;
+  end;
+
+  { ID2D1LinearGradientBrush }
+
+  ID2D1LinearGradientBrush = interface(ID2D1Brush)
+    ['{2cd906ab-12e2-11dc-9fed-001143a055f9}']
+    procedure SetStartPoint(startPoint: TD2D1_POINT_2F); stdcall;
+    procedure SetEndPoint(endPoint: TD2D1_POINT_2F); stdcall;
+    function GetStartPoint(): TD2D1_POINT_2F; stdcall;
+    function GetEndPoint(): TD2D1_POINT_2F; stdcall;
+    procedure GetGradientStopCollection(out gradientStopCollection: ID2D1GradientStopCollection); stdcall;
+  end;
+
+  { ID2D1RadialGradientBrush }
+
+  ID2D1RadialGradientBrush = interface(ID2D1Brush)
+    ['{2cd906ac-12e2-11dc-9fed-001143a055f9}']
+    procedure SetCenter(center: TD2D1_POINT_2F); stdcall;
+    procedure SetGradientOriginOffset(gradientOriginOffset: TD2D1_POINT_2F); stdcall;
+    procedure SetRadiusX(radiusX: single); stdcall;
+    procedure SetRadiusY(radiusY: single); stdcall;
+    function GetCenter(): TD2D1_POINT_2F; stdcall;
+    function GetGradientOriginOffset(): TD2D1_POINT_2F; stdcall;
+    function GetRadiusX(): single; stdcall;
+    function GetRadiusY(): single; stdcall;
+    procedure GetGradientStopCollection(out gradientStopCollection: ID2D1GradientStopCollection); stdcall;
+  end;
+
+  { ID2D1StrokeStyle }
+
+  ID2D1StrokeStyle = interface(ID2D1Resource)
+    ['{2cd9069d-12e2-11dc-9fed-001143a055f9}']
+    function GetStartCap(): TD2D1_CAP_STYLE; stdcall;
+    function GetEndCap(): TD2D1_CAP_STYLE; stdcall;
+    function GetDashCap(): TD2D1_CAP_STYLE; stdcall;
+    function GetMiterLimit(): single; stdcall;
+    function GetLineJoin(): TD2D1_LINE_JOIN; stdcall;
+    function GetDashOffset(): single; stdcall;
+    function GetDashStyle(): TD2D1_DASH_STYLE; stdcall;
+    function GetDashesCount(): UINT32; stdcall;
+    procedure GetDashes(out dashes: Psingle; dashesCount: UINT32); stdcall;
+  end;
+
+  { ID2D1GradientStopCollection1 }
+
+  ID2D1GradientStopCollection1 = interface(ID2D1GradientStopCollection)
+    ['{ae1572f4-5dd0-4777-998b-9279472ae63b}']
+    procedure GetGradientStops1(out gradientStops: PD2D1_GRADIENT_STOP; gradientStopsCount: UINT32); stdcall;
+    function GetPreInterpolationSpace(): TD2D1_COLOR_SPACE; stdcall;
+    function GetPostInterpolationSpace(): TD2D1_COLOR_SPACE; stdcall;
+    function GetBufferPrecision(): TD2D1_BUFFER_PRECISION; stdcall;
+    function GetColorInterpolationMode(): TD2D1_COLOR_INTERPOLATION_MODE; stdcall;
+  end;
+
+  { TD2D1_DRAWING_STATE_DESCRIPTION1 }
+
+  TD2D1_DRAWING_STATE_DESCRIPTION1 = record
+    antialiasMode: TD2D1_ANTIALIAS_MODE;
+    textAntialiasMode: TD2D1_TEXT_ANTIALIAS_MODE;
+    tag1: TD2D1_TAG;
+    tag2: TD2D1_TAG;
+    transform: TD2D1_MATRIX_3X2_F;
+    primitiveBlend: TD2D1_PRIMITIVE_BLEND;
+    unitMode: TD2D1_UNIT_MODE;
+  end;
+
+  PD2D1_DRAWING_STATE_DESCRIPTION1 = ^TD2D1_DRAWING_STATE_DESCRIPTION1;
+
+  { ID2D1DrawingStateBlock }
+
+  ID2D1DrawingStateBlock = interface(ID2D1Resource)
+    ['{28506e39-ebf6-46a1-bb47-fd85565ab957}']
+    procedure GetDescription(out stateDescription: TD2D1_DRAWING_STATE_DESCRIPTION); stdcall;
+    procedure SetDescription(stateDescription: PD2D1_DRAWING_STATE_DESCRIPTION); stdcall;
+    procedure SetTextRenderingParams(textRenderingParams: IDWriteRenderingParams = nil); stdcall;
+    procedure GetTextRenderingParams(out textRenderingParams: IDWriteRenderingParams); stdcall;
+  end;
+
+  { ID2D1DrawingStateBlock1 }
+
+  ID2D1DrawingStateBlock1 = interface(ID2D1DrawingStateBlock)
+    ['{689f1f85-c72e-4e33-8f19-85754efd5ace}']
+    procedure GetDescription(out stateDescription: TD2D1_DRAWING_STATE_DESCRIPTION1); stdcall; overload;
+    procedure SetDescription(stateDescription: PD2D1_DRAWING_STATE_DESCRIPTION1); stdcall; overload;
+  end;
+
+  ID2D1SimplifiedGeometrySink = interface;
+  ID2D1TessellationSink = interface;
+
+  { ID2D1Geometry }
+
+  ID2D1Geometry = interface(ID2D1Resource)
+    ['{2cd906a1-12e2-11dc-9fed-001143a055f9}']
+    function GetBounds(worldTransform: PD2D1_MATRIX_3X2_F; out bounds: TD2D1_RECT_F): HResult; stdcall;
+    function GetWidenedBounds(strokeWidth: single; strokeStyle: ID2D1StrokeStyle; worldTransform: PD2D1_MATRIX_3X2_F;
+        flatteningTolerance: single; out bounds: TD2D1_RECT_F): HResult; stdcall;
+    function StrokeContainsPoint(point: TD2D1_POINT_2F; strokeWidth: single; strokeStyle: ID2D1StrokeStyle;
+        worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single; out contains: longbool): HResult; stdcall;
+    function FillContainsPoint(point: TD2D1_POINT_2F; worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single;
+        out contains: longbool): HResult;
+        stdcall;
+    function CompareWithGeometry(inputGeometry: ID2D1Geometry; inputGeometryTransform: PD2D1_MATRIX_3X2_F;
+        flatteningTolerance: single; out relation: TD2D1_GEOMETRY_RELATION): HResult; stdcall;
+    function Simplify(simplificationOption: TD2D1_GEOMETRY_SIMPLIFICATION_OPTION; worldTransform: PD2D1_MATRIX_3X2_F;
+        flatteningTolerance: single; geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
+    function Tessellate(worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single;
+        tessellationSink: ID2D1TessellationSink): HResult; stdcall;
+    function CombineWithGeometry(inputGeometry: ID2D1Geometry; combineMode: TD2D1_COMBINE_MODE;
+        inputGeometryTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single; geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
+    function Outline(worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single;
+        geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
+    function ComputeArea(worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single; out area: single): HResult; stdcall;
+    function ComputeLength(worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single; out length: single): HResult; stdcall;
+    function ComputePointAtLength(length: single; worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single;
+        out point: TD2D1_POINT_2F; out unitTangentVector: TD2D1_POINT_2F): HResult; stdcall;
+    function Widen(strokeWidth: single; strokeStyle: ID2D1StrokeStyle; worldTransform: PD2D1_MATRIX_3X2_F;
+        flatteningTolerance: single; geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
+  end;
+
+  { ID2D1RectangleGeometry }
+
+  ID2D1RectangleGeometry = interface(ID2D1Geometry)
+    ['{2cd906a2-12e2-11dc-9fed-001143a055f9}']
+    procedure GetRect(out rect: TD2D1_RECT_F); stdcall;
+  end;
+
+  { ID2D1RoundedRectangleGeometry }
+
+  ID2D1RoundedRectangleGeometry = interface(ID2D1Geometry)
+    ['{2cd906a3-12e2-11dc-9fed-001143a055f9}']
+    procedure GetRoundedRect(out roundedRect: TD2D1_ROUNDED_RECT); stdcall;
+  end;
+
+  { ID2D1EllipseGeometry }
+
+  ID2D1EllipseGeometry = interface(ID2D1Geometry)
+    ['{2cd906a4-12e2-11dc-9fed-001143a055f9}']
+    procedure GetEllipse(out ellipse: TD2D1_ELLIPSE); stdcall;
+  end;
+
+  PID2D1Geometry = ^ID2D1Geometry;
+
+  { ID2D1GeometryGroup }
+
+  ID2D1GeometryGroup = interface(ID2D1Geometry)
+    ['{2cd906a6-12e2-11dc-9fed-001143a055f9}']
+    function GetFillMode(): TD2D1_FILL_MODE; stdcall;
+    function GetSourceGeometryCount(): UINT32; stdcall;
+    procedure GetSourceGeometries(out geometries: PID2D1Geometry; geometriesCount: UINT32); stdcall;
+  end;
+
+  { ID2D1TransformedGeometry }
+
+  ID2D1TransformedGeometry = interface(ID2D1Geometry)
+    ['{2cd906bb-12e2-11dc-9fed-001143a055f9}']
+    procedure GetSourceGeometry(out sourceGeometry: ID2D1Geometry); stdcall;
+    procedure GetTransform(out transform: TD2D1_MATRIX_3X2_F); stdcall;
+  end;
+
+  { ID2D1SimplifiedGeometrySink }
+
+  ID2D1SimplifiedGeometrySink = interface(IUnknown)
+    ['{2cd9069e-12e2-11dc-9fed-001143a055f9}']
+    procedure SetFillMode(fillMode: TD2D1_FILL_MODE); stdcall;
+    procedure SetSegmentFlags(vertexFlags: TD2D1_PATH_SEGMENT); stdcall;
+    procedure BeginFigure(startPoint: TD2D1_POINT_2F; figureBegin: TD2D1_FIGURE_BEGIN); stdcall;
+    procedure AddLines(points: PD2D1_POINT_2F; pointsCount: UINT32); stdcall;
+    procedure AddBeziers(beziers: PD2D1_BEZIER_SEGMENT; beziersCount: UINT32); stdcall;
+    procedure EndFigure(figureEnd: TD2D1_FIGURE_END); stdcall;
+    function Close(): HResult; stdcall;
+  end;
+
+  { ID2D1GeometrySink }
+
+  ID2D1GeometrySink = interface(ID2D1SimplifiedGeometrySink)
+    ['{2cd9069f-12e2-11dc-9fed-001143a055f9}']
+    procedure AddLine(point: TD2D1_POINT_2F); stdcall;
+    procedure AddBezier(bezier: PD2D1_BEZIER_SEGMENT); stdcall;
+    procedure AddQuadraticBezier(bezier: PD2D1_QUADRATIC_BEZIER_SEGMENT); stdcall;
+    procedure AddQuadraticBeziers(beziers: PD2D1_QUADRATIC_BEZIER_SEGMENT; beziersCount: UINT32); stdcall;
+    procedure AddArc(const arc: TD2D1_ARC_SEGMENT); stdcall;
+  end;
+
+  { ID2D1TessellationSink }
+
+  ID2D1TessellationSink = interface(IUnknown)
+    ['{2cd906c1-12e2-11dc-9fed-001143a055f9}']
+    procedure AddTriangles(triangles: PD2D1_TRIANGLE; trianglesCount: UINT32); stdcall;
+    function Close(): HResult; stdcall;
+  end;
+
+  { ID2D1PathGeometry }
+
+  ID2D1PathGeometry = interface(ID2D1Geometry)
+    ['{2cd906a5-12e2-11dc-9fed-001143a055f9}']
+    function Open(out geometrySink: ID2D1GeometrySink): HResult; stdcall;
+    function Stream(geometrySink: ID2D1GeometrySink): HResult; stdcall;
+    function GetSegmentCount(out Count: UINT32): HResult; stdcall;
+    function GetFigureCount(out Count: UINT32): HResult; stdcall;
+  end;
+
+  { ID2D1Mesh }
+
+  ID2D1Mesh = interface(ID2D1Resource)
+    ['{2cd906c2-12e2-11dc-9fed-001143a055f9}']
+    function Open(out tessellationSink: ID2D1TessellationSink): HResult; stdcall;
+  end;
+
+  { ID2D1Layer }
+
+  ID2D1Layer = interface(ID2D1Resource)
+    ['{2cd9069b-12e2-11dc-9fed-001143a055f9}']
+    function GetSize(): TD2D1_SIZE_F; stdcall;
+  end;
+
+  { ID2D1GdiMetafileSink }
+
+  ID2D1GdiMetafileSink = interface(IUnknown)
+    ['{82237326-8111-4f7c-bcf4-b5c1175564fe}']
+    function ProcessRecord(recordType: DWORD; recordData: Pointer; recordDataSize: DWORD): HResult; stdcall;
+  end;
+
+  { ID2D1GdiMetafile }
+
+  ID2D1GdiMetafile = interface(ID2D1Resource)
+    ['{2f543dc3-cfc1-4211-864f-cfd91c6f3395}']
+    function Stream(sink: ID2D1GdiMetafileSink): HResult; stdcall;
+    function GetBounds(out bounds: TD2D1_RECT_F): HResult; stdcall;
+  end;
+
+  TD2D1_LAYER_OPTIONS1 = (
+    D2D1_LAYER_OPTIONS1_NONE = 0,
+    D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND = 1,
+    D2D1_LAYER_OPTIONS1_IGNORE_ALPHA = 2,
+    D2D1_LAYER_OPTIONS1_FORCE_DWORD = $ffffffff
+  );
+
+  { TD2D1_LAYER_PARAMETERS1 }
+
+  TD2D1_LAYER_PARAMETERS1 = record
+    contentBounds: TD2D1_RECT_F;
+    geometricMask: ID2D1Geometry;
+    maskAntialiasMode: TD2D1_ANTIALIAS_MODE;
+    maskTransform: TD2D1_MATRIX_3X2_F;
+    opacity: single;
+    opacityBrush: ID2D1Brush;
+    layerOptions: TD2D1_LAYER_OPTIONS1;
+  end;
+
+  PD2D1_LAYER_PARAMETERS1 = ^TD2D1_LAYER_PARAMETERS1;
+
+  { ID2D1CommandSink }
+
+  ID2D1CommandSink = interface(IUnknown)
+    ['{54d7898a-a061-40a7-bec7-e465bcba2c4f}']
+    function BeginDraw(): HResult; stdcall;
+    function EndDraw(): HResult; stdcall;
+    function SetAntialiasMode(antialiasMode: TD2D1_ANTIALIAS_MODE): HResult; stdcall;
+    function SetTags(tag1: TD2D1_TAG; tag2: TD2D1_TAG): HResult; stdcall;
+    function SetTextAntialiasMode(textAntialiasMode: TD2D1_TEXT_ANTIALIAS_MODE): HResult; stdcall;
+    function SetTextRenderingParams(textRenderingParams: IDWriteRenderingParams): HResult; stdcall;
+    function SetTransform(transform: PD2D1_MATRIX_3X2_F): HResult; stdcall;
+    function SetPrimitiveBlend(primitiveBlend: TD2D1_PRIMITIVE_BLEND): HResult; stdcall;
+    function SetUnitMode(unitMode: TD2D1_UNIT_MODE): HResult; stdcall;
+    function Clear(color: PD2D1_COLOR_F): HResult; stdcall;
+    function DrawGlyphRun(baselineOrigin: TD2D1_POINT_2F; glyphRun: PDWRITE_GLYPH_RUN;
+        glyphRunDescription: PDWRITE_GLYPH_RUN_DESCRIPTION; foregroundBrush: ID2D1Brush;
+        measuringMode: TDWRITE_MEASURING_MODE): HResult; stdcall;
+    function DrawLine(point0: TD2D1_POINT_2F; point1: TD2D1_POINT_2F; brush: ID2D1Brush; strokeWidth: single;
+        strokeStyle: ID2D1StrokeStyle): HResult; stdcall;
+    function DrawGeometry(geometry: ID2D1Geometry; brush: ID2D1Brush; strokeWidth: single;
+        strokeStyle: ID2D1StrokeStyle): HResult; stdcall;
+    function DrawRectangle(rect: PD2D1_RECT_F; brush: ID2D1Brush; strokeWidth: single;
+        strokeStyle: ID2D1StrokeStyle): HResult; stdcall;
+    function DrawBitmap(bitmap: ID2D1Bitmap; destinationRectangle: PD2D1_RECT_F; opacity: single;
+        interpolationMode: TD2D1_INTERPOLATION_MODE; sourceRectangle: PD2D1_RECT_F;
+        perspectiveTransform: PD2D1_MATRIX_4X4_F): HResult; stdcall;
+    function DrawImage(image: ID2D1Image; targetOffset: PD2D1_POINT_2F; imageRectangle: PD2D1_RECT_F;
+        interpolationMode: TD2D1_INTERPOLATION_MODE; compositeMode: TD2D1_COMPOSITE_MODE): HResult; stdcall;
+    function DrawGdiMetafile(gdiMetafile: ID2D1GdiMetafile; targetOffset: PD2D1_POINT_2F): HResult; stdcall;
+    function FillMesh(mesh: ID2D1Mesh; brush: ID2D1Brush): HResult; stdcall;
+    function FillOpacityMask(opacityMask: ID2D1Bitmap; brush: ID2D1Brush; destinationRectangle: PD2D1_RECT_F;
+        sourceRectangle: PD2D1_RECT_F): HResult; stdcall;
+    function FillGeometry(geometry: ID2D1Geometry; brush: ID2D1Brush; opacityBrush: ID2D1Brush): HResult; stdcall;
+    function FillRectangle(rect: PD2D1_RECT_F; brush: ID2D1Brush): HResult; stdcall;
+    function PushAxisAlignedClip(clipRect: PD2D1_RECT_F; antialiasMode: TD2D1_ANTIALIAS_MODE): HResult; stdcall;
+    function PushLayer(layerParameters1: PD2D1_LAYER_PARAMETERS1; layer: ID2D1Layer): HResult; stdcall;
+    function PopAxisAlignedClip(): HResult; stdcall;
+    function PopLayer(): HResult; stdcall;
+  end;
+
+  { ID2D1CommandList }
+
+  ID2D1CommandList = interface(ID2D1Image)
+    ['{b4f34a19-2383-4d76-94f6-ec343657c3dc}']
+    function Stream(sink: ID2D1CommandSink): HResult; stdcall;
+    function Close(): HResult; stdcall;
+  end;
+
+  { ID2D1PrintControl }
+
+  ID2D1PrintControl = interface(IUnknown)
+    ['{2c1d867d-c290-41c8-ae7e-34a98702e9a5}']
+    function AddPage(commandList: ID2D1CommandList; pageSize: TD2D_SIZE_F; pagePrintTicketStream: IStream;
+        out tag1: TD2D1_TAG; out tag2: TD2D1_TAG): HResult; stdcall;
+    function Close(): HResult; stdcall;
+  end;
+
+  { ID2D1ImageBrush }
+
+  ID2D1ImageBrush = interface(ID2D1Brush)
+    ['{fe9e984d-3f95-407c-b5db-cb94d4e8f87c}']
+    procedure SetImage(image: ID2D1Image); stdcall;
+    procedure SetExtendModeX(extendModeX: TD2D1_EXTEND_MODE); stdcall;
+    procedure SetExtendModeY(extendModeY: TD2D1_EXTEND_MODE); stdcall;
+    procedure SetInterpolationMode(interpolationMode: TD2D1_INTERPOLATION_MODE); stdcall;
+    procedure SetSourceRectangle(sourceRectangle: TD2D1_RECT_F); stdcall;
+    procedure GetImage(out image: ID2D1Image); stdcall;
+    function GetExtendModeX(): TD2D1_EXTEND_MODE; stdcall;
+    function GetExtendModeY(): TD2D1_EXTEND_MODE; stdcall;
+    function GetInterpolationMode(): TD2D1_INTERPOLATION_MODE; stdcall;
+    procedure GetSourceRectangle(out sourceRectangle: TD2D1_RECT_F); stdcall;
+  end;
+
+   { ID2D1BitmapBrush1 }
+
+  ID2D1BitmapBrush1 = interface(ID2D1BitmapBrush)
+    ['{41343a53-e41a-49a2-91cd-21793bbb62e5}']
+    procedure SetInterpolationMode1(interpolationMode: TD2D1_INTERPOLATION_MODE); stdcall;
+    function GetInterpolationMode1(): TD2D1_INTERPOLATION_MODE; stdcall;
+  end;
+
+  { ID2D1StrokeStyle1 }
+
+  ID2D1StrokeStyle1 = interface(ID2D1StrokeStyle)
+    ['{10a72a66-e91c-43f4-993f-ddf4b82b0b4a}']
+    function GetStrokeTransformType(): TD2D1_STROKE_TRANSFORM_TYPE; stdcall;
+  end;
+
+  { ID2D1PathGeometry1 }
+
+  ID2D1PathGeometry1 = interface(ID2D1PathGeometry)
+    ['{62baa2d2-ab54-41b7-b872-787e0106a421}']
+    function ComputePointAndSegmentAtLength(length: single; startSegment: UINT32; worldTransform: PD2D1_MATRIX_3X2_F;
+        flatteningTolerance: single; out pointDescription: TD2D1_POINT_DESCRIPTION): HResult; stdcall;
+  end;
+
+  ID2D1BitmapRenderTarget = interface;
+
+  { ID2D1RenderTarget }
+
+  ID2D1RenderTarget = interface(ID2D1Resource)
+    ['{2cd90694-12e2-11dc-9fed-001143a055f9}']
+    function CreateBitmap(size: TD2D1_SIZE_U; srcData: Pointer; pitch: UINT32; const bitmapProperties: TD2D1_BITMAP_PROPERTIES;
+        out bitmap: ID2D1Bitmap): HResult; stdcall;
+    function CreateBitmapFromWicBitmap(wicBitmapSource: IWICBitmapSource; bitmapProperties: PD2D1_BITMAP_PROPERTIES;
+        out bitmap: ID2D1Bitmap): HResult;
+        stdcall;
+    function CreateSharedBitmap(const riid: TGUID; Data: Pointer; const bitmapProperties: TD2D1_BITMAP_PROPERTIES;
+        out bitmap: ID2D1Bitmap): HResult; stdcall;
+    function CreateBitmapBrush(bitmap: ID2D1Bitmap; bitmapBrushProperties: PD2D1_BITMAP_BRUSH_PROPERTIES;
+        brushProperties: PD2D1_BRUSH_PROPERTIES; out bitmapBrush: ID2D1BitmapBrush): HResult; stdcall;
+    function CreateSolidColorBrush(const color: TD2D1_COLOR_F; brushProperties: PD2D1_BRUSH_PROPERTIES;
+        out solidColorBrush: ID2D1SolidColorBrush): HResult;
+        stdcall;
+    function CreateGradientStopCollection(gradientStops: PD2D1_GRADIENT_STOP; gradientStopsCount: UINT32;
+        colorInterpolationGamma: TD2D1_GAMMA; extendMode: TD2D1_EXTEND_MODE;
+        out gradientStopCollection: ID2D1GradientStopCollection): HResult; stdcall;
+    function CreateLinearGradientBrush(linearGradientBrushProperties: PD2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES;
+        brushProperties: PD2D1_BRUSH_PROPERTIES; gradientStopCollection: ID2D1GradientStopCollection;
+        out linearGradientBrush: ID2D1LinearGradientBrush): HResult; stdcall;
+    function CreateRadialGradientBrush(radialGradientBrushProperties: PD2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES;
+        brushProperties: PD2D1_BRUSH_PROPERTIES; gradientStopCollection: ID2D1GradientStopCollection;
+        out radialGradientBrush: ID2D1RadialGradientBrush): HResult; stdcall;
+    function CreateCompatibleRenderTarget(const desiredSize: TD2D1_SIZE_F; desiredPixelSize: PD2D1_SIZE_U;
+        desiredFormat: PD2D1_PIXEL_FORMAT; options: TD2D1_COMPATIBLE_RENDER_TARGET_OPTIONS;
+        out bitmapRenderTarget: ID2D1BitmapRenderTarget): HResult; stdcall;
+    function CreateLayer(size: PD2D1_SIZE_F; out layer: ID2D1Layer): HResult; stdcall;
+    function CreateMesh(out mesh: ID2D1Mesh): HResult; stdcall;
+    procedure DrawLine(point0: TD2D1_POINT_2F; point1: TD2D1_POINT_2F; brush: ID2D1Brush; strokeWidth: single = 1.0;
+        strokeStyle: ID2D1StrokeStyle = nil);
+        stdcall;
+    procedure DrawRectangle(const rect: TD2D1_RECT_F; brush: ID2D1Brush; strokeWidth: single = 1.0;
+        strokeStyle: ID2D1StrokeStyle = nil); stdcall;
+    procedure FillRectangle(const rect: TD2D1_RECT_F; brush: ID2D1Brush); stdcall;
+    procedure DrawRoundedRectangle(const roundedRect: TD2D1_ROUNDED_RECT; brush: ID2D1Brush; strokeWidth: single = 1.0;
+        strokeStyle: ID2D1StrokeStyle = nil);
+        stdcall;
+    procedure FillRoundedRectangle(const roundedRect: TD2D1_ROUNDED_RECT; brush: ID2D1Brush); stdcall;
+    procedure DrawEllipse(const ellipse: TD2D1_ELLIPSE; brush: ID2D1Brush; strokeWidth: single = 1.0;
+        strokeStyle: ID2D1StrokeStyle = nil); stdcall;
+    procedure FillEllipse(const ellipse: TD2D1_ELLIPSE; brush: ID2D1Brush); stdcall;
+    procedure DrawGeometry(geometry: ID2D1Geometry; brush: ID2D1Brush; strokeWidth: single = 1.0; strokeStyle: ID2D1StrokeStyle = nil); stdcall;
+    procedure FillGeometry(geometry: ID2D1Geometry; brush: ID2D1Brush; opacityBrush: ID2D1Brush = nil); stdcall;
+    procedure FillMesh(mesh: ID2D1Mesh; brush: ID2D1Brush); stdcall;
+    procedure FillOpacityMask(opacityMask: ID2D1Bitmap; brush: ID2D1Brush; content: TD2D1_OPACITY_MASK_CONTENT;
+        destinationRectangle: PD2D1_RECT_F = nil; sourceRectangle: PD2D1_RECT_F = nil); stdcall;
+    procedure DrawBitmap(bitmap: ID2D1Bitmap; destinationRectangle: PD2D1_RECT_F = nil; opacity: single = 1.0;
+        interpolationMode: TD2D1_BITMAP_INTERPOLATION_MODE = D2D1_BITMAP_INTERPOLATION_MODE_LINEAR;
+        sourceRectangle: PD2D1_RECT_F = nil); stdcall;
+    procedure DrawText(Text: PWideChar; stringLength: UINT32; textFormat: IDWriteTextFormat; layoutRect: PD2D1_RECT_F;
+        defaultFillBrush: ID2D1Brush; options: TD2D1_DRAW_TEXT_OPTIONS = D2D1_DRAW_TEXT_OPTIONS_NONE;
+        measuringMode: TDWRITE_MEASURING_MODE = DWRITE_MEASURING_MODE_NATURAL); stdcall;
+    procedure DrawTextLayout(origin: TD2D1_POINT_2F; textLayout: IDWriteTextLayout; defaultFillBrush: ID2D1Brush;
+        options: TD2D1_DRAW_TEXT_OPTIONS = D2D1_DRAW_TEXT_OPTIONS_NONE); stdcall;
+    procedure DrawGlyphRun(baselineOrigin: TD2D1_POINT_2F; glyphRun: PDWRITE_GLYPH_RUN; foregroundBrush: ID2D1Brush;
+        measuringMode: TDWRITE_MEASURING_MODE = DWRITE_MEASURING_MODE_NATURAL); stdcall;
+    procedure SetTransform(const transform: TD2D1_MATRIX_3X2_F); stdcall;
+    procedure GetTransform(out transform: TD2D1_MATRIX_3X2_F); stdcall;
+    procedure SetAntialiasMode(antialiasMode: TD2D1_ANTIALIAS_MODE); stdcall;
+    function GetAntialiasMode(): TD2D1_ANTIALIAS_MODE; stdcall;
+    procedure SetTextAntialiasMode(textAntialiasMode: TD2D1_TEXT_ANTIALIAS_MODE); stdcall;
+    function GetTextAntialiasMode(): TD2D1_TEXT_ANTIALIAS_MODE; stdcall;
+    procedure SetTextRenderingParams(textRenderingParams: IDWriteRenderingParams = nil); stdcall;
+    procedure GetTextRenderingParams(out textRenderingParams: IDWriteRenderingParams); stdcall;
+    procedure SetTags(tag1: TD2D1_TAG; tag2: TD2D1_TAG); stdcall;
+    procedure GetTags(out tag1: TD2D1_TAG; out tag2: TD2D1_TAG); stdcall;
+    procedure PushLayer(const layerParameters: TD2D1_LAYER_PARAMETERS; layer: ID2D1Layer); stdcall;
+    procedure PopLayer(); stdcall;
+    function Flush(out tag1: TD2D1_TAG; out tag2: TD2D1_TAG): HResult; stdcall;
+    procedure SaveDrawingState(var drawingStateBlock: ID2D1DrawingStateBlock); stdcall;
+    procedure RestoreDrawingState(drawingStateBlock: ID2D1DrawingStateBlock); stdcall;
+    procedure PushAxisAlignedClip(const clipRect: TD2D1_RECT_F; antialiasMode: TD2D1_ANTIALIAS_MODE); stdcall;
+    procedure PopAxisAlignedClip(); stdcall;
+    procedure Clear(const ClearColor: TD2D1_COLOR_F); stdcall;
+    procedure BeginDraw(); stdcall;
+    function EndDraw(tag1: PD2D1_TAG = nil; Tag2: PD2D1_TAG = nil): HResult; stdcall;
+    function GetPixelFormat(): TD2D1_PIXEL_FORMAT; stdcall;
+    procedure SetDpi(dpiX: single; dpiY: single); stdcall;
+    procedure GetDpi(out dpiX: single; out dpiY: single); stdcall;
+    function GetSize(): TD2D1_SIZE_F; stdcall;
+    function GetPixelSize(): TD2D1_SIZE_U; stdcall;
+
+    function GetMaximumBitmapSize(): UINT32; stdcall;
+    function IsSupported(renderTargetProperties: PD2D1_RENDER_TARGET_PROPERTIES): longbool; stdcall;
+  end;
+
+  { ID2D1BitmapRenderTarget }
+
+  ID2D1BitmapRenderTarget = interface(ID2D1RenderTarget)
+    ['{2cd90695-12e2-11dc-9fed-001143a055f9}']
+    function GetBitmap(out bitmap: ID2D1Bitmap): HResult; stdcall;
+  end;
+
+  { ID2D1HwndRenderTarget }
+
+  ID2D1HwndRenderTarget = interface(ID2D1RenderTarget)
+    ['{2cd90698-12e2-11dc-9fed-001143a055f9}']
+    function CheckWindowState(): TD2D1_WINDOW_STATE; stdcall;
+    function Resize(pixelSize: PD2D1_SIZE_U): HResult; stdcall;
+    function GetHwnd(): hwnd; stdcall;
+  end;
+
+  { ID2D1GdiInteropRenderTarget }
+
+  ID2D1GdiInteropRenderTarget = interface(IUnknown)
+    ['{e0db51c3-6f77-4bae-b3d5-e47509b35838}']
+    function GetDC(mode: TD2D1_DC_INITIALIZE_MODE; out hdc: hdc): HResult; stdcall;
+    function ReleaseDC(update: PRECT): HResult; stdcall;
+  end;
+
+  { ID2D1DCRenderTarget }
+
+  ID2D1DCRenderTarget = interface(ID2D1RenderTarget)
+    ['{1c51bc64-de61-46fd-9899-63a5d8f03950}']
+    function BindDC(hdc: hdc; pSubRect: PRECT): HResult; stdcall;
+  end;
+
+  { IDXGIObject }
+
+  IDXGIObject = interface(IUnknown)
+    ['{aec22fb8-76f3-4639-9be0-28eb43a67a2e}']
+    function SetPrivateData(Name: TGUID; DataSize: UINT; const pData: Pointer): HResult; stdcall;
+    function SetPrivateDataInterface(Name: TGUID; const pUnknown: IUnknown): HResult; stdcall;
+    function GetPrivateData(Name: TGUID; var pDataSize: UINT; out pData: POinter): HResult; stdcall;
+    function GetParent(const riid: TGUID; out ppParent: Pointer): HResult; stdcall;
+  end;
+
+  { IDXGIDeviceSubObject }
+
+  IDXGIDeviceSubObject = interface(IDXGIObject)
+    ['{3d3e0379-f9de-4d58-bb6c-18d62992f1a6}']
+    function GetDevice(const riid: TGUID; out ppDevice: pointer): HResult; stdcall;
+  end;
+
+  { TDXGI_SURFACE_DESC }
+
+  TDXGI_SURFACE_DESC = record
+    Width: UINT;
+    Height: UINT;
+    Format: TDXGI_FORMAT;
+    SampleDesc: TDXGI_SAMPLE_DESC;
+  end;
+
+  PDXGI_SURFACE_DESC = ^TDXGI_SURFACE_DESC;
+
+  TDXGI_USAGE = UINT;
+
+  { TDXGI_FRAME_STATISTICS }
+
+  TDXGI_FRAME_STATISTICS = record
+    PresentCount: UINT;
+    PresentRefreshCount: UINT;
+    SyncRefreshCount: UINT;
+    SyncQPCTime: LARGE_INTEGER;
+    SyncGPUTime: LARGE_INTEGER;
+  end;
+
+  PDXGI_FRAME_STATISTICS = ^TDXGI_FRAME_STATISTICS;
+
+  { TDXGI_MAPPED_RECT }
+
+  TDXGI_MAPPED_RECT = record
+    Pitch: integer;
+    pBits: PBYTE;
+  end;
+
+  { IDXGISurface }
+
+  IDXGISurface = interface(IDXGIDeviceSubObject)
+    ['{cafcb56c-6ac3-4889-bf47-9e23bbd260ec}']
+    function GetDesc(out pDesc: TDXGI_SURFACE_DESC): HResult; stdcall;
+    function Map(out pLockedRect: TDXGI_MAPPED_RECT; MapFlags: UINT): HResult; stdcall;
+    function Unmap(): HResult; stdcall;
+  end;
+
+  PIDXGISurface = ^IDXGISurface;
+
+  { IDXGISurface1 }
+
+  IDXGISurface1 = interface(IDXGISurface)
+    ['{4AE63092-6327-4c1b-80AE-BFE12EA32B86}']
+    function GetDC(Discard: longbool; out phdc: HDC): HResult; stdcall;
+    function ReleaseDC(pDirtyRect: PRECT): HResult; stdcall;
+  end;
+
+  IDXGIOutput = interface;
+
+  TDXGI_MODE_SCANLINE_ORDER = (
+    DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED = 0,
+    DXGI_MODE_SCANLINE_ORDER_PROGRESSIVE = 1,
+    DXGI_MODE_SCANLINE_ORDER_UPPER_FIELD_FIRST = 2,
+    DXGI_MODE_SCANLINE_ORDER_LOWER_FIELD_FIRST = 3
+  );
+
+  TDXGI_MODE_SCALING = (
+    DXGI_MODE_SCALING_UNSPECIFIED = 0,
+    DXGI_MODE_SCALING_CENTERED = 1,
+    DXGI_MODE_SCALING_STRETCHED = 2
+  );
+
+  TDXGI_MODE_ROTATION = (
+    DXGI_MODE_ROTATION_UNSPECIFIED = 0,
+    DXGI_MODE_ROTATION_IDENTITY = 1,
+    DXGI_MODE_ROTATION_ROTATE90 = 2,
+    DXGI_MODE_ROTATION_ROTATE180 = 3,
+    DXGI_MODE_ROTATION_ROTATE270 = 4
+  );
+
+  { TDXGI_ADAPTER_DESC }
+
+  TDXGI_ADAPTER_DESC = record
+    Description: array [0.. 127] of widechar;
+    VendorId: UINT;
+    DeviceId: UINT;
+    SubSysId: UINT;
+    Revision: UINT;
+    DedicatedVideoMemory: SIZE_T;
+    DedicatedSystemMemory: SIZE_T;
+    SharedSystemMemory: SIZE_T;
+    AdapterLuid: TLUID;
+  end;
+
+  { TDXGI_OUTPUT_DESC }
+
+  TDXGI_OUTPUT_DESC = record
+    DeviceName: array [0.. 31] of widechar;
+    DesktopCoordinates: TRECT;
+    AttachedToDesktop: longbool;
+    Rotation: TDXGI_MODE_ROTATION;
+    Monitor: HMONITOR;
+  end;
+
+  PDXGI_OUTPUT_DESC = ^TDXGI_OUTPUT_DESC;
+
+  { TDXGI_SHARED_RESOURCE }
+
+  TDXGI_SHARED_RESOURCE = record
+    Handle: THANDLE;
+  end;
+
+  PDXGI_SHARED_RESOURCE = ^TDXGI_SHARED_RESOURCE;
+
+  TDXGI_RESIDENCY = (
+    DXGI_RESIDENCY_FULLY_RESIDENT = 1,
+    DXGI_RESIDENCY_RESIDENT_IN_SHARED_MEMORY = 2,
+    DXGI_RESIDENCY_EVICTED_TO_DISK = 3
+  );
+
+  PDXGI_RESIDENCY = ^TDXGI_RESIDENCY;
+
+  TDXGI_ADAPTER_FLAG = (
+    DXGI_ADAPTER_FLAG_NONE = 0,
+    DXGI_ADAPTER_FLAG_REMOTE = 1,
+    DXGI_ADAPTER_FLAG_SOFTWARE = 2,
+    DXGI_ADAPTER_FLAG_FORCE_DWORD = $ffffffff
+  );
+
+  { TDXGI_ADAPTER_DESC1 }
+
+  TDXGI_ADAPTER_DESC1 = record
+    Description: array [0.. 127] of widechar;
+    VendorId: UINT;
+    DeviceId: UINT;
+    SubSysId: UINT;
+    Revision: UINT;
+    DedicatedVideoMemory: SIZE_T;
+    DedicatedSystemMemory: SIZE_T;
+    SharedSystemMemory: SIZE_T;
+    AdapterLuid: TLUID;
+    Flags: UINT;
+  end;
+
+  { TDXGI_DISPLAY_COLOR_SPACE }
+
+  TDXGI_DISPLAY_COLOR_SPACE = record
+    PrimaryCoordinates: array [0..7, 0..1] of single;
+    WhitePoints: array [0.. 15, 0..1] of single;
+  end;
+
+  { TDXGI_RGB }
+
+  TDXGI_RGB = record
+    Red: single;
+    Green: single;
+    Blue: single;
+  end;
+
+  { TDXGI_GAMMA_CONTROL }
+
+  TDXGI_GAMMA_CONTROL = record
+    Scale: TDXGI_RGB;
+    Offset: TDXGI_RGB;
+    GammaCurve: array [0.. 1024] of TDXGI_RGB;
+  end;
+
+  PDXGI_GAMMA_CONTROL = ^TDXGI_GAMMA_CONTROL;
+
+  { TDXGI_GAMMA_CONTROL_CAPABILITIES }
+
+  TDXGI_GAMMA_CONTROL_CAPABILITIES = record
+    ScaleAndOffsetSupported: longbool;
+    MaxConvertedValue: single;
+    MinConvertedValue: single;
+    NumGammaControlPoints: UINT;
+    ControlPointPositions: array [0..1024] of single;
+  end;
+
+  PDXGI_GAMMA_CONTROL_CAPABILITIES = ^TDXGI_GAMMA_CONTROL_CAPABILITIES;
+
+  { TDXGI_RATIONAL }
+
+  TDXGI_RATIONAL = record
+    Numerator: UINT;
+    Denominator: UINT;
+  end;
+
+  PDXGI_RATIONAL = ^TDXGI_RATIONAL;
+
+  { TDXGI_MODE_DESC }
+
+  TDXGI_MODE_DESC = record
+    Width: UINT;
+    Height: UINT;
+    RefreshRate: TDXGI_RATIONAL;
+    Format: TDXGI_FORMAT;
+    ScanlineOrdering: TDXGI_MODE_SCANLINE_ORDER;
+    Scaling: TDXGI_MODE_SCALING;
+  end;
+
+  PDXGI_MODE_DESC = ^TDXGI_MODE_DESC;
+
+  TDXGI_OFFER_RESOURCE_PRIORITY = (
+    DXGI_OFFER_RESOURCE_PRIORITY_LOW = 1,
+    DXGI_OFFER_RESOURCE_PRIORITY_NORMAL = Ord(DXGI_OFFER_RESOURCE_PRIORITY_LOW) + 1,
+    DXGI_OFFER_RESOURCE_PRIORITY_HIGH = Ord(DXGI_OFFER_RESOURCE_PRIORITY_NORMAL) + 1
+  );
+
+  { IDXGIAdapter }
+
+  IDXGIAdapter = interface(IDXGIObject)
+    ['{2411e7e1-12ac-4ccf-bd14-9798e8534dc0}']
+    function EnumOutputs(Output: UINT; out ppOutput: IDXGIOutput): HResult; stdcall;
+    function GetDesc(out pDesc: TDXGI_ADAPTER_DESC): HResult; stdcall;
+    function CheckInterfaceSupport(const InterfaceName: TGUID; out pUMDVersion: LARGE_INTEGER): HResult; stdcall;
+  end;
+
+  { IDXGIOutput }
+
+  IDXGIOutput = interface(IDXGIObject)
+    ['{ae02eedb-c735-4690-8d52-5a8dc20213aa}']
+    function GetDesc(out pDesc: TDXGI_OUTPUT_DESC): HResult; stdcall;
+    function GetDisplayModeList(EnumFormat: TDXGI_FORMAT; Flags: UINT; var pNumModes: UINT;
+        pDesc: PDXGI_MODE_DESC): HResult; stdcall;
+    function FindClosestMatchingMode(const pModeToMatch: PDXGI_MODE_DESC; out pClosestMatch: TDXGI_MODE_DESC;
+        pConcernedDevice: IUnknown): HResult; stdcall;
+    function WaitForVBlank(): HResult; stdcall;
+    function TakeOwnership(pDevice: IUnknown; Exclusive: longbool): HResult; stdcall;
+    procedure ReleaseOwnership(); stdcall;
+    function GetGammaControlCapabilities(out pGammaCaps: TDXGI_GAMMA_CONTROL_CAPABILITIES): HResult; stdcall;
+    function SetGammaControl(const pArray: PDXGI_GAMMA_CONTROL): HResult; stdcall;
+    function GetGammaControl(out pArray: TDXGI_GAMMA_CONTROL): HResult; stdcall;
+    function SetDisplaySurface(pScanoutSurface: IDXGISurface): HResult; stdcall;
+    function GetDisplaySurfaceData(pDestination: IDXGISurface): HResult; stdcall;
+    function GetFrameStatistics(out pStats: TDXGI_FRAME_STATISTICS): HResult; stdcall;
+  end;
+
+  PIDXGIOutput = ^IDXGIOutput;
+
+  { IDXGIDevice }
+
+  IDXGIDevice = interface(IDXGIObject)
+    ['{54ec77fa-1377-44e6-8c32-88fd5f44c84c}']
+    function GetAdapter(out pAdapter: IDXGIAdapter): HResult; stdcall;
+    function CreateSurface(const pDesc: PDXGI_SURFACE_DESC; NumSurfaces: UINT; Usage: TDXGI_USAGE;
+        const pSharedResource: PDXGI_SHARED_RESOURCE; out ppSurface: IDXGISurface): HResult; stdcall;
+    function QueryResourceResidency(const ppResources: PIUnknown; out pResidencyStatus: PDXGI_RESIDENCY;
+        NumResources: UINT): HResult; stdcall;
+    function SetGPUThreadPriority(Priority: integer): HResult; stdcall;
+    function GetGPUThreadPriority(out pPriority: integer): HResult; stdcall;
+  end;
+
+  { IDXGIResource }
+
+  IDXGIResource = interface(IDXGIDeviceSubObject)
+    ['{035f3ab4-482e-4e50-b41f-8a7f8bd8960b}']
+    function GetSharedHandle(out pSharedHandle: THANDLE): HResult; stdcall;
+    function GetUsage(out pUsage: TDXGI_USAGE): HResult; stdcall;
+    function SetEvictionPriority(EvictionPriority: UINT): HResult; stdcall;
+    function GetEvictionPriority(out pEvictionPriority: UINT): HResult; stdcall;
+  end;
+
+  PIDXGIResource = ^IDXGIResource;
+
+  { IDXGIAdapter1 }
+
+  IDXGIAdapter1 = interface(IDXGIAdapter)
+    ['{29038f61-3839-4626-91fd-086879011a05}']
+    function GetDesc1(out pDesc: TDXGI_ADAPTER_DESC1): HResult; stdcall;
+  end;
+
+  { IDXGIDevice1 }
+
+  IDXGIDevice1 = interface(IDXGIDevice)
+    ['{77db970f-6276-48ba-ba28-070143b4392c}']
+    function SetMaximumFrameLatency(MaxLatency: UINT): HResult; stdcall;
+    function GetMaximumFrameLatency(out pMaxLatency: UINT): HResult; stdcall;
+  end;
+
+  { IDXGIDevice2 }
+
+  IDXGIDevice2 = interface(IDXGIDevice1)
+    ['{05008617-fbfd-4051-a790-144884b4f6a9}']
+    function OfferResources(NumResources: UINT; ppResources: PIDXGIResource;
+        Priority: TDXGI_OFFER_RESOURCE_PRIORITY): HResult; stdcall;
+    function ReclaimResources(NumResources: UINT; ppResources: PIDXGIResource;
+        out pDiscarded: PBoolean): HResult; stdcall;
+    function EnqueueSetEvent(hEvent: THANDLE): HResult; stdcall;
+  end;
+
+  { IDXGIDevice3 }
+
+  IDXGIDevice3 = interface(IDXGIDevice2)
+    ['{6007896c-3244-4afd-bf18-a6d3beda5023}']
+    procedure Trim(); stdcall;
+  end;
+
+  PD2D1_EFFECT_FACTORY = function(out effectImpl: IUnknown): HResult; stdcall;
+
+  { ID2D1Factory }
+
+  ID2D1Factory = interface(IUnknown)
+    ['{06152247-6f50-465a-9245-118bfd3b6007}']
+    function ReloadSystemMetrics(): HResult; stdcall;
+    procedure GetDesktopDpi(out dpiX: single; out dpiY: single); stdcall;
+    function CreateRectangleGeometry(const rectangle: PD2D1_RECT_F; out rectangleGeometry: ID2D1RectangleGeometry): HResult; stdcall;
+    function CreateRoundedRectangleGeometry(roundedRectangle: PD2D1_ROUNDED_RECT;
+        out roundedRectangleGeometry: ID2D1RoundedRectangleGeometry): HResult;
+        stdcall;
+    function CreateEllipseGeometry(ellipse: PD2D1_ELLIPSE; out ellipseGeometry: ID2D1EllipseGeometry): HResult; stdcall;
+    function CreateGeometryGroup(fillMode: TD2D1_FILL_MODE; geometries: PID2D1Geometry; geometriesCount: UINT32;
+        out geometryGroup: ID2D1GeometryGroup): HResult; stdcall;
+    function CreateTransformedGeometry(sourceGeometry: ID2D1Geometry; transform: PD2D1_MATRIX_3X2_F;
+        out transformedGeometry: ID2D1TransformedGeometry): HResult; stdcall;
+    function CreatePathGeometry(out pathGeometry: ID2D1PathGeometry): HResult; stdcall;
+    function CreateStrokeStyle(const strokeStyleProperties: TD2D1_STROKE_STYLE_PROPERTIES; dashes: Psingle;
+        dashesCount: UINT32; out strokeStyle: ID2D1StrokeStyle): HResult; stdcall;
+    function CreateDrawingStateBlock(drawingStateDescription: PD2D1_DRAWING_STATE_DESCRIPTION;
+        textRenderingParams: IDWriteRenderingParams; out drawingStateBlock: ID2D1DrawingStateBlock): HResult; stdcall;
+    function CreateWicBitmapRenderTarget(target: IWICBitmap; const renderTargetProperties: TD2D1_RENDER_TARGET_PROPERTIES;
+        out renderTarget: ID2D1RenderTarget): HResult; stdcall;
+    function CreateHwndRenderTarget(const renderTargetProperties: TD2D1_RENDER_TARGET_PROPERTIES;
+        const hwndRenderTargetProperties: TD2D1_HWND_RENDER_TARGET_PROPERTIES; out hwndRenderTarget: ID2D1HwndRenderTarget): HResult; stdcall;
+    function CreateDxgiSurfaceRenderTarget(dxgiSurface: IDXGISurface; renderTargetProperties: PD2D1_RENDER_TARGET_PROPERTIES;
+        out renderTarget: ID2D1RenderTarget): HResult; stdcall;
+    function CreateDCRenderTarget(renderTargetProperties: PD2D1_RENDER_TARGET_PROPERTIES;
+        out dcRenderTarget: ID2D1DCRenderTarget): HResult; stdcall;
+  end;
+
+  { ID2D1ColorContext }
+
+  ID2D1ColorContext = interface(ID2D1Resource)
+    ['{1c4820bb-5771-4518-a581-2fe4dd0ec657}']
+    function GetColorSpace(): TD2D1_COLOR_SPACE; stdcall;
+    function GetProfileSize(): UINT32; stdcall;
+    function GetProfile(out profile: PBYTE; profileSize: UINT32): HResult; stdcall;
+  end;
+
+  TD2D1_DEVICE_CONTEXT_OPTIONS = (
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE = 0,
+    D2D1_DEVICE_CONTEXT_OPTIONS_ENABLE_MULTITHREADED_OPTIMIZATIONS = 1,
+    D2D1_DEVICE_CONTEXT_OPTIONS_FORCE_DWORD = $ffffffff
+  );
+
+  ID2D1Device = interface;
+
+  { TD2D1_EFFECT_INPUT_DESCRIPTION }
+
+  TD2D1_EFFECT_INPUT_DESCRIPTION = record
+    effect: ID2D1Effect;
+    inputIndex: UINT32;
+    inputRectangle: TD2D1_RECT_F;
+  end;
+
+  PD2D1_EFFECT_INPUT_DESCRIPTION = ^TD2D1_EFFECT_INPUT_DESCRIPTION;
+
+  TD2D1_PRINT_FONT_SUBSET_MODE = (
+    D2D1_PRINT_FONT_SUBSET_MODE_DEFAULT = 0,
+    D2D1_PRINT_FONT_SUBSET_MODE_EACHPAGE = 1,
+    D2D1_PRINT_FONT_SUBSET_MODE_NONE = 2,
+    D2D1_PRINT_FONT_SUBSET_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  { TD2D1_PRINT_CONTROL_PROPERTIES }
+
+  TD2D1_PRINT_CONTROL_PROPERTIES = record
+    fontSubset: TD2D1_PRINT_FONT_SUBSET_MODE;
+    rasterDPI: single;
+    colorSpace: TD2D1_COLOR_SPACE;
+  end;
+
+  PD2D1_PRINT_CONTROL_PROPERTIES = ^TD2D1_PRINT_CONTROL_PROPERTIES;
+
+  PD2D1_PROPERTY_SET_FUNCTION = function(effect: IUnknown; Data: PBYTE; dataSize: UINT32): HResult; stdcall;
+  PD2D1_PROPERTY_GET_FUNCTION = function(effect: IUnknown; out Data: PBYTE; dataSize: UINT32; out actualSize: UINT32): HResult; stdcall;
+
+  { TD2D1_PROPERTY_BINDING }
+
+  TD2D1_PROPERTY_BINDING = record
+    propertyName: PWideChar;
+    setFunction: PD2D1_PROPERTY_SET_FUNCTION;
+    getFunction: PD2D1_PROPERTY_GET_FUNCTION;
+  end;
+
+  PD2D1_PROPERTY_BINDING = ^TD2D1_PROPERTY_BINDING;
+
+  { ID2D1DeviceContext }
+
+  ID2D1DeviceContext = interface(ID2D1RenderTarget)
+    ['{e8f7fe7a-191c-466d-ad95-975678bda998}']
+    function CreateBitmap(size: TD2D1_SIZE_U; sourceData: Pointer; pitch: UINT32; bitmapProperties: PD2D1_BITMAP_PROPERTIES1;
+        out bitmap: ID2D1Bitmap1): HResult; stdcall; overload;
+    function CreateBitmapFromWicBitmap(wicBitmapSource: IWICBitmapSource; bitmapProperties: PD2D1_BITMAP_PROPERTIES1;
+        out bitmap: ID2D1Bitmap1): HResult; stdcall; overload;
+    function CreateColorContext(space: TD2D1_COLOR_SPACE; profile: PBYTE; profileSize: UINT32;
+        out colorContext: ID2D1ColorContext): HResult; stdcall;
+    function CreateColorContextFromFilename(filename: PWideChar; out colorContext: ID2D1ColorContext): HResult; stdcall;
+    function CreateColorContextFromWicColorContext(wicColorContext: IWICColorContext;
+        out colorContext: ID2D1ColorContext): HResult; stdcall;
+    function CreateBitmapFromDxgiSurface(surface: IDXGISurface; const bitmapProperties: TD2D1_BITMAP_PROPERTIES1;
+        out bitmap: ID2D1Bitmap1): HResult; stdcall;
+    function CreateEffect(effectId: TGUID; out effect: ID2D1Effect): HResult; stdcall;
+    function CreateGradientStopCollection(straightAlphaGradientStops: PD2D1_GRADIENT_STOP;
+        straightAlphaGradientStopsCount: UINT32; preInterpolationSpace: TD2D1_COLOR_SPACE;
+        postInterpolationSpace: TD2D1_COLOR_SPACE; bufferPrecision: TD2D1_BUFFER_PRECISION; extendMode: TD2D1_EXTEND_MODE;
+        colorInterpolationMode: TD2D1_COLOR_INTERPOLATION_MODE; out gradientStopCollection1: ID2D1GradientStopCollection1): HResult; stdcall; overload;
+    function CreateImageBrush(image: ID2D1Image; imageBrushProperties: PD2D1_IMAGE_BRUSH_PROPERTIES;
+        brushProperties: PD2D1_BRUSH_PROPERTIES; out imageBrush: ID2D1ImageBrush): HResult; stdcall;
+    function CreateBitmapBrush(bitmap: ID2D1Bitmap; bitmapBrushProperties: PD2D1_BITMAP_BRUSH_PROPERTIES1;
+        brushProperties: PD2D1_BRUSH_PROPERTIES; out bitmapBrush: ID2D1BitmapBrush1): HResult; stdcall; overload;
+    function CreateCommandList(out commandList: ID2D1CommandList): HResult; stdcall;
+    function IsDxgiFormatSupported(format: TDXGI_FORMAT): longbool; stdcall;
+    function IsBufferPrecisionSupported(bufferPrecision: TD2D1_BUFFER_PRECISION): longbool; stdcall;
+    function GetImageLocalBounds(image: ID2D1Image; out localBounds: TD2D1_RECT_F): HResult; stdcall;
+    function GetImageWorldBounds(image: ID2D1Image; out worldBounds: TD2D1_RECT_F): HResult; stdcall;
+    function GetGlyphRunWorldBounds(baselineOrigin: TD2D1_POINT_2F; glyphRun: PDWRITE_GLYPH_RUN;
+        measuringMode: TDWRITE_MEASURING_MODE; out bounds: TD2D1_RECT_F): HResult; stdcall;
+    procedure GetDevice(out device: ID2D1Device); stdcall;
+    procedure SetTarget(image: ID2D1Image); stdcall;
+    procedure GetTarget(out image: ID2D1Image); stdcall;
+    procedure SetRenderingControls(renderingControls: PD2D1_RENDERING_CONTROLS); stdcall;
+    procedure GetRenderingControls(out renderingControls: TD2D1_RENDERING_CONTROLS); stdcall;
+    procedure SetPrimitiveBlend(primitiveBlend: TD2D1_PRIMITIVE_BLEND); stdcall;
+    function GetPrimitiveBlend(): TD2D1_PRIMITIVE_BLEND; stdcall;
+    procedure SetUnitMode(unitMode: TD2D1_UNIT_MODE); stdcall;
+    function GetUnitMode(): TD2D1_UNIT_MODE; stdcall;
+    procedure DrawGlyphRun(baselineOrigin: TD2D1_POINT_2F; glyphRun: PDWRITE_GLYPH_RUN;
+        glyphRunDescription: PDWRITE_GLYPH_RUN_DESCRIPTION; foregroundBrush: ID2D1Brush;
+        measuringMode: TDWRITE_MEASURING_MODE = DWRITE_MEASURING_MODE_NATURAL); stdcall; overload;
+    procedure DrawImage(image: ID2D1Image; targetOffset: PD2D1_POINT_2F = nil; imageRectangle: PD2D1_RECT_F = nil;
+        interpolationMode: TD2D1_INTERPOLATION_MODE = D2D1_INTERPOLATION_MODE_LINEAR;
+        compositeMode: TD2D1_COMPOSITE_MODE = D2D1_COMPOSITE_MODE_SOURCE_OVER); stdcall;
+    procedure DrawGdiMetafile(gdiMetafile: ID2D1GdiMetafile; targetOffset: PD2D1_POINT_2F = nil); stdcall;
+    procedure DrawBitmap(bitmap: ID2D1Bitmap; destinationRectangle: PD2D1_RECT_F; opacity: single;
+        interpolationMode: TD2D1_INTERPOLATION_MODE; sourceRectangle: PD2D1_RECT_F = nil;
+        perspectiveTransform: PD2D1_MATRIX_4X4_F = nil); stdcall; overload;
+    procedure PushLayer(layerParameters: PD2D1_LAYER_PARAMETERS1; layer: ID2D1Layer); stdcall; overload;
+    function InvalidateEffectInputRectangle(effect: ID2D1Effect; input: UINT32; inputRectangle: PD2D1_RECT_F): HResult; stdcall;
+    function GetEffectInvalidRectangleCount(effect: ID2D1Effect; out rectangleCount: UINT32): HResult; stdcall;
+    function GetEffectInvalidRectangles(effect: ID2D1Effect; out rectangles: PD2D1_RECT_F; rectanglesCount: UINT32): HResult; stdcall;
+    function GetEffectRequiredInputRectangles(renderEffect: ID2D1Effect; renderImageRectangle: PD2D1_RECT_F;
+        inputDescriptions: PD2D1_EFFECT_INPUT_DESCRIPTION; out requiredInputRects: PD2D1_RECT_F;
+        inputCount: UINT32): HResult; stdcall;
+    procedure FillOpacityMask(opacityMask: ID2D1Bitmap; brush: ID2D1Brush; destinationRectangle: PD2D1_RECT_F = nil;
+        sourceRectangle: PD2D1_RECT_F = nil); stdcall; overload;
+  end;
+
+  { IPrintDocumentPackageTarget }
+
+  IPrintDocumentPackageTarget = interface(IUnknown)
+    ['{1b8efec4-3019-4c27-964e-367202156906}']
+    function GetPackageTargetTypes(out targetCount: UINT32; out targetTypes: PGUID): HResult; stdcall;
+    function GetPackageTarget(guidTargetType: TGUID; riid: TGUID; out ppvTarget: Pointer): HResult; stdcall;
+    function Cancel(): HResult; stdcall;
+  end;
+
+  { ID2D1Device }
+
+  ID2D1Device = interface(ID2D1Resource)
+    ['{47dd575d-ac05-4cdd-8049-9b02cd16f44c}']
+    function CreateDeviceContext(options: TD2D1_DEVICE_CONTEXT_OPTIONS; out deviceContext: ID2D1DeviceContext): HResult; stdcall;
+    function CreatePrintControl(wicFactory: IWICImagingFactory; documentTarget: IPrintDocumentPackageTarget;
+        printControlProperties: PD2D1_PRINT_CONTROL_PROPERTIES; out printControl: ID2D1PrintControl): HResult; stdcall;
+    procedure SetMaximumTextureMemory(maximumInBytes: UINT64); stdcall;
+    function GetMaximumTextureMemory(): UINT64; stdcall;
+    procedure ClearResources(millisecondsSinceUse: UINT32 = 0); stdcall;
+  end;
+
+  { ID2D1Factory1 }
+
+  ID2D1Factory1 = interface(ID2D1Factory)
+    ['{bb12d362-daee-4b9a-aa1d-14ba401cfa1f}']
+    function CreateDevice(dxgiDevice: IDXGIDevice; out d2dDevice: ID2D1Device): HResult; stdcall;
+    function CreateStrokeStyle(strokeStyleProperties: PD2D1_STROKE_STYLE_PROPERTIES1; dashes: Psingle;
+        dashesCount: UINT32; out strokeStyle: ID2D1StrokeStyle1): HResult; stdcall; overload;
+    function CreatePathGeometry(out pathGeometry: ID2D1PathGeometry1): HResult; stdcall; overload;
+    function CreateDrawingStateBlock(drawingStateDescription: PD2D1_DRAWING_STATE_DESCRIPTION1;
+        textRenderingParams: IDWriteRenderingParams; out drawingStateBlock: ID2D1DrawingStateBlock1): HResult; stdcall; overload;
+    function CreateGdiMetafile(metafileStream: IStream; out metafile: ID2D1GdiMetafile): HResult; stdcall;
+    function RegisterEffectFromStream(classId: TGUID; propertyXml: IStream; bindings: PD2D1_PROPERTY_BINDING;
+        bindingsCount: UINT32; effectFactory: PD2D1_EFFECT_FACTORY): HResult; stdcall;
+    function RegisterEffectFromString(classId: TGUID; propertyXml: PWideChar; bindings: PD2D1_PROPERTY_BINDING;
+        bindingsCount: UINT32; effectFactory: PD2D1_EFFECT_FACTORY): HResult; stdcall;
+    function UnregisterEffect(classId: TGUID): HResult; stdcall;
+    function GetRegisteredEffects(out effects: PGUID; effectsCount: UINT32; out effectsReturned: UINT32;
+        out effectsRegistered: UINT32): HResult; stdcall;
+    function GetEffectProperties(effectId: TGUID; out properties: ID2D1Properties): HResult; stdcall;
+  end;
+
+const
+  COMPOSITIONOBJECT_READ = $0001;
+  COMPOSITIONOBJECT_WRITE = $0002;
+
+  COMPOSITIONOBJECT_ALL_ACCESS = (COMPOSITIONOBJECT_READ or COMPOSITIONOBJECT_WRITE);
+
+  DCOMPOSITION_MAX_WAITFORCOMPOSITORCLOCK_OBJECTS = 32;
+
+  COMPOSITION_STATS_MAX_TARGETS = 256;
+
+type
+
+  { _LUID }
+
+  _LUID = record
+    case integer of
+      0: (
+          LowPart: DWORD;
+          HighPart: LONG);
+      1: (Value: ULONG64)
+  end;
+
+  TLUID = _LUID;
+  PLUID = ^TLUID;
+
+  TDCOMPOSITION_BITMAP_INTERPOLATION_MODE = (
+    DCOMPOSITION_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR = 0,
+    DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR = 1,
+    DCOMPOSITION_BITMAP_INTERPOLATION_MODE_INHERIT = $ffffffff
+  );
+
+  PDCOMPOSITION_BITMAP_INTERPOLATION_MODE = ^TDCOMPOSITION_BITMAP_INTERPOLATION_MODE;
+
+  TDCOMPOSITION_BORDER_MODE = (
+    DCOMPOSITION_BORDER_MODE_SOFT = 0,
+    DCOMPOSITION_BORDER_MODE_HARD = 1,
+    DCOMPOSITION_BORDER_MODE_INHERIT = $ffffffff
+  );
+
+  PDCOMPOSITION_BORDER_MODE = ^TDCOMPOSITION_BORDER_MODE;
+
+  TDCOMPOSITION_COMPOSITE_MODE = (
+    DCOMPOSITION_COMPOSITE_MODE_SOURCE_OVER = 0,
+    DCOMPOSITION_COMPOSITE_MODE_DESTINATION_INVERT = 1,
+    DCOMPOSITION_COMPOSITE_MODE_MIN_BLEND = 2,
+    DCOMPOSITION_COMPOSITE_MODE_INHERIT = $ffffffff
+  );
+
+  PDCOMPOSITION_COMPOSITE_MODE = ^TDCOMPOSITION_COMPOSITE_MODE;
+
+  TDCOMPOSITION_BACKFACE_VISIBILITY = (
+    DCOMPOSITION_BACKFACE_VISIBILITY_VISIBLE = 0,
+    DCOMPOSITION_BACKFACE_VISIBILITY_HIDDEN = 1,
+    DCOMPOSITION_BACKFACE_VISIBILITY_INHERIT = $ffffffff
+  );
+
+  PDCOMPOSITION_BACKFACE_VISIBILITY = ^TDCOMPOSITION_BACKFACE_VISIBILITY;
+
+  TDCOMPOSITION_OPACITY_MODE = (
+    DCOMPOSITION_OPACITY_MODE_LAYER = 0,
+    DCOMPOSITION_OPACITY_MODE_MULTIPLY = 1,
+    DCOMPOSITION_OPACITY_MODE_INHERIT = $ffffffff
+  );
+
+  PDCOMPOSITION_OPACITY_MODE = ^TDCOMPOSITION_OPACITY_MODE;
+
+  TDCOMPOSITION_DEPTH_MODE = (
+    DCOMPOSITION_DEPTH_MODE_TREE = 0,
+    DCOMPOSITION_DEPTH_MODE_SPATIAL = 1,
+    DCOMPOSITION_DEPTH_MODE_SORTED = 3,
+    DCOMPOSITION_DEPTH_MODE_INHERIT = $ffffffff
+  );
+
+  PDCOMPOSITION_DEPTH_MODE = ^TDCOMPOSITION_DEPTH_MODE;
+
+  { TDCOMPOSITION_FRAME_STATISTICS }
+
+  TDCOMPOSITION_FRAME_STATISTICS = record
+    lastFrameTime: LARGE_INTEGER;
+    currentCompositionRate: TDXGI_RATIONAL;
+    currentTime: LARGE_INTEGER;
+    timeFrequency: LARGE_INTEGER;
+    nextEstimatedFrameTime: LARGE_INTEGER;
+  end;
+
+  PDCOMPOSITION_FRAME_STATISTICS = ^TDCOMPOSITION_FRAME_STATISTICS;
+
+  TCOMPOSITION_FRAME_ID_TYPE = (
+    COMPOSITION_FRAME_ID_CREATED = 0,
+    COMPOSITION_FRAME_ID_CONFIRMED = 1,
+    COMPOSITION_FRAME_ID_COMPLETED = 2
+  );
+
+  PCOMPOSITION_FRAME_ID_TYPE = ^TCOMPOSITION_FRAME_ID_TYPE;
+
+  TCOMPOSITION_FRAME_ID = ULONG64;
+  PCOMPOSITION_FRAME_ID = ^TCOMPOSITION_FRAME_ID;
+
+  { tagCOMPOSITION_FRAME_STATS }
+
+  tagCOMPOSITION_FRAME_STATS = record
+    startTime: uint64;
+    targetTime: uint64;
+    framePeriod: uint64;
+  end;
+
+  TCOMPOSITION_FRAME_STATS = tagCOMPOSITION_FRAME_STATS;
+  PCOMPOSITION_FRAME_STATS = ^TCOMPOSITION_FRAME_STATS;
+
+  { tagCOMPOSITION_TARGET_ID }
+
+  tagCOMPOSITION_TARGET_ID = record
+  public
+    displayAdapterLuid: TLUID;
+    renderAdapterLuid: TLUID;
+    vidPnSourceId: UINT;
+    vidPnTargetId: UINT;
+    uniqueId: UINT;
+  public
+    class operator =(lhs: tagCOMPOSITION_TARGET_ID; rhs: tagCOMPOSITION_TARGET_ID): boolean;
+  end;
+
+  TCOMPOSITION_TARGET_ID = tagCOMPOSITION_TARGET_ID;
+  PCOMPOSITION_TARGET_ID = ^TCOMPOSITION_TARGET_ID;
+
+{ tagCOMPOSITION_TARGET_ID }
+
+class operator tagCOMPOSITION_TARGET_ID.=(lhs: tagCOMPOSITION_TARGET_ID;
+  rhs: tagCOMPOSITION_TARGET_ID): boolean;
+begin
+  Result := ((lhs.displayAdapterLuid.LowPart = rhs.displayAdapterLuid.LowPart) and (lhs.displayAdapterLuid.HighPart = rhs.displayAdapterLuid.HighPart) and (lhs.renderAdapterLuid.LowPart =
+    rhs.renderAdapterLuid.LowPart) and (lhs.renderAdapterLuid.HighPart = rhs.renderAdapterLuid.HighPart) and (lhs.vidPnSourceId = rhs.vidPnSourceId) and (lhs.vidPnTargetId = rhs.vidPnTargetId) and
+    ((lhs.uniqueId = rhs.uniqueId) or (lhs.uniqueId = 0) or (rhs.uniqueId = 0)));
+end;
+
+type
+
+  { tagCOMPOSITION_STATS }
+
+  tagCOMPOSITION_STATS = record
+    presentCount: UINT;
+    refreshCount: UINT;
+    virtualRefreshCount: UINT;
+    time: uint64;
+  end;
+
+  TCOMPOSITION_STATS = tagCOMPOSITION_STATS;
+  PCOMPOSITION_STATS = ^TCOMPOSITION_STATS;
+
+  { tagCOMPOSITION_TARGET_STATS }
+
+  tagCOMPOSITION_TARGET_STATS = record
+    outstandingPresents: UINT;
+    presentTime: uint64;
+    vblankDuration: uint64;
+    presentedStats: TCOMPOSITION_STATS;
+    completedStats: TCOMPOSITION_STATS;
+  end;
+
+  TCOMPOSITION_TARGET_STATS = tagCOMPOSITION_TARGET_STATS;
+  PCOMPOSITION_TARGET_STATS = ^TCOMPOSITION_TARGET_STATS;
+
+  { IDCompositionSurface }
+
+  IDCompositionSurface = interface(IUnknown)
+    ['{bb8a4953-2c99-4f5a-96f5-4819027fa3ac}']
+    function BeginDraw(updateRect: PRECT; iid: REFIID; out updateObject;
+        updateOffset: PPOINT): HRESULT; stdcall;
+    function EndDraw(): HRESULT; stdcall;
+    function SuspendDraw(): HRESULT; stdcall;
+    function ResumeDraw(): HRESULT; stdcall;
+    function Scroll(scrollRect: PRECT; clipRect: PRECT; offsetX: int32;
+        offsetY: int32): HRESULT; stdcall;
+  end;
+
+  { IDCompositionVirtualSurface }
+
+  IDCompositionVirtualSurface = interface(IDCompositionSurface)
+    ['{ae471c51-5f53-4a24-8d3e-d0c39c30b3f0}']
+    function Resize(Width: UINT; Height: UINT): HRESULT; stdcall;
+    function Trim(rectangles: PRECT; Count: UINT): HRESULT; stdcall;
+  end;
+
+  TDXGI_ALPHA_MODE = (
+    DXGI_ALPHA_MODE_UNSPECIFIED = 0,
+    DXGI_ALPHA_MODE_PREMULTIPLIED = 1,
+    DXGI_ALPHA_MODE_STRAIGHT = 2,
+    DXGI_ALPHA_MODE_IGNORE = 3,
+    DXGI_ALPHA_MODE_FORCE_DWORD = $ffffffff
+  );
+
+  { IDCompositionSurfaceFactory }
+
+  IDCompositionSurfaceFactory = interface(IUnknown)
+    ['{e334bc12-3937-4e02-85eb-fcf4eb30d2c8}']
+    function CreateSurface(Width: UINT; Height: UINT; pixelFormat: TDXGI_FORMAT;
+        alphaMode: TDXGI_ALPHA_MODE; out surface: IDCompositionSurface): HRESULT; stdcall;
+    function CreateVirtualSurface(initialWidth: UINT; initialHeight: UINT;
+        pixelFormat: TDXGI_FORMAT; alphaMode: TDXGI_ALPHA_MODE;
+        out virtualSurface: IDCompositionVirtualSurface): HRESULT; stdcall;
+  end;
+
+  IDCompositionAnimation = interface;
+  PIDCompositionAnimation = ^IDCompositionAnimation;
+
+  { IDCompositionAnimation }
+
+  IDCompositionAnimation = interface(IUnknown)
+    ['{cbfd91d9-51b2-45e4-b3de-d19ccfb863c5}']
+    function Reset(): HRESULT; stdcall;
+    function SetAbsoluteBeginTime(beginTime: LARGE_INTEGER): HRESULT; stdcall;
+    function AddCubic(beginOffset: double; constantCoefficient: single;
+      linearCoefficient: single; quadraticCoefficient: single;
+      cubicCoefficient: single): HRESULT; stdcall;
+    function AddSinusoidal(beginOffset: double; bias: single; amplitude: single;
+        frequency: single; phase: single): HRESULT; stdcall;
+    function AddRepeat(beginOffset: double; durationToRepeat: double): HRESULT; stdcall;
+    function _End(endOffset: double; endValue: single): HRESULT; stdcall;
+  end;
+
+  IDCompositionVisual = interface;
+
+  { IDCompositionTarget }
+
+  IDCompositionTarget = interface(IUnknown)
+    ['{eacdd04c-117e-4e17-88f4-d1b12b0e3d89}']
+    function SetRoot(visual: IDCompositionVisual): HRESULT; stdcall;
+  end;
+
+  { IDCompositionClip }
+
+  IDCompositionClip = interface(IUnknown)
+    ['{64ac3703-9d3f-45ec-a109-7cac0e7a13a7}']
+  end;
+
+  { IDCompositionRectangleClip }
+
+  IDCompositionRectangleClip = interface(IDCompositionClip)
+    ['{9842ad7d-d9cf-4908-aed7-48b51da5e7c2}']
+    function SetLeft(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetLeft(left: single): HRESULT; stdcall;
+    function SetTop(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetTop(top: single): HRESULT; stdcall;
+    function SetRight(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetRight(right: single): HRESULT; stdcall;
+    function SetBottom(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBottom(bottom: single): HRESULT; stdcall;
+    function SetTopLeftRadiusX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetTopLeftRadiusX(radius: single): HRESULT; stdcall;
+    function SetTopLeftRadiusY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetTopLeftRadiusY(radius: single): HRESULT; stdcall;
+    function SetTopRightRadiusX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetTopRightRadiusX(radius: single): HRESULT; stdcall;
+    function SetTopRightRadiusY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetTopRightRadiusY(radius: single): HRESULT; stdcall;
+    function SetBottomLeftRadiusX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBottomLeftRadiusX(radius: single): HRESULT; stdcall;
+    function SetBottomLeftRadiusY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBottomLeftRadiusY(radius: single): HRESULT; stdcall;
+    function SetBottomRightRadiusX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBottomRightRadiusX(radius: single): HRESULT; stdcall;
+    function SetBottomRightRadiusY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBottomRightRadiusY(radius: single): HRESULT; stdcall;
+  end;
+
+  IDCompositionEffect = interface;
+  IDCompositionTransform = interface;
+
+  { IDCompositionVisual }
+
+  IDCompositionVisual = interface(IUnknown)
+    ['{4d93059d-097b-4651-9a60-f0f25116e2f3}']
+    function SetOffsetX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOffsetX(offsetX: single): HRESULT; stdcall;
+    function SetOffsetY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOffsetY(offsetY: single): HRESULT; stdcall;
+    function SetTransform(matrix: TD2D_MATRIX_3X2_F): HRESULT; stdcall;
+    function SetTransform(transform: IDCompositionTransform): HRESULT; stdcall;
+    function SetTransformParent(visual: IDCompositionVisual): HRESULT; stdcall;
+    function SetEffect(effect: IDCompositionEffect): HRESULT; stdcall;
+    function SetBitmapInterpolationMode(interpolationMode: TDCOMPOSITION_BITMAP_INTERPOLATION_MODE): HRESULT; stdcall;
+    function SetBorderMode(borderMode: TDCOMPOSITION_BORDER_MODE): HRESULT; stdcall;
+    function SetClip(rect: TD2D_RECT_F): HRESULT; stdcall;
+    function SetClip(clip: IDCompositionClip): HRESULT; stdcall;
+    function SetContent(content: IUnknown): HRESULT; stdcall;
+    function AddVisual(visual: IDCompositionVisual; insertAbove: boolean;
+        referenceVisual: IDCompositionVisual): HRESULT; stdcall;
+    function RemoveVisual(visual: IDCompositionVisual): HRESULT; stdcall;
+    function RemoveAllVisuals(): HRESULT; stdcall;
+    function SetCompositeMode(compositeMode: TDCOMPOSITION_COMPOSITE_MODE): HRESULT; stdcall;
+  end;
+
+  { IDCompositionVisual2 }
+
+  IDCompositionVisual2 = interface(IDCompositionVisual)
+    ['{e8de1639-4331-4b26-bc5f-6a321d347a85}']
+    function SetOpacityMode(mode: TDCOMPOSITION_OPACITY_MODE): HRESULT; stdcall;
+    function SetBackFaceVisibility(visibility: TDCOMPOSITION_BACKFACE_VISIBILITY): HRESULT; stdcall;
+  end;
+
+  { IDCompositionVisualDebug }
+
+  IDCompositionVisualDebug = interface(IDCompositionVisual2)
+    ['{fed2b808-5eb4-43a0-aea3-35f65280f91b}']
+    function EnableHeatMap(color: TD2D1_COLOR_F): HRESULT; stdcall;
+    function DisableHeatMap(): HRESULT; stdcall;
+    function EnableRedrawRegions(): HRESULT; stdcall;
+    function DisableRedrawRegions(): HRESULT; stdcall;
+  end;
+
+  IDCompositionTransform3D = interface;
+
+  { IDCompositionVisual3 }
+
+  IDCompositionVisual3 = interface(IDCompositionVisualDebug)
+    ['{2775f462-b6c1-4015-b0be-b3e7d6a4976d}']
+    function SetDepthMode(mode: TDCOMPOSITION_DEPTH_MODE): HRESULT; stdcall;
+    function SetOffsetZ(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOffsetZ(offsetZ: single): HRESULT; stdcall;
+    function SetOpacity(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOpacity(opacity: single): HRESULT; stdcall;
+    function SetTransform(matrix: TD2D_MATRIX_4X4_F): HRESULT; stdcall;
+    function SetTransform(transform: IDCompositionTransform3D): HRESULT; stdcall;
+    function SetVisible(Visible: boolean): HRESULT; stdcall;
+  end;
+
+  { IDCompositionEffect }
+
+  IDCompositionEffect = interface(IUnknown)
+    ['{ec81b08f-bfcb-4e8d-b193-a915587999e8}']
+  end;
+
+  { IDCompositionTransform3D }
+
+  IDCompositionTransform3D = interface(IDCompositionEffect)
+    ['{71185722-246b-41f2-aad1-0443f7f4bfc2}']
+  end;
+
+  PIDCompositionTransform3D = ^IDCompositionTransform3D;
+
+  { IDCompositionTransform }
+
+  IDCompositionTransform = interface(IDCompositionTransform3D)
+    ['{fd55faa7-37e0-4c20-95d2-9be45bc33f55}']
+  end;
+
+  PIDCompositionTransform = ^IDCompositionTransform;
+
+  { IDCompositionTranslateTransform }
+
+  IDCompositionTranslateTransform = interface(IDCompositionTransform)
+    ['{06791122-C6F0-417d-8323-269E987F5954}']
+    function SetOffsetX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOffsetX(offsetX: single): HRESULT; stdcall;
+    function SetOffsetY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOffsetY(offsetY: single): HRESULT; stdcall;
+  end;
+
+  { IDCompositionScaleTransform }
+
+  IDCompositionScaleTransform = interface(IDCompositionTransform)
+    ['{71fde914-40ef-45ef-bd51-68b037c339f9}']
+    function SetScaleX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetScaleX(scaleX: single): HRESULT; stdcall;
+    function SetScaleY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetScaleY(scaleY: single): HRESULT; stdcall;
+    function SetCenterX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterX(centerX: single): HRESULT; stdcall;
+    function SetCenterY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterY(centerY: single): HRESULT; stdcall;
+  end;
+
+  { IDCompositionRotateTransform }
+
+  IDCompositionRotateTransform = interface(IDCompositionTransform)
+    ['{641ed83c-ae96-46c5-90dc-32774cc5c6d5}']
+    function SetAngle(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAngle(angle: single): HRESULT; stdcall;
+    function SetCenterX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterX(centerX: single): HRESULT; stdcall;
+    function SetCenterY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterY(centerY: single): HRESULT; stdcall;
+  end;
+
+  { IDCompositionSkewTransform }
+
+  IDCompositionSkewTransform = interface(IDCompositionTransform)
+    ['{e57aa735-dcdb-4c72-9c61-0591f58889ee}']
+    function SetAngleX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAngleX(angleX: single): HRESULT; stdcall;
+    function SetAngleY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAngleY(angleY: single): HRESULT; stdcall;
+    function SetCenterX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterX(centerX: single): HRESULT; stdcall;
+    function SetCenterY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterY(centerY: single): HRESULT; stdcall;
+  end;
+
+  { IDCompositionMatrixTransform }
+
+  IDCompositionMatrixTransform = interface(IDCompositionTransform)
+    ['{16cdff07-c503-419c-83f2-0965c7af1fa6}']
+    function SetMatrix(matrix: TD2D_MATRIX_3X2_F): HRESULT; stdcall;
+    function SetMatrixElement(row: int32; column: int32; Value: single): HRESULT; stdcall;
+    function SetMatrixElement(row: int32; column: int32;
+        animation: IDCompositionAnimation): HRESULT; stdcall;
+  end;
+
+  { IDCompositionEffectGroup }
+
+  IDCompositionEffectGroup = interface(IDCompositionEffect)
+    ['{a7929a74-e6b2-4bd6-8b95-4040119ca34d}']
+    function SetOpacity(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOpacity(opacity: single): HRESULT; stdcall;
+    function SetTransform3D(transform3D: IDCompositionTransform3D): HRESULT; stdcall;
+  end;
+
+  { IDCompositionTranslateTransform3D }
+
+  IDCompositionTranslateTransform3D = interface(IDCompositionTransform3D)
+    ['{91636d4b-9ba1-4532-aaf7-e3344994d788}']
+    function SetOffsetX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOffsetX(offsetX: single): HRESULT; stdcall;
+    function SetOffsetY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOffsetY(offsetY: single): HRESULT; stdcall;
+    function SetOffsetZ(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOffsetZ(offsetZ: single): HRESULT; stdcall;
+  end;
+
+  { IDCompositionScaleTransform3D }
+
+  IDCompositionScaleTransform3D = interface(IDCompositionTransform3D)
+    ['{2a9e9ead-364b-4b15-a7c4-a1997f78b389}']
+    function SetScaleX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetScaleX(scaleX: single): HRESULT; stdcall;
+    function SetScaleY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetScaleY(scaleY: single): HRESULT; stdcall;
+    function SetScaleZ(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetScaleZ(scaleZ: single): HRESULT; stdcall;
+    function SetCenterX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterX(centerX: single): HRESULT; stdcall;
+    function SetCenterY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterY(centerY: single): HRESULT; stdcall;
+    function SetCenterZ(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterZ(centerZ: single): HRESULT; stdcall;
+  end;
+
+  { IDCompositionRotateTransform3D }
+
+  IDCompositionRotateTransform3D = interface(IDCompositionTransform3D)
+    ['{d8f5b23f-d429-4a91-b55a-d2f45fd75b18}']
+    function SetAngle(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAngle(angle: single): HRESULT; stdcall;
+    function SetAxisX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAxisX(axisX: single): HRESULT; stdcall;
+    function SetAxisY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAxisY(axisY: single): HRESULT; stdcall;
+    function SetAxisZ(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAxisZ(axisZ: single): HRESULT; stdcall;
+    function SetCenterX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterX(centerX: single): HRESULT; stdcall;
+    function SetCenterY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterY(centerY: single): HRESULT; stdcall;
+    function SetCenterZ(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCenterZ(centerZ: single): HRESULT; stdcall;
+  end;
+
+  { IDCompositionMatrixTransform3D }
+
+  IDCompositionMatrixTransform3D = interface(IDCompositionTransform3D)
+    ['{4b3363f0-643b-41b7-b6e0-ccf22d34467c}']
+    function SetMatrix(matrix: TD3DMATRIX): HRESULT; stdcall;
+    function SetMatrixElement(row: int32; column: int32; Value: single): HRESULT; stdcall;
+    function SetMatrixElement(row: int32; column: int32;
+        animation: IDCompositionAnimation): HRESULT; stdcall;
+  end;
+
+  { IDCompositionDevice2 }
+
+  IDCompositionDevice2 = interface(IUnknown)
+    ['{75f6468d-1b8e-447c-9bc6-75fea80b5b25}']
+    function Commit(): HRESULT; stdcall;
+    function WaitForCommitCompletion(): HRESULT; stdcall;
+    function GetFrameStatistics(statistics: PDCOMPOSITION_FRAME_STATISTICS): HRESULT; stdcall;
+    function CreateVisual(out visual: IDCompositionVisual2): HRESULT; stdcall;
+    function CreateSurfaceFactory(renderingDevice: IUnknown;
+        out surfaceFactory: IDCompositionSurfaceFactory): HRESULT; stdcall;
+    function CreateSurface(Width: UINT; Height: UINT; pixelFormat: TDXGI_FORMAT;
+        alphaMode: TDXGI_ALPHA_MODE; out surface: IDCompositionSurface): HRESULT; stdcall;
+    function CreateVirtualSurface(initialWidth: UINT; initialHeight: UINT;
+        pixelFormat: TDXGI_FORMAT; alphaMode: TDXGI_ALPHA_MODE;
+        out virtualSurface: IDCompositionVirtualSurface): HRESULT; stdcall;
+    function CreateTranslateTransform(out translateTransform: IDCompositionTranslateTransform): HRESULT; stdcall;
+    function CreateScaleTransform(out scaleTransform: IDCompositionScaleTransform): HRESULT; stdcall;
+    function CreateRotateTransform(out rotateTransform: IDCompositionRotateTransform): HRESULT; stdcall;
+    function CreateSkewTransform(out skewTransform: IDCompositionSkewTransform): HRESULT; stdcall;
+    function CreateMatrixTransform(out matrixTransform: IDCompositionMatrixTransform): HRESULT; stdcall;
+    function CreateTransformGroup(transforms: PIDCompositionTransform; elements: UINT;
+        out transformGroup: IDCompositionTransform): HRESULT; stdcall;
+    function CreateTranslateTransform3D(out translateTransform3D: IDCompositionTranslateTransform3D): HRESULT; stdcall;
+    function CreateScaleTransform3D(out scaleTransform3D: IDCompositionScaleTransform3D): HRESULT; stdcall;
+    function CreateRotateTransform3D(out rotateTransform3D: IDCompositionRotateTransform3D): HRESULT; stdcall;
+    function CreateMatrixTransform3D(out matrixTransform3D: IDCompositionMatrixTransform3D): HRESULT; stdcall;
+    function CreateTransform3DGroup(transforms3D: PIDCompositionTransform3D; elements: UINT;
+        out transform3DGroup: IDCompositionTransform3D): HRESULT; stdcall;
+    function CreateEffectGroup(out effectGroup: IDCompositionEffectGroup): HRESULT; stdcall;
+    function CreateRectangleClip(out clip: IDCompositionRectangleClip): HRESULT; stdcall;
+    function CreateAnimation(out animation: IDCompositionAnimation): HRESULT; stdcall;
+  end;
+
+  { IDCompositionDesktopDevice }
+
+  IDCompositionDesktopDevice = interface(IDCompositionDevice2)
+    ['{5f4633fe-1e08-4cb8-8c75-ce24333f5602}']
+    function CreateTargetForHwnd(hwnd: HWND; topmost: boolean;
+        out target: IDCompositionTarget): HRESULT; stdcall;
+    function CreateSurfaceFromHandle(handle: HANDLE; out surface: IUnknown): HRESULT; stdcall;
+    function CreateSurfaceFromHwnd(hwnd: HWND; out surface: IUnknown): HRESULT; stdcall;
+  end;
+
+  { IDCompositionFilterEffect }
+
+  IDCompositionFilterEffect = interface(IDCompositionEffect)
+    ['{30C421D5-8CB2-4E9F-B133-37BE270D4AC2}']
+    function SetInput(index: UINT; input: IUnknown; flags: UINT): HRESULT; stdcall;
+  end;
+
+  { IDCompositionGaussianBlurEffect }
+
+  IDCompositionGaussianBlurEffect = interface(IDCompositionFilterEffect)
+    ['{45d4d0b7-1bd4-454e-8894-2bfa68443033}']
+    function SetStandardDeviation(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetStandardDeviation(amount: single): HRESULT; stdcall;
+    function SetBorderMode(mode: TD2D1_BORDER_MODE): HRESULT; stdcall;
+  end;
+
+  { IDCompositionBrightnessEffect }
+
+  IDCompositionBrightnessEffect = interface(IDCompositionFilterEffect)
+    ['{6027496e-cb3a-49ab-934f-d798da4f7da6}']
+    function SetWhitePoint(whitePoint: TD2D1_VECTOR_2F): HRESULT; stdcall;
+    function SetBlackPoint(blackPoint: TD2D1_VECTOR_2F): HRESULT; stdcall;
+    function SetWhitePointX(whitePointX: single): HRESULT; stdcall;
+    function SetWhitePointX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetWhitePointY(whitePointY: single): HRESULT; stdcall;
+    function SetWhitePointY(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBlackPointX(blackPointX: single): HRESULT; stdcall;
+    function SetBlackPointX(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBlackPointY(blackPointY: single): HRESULT; stdcall;
+    function SetBlackPointY(animation: IDCompositionAnimation): HRESULT; stdcall;
+  end;
+
+  { IDCompositionColorMatrixEffect }
+
+  IDCompositionColorMatrixEffect = interface(IDCompositionFilterEffect)
+    ['{c1170a22-3ce2-4966-90d4-55408bfc84c4}']
+    function SetMatrix(matrix: TD2D1_MATRIX_5X4_F): HRESULT; stdcall;
+    function SetMatrixElement(row: int32; column: int32; Value: single): HRESULT; stdcall;
+    function SetMatrixElement(row: int32; column: int32;
+        animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAlphaMode(mode: TD2D1_COLORMATRIX_ALPHA_MODE): HRESULT; stdcall;
+    function SetClampOutput(clamp: boolean): HRESULT; stdcall;
+  end;
+
+  { IDCompositionShadowEffect }
+
+  IDCompositionShadowEffect = interface(IDCompositionFilterEffect)
+    ['{4ad18ac0-cfd2-4c2f-bb62-96e54fdb6879}']
+    function SetStandardDeviation(amount: single): HRESULT; stdcall;
+    function SetStandardDeviation(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetColor(color: TD2D1_VECTOR_4F): HRESULT; stdcall;
+    function SetRed(amount: single): HRESULT; stdcall;
+    function SetRed(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetGreen(amount: single): HRESULT; stdcall;
+    function SetGreen(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBlue(amount: single): HRESULT; stdcall;
+    function SetBlue(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAlpha(amount: single): HRESULT; stdcall;
+    function SetAlpha(animation: IDCompositionAnimation): HRESULT; stdcall;
+  end;
+
+  { IDCompositionHueRotationEffect }
+
+  IDCompositionHueRotationEffect = interface(IDCompositionFilterEffect)
+    ['{6db9f920-0770-4781-b0c6-381912f9d167}']
+    function SetAngle(amountDegrees: single): HRESULT; stdcall;
+    function SetAngle(animation: IDCompositionAnimation): HRESULT; stdcall;
+  end;
+
+  { IDCompositionSaturationEffect }
+
+  IDCompositionSaturationEffect = interface(IDCompositionFilterEffect)
+    ['{a08debda-3258-4fa4-9f16-9174d3fe93b1}']
+    function SetSaturation(ratio: single): HRESULT; stdcall;
+    function SetSaturation(animation: IDCompositionAnimation): HRESULT; stdcall;
+  end;
+
+  { IDCompositionTurbulenceEffect }
+
+  IDCompositionTurbulenceEffect = interface(IDCompositionFilterEffect)
+    ['{a6a55bda-c09c-49f3-9193-a41922c89715}']
+    function SetOffset(offset: TD2D1_VECTOR_2F): HRESULT; stdcall;
+    function SetBaseFrequency(frequency: TD2D1_VECTOR_2F): HRESULT; stdcall;
+    function SetSize(size: TD2D1_VECTOR_2F): HRESULT; stdcall;
+    function SetNumOctaves(numOctaves: UINT): HRESULT; stdcall;
+    function SetSeed(seed: UINT): HRESULT; stdcall;
+    function SetNoise(noise: TD2D1_TURBULENCE_NOISE): HRESULT; stdcall;
+    function SetStitchable(stitchable: boolean): HRESULT; stdcall;
+  end;
+
+  { IDCompositionLinearTransferEffect }
+
+  IDCompositionLinearTransferEffect = interface(IDCompositionFilterEffect)
+    ['{4305ee5b-c4a0-4c88-9385-67124e017683}']
+    function SetRedYIntercept(redYIntercept: single): HRESULT; stdcall;
+    function SetRedYIntercept(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetRedSlope(redSlope: single): HRESULT; stdcall;
+    function SetRedSlope(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetRedDisable(redDisable: boolean): HRESULT; stdcall;
+    function SetGreenYIntercept(greenYIntercept: single): HRESULT; stdcall;
+    function SetGreenYIntercept(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetGreenSlope(greenSlope: single): HRESULT; stdcall;
+    function SetGreenSlope(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetGreenDisable(greenDisable: boolean): HRESULT; stdcall;
+    function SetBlueYIntercept(blueYIntercept: single): HRESULT; stdcall;
+    function SetBlueYIntercept(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBlueSlope(blueSlope: single): HRESULT; stdcall;
+    function SetBlueSlope(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBlueDisable(blueDisable: boolean): HRESULT; stdcall;
+    function SetAlphaYIntercept(alphaYIntercept: single): HRESULT; stdcall;
+    function SetAlphaYIntercept(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAlphaSlope(alphaSlope: single): HRESULT; stdcall;
+    function SetAlphaSlope(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAlphaDisable(alphaDisable: boolean): HRESULT; stdcall;
+    function SetClampOutput(clampOutput: boolean): HRESULT; stdcall;
+  end;
+
+  { IDCompositionTableTransferEffect }
+
+  IDCompositionTableTransferEffect = interface(IDCompositionFilterEffect)
+    ['{9b7e82e2-69c5-4eb4-a5f5-a7033f5132cd}']
+    function SetRedTable(tableValues: Psingle; Count: UINT): HRESULT; stdcall;
+    function SetGreenTable(tableValues: Psingle; Count: UINT): HRESULT; stdcall;
+    function SetBlueTable(tableValues: Psingle; Count: UINT): HRESULT; stdcall;
+    function SetAlphaTable(tableValues: Psingle; Count: UINT): HRESULT; stdcall;
+    function SetRedDisable(redDisable: boolean): HRESULT; stdcall;
+    function SetGreenDisable(greenDisable: boolean): HRESULT; stdcall;
+    function SetBlueDisable(blueDisable: boolean): HRESULT; stdcall;
+    function SetAlphaDisable(alphaDisable: boolean): HRESULT; stdcall;
+    function SetClampOutput(clampOutput: boolean): HRESULT; stdcall;
+    function SetRedTableValue(index: UINT; Value: single): HRESULT; stdcall;
+    function SetRedTableValue(index: UINT; animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetGreenTableValue(index: UINT; Value: single): HRESULT; stdcall;
+    function SetGreenTableValue(index: UINT; animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetBlueTableValue(index: UINT; Value: single): HRESULT; stdcall;
+    function SetBlueTableValue(index: UINT; animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetAlphaTableValue(index: UINT; Value: single): HRESULT; stdcall;
+    function SetAlphaTableValue(index: UINT; animation: IDCompositionAnimation): HRESULT; stdcall;
+  end;
+
+  { IDCompositionCompositeEffect }
+
+  IDCompositionCompositeEffect = interface(IDCompositionFilterEffect)
+    ['{576616c0-a231-494d-a38d-00fd5ec4db46}']
+    function SetMode(mode: TD2D1_COMPOSITE_MODE): HRESULT; stdcall;
+  end;
+
+  { IDCompositionBlendEffect }
+
+  IDCompositionBlendEffect = interface(IDCompositionFilterEffect)
+    ['{33ecdc0a-578a-4a11-9c14-0cb90517f9c5}']
+    function SetMode(mode: TD2D1_BLEND_MODE): HRESULT; stdcall;
+  end;
+
+  { IDCompositionArithmeticCompositeEffect }
+
+  IDCompositionArithmeticCompositeEffect = interface(IDCompositionFilterEffect)
+    ['{3b67dfa8-e3dd-4e61-b640-46c2f3d739dc}']
+    function SetCoefficients(coefficients: TD2D1_VECTOR_4F): HRESULT; stdcall;
+    function SetClampOutput(clampoutput: boolean): HRESULT; stdcall;
+    function SetCoefficient1(Coeffcient1: single): HRESULT; stdcall;
+    function SetCoefficient1(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCoefficient2(Coefficient2: single): HRESULT; stdcall;
+    function SetCoefficient2(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCoefficient3(Coefficient3: single): HRESULT; stdcall;
+    function SetCoefficient3(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetCoefficient4(Coefficient4: single): HRESULT; stdcall;
+    function SetCoefficient4(animation: IDCompositionAnimation): HRESULT; stdcall;
+  end;
+
+  { IDCompositionAffineTransform2DEffect }
+
+  IDCompositionAffineTransform2DEffect = interface(IDCompositionFilterEffect)
+    ['{0b74b9e8-cdd6-492f-bbbc-5ed32157026d}']
+    function SetInterpolationMode(interpolationMode: TD2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE): HRESULT; stdcall;
+    function SetBorderMode(borderMode: TD2D1_BORDER_MODE): HRESULT; stdcall;
+    function SetTransformMatrix(transformMatrix: TD2D1_MATRIX_3X2_F): HRESULT; stdcall;
+    function SetTransformMatrixElement(row: int32; column: int32; Value: single): HRESULT; stdcall;
+    function SetTransformMatrixElement(row: int32; column: int32;
+        animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetSharpness(sharpness: single): HRESULT; stdcall;
+    function SetSharpness(animation: IDCompositionAnimation): HRESULT; stdcall;
+  end;
+
+  { IDCompositionDevice3 }
+
+  IDCompositionDevice3 = interface(IDCompositionDevice2)
+    ['{0987cb06-f916-48bf-8d35-ce7641781bd9}']
+    function CreateGaussianBlurEffect(out gaussianBlurEffect: IDCompositionGaussianBlurEffect): HRESULT; stdcall;
+    function CreateBrightnessEffect(out brightnessEffect: IDCompositionBrightnessEffect): HRESULT; stdcall;
+    function CreateColorMatrixEffect(out colorMatrixEffect: IDCompositionColorMatrixEffect): HRESULT; stdcall;
+    function CreateShadowEffect(out shadowEffect: IDCompositionShadowEffect): HRESULT; stdcall;
+    function CreateHueRotationEffect(out hueRotationEffect: IDCompositionHueRotationEffect): HRESULT; stdcall;
+    function CreateSaturationEffect(out saturationEffect: IDCompositionSaturationEffect): HRESULT; stdcall;
+    function CreateTurbulenceEffect(out turbulenceEffect: IDCompositionTurbulenceEffect): HRESULT; stdcall;
+    function CreateLinearTransferEffect(out linearTransferEffect: IDCompositionLinearTransferEffect): HRESULT; stdcall;
+    function CreateTableTransferEffect(out tableTransferEffect: IDCompositionTableTransferEffect): HRESULT; stdcall;
+    function CreateCompositeEffect(out compositeEffect: IDCompositionCompositeEffect): HRESULT; stdcall;
+    function CreateBlendEffect(out blendEffect: IDCompositionBlendEffect): HRESULT; stdcall;
+    function CreateArithmeticCompositeEffect(out arithmeticCompositeEffect: IDCompositionArithmeticCompositeEffect): HRESULT; stdcall;
+    function CreateAffineTransform2DEffect(out affineTransform2dEffect: IDCompositionAffineTransform2DEffect): HRESULT; stdcall;
+  end;
+
+  TDXGI_SWAP_EFFECT = (
+    DXGI_SWAP_EFFECT_DISCARD = 0,
+    DXGI_SWAP_EFFECT_SEQUENTIAL = 1,
+    DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL = 3,
+    DXGI_SWAP_EFFECT_FLIP_DISCARD = 4
+  );
+
+  TDXGI_SWAP_CHAIN_FLAG = (
+    DXGI_SWAP_CHAIN_FLAG_NONPREROTATED = 1,
+    DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH = 2,
+    DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE = 4,
+    DXGI_SWAP_CHAIN_FLAG_RESTRICTED_CONTENT = 8,
+    DXGI_SWAP_CHAIN_FLAG_RESTRICT_SHARED_RESOURCE_DRIVER = 16,
+    DXGI_SWAP_CHAIN_FLAG_DISPLAY_ONLY = 32,
+    DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT = 64,
+    DXGI_SWAP_CHAIN_FLAG_FOREGROUND_LAYER = 128,
+    DXGI_SWAP_CHAIN_FLAG_FULLSCREEN_VIDEO = 256,
+    DXGI_SWAP_CHAIN_FLAG_YUV_VIDEO = 512,
+    DXGI_SWAP_CHAIN_FLAG_HW_PROTECTED = 1024,
+    DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING = 2048,
+    DXGI_SWAP_CHAIN_FLAG_RESTRICTED_TO_ALL_HOLOGRAPHIC_DISPLAYS = 4096
+  );
+
+  { TDXGI_SWAP_CHAIN_DESC }
+
+  TDXGI_SWAP_CHAIN_DESC = record
+    BufferDesc: TDXGI_MODE_DESC;
+    SampleDesc: TDXGI_SAMPLE_DESC;
+    BufferUsage: TDXGI_USAGE;
+    BufferCount: UINT;
+    OutputWindow: HWND;
+    Windowed: longbool;
+    SwapEffect: TDXGI_SWAP_EFFECT;
+    Flags: UINT;
+  end;
+
+  PDXGI_SWAP_CHAIN_DESC = ^TDXGI_SWAP_CHAIN_DESC;
+
+  { IDXGISwapChain }
+
+  IDXGISwapChain = interface(IDXGIDeviceSubObject)
+    ['{310d36a0-d2e7-4c0a-aa04-6a9d23b8886a}']
+    function Present(SyncInterval: UINT; Flags: UINT): HRESULT; stdcall;
+    function GetBuffer(Buffer: UINT; riid: REFIID; out ppSurface): HRESULT; stdcall;
+    function SetFullscreenState(Fullscreen: boolean; pTarget: IDXGIOutput): HRESULT; stdcall;
+    function GetFullscreenState(pFullscreen: Pboolean; ppTarget: PIDXGIOutput): HRESULT; stdcall;
+    function GetDesc(pDesc: PDXGI_SWAP_CHAIN_DESC): HRESULT; stdcall;
+    function ResizeBuffers(BufferCount: UINT; Width: UINT; Height: UINT;
+        NewFormat: TDXGI_FORMAT; SwapChainFlags: UINT): HRESULT; stdcall;
+    function ResizeTarget(pNewTargetParameters: PDXGI_MODE_DESC): HRESULT; stdcall;
+    function GetContainingOutput(out ppOutput: IDXGIOutput): HRESULT; stdcall;
+    function GetFrameStatistics(pStats: PDXGI_FRAME_STATISTICS): HRESULT; stdcall;
+    function GetLastPresentCount(pLastPresentCount: PUINT): HRESULT; stdcall;
+  end;
+
+
+  { IDXGIFactory }
+
+  IDXGIFactory = interface(IDXGIObject)
+    ['{7b7166ec-21c7-44ae-b21a-c9ae321ae369}']
+    function EnumAdapters(Adapter: UINT; out ppAdapter: IDXGIAdapter): HRESULT; stdcall;
+    function MakeWindowAssociation(WindowHandle: HWND; Flags: UINT): HRESULT; stdcall;
+    function GetWindowAssociation(pWindowHandle: PHANDLE): HRESULT; stdcall;
+    function CreateSwapChain(pDevice: IUnknown; pDesc: PDXGI_SWAP_CHAIN_DESC;
+        out ppSwapChain: IDXGISwapChain): HRESULT; stdcall;
+    function CreateSoftwareAdapter(Module: HMODULE; out ppAdapter: IDXGIAdapter): HRESULT; stdcall;
+  end;
+
+  { IDXGIFactory1 }
+
+  IDXGIFactory1 = interface(IDXGIFactory)
+    ['{770aae78-f26f-4dba-a829-253c83d1b387}']
+    function EnumAdapters1(Adapter: UINT; out ppAdapter: IDXGIAdapter1): HRESULT; stdcall;
+    function IsCurrent(): boolean; stdcall;
+  end;
+
+  TDXGI_SCALING = (
+    DXGI_SCALING_STRETCH = 0,
+    DXGI_SCALING_NONE = 1,
+    DXGI_SCALING_ASPECT_RATIO_STRETCH = 2
+  );
+
+  { TDXGI_SWAP_CHAIN_DESC1 }
+
+  TDXGI_SWAP_CHAIN_DESC1 = record
+    Width: UINT;
+    Height: UINT;
+    Format: TDXGI_FORMAT;
+    Stereo: boolean;
+    SampleDesc: TDXGI_SAMPLE_DESC;
+    BufferUsage: TDXGI_USAGE;
+    BufferCount: UINT;
+    Scaling: TDXGI_SCALING;
+    SwapEffect: TDXGI_SWAP_EFFECT;
+    AlphaMode: TDXGI_ALPHA_MODE;
+    Flags: UINT;
+  end;
+
+  PDXGI_SWAP_CHAIN_DESC1 = ^TDXGI_SWAP_CHAIN_DESC1;
+
+  { TDXGI_SWAP_CHAIN_FULLSCREEN_DESC }
+
+  TDXGI_SWAP_CHAIN_FULLSCREEN_DESC = record
+    RefreshRate: TDXGI_RATIONAL;
+    ScanlineOrdering: TDXGI_MODE_SCANLINE_ORDER;
+    Scaling: TDXGI_MODE_SCALING;
+    Windowed: longbool;
+  end;
+
+  PDXGI_SWAP_CHAIN_FULLSCREEN_DESC = ^TDXGI_SWAP_CHAIN_FULLSCREEN_DESC;
+
+  TDXGI_RGBA = TD3DCOLORVALUE;
+  PDXGI_RGBA = ^TDXGI_RGBA;
+
+  { TDXGI_PRESENT_PARAMETERS }
+
+  TDXGI_PRESENT_PARAMETERS = record
+    DirtyRectsCount: UINT;
+    pDirtyRects: PRECT;
+    pScrollRect: PRECT;
+    pScrollOffset: PPOINT;
+  end;
+
+  PDXGI_PRESENT_PARAMETERS = ^TDXGI_PRESENT_PARAMETERS;
+
+  { IDXGISwapChain1 }
+
+  IDXGISwapChain1 = interface(IDXGISwapChain)
+    ['{790a45f7-0d42-4876-983a-0a55cfe6f4aa}']
+    function GetDesc1(out pDesc: TDXGI_SWAP_CHAIN_DESC1): HResult; stdcall;
+    function GetFullscreenDesc(out pDesc: TDXGI_SWAP_CHAIN_FULLSCREEN_DESC): HResult; stdcall;
+    function GetHwnd(out pHwnd: HWND): HResult; stdcall;
+    function GetCoreWindow(refiid: TGUID; out ppUnk: pointer): HResult; stdcall;
+    function Present1(SyncInterval: UINT; PresentFlags: UINT;
+        pPresentParameters: PDXGI_PRESENT_PARAMETERS): HResult; stdcall;
+    function IsTemporaryMonoSupported(): longbool; stdcall;
+    function GetRestrictToOutput(out ppRestrictToOutput: IDXGIOutput): HResult; stdcall;
+    function SetBackgroundColor(pColor: PDXGI_RGBA): HResult; stdcall;
+    function GetBackgroundColor(out pColor: TDXGI_RGBA): HResult; stdcall;
+    function SetRotation(Rotation: TDXGI_MODE_ROTATION): HResult; stdcall;
+    function GetRotation(out pRotation: TDXGI_MODE_ROTATION): HResult; stdcall;
+  end;
+
+  { TDXGI_MATRIX_3X2_F }
+
+  TDXGI_MATRIX_3X2_F = record
+    _11: single;
+    _12: single;
+    _21: single;
+    _22: single;
+    _31: single;
+    _32: single;
+  end;
+
+  PDXGI_MATRIX_3X2_F = ^TDXGI_MATRIX_3X2_F;
+
+  { IDXGISwapChain2 }
+
+  IDXGISwapChain2 = interface(IDXGISwapChain1)
+    ['{a8be2ac4-199f-4946-b331-79599fb98de7}']
+    function SetSourceSize(Width: UINT; Height: UINT): HRESULT; stdcall;
+    function GetSourceSize(pWidth: PUINT; pHeight: PUINT): HRESULT; stdcall;
+    function SetMaximumFrameLatency(MaxLatency: UINT): HRESULT; stdcall;
+    function GetMaximumFrameLatency(pMaxLatency: PUINT): HRESULT; stdcall;
+
+    function GetFrameLatencyWaitableObject(): HANDLE; stdcall;
+
+    function SetMatrixTransform(pMatrix: PDXGI_MATRIX_3X2_F): HRESULT; stdcall;
+    function GetMatrixTransform(pMatrix: PDXGI_MATRIX_3X2_F): HRESULT; stdcall;
+  end;
+
+  TDXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG = (
+    DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT = $1,
+    DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_OVERLAY_PRESENT = $2
+  );
+
+  PDXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG = ^TDXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG;
+
+  TDXGI_COLOR_SPACE_TYPE = (
+    DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709 = 0,
+    DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709 = 1,
+    DXGI_COLOR_SPACE_RGB_STUDIO_G22_NONE_P709 = 2,
+    DXGI_COLOR_SPACE_RGB_STUDIO_G22_NONE_P2020 = 3,
+    DXGI_COLOR_SPACE_RESERVED = 4,
+    DXGI_COLOR_SPACE_YCBCR_FULL_G22_NONE_P709_X601 = 5,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P601 = 6,
+    DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P601 = 7,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709 = 8,
+    DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P709 = 9,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P2020 = 10,
+    DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P2020 = 11,
+    DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 = 12,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020 = 13,
+    DXGI_COLOR_SPACE_RGB_STUDIO_G2084_NONE_P2020 = 14,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_TOPLEFT_P2020 = 15,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_TOPLEFT_P2020 = 16,
+    DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P2020 = 17,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_GHLG_TOPLEFT_P2020 = 18,
+    DXGI_COLOR_SPACE_YCBCR_FULL_GHLG_TOPLEFT_P2020 = 19,
+    DXGI_COLOR_SPACE_RGB_STUDIO_G24_NONE_P709 = 20,
+    DXGI_COLOR_SPACE_RGB_STUDIO_G24_NONE_P2020 = 21,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_G24_LEFT_P709 = 22,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_G24_LEFT_P2020 = 23,
+    DXGI_COLOR_SPACE_YCBCR_STUDIO_G24_TOPLEFT_P2020 = 24,
+    DXGI_COLOR_SPACE_CUSTOM = longint($FFFFFFFF)
+  );
+
+  PDXGI_COLOR_SPACE_TYPE = ^TDXGI_COLOR_SPACE_TYPE;
+
+  { IDXGISwapChain3 }
+
+  IDXGISwapChain3 = interface(IDXGISwapChain2)
+    ['{94d99bdb-f1f8-4ab0-b236-7da0170edab1}']
+    function GetCurrentBackBufferIndex(): UINT; stdcall;
+    function CheckColorSpaceSupport(ColorSpace: TDXGI_COLOR_SPACE_TYPE;
+        pColorSpaceSupport: PUINT): HRESULT; stdcall;
+    function SetColorSpace1(ColorSpace: TDXGI_COLOR_SPACE_TYPE): HRESULT; stdcall;
+    function ResizeBuffers1(BufferCount: UINT; Width: UINT; Height: UINT;
+        Format: TDXGI_FORMAT; SwapChainFlags: UINT; pCreationNodeMask: PUINT;
+        ppPresentQueue: PIUnknown): HRESULT; stdcall;
+  end;
+
+  { IDXGIFactory2 }
+
+  IDXGIFactory2 = interface(IDXGIFactory1)
+    ['{50c83a1c-e072-4c48-87b0-3630fa36a6d0}']
+    function IsWindowedStereoEnabled(): boolean; stdcall;
+    function CreateSwapChainForHwnd(pDevice: IUnknown; hWnd: HWND;
+        pDesc: PDXGI_SWAP_CHAIN_DESC1; pFullscreenDesc: PDXGI_SWAP_CHAIN_FULLSCREEN_DESC;
+        pRestrictToOutput: IDXGIOutput; out ppSwapChain: IDXGISwapChain1): HRESULT; stdcall;
+    function CreateSwapChainForCoreWindow(pDevice: IUnknown; pWindow: IUnknown;
+        pDesc: PDXGI_SWAP_CHAIN_DESC1; pRestrictToOutput: IDXGIOutput;
+        out ppSwapChain: IDXGISwapChain1): HRESULT; stdcall;
+    function GetSharedResourceAdapterLuid(hResource: HANDLE; pLuid: PLUID): HRESULT; stdcall;
+    function RegisterStereoStatusWindow(WindowHandle: HWND; wMsg: UINT;
+        pdwCookie: PDWORD): HRESULT; stdcall;
+    function RegisterStereoStatusEvent(hEvent: HANDLE; pdwCookie: PDWORD): HRESULT; stdcall;
+    procedure UnregisterStereoStatus(dwCookie: DWORD); stdcall;
+    function RegisterOcclusionStatusWindow(WindowHandle: HWND; wMsg: UINT;
+        pdwCookie: PDWORD): HRESULT; stdcall;
+    function RegisterOcclusionStatusEvent(hEvent: HANDLE; pdwCookie: PDWORD): HRESULT; stdcall;
+    procedure UnregisterOcclusionStatus(dwCookie: DWORD); stdcall;
+    function CreateSwapChainForComposition(pDevice: IUnknown; pDesc: PDXGI_SWAP_CHAIN_DESC1;
+        pRestrictToOutput: IDXGIOutput; out ppSwapChain: IDXGISwapChain1): HRESULT; stdcall;
+end;
+
+  { IDXGIFactory3 }
+
+  IDXGIFactory3 = interface(IDXGIFactory2)
+    ['{25483823-cd46-4c7d-86ca-47aa95b837bd}']
+    function GetCreationFlags(): UINT; stdcall;
+  end;
+
+  { IDXGIFactory4 }
+
+  IDXGIFactory4 = interface(IDXGIFactory3)
+    ['{1bc6ea02-ef36-464f-bf0c-21ca39e5168a}']
+    function EnumAdapterByLuid(AdapterLuid: TLUID; riid: TGUID;
+        out ppvAdapter): HRESULT; stdcall;
+    function EnumWarpAdapter(riid: TGUID; out ppvAdapter): HRESULT; stdcall;
+  end;
+
+  TDXGI_FEATURE = (
+    DXGI_FEATURE_PRESENT_ALLOW_TEARING = 0
+  );
+
+  PDXGI_FEATURE = ^TDXGI_FEATURE;
+
+  { IDXGIFactory5 }
+
+  IDXGIFactory5 = interface(IDXGIFactory4)
+    ['{7632e1f5-ee65-4dca-87fd-84cd75f8838d}']
+    function CheckFeatureSupport(Feature: TDXGI_FEATURE;
+        pFeatureSupportData: pointer; FeatureSupportDataSize: UINT): HRESULT; stdcall;
+  end;
+
+
+  TDXGI_GPU_PREFERENCE = (
+    DXGI_GPU_PREFERENCE_UNSPECIFIED = 0,
+    DXGI_GPU_PREFERENCE_MINIMUM_POWER = Ord(DXGI_GPU_PREFERENCE_UNSPECIFIED) + 1,
+    DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE = Ord(DXGI_GPU_PREFERENCE_MINIMUM_POWER) + 1
+  );
+
+  PDXGI_GPU_PREFERENCE = ^TDXGI_GPU_PREFERENCE;
+
+  { IDXGIFactory6 }
+
+  IDXGIFactory6 = interface(IDXGIFactory5)
+    ['{c1b6694f-ff09-44a9-b03c-77900a0a1d17}']
+    function EnumAdapterByGpuPreference(Adapter: UINT;
+        GpuPreference: TDXGI_GPU_PREFERENCE; riid: REFIID;
+        out ppvAdapter): HRESULT; stdcall;
+  end;
+
+  { IDXGIFactory7 }
+
+  IDXGIFactory7 = interface(IDXGIFactory6)
+    ['{a4966eed-76db-44da-84c1-ee9a7afb20a8}']
+    function RegisterAdaptersChangedEvent(hEvent: HANDLE; pdwCookie: PDWORD): HRESULT; stdcall;
+    function UnregisterAdaptersChangedEvent(dwCookie: DWORD): HRESULT; stdcall;
+  end;
+
+function D3D11CreateDevice(Adapter: IDXGIAdapter; DriverType: TD3D_DRIVER_TYPE;
+  Software: HMODULE; Flags: LongWord; pFeatureLevels: PD3D_FEATURE_LEVEL;
+  FeatureLevels: LongWord; SDKVersion: LongWord; out Device: ID3D11Device;
+  pFeatureLevel: PD3D_FEATURE_LEVEL; out ImmediateContext: ID3D11DeviceContext
+  ): HResult; stdcall; external D3D11_DLL;
+function DCompositionCreateDevice2(dxgiDevice: IDXGIDevice;
+  iid: REFIID; out dcompositionDevice): HRESULT; stdcall; external DComp_DLL;
+function CreateDXGIFactory2(Flags: UINT; const riid: TGUID; out ppFactory): HRESULT;
+  stdcall; external 'dxgi.dll';
+
+var
+  GlobalD3D11Device: ID3D11Device = nil;
+  GlobalD3D11FeatureLevelSupported: TD3D_FEATURE_LEVEL = D3D_FEATURE_LEVEL_11_1;
+  GlobalD3D11DeviceContext: ID3D11DeviceContext = nil;
+  GlobalDXGIDevice: IDXGIDevice = nil;
+  GlobalDCompositionDevice: IDCompositionDesktopDevice = nil;
+  GlobalDXGIFactory: IDXGIFactory7 = nil;
+
+{ Window }
+
 type
 
   { tagMonitorInfo }
@@ -109,6 +5935,101 @@ type
   end;
 
   PGESTURECONFIG = ^GESTURECONFIG;
+
+  { TTopazWin32DXContext }
+
+  TTopazWin32DXContext = record
+  public
+    WindowHandle: THandle;
+    SwapChain: IDXGISwapChain1;
+    DCompTarget: IDCompositionTarget;
+    DCompVisual: IDCompositionVisual2;
+    RTV: ID3D11RenderTargetView;
+  public
+    procedure Init(const AHWND: THandle);
+    procedure Done;
+
+    procedure Resize(AWidth, AHeight: SizeInt);
+    procedure Paint;
+  end;
+
+{ TTopazWin32DXContext }
+
+procedure TTopazWin32DXContext.Init(const AHWND: THandle);
+var
+  WRect: TRect;
+  Desc: TDXGI_SWAP_CHAIN_DESC1;
+  BackBuffer: ID3D11Texture2D;
+begin
+  WindowHandle := AHWND;
+
+  GetClientRect(WindowHandle, WRect);
+
+  FillChar(Desc{%H-}, SizeOf(Desc), 0);
+  Desc.Width := WRect.Width;
+  Desc.Height := WRect.Height;
+  Desc.Format := DXGI_FORMAT_B8G8R8A8_UNORM;
+  Desc.BufferUsage := DXGI_USAGE_RENDER_TARGET_OUTPUT;
+  Desc.BufferCount := 2;
+  Desc.SampleDesc.Count := 1;
+  Desc.SwapEffect := DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+  Desc.AlphaMode := DXGI_ALPHA_MODE_PREMULTIPLIED;
+
+  GlobalDXGIFactory.CreateSwapChainForComposition(
+    GlobalD3D11Device, @Desc, nil, SwapChain
+  );
+
+  GlobalDCompositionDevice.CreateTargetForHwnd(
+    WindowHandle, True, DCompTarget
+  );
+
+  GlobalDCompositionDevice.CreateVisual(DCompVisual);
+
+  DCompVisual.SetContent(SwapChain);
+  DCompTarget.SetRoot(DCompVisual);
+
+  SwapChain.GetBuffer(0, ID3D11Texture2D, BackBuffer);
+  GlobalD3D11Device.CreateRenderTargetView(BackBuffer, nil, RTV);
+end;
+
+procedure TTopazWin32DXContext.Done;
+begin
+  WindowHandle := 0;
+  SwapChain := nil;
+  DCompTarget := nil;
+  DCompVisual := nil;
+  RTV := nil;
+end;
+
+procedure TTopazWin32DXContext.Resize(AWidth, AHeight: SizeInt);
+var
+  Desc: TDXGI_SWAP_CHAIN_DESC1;
+  BackBuffer: ID3D11Texture2D;
+begin
+  //if (AWidth <= 0) or (AHeight <= 0) or not Assigned(SwapChain) then
+  //  exit;
+  //
+  //RTV := nil;
+  //
+  //if Failed(SwapChain.ResizeBuffers1(0, AWidth, AHeight, DXGI_FORMAT_UNKNOWN, 0)) then
+  //  exit;
+  //
+  //SwapChain.GetBuffer(0, ID3D11Texture2D, BackBuffer);
+  //GlobalD3D11Device.CreateRenderTargetView(BackBuffer, nil, RTV);
+end;
+
+procedure TTopazWin32DXContext.Paint;
+var
+  Color: array[0..3] of Single = (0.5, 0.5, 0.5, 0.5);
+begin
+  if not Assigned(RTV) then
+    exit;
+
+  GlobalD3D11DeviceContext.OMSetRenderTargets(1, @RTV, nil);
+  GlobalD3D11DeviceContext.ClearRenderTargetView(RTV, @Color);
+
+  SwapChain.Present(1, 0);
+end;
 
 var
   GetDpiForWindow: function (AHandle: HWND): UINT; stdcall;
@@ -252,18 +6173,26 @@ type
 
   TTopazWin32WindowMetadata = packed record
   public
+    DXContext: TTopazWin32DXContext;
     GestureState: TTopazWin32GestureState;
     ClickCount: UInt16;
   public
     procedure Init;
+    procedure Done;
   end;
 
   PTopazWin32WindowMetadata = ^TTopazWin32WindowMetadata;
 
 procedure TTopazWin32WindowMetadata.Init;
 begin
+  FillChar(DXContext, SizeOf(DXContext), 0);
   FillChar(GestureState, SizeOf(GestureState), 0);
   ClickCount := 0;
+end;
+
+procedure TTopazWin32WindowMetadata.Done;
+begin
+  DXContext.Done;
 end;
 
 function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
@@ -359,22 +6288,27 @@ begin
       EndPaint(AHandle, pstruct);
 
       Self^.Base.SendEvent(TTopazUIEvent.Create(uiePaint, Self));
+
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Paint;
+
+      Result := 0;
+      exit;
     end;
     WM_NCCALCSIZE:
     if (AWParam <> 0) and Assigned(Self) and (Self^.Border.Style <> wbsPlain) and (not Self^.Titlebar.Visible) then begin
-      padding := Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
+      padding := 1;
       ncparams := {%H-}PNCCALCSIZEPARAMS(ALParam);
       sframe := TSize.Create(
         Self^.ScaleValue(GetSystemMetrics(SM_CXFRAME)),
         Self^.ScaleValue(GetSystemMetrics(SM_CYFRAME))
       );
 
-      ncparams^.rgrc[0].Right -= sframe.cx + padding;
-      ncparams^.rgrc[0].Left += sframe.cx + padding;
-      ncparams^.rgrc[0].Bottom -= sframe.cy + padding;
+      ncparams^.rgrc[0].Right -= padding;
+      ncparams^.rgrc[0].Left += padding;
+      ncparams^.rgrc[0].Bottom -= padding;
 
       if IsWindowMaximized(AHandle) then
-        ncparams^.rgrc[0].Top += padding;
+        ncparams^.rgrc[0].Top += Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
 
       exit(0);
     end;
@@ -445,6 +6379,9 @@ begin
     end;
     WM_SIZE, WM_SIZING: begin
       GetClientRect(AHandle, wrect);
+
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Resize(wrect.Width, wrect.Height);
+
       InvalidateRect(AHandle, wrect, true);
 
       Self^.Base.Box.Width := Round(DescaleValue(Self^.Base.Handle, wrect.Width));
@@ -572,70 +6509,237 @@ begin
       if Self^.Base.SendEvent(EventEx) then
         exit(0);
     end;
+
+
   end;
 
   Result := DefWindowProcW(AHandle, AMessage, AWParam, ALParam);
 end;
 
-procedure InitializeUI;
-var
-  wndcls: WNDCLASSEXW;
-  icc: TINITCOMMONCONTROLSEX;
-  libh: TLibHandle = NilHandle;
-begin
-  InitDwmLibrary;
+type
 
-  FillChar(icc{%H-}, SizeOf(icc), 0);
-  icc.dwSize := SizeOf(icc);
-  icc.dwICC := ICC_LISTVIEW_CLASSES or ICC_TREEVIEW_CLASSES or ICC_BAR_CLASSES
-    or ICC_TAB_CLASSES or ICC_UPDOWN_CLASS or ICC_PROGRESS_CLASS
-    or ICC_HOTKEY_CLASS or ICC_ANIMATE_CLASS or ICC_DATE_CLASSES
-    or ICC_USEREX_CLASSES or ICC_COOL_CLASSES or ICC_INTERNET_CLASSES
-    or ICC_PAGESCROLLER_CLASS or ICC_NATIVEFNTCTL_CLASS or ICC_STANDARD_CLASSES
-    or ICC_LINK_CLASS;
-  InitCommonControlsEx(icc);
+  TTopazWin32MenuItemNode = class;
+  TTopazWin32MenuItemNodes = class(specialize TFPGObjectList<TTopazWin32MenuItemNode>);
 
-  FillChar(wndcls{%H-}, SizeOf(WNDCLASSEXW), 0);
-  wndcls.cbSize := SizeOf(WNDCLASSEXW);
-  wndcls.lpszClassName := TOPAZ_WND_CLASS_NAME;
-  wndcls.style := CS_HREDRAW or CS_VREDRAW;
-  wndcls.hbrBackground := GetStockObject(WHITE_BRUSH);
-  wndcls.lpfnWndProc := @TopazWindowCallback;
-  RegisterClassExW(wndcls);
+  { TTopazWin32MenuItemNode }
 
-  libh := GetModuleHandleW(user32);
-  if libh <> NilHandle then begin
-    Pointer(GetDpiForWindow) := GetProcAddress(libh, 'GetDpiForWindow');
-    Pointer(MonitorFromWindow) := GetProcAddress(libh, 'MonitorFromWindow');
-    Pointer(GetMonitorInfo) := GetProcAddress(libh, 'GetMonitorInfoW');
-    Pointer(IsTouchWindow) := GetProcAddress(libh, 'IsTouchWindow');
-    Pointer(RegisterTouchWindow) := GetProcAddress(libh, 'RegisterTouchWindow');
-    Pointer(UnregisterTouchWindow) := GetProcAddress(libh, 'UnregisterTouchWindow');
-    Pointer(GetTouchInputInfo) := GetProcAddress(libh, 'GetTouchInputInfo');
-    Pointer(CloseTouchInputHandle) := GetProcAddress(libh, 'CloseTouchInputHandle');
-    Pointer(GetPointerFrameTouchInfo) := GetProcAddress(libh, 'GetPointerFrameTouchInfo');
-    Pointer(GetGestureInfo) := GetProcAddress(libh, 'GetGestureInfo');
-    Pointer(CloseGestureInfoHandle) := GetProcAddress(libh, 'CloseGestureInfoHandle');
-    Pointer(SetGestureConfig) := GetProcAddress(libh, 'SetGestureConfig');
-  end else begin
-    GetDpiForWindow := nil;
-    MonitorFromWindow := nil;
-    GetMonitorInfo := nil;
-    IsTouchWindow := nil;
-    RegisterTouchWindow := nil;
-    UnregisterTouchWindow := nil;
-    GetTouchInputInfo := nil;
-    CloseTouchInputHandle := nil;
-    GetPointerFrameTouchInfo := nil;
-    GetGestureInfo := nil;
-    CloseGestureInfoHandle := nil;
-    SetGestureConfig := nil;
+  TTopazWin32MenuItemNode = class
+  private
+    FContextItem: PTopazUIContextMenuItem;
+    FSubnodes: TTopazWin32MenuItemNodes;
+  public
+    constructor Create(const AItemPtr: PTopazUIContextMenuItem); reintroduce;
+    destructor Destroy; override;
+
+    property Subnodes: TTopazWin32MenuItemNodes read FSubnodes;
+    property ContextItem: PTopazUIContextMenuItem read FContextItem;
+
   end;
+
+  PTopazWin32ContextMenuMetadata = ^TTopazWin32ContextMenuMetadata;
+
+  { TTopazWin32ContextMenuMetadata }
+
+  TTopazWin32ContextMenuMetadata = packed record
+    DXContext: TTopazWin32DXContext;
+  end;
+
+{ TTopazWin32MenuItemNode }
+
+constructor TTopazWin32MenuItemNode.Create(
+  const AItemPtr: PTopazUIContextMenuItem);
+begin
+  inherited Create;
+
+  FContextItem := AItemPtr;
+  FSubnodes := TTopazWin32MenuItemNodes.Create();
+end;
+
+destructor TTopazWin32MenuItemNode.Destroy;
+begin
+  FSubnodes.Free;
+
+  inherited Destroy;
+end;
+
+function TopazContextMenuWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
+begin
+
+end;
+
+{ UI I/F }
+
+procedure InitializeUI;
+
+  procedure InitCC; inline;
+  var
+    icc: TINITCOMMONCONTROLSEX;
+  begin
+    FillChar(icc{%H-}, SizeOf(icc), 0);
+    icc.dwSize := SizeOf(icc);
+    icc.dwICC := ICC_LISTVIEW_CLASSES or ICC_TREEVIEW_CLASSES or ICC_BAR_CLASSES
+      or ICC_TAB_CLASSES or ICC_UPDOWN_CLASS or ICC_PROGRESS_CLASS
+      or ICC_HOTKEY_CLASS or ICC_ANIMATE_CLASS or ICC_DATE_CLASSES
+      or ICC_USEREX_CLASSES or ICC_COOL_CLASSES or ICC_INTERNET_CLASSES
+      or ICC_PAGESCROLLER_CLASS or ICC_NATIVEFNTCTL_CLASS or ICC_STANDARD_CLASSES
+      or ICC_LINK_CLASS;
+    InitCommonControlsEx(icc);
+  end;
+
+  procedure InitWNDCLS; inline;
+  var
+    wndcls: WNDCLASSEXW;
+  begin
+    FillChar(wndcls{%H-}, SizeOf(WNDCLASSEXW), 0);
+    wndcls.cbSize := SizeOf(WNDCLASSEXW);
+    wndcls.lpszClassName := TOPAZ_WND_CLASS_NAME;
+    wndcls.style := CS_HREDRAW or CS_VREDRAW;
+    wndcls.hbrBackground := GetStockObject(WHITE_BRUSH);
+    wndcls.lpfnWndProc := @TopazWindowCallback;
+    RegisterClassExW(wndcls);
+  end;
+
+  procedure InitUSER32; inline;
+  var
+    libh: TLibHandle = NilHandle;
+  begin
+    libh := GetModuleHandleW(user32);
+
+    if libh <> NilHandle then begin
+      Pointer(GetDpiForWindow) := GetProcAddress(libh, 'GetDpiForWindow');
+      Pointer(MonitorFromWindow) := GetProcAddress(libh, 'MonitorFromWindow');
+      Pointer(GetMonitorInfo) := GetProcAddress(libh, 'GetMonitorInfoW');
+      Pointer(IsTouchWindow) := GetProcAddress(libh, 'IsTouchWindow');
+      Pointer(RegisterTouchWindow) := GetProcAddress(libh, 'RegisterTouchWindow');
+      Pointer(UnregisterTouchWindow) := GetProcAddress(libh, 'UnregisterTouchWindow');
+      Pointer(GetTouchInputInfo) := GetProcAddress(libh, 'GetTouchInputInfo');
+      Pointer(CloseTouchInputHandle) := GetProcAddress(libh, 'CloseTouchInputHandle');
+      Pointer(GetPointerFrameTouchInfo) := GetProcAddress(libh, 'GetPointerFrameTouchInfo');
+      Pointer(GetGestureInfo) := GetProcAddress(libh, 'GetGestureInfo');
+      Pointer(CloseGestureInfoHandle) := GetProcAddress(libh, 'CloseGestureInfoHandle');
+      Pointer(SetGestureConfig) := GetProcAddress(libh, 'SetGestureConfig');
+    end else begin
+      GetDpiForWindow := nil;
+      MonitorFromWindow := nil;
+      GetMonitorInfo := nil;
+      IsTouchWindow := nil;
+      RegisterTouchWindow := nil;
+      UnregisterTouchWindow := nil;
+      GetTouchInputInfo := nil;
+      CloseTouchInputHandle := nil;
+      GetPointerFrameTouchInfo := nil;
+      GetGestureInfo := nil;
+      CloseGestureInfoHandle := nil;
+      SetGestureConfig := nil;
+    end;
+  end;
+
+  procedure InitD3D11;
+  const
+    DriverTypes: array of TD3D_DRIVER_TYPE = (
+      D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP
+    );
+  var
+    i: SizeInt;
+  begin
+    for i := Low(DriverTypes) to High(DriverTypes) do
+      if Succeeded(D3D11CreateDevice(nil, DriverTypes[i], 0,
+        Ord(D3D11_CREATE_DEVICE_BGRA_SUPPORT) or Ord(D3D11_CREATE_DEVICE_VIDEO_SUPPORT),
+        nil, 0, D3D11_SDK_VERSION, GlobalD3D11Device,
+        @GlobalD3D11FeatureLevelSupported, GlobalD3D11DeviceContext)) then break;
+
+    if not Assigned(GlobalD3D11Device) then
+      exit;
+
+    if not Succeeded(GlobalD3D11Device.QueryInterface(IDXGIDevice, GlobalDXGIDevice)) then
+      exit;
+
+    if not Succeeded(CreateDXGIFactory2(0, IDXGIFactory7, GlobalDXGIFactory)) then
+      exit;
+
+    DCompositionCreateDevice2(GlobalDXGIDevice, IDCompositionDesktopDevice, GlobalDCompositionDevice);
+  end;
+
+begin
+  CoInitialize(nil);
+
+  InitDwmLibrary;
+  InitCC;
+  InitWNDCLS;
+  InitUSER32;
+  InitD3D11;
 end;
 
 procedure FinalizeUI;
 begin
+  GlobalD3D11Device := nil;
+  GlobalD3D11DeviceContext := nil;
+  GlobalDXGIDevice := nil;
+  GlobalDXGIFactory := nil;
+  GlobalDCompositionDevice := nil;
+
   UnregisterClassW(TOPAZ_WND_CLASS_NAME, HINSTANCE);
+
+  CoUninitialize;
+end;
+
+{ TTopazUIContextMenu }
+
+procedure TTopazUIContextMenu.Init;
+begin
+  Items := nil;
+
+  New(PTopazWin32ContextMenuMetadata(Metadata));
+
+
+end;
+
+procedure TTopazUIContextMenu.Done;
+begin
+
+
+  Dispose(PTopazWin32ContextMenuMetadata(Metadata));
+end;
+
+procedure TTopazUIContextMenu.Rebuild;
+
+  procedure ProcessItems(const ASrc: array of TTopazUIContextMenuItem; const ANode: TTopazWin32MenuItemNode);
+  var
+    i, j: Integer;
+  begin
+    for i := Low(ASrc) to High(ASrc) do begin
+      if not ASrc[i].Visible then
+        continue;
+
+      //case ASrc[i].Kind of
+      //  mikSeparator:
+      //    hCls := CreateHString('Microsoft.UI.Xaml.Controls.MenuFlyoutSeparator');
+      //  mikTextbox:
+      //    hCls := CreateHString('Microsoft.UI.Xaml.Controls.TextBox');
+      //  mikCombobox:
+      //    hCls := CreateHString('Microsoft.UI.Xaml.Controls.ComboBox');
+      //  mikNormal:
+      //    if Length(ASrc[i].Subitems) > 0 then
+      //      hCls := CreateHString('Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem')
+      //    else
+      //      hCls := CreateHString('Microsoft.UI.Xaml.Controls.MenuFlyoutItem');
+      //end;
+    end;
+  end;
+
+begin
+  if not Assigned(Metadata) then
+    exit;
+
+  //ProcessItems(Items, PTopazWin32ContextMenuMetadata(Metadata)^.FRootItems);
+end;
+
+procedure TTopazUIContextMenu.Show(AHandle: TTopazUIHandle; X, Y: SizeInt);
+begin
+  if not Assigned(Metadata) then
+    exit;
+
+
 end;
 
 { TTopazUIWindow }
@@ -690,6 +6794,8 @@ begin
     hparent, 0, HINSTANCE, ASelf
   );
 
+  PTopazWin32WindowMetadata(Base.Metadata)^.DXContext.Init(Base.Handle);
+
   Update([wupBoxPadding, wupTouchMode, wupTitlebarColor, wupBorderColor]);
 end;
 
@@ -698,6 +6804,7 @@ begin
   if not Base.Initialized then
     exit;
 
+  PTopazWin32WindowMetadata(Base.Metadata)^.Done;
   Dispose(PTopazWin32WindowMetadata(Base.Metadata));
 
   if Assigned(UnregisterTouchWindow) and Assigned(IsTouchWindow) and IsTouchWindow(Base.Handle, nil) then
@@ -976,9 +7083,12 @@ begin
   while not Terminated and GetMessageW(message{%H-}, 0, 0, 0) and (Length(Windows) > 0) do begin
     TranslateMessage(message);
     DispatchMessageW(message);
+
+    if Assigned(GlobalDCompositionDevice) then
+      GlobalDCompositionDevice.Commit;
   end;
 
-  Terminated := true;
+  Terminated := True;
 end;
 
 procedure TTopazUIApplication.UpdateEvents;
@@ -988,6 +7098,9 @@ begin
   if GetMessageW(message{%H-}, 0, 0, 0) then begin
     TranslateMessage(message);
     DispatchMessageW(message);
+
+    if Assigned(GlobalDCompositionDevice) then
+      GlobalDCompositionDevice.Commit;
   end;
 end;
 

@@ -7,6 +7,7 @@ unit Topaz.UI;
 {$ifdef Darwin}
   {$modeswitch objectivec1}
 {$endif}
+//{$warn 5028 off : Local $1 "$2" is not used}
 
 interface
 
@@ -15,7 +16,7 @@ uses
   MacOSAll, CocoaAll,
   {$endif}
   {$ifdef Windows}
-  Windows, ComObj, DwmApi, UxTheme, CommCtrl,
+  Windows, ComObj, DwmApi, UxTheme, CommCtrl, ActiveX,
   {$endif}
   Classes, SysUtils, Math;
 
@@ -189,6 +190,56 @@ type
     //procedure Done;
   end;
 
+  TTopazUIContextMenuItemKind = (
+    mikNormal, mikSeparator, mikCombobox, mikTextbox
+  );
+
+  PTopazUIContextMenuItem = ^TTopazUIContextMenuItem;
+
+  { TTopazUIContextMenuItem }
+
+  TTopazUIContextMenuItem = packed record
+  public
+    Name: UnicodeString;
+    Subitems: array of TTopazUIContextMenuItem;
+    Kind: TTopazUIContextMenuItemKind;
+    Text: UnicodeString;
+    Checked: Boolean;
+    Visible: Boolean;
+    Values: array of UnicodeString;
+    Icon: Pointer;
+    OnClick: TProcedure;
+  private
+    procedure Init(AName: UnicodeString);
+  public
+    constructor CreateNormal(AName, ACaption: UnicodeString; AChecked: Boolean;
+      AOnClick: TProcedure);
+    constructor CreateSeparator(AName: UnicodeString);
+    constructor CreateCombobox(AName, ADefaultValue: UnicodeString;
+      AValues: array of UnicodeString; AOnSelect: TProcedure);
+    constructor CreateTextbox(AName, AValue: UnicodeString;
+      AOnAccept: TProcedure);
+
+    procedure AddSubitem(AItem: TTopazUIContextMenuItem);
+    procedure AddValue(AValue: UnicodeString);
+  end;
+
+  PTopazUIContextMenu = ^TTopazUIContextMenu;
+
+  { TTopazUIContextMenu }
+
+  TTopazUIContextMenu = packed record
+  public
+    Metadata: Pointer;
+    Items: array of TTopazUIContextMenuItem;
+  public
+    procedure Init;
+    procedure Done;
+
+    procedure Rebuild;
+    procedure Show(AHandle: TTopazUIHandle; X, Y: SizeInt);
+  end;
+
   TTopazUIWindowUpdatePart = (
     wupBoxBounds, wupBoxPadding, wupTouchMode,
     wupTitle,
@@ -299,6 +350,8 @@ const
   wupBorder = [wupBorderStyle, wupBorderColor, wupBorderVisibility];
 
 implementation
+
+uses fgl;
 
 procedure InitializeUI; forward;
 procedure FinalizeUI; forward;
@@ -426,6 +479,71 @@ begin
 
   if Assigned(Events) then
     Result := Events(@AEvent);
+end;
+
+{ TTopazUIContextMenuItem }
+
+procedure TTopazUIContextMenuItem.Init(AName: UnicodeString);
+begin
+  Name := AName;
+  Subitems := nil;
+  Kind := mikNormal;
+  Text := '';
+  Checked := False;
+  Visible := True;
+  Values := nil;
+  Icon := nil;
+  OnClick := nil;
+end;
+
+constructor TTopazUIContextMenuItem.CreateNormal(AName,
+  ACaption: UnicodeString; AChecked: Boolean; AOnClick: TProcedure);
+begin
+  Init(AName);
+  Text := ACaption;
+  Checked := AChecked;
+  OnClick := AOnClick;
+end;
+
+constructor TTopazUIContextMenuItem.CreateSeparator(AName: UnicodeString);
+begin
+  Init(AName);
+  Kind := mikSeparator;
+end;
+
+constructor TTopazUIContextMenuItem.CreateCombobox(AName,
+  ADefaultValue: UnicodeString; AValues: array of UnicodeString;
+  AOnSelect: TProcedure);
+var
+  i: SizeInt;
+begin
+  Init(AName);
+  Kind := mikCombobox;
+  Text := ADefaultValue;
+  OnClick := AOnSelect;
+
+  SetLength(Values, Length(AValues));
+  for i := Low(AValues) to High(AValues) do
+    Values[i] := AValues[i];
+end;
+
+constructor TTopazUIContextMenuItem.CreateTextbox(AName, AValue: UnicodeString;
+  AOnAccept: TProcedure);
+begin
+  Init(AName);
+  Kind := mikTextbox;
+  Text := AValue;
+  OnClick := AOnAccept;
+end;
+
+procedure TTopazUIContextMenuItem.AddSubitem(AItem: TTopazUIContextMenuItem);
+begin
+  Insert(AItem, Subitems, Length(Subitems));
+end;
+
+procedure TTopazUIContextMenuItem.AddValue(AValue: UnicodeString);
+begin
+  Insert(AValue, Values, Length(Values));
 end;
 
 { TTopazUIWindow }

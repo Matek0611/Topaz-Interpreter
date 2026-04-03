@@ -530,6 +530,28 @@ begin
   AWnd^.Base.SendEvent(TTopazUIEvent.Create(uieCreate, AWnd));
 end;
 
+{ TTopazUIContextMenu }
+
+procedure TTopazUIContextMenu.Init;
+begin
+
+end;
+
+procedure TTopazUIContextMenu.Done;
+begin
+
+end;
+
+procedure TTopazUIContextMenu.Rebuild;
+begin
+
+end;
+
+procedure TTopazUIContextMenu.Show(AHandle: TTopazUIHandle; X, Y: SizeInt);
+begin
+
+end;
+
 { TTopazUIWindow }
 
 procedure TTopazUIWindow.Init(ASelf: PTopazUIWindow;

@@ -2,7 +2,10 @@
 
 const
   D3DCOMPILER_DLL = 'd3dcompiler_47.dll';
+
   D3D_COMPILER_VERSION = 47;
+  D3D11_SDK_VERSION = 7;
+  D3D11_DLL = 'd3d11.dll';
 
   D3DCOMPILE_DEBUG = (1 shl 0);
   D3DCOMPILE_SKIP_VALIDATION = (1 shl 1);
@@ -105,6 +108,9 @@ const
   IID_ID3D12Fence1 = '{433685fe-e22b-4ca0-a8db-b5b4f4dd0e4a}';
   IID_ID3D12PipelineState = '{765a30f3-f624-4c6f-a828-ace948622445}';
 
+  IID_ID3D12Device2_G: TGUID = IID_ID3D12Device2;
+  IID_ID3D12CommandQueue_G: TGUID = '{0ec870a6-5d7e-4c22-8cfc-5baae07616ed}';
+
 type
 
   TSingleArray4 = array [0..3] of single;
@@ -176,6 +182,20 @@ type
   );
 
   PD3D_FEATURE_LEVEL = ^TD3D_FEATURE_LEVEL;
+
+  TD3D11_CREATE_DEVICE_FLAG = (
+    D3D11_CREATE_DEVICE_SINGLETHREADED = $1,
+    D3D11_CREATE_DEVICE_DEBUG = $2,
+    D3D11_CREATE_DEVICE_SWITCH_TO_REF = $4,
+    D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS = $8,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT = $20,
+    D3D11_CREATE_DEVICE_DEBUGGABLE = $40,
+    D3D11_CREATE_DEVICE_PREVENT_ALTERING_LAYER_SETTINGS_FROM_REGISTRY = $80,
+    D3D11_CREATE_DEVICE_DISABLE_GPU_TIMEOUT = $100,
+    D3D11_CREATE_DEVICE_VIDEO_SUPPORT = $800
+  );
+
+  PD3D11_CREATE_DEVICE_FLAG = ^TD3D11_CREATE_DEVICE_FLAG;
 
   TD3D_PRIMITIVE_TOPOLOGY = (
     D3D_PRIMITIVE_TOPOLOGY_UNDEFINED = 0,
@@ -428,6 +448,39 @@ type
   PD3D12_RANGE = ^TD3D12_RANGE;
   CD3DX12_RANGE = TD3D12_RANGE;
 
+const
+  sc_redShift = 16;
+  sc_greenShift = 8;
+  sc_blueShift = 0;
+
+  sc_redMask: UINT32 = $ff shl sc_redShift;
+  sc_greenMask: UINT32 = $ff shl sc_greenShift;
+  sc_blueMask: UINT32 = $ff shl sc_blueShift;
+
+type
+
+  { TD3DCOLORVALUE }
+
+  TD3DCOLORVALUE = record
+  public
+    procedure Init(rgb: UINT32; alpha: single); overload;
+    procedure Init(lr, lg, lb, la: single); overload;
+  public
+    case integer of
+      0: (
+        r: single;
+        g: single;
+        b: single;
+        a: single
+      );
+      1: (
+        dvR: single;
+        dvG: single;
+        dvB: single;
+        dvA: single
+      );
+  end;
+
   { TD3D12_BOX }
 
   TD3D12_BOX = record
@@ -486,7 +539,7 @@ type
   end;
 
   TDXGI_FORMAT = (
-    DXGI_FORMAT_FROM_FILE=-3,
+    DXGI_FORMAT_FROM_FILE = -3,
     DXGI_FORMAT_UNKNOWN = 0,
     DXGI_FORMAT_R32G32B32A32_TYPELESS = 1,
     DXGI_FORMAT_R32G32B32A32_FLOAT = 2,
@@ -1960,8 +2013,8 @@ type
   TD3D12_MULTIPLE_FENCE_WAIT_FLAGS = (
     D3D12_MULTIPLE_FENCE_WAIT_FLAG_NONE = 0,
     D3D12_MULTIPLE_FENCE_WAIT_FLAG_ANY = $1,
-    D3D12_MULTIPLE_FENCE_WAIT_FLAG_ALL = 0{%H-}
-  );
+    D3D12_MULTIPLE_FENCE_WAIT_FLAG_ALL = 0
+  {%H-});
 
   TD3D12_RESIDENCY_PRIORITY = (
     D3D12_RESIDENCY_PRIORITY_MINIMUM = $28000000,
@@ -1993,6 +2046,92 @@ type
         out ppPipelineState): HResult; stdcall;
   end;
 
+  TD3D12_RESIDENCY_FLAGS = (
+    D3D12_RESIDENCY_FLAG_NONE = 0,
+    D3D12_RESIDENCY_FLAG_DENY_OVERBUDGET = $1
+  );
+
+  PD3D12_RESIDENCY_FLAGS = ^TD3D12_RESIDENCY_FLAGS;
+
+  { ID3D12Device3 }
+
+  ID3D12Device3 = interface(ID3D12Device2)
+    ['{81dadc15-2bad-4392-93c5-101345c4aa98}']
+    function OpenExistingHeapFromAddress(const pAddress: Pointer;
+        const riid: TGUID; out ppvHeap): HResult; stdcall;
+    function OpenExistingHeapFromFileMapping(hFileMapping: THANDLE;
+        const riid: TGUID; out ppvHeap): HResult; stdcall;
+    function EnqueueMakeResident(Flags: TD3D12_RESIDENCY_FLAGS;
+        NumObjects: UINT; const ppObjects: PID3D12Pageable;
+        pFenceToSignal: ID3D12Fence; FenceValueToSignal: uint64): HResult; stdcall;
+  end;
+
+  { ID3D12CommandList }
+
+  ID3D12CommandList = interface(ID3D12DeviceChild)
+    ['{7116d91c-e7e4-47ce-b8c6-ec8168f437e5}']
+    function GetType(): TD3D12_COMMAND_LIST_TYPE; stdcall;
+  end;
+
+  PID3D12CommandList = ^ID3D12CommandList;
+
+  { TD3D12_TILED_RESOURCE_COORDINATE }
+
+  TD3D12_TILED_RESOURCE_COORDINATE = record
+    X: UINT;
+    Y: UINT;
+    Z: UINT;
+    Subresource: UINT;
+  end;
+
+  PD3D12_TILED_RESOURCE_COORDINATE = ^TD3D12_TILED_RESOURCE_COORDINATE;
+
+  { TD3D12_TILE_REGION_SIZE }
+
+  TD3D12_TILE_REGION_SIZE = record
+    NumTiles: UINT;
+    UseBox: longbool;
+    Width: UINT;
+    Height: uint16;
+    Depth: uint16;
+  end;
+
+  PD3D12_TILE_REGION_SIZE = ^TD3D12_TILE_REGION_SIZE;
+
+  TD3D12_TILE_RANGE_FLAGS = (
+    D3D12_TILE_RANGE_FLAG_NONE = 0,
+    D3D12_TILE_RANGE_FLAG_NULL = 1,
+    D3D12_TILE_RANGE_FLAG_SKIP = 2,
+    D3D12_TILE_RANGE_FLAG_REUSE_SINGLE_TILE = 4
+  );
+
+  PD3D12_TILE_RANGE_FLAGS = ^TD3D12_TILE_RANGE_FLAGS;
+
+  { ID3D12CommandQueue }
+
+  ID3D12CommandQueue = interface(ID3D12Pageable)
+    ['{0ec870a6-5d7e-4c22-8cfc-5baae07616ed}']
+    procedure UpdateTileMappings(pResource: ID3D12Resource;
+        NumResourceRegions: UINT; pResourceRegionStartCoordinates: PD3D12_TILED_RESOURCE_COORDINATE;
+        pResourceRegionSizes: PD3D12_TILE_REGION_SIZE; pHeap: ID3D12Heap;
+        NumRanges: UINT; pRangeFlags: PD3D12_TILE_RANGE_FLAGS;
+        pHeapRangeStartOffsets: PUINT; pRangeTileCounts: PUINT;
+        Flags: TD3D12_TILE_MAPPING_FLAGS); stdcall;
+    procedure CopyTileMappings(pDstResource: ID3D12Resource;
+        const pDstRegionStartCoordinate: TD3D12_TILED_RESOURCE_COORDINATE;
+        pSrcResource: ID3D12Resource; const pSrcRegionStartCoordinate: TD3D12_TILED_RESOURCE_COORDINATE;
+        const pRegionSize: TD3D12_TILE_REGION_SIZE; Flags: TD3D12_TILE_MAPPING_FLAGS); stdcall;
+    procedure ExecuteCommandLists(NumCommandLists: UINT; ppCommandLists: PID3D12CommandList); stdcall;
+    procedure SetMarker(Metadata: UINT; pData: pointer; Size: UINT); stdcall;
+    procedure BeginEvent(Metadata: UINT; pData: pointer; Size: UINT); stdcall;
+    procedure EndEvent(); stdcall;
+    function Signal(pFence: ID3D12Fence; Value: uint64): HResult; stdcall;
+    function Wait(pFence: ID3D12Fence; Value: uint64): HResult; stdcall;
+    function GetTimestampFrequency(out pFrequency: uint64): HResult; stdcall;
+    function GetClockCalibration(out pGpuTimestamp: uint64; out pCpuTimestamp: uint64): HResult; stdcall;
+    function GetDesc(): TD3D12_COMMAND_QUEUE_DESC; stdcall;
+  end;
+
   TD3D_INCLUDE_TYPE = (
     D3D_INCLUDE_LOCAL = 0,
     D3D_INCLUDE_SYSTEM = 1,
@@ -2012,6 +2151,378 @@ type
   end;
 
   {$interfaces com}
+
+  ID3D11Device = interface;
+
+  { ID3D11DeviceChild }
+
+  ID3D11DeviceChild = interface(IUnknown)
+    ['{1841e5c8-16b0-489b-bcc8-44cfb0d5deae}']
+    procedure GetDevice(out Device: ID3D11Device); stdcall;
+    function GetPrivateData(const Guid: TGUID; var DataSize: LongWord; pData: Pointer): HResult; stdcall;
+    function SetPrivateData(const Guid: TGUID; DataSize: LongWord; pData: Pointer): HResult; stdcall;
+    function SetPrivateDataInterface(const Guid: TGUID; Data: IUnknown): HResult; stdcall;
+  end;
+
+  TD3D11_RESOURCE_DIMENSION = (
+    D3D11_RESOURCE_DIMENSION_UNKNOWN = 0,
+    D3D11_RESOURCE_DIMENSION_BUFFER = 1,
+    D3D11_RESOURCE_DIMENSION_TEXTURE1D = 2,
+    D3D11_RESOURCE_DIMENSION_TEXTURE2D = 3,
+    D3D11_RESOURCE_DIMENSION_TEXTURE3D = 4
+  );
+
+  PD3D11_RESOURCE_DIMENSION = ^TD3D11_RESOURCE_DIMENSION;
+
+  { ID3D11Resource }
+
+  ID3D11Resource = interface(ID3D11DeviceChild)
+    ['{dc8e63f3-d12b-4952-b47b-5e45026a862d}']
+    procedure GetType(pResourceDimension: PD3D11_RESOURCE_DIMENSION); stdcall;
+    procedure SetEvictionPriority(EvictionPriority: UINT); stdcall;
+    function GetEvictionPriority(): UINT; stdcall;
+  end;
+
+  TD3D11_USAGE = (
+    D3D11_USAGE_DEFAULT = 0,
+    D3D11_USAGE_IMMUTABLE = 1,
+    D3D11_USAGE_DYNAMIC = 2,
+    D3D11_USAGE_STAGING = 3
+  );
+
+  PD3D11_USAGE = ^TD3D11_USAGE;
+
+  { TD3D11_TEXTURE1D_DESC }
+
+  TD3D11_TEXTURE1D_DESC = record
+    Width: UINT;
+    MipLevels: UINT;
+    ArraySize: UINT;
+    Format: TDXGI_FORMAT;
+    Usage: TD3D11_USAGE;
+    BindFlags: UINT;
+    CPUAccessFlags: UINT;
+    MiscFlags: UINT;
+  end;
+
+  PD3D11_TEXTURE1D_DESC = ^TD3D11_TEXTURE1D_DESC;
+
+  { ID3D11Texture1D }
+
+  ID3D11Texture1D = interface(ID3D11Resource)
+    ['{f8fb5c27-c6b3-4f75-a4c8-439af2ef564c}']
+    procedure GetDesc(pDesc: PD3D11_TEXTURE1D_DESC); stdcall;
+  end;
+
+  { TD3D11_TEXTURE2D_DESC }
+
+  TD3D11_TEXTURE2D_DESC = record
+    Width: UINT;
+    Height: UINT;
+    MipLevels: UINT;
+    ArraySize: UINT;
+    Format: TDXGI_FORMAT;
+    SampleDesc: TDXGI_SAMPLE_DESC;
+    Usage: TD3D11_USAGE;
+    BindFlags: UINT;
+    CPUAccessFlags: UINT;
+    MiscFlags: UINT;
+  end;
+
+  PD3D11_TEXTURE2D_DESC = ^TD3D11_TEXTURE2D_DESC;
+
+  { ID3D11Texture2D }
+
+  ID3D11Texture2D = interface(ID3D11Resource)
+    ['{6f15aaf2-d208-4e89-9ab4-489535d34f9c}']
+    procedure GetDesc(pDesc: PD3D11_TEXTURE2D_DESC); stdcall;
+  end;
+
+  { TD3D11_TEXTURE3D_DESC }
+
+  TD3D11_TEXTURE3D_DESC = record
+    Width: UINT;
+    Height: UINT;
+    Depth: UINT;
+    MipLevels: UINT;
+    Format: TDXGI_FORMAT;
+    Usage: TD3D11_USAGE;
+    BindFlags: UINT;
+    CPUAccessFlags: UINT;
+    MiscFlags: UINT;
+  end;
+
+  PD3D11_TEXTURE3D_DESC = ^TD3D11_TEXTURE3D_DESC;
+
+  { ID3D11Texture3D }
+
+  ID3D11Texture3D = interface(ID3D11Resource)
+    ['{037e866e-f56d-4357-a8af-9dabbe6e250e}']
+    procedure GetDesc(pDesc: PD3D11_TEXTURE3D_DESC); stdcall;
+  end;
+
+  { ID3D11View }
+
+  ID3D11View = interface(ID3D11DeviceChild)
+    ['{839d1216-bb2e-412b-b7f4-a9dbebe08ed1}']
+    procedure GetResource(out ppResource: ID3D11Resource); stdcall;
+  end;
+
+  TD3D11_RTV_DIMENSION = (
+    D3D11_RTV_DIMENSION_UNKNOWN = 0,
+    D3D11_RTV_DIMENSION_BUFFER = 1,
+    D3D11_RTV_DIMENSION_TEXTURE1D = 2,
+    D3D11_RTV_DIMENSION_TEXTURE1DARRAY = 3,
+    D3D11_RTV_DIMENSION_TEXTURE2D = 4,
+    D3D11_RTV_DIMENSION_TEXTURE2DARRAY = 5,
+    D3D11_RTV_DIMENSION_TEXTURE2DMS = 6,
+    D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY = 7,
+    D3D11_RTV_DIMENSION_TEXTURE3D = 8
+  );
+
+  PD3D11_RTV_DIMENSION = ^TD3D11_RTV_DIMENSION;
+
+  { TD3D11_BUFFER_RTV }
+
+  TD3D11_BUFFER_RTV = record
+    case integer of
+      0: (
+        FirstElement: UINT;
+        NumElements: UINT;
+      );
+      1: (
+        ElementOffset: UINT;
+        ElementWidth: UINT;
+      );
+  end;
+
+  PD3D11_BUFFER_RTV = ^TD3D11_BUFFER_RTV;
+
+  { TD3D11_TEX1D_RTV }
+
+  TD3D11_TEX1D_RTV = record
+    MipSlice: UINT;
+  end;
+
+  PD3D11_TEX1D_RTV = ^TD3D11_TEX1D_RTV;
+
+  { TD3D11_TEX1D_ARRAY_RTV }
+
+  TD3D11_TEX1D_ARRAY_RTV = record
+    MipSlice: UINT;
+    FirstArraySlice: UINT;
+    ArraySize: UINT;
+  end;
+
+  PD3D11_TEX1D_ARRAY_RTV = ^TD3D11_TEX1D_ARRAY_RTV;
+
+  { TD3D11_TEX2D_RTV }
+
+  TD3D11_TEX2D_RTV = record
+    MipSlice: UINT;
+  end;
+
+  PD3D11_TEX2D_RTV = ^TD3D11_TEX2D_RTV;
+
+  { TD3D11_TEX2DMS_RTV }
+
+  TD3D11_TEX2DMS_RTV = record
+    UnusedField_NothingToDefine: UINT;
+  end;
+
+  PD3D11_TEX2DMS_RTV = ^TD3D11_TEX2DMS_RTV;
+
+  { TD3D11_TEX2D_ARRAY_RTV }
+
+  TD3D11_TEX2D_ARRAY_RTV = record
+    MipSlice: UINT;
+    FirstArraySlice: UINT;
+    ArraySize: UINT;
+  end;
+
+  PD3D11_TEX2D_ARRAY_RTV = ^TD3D11_TEX2D_ARRAY_RTV;
+
+  { TD3D11_TEX2DMS_ARRAY_RTV }
+
+  TD3D11_TEX2DMS_ARRAY_RTV = record
+    FirstArraySlice: UINT;
+    ArraySize: UINT;
+  end;
+
+  PD3D11_TEX2DMS_ARRAY_RTV = ^TD3D11_TEX2DMS_ARRAY_RTV;
+
+  { TD3D11_TEX3D_RTV }
+
+  TD3D11_TEX3D_RTV = record
+    MipSlice: UINT;
+    FirstWSlice: UINT;
+    WSize: UINT;
+  end;
+
+  PD3D11_TEX3D_RTV = ^TD3D11_TEX3D_RTV;
+
+  { TD3D11_RENDER_TARGET_VIEW_DESC }
+
+  TD3D11_RENDER_TARGET_VIEW_DESC = record
+    Format: TDXGI_FORMAT;
+    ViewDimension: TD3D11_RTV_DIMENSION;
+    case integer of
+      0: (
+          Buffer: TD3D11_BUFFER_RTV;
+      );
+      1: (
+          Texture1D: TD3D11_TEX1D_RTV;
+      );
+      2: (
+          Texture1DArray: TD3D11_TEX1D_ARRAY_RTV;
+      );
+      3: (
+          Texture2D: TD3D11_TEX2D_RTV;
+      );
+      4: (
+          Texture2DArray: TD3D11_TEX2D_ARRAY_RTV;
+      );
+      5: (
+          Texture2DMS: TD3D11_TEX2DMS_RTV;
+      );
+      6: (
+          Texture2DMSArray: TD3D11_TEX2DMS_ARRAY_RTV;
+      );
+      7: (
+          Texture3D: TD3D11_TEX3D_RTV;
+      );
+  end;
+
+  PD3D11_RENDER_TARGET_VIEW_DESC = ^TD3D11_RENDER_TARGET_VIEW_DESC;
+
+  { ID3D11RenderTargetView }
+
+  ID3D11RenderTargetView = interface(ID3D11View)
+    ['{dfdba067-0b8d-4865-875b-d7b4516cc164}']
+    procedure GetDesc(pDesc: PD3D11_RENDER_TARGET_VIEW_DESC); stdcall;
+  end;
+
+  { ID3D11DeviceContext }
+
+  ID3D11DeviceContext = interface(ID3D11DeviceChild)
+    ['{c0bfa96c-e089-44fb-8eaf-26f8796190da}']
+    procedure VSSetConstantBuffers(StartSlot, NumBuffers: UINT; ppConstantBuffers: Pointer); stdcall;
+    procedure PSSetShaderResources(StartSlot, NumViews: UINT; ppShaderResourceViews: Pointer); stdcall;
+    procedure PSSetShader(pPixelShader: IUnknown; ppClassInstances: Pointer; NumClassInstances: UINT); stdcall;
+    procedure PSSetSamplers(StartSlot, NumSamplers: UINT; ppSamplers: Pointer); stdcall;
+    procedure VSSetShader(pVertexShader: IUnknown; ppClassInstances: Pointer; NumClassInstances: UINT); stdcall;
+
+    procedure Draw(IndexCount, StartIndexLocation: UINT; BaseVertexLocation: Integer); stdcall;
+    procedure DrawInstanced(VertexCountPerInstance, InstanceCount, StartVertexLocation, StartInstanceLocation: UINT); stdcall;
+    procedure DrawIndexedInstanced(IndexCountPerInstance, InstanceCount, StartIndexLocation: UINT; BaseVertexLocation: Integer; StartInstanceLocation: UINT); stdcall;
+
+    procedure GSSetConstantBuffers(StartSlot, NumBuffers: UINT; ppConstantBuffers: Pointer); stdcall;
+    procedure GSSetShader(pShader: IUnknown; ppClassInstances: Pointer; NumClassInstances: UINT); stdcall;
+
+    procedure IASetPrimitiveTopology(Topology: UINT); stdcall;
+    procedure VSSetShaderResources(StartSlot, NumViews: UINT; ppShaderResourceViews: Pointer); stdcall;
+    procedure VSSetSamplers(StartSlot, NumSamplers: UINT; ppSamplers: Pointer); stdcall;
+
+    procedure OMSetRenderTargets(NumViews: UINT; ppRenderTargetViews: Pointer; pDepthStencilView: IUnknown); stdcall;
+
+    procedure ClearRenderTargetView(pRenderTargetView: IUnknown; const ColorRGBA: PSingle); stdcall;
+
+    procedure RSSetViewports(NumViewports: UINT; pViewports: Pointer); stdcall;
+
+    procedure CopyResource(pDstResource, pSrcResource: IUnknown); stdcall;
+
+    procedure UpdateSubresource(pDstResource: IUnknown; DstSubresource: UINT; pDstBox: Pointer;
+      pSrcData: Pointer; SrcRowPitch, SrcDepthPitch: UINT); stdcall;
+
+    procedure ClearState(); stdcall;
+    procedure Flush(); stdcall;
+
+    function GetContextFlags(): UINT; stdcall;
+  end;
+
+  { ID3D11Device }
+
+  ID3D11Device = interface(IUnknown)
+    ['{db6f6ddb-ac77-4e88-8253-819df9bbf140}']
+    function CreateBuffer(pDesc, pInitialData: Pointer; out ppBuffer: IUnknown): HRESULT; stdcall;
+
+    function CreateTexture1D(pDesc, pInitialData: Pointer; out ppTexture1D: IUnknown): HRESULT; stdcall;
+    function CreateTexture2D(pDesc, pInitialData: Pointer; out ppTexture2D: IUnknown): HRESULT; stdcall;
+    function CreateTexture3D(pDesc, pInitialData: Pointer; out ppTexture3D: IUnknown): HRESULT; stdcall;
+
+    function CreateShaderResourceView(pResource: IUnknown; pDesc: Pointer; out ppSRView: IUnknown): HRESULT; stdcall;
+    function CreateUnorderedAccessView(pResource: IUnknown; pDesc: Pointer; out ppUAView: IUnknown): HRESULT; stdcall;
+    function CreateRenderTargetView(pResource: IUnknown; pDesc: Pointer; out ppRTView: ID3D11RenderTargetView): HRESULT; stdcall;
+    function CreateDepthStencilView(pResource: IUnknown; pDesc: Pointer; out ppDepthStencilView: IUnknown): HRESULT; stdcall;
+
+    function CreateInputLayout(pInputElementDescs: Pointer; NumElements: UINT;
+      pShaderBytecodeWithInputSignature: Pointer; BytecodeLength: SIZE_T;
+      out ppInputLayout: IUnknown): HRESULT; stdcall;
+
+    function CreateVertexShader(pShaderBytecode: Pointer; BytecodeLength: SIZE_T;
+      pClassLinkage: IUnknown; out ppVertexShader: IUnknown): HRESULT; stdcall;
+
+    function CreateGeometryShader(pShaderBytecode: Pointer; BytecodeLength: SIZE_T;
+      pClassLinkage: IUnknown; out ppGeometryShader: IUnknown): HRESULT; stdcall;
+
+    function CreateGeometryShaderWithStreamOutput(
+      pShaderBytecode: Pointer; BytecodeLength: SIZE_T;
+      pSODeclaration: Pointer; NumEntries: UINT;
+      pBufferStrides: Pointer; NumStrides: UINT;
+      RasterizedStream: UINT; pClassLinkage: IUnknown;
+      out ppGeometryShader: IUnknown): HRESULT; stdcall;
+
+    function CreatePixelShader(pShaderBytecode: Pointer; BytecodeLength: SIZE_T;
+      pClassLinkage: IUnknown; out ppPixelShader: IUnknown): HRESULT; stdcall;
+
+    function CreateHullShader(pShaderBytecode: Pointer; BytecodeLength: SIZE_T;
+      pClassLinkage: IUnknown; out ppHullShader: IUnknown): HRESULT; stdcall;
+
+    function CreateDomainShader(pShaderBytecode: Pointer; BytecodeLength: SIZE_T;
+      pClassLinkage: IUnknown; out ppDomainShader: IUnknown): HRESULT; stdcall;
+
+    function CreateComputeShader(pShaderBytecode: Pointer; BytecodeLength: SIZE_T;
+      pClassLinkage: IUnknown; out ppComputeShader: IUnknown): HRESULT; stdcall;
+
+    function CreateClassLinkage(out ppLinkage: IUnknown): HRESULT; stdcall;
+
+    function CreateBlendState(pBlendStateDesc: Pointer; out ppBlendState: IUnknown): HRESULT; stdcall;
+    function CreateDepthStencilState(pDepthStencilDesc: Pointer; out ppDepthStencilState: IUnknown): HRESULT; stdcall;
+    function CreateRasterizerState(pRasterizerDesc: Pointer; out ppRasterizerState: IUnknown): HRESULT; stdcall;
+    function CreateSamplerState(pSamplerDesc: Pointer; out ppSamplerState: IUnknown): HRESULT; stdcall;
+
+    function CreateQuery(pQueryDesc: Pointer; out ppQuery: IUnknown): HRESULT; stdcall;
+    function CreatePredicate(pPredicateDesc: Pointer; out ppPredicate: IUnknown): HRESULT; stdcall;
+    function CreateCounter(pCounterDesc: Pointer; out ppCounter: IUnknown): HRESULT; stdcall;
+
+    function CreateDeferredContext(ContextFlags: UINT; out ppDeferredContext: IUnknown): HRESULT; stdcall;
+
+    function OpenSharedResource(hResource: Pointer; const ReturnedInterface: TGUID; out ppResource): HRESULT; stdcall;
+
+    function CheckFormatSupport(Format: UINT; pFormatSupport: Pointer): HRESULT; stdcall;
+    function CheckMultisampleQualityLevels(Format: UINT; SampleCount: UINT; pNumQualityLevels: Pointer): HRESULT; stdcall;
+
+    procedure CheckCounterInfo(pCounterInfo: Pointer); stdcall;
+
+    function CheckCounter(pDesc: Pointer; pType: Pointer; pActiveCounters: Pointer;
+      szName: PAnsiChar; pNameLength: Pointer; szUnits: PAnsiChar; pUnitsLength: Pointer;
+      szDescription: PAnsiChar; pDescriptionLength: Pointer): HRESULT; stdcall;
+
+    function CheckFeatureSupport(Feature: UINT; pFeatureSupportData: Pointer; FeatureSupportDataSize: UINT): HRESULT; stdcall;
+
+    function GetPrivateData(const guid: TGUID; pDataSize: Pointer; pData: Pointer): HRESULT; stdcall;
+    function SetPrivateData(const guid: TGUID; DataSize: UINT; pData: Pointer): HRESULT; stdcall;
+    function SetPrivateDataInterface(const guid: TGUID; pData: IUnknown): HRESULT; stdcall;
+
+    function GetFeatureLevel: UINT; stdcall;
+    function GetCreationFlags: UINT; stdcall;
+    function GetDeviceRemovedReason: HRESULT; stdcall;
+
+    procedure GetImmediateContext(out ppImmediateContext: IUnknown); stdcall;
+
+    function SetExceptionMode(RaiseFlags: UINT): HRESULT; stdcall;
+    function GetExceptionMode: UINT; stdcall;
+  end;
 
 {$ifndef D3D12_HEADER_ONLY}
 
@@ -2153,4 +2664,26 @@ begin
 end;
 
 {$endif}
+
+function D3D12CreateDevice(pAdapter: Pointer; MinimumFeatureLevel: Integer;
+    const riid: TGUID; out ppDevice): HRESULT; stdcall; external 'd3d12.dll';
+
+
+{ TD3DCOLORVALUE }
+
+procedure TD3DCOLORVALUE.Init(rgb: UINT32; alpha: single);
+begin
+  r := ((rgb and sc_redMask) shr sc_redShift) / 255.0;
+  g := ((rgb and sc_greenMask) shr sc_greenShift) / 255.0;
+  b := ((rgb and sc_blueMask) shr sc_blueShift) / 255.0;
+  a := alpha;
+end;
+
+procedure TD3DCOLORVALUE.Init(lr, lg, lb, la: single);
+begin
+  r := lr;
+  g := lg;
+  b := lb;
+  a := la;
+end;
 
