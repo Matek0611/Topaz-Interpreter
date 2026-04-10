@@ -158,23 +158,21 @@ type
       stkString, stkInteger, stkFloat, stkChar, stkIdentifier, stkType,
       stkEnhancedString, stkInterpolationStart, stkInterpolationEnd,
       stkNil, stkTrue, stkFalse, stkAs,
-      stkVar, stkConst, stkRef, stkClass, stkSelf, stkInherited,
-      stkNative, stkKernel,
+      stkVar, stkConst, stkRef,
+      stkFeature, stkComponent, stkSelf, stkInherited,
       stkResult, stkExit,
-      stkFunction, stkMethod, stkConstructor, stkDestructor, stkEnumerator,
+      stkFunction, stkMethod, stkConstructor, stkDestructor,
       stkOperator, stkGenerator,
       stkRangeDots,
-      stkInterface, stkRecord, stkUnion, stkTask,
-      stkProperty, stkRead, stkWrite,
-      stkPrivate, stkProtected, stkPublic,
+      stkRecord, stkUnion, stkTask, stkProperty, stkAttribute,
+      stkPrivate, stkPublic, stkStatic,
       stkDeprecated, stkExperimental, stkUnimplemented, stkPlatform, stkMessage,
       stkDocComment,
       stkUse, stkModule, stkPackage,
-      stkRaise, stkTry, stkFinally, stkExcept, stkOn, stkWith, stkAsm,
-      stkStatic, stkVarArgs, stkMapArgs, stkAsync, stkAbstract, stkYield,
-      stkSealed, stkExternal, stkInline, stkExtract,
+      stkRaise, stkTry, stkFinally, stkExcept, stkAsm,
+      stkVarArgs, stkMapArgs, stkAsync, stkAbstract, stkYield,
+      stkExternal, stkInline, stkSynchronized,
       stkNilConditional, stkNilCoalescing,
-      stkAttribute,
       stkEOF
     );
   TTopazSourceTokenKinds = set of TTopazSourceTokenKind;
@@ -204,12 +202,11 @@ const
   TopazOverloadableOperators = [stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR,
     stkMod, stkPower, stkShl, stkShr, stkAssign, stkNot, stkNotEqual, stkEqual,
     stkLess, stkGreater, stkLessEqual, stkGreaterEqual, stkDifference, stkIn,
-    stkAnd, stkOr, stkXor, stkExtract];
+    stkAnd, stkOr, stkXor];
   TopazShortAssignments = [stkPlusEqual, stkMinusEqual, stkAsteriskEqual,
     stkDivEqual, stkShlEqual, stkShrEqual, stkPowEqual];
 
   TopazSourceTokenAnyDirectives = [stkPrivate, stkStatic, stkAttribute];
-  TopazSourceTokenClassDirectives = [stkSealed];
   TopazSourceTokenFuncDirectives = [stkVarArgs, stkMapArgs, stkAsync,
     stkAbstract, stkExternal];
   TopazSourceTokenHintDirectives = [stkDeprecated, stkExperimental,
@@ -217,8 +214,7 @@ const
   TopazSourceTokenAnyFuncDirectives = TopazSourceTokenAnyDirectives +
     TopazSourceTokenFuncDirectives + TopazSourceTokenHintDirectives;
   TopazSourceTokenDirectives = TopazSourceTokenAnyDirectives +
-    TopazSourceTokenClassDirectives + TopazSourceTokenFuncDirectives +
-    TopazSourceTokenHintDirectives;
+    TopazSourceTokenFuncDirectives + TopazSourceTokenHintDirectives;
 
 type
 

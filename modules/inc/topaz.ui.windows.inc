@@ -158,6 +158,7 @@ type
     right: single;
     bottom: single;
   public
+    constructor Create(ALeft, ATop, ARight, ABottom: single);
     procedure Init(ALeft: single = 0; ATop: single = 0; ARight: single = 0; ABottom: single = 0);
   end;
 
@@ -383,6 +384,11 @@ begin
 end;
 
 { TD2D_RECT_F }
+
+constructor TD2D_RECT_F.Create(ALeft, ATop, ARight, ABottom: single);
+begin
+  Init(ALeft, ATop, ARight, ABottom);
+end;
 
 procedure TD2D_RECT_F.Init(ALeft: single; ATop: single; ARight: single; ABottom: single);
 begin
@@ -3725,6 +3731,7 @@ type
     D2D1_BITMAP_OPTIONS_NONE = $00000000,
     D2D1_BITMAP_OPTIONS_TARGET = $00000001,
     D2D1_BITMAP_OPTIONS_CANNOT_DRAW = $00000002,
+    D2D1_BITMAP_OPTIONS_TARGET_CANNOT_DRAW = $00000003,
     D2D1_BITMAP_OPTIONS_CPU_READ = $00000004,
     D2D1_BITMAP_OPTIONS_GDI_COMPATIBLE = $00000008,
     D2D1_BITMAP_OPTIONS_FORCE_DWORD = $ffffffff
@@ -5818,14 +5825,20 @@ function DCompositionCreateDevice2(dxgiDevice: IDXGIDevice;
   iid: REFIID; out dcompositionDevice): HRESULT; stdcall; external DComp_DLL;
 function CreateDXGIFactory2(Flags: UINT; const riid: TGUID; out ppFactory): HRESULT;
   stdcall; external 'dxgi.dll';
+function D2D1CreateFactory(factoryType: TD2D1_FACTORY_TYPE; riid: REFIID;
+  pFactoryOptions: PD2D1_FACTORY_OPTIONS = nil; out ppIFactory): HRESULT;
+  stdcall; external D2D1_DLL; overload;
 
 var
   GlobalD3D11Device: ID3D11Device = nil;
   GlobalD3D11FeatureLevelSupported: TD3D_FEATURE_LEVEL = D3D_FEATURE_LEVEL_11_1;
   GlobalD3D11DeviceContext: ID3D11DeviceContext = nil;
+  GlobalD2DFactory: ID2D1Factory1 = nil;
+  GlobalD2DDevice: ID2D1Device = nil;
+  GlobalD2DDeviceContext: ID2D1DeviceContext = nil;
   GlobalDXGIDevice: IDXGIDevice = nil;
-  GlobalDCompositionDevice: IDCompositionDesktopDevice = nil;
   GlobalDXGIFactory: IDXGIFactory7 = nil;
+  GlobalDCompositionDevice: IDCompositionDesktopDevice = nil;
 
 { Window }
 
@@ -5936,101 +5949,6 @@ type
 
   PGESTURECONFIG = ^GESTURECONFIG;
 
-  { TTopazWin32DXContext }
-
-  TTopazWin32DXContext = record
-  public
-    WindowHandle: THandle;
-    SwapChain: IDXGISwapChain1;
-    DCompTarget: IDCompositionTarget;
-    DCompVisual: IDCompositionVisual2;
-    RTV: ID3D11RenderTargetView;
-  public
-    procedure Init(const AHWND: THandle);
-    procedure Done;
-
-    procedure Resize(AWidth, AHeight: SizeInt);
-    procedure Paint;
-  end;
-
-{ TTopazWin32DXContext }
-
-procedure TTopazWin32DXContext.Init(const AHWND: THandle);
-var
-  WRect: TRect;
-  Desc: TDXGI_SWAP_CHAIN_DESC1;
-  BackBuffer: ID3D11Texture2D;
-begin
-  WindowHandle := AHWND;
-
-  GetClientRect(WindowHandle, WRect);
-
-  FillChar(Desc{%H-}, SizeOf(Desc), 0);
-  Desc.Width := WRect.Width;
-  Desc.Height := WRect.Height;
-  Desc.Format := DXGI_FORMAT_B8G8R8A8_UNORM;
-  Desc.BufferUsage := DXGI_USAGE_RENDER_TARGET_OUTPUT;
-  Desc.BufferCount := 2;
-  Desc.SampleDesc.Count := 1;
-  Desc.SwapEffect := DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
-  Desc.AlphaMode := DXGI_ALPHA_MODE_PREMULTIPLIED;
-
-  GlobalDXGIFactory.CreateSwapChainForComposition(
-    GlobalD3D11Device, @Desc, nil, SwapChain
-  );
-
-  GlobalDCompositionDevice.CreateTargetForHwnd(
-    WindowHandle, True, DCompTarget
-  );
-
-  GlobalDCompositionDevice.CreateVisual(DCompVisual);
-
-  DCompVisual.SetContent(SwapChain);
-  DCompTarget.SetRoot(DCompVisual);
-
-  SwapChain.GetBuffer(0, ID3D11Texture2D, BackBuffer);
-  GlobalD3D11Device.CreateRenderTargetView(BackBuffer, nil, RTV);
-end;
-
-procedure TTopazWin32DXContext.Done;
-begin
-  WindowHandle := 0;
-  SwapChain := nil;
-  DCompTarget := nil;
-  DCompVisual := nil;
-  RTV := nil;
-end;
-
-procedure TTopazWin32DXContext.Resize(AWidth, AHeight: SizeInt);
-var
-  Desc: TDXGI_SWAP_CHAIN_DESC1;
-  BackBuffer: ID3D11Texture2D;
-begin
-  //if (AWidth <= 0) or (AHeight <= 0) or not Assigned(SwapChain) then
-  //  exit;
-  //
-  //RTV := nil;
-  //
-  //if Failed(SwapChain.ResizeBuffers1(0, AWidth, AHeight, DXGI_FORMAT_UNKNOWN, 0)) then
-  //  exit;
-  //
-  //SwapChain.GetBuffer(0, ID3D11Texture2D, BackBuffer);
-  //GlobalD3D11Device.CreateRenderTargetView(BackBuffer, nil, RTV);
-end;
-
-procedure TTopazWin32DXContext.Paint;
-var
-  Color: array[0..3] of Single = (0.5, 0.5, 0.5, 0.5);
-begin
-  if not Assigned(RTV) then
-    exit;
-
-  GlobalD3D11DeviceContext.OMSetRenderTargets(1, @RTV, nil);
-  GlobalD3D11DeviceContext.ClearRenderTargetView(RTV, @Color);
-
-  SwapChain.Present(1, 0);
-end;
-
 var
   GetDpiForWindow: function (AHandle: HWND): UINT; stdcall;
   MonitorFromWindow: function (AHandle: HWND; AFlags: DWORD): HMONITOR; stdcall;
@@ -6044,6 +5962,117 @@ var
   GetGestureInfo: function (hGestureInfo: THandle; var pGestureInfo: GESTUREINFO): BOOL; stdcall;
   CloseGestureInfoHandle: function (hGestureInfo: THandle): BOOL; stdcall;
   SetGestureConfig: function (AHandle: HWND; dwReserved: DWORD; cIDs: UINT; var pGestureConfig: GESTURECONFIG; cbSize: UINT): BOOL; stdcall;
+
+type
+
+  { TTopazWin32DXContext }
+
+  TTopazWin32DXContext = record
+  public
+    WindowHandle: THandle;
+    SwapChain: IDXGISwapChain1;
+    DCompTarget: IDCompositionTarget;
+    DCompVisual: IDCompositionVisual2;
+    D2DTarget: ID2D1Bitmap1;
+  public
+    procedure Init(const AHWND: THandle);
+    procedure Done;
+
+    procedure Resize(AWidth, AHeight: SizeInt);
+    procedure BeginPaint;
+    procedure EndPaint;
+  end;
+
+{ TTopazWin32DXContext }
+
+procedure TTopazWin32DXContext.Init(const AHWND: THandle);
+var
+  WRect: TRect;
+  Desc: TDXGI_SWAP_CHAIN_DESC1;
+begin
+  WindowHandle := AHWND;
+
+  GetClientRect(WindowHandle, WRect{%H-});
+
+  FillChar(Desc{%H-}, SizeOf(Desc), 0);
+  Desc.Width := WRect.Width;
+  Desc.Height := WRect.Height;
+  Desc.Format := DXGI_FORMAT_B8G8R8A8_UNORM;
+  Desc.BufferUsage := DXGI_USAGE_RENDER_TARGET_OUTPUT;
+  Desc.BufferCount := 2;
+  desc.SampleDesc.Count := 1;
+  Desc.SwapEffect := DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+  Desc.AlphaMode := DXGI_ALPHA_MODE_PREMULTIPLIED;
+
+  GlobalDXGIFactory.CreateSwapChainForComposition(
+    GlobalD3D11Device, @Desc, nil, SwapChain
+  );
+
+  GlobalDCompositionDevice.CreateTargetForHwnd(WindowHandle, True, DCompTarget);
+  GlobalDCompositionDevice.CreateVisual(DCompVisual);
+
+  DCompVisual.SetContent(SwapChain);
+  DCompTarget.SetRoot(DCompVisual);
+
+  Resize(WRect.Width, WRect.Height);
+end;
+
+procedure TTopazWin32DXContext.Done;
+begin
+  WindowHandle := 0;
+  SwapChain := nil;
+  DCompTarget := nil;
+  DCompVisual := nil;
+  D2DTarget := nil;
+end;
+
+procedure TTopazWin32DXContext.Resize(AWidth, AHeight: SizeInt);
+var
+  Surface: IDXGISurface;
+  BProps: TD2D1_BITMAP_PROPERTIES1;
+begin
+  if (AWidth <= 0) or (AHeight <= 0) then
+    exit;
+
+  GlobalD2DDeviceContext.SetTarget(nil);
+  D2DTarget := nil;
+  SwapChain.ResizeBuffers(0, AWidth, AHeight, DXGI_FORMAT_UNKNOWN, 0);
+  SwapChain.GetBuffer(0, IDXGISurface, Surface);
+
+  FillChar(BProps{%H-}, SizeOf(BProps), 0);
+  BProps.bitmapOptions := D2D1_BITMAP_OPTIONS_TARGET_CANNOT_DRAW;
+  with BProps.pixelFormat do begin
+    format := DXGI_FORMAT_B8G8R8A8_UNORM;
+    alphaMode := D2D1_ALPHA_MODE_PREMULTIPLIED;
+  end;
+  BProps.dpiX := GetDpiForWindow(WindowHandle);
+  BProps.dpiY := BProps.dpiX;
+
+  GlobalD2DDeviceContext.CreateBitmapFromDxgiSurface(Surface, BProps, D2DTarget);
+end;
+
+procedure TTopazWin32DXContext.BeginPaint;
+//var brush: ID2D1SolidColorBrush;
+begin
+  if not Assigned(GlobalD2DDeviceContext) then
+    exit;
+
+  GlobalD2DDeviceContext.SetTarget(D2DTarget);
+  GlobalD2DDeviceContext.BeginDraw();
+
+  // drawing test
+  //GlobalD2DDeviceContext.CreateSolidColorBrush(ColorF(0.3, 0.5, 0.7), nil, brush);
+  //GlobalD2DDeviceContext.FillRectangle(TD2D1_RECT_F.Create(520, 20, 530, 40), brush);
+end;
+
+procedure TTopazWin32DXContext.EndPaint;
+begin
+  if not Assigned(SwapChain) or not Assigned(GlobalD2DDeviceContext) then
+    exit;
+
+  GlobalD2DDeviceContext.EndDraw();
+  SwapChain.Present(1, 0);
+end;
 
 const
   WIN_CLICK_TIMER_ID = $CC0CC0CC;
@@ -6287,9 +6316,12 @@ begin
       SelectObject(hd, obrush);
       EndPaint(AHandle, pstruct);
 
-      Self^.Base.SendEvent(TTopazUIEvent.Create(uiePaint, Self));
-
-      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Paint;
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.BeginPaint;
+      try
+        Self^.Base.SendEvent(TTopazUIEvent.Create(uiePaint, Self));
+      finally
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.EndPaint;
+      end;
 
       Result := 0;
       exit;
@@ -6634,7 +6666,7 @@ procedure InitializeUI;
     end;
   end;
 
-  procedure InitD3D11;
+  procedure InitDirectX;
   const
     DriverTypes: array of TD3D_DRIVER_TYPE = (
       D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP
@@ -6654,9 +6686,14 @@ procedure InitializeUI;
     if not Succeeded(GlobalD3D11Device.QueryInterface(IDXGIDevice, GlobalDXGIDevice)) then
       exit;
 
-    if not Succeeded(CreateDXGIFactory2(0, IDXGIFactory7, GlobalDXGIFactory)) then
+    if not Succeeded(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, ID2D1Factory1, nil, GlobalD2DFactory)) then
       exit;
 
+    if not Succeeded(GlobalD2DFactory.CreateDevice(GlobalDXGIDevice, GlobalD2DDevice)) then
+      exit;
+
+    GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, GlobalD2DDeviceContext);
+    CreateDXGIFactory2(0, IDXGIFactory7, GlobalDXGIFactory);
     DCompositionCreateDevice2(GlobalDXGIDevice, IDCompositionDesktopDevice, GlobalDCompositionDevice);
   end;
 
@@ -6667,7 +6704,7 @@ begin
   InitCC;
   InitWNDCLS;
   InitUSER32;
-  InitD3D11;
+  InitDirectX;
 end;
 
 procedure FinalizeUI;
@@ -6676,6 +6713,9 @@ begin
   GlobalD3D11DeviceContext := nil;
   GlobalDXGIDevice := nil;
   GlobalDXGIFactory := nil;
+  GlobalD2DFactory := nil;
+  GlobalD2DDevice := nil;
+  GlobalD2DDeviceContext := nil;
   GlobalDCompositionDevice := nil;
 
   UnregisterClassW(TOPAZ_WND_CLASS_NAME, HINSTANCE);

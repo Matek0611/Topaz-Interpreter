@@ -752,10 +752,10 @@ procedure TTopazDocThread.AnalyzeStatement(const AStmt: TTopazStatement;
 begin
   if not Assigned(AStmt) or not Assigned(AModule) or not Assigned(AContext) then exit;
 
-  case AStmt.Kind of
-    skPack, skBlock, skProtected: StatementsProc;
-    skVarConstDecl: VarConstDeclProc;
-  end;
+  //case AStmt.Kind of
+  //  skPack, skBlock, skProtected: StatementsProc;
+  //  skVarConstDecl: VarConstDeclProc;
+  //end;
 
   AContext.UpdatePosition(TTopazDocNodePosition.Create(AStmt.StartPos.Column-1, AStmt.StartPos.Line-1));
   AContext.UpdatePosition(TTopazDocNodePosition.Create(AStmt.EndPos.Column-1, AStmt.EndPos.Line-1));

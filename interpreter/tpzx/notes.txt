@@ -297,12 +297,12 @@ end;
 var result := 1; // fix mem leak! - fixed for now
 
 System.ResetMonoTimer();
-var i := 10000000;
+var i := 1_000_000;
 while i do begin
   //Print(' ', i);
   i -= 1;
 end;
-PrintLine(System.CheckMonoTimer() / 1000000000, ' s');
+PrintLine(System.CheckMonoTimer() / 1_000_000_000, ' s');
 
 var i := 1_000_000; while i do begin i -= 1; end; PrintLine(i);
 
@@ -312,9 +312,9 @@ function atest();
 end;
 atest(); atest(); atest(); atest(); atest(); atest();
 
-@Async // fix mem leaks - now works?
+@Async
 function atest(p: UnicodeString);
-  var i := 1000;
+  var i := 10000;
   while i do begin
     Print(p, ': ', i, ' ');
     i -= 1;
@@ -328,7 +328,7 @@ function PrintA(p: UnicodeString, n: Integer);
   var i := 0;
   while i < n do begin
     PrintLine("${p}: ${i}");
-    i += 1;
+    synchronized i += 1;
   end;
 end;
 
@@ -349,24 +349,45 @@ end;
 
 PrintLine(System.Assembly.f(5, 6));
 
-type Complex = class
-  public
+//type Complex = class
+//  public
+//
+//  constructor New(Re, Im: Double);
+//    inherited New();
+//
+//    Self.Re := Re;
+//    Self.Im := Im;
+//  end;
+//
+//  operator +(a: Complex): Complex;
+//    Result := Complex.New(Self.Re + a.Re, Self.Im + a.Im);
+//  end;
+//
+//  private:
+//  var Re, Im: Double;
+//
+//  public
+//  property Real: Double read (Self.Re) write (Self.Re := Value);
+//end;
 
-  constructor New(Re, Im: Double);
-    inherited New();
+type of
 
-    Self.Re := Re;
-    Self.Im := Im;
+  ComplexOperations = feature<T>
+    operator +(C: T): T;
+      Result := T.New(Self.Re + C.Re, Self.Im + C.Im);
+    end;
   end;
 
-  operator +(a: Complex): Complex;
-    Result := Complex.New(Self.Re + a.Re, Self.Im + a.Im);
+  Complex = component(ComplexOperations<*>) // * = Complex
+    public var Re, Im: Double;
+
+    constructor New(ARe, AIm: Double);
+      Self.Re := ARe;
+      Self.Im := AIm;
+    end;
+
+    property ...
   end;
 
-  private:
-  var Re, Im: Double;
-
-  public
-  property Real: Double read (Self.Re) write (Self.Re := Value);
 end;
 

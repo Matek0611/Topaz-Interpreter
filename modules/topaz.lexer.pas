@@ -315,45 +315,41 @@ const
     stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
     stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
     stkDo, stkBreak, stkContinue, stkCase, stkArray, stkMap, stkNil, stkTrue,
-    stkFalse, stkVar, stkVarArgs, stkConst, stkClass, stkInterface,
+    stkFalse, stkVar, stkVarArgs, stkConst, stkFeature, stkComponent,
     stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkMethod, stkOperator,
-    stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
-    stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
-    stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
-    stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
-    stkAbstract, stkSealed, stkElse, stkAsm, stkAttribute, stkExtract,
-    stkYield, stkGenerator, stkRecord, stkUnion, stkModule, stkNative, stkKernel,
-    stkRef, stkMapArgs, stkPackage, stkTask
+    stkConstructor, stkDestructor, stkProperty, stkPrivate, stkPublic, stkUse,
+    stkPlatform, stkUnimplemented, stkDeprecated, stkExperimental, stkMessage,
+    stkExternal, stkRaise, stkTry, stkExcept, stkFinally, stkStatic, stkAsync,
+    stkInline, stkAbstract, stkElse, stkAsm, stkAttribute, stkYield, stkGenerator,
+    stkRecord, stkUnion, stkModule, stkRef, stkMapArgs, stkPackage, stkTask
   ];
 
   TOPAZSOURCELEXER_KEYWORDS_TOKENS: array of TTopazSourceTokenKind = (
     stkBegin, stkEnd, stkDivI, stkMod, stkType, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs,
     stkAnd, stkOr, stkOf, stkXor, stkIf, stkThen, stkFor, stkWhile, stkRepeat, stkUntil,
     stkDo, stkBreak, stkContinue, stkCase, stkArray, stkMap, stkNil, stkTrue,
-    stkFalse, stkVar, stkVarArgs, stkConst, stkClass, stkInterface,
+    stkFalse, stkVar, stkVarArgs, stkConst, stkFeature, stkComponent,
     stkSelf, stkInherited, stkResult, stkExit, stkFunction, stkMethod, stkOperator,
-    stkConstructor, stkDestructor, stkEnumerator, stkProperty, stkRead, stkWrite,
-    stkPrivate, stkProtected, stkPublic, stkUse, stkPlatform, stkUnimplemented,
-    stkDeprecated, stkExperimental, stkMessage, stkExternal, stkRaise, stkTry,
-    stkExcept, stkFinally, stkOn, stkWith, stkStatic, stkAsync, stkInline,
-    stkAbstract, stkSealed, stkElse, stkAsm, stkAttribute, stkExtract,
-    stkYield, stkGenerator, stkRecord, stkUnion, stkModule, stkNative, stkKernel,
-    stkRef, stkMapArgs, stkPackage, stkTask
+    stkConstructor, stkDestructor, stkProperty, stkPrivate, stkPublic, stkUse,
+    stkPlatform, stkUnimplemented, stkDeprecated, stkExperimental, stkMessage,
+    stkExternal, stkRaise, stkTry, stkExcept, stkFinally, stkStatic, stkAsync,
+    stkInline, stkAbstract, stkElse, stkAsm, stkAttribute, stkYield, stkGenerator,
+    stkRecord, stkUnion, stkModule, stkRef, stkMapArgs, stkPackage, stkTask,
+    stkSynchronized
   );
 
   TOPAZSOURCELEXER_KEYWORDS: array of TTopazSourceString = (
     'BEGIN', 'END', 'DIV', 'MOD', 'TYPE', 'SHL', 'SHR', 'NOT', 'IN', 'IS', 'AS',
     'AND', 'OR', 'OF', 'XOR', 'IF', 'THEN', 'FOR', 'WHILE', 'REPEAT', 'UNTIL',
     'DO', 'BREAK', 'CONTINUE', 'CASE', 'ARRAY', 'MAP', 'NIL', 'TRUE',
-    'FALSE', 'VAR', 'VARARGS', 'CONST', 'CLASS', 'INTERFACE',
+    'FALSE', 'VAR', 'VARARGS', 'CONST', 'FEATURE', 'COMPONENT',
     'SELF', 'INHERITED', 'RESULT', 'EXIT', 'FUNCTION', 'METHOD', 'OPERATOR',
-    'CONSTRUCTOR', 'DESTRUCTOR', 'ENUMARATOR', 'PROPERTY', 'READ', 'WRITE',
-    'PRIVATE', 'PROTECTED', 'PUBLIC', 'USE', 'PLATFORM', 'UNIMPLEMENTED',
-    'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE', 'EXTERNAL', 'RAISE', 'TRY',
-    'EXCEPT', 'FINALLY', 'ON', 'WITH', 'STATIC', 'ASYNC', 'INLINE',
-    'ABSTRACT', 'SEALED', 'ELSE', 'ASM', 'ATTRIBUTE', 'EXTRACT',
-    'YIELD', 'GENERATOR', 'RECORD', 'UNION', 'MODULE', 'NATIVE', 'KERNEL',
-    'REF', 'MAPARGS', 'PACKAGE', 'TASK'
+    'CONSTRUCTOR', 'DESTRUCTOR', 'PROPERTY', 'PRIVATE', 'PUBLIC', 'USE',
+    'PLATFORM', 'UNIMPLEMENTED', 'DEPRECATED', 'EXPERIMENTAL', 'MESSAGE',
+    'EXTERNAL', 'RAISE', 'TRY', 'EXCEPT', 'FINALLY', 'STATIC', 'ASYNC',
+    'INLINE', 'ABSTRACT', 'ELSE', 'ASM', 'ATTRIBUTE', 'YIELD', 'GENERATOR',
+    'RECORD', 'UNION', 'MODULE', 'REF', 'MAPARGS', 'PACKAGE', 'TASK',
+    'SYNCHRONIZED'
   );
 
 implementation

@@ -38,18 +38,18 @@ type
     procedure Next;
     procedure Skip;
     procedure UpdateLastDoc;
-    function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean;
+    function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = True): Boolean;
     function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
     procedure Expect(const AKind: TTopazSourceTokenKind);
     procedure ProcessAttributes(out AStmt: TTopazStatement; AOnlyAttr: Boolean = False);
     procedure CheckNilCondition(const AExpr: TTopazExpression);
 
-    function StmtBlock: TTopazStatements;
-    function StmtDeclaration(const ASemicolon: Boolean = true): TTopazStatement;
-    function StmtVarConst(const AIsConst: Boolean = false): TTopazStatement;
+    function StmtBlock(AOptionalEnd: Boolean = False): TTopazStatements;
+    function StmtDeclaration(const ASemicolon: Boolean = True): TTopazStatement;
+    function StmtVarConst(const AIsConst: Boolean = False): TTopazStatement;
     function StmtFunc(AProtoOnly: Boolean = False): TTopazStatement;
     function StmtType: TTopazStatement;
-    function StmtExpression(const ASemicolon: Boolean = true): TTopazStatement;
+    function StmtExpression(const ASemicolon: Boolean = True): TTopazStatement;
     function StmtProperty: TTopazStatement;
     function StmtIf: TTopazStatement;
     function StmtFor: TTopazStatement;
@@ -57,12 +57,14 @@ type
     function StmtWhile: TTopazStatement;
     function StmtExit: TTopazStatement;
     function StmtUse: TTopazStatement;
-    function StmtWith: TTopazStatement;
     function StmtCase: TTopazStatement;
     function StmtAsm: TTopazStatement;
 
-    function ElmtExpression(const AWithAsgn: Boolean = true; const ATypeDeclAsgn: Boolean = false; AArraySpreads: Boolean = False): TTopazExpression;
-    function ElmtExpressions(const AWithAsgn: Boolean = true; const ATokensStop: TTopazSourceTokenKinds = []; AArraySpreads: Boolean = False): TTopazExpression;
+    function ElmtExpression(const AWithAsgn: Boolean = True;
+      const ATypeDeclAsgn: Boolean = False; AArraySpreads: Boolean = False): TTopazExpression;
+    function ElmtExpressions(const AWithAsgn: Boolean = True;
+      const ATokensStop: TTopazSourceTokenKinds = [];
+      AArraySpreads: Boolean = False): TTopazExpression;
     function ElmtRelational: TTopazExpression;
     function ElmtNilCoalescing: TTopazExpression;
     function ElmtComplex: TTopazExpression;
@@ -174,6 +176,7 @@ type
     PrevPos: TTopazSourcePosition;
     ModuleID: UInt32;
     DataEx: UInt8;
+    FuncDepth: SizeInt;
   public
     procedure Init(const AEmitter: TTopazXEmitter);
 
@@ -270,7 +273,7 @@ type
       var AState: TTopazXEmitterState);
     procedure AnalyzePackStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
-    procedure AnalyzeBlockAndProtectedStatement(const AStmt: TTopazStatement;
+    procedure AnalyzeBlockAndSyncStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     procedure AnalyzeReturnStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
@@ -433,9 +436,9 @@ begin
     Next;
 
     if Match([stkSemicolon]) or Match([stkVar, stkConst, stkType, stkExit,
-      stkFunction, stkMethod, stkProperty, stkOperator, stkClass, stkIf,
-      stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkWith, stkInline,
-      stkBreak, stkContinue, stkAsm, stkProtected, stkDocComment],
+      stkFunction, stkMethod, stkProperty, stkOperator, stkIf,
+      stkFor, stkWhile, stkRepeat, stkUntil, stkCase, stkInline,
+      stkBreak, stkContinue, stkAsm, stkSynchronized, stkDocComment],
       false) then break;
   end;
 end;
@@ -550,7 +553,7 @@ begin
     AExpr.UnderNilCondition := true;
 end;
 
-function TTopazXParser.StmtBlock: TTopazStatements;
+function TTopazXParser.StmtBlock(AOptionalEnd: Boolean): TTopazStatements;
 var
   ds: TTopazStatement;
 begin
@@ -558,14 +561,18 @@ begin
 
   try
     while not (FCurrent.Kind in [stkEOF, stkEnd]) do begin
-      ds := StmtDeclaration(true);
+      ds := StmtDeclaration(True);
       if Assigned(ds) and not ((ds.Kind = skExpression) and (TTopazExpressionStatement(ds).Expression.Kind in TopazDummyExpressionStatements)) then  // some expression statements are useless so we don't add them to the AST
         Result.Add(ds);
     end;
 
-    Expect(stkEnd);
+    if AOptionalEnd then
+      Match([stkEnd])
+    else
+      Expect(stkEnd);
   except
-    FreeAndNil(Result);
+    if Assigned(Result) then
+      FreeAndNil(Result);
     raise;
   end;
 end;
@@ -598,30 +605,24 @@ begin
       end;
       stkBegin: begin
         Next;
-        try
-          s := StmtBlock();
-        except
-          on ex: Exception do begin
-            FreeAndNil(s);
-            raise;
-          end;
-        end;
+        s := StmtBlock();
         Result := TTopazBlockStatement.Create(s);
-        if ASemicolon then Expect(stkSemicolon);
+        if ASemicolon then
+          Expect(stkSemicolon);
       end;
-      stkProtected: begin
+      stkSynchronized: begin
         Next;
-        Expect(stkBegin);
         try
-          s := StmtBlock();
+          s := StmtBlock(not Match([stkBegin]));
         except
           on ex: Exception do begin
             FreeAndNil(s);
             raise;
           end;
         end;
-        Result := TTopazProtectedBlockStatement.Create(s);
-        if ASemicolon then Expect(stkSemicolon);
+        Result := TTopazSynchronizedBlockStatement.Create(s);
+        if ASemicolon then
+          Expect(stkSemicolon);
       end;
       stkType: begin
         Next;
@@ -659,7 +660,7 @@ begin
           Expect(stkSemicolon);
           Result := TTopazContinueStatement.Create(tok, nil);
         end else begin
-          Expect(stkOn);
+          Expect(stkIf);
           expr := ElmtExpression(false);
           if not Check(stkSemicolon) then expr.Free;
           Expect(stkSemicolon);
@@ -695,8 +696,8 @@ begin
             if not Check(stkSemicolon) and Assigned(exitexpr) then exitexpr.Free;
           end;
 
-          if Check(stkOn) then begin
-            Expect(stkOn);
+          if Check(stkIf) then begin
+            Expect(stkIf);
             expr := ElmtExpression(false);
 
             if not Check(stkSemicolon) then begin
@@ -721,10 +722,6 @@ begin
       stkUse: begin
         Next;
         Result := StmtUse();
-      end;
-      stkWith: begin
-        Next;
-        Result := StmtWith();
       end;
       stkCase: begin
         Next;
@@ -868,6 +865,7 @@ var
   etyp: TTopazExpression = nil;
   pnames: array of TTopazSourceToken;
   pdefv: TTopazExpression = nil;
+  sbody: TTopazStatements = nil;
 begin
   Result := nil;
   ftyp := FPrevious.Kind;
@@ -945,9 +943,10 @@ begin
           end;
 
     if not AProtoOnly then begin
-      if not Check(stkEnd) then
-        TTopazFuncDeclStatement(Result).Body := TTopazBlockStatement.Create(StmtBlock())
-      else
+      if not Check(stkEnd) then begin
+        sbody := StmtBlock();
+        TTopazFuncDeclStatement(Result).Body := TTopazBlockStatement.Create(sbody);
+      end else
         Expect(stkEnd);
 
       Expect(stkSemicolon);
@@ -1111,14 +1110,14 @@ function TTopazXParser.StmtType: TTopazStatement;
     Expect(stkSemicolon);
   end;
 
-  function AnalyzeInterface(name: TTopazSourceToken): TTopazStatement;
+  function AnalyzeFeature(name: TTopazSourceToken): TTopazStatement;
   //var
   //  typ: TTopazInterfaceDeclStatement absolute Result;
   begin
 
   end;
 
-  function AnalyzeClass(name: TTopazSourceToken): TTopazStatement;
+  function AnalyzeComponent(name: TTopazSourceToken): TTopazStatement;
   var
     typ: TTopazClassDeclStatement absolute Result;
   begin
@@ -1139,16 +1138,16 @@ function TTopazXParser.StmtType: TTopazStatement;
     name := FPrevious;
     Expect(stkEqual);
 
-    if Assigned(FLastAttributes) and not (FCurrent.Kind in [stkRecord, stkUnion, stkClass, stkInterface]) then
+    if Assigned(FLastAttributes) and not (FCurrent.Kind in [stkRecord, stkUnion, stkComponent]) then
       raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidTypeDeclaration, []);
 
     case FCurrent.Kind of
       stkRecord, stkUnion:
         Result := AnalyzeRecordUnion(name);
-      stkInterface:
-        AnalyzeInterface(name);
-      stkClass:
-        AnalyzeClass(name);
+      stkFeature:
+        AnalyzeFeature(name);
+      stkComponent:
+        AnalyzeComponent(name);
       // todo
       else
         Result := AnalyzeBasicType(name);
@@ -1252,19 +1251,19 @@ begin
   Expect(stkIdentifier);
   //r.Typ := FPrevious;
 
-  if Match([stkRead]) then begin
-    Expect(stkRoundLeft);
-    //r.ReadFunc := ElmtDelegate();
-    //CheckFunc(r.ReadFunc, true);
-    Expect(stkRoundRight);
-  end;
+  //if Match([stkRead]) then begin
+  //  Expect(stkRoundLeft);
+  //  //r.ReadFunc := ElmtDelegate();
+  //  //CheckFunc(r.ReadFunc, true);
+  //  Expect(stkRoundRight);
+  //end;
 
-  if Match([stkWrite]) then begin
-    Expect(stkRoundLeft);
-    //r.WriteFunc := ElmtDelegate();
-    //CheckFunc(r.WriteFunc, false);
-    Expect(stkRoundRight);
-  end;
+  //if Match([stkWrite]) then begin
+  //  Expect(stkRoundLeft);
+  //  //r.WriteFunc := ElmtDelegate();
+  //  //CheckFunc(r.WriteFunc, false);
+  //  Expect(stkRoundRight);
+  //end;
 
   //if Check(stkSquareLeft) then
   //  r.Attributes := ElmtAttributes();
@@ -1544,38 +1543,6 @@ begin
   end;
 end;
 
-function TTopazXParser.StmtWith: TTopazStatement;
-var
-  refs: TTopazPackExpression = nil;
-  body: TTopazStatement = nil;
-  spos: TTopazSourcePosition;
-begin
-  Result := nil;
-
-  try
-    spos := FCurrent.StartPos;
-    refs := ElmtExpressions() as TTopazPackExpression;
-
-    Expect(stkDo);
-
-    body := StmtDeclaration(true);
-
-    Result := TTopazWithStatement.Create(refs, body);
-    Result.SetPos(spos, FCurrent.EndPos);
-  except
-    if Assigned(Result) then
-      FreeAndNil(Result)
-    else begin
-      if Assigned(refs) then
-        FreeAndNil(refs);
-      if Assigned(body) then
-        FreeAndNil(body);
-    end;
-
-    raise;
-  end;
-end;
-
 function TTopazXParser.StmtCase: TTopazStatement;
 var
   cs: TTopazCaseStatement absolute Result;
@@ -1832,9 +1799,6 @@ begin
       if not Check(p) and Assigned(Result) then Result.Free;
       Expect(p);
     end else if Match([stkDot]) then begin
-      if Match([stkRead, stkWrite], false) then
-        FCurrent.Kind := stkIdentifier;
-
       CheckNilCondition(Result);
 
       if not Match([stkType, stkAttribute]) then begin
@@ -2284,7 +2248,7 @@ begin
   case AKind of
     skExpression:
       Resolve(TTopazExpressionStatement(AStmt).Expression, AThread);
-    skBlock, skProtected: begin
+    skBlock, skSynchronized: begin
       StartScope;
       Resolve(TTopazBlockStatement(AStmt).Statements, AThread);
       EndScope;
@@ -2492,6 +2456,7 @@ begin
 
   List[High(List)] := ALocal;
   List[High(List)].ID := High(List);
+  List[High(List)].Depth := Depth;
 
   TTopazArraySorter.specialize Sort<TTopazXEmitterStateLocal>(List, @Emitter.IsLocalSmaller, []);
 end;
@@ -2507,15 +2472,15 @@ begin
   r := Length(List) - 1;
 
   while l <= r do begin
-    s := Floor64((l + r) / 2);
+    s := l + (r - l) div 2;
 
-    case Sign(List[s].HashName - Int64(AHash)) of
-      -1: l := s + 1;
+    case CompareValue(AHash, List[s].HashName) of
+      -1: r := s - 1;
       0: begin
         ID := s;
         break;
       end;
-      1: r := s - 1;
+      1: l := s + 1;
     end;
   end;
 
@@ -2539,6 +2504,7 @@ begin
   AsArgument := TBooleanArray.Create(False);
   ModuleID := 0;
   DataEx := 0;
+  FuncDepth := 0;
 
   LocalsStack := nil;
   PushStackFrame;
@@ -3506,7 +3472,7 @@ begin
     AnalyzeStatement(TTopazPackStatement(AStmt).Statements[i], AState);
 end;
 
-procedure TTopazXEmitter.AnalyzeBlockAndProtectedStatement(const AStmt:
+procedure TTopazXEmitter.AnalyzeBlockAndSyncStatement(const AStmt:
   TTopazStatement; var AState: TTopazXEmitterState);
 
   function CheckIfBlockNeeded(const AStmts: TTopazStatements): Boolean;
@@ -3565,7 +3531,7 @@ begin
     PrevPos := High(AState.Code);
   end;
 
-  if AStmt.Kind = skProtected then begin
+  if AStmt.Kind = skSynchronized then begin
     AnalyzeDocPos(AStmt.StartPos, AState);
 
     with VirtualCode do begin
@@ -3582,7 +3548,7 @@ begin
       break;
   end;
 
-  if AStmt.Kind = skProtected then begin
+  if AStmt.Kind = skSynchronized then begin
     with VirtualCode do begin
       Reset;
       Instruction := viCSl;
@@ -4164,7 +4130,8 @@ begin
       FuncLocals := Copy(AState.LocalsStack);
       InbuiltLocal := Default(TTopazXEmitterStateLocal);
       AState.ClearUsedRegisters;
-      AState.LocalsStack := nil;
+      if AState.FuncDepth < 1 then
+        AState.LocalsStack := nil;
       AState.PushStackFrame;
 
       if Assigned(FuncProto.ReturnXType) then begin
@@ -4187,10 +4154,12 @@ begin
         AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
       end;
 
+      InterlockedIncrement64(AState.FuncDepth);
       if S.Body.Kind <> skBlock then
         AnalyzeStatement(S.Body, AState)
       else for i := 0 to TTopazBlockStatement(S.Body).Statements.Count-1 do
         AnalyzeStatement(TTopazBlockStatement(S.Body).Statements[i], AState);
+      InterlockedDecrement64(AState.FuncDepth);
 
       AState.Registers := FuncRegs;
       AState.UsedRegisters := FuncUsedRegs;
@@ -4317,7 +4286,7 @@ begin
   if Assigned(S.Initializer) then begin
     Emit(S.Initializer, InitC, AState.ModuleID);
 
-    if not (S.Initializer.Kind in [skProtected, skBlock]) then begin
+    if not (S.Initializer.Kind in [skSynchronized, skBlock]) then begin
       VirtualCode.Instruction := viPushSF; // todo: fix - destination
       Insert(VirtualCode, InitC, 0);
       VirtualCode.Instruction := viPopSF;
@@ -4328,7 +4297,7 @@ begin
   if Assigned(S.Finalizer) then begin
     Emit(S.Finalizer, FinalC, AState.ModuleID);
 
-    if not (S.Finalizer.Kind in [skProtected, skBlock]) then begin
+    if not (S.Finalizer.Kind in [skSynchronized, skBlock]) then begin
       VirtualCode.Instruction := viPushSF;
       Insert(VirtualCode, FinalC, 0);
       VirtualCode.Instruction := viPopSF;
@@ -4356,8 +4325,8 @@ begin
 
   FStatementAnalysisTable[skExpression] := @AnalyzeExpressionStatement;
   FStatementAnalysisTable[skPack] := @AnalyzePackStatement;
-  FStatementAnalysisTable[skBlock] := @AnalyzeBlockAndProtectedStatement;
-  FStatementAnalysisTable[skProtected] := @AnalyzeBlockAndProtectedStatement;
+  FStatementAnalysisTable[skBlock] := @AnalyzeBlockAndSyncStatement;
+  FStatementAnalysisTable[skSynchronized] := @AnalyzeBlockAndSyncStatement;
   FStatementAnalysisTable[skStop] := @AnalyzeReturnStatement;
   FStatementAnalysisTable[skExit] := @AnalyzeReturnStatement;
   FStatementAnalysisTable[skIf] := @AnalyzeIfStatement;

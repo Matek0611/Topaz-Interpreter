@@ -62,7 +62,7 @@ type
     skWith, skCase,
     skTryFinally, skTryExcept,
     skBreak, skContinue, skExit, skStop,
-    skBlock, skAsm, skPack, skUse, skProtected,
+    skBlock, skAsm, skPack, skUse, skSynchronized,
     skKernel
   );
 

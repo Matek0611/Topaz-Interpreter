@@ -260,9 +260,9 @@ type
     property Statements: TTopazStatements read FStmts write FStmts;
   end;
 
-  { TTopazProtectedBlockStatement }
+  { TTopazSynchronizedBlockStatement }
 
-  TTopazProtectedBlockStatement = class(TTopazBlockStatement)
+  TTopazSynchronizedBlockStatement = class(TTopazBlockStatement)
   public
     constructor Create(const AStmts: TTopazStatements); override;
 
@@ -1064,24 +1064,24 @@ begin
   CloneBasics(Result);
 end;
 
-{ TTopazProtectedBlockStatement }
+{ TTopazSynchronizedBlockStatement }
 
-constructor TTopazProtectedBlockStatement.Create(const AStmts: TTopazStatements
+constructor TTopazSynchronizedBlockStatement.Create(const AStmts: TTopazStatements
   );
 begin
   inherited Create(AStmts);
 
-  FKind := skProtected;
+  FKind := skSynchronized;
 end;
 
-function TTopazProtectedBlockStatement.AsString: TTopazSourceString;
+function TTopazSynchronizedBlockStatement.AsString: TTopazSourceString;
 begin
   Result := 'protected ' + inherited AsString;
 end;
 
-function TTopazProtectedBlockStatement.Clone: TTopazBlockStatement;
+function TTopazSynchronizedBlockStatement.Clone: TTopazBlockStatement;
 begin
-  Result := TTopazProtectedBlockStatement.Create(SafeClone(FStmts));
+  Result := TTopazSynchronizedBlockStatement.Create(SafeClone(FStmts));
   CloneBasics(Result);
 end;
 

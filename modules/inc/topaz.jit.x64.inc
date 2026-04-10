@@ -239,12 +239,12 @@ function TTopazX64Emitter.EmitBlock(const AStmt: TTopazBlockStatement;
 begin
   Result := nil;
 
-  if AStmt.Kind = skProtected then
+  if AStmt.Kind = skSynchronized then
     ;
 
 
 
-  if AStmt.Kind = skProtected then
+  if AStmt.Kind = skSynchronized then
     ;
 end;
 

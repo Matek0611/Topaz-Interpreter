@@ -6,19 +6,13 @@ end;
 system.writeline(test1() - test1(77));
 
 function n1(a: double): double;
-begin
   a := -a;
-
   function n2(): double;
-  begin
     Result := a ** 2 - a + 1;
   end;
-
   Result := n2();
 end;
-
-n1(2);
-system.writeline(n1(2) + n1(-2));
+PrintLine(n1(2), ' ', n1(-2));
 
 procedure testv(var a: integer);
 begin

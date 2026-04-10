@@ -10,6 +10,7 @@ unit Topaz.ByteCode.Types;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+{$modeswitch typehelpers}
 
 interface
 
@@ -186,6 +187,14 @@ type
   end;
 
   TTopazMethodTable = array of TTopazMethod;
+  PTopazMethodTable = ^TTopazMethodTable;
+
+  { TTopazMethodTableHelper }
+
+  TTopazMethodTableHelper = type helper for TTopazMethodTable
+  public
+    //function Find(): TTopazMethod
+  end;
 
   TTopazVMTElementVisibility = (evPrivate, evProtected, evPublic);
 
@@ -229,10 +238,14 @@ type
   { TTopazInterfaceEntry }
 
   TTopazInterfaceEntry = record
+  public class var
+    IUnknownRTTI: TTopazMethodTable;
+  public
+    class procedure InitIUnknown; static;
   public
     TypeData: Pointer;
     VTable: Pointer;
-    RTTI: TTopazMethodTable;
+    RTTI: PTopazMethodTable;
   end;
 
   { TTopazXIUnknown }
@@ -716,6 +729,13 @@ begin
     Overloads[i].CompatibileHashes := nil;
 end;
 
+{ TTopazInterfaceEntry }
+
+class procedure TTopazInterfaceEntry.InitIUnknown;
+begin
+  SetLength(IUnknownRTTI, 3);
+end;
+
 { TTopazVMT }
 
 procedure TTopazVMT.Init;
@@ -725,7 +745,7 @@ begin
   with Interfaces[0] do begin
     TypeData := nil;
     VTable := @Methods.CodePtr;
-    SetLength(RTTI, 3);
+    RTTI := @IUnknownRTTI;
   end;
 end;
 
@@ -793,12 +813,12 @@ begin
   r := Length(FFunctionPrototypes) - 1;
 
   while l <= r do begin
-    s := Floor64((l + r) / 2);
+    s := l + (r - l) div 2;
 
-    case Sign(Double(FFunctionPrototypes[s].HashCache) - AID) of
-      -1: l := s + 1;
+    case CompareValue(AID, FFunctionPrototypes[s].HashCache) of
+      -1: r := s - 1;
       0: exit(s);
-      1: r := s - 1;
+      1: l := s + 1;
     end;
   end;
 end;
@@ -813,19 +833,20 @@ begin
 
   AValue^.UpdateHash;
 
-  s := 0;
   l := 0;
   r := Length(FFunctionPrototypes) - 1;
-  while l <= r do begin
-    s := Floor64((l + r) / 2);
 
-    case Sign(Double(FFunctionPrototypes[s].HashCache) - AValue^.HashCache) of
-      -1: l := s + 1;
-      1: r := s - 1;
+  while l <= r do begin
+    s := l + (r - l) div 2;
+
+    case CompareValue(AValue^.HashCache, FFunctionPrototypes[s].HashCache) of
+      -1: r := s - 1;
+      0: exit;
+      1: l := s + 1;
     end;
   end;
 
-  Insert(AValue^, FFunctionPrototypes, s);
+  Insert(AValue^, FFunctionPrototypes, l);
 end;
 
 constructor TTopazVirtualMachineBase.Create;
@@ -971,6 +992,9 @@ function TTopazVirtualMachineBase.RetrieveNilObject: Pointer;
 begin
   Result := nil;
 end;
+
+initialization
+  TTopazInterfaceEntry.InitIUnknown;
 
 end.
 

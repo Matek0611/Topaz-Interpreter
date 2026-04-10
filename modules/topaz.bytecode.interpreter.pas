@@ -1021,9 +1021,11 @@ type
 
   { TTopazXTypeInterface }
 
+  { TTopazXTypeInterfaceBase }
+
   TTopazXTypeInterfaceBase = class(TTopazXType)
   public
-    function Supports(AIID: TGuid): Boolean; override; abstract;
+    function Supports(AType: TTopazXTypeInterfaceBase): Boolean; overload; virtual;
   end;
 
   { TTopazXTypeInterface }
@@ -1039,8 +1041,8 @@ type
     function TypeSize: SizeInt; override;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
 
-    procedure AddMethodProrotype(AName: UnicodeString; AProto: PTopazFunctionPrototype);
-    function Supports(AIID: TGuid): Boolean; override;
+    function Supports(AIID: TGuid): Boolean; overload; override;
+    function Supports(AType: TTopazXTypeInterfaceBase): Boolean; overload; override;
 
     property Parent: TTopazXTypeInterface read FParent;
     property IID: TGUID read FData.IID;
@@ -1075,7 +1077,8 @@ type
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
       override;
 
-    function Supports(AIID: TGuid): Boolean; override;
+    function Supports(AIID: TGuid): Boolean; overload; override;
+    function Supports(AType: TTopazXTypeInterfaceBase): Boolean; overload; override;
 
     property VMT: PTopazVMT read GetVMT;
   end;
@@ -1102,9 +1105,16 @@ type
     FData: Pointer;
     FTyp: TTopazXType;
     FTypData: TTopazXObjectTypData;
+
+    class function NewObject(ATyp: TTopazXType; AIsLiteral: Boolean = False): TTopazXObject; virtual;
   public
     constructor Create(ATyp: TTopazXType; AIsLiteral: Boolean = False); reintroduce;
     destructor Destroy; override;
+
+    procedure Recreate(ATyp: TTopazXType; AIsLiteral: Boolean = False);
+    procedure Kill; override;
+    class function New(AVM: TTopazXVirtualMachine; ATyp: TTopazXType;
+      AIsLiteral: Boolean = False): TTopazXObject;
 
     function CopyData: Pointer; inline;
     function CopyTypData(AObject: TTopazXObject): TTopazXObjectTypData; inline;
@@ -1117,6 +1127,7 @@ type
     function CoreObjectKind: TTopazObjectKind;
     function IsNil: Boolean; inline;
     function IsCollectionEnabled: Boolean; override;
+    function IsRecyclable: Boolean; override;
 
     function Compare(A: TTopazXManagedObject): TValueRelationship; override; overload;
     function Compare(A: TTopazXObject): TValueRelationship; overload;
@@ -1145,6 +1156,7 @@ type
   TTopazXStaticObject = class(TTopazXObject)
   public
     function IsCollectionEnabled: Boolean; override;
+    function IsRecyclable: Boolean; override;
   end;
 
   TTopazXAnyVariableKind = (vkAny, vkVariable, vkConstant, vkFunction);
@@ -1194,7 +1206,7 @@ type
     FInitialized: Boolean;
   public
     constructor Create(AName: TTopazSourceString; ATyp: TTopazXType;
-      ADefaultValue: TTopazXObject=nil); reintroduce;
+      ADefaultValue: TTopazXObject = nil); reintroduce;
 
     function Assign(AObject: TTopazXObject): Boolean; override;
 
@@ -1247,6 +1259,7 @@ type
       procedure Push(AArgument: TTopazXObject);
       procedure Release(const ASize: SizeInt; var AArgs: TTopazXObjectArray);
     end;
+
   private
     FC: Boolean;
     FR: TRegisterList;
@@ -2560,33 +2573,29 @@ end;
 function TTopazXTypeNatural.CreateObjectTiny(const AValue: Byte;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueTiny(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeNatural.CreateObjectSmall(const AValue: Word;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueSmall(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeNatural.CreateObjectNormal(const AValue: LongWord;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueNormal(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeNatural.CreateObjectLong(const AValue: QWord;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueLong(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeNatural.UpdateValueTiny(AObject: TTopazXObject;
@@ -2782,7 +2791,7 @@ var
   v: QWord;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsLongNatural(AObject);
 
   case AType.Kind of
@@ -2898,32 +2907,29 @@ end;
 function TTopazXTypeInteger.CreateObjectTiny(const AValue: ShortInt;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueTiny(Result, AValue);
 end;
 
 function TTopazXTypeInteger.CreateObjectSmall(const AValue: SmallInt;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueSmall(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeInteger.CreateObjectNormal(const AValue: LongInt;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueNormal(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeInteger.CreateObjectLong(const AValue: Int64;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueLong(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeInteger.UpdateValueTiny(AObject: TTopazXObject;
@@ -3119,7 +3125,7 @@ var
   v: Int64;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsLongInteger(AObject);
 
   case AType.Kind of
@@ -3233,25 +3239,22 @@ end;
 function TTopazXTypeFloat.CreateObjectSingle(const AValue: Single;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueSingle(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeFloat.CreateObjectDouble(const AValue: Double;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueDouble(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeFloat.CreateObjectCurrency(const AValue: Currency;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueCurrency(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeFloat.UpdateValueSingle(AObject: TTopazXObject;
@@ -3419,7 +3422,7 @@ var
   v: Double;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsDouble(AObject);
 
   case AType.Kind of
@@ -3524,9 +3527,8 @@ end;
 function TTopazXTypeBoolean.CreateObject(const AValue: Boolean;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValue(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeBoolean.UpdateValue(AObject: TTopazXObject;
@@ -3610,7 +3612,7 @@ var
   v: Integer;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := Ord(AsBoolean(AObject));
 
   case AType.Kind of
@@ -3720,17 +3722,15 @@ end;
 function TTopazXTypeChar.CreateObjectChar(const AValue: Char;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueChar(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeChar.CreateObjectWideChar(const AValue: WideChar;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueWideChar(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeChar.UpdateValueChar(AObject: TTopazXObject;
@@ -3855,7 +3855,7 @@ var
   v: WideChar;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsChar(AObject);
 
   case AType.Kind of
@@ -3969,17 +3969,15 @@ end;
 function TTopazXTypeCString.CreateObjectCString(const AValue: PChar;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueCString(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeCString.CreateObjectCWideString(const AValue: PWideChar;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueCWideString(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeCString.UpdateValueCString(AObject: TTopazXObject;
@@ -4100,7 +4098,7 @@ var
   seen: TTopazXObjectArray = nil;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsString(AObject, seen);
 
   case AType.Kind of
@@ -4228,41 +4226,36 @@ end;
 function TTopazXTypeString.CreateObjectAnsi(const AValue: AnsiString;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueAnsi(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeString.CreateObjectWide(const AValue: WideString;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueWide(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeString.CreateObjectRaw(const AValue: RawByteString;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueRaw(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeString.CreateObjectUnicode(const AValue: UnicodeString;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueUnicode(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeString.CreateObjectCustom(const AValue: RawByteString;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValueCustom(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 procedure TTopazXTypeString.UpdateValueAnsi(AObject: TTopazXObject;
@@ -4414,7 +4407,7 @@ var
   seen: TTopazXObjectArray = nil;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsString(AObject, seen);
 
   case AType.Kind of
@@ -4531,9 +4524,8 @@ end;
 function TTopazXTypeCustomRange.CreateObject(const AValue: T;
   AIsLiteral: Boolean): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValue(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeCustomRange.CheckValue(AValue: T): T;
@@ -4654,7 +4646,7 @@ var
   v: Int64;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsValue(AObject);
 
   case AType.Kind of
@@ -4793,7 +4785,7 @@ var
   v: Double;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsValue(AObject);
 
   case AType.Kind of
@@ -4932,7 +4924,7 @@ var
   v: WideChar;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsValue(AObject);
 
   case AType.Kind of
@@ -5098,7 +5090,7 @@ var
   seen: TTopazXObjectArray = nil;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsString(AObject, seen);
 
   case AType.Kind of
@@ -5276,9 +5268,8 @@ end;
 function TTopazXTypeEnum.CreateObject(const AValue: Int64; AIsLiteral: Boolean
   ): TTopazXObject;
 begin
-  Result := TTopazXObject.Create(Self);
+  Result := TTopazXObject.New(FVM, Self, AIsLiteral);
   UpdateValue(Result, AValue);
-  Result.IsLiteral := AIsLiteral;
 end;
 
 function TTopazXTypeEnum.CheckValue(AValue: Int64): Int64;
@@ -5370,7 +5361,7 @@ var
   v: Int64;
 begin
   Result := true;
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   v := AsValue(AObject);
 
   case AType.Kind of
@@ -5795,7 +5786,7 @@ begin
   if not Result then
     exit;
 
-  ACasted := TTopazXObject.Create(AType);
+  ACasted := TTopazXObject.New(FVM, AType);
   sarrd := TTopazXTypeArrayData(AObject.FTypData);
   carrd := TTopazXTypeArrayData(ACasted.FTypData);
 
@@ -6704,6 +6695,14 @@ begin
   //Result.Assign();
 end;
 
+{ TTopazXTypeInterfaceBase }
+
+function TTopazXTypeInterfaceBase.Supports(AType: TTopazXTypeInterfaceBase
+  ): Boolean;
+begin
+  Result := False;
+end;
+
 { TTopazXTypeInterface }
 
 constructor TTopazXTypeInterface.Create(AIID: TGUID;
@@ -6721,7 +6720,14 @@ end;
 function TTopazXTypeInterface.CompatibileWith(const AType: TTopazXType
   ): TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType);
+  Result := tclDifferent;
+
+  if Self = AType then
+    exit(tclExact);
+
+  if (AType.Kind = okInstance) and (AType is TTopazXTypeInterfaceBase)
+    and Self.Supports(AType as TTopazXTypeInterfaceBase) then
+      Result := tclSimilar;
 end;
 
 function TTopazXTypeInterface.TypeSize: SizeInt;
@@ -6731,16 +6737,12 @@ end;
 
 function TTopazXTypeInterface.GetMember(ABase: TTopazXObject;
   const ANameHash: UInt32): TTopazXObject;
+var
+  i: SizeInt;
 begin
-  Result := inherited GetMember(ABase, ANameHash);
-end;
+  Result := nil;
 
-procedure TTopazXTypeInterface.AddMethodProrotype(AName: UnicodeString; AProto:
-  PTopazFunctionPrototype);
-begin
-  AName := TopazUpperCase(AName);
-
-
+  //IDispatch;
 end;
 
 function TTopazXTypeInterface.Supports(AIID: TGuid): Boolean;
@@ -6749,6 +6751,20 @@ begin
 
   if not Result and Assigned(FParent) then
     Result := FParent.Supports(AIID);
+end;
+
+function TTopazXTypeInterface.Supports(AType: TTopazXTypeInterfaceBase
+  ): Boolean;
+begin
+  Result := AType = Self;
+
+  if Result then
+    exit;
+
+  if AType is TTopazXTypeInterface then
+    Result := Self.Supports(TTopazXTypeInterface(AType).IID)
+  else if AType is TTopazXTypeClass then
+    Result := TTopazXTypeClass(AType).Supports(Self.IID);
 end;
 
 { TTopazXTypeClass }
@@ -6779,13 +6795,18 @@ begin
   if Assigned(AParent) then
     FVMT.Parent := @AParent.FVMT;
 
+  FVMT.Interfaces[0].TypeData := FVM.GetGlobalType(Hash('IUNKNOWN'));
+
+  if Length(FVMT.Interfaces[0].RTTI^) <> 0 then
+    exit;
+
   fproto.ReturnXType := FVM.GlobalTypes[TopazInbuiltBasicHashes[okLongInt]];
   fproto.Flags := [fpfPublic, fpfMethod];
   fproto.AddParam('IID', TTopazFunctionPrototypeParamProperty.Create(FVM.GetType(Hash('SYSTEM'), Hash('UUID')), prfConst));
   fproto.AddParam('OUTOBJECT', TTopazFunctionPrototypeParamProperty.Create(FVM.GetGlobalType(Hash('OBJECT')), prfRef));
   fproto.UpdateHash;
   FVM.FunctionPrototype[fproto.HashCache] := @fproto;
-  with FVMT.Interfaces[0].RTTI[0] do begin
+  with FVMT.Interfaces[0].RTTI^[0] do begin
     Create('QUERYINTERFACE');
     AddOverload(FVM.FunctionPrototype[fproto.HashCache], FVMT.Methods.CodePtr.QueryInterface);
   end;
@@ -6793,15 +6814,14 @@ begin
   fproto.Params.Properties := nil;
   fproto.UpdateHash;
   FVM.FunctionPrototype[fproto.HashCache] := @fproto;
-  with FVMT.Interfaces[0].RTTI[1] do begin
+  with FVMT.Interfaces[0].RTTI^[1] do begin
     Create('ADDREF');
     AddOverload(FVM.FunctionPrototype[fproto.HashCache], FVMT.Methods.CodePtr.AddRef);
   end;
-  with FVMT.Interfaces[0].RTTI[2] do begin
+  with FVMT.Interfaces[0].RTTI^[2] do begin
     Create('RELEASE');
     AddOverload(FVM.FunctionPrototype[fproto.HashCache], FVMT.Methods.CodePtr.Release);
   end;
-  FVMT.Interfaces[0].TypeData := FVM.GetGlobalType(Hash('IUNKNOWN'));
 end;
 
 destructor TTopazXTypeClass.Destroy;
@@ -6902,7 +6922,14 @@ end;
 
 function TTopazXTypeClass.Supports(AIID: TGuid): Boolean;
 begin
+  Result := False;
 
+
+end;
+
+function TTopazXTypeClass.Supports(AType: TTopazXTypeInterfaceBase): Boolean;
+begin
+  Result := inherited Supports(AType);
 end;
 
 { TTopazXTypeMetaType }
@@ -6942,10 +6969,29 @@ begin
     FTypData := AValue;
 end;
 
+class function TTopazXObject.NewObject(ATyp: TTopazXType; AIsLiteral: Boolean
+  ): TTopazXObject;
+begin
+  Result := TTopazXObject.Create(ATyp, AIsLiteral);
+end;
+
 constructor TTopazXObject.Create(ATyp: TTopazXType; AIsLiteral: Boolean);
 begin
   inherited Create;
 
+  FTyp := nil;
+  Recreate(ATyp, AIsLiteral);
+end;
+
+destructor TTopazXObject.Destroy;
+begin
+  Kill;
+
+  inherited Destroy;
+end;
+
+procedure TTopazXObject.Recreate(ATyp: TTopazXType; AIsLiteral: Boolean);
+begin
   FData := nil;
   FTyp := ATyp;
   FTypData := nil;
@@ -6955,12 +7001,33 @@ begin
     FTyp.InitializeObject(Self);
 end;
 
-destructor TTopazXObject.Destroy;
+procedure TTopazXObject.Kill;
 begin
   if Assigned(FTyp) then
     FTyp.FinalizeObject(Self);
 
-  inherited Destroy;
+  inherited Kill;
+
+  FData := nil;
+  FTyp := nil;
+  FTypData := nil;
+end;
+
+class function TTopazXObject.New(AVM: TTopazXVirtualMachine; ATyp: TTopazXType;
+  AIsLiteral: Boolean): TTopazXObject;
+begin
+  Result := nil;
+
+  if Assigned(AVM) and Assigned(AVM.GC) then
+    Result := TTopazXObject(AVM.GC.ReuseObject);
+
+  if Assigned(Result) then
+    Result.Recreate(ATyp, AIsLiteral)
+  else
+    Result := NewObject(ATyp, AIsLiteral);
+
+  if Assigned(AVM) and Assigned(AVM.GC) then
+    Result.Collector := AVM.GC;
 end;
 
 function TTopazXObject.CopyData: Pointer;
@@ -7042,6 +7109,11 @@ begin
   Result := True;
 end;
 
+function TTopazXObject.IsRecyclable: Boolean;
+begin
+  Result := True;
+end;
+
 function TTopazXObject.Compare(A: TTopazXManagedObject): TValueRelationship;
 begin
   Result := Compare(TTopazXObject(A));
@@ -7062,7 +7134,7 @@ begin
   AResult := nil;
 
   if AType.IsAuto then begin
-    AResult := TTopazXObject.Create(AType);
+    AResult := TTopazXObject.New(AType.VM, AType);
     if FTyp.Kind = okInstance then begin
       // todo
     end else begin
@@ -7112,8 +7184,7 @@ begin
     exit;
   end;
 
-  if (AResult <> Self) or (TopazInbuiltOperators.Results[AOperator, kind, okNone] <> kind) then
-    AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, kind, okNone]));
+  AResult := TTopazXObject.New(FTyp.FVM, FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, kind, okNone]));
 
   TopazInbuiltOperators.Procs[AOperator, kind, okNone]([FData], AResult.FData);
 end;
@@ -7131,8 +7202,7 @@ begin
     exit;
   end;
 
-  if ((AResult <> Self) and (AResult <> AOther)) or not (TopazInbuiltOperators.Results[AOperator, lkind, rkind] in [lkind, rkind]) then
-    AResult := TTopazXObject.Create(FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, lkind, rkind]));
+  AResult := TTopazXObject.New(FTyp.FVM, FTyp.FVM.BasicTypeByKind(TopazInbuiltOperators.Results[AOperator, lkind, rkind]));
 
   TopazInbuiltOperators.Procs[AOperator, lkind, rkind]([FData, AOther.FData], AResult.FData);
 end;
@@ -7150,6 +7220,11 @@ end;
 { TTopazXStaticObject }
 
 function TTopazXStaticObject.IsCollectionEnabled: Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazXStaticObject.IsRecyclable: Boolean;
 begin
   Result := False;
 end;
@@ -8361,7 +8436,7 @@ var
   Obj, ObjR: TTopazXObject;
 begin
   Op := VIToTokenKind(AState.Code[AState.Position].Instruction);
-  ObjR := InternalGetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination]);
+  ObjR := nil;
   Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
 
   if Obj.Typ.Kind = okInstance then begin
@@ -8371,10 +8446,8 @@ begin
   if not Assigned(ObjR) then
     InternalRaiseTopazException(AState, recInvalidUnary, [TTopazSourceString(Op), Obj.Typ.Name]);
 
-  if ObjR <> Obj then begin
-    ObjR.Collector := FGC;
-    InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
-  end;
+  ObjR.Collector := FGC;
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, ObjR);
 end;
 
@@ -8385,7 +8458,7 @@ var
   Obj1, Obj2, ObjR: TTopazXObject;
 begin
   Op := VIToTokenKind(AState.Code[AState.Position].Instruction);
-  ObjR := InternalGetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination]);
+  ObjR := nil;
   Obj1 := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
   Obj2 := InternalGetXObject(AState, AState.Code[AState.Position].Source.Second, AState.Code[AState.Position].Modes[msSecondSource]);
 
@@ -8396,10 +8469,8 @@ begin
   if not Assigned(ObjR) then
     InternalRaiseTopazException(AState, recInvalidBinary, [Obj1.Typ.Name, TTopazSourceString(Op), Obj2.Typ.Name]);
 
-  if (ObjR <> Obj1) and (ObjR <> Obj2) then begin
-    ObjR.Collector := FGC;
-    InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
-  end;
+  ObjR.Collector := FGC;
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], ObjR);
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, ObjR);
 end;
 
@@ -8883,7 +8954,7 @@ var
       end;
     end else begin
       Chunk := AState.ActiveStackFrame.Chunk;
-      Chunk.RuntimePos := AState.Position + 1;
+      Chunk.RuntimePos := AState.Position;
 
       NewFrame := TTopazXStackFrame.Create(Self, AState.ActiveStackFrame);
       AState.StackFrames.Add(NewFrame);

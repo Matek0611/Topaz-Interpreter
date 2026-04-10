@@ -59,6 +59,7 @@ type
     function IsManaged: Boolean; inline;
     function IsCollectable: Boolean; inline;
     function IsCollectionEnabled: Boolean; virtual;
+    function IsRecyclable: Boolean; virtual;
 
     procedure AddChild(AChild: TTopazXManagedObject);
     procedure AppendChild(AChild: TTopazXManagedObject);
@@ -72,6 +73,7 @@ type
     function Compare(A: TTopazXManagedObject): TValueRelationship; virtual;
     function RawClone: TTopazXManagedObject; virtual;
     function CloneObject: Pointer; override;
+    procedure Kill; virtual;
 
     function PerformUnaryOperationEx(const AOperator: TTopazSourceTokenKind): TTopazXManagedObject; virtual; overload;
     function PerformBinaryOperationEx(AOther: TTopazXManagedObject;
@@ -105,6 +107,8 @@ type
     FGrayStack: array of TTopazXManagedObject;
     FGrayStackCount: SizeInt;
     FAutoStep: SizeInt;
+    FUnusedObjects: array of TTopazXManagedObject; // for TTopazXObject only!
+    FUnusedObjectsSize: SizeInt;
 
     function IsObjectSmaller(const A, B: TTopazXManagedObject; const AParams: array of Pointer): Boolean;
 
@@ -116,6 +120,9 @@ type
 
     procedure Sweep;
     procedure EnsureRootCapacity;
+
+    procedure ClearUnusedObjects;
+    function AddUnusedObject(const AObject: TTopazXManagedObject): Boolean;
   public
     constructor Create;
     destructor Destroy; override;
@@ -132,6 +139,8 @@ type
     procedure RemoveRoot(AObject: TTopazXManagedObject);
     procedure WriteBarrier(AParent, AChild: TTopazXManagedObject);
 
+    function ReuseObject: TTopazXManagedObject;
+
     function GetLiteral(AValue: TTopazXLiteralExpression): TTopazXManagedObject;
     procedure AddLiteral(AObject: TTopazXManagedObject);
     function HasLiteral(AObject: TTopazXManagedObject): TValueSign;
@@ -139,6 +148,9 @@ type
 
     property Root: TTopazXManagedObject read FRoot;
   end;
+
+const
+  MAX_UNUSED_OBJECTS = 2 << 20;
 
 implementation
 
@@ -214,6 +226,11 @@ begin
 end;
 
 function TTopazXManagedObject.IsCollectionEnabled: Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazXManagedObject.IsRecyclable: Boolean;
 begin
   Result := False;
 end;
@@ -364,6 +381,16 @@ begin
   TTopazXManagedObject(Result).Collector := FCollector;
 end;
 
+procedure TTopazXManagedObject.Kill;
+begin
+  ClearChildren;
+
+  FNextObject := nil;
+  FMarkState := gmsCandidateForCollection;
+  FCollector := nil;
+  FGCMeta := 0;
+end;
+
 function TTopazXManagedObject.PerformUnaryOperationEx(const AOperator:
   TTopazSourceTokenKind): TTopazXManagedObject;
 begin
@@ -461,7 +488,8 @@ begin
       else
         Prev.FNextObject := Next;
 
-      Cur.Free;
+      if (FUnusedObjectsSize < 0) or not Cur.IsRecyclable or not AddUnusedObject(Cur) then
+        Cur.Free;
     end else begin
       Cur.FMarkState := gmsCandidateForCollection;
       Prev := Cur;
@@ -476,6 +504,44 @@ begin
   if FRootCount >= FRootCapacity then begin
     FRootCapacity := Max(64, FRootCapacity * 2);
     SetLength(FRoots, FRootCapacity);
+  end;
+end;
+
+procedure TTopazXGarbageCollector.ClearUnusedObjects;
+var
+  i: SizeInt;
+begin
+  FCS.Enter;
+  try
+    for i := Low(FUnusedObjects) to FUnusedObjectsSize - 1 do
+      if Assigned(FUnusedObjects[i]) then
+        FUnusedObjects[i].Free;
+
+    FUnusedObjectsSize := 0;
+  finally
+    FCS.Leave;
+  end;
+end;
+
+function TTopazXGarbageCollector.AddUnusedObject(
+  const AObject: TTopazXManagedObject): Boolean;
+begin
+  Result := False;
+
+  FCS.Enter;
+  try
+    if Length(FUnusedObjects) >= MAX_UNUSED_OBJECTS then
+      exit;
+
+    if FUnusedObjectsSize >= Length(FUnusedObjects) then
+      SetLength(FUnusedObjects, Length(FUnusedObjects) << 1);
+
+    AObject.Kill;
+    FUnusedObjects[FUnusedObjectsSize] := AObject;
+    Inc(FUnusedObjectsSize);
+    Result := True;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -494,12 +560,17 @@ begin
   SetLength(FGrayStack, 256);
   FGrayStackCount := 0;
 
+  FUnusedObjectsSize := 0;
+  SetLength(FUnusedObjects, 2 << 10);
+
   ClearLiterals;
 end;
 
 destructor TTopazXGarbageCollector.Destroy;
 begin
   ClearLiterals;
+  ClearUnusedObjects;
+  FUnusedObjectsSize := -1;
   Collect;
   Clear;
 
@@ -562,7 +633,7 @@ end;
 
 procedure TTopazXGarbageCollector.AutoCollect;
 begin
-  FAutoStep := (FAutoStep + 1) mod 1000000;
+  FAutoStep := (FAutoStep + 1) mod 10000;
 
   if FAutoStep = 0 then
     Collect
@@ -720,6 +791,22 @@ begin
        DiscoverObject(AChild);
 end;
 
+function TTopazXGarbageCollector.ReuseObject: TTopazXManagedObject;
+begin
+  Result := nil;
+
+  if FUnusedObjectsSize < 1 then
+    exit;
+
+  FCS.Enter;
+  try
+    Dec(FUnusedObjectsSize);
+    Result := FUnusedObjects[FUnusedObjectsSize];
+  finally
+    FCS.Leave;
+  end;
+end;
+
 function TTopazXGarbageCollector.GetLiteral(AValue: TTopazXLiteralExpression
   ): TTopazXManagedObject;
 var
@@ -736,13 +823,6 @@ begin
 
   if not Obj.IsCollectionEnabled then
     exit(Obj);
-
-  Obj.IsLiteral := True;
-
-  if Assigned(Obj.Collector) and (Obj.Collector <> Self) then
-    Obj.Collector.Untrack(Obj);
-
-  Untrack(Obj);
 
   typ := Obj.ObjectKind;
   l := Low(FLiterals[typ]);
@@ -761,9 +841,10 @@ begin
     end;
   end;
 
-  Result := Obj;
+  Result := Obj.RawClone();
+  Result.IsLiteral := True;
 
-  if Obj.Collector <> Self then
+  if Result.Collector <> Self then
     Result.Collector := Self
   else
     AddLiteral(Result);
