@@ -11,3 +11,4 @@ release/heapinfo.txt
 *.app/
 release/bin/
 release/bundles/
+.idea/

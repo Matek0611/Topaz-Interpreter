@@ -258,6 +258,7 @@ type
   end;
 
   TTopazSourceLexerPositionRanges = array of TTopazSourceLexerPositionRange;
+  TTopazSourceLexerAnalyzeUnusedCodeEvent = procedure (constref AToken: TTopazSourceToken) of object;
 
   { TTopazSourceLexer }
 
@@ -266,6 +267,7 @@ type
     FCode: TTopazSourceString;
     FData: TTopazSourceLexerData;
     FFileName: TTopazSourceString;
+    FOnUnusedCodeAnalysis: TTopazSourceLexerAnalyzeUnusedCodeEvent;
     FPosition: TTopazSourcePosition;
     FCurrent: TTopazSourceChar;
     FTokens: TTopazSourceTokenList;
@@ -304,6 +306,7 @@ type
 
     property Current: TTopazSourceChar read FCurrent;
     property Data: TTopazSourceLexerData read FData write FData;
+    property OnUnusedCodeAnalysis: TTopazSourceLexerAnalyzeUnusedCodeEvent read FOnUnusedCodeAnalysis write FOnUnusedCodeAnalysis;
   end;
 
   function TokensToString(const ATokens: TTopazSourceTokenArray): TTopazSourceString;
@@ -1425,32 +1428,53 @@ begin
 end;
 
 procedure TTopazSourceLexer.SkipSingleComment;
+var
+  tok: TTopazSourceToken;
 begin
+  tok.Kind := stkComment;
+  tok.Term := FCurrent;
+  tok.StartPos := FPosition;
+
   Next;
 
-  while not (FCurrent in [#0, #10, #13]) do
+  while not (FCurrent in [#0, #10, #13]) do begin
+    tok.Term += FCurrent;
     Next;
+  end;
 
   Next;
+
+  tok.EndPos := FPosition;
 
   if FCurrent = #10 then
     Next;
+
+  if Assigned(FOnUnusedCodeAnalysis) then
+    FOnUnusedCodeAnalysis(tok);
 end;
 
 procedure TTopazSourceLexer.SkipMultiComment;
 var
+  tok: TTopazSourceToken;
   sp: TTopazSourcePosition;
-  isdoc: Boolean = false;
+  isdoc: Boolean = False;
   docc: TTopazSourceString = '';
   exb: SizeInt = 0;
 begin
+  tok.Kind := stkComment;
+  tok.Term := FCurrent;
+  tok.StartPos := FPosition;
+
   sp := FPosition;
   Next;
 
+  tok.Term += FCurrent;
+
   if FCurrent = '*' then begin
     Next;
+    tok.Term += FCurrent;
     if FCurrent = '*' then begin
-      isdoc := true;
+      isdoc := True;
       Next;
     end;
   end;
@@ -1464,14 +1488,20 @@ begin
     if isdoc then
       docc += FCurrent;
 
+    tok.Term += FCurrent;
+
     Next;
   end;
 
   if FCurrent <> '}' then
     raise ETopazLexerError.Create(sp, FPosition, secExpected, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
 
+  tok.EndPos := FPosition;
+
   if isdoc then
-    FTokens.Add(TTopazSourceToken.Create(stkDocComment, Trim(docc), sp, FPosition));
+    FTokens.Add(TTopazSourceToken.Create(stkDocComment, Trim(docc), sp, FPosition))
+  else if Assigned(FOnUnusedCodeAnalysis) then
+    FOnUnusedCodeAnalysis(tok);
 
   Next;
 end;

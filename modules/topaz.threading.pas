@@ -154,6 +154,8 @@ type
       out ATask: TTopazAsyncTask): Boolean;
   end;
 
+function GetLogicalCPUCount: Integer;
+
 implementation
 
 uses Topaz.ByteCode.GC, Topaz.NativesAPI;

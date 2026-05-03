@@ -142,9 +142,14 @@ const
   function ConsoleReadChar: UnicodeChar;
   function ConsoleReadLine: UnicodeString;
   function ConsoleRead: UnicodeString;
+  function ConsoleReadRawLine: UnicodeString;
   function ConsoleReadBuffer(var ABuffer: array of UnicodeChar): Boolean;
+  function ConsoleReadBlockRaw(const ASize: SizeInt): RawByteString;
+  function ConsoleReadBlock(const ASize: SizeInt): UnicodeString;
   procedure ConsoleWrite(AText: UnicodeString; AStyle: UnicodeString = '');
   procedure ConsoleWriteLine(AText: UnicodeString; AStyle: UnicodeString = ''); inline;
+  function ConsoleWriteRaw(AText: AnsiString): SizeInt; overload;
+  function ConsoleWriteRaw(AText: UnicodeString): SizeInt; overload;
   procedure ConsoleFlushFast;
   procedure ConsoleWriteFast(AText: UnicodeString);
   procedure ConsoleError(AText: UnicodeString; AStyle: UnicodeString = '');
@@ -625,6 +630,40 @@ begin
   {$endif}
 end;
 
+function ConsoleReadRawLine: UnicodeString;
+var
+  B: Byte;
+  S: RawByteString;
+  ReadNow: Integer;
+  {$ifdef Windows}
+  Count: DWORD;
+  {$endif}
+begin
+  S := '';
+
+  while True do begin
+    {$ifdef Windows}
+    if not ReadFile(GetStdHandle(STD_INPUT_HANDLE), B, 1, Count, nil) or (Count = 0) then
+      break;
+    {$else}
+    ReadNow := fpRead(0, @B, 1);
+
+    if ReadNow <= 0 then
+      break;
+    {$endif}
+
+    if B = 10 then
+      break;
+
+    if B = 13 then
+      continue;
+
+    S += AnsiChar(B);
+  end;
+
+  Result := UTF8Decode(S);
+end;
+
 function ConsoleReadBuffer(var ABuffer: array of UnicodeChar): Boolean;
 var
   ByteBuf: array[0..255] of Byte;
@@ -643,11 +682,11 @@ begin
   FillChar(ABuffer[0], Length(ABuffer) * SizeOf(ABuffer[0]), 0);
 
   {$ifdef Windows}
-  if not ReadFile(GetStdHandle(STD_INPUT_HANDLE), ByteBuf, SizeOf(ByteBuf), ReadCount, nil) then
+  if not ReadFile(GetStdHandle(STD_INPUT_HANDLE), ByteBuf, Length(ByteBuf), ReadCount, nil) then
     exit;
   BytesRead := ReadCount;
   {$else}
-  BytesRead := fpRead(StdInputHandle, @ByteBuf[0], SizeOf(ByteBuf));
+  BytesRead := fpRead(StdInputHandle, @ByteBuf[0], Length(ByteBuf));
   if BytesRead <= 0 then
     exit;
   {$endif}
@@ -722,6 +761,57 @@ begin
   Result := o > 0;
 end;
 
+function ConsoleReadBlockRaw(const ASize: SizeInt): RawByteString;
+var
+  ByteBuf: array of Byte = nil;
+  TotalRead: SizeInt;
+  ReadNow: SizeInt;
+{$ifdef Windows}
+  TmpRead: DWORD;
+  Handle: THandle;
+{$endif}
+begin
+  Result := '';
+
+  if ASize <= 0 then
+    exit;
+
+  SetLength(ByteBuf, ASize);
+
+  TotalRead := 0;
+
+  {$ifdef Windows}
+  Handle := GetStdHandle(STD_INPUT_HANDLE);
+
+  while TotalRead < ASize do begin
+    if not ReadFile(Handle, ByteBuf[TotalRead], ASize - TotalRead, TmpRead, nil) then
+      break;
+
+    if TmpRead = 0 then
+      break;
+
+    Inc(TotalRead, TmpRead);
+  end;
+  {$else}
+  while TotalRead < ASize do begin
+    ReadNow := fpRead(StdInputHandle, @ByteBuf[TotalRead], ASize - TotalRead);
+
+    if ReadNow <= 0 then
+      break;
+
+    Inc(TotalRead, ReadNow);
+  end;
+  {$endif}
+
+  if TotalRead > 0 then
+    Result := PAnsiChar(@ByteBuf[0]);
+end;
+
+function ConsoleReadBlock(const ASize: SizeInt): UnicodeString;
+begin
+  Result := UTF8Decode(ConsoleReadBlockRaw(ASize));
+end;
+
 procedure ConsoleWrite(AText: UnicodeString; AStyle: UnicodeString);
 {$ifdef Windows}
 var
@@ -743,6 +833,50 @@ end;
 procedure ConsoleWriteLine(AText: UnicodeString; AStyle: UnicodeString);
 begin
   ConsoleWrite(AText + LineEnding, AStyle);
+end;
+
+function ConsoleWriteRaw(AText: AnsiString): SizeInt;
+var
+  Utf8: RawByteString;
+{$ifdef Windows}
+  Count: DWORD;
+{$endif}
+begin
+  Result := 0;
+
+  if AText = '' then
+    exit;
+
+  Utf8 := AText;
+
+  {$ifdef Windows}
+  WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), PAnsiChar(Utf8)^, Length(Utf8), Count, nil);
+  Result := Count;
+  {$else}
+  Result := fpWrite(StdOutputHandle, PAnsiChar(Utf8), Length(Utf8));
+  {$endif}
+end;
+
+function ConsoleWriteRaw(AText: UnicodeString): SizeInt;
+var
+  Utf8: RawByteString;
+{$ifdef Windows}
+  Count: DWORD;
+{$endif}
+begin
+  Result := 0;
+
+  if AText = '' then
+    exit;
+
+  Utf8 := UTF8Encode(AText);
+
+  {$ifdef Windows}
+  WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), PAnsiChar(Utf8)^, Length(Utf8), Count, nil);
+  Result := Count;
+  {$else}
+  Result := fpWrite(StdOutputHandle, PAnsiChar(Utf8), Length(Utf8));
+  {$endif}
 end;
 
 const

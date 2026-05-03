@@ -376,6 +376,10 @@ type of
     operator +(C: T): T;
       Result := T.New(Self.Re + C.Re, Self.Im + C.Im);
     end;
+
+    operator :=(): UnicodeString;
+
+    end;
   end;
 
   Complex = component(ComplexOperations<*>) // * = Complex

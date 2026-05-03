@@ -22,12 +22,15 @@ uses
 
 type
 
+  TTopazXParserAnalyzeTokenEvent = procedure (constref AToken: TTopazSourceToken) of object;
+
   { TTopazXParser }
 
   TTopazXParser = class
   public type
     TTopazParserBinaryOperation = function: TTopazExpression of object;
   private
+    FOnTokenAnalysis: TTopazXParserAnalyzeTokenEvent;
     FVM: TTopazVirtualMachineBase;
     FCurrent, FPrevious: TTopazSourceToken;
     FLexer: TTopazSourceLexer;
@@ -78,6 +81,8 @@ type
     function ElmtEnhancedString: TTopazExpression;
     function ElmtTypeDecl: TTopazExpression;
     function ElmtInline: TTopazExpression;
+  protected
+    procedure AnalyzeUnusedCodeEvent(constref AToken: TTopazSourceToken);
   public
     constructor Create(AVM: TTopazVirtualMachineBase);
     destructor Destroy; override;
@@ -87,6 +92,8 @@ type
 
     property Current: TTopazSourceToken read FCurrent;
     property HasError: Boolean read FHasError;
+
+    property OnTokenAnalysis: TTopazXParserAnalyzeTokenEvent read FOnTokenAnalysis write FOnTokenAnalysis;
   end;
 
   TTopazXResolverMap = specialize TTopazHashMap<TTopazSourceString, Boolean, TTopazHashMapStringFunction>;
@@ -428,6 +435,9 @@ procedure TTopazXParser.Next;
 begin
   FPrevious := FCurrent;
   FCurrent := FLexer.NextToken;
+
+  if Assigned(FOnTokenAnalysis) then
+    FOnTokenAnalysis(FCurrent);
 end;
 
 procedure TTopazXParser.Skip;
@@ -2086,15 +2096,24 @@ begin
   end else raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidInline, []);
 end;
 
+procedure TTopazXParser.AnalyzeUnusedCodeEvent(constref
+  AToken: TTopazSourceToken);
+begin
+  if Assigned(FOnTokenAnalysis) then
+    FOnTokenAnalysis(AToken);
+end;
+
 constructor TTopazXParser.Create(AVM: TTopazVirtualMachineBase);
 begin
   inherited Create;
 
   FLexer := TTopazSourceLexer.Create;
   FLexer.Data := TTopazSourceLexerData(AVM.GetPreprocessorEx);
+  FLexer.OnUnusedCodeAnalysis := @AnalyzeUnusedCodeEvent;
   FHasError := false;
   FLastAttributes := nil;
   FVM := AVM;
+  FOnTokenAnalysis := nil;
 end;
 
 destructor TTopazXParser.Destroy;
@@ -2154,14 +2173,14 @@ begin
     end;
   except
     on E: ETopazSyntaxError do begin
-      AError.Occured := true;
+      AError.Occured := True;
       AError.Message := E.ToString;
       AError.Code := E.Code;
       AError.Kind := ETopazSyntaxError;
       FHasError := true;
     end;
     on E: Exception do begin
-      AError.Occured := true;
+      AError.Occured := True;
       AError.Message := TopazOtherErrorName + ': ' + e{%H-}.ToString;
       AError.Code := -1;
       AError.Kind := ETopazException;

@@ -121,7 +121,7 @@ type
     fpfInternal,
     fpfInbuilt, fpfNative, fpfExternal, fpfAsync, fpfGenerator,
     fpfVariadic, fpfMappedArgs,
-    fpfPrivate, fpfProtected, fpfPublic,
+    fpfPrivate, fpfPublic,
     fpfMethod, fpfConstructor, fpfDestructor,
     fpfOperator
   );
