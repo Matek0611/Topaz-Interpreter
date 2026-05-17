@@ -218,31 +218,53 @@ type
 
   TTopazPropertyDeclStatements = class(specialize TTopazObjectList<TTopazPropertyDeclStatement>);
 
-  { TTopazClassDeclStatement }
+  { TTopazFeatureDeclStatement }
 
-  TTopazClassDeclStatement = class(TTopazStatement)
+  TTopazFeatureDeclStatement = class(TTopazStatement)
+  private
+    FMethods: TTopazStatements;
+    FUsingFields: TTopazStatements;
   protected
     FName: TTopazSourceToken;
-    FIsInterface: Boolean;
-    FIsSealed: Boolean;
-    FParentClass: TTopazVarConstDeclStatement;
-    FGenericTypes: TTopazSourceTokenList;
-    FInterfaces: TTopazSourceTokenList;
-    FElements: TTopazStatements;
   public
-    constructor Create(const AName: TTopazSourceToken;
-      const AParentClass: TTopazVarConstDeclStatement); reintroduce;
+    constructor Create(const AName: TTopazSourceToken; AUsingFields, AMethods: TTopazStatements); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazStatement; override;
 
     property Name: TTopazSourceToken read FName write FName;
-    property IsSealed: Boolean read FIsSealed write FIsSealed;
-    property IsInterface: Boolean read FIsInterface write FIsInterface;
-    property ParentClass: TTopazVarConstDeclStatement read FParentClass write FParentClass;
-    property GenericTypes: TTopazSourceTokenList read FGenericTypes;
+    property UsingFields: TTopazStatements read FUsingFields;
+    property Methods: TTopazStatements read FMethods;
+  end;
 
+  { TTopazComponentDeclStatement }
+
+  TTopazComponentDeclStatement = class(TTopazStatement)
+  private
+    FDefaultConstructor: TTopazStatement;
+    FDefaultDestructor: TTopazStatement;
+    FMethods: TTopazStatements;
+    FFeatures: TTopazExpressions;
+    FProperties: TTopazStatements;
+  protected
+    FName: TTopazSourceToken;
+  public
+    constructor Create(const AName: TTopazSourceToken;
+      AFeatures: TTopazExpressions;
+      AMethods, AProperties: TTopazStatements;
+      AConstructor, ADestructor: TTopazStatement); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazStatement; override;
+
+    property Name: TTopazSourceToken read FName write FName;
+    property Features: TTopazExpressions read FFeatures;
+    property Methods: TTopazStatements read FMethods;
+    property Properties: TTopazStatements read FProperties;
+    property DefaultConstructor: TTopazStatement read FDefaultConstructor;
+    property DefaultDestructor: TTopazStatement read FDefaultDestructor;
   end;
 
   { TTopazBlockStatement }
@@ -974,51 +996,90 @@ begin
   CloneBasics(Result);
 end;
 
-{ TTopazClassDeclStatement }
+{ TTopazFeatureDeclStatement }
 
-constructor TTopazClassDeclStatement.Create(const AName: TTopazSourceToken;
-  const AParentClass: TTopazVarConstDeclStatement);
+constructor TTopazFeatureDeclStatement.Create(const AName: TTopazSourceToken;
+  AUsingFields, AMethods: TTopazStatements);
 begin
   inherited Create;
 
-  FKind := skClassDecl;
+  FKind := skFeatureDecl;
 
   FName := AName;
-  FParentClass := AParentClass;
-  FGenericTypes := TTopazSourceTokenList.Create();
-  FIsSealed := false;
-  FIsInterface := false;
-  FInterfaces := TTopazSourceTokenList.Create();
-  FElements := TTopazStatements.Create;
+  FUsingFields := AUsingFields;
+  FMethods := FMethods;
 
-  SetPos(AName.StartPos, AName.EndPos);
+  SetPos(FName.StartPos, FName.EndPos);
 end;
 
-destructor TTopazClassDeclStatement.Destroy;
+destructor TTopazFeatureDeclStatement.Destroy;
 begin
-  if Assigned(FParentClass) then FParentClass.Free;
-  if Assigned(FGenericTypes) then FGenericTypes.Free;
-  if Assigned(FInterfaces) then FInterfaces.Free;
-  if Assigned(FElements) then FElements.Free;
+  if Assigned(FMethods) then
+    FMethods.Free;
+  if Assigned(FUsingFields) then
+    Free;
 
   inherited Destroy;
 end;
 
-function TTopazClassDeclStatement.AsString: TTopazSourceString;
+function TTopazFeatureDeclStatement.AsString: TTopazSourceString;
 begin
-  Result := '<';
-
-  if Assigned(FGenericTypes) and not FGenericTypes.Empty then
-    Result += 'generic ';
-
-  Result += 'class ';
-  if FIsSealed then Result += 'sealed ';
-  Result += '"' + FName.Term + '">';
+  Result := '<feature "' + FName.Term + '">';
 end;
 
-function TTopazClassDeclStatement.Clone: TTopazStatement;
+function TTopazFeatureDeclStatement.Clone: TTopazStatement;
 begin
-  Result:=inherited Clone;
+  Result := TTopazFeatureDeclStatement.Create(FName, SafeClone(FUsingFields), SafeClone(FMethods));
+  CloneBasics(Result);
+end;
+
+{ TTopazComponentDeclStatement }
+
+constructor TTopazComponentDeclStatement.Create(const AName: TTopazSourceToken;
+  AFeatures: TTopazExpressions; AMethods, AProperties: TTopazStatements;
+  AConstructor, ADestructor: TTopazStatement);
+begin
+  inherited Create;
+
+  FKind := skComponentDecl;
+
+  FName := AName;
+  FFeatures := AFeatures;
+  FMethods := AMethods;
+  FProperties := AProperties;
+  FDefaultConstructor := AConstructor;
+  FDefaultDestructor := ADestructor;
+
+  SetPos(FName.StartPos, FName.EndPos);
+end;
+
+destructor TTopazComponentDeclStatement.Destroy;
+begin
+  if Assigned(FProperties) then
+    FProperties.Free;
+  if Assigned(FMethods) then
+    FMethods.Free;
+  if Assigned(FFeatures) then
+    FFeatures.Free;
+  if Assigned(FDefaultConstructor) then
+    FDefaultConstructor.Free;
+  if Assigned(FDefaultDestructor) then
+    FDefaultDestructor.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazComponentDeclStatement.AsString: TTopazSourceString;
+begin
+  Result := '<component "' + FName.Term + '">';
+end;
+
+function TTopazComponentDeclStatement.Clone: TTopazStatement;
+begin
+  Result := TTopazComponentDeclStatement.Create(FName, SafeClone(FFeatures),
+    SafeClone(FMethods), SafeClone(FProperties), SafeClone(FDefaultConstructor),
+    SafeClone(FDefaultDestructor));
+  CloneBasics(Result);
 end;
 
 { TTopazBlockStatement }

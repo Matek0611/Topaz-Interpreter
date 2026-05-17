@@ -1121,15 +1121,15 @@ function TTopazXParser.StmtType: TTopazStatement;
   end;
 
   function AnalyzeFeature(name: TTopazSourceToken): TTopazStatement;
-  //var
-  //  typ: TTopazInterfaceDeclStatement absolute Result;
+  var
+    typ: TTopazFeatureDeclStatement absolute Result;
   begin
 
   end;
 
   function AnalyzeComponent(name: TTopazSourceToken): TTopazStatement;
   var
-    typ: TTopazClassDeclStatement absolute Result;
+    typ: TTopazComponentDeclStatement absolute Result;
   begin
 
   end;
@@ -1863,14 +1863,14 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
     Result := e;
   end;
 
-  procedure AnalyzeInherited; inline;
+  procedure AnalyzeVia; inline;
   var
     kw: TTopazSourceToken;
   begin
     Next;
     kw := FPrevious;
     Expect(stkIdentifier);
-    Result := TTopazInheritedExpression.Create(kw, FPrevious);
+    Result := TTopazViaExpression.Create(kw, FPrevious);
   end;
 
   procedure AnalyzeList; inline;
@@ -1952,8 +1952,8 @@ begin
       AnalyzeInteger;
     stkRoundLeft:
       AnalyzeSubexpression;
-    stkInherited:
-      AnalyzeInherited;
+    stkVia:
+      AnalyzeVia;
     stkSquareLeft:
       AnalyzeList;
     stkMapSquareLeft:
@@ -2718,6 +2718,7 @@ function TTopazXEmitter.GetType(ATypeExpr: TTopazExpression; AModuleID: UInt32)
   : UInt32;
 var
   TName, KName, VName: UnicodeString;
+  XTyp: TObject = nil;
   KTyp, VTyp: UInt32;
 begin
   if not Assigned(ATypeExpr) then
@@ -2727,9 +2728,13 @@ begin
     ekTypeDecl: begin
       TName := TTopazTypeDeclExpression(ATypeExpr).Identifier.Term;
       Result := Hash(TopazUpperCase(TName));
+      XTyp := TObject(FVM.GetType(AModuleID, Result));
 
-      if not FVM.HasType(AModuleID, Result) and not FVM.HasGlobalType(Result) then
+      if not Assigned(XTyp) then
         raise ETopazSyntaxError.Create(ATypeExpr.StartPos, ATypeExpr.EndPos, secIdentifierNotFound, [TName]);
+
+      if not FVM.IsTypeDeclarable(XTyp) then
+        raise ETopazSyntaxError.Create(ATypeExpr.StartPos, ATypeExpr.EndPos, secInvalidTypeDeclaration, []);
     end;
     ekTypeDeclArray: begin
       KName := TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclArrayExpression(ATypeExpr).ArrayType).Identifier.Term);
@@ -3731,7 +3736,7 @@ begin
   Name := TopazUpperCase(Name);
   NameHash := FNames.AddName(Name);
 
-  if Assigned(AState.LocalsStack[High(AState.LocalsStack)].FindLocal(NameHash)) then
+  if Assigned(AState.LocalsStack[High(AState.LocalsStack)].FindLocal(NameHash)) or Assigned(FVM.GetType(AState.ModuleID, NameHash)) then
     raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secDuplicateIdentifier, [TTopazVarConstDeclStatement(AStmt).Name.Term]);
 
   Local := Default(TTopazXEmitterStateLocal);

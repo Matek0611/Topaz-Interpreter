@@ -131,6 +131,7 @@ type
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload; virtual;
     function WithoutRef(AObject: TTopazXObject): TTopazXType; virtual;
     function WithoutAlias: TTopazXType; virtual;
+    function IsDeclarable: Boolean; virtual;
 
     property Kind: TTopazObjectKind read FKind;
     property CustomName: TTopazSourceString read FCustomName write FCustomName;
@@ -311,6 +312,7 @@ type
       override;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32
       ): TTopazXObject; override;
+    function IsDeclarable: Boolean; override;
 
     //property Properties: ttopaz read FProperties write SetProperties;
   end;
@@ -1017,49 +1019,115 @@ type
     property DestructorCode: TTopazVirtualByteCode read FDestructorCode write FDestructorCode;
   end;
 
-  TTopazXFunctionPrototypes = class;
+  TTopazXFunction = class;
 
-  { TTopazXTypeInterface }
+  { TTopazXMethods }
 
-  { TTopazXTypeInterfaceBase }
+  TTopazXMethods = class(specialize TTopazObjectList<TTopazXFunction>)
+  private
+    FA: UInt32;
+    FM: UInt32;
+    FHashTable: TInt32Array;
 
-  TTopazXTypeInterfaceBase = class(TTopazXType)
+    function GetHash(AIndex: SizeInt): UInt32;
   public
-    function Supports(AType: TTopazXTypeInterfaceBase): Boolean; overload; virtual;
+    procedure Refresh;
+
+    procedure AddMethod(AMethod: TTopazXFunction; ARefresh: Boolean = True); inline;
+    function GetMethodIndex(ANameHash: UInt32): SizeInt; inline;
+
+    property M: UInt32 read FM;
+    property A: UInt32 read FA;
   end;
 
-  { TTopazXTypeInterface }
+  { TTopazXTypeFeatureUsingField }
 
-  TTopazXTypeInterface = class(TTopazXTypeInterfaceBase)
-  private
-    FParent: TTopazXTypeInterface;
-    FData: TTopazInterface;
+  TTopazXTypeFeatureUsingField = record
   public
-    constructor Create(AIID: TGUID; AParent: TTopazXTypeInterface = nil); reintroduce;
+    Name: TTopazSourceString;
+    NameHash: UInt32;
+    XType: TTopazXType;
+  public
+    constructor Create(AName: TTopazSourceString; AType: TTopazXType);
+
+    class operator = (A, B: TTopazXTypeFeatureUsingField): Boolean;
+  end;
+
+  TTopazXTypeFeatureUsingFields = class(specialize TTopazList<TTopazXTypeFeatureUsingField>);
+
+  { TTopazXTypeFeature }
+
+  TTopazXTypeFeature = class(TTopazXType)
+  private
+    FMethods: TTopazXMethods;
+    FUsingFields: TTopazXTypeFeatureUsingFields;
+  public
+    constructor Create; override;
+    destructor Destroy; override;
 
     function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
-    function TypeSize: SizeInt; override;
-    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+    function IsDeclarable: Boolean; override;
 
-    function Supports(AIID: TGuid): Boolean; overload; override;
-    function Supports(AType: TTopazXTypeInterfaceBase): Boolean; overload; override;
-
-    property Parent: TTopazXTypeInterface read FParent;
-    property IID: TGUID read FData.IID;
-    property MethodPrototypes: TTopazMethodTable read FData.RTTI;
+    property Methods: TTopazXMethods read FMethods;
+    property UsingFields: TTopazXTypeFeatureUsingFields read FUsingFields;
   end;
 
-  { TTopazXTypeClass }
+  TTopazXTypeFeatures = class(specialize TTopazList<TTopazXTypeFeature>);
 
-  TTopazXTypeClass = class(TTopazXTypeInterfaceBase)
-  private
-    FVMT: TTopazVMT;
-    FParent: TTopazXTypeClass;
+  { TTopazXTypeComponentField }
 
-    function GetVMT: PTopazVMT;
+  TTopazXTypeComponentField = record
   public
-    constructor Create(constref AVMT: TTopazVMT; AParent: TTopazXTypeClass); reintroduce;
+    Name: TTopazSourceString;
+    NameHash: UInt32;
+    XType: TTopazXType;
+    IsPublic: Boolean;
+  public
+    constructor Create(AName: TTopazSourceString; AType: TTopazXType;
+      AIsPublic: Boolean);
+  end;
+
+  { TTopazXTypeComponentFields }
+
+  TTopazXTypeComponentFields = record
+  private
+    FHashTable: TInt32Array;
+
+    function GetHash(AIndex: SizeInt): UInt32;
+  public
+    M, A: UInt32;
+    Elements: array of TTopazXTypeComponentField;
+  public
+    procedure Init;
+
+    procedure Refresh;
+
+    procedure AddField(AField: TTopazXTypeComponentField; ARefresh: Boolean = True); inline;
+    function GetFieldIndex(ANameHash: UInt32): SizeInt; inline;
+  end;
+
+  { TTopazXFeaturedMethods }
+
+  TTopazXFeaturedMethods = class(TTopazXMethods)
+  protected
+    procedure ElementFree(var AElement: TTopazXFunction); override;
+  end;
+
+  { TTopazXTypeComponent }
+
+  TTopazXTypeComponent = class(TTopazXType)
+  private
+    FDefaultConstructor: TTopazXRuntimeCode;
+    FDefaultDestructor: TTopazXRuntimeCode;
+    FFields: TTopazXTypeComponentFields;
+    FMethods: TTopazXFeaturedMethods;
+    FFeatures: TTopazXTypeFeatures;
+  public
+    constructor Create; override;
     destructor Destroy; override;
+
+    function AddField(AField: TTopazXTypeComponentField): Boolean;
+    function AddFeature(AFeature: TTopazXTypeFeature): Boolean;
 
     function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
@@ -1078,9 +1146,9 @@ type
       override;
 
     function Supports(AIID: TGuid): Boolean; overload; override;
-    function Supports(AType: TTopazXTypeInterfaceBase): Boolean; overload; override;
 
-    property VMT: PTopazVMT read GetVMT;
+    property DefaultConstructor: TTopazXRuntimeCode read FDefaultConstructor write FDefaultConstructor;
+    property DefaultDestructor: TTopazXRuntimeCode read FDefaultDestructor write FDefaultDestructor;
   end;
 
   { TTopazXTypeMetaType }
@@ -1151,6 +1219,8 @@ type
     property TypData: TTopazXObjectTypData read GetTypData write SetTypData;
   end;
 
+  PTopazXObject = ^TTopazXObject;
+
   { TTopazXStaticObject }
 
   TTopazXStaticObject = class(TTopazXObject)
@@ -1166,6 +1236,7 @@ type
   TTopazXAnyVariable = class(TTopazXDetailedAtom)
   protected
     FName: TTopazSourceString;
+    FNameHash: UInt32;
     FKind: TTopazXAnyVariableKind;
   public
     constructor Create; override;
@@ -1352,10 +1423,6 @@ type
     property RegistersOffset: SizeInt read FRegistersOffset write FRegistersOffset;
     property Locals: TTopazXChunkLocals read FLocals;
   end;
-
-  { TTopazXFunctionPrototypes }
-
-  TTopazXFunctionPrototypes = class(specialize TTopazList<TTopazFunctionPrototype>);
 
   TTopazXFunctionOverloadCompability = (focNo, focPartial, focExact);
   TTopazXFunctionOverloadCodePtr = function (AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
@@ -1722,6 +1789,7 @@ type
     function GetPreprocessorEx: Pointer; override;
     function GetObjectDataPtr(AObject: Pointer): Pointer; override;
     function GetObjectKind(AObject: Pointer): Byte; override;
+    function IsTypeDeclarable(AType: TObject): Boolean; override;
 
     function CreateObjectUnicode(AText: UnicodeString): Pointer; override;
     function CreateObjectChar(AChar: Char): Pointer; override;
@@ -2043,6 +2111,11 @@ end;
 function TTopazXType.WithoutAlias: TTopazXType;
 begin
   Result := Self;
+end;
+
+function TTopazXType.IsDeclarable: Boolean;
+begin
+  Result := True;
 end;
 
 { TTopazXTypeAlias }
@@ -2548,6 +2621,11 @@ function TTopazXTypeAttribute.GetMember(ABase: TTopazXObject;
   const ANameHash: UInt32): TTopazXObject;
 begin
   Result := inherited GetMember(ABase, ANameHash);
+end;
+
+function TTopazXTypeAttribute.IsDeclarable: Boolean;
+begin
+  Result := False;
 end;
 
 { TTopazXTypeNatural }
@@ -5704,9 +5782,56 @@ end;
 
 function ArraySetter(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
+var
+  arrobj, idobj, eobj, obj: TTopazXObject;
+  idtyp: TTopazXTypeInteger;
+  arretyp: TTopazXType;
+  dim, id: SizeInt;
 begin
   Result := False;
-  // todo
+  AResult := nil;
+
+  if Length(AArguments) < 3 then
+    exit;
+
+  arrobj := AArguments[0];
+  idtyp := TTopazXTypeInteger(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64]));
+
+  for dim := 1 to High(AArguments) - 1 do begin
+    idobj := AArguments[dim];
+
+    if idobj.Typ.CompatibileWith(idtyp) <> tclExact then
+      if idobj.PerformCast(idtyp, obj) then begin
+        idobj := obj;
+        idobj.Collector := TTopazXVirtualMachine(AVM).GC;
+      end else exit;
+
+    id := PInt64(idobj.FData)^;
+    if id < 0 then
+      id := TTopazXTypeArrayData(arrobj.TypData).Size - Abs(id);
+
+    if dim = High(AArguments) - 1 then begin
+      eobj := AArguments[dim + 1];
+      arretyp := TTopazXTypeArray(arrobj.Typ).ArrayType;
+
+      if eobj.Typ.CompatibileWith(arretyp) <> tclExact then
+        if eobj.PerformCast(arretyp, obj) then begin
+          eobj := obj;
+          eobj.Collector := TTopazXVirtualMachine(AVM).GC;
+        end else exit;
+
+      TTopazXTypeArrayData(arrobj.TypData).SetElement(id, obj);
+      break;
+    end;
+
+    obj := TTopazXTypeArrayData(arrobj.TypData).GetElement(id);
+    if not Assigned(obj) or ((dim < High(AArguments)) and (obj.Typ.CurrentKind <> okArray)) then
+      exit;
+
+    arrobj := obj;
+  end;
+
+  Result := True;
 end;
 
 procedure TTopazXTypeArray.Setup;
@@ -6695,241 +6820,299 @@ begin
   //Result.Assign();
 end;
 
-{ TTopazXTypeInterfaceBase }
+{ TTopazXMethods }
 
-function TTopazXTypeInterfaceBase.Supports(AType: TTopazXTypeInterfaceBase
-  ): Boolean;
+function TTopazXMethods.GetHash(AIndex: SizeInt): UInt32;
 begin
-  Result := False;
+  if AIndex = -1 then
+    Result := Count
+  else if (AIndex >= 0) and (AIndex < Count) then
+    Result := FArray[AIndex].NameHash
+  else
+    Result := 0;
 end;
 
-{ TTopazXTypeInterface }
+procedure TTopazXMethods.Refresh;
+begin
+  FHashTable := BuildPerfectHashTable(@GetHash, FA, FM);
+end;
 
-constructor TTopazXTypeInterface.Create(AIID: TGUID;
-  AParent: TTopazXTypeInterface);
+procedure TTopazXMethods.AddMethod(AMethod: TTopazXFunction; ARefresh: Boolean);
+begin
+  Add(AMethod);
+
+  if ARefresh then
+    Refresh;
+end;
+
+function TTopazXMethods.GetMethodIndex(ANameHash: UInt32): SizeInt;
+begin
+  Result := -1;
+
+  if Empty then
+    exit;
+
+  Result := FHashTable[(ANameHash * FA) and FM];
+
+  if (Result < 0) or (FArray[Result].NameHash <> ANameHash) then
+    exit(-1);
+end;
+
+{ TTopazXTypeFeatureUsingField }
+
+constructor TTopazXTypeFeatureUsingField.Create(AName: TTopazSourceString;
+  AType: TTopazXType);
+begin
+  Name := TopazUpperCase(AName);
+  NameHash := Hash(Name);
+  XType := AType;
+end;
+
+class operator TTopazXTypeFeatureUsingField. = (A,
+  B: TTopazXTypeFeatureUsingField): Boolean;
+begin
+  Result := (A.NameHash = B.NameHash) and (A.XType = B.XType);
+end;
+
+{ TTopazXTypeFeature }
+
+constructor TTopazXTypeFeature.Create;
 begin
   inherited Create;
 
-  FKind := okInstance;
+  FKind := okFeature;
 
-  FParent := AParent;
-  FData.IID := AIID;
-  FData.RTTI := nil;
+  FMethods := TTopazXMethods.Create;
+  FUsingFields := TTopazXTypeFeatureUsingFields.Create();
 end;
 
-function TTopazXTypeInterface.CompatibileWith(const AType: TTopazXType
-  ): TTopazXTypeCompabilityLevel;
+destructor TTopazXTypeFeature.Destroy;
 begin
-  Result := tclDifferent;
-
-  if Self = AType then
-    exit(tclExact);
-
-  if (AType.Kind = okInstance) and (AType is TTopazXTypeInterfaceBase)
-    and Self.Supports(AType as TTopazXTypeInterfaceBase) then
-      Result := tclSimilar;
-end;
-
-function TTopazXTypeInterface.TypeSize: SizeInt;
-begin
-  Result := SizeOf(Pointer);
-end;
-
-function TTopazXTypeInterface.GetMember(ABase: TTopazXObject;
-  const ANameHash: UInt32): TTopazXObject;
-var
-  i: SizeInt;
-begin
-  Result := nil;
-
-  //IDispatch;
-end;
-
-function TTopazXTypeInterface.Supports(AIID: TGuid): Boolean;
-begin
-  Result := IsEqualGUID(FData.IID, AIID);
-
-  if not Result and Assigned(FParent) then
-    Result := FParent.Supports(AIID);
-end;
-
-function TTopazXTypeInterface.Supports(AType: TTopazXTypeInterfaceBase
-  ): Boolean;
-begin
-  Result := AType = Self;
-
-  if Result then
-    exit;
-
-  if AType is TTopazXTypeInterface then
-    Result := Self.Supports(TTopazXTypeInterface(AType).IID)
-  else if AType is TTopazXTypeClass then
-    Result := TTopazXTypeClass(AType).Supports(Self.IID);
-end;
-
-{ TTopazXTypeClass }
-
-function TTopazXTypeClass.GetVMT: PTopazVMT;
-begin
-  Result := @FVMT;
-end;
-
-constructor TTopazXTypeClass.Create(constref AVMT: TTopazVMT;
-  AParent: TTopazXTypeClass);
-var
-  fproto: TTopazFunctionPrototype;
-begin
-  inherited Create;
-
-  FKind := okInstance;
-
-  FVMT := AVMT;
-  FParent := AParent;
-
-  with FVMT.Methods.CodePtr do begin
-    QueryInterface := @QueryInterfaceProc;
-    AddRef := @AddRefProc;
-    Release := @ReleaseProc;
-  end;
-
-  if Assigned(AParent) then
-    FVMT.Parent := @AParent.FVMT;
-
-  FVMT.Interfaces[0].TypeData := FVM.GetGlobalType(Hash('IUNKNOWN'));
-
-  if Length(FVMT.Interfaces[0].RTTI^) <> 0 then
-    exit;
-
-  fproto.ReturnXType := FVM.GlobalTypes[TopazInbuiltBasicHashes[okLongInt]];
-  fproto.Flags := [fpfPublic, fpfMethod];
-  fproto.AddParam('IID', TTopazFunctionPrototypeParamProperty.Create(FVM.GetType(Hash('SYSTEM'), Hash('UUID')), prfConst));
-  fproto.AddParam('OUTOBJECT', TTopazFunctionPrototypeParamProperty.Create(FVM.GetGlobalType(Hash('OBJECT')), prfRef));
-  fproto.UpdateHash;
-  FVM.FunctionPrototype[fproto.HashCache] := @fproto;
-  with FVMT.Interfaces[0].RTTI^[0] do begin
-    Create('QUERYINTERFACE');
-    AddOverload(FVM.FunctionPrototype[fproto.HashCache], FVMT.Methods.CodePtr.QueryInterface);
-  end;
-  fproto.Params.Names := nil;
-  fproto.Params.Properties := nil;
-  fproto.UpdateHash;
-  FVM.FunctionPrototype[fproto.HashCache] := @fproto;
-  with FVMT.Interfaces[0].RTTI^[1] do begin
-    Create('ADDREF');
-    AddOverload(FVM.FunctionPrototype[fproto.HashCache], FVMT.Methods.CodePtr.AddRef);
-  end;
-  with FVMT.Interfaces[0].RTTI^[2] do begin
-    Create('RELEASE');
-    AddOverload(FVM.FunctionPrototype[fproto.HashCache], FVMT.Methods.CodePtr.Release);
-  end;
-end;
-
-destructor TTopazXTypeClass.Destroy;
-begin
-
+  FUsingFields.Free;
+  FMethods.Free;
 
   inherited Destroy;
 end;
 
-function TTopazXTypeClass.CompatibileWith(const AType: TTopazXType
+function TTopazXTypeFeature.CompatibileWith(const AType: TTopazXType
+  ): TTopazXTypeCompabilityLevel;
+begin
+  Result := tclDifferent;
+end;
+
+function TTopazXTypeFeature.IsDeclarable: Boolean;
+begin
+  Result := False;
+end;
+
+{ TTopazXTypeComponentField }
+
+constructor TTopazXTypeComponentField.Create(AName: TTopazSourceString;
+  AType: TTopazXType; AIsPublic: Boolean);
+begin
+  Name := TopazUpperCase(AName);
+  NameHash := Hash(Name);
+  XType := AType;
+  IsPublic := AIsPublic;
+end;
+
+{ TTopazXTypeComponentFields }
+
+function TTopazXTypeComponentFields.GetHash(AIndex: SizeInt): UInt32;
+begin
+  if AIndex = -1 then
+    Result := Length(Elements)
+  else if (AIndex >= 0) and (AIndex < Length(Elements)) then
+    Result := Elements[AIndex].NameHash
+  else
+    Result := 0;
+end;
+
+procedure TTopazXTypeComponentFields.Init;
+begin
+  FHashTable := nil;
+end;
+
+procedure TTopazXTypeComponentFields.Refresh;
+begin
+  FHashTable := BuildPerfectHashTable(@GetHash, A, M);
+end;
+
+procedure TTopazXTypeComponentFields.AddField(
+  AField: TTopazXTypeComponentField; ARefresh: Boolean);
+begin
+  Insert(AField, Elements, Length(Elements));
+
+  if ARefresh then
+    Refresh;
+end;
+
+function TTopazXTypeComponentFields.GetFieldIndex(ANameHash: UInt32): SizeInt;
+begin
+  Result := -1;
+
+  if Length(Elements) = 0 then
+    exit;
+
+  Result := FHashTable[(ANameHash * A) and M];
+
+  if (Result < 0) or (Elements[Result].NameHash <> ANameHash) then
+    exit(-1);
+end;
+
+{ TTopazXFeaturedMethods }
+
+procedure TTopazXFeaturedMethods.ElementFree(var AElement: TTopazXFunction);
+begin
+  //
+end;
+
+{ TTopazXTypeComponent }
+
+constructor TTopazXTypeComponent.Create;
+begin
+  inherited Create;
+
+  FKind := okInstance;
+
+  FFields.Init;
+  FMethods := TTopazXFeaturedMethods.Create;
+  FFeatures := TTopazXTypeFeatures.Create();
+
+  FDefaultConstructor := nil;
+  FDefaultDestructor := nil;
+end;
+
+destructor TTopazXTypeComponent.Destroy;
+begin
+  FMethods.Free;
+  FFeatures.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazXTypeComponent.AddField(AField: TTopazXTypeComponentField
+  ): Boolean;
+begin
+  Result := False;
+
+  if FFields.GetFieldIndex(AField.NameHash) >= 0 then
+    exit;
+
+  FFields.AddField(AField);
+end;
+
+function TTopazXTypeComponent.AddFeature(AFeature: TTopazXTypeFeature): Boolean;
+begin
+  Result := False;
+
+  if FFeatures.Find(AFeature) >= 0 then
+    exit;
+
+  FFeatures.Add(AFeature);
+end;
+
+function TTopazXTypeComponent.CompatibileWith(const AType: TTopazXType
   ): TTopazXTypeCompabilityLevel;
 begin
   if AType = Self then
     Result := tclExact
-  else if Assigned(FParent) and (AType.CompatibileWith(FParent) = tclExact) then
-    Result := tclSimilar
   else
     Result := tclDifferent;
 end;
 
-procedure TTopazXTypeClass.InitializeObject(AObject: TTopazXObject);
+procedure TTopazXTypeComponent.InitializeObject(AObject: TTopazXObject);
+var
+  i: SizeInt;
 begin
+  AObject.FData := GetMem(Length(FFields.Elements) * SizeOf(TTopazXObject));
+
+  for i := 0 to Length(FFields.Elements) - 1 do
+    PTopazXObject(AObject.FData)[i] := FFields.Elements[i].XType.DefaultValue;
+end;
+
+procedure TTopazXTypeComponent.FinalizeObject(AObject: TTopazXObject);
+begin
+  if Assigned(AObject.FData) then
+    FreeMem(AObject.FData);
+
   AObject.FData := nil;
 end;
 
-procedure TTopazXTypeClass.FinalizeObject(AObject: TTopazXObject);
-begin
-  if Assigned(AObject.FData) then begin
-    PTopazInstance(AObject.FData)^.Disconnect;
-
-    if PTopazInstance(AObject.FData)^.IsGarbage then
-      Dispose(PTopazInstance(AObject.FData));
-  end;
-
-  AObject.FData := nil;
-end;
-
-function TTopazXTypeClass.CopyData(AObject: TTopazXObject): Pointer;
+function TTopazXTypeComponent.CopyData(AObject: TTopazXObject): Pointer;
 begin
   Result := inherited CopyData(AObject);
 end;
 
-procedure TTopazXTypeClass.Assign(AFrom: Pointer; ATo, APrev: TTopazXObject);
+procedure TTopazXTypeComponent.Assign(AFrom: Pointer; ATo, APrev: TTopazXObject);
 begin
   inherited Assign(AFrom, ATo, APrev);
 end;
 
-function TTopazXTypeClass.GetExternalPointer(AObject: TTopazXObject; out
+function TTopazXTypeComponent.GetExternalPointer(AObject: TTopazXObject; out
   AFree: Boolean): Pointer;
 begin
   Result := inherited GetExternalPointer(AObject, AFree);
 end;
 
-function TTopazXTypeClass.AsString(AObject: TTopazXObject;
+function TTopazXTypeComponent.AsString(AObject: TTopazXObject;
   var ASeen: TTopazXObjectArray): UnicodeString;
 begin
   Result := inherited AsString(AObject, ASeen);
 end;
 
-function TTopazXTypeClass.TypeSize: SizeInt;
+function TTopazXTypeComponent.TypeSize: SizeInt;
 begin
   Result := SizeOf(Pointer);
 end;
 
-function TTopazXTypeClass.Cast(AObject: TTopazXObject; AType: TTopazXType; out
+function TTopazXTypeComponent.Cast(AObject: TTopazXObject; AType: TTopazXType; out
   ACasted: TTopazXObject): Boolean;
 begin
-  Result := inherited Cast(AObject, AType, ACasted);
+  Result := False;
 end;
 
-function TTopazXTypeClass.ObjectHash(AObject: TTopazXObject): UInt64;
+function TTopazXTypeComponent.ObjectHash(AObject: TTopazXObject): UInt64;
 begin
   Result := inherited ObjectHash(AObject);
 end;
 
-function TTopazXTypeClass.Compare(AThisTyped, AAnother: TTopazXObject
+function TTopazXTypeComponent.Compare(AThisTyped, AAnother: TTopazXObject
   ): TValueRelationship;
 begin
   Result := inherited Compare(AThisTyped, AAnother);
 end;
 
-function TTopazXTypeClass.CurrentKind: TTopazObjectKind;
+function TTopazXTypeComponent.CurrentKind: TTopazObjectKind;
 begin
   Result := inherited CurrentKind;
 end;
 
-function TTopazXTypeClass.GetMember(ABase: TTopazXObject;
+function TTopazXTypeComponent.GetMember(ABase: TTopazXObject;
   const ANameHash: UInt32): TTopazXObject;
+var
+  id: SizeInt;
 begin
-  Result := inherited GetMember(ABase, ANameHash);
+  Result := nil;
+
+  id := FFields.GetFieldIndex(ANameHash);
+  if id >= 0 then
+    exit(PTopazXObject(ABase.Data)[id]);
+
+  id := FMethods.GetMethodIndex(ANameHash);
+  if id >= 0 then
+    exit(FMethods[id].OverloadsObject(FVM));
 end;
 
-function TTopazXTypeClass.GetPropertyIndexer(ABase: TTopazXObject;
+function TTopazXTypeComponent.GetPropertyIndexer(ABase: TTopazXObject;
   AGetter: Boolean): TTopazXFunctionOverload;
 begin
   Result := inherited GetPropertyIndexer(ABase, AGetter);
 end;
 
-function TTopazXTypeClass.Supports(AIID: TGuid): Boolean;
+function TTopazXTypeComponent.Supports(AIID: TGuid): Boolean;
 begin
   Result := False;
-
-
-end;
-
-function TTopazXTypeClass.Supports(AType: TTopazXTypeInterfaceBase): Boolean;
-begin
-  Result := inherited Supports(AType);
 end;
 
 { TTopazXTypeMetaType }
@@ -7214,7 +7397,7 @@ begin
   if CoreObjectKind <> okInstance then
     exit;
 
-  Result := TTopazXTypeInterfaceBase(FTyp.WithoutAlias).Supports(AIID);
+  Result := FTyp.WithoutAlias.Supports(AIID);
 end;
 
 { TTopazXStaticObject }
@@ -7236,12 +7419,16 @@ begin
   inherited Create;
 
   FName := '';
+  FNameHash := 0;
   FKind := vkAny;
 end;
 
 function TTopazXAnyVariable.NameHash: UInt32;
 begin
-  Result := Hash(FName);
+  if FNameHash = 0 then
+    FNameHash := Hash(FName);
+
+  Result := FNameHash;
 end;
 
 function TTopazXAnyVariable.Assign(AObject: TTopazXObject): Boolean;
@@ -9336,8 +9523,8 @@ begin
   AddGlobalType(TTopazXTypePointer.Create);
   AddGlobalType(TTopazXTypeFunctionOverloads.Create);
   AddGlobalType(TTopazXTypeAtomReference.Create);
-  AddGlobalType(TTopazXTypeInterface.Create(IUnknown));
-  //AddGlobalType(TTopazXTypeClass.Create(Self, nil));
+  //AddGlobalType(TTopazXTypeFeature.Create(IUnknown));
+  //AddGlobalType(TTopazXTypeComponent.Create(Self, nil));
 
   // modules
   InitSystem;
@@ -9914,6 +10101,14 @@ begin
     exit;
 
   Result := Ord(TTopazXObject(AObject).CoreObjectKind);
+end;
+
+function TTopazXVirtualMachine.IsTypeDeclarable(AType: TObject): Boolean;
+begin
+  Result := inherited IsTypeDeclarable(AType);
+
+  if AType is TTopazXType then
+    Result := TTopazXType(AType).IsDeclarable;
 end;
 
 function TTopazXVirtualMachine.CreateObjectUnicode(AText: UnicodeString):

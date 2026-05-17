@@ -195,9 +195,9 @@ type
     property Keyword: TTopazSourceToken read FKeyword;
   end;
 
-  { TTopazInheritedExpression }
+  { TTopazViaExpression }
 
-  TTopazInheritedExpression = class(TTopazExpression)
+  TTopazViaExpression = class(TTopazExpression)
   private
     FIdentifier: TTopazSourceToken;
     FKeyword: TTopazSourceToken;
@@ -789,9 +789,9 @@ begin
   CloneBasics(Result);
 end;
 
-{ TTopazInheritedExpression }
+{ TTopazViaExpression }
 
-constructor TTopazInheritedExpression.Create(const AKeyword,
+constructor TTopazViaExpression.Create(const AKeyword,
   AIdentifier: TTopazSourceToken);
 begin
   inherited Create;
@@ -804,14 +804,14 @@ begin
   SetPos(FKeyword.StartPos, FIdentifier.EndPos);
 end;
 
-function TTopazInheritedExpression.AsString: TTopazSourceString;
+function TTopazViaExpression.AsString: TTopazSourceString;
 begin
   Result := '<inherited>';
 end;
 
-function TTopazInheritedExpression.Clone: TTopazExpression;
+function TTopazViaExpression.Clone: TTopazExpression;
 begin
-  Result := TTopazInheritedExpression.Create(FKeyword, FIdentifier);
+  Result := TTopazViaExpression.Create(FKeyword, FIdentifier);
   CloneBasics(Result);
 end;
 

@@ -57,7 +57,7 @@ type
     skExpression,
     skVarConstDecl, skFuncDecl, skPropertyDecl,
     skBasicTypeDecl, skRecordUnionDecl, skEnumDecl,
-    skClassDecl, skMetaClassDecl,
+    skFeatureDecl, skComponentDecl, skMetaTypeDecl,
     skIf, skForSimple, skForComplex, skForeach, skWhile, skRepeat,
     skWith, skCase,
     skTryFinally, skTryExcept,

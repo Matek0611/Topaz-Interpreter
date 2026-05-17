@@ -370,27 +370,53 @@ PrintLine(System.Assembly.f(5, 6));
 //  property Real: Double read (Self.Re) write (Self.Re := Value);
 //end;
 
+
+// COP - composition oriented programming
 type of
 
-  ComplexOperations = feature<T>
-    operator +(C: T): T;
-      Result := T.New(Self.Re + C.Re, Self.Im + C.Im);
+  XComplexMath = feature
+    use Re, Im: Double;
+
+    method Add(R, I: Double);
+      Self.Re += R;
+      Self.Im += I;
     end;
 
-    operator :=(): UnicodeString;
-
+    private method ToString(): UnicodeString;
+      Result := "${Re}, ${Im}";
     end;
   end;
 
-  Complex = component(ComplexOperations<*>) // * = Complex
-    public var Re, Im: Double;
+  XComplex = component(XComplexMath, ...)
+    private var Re, Im: Double;
+
+    constructor ();
+      Self.Re := 0;
+      Self.Im := 0;
+    end;
 
     constructor New(ARe, AIm: Double);
       Self.Re := ARe;
       Self.Im := AIm;
     end;
 
-    property ...
+    destructor ();
+      //...
+    end;
+
+    operator + (C: XComplex): XComplex;
+      Result := XComplex();
+      Result.Add(C.Re, C.Im);
+    end;
+
+    method ToString(): UnicodeString;
+      Result := '(' + via XComplexMath.ToString() + ')';
+    end;
+
+    property Real: Double
+      get Self.Re
+      set Self.Re := Value
+    end;
   end;
 
 end;

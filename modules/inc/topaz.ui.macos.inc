@@ -257,7 +257,7 @@ end;
 procedure TTopazCocoaWindowContentView.drawRect(dirtyRect: NSRect);
 const
   BORDER_RADIUSES: array[TTopazUIWindowBorderStyle] of CGFloat = (
-    10, 10, 8, 0
+    14, 14, 10, 0  // 10, 10, 8, 0
   );
 var
   WndPtr: PTopazUIWindow;

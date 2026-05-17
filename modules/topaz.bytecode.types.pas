@@ -322,6 +322,7 @@ type
     function GetPreprocessorEx: Pointer; virtual;
     function GetObjectDataPtr(AObject: Pointer): Pointer; virtual;
     function GetObjectKind(AObject: Pointer): Byte; virtual;
+    function IsTypeDeclarable(AType: TObject): Boolean; virtual;
 
     function AddAliasType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; virtual;
@@ -900,6 +901,11 @@ end;
 function TTopazVirtualMachineBase.GetObjectKind(AObject: Pointer): Byte;
 begin
   Result := 0;
+end;
+
+function TTopazVirtualMachineBase.IsTypeDeclarable(AType: TObject): Boolean;
+begin
+  Result := True;
 end;
 
 function TTopazVirtualMachineBase.AddAliasType(AName: UnicodeString; ATypeID:

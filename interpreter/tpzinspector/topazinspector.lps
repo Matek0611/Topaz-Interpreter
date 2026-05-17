@@ -17,8 +17,8 @@
         <UnitName Value="TopazInspector.Protocol"/>
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="372"/>
-        <CursorPos X="29" Y="388"/>
+        <TopLine Value="333"/>
+        <CursorPos X="49" Y="391"/>
         <UsageCount Value="252"/>
         <Loaded Value="True"/>
       </Unit>
@@ -28,7 +28,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="314"/>
         <CursorPos X="47" Y="327"/>
-        <UsageCount Value="120"/>
+        <UsageCount Value="116"/>
       </Unit>
       <Unit>
         <Filename Value="../../modules/topaz.nativesapi.pas"/>
@@ -60,21 +60,21 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="65"/>
         <CursorPos X="14" Y="80"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="4"/>
       </Unit>
       <Unit>
         <Filename Value="../../../../../../../../fpcupdeluxe/fpcsrc/rtl/objpas/sysutils/sysencoding.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="411"/>
         <CursorPos X="3" Y="413"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="4"/>
       </Unit>
       <Unit>
         <Filename Value="../../modules/topaz.structure.pas"/>
         <UnitName Value="Topaz.Structure"/>
         <EditorIndex Value="2"/>
-        <TopLine Value="224"/>
-        <CursorPos X="19" Y="233"/>
+        <TopLine Value="332"/>
+        <CursorPos X="30" Y="365"/>
         <UsageCount Value="103"/>
         <Loaded Value="True"/>
       </Unit>
@@ -84,22 +84,8 @@
         <EditorIndex Value="5"/>
         <TopLine Value="116"/>
         <CursorPos X="30" Y="69"/>
-        <UsageCount Value="84"/>
+        <UsageCount Value="107"/>
         <Loaded Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../../../../../../../fpcupdeluxe/fpcsrc/rtl/objpas/sysutils/sysstrh.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="90"/>
-        <CursorPos X="10" Y="105"/>
-        <UsageCount Value="4"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../../../../../../../fpcupdeluxe/fpcsrc/rtl/objpas/sysutils/sysstr.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="609"/>
-        <CursorPos X="29" Y="628"/>
-        <UsageCount Value="4"/>
       </Unit>
       <Unit>
         <Filename Value="../../modules/topaz.bytecode.emitter.pas"/>
@@ -107,7 +93,7 @@
         <EditorIndex Value="3"/>
         <TopLine Value="2082"/>
         <CursorPos X="37" Y="2100"/>
-        <UsageCount Value="39"/>
+        <UsageCount Value="62"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -116,39 +102,11 @@
         <EditorIndex Value="4"/>
         <TopLine Value="2037"/>
         <CursorPos X="19" Y="2055"/>
-        <UsageCount Value="39"/>
+        <UsageCount Value="62"/>
         <Loaded Value="True"/>
       </Unit>
-      <Unit>
-        <Filename Value="../../../../../../../../fpcupdeluxe/fpcsrc/rtl/objpas/classes/classesh.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="955"/>
-        <CursorPos X="15" Y="970"/>
-        <UsageCount Value="5"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../../../../../../../fpcupdeluxe/fpcsrc/rtl/objpas/classes/streams.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="461"/>
-        <CursorPos X="36" Y="467"/>
-        <UsageCount Value="5"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../../../../../../../fpcupdeluxe/fpcsrc/rtl/objpas/sysutils/sysunih.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="43"/>
-        <CursorPos X="10" Y="66"/>
-        <UsageCount Value="4"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../../../../../../../fpcupdeluxe/fpcsrc/rtl/objpas/sysutils/sysuni.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="502"/>
-        <CursorPos X="3" Y="507"/>
-        <UsageCount Value="4"/>
-      </Unit>
     </Units>
-    <JumpHistory HistoryIndex="26">
+    <JumpHistory HistoryIndex="28">
       <Position>
         <Filename Value="../../modules/topaz.bytecode.emitter.pas"/>
         <Caret Line="93" Column="76" TopLine="26"/>
@@ -256,6 +214,14 @@
       <Position>
         <Filename Value="../../modules/topaz.structure.pas"/>
         <Caret Line="350" Column="36" TopLine="341"/>
+      </Position>
+      <Position>
+        <Filename Value="topazinspector.protocol.pas"/>
+        <Caret Line="391" Column="49" TopLine="369"/>
+      </Position>
+      <Position>
+        <Filename Value="../../modules/topaz.structure.pas"/>
+        <Caret Line="64" Column="19" TopLine="49"/>
       </Position>
     </JumpHistory>
     <RunParams>

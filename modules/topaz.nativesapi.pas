@@ -1124,9 +1124,17 @@ begin
 end;
 
 function ShortcutAsText(const AShortCut: TShortCut): UnicodeString;
+
+  function InsertAdd: UnicodeString;
+  begin
+    if ShortcutAsText <> '' then
+      Result := '+'
+    else
+      Result := '';
+  end;
+
 var
   Key: Byte;
-  Shift: Byte;
 begin
   Result := '';
 
@@ -1134,15 +1142,16 @@ begin
     exit;
 
   if (AShortCut and scShift) <> 0 then
-    Result += #$21E7;
+    Result += {$ifdef Darwin}#$21E7{$else}'Shift'{$endif};
   if (AShortCut and scCtrl) <> 0 then
-    Result += #$2303;
+    Result += {$ifdef Darwin}#$2303{$else}InsertAdd + 'Ctrl'{$endif};
   if (AShortCut and scAlt) <> 0 then
-    Result += {$ifdef Darwin}#$2325{$else}#$2387{$endif};
+    Result += {$ifdef Darwin}#$2325{$else}InsertAdd + 'Alt'{$endif};
   if (AShortCut and scMeta) <> 0 then
-    Result += {$ifdef Darwin}#$2318{$else}#$229E{$endif};
+    Result += {$ifdef Darwin}#$2318{$else}InsertAdd + #$229E{$endif};
 
   Key := AShortCut and $FF;
+  Result += InsertAdd;
 
   case Key of
     Ord('A')..Ord('Z'):

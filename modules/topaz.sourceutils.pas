@@ -33,6 +33,7 @@ type
   TTopazJITCode = TByteArray;
   TVarRecArray = array of TVarRec;
   TVariantArray = array of Variant;
+  TInt32Array = array of Int32;
 
   TTopazSourceStringArray = packed array of TTopazSourceString;
   TTopazDefaultSourceStringArray = array of TTopazSourceString;
@@ -159,7 +160,7 @@ type
       stkEnhancedString, stkInterpolationStart, stkInterpolationEnd,
       stkNil, stkTrue, stkFalse, stkAs,
       stkVar, stkConst, stkRef,
-      stkFeature, stkComponent, stkSelf, stkInherited,
+      stkFeature, stkComponent, stkSelf, stkVia,
       stkResult, stkExit, stkYield,
       stkFunction, stkMethod, stkConstructor, stkDestructor,
       stkOperator, stkGenerator,
@@ -197,6 +198,8 @@ type
 
   TTopazSourceTokenArray = packed array of TTopazSourceToken;
 
+  TTopazArrayHashFunc = function (AIndex: SizeInt): UInt32 of object;
+
 const
   TopazOverloadableOperators = [stkPlus, stkMinus, stkAsterisk, stkDivI, stkDivR,
     stkMod, stkPower, stkShl, stkShr, stkAssign, stkNot, stkNotEqual, stkEqual,
@@ -220,7 +223,7 @@ type
   TTopazObjectKind = (
     okNone := 0,
     okReference,
-    okInstance,
+    okFeature, okInstance,
     okDelegate, okFunctionOverloads,
     okPointer,
     okByte, okWord, okLongWord, okQWord,
@@ -289,6 +292,9 @@ const
   function TextHas(const AText: UnicodeString; const AFragments: array of UnicodeString): Boolean;
   function TokenKindToVI(const ATokenKind: TTopazSourceTokenKind; const AIsBinary: Boolean = False): TTopazXVirtualInstruction;
   function VIToTokenKind(const AVI: TTopazXVirtualInstruction): TTopazSourceTokenKind;
+
+  function BuildPerfectHashTable(const AHashes: TTopazArrayHashFunc;
+    out AMultiplier: UInt32; out AMask: UInt32): TInt32Array;
 
   generic procedure Swap<T>(var A, B: T); overload;
 
@@ -711,6 +717,74 @@ begin
     viAs:
       Result := stkAs;
     else Result := stkNone;
+  end;
+end;
+
+function BuildPerfectHashTable(const AHashes: TTopazArrayHashFunc; out
+  AMultiplier: UInt32; out AMask: UInt32): TInt32Array;
+var
+  Count, M, Slot, i, Attempts: Cardinal;
+  Collision: Boolean;
+  A: UInt32;
+  UsedSlots: array of Boolean = nil;
+begin
+  Result := nil;
+
+  if not Assigned(AHashes) then
+    exit;
+
+  Count := AHashes(-1);
+  if Count = 0 then begin
+    AMultiplier := 0;
+    AMask := 0;
+    exit;
+  end;
+
+  M := 4;
+  while M < (Count * 1.5) do
+    M := M shl 1;
+
+  A := $811C9DC5; // FNV-1a const
+  Attempts := 0;
+
+  while True do begin
+    AMask := M - 1;
+    SetLength(UsedSlots, M);
+    FillChar(UsedSlots[0], M * SizeOf(Boolean), 0);
+    Collision := False;
+
+    for i := 0 to Count - 1 do begin
+      Slot := (AHashes(i) * A) and AMask;
+
+      if UsedSlots[Slot] then begin
+        Collision := True;
+        break;
+      end;
+
+      UsedSlots[Slot] := True;
+    end;
+
+    if not Collision then begin
+      AMultiplier := A;
+
+      SetLength(Result, M);
+      FillChar(Result[0], M * SizeOf(Int32), $FF);
+
+      for i := 0 to Count - 1 do begin
+        Slot := (AHashes(i) * A) and AMask;
+        Result[Slot] := i;
+      end;
+
+      exit;
+    end;
+
+    A := A + $9E3779B9; // Knuth's multiplicative hashing const
+    Inc(Attempts);
+
+    if Attempts > 16 then begin
+      M := M shl 1;
+      Attempts := 0;
+    end;
   end;
 end;
 

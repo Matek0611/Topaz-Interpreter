@@ -259,7 +259,7 @@ begin
     stkNil, stkTrue, stkFalse, stkResult, stkSelf:
       Result := ttConst;
     stkBegin, stkEnd, stkIf..stkCase, stkType, stkVar..stkComponent,
-    stkInherited, stkExit..stkMessage, stkUse..stkSynchronized:
+    stkVia, stkExit..stkMessage, stkUse..stkSynchronized:
       Result := ttKeyword;
     stkPlus..stkShr, stkAssign..stkRangeDots, stkAs, stkNilConditional, stkNilCoalescing:
       Result := ttOperator;
