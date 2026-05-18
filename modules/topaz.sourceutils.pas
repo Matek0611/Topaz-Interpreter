@@ -58,6 +58,18 @@ type
     class function Empty: TTopazSourcePosition; static;
   end;
 
+  { TTopazXRuntimeChunk }
+
+  TTopazXRuntimeChunk = record
+  public
+    Code: TTopazXRuntimeCode;
+    Position: TTopazSourcePosition;
+  public
+    constructor Create(ACode: TTopazXRuntimeCode; APosition: TTopazSourcePosition);
+
+    class function Empty: TTopazXRuntimeChunk; static;
+  end;
+
   { ETopazException }
 
   ETopazException = class(Exception);
@@ -841,6 +853,20 @@ end;
 class function TTopazSourcePosition.Empty: TTopazSourcePosition;
 begin
   Result := TTopazSourcePosition.Create('');
+end;
+
+{ TTopazXRuntimeChunk }
+
+constructor TTopazXRuntimeChunk.Create(ACode: TTopazXRuntimeCode;
+  APosition: TTopazSourcePosition);
+begin
+  Code := ACode;
+  Position := APosition;
+end;
+
+class function TTopazXRuntimeChunk.Empty: TTopazXRuntimeChunk;
+begin
+  Result := TTopazXRuntimeChunk.Create(nil, TTopazSourcePosition.Empty);
 end;
 
 { TTopazExceptionInfo }

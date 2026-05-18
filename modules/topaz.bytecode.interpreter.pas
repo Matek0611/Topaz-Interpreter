@@ -1117,8 +1117,8 @@ type
 
   TTopazXTypeComponent = class(TTopazXType)
   private
-    FDefaultConstructor: TTopazXRuntimeCode;
-    FDefaultDestructor: TTopazXRuntimeCode;
+    FDefaultConstructor: TTopazXRuntimeChunk;
+    FDefaultDestructor: TTopazXRuntimeChunk;
     FFields: TTopazXTypeComponentFields;
     FMethods: TTopazXFeaturedMethods;
     FFeatures: TTopazXTypeFeatures;
@@ -1147,8 +1147,8 @@ type
 
     function Supports(AIID: TGuid): Boolean; overload; override;
 
-    property DefaultConstructor: TTopazXRuntimeCode read FDefaultConstructor write FDefaultConstructor;
-    property DefaultDestructor: TTopazXRuntimeCode read FDefaultDestructor write FDefaultDestructor;
+    property DefaultConstructor: TTopazXRuntimeChunk read FDefaultConstructor write FDefaultConstructor;
+    property DefaultDestructor: TTopazXRuntimeChunk read FDefaultDestructor write FDefaultDestructor;
   end;
 
   { TTopazXTypeMetaType }
@@ -1755,6 +1755,7 @@ type
     procedure RunCode(ACode: TTopazXRuntimeCode; const AFileName, ASource: TTopazSourceString;
       AEmitter: TObject; AIsMain: Boolean = False; ASF: TTopazXStackFrame = nil;
       AIsAsync: Boolean = False);
+    procedure RunChunk(const AChunk: TTopazXRuntimeChunk; ASelf: TTopazXObject = nil);
     procedure ReportHints(ATypes: TTopazHintDirectiveKinds; AElement, AFileName: TTopazSourceString;
       constref AMsgs: TTopazHintDirectives; APos: TTopazSourcePosition);
     procedure ReportHint(AType: TTopazHintDirectiveKind;
@@ -6979,8 +6980,8 @@ begin
   FMethods := TTopazXFeaturedMethods.Create;
   FFeatures := TTopazXTypeFeatures.Create();
 
-  FDefaultConstructor := nil;
-  FDefaultDestructor := nil;
+  FDefaultConstructor := TTopazXRuntimeChunk.Empty;
+  FDefaultDestructor := TTopazXRuntimeChunk.Empty;
 end;
 
 destructor TTopazXTypeComponent.Destroy;
@@ -7029,10 +7030,16 @@ begin
 
   for i := 0 to Length(FFields.Elements) - 1 do
     PTopazXObject(AObject.FData)[i] := FFields.Elements[i].XType.DefaultValue;
+
+  if Assigned(FDefaultConstructor.Code) then
+    FVM.RunChunk(FDefaultConstructor, AObject);
 end;
 
 procedure TTopazXTypeComponent.FinalizeObject(AObject: TTopazXObject);
 begin
+  if Assigned(FDefaultDestructor.Code) then
+    FVM.RunChunk(FDefaultDestructor, AObject);
+
   if Assigned(AObject.FData) then
     FreeMem(AObject.FData);
 
@@ -9639,6 +9646,27 @@ begin
   end;
 end;
 
+procedure TTopazXVirtualMachine.RunChunk(const AChunk: TTopazXRuntimeChunk;
+  ASelf: TTopazXObject);
+var
+  SF: TTopazXStackFrame = nil;
+  CurrentXModule: TTopazXModule;
+  XModuleHash: UInt32;
+begin
+  if Assigned(ASelf) then begin
+    XModuleHash := Hash(AChunk.Position.FileName);
+    if not Modules.FindOnly(XModuleHash, CurrentXModule) then begin
+      CurrentXModule := TTopazXModule.Create(Self, AChunk.Position.FileName, '');
+      Modules[XModuleHash] := CurrentXModule;
+    end;
+
+    SF := TTopazXStackFrame.Create(Self, CurrentXModule.MainFrame);
+    SF.Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(TTopazXConstant.Create('SELF', ASelf.Typ, ASelf), False));
+  end;
+
+  RunCode(AChunk.Code, AChunk.Position.FileName, AChunk.Position.FileSource, FEmitter, False, SF);
+end;
+
 procedure TTopazXVirtualMachine.ReportHints(ATypes: TTopazHintDirectiveKinds;
   AElement, AFileName: TTopazSourceString; constref
   AMsgs: TTopazHintDirectives; APos: TTopazSourcePosition);
@@ -9810,7 +9838,7 @@ var
   ss: TStringStream;
   ucode: UnicodeString;
 begin
-  Result := true;
+  Result := True;
   FLastError.Clear;
 
   try

@@ -1123,7 +1123,10 @@ function TTopazXParser.StmtType: TTopazStatement;
   function AnalyzeFeature(name: TTopazSourceToken): TTopazStatement;
   var
     typ: TTopazFeatureDeclStatement absolute Result;
+    fufields, fmethods: TTopazStatements;
   begin
+    Next;
+
 
   end;
 

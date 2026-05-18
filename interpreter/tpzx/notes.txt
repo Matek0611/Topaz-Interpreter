@@ -405,7 +405,7 @@ type of
     end;
 
     operator + (C: XComplex): XComplex;
-      Result := XComplex();
+      Result := XComplex.New(Self.Re, Self.Im);
       Result.Add(C.Re, C.Im);
     end;
 
