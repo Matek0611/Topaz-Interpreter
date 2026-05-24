@@ -796,7 +796,7 @@ constructor TTopazViaExpression.Create(const AKeyword,
 begin
   inherited Create;
 
-  FKind := ekInherited;
+  FKind := ekVia;
 
   FKeyword := AKeyword;
   FIdentifier := AIdentifier;

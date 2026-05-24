@@ -25,7 +25,7 @@ type
     secExpected,
     secInvalidNumber, secInvalidNumberSeparator, secInvalidAssignment,
     secInvalidEscape, secInvalidCodePoint, secInvalidInline,
-    secInvalidTypeDeclaration,
+    secInvalidTypeDeclaration, secInvalidMethodDeclaration,
     secDirectiveExists, secDuplicateIdentifier, secIdentifierNotFound,
     secAbstractBody, secReservedName, secOutsideLoop,
     secUnsupportedNativeType, secUnsupportedNativeArch,
@@ -134,6 +134,7 @@ begin
   TopazSyntaxErrorNames[secInvalidCodePoint] := 'Invalid Unicode code point: U+%06s.';
   TopazSyntaxErrorNames[secInvalidInline] := 'Invalid inline expression.';
   TopazSyntaxErrorNames[secInvalidTypeDeclaration] := 'Invalid type declaration.';
+  TopazSyntaxErrorNames[secInvalidMethodDeclaration] := 'Invalid method declaration.';
   TopazSyntaxErrorNames[secDirectiveExists] := 'Directive "%s" is already set.';
   TopazSyntaxErrorNames[secDuplicateIdentifier] := 'Duplicate identifier "%s".';
   TopazSyntaxErrorNames[secIdentifierNotFound] := 'Identifier "%s" not found.';
@@ -253,6 +254,7 @@ begin
   TopazSyntaxErrorNames[secInvalidCodePoint] := 'Nieprawidłowy punkt kodowy Unicode: U+%06s.';
   TopazSyntaxErrorNames[secInvalidInline] := 'Nieprawidłowe wyrażenie wbudowane.';
   TopazSyntaxErrorNames[secInvalidTypeDeclaration] := 'Nieprawidłowa deklaracja typu.';
+  TopazSyntaxErrorNames[secInvalidMethodDeclaration] := 'Nieprawidłowa deklaracja metody.';
   TopazSyntaxErrorNames[secDirectiveExists] := 'Dyrektywa „%s” jest już ustawiona.';
   TopazSyntaxErrorNames[secDuplicateIdentifier] := 'Zduplikowano identyfikator „%s”.';
   TopazSyntaxErrorNames[secIdentifierNotFound] := 'Nie odnaleziono identyfikatora „%s”.';

@@ -4,6 +4,8 @@ import com.intellij.execution.configurations.GeneralCommandLine;
 import com.intellij.execution.process.OSProcessHandler;
 import com.intellij.execution.process.ProcessEvent;
 import com.intellij.execution.process.ProcessListener;
+import com.intellij.openapi.application.Application;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.util.Key;
 import com.matek.topaz.protocol.TIPPacket;
@@ -12,6 +14,9 @@ import com.matek.topaz.structure.TopazASTToken;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,8 +37,6 @@ public class TopazInspectorService {
 
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
 
-    private volatile boolean running = false;
-
     private Consumer<TIPPacket> handler;
 
     public final Map<String, List<TopazASTToken>> modulesTokens = new HashMap<>();
@@ -49,54 +52,40 @@ public class TopazInspectorService {
         LOG.info("Starting Topaz inspector: " + path);
         GeneralCommandLine commandLine = new GeneralCommandLine(path)
                 .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.CONSOLE)
-                .withRedirectErrorStream(true);
+                .withRedirectErrorStream(false);
 
         processHandler = new OSProcessHandler(commandLine);
         processHandler.addProcessListener(new ProcessListener() {
             @Override
-            public void startNotified(@NotNull ProcessEvent event) {
-            }
-
-            @Override
             public void processTerminated(@NotNull ProcessEvent event) {
-                running = false;
                 LOG.warn("Topaz inspector process exited with code " + event.getExitCode());
-            }
-
-            @Override
-            public void processWillTerminate(@NotNull ProcessEvent event, boolean willBeDestroyed) {
-            }
-
-            @Override
-            public void onTextAvailable(@NotNull ProcessEvent event, @NotNull Key outputType) {
-                LOG.info("Topaz inspector output: " + event.getText());
             }
         });
 
         stdin = processHandler.getProcess().getOutputStream();
         stdout = processHandler.getProcess().getInputStream();
 
-        processHandler.startNotify();
-        running = true;
+        Application application = ApplicationManager.getApplication();
+        application.executeOnPooledThread(this::processLoop);
 
-        reader.submit(this::readLoop);
+        processHandler.startNotify();
     }
 
-    private void readLoop() {
-        try {
-            while (running) {
-                TIPPacket p = TopazStreamReader.read(stdout);
+    public void processLoop() {
+        while (isRunning()) {
+            try {
+                TIPPacket packet = TopazStreamReader.read(stdout);
 
                 if (handler != null)
-                    handler.accept(p);
+                    handler.accept(packet);
+            } catch (IOException e) {
+                return;
             }
-        } catch (Exception e) {
-            LOG.warn("Topaz inspector reader stopped", e);
         }
     }
 
     public synchronized void send(TIPPacket packet) throws IOException {
-        if (!running || stdin == null) {
+        if (processHandler.isProcessTerminated() || processHandler.isProcessTerminating() || stdin == null) {
             throw new IOException("Topaz inspector is not running");
         }
         stdin.write(packet.toBytes());
@@ -104,8 +93,6 @@ public class TopazInspectorService {
     }
 
     public synchronized void stop() {
-        running = false;
-
         if (processHandler != null) {
             processHandler.destroyProcess();
             processHandler = null;
@@ -113,6 +100,6 @@ public class TopazInspectorService {
     }
 
     public boolean isRunning() {
-        return running;
+        return processHandler.getProcess().isAlive();
     }
 }

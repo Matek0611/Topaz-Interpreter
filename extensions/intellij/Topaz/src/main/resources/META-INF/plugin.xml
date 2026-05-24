@@ -26,8 +26,11 @@
     <extensions defaultExtensionNs="com.intellij">
         <fileType name="Topaz Module" language="Topaz" implementationClass="com.matek.topaz.filetypes.TopazModuleFileType" extensions="tpz" />
         <fileType name="Topaz Package" language="Topaz" implementationClass="com.matek.topaz.filetypes.TopazPackageFileType" extensions="tpk" />
-        <annotator language="Topaz" implementationClass="com.matek.topaz.syntax.TopazHighlightAnnotator" />
+
+        <externalAnnotator language="Topaz" implementationClass="com.matek.topaz.syntax.TopazHighlightAnnotator" />
+        <lang.parserDefinition language="Topaz" implementationClass="com.matek.topaz.syntax.TopazParserDefinition" />
         <editorFactoryListener implementation="com.matek.topaz.inspector.TopazEditorFactoryListener" />
+
         <projectConfigurable instance="com.matek.topaz.settings.TopazConfigurable" groupId="language" displayName="Topaz"/>
         <applicationService serviceImplementation="com.matek.topaz.settings.TopazSettings" />
     </extensions>

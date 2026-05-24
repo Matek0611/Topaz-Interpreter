@@ -8,7 +8,7 @@ unit TopazInspector.Protocol;
 interface
 
 uses
-  Classes, SysUtils, SyncObjs,
+  Classes, SysUtils, SyncObjs, TypInfo,
   Topaz.NativesAPI, Topaz.Threading, Topaz.Structure;
 
 type
@@ -44,6 +44,7 @@ type
     procedure Init;
     function AsMessage: RawByteString;
     function IsValid: Boolean;
+    function ToString: UnicodeString;
 
     property Kind: TTIPPacketResponseKind read GetKind write SetKind;
   end;
@@ -145,6 +146,26 @@ type
 
 implementation
 
+procedure Log(AType, AData: UnicodeString; AFile: UnicodeString = './logs.txt');
+var
+  F: TextFile;
+  LogLine: String;
+begin
+  LogLine := String(UnicodeFormat('[%s] %s: %s', [DateTimeToStr(Now), UpperCase(AType), AData]));
+
+  AssignFile(F, String(AFile));
+  try
+    if FileExists(AFile) then
+      Append(F)
+    else
+      Rewrite(F);
+
+    Writeln(F, LogLine);
+  finally
+    CloseFile(F);
+  end;
+end;
+
 { TTIPPacket }
 
 function TTIPPacket.GetKind: TTIPPacketResponseKind;
@@ -192,6 +213,16 @@ end;
 function TTIPPacket.IsValid: Boolean;
 begin
   Result := (Signature = TIP_PACKET_SIGNATURE) and (Version >= TOPAZ_FULL_VERSION);
+end;
+
+function TTIPPacket.ToString: UnicodeString;
+begin
+  Result := UnicodeFormat(
+    'Packet(%d, %d):' + LineEnding + ' Command: %s' + LineEnding + ' Flags: %s' +
+      LineEnding + ' Content(%d): %s',
+    [Signature, Version, GetEnumName(TypeInfo(TTIPCommand), Ord(Command)),
+      BinStr(Flags, 8), ContentLength, Content]
+  );
 end;
 
 { TTIPTask }
@@ -434,6 +465,8 @@ end;
 class function TTIPRequestHandlerManager.Perform(const AServer: TTIPServer;
   constref AData: TTIPPacket): TTIPPacket;
 begin
+  Result.Init;
+
   if not AData.IsValid then
     exit;
 
@@ -456,10 +489,7 @@ begin
 
   Metadata := ConsoleReadBlockRaw(TIP_METADATA_SIZE);
 
-  if Trim(Metadata) = '' then begin
-    FRunning := False;
-    exit;
-  end;
+  Log('META', Metadata);
 
   if Length(Metadata) <> TIP_METADATA_SIZE then
     exit;
@@ -474,10 +504,13 @@ begin
   Offset += SizeOf(Result.Flags);
   Move(Metadata[Offset], Result.ContentLength, SizeOf(Result.ContentLength));
 
+  Log('PRE-IN', Result.ToString);
+
   if not Result.IsValid then
     exit;
 
   Result.Content := ConsoleReadBlockRaw(Result.ContentLength);
+  Log('IN', Result.ToString);
 end;
 
 procedure TTIPServer.SendMessage(constref AMessage: TTIPPacket);
@@ -488,6 +521,7 @@ begin
   FLock.Enter;
   try
     ConsoleWriteRaw(AMessage.AsMessage);
+    Log('OUT', AMessage.ToString);
   finally
     FLock.Leave;
   end;
@@ -505,6 +539,8 @@ end;
 
 destructor TTIPServer.Destroy;
 begin
+  Log('INSPECTING', 'end');
+
   FPool.Free;
   FLock.Free;
   FProjectStructure.Free;
@@ -517,6 +553,7 @@ var
   Message: TTIPPacket;
 begin
   FRunning := True;
+  Log('INSPECTING', 'start');
 
   while FRunning do begin
     try

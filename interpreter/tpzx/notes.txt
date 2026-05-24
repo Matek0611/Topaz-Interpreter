@@ -377,7 +377,7 @@ type of
   XComplexMath = feature
     use Re, Im: Double;
 
-    method Add(R, I: Double);
+    public method Add(R, I: Double);
       Self.Re += R;
       Self.Im += I;
     end;
@@ -409,14 +409,12 @@ type of
       Result.Add(C.Re, C.Im);
     end;
 
-    method ToString(): UnicodeString;
+    public method ToString(): UnicodeString;
       Result := '(' + via XComplexMath.ToString() + ')';
     end;
 
-    property Real: Double
-      get Self.Re
-      set Self.Re := Value
-    end;
+    property Real: Double get Self.Re set begin Self.Re := Value end;
+    property Test get 0 set 0; // type is AUTO
   end;
 
 end;

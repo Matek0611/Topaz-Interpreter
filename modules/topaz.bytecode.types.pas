@@ -30,7 +30,7 @@ type
     viAdd, viSub, viMul, viPow, viDiv, viFDiv, viMod, viAnd, viOr, viXor,
     viNilC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
-    viRef, viMemb,
+    viRef, viMemb, viSelfMemb,
     viNewArray, viNewMap, viNewMapArgs,
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT, viJumpNil,
@@ -517,7 +517,7 @@ begin
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' (' + AddrToString(msSecondSource) + ')';
       viMapCall:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' [' + AddrToString(msSecondSource) + ']';
-      viMemb:
+      viMemb, viSelfMemb:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + '.' + AddrToString(msSecondSource);
       viNewArray, viNewMap, viNewMapArgs:
         Result += AddrToString(msDestination) + ' (' + AddrToString(msFirstSource) + ')';

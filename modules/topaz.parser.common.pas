@@ -154,7 +154,7 @@ type
 
   TTopazStatement = class(TTopazAbstractElement)
   private
-    FOfClass: Boolean;
+    FIsPublic: Boolean;
   protected
     FKind: TTopazStatementKind;
 
@@ -167,7 +167,7 @@ type
     function Clone: TTopazStatement; virtual;
 
     property Kind: TTopazStatementKind read FKind;
-    property OfClass: Boolean read FOfClass write FOfClass;
+    property IsPublic: Boolean read FIsPublic write FIsPublic;
   end;
 
   ITopazExpressionVisitor = interface;
@@ -178,7 +178,7 @@ type
     ekLiteral, ekVarConst, ekAssignment, ekComplexAssignment,
     ekTypeDecl, ekTypeDeclArray, ekTypeDeclMap, ekTypeDeclTask, ekTypeDeclRange,
     ekCall, ekRetrieve,
-    ekRef, ekSelf, ekInherited,
+    ekRef, ekSelf, ekVia,
     ekClosure,
     ekInlineIf, ekInlineFor,
     ekEnhancedString,
@@ -453,7 +453,7 @@ constructor TTopazStatement.Create;
 begin
   inherited Create;
 
-  FOfClass := false;
+  FIsPublic := True;
 end;
 
 procedure TTopazStatement.Accept(AVisitor: TTopazVisitor; const AThread: TThread

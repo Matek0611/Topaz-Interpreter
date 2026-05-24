@@ -494,8 +494,33 @@ procedure TTopazXParser.ProcessAttributes(out AStmt: TTopazStatement; AOnlyAttr
   : Boolean);
 var
   i: SizeInt;
-  attr: TTopazAttributeExpression;
-  params: TTopazExpressions;
+  Attr: TTopazAttributeExpression;
+  Params: TTopazExpressions;
+
+  procedure CheckAttributeParam(const AID: SizeInt);
+  var
+    i: SizeInt;
+    CName, PName: TTopazSourceString;
+  begin
+    CName := TopazUpperCase(TTopazAssignmentExpression(Params[AID]).Identifier.Term);
+
+    for i := 0 to Params.Count - 1 do begin
+      if i = AID then
+        continue;
+
+      PName := TopazUpperCase(TTopazAssignmentExpression(Params[i]).Identifier.Term);
+
+      if CName = PName then
+        raise ETopazSyntaxError.Create(Params[i].StartPos, Params[i].EndPos, secDuplicateIdentifier, [CName]);
+    end;
+  end;
+
+  procedure AdjustAttributeParam(const AParam: TTopazAssignmentExpression);
+  begin
+    // to do: allow literals +-*/ , arrays, maps, enum values
+
+  end;
+
 begin
   AStmt := nil;
 
@@ -509,38 +534,39 @@ begin
       if not Match(TopazSourceTokenAnyFuncDirectives) then
         Expect(stkIdentifier);
 
-      attr := TTopazAttributeExpression.Create;
+      Attr := TTopazAttributeExpression.Create;
       FPrevious.Term := TopazUpperCase(FPrevious.Term);
-      attr.Name := TTopazVarConstExpression.Create(FPrevious, true);
+      Attr.Name := TTopazVarConstExpression.Create(FPrevious, true);
 
       try
         while Match([stkDot]) do begin
           Expect(stkIdentifier);
           FPrevious.Term := TopazUpperCase(FPrevious.Term);
-          attr.Name := TTopazRetrieveExpression.Create(attr.Name, FPrevious);
+          Attr.Name := TTopazRetrieveExpression.Create(Attr.Name, FPrevious);
         end;
 
         if Match([stkRoundLeft]) then
           if not Match([stkRoundRight]) then begin
-            attr.Params := ElmtExpressions(true, [stkRoundRight]);
+            Attr.Params := ElmtExpressions(true, [stkRoundRight]);
             Expect(stkRoundRight);
-            params := TTopazPackExpression(attr.Params).Elements;
+            Params := TTopazPackExpression(Attr.Params).Elements;
 
-            for i := 1 to params.Count - 1 do begin
-              if not (params[i] is TTopazAssignmentExpression) then
-                raise ETopazSyntaxError.Create(params[i].StartPos, params[i].EndPos, secIllegalExpression, []);
+            for i := 1 to Params.Count - 1 do begin
+              if not (Params[i] is TTopazAssignmentExpression) then
+                raise ETopazSyntaxError.Create(Params[i].StartPos, Params[i].EndPos, secIllegalExpression, []);
 
-              // todo: handle duplicated params + transform to literals
+              CheckAttributeParam(i);
+              AdjustAttributeParam(TTopazAssignmentExpression(Params[i]));
             end;
           end;
       except
         on e: Exception do begin
-          FreeAndNil(attr);
+          FreeAndNil(Attr);
           raise;
         end;
       end;
 
-      FLastAttributes.Add(attr);
+      FLastAttributes.Add(Attr);
     end;
 
     if not AOnlyAttr then
@@ -869,42 +895,49 @@ end;
 function TTopazXParser.StmtFunc(AProtoOnly: Boolean): TTopazStatement;
 var
   i: SizeInt;
-  name: TTopazSourceToken;
-  ftyp: TTopazSourceTokenKind;
-  rtyp: TTopazFunctionPrototypeParamRefType;
-  etyp: TTopazExpression = nil;
-  pnames: array of TTopazSourceToken;
-  pdefv: TTopazExpression = nil;
-  sbody: TTopazStatements = nil;
+  Name: TTopazSourceToken;
+  FTyp: TTopazSourceTokenKind;
+  RTyp: TTopazFunctionPrototypeParamRefType;
+  ETyp: TTopazExpression = nil;
+  PNames: array of TTopazSourceToken;
+  PDefv: TTopazExpression = nil;
+  SBody: TTopazStatements = nil;
 begin
   Result := nil;
-  ftyp := FPrevious.Kind;
-  Expect(stkIdentifier);
-  name := FPrevious;
+
+  FTyp := FPrevious.Kind;
+  if (FTyp in [stkConstructor, stkDestructor]) and (FCurrent.Kind = stkRoundLeft) then
+    Name := TTopazSourceToken.Create(stkIdentifier, '', FPrevious.EndPos, FCurrent.StartPos)
+  else if (FTyp = stkOperator) and Match(TopazOverloadableOperators) then
+    Name := FPrevious
+  else begin
+    Expect(stkIdentifier);
+    Name := FPrevious;
+  end;
 
   try
-    Result := TTopazFuncDeclStatement.Create(name);
+    Result := TTopazFuncDeclStatement.Create(Name);
 
-    if (name.Kind = stkOperator) and not (ftyp in TopazSourceTokenHintDirectives) then
-      raise ETopazSyntaxError.Create(name.StartPos, name.EndPos, secIllegalExpression, [])
-    else if IsBuiltInType(name.Term) then
-      raise ETopazSyntaxError.Create(name.StartPos, name.EndPos, secReservedName, [name.Term]);
+    if (FTyp = stkOperator) and not (Name.Kind in TopazSourceTokenHintDirectives) then
+      raise ETopazSyntaxError.Create(Name.StartPos, Name.EndPos, secIllegalExpression, [])
+    else if IsBuiltInType(Name.Term) then
+      raise ETopazSyntaxError.Create(Name.StartPos, Name.EndPos, secReservedName, [Name.Term]);
 
     Expect(stkRoundLeft);
     if not Check(stkRoundRight) then
     repeat
       if Match([stkRef]) then
-        rtyp := prfRef
+        RTyp := prfRef
       else if Match([stkConst]) then
-        rtyp := prfConst
+        RTyp := prfConst
       else
-        rtyp := prfDefault;
+        RTyp := prfDefault;
 
       if Match([stkRoundLeft]) then begin
-        pnames := nil;
+        PNames := nil;
         while Match([stkIdentifier]) do begin
-          SetLength(pnames, Length(pnames) + 1);
-          pnames[High(pnames)] := FPrevious;
+          SetLength(PNames, Length(PNames) + 1);
+          PNames[High(PNames)] := FPrevious;
 
           if not Match([stkComma, stkColon]) then
             break;
@@ -912,28 +945,28 @@ begin
         Expect(stkRoundRight);
       end else begin
         Expect(stkIdentifier);
-        SetLength(pnames, 1);
-        pnames[0] := FPrevious;
+        SetLength(PNames, 1);
+        PNames[0] := FPrevious;
       end;
 
       Expect(stkColon);
-      etyp := ElmtTypeDecl;
+      ETyp := ElmtTypeDecl;
 
       if Match([stkAssign]) then begin
-        pdefv := ElmtBasic;
+        PDefv := ElmtBasic;
 
-        if not Assigned(pdefv) then
+        if not Assigned(PDefv) then
           raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
       end;
 
-      for i := Low(pnames) to High(pnames) do
+      for i := Low(PNames) to High(PNames) do
         TTopazFuncDeclStatement(Result).Prototype.Params.Add(
-          TTopazFunctionPrototypeDeclParam.Create(pnames[i], SafeClone(etyp), rtyp, SafeClone(pdefv))
+          TTopazFunctionPrototypeDeclParam.Create(PNames[i], SafeClone(ETyp), RTyp, SafeClone(PDefv))
         );
 
-      FreeAndNil(etyp);
-      if Assigned(pdefv) then
-        FreeAndNil(pdefv);
+      FreeAndNil(ETyp);
+      if Assigned(PDefv) then
+        FreeAndNil(PDefv);
     until not Match([stkComma]);
     Expect(stkRoundRight);
 
@@ -954,8 +987,8 @@ begin
 
     if not AProtoOnly then begin
       if not Check(stkEnd) then begin
-        sbody := StmtBlock();
-        TTopazFuncDeclStatement(Result).Body := TTopazBlockStatement.Create(sbody);
+        SBody := StmtBlock();
+        TTopazFuncDeclStatement(Result).Body := TTopazBlockStatement.Create(SBody);
       end else
         Expect(stkEnd);
 
@@ -968,10 +1001,10 @@ begin
     end;
   except
     on e: Exception do begin
-      if Assigned(etyp) then
-        FreeAndNil(etyp);
-      if Assigned(pdefv) then
-        FreeAndNil(pdefv);
+      if Assigned(ETyp) then
+        FreeAndNil(ETyp);
+      if Assigned(PDefv) then
+        FreeAndNil(PDefv);
       if Assigned(Result) then
         FreeAndNil(Result);
 
@@ -989,8 +1022,8 @@ function TTopazXParser.StmtType: TTopazStatement;
 
   function AnalyzeRecordUnion(AName: TTopazSourceToken): TTopazStatement;
   var
-    res: TTopazRecordUnionDeclStatement absolute Result;
-    names: array of TTopazSourceToken = nil;
+    Res: TTopazRecordUnionDeclStatement absolute Result;
+    Names: array of TTopazSourceToken = nil;
 
     function CheckIfFieldExists(AName: TTopazSourceString): Boolean;
     var
@@ -998,15 +1031,15 @@ function TTopazXParser.StmtType: TTopazStatement;
     begin
       Result := False;
 
-      for i := Low(names) to High(names) do
-        if names[i].Term = AName then
+      for i := Low(Names) to High(Names) do
+        if Names[i].Term = AName then
           exit(True);
     end;
 
     procedure AddFieldName(AName: TTopazSourceToken); inline;
     begin
-      SetLength(names, Length(names) + 1);
-      names[High(names)] := AName;
+      SetLength(Names, Length(Names) + 1);
+      Names[High(Names)] := AName;
     end;
 
     procedure AddField;
@@ -1022,10 +1055,10 @@ function TTopazXParser.StmtType: TTopazStatement;
 
   var
     i: SizeInt;
-    nstart: SizeInt = 0;
-    typ: TTopazTypeDeclExpression;
-    subrec: TTopazRecordUnionDeclStatement;
-    cnt: UInt32;
+    NStart: SizeInt = 0;
+    Typ: TTopazTypeDeclExpression;
+    SubRec: TTopazRecordUnionDeclStatement;
+    Cnt: UInt32;
   begin
     Result := TTopazRecordUnionDeclStatement.Create(AName, FCurrent.Kind = stkUnion);
     Next;
@@ -1035,34 +1068,34 @@ function TTopazXParser.StmtType: TTopazStatement;
     while not Match([stkRoundRight]) do begin
       case FCurrent.Kind of
         stkConstructor: begin
-          if Assigned(res.Initializer) then
+          if Assigned(Res.Initializer) then
             raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secDuplicateIdentifier, [FCurrent.Term]);
 
           Next;
           Expect(stkColon);
 
           if Match([stkBegin]) then
-            res.Initializer := TTopazBlockStatement.Create(StmtBlock())
+            Res.Initializer := TTopazBlockStatement.Create(StmtBlock())
           else
-            res.Initializer := StmtExpression(false);
+            Res.Initializer := StmtExpression(false);
         end;
         stkDestructor: begin
-          if Assigned(res.Finalizer) then
+          if Assigned(Res.Finalizer) then
             raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secDuplicateIdentifier, [FCurrent.Term]);
 
           Next;
           Expect(stkColon);
 
           if Match([stkBegin]) then
-            res.Finalizer := TTopazBlockStatement.Create(StmtBlock())
+            Res.Finalizer := TTopazBlockStatement.Create(StmtBlock())
           else
-            res.Finalizer := StmtExpression(false);
+            Res.Finalizer := StmtExpression(false);
         end;
         else begin
-          nstart := Length(names);
-          cnt := 1;
-          typ := nil;
-          subrec := nil;
+          NStart := Length(Names);
+          Cnt := 1;
+          Typ := nil;
+          SubRec := nil;
 
           if Match([stkRoundLeft]) then begin
             while FCurrent.Kind <> stkEOF do begin
@@ -1079,36 +1112,36 @@ function TTopazXParser.StmtType: TTopazStatement;
 
           try
             if Match([stkRecord, stkUnion], False) then begin
-              subrec := TTopazRecordUnionDeclStatement(AnalyzeRecordUnion(FCurrent));
+              SubRec := TTopazRecordUnionDeclStatement(AnalyzeRecordUnion(FCurrent));
 
-              if Assigned(subrec.Initializer) or Assigned(subrec.Finalizer) then
-                raise ETopazSyntaxError.Create(subrec.StartPos, subrec.EndPos, secInvalidTypeDeclaration, []);
+              if Assigned(SubRec.Initializer) or Assigned(SubRec.Finalizer) then
+                raise ETopazSyntaxError.Create(SubRec.StartPos, SubRec.EndPos, secInvalidTypeDeclaration, []);
             end else begin
-              typ := TTopazTypeDeclExpression(ElmtTypeDecl());
+              Typ := TTopazTypeDeclExpression(ElmtTypeDecl());
 
               if Match([stkSquareLeft]) then begin
                 Expect(stkInteger);
 
-                if not TryStrToDWord(AnsiString(FPrevious.Term), cnt) then
+                if not TryStrToDWord(AnsiString(FPrevious.Term), Cnt) then
                   raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secInvalidNumber, [FPrevious.Term]);
 
                 Expect(stkSquareRight);
               end;
             end;
 
-            if Length(names) = 0 then
+            if Length(Names) = 0 then
               raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
 
-            for i := nstart to High(names) do
-              if Assigned(typ) then
-                res.Fields.Add(TTopazRecordUnionDeclStatementField.Create(names[i], SafeClone(typ), cnt))
+            for i := NStart to High(Names) do
+              if Assigned(Typ) then
+                Res.Fields.Add(TTopazRecordUnionDeclStatementField.Create(Names[i], SafeClone(Typ), Cnt))
               else
-                res.Fields.Add(TTopazRecordUnionDeclStatementField.Create(names[i], TTopazRecordUnionDeclStatement(SafeClone(subrec)), cnt));
+                Res.Fields.Add(TTopazRecordUnionDeclStatementField.Create(Names[i], TTopazRecordUnionDeclStatement(SafeClone(SubRec)), Cnt));
           finally
-            if Assigned(typ) then
-              FreeAndNil(typ);
-            if Assigned(subrec) then
-              FreeAndNil(subrec);
+            if Assigned(Typ) then
+              FreeAndNil(Typ);
+            if Assigned(SubRec) then
+              FreeAndNil(SubRec);
           end;
         end;
       end;
@@ -1120,35 +1153,312 @@ function TTopazXParser.StmtType: TTopazStatement;
     Expect(stkSemicolon);
   end;
 
-  function AnalyzeFeature(name: TTopazSourceToken): TTopazStatement;
+  procedure CheckStmtForDuplicates(AName: TTopazSourceToken;
+    AFields, AMethods, AProperties: TTopazStatements);
   var
-    typ: TTopazFeatureDeclStatement absolute Result;
-    fufields, fmethods: TTopazStatements;
+    i: SizeInt;
+    UName: TTopazSourceString;
   begin
-    Next;
+    UName := TopazUpperCase(AName.Term);
 
+    for i := 0 to AFields.Count - 1 do
+      if TopazUpperCase(TTopazVarConstDeclStatement(AFields[i]).Name.Term) = UName then
+        raise ETopazSyntaxError.Create(AFields[i].StartPos, AFields[i].EndPos, secDuplicateIdentifier, [UName]);
 
+    for i := 0 to AMethods.Count - 1 do
+      if TopazUpperCase(TTopazFuncDeclStatement(AMethods[i]).Name.Term) = UName then
+        raise ETopazSyntaxError.Create(AMethods[i].StartPos, AMethods[i].EndPos, secDuplicateIdentifier, [UName]);
+
+    if Assigned(AProperties) then
+    for i := 0 to AProperties.Count - 1 do
+      if TopazUpperCase(TTopazPropertyDeclStatement(AProperties[i]).Name.Term) = UName then
+        raise ETopazSyntaxError.Create(AProperties[i].StartPos, AProperties[i].EndPos, secDuplicateIdentifier, [UName]);
   end;
 
-  function AnalyzeComponent(name: TTopazSourceToken): TTopazStatement;
-  var
-    typ: TTopazComponentDeclStatement absolute Result;
+  procedure CheckMethodForDuplicates(AFunc: TTopazFuncDeclStatement;
+    AFields, AMethods, AProperties: TTopazStatements); inline;
   begin
+    CheckStmtForDuplicates(AFunc.Name, AFields, AMethods, AProperties);
+  end;
 
+  function AnalyzeFeature(AName: TTopazSourceToken): TTopazStatement;
+  var
+    FUFields, FMethods: TTopazStatements;
+    Stmt: TTopazStatement = nil;
+
+    procedure CheckUseForDuplicates(AStmt: TTopazStatement);
+    var
+      i: SizeInt;
+      UName: TTopazSourceString;
+      UVar: TTopazVarConstDeclStatement absolute AStmt;
+      Pack: TTopazPackStatement absolute AStmt;
+    begin
+      case AStmt.Kind of
+        skVarConstDecl: begin
+          UName := TopazUpperCase(UVar.Name);
+
+          for i := 0 to FUFields.Count - 1 do
+            if TopazUpperCase(TTopazVarConstDeclStatement(FUFields[i]).Name.Term) = UName then
+              raise ETopazSyntaxError.Create(FUFields[i].StartPos, FUFields[i].EndPos, secDuplicateIdentifier, [UName]);
+
+          for i := 0 to FMethods.Count - 1 do
+            if TopazUpperCase(TTopazFuncDeclStatement(FMethods[i]).Name.Term) = UName then
+              raise ETopazSyntaxError.Create(FMethods[i].StartPos, FMethods[i].EndPos, secDuplicateIdentifier, [UName]);
+        end;
+        skPack:
+          for i := 0 to Pack.Statements.Count - 1 do
+            CheckUseForDuplicates(Pack.Statements[i]);
+      end;
+    end;
+
+    procedure CheckMethod(AStmt: TTopazStatement);
+    var
+      Func: TTopazFuncDeclStatement absolute AStmt;
+    begin
+      CheckMethodForDuplicates(Func, FUFields, FMethods, nil);
+
+      if (Func.Prototype.Flags * [fpfConstructor, fpfDestructor, fpfOperator, fpfExternal] <> [])
+        or not (fpfMethod in Func.Prototype.Flags) then
+          raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secInvalidMethodDeclaration, []);
+    end;
+
+    procedure AddUsedField(AStmt: TTopazStatement);
+    var
+      i: SizeInt;
+      Pack: TTopazPackStatement absolute AStmt;
+    begin
+      case AStmt.Kind of
+        skVarConstDecl:
+          FUFields.Add(AStmt);
+        skPack:
+          for i := 0 to Pack.Statements.Count - 1 do
+            AddUsedField(Pack.Statements[i]);
+      end;
+    end;
+
+  var
+    Dummy: TTopazStatement = nil;
+  begin
+    Result := nil;
+    Next;
+
+    FUFields := TTopazStatements.Create();
+    FMethods := TTopazStatements.Create();
+    try
+      while not Match([stkEnd, stkEOF]) do begin
+        Stmt := nil;
+
+        if Match([stkUse]) then begin
+          Stmt := StmtVarConst();
+          CheckUseForDuplicates(Stmt);
+          AddUsedField(Stmt);
+        end else begin
+          if Check(stkAt) then
+            ProcessAttributes(dummy, True)
+          else if Assigned(FLastAttributes) then
+            FreeAndNil(FLastAttributes);
+
+          Stmt := StmtFunc();
+          CheckMethod(Stmt);
+          FMethods.Add(Stmt);
+        end;
+      end;
+
+      Expect(stkSemicolon);
+    except
+      if Assigned(Stmt) then
+        Stmt.Free;
+
+      FUFields.Free;
+      FMethods.Free;
+
+      raise;
+    end;
+
+    Result := TTopazFeatureDeclStatement.Create(AName, FUFields, FMethods);
+  end;
+
+  function AnalyzeComponent(AName: TTopazSourceToken): TTopazStatement;
+  var
+    i: SizeInt;
+    CompAttributes: TTopazAttributeExpressions;
+    Features: TTopazExpressions;
+    Fields: TTopazStatements;
+    Methods: TTopazStatements;
+    Properties: TTopazStatements;
+    CInit, CDone: TTopazStatement;
+    Stmt, Dummy: TTopazStatement;
+    IsPublic: Boolean;
+
+    procedure CheckProperty; inline;
+    var
+      Prop: TTopazPropertyDeclStatement absolute Stmt;
+    begin
+      CheckStmtForDuplicates(Prop.Name, Fields, Methods, Properties);
+    end;
+
+    procedure CheckField(AStmt: TTopazStatement);
+    var
+      i: SizeInt;
+      Pack: TTopazPackStatement absolute AStmt;
+      Field: TTopazVarConstDeclStatement absolute AStmt;
+    begin
+      case AStmt.Kind of
+        skPack:
+          for i := 0 to Pack.Statements.Count - 1 do
+            CheckField(Pack.Statements[i]);
+        skVarConstDecl:
+          CheckStmtForDuplicates(Field.Name, Fields, Methods, Properties);
+      end;
+    end;
+
+    procedure AddField(AStmt: TTopazStatement);
+    var
+      i: SizeInt;
+      Pack: TTopazPackStatement absolute AStmt;
+      Field: TTopazVarConstDeclStatement absolute AStmt;
+    begin
+      case AStmt.Kind of
+        skPack:
+          for i := 0 to Pack.Statements.Count - 1 do
+            AddField(Pack.Statements[i]);
+        skVarConstDecl: begin
+          AStmt.IsPublic := IsPublic;
+          Fields.Add(AStmt);
+        end;
+      end;
+    end;
+
+    procedure CheckMethod;
+    var
+      Method: TTopazFuncDeclStatement absolute Stmt;
+    begin
+      Method.IsPublic := IsPublic;
+      if IsPublic then
+        Method.Prototype.Flags := Method.Prototype.Flags + [fpfPublic]
+      else
+        Method.Prototype.Flags := Method.Prototype.Flags + [fpfPrivate];
+
+      if (fpfExternal in Method.Prototype.Flags) or
+        (([fpfConstructor, fpfDestructor, fpfOperator] * Method.Prototype.Flags <> []) and not IsPublic) then
+          raise ETopazSyntaxError.Create(Method.StartPos, Method.EndPos, secInvalidMethodDeclaration, []);
+
+      CheckMethodForDuplicates(Method, Fields, Methods, Properties);
+
+      if Method.Name.Term = '' then begin
+        if ((fpfConstructor in Method.Prototype.Flags) and Assigned(CInit))
+          or ((fpfDestructor in Method.Prototype.Flags) and Assigned(CDone)) then
+            raise ETopazSyntaxError.Create(Method.StartPos, Method.EndPos, secInvalidMethodDeclaration, []);
+      end;
+    end;
+
+    procedure AddMethod;
+    var
+      Method: TTopazFuncDeclStatement absolute Stmt;
+    begin
+      if Method.Name.Term = '' then begin
+        if fpfConstructor in Method.Prototype.Flags then
+          CInit := Method
+        else
+          CDone := Method;
+      end else
+        Methods.Add(Method);
+    end;
+
+  begin
+    if Assigned(FLastAttributes) then begin
+      CompAttributes := FLastAttributes;
+      FLastAttributes := nil;
+    end;
+
+    Features := TTopazExpressions.Create;
+    Fields := TTopazStatements.Create;
+    Methods := TTopazStatements.Create;
+    Properties := TTopazStatements.Create;
+    CInit := nil;
+    CDone := nil;
+    try
+      if Match([stkRoundLeft]) then begin
+        while Match([stkIdentifier]) do begin
+          Features.Add(TTopazVarConstExpression.Create(FPrevious, True));
+
+          if not Match([stkComma]) then
+            break;
+        end;
+
+        Expect(stkRoundRight);
+      end;
+
+      while not Match([stkEnd, stkEOF]) do begin
+        Stmt := nil;
+        ProcessAttributes(Dummy, True);
+
+        if Match([stkProperty]) then begin
+          Stmt := StmtProperty();
+          CheckProperty;
+          Properties.Add(Stmt);
+        end else begin
+          if Match([stkPrivate, stkPublic]) then
+            IsPublic := FPrevious.Kind = stkPublic
+          else
+            raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secExpected, ['private/public']);
+
+          if Match([stkVar]) then begin
+            if Assigned(FLastAttributes) and not FLastAttributes.Empty then
+              raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
+
+            Stmt := StmtVarConst();
+            CheckField(Stmt);
+            AddField(Stmt);
+          end else begin
+            Stmt := StmtFunc();
+            CheckMethod;
+            AddMethod;
+          end;
+        end;
+      end;
+
+      Expect(stkSemicolon);
+    except
+      if Assigned(CompAttributes) then
+        CompAttributes.Free;
+      if Assigned(FLastAttributes) then
+        FreeAndNil(FLastAttributes);
+
+      if Assigned(Features) then
+        Features.Free;
+      if Assigned(Fields) then
+        Fields.Free;
+      if Assigned(Methods) then
+        Methods.Free;
+      if Assigned(Properties) then
+        Properties.Free;
+      if Assigned(CInit) then
+        CInit.Free;
+      if Assigned(CDone) then
+        CDone.Free;
+
+      raise;
+    end;
+
+    Result := TTopazComponentDeclStatement.Create(AName, Features, Methods, Properties, CInit, CDone);
+    Result.Attributes := CompAttributes;
   end;
 
   function AnalyzeType: TTopazStatement;
   var
-    dummy: TTopazStatement = nil;
-    name: TTopazSourceToken;
+    Dummy: TTopazStatement = nil;
+    Name: TTopazSourceToken;
   begin
     Result := nil;
+
     if Check(stkAt) then
-      ProcessAttributes(dummy, True)
-    else
+      ProcessAttributes(Dummy, True)
+    else if Assigned(FLastAttributes) then
       FreeAndNil(FLastAttributes);
+
     Expect(stkIdentifier);
-    name := FPrevious;
+    Name := FPrevious;
     Expect(stkEqual);
 
     if Assigned(FLastAttributes) and not (FCurrent.Kind in [stkRecord, stkUnion, stkComponent]) then
@@ -1156,14 +1466,14 @@ function TTopazXParser.StmtType: TTopazStatement;
 
     case FCurrent.Kind of
       stkRecord, stkUnion:
-        Result := AnalyzeRecordUnion(name);
+        Result := AnalyzeRecordUnion(Name);
       stkFeature:
-        AnalyzeFeature(name);
+        AnalyzeFeature(Name);
       stkComponent:
-        AnalyzeComponent(name);
+        AnalyzeComponent(Name);
       // todo
       else
-        Result := AnalyzeBasicType(name);
+        Result := AnalyzeBasicType(Name);
     end;
 
     if Assigned(FLastAttributes) then begin
@@ -1174,19 +1484,19 @@ function TTopazXParser.StmtType: TTopazStatement;
 
   function MultipleTypes: TTopazStatement;
   var
-    stmts: TTopazStatements;
+    Stmts: TTopazStatements;
   begin
     Result := nil;
-    stmts := TTopazStatements.Create();
+    Stmts := TTopazStatements.Create();
 
     try
       while not Match([stkEnd]) do
-        stmts.Add(AnalyzeType());
+        Stmts.Add(AnalyzeType());
 
       Expect(stkSemicolon);
-      Result := TTopazPackStatement.Create(stmts);
+      Result := TTopazPackStatement.Create(Stmts);
     except
-      FreeAndNil(stmts);
+      FreeAndNil(Stmts);
 
       if Assigned(Result) then
         FreeAndNil(Result);
@@ -1220,96 +1530,113 @@ end;
 
 function TTopazXParser.StmtProperty: TTopazStatement;
 var
-  t: TTopazSourceToken;
-  r: TTopazPropertyDeclStatement absolute Result;
-  tab: TTopazSourceTokenArray = nil;
   i: SizeInt;
-
-  procedure CheckFunc(const AFunc: TTopazDelegateExpression; const AIsGetter: Boolean);
-  begin
-    //if
-  end;
-
+  Prop: TTopazPropertyDeclStatement absolute Result;
+  Names: TTopazSourceTokenArray = nil;
+  Params: array of TTopazSourceTokenPair = nil;
+  Typ: TTopazExpression = nil;
+  Getter: TTopazStatement = nil;
+  Setter: TTopazStatement = nil;
 begin
-  /////////////NAPRAWIĆ
-
   Result := nil;
   Match([stkIdentifier]);
-  //r := TTopazPropertyDeclStatement.Create(FPrevious, Default(TTopazSourceToken));
 
-  if Match([stkSquareLeft]) then begin
-    repeat
-      Match([stkConst]);
-      SetLength(tab, 0);
-
+  try
+    if Match([stkSquareLeft]) then begin
       repeat
-        Expect(stkIdentifier);
-        SetLength(tab, Length(tab)+1);
-        tab[High(tab)] := FPrevious;
+        SetLength(Names, 0);
 
-        if Check(stkColon) then break;
+        repeat
+          Expect(stkIdentifier);
+          SetLength(Names, Length(Names) + 1);
+          Names[High(Names)] := FPrevious;
+
+          if Check(stkColon) then
+            break;
+        until not Match([stkComma]);
+
+        Expect(stkColon);
+        Expect(stkIdentifier);
+
+        for i := Low(Names) to High(Names) do
+          Insert(TTopazSourceTokenPair.Create(Names[i], FPrevious), Params, Length(Params));
       until not Match([stkComma]);
 
-      Expect(stkColon);
-      Expect(stkIdentifier);
+      Expect(stkSquareRight);
+    end;
 
-      for i := Low(tab) to High(tab) do
-        r.Params.Add(TTopazSourceTokenPair.Create(tab[i], FPrevious));
-    until not Match([stkSemicolon]);
+    if Match([stkColon]) then
+      Typ := ElmtTypeDecl()
+    else
+      Typ := TTopazTypeDeclExpression.Create(TTopazSourceToken.Create(stkIdentifier, 'AUTO', FPrevious.EndPos, FCurrent.StartPos));
 
-    Expect(stkSquareRight);
+    if Match([stkGet]) then
+      if Match([stkBegin]) then
+        Getter := TTopazBlockStatement.Create(StmtBlock())
+      else begin
+        Getter := StmtExpression();
+        if Assigned(Getter) and ((TTopazExpressionStatement(Getter).Expression.Kind <> ekAssignment)
+          or (TTopazAssignmentExpression(TTopazExpressionStatement(Getter).Expression).Identifier.Kind <> stkResult)) then
+            Getter := TTopazExpressionStatement.Create(TTopazAssignmentExpression.Create(
+              TTopazSourceToken.Create(stkResult, 'RESULT', Getter.StartPos, Getter.EndPos),
+              TTopazSourceToken.Create(stkAssign, ':=', Getter.StartPos, Getter.EndPos),
+              TTopazExpressionStatement(Getter).Expression
+            ));
+      end;
+
+    if not Assigned(Getter) or Match([stkSet]) then begin
+      if not Assigned(Getter) then
+        Expect(stkSet);
+
+      if Match([stkBegin]) then
+        Setter := TTopazBlockStatement.Create(StmtBlock())
+      else
+        Setter := StmtExpression();
+    end;
+
+    Expect(stkSemicolon);
+  except
+    if Assigned(Typ) then
+      Typ.Free;
+
+    raise;
   end;
 
-  Expect(stkColon);
-  Expect(stkIdentifier);
-  //r.Typ := FPrevious;
+  Prop := TTopazPropertyDeclStatement.Create(FPrevious, Typ, Getter, Setter);
+  Prop.Params.Append(Params);
 
-  //if Match([stkRead]) then begin
-  //  Expect(stkRoundLeft);
-  //  //r.ReadFunc := ElmtDelegate();
-  //  //CheckFunc(r.ReadFunc, true);
-  //  Expect(stkRoundRight);
-  //end;
-
-  //if Match([stkWrite]) then begin
-  //  Expect(stkRoundLeft);
-  //  //r.WriteFunc := ElmtDelegate();
-  //  //CheckFunc(r.WriteFunc, false);
-  //  Expect(stkRoundRight);
-  //end;
-
-  //if Check(stkSquareLeft) then
-  //  r.Attributes := ElmtAttributes();
-
-  Expect(stkSemicolon);
+  if Assigned(FLastAttributes) then begin
+    Prop.Attributes := FLastAttributes;
+    FLastAttributes := nil;
+  end;
 end;
 
 function TTopazXParser.StmtIf: TTopazStatement;
 var
-  expr: TTopazExpression;
-  btrue, belse: TTopazStatement;
+  Expr: TTopazExpression;
+  BTrue, BElse: TTopazStatement;
 begin
-  expr := ElmtExpression();
+  Expr := ElmtExpression();
 
-  if not Check(stkThen) then expr.Free;
+  if not Check(stkThen) then Expr.Free;
   Expect(stkThen);
 
-  btrue := StmtDeclaration(false);
+  BTrue := StmtDeclaration(false);
 
   if Check(stkElse) then begin
     Expect(stkElse);
-    belse := StmtDeclaration();
+    BElse := StmtDeclaration();
   end else begin
-    if not Check(stkSemicolon) and (btrue is TTopazExpressionStatement) then begin
-      expr.Free;
-      btrue.Free;
+    if not Check(stkSemicolon) and (BTrue is TTopazExpressionStatement) then begin
+      Expr.Free;
+      BTrue.Free;
       Expect(stkSemicolon);
     end;
 
-    belse := nil;
+    BElse := nil;
   end;
 
-  Result := TTopazIfStatement.Create(expr, btrue, belse);
+  Result := TTopazIfStatement.Create(Expr, BTrue, BElse);
 end;
 
 function TTopazXParser.StmtFor: TTopazStatement;
@@ -1647,7 +1974,7 @@ begin
       finally
         pom.Free;
       end;
-    end else if Assigned(e) and ((Result.Kind in [ekRetrieve, ekInherited]) or ((Result.Kind = ekCall) and TTopazCallExpression(Result).ArrayStyled)) then
+    end else if Assigned(e) and ((Result.Kind in [ekRetrieve, ekVia]) or ((Result.Kind = ekCall) and TTopazCallExpression(Result).ArrayStyled)) then
       Result := TTopazComplexAssignmentExpression.Create(Result, e, t)
     else begin
       if Assigned(e) then
@@ -3094,7 +3421,7 @@ begin
 
   case TTopazComplexAssignmentExpression(AExpr).Element.Kind of
     ekRetrieve: ;
-    ekInherited: ;
+    ekVia: ;
     ekCall: ; // map call
   end;
   // todo
@@ -3423,7 +3750,12 @@ var
 begin
   with VirtualCode do begin
     Reset;
-    Instruction := viMemb;
+
+    if TTopazRetrieveExpression(AExpr).Element.Kind = ekSelf then
+      Instruction := viSelfMemb
+    else
+      Instruction := viMemb;
+
     StoredAsArgument := AState.IsStoredAsArgument;
     Destination := GetAvailableRegistry(AExpr, AState);
     Modes[msDestination] := rmRegister;

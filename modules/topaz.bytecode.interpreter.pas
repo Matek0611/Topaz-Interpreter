@@ -128,6 +128,7 @@ type
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; reintroduce; virtual;
     function CurrentKind: TTopazObjectKind; virtual;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; virtual;
+    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; virtual;
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload; virtual;
     function WithoutRef(AObject: TTopazXObject): TTopazXType; virtual;
     function WithoutAlias: TTopazXType; virtual;
@@ -315,6 +316,15 @@ type
     function IsDeclarable: Boolean; override;
 
     //property Properties: ttopaz read FProperties write SetProperties;
+  end;
+
+  { TTopazXTypeProperty }
+
+  TTopazXTypeProperty = class(TTopazXType)
+  public
+    constructor Create; override;
+
+    function IsDeclarable: Boolean; override;
   end;
 
   TTopazXTypeNaturalSize = (tnsTiny, tnsSmall, tnsNormal, tnsLong);
@@ -1023,7 +1033,7 @@ type
 
   { TTopazXMethods }
 
-  TTopazXMethods = class(specialize TTopazObjectList<TTopazXFunction>)
+  TTopazXMethods = class(specialize TTopazObjectList<TTopazXFunction>) // unique names only
   private
     FA: UInt32;
     FM: UInt32;
@@ -1142,6 +1152,7 @@ type
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
     function CurrentKind: TTopazObjectKind; override;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
       override;
 
@@ -1719,6 +1730,7 @@ type
     procedure PerformNILC(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformREF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformSELFMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWARRAY(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWMAP(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWMAPARGS(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -2096,6 +2108,12 @@ function TTopazXType.GetMember(ABase: TTopazXObject; const ANameHash: UInt32):
 begin
   Result := nil;
   FMembers.FindOnly(ANameHash, Result);
+end;
+
+function TTopazXType.GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32
+  ): TTopazXObject;
+begin
+  Result := GetMember(ABase, ANameHash);
 end;
 
 function TTopazXType.GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean)
@@ -2625,6 +2643,20 @@ begin
 end;
 
 function TTopazXTypeAttribute.IsDeclarable: Boolean;
+begin
+  Result := False;
+end;
+
+{ TTopazXTypeProperty }
+
+constructor TTopazXTypeProperty.Create;
+begin
+  inherited Create;
+
+  FKind := okProperty;
+end;
+
+function TTopazXTypeProperty.IsDeclarable: Boolean;
 begin
   Result := False;
 end;
@@ -7028,6 +7060,9 @@ var
 begin
   AObject.FData := GetMem(Length(FFields.Elements) * SizeOf(TTopazXObject));
 
+  if not Assigned(AObject.FData) then
+    exit;
+
   for i := 0 to Length(FFields.Elements) - 1 do
     PTopazXObject(AObject.FData)[i] := FFields.Elements[i].XType.DefaultValue;
 
@@ -7096,6 +7131,25 @@ begin
 end;
 
 function TTopazXTypeComponent.GetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32): TTopazXObject;
+var
+  id: SizeInt;
+begin
+  Result := nil;
+
+  id := FFields.GetFieldIndex(ANameHash);
+  if id >= 0 then begin
+    if FFields.Elements[id].IsPublic then
+      Result := PTopazXObject(ABase.Data)[id];
+    exit;
+  end;
+
+  id := FMethods.GetMethodIndex(ANameHash);
+  if (id >= 0) and (fpfPublic in FMethods[id].Overloads.First.Prototype.Flags) then
+    exit(FMethods[id].OverloadsObject(FVM));
+end;
+
+function TTopazXTypeComponent.GetSelfMember(ABase: TTopazXObject;
   const ANameHash: UInt32): TTopazXObject;
 var
   id: SizeInt;
@@ -8709,6 +8763,26 @@ begin
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, CObj);
 end;
 
+procedure TTopazXVirtualMachine.PerformSELFMEMB(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  NameT: TTopazSourceString;
+  BObj, CObj: TTopazXObject;
+begin
+  BObj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+  NameT := BObj.Typ.Name;
+  CObj := BObj.Typ.GetSelfMember(BObj, AState.Code[AState.Position].Source.Second);
+
+  if not Assigned(CObj) then
+    CObj := BObj.Typ.Extensions.Find(AState.Code[AState.Position].Source.Second);
+
+  if not Assigned(CObj) then
+    InternalRaiseTopazException(AState, recInvalidMember, [NameT, TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.Second)]);
+
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], CObj);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, CObj);
+end;
+
 procedure TTopazXVirtualMachine.PerformNEWARRAY(
   var AState: TTopazXVirtualMachineRunState);
 var
@@ -9441,6 +9515,7 @@ begin
   InstructionMethods[viIs] := @PerformOPBIN;
   InstructionMethods[viRef] := @PerformREF;
   InstructionMethods[viMemb] := @PerformMEMB;
+  InstructionMethods[viSelfMemb] := @PerformSELFMEMB;
   InstructionMethods[viNewArray] := @PerformNEWARRAY;
   InstructionMethods[viNewMap] := @PerformNEWMAP;
   InstructionMethods[viNewMapArgs] := @PerformNEWMAPARGS;

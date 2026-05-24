@@ -1,52 +1,99 @@
 package com.matek.topaz.syntax;
 
 import com.intellij.lang.annotation.AnnotationHolder;
-import com.intellij.lang.annotation.Annotator;
+import com.intellij.lang.annotation.ExternalAnnotator;
 import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors;
-import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.colors.TextAttributesKey;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.TextRange;
-import com.intellij.psi.PsiDocumentManager;
-import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
+import com.matek.topaz.protocol.TIPCommand;
+import com.matek.topaz.protocol.TIPPacket;
 import com.matek.topaz.structure.TopazASTToken;
 import com.matek.topaz.structure.TopazASTTokenType;
+import com.matek.topaz.toolchain.TopazToolchainManager;
 import com.matek.topaz.toolchain.TopazToolchainService;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.List;
-import com.matek.topaz.utils.OffsetUtil;
-import org.jspecify.annotations.NonNull;
 
-public class TopazHighlightAnnotator implements Annotator {
-    public void annotate(PsiElement element, @NonNull AnnotationHolder holder) {
-        PsiFile file = element.getContainingFile();
-        Project project = file.getProject();
-        Document doc = PsiDocumentManager.getInstance(project).getDocument(file);
+import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.Nullable;
 
-        if (doc == null)
-            return;
+public class TopazHighlightAnnotator extends ExternalAnnotator<TopazAnnotatorInfoType, List<TopazASTToken>> {
+    public TopazToolchainManager getManager(@NotNull Project project) {
+        return project.getService(TopazToolchainService.class).getToolchainManager();
+    }
 
-        List<TopazASTToken> tokens = project.getService(TopazToolchainService.class)
-                .getToolchainManager().getInspectorService().modulesTokens.get(file.getVirtualFile().getPath());
+    @Override
+    public @Nullable TopazAnnotatorInfoType collectInformation(@NotNull PsiFile psiFile) {
+        var manager = getManager(psiFile.getProject());
+        var info = new TopazAnnotatorInfoType(
+                psiFile.getVirtualFile().getCanonicalPath(),
+                psiFile.getText(),
+                psiFile.getProject()
+        );
 
-        if (tokens == null)
-            return;
+        String body = info.getPath() + '\10' + info.getContent();
+        try {
+            manager.send(new TIPPacket(TIPCommand.CMD_EDIT_DOCUMENT, (byte) 0, body.getBytes(StandardCharsets.UTF_8)));
+            manager.send(new TIPPacket(TIPCommand.CMD_HIGHLIGHTING, (byte) 0, info.getPath().getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            return null;
+        }
 
-        for (TopazASTToken t : tokens) {
-            int start = OffsetUtil.toOffset(doc, t.line, t.column);
-            int end = start + (int)t.size;
+        return info;
+    }
 
-            if (end > doc.getTextLength()) continue;
+    @Override
+    public @Nullable List<TopazASTToken> doAnnotate(TopazAnnotatorInfoType collectedInfo) {
+        if (collectedInfo == null || collectedInfo.getPath().isEmpty())
+            return Collections.emptyList();
 
-            holder.newSilentAnnotation(HighlightSeverity.INFORMATION)
-                    .range(new TextRange(start, end))
-                    .textAttributes(map(t.type))
-                    .create();
+        try {
+            var manager = getManager(collectedInfo.getProject());
+            return manager.getInspectorService().modulesTokens.getOrDefault(collectedInfo.getPath(), Collections.emptyList());
+        } catch (Exception e){
+            return Collections.emptyList();
         }
     }
 
-    private TextAttributesKey map(TopazASTTokenType t) {
+    @Override
+    public void apply(@NotNull PsiFile psiFile, List<TopazASTToken> annotationResult, @NotNull AnnotationHolder holder) {
+        if (annotationResult == null || annotationResult.isEmpty())
+            return;
+
+        var document = psiFile.getViewProvider().getDocument();
+        int totalLength = document.getTextLength();
+
+        for (TopazASTToken token : annotationResult) {
+            try {
+                int lineIndex = (int) token.line - 1;
+                int columnIndex = (int) token.column - 1;
+
+                if (lineIndex < 0 || lineIndex >= document.getLineCount())
+                    continue;
+
+                int startOffset = document.getLineStartOffset(lineIndex) + columnIndex;
+                int endOffset = startOffset + (int) token.size;
+
+                if (startOffset < 0 || endOffset > totalLength || startOffset > endOffset)
+                    continue;
+
+                TextRange range = new TextRange(startOffset, endOffset);
+                TextAttributesKey attributes = getAttributesForType(token.type);
+
+                holder.newAnnotation(HighlightSeverity.INFORMATION, "")
+                        .range(range)
+                        .textAttributes(attributes)
+                        .create();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private TextAttributesKey getAttributesForType(TopazASTTokenType t) {
         return switch (t) {
             case KEYWORD -> DefaultLanguageHighlighterColors.KEYWORD;
             case STRING, CHAR -> DefaultLanguageHighlighterColors.STRING;

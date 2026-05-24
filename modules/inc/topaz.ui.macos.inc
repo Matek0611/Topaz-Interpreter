@@ -246,12 +246,12 @@ end;
 
 function TTopazCocoaWindowContentView.acceptsFirstResponder: Boolean;
 begin
-  Result := true;
+  Result := True;
 end;
 
 function TTopazCocoaWindowContentView.acceptsTouchEvents: ObjCBOOL;
 begin
-  Result := true;
+  Result := True;
 end;
 
 procedure TTopazCocoaWindowContentView.drawRect(dirtyRect: NSRect);

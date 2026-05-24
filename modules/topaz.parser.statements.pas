@@ -45,6 +45,8 @@ type
   { TTopazVarConstDeclStatement }
 
   TTopazVarConstDeclStatement = class(TTopazStatement)
+  private
+    FIsPublic: Boolean;
   protected
     FName: TTopazSourceToken;
     FIsConst: Boolean;
@@ -61,6 +63,7 @@ type
     property IsConst: Boolean read FIsConst write FIsConst;
     property Name: TTopazSourceToken read FName write FName;
     property Typ: TTopazExpression read FTyp write FTyp;
+    property IsPublic: Boolean read FIsPublic write FIsPublic;
   end;
 
   { TTopazFunctionPrototypeDeclParam }
@@ -672,6 +675,7 @@ begin
   FTyp := AType;
   FIsConst := AIsConst;
   FExpression := AExpr;
+  FIsPublic := True;
 
   if Assigned(AExpr) then
     SetPos(FName.StartPos, AExpr.EndPos)
