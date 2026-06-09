@@ -189,65 +189,6 @@ type
   TTopazMethodTable = array of TTopazMethod;
   PTopazMethodTable = ^TTopazMethodTable;
 
-  { TTopazMethodTableHelper }
-
-  TTopazMethodTableHelper = type helper for TTopazMethodTable
-  public
-    //function Find(): TTopazMethod
-  end;
-
-  TTopazVMTElementVisibility = (evPrivate, evProtected, evPublic);
-
-  { TTopazField }
-
-  TTopazField = record
-  public
-    Name: UnicodeString;
-    NameHash: UInt64;
-    XType: Pointer;
-    Visibility: TTopazVMTElementVisibility;
-
-    case IsStatic: Boolean of
-      False: ();
-      True: (OffsetPtr: Pointer);
-  end;
-
-  { TTopazProperty }
-
-  TTopazProperty = record
-  public
-    Name: UnicodeString;
-    NameHash: UInt64;
-    XType: Pointer;
-    GetterPtr, SetterPtr: TTopazVirtualByteCode;
-    Visibility: TTopazVMTElementVisibility;
-  end;
-
-  PTopazInterface = ^TTopazInterface;
-
-  { TTopazInterface }
-
-  TTopazInterface = record
-  public
-    IID: TGuid;
-    RTTI: TTopazMethodTable;
-  end;
-
-  PTopazInterfaceEntry = ^TTopazInterfaceEntry;
-
-  { TTopazInterfaceEntry }
-
-  TTopazInterfaceEntry = record
-  public class var
-    IUnknownRTTI: TTopazMethodTable;
-  public
-    class procedure InitIUnknown; static;
-  public
-    TypeData: Pointer;
-    VTable: Pointer;
-    RTTI: PTopazMethodTable;
-  end;
-
   { TTopazXIUnknown }
 
   TTopazXIUnknown = packed record
@@ -256,30 +197,6 @@ type
     Release: function(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
     Methods: array of Pointer;
   end;
-
-  PTopazVMT = ^TTopazVMT;
-
-  { TTopazVMT }
-
-  TTopazVMT = record
-  public
-    Parent: PTopazVMT;
-    Name: UnicodeString;
-    Fields: record
-      RTTI: array of TTopazField;
-      DataPtr: array of Pointer; // only static fields
-    end;
-    Methods: record
-      RTTI: TTopazMethodTable;
-      CodePtr: TTopazXIUnknown;
-    end;
-    Interfaces: array of TTopazInterfaceEntry;
-    Properties: array of TTopazProperty;
-  public
-    procedure Init;
-  end;
-
-  PTopazInstance = ^TTopazInstance;
 
   { TTopazInstance }
 
@@ -530,7 +447,7 @@ begin
       viFuncImpl:
         Result += '[' + ImmToString(rmImmediate) + ']';
       viFuncAddr:
-        Result += '^(' + ImmToString(rmReference) + ')';
+        Result += '#' + AddrToString(msDestination) + ' ^(' + ImmToString(rmImmediate) + ')';
       viFuncExt:
         Result += AddrToString(msSecondSource) + '/' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
       viFuncHint:
@@ -728,26 +645,6 @@ var
 begin
   for i := Low(Overloads) to High(Overloads) do
     Overloads[i].CompatibileHashes := nil;
-end;
-
-{ TTopazInterfaceEntry }
-
-class procedure TTopazInterfaceEntry.InitIUnknown;
-begin
-  SetLength(IUnknownRTTI, 3);
-end;
-
-{ TTopazVMT }
-
-procedure TTopazVMT.Init;
-begin
-  FillChar(Self, SizeOf(Self), 0);
-  SetLength(Interfaces, 1);
-  with Interfaces[0] do begin
-    TypeData := nil;
-    VTable := @Methods.CodePtr;
-    RTTI := @IUnknownRTTI;
-  end;
 end;
 
 { TTopazInstance }
@@ -998,9 +895,6 @@ function TTopazVirtualMachineBase.RetrieveNilObject: Pointer;
 begin
   Result := nil;
 end;
-
-initialization
-  TTopazInterfaceEntry.InitIUnknown;
 
 end.
 

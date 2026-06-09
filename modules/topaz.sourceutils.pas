@@ -67,6 +67,8 @@ type
   public
     constructor Create(ACode: TTopazXRuntimeCode; APosition: TTopazSourcePosition);
 
+    function IsRunnable: Boolean; inline;
+
     class function Empty: TTopazXRuntimeChunk; static;
   end;
 
@@ -862,6 +864,11 @@ constructor TTopazXRuntimeChunk.Create(ACode: TTopazXRuntimeCode;
 begin
   Code := ACode;
   Position := APosition;
+end;
+
+function TTopazXRuntimeChunk.IsRunnable: Boolean;
+begin
+  Result := Assigned(Code);
 end;
 
 class function TTopazXRuntimeChunk.Empty: TTopazXRuntimeChunk;

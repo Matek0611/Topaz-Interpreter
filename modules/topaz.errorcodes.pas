@@ -36,7 +36,7 @@ type
   TTopazRuntimeErrorCode = (
     recUnknown, recInvalidOperation, recAccessViolation,
     recKeyboardInterrupt, recEnterCS, recInvalidObject,
-    recVirtualMemory, recKernel,
+    recVirtualMemory, recExecMemory, recKernel,
     recUnknownIdentifier, recExistingElement, recIncompatibileTypes,
     recInvalidMember,
     recConstantAssigned, recInvalidUnary, recInvalidBinary, recInvalidLocalParam,
@@ -156,6 +156,7 @@ begin
   TopazRuntimeErrorNames[recEnterCS] := 'Cannot enter critical section.';
   TopazRuntimeErrorNames[recInvalidObject] := 'Invalid object found.';
   TopazRuntimeErrorNames[recVirtualMemory] := 'Illegal virtual memory management action.';
+  TopazRuntimeErrorNames[recExecMemory] := 'Invalid executable memory process: %s';
   TopazRuntimeErrorNames[recKernel] := 'GPU compute kernel error: %s';
   TopazRuntimeErrorNames[recUnknownIdentifier] := 'Identifier "%s" is unknown.';
   TopazRuntimeErrorNames[recExistingElement] := 'Element "%s" has already been declared.';
@@ -276,6 +277,7 @@ begin
   TopazRuntimeErrorNames[recEnterCS] := 'Nie można wejść do sekcji krytycznej.';
   TopazRuntimeErrorNames[recInvalidObject] := 'Znaleziono nieprawidłowy obiekt.';
   TopazRuntimeErrorNames[recVirtualMemory] := 'Niedozwolona akcja zarządzania pamięcią wirtualną.';
+  TopazRuntimeErrorNames[recExecMemory] := 'Nieprawidłowy proces pamięci wykonywalnej: %s';
   TopazRuntimeErrorNames[recKernel] := 'Błąd jądra obliczeniowego GPU: %s';
   TopazRuntimeErrorNames[recUnknownIdentifier] := 'Identyfikator „%s” jest nieznany.';
   TopazRuntimeErrorNames[recExistingElement] := 'Element „%s” został już zadeklarowany.';

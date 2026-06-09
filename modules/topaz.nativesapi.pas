@@ -1127,9 +1127,11 @@ function ShortcutAsText(const AShortCut: TShortCut): UnicodeString;
 
   function InsertAdd: UnicodeString;
   begin
+    {$ifndef Darwin}
     if ShortcutAsText <> '' then
       Result := '+'
     else
+    {$endif}
       Result := '';
   end;
 

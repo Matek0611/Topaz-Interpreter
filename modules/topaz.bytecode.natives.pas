@@ -416,10 +416,89 @@ begin
 
 end;
 
+function GUIBase_Process(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+
+end;
+
+function GUIBase_Update(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+
+end;
+
+function GUIBase_Retrieve(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+
+end;
+
 procedure RegisterStdGUI(AVM: TTopazVirtualMachineBase);
 var
   vm: TTopazXVirtualMachine absolute AVM;
+  GUIM: TTopazXModule;
+  PropMapType: TTopazXTypeMap;
+
+  procedure AddBasicTypes;
+  begin
+    GUIM.AddType(TTopazXTypeAlias.Create('GUIHANDLE', vm.BasicTypeByKind(okQWord)));
+
+  end;
+
+  procedure AddGUIBase;
+  var
+    Feat: TTopazXTypeFeature;
+    Func: TTopazXFunction;
+    Ovrl: TTopazXFunctionInbuiltOverload;
+    FuncProto: TTopazFunctionPrototype;
+  begin
+    Feat := TTopazXTypeFeature.Create;
+    Feat.CustomName := 'GUIBASE';
+
+    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('HANDLE', GUIM.Types[Hash('GUIHANDLE')]));
+    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('MARGINS', PropMapType));
+    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('BOUNDS', PropMapType));
+    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('ADVANCEDTOUCH', vm.BasicTypeByKind(okBoolean)));
+
+    FuncProto := Default(TTopazFunctionPrototype);
+    FuncProto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
+    FuncProto.AddParam('EVENT', TTopazFunctionPrototypeParamProperty.Create(PropMapType, prfConst));
+    FuncProto.UpdateHash;
+
+    Func := TTopazXFunction.Create('PROCESS');
+    Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIBase_Process, 'PROCESS');
+    Ovrl.Prototype := FuncProto;
+    Func.Overloads.Add(Ovrl);
+    Feat.Methods.Add(Func);
+
+    FuncProto.Params.Names[0] := 'PROPERTIES';
+    FuncProto.UpdateHash;
+
+    Func := TTopazXFunction.Create('UPDATE');
+    Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIBase_Update, 'UPDATE');
+    Ovrl.Prototype := FuncProto;
+    Func.Overloads.Add(Ovrl);
+    Feat.Methods.Add(Func);
+
+    FuncProto.Params.Names[0] := 'PATH';
+    FuncProto.Params.Properties[0].XType := vm.BasicTypeByKind(okUnicodeString);
+    FuncProto.ReturnXType := PropMapType;
+    FuncProto.UpdateHash;
+
+    Func := TTopazXFunction.Create('RETRIEVE');
+    Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIBase_Retrieve, 'RETRIEVE');
+    Ovrl.Prototype := FuncProto;
+    Func.Overloads.Add(Ovrl);
+    Feat.Methods.Add(Func);
+  end;
+
 begin
+  GUIM := vm.Modules[Hash('CORE.GUI')];
+  PropMapType := TTopazXTypeMap(vm.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
+
+  //AddBasicTypes;
+  //AddGUIBase;
 
 end;
 
