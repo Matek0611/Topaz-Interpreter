@@ -73,8 +73,6 @@ type
 
   function CallExternalFunction(constref AInfo: TTopazExternalFunctionInfo): TTopazExternalFunctionCallResult;
 
-implementation
-
 const
   PTR_SIZE = SizeOf(Pointer);
 
@@ -93,6 +91,8 @@ const
 
   FLOATS_OFFSET = INTEGER_REGISTERS * SizeOf(PtrUInt);
   STACK_OFFSET = FLOATS_OFFSET + FLOAT_REGISTERS * SizeOf(Double);
+
+implementation
 
 type
 

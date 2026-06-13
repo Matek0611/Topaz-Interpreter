@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="35">
+    <Files Count="36">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -168,8 +168,12 @@
       </Item34>
       <Item35>
         <Filename Value="..\modules\topaz.structure.pas"/>
-        <UnitName Value="topaz.structure"/>
+        <UnitName Value="Topaz.Structure"/>
       </Item35>
+      <Item36>
+        <Filename Value="..\modules\inc\topaz.jit.ir.inc"/>
+        <Type Value="Binary"/>
+      </Item36>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

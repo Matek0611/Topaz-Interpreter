@@ -100,6 +100,8 @@ type
       var AState: TTopazARM64EmitterState);
     procedure EmitFunction(const AStmt: TTopazStatement; var ACode: TTopazJITCode;
       var AState: TTopazARM64EmitterState; AIsNested: Boolean);
+
+    procedure OptimizeCode(var ACode: TTopazJITCode);
   public
     constructor Create(AVM: TTopazVirtualMachineBase); override;
 
@@ -451,7 +453,22 @@ procedure TTopazARM64Emitter.EmitExpressionToRegister(
   var
     Unary: TTopazUnaryExpression absolute AExpr;
   begin
+    EmitExpressionToRegister(Unary.Operand, AReg, ACode, AState);
 
+    case Unary.Operation.Kind of
+      stkMinus:
+        case GetExpressionKind(Unary.Operand, AState) of
+          okSingle:
+            Emit32(ACode, $1E214000 or (AReg shl 5) or AReg); // fneg sReg, sReg
+          okDouble:
+            Emit32(ACode, $1E614000 or (AReg shl 5) or AReg); // fneg dReg, dReg
+          okByte..okInt64, okCurrency:
+            Emit32(ACode, $CB0003E0 or (AReg shl 16) or AReg); // neg xReg, xReg
+          else raise ETopazSyntaxError.Create(Unary.Operand.StartPos, Unary.Operand.EndPos, secIllegalExpression, []);
+        end;
+      stkNot:
+        ;
+    end;
   end;
 
   procedure EmitBinary;
@@ -495,7 +512,7 @@ procedure TTopazARM64Emitter.EmitExpressionToRegister(
       EmitMov64(ACode, 1, Ord(VInfo.Kind));
       EmitExpressionToRegister(Asgn.Value, 2, ACode, AState);
       EmitMov64(ACode, 3, Ord(ExprKind));
-      EmitMov64(ACode, 16, Int64(@JIT_StringAssignUnified));
+      //EmitMov64(ACode, 16, Int64(@JIT_StringAssignUnified));
       Emit32(ACode, $D63F0200); // blr x16
 
       if AReg <> 0 then
@@ -547,7 +564,7 @@ procedure TTopazARM64Emitter.EmitExpressionToRegister(
           stkPowEqual: begin
             EmitFMovD(ACode, 0, 9);
             EmitFMovD(ACode, 1, 10);
-            EmitMov64(ACode, 16, Int64(@JIT_DoublePow));
+            //EmitMov64(ACode, 16, Int64(@JIT_DoublePow));
             Emit32(ACode, $D63F0200); // blr x16
             EmitFMovD(ACode, 9, 0);
           end;
@@ -568,7 +585,7 @@ procedure TTopazARM64Emitter.EmitExpressionToRegister(
           stkPowEqual: begin
             EmitFMovS(ACode, 0, 9);
             EmitFMovS(ACode, 1, 10);
-            EmitMov64(ACode, 16, Int64(@JIT_SinglePow));
+            //EmitMov64(ACode, 16, Int64(@JIT_SinglePow));
             Emit32(ACode, $D63F0200); // blr x16
             EmitFMovS(ACode, 9, 0);
           end;
@@ -585,14 +602,14 @@ procedure TTopazARM64Emitter.EmitExpressionToRegister(
           stkAsteriskEqual: begin
             EmitMovX(ACode, 0, 9);
             EmitMovX(ACode, 1, 10);
-            EmitMov64(ACode, 16, Int64(@JIT_CurrencyMul));
+            //EmitMov64(ACode, 16, Int64(@JIT_CurrencyMul));
             Emit32(ACode, $D63F0200); // blr x16
             EmitMovX(ACode, 9, 0);
           end;
           stkDivEqual: begin
             EmitMovX(ACode, 0, 9);
             EmitMovX(ACode, 1, 10);
-            EmitMov64(ACode, 16, Int64(@JIT_CurrencyDiv));
+            //EmitMov64(ACode, 16, Int64(@JIT_CurrencyDiv));
             Emit32(ACode, $D63F0200); // blr x16
             EmitMovX(ACode, 9, 0);
           end;
@@ -606,7 +623,7 @@ procedure TTopazARM64Emitter.EmitExpressionToRegister(
             if ExprKind = okCurrency then
               Emit32(ACode, $1E611821);
 
-            EmitMov64(ACode, 16, Int64(@JIT_DoublePow));
+            //EmitMov64(ACode, 16, Int64(@JIT_DoublePow));
             Emit32(ACode, $D63F0200); // blr x16
             EmitMov64(ACode, 16, Int64(10000));
             EmitSclConvertIntToDouble(ACode, 1, 16);
@@ -633,7 +650,7 @@ procedure TTopazARM64Emitter.EmitExpressionToRegister(
         stkPowEqual: begin
           EmitMovX(ACode, 0, 9);
           EmitMovX(ACode, 1, 10);
-          EmitMov64(ACode, 16, Int64(@JIT_Int64Pow));
+          //EmitMov64(ACode, 16, Int64(@JIT_Int64Pow));
           Emit32(ACode, $D63F0200); // blr x16
           EmitMovX(ACode, 9, 0);
         end;
@@ -792,6 +809,413 @@ begin
   Ctx.Free;
 end;
 
+procedure TTopazARM64Emitter.OptimizeCode(var ACode: TTopazJITCode);
+type
+  TAdvancedOpcodeKind = (
+    opUnknown, opMov, opStur, opLdur, opRet, opBranchCall, opCmpSub,
+    opNop, opAddSubImm, opMulDiv, opBitShift, opLogicImm, opFmov,
+    opFaddSub, opLogicReg, opCsel, opCbzw, opRev
+  );
+
+  TARM64Instruction = record
+    Raw: Cardinal;
+    Kind: TAdvancedOpcodeKind;
+    Rd: ShortInt;
+    Rn: ShortInt;
+    Rm: ShortInt;
+    Imm: Integer;
+    Cond: Byte;
+    IsDead: Boolean;
+  end;
+
+var
+  TotalBytes, InstCount: Integer;
+  Instructions: array of TARM64Instruction = nil;
+  I, WriteIdx: Integer;
+  CurrentRegState: array[0..31] of ShortInt;
+
+  procedure DecodeInstructions;
+  var
+    K: Integer;
+    RawInst: Cardinal;
+  begin
+    for K := 0 to InstCount - 1 do begin
+      RawInst := PCardinal(@ACode[K * 4])^;
+      Instructions[K].Raw := RawInst;
+      Instructions[K].Kind := opUnknown;
+      Instructions[K].Rd := -1;
+      Instructions[K].Rn := -1;
+      Instructions[K].Rm := -1;
+      Instructions[K].Imm := 0;
+      Instructions[K].Cond := 0;
+      Instructions[K].IsDead := False;
+
+      if RawInst = $D503201F then
+        Instructions[K].Kind := opNop
+      else if (RawInst and $FF20FFFF) = $AA0003E0 then begin // mov Xd, Xm
+        Instructions[K].Kind := opMov;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rm := (RawInst shr 16) and $1F;
+      end else if (RawInst and $FFC003E0) = $F80003A0 then begin // stur Xr, [Xn, #imm]
+        Instructions[K].Kind := opStur;
+        Instructions[K].Rm := RawInst and $1F;
+        Instructions[K].Rn := (RawInst shr 5) and $1F;
+        Instructions[K].Imm := SmallInt((RawInst shr 12) and $1FFF);
+        if (Instructions[K].Imm and $100) <> 0 then
+          Instructions[K].Imm := Instructions[K].Imm or not $1FF;
+      end else if (RawInst and $FFC003E0) = $F84003A0 then begin // ldur Xr, [Xn, #imm]
+        Instructions[K].Kind := opLdur;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rn := (RawInst shr 5) and $1F;
+        Instructions[K].Imm := SmallInt((RawInst shr 12) and $1FFF);
+        if (Instructions[K].Imm and $100) <> 0 then
+          Instructions[K].Imm := Instructions[K].Imm or not $1FF;
+      end else if (RawInst and $FF200000) = $EB000000 then begin
+        Instructions[K].Kind := opCmpSub;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rn := (RawInst shr 5) and $1F;
+        Instructions[K].Rm := (RawInst shr 16) and $1F;
+      end else if ((RawInst and $FFC00000) = $91000000) or ((RawInst and $FFC00000) = $D1000000) then begin
+        Instructions[K].Kind := opAddSubImm;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rn := (RawInst shr 5) and $1F;
+        Instructions[K].Imm := (RawInst shr 10) and $FFF;
+        if (RawInst and $00400000) <> 0 then
+          Instructions[K].Imm := -Instructions[K].Imm;
+      end else if (RawInst and $FFC00000) = $92000000 then begin
+        Instructions[K].Kind := opLogicImm;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rn := (RawInst shr 5) and $1F;
+        Instructions[K].Imm := (RawInst shr 10) and $3F;
+      end else if (RawInst and $FFE00000) = $8A000000 then begin
+        Instructions[K].Kind := opLogicReg;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rn := (RawInst shr 5) and $1F;
+        Instructions[K].Rm := (RawInst shr 16) and $1F;
+      end else if (RawInst and $FFE0FC00) = $9AC00C00 then begin
+        Instructions[K].Kind := opMulDiv;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rn := (RawInst shr 5) and $1F;
+        Instructions[K].Rm := (RawInst shr 16) and $1F;
+      end else if (RawInst and $FFEF4000) = $1E204000 then begin
+        Instructions[K].Kind := opFmov;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rm := (RawInst shr 5) and $1F;
+      end else if (RawInst and $FF20FC00) = $1E200800 then begin
+        Instructions[K].Kind := opFaddSub;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rn := (RawInst shr 5) and $1F;
+        Instructions[K].Rm := (RawInst shr 16) and $1F;
+      end else if (RawInst and $FF200000) = $1A800000 then begin
+        Instructions[K].Kind := opCsel;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rn := (RawInst shr 5) and $1F;
+        Instructions[K].Rm := (RawInst shr 16) and $1F;
+        Instructions[K].Cond := (RawInst shr 12) and $F;
+      end else if (RawInst and $7E000000) = $34000000 then begin
+        Instructions[K].Kind := opCbzw;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Imm := SmallInt((RawInst shr 5) and $1FFFF);
+        if (Instructions[K].Imm and $10000) <> 0 then
+          Instructions[K].Imm := Instructions[K].Imm or not $1FFFF;
+      end else if (RawInst and $FFFFFC00) = $DAC00C00 then begin
+        Instructions[K].Kind := opRev;
+        Instructions[K].Rd := RawInst and $1F;
+        Instructions[K].Rn := (RawInst shr 5) and $1F;
+      end else if RawInst = $D65F03C0 then
+        Instructions[K].Kind := opRet
+      else if ((RawInst and $FC000000) = $14000000) or ((RawInst and $FC000000) = $94000000) then
+        Instructions[K].Kind := opBranchCall;
+    end;
+  end;
+
+  procedure OptimizeAlgebraicAndLogic;
+  var
+    I, J: SizeInt;
+  begin
+    for I := 0 to InstCount - 1 do begin
+      if Instructions[I].IsDead then
+        continue;
+
+      with Instructions[I] do begin
+        // mul/lsl -> shift/add
+        if (Kind = opMulDiv) and (Rm = 10) and ((Raw and $00008000) = 0) then begin
+          Raw := $D3400000 or (Cardinal(Rn) shl 5) or Cardinal(Rd) or (61 shl 16) or (28 shl 10);
+          Kind := opBitShift;
+        end else if (Kind = opBitShift) and (((Raw shr 16) and $3F) = 63) then begin
+          Kind := opLogicReg;
+          Raw := $8B000000 or (Cardinal(Rn) shl 16) or (Cardinal(Rn) shl 5) or Cardinal(Rd);
+        end;
+
+        // x + 0, x - 0
+        if (Kind = opAddSubImm) and (Imm = 0) then begin
+          if Rd = Rn then
+            IsDead := True
+          else begin
+            Raw := $AA0003E0 or (Cardinal(Rn) shl 16) or Cardinal(Rd);
+            Kind := opMov;
+            Rm := Rn;
+          end;
+        end;
+
+        // fmov 0.0 -> fzr
+        if (Kind = opFmov) and (Raw = $1E204000) then
+          Raw := $1E2703E0 or Cardinal(Rd)
+        else if (Kind = opFaddSub) and ((Raw and $00200000) = 0) and (Rm = 31) then begin
+          Kind := opFmov;
+          Raw := $1E204000 or (Cardinal(Rn) shl 5) or Cardinal(Rd);
+        end;
+
+        // add/sub folding
+        if (I < InstCount - 1) and (Kind = opAddSubImm) and (Instructions[I+1].Kind = opAddSubImm) and (Rd = Instructions[I+1].Rn) and (Rd = Instructions[I+1].Rd) then begin
+          if Abs(Imm + Instructions[I+1].Imm) <= $FFF then begin
+            Instructions[I+1].Imm := Imm + Instructions[I+1].Imm;
+            if Instructions[I+1].Imm >= 0 then
+              Instructions[I+1].Raw := $91000000 or (Cardinal(Instructions[I+1].Rn) shl 5) or Cardinal(Instructions[I+1].Rd) or (Cardinal(Instructions[I+1].Imm) shl 10)
+            else
+              Instructions[I+1].Raw := $D1000000 or (Cardinal(Instructions[I+1].Rn) shl 5) or Cardinal(Instructions[I+1].Rd) or (Cardinal(Abs(Instructions[I+1].Imm)) shl 10);
+            IsDead := True;
+          end;
+        end;
+
+        // orr x,x -> mov; eor x,x -> zero; csel x,x -> mov
+        if (Kind = opLogicReg) and (Rn = Rm) then begin
+          Kind := opMov;
+          if (Raw and $FF200000) = $AA000000 then // orr
+            Raw := $AA0003E0 or (Cardinal(Rn) shl 16) or Cardinal(Rd)
+          else if (Raw and $FF200000) = $CA000000 then begin // eor
+            Rm := 31;
+            Raw := $AA1F03E0 or Cardinal(Rd);
+          end;
+        end else if (Kind = opCsel) and (Rn = Rm) then begin
+          Kind := opMov;
+          Raw := $AA0003E0 or (Cardinal(Rn) shl 16) or Cardinal(Rd);
+        end;
+
+        // xzr flagging and propagation
+        if (Kind = opMov) and (Rm = 31) then begin
+          for J := I + 1 to InstCount - 1 do begin
+            if (Instructions[J].Kind = opMov) and (Instructions[J].Rm = Rd) then begin
+              Instructions[J].Rm := 31;
+              Instructions[J].Raw := (Instructions[J].Raw and $FFE0FFFF) or ($1F shl 16);
+            end;
+            if (Instructions[J].Rd = Rd) or (Instructions[J].Kind = opBranchCall) then
+              break;
+          end;
+        end else if (Kind = opLogicImm) and (I < InstCount - 1) and (Instructions[I+1].Kind = opCmpSub)
+        and (Instructions[I+1].Rd = 31) and (Instructions[I+1].Rn = Rd) and (Instructions[I+1].Rm = 31) then begin
+          Raw := Raw or $72000000;
+          Instructions[I+1].IsDead := True;
+        end; // and + cmp -> ands
+      end;
+    end;
+  end;
+
+  procedure OptimizeJumps;
+  var
+    I, J: SizeInt;
+    Txt, Fin, Off, BOff: Integer;
+  begin
+    for I := 0 to InstCount - 1 do begin
+      if Instructions[I].IsDead then
+        continue;
+
+      with Instructions[I] do begin
+        if Kind = opNop then begin
+          IsDead := True;
+          continue;
+        end;
+
+        // unreachable code
+        if Kind = opRet then begin
+          if (I < InstCount - 1) and (Instructions[I+1].Kind = opRet) then
+            Instructions[I+1].IsDead := True;
+
+          for J := I + 1 to InstCount - 1 do begin
+            if (Instructions[J].Kind = opRet) or ((Instructions[J].Raw and $FC000000) = $14000000) then
+              break;
+            Instructions[J].IsDead := True;
+          end;
+        end;
+
+        // tail-call: blr + ret -> br
+        if (Kind = opBranchCall) and (Raw = $D63F0200) and (I < InstCount - 1) and (Instructions[I+1].Kind = opRet) then begin
+          Raw := $D61F0200;
+          Instructions[I+1].IsDead := True;
+        end;
+
+        // jumps (ret, to the new line, jump chaining)
+        if (Raw and $FC000000) = $14000000 then
+        begin
+          Off := Raw and $03FFFFFF; if (Off and $02000000) <> 0 then Off := Off or not $03FFFFFF;
+          if Off = 1 then begin
+            IsDead := True;
+            continue;
+          end;
+
+          Txt := I + Off;
+          if (Txt >= 0) and (Txt < InstCount) then begin
+            if Instructions[Txt].Kind = opRet then begin
+              Raw := $D65F03C0;
+              Kind := opRet;
+            end else if (Instructions[Txt].Raw and $FC000000) = $14000000 then begin // chaining
+              BOff := Instructions[Txt].Raw and $03FFFFFF;
+
+              if (BOff and $02000000) <> 0 then
+                BOff := BOff or not $03FFFFFF;
+
+              Fin := Txt + BOff;
+
+              if (Fin >= 0) and (Fin < InstCount) then
+                Raw := $14000000 or (Cardinal(Fin - I) and $03FFFFFF);
+            end;
+          end;
+        end;
+
+        // b.cond, cbz
+        if (Raw and $FF000000) = $54000000 then begin // b.cond vectoring
+          Off := SmallInt((Raw shr 5) and $1FFFF);
+
+          if (Off and $10000) <> 0 then
+            Off := Off or not $1FFFF;
+
+          Txt := I + Off;
+
+          if (Txt >= 0) and (Txt < InstCount) and ((Instructions[Txt].Raw and $FC000000) = $14000000) then begin
+            BOff := Instructions[Txt].Raw and $03FFFFFF;
+
+            if (BOff and $02000000) <> 0 then
+              BOff := BOff or not $03FFFFFF;
+
+            Fin := Txt + BOff;
+
+            if (Fin >= 0) and (Fin < InstCount) then
+              Raw := (Raw and $FF00001F) or ((Cardinal(Fin - I) and $1FFFF) shl 5);
+          end;
+        end else if Kind = opCbzw then begin
+          if (Rd = 31) and ((Raw and $80000000) = 0) then // cbz xzr
+            Raw := $14000000 or ((Cardinal(Imm) shr 5) and $03FFFFFF)
+          else if (I > 0) and (Instructions[I-1].Kind = opAddSubImm) and (Instructions[I-1].Rd = Rd) and (Instructions[I-1].Imm > 0) and ((Raw and $80000000) = 0) then
+            IsDead := True;
+        end;
+      end;
+    end;
+  end;
+
+  procedure OptimizeMemoryAndRegisters;
+  var
+    I, J: SizeInt;
+    IsReadLater: Boolean;
+  begin
+    for I := InstCount - 1 downto 0 do
+    begin
+      if Instructions[I].IsDead then
+        continue;
+      with Instructions[I] do begin
+        // load-load / store-store
+        if (Kind = opLdur) and (Rn = 29) then begin
+          for J := I + 1 to InstCount - 1 do begin
+            if (Instructions[J].Rd = Rd) or (Instructions[J].Rd = Rn) or (Instructions[J].Kind = opBranchCall) then
+              break;
+            if (Instructions[J].Kind = opLdur) and (Instructions[J].Imm = Imm) and (Instructions[J].Rd = Rd) and (Instructions[J].Rn = Rn) then
+              Instructions[J].IsDead := True;
+          end;
+        end else if (Kind = opStur) and (Rn = 29) then begin
+          for J := I + 1 to InstCount - 1 do begin
+            if (Instructions[J].Kind = opLdur) and (Instructions[J].Imm = Imm) and (Instructions[J].Rn = Rn) then
+              break;
+            if (Instructions[J].Kind = opStur) and (Instructions[J].Imm = Imm) and (Instructions[J].Rn = Rn) then begin
+              IsDead := True;
+              break;
+            end;
+            if (Instructions[J].Kind = opRet) or (Instructions[J].Kind = opBranchCall) then
+              break;
+          end;
+        end;
+
+        // remove duplicates (rev+rev, cmp+cmp, acc)
+        if (Kind = opRev) then begin
+          for J := I + 1 to InstCount - 1 do begin
+            if (Instructions[J].Kind = opRev) and (Instructions[J].Rd = Rd) and (Instructions[J].Rn = Rd) then begin
+              IsDead := True;
+              Instructions[J].IsDead := True;
+              break;
+            end;
+            if (Instructions[J].Rd = Rd) or (Instructions[J].Kind = opBranchCall) then
+              break;
+          end;
+        end else if (Kind = opCmpSub) then begin
+          for J := I + 1 to InstCount - 1 do begin
+            if (Instructions[J].Kind = opCmpSub) and (Instructions[J].Rd = 31) and (Instructions[J].Rn = Rn) and (Instructions[J].Rm = Rm) then begin
+              Instructions[J].IsDead := True;
+              break;
+            end;
+            if (Instructions[J].Rd = Rn) or (Instructions[J].Rd = Rm) or (Instructions[J].Kind = opBranchCall) then
+              break;
+          end;
+        end;
+
+        // dead store elimination
+        if Kind = opMov then begin
+          if (Rm >= 0) and (Rm <= 31) and (CurrentRegState[Rm] <> -1) then
+            Rm := CurrentRegState[Rm];
+          if Rm = Rd then begin
+            IsDead := True;
+            continue;
+          end;
+          if (Rd >= 0) and (Rd <= 31) then
+            CurrentRegState[Rd] := Rm;
+
+          Raw := $AA0003E0 or (Cardinal(Rm) shl 16) or Cardinal(Rd);
+
+          if Rd <> 0 then begin
+            IsReadLater := False;
+            for J := I + 1 to InstCount - 1 do begin
+              if Instructions[J].IsDead then
+                continue;
+              if (Instructions[J].Rm = Rd) or (Instructions[J].Rn = Rd) then begin
+                IsReadLater := True;
+                break;
+              end;
+              if (Instructions[J].Rd = Rd) or (Instructions[J].Kind = opRet) then
+                break;
+            end;
+            if not IsReadLater then
+              IsDead := True;
+          end;
+        end;
+      end;
+    end;
+  end;
+
+begin
+  TotalBytes := Length(ACode);
+
+  if TotalBytes < 8 then
+    exit;
+
+  InstCount := TotalBytes div 4;
+  SetLength(Instructions, InstCount);
+
+  for I := 0 to 31 do
+    CurrentRegState[I] := -1;
+
+  DecodeInstructions;
+
+  OptimizeAlgebraicAndLogic;
+  OptimizeJumps;
+  OptimizeMemoryAndRegisters;
+
+  WriteIdx := 0;
+  for I := 0 to InstCount - 1 do
+    if not Instructions[I].IsDead then begin
+      PCardinal(@ACode[WriteIdx * 4])^ := Instructions[I].Raw;
+      Inc(WriteIdx);
+    end;
+
+  SetLength(ACode, WriteIdx * 4);
+end;
+
 constructor TTopazARM64Emitter.Create(AVM: TTopazVirtualMachineBase);
 begin
   inherited Create(AVM);
@@ -809,6 +1233,7 @@ begin
   State := TTopazARM64EmitterState.Create(Self, AEmitter, AModuleID);
   try
     EmitFunction(AStatement, Result, State, False);
+    //OptimizeCode(Result);
   finally
     State.Free;
   end;

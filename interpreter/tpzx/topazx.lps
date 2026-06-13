@@ -36,14 +36,14 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="765"/>
         <CursorPos X="73" Y="355"/>
-        <UsageCount Value="51"/>
+        <UsageCount Value="31"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
         <EditorIndex Value="14"/>
-        <TopLine Value="539"/>
-        <CursorPos X="32" Y="551"/>
+        <TopLine Value="231"/>
+        <CursorPos X="29" Y="240"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -60,8 +60,8 @@
         <Filename Value="..\..\modules\topaz.parser.common.pas"/>
         <UnitName Value="Topaz.Parser.Common"/>
         <EditorIndex Value="24"/>
-        <TopLine Value="165"/>
-        <CursorPos X="21" Y="184"/>
+        <TopLine Value="52"/>
+        <CursorPos X="5" Y="65"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -87,8 +87,8 @@
         <Filename Value="..\..\modules\topaz.bytecode.emitter.pas"/>
         <UnitName Value="Topaz.ByteCode.Emitter"/>
         <EditorIndex Value="6"/>
-        <TopLine Value="1968"/>
-        <CursorPos X="49" Y="1975"/>
+        <TopLine Value="2085"/>
+        <CursorPos X="3" Y="2087"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -105,8 +105,8 @@
         <Filename Value="..\..\modules\topaz.parser.statements.pas"/>
         <UnitName Value="Topaz.Parser.Statements"/>
         <EditorIndex Value="25"/>
-        <TopLine Value="74"/>
-        <CursorPos X="14" Y="86"/>
+        <TopLine Value="93"/>
+        <CursorPos X="14" Y="106"/>
         <UsageCount Value="104"/>
         <Loaded Value="True"/>
       </Unit>
@@ -178,8 +178,8 @@
         <Filename Value="..\..\modules\topaz.externals.calls.pas"/>
         <UnitName Value="Topaz.Externals.Calls"/>
         <EditorIndex Value="12"/>
-        <TopLine Value="382"/>
-        <CursorPos X="23" Y="391"/>
+        <TopLine Value="72"/>
+        <CursorPos X="10" Y="77"/>
         <UsageCount Value="115"/>
         <Loaded Value="True"/>
       </Unit>
@@ -187,8 +187,8 @@
         <Filename Value="..\..\modules\topaz.jit.pas"/>
         <UnitName Value="Topaz.JIT"/>
         <EditorIndex Value="18"/>
-        <TopLine Value="282"/>
-        <CursorPos X="25" Y="300"/>
+        <TopLine Value="121"/>
+        <CursorPos X="21" Y="130"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
       </Unit>
@@ -214,7 +214,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="6049"/>
         <CursorPos X="42" Y="6061"/>
-        <UsageCount Value="54"/>
+        <UsageCount Value="34"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.threading.pas"/>
@@ -248,23 +248,15 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="1259"/>
         <CursorPos X="53" Y="1273"/>
-        <UsageCount Value="50"/>
+        <UsageCount Value="30"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\inc\topaz.jit.x64.inc"/>
         <EditorIndex Value="21"/>
-        <TopLine Value="190"/>
-        <CursorPos X="26" Y="224"/>
+        <TopLine Value="201"/>
+        <CursorPos X="49" Y="201"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="..\..\modules\topaz.lsp.pas"/>
-        <UnitName Value="Topaz.LSP"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="188"/>
-        <CursorPos X="27" Y="190"/>
-        <UsageCount Value="8"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.structure.pas"/>
@@ -272,7 +264,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="314"/>
         <CursorPos X="26" Y="267"/>
-        <UsageCount Value="59"/>
+        <UsageCount Value="39"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\release\tools\tvide\Main.tpz"/>
@@ -285,146 +277,164 @@
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <IsVisibleTab Value="True"/>
-        <EditorIndex Value="19"/>
-        <TopLine Value="720"/>
-        <CursorPos X="34" Y="727"/>
+        <EditorIndex Value="20"/>
+        <TopLine Value="641"/>
+        <CursorPos X="17" Y="657"/>
+        <FoldState Value=" T3zb0_,S"/>
         <UsageCount Value="132"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\modules\topaz.fastcontainers.pas"/>
         <UnitName Value="Topaz.FastContainers"/>
-        <EditorIndex Value="20"/>
-        <TopLine Value="1750"/>
-        <CursorPos Y="1772"/>
-        <UsageCount Value="10"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="1921"/>
+        <CursorPos X="20" Y="1934"/>
+        <UsageCount Value="18"/>
+      </Unit>
+      <Unit>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <IsVisibleTab Value="True"/>
+        <EditorIndex Value="19"/>
+        <TopLine Value="345"/>
+        <CursorPos X="25" Y="362"/>
+        <UsageCount Value="16"/>
         <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="..\..\..\..\..\..\..\..\fpcupdeluxe\fpcsrc\rtl\inc\objpash.inc"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="205"/>
+        <CursorPos X="26" Y="216"/>
+        <UsageCount Value="10"/>
+      </Unit>
+      <Unit>
+        <Filename Value="..\..\..\..\..\..\..\..\fpcupdeluxe\fpcsrc\rtl\inc\objpas.inc"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="396"/>
+        <CursorPos X="12" Y="390"/>
+        <UsageCount Value="10"/>
       </Unit>
     </Units>
     <OtherDefines Count="1">
       <Define0 Value="DEBUG"/>
     </OtherDefines>
-    <JumpHistory HistoryIndex="29">
+    <JumpHistory HistoryIndex="28">
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="550" Column="9" TopLine="525"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="87" Column="23" TopLine="73"/>
       </Position>
       <Position>
         <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="83" Column="38" TopLine="68"/>
+        <Caret Line="65" Column="18" TopLine="53"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\topaz.jit.pas"/>
-        <Caret Line="304" Column="15" TopLine="282"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="237" Column="19" TopLine="224"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="586" Column="50" TopLine="581"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="244" Column="16" TopLine="232"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="585" Column="56" TopLine="581"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="231" Column="6" TopLine="217"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="491" Column="50" TopLine="485"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="248" Column="39" TopLine="227"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="609" Column="39" TopLine="585"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="328" Column="59" TopLine="317"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="599" Column="48" TopLine="584"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="307" Column="58" TopLine="296"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="585" Column="20" TopLine="580"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="337" Column="35" TopLine="318"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="736" Column="52" TopLine="717"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="230" Column="39" TopLine="221"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="763" Column="36" TopLine="739"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="87" Column="14" TopLine="75"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="756" Column="48" TopLine="746"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="240" Column="19" TopLine="230"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="66" Column="14" TopLine="53"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="334" Column="89" TopLine="319"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="764" Column="20" TopLine="697"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="288" Column="7" TopLine="273"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="706" Column="89" TopLine="695"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="294" Column="33" TopLine="276"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="728" TopLine="719"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="295" Column="15" TopLine="287"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="729" Column="52" TopLine="719"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="296" Column="23" TopLine="277"/>
       </Position>
       <Position>
-        <Filename Value="..\..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="1763" TopLine="1750"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="1764" TopLine="1750"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="1765" TopLine="1750"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="1768" TopLine="1750"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="1770" TopLine="1750"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.fastcontainers.pas"/>
-        <Caret Line="1772" TopLine="1750"/>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="297" Column="9" TopLine="277"/>
       </Position>
       <Position>
         <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="729" TopLine="719"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
-        <Caret Line="10267" TopLine="10253"/>
+        <Caret Line="515" Column="9" TopLine="503"/>
       </Position>
       <Position>
         <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="729" TopLine="719"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.bytecode.interpreter.pas"/>
-        <Caret Line="10278" TopLine="10256"/>
+        <Caret Line="567" Column="15" TopLine="555"/>
       </Position>
       <Position>
         <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="729" TopLine="719"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\modules\topaz.sourceutils.pas"/>
-        <Caret Line="551" Column="32" TopLine="539"/>
+        <Caret Line="588" Column="15" TopLine="576"/>
       </Position>
       <Position>
         <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
-        <Caret Line="754" Column="20" TopLine="735"/>
+        <Caret Line="612" Column="43" TopLine="600"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
+        <Caret Line="626" Column="41" TopLine="614"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
+        <Caret Line="653" Column="39" TopLine="641"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
+        <Caret Line="626" Column="15" TopLine="616"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="285" Column="34" TopLine="367"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="394" Column="12" TopLine="369"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="295" Column="29" TopLine="277"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\modules\inc\topaz.jit.ir.inc"/>
+        <Caret Line="113" Column="14" TopLine="100"/>
       </Position>
     </JumpHistory>
     <RunParams>
@@ -975,6 +985,14 @@
         <Source Value="..\..\modules\topaz.bytecode.emitter.pas"/>
         <InitialEnabled Value="False"/>
         <Line Value="4350"/>
+      </Item>
+      <Item>
+        <Kind Value="bpkSource"/>
+        <WatchScope Value="wpsLocal"/>
+        <WatchKind Value="wpkWrite"/>
+        <Source Value="..\..\modules\inc\topaz.jit.arm64.inc"/>
+        <InitialEnabled Value="False"/>
+        <Line Value="1236"/>
       </Item>
     </BreakPoints>
     <Watches>
