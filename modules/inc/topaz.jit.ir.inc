@@ -14,7 +14,7 @@ type
   );
 
   TTopazIRDataLocalisation = (
-    dlRegister, dlStack, dlParentStack
+    dlImmediate, dlRegister, dlStack, dlParentStack
   );
 
   { TTopazIRData }
@@ -103,6 +103,8 @@ type
     FEmitter: TTopazXEmitter;
     FModuleID: SizeInt;
   protected
+    procedure CompileExpr(AExpr: TTopazExpression;
+      const ACtx: TTopazIRFunctionContext);
     procedure CompileBlock(AStmt: TTopazStatement;
       const ACtx: TTopazIRFunctionContext);
     procedure CompileFunc(AFuncStmt: TTopazFuncDeclStatement;
@@ -111,6 +113,8 @@ type
     function GetExpressionDataType(const AExpr: TTopazExpression;
       const ACtx: TTopazIRFunctionContext): TTopazIRDataType;
     function GetTypeKind(const AExpr: TTopazExpression): TTopazIRDataType;
+    function GetConstantValue(const AExpr: TTopazExpression;
+      const ACtx: TTopazIRFunctionContext; out AData: TTopazIRData): Boolean;
     procedure Optimize(constref AInstructions: TTopazIRInstructions);
   public
     constructor Create(AVM: TTopazVirtualMachineBase; AEmitter: TTopazXEmitter;
@@ -169,6 +173,263 @@ begin
       Result := dtCWideString;
     else Result := dtInvalid;
   end;
+end;
+
+function IRTypeDataSize(AType: TTopazIRDataType): SizeInt;
+begin
+  case AType of
+    dtInt8, dtUInt8, dtChar:
+      Result := SizeOf(Int8);
+    dtInt16, dtUInt16, dtWideChar:
+      Result := SizeOf(Int16);
+    dtInt32, dtUInt32:
+      Result := SizeOf(Int32);
+    dtInt64, dtUInt64, dtCurrency:
+      Result := SizeOf(Int64);
+    dtDouble:
+      Result := SizeOf(Double);
+    dtSingle:
+      Result := SizeOf(Single);
+    dtBoolean:
+      Result := SizeOf(Boolean);
+    dtAnsiString, dtWideString, dtUnicodeString, dtRawString,
+    dtCString, dtCWideString,
+    dtInstance, dtPointer:
+      Result := SizeOf(Pointer);
+    else
+      Result := 0;
+  end;
+end;
+
+function IRDataConv(var AData: TTopazIRData; AType: TTopazIRDataType): Boolean;
+var
+  SrcIsFloat: Boolean = False;
+  SrcIsString: Boolean = False;
+  IntVal: Int64 = 0;
+  UIntVal: UInt64 = 0;
+  FloatVal: Double = 0.0;
+  TmpSingle: Single = 0.0;
+  SrcStr: UnicodeString = '';
+begin
+  Result := False;
+
+  if AData.Typ = AType then
+    exit(True);
+
+  case AData.Typ of
+    dtInt8: begin
+      IntVal := ShortInt(AData.Imm);
+      FloatVal := IntVal;
+    end;
+    dtInt16: begin
+      IntVal := SmallInt(AData.Imm);
+      FloatVal := IntVal;
+    end;
+    dtInt32: begin
+      IntVal := LongInt(AData.Imm);
+      FloatVal := IntVal;
+    end;
+    dtInt64: begin
+      IntVal := Int64(AData.Imm);
+      FloatVal := IntVal;
+    end;
+    dtUInt8: begin
+      UIntVal := Byte(AData.Imm);
+      IntVal := Int64(UIntVal); FloatVal := UIntVal;
+    end;
+    dtUInt16: begin
+      UIntVal := Word(AData.Imm);
+      IntVal := Int64(UIntVal); FloatVal := UIntVal;
+    end;
+    dtUInt32: begin
+      UIntVal := Cardinal(AData.Imm);
+      IntVal := Int64(UIntVal); FloatVal := UIntVal;
+    end;
+    dtUInt64: begin
+      UIntVal := AData.Imm;
+      FloatVal := UIntVal;
+    end;
+    dtBoolean: begin
+      if AData.Imm <> 0 then
+        IntVal := 1
+      else
+        IntVal := 0;
+
+      UIntVal := UInt64(IntVal);
+      FloatVal := IntVal;
+    end;
+    dtChar: begin
+      UIntVal := Byte(AData.Imm);
+      IntVal := Int64(UIntVal);
+      FloatVal := UIntVal;
+    end;
+    dtWideChar: begin
+      UIntVal := Word(AData.Imm);
+      IntVal := Int64(UIntVal); FloatVal := UIntVal;
+    end;
+    dtPointer: begin
+      UIntVal := AData.Imm;
+      IntVal := Int64(UIntVal);
+      FloatVal := UIntVal;
+    end;
+    dtSingle: begin
+      SrcIsFloat := True;
+      Move(AData.Imm, TmpSingle, 4);
+      FloatVal := TmpSingle;
+    end;
+    dtDouble: begin
+      SrcIsFloat := True;
+      Move(AData.Imm, FloatVal, 8);
+    end;
+    dtCurrency: begin
+      SrcIsFloat := True;
+      FloatVal := Int64(AData.Imm) / 10000.0;
+    end;
+    dtAnsiString, dtRawString: begin
+      SrcIsString := True;
+      SrcStr := UnicodeString(PAnsiString(PtrUInt(AData.Imm))^);
+    end;
+    dtUnicodeString: begin
+      SrcIsString := True;
+      SrcStr := PUnicodeString(PtrUInt(AData.Imm))^;
+    end;
+    dtWideString: begin
+      SrcIsString := True;
+      SrcStr := UnicodeString(PWideString(PtrUInt(AData.Imm))^);
+    end;
+    dtCString: begin
+      SrcIsString := True;
+      SrcStr := UnicodeString(PAnsiChar(PtrUInt(AData.Imm)));
+      end;
+    dtCWideString: begin
+      SrcIsString := True;
+      SrcStr := UnicodeString(PWideChar(PtrUInt(AData.Imm)));
+    end;
+    else
+      exit(False);
+  end;
+
+  if SrcIsString and not (AType in [dtAnsiString..dtCWideString]) then begin
+    if AType in [dtDouble, dtSingle, dtCurrency] then begin
+      if not TryStrToFloat(String(SrcStr), FloatVal) then
+        exit(False);
+      SrcIsFloat := True;
+    end else begin
+      if not TryStrToInt64(String(SrcStr), IntVal) then
+        exit(False);
+      UIntVal := UInt64(IntVal);
+    end;
+  end;
+
+  if not SrcIsString and (AType in [dtAnsiString..dtCWideString]) then begin
+    SrcIsString := True;
+    if SrcIsFloat then
+      SrcStr := UnicodeString(FloatToStr(FloatVal))
+    else if AData.Typ = dtUInt64 then
+      SrcStr := UnicodeString(UIntToStr(UIntVal))
+    else SrcStr := UnicodeString(IntToStr(IntVal));
+  end;
+
+  case AType of
+    dtInt8:
+      if SrcIsFloat then
+        AData.Imm := UInt64(ShortInt(Trunc(FloatVal)))
+      else if AData.Typ = dtUInt64 then
+        AData.Imm := UInt64(ShortInt(UIntVal))
+      else AData.Imm := UInt64(ShortInt(IntVal));
+    dtInt16:
+      if SrcIsFloat then
+        AData.Imm := UInt64(SmallInt(Trunc(FloatVal)))
+      else if AData.Typ = dtUInt64 then
+        AData.Imm := UInt64(SmallInt(UIntVal))
+      else AData.Imm := UInt64(SmallInt(IntVal));
+    dtInt32:
+      if SrcIsFloat then
+        AData.Imm := UInt64(LongInt(Trunc(FloatVal)))
+      else if AData.Typ = dtUInt64 then
+        AData.Imm := UInt64(LongInt(UIntVal))
+      else AData.Imm := UInt64(LongInt(IntVal));
+    dtInt64:
+      if SrcIsFloat then
+        AData.Imm := UInt64(Int64(Trunc(FloatVal)))
+      else if AData.Typ = dtUInt64 then
+        AData.Imm := UInt64(Int64(UIntVal))
+      else AData.Imm := UInt64(Int64(IntVal));
+    dtUInt8, dtChar:
+      if SrcIsFloat then
+        AData.Imm := Byte(Trunc(FloatVal))
+      else if AData.Typ = dtUInt64 then
+        AData.Imm := Byte(UIntVal)
+      else AData.Imm := Byte(IntVal);
+    dtUInt16, dtWideChar:
+      if SrcIsFloat then
+        AData.Imm := Word(Trunc(FloatVal))
+      else if AData.Typ = dtUInt64 then
+        AData.Imm := Word(UIntVal)
+      else AData.Imm := Word(IntVal);
+    dtUInt32:
+      if SrcIsFloat then
+        AData.Imm := Cardinal(Trunc(FloatVal))
+      else if AData.Typ = dtUInt64 then
+        AData.Imm := Cardinal(UIntVal)
+      else AData.Imm := Cardinal(IntVal);
+    dtUInt64, dtPointer:
+      if SrcIsFloat then
+        AData.Imm := UInt64(Trunc(FloatVal))
+      else if AData.Typ = dtUInt64 then
+        AData.Imm := UInt64(UIntVal)
+      else AData.Imm := UInt64(IntVal);
+    dtSingle: begin
+      if SrcIsFloat then
+        TmpSingle := Single(FloatVal)
+      else if AData.Typ = dtUInt64 then
+        TmpSingle := Single(UIntVal)
+      else TmpSingle := Single(IntVal);
+
+      AData.Imm := 0;
+      Move(TmpSingle, AData.Imm, SizeOf(Single));
+    end;
+    dtDouble: begin
+      if SrcIsFloat then
+        FloatVal := Double(FloatVal)
+      else if AData.Typ = dtUInt64 then
+        FloatVal := Double(UIntVal)
+      else FloatVal := Double(IntVal);
+
+      Move(FloatVal, AData.Imm, SizeOf(Double));
+    end;
+    dtBoolean: begin
+      if SrcIsFloat then
+        AData.Imm := Ord(FloatVal <> 0.0)
+      else if AData.Typ = dtUInt64 then
+        AData.Imm := Ord(UIntVal <> 0)
+      else if SrcIsString then
+        AData.Imm := Ord(Length(SrcStr) > 0)
+      else AData.Imm := Ord(IntVal <> 0);
+    end;
+    dtCurrency: begin
+      if SrcIsFloat then
+        IntVal := Trunc(FloatVal * 10000.0)
+      else if AData.Typ = dtUInt64 then
+        IntVal := Int64(UIntVal * 10000)
+      else IntVal := IntVal * 10000;
+
+      Move(IntVal, AData.Imm, SizeOf(Currency));
+    end;
+    dtAnsiString:
+      PAnsiString(@AData.Imm)^ := SrcStr;
+    dtRawString:
+      PRawByteString(@AData.Imm)^ := SrcStr;
+    dtUnicodeString:
+      PUnicodeString(@AData.Imm)^ := SrcStr;
+    dtWideString:
+      PWideString(@AData.Imm)^ := SrcStr;
+    else
+      exit(False);
+  end;
+
+  AData.Typ := AType;
+  Result := True;
 end;
 
 { TTopazIRInstruction }
@@ -255,6 +516,12 @@ end;
 
 { TTopazIRCompiler }
 
+procedure TTopazIRCompiler.CompileExpr(AExpr: TTopazExpression;
+  const ACtx: TTopazIRFunctionContext);
+begin
+
+end;
+
 procedure TTopazIRCompiler.CompileBlock(AStmt: TTopazStatement;
   const ACtx: TTopazIRFunctionContext);
 var
@@ -267,8 +534,8 @@ begin
     skBlock:
       for i := 0 to TTopazBlockStatement(AStmt).Statements.Count - 1 do
         CompileBlock(TTopazBlockStatement(AStmt).Statements[i], ACtx);
-    //skExpression:
-      //EmitExpressionToRegister(TTopazExpressionStatement(AStmt).Expression, 0, ACode, AState);
+    skExpression:
+      CompileExpr(TTopazExpressionStatement(AStmt).Expression, ACtx);
 
     else raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secIllegalExpression, []);
   end;
@@ -293,16 +560,44 @@ begin
       Data.Typ := GetTypeKind(AFuncStmt.Prototype.Params[i].ParamXType);
       Data.Ref := AFuncStmt.Prototype.Params[i].ParamRefType = prfRef;
 
-      if Data.Typ in [dtDouble, dtSingle] then
-
-      else
-        ;
+      if Data.Typ in [dtDouble, dtSingle, dtCurrency] then begin
+        if FltCnt < FLOAT_REGISTERS then begin
+          Data.Loc := dlRegister;
+          Data.Imm := FltCnt;
+          Inc(FltCnt);
+        end else begin
+          Data.Loc := dlStack;
+          Data.Imm := StkOff;
+          Inc(StkOff);
+        end;
+      end else begin
+        if IntCnt < INTEGER_REGISTERS then begin
+          Data.Loc := dlRegister;
+          Data.Imm := IntCnt;
+          Inc(IntCnt);
+        end else begin
+          Data.Loc := dlStack;
+          Data.Imm := StkOff;
+          Inc(StkOff);
+        end;
+      end;
     end;
 
   ACtx := TTopazIRFunctionContext.Create(nil, Params, AFuncStmt.Name.Term);
 
-  if Assigned(AFuncStmt.Prototype.ReturnType) then
+  if Assigned(AFuncStmt.Prototype.ReturnType) then begin
     ACtx.ReturnType := GetTypeKind(AFuncStmt.Prototype.ReturnType);
+
+    with ACtx.Variables['RESULT'] do begin
+      Name := 'RESULT';
+      IsArgument := False;
+      Lvl := 0;
+      Data.Typ := ACtx.ReturnType;
+      Data.Ref := False;
+      Data.Loc := dlRegister; // todo
+      Data.Imm := 0;
+    end;
+  end;
 
   CompileBlock(AFuncStmt.Body, ACtx);
 end;
@@ -312,15 +607,19 @@ function TTopazIRCompiler.GetExpressionDataType(const AExpr: TTopazExpression;
 
   function GetExpressionKind(const AEx: TTopazExpression): TTopazIRDataType; forward;
 
-  function GetBinaryExprKind: TTopazIRDataType;
+  function GetBinaryExprKind(const AEx: TTopazExpression): TTopazIRDataType;
   var
-    Ex: TTopazBinaryExpression absolute AExpr;
+    Ex: TTopazBinaryExpression absolute AEx;
     OKind, LKind, RKind: TTopazIRDataType;
   begin
     Result := dtInt64;
 
-    if Ex.Operation.Kind in [stkNotEqual..stkIs] then
-      exit(dtBoolean);
+    case Ex.Operation.Kind of
+      stkNotEqual..stkIs:
+        exit(dtBoolean);
+      stkDivR:
+        exit(dtDouble);
+    end;
 
     LKind := GetExpressionKind(Ex.Left);
     RKind := GetExpressionKind(Ex.Right);
@@ -338,7 +637,7 @@ function TTopazIRCompiler.GetExpressionDataType(const AExpr: TTopazExpression;
       ekUnary:
         Result := GetExpressionKind(TTopazUnaryExpression(AEx).Operand);
       ekBinary:
-        Result := GetBinaryExprKind;
+        Result := GetBinaryExprKind(AEx);
       ekAssignment:
         Result := ACtx.GetVar(TTopazAssignmentExpression(AEx).Identifier.Term, AEx).Data.Typ;
       ekComplexAssignment:
@@ -363,6 +662,309 @@ begin
 
   if Result = dtInvalid then
     raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secIllegalExpression, []);
+end;
+
+function TTopazIRCompiler.GetConstantValue(const AExpr: TTopazExpression;
+  const ACtx: TTopazIRFunctionContext; out AData: TTopazIRData): Boolean;
+
+  procedure AnalyzeLiteral;
+  var
+    Lit: TTopazXLiteralExpression absolute AExpr;
+    LData: Pointer;
+  begin
+    Result := True;
+    LData := FVM.GetObjectDataPtr(Lit.ObjectPtr);
+
+    AData.Ref := False;
+    AData.Typ := GetTypeKind(AExpr);
+    AData.Loc := dlImmediate;
+
+    case AData.Typ of
+      dtInt8:
+        AData.Imm := Int8(LData^);
+      dtInt16:
+        AData.Imm := Int16(LData^);
+      dtInt32:
+        AData.Imm := Int32(LData^);
+      dtInt64:
+        AData.Imm := Int64(LData^);
+      dtUInt8:
+        AData.Imm := UInt8(LData^);
+      dtUInt16:
+        AData.Imm := UInt16(LData^);
+      dtUInt32:
+        AData.Imm := UInt32(LData^);
+      dtUInt64:
+        AData.Imm := UInt64(LData^);
+      dtDouble:
+        Move(Double(LData^), AData.Imm, SizeOf(Double));
+      dtSingle:
+        Move(Single(LData^), AData.Imm, SizeOf(Single));
+      dtCurrency:
+        Move(Currency(LData^), AData.Imm, SizeOf(Currency));
+      dtBoolean:
+        AData.Imm := Ord(Boolean(LData^));
+      dtChar:
+        AData.Imm := Ord(Char(LData^));
+      dtWideChar:
+        AData.Imm := Ord(WideChar(LData^));
+      dtUnicodeString:
+        AData.Imm := FEmitter.GetStringLiteral(UnicodeString(LData));
+      dtInstance, dtPointer:
+        AData.Imm := PtrUInt(LData);
+      else Result := False;
+    end;
+  end;
+
+  procedure AnalyzeUnary;
+  var
+    Unary: TTopazUnaryExpression absolute AExpr;
+    LData: TTopazIRData;
+    PData: Pointer;
+  begin
+    if not GetConstantValue(Unary.Operand, ACtx, LData) then
+      exit;
+
+    Result := True;
+
+    AData.Ref := False;
+    AData.Typ := LData.Typ;
+    AData.Loc := dlImmediate;
+
+    PData := @LData.Imm;
+
+    case AData.Typ of
+      dtSingle:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PSingle(@PData)^ := -PSingle(@PData)^;
+        end;
+      dtDouble:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PDouble(@PData)^ := -PDouble(@PData)^;
+        end;
+      dtCurrency:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PCurrency(@PData)^ := -PCurrency(@PData)^;
+        end;
+      dtBoolean:
+        case Unary.Operation.Kind of
+          stkNot:
+            PBoolean(@PData)^ := not PBoolean(@PData)^;
+        end;
+      dtInt8:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PInt8(@PData)^ := -PInt8(@PData)^;
+          stkNot:
+            PInt8(@PData)^ := not PInt8(@PData)^;
+        end;
+      dtInt16:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PInt16(@PData)^ := -PInt16(@PData)^;
+          stkNot:
+            PInt16(@PData)^ := not PInt16(@PData)^;
+        end;
+      dtInt32:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PInt32(@PData)^ := -PInt32(@PData)^;
+          stkNot:
+            PInt32(@PData)^ := not PInt32(@PData)^;
+        end;
+      dtInt64:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PInt64(@PData)^ := -PInt64(@PData)^;
+          stkNot:
+            PInt64(@PData)^ := not PInt64(@PData)^;
+        end;
+      dtUInt8:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PUInt8(@PData)^ := -PUInt8(@PData)^;
+          stkNot:
+            PUInt8(@PData)^ := not PUInt8(@PData)^;
+        end;
+      dtUInt16:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PUInt16(@PData)^ := -PUInt16(@PData)^;
+          stkNot:
+            PUInt16(@PData)^ := not PUInt16(@PData)^;
+        end;
+      dtUInt32:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PUInt32(@PData)^ := -PUInt32(@PData)^;
+          stkNot:
+            PUInt32(@PData)^ := not PUInt32(@PData)^;
+        end;
+      dtUInt64:
+        case Unary.Operation.Kind of
+          stkMinus:
+            PUInt64(@PData)^ := -PUInt64(@PData)^;
+          stkNot:
+            PUInt64(@PData)^ := not PUInt64(@PData)^;
+        end;
+    end;
+
+    Move(PData^, AData.Imm, IRTypeDataSize(AData.Typ));
+  end;
+
+  procedure AnalyzeBinary;
+  var
+    Binary: TTopazBinaryExpression absolute AExpr;
+    LData, RData: TTopazIRData;
+    DTyp: TTopazIRDataType;
+  begin
+    if not GetConstantValue(Binary.Left, ACtx, LData) or not GetConstantValue(Binary.Right, ACtx, RData) then
+      exit;
+
+    AData.Ref := False;
+    DTyp := GetExpressionDataType(AExpr, ACtx);
+    AData.Typ := DTyp;
+    AData.Loc := dlImmediate;
+
+    case DTyp of
+      dtDouble, dtSingle: begin
+        AData.Typ := dtDouble;
+        IRDataConv(LData, dtDouble);
+        IRDataConv(RData, dtDouble);
+
+        case Binary.Operation.Kind of
+          stkPlus:
+            PDouble(@AData.Imm)^ := PDouble(@LData.Imm)^ + PDouble(@RData.Imm)^;
+          stkMinus:
+            PDouble(@AData.Imm)^ := PDouble(@LData.Imm)^ - PDouble(@RData.Imm)^;
+          stkAsterisk:
+            PDouble(@AData.Imm)^ := PDouble(@LData.Imm)^ * PDouble(@RData.Imm)^;
+          stkDivR, stkDivI:
+            PDouble(@AData.Imm)^ := PDouble(@LData.Imm)^ / PDouble(@RData.Imm)^;
+          stkMod:
+            PDouble(@AData.Imm)^ := PDouble(@LData.Imm)^ mod PDouble(@RData.Imm)^;
+          stkPower:
+            PDouble(@AData.Imm)^ := PDouble(@LData.Imm)^ ** PDouble(@RData.Imm)^;
+        end;
+
+        IRDataConv(AData, DTyp);
+      end;
+      dtCurrency: begin
+        IRDataConv(LData, dtCurrency);
+        IRDataConv(RData, dtCurrency);
+
+        case Binary.Operation.Kind of
+          stkPlus:
+            PCurrency(@AData.Imm)^ := PCurrency(@LData.Imm)^ + PCurrency(@RData.Imm)^;
+          stkMinus:
+            PCurrency(@AData.Imm)^ := PCurrency(@LData.Imm)^ - PCurrency(@RData.Imm)^;
+          stkAsterisk:
+            PCurrency(@AData.Imm)^ := PCurrency(@LData.Imm)^ * PCurrency(@RData.Imm)^;
+          stkDivR:
+            PCurrency(@AData.Imm)^ {%H-}:= PCurrency(@LData.Imm)^ / PCurrency(@RData.Imm)^;
+          stkDivI:
+            PCurrency(@AData.Imm)^ := PCurrency(@LData.Imm)^ div PCurrency(@RData.Imm)^;
+          stkMod:
+            PCurrency(@AData.Imm)^ := PCurrency(@LData.Imm)^ mod PCurrency(@RData.Imm)^;
+          stkPower:
+            PCurrency(@AData.Imm)^ := PCurrency(@LData.Imm)^ ** PCurrency(@RData.Imm)^;
+        end;
+      end;
+      dtInt8..dtInt64: begin
+        AData.Typ := dtInt64;
+        IRDataConv(LData, dtInt64);
+        IRDataConv(RData, dtInt64);
+
+        case Binary.Operation.Kind of
+          stkPlus:
+            PInt64(@AData.Imm)^ := PInt64(@LData.Imm)^ + PInt64(@RData.Imm)^;
+          stkMinus:
+            PInt64(@AData.Imm)^ := PInt64(@LData.Imm)^ - PInt64(@RData.Imm)^;
+          stkAsterisk:
+            PInt64(@AData.Imm)^ := PInt64(@LData.Imm)^ * PInt64(@RData.Imm)^;
+          stkDivR, stkDivI:
+            PInt64(@AData.Imm)^ := PInt64(@LData.Imm)^ div PInt64(@RData.Imm)^;
+          stkMod:
+            PInt64(@AData.Imm)^ := PInt64(@LData.Imm)^ mod PInt64(@RData.Imm)^;
+          stkPower:
+            PInt64(@AData.Imm)^ := PInt64(@LData.Imm)^ ** PInt64(@RData.Imm)^;
+          stkShl:
+            PInt64(@AData.Imm)^ := PInt64(@LData.Imm)^ shl PInt64(@RData.Imm)^;
+          stkShr:
+            PInt64(@AData.Imm)^ := PInt64(@LData.Imm)^ shr PInt64(@RData.Imm)^;
+        end;
+
+        IRDataConv(AData, DTyp);
+      end;
+      dtUInt8..dtUInt64, dtChar, dtWideChar, dtPointer: begin
+        AData.Typ := dtUInt64;
+        IRDataConv(LData, dtUInt64);
+        IRDataConv(RData, dtUInt64);
+
+        case Binary.Operation.Kind of
+          stkPlus:
+            PUInt64(@AData.Imm)^ := PUInt64(@LData.Imm)^ + PUInt64(@RData.Imm)^;
+          stkMinus:
+            PUInt64(@AData.Imm)^ := PUInt64(@LData.Imm)^ - PUInt64(@RData.Imm)^;
+          stkAsterisk:
+            PUInt64(@AData.Imm)^ := PUInt64(@LData.Imm)^ * PUInt64(@RData.Imm)^;
+          stkDivR, stkDivI:
+            PUInt64(@AData.Imm)^ := PUInt64(@LData.Imm)^ div PUInt64(@RData.Imm)^;
+          stkMod:
+            PUInt64(@AData.Imm)^ := PUInt64(@LData.Imm)^ mod PUInt64(@RData.Imm)^;
+          stkPower:
+            PUInt64(@AData.Imm)^ := PUInt64(@LData.Imm)^ ** PUInt64(@RData.Imm)^;
+          stkShl:
+            PUInt64(@AData.Imm)^ := PUInt64(@LData.Imm)^ shl PUInt64(@RData.Imm)^;
+          stkShr:
+            PUInt64(@AData.Imm)^ := PUInt64(@LData.Imm)^ shr PUInt64(@RData.Imm)^;
+        end;
+
+        IRDataConv(AData, DTyp);
+      end;
+      dtBoolean: begin
+        AData.Typ := dtBoolean;
+
+        if (LData.Typ <> dtBoolean) and (RData.Typ <> dtBoolean) then begin
+          // todo
+
+          exit;
+        end;
+
+        IRDataConv(LData, dtBoolean);
+        IRDataConv(RData, dtBoolean);
+
+        case Binary.Operation.Kind of
+          stkAnd:
+            PBoolean(@AData.Imm)^ := PBoolean(@LData.Imm)^ and PBoolean(@RData.Imm)^;
+          stkOr:
+            PBoolean(@AData.Imm)^ := PBoolean(@LData.Imm)^ or PBoolean(@RData.Imm)^;
+          stkXor:
+            PBoolean(@AData.Imm)^ := PBoolean(@LData.Imm)^ xor PBoolean(@RData.Imm)^;
+        end;
+
+        IRDataConv(AData, DTyp);
+      end;
+    end;
+  end;
+
+begin
+  Result := False;
+
+  if not Assigned(AExpr) then
+    exit;
+
+  case AExpr.Kind of
+    ekLiteral:
+      AnalyzeLiteral;
+    ekUnary:
+      AnalyzeUnary;
+    ekBinary:
+      AnalyzeBinary;
+  end;
 end;
 
 procedure TTopazIRCompiler.Optimize(constref AInstructions: TTopazIRInstructions
