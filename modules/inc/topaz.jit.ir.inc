@@ -43,7 +43,7 @@ type
   TTopazIRInstruction = record
   public
     Code: TTopazIROpCode;
-    Dest: TTopazIRData;
+    Dest, Src1, Src2: TTopazIRData;
   public
     class operator = (A, B: TTopazIRInstruction): Boolean;
   end;
@@ -56,6 +56,7 @@ type
   TTopazIRVariable = record
     Name: UnicodeString;
     Data: TTopazIRData;
+    Constant: Boolean;
     case IsArgument: Boolean of
       False: (Lvl: Integer);
       True: ();
@@ -71,10 +72,13 @@ type
 
   TTopazIRFunctionContext = class
   private
+    FFloatRegisters: SizeInt;
     FInstructions: TTopazIRInstructions;
+    FIntegerRegisters: SizeInt;
     FName: UnicodeString;
     FParent: TTopazIRFunctionContext;
     FReturnType: TTopazIRDataType;
+    FStackSize: SizeInt;
     FSubcontexts: TTopazIRFunctionContexts;
     FVariables: TTopazIRVariables;
 
@@ -86,6 +90,10 @@ type
 
     procedure Optimize(AOptimizeProc: TTopazIRInstructionsOptimizeProc);
     function GetVar(AName: TTopazSourceString; AElmt: TTopazAbstractElement): TTopazIRVariable;
+    function HasVar(AName: TTopazSourceString): Boolean; overload;
+    function HasVar(AName: TTopazSourceString; out AVariable: TTopazIRVariable): Boolean; overload;
+    function NewVar(AName: TTopazSourceString; AType: TTopazIRDataType;
+      AIsConst: Boolean = False; AByRef: Boolean = False): Boolean;
 
     property Parent: TTopazIRFunctionContext read FParent;
     property Subcontexts: TTopazIRFunctionContexts read FSubcontexts;
@@ -93,6 +101,9 @@ type
     property Variables: TTopazIRVariables read FVariables;
     property Instructions: TTopazIRInstructions read FInstructions;
     property ReturnType: TTopazIRDataType read FReturnType write FReturnType;
+    property IntegerRegisters: SizeInt read FIntegerRegisters;
+    property FloatRegisters: SizeInt read FFloatRegisters;
+    property StackSize: SizeInt read FStackSize;
   end;
 
   { TTopazIRCompiler }
@@ -448,6 +459,16 @@ begin
   for i := Low(AParams) to High(AParams) do begin
     AParams[i].IsArgument := True;
     FVariables[AParams[i].Name] := AParams[i];
+
+    case AParams[i].Data.Loc of
+      dlRegister:
+        if AParams[i].Data.Typ in [dtDouble, dtSingle, dtCurrency] then
+          Inc(FFloatRegisters)
+        else
+          Inc(FIntegerRegisters);
+      dlStack:
+        Inc(FStackSize);
+    end;
   end;
 end;
 
@@ -462,6 +483,9 @@ begin
   FVariables := TTopazIRVariables.Create();
   FInstructions := TTopazIRInstructions.Create();
   FSubcontexts := TTopazIRFunctionContexts.Create;
+  FStackSize := 0;
+  FIntegerRegisters := 0;
+  FFloatRegisters := 0;
 
   SetParams(AParams);
 end;
@@ -514,12 +538,76 @@ begin
   raise ETopazSyntaxError.Create(AElmt.StartPos, AElmt.EndPos, secIdentifierNotFound, [AName]);
 end;
 
+function TTopazIRFunctionContext.HasVar(AName: TTopazSourceString): Boolean;
+var
+  Dummy: TTopazIRVariable;
+begin
+  Result := HasVar(AName, Dummy);
+end;
+
+function TTopazIRFunctionContext.HasVar(AName: TTopazSourceString; out
+  AVariable: TTopazIRVariable): Boolean;
+begin
+  AName := TopazUpperCase(AName);
+  Result := FVariables.FindOnly(AName, AVariable);
+end;
+
+function TTopazIRFunctionContext.NewVar(AName: TTopazSourceString;
+  AType: TTopazIRDataType; AIsConst: Boolean; AByRef: Boolean): Boolean;
+var
+  V: TTopazIRVariable;
+
+  procedure AddToStack; inline;
+  begin
+    V.Data.Loc := dlStack;
+    V.Data.Imm := FStackSize;
+    Inc(FStackSize);
+  end;
+
+begin
+  AName := TopazUpperCase(AName);
+
+  if HasVar(AName) then
+    exit(False);
+
+  V.Name := AName;
+  V.Constant := AIsConst;
+  V.IsArgument := False;
+  V.Lvl := 0;
+  V.Data.Imm := 0;
+  V.Data.Typ := AType;
+  V.Data.Ref := AByRef;
+
+  if AType in [dtDouble, dtSingle, dtCurrency] then begin
+    if FFloatRegisters < FLOAT_REGISTERS then begin
+      V.Data.Loc := dlRegister;
+      V.Data.Imm := FFloatRegisters;
+      Inc(FFloatRegisters);
+    end else AddToStack;
+  end else if FIntegerRegisters < INTEGER_REGISTERS then begin
+    V.Data.Loc := dlRegister;
+    V.Data.Imm := FIntegerRegisters;
+    Inc(FIntegerRegisters);
+  end else AddToStack;
+
+  FVariables[AName] := V;
+end;
+
 { TTopazIRCompiler }
 
 procedure TTopazIRCompiler.CompileExpr(AExpr: TTopazExpression;
   const ACtx: TTopazIRFunctionContext);
+var
+  Instruction: TTopazIRInstruction;
+  ConstData: TTopazIRData;
 begin
+  if not Assigned(AExpr) then
+    exit;
 
+  if GetConstantValue(AExpr, ACtx, ConstData) then begin
+    Instruction.Code := opLoad;
+    //Instruction.Dest := ;
+  end;
 end;
 
 procedure TTopazIRCompiler.CompileBlock(AStmt: TTopazStatement;
@@ -587,16 +675,7 @@ begin
 
   if Assigned(AFuncStmt.Prototype.ReturnType) then begin
     ACtx.ReturnType := GetTypeKind(AFuncStmt.Prototype.ReturnType);
-
-    with ACtx.Variables['RESULT'] do begin
-      Name := 'RESULT';
-      IsArgument := False;
-      Lvl := 0;
-      Data.Typ := ACtx.ReturnType;
-      Data.Ref := False;
-      Data.Loc := dlRegister; // todo
-      Data.Imm := 0;
-    end;
+    ACtx.NewVar('RESULT', ACtx.ReturnType);
   end;
 
   CompileBlock(AFuncStmt.Body, ACtx);

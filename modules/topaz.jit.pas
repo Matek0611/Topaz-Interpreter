@@ -120,11 +120,15 @@ const
 implementation
 
 uses
+  Topaz.Externals.Calls, Topaz.ByteCode.Emitter,
 {$ifdef Windows}
   Windows;
+
+const
+  FILE_MAP_EXECUTE = $0020;
+
 {$else}
-  BaseUnix, Unix, UnixType,
-  Topaz.Externals.Calls, Topaz.ByteCode.Emitter;
+  BaseUnix, Unix, UnixType;
 
 const
   _SC_PAGESIZE = 30;
@@ -478,7 +482,7 @@ begin
   PByte(AWriteT)[0] := $FF;
   PByte(AWriteT)[1] := $25; // jmp qword ptr [rip + offset]
   PLongWord(PByte(AWriteT) + 2)^ := $00000000; // offset
-  InterlockedExchange(PPointer(PByte(AWriteT) + 6)^, AExecTarget);
+  InterlockedExchange64(PPtrUInt(PByte(AWriteT) + 6)^, PtrUInt(AExecTarget));
   {$endif}
 
   {$ifdef CPUAARCH64}

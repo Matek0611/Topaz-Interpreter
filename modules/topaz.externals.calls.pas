@@ -227,12 +227,6 @@ begin
   Registers.StackSize := Length(Registers.Stack);
 end;
 
-//function CreateExternalCallback(ACallback: TTopazXObject;
-//  AVM: TTopazXVirtualMachine): Pointer;
-//begin
-//
-//end;
-
 {$if defined(CPUX86_64)}
 
 procedure PerformNativeExternalCall(

@@ -126,7 +126,7 @@ type
     function EmitBlock(const AStmt: TTopazBlockStatement;
       var AState: TTopazX64EmitterState): TTopazJITCode;
   public
-    function Emit(AStatement: TTopazFuncDeclStatement): TTopazJITCode; override;
+    function Emit2(AStatement: TTopazFuncDeclStatement): TTopazJITCode;
   end;
 
 { TTopazX64EmitterStateVariable }
@@ -248,7 +248,7 @@ begin
     ;
 end;
 
-function TTopazX64Emitter.Emit(AStatement: TTopazFuncDeclStatement
+function TTopazX64Emitter.Emit2(AStatement: TTopazFuncDeclStatement
   ): TTopazJITCode;
 var
   state: TTopazX64EmitterState;
