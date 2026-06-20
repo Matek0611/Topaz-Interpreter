@@ -5835,7 +5835,6 @@ var
   GlobalD3D11DeviceContext: ID3D11DeviceContext = nil;
   GlobalD2DFactory: ID2D1Factory1 = nil;
   GlobalD2DDevice: ID2D1Device = nil;
-  GlobalD2DDeviceContext: ID2D1DeviceContext = nil;
   GlobalDXGIDevice: IDXGIDevice = nil;
   GlobalDXGIFactory: IDXGIFactory7 = nil;
   GlobalDCompositionDevice: IDCompositionDesktopDevice = nil;
@@ -5970,6 +5969,7 @@ type
   TTopazWin32DXContext = record
   public
     WindowHandle: THandle;
+    D2DContext: ID2D1DeviceContext;
     SwapChain: IDXGISwapChain1;
     DCompTarget: IDCompositionTarget;
     DCompVisual: IDCompositionVisual2;
@@ -6008,6 +6008,8 @@ begin
     GlobalD3D11Device, @Desc, nil, SwapChain
   );
 
+  GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2DContext);
+
   GlobalDCompositionDevice.CreateTargetForHwnd(WindowHandle, True, DCompTarget);
   GlobalDCompositionDevice.CreateVisual(DCompVisual);
 
@@ -6024,6 +6026,7 @@ begin
   DCompTarget := nil;
   DCompVisual := nil;
   D2DTarget := nil;
+  D2DContext := nil;
 end;
 
 procedure TTopazWin32DXContext.Resize(AWidth, AHeight: SizeInt);
@@ -6031,10 +6034,10 @@ var
   Surface: IDXGISurface;
   BProps: TD2D1_BITMAP_PROPERTIES1;
 begin
-  if (AWidth <= 0) or (AHeight <= 0) then
+  if (AWidth <= 0) or (AHeight <= 0) or not Assigned(D2DContext) then
     exit;
 
-  GlobalD2DDeviceContext.SetTarget(nil);
+  D2DContext.SetTarget(nil);
   D2DTarget := nil;
   SwapChain.ResizeBuffers(0, AWidth, AHeight, DXGI_FORMAT_UNKNOWN, 0);
   SwapChain.GetBuffer(0, IDXGISurface, Surface);
@@ -6048,29 +6051,31 @@ begin
   BProps.dpiX := GetDpiForWindow(WindowHandle);
   BProps.dpiY := BProps.dpiX;
 
-  GlobalD2DDeviceContext.CreateBitmapFromDxgiSurface(Surface, BProps, D2DTarget);
+  D2DContext.CreateBitmapFromDxgiSurface(Surface, BProps, D2DTarget);
 end;
 
 procedure TTopazWin32DXContext.BeginPaint;
-//var brush: ID2D1SolidColorBrush;
+var
+  Brush: ID2D1SolidColorBrush;
 begin
-  if not Assigned(GlobalD2DDeviceContext) then
+  if not Assigned(D2DContext) then
     exit;
 
-  GlobalD2DDeviceContext.SetTarget(D2DTarget);
-  GlobalD2DDeviceContext.BeginDraw();
+  D2DContext.SetTarget(D2DTarget);
+  D2DContext.BeginDraw();
+  D2DContext.Clear(ColorF(0, 0, 0, 0));
 
   // drawing test
-  //GlobalD2DDeviceContext.CreateSolidColorBrush(ColorF(0.3, 0.5, 0.7), nil, brush);
-  //GlobalD2DDeviceContext.FillRectangle(TD2D1_RECT_F.Create(520, 20, 530, 40), brush);
+  D2DContext.CreateSolidColorBrush(ColorF(0.9, 0.5, 0.7, 0.15), nil, Brush);
+  D2DContext.FillRectangle(TD2D1_RECT_F.Create(20, 20, 90, 100), Brush);
 end;
 
 procedure TTopazWin32DXContext.EndPaint;
 begin
-  if not Assigned(SwapChain) or not Assigned(GlobalD2DDeviceContext) then
+  if not Assigned(SwapChain) or not Assigned(D2DContext) then
     exit;
 
-  GlobalD2DDeviceContext.EndDraw();
+  D2DContext.EndDraw();
   SwapChain.Present(1, 0);
 end;
 
@@ -6296,6 +6301,9 @@ begin
       hd := BeginPaint(AHandle, pstruct{%H-});
       obrush := SelectObject(hd, GetStockObject(DC_BRUSH));
 
+      bgbrush := GetStockObject(IfThen(weDark in Self^.Effects, BLACK_BRUSH, WHITE_BRUSH));
+      FillRect(hd, pstruct.rcPaint, bgbrush);
+
       if (weBlur in Self^.Effects) and Self^.Color.HasTransparency then begin
         bgbrush := GetStockObject(BLACK_BRUSH);
         FillRect(hd, pstruct.rcPaint, bgbrush);
@@ -6393,6 +6401,10 @@ begin
       UpdateEventMousePosition;
       Self^.Base.SendEvent(EventEx);
     end;
+    WM_NCACTIVATE: begin
+      if Assigned(Self) and not Self^.Focusable then
+        exit(DefWindowProc(AHandle, AMessage, 1, ALParam));
+    end;
     WM_SETCURSOR: begin
       SetCursor(LoadCursor(0, IDC_ARROW));
 
@@ -6414,7 +6426,7 @@ begin
 
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Resize(wrect.Width, wrect.Height);
 
-      InvalidateRect(AHandle, wrect, true);
+      InvalidateRect(AHandle, wrect, True);
 
       Self^.Base.Box.Width := Round(DescaleValue(Self^.Base.Handle, wrect.Width));
       Self^.Base.Box.Height := Round(DescaleValue(Self^.Base.Handle, wrect.Height));
@@ -6541,7 +6553,14 @@ begin
       if Self^.Base.SendEvent(EventEx) then
         exit(0);
     end;
+    WM_DPICHANGED: begin
+      GetClientRect(AHandle, wrect);
+      InvalidateRect(AHandle, wrect, True);
 
+      Self^.Base.SendEvent(TTopazUIEvent.Create(uieDPIChanged, Self));
+    end;
+    WM_WINDOWPOSCHANGED:
+      InvalidateRect(AHandle, nil, False);
 
   end;
 
@@ -6551,7 +6570,14 @@ end;
 type
 
   TTopazWin32MenuItemNode = class;
-  TTopazWin32MenuItemNodes = class(specialize TFPGObjectList<TTopazWin32MenuItemNode>);
+
+  TTopazWin32MenuItemNodes = class(specialize TFPGObjectList<TTopazWin32MenuItemNode>)
+  private
+    FWindow: PTopazUIWindow;
+  public
+    constructor Create; reintroduce;
+    destructor Destroy; override;
+  end;
 
   { TTopazWin32MenuItemNode }
 
@@ -6573,8 +6599,27 @@ type
   { TTopazWin32ContextMenuMetadata }
 
   TTopazWin32ContextMenuMetadata = packed record
-    DXContext: TTopazWin32DXContext;
+  public
+    Nodes: TTopazWin32MenuItemNodes;
+  public
+    procedure Init;
+    procedure Done;
   end;
+
+{ TTopazWin32MenuItemNodes }
+
+constructor TTopazWin32MenuItemNodes.Create;
+begin
+  inherited Create(True);
+end;
+
+destructor TTopazWin32MenuItemNodes.Destroy;
+begin
+  if Assigned(FWindow) then
+    TopazApplication^.RemoveWindow(FWindow);
+
+  inherited Destroy;
+end;
 
 { TTopazWin32MenuItemNode }
 
@@ -6584,7 +6629,7 @@ begin
   inherited Create;
 
   FContextItem := AItemPtr;
-  FSubnodes := TTopazWin32MenuItemNodes.Create();
+  FSubnodes := TTopazWin32MenuItemNodes.Create;
 end;
 
 destructor TTopazWin32MenuItemNode.Destroy;
@@ -6594,9 +6639,16 @@ begin
   inherited Destroy;
 end;
 
-function TopazContextMenuWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
-begin
+{ TTopazWin32ContextMenuMetadata }
 
+procedure TTopazWin32ContextMenuMetadata.Init;
+begin
+  Nodes := TTopazWin32MenuItemNodes.Create;
+end;
+
+procedure TTopazWin32ContextMenuMetadata.Done;
+begin
+  Nodes.Free;
 end;
 
 { UI I/F }
@@ -6692,7 +6744,6 @@ procedure InitializeUI;
     if not Succeeded(GlobalD2DFactory.CreateDevice(GlobalDXGIDevice, GlobalD2DDevice)) then
       exit;
 
-    GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, GlobalD2DDeviceContext);
     CreateDXGIFactory2(0, IDXGIFactory7, GlobalDXGIFactory);
     DCompositionCreateDevice2(GlobalDXGIDevice, IDCompositionDesktopDevice, GlobalDCompositionDevice);
   end;
@@ -6715,7 +6766,6 @@ begin
   GlobalDXGIFactory := nil;
   GlobalD2DFactory := nil;
   GlobalD2DDevice := nil;
-  GlobalD2DDeviceContext := nil;
   GlobalDCompositionDevice := nil;
 
   UnregisterClassW(TOPAZ_WND_CLASS_NAME, HINSTANCE);
@@ -6730,14 +6780,12 @@ begin
   Items := nil;
 
   New(PTopazWin32ContextMenuMetadata(Metadata));
-
-
+  PTopazWin32ContextMenuMetadata(Metadata)^.Init;
 end;
 
 procedure TTopazUIContextMenu.Done;
 begin
-
-
+  PTopazWin32ContextMenuMetadata(Metadata)^.Done;
   Dispose(PTopazWin32ContextMenuMetadata(Metadata));
 end;
 
@@ -6818,7 +6866,8 @@ begin
   Border.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
   Border.Visible := true;
 
-  Resizeable := true;
+  Resizeable := True;
+  Focusable := True;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
   Effects := [];

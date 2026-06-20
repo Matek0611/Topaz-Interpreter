@@ -28,6 +28,7 @@ type
   PRawByteString = ^RawByteString;
   RawPointerArray = array of Pointer;
   TBooleanArray = packed array of Boolean;
+  PBooleanArray = ^TBooleanArray;
   TByteArray = packed array of Byte;
   TTopazXRuntimeCode = TTopazVirtualByteCode;
   TTopazJITCode = TByteArray;

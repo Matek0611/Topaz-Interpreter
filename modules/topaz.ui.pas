@@ -55,7 +55,7 @@ type
     // drawing events
     uiePaint,
     // window events
-    uieHitTest, uieCloseQuery,
+    uieHitTest, uieCloseQuery, uieDPIChanged,
     // bounds events
     uieResized, uieResizing, uieMoved, uieMoving,
     // mouse events
@@ -291,6 +291,7 @@ type
     Parent: PTopazUIWindow;
     Titlebar: TTopazUIWindowTitlebar;
     Resizeable: Boolean;
+    Focusable: Boolean;
     Border: TTopazUIWindowBorder;
     Color: TTopazUIColor;
     Effects: TTopazUIWindowEffects;
@@ -303,7 +304,7 @@ type
 
     procedure Update(AParts: TTopazUIWindowUpdateParts);
 
-    procedure Center(ARelativeToParent: Boolean = false);
+    procedure Center(ARelativeToParent: Boolean = False);
     procedure Show;
 
     function ScaleValue(AValue: Int64): Int64; overload;
