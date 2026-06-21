@@ -5839,6 +5839,11 @@ var
   GlobalDXGIFactory: IDXGIFactory7 = nil;
   GlobalDCompositionDevice: IDCompositionDesktopDevice = nil;
 
+function TopazColorToD2DColor(AColor: TTopazUIColor): TD2D_COLOR_F;
+begin
+  Result.Init(AColor shr 8, (AColor and $FF) / $FF);
+end;
+
 { Window }
 
 type
@@ -5948,8 +5953,12 @@ type
 
   PGESTURECONFIG = ^GESTURECONFIG;
 
+  DPI_AWARENESS_CONTEXT = HANDLE;
+
 var
   GetDpiForWindow: function (AHandle: HWND): UINT; stdcall;
+  SetThreadDpiAwarenessContext: function (AValue: DPI_AWARENESS_CONTEXT): BOOL; stdcall;
+  GetThreadDpiAwarenessContext: function: DPI_AWARENESS_CONTEXT; stdcall;
   MonitorFromWindow: function (AHandle: HWND; AFlags: DWORD): HMONITOR; stdcall;
   GetMonitorInfo: function (AMonitor: HMONITOR; AInfo: Pointer): BOOL; stdcall;
   IsTouchWindow: function (AHandle: HWND; AFlags: PULONG): BOOL; stdcall;
@@ -5964,16 +5973,20 @@ var
 
 type
 
+  TTopazWin32DXContextPaintProc = procedure (constref AContext: ID2D1DeviceContext);
+
   { TTopazWin32DXContext }
 
   TTopazWin32DXContext = record
   public
     WindowHandle: THandle;
+    WindowData: PTopazUIWindow;
     D2DContext: ID2D1DeviceContext;
     SwapChain: IDXGISwapChain1;
     DCompTarget: IDCompositionTarget;
     DCompVisual: IDCompositionVisual2;
     D2DTarget: ID2D1Bitmap1;
+    OnPaint: TTopazWin32DXContextPaintProc;
   public
     procedure Init(const AHWND: THandle);
     procedure Done;
@@ -5991,6 +6004,8 @@ var
   Desc: TDXGI_SWAP_CHAIN_DESC1;
 begin
   WindowHandle := AHWND;
+  WindowData := TopazApplication^.FindWindow(AHWND);
+  OnPaint := nil;
 
   GetClientRect(WindowHandle, WRect{%H-});
 
@@ -6056,6 +6071,7 @@ end;
 
 procedure TTopazWin32DXContext.BeginPaint;
 var
+  WRect: TRect;
   Brush: ID2D1SolidColorBrush;
 begin
   if not Assigned(D2DContext) then
@@ -6065,9 +6081,15 @@ begin
   D2DContext.BeginDraw();
   D2DContext.Clear(ColorF(0, 0, 0, 0));
 
-  // drawing test
-  D2DContext.CreateSolidColorBrush(ColorF(0.9, 0.5, 0.7, 0.15), nil, Brush);
-  D2DContext.FillRectangle(TD2D1_RECT_F.Create(20, 20, 90, 100), Brush);
+  GetClientRect(WindowHandle, WRect{%H-});
+  WRect.Width := WRect.Width;
+  WRect.Height := WRect.Height;
+
+  D2DContext.CreateSolidColorBrush(TopazColorToD2DColor(WindowData^.Color), nil, Brush);
+  D2DContext.FillRectangle(TD2D1_RECT_F.Create(0, 0, WRect.Width, WRect.Height), Brush);
+
+  if Assigned(OnPaint) then
+    OnPaint(D2DContext);
 end;
 
 procedure TTopazWin32DXContext.EndPaint;
@@ -6119,6 +6141,13 @@ const
   GID_TWOFINGERTAP = 6;
   GID_PRESSANDTAP = 7;
 
+  DPI_AWARENESS_CONTEXT_UNAWARE = DPI_AWARENESS_CONTEXT(-1);
+  DPI_AWARENESS_CONTEXT_SYSTEM_AWARE = DPI_AWARENESS_CONTEXT(-2);
+  DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE = DPI_AWARENESS_CONTEXT(-3);
+  DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = DPI_AWARENESS_CONTEXT(-4);
+
+  WM_GETDPISCALEDSIZE = $02E4;
+
   TOPAZ_WND_CLASS_NAME: PWideChar = 'TopazWindowClass';
 
   TOPAZ_WND_BORDER_STYLE_BASE = WS_CLIPCHILDREN or WS_CLIPSIBLINGS;
@@ -6155,22 +6184,22 @@ end;
 
 function IsWindowMaximized(AHandle: HWND): Boolean;
 var
-  plc: WINDOWPLACEMENT;
+  Plc: WINDOWPLACEMENT;
 begin
-  FillChar(plc{%H-}, SizeOf(plc), 0);
-  plc.length := SizeOf(plc);
+  FillChar(Plc{%H-}, SizeOf(Plc), 0);
+  Plc.length := SizeOf(Plc);
 
-  Result := GetWindowPlacement(AHandle, plc) and (plc.showCmd = SW_SHOWMAXIMIZED);
+  Result := GetWindowPlacement(AHandle, Plc) and (Plc.showCmd = SW_SHOWMAXIMIZED);
 end;
 
 procedure WindowFrameChanged(AHandle: HWND);
 var
-  wrect: TRect;
+  WRect: TRect;
 begin
-  GetWindowRect(AHandle, wrect{%H-});
-  SetWindowPos(AHandle, 0, wrect.Left, wrect.Top,
-    wrect.Right - wrect.Left, wrect.Bottom - wrect.Top,
-    SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE);
+  GetWindowRect(AHandle, WRect{%H-});
+  SetWindowPos(AHandle, 0, WRect.Left, WRect.Top,
+    WRect.Right - WRect.Left, WRect.Bottom - WRect.Top,
+    SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE);
 end;
 
 procedure UpdateWindowStyle(AHandle: HWND; AStyle, AStyleMask: LONG_PTR);
@@ -6236,20 +6265,20 @@ const
 var
   Self: PTopazUIWindow = nil;
   i: SizeInt;
-  pstruct: TPAINTSTRUCT;
-  hd: HDC;
-  bgbrush: HBRUSH;
-  padding: LongInt;
-  ncparams: PNCCALCSIZEPARAMS;
-  sframe: TSize;
-  wrect: TRect;
-  obrush: HGDIOBJ;
+  PStruct: TPAINTSTRUCT;
+  HD: HDC;
+  BgBrush: HBRUSH;
+  Padding: LongInt;
+  NcParams: PNCCALCSIZEPARAMS;
+  SFrame: TSize;
+  WRect: TRect;
+  OBrush: HGDIOBJ;
   EventEx: TTopazUIEvent;
-  fullexit: Boolean;
-  ginfo: GESTUREINFO;
-  tpointerscount: UINT32 = 100;
-  tinputs: array of TOUCHINPUT = nil;
-  tpointers: array[0..99] of TPOINTER_TOUCH_INFO;
+  FullExit: Boolean;
+  GsInfo: GESTUREINFO;
+  TiPointersCount: UINT32 = 100;
+  TiInputs: array of TOUCHINPUT = nil;
+  TiPointers: array[0..99] of TPOINTER_TOUCH_INFO;
 
   procedure UpdateEventMousePosition;
   begin
@@ -6277,20 +6306,20 @@ begin
     WM_DESTROY: begin
       Self^.Base.SendEvent(TTopazUIEvent.Create(uieDestroy, Self));
 
-      fullexit := not Assigned(Self) or not Assigned(Self^.Application) or (Length(Self^.Application^.Windows) <= 1);
+      FullExit := not Assigned(Self) or not Assigned(Self^.Application) or (Length(Self^.Application^.Windows) <= 1);
 
       if Assigned(Self) and Assigned(Self^.Application) then
         Self^.Application^.RemoveWindow(Self);
 
-      if fullexit then
+      if FullExit then
         PostQuitMessage(0);
 
       exit(0);
     end;
     WM_CLOSE: begin
-      fullexit := true;
+      FullExit := True;
 
-      if not Self^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, Self, @fullexit)) or fullexit then
+      if not Self^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, Self, @FullExit)) or FullExit then
         DestroyWindow(Self^.Base.Handle);
 
       exit(0);
@@ -6298,31 +6327,33 @@ begin
     WM_ERASEBKGND:
       exit(1);
     WM_PAINT: if Assigned(Self) then begin
-      hd := BeginPaint(AHandle, pstruct{%H-});
-      obrush := SelectObject(hd, GetStockObject(DC_BRUSH));
+      HD := BeginPaint(AHandle, PStruct{%H-});
+      OBrush := SelectObject(HD, GetStockObject(DC_BRUSH));
 
-      bgbrush := GetStockObject(IfThen(weDark in Self^.Effects, BLACK_BRUSH, WHITE_BRUSH));
-      FillRect(hd, pstruct.rcPaint, bgbrush);
+      if Self^.Effects * [weBlur, weBackdrop] = [] then begin
+        BgBrush := GetStockObject(IfThen(weDark in Self^.Effects, BLACK_BRUSH, WHITE_BRUSH));
+        FillRect(HD, PStruct.rcPaint, BgBrush);
+      end;
 
       if (weBlur in Self^.Effects) and Self^.Color.HasTransparency then begin
-        bgbrush := GetStockObject(BLACK_BRUSH);
-        FillRect(hd, pstruct.rcPaint, bgbrush);
+        BgBrush := GetStockObject(BLACK_BRUSH);
+        FillRect(HD, PStruct.rcPaint, BgBrush);
       end else begin
-        bgbrush := CreateSolidBrush(TopazToColorRef(Self^.Color));
-        FillRect(hd, pstruct.rcPaint, bgbrush);
-        DeleteObject(bgbrush);
+        BgBrush := CreateSolidBrush(TopazToColorRef(Self^.Color));
+        FillRect(HD, PStruct.rcPaint, BgBrush);
+        DeleteObject(BgBrush);
       end;
 
       if (Self^.Border.Style <> wbsPlain) and Assigned(Self^.Application) then begin
-        bgbrush := GetStockObject(BLACK_BRUSH);
-        FillRect(hd, TRect.Create(pstruct.rcPaint.Left, pstruct.rcPaint.Top, pstruct.rcPaint.Right, pstruct.rcPaint.Top + Self^.ScaleValue(Self^.Base.Box.Padding.Top)), bgbrush);
-        FillRect(hd, TRect.Create(pstruct.rcPaint.Left, pstruct.rcPaint.Bottom - Self^.ScaleValue(Self^.Base.Box.Padding.Bottom), pstruct.rcPaint.Right, pstruct.rcPaint.Bottom), bgbrush);
-        FillRect(hd, TRect.Create(pstruct.rcPaint.Left, pstruct.rcPaint.Top, pstruct.rcPaint.Left + Self^.ScaleValue(Self^.Base.Box.Padding.Left), pstruct.rcPaint.Bottom), bgbrush);
-        FillRect(hd, TRect.Create(pstruct.rcPaint.Right - Self^.ScaleValue(Self^.Base.Box.Padding.Right), pstruct.rcPaint.Top, pstruct.rcPaint.Right, pstruct.rcPaint.Bottom), bgbrush);
+        BgBrush := GetStockObject(BLACK_BRUSH);
+        FillRect(HD, TRect.Create(PStruct.rcPaint.Left, PStruct.rcPaint.Top, PStruct.rcPaint.Right, PStruct.rcPaint.Top + Self^.ScaleValue(Self^.Base.Box.Padding.Top)), BgBrush);
+        FillRect(HD, TRect.Create(PStruct.rcPaint.Left, PStruct.rcPaint.Bottom - Self^.ScaleValue(Self^.Base.Box.Padding.Bottom), PStruct.rcPaint.Right, PStruct.rcPaint.Bottom), BgBrush);
+        FillRect(HD, TRect.Create(PStruct.rcPaint.Left, PStruct.rcPaint.Top, PStruct.rcPaint.Left + Self^.ScaleValue(Self^.Base.Box.Padding.Left), PStruct.rcPaint.Bottom), BgBrush);
+        FillRect(HD, TRect.Create(PStruct.rcPaint.Right - Self^.ScaleValue(Self^.Base.Box.Padding.Right), PStruct.rcPaint.Top, PStruct.rcPaint.Right, PStruct.rcPaint.Bottom), BgBrush);
       end;
 
-      SelectObject(hd, obrush);
-      EndPaint(AHandle, pstruct);
+      SelectObject(HD, OBrush);
+      EndPaint(AHandle, PStruct);
 
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.BeginPaint;
       try
@@ -6331,29 +6362,31 @@ begin
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.EndPaint;
       end;
 
+      InvalidateRect(Self^.Base.Handle, nil , False);
+
       Result := 0;
       exit;
     end;
     WM_NCCALCSIZE:
     if (AWParam <> 0) and Assigned(Self) and (Self^.Border.Style <> wbsPlain) and (not Self^.Titlebar.Visible) then begin
-      padding := 1;
-      ncparams := {%H-}PNCCALCSIZEPARAMS(ALParam);
-      sframe := TSize.Create(
+      Padding := 1;
+      NcParams := {%H-}PNCCALCSIZEPARAMS(ALParam);
+      SFrame := TSize.Create(
         Self^.ScaleValue(GetSystemMetrics(SM_CXFRAME)),
         Self^.ScaleValue(GetSystemMetrics(SM_CYFRAME))
       );
 
-      ncparams^.rgrc[0].Right -= padding;
-      ncparams^.rgrc[0].Left += padding;
-      ncparams^.rgrc[0].Bottom -= padding;
+      NcParams^.rgrc[0].Right -= Padding;
+      NcParams^.rgrc[0].Left += Padding;
+      NcParams^.rgrc[0].Bottom -= Padding;
 
       if IsWindowMaximized(AHandle) then
-        ncparams^.rgrc[0].Top += Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
+        NcParams^.rgrc[0].Top += Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
 
       exit(0);
     end;
     WM_NCHITTEST: if Assigned(Self) then begin
-      padding := Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
+      Padding := Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
       Self^.MousePosition := TPoint.Create(GET_X_LPARAM(ALParam), GET_Y_LPARAM(ALParam));
       ScreenToClient(AHandle, Self^.MousePosition);
 
@@ -6369,30 +6402,30 @@ begin
           exit(DefWindowProcW(AHandle, AMessage, AWParam, ALParam));
       end;
 
-      GetClientRect(AHandle, wrect{%H-});
-      wrect.Left += Self^.ScaleValue(Self^.Base.Box.Padding.Left + GetSystemMetrics(SM_CXFRAME));
-      wrect.Top += Self^.ScaleValue(Self^.Base.Box.Padding.Top + GetSystemMetrics(SM_CYFRAME));
-      wrect.Right -= Self^.ScaleValue(Self^.Base.Box.Padding.Right + GetSystemMetrics(SM_CXFRAME));
-      wrect.Bottom -= Self^.ScaleValue(Self^.Base.Box.Padding.Bottom + GetSystemMetrics(SM_CYFRAME));
-      wrect.Inflate(-padding, -padding);
+      GetClientRect(AHandle, WRect{%H-});
+      WRect.Left += Self^.ScaleValue(Self^.Base.Box.Padding.Left + GetSystemMetrics(SM_CXFRAME));
+      WRect.Top += Self^.ScaleValue(Self^.Base.Box.Padding.Top + GetSystemMetrics(SM_CYFRAME));
+      WRect.Right -= Self^.ScaleValue(Self^.Base.Box.Padding.Right + GetSystemMetrics(SM_CXFRAME));
+      WRect.Bottom -= Self^.ScaleValue(Self^.Base.Box.Padding.Bottom + GetSystemMetrics(SM_CYFRAME));
+      WRect.Inflate(-Padding, -Padding);
 
-      if Self^.MousePosition.X < wrect.Left then begin
-        if Self^.MousePosition.Y < wrect.Top then
+      if Self^.MousePosition.X < WRect.Left then begin
+        if Self^.MousePosition.Y < WRect.Top then
           exit(HTTOPLEFT)
-        else if Self^.MousePosition.Y > wrect.Bottom then
+        else if Self^.MousePosition.Y > WRect.Bottom then
           exit(HTBOTTOMLEFT)
         else
           exit(HTLEFT);
-      end else if Self^.MousePosition.X > wrect.Right then begin
-        if Self^.MousePosition.Y < wrect.Top then
+      end else if Self^.MousePosition.X > WRect.Right then begin
+        if Self^.MousePosition.Y < WRect.Top then
           exit(HTTOPRIGHT)
-        else if Self^.MousePosition.Y > wrect.Bottom then
+        else if Self^.MousePosition.Y > WRect.Bottom then
           exit(HTBOTTOMRIGHT)
         else
           exit(HTRIGHT);
-      end else if Self^.MousePosition.Y < wrect.Top then
+      end else if Self^.MousePosition.Y < WRect.Top then
         exit(HTTOP)
-      else if Self^.MousePosition.Y > wrect.Bottom then
+      else if Self^.MousePosition.Y > WRect.Bottom then
         exit(HTBOTTOM)
       else exit(HTCLIENT);
     end;
@@ -6410,11 +6443,11 @@ begin
 
     end;
     WM_MOVE, WM_MOVING: begin
-      GetWindowRect(AHandle, wrect);
-      InvalidateRect(AHandle, wrect, true);
+      GetWindowRect(AHandle, WRect);
+      InvalidateRect(AHandle, WRect, true);
 
-      Self^.Base.Box.Left := Round(DescaleValue(Self^.Base.Handle, wrect.Left));
-      Self^.Base.Box.Top := Round(DescaleValue(Self^.Base.Handle, wrect.Top));
+      Self^.Base.Box.Left := Round(DescaleValue(Self^.Base.Handle, WRect.Left));
+      Self^.Base.Box.Top := Round(DescaleValue(Self^.Base.Handle, WRect.Top));
 
       EventEx := TTopazUIEvent.Create(specialize IfThen<TTopazUIEventType>(AMessage = WM_MOVE, uieMoved, uieMoving), Self);
       EventEx.GlobalOrigin := TPoint.Create(Self^.Base.Box.Left, Self^.Base.Box.Top);
@@ -6422,14 +6455,14 @@ begin
       Self^.Base.SendEvent(EventEx);
     end;
     WM_SIZE, WM_SIZING: begin
-      GetClientRect(AHandle, wrect);
+      GetClientRect(AHandle, WRect);
 
-      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Resize(wrect.Width, wrect.Height);
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Resize(WRect.Width, WRect.Height);
 
-      InvalidateRect(AHandle, wrect, True);
+      InvalidateRect(AHandle, WRect, True);
 
-      Self^.Base.Box.Width := Round(DescaleValue(Self^.Base.Handle, wrect.Width));
-      Self^.Base.Box.Height := Round(DescaleValue(Self^.Base.Handle, wrect.Height));
+      Self^.Base.Box.Width := Round(DescaleValue(Self^.Base.Handle, WRect.Width));
+      Self^.Base.Box.Height := Round(DescaleValue(Self^.Base.Handle, WRect.Height));
 
       EventEx := TTopazUIEvent.Create(specialize IfThen<TTopazUIEventType>(AMessage = WM_SIZE, uieResized, uieResizing), Self);
       EventEx.Dimensions := TPoint.Create(Self^.Base.Box.Width, Self^.Base.Box.Height);
@@ -6460,14 +6493,14 @@ begin
     WM_TOUCH:
     if Assigned(Self) and (Self^.Base.TouchMode = etmAdvanced) then begin
       EventEx := TTopazUIEvent.Create(uieTouch, Self);
-      SetLength(tinputs, AWParam);
+      SetLength(TiInputs, AWParam);
 
-      if GetTouchInputInfo(ALParam, AWParam, @tinputs[0], SizeOf(TOUCHINPUT)) then
+      if GetTouchInputInfo(ALParam, AWParam, @TiInputs[0], SizeOf(TOUCHINPUT)) then
       try
         SetLength(EventEx.Touches, AWParam);
 
         for i := 0 to AWParam - 1 do
-        with tinputs[i] do begin
+        with TiInputs[i] do begin
           if (dwFlags and TOUCHEVENTF_DOWN) <> 0 then
             EventEx.Touches[i].&Type := ettBegin
           else if (dwFlags and TOUCHEVENTF_MOVE) <> 0 then
@@ -6488,28 +6521,28 @@ begin
     WM_POINTERDOWN, WM_POINTERUPDATE, WM_POINTERUP:
     if Assigned(Self) and (Self^.Base.TouchMode = etmAdvanced)
       and Assigned(GetPointerFrameTouchInfo)
-      and GetPointerFrameTouchInfo(AWParam and $FFFF, tpointerscount, @tpointers[0]) then begin
+      and GetPointerFrameTouchInfo(AWParam and $FFFF, TiPointersCount, @TiPointers[0]) then begin
 
       EventEx := TTopazUIEvent.Create(uieTouch, Self);
-      tpointerscount := Min(Length(tpointers), tpointerscount);
-      SetLength(EventEx.Touches, tpointerscount);
+      TiPointersCount := Min(Length(TiPointers), TiPointersCount);
+      SetLength(EventEx.Touches, TiPointersCount);
 
-      for i := 0 to tpointerscount-1 do
+      for i := 0 to TiPointersCount-1 do
       with EventEx.Touches[i] do begin
-        if (tpointers[i].pointerInfo.pointerFlags and POINTER_FLAG_DOWN) <> 0 then
+        if (TiPointers[i].pointerInfo.pointerFlags and POINTER_FLAG_DOWN) <> 0 then
           &Type := ettBegin
-        else if (tpointers[i].pointerInfo.pointerFlags and POINTER_FLAG_UP) <> 0 then
+        else if (TiPointers[i].pointerInfo.pointerFlags and POINTER_FLAG_UP) <> 0 then
           &Type := ettEnd
-        else if (tpointers[i].pointerInfo.pointerFlags and POINTER_FLAG_UPDATE) <> 0 then
+        else if (TiPointers[i].pointerInfo.pointerFlags and POINTER_FLAG_UPDATE) <> 0 then
           &Type := ettUpdate
-        else if (tpointers[i].pointerInfo.pointerFlags and POINTER_FLAG_CANCELED) <> 0 then
+        else if (TiPointers[i].pointerInfo.pointerFlags and POINTER_FLAG_CANCELED) <> 0 then
           &Type := ettCancel
         else &Type := ettNone;
 
-        ScreenOrigin := tpointers[i].pointerInfo.ptPixelLocation;
-        Radius := TPointF.Create(tpointers[i].rcContact.Width / 2, tpointers[i].rcContact.Height / 2);
-        Rotation := tpointers[i].orientation;
-        Force := tpointers[i].pressure / 1024;
+        ScreenOrigin := TiPointers[i].pointerInfo.ptPixelLocation;
+        Radius := TPointF.Create(TiPointers[i].rcContact.Width / 2, TiPointers[i].rcContact.Height / 2);
+        Rotation := TiPointers[i].orientation;
+        Force := TiPointers[i].pressure / 1024;
       end;
 
       Self^.Base.SendEvent(EventEx);
@@ -6521,25 +6554,25 @@ begin
     WM_GESTURE:
     if Assigned(Self) and (Self^.Base.TouchMode = etmSimple) then begin
       EventEx := TTopazUIEvent.Create(uieGesture, Self);
-      ZeroMemory(@ginfo, SizeOf(GESTUREINFO));
-      ginfo.cbSize := SizeOf(GESTUREINFO);
+      ZeroMemory(@GsInfo, SizeOf(GESTUREINFO));
+      GsInfo.cbSize := SizeOf(GESTUREINFO);
 
-      if GetGestureInfo(ALParam, ginfo) then
+      if GetGestureInfo(ALParam, GsInfo) then
       try
-        case ginfo.dwID of
+        case GsInfo.dwID of
           GID_BEGIN:
             EventEx.Gesture.&Type := egStart;
           GID_END:
             EventEx.Gesture.&Type := egEnd;
           GID_ZOOM: begin
             EventEx.Gesture.&Type := egZoom;
-            EventEx.Gesture.Scale := UINT(ginfo.ullArguments) / 100;
+            EventEx.Gesture.Scale := UINT(GsInfo.ullArguments) / 100;
           end;
           GID_PAN:
             EventEx.Gesture.&Type := egPan;
           GID_ROTATE: begin
             EventEx.Gesture.&Type := egRotate;
-            EventEx.Gesture.Rotation := RadToDeg(SmallInt(ginfo.ullArguments and $FFFF) / 65536);
+            EventEx.Gesture.Rotation := RadToDeg(SmallInt(GsInfo.ullArguments and $FFFF) / 65536);
           end;
           GID_TWOFINGERTAP:
             EventEx.Gesture.&Type := egDoubleTap;
@@ -6553,9 +6586,11 @@ begin
       if Self^.Base.SendEvent(EventEx) then
         exit(0);
     end;
-    WM_DPICHANGED: begin
-      GetClientRect(AHandle, wrect);
-      InvalidateRect(AHandle, wrect, True);
+    WM_DPICHANGED, WM_GETDPISCALEDSIZE: if Assigned(Self) then begin
+      Self^.PPI := LOWORD(AWParam);
+
+      GetClientRect(AHandle, WRect);
+      InvalidateRect(AHandle, WRect, True);
 
       Self^.Base.SendEvent(TTopazUIEvent.Create(uieDPIChanged, Self));
     end;
@@ -6571,12 +6606,17 @@ type
 
   TTopazWin32MenuItemNode = class;
 
+  { TTopazWin32MenuItemNodes }
+
   TTopazWin32MenuItemNodes = class(specialize TFPGObjectList<TTopazWin32MenuItemNode>)
   private
     FWindow: PTopazUIWindow;
   public
     constructor Create; reintroduce;
     destructor Destroy; override;
+
+    procedure DisposeWindow;
+    procedure RecreateWindow;
   end;
 
   { TTopazWin32MenuItemNode }
@@ -6591,7 +6631,6 @@ type
 
     property Subnodes: TTopazWin32MenuItemNodes read FSubnodes;
     property ContextItem: PTopazUIContextMenuItem read FContextItem;
-
   end;
 
   PTopazWin32ContextMenuMetadata = ^TTopazWin32ContextMenuMetadata;
@@ -6615,10 +6654,28 @@ end;
 
 destructor TTopazWin32MenuItemNodes.Destroy;
 begin
-  if Assigned(FWindow) then
-    TopazApplication^.RemoveWindow(FWindow);
+  DisposeWindow;
 
   inherited Destroy;
+end;
+
+procedure TTopazWin32MenuItemNodes.DisposeWindow;
+begin
+  if Assigned(FWindow) then
+    TopazApplication^.RemoveWindow(FWindow);
+end;
+
+procedure TTopazWin32MenuItemNodes.RecreateWindow;
+begin
+  DisposeWindow;
+
+  FWindow := TopazApplication^.CreateWindow();
+  with FWindow^ do begin
+    Effects := [weBackdrop, weBlur, weTaskbarInvisible];
+    Titlebar.Buttons := [];
+    Titlebar.Visible := False;
+
+  end;
 end;
 
 { TTopazWin32MenuItemNode }
@@ -6685,23 +6742,28 @@ procedure InitializeUI;
 
   procedure InitUSER32; inline;
   var
-    libh: TLibHandle = NilHandle;
+    LibH: TLibHandle = NilHandle;
   begin
-    libh := GetModuleHandleW(user32);
+    LibH := GetModuleHandleW(user32);
 
-    if libh <> NilHandle then begin
-      Pointer(GetDpiForWindow) := GetProcAddress(libh, 'GetDpiForWindow');
-      Pointer(MonitorFromWindow) := GetProcAddress(libh, 'MonitorFromWindow');
-      Pointer(GetMonitorInfo) := GetProcAddress(libh, 'GetMonitorInfoW');
-      Pointer(IsTouchWindow) := GetProcAddress(libh, 'IsTouchWindow');
-      Pointer(RegisterTouchWindow) := GetProcAddress(libh, 'RegisterTouchWindow');
-      Pointer(UnregisterTouchWindow) := GetProcAddress(libh, 'UnregisterTouchWindow');
-      Pointer(GetTouchInputInfo) := GetProcAddress(libh, 'GetTouchInputInfo');
-      Pointer(CloseTouchInputHandle) := GetProcAddress(libh, 'CloseTouchInputHandle');
-      Pointer(GetPointerFrameTouchInfo) := GetProcAddress(libh, 'GetPointerFrameTouchInfo');
-      Pointer(GetGestureInfo) := GetProcAddress(libh, 'GetGestureInfo');
-      Pointer(CloseGestureInfoHandle) := GetProcAddress(libh, 'CloseGestureInfoHandle');
-      Pointer(SetGestureConfig) := GetProcAddress(libh, 'SetGestureConfig');
+    if LibH <> NilHandle then begin
+      Pointer(GetDpiForWindow) := GetProcAddress(LibH, 'GetDpiForWindow');
+      Pointer(SetThreadDpiAwarenessContext) := GetProcAddress(LibH, 'SetThreadDpiAwarenessContext');
+      Pointer(GetThreadDpiAwarenessContext) := GetProcAddress(LibH, 'GetThreadDpiAwarenessContext');
+      Pointer(MonitorFromWindow) := GetProcAddress(LibH, 'MonitorFromWindow');
+      Pointer(GetMonitorInfo) := GetProcAddress(LibH, 'GetMonitorInfoW');
+      Pointer(IsTouchWindow) := GetProcAddress(LibH, 'IsTouchWindow');
+      Pointer(RegisterTouchWindow) := GetProcAddress(LibH, 'RegisterTouchWindow');
+      Pointer(UnregisterTouchWindow) := GetProcAddress(LibH, 'UnregisterTouchWindow');
+      Pointer(GetTouchInputInfo) := GetProcAddress(LibH, 'GetTouchInputInfo');
+      Pointer(CloseTouchInputHandle) := GetProcAddress(LibH, 'CloseTouchInputHandle');
+      Pointer(GetPointerFrameTouchInfo) := GetProcAddress(LibH, 'GetPointerFrameTouchInfo');
+      Pointer(GetGestureInfo) := GetProcAddress(LibH, 'GetGestureInfo');
+      Pointer(CloseGestureInfoHandle) := GetProcAddress(LibH, 'CloseGestureInfoHandle');
+      Pointer(SetGestureConfig) := GetProcAddress(LibH, 'SetGestureConfig');
+
+      if Assigned(SetThreadDpiAwarenessContext) then
+        SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     end else begin
       GetDpiForWindow := nil;
       MonitorFromWindow := nil;
@@ -6751,10 +6813,10 @@ procedure InitializeUI;
 begin
   CoInitialize(nil);
 
+  InitUSER32;
   InitDwmLibrary;
   InitCC;
   InitWNDCLS;
-  InitUSER32;
   InitDirectX;
 end;
 
@@ -6835,13 +6897,14 @@ end;
 procedure TTopazUIWindow.Init(ASelf: PTopazUIWindow;
   AApplication: PTopazUIApplication; AParent: PTopazUIWindow);
 var
-  hparent: HWND = 0;
+  HParent: HWND = 0;
 begin
   if not Assigned(ASelf) then
     exit;
 
   Application := AApplication;
   Parent := AParent;
+  PPI := 96;
 
   if Assigned(Application) then
     Insert(ASelf, Application^.Windows, Length(Application^.Windows));
@@ -6860,32 +6923,37 @@ begin
   Titlebar.Title := TOPAZ_WINDOW_TITLE;
   Titlebar.Buttons := [wtbMinimize, wtbZoom, wtbClose];
   Titlebar.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
-  Titlebar.Visible := true;
+  Titlebar.Visible := True;
 
   Border.Style := wbsNormal;
   Border.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
-  Border.Visible := true;
+  Border.Visible := True;
 
   Resizeable := True;
   Focusable := True;
+  Topmost := False;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
   Effects := [];
   Opacity := 255;
 
   if Assigned(Parent) then
-    hparent := Parent^.Base.Handle;
+    HParent := Parent^.Base.Handle
+  else if Assigned(AApplication) then
+    HParent := AApplication^.Handle;
 
   Base.Handle := CreateWindowExW(
     TOPAZ_WND_BORDER_EX_STYLE_BASE or TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_CLASS_NAME, PWideChar(Titlebar.Title),
     TOPAZ_WND_BORDER_STYLE_BASE or TOPAZ_WND_BORDER_STYLES[Border.Style] or WS_SIZEBOX or WS_SYSMENU or WS_MAXIMIZEBOX or WS_MINIMIZEBOX,
     0, 0, ScaleValue(Base.Box.Width), ScaleValue(Base.Box.Height),
-    hparent, 0, HINSTANCE, ASelf
+    HParent, 0, HINSTANCE, ASelf
   );
 
   PTopazWin32WindowMetadata(Base.Metadata)^.DXContext.Init(Base.Handle);
 
   Update([wupBoxPadding, wupTouchMode, wupTitlebarColor, wupBorderColor]);
+
+  PPI := GetDpiForWindow(Base.Handle);
 end;
 
 procedure TTopazUIWindow.Done;
@@ -6898,42 +6966,44 @@ begin
 
   if Assigned(UnregisterTouchWindow) and Assigned(IsTouchWindow) and IsTouchWindow(Base.Handle, nil) then
     UnregisterTouchWindow(Base.Handle);
+
+  DestroyWindow(Base.Handle);
 end;
 
 procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
   procedure UpdateTitlebarAndBorders; inline;
   var
-    titlebarbtns: LongInt = 0;
-    menuhandle: HMENU;
-    bstyle: TTopazUIWindowBorderStyle;
+    TitlebarBtns: LongInt = 0;
+    MenuHandle: HMENU;
+    BStyle: TTopazUIWindowBorderStyle;
   begin
     if (Border.Style = wbsUtility) and Resizeable then
-      bstyle := wbsNormal
+      BStyle := wbsNormal
     else
-      bstyle := Border.Style;
+      BStyle := Border.Style;
 
     if Titlebar.Buttons <> [] then begin
-      titlebarbtns := WS_SYSMENU;
+      TitlebarBtns := WS_SYSMENU;
 
       if wtbMinimize in Titlebar.Buttons then
-        titlebarbtns += WS_MINIMIZEBOX;
+        TitlebarBtns += WS_MINIMIZEBOX;
       if wtbZoom in Titlebar.Buttons then
-        titlebarbtns += WS_MAXIMIZEBOX;
+        TitlebarBtns += WS_MAXIMIZEBOX;
     end;
 
-    UpdateWindowStyle(Base.Handle, TOPAZ_WND_BORDER_STYLES[bstyle], TOPAZ_WND_BORDER_STYLES_MASK);
-    UpdateWindowStyle(Base.Handle, titlebarbtns, WS_SYSMENU or WS_MINIMIZEBOX or WS_MAXIMIZEBOX);
+    UpdateWindowStyle(Base.Handle, TOPAZ_WND_BORDER_STYLES[BStyle], TOPAZ_WND_BORDER_STYLES_MASK);
+    UpdateWindowStyle(Base.Handle, TitlebarBtns, WS_SYSMENU or WS_MINIMIZEBOX or WS_MAXIMIZEBOX);
     UpdateWindowExStyle(Base.Handle, TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_BORDER_EX_STYLES_MASK);
     RedrawWindow(Base.Handle, nil, 0, RDW_FRAME or RDW_ERASE or RDW_INVALIDATE or RDW_NOCHILDREN);
 
     if Titlebar.Buttons <> [] then begin
-      menuhandle := GetSystemMenu(Base.Handle, false);
+      MenuHandle := GetSystemMenu(Base.Handle, False);
 
       if wtbClose in Titlebar.Buttons then
-        EnableMenuItem(menuhandle, SC_CLOSE, MF_ENABLED)
+        EnableMenuItem(MenuHandle, SC_CLOSE, MF_ENABLED)
       else
-        EnableMenuItem(menuhandle, SC_CLOSE, MF_GRAYED);
+        EnableMenuItem(MenuHandle, SC_CLOSE, MF_GRAYED);
     end;
   end;
 
@@ -6944,17 +7014,17 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
   procedure UpdateBoxPadding; inline;
   var
-    padding: MARGINS;
+    Padding: MARGINS;
   begin
     if (Border.Style = wbsPlain) or not Assigned(DwmExtendFrameIntoClientArea) or not Assigned(Application) then
       exit;
 
-    padding.cxLeftWidth := ScaleValue(Base.Box.Padding.Left);
-    padding.cyTopHeight := ScaleValue(Base.Box.Padding.Top);
-    padding.cxRightWidth := ScaleValue(Base.Box.Padding.Right);
-    padding.cyBottomHeight := ScaleValue(Base.Box.Padding.Bottom);
+    Padding.cxLeftWidth := ScaleValue(Base.Box.Padding.Left);
+    Padding.cyTopHeight := ScaleValue(Base.Box.Padding.Top);
+    Padding.cxRightWidth := ScaleValue(Base.Box.Padding.Right);
+    Padding.cyBottomHeight := ScaleValue(Base.Box.Padding.Bottom);
 
-    DwmExtendFrameIntoClientArea(Base.Handle, @padding);
+    DwmExtendFrameIntoClientArea(Base.Handle, @Padding);
     WindowFrameChanged(Base.Handle);
   end;
 
@@ -6968,24 +7038,29 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     DWMWA_BORDER_COLOR = 34;
     DWMWA_CAPTION_COLOR = 35;
   var
-    tbcolor: TCOLORREF;
+    TbColor: TCOLORREF;
   begin
     if not Assigned(DwmSetWindowAttribute) then
       exit;
 
     if weBlur in Effects then
-      tbcolor := $FFFFFFFE
+      TbColor := $FFFFFFFE
     else
-      tbcolor := TopazToColorRef(Titlebar.Color);
+      TbColor := TopazToColorRef(Titlebar.Color);
 
-    DwmSetWindowAttribute(Base.Handle, DWMWA_CAPTION_COLOR, @tbcolor, SizeOf(tbcolor));
+    DwmSetWindowAttribute(Base.Handle, DWMWA_CAPTION_COLOR, @TbColor, SizeOf(TbColor));
 
     if not (Border.Visible) or (Border.Color.IsTransparent) then
-      tbcolor := $FFFFFFFE
+      TbColor := $FFFFFFFE
     else
-      tbcolor := TopazToColorRef(Border.Color);
+      TbColor := TopazToColorRef(Border.Color);
 
-    DwmSetWindowAttribute(Base.Handle, DWMWA_BORDER_COLOR, @tbcolor, SizeOf(tbcolor));
+    DwmSetWindowAttribute(Base.Handle, DWMWA_BORDER_COLOR, @TbColor, SizeOf(TbColor));
+  end;
+
+  procedure UpdateTopmost; inline;
+  begin
+    SetWindowPos(Base.Handle, specialize IfThen<HWND>(Topmost, HWND_TOPMOST, HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE);
   end;
 
   procedure UpdateEffects; inline;
@@ -7000,8 +7075,8 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     FULL_MARGINS: TMargins = (cxLeftWidth: -1; cxRightWidth: -1; cyTopHeight: -1; cyBottomHeight: -1);
   var
     BACKDROP_VALUE: Int32 = 4;
-    hostbrush: Boolean;
-    shadowclsl: LONG_PTR;
+    HostBrush: Boolean;
+    ShadowClsl, ExStyle: LONG_PTR;
   begin
     if not Assigned(DwmSetWindowAttribute) then
       exit;
@@ -7009,10 +7084,10 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     if weDark in Effects then
       DwmSetWindowAttribute(Base.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, @DARK_BOOL, SizeOf(DARK_BOOL));
 
-    hostbrush := weBlur in Effects;
-    DwmSetWindowAttribute(Base.Handle, DWMWA_USE_HOSTBACKDROPBRUSH, @hostbrush, SizeOf(hostbrush));
+    HostBrush := weBlur in Effects;
+    DwmSetWindowAttribute(Base.Handle, DWMWA_USE_HOSTBACKDROPBRUSH, @HostBrush, SizeOf(HostBrush));
 
-    if hostbrush then begin
+    if HostBrush then begin
       if weBackdrop in Effects then
         BACKDROP_VALUE := 3;
       DwmExtendFrameIntoClientArea(Base.Handle, @FULL_MARGINS);
@@ -7021,35 +7096,41 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
     DwmSetWindowAttribute(Base.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, @DWMWCP_ROUND, SizeOf(DWMWCP_ROUND));
 
-    shadowclsl := GetClassLongPtrW(Base.Handle, GCL_STYLE);
-    if (weShadow in Effects) and (Border.Style = wbsPlain) and ((shadowclsl and CS_DROPSHADOW) = 0) then
-      SetClassLongPtrW(Base.Handle, GCL_STYLE, shadowclsl or CS_DROPSHADOW)
-    else if (shadowclsl and CS_DROPSHADOW) <> 0 then
-      SetClassLongPtrW(Base.Handle, GCL_STYLE, shadowclsl and not CS_DROPSHADOW);
+    ShadowClsl := GetClassLongPtrW(Base.Handle, GCL_STYLE);
+    if (weShadow in Effects) and (Border.Style = wbsPlain) and ((ShadowClsl and CS_DROPSHADOW) = 0) then
+      SetClassLongPtrW(Base.Handle, GCL_STYLE, ShadowClsl or CS_DROPSHADOW)
+    else if (ShadowClsl and CS_DROPSHADOW) <> 0 then
+      SetClassLongPtrW(Base.Handle, GCL_STYLE, ShadowClsl and not CS_DROPSHADOW);
+
+    ExStyle := GetWindowLongPtrW(Base.Handle, GWL_EXSTYLE);
+    if weTaskbarInvisible in Effects then
+      SetWindowLongPtrW(Base.Handle, GWL_EXSTYLE, ExStyle and not WS_EX_APPWINDOW)
+    else
+     SetWindowLongPtrW(Base.Handle, GWL_EXSTYLE, ExStyle or WS_EX_APPWINDOW);
 
     WindowFrameChanged(Base.Handle);
   end;
 
   procedure UpdateOpacity; inline;
   var
-    exstyle: DWORD;
+    ExStyle: DWORD;
   begin
-    exstyle := GetWindowLong(Base.Handle, GWL_EXSTYLE);
+    ExStyle := GetWindowLong(Base.Handle, GWL_EXSTYLE);
 
     if Opacity = 255 then begin
-      if (exstyle and WS_EX_LAYERED) <> 0 then
-        SetWindowLong(Base.Handle, GWL_EXSTYLE, exstyle and not WS_EX_LAYERED);
+      if (ExStyle and WS_EX_LAYERED) <> 0 then
+        SetWindowLong(Base.Handle, GWL_EXSTYLE, ExStyle and not WS_EX_LAYERED);
       RedrawWindow(Base.Handle, nil, 0, RDW_ERASE or RDW_INVALIDATE or RDW_FRAME or RDW_ALLCHILDREN);
     end else begin
-      if (exstyle and WS_EX_LAYERED) = 0 then
-        SetWindowLong(Base.Handle, GWL_EXSTYLE, exstyle or WS_EX_LAYERED);
+      if (ExStyle and WS_EX_LAYERED) = 0 then
+        SetWindowLong(Base.Handle, GWL_EXSTYLE, ExStyle or WS_EX_LAYERED);
       SetLayeredWindowAttributes(Base.Handle, 0, Opacity, LWA_ALPHA);
     end;
   end;
 
   procedure UpdateTouchMode; inline;
   const
-    gconfig: GESTURECONFIG = (dwID: 0; dwWant: GC_ALLGESTURES; dwBlock: 0);
+    GConfig: GESTURECONFIG = (dwID: 0; dwWant: GC_ALLGESTURES; dwBlock: 0);
   begin
     case Base.TouchMode of
       etmSimple: begin
@@ -7057,7 +7138,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
           UnregisterTouchWindow(Base.Handle);
 
         if Assigned(SetGestureConfig) then
-          SetGestureConfig(Base.Handle, 0, 1, gconfig, SizeOf(GESTURECONFIG));
+          SetGestureConfig(Base.Handle, 0, 1, GConfig, SizeOf(GESTURECONFIG));
       end;
       etmAdvanced:
         if Assigned(RegisterTouchWindow) and Assigned(IsTouchWindow) and not IsTouchWindow(Base.Handle, nil) then
@@ -7084,6 +7165,9 @@ begin
   if wupTitlebarColor in AParts then
     UpdateTitlebarColor;
 
+  if wupTopmost in AParts then
+    UpdateTopmost;
+
   UpdateEffects;
 
   if wupOpacity in AParts then
@@ -7099,9 +7183,9 @@ end;
 procedure TTopazUIWindow.Center(ARelativeToParent: Boolean);
 var
   ParentWndRect, ChildWndRect: TRect;
-  mhandle: HMONITOR;
-  minfo: TMonitorInfo;
-  newpos: TPoint;
+  MHandle: HMONITOR;
+  MInfo: TMonitorInfo;
+  NewPos: TPoint;
 begin
   if not GetWindowRect(Base.Handle, ChildWndRect{%H-}) then
     exit;
@@ -7110,20 +7194,20 @@ begin
     if not GetWindowRect(Parent^.Base.Handle, ParentWndRect{%H-}) then
       exit;
   end else if Assigned(MonitorFromWindow) and Assigned(GetMonitorInfo) then begin
-    mhandle := MonitorFromWindow(Base.Handle, MONITOR_DEFAULTTONEAREST);
-    minfo.cbSize := SizeOf(TMonitorInfo);
+    MHandle := MonitorFromWindow(Base.Handle, MONITOR_DEFAULTTONEAREST);
+    MInfo.cbSize := SizeOf(TMonitorInfo);
 
-    if GetMonitorInfo(mhandle, @minfo) then
-      ParentWndRect := minfo.rcMonitor
+    if GetMonitorInfo(MHandle, @MInfo) then
+      ParentWndRect := MInfo.rcMonitor
     else
       exit;
   end else exit;
 
-  newpos := TPoint.Create(
+  NewPos := TPoint.Create(
     ParentWndRect.Left + (ParentWndRect.Width - ChildWndRect.Width) div 2,
     ParentWndRect.Top + (ParentWndRect.Height - ChildWndRect.Height) div 2
   );
-  SetWindowPos(Base.Handle, 0, newpos.X, newpos.Y, 0, 0, SWP_NOZORDER or SWP_NOSIZE);
+  SetWindowPos(Base.Handle, 0, NewPos.X, NewPos.Y, 0, 0, SWP_NOZORDER or SWP_NOSIZE);
 end;
 
 procedure TTopazUIWindow.Show;
@@ -7136,7 +7220,7 @@ begin
   Result := AValue;
 
   if Base.Initialized and Assigned(GetDpiForWindow) then
-    Result := GetDpiForWindow(Base.Handle) / 96 * AValue
+    Result := PPI / 96 * AValue
   else if Assigned(Application) then
     Result := Application^.ScaleValue(AValue);
 end;
@@ -7145,33 +7229,35 @@ end;
 
 procedure TTopazUIApplication.Init;
 var
-  dc: HDC;
-  dhandle: HWND;
+  DC: HDC;
+  DHandle: HWND;
 begin
-  Terminated := false;
+  Terminated := False;
 
-  dhandle := GetDesktopWindow;
-  dc := GetDC(dhandle);
+  DHandle := GetDesktopWindow;
+  DC := GetDC(DHandle);
   try
-    PPI := GetDeviceCaps(dc, LOGPIXELSY);
+    PPI := GetDeviceCaps(DC, LOGPIXELSY);
   finally
-    ReleaseDC(dhandle, dc);
+    ReleaseDC(DHandle, DC);
   end;
+
+  Handle := CreateWindowExW(0, 'STATIC', nil, 0, 0, 0, 0, 0, 0, 0, GetModuleHandleW(nil), nil);
 end;
 
 procedure TTopazUIApplication.Done;
 begin
   ClearWindows;
-
+  DestroyWindow(Handle);
 end;
 
 procedure TTopazUIApplication.Run;
 var
-  message: TMSG;
+  Message: TMSG;
 begin
-  while not Terminated and GetMessageW(message{%H-}, 0, 0, 0) and (Length(Windows) > 0) do begin
-    TranslateMessage(message);
-    DispatchMessageW(message);
+  while not Terminated and GetMessageW(Message{%H-}, 0, 0, 0) and (Length(Windows) > 0) do begin
+    TranslateMessage(Message);
+    DispatchMessageW(Message);
 
     if Assigned(GlobalDCompositionDevice) then
       GlobalDCompositionDevice.Commit;
@@ -7182,11 +7268,11 @@ end;
 
 procedure TTopazUIApplication.UpdateEvents;
 var
-  message: TMSG;
+  Message: TMSG;
 begin
-  if GetMessageW(message{%H-}, 0, 0, 0) then begin
-    TranslateMessage(message);
-    DispatchMessageW(message);
+  if GetMessageW(Message{%H-}, 0, 0, 0) then begin
+    TranslateMessage(Message);
+    DispatchMessageW(Message);
 
     if Assigned(GlobalDCompositionDevice) then
       GlobalDCompositionDevice.Commit;

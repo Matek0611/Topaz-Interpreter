@@ -376,13 +376,15 @@ begin
       Titlebar.Title := 'Zażółć gęślą jaźń';
       //Resizeable := False;
       Focusable := False;
+      Topmost := True;
       //Base.Box.Padding.Top := 20;
-      Border.Style := wbsNormal;
+      //Border.Style := wbsUtility;
       //Border.Color := $FA00AA55;
       //Border.Color := 0;
-      //Color := $aabbccaa;
+      Color := $ffffff99;
       //Opacity := 250;
-      //Effects := [weBlur, weDark, weBackdrop];
+      Effects := [weBlur, weDark, weBackdrop];
+      Effects += [weTaskbarInvisible];
       Base.TouchMode := etmAdvanced;
       Update(wupAll);
       Center();

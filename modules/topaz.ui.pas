@@ -7,7 +7,7 @@ unit Topaz.UI;
 {$ifdef Darwin}
   {$modeswitch objectivec1}
 {$endif}
-//{$warn 5028 off : Local $1 "$2" is not used}
+{$warn 5028 off : Local $1 "$2" is not used}
 
 interface
 
@@ -40,6 +40,7 @@ type
   PTopazUIWindow = ^TTopazUIWindow;
 
   TTopazUIColor = type $00000000..$FFFFFFFF; // #RRGGBBAA
+  PTopazUIColor = ^TTopazUIColor;
 
   { TTopazUIColorHelper }
 
@@ -244,13 +245,13 @@ type
     wupBoxBounds, wupBoxPadding, wupTouchMode,
     wupTitle,
     wupTitlebarButtons, wupTitlebarColor, wupTitlebarVisibility,
-    wupResizeable, wupColor, wupEffects, wupOpacity,
+    wupResizeable, wupTopmost, wupColor, wupEffects, wupOpacity,
     wupBorderStyle, wupBorderColor, wupBorderVisibility
   );
   TTopazUIWindowUpdateParts = set of TTopazUIWindowUpdatePart;
 
   TTopazUIWindowEffect = (
-    weDark = 1, weShadow, weBlur, weBackdrop
+    weDark = 1, weShadow, weBlur, weBackdrop, weTaskbarInvisible
   );
   TTopazUIWindowEffects = set of TTopazUIWindowEffect;
 
@@ -289,9 +290,11 @@ type
     Base: TTopazUIBase;
     Application: PTopazUIApplication;
     Parent: PTopazUIWindow;
+    PPI: UInt16;
     Titlebar: TTopazUIWindowTitlebar;
     Resizeable: Boolean;
     Focusable: Boolean;
+    Topmost: Boolean;
     Border: TTopazUIWindowBorder;
     Color: TTopazUIColor;
     Effects: TTopazUIWindowEffects;
@@ -315,7 +318,7 @@ type
 
   TTopazUIApplication = packed record
   public
-    Handle: UInt64;
+    Handle: TTopazUIHandle;
     Terminated: Boolean;
     PPI: UInt16;
     Windows: array of PTopazUIWindow;
@@ -331,6 +334,7 @@ type
 
     function CreateWindow(AParent: PTopazUIWindow = nil): PTopazUIWindow;
     function RemoveWindow(AWindow: PTopazUIWindow): Boolean;
+    function FindWindow(AHandle: TTopazUIHandle): PTopazUIWindow;
     procedure ClearWindows;
   end;
 
@@ -576,26 +580,38 @@ end;
 
 function TTopazUIApplication.RemoveWindow(AWindow: PTopazUIWindow): Boolean;
 var
-  i, wpos: SizeInt;
+  i, WndPos: SizeInt;
 begin
   Result := false;
-  wpos := -1;
+  WndPos := -1;
 
   if not Assigned(AWindow) or (AWindow^.Application <> @Self) then
     exit;
 
   for i := Low(Windows) to High(Windows) do
     if Windows[i] = AWindow then begin
-      wpos := i;
+      WndPos := i;
       break;
     end;
 
-  if wpos < 0 then
+  if WndPos < 0 then
     exit;
 
-  Delete(Windows, wpos, 1);
+  Delete(Windows, WndPos, 1);
   AWindow^.Done;
   Dispose(AWindow);
+end;
+
+function TTopazUIApplication.FindWindow(AHandle: TTopazUIHandle
+  ): PTopazUIWindow;
+var
+  i: SizeInt;
+begin
+  Result := nil;
+
+  for i := Low(Windows) to High(Windows) do
+    if Windows[i]^.Base.Handle = AHandle then
+      exit(Windows[i]);
 end;
 
 procedure TTopazUIApplication.ClearWindows;
