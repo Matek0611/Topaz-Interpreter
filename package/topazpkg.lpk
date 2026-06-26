@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="36">
+    <Files Count="37">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -39,24 +39,24 @@
         <UnitName Value="Topaz.Lexer"/>
       </Item2>
       <Item3>
-        <Filename Value="..\modules\topaz.fastcontainers.pas"/>
-        <UnitName Value="Topaz.FastContainers"/>
-      </Item3>
-      <Item4>
-        <Filename Value="..\modules\topaz.parser.statements.pas"/>
-        <UnitName Value="Topaz.Parser.Statements"/>
-      </Item4>
-      <Item5>
-        <Filename Value="..\modules\topaz.parser.common.pas"/>
-        <UnitName Value="Topaz.Parser.Common"/>
-      </Item5>
-      <Item6>
-        <Filename Value="..\modules\topaz.parser.expressions.pas"/>
-        <UnitName Value="Topaz.Parser.Expressions"/>
-      </Item6>
-      <Item7>
         <Filename Value="..\modules\topaz.errorcodes.pas"/>
         <UnitName Value="Topaz.ErrorCodes"/>
+      </Item3>
+      <Item4>
+        <Filename Value="..\modules\topaz.fastcontainers.pas"/>
+        <UnitName Value="Topaz.FastContainers"/>
+      </Item4>
+      <Item5>
+        <Filename Value="..\modules\topaz.parser.statements.pas"/>
+        <UnitName Value="Topaz.Parser.Statements"/>
+      </Item5>
+      <Item6>
+        <Filename Value="..\modules\topaz.parser.common.pas"/>
+        <UnitName Value="Topaz.Parser.Common"/>
+      </Item6>
+      <Item7>
+        <Filename Value="..\modules\topaz.parser.expressions.pas"/>
+        <UnitName Value="Topaz.Parser.Expressions"/>
       </Item7>
       <Item8>
         <Filename Value="..\modules\topaz.externals.calls.pas"/>
@@ -83,52 +83,52 @@
         <UnitName Value="Topaz.ByteCode.Emitter"/>
       </Item13>
       <Item14>
-        <Filename Value="..\modules\topaz.packages.pas"/>
-        <UnitName Value="Topaz.Packages"/>
-      </Item14>
-      <Item15>
         <Filename Value="..\modules\topaz.bytecode.gc.pas"/>
         <UnitName Value="Topaz.ByteCode.GC"/>
-      </Item15>
-      <Item16>
+      </Item14>
+      <Item15>
         <Filename Value="..\modules\topaz.bytecode.operators.pas"/>
         <UnitName Value="Topaz.ByteCode.Operators"/>
+      </Item15>
+      <Item16>
+        <Filename Value="..\modules\topaz.bytecode.types.pas"/>
+        <UnitName Value="Topaz.ByteCode.Types"/>
       </Item16>
       <Item17>
         <Filename Value="..\modules\topaz.nativesapi.pas"/>
         <UnitName Value="Topaz.NativesAPI"/>
       </Item17>
       <Item18>
-        <Filename Value="..\modules\topaz.jit.pas"/>
-        <UnitName Value="Topaz.JIT"/>
+        <Filename Value="..\modules\topaz.packages.pas"/>
+        <UnitName Value="Topaz.Packages"/>
       </Item18>
       <Item19>
         <Filename Value="..\modules\topaz.cui.pas"/>
         <UnitName Value="Topaz.CUI"/>
       </Item19>
       <Item20>
-        <Filename Value="..\modules\topaz.bytecode.types.pas"/>
-        <UnitName Value="Topaz.ByteCode.Types"/>
-      </Item20>
-      <Item21>
         <Filename Value="..\modules\topaz.gpu.pas"/>
         <UnitName Value="Topaz.GPU"/>
+      </Item20>
+      <Item21>
+        <Filename Value="..\modules\inc\topaz.gpu.d3d12.inc"/>
+        <Type Value="Include"/>
       </Item21>
       <Item22>
-        <Filename Value="..\modules\inc\topaz.gpu.d3d12.inc"/>
-        <Type Value="Binary"/>
+        <Filename Value="..\modules\inc\topaz.gpu.metal.inc"/>
+        <Type Value="Include"/>
       </Item22>
       <Item23>
-        <Filename Value="..\modules\inc\topaz.gpu.metal.inc"/>
-        <Type Value="Binary"/>
+        <Filename Value="..\modules\inc\topaz.gpu.opencl.inc"/>
+        <Type Value="Include"/>
       </Item23>
       <Item24>
-        <Filename Value="..\modules\inc\topaz.gpu.opencl.inc"/>
-        <Type Value="Binary"/>
-      </Item24>
-      <Item25>
         <Filename Value="..\modules\topaz.ui.pas"/>
         <UnitName Value="Topaz.UI"/>
+      </Item24>
+      <Item25>
+        <Filename Value="..\modules\inc\topaz.ui.animations.inc"/>
+        <Type Value="Include"/>
       </Item25>
       <Item26>
         <Filename Value="..\modules\inc\topaz.ui.macos.inc"/>
@@ -143,37 +143,41 @@
         <Type Value="Include"/>
       </Item28>
       <Item29>
-        <Filename Value="..\modules\inc\topaz.jit.x64.inc"/>
-        <Type Value="Binary"/>
+        <Filename Value="..\modules\topaz.jit.pas"/>
+        <UnitName Value="Topaz.JIT"/>
       </Item29>
       <Item30>
-        <Filename Value="..\modules\inc\topaz.jit.arm64.inc"/>
-        <Type Value="Binary"/>
+        <Filename Value="..\modules\inc\topaz.jit.ir.inc"/>
+        <Type Value="Include"/>
       </Item30>
       <Item31>
-        <Filename Value="..\modules\topaz.threading.pas"/>
-        <UnitName Value="Topaz.Threading"/>
+        <Filename Value="..\modules\inc\topaz.jit.x64.inc"/>
+        <Type Value="Include"/>
       </Item31>
       <Item32>
-        <Filename Value="..\modules\topaz.universalassembly.pas"/>
-        <UnitName Value="Topaz.UniversalAssembly"/>
+        <Filename Value="..\modules\inc\topaz.jit.arm64.inc"/>
+        <Type Value="Include"/>
       </Item32>
       <Item33>
-        <Filename Value="..\modules\topaz.tui.pas"/>
-        <UnitName Value="Topaz.TUI"/>
+        <Filename Value="..\modules\topaz.threading.pas"/>
+        <UnitName Value="Topaz.Threading"/>
       </Item33>
       <Item34>
-        <Filename Value="..\modules\topaz.lsp.pas"/>
-        <UnitName Value="Topaz.LSP"/>
+        <Filename Value="..\modules\topaz.universalassembly.pas"/>
+        <UnitName Value="Topaz.UniversalAssembly"/>
       </Item34>
       <Item35>
-        <Filename Value="..\modules\topaz.structure.pas"/>
-        <UnitName Value="Topaz.Structure"/>
+        <Filename Value="..\modules\topaz.tui.pas"/>
+        <UnitName Value="Topaz.TUI"/>
       </Item35>
       <Item36>
-        <Filename Value="..\modules\inc\topaz.jit.ir.inc"/>
-        <Type Value="Binary"/>
+        <Filename Value="..\modules\topaz.lsp.pas"/>
+        <UnitName Value="Topaz.LSP"/>
       </Item36>
+      <Item37>
+        <Filename Value="..\modules\topaz.structure.pas"/>
+        <UnitName Value="Topaz.Structure"/>
+      </Item37>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

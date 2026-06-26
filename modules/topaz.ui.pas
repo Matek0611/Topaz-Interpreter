@@ -38,6 +38,7 @@ type
 
   PTopazUIApplication = ^TTopazUIApplication;
   PTopazUIWindow = ^TTopazUIWindow;
+  PTopazUIContextMenuItem = ^TTopazUIContextMenuItem;
 
   TTopazUIColor = type $00000000..$FFFFFFFF; // #RRGGBBAA
   PTopazUIColor = ^TTopazUIColor;
@@ -177,25 +178,38 @@ type
     function SendEvent(AEvent: TTopazUIEvent): Boolean;
   end;
 
+  TTopazUIElementParentType = (
+    eptNone, eptWindow, eptElement, eptMenuItem
+  );
+
   PTopazUIElement = ^TTopazUIElement;
+  TTopazUIElements = array of PTopazUIElement;
 
   { TTopazUIElement }
 
   TTopazUIElement = packed record
+  private
+    Container: Boolean;
+  public
+    //procedure AddChild(AChild: PTopazUIElement);
   public
     Base: TTopazUIBase;
-    Parent: PTopazUIElement;
-    Children: array of PTopazUIElement;
-  public
-    //procedure Init;
-    //procedure Done;
+    Children: TTopazUIElements;
+
+    case ParentType: TTopazUIElementParentType of
+      eptNone:
+        ();
+      eptWindow:
+        (ParentWindow: PTopazUIWindow);
+      eptElement:
+        (ParentElement: PTopazUIElement);
+      eptMenuItem:
+        (ParentMenuItem: PTopazUIContextMenuItem);
   end;
 
   TTopazUIContextMenuItemKind = (
-    mikNormal, mikSeparator, mikCombobox, mikTextbox
+    mikNormal, mikSeparator, mikCombobox, mikTextbox, mikElement
   );
-
-  PTopazUIContextMenuItem = ^TTopazUIContextMenuItem;
 
   { TTopazUIContextMenuItem }
 
@@ -290,6 +304,7 @@ type
     Base: TTopazUIBase;
     Application: PTopazUIApplication;
     Parent: PTopazUIWindow;
+    Elements: TTopazUIElements;
     PPI: UInt16;
     Titlebar: TTopazUIWindowTitlebar;
     Resizeable: Boolean;
@@ -625,6 +640,8 @@ begin
 
   SetLength(Windows, 0);
 end;
+
+{$i inc/topaz.ui.animations.inc}
 
 {$ifdef Windows}
   {$i inc/topaz.ui.windows.inc}

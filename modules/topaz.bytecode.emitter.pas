@@ -1818,7 +1818,7 @@ end;
 
 function TTopazXParser.StmtUse: TTopazStatement;
 var
-  part: TTopazUseStatementPart;
+  Part: TTopazUseStatementPart;
   c: UnicodeChar;
   n, a: TTopazSourceToken;
 begin
@@ -1827,23 +1827,32 @@ begin
 
   try
     repeat
+      Part := TTopazUseStatement(Result).AddPart;
+
+      case FCurrent.Kind of
+        stkPackage:
+          Part.Kind := spkPackage;
+        stkModule:
+          Part.Kind := spkModule;
+        stkIdentifier:
+          Part.Kind := spkNormal;
+      end;
+
       Expect(stkIdentifier);
       if IsBuiltInType(FPrevious.Term) then
         raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
 
-      part := TTopazUseStatement(Result).AddPart;
-
-      part.Namespace.Add(FPrevious);
+      Part.Namespace.Add(FPrevious);
       while Match([stkDot]) do begin
         Expect(stkIdentifier);
         if IsBuiltInType(FPrevious.Term) then
           raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
-        part.Namespace.Add(FPrevious);
+        Part.Namespace.Add(FPrevious);
       end;
 
       if Match([stkRoundLeft]) then begin
         if Match([stkAsterisk]) then
-          part.Elements.Add(TTopazSourceTokenPair.Create(FPrevious, FPrevious))
+          Part.Elements.Add(TTopazSourceTokenPair.Create(FPrevious, FPrevious))
         else repeat
           Expect(stkIdentifier);
           n := FPrevious;
@@ -1858,7 +1867,7 @@ begin
           if IsBuiltInType(n.Term) then
             raise ETopazSyntaxError.Create(n.StartPos, n.EndPos, secReservedName, [n.Term]);
 
-          part.Elements.Add(TTopazSourceTokenPair.Create(n, a));
+          Part.Elements.Add(TTopazSourceTokenPair.Create(n, a));
         until not Match([stkComma]);
 
         Expect(stkRoundRight);
@@ -1866,12 +1875,12 @@ begin
         Expect(stkIdentifier);
         if IsBuiltInType(FPrevious.Term) then
           raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
-        part.NamespaceAlias := TopazUpperCase(FPrevious.Term);
+        Part.NamespaceAlias := TopazUpperCase(FPrevious.Term);
       end;
 
       if Match([stkIn]) then begin
         Match([stkString]);
-        part.Path := FPrevious.Term;
+        Part.Path := FPrevious.Term;
 
         for c in ['\', '/'] do
           FPrevious.Term := UnicodeStringReplace(FPrevious.Term, c, DirectorySeparator, [rfReplaceAll]);
@@ -3222,27 +3231,27 @@ function TTopazXEmitter.AnalyzeUnaryExpression(const AExpr: TTopazExpression;
 
   function AnalyzeLiteralUnary(out AResult: TTopazXEmitterExpressionResult): Boolean; inline;
   var
-    obj, objr: TTopazXManagedObject;
-    operand: TTopazObjectKind;
-    operation: TTopazSourceTokenKind;
+    Obj, ObjR: TTopazXManagedObject;
+    Operand: TTopazObjectKind;
+    Operation: TTopazSourceTokenKind;
   begin
-    obj := TTopazXManagedObject(TTopazXLiteralExpression(TTopazUnaryExpression(AExpr).Operand).ObjectPtr);
-    operand := obj.ObjectKind;
-    operation := TTopazUnaryExpression(AExpr).Operation.Kind;
+    Obj := TTopazXManagedObject(TTopazXLiteralExpression(TTopazUnaryExpression(AExpr).Operand).ObjectPtr);
+    Operand := Obj.ObjectKind;
+    Operation := TTopazUnaryExpression(AExpr).Operation.Kind;
 
-    Result := TopazInbuiltOperators.Results[operation, operand, okNone] <> okNone;
+    Result := TopazInbuiltOperators.Results[Operation, Operand, okNone] <> okNone;
     if not Result then
       exit;
 
-    objr := obj.PerformUnaryOperationEx(operation);
+    ObjR := Obj.PerformUnaryOperationEx(Operation);
 
-    if not Assigned(objr) then
+    if not Assigned(ObjR) then
       exit(False);
 
-    TTopazXLiteralExpression(TTopazUnaryExpression(AExpr).Operand).ObjectPtr := objr;
-    objr.IsLiteral := true;
-    if not obj.IsManaged then
-      obj.Free;
+    TTopazXLiteralExpression(TTopazUnaryExpression(AExpr).Operand).ObjectPtr := ObjR;
+    ObjR.IsLiteral := True;
+    if not Obj.IsManaged then
+      Obj.Free;
 
     AResult := AnalyzeExpression(TTopazXLiteralExpression(TTopazUnaryExpression(AExpr).Operand), AState);
   end;
@@ -3293,30 +3302,30 @@ function TTopazXEmitter.AnalyzeBinaryExpression(const AExpr: TTopazExpression;
 
   function AnalyzeLiteralBinary(out AResult: TTopazXEmitterExpressionResult): Boolean; inline;
   var
-    objl, objr, objres: TTopazXManagedObject;
-    operandl, operandr, ures: TTopazObjectKind;
-    operation: TTopazSourceTokenKind;
+    ObjL, ObjR, ObjRes: TTopazXManagedObject;
+    OperandL, OperandR, URes: TTopazObjectKind;
+    Operation: TTopazSourceTokenKind;
   begin
-    objl := TTopazXManagedObject(TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Left).ObjectPtr);
-    objr := TTopazXManagedObject(TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Right).ObjectPtr);
-    operandl := objl.ObjectKind;
-    operandr := objr.ObjectKind;
-    operation := TTopazBinaryExpression(AExpr).Operation.Kind;
-    ures := TopazInbuiltOperators.Results[operation, operandl, operandr];
+    ObjL := TTopazXManagedObject(TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Left).ObjectPtr);
+    ObjR := TTopazXManagedObject(TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Right).ObjectPtr);
+    OperandL := ObjL.ObjectKind;
+    OperandR := ObjR.ObjectKind;
+    Operation := TTopazBinaryExpression(AExpr).Operation.Kind;
+    URes := TopazInbuiltOperators.Results[Operation, OperandL, OperandR];
 
-    Result := ures <> okNone;
+    Result := URes <> okNone;
     if not Result then
       exit;
 
-    objres := objl.PerformBinaryOperationEx(objr, operation);
+    ObjRes := ObjL.PerformBinaryOperationEx(ObjR, Operation);
 
-    if not Assigned(objres) then
+    if not Assigned(ObjRes) then
       exit(false);
 
-    TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Left).ObjectPtr := objres;
-    objres.IsLiteral := true;
-    if not objl.IsManaged then
-      objl.Free;
+    TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Left).ObjectPtr := ObjRes;
+    ObjRes.IsLiteral := true;
+    if not ObjL.IsManaged then
+      ObjL.Free;
 
     AResult := AnalyzeExpression(TTopazXLiteralExpression(TTopazBinaryExpression(AExpr).Left), AState);
   end;

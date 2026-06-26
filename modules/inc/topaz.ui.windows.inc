@@ -5973,8 +5973,6 @@ var
 
 type
 
-  TTopazWin32DXContextPaintProc = procedure (constref AContext: ID2D1DeviceContext);
-
   { TTopazWin32DXContext }
 
   TTopazWin32DXContext = record
@@ -5986,7 +5984,6 @@ type
     DCompTarget: IDCompositionTarget;
     DCompVisual: IDCompositionVisual2;
     D2DTarget: ID2D1Bitmap1;
-    OnPaint: TTopazWin32DXContextPaintProc;
   public
     procedure Init(const AHWND: THandle);
     procedure Done;
@@ -6005,7 +6002,6 @@ var
 begin
   WindowHandle := AHWND;
   WindowData := TopazApplication^.FindWindow(AHWND);
-  OnPaint := nil;
 
   GetClientRect(WindowHandle, WRect{%H-});
 
@@ -6087,9 +6083,6 @@ begin
 
   D2DContext.CreateSolidColorBrush(TopazColorToD2DColor(WindowData^.Color), nil, Brush);
   D2DContext.FillRectangle(TD2D1_RECT_F.Create(0, 0, WRect.Width, WRect.Height), Brush);
-
-  if Assigned(OnPaint) then
-    OnPaint(D2DContext);
 end;
 
 procedure TTopazWin32DXContext.EndPaint;
@@ -6098,7 +6091,7 @@ begin
     exit;
 
   D2DContext.EndDraw();
-  SwapChain.Present(1, 0);
+  SwapChain.Present(IfThen(WindowHandle = TopazApplication^.Windows[0]^.Base.Handle, 1, 0), 0);
 end;
 
 const
@@ -6276,6 +6269,7 @@ var
   EventEx: TTopazUIEvent;
   FullExit: Boolean;
   GsInfo: GESTUREINFO;
+  ParentHWND: HWND;
   TiPointersCount: UINT32 = 100;
   TiInputs: array of TOUCHINPUT = nil;
   TiPointers: array[0..99] of TPOINTER_TOUCH_INFO;
@@ -6362,10 +6356,8 @@ begin
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.EndPaint;
       end;
 
-      InvalidateRect(Self^.Base.Handle, nil , False);
-
-      Result := 0;
-      exit;
+      InvalidateRect(Self^.Base.Handle, nil, False);
+      exit(0);
     end;
     WM_NCCALCSIZE:
     if (AWParam <> 0) and Assigned(Self) and (Self^.Border.Style <> wbsPlain) and (not Self^.Titlebar.Visible) then begin
@@ -6437,6 +6429,17 @@ begin
     WM_NCACTIVATE: begin
       if Assigned(Self) and not Self^.Focusable then
         exit(DefWindowProc(AHandle, AMessage, 1, ALParam));
+    end;
+    WM_ACTIVATE: if Assigned(Self) then begin
+      if not Self^.Focusable and (AWParam <> WA_INACTIVE) then begin
+        if Assigned(Self^.Parent) then
+          ParentHWND := Self^.Parent^.Base.Handle
+        else
+          ParentHWND := TopazApplication^.Handle;
+
+        SendMessageW(ParentHWND, WM_NCACTIVATE, WPARAM(True), -1);
+      end;
+
     end;
     WM_SETCURSOR: begin
       SetCursor(LoadCursor(0, IDC_ARROW));
@@ -6594,8 +6597,10 @@ begin
 
       Self^.Base.SendEvent(TTopazUIEvent.Create(uieDPIChanged, Self));
     end;
-    WM_WINDOWPOSCHANGED:
+    WM_WINDOWPOSCHANGED: begin
       InvalidateRect(AHandle, nil, False);
+
+    end;
 
   end;
 
@@ -6645,6 +6650,19 @@ type
     procedure Done;
   end;
 
+function HandleCtxMenuEvents(AEvent: PTopazUIEvent): Boolean;
+
+  procedure Paint;
+  begin
+
+  end;
+
+begin
+  Result := False;
+
+
+end;
+
 { TTopazWin32MenuItemNodes }
 
 constructor TTopazWin32MenuItemNodes.Create;
@@ -6676,6 +6694,8 @@ begin
     Titlebar.Visible := False;
 
   end;
+
+  FWindow^.Base.Events := @HandleCtxMenuEvents;
 end;
 
 { TTopazWin32MenuItemNode }
@@ -6904,6 +6924,7 @@ begin
 
   Application := AApplication;
   Parent := AParent;
+  Elements := nil;
   PPI := 96;
 
   if Assigned(Application) then

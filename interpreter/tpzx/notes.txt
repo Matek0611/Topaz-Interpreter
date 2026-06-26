@@ -259,7 +259,7 @@ function mt();
 end;
 mt(x: 5);
 
-use package XXX in '../fff/'; // add pkg to pkg manager and use package.tpz if exists
+use package in '../fff/'; // add pkg to pkg manager if package.tpz exists
 use module MMM as m in '../..';
 use Topaz.Pointers as ptr;
 use (fmod, stddev as sd) of Topaz.Math; // ??? is it necessary? yes...

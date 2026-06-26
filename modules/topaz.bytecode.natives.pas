@@ -497,8 +497,8 @@ begin
   GUIM := vm.Modules[Hash('CORE.GUI')];
   PropMapType := TTopazXTypeMap(vm.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
 
-  //AddBasicTypes;
-  //AddGUIBase;
+  AddBasicTypes;
+  AddGUIBase;
 
 end;
 

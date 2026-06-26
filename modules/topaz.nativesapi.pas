@@ -1333,8 +1333,8 @@ begin
   if KeyboardInterrupt then
     exit(false);
 
-  KeyboardInterrupt := true;
-  Result := true;
+  KeyboardInterrupt := True;
+  Result := True;
 
   {$ifdef Windows}
   CancelSynchronousIo(GetCurrentThread);
@@ -1343,7 +1343,7 @@ end;
 {$else}
 procedure TopazBreakHandler(signum: Integer); cdecl;
 begin
-  KeyboardInterrupt := true;
+  KeyboardInterrupt := True;
 end;
 {$endif}
 

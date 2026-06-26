@@ -451,6 +451,10 @@ type
     function Clone: TTopazExitStatement; override;
   end;
 
+  TTopazUseStatementPartKind = (
+    spkNormal, spkPackage, spkModule
+  );
+
   TTopazUseStatementPart = class;
 
   { TTopazUseStatementPart }
@@ -458,6 +462,7 @@ type
   TTopazUseStatementPart = class(TInterfacedObject, specialize ITopazClonable<TTopazUseStatementPart>)
   private
     FElements: TTopazSourceTokenPairs;
+    FKind: TTopazUseStatementPartKind;
     FNamespace: TTopazSourceTokenList;
     FNamespaceAlias: TTopazSourceString;
     FPath: TTopazSourceString;
@@ -467,7 +472,8 @@ type
 
     function Clone: TTopazUseStatementPart;
 
-    property Namespace: TTopazSourceTokenList read FNamespace;
+    property Kind: TTopazUseStatementPartKind read FKind write FKind;
+    property Namespace: TTopazSourceTokenList read FNamespace write FNamespace;
     property NamespaceAlias: TTopazSourceString read FNamespaceAlias write FNamespaceAlias;
     property Path: TTopazSourceString read FPath write FPath;
     property Elements: TTopazSourceTokenPairs read FElements;
@@ -1468,6 +1474,7 @@ end;
 
 constructor TTopazUseStatementPart.Create;
 begin
+  FKind := spkNormal;
   FNamespace := TTopazSourceTokenList.Create();
   FPath := '';
   FNamespaceAlias := '';
@@ -1485,6 +1492,7 @@ end;
 function TTopazUseStatementPart.Clone: TTopazUseStatementPart;
 begin
   Result := TTopazUseStatementPart.Create;
+  Result.FKind := FKind;
   Result.FNamespace.Assign(FNamespace);
   Result.FPath := FPath;
   Result.FElements.Assign(FElements);

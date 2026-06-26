@@ -1164,7 +1164,6 @@ type
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
-    function CurrentKind: TTopazObjectKind; override;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
     function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
@@ -7189,11 +7188,6 @@ function TTopazXTypeComponent.Compare(AThisTyped, AAnother: TTopazXObject
   ): TValueRelationship;
 begin
   Result := inherited Compare(AThisTyped, AAnother);
-end;
-
-function TTopazXTypeComponent.CurrentKind: TTopazObjectKind;
-begin
-  Result := inherited CurrentKind;
 end;
 
 function TTopazXTypeComponent.GetMember(ABase: TTopazXObject;
