@@ -933,6 +933,22 @@ type
     function CreateObject(const AOverloads: TTopazXFunctionOverloads): TTopazXObject;
   end;
 
+  { TTopazXTypeEvent }
+
+  TTopazXTypeEvent = class(TTopazXType)
+  private
+    FPrototype: TTopazFunctionPrototype;
+  public
+    constructor Create(APrototype: TTopazFunctionPrototype); reintroduce;
+
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+    function TypeSize: SizeInt; override;
+
+    property Prototype: TTopazFunctionPrototype read FPrototype;
+  end;
+
   { TTopazXTypeDelegateParam }
 
   TTopazXTypeDelegateParam = packed record
@@ -6609,6 +6625,38 @@ begin
   Result.IsLiteral := False;
 end;
 
+{ TTopazXTypeEvent }
+
+constructor TTopazXTypeEvent.Create(APrototype: TTopazFunctionPrototype);
+begin
+  inherited Create;
+
+  FKind := okEvent;
+
+  FPrototype := APrototype;
+end;
+
+function TTopazXTypeEvent.CompatibileWith(const AType: TTopazXType
+  ): TTopazXTypeCompabilityLevel;
+begin
+  Result := inherited CompatibileWith(AType);
+end;
+
+procedure TTopazXTypeEvent.InitializeObject(AObject: TTopazXObject);
+begin
+  inherited InitializeObject(AObject);
+end;
+
+procedure TTopazXTypeEvent.FinalizeObject(AObject: TTopazXObject);
+begin
+  inherited FinalizeObject(AObject);
+end;
+
+function TTopazXTypeEvent.TypeSize: SizeInt;
+begin
+  Result := SizeOf(Pointer);
+end;
+
 { TTopazXTypeDelegateParam }
 
 constructor TTopazXTypeDelegateParam.Create(AName: UInt32; AType: TTopazXType);
@@ -7193,7 +7241,7 @@ end;
 function TTopazXTypeComponent.GetMember(ABase: TTopazXObject;
   const ANameHash: UInt32): TTopazXObject;
 var
-  id: SizeInt;
+  i, id: SizeInt;
 begin
   Result := nil;
 
@@ -7207,12 +7255,18 @@ begin
   id := FMethods.GetMethodIndex(ANameHash);
   if (id >= 0) and (fpfPublic in FMethods[id].Overloads.First.Prototype.Flags) then
     exit(FMethods[id].OverloadsObject(FVM));
+
+  for i := 0 downto FFeatures.Count - 1 do begin
+    id := FFeatures[i].Methods.GetMethodIndex(ANameHash);
+    if (id >= 0) and (fpfPublic in FFeatures[i].Methods[id].Overloads.First.Prototype.Flags) then
+      exit(FFeatures[i].Methods[id].OverloadsObject(FVM));
+  end;
 end;
 
 function TTopazXTypeComponent.GetSelfMember(ABase: TTopazXObject;
   const ANameHash: UInt32): TTopazXObject;
 var
-  id: SizeInt;
+  i, id: SizeInt;
 begin
   Result := nil;
 
@@ -7223,6 +7277,12 @@ begin
   id := FMethods.GetMethodIndex(ANameHash);
   if id >= 0 then
     exit(FMethods[id].OverloadsObject(FVM));
+
+  for i := 0 downto FFeatures.Count - 1 do begin
+    id := FFeatures[i].Methods.GetMethodIndex(ANameHash);
+    if id >= 0 then
+      exit(FFeatures[i].Methods[id].OverloadsObject(FVM));
+  end;
 end;
 
 function TTopazXTypeComponent.GetPropertyIndexer(ABase: TTopazXObject;

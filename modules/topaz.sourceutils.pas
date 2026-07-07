@@ -239,7 +239,7 @@ type
     okNone := 0,
     okReference,
     okFeature, okInstance,
-    okDelegate, okFunctionOverloads, okProperty,
+    okDelegate, okFunctionOverloads, okEvent, okProperty,
     okPointer,
     okByte, okWord, okLongWord, okQWord,
     okShortInt, okSmallInt, okLongInt, okInt64,

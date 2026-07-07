@@ -2138,7 +2138,7 @@ begin
 
   case str of
     'DEF', 'DEFINE': LDefine;
-    'UNDEF', 'UNDEFINE': LUndefine;
+    'NDEF', 'UNDEFINE': LUndefine;
     'VAL', 'VALUE': LValue;
     'IF': LIf;
     'WARN', 'WARNING': LWarning;

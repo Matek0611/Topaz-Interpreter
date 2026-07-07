@@ -1,5 +1,6 @@
 unit Topaz.UI;
 
+{$codepage utf8}
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
 {$modeswitch typehelpers}
@@ -18,7 +19,7 @@ uses
   {$ifdef Windows}
   Windows, ComObj, DwmApi, UxTheme, CommCtrl, ActiveX,
   {$endif}
-  Classes, SysUtils, Math;
+  Classes, SysUtils, Math, Variants;
 
 {$packenum 1}
 
@@ -36,6 +37,17 @@ type
     class operator :=(P: TPoint): TPointF;
   end;
 
+  { TTopazUIRect }
+
+  TTopazUIRect = record
+  public
+    Left, Top, Right, Bottom: Double;
+  public
+    constructor Create(ALeft, ATop, ARight, ABottom: Double);
+
+    class function Empty: TTopazUIRect; inline; static;
+  end;
+
   PTopazUIApplication = ^TTopazUIApplication;
   PTopazUIWindow = ^TTopazUIWindow;
   PTopazUIContextMenuItem = ^TTopazUIContextMenuItem;
@@ -49,6 +61,9 @@ type
   public
     function IsTransparent: Boolean;
     function HasTransparency: Boolean;
+
+    class function Black: TTopazUIColor; inline; static;
+    class function White: TTopazUIColor; inline; static;
   end;
 
   TTopazUIEventType = (
@@ -178,23 +193,156 @@ type
     function SendEvent(AEvent: TTopazUIEvent): Boolean;
   end;
 
-  TTopazUIElementParentType = (
-    eptNone, eptWindow, eptElement, eptMenuItem
+  TTopazUIElementFontStyle = (
+    fsNormal, fsItalic, fsOblique
   );
+
+  TTopazUIElementFontVariant = (
+    fvSmallCaps, fvLigatures, fvOldstyleFigures, fvTabularFigures, fvFractions,
+    fvDiscretionaryLigatures
+  );
+
+  TTopazUIElementFontVariants = set of TTopazUIElementFontVariant;
+
+  { TTopazUIElementFont }
+
+  TTopazUIElementFont = packed record
+  public
+    Name: UnicodeString;
+    Size: Double;
+    Width: Double;
+    Style: TTopazUIElementFontStyle;
+    Variants: TTopazUIElementFontVariants;
+    Weight: UInt16;
+  public
+    procedure Init;
+  end;
+
+  TTopazUIElementTextDecorationStyle = (
+    tdsSolid, tdsDouble, tdsDotted, tdsDashed, tdsWavy
+  );
+
+  { TTopazUIElementTextDecoration }
+
+  TTopazUIElementTextDecoration = packed record
+  public
+    Color: TTopazUIColor;
+    Style: TTopazUIElementTextDecorationStyle;
+    Offset: Double;
+    Thickness: Double;
+    SkipInk: Boolean;
+  public
+    constructor Create(AColor: TTopazUIColor; AStyle: TTopazUIElementTextDecorationStyle;
+      AOffset: Double = 1; AThickness: Double = 1; ASkipInk: Boolean = True);
+  end;
+
+  TTopazUIElementTextDecorations = array of TTopazUIElementTextDecoration;
+
+  { TTopazUIElementTextDecorationsHelper }
+
+  TTopazUIElementTextDecorationsHelper = type helper for TTopazUIElementTextDecorations
+  public
+    procedure Add(ADecoration: TTopazUIElementTextDecoration);
+  end;
+
+  TTopazUIElementTextPosition = (
+    tpStart, tpEnd, tpCenter, tpJustify
+  );
+
+  TTopazUIElementTextWrap = (
+    twNone, twStable, twBalance, twPretty
+  );
+
+  TTopazUIElementTextRubyAlign = (
+    raStart, raCenter, raSpaceBetween, raSpaceAround
+  );
+
+  TTopazUIElementTextRubyPosition = (
+    rpOver, rpUnder, rpInterCharacter
+  );
+
+  { TTopazUIElementTextRuby }
+
+  TTopazUIElementTextRuby = packed record
+  public
+    Content: UnicodeString;
+    Align: TTopazUIElementTextRubyAlign;
+    Position: TTopazUIElementTextRubyPosition;
+  public
+    procedure Init;
+  end;
+
+  PTopazUIElementText = ^TTopazUIElementText;
+
+  { TTopazUIElementText }
+
+  TTopazUIElementText = packed record
+  public
+    Content: UnicodeString;
+    Visible: Boolean;
+    Color: TTopazUIColor;
+    Font: TTopazUIElementFont;
+    Decoration: TTopazUIElementTextDecorations;
+    Offset: TPointF;
+    VerticalPosition, HorizontalPosition: TTopazUIElementTextPosition;
+    LetterSpacing: Double;
+    LineHeight: Double;
+    Wrap: TTopazUIElementTextWrap;
+    Overflow: UnicodeString;
+    Angle: Double;
+    Indent: Double;
+    Ruby: TTopazUIElementTextRuby;
+  public
+    procedure Init;
+  end;
+
+  { TTopazUIElementTextBlock }
+
+  TTopazUIElementTextBlock = packed record
+  public
+    Parts: array of TTopazUIElementText;
+    Bounds: TTopazUIRect;
+  public
+    procedure Init;
+
+    procedure AddText(AText: TTopazUIElementText);
+  end;
 
   PTopazUIElement = ^TTopazUIElement;
   TTopazUIElements = array of PTopazUIElement;
 
+  PTopazUIElementProperties = ^TTopazUIElementProperties;
+
+  { TTopazUIElementProperties }
+
+  TTopazUIElementProperties = packed record
+  public
+    Visible: Boolean;
+    Text: TTopazUIElementTextBlock;
+
+    Other: array of Variant;
+  public
+    procedure Init;
+    procedure Done;
+  end;
+
+  TTopazUIElementParentType = (
+    eptNone, eptWindow, eptElement, eptMenuItem
+  );
+
   { TTopazUIElement }
 
   TTopazUIElement = packed record
-  private
-    Container: Boolean;
   public
-    //procedure AddChild(AChild: PTopazUIElement);
+    procedure Init;
+    procedure Done;
+
+    procedure AddChild(AChild: PTopazUIElement);
+    procedure RemoveChild(AChild: PTopazUIElement);
   public
     Base: TTopazUIBase;
     Children: TTopazUIElements;
+    Properties: TTopazUIElementProperties;
 
     case ParentType: TTopazUIElementParentType of
       eptNone:
@@ -205,6 +353,13 @@ type
         (ParentElement: PTopazUIElement);
       eptMenuItem:
         (ParentMenuItem: PTopazUIContextMenuItem);
+  end;
+
+  { TTopazUIElementFactory }
+
+  TTopazUIElementFactory = packed record
+  public
+    //function NewLabel: PTopazUIElement;
   end;
 
   TTopazUIContextMenuItemKind = (
@@ -395,6 +550,21 @@ begin
   Result := TPointF.Create(P.X, P.Y);
 end;
 
+{ TTopazUIRect }
+
+constructor TTopazUIRect.Create(ALeft, ATop, ARight, ABottom: Double);
+begin
+  Left := ALeft;
+  Top := ATop;
+  Right := ARight;
+  Bottom := ABottom;
+end;
+
+class function TTopazUIRect.Empty: TTopazUIRect;
+begin
+  Result := TTopazUIRect.Create(0, 0, 0, 0);
+end;
+
 { TTopazUIColorHelper }
 
 function TTopazUIColorHelper.IsTransparent: Boolean;
@@ -405,6 +575,16 @@ end;
 function TTopazUIColorHelper.HasTransparency: Boolean;
 begin
   Result := (Self and $000000FF) < $FF;
+end;
+
+class function TTopazUIColorHelper.Black: TTopazUIColor;
+begin
+  Result := $000000FF;
+end;
+
+class function TTopazUIColorHelper.White: TTopazUIColor;
+begin
+  Result := $FFFFFFFF;
 end;
 
 { TTopazUIEvent }
@@ -495,10 +675,132 @@ end;
 
 function TTopazUIBase.SendEvent(AEvent: TTopazUIEvent): Boolean;
 begin
-  Result := false;
+  Result := False;
 
   if Assigned(Events) then
     Result := Events(@AEvent);
+end;
+
+{ TTopazUIElementFont }
+
+procedure TTopazUIElementFont.Init;
+begin
+  Name := 'default';
+  Size := 12;
+  Width := 1;
+  Style := fsNormal;
+  Variants := [];
+  Weight := 400;
+end;
+
+{ TTopazUIElementTextDecoration }
+
+constructor TTopazUIElementTextDecoration.Create(AColor: TTopazUIColor;
+  AStyle: TTopazUIElementTextDecorationStyle; AOffset: Double;
+  AThickness: Double; ASkipInk: Boolean);
+begin
+  Color := AColor;
+  Style := AStyle;
+  Offset := AOffset;
+  Thickness := AThickness;
+  SkipInk := ASkipInk;
+end;
+
+{ TTopazUIElementTextDecorationsHelper }
+
+procedure TTopazUIElementTextDecorationsHelper.Add(
+  ADecoration: TTopazUIElementTextDecoration);
+begin
+  Insert(ADecoration, Self, Length(Self));
+end;
+
+{ TTopazUIElementTextRuby }
+
+procedure TTopazUIElementTextRuby.Init;
+begin
+  Content := '';
+  Align := raStart;
+  Position := rpOver;
+end;
+
+{ TTopazUIElementText }
+
+procedure TTopazUIElementText.Init;
+begin
+  Content := '';
+  Visible := True;
+  Color := TTopazUIColor.Black;
+  Font.Init;
+  Decoration := nil;
+  Offset := TPointF.Create(0, 0);
+  VerticalPosition := tpStart;
+  HorizontalPosition := tpStart;
+  LetterSpacing := 0;
+  LineHeight := 0;
+  Wrap := twStable;
+  Overflow := '';
+  Angle := 0;
+  Indent := 0;
+  Ruby.Init;
+end;
+
+{ TTopazUIElementTextBlock }
+
+procedure TTopazUIElementTextBlock.Init;
+begin
+  Parts := nil;
+  Bounds := TTopazUIRect.Empty;
+end;
+
+procedure TTopazUIElementTextBlock.AddText(AText: TTopazUIElementText);
+begin
+  Insert(AText, Parts, Length(Parts));
+end;
+
+{ TTopazUIElementProperties }
+
+procedure TTopazUIElementProperties.Init;
+begin
+  Text.Init;
+
+  Other := nil;
+end;
+
+procedure TTopazUIElementProperties.Done;
+begin
+  Other := nil;
+end;
+
+{ TTopazUIElement }
+
+procedure TTopazUIElement.Init;
+begin
+  Base.Reset;
+  Children := nil;
+  Properties.Init;
+  ParentType := eptNone;
+end;
+
+procedure TTopazUIElement.Done;
+var
+  i: SizeInt;
+begin
+  for i := Low(Children) to High(Children) do begin
+    Children[i]^.Done;
+    Dispose(Children[i]);
+  end;
+
+  Children := nil;
+end;
+
+procedure TTopazUIElement.AddChild(AChild: PTopazUIElement);
+begin
+
+end;
+
+procedure TTopazUIElement.RemoveChild(AChild: PTopazUIElement);
+begin
+
 end;
 
 { TTopazUIContextMenuItem }

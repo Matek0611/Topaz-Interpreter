@@ -491,6 +491,23 @@ var
     Ovrl.Prototype := FuncProto;
     Func.Overloads.Add(Ovrl);
     Feat.Methods.Add(Func);
+
+    GUIM.AddType(Feat);
+  end;
+
+  procedure AddGUIEvents;
+  var
+    Feat: TTopazXTypeFeature;
+    Func: TTopazXFunction;
+    Ovrl: TTopazXFunctionInbuiltOverload;
+    FuncProto: TTopazFunctionPrototype;
+  begin
+    Feat := TTopazXTypeFeature.Create;
+    Feat.CustomName := 'GUIEVENTS';
+
+
+
+    GUIM.AddType(Feat);
   end;
 
 begin

@@ -369,9 +369,7 @@ begin
 
     'STRING', 'IOSTRING', 'UNICODECHAR',
 
-    'OBJECT', 'AUTO', 'EXCEPTION', 'ATTRIBUTE',
-
-    'TCLASS'
+    'OBJECT', 'AUTO', 'EXCEPTION', 'ATTRIBUTE'
   );
   TTopazArraySorter.specialize Sort<TTopazSourceString>(nameslist, @BuildInTypes.BICompareStr, []);
   BuildInTypes.SetArray(nameslist);
