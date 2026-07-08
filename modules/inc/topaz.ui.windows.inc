@@ -1426,7 +1426,7 @@ type
   { IDWriteRenderingParams }
 
   IDWriteRenderingParams = interface(IUnknown)
-    ['{2f0da53a-2add-47cd-82ee-d9ec34688e75}']
+    ['{2F0DA53A-2ADD-47CD-82EE-D9EC34688E75}']
     function GetGamma(): single; stdcall;
     function GetEnhancedContrast(): single; stdcall;
     function GetClearTypeLevel(): single; stdcall;
@@ -1437,7 +1437,7 @@ type
   { IDWriteFontFace }
 
   IDWriteFontFace = interface(IUnknown)
-    ['{5f49804d-7024-4d43-bfa9-d25984f53849}']
+    ['{5F49804D-7024-4D43-BFA9-D25984F53849}']
     function GetType(): TDWRITE_FONT_FACE_TYPE; stdcall;
     function GetFiles(var numberOfFiles: UINT32; out fontFiles: PIDWriteFontFile): HResult; stdcall;
     function GetIndex(): UINT32; stdcall;
@@ -1445,7 +1445,7 @@ type
     function IsSymbolFont(): longbool; stdcall;
     procedure GetMetrics(out fontFaceMetrics: TDWRITE_FONT_METRICS); stdcall;
     function GetGlyphCount(): UINT16; stdcall;
-    function GetDesignGlyphMetrics(glyphIndices: PUINT16; glyphCount: UINT32; out glyphMetrics: PDWRITE_GLYPH_METRICS;
+    function GetDesignGlyphMetrics(glyphIndices: PUINT16; glyphCount: UINT32; glyphMetrics: PDWRITE_GLYPH_METRICS;
         isSideways: longbool = False): HResult; stdcall;
     function GetGlyphIndices(codePoints: PUINT32; codePointCount: UINT32; out glyphIndices: PUINT16): HResult; stdcall;
     function TryGetFontTable(openTypeTableTag: UINT32; out tableData: Pointer; out tableSize: UINT32;
@@ -2241,7 +2241,7 @@ type
         underline: PDWRITE_UNDERLINE; clientDrawingEffect: IUnknown): HResult; stdcall;
     function DrawStrikethrough(clientDrawingContext: Pointer; baselineOriginX: single; baselineOriginY: single;
         strikethrough: PDWRITE_STRIKETHROUGH; clientDrawingEffect: IUnknown): HResult; stdcall;
-    function DrawInlineObject(clientDrawingContext: POinter; originX: single; originY: single;
+    function DrawInlineObject(clientDrawingContext: Pointer; originX: single; originY: single;
         inlineObject: IDWriteInlineObject; isSideways: longbool; isRightToLeft: longbool;
         clientDrawingEffect: IUnknown): HResult; stdcall;
   end;
@@ -6151,6 +6151,15 @@ end;
 
 type
 
+  { TWin32TextExclusionInterval }
+
+  TWin32TextExclusionInterval = record
+    StartX: Single;
+    EndX: Single;
+  end;
+
+  TWin32TextExclusionIntervals = array of TWin32TextExclusionInterval;
+
   { TWin32ElementTextRenderer }
 
   TWin32ElementTextRenderer = class(TInterfacedObject, IDWriteTextRenderer)
@@ -6161,15 +6170,13 @@ type
     FRenderTarget: ID2D1RenderTarget;
     FDefaultBrush: ID2D1Brush;
 
-    function CreateWavyGeometry(AStartX, AEndX, ABaseY, AWaveLength,
-      AAmplitude: Single): ID2D1PathGeometry;
-    procedure ProcessAndRenderGeometry(ABaseGeom: ID2D1Geometry;
-      const ALine: TTopazUIElementTextDecoration; AGlyphGeometry: ID2D1PathGeometry;
-      AStrokeStyle: ID2D1StrokeStyle; AIsStrokeStyle: Boolean;
-      ABaselineOriginX, ABaselineOriginY: Single);
+    procedure SortAndMergeIntervals(var AIntervals: TWin32TextExclusionIntervals;
+      var ACount: SizeInt);
+    function CreateWavyGeometry(AGlobalStartX, ASegStartX, ASegEndX, ABaseY,
+      AWaveLength, AAmplitude: Single): ID2D1PathGeometry;
     procedure RenderSingleLineDecoration(const ALine: TTopazUIElementTextDecoration;
-      AStartX, ABaseY, AWidth: Single; AGlyphGeometry: ID2D1PathGeometry;
-      ABaselineOriginX, ABaselineOriginY: Single);
+      AStartX, ABaseY, AWidth: Single;
+      const AIntervals: TWin32TextExclusionIntervals; AIntervalCount: SizeInt);
     procedure RenderRubyText(AEffect: IWin32ElementTextEffect;
       ABaseX, ABaseY, ARunWidth: Single);
   public
@@ -6187,26 +6194,60 @@ type
         underline: PDWRITE_UNDERLINE; clientDrawingEffect: IUnknown): HResult; stdcall;
     function DrawStrikethrough(clientDrawingContext: Pointer; baselineOriginX: single; baselineOriginY: single;
         strikethrough: PDWRITE_STRIKETHROUGH; clientDrawingEffect: IUnknown): HResult; stdcall;
-    function DrawInlineObject(clientDrawingContext: POinter; originX: single; originY: single;
+    function DrawInlineObject(clientDrawingContext: Pointer; originX: single; originY: single;
         inlineObject: IDWriteInlineObject; isSideways: longbool; isRightToLeft: longbool;
         clientDrawingEffect: IUnknown): HResult; stdcall;
   end;
 
 { TWin32ElementTextRenderer }
 
-function TWin32ElementTextRenderer.CreateWavyGeometry(AStartX, AEndX, ABaseY,
-  AWaveLength, AAmplitude: Single): ID2D1PathGeometry;
+procedure TWin32ElementTextRenderer.SortAndMergeIntervals(
+  var AIntervals: TWin32TextExclusionIntervals; var ACount: SizeInt);
+var
+  I, J, MaxIdx: SizeInt;
+  Temp: TWin32TextExclusionInterval;
+begin
+  if ACount <= 1 then
+    exit;
+
+  for I := 0 to ACount - 2 do
+    for J := I + 1 to ACount - 1 do
+      if AIntervals[I].StartX > AIntervals[J].StartX then begin
+        Temp := AIntervals[I];
+        AIntervals[I] := AIntervals[J];
+        AIntervals[J] := Temp;
+      end;
+
+  MaxIdx := 0;
+  for I := 1 to ACount - 1 do begin
+    if AIntervals[I].StartX <= AIntervals[MaxIdx].EndX then begin
+      if AIntervals[I].EndX > AIntervals[MaxIdx].EndX then
+        AIntervals[MaxIdx].EndX := AIntervals[I].EndX;
+    end else begin
+      Inc(MaxIdx);
+      AIntervals[MaxIdx] := AIntervals[I];
+    end;
+  end;
+
+  ACount := MaxIdx + 1;
+end;
+
+function TWin32ElementTextRenderer.CreateWavyGeometry(AGlobalStartX,
+  ASegStartX, ASegEndX, ABaseY, AWaveLength, AAmplitude: Single
+  ): ID2D1PathGeometry;
 var
   Sink: ID2D1GeometrySink;
   X, CurrY: Single;
 begin
   FD2DFactory.CreatePathGeometry(Result);
   Result.Open(Sink);
-  Sink.BeginFigure(Point2F(AStartX, ABaseY), D2D1_FIGURE_BEGIN_HOLLOW);
-  X := AStartX;
 
-  while X <= AEndX do begin
-    CurrY := ABaseY + Sin((X - AStartX) * (2 * Pi / AWaveLength)) * AAmplitude;
+  X := ASegStartX;
+  CurrY := ABaseY + Sin((X - AGlobalStartX) * (2 * Pi / AWaveLength)) * AAmplitude;
+  Sink.BeginFigure(Point2F(X, CurrY), D2D1_FIGURE_BEGIN_HOLLOW);
+
+  while X <= ASegEndX do begin
+    CurrY := ABaseY + Sin((X - AGlobalStartX) * (2 * Pi / AWaveLength)) * AAmplitude;
     Sink.AddLine(Point2F(X, CurrY));
     X += 1.0;
   end;
@@ -6215,134 +6256,104 @@ begin
   Sink.Close;
 end;
 
-procedure TWin32ElementTextRenderer.ProcessAndRenderGeometry(
-  ABaseGeom: ID2D1Geometry; const ALine: TTopazUIElementTextDecoration;
-  AGlyphGeometry: ID2D1PathGeometry; AStrokeStyle: ID2D1StrokeStyle;
-  AIsStrokeStyle: Boolean; ABaselineOriginX, ABaselineOriginY: Single);
-var
-  SafetyMargin: Single;
-  Brush: ID2D1SolidColorBrush;
-  ClearBrush: ID2D1SolidColorBrush;
-  DeviceContext: ID2D1DeviceContext;
-  OldTransform, Translation: TD2D1_MATRIX_3X2_F;
-  LayerParams: TD2D1_LAYER_PARAMETERS;
-begin
-  if not Succeeded(FRenderTarget.QueryInterface(ID2D1DeviceContext, DeviceContext)) then begin
-    FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(ALine.Color), nil, Brush);
-
-    if AIsStrokeStyle then
-      FRenderTarget.DrawGeometry(ABaseGeom, Brush, ALine.Thickness, AStrokeStyle)
-    else
-      FRenderTarget.FillGeometry(ABaseGeom, Brush, nil);
-
-    exit;
-  end;
-
-  DeviceContext.CreateSolidColorBrush(TopazColorToD2DColor(ALine.Color), nil, Brush);
-
-  if ALine.SkipInk and (AGlyphGeometry <> nil) then begin
-    DeviceContext.GetTransform(OldTransform);
-    FillChar(LayerParams, SizeOf(LayerParams), 0);
-    LayerParams.maskTransform._11 := 1.0;
-    LayerParams.maskTransform._22 := 1.0;
-    LayerParams.opacity := 1.0;
-    ABaseGeom.GetBounds(nil, LayerParams.contentBounds);
-
-    SafetyMargin := ALine.Thickness + 2.0;
-    LayerParams.contentBounds.Left -= SafetyMargin;
-    LayerParams.contentBounds.Top -= SafetyMargin;
-    LayerParams.contentBounds.Right += SafetyMargin;
-    LayerParams.contentBounds.Bottom += SafetyMargin;
-
-    DeviceContext.PushLayer(@LayerParams, nil);
-
-    if AIsStrokeStyle then
-      DeviceContext.DrawGeometry(ABaseGeom, Brush, ALine.Thickness, AStrokeStyle)
-    else
-      DeviceContext.FillGeometry(ABaseGeom, Brush, nil);
-
-    DeviceContext.CreateSolidColorBrush(TopazColorToD2DColor(0), nil, ClearBrush);
-
-    Translation := OldTransform;
-    Translation._31 := OldTransform._11 * ABaselineOriginX + OldTransform._21 * ABaselineOriginY + OldTransform._31;
-    Translation._32 := OldTransform._12 * ABaselineOriginX + OldTransform._22 * ABaselineOriginY + OldTransform._32;
-    DeviceContext.SetTransform(Translation);
-
-    DeviceContext.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
-    DeviceContext.DrawGeometry(AGlyphGeometry, ClearBrush, ALine.Thickness + 1, nil);
-    DeviceContext.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
-    DeviceContext.SetTransform(OldTransform);
-
-    DeviceContext.PopLayer();
-    ClearBrush := nil;
-  end else begin
-    if AIsStrokeStyle then
-      DeviceContext.DrawGeometry(ABaseGeom, Brush, ALine.Thickness, AStrokeStyle)
-    else
-      DeviceContext.FillGeometry(ABaseGeom, Brush, nil);
-  end;
-
-  DeviceContext := nil;
-end;
-
 procedure TWin32ElementTextRenderer.RenderSingleLineDecoration(
   const ALine: TTopazUIElementTextDecoration; AStartX, ABaseY, AWidth: Single;
-  AGlyphGeometry: ID2D1PathGeometry; ABaselineOriginX, ABaselineOriginY: Single
-  );
+  const AIntervals: TWin32TextExclusionIntervals; AIntervalCount: SizeInt);
 var
-  RectGeom: ID2D1RectangleGeometry;
-  LineGeom: ID2D1PathGeometry;
-  WavyGeom: ID2D1PathGeometry;
+  Brush: ID2D1SolidColorBrush;
   StrokeProps: TD2D1_STROKE_STYLE_PROPERTIES;
-  StrokeStyle: ID2D1StrokeStyle;
-  Sink: ID2D1GeometrySink;
+  StrokeStyle: ID2D1StrokeStyle = nil;
+  WavyGeom: ID2D1PathGeometry;
+  CurrentX, LineEndX, SegStart, SegEnd, T3: Single;
+  I: Integer;
   R: TD2D1_RECT_F;
-  T3: Single;
-begin
-  FillChar(StrokeProps, SizeOf(StrokeProps), 0);
 
-  case ALine.Style of
-    tdsSolid: begin
-      R := TD2D_RECT_F.Create(AStartX, ABaseY, AStartX + AWidth, ABaseY + ALine.Thickness);
-      FD2DFactory.CreateRectangleGeometry(@R, RectGeom);
-      ProcessAndRenderGeometry(RectGeom, ALine, AGlyphGeometry, nil, False, ABaselineOriginX, ABaselineOriginY);
-    end;
-    tdsDouble: begin
-      T3 := ALine.Thickness / 3;
+  procedure DrawSegment(ASegStart, ASegEnd: Single);
+  var
+    SegWidth: Single;
+  begin
+    SegWidth := ASegEnd - ASegStart;
 
-      R := TD2D_RECT_F.Create(AStartX, ABaseY, AStartX + AWidth, ABaseY + T3);
-      FD2DFactory.CreateRectangleGeometry(@R, RectGeom);
-      ProcessAndRenderGeometry(RectGeom, ALine, AGlyphGeometry, nil, False, ABaselineOriginX, ABaselineOriginY);
-      RectGeom := nil;
+    if SegWidth <= 0 then
+      exit;
 
-      R := TD2D_RECT_F.Create(AStartX, ABaseY + (T3 * 2), AStartX + AWidth, ABaseY + (T3 * 3));
-      FD2DFactory.CreateRectangleGeometry(@R, RectGeom);
-      ProcessAndRenderGeometry(RectGeom, ALine, AGlyphGeometry, nil, False, ABaselineOriginX, ABaselineOriginY);
-    end;
-    tdsDotted, tdsDashed: begin
-      if ALine.Style = tdsDotted then
-        StrokeProps.dashStyle := D2D1_DASH_STYLE_DOT
-      else
-        StrokeProps.dashStyle := D2D1_DASH_STYLE_DASH;
-
-      FD2DFactory.CreateStrokeStyle(StrokeProps, nil, 0, StrokeStyle);
-      FD2DFactory.CreatePathGeometry(LineGeom);
-      LineGeom.Open(Sink);
-      Sink.BeginFigure(Point2F(AStartX, ABaseY + (ALine.Thickness / 2)), D2D1_FIGURE_BEGIN_HOLLOW);
-      Sink.AddLine(Point2F(AStartX + AWidth, ABaseY + (ALine.Thickness / 2)));
-      Sink.EndFigure(D2D1_FIGURE_END_OPEN);
-      Sink.Close;
-
-      ProcessAndRenderGeometry(LineGeom, ALine, AGlyphGeometry, StrokeStyle, True, ABaselineOriginX, ABaselineOriginY);
-    end;
-    tdsWavy: begin
-      StrokeProps.dashStyle := D2D1_DASH_STYLE_SOLID;
-      FD2DFactory.CreateStrokeStyle(StrokeProps, nil, 0, StrokeStyle);
-
-      WavyGeom := CreateWavyGeometry(AStartX, AStartX + AWidth, ABaseY, 6.0, ALine.Thickness * 1.5);
-      ProcessAndRenderGeometry(WavyGeom, ALine, AGlyphGeometry, StrokeStyle, True, ABaselineOriginX, ABaselineOriginY);
+    case ALine.Style of
+      tdsSolid: begin
+        R := TD2D_RECT_F.Create(ASegStart, ABaseY, ASegEnd, ABaseY + ALine.Thickness);
+        FRenderTarget.FillRectangle(R, Brush);
+      end;
+      tdsDouble: begin
+        T3 := ALine.Thickness;
+        R := TD2D_RECT_F.Create(ASegStart, ABaseY, ASegEnd, ABaseY + T3);
+        FRenderTarget.FillRectangle(R, Brush);
+        R := TD2D_RECT_F.Create(ASegStart, ABaseY + (T3 * 2), ASegEnd, ABaseY + (T3 * 3));
+        FRenderTarget.FillRectangle(R, Brush);
+      end;
+      tdsDotted, tdsDashed: begin
+        FRenderTarget.DrawLine(
+          Point2F(ASegStart, ABaseY + (ALine.Thickness / 2)),
+          Point2F(ASegEnd, ABaseY + (ALine.Thickness / 2)),
+          Brush, ALine.Thickness, StrokeStyle
+        );
+      end;
+      tdsWavy: begin
+        WavyGeom := CreateWavyGeometry(AStartX, ASegStart, ASegEnd, ABaseY + ALine.Thickness, 3 * ALine.Thickness, ALine.Thickness * 0.5);
+        if WavyGeom <> nil then begin
+          FRenderTarget.DrawGeometry(WavyGeom, Brush, ALine.Thickness, StrokeStyle);
+          WavyGeom := nil;
+        end;
+      end;
     end;
   end;
+
+begin
+  if (AWidth <= 0) or not Succeeded(FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(ALine.Color), nil, Brush)) then
+    exit;
+
+  if ALine.Style in [tdsDotted, tdsDashed, tdsWavy] then begin
+    FillChar(StrokeProps, SizeOf(StrokeProps), 0);
+    StrokeProps.dashCap := D2D1_CAP_STYLE_SQUARE;
+
+    case ALine.Style of
+      tdsDotted: begin
+        StrokeProps.dashStyle := D2D1_DASH_STYLE_DOT;
+        StrokeProps.dashCap := D2D1_CAP_STYLE_ROUND;
+      end;
+      tdsDashed:
+        StrokeProps.dashStyle := D2D1_DASH_STYLE_DASH;
+      else StrokeProps.dashStyle := D2D1_DASH_STYLE_SOLID;
+    end;
+
+    FD2DFactory.CreateStrokeStyle(StrokeProps, nil, 0, StrokeStyle);
+  end;
+
+  LineEndX := AStartX + AWidth;
+  CurrentX := AStartX;
+
+  for I := 0 to AIntervalCount - 1 do begin
+    if AIntervals[I].StartX > CurrentX then begin
+      SegStart := CurrentX;
+
+      if AIntervals[I].StartX < LineEndX then
+        SegEnd := AIntervals[I].StartX
+      else
+        SegEnd := LineEndX;
+
+      DrawSegment(SegStart, SegEnd);
+    end;
+
+    if AIntervals[I].EndX > CurrentX then
+      CurrentX := AIntervals[I].EndX;
+
+    if CurrentX >= LineEndX then
+      break;
+  end;
+
+  if CurrentX < LineEndX then
+    DrawSegment(CurrentX, LineEndX);
+
+  StrokeStyle := nil;
+  Brush := nil;
 end;
 
 procedure TWin32ElementTextRenderer.RenderRubyText(
@@ -6437,18 +6448,84 @@ function TWin32ElementTextRenderer.DrawGlyphRun(clientDrawingContext: Pointer;
   clientDrawingEffect: IUnknown): HResult; stdcall;
 var
   Effect: IWin32ElementTextEffect = nil;
-  GlyphGeometry: ID2D1PathGeometry;
-  GeometrySink: ID2D1GeometrySink;
   GlyphBrush, LayerBrush: ID2D1Brush;
   RunWidth: Single = 0;
-  I: Integer;
-  HasSkipInk: Boolean = False;
+  I, D, IntervalCount: SizeInt;
   DWriteFactory2: IDWriteFactory2;
   ColorEnumerator: IDWriteColorGlyphRunEnumerator;
   ColorRun: PDWRITE_COLOR_GLYPH_RUN;
   HasNextRun: BOOL;
   TranslateHR: HRESULT;
   LayerColor: TD2D1_COLOR_F;
+  FontMetrics: TDWRITE_FONT_METRICS;
+  GlyphMetrics: array of TDWRITE_GLYPH_METRICS = nil;
+  Intervals: TWin32TextExclusionIntervals = nil;
+  ScaleFactor, CurrentGlyphX, GlyphX, SafetyMargin: Single;
+
+  procedure DrawTextOutline;
+  var
+    GlyphGeometry: ID2D1PathGeometry;
+    GeometrySink: ID2D1GeometrySink;
+    OutlineBrush: ID2D1Brush;
+    OldTransform, Translation: TD2D1_MATRIX_3X2_F;
+  begin
+    if Effect.Text^.Outline.Size <= 0 then
+      exit;
+
+    FD2DFactory.CreatePathGeometry(GlyphGeometry);
+    FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(Effect.Text^.Outline.Color), nil, ID2D1SolidColorBrush(OutlineBrush));
+
+    if Succeeded(GlyphGeometry.Open(GeometrySink)) then begin
+      glyphRun^.fontFace.GetGlyphRunOutline(
+        glyphRun^.fontEmSize, glyphRun^.glyphIndices, glyphRun^.glyphAdvances,
+        glyphRun^.glyphOffsets, glyphRun^.glyphCount, glyphRun^.isSideways,
+        LongBool(glyphRun^.bidiLevel and 1), GeometrySink
+      );
+      GeometrySink.Close;
+      GeometrySink := nil;
+    end;
+
+    if Assigned(GlyphGeometry) then begin
+      FRenderTarget.GetTransform(OldTransform);
+      Translation := OldTransform;
+      Translation._31 := OldTransform._11 * baselineOriginX + OldTransform._21 * baselineOriginY + OldTransform._31;
+      Translation._32 := OldTransform._12 * baselineOriginX + OldTransform._22 * baselineOriginY + OldTransform._32;
+      FRenderTarget.SetTransform(Translation);
+
+      FRenderTarget.DrawGeometry(GlyphGeometry, OutlineBrush, Effect.Text^.Outline.Size, nil);
+      FRenderTarget.FillGeometry(GlyphGeometry, GlyphBrush, nil);
+
+      FRenderTarget.SetTransform(OldTransform);
+      GlyphGeometry := nil;
+    end;
+  end;
+
+  procedure DrawText;
+  begin
+    if Succeeded(TranslateHR) and (ColorEnumerator <> nil) then begin
+      while (ColorEnumerator.MoveNext(@HasNextRun) = S_OK) and HasNextRun do begin
+        ColorEnumerator.GetCurrentRun(ColorRun);
+
+        if ColorRun^.paletteIndex <> $FFFF then begin
+          LayerColor := ColorRun^.runColor;
+          FRenderTarget.CreateSolidColorBrush(LayerColor, nil, ID2D1SolidColorBrush(LayerBrush));
+        end else
+          LayerBrush := GlyphBrush;
+
+        FRenderTarget.DrawGlyphRun(
+          Point2F(ColorRun^.baselineOriginX, ColorRun^.baselineOriginY),
+          @ColorRun^.glyphRun, LayerBrush, measuringMode
+        );
+      end;
+    end else
+      FRenderTarget.DrawGlyphRun(
+        Point2F(baselineOriginX, baselineOriginY),
+        glyphRun,
+        FDefaultBrush,
+        measuringMode
+      );
+  end;
+
 begin
   GlyphBrush := FDefaultBrush;
 
@@ -6464,61 +6541,64 @@ begin
       measuringMode, nil, 0, ColorEnumerator
     );
 
-  if Succeeded(TranslateHR) and (ColorEnumerator <> nil) then begin
-    while (ColorEnumerator.MoveNext(@HasNextRun) = S_OK) and HasNextRun do begin
-      ColorEnumerator.GetCurrentRun(ColorRun);
-
-      if ColorRun^.paletteIndex <> $FFFF then begin
-        LayerColor := ColorRun^.runColor;
-        FRenderTarget.CreateSolidColorBrush(LayerColor, nil, ID2D1SolidColorBrush(LayerBrush));
-      end else
-        LayerBrush := GlyphBrush;
-
-      FRenderTarget.DrawGlyphRun(
-        Point2F(ColorRun^.baselineOriginX, ColorRun^.baselineOriginY),
-        @ColorRun^.glyphRun, LayerBrush, measuringMode
-      );
-    end;
-  end else
-    FRenderTarget.DrawGlyphRun(Point2F(baselineOriginX, baselineOriginY), glyphRun, FDefaultBrush, measuringMode);
-
-  if Effect = nil then
+  if not Assigned(Effect) then begin
+    DrawText;
     exit(S_OK);
-
-  for I := 0 to High(Effect.Text^.Decoration) do
-    if Effect.Text^.Decoration[I].SkipInk then begin
-      HasSkipInk := True;
-      break;
-    end;
-
-  GlyphGeometry := nil;
-  if HasSkipInk then begin
-    FD2DFactory.CreatePathGeometry(GlyphGeometry);
-    GlyphGeometry.Open(GeometrySink);
-    glyphRun^.fontFace.GetGlyphRunOutline(
-      glyphRun^.fontEmSize, glyphRun^.glyphIndices, glyphRun^.glyphAdvances,
-      glyphRun^.glyphOffsets, glyphRun^.glyphCount, glyphRun^.isSideways,
-      LongBool(glyphRun^.bidiLevel and 1), GeometrySink
-    );
-    GeometrySink.Close;
   end;
 
   for I := 0 to glyphRun^.glyphCount - 1 do
     RunWidth := RunWidth + glyphRun^.glyphAdvances[I];
 
+  for D := 0 to High(Effect.Text^.Decoration) do begin
+    IntervalCount := 0;
+    SetLength(Intervals, 0);
+
+    if Effect.Text^.Decoration[D].SkipInk then begin
+      SetLength(GlyphMetrics, glyphRun^.glyphCount);
+      SetLength(Intervals, glyphRun^.glyphCount);
+
+      glyphRun^.fontFace.GetDesignGlyphMetrics(
+        glyphRun^.glyphIndices, glyphRun^.glyphCount, @GlyphMetrics[0], False
+      );
+      glyphRun^.fontFace.GetMetrics(FontMetrics);
+
+      ScaleFactor := glyphRun^.fontEmSize / FontMetrics.designUnitsPerEm;
+      SafetyMargin := Effect.Text^.Decoration[D].Thickness + 0.5;
+
+      CurrentGlyphX := baselineOriginX;
+      for I := 0 to glyphRun^.glyphCount - 1 do begin
+        GlyphX := CurrentGlyphX;
+
+        if glyphRun^.glyphOffsets <> nil then
+          GlyphX := GlyphX + glyphRun^.glyphOffsets[I].advanceOffset;
+
+        if GlyphMetrics[I].bottomSideBearing < 0 then begin
+          Intervals[IntervalCount].StartX := GlyphX - SafetyMargin;
+          Intervals[IntervalCount].EndX := GlyphX + (GlyphMetrics[I].advanceWidth * ScaleFactor) + SafetyMargin;
+          Inc(IntervalCount);
+        end;
+
+        CurrentGlyphX := CurrentGlyphX + glyphRun^.glyphAdvances[I];
+      end;
+
+      SortAndMergeIntervals(Intervals, IntervalCount);
+    end;
+
+    RenderSingleLineDecoration(
+      Effect.Text^.Decoration[D],
+      baselineOriginX,
+      baselineOriginY + Effect.Text^.Decoration[D].Offset,
+      RunWidth,
+      Intervals,
+      IntervalCount
+    );
+  end;
+
+  DrawTextOutline;
+  DrawText;
+
   if not FRubyDrawn and (Effect.Text^.Ruby.Content <> '') then
     RenderRubyText(Effect, baselineOriginX, baselineOriginY, RunWidth);
-
-  for I := 0 to High(Effect.Text^.Decoration) do
-    RenderSingleLineDecoration(
-      Effect.Text^.Decoration[I],
-      baselineOriginX,
-      baselineOriginY + Effect.Text^.Decoration[I].Offset,
-      RunWidth,
-      GlyphGeometry,
-      baselineOriginX,
-      baselineOriginY
-    );
 
   Result := S_OK;
 end;
@@ -6540,11 +6620,17 @@ begin
 end;
 
 function TWin32ElementTextRenderer.DrawInlineObject(
-  clientDrawingContext: POinter; originX: single; originY: single;
+  clientDrawingContext: Pointer; originX: single; originY: single;
   inlineObject: IDWriteInlineObject; isSideways: longbool;
   isRightToLeft: longbool; clientDrawingEffect: IUnknown): HResult; stdcall;
+var
+  Renderer: IDWriteTextRenderer;
 begin
-  Result := S_OK;
+  if Assigned(inlineObject) then begin
+    Renderer := TWin32ElementTextRenderer.Create(FD2DFactory, FDWriteFactory, FRenderTarget, FDefaultBrush);
+    Result := inlineObject.Draw(clientDrawingContext, Renderer, originX, originY, isSideways, isRightToLeft, clientDrawingEffect);
+  end else
+    Result := S_OK;
 end;
 
 type
@@ -6575,25 +6661,13 @@ begin
   GlobalD2DWriteFactory.CreateTextLayout(
     PWideChar(AText), Length(AText), AFormat, 4096.0, 1000.0, FTextLayout
   );
-
-  FTextLayout.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-  FTextLayout.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
-  FTextLayout.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
 end;
 
 function TWin32CustomTrimmingSign.Draw(clientDrawingContext: Pointer;
   renderer: IDWriteTextRenderer; originX: single; originY: single;
   isSideways: longbool; isRightToLeft: longbool; clientDrawingEffect: IUnknown
   ): HResult; stdcall;
-var
-  RT: ID2D1RenderTarget;
 begin
-  //if Assigned(clientDrawingContext) then begin
-  //  RT := ID2D1RenderTarget(clientDrawingContext);
-  //  RT.DrawTextLayout(Point2F(originX, originY), FTextLayout, RT.bru, D2D1_DRAW_TEXT_OPTIONS_NONE);
-  //end;
-  //Result := S_OK;
-  //
   Result := FTextLayout.Draw(clientDrawingContext, renderer, originX, originY);
 end;
 
@@ -6606,19 +6680,14 @@ var
 begin
   FillChar(LayoutMetrics, SizeOf(LayoutMetrics), 0);
   FillChar(LineMetrics, SizeOf(LineMetrics), 0);
-  LineCount := 0;
 
   FTextLayout.GetMetrics(LayoutMetrics);
   FTextLayout.GetLineMetrics(@LineMetrics, 1, LineCount);
 
   metrics.width := LayoutMetrics.width;
   metrics.height := LayoutMetrics.height;
+  metrics.baseline := LineMetrics.baseline;
   metrics.supportsSideways := False;
-
-  if LineCount > 0 then
-    metrics.baseline := LineMetrics.baseline
-  else
-    metrics.baseline := LayoutMetrics.height * 0.8;
 
   Result := S_OK;
 end;
@@ -7219,26 +7288,30 @@ var
     b: TTopazUIElementTextBlock;
     txt: TTopazUIElementText;
   begin
-    b.Bounds := TTopazUIRect.Create(WRect.Left + 10, WRect.Top+ 20, WRect.Right, WRect.Bottom);
+    b.Bounds := TTopazUIRect.Create(WRect.Left + 10, WRect.Top + 20, WRect.Right, WRect.Bottom);
 
     txt.Init;
     txt.Content := 'Teścik to jest. Teścik to jest. 😊 Teścik to jest. Teścik to jest. Teścik to jest. Teścik to jest. ';
-    //txt.Font.Size := 18;
+    txt.Font.Size := 14;
     //txt.Wrap := twNone;
+    //txt.LetterSpacing := -1;
+    //txt.LineHeight := 30;
     txt.Indent := 50;
-    txt.Overflow := '...';
+    txt.Overflow := ' [...]';
     txt.Ruby.Content := 'ruby 123 4';
     //txt.Angle := 10;
     //txt.Font.Weight := 777;
+    //txt.Font.Style := fsOblique;
     txt.Font.Width := 5;
-    txt.Decoration.Add(TTopazUIElementTextDecoration.Create($dd0011ff, tdsWavy, 1, 1, False));
+    txt.Decoration.Add(TTopazUIElementTextDecoration.Create($dd0011ff, tdsWavy, 1, 2));
     b.AddText(txt);
 
     txt.Init;
-    txt.Content := 'QWERTY jkdfshsjj sasda';
+    txt.Content := 'QWERTY! Tak jak zdiagnozowaliśmy wcześniej ❤️';
     txt.Font.Size := 18;
-    txt.Decoration.Add(TTopazUIElementTextDecoration.Create($00dd11ff, tdsDouble, 1, 1, False));
-    txt.Ruby.Content := '123';
+    txt.Decoration.Add(TTopazUIElementTextDecoration.Create($00dd11ff, tdsDouble, 1, 1));
+    txt.Outline.Size := 1;
+    txt.Outline.Color := $112299ff;
     b.AddText(txt);
 
     Win32DrawTextBlock(b, D2DContext);

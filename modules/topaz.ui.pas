@@ -253,6 +253,16 @@ type
     twNone, twStable, twBalance, twPretty
   );
 
+  { TTopazUIElementTextOutline }
+
+  TTopazUIElementTextOutline = packed record
+  public
+    Size: Double;
+    Color: TTopazUIColor;
+  public
+    procedure Init;
+  end;
+
   TTopazUIElementTextRubyAlign = (
     raStart, raCenter, raSpaceBetween, raSpaceAround
   );
@@ -291,9 +301,18 @@ type
     Overflow: UnicodeString;
     Angle: Double;
     Indent: Double;
+    Outline: TTopazUIElementTextOutline;
     Ruby: TTopazUIElementTextRuby;
   public
     procedure Init;
+  end;
+
+  { TTopazUIElementTextSelection }
+
+  TTopazUIElementTextSelection = packed record
+  public
+    ForegroundColor, BackgroundColor: TTopazUIColor;
+    Positions: array of SizeInt;
   end;
 
   { TTopazUIElementTextBlock }
@@ -301,6 +320,7 @@ type
   TTopazUIElementTextBlock = packed record
   public
     Parts: array of TTopazUIElementText;
+    Selection: TTopazUIElementTextSelection;
     Bounds: TTopazUIRect;
   public
     procedure Init;
@@ -714,6 +734,14 @@ begin
   Insert(ADecoration, Self, Length(Self));
 end;
 
+{ TTopazUIElementTextOutline }
+
+procedure TTopazUIElementTextOutline.Init;
+begin
+  Size := 0;
+  Color := TTopazUIColor.White;
+end;
+
 { TTopazUIElementTextRuby }
 
 procedure TTopazUIElementTextRuby.Init;
@@ -741,6 +769,7 @@ begin
   Overflow := '';
   Angle := 0;
   Indent := 0;
+  Outline.Init;
   Ruby.Init;
 end;
 
