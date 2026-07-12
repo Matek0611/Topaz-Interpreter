@@ -1783,7 +1783,7 @@ type
     function HitTestTextPosition(textPosition: UINT32; isTrailingHit: longbool; out pointX: single;
         out pointY: single; out hitTestMetrics: TDWRITE_HIT_TEST_METRICS): HResult; stdcall;
     function HitTestTextRange(textPosition: UINT32; textLength: UINT32; originX: single; originY: single;
-        out hitTestMetrics: PDWRITE_HIT_TEST_METRICS; maxHitTestMetricsCount: UINT32; out actualHitTestMetricsCount: UINT32): HResult; stdcall;
+        hitTestMetrics: PDWRITE_HIT_TEST_METRICS; maxHitTestMetricsCount: UINT32; out actualHitTestMetricsCount: UINT32): HResult; stdcall;
   end;
 
   TDWRITE_VERTICAL_GLYPH_ORIENTATION = (
@@ -6104,12 +6104,13 @@ type
 
   IWin32ElementTextEffect = interface(IUnknown)
     ['{63040B93-184D-4D09-8B96-83ABA0F3F305}']
-
+    function GetSelection: PTopazUIElementTextSelection; stdcall;
     function GetText: PTopazUIElementText; stdcall;
     function GetIndex: SizeInt; stdcall;
 
     property Text: PTopazUIElementText read GetText;
     property Index: SizeInt read GetIndex;
+    property Selection: PTopazUIElementTextSelection read GetSelection;
   end;
 
   { TWin32ElementTextEffect }
@@ -6118,11 +6119,14 @@ type
   private
     FText: PTopazUIElementText;
     FIndex: SizeInt;
+    FSelection: PTopazUIElementTextSelection;
 
     function GetIndex: SizeInt; stdcall;
+    function GetSelection: PTopazUIElementTextSelection; stdcall;
     function GetText: PTopazUIElementText; stdcall;
   public
-    constructor Create(AText: PTopazUIElementText; AIndex: SizeInt);
+    constructor Create(AText: PTopazUIElementText; AIndex: SizeInt;
+      ASelection: PTopazUIElementTextSelection);
 
     property Text: PTopazUIElementText read GetText;
     property Index: SizeInt read GetIndex;
@@ -6140,13 +6144,20 @@ begin
   Result := FIndex;
 end;
 
+function TWin32ElementTextEffect.GetSelection: PTopazUIElementTextSelection;
+  stdcall;
+begin
+  Result := FSelection;
+end;
+
 constructor TWin32ElementTextEffect.Create(AText: PTopazUIElementText;
-  AIndex: SizeInt);
+  AIndex: SizeInt; ASelection: PTopazUIElementTextSelection);
 begin
   inherited Create;
 
   FText := AText;
   FIndex := AIndex;
+  FSelection := ASelection;
 end;
 
 type
@@ -6179,6 +6190,8 @@ type
       const AIntervals: TWin32TextExclusionIntervals; AIntervalCount: SizeInt);
     procedure RenderRubyText(AEffect: IWin32ElementTextEffect;
       ABaseX, ABaseY, ARunWidth: Single);
+    procedure RenderSelectionBackgrounds(ALayout: IDWriteTextLayout;
+      constref ASelection: TTopazUIElementTextSelection; AOriginX, AOriginY: Single);
   public
     constructor Create(AD2DFactory: ID2D1Factory; ADWriteFactory: IDWriteFactory;
       ARenderTarget: ID2D1RenderTarget; ADefaultBrush: ID2D1Brush);
@@ -6400,6 +6413,55 @@ begin
   FRubyDrawn := True;
 end;
 
+procedure TWin32ElementTextRenderer.RenderSelectionBackgrounds(
+  ALayout: IDWriteTextLayout; constref
+  ASelection: TTopazUIElementTextSelection; AOriginX, AOriginY: Single);
+var
+  I, J: SizeInt;
+  StartPos, Len: SizeInt;
+  MetricsCount: UINT32;
+  Metrics: array of TDWRITE_HIT_TEST_METRICS = nil;
+  BGBrush: ID2D1SolidColorBrush;
+  R: TD2D1_RECT_F;
+  RoundR: TD2D1_ROUNDED_RECT;
+begin
+  if Length(ASelection.Positions) = 0 then
+    exit;
+
+  if not Succeeded(FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(ASelection.BackgroundColor), nil, BGBrush)) then
+    exit;
+
+  for I := 0 to High(ASelection.Positions) do begin
+    StartPos := ASelection.Positions[I].From;
+    Len := ASelection.Positions[I].&To - StartPos;
+
+    if Len <= 0 then
+      continue;
+
+    MetricsCount := 0;
+    ALayout.HitTestTextRange(StartPos, Len, 0, 0, nil, 0, MetricsCount);
+
+    if MetricsCount > 0 then begin
+      SetLength(Metrics, MetricsCount);
+      if Succeeded(ALayout.HitTestTextRange(StartPos, Len, 0, 0, @Metrics[0], MetricsCount, MetricsCount)) then begin
+        for J := 0 to MetricsCount - 1 do begin
+          R.left := AOriginX + Metrics[J].left;
+          R.top := AOriginY + Metrics[J].top;
+          R.right := R.left + Metrics[J].width;
+          R.bottom := R.top + Metrics[J].height;
+          RoundR.rect := R;
+          RoundR.radiusX := ASelection.Rounding;
+          RoundR.radiusY := ASelection.Rounding;
+
+          FRenderTarget.FillRoundedRectangle(RoundR, BGBrush);
+        end;
+      end;
+    end;
+  end;
+
+  BGBrush := nil;
+end;
+
 constructor TWin32ElementTextRenderer.Create(AD2DFactory: ID2D1Factory;
   ADWriteFactory: IDWriteFactory; ARenderTarget: ID2D1RenderTarget;
   ADefaultBrush: ID2D1Brush);
@@ -6501,7 +6563,110 @@ var
   end;
 
   procedure DrawText;
+  var
+    SelectionBrush: ID2D1Brush;
+
+    function IsCharSelected(AAbsPos: SizeInt; constref ASelection: TTopazUIElementTextSelection): Boolean;
+    var
+      LowIdx, HighIdx, MidIdx: Integer;
+    begin
+      Result := False;
+
+      if Length(ASelection.Positions) = 0 then
+        exit;
+
+      LowIdx := 0;
+      HighIdx := High(ASelection.Positions);
+
+      while LowIdx <= HighIdx do begin
+        MidIdx := (LowIdx + HighIdx) div 2;
+
+        if (AAbsPos >= ASelection.Positions[MidIdx].From) and (AAbsPos < ASelection.Positions[MidIdx].&To) then
+          exit(True);
+
+        if ASelection.Positions[MidIdx].&To <= AAbsPos then
+          LowIdx := MidIdx + 1
+        else
+          HighIdx := MidIdx - 1;
+      end;
+    end;
+
+    procedure RenderRunSliced(const TargetRun: TDWRITE_GLYPH_RUN; ABaseX, ABaseY: Single;
+      ANormalBrush: ID2D1Brush; AIsColorFont: Boolean);
+    var
+      GlyphSelected: array of Boolean;
+      I, C, GIdx: Integer;
+      AbsPos: SizeInt;
+      StartIdx, CurrentIdx: Integer;
+      CurrentState: Boolean;
+      SubRun: TDWRITE_GLYPH_RUN;
+      SubRunOriginX: Single;
+    begin
+      if TargetRun.glyphCount = 0 then
+        exit;
+
+      SetLength(GlyphSelected, TargetRun.glyphCount);
+      for I := 0 to TargetRun.glyphCount - 1 do
+        GlyphSelected[I] := False;
+
+      if (glyphRunDescription <> nil) then begin
+        for C := 0 to glyphRunDescription^.stringLength - 1 do begin
+          AbsPos := glyphRunDescription^.textPosition + C;
+
+          if IsCharSelected(AbsPos, Effect.Selection^) then begin
+            if glyphRunDescription^.clusterMap <> nil then
+              GIdx := glyphRunDescription^.clusterMap[C]
+            else
+              GIdx := C;
+
+            if (GIdx >= 0) and (GIdx < Integer(TargetRun.glyphCount)) then
+              GlyphSelected[GIdx] := True;
+          end;
+        end;
+      end;
+
+      StartIdx := 0;
+      SubRunOriginX := ABaseX;
+
+      while StartIdx < Integer(TargetRun.glyphCount) do begin
+        CurrentState := GlyphSelected[StartIdx];
+        CurrentIdx := StartIdx;
+
+        while (CurrentIdx < Integer(TargetRun.glyphCount)) and (GlyphSelected[CurrentIdx] = CurrentState) do
+          Inc(CurrentIdx);
+
+        SubRun.fontFace := TargetRun.fontFace;
+        SubRun.fontEmSize := TargetRun.fontEmSize;
+        SubRun.glyphCount := CurrentIdx - StartIdx;
+        SubRun.glyphIndices := @TargetRun.glyphIndices[StartIdx];
+        SubRun.glyphAdvances := @TargetRun.glyphAdvances[StartIdx];
+
+        if TargetRun.glyphOffsets <> nil then
+          SubRun.glyphOffsets := @TargetRun.glyphOffsets[StartIdx]
+        else
+          SubRun.glyphOffsets := nil;
+
+        SubRun.isSideways := TargetRun.isSideways;
+        SubRun.bidiLevel := TargetRun.bidiLevel;
+
+        if CurrentState and not AIsColorFont then
+          FRenderTarget.DrawGlyphRun(Point2F(SubRunOriginX, ABaseY), @SubRun, SelectionBrush, measuringMode)
+        else
+          FRenderTarget.DrawGlyphRun(Point2F(SubRunOriginX, ABaseY), @SubRun, ANormalBrush, measuringMode);
+
+        for I := StartIdx to CurrentIdx - 1 do
+          SubRunOriginX := SubRunOriginX + TargetRun.glyphAdvances[I];
+
+        StartIdx := CurrentIdx;
+      end;
+
+      SetLength(GlyphSelected, 0);
+    end;
+
   begin
+    if Assigned(Effect) then
+      FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(Effect.Selection^.ForegroundColor), nil, ID2D1SolidColorBrush(SelectionBrush));
+
     if Succeeded(TranslateHR) and (ColorEnumerator <> nil) then begin
       while (ColorEnumerator.MoveNext(@HasNextRun) = S_OK) and HasNextRun do begin
         ColorEnumerator.GetCurrentRun(ColorRun);
@@ -6512,16 +6677,21 @@ var
         end else
           LayerBrush := GlyphBrush;
 
-        FRenderTarget.DrawGlyphRun(
-          Point2F(ColorRun^.baselineOriginX, ColorRun^.baselineOriginY),
-          @ColorRun^.glyphRun, LayerBrush, measuringMode
-        );
+        if Assigned(Effect) then
+          RenderRunSliced(ColorRun^.glyphRun, ColorRun^.baselineOriginX, ColorRun^.baselineOriginY, LayerBrush, ColorRun^.paletteIndex <> $FFFF)
+        else
+          FRenderTarget.DrawGlyphRun(
+            Point2F(ColorRun^.baselineOriginX, ColorRun^.baselineOriginY),
+            @ColorRun^.glyphRun, LayerBrush, measuringMode
+          );
       end;
-    end else
+    end else if Assigned(Effect) then
+      RenderRunSliced(glyphRun^, baselineOriginX, baselineOriginY, GlyphBrush, False)
+    else
       FRenderTarget.DrawGlyphRun(
         Point2F(baselineOriginX, baselineOriginY),
         glyphRun,
-        FDefaultBrush,
+        GlyphBrush,
         measuringMode
       );
   end;
@@ -6545,6 +6715,8 @@ begin
     DrawText;
     exit(S_OK);
   end;
+
+  FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(Effect.Text^.Color), nil, ID2D1SolidColorBrush(GlyphBrush));
 
   for I := 0 to glyphRun^.glyphCount - 1 do
     RunWidth := RunWidth + glyphRun^.glyphAdvances[I];
@@ -6999,7 +7171,7 @@ begin
       {$R+}
     end;
 
-    DecorationEffect := TWin32ElementTextEffect.Create(@ATextBlock.Parts[I], I);
+    DecorationEffect := TWin32ElementTextEffect.Create(@ATextBlock.Parts[I], I, @ATextBlock.Selection);
     TextLayout.SetDrawingEffect(DecorationEffect, Ranges[I]);
   end;
 
@@ -7032,6 +7204,8 @@ begin
   CustomRenderer := TWin32ElementTextRenderer.Create(
     GlobalD2DFactory, GlobalD2DWriteFactory, ARenderTarget, BaseBrush
   );
+
+  CustomRenderer.RenderSelectionBackgrounds(TextLayout, ATextBlock.Selection, DrawX, DrawY);
 
   TextLayout.Draw(ARenderTarget, CustomRenderer, DrawX, DrawY);
 
@@ -7288,11 +7462,12 @@ var
     b: TTopazUIElementTextBlock;
     txt: TTopazUIElementText;
   begin
+    b.Init;
     b.Bounds := TTopazUIRect.Create(WRect.Left + 10, WRect.Top + 20, WRect.Right, WRect.Bottom);
 
-    txt.Init;
     txt.Content := 'Teścik to jest. Teścik to jest. 😊 Teścik to jest. Teścik to jest. Teścik to jest. Teścik to jest. ';
     txt.Font.Size := 14;
+    txt.Color := $CC00CCFF;
     //txt.Wrap := twNone;
     //txt.LetterSpacing := -1;
     //txt.LineHeight := 30;
@@ -7309,10 +7484,16 @@ var
     txt.Init;
     txt.Content := 'QWERTY! Tak jak zdiagnozowaliśmy wcześniej ❤️';
     txt.Font.Size := 18;
+    txt.Color := $11BBFFFF;
     txt.Decoration.Add(TTopazUIElementTextDecoration.Create($00dd11ff, tdsDouble, 1, 1));
-    txt.Outline.Size := 1;
+    txt.Outline.Size := 2;
     txt.Outline.Color := $112299ff;
     b.AddText(txt);
+
+    b.Selection.Select(1, 5);
+    b.Selection.Select(12, 50);
+    b.Selection.Deselect(25, 30);
+    b.Selection.Select(90, 120);
 
     Win32DrawTextBlock(b, D2DContext);
   end;

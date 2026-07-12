@@ -180,10 +180,10 @@ type
   public
     constructor Create(AVM: TTopazVirtualMachineBase); virtual;
 
-    function Emit(AStatement: TTopazFuncDeclStatement; AEmitter: TTopazXEmitter;
-      AModuleID: SizeInt): TTopazJITCode; virtual;
+    function Emit(AContext: TTopazIRFunctionContext): Boolean; virtual;
 
     property VM: TTopazVirtualMachineBase read FVM;
+    property Output: TTopazJITCode read FOutput;
   end;
 
   { TTopazNativeBaseEmitter }
@@ -196,10 +196,9 @@ type
     FOutput := nil;
   end;
 
-  function TTopazNativeBaseEmitter.Emit(AStatement: TTopazFuncDeclStatement;
-    AEmitter: TTopazXEmitter; AModuleID: SizeInt): TTopazJITCode;
+  function TTopazNativeBaseEmitter.Emit(AContext: TTopazIRFunctionContext): Boolean;
   begin
-    Result := nil;
+    Result := False;
   end;
 
 {$if defined(CPUX86_64)}
@@ -231,18 +230,28 @@ procedure EmitMachineCode(AVM: TTopazVirtualMachineBase; AEmitter: TObject;
   AModuleID: UInt32; AStatement: TTopazFuncDeclStatement; out
   ACompiledCode: TTopazJITCode);
 var
+  IRCompiler: TTopazIRCompiler;
   Emitter: TTopazNativeEmitter;
+  Context: TTopazIRFunctionContext;
 begin
   ACompiledCode := nil;
 
   if not Assigned(AVM) or not Assigned(AStatement) then
     exit;
 
-  Emitter := TTopazNativeEmitter.Create(AVM);
+  IRCompiler := TTopazIRCompiler.Create(AVM, TTopazXEmitter(AEmitter), AModuleID);
   try
-    ACompiledCode := Emitter.Emit(AStatement, TTopazXEmitter(AEmitter), AModuleID);
+    IRCompiler.Compile(AStatement, Context);
+
+    Emitter := TTopazNativeEmitter.Create(AVM);
+    try
+      if Emitter.Emit(Context) then
+        ACompiledCode := Emitter.Output;
+    finally
+      Emitter.Free;
+    end;
   finally
-    Emitter.Free;
+    IRCompiler.Free;
   end;
 end;
 

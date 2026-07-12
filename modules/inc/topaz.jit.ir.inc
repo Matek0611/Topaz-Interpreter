@@ -128,6 +128,8 @@ type
     FEmitter: TTopazXEmitter;
     FModuleID: SizeInt;
   protected
+    procedure CompileVarConstDecl(AStmt: TTopazStatement;
+      const ACtx: TTopazIRFunctionContext);
     function CompileExpr(AExpr: TTopazExpression;
       const ACtx: TTopazIRFunctionContext): TTopazIRData;
     procedure CompileBlock(AStmt: TTopazStatement;
@@ -687,6 +689,65 @@ end;
 
 { TTopazIRCompiler }
 
+procedure TTopazIRCompiler.CompileVarConstDecl(AStmt: TTopazStatement;
+  const ACtx: TTopazIRFunctionContext);
+var
+  Decl: TTopazVarConstDeclStatement absolute AStmt;
+  DVType: TTopazIRDataType;
+  VNewData, VTmpData: TTopazIRData;
+  Vrbl: TTopazIRVariable;
+  Ins: TTopazIRInstruction;
+begin
+  if not Assigned(AStmt) then
+    exit;
+
+  DVType := ObjectKindToIR(TTopazObjectKind(FVM.GetObjectKind(TTopazXLiteralExpression(AStmt).ObjectPtr)));
+
+  if not ACtx.NewVar(Decl.Name.Term, DVType, Decl.IsConst, False) then
+    raise ETopazSyntaxError.Create(
+      Decl.StartPos,
+      Decl.EndPos,
+      secDuplicateIdentifier,
+      [Decl.Name.Term]
+    );
+
+  Vrbl := ACtx.GetVar(Decl.Name.Term, Decl);
+
+  if Assigned(Decl.Expression) then begin
+    VNewData := CompileExpr(Decl.Expression, ACtx);
+
+    VTmpData.Typ := Vrbl.Data.Typ;
+    VTmpData.Ref := False;
+    ACtx.ReserveItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+    Ins.Reset;
+
+    if Vrbl.Data.Typ <> VNewData.Typ then begin
+      Ins.Code := opCnv;
+      Ins.Dest := VTmpData;
+      Ins.Src1 := VNewData;
+      ACtx.Instructions.Add(Ins);
+
+      ACtx.FreeItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+      VNewData := VTmpData;
+    end else begin
+      Ins.Code := opLoad;
+      Ins.Dest := VNewData;
+      Ins.Src1.Typ := Vrbl.Data.Typ;
+      Ins.Src1.Loc := dlRegister;
+      Ins.Src1.Imm := 0;
+      ACtx.Instructions.Add(Ins);
+    end;
+
+    Ins.Reset;
+    Ins.Code := opStore;
+    Ins.Dest := Vrbl.Data;
+    Ins.Src1 := VNewData;
+    ACtx.Instructions.Add(Ins);
+
+    ACtx.FreeItem(VNewData.Typ, VNewData.Imm, VNewData.Loc);
+  end;
+end;
+
 function TTopazIRCompiler.CompileExpr(AExpr: TTopazExpression;
   const ACtx: TTopazIRFunctionContext): TTopazIRData;
 var
@@ -807,8 +868,10 @@ var
   procedure AnalyzeAssignment;
   var
     Asgn: TTopazAssignmentExpression absolute AExpr;
-    VNewData: TTopazIRData;
+    VNewData, VTmpData: TTopazIRData;
     Vrbl: TTopazIRVariable;
+    Ins: TTopazIRInstruction;
+    Op: TTopazIROpCode = opNone;
   begin
     Vrbl := ACtx.GetVar(Asgn.Identifier.Term, Asgn);
     VNewData := CompileExpr(Asgn.Value, ACtx);
@@ -816,13 +879,73 @@ var
     if Asgn.Operation.Kind <> stkAssign then begin
       case Asgn.Operation.Kind of
         stkPlusEqual:
-          ;
+          Op := opAdd;
+        stkMinusEqual:
+          Op := opSub;
+        stkAsteriskEqual:
+          Op := opMul;
+        stkDivEqual:
+          Op := opDiv;
+        stkShlEqual:
+          Op := opShl;
+        stkShrEqual:
+          Op := opShr;
+        stkPowEqual:
+          Op := opPow;
+        else exit;
       end;
+
+      if VNewData.Typ <> Vrbl.Data.Typ then begin
+        VTmpData.Typ := Vrbl.Data.Typ;
+        VTmpData.Ref := False;
+        ACtx.ReserveItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+        Ins.Reset;
+        Ins.Code := opCnv;
+        Ins.Dest := VTmpData;
+        Ins.Src1 := VNewData;
+        ACtx.Instructions.Add(Ins);
+        ACtx.FreeItem(VNewData.Typ, VNewData.Imm, VNewData.Loc);
+        VNewData := VTmpData;
+      end;
+
+      VTmpData.Typ := Vrbl.Data.Typ;
+      VTmpData.Ref := False;
+      ACtx.ReserveItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+      Ins.Reset;
+      Ins.Code := Op;
+      Ins.Dest := VTmpData;
+      Ins.Src1 := Vrbl.Data;
+      Ins.Src2 := VNewData;
+      ACtx.Instructions.Add(Ins);
+      ACtx.FreeItem(VNewData.Typ, VNewData.Imm, VNewData.Loc);
+
+      Ins.Reset;
+      Ins.Code := opStore;
+      Ins.Dest := Vrbl.Data;
+      Ins.Src1 := VTmpData;
+      ACtx.Instructions.Add(Ins);
+      ACtx.FreeItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
 
       exit;
     end else if Vrbl.Data.Typ <> VNewData.Typ then begin
-
+      VTmpData.Typ := Vrbl.Data.Typ;
+      VTmpData.Ref := False;
+      ACtx.ReserveItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+      Ins.Reset;
+      Ins.Code := opCnv;
+      Ins.Dest := VTmpData;
+      Ins.Src1 := VNewData;
+      ACtx.Instructions.Add(Ins);
+      ACtx.FreeItem(VNewData.Typ, VNewData.Imm, VNewData.Loc);
+      VNewData := VTmpData;
     end;
+
+    Ins.Reset;
+    Ins.Code := opStore;
+    Ins.Dest := Vrbl.Data;
+    Ins.Src1 := VNewData;
+    ACtx.Instructions.Add(Ins);
+    ACtx.FreeItem(VNewData.Typ, VNewData.Imm, VNewData.Loc);
   end;
 
 begin
@@ -859,6 +982,9 @@ begin
   if not Assigned(AStmt) then
     exit;
 
+  if AStmt.Breakpoint then
+    ; // todo
+
   case AStmt.Kind of
     skBlock:
       for i := 0 to TTopazBlockStatement(AStmt).Statements.Count - 1 do
@@ -868,6 +994,8 @@ begin
         CompileBlock(TTopazPackStatement(AStmt).Statements[i], ACtx);
     skExpression:
       CompileExpr(TTopazExpressionStatement(AStmt).Expression, ACtx);
+    skVarConstDecl:
+      CompileVarConstDecl(TTopazVarConstDeclStatement(AStmt), ACtx);
 
     else raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secIllegalExpression, []);
   end;

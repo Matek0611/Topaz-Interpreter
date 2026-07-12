@@ -81,105 +81,20 @@ type
     regK4, regK5, regK6, regK7
   );
 
-  { TTopazX64EmitterStateVariable }
-
-  PTopazX64EmitterStateVariable = ^TTopazX64EmitterStateVariable;
-  TTopazX64EmitterStateVariable = record
-  public
-    NameHash: UInt32;
-    Register: TTopazX64EmitterRegister;
-    Offset: SizeInt;
-  public
-    constructor Create(ANameHash: UInt32; ARegister: TTopazX64EmitterRegister;
-      AOffset: SizeInt = 0);
-  end;
-
-  { TTopazX64EmitterState }
-
-  PTopazX64EmitterState = ^TTopazX64EmitterState;
-  TTopazX64EmitterState = record
-  public
-    Parent: PTopazX64EmitterState;
-    Variables: array of TTopazX64EmitterStateVariable;
-  public
-    constructor Create(AParent: PTopazX64EmitterState);
-
-    procedure AddVariable(ANameHash: UInt32; ARegister: TTopazX64EmitterRegister;
-      AOffset: SizeInt = 0);
-    function GetVariableID(ANameHash: UInt32): SizeInt;
-    function GetVariable(ANameHash: UInt32): PTopazX64EmitterStateVariable;
-  end;
-
   { TTopazX64Emitter }
 
   TTopazX64Emitter = class(TTopazNativeBaseEmitter)
-  private
-    Registers: array[TTopazX64EmitterRegister] of UInt64;
   protected
-    procedure ResetRegisters; inline;
-
     procedure AddCodeByte(var ACode: TTopazJITCode; AByte: Byte);
     procedure AddCodeBytes(var ACode: TTopazJITCode; ABytes: array of Byte);
 
-    function EmitFunction(const AStmt: TTopazFuncDeclStatement;
-      var AState: TTopazX64EmitterState): TTopazJITCode;
-    function EmitBlock(const AStmt: TTopazBlockStatement;
-      var AState: TTopazX64EmitterState): TTopazJITCode;
+    procedure AddFuncInit(AContext: TTopazIRFunctionContext); inline;
+    procedure AddReturn; inline;
   public
-    function Emit2(AStatement: TTopazFuncDeclStatement): TTopazJITCode;
+    function Emit(AContext: TTopazIRFunctionContext): Boolean; override;
   end;
 
-{ TTopazX64EmitterStateVariable }
-
-constructor TTopazX64EmitterStateVariable.Create(ANameHash: UInt32;
-  ARegister: TTopazX64EmitterRegister; AOffset: SizeInt);
-begin
-  NameHash := ANameHash;
-  Register := ARegister;
-  Offset := AOffset;
-end;
-
-{ TTopazX64EmitterState }
-
-constructor TTopazX64EmitterState.Create(AParent: PTopazX64EmitterState);
-begin
-  Parent := AParent;
-  Variables := nil;
-end;
-
-procedure TTopazX64EmitterState.AddVariable(ANameHash: UInt32;
-  ARegister: TTopazX64EmitterRegister; AOffset: SizeInt);
-begin
-
-end;
-
-function TTopazX64EmitterState.GetVariableID(ANameHash: UInt32): SizeInt;
-begin
-  Result := -1;
-
-
-end;
-
-function TTopazX64EmitterState.GetVariable(ANameHash: UInt32
-  ): PTopazX64EmitterStateVariable;
-var
-  id: SizeInt;
-begin
-  Result := nil;
-  id := GetVariableID(ANameHash);
-
-  if id < 0 then
-    exit;
-
-  Result := @Variables[id];
-end;
-
 { TTopazX64Emitter }
-
-procedure TTopazX64Emitter.ResetRegisters;
-begin
-  FillChar(Registers, SizeOf(Registers[regRAX]) * Length(Registers), 0);
-end;
 
 procedure TTopazX64Emitter.AddCodeByte(var ACode: TTopazJITCode; AByte: Byte);
 begin
@@ -198,68 +113,38 @@ begin
     ACode[i] := ABytes[i - prevsize];
 end;
 
-function TTopazX64Emitter.EmitFunction(const AStmt: TTopazFuncDeclStatement;
-  var AState: TTopazX64EmitterState): TTopazJITCode;
-
-  procedure SetupArguments;
-  begin
-
-  end;
-
+procedure TTopazX64Emitter.AddFuncInit(AContext: TTopazIRFunctionContext);
 begin
-  Result := nil;
-
-  AddCodeBytes(Result, [
+  AddCodeBytes(FOutput, [
     $55, // push rbp
     $48, $89, $E5 // mov rbp, rsp
   ]);
 
-  if Assigned(AStmt.Prototype.ReturnType) then begin
-
-    AddCodeBytes(Result, [
+  if AContext.ReturnType > dtInvalid then
+    AddCodeBytes(FOutput, [
       $48, $31, $C0, // xor rax, rax
       $66, $0F, $EF, $C0 // pxor xmm0, xmm0
     ]);
-  end;
+end;
 
-  if not AStmt.Prototype.Params.Empty then
-    SetupArguments;
-
-  if Assigned(AStmt.Body) then
-    AddCodeBytes(Result, EmitBlock(TTopazBlockStatement(AStmt.Body), AState));
-
-  AddCodeBytes(Result, [
+procedure TTopazX64Emitter.AddReturn;
+begin
+  AddCodeBytes(FOutput, [
     $C9, // leave
     $C3  // ret
   ]);
 end;
 
-function TTopazX64Emitter.EmitBlock(const AStmt: TTopazBlockStatement;
-  var AState: TTopazX64EmitterState): TTopazJITCode;
+function TTopazX64Emitter.Emit(AContext: TTopazIRFunctionContext): Boolean;
 begin
-  Result := nil;
+  FOutput := nil;
+  Result := False;
 
-  if AStmt.Kind = skSynchronized then
-    ;
+  AddFuncInit(AContext);
 
 
 
-  if AStmt.Kind = skSynchronized then
-    ;
-end;
-
-function TTopazX64Emitter.Emit2(AStatement: TTopazFuncDeclStatement
-  ): TTopazJITCode;
-var
-  state: TTopazX64EmitterState;
-begin
-  Result := nil;
-
-  if not Assigned(AStatement) or not (fpfNative in AStatement.Prototype.Flags) then
-    exit;
-
-  ResetRegisters;
-  state := TTopazX64EmitterState.Create(nil);
-  Result := EmitFunction(AStatement, state);
+  AddReturn;
+  Result := True;
 end;
 

@@ -64,6 +64,7 @@ type
 
     class function Black: TTopazUIColor; inline; static;
     class function White: TTopazUIColor; inline; static;
+    class function Selection: TTopazUIColor; inline; static;
   end;
 
   TTopazUIEventType = (
@@ -305,6 +306,14 @@ type
     Ruby: TTopazUIElementTextRuby;
   public
     procedure Init;
+
+    class operator Initialize(var AText: TTopazUIElementText);
+  end;
+
+  { TTopazUIElementTextSelectionPositionRange }
+
+  TTopazUIElementTextSelectionPositionRange = record
+    From, &To: SizeInt;
   end;
 
   { TTopazUIElementTextSelection }
@@ -312,8 +321,16 @@ type
   TTopazUIElementTextSelection = packed record
   public
     ForegroundColor, BackgroundColor: TTopazUIColor;
-    Positions: array of SizeInt;
+    Rounding: Single;
+    Positions: array of TTopazUIElementTextSelectionPositionRange;
+  public
+    procedure Init;
+
+    procedure Select(AFrom, ATo: SizeInt);
+    procedure Deselect(AFrom, ATo: SizeInt);
   end;
+
+  PTopazUIElementTextSelection = ^TTopazUIElementTextSelection;
 
   { TTopazUIElementTextBlock }
 
@@ -325,7 +342,49 @@ type
   public
     procedure Init;
 
+    class operator Initialize(var ABlock: TTopazUIElementTextBlock);
+
     procedure AddText(AText: TTopazUIElementText);
+  end;
+
+  { TTopazUIElementShapeBrushGradient }
+
+  { TTopazUIElementShapeBrushGradientStop }
+
+  TTopazUIElementShapeBrushGradientStop = record
+  public
+    Position: Single;
+    Color: TTopazUIColor;
+  public
+    constructor Create(APosition: Single; AColor: TTopazUIColor);
+
+    function IsEmpty: Boolean; inline;
+  end;
+
+  TTopazUIElementShapeBrushKind = (
+    bkSolid, bkGradient, bkImage
+  );
+
+  { TTopazUIElementShapeBrush }
+
+  TTopazUIElementShapeBrush = packed record
+  public
+    procedure Init;
+
+    class operator Initialize(var ABrush: TTopazUIElementShapeBrush);
+    class operator Finalize(var ABrush: TTopazUIElementShapeBrush);
+  public
+    case Kind: TTopazUIElementShapeBrushKind of
+      bkSolid: (Color: TTopazUIColor);
+      bkGradient: (Gradient: array[0..15] of TTopazUIElementShapeBrushGradientStop);
+      bkImage: (ImageData: Pointer);
+  end;
+
+  { TTopazUIElementShape }
+
+  TTopazUIElementShape = packed record
+  public
+
   end;
 
   PTopazUIElement = ^TTopazUIElement;
@@ -607,6 +666,11 @@ begin
   Result := $FFFFFFFF;
 end;
 
+class function TTopazUIColorHelper.Selection: TTopazUIColor;
+begin
+  Result := $0078D4EE;
+end;
+
 { TTopazUIEvent }
 
 procedure TTopazUIEvent.InitGlobals;
@@ -773,17 +837,173 @@ begin
   Ruby.Init;
 end;
 
+class operator TTopazUIElementText.Initialize(var AText: TTopazUIElementText);
+begin
+  AText.Init;
+end;
+
+{ TTopazUIElementTextSelection }
+
+procedure TTopazUIElementTextSelection.Init;
+begin
+  ForegroundColor := TTopazUIColor.White;
+  BackgroundColor := TTopazUIColor.Selection;
+  Positions := nil;
+  Rounding := 3;
+end;
+
+procedure TTopazUIElementTextSelection.Select(AFrom, ATo: SizeInt);
+var
+  Temp: SizeInt;
+  I, NewCount: Integer;
+  NewFrom, NewTo: SizeInt;
+  ResultPos: array of TTopazUIElementTextSelectionPositionRange = nil;
+begin
+  if AFrom = ATo then
+    exit;
+
+  if AFrom > ATo then begin
+    Temp := AFrom;
+    AFrom := ATo;
+    ATo := Temp;
+  end;
+
+  NewFrom := AFrom;
+  NewTo := ATo;
+  SetLength(ResultPos, Length(Positions) + 1);
+  NewCount := 0;
+  I := 0;
+
+  while (I < Length(Positions)) and (Positions[I].&To < NewFrom) do begin
+    ResultPos[NewCount] := Positions[I];
+    Inc(NewCount);
+    Inc(I);
+  end;
+
+  while (I < Length(Positions)) and (Positions[I].From <= NewTo) do begin
+    if Positions[I].From < NewFrom then NewFrom := Positions[I].From;
+    if Positions[I].&To > NewTo then NewTo := Positions[I].&To;
+    Inc(I);
+  end;
+
+  ResultPos[NewCount].From := NewFrom;
+  ResultPos[NewCount].&To := NewTo;
+  Inc(NewCount);
+
+  while I < Length(Positions) do begin
+    ResultPos[NewCount] := Positions[I];
+    Inc(NewCount);
+    Inc(I);
+  end;
+
+  SetLength(ResultPos, NewCount);
+  Positions := ResultPos;
+end;
+
+procedure TTopazUIElementTextSelection.Deselect(AFrom, ATo: SizeInt);
+var
+  Temp: SizeInt;
+  I, NewCount: Integer;
+  ResultPos: array of TTopazUIElementTextSelectionPositionRange = nil;
+  CurrFrom, CurrTo: SizeInt;
+begin
+  if (Length(Positions) = 0) or (AFrom = ATo) then
+    exit;
+
+  if AFrom > ATo then begin
+    Temp := AFrom;
+    AFrom := ATo;
+    ATo := Temp;
+  end;
+
+  SetLength(ResultPos, Length(Positions) + 1);
+  NewCount := 0;
+
+  for I := 0 to High(Positions) do begin
+    CurrFrom := Positions[I].From;
+    CurrTo := Positions[I].&To;
+
+    if (ATo <= CurrFrom) or (AFrom >= CurrTo) then begin
+      ResultPos[NewCount].From := CurrFrom;
+      ResultPos[NewCount].&To := CurrTo;
+      Inc(NewCount);
+    end else if (AFrom > CurrFrom) and (ATo < CurrTo) then begin
+      ResultPos[NewCount].From := CurrFrom;
+      ResultPos[NewCount].&To := AFrom;
+      Inc(NewCount);
+
+      ResultPos[NewCount].From := ATo;
+      ResultPos[NewCount].&To := CurrTo;
+      Inc(NewCount);
+    end else if (AFrom > CurrFrom) and (ATo >= CurrTo) then begin
+      ResultPos[NewCount].From := CurrFrom;
+      ResultPos[NewCount].&To := AFrom;
+      Inc(NewCount);
+    end else if (AFrom <= CurrFrom) and (ATo < CurrTo) then begin
+      ResultPos[NewCount].From := ATo;
+      ResultPos[NewCount].&To := CurrTo;
+      Inc(NewCount);
+    end;
+  end;
+
+  SetLength(ResultPos, NewCount);
+  Positions := ResultPos;
+end;
+
 { TTopazUIElementTextBlock }
 
 procedure TTopazUIElementTextBlock.Init;
 begin
   Parts := nil;
   Bounds := TTopazUIRect.Empty;
+  Selection.Init;
+end;
+
+class operator TTopazUIElementTextBlock.Initialize(
+  var ABlock: TTopazUIElementTextBlock);
+begin
+  ABlock.Init;
 end;
 
 procedure TTopazUIElementTextBlock.AddText(AText: TTopazUIElementText);
 begin
   Insert(AText, Parts, Length(Parts));
+end;
+
+{ TTopazUIElementShapeBrushGradientStop }
+
+constructor TTopazUIElementShapeBrushGradientStop.Create(APosition: Single;
+  AColor: TTopazUIColor);
+begin
+  Position := APosition;
+  Color := AColor;
+end;
+
+function TTopazUIElementShapeBrushGradientStop.IsEmpty: Boolean;
+begin
+  Result := (Position < 0) or (Color <= 0);
+end;
+
+{ TTopazUIElementShapeBrush }
+
+procedure TTopazUIElementShapeBrush.Init;
+begin
+  Color := TTopazUIColor.Black;
+  Kind := bkSolid;
+  Gradient[0].Color := 0;
+  AnsiString(ImageData) := '';
+end;
+
+class operator TTopazUIElementShapeBrush.Initialize(
+  var ABrush: TTopazUIElementShapeBrush);
+begin
+  ABrush.Init;
+end;
+
+class operator TTopazUIElementShapeBrush.Finalize(
+  var ABrush: TTopazUIElementShapeBrush);
+begin
+  AnsiString(ABrush.ImageData) := '';
 end;
 
 { TTopazUIElementProperties }
