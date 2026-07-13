@@ -25,14 +25,18 @@ type
   { TTopazIRData }
 
   TTopazIRData = record
-    Imm: UInt64;
-    Ref: Boolean;
+  public
     Typ: TTopazIRDataType;
     Loc: TTopazIRDataLocalisation;
+    Imm: UInt64;
+    Ref: Boolean;
+  public
+    constructor Create(ATyp: TTopazIRDataType; ALoc: TTopazIRDataLocalisation = dlRegister;
+      AImm: UInt64 = 0; ARef: Boolean = False);
   end;
 
   TTopazIROpCode = (
-    opNone,
+    opNone, opBp,
     opLoad, opStore,
     opCall, opRet,
     opCnv,
@@ -63,6 +67,7 @@ type
   TTopazIRVariable = record
     Name: UnicodeString;
     Data: TTopazIRData;
+    InternalType: Pointer;
     Constant: Boolean;
     case IsArgument: Boolean of
       False: (Lvl: Integer);
@@ -102,14 +107,12 @@ type
     function HasVar(AName: TTopazSourceString): Boolean; overload;
     function HasVar(AName: TTopazSourceString; out AVariable: TTopazIRVariable): Boolean; overload;
     function NewVar(AName: TTopazSourceString; AType: TTopazIRDataType;
-      AIsConst: Boolean = False; AByRef: Boolean = False): Boolean;
+      AInternalType: Pointer; AIsConst: Boolean = False; AByRef: Boolean = False): Boolean;
 
     function PushStackItem: SizeInt;
     procedure FreeStackItem(AID: SizeInt);
-    procedure ReserveItem(ADataType: TTopazIRDataType; out AImm: UInt64;
-      out ALoc: TTopazIRDataLocalisation);
-    procedure FreeItem(ADataType: TTopazIRDataType; AImm: UInt64;
-      ALoc: TTopazIRDataLocalisation);
+    procedure ReserveItem(var AData: TTopazIRData);
+    procedure FreeItem(constref AData: TTopazIRData);
 
     property Parent: TTopazIRFunctionContext read FParent;
     property Subcontexts: TTopazIRFunctionContexts read FSubcontexts;
@@ -128,7 +131,7 @@ type
     FEmitter: TTopazXEmitter;
     FModuleID: SizeInt;
   protected
-    procedure CompileVarConstDecl(AStmt: TTopazStatement;
+    procedure CompileVarConstDecl(AStmt: TTopazVarConstDeclStatement;
       const ACtx: TTopazIRFunctionContext);
     function CompileExpr(AExpr: TTopazExpression;
       const ACtx: TTopazIRFunctionContext): TTopazIRData;
@@ -262,15 +265,18 @@ begin
     end;
     dtUInt8: begin
       UIntVal := Byte(AData.Imm);
-      IntVal := Int64(UIntVal); FloatVal := UIntVal;
+      IntVal := Int64(UIntVal);
+      FloatVal := UIntVal;
     end;
     dtUInt16: begin
       UIntVal := Word(AData.Imm);
-      IntVal := Int64(UIntVal); FloatVal := UIntVal;
+      IntVal := Int64(UIntVal);
+      FloatVal := UIntVal;
     end;
     dtUInt32: begin
       UIntVal := Cardinal(AData.Imm);
-      IntVal := Int64(UIntVal); FloatVal := UIntVal;
+      IntVal := Int64(UIntVal);
+      FloatVal := UIntVal;
     end;
     dtUInt64: begin
       UIntVal := AData.Imm;
@@ -292,7 +298,8 @@ begin
     end;
     dtWideChar: begin
       UIntVal := Word(AData.Imm);
-      IntVal := Int64(UIntVal); FloatVal := UIntVal;
+      IntVal := Int64(UIntVal);
+      FloatVal := UIntVal;
     end;
     dtPointer: begin
       UIntVal := AData.Imm;
@@ -459,6 +466,17 @@ begin
   Result := True;
 end;
 
+{ TTopazIRData }
+
+constructor TTopazIRData.Create(ATyp: TTopazIRDataType;
+  ALoc: TTopazIRDataLocalisation; AImm: UInt64; ARef: Boolean);
+begin
+  Typ := ATyp;
+  Loc := ALoc;
+  Imm := AImm;
+  Ref := ARef;
+end;
+
 { TTopazIRInstruction }
 
 procedure TTopazIRInstruction.Reset;
@@ -579,7 +597,8 @@ begin
 end;
 
 function TTopazIRFunctionContext.NewVar(AName: TTopazSourceString;
-  AType: TTopazIRDataType; AIsConst: Boolean; AByRef: Boolean): Boolean;
+  AType: TTopazIRDataType; AInternalType: Pointer; AIsConst: Boolean;
+  AByRef: Boolean): Boolean;
 var
   V: TTopazIRVariable;
 
@@ -602,6 +621,7 @@ begin
   V.Data.Imm := 0;
   V.Data.Typ := AType;
   V.Data.Ref := AByRef;
+  V.InternalType := AInternalType;
 
   if AType in IR_DATATYPE_FLOATS then begin
     if Length(FFloatRegisters) < FLOAT_REGISTERS then begin
@@ -641,13 +661,12 @@ begin
   FStack[AID] := False;
 end;
 
-procedure TTopazIRFunctionContext.ReserveItem(ADataType: TTopazIRDataType; out
-  AImm: UInt64; out ALoc: TTopazIRDataLocalisation);
+procedure TTopazIRFunctionContext.ReserveItem(var AData: TTopazIRData);
 var
   RegLimit, i: UInt8;
   Regs: PBooleanArray;
 begin
-  if ADataType in IR_DATATYPE_FLOATS then begin
+  if AData.Typ in IR_DATATYPE_FLOATS then begin
     RegLimit := FLOAT_REGISTERS;
     Regs := @FFloatRegisters;
   end else begin
@@ -655,44 +674,44 @@ begin
     Regs := @FIntegerRegisters;
   end;
 
-  ALoc := dlRegister;
+  AData.Loc := dlRegister;
 
   for i := 0 to Length(Regs^) do
     if not Regs^[i] then begin
       Regs^[i] := True;
-      AImm := i;
+      AData.Imm := i;
       exit;
     end;
 
   if Length(Regs^) < RegLimit then begin
-    AImm := Length(Regs^);
-    Insert(True, Regs^, AImm);
+    AData.Imm := Length(Regs^);
+    Insert(True, Regs^, AData.Imm);
   end else begin
-    ALoc := dlStack;
-    AImm := PushStackItem;
+    AData.Loc := dlStack;
+    AData.Imm := PushStackItem;
   end;
 end;
 
-procedure TTopazIRFunctionContext.FreeItem(ADataType: TTopazIRDataType;
-  AImm: UInt64; ALoc: TTopazIRDataLocalisation);
+procedure TTopazIRFunctionContext.FreeItem(constref AData: TTopazIRData);
 begin
-  case ALoc of
+  case AData.Loc of
     dlRegister:
-      if ADataType in IR_DATATYPE_FLOATS then
-        FFloatRegisters[AImm] := False
+      if AData.Typ in IR_DATATYPE_FLOATS then
+        FFloatRegisters[AData.Imm] := False
       else
-        FIntegerRegisters[AImm] := False;
+        FIntegerRegisters[AData.Imm] := False;
     dlStack:
-      FStack[AImm] := False;
+      FStack[AData.Imm] := False;
   end;
 end;
 
 { TTopazIRCompiler }
 
-procedure TTopazIRCompiler.CompileVarConstDecl(AStmt: TTopazStatement;
-  const ACtx: TTopazIRFunctionContext);
+procedure TTopazIRCompiler.CompileVarConstDecl(
+  AStmt: TTopazVarConstDeclStatement; const ACtx: TTopazIRFunctionContext);
 var
   Decl: TTopazVarConstDeclStatement absolute AStmt;
+  VType: Pointer;
   DVType: TTopazIRDataType;
   VNewData, VTmpData: TTopazIRData;
   Vrbl: TTopazIRVariable;
@@ -701,9 +720,10 @@ begin
   if not Assigned(AStmt) then
     exit;
 
-  DVType := ObjectKindToIR(TTopazObjectKind(FVM.GetObjectKind(TTopazXLiteralExpression(AStmt).ObjectPtr)));
+  VType := FEmitter.GetInternalType(AStmt.Typ, FModuleID);
+  DVType := ObjectKindToIR(TTopazObjectKind(FVM.GetTypeKind(VType)));
 
-  if not ACtx.NewVar(Decl.Name.Term, DVType, Decl.IsConst, False) then
+  if not ACtx.NewVar(Decl.Name.Term, DVType, VType, Decl.IsConst, False) then
     raise ETopazSyntaxError.Create(
       Decl.StartPos,
       Decl.EndPos,
@@ -711,14 +731,12 @@ begin
       [Decl.Name.Term]
     );
 
-  Vrbl := ACtx.GetVar(Decl.Name.Term, Decl);
-
   if Assigned(Decl.Expression) then begin
-    VNewData := CompileExpr(Decl.Expression, ACtx);
+    Vrbl := ACtx.GetVar(Decl.Name.Term, Decl);
 
-    VTmpData.Typ := Vrbl.Data.Typ;
-    VTmpData.Ref := False;
-    ACtx.ReserveItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+    VNewData := CompileExpr(Decl.Expression, ACtx);
+    VTmpData := TTopazIRData.Create(Vrbl.Data.Typ);
+    ACtx.ReserveItem(VTmpData);
     Ins.Reset;
 
     if Vrbl.Data.Typ <> VNewData.Typ then begin
@@ -727,7 +745,7 @@ begin
       Ins.Src1 := VNewData;
       ACtx.Instructions.Add(Ins);
 
-      ACtx.FreeItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+      ACtx.FreeItem(VTmpData);
       VNewData := VTmpData;
     end else begin
       Ins.Code := opLoad;
@@ -744,7 +762,7 @@ begin
     Ins.Src1 := VNewData;
     ACtx.Instructions.Add(Ins);
 
-    ACtx.FreeItem(VNewData.Typ, VNewData.Imm, VNewData.Loc);
+    ACtx.FreeItem(VNewData);
   end;
 end;
 
@@ -787,7 +805,7 @@ var
     Instruction.Src1 := LData;
     TargetTyp := GetExpressionDataType(Unary, ACtx);
     Instruction.Dest.Typ := TargetTyp;
-    ACtx.ReserveItem(TargetTyp, Instruction.Dest.Imm, Instruction.Dest.Loc);
+    ACtx.ReserveItem(Instruction.Dest);
 
     case Unary.Operation.Kind of
       stkMinus:
@@ -797,7 +815,7 @@ var
     end;
 
     ACtx.Instructions.Add(Instruction);
-    ACtx.FreeItem(LData.Typ, LData.Imm, LData.Loc);
+    ACtx.FreeItem(LData);
   end;
 
   procedure AnalyzeBinary;
@@ -813,27 +831,27 @@ var
     if LData.Typ <> TargetTyp then begin
       Instruction.Code := opCnv;
       Instruction.Dest.Typ := TargetTyp;
-      ACtx.ReserveItem(TargetTyp, Instruction.Dest.Imm, Instruction.Dest.Loc);
+      ACtx.ReserveItem(Instruction.Dest);
       Instruction.Src1 := LData;
       ACtx.Instructions.Add(Instruction);
       LData := Instruction.Dest;
-      ACtx.FreeItem(Instruction.Dest.Typ, Instruction.Dest.Imm, Instruction.Dest.Loc);
+      ACtx.FreeItem(Instruction.Dest);
       Instruction.Reset;
     end;
 
     if RData.Typ <> TargetTyp then begin
       Instruction.Code := opCnv;
       Instruction.Dest.Typ := TargetTyp;
-      ACtx.ReserveItem(TargetTyp, Instruction.Dest.Imm, Instruction.Dest.Loc);
+      ACtx.ReserveItem(Instruction.Dest);
       Instruction.Src1 := RData;
       ACtx.Instructions.Add(Instruction);
       RData := Instruction.Dest;
-      ACtx.FreeItem(Instruction.Dest.Typ, Instruction.Dest.Imm, Instruction.Dest.Loc);
+      ACtx.FreeItem(Instruction.Dest);
       Instruction.Reset;
     end;
 
     Result.Typ := TargetTyp;
-    ACtx.ReserveItem(TargetTyp, Result.Imm, Result.Loc);
+    ACtx.ReserveItem(Result);
     Instruction.Dest := Result;
     Instruction.Src1 := LData;
     Instruction.Src2 := RData;
@@ -861,8 +879,8 @@ var
     end;
 
     ACtx.Instructions.Add(Instruction);
-    ACtx.FreeItem(LData.Typ, LData.Imm, LData.Loc);
-    ACtx.FreeItem(RData.Typ, RData.Imm, RData.Loc);
+    ACtx.FreeItem(LData);
+    ACtx.FreeItem(RData);
   end;
 
   procedure AnalyzeAssignment;
@@ -896,47 +914,44 @@ var
       end;
 
       if VNewData.Typ <> Vrbl.Data.Typ then begin
-        VTmpData.Typ := Vrbl.Data.Typ;
-        VTmpData.Ref := False;
-        ACtx.ReserveItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+        VTmpData := TTopazIRData.Create(Vrbl.Data.Typ);
+        ACtx.ReserveItem(VTmpData);
         Ins.Reset;
         Ins.Code := opCnv;
         Ins.Dest := VTmpData;
         Ins.Src1 := VNewData;
         ACtx.Instructions.Add(Ins);
-        ACtx.FreeItem(VNewData.Typ, VNewData.Imm, VNewData.Loc);
+        ACtx.FreeItem(VNewData);
         VNewData := VTmpData;
       end;
 
-      VTmpData.Typ := Vrbl.Data.Typ;
-      VTmpData.Ref := False;
-      ACtx.ReserveItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+      VTmpData := TTopazIRData.Create(Vrbl.Data.Typ);
+      ACtx.ReserveItem(VTmpData);
       Ins.Reset;
       Ins.Code := Op;
       Ins.Dest := VTmpData;
       Ins.Src1 := Vrbl.Data;
       Ins.Src2 := VNewData;
       ACtx.Instructions.Add(Ins);
-      ACtx.FreeItem(VNewData.Typ, VNewData.Imm, VNewData.Loc);
+      ACtx.FreeItem(VNewData);
 
       Ins.Reset;
       Ins.Code := opStore;
       Ins.Dest := Vrbl.Data;
       Ins.Src1 := VTmpData;
       ACtx.Instructions.Add(Ins);
-      ACtx.FreeItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+      ACtx.FreeItem(VTmpData);
 
       exit;
     end else if Vrbl.Data.Typ <> VNewData.Typ then begin
-      VTmpData.Typ := Vrbl.Data.Typ;
-      VTmpData.Ref := False;
-      ACtx.ReserveItem(VTmpData.Typ, VTmpData.Imm, VTmpData.Loc);
+      VTmpData := TTopazIRData.Create(Vrbl.Data.Typ);
+      ACtx.ReserveItem(VTmpData);
       Ins.Reset;
       Ins.Code := opCnv;
       Ins.Dest := VTmpData;
       Ins.Src1 := VNewData;
       ACtx.Instructions.Add(Ins);
-      ACtx.FreeItem(VNewData.Typ, VNewData.Imm, VNewData.Loc);
+      ACtx.FreeItem(VNewData);
       VNewData := VTmpData;
     end;
 
@@ -945,7 +960,7 @@ var
     Ins.Dest := Vrbl.Data;
     Ins.Src1 := VNewData;
     ACtx.Instructions.Add(Ins);
-    ACtx.FreeItem(VNewData.Typ, VNewData.Imm, VNewData.Loc);
+    ACtx.FreeItem(VNewData);
   end;
 
 begin
@@ -1019,6 +1034,7 @@ begin
       IsArgument := True;
       Data.Typ := GetTypeKind(AFuncStmt.Prototype.Params[i].ParamXType);
       Data.Ref := AFuncStmt.Prototype.Params[i].ParamRefType = prfRef;
+      InternalType := FEmitter.GetInternalType(AFuncStmt.Prototype.Params[i].ParamXType, FModuleID);
 
       if Data.Typ in IR_DATATYPE_FLOATS then begin
         if FltCnt < FLOAT_REGISTERS then begin
@@ -1047,7 +1063,7 @@ begin
 
   if Assigned(AFuncStmt.Prototype.ReturnType) then begin
     ACtx.ReturnType := GetTypeKind(AFuncStmt.Prototype.ReturnType);
-    ACtx.NewVar('RESULT', ACtx.ReturnType);
+    ACtx.NewVar('RESULT', ACtx.ReturnType, FEmitter.GetInternalType(AFuncStmt.Prototype.ReturnType, FModuleID));
   end;
 
   CompileBlock(AFuncStmt.Body, ACtx);
@@ -1442,6 +1458,7 @@ begin
       AnalyzeUnary;
     ekBinary:
       AnalyzeBinary;
+
   end;
 end;
 

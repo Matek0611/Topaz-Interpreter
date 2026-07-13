@@ -1837,6 +1837,7 @@ type
     function GetGlobalType(AID: UInt32): Pointer; override;
     function GetType(AModuleID, AID: UInt32): Pointer; override;
     function GetTypeKind(APtr: Pointer): Byte; override;
+    function GetTypeSize(APtr: Pointer): SizeInt; override;
     function GetLiteralEx(AValue: Pointer): Pointer; override;
     function GetPreprocessorEx: Pointer; override;
     function GetObjectDataPtr(AObject: Pointer): Pointer; override;
@@ -10333,6 +10334,14 @@ begin
 
   if Assigned(APtr) then
     Result := Ord(TTopazXType(APtr).CurrentKind);
+end;
+
+function TTopazXVirtualMachine.GetTypeSize(APtr: Pointer): SizeInt;
+begin
+  Result := inherited GetTypeSize(APtr);
+
+  if Assigned(APtr) then
+    Result := TTopazXType(APtr).TypeSize;
 end;
 
 function TTopazXVirtualMachine.GetLiteralEx(AValue: Pointer): Pointer;

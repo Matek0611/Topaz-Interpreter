@@ -241,6 +241,7 @@ type
     procedure HandleDuplicatedTypes(AStmt: TTopazStatement;
       ATypeID, AModuleID: UInt32; AName: TTopazSourceString); inline;
     function GetType(ATypeExpr: TTopazExpression; AModuleID: UInt32): UInt32; inline;
+    function GetInternalType(ATypeExpr: TTopazExpression; AModuleID: UInt32): Pointer; inline;
     function GetStringLiteral(AValue: TTopazSourceString; AHash: UInt32 = 0): PtrUInt; inline;
     function EvaluateExpression(AValue: TTopazExpression): TValueSign; inline;
   protected
@@ -3112,6 +3113,12 @@ begin
 
     end;
   end;
+end;
+
+function TTopazXEmitter.GetInternalType(ATypeExpr: TTopazExpression;
+  AModuleID: UInt32): Pointer;
+begin
+  Result := FVM.GetType(AModuleID, GetType(ATypeExpr, AModuleID));
 end;
 
 function TTopazXEmitter.GetStringLiteral(AValue: TTopazSourceString; AHash:

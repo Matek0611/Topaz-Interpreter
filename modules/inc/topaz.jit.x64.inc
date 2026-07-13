@@ -3,84 +3,6 @@ type
   TTopazX64Emitter = class;
   TTopazNativeEmitter = TTopazX64Emitter;
 
-  TTopazX64EmitterRegister = (
-    // General (64-bit)
-    regRAX, regRBX, regRCX, regRDX,
-    regRSI, regRDI, regRBP, regRSP,
-    regR8,  regR9,  regR10, regR11,
-    regR12, regR13, regR14, regR15,
-
-    // 32-bit
-    regEAX, regEBX, regECX, regEDX,
-    regESI, regEDI, regEBP, regESP,
-    regR8D, regR9D, regR10D, regR11D,
-    regR12D, regR13D, regR14D, regR15D,
-
-    // 16-bit
-    regAX, regBX, regCX, regDX,
-    regSI, regDI, regBP, regSP,
-    regR8W, regR9W, regR10W, regR11W,
-    regR12W, regR13W, regR14W, regR15W,
-
-    // 8-bit (low/high)
-    regAL, regAH, regBL, regBH,
-    regCL, regCH, regDL, regDH,
-    regSIL, regDIL, regBPL, regSPL,
-    regR8B, regR9B, regR10B, regR11B,
-    regR12B, regR13B, regR14B, regR15B,
-
-    // Segments
-    regCS, regDS, regES, regSS, regFS, regGS,
-
-    // Control registers
-    regCR0, regCR2, regCR3, regCR4, regCR8,
-
-    // Debug registers
-    regDR0, regDR1, regDR2, regDR3, regDR6, regDR7,
-
-    // x87 FPU stack
-    regST0, regST1, regST2, regST3,
-    regST4, regST5, regST6, regST7,
-
-    // MMX
-    regMM0, regMM1, regMM2, regMM3,
-    regMM4, regMM5, regMM6, regMM7,
-
-    // SIMD: SSE/AVX (128-bit)
-    regXMM0,  regXMM1,  regXMM2,  regXMM3,
-    regXMM4,  regXMM5,  regXMM6,  regXMM7,
-    regXMM8,  regXMM9,  regXMM10, regXMM11,
-    regXMM12, regXMM13, regXMM14, regXMM15,
-    regXMM16, regXMM17, regXMM18, regXMM19,
-    regXMM20, regXMM21, regXMM22, regXMM23,
-    regXMM24, regXMM25, regXMM26, regXMM27,
-    regXMM28, regXMM29, regXMM30, regXMM31,
-
-    // SIMD: AVX (256-bit)
-    regYMM0,  regYMM1,  regYMM2,  regYMM3,
-    regYMM4,  regYMM5,  regYMM6,  regYMM7,
-    regYMM8,  regYMM9,  regYMM10, regYMM11,
-    regYMM12, regYMM13, regYMM14, regYMM15,
-    regYMM16, regYMM17, regYMM18, regYMM19,
-    regYMM20, regYMM21, regYMM22, regYMM23,
-    regYMM24, regYMM25, regYMM26, regYMM27,
-    regYMM28, regYMM29, regYMM30, regYMM31,
-
-    // SIMD: AVX-512 (512-bit)
-    regZMM0,  regZMM1,  regZMM2,  regZMM3,
-    regZMM4,  regZMM5,  regZMM6,  regZMM7,
-    regZMM8,  regZMM9,  regZMM10, regZMM11,
-    regZMM12, regZMM13, regZMM14, regZMM15,
-    regZMM16, regZMM17, regZMM18, regZMM19,
-    regZMM20, regZMM21, regZMM22, regZMM23,
-    regZMM24, regZMM25, regZMM26, regZMM27,
-    regZMM28, regZMM29, regZMM30, regZMM31,
-
-    // AVX-512 mask registers
-    regK0, regK1, regK2, regK3,
-    regK4, regK5, regK6, regK7
-  );
-
   { TTopazX64Emitter }
 
   TTopazX64Emitter = class(TTopazNativeBaseEmitter)
@@ -88,8 +10,15 @@ type
     procedure AddCodeByte(var ACode: TTopazJITCode; AByte: Byte);
     procedure AddCodeBytes(var ACode: TTopazJITCode; ABytes: array of Byte);
 
+    procedure Emit8(var ACode: TTopazJITCode; AValue: UInt8);
+    procedure Emit16(var ACode: TTopazJITCode; AValue: UInt16);
+    procedure Emit32(var ACode: TTopazJITCode; AValue: UInt32);
+    procedure Emit64(var ACode: TTopazJITCode; AValue: UInt64);
+
     procedure AddFuncInit(AContext: TTopazIRFunctionContext); inline;
     procedure AddReturn; inline;
+
+    procedure EmitInstructions(AContext: TTopazIRFunctionContext);
   public
     function Emit(AContext: TTopazIRFunctionContext): Boolean; override;
   end;
@@ -113,6 +42,43 @@ begin
     ACode[i] := ABytes[i - prevsize];
 end;
 
+procedure TTopazX64Emitter.Emit8(var ACode: TTopazJITCode; AValue: UInt8);
+begin
+  AddCodeByte(ACode, AValue);
+end;
+
+procedure TTopazX64Emitter.Emit16(var ACode: TTopazJITCode; AValue: UInt16);
+begin
+  AddCodeBytes(ACode, [
+    Byte(AValue and $FF),
+    Byte((AValue shr 8) and $FF)
+  ]);
+end;
+
+procedure TTopazX64Emitter.Emit32(var ACode: TTopazJITCode; AValue: UInt32);
+begin
+  AddCodeBytes(ACode, [
+    Byte(AValue and $FF),
+    Byte((AValue shr 8) and $FF),
+    Byte((AValue shr 16) and $FF),
+    Byte((AValue shr 24) and $FF)
+  ]);
+end;
+
+procedure TTopazX64Emitter.Emit64(var ACode: TTopazJITCode; AValue: UInt64);
+begin
+  AddCodeBytes(ACode, [
+    Byte(AValue and $FF),
+    Byte((AValue shr 8) and $FF),
+    Byte((AValue shr 16) and $FF),
+    Byte((AValue shr 24) and $FF),
+    Byte((AValue shr 32) and $FF),
+    Byte((AValue shr 40) and $FF),
+    Byte((AValue shr 48) and $FF),
+    Byte((AValue shr 56) and $FF)
+  ]);
+end;
+
 procedure TTopazX64Emitter.AddFuncInit(AContext: TTopazIRFunctionContext);
 begin
   AddCodeBytes(FOutput, [
@@ -121,10 +87,14 @@ begin
   ]);
 
   if AContext.ReturnType > dtInvalid then
-    AddCodeBytes(FOutput, [
-      $48, $31, $C0, // xor rax, rax
-      $66, $0F, $EF, $C0 // pxor xmm0, xmm0
-    ]);
+    if AContext.ReturnType in IR_DATATYPE_FLOATS then
+      AddCodeBytes(FOutput, [
+        $66, $0F, $EF, $C0 // pxor xmm0, xmm0
+      ])
+    else
+      AddCodeBytes(FOutput, [
+        $48, $31, $C0 // xor rax, rax
+      ]);
 end;
 
 procedure TTopazX64Emitter.AddReturn;
@@ -135,16 +105,78 @@ begin
   ]);
 end;
 
+procedure TTopazX64Emitter.EmitInstructions(AContext: TTopazIRFunctionContext);
+var
+  Instruction: TTopazIRInstruction;
+
+  procedure Store;
+  begin
+
+  end;
+
+  procedure Add;
+  begin
+
+  end;
+
+var
+  i: SizeInt;
+begin
+  for i := 0 to AContext.Instructions.Size - 1 do begin
+    Instruction := AContext.Instructions[i];
+
+    case Instruction.Code of
+      opStore: Store;
+      opAdd: Add;
+
+    end;
+  end;
+end;
+
 function TTopazX64Emitter.Emit(AContext: TTopazIRFunctionContext): Boolean;
+var
+  StackSize: SizeInt;
+
+  procedure SetupStack;
+  begin
+    if StackSize <= 127 then
+      AddCodeBytes(FOutput, [
+        $48, $83, $EC, UInt8(StackSize) // sub rsp, imm8
+      ])
+    else begin
+      // sub rsp, imm32
+      AddCodeBytes(FOutput, [$48, $81, $EC]);
+      Emit32(FOutput, StackSize);
+    end;
+  end;
+
+  procedure FreeStack;
+  begin
+    if StackSize <= 127 then
+      AddCodeBytes(FOutput, [
+        $48, $83, $C4, UInt8(StackSize) // add rsp, imm8
+      ])
+    else begin
+      // add rsp, imm32
+      AddCodeBytes(FOutput, [$48, $81, $C4]);
+      Emit32(FOutput, StackSize);
+    end;
+  end;
+
 begin
   FOutput := nil;
   Result := False;
+  StackSize := (AContext.StackSize * 8 {$ifdef Windows}+ 32{$endif} + 15) and not 15;
 
   AddFuncInit(AContext);
+  SetupStack;
 
+  // todo subctxs
+  EmitInstructions(AContext);
 
-
+  FreeStack;
   AddReturn;
+
   Result := True;
 end;
 

@@ -235,6 +235,7 @@ type
     function GetGlobalType(AID: UInt32): Pointer; virtual;
     function GetType(AModuleID, AID: UInt32): Pointer; virtual;
     function GetTypeKind(APtr: Pointer): Byte; virtual;
+    function GetTypeSize(APtr: Pointer): SizeInt; virtual;
     function GetLiteralEx(AValue: Pointer): Pointer; virtual;
     function GetPreprocessorEx: Pointer; virtual;
     function GetObjectDataPtr(AObject: Pointer): Pointer; virtual;
@@ -776,6 +777,11 @@ begin
 end;
 
 function TTopazVirtualMachineBase.GetTypeKind(APtr: Pointer): Byte;
+begin
+  Result := 0;
+end;
+
+function TTopazVirtualMachineBase.GetTypeSize(APtr: Pointer): SizeInt;
 begin
   Result := 0;
 end;
