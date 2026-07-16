@@ -11,13 +11,16 @@ unit Topaz.ByteCode.Types;
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
 {$modeswitch typehelpers}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  Classes, SysUtils, TypInfo, StrUtils, Math;
+  Classes, SysUtils, TypInfo, StrUtils, Math, SyncObjs;
 
 type
+
+  TNestedProcedure = procedure is nested;
 
   {$packenum 1}
 
@@ -217,6 +220,7 @@ type
 
   TTopazVirtualMachineBase = class
   private
+    FSCS: TCriticalSection;
     FFunctionPrototypes: array of TTopazFunctionPrototype;
 
     function GetFunctionPrototype(const AID: UInt64): PTopazFunctionPrototype;
@@ -229,6 +233,7 @@ type
     FOptimizationLevel: TTopazOptimizationLevel;
   public
     constructor Create; virtual;
+    destructor Destroy; override;
 
     function HasGlobalType(AID: UInt32): Boolean; virtual;
     function HasType(AModuleID, ATypeID: UInt32): Boolean; virtual;
@@ -266,11 +271,39 @@ type
     function CreateRecordField(AName: UnicodeString; ASubFields: array of Pointer): Pointer; virtual; overload;
     function RetrieveNilObject: Pointer; virtual;
 
+    procedure HandleBreakpoint(AState: Pointer); virtual;
+
     property FunctionPrototype[const AID: UInt64]: PTopazFunctionPrototype read GetFunctionPrototype write SetFunctionPrototype;
     property OptimizationLevel: TTopazOptimizationLevel read FOptimizationLevel write FOptimizationLevel;
   end;
 
   {$packenum default}
+
+  { TTopazStackStraceSnapshot }
+
+  TTopazStackStraceSnapshot = record
+  public
+    VM: TTopazVirtualMachineBase;
+    State: Pointer;
+  end;
+
+  PTopazStackStraceSnapshot = ^TTopazStackStraceSnapshot;
+
+  { TTopazStackStrace }
+
+  TTopazStackStrace = record
+  public
+    Count: SizeInt;
+    Snapshots: array of TTopazStackStraceSnapshot;
+  public
+    procedure Push(AVM: TTopazVirtualMachineBase; AState: Pointer);
+    procedure Pop;
+
+    function CurrentSnapshot: PTopazStackStraceSnapshot;
+  end;
+
+threadvar
+  TopazStackTrace: TTopazStackStrace;
 
 const
   MASK_VI_MODESPACE_DEST = UInt8(%00000011);
@@ -754,6 +787,15 @@ begin
 
   FFunctionPrototypes := nil;
   FOptimizationLevel := tlO0;
+
+  FSCS := TCriticalSection.Create;
+end;
+
+destructor TTopazVirtualMachineBase.Destroy;
+begin
+  FSCS.Free;
+
+  inherited Destroy;
 end;
 
 function TTopazVirtualMachineBase.HasGlobalType(AID: UInt32): Boolean;
@@ -900,6 +942,46 @@ end;
 function TTopazVirtualMachineBase.RetrieveNilObject: Pointer;
 begin
   Result := nil;
+end;
+
+procedure TTopazVirtualMachineBase.HandleBreakpoint(AState: Pointer);
+begin
+  //
+end;
+
+{ TTopazStackStrace }
+
+procedure TTopazStackStrace.Push(AVM: TTopazVirtualMachineBase; AState: Pointer);
+var
+  Snapshot: TTopazStackStraceSnapshot;
+begin
+  Snapshot.VM := AVM;
+  Snapshot.State := AState;
+
+  AVM.FSCS.Enter;
+  try
+    if Count >= Length(Snapshots) then
+      SetLength(Snapshots, IfThen(Length(Snapshots) < 1, 16, Length(Snapshots)) shl 1);
+
+    Snapshots[Count] := Snapshot;
+    Count += 1;
+  finally
+    AVM.FSCS.Leave;
+  end;
+end;
+
+procedure TTopazStackStrace.Pop;
+begin
+  if Count > 0 then
+    InterlockedDecrement64(Count);
+end;
+
+function TTopazStackStrace.CurrentSnapshot: PTopazStackStraceSnapshot;
+begin
+  if Count > 0 then
+    Result := @Snapshots[Count - 1]
+  else
+    Result := nil;
 end;
 
 end.

@@ -12,6 +12,11 @@ unit Topaz.JIT;
 
 {$mode objfpc}{$H+}
 {$modeswitch advancedrecords}
+
+{$if defined(CPUX86_64)}
+  {$asmmode intel}
+{$endif}
+
 {$WARN 4055 off : Conversion between ordinals and pointers is not portable}
 {$WARN 4105 off : Implicit string type conversion with potential data loss from "$1" to "$2"}
 {$WARN 6058 off : Call to subroutine "$1" marked as inline is not inlined}
@@ -108,6 +113,7 @@ const
   TOPAZ_INITIAL_CODE_ARENA_SIZE = 256 * 1024;
 
   function GetSystemPageSize: SizeUInt;
+  procedure DebugBreak;
 
   procedure EmitMachineCode(AVM: TTopazVirtualMachineBase; AEmitter: TObject;
     AModuleID: UInt32; AStatement: TTopazFuncDeclStatement; out ACompiledCode: TTopazJITCode);
@@ -223,6 +229,23 @@ begin
     Result := SysInfo.dwPageSize;
   {$else}
     Result := sysconf(_SC_PAGESIZE);
+  {$endif}
+end;
+
+procedure DebugBreak;
+begin
+  {$if defined(Windows)}
+  Windows.DebugBreak;
+  {$elseif defined(Unix)}
+  BaseUnix.fpKill(BaseUnix.fpGetPid, SIGTRAP);
+  {$else}
+  asm
+    {$if defined(CPUX86_64)}
+    int 3
+    {$elseif defined(CPUAARCH64)}
+    brk #0
+    {$endif}
+  end;
   {$endif}
 end;
 

@@ -158,7 +158,7 @@ function GetLogicalCPUCount: Integer;
 
 implementation
 
-uses Topaz.ByteCode.GC, Topaz.NativesAPI;
+uses Topaz.ByteCode.GC, Topaz.ByteCode.Types, Topaz.NativesAPI;
 
 function AtomicReadNative(var ATarget: NativeInt): NativeInt; inline;
 begin

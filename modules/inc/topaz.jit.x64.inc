@@ -109,6 +109,11 @@ procedure TTopazX64Emitter.EmitInstructions(AContext: TTopazIRFunctionContext);
 var
   Instruction: TTopazIRInstruction;
 
+  procedure Breakpoint;
+  begin
+    Emit8(FOutput, $CC); // int 3
+  end;
+
   procedure Store;
   begin
 
@@ -126,6 +131,7 @@ begin
     Instruction := AContext.Instructions[i];
 
     case Instruction.Code of
+      opBp: Breakpoint;
       opStore: Store;
       opAdd: Add;
 

@@ -1701,8 +1701,7 @@ type
     AFileName, AMsg: UnicodeString; APos: TTopazSourcePosition);
   TTopazXVirtualMachineByteCodeEmitted = procedure(AByteCode: TTopazXRuntimeCode;
     var ARun: Boolean);
-  TTopazXVirtualMachineBreakpoint = procedure(const AVirtualCode: TTopazXVirtualCode;
-    AChunk: TTopazXChunk);
+  TTopazXVirtualMachineBreakpoint = procedure(AState: PTopazXVirtualMachineRunState);
 
   { TTopazXVirtualMachine }
 
@@ -1857,6 +1856,9 @@ type
     function CreateRecordField(AName: UnicodeString; ASubFields: array of
       Pointer): Pointer; override; overload;
 
+    procedure HandleBreakpoint(AState: Pointer); override;
+    procedure StartDebugging(AState: PTopazXVirtualMachineRunState);
+
     function BasicTypeByKind(AKind: TTopazObjectKind): TTopazXType; inline;
     procedure SendWarning(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
       APos: TTopazSourcePosition);
@@ -1878,6 +1880,19 @@ type
     property OnBreakpoint: TTopazXVirtualMachineBreakpoint read FOnBreakpoint write FOnBreakpoint;
   end;
 
+  { TTopazXVirtualMachineDebugState }
+
+  TTopazXVirtualMachineDebugState = class
+  private
+    FVM: TTopazXVirtualMachine;
+    FState: PTopazXVirtualMachineRunState;
+  public
+    constructor Create(AVM: TTopazXVirtualMachine;
+      AState: PTopazXVirtualMachineRunState);
+
+    procedure ExecuteDebugger;
+  end;
+
 const
   SOURCE_FILE_READ_ERROR = '!FileRead';
   E_INVALIDARG = HRESULT($80070057);
@@ -1886,7 +1901,7 @@ implementation
 
 uses Topaz.NativesAPI, Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
   Topaz.ByteCode.Operators, Topaz.Externals.Libraries, Topaz.Externals.Calls,
-  Topaz.UI;
+  Topaz.UI, Topaz.JIT;
 
 var
   DefaultAutoType: TTopazXType = nil;
@@ -9811,11 +9826,50 @@ var
     RunState.StackFrames.Add(AStackFrame);
   end;
 
+  procedure DoNothing;
+  begin
+    //
+  end;
+
+  procedure DoInterrupt;
+  begin
+    CancelKeyboardInterrupt;
+    InternalRaiseTopazException(RunState, recKeyboardInterrupt, []);
+  end;
+
+  procedure DoCustomBreakpoint;
+  begin
+    FOnBreakpoint(@RunState);
+  end;
+
+  procedure DoGlobalBreakpoint;
+  begin
+    Topaz.JIT.DebugBreak;
+  end;
+
+var
+  LoopCheckInterrupt: array[Boolean] of TNestedProcedure;
+  LoopCheckBreakpoint: array[Boolean, Boolean] of TNestedProcedure;
+
+  procedure SetupLoopChecks;
+  begin
+    LoopCheckInterrupt[False] := @DoNothing;
+    LoopCheckInterrupt[True] := @DoInterrupt;
+    LoopCheckBreakpoint[False, False] := @DoNothing;
+    LoopCheckBreakpoint[False, True] := @DoNothing;
+    LoopCheckBreakpoint[True, False] := @DoGlobalBreakpoint;
+    LoopCheckBreakpoint[True, True] := @DoCustomBreakpoint;
+  end;
+
 begin
+  SetupLoopChecks;
+
   RunState := TTopazXVirtualMachineRunState.Create(AFileName, ASource, ACode, AEmitter, FGC);
   try
     if AIsMain then
       FMainThreadRunState := @RunState;
+
+    TopazStackTrace.Push(Self, @RunState);
 
     RunState.IsAsync := AIsAsync;
     RunState.CurrentModule := Hash(AFileName);
@@ -9838,13 +9892,8 @@ begin
     end;
 
     while RunState.Position < Length(RunState.Code) do begin
-      if KeyboardInterrupted then begin
-        CancelKeyboardInterrupt;
-        InternalRaiseTopazException(RunState, recKeyboardInterrupt, []);
-      end else if Word(RunState.Code[RunState.Position].CodeBytes[0]) > Word(Ord(High(TTopazXVirtualInstruction))) then
-        InternalRaiseTopazException(RunState, recInvalidOperation, [RunState.Code[RunState.Position].CodeBytes[0]])
-      else if Assigned(FOnBreakpoint) and RunState.Code[RunState.Position].HasBreakpoint then
-        FOnBreakpoint(RunState.Code[RunState.Position], RunState.ActiveStackFrame.Chunk);
+      LoopCheckInterrupt[KeyboardInterrupted]();
+      LoopCheckBreakpoint[Assigned(FOnBreakpoint), RunState.Code[RunState.Position].HasBreakpoint]();
 
       FICS.Enter;
       try
@@ -9862,12 +9911,17 @@ begin
       {$endif}
 
       FGC.AutoCollect;
+
+      if GetCurrentThreadID <> MainThreadID then
+        CheckSynchronize();
     end;
   finally
     InstructionMethods[viCSl](RunState);
 
     if AIsMain then
       FMainThreadRunState := nil;
+
+    TopazStackTrace.Pop;
 
     if AIsAsync then
       ConsoleFlushFast;
@@ -10461,6 +10515,32 @@ begin
   Result := TTopazXTypeRecordField.Create(Hash(TopazUpperCase(AName)), sfields);
 end;
 
+procedure TTopazXVirtualMachine.HandleBreakpoint(AState: Pointer);
+var
+  State: PTopazXVirtualMachineRunState absolute AState;
+begin
+  if not Assigned(AState) then
+    exit;
+
+  StartDebugging(State);
+end;
+
+procedure TTopazXVirtualMachine.StartDebugging(
+  AState: PTopazXVirtualMachineRunState);
+begin
+  if Assigned(FOnBreakpoint) then begin
+    FOnBreakpoint(AState);
+    exit;
+  end;
+
+  with TTopazXVirtualMachineDebugState.Create(Self, AState) do
+  try
+    TThread.Synchronize(nil, @ExecuteDebugger);
+  finally
+    Free;
+  end;
+end;
+
 function TTopazXVirtualMachine.BasicTypeByKind(AKind: TTopazObjectKind
   ): TTopazXType;
 begin
@@ -10481,14 +10561,182 @@ begin
   Result := FAsyncCallCount > 0;
 end;
 
+{ TTopazXVirtualMachineDebugState }
+
+constructor TTopazXVirtualMachineDebugState.Create(AVM: TTopazXVirtualMachine;
+  AState: PTopazXVirtualMachineRunState);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FState := AState;
+end;
+
+procedure TTopazXVirtualMachineDebugState.ExecuteDebugger;
+
+  procedure WriteInvalidCmd;
+  begin
+    ConsoleWriteFast('[?]' + LineEnding);
+  end;
+
+  function PrintFullCode: UnicodeString;
+  var
+    i: SizeInt;
+  begin
+    Result := '';
+
+    for i := Low(FState^.Code) to High(FState^.Code) do
+      ConsoleWriteFast(UnicodeFormat('%d: %s %s' + LineEnding, [
+        i + 1,
+        FState^.Code[i].ToString,
+        IfThen(i = FState^.Position, '<--', '')
+      ]));
+  end;
+
+  procedure ClearBPs;
+  var
+    i: SizeInt;
+  begin
+    for i := Low(FState^.Code) to High(FState^.Code) do
+      FState^.Code[i].HasBreakpoint := False;
+  end;
+
+var
+  Line: String;
+  Cmd: TStringArray;
+  Id: SizeInt;
+
+  function GetNumIdx(ANo: SizeInt): Boolean; inline;
+  begin
+    Result := TryStrToInt64(Cmd[ANo], Id) and (Id >= 0) and (Id < Length(FState^.Code));
+  end;
+
+begin
+  while True do begin
+    ConsoleWriteFast('(tdb) ');
+    ConsoleFlushFast;
+    Line := Trim(ConsoleReadLine);
+
+    Cmd := Line.ToLower.Split(' ', TStringSplitOptions.ExcludeEmpty);
+
+    if Length(Cmd) < 1 then
+      exit;
+
+    case Cmd[0] of
+      'code', 'c':
+        if Length(Cmd) = 1 then
+          ConsoleWriteFast(PrintFullCode)
+        else
+          WriteInvalidCmd;
+      'step', 's':
+        if FState^.Position + 1 < Length(FState^.Code) then begin
+          FState^.Code[FState^.Position + 1].HasBreakpoint := True;
+          break;
+        end;
+      'clear', 'cls':
+        case Length(Cmd) of
+          1: ClearBPs;
+          2:
+            if GetNumIdx(1) then
+              FState^.Code[Id].HasBreakpoint := False
+            else
+              WriteInvalidCmd;
+          else WriteInvalidCmd;
+        end;
+      'break', 'b':
+        if (Length(Cmd) = 2) and GetNumIdx(1) then
+          FState^.Code[Id].HasBreakpoint := True
+        else
+          WriteInvalidCmd;
+      // todo more debugger options
+      'exit', 'continue', 'e', 'cnt':
+        exit;
+      else
+        WriteInvalidCmd;
+    end;
+
+    ConsoleFlushFast;
+  end;
+
+  ConsoleFlushFast;
+end;
+
+{$if defined(Windows)}
+
+function AddVectoredExceptionHandler(FirstHandler: ULONG; VectoredHandler: Pointer): Pointer; stdcall;
+  external 'kernel32.dll' name 'AddVectoredExceptionHandler';
+function RemoveVectoredExceptionHandler(VectoredHandlerHandle: Pointer): ULONG; stdcall;
+  external 'kernel32.dll' name 'RemoveVectoredExceptionHandler';
+
+function TopazExceptionHandler(ExceptionInfo: PEXCEPTION_POINTERS): LongInt; stdcall;
+var
+  Snapshot: PTopazStackStraceSnapshot;
+begin
+  if ExceptionInfo^.ExceptionRecord^.ExceptionCode = STATUS_BREAKPOINT then begin
+    Snapshot := TopazStackTrace.CurrentSnapshot;
+
+    if Assigned(Snapshot) then begin
+      Snapshot^.VM.HandleBreakpoint(Snapshot^.State);
+      TopazStackTrace.Pop;
+    end;
+
+    exit(EXCEPTION_CONTINUE_EXECUTION);
+  end;
+
+  Result := EXCEPTION_CONTINUE_SEARCH;
+end;
+
+procedure AddExceptionHandler;
+begin
+  AddVectoredExceptionHandler(1, @TopazExceptionHandler);
+end;
+
+procedure RemoveExceptionHandler;
+begin
+  RemoveVectoredExceptionHandler(@TopazExceptionHandler);
+end;
+
+{$elseif defined(Unix)}
+
+
+
+procedure AddExceptionHandler;
+begin
+
+end;
+
+procedure RemoveExceptionHandler;
+begin
+
+end;
+
+{$else}
+
+procedure AddExceptionHandler;
+begin
+  //
+end;
+
+procedure RemoveExceptionHandler;
+begin
+  //
+end;
+
+{$endif}
+
 initialization
   SetExceptionMask(GetExceptionMask + [exZeroDivide, exOverflow, exUnderflow,
     exPrecision, exInvalidOp]);
   SetPrecisionMode(pmDouble);
 
+  SetLength(TopazStackTrace.Snapshots, 32);
+  AddExceptionHandler;
+
   DefaultAutoType := TTopazXTypeInteger.Create(tnsNormal);
 
 finalization
+  RemoveExceptionHandler;
+
   DefaultAutoType.Free;
 
 end.

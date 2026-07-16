@@ -11,12 +11,13 @@
 unit Topaz.Externals.Calls;
 
 {$mode delphi}{$H+}
+
 {$ifdef CPUX86_64}
   {$asmmode intel}
 {$endif}
+
 {$macro on}
 {$warnings off}
-{$warn 4055 off : Conversion between ordinals and pointers is not portable}
 
 interface
 

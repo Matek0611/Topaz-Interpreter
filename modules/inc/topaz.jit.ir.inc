@@ -54,6 +54,11 @@ type
     Code: TTopazIROpCode;
     Dest, Src1, Src2: TTopazIRData;
   public
+    constructor Create(ACode: TTopazIROpCode); overload;
+    constructor Create(ACode: TTopazIROpCode; ADest: TTopazIRData); overload;
+    constructor Create(ACode: TTopazIROpCode; ADest, ASrc1: TTopazIRData); overload;
+    constructor Create(ACode: TTopazIROpCode; ADest, ASrc1, ASrc2: TTopazIRData); overload;
+
     procedure Reset; inline;
 
     class operator = (A, B: TTopazIRInstruction): Boolean;
@@ -478,6 +483,37 @@ begin
 end;
 
 { TTopazIRInstruction }
+
+constructor TTopazIRInstruction.Create(ACode: TTopazIROpCode);
+begin
+  Reset;
+
+  Code := ACode;
+end;
+
+constructor TTopazIRInstruction.Create(ACode: TTopazIROpCode;
+  ADest: TTopazIRData);
+begin
+  Create(ACode);
+
+  Dest := ADest;
+end;
+
+constructor TTopazIRInstruction.Create(ACode: TTopazIROpCode; ADest,
+  ASrc1: TTopazIRData);
+begin
+  Create(ACode, ADest);
+
+  Src1 := ASrc1;
+end;
+
+constructor TTopazIRInstruction.Create(ACode: TTopazIROpCode; ADest, ASrc1,
+  ASrc2: TTopazIRData);
+begin
+  Create(ACode, ADest, ASrc1);
+
+  Src2 := ASrc2;
+end;
 
 procedure TTopazIRInstruction.Reset;
 begin
@@ -998,7 +1034,7 @@ begin
     exit;
 
   if AStmt.Breakpoint then
-    ; // todo
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opBp)); // todo: bp handling
 
   case AStmt.Kind of
     skBlock:

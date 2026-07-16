@@ -136,7 +136,7 @@ const
 
   function IsNativeTopazSupported: Boolean;
 
-  function KeyboardInterrupted: Boolean;
+  function KeyboardInterrupted: Boolean; inline;
   procedure CancelKeyboardInterrupt;
 
   function ConsoleReadChar: UnicodeChar;

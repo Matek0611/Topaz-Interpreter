@@ -61,14 +61,14 @@ var
 procedure VMWarningEvent(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
   APos: TTopazSourcePosition);
 var
-  msg: UnicodeString;
+  Msg: UnicodeString;
 begin
-  msg := UnicodeFormat(TopazWarningName, [Ord(AKind)]) + ': ' + AMsg;
+  Msg := UnicodeFormat(TopazWarningName, [Ord(AKind)]) + ': ' + AMsg;
 
   if APos <> TTopazSourcePosition.Empty then
-    msg := UnicodeFormat(TopazErrorPositionDescription, [AFileName, APos.Line, APos.Column]) + msg;
+    Msg := UnicodeFormat(TopazErrorPositionDescription, [AFileName, APos.Line, APos.Column]) + Msg;
 
-  ConsoleErrorLine(msg, ConsoleRGB(9, 105, 218));
+  ConsoleErrorLine(Msg, ConsoleRGB(9, 105, 218));
 end;
 
 procedure CUIVMWarningEvent(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
@@ -79,30 +79,30 @@ end;
 
 procedure VMByteCodeEmittedEvent(AByteCode: TTopazXRuntimeCode; var ARun: Boolean);
 var
-  ss: TStringList;
-  code: UnicodeString;
+  SS: TStringList;
+  Code: UnicodeString;
 begin
-  code := ByteCodeToString(AByteCode);
-  if code = '' then
+  Code := ByteCodeToString(AByteCode);
+  if Code = '' then
     exit;
 
   if Application.DisasmFile <> '' then begin
     ARun := Application.Interactive;
     try
-      ss := TStringList.Create();
+      SS := TStringList.Create();
       try
         if FileExists(Application.DisasmFile) then
-          ss.LoadFromFile(Application.DisasmFile);
+          SS.LoadFromFile(Application.DisasmFile);
 
-        ss.Add(code);
-        ss.SaveToFile(Application.DisasmFile);
+        SS.Add(Code);
+        SS.SaveToFile(Application.DisasmFile);
       finally
-        ss.Free;
+        SS.Free;
       end;
     except
     end;
   end else begin
-    ConsoleErrorLine(LineEnding + code, ConsoleRGB(255, 19, 76));
+    ConsoleErrorLine(LineEnding + Code, ConsoleRGB(255, 19, 76));
     ARun := True;
   end;
 end;
@@ -117,8 +117,8 @@ end;
 
 procedure TTopazXApplication.DoRun;
 var
-  txt: UnicodeString;
-  inputend: 0..2 = 0;
+  Txt: UnicodeString;
+  InputEnd: 0..2 = 0;
 begin
   if Interactive then begin
     {$ifdef Darwin}
@@ -141,16 +141,16 @@ begin
     ConsoleWrite('>>> ', ConsoleRGB(255, 124, 0){%H-});
 
     UserInput := ConsoleReadLine + LineEnding;
-    txt := Trim(UserInput);
+    Txt := Trim(UserInput);
 
-    while (txt <> '') or (inputend < 1) do begin
-      txt := Trim(ConsoleReadLine);
-      UserInput += txt + LineEnding;
+    while (Txt <> '') or (InputEnd < 1) do begin
+      Txt := Trim(ConsoleReadLine);
+      UserInput += Txt + LineEnding;
 
-      if txt = '' then
-        Inc(inputend)
+      if Txt = '' then
+        Inc(InputEnd)
       else
-        inputend := 0;
+        InputEnd := 0;
     end;
 
     if not VM.Run(TOPAZ_CONSOLE_IO_NAME, UserInput) and VM.LastError.Occured then begin
@@ -166,11 +166,11 @@ begin
   end else begin
     try
       if HasOption('c', 'code') then
-        txt := {%H-}GetOptionValue('c', 'code')
+        Txt := {%H-}GetOptionValue('c', 'code')
       else begin
-        txt := TopazArguments[0];
+        Txt := TopazArguments[0];
 
-        if txt = '' then begin
+        if Txt = '' then begin
           Interactive := True;
           ConsoleWriteLine(TopazVersionText);
           exit;
@@ -178,13 +178,13 @@ begin
       end;
 
       if HasOption('c', 'code') then
-        VM.Run(TOPAZ_CONSOLE_ARG_NAME, txt)
-      else if not VM.RunFromFile(txt) and (VM.LastError.Code = -2) then
+        VM.Run(TOPAZ_CONSOLE_ARG_NAME, Txt)
+      else if not VM.RunFromFile(Txt) and (VM.LastError.Code = -2) then
         raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secReadFile, [TopazArguments{%H-}[0]]);
     finally
       if VM.LastError.Occured and (VM.LastError.Kind = ETopazExit) then
         Terminate(VM.LastError.Code)
-      else if txt <> '' then
+      else if Txt <> '' then
         Terminate;
     end;
   end;
@@ -231,8 +231,8 @@ end;
 
 constructor TTopazXApplication.Create(TheOwner: TComponent);
 var
-  pom: String;
-  ss: TStringStream;
+  Pom: String;
+  SS: TStringStream;
 begin
   inherited Create(TheOwner);
 
@@ -269,12 +269,12 @@ begin
       VM.Verbosity := vmvLoud;
   end;
 
-  pom := Trim(GetOptionValue('p', 'packages')).DeQuotedString;
-  if (pom <> '') and DirectoryExists(pom) then
-    VM.Packages.Path := TTopazSourceString(pom);
-  pom := Trim(GetOptionValue('package-set')).DeQuotedString;
-  if pom <> '' then
-    VM.Packages.LoadCompressedSet(TTopazSourceString(pom));
+  Pom := Trim(GetOptionValue('p', 'packages')).DeQuotedString;
+  if (Pom <> '') and DirectoryExists(Pom) then
+    VM.Packages.Path := TTopazSourceString(Pom);
+  Pom := Trim(GetOptionValue('package-set')).DeQuotedString;
+  if Pom <> '' then
+    VM.Packages.LoadCompressedSet(TTopazSourceString(Pom));
   VM.Packages.UpdatePackages;
 
   case GetOptionValue('O', 'optimization-level').Trim of
@@ -295,22 +295,22 @@ begin
 
       if FileExists(DisasmFile) then
       try
-        ss := TStringStream.Create();
+        SS := TStringStream.Create();
         try
-          ss.LoadFromFile(DisasmFile);
-          ss.Clear;
-          ss.SaveToFile(DisasmFile);
+          SS.LoadFromFile(DisasmFile);
+          SS.Clear;
+          SS.SaveToFile(DisasmFile);
         finally
-          ss.Free;
+          SS.Free;
         end;
       except
       end;
     end;
   end;
 
-  pom := Trim(GetOptionValue('l', 'language')).DeQuotedString;
-  if pom <> '' then
-    TranslateErrorsRes(pom{%H-});
+  Pom := Trim(GetOptionValue('l', 'language')).DeQuotedString;
+  if Pom <> '' then
+    TranslateErrorsRes(Pom{%H-});
 
   {$if defined(DEBUG)}
   if FileExists(Location + 'heapinfo.txt') then
