@@ -369,30 +369,30 @@ begin
   setlocale(LC_ALL, '');
   {$endif}
 
-  with TopazApplication^ do begin
-    with CreateWindow(nil)^ do begin
-      //Titlebar.Buttons := [];
-      //Titlebar.Visible := False;
-      Titlebar.Title := 'Zażółć gęślą jaźń';
-      //Resizeable := False;
-      //Focusable := False;
-      Topmost := True;
-      //Base.Box.Padding.Top := 20;
-      //Border.Style := wbsUtility;
-      //Border.Color := $FA00AA55;
-      //Border.Color := 0;
-      Color := $ffffff99;
-      //Opacity := 250;
-      Effects := [weBlur, weDark, weBackdrop];
-      //Effects += [weTaskbarInvisible];
-      Base.TouchMode := etmAdvanced;
-      Update(wupAll);
-      Center();
-      Show;
-    end;
-
-    Run;
-  end;
+  //with TopazApplication^ do begin
+  //  with CreateWindow(nil)^ do begin
+  //    //Titlebar.Buttons := [];
+  //    //Titlebar.Visible := False;
+  //    Titlebar.Title := 'Zażółć gęślą jaźń';
+  //    //Resizeable := False;
+  //    //Focusable := False;
+  //    Topmost := True;
+  //    //Base.Box.Padding.Top := 20;
+  //    //Border.Style := wbsUtility;
+  //    //Border.Color := $FA00AA55;
+  //    //Border.Color := 0;
+  //    Color := $ffffff99;
+  //    //Opacity := 250;
+  //    Effects := [weBlur, weDark, weBackdrop];
+  //    //Effects += [weTaskbarInvisible];
+  //    Base.TouchMode := etmAdvanced;
+  //    Update(wupAll);
+  //    Center();
+  //    Show;
+  //  end;
+  //
+  //  Run;
+  //end;
 
   Application := TTopazXApplication.Create(nil);
   try

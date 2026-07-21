@@ -306,9 +306,13 @@ PrintLine(System.CheckMonoTimer() / 1_000_000_000, ' s');
 
 var i := 1_000_000; while i do begin i -= 1; end; PrintLine(i);
 
+var x := 6;
+x += 1; |!
+PrintLine(x);
+
 @Async
 function atest();
-  PrintLine('!');
+  PrintLine('!'); |!
 end;
 atest(); atest(); atest(); atest(); atest(); atest();
 
@@ -391,7 +395,7 @@ type of
     private var Re, Im: Double;
 
     constructor ();
-      Self.Re := 0;
+      Self.Re := 0; // @breakpoint
       Self.Im := 0;
     end;
 

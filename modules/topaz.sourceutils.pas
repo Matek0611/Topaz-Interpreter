@@ -182,7 +182,7 @@ type
       stkRecord, stkUnion, stkTask, stkProperty, stkGet, stkSet, stkAttribute,
       stkPrivate, stkPublic, stkStatic,
       stkDeprecated, stkExperimental, stkUnimplemented, stkPlatform, stkMessage,
-      stkComment, stkDocComment,
+      stkComment, stkDocComment, stkBreakpoint,
       stkUse, stkModule, stkPackage,
       stkRaise, stkTry, stkFinally, stkExcept, stkAsm,
       stkVarArgs, stkMapArgs, stkAsync, stkAbstract, stkExternal,

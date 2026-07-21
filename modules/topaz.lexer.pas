@@ -360,12 +360,12 @@ implementation
 function TokensToString(const ATokens: TTopazSourceTokenArray
   ): TTopazSourceString;
 var
-  i: SizeInt;
+  I: SizeInt;
 begin
   Result := '';
 
-  for i := Low(ATokens) to High(ATokens) do
-    Result += TTopazSourceString(ATokens[i].Kind) + ':"' + ATokens[i].Term + '" ' + LineEnding;
+  for I := Low(ATokens) to High(ATokens) do
+    Result += TTopazSourceString(ATokens[I].Kind) + ':"' + ATokens[I].Term + '" ' + LineEnding;
 
   Result := Trim(Result);
 end;
@@ -781,8 +781,8 @@ end;
 function TTopazSourceDefineItem.Invoke(AParams: TTopazSourceDefineNodeList;
   AData: TTopazSourceLexerData): TTopazSourceDefineItemValue;
 var
-  i: SizeInt;
-  pdefs: TTopazSourceDefineList = nil;
+  I: SizeInt;
+  PDefs: TTopazSourceDefineList = nil;
 begin
   Result := UndefinedSourceDefineValue;
 
@@ -792,16 +792,16 @@ begin
 
   try
     if not AParams.Empty then begin
-      pdefs := TTopazSourceDefineList.Create;
+      PDefs := TTopazSourceDefineList.Create;
 
-      for i := 0 to AParams.Count - 1 do
-        pdefs[FParams[i]] := TTopazSourceDefineItem.Create(FParams[i], AData.Evaluate(AParams[i]));
+      for I := 0 to AParams.Count - 1 do
+        PDefs[FParams[I]] := TTopazSourceDefineItem.Create(FParams[I], AData.Evaluate(AParams[I]));
     end;
 
-    Result := AData.Evaluate(FBody, pdefs);
+    Result := AData.Evaluate(FBody, PDefs);
   finally
-    if Assigned(pdefs) then
-      FreeAndNil(pdefs);
+    if Assigned(PDefs) then
+      FreeAndNil(PDefs);
   end;
 end;
 
@@ -965,23 +965,23 @@ end;
 function TTopazSourceLexerData.Parse(ACode: TTopazSourceString
   ): TTopazSourceDefineNode;
 var
-  lex: TTopazSourceLexer;
-  cur, prev: TTopazSourceToken;
+  Lex: TTopazSourceLexer;
+  Cur, Prev: TTopazSourceToken;
 
 type
   TLexBinaryOperation = function: TTopazSourceDefineNode is nested;
 
   procedure Next; inline;
   begin
-    prev := cur;
-    cur := lex.NextToken;
+    Prev := Cur;
+    Cur := Lex.NextToken;
   end;
 
   function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = true): Boolean; inline;
   begin
     Result := false;
 
-    if cur.Kind in AKinds then begin
+    if Cur.Kind in AKinds then begin
       if AMove then Next;
       exit(true);
     end;
@@ -989,13 +989,13 @@ type
 
   function Check(const AKind: TTopazSourceTokenKind): Boolean; inline;
   begin
-    Result := cur.Kind = AKind;
+    Result := Cur.Kind = AKind;
   end;
 
   function ParseBinary(AFirst, ASecond: TLexBinaryOperation;
     AKinds: TTopazSourceTokenKinds): TTopazSourceDefineNode;
   var
-    op: TTopazSourceTokenKind;
+    Op: TTopazSourceTokenKind;
   begin
     Result := nil;
 
@@ -1003,8 +1003,8 @@ type
       Result := AFirst();
 
       while Match(AKinds) do begin
-        op := prev.Kind;
-        Result := TTopazSourceDefineNodeBinary.Create(op, Result, ASecond());
+        Op := Prev.Kind;
+        Result := TTopazSourceDefineNodeBinary.Create(Op, Result, ASecond());
       end;
     except
       if Assigned(Result) then
@@ -1018,77 +1018,77 @@ type
 
   function ParseBasic: TTopazSourceDefineNode;
   var
-    n: TTopazSourceDefineNode = nil;
+    N: TTopazSourceDefineNode = nil;
   begin
     Result := nil;
 
     if Match([stkString]) then
-      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(prev.Term))
+      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(Prev.Term))
     else if Match([stkChar]) then
-      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(WideChar(StrToQWordDef(prev.Term{%H-}, 0))))
+      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(WideChar(StrToQWordDef(Prev.Term{%H-}, 0))))
     else if Match([stkTrue, stkFalse]) then
-      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(prev.Kind = stkTrue))
+      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(Prev.Kind = stkTrue))
     else if Match([stkInteger]) then
-      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(StrToQWordDef(prev.Term{%H-}, 0)))
+      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(StrToQWordDef(Prev.Term{%H-}, 0)))
     else if Match([stkFloat]) then
-      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(Double(StrToFloat(prev.Term{%H-}, TopazConvertFormatSettings))))
+      Result := TTopazSourceDefineNodeLiteral.Create(TTopazSourceDefineItemValue.Create(Double(StrToFloat(Prev.Term{%H-}, TopazConvertFormatSettings))))
     else if Match([stkIdentifier]) then
-      Result := TTopazSourceDefineNodeSymbol.Create(prev.Term)
+      Result := TTopazSourceDefineNodeSymbol.Create(Prev.Term)
     else if Match([stkRoundLeft]) then begin
-      n := ParseExpr();
+      N := ParseExpr();
 
       if not Match([stkRoundRight]) then begin
-        if Assigned(n) then
-          n.Free;
+        if Assigned(N) then
+          N.Free;
 
         raise LexDataException.Create;
       end;
 
-      Result := n;
+      Result := N;
     end else raise LexDataException.Create;
   end;
 
   function ParseCall: TTopazSourceDefineNode;
   var
-    params: TTopazSourceDefineNodeArray = (FData: nil);
-    n: UnicodeString = '';
-    i: SizeInt;
+    Params: TTopazSourceDefineNodeArray = (FData: nil);
+    N: UnicodeString = '';
+    I: SizeInt;
   begin
     Result := ParseBasic();
 
     if Assigned(Result) and (Result.Kind = nkSymbol) and Match([stkRoundLeft]) then begin
-      n := TTopazSourceDefineNodeSymbol(Result).Name;
+      N := TTopazSourceDefineNodeSymbol(Result).Name;
       Result.Free;
       Result := nil;
 
       try
         if not Match([stkRoundRight]) then
         repeat
-          params.Add(ParseExpr());
+          Params.Add(ParseExpr());
         until not Match([stkComma]);
 
         if not Match([stkRoundRight]) then
           raise LexDataException.Create;
       except
-        for i := 0 to params.Size-1 do
-          if Assigned(params[i]) then
-            params[i].Free;
+        for I := 0 to Params.Size-1 do
+          if Assigned(Params[I]) then
+            Params[I].Free;
 
         raise;
       end;
 
-      Result := TTopazSourceDefineNodeFunction.Create(n, params);
+      Result := TTopazSourceDefineNodeFunction.Create(N, Params);
     end;
   end;
 
   function ParseUnary: TTopazSourceDefineNode;
   var
-    op: TTopazSourceTokenKind;
+    Op: TTopazSourceTokenKind;
   begin
     if Match([stkNot, stkPlus, stkMinus]) then begin
-      op := prev.Kind;
+      Op := Prev.Kind;
       Result := ParseUnary();
-      Result := TTopazSourceDefineNodeUnary.Create(op, Result);
+      Result := TTopazSourceDefineNodeUnary.Create(Op, Result);
     end else Result := ParseCall();
   end;
 
@@ -1119,10 +1119,10 @@ begin
   Result := nil;
 
   try
-    lex := TTopazSourceLexer.Create('', ACode);
+    Lex := TTopazSourceLexer.Create('', ACode);
     try
-      lex.Data := self;
-      cur := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
+      Lex.Data := self;
+      Cur := TTopazSourceToken.Create(stkEOF, 'EOF', TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
       Next;
 
       Result := ParseExpr();
@@ -1130,7 +1130,7 @@ begin
       if not Check(stkEOF) then
         FreeAndNil(Result);
     finally
-      lex.Free;
+      Lex.Free;
     end;
   except
     if Assigned(Result) then
@@ -1141,16 +1141,16 @@ end;
 function TTopazSourceLexerData.Evaluate(AExpression: TTopazSourceString;
   AParamDefines: TTopazSourceDefineList): TTopazSourceDefineItemValue;
 var
-  node: TTopazSourceDefineNode;
+  Node: TTopazSourceDefineNode;
 begin
   Result := UndefinedSourceDefineValue;
 
-  node := Parse(AExpression);
-  if Assigned(node) then
+  Node := Parse(AExpression);
+  if Assigned(Node) then
   try
-    Result := Evaluate(node, AParamDefines);
+    Result := Evaluate(Node, AParamDefines);
   finally
-    node.Free;
+    Node.Free;
   end;
 end;
 
@@ -1159,7 +1159,7 @@ function TTopazSourceLexerData.Evaluate(ANode: TTopazSourceDefineNode;
 
   function Analyze(ANode: TTopazSourceDefineNode): TTopazSourceDefineItemValue;
   var
-    item: TTopazSourceDefineItem;
+    Item: TTopazSourceDefineItem;
   begin
     Result := UndefinedSourceDefineValue;
 
@@ -1170,11 +1170,11 @@ function TTopazSourceLexerData.Evaluate(ANode: TTopazSourceDefineNode;
       nkSymbol: begin
         Result := UndefinedSourceDefineValue;
 
-        if not Assigned(AParamDefines) or not AParamDefines.FindOnly(TTopazSourceDefineNodeSymbol(ANode).Name, item) then
-          item := GetDefine(TTopazSourceDefineNodeSymbol(ANode).Name);
+        if not Assigned(AParamDefines) or not AParamDefines.FindOnly(TTopazSourceDefineNodeSymbol(ANode).Name, Item) then
+          Item := GetDefine(TTopazSourceDefineNodeSymbol(ANode).Name);
 
-        if Assigned(item) then
-          Result := item.Value
+        if Assigned(Item) then
+          Result := Item.Value
         else
           SendMessage(hdWarning, UnicodeFormat(TopazSyntaxErrorNames[secIdentifierNotFound], [TTopazSourceDefineNodeSymbol(ANode).Name]));
       end;
@@ -1226,12 +1226,12 @@ function TTopazSourceLexerData.Evaluate(ANode: TTopazSourceDefineNode;
         end;
       nkFunction: begin
         Result := UndefinedSourceDefineValue;
-        item := GetDefine(TTopazSourceDefineNodeFunction(ANode).Name);
+        Item := GetDefine(TTopazSourceDefineNodeFunction(ANode).Name);
 
-        if Assigned(item) and (FCallCount < TOPAZSOURCELEXER_MAX_CALL_DEPTH) then begin
+        if Assigned(Item) and (FCallCount < TOPAZSOURCELEXER_MAX_CALL_DEPTH) then begin
           InterlockedIncrement64(FCallCount);
           try
-            Result := item.Invoke(TTopazSourceDefineNodeFunction(ANode).Params, self);
+            Result := Item.Invoke(TTopazSourceDefineNodeFunction(ANode).Params, self);
           finally
             InterlockedDecrement64(FCallCount);
           end;
@@ -1280,12 +1280,12 @@ end;
 procedure TTopazSourceLexerData.AddDefine(AName: TTopazSourceString;
   AValue: TTopazSourceDefineItemValue);
 var
-  item: TTopazSourceDefineItem;
+  Item: TTopazSourceDefineItem;
 begin
-  item := TTopazSourceDefineItem.Create(AName, AValue);
+  Item := TTopazSourceDefineItem.Create(AName, AValue);
 
-  if not SetDefine(AName, item) then
-    FreeAndNil(item);
+  if not SetDefine(AName, Item) then
+    FreeAndNil(Item);
 end;
 
 procedure TTopazSourceLexerData.Undefine(AName: TTopazSourceString);
@@ -1296,19 +1296,19 @@ end;
 function TTopazSourceLexerData.SetDefine(AName: TTopazSourceString; AValue:
   TTopazSourceDefineItem): Boolean;
 var
-  n: TTopazSourceString;
+  N: TTopazSourceString;
 begin
   Result := False;
 
   if not Assigned(AValue) or (AName = '') then
     exit;
 
-  n := TopazUpperCase(AName);
+  N := TopazUpperCase(AName);
 
-  if FDefines.FindOnly(n) then
+  if FDefines.FindOnly(N) then
     SendMessage(hdWarning, UnicodeFormat(TopazSyntaxErrorNames[secDuplicateIdentifier], [AName]))
   else begin
-    FDefines[n] := AValue;
+    FDefines[N] := AValue;
     Result := True;
   end;
 end;
@@ -1429,79 +1429,79 @@ end;
 
 procedure TTopazSourceLexer.SkipSingleComment;
 var
-  tok: TTopazSourceToken;
+  Tok: TTopazSourceToken;
 begin
-  tok.Kind := stkComment;
-  tok.Term := FCurrent;
-  tok.StartPos := FPosition;
+  Tok.Kind := stkComment;
+  Tok.Term := FCurrent;
+  Tok.StartPos := FPosition;
 
   Next;
 
   while not (FCurrent in [#0, #10, #13]) do begin
-    tok.Term += FCurrent;
+    Tok.Term += FCurrent;
     Next;
   end;
 
   Next;
 
-  tok.EndPos := FPosition;
+  Tok.EndPos := FPosition;
 
   if FCurrent = #10 then
     Next;
 
   if Assigned(FOnUnusedCodeAnalysis) then
-    FOnUnusedCodeAnalysis(tok);
+    FOnUnusedCodeAnalysis(Tok);
 end;
 
 procedure TTopazSourceLexer.SkipMultiComment;
 var
-  tok: TTopazSourceToken;
-  sp: TTopazSourcePosition;
-  isdoc: Boolean = False;
-  docc: TTopazSourceString = '';
-  exb: SizeInt = 0;
+  Tok: TTopazSourceToken;
+  SP: TTopazSourcePosition;
+  IsDoc: Boolean = False;
+  DocC: TTopazSourceString = '';
+  ExB: SizeInt = 0;
 begin
-  tok.Kind := stkComment;
-  tok.Term := FCurrent;
-  tok.StartPos := FPosition;
+  Tok.Kind := stkComment;
+  Tok.Term := FCurrent;
+  Tok.StartPos := FPosition;
 
-  sp := FPosition;
+  SP := FPosition;
   Next;
 
-  tok.Term += FCurrent;
+  Tok.Term += FCurrent;
 
   if FCurrent = '*' then begin
     Next;
-    tok.Term += FCurrent;
+    Tok.Term += FCurrent;
     if FCurrent = '*' then begin
-      isdoc := True;
+      IsDoc := True;
       Next;
     end;
   end;
 
   while FCurrent <> #0 do begin
     if FCurrent = '}' then begin
-      if exb < 1 then break
-      else exb -= 1;
-    end else if FCurrent = '{' then exb += 1;
+      if ExB < 1 then break
+      else ExB -= 1;
+    end else if FCurrent = '{' then ExB += 1;
 
-    if isdoc then
-      docc += FCurrent;
+    if IsDoc then
+      DocC += FCurrent;
 
-    tok.Term += FCurrent;
+    Tok.Term += FCurrent;
 
     Next;
   end;
 
   if FCurrent <> '}' then
-    raise ETopazLexerError.Create(sp, FPosition, secExpected, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
+    raise ETopazLexerError.Create(SP, FPosition, secExpected, ['}', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
 
-  tok.EndPos := FPosition;
+  Tok.EndPos := FPosition;
 
-  if isdoc then
-    FTokens.Add(TTopazSourceToken.Create(stkDocComment, Trim(docc), sp, FPosition))
+  if IsDoc then
+    FTokens.Add(TTopazSourceToken.Create(stkDocComment, Trim(DocC), SP, FPosition))
   else if Assigned(FOnUnusedCodeAnalysis) then
-    FOnUnusedCodeAnalysis(tok);
+    FOnUnusedCodeAnalysis(Tok);
 
   Next;
 end;
@@ -1514,47 +1514,47 @@ end;
 
 procedure TTopazSourceLexer.ConsumeString;
 var
-  sp: TTopazSourcePosition;
-  str: TTopazSourceString = '';
+  SP: TTopazSourcePosition;
+  Str: TTopazSourceString = '';
 begin
-  sp := FPosition;
+  SP := FPosition;
   Next;
 
   while not (FCurrent in [#0, #39]) do begin
-    str += FCurrent;
+    Str += FCurrent;
     Next;
   end;
 
   if FCurrent <> #39 then
-    raise ETopazLexerError.Create(sp, FPosition, secExpected, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
+    raise ETopazLexerError.Create(SP, FPosition, secExpected, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
 
-  if Length(str) < 2 then begin
-    if Length(str) = 1 then
-      FTokens.Add(TTopazSourceToken.Create(stkChar, IntToStr(Word(str[1])){%H-}, sp, FPosition))
+  if Length(Str) < 2 then begin
+    if Length(Str) = 1 then
+      FTokens.Add(TTopazSourceToken.Create(stkChar, IntToStr(Word(Str[1])){%H-}, SP, FPosition))
     else
-      FTokens.Add(TTopazSourceToken.Create(stkChar, '0', sp, FPosition));
-  end else FTokens.Add(TTopazSourceToken.Create(stkString, str, sp, FPosition));
+      FTokens.Add(TTopazSourceToken.Create(stkChar, '0', SP, FPosition));
+  end else FTokens.Add(TTopazSourceToken.Create(stkString, Str, SP, FPosition));
 
   Next;
 end;
 
 procedure TTopazSourceLexer.ConsumeEnhancedString;
 var
-  sp, cp: TTopazSourcePosition;
-  str: TTopazSourceString = '';
-  hexstr: TTopazSourceString;
-  isu, islongu: Boolean;
-  sublex: TTopazSourceLexer;
-  tok: TTopazSourceToken;
+  SP, CP: TTopazSourcePosition;
+  Str: TTopazSourceString = '';
+  HexStr: TTopazSourceString;
+  IsU, IsLongU: Boolean;
+  Sublex: TTopazSourceLexer;
+  Tok: TTopazSourceToken;
 
   procedure CheckHexChar; inline;
   begin
     if not (FCurrent in ['0'..'9', 'a'..'f', 'A'..'F']) then
-      raise ETopazLexerError.Create(sp, FPosition, secInvalidEscape, [hexstr]);
+      raise ETopazLexerError.Create(SP, FPosition, secInvalidEscape, [HexStr]);
   end;
 
 begin
-  sp := FPosition;
+  SP := FPosition;
   Next;
 
   while not (FCurrent in [#0, '"']) do begin
@@ -1563,167 +1563,167 @@ begin
         Next;
 
         case FCurrent of
-          '0': str += #0;
-          'b', 'B': str += #8;
-          't', 'T': str += #9;
-          'n', 'N': str += #10;
-          'v', 'V': str += #11;
-          'f', 'F': str += #12;
-          'r', 'R': str += #13;
+          '0': Str += #0;
+          'b', 'B': Str += #8;
+          't', 'T': Str += #9;
+          'n', 'N': Str += #10;
+          'v', 'V': Str += #11;
+          'f', 'F': Str += #12;
+          'r', 'R': Str += #13;
           'x', 'X', 'u', 'U': begin
-            isu := FCurrent in ['u', 'U'];
-            islongu := FCurrent = 'U';
+            IsU := FCurrent in ['u', 'U'];
+            IsLongU := FCurrent = 'U';
 
             Next;
-            hexstr := FCurrent;
+            HexStr := FCurrent;
             CheckHexChar;
             Next;
-            hexstr += FCurrent;
+            HexStr += FCurrent;
             CheckHexChar;
 
-            if isu then begin
+            if IsU then begin
               Next;
-              hexstr += FCurrent;
+              HexStr += FCurrent;
               CheckHexChar;
               Next;
-              hexstr += FCurrent;
+              HexStr += FCurrent;
               CheckHexChar;
 
-              if islongu then begin
+              if IsLongU then begin
                 Next;
-                hexstr += FCurrent;
+                HexStr += FCurrent;
                 CheckHexChar;
                 Next;
-                hexstr += FCurrent;
+                HexStr += FCurrent;
                 CheckHexChar;
               end;
             end;
 
             try
-              str += UTF8ToUTF16(UnicodeToUTF8(StrToDWord('$' + hexstr{%H-})));
+              Str += UTF8ToUTF16(UnicodeToUTF8(StrToDWord('$' + HexStr{%H-})));
             except
-              raise ETopazLexerError.Create(sp, FPosition, secInvalidCodePoint, [TopazUpperCase(hexstr)]);
+              raise ETopazLexerError.Create(SP, FPosition, secInvalidCodePoint, [TopazUpperCase(HexStr)]);
             end;
           end;
-          else str += FCurrent;
+          else Str += FCurrent;
         end;
       end;
       '$': begin
-        cp := FPosition;
+        CP := FPosition;
         Next;
 
         if FCurrent = '{' then begin
-          tok := TTopazSourceToken.Create(stkInterpolationStart, '${', cp, FPosition);
+          Tok := TTopazSourceToken.Create(stkInterpolationStart, '${', CP, FPosition);
           Next;
-          FTokens.Add(TTopazSourceToken.Create(stkEnhancedString, str, sp, FPosition));
-          str := '';
-          FTokens.Add(tok);
+          FTokens.Add(TTopazSourceToken.Create(stkEnhancedString, Str, SP, FPosition));
+          Str := '';
+          FTokens.Add(Tok);
 
-          sublex := Clone;
+          Sublex := Clone;
           try
-            sublex.FExtraStopChars := ['}'];
+            Sublex.FExtraStopChars := ['}'];
 
-            while sublex.TokensAvailable do begin
-              tok := sublex.NextToken;
-              if tok.Kind in [stkNone, stkEOF] then break;
+            while Sublex.TokensAvailable do begin
+              Tok := Sublex.NextToken;
+              if Tok.Kind in [stkNone, stkEOF] then break;
 
-              FTokens.Add(tok);
+              FTokens.Add(Tok);
             end;
 
-            FPosition := sublex.FPosition;
-            FCurrent := sublex.FCurrent;
-            sp := FPosition;
+            FPosition := Sublex.FPosition;
+            FCurrent := Sublex.FCurrent;
+            SP := FPosition;
           finally
-            sublex.Free;
+            Sublex.Free;
           end;
 
           if FCurrent <> '}' then
-            raise ETopazLexerError.Create(sp, FPosition, secExpected,['}' + '', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
+            raise ETopazLexerError.Create(SP, FPosition, secExpected,['}' + '', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
 
           FTokens.Add(TTopazSourceToken.Create(stkInterpolationEnd, '}', FPosition, FPosition));
-        end else str += '$' + FCurrent;
+        end else Str += '$' + FCurrent;
       end;
-      else str += FCurrent;
+      else Str += FCurrent;
     end;
 
     Next;
   end;
 
   if FCurrent <> '"' then
-    raise ETopazLexerError.Create(sp, FPosition, secExpected, ['"' + '', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
+    raise ETopazLexerError.Create(SP, FPosition, secExpected, ['"' + '', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
 
-  FTokens.Add(TTopazSourceToken.Create(stkEnhancedString, str, sp, FPosition));
+  FTokens.Add(TTopazSourceToken.Create(stkEnhancedString, Str, SP, FPosition));
   Next;
 end;
 
 procedure TTopazSourceLexer.ConsumeIdentifier(const AKeywords: Boolean;
   const ExtraPrefix: TTopazSourceString);
 var
-  sp: TTopazSourcePosition;
-  str, strn: TTopazSourceString;
-  i: SizeInt;
-  added: Boolean = false;
+  SP: TTopazSourcePosition;
+  Str, StrN: TTopazSourceString;
+  I: SizeInt;
+  Added: Boolean = false;
 
   procedure AddToken(const AKind: TTopazSourceTokenKind); inline;
   begin
-    FTokens.Add(TTopazSourceToken.Create(AKind, str, sp, FPosition));
-    added := true;
+    FTokens.Add(TTopazSourceToken.Create(AKind, Str, SP, FPosition));
+    Added := true;
   end;
 
 begin
-  sp := FPosition;
-  str := ExtraPrefix;
+  SP := FPosition;
+  Str := ExtraPrefix;
 
   while (FCurrent <> #0) and (TCharacter.IsLetterOrDigit(FCurrent) or (FCurrent in ['_'])) do begin
-    str += FCurrent;
+    Str += FCurrent;
     Next;
   end;
 
-  strn := TopazUpperCase(str);
+  StrN := TopazUpperCase(Str);
 
   if AKeywords and Assigned(FData) then begin
-    for i := Low(TOPAZSOURCELEXER_KEYWORDS) to High(TOPAZSOURCELEXER_KEYWORDS) do begin
-      if strn = TOPAZSOURCELEXER_KEYWORDS[i] then begin
-        AddToken(TOPAZSOURCELEXER_KEYWORDS_TOKENS[i]);
+    for I := Low(TOPAZSOURCELEXER_KEYWORDS) to High(TOPAZSOURCELEXER_KEYWORDS) do begin
+      if StrN = TOPAZSOURCELEXER_KEYWORDS[I] then begin
+        AddToken(TOPAZSOURCELEXER_KEYWORDS_TOKENS[I]);
         break;
       end;
     end;
 
-    if not added then AddToken(stkIdentifier);
+    if not Added then AddToken(stkIdentifier);
   end else AddToken(stkIdentifier);
 end;
 
 procedure TTopazSourceLexer.ConsumeNumberOrChar(const AIsChar: Boolean);
 var
-  sp, cp, prevpos: TTopazSourcePosition;
-  n: TTopazSourceString = '';
-  pchr: TTopazSourceChar = #0;
-  k: TTopazSourceTokenKind = stkInteger;
-  nq: QWord;
-  nf: Double;
-  ispm: Boolean = false;
-  ise: Boolean = false;
-  isd: Boolean = false;
-  is_num_sep: Boolean = false;
-  prev: TTopazSourceChar;
+  SP, CP, PrevPos: TTopazSourcePosition;
+  N: TTopazSourceString = '';
+  PChr: TTopazSourceChar = #0;
+  K: TTopazSourceTokenKind = stkInteger;
+  Nq: QWord;
+  Nf: Double;
+  IsPM: Boolean = false;
+  IsE: Boolean = false;
+  IsD: Boolean = false;
+  IsNumSep: Boolean = false;
+  Prev: TTopazSourceChar;
 
   procedure RaiseInvalidNumSepErr;
   begin
-    raise ETopazLexerError.Create(sp, FPosition, secInvalidNumberSeparator, []);
+    raise ETopazLexerError.Create(SP, FPosition, secInvalidNumberSeparator, []);
   end;
 
   procedure RaiseInvalidNumErr;
   begin
-    raise ETopazLexerError.Create(sp, FPosition, secInvalidNumber, [n]);
+    raise ETopazLexerError.Create(SP, FPosition, secInvalidNumber, [N]);
   end;
 
 begin
-  sp := FPosition;
+  SP := FPosition;
   if AIsChar then Next;
 
   case FCurrent of
     '[': begin
-      FTokens.Add(TTopazSourceToken.Create(stkMapSquareLeft, '#[', sp, FPosition));
+      FTokens.Add(TTopazSourceToken.Create(stkMapSquareLeft, '#[', SP, FPosition));
       Next;
       exit;
     end;
@@ -1734,25 +1734,25 @@ begin
 
       while FCurrent in ['0', '1', '_'] do begin
         if FCurrent = '_' then begin
-          if not is_num_sep and (pchr <> '_') then
-            is_num_sep := true
+          if not IsNumSep and (PChr <> '_') then
+            IsNumSep := true
           else RaiseInvalidNumSepErr;
         end else begin
-          n += FCurrent;
-          is_num_sep := false;
+          N += FCurrent;
+          IsNumSep := false;
         end;
 
-        pchr := FCurrent;
+        PChr := FCurrent;
         Next;
       end;
 
-      if pchr = '_' then RaiseInvalidNumSepErr;
+      if PChr = '_' then RaiseInvalidNumSepErr;
 
-      n := '%' + n;
-      if not TryStrToQWord(n, nq) then
+      N := '%' + N;
+      if not TryStrToQWord(N, Nq) then
         RaiseInvalidNumErr;
 
-      n := IntToStr(nq);
+      N := IntToStr(Nq);
     end;
     '&': begin
       Next;
@@ -1761,31 +1761,31 @@ begin
 
       while FCurrent in ['0'..'7', '_'] do begin
         if FCurrent = '_' then begin
-          if not is_num_sep and (pchr <> '_') then
-            is_num_sep := true
+          if not IsNumSep and (PChr <> '_') then
+            IsNumSep := true
           else RaiseInvalidNumSepErr;
         end else begin
-          n += FCurrent;
-          is_num_sep := false;
+          N += FCurrent;
+          IsNumSep := false;
         end;
 
-        pchr := FCurrent;
+        PChr := FCurrent;
         Next;
       end;
 
-      if pchr = '_' then RaiseInvalidNumSepErr;
+      if PChr = '_' then RaiseInvalidNumSepErr;
 
-      n := '&' + n;
-      if n = '&' then begin
+      N := '&' + N;
+      if N = '&' then begin
         if FCurrent = '$' then begin
           Next;
           ConsumeIdentifier(false, '$');
         end else ConsumeIdentifier(false);
         exit;
-      end else if not TryStrToQWord(n, nq) then
+      end else if not TryStrToQWord(N, Nq) then
         RaiseInvalidNumErr;
 
-      n := IntToStr(nq);
+      N := IntToStr(Nq);
     end;
     '$': begin
       Next;
@@ -1794,117 +1794,117 @@ begin
 
       while FCurrent in ['0'..'9', 'A'..'F', 'a'..'f', '_'] do begin
         if FCurrent = '_' then begin
-          if not is_num_sep and (pchr <> '_') then
-            is_num_sep := true
+          if not IsNumSep and (PChr <> '_') then
+            IsNumSep := true
           else RaiseInvalidNumSepErr;
         end else begin
-          n += FCurrent;
-          is_num_sep := false;
+          N += FCurrent;
+          IsNumSep := false;
         end;
 
-        pchr := FCurrent;
+        PChr := FCurrent;
         Next;
       end;
 
-      if pchr = '_' then RaiseInvalidNumSepErr;
+      if PChr = '_' then RaiseInvalidNumSepErr;
 
-      n := '$' + n;
-      if not TryStrToQWord(n, nq) then
+      N := '$' + N;
+      if not TryStrToQWord(N, Nq) then
         RaiseInvalidNumErr;
 
-      n := IntToStr(nq);
+      N := IntToStr(Nq);
     end;
     '0'..'9': begin
-      n := FCurrent;
+      N := FCurrent;
       Next;
 
-      if n = '_' then RaiseInvalidNumSepErr;
+      if N = '_' then RaiseInvalidNumSepErr;
 
       while FCurrent in ['0'..'9', '_'] do begin
         if FCurrent = '_' then begin
-          if not is_num_sep and (pchr <> '_') then
-            is_num_sep := true
+          if not IsNumSep and (PChr <> '_') then
+            IsNumSep := true
           else RaiseInvalidNumSepErr;
         end else begin
-          n += FCurrent;
-          is_num_sep := false;
+          N += FCurrent;
+          IsNumSep := false;
         end;
 
-        pchr := FCurrent;
+        PChr := FCurrent;
         Next;
       end;
 
-      if pchr = '_' then RaiseInvalidNumSepErr;
+      if PChr = '_' then RaiseInvalidNumSepErr;
 
-      cp := FPosition;
+      CP := FPosition;
 
       if FCurrent in ['.', 'E', 'e'] then begin
         if FCurrent = '.' then begin
-          prevpos := FPosition;
+          PrevPos := FPosition;
           Next;
           if FCurrent = '.' then begin
-            if AIsChar then k := stkChar
-            else k := stkInteger;
+            if AIsChar then K := stkChar
+            else K := stkInteger;
 
-            FTokens.Add(TTopazSourceToken.Create(k, n, sp, cp));
-            FTokens.Add(TTopazSourceToken.Create(stkRangeDots, '..', sp, FPosition));
+            FTokens.Add(TTopazSourceToken.Create(K, N, SP, CP));
+            FTokens.Add(TTopazSourceToken.Create(stkRangeDots, '..', SP, FPosition));
             Next;
 
             exit;
           end else begin
-            prev := FCurrent;
-            k := stkFloat;
-            n += '.' + FCurrent;
-            isd := true;
+            Prev := FCurrent;
+            K := stkFloat;
+            N += '.' + FCurrent;
+            IsD := true;
             Next;
 
-            //if not (FCurrent in ['0'..'9', '.', '+', '-']) or ((prev = FCurrent) and (prev in ['E', 'e'])) then begin
-            //  FTokens.Add(TTopazSourceToken.Create(stkDot, '.', prevpos, prevpos));
-            //  ConsumeIdentifier(true, IfThen(prev in ['0'..'9', '.', '+', '-'], '', prev));
+            //if not (FCurrent in ['0'..'9', '.', '+', '-']) or ((Prev = FCurrent) and (Prev in ['E', 'e'])) then begin
+            //  FTokens.Add(TTopazSourceToken.Create(stkDot, '.', PrevPos, PrevPos));
+            //  ConsumeIdentifier(true, IfThen(Prev in ['0'..'9', '.', '+', '-'], '', Prev));
             //  exit;
             //end;
           end;
         end else begin
-          k := stkFloat;
-          n += FCurrent;
+          K := stkFloat;
+          N += FCurrent;
 
-          if FCurrent in ['E', 'e'] then ise := true
-          else ispm := true;
+          if FCurrent in ['E', 'e'] then IsE := true
+          else IsPM := true;
 
           Next;
         end;
                       //type x = 4e5..$1009;
         while FCurrent in ['0'..'9', '.', 'E', 'e', '+', '-'] do begin
-          if (FCurrent = '.') and (ise or ispm or isd) then break;
-          if ispm and (FCurrent in ['+', '-', '.']) then break;
-          if ise and not (FCurrent in ['+', '-', '0'..'9']) then break;
-          if FCurrent in ['E', 'e'] then ise := true;
+          if (FCurrent = '.') and (IsE or IsPM or IsD) then break;
+          if IsPM and (FCurrent in ['+', '-', '.']) then break;
+          if IsE and not (FCurrent in ['+', '-', '0'..'9']) then break;
+          if FCurrent in ['E', 'e'] then IsE := true;
           if FCurrent in ['+', '-'] then
-            if ise then ispm := true
+            if IsE then IsPM := true
             else break;
 
-          n += FCurrent;
+          N += FCurrent;
           Next;
         end;
 
-        if not TryStrToFloat(n, nf, TopazConvertFormatSettings) then
+        if not TryStrToFloat(N, Nf, TopazConvertFormatSettings) then
           RaiseInvalidNumErr;
       end;
     end;
-    else raise ETopazLexerError.Create(sp, FPosition, secExpected, ['DIGIT', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
+    else raise ETopazLexerError.Create(SP, FPosition, secExpected, ['DIGIT', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
   end;
 
-  if AIsChar and (k = stkFloat) then
-    raise ETopazLexerError.Create(sp, FPosition, secExpected, ['ORDINAL', n]);
+  if AIsChar and (K = stkFloat) then
+    raise ETopazLexerError.Create(SP, FPosition, secExpected, ['ORDINAL', N]);
 
-  if AIsChar then k := stkChar;
+  if AIsChar then K := stkChar;
 
-  FTokens.Add(TTopazSourceToken.Create(k, n, sp, FPosition));
+  FTokens.Add(TTopazSourceToken.Create(K, N, SP, FPosition));
 end;
 
 procedure TTopazSourceLexer.ConsumePreprocessor;
 var
-  str: TTopazSourceString = '';
+  Str: TTopazSourceString = '';
 
   {
   |if def(symbol) ~ comment|
@@ -1959,14 +1959,14 @@ var
 
   procedure LDefine;
   var
-    i: SizeInt;
-    name, value: TTopazSourceString;
-    pnames: TTopazStringArrayWrapper;
-    fdef: TTopazSourceDefineItem;
+    I: SizeInt;
+    Name, Value: TTopazSourceString;
+    PNames: TTopazStringArrayWrapper;
+    FDef: TTopazSourceDefineItem;
   begin
     SkipWhitespaces;
-    name := TopazUpperCase(ReadIdentifier);
-    value := '';
+    Name := TopazUpperCase(ReadIdentifier);
+    Value := '';
     SkipWhitespaces;
 
     if FCurrent in ['~', '|'] then
@@ -1980,26 +1980,26 @@ var
       SkipWhitespaces;
 
       while not (FCurrent in ['~', '|', #0]) do begin
-        value += FCurrent;
+        Value += FCurrent;
         Next;
       end;
 
       SkipComment;
-      FData.AddDefine(name, FData.Evaluate(value));
+      FData.AddDefine(Name, FData.Evaluate(Value));
     end else if FCurrent = '(' then begin
       Next;
-      pnames.Reset;
+      PNames.Reset;
 
       while not (FCurrent in [')', '~', '|', #0]) do begin
         SkipWhitespaces;
-        value := TopazUpperCase(ReadIdentifier);
+        Value := TopazUpperCase(ReadIdentifier);
         SkipWhitespaces;
 
-        for i := 0 to pnames.Size - 1 do
-          if pnames[i] = value then
+        for I := 0 to PNames.Size - 1 do
+          if PNames[I] = Value then
             exit;
 
-        pnames.Add(value);
+        PNames.Add(Value);
 
         if FCurrent = ',' then
           Next;
@@ -2021,34 +2021,34 @@ var
 
       Next;
       SkipWhitespaces;
-      value := '';
+      Value := '';
 
       while not (FCurrent in ['~', '|', #0]) do begin
-        value += FCurrent;
+        Value += FCurrent;
         Next;
       end;
 
       SkipComment;
 
-      fdef := TTopazSourceDefineItem.Create(name, TTopazSourceDefineItemValue.Create);
-      fdef.FParams := Copy(pnames.FData);
-      fdef.FBody := FData.Parse(value);
+      FDef := TTopazSourceDefineItem.Create(Name, TTopazSourceDefineItemValue.Create);
+      FDef.FParams := Copy(PNames.FData);
+      FDef.FBody := FData.Parse(Value);
 
-      if not FData.SetDefine(name, fdef) then
-        fdef.Free;
+      if not FData.SetDefine(Name, FDef) then
+        FDef.Free;
     end else RaiseInvalidPrep;
   end;
 
   procedure LUndefine;
   var
-    name: TTopazSourceString;
+    Name: TTopazSourceString;
   begin
-    name := TopazUpperCase(ReadIdentifier);
+    Name := TopazUpperCase(ReadIdentifier);
     SkipWhitespaces;
 
-    case name of
+    case Name of
       'DEF', 'NDEF', '': ;
-      else FData.Undefine(name);
+      else FData.Undefine(Name);
     end;
 
     SkipWhitespaces;
@@ -2057,33 +2057,33 @@ var
 
   procedure LValue;
   var
-    spos, epos: TTopazSourcePosition;
-    valcode: TTopazSourceString = '';
-    valev: TTopazSourceDefineItemValue;
+    SPos, EPos: TTopazSourcePosition;
+    ValCode: TTopazSourceString = '';
+    ValEv: TTopazSourceDefineItemValue;
   begin
-    spos := FPosition;
+    SPos := FPosition;
     SkipWhitespaces;
 
     while not (FCurrent in ['~', '|', #0]) do begin
-      valcode += FCurrent;
+      ValCode += FCurrent;
       Next;
     end;
 
-    epos := FPosition;
+    EPos := FPosition;
     SkipComment;
 
-    valev := FData.Evaluate(valcode);
-    case valev.Kind of
+    ValEv := FData.Evaluate(ValCode);
+    case ValEv.Kind of
       vkInteger:
-        FTokens.Add(TTopazSourceToken.Create(stkInteger, valev.AsString, spos, epos));
+        FTokens.Add(TTopazSourceToken.Create(stkInteger, ValEv.AsString, SPos, EPos));
       vkDouble:
-        FTokens.Add(TTopazSourceToken.Create(stkFloat, valev.AsString, spos, epos));
+        FTokens.Add(TTopazSourceToken.Create(stkFloat, ValEv.AsString, SPos, EPos));
       vkString:
-        FTokens.Add(TTopazSourceToken.Create(stkString, valev.AsString, spos, epos));
+        FTokens.Add(TTopazSourceToken.Create(stkString, ValEv.AsString, SPos, EPos));
       vkBoolean:
-        FTokens.Add(TTopazSourceToken.Create(specialize IfThen<TTopazSourceTokenKind>(valev.AsBoolean, stkTrue, stkFalse), valev.AsString, spos, epos));
+        FTokens.Add(TTopazSourceToken.Create(specialize IfThen<TTopazSourceTokenKind>(ValEv.AsBoolean, stkTrue, stkFalse), ValEv.AsString, SPos, EPos));
       else
-        FTokens.Add(TTopazSourceToken.Create(stkInteger, '0', spos, epos));
+        FTokens.Add(TTopazSourceToken.Create(stkInteger, '0', SPos, EPos));
     end;
   end;
 
@@ -2096,47 +2096,57 @@ var
 
   procedure LWarning;
   var
-    msg: TTopazSourceString = '';
+    Msg: TTopazSourceString = '';
   begin
     SkipWhitespaces;
 
     while not (FCurrent in ['~', '|', #0]) do begin
-      msg += FCurrent;
+      Msg += FCurrent;
       Next;
     end;
 
     SkipWhitespaces;
     SkipComment;
 
-    FData.SendMessage(hdWarning, msg);
+    FData.SendMessage(hdWarning, Msg);
   end;
 
   procedure LError;
   var
-    spos: TTopazSourcePosition;
-    msg: TTopazSourceString = '';
+    SPos: TTopazSourcePosition;
+    Msg: TTopazSourceString = '';
   begin
-    spos := FPosition;
-    spos.Index -= 1;
+    SPos := FPosition;
+    SPos.Index -= 1;
     SkipWhitespaces;
 
     while not (FCurrent in ['~', '|', #0]) do begin
-      msg += FCurrent;
+      Msg += FCurrent;
       Next;
     end;
 
     SkipWhitespaces;
     SkipComment;
 
-    raise ETopazLexerError.Create(spos, FPosition, secCustom, [msg]);
+    raise ETopazLexerError.Create(SPos, FPosition, secCustom, [Msg]);
   end;
 
+var
+  BPos: TTopazSourcePosition;
 begin
+  BPos := FPosition;
   Next;
-  SkipWhitespaces;
-  str := TopazUpperCase(ReadIdentifier);
 
-  case str of
+  if FCurrent = '!' then begin // breakpoint: |!
+    FTokens.Add(TTopazSourceToken.Create(stkBreakpoint, '', BPos, FPosition));
+    Next;
+    exit;
+  end;
+
+  SkipWhitespaces;
+  Str := TopazUpperCase(ReadIdentifier);
+
+  case Str of
     'DEF', 'DEFINE': LDefine;
     'NDEF', 'UNDEFINE': LUndefine;
     'VAL', 'VALUE': LValue;
@@ -2149,24 +2159,24 @@ end;
 
 function TTopazSourceLexer.Tokenize(ALimit: Int64): TTopazSourceTokenArray;
 var
-  p: TTopazSourcePosition;
-  islimit, extrastopped: boolean;
+  Pos: TTopazSourcePosition;
+  IsLimit, ExtraStopped: boolean;
 
   procedure AddToken(const AKind: TTopazSourceTokenKind; const ATerm: TTopazSourceString); inline;
   begin
-    FTokens.Add(TTopazSourceToken.Create(AKind, ATerm, p, FPosition));
+    FTokens.Add(TTopazSourceToken.Create(AKind, ATerm, Pos, FPosition));
   end;
 
 begin
-  islimit := ALimit > 0;
-  extrastopped := false;
+  IsLimit := ALimit > 0;
+  ExtraStopped := false;
   FTokens.Clear;
 
-  while (FCurrent <> #0) and (not islimit or (islimit and (ALimit > 0))) do begin
-    p := FPosition;
+  while (FCurrent <> #0) and (not IsLimit or (IsLimit and (ALimit > 0))) do begin
+    Pos := FPosition;
 
     if FCurrent in FExtraStopChars then begin
-      extrastopped := true;
+      ExtraStopped := true;
       break;
     end;
 
@@ -2175,11 +2185,16 @@ begin
       #8239, #8287, #12288: Next; // whitespace
       '/': begin
         Next;
-        if FCurrent = '/' then SkipSingleComment
-        else if FCurrent = '=' then begin
-          AddToken(stkDivEqual, '/=');
-          Next;
-        end else AddToken(stkDivR, '/');
+
+        case FCurrent of
+          '/':
+            SkipSingleComment;
+          '=': begin
+            AddToken(stkDivEqual, '/=');
+            Next;
+          end;
+          else AddToken(stkDivR, '/');
+        end;
       end;
       '{': SkipMultiComment;
       '(': begin
@@ -2311,18 +2326,18 @@ begin
         if TCharacter.IsLetter(FCurrent) or (FCurrent = '_') then
           ConsumeIdentifier
         else begin
-          p := FPosition;
+          Pos := FPosition;
           Next;
 
-          raise ETopazLexerError.Create(p, FPosition, secIllegalChar, [FCurrent]);
+          raise ETopazLexerError.Create(Pos, FPosition, secIllegalChar, [FCurrent]);
         end;
       end;
     end;
 
-    if islimit then Dec(ALimit);
+    if IsLimit then Dec(ALimit);
   end;
 
-  if extrastopped or (not islimit) or (FCurrent = #0) then
+  if ExtraStopped or (not IsLimit) or (FCurrent = #0) then
     FTokens.Add(TTopazSourceToken.Create(stkEOF, 'EOF', FPosition, TTopazSourcePosition.Empty));
 
   Result := FTokens.ArrayCopy;
@@ -2348,23 +2363,23 @@ end;
 
 function TTopazSourceLexer.PeekToken: TTopazSourceToken;
 var
-  tpos: SizeInt;
-  tlist: TTopazSourceTokenArray;
-  curr: TTopazSourceChar;
-  pos: TTopazSourcePosition;
+  TokPos: SizeInt;
+  TokList: TTopazSourceTokenArray;
+  Curr: TTopazSourceChar;
+  SPos: TTopazSourcePosition;
 begin
-  pos := FPosition;
-  tpos := FNextTokenPos;
-  tlist := Copy(FNextTokens, 0, Length(FNextTokens));
-  curr := FCurrent;
+  SPos := FPosition;
+  TokPos := FNextTokenPos;
+  TokList := Copy(FNextTokens, 0, Length(FNextTokens));
+  Curr := FCurrent;
 
   Result := NextToken;
 
-  FPosition := pos;
-  FNextTokenPos := tpos;
-  FNextTokens := tlist;
-  FCurrent := curr;
-  FTokens.SetArray(tlist);
+  FPosition := SPos;
+  FNextTokenPos := TokPos;
+  FNextTokens := TokList;
+  FCurrent := Curr;
+  FTokens.SetArray(TokList);
 end;
 
 function TTopazSourceLexer.TokensAvailable: Boolean;

@@ -9799,15 +9799,15 @@ end;
 
 procedure TTopazXVirtualMachine.InitLiterals;
 var
-  i: SizeInt;
+  I: SizeInt;
 begin
   with FGC do begin
     AddRoot(TTopazXTypeBoolean(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]]).CreateObject(False, True));
     AddRoot(TTopazXTypeBoolean(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]]).CreateObject(True, True));
     //AddRoot(TTopazXTypePointer(FGlobalTypes[TopazInbuiltBasicHashes[okPointer]]).CreateObject(nil));
 
-    for i := 0 to 255 do
-      AddRoot(TTopazXTypeNatural(FGlobalTypes[TopazInbuiltBasicHashes[okByte]]).CreateObjectTiny(i, True));
+    for I := 0 to 255 do
+      AddRoot(TTopazXTypeNatural(FGlobalTypes[TopazInbuiltBasicHashes[okByte]]).CreateObjectTiny(I, True));
   end;
 end;
 
@@ -9856,8 +9856,8 @@ var
     LoopCheckInterrupt[False] := @DoNothing;
     LoopCheckInterrupt[True] := @DoInterrupt;
     LoopCheckBreakpoint[False, False] := @DoNothing;
-    LoopCheckBreakpoint[False, True] := @DoNothing;
-    LoopCheckBreakpoint[True, False] := @DoGlobalBreakpoint;
+    LoopCheckBreakpoint[False, True] := @DoGlobalBreakpoint;
+    LoopCheckBreakpoint[True, False] := @DoNothing;
     LoopCheckBreakpoint[True, True] := @DoCustomBreakpoint;
   end;
 
@@ -9912,8 +9912,10 @@ begin
 
       FGC.AutoCollect;
 
-      if GetCurrentThreadID <> MainThreadID then
+      if GetCurrentThreadID <> MainThreadID then begin
         CheckSynchronize();
+        Sleep(1);
+      end;
     end;
   finally
     InstructionMethods[viCSl](RunState);
@@ -9960,26 +9962,26 @@ procedure TTopazXVirtualMachine.ReportHints(ATypes: TTopazHintDirectiveKinds;
   AElement, AFileName: TTopazSourceString; constref
   AMsgs: TTopazHintDirectives; APos: TTopazSourcePosition);
 var
-  d: TTopazHintDirectiveKind;
+  D: TTopazHintDirectiveKind;
 begin
   if (ATypes = []) or (FVerbosity <> vmvLoud) then
     exit;
 
-  for d in ATypes do
-    ReportHint(d, AElement, AFileName, AMsgs[d], APos);
+  for D in ATypes do
+    ReportHint(D, AElement, AFileName, AMsgs[D], APos);
 end;
 
 procedure TTopazXVirtualMachine.ReportHint(AType: TTopazHintDirectiveKind;
   AElement, AFileName, AMsg: TTopazSourceString; APos: TTopazSourcePosition);
 var
-  title: TTopazSourceString;
+  Title: TTopazSourceString;
 begin
-  title := UnicodeFormat(TopazHintDirectivesMessages[AType], [AElement]);
+  Title := UnicodeFormat(TopazHintDirectivesMessages[AType], [AElement]);
 
   if AMsg <> '' then
-    AMsg := title + ': ' + AMsg
+    AMsg := Title + ': ' + AMsg
   else
-    AMsg := title;
+    AMsg := Title;
 
   if AMsg[High(AMsg)] <> '.' then
     AMsg += '.';
@@ -10043,7 +10045,7 @@ end;
 function TTopazXVirtualMachine.Run(const AFileName, ACode: TTopazSourceString
   ): Boolean;
 var
-  i: SizeInt;
+  I: SizeInt;
   Parser: TTopazXParser;
   Emitter: TTopazXEmitter;
   Statements: TTopazStatements = nil;
@@ -10069,9 +10071,9 @@ begin
       if FLastError.Occured then
         exit(false);
 
-      for i := 0 to Statements.Count-1 do begin
+      for I := 0 to Statements.Count-1 do begin
         SetLength(BCode, 0);
-        Emitter.Emit(Statements[i], BCode);
+        Emitter.Emit(Statements[I], BCode);
 
         if Assigned(FOnByteCodeEmitted) then
           FOnByteCodeEmitted(BCode, Runnable);
@@ -10124,19 +10126,19 @@ end;
 function TTopazXVirtualMachine.RunFromFile(const AFileName: TTopazSourceString
   ): Boolean;
 var
-  ss: TStringStream;
-  ucode: UnicodeString;
+  SS: TStringStream;
+  UCode: UnicodeString;
 begin
   Result := True;
   FLastError.Clear;
 
   try
-    ss := TStringStream.Create;
+    SS := TStringStream.Create;
     try
-      ss.LoadFromFile(String(AFileName));
-      ucode := ss.UnicodeDataString;
+      SS.LoadFromFile(String(AFileName));
+      UCode := SS.UnicodeDataString;
     finally
-      ss.Free;
+      SS.Free;
     end;
   except
     Result := False;
@@ -10147,36 +10149,36 @@ begin
     exit;
   end;
 
-  Result := Run(AFileName, ucode);
+  Result := Run(AFileName, UCode);
 end;
 
 procedure TTopazXVirtualMachine.AddGlobalType(AType: TTopazXType);
 var
-  nhash: UInt32;
+  NHash: UInt32;
 begin
   if not Assigned(AType) then exit;
 
-  nhash := AType.NameHash;
+  NHash := AType.NameHash;
 
-  if FGlobalTypes.FindOnly(nhash) then
+  if FGlobalTypes.FindOnly(NHash) then
     exit;
 
-  FGlobalTypes[nhash] := AType;
+  FGlobalTypes[NHash] := AType;
   AType.FVM := Self;
   AType.Setup;
 end;
 
 procedure TTopazXVirtualMachine.AddGlobalVariable(AVarConst: TTopazXAnyVariable);
 var
-  nhash: UInt32;
+  NHash: UInt32;
 begin
   if not Assigned(AVarConst) then
     exit;
 
   AVarConst.Collector := FGC;
-  nhash := AVarConst.NameHash;
+  NHash := AVarConst.NameHash;
 
-  if FGlobalVarConst.FindOnly(nhash) then
+  if FGlobalVarConst.FindOnly(NHash) then
     exit;
 
   FGlobalVarConst.AddAnyVariable(AVarConst);
@@ -10185,30 +10187,30 @@ end;
 function TTopazXVirtualMachine.AddAliasType(AName: UnicodeString; ATypeID:
   UInt32; AModuleID: UInt32): Boolean;
 var
-  tmod: TTopazXModule;
-  typ, restyp: TTopazXType;
-  hname: UInt32;
+  TMod: TTopazXModule;
+  Typ, ResTyp: TTopazXType;
+  HName: UInt32;
 begin
   Result := False;
-  typ := TTopazXType(GetType(AModuleID, ATypeID));
+  Typ := TTopazXType(GetType(AModuleID, ATypeID));
 
-  if not Assigned(typ) or (AName = '') then
+  if not Assigned(Typ) or (AName = '') then
     exit;
 
   AName := TopazUpperCase(AName);
-  hname := Hash(AName);
+  HName := Hash(AName);
 
-  if HasType(AModuleID, hname) or HasGlobalType(hname) then
+  if HasType(AModuleID, HName) or HasGlobalType(HName) then
     exit;
 
-  restyp := TTopazXTypeAlias.Create(AName, typ);
-  restyp.FVM := Self;
-  restyp.Setup;
+  ResTyp := TTopazXTypeAlias.Create(AName, Typ);
+  ResTyp.FVM := Self;
+  ResTyp.Setup;
 
-  if FModules.FindOnly(AModuleID, tmod) then
-    tmod.AddType(restyp)
+  if FModules.FindOnly(AModuleID, TMod) then
+    TMod.AddType(ResTyp)
   else
-    FGlobalTypes[hname] := restyp;
+    FGlobalTypes[HName] := ResTyp;
 
   Result := True;
 end;
@@ -10216,34 +10218,34 @@ end;
 function TTopazXVirtualMachine.AddArrayType(AName: UnicodeString;
   ATypeID: UInt32; AModuleID: UInt32): Boolean;
 var
-  tmod: TTopazXModule;
-  typ, restyp: TTopazXType;
-  tname: UnicodeString;
-  hname: UInt32;
+  TMod: TTopazXModule;
+  Typ, ResTyp: TTopazXType;
+  TName: UnicodeString;
+  HName: UInt32;
 begin
   Result := False;
-  typ := TTopazXType(GetType(AModuleID, ATypeID));
+  Typ := TTopazXType(GetType(AModuleID, ATypeID));
 
-  if not Assigned(typ) then
+  if not Assigned(Typ) then
     exit;
 
   if AName = '' then
-    tname := 'ARRAY(' + typ.Name + ')'
+    TName := 'ARRAY(' + Typ.Name + ')'
   else
-    tname := AName;
-  hname := Hash(tname);
+    TName := AName;
+  HName := Hash(TName);
 
-  if HasType(AModuleID, hname) or HasGlobalType(hname) then
+  if HasType(AModuleID, HName) or HasGlobalType(HName) then
     exit;
 
-  restyp := TTopazXTypeArray.Create(typ);
-  restyp.FVM := Self;
-  restyp.Setup;
+  ResTyp := TTopazXTypeArray.Create(Typ);
+  ResTyp.FVM := Self;
+  ResTyp.Setup;
 
-  if FModules.FindOnly(AModuleID, tmod) then
-    tmod.AddType(restyp)
+  if FModules.FindOnly(AModuleID, TMod) then
+    TMod.AddType(ResTyp)
   else
-    FGlobalTypes[hname] := restyp;
+    FGlobalTypes[HName] := ResTyp;
 
   Result := True;
 end;
@@ -10251,35 +10253,35 @@ end;
 function TTopazXVirtualMachine.AddMapType(AName: UnicodeString; AKeysID,
   AValuesID: UInt32; AModuleID: UInt32): Boolean;
 var
-  tmod: TTopazXModule;
-  ktyp, vtyp, restyp: TTopazXType;
-  tname: UnicodeString;
-  hname: UInt32;
+  TMod: TTopazXModule;
+  KTyp, VTyp, ResTyp: TTopazXType;
+  TName: UnicodeString;
+  HName: UInt32;
 begin
   Result := False;
-  ktyp := TTopazXType(GetType(AModuleID, AKeysID));
-  vtyp := TTopazXType(GetType(AModuleID, AValuesID));
+  KTyp := TTopazXType(GetType(AModuleID, AKeysID));
+  VTyp := TTopazXType(GetType(AModuleID, AValuesID));
 
-  if not Assigned(ktyp) or not Assigned(vtyp) then
+  if not Assigned(KTyp) or not Assigned(VTyp) then
     exit;
 
   if AName = '' then
-    tname := 'MAP(' + ktyp.Name + ', ' + vtyp.Name + ')'
+    TName := 'MAP(' + KTyp.Name + ', ' + VTyp.Name + ')'
   else
-    tname := AName;
-  hname := Hash(tname);
+    TName := AName;
+  HName := Hash(TName);
 
-  if HasType(AModuleID, hname) or HasGlobalType(hname) then
+  if HasType(AModuleID, HName) or HasGlobalType(HName) then
     exit;
 
-  restyp := TTopazXTypeMap.Create(ktyp, vtyp);
-  restyp.FVM := Self;
-  restyp.Setup;
+  ResTyp := TTopazXTypeMap.Create(KTyp, VTyp);
+  ResTyp.FVM := Self;
+  ResTyp.Setup;
 
-  if FModules.FindOnly(AModuleID, tmod) then
-    tmod.AddType(restyp)
+  if FModules.FindOnly(AModuleID, TMod) then
+    TMod.AddType(ResTyp)
   else
-    FGlobalTypes[hname] := restyp;
+    FGlobalTypes[HName] := ResTyp;
 
   Result := True;
 end;
@@ -10287,34 +10289,34 @@ end;
 function TTopazXVirtualMachine.AddTaskType(AName: UnicodeString;
   ATypeID: UInt32; AModuleID: UInt32): Boolean;
 var
-  tmod: TTopazXModule;
-  typ, restyp: TTopazXType;
-  tname: UnicodeString;
-  hname: UInt32;
+  TMod: TTopazXModule;
+  Typ, ResTyp: TTopazXType;
+  TName: UnicodeString;
+  HName: UInt32;
 begin
   Result := False;
-  typ := TTopazXType(GetType(AModuleID, ATypeID));
+  Typ := TTopazXType(GetType(AModuleID, ATypeID));
 
-  if not Assigned(typ) then
+  if not Assigned(Typ) then
     exit;
 
   if AName = '' then
-    tname := 'TASK(' + typ.Name + ')'
+    TName := 'TASK(' + Typ.Name + ')'
   else
-    tname := AName;
-  hname := Hash(tname);
+    TName := AName;
+  HName := Hash(TName);
 
-  if HasType(AModuleID, hname) or HasGlobalType(hname) then
+  if HasType(AModuleID, HName) or HasGlobalType(HName) then
     exit;
 
-  restyp := TTopazXTypeTask.Create(typ);
-  restyp.FVM := Self;
-  restyp.Setup;
+  ResTyp := TTopazXTypeTask.Create(Typ);
+  ResTyp.FVM := Self;
+  ResTyp.Setup;
 
-  if FModules.FindOnly(AModuleID, tmod) then
-    tmod.AddType(restyp)
+  if FModules.FindOnly(AModuleID, TMod) then
+    TMod.AddType(ResTyp)
   else
-    FGlobalTypes[hname] := restyp;
+    FGlobalTypes[HName] := ResTyp;
 
   Result := True;
 end;
@@ -10323,31 +10325,31 @@ function TTopazXVirtualMachine.AddRecordType(AName: UnicodeString; AUnion:
   Boolean; AFields: array of Pointer; AInit, AFinal: TTopazVirtualByteCode;
   AModuleID: UInt32): Boolean;
 var
-  i: SizeInt;
-  hname: UInt32;
-  restyp: TTopazXTypeRecord;
-  tmod: TTopazXModule;
+  I: SizeInt;
+  HName: UInt32;
+  ResTyp: TTopazXTypeRecord;
+  TMod: TTopazXModule;
 begin
   Result := False;
   AName := TopazUpperCase(AName);
-  hname := Hash(AName);
+  HName := Hash(AName);
 
-  if (AName = '') or HasType(AModuleID, hname) or HasGlobalType(hname) then
+  if (AName = '') or HasType(AModuleID, HName) or HasGlobalType(HName) then
     exit;
 
-  restyp := TTopazXTypeRecord.Create(AName, AUnion);
-  restyp.FVM := Self;
-  restyp.ConstructorCode := AInit;
-  restyp.DestructorCode := AFinal;
-  restyp.Setup;
+  ResTyp := TTopazXTypeRecord.Create(AName, AUnion);
+  ResTyp.FVM := Self;
+  ResTyp.ConstructorCode := AInit;
+  ResTyp.DestructorCode := AFinal;
+  ResTyp.Setup;
 
-  for i := Low(AFields) to High(AFields) do
-    restyp.AddField(TTopazXTypeRecordField(AFields[i]));
+  for I := Low(AFields) to High(AFields) do
+    ResTyp.AddField(TTopazXTypeRecordField(AFields[I]));
 
-  if FModules.FindOnly(AModuleID, tmod) then
-    tmod.AddType(restyp)
+  if FModules.FindOnly(AModuleID, TMod) then
+    TMod.AddType(ResTyp)
   else
-    FGlobalTypes[hname] := restyp;
+    FGlobalTypes[HName] := ResTyp;
 
   Result := True;
 end;
@@ -10499,20 +10501,20 @@ end;
 function TTopazXVirtualMachine.CreateRecordField(AName: UnicodeString;
   ASubFields: array of Pointer): Pointer;
 var
-  i: SizeInt;
-  sfields: TTopazXTypeRecordFieldList = nil;
+  I: SizeInt;
+  SFields: TTopazXTypeRecordFieldList = nil;
 begin
   Result := nil;
-  SetLength(sfields, Length(ASubFields));
+  SetLength(SFields, Length(ASubFields));
 
-  for i := Low(sfields) to High(sfields) do begin
-    if not Assigned(ASubFields[i]) then
+  for I := Low(SFields) to High(SFields) do begin
+    if not Assigned(ASubFields[I]) then
       exit;
 
-    sfields[i] := TTopazXTypeRecordField(ASubFields[i]);
+    SFields[I] := TTopazXTypeRecordField(ASubFields[I]);
   end;
 
-  Result := TTopazXTypeRecordField.Create(Hash(TopazUpperCase(AName)), sfields);
+  Result := TTopazXTypeRecordField.Create(Hash(TopazUpperCase(AName)), SFields);
 end;
 
 procedure TTopazXVirtualMachine.HandleBreakpoint(AState: Pointer);
@@ -10535,7 +10537,7 @@ begin
 
   with TTopazXVirtualMachineDebugState.Create(Self, AState) do
   try
-    TThread.Synchronize(nil, @ExecuteDebugger);
+    TThread.Synchronize(nil, @ExecuteDebugger); // todo: run debugger in other threads
   finally
     Free;
   end;
@@ -10620,7 +10622,7 @@ begin
     Cmd := Line.ToLower.Split(' ', TStringSplitOptions.ExcludeEmpty);
 
     if Length(Cmd) < 1 then
-      exit;
+      continue;
 
     case Cmd[0] of
       'code', 'c':
@@ -10675,10 +10677,16 @@ begin
   if ExceptionInfo^.ExceptionRecord^.ExceptionCode = STATUS_BREAKPOINT then begin
     Snapshot := TopazStackTrace.CurrentSnapshot;
 
-    if Assigned(Snapshot) then begin
+    if Assigned(Snapshot) then
       Snapshot^.VM.HandleBreakpoint(Snapshot^.State);
-      TopazStackTrace.Pop;
-    end;
+
+    {$if defined(CPUX86_64)}
+    Inc(ExceptionInfo^.ContextRecord^.Rip);
+    {$elseif defined(CPUI386)}
+    Inc(ExceptionInfo^.ContextRecord^.Eip);
+    {$elseif defined(CPUAARCH64) or defined(CPUARM64)}
+    Inc(ExceptionInfo^.ContextRecord^.Pc, 4);
+    {$endif}
 
     exit(EXCEPTION_CONTINUE_EXECUTION);
   end;
@@ -10698,16 +10706,49 @@ end;
 
 {$elseif defined(Unix)}
 
+var
+  OldSigAct: TSigAction;
 
+procedure TopazSignalHandler(Sig: cint; Info: psiginfo; Context: Pucontext); cdecl;
+var
+  Snapshot: PTopazStackTraceSnapshot;
+begin
+  if Sig = SIGTRAP then begin
+    Snapshot := TopazStackTrace.CurrentSnapshot;
+
+    if Assigned(Snapshot) then
+      Snapshot^.VM.HandleBreakpoint(Snapshot^.State);
+
+    {$if defined(Darwin)}
+      {$if defined(CPUX86_64)}
+      Inc(Context^.uc_mcontext^.__ss.__rip);
+      {$elseif defined(CPUAARCH64)}
+      Inc(Context^.uc_mcontext^.__ss.__pc, 4);
+      {$endif}
+    {$else}
+      {$if defined(CPUX86_64)}
+      Inc(Context^.uc_mcontext.gregs[REG_RIP]);
+      {$elseif defined(CPUAARCH64)}
+      Inc(Context^.uc_mcontext.pc, 4);
+      {$endif}
+    {$endif}
+  end;
+end;
 
 procedure AddExceptionHandler;
+var
+  NewAct: TSigAction;
 begin
-
+  FillChar(NewAct, SizeOf(NewAct), 0);
+  NewAct.sa_sigaction := @TopazSignalHandler;
+  NewAct.sa_flags := SA_SIGINFO;
+  fpsigemptyset(NewAct.sa_mask);
+  fpsigaction(SIGTRAP, @NewAct, @OldSigAct);
 end;
 
 procedure RemoveExceptionHandler;
 begin
-
+  fpsigaction(SIGTRAP, @OldSigAct, nil);
 end;
 
 {$else}
