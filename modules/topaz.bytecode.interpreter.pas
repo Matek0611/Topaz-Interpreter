@@ -9720,7 +9720,7 @@ procedure TTopazXVirtualMachine.InitSystem;
 var
   SysModule: TTopazXModule;
 begin
-  SysModule := TTopazXModule.Create(Self, '', 'SYSTEM');
+  SysModule := TTopazXModule.Create(Self, 'SYSTEM', 'SYSTEM');
   Modules[Hash('SYSTEM')] := SysModule;
   AddGlobalVariable(TTopazXConstant.Create('SYSTEM', BasicTypeByKind(okModule), SysModule.ModuleObject));
   RegisterStdSystem(Self);
@@ -9730,21 +9730,21 @@ procedure TTopazXVirtualMachine.InitCoreModules;
 var
   CoreModule, NewModule: TTopazXModule;
 begin
-  CoreModule := TTopazXModule.Create(Self, '', 'CORE');
+  CoreModule := TTopazXModule.Create(Self, 'CORE', 'CORE');
   Modules[Hash('CORE')] := CoreModule;
   AddGlobalVariable(TTopazXConstant.Create('CORE', BasicTypeByKind(okModule), CoreModule.ModuleObject));
 
-  NewModule := TTopazXModule.Create(Self, '', 'CORE.MATH');
+  NewModule := TTopazXModule.Create(Self, 'CORE', 'CORE.MATH');
   Modules[Hash('CORE.MATH')] := NewModule;
   CoreModule.AddVariable(TTopazXConstant.Create('MATH', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdMath(Self);
 
-  NewModule := TTopazXModule.Create(Self, '', 'CORE.REGEX');
+  NewModule := TTopazXModule.Create(Self, 'CORE', 'CORE.REGEX');
   Modules[Hash('CORE.REGEX')] := NewModule;
   CoreModule.AddVariable(TTopazXConstant.Create('REGEX', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdRegex(Self);
 
-  NewModule := TTopazXModule.Create(Self, '', 'CORE.GUI');
+  NewModule := TTopazXModule.Create(Self, 'CORE', 'CORE.GUI');
   Modules[Hash('CORE.GUI')] := NewModule;
   CoreModule.AddVariable(TTopazXConstant.Create('GUI', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdGUI(Self);
@@ -9911,11 +9911,6 @@ begin
       {$endif}
 
       FGC.AutoCollect;
-
-      if GetCurrentThreadID <> MainThreadID then begin
-        CheckSynchronize();
-        Sleep(1);
-      end;
     end;
   finally
     InstructionMethods[viCSl](RunState);
@@ -10537,7 +10532,7 @@ begin
 
   with TTopazXVirtualMachineDebugState.Create(Self, AState) do
   try
-    TThread.Synchronize(nil, @ExecuteDebugger); // todo: run debugger in other threads
+    ExecuteDebugger;
   finally
     Free;
   end;
@@ -10589,10 +10584,29 @@ procedure TTopazXVirtualMachineDebugState.ExecuteDebugger;
 
     for i := Low(FState^.Code) to High(FState^.Code) do
       ConsoleWriteFast(UnicodeFormat('%d: %s %s' + LineEnding, [
-        i + 1,
+        i,
         FState^.Code[i].ToString,
         IfThen(i = FState^.Position, '<--', '')
       ]));
+  end;
+
+  function PrintModules: UnicodeString;
+  var
+    i: SizeInt;
+  begin
+    Result := UnicodeFormat('Current module: $%x::%s' + LineEnding, [
+      FState^.CurrentModule, FVM.Modules[FState^.CurrentModule].Location
+    ]);
+
+    if Length(FState^.LoadedModules) = 0 then
+      exit;
+
+    Result += 'Loaded modules:' + LineEnding;
+
+    for i := Low(FState^.LoadedModules) to High(FState^.LoadedModules) do
+      Result += UnicodeFormat('- $%x::%s' + LineEnding, [
+        FState^.LoadedModules[i], FVM.Modules[FState^.LoadedModules[i]].Location
+      ]);
   end;
 
   procedure ClearBPs;
@@ -10614,53 +10628,86 @@ var
   end;
 
 begin
-  while True do begin
-    ConsoleWriteFast('(tdb) ');
-    ConsoleFlushFast;
-    Line := Trim(ConsoleReadLine);
+  FVM.FSCS.Enter;
+  try
+    while True do begin
+      ConsoleWriteFast('(tdb) ');
+      ConsoleFlushFast;
+      Line := {%H-}Trim(ConsoleReadLine);
 
-    Cmd := Line.ToLower.Split(' ', TStringSplitOptions.ExcludeEmpty);
+      Cmd := Line.ToLower.Split(' ', TStringSplitOptions.ExcludeEmpty);
 
-    if Length(Cmd) < 1 then
-      continue;
+      if Length(Cmd) < 1 then
+        continue;
 
-    case Cmd[0] of
-      'code', 'c':
-        if Length(Cmd) = 1 then
-          ConsoleWriteFast(PrintFullCode)
+      case Cmd[0] of
+        'code', 'c':
+          if Length(Cmd) = 1 then
+            ConsoleWriteFast(PrintFullCode)
+          else
+            WriteInvalidCmd;
+        'position', 'pos', 'p':
+          if Length(Cmd) = 1 then
+            ConsoleWriteFast(FState^.Position.ToString + LineEnding)
+          else
+            WriteInvalidCmd;
+        'f', 'file':
+          if Length(Cmd) = 1 then
+            ConsoleWriteFast(FState^.FileName + LineEnding)
+          else
+            WriteInvalidCmd;
+        'flags', 'fl':
+          if Length(Cmd) = 1 then
+            ConsoleWriteFast(UnicodeFormat(
+              'Inside critical section: %s' + LineEnding +
+              'Async function: %s' + LineEnding,
+              [BoolToStr(FState^.CS, 'yes', 'no'), BoolToStr(FState^.IsAsync, 'yes', 'no')]
+            ))
+          else
+            WriteInvalidCmd;
+        'stackframe', 'sf':
+          if Length(Cmd) = 1 then
+            ConsoleWriteFast(FState^.CurentStackFrame.ToString + LineEnding)
+          else
+            WriteInvalidCmd;
+        'module', 'mod', 'm':
+          if Length(Cmd) = 1 then
+            ConsoleWriteFast(PrintModules)
+          else
+            WriteInvalidCmd;
+        'step', 's':
+          if FState^.Position + 1 < Length(FState^.Code) then begin
+            FState^.Code[FState^.Position + 1].HasBreakpoint := True;
+            break;
+          end;
+        'clear', 'cls':
+          case Length(Cmd) of
+            1: ClearBPs;
+            2:
+              if GetNumIdx(1) then
+                FState^.Code[Id].HasBreakpoint := False
+              else
+                WriteInvalidCmd;
+            else WriteInvalidCmd;
+          end;
+        'break', 'b':
+          if (Length(Cmd) = 2) and GetNumIdx(1) then
+            FState^.Code[Id].HasBreakpoint := True
+          else
+            WriteInvalidCmd;
+        // todo more debugger options
+        'exit', 'continue', 'e', 'cnt':
+          exit;
         else
           WriteInvalidCmd;
-      'step', 's':
-        if FState^.Position + 1 < Length(FState^.Code) then begin
-          FState^.Code[FState^.Position + 1].HasBreakpoint := True;
-          break;
-        end;
-      'clear', 'cls':
-        case Length(Cmd) of
-          1: ClearBPs;
-          2:
-            if GetNumIdx(1) then
-              FState^.Code[Id].HasBreakpoint := False
-            else
-              WriteInvalidCmd;
-          else WriteInvalidCmd;
-        end;
-      'break', 'b':
-        if (Length(Cmd) = 2) and GetNumIdx(1) then
-          FState^.Code[Id].HasBreakpoint := True
-        else
-          WriteInvalidCmd;
-      // todo more debugger options
-      'exit', 'continue', 'e', 'cnt':
-        exit;
-      else
-        WriteInvalidCmd;
+      end;
+
+      ConsoleFlushFast;
     end;
-
+  finally
     ConsoleFlushFast;
+    FVM.FSCS.Leave;
   end;
-
-  ConsoleFlushFast;
 end;
 
 {$if defined(Windows)}

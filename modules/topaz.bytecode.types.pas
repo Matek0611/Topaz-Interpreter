@@ -220,7 +220,6 @@ type
 
   TTopazVirtualMachineBase = class
   private
-    FSCS: TCriticalSection;
     FFunctionPrototypes: array of TTopazFunctionPrototype;
 
     function GetFunctionPrototype(const AID: UInt64): PTopazFunctionPrototype;
@@ -231,6 +230,7 @@ type
     procedure InsertFunctionPrototype(AValue: PTopazFunctionPrototype);
   protected
     FOptimizationLevel: TTopazOptimizationLevel;
+    FSCS: TCriticalSection;
   public
     constructor Create; virtual;
     destructor Destroy; override;
