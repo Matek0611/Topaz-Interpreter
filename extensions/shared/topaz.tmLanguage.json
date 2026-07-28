@@ -1,0 +1,200 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Topaz",
+  "scopeName": "source.tpz",
+  "fileTypes": ["tpz", "tpk"],
+  "patterns": [
+    { "include": "#strings" },
+    { "include": "#attributes" },
+    { "include": "#comments" },
+    { "include": "#preprocessor" },
+    { "include": "#function_declaration" },
+    { "include": "#escaped_keyword" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#constants" },
+    { "include": "#numbers" },
+    { "include": "#operators" },
+    { "include": "#identifiers" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.topaz",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.line.pipe.topaz",
+          "match": "\\|!.*$"
+        },
+        {
+          "name": "comment.block.documentation.topaz",
+          "begin": "\\{\\*",
+          "end": "\\*\\}",
+          "patterns": [
+            {
+              "name": "comment.block.documentation.topaz",
+              "match": "."
+            }
+          ]
+        },
+        {
+          "name": "comment.block.topaz",
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            { "include": "#comments" }
+          ]
+        }
+      ]
+    },
+    "attributes": {
+      "name": "storage.type.annotation.topaz",
+      "match": "@[a-zA-Z_]\\w*"
+    },
+    "preprocessor": {
+      "name": "meta.preprocessor.topaz",
+      "begin": "\\|",
+      "end": "\\|",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.preprocessor.topaz" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.preprocessor.topaz" }
+      },
+      "patterns": [
+        {
+          "name": "keyword.control.directive.topaz",
+          "match": "(?i)\\b(IF|ELSE|END|DEF|DEFINE|NDEF|UNDEFINE|VAL|VALUE|WARN|WARNING|FATAL|ERROR)\\b"
+        },
+        {
+          "name": "variable.other.constant.topaz",
+          "match": "[a-zA-Z_]\\w*"
+        },
+        {
+          "name": "keyword.operator.topaz",
+          "match": "[()]"
+        }
+      ]
+    },
+    "function_declaration": {
+      "match": "(?i)\\b(function|method|constructor|destructor|operator|generator)\\b(\\s+)([a-zA-Z_]\\w*)(\\s*)(\\()",
+      "captures": {
+        "1": { "name": "keyword.other.declaration.topaz" },
+        "3": { "name": "entity.name.function.topaz" },
+        "5": { "name": "keyword.operator.topaz" }
+      }
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.topaz",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.topaz",
+              "match": "\\\\."
+            },
+            {
+              "begin": "\\$\\{",
+              "beginCaptures": {
+                "0": { "name": "constant.character.escape.interpolation.topaz" }
+              },
+              "end": "\\}",
+              "endCaptures": {
+                "0": { "name": "constant.character.escape.interpolation.topaz" }
+              },
+              "patterns": [
+                { "include": "#numbers" },
+                { "include": "#keywords" },
+                { "include": "#types" },
+                { "include": "#constants" },
+                { "include": "#attributes" },
+                { "include": "#operators" },
+                { "include": "#strings" },
+                { "include": "#identifiers" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.topaz",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            {
+              "name": "constant.character.escape.topaz",
+              "match": "''"
+            },
+            {
+              "name": "constant.character.escape.topaz",
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    },
+    "escaped_keyword": {
+      "name": "variable.other.escaped.topaz",
+      "match": "&[a-zA-Z_]\\w*"
+    },
+    "keywords": {
+      "name": "keyword.control.topaz",
+      "match": "(?i)\\b(BEGIN|END|DIV|MOD|TYPE|SHL|SHR|NOT|IN|IS|AS|AND|OR|OF|XOR|IF|THEN|FOR|WHILE|REPEAT|UNTIL|DO|BREAK|CONTINUE|CASE|ARRAY|MAP|VAR|VARARGS|CONST|FEATURE|COMPONENT|SELF|VIA|RESULT|EXIT|FUNCTION|METHOD|OPERATOR|CONSTRUCTOR|DESTRUCTOR|PROPERTY|GET|SET|PRIVATE|PUBLIC|USE|PLATFORM|UNIMPLEMENTED|DEPRECATED|EXPERIMENTAL|MESSAGE|EXTERNAL|RAISE|TRY|EXCEPT|FINALLY|STATIC|ASYNC|INLINE|ABSTRACT|ELSE|ASM|ATTRIBUTE|YIELD|GENERATOR|RECORD|UNION|MODULE|REF|MAPARGS|PACKAGE|TASK|SYNCHRONIZED)\\b"
+    },
+    "types": {
+      "name": "entity.name.type.topaz",
+      "match": "(?i)\\b(POINTER|TINYINTEGER|TINYNATURAL|SMALLINTEGER|SMALLNATURAL|INTEGER|NATURAL|LONGINTEGER|LONGNATURAL|SINGLE|DOUBLE|CURRENCY|BOOLEAN|CHAR|WIDECHAR|ANSISTRING|WIDESTRING|RAWBYTESTRING|UNICODESTRING|CSTRING|CWIDESTRING|DELEGATE|STRING|IOSTRING|UNICODECHAR|OBJECT|AUTO|EXCEPTION|ATTRIBUTE|SYSTEM)\\b"
+    },
+    "constants": {
+      "name": "constant.language.topaz",
+      "match": "(?i)\\b(TRUE|FALSE|NIL)\\b"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.topaz",
+          "match": "(?i)\\$[0-9a-f]+(?:_[0-9a-f]+)*\\b"
+        },
+        {
+          "name": "constant.numeric.binary.topaz",
+          "match": "%[01]+(?:_[01]+)*\\b"
+        },
+        {
+          "name": "constant.numeric.octal.topaz",
+          "match": "&[0-7]+(?:_[0-7]+)*\\b"
+        },
+        {
+          "name": "constant.numeric.float.topaz",
+          "match": "(?i)\\b\\d+(?:_\\d+)*\\.\\d+(?:_\\d+)*(?:[eE][+-]?\\d+(?:_\\d+)*)?\\b"
+        },
+        {
+          "name": "constant.numeric.float.topaz",
+          "match": "(?i)\\b\\d+(?:_\\d+)*[eE][+-]?\\d+(?:_\\d+)*\\b"
+        },
+        {
+          "name": "constant.numeric.integer.topaz",
+          "match": "\\b\\d+(?:_\\d+)*\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.topaz",
+          "match": "=>|=|<>|><|:=|\\+|-|\\*{1,2}|/|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.punctuation.topaz",
+          "match": "[().,;:|\\[\\]{}]"
+        }
+      ]
+    },
+    "identifiers": {
+      "name": "variable.other.readwrite.topaz",
+      "match": "[a-zA-Z_]\\w*"
+    }
+  }
+}
