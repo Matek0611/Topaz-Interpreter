@@ -20,6 +20,6 @@ public class TopazStructureViewModel extends StructureViewModelBase implements S
 
     @Override
     public boolean isAlwaysLeaf(StructureViewTreeElement element) {
-        return !(element.getValue() instanceof PsiFile);
+        return element.getChildren().length == 0;
     }
 }

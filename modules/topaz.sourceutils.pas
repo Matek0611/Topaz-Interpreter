@@ -35,6 +35,7 @@ type
   TVarRecArray = array of TVarRec;
   TVariantArray = array of Variant;
   TInt32Array = array of Int32;
+  TSizeIntArray = array of SizeInt;
 
   TTopazSourceStringArray = packed array of TTopazSourceString;
   TTopazDefaultSourceStringArray = array of TTopazSourceString;

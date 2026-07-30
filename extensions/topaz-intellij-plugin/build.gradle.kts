@@ -27,7 +27,11 @@ tasks.named<Jar>("jar") {
 }
 
 tasks.prepareSandbox {
+    outputs.upToDateWhen { false }
+
     val pluginName = intellijPlatform.pluginConfiguration.name.get()
+
+    inputs.file("../shared/topaz.tmLanguage.json")
 
     from("src/main/resources/textmate") {
         into("$pluginName/textmate")

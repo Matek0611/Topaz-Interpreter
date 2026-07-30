@@ -18,7 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class TopazFoldingBuilder extends FoldingBuilderEx implements DumbAware {
-    private static final Pattern BLOCK_PATTERN = Pattern.compile(
+    public static final Pattern BLOCK_PATTERN = Pattern.compile(
             "(?i)(?<open>\\b(begin|try|case|asm|function|method|operator|generator|constructor|destructor|feature|component)\\b|\\{)|(?<close>\\bEND\\b|})"
     );
 
