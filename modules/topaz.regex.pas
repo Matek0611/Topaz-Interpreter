@@ -42,11 +42,20 @@ type
   public
     constructor Create(AStarts, AEnds: TRegExChar);
 
+    function Contains(AChar: TRegExChar): Boolean;
+
     class operator = (A, B: TRegExRange): Boolean;
   end;
 
   TRegExRanges = class(specialize TTopazList<TRegExRange>);
   TRegExRangeArray = array of TRegExRange;
+
+  { TRegExRangeArrayHelper }
+
+  TRegExRangeArrayHelper = type helper for TRegExRangeArray
+  public
+    function Contains(AChar: TRegExChar): Boolean;
+  end;
 
 const
   REGEX_RANGE_ASCII: TRegExRangeArray = ((Starts: #$00; Ends: #$7F));
@@ -296,6 +305,7 @@ type
   strict private
     FCaps: TRegExInt;
     FFolds: Boolean;
+    FMultiline: Boolean;
     FNames: TRegExStrings;
     FPosition: TRegExInt;
     FSource: TRegExString;
@@ -335,13 +345,17 @@ type
 
   TRegExSubmatches = array of record
     Name, Value: TRegExString;
+    Group: TRegExInt;
   end;
 
   { TRegExTask }
 
   TRegExTask = record
+  public
     Count: SizeInt;
     Captures: TSizeIntArray;
+  public
+    constructor Create(ACount: SizeInt; ACaptures: TSizeIntArray);
   end;
 
   { TRegExTasks }
@@ -355,6 +369,7 @@ type
     constructor Create(ASize: SizeInt);
 
     procedure Clear;
+    procedure Add(const ATask: TRegExTask);
   end;
 
   { TRegEx }
@@ -365,10 +380,18 @@ type
     FExpression: TRegExString;
     FInstructions: TRegExInstructions;
     FNames: TRegExStrings;
+    FMultiline: Boolean;
+    FFirstChars: TRegExRangeArray;
+    FCanMatchEmpty: Boolean;
     FRoot: TRegExNode;
+    FFirstCharOptimization: Boolean;
   protected
     function Count: TRegExInt;
     procedure Splits(APosition: TRegExInt; AGreedy: Boolean; AX, AY: TRegExInt);
+    procedure PushTask(var AList: TRegExTasks; ACodePos, ASrcPos: SizeInt;
+      ACaptures: TSizeIntArray; ASrc: TRegExString);
+    procedure ComputeFirstChars;
+    function FirstCharMatches(C: TRegExChar): Boolean;
 
     procedure EmitInstructions;
 
@@ -389,7 +412,7 @@ type
     function Search(AText: TRegExString; AStart: SizeInt): TSizeIntArray;
     function Match(AText: TRegExString): Boolean;
     function Submatch(AText: TRegExString; out AResult: TRegExSubmatches): Boolean;
-    function Replace(AText, AReplacement: TRegExString): TRegExString;
+    function Replace(AText, AReplacement: TRegExString; AReplaceAll: Boolean = True): TRegExString;
 
     property Expression: TRegExString read FExpression;
     property Names: TRegExStrings read FNames;
@@ -408,9 +431,27 @@ begin
   Ends := AEnds;
 end;
 
+function TRegExRange.Contains(AChar: TRegExChar): Boolean;
+begin
+  Result := (AChar >= Starts) and (AChar <= Ends);
+end;
+
 class operator TRegExRange. = (A, B: TRegExRange): Boolean;
 begin
   Result := (A.Starts = B.Starts) and (A.Ends = B.Ends);
+end;
+
+{ TRegExRangeArrayHelper }
+
+function TRegExRangeArrayHelper.Contains(AChar: TRegExChar): Boolean;
+var
+  I: SizeInt;
+begin
+  Result := False;
+
+  for I := Low(Self) to High(Self) do
+    if Self[I].Contains(AChar) then
+      exit(True);
 end;
 
 { TRegExParentNode }
@@ -563,8 +604,8 @@ function TRegExParser.NewCaptureGroup(AName: TRegExString): TRegExInt;
 begin
   Inc(FCaps);
 
-  if Length(FNames) < FCaps then
-    SetLength(FNames, FCaps);
+  if Length(FNames) <= FCaps then
+    SetLength(FNames, FCaps + 1);
 
   FNames[FCaps] := AName;
   Result := FCaps;
@@ -572,7 +613,7 @@ end;
 
 function TRegExParser.IsGreedy: Boolean;
 begin
-  Result := Check('?');
+  Result := not Check('?');
 end;
 
 function TRegExParser.GetNumber: TRegExInt;
@@ -583,6 +624,7 @@ begin
   Result := 0;
 
   while not IsEOF and TCharacter.IsNumber(FSource, FPosition) do begin
+    Parsed := True;
     Result := Trunc(TCharacter.GetNumericValue(FSource, FPosition)) * Mul;
     Mul *= 10;
     Inc(FPosition);
@@ -600,6 +642,7 @@ begin
   Start := FPosition;
   AMin := 0;
   AMax := 0;
+  Next;
 
   AMin := GetNumber;
   AMax := AMin;
@@ -674,7 +717,7 @@ var
 begin
   Result := nil;
 
-  while not IsEOF do begin
+  while True do begin
     if Peek in [#0, ')', '|'] then
       case Length(Subs) of
         0:
@@ -694,6 +737,7 @@ var
   C: TRegExChar;
 begin
   Result := nil;
+  Next;
 
   if IsEOF then
     exit;
@@ -812,12 +856,12 @@ begin
         Next;
         Capturing := False;
       end;
-      'i':
+      'i', 'm':
         exit(ParseGroupFlag);
       '<': begin
         Next;
         while not IsEOF and (Peek <> '>') do
-          Inc(FPosition);
+          Name += Next;
 
         if Name = '' then
           exit;
@@ -846,34 +890,49 @@ end;
 
 function TRegExParser.ParseGroupFlag: TRegExNode;
 var
-  SavedFold: Boolean;
+  SavedFold, SavedMultiline: Boolean;
+  Flags: TRegExString;
   Sub: TRegExNode;
 begin
   Result := nil;
   Next;
+  Flags := '';
 
-  case Peek of
-    ')': begin
-      Next;
+  while not IsEOF and (Peek in ['i', 'm']) do
+    Flags += Next;
+
+  if Peek = ')' then begin
+    Next;
+    if Pos('i', Flags) > 0 then
       FFolds := True;
-      Result := TRegExEmptyNode.Create;
-    end;
-    ':': begin
-      Next;
-      SavedFold := FFolds;
+    if Pos('m', Flags) > 0 then
+      FMultiline := True;
+    Result := TRegExEmptyNode.Create;
+    exit;
+  end;
+
+  if Peek = ':' then begin
+    Next;
+    SavedFold := FFolds;
+    SavedMultiline := FMultiline;
+
+    if Pos('i', Flags) > 0 then
       FFolds := True;
-      Sub := ParseAlt;
-      FFolds := SavedFold;
+    if Pos('m', Flags) > 0 then
+      FMultiline := True;
 
-      if Peek <> ')' then begin
-        if Assigned(Sub) then
-          Sub.Free;
-        exit;
-      end;
+    Sub := ParseAlt;
+    FFolds := SavedFold;
+    FMultiline := SavedMultiline;
 
-      Next;
-      Result := TRegExGroupNode.Create(Sub, 0);
+    if Peek <> ')' then begin
+      if Assigned(Sub) then
+        Sub.Free;
+      exit;
     end;
+
+    Next;
+    Result := TRegExGroupNode.Create(Sub, 0);
   end;
 end;
 
@@ -984,6 +1043,7 @@ procedure TRegExParser.Init;
 begin
   FCaps := 0;
   FFolds := False;
+  FMultiline := False;
   FNames := nil;
   FPosition := 1;
   FSource := '';
@@ -999,11 +1059,13 @@ begin
   FSource := APattern;
   R := ParseAlt;
 
-  if FPosition <= Length(FSource) then begin
+  if FPosition <> Length(FSource) + 1 then begin
     if Assigned(R) then
       R.Free;
     exit;
   end;
+
+  Result := True;
 
   if Assigned(ARegEx.FRoot) then
     ARegEx.FRoot.Free;
@@ -1011,7 +1073,8 @@ begin
   ARegEx.FRoot := R;
   ARegEx.FCapture := FCaps;
   ARegEx.FNames := FNames;
-  ARegEx.FInstructions := nil;
+  ARegEx.FMultiline := FMultiline;
+  ARegEx.FInstructions.Clear;
 end;
 
 function TRegExParser.Peek: TRegExChar;
@@ -1041,6 +1104,14 @@ begin
   Result := FPosition > Length(FSource);
 end;
 
+{ TRegExTask }
+
+constructor TRegExTask.Create(ACount: SizeInt; ACaptures: TSizeIntArray);
+begin
+  Count := ACount;
+  Captures := ACaptures;
+end;
+
 { TRegExTasks }
 
 constructor TRegExTasks.Create(ASize: SizeInt);
@@ -1054,6 +1125,12 @@ procedure TRegExTasks.Clear;
 begin
   Elements := nil;
   Inc(Counter);
+end;
+
+procedure TRegExTasks.Add(const ATask: TRegExTask);
+begin
+  SetLength(Elements, Length(Elements) + 1);
+  Elements[High(Elements)] := ATask;
 end;
 
 { TRegEx }
@@ -1079,12 +1156,206 @@ begin
   end;
 end;
 
+procedure TRegEx.PushTask(var AList: TRegExTasks; ACodePos, ASrcPos: SizeInt;
+  ACaptures: TSizeIntArray; ASrc: TRegExString);
+var
+  Instruction: ^TRegExInstruction;
+  Caps: TSizeIntArray;
+
+  function CheckBounds: Boolean;
+  const
+    WORD_CHARS: set of Char = ['_', 'A'..'Z', 'a'..'z', '0'..'9'];
+  var
+    Left, Right: Boolean;
+  begin
+    Left := (ASrcPos > 1) and (ASrc[ASrcPos - 1] < #256) and (ASrc[ASrcPos - 1] in WORD_CHARS);
+    Right := (ASrcPos <= Length(ASrc)) and (ASrc[ASrcPos] < #256) and (ASrc[ASrcPos] in WORD_CHARS);
+    Result := Left <> Right;
+  end;
+
+begin
+  if AList.Seen[ACodePos] = AList.Counter then
+    exit;
+
+  AList.Seen[ACodePos] := AList.Counter;
+  Instruction := @TRegExInstructions.TTopazListOfT(FInstructions.Data)[ACodePos];
+
+  case Instruction^.Operation of
+    opStart:
+      if (ASrcPos = 1) or (FMultiline and (ASrcPos > 1) and (ASrc[ASrcPos - 1] = REGEX_LF)) then
+        PushTask(AList, ACodePos + 1, ASrcPos, ACaptures, ASrc);
+    opEnd:
+      if (ASrcPos > Length(ASrc)) or (FMultiline and (ASrcPos <= Length(ASrc)) and (ASrc[ASrcPos] = REGEX_LF)) then
+        PushTask(AList, ACodePos + 1, ASrcPos, ACaptures, ASrc);
+    opJump:
+      PushTask(AList, Instruction^.X, ASrcPos, ACaptures, ASrc);
+    opSplit: begin
+      PushTask(AList, Instruction^.X, ASrcPos, ACaptures, ASrc);
+      PushTask(AList, Instruction^.Y, ASrcPos, ACaptures, ASrc);
+    end;
+    opSave: begin
+      Caps := ACaptures;
+      Caps[Instruction^.Size] := ASrcPos;
+      PushTask(AList, ACodePos + 1, ASrcPos, Caps, ASrc);
+    end;
+    opWordBounds:
+      if Instruction^.Negate <> CheckBounds then
+        PushTask(AList, ACodePos + 1, ASrcPos, ACaptures, ASrc);
+    else
+      AList.Add(TRegExTask.Create(ACodePos, ACaptures));
+  end;
+end;
+
 procedure TRegEx.EmitInstructions;
 begin
   Emit(TRegExInstruction.Create(opSave));
   EmitNode(FRoot);
   Emit(TRegExInstruction.Create(opSave, 1));
   Emit(TRegExInstruction.Create(opMatch));
+end;
+
+procedure TRegEx.ComputeFirstChars;
+  procedure AppendRanges(var ATarget: TRegExRangeArray; const ASource: TRegExRangeArray);
+  var
+    J: SizeInt;
+  begin
+    for J := Low(ASource) to High(ASource) do
+      Insert(ASource[J], ATarget, Length(ATarget));
+  end;
+  function FirstCharsFromNode(ANode: TRegExNode; out ARanges: TRegExRangeArray;
+    out ACanBeEmpty: Boolean): Boolean;
+  var
+    I: SizeInt;
+    TempRanges: TRegExRangeArray;
+    SubCanEmpty: Boolean;
+  begin
+    ARanges := nil;
+    ACanBeEmpty := False;
+    Result := False;
+
+    if not Assigned(ANode) then
+      exit(True);
+
+    if ANode is TRegExEmptyNode then
+    begin
+      ACanBeEmpty := True;
+      exit(True);
+    end;
+
+    if ANode is TRegExLiteralNode then
+    begin
+      ACanBeEmpty := False;
+      SetLength(ARanges, 1);
+      ARanges[0] := TRegExRange.Create(TRegExLiteralNode(ANode).Value, TRegExLiteralNode(ANode).Value);
+      exit(True);
+    end;
+
+    if ANode is TRegExClassNode then
+    begin
+      ACanBeEmpty := False;
+      ARanges := TRegExClassNode(ANode).Ranges.ArrayCopy;
+      exit(True);
+    end;
+
+    if ANode is TRegExGroupNode then
+      exit(FirstCharsFromNode(TRegExGroupNode(ANode).Subnode, ARanges, ACanBeEmpty));
+
+    if ANode is TRegExConcatNode then
+    begin
+      Result := True;
+      ACanBeEmpty := True;
+      for I := 0 to TRegExConcatNode(ANode).Subnodes.Count - 1 do
+      begin
+        if not FirstCharsFromNode(TRegExConcatNode(ANode).Subnodes[I], TempRanges, SubCanEmpty) then
+          exit(False);
+
+        if Length(TempRanges) > 0 then
+          AppendRanges(ARanges, TempRanges);
+
+        if not SubCanEmpty then
+        begin
+          ACanBeEmpty := False;
+          exit(True);
+        end;
+      end;
+      exit(True);
+    end;
+
+    if ANode is TRegExAltNode then
+    begin
+      Result := True;
+      if not FirstCharsFromNode(TRegExAltNode(ANode).Left, ARanges, SubCanEmpty) then
+        exit(False);
+      ACanBeEmpty := SubCanEmpty;
+      if not FirstCharsFromNode(TRegExAltNode(ANode).Right, TempRanges, SubCanEmpty) then
+        exit(False);
+      if Length(TempRanges) > 0 then
+        AppendRanges(ARanges, TempRanges);
+      if SubCanEmpty then
+        ACanBeEmpty := True;
+      exit(True);
+    end;
+
+    if ANode is TRegExPlusNode then
+      exit(FirstCharsFromNode(TRegExPlusNode(ANode).Subnode, ARanges, ACanBeEmpty));
+
+    if ANode is TRegExQuestionNode then
+    begin
+      if not FirstCharsFromNode(TRegExQuestionNode(ANode).Subnode, ARanges, ACanBeEmpty) then
+        exit(False);
+      ACanBeEmpty := True;
+      exit(True);
+    end;
+
+    if ANode is TRegExStarNode then
+    begin
+      if not FirstCharsFromNode(TRegExStarNode(ANode).Subnode, ARanges, ACanBeEmpty) then
+        exit(False);
+      ACanBeEmpty := True;
+      exit(True);
+    end;
+
+    if ANode is TRegExRepeatNode then
+    begin
+      if not FirstCharsFromNode(TRegExRepeatNode(ANode).Subnode, ARanges, ACanBeEmpty) then
+        exit(False);
+      if TRegExRepeatNode(ANode).Min = 0 then
+        ACanBeEmpty := True;
+      exit(True);
+    end;
+
+    if (ANode is TRegExStartNode) or (ANode is TRegExEndNode) or (ANode is TRegExWordBoundsNode) then
+    begin
+      ACanBeEmpty := True;
+      exit(True);
+    end;
+
+    Result := False;
+  end;
+var
+  CanEmpty: Boolean;
+begin
+  FFirstChars := nil;
+  FCanMatchEmpty := False;
+  FFirstCharOptimization := False;
+
+  if FirstCharsFromNode(FRoot, FFirstChars, CanEmpty) then
+  begin
+    FCanMatchEmpty := CanEmpty;
+    if (Length(FFirstChars) > 0) and not FCanMatchEmpty then
+      FFirstCharOptimization := True;
+  end;
+end;
+
+function TRegEx.FirstCharMatches(C: TRegExChar): Boolean;
+var
+  I: SizeInt;
+begin
+  for I := Low(FFirstChars) to High(FFirstChars) do
+    if FFirstChars[I].Contains(C) then
+      exit(True);
+
+  Result := False;
 end;
 
 function TRegEx.Emit(AInstruction: TRegExInstruction): TRegExInt;
@@ -1188,13 +1459,15 @@ var
   Inst: array of TRegExInstruction;
   Split, Jump: TRegExInt;
 begin
-  Inst := FInstructions.Data;
   Split := Emit(TRegExInstruction.Create(opSplit));
+  Inst := FInstructions.Data;
   Inst[Split].X := Count;
   EmitNode(AAlt.Left);
   Jump := Emit(TRegExInstruction.Create(opJump));
+  Inst := FInstructions.Data;
   Inst[Split].Y := Count;
   EmitNode(AAlt.Right);
+  Inst := FInstructions.Data;
   Inst[Jump].X := Count;
 end;
 
@@ -1215,15 +1488,21 @@ begin
 
   FExpression := AExpression;
   FNames := nil;
-  FInstructions := nil;
+  FInstructions := TRegExInstructions.Create();
   FRoot := nil;
   FCapture := 0;
+  FMultiline := False;
+  FFirstChars := nil;
+  FCanMatchEmpty := False;
 end;
 
 destructor TRegEx.Destroy;
 begin
   if Assigned(FRoot) then
     FRoot.Free;
+
+  if Assigned(FInstructions) then
+    FInstructions.Free;
 
   inherited Destroy;
 end;
@@ -1246,43 +1525,273 @@ begin
     exit;
 
   EmitInstructions;
+  ComputeFirstChars;
 end;
 
 function TRegEx.Search(AText: TRegExString; AStart: SizeInt): TSizeIntArray;
 var
   CurrentTasks, NextTasks: TRegExTasks;
-  Position: SizeInt;
-  Captures: TSizeIntArray = nil;
+  StartPos, Position: SizeInt;
+  Captures, BestCaptures: TSizeIntArray;
+  BestEnd: SizeInt;
+  C: TRegExChar = #0;
+  I: SizeInt;
+  Task: TRegExTask;
+  Instruction: ^TRegExInstruction;
+
+  function MatchClass: Boolean;
+  begin
+    Result := Instruction^.Ranges.Contains(C);
+
+    if not Result and Instruction^.Folds then
+      Result := Instruction^.Ranges.Contains(TCharacter.ToLower(C)) or Instruction^.Ranges.Contains(TCharacter.ToUpper(C));
+
+    if Instruction^.Negate then
+      Result := not Result;
+  end;
+
 begin
   Result := nil;
+
+  if (AText = '') or (AStart < 1) or (AStart > Length(AText)) then
+    exit;
+
   CurrentTasks := TRegExTasks.Create(FInstructions.Count);
-  CurrentTasks.Clear;
   NextTasks := TRegExTasks.Create(FInstructions.Count);
 
-  for Position := AStart to Length(AText) do begin
-    if Length(Result) < 1 then begin
-      SetLength(Captures, 2 * (FCapture + 1));
-      FillChar(Captures[0], Length(Captures) * SizeOf(Captures[0]), 255);
+  for StartPos := AStart to Length(AText) + 1 do begin
+    if (StartPos <= Length(AText)) and FFirstCharOptimization and not FirstCharMatches(AText[StartPos]) then
+      continue;
+    if (StartPos = Length(AText) + 1) and not FCanMatchEmpty then
+      continue;
 
+    CurrentTasks.Clear;
+    NextTasks.Clear;
+    BestCaptures := nil;
+    BestEnd := 0;
+
+    SetLength(Captures, 2 * (FCapture + 1));
+    FillChar(Captures[0], Length(Captures) * SizeOf(Captures[0]), 255);
+    PushTask(CurrentTasks, 0, StartPos, Captures, AText);
+
+    for Position := StartPos to Length(AText) + 1 do begin
+      if Length(CurrentTasks.Elements) < 1 then
+        break;
+
+      NextTasks.Clear;
+      if Position <= Length(AText) then
+        C := AText[Position]
+      else
+        C := #0;
+
+      I := 0;
+      while I < Length(CurrentTasks.Elements) do begin
+        Task := CurrentTasks.Elements[I];
+        Instruction := @TRegExInstructions.TTopazListOfT(FInstructions.Data)[Task.Count];
+
+        case Instruction^.Operation of
+          opAny:
+            if (Position <= Length(AText)) and (C <> #10) then
+              PushTask(NextTasks, Task.Count + 1, Position + 1, Task.Captures, AText);
+          opChar:
+            if (Position <= Length(AText)) and ((C = Instruction^.Symbol) or (Instruction^.Folds and (TCharacter.ToLower(C) = TCharacter.ToLower(Instruction^.Symbol)))) then
+              PushTask(NextTasks, Task.Count + 1, Position + 1, Task.Captures, AText);
+          opClass:
+            if (Position <= Length(AText)) and MatchClass then
+              PushTask(NextTasks, Task.Count + 1, Position + 1, Task.Captures, AText);
+          opMatch: begin
+            if (Length(Task.Captures) > 1) and (Task.Captures[1] > BestEnd) then begin
+              BestEnd := Task.Captures[1];
+              BestCaptures := Copy(Task.Captures);
+            end;
+          end;
+        end;
+
+        Inc(I);
+      end;
+
+      if Length(NextTasks.Elements) = 0 then
+        break;
+
+      specialize Swap<TRegExTasks>(CurrentTasks, NextTasks);
     end;
 
+    if BestEnd > 0 then begin
+      Result := BestCaptures;
+      exit;
+    end;
   end;
 end;
 
 function TRegEx.Match(AText: TRegExString): Boolean;
 begin
-
+  Result := Search(AText, 1) <> nil;
 end;
 
 function TRegEx.Submatch(AText: TRegExString; out AResult: TRegExSubmatches
   ): Boolean;
+var
+  I, Position, Starts, Ends, MatchIndex: SizeInt;
+  Caps: TSizeIntArray;
 begin
+  AResult := nil;
+  Result := False;
+  Position := 1;
+  MatchIndex := 0;
 
+  while Position <= Length(AText) do begin
+    Caps := Search(AText, Position);
+    if Length(Caps) < 2 then
+      break;
+
+    Starts := Caps[0];
+    Ends := Caps[1];
+    if (Starts <= 0) or (Ends <= Starts) then
+      break;
+
+    Inc(MatchIndex);
+    SetLength(AResult, Length(AResult) + 1);
+    AResult[High(AResult)].Name := {%H-}IntToStr(MatchIndex);
+    AResult[High(AResult)].Value := Copy(AText, Starts, Ends - Starts);
+    AResult[High(AResult)].Group := MatchIndex;
+
+    for I := 1 to FCapture do begin
+      if (Caps[2 * I] >= 0) and (Caps[2 * I + 1] > Caps[2 * I]) then begin
+        SetLength(AResult, Length(AResult) + 1);
+        if (I < Length(FNames)) and (FNames[I] <> '') then
+          AResult[High(AResult)].Name := FNames[I]
+        else
+          AResult[High(AResult)].Name := UnicodeFormat('%d.%d', [MatchIndex, I]);
+        AResult[High(AResult)].Value := Copy(AText, Caps[2 * I], Caps[2 * I + 1] - Caps[2 * I]);
+        AResult[High(AResult)].Group := MatchIndex;
+      end;
+    end;
+
+    Result := True;
+    if Ends <= Position then
+      Inc(Position)
+    else
+      Position := Ends + 1;
+  end;
 end;
 
-function TRegEx.Replace(AText, AReplacement: TRegExString): TRegExString;
-begin
+function TRegEx.Replace(AText, AReplacement: TRegExString; AReplaceAll: Boolean
+  ): TRegExString;
+var
+  I, Position, Starts, Ends, MatchIndex: SizeInt;
+  Caps: TSizeIntArray;
+  Name: TRegExString;
+  GroupIndex: SizeInt;
 
+  function GroupValue(AGroup: SizeInt): TRegExString;
+  var
+    StartPos, EndPos: SizeInt;
+  begin
+    Result := '';
+
+    if (AGroup < 0) or (AGroup > FCapture) then
+      exit;
+
+    StartPos := Caps[2 * AGroup];
+    EndPos := Caps[2 * AGroup + 1];
+    if (StartPos >= 0) and (EndPos >= StartPos) then
+      Result := Copy(AText, StartPos, EndPos - StartPos);
+  end;
+
+  function NamedGroupValue(const AGroupName: TRegExString): TRegExString;
+  var
+    J: SizeInt;
+  begin
+    Result := '';
+
+    for J := 1 to High(FNames) do
+      if FNames[J] = AGroupName then
+        exit(GroupValue(J));
+  end;
+
+begin
+  Result := '';
+  if AText = '' then
+    exit;
+
+  Position := 1;
+  MatchIndex := 0;
+
+  while Position <= Length(AText) do begin
+    Caps := Search(AText, Position);
+    if Length(Caps) < 2 then
+      break;
+
+    Starts := Caps[0];
+    Ends := Caps[1];
+    if (Starts <= 0) or (Ends < Starts) then
+      break;
+
+    if Starts > Position then
+      Result += Copy(AText, Position, Starts - Position);
+
+    Inc(MatchIndex);
+    I := 1;
+    while I <= Length(AReplacement) do begin
+      if AReplacement[I] <> '$' then begin
+        Result += AReplacement[I];
+        Inc(I);
+        continue;
+      end;
+
+      Inc(I);
+      if I > Length(AReplacement) then begin
+        Result += '$';
+        break;
+      end;
+
+      case AReplacement[I] of
+        '$':
+          Result += '$';
+        '&':
+          Result += GroupValue(0);
+        '{': begin
+          Name := '';
+          Inc(I);
+          while (I <= Length(AReplacement)) and (AReplacement[I] <> '}') do begin
+            Name += AReplacement[I];
+            Inc(I);
+          end;
+          if (I <= Length(AReplacement)) and (AReplacement[I] = '}') then
+            Result += NamedGroupValue(Name)
+          else
+            Result += '${' + Name;
+        end;
+      else
+        if AReplacement[I] in ['0'..'9'] then begin
+          GroupIndex := 0;
+          while (I <= Length(AReplacement)) and (AReplacement[I] in ['0'..'9']) do begin
+            GroupIndex := GroupIndex * 10 + (Ord(AReplacement[I]) - Ord('0'));
+            Inc(I);
+          end;
+          Result += GroupValue(GroupIndex);
+          continue;
+        end else
+          Result += '$' + AReplacement[I];
+      end;
+
+      Inc(I);
+    end;
+
+    if not AReplaceAll then begin
+      if Ends <= Length(AText) then
+        Result += Copy(AText, Ends, Length(AText) - Ends + 1);
+      exit;
+    end;
+
+    if Ends <= Position then
+      Inc(Position)
+    else
+      Position := Ends + 1;
+  end;
+
+  if Position <= Length(AText) then
+    Result += Copy(AText, Position, Length(AText) - Position + 1);
 end;
 
 end.
