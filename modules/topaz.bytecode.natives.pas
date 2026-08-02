@@ -52,7 +52,7 @@ function XTicks(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[{$ifdef CPU64}okQWord{$else}okLongWord{$endif}])));
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[{$ifdef CPU64}okQWord{$else}okLongWord{$endif}])));
   {$ifdef CPU64}QWord{$else}LongWord{$endif}(AResult.Data^) := {$ifdef CPU64}GetTickCount64{$else}GetTickCount{$endif};
 end;
 
@@ -116,7 +116,7 @@ function XMonoTime(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
   Int64(AResult.Data^) := OSMonoTime;
 end;
 
@@ -134,7 +134,7 @@ function XCheckMonoTimer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjec
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
   Int64(AResult.Data^) := OSMonoTime - XMonoTimerValue;
 end;
 
@@ -240,67 +240,65 @@ end;
 function XPrint(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  i: SizeInt;
-  txt: UnicodeString = '';
-  seen: TTopazXObjectArray = nil;
+  I: SizeInt;
+  Txt: UnicodeString = '';
+  Seen: TTopazXObjectArray = nil;
 begin
   Result := True;
 
-  for i := Low(AArguments) to High(AArguments) do
-    txt += AArguments[i].AsString(seen);
+  for I := Low(AArguments) to High(AArguments) do
+    Txt += AArguments[I].AsString(Seen);
 
-  ConsoleWriteFast(txt);
+  ConsoleWriteFast(Txt);
 end;
 
 function XPrintLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  i: SizeInt;
-  txt: UnicodeString = '';
-  seen: TTopazXObjectArray = nil;
+  I: SizeInt;
+  Txt: UnicodeString = '';
+  Seen: TTopazXObjectArray = nil;
 begin
   Result := True;
 
-  for i := Low(AArguments) to High(AArguments) do
-    txt += AArguments[i].AsString(seen);
+  for I := Low(AArguments) to High(AArguments) do
+    Txt += AArguments[I].AsString(Seen);
 
-  ConsoleWriteFast(txt + LineEnding);
+  ConsoleWriteFast(Txt + LineEnding);
 end;
 
 function XScan(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  c: System.WideChar = #0;
+  C: System.WideChar = #0;
 begin
   Result := True;
 
   try
-    c := ConsoleReadChar;
+    C := ConsoleReadChar;
   except
     Result := False;
     raise;
   end;
 
-  AResult := TTopazXTypeChar(AVM.GetGlobalType(TopazInbuiltBasicHashes[okWideChar])).CreateObjectWideChar(c);
-  AResult.Collector := TTopazXVirtualMachine(AVM).GC;
+  AResult := TTopazXObject(AVM.CreateObjectWideChar(C));
 end;
 
 function XScanLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  txt: UnicodeString = '';
+  Txt: UnicodeString = '';
 begin
   Result := True;
 
   try
-    txt := ConsoleReadLine;
+    Txt := ConsoleReadLine;
   except
     Result := False;
     raise;
   end;
 
-  AResult := TTopazXTypeString(AVM.GetGlobalType(TopazInbuiltBasicHashes[okUnicodeString])).CreateObjectUnicode(txt);
-  AResult.Collector := TTopazXVirtualMachine(AVM).GC;
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(Txt));
 end;
 
 procedure RegisterStdIO(AVM: TTopazVirtualMachineBase);
@@ -368,7 +366,7 @@ end;
 
 procedure RegisterStdMath(AVM: TTopazVirtualMachineBase);
 var
-  vm: TTopazXVirtualMachine absolute AVM;
+  VM: TTopazXVirtualMachine absolute AVM;
   MathM: TTopazXModule;
   DType: TTopazXTypeFloat;
 
@@ -404,11 +402,15 @@ var
   end;
 
 begin
-  MathM := vm.Modules[Hash('CORE.MATH')];
-  DType := TTopazXTypeFloat(vm.BasicTypeByKind(okDouble));
+  MathM := VM.Modules[Hash('CORE.MATH')];
+  DType := TTopazXTypeFloat(VM.BasicTypeByKind(okDouble));
 
   AddConstants;
 end;
+
+var
+  TopazStrMap: TTopazXTypeMap = nil;
+  TopazRegexMatches: TTopazXTypeArray = nil;
 
 function RegexMatch(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
@@ -416,7 +418,7 @@ var
   Engine: TRegEx;
 begin
   Result := True;
-  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okBoolean])));
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okBoolean])));
 
   Engine := TRegEx.Create(UnicodeString(AArguments[0].Data));
   try
@@ -431,17 +433,50 @@ function RegexSearch(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArr
   var AResult: TTopazXObject): Boolean;
 var
   Engine: TRegEx;
-  StrMapType: TTopazXTypeMap;
   Subs: TRegExSubmatches;
+  I, MatchGroup: SizeInt;
+  CurrObj: TTopazXObject = nil;
 begin
   Result := True;
-  //StrMapType := AVM.;
-  AResult := TTopazXObject.Create(TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okBoolean])));
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TopazRegexMatches);
+
+  Engine := TRegEx.Create(UnicodeString(AArguments[0].Data));
+  try
+    if not Engine.Compile() or not Engine.Submatch(UnicodeString(AArguments[1].Data), Subs) then
+      exit;
+
+    MatchGroup := -1;
+    for I := Low(Subs) to High(Subs) do begin
+      if MatchGroup <> Subs[I].Group then begin
+        if Assigned(CurrObj) then
+          TTopazXTypeArrayData(AResult.TypData).Add(CurrObj);
+
+        MatchGroup := Subs[I].Group;
+        CurrObj := TTopazXObject.New(TTopazXVirtualMachine(AVM), TopazStrMap);
+      end;
+
+      TTopazXTypeMapData(CurrObj.TypData).Element[TTopazXObject(AVM.CreateObjectUnicode(Subs[I].Name))] := TTopazXObject(AVM.CreateObjectUnicode(Subs[I].Value));
+    end;
+
+    if Assigned(CurrObj) then
+      TTopazXTypeArrayData(AResult.TypData).Add(CurrObj);
+  finally
+    Engine.Free;
+  end;
+end;
+
+function RegexReplace(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Engine: TRegEx;
+begin
+  Result := True;
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okUnicodeString])));
 
   Engine := TRegEx.Create(UnicodeString(AArguments[0].Data));
   try
     if Engine.Compile() then
-      Engine.Match(UnicodeString(AArguments[1].Data));
+      TTopazXTypeString(AResult.Typ).UpdateValueUnicode(AResult, Engine.Replace(UnicodeString(AArguments[1].Data), UnicodeString(AArguments[2].Data), PInt64(AArguments[3].Data)^));
   finally
     Engine.Free;
   end;
@@ -457,7 +492,9 @@ var
 begin
   RXM := VM.Modules[Hash('CORE.REGEX')];
 
-  VM.AddArrayType('REGEXMATCHES', Hash('MAP(UNICODESTRING, UNICODESTRING)'), Hash('CORE.REGEX'));
+  TopazStrMap := TTopazXTypeMap(AVM.GetGlobalType(Hash('MAP(UNICODESTRING, UNICODESTRING)')));
+  VM.AddArrayType('REGEXMATCHES', TopazStrMap.NameHash, Hash('CORE.REGEX'));
+  TopazRegexMatches := TTopazXTypeArray(VM.GetType(Hash('CORE.REGEX'), Hash('REGEXMATCHES')));
 
   FuncProto := Default(TTopazFunctionPrototype);
   FuncProto.Flags := [fpfInbuilt];
@@ -472,14 +509,25 @@ begin
   Func.Overloads.Add(Ovrl);
   RXM.AddVariable(Func);
 
-  //FuncProto := Default(TTopazFunctionPrototype);
-  //FuncProto.Flags := [fpfInbuilt];
-  //FuncProto.AddParam('PATTERN', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okUnicodeString), prfConst));
-  //FuncProto.AddParam('TEXT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okUnicodeString), prfConst));
-  //FuncProto.ReturnXType := VM.BasicTypeByKind(okBoolean);
-  //FuncProto.UpdateHash;
+  FuncProto.ReturnXType := TopazRegexMatches;
+  FuncProto.UpdateHash;
 
-  //VM.AddGlobalVariable(Func);
+  Func := TTopazXFunction.Create('SEARCH');
+  Ovrl := TTopazXFunctionInbuiltOverload.Create(@RegexSearch);
+  Ovrl.Prototype := FuncProto;
+  Func.Overloads.Add(Ovrl);
+  RXM.AddVariable(Func);
+
+  FuncProto.ReturnXType := VM.BasicTypeByKind(okUnicodeString);
+  FuncProto.AddParam('REPLACEMENT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okUnicodeString), prfConst));
+  FuncProto.AddParam('COUNT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okInt64), prfConst, VM.CreateObjectLongInteger(0)));
+  FuncProto.UpdateHash;
+
+  Func := TTopazXFunction.Create('REPLACE');
+  Ovrl := TTopazXFunctionInbuiltOverload.Create(@RegexReplace);
+  Ovrl.Prototype := FuncProto;
+  Func.Overloads.Add(Ovrl);
+  RXM.AddVariable(Func);
 end;
 
 function GUIBase_Process(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;

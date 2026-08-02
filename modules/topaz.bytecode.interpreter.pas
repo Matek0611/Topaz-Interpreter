@@ -133,6 +133,7 @@ type
     function WithoutRef(AObject: TTopazXObject): TTopazXType; virtual;
     function WithoutAlias: TTopazXType; virtual;
     function IsDeclarable: Boolean; virtual;
+    function IsArgumentStoreable: Boolean; virtual;
 
     property Kind: TTopazObjectKind read FKind;
     property CustomName: TTopazSourceString read FCustomName write FCustomName;
@@ -250,6 +251,7 @@ type
     function Name: TTopazSourceString; override;
     function TypeSize: SizeInt; override;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+    function IsArgumentStoreable: Boolean; override;
   end;
 
   { TTopazXTypeTask }
@@ -1236,6 +1238,7 @@ type
     function IsNil: Boolean; inline;
     function IsCollectionEnabled: Boolean; override;
     function IsRecyclable: Boolean; override;
+    function IsArgumentStoreable: Boolean;
 
     function Compare(A: TTopazXManagedObject): TValueRelationship; override; overload;
     function Compare(A: TTopazXObject): TValueRelationship; overload;
@@ -2192,6 +2195,11 @@ begin
   Result := True;
 end;
 
+function TTopazXType.IsArgumentStoreable: Boolean;
+begin
+  Result := True;
+end;
+
 { TTopazXTypeAlias }
 
 constructor TTopazXTypeAlias.Create(AName: TTopazSourceString; ABaseType:
@@ -2567,6 +2575,11 @@ begin
     Result := t.TypeObject
   else
     Result := inherited GetMember(ABase, ANameHash);
+end;
+
+function TTopazXTypeModule.IsArgumentStoreable: Boolean;
+begin
+  Result := False;
 end;
 
 { TTopazXTypeTask }
@@ -7494,6 +7507,11 @@ begin
   Result := True;
 end;
 
+function TTopazXObject.IsArgumentStoreable: Boolean;
+begin
+  Result := Assigned(FTyp) and FTyp.IsArgumentStoreable;
+end;
+
 function TTopazXObject.Compare(A: TTopazXManagedObject): TValueRelationship;
 begin
   Result := Compare(TTopazXObject(A));
@@ -8635,7 +8653,7 @@ procedure TTopazXVirtualMachine.InternalStoreXObjectAsArgument(
   var AState: TTopazXVirtualMachineRunState; AStore: Boolean;
   AObject: TTopazXObject);
 begin
-  if AStore then
+  if AStore and Assigned(AObject) and AObject.IsArgumentStoreable then
     AState.Registers.A.Push(AObject);
 end;
 
@@ -10023,10 +10041,10 @@ begin
   FPreprocessor.Free;
   FEmitter.Free;
 
+  FGC.Collect;
   FModules.Free;
   FNamespaces.Free;
   FPackages.Free;
-
   FGlobalVarConst.Free;
   FGC.Free;
   FGlobalTypes.Free;
@@ -10234,6 +10252,8 @@ begin
     exit;
 
   ResTyp := TTopazXTypeArray.Create(Typ);
+  if AName <> '' then
+    ResTyp.CustomName := AName;
   ResTyp.FVM := Self;
   ResTyp.Setup;
 
@@ -10270,6 +10290,8 @@ begin
     exit;
 
   ResTyp := TTopazXTypeMap.Create(KTyp, VTyp);
+  if AName <> '' then
+    ResTyp.CustomName := AName;
   ResTyp.FVM := Self;
   ResTyp.Setup;
 
@@ -10305,6 +10327,8 @@ begin
     exit;
 
   ResTyp := TTopazXTypeTask.Create(Typ);
+  if AName <> '' then
+    ResTyp.CustomName := AName;
   ResTyp.FVM := Self;
   ResTyp.Setup;
 

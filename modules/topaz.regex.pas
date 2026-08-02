@@ -412,7 +412,7 @@ type
     function Search(AText: TRegExString; AStart: SizeInt): TSizeIntArray;
     function Match(AText: TRegExString): Boolean;
     function Submatch(AText: TRegExString; out AResult: TRegExSubmatches): Boolean;
-    function Replace(AText, AReplacement: TRegExString; AReplaceAll: Boolean = True): TRegExString;
+    function Replace(AText, AReplacement: TRegExString; ACount: SizeInt = -1): TRegExString;
 
     property Expression: TRegExString read FExpression;
     property Names: TRegExStrings read FNames;
@@ -1675,7 +1675,7 @@ begin
   end;
 end;
 
-function TRegEx.Replace(AText, AReplacement: TRegExString; AReplaceAll: Boolean
+function TRegEx.Replace(AText, AReplacement: TRegExString; ACount: SizeInt
   ): TRegExString;
 var
   I, Position, Starts, Ends, MatchIndex: SizeInt;
@@ -1778,7 +1778,7 @@ begin
       Inc(I);
     end;
 
-    if not AReplaceAll then begin
+    if (ACount > 0) and (ACount >= MatchIndex) then begin
       if Ends <= Length(AText) then
         Result += Copy(AText, Ends, Length(AText) - Ends + 1);
       exit;
