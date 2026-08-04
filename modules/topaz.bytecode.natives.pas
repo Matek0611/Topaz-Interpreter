@@ -399,6 +399,9 @@ var
     AddDoubleConst('SQRT5', _SQRT5);
     AddDoubleConst('SILVER_RATIO', _SILVER);
     AddDoubleConst('GOLDEN_RATIO', _PHI);
+    AddDoubleConst('NAN', NaN);
+    AddDoubleConst('INFINITY', Infinity);
+    AddDoubleConst('NEGATIVE_INFINITY', NegInfinity);
   end;
 
 begin
