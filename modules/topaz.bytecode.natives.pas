@@ -34,6 +34,9 @@ implementation
 uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.NativesAPI,
   Topaz.UI;
 
+type
+  TXFuncs = array of specialize TTopazPairElement<UnicodeString, TTopazXFunctionOverloadCodePtr>;
+
 function XDefer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -364,11 +367,942 @@ begin
   VM.AddMapType('', TopazInbuiltBasicHashes[okUnicodeString], TopazInbuiltBasicHashes[okUnicodeString]);
 end;
 
+function MathSin(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Sin(N)));
+end;
+
+function MathCos(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Cos(N)));
+end;
+
+function MathTan(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Tan(N)));
+end;
+
+function MathCot(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Cotan(N)));
+end;
+
+function MathSec(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Sec(N)));
+end;
+
+function MathCsc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Csc(N)));
+end;
+
+function MathCrd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(2 * Sin(N * 0.5)));
+end;
+
+function MathVers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(1 - Cos(N)));
+end;
+
+function MathHav(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Sin(N * 0.5) ** 2));
+end;
+
+function MathCovers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(1 - Sin(N)));
+end;
+
+function MathExsec(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Sec(N) - 1));
+end;
+
+function MathSinc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(IfThen(N = 0, 1, Sin(N) / N)));
+end;
+
+function MathSinh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(SinH(N)));
+end;
+
+function MathCosh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(CosH(N)));
+end;
+
+function MathTanh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(TanH(N)));
+end;
+
+function MathCoth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(1 / TanH(N)));
+end;
+
+function MathSech(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(1 / CosH(N)));
+end;
+
+function MathCsch(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Csc(N)));
+end;
+
+function MathHCrd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(2 * Sin(N * 0.5)));
+end;
+
+function MathHVers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(CosH(N) - 1));
+end;
+
+function MathHHav(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(SinH(N * 0.5) ** 2));
+end;
+
+function MathHCovers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(1 - SinH(N)));
+end;
+
+function MathExsech(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat((1 / CosH(N)) - 1));
+end;
+
+function MathSinhc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(IfThen(N = 0, 1, SinH(N) / N)));
+end;
+
+function MathArcSin(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcSin(N)));
+end;
+
+function MathArcCos(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcCos(N)));
+end;
+
+function MathArcTan(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcTan(N)));
+end;
+
+function MathArcCot(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Pi / 2 - ArcTan(N)));
+end;
+
+function MathArcSec(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcCos(1 / N)));
+end;
+
+function MathArcCsc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcSin(1 / N)));
+end;
+
+function MathArcCrd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(2 * ArcSin(N * 0.5)));
+end;
+
+function MathArcVers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcCos(1 - N)));
+end;
+
+function MathArcHav(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(2 * ArcSin(N ** 0.5)));
+end;
+
+function MathArcCovers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcSin(1 - N)));
+end;
+
+function MathArcExsec(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcCos(1 / (1 + N))));
+end;
+
+function MathArcSinc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(IfThen(N = 0, 1, ArcSin(N) / N)));
+end;
+
+function MathArSinh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArSinH(N)));
+end;
+
+function MathArCosh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArCosH(N)));
+end;
+
+function MathArTanh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArTanH(N)));
+end;
+
+function MathArCoth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArTanH(1 / N)));
+end;
+
+function MathArSech(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArCosH(1 / N)));
+end;
+
+function MathArCsch(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArSinH(1 / N)));
+end;
+
+function MathArHCrd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(2 * ArSinH(N * 0.5)));
+end;
+
+function MathArHVers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArCosH(N + 1)));
+end;
+
+function MathArHHav(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArSinH(N ** 0.5)));
+end;
+
+function MathArHCovers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(ArSinH(1 - N)));
+end;
+
+function MathArExsech(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat((ArCosH(1 / (1 + N)))));
+end;
+
+function MathArSinhc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(IfThen(N = 0, 1, ArSinH(N) / N)));
+end;
+
+function MathSign(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectInteger(Sign(N)));
+end;
+
+function MathIsNaN(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(IsNan(N)));
+end;
+
+function MathIsInfinite(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(IsInfinite(N)));
+end;
+
+function MathIsFinite(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(not IsInfinite(N)));
+end;
+
+function MathExp(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Exp(N)));
+end;
+
+function MathLn(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Ln(N)));
+end;
+
+function MathLog(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Log10(N)));
+end;
+
+function MathLog2(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Log2(N)));
+end;
+
+function MathLogN(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  X, N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  X := PDouble(AArguments[1].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(LogN(N, X)));
+end;
+
+function MathCeiling(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Ceil64(N)));
+end;
+
+function MathFloor(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Floor64(N)));
+end;
+
+function MathTruncate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(trunc(N)));
+end;
+
+function MathFactorial(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+const
+  FACTORIALS: array[0..20] of QWord = (
+    1,
+    1,
+    2,
+    6,
+    24,
+    120,
+    720,
+    5040,
+    40320,
+    362880,
+    3628800,
+    39916800,
+    479001600,
+    6227020800,
+    87178291200,
+    1307674368000,
+    20922789888000,
+    355687428096000,
+    6402373705728000,
+    121645100408832000,
+    2432902008176640000
+  );
+var
+  N: UInt8;
+  Res: UInt64 = 0;
+begin
+  Result := True;
+
+  N := PUInt8(AArguments[0].Data)^;
+
+  if N < 21 then
+    Res := FACTORIALS[N];
+
+  AResult := TTopazXObject(AVM.CreateObjectLongNatural(Res));
+end;
+
+function _Gamma(AX: Double): Double; inline;
+const
+  SQRT_2PI = 2.50662827463100050242;
+var
+  Sum, t: Double;
+begin
+  if AX > 171.61 then
+    exit(Infinity);
+
+  if AX < 0.5 then begin
+    if (AX <= 0.0) and (Frac(AX) = 0.0) then
+      exit(NaN);
+
+    exit(Pi / (Sin(Pi * AX) * _Gamma(1.0 - AX)));
+  end;
+
+  Sum := 0.99999999999980993
+       + 676.5203681218851 / AX
+       - 1259.1392167234 / (AX + 1.0)
+       + 771.32342877765313 / (AX + 2.0)
+       - 176.61502916214059 / (AX + 3.0)
+       + 12.507343278686905 / (AX + 4.0)
+       - 0.13857109526572012 / (AX + 5.0)
+       + 9.9843695780195716e-6 / (AX + 6.0)
+       + 1.5056327351493116e-7 / (AX + 7.0);
+
+  t := AX + 6.5;
+  Result := SQRT_2PI * Exp((AX - 0.5) * Ln(t) - t) * Sum;
+end;
+
+function MathGamma(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+  Res: Double = 0;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  Res := _Gamma(N);
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
+end;
+
+function MathLnGamma(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+  Res: Double = 0;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  Res := Ln(_Gamma(N));
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
+end;
+
+function _Binomial(N, K: Int64): Double; inline;
+begin
+  if (K < 0) or (K > N) then
+    exit(0.0);
+  if (K = 0) or (K = N) then
+    exit(1.0);
+
+  Result := Exp(Ln(_Gamma(N + 1.0)) - Ln(_Gamma(K + 1.0)) - Ln(_Gamma(N - K + 1.0)));
+end;
+
+function MathBinomial(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N, K: Int64;
+  Res: Double = 0;
+begin
+  Result := True;
+
+  N := PInt64(AArguments[0].Data)^;
+  K := PInt64(AArguments[1].Data)^;
+  Res := _Binomial(N, K);
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
+end;
+
+function _Erf(AX: Double): Double; inline;
+var
+  AbsX, X2, Num, Den: Double;
+  Sgn: Double;
+begin
+  if AX < 0 then begin
+    Sgn := -1.0;
+    AbsX := -AX;
+  end else begin
+    Sgn := 1.0;
+    AbsX := AX;
+  end;
+
+  if AbsX >= 6.0 then
+    exit(Sgn);
+
+  X2 := AbsX * AbsX;
+
+  if AbsX <= 0.84 then begin
+    Num := (((-0.00030272120788374 * X2 + 0.0053384503358344) * X2 - 0.052264952788528) * X2
+           + 0.269053017587089) * X2 - 0.958017197681082;
+    Den := (((0.0000370691285495 * X2 - 0.00083204968904) * X2 + 0.0102641525643) * X2
+           - 0.076822883444) * X2 + 0.8490598195;
+
+    exit(Sgn * AbsX * (Num / Den));
+  end;
+
+  Num := ((((0.0000078538612831 * AbsX + 0.00031306054762) * AbsX + 0.0036546351827) * AbsX
+         + 0.021669743322) * AbsX + 0.065874916152) * AbsX + 0.088622689257;
+  Den := (((((0.0000097105072041 * AbsX + 0.00038760037305) * AbsX + 0.00452331322) * AbsX
+         + 0.02685386424) * AbsX + 0.08158580385) * AbsX + 0.1100230755) * AbsX + 0.0500000001;
+
+  Result := Exp(-X2) * (Num / Den);
+  Result := Sgn * (1.0 - Result);
+end;
+
+function MathErf(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+  Res: Double = 0;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  Res := _Erf(N);
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
+end;
+
+function MathErfc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+  Res: Double = 0;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  Res := 1.0 - _Erf(N);
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
+end;
+
+function _GCD(A, B: UInt64): UInt64; inline;
+var
+  Shift: Integer;
+  Pom: UInt64;
+begin
+  if A = 0 then
+    exit(B);
+  if B = 0 then
+    exit(A);
+
+  Shift := BsfQWord(A or B);
+  A := A shr BsfQWord(A);
+
+  repeat
+    B := B shr BsfQWord(B);
+    if A > B then begin
+      Pom := A;
+      A := B;
+      B := Pom;
+    end;
+    B -= A;
+  until B = 0;
+
+  Result := A shl Shift;
+end;
+
+function _MultiGCD(const ANums: array of TTopazXObject): UInt64;
+var
+  I: Integer;
+begin
+  if Length(ANums) = 0 then
+    exit(0);
+
+  Result := PUInt64(ANums[0].Data)^;
+  for I := 1 to High(ANums) do begin
+    Result := _GCD(Result, PUInt64(ANums[I].Data)^);
+
+    if Result = 1 then
+      exit(1);
+  end;
+end;
+
+function _MultiLCM(const ANums: array of TTopazXObject): UInt64;
+var
+  I: Integer;
+  G, Pom: UInt64;
+begin
+  if Length(ANums) = 0 then
+    exit(0);
+
+  Result := PUInt64(ANums[0].Data)^;
+  for I := 1 to High(ANums) do begin
+    if (Result = 0) or (PUInt64(ANums[I].Data)^ = 0) then
+      exit(0);
+
+    G := _GCD(Result, PUInt64(ANums[I].Data)^);
+    Pom := Result div G;
+
+    if PUInt64(ANums[I].Data)^ > (High(UInt64) div Pom) then
+      exit(0);
+
+    Result := Pom * PUInt64(ANums[I].Data)^;
+  end;
+end;
+
+function MathGCD(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: array of TTopazXObject;
+begin
+  Result := True;
+
+  N := AArguments[0].Data;
+  AResult := TTopazXObject(AVM.CreateObjectLongNatural(_MultiGCD(N)));
+end;
+
+function MathLCM(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: array of TTopazXObject;
+begin
+  Result := True;
+
+  N := AArguments[0].Data;
+  AResult := TTopazXObject(AVM.CreateObjectLongNatural(_MultiLCM(N)));
+end;
+
 procedure RegisterStdMath(AVM: TTopazVirtualMachineBase);
 var
   VM: TTopazXVirtualMachine absolute AVM;
   MathM: TTopazXModule;
   DType: TTopazXTypeFloat;
+  FuncProto: TTopazFunctionPrototype;
 
   procedure AddConstants;
 
@@ -404,11 +1338,148 @@ var
     AddDoubleConst('NEGATIVE_INFINITY', NegInfinity);
   end;
 
+  procedure AddFunc(AName: UnicodeString; AFunc: TTopazXFunctionOverloadCodePtr);
+  var
+    Func: TTopazXFunction;
+    Ovrl: TTopazXFunctionInbuiltOverload;
+  begin
+    Func := TTopazXFunction.Create(AName);
+    Ovrl := TTopazXFunctionInbuiltOverload.Create(AFunc);
+    Ovrl.Prototype := FuncProto;
+    Func.Overloads.Add(Ovrl);
+    MathM.AddVariable(Func);
+  end;
+
+  procedure AddSingleParameterFuncs;
+  var
+    I: SizeInt;
+  const
+    DblFuncs: TXFuncs = (
+      (Key: 'ERF'; Value: @MathErf),
+      (Key: 'ERFC'; Value: @MathErfc),
+      (Key: 'EXP'; Value: @MathExp),
+      (Key: 'GAMMA'; Value: @MathGamma),
+      (Key: 'LNGAMMA'; Value: @MathLnGamma),
+      (Key: 'LN'; Value: @MathLn),
+      (Key: 'LOG'; Value: @MathLog),
+      (Key: 'LOG2'; Value: @MathLog2),
+      (Key: 'LOG10'; Value: @MathLog),
+      (Key: 'SIN'; Value: @MathSin),
+      (Key: 'COS'; Value: @MathCos),
+      (Key: 'TAN'; Value: @MathTan),
+      (Key: 'COT'; Value: @MathCot),
+      (Key: 'SEC'; Value: @MathSec),
+      (Key: 'CSC'; Value: @MathCsc),
+      (Key: 'CRD'; Value: @MathCrd),
+      (Key: 'VERS'; Value: @MathVers),
+      (Key: 'HAV'; Value: @MathHav),
+      (Key: 'COVERS'; Value: @MathCovers),
+      (Key: 'EXSEC'; Value: @MathExsec),
+      (Key: 'SINC'; Value: @MathSinc),
+      (Key: 'SINH'; Value: @MathSinh),
+      (Key: 'COSH'; Value: @MathCosh),
+      (Key: 'TANH'; Value: @MathTanh),
+      (Key: 'COTH'; Value: @MathCoth),
+      (Key: 'SECH'; Value: @MathSech),
+      (Key: 'CSCH'; Value: @MathCsch),
+      (Key: 'HCRD'; Value: @MathHCrd),
+      (Key: 'HVERS'; Value: @MathHVers),
+      (Key: 'HHAV'; Value: @MathHHav),
+      (Key: 'HCOVERS'; Value: @MathHCovers),
+      (Key: 'EXSECH'; Value: @MathExsec),
+      (Key: 'SINHC'; Value: @MathSinhc),
+      (Key: 'ARCSIN'; Value: @MathArcSin),
+      (Key: 'ARCCOS'; Value: @MathArcCos),
+      (Key: 'ARCTAN'; Value: @MathArcTan),
+      (Key: 'ARCCOT'; Value: @MathArcCot),
+      (Key: 'ARCSEC'; Value: @MathArcSec),
+      (Key: 'ARCCSC'; Value: @MathArcCsc),
+      (Key: 'ARCCRD'; Value: @MathArcCrd),
+      (Key: 'ARCVERS'; Value: @MathArcVers),
+      (Key: 'ARCHAV'; Value: @MathArcHav),
+      (Key: 'ARCCOVERS'; Value: @MathArcCovers),
+      (Key: 'ARCEXSEC'; Value: @MathArcExsec),
+      (Key: 'ARCSINC'; Value: @MathArcSinc),
+      (Key: 'ARSINH'; Value: @MathArSinh),
+      (Key: 'ARCOSH'; Value: @MathArCosh),
+      (Key: 'ARTANH'; Value: @MathArTanh),
+      (Key: 'ARCOTH'; Value: @MathArCoth),
+      (Key: 'ARSECH'; Value: @MathArSech),
+      (Key: 'ARCSCH'; Value: @MathArCsch),
+      (Key: 'ARHCRD'; Value: @MathArHCrd),
+      (Key: 'ARHVERS'; Value: @MathArHVers),
+      (Key: 'ARHHAV'; Value: @MathArHHav),
+      (Key: 'ARHCOVERS'; Value: @MathArHCovers),
+      (Key: 'AREXSECH'; Value: @MathArExsech),
+      (Key: 'ARSINHC'; Value: @MathArSinhc)
+    );
+    BlFuncs: TXFuncs = (
+      (Key: 'ISNAN'; Value: @MathIsNaN),
+      (Key: 'ISINFINITE'; Value: @MathIsInfinite),
+      (Key: 'ISFINITE'; Value: @MathIsFinite)
+    );
+    LIntFuncs: TXFuncs = (
+      (Key: 'CEILING'; Value: @MathCeiling),
+      (Key: 'FLOOR'; Value: @MathFloor),
+      (Key: 'TRUNCATE'; Value: @MathTruncate)
+    );
+    IntFuncs: TXFuncs = (
+      (Key: 'SIGN'; Value: @MathSign)
+    );
+  begin
+    FuncProto := Default(TTopazFunctionPrototype);
+    FuncProto.Flags := [fpfInbuilt];
+    FuncProto.ReturnXType := DType;
+    FuncProto.AddParam('X', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
+    FuncProto.UpdateHash;
+
+    for I := Low(DblFuncs) to High(DblFuncs) do
+      AddFunc(DblFuncs[I].Key, DblFuncs[I].Value);
+
+    FuncProto.ReturnXType := VM.BasicTypeByKind(okBoolean);
+    FuncProto.UpdateHash;
+
+    for I := Low(BlFuncs) to High(BlFuncs) do
+      AddFunc(BlFuncs[I].Key, BlFuncs[I].Value);
+
+    FuncProto.ReturnXType := VM.BasicTypeByKind(okInt64);
+    FuncProto.UpdateHash;
+
+    for I := Low(LIntFuncs) to High(LIntFuncs) do
+      AddFunc(LIntFuncs[I].Key, LIntFuncs[I].Value);
+
+    FuncProto.ReturnXType := VM.BasicTypeByKind(okLongInt);
+    FuncProto.UpdateHash;
+
+    for I := Low(IntFuncs) to High(IntFuncs) do
+      AddFunc(IntFuncs[I].Key, IntFuncs[I].Value);
+
+    FuncProto.ReturnXType := VM.BasicTypeByKind(okQWord);
+    FuncProto.Params.Properties[0].XType := VM.BasicTypeByKind(okByte);
+    FuncProto.UpdateHash;
+
+    AddFunc('FACTORIAL', @MathFactorial);
+  end;
+
+  procedure AddDoubleParameterFuncs;
+  begin
+    FuncProto := Default(TTopazFunctionPrototype);
+    FuncProto.Flags := [fpfInbuilt];
+    FuncProto.ReturnXType := VM.BasicTypeByKind(okQWord);
+    FuncProto.AddParam('X', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
+    FuncProto.AddParam('Y', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
+    FuncProto.UpdateHash;
+
+    //logn, binomial ... gcd, lcm
+  end;
+
 begin
   MathM := VM.Modules[Hash('CORE.MATH')];
   DType := TTopazXTypeFloat(VM.BasicTypeByKind(okDouble));
 
   AddConstants;
+  AddSingleParameterFuncs;
+
 end;
 
 var
@@ -495,7 +1566,8 @@ var
 begin
   RXM := VM.Modules[Hash('CORE.REGEX')];
 
-  TopazStrMap := TTopazXTypeMap(AVM.GetGlobalType(Hash('MAP(UNICODESTRING, UNICODESTRING)')));
+  VM.AddMapType('REGEXMATCH', TopazInbuiltBasicHashes[okUnicodeString], TopazInbuiltBasicHashes[okUnicodeString], Hash('CORE.REGEX'));
+  TopazStrMap := TTopazXTypeMap(AVM.GetType(Hash('CORE.REGEX'), Hash('REGEXMATCH')));
   VM.AddArrayType('REGEXMATCHES', TopazStrMap.NameHash, Hash('CORE.REGEX'));
   TopazRegexMatches := TTopazXTypeArray(VM.GetType(Hash('CORE.REGEX'), Hash('REGEXMATCHES')));
 
