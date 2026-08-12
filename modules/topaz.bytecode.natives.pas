@@ -62,7 +62,7 @@ end;
 {$if defined(Windows)}
 
 var
-  OSTimeFrequency: Int64;
+  OSTimeFrequency: Int64 = 0;
 
 function OSMonoTime: Int64; inline;
 var
@@ -1028,6 +1028,28 @@ begin
   AResult := TTopazXObject(AVM.CreateObjectLongInteger(trunc(N)));
 end;
 
+function MathAbs(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Int64;
+begin
+  Result := True;
+
+  N := PInt64(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Abs(N)));
+end;
+
+function MathFAbs(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Abs(N)));
+end;
+
 function MathFactorial(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 const
@@ -1124,9 +1146,9 @@ begin
   AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
 end;
 
-function _Binomial(N, K: Int64): Double; inline;
+function _Binomial(N, K: UInt32): Double; inline;
 begin
-  if (K < 0) or (K > N) then
+  if K > N then
     exit(0.0);
   if (K = 0) or (K = N) then
     exit(1.0);
@@ -1134,7 +1156,7 @@ begin
   Result := Exp(Ln(_Gamma(N + 1.0)) - Ln(_Gamma(K + 1.0)) - Ln(_Gamma(N - K + 1.0)));
 end;
 
-function MathBinomial(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+function MathNCK(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
   N, K: Int64;
@@ -1142,8 +1164,8 @@ var
 begin
   Result := True;
 
-  N := PInt64(AArguments[0].Data)^;
-  K := PInt64(AArguments[1].Data)^;
+  N := PUInt32(AArguments[0].Data)^;
+  K := PUInt32(AArguments[1].Data)^;
   Res := _Binomial(N, K);
   AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
 end;
@@ -1278,23 +1300,57 @@ end;
 function MathGCD(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  N: array of TTopazXObject;
+  N: TTopazXObjectArray;
 begin
   Result := True;
 
-  N := AArguments[0].Data;
+  N := TTopazXObjectArray(AArguments[0].Data^);
   AResult := TTopazXObject(AVM.CreateObjectLongNatural(_MultiGCD(N)));
 end;
 
 function MathLCM(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  N: array of TTopazXObject;
+  N: TTopazXObjectArray;
 begin
   Result := True;
 
-  N := AArguments[0].Data;
+  N := TTopazXObjectArray(AArguments[0].Data^);
   AResult := TTopazXObject(AVM.CreateObjectLongNatural(_MultiLCM(N)));
+end;
+
+function MathMin(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  I: SizeInt;
+begin
+  Result := Length(AArguments) > 0;
+
+  if not Result then
+    exit;
+
+  AResult := AArguments[0];
+
+  for I := Low(AArguments) + 1 to High(AArguments) do
+    if AArguments[I].Compare(AResult) < 0 then
+      AResult := AArguments[I];
+end;
+
+function MathMax(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  I: SizeInt;
+begin
+  Result := Length(AArguments) > 0;
+
+  if not Result then
+    exit;
+
+  AResult := AArguments[0];
+
+  for I := Low(AArguments) + 1 to High(AArguments) do
+    if AArguments[I].Compare(AResult) > 0 then
+      AResult := AArguments[I];
 end;
 
 procedure RegisterStdMath(AVM: TTopazVirtualMachineBase);
@@ -1355,6 +1411,7 @@ var
     I: SizeInt;
   const
     DblFuncs: TXFuncs = (
+      (Key: 'FABS'; Value: @MathFAbs),
       (Key: 'ERF'; Value: @MathErf),
       (Key: 'ERFC'; Value: @MathErfc),
       (Key: 'EXP'; Value: @MathExp),
@@ -1448,6 +1505,12 @@ var
     for I := Low(LIntFuncs) to High(LIntFuncs) do
       AddFunc(LIntFuncs[I].Key, LIntFuncs[I].Value);
 
+    FuncProto.Params.Properties[0].XType := FuncProto.ReturnXType;
+    FuncProto.UpdateHash;
+
+    AddFunc('ABS', @MathAbs);
+
+    FuncProto.Params.Properties[0].XType := DType;
     FuncProto.ReturnXType := VM.BasicTypeByKind(okLongInt);
     FuncProto.UpdateHash;
 
@@ -1465,12 +1528,57 @@ var
   begin
     FuncProto := Default(TTopazFunctionPrototype);
     FuncProto.Flags := [fpfInbuilt];
-    FuncProto.ReturnXType := VM.BasicTypeByKind(okQWord);
-    FuncProto.AddParam('X', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
-    FuncProto.AddParam('Y', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
+    FuncProto.ReturnXType := VM.BasicTypeByKind(okDouble);
+    FuncProto.AddParam('N', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
+    FuncProto.AddParam('K', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
     FuncProto.UpdateHash;
 
-    //logn, binomial ... gcd, lcm
+    AddFunc('LOGN', @MathLogN);
+
+    FuncProto.Params.Properties[0].XType := VM.BasicTypeByKind(okLongWord);
+    FuncProto.Params.Properties[1].XType := FuncProto.Params.Properties[0].XType;
+    FuncProto.UpdateHash;
+
+    AddFunc('NCK', @MathNCK);
+  end;
+
+  procedure AddIntArrFuncs;
+  var
+    I: SizeInt;
+  const
+    Funcs: TXFuncs = (
+      (Key: 'GCD'; Value: @MathGCD),
+      (Key: 'LCM'; Value: @MathLCM)
+    );
+  begin
+    VM.AddArrayType('', VM.BasicTypeByKind(okQWord).NameHash);
+
+    FuncProto := Default(TTopazFunctionPrototype);
+    FuncProto.Flags := [fpfInbuilt];
+    FuncProto.ReturnXType := VM.BasicTypeByKind(okQWord);
+    FuncProto.AddParam('NUMS', TTopazFunctionPrototypeParamProperty.Create(VM.GetGlobalType(Hash('ARRAY(LONGNATURAL)')), prfDefault));
+    FuncProto.UpdateHash;
+
+    for I := Low(Funcs) to High(Funcs) do
+      AddFunc(Funcs[I].Key, Funcs[I].Value);
+  end;
+
+  procedure AddAutoArrFuncs;
+  var
+    I: SizeInt;
+  const
+    Funcs: TXFuncs = (
+      (Key: 'MIN'; Value: @MathMin),
+      (Key: 'MAX'; Value: @MathMax)
+    );
+  begin
+    FuncProto := Default(TTopazFunctionPrototype);
+    FuncProto.Flags := [fpfInbuilt, fpfVariadic];
+    FuncProto.ReturnXType := VM.BasicTypeByKind(okAuto);
+    FuncProto.UpdateHash;
+
+    for I := Low(Funcs) to High(Funcs) do
+      AddFunc(Funcs[I].Key, Funcs[I].Value);
   end;
 
 begin
@@ -1479,7 +1587,9 @@ begin
 
   AddConstants;
   AddSingleParameterFuncs;
-
+  AddDoubleParameterFuncs;
+  AddIntArrFuncs;
+  AddAutoArrFuncs;
 end;
 
 var
@@ -1625,13 +1735,13 @@ end;
 
 procedure RegisterStdGUI(AVM: TTopazVirtualMachineBase);
 var
-  vm: TTopazXVirtualMachine absolute AVM;
+  VM: TTopazXVirtualMachine absolute AVM;
   GUIM: TTopazXModule;
   PropMapType: TTopazXTypeMap;
 
   procedure AddBasicTypes;
   begin
-    GUIM.AddType(TTopazXTypeAlias.Create('GUIHANDLE', vm.BasicTypeByKind(okQWord)));
+    GUIM.AddType(TTopazXTypeAlias.Create('GUIHANDLE', VM.BasicTypeByKind(okQWord)));
 
   end;
 
@@ -1648,7 +1758,7 @@ var
     Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('HANDLE', GUIM.Types[Hash('GUIHANDLE')]));
     Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('MARGINS', PropMapType));
     Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('BOUNDS', PropMapType));
-    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('ADVANCEDTOUCH', vm.BasicTypeByKind(okBoolean)));
+    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('ADVANCEDTOUCH', VM.BasicTypeByKind(okBoolean)));
 
     FuncProto := Default(TTopazFunctionPrototype);
     FuncProto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
@@ -1671,7 +1781,7 @@ var
     Feat.Methods.Add(Func);
 
     FuncProto.Params.Names[0] := 'PATH';
-    FuncProto.Params.Properties[0].XType := vm.BasicTypeByKind(okUnicodeString);
+    FuncProto.Params.Properties[0].XType := VM.BasicTypeByKind(okUnicodeString);
     FuncProto.ReturnXType := PropMapType;
     FuncProto.UpdateHash;
 
@@ -1700,8 +1810,8 @@ var
   end;
 
 begin
-  GUIM := vm.Modules[Hash('CORE.GUI')];
-  PropMapType := TTopazXTypeMap(vm.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
+  GUIM := VM.Modules[Hash('CORE.GUI')];
+  PropMapType := TTopazXTypeMap(VM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
 
   AddBasicTypes;
   AddGUIBase;

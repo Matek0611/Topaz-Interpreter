@@ -5995,9 +5995,10 @@ end;
 function TTopazXTypeArray.CompatibileWith(const AType: TTopazXType):
   TTopazXTypeCompabilityLevel;
 begin
-  if (Kind = AType.Kind) and (FArrayType.CompatibileWith(TTopazXTypeArray(AType).FArrayType) = tclExact) then
-    Result := tclExact
-  else Result := tclDifferent;
+  if Kind = AType.Kind then
+    Result := FArrayType.CompatibileWith(TTopazXTypeArray(AType).FArrayType)
+  else
+    Result := tclDifferent;
 end;
 
 function TTopazXTypeArray.AsString(AObject: TTopazXObject; var ASeen:
@@ -9269,6 +9270,8 @@ var
     Task: TTopazAsyncTask = nil;
     Typ: TTopazXType = nil;
   begin
+    AdjustArgsTypes;
+
     if fpfAsync in fn.Prototype.Flags then begin
       if Assigned(fn.Prototype.ReturnXType) then begin
         AddTaskType('',  TTopazXType(fn.Prototype.ReturnXType).NameHash, AState.CurrentModule);
@@ -9752,17 +9755,17 @@ begin
   Modules[Hash('CORE')] := CoreModule;
   AddGlobalVariable(TTopazXConstant.Create('CORE', BasicTypeByKind(okModule), CoreModule.ModuleObject));
 
-  NewModule := TTopazXModule.Create(Self, 'CORE', 'CORE.MATH');
+  NewModule := TTopazXModule.Create(Self, 'CORE.MATH', 'CORE.MATH');
   Modules[Hash('CORE.MATH')] := NewModule;
   CoreModule.AddVariable(TTopazXConstant.Create('MATH', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdMath(Self);
 
-  NewModule := TTopazXModule.Create(Self, 'CORE', 'CORE.REGEX');
+  NewModule := TTopazXModule.Create(Self, 'CORE.REGEX', 'CORE.REGEX');
   Modules[Hash('CORE.REGEX')] := NewModule;
   CoreModule.AddVariable(TTopazXConstant.Create('REGEX', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdRegex(Self);
 
-  NewModule := TTopazXModule.Create(Self, 'CORE', 'CORE.GUI');
+  NewModule := TTopazXModule.Create(Self, 'CORE.GUI', 'CORE.GUI');
   Modules[Hash('CORE.GUI')] := NewModule;
   CoreModule.AddVariable(TTopazXConstant.Create('GUI', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdGUI(Self);
