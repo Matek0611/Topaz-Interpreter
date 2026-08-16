@@ -936,7 +936,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectBoolean(not IsInfinite(N)));
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(not IsInfinite(N) and not IsNan(N)));
 end;
 
 function MathExp(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -995,6 +995,18 @@ begin
   AResult := TTopazXObject(AVM.CreateObjectFloat(LogN(N, X)));
 end;
 
+function MathHypot(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N, K: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  K := PDouble(AArguments[1].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(Hypot(N, K)));
+end;
+
 function MathCeiling(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -1048,6 +1060,83 @@ begin
 
   N := PDouble(AArguments[0].Data)^;
   AResult := TTopazXObject(AVM.CreateObjectFloat(Abs(N)));
+end;
+
+function MathDegToRad(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(DegToRad(N)));
+end;
+
+function MathRadToDeg(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(RadToDeg(N)));
+end;
+
+function MathGradToRad(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(GradToRad(N)));
+end;
+
+function MathRadToGrad(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(RadToGrad(N)));
+end;
+
+function MathDegToGrad(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(DegToGrad(N)));
+end;
+
+function MathGradToDeg(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(GradToDeg(N)));
+end;
+
+function MathNormalizeDegrees(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(AVM.CreateObjectFloat(DegNormalize(N)));
 end;
 
 function MathFactorial(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -1353,6 +1442,26 @@ begin
       AResult := AArguments[I];
 end;
 
+function MathInRange(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(Hash('BOOLEAN'))));
+  PBoolean(AResult.Data)^ := (AArguments[0].Compare(AArguments[1]) > -1) and (AArguments[0].Compare(AArguments[2]) < 1);
+end;
+
+function MathEnsureRange(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := AArguments[0];
+
+  if AArguments[0].Compare(AArguments[1]) < 0 then
+    AResult := AArguments[1]
+  else if AArguments[0].Compare(AArguments[2]) > 0 then
+    AResult := AArguments[2];
+end;
+
 procedure RegisterStdMath(AVM: TTopazVirtualMachineBase);
 var
   VM: TTopazXVirtualMachine absolute AVM;
@@ -1421,6 +1530,13 @@ var
       (Key: 'LOG'; Value: @MathLog),
       (Key: 'LOG2'; Value: @MathLog2),
       (Key: 'LOG10'; Value: @MathLog),
+      (Key: 'DEGTORAD'; Value: @MathDegToRad),
+      (Key: 'RADTODEG'; Value: @MathRadToDeg),
+      (Key: 'GRADTORAD'; Value: @MathGradToRad),
+      (Key: 'RADTOGRAD'; Value: @MathRadToGrad),
+      (Key: 'DEGTOGRAD'; Value: @MathDegToGrad),
+      (Key: 'GRADTODEG'; Value: @MathGradToDeg),
+      (Key: 'NORMALIZEDEGREES'; Value: @MathNormalizeDegrees),
       (Key: 'SIN'; Value: @MathSin),
       (Key: 'COS'; Value: @MathCos),
       (Key: 'TAN'; Value: @MathTan),
@@ -1525,15 +1641,23 @@ var
   end;
 
   procedure AddDoubleParameterFuncs;
+  var
+    I: SizeInt;
+  const
+    Funcs: TXFuncs = (
+      (Key: 'LOGN'; Value: @MathLogN),
+      (Key: 'HYPOT'; Value: @MathHypot)
+    );
   begin
     FuncProto := Default(TTopazFunctionPrototype);
     FuncProto.Flags := [fpfInbuilt];
-    FuncProto.ReturnXType := VM.BasicTypeByKind(okDouble);
+    FuncProto.ReturnXType := DType;
     FuncProto.AddParam('N', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
     FuncProto.AddParam('K', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
     FuncProto.UpdateHash;
 
-    AddFunc('LOGN', @MathLogN);
+    for I := Low(Funcs) to High(Funcs) do
+      AddFunc(Funcs[I].Key, Funcs[I].Value);
 
     FuncProto.Params.Properties[0].XType := VM.BasicTypeByKind(okLongWord);
     FuncProto.Params.Properties[1].XType := FuncProto.Params.Properties[0].XType;
@@ -1581,6 +1705,24 @@ var
       AddFunc(Funcs[I].Key, Funcs[I].Value);
   end;
 
+  procedure AddRangeFuncs;
+  begin
+    FuncProto := Default(TTopazFunctionPrototype);
+    FuncProto.Flags := [fpfInbuilt];
+    FuncProto.ReturnXType := VM.BasicTypeByKind(okAuto);
+    FuncProto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
+    FuncProto.AddParam('A', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
+    FuncProto.AddParam('B', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
+    FuncProto.UpdateHash;
+
+    AddFunc('ENSURERANGE', @MathEnsureRange);
+
+    FuncProto.ReturnXType := VM.BasicTypeByKind(okBoolean);
+    FuncProto.UpdateHash;
+
+    AddFunc('INRANGE', @MathInRange);
+  end;
+
 begin
   MathM := VM.Modules[Hash('CORE.MATH')];
   DType := TTopazXTypeFloat(VM.BasicTypeByKind(okDouble));
@@ -1590,6 +1732,7 @@ begin
   AddDoubleParameterFuncs;
   AddIntArrFuncs;
   AddAutoArrFuncs;
+  AddRangeFuncs;
 end;
 
 var
@@ -1815,6 +1958,7 @@ begin
 
   AddBasicTypes;
   AddGUIBase;
+  AddGUIEvents;
 
 end;
 

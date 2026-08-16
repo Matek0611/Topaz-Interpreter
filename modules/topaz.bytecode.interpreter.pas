@@ -262,6 +262,7 @@ type
   public
     constructor Create(AReturnType: TTopazXType); reintroduce;
 
+    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean
       ): Pointer; override;
     function Name: TTopazSourceString; override;
@@ -2053,8 +2054,8 @@ end;
 
 destructor TTopazXType.Destroy;
 begin
-  //if Assigned(FDefaultValue) and (FVM.GC.HasLiteral(FDefaultValue) > -1) then
-  //  FDefaultValue.Free;
+  if Assigned(FDefaultValue) and not FDefaultValue.IsCollectionEnabled then
+    FDefaultValue.Free;
 
   if Assigned(FTypeObject) then
     FTypeObject.Free;
@@ -2590,6 +2591,20 @@ begin
 
   FKind := okTask;
   FReturnType := AReturnType;
+end;
+
+function TTopazXTypeTask.CompatibileWith(const AType: TTopazXType
+  ): TTopazXTypeCompabilityLevel;
+begin
+  Result := tclDifferent;
+
+  if AType.Kind = Kind then begin
+    if Assigned(ReturnType) then begin
+      if Assigned(TTopazXTypeTask(AType).ReturnType) then
+        Result := ReturnType.CompatibileWith(TTopazXTypeTask(AType).ReturnType);
+    end else if not Assigned(TTopazXTypeTask(AType).ReturnType) then
+      Result := tclExact;
+  end;
 end;
 
 function TTopazXTypeTask.GetExternalPointer(AObject: TTopazXObject; out
@@ -5794,8 +5809,8 @@ end;
 
 procedure TTopazXTypeArrayData.Resize(ASize: SizeInt);
 var
-  old, i: SizeInt;
-  obj: TTopazXObject;
+  Old, i: SizeInt;
+  Obj: TTopazXObject;
 begin
   if ASize < 0 then exit;
 
@@ -5805,13 +5820,13 @@ begin
 
     SetLength(FArray, ASize);
   end else begin
-    old := Length(FArray);
+    Old := Length(FArray);
     SetLength(FArray, ASize);
-    obj := FHost.FTyp.DefaultValue;
+    Obj := FHost.FTyp.DefaultValue;
 
-    for i := old to ASize - 1 do begin
-      FArray[i] := obj;
-      FHost.AddChild(obj);
+    for i := Old to ASize - 1 do begin
+      FArray[i] := Obj;
+      FHost.AddChild(Obj);
     end;
   end;
 end;
@@ -8100,19 +8115,26 @@ var
   i: SizeInt;
   SelfSpacing: Byte;
   PCLvl: TTopazXTypeCompabilityLevel = tclExact;
+  TypArg, TypProto: TTopazXType;
 begin
   Result := focNo;
   SelfSpacing := SelfSpacingCond[fpfMethod in Prototype.Flags];
 
-  for i := SelfSpacing to Min(High(AArguments), High(FPrototype.Params.Properties)) do
-  case AArguments[i].Typ.WithoutRef(AArguments[i]).CompatibileWith(TTopazXType(FPrototype.Params.Properties[i - SelfSpacing].XType)) of
-    tclDifferent:
-      exit;
-    tclSimilar:
-      if FPrototype.Params.Properties[i - SelfSpacing].RefType = prfRef then
-        exit
-      else
-        PCLvl := tclSimilar;
+  for i := SelfSpacing to Min(High(AArguments), High(FPrototype.Params.Properties)) do begin
+    TypArg := AArguments[i].Typ.WithoutRef(AArguments[i]);
+    TypProto := TTopazXType(FPrototype.Params.Properties[i - SelfSpacing].XType);
+
+    if TypProto.IsAuto or TypArg.IsAuto then
+      PCLvl := tclSimilar
+    else case TypArg.CompatibileWith(TypProto) of
+      tclDifferent:
+        exit;
+      tclSimilar:
+        if FPrototype.Params.Properties[i - SelfSpacing].RefType = prfRef then
+          exit
+        else
+          PCLvl := tclSimilar;
+    end;
   end;
 
   if (Length(AArguments) - SelfSpacing > Length(FPrototype.Params.Properties)) and (FPrototype.Flags * [fpfVariadic, fpfMappedArgs] = []) then
@@ -9001,8 +9023,7 @@ begin
   HName := Hash(Name);
   AddArrayType(Name, Typ.NameHash, AState.CurrentModule);
   Typ := InternalGetXType(AState, HName);
-  Obj := TTopazXObject.Create(Typ);
-  Obj.Collector := FGC;
+  Obj := TTopazXObject.New(Self, Typ);
   TTopazXTypeArray(Typ).SetObjectItems(Obj, Args);
   InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
@@ -9019,8 +9040,7 @@ begin
 
   AState.Registers.A.Release(AState.Code[AState.Position].Source.First, Args);
 
-  Obj := TTopazXObject.Create(InternalGetXType(AState, TopazBasicHashAutoMap));
-  Obj.Collector := FGC;
+  Obj := TTopazXObject.New(Self, InternalGetXType(AState, TopazBasicHashAutoMap));
   TTopazXTypeMap(Obj.Typ).SetObjectItems(Obj, Args);
   InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
@@ -9037,8 +9057,7 @@ begin
 
   AState.Registers.A.Release(AState.Code[AState.Position].Source.First, Args);
 
-  Obj := TTopazXObject.Create(InternalGetXType(AState, TopazBasicHashMapArgsINTERNAL));
-  Obj.Collector := FGC;
+  Obj := TTopazXObject.New(Self, InternalGetXType(AState, TopazBasicHashMapArgsINTERNAL));
   TTopazXTypeMap(Obj.Typ.WithoutAlias).SetObjectItems(Obj, Args);
   InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
