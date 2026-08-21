@@ -146,6 +146,24 @@ type
 
   TTopazXTypes = class(specialize TTopazXClassIdentifiersMap<TTopazXType>);
 
+  { TTopazXTypeHolder }
+
+  TTopazXTypeHolder = class(TTopazXType)
+  public
+    constructor Create; override;
+
+    function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray
+      ): UnicodeString; override;
+    function Name: TTopazSourceString; override;
+    function TypeSize: SizeInt; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32
+      ): TTopazXObject; override;
+    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32
+      ): TTopazXObject; override;
+    function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean
+      ): TTopazXFunctionOverload; override;
+  end;
+
   { TTopazXTypeAlias }
 
   TTopazXTypeAlias = class(TTopazXType)
@@ -1664,6 +1682,15 @@ type
     property Namespaces: TTopazXNamespaces read FNamespaces;
   end;
 
+  { TTopazXNamespaces }
+
+  TTopazXNamespaces = class(specialize TTopazXClassIdentifiersMap<TTopazXNamespace>)
+  public
+    function EnsureNamespace(AVM: TTopazXVirtualMachine;
+      ANamespace: array of UnicodeString; AID: SizeInt = 0;
+      ACurrentNamespace: UnicodeString = ''): TTopazXNamespace;
+  end;
+
   { TTopazXVirtualMachineRunState }
 
   TTopazXVirtualMachineRunState = record
@@ -1696,8 +1723,6 @@ type
   end;
 
   PTopazXVirtualMachineRunState = ^TTopazXVirtualMachineRunState;
-
-  TTopazXNamespaces = class(specialize TTopazXClassIdentifiersMap<TTopazXNamespace>);
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
 
@@ -1814,6 +1839,7 @@ type
       constref AMsgs: TTopazHintDirectives; APos: TTopazSourcePosition);
     procedure ReportHint(AType: TTopazHintDirectiveKind;
       AElement, AFileName, AMsg: TTopazSourceString; APos: TTopazSourcePosition);
+    procedure LoadModule(ANamespace: array of UnicodeString; AFile, ASrc: UnicodeString);
   public
     constructor Create; override;
     destructor Destroy; override;
@@ -1867,6 +1893,11 @@ type
     procedure SendWarning(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
       APos: TTopazSourcePosition);
     function IsAsyncCodeRunning: Boolean; inline;
+
+    function ImportPackage(AName, APath: UnicodeString): Boolean; override;
+    function ImportModuleFromPackage(ANamespace: array of UnicodeString): Boolean; override;
+    function ImportModuleFromFile(ANamespace: array of UnicodeString;
+      APath: UnicodeString; AModuleID: UInt32 = 0): Boolean; override;
 
     property GlobalVarConst: TTopazXVarConstMap read FGlobalVarConst;
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
@@ -2057,8 +2088,11 @@ begin
   if Assigned(FDefaultValue) and not FDefaultValue.IsCollectionEnabled then
     FDefaultValue.Free;
 
-  if Assigned(FTypeObject) then
+  if Assigned(FTypeObject) then begin
+    FTypeObject.FData := nil;
+    FTypeObject.FTyp := nil;
     FTypeObject.Free;
+  end;
 
   FMembers.Free;
   FExtensions.Free;
@@ -2199,6 +2233,61 @@ end;
 function TTopazXType.IsArgumentStoreable: Boolean;
 begin
   Result := True;
+end;
+
+{ TTopazXTypeHolder }
+
+constructor TTopazXTypeHolder.Create;
+begin
+  inherited Create;
+
+  FKind := okType;
+end;
+
+function TTopazXTypeHolder.AsString(AObject: TTopazXObject;
+  var ASeen: TTopazXObjectArray): UnicodeString;
+begin
+  Result := '';
+
+  if Assigned(AObject) and Assigned(AObject.Data) then
+    Result := TTopazXType(AObject.Data).Name;
+end;
+
+function TTopazXTypeHolder.Name: TTopazSourceString;
+begin
+  Result := 'TYPE';
+end;
+
+function TTopazXTypeHolder.TypeSize: SizeInt;
+begin
+  Result := SizeOf(Pointer);
+end;
+
+function TTopazXTypeHolder.GetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32): TTopazXObject;
+var
+  StaticResult: TTopazXStaticObject absolute Result;
+begin
+  Result := nil;
+
+  if Assigned(ABase) and Assigned(ABase.Data) then begin
+    Result := TTopazXType(ABase.Data).GetMember(nil, ANameHash);
+
+    if not Assigned(Result) then
+      TTopazXType(ABase.Data).Extensions.FindOnly(ANameHash, StaticResult);
+  end;
+end;
+
+function TTopazXTypeHolder.GetSelfMember(ABase: TTopazXObject;
+  const ANameHash: UInt32): TTopazXObject;
+begin
+  Result := nil;
+end;
+
+function TTopazXTypeHolder.GetPropertyIndexer(ABase: TTopazXObject;
+  AGetter: Boolean): TTopazXFunctionOverload;
+begin
+  Result := nil;
 end;
 
 { TTopazXTypeAlias }
@@ -7290,6 +7379,11 @@ var
 begin
   Result := nil;
 
+  if not Assigned(ABase) then begin
+    // static methods?
+    exit;
+  end;
+
   id := FFields.GetFieldIndex(ANameHash);
   if id >= 0 then begin
     if FFields.Elements[id].IsPublic then
@@ -8448,6 +8542,39 @@ begin
   FNamespaces.Free;
 
   inherited Destroy;
+end;
+
+{ TTopazXNamespaces }
+
+function TTopazXNamespaces.EnsureNamespace(AVM: TTopazXVirtualMachine;
+  ANamespace: array of UnicodeString; AID: SizeInt;
+  ACurrentNamespace: UnicodeString): TTopazXNamespace;
+var
+  Name: TTopazSourceString;
+  NameHash: UInt32;
+  Module: TTopazXModule;
+begin
+  Result := nil;
+
+  if AID >= Length(ANamespace) then
+    exit;
+
+  Name := TopazUpperCase(ANamespace[AID]);
+
+  if ACurrentNamespace <> '' then
+    ACurrentNamespace += '.';
+  ACurrentNamespace += Name;
+
+  NameHash := Hash(Name);
+  if not FindOnly(NameHash, Result) then begin
+    Module := TTopazXModule.Create(AVM, '', ACurrentNamespace);
+    AVM.FModules[Hash(ACurrentNamespace)] := Module;
+    Result := TTopazXNamespace.Create(NameHash, Module);
+    Add(NameHash, Result);
+  end;
+
+  if AID + 1 < Length(ANamespace) then
+    Result := Result.Namespaces.EnsureNamespace(AVM, ANamespace, AID + 1, ACurrentNamespace);
 end;
 
 { TTopazXVirtualMachineRunState }
@@ -9769,23 +9896,34 @@ end;
 procedure TTopazXVirtualMachine.InitCoreModules;
 var
   CoreModule, NewModule: TTopazXModule;
+  CoreNsp: TTopazXNamespace;
+  NameHash: UInt32;
 begin
-  CoreModule := TTopazXModule.Create(Self, 'CORE', 'CORE');
-  Modules[Hash('CORE')] := CoreModule;
+  CoreModule := TTopazXModule.Create(Self, '', 'CORE');
+  NameHash := Hash('CORE');
+  Modules[NameHash] := CoreModule;
+  CoreNsp := TTopazXNamespace.Create(NameHash, CoreModule);
+  FNamespaces[NameHash] := CoreNsp;
   AddGlobalVariable(TTopazXConstant.Create('CORE', BasicTypeByKind(okModule), CoreModule.ModuleObject));
 
-  NewModule := TTopazXModule.Create(Self, 'CORE.MATH', 'CORE.MATH');
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.MATH');
+  NameHash := Hash('MATH');
   Modules[Hash('CORE.MATH')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
   CoreModule.AddVariable(TTopazXConstant.Create('MATH', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdMath(Self);
 
-  NewModule := TTopazXModule.Create(Self, 'CORE.REGEX', 'CORE.REGEX');
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.REGEX');
+  NameHash := Hash('REGEX');
   Modules[Hash('CORE.REGEX')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
   CoreModule.AddVariable(TTopazXConstant.Create('REGEX', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdRegex(Self);
 
-  NewModule := TTopazXModule.Create(Self, 'CORE.GUI', 'CORE.GUI');
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.GUI');
+  NameHash := Hash('GUI');
   Modules[Hash('CORE.GUI')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
   CoreModule.AddVariable(TTopazXConstant.Create('GUI', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdGUI(Self);
 end;
@@ -9793,6 +9931,7 @@ end;
 procedure TTopazXVirtualMachine.InitGlobals;
 begin
   // built-in managed types
+  AddGlobalType(TTopazXTypeHolder.Create);
   AddGlobalType(TTopazXTypeModule.Create);
   AddGlobalType(TTopazXTypeAuto.Create);
   AddGlobalType(TTopazXTypeTask.Create(nil));
@@ -9809,10 +9948,10 @@ begin
   AddGlobalType(TTopazXTypeFloat.Create(tfsDouble));
   AddGlobalType(TTopazXTypeFloat.Create(tfsCurrency));
   AddGlobalType(TTopazXTypeBoolean.Create);
-  AddGlobalType(TTopazXTypeChar.Create(false));
-  AddGlobalType(TTopazXTypeChar.Create(true));
-  AddGlobalType(TTopazXTypeCString.Create(false));
-  AddGlobalType(TTopazXTypeCString.Create(true));
+  AddGlobalType(TTopazXTypeChar.Create(False));
+  AddGlobalType(TTopazXTypeChar.Create(True));
+  AddGlobalType(TTopazXTypeCString.Create(False));
+  AddGlobalType(TTopazXTypeCString.Create(True));
   AddGlobalType(TTopazXTypeString.Create(tscAnsi));
   AddGlobalType(TTopazXTypeString.Create(tscWide));
   AddGlobalType(TTopazXTypeString.Create(tscUnicode));
@@ -10022,6 +10161,30 @@ begin
     AMsg += '.';
 
   SendWarning(wcNotification, AFileName, AMsg, APos);
+end;
+
+procedure TTopazXVirtualMachine.LoadModule(ANamespace: array of UnicodeString;
+  AFile, ASrc: UnicodeString);
+var
+  Nsp: TTopazXNamespace;
+  Parser: TTopazXParser;
+  Statements: TTopazStatements = nil;
+begin
+  Nsp := FNamespaces.EnsureNamespace(Self, ANamespace);
+  Nsp.Module.FLocation := AFile;
+
+  Parser := TTopazXParser.Create(Self);
+  try
+    Parser.Parse(AFile, ASrc, Statements, FLastError);
+  finally
+    Parser.Free;
+  end;
+
+  try
+    // ...
+  finally
+    Statements.Free;
+  end;
 end;
 
 constructor TTopazXVirtualMachine.Create;
@@ -10602,6 +10765,89 @@ end;
 function TTopazXVirtualMachine.IsAsyncCodeRunning: Boolean;
 begin
   Result := FAsyncCallCount > 0;
+end;
+
+function TTopazXVirtualMachine.ImportPackage(AName, APath: UnicodeString
+  ): Boolean;
+begin
+  Result := FPackages.HasPackage(AName);
+
+  if Result then
+    exit;
+
+  Result := FPackages.LoadPackage(ConcatPaths([APath, AName, 'package.tpk']));
+
+  if not Result then
+    Result := FPackages.LoadPackage(ConcatPaths([FPackages.Path, AName, 'package.tpk']));
+
+  if Result then
+    FModules[Hash(TopazUpperCase(AName))] := TTopazXModule.Create(Self, APath, '');
+end;
+
+function TTopazXVirtualMachine.ImportModuleFromPackage(
+  ANamespace: array of UnicodeString): Boolean;
+var
+  I: SizeInt;
+  Pkg, Src, MName, FName: TTopazSourceString;
+begin
+  Pkg := TopazUpperCase(ANamespace[0]);
+  Result := FModules.FindOnly(Hash(Pkg));
+
+  MName := '';
+  for I := 1 to High(ANamespace) do begin
+    MName += ANamespace[I];
+    if I < High(ANamespace) then
+      MName += '.';
+  end;
+
+  if Result and FPackages.LoadModuleSource(Pkg, MName, FName, Src) then
+    LoadModule(ANamespace, FName, Src);
+end;
+
+function TTopazXVirtualMachine.ImportModuleFromFile(
+  ANamespace: array of UnicodeString; APath: UnicodeString; AModuleID: UInt32
+  ): Boolean;
+var
+  Nsp, FileName, Src: UnicodeString;
+  I: SizeInt;
+  SS: TStringStream;
+begin
+  Result := False;
+  Nsp := '';
+
+  for I := Low(ANamespace) to High(ANamespace) do begin
+    Nsp += ANamespace[I];
+    if I < High(ANamespace) then
+      Nsp += '.';
+  end;
+
+  if TopazUpperCase(ANamespace[0]) = 'CORE' then
+    exit(FModules.FindOnly(Hash(TopazUpperCase(Nsp))));
+
+  FileName := Nsp + '.tpz';
+
+  if not DirectoryExists(APath) then
+    APath := ConcatPaths([FModules[AModuleID].Location, APath]);
+
+  FileName := ConcatPaths([APath, FileName]);
+  Result := FileExists(FileName);
+
+  if not Result then
+    exit;
+
+  try
+    SS := TStringStream.Create();
+    try
+      SS.LoadFromFile(FileName{%H-});
+      Src := SS.UnicodeDataString;
+    finally
+      SS.Free;
+    end;
+  except
+    exit;
+  end;
+
+  LoadModule(ANamespace, FileName, Src);
 end;
 
 { TTopazXVirtualMachineDebugState }

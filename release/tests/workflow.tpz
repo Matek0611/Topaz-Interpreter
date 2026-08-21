@@ -30,7 +30,7 @@ if a then -a else not a;
 
 // while
 a := 10;
-//while a do a -= 1;
+while a do a -= 1;
 
 // exit code
 exit* 0;

@@ -273,6 +273,11 @@ type
 
     procedure HandleBreakpoint(AState: Pointer); virtual;
 
+    function ImportPackage(AName, APath: UnicodeString): Boolean; virtual;
+    function ImportModuleFromPackage(ANamespace: array of UnicodeString): Boolean; virtual;
+    function ImportModuleFromFile(ANamespace: array of UnicodeString;
+      APath: UnicodeString; AModuleID: UInt32 = 0): Boolean; virtual;
+
     property FunctionPrototype[const AID: UInt64]: PTopazFunctionPrototype read GetFunctionPrototype write SetFunctionPrototype;
     property OptimizationLevel: TTopazOptimizationLevel read FOptimizationLevel write FOptimizationLevel;
   end;
@@ -947,6 +952,25 @@ end;
 procedure TTopazVirtualMachineBase.HandleBreakpoint(AState: Pointer);
 begin
   //
+end;
+
+function TTopazVirtualMachineBase.ImportPackage(AName, APath: UnicodeString
+  ): Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.ImportModuleFromPackage(
+  ANamespace: array of UnicodeString): Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.ImportModuleFromFile(
+  ANamespace: array of UnicodeString; APath: UnicodeString; AModuleID: UInt32
+  ): Boolean;
+begin
+  Result := False;
 end;
 
 { TTopazStackStrace }

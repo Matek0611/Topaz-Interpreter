@@ -42,7 +42,7 @@ type
     recConstantAssigned, recInvalidUnary, recInvalidBinary, recInvalidLocalParam,
     recArgumentStackOverflow,
     recInvalidFunctionCall, recFunctionCall, recFunctionCallInside, recInvalidTypeCast,
-    recInvalidPackageSource, recPackageLoaded, recIncompatibilePackage
+    recInvalidPackage, recInvalidPackageSource, recPackageLoaded, recIncompatibilePackage
   );
 
   TTopazWarningCode = (
@@ -171,6 +171,7 @@ begin
   TopazRuntimeErrorNames[recFunctionCall] := 'Call to function "%s" resulted in error (%d): %s';
   TopazRuntimeErrorNames[recFunctionCallInside] := 'The call to function "%s" failed.';
   TopazRuntimeErrorNames[recInvalidTypeCast] := 'Invalid "%s" type cast.';
+  TopazRuntimeErrorNames[recInvalidPackage] := 'Package "%s" could not be located and loaded.';
   TopazRuntimeErrorNames[recInvalidPackageSource] := 'Package source could not be loaded correctly.';
   TopazRuntimeErrorNames[recPackageLoaded] := 'The package "%s" is already loaded.';
   TopazRuntimeErrorNames[recIncompatibilePackage] := 'The package "%s" version %s is incompatible with the current Topaz environment configuration.';
@@ -292,6 +293,7 @@ begin
   TopazRuntimeErrorNames[recFunctionCall] := 'Wywołanie funkcji „%s” zakończyło się błędem (%d): %s';
   TopazRuntimeErrorNames[recFunctionCallInside] := 'Wywołanie funkcji „%s” nie powiodło się.';
   TopazRuntimeErrorNames[recInvalidTypeCast] := 'Nieprawidłowe rzutowanie typu „%s”.';
+  TopazRuntimeErrorNames[recInvalidPackage] := 'Nie udało się odnaleźć i załadować pakietu „%s”.';
   TopazRuntimeErrorNames[recInvalidPackageSource] := 'Źródło pakietu nie może zostać poprawnie załadowane.';
   TopazRuntimeErrorNames[recPackageLoaded] := 'Pakiet „%s” jest już załadowany.';
   TopazRuntimeErrorNames[recIncompatibilePackage] := 'Pakiet „%s” w wersji %s jest niekompatybilny z obecną konfiguracją środowiska Topaza.';

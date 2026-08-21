@@ -136,12 +136,13 @@ type
     procedure AddPackage(APackage: TTopazPackage);
     procedure RemovePackage(AName: TTopazSourceString);
     function GetPackage(AName: TTopazSourceString; out APackage: TTopazPackage): Boolean;
+    function HasPackage(AName: TTopazSourceString): Boolean;
     function LoadPackage(AFileName: TTopazSourceString): Boolean;
     procedure UpdatePackages;
     function Check(APackage: TTopazPackage): Boolean;
 
     function LoadModuleSource(APackageName, AModuleName: TTopazSourceString;
-      out ASourceCode: TTopazSourceString): Boolean;
+      out AFileName, ASourceCode: TTopazSourceString): Boolean;
     procedure LoadCompressedSet(AFileName: TTopazSourceString);
 
     property Path: TTopazSourceString read FPath write FPath;
@@ -333,19 +334,19 @@ end;
 class function TTopazPackage.Load(AFileName, ASourceCode: UnicodeString; out
   APackage: TTopazPackage): Boolean;
 var
-  lex: TTopazSourceLexer;
-  lexdata: TTopazSourceLexerData;
-  token: TTopazSourceToken;
-  lparts: UInt8 = 0;
+  Lex: TTopazSourceLexer;
+  Lexdata: TTopazSourceLexerData;
+  Token: TTopazSourceToken;
+  LParts: UInt8 = 0;
 
   function KindsToString(AKinds: TTopazSourceTokenKinds): TTopazSourceString; inline;
   var
-    stk: TTopazSourceTokenKind;
+    Stk: TTopazSourceTokenKind;
   begin
     Result := '';
 
-    for stk in AKinds do
-      Result += TTopazSourceString(stk) + '|';
+    for Stk in AKinds do
+      Result += TTopazSourceString(Stk) + '|';
 
     if Result[High(Result)] = '|' then
       Delete(Result, High(Result), 1);
@@ -353,21 +354,21 @@ var
 
   procedure NextToken; inline;
   begin
-    token := lex.NextToken;
+    Token := Lex.NextToken;
 
-    while token.Kind = stkDocComment do
-      token := lex.NextToken;
+    while Token.Kind = stkDocComment do
+      Token := Lex.NextToken;
   end;
 
   function CheckToken(AKinds: TTopazSourceTokenKinds): Boolean; inline;
   begin
-    Result := token.Kind in AKinds;
+    Result := Token.Kind in AKinds;
   end;
 
   procedure ExpectToken(AKinds: TTopazSourceTokenKinds); inline;
   begin
     if not CheckToken(AKinds) then
-      raise ETopazSyntaxError.Create(token.StartPos, token.EndPos, secExpected, [KindsToString(AKinds), TTopazSourceString(token.Kind)]);
+      raise ETopazSyntaxError.Create(Token.StartPos, Token.EndPos, secExpected, [KindsToString(AKinds), TTopazSourceString(Token.Kind)]);
   end;
 
   procedure SkipSemicolon; inline;
@@ -390,27 +391,27 @@ var
     Result := '';
 
     ExpectToken([stkChar, stkString, stkEnhancedString]);
-    if token.Kind = stkChar then
-      Result := WideChar(StrToIntDef(token.Term{%H-}, 0))
+    if Token.Kind = stkChar then
+      Result := WideChar(StrToIntDef(Token.Term{%H-}, 0))
     else
-      Result := token.Term;
+      Result := Token.Term;
     NextToken;
 
     while CheckToken([stkPlus]) do begin
       NextToken;
       ExpectToken([stkChar, stkString, stkEnhancedString]);
-      if token.Kind = stkChar then
-        Result += WideChar(StrToIntDef(token.Term{%H-}, 0))
+      if Token.Kind = stkChar then
+        Result += WideChar(StrToIntDef(Token.Term{%H-}, 0))
       else
-        Result += token.Term;
+        Result += Token.Term;
       NextToken;
     end;
   end;
 
   procedure DeclaredItemCheck(const AID: UInt8; AName: TTopazSourceString);
   begin
-    if (lparts and AID) = AID then
-      raise ETopazSyntaxError.Create(token.StartPos, token.EndPos, secDuplicateIdentifier, [AName]);
+    if (LParts and AID) = AID then
+      raise ETopazSyntaxError.Create(Token.StartPos, Token.EndPos, secDuplicateIdentifier, [AName]);
 
     NextToken;
   end;
@@ -421,17 +422,17 @@ var
     SkipAssign;
 
     if not APackage.FVersion.Change(AnsiString(GetString)) then
-      raise ETopazSyntaxError.Create(token.StartPos, token.EndPos, secIllegalExpression, []);
+      raise ETopazSyntaxError.Create(Token.StartPos, Token.EndPos, secIllegalExpression, []);
   end;
 
   procedure AnalyzeCompatibility; inline;
   var
-    rver: TStringArray;
+    RVer: TStringArray;
   begin
     DeclaredItemCheck(2, 'compatibility');
 
     ExpectToken([stkLess, stkLessEqual, stkGreater, stkGreaterEqual, stkEqual, stkNotEqual, stkAssign]);
-    case token.Kind of
+    case Token.Kind of
       stkLess:
         APackage.FCompatibility.Requirement := drOlder;
       stkLessEqual:
@@ -447,34 +448,34 @@ var
     end;
     NextToken;
 
-    rver := AnsiString(GetString).Split(['.']);
+    RVer := AnsiString(GetString).Split(['.']);
 
-    if Length(rver) <> 2 then
-      raise ETopazSyntaxError.Create(token.StartPos, token.EndPos, secIllegalExpression, []);
+    if Length(RVer) <> 2 then
+      raise ETopazSyntaxError.Create(Token.StartPos, Token.EndPos, secIllegalExpression, []);
 
-    APackage.FCompatibility.Major := StrToUIntDef(rver[0], 0);
-    APackage.FCompatibility.Minor := StrToUIntDef(rver[1], 0);
+    APackage.FCompatibility.Major := StrToUIntDef(RVer[0], 0);
+    APackage.FCompatibility.Minor := StrToUIntDef(RVer[1], 0);
   end;
 
   procedure AnalyzeAuthors; inline;
   var
-    p: TTopazStringPair;
+    Pair: TTopazStringPair;
   begin
     DeclaredItemCheck(3, 'authors');
     SkipAssign;
 
-    while lex.TokensAvailable and not CheckToken([stkSemicolon]) do begin
-      p.Key := Trim(GetString);
-      p.Value := '';
+    while Lex.TokensAvailable and not CheckToken([stkSemicolon]) do begin
+      Pair.Key := Trim(GetString);
+      Pair.Value := '';
 
       if CheckToken([stkRoundLeft]) then begin
         NextToken;
-        p.Value := Trim(GetString);
+        Pair.Value := Trim(GetString);
         ExpectToken([stkRoundRight]);
         NextToken;
       end;
 
-      APackage.Authors.Add(p);
+      APackage.Authors.Add(Pair);
 
       if CheckToken([stkComma]) then
         NextToken;
@@ -491,26 +492,26 @@ var
 
   procedure AnalyzeReadme; inline;
   var
-    txt, fn: UnicodeString;
-    ss: TStringStream;
+    Txt, Fn: UnicodeString;
+    SS: TStringStream;
   begin
     DeclaredItemCheck(5, 'readme');
     SkipAssign;
 
-    txt := GetString;
-    fn := APackage.GetFullPath(txt);
+    Txt := GetString;
+    Fn := APackage.GetFullPath(Txt);
 
-    if FileExists(fn) then begin
-      ss := TStringStream.Create(fn);
+    if FileExists(Fn) then begin
+      SS := TStringStream.Create(Fn);
       try
-        ss.LoadFromFile(fn{%H-});
-        txt := ss.UnicodeDataString;
+        SS.LoadFromFile(Fn{%H-});
+        Txt := SS.UnicodeDataString;
       finally
-        ss.Free;
+        SS.Free;
       end;
     end;
 
-    APackage.Readme := txt;
+    APackage.Readme := Txt;
   end;
 
   procedure AnalyzeCategory; inline;
@@ -526,7 +527,7 @@ var
     DeclaredItemCheck(7, 'keywords');
     SkipAssign;
 
-    while lex.TokensAvailable and not CheckToken([stkSemicolon]) do begin
+    while Lex.TokensAvailable and not CheckToken([stkSemicolon]) do begin
       APackage.Keywords.Add(LowerCase(Trim(GetString)));
 
       if CheckToken([stkComma]) then
@@ -538,34 +539,34 @@ var
 
   procedure AnalyzeRequires; inline;
   var
-    dep: TTopazPackageDependency;
+    Dep: TTopazPackageDependency;
   begin
     DeclaredItemCheck(8, 'requires');
     SkipAssign;
 
     repeat
-      dep.Reset;
-      dep.Name := LowerCase(Trim(GetString));
+      Dep.Reset;
+      Dep.Name := LowerCase(Trim(GetString));
 
       if CheckToken([stkLess, stkLessEqual, stkGreater, stkGreaterEqual, stkEqual, stkNotEqual, stkAssign]) then begin
-        case token.Kind of
+        case Token.Kind of
           stkLess:
-            dep.Requirement := drOlder;
+            Dep.Requirement := drOlder;
           stkLessEqual:
-            dep.Requirement := drOlderEqual;
+            Dep.Requirement := drOlderEqual;
           stkGreater:
-            dep.Requirement := drNewer;
+            Dep.Requirement := drNewer;
           stkGreaterEqual:
-            dep.Requirement := drNewerEqual;
+            Dep.Requirement := drNewerEqual;
           stkEqual:
-            dep.Requirement := drEqual;
+            Dep.Requirement := drEqual;
           stkNotEqual:
-            dep.Requirement := drNotEqual;
+            Dep.Requirement := drNotEqual;
         end;
-        dep.Version := TTopazPackageVersion.Create(AnsiString(GetString));
+        Dep.Version := TTopazPackageVersion.Create(AnsiString(GetString));
       end;
 
-      APackage.Requires.Add(dep);
+      APackage.Requires.Add(Dep);
     until not CheckToken([stkComma]);
 
     if CheckToken([stkComma]) then
@@ -577,7 +578,7 @@ var
     DeclaredItemCheck(9, 'contains');
     SkipAssign;
 
-    while lex.TokensAvailable and not CheckToken([stkSemicolon]) do begin
+    while Lex.TokensAvailable and not CheckToken([stkSemicolon]) do begin
       APackage.Contains.Add(APackage.GetFullPath(Trim(GetString)));
 
       if CheckToken([stkComma]) then
@@ -588,14 +589,14 @@ var
   end;
 
 begin
-  Result := false;
+  Result := False;
   APackage := nil;
 
   try
-    lexdata := TTopazSourceLexerData.Create(nil);
-    lex := TTopazSourceLexer.Create(AFileName, ASourceCode);
+    Lexdata := TTopazSourceLexerData.Create(nil);
+    Lex := TTopazSourceLexer.Create(AFileName, ASourceCode);
     try
-      lex.Data := lexdata;
+      Lex.Data := Lexdata;
 
       NextToken;
       ExpectToken([stkPackage]);
@@ -603,19 +604,19 @@ begin
       NextToken;
       ExpectToken([stkIdentifier]);
 
-      APackage := TTopazPackage.Create(token.Term, ExtractFilePath(AFileName));
+      APackage := TTopazPackage.Create(Token.Term, ExtractFilePath(AFileName));
 
       NextToken;
       SkipSemicolon;
 
-      while lex.TokensAvailable and not CheckToken([stkNone, stkEOF]) do begin
+      while Lex.TokensAvailable and not CheckToken([stkNone, stkEOF]) do begin
         if CheckToken([stkEnd]) then begin
           NextToken;
           ExpectToken([stkDot]);
           break;
         end else begin
           ExpectToken([stkIdentifier]);
-          case TopazLowerCase(token.Term) of
+          case TopazLowerCase(Token.Term) of
             'version':
               AnalyzeVersion;
             'compatibility':
@@ -634,14 +635,14 @@ begin
               AnalyzeRequires;
             'contains':
               AnalyzeContains;
-            else raise ETopazSyntaxError.Create(token.StartPos, token.EndPos, secInvalidAssignment, []);
+            else raise ETopazSyntaxError.Create(Token.StartPos, Token.EndPos, secInvalidAssignment, []);
           end;
           SkipSemicolon;
         end;
       end;
     finally
-      lex.Free;
-      lexdata.Free;
+      Lex.Free;
+      Lexdata.Free;
     end;
 
     if APackage.Contains.Size = 0 then
@@ -658,7 +659,8 @@ end;
 
 procedure TTopazPackages.DeleteAt(AIndex: SizeInt);
 begin
-  if (AIndex < 0) or (AIndex >= Count) then exit;
+  if (AIndex < 0) or (AIndex >= Count) then
+    exit;
 
   Delete(FArray, AIndex, 1);
 end;
@@ -697,22 +699,22 @@ end;
 procedure TTopazInternalPackageManager.LoadPackageSource(AFileName, ASourceCode
   : UnicodeString);
 var
-  lpkg, cpkg: TTopazPackage;
+  LPkg, CPkg: TTopazPackage;
 begin
   try
-    if not TTopazPackage.Load(AFileName, ASourceCode, lpkg) then
+    if not TTopazPackage.Load(AFileName, ASourceCode, LPkg) then
       raise ETopazRuntimeError.Create(recInvalidPackageSource, []);
 
-    if FindPackage(lpkg.Name, cpkg) > -1 then
-      raise ETopazRuntimeError.Create(recPackageLoaded, [lpkg.Name]);
+    if FindPackage(LPkg.Name, CPkg) > -1 then
+      raise ETopazRuntimeError.Create(recPackageLoaded, [LPkg.Name]);
 
-    if not Check(lpkg) then
-      raise ETopazRuntimeError.Create(recIncompatibilePackage, [lpkg.Name, lpkg.Version.ToString]);
+    if not Check(LPkg) then
+      raise ETopazRuntimeError.Create(recIncompatibilePackage, [LPkg.Name, LPkg.Version.ToString]);
 
-    AddPackage(lpkg);
+    AddPackage(LPkg);
   except
-    if Assigned(lpkg) then
-      FreeAndNil(lpkg);
+    if Assigned(LPkg) then
+      FreeAndNil(LPkg);
 
     raise;
   end;
@@ -723,7 +725,6 @@ begin
   inherited Create;
 
   FPath := ExpandFileName(TOPAZ_DEFAULT_PACKAGES_PATH);
-
   FPackages := TTopazPackages.Create;
 end;
 
@@ -736,9 +737,9 @@ end;
 
 procedure TTopazInternalPackageManager.AddPackage(APackage: TTopazPackage);
 var
-  pkg: TTopazPackage;
+  Pkg: TTopazPackage;
 begin
-  if not Assigned(APackage) or GetPackage(APackage.Name, pkg) then
+  if not Assigned(APackage) or GetPackage(APackage.Name, Pkg) then
     exit;
 
   FPackages.Add(APackage);
@@ -747,9 +748,9 @@ end;
 
 procedure TTopazInternalPackageManager.RemovePackage(AName: TTopazSourceString);
 var
-  pkg: TTopazPackage;
+  Pkg: TTopazPackage;
 begin
-  FPackages.DeleteAt(FindPackage(AName, pkg));
+  FPackages.DeleteAt(FindPackage(AName, Pkg));
 end;
 
 function TTopazInternalPackageManager.GetPackage(AName: TTopazSourceString; out
@@ -758,10 +759,18 @@ begin
   Result := FindPackage(AName, APackage) > -1;
 end;
 
+function TTopazInternalPackageManager.HasPackage(AName: TTopazSourceString
+  ): Boolean;
+var
+  Pkg: TTopazPackage;
+begin
+  Result := FindPackage(AName, Pkg) > -1;
+end;
+
 function TTopazInternalPackageManager.LoadPackage(AFileName: TTopazSourceString
   ): Boolean;
 var
-  ss: TStringStream;
+  SS: TStringStream;
 begin
   Result := FileExists(AFileName);
 
@@ -769,47 +778,47 @@ begin
     exit;
 
   try
-    ss := TStringStream.Create('');
+    SS := TStringStream.Create('');
     try
-      ss.LoadFromFile(AFileName{%H-});
-      LoadPackageSource(AFileName, ss.UnicodeDataString);
+      SS.LoadFromFile(AFileName{%H-});
+      LoadPackageSource(AFileName, SS.UnicodeDataString);
     finally
-      ss.Free;
+      SS.Free;
     end;
   except
-    exit(false);
+    exit(False);
   end;
 end;
 
 procedure TTopazInternalPackageManager.UpdatePackages;
 var
-  srec: TSearchRec;
-  pth, dpath: UnicodeString;
+  SRec: TSearchRec;
+  Pth, DPath: UnicodeString;
 begin
-  pth := IncludeTrailingPathDelimiter(FPath);
+  Pth := IncludeTrailingPathDelimiter(FPath);
 
-  if FindFirst(AnsiString(pth) + '*', faDirectory, srec) <> 0 then
+  if FindFirst(AnsiString(Pth) + '*', faDirectory, SRec) <> 0 then
     exit;
 
   try
     repeat
-      dpath := {%H-}ExpandFileName(ConcatPaths([pth, srec{%H-}.Name, 'package.tpk']));
+      DPath := {%H-}ExpandFileName(ConcatPaths([Pth, SRec{%H-}.Name, 'package.tpk']));
 
-      if FileExists(dpath) and not ((srec{%H-}.Name = '.') or (srec{%H-}.Name = '..')) then
-        LoadPackage(dpath);
-    until FindNext(srec) <> 0;
+      if FileExists(DPath) and not ((SRec{%H-}.Name = '.') or (SRec{%H-}.Name = '..')) then
+        LoadPackage(DPath);
+    until FindNext(SRec) <> 0;
   finally
-    FindClose(srec);
+    FindClose(SRec);
   end;
 end;
 
 function TTopazInternalPackageManager.Check(APackage: TTopazPackage): Boolean;
 var
-  i: SizeInt;
-  pkg: TTopazPackage;
-  cmp: TValueRelationship;
+  I: SizeInt;
+  Pkg: TTopazPackage;
+  Cmp: TValueRelationship;
 begin
-  Result := false;
+  Result := False;
 
   if not Assigned(APackage) then
     exit;
@@ -819,23 +828,23 @@ begin
   if not Result then
     exit;
 
-  for i := 0 to APackage.Requires.Size-1 do
-    if FindPackage(APackage.Requires[i].Name, pkg) > -1 then begin
-      cmp := APackage.Requires[i].Version.Compare(APackage.Version);
+  for I := 0 to APackage.Requires.Size-1 do
+    if FindPackage(APackage.Requires[I].Name, Pkg) > -1 then begin
+      Cmp := APackage.Requires[I].Version.Compare(APackage.Version);
 
-      case APackage.Requires[i].Requirement of
+      case APackage.Requires[I].Requirement of
         drOlder:
-          Result := cmp = -1;
+          Result := Cmp = -1;
         drOlderEqual:
-          Result := cmp <= 0;
+          Result := Cmp <= 0;
         drNewer:
-          Result := cmp = 1;
+          Result := Cmp = 1;
         drNewerEqual:
-          Result := cmp >= 0;
+          Result := Cmp >= 0;
         drEqual:
-          Result := cmp = 0;
+          Result := Cmp = 0;
         drNotEqual:
-          Result := cmp <> 0;
+          Result := Cmp <> 0;
       end;
 
       if not Result then
@@ -843,69 +852,72 @@ begin
     end else exit(False);
 end;
 
-function TTopazInternalPackageManager.LoadModuleSource(APackageName, AModuleName
-  : TTopazSourceString; out ASourceCode: TTopazSourceString): Boolean;
+function TTopazInternalPackageManager.LoadModuleSource(APackageName,
+  AModuleName: TTopazSourceString; out AFileName,
+  ASourceCode: TTopazSourceString): Boolean;
 var
-  i: SizeInt;
-  pkg: TTopazPackage = nil;
-  pth: String;
-  paths: array of String = nil;
-  srec: TSearchRec;
-  ss: TStringStream = nil;
+  I: SizeInt;
+  Pkg: TTopazPackage = nil;
+  Pth: String;
+  Paths: array of String = nil;
+  SRec: TSearchRec;
+  SS: TStringStream = nil;
 
   procedure PushPath(APath: String);
   begin
-    SetLength(paths, Length(paths) + 1);
-    paths[High(paths)] := APath;
+    SetLength(Paths, Length(Paths) + 1);
+    Paths[High(Paths)] := APath;
   end;
 
   function PopPath: String;
   begin
-    Result := paths[High(paths)];
-    Delete(paths, High(paths), 1);
+    Result := Paths[High(Paths)];
+    Delete(Paths, High(Paths), 1);
   end;
 
 begin
   Result := False;
   ASourceCode := '';
+  AFileName := '';
 
-  if FindPackage(APackageName, pkg) < 0 then
+  if FindPackage(APackageName, Pkg) < 0 then
     exit;
 
-  for i := pkg.Contains.Size - 1 downto 0 do
-    PushPath(String(pkg.Contains[i]));
+  for I := Pkg.Contains.Size - 1 downto 0 do
+    PushPath(String(Pkg.Contains[I]));
 
-  while Length(paths) > 0 do begin
-    pth := PopPath;
+  while Length(Paths) > 0 do begin
+    Pth := PopPath;
 
-    if FindFirst(pth + '*.*', faAnyFile, srec) = 0 then
+    if FindFirst(Pth + '*.*', faAnyFile, SRec) = 0 then
     try
       repeat
-        if (srec.Name = '.') or (srec.Name = '..') then
+        if (SRec.Name = '.') or (SRec.Name = '..') then
           continue;
 
-        if (srec.Attr and faDirectory) <> 0 then
-          PushPath(pth + srec.Name + PathDelim)
-        else if TopazLowerCase(ExtractFileName(UnicodeString(pth) + srec{%H-}.Name)) = TopazLowerCase(AModuleName + '.tpz') then begin
-          ss := TStringStream.Create('');
+        if (SRec.Attr and faDirectory) <> 0 then
+          PushPath(Pth + SRec.Name + PathDelim)
+        else if TopazLowerCase(ExtractFileName(UnicodeString(Pth) + SRec{%H-}.Name)) = TopazLowerCase(AModuleName + '.tpz') then begin
+          SS := TStringStream.Create('');
           try
-            ss.LoadFromFile(ExtractFileName(pth + srec.Name));
-            ASourceCode := ss.UnicodeDataString;
+            AFileName := ConcatPaths([Pth, SRec.Name]);
+            SS.LoadFromFile(AFileName);
+            ASourceCode := SS.UnicodeDataString;
             Result := True;
+            exit;
           except
-            on e: Exception do begin
-              Result := False;
-              ASourceCode := '';
-              break;
-            end;
+            Result := False;
+            ASourceCode := '';
+            AFileName := '';
+            break;
           end;
         end;
-      until FindNext(srec) <> 0;
+      until FindNext(SRec) <> 0;
     finally
-      FindClose(srec);
+      FindClose(SRec);
 
-      if Assigned(ss) then
-        FreeAndNil(ss);
+      if Assigned(SS) then
+        FreeAndNil(SS);
     end;
 
     if Result then

@@ -212,7 +212,7 @@ type
   TTopazXEmitterExpressionAnalysis = function (const AExpr: TTopazExpression;
     var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult of object;
   TTopazXEmitterStatementAnalysis = procedure (const AStmt: TTopazStatement;
-      var AState: TTopazXEmitterState) of object;
+    var AState: TTopazXEmitterState) of object;
 
   { TTopazXEmitter }
 
@@ -300,6 +300,8 @@ type
     procedure AnalyzeFeatureDeclStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     procedure AnalyzeComponentDeclStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeUseDeclStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
 
     procedure InitTables;
@@ -1853,7 +1855,10 @@ begin
     repeat
       Part := TTopazUseStatement(Result).AddPart;
 
-      case FCurrent.Kind of
+      if not Match([stkPackage, stkModule, stkIdentifier]) then
+        raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secIllegalExpression, []);
+
+      case FPrevious.Kind of
         stkPackage:
           Part.Kind := spkPackage;
         stkModule:
@@ -1867,42 +1872,49 @@ begin
         raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
 
       Part.Namespace.Add(FPrevious);
-      while Match([stkDot]) do begin
-        Expect(stkIdentifier);
-        if IsBuiltInType(FPrevious.Term) then
-          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
-        Part.Namespace.Add(FPrevious);
-      end;
 
-      if Match([stkRoundLeft]) then begin
-        if Match([stkAsterisk]) then
-          Part.Elements.Add(TTopazSourceTokenPair.Create(FPrevious, FPrevious))
-        else repeat
+      if Part.Kind <> spkPackage then begin
+        while Match([stkDot]) do begin
           Expect(stkIdentifier);
-          N := FPrevious;
 
-          if Match([stkAs]) then begin
+          if IsBuiltInType(FPrevious.Term) then
+            raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
+
+          Part.Namespace.Add(FPrevious);
+        end;
+
+        if Match([stkRoundLeft]) then begin
+          if Match([stkAsterisk]) then
+            Part.Elements.Add(TTopazSourceTokenPair.Create(FPrevious, FPrevious))
+          else repeat
             Expect(stkIdentifier);
-            A := FPrevious;
-          end else A := Default(TTopazSourceToken);
+            N := FPrevious;
 
-          if IsBuiltInType(A.Term) then
-            raise ETopazSyntaxError.Create(A.StartPos, A.EndPos, secReservedName, [A.Term]);
-          if IsBuiltInType(N.Term) then
-            raise ETopazSyntaxError.Create(N.StartPos, N.EndPos, secReservedName, [N.Term]);
+            if Match([stkAs]) then begin
+              Expect(stkIdentifier);
+              A := FPrevious;
+            end else A := Default(TTopazSourceToken);
 
-          Part.Elements.Add(TTopazSourceTokenPair.Create(N, A));
-        until not Match([stkComma]);
+            if IsBuiltInType(A.Term) then
+              raise ETopazSyntaxError.Create(A.StartPos, A.EndPos, secReservedName, [A.Term]);
+            if IsBuiltInType(N.Term) then
+              raise ETopazSyntaxError.Create(N.StartPos, N.EndPos, secReservedName, [N.Term]);
 
-        Expect(stkRoundRight);
-      end else if Match([stkAs]) then begin
-        Expect(stkIdentifier);
-        if IsBuiltInType(FPrevious.Term) then
-          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
-        Part.NamespaceAlias := TopazUpperCase(FPrevious.Term);
+            Part.Elements.Add(TTopazSourceTokenPair.Create(N, A));
+          until not Match([stkComma]);
+
+          Expect(stkRoundRight);
+        end else if Match([stkAs]) then begin
+          Expect(stkIdentifier);
+
+          if IsBuiltInType(FPrevious.Term) then
+            raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
+
+          Part.NamespaceAlias := TopazUpperCase(FPrevious.Term);
+        end;
       end;
 
-      if Match([stkIn]) then begin
+      if (Part.Kind <> spkNormal) and Match([stkIn]) then begin
         Match([stkString]);
         Part.Path := FPrevious.Term;
 
@@ -1912,7 +1924,6 @@ begin
     until not Match([stkComma]);
 
     Expect(stkSemicolon);
-
     Result.EndPos := FPrevious.EndPos;
   except
     on e: Exception do begin
@@ -1933,22 +1944,27 @@ begin
 
   try
     CS.Value := ElmtExpression(false);
-
     Expect(stkOf);
 
     while not Match([stkEnd]) and not Assigned(CS.DefaultCase) do begin
       if Match([stkElse]) then begin
-        if Match([stkSemicolon]) then Stmt := nil
-        else Stmt := StmtDeclaration();
+        if Match([stkSemicolon]) then
+          Stmt := nil
+        else
+          Stmt := StmtDeclaration();
+
         CS.DefaultCase := TTopazCaseStatementPart.Create(nil, Stmt);
       end else begin
-        Expr := ElmtExpressions(false, []);
+        Expr := ElmtExpressions(False, []);
 
         //for Expr
 
         Expect(stkColon);
-        if Match([stkSemicolon]) then Stmt := nil
-        else Stmt := StmtDeclaration();
+        if Match([stkSemicolon]) then
+          Stmt := nil
+        else
+          Stmt := StmtDeclaration();
+
         CS.Cases.Add(TTopazCaseStatementPart.Create(Expr, Stmt));
         Expr := nil;
       end;
@@ -3864,7 +3880,8 @@ begin
 
   AState.PushStoredAsArgument(False);
   AnalyzeExpression(TTopazExpressionStatement(AStmt).Expression, AState);
-  AState.Code[High(AState.Code)].HasBreakpoint := AStmt.Breakpoint;
+  if Length(AState.Code) > 0 then
+    AState.Code[High(AState.Code)].HasBreakpoint := AStmt.Breakpoint;
   AState.PopStoredAsArgument;
 end;
 
@@ -4740,6 +4757,38 @@ begin
 
 end;
 
+procedure TTopazXEmitter.AnalyzeUseDeclStatement(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState);
+var
+  Use: TTopazUseStatement absolute AStmt;
+  Nsp: array of UnicodeString = nil;
+  I, J: SizeInt;
+  Part: TTopazUseStatementPart;
+begin
+  for I := 0 to Use.Parts.Count - 1 do begin
+    Part := Use.Parts[I];
+
+    if Part.Kind <> spkPackage then begin
+      SetLength(Nsp, Part.Namespace.Count);
+
+      for J := Low(Nsp) to High(Nsp) do
+        Nsp[J] := Part.Namespace[J].Term;
+    end;
+
+    case Part.Kind of
+      spkPackage:
+        if not VM.ImportPackage(Part.Namespace.First.Term, Part.Path) then
+          raise ETopazRuntimeError.Create(Ord(recInvalidPackage), [Part.Namespace.First.Term], True);
+      spkModule:
+        if not VM.ImportModuleFromFile(Nsp, Part.Path, AState.ModuleID) then
+          raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
+      spkNormal:
+        if not VM.ImportModuleFromPackage(Nsp) then
+          raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
+    end;
+  end;
+end;
+
 procedure TTopazXEmitter.InitTables;
 begin
   FExpressionAnalysisTable[ekLiteral] := @AnalyzeLiteralExpression;
@@ -4769,6 +4818,7 @@ begin
   FStatementAnalysisTable[skRecordUnionDecl] := @AnalyzeRecordUnionDeclStatement;
   FStatementAnalysisTable[skFeatureDecl] := @AnalyzeFeatureDeclStatement;
   FStatementAnalysisTable[skComponentDecl] := @AnalyzeComponentDeclStatement;
+  FStatementAnalysisTable[skUse] := @AnalyzeUseDeclStatement;
 end;
 
 procedure TTopazXEmitter.OptimizeByteCode(var ACode: TTopazXRuntimeCode);

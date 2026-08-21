@@ -378,10 +378,10 @@ begin
   //    //Focusable := False;
   //    Topmost := True;
   //    //Base.Box.Padding.Top := 20;
-  //    //Border.Style := wbsUtility;
+  //    //Border.Style := wbsDialog;
   //    //Border.Color := $FA00AA55;
   //    //Border.Color := 0;
-  //    Color := $ffffff99;
+  //    //Color := $ffffff99;
   //    //Opacity := 250;
   //    Effects := [weBlur, weDark, weBackdrop];
   //    //Effects += [weTaskbarInvisible];
