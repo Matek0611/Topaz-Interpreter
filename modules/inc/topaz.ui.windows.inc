@@ -7598,12 +7598,17 @@ begin
   Result := (AColor shr 16) or (AColor and $FF00) or ((AColor and $FF) shl 16);
 end;
 
-function DescaleValue(AHandle: HWND; AValue: Double): Double;
+function DescaleValue(AHandle: HWND; AValue: Double): Double; overload;
 begin
   Result := AValue;
 
   if Assigned(GetDpiForWindow) then
     Result := 96 / GetDpiForWindow(AHandle) * AValue;
+end;
+
+function DescaleValue(AHandle: HWND; AValue: Int64): Int64; overload;
+begin
+  Result := Round(DescaleValue(AHandle, Double(AValue)));
 end;
 
 function IsWindowMaximized(AHandle: HWND): Boolean;
@@ -7816,7 +7821,7 @@ begin
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.EndPaint;
       end;
 
-      InvalidateRect(Self^.Base.Handle, nil, False);
+      //InvalidateRect(AHandle, nil, False);
       exit(0);
     end;
     WM_NCCALCSIZE:
@@ -7885,6 +7890,7 @@ begin
       EventEx := TTopazUIEvent.Create(uieMouseMove, Self);
       UpdateEventMousePosition;
       Self^.Base.SendEvent(EventEx);
+      // InvalidateRect(AHandle, nil, False);
     end;
     WM_NCACTIVATE: begin
       if Assigned(Self) and not Self^.Focusable then
@@ -7917,9 +7923,8 @@ begin
       EventEx.LocalOrigin := EventEx.GlobalOrigin;
       Self^.Base.SendEvent(EventEx);
     end;
-    WM_SIZE, WM_SIZING: begin
+    WM_SIZE, WM_SIZING: if AWParam <> SIZE_MINIMIZED then begin
       GetClientRect(AHandle, WRect);
-
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Resize(WRect.Width, WRect.Height);
 
       InvalidateRect(AHandle, WRect, True);
@@ -8503,8 +8508,27 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   end;
 
   procedure UpdateBoxBounds; inline;
+  var
+    R: TRect;
+    Style, ExStyle: DWORD;
   begin
+    R.Left := 0;
+    R.Top := 0;
+    R.Right := ScaleValue(Base.Box.Width);
+    R.Bottom := ScaleValue(Base.Box.Height);
 
+    Style := GetWindowLong(Base.Handle, GWL_STYLE);
+    ExStyle := GetWindowLong(Base.Handle, GWL_EXSTYLE);
+
+    AdjustWindowRectEx(R, Style, False, ExStyle);
+
+    SetWindowPos(
+      Base.Handle, 0,
+      ScaleValue(Base.Box.Left), ScaleValue(Base.Box.Top),
+      R.Right - R.Left,
+      R.Bottom - R.Top,
+      SWP_NOZORDER or SWP_NOACTIVATE or SWP_NOCOPYBITS
+    );
   end;
 
   procedure UpdateBoxPadding; inline;
@@ -8703,6 +8727,11 @@ begin
     ParentWndRect.Top + (ParentWndRect.Height - ChildWndRect.Height) div 2
   );
   SetWindowPos(Base.Handle, 0, NewPos.X, NewPos.Y, 0, 0, SWP_NOZORDER or SWP_NOSIZE);
+
+  Base.Box.Left := DescaleValue(Base.Handle, NewPos.X);
+  Base.Box.Top := DescaleValue(Base.Handle, NewPos.Y);
+  Base.Box.Width := DescaleValue(Base.Handle, ChildWndRect.Width);
+  Base.Box.Height := DescaleValue(Base.Handle, ChildWndRect.Height);
 end;
 
 procedure TTopazUIWindow.Show;
@@ -8727,6 +8756,8 @@ var
   DC: HDC;
   DHandle: HWND;
 begin
+  Animations := TTopazUIAnimationManager.Create;
+
   Terminated := False;
 
   DHandle := GetDesktopWindow;
@@ -8742,6 +8773,7 @@ end;
 
 procedure TTopazUIApplication.Done;
 begin
+  Animations.Free;
   ClearWindows;
   DestroyWindow(Handle);
 end;
@@ -8753,6 +8785,8 @@ begin
   while not Terminated and GetMessageW(Message{%H-}, 0, 0, 0) and (Length(Windows) > 0) do begin
     TranslateMessage(Message);
     DispatchMessageW(Message);
+
+    Animations.Update;
 
     if Assigned(GlobalDCompositionDevice) then
       GlobalDCompositionDevice.Commit;
@@ -8768,6 +8802,8 @@ begin
   if GetMessageW(Message{%H-}, 0, 0, 0) then begin
     TranslateMessage(Message);
     DispatchMessageW(Message);
+
+    Animations.Update;
 
     if Assigned(GlobalDCompositionDevice) then
       GlobalDCompositionDevice.Commit;

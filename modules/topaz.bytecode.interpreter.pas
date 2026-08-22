@@ -10181,7 +10181,7 @@ begin
   end;
 
   try
-    // ...
+    // todo parse module
   finally
     Statements.Free;
   end;
@@ -10267,7 +10267,7 @@ begin
       end;
 
       if FLastError.Occured then
-        exit(false);
+        exit(False);
 
       for I := 0 to Statements.Count-1 do begin
         SetLength(BCode, 0);
@@ -10291,7 +10291,7 @@ begin
     end;
   except
     on E: ETopazExit do begin
-      Result := false;
+      Result := False;
       FLastError.Occured := True;
       FLastError.Message := E{%H-}.ToString;
       FLastError.Code := E.Code;

@@ -787,7 +787,9 @@ type
 
 procedure TTopazUIApplication.Init;
 begin
-  Terminated := false;
+  Animations := TTopazUIAnimationManager.Create;
+
+  Terminated := False;
 
   NSApp := TTopazCocoaApplication.sharedApplication;
   NSApp.setActivationPolicy(NSApplicationActivationPolicyRegular);
@@ -799,8 +801,8 @@ end;
 
 procedure TTopazUIApplication.Done;
 begin
+  Animations.Free;
   ClearWindows;
-
   NSApp.setMainMenu(nil);
 end;
 
@@ -813,6 +815,7 @@ begin
     true
   );
   Result := Assigned(event);
+  Animations.Update;
 end;
 
 procedure TTopazUIApplication.Run;

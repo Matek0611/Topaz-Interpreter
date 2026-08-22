@@ -2668,7 +2668,6 @@ end;
 function D3D12CreateDevice(pAdapter: Pointer; MinimumFeatureLevel: Integer;
     const riid: TGUID; out ppDevice): HRESULT; stdcall; external 'd3d12.dll';
 
-
 { TD3DCOLORVALUE }
 
 procedure TD3DCOLORVALUE.Init(rgb: UINT32; alpha: single);

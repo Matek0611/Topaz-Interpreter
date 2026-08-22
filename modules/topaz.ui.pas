@@ -16,12 +16,16 @@ uses
   {$ifdef Darwin}
   MacOSAll, CocoaAll,
   {$endif}
+  {$ifdef Unix}
+  BaseUnix, Unix,
+  {$endif}
   {$ifdef Windows}
   Windows, ComObj, DwmApi, UxTheme, CommCtrl, ActiveX,
   {$endif}
   Classes, SysUtils, Math, Variants;
 
 {$packenum 1}
+{$undef IMPLEMENTATION_SECTION}
 
 type
 
@@ -187,9 +191,11 @@ type
     Metadata: Pointer;
     Box: TTopazUIBox;
     TouchMode: TTopazUIEventTouchMode;
+    IsRedrawing: Boolean;
   public
     procedure Reset;
     function Initialized: Boolean;
+    procedure Redraw;
 
     function SendEvent(AEvent: TTopazUIEvent): Boolean;
   end;
@@ -346,8 +352,6 @@ type
 
     procedure AddText(AText: TTopazUIElementText);
   end;
-
-  { TTopazUIElementShapeBrushGradient }
 
   { TTopazUIElementShapeBrushGradientStop }
 
@@ -555,6 +559,8 @@ type
     procedure Done;
 
     procedure Update(AParts: TTopazUIWindowUpdateParts);
+    procedure UpdateAll;
+    procedure UpdateBounds;
 
     procedure Center(ARelativeToParent: Boolean = False);
     procedure Show;
@@ -562,6 +568,8 @@ type
     function ScaleValue(AValue: Int64): Int64; overload;
     function ScaleValue(AValue: Double): Double; overload;
   end;
+
+  TTopazUIAnimationManager = class;
 
   { TTopazUIApplication }
 
@@ -571,6 +579,7 @@ type
     Terminated: Boolean;
     PPI: UInt16;
     Windows: array of PTopazUIWindow;
+    Animations: TTopazUIAnimationManager;
   public
     procedure Init;
     procedure Done;
@@ -585,6 +594,121 @@ type
     function RemoveWindow(AWindow: PTopazUIWindow): Boolean;
     function FindWindow(AHandle: TTopazUIHandle): PTopazUIWindow;
     procedure ClearWindows;
+  end;
+
+const
+  ANIM_INFINITE_LOOPS = -1;
+  ANIM_BEZIER_LUT_SIZE = 32;
+
+type
+
+  TTopazUIAnimationDirection = (
+    adNormal,
+    adReverse,
+    adAlternate,
+    adAlternateReverse
+  );
+
+  TTopazUIAnimationState = (asPending, asRunning, asFinished);
+
+  TTopazUIAnimationRedrawProc = procedure of object;
+
+  { TTopazUIAnimationCubicBezier }
+
+  TTopazUIAnimationCubicBezier = record
+  private
+    LUT: array[0..ANIM_BEZIER_LUT_SIZE] of Double;
+    Initialized: Boolean;
+
+    procedure Precompute;
+  public
+    X1, Y1, X2, Y2: Double;
+  public
+    constructor Create(AX1, AY1, AX2, AY2: Double);
+
+    function Solve(t: Double): Double;
+
+    class function Linear: TTopazUIAnimationCubicBezier; static;
+    class function Ease: TTopazUIAnimationCubicBezier; static;
+    class function EaseIn: TTopazUIAnimationCubicBezier; static;
+    class function EaseOut: TTopazUIAnimationCubicBezier; static;
+    class function EaseInOut: TTopazUIAnimationCubicBezier; static;
+  end;
+
+  { TTopazUIAnimationKeyframe }
+
+  TTopazUIAnimationKeyframe = record
+  public
+    Progress: Double;
+    Value: Double;
+    Easing: TTopazUIAnimationCubicBezier;
+  end;
+
+  { TTopazUIAnimation }
+
+  TTopazUIAnimation = class(TInterfacedObject)
+  private
+    FCurrentValue: Double;
+    FState: TTopazUIAnimationState;
+    FTarget: Pointer;
+    FRedrawProc: TTopazUIAnimationRedrawProc;
+    FKeyframes: array of TTopazUIAnimationKeyframe;
+    FDuration: Double;
+    FDelay: Double;
+    FElapsedTime: Double;
+    FDirection: TTopazUIAnimationDirection;
+    FLoopCount: Integer;
+    FDetailed: Boolean;
+
+    function CalculateKeyframeValue(AProgress: Double): Double;
+    procedure SortKeyframes;
+  public
+    constructor Create(ATarget: PDouble; ADurationSec: Double);
+    constructor Create(ATarget: PInt64; ADurationSec: Double);
+    destructor Destroy; override;
+
+    function AddKeyframe(AProgressPercent, AValue: Double): TTopazUIAnimation; overload;
+    function AddKeyframe(AProgressPercent, AValue: Double; AEasing: TTopazUIAnimationCubicBezier): TTopazUIAnimation; overload;
+
+    function SetLoop(ACount: Integer = ANIM_INFINITE_LOOPS): TTopazUIAnimation;
+    function SetDirection(ADir: TTopazUIAnimationDirection): TTopazUIAnimation;
+    function SetDelay(ADelaySec: Double): TTopazUIAnimation;
+
+    function SetRedrawProc(AHandler: TTopazUIAnimationRedrawProc): TTopazUIAnimation;
+
+    procedure Update(ADeltaTime: Double);
+    procedure Cancel;
+
+    property Target: Pointer read FTarget;
+    property CurrentValue: Double read FCurrentValue;
+    property State: TTopazUIAnimationState read FState;
+  end;
+
+  { TTopazUIAnimationManager }
+
+  TTopazUIAnimationManager = class(TInterfacedObject)
+  private
+    FAnimations: TList;
+    FLastTime, FCurrentTime, FDeltaTime: Double;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    function Animate(ATarget: PDouble; AFromVal, AToVal, ADurationSec: Double;
+      AEasing: TTopazUIAnimationCubicBezier): TTopazUIAnimation; overload;
+    function Animate(ATarget: PDouble; AToVal, ADurationSec: Double;
+      AEasing: TTopazUIAnimationCubicBezier): TTopazUIAnimation; overload;
+    function Animate(ATarget: PInt64; AFromVal, AToVal: Int64; ADurationSec: Double;
+      AEasing: TTopazUIAnimationCubicBezier): TTopazUIAnimation; overload;
+    function Animate(ATarget: PInt64; AToVal: Int64; ADurationSec: Double;
+      AEasing: TTopazUIAnimationCubicBezier): TTopazUIAnimation; overload;
+
+    function CreateKeyframeAnimation(ATarget: PDouble; ADurationSec: Double): TTopazUIAnimation; overload;
+    function CreateKeyframeAnimation(ATarget: PInt64; ADurationSec: Double): TTopazUIAnimation; overload;
+
+    procedure Stop(ATarget: Pointer);
+    procedure Clear;
+    procedure Update;
   end;
 
 {$packenum default}
@@ -604,6 +728,8 @@ const
   wupBorder = [wupBorderStyle, wupBorderColor, wupBorderVisibility];
 
 implementation
+
+{$define IMPLEMENTATION_SECTION}
 
 uses fgl;
 
@@ -750,11 +876,19 @@ begin
   Metadata := nil;
   FillChar(Box, SizeOf(TTopazUIBox), 0);
   TouchMode := etmSimple;
+  IsRedrawing := False;
 end;
 
 function TTopazUIBase.Initialized: Boolean;
 begin
   Result := Handle <> 0;
+end;
+
+procedure TTopazUIBase.Redraw;
+begin
+  {$if defined(Windows)}
+    InvalidateRect(Handle, nil, False);
+  {$endif}
 end;
 
 function TTopazUIBase.SendEvent(AEvent: TTopazUIEvent): Boolean;
@@ -1118,6 +1252,16 @@ begin
 end;
 
 { TTopazUIWindow }
+
+procedure TTopazUIWindow.UpdateAll;
+begin
+  Update([Low(TTopazUIWindowUpdateParts)..High(TTopazUIWindowUpdateParts)]);
+end;
+
+procedure TTopazUIWindow.UpdateBounds;
+begin
+  Update([wupBoxBounds]);
+end;
 
 function TTopazUIWindow.ScaleValue(AValue: Int64): Int64;
 begin
