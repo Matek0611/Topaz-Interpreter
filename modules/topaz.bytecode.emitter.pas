@@ -3476,18 +3476,53 @@ function TTopazXEmitter.AnalyzeComplexAssignmentExpression(const AExpr:
   TTopazExpression; var AState: TTopazXEmitterState):
   TTopazXEmitterExpressionResult;
 var
+  Element: TTopazXEmitterExpressionResult;
   VirtualCode: TTopazXVirtualCode;
+  Current: TTopazExpression;
+  i, ArgCount: SizeInt;
 begin
-  VirtualCode.Reset;
+  Current := TTopazComplexAssignmentExpression(AExpr).Element;
 
-  case TTopazComplexAssignmentExpression(AExpr).Element.Kind of
-    ekRetrieve: ;
-    ekVia: ;
-    ekCall: ; // map call
+  AState.PushStoredAsArgument(False);
+  if (Current.Kind = ekCall) and TTopazCallExpression(Current).ArrayStyled then
+    Element := AnalyzeExpression(TTopazCallExpression(Current).Callee, AState)
+  else
+    Element := AnalyzeExpression(Current, AState);
+  AState.PopStoredAsArgument;
+
+  ArgCount := 0;
+  if (Current.Kind = ekCall) and TTopazCallExpression(Current).ArrayStyled then begin
+    for i := 0 to TTopazPackExpression(TTopazCallExpression(Current).Arguments).Elements.Size - 1 do begin
+      AState.PushStoredAsArgument(True);
+      AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(Current).Arguments).Elements[i], AState);
+      AState.PopStoredAsArgument;
+      Inc(ArgCount);
+    end;
   end;
-  // todo
+
+  AState.PushStoredAsArgument(True);
+  AnalyzeExpression(TTopazComplexAssignmentExpression(AExpr).Value, AState);
+  AState.PopStoredAsArgument;
+  Inc(ArgCount);
+
+  with VirtualCode do begin
+    Reset;
+    Instruction := viSet;
+    Destination := GetAvailableRegistry(AExpr, AState);
+    Modes[msDestination] := rmRegister;
+    Source.First := Element.Value;
+    Modes[msFirstSource] := Element.Mode;
+    Source.Second := ArgCount;
+    Modes[msSecondSource] := rmImmediate;
+    StoredAsArgument := AState.IsStoredAsArgument;
+  end;
 
   AnalyzeDocPos(AExpr.StartPos, AState);
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AState.AddVirtualCode(VirtualCode);
+
+  Result.Value := VirtualCode.Destination;
+  Result.Mode := VirtualCode.Modes[msDestination];
 end;
 
 function TTopazXEmitter.AnalyzeListExpression(const AExpr: TTopazExpression;

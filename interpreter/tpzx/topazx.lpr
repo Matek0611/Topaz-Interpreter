@@ -369,34 +369,34 @@ begin
   setlocale(LC_ALL, '');
   {$endif}
 
-  with TopazApplication^ do begin
-    with CreateWindow(nil)^ do begin
-      //Titlebar.Buttons := [];
-      //Titlebar.Visible := False;
-      Titlebar.Title := 'Zażółć gęślą jaźń';
-      //Resizeable := False;
-      //Focusable := False;
-      Topmost := True;
-      //Base.Box.Padding.Top := 20;
-      //Border.Style := wbsDialog;
-      //Border.Color := $FA00AA55;
-      //Border.Color := 0;
-      //Color := $ffffff99;
-      //Opacity := 250;
-      Effects := [weBlur, weDark, weBackdrop];
-      //Effects += [weTaskbarInvisible];
-      Base.TouchMode := etmAdvanced;
-      Update(wupAll);
-      Center();
-      Show;
-
-      //Animations.Animate(@Base.Box.Top, 1, 200, 2, TTopazUIAnimationCubicBezier.EaseInOut).SetRedrawProc(@UpdateBounds);
-      Animations.Animate(@Base.Box.Width, 200, 500, 2.5, TTopazUIAnimationCubicBezier.EaseInOut).SetRedrawProc(@UpdateBounds);
-      //Animations.Animate(@Base.Box.Height, 100, 300, 2, TTopazUIAnimationCubicBezier.EaseInOut).SetRedrawProc(@UpdateBounds);
-    end;
-
-    Run;
-  end;
+  //with TopazApplication^ do begin
+  //  with CreateWindow(nil)^ do begin
+  //    //Titlebar.Buttons := [];
+  //    //Titlebar.Visible := False;
+  //    Titlebar.Title := 'Zażółć gęślą jaźń';
+  //    //Resizeable := False;
+  //    //Focusable := False;
+  //    Topmost := True;
+  //    //Base.Box.Padding.Top := 20;
+  //    //Border.Style := wbsDialog;
+  //    //Border.Color := $FA00AA55;
+  //    //Border.Color := 0;
+  //    Color := $ffffff22;
+  //    //Opacity := 250;
+  //    //Effects := [weBlur, weDark, weBackdrop];
+  //    //Effects += [weTaskbarInvisible];
+  //    Base.TouchMode := etmAdvanced;
+  //    Update(wupAll);
+  //    Center();
+  //    Show;
+  //
+  //    Animations.Animate(@Base.Box.Top, 1, 400, 1.5, TTopazUIAnimationCubicBezier.EaseInOut).SetRedrawProc(@UpdateBounds);
+  //    //Animations.Animate(@Base.Box.Width, 100, 600, 1.5, TTopazUIAnimationCubicBezier.EaseIn).SetRedrawProc(@UpdateBounds);
+  //    //Animations.Animate(@Base.Box.Height, 100, 300, 2, TTopazUIAnimationCubicBezier.EaseInOut).SetRedrawProc(@UpdateBounds);
+  //  end;
+  //
+  //  Run;
+  //end;
 
   Application := TTopazXApplication.Create(nil);
   try

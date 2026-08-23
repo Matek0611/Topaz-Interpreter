@@ -1798,6 +1798,7 @@ type
     procedure PerformREF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformSELFMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformSET(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWARRAY(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWMAP(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWMAPARGS(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -5983,9 +5984,9 @@ end;
 function ArrayGetter(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  arrobj, idobj, obj: TTopazXObject;
-  idtyp: TTopazXTypeInteger;
-  dim, id: SizeInt;
+  ArrObj, IdObj, Obj: TTopazXObject;
+  IdTyp: TTopazXTypeInteger;
+  Dim, Id: SizeInt;
 begin
   Result := False;
   AResult := nil;
@@ -5993,30 +5994,30 @@ begin
   if Length(AArguments) < 2 then
     exit;
 
-  arrobj := AArguments[0];
-  idtyp := TTopazXTypeInteger(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64]));
+  ArrObj := AArguments[0];
+  IdTyp := TTopazXTypeInteger(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64]));
 
-  for dim := 1 to High(AArguments) do begin
-    idobj := AArguments[dim];
+  for Dim := 1 to High(AArguments) do begin
+    IdObj := AArguments[Dim];
 
-    if idobj.Typ.CompatibileWith(idtyp) <> tclExact then
-      if idobj.PerformCast(idtyp, obj) then begin
-        idobj := obj;
-        idobj.Collector := TTopazXVirtualMachine(AVM).GC;
+    if IdObj.Typ.CompatibileWith(IdTyp) <> tclExact then
+      if IdObj.PerformCast(IdTyp, Obj) then begin
+        IdObj := Obj;
+        IdObj.Collector := TTopazXVirtualMachine(AVM).GC;
       end else exit;
 
-    id := PInt64(idobj.FData)^;
-    if id < 0 then
-      id := TTopazXTypeArrayData(arrobj.TypData).Size - Abs(id);
+    Id := PInt64(IdObj.FData)^;
+    if Id < 0 then
+      Id := TTopazXTypeArrayData(ArrObj.TypData).Size - Abs(Id);
 
-    obj := TTopazXTypeArrayData(arrobj.TypData).GetElement(id);
-    if not Assigned(obj) or ((dim < High(AArguments)) and (obj.Typ.CurrentKind <> okArray)) then
+    Obj := TTopazXTypeArrayData(ArrObj.TypData).GetElement(Id);
+    if not Assigned(Obj) or ((Dim < High(AArguments)) and (Obj.Typ.CurrentKind <> okArray)) then
       exit;
 
-    if dim < High(AArguments) then
-      arrobj := obj
+    if Dim < High(AArguments) then
+      ArrObj := Obj
     else
-      AResult := obj;
+      AResult := Obj;
   end;
 
   Result := Assigned(AResult);
@@ -6025,10 +6026,10 @@ end;
 function ArraySetter(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  arrobj, idobj, eobj, obj: TTopazXObject;
-  idtyp: TTopazXTypeInteger;
-  arretyp: TTopazXType;
-  dim, id: SizeInt;
+  ArrObj, IdObj, EObj, Obj: TTopazXObject;
+  IdTyp: TTopazXTypeInteger;
+  ArrETyp: TTopazXType;
+  Dim, Id: SizeInt;
 begin
   Result := False;
   AResult := nil;
@@ -6036,41 +6037,41 @@ begin
   if Length(AArguments) < 3 then
     exit;
 
-  arrobj := AArguments[0];
-  idtyp := TTopazXTypeInteger(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64]));
+  ArrObj := AArguments[0];
+  IdTyp := TTopazXTypeInteger(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64]));
 
-  for dim := 1 to High(AArguments) - 1 do begin
-    idobj := AArguments[dim];
+  for Dim := 1 to High(AArguments) - 1 do begin
+    IdObj := AArguments[Dim];
 
-    if idobj.Typ.CompatibileWith(idtyp) <> tclExact then
-      if idobj.PerformCast(idtyp, obj) then begin
-        idobj := obj;
-        idobj.Collector := TTopazXVirtualMachine(AVM).GC;
+    if IdObj.Typ.CompatibileWith(IdTyp) <> tclExact then
+      if IdObj.PerformCast(IdTyp, Obj) then begin
+        IdObj := Obj;
+        IdObj.Collector := TTopazXVirtualMachine(AVM).GC;
       end else exit;
 
-    id := PInt64(idobj.FData)^;
-    if id < 0 then
-      id := TTopazXTypeArrayData(arrobj.TypData).Size - Abs(id);
+    Id := PInt64(IdObj.FData)^;
+    if Id < 0 then
+      Id := TTopazXTypeArrayData(ArrObj.TypData).Size - Abs(Id);
 
-    if dim = High(AArguments) - 1 then begin
-      eobj := AArguments[dim + 1];
-      arretyp := TTopazXTypeArray(arrobj.Typ).ArrayType;
+    if Dim = High(AArguments) - 1 then begin
+      EObj := AArguments[Dim + 1];
+      ArrETyp := TTopazXTypeArray(ArrObj.Typ).ArrayType;
 
-      if eobj.Typ.CompatibileWith(arretyp) <> tclExact then
-        if eobj.PerformCast(arretyp, obj) then begin
-          eobj := obj;
-          eobj.Collector := TTopazXVirtualMachine(AVM).GC;
+      if EObj.Typ.CompatibileWith(ArrETyp) <> tclExact then
+        if EObj.PerformCast(ArrETyp, Obj) then begin
+          EObj := Obj;
+          EObj.Collector := TTopazXVirtualMachine(AVM).GC;
         end else exit;
 
-      TTopazXTypeArrayData(arrobj.TypData).SetElement(id, obj);
+      TTopazXTypeArrayData(ArrObj.TypData).SetElement(Id, Obj);
       break;
     end;
 
-    obj := TTopazXTypeArrayData(arrobj.TypData).GetElement(id);
-    if not Assigned(obj) or ((dim < High(AArguments)) and (obj.Typ.CurrentKind <> okArray)) then
+    Obj := TTopazXTypeArrayData(ArrObj.TypData).GetElement(Id);
+    if not Assigned(Obj) or ((Dim < High(AArguments)) and (Obj.Typ.CurrentKind <> okArray)) then
       exit;
 
-    arrobj := obj;
+    ArrObj := Obj;
   end;
 
   Result := True;
@@ -6503,8 +6504,8 @@ end;
 function MapGetter(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  mapobj, idobj, obj: TTopazXObject;
-  idtyp: TTopazXType;
+  MapObj, IdObj, Obj: TTopazXObject;
+  IdTyp: TTopazXType;
 begin
   Result := False;
   AResult := nil;
@@ -6512,25 +6513,53 @@ begin
   if Length(AArguments) <> 2 then
     exit;
 
-  mapobj := AArguments[0];
-  idtyp := TTopazXTypeMap(mapobj.Typ.WithoutAlias).KeyType;
-  idobj := AArguments[1];
+  MapObj := AArguments[0];
+  IdTyp := TTopazXTypeMap(MapObj.Typ.WithoutAlias).KeyType;
+  IdObj := AArguments[1];
 
-  if idobj.Typ.CompatibileWith(idtyp) <> tclExact then
-    if idobj.PerformCast(idtyp, obj) then begin
-      idobj := obj;
-      idobj.Collector := TTopazXVirtualMachine(AVM).GC;
+  if IdObj.Typ.CompatibileWith(IdTyp) <> tclExact then
+    if IdObj.PerformCast(IdTyp, Obj) then begin
+      IdObj := Obj;
+      IdObj.Collector := TTopazXVirtualMachine(AVM).GC;
     end else exit;
 
-  AResult := TTopazXTypeMapData(mapobj.TypData).GetElement(idobj);
+  AResult := TTopazXTypeMapData(MapObj.TypData).GetElement(IdObj);
   Result := Assigned(AResult);
 end;
 
 function MapSetter(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
+var
+  MapObj, IdObj, ValObj, Obj: TTopazXObject;
+  Typ: TTopazXType;
 begin
   Result := False;
-  // todo
+  AResult := nil;
+
+  if Length(AArguments) <> 3 then
+    exit;
+
+  MapObj := AArguments[0];
+  Typ := TTopazXTypeMap(MapObj.Typ.WithoutAlias).KeyType;
+  IdObj := AArguments[1];
+  ValObj := AArguments[2];
+
+  if IdObj.Typ.CompatibileWith(Typ) <> tclExact then
+    if IdObj.PerformCast(Typ, Obj) then begin
+      IdObj := Obj;
+      IdObj.Collector := TTopazXVirtualMachine(AVM).GC;
+    end else exit;
+
+  Typ := TTopazXTypeMap(MapObj.Typ.WithoutAlias).ValueType;
+
+  if ValObj.Typ.CompatibileWith(Typ) <> tclExact then
+    if ValObj.PerformCast(Typ, Obj) then begin
+      ValObj := Obj;
+      ValObj.Collector := TTopazXVirtualMachine(AVM).GC;
+    end else exit;
+
+  TTopazXTypeMapData(MapObj.TypData).SetElement(IdObj, ValObj);
+  Result := True;
 end;
 
 procedure TTopazXTypeMap.Setup;
@@ -9114,6 +9143,12 @@ begin
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, CObj);
 end;
 
+procedure TTopazXVirtualMachine.PerformSET(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+
+end;
+
 procedure TTopazXVirtualMachine.PerformNEWARRAY(
   var AState: TTopazXVirtualMachineRunState);
 var
@@ -9858,6 +9893,7 @@ begin
   InstructionMethods[viRef] := @PerformREF;
   InstructionMethods[viMemb] := @PerformMEMB;
   InstructionMethods[viSelfMemb] := @PerformSELFMEMB;
+  InstructionMethods[viSet] := @PerformSET;
   InstructionMethods[viNewArray] := @PerformNEWARRAY;
   InstructionMethods[viNewMap] := @PerformNEWMAP;
   InstructionMethods[viNewMapArgs] := @PerformNEWMAPARGS;

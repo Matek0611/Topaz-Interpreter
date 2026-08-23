@@ -402,6 +402,7 @@ type
   public
     Visible: Boolean;
     Text: TTopazUIElementTextBlock;
+    Container: Boolean;
 
     Other: array of Variant;
   public
@@ -421,7 +422,7 @@ type
     procedure Done;
 
     procedure AddChild(AChild: PTopazUIElement);
-    procedure RemoveChild(AChild: PTopazUIElement);
+    procedure RemoveChild(AChild: PTopazUIElement; AFree: Boolean = True);
   public
     Base: TTopazUIBase;
     Children: TTopazUIElements;
@@ -1145,6 +1146,7 @@ end;
 procedure TTopazUIElementProperties.Init;
 begin
   Text.Init;
+  Container := False;
 
   Other := nil;
 end;
@@ -1166,11 +1168,11 @@ end;
 
 procedure TTopazUIElement.Done;
 var
-  i: SizeInt;
+  I: SizeInt;
 begin
-  for i := Low(Children) to High(Children) do begin
-    Children[i]^.Done;
-    Dispose(Children[i]);
+  for I := Low(Children) to High(Children) do begin
+    Children[I]^.Done;
+    Dispose(Children[I]);
   end;
 
   Children := nil;
@@ -1178,12 +1180,27 @@ end;
 
 procedure TTopazUIElement.AddChild(AChild: PTopazUIElement);
 begin
-
+  AChild^.ParentType := eptElement;
+  AChild^.ParentElement := @Self;
+  Insert(AChild, Children, Length(Children));
 end;
 
-procedure TTopazUIElement.RemoveChild(AChild: PTopazUIElement);
+procedure TTopazUIElement.RemoveChild(AChild: PTopazUIElement; AFree: Boolean);
+var
+  I: SizeInt;
 begin
+  for I := Low(Children) to High(Children) do begin
+    if Children[I] <> AChild then
+      continue;
 
+    Delete(Children, I, 1);
+    if AFree then begin
+      AChild^.Done;
+      Dispose(AChild);
+    end;
+
+    exit;
+  end;
 end;
 
 { TTopazUIContextMenuItem }

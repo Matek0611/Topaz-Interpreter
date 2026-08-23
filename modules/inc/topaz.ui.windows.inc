@@ -7456,48 +7456,6 @@ procedure TTopazWin32DXContext.BeginPaint;
 var
   WRect: TRect;
   Brush: ID2D1SolidColorBrush;
-
-  procedure TestTextDraw;
-  var
-    b: TTopazUIElementTextBlock;
-    txt: TTopazUIElementText;
-  begin
-    b.Init;
-    b.Bounds := TTopazUIRect.Create(WRect.Left + 10, WRect.Top + 20, WRect.Right, WRect.Bottom);
-
-    txt.Content := 'Teścik to jest. Teścik to jest. 😊 Teścik to jest. Teścik to jest. Teścik to jest. Teścik to jest. ';
-    txt.Font.Size := 14;
-    txt.Color := $CC00CCFF;
-    //txt.Wrap := twNone;
-    //txt.LetterSpacing := -1;
-    //txt.LineHeight := 30;
-    txt.Indent := 50;
-    txt.Overflow := ' [...]';
-    txt.Ruby.Content := 'ruby 123 4';
-    //txt.Angle := 10;
-    //txt.Font.Weight := 777;
-    //txt.Font.Style := fsOblique;
-    txt.Font.Width := 5;
-    txt.Decoration.Add(TTopazUIElementTextDecoration.Create($dd0011ff, tdsWavy, 1, 2));
-    b.AddText(txt);
-
-    txt.Init;
-    txt.Content := 'QWERTY! Tak jak zdiagnozowaliśmy wcześniej ❤️';
-    txt.Font.Size := 18;
-    txt.Color := $11BBFFFF;
-    txt.Decoration.Add(TTopazUIElementTextDecoration.Create($00dd11ff, tdsDouble, 1, 1));
-    txt.Outline.Size := 2;
-    txt.Outline.Color := $112299ff;
-    b.AddText(txt);
-
-    b.Selection.Select(1, 5);
-    b.Selection.Select(12, 50);
-    b.Selection.Deselect(25, 30);
-    b.Selection.Select(90, 120);
-
-    Win32DrawTextBlock(b, D2DContext);
-  end;
-
 begin
   if not Assigned(D2DContext) then
     exit;
@@ -7512,8 +7470,6 @@ begin
 
   D2DContext.CreateSolidColorBrush(TopazColorToD2DColor(WindowData^.Color), nil, Brush);
   D2DContext.FillRectangle(TD2D1_RECT_F.Create(0, 0, WRect.Width, WRect.Height), Brush);
-
-  TestTextDraw;
 end;
 
 procedure TTopazWin32DXContext.EndPaint;

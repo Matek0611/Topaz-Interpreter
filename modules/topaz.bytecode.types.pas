@@ -33,7 +33,7 @@ type
     viAdd, viSub, viMul, viPow, viDiv, viFDiv, viMod, viAnd, viOr, viXor,
     viNilC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
-    viRef, viMemb, viSelfMemb,
+    viRef, viMemb, viSelfMemb, viSet,
     viNewArray, viNewMap, viNewMapArgs,
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT, viJumpNil,
@@ -471,7 +471,7 @@ begin
         Result += '^' + ImmToString(rmImmediate);
       viCall:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' (' + AddrToString(msSecondSource) + ')';
-      viMapCall:
+      viMapCall, viSet:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' [' + AddrToString(msSecondSource) + ']';
       viMemb, viSelfMemb:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + '.' + AddrToString(msSecondSource);
