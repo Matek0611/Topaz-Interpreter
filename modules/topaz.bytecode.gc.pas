@@ -173,7 +173,7 @@ end;
 
 procedure TTopazXManagedObject.SetCollector(AValue: TTopazXGarbageCollector);
 begin
-  if FCollector = AValue then
+  if (FCollector = AValue) then
     exit;
 
   if Assigned(FCollector) then

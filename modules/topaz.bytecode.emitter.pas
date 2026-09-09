@@ -3480,9 +3480,70 @@ var
   VirtualCode: TTopazXVirtualCode;
   Current: TTopazExpression;
   i, ArgCount: SizeInt;
+
+  procedure AnalyzeValue(AAsArg: Boolean);
+  begin
+    AState.PushStoredAsArgument(AAsArg);
+    Result := AnalyzeExpression(TTopazComplexAssignmentExpression(AExpr).Value, AState);
+    AState.PopStoredAsArgument;
+    Inc(ArgCount);
+  end;
+
 begin
+  ArgCount := 0;
   Current := TTopazComplexAssignmentExpression(AExpr).Element;
 
+  AState.PushStoredAsArgument(False);
+  case Current.Kind of
+    ekCall: begin // Callee[Arguments] := Value, already array styled
+      Element := AnalyzeExpression(TTopazCallExpression(Current).Callee, AState);
+
+      for i := 0 to TTopazPackExpression(TTopazCallExpression(Current).Arguments).Elements.Size - 1 do begin
+        AState.PushStoredAsArgument(True);
+        AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(Current).Arguments).Elements[i], AState);
+        AState.PopStoredAsArgument;
+        Inc(ArgCount);
+      end;
+
+      AnalyzeValue(True);
+
+      with VirtualCode do begin
+        Reset;
+        Instruction := viSetIdx;
+        Destination := Element.Value;
+        Modes[msDestination] := Element.Mode;
+        Source.Immediate := ArgCount;
+        StoredAsArgument := AState.IsStoredAsArgument;
+      end;
+    end;
+    ekRetrieve: begin // Element.ID := Value
+      Element := AnalyzeExpression(TTopazRetrieveExpression(Current).Element, AState);
+      AnalyzeValue(False);
+
+      with VirtualCode do begin
+        Reset;
+        Instruction := viSetMemb;
+        Destination := Element.Value;
+        Modes[msDestination] := Element.Mode;
+        Source.First := Hash(TopazUpperCase(TTopazRetrieveExpression(Current).Identifier.Term));
+        Modes[msFirstSource] := rmReference;
+        Source.Second := Result.Value;
+        Modes[msSecondSource] := Result.Mode;
+        StoredAsArgument := AState.IsStoredAsArgument;
+      end;
+    end;
+    ekVia: begin //
+      // todo
+
+    end;
+  end;
+  AState.PopStoredAsArgument;
+
+  AnalyzeDocPos(AExpr.StartPos, AState);
+  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+  AState.AddVirtualCode(VirtualCode);
+
+  {
   AState.PushStoredAsArgument(False);
   if (Current.Kind = ekCall) and TTopazCallExpression(Current).ArrayStyled then
     Element := AnalyzeExpression(TTopazCallExpression(Current).Callee, AState)
@@ -3522,7 +3583,7 @@ begin
   AState.AddVirtualCode(VirtualCode);
 
   Result.Value := VirtualCode.Destination;
-  Result.Mode := VirtualCode.Modes[msDestination];
+  Result.Mode := VirtualCode.Modes[msDestination];  }
 end;
 
 function TTopazXEmitter.AnalyzeListExpression(const AExpr: TTopazExpression;
