@@ -1655,6 +1655,8 @@ type
     procedure AddType(AType: TTopazXType);
     procedure AddVariable(AVariable: TTopazXAnyVariable);
 
+    procedure BeforeDestruction; override;
+
     property ID: SizeInt read FID;
     property VM: TTopazXVirtualMachine read FVM;
     property MainFrame: TTopazXStackFrame read FMainFrame;
@@ -1665,7 +1667,12 @@ type
     property ModuleObject: TTopazXObject read FModuleObject;
   end;
 
-  TTopazXModules = class(specialize TTopazXClassIdentifiersMap<TTopazXModule>);
+  { TTopazXModules }
+
+  TTopazXModules = class(specialize TTopazXClassIdentifiersMap<TTopazXModule>)
+  public
+    procedure BeforeDestruction; override;
+  end;
 
   TTopazXNamespaces = class;
 
@@ -6075,7 +6082,7 @@ begin
           EObj.Collector := TTopazXVirtualMachine(AVM).GC;
         end else exit;
 
-      TTopazXTypeArrayData(ArrObj.TypData).SetElement(Id, Obj);
+      TTopazXTypeArrayData(ArrObj.TypData).SetElement(Id, EObj);
       break;
     end;
 
@@ -6161,9 +6168,9 @@ end;
 function TTopazXTypeArray.Cast(AObject: TTopazXObject; AType: TTopazXType; out
   ACasted: TTopazXObject): Boolean;
 var
-  i: SizeInt;
-  sarrd, carrd: TTopazXTypeArrayData;
-  obj: TTopazXObject;
+  I: SizeInt;
+  SArrDt, CArrDt: TTopazXTypeArrayData;
+  Obj: TTopazXObject;
 begin
   Result := AType.Kind = okArray;
   ACasted := nil;
@@ -6172,17 +6179,17 @@ begin
     exit;
 
   ACasted := TTopazXObject.New(FVM, AType);
-  sarrd := TTopazXTypeArrayData(AObject.FTypData);
-  carrd := TTopazXTypeArrayData(ACasted.FTypData);
+  SArrDt := TTopazXTypeArrayData(AObject.FTypData);
+  CArrDt := TTopazXTypeArrayData(ACasted.FTypData);
 
-  for i := 0 to sarrd.Size-1 do begin
-    if sarrd[i].Typ.CompatibileWith(TTopazXTypeArray(AType).FArrayType) <> tclExact then begin
-      if not sarrd[i].PerformCast(TTopazXTypeArray(AType).FArrayType, obj) then
-        obj := DefaultValue;
-    end else obj := sarrd[i];
+  for I := 0 to SArrDt.Size-1 do begin
+    if SArrDt[I].Typ.CompatibileWith(TTopazXTypeArray(AType).FArrayType) <> tclExact then begin
+      if not SArrDt[I].PerformCast(TTopazXTypeArray(AType).FArrayType, Obj) then
+        Obj := TTopazXTypeArray(AType).FArrayType.DefaultValue;
+    end else Obj := SArrDt[I];
 
-    obj.Collector := FVM.GC;
-    carrd.Add(obj);
+    Obj.Collector := FVM.GC;
+    CArrDt.Add(Obj);
   end;
 end;
 
@@ -6205,25 +6212,25 @@ end;
 procedure TTopazXTypeArray.SetObjectItems(AObject: TTopazXObject;
   AItems: TTopazXObjectArray);
 var
-  arrd: TTopazXTypeArrayData;
-  obj: TTopazXObject;
-  i: SizeInt;
+  ArrDt: TTopazXTypeArrayData;
+  Obj: TTopazXObject;
+  I: SizeInt;
 begin
   if not Assigned(AObject) or (Length(AItems) < 1) then
     exit;
 
-  arrd := TTopazXTypeArrayData(AObject.TypData);
-  arrd.Resize(Length(AItems));
+  ArrDt := TTopazXTypeArrayData(AObject.TypData);
+  ArrDt.Resize(Length(AItems));
 
-  for i := 0 to High(AItems) do begin
-    if AItems[i].Typ.CompatibileWith(FArrayType) <> tclExact then begin
-      if not AItems[i].PerformCast(FArrayType, obj) then begin
-        obj := DefaultValue;
-        obj.Collector := FVM.GC;
+  for I := 0 to High(AItems) do begin
+    if AItems[I].Typ.CompatibileWith(FArrayType) <> tclExact then begin
+      if not AItems[I].PerformCast(FArrayType, Obj) then begin
+        Obj := FArrayType.DefaultValue;
+        Obj.Collector := FVM.GC;
       end
-    end else obj := AItems[i];
+    end else Obj := AItems[I];
 
-    arrd.SetElement(i, obj);
+    ArrDt.SetElement(I, Obj);
   end;
 end;
 
@@ -6580,21 +6587,21 @@ end;
 
 procedure TTopazXTypeMap.Setup;
 var
-  fproto: TTopazFunctionPrototype;
+  Proto: TTopazFunctionPrototype;
 begin
-  fproto.ReturnXType := FValueType;
-  fproto.Flags := [fpfInbuilt, fpfMethod];
-  fproto.AddParam('INDEX', TTopazFunctionPrototypeParamProperty.Create(FKeyType, prfConst));
-  fproto.UpdateHash;
+  Proto.ReturnXType := FValueType;
+  Proto.Flags := [fpfInbuilt, fpfMethod];
+  Proto.AddParam('INDEX', TTopazFunctionPrototypeParamProperty.Create(FKeyType, prfConst));
+  Proto.UpdateHash;
 
   FGetter := TTopazXFunctionInbuiltOverload.Create(@MapGetter, Name + '[KEY]');
-  FGetter.Prototype := fproto;
+  FGetter.Prototype := Proto;
 
   FSetter := TTopazXFunctionInbuiltOverload.Create(@MapSetter, Name + '(KEY, VALUE)');
-  fproto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(FValueType, prfConst));
-  fproto.ReturnXType := nil;
-  fproto.UpdateHash;
-  FSetter.Prototype := fproto;
+  Proto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(FValueType, prfConst));
+  Proto.ReturnXType := nil;
+  Proto.UpdateHash;
+  FSetter.Prototype := Proto;
 end;
 
 function TTopazXTypeMap.DefaultValue: TTopazXObject;
@@ -8547,11 +8554,6 @@ end;
 
 destructor TTopazXModule.Destroy;
 begin
-  FModuleObject.Free;
-
-  FGlobals.Free;
-
-  FVM.GC.RemoveRoot(FMainFrame);
   FTypes.Free;
 
   inherited Destroy;
@@ -8572,6 +8574,36 @@ begin
     exit;
 
   FGlobals.AddAnyVariable(AVariable);
+end;
+
+procedure TTopazXModule.BeforeDestruction;
+begin
+  if Assigned(FModuleObject) then
+    FModuleObject.Free;
+
+  if Assigned(FGlobals) then
+    FGlobals.Free;
+
+  if Assigned(FMainFrame) then
+    FVM.GC.RemoveRoot(FMainFrame);
+
+  FModuleObject := nil;
+  FGlobals := nil;
+  FMainFrame := nil;
+end;
+
+{ TTopazXModules }
+
+procedure TTopazXModules.BeforeDestruction;
+
+  procedure BeforeElementDestruction(const AElement: PTopazHashMapNode);
+  begin
+    if Assigned(AElement) and Assigned(AElement^.Value) then
+      AElement^.Value.BeforeDestruction;
+  end;
+
+begin
+  Foreach(@BeforeElementDestruction);
 end;
 
 { TTopazXNamespace }
@@ -10326,12 +10358,13 @@ begin
   FEmitter.Free;
 
   FGC.Collect;
-  FModules.Free;
+  FModules.BeforeDestruction;
   FNamespaces.Free;
   FPackages.Free;
   FGlobalVarConst.Free;
   FGC.Free;
   FGlobalTypes.Free;
+  FModules.Free;
 
   FCS.Free;
   FICS.Free;
