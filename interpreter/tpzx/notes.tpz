@@ -421,5 +421,7 @@ type of
     property Test get 0 set 0; // type is AUTO
   end;
 
+  NotifyEvent = @VarArgs event method(ASender: Auto);
+
 end;
 

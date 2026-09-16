@@ -14,7 +14,7 @@ interface
 
 uses
   Classes, SysUtils, Topaz.SourceUtils, Topaz.FastContainers,
-  Topaz.Parser.Common;
+  Topaz.Parser.Common, Topaz.Parser.Statements;
 
 type
 
@@ -165,20 +165,6 @@ type
     property Callee: TTopazExpression read FCallee;
     property Arguments: TTopazExpression read FArguments;
     property ArrayStyled: Boolean read FArrayStyled;
-  end;
-
-  { TTopazDelegateExpression }
-
-  TTopazDelegateExpression = class(TTopazExpression)
-  private
-  public
-    constructor Create();
-    destructor Destroy; override;
-
-    function AsString: TTopazSourceString; override;
-    function Clone: TTopazExpression; override;
-
-    // todo
   end;
 
   { TTopazSelfExpression }
@@ -356,6 +342,21 @@ type
 
     property FromValue: TTopazExpression read FFromValue;
     property ToValue: TTopazExpression read FToValue;
+  end;
+
+  { TTopazTypeDeclEventExpression }
+
+  TTopazTypeDeclEventExpression = class(TTopazTypeDeclExpression)
+  private
+    FProto: TTopazFunctionPrototypeDecl;
+  public
+    constructor Create(const AProto: TTopazFunctionPrototypeDecl); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+
+    property Proto: TTopazFunctionPrototypeDecl read FProto;
   end;
 
   { TTopazInlineExpression }
@@ -713,57 +714,6 @@ function TTopazCallExpression.Clone: TTopazExpression;
 begin
   Result := TTopazCallExpression.Create(SafeClone(FCallee), SafeClone(FArguments), FArrayStyled);
   CloneBasics(Result);
-end;
-
-{ TTopazDelegateExpression }
-
-constructor TTopazDelegateExpression.Create;
-begin
-  inherited Create;
-
-  //FKind := ekDelegate;
-end;
-
-destructor TTopazDelegateExpression.Destroy;
-begin
-
-  inherited Destroy;
-end;
-
-function TTopazDelegateExpression.AsString: TTopazSourceString;
-begin
-  Result := '<delegate function>';
-end;
-
-function TTopazDelegateExpression.Clone: TTopazExpression;
-var
-  res: TTopazDelegateExpression absolute Result;
-begin
-  //Result := TTopazDelegateExpression.Create(FTyp);
-  //CloneBasics(Result);
-  //
-  //if Assigned(FReturns) then res.FReturns := FReturns.Clone;
-  //if Assigned(FParams) and not FParams.Empty then begin
-  //  if Assigned(res.FParams) then res.FParams.Free;
-  //  res.FParams := FParams.Clone;
-  //end;
-  //if Assigned(FBody) and not FBody.Empty then begin
-  //  if Assigned(res.FBody) then res.FBody.Free;
-  //  res.FBody := SafeClone(FBody);
-  //end;
-  //
-  //res.FDirectives.Assign(FDirectives);
-  //res.FGenericSpecs.Assign(FGenericSpecs);
-  //res.FTyp := FTyp;
-  //
-  //res.IsExternal := FIsExternal;
-  //if Assigned(FExternalName) then res.FExternalName := FExternalName.Clone;
-  //if Assigned(FExternalDLL) then res.FExternalDLL := FExternalDLL.Clone;
-  //
-  //res.FIsAbstract := FIsAbstract;
-  //res.FIsStatic := FIsStatic;
-  //res.FIsAsync := FIsAsync;
-  //res.FIsVarArgs := FIsVarArgs;
 end;
 
 { TTopazSelfExpression }
@@ -1125,6 +1075,42 @@ function TTopazTypeDeclRangeExpression.Clone: TTopazExpression;
 begin
   Result := TTopazTypeDeclRangeExpression.Create(FFromValue.Clone, FToValue.Clone);
   CloneBasics(Result);
+end;
+
+{ TTopazTypeDeclEventExpression }
+
+constructor TTopazTypeDeclEventExpression.Create(
+  const AProto: TTopazFunctionPrototypeDecl);
+begin
+  inherited Create(Default(TTopazSourceToken));
+
+  FKind := ekTypeDeclEvent;
+  FProto := AProto;
+end;
+
+destructor TTopazTypeDeclEventExpression.Destroy;
+begin
+  if Assigned(FProto) then
+    FProto.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazTypeDeclEventExpression.AsString: TTopazSourceString;
+begin
+  Result := '<event>';
+end;
+
+function TTopazTypeDeclEventExpression.Clone: TTopazExpression;
+var
+  P: TTopazFunctionPrototypeDecl;
+begin
+  P := TTopazFunctionPrototypeDecl.Create;
+  P.Assign(FProto);
+
+  Result := TTopazTypeDeclEventExpression.Create(P);
+  CloneBasics(Result);
+  TTopazTypeDeclEventExpression(Result).Identifier := FIdentifier;
 end;
 
 { TTopazInlineIfExpression }

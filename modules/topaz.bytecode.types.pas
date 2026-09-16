@@ -258,6 +258,8 @@ type
     function AddRecordType(AName: UnicodeString; AUnion: Boolean;
       AFields: array of Pointer; AInit, AFinal: TTopazVirtualByteCode;
       AModuleID: UInt32 = 0): Boolean; virtual;
+    function AddEventType(AName: UnicodeString; AProto: TTopazFunctionPrototype;
+      AModuleID: UInt32 = 0): Boolean; virtual;
 
     function CreateObjectUnicode(AText: UnicodeString): Pointer; virtual;
     function CreateObjectChar(AChar: Char): Pointer; virtual;
@@ -889,6 +891,12 @@ end;
 function TTopazVirtualMachineBase.AddRecordType(AName: UnicodeString; AUnion:
   Boolean; AFields: array of Pointer; AInit, AFinal: TTopazVirtualByteCode;
   AModuleID: UInt32): Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.AddEventType(AName: UnicodeString;
+  AProto: TTopazFunctionPrototype; AModuleID: UInt32): Boolean;
 begin
   Result := False;
 end;

@@ -957,6 +957,27 @@ type
     function CreateObject(const AOverloads: TTopazXFunctionOverloads): TTopazXObject;
   end;
 
+  { TTopazXTypeEventItem }
+
+  TTopazXTypeEventItem = record
+  public
+    Func: TTopazXFunctionOverload;
+    Anonymous: Boolean;
+  public
+    constructor Create(AFunc: TTopazXFunctionOverload; AAnonymous: Boolean);
+
+    class operator = (A, B: TTopazXTypeEventItem): Boolean;
+  end;
+
+  { TTopazXTypeEventList }
+
+  TTopazXTypeEventList = class(specialize TTopazList<TTopazXTypeEventItem>)
+  protected
+    procedure ElementFree(var AElement: TTopazXTypeEventItem);
+  public
+    constructor Create; reintroduce;
+  end;
+
   { TTopazXTypeEvent }
 
   TTopazXTypeEvent = class(TTopazXType)
@@ -970,48 +991,11 @@ type
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
 
+    procedure Invoke(AObject: TTopazXObject; AState: Pointer;
+      AArgs: TTopazXObjectArray);
+    function IsCompatibile(AArgs: TTopazXObjectArray): Boolean;
+
     property Prototype: TTopazFunctionPrototype read FPrototype;
-  end;
-
-  { TTopazXTypeDelegateParam }
-
-  TTopazXTypeDelegateParam = packed record
-  public
-    Name: UInt32;
-    XType: TTopazXType;
-  public
-    constructor Create(AName: UInt32; AType: TTopazXType);
-    class operator =(a, b: TTopazXTypeDelegateParam): Boolean; inline;
-  end;
-
-  { TTopazXTypeDelegateParams }
-
-  TTopazXTypeDelegateParams = class(specialize TTopazList<TTopazXTypeDelegateParam>)
-  public
-    function CompatibileWith(AParams: TTopazXTypeDelegateParams): Boolean;
-    function StartCode: TTopazXRuntimeCode;
-  end;
-
-  { TTopazXTypeDelegate }
-
-  TTopazXTypeDelegate = class(TTopazXType)
-  private
-    FParams: TTopazXTypeDelegateParams;
-    FReturns: TTopazXType;
-  public
-    constructor Create; override;
-    destructor Destroy; override;
-
-    function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
-    function CopyData(AObject: TTopazXObject): Pointer; override;
-    function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
-    function Name: TTopazSourceString; override;
-    procedure InitializeObject(AObject: TTopazXObject); override;
-    procedure FinalizeObject(AObject: TTopazXObject); override;
-    function TypeSize: SizeInt; override;
-
-    property Params: TTopazXTypeDelegateParams read FParams;
-    property Returns: TTopazXType read FReturns write FReturns;
   end;
 
   TTopazXTypeRecordField = class;
@@ -1874,6 +1858,9 @@ type
     function AddRecordType(AName: UnicodeString; AUnion: Boolean; AFields: array of
       Pointer; AInit, AFinal: TTopazVirtualByteCode; AModuleID: UInt32 = 0):
       Boolean; override;
+    function AddEventType(AName: UnicodeString;
+      AProto: TTopazFunctionPrototype; AModuleID: UInt32 = 0): Boolean;
+      override;
 
     function HasGlobalType(AID: UInt32): Boolean; override;
     function HasType(AModuleID, ATypeID: UInt32): Boolean; override;
@@ -6815,6 +6802,36 @@ begin
   Result.IsLiteral := False;
 end;
 
+{ TTopazXTypeEventItem }
+
+constructor TTopazXTypeEventItem.Create(AFunc: TTopazXFunctionOverload;
+  AAnonymous: Boolean);
+begin
+  Func := AFunc;
+  Anonymous := AAnonymous;
+end;
+
+class operator TTopazXTypeEventItem. = (A, B: TTopazXTypeEventItem): Boolean;
+begin
+  Result := A.Func = B.Func;
+end;
+
+{ TTopazXTypeEventList }
+
+procedure TTopazXTypeEventList.ElementFree(var AElement: TTopazXTypeEventItem);
+begin
+  if not Assigned(AElement.Func) or not AElement.Anonymous then
+    exit;
+
+  AElement.Func.Free;
+  AElement.Func := nil;
+end;
+
+constructor TTopazXTypeEventList.Create;
+begin
+  inherited Create(@ElementFree);
+end;
+
 { TTopazXTypeEvent }
 
 constructor TTopazXTypeEvent.Create(APrototype: TTopazFunctionPrototype);
@@ -6829,17 +6846,23 @@ end;
 function TTopazXTypeEvent.CompatibileWith(const AType: TTopazXType
   ): TTopazXTypeCompabilityLevel;
 begin
-  Result := inherited CompatibileWith(AType);
+  if (AType.CurrentKind = okEvent) and TTopazXTypeEvent(AType.WithoutAlias).Prototype.Equals(FPrototype) then
+    Result := tclExact
+  else
+    Result := tclDifferent;
 end;
 
 procedure TTopazXTypeEvent.InitializeObject(AObject: TTopazXObject);
 begin
-  inherited InitializeObject(AObject);
+  AObject.FData := TTopazXTypeEventList.Create();
 end;
 
 procedure TTopazXTypeEvent.FinalizeObject(AObject: TTopazXObject);
 begin
-  inherited FinalizeObject(AObject);
+  if Assigned(AObject.FData) then
+    TTopazXTypeEventList(AObject.FData).Free;
+
+  AObject.FData := nil;
 end;
 
 function TTopazXTypeEvent.TypeSize: SizeInt;
@@ -6847,118 +6870,21 @@ begin
   Result := SizeOf(Pointer);
 end;
 
-{ TTopazXTypeDelegateParam }
-
-constructor TTopazXTypeDelegateParam.Create(AName: UInt32; AType: TTopazXType);
-begin
-  Name := AName;
-  XType := AType;
-end;
-
-class operator TTopazXTypeDelegateParam.=(a, b: TTopazXTypeDelegateParam
-  ): Boolean;
-begin
-  Result := (a.Name = b.Name) and (a.XType = b.XType);
-end;
-
-{ TTopazXTypeDelegateParams }
-
-function TTopazXTypeDelegateParams.CompatibileWith(
-  AParams: TTopazXTypeDelegateParams): Boolean;
+procedure TTopazXTypeEvent.Invoke(AObject: TTopazXObject; AState: Pointer;
+  AArgs: TTopazXObjectArray);
 var
-  i: SizeInt;
+  I: SizeInt;
 begin
-  Result := Size = AParams.Size;
-  if not Result then exit;
+  if not Assigned(AObject) or not Assigned(AObject.FData) then
+    exit;
 
-  for i := 0 to Size-1 do
-    if Item[i] <> AParams[i] then
-      exit(false);
+  for I := 0 to TTopazXTypeEventList(AObject.FData).Count - 1 do
+    FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^, TTopazXTypeEventList(AObject.FData)[I].Func, AArgs);
 end;
 
-function TTopazXTypeDelegateParams.StartCode: TTopazXRuntimeCode;
-var
-  i: SizeUInt;
+function TTopazXTypeEvent.IsCompatibile(AArgs: TTopazXObjectArray): Boolean;
 begin
-  Result := nil;
 
-  for i := Low(FArray) to High(FArray) do begin
-    SetLength(Result, Length(Result) + 1);
-    //Result[High(Result)] := Ord(specialize IfThen<TTopazXVirtualCode>(FArray[i].XType.Kind = okReference, vcRef, vcConst));
-
-    if FArray[i].XType.Kind = okReference then begin
-      //SetLength(Result, Length(Result) + SizeOf(PtrUInt));
-      //Move(, Result[Length(Result) - 1 - SizeOf(PtrUInt)]); //.....
-    end else begin
-
-    end;
-  end;
-end;
-
-{ TTopazXTypeDelegate }
-
-constructor TTopazXTypeDelegate.Create;
-begin
-  inherited Create;
-
-  FKind := okDelegate;
-
-  FParams := TTopazXTypeDelegateParams.Create();
-end;
-
-destructor TTopazXTypeDelegate.Destroy;
-begin
-  FParams.Free;
-
-  inherited Destroy;
-end;
-
-function TTopazXTypeDelegate.CompatibileWith(const AType: TTopazXType):
-  TTopazXTypeCompabilityLevel;
-var
-  typ: TTopazXTypeDelegate absolute AType;
-begin
-  if (Kind = AType.Kind) and (Params.CompatibileWith(typ.Params)) then
-    Result := tclExact
-  else Result := tclDifferent;
-end;
-
-function TTopazXTypeDelegate.CopyData(AObject: TTopazXObject): Pointer;
-begin
-  Result := inherited CopyData(AObject);
-end;
-
-function TTopazXTypeDelegate.AsString(AObject: TTopazXObject; var ASeen:
-  TTopazXObjectArray): UnicodeString;
-begin
-  Result := inherited AsString(AObject, ASeen);
-end;
-
-function TTopazXTypeDelegate.Name: TTopazSourceString;
-begin
-  Result := inherited Name;
-
-  if Result = '' then
-    Result := 'DELEGATE';
-end;
-
-procedure TTopazXTypeDelegate.InitializeObject(AObject: TTopazXObject);
-begin
-  inherited InitializeObject(AObject);
-
-  AObject.FData := nil;
-end;
-
-procedure TTopazXTypeDelegate.FinalizeObject(AObject: TTopazXObject);
-begin
-  AObject.FData := nil;
-
-  inherited FinalizeObject(AObject);
-end;
-
-function TTopazXTypeDelegate.TypeSize: SizeInt;
-begin
-  Result := SizeOf(Pointer);
 end;
 
 { TTopazXTypeRecordField }
@@ -7397,7 +7323,7 @@ end;
 function TTopazXTypeComponent.GetExternalPointer(AObject: TTopazXObject; out
   AFree: Boolean): Pointer;
 begin
-  Result := inherited GetExternalPointer(AObject, AFree);
+  Result := AObject.FData;
 end;
 
 function TTopazXTypeComponent.AsString(AObject: TTopazXObject;
@@ -7660,7 +7586,7 @@ end;
 
 function TTopazXObject.IsNil: Boolean;
 begin
-  Result := (CoreObjectKind in [okInstance, okDelegate, okPointer]) and not Assigned(FData);
+  Result := (CoreObjectKind in [okInstance, okEvent, okPointer]) and not Assigned(FData);
 end;
 
 function TTopazXObject.IsCollectionEnabled: Boolean;
@@ -9816,6 +9742,17 @@ var
   FuncOvld: TTopazXFunctionOverload = nil;
   Obj: TTopazXObject = nil;
   TypPtr: Pointer = nil;
+  EvTyp: TTopazXTypeEvent = nil;
+
+  procedure TryEventCall;
+  begin
+    EvTyp := TTopazXTypeEvent(Obj.Typ.WithoutAlias);
+    if EvTyp.IsCompatibile(Args) then
+      EvTyp.Invoke(Obj, @AState, Args)
+    else
+      EvTyp := nil;
+  end;
+
 begin
   AState.Registers.A.Release(AState.Code[AState.Position].Source.Second, Args);
   case AState.Code[AState.Position].Modes[msFirstSource] of
@@ -9835,19 +9772,32 @@ begin
       end else if AState.Code[AState.Position].Instruction = viMapCall then begin
         Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
         FuncOvld := Obj.Typ.GetPropertyIndexer(Obj, True);
-      end else InternalFindFunction(AState, AState.Code[AState.Position].Source.First, Args, FuncOvld);
+      end else begin
+        InternalFindFunction(AState, AState.Code[AState.Position].Source.First, Args, FuncOvld);
+
+        if not Assigned(FuncOvld) then begin
+          Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+          if Obj.CoreObjectKind = okEvent then
+            TryEventCall;
+        end;
+      end;
     end;
     rmRegister, rmLocal: begin
       Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
 
       if AState.Code[AState.Position].Instruction = viMapCall then
         FuncOvld := Obj.Typ.GetPropertyIndexer(Obj, True)
-      else
-        FuncOvld := TTopazXFunctionOverloads(Obj.FData).Get(Args);
+      else case Obj.CoreObjectKind of
+        okFunctionOverloads:
+          FuncOvld := TTopazXFunctionOverloads(Obj.FData).Get(Args);
+        okEvent:
+          TryEventCall;
+      end;
     end;
   end;
 
-  InternalCallOverload(AState, FuncOvld, Args);
+  if not Assigned(EvTyp) then
+    InternalCallOverload(AState, FuncOvld, Args);
 end;
 
 procedure TTopazXVirtualMachine.PerformFUNCDECL(
@@ -10681,6 +10631,32 @@ begin
 
   for I := Low(AFields) to High(AFields) do
     ResTyp.AddField(TTopazXTypeRecordField(AFields[I]));
+
+  if FModules.FindOnly(AModuleID, TMod) then
+    TMod.AddType(ResTyp)
+  else
+    FGlobalTypes[HName] := ResTyp;
+
+  Result := True;
+end;
+
+function TTopazXVirtualMachine.AddEventType(AName: UnicodeString;
+  AProto: TTopazFunctionPrototype; AModuleID: UInt32): Boolean;
+var
+  HName: UInt32;
+  ResTyp: TTopazXType;
+  TMod: TTopazXModule;
+begin
+  Result := False;
+  AName := TopazUpperCase(AName);
+  HName := Hash(AName);
+
+  if (AName = '') or HasType(AModuleID, HName) or HasGlobalType(HName) then
+    exit;
+
+  ResTyp := TTopazXTypeEvent.Create(AProto);
+  ResTyp.FVM := Self;
+  ResTyp.Setup;
 
   if FModules.FindOnly(AModuleID, TMod) then
     TMod.AddType(ResTyp)

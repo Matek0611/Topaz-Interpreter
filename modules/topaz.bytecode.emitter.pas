@@ -380,7 +380,8 @@ begin
   TopazInbuiltBasicHashes[okNone] := Hash('');
   TopazInbuiltBasicHashes[okReference] := Hash('REFERENCE');
   TopazInbuiltBasicHashes[okInstance] := Hash('INSTANCE');
-  TopazInbuiltBasicHashes[okDelegate] := Hash('DELEGATE');
+  TopazInbuiltBasicHashes[okEvent] := Hash('EVENT');
+  TopazInbuiltBasicHashes[okProperty] := Hash('PROPERTY');
   TopazInbuiltBasicHashes[okFunctionOverloads] := Hash('!FUNCTIONOVERLOADS');
   TopazInbuiltBasicHashes[okPointer] := Hash('POINTER');
   TopazInbuiltBasicHashes[okByte] := Hash('TINYNATURAL');
@@ -2398,13 +2399,13 @@ end;
 
 function TTopazXParser.ElmtTypeDecl: TTopazExpression;
 var
-  td: TTopazTypeDeclExpression;
-  exf, ext: TTopazExpression;
-  ktk, vtk: TTopazSourceToken;
+  Td: TTopazTypeDeclExpression;
+  Exf, Ext: TTopazExpression;
+  Ktk, Vtk: TTopazSourceToken;
 begin
   Result := nil;
-  exf := nil;
-  ext := nil;
+  Exf := nil;
+  Ext := nil;
   UpdateLastDoc;
 
   case FCurrent.Kind of
@@ -2416,47 +2417,48 @@ begin
       Next;
       Expect(stkOf);
       Expect(stkIdentifier);
-      td := TTopazTypeDeclExpression.Create(FPrevious);
-      Result := TTopazTypeDeclArrayExpression.Create(td);
+      Td := TTopazTypeDeclExpression.Create(FPrevious);
+      Result := TTopazTypeDeclArrayExpression.Create(Td);
     end;
     stkMap: begin
       Next;
       Expect(stkOf);
       Expect(stkRoundLeft);
       Expect(stkIdentifier);
-      ktk := FPrevious;
+      Ktk := FPrevious;
       Expect(stkComma);
       Expect(stkIdentifier);
-      vtk := FPrevious;
+      Vtk := FPrevious;
       Expect(stkRoundRight);
-      Result := TTopazTypeDeclMapExpression.Create(TTopazTypeDeclExpression.Create(ktk), TTopazTypeDeclExpression.Create(vtk));
+      Result := TTopazTypeDeclMapExpression.Create(TTopazTypeDeclExpression.Create(Ktk), TTopazTypeDeclExpression.Create(Vtk));
     end;
     stkTask: begin
       Next;
       if Check(stkOf) then begin
         Expect(stkOf);
         Expect(stkIdentifier);
-        td := TTopazTypeDeclExpression.Create(FPrevious);
+        Td := TTopazTypeDeclExpression.Create(FPrevious);
       end else
-        td := TTopazTypeDeclExpression.Create(TTopazSourceToken.Create(stkIdentifier, 'AUTO', FPrevious.EndPos, FCurrent.StartPos));
+        Td := TTopazTypeDeclExpression.Create(TTopazSourceToken.Create(stkIdentifier, 'AUTO', FPrevious.EndPos, FCurrent.StartPos));
 
-      Result := TTopazTypeDeclTaskExpression.Create(td);
+      Result := TTopazTypeDeclTaskExpression.Create(Td);
+    end;
+    stkEvent: begin
+
     end;
     else begin
       try
-        exf := ElmtExpression(false, true);
+        Exf := ElmtExpression(False, True);
         Expect(stkRangeDots);
-        ext := ElmtExpression(false, true);
-        Result := TTopazTypeDeclRangeExpression.Create(exf, ext);
+        Ext := ElmtExpression(False, True);
+        Result := TTopazTypeDeclRangeExpression.Create(Exf, Ext);
       except
-        on e: exception do begin
-          if Assigned(exf) then
-            exf.Free;
-          if Assigned(ext) then
-            ext.Free;
+        if Assigned(Exf) then
+          Exf.Free;
+        if Assigned(Ext) then
+          Ext.Free;
 
-          raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidTypeDeclaration, []);
-        end;
+        raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidTypeDeclaration, []);
       end;
     end;
   end;
@@ -3153,6 +3155,9 @@ begin
     ekTypeDeclRange: begin
 
     end;
+    ekTypeDeclEvent: begin
+
+    end;
   end;
 end;
 
@@ -3542,48 +3547,6 @@ begin
   AnalyzeDocPos(AExpr.StartPos, AState);
   UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
   AState.AddVirtualCode(VirtualCode);
-
-  {
-  AState.PushStoredAsArgument(False);
-  if (Current.Kind = ekCall) and TTopazCallExpression(Current).ArrayStyled then
-    Element := AnalyzeExpression(TTopazCallExpression(Current).Callee, AState)
-  else
-    Element := AnalyzeExpression(Current, AState);
-  AState.PopStoredAsArgument;
-
-  ArgCount := 0;
-  if (Current.Kind = ekCall) and TTopazCallExpression(Current).ArrayStyled then begin
-    for i := 0 to TTopazPackExpression(TTopazCallExpression(Current).Arguments).Elements.Size - 1 do begin
-      AState.PushStoredAsArgument(True);
-      AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(Current).Arguments).Elements[i], AState);
-      AState.PopStoredAsArgument;
-      Inc(ArgCount);
-    end;
-  end;
-
-  AState.PushStoredAsArgument(True);
-  AnalyzeExpression(TTopazComplexAssignmentExpression(AExpr).Value, AState);
-  AState.PopStoredAsArgument;
-  Inc(ArgCount);
-
-  with VirtualCode do begin
-    Reset;
-    Instruction := viSet;
-    Destination := GetAvailableRegistry(AExpr, AState);
-    Modes[msDestination] := rmRegister;
-    Source.First := Element.Value;
-    Modes[msFirstSource] := Element.Mode;
-    Source.Second := ArgCount;
-    Modes[msSecondSource] := rmImmediate;
-    StoredAsArgument := AState.IsStoredAsArgument;
-  end;
-
-  AnalyzeDocPos(AExpr.StartPos, AState);
-  UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
-  AState.AddVirtualCode(VirtualCode);
-
-  Result.Value := VirtualCode.Destination;
-  Result.Mode := VirtualCode.Modes[msDestination];  }
 end;
 
 function TTopazXEmitter.AnalyzeListExpression(const AExpr: TTopazExpression;

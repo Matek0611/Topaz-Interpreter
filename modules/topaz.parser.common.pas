@@ -177,9 +177,9 @@ type
     ekBinary, ekUnary,
     ekLiteral, ekVarConst, ekAssignment, ekComplexAssignment,
     ekTypeDecl, ekTypeDeclArray, ekTypeDeclMap, ekTypeDeclTask, ekTypeDeclRange,
+    ekTypeDeclEvent, ekEvent,
     ekCall, ekRetrieve,
     ekRef, ekSelf, ekVia,
-    ekClosure,
     ekInlineIf, ekInlineFor,
     ekEnhancedString,
     ekList, ekMap, ekArraySpread, ekPack, ekNamedParam

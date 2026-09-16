@@ -1858,6 +1858,39 @@ begin
   RXM.AddVariable(Func);
 end;
 
+type
+
+  { TTopazXTypeGUIApplication }
+
+  TTopazXTypeGUIApplication = class(TTopazXTypeComponent)
+  public
+    constructor Create; override;
+
+    procedure Setup; override;
+  end;
+
+constructor TTopazXTypeGUIApplication.Create;
+begin
+  inherited Create;
+
+  FCustomName := '!GUIAPP';
+end;
+
+procedure TTopazXTypeGUIApplication.Setup;
+begin
+  inherited Setup;
+
+
+end;
+
+type
+
+  { TTopazXTypeGUIWindow }
+
+  TTopazXTypeGUIWindow = class(TTopazXTypeComponent)
+
+  end;
+
 function GUIBase_Process(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -1952,6 +1985,21 @@ var
     GUIM.AddType(Feat);
   end;
 
+  procedure AddGUIApp;
+  begin
+    VM.AddGlobalType(TTopazXTypeGUIApplication.Create);
+  end;
+
+  procedure AddGUIWindow;
+  begin
+
+  end;
+
+  procedure AddGUIControls;
+  begin
+
+  end;
+
 begin
   GUIM := VM.Modules[Hash('CORE.GUI')];
   PropMapType := TTopazXTypeMap(VM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
@@ -1959,7 +2007,9 @@ begin
   AddBasicTypes;
   AddGUIBase;
   AddGUIEvents;
-
+  AddGUIApp;
+  AddGUIWindow;
+  AddGUIControls;
 end;
 
 initialization
