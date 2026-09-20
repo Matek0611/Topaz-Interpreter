@@ -46,6 +46,7 @@ type
     procedure Expect(const AKind: TTopazSourceTokenKind);
     procedure ProcessAttributes(out AStmt: TTopazStatement; AOnlyAttr: Boolean = False);
     procedure CheckNilCondition(const AExpr: TTopazExpression);
+    procedure ParseEventPrototype(out AProto: TTopazFunctionPrototypeDecl);
 
     function StmtBlock(AOptionalEnd: Boolean = False): TTopazStatements;
     function StmtDeclaration(const ASemicolon: Boolean = True): TTopazStatement;
@@ -81,6 +82,7 @@ type
     function ElmtEnhancedString: TTopazExpression;
     function ElmtTypeDecl: TTopazExpression;
     function ElmtInline: TTopazExpression;
+    function ElmtEvent: TTopazExpression;
   protected
     procedure AnalyzeUnusedCodeEvent(constref AToken: TTopazSourceToken);
   public
@@ -273,6 +275,8 @@ type
     function AnalyzeRetrieveExpression(const AExpr: TTopazExpression;
       var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
     function AnalyzeRefExpression(const AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+    function AnalyzeEventExpression(const AExpr: TTopazExpression;
       var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
 
     procedure AnalyzeStatement(const AStmt: TTopazStatement;
@@ -600,6 +604,103 @@ begin
     AExpr.UnderNilCondition := True;
 end;
 
+procedure TTopazXParser.ParseEventPrototype(out
+  AProto: TTopazFunctionPrototypeDecl);
+var
+  I: SizeInt;
+  Flag: TTopazFunctionPrototypeFlag;
+  Name: TTopazSourceToken;
+  FTyp: TTopazSourceTokenKind;
+  RTyp: TTopazFunctionPrototypeParamRefType;
+  ETyp: TTopazExpression = nil;
+  PNames: array of TTopazSourceToken;
+  PDefv: TTopazExpression = nil;
+begin
+  AProto := TTopazFunctionPrototypeDecl.Create;
+  try
+    while Match([stkAt]) do begin
+      Expect(stkIdentifier);
+
+      case TopazUpperCase(FPrevious.Term) of
+        'ASYNC':
+          Flag := fpfAsync;
+        'VARARGS':
+          Flag := fpfVariadic;
+        'MAPARGS':
+          Flag := fpfMappedArgs;
+        else raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
+      end;
+
+      if Flag in AProto.Flags then
+        raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secDirectiveExists, [FPrevious.Term]);
+
+      AProto.Flags := AProto.Flags + [Flag];
+    end;
+
+    if not Match([stkFunction, stkMethod]) then
+      raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secIllegalExpression, []);
+
+    if FPrevious.Kind = stkMethod then
+      AProto.Flags := AProto.Flags + [fpfMethod];
+
+    Expect(stkRoundLeft);
+    if not Check(stkRoundRight) then
+    repeat
+      if Match([stkRef]) then
+        RTyp := prfRef
+      else if Match([stkConst]) then
+        RTyp := prfConst
+      else
+        RTyp := prfDefault;
+
+      if Match([stkRoundLeft]) then begin
+        PNames := nil;
+        while Match([stkIdentifier]) do begin
+          SetLength(PNames, Length(PNames) + 1);
+          PNames[High(PNames)] := FPrevious;
+
+          if not Match([stkComma, stkColon]) then
+            break;
+        end;
+        Expect(stkRoundRight);
+      end else begin
+        Expect(stkIdentifier);
+        SetLength(PNames, 1);
+        PNames[0] := FPrevious;
+      end;
+
+      Expect(stkColon);
+      ETyp := ElmtTypeDecl;
+
+      if Match([stkAssign]) then begin
+        PDefv := ElmtBasic;
+
+        if not Assigned(PDefv) then
+          raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
+      end;
+
+      for I := Low(PNames) to High(PNames) do
+        AProto.Params.Add(
+          TTopazFunctionPrototypeDeclParam.Create(PNames[I], SafeClone(ETyp), RTyp, SafeClone(PDefv))
+        );
+
+      FreeAndNil(ETyp);
+      if Assigned(PDefv) then
+        FreeAndNil(PDefv);
+    until not Match([stkComma]);
+    Expect(stkRoundRight);
+
+    if Match([stkColon]) then
+      AProto.ReturnType := ElmtTypeDecl;
+
+    Expect(stkSemicolon);
+  except
+    AProto.Free;
+    AProto := nil;
+    raise;
+  end;
+end;
+
 function TTopazXParser.StmtBlock(AOptionalEnd: Boolean): TTopazStatements;
 var
   DS: TTopazStatement;
@@ -788,9 +889,10 @@ begin
         Next;
         Result := StmtRepeat();
       end;
-
-      stkNone: FCurrent.Kind := stkEOF;
-      else Result := StmtExpression(ASemicolon);
+      stkNone:
+        FCurrent.Kind := stkEOF;
+      else
+        Result := StmtExpression(ASemicolon);
     end;
   except
     on E: Exception do begin
@@ -927,7 +1029,7 @@ end;
 
 function TTopazXParser.StmtFunc(AProtoOnly: Boolean): TTopazStatement;
 var
-  i: SizeInt;
+  I: SizeInt;
   Name: TTopazSourceToken;
   FTyp: TTopazSourceTokenKind;
   RTyp: TTopazFunctionPrototypeParamRefType;
@@ -992,9 +1094,9 @@ begin
           raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
       end;
 
-      for i := Low(PNames) to High(PNames) do
+      for I := Low(PNames) to High(PNames) do
         TTopazFuncDeclStatement(Result).Prototype.Params.Add(
-          TTopazFunctionPrototypeDeclParam.Create(PNames[i], SafeClone(ETyp), RTyp, SafeClone(PDefv))
+          TTopazFunctionPrototypeDeclParam.Create(PNames[I], SafeClone(ETyp), RTyp, SafeClone(PDefv))
         );
 
       FreeAndNil(ETyp);
@@ -1009,9 +1111,9 @@ begin
     Expect(stkSemicolon);
 
     if Assigned(FLastAttributes) then
-      for i := 0 to FLastAttributes.Count-1 do
-        if FLastAttributes[i].Name.Kind = ekVarConst then
-          case TopazUpperCase(TTopazVarConstExpression(FLastAttributes[i].Name).Identifier.Term) of
+      for I := 0 to FLastAttributes.Count-1 do
+        if FLastAttributes[I].Name.Kind = ekVarConst then
+          case TopazUpperCase(TTopazVarConstExpression(FLastAttributes[I].Name).Identifier.Term) of
             'ABSTRACT', 'EXTERNAL': begin
               AProtoOnly := True;
               break;
@@ -1563,7 +1665,7 @@ end;
 
 function TTopazXParser.StmtProperty: TTopazStatement;
 var
-  i: SizeInt;
+  I: SizeInt;
   Prop: TTopazPropertyDeclStatement absolute Result;
   Names: TTopazSourceTokenArray = nil;
   Params: array of TTopazSourceTokenPair = nil;
@@ -1591,8 +1693,8 @@ begin
         Expect(stkColon);
         Expect(stkIdentifier);
 
-        for i := Low(Names) to High(Names) do
-          Insert(TTopazSourceTokenPair.Create(Names[i], FPrevious), Params, Length(Params));
+        for I := Low(Names) to High(Names) do
+          Insert(TTopazSourceTokenPair.Create(Names[I], FPrevious), Params, Length(Params));
       until not Match([stkComma]);
 
       Expect(stkSquareRight);
@@ -2348,8 +2450,8 @@ begin
       Result := ElmtInline();
     stkEnhancedString:
       Result := ElmtEnhancedString();
-    //stkFunction, stkProcedure, stkGeneric:
-    //  Result := ElmtDelegate();
+    stkCaret:
+      Result := ElmtEvent();
     else raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secIllegalExpression, []);
   end;
 
@@ -2402,6 +2504,7 @@ var
   Td: TTopazTypeDeclExpression;
   Exf, Ext: TTopazExpression;
   Ktk, Vtk: TTopazSourceToken;
+  Proto: TTopazFunctionPrototypeDecl;
 begin
   Result := nil;
   Exf := nil;
@@ -2444,7 +2547,9 @@ begin
       Result := TTopazTypeDeclTaskExpression.Create(Td);
     end;
     stkEvent: begin
-
+      Next;
+      ParseEventPrototype(Proto);
+      Result := TTopazTypeDeclEventExpression.Create(Proto);
     end;
     else begin
       try
@@ -2483,6 +2588,35 @@ begin
   end else raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidInline, []);
 end;
 
+function TTopazXParser.ElmtEvent: TTopazExpression;
+var
+  Proto: TTopazFunctionPrototypeDecl = nil;
+  SBody: TTopazStatement = nil;
+begin
+  Result := nil;
+  Expect(stkCaret);
+
+  try
+    ParseEventPrototype(Proto);
+
+    if not Check(stkEnd) then
+      SBody := TTopazBlockStatement.Create(StmtBlock())
+    else
+      Expect(stkEnd);
+
+    Expect(stkSemicolon);
+  except
+    if Assigned(Proto) then
+      Proto.Free;
+    if Assigned(SBody) then
+      SBody.Free;
+
+    raise;
+  end;
+
+  Result := TTopazEventExpression.Create(Proto, SBody);
+end;
+
 procedure TTopazXParser.AnalyzeUnusedCodeEvent(constref
   AToken: TTopazSourceToken);
 begin
@@ -2516,8 +2650,8 @@ end;
 procedure TTopazXParser.Parse(const AFileName, ASource: TTopazSourceString; out
   AStatements: TTopazStatements; out AError: TTopazExceptionInfo);
 var
-  s: TTopazStatement = nil;
-  r: TTopazXResolver;
+  Stmt: TTopazStatement = nil;
+  Reslv: TTopazXResolver;
 begin
   try
     FHasError := false;
@@ -2536,27 +2670,27 @@ begin
 
     while not Check(stkEOF) do begin
       try
-        s := StmtDeclaration(true);
+        Stmt := StmtDeclaration(true);
       except
-        if Assigned(s) then
-          FreeAndNil(s);
+        if Assigned(Stmt) then
+          FreeAndNil(Stmt);
 
         raise;
       end;
 
-      if Assigned(s) then
-        AStatements.Add(s)
+      if Assigned(Stmt) then
+        AStatements.Add(Stmt)
       else
         break;
 
-      s := nil;
+      Stmt := nil;
     end;
 
-    r := TTopazXResolver.Create(Self);
+    Reslv := TTopazXResolver.Create(Self);
     try
-      r.Resolve(AStatements, nil);
+      Reslv.Resolve(AStatements, nil);
     finally
-      r.Free;
+      Reslv.Free;
     end;
   except
     on E: ETopazSyntaxError do begin
@@ -2602,14 +2736,14 @@ end;
 function TTopazXResolver.ResolveLocalElement(const AToken: TTopazSourceToken
   ): SizeInt;
 var
-  ec, lvl: SizeInt;
+  Ec, Lvl: SizeInt;
 begin
   Result := -1;
-  ec := FScopes.Count;
+  Ec := FScopes.Count;
 
-  for lvl := ec-1 downto 0 do begin
-    if FScopes[lvl].FindOnly(TopazUpperCase(AToken.Term)) then
-      exit(ec - lvl - 1);
+  for Lvl := Ec-1 downto 0 do begin
+    if FScopes[Lvl].FindOnly(TopazUpperCase(AToken.Term)) then
+      exit(Ec - Lvl - 1);
   end;
 end;
 
@@ -2647,7 +2781,7 @@ end;
 procedure TTopazXResolver.Visit(AStmt: TTopazStatement;
   const AKind: TTopazStatementKind; const AThread: TThread);
 var
-  i: SizeInt;
+  I: SizeInt;
 begin
   if not Assigned(AStmt) then exit;
 
@@ -2735,9 +2869,9 @@ begin
         Resolve(TTopazCaseStatement(AStmt).DefaultCase.Statement, AThread);
       end;
 
-      for i := 0 to TTopazCaseStatement(AStmt).Cases.Count-1 do begin
-        Resolve(TTopazCaseStatement(AStmt).Cases[i].Conditions, AThread);
-        Resolve(TTopazCaseStatement(AStmt).Cases[i].Statement, AThread);
+      for I := 0 to TTopazCaseStatement(AStmt).Cases.Count-1 do begin
+        Resolve(TTopazCaseStatement(AStmt).Cases[I].Conditions, AThread);
+        Resolve(TTopazCaseStatement(AStmt).Cases[I].Statement, AThread);
       end;
     end;
 
@@ -2747,9 +2881,9 @@ end;
 function TTopazXResolver.Visit(AExpr: TTopazExpression;
   const AKind: TTopazExpressionKind; const AThread: TThread): Pointer;
 var
-  sc: TTopazXResolverMap;
-  v: Boolean;
-  i: SizeInt;
+  SC: TTopazXResolverMap;
+  V: Boolean;
+  I: SizeInt;
 begin
   Result := nil;
   if not Assigned(AExpr) then exit;
@@ -2757,9 +2891,9 @@ begin
   case AKind of
     ekVarConst: begin
       if not FScopes.Empty then begin
-        sc := FScopes.Last;
+        SC := FScopes.Last;
 
-        if sc.FindOnly(TopazUpperCase(TTopazVarConstExpression(AExpr).Identifier.Term), v) and not v then
+        if SC.FindOnly(TopazUpperCase(TTopazVarConstExpression(AExpr).Identifier.Term), V) and not V then
           raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secIllegalExpression, []);
       end;
 
@@ -2776,8 +2910,8 @@ begin
       AExpr.Resolve(ResolveLocalElement(TTopazRetrieveExpression(AExpr).Identifier));
     end;
     ekPack: begin
-      for i := 0 to TTopazPackExpression(AExpr).Elements.Count-1 do
-        Resolve(TTopazPackExpression(AExpr).Elements[i], AThread);
+      for I := 0 to TTopazPackExpression(AExpr).Elements.Count-1 do
+        Resolve(TTopazPackExpression(AExpr).Elements[I], AThread);
     end;
     ekCall: begin
       Resolve(TTopazCallExpression(AExpr).Callee, AThread);
@@ -2818,11 +2952,11 @@ end;
 procedure TTopazXResolver.Resolve(const AStmts: TTopazStatements;
   const AThread: TThread);
 var
-  i: SizeInt;
+  I: SizeInt;
 begin
   if Assigned(AStmts) then
-    for i := 0 to AStmts.Size-1 do
-      Resolve(AStmts[i], AThread);
+    for I := 0 to AStmts.Size-1 do
+      Resolve(AStmts[I], AThread);
 end;
 
 procedure TTopazXResolver.Resolve(const AStmt: TTopazStatement;
@@ -2871,22 +3005,22 @@ function TTopazXEmitterStateLocals.FindLocal(AHash: UInt32):
   PTopazXEmitterStateLocal;
 var
   ID: SizeInt = -1;
-  l, r, s: SizeInt;
+  Left, Right, S: SizeInt;
 begin
   Result := nil;
-  l := 0;
-  r := Length(List) - 1;
+  Left := 0;
+  Right := Length(List) - 1;
 
-  while l <= r do begin
-    s := l + (r - l) div 2;
+  while Left <= Right do begin
+    S := Left + (Right - Left) div 2;
 
-    case CompareValue(AHash, List[s].HashName) of
-      -1: r := s - 1;
+    case CompareValue(AHash, List[S].HashName) of
+      -1: Right := S - 1;
       0: begin
-        ID := s;
+        ID := S;
         break;
       end;
-      1: l := s + 1;
+      1: Left := S + 1;
     end;
   end;
 
@@ -2924,13 +3058,13 @@ end;
 
 procedure TTopazXEmitterState.ClearUsedRegisters;
 var
-  i: UInt32;
+  I: UInt32;
 begin
   if (Length(UsedRegisters) < 0) or not Assigned(UsedRegisters) then
     exit;
 
-  for i := Low(UsedRegisters) to High(UsedRegisters) do
-    Registers[UsedRegisters[i]] := False;
+  for I := Low(UsedRegisters) to High(UsedRegisters) do
+    Registers[UsedRegisters[I]] := False;
 
   SetLength(UsedRegisters, 0);
 end;
@@ -2938,10 +3072,10 @@ end;
 function TTopazXEmitterState.FindLocal(AHashName: UInt32):
   PTopazXEmitterStateLocal;
 var
-  i: SizeInt;
+  I: SizeInt;
 begin
-  for i := High(LocalsStack) downto Low(LocalsStack) do begin
-    Result := LocalsStack[i].FindLocal(AHashName);
+  for I := High(LocalsStack) downto Low(LocalsStack) do begin
+    Result := LocalsStack[I].FindLocal(AHashName);
 
     if Assigned(Result) then
       exit;
@@ -2983,10 +3117,10 @@ end;
 
 procedure TTopazXEmitter.InitInternalNames;
 var
-  i: SizeInt;
+  I: SizeInt;
 begin
-  for i := Low(InternalNames) to High(InternalNames) do
-    FNames[Hash(InternalNames[i])] := InternalNames[i];
+  for I := Low(InternalNames) to High(InternalNames) do
+    FNames[Hash(InternalNames[I])] := InternalNames[I];
 end;
 
 procedure TTopazXEmitter.UpdateVirtualCodeBreakpoint(var AVirtualCode:
@@ -3005,20 +3139,20 @@ function TTopazXEmitter.GetAvailableRegistry(const AElement:
   end;
 
 var
-  i: UInt32;
+  I: UInt32;
 begin
-  for i := Low(AState.Registers) to High(AState.Registers) do
-    if not AState.Registers[i] then begin
-      AState.Registers[i] := True;
-      AddUsedRegister(i);
-      exit(i);
+  for I := Low(AState.Registers) to High(AState.Registers) do
+    if not AState.Registers[I] then begin
+      AState.Registers[I] := True;
+      AddUsedRegister(I);
+      exit(I);
     end;
 
   if Length(AState.Registers) = TOPAZ_SCOPE_REGISTERS then
     raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secRegistersOverflow, []);
 
   SetLength(AState.Registers, Min(Length(AState.Registers) * 2, TOPAZ_SCOPE_REGISTERS));
-  Result := i + 1;
+  Result := I + 1;
   AState.Registers[Result] := True;
   AddUsedRegister(Result);
 end;
@@ -3552,7 +3686,7 @@ end;
 function TTopazXEmitter.AnalyzeListExpression(const AExpr: TTopazExpression;
   var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
 var
-  i: SizeInt;
+  I: SizeInt;
   VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
   Expr: TTopazExpression;
 begin
@@ -3564,8 +3698,8 @@ begin
   VirtualCode.Modes[msFirstSource] := rmImmediate;
   VirtualCode.StoredAsArgument := AState.IsStoredAsArgument;
 
-  for i := 0 to VirtualCode.Source.First-1 do begin
-    Expr := TTopazPackExpression(TTopazListExpression(AExpr).Elements).Elements[i];
+  for I := 0 to VirtualCode.Source.First-1 do begin
+    Expr := TTopazPackExpression(TTopazListExpression(AExpr).Elements).Elements[I];
 
     if not Expr.Kind.EmitsVarRef then begin
       AState.PushStoredAsArgument(True);
@@ -3918,6 +4052,12 @@ begin
 
   Result.Value := VirtualCode.Destination;
   Result.Mode := VirtualCode.Modes[msDestination];
+end;
+
+function TTopazXEmitter.AnalyzeEventExpression(const AExpr: TTopazExpression;
+  var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+begin
+
 end;
 
 procedure TTopazXEmitter.AnalyzeStatement(const AStmt: TTopazStatement; var

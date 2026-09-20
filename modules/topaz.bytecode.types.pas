@@ -412,7 +412,7 @@ function TTopazXVirtualCode.ToString: UnicodeString;
 
   function ValToString(AValue: UInt64; AMode: TTopazXVirtualInstructionMode): UnicodeString;
   var
-    v: UnicodeString = '0';
+    V: UnicodeString = '0';
   begin
     case AMode of
       rmImmediate:
@@ -426,9 +426,9 @@ function TTopazXVirtualCode.ToString: UnicodeString;
     end;
 
     if AValue <> 0 then
-      v := {%H-}TrimLeftSet(IntToHex(AValue), [' ', '0']);
+      V := {%H-}TrimLeftSet(IntToHex(AValue), [' ', '0']);
 
-    Result += v;
+    Result += V;
   end;
 
   function ImmToString(AMode: TTopazXVirtualInstructionMode): UnicodeString; inline;
@@ -537,22 +537,22 @@ end;
 
 function TTopazFunctionPrototype.Hashed(ACompare: Boolean): UInt64;
 var
-  hvals: array[0..2] of PtrUInt;
+  HVals: array[0..2] of PtrUInt;
 begin
   if Length(Params.Properties) < 1 then
-    hvals[0] := 0
+    HVals[0] := 0
   else
-    hvals[0] := TopazHash(@Params.Properties[0], Length(Params.Properties) * SizeOf(TTopazFunctionPrototypeParamProperty));
+    HVals[0] := TopazHash(@Params.Properties[0], Length(Params.Properties) * SizeOf(TTopazFunctionPrototypeParamProperty));
 
   if ACompare then begin
-    hvals[1] := 0;
-    hvals[2] := PtrUInt(TTopazFunctionPrototypeFlags(Flags * [fpfVariadic, fpfMappedArgs]));
+    HVals[1] := 0;
+    HVals[2] := PtrUInt(TTopazFunctionPrototypeFlags(Flags * [fpfVariadic, fpfMappedArgs]));
   end else begin
-    hvals[1] := {%H-}PtrUInt(ReturnXType);
-    hvals[2] := PtrUInt(Flags);
+    HVals[1] := {%H-}PtrUInt(ReturnXType);
+    HVals[2] := PtrUInt(Flags);
   end;
 
-  Result := TopazHash(@hvals[0], SizeOf(PtrUInt) * Length(hvals));
+  Result := TopazHash(@HVals[0], SizeOf(PtrUInt) * Length(HVals));
 end;
 
 procedure TTopazFunctionPrototype.UpdateHash;

@@ -406,6 +406,23 @@ type
     property ArrayName: TTopazSourceToken read FArrayName write FArrayName;
   end;
 
+  { TTopazEventExpression }
+
+  TTopazEventExpression = class(TTopazExpression)
+  private
+    FBody: TTopazStatement;
+    FProto: TTopazFunctionPrototypeDecl;
+  public
+    constructor Create(AProto: TTopazFunctionPrototypeDecl;
+      ABody: TTopazStatement);
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+
+    property Proto: TTopazFunctionPrototypeDecl read FProto;
+    property Body: TTopazStatement read FBody;
+  end;
+
 implementation
 
 uses Topaz.ByteCode.GC;
@@ -1197,6 +1214,34 @@ end;
 function TTopazArraySpreadExpression.Clone: TTopazExpression;
 begin
   Result := TTopazArraySpreadExpression.Create(FArrayName);
+  CloneBasics(Result);
+end;
+
+{ TTopazEventExpression }
+
+constructor TTopazEventExpression.Create(AProto: TTopazFunctionPrototypeDecl;
+  ABody: TTopazStatement);
+begin
+  inherited Create;
+
+  FKind := ekEvent;
+
+  FProto := AProto;
+  FBody := ABody;
+end;
+
+function TTopazEventExpression.AsString: TTopazSourceString;
+begin
+  Result := '<event>';
+end;
+
+function TTopazEventExpression.Clone: TTopazExpression;
+var
+  P: TTopazFunctionPrototypeDecl;
+begin
+  P := TTopazFunctionPrototypeDecl.Create;
+  P.Assign(FProto);
+  Result := TTopazEventExpression.Create(P, SafeClone(FBody));
   CloneBasics(Result);
 end;
 
