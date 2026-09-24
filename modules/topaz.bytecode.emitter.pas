@@ -246,6 +246,8 @@ type
     function GetInternalType(ATypeExpr: TTopazExpression; AModuleID: UInt32): Pointer; inline;
     function GetStringLiteral(AValue: TTopazSourceString; AHash: UInt32 = 0): PtrUInt; inline;
     function EvaluateExpression(AValue: TTopazExpression): TValueSign; inline;
+    function AnalyzeEventPrototype(AProto: TTopazFunctionPrototypeDecl;
+      AModuleID: UInt32; AElement: TTopazAbstractElement): TTopazFunctionPrototype;
   protected
     FExpressionAnalysisTable: array[TTopazExpressionKind] of TTopazXEmitterExpressionAnalysis;
     FStatementAnalysisTable: array[TTopazStatementKind] of TTopazXEmitterStatementAnalysis;
@@ -609,8 +611,6 @@ procedure TTopazXParser.ParseEventPrototype(out
 var
   I: SizeInt;
   Flag: TTopazFunctionPrototypeFlag;
-  Name: TTopazSourceToken;
-  FTyp: TTopazSourceTokenKind;
   RTyp: TTopazFunctionPrototypeParamRefType;
   ETyp: TTopazExpression = nil;
   PNames: array of TTopazSourceToken;
@@ -619,7 +619,7 @@ begin
   AProto := TTopazFunctionPrototypeDecl.Create;
   try
     while Match([stkAt]) do begin
-      Expect(stkIdentifier);
+      Next;
 
       case TopazUpperCase(FPrevious.Term) of
         'ASYNC':
@@ -1931,7 +1931,7 @@ begin
   Stop := Match([stkAsterisk]);
 
   if not Check(stkSemicolon) then
-    Code := ElmtExpression(false);
+    Code := ElmtExpression(False);
 
   if not Check(stkSemicolon) and Assigned(Code) then
     FreeAndNil(Code);
@@ -2603,8 +2603,6 @@ begin
       SBody := TTopazBlockStatement.Create(StmtBlock())
     else
       Expect(stkEnd);
-
-    Expect(stkSemicolon);
   except
     if Assigned(Proto) then
       Proto.Free;
@@ -3373,6 +3371,35 @@ begin
   end;
 end;
 
+function TTopazXEmitter.AnalyzeEventPrototype(
+  AProto: TTopazFunctionPrototypeDecl; AModuleID: UInt32;
+  AElement: TTopazAbstractElement): TTopazFunctionPrototype;
+var
+  I: SizeInt;
+begin
+  Result := Default(TTopazFunctionPrototype);
+  Result.Flags := AProto.Flags;
+
+  if Assigned(AProto.ReturnType) then
+    Result.ReturnXType := FVM.GetType(AModuleID, GetType(AProto.ReturnType, AModuleID));
+
+  for I := 0 to AProto.Params.Count - 1 do begin
+    if (fpfAsync in AProto.Flags) and (AProto.Params[I].ParamRefType = prfRef) then
+      raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secIllegalExpression, []);
+
+    Result.AddParam(
+      TopazUpperCase(AProto.Params[I].Name.Term),
+      TTopazFunctionPrototypeParamProperty.Create(
+        FVM.GetType(AModuleID, GetType(AProto.Params[I].ParamXType, AModuleID)),
+        AProto.Params[I].ParamRefType,
+        FVM.GetLiteralEx(AProto.Params[I].DefaultValue)
+      )
+    );
+  end;
+
+  Result.UpdateHash;
+end;
+
 function TTopazXEmitter.AnalyzeExpression(const AExpr: TTopazExpression; var
   AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
 var
@@ -3753,7 +3780,7 @@ begin
     VirtualCodeEx.Reset;
     VirtualCodeEx.Instruction := viMov;
     VirtualCodeEx.Modes[msDestination] := rmRegister;
-    VirtualCodeEx.StoredAsArgument := true;
+    VirtualCodeEx.StoredAsArgument := True;
 
     AState.PushStoredAsArgument(True);
 
@@ -4056,8 +4083,95 @@ end;
 
 function TTopazXEmitter.AnalyzeEventExpression(const AExpr: TTopazExpression;
   var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+var
+  Ev: TTopazEventExpression absolute AExpr;
+  Proto: TTopazFunctionPrototype;
+  VirtualCode: TTopazXVirtualCode;
+  HName: UInt32;
+  EventReg: UInt32;
+  I, SizePos: SizeInt;
+  St: TTopazXEmitterState;
+  Local: TTopazXEmitterStateLocal;
 begin
+  Proto := AnalyzeEventPrototype(Ev.Proto, AState.ModuleID, AExpr);
+  FVM.FunctionPrototype[Proto.HashCache] := @Proto;
 
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viNewEvent;
+  EventReg := GetAvailableRegistry(AExpr, AState);
+  VirtualCode.Destination := EventReg;
+  VirtualCode.Modes[msDestination] := rmRegister;
+  VirtualCode.Source.Immediate := Proto.HashCache;
+  VirtualCode.StoredAsArgument := AState.IsStoredAsArgument;
+  AState.AddVirtualCode(VirtualCode);
+
+  HName := Hash('EVENT(' + IntToHex(Proto.HashCache) + ')'{%H-});
+  FVM.AddEventType('', Proto, AState.ModuleID);
+  if not (FVM.HasType(AState.ModuleID, HName) or FVM.HasGlobalType(HName)) then
+    raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secIllegalExpression, []);
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viEventImpl;
+  VirtualCode.Destination := HName;
+  VirtualCode.Modes[msDestination] := rmReference;
+  AState.AddVirtualCode(VirtualCode);
+  SizePos := High(AState.Code);
+
+  St.Init(AState.Emitter);
+  St.ModuleID := AState.ModuleID;
+  St.Registers := Copy(AState.Registers);
+  St.UsedRegisters := Copy(AState.UsedRegisters);
+
+  if Assigned(Ev.Body) then begin
+    St.PushStackFrame;
+
+    if Assigned(Proto.ReturnXType) then begin
+      Local := Default(TTopazXEmitterStateLocal);
+      Local.HashName := TopazBasicHashResult;
+      St.LocalsStack[High(St.LocalsStack)].AddLocal(Local);
+    end;
+
+    if fpfVariadic in Proto.Flags then begin
+      Local := Default(TTopazXEmitterStateLocal);
+      Local.HashName := TopazBasicHashVarArgsIDENTIFIER;
+      St.LocalsStack[High(St.LocalsStack)].AddLocal(Local);
+    end;
+
+    if fpfMappedArgs in Proto.Flags then begin
+      Local := Default(TTopazXEmitterStateLocal);
+      Local.HashName := TopazBasicHashMapArgsIDENTIFIER;
+      St.LocalsStack[High(St.LocalsStack)].AddLocal(Local);
+    end;
+
+    for I := 0 to Ev.Proto.Params.Count - 1 do begin
+      Local := Default(TTopazXEmitterStateLocal);
+      Local.HashName := Hash(TopazUpperCase(Ev.Proto.Params[I].Name.Term));
+      St.LocalsStack[High(St.LocalsStack)].AddLocal(Local);
+    end;
+
+    if Ev.Body.Kind <> skBlock then
+      AnalyzeStatement(Ev.Body, St)
+    else
+      for I := 0 to TTopazBlockStatement(Ev.Body).Statements.Count - 1 do
+        AnalyzeStatement(TTopazBlockStatement(Ev.Body).Statements[I], St);
+
+    if (Length(St.Code) > 0) and not (St.Code[High(St.Code)].Instruction in [viStop, viExit, viReturn]) then begin
+      VirtualCode.Reset;
+      if Assigned(Proto.ReturnXType) then
+        VirtualCode.Instruction := viReturn
+      else
+        VirtualCode.Instruction := viExit;
+      St.AddVirtualCode(VirtualCode);
+    end;
+
+    for I := Low(St.Code) to High(St.Code) do
+      AState.AddVirtualCode(St.Code[I]);
+  end;
+
+  AState.Code[SizePos].Source.Immediate := High(AState.Code) - SizePos;
+
+  Result.Value := EventReg;
+  Result.Mode := rmRegister;
 end;
 
 procedure TTopazXEmitter.AnalyzeStatement(const AStmt: TTopazStatement; var
@@ -4854,6 +4968,12 @@ begin
         Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(S.BaseType).ValueType).Identifier.Term)),
         AState.ModuleID
       );
+    ekTypeDeclEvent:
+      FVM.AddEventType(
+        Name,
+        AnalyzeEventPrototype(TTopazTypeDeclEventExpression(S.BaseType).Proto, AState.ModuleID, AStmt),
+        AState.ModuleID
+      );
     // todo
   end;
 end;
@@ -5002,6 +5122,7 @@ begin
   FExpressionAnalysisTable[ekCall] := @AnalyzeCallExpression;
   FExpressionAnalysisTable[ekRetrieve] := @AnalyzeRetrieveExpression;
   FExpressionAnalysisTable[ekRef] := @AnalyzeRefExpression;
+  FExpressionAnalysisTable[ekEvent] := @AnalyzeEventExpression;
 
   FStatementAnalysisTable[skExpression] := @AnalyzeExpressionStatement;
   FStatementAnalysisTable[skPack] := @AnalyzePackStatement;

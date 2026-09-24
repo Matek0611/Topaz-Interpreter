@@ -34,7 +34,7 @@ type
     viNilC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
     viRef, viMemb, viSelfMemb, viSetIdx, viSetMemb,
-    viNewArray, viNewMap, viNewMapArgs,
+    viNewArray, viNewMap, viNewMapArgs, viNewEvent, viEventImpl,
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT, viJumpNil,
     viStop, viExit, viReturn, viYield,
@@ -487,7 +487,9 @@ begin
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viStop:
         Result += '[' + AddrToString(msDestination) + ']';
-      viFuncDecl:
+      viEventImpl:
+        Result += AddrToString(msDestination) + ' [' + ImmToString(rmImmediate) + ']';
+      viFuncDecl, viNewEvent:
         Result += AddrToString(msDestination) + ' (' + ImmToString(rmImmediate) + ')';
       viFuncImpl:
         Result += '[' + ImmToString(rmImmediate) + ']';
@@ -675,13 +677,13 @@ end;
 
 function TTopazMethod.FindOverload(ACompareHash: UInt64): PTopazMethodOverload;
 var
-  id: SizeInt;
+  Id: SizeInt;
 begin
   Result := nil;
-  id := GetOverloadID(ACompareHash);
+  Id := GetOverloadID(ACompareHash);
 
-  if id >= 0 then
-    Result := @Overloads[id];
+  if Id >= 0 then
+    Result := @Overloads[Id];
 end;
 
 procedure TTopazMethod.ClearCache;
@@ -730,13 +732,13 @@ end;
 function TTopazVirtualMachineBase.GetFunctionPrototype(const AID: UInt64
   ): PTopazFunctionPrototype;
 var
-  id: SizeInt;
+  Id: SizeInt;
 begin
   Result := nil;
-  id := GetFunctionPrototypeIndex(AID);
+  Id := GetFunctionPrototypeIndex(AID);
 
-  if id >= 0 then
-    Result := @FFunctionPrototypes[id];
+  if Id >= 0 then
+    Result := @FFunctionPrototypes[Id];
 end;
 
 procedure TTopazVirtualMachineBase.SetFunctionPrototype(const AID: UInt64;
@@ -749,19 +751,19 @@ end;
 function TTopazVirtualMachineBase.GetFunctionPrototypeIndex(const AID: UInt64
   ): SizeInt;
 var
-  l, r, s: SizeInt;
+  Left, Right, S: SizeInt;
 begin
   Result := -1;
-  l := 0;
-  r := Length(FFunctionPrototypes) - 1;
+  Left := 0;
+  Right := Length(FFunctionPrototypes) - 1;
 
-  while l <= r do begin
-    s := l + (r - l) div 2;
+  while Left <= Right do begin
+    S := Left + (Right - Left) div 2;
 
-    case CompareValue(AID, FFunctionPrototypes[s].HashCache) of
-      -1: r := s - 1;
-      0: exit(s);
-      1: l := s + 1;
+    case CompareValue(AID, FFunctionPrototypes[S].HashCache) of
+      -1: Right := S - 1;
+      0: exit(S);
+      1: Left := S + 1;
     end;
   end;
 end;
@@ -769,27 +771,27 @@ end;
 procedure TTopazVirtualMachineBase.InsertFunctionPrototype(
   AValue: PTopazFunctionPrototype);
 var
-  l, r, s: SizeInt;
+  Left, Right, S: SizeInt;
 begin
   if not Assigned(AValue) then
     exit;
 
   AValue^.UpdateHash;
 
-  l := 0;
-  r := Length(FFunctionPrototypes) - 1;
+  Left := 0;
+  Right := Length(FFunctionPrototypes) - 1;
 
-  while l <= r do begin
-    s := l + (r - l) div 2;
+  while Left <= Right do begin
+    S := Left + (Right - Left) div 2;
 
-    case CompareValue(AValue^.HashCache, FFunctionPrototypes[s].HashCache) of
-      -1: r := s - 1;
+    case CompareValue(AValue^.HashCache, FFunctionPrototypes[S].HashCache) of
+      -1: Right := S - 1;
       0: exit;
-      1: l := s + 1;
+      1: Left := S + 1;
     end;
   end;
 
-  Insert(AValue^, FFunctionPrototypes, l);
+  Insert(AValue^, FFunctionPrototypes, Left);
 end;
 
 constructor TTopazVirtualMachineBase.Create;

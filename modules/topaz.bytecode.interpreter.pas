@@ -1824,6 +1824,8 @@ type
     procedure PerformNEWARRAY(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWMAP(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWMAPARGS(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformNEWEVENT(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformEVENTIMPL(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformPUSHSF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformPOPSF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformCSE(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -9732,6 +9734,44 @@ begin
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
 end;
 
+procedure TTopazXVirtualMachine.PerformNEWEVENT(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Proto: TTopazFunctionPrototype;
+  EvTyp: TTopazXType = nil;
+  FuncOvld: TTopazXFunctionOverload = nil;
+  Obj: TTopazXObject;
+  PrevPos: SizeInt;
+begin
+  Proto := FunctionPrototype[AState.Code[AState.Position].Source.Immediate]^;
+  PrevPos := AState.Position;
+
+  Inc(AState.Position);
+  InternalUpdatePosition(AState);
+
+  case AState.Code[AState.Position].Instruction of
+    viEventImpl: begin
+      EvTyp := InternalGetXType(AState, AState.Code[AState.Position].Destination);
+      FuncOvld := TTopazXFunctionDefaultOverload.Create(Copy(AState.Code, AState.Position + 1, AState.Code[AState.Position].Source.Immediate));
+      AState.Position += AState.Code[AState.Position].Source.Immediate;
+      InternalUpdatePosition(AState);
+    end;
+    else InternalRaiseTopazException(AState, recInvalidOperation, []);
+  end;
+
+  FuncOvld.Prototype := Proto;
+  Obj := TTopazXObject.New(Self, EvTyp);
+  TTopazXTypeEventList(Obj.FData).Add(TTopazXTypeEventItem.Create(FuncOvld, True));
+  InternalSetXObject(AState, AState.Code[PrevPos].Destination, AState.Code[PrevPos].Modes[msDestination], Obj);
+  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+end;
+
+procedure TTopazXVirtualMachine.PerformEVENTIMPL(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  // in newevent
+end;
+
 procedure TTopazXVirtualMachine.PerformPUSHSF(
   var AState: TTopazXVirtualMachineRunState);
 var
@@ -10106,6 +10146,8 @@ begin
   InstructionMethods[viNewArray] := @PerformNEWARRAY;
   InstructionMethods[viNewMap] := @PerformNEWMAP;
   InstructionMethods[viNewMapArgs] := @PerformNEWMAPARGS;
+  InstructionMethods[viNewEvent] := @PerformNEWEVENT;
+  InstructionMethods[viEventImpl] := @PerformEVENTIMPL;
   InstructionMethods[viPushSF] := @PerformPUSHSF;
   InstructionMethods[viPopSF] := @PerformPOPSF;
   InstructionMethods[viCSe] := @PerformCSE;
@@ -10827,7 +10869,7 @@ begin
   if FModules.FindOnly(AModuleID, TMod) then
     TMod.AddType(ResTyp)
   else
-    FGlobalTypes[Hash(ResTyp.Name)] := ResTyp;
+    FGlobalTypes[ResTyp.NameHash] := ResTyp;
 
   Result := True;
 end;
@@ -10839,9 +10881,9 @@ end;
 
 function TTopazXVirtualMachine.HasType(AModuleID, ATypeID: UInt32): Boolean;
 var
-  m: TTopazXModule;
+  M: TTopazXModule;
 begin
-  Result := FModules.FindOnly(AModuleID, m) and m.Types.FindOnly(ATypeID);
+  Result := FModules.FindOnly(AModuleID, M) and M.Types.FindOnly(ATypeID);
 end;
 
 function TTopazXVirtualMachine.GetGlobalType(AID: UInt32): Pointer;
@@ -10851,12 +10893,12 @@ end;
 
 function TTopazXVirtualMachine.GetType(AModuleID, AID: UInt32): Pointer;
 var
-  m: TTopazXModule;
+  M: TTopazXModule;
 begin
   Result := nil;
 
-  if FModules.FindOnly(AModuleID, m) then
-    Result := m.Types.Find(AID);
+  if FModules.FindOnly(AModuleID, M) then
+    Result := M.Types.Find(AID);
 
   if not Assigned(Result) then
     Result := GetGlobalType(AID);
