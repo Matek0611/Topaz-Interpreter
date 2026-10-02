@@ -415,6 +415,7 @@ type
   public
     constructor Create(AProto: TTopazFunctionPrototypeDecl;
       ABody: TTopazStatement);
+    destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
     function Clone: TTopazExpression; override;
@@ -1228,6 +1229,16 @@ begin
 
   FProto := AProto;
   FBody := ABody;
+end;
+
+destructor TTopazEventExpression.Destroy;
+begin
+  if Assigned(FProto) then
+    FProto.Free;
+  if Assigned(FBody) then
+    FBody.Free;
+
+  inherited Destroy;
 end;
 
 function TTopazEventExpression.AsString: TTopazSourceString;

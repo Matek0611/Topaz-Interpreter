@@ -173,7 +173,7 @@ end;
 
 procedure TTopazXManagedObject.SetCollector(AValue: TTopazXGarbageCollector);
 begin
-  if (FCollector = AValue) then
+  if (FCollector = AValue) or not IsCollectionEnabled then
     exit;
 
   if Assigned(FCollector) then
@@ -673,8 +673,7 @@ begin
   if AObject.IsLiteral then begin
     AddRoot(AObject);
     exit;
-  end else if not AObject.IsCollectionEnabled then
-    exit;
+  end;
 
   FCS.Enter;
   try

@@ -1970,7 +1970,9 @@ begin
           Part.Kind := spkNormal;
       end;
 
-      Expect(stkIdentifier);
+      if FPrevious.Kind <> stkIdentifier then
+        Expect(stkIdentifier);
+
       if IsBuiltInType(FPrevious.Term) then
         raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secReservedName, [FPrevious.Term]);
 
@@ -3883,7 +3885,10 @@ var
   i, j, LPos, CLen: SizeInt;
   VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
   Expr: TTopazExpression;
+  SelfValue: TTopazXEmitterExpressionResult;
+  SelfArgument: TTopazXVirtualCode;
   DEx: UInt8;
+  SelfPushed: Boolean = False;
 begin
   if TTopazPackExpression(TTopazCallExpression(AExpr).Arguments).Elements.Size > TOPAZ_ARGUMENTS_COUNT then
     raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secMaxArguments, [TOPAZ_ARGUMENTS_COUNT]);
@@ -3896,6 +3901,27 @@ begin
     VirtualCodeEx.StoredAsArgument := true;
     AState.AddVirtualCode(VirtualCodeEx);
     LPos := High(AState.Code);
+  end;
+
+  if TTopazCallExpression(AExpr).Callee.Kind = ekRetrieve then begin
+    AState.PushStoredAsArgument(True);
+    SelfValue := AnalyzeExpression(TTopazRetrieveExpression(TTopazCallExpression(AExpr).Callee).Element, AState);
+    AState.PopStoredAsArgument;
+    SelfPushed := True;
+
+    if SelfValue.Mode in [rmLocal, rmReference] then begin
+      SelfArgument.Reset;
+      SelfArgument.Instruction := viMov;
+      SelfArgument.Destination := GetAvailableRegistry(TTopazCallExpression(AExpr).Callee, AState);
+      SelfArgument.Modes[msDestination] := rmRegister;
+      SelfArgument.Source.First := SelfValue.Value;
+      SelfArgument.Modes[msFirstSource] := SelfValue.Mode;
+      SelfArgument.StoredAsArgument := True;
+      UpdateVirtualCodeBreakpoint(SelfArgument, TTopazRetrieveExpression(TTopazCallExpression(AExpr).Callee).Element);
+      AState.AddVirtualCode(SelfArgument);
+      SelfValue.Value := SelfArgument.Destination;
+      SelfValue.Mode := rmRegister;
+    end;
   end;
 
   CLen := TTopazPackExpression(TTopazCallExpression(AExpr).Arguments).Elements.Size;
@@ -3988,22 +4014,35 @@ begin
     else
       Instruction := viCall;
 
-    DEx := AState.DataEx;
-    if TTopazCallExpression(AExpr).Callee.Kind = ekRetrieve then
-      AState.DataEx := AState.DataEx or DATAEX_STORE_SELF_ARG
-    else
-      AState.DataEx := AState.DataEx and not DATAEX_STORE_SELF_ARG;
-
-    AState.PushStoredAsArgument(False);
-    with AnalyzeExpression(TTopazCallExpression(AExpr).Callee, AState) do begin
-      Source.First := Value;
-      Modes[msFirstSource] := Mode;
+    if SelfPushed then begin
+      Expr := TTopazCallExpression(AExpr).Callee;
+      VirtualCodeEx.Reset;
+      if TTopazRetrieveExpression(Expr).Element.Kind = ekSelf then
+        VirtualCodeEx.Instruction := viSelfMemb
+      else
+        VirtualCodeEx.Instruction := viMemb;
+      VirtualCodeEx.Destination := GetAvailableRegistry(Expr, AState);
+      VirtualCodeEx.Modes[msDestination] := rmRegister;
+      VirtualCodeEx.Source.First := SelfValue.Value;
+      VirtualCodeEx.Modes[msFirstSource] := SelfValue.Mode;
+      VirtualCodeEx.Source.Second := FNames.AddName(TopazUpperCase(TTopazRetrieveExpression(Expr).Identifier.Term));
+      VirtualCodeEx.Modes[msSecondSource] := rmReference;
+      UpdateVirtualCodeBreakpoint(VirtualCodeEx, Expr);
+      AnalyzeDocPos(Expr.StartPos, AState);
+      AState.AddVirtualCode(VirtualCodeEx);
+      Source.First := VirtualCodeEx.Destination;
+      Modes[msFirstSource] := rmRegister;
+    end else begin
+      AState.PushStoredAsArgument(False);
+      with AnalyzeExpression(TTopazCallExpression(AExpr).Callee, AState) do begin
+        Source.First := Value;
+        Modes[msFirstSource] := Mode;
+      end;
+      AState.PopStoredAsArgument;
     end;
-    AState.PopStoredAsArgument;
-    AState.DataEx := DEx;
 
     Source.Second := CLen;
-    if Instruction = viMapCall then
+    if (Instruction = viMapCall) or SelfPushed then
       Source.Second += 1;
 
     Modes[msSecondSource] := rmImmediate;
@@ -4040,7 +4079,7 @@ begin
     StoredAsArgument := AState.IsStoredAsArgument;
     Destination := GetAvailableRegistry(AExpr, AState);
     Modes[msDestination] := rmRegister;
-    AState.PushStoredAsArgument((AState.DataEx and DATAEX_STORE_SELF_ARG) <> 0);
+    AState.PushStoredAsArgument(False);
     with AnalyzeExpression(TTopazRetrieveExpression(AExpr).Element, AState) do begin
       Source.First := Value;
       Modes[msFirstSource] := Mode;

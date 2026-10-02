@@ -1864,23 +1864,59 @@ type
 
   TTopazXTypeGUIApplication = class(TTopazXTypeComponent)
   public
-    constructor Create; override;
+    constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
+    destructor Destroy; override;
 
     procedure Setup; override;
+
+    function DefaultValue: TTopazXObject; override;
   end;
 
-constructor TTopazXTypeGUIApplication.Create;
+constructor TTopazXTypeGUIApplication.Create(AVM: TTopazXVirtualMachine);
 begin
   inherited Create;
 
+  FVM := AVM;
   FCustomName := '!GUIAPP';
+  FDefaultValue := TTopazXStaticObject.Create(Self, True);
+end;
+
+destructor TTopazXTypeGUIApplication.Destroy;
+begin
+  FreeAndNil(FDefaultValue);
+
+  inherited Destroy;
+end;
+
+function GUIAPP_Run(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  TopazApplication^.Run;
 end;
 
 procedure TTopazXTypeGUIApplication.Setup;
+var
+  FuncProto: TTopazFunctionPrototype;
+  Func: TTopazXFunction;
+  Ovrl: TTopazXFunctionInbuiltOverload;
 begin
   inherited Setup;
 
+  FuncProto := Default(TTopazFunctionPrototype);
+  FuncProto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
+  FuncProto.UpdateHash;
 
+  Func := TTopazXFunction.Create('RUN');
+  Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIAPP_Run, 'RUN');
+  Ovrl.Prototype := FuncProto;
+  Func.Overloads.Add(Ovrl);
+  Methods.AddMethod(Func);
+end;
+
+function TTopazXTypeGUIApplication.DefaultValue: TTopazXObject;
+begin
+  Result := FDefaultValue;
 end;
 
 type
@@ -1888,8 +1924,93 @@ type
   { TTopazXTypeGUIWindow }
 
   TTopazXTypeGUIWindow = class(TTopazXTypeComponent)
+  public
+    constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
 
+    procedure Setup; override;
+
+    function DefaultValue: TTopazXObject; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
   end;
+
+function GUIWindow_Show(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Show;
+end;
+
+function GUIWindow_Center(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Center(Boolean(AArguments[1].Data^));
+end;
+
+constructor TTopazXTypeGUIWindow.Create(AVM: TTopazXVirtualMachine);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FCustomName := 'WINDOW';
+end;
+
+procedure TTopazXTypeGUIWindow.Setup;
+var
+  PropMapType: TTopazXTypeMap;
+  GUIM: TTopazXModule;
+  Func: TTopazXFunction;
+  Ovrl: TTopazXFunctionInbuiltOverload;
+  FuncProto: TTopazFunctionPrototype;
+begin
+  inherited Setup;
+
+  GUIM := VM.Modules[Hash('CORE.GUI')];
+  PropMapType := TTopazXTypeMap(VM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
+
+  Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False), False);
+  Fields.AddField(TTopazXTypeComponentField.Create('HANDLE', GUIM.Types[Hash('GUIHANDLE')], False));
+
+  FuncProto := Default(TTopazFunctionPrototype);
+  FuncProto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
+  FuncProto.UpdateHash;
+
+  Func := TTopazXFunction.Create('SHOW');
+  Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIWindow_Show, 'SHOW');
+  Ovrl.Prototype := FuncProto;
+  Func.Overloads.Add(Ovrl);
+  Methods.AddMethod(Func);
+
+  FuncProto.AddParam('RELATIVETOPARENT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okBoolean), prfConst, VM.BasicTypeByKind(okBoolean).DefaultValue));
+  FuncProto.UpdateHash;
+
+  Func := TTopazXFunction.Create('CENTER');
+  Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIWindow_Center, 'CENTER');
+  Ovrl.Prototype := FuncProto;
+  Func.Overloads.Add(Ovrl);
+  Methods.AddMethod(Func);
+end;
+
+function TTopazXTypeGUIWindow.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(VM, Self);
+end;
+
+procedure TTopazXTypeGUIWindow.InitializeObject(AObject: TTopazXObject);
+begin
+  inherited InitializeObject(AObject);
+
+  PTopazXObject(AObject.Data)[0].Data := TopazApplication^.CreateWindow(TopazApplication^.LastWindow);
+end;
+
+procedure TTopazXTypeGUIWindow.FinalizeObject(AObject: TTopazXObject);
+begin
+  //TopazApplication^.RemoveWindow(PTopazXObject(AObject.Data)[0].Data);
+
+  inherited FinalizeObject(AObject);
+end;
+
 
 function GUIBase_Process(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
@@ -1914,10 +2035,16 @@ var
   VM: TTopazXVirtualMachine absolute AVM;
   GUIM: TTopazXModule;
   PropMapType: TTopazXTypeMap;
+  BaseFeat: TTopazXTypeFeature;
 
   procedure AddBasicTypes;
+  var
+    GUIHND: TTopazXTypeNatural;
   begin
-    GUIM.AddType(TTopazXTypeAlias.Create('GUIHANDLE', VM.BasicTypeByKind(okQWord)));
+    GUIHND := TTopazXTypeNatural.Create(tnsLong);
+    GUIHND.CustomName := 'GUIHANDLE';
+    GUIM.AddType(GUIHND);
+
 
   end;
 
@@ -1929,23 +2056,21 @@ var
     FuncProto: TTopazFunctionPrototype;
   begin
     Feat := TTopazXTypeFeature.Create;
+    Feat.VM := VM;
     Feat.CustomName := 'GUIBASE';
 
     Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('HANDLE', GUIM.Types[Hash('GUIHANDLE')]));
-    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('MARGINS', PropMapType));
-    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('BOUNDS', PropMapType));
-    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('ADVANCEDTOUCH', VM.BasicTypeByKind(okBoolean)));
 
     FuncProto := Default(TTopazFunctionPrototype);
     FuncProto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
-    FuncProto.AddParam('EVENT', TTopazFunctionPrototypeParamProperty.Create(PropMapType, prfConst));
+    FuncProto.AddParam('EVENTINFO', TTopazFunctionPrototypeParamProperty.Create(PropMapType, prfConst));
     FuncProto.UpdateHash;
 
     Func := TTopazXFunction.Create('PROCESS');
     Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIBase_Process, 'PROCESS');
     Ovrl.Prototype := FuncProto;
     Func.Overloads.Add(Ovrl);
-    Feat.Methods.Add(Func);
+    Feat.Methods.AddMethod(Func);
 
     FuncProto.Params.Names[0] := 'PROPERTIES';
     FuncProto.UpdateHash;
@@ -1954,7 +2079,7 @@ var
     Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIBase_Update, 'UPDATE');
     Ovrl.Prototype := FuncProto;
     Func.Overloads.Add(Ovrl);
-    Feat.Methods.Add(Func);
+    Feat.Methods.AddMethod(Func);
 
     FuncProto.Params.Names[0] := 'PATH';
     FuncProto.Params.Properties[0].XType := VM.BasicTypeByKind(okUnicodeString);
@@ -1965,34 +2090,42 @@ var
     Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIBase_Retrieve, 'RETRIEVE');
     Ovrl.Prototype := FuncProto;
     Func.Overloads.Add(Ovrl);
-    Feat.Methods.Add(Func);
+    Feat.Methods.AddMethod(Func);
 
     GUIM.AddType(Feat);
+    BaseFeat := Feat;
   end;
 
   procedure AddGUIEvents;
   var
-    Feat: TTopazXTypeFeature;
-    Func: TTopazXFunction;
-    Ovrl: TTopazXFunctionInbuiltOverload;
     FuncProto: TTopazFunctionPrototype;
   begin
-    Feat := TTopazXTypeFeature.Create;
-    Feat.CustomName := 'GUIEVENTS';
-
-
-
-    GUIM.AddType(Feat);
+    FuncProto := Default(TTopazFunctionPrototype);
+    FuncProto.Flags := [fpfVariadic];
+    FuncProto.AddParam('ELEMENT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okAuto), prfConst));
+    FuncProto.AddParam('DETAILS', TTopazFunctionPrototypeParamProperty.Create(PropMapType, prfConst));
+    FuncProto.UpdateHash;
+    VM.AddEventType('GUIEVENT', FuncProto, GUIM.ID);
   end;
 
   procedure AddGUIApp;
+  var
+    Typ: TTopazXTypeGUIApplication;
   begin
-    VM.AddGlobalType(TTopazXTypeGUIApplication.Create);
+    Typ := TTopazXTypeGUIApplication.Create(VM);
+    Typ.Setup;
+    GUIM.AddType(Typ);
+    GUIM.AddVariable(TTopazXVariable.Create('APPLICATION', Typ, Typ.DefaultValue));
   end;
 
   procedure AddGUIWindow;
+  var
+    Typ: TTopazXTypeGUIWindow;
   begin
-
+    Typ := TTopazXTypeGUIWindow.Create(VM);
+    Typ.Setup;
+    Typ.AddFeature(BaseFeat);
+    GUIM.AddType(Typ);
   end;
 
   procedure AddGUIControls;

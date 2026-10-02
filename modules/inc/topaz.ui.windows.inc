@@ -7682,7 +7682,7 @@ var
   WRect: TRect;
   OBrush: HGDIOBJ;
   EventEx: TTopazUIEvent;
-  FullExit: Boolean;
+  FullExit: Boolean = False;
   GsInfo: GESTUREINFO;
   ParentHWND: HWND;
   TiPointersCount: UINT32 = 100;
@@ -7715,20 +7715,21 @@ begin
     WM_DESTROY: begin
       Self^.Base.SendEvent(TTopazUIEvent.Create(uieDestroy, Self));
 
-      FullExit := not Assigned(Self) or not Assigned(Self^.Application) or (Length(Self^.Application^.Windows) <= 1);
-
-      if Assigned(Self) and Assigned(Self^.Application) then
-        Self^.Application^.RemoveWindow(Self);
-
-      if FullExit then
+      if Assigned(Self^.Application) and (Self^.Application^.VisibleWindows <= 0) then
         PostQuitMessage(0);
 
       exit(0);
     end;
     WM_CLOSE: begin
-      FullExit := True;
+      ShowWindow(AHandle, SW_HIDE);
 
-      if not Self^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, Self, @FullExit)) or FullExit then
+      if Assigned(Self^.Application) then begin
+        InterlockedDecrement64(Self^.Application^.VisibleWindows);
+        if Self^.Application^.VisibleWindows <= 0 then
+          PostQuitMessage(0);
+      end;
+
+      if Self^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, Self, @FullExit)) and FullExit then
         DestroyWindow(Self^.Base.Handle);
 
       exit(0);
@@ -7736,6 +7737,9 @@ begin
     WM_SHOWWINDOW: if Assigned(Self) then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext.SetDpi(Self^.PPI, Self^.PPI);
       InvalidateRect(AHandle, nil, False);
+
+      if Assigned(Self^.Application) and (AWParam = 1) then
+        InterLockedIncrement64(Self^.Application^.VisibleWindows);
 
 
     end;
@@ -8715,6 +8719,8 @@ begin
   Animations := TTopazUIAnimationManager.Create;
 
   Terminated := False;
+  VisibleWindows := 0;
+  Running := False;
 
   DHandle := GetDesktopWindow;
   DC := GetDC(DHandle);
@@ -8738,17 +8744,27 @@ procedure TTopazUIApplication.Run;
 var
   Message: TMSG;
 begin
-  while not Terminated and GetMessageW(Message{%H-}, 0, 0, 0) and (Length(Windows) > 0) do begin
-    TranslateMessage(Message);
-    DispatchMessageW(Message);
+  if Running then
+    exit;
 
-    Animations.Update;
+  Running := True;
+  try
+    while not Terminated and (VisibleWindows > 0) and GetMessageW(Message{%H-}, 0, 0, 0) and (Length(Windows) > 0) do begin
+      TranslateMessage(Message);
+      DispatchMessageW(Message);
 
-    if Assigned(GlobalDCompositionDevice) then
-      GlobalDCompositionDevice.Commit;
+      if Terminated or (VisibleWindows <= 0) or (Length(Windows) = 0) then
+        break;
+
+      Animations.Update;
+
+      if Assigned(GlobalDCompositionDevice) then
+        GlobalDCompositionDevice.Commit;
+    end;
+  finally
+    Running := False;
+    PeekMessageW(Message{%H-}, 0, WM_QUIT, WM_QUIT, PM_REMOVE);
   end;
-
-  Terminated := True;
 end;
 
 procedure TTopazUIApplication.UpdateEvents;
@@ -8764,5 +8780,10 @@ begin
     if Assigned(GlobalDCompositionDevice) then
       GlobalDCompositionDevice.Commit;
   end;
+end;
+
+procedure TTopazUIApplication.Terminate;
+begin
+  Terminated := True;
 end;
 

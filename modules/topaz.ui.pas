@@ -577,8 +577,10 @@ type
   TTopazUIApplication = packed record
   public
     Handle: TTopazUIHandle;
+    Running: Boolean;
     Terminated: Boolean;
     PPI: UInt16;
+    VisibleWindows: Int64;
     Windows: array of PTopazUIWindow;
     Animations: TTopazUIAnimationManager;
   public
@@ -587,6 +589,7 @@ type
 
     procedure Run;
     procedure UpdateEvents;
+    procedure Terminate;
 
     function ScaleValue(AValue: Int64): Int64; overload;
     function ScaleValue(AValue: Double): Double; overload;
@@ -595,6 +598,7 @@ type
     function RemoveWindow(AWindow: PTopazUIWindow): Boolean;
     function FindWindow(AHandle: TTopazUIHandle): PTopazUIWindow;
     procedure ClearWindows;
+    function LastWindow: PTopazUIWindow; inline;
   end;
 
 const
@@ -1351,6 +1355,14 @@ begin
   end;
 
   SetLength(Windows, 0);
+end;
+
+function TTopazUIApplication.LastWindow: PTopazUIWindow;
+begin
+  if Length(Windows) > 0 then
+    Result := Windows[High(Windows)]
+  else
+    Result := nil;
 end;
 
 {$i inc/topaz.ui.animations.inc}

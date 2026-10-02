@@ -6960,7 +6960,223 @@ begin
   Results[AOperator, ALeft, ARight] := AResult;
 end;
 
+function IsTopazIntegerKind(AKind: TTopazObjectKind): Boolean; inline;
+begin
+  Result := AKind in [okByte, okWord, okLongWord, okQWord,
+    okShortInt, okSmallInt, okLongInt, okInt64];
+end;
+
+function IsTopazStringKind(AKind: TTopazObjectKind): Boolean; inline;
+begin
+  Result := AKind in [okAnsiString, okWideString, okRawByteString,
+    okUnicodeString, okPChar, okPWideChar];
+end;
+
+function TopazIntegerResultKind(ALeft, ARight: TTopazObjectKind): TTopazObjectKind;
+begin
+  if (ALeft = ARight) then
+    exit(ALeft);
+
+  if (ALeft in [okQWord, okInt64]) or (ARight in [okQWord, okInt64]) then
+    exit(okInt64);
+
+  if ((ALeft = okLongInt) and (ARight in [okShortInt, okSmallInt])) or
+     ((ARight = okLongInt) and (ALeft in [okShortInt, okSmallInt])) then
+    exit(okInt64);
+
+  if (ALeft in [okLongWord, okLongInt]) or (ARight in [okLongWord, okLongInt]) then
+    exit(okLongInt);
+
+  if (ALeft in [okWord, okSmallInt]) or (ARight in [okWord, okSmallInt]) then
+    if (ALeft in [okSmallInt]) or (ARight in [okSmallInt]) then
+      exit(okLongInt)
+    else
+      exit(okWord);
+
+  if (ALeft in [okShortInt]) or (ARight in [okShortInt]) then
+    exit(okLongInt);
+
+  Result := okByte;
+end;
+
+function TopazReadInteger(AData: Pointer; AKind: TTopazObjectKind): QWord; inline;
+begin
+  case AKind of
+    okByte: Result := PByte(AData)^;
+    okWord: Result := PWord(AData)^;
+    okLongWord: Result := PLongWord(AData)^;
+    okQWord: Result := PQWord(AData)^;
+    okShortInt: Result := QWord(PShortInt(AData)^);
+    okSmallInt: Result := QWord(PSmallInt(AData)^);
+    okLongInt: Result := QWord(PLongInt(AData)^);
+    okInt64: Result := QWord(PInt64(AData)^);
+    else Result := 0;
+  end;
+end;
+
+procedure TopazWriteInteger(AData: Pointer; AKind: TTopazObjectKind; AValue: QWord); inline;
+begin
+  case AKind of
+    okByte: PByte(AData)^ := Byte(AValue);
+    okWord: PWord(AData)^ := Word(AValue);
+    okLongWord: PLongWord(AData)^ := LongWord(AValue);
+    okQWord: PQWord(AData)^ := AValue;
+    okShortInt: PShortInt(AData)^ := ShortInt(AValue);
+    okSmallInt: PSmallInt(AData)^ := SmallInt(AValue);
+    okLongInt: PLongInt(AData)^ := LongInt(AValue);
+    okInt64: PInt64(AData)^ := Int64(AValue);
+  end;
+end;
+
+function TopazReadNumber(AData: Pointer; AKind: TTopazObjectKind): Extended; inline;
+begin
+  case AKind of
+    okByte: Result := PByte(AData)^;
+    okWord: Result := PWord(AData)^;
+    okLongWord: Result := PLongWord(AData)^;
+    okQWord: Result := PQWord(AData)^;
+    okShortInt: Result := PShortInt(AData)^;
+    okSmallInt: Result := PSmallInt(AData)^;
+    okLongInt: Result := PLongInt(AData)^;
+    okInt64: Result := PInt64(AData)^;
+    okSingle: Result := PSingle(AData)^;
+    okDouble: Result := PDouble(AData)^;
+    okCurrency: Result := PCurrency(AData)^;
+    else Result := 0;
+  end;
+end;
+
+function TopazReadOperatorString(AData: Pointer; AKind: TTopazObjectKind): UnicodeString;
+begin
+  case AKind of
+    okAnsiString: Result := UnicodeString(PAnsiString(AData)^);
+    okWideString: Result := UnicodeString(PWideString(AData)^);
+    okRawByteString: Result := UnicodeString(PRawByteString(AData)^);
+    okUnicodeString: Result := PUnicodeString(AData)^;
+    okPChar: Result := UnicodeString(PChar(AData));
+    okPWideChar: Result := UnicodeString(PWideChar(AData));
+    okChar: Result := UnicodeString(PChar(AData)^);
+    okWideChar: Result := UnicodeString(PWideChar(AData)^);
+    else Result := '';
+  end;
+end;
+
+function TopazCompareResult(AOperator: TTopazSourceTokenKind; AComparison: Integer;
+  AUnordered: Boolean): Boolean; inline;
+begin
+  if AUnordered then
+    exit(AOperator in [stkNotEqual, stkDifference]);
+
+  case AOperator of
+    stkEqual: Result := AComparison = 0;
+    stkNotEqual, stkDifference: Result := AComparison <> 0;
+    stkLess: Result := AComparison < 0;
+    stkGreater: Result := AComparison > 0;
+    stkLessEqual: Result := AComparison <= 0;
+    stkGreaterEqual: Result := AComparison >= 0;
+    else Result := False;
+  end;
+end;
+
+procedure TopazBitwiseOperator(AParams: array of Pointer; var AResult: Pointer);
+var
+  Op: TTopazSourceTokenKind;
+  LeftKind, RightKind, ResultKind: TTopazObjectKind;
+  LeftValue, RightValue, Value: QWord;
+  ShiftCount, BitWidth: Integer;
+begin
+  Op := TTopazSourceTokenKind(PtrUInt(AParams[2]));
+  LeftKind := TTopazObjectKind(PtrUInt(AParams[3]));
+  RightKind := TTopazObjectKind(PtrUInt(AParams[4]));
+  ResultKind := TTopazObjectKind(PtrUInt(AParams[5]));
+
+  if (LeftKind = okBoolean) and (RightKind = okBoolean) then begin
+    case Op of
+      stkAnd: PBoolean(AResult)^ := PBoolean(AParams[0])^ and PBoolean(AParams[1])^;
+      stkOr: PBoolean(AResult)^ := PBoolean(AParams[0])^ or PBoolean(AParams[1])^;
+      stkXor: PBoolean(AResult)^ := PBoolean(AParams[0])^ xor PBoolean(AParams[1])^;
+    end;
+    exit;
+  end;
+
+  LeftValue := TopazReadInteger(AParams[0], LeftKind);
+  RightValue := TopazReadInteger(AParams[1], RightKind);
+  case Op of
+    stkAnd: Value := LeftValue and RightValue;
+    stkOr: Value := LeftValue or RightValue;
+    stkXor: Value := LeftValue xor RightValue;
+    stkShl, stkShr: begin
+      case ResultKind of
+        okByte, okShortInt: BitWidth := 8;
+        okWord, okSmallInt: BitWidth := 16;
+        okLongWord, okLongInt: BitWidth := 32;
+        else BitWidth := 64;
+      end;
+      if RightValue >= QWord(BitWidth) then
+        Value := 0
+      else begin
+        ShiftCount := Integer(RightValue);
+        if Op = stkShl then
+          Value := LeftValue shl ShiftCount
+        else
+          Value := LeftValue shr ShiftCount;
+      end;
+    end;
+    else Value := 0;
+  end;
+  TopazWriteInteger(AResult, ResultKind, Value);
+end;
+
+procedure TopazCompareOperator(AParams: array of Pointer; var AResult: Pointer);
+var
+  Op: TTopazSourceTokenKind;
+  LeftKind, RightKind: TTopazObjectKind;
+  LeftNumber, RightNumber: Extended;
+  Comparison: Integer;
+  Unordered: Boolean;
+  LeftString, RightString: UnicodeString;
+begin
+  Op := TTopazSourceTokenKind(PtrUInt(AParams[2]));
+  LeftKind := TTopazObjectKind(PtrUInt(AParams[3]));
+  RightKind := TTopazObjectKind(PtrUInt(AParams[4]));
+  Unordered := False;
+
+  if IsTopazStringKind(LeftKind) or (LeftKind in [okChar, okWideChar]) then begin
+    LeftString := TopazReadOperatorString(AParams[0], LeftKind);
+    RightString := TopazReadOperatorString(AParams[1], RightKind);
+    Comparison := CompareStr(LeftString, RightString);
+  end else if (LeftKind = okBoolean) and (RightKind = okBoolean) then begin
+    Comparison := Ord(PBoolean(AParams[0])^) - Ord(PBoolean(AParams[1])^);
+  end else begin
+    LeftNumber := TopazReadNumber(AParams[0], LeftKind);
+    RightNumber := TopazReadNumber(AParams[1], RightKind);
+    Unordered := IsNan(LeftNumber) or IsNan(RightNumber);
+    if LeftNumber < RightNumber then
+      Comparison := -1
+    else if LeftNumber > RightNumber then
+      Comparison := 1
+    else
+      Comparison := 0;
+  end;
+
+  PBoolean(AResult)^ := TopazCompareResult(Op, Comparison, Unordered);
+end;
+
+procedure TopazInOperator(AParams: array of Pointer; var AResult: Pointer);
+var
+  LeftKind, RightKind: TTopazObjectKind;
+  LeftString, RightString: UnicodeString;
+begin
+  LeftKind := TTopazObjectKind(PtrUInt(AParams[3]));
+  RightKind := TTopazObjectKind(PtrUInt(AParams[4]));
+  LeftString := TopazReadOperatorString(AParams[0], LeftKind);
+  RightString := TopazReadOperatorString(AParams[1], RightKind);
+  PBoolean(AResult)^ := Pos(LeftString, RightString) > 0;
+end;
+
 procedure TTopazInbuiltOperators.InitDefaults;
+var
+  LeftKind, RightKind, ResultKind: TTopazObjectKind;
 begin
   { Unary }
   // +x
@@ -8361,28 +8577,50 @@ begin
   Add(@CHRModC_C, stkMod, okChar, okCurrency, okCurrency);
   Add(@CModWCHR_C, stkMod, okCurrency, okWideChar, okCurrency);
   Add(@WCHRModC_C, stkMod, okWideChar, okCurrency, okCurrency);
-  // x and y
 
-  // x or y
+  { Logical and bitwise operators }
+  for LeftKind := Low(TTopazObjectKind) to High(TTopazObjectKind) do begin
+    if LeftKind = okBoolean then begin
+      Add(@TopazBitwiseOperator, stkAnd, okBoolean, okBoolean, okBoolean);
+      Add(@TopazBitwiseOperator, stkOr, okBoolean, okBoolean, okBoolean);
+      Add(@TopazBitwiseOperator, stkXor, okBoolean, okBoolean, okBoolean);
+    end else if IsTopazIntegerKind(LeftKind) then begin
+      for RightKind := Low(TTopazObjectKind) to High(TTopazObjectKind) do
+        if IsTopazIntegerKind(RightKind) then begin
+          ResultKind := TopazIntegerResultKind(LeftKind, RightKind);
+          Add(@TopazBitwiseOperator, stkAnd, LeftKind, RightKind, ResultKind);
+          Add(@TopazBitwiseOperator, stkOr, LeftKind, RightKind, ResultKind);
+          Add(@TopazBitwiseOperator, stkXor, LeftKind, RightKind, ResultKind);
+          Add(@TopazBitwiseOperator, stkShl, LeftKind, RightKind, LeftKind);
+          Add(@TopazBitwiseOperator, stkShr, LeftKind, RightKind, LeftKind);
+        end;
+    end;
+  end;
 
-  // x xor y
+  { Comparisons }
+  for LeftKind := Low(TTopazObjectKind) to High(TTopazObjectKind) do
+    for RightKind := Low(TTopazObjectKind) to High(TTopazObjectKind) do begin
+      if ((LeftKind in [okByte..okCurrency]) and
+          (RightKind in [okByte..okCurrency])) or
+         ((LeftKind = okBoolean) and (RightKind = okBoolean)) or
+         ((IsTopazStringKind(LeftKind) or (LeftKind in [okChar, okWideChar])) and
+          (IsTopazStringKind(RightKind) or (RightKind in [okChar, okWideChar]))) then begin
+        Add(@TopazCompareOperator, stkLess, LeftKind, RightKind, okBoolean);
+        Add(@TopazCompareOperator, stkGreater, LeftKind, RightKind, okBoolean);
+        Add(@TopazCompareOperator, stkEqual, LeftKind, RightKind, okBoolean);
+        Add(@TopazCompareOperator, stkLessEqual, LeftKind, RightKind, okBoolean);
+        Add(@TopazCompareOperator, stkGreaterEqual, LeftKind, RightKind, okBoolean);
+        Add(@TopazCompareOperator, stkNotEqual, LeftKind, RightKind, okBoolean);
+        Add(@TopazCompareOperator, stkDifference, LeftKind, RightKind, okBoolean);
+      end;
+    end;
 
-  // x < y
-
-  // x > y
-
-  // x = y
-
-  // x <= y
-
-  // x >= y
-
-  // x <> y
-
-  // x >< y
-
-  // x in y
-
+  { String containment }
+  for LeftKind := Low(TTopazObjectKind) to High(TTopazObjectKind) do
+    for RightKind := Low(TTopazObjectKind) to High(TTopazObjectKind) do
+      if (IsTopazStringKind(LeftKind) or (LeftKind in [okChar, okWideChar])) and
+         IsTopazStringKind(RightKind) then
+        Add(@TopazInOperator, stkIn, LeftKind, RightKind, okBoolean);
 end;
 
 initialization
