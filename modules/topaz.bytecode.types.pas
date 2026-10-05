@@ -145,6 +145,12 @@ type
     HashCache: UInt64;
     CompareHashCache: UInt64;
   public
+    constructor Create(AFlags: TTopazFunctionPrototypeFlags;
+      AReturnXType: Pointer);
+    constructor Create(AFlags: TTopazFunctionPrototypeFlags;
+      AReturnXType: Pointer; A1stParamName: UnicodeString;
+      A1stParamProperty: TTopazFunctionPrototypeParamProperty);
+
     procedure AddParam(AName: UnicodeString; AProperty: TTopazFunctionPrototypeParamProperty); inline;
     function Hashed(ACompare: Boolean = False): UInt64; inline;
     procedure UpdateHash; inline;
@@ -526,6 +532,29 @@ begin
   XType := AXType;
   RefType := ARefType;
   DefaultValue := ADefaultValue;
+end;
+
+{ TTopazFunctionPrototype }
+
+constructor TTopazFunctionPrototype.Create(
+  AFlags: TTopazFunctionPrototypeFlags; AReturnXType: Pointer);
+begin
+  Self := Default(TTopazFunctionPrototype);
+  Flags := AFlags;
+  ReturnXType := AReturnXType;
+  UpdateHash;
+end;
+
+constructor TTopazFunctionPrototype.Create(
+  AFlags: TTopazFunctionPrototypeFlags; AReturnXType: Pointer;
+  A1stParamName: UnicodeString;
+  A1stParamProperty: TTopazFunctionPrototypeParamProperty);
+begin
+  Self := Default(TTopazFunctionPrototype);
+  Flags := AFlags;
+  ReturnXType := AReturnXType;
+  AddParam(A1stParamName, A1stParamProperty);
+  UpdateHash;
 end;
 
 procedure TTopazFunctionPrototype.AddParam(AName: UnicodeString;

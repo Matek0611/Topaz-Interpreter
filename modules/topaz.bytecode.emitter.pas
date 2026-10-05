@@ -422,6 +422,7 @@ begin
   TopazInbuiltBasicHashes[okAuto] := Hash('AUTO');
   TopazInbuiltBasicHashes[okTask] := Hash('TASK');
   TopazInbuiltBasicHashes[okModule] := Hash('MODULE');
+  TopazInbuiltBasicHashes[okProperty] := Hash('!PROPERTY');
 
   TopazBasicHashResult := Hash('RESULT');
   TopazBasicHashAutoMap := Hash('MAP(AUTO, AUTO)');

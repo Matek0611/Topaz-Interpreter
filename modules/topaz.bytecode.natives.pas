@@ -1948,6 +1948,126 @@ begin
   PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Center(Boolean(AArguments[1].Data^));
 end;
 
+function GUIWindow_GetTitle(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Titlebar.Title));
+end;
+
+function GUIWindow_SetTitle(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do begin
+    Titlebar.Title := UnicodeString(AArguments[1].Data);
+    Update([wupTitle]);
+  end;
+end;
+
+function GUIWindow_GetTitlebar(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  TypColor: TTopazXType;
+  Wnd: PTopazUIWindow;
+
+  function NewColor(AColor: TTopazUIColor): TTopazXObject;
+  begin
+    Result := TTopazXObject.New(VM, TypColor);
+    Int64(Result.Data^) := AColor;
+  end;
+
+  function ButtonsToStr: UnicodeString;
+  begin
+    Result := '';
+    if wtbMinimize in Wnd^.Titlebar.Buttons then
+      Result += '-';
+    if wtbZoom in Wnd^.Titlebar.Buttons then
+      Result += '+';
+    if wtbClose in Wnd^.Titlebar.Buttons then
+      Result += 'x';
+  end;
+
+begin
+  Result := True;
+  TypColor := VM.Modules[Hash('CORE.GUI')].Types[Hash('GUICOLOR')];
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+
+  AResult := TTopazXObject.New(VM, TTopazXType(AVM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)'))));
+  TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, TTopazXObjectArray.Create(
+    TTopazXObject(VM.CreateObjectUnicode('Visible')), TTopazXObject(VM.CreateObjectBoolean(Wnd^.Titlebar.Visible)),
+    TTopazXObject(VM.CreateObjectUnicode('Color')), NewColor(Wnd^.Titlebar.Color),
+    TTopazXObject(VM.CreateObjectUnicode('Buttons')), TTopazXObject(VM.CreateObjectUnicode(ButtonsToStr))
+  ));
+  TTopazXTypeMapData(AResult.TypData).Frozen := True;
+end;
+
+function GUIWindow_SetTitlebar(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  ValueMap: TTopazXTypeMapData;
+  Obj: TTopazXObject;
+  I, J: SizeInt;
+  Btns: TTopazUIWindowTitlebarButtons = [];
+  BtnsData: UnicodeString;
+  TypColor: TTopazXType;
+  Wnd: PTopazUIWindow;
+
+  function AdjustValue(AType: TTopazXType): Boolean;
+  var
+    ObjCasted: TTopazXObject;
+  begin
+    Result := Assigned(Obj);
+
+    if Result then
+    case AType.CompatibileWith(Obj.Typ) of
+      tclSimilar:
+        if Obj.PerformCast(AType, ObjCasted) then begin
+          Obj := ObjCasted;
+          Obj.Collector := TTopazXVirtualMachine(AVM).GC;
+        end;
+      tclDifferent:
+        exit(False);
+    end;
+  end;
+
+begin
+  Result := True;
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+  ValueMap := TTopazXTypeMapData(AArguments[1].TypData);
+  TypColor := VM.Modules[Hash('CORE.GUI')].Types[Hash('GUICOLOR')];
+
+  for I := Low(ValueMap.Entries) to High(ValueMap.Entries) do begin
+    Obj := ValueMap.Entries[I].Value;
+
+    case UnicodeString(ValueMap.Entries[I].Key.Data) of
+      'Visible':
+        if AdjustValue(VM.BasicTypeByKind(okBoolean)) then
+          Wnd^.Titlebar.Visible := Boolean(Obj.Data^);
+      'Color':
+      if AdjustValue(TypColor) then
+        Wnd^.Titlebar.Color := Int64(Obj.Data^);
+      'Buttons':
+      if AdjustValue(VM.BasicTypeByKind(okUnicodeString)) then begin
+        BtnsData := UnicodeString(Obj.Data);
+        for J := Low(BtnsData) to High(BtnsData) do
+        case BtnsData[J] of
+          '+':
+            Btns += [wtbZoom];
+          '-':
+            Btns += [wtbMinimize];
+          'x':
+            Btns += [wtbClose];
+        end;
+        Wnd^.Titlebar.Buttons := Btns;
+      end;
+      else continue;
+    end;
+  end;
+end;
+
 constructor TTopazXTypeGUIWindow.Create(AVM: TTopazXVirtualMachine);
 begin
   inherited Create;
@@ -1969,8 +2089,63 @@ begin
   GUIM := VM.Modules[Hash('CORE.GUI')];
   PropMapType := TTopazXTypeMap(VM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
 
-  Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False), False);
-  Fields.AddField(TTopazXTypeComponentField.Create('HANDLE', GUIM.Types[Hash('GUIHANDLE')], False));
+  // do not change field order!
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'DATA', VM.BasicTypeByKind(okPointer), False, nil, nil
+    ),
+    False
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'HANDLE', GUIM.Types[Hash('GUIHANDLE')], False, nil, nil
+    ),
+    False
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'TITLE', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETTITLE', @GUIWindow_GetTitle,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okUnicodeString)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETTITLE', @GUIWindow_SetTitle,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            VM.BasicTypeByKind(okUnicodeString), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'TITLEBAR', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETTITLEBAR', @GUIWindow_GetTitlebar,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          PropMapType
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETTITLEBAR', @GUIWindow_SetTitlebar,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            PropMapType, prfConst
+          )
+        )
+      )
+    )
+  );
 
   FuncProto := Default(TTopazFunctionPrototype);
   FuncProto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
@@ -2042,10 +2217,11 @@ var
     GUIHND: TTopazXTypeNatural;
   begin
     GUIHND := TTopazXTypeNatural.Create(tnsLong);
+    GUIHND.VM := VM;
     GUIHND.CustomName := 'GUIHANDLE';
     GUIM.AddType(GUIHND);
 
-
+    GUIM.AddType(TTopazXTypeIntegerRange.Create(0, $FFFFFFFF, 'GUICOLOR'));
   end;
 
   procedure AddGUIBase;

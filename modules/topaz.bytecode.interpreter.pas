@@ -136,10 +136,10 @@ type
     function ObjectHash(AObject: TTopazXObject): UInt64; virtual;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; reintroduce; virtual;
     function CurrentKind: TTopazObjectKind; virtual;
-    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; virtual;
-    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; virtual;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32; AState: Pointer): TTopazXObject; virtual;
+    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32; AState: Pointer): TTopazXObject; virtual;
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload; virtual;
-    function SetMember(ABase: TTopazXObject; const ANameHash: UInt32; AValue: TTopazXObject): Boolean; virtual;
+    function SetMember(ABase: TTopazXObject; const ANameHash: UInt32; AValue: TTopazXObject; AState: Pointer): Boolean; virtual;
     function WithoutRef(AObject: TTopazXObject): TTopazXType; virtual;
     function WithoutAlias: TTopazXType; virtual;
     function IsDeclarable: Boolean; virtual;
@@ -169,10 +169,10 @@ type
       ): UnicodeString; override;
     function Name: TTopazSourceString; override;
     function TypeSize: SizeInt; override;
-    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32
-      ): TTopazXObject; override;
-    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32
-      ): TTopazXObject; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AState: Pointer): TTopazXObject; override;
+    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AState: Pointer): TTopazXObject; override;
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean
       ): TTopazXFunctionOverload; override;
   end;
@@ -198,9 +198,13 @@ type
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
     function CurrentKind: TTopazObjectKind; override;
-    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32; AState: Pointer): TTopazXObject; override;
+    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AState: Pointer): TTopazXObject; override;
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
       override;
+    function SetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AValue: TTopazXObject; AState: Pointer): Boolean; override;
     function WithoutAlias: TTopazXType; override;
 
     property BaseType: TTopazXType read FBaseType;
@@ -244,10 +248,14 @@ type
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship;
       override;
-    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32
-      ): TTopazXObject; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AState: Pointer): TTopazXObject; override;
+    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AState: Pointer): TTopazXObject; override;
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
       override;
+    function SetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AValue: TTopazXObject; AState: Pointer): Boolean; override;
   end;
 
   { TTopazXTypeAtomReference }
@@ -281,7 +289,7 @@ type
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
     function Name: TTopazSourceString; override;
     function TypeSize: SizeInt; override;
-    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32; AState: Pointer): TTopazXObject; override;
     function IsArgumentStoreable: Boolean; override;
   end;
 
@@ -298,7 +306,8 @@ type
       ): Pointer; override;
     function Name: TTopazSourceString; override;
     function TypeSize: SizeInt; override;
-    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AState: Pointer): TTopazXObject; override;
 
     property ReturnType: TTopazXType read FReturnType;
   end;
@@ -346,8 +355,8 @@ type
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship;
       override;
-    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32
-      ): TTopazXObject; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AState: Pointer): TTopazXObject; override;
     function IsDeclarable: Boolean; override;
 
     //property Properties: ttopaz read FProperties write SetProperties;
@@ -359,13 +368,14 @@ type
   public
     constructor Create; reintroduce;
 
+    function DefaultValue: TTopazXObject; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
 
     function IsDeclarable: Boolean; override;
 
     procedure SetFuncs(ASelf: TTopazXObject; AGetter, ASetter: TTopazXFunctionOverload);
-    function GetValue(ASelf: TTopazXObject; AState: Pointer): TTopazXObject;
+    function GetValue(AProperty, ASelf: TTopazXObject; AState: Pointer): TTopazXObject;
     procedure SetValue(ASelf: TTopazXObject; AValue: TTopazXObject; AState: Pointer);
   end;
 
@@ -878,6 +888,7 @@ type
   TTopazXTypeMapData = class(TTopazXObjectTypData)
   private
     FCapacity: SizeInt;
+    FFrozen: Boolean;
     FLength: SizeInt;
     FEntries: TTopazXTypeMapDataEntries;
 
@@ -899,6 +910,8 @@ type
     property Element[const AKey: TTopazXObject]: TTopazXObject read GetElement write SetElement; default;
     property Length: SizeInt read FLength;
     property Size: SizeInt read FLength;
+    property Frozen: Boolean read FFrozen write FFrozen;
+    property Entries: TTopazXTypeMapDataEntries read FEntries;
   end;
 
   { TTopazXTypeMap }
@@ -939,6 +952,7 @@ type
   public
     constructor Create; override;
 
+    function DefaultValue: TTopazXObject; override;
     function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function CopyData(AObject: TTopazXObject): Pointer; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
@@ -1073,7 +1087,8 @@ type
     function TypeSize: SizeInt; override;
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted:
       TTopazXObject): Boolean; override;
-    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AState: Pointer): TTopazXObject; override;
 
     property Fields: TTopazXTypeRecordFieldList read FFields;
     property ConstructorCode: TTopazVirtualByteCode read FConstructorCode write FConstructorCode;
@@ -1143,9 +1158,10 @@ type
     NameHash: UInt32;
     XType: TTopazXType;
     IsPublic: Boolean;
+    Getter, Setter: TTopazXFunctionOverload;
   public
     constructor Create(AName: TTopazSourceString; AType: TTopazXType;
-      AIsPublic: Boolean);
+      AIsPublic: Boolean; AGetter, ASetter: TTopazXFunctionOverload);
   end;
 
   { TTopazXTypeComponentFields }
@@ -1160,6 +1176,7 @@ type
     Elements: array of TTopazXTypeComponentField;
   public
     procedure Init;
+    procedure Done;
 
     procedure Refresh;
 
@@ -1201,10 +1218,14 @@ type
     function Cast(AObject: TTopazXObject; AType: TTopazXType; out ACasted: TTopazXObject): Boolean; override;
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
-    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
-    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32): TTopazXObject; override;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AState: Pointer): TTopazXObject; override;
+    function GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AState: Pointer): TTopazXObject; override;
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
       override;
+    function SetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AValue: TTopazXObject; AState: Pointer): Boolean; override;
 
     function Supports(AIID: TGuid): Boolean; overload; override;
 
@@ -1530,6 +1551,9 @@ type
   public
     constructor Create(ACodePtr: TTopazXFunctionOverloadCodePtr;
       AName: TTopazSourceString = 'INBUILT FUNCTION'); reintroduce;
+    constructor Create(AName: TTopazSourceString;
+      ACodePtr: TTopazXFunctionOverloadCodePtr;
+      AProto: TTopazFunctionPrototype);
 
     function Clone: TTopazXFunctionOverload; override;
 
@@ -2236,17 +2260,17 @@ begin
   Result := FKind;
 end;
 
-function TTopazXType.GetMember(ABase: TTopazXObject; const ANameHash: UInt32):
-  TTopazXObject;
+function TTopazXType.GetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+  AState: Pointer): TTopazXObject;
 begin
   Result := nil;
   FMembers.FindOnly(ANameHash, Result);
 end;
 
-function TTopazXType.GetSelfMember(ABase: TTopazXObject; const ANameHash: UInt32
-  ): TTopazXObject;
+function TTopazXType.GetSelfMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 begin
-  Result := GetMember(ABase, ANameHash);
+  Result := GetMember(ABase, ANameHash, AState);
 end;
 
 function TTopazXType.GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean)
@@ -2256,7 +2280,7 @@ begin
 end;
 
 function TTopazXType.SetMember(ABase: TTopazXObject; const ANameHash: UInt32;
-  AValue: TTopazXObject): Boolean;
+  AValue: TTopazXObject; AState: Pointer): Boolean;
 begin
   Result := False;
 end;
@@ -2321,14 +2345,14 @@ begin
 end;
 
 function TTopazXTypeHolder.GetMember(ABase: TTopazXObject;
-  const ANameHash: UInt32): TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 var
   StaticResult: TTopazXStaticObject absolute Result;
 begin
   Result := nil;
 
   if Assigned(ABase) and Assigned(ABase.Data) then begin
-    Result := TTopazXType(ABase.Data).GetMember(nil, ANameHash);
+    Result := TTopazXType(ABase.Data).GetMember(nil, ANameHash, AState);
 
     if not Assigned(Result) then
       TTopazXType(ABase.Data).Extensions.FindOnly(ANameHash, StaticResult);
@@ -2336,7 +2360,7 @@ begin
 end;
 
 function TTopazXTypeHolder.GetSelfMember(ABase: TTopazXObject;
-  const ANameHash: UInt32): TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 begin
   Result := nil;
 end;
@@ -2431,16 +2455,28 @@ begin
   Result := FBaseType.CurrentKind;
 end;
 
-function TTopazXTypeAlias.GetMember(ABase: TTopazXObject; const ANameHash:
-  UInt32): TTopazXObject;
+function TTopazXTypeAlias.GetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 begin
-  Result := FBaseType.GetMember(ABase, ANameHash);
+  Result := FBaseType.GetMember(ABase, ANameHash, AState);
+end;
+
+function TTopazXTypeAlias.GetSelfMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
+begin
+  Result := FBaseType.GetSelfMember(ABase, ANameHash, AState);
 end;
 
 function TTopazXTypeAlias.GetPropertyIndexer(ABase: TTopazXObject; AGetter:
   Boolean): TTopazXFunctionOverload;
 begin
   Result := FBaseType.GetPropertyIndexer(ABase, AGetter);
+end;
+
+function TTopazXTypeAlias.SetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AValue: TTopazXObject; AState: Pointer): Boolean;
+begin
+  Result := FBaseType.SetMember(ABase, ANameHash, AValue, AState);
 end;
 
 function TTopazXTypeAlias.WithoutAlias: TTopazXType;
@@ -2585,15 +2621,26 @@ begin
   Result := TTopazXTypeAutoData(AThisTyped.FTypData).Typ.Compare(AThisTyped, AAnother);
 end;
 
-function TTopazXTypeAuto.GetMember(ABase: TTopazXObject; const ANameHash: UInt32
-  ): TTopazXObject;
+function TTopazXTypeAuto.GetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 begin
-  Result := inherited GetMember(ABase, ANameHash);
+  Result := inherited GetMember(ABase, ANameHash, AState);
 
   if not Assigned(TTopazXTypeAutoData(ABase.FTypData).Typ) then
     exit;
 
-  Result := TTopazXTypeAutoData(ABase.FTypData).Typ.GetMember(ABase, ANameHash);
+  Result := TTopazXTypeAutoData(ABase.FTypData).Typ.GetMember(ABase, ANameHash, AState);
+end;
+
+function TTopazXTypeAuto.GetSelfMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
+begin
+  Result := inherited GetSelfMember(ABase, ANameHash, AState);
+
+  if not Assigned(TTopazXTypeAutoData(ABase.FTypData).Typ) then
+    exit;
+
+  Result := TTopazXTypeAutoData(ABase.FTypData).Typ.GetSelfMember(ABase, ANameHash, AState);
 end;
 
 function TTopazXTypeAuto.GetPropertyIndexer(ABase: TTopazXObject; AGetter:
@@ -2605,6 +2652,17 @@ begin
     exit;
 
   Result := TTopazXTypeAutoData(ABase.FTypData).Typ.GetPropertyIndexer(ABase, AGetter);
+end;
+
+function TTopazXTypeAuto.SetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AValue: TTopazXObject; AState: Pointer): Boolean;
+begin
+  Result := inherited SetMember(ABase, ANameHash, AValue, AState);
+
+  if not Assigned(TTopazXTypeAutoData(ABase.FTypData).Typ) then
+    exit;
+
+  Result := TTopazXTypeAutoData(ABase.FTypData).Typ.SetMember(ABase, ANameHash, AValue, AState);
 end;
 
 { TTopazXTypeAtomReference }
@@ -2707,8 +2765,8 @@ begin
   Result := SizeOf(Pointer);
 end;
 
-function TTopazXTypeModule.GetMember(ABase: TTopazXObject; const ANameHash:
-  UInt32): TTopazXObject;
+function TTopazXTypeModule.GetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 var
   v: TTopazXAnyVariable;
   t: TTopazXType;
@@ -2721,7 +2779,7 @@ begin
   else if TTopazXModule(ABase.FData).FTypes.FindOnly(ANameHash, t) then
     Result := t.TypeObject
   else
-    Result := inherited GetMember(ABase, ANameHash);
+    Result := inherited GetMember(ABase, ANameHash, AState);
 end;
 
 function TTopazXTypeModule.IsArgumentStoreable: Boolean;
@@ -2777,10 +2835,10 @@ begin
   Result := SizeOf(Pointer);
 end;
 
-function TTopazXTypeTask.GetMember(ABase: TTopazXObject; const ANameHash: UInt32
-  ): TTopazXObject;
+function TTopazXTypeTask.GetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 begin
-  Result := inherited GetMember(ABase, ANameHash);
+  Result := inherited GetMember(ABase, ANameHash, AState);
 end;
 
 { TTopazXTypeAttributeDataItem }
@@ -2871,9 +2929,9 @@ begin
 end;
 
 function TTopazXTypeAttribute.GetMember(ABase: TTopazXObject;
-  const ANameHash: UInt32): TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 begin
-  Result := inherited GetMember(ABase, ANameHash);
+  Result := inherited GetMember(ABase, ANameHash, AState);
 end;
 
 function TTopazXTypeAttribute.IsDeclarable: Boolean;
@@ -2889,6 +2947,11 @@ begin
 
   FKind := okProperty;
   FCustomName := '!PROPERTY';
+end;
+
+function TTopazXTypeProperty.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(FVM, Self);
 end;
 
 procedure TTopazXTypeProperty.InitializeObject(AObject: TTopazXObject);
@@ -2921,13 +2984,13 @@ begin
   PPointer(ASelf.FData)[2] := ASetter;
 end;
 
-function TTopazXTypeProperty.GetValue(ASelf: TTopazXObject; AState: Pointer
-  ): TTopazXObject;
+function TTopazXTypeProperty.GetValue(AProperty, ASelf: TTopazXObject;
+  AState: Pointer): TTopazXObject;
 begin
   Result := nil;
 
-  if Assigned(PPointer(ASelf.FData)[1]) then
-    Result := FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^, TTopazXFunctionOverload(PPointer(ASelf.FData)[1]), [ASelf]);
+  if Assigned(PPointer(AProperty.FData)[1]) then
+    Result := FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^, TTopazXFunctionOverload(PPointer(AProperty.FData)[1]), [ASelf]);
 end;
 
 procedure TTopazXTypeProperty.SetValue(ASelf: TTopazXObject;
@@ -5009,7 +5072,9 @@ end;
 
 function TTopazXTypeIntegerRange.Name: TTopazSourceString;
 begin
-  if FCustomName <> '' then exit;
+  if FCustomName <> '' then
+    exit(FCustomName);
+
   Result := 'RANGE($' + IntToHex(FValueFrom) + ', $' + IntToHex(FValueTo) {%H-}+ ')';
 end;
 
@@ -5148,7 +5213,9 @@ end;
 
 function TTopazXTypeFloatRange.Name: TTopazSourceString;
 begin
-  if FCustomName <> '' then exit;
+  if FCustomName <> '' then
+    exit(FCustomName);
+
   Result := 'RANGE(' + FloatToStr(FValueFrom, TopazConvertFormatSettings) + ', ' + FloatToStr(FValueTo, TopazConvertFormatSettings) {%H-}+ ')';
 end;
 
@@ -5287,7 +5354,9 @@ end;
 
 function TTopazXTypeCharRange.Name: TTopazSourceString;
 begin
-  if FCustomName <> '' then exit;
+  if FCustomName <> '' then
+    exit(FCustomName);
+
   Result := 'RANGE(#' + IntToStr(Ord(FValueFrom)) + ', #' + IntToStr(Ord(FValueTo)) {%H-}+ ')';
 end;
 
@@ -5436,7 +5505,9 @@ end;
 
 function TTopazXTypeStringRange.Name: TTopazSourceString;
 begin
-  if FCustomName <> '' then exit;
+  if FCustomName <> '' then
+    exit(FCustomName);
+
   Result := 'RANGE("' + FValueFrom + '", "' + FValueTo + '")';
 end;
 
@@ -6314,32 +6385,32 @@ end;
 
 function TTopazXTypeMapData.GetElement(const AKey: TTopazXObject): TTopazXObject;
 var
-  id, dist: SizeInt;
+  Id, Dist: SizeInt;
 begin
   Result := nil;
-  id := GetIndex(AKey);
-  dist := 0;
+  Id := GetIndex(AKey);
+  Dist := 0;
 
-  if id < 0 then
+  if Id < 0 then
     exit;
 
-  while Assigned(FEntries[id].Key) do begin
-    if (FEntries[id].Distance < dist) then
+  while Assigned(FEntries[Id].Key) do begin
+    if (FEntries[Id].Distance < Dist) then
       exit(nil);
 
-    if FEntries[id].Key.Compare(AKey) = 0 then
-      exit(FEntries[id].Value);
+    if FEntries[Id].Key.Compare(AKey) = 0 then
+      exit(FEntries[Id].Value);
 
-    id := (id + 1) and (FCapacity - 1);
-    Inc(dist);
+    Id := (Id + 1) and (FCapacity - 1);
+    Inc(Dist);
   end;
 end;
 
 procedure TTopazXTypeMapData.SetElement(const AKey: TTopazXObject; AValue:
   TTopazXObject);
 var
-  id: SizeInt;
-  cure, tmpe: TTopazXTypeMapDataEntry;
+  Id: SizeInt;
+  CurE, TmpE: TTopazXTypeMapDataEntry;
 begin
   if not Assigned(AKey) or not Assigned(AValue) then
     exit;
@@ -6347,37 +6418,37 @@ begin
   if (FLength * 100 div FCapacity) >= 85 then
     Resize;
 
-  id := GetIndex(AKey);
+  Id := GetIndex(AKey);
 
-  with cure do begin
+  with CurE do begin
     Key := AKey;
     Value := AValue;
     Distance := 0;
     Connect(FHost);
   end;
 
-  while cure.Distance < FCapacity do begin
-    if not Assigned(FEntries[id].Key) then begin
-      FEntries[id] := cure;
+  while CurE.Distance < FCapacity do begin
+    if not Assigned(FEntries[Id].Key) then begin
+      FEntries[Id] := CurE;
       Inc(FLength);
       exit;
     end;
 
-    if FEntries[id].Key.Compare(AKey) = 0 then begin
-      FHost.RemoveChild(FEntries[id].Value);
-      FEntries[id].Value := AValue;
+    if FEntries[Id].Key.Compare(AKey) = 0 then begin
+      FHost.RemoveChild(FEntries[Id].Value);
+      FEntries[Id].Value := AValue;
       FHost.AddChild(AValue);
       exit;
     end;
 
-    if FEntries[id].Distance < cure.Distance then begin
-      tmpe := FEntries[id];
-      FEntries[id] := cure;
-      cure := tmpe;
+    if FEntries[Id].Distance < CurE.Distance then begin
+      TmpE := FEntries[Id];
+      FEntries[Id] := CurE;
+      CurE := TmpE;
     end;
 
-    id := (id + 1) and (FCapacity - 1);
-    Inc(cure.Distance);
+    Id := (Id + 1) and (FCapacity - 1);
+    Inc(CurE.Distance);
   end;
 end;
 
@@ -6388,6 +6459,7 @@ begin
   FCapacity := 16;
   FLength := 0;
   SetLength(FEntries, FCapacity);
+  FFrozen := False;
 
   AObject.FData := @FEntries;
 end;
@@ -6402,27 +6474,27 @@ end;
 
 function TTopazXTypeMapData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
 var
-  dat: TTopazXTypeMapData absolute Result;
-  i: SizeInt;
+  Dt: TTopazXTypeMapData absolute Result;
+  I: SizeInt;
 begin
   Result := TTopazXTypeMapData.Create(ANewHost);
 
-  for i := 0 to System.Length(FEntries) - 1 do
-    if Assigned(FEntries[i].Key) then
-      dat[FEntries[i].Key] := FEntries[i].Value;
+  for I := 0 to System.Length(FEntries) - 1 do
+    if Assigned(FEntries[I].Key) then
+      Dt[FEntries[I].Key] := FEntries[I].Value;
 end;
 
 procedure TTopazXTypeMapData.Clear;
 var
-  i: SizeInt;
+  I: SizeInt;
 begin
-  for i := 0 to High(FEntries) do begin
-    if Assigned(FEntries[i].Key) then
-      FEntries[i].Disconnect(FHost);
+  for I := 0 to High(FEntries) do begin
+    if Assigned(FEntries[I].Key) then
+      FEntries[I].Disconnect(FHost);
 
-    FEntries[i].Key := nil;
-    FEntries[i].Value := nil;
-    FEntries[i].Distance := 0;
+    FEntries[I].Key := nil;
+    FEntries[I].Value := nil;
+    FEntries[I].Distance := 0;
   end;
 
   FLength := 0;
@@ -6430,84 +6502,84 @@ end;
 
 procedure TTopazXTypeMapData.Resize;
 var
-  i, id: SizeInt;
-  e, tmp: TTopazXTypeMapDataEntry;
-  oldentries: TTopazXTypeMapDataEntries;
+  I, Id: SizeInt;
+  E, Tmp: TTopazXTypeMapDataEntry;
+  OldEntries: TTopazXTypeMapDataEntries;
 begin
-  oldentries := FEntries;
+  OldEntries := FEntries;
   FCapacity *= 2;
   SetLength(FEntries, FCapacity);
   FillChar(FEntries[0], FCapacity * SizeOf(TTopazXTypeMapDataEntry), 0);
   FLength := 0;
 
-  for i := 0 to High(oldentries) do begin
-    if not Assigned(oldentries[i].Key) then
+  for I := 0 to High(OldEntries) do begin
+    if not Assigned(OldEntries[I].Key) then
       continue;
 
-    e := oldentries[i];
-    id := GetIndex(e.Key);
-    e.Distance := 0;
+    E := OldEntries[I];
+    Id := GetIndex(E.Key);
+    E.Distance := 0;
 
-    while e.Distance < FCapacity do begin
-      if not Assigned(FEntries[id].Key) then begin
-        FEntries[id] := e;
+    while E.Distance < FCapacity do begin
+      if not Assigned(FEntries[Id].Key) then begin
+        FEntries[Id] := E;
         Inc(FLength);
         break;
       end;
 
-      if FEntries[id].Distance < e.Distance then begin
-        tmp := FEntries[id];
-        FEntries[id] := e;
-        e := tmp;
+      if FEntries[Id].Distance < E.Distance then begin
+        Tmp := FEntries[Id];
+        FEntries[Id] := E;
+        E := Tmp;
       end;
 
-      id := (id + 1) and (FCapacity - 1);
-      Inc(e.Distance);
+      Id := (Id + 1) and (FCapacity - 1);
+      Inc(E.Distance);
     end;
   end;
 end;
 
 procedure TTopazXTypeMapData.Remove(AKey: TTopazXObject);
 var
-  id, next: SizeInt;
+  Id, Next: SizeInt;
 begin
-  id := GetIndex(AKey);
+  Id := GetIndex(AKey);
 
-  if id < 0 then
+  if Id < 0 then
     exit;
 
-  while Assigned(FEntries[id].Key) do begin
-    if FEntries[id].Key.Compare(AKey) = 0 then begin
-      FEntries[id].Disconnect(FHost);
-      FEntries[id].Key := nil;
-      FEntries[id].Value := nil;
-      FEntries[id].Distance := 0;
+  while Assigned(FEntries[Id].Key) do begin
+    if FEntries[Id].Key.Compare(AKey) = 0 then begin
+      FEntries[Id].Disconnect(FHost);
+      FEntries[Id].Key := nil;
+      FEntries[Id].Value := nil;
+      FEntries[Id].Distance := 0;
       Dec(FLength);
 
-      next := (id + 1) and (FCapacity - 1);
-      while Assigned(FEntries[next].Key) and (FEntries[next].Distance > 0) do begin
-        FEntries[id] := FEntries[next];
-        Dec(FEntries[id].Distance);
-        FEntries[next].Key := nil;
-        FEntries[next].Value := nil;
-        FEntries[next].Distance := 0;
+      Next := (Id + 1) and (FCapacity - 1);
+      while Assigned(FEntries[Next].Key) and (FEntries[Next].Distance > 0) do begin
+        FEntries[Id] := FEntries[Next];
+        Dec(FEntries[Id].Distance);
+        FEntries[Next].Key := nil;
+        FEntries[Next].Value := nil;
+        FEntries[Next].Distance := 0;
 
-        id := next;
-        next := (id + 1) and (FCapacity - 1);
+        Id := Next;
+        Next := (Id + 1) and (FCapacity - 1);
       end;
 
       exit;
     end;
 
-    id := (id + 1) and (FCapacity - 1);
+    Id := (Id + 1) and (FCapacity - 1);
   end;
 end;
 
 function TTopazXTypeMapData.AsString(var ASeen: TTopazXObjectArray):
   UnicodeString;
 var
-  i: SizeInt;
-  pi: SizeInt = 0;
+  I: SizeInt;
+  Cnt: SizeInt = 0;
 begin
   if IsObjectSeen(FHost, ASeen) then
     exit('#[...]');
@@ -6517,34 +6589,34 @@ begin
 
   Result := '#[';
 
-  for i := 0 to System.Length(FEntries) - 1 do begin
-    if not Assigned(FEntries[i].Key) or not Assigned(FEntries[i].Value) then
+  for I := 0 to System.Length(FEntries) - 1 do begin
+    if not Assigned(FEntries[I].Key) or not Assigned(FEntries[I].Value) then
       continue;
 
-    if FEntries[i].Key.CoreObjectKind in [okChar..okPWideChar] then
+    if FEntries[I].Key.CoreObjectKind in [okChar..okPWideChar] then
       Result += '`';
-    Result += FEntries[i].Key.AsString(ASeen);
-    if FEntries[i].Key.CoreObjectKind in [okChar..okPWideChar] then
+    Result += FEntries[I].Key.AsString(ASeen);
+    if FEntries[I].Key.CoreObjectKind in [okChar..okPWideChar] then
       Result += '`';
 
     Result += ': ';
 
-    if FEntries[i].Value.CoreObjectKind in [okChar..okPWideChar] then
+    if FEntries[I].Value.CoreObjectKind in [okChar..okPWideChar] then
       Result += '`';
-    Result += FEntries[i].Value.AsString(ASeen);
-    if FEntries[i].Value.CoreObjectKind in [okChar..okPWideChar] then
+    Result += FEntries[I].Value.AsString(ASeen);
+    if FEntries[I].Value.CoreObjectKind in [okChar..okPWideChar] then
       Result += '`';
 
-    pi += 1;
+    Cnt += 1;
 
-    if pi < FLength then
+    if Cnt < FLength then
       Result += ', ';
   end;
 
   Result += ']';
 
-  for i := Low(ASeen) to High(ASeen) do begin
-    Delete(ASeen, i, 1);
+  for I := Low(ASeen) to High(ASeen) do begin
+    Delete(ASeen, I, 1);
     break;
   end;
 end;
@@ -6720,39 +6792,39 @@ end;
 procedure TTopazXTypeMap.SetObjectItems(AObject: TTopazXObject;
   AItems: TTopazXObjectArray);
 var
-  mapd: TTopazXTypeMapData;
-  i: SizeInt = 0;
-  obj, objk, objv: TTopazXObject;
+  MapDt: TTopazXTypeMapData;
+  I: SizeInt = 0;
+  Obj, ObjK, ObjV: TTopazXObject;
 begin
   if not Assigned(AObject) or (Length(AItems) < 1) or (Length(AItems) mod 2 <> 0) then
     exit;
 
-  mapd := TTopazXTypeMapData(AObject.TypData);
+  MapDt := TTopazXTypeMapData(AObject.TypData);
 
-  while i < Length(AItems) do begin
-    objk := AItems[i];
-    objv := AItems[i + 1];
+  while I < Length(AItems) do begin
+    ObjK := AItems[I];
+    ObjV := AItems[I + 1];
 
-    if objk.Typ.CompatibileWith(FKeyType) <> tclExact then begin
-      if objk.PerformCast(FKeyType, obj) then
-        objk := obj
+    if ObjK.Typ.CompatibileWith(FKeyType) <> tclExact then begin
+      if ObjK.PerformCast(FKeyType, Obj) then
+        ObjK := Obj
       else
-        objk := FKeyType.DefaultValue;
+        ObjK := FKeyType.DefaultValue;
 
-      AObject.RemoveChild(AItems[i]);
+      AObject.RemoveChild(AItems[I]);
     end;
 
-    if objv.Typ.CompatibileWith(FValueType) <> tclExact then begin
-      if objv.PerformCast(FValueType, obj) then
-        objv := obj
+    if ObjV.Typ.CompatibileWith(FValueType) <> tclExact then begin
+      if ObjV.PerformCast(FValueType, Obj) then
+        ObjV := Obj
       else
-        objv := FValueType.DefaultValue;
+        ObjV := FValueType.DefaultValue;
 
-      AObject.RemoveChild(AItems[i + 1]);
+      AObject.RemoveChild(AItems[I + 1]);
     end;
 
-    mapd.SetElement(objk, objv);
-    i += 2;
+    MapDt.SetElement(ObjK, ObjV);
+    I += 2;
   end;
 end;
 
@@ -6763,6 +6835,11 @@ begin
   inherited Create;
 
   FKind := okPointer;
+end;
+
+function TTopazXTypePointer.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(FVM, Self);
 end;
 
 function TTopazXTypePointer.CompatibileWith(const AType: TTopazXType):
@@ -7229,8 +7306,8 @@ begin
   Result := CompareValue(A.NameHash, PUInt32(B)^);
 end;
 
-function TTopazXTypeRecord.GetMember(ABase: TTopazXObject; const ANameHash:
-  UInt32): TTopazXObject;
+function TTopazXTypeRecord.GetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 var
   id: SizeInt;
 begin
@@ -7334,12 +7411,15 @@ end;
 { TTopazXTypeComponentField }
 
 constructor TTopazXTypeComponentField.Create(AName: TTopazSourceString;
-  AType: TTopazXType; AIsPublic: Boolean);
+  AType: TTopazXType; AIsPublic: Boolean; AGetter,
+  ASetter: TTopazXFunctionOverload);
 begin
   Name := TopazUpperCase(AName);
   NameHash := Hash(Name);
   XType := AType;
   IsPublic := AIsPublic;
+  Getter := AGetter;
+  Setter := ASetter;
 end;
 
 { TTopazXTypeComponentFields }
@@ -7357,6 +7437,20 @@ end;
 procedure TTopazXTypeComponentFields.Init;
 begin
   FHashTable := nil;
+end;
+
+procedure TTopazXTypeComponentFields.Done;
+var
+  I: SizeInt;
+begin
+  for I := Low(Elements) to High(Elements) do begin
+    if Assigned(Elements[I].Getter) then
+      FreeAndNil(Elements[I].Getter);
+    if Assigned(Elements[I].Setter) then
+      FreeAndNil(Elements[I].Setter);
+  end;
+
+  Elements := nil;
 end;
 
 procedure TTopazXTypeComponentFields.Refresh;
@@ -7413,6 +7507,7 @@ destructor TTopazXTypeComponent.Destroy;
 begin
   FMethods.Free;
   FFeatures.Free;
+  FFields.Done;
 
   inherited Destroy;
 end;
@@ -7449,15 +7544,32 @@ end;
 
 procedure TTopazXTypeComponent.InitializeObject(AObject: TTopazXObject);
 var
-  i: SizeInt;
+  I: SizeInt;
+  GetFunc, SetFunc: TTopazXFunctionOverload;
 begin
   AObject.FData := GetMem(Length(FFields.Elements) * SizeOf(TTopazXObject));
 
   if not Assigned(AObject.FData) then
     exit;
 
-  for i := 0 to Length(FFields.Elements) - 1 do
-    PTopazXObject(AObject.FData)[i] := FFields.Elements[i].XType.DefaultValue;
+  for I := 0 to Length(FFields.Elements) - 1 do begin
+    PTopazXObject(AObject.FData)[I] := FFields.Elements[I].XType.DefaultValue;
+
+    if FFields.Elements[I].XType.Kind <> okProperty then
+      continue;
+
+    if Assigned(FFields.Elements[I].Getter) then
+      GetFunc := FFields.Elements[I].Getter.Clone
+    else
+      GetFunc := nil;
+    if Assigned(FFields.Elements[I].Setter) then
+      SetFunc := FFields.Elements[I].Setter.Clone
+    else
+      SetFunc := nil;
+
+    if Assigned(GetFunc) or Assigned(SetFunc) then
+      TTopazXTypeProperty(FFields.Elements[I].XType).SetFuncs(PTopazXObject(AObject.FData)[I], GetFunc, SetFunc);
+  end;
 
   if Assigned(FDefaultConstructor.Code) then
     FVM.RunChunk(FDefaultConstructor, AObject);
@@ -7519,54 +7631,64 @@ begin
 end;
 
 function TTopazXTypeComponent.GetMember(ABase: TTopazXObject;
-  const ANameHash: UInt32): TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 var
   I, Id: SizeInt;
 begin
   Result := nil;
 
-  if not Assigned(ABase) then begin
-    // static methods?
-    exit;
-  end;
+  try
+    if not Assigned(ABase) then begin
+      // static methods?
+      exit;
+    end;
 
-  Id := FFields.GetFieldIndex(ANameHash);
-  if Id >= 0 then begin
-    if FFields.Elements[Id].IsPublic then
-      Result := PTopazXObject(ABase.Data)[Id];
-    exit;
-  end;
+    Id := FFields.GetFieldIndex(ANameHash);
+    if Id >= 0 then begin
+      if FFields.Elements[Id].IsPublic then
+        Result := PTopazXObject(ABase.Data)[Id];
+      exit;
+    end;
 
-  Id := FMethods.GetMethodIndex(ANameHash);
-  if (Id >= 0) and (fpfPublic in FMethods[Id].Overloads.First.Prototype.Flags) then
-    exit(FMethods[Id].OverloadsObject(FVM));
+    Id := FMethods.GetMethodIndex(ANameHash);
+    if (Id >= 0) and (fpfPublic in FMethods[Id].Overloads.First.Prototype.Flags) then
+      exit(FMethods[Id].OverloadsObject(FVM));
 
-  for I := 0 to FFeatures.Count - 1 do begin
-    Id := FFeatures[I].Methods.GetMethodIndex(ANameHash);
-    if (Id >= 0) and (fpfPublic in FFeatures[I].Methods[Id].Overloads.First.Prototype.Flags) then
-      exit(FFeatures[I].Methods[Id].OverloadsObject(FVM));
+    for I := 0 to FFeatures.Count - 1 do begin
+      Id := FFeatures[I].Methods.GetMethodIndex(ANameHash);
+      if (Id >= 0) and (fpfPublic in FFeatures[I].Methods[Id].Overloads.First.Prototype.Flags) then
+        exit(FFeatures[I].Methods[Id].OverloadsObject(FVM));
+    end;
+  finally
+    if Assigned(Result) and (Result.Typ.Kind = okProperty) then
+      Result := TTopazXTypeProperty(Result.Typ).GetValue(Result, ABase, AState);
   end;
 end;
 
 function TTopazXTypeComponent.GetSelfMember(ABase: TTopazXObject;
-  const ANameHash: UInt32): TTopazXObject;
+  const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 var
-  i, id: SizeInt;
+  I, Id: SizeInt;
 begin
   Result := nil;
 
-  id := FFields.GetFieldIndex(ANameHash);
-  if id >= 0 then
-    exit(PTopazXObject(ABase.Data)[id]);
+  try
+    Id := FFields.GetFieldIndex(ANameHash);
+    if Id >= 0 then
+      exit(PTopazXObject(ABase.Data)[Id]);
 
-  id := FMethods.GetMethodIndex(ANameHash);
-  if id >= 0 then
-    exit(FMethods[id].OverloadsObject(FVM));
+    Id := FMethods.GetMethodIndex(ANameHash);
+    if Id >= 0 then
+      exit(FMethods[Id].OverloadsObject(FVM));
 
-  for i := 0 downto FFeatures.Count - 1 do begin
-    id := FFeatures[i].Methods.GetMethodIndex(ANameHash);
-    if id >= 0 then
-      exit(FFeatures[i].Methods[id].OverloadsObject(FVM));
+    for I := 0 downto FFeatures.Count - 1 do begin
+      Id := FFeatures[I].Methods.GetMethodIndex(ANameHash);
+      if Id >= 0 then
+        exit(FFeatures[I].Methods[Id].OverloadsObject(FVM));
+    end;
+  finally
+    if Assigned(Result) and (Result.Typ.Kind = okProperty) then
+      Result := TTopazXTypeProperty(Result.Typ).GetValue(Result, ABase, AState);
   end;
 end;
 
@@ -7574,6 +7696,22 @@ function TTopazXTypeComponent.GetPropertyIndexer(ABase: TTopazXObject;
   AGetter: Boolean): TTopazXFunctionOverload;
 begin
   Result := inherited GetPropertyIndexer(ABase, AGetter);
+end;
+
+function TTopazXTypeComponent.SetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AValue: TTopazXObject; AState: Pointer): Boolean;
+var
+  Id: SizeInt;
+  Args: TTopazXObjectArray;
+begin
+  Id := FFields.GetFieldIndex(ANameHash);
+  Result := Id >= 0;
+  Args := TTopazXObjectArray.Create(ABase, AValue);
+
+  if not Result or not Assigned(FFields.Elements[Id].Setter) or (FFields.Elements[Id].Setter.CheckCompatibilityWith(Args) = focNo) then
+    exit(False);
+
+  FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^, FFields.Elements[Id].Setter, Args);
 end;
 
 function TTopazXTypeComponent.Supports(AIID: TGuid): Boolean;
@@ -8431,9 +8569,19 @@ begin
   FName := AName;
 end;
 
+constructor TTopazXFunctionInbuiltOverload.Create(AName: TTopazSourceString;
+  ACodePtr: TTopazXFunctionOverloadCodePtr; AProto: TTopazFunctionPrototype);
+begin
+  inherited Create;
+
+  FCodePtr := ACodePtr;
+  FName := AName;
+  FPrototype := AProto;
+end;
+
 function TTopazXFunctionInbuiltOverload.Clone: TTopazXFunctionOverload;
 begin
-  Result := TTopazXFunctionInbuiltOverload.Create(FCodePtr, FName);
+  Result := TTopazXFunctionInbuiltOverload.Create(FName, FCodePtr, FPrototype);
 end;
 
 { TTopazXFunctionExternalOverload }
@@ -8968,7 +9116,7 @@ begin
   end;
 
   if Assigned(Result) and (Result.ObjectKind = okProperty) then
-    Result := TTopazXTypeProperty(Result.Typ).GetValue(TTopazXObject(Result.FData), @AState);
+    Result := TTopazXTypeProperty(Result.Typ).GetValue(Result, TTopazXObject(Result.FData), @AState);
 
   if not Assigned(Result) then
     InternalRaiseTopazException(AState, recInvalidObject, []);
@@ -9652,7 +9800,7 @@ var
 begin
   BObj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
   NameT := BObj.Typ.Name;
-  CObj := BObj.Typ.GetMember(BObj, AState.Code[AState.Position].Source.Second);
+  CObj := BObj.Typ.GetMember(BObj, AState.Code[AState.Position].Source.Second, @AState);
 
   if not Assigned(CObj) then
     CObj := BObj.Typ.Extensions.Find(AState.Code[AState.Position].Source.Second);
@@ -9674,7 +9822,7 @@ var
 begin
   BObj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
   NameT := BObj.Typ.Name;
-  CObj := BObj.Typ.GetSelfMember(BObj, AState.Code[AState.Position].Source.Second);
+  CObj := BObj.Typ.GetSelfMember(BObj, AState.Code[AState.Position].Source.Second, @AState);
 
   if not Assigned(CObj) then
     CObj := BObj.Typ.Extensions.Find(AState.Code[AState.Position].Source.Second);
@@ -9721,7 +9869,7 @@ begin
   if not Assigned(BObj) or not Assigned(VObj) then
     InternalRaiseTopazException(AState, recInvalidObject, []);
 
-  if not BObj.Typ.SetMember(BObj, AState.Code[AState.Position].Source.First, VObj) then
+  if not BObj.Typ.SetMember(BObj, AState.Code[AState.Position].Source.First, VObj, @AState) then
     InternalRaiseTopazException(AState, recInvalidMember, [BObj.Typ.Name, TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.First)]);
 end;
 
