@@ -54,6 +54,33 @@ type
     cclTrueColor: (Red, Green, Blue: Byte);
   end;
 
+  { TTUITheme }
+
+  TTUITheme = record
+  public
+    ScreenBackground: TTUIColor;
+    WindowBackground: TTUIColor;
+    WindowBorder: TTUIColor;
+    WindowShadow: TTUIColor;
+    WindowForeground: TTUIColor;
+    ActiveTitleBackground: TTUIColor;
+    InactiveTitleBackground: TTUIColor;
+    TitleForeground: TTUIColor;
+    CloseButtonBackground: TTUIColor;
+    ScrollbarTrack: TTUIColor;
+    ScrollbarThumb: TTUIColor;
+    MenuBackground: TTUIColor;
+    MenuForeground: TTUIColor;
+    MenuSelectedBackground: TTUIColor;
+    MenuDisabledForeground: TTUIColor;
+    Accent: TTUIColor;
+    SyntaxKeyword: TTUIColor;
+    SyntaxString: TTUIColor;
+    SyntaxNumber: TTUIColor;
+    SyntaxComment: TTUIColor;
+    LineNumberForeground: TTUIColor;
+  end;
+
 const
   tclNone: TTUIColor = (Level: cclNone; Transparent: False);
   tclTransparent: TTUIColor = (Level: cclNone; Transparent: True);
@@ -163,6 +190,9 @@ type
   TTUISurface = class
   private
     FChangedBounds: TRect;
+    FPreviousContent: TTUIPixels;
+    FPreviousWidth, FPreviousHeight: LongInt;
+    FPreviousContentValid: Boolean;
   public
     Bounds: TRect;
     Content: TTUIPixels;
@@ -227,8 +257,21 @@ type
   );
   TTUIComponentStates = set of TTUIComponentState;
 
+  TTUILayoutAlignment = (tlaNone, tlaTop, tlaBottom, tlaLeft, tlaRight,
+    tlaClient);
+  TTUILayoutAnchor = (tlaAnchorLeft, tlaAnchorTop, tlaAnchorRight,
+    tlaAnchorBottom);
+  TTUILayoutAnchors = set of TTUILayoutAnchor;
+
   TTUIComponent = class;
   TTUIComponents = array of TTUIComponent;
+  TTUITreeNode = class;
+  TTUITreeView = class;
+  TTUIWindow = class;
+  TTUIWindowManager = class;
+  TTUIMenu = class;
+
+  TTUIDockSide = (tdLeft, tdRight, tdTop, tdBottom);
 
   { TTUIComponent }
 
@@ -237,11 +280,24 @@ type
     FBounds: TRect;
     FChildren: TTUIComponents;
     FHandlesExternalEvents: Boolean;
+    FParent: TTUIComponent;
+    FAlignment: TTUILayoutAlignment;
+    FAnchors: TTUILayoutAnchors;
+    FLayoutBounds: TRect;
+    FLayoutBaseParentWidth, FLayoutBaseParentHeight: Integer;
+    FLayoutParentWidth, FLayoutParentHeight: Integer;
+    FLayoutInitialized: Boolean;
     FStates: TTUIComponentStates;
     FVisible: Boolean;
 
+    procedure SetBounds(const AValue: TRect);
+    procedure SetAlignment(AValue: TTUILayoutAlignment);
+    procedure SetAnchors(AValue: TTUILayoutAnchors);
     procedure SetStates(AValue: TTUIComponentStates);
     procedure SetVisible(AValue: Boolean);
+    procedure SetLayoutParentSize(AWidth, AHeight: Integer;
+      AResetBase: Boolean);
+    procedure ApplyLayout(AParentWidth, AParentHeight: Integer);
   protected
     FTerminal: TTUITerminal;
   public
@@ -275,10 +331,329 @@ type
     procedure Resize(AWidth, AHeight: Integer); virtual;
 
     property Children: TTUIComponents read FChildren;
+    property Parent: TTUIComponent read FParent;
     property Visible: Boolean read FVisible write SetVisible;
-    property Bounds: TRect read FBounds write FBounds;
+    property Bounds: TRect read FBounds write SetBounds;
+    property Align: TTUILayoutAlignment read FAlignment write SetAlignment;
+    property Anchors: TTUILayoutAnchors read FAnchors write SetAnchors;
     property States: TTUIComponentStates read FStates write SetStates;
     property HandlesExternalEvents: Boolean read FHandlesExternalEvents write FHandlesExternalEvents;
+  end;
+
+  TTUIControlClickEvent = procedure(Sender: TObject) of object;
+  TTUIStringArray = array of UnicodeString;
+  TTUITreeNodes = array of TTUITreeNode;
+
+  { TTUIControl }
+
+  TTUIControl = class(TTUIComponent)
+  private
+    FEnabled: Boolean;
+    FFocused: Boolean;
+    FMousePressed: Boolean;
+    FOnClick: TTUIControlClickEvent;
+    procedure SetEnabled(AValue: Boolean);
+    procedure SetFocused(AValue: Boolean);
+    procedure ClearChildFocus;
+  protected
+    procedure Activate; virtual;
+    procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); virtual;
+    function IsHandledKey(AKey: UnicodeChar): Boolean; virtual;
+    procedure DrawFrame(constref ASurface: TTUISurface;
+      ABackground, AForeground: TTUIColor; ALineType: TTUILineType = ltSingle);
+    function TextPixel: TTUIPixel;
+  public
+    constructor Create(const ATerminal: TTUITerminal); override;
+
+    function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
+
+    property Enabled: Boolean read FEnabled write SetEnabled;
+    property Focused: Boolean read FFocused;
+    property OnClick: TTUIControlClickEvent read FOnClick write FOnClick;
+  end;
+
+  { TTUILabel }
+
+  TTUILabel = class(TTUIControl)
+  private
+    FCaption: UnicodeString;
+    FTextAlignment: TTUISurfaceTextAlignment;
+    procedure SetCaption(const AValue: UnicodeString);
+    procedure SetTextAlignment(AValue: TTUISurfaceTextAlignment);
+  public
+    constructor Create(const ATerminal: TTUITerminal;
+      const ACaption: UnicodeString = ''); reintroduce;
+
+    procedure Paint(constref ASurface: TTUISurface); override;
+
+    property Caption: UnicodeString read FCaption write SetCaption;
+    property Alignment: TTUISurfaceTextAlignment read FTextAlignment write SetTextAlignment;
+  end;
+
+  { TTUIButton }
+
+  TTUIButton = class(TTUIControl)
+  private
+    FCaption: UnicodeString;
+    procedure SetCaption(const AValue: UnicodeString);
+  public
+    constructor Create(const ATerminal: TTUITerminal;
+      const ACaption: UnicodeString = 'Button'); reintroduce;
+
+    procedure Paint(constref ASurface: TTUISurface); override;
+
+    property Caption: UnicodeString read FCaption write SetCaption;
+  end;
+
+  { TTUITextBox }
+
+  TTUITextBox = class(TTUIControl)
+  private
+    FText: UnicodeString;
+    FCaret: SizeInt;
+    procedure SetText(const AValue: UnicodeString);
+  protected
+    procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); override;
+    function IsHandledKey(AKey: UnicodeChar): Boolean; override;
+  public
+    constructor Create(const ATerminal: TTUITerminal;
+      const AText: UnicodeString = ''); reintroduce;
+
+    function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
+    procedure Paint(constref ASurface: TTUISurface); override;
+
+    property Text: UnicodeString read FText write SetText;
+  end;
+
+  { TTUIMemo }
+
+  TTUIMemo = class(TTUIControl)
+  private
+    FLines: TTUIStringArray;
+    FCaretX, FCaretY: SizeInt;
+    FScrollOffset: SizeInt;
+    FSelectionX, FSelectionY: SizeInt;
+    FSelectionActive, FSelectingMouse: Boolean;
+    function GetLine(AIndex: SizeInt): UnicodeString;
+    procedure SetLine(AIndex: SizeInt; const AValue: UnicodeString);
+    function GetLineCount: SizeInt;
+    function GetSelectedText: UnicodeString;
+  protected
+    procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); override;
+    function IsHandledKey(AKey: UnicodeChar): Boolean; override;
+    procedure SetCaretFromMouse(const APosition: TPoint); virtual;
+    procedure ClearSelection;
+    procedure DeleteSelection;
+    function IsSelectedPosition(AX, AY: SizeInt): Boolean;
+    function HasSelection: Boolean;
+  public
+    constructor Create(const ATerminal: TTUITerminal); reintroduce;
+
+    function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
+    procedure Paint(constref ASurface: TTUISurface); override;
+    procedure AddLine(const ALine: UnicodeString);
+
+    property Lines[AIndex: SizeInt]: UnicodeString read GetLine write SetLine;
+    property LineCount: SizeInt read GetLineCount;
+    property SelectedText: UnicodeString read GetSelectedText;
+  end;
+
+  TTUIMultiLineTextBox = TTUIMemo;
+
+  { TTUISourceCodeEditor }
+
+  TTUISourceCodeEditor = class(TTUIMemo)
+  private
+    FShowLineNumbers: Boolean;
+    FHorizontalOffset: SizeInt;
+    FHorizontalScrollBarDragOffset: SizeInt;
+    FDraggingVerticalScrollBar: Boolean;
+    FDraggingHorizontalScrollBar: Boolean;
+    procedure SetShowLineNumbers(AValue: Boolean);
+    function GetMaxLineLength: SizeInt;
+    procedure GetScrollBarState(out AVertical, AHorizontal: Boolean);
+    function GetCodeWidth: SizeInt;
+    function GetVisibleEditorRows: SizeInt;
+    function GetHorizontalScrollTrackStart: SizeInt;
+    function GetHorizontalScrollTrackLength: SizeInt;
+    function GetVerticalScrollTrackLength: SizeInt;
+    function HasVerticalScrollBar: Boolean;
+    function HasHorizontalScrollBar: Boolean;
+    function GetVerticalScrollRange: SizeInt;
+    function GetHorizontalScrollRange: SizeInt;
+    procedure UpdateScrollBars(const APosition: TPoint);
+  protected
+    procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); override;
+    function IsHandledKey(AKey: UnicodeChar): Boolean; override;
+    procedure SetCaretFromMouse(const APosition: TPoint); override;
+  public
+    constructor Create(const ATerminal: TTUITerminal); reintroduce;
+
+    function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
+    procedure Paint(constref ASurface: TTUISurface); override;
+
+    property ShowLineNumbers: Boolean read FShowLineNumbers write SetShowLineNumbers;
+  end;
+
+  { TTUIListView }
+
+  TTUIListView = class(TTUIControl)
+  private
+    FItems: TTUIStringArray;
+    FSelectedIndex: SizeInt;
+    FScrollOffset: SizeInt;
+    function GetItem(AIndex: SizeInt): UnicodeString;
+    function GetCount: SizeInt;
+    procedure SetSelectedIndex(AValue: SizeInt);
+  protected
+    procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); override;
+    function IsHandledKey(AKey: UnicodeChar): Boolean; override;
+  public
+    constructor Create(const ATerminal: TTUITerminal); reintroduce;
+
+    function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
+    procedure Paint(constref ASurface: TTUISurface); override;
+    procedure AddItem(const AItem: UnicodeString);
+    procedure Clear;
+
+    property Items[AIndex: SizeInt]: UnicodeString read GetItem; default;
+    property Count: SizeInt read GetCount;
+    property SelectedIndex: SizeInt read FSelectedIndex write SetSelectedIndex;
+  end;
+
+  { TTUITreeNode }
+
+  TTUITreeNode = class
+  private
+    FText: UnicodeString;
+    FExpanded: Boolean;
+    FChildren: TTUITreeNodes;
+    FOnChange: TNotifyEvent;
+    procedure SetText(const AValue: UnicodeString);
+    procedure SetExpanded(AValue: Boolean);
+  public
+    constructor Create(const AText: UnicodeString);
+    destructor Destroy; override;
+
+    function Add(const AText: UnicodeString): TTUITreeNode;
+
+    property Text: UnicodeString read FText write SetText;
+    property Expanded: Boolean read FExpanded write SetExpanded;
+    property Children: TTUITreeNodes read FChildren;
+  end;
+
+  { TTUITreeView }
+
+  TTUITreeView = class(TTUIControl)
+  private
+    FRoots: array of TTUITreeNode;
+    FSelectedNode: TTUITreeNode;
+    FScrollOffset: SizeInt;
+    procedure DrawNode(constref ASurface: TTUISurface; ANode: TTUITreeNode;
+      ADepth: SizeInt; var ARow: SizeInt);
+    procedure FindVisibleNode(ANode: TTUITreeNode; var ARow: SizeInt;
+      ATargetRow: SizeInt; var AFound: TTUITreeNode);
+    procedure FindNodeRow(ANode: TTUITreeNode; var ARow: SizeInt;
+      ATarget: TTUITreeNode; var AFoundRow: SizeInt);
+    function CountVisibleNodes(ANode: TTUITreeNode): SizeInt;
+    procedure NodeChanged(Sender: TObject);
+  protected
+    procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); override;
+    function IsHandledKey(AKey: UnicodeChar): Boolean; override;
+  public
+    constructor Create(const ATerminal: TTUITerminal); reintroduce;
+    destructor Destroy; override;
+
+    function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
+    procedure Paint(constref ASurface: TTUISurface); override;
+    function AddRoot(const AText: UnicodeString): TTUITreeNode;
+    property SelectedNode: TTUITreeNode read FSelectedNode;
+  end;
+
+  { TTUIComboBox }
+
+  TTUIComboBox = class(TTUIControl)
+  private
+    FItems: TTUIStringArray;
+    FSelectedIndex: SizeInt;
+    FExpanded: Boolean;
+    FDropOffset: SizeInt;
+    function GetItem(AIndex: SizeInt): UnicodeString;
+    function GetCount: SizeInt;
+    procedure SetSelectedIndex(AValue: SizeInt);
+  protected
+    procedure Activate; override;
+    procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); override;
+    function IsHandledKey(AKey: UnicodeChar): Boolean; override;
+  public
+    constructor Create(const ATerminal: TTUITerminal); reintroduce;
+
+    function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
+    procedure Paint(constref ASurface: TTUISurface); override;
+    procedure AddItem(const AItem: UnicodeString);
+
+    property Items[AIndex: SizeInt]: UnicodeString read GetItem; default;
+    property Count: SizeInt read GetCount;
+    property SelectedIndex: SizeInt read FSelectedIndex write SetSelectedIndex;
+  end;
+
+  { TTUICheckBox }
+
+  TTUICheckBox = class(TTUIControl)
+  private
+    FCaption: UnicodeString;
+    FChecked: Boolean;
+    procedure SetCaption(const AValue: UnicodeString);
+    procedure SetChecked(AValue: Boolean);
+  protected
+    procedure Activate; override;
+    procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); override;
+    function IsHandledKey(AKey: UnicodeChar): Boolean; override;
+  public
+    constructor Create(const ATerminal: TTUITerminal;
+      const ACaption: UnicodeString = ''); reintroduce;
+
+    procedure Paint(constref ASurface: TTUISurface); override;
+
+    property Caption: UnicodeString read FCaption write SetCaption;
+    property Checked: Boolean read FChecked write SetChecked;
+  end;
+
+  { TTUIRadioButton }
+
+  TTUIRadioButton = class(TTUIControl)
+  private
+    FCaption: UnicodeString;
+    FChecked: Boolean;
+    FGroupIndex: Integer;
+    procedure SetCaption(const AValue: UnicodeString);
+    procedure SetChecked(AValue: Boolean);
+  protected
+    procedure Activate; override;
+    procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); override;
+    function IsHandledKey(AKey: UnicodeChar): Boolean; override;
+  public
+    constructor Create(const ATerminal: TTUITerminal;
+      const ACaption: UnicodeString = ''; AGroupIndex: Integer = 0); reintroduce;
+
+    procedure Paint(constref ASurface: TTUISurface); override;
+
+    property Caption: UnicodeString read FCaption write SetCaption;
+    property Checked: Boolean read FChecked write SetChecked;
+    property GroupIndex: Integer read FGroupIndex write FGroupIndex;
+  end;
+
+  { TTUIToolBar }
+
+  TTUIToolBar = class(TTUIControl)
+  public
+    constructor Create(const ATerminal: TTUITerminal); reintroduce;
+    destructor Destroy; override;
+
+    function AddButton(const ACaption: UnicodeString;
+      AOnClick: TTUIControlClickEvent = nil): TTUIButton;
+    procedure Paint(constref ASurface: TTUISurface); override;
+    procedure Resize(AWidth, AHeight: Integer); override;
   end;
 
   TTUIActionList = class;
@@ -332,11 +707,14 @@ type
     FMainMenu: TTUIMainMenu;
     FPattern: TTUIPixel;
     FPopupMenusManager: TTUIPopupMenusManager;
+    FWindowManager: TTUIWindowManager;
+    procedure SetPattern(const AValue: TTUIPixel);
   public
     constructor Create(const ATerminal: TTUITerminal); override;
     destructor Destroy; override;
 
     procedure FitTerminalSize;
+    procedure ApplyTerminalSize(AWidth, AHeight: Integer);
 
     function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
 
@@ -344,9 +722,160 @@ type
     procedure Resize(AWidth, AHeight: Integer); override;
 
     property Visible: Boolean read FVisible;
-    property Pattern: TTUIPixel read FPattern write FPattern;
+    property Pattern: TTUIPixel read FPattern write SetPattern;
     property MainMenu: TTUIMainMenu read FMainMenu;
     property PopupMenusManager: TTUIPopupMenusManager read FPopupMenusManager;
+    property Windows: TTUIWindowManager read FWindowManager;
+  end;
+
+  { TTUIWindow }
+
+  TTUIWindow = class(TTUIComponent)
+  private
+    FTitle: UnicodeString;
+    FMinimized: Boolean;
+    FMaximized: Boolean;
+    FDocked: Boolean;
+    FCentered: Boolean;
+    FHoveredTitleButton: Integer;
+    FScrollable: Boolean;
+    FScrollOffset: Integer;
+    FScrollBarDragOffset: Integer;
+    FResizable: Boolean;
+    FClosable: Boolean;
+    FClosed: Boolean;
+    FRestoreBounds: TRect;
+    FManager: TTUIWindowManager;
+    FClientSurface: TTUISurface;
+    procedure SetTitle(const AValue: UnicodeString);
+    procedure SetMinimized(AValue: Boolean);
+    procedure SetMaximized(AValue: Boolean);
+    procedure SetCentered(AValue: Boolean);
+    procedure UpdateTitleButtonHover(const APosition: TPoint);
+    procedure Center;
+    procedure SetScrollable(AValue: Boolean);
+    procedure SetScrollOffset(AValue: Integer);
+    function GetContentHeight: Integer;
+    function GetScrollRange: Integer;
+    function HasVerticalScrollbar: Boolean;
+    procedure UpdateScrollBarDrag(const APosition: TPoint);
+    procedure OffsetControls(AOffsetX, AOffsetY: Integer);
+  protected
+    procedure Paint(constref ASurface: TTUISurface); override;
+    procedure MouseDown(AMousePosition: TPoint;
+      AMouseButton: TTUITerminalMouseButtons;
+      AMouseWheel: TTUITerminalMouseWheels); override;
+    procedure MouseDblClick(AMousePosition: TPoint;
+      AMouseButton: TTUITerminalMouseButtons;
+      AMouseWheel: TTUITerminalMouseWheels); override;
+    procedure MouseMove(AMousePosition: TPoint;
+      AMouseButton: TTUITerminalMouseButtons;
+      AMouseWheel: TTUITerminalMouseWheels); override;
+    procedure MouseUp(AMousePosition: TPoint;
+      AMouseButton: TTUITerminalMouseButtons;
+      AMouseWheel: TTUITerminalMouseWheels); override;
+    procedure MouseWheel(AMousePosition: TPoint;
+      AMouseButton: TTUITerminalMouseButtons;
+      AMouseWheel: TTUITerminalMouseWheels); override;
+    procedure Resize(AWidth, AHeight: Integer); override;
+  public
+    constructor Create(const ATerminal: TTUITerminal;
+      const ATitle: UnicodeString = 'Window'); reintroduce; virtual;
+    destructor Destroy; override;
+
+    procedure Draw(constref ASurface: TTUISurface); override;
+    function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
+    { Controls are owned by the window; their bounds use client-area coordinates. }
+    procedure AddControl(AControl: TTUIComponent);
+    procedure RemoveControl(AControl: TTUIComponent);
+    procedure Close; override;
+    procedure Minimize;
+    procedure Restore;
+    procedure ScrollBy(ADelta: Integer);
+
+    property Title: UnicodeString read FTitle write SetTitle;
+    property Minimized: Boolean read FMinimized write SetMinimized;
+    property Maximized: Boolean read FMaximized write SetMaximized;
+    property Docked: Boolean read FDocked;
+    property Centered: Boolean read FCentered write SetCentered;
+    property Scrollable: Boolean read FScrollable write SetScrollable;
+    property ScrollOffset: Integer read FScrollOffset write SetScrollOffset;
+    property Resizable: Boolean read FResizable write FResizable;
+    property Closable: Boolean read FClosable write FClosable;
+    property Closed: Boolean read FClosed;
+  end;
+
+  TTUIWindows = array of TTUIWindow;
+
+  { TTUIDockNode }
+
+  TTUIDockNode = class
+  public
+    Window: TTUIWindow;
+    First, Second: TTUIDockNode;
+    Vertical: Boolean;
+    Ratio: Double;
+    Bounds: TRect;
+    constructor Create(AWindow: TTUIWindow);
+    destructor Destroy; override;
+  end;
+
+  { TTUIWindowManager }
+
+  TTUIWindowManager = class(TTUIComponent)
+  private
+    FWindows: TTUIWindows;
+    FActiveWindow: TTUIWindow;
+    FRoot: TTUIDockNode;
+    FDragWindow: TTUIWindow;
+    FDragOffset: TPoint;
+    FDragMoved: Boolean;
+    FResizeNode: TTUIDockNode;
+    FResizeStart: TPoint;
+    FResizeRatio: Double;
+    FResizeWindow: TTUIWindow;
+    FWindowResizeStart: TPoint;
+    FWindowResizeBounds: TRect;
+    FWindowResizeLeft: Boolean;
+    FWindowResizeTop: Boolean;
+    FWindowResizeRight: Boolean;
+    FWindowResizeBottom: Boolean;
+    FScrollWindow: TTUIWindow;
+    FScrollControl: TTUIComponent;
+    FSelectionControl: TTUIMemo;
+    FMaximizedWindow: TTUIWindow;
+    FMaximizedRestoreBounds: TRect;
+    FMinimizedMenu: TTUIMenu;
+    procedure LayoutDockTree(ANode: TTUIDockNode; const ABounds: TRect);
+    procedure RemoveDockWindow(ANode: TTUIDockNode; AWindow: TTUIWindow);
+    function FindDockSplitter(ANode: TTUIDockNode;
+      const APosition: TPoint): TTUIDockNode;
+    procedure SetActive(AWindow: TTUIWindow);
+    procedure BeginDrag(AWindow: TTUIWindow; const APosition: TPoint);
+  public
+    constructor Create(const ATerminal: TTUITerminal); override;
+    destructor Destroy; override;
+
+    function Add(AWindow: TTUIWindow): TTUIWindow;
+    procedure Remove(AWindow: TTUIWindow);
+    { Dock splits the target's tile; DockToScreen splits the full work area. }
+    procedure Dock(AWindow, ATarget: TTUIWindow; ASide: TTUIDockSide;
+      ARatio: Double = 0.5);
+    procedure DockToScreen(AWindow: TTUIWindow; ASide: TTUIDockSide;
+      ARatio: Double = 0.5);
+    procedure Undock(AWindow: TTUIWindow);
+    procedure Maximize(AWindow: TTUIWindow);
+    procedure Restore(AWindow: TTUIWindow);
+    function HasMinimizedWindows: Boolean;
+    procedure ShowMinimizedWindowsPopup;
+    procedure Layout;
+
+    procedure Draw(constref ASurface: TTUISurface); override;
+    function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
+    procedure Resize(AWidth, AHeight: Integer); override;
+
+    property Windows: TTUIWindows read FWindows;
+    property ActiveWindow: TTUIWindow read FActiveWindow;
   end;
 
   TTUIMenuItem = class;
@@ -421,6 +950,15 @@ type
     property OnExecute: TTUIActionExecuteEvent read GetOnExecute write SetOnExecute;
   end;
 
+  { TTUIMinimizedWindowMenuItem }
+
+  TTUIMinimizedWindowMenuItem = class(TTUIMenuItem)
+  public
+    Window: TTUIWindow;
+
+    constructor Create(AWindow: TTUIWindow); reintroduce;
+  end;
+
   { TTUIMenu }
 
   TTUIMenu = class(TTUIComponent)
@@ -429,12 +967,13 @@ type
   protected
     FBackground: TTUIColor;
     FForeground: TTUIColor;
-
-    procedure DrawMenuBar(constref ASurface: TTUISurface);
   public
     constructor Create(const ATerminal: TTUITerminal); override;
     destructor Destroy; override;
 
+    function ItemsPointer: PTUIMenuItems;
+    procedure AddItem(const AItem: TTUIMenuItem);
+    procedure ClearItems;
     property Items: TTUIMenuItems read FItems;
     property Background: TTUIColor read FBackground write FBackground;
     property Foreground: TTUIColor read FForeground write FForeground;
@@ -452,8 +991,12 @@ type
   TTUIMainMenu = class(TTUIMenu)
   private
     FActiveMenuItem: SizeInt;
+    FHoveredMenuItem: SizeInt;
+    FOverflowItems: TTUIMenuItems;
   protected
     function FindMenuItem(const APt: TPoint; out AItemRect: TRect): SizeInt;
+    procedure SetOverflowItems(AStartIndex: SizeInt);
+    procedure DrawMenuBar(constref ASurface: TTUISurface);
   public
     constructor Create(const ATerminal: TTUITerminal); override;
 
@@ -467,6 +1010,15 @@ type
     procedure Resize(AWidth, AHeight: Integer); override;
   end;
 
+  TTUIPopupMenuLevel = record
+    Items: PTUIMenuItems;
+    Parent: TTUIMenuItem;
+    Bounds: TRect;
+    HighlightedItem: SizeInt;
+    ScrollPosition: SizeInt;
+    VisibleItemsCount: SizeInt;
+  end;
+
   { TTUIPopupMenusManager }
 
   TTUIPopupMenusManager = class(TTUIComponent)
@@ -478,10 +1030,20 @@ type
     FHighlightedItem: SizeInt;
     FScrollPosition: SizeInt;
     FVisibleItemsCount: SizeInt;
+    FLevels: array of TTUIPopupMenuLevel;
   protected
     procedure RecalculateAll; inline;
     procedure RecalculateFormBounds;
     procedure RecalculateItemsBounds;
+    function CaptureLevel: TTUIPopupMenuLevel;
+    procedure RestoreLevel(const ALevel: TTUIPopupMenuLevel);
+    procedure PaintCurrentPane(constref ASurface: TTUISurface);
+    procedure OpenSubmenu(AID: SizeInt);
+    procedure OpenPopup(AX, AY: SizeInt; const AItems: PTUIMenuItems;
+      AParent: TTUIMenuItem);
+    procedure ActivateLevel(ALevel: SizeInt);
+    function FindLevelAt(const APosition: TPoint;
+      out AItemID: SizeInt): SizeInt;
 
     function HighlightItem(AID: SizeInt): Boolean;
     procedure SelectItem(AID: SizeInt);
@@ -540,6 +1102,7 @@ type
     EventQueueSize = 32;
   private
     FAccent: TTUIColor;
+    FTheme: TTUITheme;
     FActions: TTUIActionList;
     FBuffer: array[0..63] of UnicodeChar;
     FCursorPosition: TPoint;
@@ -554,6 +1117,7 @@ type
 
     procedure SetCursorPosition(AValue: TPoint);
     procedure SetMousePosition(AValue: TPoint);
+    procedure SetTheme(const AValue: TTUITheme);
   protected
     procedure Update;
     procedure UpdateCursor;
@@ -573,13 +1137,17 @@ type
     property CursorPosition: TPoint read FCursorPosition write SetCursorPosition;
     property MousePosition: TPoint read FMousePosition write SetMousePosition;
     property Accent: TTUIColor read FAccent write FAccent;
+    property Theme: TTUITheme read FTheme write SetTheme;
     property Actions: TTUIActionList read FActions;
   end;
+
+function TUIThemeLight: TTUITheme;
+function TUIThemeDark: TTUITheme;
 
 implementation
 
 uses
-  Topaz.SourceUtils;
+  Topaz.SourceUtils, Topaz.Lexer;
 
 const
   InvisibleRect: TRect = (Left: -1; Top: -1; Right: -1; Bottom: -1);
@@ -738,6 +1306,56 @@ begin
   Result := L < 128;
 end;
 
+function TUIThemeLight: TTUITheme;
+begin
+  Result.ScreenBackground := TTUIColor.Create(250, 250, 250);
+  Result.WindowBackground := TTUIColor.Create(bcWhite);
+  Result.WindowBorder := TTUIColor.Create(bcGray);
+  Result.WindowShadow := TTUIColor.Create(170, 170, 170);
+  Result.WindowForeground := TTUIColor.Create(bcBlack);
+  Result.ActiveTitleBackground := TTUIColor.Create(0, 120, 215);
+  Result.InactiveTitleBackground := TTUIColor.Create(225, 225, 225);
+  Result.TitleForeground := TTUIColor.Create(bcBlack);
+  Result.CloseButtonBackground := TTUIColor.Create(bcRed);
+  Result.ScrollbarTrack := TTUIColor.Create(bcSilver);
+  Result.ScrollbarThumb := TTUIColor.Create(bcGray);
+  Result.MenuBackground := TTUIColor.Create(238, 238, 238);
+  Result.MenuForeground := TTUIColor.Create(20, 20, 20);
+  Result.MenuSelectedBackground := TTUIColor.Create(0, 120, 215);
+  Result.MenuDisabledForeground := TTUIColor.Create(130, 130, 130);
+  Result.Accent := TTUIColor.Create(255, 124, 0);
+  Result.SyntaxKeyword := TTUIColor.Create(0, 70, 160);
+  Result.SyntaxString := TTUIColor.Create(160, 70, 0);
+  Result.SyntaxNumber := TTUIColor.Create(120, 40, 150);
+  Result.SyntaxComment := TTUIColor.Create(0, 120, 60);
+  Result.LineNumberForeground := TTUIColor.Create(120, 120, 120);
+end;
+
+function TUIThemeDark: TTUITheme;
+begin
+  Result.ScreenBackground := TTUIColor.Create(21, 20, 26);
+  Result.WindowBackground := TTUIColor.Create(30, 30, 30);
+  Result.WindowBorder := TTUIColor.Create(bcGray);
+  Result.WindowShadow := TTUIColor.Create(0, 0, 0);
+  Result.WindowForeground := TTUIColor.Create(bcWhite);
+  Result.ActiveTitleBackground := TTUIColor.Create(70, 70, 78);
+  Result.InactiveTitleBackground := TTUIColor.Create(45, 45, 50);
+  Result.TitleForeground := TTUIColor.Create(bcWhite);
+  Result.CloseButtonBackground := TTUIColor.Create(bcRed);
+  Result.ScrollbarTrack := TTUIColor.Create(45, 45, 50);
+  Result.ScrollbarThumb := TTUIColor.Create(bcGray);
+  Result.MenuBackground := TTUIColor.Create(45, 45, 50);
+  Result.MenuForeground := TTUIColor.Create(235, 235, 235);
+  Result.MenuSelectedBackground := TTUIColor.Create(70, 70, 78);
+  Result.MenuDisabledForeground := TTUIColor.Create(120, 120, 120);
+  Result.Accent := TTUIColor.Create(255, 124, 0);
+  Result.SyntaxKeyword := TTUIColor.Create(86, 156, 214);
+  Result.SyntaxString := TTUIColor.Create(206, 145, 120);
+  Result.SyntaxNumber := TTUIColor.Create(181, 206, 168);
+  Result.SyntaxComment := TTUIColor.Create(106, 153, 85);
+  Result.LineNumberForeground := TTUIColor.Create(110, 110, 110);
+end;
+
 { TTUIPixelTextStyleHelper }
 
 function TTUIPixelTextStyleHelper.AsEscapeSequence: UnicodeString;
@@ -788,17 +1406,29 @@ begin
   Bounds := TRect.Empty;
   FChangedBounds := TRect.Empty;
   SetLength(Content, 0);
+  SetLength(FPreviousContent, 0);
+  FPreviousWidth := -1;
+  FPreviousHeight := -1;
+  FPreviousContentValid := False;
 end;
 
 procedure TTUISurface.Resize(const AWidth, AHeight: LongInt);
+var
+  i: SizeInt;
 begin
   if AWidth >= 0 then
     Bounds.Width := AWidth;
   if AHeight >= 0 then
     Bounds.Height := AHeight;
 
-  if (AWidth >= 0) or (AHeight >= 0) then
-    SetLength(Content, AWidth * AHeight);
+  if (AWidth >= 0) or (AHeight >= 0) then begin
+    SetLength(Content, Bounds.Width * Bounds.Height);
+    for i := 0 to High(Content) do
+      Content[i] := TUIEmptyPixel;
+    FChangedBounds := ClipRect;
+  end;
+
+  FPreviousContentValid := False;
 end;
 
 procedure TTUISurface.Origin(const ALeft, ATop: LongInt);
@@ -819,18 +1449,128 @@ end;
 procedure TTUISurface.Flush;
 var
   x, y: SizeInt;
-  {$ifdef Windows}
-  Res: UnicodeString = '';
-  {$endif}
+  CommandLength: SizeInt;
+  Res: UnicodeString;
+  FullRedraw, InRun: Boolean;
+  AttributesValid: Boolean;
+  CurrentAttributes: TTUIPixel;
+
+  function ColorsEqual(const A, B: TTUIColor): Boolean;
+  begin
+    if A.Level <> B.Level then
+      exit(False);
+
+    case A.Level of
+      cclNone:
+        Result := A.Transparent = B.Transparent;
+      ccl16:
+        Result := A.Basic = B.Basic;
+      ccl256:
+        Result := A.Standard = B.Standard;
+      cclTrueColor:
+        Result := (A.Red = B.Red) and (A.Green = B.Green) and
+          (A.Blue = B.Blue);
+    end;
+  end;
+
+  function PixelsEqual(const A, B: TTUIPixel): Boolean;
+  begin
+    Result := (A.Code = B.Code) and (A.TextStyles = B.TextStyles) and
+      ColorsEqual(A.Foreground, B.Foreground) and
+      ColorsEqual(A.Background, B.Background);
+  end;
+
+  function AttributesEqual(const A, B: TTUIPixel): Boolean;
+  begin
+    Result := (A.TextStyles = B.TextStyles) and
+      ColorsEqual(A.Foreground, B.Foreground) and
+      ColorsEqual(A.Background, B.Background);
+  end;
+
+  procedure EnsureCommandCapacity(ARequired: SizeInt);
+  var
+    NewCapacity: SizeInt;
+  begin
+    if ARequired <= Length(Res) then
+      exit;
+
+    NewCapacity := Length(Res);
+    if NewCapacity = 0 then
+      NewCapacity := 256;
+    while ARequired > NewCapacity do begin
+      if NewCapacity > High(SizeInt) div 2 then
+        NewCapacity := ARequired
+      else
+        NewCapacity := NewCapacity * 2;
+    end;
+    SetLength(Res, NewCapacity);
+  end;
+
+  procedure AppendCommand(const AText: UnicodeString);
+  var
+    TextLength: SizeInt;
+  begin
+    TextLength := Length(AText);
+    if TextLength = 0 then
+      exit;
+
+    EnsureCommandCapacity(CommandLength + TextLength);
+    Move(AText[1], Res[CommandLength + 1], TextLength * SizeOf(UnicodeChar));
+    Inc(CommandLength, TextLength);
+  end;
 begin
-  for y := 0 to Bounds.Height - 1 do
-    for x := 0 to Bounds.Width - 1 do
-      {$ifndef Windows}
-      ConsoleWrite(Content[y * Bounds.Width + x].AsEscapeSequence());
-      {$else}
-        Res += Content[y * Bounds.Width + x].AsEscapeSequence();
-      ConsoleWrite(Res);
-      {$endif}
+  Res := '';
+  CommandLength := 0;
+  AttributesValid := False;
+  CurrentAttributes := TUIEmptyPixel;
+  FullRedraw := not FPreviousContentValid or
+    (FPreviousWidth <> Bounds.Width) or
+    (FPreviousHeight <> Bounds.Height) or
+    (Length(FPreviousContent) <> Length(Content));
+
+  for y := 0 to Bounds.Height - 1 do begin
+    InRun := False;
+    for x := 0 to Bounds.Width - 1 do begin
+      if not FullRedraw and PixelsEqual(
+        Content[y * Bounds.Width + x],
+        FPreviousContent[y * Bounds.Width + x]
+      ) then begin
+        InRun := False;
+        continue;
+      end;
+
+      if not InRun then begin
+          AppendCommand(UnicodeFormat(CSI + '%d;%dH', [y + 1, x + 1]));
+        InRun := True;
+      end;
+
+      if not AttributesValid or not AttributesEqual(
+        Content[y * Bounds.Width + x], CurrentAttributes
+      ) then begin
+        CurrentAttributes := Content[y * Bounds.Width + x];
+        AttributesValid := True;
+        AppendCommand(AEC_RESET +
+          CurrentAttributes.TextStyles.AsEscapeSequence() +
+          CurrentAttributes.Foreground.AsEscapeSequence(False) +
+          CurrentAttributes.Background.AsEscapeSequence(True));
+      end;
+
+      if Content[y * Bounds.Width + x].Code <> #0 then
+        AppendCommand(Content[y * Bounds.Width + x].Code);
+    end;
+  end;
+
+  if CommandLength > 0 then begin
+    SetLength(Res, CommandLength);
+    ConsoleWrite(Res);
+  end;
+
+  SetLength(FPreviousContent, Length(Content));
+  if Length(Content) > 0 then
+    Move(Content[0], FPreviousContent[0], Length(Content) * SizeOf(TTUIPixel));
+  FPreviousWidth := Bounds.Width;
+  FPreviousHeight := Bounds.Height;
+  FPreviousContentValid := True;
 end;
 
 procedure TTUISurface.UpdateFrame(APaintProc: TTUISurfacePaintProc;
@@ -857,7 +1597,9 @@ end;
 
 procedure TTUISurface.UpdatePixel(const AX, AY: LongInt; const APixel: TTUIPixel);
 begin
-  if (AX < 0) or (AY < 0) or (AX > Bounds.Right) or (AY > Bounds.Bottom) then
+  if (AX < 0) or (AY < 0) or (AX >= Bounds.Width) or
+    (AY >= Bounds.Height) or
+    (Length(Content) <> Bounds.Width * Bounds.Height) then
     exit;
 
   Content[AY * Bounds.Width + AX] := APixel;
@@ -899,15 +1641,19 @@ end;
 procedure TTUISurface.FillRect(ARect: TRect; APixel: TTUIPixel);
 var
   x, y: LongInt;
-  StartIndex: LongInt;
+  StartIndex: SizeInt;
 begin
-  if (ARect.Left > ARect.Right) or (ARect.Top > ARect.Bottom) then
+  if (Bounds.Width <= 0) or (Bounds.Height <= 0) or
+    (Length(Content) <> Bounds.Width * Bounds.Height) or
+    (ARect.Left > ARect.Right) or (ARect.Top > ARect.Bottom) then
     exit;
 
-  ARect.Left := EnsureRange(ARect.Left, 0, Bounds.Width - 1);
-  ARect.Top := EnsureRange(ARect.Top, 0, Bounds.Height - 1);
-  ARect.Right := EnsureRange(ARect.Right, ARect.Left, Bounds.Width - 1);
-  ARect.Bottom := EnsureRange(ARect.Bottom, ARect.Top, Bounds.Height - 1);
+  ARect.Left := Max(ARect.Left, 0);
+  ARect.Top := Max(ARect.Top, 0);
+  ARect.Right := Min(ARect.Right, Bounds.Width - 1);
+  ARect.Bottom := Min(ARect.Bottom, Bounds.Height - 1);
+  if (ARect.Left > ARect.Right) or (ARect.Top > ARect.Bottom) then
+    exit;
 
   for y := ARect.Top to ARect.Bottom do begin
     StartIndex := y * Bounds.Width + ARect.Left;
@@ -1004,27 +1750,45 @@ end;
 
 procedure TTUISurface.Shadow(AOfRect: TRect; AColor: TTUIColor);
 var
-  i: SizeInt;
+  x, y: SizeInt;
   r: TRect;
+  Left, Top, Right, Bottom: SizeInt;
   TextColor: TTUIColor;
 begin
+  if (Bounds.Width <= 0) or (Bounds.Height <= 0) then
+    exit;
+
   r := TRect.Create(AOfRect.Left + 1, AOfRect.Top + 1, AOfRect.Right + 1, AOfRect.Bottom + 1);
   TextColor := AColor.AutoLight(-25);
 
-  if r.Bottom < Bounds.Bottom then
-    for i := r.Left to r.Right do
-      with Content[r.Bottom * Bounds.Width + i] do begin
+  y := r.Bottom;
+  if (y >= 0) and (y < Bounds.Height) then begin
+    Left := Max(0, r.Left);
+    Right := Min(Bounds.Width - 1, r.Right);
+    for x := Left to Right do begin
+      with Content[y * Bounds.Width + x] do begin
         Background := AColor;
         Foreground := TextColor;
       end;
-
-  for i := r.Top to Min(r.Bottom, Bounds.Bottom) - 1 do
-    with Content[i * Bounds.Width + AOfRect.Right + 1] do begin
-      Background := AColor;
-      Foreground := TextColor;
     end;
+    if Left <= Right then
+      FChangedBounds.Union(TRect.Create(Left, y, Right, y));
+  end;
 
-  FChangedBounds.Union(r);
+  x := r.Right;
+  if (x >= 0) and (x < Bounds.Width) then begin
+    Top := Max(0, r.Top);
+    Bottom := Min(Bounds.Height - 1, r.Bottom - 1);
+    for y := Top to Bottom do begin
+      with Content[y * Bounds.Width + x] do begin
+        Background := AColor;
+        Foreground := TextColor;
+      end;
+    end;
+    if Top <= Bottom then
+      FChangedBounds.Union(TRect.Create(x, Top, x, Bottom));
+  end;
+
 end;
 
 procedure TTUISurface.WriteText(const AText: UnicodeString; ARect: TRect;
@@ -1037,10 +1801,10 @@ var
   LineIndex: Integer;
   TextIndex: Integer;
   Drawn: Integer;
+  CurrentX, CurrentY: Integer;
   VisibleLen: Integer;
   UnderlineNext: Boolean;
   IsLastLine: Boolean;
-  P: PTUIPixel;
 const
   EllipsisChar: UnicodeChar = #$2026;
 
@@ -1066,7 +1830,9 @@ const
 
 begin
   TextLen := Length(AText);
-  if (TextLen = 0) or (ARect.Width <= 0) or (ARect.Height <= 0) then
+  if (TextLen = 0) or (ARect.Width <= 0) or (ARect.Height <= 0) or
+    (Bounds.Width <= 0) or (Bounds.Height <= 0) or
+    (Length(Content) <> Bounds.Width * Bounds.Height) then
     exit;
 
   SurfWidth := Bounds.Width;
@@ -1077,14 +1843,12 @@ begin
     stlBottom: StartY := ARect.Bottom - 1;
   end;
 
-  if (StartY < 0) or (StartY >= Bounds.Height) then
-    exit;
-
   TextIndex := 1;
   LineIndex := 0;
 
-  while (TextIndex <= TextLen) and (LineIndex < ARect.Height) and (StartY + LineIndex >= Bounds.Top) do begin
+  while (TextIndex <= TextLen) and (LineIndex < ARect.Height) do begin
     IsLastLine := (LineIndex = ARect.Height - 1);
+    CurrentY := StartY + LineIndex;
 
     VisibleLen := CalcVisibleLength(TextIndex, ARect.Width);
 
@@ -1101,11 +1865,6 @@ begin
       staRight:
         StartX := ARect.Right - VisibleLen;
     end;
-
-    if (StartX < 0) or (StartX >= Bounds.Width) then
-      break;
-
-    P := @Content[(StartY + LineIndex) * SurfWidth + StartX];
 
     Drawn := 0;
     UnderlineNext := False;
@@ -1128,8 +1887,11 @@ begin
         UnderlineNext := False;
       end;
 
-      P^ := APixel;
-      Inc(P);
+      CurrentX := StartX + Drawn;
+      if (CurrentY >= 0) and (CurrentY < Bounds.Height) and
+        (CurrentX >= 0) and (CurrentX < Bounds.Width) then
+        Content[CurrentY * SurfWidth + CurrentX] := APixel;
+
       Inc(Drawn);
       Inc(TextIndex);
 
@@ -1137,15 +1899,23 @@ begin
     end;
 
     if AUseEllipsis and IsLastLine and (TextIndex <= TextLen) then begin
-      Dec(P);
-      APixel.Code := EllipsisChar;
-      P^ := APixel;
+      CurrentX := StartX + Drawn - 1;
+      if (CurrentY >= 0) and (CurrentY < Bounds.Height) and
+        (CurrentX >= 0) and (CurrentX < Bounds.Width) then begin
+        APixel.Code := EllipsisChar;
+        Content[CurrentY * SurfWidth + CurrentX] := APixel;
+      end;
     end;
 
     Inc(LineIndex);
   end;
 
-  FChangedBounds.Union(ARect);
+  ARect.Left := Max(0, ARect.Left);
+  ARect.Top := Max(0, ARect.Top);
+  ARect.Right := Min(Bounds.Width - 1, ARect.Right);
+  ARect.Bottom := Min(Bounds.Height - 1, ARect.Bottom);
+  if (ARect.Left <= ARect.Right) and (ARect.Top <= ARect.Bottom) then
+    FChangedBounds.Union(ARect);
 end;
 
 { TTUIComponent }
@@ -1157,6 +1927,156 @@ begin
 
   FVisible := AValue;
   Invalidate;
+end;
+
+procedure TTUIComponent.SetBounds(const AValue: TRect);
+begin
+  if FBounds = AValue then
+    exit;
+  FBounds := AValue;
+  FLayoutBounds := AValue;
+  if FLayoutInitialized then begin
+    FLayoutBaseParentWidth := FLayoutParentWidth;
+    FLayoutBaseParentHeight := FLayoutParentHeight;
+    if FAlignment <> tlaNone then
+      ApplyLayout(FLayoutParentWidth, FLayoutParentHeight);
+  end;
+  Invalidate;
+end;
+
+procedure TTUIComponent.SetAlignment(AValue: TTUILayoutAlignment);
+begin
+  if FAlignment = AValue then
+    exit;
+  FAlignment := AValue;
+  if FLayoutInitialized and (FBounds.Left = -1) and (FBounds.Top = -1) and
+    (FBounds.Right = -1) and (FBounds.Bottom = -1) then begin
+    FLayoutInitialized := False;
+    SetLayoutParentSize(FLayoutParentWidth, FLayoutParentHeight, True);
+  end;
+  FLayoutBounds := FBounds;
+  if FLayoutInitialized then begin
+    FLayoutBaseParentWidth := FLayoutParentWidth;
+    FLayoutBaseParentHeight := FLayoutParentHeight;
+    ApplyLayout(FLayoutParentWidth, FLayoutParentHeight);
+  end;
+  Invalidate;
+end;
+
+procedure TTUIComponent.SetAnchors(AValue: TTUILayoutAnchors);
+begin
+  if FAnchors = AValue then
+    exit;
+  FAnchors := AValue;
+  FLayoutBounds := FBounds;
+  if FLayoutInitialized then begin
+    FLayoutBaseParentWidth := FLayoutParentWidth;
+    FLayoutBaseParentHeight := FLayoutParentHeight;
+  end;
+  Invalidate;
+end;
+
+procedure TTUIComponent.SetLayoutParentSize(AWidth, AHeight: Integer;
+  AResetBase: Boolean);
+begin
+  AWidth := Max(0, AWidth);
+  AHeight := Max(0, AHeight);
+  if AResetBase or not FLayoutInitialized then begin
+    FLayoutBaseParentWidth := AWidth;
+    FLayoutBaseParentHeight := AHeight;
+    if (FBounds.Left = -1) and
+      (FBounds.Top = -1) and (FBounds.Right = -1) and
+      (FBounds.Bottom = -1) then
+      case FAlignment of
+        tlaTop:
+          FBounds := TRect.Create(0, 0, AWidth - 1, 0);
+        tlaBottom:
+          FBounds := TRect.Create(0, AHeight - 1, AWidth - 1,
+            AHeight - 1);
+        tlaLeft:
+          FBounds := TRect.Create(0, 0, 0, AHeight - 1);
+        tlaRight:
+          FBounds := TRect.Create(AWidth - 1, 0, AWidth - 1,
+            AHeight - 1);
+        tlaClient:
+          FBounds := TRect.Create(0, 0, AWidth - 1, AHeight - 1);
+      end;
+    FLayoutBounds := FBounds;
+    FLayoutInitialized := True;
+  end;
+  FLayoutParentWidth := AWidth;
+  FLayoutParentHeight := AHeight;
+end;
+
+procedure TTUIComponent.ApplyLayout(AParentWidth, AParentHeight: Integer);
+var
+  DeltaWidth, DeltaHeight, Left, Top, Right, Bottom: Integer;
+begin
+  SetLayoutParentSize(AParentWidth, AParentHeight, False);
+  AParentWidth := Max(0, AParentWidth);
+  AParentHeight := Max(0, AParentHeight);
+  DeltaWidth := AParentWidth - FLayoutBaseParentWidth;
+  DeltaHeight := AParentHeight - FLayoutBaseParentHeight;
+  Left := FLayoutBounds.Left;
+  Top := FLayoutBounds.Top;
+  Right := FLayoutBounds.Right;
+  Bottom := FLayoutBounds.Bottom;
+
+  case FAlignment of
+    tlaTop: begin
+      Left := 0;
+      Right := AParentWidth - 1;
+    end;
+    tlaBottom: begin
+      Left := 0;
+      Right := AParentWidth - 1;
+      Inc(Top, DeltaHeight);
+      Inc(Bottom, DeltaHeight);
+    end;
+    tlaLeft: begin
+      Top := 0;
+      Bottom := AParentHeight - 1;
+    end;
+    tlaRight: begin
+      Top := 0;
+      Bottom := AParentHeight - 1;
+      Inc(Left, DeltaWidth);
+      Inc(Right, DeltaWidth);
+    end;
+    tlaClient: begin
+      Left := 0;
+      Top := 0;
+      Right := AParentWidth - 1;
+      Bottom := AParentHeight - 1;
+    end;
+    tlaNone: begin
+      if (tlaAnchorLeft in FAnchors) and
+        (tlaAnchorRight in FAnchors) then
+        Inc(Right, DeltaWidth)
+      else if tlaAnchorRight in FAnchors then begin
+        Inc(Left, DeltaWidth);
+        Inc(Right, DeltaWidth);
+      end else if not (tlaAnchorLeft in FAnchors) then begin
+        Inc(Left, DeltaWidth div 2);
+        Inc(Right, DeltaWidth div 2);
+      end;
+
+      if (tlaAnchorTop in FAnchors) and
+        (tlaAnchorBottom in FAnchors) then
+        Inc(Bottom, DeltaHeight)
+      else if tlaAnchorBottom in FAnchors then begin
+        Inc(Top, DeltaHeight);
+        Inc(Bottom, DeltaHeight);
+      end else if not (tlaAnchorTop in FAnchors) then begin
+        Inc(Top, DeltaHeight div 2);
+        Inc(Bottom, DeltaHeight div 2);
+      end;
+    end;
+  end;
+
+  FBounds := TRect.Create(Left, Top, Right, Bottom);
+  FLayoutParentWidth := AParentWidth;
+  FLayoutParentHeight := AParentHeight;
 end;
 
 procedure TTUIComponent.SetStates(AValue: TTUIComponentStates);
@@ -1178,6 +2098,15 @@ begin
   FBounds := InvisibleRect;
   FStates := [];
   FHandlesExternalEvents := False;
+  FParent := nil;
+  FAlignment := tlaNone;
+  FAnchors := [tlaAnchorLeft, tlaAnchorTop];
+  FLayoutBounds := FBounds;
+  FLayoutBaseParentWidth := 0;
+  FLayoutBaseParentHeight := 0;
+  FLayoutParentWidth := 0;
+  FLayoutParentHeight := 0;
+  FLayoutInitialized := False;
 end;
 
 procedure TTUIComponent.Draw(constref ASurface: TTUISurface);
@@ -1248,7 +2177,7 @@ end;
 
 procedure TTUIComponent.Refresh;
 begin
-  FTerminal.FSurface.UpdateFrame(@Paint, FTerminal);
+  Invalidate;
 end;
 
 function TTUIComponent.MouseInside: Boolean;
@@ -1313,7 +2242,3455 @@ end;
 
 procedure TTUIComponent.Resize(AWidth, AHeight: Integer);
 begin
-  //
+  ApplyLayout(AWidth, AHeight);
+  Invalidate;
+end;
+
+{ TTUIControl }
+
+constructor TTUIControl.Create(const ATerminal: TTUITerminal);
+begin
+  inherited Create(ATerminal);
+  FEnabled := True;
+  FFocused := False;
+  FMousePressed := False;
+  FOnClick := nil;
+end;
+
+procedure TTUIControl.SetEnabled(AValue: Boolean);
+begin
+  if FEnabled = AValue then
+    exit;
+  FEnabled := AValue;
+  if not FEnabled then
+    SetFocused(False);
+  Invalidate;
+end;
+
+procedure TTUIControl.SetFocused(AValue: Boolean);
+begin
+  if FFocused = AValue then
+    exit;
+  FFocused := AValue;
+  if FFocused then
+    States := States + [csActive]
+  else
+    States := States - [csActive, csPressed];
+end;
+
+procedure TTUIControl.ClearChildFocus;
+var
+  Root: TTUIComponent;
+  procedure ClearFocusTree(AComponent: TTUIComponent);
+  var
+    i: SizeInt;
+  begin
+    if (AComponent <> Self) and (AComponent is TTUIControl) then
+      TTUIControl(AComponent).SetFocused(False);
+    for i := 0 to High(AComponent.Children) do
+      ClearFocusTree(AComponent.Children[i]);
+  end;
+begin
+  Root := Self;
+  while Assigned(Root.Parent) do
+    Root := Root.Parent;
+  ClearFocusTree(Root);
+end;
+
+procedure TTUIControl.Activate;
+begin
+  if Assigned(FOnClick) then
+    FOnClick(Self);
+end;
+
+procedure TTUIControl.HandleKey(AKey: UnicodeChar; AShiftState: TShiftState);
+begin
+end;
+
+function TTUIControl.IsHandledKey(AKey: UnicodeChar): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TTUIControl.DrawFrame(constref ASurface: TTUISurface;
+  ABackground, AForeground: TTUIColor; ALineType: TTUILineType);
+var
+  Pixel: TTUIPixel;
+begin
+  if (Bounds.Left > Bounds.Right) or (Bounds.Top > Bounds.Bottom) then
+    exit;
+  Pixel := TTUIPixel.Create(' ', [], AForeground, ABackground);
+  ASurface.Rectangle(Bounds, Pixel,
+    TTUIPixel.Create(TUILineCodes[ALineType, lpTop], [], AForeground,
+      ABackground), ALineType);
+end;
+
+function TTUIControl.TextPixel: TTUIPixel;
+var
+  FG, BG: TTUIColor;
+begin
+  FG := FTerminal.Theme.WindowForeground;
+  BG := FTerminal.Theme.WindowBackground;
+  if not Enabled then
+    FG := FG.Darker(35)
+  else if csHovered in States then
+    FG := FTerminal.Theme.Accent;
+  Result := TTUIPixel.Create(' ', [], FG, BG);
+end;
+
+function TTUIControl.ProcessEvent(var AEvent: TTUIEvent): Boolean;
+var
+  i: SizeInt;
+  Inside: Boolean;
+begin
+  Result := False;
+  for i := 0 to High(Children) do
+    if Children[i].ProcessEvent(AEvent) then
+      exit(True);
+
+  if not Visible then
+    exit;
+
+  Inside := MouseInside;
+  case AEvent.Kind of
+    teMouseMove: begin
+      if Enabled and Inside then
+        States := States + [csHovered]
+      else
+        States := States - [csHovered];
+      Result := Enabled and Inside;
+    end;
+    teMouseDown: begin
+      if not Enabled or not Inside then
+        exit;
+      ClearChildFocus;
+      SetFocused(True);
+      FMousePressed := mbLeft in AEvent.MouseButton;
+      if FMousePressed then
+        States := States + [csPressed];
+      MouseDown(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+      Result := True;
+    end;
+    teMouseUp: begin
+      if FMousePressed then begin
+        FMousePressed := False;
+        States := States - [csPressed];
+        if Enabled and Inside then
+          Activate;
+        MouseUp(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+        Result := True;
+      end else if Enabled and Inside then
+        Result := True;
+    end;
+    teMouseDblClick: begin
+      if Enabled and Inside then begin
+        MouseDblClick(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+        Result := True;
+      end;
+    end;
+    teMouseWheel: begin
+      if Enabled and Inside then begin
+        MouseWheel(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+        Result := True;
+      end;
+    end;
+    teKeyPressed: begin
+      if Enabled and Focused and IsHandledKey(AEvent.Key) then begin
+        HandleKey(AEvent.Key, AEvent.ShiftState);
+        Result := True;
+      end;
+    end;
+    teClosed:
+      Close;
+  end;
+end;
+
+{ TTUILabel }
+
+constructor TTUILabel.Create(const ATerminal: TTUITerminal;
+  const ACaption: UnicodeString);
+begin
+  inherited Create(ATerminal);
+  FCaption := ACaption;
+  FTextAlignment := staLeft;
+  HandlesExternalEvents := False;
+end;
+
+procedure TTUILabel.SetCaption(const AValue: UnicodeString);
+begin
+  if FCaption = AValue then
+    exit;
+  FCaption := AValue;
+  Invalidate;
+end;
+
+procedure TTUILabel.SetTextAlignment(AValue: TTUISurfaceTextAlignment);
+begin
+  if FTextAlignment = AValue then
+    exit;
+  FTextAlignment := AValue;
+  Invalidate;
+end;
+
+procedure TTUILabel.Paint(constref ASurface: TTUISurface);
+var
+  Pixel: TTUIPixel;
+begin
+  Pixel := TextPixel;
+  ASurface.WriteText(FCaption, Bounds, Pixel, FTextAlignment);
+end;
+
+{ TTUIButton }
+
+constructor TTUIButton.Create(const ATerminal: TTUITerminal;
+  const ACaption: UnicodeString);
+begin
+  inherited Create(ATerminal);
+  FCaption := ACaption;
+end;
+
+procedure TTUIButton.SetCaption(const AValue: UnicodeString);
+begin
+  if FCaption = AValue then
+    exit;
+  FCaption := AValue;
+  Invalidate;
+end;
+
+procedure TTUIButton.Paint(constref ASurface: TTUISurface);
+var
+  FG, BG: TTUIColor;
+  Pixel: TTUIPixel;
+  TextBounds: TRect;
+begin
+  FG := FTerminal.Theme.WindowForeground;
+  BG := FTerminal.Theme.WindowBackground;
+  if not Enabled then
+    FG := FG.Darker(35)
+  else if (csHovered in States) or Focused then begin
+    BG := FTerminal.Theme.Accent;
+    FG := FTerminal.Theme.WindowBackground;
+  end;
+  DrawFrame(ASurface, BG, FG);
+  TextBounds := Bounds;
+  Inc(TextBounds.Left);
+  Dec(TextBounds.Right);
+  Pixel := TTUIPixel.Create(' ', [], FG, BG);
+  ASurface.WriteText(FCaption, TextBounds, Pixel, staCenter, stlCenter);
+end;
+
+{ TTUITextBox }
+
+constructor TTUITextBox.Create(const ATerminal: TTUITerminal;
+  const AText: UnicodeString);
+begin
+  inherited Create(ATerminal);
+  FText := AText;
+  FCaret := Length(FText);
+end;
+
+procedure TTUITextBox.SetText(const AValue: UnicodeString);
+begin
+  if FText = AValue then
+    exit;
+  FText := AValue;
+  FCaret := Min(FCaret, Length(FText));
+  Invalidate;
+end;
+
+function TTUITextBox.IsHandledKey(AKey: UnicodeChar): Boolean;
+begin
+  Result := (AKey = #8) or (AKey = #13) or (AKey = #127) or
+    (AKey = #$F702) or (AKey = #$F703) or
+    (Ord(AKey) >= 32);
+end;
+
+procedure TTUITextBox.HandleKey(AKey: UnicodeChar; AShiftState: TShiftState);
+begin
+  case AKey of
+    #8, #127:
+      if FCaret > 0 then begin
+        Delete(FText, FCaret, 1);
+        Dec(FCaret);
+      end;
+    #$F703:
+      FCaret := Max(0, FCaret - 1);
+    #$F702:
+      FCaret := Min(Length(FText), FCaret + 1);
+    #13:
+      exit;
+  else
+    if Ord(AKey) >= 32 then begin
+      Insert(AKey, FText, FCaret + 1);
+      Inc(FCaret);
+    end;
+  end;
+  Invalidate;
+end;
+
+function TTUITextBox.ProcessEvent(var AEvent: TTUIEvent): Boolean;
+begin
+  Result := inherited ProcessEvent(AEvent);
+  if Result and (AEvent.Kind = teMouseDown) and MouseInside and
+    (mbLeft in AEvent.MouseButton) then begin
+    FCaret := EnsureRange(AEvent.MousePosition.X - Bounds.Left - 1,
+      0, Length(FText));
+    Invalidate;
+  end;
+end;
+
+procedure TTUITextBox.Paint(constref ASurface: TTUISurface);
+var
+  Pixel: TTUIPixel;
+  TextBounds: TRect;
+  StartAt, VisibleWidth, CaretX: SizeInt;
+  CaretPixel: TTUIPixel;
+begin
+  DrawFrame(ASurface, FTerminal.Theme.WindowBackground,
+    FTerminal.Theme.WindowBorder);
+  TextBounds := Bounds;
+  Inc(TextBounds.Left);
+  Dec(TextBounds.Right);
+  Inc(TextBounds.Top);
+  Dec(TextBounds.Bottom);
+  Pixel := TextPixel;
+  VisibleWidth := Max(0, TextBounds.Width);
+  StartAt := Max(0, FCaret - VisibleWidth + 1);
+  if (TextBounds.Left <= TextBounds.Right) and
+    (TextBounds.Top <= TextBounds.Bottom) then begin
+    ASurface.WriteText(Copy(FText, StartAt + 1, VisibleWidth), TextBounds, Pixel);
+    CaretX := FCaret - StartAt;
+    if Focused and (CaretX >= 0) and (CaretX < VisibleWidth) then begin
+      if FCaret < Length(FText) then
+        CaretPixel := TTUIPixel.Create(FText[FCaret + 1], [],
+          FTerminal.Theme.WindowBackground, FTerminal.Theme.Accent)
+      else
+        CaretPixel := TTUIPixel.Create(' ', [],
+          FTerminal.Theme.WindowBackground, FTerminal.Theme.Accent);
+      ASurface.UpdatePixel(TextBounds.Left + CaretX, TextBounds.Top, CaretPixel);
+    end;
+  end;
+end;
+
+{ TTUIMemo }
+
+constructor TTUIMemo.Create(const ATerminal: TTUITerminal);
+begin
+  inherited Create(ATerminal);
+  FLines := nil;
+  SetLength(FLines, 1);
+  FLines[0] := '';
+  FSelectionX := 0;
+  FSelectionY := 0;
+  FSelectionActive := False;
+  FSelectingMouse := False;
+end;
+
+function TTUIMemo.GetLine(AIndex: SizeInt): UnicodeString;
+begin
+  if (AIndex < 0) or (AIndex >= Length(FLines)) then
+    Exit('');
+  Result := FLines[AIndex];
+end;
+
+procedure TTUIMemo.SetLine(AIndex: SizeInt; const AValue: UnicodeString);
+begin
+  if (AIndex < 0) or (AIndex >= Length(FLines)) then
+    Exit;
+  FLines[AIndex] := AValue;
+  Invalidate;
+end;
+
+function TTUIMemo.GetLineCount: SizeInt;
+begin
+  Result := Length(FLines);
+end;
+
+function TTUIMemo.HasSelection: Boolean;
+begin
+  Result := FSelectionActive and
+    ((FCaretX <> FSelectionX) or (FCaretY <> FSelectionY));
+end;
+
+function TTUIMemo.GetSelectedText: UnicodeString;
+var
+  StartX, StartY, EndX, EndY, i: SizeInt;
+begin
+  Result := '';
+  if not HasSelection then
+    exit;
+
+  StartX := FSelectionX;
+  StartY := FSelectionY;
+  EndX := FCaretX;
+  EndY := FCaretY;
+  if (StartY > EndY) or ((StartY = EndY) and (StartX > EndX)) then begin
+    specialize Swap<SizeInt>(StartX, EndX);
+    specialize Swap<SizeInt>(StartY, EndY);
+  end;
+  if StartY = EndY then
+    exit(Copy(FLines[StartY], StartX + 1, EndX - StartX));
+
+  Result := Copy(FLines[StartY], StartX + 1, MaxInt) + #10;
+  for i := StartY + 1 to EndY - 1 do
+    Result += FLines[i] + #10;
+  Result += Copy(FLines[EndY], 1, EndX);
+end;
+
+procedure TTUIMemo.ClearSelection;
+begin
+  FSelectionActive := False;
+end;
+
+procedure TTUIMemo.DeleteSelection;
+var
+  StartX, StartY, EndX, EndY: SizeInt;
+  StartLine, EndLine: UnicodeString;
+begin
+  if not HasSelection then
+    exit;
+
+  StartX := FSelectionX;
+  StartY := FSelectionY;
+  EndX := FCaretX;
+  EndY := FCaretY;
+  if (StartY > EndY) or ((StartY = EndY) and (StartX > EndX)) then begin
+    specialize Swap<SizeInt>(StartX, EndX);
+    specialize Swap<SizeInt>(StartY, EndY);
+  end;
+
+  StartLine := FLines[StartY];
+  EndLine := FLines[EndY];
+  FLines[StartY] := Copy(StartLine, 1, StartX) +
+    Copy(EndLine, EndX + 1, MaxInt);
+  if EndY > StartY then
+    System.Delete(FLines, StartY + 1, EndY - StartY);
+  FCaretX := StartX;
+  FCaretY := StartY;
+  ClearSelection;
+end;
+
+function TTUIMemo.IsSelectedPosition(AX, AY: SizeInt): Boolean;
+var
+  StartX, StartY, EndX, EndY: SizeInt;
+begin
+  Result := False;
+  if not HasSelection then
+    exit;
+
+  StartX := FSelectionX;
+  StartY := FSelectionY;
+  EndX := FCaretX;
+  EndY := FCaretY;
+  if (StartY > EndY) or ((StartY = EndY) and (StartX > EndX)) then begin
+    specialize Swap<SizeInt>(StartX, EndX);
+    specialize Swap<SizeInt>(StartY, EndY);
+  end;
+
+  if (AY < StartY) or (AY > EndY) then
+    exit;
+  if StartY = EndY then
+    exit((AY = StartY) and (AX >= StartX) and (AX < EndX));
+  if AY = StartY then
+    exit(AX >= StartX);
+  if AY = EndY then
+    exit(AX < EndX);
+  Result := True;
+end;
+
+function TTUIMemo.IsHandledKey(AKey: UnicodeChar): Boolean;
+begin
+  Result := (AKey = #1) or (AKey = #8) or (AKey = #10) or (AKey = #13) or
+    (AKey = #46) or (AKey = #127) or (AKey = #$F700) or (AKey = #$F701) or
+    (AKey = #$F702) or (AKey = #$F703) or (AKey = #35) or (AKey = #36) or
+    (Ord(AKey) >= 32);
+end;
+
+procedure TTUIMemo.HandleKey(AKey: UnicodeChar; AShiftState: TShiftState);
+var
+  Line, NextLine: UnicodeString;
+  i, VisibleRows, StartX, StartY, EndX, EndY: SizeInt;
+  IsNavigation, ReplacedSelection: Boolean;
+begin
+  ReplacedSelection := False;
+  if AKey = #1 then begin
+    FSelectionX := 0;
+    FSelectionY := 0;
+    FCaretY := High(FLines);
+    FCaretX := Length(FLines[FCaretY]);
+    FSelectionActive := True;
+  end else begin
+    IsNavigation := (AKey = #$F700) or (AKey = #$F701) or
+      (AKey = #$F702) or (AKey = #$F703) or (AKey = #35) or
+      (AKey = #36);
+    if IsNavigation and HasSelection and not (ssShift in AShiftState) then begin
+      if (AKey = #$F703) or (AKey = #36) then begin
+        StartX := FSelectionX;
+        StartY := FSelectionY;
+        EndX := FCaretX;
+        EndY := FCaretY;
+        if (StartY > EndY) or ((StartY = EndY) and (StartX > EndX)) then begin
+          specialize Swap<SizeInt>(StartX, EndX);
+          specialize Swap<SizeInt>(StartY, EndY);
+        end;
+        FCaretX := StartX;
+        FCaretY := StartY;
+      end else if (AKey = #$F702) or (AKey = #35) then begin
+        StartX := FSelectionX;
+        StartY := FSelectionY;
+        EndX := FCaretX;
+        EndY := FCaretY;
+        if (StartY > EndY) or ((StartY = EndY) and (StartX > EndX)) then begin
+          specialize Swap<SizeInt>(StartX, EndX);
+          specialize Swap<SizeInt>(StartY, EndY);
+        end;
+        FCaretX := EndX;
+        FCaretY := EndY;
+      end else if AKey = #$F700 then
+        FCaretY := Max(0, FCaretY - 1)
+      else if AKey = #$F701 then
+        FCaretY := Min(High(FLines), FCaretY + 1);
+      if (AKey = #$F700) or (AKey = #$F701) then
+        FCaretX := Min(FCaretX, Length(FLines[FCaretY]));
+      if FCaretY < FScrollOffset then
+        FScrollOffset := FCaretY
+      else if FCaretY >= FScrollOffset + Max(1, Bounds.Height - 2) then
+        FScrollOffset := FCaretY - Max(1, Bounds.Height - 2) + 1;
+      FScrollOffset := Min(FScrollOffset,
+        Max(0, Length(FLines) - Max(1, Bounds.Height - 2)));
+      ClearSelection;
+      Invalidate;
+      exit;
+    end;
+    if IsNavigation then begin
+      if ssShift in AShiftState then begin
+        if not FSelectionActive then begin
+          FSelectionX := FCaretX;
+          FSelectionY := FCaretY;
+          FSelectionActive := True;
+        end;
+      end else
+        ClearSelection;
+    end else begin
+      if HasSelection and
+        ((AKey in [#8, #10, #13, #127]) or (Ord(AKey) >= 32)) then begin
+        DeleteSelection;
+        ReplacedSelection := True;
+      end else
+        ClearSelection;
+    end;
+  end;
+
+  Line := FLines[FCaretY];
+  case AKey of
+    #1:
+      ;
+    #8, #127:
+      if not ReplacedSelection and (FCaretX > 0) then begin
+        Delete(Line, FCaretX, 1);
+        Dec(FCaretX);
+        FLines[FCaretY] := Line;
+      end else if not ReplacedSelection and (FCaretY > 0) then begin
+        FCaretX := Length(FLines[FCaretY - 1]);
+        FLines[FCaretY - 1] := FLines[FCaretY - 1] + Line;
+        System.Delete(FLines, FCaretY, 1);
+        Dec(FCaretY);
+      end;
+    #46:
+      if not ReplacedSelection then
+        if FCaretX < Length(Line) then begin
+          Delete(Line, FCaretX + 1, 1);
+          FLines[FCaretY] := Line;
+        end
+        else if FCaretY < High(FLines) then begin
+          FLines[FCaretY] := Line + FLines[FCaretY + 1];
+          System.Delete(FLines, FCaretY + 1, 1);
+        end;
+    #10, #13: begin
+      NextLine := Copy(Line, FCaretX + 1, MaxInt);
+      FLines[FCaretY] := Copy(Line, 1, FCaretX);
+      SetLength(FLines, Length(FLines) + 1);
+      for i := High(FLines) downto FCaretY + 2 do
+        FLines[i] := FLines[i - 1];
+      FLines[FCaretY + 1] := NextLine;
+      Inc(FCaretY);
+      FCaretX := 0;
+    end;
+    #$F700:
+      FCaretY := Max(0, FCaretY - 1);
+    #$F701:
+      FCaretY := Min(High(FLines), FCaretY + 1);
+    #$F703:
+      if FCaretX > 0 then
+        Dec(FCaretX)
+      else if FCaretY > 0 then begin
+        Dec(FCaretY);
+        FCaretX := Length(FLines[FCaretY]);
+      end;
+    #$F702:
+      if FCaretX < Length(Line) then
+        Inc(FCaretX)
+      else if FCaretY < High(FLines) then begin
+        Inc(FCaretY);
+        FCaretX := 0;
+      end;
+    #35:
+      FCaretX := Length(FLines[FCaretY]);
+    #36:
+      FCaretX := 0;
+  else
+    if Ord(AKey) >= 32 then begin
+      Insert(AKey, Line, FCaretX + 1);
+      Inc(FCaretX);
+      FLines[FCaretY] := Line;
+    end;
+  end;
+  FCaretX := Min(FCaretX, Length(FLines[FCaretY]));
+  if FSelectionActive and (FCaretX = FSelectionX) and
+    (FCaretY = FSelectionY) then
+    FSelectionActive := False;
+  VisibleRows := Max(1, Bounds.Height - 2);
+  if FCaretY < FScrollOffset then
+    FScrollOffset := FCaretY
+  else if FCaretY >= FScrollOffset + VisibleRows then
+    FScrollOffset := FCaretY - VisibleRows + 1;
+  FScrollOffset := Min(FScrollOffset, Max(0, Length(FLines) - VisibleRows));
+  Invalidate;
+end;
+
+procedure TTUIMemo.SetCaretFromMouse(const APosition: TPoint);
+begin
+  FCaretY := EnsureRange(FScrollOffset +
+    EnsureRange(APosition.Y - Bounds.Top - 1, 0,
+      Max(0, Bounds.Height - 3)), 0, High(FLines));
+  FCaretX := EnsureRange(APosition.X - Bounds.Left - 1,
+    0, Length(FLines[FCaretY]));
+end;
+
+function TTUIMemo.ProcessEvent(var AEvent: TTUIEvent): Boolean;
+var
+  MaxOffset: SizeInt;
+begin
+  if Enabled and (AEvent.Kind = teMouseMove) and FSelectingMouse then begin
+    if AEvent.MousePosition.Y < Bounds.Top + 1 then
+      FScrollOffset := Max(0, FScrollOffset - 1)
+    else if AEvent.MousePosition.Y > Bounds.Bottom - 1 then
+      FScrollOffset := Min(Max(0, LineCount - Max(1, Bounds.Height - 2)),
+        FScrollOffset + 1);
+    SetCaretFromMouse(AEvent.MousePosition);
+    FSelectionActive := (FCaretX <> FSelectionX) or
+      (FCaretY <> FSelectionY);
+    Invalidate;
+    exit(True);
+  end;
+
+  if Enabled and (AEvent.Kind = teMouseWheel) and MouseInside then begin
+    MaxOffset := Max(0, LineCount - Max(1, Bounds.Height - 2));
+    if mwUp in AEvent.MouseWheel then
+      FScrollOffset := Max(0, FScrollOffset - 3)
+    else if mwDown in AEvent.MouseWheel then
+      FScrollOffset := Min(MaxOffset, FScrollOffset + 3);
+    Invalidate;
+    Exit(True);
+  end;
+  Result := inherited ProcessEvent(AEvent);
+  if Result and (AEvent.Kind = teMouseDown) and
+    (mbLeft in AEvent.MouseButton) then begin
+    SetCaretFromMouse(AEvent.MousePosition);
+    FSelectionX := FCaretX;
+    FSelectionY := FCaretY;
+    FSelectionActive := False;
+    FSelectingMouse := True;
+    Invalidate;
+    if Assigned(Parent) and (Parent is TTUIWindow) and
+      Assigned(TTUIWindow(Parent).FManager) then
+      TTUIWindow(Parent).FManager.FSelectionControl := Self;
+  end else if (AEvent.Kind = teMouseUp) and FSelectingMouse then begin
+    FSelectingMouse := False;
+    Result := True;
+  end;
+end;
+
+procedure TTUIMemo.Paint(constref ASurface: TTUISurface);
+var
+  Pixel: TTUIPixel;
+  TextBounds: TRect;
+  i, Row, CaretX, VisibleRows, Column: SizeInt;
+begin
+  DrawFrame(ASurface, FTerminal.Theme.WindowBackground,
+    FTerminal.Theme.WindowBorder);
+  TextBounds := Bounds;
+  Inc(TextBounds.Left);
+  Dec(TextBounds.Right);
+  Inc(TextBounds.Top);
+  Dec(TextBounds.Bottom);
+  Pixel := TextPixel;
+  VisibleRows := Max(0, Bounds.Height - 2);
+  Row := 0;
+  for i := FScrollOffset to High(FLines) do begin
+    if Row >= VisibleRows then
+      break;
+    TextBounds.Top := Bounds.Top + 1 + Row;
+    TextBounds.Bottom := TextBounds.Top;
+    ASurface.WriteText(FLines[i], TextBounds, Pixel);
+    for Column := 0 to Min(Length(FLines[i]), TextBounds.Width) do
+      if IsSelectedPosition(Column, i) and
+        (Bounds.Left + 1 + Column <= Bounds.Right - 1) then begin
+        if Column < Length(FLines[i]) then
+          Pixel.Code := FLines[i][Column + 1]
+        else
+          Pixel.Code := ' ';
+        Pixel.Background := FTerminal.Theme.Accent;
+        Pixel.Foreground := FTerminal.Theme.WindowForeground;
+        ASurface.UpdatePixel(Bounds.Left + 1 + Column, TextBounds.Top, Pixel);
+      end;
+    Pixel := TextPixel;
+    if Focused and (i = FCaretY) then begin
+      CaretX := Bounds.Left + 1 + FCaretX;
+      if (CaretX <= Bounds.Right - 1) then
+        ASurface.UpdatePixel(CaretX, TextBounds.Top,
+          TTUIPixel.Create(' ', [], FTerminal.Theme.WindowBackground,
+            FTerminal.Theme.Accent));
+    end;
+    Inc(Row);
+  end;
+end;
+
+procedure TTUIMemo.AddLine(const ALine: UnicodeString);
+begin
+  SetLength(FLines, Length(FLines) + 1);
+  FLines[High(FLines)] := ALine;
+  Invalidate;
+end;
+
+{ TTUISourceCodeEditor }
+
+constructor TTUISourceCodeEditor.Create(const ATerminal: TTUITerminal);
+begin
+  inherited Create(ATerminal);
+  FShowLineNumbers := True;
+  FHorizontalOffset := 0;
+  FHorizontalScrollBarDragOffset := 0;
+  FDraggingVerticalScrollBar := False;
+  FDraggingHorizontalScrollBar := False;
+end;
+
+procedure TTUISourceCodeEditor.SetShowLineNumbers(AValue: Boolean);
+begin
+  if FShowLineNumbers = AValue then
+    exit;
+  FShowLineNumbers := AValue;
+  Invalidate;
+end;
+
+function TTUISourceCodeEditor.IsHandledKey(AKey: UnicodeChar): Boolean;
+begin
+  Result := (AKey = #9) or (AKey = #35) or (AKey = #36) or
+    (AKey = #46) or inherited IsHandledKey(AKey);
+end;
+
+procedure TTUISourceCodeEditor.SetCaretFromMouse(const APosition: TPoint);
+var
+  CodeLeft, GutterWidth: SizeInt;
+begin
+  GutterWidth := 0;
+  if FShowLineNumbers then
+    GutterWidth := Length(UnicodeFormat('%d', [LineCount])) + 1;
+  CodeLeft := Bounds.Left + 1 + GutterWidth;
+
+  if FSelectingMouse then begin
+    if APosition.X < CodeLeft then
+      FHorizontalOffset := Max(0, FHorizontalOffset - 1)
+    else if APosition.X >= Bounds.Right - Ord(HasVerticalScrollBar) then
+      FHorizontalOffset := Min(GetHorizontalScrollRange,
+        FHorizontalOffset + 1);
+  end;
+
+  FCaretY := EnsureRange(FScrollOffset +
+    EnsureRange(APosition.Y - Bounds.Top - 1, 0,
+      Max(0, GetVisibleEditorRows - 1)), 0, High(FLines));
+  FCaretX := EnsureRange(FHorizontalOffset + APosition.X - CodeLeft,
+    0, Length(FLines[FCaretY]));
+end;
+
+procedure TTUISourceCodeEditor.HandleKey(AKey: UnicodeChar;
+  AShiftState: TShiftState);
+var
+  Line, Indent: UnicodeString;
+  I: SizeInt;
+begin
+  case AKey of
+    #9: begin
+      if HasSelection then
+        DeleteSelection;
+      ClearSelection;
+      Line := FLines[FCaretY];
+      Insert('  ', Line, FCaretX + 1);
+      FLines[FCaretY] := Line;
+      Inc(FCaretX, 2);
+      Invalidate;
+    end;
+    #35, #36:
+      inherited HandleKey(AKey, AShiftState);
+    #46: begin
+      if HasSelection then
+        DeleteSelection
+      else begin
+        ClearSelection;
+        Line := FLines[FCaretY];
+        if FCaretX < Length(Line) then
+          Delete(Line, FCaretX + 1, 1)
+        else if FCaretY < High(FLines) then begin
+          Line := Line + FLines[FCaretY + 1];
+          System.Delete(FLines, FCaretY + 1, 1);
+        end;
+        FLines[FCaretY] := Line;
+      end;
+      Invalidate;
+    end;
+    #13: begin
+      if HasSelection then begin
+        inherited HandleKey(AKey, AShiftState);
+      end else begin
+        Line := FLines[FCaretY];
+        I := 1;
+        while (I <= Length(Line)) and (Line[I] in [' ', #9]) do
+          Inc(I);
+        Indent := Copy(Line, 1, I - 1);
+        inherited HandleKey(AKey, AShiftState);
+        if Indent <> '' then begin
+          FLines[FCaretY] := Indent + FLines[FCaretY];
+          FCaretX := Length(Indent);
+        end;
+      end;
+    end;
+  else
+    inherited HandleKey(AKey, AShiftState);
+  end;
+  if FCaretY < FScrollOffset then
+    FScrollOffset := FCaretY
+  else if FCaretY >= FScrollOffset + GetVisibleEditorRows then
+    FScrollOffset := FCaretY - GetVisibleEditorRows + 1;
+  FScrollOffset := EnsureRange(FScrollOffset, 0, GetVerticalScrollRange);
+  FHorizontalOffset := EnsureRange(FHorizontalOffset, 0,
+    GetHorizontalScrollRange);
+  if AKey in [#35, #36] then
+    Invalidate;
+end;
+
+function TTUISourceCodeEditor.ProcessEvent(var AEvent: TTUIEvent): Boolean;
+var
+  TrackStart, TrackLength, ThumbLength, ThumbOffset: SizeInt;
+
+  procedure ScrollToPosition(APosition, ATrackStart, ATrackLength,
+    AScrollRange, AThumbOffset: SizeInt; AVertical: Boolean);
+  var
+    CurrentMaxOffset, PositionOffset: SizeInt;
+  begin
+    if (ATrackLength <= 0) or (AScrollRange <= 0) then
+      exit;
+    ThumbLength := Max(1, ATrackLength * ATrackLength div
+      (ATrackLength + AScrollRange));
+    CurrentMaxOffset := ATrackLength - ThumbLength;
+    if CurrentMaxOffset <= 0 then
+      exit;
+    PositionOffset := EnsureRange(APosition - ATrackStart -
+      AThumbOffset, 0, CurrentMaxOffset);
+    if AVertical then
+      FScrollOffset := Round(PositionOffset * AScrollRange /
+        CurrentMaxOffset)
+    else
+      FHorizontalOffset := Round(PositionOffset * AScrollRange /
+        CurrentMaxOffset);
+    Invalidate;
+  end;
+
+  procedure CaptureScrollDrag(AHorizontal: Boolean);
+  begin
+    FDraggingHorizontalScrollBar := AHorizontal;
+    FDraggingVerticalScrollBar := not AHorizontal;
+    if Assigned(Parent) and (Parent is TTUIWindow) and
+      Assigned(TTUIWindow(Parent).FManager) then begin
+      TTUIWindow(Parent).FManager.FScrollWindow := TTUIWindow(Parent);
+      TTUIWindow(Parent).FManager.FScrollControl := Self;
+    end;
+
+    if AHorizontal then begin
+      TrackStart := GetHorizontalScrollTrackStart;
+      TrackLength := GetHorizontalScrollTrackLength;
+      ThumbLength := Max(1, TrackLength * TrackLength div
+        (TrackLength + GetHorizontalScrollRange));
+      ThumbOffset := 0;
+      if GetHorizontalScrollRange > 0 then
+        ThumbOffset := Round(FHorizontalOffset *
+          (TrackLength - ThumbLength) / GetHorizontalScrollRange);
+      if (AEvent.MousePosition.X >= TrackStart + ThumbOffset) and
+        (AEvent.MousePosition.X < TrackStart + ThumbOffset + ThumbLength) then
+        FHorizontalScrollBarDragOffset := AEvent.MousePosition.X -
+          TrackStart - ThumbOffset
+      else
+        FHorizontalScrollBarDragOffset := ThumbLength div 2;
+      ScrollToPosition(AEvent.MousePosition.X, TrackStart, TrackLength,
+        GetHorizontalScrollRange, FHorizontalScrollBarDragOffset, False);
+    end else begin
+      TrackStart := Bounds.Top + 1;
+      TrackLength := GetVerticalScrollTrackLength;
+      ThumbLength := Max(1, TrackLength * TrackLength div
+        (TrackLength + GetVerticalScrollRange));
+      ScrollToPosition(AEvent.MousePosition.Y, TrackStart, TrackLength,
+        GetVerticalScrollRange, ThumbLength div 2, True);
+    end;
+  end;
+
+begin
+  if Visible and Enabled and (AEvent.Kind = teMouseDown) and
+    (mbLeft in AEvent.MouseButton) then begin
+    if HasVerticalScrollBar and
+      (AEvent.MousePosition.X = Bounds.Right) and
+      (AEvent.MousePosition.Y >= Bounds.Top + 1) and
+      (AEvent.MousePosition.Y < Bounds.Top + 1 +
+        GetVerticalScrollTrackLength) then begin
+      CaptureScrollDrag(False);
+      exit(True);
+    end;
+    if HasHorizontalScrollBar and
+      (AEvent.MousePosition.Y = Bounds.Bottom) and
+      (AEvent.MousePosition.X >= GetHorizontalScrollTrackStart) and
+      (AEvent.MousePosition.X < GetHorizontalScrollTrackStart +
+        GetHorizontalScrollTrackLength) then begin
+      CaptureScrollDrag(True);
+      exit(True);
+    end;
+  end;
+
+  if Enabled and MouseInside and (AEvent.Kind = teMouseWheel) then begin
+    if mwUp in AEvent.MouseWheel then
+      FScrollOffset := Max(0, FScrollOffset - 3)
+    else if mwDown in AEvent.MouseWheel then
+      FScrollOffset := Min(GetVerticalScrollRange, FScrollOffset + 3);
+    Invalidate;
+    exit(True);
+  end;
+
+  if (AEvent.Kind = teMouseMove) and
+    (FDraggingVerticalScrollBar or FDraggingHorizontalScrollBar) then begin
+    UpdateScrollBars(AEvent.MousePosition);
+    exit(True);
+  end;
+
+  if AEvent.Kind = teMouseUp then begin
+    FDraggingVerticalScrollBar := False;
+    FDraggingHorizontalScrollBar := False;
+    FHorizontalScrollBarDragOffset := 0;
+  end;
+
+  Result := inherited ProcessEvent(AEvent);
+end;
+
+function TTUISourceCodeEditor.GetMaxLineLength: SizeInt;
+var
+  i: SizeInt;
+begin
+  Result := 0;
+  for i := 0 to High(FLines) do
+    Result := Max(Result, Length(FLines[i]));
+end;
+
+procedure TTUISourceCodeEditor.GetScrollBarState(out AVertical,
+  AHorizontal: Boolean);
+var
+  GutterWidth, CodeWidth, VisibleRows: SizeInt;
+  NextVertical, NextHorizontal: Boolean;
+begin
+  GutterWidth := 0;
+  if FShowLineNumbers then
+    GutterWidth := Length(UnicodeFormat('%d', [LineCount])) + 1;
+  AVertical := False;
+  AHorizontal := False;
+  repeat
+    CodeWidth := Max(0, Bounds.Width - 2 - GutterWidth);
+    VisibleRows := Max(0, Bounds.Height - 2);
+    NextVertical := AVertical or (LineCount > VisibleRows);
+    NextHorizontal := AHorizontal or (GetMaxLineLength > CodeWidth);
+    if (NextVertical = AVertical) and
+      (NextHorizontal = AHorizontal) then
+      break;
+    AVertical := NextVertical;
+    AHorizontal := NextHorizontal;
+  until False;
+end;
+
+function TTUISourceCodeEditor.GetCodeWidth: SizeInt;
+var
+  CodeLeft: SizeInt;
+begin
+  CodeLeft := Bounds.Left + 1;
+  if FShowLineNumbers then
+    Inc(CodeLeft, Length(UnicodeFormat('%d', [LineCount])) + 1);
+  Result := Max(0, Bounds.Right - CodeLeft);
+end;
+
+function TTUISourceCodeEditor.GetVisibleEditorRows: SizeInt;
+begin
+  Result := Max(0, Bounds.Height - 2);
+end;
+
+function TTUISourceCodeEditor.GetHorizontalScrollTrackLength: SizeInt;
+begin
+  Result := Bounds.Right - GetHorizontalScrollTrackStart;
+  Result := Max(0, Result);
+end;
+
+function TTUISourceCodeEditor.GetHorizontalScrollTrackStart: SizeInt;
+begin
+  Result := Bounds.Left + 1;
+  if FShowLineNumbers then
+    Inc(Result, Length(UnicodeFormat('%d', [LineCount])) + 1);
+end;
+
+function TTUISourceCodeEditor.GetVerticalScrollTrackLength: SizeInt;
+begin
+  Result := GetVisibleEditorRows;
+  if not HasHorizontalScrollBar then
+    Inc(Result);
+end;
+
+function TTUISourceCodeEditor.HasVerticalScrollBar: Boolean;
+var
+  HasHorizontal: Boolean;
+begin
+  GetScrollBarState(Result, HasHorizontal);
+end;
+
+function TTUISourceCodeEditor.HasHorizontalScrollBar: Boolean;
+var
+  HasVertical: Boolean;
+begin
+  GetScrollBarState(HasVertical, Result);
+end;
+
+function TTUISourceCodeEditor.GetVerticalScrollRange: SizeInt;
+begin
+  Result := Max(0, LineCount - GetVisibleEditorRows);
+end;
+
+function TTUISourceCodeEditor.GetHorizontalScrollRange: SizeInt;
+begin
+  Result := Max(0, GetMaxLineLength - GetCodeWidth);
+end;
+
+procedure TTUISourceCodeEditor.UpdateScrollBars(const APosition: TPoint);
+var
+  CodeLeft, TrackStart, TrackLength, ThumbLength, MaxThumbOffset: SizeInt;
+begin
+  if FDraggingVerticalScrollBar then begin
+    TrackStart := Bounds.Top + 1;
+    TrackLength := GetVerticalScrollTrackLength;
+    if TrackLength <= 0 then
+      exit;
+    ThumbLength := Max(1, TrackLength * TrackLength div
+      (TrackLength + GetVerticalScrollRange));
+    MaxThumbOffset := TrackLength - ThumbLength;
+    if MaxThumbOffset > 0 then
+      FScrollOffset := Round(EnsureRange(APosition.Y - TrackStart -
+        ThumbLength div 2, 0, MaxThumbOffset) *
+        GetVerticalScrollRange / MaxThumbOffset);
+  end else if FDraggingHorizontalScrollBar then begin
+    TrackStart := GetHorizontalScrollTrackStart;
+    TrackLength := GetHorizontalScrollTrackLength;
+    if TrackLength <= 0 then
+      exit;
+    ThumbLength := Max(1, TrackLength * TrackLength div
+      (TrackLength + GetHorizontalScrollRange));
+    MaxThumbOffset := TrackLength - ThumbLength;
+    if MaxThumbOffset > 0 then
+      FHorizontalOffset := Round(EnsureRange(APosition.X - TrackStart -
+        FHorizontalScrollBarDragOffset, 0, MaxThumbOffset) *
+        GetHorizontalScrollRange / MaxThumbOffset);
+  end;
+  Invalidate;
+end;
+
+procedure TTUISourceCodeEditor.Paint(constref ASurface: TTUISurface);
+type
+  TCommentMode = (cmNone, cmCurly, cmParen);
+  TSyntaxKind = (skPlain, skKeyword, skString, skNumber, skComment);
+var
+  Pixel, FillPixel: TTUIPixel;
+  TextBounds: TRect;
+  CodeLeft, CodeWidth, VisibleRows, Row, LineIndex: SizeInt;
+  I, J, K, WordStart, DrawX, CaretX, GutterWidth: SizeInt;
+  MaxLineLength, ScrollRange, TrackLength, ThumbLength, ThumbOffset: SizeInt;
+  Line, WordText, NumberText: UnicodeString;
+  CommentMode: TCommentMode;
+  QuoteChar: UnicodeChar;
+  EscapeNext, IsKeyword: Boolean;
+  SyntaxKind: TSyntaxKind;
+
+  function IsWordStart(AChar: UnicodeChar): Boolean;
+  begin
+    Result := (AChar = '_') or ((AChar >= 'A') and (AChar <= 'Z')) or
+      ((AChar >= 'a') and (AChar <= 'z')) or (Ord(AChar) > 127);
+  end;
+
+  function IsWordChar(AChar: UnicodeChar): Boolean;
+  begin
+    Result := IsWordStart(AChar) or ((AChar >= '0') and (AChar <= '9'));
+  end;
+
+  function IsTopazKeyword(const AWord: UnicodeString): Boolean;
+  var
+    KeywordIndex, CharIndex: SizeInt;
+    UpperWord: UnicodeString;
+  begin
+    UpperWord := AWord;
+    for CharIndex := 1 to Length(UpperWord) do
+      if (UpperWord[CharIndex] >= 'a') and (UpperWord[CharIndex] <= 'z') then
+        UpperWord[CharIndex] :=
+          UnicodeChar(Ord(UpperWord[CharIndex]) - Ord('a') + Ord('A'));
+    for KeywordIndex := Low(TOPAZSOURCELEXER_KEYWORDS) to
+      High(TOPAZSOURCELEXER_KEYWORDS) do
+      if UpperWord = TOPAZSOURCELEXER_KEYWORDS[KeywordIndex] then
+        exit(True);
+    Result := False;
+  end;
+
+  procedure DrawCharacter(AIndex: SizeInt; AChar: UnicodeChar;
+    AKind: TSyntaxKind);
+  var
+    FG: TTUIColor;
+    BG: TTUIColor;
+  begin
+    DrawX := CodeLeft + AIndex - 1 - FHorizontalOffset;
+    if (DrawX < CodeLeft) or (DrawX >= CodeLeft + CodeWidth) then
+      exit;
+    case AKind of
+      skKeyword: FG := FTerminal.Theme.SyntaxKeyword;
+      skString: FG := FTerminal.Theme.SyntaxString;
+      skNumber: FG := FTerminal.Theme.SyntaxNumber;
+      skComment: FG := FTerminal.Theme.SyntaxComment;
+      else FG := FTerminal.Theme.WindowForeground;
+    end;
+    BG := FTerminal.Theme.WindowBackground;
+    if IsSelectedPosition(AIndex - 1, LineIndex) then
+      BG := FTerminal.Theme.Accent;
+    ASurface.UpdatePixel(DrawX, Bounds.Top + 1 + Row,
+      TTUIPixel.Create(AChar, [], FG, BG));
+  end;
+
+begin
+  DrawFrame(ASurface, FTerminal.Theme.WindowBackground,
+    FTerminal.Theme.WindowBorder);
+  GutterWidth := 0;
+  if FShowLineNumbers then
+    GutterWidth := Length(UnicodeFormat('%d', [LineCount])) + 1;
+  CodeLeft := Bounds.Left + 1 + GutterWidth;
+  CodeWidth := GetCodeWidth;
+  VisibleRows := GetVisibleEditorRows;
+  MaxLineLength := GetMaxLineLength;
+  FHorizontalOffset := EnsureRange(FHorizontalOffset, 0,
+    Max(0, MaxLineLength - CodeWidth));
+  if FCaretX < FHorizontalOffset then
+    FHorizontalOffset := FCaretX
+  else if FCaretX >= FHorizontalOffset + CodeWidth then
+    FHorizontalOffset := FCaretX - CodeWidth + 1;
+  FHorizontalOffset := EnsureRange(FHorizontalOffset, 0,
+    Max(0, MaxLineLength - CodeWidth));
+  FScrollOffset := EnsureRange(FScrollOffset, 0, GetVerticalScrollRange);
+  TextBounds := TRect.Create(Bounds.Left + 1, Bounds.Top + 1,
+    Bounds.Right - 1, Bounds.Bottom - 1);
+  FillPixel := TTUIPixel.Create(' ', [], FTerminal.Theme.WindowForeground,
+    FTerminal.Theme.WindowBackground);
+  ASurface.FillRect(TextBounds, FillPixel);
+
+  if GutterWidth > 0 then begin
+    TextBounds.Right := CodeLeft - 1;
+    FillPixel.Foreground := FTerminal.Theme.LineNumberForeground;
+    ASurface.FillRect(TextBounds, FillPixel);
+  end;
+
+  CommentMode := cmNone;
+  Row := 0;
+  for LineIndex := 0 to LineCount - 1 do begin
+    if LineIndex < FScrollOffset then begin
+      Line := FLines[LineIndex];
+      I := 1;
+      while I <= Length(Line) do begin
+        if CommentMode = cmCurly then begin
+          if Line[I] = '}' then
+            CommentMode := cmNone;
+          Inc(I);
+        end else if CommentMode = cmParen then begin
+          if (Line[I] = '*') and (I < Length(Line)) and
+            (Line[I + 1] = ')') then begin
+            CommentMode := cmNone;
+            Inc(I, 2);
+          end else
+            Inc(I);
+        end else if (Line[I] = '{') then begin
+          CommentMode := cmCurly;
+          Inc(I);
+        end else if (Line[I] = '(') and (I < Length(Line)) and
+          (Line[I + 1] = '*') then begin
+          CommentMode := cmParen;
+          Inc(I, 2);
+        end else if (Line[I] = '/') and (I < Length(Line)) and
+          (Line[I + 1] = '/') then
+          break
+        else if Line[I] in ['''', '"'] then begin
+          QuoteChar := Line[I];
+          Inc(I);
+          EscapeNext := False;
+          while I <= Length(Line) do begin
+            if (Line[I] = QuoteChar) and not EscapeNext then begin
+              Inc(I);
+              break;
+            end;
+            if (Line[I] = '\') and not EscapeNext then
+              EscapeNext := True
+            else
+              EscapeNext := False;
+            Inc(I);
+          end;
+        end else if IsWordStart(Line[I]) then begin
+          Inc(I);
+          while (I <= Length(Line)) and IsWordChar(Line[I]) do
+            Inc(I);
+        end else
+          Inc(I);
+      end;
+      continue;
+    end;
+    if Row >= VisibleRows then
+      break;
+
+    Line := FLines[LineIndex];
+    if FShowLineNumbers then begin
+      NumberText := UnicodeFormat('%d', [LineIndex + 1]);
+      Pixel := TTUIPixel.Create(' ',
+        [], FTerminal.Theme.LineNumberForeground,
+        FTerminal.Theme.WindowBackground);
+      for I := 1 to Length(NumberText) do begin
+        Pixel.Code := NumberText[I];
+        ASurface.UpdatePixel(CodeLeft - 2 - Length(NumberText) + I,
+          Bounds.Top + 1 + Row, Pixel);
+      end;
+    end;
+
+    I := 1;
+    while I <= Length(Line) do begin
+      SyntaxKind := skPlain;
+      if CommentMode = cmCurly then begin
+        SyntaxKind := skComment;
+        if Line[I] = '}' then
+          CommentMode := cmNone;
+        DrawCharacter(I, Line[I], SyntaxKind);
+        Inc(I);
+        continue;
+      end else if CommentMode = cmParen then begin
+        SyntaxKind := skComment;
+        if (Line[I] = '*') and (I < Length(Line)) and
+          (Line[I + 1] = ')') then begin
+          DrawCharacter(I, Line[I], SyntaxKind);
+          DrawCharacter(I + 1, Line[I + 1], SyntaxKind);
+          CommentMode := cmNone;
+          Inc(I, 2);
+        end else begin
+          DrawCharacter(I, Line[I], SyntaxKind);
+          Inc(I);
+        end;
+        continue;
+      end;
+
+      if (Line[I] = '/') and (I < Length(Line)) and (Line[I + 1] = '/') then begin
+        for J := I to Length(Line) do
+          DrawCharacter(J, Line[J], skComment);
+        break;
+      end;
+
+      if Line[I] = '{' then begin
+        CommentMode := cmCurly;
+        DrawCharacter(I, Line[I], skComment);
+        Inc(I);
+        continue;
+      end;
+
+      if (Line[I] = '(') and (I < Length(Line)) and (Line[I + 1] = '*') then begin
+        CommentMode := cmParen;
+        DrawCharacter(I, Line[I], skComment);
+        DrawCharacter(I + 1, Line[I + 1], skComment);
+        Inc(I, 2);
+        continue;
+      end;
+
+      if Line[I] in ['''', '"'] then begin
+        QuoteChar := Line[I];
+        WordStart := I;
+        EscapeNext := False;
+        repeat
+          DrawCharacter(I, Line[I], skString);
+          if (Line[I] = QuoteChar) and not EscapeNext and (I > WordStart) then begin
+            Inc(I);
+            break;
+          end;
+          if (Line[I] = '\') and not EscapeNext then
+            EscapeNext := True
+          else
+            EscapeNext := False;
+          Inc(I);
+        until I > Length(Line);
+        continue;
+      end;
+
+      if IsWordStart(Line[I]) then begin
+        WordStart := I;
+        Inc(I);
+        while (I <= Length(Line)) and IsWordChar(Line[I]) do
+          Inc(I);
+        WordText := Copy(Line, WordStart, I - WordStart);
+        IsKeyword := IsTopazKeyword(WordText);
+        for K := WordStart to I - 1 do
+          if IsKeyword then
+            DrawCharacter(K, Line[K], skKeyword)
+          else
+            DrawCharacter(K, Line[K], skPlain);
+        continue;
+      end;
+
+      if (Line[I] >= '0') and (Line[I] <= '9') then begin
+        J := I;
+        while (I <= Length(Line)) and
+          (((Line[I] >= '0') and (Line[I] <= '9')) or
+           ((Line[I] >= 'a') and (Line[I] <= 'z')) or
+           ((Line[I] >= 'A') and (Line[I] <= 'Z')) or
+           (Line[I] in ['_', '.'])) do
+          Inc(I);
+        for K := J to I - 1 do
+          DrawCharacter(K, Line[K], skNumber);
+        continue;
+      end;
+
+      DrawCharacter(I, Line[I], SyntaxKind);
+      Inc(I);
+    end;
+
+    if (LineIndex < High(FLines)) and
+      IsSelectedPosition(Length(Line), LineIndex) then begin
+      CaretX := CodeLeft + Length(Line) - FHorizontalOffset;
+      if (CaretX >= CodeLeft) and (CaretX < CodeLeft + CodeWidth) then
+        ASurface.UpdatePixel(CaretX, Bounds.Top + 1 + Row,
+          TTUIPixel.Create(' ', [], FTerminal.Theme.WindowBackground,
+            FTerminal.Theme.Accent));
+    end;
+
+    if Focused and (LineIndex = FCaretY) then begin
+      CaretX := CodeLeft + FCaretX - FHorizontalOffset;
+      if (CaretX >= CodeLeft) and (CaretX < CodeLeft + CodeWidth) then
+        ASurface.UpdatePixel(CaretX, Bounds.Top + 1 + Row,
+          TTUIPixel.Create(' ', [], FTerminal.Theme.WindowBackground,
+            FTerminal.Theme.Accent));
+    end;
+    Inc(Row);
+  end;
+
+  if HasVerticalScrollBar then begin
+    TrackLength := GetVerticalScrollTrackLength;
+    ScrollRange := GetVerticalScrollRange;
+    ThumbLength := Max(1, TrackLength * TrackLength div
+      Max(1, TrackLength + ScrollRange));
+    ThumbOffset := 0;
+    if ScrollRange > 0 then
+      ThumbOffset := Round(FScrollOffset * (TrackLength - ThumbLength) /
+        ScrollRange);
+    Pixel := TTUIPixel.Create(#$2591, [],
+      FTerminal.Theme.ScrollbarTrack, FTerminal.Theme.WindowBackground);
+    ASurface.FillRect(TRect.Create(Bounds.Right, Bounds.Top + 1,
+      Bounds.Right, Bounds.Top + TrackLength), Pixel);
+    Pixel.Code := #$2588;
+    Pixel.Foreground := FTerminal.Theme.ScrollbarThumb;
+    ASurface.FillRect(TRect.Create(Bounds.Right,
+      Bounds.Top + 1 + ThumbOffset, Bounds.Right,
+      Bounds.Top + ThumbOffset + ThumbLength), Pixel);
+  end;
+
+  if HasHorizontalScrollBar then begin
+    TrackLength := GetHorizontalScrollTrackLength;
+    ScrollRange := GetHorizontalScrollRange;
+    ThumbLength := Max(1, TrackLength * TrackLength div
+      Max(1, TrackLength + ScrollRange));
+    ThumbOffset := 0;
+    if ScrollRange > 0 then
+      ThumbOffset := Round(FHorizontalOffset * (TrackLength - ThumbLength) /
+        ScrollRange);
+    Pixel := TTUIPixel.Create(#$2591, [],
+      FTerminal.Theme.ScrollbarTrack, FTerminal.Theme.WindowBackground);
+    ASurface.FillRect(TRect.Create(GetHorizontalScrollTrackStart,
+      Bounds.Bottom, GetHorizontalScrollTrackStart + TrackLength - 1,
+      Bounds.Bottom), Pixel);
+    Pixel.Code := #$2588;
+    Pixel.Foreground := FTerminal.Theme.ScrollbarThumb;
+    ASurface.FillRect(TRect.Create(GetHorizontalScrollTrackStart +
+      ThumbOffset, Bounds.Bottom, GetHorizontalScrollTrackStart +
+      ThumbOffset + ThumbLength - 1, Bounds.Bottom), Pixel);
+  end;
+end;
+
+{ TTUIListView }
+
+constructor TTUIListView.Create(const ATerminal: TTUITerminal);
+begin
+  inherited Create(ATerminal);
+  FItems := nil;
+  FSelectedIndex := -1;
+  FScrollOffset := 0;
+end;
+
+function TTUIListView.GetItem(AIndex: SizeInt): UnicodeString;
+begin
+  if (AIndex < 0) or (AIndex >= Length(FItems)) then
+    Exit('');
+  Result := FItems[AIndex];
+end;
+
+function TTUIListView.GetCount: SizeInt;
+begin
+  Result := Length(FItems);
+end;
+
+procedure TTUIListView.SetSelectedIndex(AValue: SizeInt);
+begin
+  if (AValue < -1) or (AValue >= Count) or (FSelectedIndex = AValue) then
+    Exit;
+  FSelectedIndex := AValue;
+  Invalidate;
+end;
+
+procedure TTUIListView.AddItem(const AItem: UnicodeString);
+begin
+  SetLength(FItems, Count + 1);
+  FItems[High(FItems)] := AItem;
+  if FSelectedIndex < 0 then
+    FSelectedIndex := 0;
+  Invalidate;
+end;
+
+procedure TTUIListView.Clear;
+begin
+  SetLength(FItems, 0);
+  FSelectedIndex := -1;
+  FScrollOffset := 0;
+  Invalidate;
+end;
+
+function TTUIListView.IsHandledKey(AKey: UnicodeChar): Boolean;
+begin
+  Result := (AKey = #$F700) or (AKey = #$F701);
+end;
+
+procedure TTUIListView.HandleKey(AKey: UnicodeChar; AShiftState: TShiftState);
+begin
+  if AKey = #$F700 then
+    SelectedIndex := Max(0, SelectedIndex - 1)
+  else if AKey = #$F701 then
+    SelectedIndex := Min(Count - 1, SelectedIndex + 1);
+  if SelectedIndex >= 0 then begin
+    if SelectedIndex < FScrollOffset then
+      FScrollOffset := SelectedIndex
+    else if SelectedIndex >= FScrollOffset + Max(1, Bounds.Height - 2) then
+      FScrollOffset := SelectedIndex - Max(1, Bounds.Height - 2) + 1;
+  end;
+end;
+
+function TTUIListView.ProcessEvent(var AEvent: TTUIEvent): Boolean;
+var
+  MaxOffset, ItemIndex, VisibleRows: SizeInt;
+begin
+  if Enabled and MouseInside and (AEvent.Kind = teMouseWheel) then begin
+    VisibleRows := Max(1, Bounds.Height - 2);
+    MaxOffset := Max(0, Count - VisibleRows);
+    if mwUp in AEvent.MouseWheel then
+      FScrollOffset := Max(0, FScrollOffset - 3)
+    else if mwDown in AEvent.MouseWheel then
+      FScrollOffset := Min(MaxOffset, FScrollOffset + 3);
+    Invalidate;
+    Exit(True);
+  end;
+  Result := inherited ProcessEvent(AEvent);
+  if Result and (AEvent.Kind = teMouseDown) and MouseInside and
+    (mbLeft in AEvent.MouseButton) then begin
+    ItemIndex := AEvent.MousePosition.Y - Bounds.Top - 1 + FScrollOffset;
+    if (ItemIndex >= 0) and (ItemIndex < Count) then
+      SelectedIndex := ItemIndex;
+  end;
+end;
+
+procedure TTUIListView.Paint(constref ASurface: TTUISurface);
+var
+  i, Row, VisibleRows: SizeInt;
+  Pixel: TTUIPixel;
+  LineBounds: TRect;
+begin
+  DrawFrame(ASurface, FTerminal.Theme.WindowBackground,
+    FTerminal.Theme.WindowBorder);
+  Pixel := TextPixel;
+  VisibleRows := Max(0, Bounds.Height - 2);
+  Row := 0;
+  for i := FScrollOffset to High(FItems) do begin
+    if Row >= VisibleRows then
+      break;
+    LineBounds := Bounds;
+    LineBounds.Left := Bounds.Left + 1;
+    LineBounds.Right := Bounds.Right - 1;
+    LineBounds.Top := Bounds.Top + 1 + Row;
+    LineBounds.Bottom := LineBounds.Top;
+    if i = FSelectedIndex then
+      Pixel := TTUIPixel.Create(' ', [], FTerminal.Theme.WindowBackground,
+        FTerminal.Theme.Accent)
+    else
+      Pixel := TextPixel;
+    ASurface.FillRect(LineBounds, Pixel);
+    ASurface.WriteText(FItems[i], LineBounds, Pixel);
+    Inc(Row);
+  end;
+end;
+
+{ TTUITreeNode }
+
+constructor TTUITreeNode.Create(const AText: UnicodeString);
+begin
+  inherited Create;
+  FText := AText;
+  FExpanded := True;
+  FChildren := nil;
+  FOnChange := nil;
+end;
+
+procedure TTUITreeNode.SetText(const AValue: UnicodeString);
+begin
+  if FText = AValue then
+    exit;
+  FText := AValue;
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+procedure TTUITreeNode.SetExpanded(AValue: Boolean);
+begin
+  if FExpanded = AValue then
+    exit;
+  FExpanded := AValue;
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+destructor TTUITreeNode.Destroy;
+var
+  i: SizeInt;
+begin
+  for i := 0 to High(FChildren) do
+    FChildren[i].Free;
+  inherited Destroy;
+end;
+
+function TTUITreeNode.Add(const AText: UnicodeString): TTUITreeNode;
+begin
+  Result := TTUITreeNode.Create(AText);
+  Result.FOnChange := FOnChange;
+  SetLength(FChildren, Length(FChildren) + 1);
+  FChildren[High(FChildren)] := Result;
+end;
+
+{ TTUITreeView }
+
+constructor TTUITreeView.Create(const ATerminal: TTUITerminal);
+begin
+  inherited Create(ATerminal);
+  FRoots := nil;
+  FSelectedNode := nil;
+  FScrollOffset := 0;
+end;
+
+destructor TTUITreeView.Destroy;
+var
+  i: SizeInt;
+begin
+  for i := 0 to High(FRoots) do
+    FRoots[i].Free;
+  inherited Destroy;
+end;
+
+function TTUITreeView.AddRoot(const AText: UnicodeString): TTUITreeNode;
+begin
+  Result := TTUITreeNode.Create(AText);
+  Result.FOnChange := @NodeChanged;
+  SetLength(FRoots, Length(FRoots) + 1);
+  FRoots[High(FRoots)] := Result;
+  if not Assigned(FSelectedNode) then
+    FSelectedNode := Result;
+  Invalidate;
+end;
+
+procedure TTUITreeView.NodeChanged(Sender: TObject);
+begin
+  Invalidate;
+end;
+
+procedure TTUITreeView.DrawNode(constref ASurface: TTUISurface;
+  ANode: TTUITreeNode; ADepth: SizeInt; var ARow: SizeInt);
+var
+  i: SizeInt;
+  TextBounds: TRect;
+  Pixel: TTUIPixel;
+  Prefix: UnicodeString;
+begin
+  if (ARow >= FScrollOffset) and
+    (ARow < FScrollOffset + Max(0, Bounds.Height - 2)) then begin
+    TextBounds := Bounds;
+    TextBounds.Left := Bounds.Left + 1;
+    TextBounds.Right := Bounds.Right - 1;
+    TextBounds.Top := Bounds.Top + 1 + ARow - FScrollOffset;
+    TextBounds.Bottom := TextBounds.Top;
+    Pixel := TextPixel;
+    Prefix := StringOfChar(' ', ADepth * 2);
+    if Length(ANode.Children) > 0 then begin
+      if ANode.Expanded then
+        Prefix := Prefix + '- '
+      else
+        Prefix := Prefix + '+ ';
+    end else
+      Prefix := Prefix + '  ';
+    if ANode = FSelectedNode then begin
+      Pixel.Background := FTerminal.Theme.Accent;
+      Pixel.Foreground := FTerminal.Theme.WindowBackground;
+    end;
+    ASurface.FillRect(TextBounds, Pixel);
+    ASurface.WriteText(Prefix + ANode.Text, TextBounds, Pixel);
+  end;
+  Inc(ARow);
+  if ANode.Expanded then
+    for i := 0 to High(ANode.Children) do
+      DrawNode(ASurface, ANode.Children[i], ADepth + 1, ARow);
+end;
+
+procedure TTUITreeView.FindVisibleNode(ANode: TTUITreeNode;
+  var ARow: SizeInt; ATargetRow: SizeInt; var AFound: TTUITreeNode);
+var
+  i: SizeInt;
+begin
+  if ARow = ATargetRow then begin
+    AFound := ANode;
+    exit;
+  end;
+  Inc(ARow);
+  if ANode.Expanded then
+    for i := 0 to High(ANode.Children) do begin
+      FindVisibleNode(ANode.Children[i], ARow, ATargetRow, AFound);
+      if Assigned(AFound) then
+        exit;
+    end;
+end;
+
+procedure TTUITreeView.FindNodeRow(ANode: TTUITreeNode; var ARow: SizeInt;
+  ATarget: TTUITreeNode; var AFoundRow: SizeInt);
+var
+  i: SizeInt;
+begin
+  if ANode = ATarget then
+    AFoundRow := ARow;
+  Inc(ARow);
+  if ANode.Expanded then
+    for i := 0 to High(ANode.Children) do
+      FindNodeRow(ANode.Children[i], ARow, ATarget, AFoundRow);
+end;
+
+function TTUITreeView.CountVisibleNodes(ANode: TTUITreeNode): SizeInt;
+var
+  i: SizeInt;
+begin
+  Result := 1;
+  if ANode.Expanded then
+    for i := 0 to High(ANode.Children) do
+      Inc(Result, CountVisibleNodes(ANode.Children[i]));
+end;
+
+procedure TTUITreeView.Paint(constref ASurface: TTUISurface);
+var
+  i, Row: SizeInt;
+  Pixel: TTUIPixel;
+  FillBounds: TRect;
+begin
+  DrawFrame(ASurface, FTerminal.Theme.WindowBackground,
+    FTerminal.Theme.WindowBorder);
+  Pixel := TextPixel;
+  FillBounds := Bounds;
+  Inc(FillBounds.Left);
+  Dec(FillBounds.Right);
+  Inc(FillBounds.Top);
+  Dec(FillBounds.Bottom);
+  ASurface.FillRect(FillBounds, Pixel);
+  Row := 0;
+  for i := 0 to High(FRoots) do
+    DrawNode(ASurface, FRoots[i], 0, Row);
+end;
+
+function TTUITreeView.IsHandledKey(AKey: UnicodeChar): Boolean;
+begin
+  Result := (AKey = #$F700) or (AKey = #$F701) or
+    (AKey = #$F702) or (AKey = #$F703);
+end;
+
+procedure TTUITreeView.HandleKey(AKey: UnicodeChar; AShiftState: TShiftState);
+var
+  Row, CurrentRow, TargetRow, i: SizeInt;
+  Node: TTUITreeNode;
+begin
+  if AKey = #$F702 then begin
+    if Assigned(FSelectedNode) and (Length(FSelectedNode.Children) > 0) then
+      FSelectedNode.Expanded := True;
+  end else if AKey = #$F703 then begin
+    if Assigned(FSelectedNode) and FSelectedNode.Expanded then
+      FSelectedNode.Expanded := False;
+  end else if Assigned(FSelectedNode) then begin
+    Row := 0;
+    CurrentRow := -1;
+    for i := 0 to High(FRoots) do begin
+      FindNodeRow(FRoots[i], Row, FSelectedNode, CurrentRow);
+    end;
+    TargetRow := CurrentRow;
+    if AKey = #$F700 then
+      Dec(TargetRow)
+    else
+      Inc(TargetRow);
+    Row := 0;
+    Node := nil;
+    for i := 0 to High(FRoots) do begin
+      FindVisibleNode(FRoots[i], Row, TargetRow, Node);
+      if Assigned(Node) then
+        break;
+    end;
+    if Assigned(Node) then
+      FSelectedNode := Node;
+    Row := 0;
+    CurrentRow := -1;
+    for i := 0 to High(FRoots) do
+      FindNodeRow(FRoots[i], Row, FSelectedNode, CurrentRow);
+    if CurrentRow < FScrollOffset then
+      FScrollOffset := CurrentRow
+    else if CurrentRow >= FScrollOffset + Max(1, Bounds.Height - 2) then
+      FScrollOffset := CurrentRow - Max(1, Bounds.Height - 2) + 1;
+  end;
+  Invalidate;
+end;
+
+function TTUITreeView.ProcessEvent(var AEvent: TTUIEvent): Boolean;
+var
+  Row, i, Target, VisibleCount, MaxOffset: SizeInt;
+  Node: TTUITreeNode;
+begin
+  if Enabled and MouseInside and (AEvent.Kind = teMouseWheel) then begin
+    VisibleCount := 0;
+    for i := 0 to High(FRoots) do
+      Inc(VisibleCount, CountVisibleNodes(FRoots[i]));
+    MaxOffset := Max(0, VisibleCount - Max(1, Bounds.Height - 2));
+    if mwUp in AEvent.MouseWheel then
+      FScrollOffset := Max(0, FScrollOffset - 3)
+    else if mwDown in AEvent.MouseWheel then
+      FScrollOffset := Min(MaxOffset, FScrollOffset + 3);
+    Invalidate;
+    Exit(True);
+  end;
+  Result := inherited ProcessEvent(AEvent);
+  if Result and (AEvent.Kind = teMouseDown) and MouseInside and
+    (mbLeft in AEvent.MouseButton) then begin
+    Target := AEvent.MousePosition.Y - Bounds.Top - 1 + FScrollOffset;
+    Row := 0;
+    Node := nil;
+    for i := 0 to High(FRoots) do begin
+      FindVisibleNode(FRoots[i], Row, Target, Node);
+      if Assigned(Node) then
+        break;
+    end;
+    if Assigned(Node) then begin
+      FSelectedNode := Node;
+      Invalidate;
+    end;
+  end else if Result and (AEvent.Kind = teMouseDblClick) and MouseInside and
+    (mbLeft in AEvent.MouseButton) then begin
+    Target := AEvent.MousePosition.Y - Bounds.Top - 1 + FScrollOffset;
+    Row := 0;
+    Node := nil;
+    for i := 0 to High(FRoots) do begin
+      FindVisibleNode(FRoots[i], Row, Target, Node);
+      if Assigned(Node) then
+        break;
+    end;
+    if Assigned(Node) and (Length(Node.Children) > 0) then begin
+      FSelectedNode := Node;
+      Node.Expanded := not Node.Expanded;
+      Invalidate;
+    end;
+  end;
+end;
+
+{ TTUIComboBox }
+
+constructor TTUIComboBox.Create(const ATerminal: TTUITerminal);
+begin
+  inherited Create(ATerminal);
+  FItems := nil;
+  FSelectedIndex := -1;
+  FExpanded := False;
+  FDropOffset := 0;
+end;
+
+function TTUIComboBox.GetItem(AIndex: SizeInt): UnicodeString;
+begin
+  if (AIndex < 0) or (AIndex >= Length(FItems)) then
+    Exit('');
+  Result := FItems[AIndex];
+end;
+
+function TTUIComboBox.GetCount: SizeInt;
+begin
+  Result := Length(FItems);
+end;
+
+procedure TTUIComboBox.SetSelectedIndex(AValue: SizeInt);
+begin
+  if (AValue < -1) or (AValue >= Count) or (FSelectedIndex = AValue) then
+    Exit;
+  FSelectedIndex := AValue;
+  if FExpanded then begin
+    if FSelectedIndex < FDropOffset then
+      FDropOffset := FSelectedIndex
+    else if FSelectedIndex >= FDropOffset + 5 then
+      FDropOffset := FSelectedIndex - 4;
+  end;
+  Invalidate;
+end;
+
+procedure TTUIComboBox.AddItem(const AItem: UnicodeString);
+begin
+  SetLength(FItems, Count + 1);
+  FItems[High(FItems)] := AItem;
+  if FSelectedIndex < 0 then
+    FSelectedIndex := 0;
+  Invalidate;
+end;
+
+procedure TTUIComboBox.Activate;
+begin
+  FExpanded := not FExpanded;
+  if FExpanded and (FSelectedIndex >= 0) then
+    FDropOffset := Min(FSelectedIndex, Max(0, Count - 5));
+  Invalidate;
+end;
+
+function TTUIComboBox.IsHandledKey(AKey: UnicodeChar): Boolean;
+begin
+  Result := (AKey = #13) or (AKey = #32) or
+    (AKey = #$F700) or (AKey = #$F701);
+end;
+
+procedure TTUIComboBox.HandleKey(AKey: UnicodeChar; AShiftState: TShiftState);
+begin
+  case AKey of
+    #13, #32: Activate;
+    #$F700: SelectedIndex := Max(0, SelectedIndex - 1);
+    #$F701: SelectedIndex := Min(Count - 1, SelectedIndex + 1);
+  end;
+end;
+
+function TTUIComboBox.ProcessEvent(var AEvent: TTUIEvent): Boolean;
+var
+  DropRows, ItemIndex: SizeInt;
+  InDrop: Boolean;
+begin
+  DropRows := Min(5, Count);
+  InDrop := FExpanded and (AEvent.Kind in [teMouseDown, teMouseUp, teMouseMove,
+    teMouseDblClick, teMouseWheel]) and
+    Enabled and
+    (AEvent.MousePosition.X >= Bounds.Left) and
+    (AEvent.MousePosition.X <= Bounds.Right) and
+    (AEvent.MousePosition.Y > Bounds.Bottom) and
+    (AEvent.MousePosition.Y <= Bounds.Bottom + DropRows);
+  if InDrop and (AEvent.Kind = teMouseDown) then begin
+    ItemIndex := FDropOffset + AEvent.MousePosition.Y - Bounds.Bottom - 1;
+    SelectedIndex := ItemIndex;
+    FExpanded := False;
+    Invalidate;
+    inherited Activate;
+    Exit(True);
+  end;
+  if FExpanded and (AEvent.Kind = teMouseDown) and
+    not MouseInside and not InDrop then begin
+    FExpanded := False;
+    Invalidate;
+  end;
+  Result := inherited ProcessEvent(AEvent);
+end;
+
+procedure TTUIComboBox.Paint(constref ASurface: TTUISurface);
+var
+  Pixel: TTUIPixel;
+  TextBounds, ItemBounds: TRect;
+  i: SizeInt;
+begin
+  DrawFrame(ASurface, FTerminal.Theme.WindowBackground,
+    FTerminal.Theme.WindowBorder);
+  Pixel := TextPixel;
+  TextBounds := Bounds;
+  Inc(TextBounds.Left);
+  Dec(TextBounds.Right, 2);
+  Inc(TextBounds.Top);
+  Dec(TextBounds.Bottom);
+  if TextBounds.Top <= TextBounds.Bottom then
+    ASurface.WriteText(GetItem(FSelectedIndex), TextBounds, Pixel);
+  if Bounds.Width > 1 then
+    ASurface.WriteText(#$25BE, TRect.Create(Bounds.Right - 1, Bounds.Top + 1,
+      Bounds.Right - 1, Bounds.Bottom - 1), Pixel);
+  if FExpanded then
+    for i := FDropOffset to Min(FDropOffset + 4, High(FItems)) do begin
+      ItemBounds := TRect.Create(Bounds.Left, Bounds.Bottom + 1 + i - FDropOffset,
+        Bounds.Right, Bounds.Bottom + 1 + i - FDropOffset);
+      Pixel := TTUIPixel.Create(' ', [], FTerminal.Theme.WindowForeground,
+        FTerminal.Theme.WindowBackground);
+      if i = FSelectedIndex then begin
+        Pixel.Foreground := FTerminal.Theme.WindowBackground;
+        Pixel.Background := FTerminal.Theme.Accent;
+      end;
+      ASurface.FillRect(ItemBounds, Pixel);
+      ASurface.WriteText(FItems[i], ItemBounds, Pixel);
+    end;
+end;
+
+{ TTUICheckBox }
+
+constructor TTUICheckBox.Create(const ATerminal: TTUITerminal;
+  const ACaption: UnicodeString);
+begin
+  inherited Create(ATerminal);
+  FCaption := ACaption;
+  FChecked := False;
+end;
+
+procedure TTUICheckBox.SetCaption(const AValue: UnicodeString);
+begin
+  if FCaption = AValue then
+    exit;
+  FCaption := AValue;
+  Invalidate;
+end;
+
+procedure TTUICheckBox.SetChecked(AValue: Boolean);
+begin
+  if FChecked = AValue then
+    exit;
+  FChecked := AValue;
+  Invalidate;
+end;
+
+procedure TTUICheckBox.Activate;
+begin
+  FChecked := not FChecked;
+  Invalidate;
+  inherited Activate;
+end;
+
+function TTUICheckBox.IsHandledKey(AKey: UnicodeChar): Boolean;
+begin
+  Result := AKey in [#13, #32];
+end;
+
+procedure TTUICheckBox.HandleKey(AKey: UnicodeChar; AShiftState: TShiftState);
+begin
+  Activate;
+end;
+
+procedure TTUICheckBox.Paint(constref ASurface: TTUISurface);
+var
+  Pixel: TTUIPixel;
+  TextBounds: TRect;
+begin
+  Pixel := TextPixel;
+  TextBounds := Bounds;
+  ASurface.WriteText('[ ]', TRect.Create(Bounds.Left, Bounds.Top,
+    Min(Bounds.Right, Bounds.Left + 2), Bounds.Bottom), Pixel);
+  if FChecked then
+    ASurface.WriteText('x', TRect.Create(Bounds.Left + 1, Bounds.Top,
+      Bounds.Left + 1, Bounds.Bottom), Pixel);
+  TextBounds.Left := Bounds.Left + 4;
+  ASurface.WriteText(FCaption, TextBounds, Pixel);
+end;
+
+{ TTUIRadioButton }
+
+constructor TTUIRadioButton.Create(const ATerminal: TTUITerminal;
+  const ACaption: UnicodeString; AGroupIndex: Integer);
+begin
+  inherited Create(ATerminal);
+  FCaption := ACaption;
+  FGroupIndex := AGroupIndex;
+  FChecked := False;
+end;
+
+procedure TTUIRadioButton.SetCaption(const AValue: UnicodeString);
+begin
+  if FCaption = AValue then
+    exit;
+  FCaption := AValue;
+  Invalidate;
+end;
+
+procedure TTUIRadioButton.SetChecked(AValue: Boolean);
+var
+  i: SizeInt;
+begin
+  if FChecked = AValue then
+    exit;
+  FChecked := AValue;
+  if FChecked and Assigned(Parent) then
+    for i := 0 to High(Parent.Children) do
+      if (Parent.Children[i] is TTUIRadioButton) and
+        (Parent.Children[i] <> Self) and
+        (TTUIRadioButton(Parent.Children[i]).GroupIndex = FGroupIndex) then begin
+        TTUIRadioButton(Parent.Children[i]).FChecked := False;
+        Parent.Children[i].Invalidate;
+      end;
+  Invalidate;
+end;
+
+procedure TTUIRadioButton.Activate;
+begin
+  SetChecked(True);
+  inherited Activate;
+end;
+
+function TTUIRadioButton.IsHandledKey(AKey: UnicodeChar): Boolean;
+begin
+  Result := AKey in [#13, #32];
+end;
+
+procedure TTUIRadioButton.HandleKey(AKey: UnicodeChar;
+  AShiftState: TShiftState);
+begin
+  Activate;
+end;
+
+procedure TTUIRadioButton.Paint(constref ASurface: TTUISurface);
+var
+  Pixel: TTUIPixel;
+  TextBounds: TRect;
+begin
+  Pixel := TextPixel;
+  ASurface.WriteText('( )', TRect.Create(Bounds.Left, Bounds.Top,
+    Min(Bounds.Right, Bounds.Left + 2), Bounds.Bottom), Pixel);
+  if FChecked then
+    ASurface.WriteText('*', TRect.Create(Bounds.Left + 1, Bounds.Top,
+      Bounds.Left + 1, Bounds.Bottom), Pixel);
+  TextBounds := Bounds;
+  TextBounds.Left := Bounds.Left + 4;
+  ASurface.WriteText(FCaption, TextBounds, Pixel);
+end;
+
+{ TTUIToolBar }
+
+constructor TTUIToolBar.Create(const ATerminal: TTUITerminal);
+begin
+  inherited Create(ATerminal);
+end;
+
+destructor TTUIToolBar.Destroy;
+var
+  i: SizeInt;
+begin
+  for i := 0 to High(FChildren) do
+    FChildren[i].Free;
+  SetLength(FChildren, 0);
+  inherited Destroy;
+end;
+
+function TTUIToolBar.AddButton(const ACaption: UnicodeString;
+  AOnClick: TTUIControlClickEvent): TTUIButton;
+var
+  i, X: SizeInt;
+begin
+  Result := TTUIButton.Create(FTerminal, ACaption);
+  Result.OnClick := AOnClick;
+  Result.FParent := Self;
+  X := 0;
+  for i := 0 to High(Children) - 1 do
+    if Children[i] is TTUIButton then
+      X := Max(X, Children[i].Bounds.Right - Bounds.Left + 1);
+  Result.Bounds := TRect.Create(Bounds.Left + X, Bounds.Top,
+    Bounds.Left + X + Length(ACaption) + 3, Bounds.Bottom);
+  SetLength(FChildren, Length(FChildren) + 1);
+  FChildren[High(FChildren)] := Result;
+  Invalidate;
+end;
+
+procedure TTUIToolBar.Paint(constref ASurface: TTUISurface);
+begin
+  ASurface.FillRect(Bounds, TTUIPixel.Create(' ',
+    [], FTerminal.Theme.WindowForeground, FTerminal.Theme.WindowBackground));
+end;
+
+procedure TTUIToolBar.Resize(AWidth, AHeight: Integer);
+var
+  i, X: SizeInt;
+begin
+  inherited Resize(AWidth, AHeight);
+  X := 0;
+  for i := 0 to High(Children) do
+    if Children[i] is TTUIButton then begin
+      Children[i].Bounds := TRect.Create(Bounds.Left + X, Bounds.Top,
+        Bounds.Left + X + Length(TTUIButton(Children[i]).Caption) + 3,
+        Bounds.Bottom);
+      Inc(X, Children[i].Bounds.Width + 1);
+    end;
+end;
+
+{ TTUIWindow }
+
+constructor TTUIWindow.Create(const ATerminal: TTUITerminal;
+  const ATitle: UnicodeString);
+begin
+  inherited Create(ATerminal);
+
+  FTitle := ATitle;
+  FMinimized := False;
+  FMaximized := False;
+  FDocked := False;
+  FCentered := False;
+  FHoveredTitleButton := -1;
+  FScrollable := False;
+  FScrollOffset := 0;
+  FScrollBarDragOffset := 0;
+  FResizable := False;
+  FClosable := True;
+  FClosed := False;
+  FManager := nil;
+  FBounds := TRect.Create(3, 3, 42, 14);
+  FRestoreBounds := FBounds;
+  FClientSurface := TTUISurface.Create;
+  HandlesExternalEvents := True;
+end;
+
+destructor TTUIWindow.Destroy;
+var
+  i: SizeInt;
+begin
+  for i := 0 to High(FChildren) do
+    FChildren[i].Free;
+  SetLength(FChildren, 0);
+  FClientSurface.Free;
+  inherited Destroy;
+end;
+
+procedure TTUIWindow.SetTitle(const AValue: UnicodeString);
+begin
+  if FTitle = AValue then
+    exit;
+  FTitle := AValue;
+  Invalidate;
+end;
+
+procedure TTUIWindow.SetMinimized(AValue: Boolean);
+var
+  i: SizeInt;
+  NextActive: TTUIWindow;
+begin
+  if FMinimized = AValue then
+    exit;
+  FMinimized := AValue;
+  if Assigned(FManager) then begin
+    if AValue then begin
+      if FManager.FMaximizedWindow = Self then
+        FManager.FMaximizedWindow := nil;
+      if FManager.FActiveWindow = Self then begin
+        NextActive := nil;
+        for i := High(FManager.FWindows) downto 0 do
+          if (FManager.FWindows[i] <> Self) and
+            not FManager.FWindows[i].FMinimized and
+            not FManager.FWindows[i].FClosed then begin
+            NextActive := FManager.FWindows[i];
+            break;
+          end;
+        FManager.SetActive(NextActive);
+      end;
+    end else begin
+      if FMaximized then
+        FManager.Maximize(Self)
+      else
+        FManager.SetActive(Self);
+    end;
+  end;
+  Invalidate;
+end;
+
+procedure TTUIWindow.SetMaximized(AValue: Boolean);
+begin
+  if not Assigned(FManager) then begin
+    FMaximized := AValue;
+    Invalidate;
+    exit;
+  end;
+
+  if AValue then
+    FManager.Maximize(Self)
+  else
+    FManager.Restore(Self);
+end;
+
+procedure TTUIWindow.SetCentered(AValue: Boolean);
+begin
+  if FCentered = AValue then
+    exit;
+  FCentered := AValue;
+  if FCentered and not FMaximized and not FDocked then
+    Center;
+  Invalidate;
+end;
+
+procedure TTUIWindow.Center;
+var
+  ScreenWidth, ScreenHeight, WindowWidth, WindowHeight: Integer;
+begin
+  ScreenWidth := FTerminal.FSurface.Bounds.Width;
+  ScreenHeight := FTerminal.FSurface.Bounds.Height;
+  if (ScreenWidth <= 0) or (ScreenHeight <= 1) then
+    exit;
+  WindowWidth := FBounds.Width;
+  WindowHeight := FBounds.Height;
+  FBounds := TRect.Create((ScreenWidth - WindowWidth) div 2,
+    1 + (ScreenHeight - 1 - WindowHeight) div 2,
+    (ScreenWidth - WindowWidth) div 2 + WindowWidth - 1,
+    1 + (ScreenHeight - 1 - WindowHeight) div 2 + WindowHeight - 1);
+end;
+
+procedure TTUIWindow.UpdateTitleButtonHover(const APosition: TPoint);
+var
+  HoveredButton: Integer;
+begin
+  HoveredButton := -1;
+  if not FMinimized and (FBounds.Width >= 12) and
+    (APosition.Y = FBounds.Top) then begin
+    if (APosition.X >= FBounds.Right - 10) and
+      (APosition.X <= FBounds.Right - 8) then
+      HoveredButton := 0
+    else if (APosition.X >= FBounds.Right - 7) and
+      (APosition.X <= FBounds.Right - 5) then
+      HoveredButton := 1
+    else if FClosable and (APosition.X >= FBounds.Right - 4) and
+      (APosition.X <= FBounds.Right - 2) then
+      HoveredButton := 2;
+  end;
+  if FHoveredTitleButton = HoveredButton then
+    exit;
+  FHoveredTitleButton := HoveredButton;
+  Invalidate;
+end;
+
+procedure TTUIWindow.SetScrollable(AValue: Boolean);
+begin
+  if FScrollable = AValue then
+    exit;
+  FScrollable := AValue;
+  if not FScrollable then
+    FScrollOffset := 0;
+  SetScrollOffset(FScrollOffset);
+  Invalidate;
+end;
+
+function TTUIWindow.GetContentHeight: Integer;
+var
+  i: SizeInt;
+begin
+  Result := 0;
+  for i := 0 to High(FChildren) do
+    if FChildren[i].Visible then
+      Result := Max(Result, FChildren[i].Bounds.Bottom + 1);
+end;
+
+function TTUIWindow.GetScrollRange: Integer;
+begin
+  Result := Max(0, GetContentHeight - (FBounds.Height - 1));
+end;
+
+function TTUIWindow.HasVerticalScrollbar: Boolean;
+begin
+  Result := FScrollable and (GetScrollRange > 0) and
+    (FBounds.Width > 2) and (FBounds.Height > 3);
+end;
+
+procedure TTUIWindow.SetScrollOffset(AValue: Integer);
+var
+  ScrollRange: Integer;
+begin
+  if not FScrollable then
+    AValue := 0;
+  ScrollRange := GetScrollRange;
+  AValue := EnsureRange(AValue, 0, ScrollRange);
+  if FScrollOffset = AValue then
+    exit;
+  FScrollOffset := AValue;
+  Invalidate;
+end;
+
+procedure TTUIWindow.ScrollBy(ADelta: Integer);
+begin
+  SetScrollOffset(FScrollOffset + ADelta);
+end;
+
+procedure TTUIWindow.UpdateScrollBarDrag(const APosition: TPoint);
+var
+  TrackHeight, ThumbHeight, MaxThumbOffset, ThumbOffset: Integer;
+begin
+  TrackHeight := FBounds.Height - 1;
+  if (TrackHeight <= 0) or not HasVerticalScrollbar then
+    exit;
+  ThumbHeight := Max(1, TrackHeight * TrackHeight div GetContentHeight);
+  MaxThumbOffset := TrackHeight - ThumbHeight;
+  if MaxThumbOffset <= 0 then
+    exit;
+  ThumbOffset := EnsureRange(APosition.Y - (FBounds.Top + 1) -
+    FScrollBarDragOffset, 0, MaxThumbOffset);
+  SetScrollOffset(Round(ThumbOffset * GetScrollRange / MaxThumbOffset));
+end;
+
+procedure TTUIWindow.OffsetControls(AOffsetX, AOffsetY: Integer);
+var
+  i: SizeInt;
+
+  procedure OffsetTree(AComponent: TTUIComponent; ADeltaX, ADeltaY: Integer);
+  var
+    ChildIndex: SizeInt;
+  begin
+    AComponent.FBounds.Offset(ADeltaX, ADeltaY);
+    for ChildIndex := 0 to High(AComponent.Children) do
+      OffsetTree(AComponent.Children[ChildIndex], ADeltaX, ADeltaY);
+  end;
+begin
+  for i := 0 to High(FChildren) do
+    OffsetTree(FChildren[i], AOffsetX, AOffsetY);
+end;
+
+procedure TTUIWindow.Paint(constref ASurface: TTUISurface);
+var
+  FrameRect, ClientRect, TitleRect, ButtonRect: TRect;
+  Background, Border, TitlePixel, ButtonPixel, CloseButtonPixel: TTUIPixel;
+  CaptionText: UnicodeString;
+  TrackHeight, ThumbHeight, ThumbTop: Integer;
+begin
+  if FClosed or (FBounds.Width <= 0) or (FBounds.Height <= 0) then
+    exit;
+
+  Background := TTUIPixel.Create(' ', [],
+    FTerminal.Theme.WindowForeground, FTerminal.Theme.WindowBorder);
+  Border := TTUIPixel.Create(' ', [],
+    FTerminal.Theme.WindowForeground, FTerminal.Theme.WindowBorder);
+  FrameRect := FBounds;
+  if FMinimized then
+    FrameRect.Bottom := FrameRect.Top + 1;
+  ASurface.Rectangle(FrameRect, Background, Border, ltSingle);
+
+  TitleRect := TRect.Create(FBounds.Left + 1, FBounds.Top,
+    FBounds.Right - 1, FBounds.Top);
+  if Assigned(FManager) and (FManager.ActiveWindow = Self) then
+    TitlePixel := TTUIPixel.Create(' ', [ptsBold],
+      FTerminal.Theme.TitleForeground, FTerminal.Theme.ActiveTitleBackground)
+  else
+    TitlePixel := TTUIPixel.Create(' ', [],
+      FTerminal.Theme.TitleForeground, FTerminal.Theme.InactiveTitleBackground);
+  ASurface.FillRect(TitleRect, TitlePixel);
+
+  if FBounds.Width >= 12 then begin
+    ButtonPixel := TitlePixel;
+    ButtonRect := TRect.Create(FBounds.Right - 10, TitleRect.Top,
+      FBounds.Right - 8, TitleRect.Top);
+    if FHoveredTitleButton = 0 then begin
+      ButtonPixel.Background := FTerminal.Theme.Accent;
+      ButtonPixel.Foreground := FTerminal.Theme.Accent.AutoLight(70);
+    end;
+    ASurface.FillRect(ButtonRect, ButtonPixel);
+    ButtonPixel.Code := #$2212;
+    ASurface.UpdatePixel(FBounds.Right - 9, TitleRect.Top, ButtonPixel);
+    ButtonRect.Offset(3, 0);
+    ButtonPixel := TitlePixel;
+    if FHoveredTitleButton = 1 then begin
+      ButtonPixel.Background := FTerminal.Theme.Accent;
+      ButtonPixel.Foreground := FTerminal.Theme.Accent.AutoLight(70);
+    end;
+    ASurface.FillRect(ButtonRect, ButtonPixel);
+    ButtonPixel.Code := #$25A1;
+    if FMaximized then
+      ButtonPixel.Code := #$25A3;
+    ASurface.UpdatePixel(FBounds.Right - 6, TitleRect.Top, ButtonPixel);
+    if FClosable then begin
+      ButtonRect.Offset(3, 0);
+      CloseButtonPixel := TTUIPixel.Create(' ', [],
+        FTerminal.Theme.TitleForeground, TitlePixel.Background);
+      if FHoveredTitleButton = 2 then begin
+        CloseButtonPixel.Background := FTerminal.Theme.Accent;
+        CloseButtonPixel.Foreground := FTerminal.Theme.Accent.AutoLight(70);
+      end;
+      ASurface.FillRect(ButtonRect, CloseButtonPixel);
+      CloseButtonPixel.Code := #$00D7;
+      ASurface.UpdatePixel(FBounds.Right - 3, TitleRect.Top, CloseButtonPixel);
+    end;
+  end;
+
+  CaptionText := ' ' + FTitle;
+  if FBounds.Width > 13 then
+    ASurface.WriteText(CaptionText,
+      TRect.Create(TitleRect.Left, TitleRect.Top, FBounds.Right - 11,
+        TitleRect.Top + 1), TitlePixel, staLeft, stlTop);
+
+  if FMinimized then
+    exit;
+
+  ClientRect := TRect.Create(FBounds.Left + 1, FBounds.Top + 1,
+    FBounds.Right - 1, FBounds.Bottom - 1);
+  Background.Foreground := FTerminal.Theme.WindowForeground;
+  Background.Background := FTerminal.Theme.WindowBackground;
+  ASurface.FillRect(ClientRect, Background);
+  if HasVerticalScrollbar then begin
+    TrackHeight := FBounds.Height - 1;
+    ThumbHeight := Max(1, TrackHeight * TrackHeight div GetContentHeight);
+    ThumbTop := FBounds.Top + 1 + Round(FScrollOffset *
+      (TrackHeight - ThumbHeight) / GetScrollRange);
+    Background.Code := #$2591;
+    Background.Foreground := FTerminal.Theme.ScrollbarTrack;
+    Background.Background := FTerminal.Theme.WindowBackground;
+    ASurface.FillRect(TRect.Create(FBounds.Right - 1, FBounds.Top + 1,
+      FBounds.Right - 1, FBounds.Bottom - 1), Background);
+    Background.Code := #$2588;
+    Background.Foreground := FTerminal.Theme.ScrollbarThumb;
+    ASurface.FillRect(TRect.Create(FBounds.Right - 1, ThumbTop,
+      FBounds.Right - 1, ThumbTop + ThumbHeight - 1), Background);
+  end;
+end;
+
+procedure TTUIWindow.Draw(constref ASurface: TTUISurface);
+var
+  i: SizeInt;
+  X, Y, ClientWidth, ClientHeight: SizeInt;
+  Pixel: TTUIPixel;
+begin
+  if not Visible or FClosed then
+    exit;
+
+  ASurface.Shadow(FBounds, FTerminal.Theme.WindowShadow);
+  Paint(ASurface);
+  if FMinimized then
+    exit;
+
+  ClientWidth := FBounds.Width - 1;
+  if HasVerticalScrollbar then
+    Dec(ClientWidth);
+  ClientHeight := FBounds.Height - 1;
+  if (ClientWidth <= 0) or (ClientHeight <= 0) then
+    exit;
+
+  if (FClientSurface.Bounds.Width <> ClientWidth) or
+    (FClientSurface.Bounds.Height <> ClientHeight) then begin
+    FClientSurface.Resize(ClientWidth, ClientHeight);
+    for i := 0 to High(FChildren) do
+      FChildren[i].Resize(ClientWidth, ClientHeight);
+  end;
+  SetScrollOffset(FScrollOffset);
+
+  Pixel := TTUIPixel.Create(' ', [], FTerminal.Theme.WindowForeground,
+    FTerminal.Theme.WindowBackground);
+  FClientSurface.FillRect(FClientSurface.ClipRect, Pixel);
+  OffsetControls(0, -FScrollOffset);
+  try
+    for i := 0 to High(FChildren) do
+      if FChildren[i].Visible then
+        FChildren[i].Draw(FClientSurface);
+  finally
+    OffsetControls(0, FScrollOffset);
+  end;
+
+  for Y := 0 to ClientHeight - 1 do
+    for X := 0 to ClientWidth - 1 do
+      if (FBounds.Left + X + 1 >= 0) and
+        (FBounds.Left + X + 1 < ASurface.Bounds.Width) and
+        (FBounds.Top + Y + 1 >= 0) and
+        (FBounds.Top + Y + 1 < ASurface.Bounds.Height) then
+        ASurface.Content[(FBounds.Top + Y + 1) * ASurface.Bounds.Width +
+          FBounds.Left + X + 1] :=
+            FClientSurface.Content[Y * ClientWidth + X];
+end;
+
+function TTUIWindow.ProcessEvent(var AEvent: TTUIEvent): Boolean;
+var
+  i: SizeInt;
+  DX, DY: LongInt;
+begin
+  if FClosed or not Visible then
+    exit(False);
+
+  if FMinimized then
+    exit(inherited ProcessEvent(AEvent));
+
+  if (AEvent.Kind = teMouseDown) and (mbLeft in AEvent.MouseButton) and
+    HasVerticalScrollbar and
+    (AEvent.MousePosition.X = FBounds.Right - 1) then begin
+    MouseDown(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+    exit(True);
+  end;
+
+  if (AEvent.Kind = teMouseWheel) and FScrollable and
+    (AEvent.MousePosition.Y >= FBounds.Top + 1) and
+    FBounds.Contains(AEvent.MousePosition) then begin
+    MouseWheel(AEvent.MousePosition, AEvent.MouseButton, AEvent.MouseWheel);
+    exit(True);
+  end;
+
+  DX := FBounds.Left + 1;
+  DY := FBounds.Top + 1 - FScrollOffset;
+  OffsetControls(DX, DY);
+  try
+    Result := inherited ProcessEvent(AEvent);
+  finally
+    OffsetControls(-DX, -DY);
+  end;
+end;
+
+procedure TTUIWindow.AddControl(AControl: TTUIComponent);
+var
+  i: SizeInt;
+  ClientWidth, ClientHeight: Integer;
+begin
+  if not Assigned(AControl) or (AControl = Self) or
+    (AControl.FTerminal <> FTerminal) then
+    exit;
+
+  for i := 0 to High(FChildren) do
+    if FChildren[i] = AControl then
+      exit;
+
+  SetLength(FChildren, Length(FChildren) + 1);
+  FChildren[High(FChildren)] := AControl;
+  AControl.FParent := Self;
+  if (AControl is TTUISourceCodeEditor) and (AControl.Bounds.Left = -1) and
+    (AControl.Bounds.Top = -1) and (AControl.Bounds.Right = -1) and
+    (AControl.Bounds.Bottom = -1) then
+    AControl.Align := tlaClient;
+  ClientWidth := Max(0, FBounds.Width - 1);
+  if HasVerticalScrollbar then
+    Dec(ClientWidth);
+  ClientHeight := Max(0, FBounds.Height - 1);
+  AControl.SetLayoutParentSize(ClientWidth, ClientHeight, True);
+  if AControl.Align <> tlaNone then
+    AControl.ApplyLayout(ClientWidth, ClientHeight);
+  AControl.Resize(ClientWidth, ClientHeight);
+  SetScrollOffset(FScrollOffset);
+  Invalidate;
+end;
+
+procedure TTUIWindow.RemoveControl(AControl: TTUIComponent);
+var
+  i: SizeInt;
+begin
+  for i := 0 to High(FChildren) do
+    if FChildren[i] = AControl then begin
+      System.Delete(FChildren, i, 1);
+      if Assigned(FManager) and (FManager.FScrollControl = AControl) then begin
+        FManager.FScrollControl := nil;
+        FManager.FScrollWindow := nil;
+      end;
+      if Assigned(FManager) and (FManager.FSelectionControl = AControl) then
+        FManager.FSelectionControl := nil;
+      AControl.FParent := nil;
+      AControl.Free;
+      SetScrollOffset(FScrollOffset);
+      Invalidate;
+      exit;
+    end;
+end;
+
+procedure TTUIWindow.Close;
+var
+  i: SizeInt;
+begin
+  if not FClosable then
+    exit;
+  FClosed := True;
+  if Assigned(FManager) then begin
+    if FManager.FScrollWindow = Self then begin
+      FManager.FScrollWindow := nil;
+      FManager.FScrollControl := nil;
+    end;
+    FManager.Undock(Self);
+    if FManager.FMaximizedWindow = Self then
+      FManager.FMaximizedWindow := nil;
+    if FManager.ActiveWindow = Self then begin
+      FManager.SetActive(nil);
+      for i := High(FManager.FWindows) downto 0 do
+        if not FManager.FWindows[i].FClosed then begin
+          FManager.SetActive(FManager.FWindows[i]);
+          break;
+        end;
+    end;
+  end;
+  Invalidate;
+end;
+
+procedure TTUIWindow.Minimize;
+begin
+  Minimized := True;
+end;
+
+procedure TTUIWindow.Restore;
+begin
+  if FMinimized then
+    Minimized := False
+  else if FMaximized then
+    Maximized := False;
+end;
+
+procedure TTUIWindow.MouseDown(AMousePosition: TPoint;
+  AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+var
+  TrackHeight, ThumbHeight, ThumbTop: Integer;
+begin
+  inherited MouseDown(AMousePosition, AMouseButton, AMouseWheel);
+
+  if not (mbLeft in AMouseButton) then
+    exit;
+
+  if HasVerticalScrollbar and
+    (AMousePosition.X = FBounds.Right - 1) then begin
+    TrackHeight := FBounds.Height - 1;
+    ThumbHeight := Max(1, TrackHeight * TrackHeight div GetContentHeight);
+    ThumbTop := FBounds.Top + 1 + Round(FScrollOffset *
+      (TrackHeight - ThumbHeight) / GetScrollRange);
+    if AMousePosition.Y < ThumbTop then begin
+      ScrollBy(-(FBounds.Height - 1));
+      ThumbTop := FBounds.Top + 1 + Round(FScrollOffset *
+        (TrackHeight - ThumbHeight) / GetScrollRange);
+    end else if AMousePosition.Y > ThumbTop + ThumbHeight - 1 then begin
+      ScrollBy(FBounds.Height - 1);
+      ThumbTop := FBounds.Top + 1 + Round(FScrollOffset *
+        (TrackHeight - ThumbHeight) / GetScrollRange);
+    end;
+    FScrollBarDragOffset := EnsureRange(AMousePosition.Y - ThumbTop,
+      0, ThumbHeight - 1);
+    if Assigned(FManager) then
+      FManager.FScrollWindow := Self;
+    exit;
+  end;
+
+  if FMinimized then begin
+    Restore;
+    exit;
+  end;
+  if AMousePosition.Y <> FBounds.Top then
+    exit;
+
+  if (AMousePosition.X >= FBounds.Right - 4) and
+    (AMousePosition.X <= FBounds.Right - 2) and FClosable then
+    Close
+  else if (AMousePosition.X >= FBounds.Right - 7) and
+    (AMousePosition.X <= FBounds.Right - 5) then
+    Maximized := not FMaximized
+  else if (AMousePosition.X >= FBounds.Right - 10) and
+    (AMousePosition.X <= FBounds.Right - 8) then
+    Minimize
+  else if Assigned(FManager) and not FCentered then
+    FManager.BeginDrag(Self, AMousePosition);
+end;
+
+procedure TTUIWindow.MouseDblClick(AMousePosition: TPoint;
+  AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+begin
+  inherited MouseDblClick(AMousePosition, AMouseButton, AMouseWheel);
+  if (AMousePosition.Y = FBounds.Top) and
+    (AMousePosition.X < FBounds.Right - 10) then
+    Maximized := not FMaximized;
+end;
+
+procedure TTUIWindow.MouseMove(AMousePosition: TPoint;
+  AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+begin
+  inherited MouseMove(AMousePosition, AMouseButton, AMouseWheel);
+end;
+
+procedure TTUIWindow.MouseUp(AMousePosition: TPoint;
+  AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+begin
+  inherited MouseUp(AMousePosition, AMouseButton, AMouseWheel);
+end;
+
+procedure TTUIWindow.MouseWheel(AMousePosition: TPoint;
+  AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+begin
+  inherited MouseWheel(AMousePosition, AMouseButton, AMouseWheel);
+  if not FScrollable then
+    exit;
+  if mwUp in AMouseWheel then
+    ScrollBy(-3)
+  else if mwDown in AMouseWheel then
+    ScrollBy(3);
+end;
+
+procedure TTUIWindow.Resize(AWidth, AHeight: Integer);
+var
+  i: SizeInt;
+  ClientWidth: Integer;
+begin
+  inherited Resize(AWidth, AHeight);
+  ClientWidth := Max(0, AWidth - 1);
+  if HasVerticalScrollbar then
+    Dec(ClientWidth);
+  for i := 0 to High(FChildren) do
+    FChildren[i].Resize(ClientWidth, Max(0, AHeight - 1));
+  SetScrollOffset(FScrollOffset);
+end;
+
+{ TTUIDockNode }
+
+constructor TTUIDockNode.Create(AWindow: TTUIWindow);
+begin
+  inherited Create;
+  Window := AWindow;
+  First := nil;
+  Second := nil;
+  Vertical := True;
+  Ratio := 0.5;
+  Bounds := TRect.Empty;
+end;
+
+destructor TTUIDockNode.Destroy;
+begin
+  First.Free;
+  Second.Free;
+  inherited Destroy;
+end;
+
+{ TTUIWindowManager }
+
+constructor TTUIWindowManager.Create(const ATerminal: TTUITerminal);
+begin
+  inherited Create(ATerminal);
+  SetLength(FWindows, 0);
+  FActiveWindow := nil;
+  FRoot := nil;
+  FDragWindow := nil;
+  FDragMoved := False;
+  FDragOffset := TPoint.Zero;
+  FResizeNode := nil;
+  FResizeStart := TPoint.Zero;
+  FResizeRatio := 0.5;
+  FResizeWindow := nil;
+  FWindowResizeStart := TPoint.Zero;
+  FWindowResizeBounds := TRect.Empty;
+  FWindowResizeLeft := False;
+  FWindowResizeTop := False;
+  FWindowResizeRight := False;
+  FWindowResizeBottom := False;
+  FScrollWindow := nil;
+  FScrollControl := nil;
+  FSelectionControl := nil;
+  FMaximizedWindow := nil;
+  FMinimizedMenu := TTUIMenu.Create(ATerminal);
+  FBounds := TRect.Empty;
+  HandlesExternalEvents := True;
+end;
+
+destructor TTUIWindowManager.Destroy;
+var
+  i: SizeInt;
+begin
+  FRoot.Free;
+  FMinimizedMenu.Free;
+  for i := 0 to High(FWindows) do
+    FWindows[i].Free;
+  SetLength(FWindows, 0);
+  inherited Destroy;
+end;
+
+function TTUIWindowManager.Add(AWindow: TTUIWindow): TTUIWindow;
+var
+  i: SizeInt;
+begin
+  Result := AWindow;
+  if not Assigned(AWindow) or (AWindow.FTerminal <> FTerminal) or
+    (AWindow.FManager <> nil) then
+    exit(nil);
+  for i := 0 to High(FWindows) do
+    if FWindows[i] = AWindow then
+      exit(AWindow);
+
+  AWindow.FManager := Self;
+  AWindow.FClosed := False;
+  SetLength(FWindows, Length(FWindows) + 1);
+  FWindows[High(FWindows)] := AWindow;
+  if AWindow.FCentered then
+    AWindow.Center;
+  if not Assigned(FActiveWindow) then
+    FActiveWindow := AWindow;
+  Invalidate;
+end;
+
+procedure TTUIWindowManager.Remove(AWindow: TTUIWindow);
+var
+  i: SizeInt;
+begin
+  if not Assigned(AWindow) then
+    exit;
+  if FScrollWindow = AWindow then begin
+    FScrollWindow := nil;
+    FScrollControl := nil;
+  end;
+  if Assigned(FSelectionControl) and
+    (FSelectionControl.Parent = AWindow) then
+    FSelectionControl := nil;
+  if FTerminal.FScreen.PopupMenusManager.CurrentItems =
+    FMinimizedMenu.ItemsPointer then
+    FTerminal.FScreen.PopupMenusManager.Hide;
+  FMinimizedMenu.ClearItems;
+  Undock(AWindow);
+  for i := 0 to High(FWindows) do
+    if FWindows[i] = AWindow then begin
+      System.Delete(FWindows, i, 1);
+      if FActiveWindow = AWindow then
+        FActiveWindow := nil;
+      if FMaximizedWindow = AWindow then
+        FMaximizedWindow := nil;
+      AWindow.FManager := nil;
+      AWindow.Free;
+      if (Length(FWindows) > 0) and not Assigned(FActiveWindow) then
+        FActiveWindow := FWindows[High(FWindows)];
+      Invalidate;
+      exit;
+    end;
+end;
+
+procedure TTUIWindowManager.SetActive(AWindow: TTUIWindow);
+var
+  i, CurrentIndex: SizeInt;
+begin
+  if FActiveWindow = AWindow then
+    exit;
+  FActiveWindow := AWindow;
+  if Assigned(AWindow) then begin
+    CurrentIndex := -1;
+    for i := 0 to High(FWindows) do
+      if FWindows[i] = AWindow then begin
+        CurrentIndex := i;
+        break;
+      end;
+    if CurrentIndex >= 0 then begin
+      System.Delete(FWindows, CurrentIndex, 1);
+      SetLength(FWindows, Length(FWindows) + 1);
+      FWindows[High(FWindows)] := AWindow;
+    end;
+  end;
+end;
+
+procedure TTUIWindowManager.BeginDrag(AWindow: TTUIWindow;
+  const APosition: TPoint);
+var
+  RestoreBounds: TRect;
+begin
+  if not Assigned(AWindow) then
+    exit;
+
+  if AWindow.FMaximized then begin
+    RestoreBounds := AWindow.FRestoreBounds;
+    FDragOffset.X := APosition.X - AWindow.Bounds.Left;
+    FDragOffset.X := Round(FDragOffset.X * RestoreBounds.Width /
+      Max(1, AWindow.Bounds.Width));
+    AWindow.FMaximized := False;
+    if FMaximizedWindow = AWindow then
+      FMaximizedWindow := nil;
+    AWindow.Bounds := RestoreBounds;
+    AWindow.Resize(RestoreBounds.Width, RestoreBounds.Height);
+    if AWindow.FDocked then
+      Undock(AWindow);
+    AWindow.Bounds := RestoreBounds;
+    AWindow.Resize(RestoreBounds.Width, RestoreBounds.Height);
+    FDragOffset.Y := 1;
+  end else
+    FDragOffset := TPoint.Create(APosition.X - AWindow.Bounds.Left,
+      APosition.Y - AWindow.Bounds.Top);
+
+  if AWindow.FDocked then begin
+    Undock(AWindow);
+    AWindow.Resize(AWindow.Bounds.Width, AWindow.Bounds.Height);
+  end;
+  FDragWindow := AWindow;
+  FDragMoved := False;
+  Invalidate;
+end;
+
+procedure TTUIWindowManager.LayoutDockTree(ANode: TTUIDockNode;
+  const ABounds: TRect);
+var
+  Extent, Total: SizeInt;
+  FirstBounds, SecondBounds: TRect;
+begin
+  if not Assigned(ANode) then
+    exit;
+  ANode.Bounds := ABounds;
+
+  if Assigned(ANode.Window) then begin
+    ANode.Window.Bounds := ABounds;
+    ANode.Window.FDocked := True;
+    ANode.Window.Resize(ABounds.Width, ABounds.Height);
+    exit;
+  end;
+
+  if not Assigned(ANode.First) or not Assigned(ANode.Second) then
+    exit;
+
+  if ANode.Vertical then begin
+    Total := ABounds.Width;
+    Extent := EnsureRange(Round(Total * ANode.Ratio), 1, Max(1, Total - 1));
+    FirstBounds := TRect.Create(ABounds.Left, ABounds.Top,
+      ABounds.Left + Extent - 1, ABounds.Bottom);
+    SecondBounds := TRect.Create(ABounds.Left + Extent, ABounds.Top,
+      ABounds.Right, ABounds.Bottom);
+  end else begin
+    Total := ABounds.Height;
+    Extent := EnsureRange(Round(Total * ANode.Ratio), 1, Max(1, Total - 1));
+    FirstBounds := TRect.Create(ABounds.Left, ABounds.Top,
+      ABounds.Right, ABounds.Top + Extent - 1);
+    SecondBounds := TRect.Create(ABounds.Left, ABounds.Top + Extent,
+      ABounds.Right, ABounds.Bottom);
+  end;
+  LayoutDockTree(ANode.First, FirstBounds);
+  LayoutDockTree(ANode.Second, SecondBounds);
+end;
+
+procedure TTUIWindowManager.RemoveDockWindow(ANode: TTUIDockNode;
+  AWindow: TTUIWindow);
+var
+  Removed: Boolean;
+
+  function Prune(ANode: TTUIDockNode): TTUIDockNode;
+  var
+    Other: TTUIDockNode;
+  begin
+    if not Assigned(ANode) then
+      exit(nil);
+    if Assigned(ANode.Window) then begin
+      if ANode.Window = AWindow then begin
+        ANode.Free;
+        Removed := True;
+        exit(nil);
+      end;
+      exit(ANode);
+    end;
+
+    ANode.First := Prune(ANode.First);
+    ANode.Second := Prune(ANode.Second);
+    if not Assigned(ANode.First) then begin
+      Other := ANode.Second;
+      ANode.Second := nil;
+      ANode.Free;
+      exit(Other);
+    end;
+    if not Assigned(ANode.Second) then begin
+      Other := ANode.First;
+      ANode.First := nil;
+      ANode.Free;
+      exit(Other);
+    end;
+    Result := ANode;
+  end;
+begin
+  Removed := False;
+  FRoot := Prune(ANode);
+  if Removed then
+    AWindow.FDocked := False;
+end;
+
+procedure TTUIWindowManager.Dock(AWindow, ATarget: TTUIWindow;
+  ASide: TTUIDockSide; ARatio: Double);
+var
+  TargetNode: TTUIDockNode;
+  TargetWindow: TTUIWindow;
+  TargetFirst: Boolean;
+
+  function FindLeaf(ANode: TTUIDockNode; AWindow: TTUIWindow): TTUIDockNode;
+  begin
+    if not Assigned(ANode) then
+      exit(nil);
+    if ANode.Window = AWindow then
+      exit(ANode);
+    Result := FindLeaf(ANode.First, AWindow);
+    if not Assigned(Result) then
+      Result := FindLeaf(ANode.Second, AWindow);
+  end;
+begin
+  if not Assigned(AWindow) or not Assigned(ATarget) or
+    (AWindow = ATarget) or (AWindow.FManager <> Self) or
+    (ATarget.FManager <> Self) then
+    exit;
+
+  Undock(AWindow);
+  TargetNode := FindLeaf(FRoot, ATarget);
+  if not Assigned(TargetNode) then begin
+    FRoot := TTUIDockNode.Create(ATarget);
+    TargetNode := FRoot;
+  end;
+  if not Assigned(TargetNode.Window) then
+    exit;
+
+  TargetWindow := TargetNode.Window;
+  TargetNode.Window := nil;
+  TargetNode.Vertical := ASide in [tdLeft, tdRight];
+  TargetNode.Ratio := EnsureRange(ARatio, 0.1, 0.9);
+  TargetFirst := ASide in [tdLeft, tdTop];
+  if TargetFirst then begin
+    TargetNode.First := TTUIDockNode.Create(AWindow);
+    TargetNode.Second := TTUIDockNode.Create(TargetWindow);
+    TargetNode.Ratio := EnsureRange(ARatio, 0.1, 0.9);
+  end else begin
+    TargetNode.First := TTUIDockNode.Create(TargetWindow);
+    TargetNode.Second := TTUIDockNode.Create(AWindow);
+    TargetNode.Ratio := 1 - EnsureRange(ARatio, 0.1, 0.9);
+  end;
+
+  AWindow.FDocked := True;
+  SetActive(AWindow);
+  Layout;
+end;
+
+procedure TTUIWindowManager.DockToScreen(AWindow: TTUIWindow;
+  ASide: TTUIDockSide; ARatio: Double);
+var
+  OldRoot, NewRoot: TTUIDockNode;
+  NewWindowNode: TTUIDockNode;
+  TargetFirst: Boolean;
+begin
+  if not Assigned(AWindow) or (AWindow.FManager <> Self) then
+    exit;
+
+  Undock(AWindow);
+  if not Assigned(FRoot) then begin
+    FRoot := TTUIDockNode.Create(AWindow);
+    AWindow.FDocked := True;
+    Layout;
+    exit;
+  end;
+
+  OldRoot := FRoot;
+  NewWindowNode := TTUIDockNode.Create(AWindow);
+  NewRoot := TTUIDockNode.Create(nil);
+  NewRoot.Vertical := ASide in [tdLeft, tdRight];
+  TargetFirst := ASide in [tdLeft, tdTop];
+  if TargetFirst then begin
+    NewRoot.First := NewWindowNode;
+    NewRoot.Second := OldRoot;
+    NewRoot.Ratio := EnsureRange(ARatio, 0.1, 0.9);
+  end else begin
+    NewRoot.First := OldRoot;
+    NewRoot.Second := NewWindowNode;
+    NewRoot.Ratio := 1 - EnsureRange(ARatio, 0.1, 0.9);
+  end;
+  FRoot := NewRoot;
+  AWindow.FDocked := True;
+  SetActive(AWindow);
+  Layout;
+end;
+
+procedure TTUIWindowManager.Undock(AWindow: TTUIWindow);
+begin
+  if not Assigned(AWindow) or not AWindow.FDocked then
+    exit;
+  RemoveDockWindow(FRoot, AWindow);
+  if AWindow.FMaximized then
+    AWindow.Bounds := AWindow.FRestoreBounds;
+  Layout;
+end;
+
+procedure TTUIWindowManager.Maximize(AWindow: TTUIWindow);
+begin
+  if not Assigned(AWindow) or AWindow.FClosed then
+    exit;
+  if Assigned(FMaximizedWindow) and (FMaximizedWindow <> AWindow) then
+    Restore(FMaximizedWindow);
+  if not AWindow.FMaximized then
+    AWindow.FRestoreBounds := AWindow.Bounds;
+  AWindow.FMaximized := True;
+  FMaximizedWindow := AWindow;
+  AWindow.Bounds := TRect.Create(0, 1, FTerminal.FSurface.Bounds.Width - 1,
+    FTerminal.FSurface.Bounds.Height - 1);
+  AWindow.Resize(AWindow.Bounds.Width, AWindow.Bounds.Height);
+  SetActive(AWindow);
+  Invalidate;
+end;
+
+procedure TTUIWindowManager.Restore(AWindow: TTUIWindow);
+begin
+  if not Assigned(AWindow) then
+    exit;
+  if AWindow.FMinimized then begin
+    AWindow.FMinimized := False;
+    Invalidate;
+    exit;
+  end;
+  if not AWindow.FMaximized then
+    exit;
+  AWindow.FMaximized := False;
+  if FMaximizedWindow = AWindow then
+    FMaximizedWindow := nil;
+  AWindow.Bounds := AWindow.FRestoreBounds;
+  if AWindow.FDocked then
+    Layout;
+  if AWindow.FCentered and not AWindow.FDocked then
+    AWindow.Center;
+  AWindow.Resize(AWindow.Bounds.Width, AWindow.Bounds.Height);
+  Invalidate;
+end;
+
+procedure TTUIWindowManager.Layout;
+var
+  i: SizeInt;
+  WorkArea: TRect;
+begin
+  WorkArea := TRect.Create(0, 1, FTerminal.FSurface.Bounds.Width - 1,
+    FTerminal.FSurface.Bounds.Height - 1);
+  if Assigned(FMaximizedWindow) then begin
+    FMaximizedWindow.Bounds := WorkArea;
+    FMaximizedWindow.Resize(WorkArea.Width, WorkArea.Height);
+  end else if Assigned(FRoot) then
+    LayoutDockTree(FRoot, WorkArea);
+  for i := 0 to High(FWindows) do begin
+    if FWindows[i].FCentered and not FWindows[i].FDocked and
+      not FWindows[i].FMaximized then
+      FWindows[i].Center;
+    FWindows[i].Invalidate;
+  end;
+  Invalidate;
+end;
+
+function RestoreMinimizedWindowMenuItem(AObject: TObject): Boolean;
+var
+  Item: TTUIMinimizedWindowMenuItem;
+begin
+  Result := False;
+  if not (AObject is TTUIMinimizedWindowMenuItem) then
+    exit;
+  Item := TTUIMinimizedWindowMenuItem(AObject);
+  if Assigned(Item.Window) and not Item.Window.FClosed and
+    Item.Window.FMinimized then begin
+    Item.Window.Minimized := False;
+    Result := True;
+  end;
+end;
+
+function TTUIWindowManager.HasMinimizedWindows: Boolean;
+var
+  i: SizeInt;
+begin
+  for i := 0 to High(FWindows) do
+    if FWindows[i].FMinimized and not FWindows[i].FClosed then
+      exit(True);
+  Result := False;
+end;
+
+procedure TTUIWindowManager.ShowMinimizedWindowsPopup;
+var
+  i: SizeInt;
+  Window: TTUIWindow;
+  Item: TTUIMinimizedWindowMenuItem;
+begin
+  FTerminal.FScreen.PopupMenusManager.Hide;
+  FMinimizedMenu.ClearItems;
+  for i := 0 to High(FWindows) do begin
+    Window := FWindows[i];
+    if not Window.FMinimized or Window.FClosed then
+      continue;
+    Item := TTUIMinimizedWindowMenuItem.Create(Window);
+    FMinimizedMenu.AddItem(Item);
+  end;
+  if Length(FMinimizedMenu.Items.Items) > 0 then
+    FTerminal.FScreen.PopupMenusManager.Popup(0, 1,
+      FMinimizedMenu.ItemsPointer);
+end;
+
+procedure TTUIWindowManager.Draw(constref ASurface: TTUISurface);
+var
+  i: SizeInt;
+begin
+  if Assigned(FMaximizedWindow) and FMaximizedWindow.Visible and
+    not FMaximizedWindow.FClosed then begin
+    FMaximizedWindow.Draw(ASurface);
+  end   else
+    for i := 0 to High(FWindows) do
+      if FWindows[i].Visible and not FWindows[i].FClosed and
+        not FWindows[i].FMinimized then
+        FWindows[i].Draw(ASurface);
+end;
+
+function TTUIWindowManager.FindDockSplitter(ANode: TTUIDockNode;
+  const APosition: TPoint): TTUIDockNode;
+var
+  SplitPosition: SizeInt;
+begin
+  Result := nil;
+  if not Assigned(ANode) or Assigned(ANode.Window) then
+    exit;
+
+  if ANode.Vertical then
+    SplitPosition := ANode.First.Bounds.Right
+  else
+    SplitPosition := ANode.First.Bounds.Bottom;
+  if ANode.Vertical then begin
+    if (Abs(APosition.X - SplitPosition) <= 1) and
+      (APosition.Y >= ANode.Bounds.Top) and (APosition.Y <= ANode.Bounds.Bottom) then
+      exit(ANode);
+  end else if (Abs(APosition.Y - SplitPosition) <= 1) and
+    (APosition.X >= ANode.Bounds.Left) and (APosition.X <= ANode.Bounds.Right) then
+    exit(ANode);
+
+  Result := FindDockSplitter(ANode.First, APosition);
+  if not Assigned(Result) then
+    Result := FindDockSplitter(ANode.Second, APosition);
+end;
+
+function TTUIWindowManager.ProcessEvent(var AEvent: TTUIEvent): Boolean;
+var
+  i: SizeInt;
+  Window: TTUIWindow;
+  Splitter: TTUIDockNode;
+  Position: TPoint;
+  Side: TTUIDockSide;
+  WasDragMoved: Boolean;
+  WasWindowResize: Boolean;
+  DeltaX, DeltaY, MinWidth, MinHeight: LongInt;
+  ResizeBounds: TRect;
+
+  procedure ProcessCapturedScrollEvent;
+  var
+    ControlOffsetX, ControlOffsetY: LongInt;
+  begin
+    if not Assigned(FScrollWindow) or not Assigned(FScrollControl) then
+      exit;
+    ControlOffsetX := FScrollWindow.Bounds.Left + 1;
+    ControlOffsetY := FScrollWindow.Bounds.Top + 1 -
+      FScrollWindow.FScrollOffset;
+    FScrollWindow.OffsetControls(ControlOffsetX, ControlOffsetY);
+    try
+      FScrollControl.ProcessEvent(AEvent);
+    finally
+      FScrollWindow.OffsetControls(-ControlOffsetX, -ControlOffsetY);
+    end;
+  end;
+
+  procedure ProcessCapturedSelectionEvent;
+  var
+    SelectionWindow: TTUIWindow;
+    ControlOffsetX, ControlOffsetY: LongInt;
+    OriginalExternalEvents: Boolean;
+  begin
+    if not Assigned(FSelectionControl) or
+      not Assigned(FSelectionControl.Parent) or
+      not (FSelectionControl.Parent is TTUIWindow) then
+      exit;
+    SelectionWindow := TTUIWindow(FSelectionControl.Parent);
+    ControlOffsetX := SelectionWindow.Bounds.Left + 1;
+    ControlOffsetY := SelectionWindow.Bounds.Top + 1 -
+      SelectionWindow.FScrollOffset;
+    SelectionWindow.OffsetControls(ControlOffsetX, ControlOffsetY);
+    OriginalExternalEvents := FSelectionControl.HandlesExternalEvents;
+    if AEvent.Kind = teMouseUp then
+      FSelectionControl.HandlesExternalEvents := True;
+    try
+      FSelectionControl.ProcessEvent(AEvent);
+    finally
+      FSelectionControl.HandlesExternalEvents := OriginalExternalEvents;
+      SelectionWindow.OffsetControls(-ControlOffsetX, -ControlOffsetY);
+    end;
+  end;
+begin
+  Result := False;
+  WasDragMoved := False;
+  WasWindowResize := False;
+
+  if AEvent.Kind = teKeyPressed then begin
+    if Assigned(FActiveWindow) and FActiveWindow.Visible and
+      not FActiveWindow.FClosed and not FActiveWindow.FMinimized then
+      Result := FActiveWindow.ProcessEvent(AEvent);
+    exit;
+  end;
+
+  if not (AEvent.Kind in [teMouseDown, teMouseUp, teMouseMove,
+    teMouseDblClick, teMouseWheel]) then
+    exit;
+
+  Position := AEvent.MousePosition;
+  if AEvent.Kind = teMouseDown then begin
+    Splitter := FindDockSplitter(FRoot, Position);
+    if Assigned(Splitter) then begin
+      FResizeNode := Splitter;
+      FResizeStart := Position;
+      FResizeRatio := Splitter.Ratio;
+      exit(True);
+    end;
+    if mbLeft in AEvent.MouseButton then begin
+      for i := High(FWindows) downto 0 do begin
+        Window := FWindows[i];
+        if Window.FClosed or not Window.Visible or not Window.FResizable or
+          Window.FDocked or Window.FMaximized or Window.FMinimized or
+          (Position.X < Window.Bounds.Left) or
+          (Position.X > Window.Bounds.Right) or
+          (Position.Y < Window.Bounds.Top) or
+          (Position.Y > Window.Bounds.Bottom) then
+          continue;
+        FWindowResizeLeft := Position.X = Window.Bounds.Left;
+        FWindowResizeTop := (Position.Y = Window.Bounds.Top) and
+          (FWindowResizeLeft or (Position.X = Window.Bounds.Right));
+        FWindowResizeRight := Position.X = Window.Bounds.Right;
+        FWindowResizeBottom := Position.Y = Window.Bounds.Bottom;
+        if FWindowResizeLeft or FWindowResizeTop or FWindowResizeRight or
+          FWindowResizeBottom then begin
+          FResizeWindow := Window;
+          FWindowResizeStart := Position;
+          FWindowResizeBounds := Window.Bounds;
+          SetActive(Window);
+          exit(True);
+        end;
+      end;
+    end;
+  end;
+
+  if AEvent.Kind = teMouseMove then begin
+    for i := 0 to High(FWindows) do
+      FWindows[i].UpdateTitleButtonHover(Position);
+    if Assigned(FScrollWindow) then begin
+      if Assigned(FScrollControl) then
+        ProcessCapturedScrollEvent
+      else if mbLeft in AEvent.MouseButton then
+        FScrollWindow.UpdateScrollBarDrag(Position);
+      exit(True);
+    end;
+    if Assigned(FSelectionControl) then begin
+      ProcessCapturedSelectionEvent;
+      exit(True);
+    end;
+    if Assigned(FDragWindow) and (mbLeft in AEvent.MouseButton) then begin
+      FDragMoved := True;
+      FDragWindow.Bounds.Offset(
+        Position.X - FDragOffset.X - FDragWindow.Bounds.Left,
+        Position.Y - FDragOffset.Y - FDragWindow.Bounds.Top);
+      Invalidate;
+      exit(True);
+    end;
+    if Assigned(FResizeWindow) and (mbLeft in AEvent.MouseButton) then begin
+      DeltaX := Position.X - FWindowResizeStart.X;
+      DeltaY := Position.Y - FWindowResizeStart.Y;
+      MinWidth := 8;
+      MinHeight := 4;
+      ResizeBounds := FWindowResizeBounds;
+      if FWindowResizeLeft then
+        ResizeBounds.Left := Min(
+          FWindowResizeBounds.Left + DeltaX,
+          FWindowResizeBounds.Right - MinWidth + 1);
+      if FWindowResizeTop then
+        ResizeBounds.Top := Min(
+          FWindowResizeBounds.Top + DeltaY,
+          FWindowResizeBounds.Bottom - MinHeight + 1);
+      if FWindowResizeRight then
+        ResizeBounds.Right := Max(
+          FWindowResizeBounds.Right + DeltaX,
+          FWindowResizeBounds.Left + MinWidth - 1);
+      if FWindowResizeBottom then
+        ResizeBounds.Bottom := Max(
+          FWindowResizeBounds.Bottom + DeltaY,
+          FWindowResizeBounds.Top + MinHeight - 1);
+      FResizeWindow.Bounds := ResizeBounds;
+      FResizeWindow.Resize(FResizeWindow.Bounds.Width,
+        FResizeWindow.Bounds.Height);
+      Invalidate;
+      exit(True);
+    end;
+    if Assigned(FResizeNode) and (mbLeft in AEvent.MouseButton) then begin
+      if FResizeNode.Vertical then
+        FResizeNode.Ratio := EnsureRange(FResizeRatio +
+          (Position.X - FResizeStart.X) / Max(1, FResizeNode.Bounds.Width),
+          0.1, 0.9)
+      else
+        FResizeNode.Ratio := EnsureRange(FResizeRatio +
+          (Position.Y - FResizeStart.Y) / Max(1, FResizeNode.Bounds.Height),
+          0.1, 0.9);
+      Layout;
+      exit(True);
+    end;
+  end;
+
+  if AEvent.Kind = teMouseUp then begin
+    if Assigned(FScrollWindow) then begin
+      if Assigned(FScrollControl) then
+        ProcessCapturedScrollEvent;
+      FScrollWindow := nil;
+      FScrollControl := nil;
+      exit(True);
+    end;
+    if Assigned(FSelectionControl) then begin
+      ProcessCapturedSelectionEvent;
+      FSelectionControl := nil;
+      exit(True);
+    end;
+    WasDragMoved := FDragMoved;
+    WasWindowResize := Assigned(FResizeWindow);
+    if WasWindowResize and FResizeWindow.FCentered then
+      FResizeWindow.Center;
+    FDragMoved := False;
+    FDragWindow := nil;
+    FResizeNode := nil;
+    FResizeWindow := nil;
+    FWindowResizeLeft := False;
+    FWindowResizeTop := False;
+    FWindowResizeRight := False;
+    FWindowResizeBottom := False;
+  end;
+
+  if (AEvent.Kind = teMouseUp) and WasWindowResize then
+    exit(True);
+
+  if (AEvent.Kind = teMouseUp) and WasDragMoved and Assigned(FActiveWindow) and
+    not FActiveWindow.FDocked and not FActiveWindow.FMaximized then begin
+    if Position.Y <= 1 then begin
+      Maximize(FActiveWindow);
+      exit(True);
+    end else if Position.X <= 0 then
+      Side := tdLeft
+    else if Position.X >= FTerminal.FSurface.Bounds.Width - 1 then
+      Side := tdRight
+    else if Position.Y >= FTerminal.FSurface.Bounds.Height - 1 then
+      Side := tdBottom
+    else
+      Side := tdLeft;
+
+    if (Position.X <= 0) or (Position.X >= FTerminal.FSurface.Bounds.Width - 1) or
+      (Position.Y >= FTerminal.FSurface.Bounds.Height - 1) then
+      DockToScreen(FActiveWindow, Side);
+    exit(True);
+  end;
+
+  for i := High(FWindows) downto 0 do begin
+    Window := FWindows[i];
+    if Window.FClosed or Window.FMinimized or not Window.Visible or
+      not Window.Bounds.Contains(Position) then
+      continue;
+    if AEvent.Kind = teMouseDown then
+      SetActive(Window);
+    Result := Window.ProcessEvent(AEvent);
+    exit;
+  end;
+end;
+
+procedure TTUIWindowManager.Resize(AWidth, AHeight: Integer);
+begin
+  inherited Resize(AWidth, AHeight);
+  Layout;
 end;
 
 { TTUIAction }
@@ -1364,14 +5741,17 @@ constructor TTUIScreen.Create(const ATerminal: TTUITerminal);
 begin
   inherited Create(ATerminal);
 
-  FPattern := TTUIPixel.Create(' ', [], TTUIColor.Create(21, 20, 26), TTUIColor.Create(250, 250, 250));
+  FPattern := TTUIPixel.Create(' ', [], ATerminal.Theme.ScreenBackground,
+    ATerminal.Theme.ScreenBackground);
   FMainMenu := TTUIMainMenu.Create(ATerminal);
+  FWindowManager := TTUIWindowManager.Create(ATerminal);
   FPopupMenusManager := TTUIPopupMenusManager.Create(ATerminal);
 end;
 
 destructor TTUIScreen.Destroy;
 begin
   FPopupMenusManager.Free;
+  FWindowManager.Free;
   FMainMenu.Free;
 
   inherited Destroy;
@@ -1380,7 +5760,6 @@ end;
 procedure TTUIScreen.FitTerminalSize;
 var
   NewWidth, NewHeight: Integer;
-  Event: TTUIEvent;
 {$ifdef Windows}
   HOut: THandle;
   Csbi: TConsoleScreenBufferInfo;
@@ -1404,23 +5783,45 @@ begin
   NewHeight := Ws.ws_row;
   {$endif}
 
-  if (NewWidth <= 0) or (NewHeight <= 0) or ((FTerminal.FSurface.Bounds.Width = NewWidth) and
-    (FTerminal.FSurface.Bounds.Height = NewHeight)) then exit;
+  ApplyTerminalSize(NewWidth, NewHeight);
+end;
 
-  FTerminal.FSurface.Bounds.Width := NewWidth;
-  FTerminal.FSurface.Bounds.Height := NewHeight;
-  FTerminal.FSurface.Resize(NewWidth, NewHeight);
+procedure TTUIScreen.ApplyTerminalSize(AWidth, AHeight: Integer);
+begin
+  if (AWidth <= 0) or (AHeight <= 0) or
+    ((FTerminal.FSurface.Bounds.Width = AWidth) and
+    (FTerminal.FSurface.Bounds.Height = AHeight)) then
+    exit;
 
-  Event.Kind := teResized;
-  Event.Width := NewWidth;
-  Event.Height := NewHeight;
-  FTerminal.PushEvent(Event);
+  FTerminal.FSurface.Resize(AWidth, AHeight);
+  FTerminal.FNeedsRepaint := True;
+  Resize(AWidth, AHeight);
 end;
 
 function TTUIScreen.ProcessEvent(var AEvent: TTUIEvent): Boolean;
 begin
+  if AEvent.Kind in [teMouseDown, teMouseDblClick] then begin
+    if Assigned(FPopupMenusManager.CurrentItems) then begin
+      if RectContains(FMainMenu.Bounds, AEvent.MousePosition) then
+        Result := FMainMenu.ProcessEvent(AEvent)
+      else
+        Result := FPopupMenusManager.ProcessEvent(AEvent);
+      exit(True);
+    end;
+
+    if FMainMenu.Visible and RectContains(FMainMenu.Bounds,
+      AEvent.MousePosition) then begin
+      Result := FMainMenu.ProcessEvent(AEvent);
+      exit(True);
+    end;
+
+    Result := FWindowManager.ProcessEvent(AEvent);
+    exit;
+  end;
+
   {$B+}
   Result := inherited ProcessEvent(AEvent) or FMainMenu.ProcessEvent(AEvent)
+    or FWindowManager.ProcessEvent(AEvent)
     or FPopupMenusManager.ProcessEvent(AEvent);
   {$B-}
 end;
@@ -1434,7 +5835,14 @@ begin
   if FMainMenu.Visible then
     FMainMenu.Draw(ASurface);
 
+  FWindowManager.Draw(ASurface);
   FPopupMenusManager.Draw(ASurface);
+end;
+
+procedure TTUIScreen.SetPattern(const AValue: TTUIPixel);
+begin
+  FPattern := AValue;
+  Invalidate;
 end;
 
 procedure TTUIScreen.Resize(AWidth, AHeight: Integer);
@@ -1442,6 +5850,7 @@ begin
   inherited Resize(AWidth, AHeight);
 
   FMainMenu.Resize(AWidth, AHeight);
+  FWindowManager.Resize(AWidth, AHeight);
   FPopupMenusManager.Resize(AWidth, AHeight);
 end;
 
@@ -1596,6 +6005,14 @@ begin
   inherited Destroy;
 end;
 
+constructor TTUIMinimizedWindowMenuItem.Create(AWindow: TTUIWindow);
+begin
+  inherited Create(nil);
+  Window := AWindow;
+  Caption := AWindow.Title;
+  OnExecute := @RestoreMinimizedWindowMenuItem;
+end;
+
 procedure TTUIMenuItem.IncUsage;
 begin
   InterlockedIncrement64(FUsedCount);
@@ -1666,7 +6083,7 @@ end;
 
 { TTUIMenu }
 
-procedure TTUIMenu.DrawMenuBar(constref ASurface: TTUISurface);
+procedure TTUIMainMenu.DrawMenuBar(constref ASurface: TTUISurface);
 var
   i, x: SizeInt;
   Px: TTUIPixel;
@@ -1682,10 +6099,19 @@ const
 
   function IsPopupActive: Boolean;
   begin
-    if not Assigned(FTerminal.FScreen.PopupMenusManager.CurrentItems) or (Length(FItems.Items[i].FSubItems.Items) < 1) then
+    if not Assigned(FTerminal.FScreen.PopupMenusManager.CurrentItems) then
       exit(False);
 
-    Result := @FItems.Items[i].FSubItems = FTerminal.FScreen.PopupMenusManager.CurrentItems;
+    Result := @FItems.Items[i].FSubItems =
+      FTerminal.FScreen.PopupMenusManager.CurrentItems;
+  end;
+
+  function ItemBackground(AActive: Boolean): TTUIColor;
+  begin
+    if AActive then
+      Result := FTerminal.Theme.MenuSelectedBackground
+    else
+      Result := FBackground.AutoLight(MITitleBG[False]);
   end;
 
   function ItemLength: SizeInt;
@@ -1698,6 +6124,16 @@ begin
 
   ASurface.FillRect(FBounds, Px);
   x := 1;
+  if FTerminal.FScreen.Windows.HasMinimizedWindows then begin
+    r := TRect.Create(FBounds.Left, FBounds.Top,
+      FBounds.Left + 3, FBounds.Top + 1);
+    ASurface.WriteText(' '#$2261' ', r,
+      TTUIPixel.Create(#0, MITextStyle[(csHovered in FStates) and
+        r.Contains(FTerminal.FMousePosition)], FForeground,
+        ItemBackground((csHovered in FStates) and
+          r.Contains(FTerminal.FMousePosition))), staCenter, stlCenter);
+    x := 4;
+  end;
 
   for i := Low(FItems.Items) to High(FItems.Items) do begin
     if not FItems.Items[i].Visible then
@@ -1706,12 +6142,17 @@ begin
     r := TRect.Create(FBounds.Left + x, FBounds.Top, FBounds.Left + x + ItemLength, FBounds.Top + 1);
 
     if r.Right + 3 > FBounds.Right then begin
-      r := TRect.Create(FBounds.Right - 2, FBounds.Top, FBounds.Right, FBounds.Top + 1);
+      r := TRect.Create(FBounds.Right - 3, FBounds.Top, FBounds.Right, FBounds.Top + 1);
+      SetOverflowItems(i);
 
       ASurface.WriteText(
         TUISpecialSymbols[ssMoreArrow],
         r,
-        TTUIPixel.Create(#0, MITextStyle[MouseInRect or IsPopupActive], FForeground, FBackground.AutoLight(MITitleBG[IsPopupActive])),
+        TTUIPixel.Create(#0,
+          MITextStyle[MouseInRect or
+            (@FOverflowItems = FTerminal.FScreen.PopupMenusManager.CurrentItems)],
+          FForeground, ItemBackground(
+            @FOverflowItems = FTerminal.FScreen.PopupMenusManager.CurrentItems)),
         staCenter, stlCenter
       );
 
@@ -1721,7 +6162,8 @@ begin
     ASurface.WriteText(
       ' ' + FItems.Items[i].Caption + ' ',
       r,
-      TTUIPixel.Create(#0, MITextStyle[MouseInRect or IsPopupActive], FForeground, FBackground.AutoLight(MITitleBG[IsPopupActive])),
+      TTUIPixel.Create(#0, MITextStyle[MouseInRect or IsPopupActive],
+        FForeground, ItemBackground(IsPopupActive)),
       staCenter, stlCenter
     );
     x += 1 + ItemLength;
@@ -1733,8 +6175,23 @@ begin
   inherited Create(ATerminal);
 
   FItems.Init;
-  FBackground := TTUIColor.Create(238, 238, 238);
-  FForeground := TTUIColor.Create(20, 20, 20);
+  FBackground := ATerminal.Theme.MenuBackground;
+  FForeground := ATerminal.Theme.MenuForeground;
+end;
+
+function TTUIMenu.ItemsPointer: PTUIMenuItems;
+begin
+  Result := @FItems;
+end;
+
+procedure TTUIMenu.AddItem(const AItem: TTUIMenuItem);
+begin
+  FItems.Add(AItem);
+end;
+
+procedure TTUIMenu.ClearItems;
+begin
+  FItems.Clear;
 end;
 
 destructor TTUIMenu.Destroy;
@@ -1760,22 +6217,32 @@ function TTUIMainMenu.FindMenuItem(const APt: TPoint; out AItemRect: TRect
 var
   i, x: SizeInt;
   r: TRect;
+
+  function ItemLength: SizeInt;
+  begin
+    Result := Length(FItems.Items[i].Caption) -
+      CountSingleAmpersands(FItems.Items[i].Caption) + 2;
+  end;
+
 begin
   Result := -1;
   x := 1;
+  if FTerminal.FScreen.Windows.HasMinimizedWindows then
+    x := 4;
 
   for i := Low(FItems.Items) to High(FItems.Items) do begin
     if not FItems.Items[i].Visible or (FItems.Items[i].Caption = '-') then
       continue;
 
-    r := TRect.Create(FBounds.Left + x, FBounds.Top, FBounds.Left + x + Length(FItems.Items[i].Caption), FBounds.Top + 1);
+    r := TRect.Create(FBounds.Left + x, FBounds.Top,
+      FBounds.Left + x + ItemLength, FBounds.Top + 1);
 
     if r.Right + 3 > FBounds.Right then begin
       r := TRect.Create(FBounds.Right - 2, FBounds.Top, FBounds.Right, FBounds.Top + 1);
 
       if RectContains(r, APt) then begin
         AItemRect := r;
-        exit(i);
+        exit(-2);
       end;
 
       break;
@@ -1786,7 +6253,7 @@ begin
       exit(i);
     end;
 
-    x += 2 + Length(FItems.Items[i].Caption);
+    x += 1 + ItemLength;
 
     if APt.X < r.Right then
       break;
@@ -1798,6 +6265,7 @@ begin
   inherited Create(ATerminal);
 
   FActiveMenuItem := -1;
+  FHoveredMenuItem := -1;
   FBounds := TRect.Empty;
 end;
 
@@ -1816,9 +6284,20 @@ var
 begin
   inherited MouseDown(AMousePosition, AMouseButton, AMouseWheel);
 
+  if (mbLeft in AMouseButton) and
+    FTerminal.FScreen.Windows.HasMinimizedWindows and
+    RectContains(TRect.Create(FBounds.Left + 1, FBounds.Top,
+      FBounds.Left + 3, FBounds.Top + 1), AMousePosition) then begin
+    FTerminal.FScreen.Windows.ShowMinimizedWindowsPopup;
+    exit;
+  end;
+
   NewItemID := FindMenuItem(AMousePosition, ItemR);
 
-  if NewItemID > -1 then begin
+  if NewItemID = -2 then begin
+    FTerminal.FScreen.PopupMenusManager.Popup(ItemR.Left, ItemR.Bottom,
+      @FOverflowItems);
+  end else if NewItemID > -1 then begin
     if @FItems.Items[NewItemID].FSubItems <> FTerminal.FScreen.PopupMenusManager.CurrentItems then
       FTerminal.FScreen.PopupMenusManager.Hide;
 
@@ -1832,10 +6311,17 @@ end;
 
 procedure TTUIMainMenu.MouseMove(AMousePosition: TPoint;
   AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+var
+  NewHoveredMenuItem: SizeInt;
+  ItemRect: TRect;
 begin
   inherited MouseMove(AMousePosition, AMouseButton, AMouseWheel);
 
-  Refresh;
+  NewHoveredMenuItem := FindMenuItem(AMousePosition, ItemRect);
+  if NewHoveredMenuItem <> FHoveredMenuItem then begin
+    FHoveredMenuItem := NewHoveredMenuItem;
+    Refresh;
+  end;
 end;
 
 procedure TTUIMainMenu.Resize(AWidth, AHeight: Integer);
@@ -1843,6 +6329,24 @@ begin
   inherited Resize(AWidth, AHeight);
 
   Bounds := TRect.Create(0, 0, AWidth, 0);
+end;
+
+procedure TTUIMainMenu.SetOverflowItems(AStartIndex: SizeInt);
+var
+  i, ItemCount, ItemIndex: SizeInt;
+begin
+  ItemCount := 0;
+  for i := AStartIndex to High(FItems.Items) do
+    if FItems.Items[i].Visible then
+      Inc(ItemCount);
+
+  SetLength(FOverflowItems.Items, ItemCount);
+  ItemIndex := 0;
+  for i := AStartIndex to High(FItems.Items) do
+    if FItems.Items[i].Visible then begin
+      FOverflowItems.Items[ItemIndex] := FItems.Items[i];
+      Inc(ItemIndex);
+    end;
 end;
 
 { TTUIPopupMenusManager }
@@ -1862,7 +6366,10 @@ begin
     if (i < FScrollPosition) or not FCurrentItems^.Items[i].Visible then
       continue;
 
-    MaxItemWidth := Max(MaxItemWidth, Length(FCurrentItems^.Items[i].Caption + ShortcutAsText(FCurrentItems^.Items[i].Shortcut)));
+    MaxItemWidth := Max(MaxItemWidth,
+      Length(FCurrentItems^.Items[i].Caption +
+        ShortcutAsText(FCurrentItems^.Items[i].Shortcut)) +
+        Ord(Length(FCurrentItems^.Items[i].FSubItems.Items) > 0));
   end;
 
   FBounds.Width := Min(MaxItemWidth + 6, FTerminal.FSurface.Bounds.Width div 2);
@@ -1888,6 +6395,60 @@ begin
       Inc(FVisibleItemsCount);
     end;
   end;
+end;
+
+function TTUIPopupMenusManager.CaptureLevel: TTUIPopupMenuLevel;
+begin
+  Result.Items := FCurrentItems;
+  Result.Parent := FCurrentParent;
+  Result.Bounds := FBounds;
+  Result.HighlightedItem := FHighlightedItem;
+  Result.ScrollPosition := FScrollPosition;
+  Result.VisibleItemsCount := FVisibleItemsCount;
+end;
+
+procedure TTUIPopupMenusManager.RestoreLevel(
+  const ALevel: TTUIPopupMenuLevel);
+begin
+  FCurrentItems := ALevel.Items;
+  FCurrentParent := ALevel.Parent;
+  FBounds := ALevel.Bounds;
+  FHighlightedItem := ALevel.HighlightedItem;
+  FScrollPosition := ALevel.ScrollPosition;
+  FVisibleItemsCount := ALevel.VisibleItemsCount;
+end;
+
+procedure TTUIPopupMenusManager.ActivateLevel(ALevel: SizeInt);
+begin
+  if (ALevel < 0) or (ALevel >= Length(FLevels)) then
+    exit;
+
+  RestoreLevel(FLevels[ALevel]);
+  SetLength(FLevels, ALevel);
+end;
+
+function TTUIPopupMenusManager.FindLevelAt(const APosition: TPoint;
+  out AItemID: SizeInt): SizeInt;
+var
+  i: SizeInt;
+  ActiveLevel: TTUIPopupMenuLevel;
+begin
+  AItemID := GetItemAt(APosition);
+  if AItemID >= 0 then
+    exit(Length(FLevels));
+
+  ActiveLevel := CaptureLevel;
+  for i := High(FLevels) downto 0 do begin
+    RestoreLevel(FLevels[i]);
+    AItemID := GetItemAt(APosition);
+    if AItemID >= 0 then begin
+      RestoreLevel(ActiveLevel);
+      exit(i);
+    end;
+  end;
+
+  RestoreLevel(ActiveLevel);
+  Result := -1;
 end;
 
 function TTUIPopupMenusManager.HighlightItem(AID: SizeInt): Boolean;
@@ -1916,10 +6477,22 @@ procedure TTUIPopupMenusManager.SelectItem(AID: SizeInt);
 var
   Item: TTUIMenuItem;
 begin
-  if ((AID <> FHighlightedItem) and not HighlightItem(AID)) or not FCurrentItems^.Items[AID].Enabled then
+  if not Assigned(FCurrentItems) or (AID < 0) or
+    (AID >= Length(FCurrentItems^.Items)) then
+    exit;
+
+  if (AID <> FHighlightedItem) and not HighlightItem(AID) then
+    exit;
+
+  if not FCurrentItems^.Items[AID].Enabled then
     exit;
 
   Item := FCurrentItems^.Items[AID];
+  if Length(Item.FSubItems.Items) > 0 then begin
+    OpenSubmenu(AID);
+    exit;
+  end;
+
   Hide;
   Item.Execute;
 end;
@@ -1930,13 +6503,106 @@ begin
 
   FBounds := InvisibleRect;
   FCurrentItems := nil;
-  FForeground := TTUIColor.Create(20, 20, 20);
-  FBackground := TTUIColor.Create(220, 220, 220);
+  SetLength(FLevels, 0);
+  FForeground := ATerminal.Theme.MenuForeground;
+  FBackground := ATerminal.Theme.MenuBackground;
 
   HandlesExternalEvents := True;
 end;
 
+procedure TTUIPopupMenusManager.OpenPopup(AX, AY: SizeInt;
+  const AItems: PTUIMenuItems; AParent: TTUIMenuItem);
+var
+  ItemIndex: SizeInt;
+  ScreenWidth, ScreenHeight: SizeInt;
+begin
+  if not Assigned(AItems) then
+    exit;
+
+  if not Assigned(AParent) then
+    SetLength(FLevels, 0);
+
+  FCurrentItems := AItems;
+  FCurrentParent := AParent;
+  FScrollPosition := 0;
+  FHighlightedItem := -1;
+  FVisibleItemsCount := 0;
+  FBounds := TRect.Create(AX, AY, AX, AY);
+
+  RecalculateAll;
+
+  for ItemIndex := Low(FCurrentItems^.Items) to High(FCurrentItems^.Items) do
+    if FCurrentItems^.Items[ItemIndex].Visible and
+      (FCurrentItems^.Items[ItemIndex].Caption <> '-') then begin
+      FHighlightedItem := ItemIndex;
+      break;
+    end;
+
+  ScreenWidth := FTerminal.FSurface.Bounds.Width;
+  ScreenHeight := FTerminal.FSurface.Bounds.Height;
+
+  if FBounds.Right >= ScreenWidth then
+    FBounds.Offset(ScreenWidth - FBounds.Right - 1, 0);
+  if FBounds.Left < 0 then
+    FBounds.Offset(-FBounds.Left, 0);
+  if FBounds.Bottom >= ScreenHeight then
+    FBounds.Offset(0, ScreenHeight - FBounds.Bottom - 1);
+  if FBounds.Top < 0 then
+    FBounds.Offset(0, -FBounds.Top);
+
+  RecalculateItemsBounds;
+  Invalidate;
+end;
+
+procedure TTUIPopupMenusManager.OpenSubmenu(AID: SizeInt);
+var
+  Item: TTUIMenuItem;
+  ParentBounds: TRect;
+  ParentRight, LeftOfParent: SizeInt;
+begin
+  if not Assigned(FCurrentItems) or (AID < 0) or
+    (AID >= Length(FCurrentItems^.Items)) then
+    exit;
+
+  Item := FCurrentItems^.Items[AID];
+  if not Item.Enabled or (Length(Item.FSubItems.Items) = 0) then
+    exit;
+
+  if FCurrentParent = Item then
+    exit;
+
+  ParentBounds := Item.FBounds;
+  ParentRight := FBounds.Right;
+  LeftOfParent := ParentBounds.Left - 1;
+  SetLength(FLevels, Length(FLevels) + 1);
+  FLevels[High(FLevels)] := CaptureLevel;
+
+  OpenPopup(ParentRight + 1, ParentBounds.Top, @Item.FSubItems, Item);
+  if (FBounds.Left <= ParentRight) and (LeftOfParent - FBounds.Width >= 0) then begin
+    FBounds.Offset(LeftOfParent - FBounds.Width - FBounds.Left, 0);
+    RecalculateItemsBounds;
+  end;
+end;
+
 procedure TTUIPopupMenusManager.Paint(constref ASurface: TTUISurface);
+var
+  i: SizeInt;
+  ActiveLevel: TTUIPopupMenuLevel;
+begin
+  if not Assigned(FCurrentItems) then
+    exit;
+
+  ActiveLevel := CaptureLevel;
+  for i := 0 to High(FLevels) do begin
+    RestoreLevel(FLevels[i]);
+    PaintCurrentPane(ASurface);
+  end;
+  RestoreLevel(ActiveLevel);
+  PaintCurrentPane(ASurface);
+end;
+
+procedure TTUIPopupMenusManager.PaintCurrentPane(
+  constref ASurface: TTUISurface);
 var
   i: SizeInt;
   px: TTUIPixel;
@@ -1987,12 +6653,12 @@ begin
     end;
 
     if FHighlightedItem = i then begin
-      px.Background := FTerminal.Accent;
+      px.Background := FTerminal.Theme.MenuSelectedBackground;
 
       if FCurrentItems^.Items[i].Enabled then
-        px.Foreground := FTerminal.Accent.AutoLight(-75)
+        px.Foreground := FTerminal.Theme.MenuSelectedBackground.AutoLight(-75)
       else
-        px.Background := FBackground.AutoLight(15);
+        px.Foreground := FTerminal.Theme.MenuDisabledForeground;
 
       ASurface.FillRect(FCurrentItems^.Items[i].FBounds, px);
     end else if not FCurrentItems^.Items[i].Enabled then
@@ -2020,6 +6686,13 @@ begin
         px.Foreground := px.Background.AutoLight(60);
       ASurface.WriteText(ShcTxt, ShcRec, px, staRight, stlCenter);
       px.TextStyles -= [ptsItalic];
+    end;
+
+    if Length(FCurrentItems^.Items[i].FSubItems.Items) > 0 then begin
+      px.Code := TUISpecialSymbols[ssArrowRight];
+      ASurface.UpdatePixel(FCurrentItems^.Items[i].FBounds.Right - 1,
+        FCurrentItems^.Items[i].FBounds.Top, px);
+      px.Code := ' ';
     end;
   end;
 end;
@@ -2050,36 +6723,72 @@ begin
 
   if AKey in [#10, #13] then
     SelectItem(FHighlightedItem)
-  else if AKey = #38 then
+  else if AKey = #$F700 then
     HighlightItem(FindItemAbove)
-  else if AKey = #40 then
-    HighlightItem(FindItemBelow);
+  else if AKey = #$F701 then
+    HighlightItem(FindItemBelow)
+  else if AKey = #$F702 then
+    OpenSubmenu(FHighlightedItem)
+  else if (AKey = #$F703) and (Length(FLevels) > 0) then begin
+    ActivateLevel(High(FLevels));
+    Refresh;
+  end;
 end;
 
 procedure TTUIPopupMenusManager.MouseDown(AMousePosition: TPoint;
   AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
+var
+  ItemID, Level: SizeInt;
 begin
   inherited MouseDown(AMousePosition, AMouseButton, AMouseWheel);
 
-  if not RectContains(FBounds, AMousePosition) then begin
+  if not Assigned(FCurrentItems) then
+    exit;
+
+  Level := FindLevelAt(AMousePosition, ItemID);
+  if Level < 0 then begin
     if not RectContains(FTerminal.FScreen.MainMenu.Bounds, AMousePosition) then
       Hide;
     exit;
   end;
 
-  SelectItem(GetItemAt(AMousePosition));
+  if Level < Length(FLevels) then
+    ActivateLevel(Level);
+  SelectItem(ItemID);
 end;
 
 procedure TTUIPopupMenusManager.MouseMove(AMousePosition: TPoint;
   AMouseButton: TTUITerminalMouseButtons; AMouseWheel: TTUITerminalMouseWheels);
 var
-  ID: SizeInt;
+  ID, Level: SizeInt;
+  Item: TTUIMenuItem;
 begin
   inherited MouseMove(AMousePosition, AMouseButton, AMouseWheel);
 
-  ID := GetItemAt(AMousePosition);
-  if FHighlightedItem > -1 then
+  if not Assigned(FCurrentItems) then
+    exit;
+
+  Level := FindLevelAt(AMousePosition, ID);
+  if Level < 0 then
+    exit;
+
+  if Level < Length(FLevels) then begin
+    Item := FLevels[Level].Items^.Items[ID];
+    if (Level < High(FLevels)) and (FLevels[Level + 1].Parent = Item) then
+      exit;
+    if (Level = High(FLevels)) and (FCurrentParent = Item) then
+      exit;
+  end;
+
+  if Level < Length(FLevels) then
+    ActivateLevel(Level);
+
+  if (ID >= 0) and (ID <> FHighlightedItem) then
     HighlightItem(ID);
+
+  if (ID >= 0) and
+    (Length(FCurrentItems^.Items[ID].FSubItems.Items) > 0) then
+    OpenSubmenu(ID);
 end;
 
 procedure TTUIPopupMenusManager.MouseWheel(AMousePosition: TPoint;
@@ -2105,17 +6814,7 @@ end;
 
 procedure TTUIPopupMenusManager.Popup(AX, AY: SizeInt; const AItems: PTUIMenuItems);
 begin
-  if not Assigned(AItems) then
-    exit;
-
-  FCurrentItems := AItems;
-  FCurrentParent := nil;
-  FScrollPosition := 0;
-  FHighlightedItem := 0;
-  FBounds := TRect.Create(AX, AY, AX, AY);
-
-  RecalculateAll;
-  Invalidate;
+  OpenPopup(AX, AY, AItems, nil);
 end;
 
 procedure TTUIPopupMenusManager.Hide;
@@ -2124,7 +6823,9 @@ begin
     exit;
 
   FCurrentItems := nil;
+  FCurrentParent := nil;
   FBounds := InvisibleRect;
+  SetLength(FLevels, 0);
   Invalidate;
 end;
 
@@ -2195,7 +6896,8 @@ begin
   GetConsoleMode(HIn, InMode);
   GetConsoleMode(HOut, OutMode);
 
-  SetConsoleMode(HIn, ENABLE_EXTENDED_FLAGS or ENABLE_VIRTUAL_TERMINAL_INPUT);
+  SetConsoleMode(HIn, ENABLE_EXTENDED_FLAGS or ENABLE_VIRTUAL_TERMINAL_INPUT or
+    ENABLE_WINDOW_INPUT);
   SetConsoleMode(HOut, OutMode or ENABLE_VIRTUAL_TERMINAL_PROCESSING or DISABLE_NEWLINE_AUTO_RETURN);
   {$else}
   TcGetAttr(StdInputHandle, OldTermios);
@@ -2263,6 +6965,21 @@ begin
   FMousePosition := AValue;
 end;
 
+procedure TTUITerminal.SetTheme(const AValue: TTUITheme);
+begin
+  FTheme := AValue;
+  FAccent := AValue.Accent;
+  if Assigned(FScreen) then begin
+    FScreen.FPattern := TTUIPixel.Create(' ', [], AValue.ScreenBackground,
+      AValue.ScreenBackground);
+    FScreen.FMainMenu.FBackground := AValue.MenuBackground;
+    FScreen.FMainMenu.FForeground := AValue.MenuForeground;
+    FScreen.FPopupMenusManager.FBackground := AValue.MenuBackground;
+    FScreen.FPopupMenusManager.FForeground := AValue.MenuForeground;
+    FScreen.Invalidate;
+  end;
+end;
+
 procedure TTUITerminal.Update;
 type
   TParseState = (psNormal, psEsc, psCSI);
@@ -2281,6 +6998,22 @@ var
     TermParam[1] := 0;
     TermParam[2] := 0;
     TermParamCount := 0;
+  end;
+
+  function GetCSIShiftState: TShiftState;
+  var
+    Modifier: Integer;
+  begin
+    Result := [];
+    if TermParamCount = 0 then
+      exit;
+    Modifier := TermParam[TermParamCount] - 1;
+    if (Modifier and 1) <> 0 then
+      Include(Result, ssShift);
+    if (Modifier and 2) <> 0 then
+      Include(Result, ssAlt);
+    if (Modifier and 4) <> 0 then
+      Include(Result, ssCtrl);
   end;
 
 begin
@@ -2347,22 +7080,33 @@ begin
             'A', 'B', 'C', 'D':
               begin
                 Event.Kind := teKeyPressed;
-                Event.ShiftState := [];
+                Event.ShiftState := GetCSIShiftState;
 
                 case C of
-                  'A': Event.Key := #38;
-                  'B': Event.Key := #40;
-                  'C': Event.Key := #39;
-                  'D': Event.Key := #37;
+                  'A': Event.Key := #$F700;
+                  'B': Event.Key := #$F701;
+                  'C': Event.Key := #$F702;
+                  'D': Event.Key := #$F703;
                 end;
 
+                PushEvent(Event);
+                State := psNormal;
+              end;
+            'H', 'F':
+              begin
+                Event.Kind := teKeyPressed;
+                Event.ShiftState := GetCSIShiftState;
+                if C = 'H' then
+                  Event.Key := #36
+                else
+                  Event.Key := #35;
                 PushEvent(Event);
                 State := psNormal;
               end;
             '~':
               begin
                 Event.Kind := teKeyPressed;
-                Event.ShiftState := [];
+                Event.ShiftState := GetCSIShiftState;
 
                 case TermParam[0] of
                   1, 7: Event.Key := #36;
@@ -2419,10 +7163,7 @@ begin
               end;
             't':
               if TermParam[0] = 8 then begin
-                Event.Kind := teResized;
-                Event.Height := TermParam[1];
-                Event.Width  := TermParam[2];
-                PushEvent(Event);
+                FScreen.ApplyTerminalSize(TermParam[2], TermParam[1]);
                 State := psNormal;
               end;
             else
@@ -2440,8 +7181,16 @@ end;
 
 procedure TTUITerminal.PushEvent(const AEvent: TTUIEvent);
 var
-  Next: Integer;
+  Next, Previous: Integer;
 begin
+  if (AEvent.Kind = teMouseMove) and (FQueueHead <> FQueueTail) then begin
+    Previous := (FQueueHead + EventQueueSize - 1) mod EventQueueSize;
+    if FQueue[Previous].Kind = teMouseMove then begin
+      FQueue[Previous] := AEvent;
+      exit;
+    end;
+  end;
+
   Next := (FQueueHead + 1) mod EventQueueSize;
   if Next = FQueueTail then
     exit;
@@ -2466,6 +7215,8 @@ begin
 
   Stop;
 
+  FTheme := TUIThemeLight;
+  FAccent := FTheme.Accent;
   FSurface := TTUISurface.Create;
   FActions := TTUIActionList.Create;
   FScreen := TTUIScreen.Create(Self);
@@ -2476,7 +7227,6 @@ begin
   FQueueHead := 0;
   FQueueTail := 0;
 
-  FAccent := TTUIColor.Create(255, 124, 0);
 end;
 
 destructor TTUITerminal.Destroy;
@@ -2495,7 +7245,7 @@ begin
   FNeedsRepaint := False;
   FScreen.Draw(FSurface);
 
-  ConsoleWrite(AEC_CLEAR_SCROLLBACK + AEC_HIDE_CURSOR + AEC_RESET_CURSOR);
+  ConsoleWrite(AEC_HIDE_CURSOR);
   FSurface.Flush;
   ConsoleWrite(AEC_RESET);
 
@@ -2506,17 +7256,49 @@ end;
 procedure TTUITerminal.Start;
 var
   Event: TTUIEvent;
+{$ifdef Windows}
+  InputHandle: THandle;
+  InputRecord: TInputRecord;
+  EventsRead: DWORD;
+{$endif}
 begin
   FRunning := True;
   FNeedsRepaint := True;
 
   FRawMode.Enabled := True;
   try
+    {$ifdef Windows}
+    InputHandle := GetStdHandle(STD_INPUT_HANDLE);
+    {$endif}
     while FRunning do begin
       FScreen.FitTerminalSize;
 
+      while PopEvent(Event) do
+        FScreen.ProcessEvent(Event);
+
+      if FNeedsRepaint then
+        Render;
+
+      {$ifdef Windows}
+      if WaitForSingleObject(InputHandle, 10) = WAIT_OBJECT_0 then begin
+        EventsRead := 0;
+        if PeekConsoleInput(InputHandle, InputRecord, 1, EventsRead) and
+          (EventsRead > 0) and
+          (InputRecord.EventType = WINDOW_BUFFER_SIZE_EVENT) then begin
+          EventsRead := 0;
+          if not ReadConsoleInput(InputHandle, InputRecord, 1, EventsRead) then
+            RaiseLastOSError;
+          if EventsRead > 0 then
+            FScreen.FitTerminalSize;
+        end else if ConsoleReadBuffer(FBuffer) then
+          Update;
+      end;
+      {$else}
       if ConsoleReadBuffer(FBuffer) then
-        Update;
+        Update
+      else
+        Sleep(10);
+      {$endif}
 
       while PopEvent(Event) do
         FScreen.ProcessEvent(Event);
@@ -2535,4 +7317,3 @@ begin
 end;
 
 end.
-

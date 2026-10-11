@@ -192,41 +192,69 @@ end;
 
 procedure TTopazXApplication.SetupTUI;
 var
-  mi: TTUIMenuItem;
+  MI: TTUIMenuItem;
 
   procedure SetupMainMenu;
   begin
-    mi := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.&File)));
-    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.NewModule, nil, KeyToShortcut(Ord('N'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
-    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.NewPackage, nil, KeyToShortcut(Ord('N'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssShift])))));
-    mi.SubItems.Add(TTUIMenuItem.CreateSeparator(mi));
-    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.Save, nil, KeyToShortcut(Ord('S'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
-    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.SaveAs, nil, KeyToShortcut(Ord('S'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssShift])))));
-    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.SaveAll, nil, KeyToShortcut(Ord('S'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssAlt])))));
-    mi.SubItems.Add(TTUIMenuItem.CreateSeparator(mi));
-    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.Open, nil, KeyToShortcut(Ord('O'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
-    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.OpenRecent, nil, KeyToShortcut(Ord('O'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssAlt])))));
-    mi.SubItems.Add(TTUIMenuItem.CreateSeparator(mi));
-    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.Settings, nil, KeyToShortcut(Ord('U'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
-    mi.SubItems.Add(TTUIMenuItem.CreateSeparator(mi));
-    mi.SubItems.Add(TTUIMenuItem.Create(mi, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.&Exit, @FileExitEvent, KeyToShortcut($79, [])))));
-    TUITerminal.Screen.MainMenu.Items.Add(mi);
-    mi := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.Edit)));
-    TUITerminal.Screen.MainMenu.Items.Add(mi);
-    mi := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.Code)));
-    TUITerminal.Screen.MainMenu.Items.Add(mi);
-    mi := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.Build)));
-    TUITerminal.Screen.MainMenu.Items.Add(mi);
-    mi := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.View)));
-    TUITerminal.Screen.MainMenu.Items.Add(mi);
-    mi := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.Window)));
-    TUITerminal.Screen.MainMenu.Items.Add(mi);
-    mi := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.Help)));
-    TUITerminal.Screen.MainMenu.Items.Add(mi);
+    MI := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.&File)));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.NewModule, nil, KeyToShortcut(Ord('N'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.NewPackage, nil, KeyToShortcut(Ord('N'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssShift])))));
+    MI.SubItems.Add(TTUIMenuItem.CreateSeparator(MI));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.Save, nil, KeyToShortcut(Ord('S'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.SaveAs, nil, KeyToShortcut(Ord('S'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssShift])))));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.SaveAll, nil, KeyToShortcut(Ord('S'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssAlt])))));
+    MI.SubItems.Add(TTUIMenuItem.CreateSeparator(MI));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.Open, nil, KeyToShortcut(Ord('O'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.OpenRecent, nil, KeyToShortcut(Ord('O'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssAlt])))));
+    MI.SubItems.Add(TTUIMenuItem.CreateSeparator(MI));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.Settings, nil, KeyToShortcut(Ord('U'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
+    MI.SubItems.Add(TTUIMenuItem.CreateSeparator(MI));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.&File.&Exit, @FileExitEvent, KeyToShortcut($79, [])))));
+    TUITerminal.Screen.MainMenu.Items.Add(MI);
+    MI := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.Edit)));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.Edit.Undo, nil, KeyToShortcut(Ord('Z'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.Edit.Redo, nil, KeyToShortcut(Ord('Y'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
+    MI.SubItems.Add(TTUIMenuItem.CreateSeparator(MI));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.Edit.Copy, nil, KeyToShortcut(Ord('C'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.Edit.Cut, nil, KeyToShortcut(Ord('X'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.Edit.Paste, nil, KeyToShortcut(Ord('V'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
+    MI.SubItems.Add(TTUIMenuItem.CreateSeparator(MI));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.Edit.Delete, nil, KeyToShortcut($2E, [])))));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.Edit.SelectAll, nil, KeyToShortcut(Ord('A'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])))));
+    TUITerminal.Screen.MainMenu.Items.Add(MI);
+    MI := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.Code)));
+    TUITerminal.Screen.MainMenu.Items.Add(MI);
+    MI := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.Build)));
+    TUITerminal.Screen.MainMenu.Items.Add(MI);
+    MI := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.View)));
+    TUITerminal.Screen.MainMenu.Items.Add(MI);
+    MI := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.Window)));
+    TUITerminal.Screen.MainMenu.Items.Add(MI);
+    MI := TTUIMenuItem.Create(nil, TUITerminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.Help)));
+    TUITerminal.Screen.MainMenu.Items.Add(MI);
+  end;
+
+  procedure SetupEditor;
+  var
+    Wnd: TTUIWindow;
+    Edt: TTUISourceCodeEditor;
+  begin
+    Wnd := TTUIWindow.Create(TUITerminal, 'Source Code Editor');
+    Wnd.Resizable := True;
+
+    Edt := TTUISourceCodeEditor.Create(TUITerminal);
+    Edt.ShowLineNumbers := True;
+    Wnd.AddControl(Edt);
+
+    TUITerminal.Screen.Windows.Add(Wnd);
   end;
 
 begin
+  TUITerminal.Theme := TUIThemeDark;
+
   SetupMainMenu;
+  SetupEditor;
+
 end;
 
 constructor TTopazXApplication.Create(TheOwner: TComponent);

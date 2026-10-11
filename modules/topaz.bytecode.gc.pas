@@ -142,8 +142,10 @@ type
     function ReuseObject: TTopazXManagedObject;
 
     function GetLiteral(AValue: TTopazXLiteralExpression): TTopazXManagedObject;
+    function GetLiteral(AObject: TTopazXManagedObject): TTopazXManagedObject;
     procedure AddLiteral(AObject: TTopazXManagedObject);
     function HasLiteral(AObject: TTopazXManagedObject): TValueSign;
+    function RetrieveLiteral(AObject: TTopazXManagedObject; AFree: Boolean = True): TTopazXManagedObject;
     procedure ClearLiterals;
 
     property Root: TTopazXManagedObject read FRoot;
@@ -809,8 +811,8 @@ end;
 function TTopazXGarbageCollector.GetLiteral(AValue: TTopazXLiteralExpression
   ): TTopazXManagedObject;
 var
-  typ: TTopazObjectKind;
-  l, r, s: SizeInt;
+  Typ: TTopazObjectKind;
+  Left, Right, S: SizeInt;
   Obj: TTopazXManagedObject;
 begin
   Result := nil;
@@ -823,20 +825,16 @@ begin
   if not Obj.IsCollectionEnabled then
     exit(Obj);
 
-  typ := Obj.ObjectKind;
-  l := Low(FLiterals[typ]);
-  r := High(FLiterals[typ]);
+  Typ := Obj.ObjectKind;
+  Left := Low(FLiterals[Typ]);
+  Right := High(FLiterals[Typ]);
 
-  while l <= r do begin
-    s := Floor64((l + r) / 2);
-
-    case FLiterals[typ, s].Compare(Obj) of
-      -1: l := s + 1;
-      0: begin
-        Result := FLiterals[typ, s];
-        exit;
-      end;
-      1: r := s - 1;
+  while Left <= Right do begin
+    S := Left + (Right - Left) div 2;
+    case FLiterals[Typ, S].Compare(Obj) of
+      -1: Left := S + 1;
+      0: exit(FLiterals[Typ, S]);
+      1: Right := S - 1;
     end;
   end;
 
@@ -847,6 +845,31 @@ begin
     Result.Collector := Self
   else
     AddLiteral(Result);
+end;
+
+function TTopazXGarbageCollector.GetLiteral(AObject: TTopazXManagedObject
+  ): TTopazXManagedObject;
+var
+  Typ: TTopazObjectKind;
+  Left, Right, S: SizeInt;
+begin
+  Result := nil;
+
+  if not Assigned(AObject) or not AObject.IsCollectionEnabled then
+    exit(AObject);
+
+  Typ := AObject.ObjectKind;
+  Left := Low(FLiterals[Typ]);
+  Right := High(FLiterals[Typ]);
+
+  while Left <= Right do begin
+    S := Left + (Right - Left) div 2;
+    case FLiterals[Typ, S].Compare(AObject) of
+      -1: Left := S + 1;
+      0: exit(FLiterals[Typ, S]);
+      1: Right := S - 1;
+    end;
+  end;
 end;
 
 procedure TTopazXGarbageCollector.AddLiteral(AObject: TTopazXManagedObject);
@@ -900,7 +923,7 @@ begin
   r := High(FLiterals[typ]);
 
   while l <= r do begin
-    s := Floor64((l + r) / 2);
+    s := (l + r) div 2;
 
     if FLiterals[typ, s] = AObject then
       exit(-1);
@@ -911,6 +934,18 @@ begin
       1: r := s - 1;
     end;
   end;
+end;
+
+function TTopazXGarbageCollector.RetrieveLiteral(AObject: TTopazXManagedObject;
+  AFree: Boolean): TTopazXManagedObject;
+begin
+  Result := GetLiteral(AObject);
+
+  if not Assigned(Result) then begin
+    Result := AObject;
+    Result.Collector := Self;
+  end else if Assigned(AObject) and (AObject <> Result) then
+    AObject.Free;
 end;
 
 procedure TTopazXGarbageCollector.ClearLiterals;

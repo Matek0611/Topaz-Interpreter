@@ -2018,16 +2018,27 @@ var
   function AdjustValue(AType: TTopazXType): Boolean;
   var
     ObjCasted: TTopazXObject;
+    Typ: TTopazXType;
+
+    procedure PerformCast;
+    begin
+      if Obj.PerformCast(AType, ObjCasted) then
+        Obj := TTopazXObject(TTopazXVirtualMachine(AVM).GC.RetrieveLiteral(ObjCasted));
+    end;
+
   begin
     Result := Assigned(Obj);
 
-    if Result then
-    case AType.CompatibileWith(Obj.Typ) of
+    if not Result then
+      exit;
+
+    Typ := Obj.Typ.WithoutAlias;
+
+    if Typ.IsAuto then
+      PerformCast
+    else case AType.CompatibileWith(Typ) of
       tclSimilar:
-        if Obj.PerformCast(AType, ObjCasted) then begin
-          Obj := ObjCasted;
-          Obj.Collector := TTopazXVirtualMachine(AVM).GC;
-        end;
+        PerformCast;
       tclDifferent:
         exit(False);
     end;
@@ -2040,6 +2051,9 @@ begin
   TypColor := VM.Modules[Hash('CORE.GUI')].Types[Hash('GUICOLOR')];
 
   for I := Low(ValueMap.Entries) to High(ValueMap.Entries) do begin
+    if not Assigned(ValueMap.Entries[I].Key) or not Assigned(ValueMap.Entries[I].Value) then
+      continue;
+
     Obj := ValueMap.Entries[I].Value;
 
     case UnicodeString(ValueMap.Entries[I].Key.Data) of
@@ -2066,6 +2080,8 @@ begin
       else continue;
     end;
   end;
+
+  Wnd^.Update(wupTitlebar);
 end;
 
 constructor TTopazXTypeGUIWindow.Create(AVM: TTopazXVirtualMachine);

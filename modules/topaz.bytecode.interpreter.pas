@@ -513,7 +513,7 @@ type
   public
     constructor Create; override;
 
-    function CreateObject(const AValue: Boolean; AIsLiteral: Boolean = false): TTopazXObject;
+    function CreateObject(const AValue: Boolean; AIsLiteral: Boolean = False): TTopazXObject;
 
     procedure UpdateValue(AObject: TTopazXObject; const AValue: Boolean); inline;
 
@@ -11190,49 +11190,49 @@ function TTopazXVirtualMachine.CreateObjectUnicode(AText: UnicodeString):
   Pointer;
 begin
   Result := TTopazXTypeString(BasicTypeByKind(okUnicodeString)).CreateObjectUnicode(AText, True);
-  TTopazXManagedObject(Result).Collector := FGC;
+  Result := FGC.RetrieveLiteral(TTopazXManagedObject(Result));
 end;
 
 function TTopazXVirtualMachine.CreateObjectChar(AChar: Char): Pointer;
 begin
   Result := TTopazXTypeChar(BasicTypeByKind(okChar)).CreateObjectChar(AChar, True);
-  TTopazXManagedObject(Result).Collector := FGC;
+  Result := FGC.RetrieveLiteral(TTopazXManagedObject(Result));
 end;
 
 function TTopazXVirtualMachine.CreateObjectWideChar(AChar: WideChar): Pointer;
 begin
   Result := TTopazXTypeChar(BasicTypeByKind(okWideChar)).CreateObjectWideChar(AChar, True);
-  TTopazXManagedObject(Result).Collector := FGC;
+  Result := FGC.RetrieveLiteral(TTopazXManagedObject(Result));
 end;
 
 function TTopazXVirtualMachine.CreateObjectInteger(ANumber: LongInt): Pointer;
 begin
   Result := TTopazXTypeInteger(BasicTypeByKind(okLongInt)).CreateObjectNormal(ANumber, True);
-  TTopazXManagedObject(Result).Collector := FGC;
+  Result := FGC.RetrieveLiteral(TTopazXManagedObject(Result));
 end;
 
 function TTopazXVirtualMachine.CreateObjectLongInteger(ANumber: Int64): Pointer;
 begin
   Result := TTopazXTypeInteger(BasicTypeByKind(okInt64)).CreateObjectLong(ANumber, True);
-  TTopazXManagedObject(Result).Collector := FGC;
+  Result := FGC.RetrieveLiteral(TTopazXManagedObject(Result));
 end;
 
 function TTopazXVirtualMachine.CreateObjectLongNatural(ANumber: QWord): Pointer;
 begin
   Result := TTopazXTypeNatural(BasicTypeByKind(okQWord)).CreateObjectLong(ANumber, True);
-  TTopazXManagedObject(Result).Collector := FGC;
+  Result := FGC.RetrieveLiteral(TTopazXManagedObject(Result));
 end;
 
 function TTopazXVirtualMachine.CreateObjectFloat(ANumber: Double): Pointer;
 begin
   Result := TTopazXTypeFloat(BasicTypeByKind(okDouble)).CreateObjectDouble(ANumber, True);
-  TTopazXManagedObject(Result).Collector := FGC;
+  Result := FGC.RetrieveLiteral(TTopazXManagedObject(Result));
 end;
 
 function TTopazXVirtualMachine.CreateObjectBoolean(AValue: Boolean): Pointer;
 begin
   Result := TTopazXTypeBoolean(BasicTypeByKind(okBoolean)).CreateObject(AValue, True);
-  TTopazXManagedObject(Result).Collector := FGC;
+  Result := FGC.RetrieveLiteral(TTopazXManagedObject(Result));
 end;
 
 function TTopazXVirtualMachine.CreateRecordField(AName: UnicodeString; AType:

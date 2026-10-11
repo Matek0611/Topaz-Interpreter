@@ -57,6 +57,9 @@ type
     MenuBar: record
       &File, Edit, View, Code, Build, Window, Help: UnicodeString;
     end;
+    Windows: record
+      Editor, Messages, Output: UnicodeString;
+    end;
     &File: record
       NewModule, NewPackage: UnicodeString;
       Save, SaveAll, SaveAs: UnicodeString;
@@ -64,6 +67,12 @@ type
       Settings: UnicodeString;
       &Exit: UnicodeString;
     end;
+    Edit: record
+      Undo, Redo: UnicodeString;
+      Copy, Cut, Paste, Delete: UnicodeString;
+      SelectAll: UnicodeString;
+    end;
+
   end;
 
 var
@@ -219,6 +228,12 @@ begin
     Help := '&Help';
   end;
 
+  with TTUIStrings.Windows do begin
+    Editor := 'Editor';
+    Messages := 'Messages';
+    Output := 'Output';
+  end;
+
   with TTUIStrings.&File do begin
     NewModule := 'New &Module';
     NewPackage := 'New Packa&ge';
@@ -229,6 +244,16 @@ begin
     OpenRecent := 'Open &Recent';
     Settings := 'Se&ttings';
     &Exit := '&Exit';
+  end;
+
+  with TTUIStrings.Edit do begin
+    Undo := '&Undo';
+    Redo := '&Redo';
+    Copy := '&Copy';
+    Cut := 'Cu&t';
+    Paste := '&Paste';
+    Delete  := '&Delete';
+    SelectAll := 'Select &All';
   end;
 end;
 
@@ -341,6 +366,12 @@ begin
     Help := 'Po&moc';
   end;
 
+  with TTUIStrings.Windows do begin
+    Editor := 'Edytor';
+    Messages := 'Powiadomienia';
+    Output := 'Dane wyjściowe';
+  end;
+
   with TTUIStrings.&File do begin
     NewModule := 'Nowy &moduł';
     NewPackage := 'Nowy pa&kiet';
@@ -351,6 +382,16 @@ begin
     OpenRecent := 'Ostatnio &otwierane';
     Settings := 'U&stawienia';
     &Exit := '&Wyjdź';
+  end;
+
+  with TTUIStrings.Edit do begin
+    Undo := '&Cofnij';
+    Redo := '&Przywróć';
+    Copy := '&Kopiuj';
+    Cut := 'Wy&tnij';
+    Paste := '&Wklej';
+    Delete  := '&Usuń';
+    SelectAll := 'Zaznacz wsz&ystko';
   end;
 end;
 
