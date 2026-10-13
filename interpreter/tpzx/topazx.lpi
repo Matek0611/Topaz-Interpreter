@@ -172,7 +172,7 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="inc\topazx.menus.inc"/>
+        <Filename Value="inc\topazx.actions.inc"/>
         <IsPartOfProject Value="True"/>
       </Unit>
     </Units>
