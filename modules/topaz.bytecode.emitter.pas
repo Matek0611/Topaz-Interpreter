@@ -202,6 +202,7 @@ type
   end;
 
   TTopazXEmitterLocalsStackSnapshots = class(specialize TTopazXIdentifiersMap<TTopazXEmitterLocalsStackSnapshot>);
+  TTopazXEmitterUses = specialize TTopazObjectList<TTopazUseStatement>;
 
   { TTopazXEmitterExpressionResult }
 
@@ -224,6 +225,7 @@ type
   private
     FNames: TTopazXEmitterNames;
     FModuleLocalsStacks: TTopazXEmitterLocalsStackSnapshots;
+    FUses: TTopazXEmitterUses;
     FVM: TTopazVirtualMachineBase;
 
     procedure InitInternalNames;
@@ -318,6 +320,7 @@ type
 
     procedure Emit(AStatement: TTopazStatement; out ACode: TTopazXRuntimeCode;
       AModuleID: UInt32 = 0);
+    procedure ExecuteUse(AUseID, AModuleID: UInt32);
     function GetName(AHash: UInt32): TTopazSourceString; inline;
 
     property VM: TTopazVirtualMachineBase read FVM;
@@ -5119,17 +5122,39 @@ end;
 procedure TTopazXEmitter.AnalyzeUseDeclStatement(const AStmt: TTopazStatement;
   var AState: TTopazXEmitterState);
 var
-  Use: TTopazUseStatement absolute AStmt;
-  Nsp: array of UnicodeString = nil;
-  I, J: SizeInt;
-  Part: TTopazUseStatementPart;
+  VirtualCode: TTopazXVirtualCode;
 begin
+  AnalyzeDocPos(AStmt.StartPos, AState);
+
+  if FUses.Count > High(UInt32) then
+    raise ETopazRuntimeError.Create(Ord(recInvalidOperation), [], True);
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viUse;
+  VirtualCode.Destination := UInt32(FUses.Count);
+  UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+  FUses.Add(TTopazUseStatement(AStmt.Clone));
+  AState.AddVirtualCode(VirtualCode);
+end;
+
+procedure TTopazXEmitter.ExecuteUse(AUseID, AModuleID: UInt32);
+var
+  Use: TTopazUseStatement;
+  Part: TTopazUseStatementPart;
+  Nsp: array of UnicodeString = nil;
+  ImportNames, ImportAliases: array of UnicodeString;
+  I, J: SizeInt;
+  ImportAll: Boolean;
+begin
+  if QWord(AUseID) >= QWord(FUses.Count) then
+    raise ETopazRuntimeError.Create(Ord(recInvalidOperation), [], True);
+
+  Use := FUses[AUseID];
   for I := 0 to Use.Parts.Count - 1 do begin
     Part := Use.Parts[I];
 
     if Part.Kind <> spkPackage then begin
       SetLength(Nsp, Part.Namespace.Count);
-
       for J := Low(Nsp) to High(Nsp) do
         Nsp[J] := Part.Namespace[J].Term;
     end;
@@ -5137,13 +5162,34 @@ begin
     case Part.Kind of
       spkPackage:
         if not VM.ImportPackage(Part.Namespace.First.Term, Part.Path) then
-          raise ETopazRuntimeError.Create(Ord(recInvalidPackage), [Part.Namespace.First.Term], True);
+          raise ETopazRuntimeError.Create(Ord(recInvalidPackage),
+            [Part.Namespace.First.Term], True);
       spkModule:
-        if not VM.ImportModuleFromFile(Nsp, Part.Path, AState.ModuleID) then
+        if not VM.ImportModuleFromFile(Nsp, Part.Path, AModuleID) then
           raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
       spkNormal:
         if not VM.ImportModuleFromPackage(Nsp) then
           raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
+    end;
+
+    if Part.Elements.Count > 0 then begin
+      ImportAll := (Part.Elements.Count = 1) and
+        (Part.Elements[0].Key.Kind = stkAsterisk);
+      if ImportAll then begin
+        ImportNames := nil;
+        ImportAliases := nil;
+      end else begin
+        SetLength(ImportNames, Part.Elements.Count);
+        SetLength(ImportAliases, Part.Elements.Count);
+        for J := 0 to Part.Elements.Count - 1 do begin
+          ImportNames[J] := Part.Elements[J].Key.Term;
+          ImportAliases[J] := Part.Elements[J].Value.Term;
+        end;
+      end;
+
+      if not VM.ImportModuleNames(Nsp, ImportNames, ImportAliases, AModuleID,
+        ImportAll) then
+        raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
     end;
   end;
 end;
@@ -5193,6 +5239,7 @@ begin
   FVM := AVM;
   FNames := TTopazXEmitterNames.Create();
   FModuleLocalsStacks := TTopazXEmitterLocalsStackSnapshots.Create();
+  FUses := TTopazXEmitterUses.Create();
 
   InitInternalNames;
   InitTables;
@@ -5201,6 +5248,7 @@ end;
 destructor TTopazXEmitter.Destroy;
 begin
   FModuleLocalsStacks.Free;
+  FUses.Free;
   FNames.Free;
 
   inherited Destroy;
@@ -5247,4 +5295,3 @@ finalization
   BuildInTypes.Free;
 
 end.
-

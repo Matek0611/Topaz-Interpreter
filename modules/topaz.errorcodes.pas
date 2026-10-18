@@ -55,10 +55,28 @@ type
   TTUIStrings = class sealed
   public class var
     MenuBar: record
-      &File, Edit, View, Code, Build, Window, Help: UnicodeString;
+      &File, Edit, View, Run, Window, Help: UnicodeString;
     end;
     Windows: record
-      Editor, Messages, Output: UnicodeString;
+      Editor, Messages, Output, Debugger, DebuggerByteCode,
+        DebuggerVariables, DebuggerCallStack, DebuggerRuntime,
+        DebuggerFrame, DebuggerActiveFrame, DebuggerLocals,
+        DebuggerRegisters, DebuggerFullByteCodeDump, DebuggerPosition,
+        DebuggerCurrentInstruction, DebuggerBreakpoint,
+        DebuggerCurrentModule, DebuggerFile, DebuggerAsync,
+        DebuggerCriticalSection, DebuggerInstruction,
+        DebuggerStackFrameCount, DebuggerActiveStackFrame,
+        DebuggerSourcePosition, DebuggerFrameStateFormat,
+        DebuggerMainFrame, DebuggerNoActiveChunk, DebuggerArgumentStack,
+        DebuggerLoadedModules, DebuggerYes, DebuggerNo,
+        DebuggerStateInitial, DebuggerStateRunning,
+        DebuggerStateSuspended, DebuggerStateFinished,
+        DebuggerStateUnknown, DebuggerImported, DebuggerNone,
+        DebuggerEmpty, DebuggerNoStackFrames,
+        DebuggerNoStackFrameVariables, DebuggerUnassigned,
+        DebuggerMissingVariable, DebuggerAnyValue,
+        DebuggerFunctionValue, DebuggerUninitialized,
+        DebuggerUnknownValue: UnicodeString;
     end;
     &File: record
       NewModule, NewPackage: UnicodeString;
@@ -69,10 +87,44 @@ type
     end;
     Edit: record
       Undo, Redo: UnicodeString;
-      Copy, Cut, Paste, Delete: UnicodeString;
-      SelectAll: UnicodeString;
+      Copy, Cut, Paste, Delete, SelectAll, Find, Replace, FindNext,
+        ReplaceNext, ReplaceAll, SearchFor, ReplaceWith, Indent, Outdent,
+        FindMatchFound, FindMatchNotFound, ClearMessages,
+        CopyMessages: UnicodeString;
     end;
-
+    Settings: record
+      Language, LanguageTab, ThemesTab, English, Polish, SystemLanguage,
+        EditorTab, AppearanceTab, BehaviorTab,
+        ShowLineNumbers, SyntaxHighlighting, ShowStatusBar,
+        StatusLineFormat, ShowWindowBorderButtons,
+        EnableKeyboardMenu,
+        ConfirmModifiedTabClose,
+        EnableAutoSave, AutoSaveOverwrite, AutoSaveRecovery,
+          LightTheme, DarkTheme,
+          ThemeLight, ThemeDark, ThemeDracula, ThemeNord,
+        ThemeSolarizedLight, ThemeSolarizedDark, ThemeMonokai,
+        ThemeGruvboxLight, ThemeGruvboxDark, ThemeTokyoNight,
+        ThemeCatppuccinMocha, ThemeGitHubLight, ThemeGitHubDark,
+        ThemeOcean, ThemeForest, ThemeOneDark, ThemeOneLight, ThemeCobalt,
+        ThemeAyuDark, ThemeAyuLight, ThemeMaterial, ThemeEverforest,
+        ThemeSynthwave, ThemeNightOwl, ThemeHighContrast, Apply, Cancel:
+        UnicodeString;
+    end;
+    Confirmations: record
+      UnsavedTab, CloseWithoutSaving, CloseTab, ExitTitle,
+        ExitWithoutSaving, UnsavedTabExit, UnnamedTabExit: UnicodeString;
+    end;
+    Commands: record
+      Run, RunToCursor, Debug, MessagesPanel, CascadeWindows, MinimizeWindow,
+        MaximizeRestoreWindow, NextWindow, PreviousWindow,
+        RestoreMinimizedWindows, DebugContinue, DebugStep, About, Untitled,
+        RunCompleted: UnicodeString;
+    end;
+    Dialogs: record
+      OpenFile, SaveFile, FileName, Open, Save, Cancel: UnicodeString;
+      SelectFile, EnterFileName, FileNotFound, FileExistsOverwrite,
+        CannotListDirectory: UnicodeString;
+    end;
   end;
 
 var
@@ -84,7 +136,7 @@ var
   TopazRuntimeErrorNames: array[TTopazRuntimeErrorCode] of UnicodeString;
   TopazWarningNames: array[TTopazWarningCode] of UnicodeString;
 
-  TopazHelpInfo: array[0..20] of UnicodeString;
+  TopazHelpInfo: array[0..22] of UnicodeString;
 
   function GetSystemLanguage: UnicodeString;
   procedure TranslateErrorsRes(AName: UnicodeString = '');
@@ -204,12 +256,14 @@ begin
   TopazHelpInfo[12] := 'verbosity level';
   TopazHelpInfo[13] := 'Sets the verbosity level to one of the following: s/silent (no notifications), m/moderate (errors only), l/loud (all message types).';
   TopazHelpInfo[14] := 'Forces formatting of the virtual terminal.';
-  TopazHelpInfo[15] := 'In interactive mode, enables the console IDE interface.';
-  TopazHelpInfo[16] := 'Interprets the given Topaz source code (does not work in interactive mode).';
+  TopazHelpInfo[15] := 'Launches the terminal IDE.';
+  TopazHelpInfo[16] := 'Interprets the given Topaz source code, or opens it in a new editor tab when the terminal IDE is launched.';
   TopazHelpInfo[17] := 'code';
   TopazHelpInfo[18] := 'Displays basic information about Topaz and exits immediately.';
   TopazHelpInfo[19] := 'file';
   TopazHelpInfo[20] := 'Disassembles the compiled Topaz source code and writes it to file (when a file path is given) or displays it to the console (otherwise).';
+  TopazHelpInfo[21] := 'module file';
+  TopazHelpInfo[22] := 'Opens the specified module source file in a new editor tab when the terminal IDE is launched.';
 
   TopazHintDirectivesMessages[hdDeprecated] := 'Element "%s" is deprecated';
   TopazHintDirectivesMessages[hdExperimental] := 'Element "%s" is experimental';
@@ -222,16 +276,59 @@ begin
     &File := '&File';
     Edit := '&Edit';
     View := '&View';
-    Code := '&Code';
-    Build := '&Build';
+    Run := '&Run';
     Window := '&Window';
     Help := '&Help';
   end;
 
   with TTUIStrings.Windows do begin
-    Editor := 'Editor';
+    Editor := 'Source Code Editor';
     Messages := 'Messages';
     Output := 'Output';
+    Debugger := 'Debugger';
+    DebuggerByteCode := 'Bytecode';
+    DebuggerVariables := 'Variables';
+    DebuggerCallStack := 'Call Stack';
+    DebuggerRuntime := 'Runtime';
+    DebuggerFrame := 'Frame';
+    DebuggerActiveFrame := 'active';
+    DebuggerLocals := 'Locals and parameters';
+    DebuggerRegisters := 'Registers';
+    DebuggerFullByteCodeDump := 'Full bytecode dump';
+    DebuggerPosition := 'Position';
+    DebuggerCurrentInstruction := 'current instruction';
+    DebuggerBreakpoint := 'breakpoint';
+    DebuggerCurrentModule := 'Current module';
+    DebuggerFile := 'File';
+    DebuggerAsync := 'Async';
+    DebuggerCriticalSection := 'Critical section';
+    DebuggerInstruction := 'Instruction';
+    DebuggerStackFrameCount := 'Stack frame count';
+    DebuggerActiveStackFrame := 'Active stack frame';
+    DebuggerSourcePosition := 'Source position';
+    DebuggerFrameStateFormat := '  state=%s, source=%d:%d, register base=%d';
+    DebuggerMainFrame := 'Main frame';
+    DebuggerNoActiveChunk := '<no active chunk>';
+    DebuggerArgumentStack := 'Argument stack';
+    DebuggerLoadedModules := 'Loaded modules';
+    DebuggerYes := 'yes';
+    DebuggerNo := 'no';
+    DebuggerStateInitial := 'initial';
+    DebuggerStateRunning := 'running';
+    DebuggerStateSuspended := 'suspended';
+    DebuggerStateFinished := 'finished';
+    DebuggerStateUnknown := 'unknown';
+    DebuggerImported := '[imported]';
+    DebuggerNone := '<none>';
+    DebuggerEmpty := '<empty>';
+    DebuggerNoStackFrames := '<no stack frames>';
+    DebuggerNoStackFrameVariables := '<no stack frame variables>';
+    DebuggerUnassigned := '<unassigned>';
+    DebuggerMissingVariable := '<missing variable>';
+    DebuggerAnyValue := '<any>';
+    DebuggerFunctionValue := '<function>';
+    DebuggerUninitialized := '<uninitialized>';
+    DebuggerUnknownValue := '<unknown>';
   end;
 
   with TTUIStrings.&File do begin
@@ -254,6 +351,112 @@ begin
     Paste := '&Paste';
     Delete  := '&Delete';
     SelectAll := 'Select &All';
+    Find := '&Find';
+    Replace := '&Replace';
+    FindNext := 'Find &Next';
+    ReplaceNext := 'Replace &Next';
+    ReplaceAll := 'Replace &All';
+    SearchFor := 'Find:';
+    ReplaceWith := 'Replace with:';
+    FindMatchFound := 'Match found.';
+    FindMatchNotFound := 'No match found.';
+    Indent := '&Indent';
+    Outdent := '&Outdent';
+    ClearMessages := '&Clear';
+    CopyMessages := '&Copy all';
+  end;
+
+  with TTUIStrings.Settings do begin
+    Language := '&Language';
+    LanguageTab := 'Language';
+    ThemesTab := 'Themes';
+    EditorTab := 'Editor';
+    AppearanceTab := 'Appearance';
+    BehaviorTab := 'Behavior';
+    ShowLineNumbers := 'Show line numbers';
+    SyntaxHighlighting := 'Syntax highlighting';
+    ShowStatusBar := 'Show editor status bar';
+    StatusLineFormat := 'Line %d, Column %d';
+    ShowWindowBorderButtons := 'Show window border buttons';
+    EnableKeyboardMenu := 'Enable keyboard menu access';
+    ConfirmModifiedTabClose := 'Confirm closing modified tabs';
+    EnableAutoSave := 'Enable autosave (2 seconds after editing)';
+    AutoSaveOverwrite := 'Overwrite source file';
+    AutoSaveRecovery := 'Write a recovery copy';
+    English := 'English';
+    Polish := 'Polski';
+    SystemLanguage := 'System default';
+    ThemeLight := 'Light';
+    ThemeDark := 'Dark';
+    LightTheme := ThemeLight;
+    DarkTheme := ThemeDark;
+    ThemeDracula := 'Dracula';
+    ThemeNord := 'Nord';
+    ThemeSolarizedLight := 'Solarized Light';
+    ThemeSolarizedDark := 'Solarized Dark';
+    ThemeMonokai := 'Monokai';
+    ThemeGruvboxLight := 'Gruvbox Light';
+    ThemeGruvboxDark := 'Gruvbox Dark';
+    ThemeTokyoNight := 'Tokyo Night';
+    ThemeCatppuccinMocha := 'Catppuccin Mocha';
+    ThemeGitHubLight := 'GitHub Light';
+    ThemeGitHubDark := 'GitHub Dark';
+    ThemeOcean := 'Ocean';
+    ThemeForest := 'Forest';
+    ThemeOneDark := 'One Dark';
+    ThemeOneLight := 'One Light';
+    ThemeCobalt := 'Cobalt';
+    ThemeAyuDark := 'Ayu Dark';
+    ThemeAyuLight := 'Ayu Light';
+    ThemeMaterial := 'Material';
+    ThemeEverforest := 'Everforest';
+    ThemeSynthwave := 'Synthwave';
+    ThemeNightOwl := 'Night Owl';
+    ThemeHighContrast := 'High Contrast';
+    Apply := '&Apply';
+    Cancel := '&Cancel';
+  end;
+
+  with TTUIStrings.Confirmations do begin
+    UnsavedTab := 'This tab has unsaved changes.';
+    CloseWithoutSaving := 'Close without saving';
+    CloseTab := 'Close tab?';
+    ExitTitle := 'Exit Topaz?';
+    ExitWithoutSaving := 'Exit without saving';
+    UnsavedTabExit := 'The tab "%s" has unsaved changes. Exit without saving?';
+    UnnamedTabExit := 'The tab "%s" has no file name. Exit without saving?';
+  end;
+
+  with TTUIStrings.Commands do begin
+    Run := '&Run';
+    RunToCursor := 'Run to &Cursor';
+    Debug := '&Debug';
+    MessagesPanel := '&Messages Panel';
+    CascadeWindows := '&Cascade Windows';
+    MinimizeWindow := '&Minimize Window';
+    MaximizeRestoreWindow := 'Ma&ximize/Restore Window';
+    NextWindow := '&Next Window';
+    PreviousWindow := '&Previous Window';
+    RestoreMinimizedWindows := '&Restore Minimized Window';
+    DebugContinue := '&Continue';
+    DebugStep := '&Step';
+    About := '&About Topaz';
+    Untitled := 'Untitled';
+    RunCompleted := 'Run completed.';
+  end;
+
+  with TTUIStrings.Dialogs do begin
+    OpenFile := 'Open File';
+    SaveFile := 'Save File';
+    FileName := 'File Name:';
+    Open := 'Open';
+    Save := 'Save';
+    Cancel := 'Cancel';
+    SelectFile := 'Select a file or enter a file name.';
+    EnterFileName := 'Enter a file name.';
+    FileNotFound := 'File not found: %s';
+    FileExistsOverwrite := 'File exists; press Save again to overwrite.';
+    CannotListDirectory := 'Cannot list directory: %s';
   end;
 end;
 
@@ -342,12 +545,14 @@ begin
   TopazHelpInfo[12] := 'poziom gadatliwości';
   TopazHelpInfo[13] := 'Ustawia poziom gadatliwości na jeden z podanych: s/silent (brak powiadomień), m/moderate (tylko błędy), l/loud (wszystkie typy komunikatów).';
   TopazHelpInfo[14] := 'Wymusza formatowanie wirtualnego terminala.';
-  TopazHelpInfo[15] := 'W trybie interaktywnym włącza konsolowy interfejs IDE.';
-  TopazHelpInfo[16] := 'Interpretuje podany kod źródłowy Topaza (nie działa w trybie interaktywnym).';
+  TopazHelpInfo[15] := 'Uruchamia terminalowe środowisko IDE.';
+  TopazHelpInfo[16] := 'Interpretuje podany kod źródłowy Topaza lub otwiera go w nowej karcie edytora po uruchomieniu terminalowego IDE.';
   TopazHelpInfo[17] := 'kod';
   TopazHelpInfo[18] := 'Wyświetla podstawowe informacje o Topazie i natychmiast kończy działanie.';
   TopazHelpInfo[19] := 'plik';
   TopazHelpInfo[20] := 'Wykonuje dezasemblację skompilowanego kodu źródłowego Topaza i zapisuje go do pliku (jeśli podano ścieżkę do pliku) lub wyświetla na konsoli (w przeciwnym wypadku).';
+  TopazHelpInfo[21] := 'plik modułu';
+  TopazHelpInfo[22] := 'Otwiera wskazany plik źródłowy modułu w nowej karcie edytora po uruchomieniu terminalowego IDE.';
 
   TopazHintDirectivesMessages[hdDeprecated] := 'Element „%s” jest przestarzały';
   TopazHintDirectivesMessages[hdExperimental] := 'Element „%s” jest eksperymentalny';
@@ -360,16 +565,60 @@ begin
     &File := '&Plik';
     Edit := '&Edycja';
     View := '&Widok';
-    Code := '&Kod';
-    Build := '&Budowanie';
+    Run := '&Uruchom';
     Window := '&Okno';
     Help := 'Po&moc';
   end;
 
   with TTUIStrings.Windows do begin
-    Editor := 'Edytor';
+    Editor := 'Edytor kodu źródłowego';
     Messages := 'Powiadomienia';
     Output := 'Dane wyjściowe';
+    Debugger := 'Odpluskiwacz';
+    DebuggerByteCode := 'Kod bajtowy';
+    DebuggerVariables := 'Zmienne';
+    DebuggerCallStack := 'Stos wywołań';
+    DebuggerRuntime := 'Środowisko';
+    DebuggerFrame := 'Ramka';
+    DebuggerActiveFrame := 'aktywna';
+    DebuggerLocals := 'Zmienne lokalne i parametry';
+    DebuggerRegisters := 'Rejestry';
+    DebuggerFullByteCodeDump := 'Pełny zrzut kodu bajtowego';
+    DebuggerPosition := 'Pozycja';
+    DebuggerCurrentInstruction := 'bieżąca instrukcja';
+    DebuggerBreakpoint := 'punkt przerwania';
+    DebuggerCurrentModule := 'Bieżący moduł';
+    DebuggerFile := 'Plik';
+    DebuggerAsync := 'Asynchroniczność';
+    DebuggerCriticalSection := 'Sekcja krytyczna';
+    DebuggerInstruction := 'Instrukcja';
+    DebuggerStackFrameCount := 'Liczba ramek stosu';
+    DebuggerActiveStackFrame := 'Aktywna ramka stosu';
+    DebuggerSourcePosition := 'Pozycja źródłowa';
+    DebuggerFrameStateFormat :=
+      '  stan=%s, źródło=%d:%d, początek rejestrów=%d';
+    DebuggerMainFrame := 'Ramka główna';
+    DebuggerNoActiveChunk := '<brak aktywnego fragmentu>';
+    DebuggerArgumentStack := 'Stos argumentów';
+    DebuggerLoadedModules := 'Załadowane moduły';
+    DebuggerYes := 'tak';
+    DebuggerNo := 'nie';
+    DebuggerStateInitial := 'początkowy';
+    DebuggerStateRunning := 'działający';
+    DebuggerStateSuspended := 'wstrzymany';
+    DebuggerStateFinished := 'zakończony';
+    DebuggerStateUnknown := 'nieznany';
+    DebuggerImported := '[zaimportowany]';
+    DebuggerNone := '<brak>';
+    DebuggerEmpty := '<pusty>';
+    DebuggerNoStackFrames := '<brak ramek stosu>';
+    DebuggerNoStackFrameVariables := '<brak zmiennych ramek stosu>';
+    DebuggerUnassigned := '<nieprzypisany>';
+    DebuggerMissingVariable := '<brak zmiennej>';
+    DebuggerAnyValue := '<dowolny>';
+    DebuggerFunctionValue := '<funkcja>';
+    DebuggerUninitialized := '<niezainicjalizowany>';
+    DebuggerUnknownValue := '<nieznany>';
   end;
 
   with TTUIStrings.&File do begin
@@ -392,6 +641,112 @@ begin
     Paste := '&Wklej';
     Delete  := '&Usuń';
     SelectAll := 'Zaznacz wsz&ystko';
+    Find := '&Znajdź';
+    Replace := '&Zamień';
+    FindNext := 'Znajdź &następny';
+    ReplaceNext := 'Zamień &następny';
+    ReplaceAll := 'Zamień &wszystko';
+    SearchFor := 'Znajdź:';
+    ReplaceWith := 'Zamień na:';
+    FindMatchFound := 'Znaleziono dopasowanie.';
+    FindMatchNotFound := 'Nie znaleziono dopasowania.';
+    Indent := '&Wcięcie';
+    Outdent := '&Usuń wcięcie';
+    ClearMessages := '&Wyczyść';
+    CopyMessages := '&Kopiuj wszystko';
+  end;
+
+  with TTUIStrings.Settings do begin
+    Language := '&Język';
+    LanguageTab := 'Język';
+    ThemesTab := 'Motywy';
+    EditorTab := 'Edytor';
+    AppearanceTab := 'Wygląd';
+    BehaviorTab := 'Zachowanie';
+    ShowLineNumbers := 'Pokaż numery wierszy';
+    SyntaxHighlighting := 'Kolorowanie składni';
+    ShowStatusBar := 'Pokaż pasek stanu edytora';
+    StatusLineFormat := 'Wiersz %d, kolumna %d';
+    ShowWindowBorderButtons := 'Pokaż przyciski obramowania okien';
+    EnableKeyboardMenu := 'Włącz obsługę menu klawiaturą';
+    ConfirmModifiedTabClose := 'Potwierdzaj zamykanie zmienionych kart';
+    EnableAutoSave := 'Włącz automatyczny zapis (2 sekundy po edycji)';
+    AutoSaveOverwrite := 'Nadpisz plik źródłowy';
+    AutoSaveRecovery := 'Zapisz kopię odzyskiwania';
+    English := 'English';
+    Polish := 'Polski';
+    SystemLanguage := 'Domyślny systemu';
+    ThemeLight := 'Jasny';
+    ThemeDark := 'Ciemny';
+    LightTheme := ThemeLight;
+    DarkTheme := ThemeDark;
+    ThemeDracula := 'Drakula';
+    ThemeNord := 'Nord';
+    ThemeSolarizedLight := 'Solaryzowany jasny';
+    ThemeSolarizedDark := 'Solaryzowany ciemny';
+    ThemeMonokai := 'Monokai';
+    ThemeGruvboxLight := 'Gruvbox jasny';
+    ThemeGruvboxDark := 'Gruvbox ciemny';
+    ThemeTokyoNight := 'Tokyo Night';
+    ThemeCatppuccinMocha := 'Catppuccin Mocha';
+    ThemeGitHubLight := 'GitHub jasny';
+    ThemeGitHubDark := 'GitHub ciemny';
+    ThemeOcean := 'Ocean';
+    ThemeForest := 'Forest';
+    ThemeOneDark := 'One Dark';
+    ThemeOneLight := 'One Light';
+    ThemeCobalt := 'Kobalt';
+    ThemeAyuDark := 'Ayu ciemny';
+    ThemeAyuLight := 'Ayu jasny';
+    ThemeMaterial := 'Material';
+    ThemeEverforest := 'Everforest';
+    ThemeSynthwave := 'Synthwave';
+    ThemeNightOwl := 'Night Owl';
+    ThemeHighContrast := 'Wysoki kontrast';
+    Apply := '&Zastosuj';
+    Cancel := '&Anuluj';
+  end;
+
+  with TTUIStrings.Confirmations do begin
+    UnsavedTab := 'Ta karta zawiera niezapisane zmiany.';
+    CloseWithoutSaving := 'Zamknij bez zapisywania';
+    CloseTab := 'Zamknąć kartę?';
+    ExitTitle := 'Zamknąć Topaz?';
+    ExitWithoutSaving := 'Zamknij bez zapisywania';
+    UnsavedTabExit := 'Karta "%s" zawiera niezapisane zmiany. Zamknąć bez zapisywania?';
+    UnnamedTabExit := 'Karta "%s" nie ma nazwy pliku. Zamknąć bez zapisywania?';
+  end;
+
+  with TTUIStrings.Commands do begin
+    Run := '&Uruchom';
+    RunToCursor := 'Uruchom do &kursora';
+    Debug := '&Debuguj';
+    MessagesPanel := 'Panel &powiadomień';
+    CascadeWindows := '&Kaskaduj okna';
+    MinimizeWindow := '&Minimalizuj okno';
+    MaximizeRestoreWindow := 'Ma&ksymalizuj/przywróć okno';
+    NextWindow := '&Następne okno';
+    PreviousWindow := '&Poprzednie okno';
+    RestoreMinimizedWindows := '&Przywróć zminimalizowane okno';
+    DebugContinue := '&Kontynuuj';
+    DebugStep := '&Zrób krok';
+    About := '&O Topazie';
+    Untitled := 'Bez tytułu';
+    RunCompleted := 'Uruchomiono pomyślnie.';
+  end;
+
+  with TTUIStrings.Dialogs do begin
+    OpenFile := 'Otwórz plik';
+    SaveFile := 'Zapisz plik';
+    FileName := 'Nazwa pliku:';
+    Open := 'Otwórz';
+    Save := 'Zapisz';
+    Cancel := 'Anuluj';
+    SelectFile := 'Wybierz plik lub wpisz jego nazwę.';
+    EnterFileName := 'Wpisz nazwę pliku.';
+    FileNotFound := 'Nie znaleziono pliku: %s';
+    FileExistsOverwrite := 'Plik istnieje; naciśnij Zapisz ponownie, aby go zastąpić.';
+    CannotListDirectory := 'Nie można wyświetlić zawartości folderu: %s';
   end;
 end;
 
@@ -447,4 +802,3 @@ initialization
   TranslateErrorsResSYSTEM;
 
 end.
-

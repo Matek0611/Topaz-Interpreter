@@ -822,6 +822,7 @@ procedure TTopazUIApplication.Run;
 var
   event: NSEvent;
 begin
+  Terminated := False;
   while not Terminated and GetsEvent(event) do begin
     if Length(Windows) < 1 then
       break;
@@ -842,4 +843,3 @@ begin
     NSApp.updateWindows;
   end;
 end;
-

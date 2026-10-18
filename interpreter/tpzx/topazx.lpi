@@ -208,6 +208,9 @@
       <Item>
         <Name Value="ETopazExit"/>
       </Item>
+      <Item>
+        <Name Value="ETopazLexerError"/>
+      </Item>
     </Exceptions>
   </Debugging>
 </CONFIG>

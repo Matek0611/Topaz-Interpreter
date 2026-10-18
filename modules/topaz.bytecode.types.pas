@@ -39,7 +39,8 @@ type
     viJump, viJumpF, viJumpT, viJumpNil,
     viStop, viExit, viReturn, viYield,
     viCall, viMapCall,
-    viFuncDecl, viFuncImpl, viFuncAddr, viFuncExt, viFuncHint, viFuncAttr
+    viFuncDecl, viFuncImpl, viFuncAddr, viFuncExt, viFuncHint, viFuncAttr,
+    viUse
 
     //vcTrye, vcTryl,
     //vcGet,
@@ -285,6 +286,8 @@ type
     function ImportModuleFromPackage(ANamespace: array of UnicodeString): Boolean; virtual;
     function ImportModuleFromFile(ANamespace: array of UnicodeString;
       APath: UnicodeString; AModuleID: UInt32 = 0): Boolean; virtual;
+    function ImportModuleNames(ANamespace, ANames, AAliases: array of UnicodeString;
+      AModuleID: UInt32; AImportAll: Boolean = False): Boolean; virtual;
 
     property FunctionPrototype[const AID: UInt64]: PTopazFunctionPrototype read GetFunctionPrototype write SetFunctionPrototype;
     property OptimizationLevel: TTopazOptimizationLevel read FOptimizationLevel write FOptimizationLevel;
@@ -505,6 +508,8 @@ begin
         Result += AddrToString(msSecondSource) + '/' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
       viFuncHint:
         Result += AddrToString(msDestination) + ': [' + ImmToString(rmReference) + ']';
+      viUse:
+        Result += AddrToString(msDestination);
       viNop, viPopSF, viCSe, viCSl, viExit, viReturn: {...};
       else raise Exception.Create('');
     end;
@@ -1016,6 +1021,13 @@ begin
   Result := False;
 end;
 
+function TTopazVirtualMachineBase.ImportModuleNames(ANamespace, ANames,
+  AAliases: array of UnicodeString; AModuleID: UInt32;
+  AImportAll: Boolean): Boolean;
+begin
+  Result := False;
+end;
+
 { TTopazStackStrace }
 
 procedure TTopazStackStrace.Push(AVM: TTopazVirtualMachineBase; AState: Pointer);
@@ -1052,4 +1064,3 @@ begin
 end;
 
 end.
-

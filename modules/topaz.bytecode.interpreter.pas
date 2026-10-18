@@ -1387,6 +1387,9 @@ type
       AValue: TTopazXObject); inline;
   end;
 
+  TTopazXImportedVariables = specialize TTopazXIdentifiersMap<TTopazXAnyVariable>;
+  TTopazXImportedTypes = specialize TTopazXIdentifiersMap<TTopazXType>;
+
   { TTopazXRegisters }
   {
     R0..Rn (n = 2^8 by default per function) - Topaz objects stored in registers
@@ -1680,6 +1683,8 @@ type
     FLocation: TTopazSourceString;
     FModuleObject: TTopazXObject;
     FGlobals: TTopazXVarConstMap;
+    FImportedGlobals: TTopazXImportedVariables;
+    FImportedTypes: TTopazXImportedTypes;
     FTypes: TTopazXTypes;
     FVM: TTopazXVirtualMachine;
   public
@@ -1698,6 +1703,8 @@ type
     property AliasHash: UInt32 read FAliasHash;
     property Types: TTopazXTypes read FTypes;
     property Globals: TTopazXVarConstMap read FGlobals;
+    property ImportedGlobals: TTopazXImportedVariables read FImportedGlobals;
+    property ImportedTypes: TTopazXImportedTypes read FImportedTypes;
     property ModuleObject: TTopazXObject read FModuleObject;
   end;
 
@@ -1851,6 +1858,7 @@ type
     procedure PerformNEWMAPARGS(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWEVENT(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformEVENTIMPL(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformUSE(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformPUSHSF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformPOPSF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformCSE(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -1951,6 +1959,8 @@ type
     function ImportModuleFromPackage(ANamespace: array of UnicodeString): Boolean; override;
     function ImportModuleFromFile(ANamespace: array of UnicodeString;
       APath: UnicodeString; AModuleID: UInt32 = 0): Boolean; override;
+    function ImportModuleNames(ANamespace, ANames, AAliases: array of UnicodeString;
+      AModuleID: UInt32; AImportAll: Boolean): Boolean; override;
 
     property GlobalVarConst: TTopazXVarConstMap read FGlobalVarConst;
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
@@ -8821,6 +8831,7 @@ begin
   FLocation := ALocation;
   FAliasHash := Hash(AAliasName);
   FTypes := TTopazXTypes.Create;
+  FImportedTypes := TTopazXImportedTypes.Create;
 
   FMainFrame := TTopazXStackFrame.Create(FVM, nil);
   FMainFrame.Collector := FVM.GC;
@@ -8828,6 +8839,7 @@ begin
   FVM.GC.AddRoot(FMainFrame);
 
   FGlobals := TTopazXVarConstMap.Create(FVM);
+  FImportedGlobals := TTopazXImportedVariables.Create;
 
   FModuleObject := TTopazXTypeModule(FVM.BasicTypeByKind(okModule)).CreateModuleObject(Self);
 end;
@@ -8835,6 +8847,7 @@ end;
 destructor TTopazXModule.Destroy;
 begin
   FTypes.Free;
+  FImportedTypes.Free;
 
   inherited Destroy;
 end;
@@ -8863,12 +8876,15 @@ begin
 
   if Assigned(FGlobals) then
     FGlobals.Free;
+  if Assigned(FImportedGlobals) then
+    FImportedGlobals.Free;
 
   if Assigned(FMainFrame) then
     FVM.GC.RemoveRoot(FMainFrame);
 
   FModuleObject := nil;
   FGlobals := nil;
+  FImportedGlobals := nil;
   FMainFrame := nil;
 end;
 
@@ -9009,7 +9025,9 @@ end;
 function TTopazXVirtualMachine.InternalGetVarConst(
   var AState: TTopazXVirtualMachineRunState; AID: UInt32): TTopazXAnyVariable;
 begin
-  if not Modules[AState.CurrentModule].Globals.FindOnly(AID, Result) and not GlobalVarConst.FindOnly(AID, Result) then
+  if not Modules[AState.CurrentModule].Globals.FindOnly(AID, Result) and
+     not Modules[AState.CurrentModule].ImportedGlobals.FindOnly(AID, Result) and
+     not GlobalVarConst.FindOnly(AID, Result) then
     InternalRaiseTopazException(AState, recUnknownIdentifier, [TTopazXEmitter(AState.Emmiter).GetName(AID)]);
 
   ReportHints(Result.HintDirectivesKinds, Result.Name, AState.FileName, Result.FHintDirectives, AState.ActiveStackFrame.Chunk.SourcePos);
@@ -9042,6 +9060,9 @@ begin
   Result := nil;
 
   if Modules[AState.CurrentModule].Types.FindOnly(AID, Result) then
+    exit;
+
+  if Modules[AState.CurrentModule].ImportedTypes.FindOnly(AID, Result) then
     exit;
 
   for i := High(AState.LoadedModules) downto Low(AState.LoadedModules) do
@@ -9987,6 +10008,13 @@ begin
   // in newevent
 end;
 
+procedure TTopazXVirtualMachine.PerformUSE(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  TTopazXEmitter(AState.Emmiter).ExecuteUse(
+    AState.Code[AState.Position].Destination, AState.CurrentModule);
+end;
+
 procedure TTopazXVirtualMachine.PerformPUSHSF(
   var AState: TTopazXVirtualMachineRunState);
 var
@@ -10163,6 +10191,14 @@ var
   TypPtr: Pointer = nil;
   EvTyp: TTopazXTypeEvent = nil;
 
+  procedure CreateTypeInstance(ATyp: TTopazXType);
+  begin
+    Obj := TTopazXObject.New(Self, ATyp);
+    if Obj.CoreObjectKind in [okRecord, okUnion] then
+      RunCode(TTopazXTypeRecord(Obj.Typ.WithoutAlias).ConstructorCode,
+        AState.FileName, AState.SourceCode, AState.Emmiter);
+  end;
+
   procedure TryEventCall;
   begin
     EvTyp := TTopazXTypeEvent(Obj.Typ.WithoutAlias);
@@ -10183,11 +10219,12 @@ begin
       TypPtr := GetType(AState.CurrentModule, AState.Code[AState.Position].Source.First);
 
       if Assigned(TypPtr) then begin
-        if (AState.Code[AState.Position].Instruction = viMapCall) or (Length(Args) <> 1) or not Args[0].PerformCast(TTopazXType(TypPtr), Obj) then
+        if Length(Args) = 0 then
+          CreateTypeInstance(TTopazXType(TypPtr))
+        else if (AState.Code[AState.Position].Instruction = viMapCall) or
+          (Length(Args) <> 1) or
+          not Args[0].PerformCast(TTopazXType(TypPtr), Obj) then
           InternalRaiseTopazException(AState, recInvalidTypeCast, [TTopazXType(TypPtr).Name]);
-
-        if Obj.CoreObjectKind in [okRecord, okUnion] then
-          RunCode(TTopazXTypeRecord(Obj.Typ.WithoutAlias).ConstructorCode, AState.FileName, AState.SourceCode, AState.Emmiter);
 
         InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
         InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
@@ -10212,7 +10249,7 @@ begin
         FuncOvld := Obj.Typ.GetPropertyIndexer(Obj, True)
       else case Obj.CoreObjectKind of
         okType: begin
-          Obj := TTopazXObject.Create(TTopazXType(Obj.Data), False);  // todo constructor args
+          CreateTypeInstance(TTopazXType(Obj.Data));
 
           InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], Obj);
           InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
@@ -10375,6 +10412,7 @@ begin
   InstructionMethods[viNewMapArgs] := @PerformNEWMAPARGS;
   InstructionMethods[viNewEvent] := @PerformNEWEVENT;
   InstructionMethods[viEventImpl] := @PerformEVENTIMPL;
+  InstructionMethods[viUse] := @PerformUSE;
   InstructionMethods[viPushSF] := @PerformPUSHSF;
   InstructionMethods[viPopSF] := @PerformPOPSF;
   InstructionMethods[viCSe] := @PerformCSE;
@@ -11111,7 +11149,8 @@ function TTopazXVirtualMachine.HasType(AModuleID, ATypeID: UInt32): Boolean;
 var
   M: TTopazXModule;
 begin
-  Result := FModules.FindOnly(AModuleID, M) and M.Types.FindOnly(ATypeID);
+  Result := FModules.FindOnly(AModuleID, M) and
+    (M.Types.FindOnly(ATypeID) or M.ImportedTypes.FindOnly(ATypeID));
 end;
 
 function TTopazXVirtualMachine.GetGlobalType(AID: UInt32): Pointer;
@@ -11125,8 +11164,11 @@ var
 begin
   Result := nil;
 
-  if FModules.FindOnly(AModuleID, M) then
+  if FModules.FindOnly(AModuleID, M) then begin
     Result := M.Types.Find(AID);
+    if not Assigned(Result) then
+      Result := M.ImportedTypes.Find(AID);
+  end;
 
   if not Assigned(Result) then
     Result := GetGlobalType(AID);
@@ -11333,9 +11375,22 @@ function TTopazXVirtualMachine.ImportModuleFromPackage(
 var
   I: SizeInt;
   Pkg, Src, MName, FName: TTopazSourceString;
+  Module: TTopazXModule;
 begin
   Pkg := TopazUpperCase(ANamespace[0]);
-  Result := FModules.FindOnly(Hash(Pkg));
+
+  MName := '';
+  for I := Low(ANamespace) to High(ANamespace) do begin
+    MName += TopazUpperCase(ANamespace[I]);
+    if I < High(ANamespace) then
+      MName += '.';
+  end;
+
+  if FModules.FindOnly(Hash(MName), Module) then
+    exit(True);
+
+  if not FModules.FindOnly(Hash(Pkg)) then
+    exit(False);
 
   MName := '';
   for I := 1 to High(ANamespace) do begin
@@ -11344,7 +11399,8 @@ begin
       MName += '.';
   end;
 
-  if Result and FPackages.LoadModuleSource(Pkg, MName, FName, Src) then
+  Result := FPackages.LoadModuleSource(Pkg, MName, FName, Src);
+  if Result then
     LoadModule(ANamespace, FName, Src);
 end;
 
@@ -11392,6 +11448,69 @@ begin
   end;
 
   LoadModule(ANamespace, FileName, Src);
+end;
+
+function TTopazXVirtualMachine.ImportModuleNames(ANamespace, ANames,
+  AAliases: array of UnicodeString; AModuleID: UInt32;
+  AImportAll: Boolean): Boolean;
+var
+  I: SizeInt;
+  ModuleName, SourceName, AliasName: UnicodeString;
+  SourceModule, TargetModule: TTopazXModule;
+  Variable: TTopazXAnyVariable;
+  Typ: TTopazXType;
+  VariableIterator: TTopazXVarConstMap.TTopazHashMapIterator;
+  TypeIterator: TTopazXTypes.TTopazHashMapIterator;
+begin
+  Result := False;
+  if (Length(ANamespace) = 0) or
+     ((not AImportAll) and (Length(ANames) <> Length(AAliases))) then
+    exit;
+
+  ModuleName := '';
+  for I := Low(ANamespace) to High(ANamespace) do begin
+    if I > Low(ANamespace) then
+      ModuleName += '.';
+    ModuleName += TopazUpperCase(ANamespace[I]);
+  end;
+
+  if not FModules.FindOnly(Hash(ModuleName), SourceModule) or
+     not FModules.FindOnly(AModuleID, TargetModule) then
+    exit;
+
+  if AImportAll then begin
+    VariableIterator := SourceModule.Globals.First;
+    while VariableIterator.IsPresent do begin
+      TargetModule.ImportedGlobals[VariableIterator.Node^.Key] :=
+        VariableIterator.Node^.Value;
+      VariableIterator.Next;
+    end;
+
+    TypeIterator := SourceModule.Types.First;
+    while TypeIterator.IsPresent do begin
+      TargetModule.ImportedTypes[TypeIterator.Node^.Key] :=
+        TypeIterator.Node^.Value;
+      TypeIterator.Next;
+    end;
+
+    exit(True);
+  end;
+
+  for I := Low(ANames) to High(ANames) do begin
+    SourceName := TopazUpperCase(ANames[I]);
+    AliasName := TopazUpperCase(AAliases[I]);
+    if AliasName = '' then
+      AliasName := SourceName;
+
+    if SourceModule.Globals.FindOnly(Hash(SourceName), Variable) then
+      TargetModule.ImportedGlobals[Hash(AliasName)] := Variable
+    else if SourceModule.Types.FindOnly(Hash(SourceName), Typ) then
+      TargetModule.ImportedTypes[Hash(AliasName)] := Typ
+    else
+      raise ETopazRuntimeError.Create(Ord(recUnknownIdentifier), [SourceName], True);
+  end;
+
+  Result := True;
 end;
 
 { TTopazXVirtualMachineDebugState }
@@ -11664,4 +11783,3 @@ finalization
   DefaultAutoType.Free;
 
 end.
-

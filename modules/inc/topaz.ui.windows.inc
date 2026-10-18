@@ -7714,20 +7714,13 @@ begin
     end;
     WM_DESTROY: begin
       Self^.Base.SendEvent(TTopazUIEvent.Create(uieDestroy, Self));
-
-      if Assigned(Self^.Application) and (Self^.Application^.VisibleWindows <= 0) then
-        PostQuitMessage(0);
-
       exit(0);
     end;
     WM_CLOSE: begin
       ShowWindow(AHandle, SW_HIDE);
 
-      if Assigned(Self^.Application) then begin
+      if Assigned(Self^.Application) then
         InterlockedDecrement64(Self^.Application^.VisibleWindows);
-        if Self^.Application^.VisibleWindows <= 0 then
-          PostQuitMessage(0);
-      end;
 
       if Self^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, Self, @FullExit)) and FullExit then
         DestroyWindow(Self^.Base.Handle);
@@ -8743,17 +8736,35 @@ end;
 procedure TTopazUIApplication.Run;
 var
   Message: TMSG;
+
+  function HasVisibleWindows: Boolean;
+  var
+    I: SizeInt;
+  begin
+    for I := Low(Windows) to High(Windows) do
+      if Assigned(Windows[I]) and IsWindowVisible(Windows[I]^.Base.Handle) then
+        exit(True);
+
+    Result := False;
+  end;
+
 begin
   if Running then
     exit;
 
+  while PeekMessageW(Message{%H-}, 0, WM_QUIT, WM_QUIT, PM_REMOVE) do
+  begin
+  end;
+
+  Terminated := False;
   Running := True;
   try
-    while not Terminated and (VisibleWindows > 0) and GetMessageW(Message{%H-}, 0, 0, 0) and (Length(Windows) > 0) do begin
+    while not Terminated and HasVisibleWindows and
+      GetMessageW(Message{%H-}, 0, 0, 0) and (Length(Windows) > 0) do begin
       TranslateMessage(Message);
       DispatchMessageW(Message);
 
-      if Terminated or (VisibleWindows <= 0) or (Length(Windows) = 0) then
+      if Terminated or not HasVisibleWindows or (Length(Windows) = 0) then
         break;
 
       Animations.Update;
@@ -8786,4 +8797,3 @@ procedure TTopazUIApplication.Terminate;
 begin
   Terminated := True;
 end;
-

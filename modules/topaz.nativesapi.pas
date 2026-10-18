@@ -67,6 +67,9 @@ type
 
   TTopazConsoleColorLevel = (cclNone, ccl16, ccl256, cclTrueColor);
 
+  TTopazConsoleReadCharEvent = function: UnicodeChar of object;
+  TTopazConsoleWriteEvent = procedure(const AText: UnicodeString) of object;
+
 var
   TOPAZ_DEFAULT_PACKAGES_PATH: UnicodeString = '../packages' + DirectorySeparator;
 
@@ -74,6 +77,11 @@ var
   TopazArguments: array of UnicodeString;
 
   TopazHashSeed: array[0..1] of UInt64;
+
+threadvar
+  TopazConsoleReadCharHandler: TTopazConsoleReadCharEvent;
+  TopazConsoleWriteHandler: TTopazConsoleWriteEvent;
+  TopazConsoleErrorHandler: TTopazConsoleWriteEvent;
 
 const
   TOPAZ_MAJOR = 2026;
@@ -146,6 +154,7 @@ const
   function ConsoleReadBuffer(var ABuffer: array of UnicodeChar): Boolean;
   function ConsoleReadBlockRaw(const ASize: SizeInt): RawByteString;
   function ConsoleReadBlock(const ASize: SizeInt): UnicodeString;
+
   procedure ConsoleWrite(AText: UnicodeString; AStyle: UnicodeString = '');
   procedure ConsoleWriteLine(AText: UnicodeString; AStyle: UnicodeString = ''); inline;
   function ConsoleWriteRaw(AText: AnsiString): SizeInt; overload;
@@ -185,6 +194,10 @@ const
 
 var
   KeyboardInterrupt: Boolean = false;
+  ConsoleReadPendingBytes: RawByteString = '';
+  {$ifdef Windows}
+  ConsoleRedirectedInputText: UnicodeString = '';
+  {$endif}
 
 { TTopazConsoleTableCell }
 
@@ -467,6 +480,7 @@ begin
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '--virtual-terminal', '-', TopazHelpInfo[14]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '--tui', '-', TopazHelpInfo[15]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-c' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--code', TopazHelpInfo[16], TopazHelpInfo[17]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-m' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--module', TopazHelpInfo[21], TopazHelpInfo[22]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[18]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-d' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--disassemble', TopazHelpInfo[19] + '*', TopazHelpInfo[20]]);
 
@@ -493,16 +507,81 @@ begin
   KeyboardInterrupt := false;
 end;
 
-function ConsoleReadChar: UnicodeChar;
 {$ifdef Windows}
+function IsConsoleHandle(AHandle: THandle): Boolean;
 var
+  Mode: DWORD;
+begin
+  Result := GetConsoleMode(AHandle, Mode);
+end;
+
+function ReadRedirectedInputChar(out AChar: UnicodeChar): Boolean;
+var
+  Bytes: RawByteString;
+  ByteValue: Byte;
+  ReadCount: DWORD;
+  SequenceLength: SizeInt;
+  Decoded: UnicodeString;
+begin
+  if ConsoleRedirectedInputText <> '' then begin
+    AChar := ConsoleRedirectedInputText[1];
+    Delete(ConsoleRedirectedInputText, 1, 1);
+    exit(True);
+  end;
+
+  Result := False;
+  AChar := #0;
+  Bytes := '';
+  if not ReadFile(GetStdHandle(STD_INPUT_HANDLE), ByteValue, 1,
+    ReadCount, nil) or (ReadCount = 0) then
+    exit;
+  Bytes += AnsiChar(ByteValue);
+  if ByteValue < $80 then
+    SequenceLength := 1
+  else if (ByteValue >= $C2) and (ByteValue <= $DF) then
+    SequenceLength := 2
+  else if (ByteValue >= $E0) and (ByteValue <= $EF) then
+    SequenceLength := 3
+  else if (ByteValue >= $F0) and (ByteValue <= $F4) then
+    SequenceLength := 4
+  else
+    SequenceLength := 1;
+
+  while Length(Bytes) < SequenceLength do begin
+    if not ReadFile(GetStdHandle(STD_INPUT_HANDLE), ByteValue, 1,
+      ReadCount, nil) or (ReadCount = 0) then
+      break;
+    Bytes += AnsiChar(ByteValue);
+  end;
+  Decoded := UTF8Decode(Bytes);
+  if Decoded = '' then
+    exit;
+  AChar := Decoded[1];
+  if Length(Decoded) > 1 then
+    ConsoleRedirectedInputText := Copy(Decoded, 2, MaxInt);
+  Result := True;
+end;
+{$endif}
+
+function ConsoleReadChar: UnicodeChar;
+var
+{$ifdef Windows}
   nread: DWORD = 0;
 {$endif}
 begin
+  if Assigned(TopazConsoleReadCharHandler) then
+    exit(TopazConsoleReadCharHandler());
+
   Result := #0;
+  ConsoleFlushFast;
 
   try
   {$ifdef Windows}
+    if not IsConsoleHandle(GetStdHandle(STD_INPUT_HANDLE)) then begin
+      if not ReadRedirectedInputChar(Result) then
+        raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+      exit;
+    end;
     ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), @Result, 1, nread, nil);
   {$else}
     Result := getwchar;
@@ -533,8 +612,29 @@ var
 begin
   Result := '';
 
+  ConsoleFlushFast;
+  if Assigned(TopazConsoleReadCharHandler) then begin
+    while True do begin
+      c := TopazConsoleReadCharHandler();
+      if c in [#0, #10, #13] then
+        break;
+      Result += c;
+    end;
+    exit;
+  end;
+
   try
   {$ifdef Windows}
+    if not IsConsoleHandle(GetStdHandle(STD_INPUT_HANDLE)) then begin
+      while ReadRedirectedInputChar(c) do begin
+        if c in [#0..#6, #10] then
+          break;
+        if c = #13 then
+          continue;
+        Result += c;
+      end;
+      exit;
+    end;
     while ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), @c, 1, nread, nil) do begin
       case c of
         #0..#6, #10: break;
@@ -581,9 +681,31 @@ var
 {$endif}
 begin
   Result := '';
+  if Assigned(TopazConsoleReadCharHandler) then begin
+    repeat
+      c := TopazConsoleReadCharHandler();
+    until (c = #0) or not TCharacter.IsWhiteSpace(c);
+    while (c <> #0) and not TCharacter.IsWhiteSpace(c) do begin
+      Result += c;
+      c := TopazConsoleReadCharHandler();
+    end;
+    exit;
+  end;
 
   try
   {$ifdef Windows}
+    if not IsConsoleHandle(GetStdHandle(STD_INPUT_HANDLE)) then begin
+      c := ConsoleReadChar;
+      while TCharacter.IsWhiteSpace(c) and (c <> #0) and
+        not KeyboardInterrupted do
+        c := ConsoleReadChar;
+      while (c <> #0) and not TCharacter.IsWhiteSpace(c) and
+        not KeyboardInterrupted do begin
+        Result += c;
+        c := ConsoleReadChar;
+      end;
+      exit;
+    end;
     ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), @c, 1, nread, nil);
     while TCharacter.IsWhiteSpace(c) and (c <> #0) and not KeyboardInterrupted do
       ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), @c, 1, nread, nil);
@@ -639,6 +761,9 @@ var
   Count: DWORD;
   {$endif}
 begin
+  if Assigned(TopazConsoleReadCharHandler) then
+    exit(ConsoleReadLine);
+
   S := '';
 
   while True do begin
@@ -667,8 +792,9 @@ end;
 function ConsoleReadBuffer(var ABuffer: array of UnicodeChar): Boolean;
 var
   ByteBuf: array[0..255] of Byte;
+  InputBytes: RawByteString;
   BytesRead: Integer;
-  i, o: Integer;
+  i, o, PendingStart, PreviousLength: Integer;
   b: Byte;
   CodePoint: Cardinal;
 {$ifdef Windows}
@@ -681,6 +807,18 @@ begin
 
   FillChar(ABuffer[0], Length(ABuffer) * SizeOf(ABuffer[0]), 0);
 
+  if Assigned(TopazConsoleReadCharHandler) then begin
+    for i := 0 to High(ABuffer) do begin
+      ABuffer[i] := TopazConsoleReadCharHandler();
+      if ABuffer[i] = #0 then
+        break;
+      Result := True;
+      if ABuffer[i] in [#10, #13] then
+        break;
+    end;
+    exit;
+  end;
+
   {$ifdef Windows}
   if not ReadFile(GetStdHandle(STD_INPUT_HANDLE), ByteBuf, Length(ByteBuf), ReadCount, nil) then
     exit;
@@ -691,25 +829,38 @@ begin
     exit;
   {$endif}
 
-  i := 0;
+  InputBytes := ConsoleReadPendingBytes;
+  ConsoleReadPendingBytes := '';
+  PreviousLength := Length(InputBytes);
+  SetLength(InputBytes, PreviousLength + BytesRead);
+  if BytesRead > 0 then
+    Move(ByteBuf[0], InputBytes[PreviousLength + 1], BytesRead);
+  i := 1;
   o := 0;
+  PendingStart := 0;
 
-  while (i < BytesRead) and (o < Length(ABuffer)) do begin
-    b := ByteBuf[i];
+  while (i <= Length(InputBytes)) and (o < Length(ABuffer)) do begin
+    b := Ord(InputBytes[i]);
 
-    if b < $80 then
-    begin
+    if b < $80 then begin
       ABuffer[o] := UnicodeChar(b);
       Inc(i);
       Inc(o);
       continue;
     end;
 
-    if (b and $E0) = $C0 then begin
-      if i + 1 >= BytesRead then
+    if (b >= $C2) and (b <= $DF) then begin
+      if i + 1 > Length(InputBytes) then begin
+        PendingStart := i;
         break;
+      end;
+      if (Ord(InputBytes[i + 1]) and $C0) <> $80 then begin
+        Inc(i);
+        continue;
+      end;
 
-      CodePoint := ((b and $1F) shl 6) or (ByteBuf[i+1] and $3F);
+      CodePoint := ((b and $1F) shl 6) or
+        (Ord(InputBytes[i + 1]) and $3F);
 
       ABuffer[o] := UnicodeChar(CodePoint);
       Inc(i, 2);
@@ -717,12 +868,25 @@ begin
       continue;
     end;
 
-    if (b and $F0) = $E0 then begin
-      if i + 2 >= BytesRead then
+    if (b >= $E0) and (b <= $EF) then begin
+      if i + 2 > Length(InputBytes) then begin
+        PendingStart := i;
         break;
+      end;
+      if ((Ord(InputBytes[i + 1]) and $C0) <> $80) or
+        ((Ord(InputBytes[i + 2]) and $C0) <> $80) then begin
+        Inc(i);
+        continue;
+      end;
 
-      CodePoint := ((b and $0F) shl 12) or ((ByteBuf[i+1] and $3F) shl 6) or
-        (ByteBuf[i+2] and $3F);
+      CodePoint := ((b and $0F) shl 12) or
+        ((Ord(InputBytes[i + 1]) and $3F) shl 6) or
+        (Ord(InputBytes[i + 2]) and $3F);
+      if ((b = $E0) and (Ord(InputBytes[i + 1]) < $A0)) or
+        ((b = $ED) and (Ord(InputBytes[i + 1]) >= $A0)) then begin
+        Inc(i);
+        continue;
+      end;
 
       ABuffer[o] := UnicodeChar(CodePoint);
       Inc(i, 3);
@@ -730,17 +894,34 @@ begin
       continue;
     end;
 
-    if (b and $F8) = $F0 then begin
-      if i + 3 >= BytesRead then
+    if (b >= $F0) and (b <= $F4) then begin
+      if i + 3 > Length(InputBytes) then begin
+        PendingStart := i;
         break;
+      end;
+      if ((Ord(InputBytes[i + 1]) and $C0) <> $80) or
+        ((Ord(InputBytes[i + 2]) and $C0) <> $80) or
+        ((Ord(InputBytes[i + 3]) and $C0) <> $80) then begin
+        Inc(i);
+        continue;
+      end;
 
-      CodePoint := ((b and $07) shl 18) or ((ByteBuf[i+1] and $3F) shl 12) or
-        ((ByteBuf[i+2] and $3F) shl 6) or (ByteBuf[i+3] and $3F);
+      CodePoint := ((b and $07) shl 18) or
+        ((Ord(InputBytes[i + 1]) and $3F) shl 12) or
+        ((Ord(InputBytes[i + 2]) and $3F) shl 6) or
+        (Ord(InputBytes[i + 3]) and $3F);
+      if ((b = $F0) and (Ord(InputBytes[i + 1]) < $90)) or
+        ((b = $F4) and (Ord(InputBytes[i + 1]) > $8F)) then begin
+        Inc(i);
+        continue;
+      end;
 
       Dec(CodePoint, $10000);
 
-      if o + 1 >= Length(ABuffer) then
+      if o + 1 >= Length(ABuffer) then begin
+        PendingStart := i;
         break;
+      end;
 
       ABuffer[o] :=
         UnicodeChar($D800 or (CodePoint shr 10));
@@ -755,6 +936,11 @@ begin
     Inc(i);
   end;
 
+  if (PendingStart = 0) and (i <= Length(InputBytes)) then
+    PendingStart := i;
+  if PendingStart > 0 then
+    ConsoleReadPendingBytes := Copy(InputBytes, PendingStart, MaxInt);
+
   if o < Length(ABuffer) then
     ABuffer[o] := #0;
 
@@ -766,6 +952,8 @@ var
   ByteBuf: array of Byte = nil;
   TotalRead: SizeInt;
   ReadNow: SizeInt;
+  CharBytes: UTF8String;
+  C: UnicodeChar;
 {$ifdef Windows}
   TmpRead: DWORD;
   Handle: THandle;
@@ -775,6 +963,17 @@ begin
 
   if ASize <= 0 then
     exit;
+
+  if Assigned(TopazConsoleReadCharHandler) then begin
+    while Length(Result) < ASize do begin
+      C := TopazConsoleReadCharHandler();
+      if C = #0 then
+        break;
+      CharBytes := UTF8Encode(UnicodeString(C));
+      Result += CharBytes;
+    end;
+    exit;
+  end;
 
   SetLength(ByteBuf, ASize);
 
@@ -816,13 +1015,29 @@ procedure ConsoleWrite(AText: UnicodeString; AStyle: UnicodeString);
 {$ifdef Windows}
 var
   str: WideString;
+  Utf8: UTF8String;
   written: DWORD;
+  OutputHandle: THandle;
+  ConsoleMode: DWORD;
 {$endif}
 begin
+  if Assigned(TopazConsoleWriteHandler) then begin
+    TopazConsoleWriteHandler(ConsoleCheckStyles(AStyle) + AText +
+      ConsoleResetStyles);
+    exit;
+  end;
+
   try
     {$if defined(Windows)}
     str := ConsoleCheckStyles(AStyle) + AText + ConsoleResetStyles;
-    WriteConsoleW(GetStdHandle(STD_OUTPUT_HANDLE), PWideChar(str), Length(str), written{%H-}, nil);
+    OutputHandle := GetStdHandle(STD_OUTPUT_HANDLE);
+    if GetConsoleMode(OutputHandle, ConsoleMode) then
+      WriteConsoleW(OutputHandle, PWideChar(str), Length(str), written{%H-}, nil)
+    else begin
+      Utf8 := UTF8Encode(str);
+      if Length(Utf8) > 0 then
+        WriteFile(OutputHandle, Utf8[1], Length(Utf8), written{%H-}, nil);
+    end;
     {$else}
     Write(ConsoleCheckStyles(AStyle), AText, ConsoleResetStyles);
     {$endif}
@@ -847,6 +1062,11 @@ begin
   if AText = '' then
     exit;
 
+  if Assigned(TopazConsoleWriteHandler) then begin
+    TopazConsoleWriteHandler(UTF8Decode(AText));
+    exit(Length(AText));
+  end;
+
   Utf8 := AText;
 
   {$ifdef Windows}
@@ -869,6 +1089,11 @@ begin
   if AText = '' then
     exit;
 
+  if Assigned(TopazConsoleWriteHandler) then begin
+    TopazConsoleWriteHandler(AText);
+    exit(Length(UTF8Encode(AText)));
+  end;
+
   Utf8 := UTF8Encode(AText);
 
   {$ifdef Windows}
@@ -888,17 +1113,33 @@ var
 
 procedure ConsoleFlushFast;
 var
+  s: UnicodeString;
 {$ifdef Windows}
   mwritten: DWORD;
-{$else}
-  s: UnicodeString;
+  Utf8: UTF8String;
+  OutputHandle: THandle;
+  ConsoleMode: DWORD;
 {$endif}
 begin
   if FastBufIndex = 0 then
     exit;
 
+  SetLength(s, FastBufIndex);
+  Move(FastConsoleBuf[0], s[1], FastBufIndex * SizeOf(WideChar));
+  if Assigned(TopazConsoleWriteHandler) then begin
+    FastBufIndex := 0;
+    TopazConsoleWriteHandler(s);
+    exit;
+  end;
   {$ifdef Windows}
-  WriteConsoleW(GetStdHandle(STD_OUTPUT_HANDLE), @FastConsoleBuf[0], FastBufIndex, mwritten{%H-}, nil);
+  OutputHandle := GetStdHandle(STD_OUTPUT_HANDLE);
+  if GetConsoleMode(OutputHandle, ConsoleMode) then
+    WriteConsoleW(OutputHandle, @FastConsoleBuf[0], FastBufIndex, mwritten{%H-}, nil)
+  else begin
+    Utf8 := UTF8Encode(s);
+    if Length(Utf8) > 0 then
+      WriteFile(OutputHandle, Utf8[1], Length(Utf8), mwritten{%H-}, nil);
+  end;
   {$else}
   SetLength(s, FastBufIndex);
   Move(FastConsoleBuf[0], s[1], FastBufIndex * SizeOf(WideChar));
@@ -916,6 +1157,11 @@ begin
   Len := Length(AText);
   if Len = 0 then Exit;
 
+  if Assigned(TopazConsoleWriteHandler) then begin
+    TopazConsoleWriteHandler(AText);
+    exit;
+  end;
+
   if Len > FastMaxBuf - FastBufIndex then
     ConsoleFlushFast;
 
@@ -927,13 +1173,35 @@ procedure ConsoleError(AText: UnicodeString; AStyle: UnicodeString);
 {$ifdef Windows}
 var
   str: WideString;
+  Utf8: UTF8String;
   written: DWORD;
+  ErrorHandle: THandle;
+  ConsoleMode: DWORD;
 {$endif}
 begin
+  if Assigned(TopazConsoleErrorHandler) then begin
+    TopazConsoleErrorHandler(ConsoleCheckStyles(AStyle) + AText +
+      ConsoleResetStyles);
+    exit;
+  end;
+
+  if Assigned(TopazConsoleWriteHandler) then begin
+    TopazConsoleWriteHandler(ConsoleCheckStyles(AStyle) + AText +
+      ConsoleResetStyles);
+    exit;
+  end;
+
   try
     {$ifdef Windows}
     str := ConsoleCheckStyles(AStyle) + AText + ConsoleResetStyles;
-    WriteConsoleW(GetStdHandle(STD_ERROR_HANDLE), PWideChar(str), Length(str), written{%H-}, nil);
+    ErrorHandle := GetStdHandle(STD_ERROR_HANDLE);
+    if GetConsoleMode(ErrorHandle, ConsoleMode) then
+      WriteConsoleW(ErrorHandle, PWideChar(str), Length(str), written{%H-}, nil)
+    else begin
+      Utf8 := UTF8Encode(str);
+      if Length(Utf8) > 0 then
+        WriteFile(ErrorHandle, Utf8[1], Length(Utf8), written{%H-}, nil);
+    end;
     {$else}
     Write(StdErr, ConsoleCheckStyles(AStyle), AText, ConsoleResetStyles);
     {$endif}
@@ -1297,7 +1565,7 @@ end;
 procedure SetupArguments;
 var
   i, j: SizeInt;
-  p: AnsiString;
+  p, OptionName: AnsiString;
 begin
   SetLength(TopazArguments, 1);
   TopazArguments[0] := '';
@@ -1309,8 +1577,18 @@ begin
     if p[1] <> '-' then
       break;
 
-    if LowerCase(p[2]) in ['v', 'p', 'l', 'c', 'd'] then // interpreter opts with an arg
-      Inc(i);
+    if Length(p) > 1 then
+      if p[2] = '-' then begin
+        OptionName := LowerCase(Copy(p, 3, MaxInt));
+        if Pos('=', OptionName) > 0 then
+          Delete(OptionName, Pos('=', OptionName), MaxInt);
+        if (Pos('=', p) = 0) and
+          ((OptionName = 'verbosity') or (OptionName = 'packages') or
+           (OptionName = 'language') or (OptionName = 'code') or
+           (OptionName = 'disassemble') or (OptionName = 'module')) then
+          Inc(i);
+      end else if LowerCase(p[2]) in ['v', 'p', 'l', 'c', 'd', 'm'] then
+        Inc(i);
 
     Inc(i);
   end;
@@ -1370,4 +1648,3 @@ initialization
   TerminalVirtualProcessing := SysConsoleColLvl > ccl16;
 
 end.
-

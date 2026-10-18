@@ -720,6 +720,7 @@ type
 
   function IsTopazApplicationInitialized: Boolean;
   function TopazApplication: PTopazUIApplication;
+  procedure ResetTopazApplication;
 
 const
   TOPAZ_WINDOW_WIDTH_DEF = 350;
@@ -1395,16 +1396,25 @@ begin
   Result := App;
 end;
 
+procedure ResetTopazApplication;
+begin
+  if not Assigned(App) then
+    exit;
+
+  try
+    App^.Done;
+  finally
+    Dispose(App);
+    App := nil;
+  end;
+end;
+
 initialization
   InitializeUI;
 
 finalization
   FinalizeUI;
 
-  if Assigned(App) then begin
-    App^.Done;
-    Dispose(App);
-  end;
+  ResetTopazApplication;
 
 end.
-
