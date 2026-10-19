@@ -8543,7 +8543,8 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     DWMWA_SYSTEMBACKDROP_TYPE = 38;
     CS_DROPSHADOW = $00020000;
     DWMWCP_ROUND: Byte = 2;
-    DARK_BOOL: Boolean = true;
+    DARK_BOOL: Boolean = True;
+    ANIM_BOOL: Boolean = True;
     FULL_MARGINS: TMargins = (cxLeftWidth: -1; cxRightWidth: -1; cyTopHeight: -1; cyBottomHeight: -1);
   var
     BACKDROP_VALUE: Int32 = 4;
@@ -8567,6 +8568,9 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     end;
 
     DwmSetWindowAttribute(Base.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, @DWMWCP_ROUND, SizeOf(DWMWCP_ROUND));
+
+    ANIM_BOOL := weNoAnimations in Effects;
+    DwmSetWindowAttribute(Base.Handle, DWMWA_TRANSITIONS_FORCEDISABLED, @ANIM_BOOL, SizeOf(ANIM_BOOL));
 
     ShadowClsl := GetClassLongPtrW(Base.Handle, GCL_STYLE);
     if (weShadow in Effects) and (Border.Style = wbsPlain) and ((ShadowClsl and CS_DROPSHADOW) = 0) then

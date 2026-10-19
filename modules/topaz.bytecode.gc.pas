@@ -45,12 +45,16 @@ type
     procedure SetIsLiteral(AValue: ByteBool); virtual;
     procedure SetIsYoung(AValue: ByteBool); virtual;
   protected
+    FPrevObject: TTopazXManagedObject;
     FNextObject: TTopazXManagedObject;
+    FGrayIndex: SizeInt;
     FCollector: TTopazXGarbageCollector;
     FMarkState: TTopazXGarbageObjectMarkState;
     FChildren: TTopazXManagedObjectArray;
     FChildrenCount: SizeInt;
     FChildrenCapacity: SizeInt;
+    FIsTracked: Boolean;
+    FIsRoot: Boolean;
     FGCMeta: Byte;
   public
     constructor Create; virtual;
@@ -106,7 +110,8 @@ type
     FRoots: array of TTopazXManagedObject;
     FGrayStack: array of TTopazXManagedObject;
     FGrayStackCount: SizeInt;
-    FAutoStep: SizeInt;
+    FObjectCount: SizeInt;
+    FAllocationsSinceCollection: SizeInt;
     FUnusedObjects: array of TTopazXManagedObject; // for TTopazXObject only!
     FUnusedObjectsSize: SizeInt;
 
@@ -152,7 +157,7 @@ type
   end;
 
 const
-  MAX_UNUSED_OBJECTS = 2 << 20;
+  MAX_UNUSED_OBJECTS = 2 << 10;
 
 implementation
 
@@ -174,27 +179,92 @@ begin
 end;
 
 procedure TTopazXManagedObject.SetCollector(AValue: TTopazXGarbageCollector);
+var
+  OldCollector, FirstCollector, SecondCollector: TTopazXGarbageCollector;
 begin
   if (FCollector = AValue) or not IsCollectionEnabled then
     exit;
 
-  if Assigned(FCollector) then
-    FCollector.Untrack(Self);
+  OldCollector := FCollector;
+  FirstCollector := nil;
+  SecondCollector := nil;
 
-  FCollector := AValue;
+  if Assigned(OldCollector) and Assigned(AValue) then begin
+    if PtrUInt(OldCollector) < PtrUInt(AValue) then begin
+      FirstCollector := OldCollector;
+      SecondCollector := AValue;
+    end else begin
+      FirstCollector := AValue;
+      SecondCollector := OldCollector;
+    end;
+  end else if Assigned(OldCollector) then
+    FirstCollector := OldCollector
+  else
+    FirstCollector := AValue;
 
-  if Assigned(FCollector) then
-    FCollector.Track(Self);
+  if Assigned(FirstCollector) then
+    FirstCollector.FCS.Enter;
+  if Assigned(SecondCollector) then
+    SecondCollector.FCS.Enter;
+  try
+    if FCollector <> OldCollector then
+      exit;
+
+    if Assigned(OldCollector) then
+      OldCollector.Untrack(Self);
+
+    FCollector := AValue;
+
+    if Assigned(FCollector) then
+      FCollector.Track(Self);
+  finally
+    if Assigned(SecondCollector) then
+      SecondCollector.FCS.Leave;
+    if Assigned(FirstCollector) then
+      FirstCollector.FCS.Leave;
+  end;
 end;
 
 procedure TTopazXManagedObject.SetIsLiteral(AValue: ByteBool);
+var
+  GC: TTopazXGarbageCollector;
 begin
-  FGCMeta := (FGCMeta and not 1) or Ord(AValue);
+  if IsLiteral = AValue then
+    exit;
+
+  GC := FCollector;
+  if Assigned(GC) then
+    GC.FCS.Enter;
+  try
+    if IsLiteral = AValue then
+      exit;
+
+    if Assigned(GC) then
+      GC.Untrack(Self);
+
+    FGCMeta := (FGCMeta and not 1) or Ord(AValue);
+
+    if Assigned(GC) then
+      GC.Track(Self);
+  finally
+    if Assigned(GC) then
+      GC.FCS.Leave;
+  end;
 end;
 
 procedure TTopazXManagedObject.SetIsYoung(AValue: ByteBool);
+var
+  GC: TTopazXGarbageCollector;
 begin
-  FGCMeta := (FGCMeta and not 2) or Ord(AValue);
+  GC := FCollector;
+  if Assigned(GC) then
+    GC.FCS.Enter;
+  try
+    FGCMeta := (FGCMeta and not 2) or Ord(AValue);
+  finally
+    if Assigned(GC) then
+      GC.FCS.Leave;
+  end;
 end;
 
 constructor TTopazXManagedObject.Create;
@@ -202,16 +272,33 @@ begin
   inherited Create;
 
   FNextObject := nil;
+  FPrevObject := nil;
+  FGrayIndex := -1;
   FMarkState := gmsCandidateForCollection;
   FCollector := nil;
   FGCMeta := %00000000;
   SetLength(FChildren, 0);
   FChildrenCapacity := 0;
   FChildrenCount := 0;
+  FIsTracked := False;
+  FIsRoot := False;
 end;
 
 destructor TTopazXManagedObject.Destroy;
+var
+  GC: TTopazXGarbageCollector;
 begin
+  GC := FCollector;
+  if Assigned(GC) then begin
+    GC.FCS.Enter;
+    try
+      GC.Untrack(Self);
+      FCollector := nil;
+    finally
+      GC.FCS.Leave;
+    end;
+  end;
+
   SetLength(FChildren, 0);
 
   inherited Destroy;
@@ -239,41 +326,36 @@ end;
 
 procedure TTopazXManagedObject.AddChild(AChild: TTopazXManagedObject);
 begin
-  if not AChild.IsCollectionEnabled then
-    exit;
-
-  if AChild.Collector <> FCollector then
-    AChild.Collector := FCollector;
-
-  if FChildrenCount >= FChildrenCapacity then begin
-    if FChildrenCapacity = 0 then
-      FChildrenCapacity := 4
-    else
-      FChildrenCapacity := FChildrenCapacity * 2;
-    SetLength(FChildren, FChildrenCapacity);
-  end;
-
-  FChildren[FChildrenCount] := AChild;
-  Inc(FChildrenCount);
-
-  if Assigned(FCollector) then
-    FCollector.WriteBarrier(Self, AChild);
+  AppendChild(AChild);
 end;
 
 procedure TTopazXManagedObject.AppendChild(AChild: TTopazXManagedObject);
+var
+  GC: TTopazXGarbageCollector;
 begin
-  if not AChild.IsCollectionEnabled then
+  if not Assigned(AChild) or not AChild.IsCollectionEnabled then
     exit;
 
-  if AChild.Collector <> FCollector then
-    AChild.Collector := FCollector;
+  repeat
+    GC := FCollector;
+    if AChild.FCollector <> GC then
+      AChild.Collector := GC;
 
-  if Assigned(FCollector) then
-    FCollector.FCS.Enter;
+    if not Assigned(GC) then
+      break;
+
+    GC.FCS.Enter;
+    if (FCollector = GC) and (AChild.FCollector = GC) then
+      break;
+    GC.FCS.Leave;
+  until False;
+
   try
     if FChildrenCount >= FChildrenCapacity then begin
       if FChildrenCapacity = 0 then
         FChildrenCapacity := 4
+      else if FChildrenCapacity > High(SizeInt) div 2 then
+        raise EOutOfMemory.Create('Managed object child capacity exceeded')
       else
         FChildrenCapacity := FChildrenCapacity * 2;
       SetLength(FChildren, FChildrenCapacity);
@@ -281,77 +363,91 @@ begin
 
     FChildren[FChildrenCount] := AChild;
     Inc(FChildrenCount);
-  finally
-    if FCollector <> nil then
-      FCollector.FCS.Leave;
-  end;
 
-  if Assigned(FCollector) then
-    FCollector.WriteBarrier(Self, AChild);
+    if Assigned(FCollector) then
+      FCollector.WriteBarrier(Self, AChild);
+  finally
+    if Assigned(GC) then
+      GC.FCS.Leave;
+  end;
 end;
 
 procedure TTopazXManagedObject.RemoveChild(AChild: TTopazXManagedObject);
 var
+  GC: TTopazXGarbageCollector;
   i: SizeInt;
 begin
-  if FCollector <> nil then
-    FCollector.FCS.Enter;
+  GC := FCollector;
+  if Assigned(GC) then
+    GC.FCS.Enter;
   try
     for i := 0 to FChildrenCount - 1 do begin
       if FChildren[i] = AChild then begin
         if i < FChildrenCount - 1 then
           FChildren[i] := FChildren[FChildrenCount - 1];
         Dec(FChildrenCount);
+        FChildren[FChildrenCount] := nil;
         exit;
       end;
     end;
   finally
-    if FCollector <> nil then
-      FCollector.FCS.Leave;
+    if Assigned(GC) then
+      GC.FCS.Leave;
   end;
 end;
 
 procedure TTopazXManagedObject.PopChild;
+var
+  GC: TTopazXGarbageCollector;
 begin
-  if FCollector <> nil then
-    FCollector.FCS.Enter;
+  GC := FCollector;
+  if Assigned(GC) then
+    GC.FCS.Enter;
   try
-    if FChildrenCount > 0 then
+    if FChildrenCount > 0 then begin
       Dec(FChildrenCount);
+      FChildren[FChildrenCount] := nil;
+    end;
   finally
-    if FCollector <> nil then
-      FCollector.FCS.Leave;
+    if Assigned(GC) then
+      GC.FCS.Leave;
   end;
 end;
 
 procedure TTopazXManagedObject.ClearChildren;
+var
+  GC: TTopazXGarbageCollector;
 begin
-  if FCollector <> nil then
-    FCollector.FCS.Enter;
+  GC := FCollector;
+  if Assigned(GC) then
+    GC.FCS.Enter;
   try
     SetLength(FChildren, 0);
     FChildrenCapacity := 0;
     FChildrenCount := 0;
   finally
-    if FCollector <> nil then
-      FCollector.FCS.Leave;
+    if Assigned(GC) then
+      GC.FCS.Leave;
   end;
 end;
 
 function TTopazXManagedObject.GetChild(AID: SizeInt): TTopazXManagedObject;
+var
+  GC: TTopazXGarbageCollector;
 begin
   Result := nil;
 
-  if Assigned(FCollector) then
-    FCollector.FCS.Enter;
+  GC := FCollector;
+  if Assigned(GC) then
+    GC.FCS.Enter;
   try
     if (AID < 0) or (AID >= FChildrenCount) then
       exit;
 
     Result := FChildren[AID];
   finally
-    if Assigned(FCollector) then
-      FCollector.FCS.Leave;
+    if Assigned(GC) then
+      GC.FCS.Leave;
   end;
 end;
 
@@ -387,9 +483,13 @@ procedure TTopazXManagedObject.Kill;
 begin
   ClearChildren;
 
+  Collector := nil;
+  FPrevObject := nil;
   FNextObject := nil;
+  FGrayIndex := -1;
+  FIsTracked := False;
+  FIsRoot := False;
   FMarkState := gmsCandidateForCollection;
-  FCollector := nil;
   FGCMeta := 0;
 end;
 
@@ -430,10 +530,14 @@ procedure TTopazXGarbageCollector.PushGray(AObject: TTopazXManagedObject);
 begin
   FCS.Enter;
   try
-    if FGrayStackCount >= Length(FGrayStack) then
+    if FGrayStackCount >= Length(FGrayStack) then begin
+      if Length(FGrayStack) > High(SizeInt) div 2 then
+        raise EOutOfMemory.Create('Garbage collector gray stack capacity exceeded');
       SetLength(FGrayStack, Max(4, Length(FGrayStack) * 2));
+    end;
 
     FGrayStack[FGrayStackCount] := AObject;
+    AObject.FGrayIndex := FGrayStackCount;
     Inc(FGrayStackCount);
   finally
     FCS.Leave;
@@ -449,6 +553,9 @@ begin
 
     Dec(FGrayStackCount);
     Result := FGrayStack[FGrayStackCount];
+    FGrayStack[FGrayStackCount] := nil;
+    if Assigned(Result) then
+      Result.FGrayIndex := -1;
   finally
     FCS.Leave;
   end;
@@ -490,6 +597,16 @@ begin
       else
         Prev.FNextObject := Next;
 
+      if Assigned(Next) then
+        Next.FPrevObject := Prev;
+
+      Cur.FPrevObject := nil;
+      Cur.FNextObject := nil;
+      Cur.FGrayIndex := -1;
+      Cur.FCollector := nil;
+      Cur.FIsTracked := False;
+      Cur.FIsRoot := False;
+      Dec(FObjectCount);
       if (FUnusedObjectsSize < 0) or not Cur.IsRecyclable or not AddUnusedObject(Cur) then
         Cur.Free;
     end else begin
@@ -504,6 +621,8 @@ end;
 procedure TTopazXGarbageCollector.EnsureRootCapacity;
 begin
   if FRootCount >= FRootCapacity then begin
+    if FRootCapacity > High(SizeInt) div 2 then
+      raise EOutOfMemory.Create('Garbage collector root capacity exceeded');
     FRootCapacity := Max(64, FRootCapacity * 2);
     SetLength(FRoots, FRootCapacity);
   end;
@@ -515,9 +634,11 @@ var
 begin
   FCS.Enter;
   try
-    for i := Low(FUnusedObjects) to FUnusedObjectsSize - 1 do
+    for i := 0 to FUnusedObjectsSize - 1 do begin
       if Assigned(FUnusedObjects[i]) then
         FUnusedObjects[i].Free;
+      FUnusedObjects[i] := nil;
+    end;
 
     FUnusedObjectsSize := 0;
   finally
@@ -532,11 +653,8 @@ begin
 
   FCS.Enter;
   try
-    if Length(FUnusedObjects) >= MAX_UNUSED_OBJECTS then
+    if FUnusedObjectsSize >= MAX_UNUSED_OBJECTS then
       exit;
-
-    if FUnusedObjectsSize >= Length(FUnusedObjects) then
-      SetLength(FUnusedObjects, Length(FUnusedObjects) << 1);
 
     AObject.Kill;
     FUnusedObjects[FUnusedObjectsSize] := AObject;
@@ -552,8 +670,6 @@ begin
   inherited Create;
 
   FCollecting := False;
-  FAutoStep := 1;
-
   FRootCapacity := 64;
   FRootCount := 0;
   SetLength(FRoots, FRootCapacity);
@@ -563,7 +679,9 @@ begin
   FGrayStackCount := 0;
 
   FUnusedObjectsSize := 0;
-  SetLength(FUnusedObjects, 2 << 10);
+  SetLength(FUnusedObjects, MAX_UNUSED_OBJECTS);
+  FObjectCount := 0;
+  FAllocationsSinceCollection := 0;
 
   ClearLiterals;
 end;
@@ -585,21 +703,31 @@ var
   k: TTopazObjectKind;
   Cur: TTopazXManagedObject;
 begin
-  FGrayStackCount := 0;
+  FCS.Enter;
+  try
+    for i := 0 to FGrayStackCount - 1 do begin
+      if Assigned(FGrayStack[i]) then
+        FGrayStack[i].FGrayIndex := -1;
+      FGrayStack[i] := nil;
+    end;
+    FGrayStackCount := 0;
 
-  Cur := FObjects;
+    Cur := FObjects;
 
-  while Assigned(Cur) do begin
-    Cur.FMarkState := gmsCandidateForCollection;
-    Cur := Cur.FNextObject;
+    while Assigned(Cur) do begin
+      Cur.FMarkState := gmsCandidateForCollection;
+      Cur := Cur.FNextObject;
+    end;
+
+    for i := 0 to FRootCount - 1 do
+      DiscoverObject(FRoots[i]);
+
+    for k := Low(FLiterals) to High(FLiterals) do
+      for i := Low(FLiterals[k]) to High(FLiterals[k]) do
+        DiscoverObject(FLiterals[k, i]);
+  finally
+    FCS.Leave;
   end;
-
-  for i := 0 to FRootCount - 1 do
-    DiscoverObject(FRoots[i]);
-
-  for k := Low(FLiterals) to High(FLiterals) do
-    for i := Low(FLiterals[k]) to High(FLiterals[k]) do
-      DiscoverObject(FLiterals[k, i]);
 end;
 
 procedure TTopazXGarbageCollector.Step;
@@ -615,49 +743,74 @@ end;
 
 procedure TTopazXGarbageCollector.Collect;
 begin
-  if FCollecting then
-    exit;
-
   FCS.Enter;
   try
+    if FCollecting then
+      exit;
+
     FCollecting := True;
-    StartIncrementalCollection;
+    try
+      StartIncrementalCollection;
 
-    while FGrayStackCount > 0 do
-      Step;
+      while FGrayStackCount > 0 do
+        Step;
 
-    Sweep;
+      Sweep;
+      FAllocationsSinceCollection := 0;
+    finally
+      FCollecting := False;
+    end;
   finally
-    FCollecting := False;
     FCS.Leave;
   end;
 end;
 
 procedure TTopazXGarbageCollector.AutoCollect;
+var
+  DoCollect: Boolean;
 begin
-  FAutoStep := (FAutoStep + 1) mod 10000;
+  FCS.Enter;
+  try
+    DoCollect := FAllocationsSinceCollection >=
+      Max(256, FObjectCount div 2);
+  finally
+    FCS.Leave;
+  end;
 
-  if FAutoStep = 0 then
-    Collect
-  else if FAutoStep mod 1000 = 0 then
-    Step;
+  if DoCollect then
+    Collect;
 end;
 
 procedure TTopazXGarbageCollector.Clear;
 var
   Cur, Next: TTopazXManagedObject;
+  i: SizeInt;
 begin
   FCS.Enter;
   try
+    for i := 0 to FGrayStackCount - 1 do begin
+      if Assigned(FGrayStack[i]) then
+        FGrayStack[i].FGrayIndex := -1;
+      FGrayStack[i] := nil;
+    end;
+    FGrayStackCount := 0;
+
     Cur := FObjects;
     while Assigned(Cur) do begin
       Next := Cur.FNextObject;
+      Cur.FPrevObject := nil;
+      Cur.FNextObject := nil;
+      Cur.FGrayIndex := -1;
+      Cur.FCollector := nil;
+      Cur.FIsTracked := False;
+      Cur.FIsRoot := False;
       Cur.Free;
       Cur := Next;
     end;
 
     FObjects := nil;
-    FGrayStackCount := 0;
+    FObjectCount := 0;
+    FAllocationsSinceCollection := 0;
 
     SetLength(FRoots, 0);
     FRootCount := 0;
@@ -672,15 +825,31 @@ begin
   if not Assigned(AObject) then
     exit;
 
-  if AObject.IsLiteral then begin
-    AddRoot(AObject);
+  if AObject.FCollector <> Self then begin
+    AObject.Collector := Self;
     exit;
   end;
 
   FCS.Enter;
   try
+    if AObject.FIsTracked then
+      exit;
+
+    if AObject.IsLiteral then begin
+      AddRoot(AObject);
+      exit;
+    end;
+
+    AObject.FIsTracked := True;
+    AObject.FMarkState := gmsCandidateForCollection;
+    AObject.FPrevObject := nil;
     AObject.FNextObject := FObjects;
+    if Assigned(FObjects) then
+      FObjects.FPrevObject := AObject;
     FObjects := AObject;
+    Inc(FObjectCount);
+    if FAllocationsSinceCollection < High(SizeInt) then
+      Inc(FAllocationsSinceCollection);
     DiscoverObject(AObject);
   finally
     FCS.Leave;
@@ -689,30 +858,65 @@ end;
 
 procedure TTopazXGarbageCollector.Untrack(AObject: TTopazXManagedObject);
 var
-  Cur, Prev: TTopazXManagedObject;
+  Typ: TTopazObjectKind;
+  i, j: SizeInt;
 begin
   if not Assigned(AObject) then
     exit;
 
   FCS.Enter;
   try
-    Cur := FObjects;
-    Prev := nil;
-
-    while Assigned(Cur) do begin
-      if Cur = AObject then begin
-        if not Assigned(Prev) then
-          FObjects := Cur.FNextObject
-        else
-          Prev.FNextObject := Cur.FNextObject;
-
-        Cur.FNextObject := nil;
-        break;
-      end;
-
-      Prev := Cur;
-      Cur := Cur.FNextObject;
+    if AObject.IsLiteral then begin
+      Typ := AObject.ObjectKind;
+      i := Low(FLiterals[Typ]);
+      while i <= High(FLiterals[Typ]) do
+        if FLiterals[Typ, i] = AObject then begin
+          for j := i to High(FLiterals[Typ]) - 1 do
+            FLiterals[Typ, j] := FLiterals[Typ, j + 1];
+          SetLength(FLiterals[Typ], Length(FLiterals[Typ]) - 1);
+        end else
+          Inc(i);
     end;
+
+    if AObject.FIsRoot then begin
+      for i := 0 to FRootCount - 1 do
+        if FRoots[i] = AObject then begin
+          Dec(FRootCount);
+          FRoots[i] := FRoots[FRootCount];
+          FRoots[FRootCount] := nil;
+          break;
+        end;
+      AObject.FIsRoot := False;
+    end;
+
+    if (AObject.FGrayIndex >= 0) and
+       (AObject.FGrayIndex < FGrayStackCount) and
+       (FGrayStack[AObject.FGrayIndex] = AObject) then begin
+      i := AObject.FGrayIndex;
+      Dec(FGrayStackCount);
+      if i < FGrayStackCount then begin
+        FGrayStack[i] := FGrayStack[FGrayStackCount];
+        FGrayStack[i].FGrayIndex := i;
+      end;
+      FGrayStack[FGrayStackCount] := nil;
+    end;
+
+    if AObject.FIsTracked and not AObject.IsLiteral then begin
+      if Assigned(AObject.FPrevObject) then
+        AObject.FPrevObject.FNextObject := AObject.FNextObject
+      else if FObjects = AObject then
+        FObjects := AObject.FNextObject;
+
+      if Assigned(AObject.FNextObject) then
+        AObject.FNextObject.FPrevObject := AObject.FPrevObject;
+      Dec(FObjectCount);
+    end;
+
+    AObject.FPrevObject := nil;
+    AObject.FNextObject := nil;
+    AObject.FGrayIndex := -1;
+    AObject.FMarkState := gmsCandidateForCollection;
+    AObject.FIsTracked := False;
   finally
     FCS.Leave;
   end;
@@ -721,6 +925,7 @@ end;
 procedure TTopazXGarbageCollector.AddRoot(AObject: TTopazXManagedObject);
 var
   i: SizeInt;
+  Detach: Boolean;
 begin
   if not Assigned(AObject) then
     exit;
@@ -729,15 +934,24 @@ begin
     exit;
 
   if AObject.IsLiteral then begin
+    if AObject.FCollector <> Self then begin
+      AObject.Collector := Self;
+      exit;
+    end;
+
+    Detach := False;
     FCS.Enter;
     try
       case HasLiteral(AObject) of
         0: AddLiteral(AObject);
-        1: AObject.FCollector := nil;
+        1: Detach := True;
       end;
     finally
       FCS.Leave;
     end;
+
+    if Detach then
+      AObject.Collector := nil;
 
     exit;
   end;
@@ -748,12 +962,15 @@ begin
   FCS.Enter;
   try
     for i := 0 to FRootCount - 1 do
-      if FRoots[i] = AObject then
+      if FRoots[i] = AObject then begin
+        AObject.FIsRoot := True;
         exit;
+      end;
 
     EnsureRootCapacity;
     FRoots[FRootCount] := AObject;
     Inc(FRootCount);
+    AObject.FIsRoot := True;
   finally
     FCS.Leave;
   end;
@@ -761,7 +978,7 @@ end;
 
 procedure TTopazXGarbageCollector.RemoveRoot(AObject: TTopazXManagedObject);
 var
-  i, j: SizeInt;
+  i: SizeInt;
 begin
   if not Assigned(AObject) or not AObject.IsManaged or AObject.IsLiteral
     or not AObject.IsCollectionEnabled then exit;
@@ -770,12 +987,12 @@ begin
   try
     for i := 0 to FRootCount - 1 do
       if FRoots[i] = AObject then begin
-        for j := i to FRootCount - 2 do
-          FRoots[j] := FRoots[j + 1];
-
         Dec(FRootCount);
+        FRoots[i] := FRoots[FRootCount];
+        FRoots[FRootCount] := nil;
         break;
       end;
+    AObject.FIsRoot := False;
   finally
     FCS.Leave;
   end;
@@ -787,22 +1004,28 @@ begin
   if not Assigned(AParent) or not Assigned(AChild) then
     exit;
 
-  if (AParent.FMarkState = gmsReachableAndScanned) and
-     (AChild.FMarkState = gmsCandidateForCollection) then
-       DiscoverObject(AChild);
+  FCS.Enter;
+  try
+    if (AParent.FMarkState = gmsReachableAndScanned) and
+       (AChild.FMarkState = gmsCandidateForCollection) then
+         DiscoverObject(AChild);
+  finally
+    FCS.Leave;
+  end;
 end;
 
 function TTopazXGarbageCollector.ReuseObject: TTopazXManagedObject;
 begin
   Result := nil;
 
-  if FUnusedObjectsSize < 1 then
-    exit;
-
   FCS.Enter;
   try
+    if FUnusedObjectsSize < 1 then
+      exit;
+
     Dec(FUnusedObjectsSize);
     Result := FUnusedObjects[FUnusedObjectsSize];
+    FUnusedObjects[FUnusedObjectsSize] := nil;
   finally
     FCS.Leave;
   end;
@@ -820,31 +1043,34 @@ begin
   if not Assigned(AValue) or not Assigned(AValue.ObjectPtr) then
     exit;
 
-  Obj := TTopazXManagedObject(AValue.ObjectPtr);
+  FCS.Enter;
+  try
+    Obj := TTopazXManagedObject(AValue.ObjectPtr);
 
-  if not Obj.IsCollectionEnabled then
-    exit(Obj);
+    if not Obj.IsCollectionEnabled then
+      exit(Obj);
 
-  Typ := Obj.ObjectKind;
-  Left := Low(FLiterals[Typ]);
-  Right := High(FLiterals[Typ]);
+    Typ := Obj.ObjectKind;
+    Left := Low(FLiterals[Typ]);
+    Right := High(FLiterals[Typ]);
 
-  while Left <= Right do begin
-    S := Left + (Right - Left) div 2;
-    case FLiterals[Typ, S].Compare(Obj) of
-      -1: Left := S + 1;
-      0: exit(FLiterals[Typ, S]);
-      1: Right := S - 1;
+    while Left <= Right do begin
+      S := Left + (Right - Left) div 2;
+      case FLiterals[Typ, S].Compare(Obj) of
+        -1: Left := S + 1;
+        0: exit(FLiterals[Typ, S]);
+        1: Right := S - 1;
+      end;
     end;
+
+    Result := Obj.RawClone();
+    Result.IsLiteral := True;
+
+    if Result.Collector <> Self then
+      Result.Collector := Self;
+  finally
+    FCS.Leave;
   end;
-
-  Result := Obj.RawClone();
-  Result.IsLiteral := True;
-
-  if Result.Collector <> Self then
-    Result.Collector := Self
-  else
-    AddLiteral(Result);
 end;
 
 function TTopazXGarbageCollector.GetLiteral(AObject: TTopazXManagedObject
@@ -858,17 +1084,22 @@ begin
   if not Assigned(AObject) or not AObject.IsCollectionEnabled then
     exit(AObject);
 
-  Typ := AObject.ObjectKind;
-  Left := Low(FLiterals[Typ]);
-  Right := High(FLiterals[Typ]);
+  FCS.Enter;
+  try
+    Typ := AObject.ObjectKind;
+    Left := Low(FLiterals[Typ]);
+    Right := High(FLiterals[Typ]);
 
-  while Left <= Right do begin
-    S := Left + (Right - Left) div 2;
-    case FLiterals[Typ, S].Compare(AObject) of
-      -1: Left := S + 1;
-      0: exit(FLiterals[Typ, S]);
-      1: Right := S - 1;
+    while Left <= Right do begin
+      S := Left + (Right - Left) div 2;
+      case FLiterals[Typ, S].Compare(AObject) of
+        -1: Left := S + 1;
+        0: exit(FLiterals[Typ, S]);
+        1: Right := S - 1;
+      end;
     end;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -883,6 +1114,10 @@ begin
   FCS.Enter;
   try
     typ := AObject.ObjectKind;
+
+    for i := Low(FLiterals[typ]) to High(FLiterals[typ]) do
+      if FLiterals[typ, i] = AObject then
+        exit;
 
     l := Low(FLiterals[typ]);
     r := High(FLiterals[typ]);
@@ -902,6 +1137,8 @@ begin
     for i := High(FLiterals[typ]) downto s + 1 do
       FLiterals[typ, i] := FLiterals[typ, i - 1];
     FLiterals[typ, s] := AObject;
+    AObject.FIsTracked := True;
+    AObject.FMarkState := gmsCandidateForCollection;
   finally
     FCS.Leave;
   end;
@@ -918,21 +1155,26 @@ begin
   if not Assigned(AObject) then
     exit;
 
-  typ := AObject.ObjectKind;
-  l := Low(FLiterals[typ]);
-  r := High(FLiterals[typ]);
+  FCS.Enter;
+  try
+    typ := AObject.ObjectKind;
+    l := Low(FLiterals[typ]);
+    r := High(FLiterals[typ]);
 
-  while l <= r do begin
-    s := (l + r) div 2;
+    while l <= r do begin
+      s := (l + r) div 2;
 
-    if FLiterals[typ, s] = AObject then
-      exit(-1);
+      if FLiterals[typ, s] = AObject then
+        exit(-1);
 
-    case FLiterals[typ, s].Compare(AObject) of
-      -1: l := s + 1;
-      0: exit(1);
-      1: r := s - 1;
+      case FLiterals[typ, s].Compare(AObject) of
+        -1: l := s + 1;
+        0: exit(1);
+        1: r := s - 1;
+      end;
     end;
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -944,25 +1186,35 @@ begin
   if not Assigned(Result) then begin
     Result := AObject;
     Result.Collector := Self;
-  end else if Assigned(AObject) and (AObject <> Result) then
-    AObject.Free;
+  end else if Assigned(AObject) and (AObject <> Result) then begin
+    if AFree then
+      AObject.Free;
+  end;
 end;
 
 procedure TTopazXGarbageCollector.ClearLiterals;
 var
   k: TTopazObjectKind;
-  i: SizeInt;
+  Obj: TTopazXManagedObject;
 begin
   FCS.Enter;
   try
     for k := Low(FLiterals) to High(FLiterals) do begin
-      for i := Low(FLiterals[k]) to High(FLiterals[k]) do
-        if Assigned(FLiterals[k, i]) then begin
-          FLiterals[k, i].FCollector := nil;
-          FLiterals[k, i].Free;
+      while Length(FLiterals[k]) > 0 do begin
+        Obj := FLiterals[k, 0];
+        if Assigned(Obj) then begin
+          Untrack(Obj);
+          Obj.FCollector := nil;
+          Obj.FPrevObject := nil;
+          Obj.FNextObject := nil;
+          Obj.FGrayIndex := -1;
+          Obj.FIsTracked := False;
+          Obj.FIsRoot := False;
+          Obj.Free;
+        end else begin
+          SetLength(FLiterals[k], Length(FLiterals[k]) - 1);
         end;
-
-      SetLength(FLiterals[k], 0);
+      end;
     end;
   finally
     FCS.Leave;
@@ -970,4 +1222,3 @@ begin
 end;
 
 end.
-

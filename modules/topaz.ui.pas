@@ -504,7 +504,8 @@ type
   TTopazUIWindowUpdateParts = set of TTopazUIWindowUpdatePart;
 
   TTopazUIWindowEffect = (
-    weDark = 1, weShadow, weBlur, weBackdrop, weTaskbarInvisible
+    weDark = 1, weShadow, weBlur, weBackdrop, weTaskbarInvisible,
+    weNoAnimations
   );
   TTopazUIWindowEffects = set of TTopazUIWindowEffect;
 

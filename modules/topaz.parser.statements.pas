@@ -247,6 +247,7 @@ type
   private
     FDefaultConstructor: TTopazStatement;
     FDefaultDestructor: TTopazStatement;
+    FFields: TTopazStatements;
     FMethods: TTopazStatements;
     FFeatures: TTopazExpressions;
     FProperties: TTopazStatements;
@@ -255,7 +256,7 @@ type
   public
     constructor Create(const AName: TTopazSourceToken;
       AFeatures: TTopazExpressions;
-      AMethods, AProperties: TTopazStatements;
+      AFields, AMethods, AProperties: TTopazStatements;
       AConstructor, ADestructor: TTopazStatement); reintroduce;
     destructor Destroy; override;
 
@@ -264,6 +265,7 @@ type
 
     property Name: TTopazSourceToken read FName write FName;
     property Features: TTopazExpressions read FFeatures;
+    property Fields: TTopazStatements read FFields;
     property Methods: TTopazStatements read FMethods;
     property Properties: TTopazStatements read FProperties;
     property DefaultConstructor: TTopazStatement read FDefaultConstructor;
@@ -580,6 +582,7 @@ type
   private
     FFinalValue: TTopazExpression;
     FInitValue: TTopazExpression;
+    FStep: TTopazExpression;
     FIsDownto: Boolean;
   public
     constructor Create;
@@ -591,6 +594,7 @@ type
     property IsDownto: Boolean read FIsDownto write FIsDownto;
     property InitValue: TTopazExpression read FInitValue write FInitValue;
     property FinalValue: TTopazExpression read FFinalValue write FFinalValue;
+    property Step: TTopazExpression read FStep write FStep;
   end;
 
   { TTopazForeachStatement }
@@ -1017,7 +1021,7 @@ begin
 
   FName := AName;
   FUsingFields := AUsingFields;
-  FMethods := FMethods;
+  FMethods := AMethods;
 
   SetPos(FName.StartPos, FName.EndPos);
 end;
@@ -1027,7 +1031,7 @@ begin
   if Assigned(FMethods) then
     FMethods.Free;
   if Assigned(FUsingFields) then
-    Free;
+    FUsingFields.Free;
 
   inherited Destroy;
 end;
@@ -1046,7 +1050,7 @@ end;
 { TTopazComponentDeclStatement }
 
 constructor TTopazComponentDeclStatement.Create(const AName: TTopazSourceToken;
-  AFeatures: TTopazExpressions; AMethods, AProperties: TTopazStatements;
+  AFeatures: TTopazExpressions; AFields, AMethods, AProperties: TTopazStatements;
   AConstructor, ADestructor: TTopazStatement);
 begin
   inherited Create;
@@ -1055,6 +1059,7 @@ begin
 
   FName := AName;
   FFeatures := AFeatures;
+  FFields := AFields;
   FMethods := AMethods;
   FProperties := AProperties;
   FDefaultConstructor := AConstructor;
@@ -1067,6 +1072,8 @@ destructor TTopazComponentDeclStatement.Destroy;
 begin
   if Assigned(FProperties) then
     FProperties.Free;
+  if Assigned(FFields) then
+    FFields.Free;
   if Assigned(FMethods) then
     FMethods.Free;
   if Assigned(FFeatures) then
@@ -1087,8 +1094,8 @@ end;
 function TTopazComponentDeclStatement.Clone: TTopazStatement;
 begin
   Result := TTopazComponentDeclStatement.Create(FName, SafeClone(FFeatures),
-    SafeClone(FMethods), SafeClone(FProperties), SafeClone(FDefaultConstructor),
-    SafeClone(FDefaultDestructor));
+    SafeClone(FFields), SafeClone(FMethods), SafeClone(FProperties),
+    SafeClone(FDefaultConstructor), SafeClone(FDefaultDestructor));
   CloneBasics(Result);
 end;
 
@@ -1686,12 +1693,14 @@ begin
   FIsDownto := false;
   FInitValue := nil;
   FFinalValue := nil;
+  FStep := nil;
 end;
 
 destructor TTopazSimpleForStatement.Destroy;
 begin
   if Assigned(FInitValue) then FInitValue.Free;
   if Assigned(FFinalValue) then FFinalValue.Free;
+  if Assigned(FStep) then FStep.Free;
 
   inherited Destroy;
 end;
@@ -1709,6 +1718,7 @@ begin
   Result.FIsDownto := FIsDownto;
   Result.FInitValue := SafeClone(FInitValue);
   Result.FFinalValue := SafeClone(FFinalValue);
+  Result.FStep := SafeClone(FStep);
 end;
 
 { TTopazForeachStatement }
@@ -1772,4 +1782,3 @@ begin
 end;
 
 end.
-

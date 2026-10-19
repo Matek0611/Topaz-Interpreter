@@ -1948,6 +1948,35 @@ begin
   PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Center(Boolean(AArguments[1].Data^));
 end;
 
+function GUIWindow_GetPPI(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  Typ: TTopazXType;
+begin
+  Result := True;
+  Typ := VM.BasicTypeByKind(okWord);
+  AResult := TTopazXObject.New(VM, Typ);
+  UInt16(AResult.Data^) := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.PPI;
+end;
+
+function GUIWindow_GetMousePosition(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  Typ: TTopazXTypeMap;
+begin
+  Result := True;
+  Typ := TTopazXTypeMap(VM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
+  AResult := TTopazXObject.New(VM, Typ);
+  with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do
+    TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, [
+      TTopazXObject(VM.CreateObjectUnicode('X')), TTopazXObject(VM.CreateObjectLongInteger(MousePosition.X)),
+      TTopazXObject(VM.CreateObjectUnicode('Y')), TTopazXObject(VM.CreateObjectLongInteger(MousePosition.Y))
+    ]);
+  TTopazXTypeMapData(AResult.TypData).Frozen := True;
+end;
+
 function GUIWindow_GetTitle(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -1962,6 +1991,93 @@ begin
   with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do begin
     Titlebar.Title := UnicodeString(AArguments[1].Data);
     Update([wupTitle]);
+  end;
+end;
+
+function GUIWindow_GetResizeable(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Resizeable));
+end;
+
+function GUIWindow_SetResizeable(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do begin
+    Resizeable := Boolean(AArguments[1].Data^);
+    Update([wupResizeable]);
+  end;
+end;
+
+function GUIWindow_GetFocusable(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Focusable));
+end;
+
+function GUIWindow_SetFocusable(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Focusable := Boolean(AArguments[1].Data^);
+end;
+
+function GUIWindow_GetTopmost(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Topmost));
+end;
+
+function GUIWindow_SetTopmost(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do begin
+    Topmost := Boolean(AArguments[1].Data^);
+    Update([wupTopmost]);
+  end;
+end;
+
+function GUIWindow_GetOpacity(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectTinyNatural(PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Opacity));
+end;
+
+function GUIWindow_SetOpacity(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do begin
+    Opacity := UInt8(AArguments[1].Data^);
+    Update([wupOpacity]);
+  end;
+end;
+
+function GUIWindow_GetColor(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  TypColor: TTopazXType;
+begin
+  Result := True;
+  TypColor := VM.Modules[Hash('CORE.GUI')].Types[Hash('GUICOLOR')];
+  AResult := TTopazXObject.New(VM, TypColor);
+  UInt64(AResult.Data^) := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Color;
+end;
+
+function GUIWindow_SetColor(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do begin
+    Color := UInt64(AArguments[1].Data^);
+    Update([wupColor]);
   end;
 end;
 
@@ -2094,7 +2210,9 @@ end;
 
 procedure TTopazXTypeGUIWindow.Setup;
 var
+  ColorType: TTopazXType;
   PropMapType: TTopazXTypeMap;
+  StrArrType: TTopazXTypeArray;
   GUIM: TTopazXModule;
   Func: TTopazXFunction;
   Ovrl: TTopazXFunctionInbuiltOverload;
@@ -2104,6 +2222,8 @@ begin
 
   GUIM := VM.Modules[Hash('CORE.GUI')];
   PropMapType := TTopazXTypeMap(VM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
+  StrArrType := TTopazXTypeArray(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)')));
+  ColorType := VM.Modules[Hash('CORE.GUI')].Types[Hash('GUICOLOR')];
 
   // do not change field order!
   Fields.AddField(
@@ -2117,6 +2237,30 @@ begin
       'HANDLE', GUIM.Types[Hash('GUIHANDLE')], False, nil, nil
     ),
     False
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'PPI', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETPPI', @GUIWindow_GetPPI,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okWord)
+        )
+      ), nil
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'MOUSEPOSITION', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETMOUSEPOSITION', @GUIWindow_GetMousePosition,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          PropMapType
+        )
+      ), nil
+    )
   );
   Fields.AddField(
     TTopazXTypeComponentField.Create(
@@ -2135,6 +2279,116 @@ begin
           nil, 'VALUE',
           TTopazFunctionPrototypeParamProperty.Create(
             VM.BasicTypeByKind(okUnicodeString), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'RESIZEABLE', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETRESIZEABLE', @GUIWindow_GetResizeable,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okBoolean)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETRESIZEABLE', @GUIWindow_SetResizeable,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            VM.BasicTypeByKind(okBoolean), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'FOCUSABLE', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETFOCUSABLE', @GUIWindow_GetFocusable,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okBoolean)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETFOCUSABLE', @GUIWindow_SetFocusable,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            VM.BasicTypeByKind(okBoolean), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'TOPMOST', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETTOPMOST', @GUIWindow_GetTopmost,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okBoolean)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETTOPMOST', @GUIWindow_SetTopmost,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            VM.BasicTypeByKind(okBoolean), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'OPACITY', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETOPACITY', @GUIWindow_GetOpacity,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okByte)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETOPACITY', @GUIWindow_SetOpacity,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            VM.BasicTypeByKind(okByte), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'COLOR', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETCOLOR', @GUIWindow_GetColor,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          ColorType
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETCOLOR', @GUIWindow_SetColor,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            ColorType, prfConst
           )
         )
       )

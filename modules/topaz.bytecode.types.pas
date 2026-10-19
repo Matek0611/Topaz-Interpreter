@@ -40,7 +40,7 @@ type
     viStop, viExit, viReturn, viYield,
     viCall, viMapCall,
     viFuncDecl, viFuncImpl, viFuncAddr, viFuncExt, viFuncHint, viFuncAttr,
-    viUse
+    viUse, viLength, viCollectionGet
 
     //vcTrye, vcTryl,
     //vcGet,
@@ -273,6 +273,7 @@ type
     function CreateObjectWideChar(AChar: WideChar): Pointer; virtual;
     function CreateObjectInteger(ANumber: LongInt): Pointer; virtual;
     function CreateObjectLongInteger(ANumber: Int64): Pointer; virtual;
+    function CreateObjectTinyNatural(ANumber: Byte): Pointer; virtual;
     function CreateObjectLongNatural(ANumber: QWord): Pointer; virtual;
     function CreateObjectFloat(ANumber: Double): Pointer; virtual;
     function CreateObjectBoolean(AValue: Boolean): Pointer; virtual;
@@ -286,8 +287,9 @@ type
     function ImportModuleFromPackage(ANamespace: array of UnicodeString): Boolean; virtual;
     function ImportModuleFromFile(ANamespace: array of UnicodeString;
       APath: UnicodeString; AModuleID: UInt32 = 0): Boolean; virtual;
-    function ImportModuleNames(ANamespace, ANames, AAliases: array of UnicodeString;
-      AModuleID: UInt32; AImportAll: Boolean = False): Boolean; virtual;
+    function ImportModuleNames(ANamespace: array of UnicodeString;
+      ANames, AAliases: array of UInt32; AImportScope, AEmitter: TObject;
+      AImportAll: Boolean = False): Boolean; virtual;
 
     property FunctionPrototype[const AID: UInt64]: PTopazFunctionPrototype read GetFunctionPrototype write SetFunctionPrototype;
     property OptimizationLevel: TTopazOptimizationLevel read FOptimizationLevel write FOptimizationLevel;
@@ -492,6 +494,10 @@ begin
         Result += AddrToString(msDestination) + '.' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viNewArray, viNewMap, viNewMapArgs:
         Result += AddrToString(msDestination) + ' (' + AddrToString(msFirstSource) + ')';
+      viLength:
+        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
+      viCollectionGet:
+        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viAdd..viShr:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viStop:
@@ -964,6 +970,12 @@ begin
   Result := nil;
 end;
 
+function TTopazVirtualMachineBase.CreateObjectTinyNatural(ANumber: Byte
+  ): Pointer;
+begin
+  Result := nil;
+end;
+
 function TTopazVirtualMachineBase.CreateObjectLongNatural(ANumber: QWord):
   Pointer;
 begin
@@ -1021,8 +1033,8 @@ begin
   Result := False;
 end;
 
-function TTopazVirtualMachineBase.ImportModuleNames(ANamespace, ANames,
-  AAliases: array of UnicodeString; AModuleID: UInt32;
+function TTopazVirtualMachineBase.ImportModuleNames(ANamespace: array of UnicodeString;
+  ANames, AAliases: array of UInt32; AImportScope, AEmitter: TObject;
   AImportAll: Boolean): Boolean;
 begin
   Result := False;

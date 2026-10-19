@@ -202,7 +202,25 @@ type
   end;
 
   TTopazXEmitterLocalsStackSnapshots = class(specialize TTopazXIdentifiersMap<TTopazXEmitterLocalsStackSnapshot>);
-  TTopazXEmitterUses = specialize TTopazObjectList<TTopazUseStatement>;
+
+  { TTopazXUsePartDescriptor }
+
+  TTopazXUsePartDescriptor = record
+    Kind: TTopazUseStatementPartKind;
+    Namespace: array of UnicodeString;
+    Path: UnicodeString;
+    Names: array of UInt32;
+    Aliases: array of UInt32;
+    ImportAll: Boolean;
+  end;
+
+  { TTopazXUseDescriptor }
+
+  TTopazXUseDescriptor = record
+    Parts: array of TTopazXUsePartDescriptor;
+  end;
+
+  TTopazXEmitterUses = array of TTopazXUseDescriptor;
 
   { TTopazXEmitterExpressionResult }
 
@@ -229,6 +247,7 @@ type
     FVM: TTopazVirtualMachineBase;
 
     procedure InitInternalNames;
+    function FindUseDescriptor(const ADescriptor: TTopazXUseDescriptor): SizeInt;
   public
     procedure UpdateVirtualCodeBreakpoint(var AVirtualCode: TTopazXVirtualCode;
       const AElement: TTopazAbstractElement); inline;
@@ -248,6 +267,8 @@ type
     function GetInternalType(ATypeExpr: TTopazExpression; AModuleID: UInt32): Pointer; inline;
     function GetStringLiteral(AValue: TTopazSourceString; AHash: UInt32 = 0): PtrUInt; inline;
     function EvaluateExpression(AValue: TTopazExpression): TValueSign; inline;
+    function CompileFunction(AFunc: TTopazFuncDeclStatement;
+      AModuleID: UInt32): TObject;
     function AnalyzeEventPrototype(AProto: TTopazFunctionPrototypeDecl;
       AModuleID: UInt32; AElement: TTopazAbstractElement): TTopazFunctionPrototype;
   protected
@@ -297,6 +318,8 @@ type
       var AState: TTopazXEmitterState);
     procedure AnalyzeWhileStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
+    procedure AnalyzeForStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
     procedure AnalyzeVarConstDeclStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     procedure AnalyzeFuncDeclStatement(const AStmt: TTopazStatement;
@@ -320,7 +343,7 @@ type
 
     procedure Emit(AStatement: TTopazStatement; out ACode: TTopazXRuntimeCode;
       AModuleID: UInt32 = 0);
-    procedure ExecuteUse(AUseID, AModuleID: UInt32);
+    procedure ExecuteUse(AUseID, AModuleID: UInt32; AImportScope: TObject);
     function GetName(AHash: UInt32): TTopazSourceString; inline;
 
     property VM: TTopazVirtualMachineBase read FVM;
@@ -343,7 +366,8 @@ function IsBuiltInType(const AName: TTopazSourceString): Boolean;
 
 implementation
 
-uses Topaz.NativesAPI, Topaz.ByteCode.GC, Topaz.GPU, Topaz.JIT;
+uses Topaz.NativesAPI, Topaz.ByteCode.GC, Topaz.ByteCode.Interpreter,
+  Topaz.GPU, Topaz.JIT;
 
 type
   TTopazStringListBI = class(TTopazStringList)
@@ -1580,7 +1604,7 @@ function TTopazXParser.StmtType: TTopazStatement;
       raise;
     end;
 
-    Result := TTopazComponentDeclStatement.Create(AName, Features, Methods, Properties, CInit, CDone);
+    Result := TTopazComponentDeclStatement.Create(AName, Features, Fields, Methods, Properties, CInit, CDone);
     Result.Attributes := CompAttributes;
   end;
 
@@ -1780,101 +1804,110 @@ end;
 
 function TTopazXParser.StmtFor: TTopazStatement;
 var
-  spos: TTopazSourcePosition;
-  cnt: TTopazSourceToken;
-  cntcust: Boolean = false;
-  cnttyp, cntinit, cntfin: TTopazExpression;
-  cntdown: Boolean = false;
-  body: TTopazStatement = nil;
-  s: TTopazStatements;
+  StartPos: TTopazSourcePosition;
+  Counter: TTopazSourceToken;
+  CustomCounter: Boolean;
+  CounterType, InitValue, FinalValue, Step, Collection: TTopazExpression;
+  Body: TTopazStatement;
+  Stmts: TTopazStatements;
 begin
-  spos := FPrevious.StartPos;
-  cnttyp := nil;
-  cntinit := nil;
-  cntfin := nil;
+  StartPos := FPrevious.StartPos;
+  CounterType := nil;
+  InitValue := nil;
+  FinalValue := nil;
+  Step := nil;
+  Collection := nil;
+  Body := nil;
+  Result := nil;
+  CustomCounter := Match([stkVar]);
 
-  if Check(stkRoundLeft) then begin
-    Expect(stkRoundLeft);
-
-    raise Exception.Create('to do');
-
-    Expect(stkRoundRight);
-  end else begin
-    if Check(stkVar) then begin
-      Expect(stkVar);
-      cntcust := true;
-    end;
-
+  try
     Expect(stkIdentifier);
-    cnt := FPrevious;
+    Counter := FPrevious;
 
-    try
-      if Check(stkColon) then begin
-        if not cntcust then
-          Expect(stkAssign);
-
-        Expect(stkColon);
-        cnttyp := ElmtExpression(false);
-      end else cnttyp := nil;
-
-      if Check(stkAssign) then begin
-        Expect(stkAssign);
-
-        cntinit := ElmtExpression(false);
-
-        //cntdown := Check(stkDownto);
-        //if cntdown then
-        //  Expect(stkDownto)
-        //else
-        //  Expect(stkTo);
-
-        cntfin := ElmtExpression(false);
-
-        Result := TTopazSimpleForStatement.Create;
-        with Result as TTopazSimpleForStatement do begin
-          CustomCounter := cntcust;
-          Counter := cnt;
-          CounterType := cnttyp;
-          IsDownto := cntdown;
-          InitValue := cntinit;
-          FinalValue := cntfin;
-        end;
-      end else begin
-        raise Exception.Create('to do');
-      end;
-    except
-      if Assigned(cnttyp) then cnttyp.Free;
-      if Assigned(cntinit) then cntinit.Free;
-      if Assigned(cntfin) then cntfin.Free;
-
-      raise;
+    if Match([stkColon]) then begin
+      if not CustomCounter then
+        raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
+      CounterType := ElmtTypeDecl();
     end;
+
+    if Match([stkIn]) then begin
+      Collection := ElmtExpression(False);
+      Result := TTopazForeachStatement.Create;
+      TTopazForeachStatement(Result).CustomCounter := CustomCounter;
+      TTopazForeachStatement(Result).Counter := Counter;
+      TTopazForeachStatement(Result).CounterType := CounterType;
+      CounterType := nil;
+      TTopazForeachStatement(Result).Collection := Collection;
+      Collection := nil;
+    end else begin
+      if not Match([stkAssign]) then
+        raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secExpected, [':=', 'in']);
+
+      InitValue := ElmtExpression(False, True);
+      Expect(stkRangeDots);
+      FinalValue := ElmtExpression(False, True);
+      if Match([stkColon]) then
+        Step := ElmtExpression(False, True)
+      else
+        Step := TTopazXLiteralExpression.Create(
+          TTopazSourceToken.Create(stkInteger, '1', Counter.StartPos, Counter.EndPos),
+          FVM.CreateObjectInteger(1)
+        );
+
+      Result := TTopazSimpleForStatement.Create;
+      TTopazSimpleForStatement(Result).CustomCounter := CustomCounter;
+      TTopazSimpleForStatement(Result).Counter := Counter;
+      TTopazSimpleForStatement(Result).CounterType := CounterType;
+      TTopazSimpleForStatement(Result).InitValue := InitValue;
+      TTopazSimpleForStatement(Result).FinalValue := FinalValue;
+      TTopazSimpleForStatement(Result).Step := Step;
+      CounterType := nil;
+      InitValue := nil;
+      FinalValue := nil;
+      Step := nil;
+    end;
+
+    Expect(stkDo);
+
+    if not Check(stkSemicolon) then
+      Body := StmtDeclaration()
+    else
+      Expect(stkSemicolon);
+
+    if not Assigned(Body) then
+      Body := TTopazBlockStatement.Create(TTopazStatements.Create)
+    else if not (Body is TTopazBlockStatement) then begin
+      Stmts := TTopazStatements.Create;
+      Stmts.Add(Body);
+      Body := TTopazBlockStatement.Create(Stmts);
+    end;
+
+    TTopazCustomForStatement(Result).Body := Body;
+    Body := nil;
+    Result.StartPos := StartPos;
+
+    if TTopazBlockStatement(TTopazCustomForStatement(Result).Body).Statements.Empty then
+      Result.EndPos := FPrevious.EndPos
+    else
+      Result.EndPos := TTopazBlockStatement(TTopazCustomForStatement(Result).Body).Statements.Last.EndPos;
+  except
+    if Assigned(Result) then
+      Result.Free;
+    if Assigned(CounterType) then
+      CounterType.Free;
+    if Assigned(InitValue) then
+      InitValue.Free;
+    if Assigned(FinalValue) then
+      FinalValue.Free;
+    if Assigned(Step) then
+      Step.Free;
+    if Assigned(Collection) then
+      Collection.Free;
+    if Assigned(Body) then
+      Body.Free;
+    raise;
   end;
-
-  Expect(stkDo);
-
-  if not Check(stkSemicolon) then
-    body := StmtDeclaration()
-  else begin
-    Expect(stkSemicolon);
-    Result.EndPos := FPrevious.EndPos;
-  end;
-
-  if not Assigned(body) then
-    body := TTopazBlockStatement.Create(TTopazStatements.Create)
-  else if not (body is TTopazBlockStatement) then begin
-    s := TTopazStatements.Create;
-    s.Add(body);
-    body := TTopazBlockStatement.Create(s);
-  end;
-
-  TTopazCustomForStatement(Result).Body := body;
-  Result.StartPos := spos;
-
-  if TTopazBlockStatement(body).Statements.Empty then
-    Result.EndPos := FPrevious.EndPos
-  else
-    Result.EndPos := TTopazBlockStatement(body).Statements.Last.EndPos;
 end;
 
 function TTopazXParser.StmtRepeat: TTopazStatement;
@@ -2818,21 +2851,26 @@ begin
     end;
     skForSimple: begin
       Inc(FLoops);
-      Resolve(TTopazSimpleForStatement(AStmt).Body, AThread);
+      StartScope;
       Resolve(TTopazSimpleForStatement(AStmt).CounterType, AThread);
       Resolve(TTopazSimpleForStatement(AStmt).InitValue, AThread);
       Resolve(TTopazSimpleForStatement(AStmt).FinalValue, AThread);
+      Resolve(TTopazSimpleForStatement(AStmt).Step, AThread);
       if TTopazSimpleForStatement(AStmt).CustomCounter then
         DeclareElement(TTopazSimpleForStatement(AStmt).Counter);
+      Resolve(TTopazSimpleForStatement(AStmt).Body, AThread);
+      EndScope;
       Dec(FLoops);
     end;
     skForeach: begin
       Inc(FLoops);
+      StartScope;
       Resolve(TTopazForeachStatement(AStmt).Collection, AThread);
-      Resolve(TTopazForeachStatement(AStmt).Body, AThread);
       Resolve(TTopazForeachStatement(AStmt).CounterType, AThread);
       if TTopazForeachStatement(AStmt).CustomCounter then
         DeclareElement(TTopazForeachStatement(AStmt).Counter);
+      Resolve(TTopazForeachStatement(AStmt).Body, AThread);
+      EndScope;
       Dec(FLoops);
     end;
     skBreak, skContinue: begin
@@ -2983,6 +3021,56 @@ function TTopazXEmitterNames.AddName(const AName: TTopazSourceString): UInt32;
 begin
   Result := Hash(AName);
   Element[Result] := AName;
+end;
+
+function TTopazXEmitter.FindUseDescriptor(
+  const ADescriptor: TTopazXUseDescriptor): SizeInt;
+var
+  I, J, K: SizeInt;
+  ExistingPart, NewPart: TTopazXUsePartDescriptor;
+  IsEqual: Boolean;
+begin
+  for I := 0 to High(FUses) do begin
+    if Length(FUses[I].Parts) <> Length(ADescriptor.Parts) then
+      continue;
+
+    IsEqual := True;
+    for J := 0 to High(ADescriptor.Parts) do begin
+      ExistingPart := FUses[I].Parts[J];
+      NewPart := ADescriptor.Parts[J];
+      if (ExistingPart.Kind <> NewPart.Kind) or
+         (ExistingPart.Path <> NewPart.Path) or
+         (ExistingPart.ImportAll <> NewPart.ImportAll) or
+         (Length(ExistingPart.Namespace) <> Length(NewPart.Namespace)) or
+         (Length(ExistingPart.Names) <> Length(NewPart.Names)) or
+         (Length(ExistingPart.Aliases) <> Length(NewPart.Aliases)) then begin
+        IsEqual := False;
+        Break;
+      end;
+
+      for K := 0 to High(NewPart.Namespace) do
+        if ExistingPart.Namespace[K] <> NewPart.Namespace[K] then begin
+          IsEqual := False;
+          Break;
+        end;
+      if not IsEqual then
+        Break;
+
+      for K := 0 to High(NewPart.Names) do
+        if (ExistingPart.Names[K] <> NewPart.Names[K]) or
+           (ExistingPart.Aliases[K] <> NewPart.Aliases[K]) then begin
+          IsEqual := False;
+          Break;
+        end;
+      if not IsEqual then
+        Break;
+    end;
+
+    if IsEqual then
+      exit(I);
+  end;
+
+  Result := -1;
 end;
 
 { TTopazXEmitterStateLocals }
@@ -3303,6 +3391,65 @@ function TTopazXEmitter.GetInternalType(ATypeExpr: TTopazExpression;
   AModuleID: UInt32): Pointer;
 begin
   Result := FVM.GetType(AModuleID, GetType(ATypeExpr, AModuleID));
+end;
+
+function TTopazXEmitter.CompileFunction(AFunc: TTopazFuncDeclStatement;
+  AModuleID: UInt32): TObject;
+var
+  State: TTopazXEmitterState;
+  I, DeclPos, ImplPos: SizeInt;
+  ImplLen: UInt64;
+  Proto: PTopazFunctionPrototype;
+begin
+  Result := nil;
+  State.Init(Self);
+  State.ModuleID := AModuleID;
+  AnalyzeFuncDeclStatement(AFunc, State);
+  OptimizeByteCode(State.Code);
+
+  DeclPos := -1;
+  for I := 0 to High(State.Code) do
+    if (State.Code[I].Instruction = viFuncDecl) and
+       (State.Code[I].Destination = Hash(TopazUpperCase(AFunc.Name.Term))) then begin
+      DeclPos := I;
+      break;
+    end;
+
+  if (DeclPos < 0) or (DeclPos + 1 > High(State.Code)) then
+    raise ETopazSyntaxError.Create(AFunc.StartPos, AFunc.EndPos, secInvalidMethodDeclaration, []);
+
+  Proto := FVM.FunctionPrototype[State.Code[DeclPos].Source.Immediate];
+  if not Assigned(Proto) then
+    raise ETopazSyntaxError.Create(AFunc.StartPos, AFunc.EndPos, secInvalidMethodDeclaration, []);
+
+  ImplPos := DeclPos + 1;
+  case State.Code[ImplPos].Instruction of
+    viFuncImpl: begin
+      ImplLen := State.Code[ImplPos].Source.Immediate;
+      if (ImplLen > High(SizeInt)) or
+         (UInt64(ImplPos) + ImplLen >= UInt64(Length(State.Code))) then
+        raise ETopazSyntaxError.Create(AFunc.StartPos, AFunc.EndPos, secInvalidMethodDeclaration, []);
+      Result := TTopazXFunctionDefaultOverload.Create(
+        Copy(State.Code, ImplPos + 1, SizeInt(ImplLen))
+      );
+    end;
+    viFuncAddr:
+      Result := TTopazXFunctionNativeOverload.Create(
+        GetName(State.Code[ImplPos].Destination),
+        Pointer(PtrUInt(State.Code[ImplPos].Source.Immediate))
+      );
+    viFuncExt:
+      Result := TTopazXFunctionExternalOverload.Create(
+        GetName(State.Code[ImplPos].Source.Second),
+        GetName(State.Code[ImplPos].Source.First),
+        (State.Code[ImplPos].Destination and 1) <> 0,
+        (State.Code[ImplPos].Destination shr 1) and $FF
+      );
+    else
+      raise ETopazSyntaxError.Create(AFunc.StartPos, AFunc.EndPos, secInvalidMethodDeclaration, []);
+  end;
+
+  TTopazXFunctionOverload(Result).Prototype := Proto^;
 end;
 
 function TTopazXEmitter.GetStringLiteral(AValue: TTopazSourceString; AHash:
@@ -4468,6 +4615,330 @@ begin
   AState.Code[PrevPos].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
 end;
 
+procedure TTopazXEmitter.AnalyzeForStatement(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState);
+var
+  VirtualCode: TTopazXVirtualCode;
+  ForStmt: TTopazCustomForStatement;
+  Counter: TTopazXEmitterExpressionResult;
+  Collection, LengthResult, InitValue, FinalValue, StepValue:
+    TTopazXEmitterExpressionResult;
+  NameHash, LoopStart, PushPos, ExitPos, PositiveJumpPos,
+    PositiveExitPos, NegativeExitPos, BodyPos, ZeroJumpPos,
+    InitialExitPos, NextExitPos: SizeInt;
+  Name: TTopazSourceString;
+  Local: TTopazXEmitterStateLocal;
+  HasLoopFrame: Boolean;
+
+  procedure EmitBinary(AInstruction: TTopazXVirtualInstruction;
+    ALeft: UInt32; ALeftMode: TTopazXVirtualInstructionMode;
+    ARight: UInt32; ARightMode: TTopazXVirtualInstructionMode;
+    out AResult: TTopazXEmitterExpressionResult);
+  begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := AInstruction;
+    VirtualCode.Destination := GetAvailableRegistry(AStmt, AState);
+    VirtualCode.Modes[msDestination] := rmRegister;
+    VirtualCode.Source.First := ALeft;
+    VirtualCode.Modes[msFirstSource] := ALeftMode;
+    VirtualCode.Source.Second := ARight;
+    VirtualCode.Modes[msSecondSource] := ARightMode;
+    UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+    AState.AddVirtualCode(VirtualCode);
+    AResult.Value := VirtualCode.Destination;
+    AResult.Mode := rmRegister;
+  end;
+
+  procedure EmitConditionJump(AValue: UInt32;
+    AMode: TTopazXVirtualInstructionMode; AInstruction: TTopazXVirtualInstruction;
+    out AJumpPos: SizeInt);
+  begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viTest;
+    VirtualCode.Source.First := AValue;
+    VirtualCode.Modes[msFirstSource] := AMode;
+    AState.AddVirtualCode(VirtualCode);
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := AInstruction;
+    AState.AddVirtualCode(VirtualCode);
+    AJumpPos := High(AState.Code);
+  end;
+
+  procedure EmitConstant(AValue: Int64;
+    out AResult: TTopazXEmitterExpressionResult);
+  begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viStore;
+    VirtualCode.Destination := GetAvailableRegistry(AStmt, AState);
+    VirtualCode.Modes[msDestination] := rmRegister;
+    VirtualCode.Source.Immediate := PtrUInt(FVM.CreateObjectLongInteger(AValue));
+    AState.AddVirtualCode(VirtualCode);
+    AResult.Value := VirtualCode.Destination;
+    AResult.Mode := rmRegister;
+  end;
+
+  procedure EmitCounterDeclaration(AType: TTopazExpression;
+    AInitialValue: TTopazXEmitterExpressionResult);
+  begin
+    Name := ForStmt.Counter.Term;
+    FNames.AddName(Name);
+    Name := TopazUpperCase(Name);
+    NameHash := FNames.AddName(Name);
+
+    if Assigned(AState.LocalsStack[High(AState.LocalsStack)].FindLocal(NameHash)) or
+      Assigned(FVM.GetType(AState.ModuleID, NameHash)) then
+      raise ETopazSyntaxError.Create(ForStmt.Counter.StartPos,
+        ForStmt.Counter.EndPos, secDuplicateIdentifier,
+        [ForStmt.Counter.Term]);
+
+    Local := Default(TTopazXEmitterStateLocal);
+    Local.HashName := NameHash;
+    Local.Depth := High(AState.LocalsStack);
+    AState.LocalsStack[High(AState.LocalsStack)].AddLocal(Local);
+
+    AnalyzeDocPos(ForStmt.Counter.StartPos, AState);
+    VirtualCode.Reset;
+    VirtualCode.Source.Immediate := GetStringLiteral(Name, NameHash);
+    if Assigned(AType) then begin
+      VirtualCode.Instruction := viVar;
+      VirtualCode.Modes[msDestination] := rmReference;
+      VirtualCode.Destination := GetType(AType, AState.ModuleID);
+    end else begin
+      VirtualCode.Instruction := viAutoVar;
+      VirtualCode.Destination := AInitialValue.Value;
+      VirtualCode.Modes[msDestination] := AInitialValue.Mode;
+    end;
+    AState.AddVirtualCode(VirtualCode);
+
+    if Assigned(AType) then begin
+      Counter := GetVarConstID(Name, AState);
+      VirtualCode.Reset;
+      VirtualCode.Instruction := viMov;
+      VirtualCode.Destination := Counter.Value;
+      VirtualCode.Modes[msDestination] := Counter.Mode;
+      VirtualCode.Source.First := AInitialValue.Value;
+      VirtualCode.Modes[msFirstSource] := AInitialValue.Mode;
+      AState.AddVirtualCode(VirtualCode);
+    end;
+  end;
+
+  procedure EmitArrayElement(ACollection, AIndex: TTopazXEmitterExpressionResult;
+    out AResult: TTopazXEmitterExpressionResult);
+  begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viCollectionGet;
+    VirtualCode.Destination := GetAvailableRegistry(AStmt, AState);
+    VirtualCode.Modes[msDestination] := rmRegister;
+    VirtualCode.Source.First := ACollection.Value;
+    VirtualCode.Modes[msFirstSource] := ACollection.Mode;
+    VirtualCode.Source.Second := AIndex.Value;
+    VirtualCode.Modes[msSecondSource] := AIndex.Mode;
+    UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+    AState.AddVirtualCode(VirtualCode);
+    AResult.Value := VirtualCode.Destination;
+    AResult.Mode := rmRegister;
+  end;
+
+  procedure EmitCounterAssignment(AValue: TTopazXEmitterExpressionResult);
+  begin
+    Counter := GetVarConstID(ForStmt.Counter.Term, AState);
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viMov;
+    VirtualCode.Destination := Counter.Value;
+    VirtualCode.Modes[msDestination] := Counter.Mode;
+    VirtualCode.Source.First := AValue.Value;
+    VirtualCode.Modes[msFirstSource] := AValue.Mode;
+    UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+    AState.AddVirtualCode(VirtualCode);
+  end;
+
+  procedure EmitLoopPop;
+  begin
+    if not HasLoopFrame then
+      exit;
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viPopSF;
+    AState.AddVirtualCode(VirtualCode);
+    AState.Code[PushPos].Destination := Length(AState.Code) - PushPos;
+    AState.PopStackFrame;
+  end;
+
+begin
+  ForStmt := TTopazCustomForStatement(AStmt);
+  HasLoopFrame := ForStmt.CustomCounter;
+  PushPos := -1;
+
+  if AStmt.Kind = skForSimple then begin
+    if HasLoopFrame then begin
+      VirtualCode.Reset;
+      VirtualCode.Instruction := viPushSF;
+      VirtualCode.Modes[msDestination] := rmImmediate;
+      VirtualCode.Source.First := 1;
+      VirtualCode.Modes[msFirstSource] := rmImmediate;
+      AState.AddVirtualCode(VirtualCode);
+      PushPos := High(AState.Code);
+      AState.PushStackFrame;
+    end;
+
+    AState.PushStoredAsArgument(False);
+    InitValue := AnalyzeExpression(TTopazSimpleForStatement(AStmt).InitValue, AState);
+    FinalValue := AnalyzeExpression(TTopazSimpleForStatement(AStmt).FinalValue, AState);
+    StepValue := AnalyzeExpression(TTopazSimpleForStatement(AStmt).Step, AState);
+    AState.PopStoredAsArgument;
+
+    if ForStmt.CustomCounter then
+      EmitCounterDeclaration(ForStmt.CounterType, InitValue)
+    else
+      EmitCounterAssignment(InitValue);
+    Counter := GetVarConstID(ForStmt.Counter.Term, AState);
+
+    EmitConstant(0, Collection);
+    EmitBinary(viEq, StepValue.Value, StepValue.Mode,
+      Collection.Value, Collection.Mode, LengthResult);
+    EmitConditionJump(LengthResult.Value, LengthResult.Mode, viJumpT,
+      ZeroJumpPos);
+
+    LoopStart := Length(AState.Code);
+    EmitBinary(viGt, StepValue.Value, StepValue.Mode,
+      Collection.Value, Collection.Mode, LengthResult);
+    EmitConditionJump(LengthResult.Value, LengthResult.Mode, viJumpF,
+      PositiveJumpPos);
+
+    EmitBinary(viLEq, Counter.Value, Counter.Mode,
+      FinalValue.Value, FinalValue.Mode, LengthResult);
+    EmitConditionJump(LengthResult.Value, LengthResult.Mode, viJumpF,
+      PositiveExitPos);
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viJump;
+    AState.AddVirtualCode(VirtualCode);
+    BodyPos := High(AState.Code);
+
+    AState.Code[PositiveJumpPos].Source.Immediate :=
+      Length(AState.Code) - AState.JumpOffset;
+    EmitBinary(viGEq, Counter.Value, Counter.Mode,
+      FinalValue.Value, FinalValue.Mode, LengthResult);
+    EmitConditionJump(LengthResult.Value, LengthResult.Mode, viJumpF,
+      NegativeExitPos);
+
+    AState.Code[BodyPos].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+    AnalyzeStatement(ForStmt.Body, AState);
+    EmitBinary(viAdd, Counter.Value, Counter.Mode,
+      StepValue.Value, StepValue.Mode, InitValue);
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viMov;
+    VirtualCode.Destination := Counter.Value;
+    VirtualCode.Modes[msDestination] := Counter.Mode;
+    VirtualCode.Source.First := InitValue.Value;
+    VirtualCode.Modes[msFirstSource] := InitValue.Mode;
+    AState.AddVirtualCode(VirtualCode);
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viJump;
+    VirtualCode.Source.Immediate := LoopStart - AState.JumpOffset;
+    AState.AddVirtualCode(VirtualCode);
+
+    ExitPos := Length(AState.Code) - AState.JumpOffset;
+    AState.Code[ZeroJumpPos].Source.Immediate := ExitPos;
+    AState.Code[PositiveExitPos].Source.Immediate := ExitPos;
+    AState.Code[NegativeExitPos].Source.Immediate := ExitPos;
+    EmitLoopPop;
+    exit;
+  end;
+
+  if HasLoopFrame then begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viPushSF;
+    VirtualCode.Modes[msDestination] := rmImmediate;
+    VirtualCode.Source.First := 1;
+    VirtualCode.Modes[msFirstSource] := rmImmediate;
+    AState.AddVirtualCode(VirtualCode);
+    PushPos := High(AState.Code);
+    AState.PushStackFrame;
+  end;
+
+  AState.PushStoredAsArgument(False);
+  Collection := AnalyzeExpression(TTopazForeachStatement(AStmt).Collection, AState);
+  AState.PopStoredAsArgument;
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viLength;
+  VirtualCode.Destination := GetAvailableRegistry(AStmt, AState);
+  VirtualCode.Modes[msDestination] := rmRegister;
+  VirtualCode.Source.First := Collection.Value;
+  VirtualCode.Modes[msFirstSource] := Collection.Mode;
+  AState.AddVirtualCode(VirtualCode);
+  LengthResult.Value := VirtualCode.Destination;
+  LengthResult.Mode := rmRegister;
+
+  EmitConstant(0, InitValue);
+  EmitConstant(1, StepValue);
+  LoopStart := Length(AState.Code);
+  EmitBinary(viLt, InitValue.Value, InitValue.Mode,
+    LengthResult.Value, LengthResult.Mode, FinalValue);
+  EmitConditionJump(FinalValue.Value, FinalValue.Mode, viJumpF,
+    InitialExitPos);
+  EmitArrayElement(Collection, InitValue, FinalValue);
+
+  if ForStmt.CustomCounter then begin
+    EmitCounterDeclaration(ForStmt.CounterType, FinalValue);
+    BodyPos := Length(AState.Code);
+    AnalyzeStatement(ForStmt.Body, AState);
+
+    EmitBinary(viAdd, InitValue.Value, InitValue.Mode,
+      StepValue.Value, StepValue.Mode, FinalValue);
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viMov;
+    VirtualCode.Destination := InitValue.Value;
+    VirtualCode.Modes[msDestination] := InitValue.Mode;
+    VirtualCode.Source.First := FinalValue.Value;
+    VirtualCode.Modes[msFirstSource] := FinalValue.Mode;
+    AState.AddVirtualCode(VirtualCode);
+
+    LoopStart := Length(AState.Code);
+    EmitBinary(viLt, InitValue.Value, InitValue.Mode,
+      LengthResult.Value, LengthResult.Mode, FinalValue);
+    EmitConditionJump(FinalValue.Value, FinalValue.Mode, viJumpF,
+      NextExitPos);
+    EmitArrayElement(Collection, InitValue, FinalValue);
+    EmitCounterAssignment(FinalValue);
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viJump;
+    VirtualCode.Source.Immediate := BodyPos - AState.JumpOffset;
+    AState.AddVirtualCode(VirtualCode);
+
+    ExitPos := Length(AState.Code) - AState.JumpOffset;
+    AState.Code[InitialExitPos].Source.Immediate := ExitPos;
+    AState.Code[NextExitPos].Source.Immediate := ExitPos;
+  end else begin
+    EmitCounterAssignment(FinalValue);
+    AnalyzeStatement(ForStmt.Body, AState);
+
+    EmitBinary(viAdd, InitValue.Value, InitValue.Mode,
+      StepValue.Value, StepValue.Mode, FinalValue);
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viMov;
+    VirtualCode.Destination := InitValue.Value;
+    VirtualCode.Modes[msDestination] := InitValue.Mode;
+    VirtualCode.Source.First := FinalValue.Value;
+    VirtualCode.Modes[msFirstSource] := FinalValue.Mode;
+    AState.AddVirtualCode(VirtualCode);
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viJump;
+    VirtualCode.Source.Immediate := LoopStart - AState.JumpOffset;
+    AState.AddVirtualCode(VirtualCode);
+
+    ExitPos := Length(AState.Code) - AState.JumpOffset;
+    AState.Code[InitialExitPos].Source.Immediate := ExitPos;
+  end;
+
+  EmitLoopPop;
+end;
+
 procedure TTopazXEmitter.AnalyzeVarConstDeclStatement(const AStmt:
   TTopazStatement; var AState: TTopazXEmitterState);
 var
@@ -5109,86 +5580,334 @@ end;
 
 procedure TTopazXEmitter.AnalyzeFeatureDeclStatement(
   const AStmt: TTopazStatement; var AState: TTopazXEmitterState);
+var
+  S: TTopazFeatureDeclStatement absolute AStmt;
+  Feature: TTopazXTypeFeature = nil;
+  Decl: TTopazStatement;
+  FieldDecl: TTopazVarConstDeclStatement;
+  MethodDecl: TTopazFuncDeclStatement;
+  Method: TTopazXFunction;
+  Overload: TTopazXFunctionOverload;
+  I: SizeInt;
+  Name: TTopazSourceString;
 begin
+  Name := TopazUpperCase(S.Name.Term);
+  HandleDuplicatedTypes(S, Hash(Name), AState.ModuleID, Name);
 
+  Feature := TTopazXTypeFeature.Create;
+  try
+    Feature.CustomName := Name;
+
+    for I := 0 to S.UsingFields.Count - 1 do begin
+      Decl := S.UsingFields[I];
+      if Decl.Kind <> skVarConstDecl then
+        raise ETopazSyntaxError.Create(Decl.StartPos, Decl.EndPos, secInvalidTypeDeclaration, []);
+
+      FieldDecl := TTopazVarConstDeclStatement(Decl);
+      Feature.UsingFields.Add(TTopazXTypeFeatureUsingField.Create(
+        FieldDecl.Name.Term,
+        TTopazXType(FVM.GetType(AState.ModuleID, GetType(FieldDecl.Typ, AState.ModuleID)))
+      ));
+    end;
+
+    for I := 0 to S.Methods.Count - 1 do begin
+      MethodDecl := TTopazFuncDeclStatement(S.Methods[I]);
+      Overload := TTopazXFunctionOverload(CompileFunction(MethodDecl, AState.ModuleID));
+      try
+        Method := TTopazXFunction.Create(MethodDecl.Name.Term);
+        try
+          Method.Overloads.Add(Overload);
+          Overload := nil;
+          Feature.Methods.AddMethod(Method);
+          Method := nil;
+        finally
+          if Assigned(Method) then
+            Method.Free;
+        end;
+      finally
+        if Assigned(Overload) then
+          Overload.Free;
+      end;
+    end;
+
+    TTopazXVirtualMachine(FVM).Modules[AState.ModuleID].AddType(Feature);
+    Feature := nil;
+  finally
+    if Assigned(Feature) then
+      Feature.Free;
+  end;
 end;
 
 procedure TTopazXEmitter.AnalyzeComponentDeclStatement(
   const AStmt: TTopazStatement; var AState: TTopazXEmitterState);
-begin
+var
+  S: TTopazComponentDeclStatement absolute AStmt;
+  Component: TTopazXTypeComponent = nil;
+  FieldDecl: TTopazVarConstDeclStatement;
+  FeatureDecl: TTopazVarConstExpression;
+  FeatureType: TTopazXType;
+  PropertyDecl: TTopazPropertyDeclStatement;
+  AccessorOverload: TTopazXFunctionOverload;
+  Getter, Setter: TTopazXFunctionOverload;
+  MethodDecl: TTopazFuncDeclStatement;
+  Method: TTopazXFunction;
+  RequiredField: TTopazXTypeFeatureUsingField;
+  PropertyType: TTopazXType;
+  FieldIndex, I, J: SizeInt;
+  Name: TTopazSourceString;
 
+  function CompileAccessor(AProperty: TTopazPropertyDeclStatement;
+    AGetter: Boolean): TTopazXFunctionOverload;
+  var
+    Accessor: TTopazFuncDeclStatement;
+    ValueToken: TTopazSourceToken;
+  begin
+    Accessor := TTopazFuncDeclStatement.Create(AProperty.Name);
+    try
+      Accessor.Prototype.Flags := [fpfMethod, fpfPublic];
+      if AGetter then begin
+        Accessor.Prototype.ReturnType := SafeClone(AProperty.Typ);
+        Accessor.Body := SafeClone(AProperty.Getter);
+      end else begin
+        ValueToken := TTopazSourceToken.Create(stkIdentifier, 'VALUE',
+          AProperty.Name.StartPos, AProperty.Name.EndPos);
+        Accessor.Prototype.Params.Add(TTopazFunctionPrototypeDeclParam.Create(
+          ValueToken, SafeClone(AProperty.Typ), prfConst, nil
+        ));
+        Accessor.Body := SafeClone(AProperty.Setter);
+      end;
+      Result := TTopazXFunctionOverload(CompileFunction(Accessor, AState.ModuleID));
+    finally
+      Accessor.Free;
+    end;
+  end;
+
+begin
+  Name := TopazUpperCase(S.Name.Term);
+  HandleDuplicatedTypes(S, Hash(Name), AState.ModuleID, Name);
+
+  Component := TTopazXTypeComponent.Create;
+  try
+    Component.CustomName := Name;
+
+    for I := 0 to S.Fields.Count - 1 do begin
+      FieldDecl := TTopazVarConstDeclStatement(S.Fields[I]);
+      if Assigned(FieldDecl.Expression) then
+        raise ETopazSyntaxError.Create(FieldDecl.StartPos, FieldDecl.EndPos, secInvalidTypeDeclaration, []);
+
+      if not Component.AddField(TTopazXTypeComponentField.Create(
+        FieldDecl.Name.Term,
+        TTopazXType(FVM.GetType(AState.ModuleID, GetType(FieldDecl.Typ, AState.ModuleID))),
+        FieldDecl.IsPublic, nil, nil
+      )) then
+        raise ETopazSyntaxError.Create(FieldDecl.StartPos, FieldDecl.EndPos, secDuplicateIdentifier, [FieldDecl.Name.Term]);
+    end;
+
+    PropertyType := TTopazXType(FVM.GetGlobalType(TopazInbuiltBasicHashes[okProperty]));
+    for I := 0 to S.Properties.Count - 1 do begin
+      PropertyDecl := TTopazPropertyDeclStatement(S.Properties[I]);
+      if PropertyDecl.Params.Count > 0 then
+        raise ETopazSyntaxError.Create(PropertyDecl.StartPos, PropertyDecl.EndPos, secInvalidMethodDeclaration, []);
+
+      Getter := nil;
+      Setter := nil;
+      try
+        if Assigned(PropertyDecl.Getter) then
+          Getter := CompileAccessor(PropertyDecl, True);
+        if Assigned(PropertyDecl.Setter) then
+          Setter := CompileAccessor(PropertyDecl, False);
+
+        if not Component.AddField(TTopazXTypeComponentField.Create(
+          PropertyDecl.Name.Term, PropertyType, True, Getter, Setter
+        )) then
+          raise ETopazSyntaxError.Create(PropertyDecl.StartPos, PropertyDecl.EndPos, secDuplicateIdentifier, [PropertyDecl.Name.Term]);
+        Getter := nil;
+        Setter := nil;
+      finally
+        if Assigned(Getter) then
+          Getter.Free;
+        if Assigned(Setter) then
+          Setter.Free;
+      end;
+    end;
+
+    for I := 0 to S.Features.Count - 1 do begin
+      FeatureDecl := TTopazVarConstExpression(S.Features[I]);
+      FeatureType := TTopazXType(FVM.GetType(
+        AState.ModuleID, Hash(TopazUpperCase(FeatureDecl.Identifier.Term))
+      ));
+      if not (FeatureType is TTopazXTypeFeature) then
+        raise ETopazSyntaxError.Create(FeatureDecl.StartPos, FeatureDecl.EndPos, secInvalidTypeDeclaration, []);
+
+      for J := 0 to TTopazXTypeFeature(FeatureType).UsingFields.Count - 1 do begin
+        RequiredField := TTopazXTypeFeature(FeatureType).UsingFields[J];
+        FieldIndex := Component.Fields.GetFieldIndex(RequiredField.NameHash);
+        if (FieldIndex < 0) or
+           (Component.Fields.Elements[FieldIndex].XType.CompatibileWith(RequiredField.XType) = tclDifferent) then
+          raise ETopazSyntaxError.Create(FeatureDecl.StartPos, FeatureDecl.EndPos, secInvalidTypeDeclaration, []);
+      end;
+
+      if not Component.AddFeature(TTopazXTypeFeature(FeatureType)) then
+        raise ETopazSyntaxError.Create(FeatureDecl.StartPos, FeatureDecl.EndPos, secDuplicateIdentifier, [FeatureType.CustomName]);
+    end;
+
+    for I := 0 to S.Methods.Count - 1 do begin
+      MethodDecl := TTopazFuncDeclStatement(S.Methods[I]);
+      AccessorOverload := TTopazXFunctionOverload(CompileFunction(MethodDecl, AState.ModuleID));
+      try
+        Method := TTopazXFunction.Create(MethodDecl.Name.Term);
+        try
+          Method.Overloads.Add(AccessorOverload);
+          AccessorOverload := nil;
+          Component.Methods.AddMethod(Method);
+          Method := nil;
+        finally
+          if Assigned(Method) then
+            Method.Free;
+        end;
+      finally
+        if Assigned(AccessorOverload) then
+          AccessorOverload.Free;
+      end;
+    end;
+
+    if Assigned(S.DefaultConstructor) then begin
+      MethodDecl := TTopazFuncDeclStatement(S.DefaultConstructor);
+      if MethodDecl.Prototype.Params.Count > 0 then
+        raise ETopazSyntaxError.Create(MethodDecl.StartPos, MethodDecl.EndPos, secInvalidMethodDeclaration, []);
+      AccessorOverload := TTopazXFunctionOverload(CompileFunction(MethodDecl, AState.ModuleID));
+      try
+        if not (AccessorOverload is TTopazXFunctionDefaultOverload) then
+          raise ETopazSyntaxError.Create(S.DefaultConstructor.StartPos, S.DefaultConstructor.EndPos, secInvalidMethodDeclaration, []);
+        Component.DefaultConstructor := TTopazXRuntimeChunk.Create(
+          Copy(TTopazXFunctionDefaultOverload(AccessorOverload).RuntimeCode, 0,
+            Length(TTopazXFunctionDefaultOverload(AccessorOverload).RuntimeCode)),
+          S.DefaultConstructor.StartPos
+        );
+      finally
+        AccessorOverload.Free;
+      end;
+    end;
+
+    if Assigned(S.DefaultDestructor) then begin
+      MethodDecl := TTopazFuncDeclStatement(S.DefaultDestructor);
+      if MethodDecl.Prototype.Params.Count > 0 then
+        raise ETopazSyntaxError.Create(MethodDecl.StartPos, MethodDecl.EndPos, secInvalidMethodDeclaration, []);
+      AccessorOverload := TTopazXFunctionOverload(CompileFunction(MethodDecl, AState.ModuleID));
+      try
+        if not (AccessorOverload is TTopazXFunctionDefaultOverload) then
+          raise ETopazSyntaxError.Create(S.DefaultDestructor.StartPos, S.DefaultDestructor.EndPos, secInvalidMethodDeclaration, []);
+        Component.DefaultDestructor := TTopazXRuntimeChunk.Create(
+          Copy(TTopazXFunctionDefaultOverload(AccessorOverload).RuntimeCode, 0,
+            Length(TTopazXFunctionDefaultOverload(AccessorOverload).RuntimeCode)),
+          S.DefaultDestructor.StartPos
+        );
+      finally
+        AccessorOverload.Free;
+      end;
+    end;
+
+    TTopazXVirtualMachine(FVM).Modules[AState.ModuleID].AddType(Component);
+    Component := nil;
+  finally
+    if Assigned(Component) then
+      Component.Free;
+  end;
 end;
 
 procedure TTopazXEmitter.AnalyzeUseDeclStatement(const AStmt: TTopazStatement;
   var AState: TTopazXEmitterState);
 var
   VirtualCode: TTopazXVirtualCode;
+  Use: TTopazUseStatement;
+  Part: TTopazUseStatementPart;
+  Descriptor: TTopazXUseDescriptor;
+  PartDescriptor: TTopazXUsePartDescriptor;
+  I, J, UseID: SizeInt;
 begin
   AnalyzeDocPos(AStmt.StartPos, AState);
 
-  if FUses.Count > High(UInt32) then
+  if Length(FUses) > High(UInt32) then
     raise ETopazRuntimeError.Create(Ord(recInvalidOperation), [], True);
+
+  Use := TTopazUseStatement(AStmt);
+  SetLength(Descriptor.Parts, Use.Parts.Count);
+  for I := 0 to Use.Parts.Count - 1 do begin
+    Part := Use.Parts[I];
+    PartDescriptor.Kind := Part.Kind;
+    PartDescriptor.Path := Part.Path;
+    SetLength(PartDescriptor.Namespace, Part.Namespace.Count);
+    for J := 0 to Part.Namespace.Count - 1 do
+      PartDescriptor.Namespace[J] := Part.Namespace[J].Term;
+
+    PartDescriptor.ImportAll := False;
+    if Part.Elements.Count = 1 then
+      PartDescriptor.ImportAll := Part.Elements[0].Key.Kind = stkAsterisk;
+    if (Part.Elements.Count > 0) and not PartDescriptor.ImportAll then begin
+      SetLength(PartDescriptor.Names, Part.Elements.Count);
+      SetLength(PartDescriptor.Aliases, Part.Elements.Count);
+      for J := 0 to Part.Elements.Count - 1 do begin
+        PartDescriptor.Names[J] := FNames.AddName(
+          TopazUpperCase(Part.Elements[J].Key.Term));
+        if Part.Elements[J].Value.Term = '' then
+          PartDescriptor.Aliases[J] := PartDescriptor.Names[J]
+        else
+          PartDescriptor.Aliases[J] := FNames.AddName(
+            TopazUpperCase(Part.Elements[J].Value.Term));
+      end;
+    end else begin
+      PartDescriptor.Names := nil;
+      PartDescriptor.Aliases := nil;
+    end;
+    Descriptor.Parts[I] := PartDescriptor;
+  end;
 
   VirtualCode.Reset;
   VirtualCode.Instruction := viUse;
-  VirtualCode.Destination := UInt32(FUses.Count);
   UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
-  FUses.Add(TTopazUseStatement(AStmt.Clone));
+  UseID := FindUseDescriptor(Descriptor);
+  if UseID < 0 then begin
+    if QWord(Length(FUses)) > High(UInt32) then
+      raise ETopazRuntimeError.Create(Ord(recInvalidOperation), [], True);
+
+    UseID := Length(FUses);
+    SetLength(FUses, UseID + 1);
+    FUses[UseID] := Descriptor;
+  end;
+  VirtualCode.Destination := UInt32(UseID);
   AState.AddVirtualCode(VirtualCode);
 end;
 
-procedure TTopazXEmitter.ExecuteUse(AUseID, AModuleID: UInt32);
+procedure TTopazXEmitter.ExecuteUse(AUseID, AModuleID: UInt32;
+  AImportScope: TObject);
 var
-  Use: TTopazUseStatement;
-  Part: TTopazUseStatementPart;
-  Nsp: array of UnicodeString = nil;
-  ImportNames, ImportAliases: array of UnicodeString;
-  I, J: SizeInt;
-  ImportAll: Boolean;
+  Descriptor: TTopazXUseDescriptor;
+  Part: TTopazXUsePartDescriptor;
+  I: SizeInt;
 begin
-  if QWord(AUseID) >= QWord(FUses.Count) then
+  if QWord(AUseID) >= QWord(Length(FUses)) then
     raise ETopazRuntimeError.Create(Ord(recInvalidOperation), [], True);
 
-  Use := FUses[AUseID];
-  for I := 0 to Use.Parts.Count - 1 do begin
-    Part := Use.Parts[I];
-
-    if Part.Kind <> spkPackage then begin
-      SetLength(Nsp, Part.Namespace.Count);
-      for J := Low(Nsp) to High(Nsp) do
-        Nsp[J] := Part.Namespace[J].Term;
-    end;
+  Descriptor := FUses[AUseID];
+  for I := 0 to High(Descriptor.Parts) do begin
+    Part := Descriptor.Parts[I];
 
     case Part.Kind of
       spkPackage:
-        if not VM.ImportPackage(Part.Namespace.First.Term, Part.Path) then
+        if not VM.ImportPackage(Part.Namespace[0], Part.Path) then
           raise ETopazRuntimeError.Create(Ord(recInvalidPackage),
-            [Part.Namespace.First.Term], True);
+            [Part.Namespace[0]], True);
       spkModule:
-        if not VM.ImportModuleFromFile(Nsp, Part.Path, AModuleID) then
+        if not VM.ImportModuleFromFile(Part.Namespace, Part.Path, AModuleID) then
           raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
       spkNormal:
-        if not VM.ImportModuleFromPackage(Nsp) then
+        if not VM.ImportModuleFromPackage(Part.Namespace) then
           raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
     end;
 
-    if Part.Elements.Count > 0 then begin
-      ImportAll := (Part.Elements.Count = 1) and
-        (Part.Elements[0].Key.Kind = stkAsterisk);
-      if ImportAll then begin
-        ImportNames := nil;
-        ImportAliases := nil;
-      end else begin
-        SetLength(ImportNames, Part.Elements.Count);
-        SetLength(ImportAliases, Part.Elements.Count);
-        for J := 0 to Part.Elements.Count - 1 do begin
-          ImportNames[J] := Part.Elements[J].Key.Term;
-          ImportAliases[J] := Part.Elements[J].Value.Term;
-        end;
-      end;
-
-      if not VM.ImportModuleNames(Nsp, ImportNames, ImportAliases, AModuleID,
-        ImportAll) then
+    if Part.ImportAll or (Length(Part.Names) > 0) then begin
+      if not VM.ImportModuleNames(Part.Namespace, Part.Names, Part.Aliases,
+        AImportScope, Self, Part.ImportAll) then
         raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
     end;
   end;
@@ -5218,6 +5937,8 @@ begin
   FStatementAnalysisTable[skExit] := @AnalyzeReturnStatement;
   FStatementAnalysisTable[skIf] := @AnalyzeIfStatement;
   FStatementAnalysisTable[skWhile] := @AnalyzeWhileStatement;
+  FStatementAnalysisTable[skForSimple] := @AnalyzeForStatement;
+  FStatementAnalysisTable[skForeach] := @AnalyzeForStatement;
   FStatementAnalysisTable[skVarConstDecl] := @AnalyzeVarConstDeclStatement;
   FStatementAnalysisTable[skFuncDecl] := @AnalyzeFuncDeclStatement;
   FStatementAnalysisTable[skBasicTypeDecl] := @AnalyzeBasicTypeDeclStatement;
@@ -5239,8 +5960,6 @@ begin
   FVM := AVM;
   FNames := TTopazXEmitterNames.Create();
   FModuleLocalsStacks := TTopazXEmitterLocalsStackSnapshots.Create();
-  FUses := TTopazXEmitterUses.Create();
-
   InitInternalNames;
   InitTables;
 end;
@@ -5248,7 +5967,7 @@ end;
 destructor TTopazXEmitter.Destroy;
 begin
   FModuleLocalsStacks.Free;
-  FUses.Free;
+  FUses := nil;
   FNames.Free;
 
   inherited Destroy;
