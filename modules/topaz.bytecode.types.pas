@@ -40,10 +40,8 @@ type
     viStop, viExit, viReturn, viYield,
     viCall, viMapCall,
     viFuncDecl, viFuncImpl, viFuncAddr, viFuncExt, viFuncHint, viFuncAttr,
-    viUse, viLength, viCollectionGet
-
-    //vcTrye, vcTryl,
-    //vcGet,
+    viUse, viLength, viCollectionGet, viIteratorNext, viIteratorLength,
+    viTryEnter, viTryLeave, viCatchTest, viCatch, viRethrow, viRaise
   );
 
   TTopazXVirtualInstructionModeSpace = (
@@ -312,6 +310,7 @@ type
   TTopazStackStrace = record
   public
     Count: SizeInt;
+    OverflowCount: SizeInt;
     Snapshots: array of TTopazStackStraceSnapshot;
   public
     procedure Push(AVM: TTopazVirtualMachineBase; AState: Pointer);
@@ -470,8 +469,10 @@ begin
         Result += AddrToString(msDestination);
       viPushSF:
         Result += AddrToString(msDestination) + ' L(' + AddrToString(msFirstSource) + ')';
-      viStore, viRef:
+      viStore:
         Result += AddrToString(msDestination) + ', ' + ImmToString(rmReference);
+      viRef:
+        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
       viMov, viPlus, viMinus, viNot:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
       viAutoVar, viAutoConst:
@@ -496,7 +497,11 @@ begin
         Result += AddrToString(msDestination) + ' (' + AddrToString(msFirstSource) + ')';
       viLength:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
+      viIteratorLength:
+        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
       viCollectionGet:
+        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
+      viIteratorNext:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
       viAdd..viShr:
         Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
@@ -517,6 +522,8 @@ begin
       viUse:
         Result += AddrToString(msDestination);
       viNop, viPopSF, viCSe, viCSl, viExit, viReturn: {...};
+      viYield:
+        Result += AddrToString(msDestination);
       else raise Exception.Create('');
     end;
 
@@ -811,7 +818,7 @@ end;
 procedure TTopazVirtualMachineBase.InsertFunctionPrototype(
   AValue: PTopazFunctionPrototype);
 var
-  Left, Right, S: SizeInt;
+  Left, Right, S, I: SizeInt;
 begin
   if not Assigned(AValue) then
     exit;
@@ -831,7 +838,13 @@ begin
     end;
   end;
 
-  Insert(AValue^, FFunctionPrototypes, Left);
+  I := Length(FFunctionPrototypes);
+  SetLength(FFunctionPrototypes, I + 1);
+  while I > Left do begin
+    FFunctionPrototypes[I] := FFunctionPrototypes[I - 1];
+    Dec(I);
+  end;
+  FFunctionPrototypes[Left] := AValue^;
 end;
 
 constructor TTopazVirtualMachineBase.Create;
@@ -1051,11 +1064,11 @@ begin
 
   AVM.FSCS.Enter;
   try
-    if Count >= Length(Snapshots) then
-      SetLength(Snapshots, IfThen(Length(Snapshots) < 1, 16, Length(Snapshots)) shl 1);
-
-    Snapshots[Count] := Snapshot;
-    Count += 1;
+    if Count < Length(Snapshots) then begin
+      Snapshots[Count] := Snapshot;
+      Inc(Count);
+    end else
+      Inc(OverflowCount);
   finally
     AVM.FSCS.Leave;
   end;
@@ -1063,13 +1076,15 @@ end;
 
 procedure TTopazStackStrace.Pop;
 begin
-  if Count > 0 then
+  if OverflowCount > 0 then
+    Dec(OverflowCount)
+  else if Count > 0 then
     InterlockedDecrement64(Count);
 end;
 
 function TTopazStackStrace.CurrentSnapshot: PTopazStackStraceSnapshot;
 begin
-  if Count > 0 then
+  if (OverflowCount = 0) and (Count > 0) then
     Result := @Snapshots[Count - 1]
   else
     Result := nil;

@@ -60,8 +60,8 @@ type
     skFeatureDecl, skComponentDecl, skMetaTypeDecl,
     skIf, skForSimple, skForComplex, skForeach, skWhile, skRepeat,
     skWith, skCase,
-    skTryFinally, skTryExcept,
-    skBreak, skContinue, skExit, skStop,
+    skTryFinally, skTryExcept, skRaise,
+    skBreak, skContinue, skExit, skStop, skYield,
     skBlock, skAsm, skPack, skUse, skSynchronized,
     skKernel
   );
@@ -540,4 +540,3 @@ begin
 end;
 
 end.
-

@@ -344,6 +344,78 @@ type
     property Body: TTopazStatement read FBody;
   end;
 
+  { TTopazRepeatStatement }
+
+  TTopazRepeatStatement = class(TTopazStatement)
+  private
+    FBody: TTopazBlockStatement;
+    FCondition: TTopazExpression;
+  public
+    constructor Create(ACondition: TTopazExpression;
+      ABody: TTopazBlockStatement); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazRepeatStatement; override;
+
+    property Condition: TTopazExpression read FCondition;
+    property Body: TTopazBlockStatement read FBody;
+  end;
+
+  { TTopazTryExceptionHandler }
+
+  TTopazTryExceptionHandler = class
+  private
+    FTypes: TTopazExpressions;
+    FBody: TTopazBlockStatement;
+  public
+    constructor Create(ATypes: TTopazExpressions; ABody: TTopazBlockStatement);
+    destructor Destroy; override;
+
+    function Clone: TTopazTryExceptionHandler;
+
+    property Types: TTopazExpressions read FTypes;
+    property Body: TTopazBlockStatement read FBody;
+  end;
+
+  TTopazTryExceptionHandlers = specialize TTopazObjectList<TTopazTryExceptionHandler>;
+
+  { TTopazTryStatement }
+
+  TTopazTryStatement = class(TTopazStatement)
+  private
+    FBody: TTopazBlockStatement;
+    FHandlers: TTopazTryExceptionHandlers;
+    FFinallyBody: TTopazBlockStatement;
+  public
+    constructor Create(ABody: TTopazBlockStatement;
+      AHandlers: TTopazTryExceptionHandlers;
+      AFinallyBody: TTopazBlockStatement); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazTryStatement; override;
+
+    property Body: TTopazBlockStatement read FBody;
+    property Handlers: TTopazTryExceptionHandlers read FHandlers;
+    property FinallyBody: TTopazBlockStatement read FFinallyBody;
+  end;
+
+  { TTopazRaiseStatement }
+
+  TTopazRaiseStatement = class(TTopazStatement)
+  private
+    FExpression: TTopazExpression;
+  public
+    constructor Create(AExpression: TTopazExpression); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazRaiseStatement; override;
+
+    property Expression: TTopazExpression read FExpression;
+  end;
+
   { TTopazLoopControlStatement }
 
   TTopazLoopControlStatement = class(TTopazStatement)
@@ -426,6 +498,21 @@ type
 
     property FileName: TTopazExpression read FFileName;
     //property Instructions: TTopazAssemblyInstructions read FInstructions;
+  end;
+
+  { TTopazYieldStatement }
+
+  TTopazYieldStatement = class(TTopazStatement)
+  private
+    FExpression: TTopazExpression;
+  public
+    constructor Create(AExpression: TTopazExpression); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazYieldStatement; override;
+
+    property Expression: TTopazExpression read FExpression;
   end;
 
   { TTopazExitStatement }
@@ -1275,6 +1362,160 @@ begin
   CloneBasics(Result);
 end;
 
+{ TTopazRepeatStatement }
+
+constructor TTopazRepeatStatement.Create(ACondition: TTopazExpression;
+  ABody: TTopazBlockStatement);
+begin
+  inherited Create;
+
+  FKind := skRepeat;
+  FCondition := ACondition;
+  FBody := ABody;
+
+  if Assigned(FBody) then
+    SetPos(FBody.StartPos, FBody.EndPos);
+  if Assigned(FCondition) then
+    EndPos := FCondition.EndPos;
+end;
+
+destructor TTopazRepeatStatement.Destroy;
+begin
+  if Assigned(FCondition) then
+    FCondition.Free;
+  if Assigned(FBody) then
+    FBody.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazRepeatStatement.AsString: TTopazSourceString;
+begin
+  Result := '<repeat>';
+end;
+
+function TTopazRepeatStatement.Clone: TTopazRepeatStatement;
+begin
+  Result := TTopazRepeatStatement.Create(SafeClone(FCondition),
+    TTopazBlockStatement(SafeClone(FBody)));
+  CloneBasics(Result);
+end;
+
+{ TTopazTryExceptionHandler }
+
+constructor TTopazTryExceptionHandler.Create(ATypes: TTopazExpressions;
+  ABody: TTopazBlockStatement);
+begin
+  inherited Create;
+  FTypes := ATypes;
+  FBody := ABody;
+end;
+
+destructor TTopazTryExceptionHandler.Destroy;
+begin
+  if Assigned(FTypes) then
+    FTypes.Free;
+  if Assigned(FBody) then
+    FBody.Free;
+  inherited Destroy;
+end;
+
+function TTopazTryExceptionHandler.Clone: TTopazTryExceptionHandler;
+var
+  I: SizeInt;
+  ClonedTypes: TTopazExpressions;
+begin
+  ClonedTypes := TTopazExpressions.Create;
+  for I := 0 to FTypes.Count - 1 do
+    ClonedTypes.Add(SafeClone(FTypes[I]));
+  Result := TTopazTryExceptionHandler.Create(ClonedTypes,
+    TTopazBlockStatement(SafeClone(FBody)));
+end;
+
+{ TTopazTryStatement }
+
+constructor TTopazTryStatement.Create(ABody: TTopazBlockStatement;
+  AHandlers: TTopazTryExceptionHandlers;
+  AFinallyBody: TTopazBlockStatement);
+begin
+  inherited Create;
+  if Assigned(AFinallyBody) then
+    FKind := skTryFinally
+  else
+    FKind := skTryExcept;
+  FBody := ABody;
+  FHandlers := AHandlers;
+  FFinallyBody := AFinallyBody;
+  if Assigned(FBody) then
+    SetPos(FBody.StartPos, FBody.EndPos);
+  if Assigned(FFinallyBody) then
+    EndPos := FFinallyBody.EndPos
+  else if Assigned(FHandlers) and (FHandlers.Count > 0) then
+    EndPos := FHandlers.Last.Body.EndPos;
+end;
+
+destructor TTopazTryStatement.Destroy;
+begin
+  if Assigned(FBody) then
+    FBody.Free;
+  if Assigned(FHandlers) then
+    FHandlers.Free;
+  if Assigned(FFinallyBody) then
+    FFinallyBody.Free;
+  inherited Destroy;
+end;
+
+function TTopazTryStatement.AsString: TTopazSourceString;
+begin
+  Result := '<try>';
+end;
+
+function TTopazTryStatement.Clone: TTopazTryStatement;
+var
+  I: SizeInt;
+  ClonedHandlers: TTopazTryExceptionHandlers;
+begin
+  ClonedHandlers := TTopazTryExceptionHandlers.Create;
+  for I := 0 to FHandlers.Count - 1 do
+    ClonedHandlers.Add(FHandlers[I].Clone);
+  Result := TTopazTryStatement.Create(
+    TTopazBlockStatement(SafeClone(FBody)), ClonedHandlers,
+    TTopazBlockStatement(SafeClone(FFinallyBody)));
+  CloneBasics(Result);
+end;
+
+{ TTopazRaiseStatement }
+
+constructor TTopazRaiseStatement.Create(AExpression: TTopazExpression);
+begin
+  inherited Create;
+  FKind := skRaise;
+  FExpression := AExpression;
+  if Assigned(FExpression) then
+    SetPos(FExpression.StartPos, FExpression.EndPos);
+end;
+
+destructor TTopazRaiseStatement.Destroy;
+begin
+  if Assigned(FExpression) then
+    FExpression.Free;
+  inherited Destroy;
+end;
+
+function TTopazRaiseStatement.AsString: TTopazSourceString;
+begin
+  if Assigned(FExpression) then
+    Result := 'raise ' + FExpression.AsString
+  else
+    Result := 'raise';
+end;
+
+function TTopazRaiseStatement.Clone: TTopazRaiseStatement;
+begin
+  Result := TTopazRaiseStatement.Create(SafeClone(FExpression));
+  CloneBasics(Result);
+end;
+
 { TTopazLoopControlStatement }
 
 constructor TTopazLoopControlStatement.Create(const AToken: TTopazSourceToken;
@@ -1422,6 +1663,38 @@ begin
   CloneBasics(Result);
 
   //Result.FInstructions := SafeClone(FInstructions);
+end;
+
+{ TTopazYieldStatement }
+
+constructor TTopazYieldStatement.Create(AExpression: TTopazExpression);
+begin
+  inherited Create;
+
+  FKind := skYield;
+  FExpression := AExpression;
+  if Assigned(FExpression) then
+    SetPos(FExpression.StartPos, FExpression.EndPos);
+end;
+
+destructor TTopazYieldStatement.Destroy;
+begin
+  FreeAndNil(FExpression);
+  inherited Destroy;
+end;
+
+function TTopazYieldStatement.AsString: TTopazSourceString;
+begin
+  Result := '<yield';
+  if Assigned(FExpression) then
+    Result += ' ' + FExpression.AsString;
+  Result += '>';
+end;
+
+function TTopazYieldStatement.Clone: TTopazYieldStatement;
+begin
+  Result := TTopazYieldStatement.Create(SafeClone(FExpression));
+  CloneBasics(Result);
 end;
 
 { TTopazExitStatement }

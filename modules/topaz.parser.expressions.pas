@@ -56,6 +56,24 @@ type
     property Operation: TTopazSourceToken read FOperation;
   end;
 
+  { TTopazRefExpression }
+
+  TTopazRefExpression = class(TTopazExpression)
+  private
+    FOperand: TTopazExpression;
+    FOperation: TTopazSourceToken;
+  public
+    constructor Create(const AOperand: TTopazExpression;
+      const AOperation: TTopazSourceToken);
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazExpression; override;
+
+    property Operand: TTopazExpression read FOperand;
+    property Operation: TTopazSourceToken read FOperation;
+  end;
+
   { TTopazXLiteralExpression }
 
   TTopazXLiteralExpression = class(TTopazExpression)
@@ -498,6 +516,38 @@ end;
 function TTopazUnaryExpression.Clone: TTopazExpression;
 begin
   Result := TTopazUnaryExpression.Create(FOperand.Clone, FOperation);
+  CloneBasics(Result);
+end;
+
+{ TTopazRefExpression }
+
+constructor TTopazRefExpression.Create(const AOperand: TTopazExpression;
+  const AOperation: TTopazSourceToken);
+begin
+  inherited Create;
+
+  FKind := ekRef;
+  FOperand := AOperand;
+  FOperation := AOperation;
+  SetPos(AOperation.StartPos, AOperand.EndPos);
+end;
+
+destructor TTopazRefExpression.Destroy;
+begin
+  FOperand.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazRefExpression.AsString: TTopazSourceString;
+begin
+  Result := '<ref ' + FOperand.AsString + '>';
+end;
+
+function TTopazRefExpression.Clone: TTopazExpression;
+begin
+  Result := TTopazRefExpression.Create(FOperand.Clone,
+    FOperation);
   CloneBasics(Result);
 end;
 
@@ -1257,4 +1307,3 @@ begin
 end;
 
 end.
-

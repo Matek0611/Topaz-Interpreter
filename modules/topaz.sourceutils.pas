@@ -137,6 +137,9 @@ type
       ACodeParams: array of Variant); overload;
     constructor Create(const ACode: TTopazRuntimeErrorCode;
       ACodeParams: array of Variant; ADocPos: TTopazSourcePosition); overload;
+    constructor Create(const ACode: TTopazRuntimeErrorCode;
+      ACodeParams: array of Variant; ADocPos: TTopazSourcePosition;
+      ACatchable: Boolean); overload;
     destructor Destroy; override;
 
     function ToString: TTopazSourceString; override;
@@ -255,7 +258,7 @@ type
     okAttribute,
     okType, okMetaType,
     okTask, okAuto,
-    okModule
+    okModule, okGenerator
   );
 
 const
@@ -897,6 +900,7 @@ var
 begin
   inherited Create('Topaz Error');
 
+  FCatchable := ACatchable;
   FCode := ACode;
 
   SetLength(FCodeParams, Length(ACodeParams));
@@ -924,7 +928,7 @@ end;
 constructor ETopazSyntaxError.Create(const AStart, AEnd: TTopazSourcePosition;
   const ACode: TTopazSyntaxErrorCode; ACodeParams: array of Variant);
 begin
-  inherited Create(Ord(ACode), ACodeParams);
+  inherited Create(Ord(ACode), ACodeParams, True);
 
   FStartPos := AStart;
   FEndPos := AEnd;
@@ -953,7 +957,7 @@ end;
 constructor ETopazRuntimeError.Create(const ACode: TTopazRuntimeErrorCode;
   ACodeParams: array of Variant);
 begin
-  inherited Create(Ord(ACode), ACodeParams);
+  inherited Create(Ord(ACode), ACodeParams, True);
 
   FDocPos := TTopazSourcePosition.Empty;
 end;
@@ -961,8 +965,16 @@ end;
 constructor ETopazRuntimeError.Create(const ACode: TTopazRuntimeErrorCode;
   ACodeParams: array of Variant; ADocPos: TTopazSourcePosition);
 begin
-  inherited Create(Ord(ACode), ACodeParams);
+  inherited Create(Ord(ACode), ACodeParams, True);
 
+  FDocPos := ADocPos;
+end;
+
+constructor ETopazRuntimeError.Create(const ACode: TTopazRuntimeErrorCode;
+  ACodeParams: array of Variant; ADocPos: TTopazSourcePosition;
+  ACatchable: Boolean);
+begin
+  inherited Create(Ord(ACode), ACodeParams, ACatchable);
   FDocPos := ADocPos;
 end;
 
@@ -1045,4 +1057,3 @@ begin
 end;
 
 end.
-

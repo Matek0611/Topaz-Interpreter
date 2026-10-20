@@ -22,6 +22,18 @@ type
   TTopazAsyncTask = class;
   TTopazAsyncPool = class;
 
+  ETopazAsyncTaskCancelled = class(Exception);
+
+  TTopazAsyncTaskError = class(TObject)
+  private
+    FCode: Int64;
+    FMessage: UnicodeString;
+  public
+    constructor Create(const AMessage: UnicodeString; ACode: Int64 = -1);
+    property Code: Int64 read FCode;
+    property Message: UnicodeString read FMessage;
+  end;
+
   TTopazAsyncFutureDataKind = (fdkInbuilt, fdkNormal);
   TTopazAsyncFutureStatus = (afsCreated, afsRunning, afsDone, afsCanceled, afsFaulted);
 
@@ -46,8 +58,11 @@ type
     FResultObject: TObject;
     FExceptionObject: TObject;
 
+    function GetStatus: TTopazAsyncFutureStatus;
+    procedure SetStatus(AValue: TTopazAsyncFutureStatus);
     procedure SetExceptionObject(AValue: TObject);
     procedure SetResultObject(AValue: TObject);
+    procedure SetCanceled;
   public
     constructor Create;
     destructor Destroy; override;
@@ -55,7 +70,7 @@ type
     procedure Await;
     function IsDone: Boolean;
 
-    property Status: TTopazAsyncFutureStatus read FStatus;
+    property Status: TTopazAsyncFutureStatus read GetStatus;
     property ResultObject: TObject read FResultObject write SetResultObject;
     property ExceptionObject: TObject read FExceptionObject write SetExceptionObject;
     property Data: TTopazAsyncFutureData read FData write FData;
@@ -69,22 +84,23 @@ type
   TTopazAsyncTask = class
   private
     FFuture: TTopazAsyncFuture;
-    FID: UInt64;
     FPriority: TTopazAsyncTaskPriority;
     FProc: TTopazAsyncTaskProcedure;
     FLock: TCriticalSection;
     FConnections: SizeInt;
     FPool: TTopazAsyncPool;
     FStartedTime: TDateTime;
+    FCancelRequested: Boolean;
 
     function GetID: UInt64;
+    function GetCancellationRequested: Boolean;
   public
     constructor Create(AProc: TTopazAsyncTaskProcedure;
       APriority: TTopazAsyncTaskPriority = atpNormal);
     destructor Destroy; override;
 
     procedure Execute;
-    procedure Cancel;
+    function Cancel: Boolean;
     procedure Reset;
 
     procedure Connect;
@@ -95,6 +111,7 @@ type
     property Priority: TTopazAsyncTaskPriority read FPriority;
     property Connections: SizeInt read FConnections;
     property StartedTime: TDateTime read FStartedTime;
+    property CancellationRequested: Boolean read GetCancellationRequested;
     property ID: UInt64 read GetID;
   end;
 
@@ -158,7 +175,8 @@ function GetLogicalCPUCount: Integer;
 
 implementation
 
-uses Topaz.ByteCode.GC, Topaz.ByteCode.Types, Topaz.NativesAPI;
+uses Topaz.ByteCode.GC, Topaz.ByteCode.Types, Topaz.NativesAPI,
+  Topaz.SourceUtils;
 
 function AtomicReadNative(var ATarget: NativeInt): NativeInt; inline;
 begin
@@ -246,12 +264,46 @@ end;
 
 { TTopazAsyncFuture }
 
+constructor TTopazAsyncTaskError.Create(const AMessage: UnicodeString;
+  ACode: Int64);
+begin
+  inherited Create;
+  FMessage := AMessage;
+  FCode := ACode;
+end;
+
+function TTopazAsyncFuture.GetStatus: TTopazAsyncFutureStatus;
+begin
+  FLock.Acquire;
+  try
+    Result := FStatus;
+  finally
+    FLock.Release;
+  end;
+end;
+
+procedure TTopazAsyncFuture.SetStatus(AValue: TTopazAsyncFutureStatus);
+begin
+  FLock.Acquire;
+  try
+    if FStatus in [afsDone, afsCanceled, afsFaulted] then
+      exit;
+    FStatus := AValue;
+    if AValue in [afsDone, afsCanceled, afsFaulted] then
+      FEvent.SetEvent;
+  finally
+    FLock.Release;
+  end;
+end;
+
 procedure TTopazAsyncFuture.SetExceptionObject(AValue: TObject);
 begin
   FLock.Acquire;
   try
-    if IsDone then
+    if FStatus in [afsDone, afsCanceled, afsFaulted] then begin
+      AValue.Free;
       exit;
+    end;
 
     FExceptionObject := AValue;
     FStatus := afsFaulted;
@@ -265,7 +317,7 @@ procedure TTopazAsyncFuture.SetResultObject(AValue: TObject);
 begin
   FLock.Acquire;
   try
-    if IsDone then
+    if FStatus in [afsDone, afsCanceled, afsFaulted] then
       exit;
 
     FResultObject := AValue;
@@ -293,6 +345,9 @@ begin
   FEvent.Free;
   FLock.Free;
 
+  if Assigned(FExceptionObject) then
+    FExceptionObject.Free;
+
   inherited Destroy;
 end;
 
@@ -303,7 +358,12 @@ end;
 
 function TTopazAsyncFuture.IsDone: Boolean;
 begin
-  Result := FStatus in [afsDone, afsCanceled, afsFaulted];
+  Result := GetStatus in [afsDone, afsCanceled, afsFaulted];
+end;
+
+procedure TTopazAsyncFuture.SetCanceled;
+begin
+  SetStatus(afsCanceled);
 end;
 
 { TTopazAsyncTask }
@@ -329,6 +389,7 @@ begin
   FLock := TCriticalSection.Create;
   FConnections := 0;
   FStartedTime := Now;
+  FCancelRequested := False;
 end;
 
 destructor TTopazAsyncTask.Destroy;
@@ -343,37 +404,92 @@ end;
 
 procedure TTopazAsyncTask.Execute;
 var
-  res: TTopazXManagedObject = nil;
+  Res: TTopazXManagedObject = nil;
+  Error: TTopazAsyncTaskError = nil;
+  ShouldRun: Boolean;
 begin
   try
+    FLock.Acquire;
     try
-      if Assigned(FFuture) then
-        FFuture.FStatus := afsRunning;
+      ShouldRun := Assigned(FFuture) and not FCancelRequested and
+        (FFuture.Status = afsCreated);
+      if ShouldRun then
+        FFuture.SetStatus(afsRunning)
+      else if Assigned(FFuture) then
+        FFuture.SetCanceled;
+    finally
+      FLock.Release;
+    end;
 
+    if ShouldRun then begin
       FStartedTime := Now;
+      try
+        if Assigned(FProc) then
+          FProc(Self, Res);
+      except
+        on E: ETopazAsyncTaskCancelled do begin
+          FLock.Acquire;
+          try
+            FCancelRequested := True;
+          finally
+            FLock.Release;
+          end;
+        end;
+        on E: Exception do begin
+          if E is ETopazError then
+            Error := TTopazAsyncTaskError.Create(ETopazError(E).ToString,
+              ETopazError(E).Code)
+          else
+            Error := TTopazAsyncTaskError.Create(E.ToString);
+        end;
+      end;
 
-      if Assigned(FProc) then
-        FProc(Self, res);
-
-      if Assigned(FFuture) then
-        FFuture.SetResultObject(res)
-      else if Assigned(res) then
-        res.Free;
-    except
-      //on e: Exception do
-      //  FFuture.SetExceptionObject(e); // todo: clone or do sth with the exception
+      FLock.Acquire;
+      try
+        if FCancelRequested then begin
+          Error.Free;
+          Error := nil;
+          FFuture.SetCanceled;
+        end else if Assigned(Error) then begin
+          FFuture.ExceptionObject := Error;
+          Error := nil;
+        end else
+          FFuture.ResultObject := Res;
+      finally
+        FLock.Release;
+      end;
     end;
   finally
-    if not Assigned(res) then
-      Disconnect;
-
+    Error.Free;
+    Disconnect;
     FPool.ReturnTask(Self);
   end;
 end;
 
-procedure TTopazAsyncTask.Cancel;
+function TTopazAsyncTask.GetCancellationRequested: Boolean;
 begin
-  // todo
+  FLock.Acquire;
+  try
+    Result := FCancelRequested;
+  finally
+    FLock.Release;
+  end;
+end;
+
+function TTopazAsyncTask.Cancel: Boolean;
+begin
+  FLock.Acquire;
+  try
+    if not Assigned(FFuture) or FFuture.IsDone then
+      exit(False);
+
+    FCancelRequested := True;
+    if FFuture.Status = afsCreated then
+      FFuture.SetCanceled;
+    Result := True;
+  finally
+    FLock.Release;
+  end;
 end;
 
 procedure TTopazAsyncTask.Reset;
@@ -383,6 +499,7 @@ begin
     FreeAndNil(FFuture);
     FFuture := TTopazAsyncFuture.Create;
     FConnections := 0;
+    FCancelRequested := False;
   finally
     FLock.Release;
   end;
@@ -511,16 +628,18 @@ var
   IdleSpin: Word = 0;
 begin
   while not Terminated do begin
-    if FPool.FShutdown then
-      exit;
-
     Task := nil;
     for p := Low(TTopazAsyncTaskPriority) to High(TTopazAsyncTaskPriority) do
       if FPool.FDeques[FIndex][p].Pop(Task) then begin
+        if FPool.FShutdown then
+          Task.Cancel;
         Task.Execute;
         IdleSpin := 0;
         continue;
       end;
+
+    if FPool.FShutdown then
+      exit;
 
     Inc(IdleSpin);
     if IdleSpin < 100 then
@@ -673,9 +792,14 @@ end;
 
 procedure TTopazAsyncPool.Shutdown;
 begin
-  FShutdown := True;
-  if Assigned(FWakeEvent) then
-    FWakeEvent.SetEvent;
+  FLock.Acquire;
+  try
+    FShutdown := True;
+    if Assigned(FWakeEvent) then
+      FWakeEvent.SetEvent;
+  finally
+    FLock.Release;
+  end;
 end;
 
 function TTopazAsyncPool.RunAsync(AProc: TTopazAsyncTaskProcedure;
@@ -686,11 +810,18 @@ begin
 
   FLock.Acquire;
   try
+    if FShutdown then begin
+      ATask := nil;
+      exit;
+    end;
+
     ATask := RentTask(AProc, AFutureData, APriority);
     Result := Assigned(ATask);
 
-    if Result then
+    if Result then begin
+      ATask.Connect;
       Submit(ATask);
+    end;
   finally
     FLock.Release;
   end;
@@ -700,4 +831,3 @@ initialization
   Randomize;
 
 end.
-
