@@ -1,5 +1,0 @@
-const LIBPATH := System.TOPAZ_PATH + 'demos\testdllfuncs.dll';
-
-function test6(p1: integer): double => external in LIBPATH; 
-
-System.WriteLine(test6(10));

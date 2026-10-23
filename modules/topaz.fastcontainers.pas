@@ -212,6 +212,7 @@ type
     TTopazHashMapNode = packed record
       Key: K;
       Value: V;
+      HashCode: UInt32;
       Bucket: UInt32;
       Next: PTopazHashMapNode;
     end;
@@ -257,7 +258,7 @@ type
     procedure InternalResize(ANewSize: UInt32);
     function InternalCreateNode(AID: UInt32; ANext: PTopazHashMapNode): PTopazHashMapNode;
     function InternalFindNode(const AKey: K): TTopazHashMapIterator; overload;
-    function InternalFindNode(const AKey: K; out AID: UInt32): PTopazHashMapNode; overload;
+    function InternalFindNode(const AKey: K; out AID, AHashCode: UInt32): PTopazHashMapNode; overload;
     procedure InternalFreeNode(ANode: PTopazHashMapNode; const AFree: Boolean = True);
     function InternalRemoveNode(const AKey: K; const AFree: Boolean = True): Boolean; overload;
     function InternalRemoveNode(AIterator: TTopazHashMapIterator): Boolean; overload;
@@ -1308,7 +1309,7 @@ begin
 
       while Assigned(n) do begin
         next := n^.Next;
-        n^.Bucket := F.Hash(n^.Key) mod ANewSize;
+        n^.Bucket := n^.HashCode mod ANewSize;
         n^.Next := nbuckets[n^.Bucket];
         nbuckets[n^.Bucket] := n;
         n := next;
@@ -1332,30 +1333,41 @@ end;
 
 function TTopazHashMap.InternalFindNode(const AKey: K): TTopazHashMapIterator;
 var
-  id: UInt32;
+  id, HashCode: UInt32;
   n: PTopazHashMapNode;
 begin
   if not Assigned(FBuckets) then exit(Last);
 
-  id := F.Hash(AKey) mod FBucketsCount;
+  HashCode := F.Hash(AKey);
+  id := HashCode mod FBucketsCount;
   n := FBuckets[id];
 
-  while Assigned(n) and (n^.Key <> AKey) do
+  while Assigned(n) do begin
+    if n^.HashCode = HashCode then
+      if n^.Key = AKey then
+        break;
     n := n^.Next;
+  end;
 
   Result := TTopazHashMapIterator.Create(self, n);
 end;
 
-function TTopazHashMap.InternalFindNode(const AKey: K; out AID: UInt32
+function TTopazHashMap.InternalFindNode(const AKey: K; out AID,
+  AHashCode: UInt32
   ): PTopazHashMapNode;
 begin
-  AID := F.Hash(AKey) mod FBucketsCount;
+  AHashCode := F.Hash(AKey);
+  AID := AHashCode mod FBucketsCount;
 
   if Empty then exit(nil);
 
   Result := FBuckets[AID];
-  while Assigned(Result) and (Result^.Key <> AKey) do
+  while Assigned(Result) do begin
+    if Result^.HashCode = AHashCode then
+      if Result^.Key = AKey then
+        break;
     Result := Result^.Next;
+  end;
 end;
 
 procedure TTopazHashMap.InternalFreeNode(ANode: PTopazHashMapNode;
@@ -1378,24 +1390,27 @@ end;
 function TTopazHashMap.InternalRemoveNode(const AKey: K; const AFree: Boolean
   ): Boolean;
 var
+  HashCode: UInt32;
   id: UInt32;
   prev: ^PTopazHashMapNode;
   n: PTopazHashMapNode;
 begin
   Result := false;
   if not Assigned(FBuckets) then exit;
-  id := F.Hash(AKey) mod FBucketsCount;
+  HashCode := F.Hash(AKey);
+  id := HashCode mod FBucketsCount;
 
   prev := @FBuckets[id];
   n := prev^;
 
   while Assigned(n) do begin
-    if n^.Key = AKey then begin
-      prev^ := n^.Next;
-      InternalFreeNode(n, AFree);
+    if n^.HashCode = HashCode then
+      if n^.Key = AKey then begin
+        prev^ := n^.Next;
+        InternalFreeNode(n, AFree);
 
-      exit(true);
-    end;
+        exit(true);
+      end;
 
     prev := @n^.Next;
     n := n^.Next;
@@ -1500,12 +1515,12 @@ end;
 
 function TTopazHashMap.Insert(const AKey: K; const AValue: V): Boolean;
 var
-  id: UInt32;
+  id, HashCode: UInt32;
   n: PTopazHashMapNode;
 begin
   FCS.Enter;
   try
-    n := InternalFindNode(AKey, id);
+    n := InternalFindNode(AKey, id, HashCode);
 
     if not Assigned(n) then begin
       if Length(FBuckets) = 0 then
@@ -1515,6 +1530,7 @@ begin
       FBuckets[id] := n;
       n^.Key := AKey;
       n^.Value := AValue;
+      n^.HashCode := HashCode;
 
       if FBucketsCount * GROW_AMOUNT < FSize then
         InternalResize(FBucketsCount * GROW_AMOUNT);
@@ -1586,11 +1602,11 @@ end;
 
 function TTopazHashMap.Mutable(const AKey: K): PTopazHashMapNode;
 var
-  xid: UInt32;
+  xid, HashCode: UInt32;
 begin
   FCS.Enter;
   try
-    Result := InternalFindNode(AKey, xid);
+    Result := InternalFindNode(AKey, xid, HashCode);
   finally
     FCS.Leave;
   end;
@@ -2619,4 +2635,3 @@ initialization
   TTopazArraySorter.FMaxBlockSize := 1 shl 20;
 
 end.
-

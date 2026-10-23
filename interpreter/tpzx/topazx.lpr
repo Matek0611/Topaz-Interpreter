@@ -106,12 +106,13 @@ type
     Language: UnicodeString;
     DisasmFile: TTopazSourceString;
     FRunThread: TTopazXRunThread;
+    FRunControlVM: TTopazXVirtualMachine;
     FRunInputReady: TEvent;
     FDebugCommandReady: TEvent;
     FRunLock: TRTLCriticalSection;
     FSettingsFileName: String;
     FRunActive, FRunFinished, FRunWaitingForInput, FRunCancelled,
-      FRunSuccess: Boolean;
+      FRunPaused, FRunSuccess: Boolean;
     FDebugPaused, FDebugStepRequested, FDebugSnapshotPending: Boolean;
     FDebugBreakpointInserted: Boolean;
     FDebugTargetLine, FDebugInstructionLine: SizeInt;
@@ -153,6 +154,9 @@ type
 
     procedure HandleException(Sender: TObject); override;
     procedure ShowException(E: Exception); override;
+    function CanControlTUIRun: Boolean;
+    procedure ToggleTUIRunPause;
+    procedure StopTUIRun;
   end;
 
 var
@@ -336,8 +340,12 @@ begin
         raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secReadFile, [Txt]);
 
     finally
-      if VM.LastError.Occured and (VM.LastError.Kind = ETopazExit) then
-        Terminate(VM.LastError.Code)
+      if VM.LastError.Occured then begin
+        if VM.LastError.Kind = ETopazExit then
+          Terminate(VM.LastError.Code)
+        else
+          Terminate(1);
+      end
       else if Txt <> '' then
         Terminate;
     end;
@@ -373,6 +381,8 @@ var
       AddAction(TTUIAction.Create(TTUIStrings.Commands.Run, 'Run.Run', @ActionCodeRun, KeyToShortcut(Ord('R'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}]), @ActionCanStartRun));
       AddAction(TTUIAction.Create(TTUIStrings.Commands.RunToCursor, 'Run.ToCursor', @ActionCodeRunToCursor, 0, @ActionCanStartRun));
       AddAction(TTUIAction.Create(TTUIStrings.Commands.Debug, 'Run.Debug', @ActionCodeDebug, 0, @ActionCanStartRun));
+      AddAction(TTUIAction.Create(TTUIStrings.Commands.Pause, 'Run.Pause', @ActionCodePauseRun, 0, @ActionCanControlRun));
+      AddAction(TTUIAction.Create(TTUIStrings.Commands.Stop, 'Run.Stop', @ActionCodeStopRun, 0, @ActionCanControlRun));
       AddAction(TTUIAction.Create(TTUIStrings.Commands.MessagesPanel, 'View.Messages', @ActionViewMessages));
       AddAction(TTUIAction.Create(TTUIStrings.Commands.CascadeWindows, 'Window.Cascade', @ActionWindowCascade));
       AddAction(TTUIAction.Create(TTUIStrings.Commands.MinimizeWindow, 'Window.Minimize', @ActionWindowMinimize));
@@ -420,6 +430,9 @@ var
     MI.SubItems.Add(TTUIMenuItem.Create(MI, TUI.Terminal.Actions.FindAction('Run.Run')));
     MI.SubItems.Add(TTUIMenuItem.Create(MI, TUI.Terminal.Actions.FindAction('Run.ToCursor')));
     MI.SubItems.Add(TTUIMenuItem.Create(MI, TUI.Terminal.Actions.FindAction('Run.Debug')));
+    MI.SubItems.Add(TTUIMenuItem.CreateSeparator(MI));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUI.Terminal.Actions.FindAction('Run.Pause')));
+    MI.SubItems.Add(TTUIMenuItem.Create(MI, TUI.Terminal.Actions.FindAction('Run.Stop')));
     TUI.Terminal.Screen.MainMenu.Items.Add(MI);
 
     MI := TTUIMenuItem.Create(nil, TUI.Terminal.Actions.AddAction(TTUIAction.Create(TTUIStrings.MenuBar.View, 'View')));
@@ -746,6 +759,7 @@ begin
   FRunFinished := False;
   FRunWaitingForInput := False;
   FRunCancelled := False;
+  FRunPaused := False;
   FRunSuccess := False;
   FRunOutput := '';
   FRunErrorOutput := '';
@@ -794,6 +808,8 @@ begin
     TUI.RunInput.Focused := False;
     TUI.Terminal.Screen.Windows.Activate(TUI.RunWnd);
   end;
+  TUI.Terminal.Actions.FindAction('Run.Pause').Caption :=
+    TTUIStrings.Commands.Pause;
 
   if ADebug then begin
     if not Assigned(TUI.DebugWnd) then begin
@@ -821,9 +837,12 @@ begin
       FRunActive := False;
       FRunWaitingForInput := False;
       FRunFinished := False;
+      FRunPaused := False;
       LeaveCriticalSection(FRunLock);
       TUI.RunWnd.Closable := True;
       TUI.RunTerminal.SetInputVisible(False);
+      TUI.Terminal.Actions.FindAction('Run.Pause').Caption :=
+        TTUIStrings.Commands.Pause;
       if Assigned(TUI.DebugWnd) then
         TUI.DebugWnd.Closable := True;
       AddTUIMessage('Unable to start the program: ' + E.Message, tmkError);
@@ -845,6 +864,14 @@ begin
   TopazConsoleErrorHandler := @WriteTUIRunError;
   try
     RunVM := TTopazXVirtualMachine.Create;
+    EnterCriticalSection(FRunLock);
+    try
+      FRunControlVM := RunVM;
+      if FRunCancelled then
+        RunVM.StopExecution;
+    finally
+      LeaveCriticalSection(FRunLock);
+    end;
     if Interactive and TUI.Enabled then
       RunVM.OnWarning := @TUIRunVMWarningEvent
     else
@@ -925,6 +952,12 @@ begin
     end;
   end;
   try
+    EnterCriticalSection(FRunLock);
+    try
+      FRunControlVM := nil;
+    finally
+      LeaveCriticalSection(FRunLock);
+    end;
     RunVM.Free;
   except
     on E: Exception do begin
@@ -1297,32 +1330,48 @@ var
   DebugInstructionLine: SizeInt;
   Active, WaitingForInput, Finished, RunSuccess: Boolean;
   ShowDebugSnapshot: Boolean;
-  LineStart, LastLine: SizeInt;
 
   procedure AppendOutput(const AText: UnicodeString);
   var
-    Position: SizeInt;
+    Position, SegmentStart, AvailableColumns, VisibleColumns: SizeInt;
+
+    procedure AppendSegment(AStart, AEnd: SizeInt);
+    var
+      LineIndex, LineLength, Count: SizeInt;
+    begin
+      while AStart <= AEnd do begin
+        LineIndex := TUI.RunMemo.LineCount - 1;
+        LineLength := Length(TUI.RunMemo.Lines[LineIndex]);
+        VisibleColumns := Max(1, TUI.RunMemo.OutputWidth);
+        AvailableColumns := VisibleColumns - LineLength;
+        if AvailableColumns <= 0 then begin
+          TUI.RunMemo.AddLine('');
+          continue;
+        end;
+
+        Count := Min(AvailableColumns, AEnd - AStart + 1);
+        TUI.RunMemo.Lines[LineIndex] :=
+          TUI.RunMemo.Lines[LineIndex] + Copy(AText, AStart, Count);
+        Inc(AStart, Count);
+        if AStart <= AEnd then
+          TUI.RunMemo.AddLine('');
+      end;
+    end;
   begin
-    LineStart := 1;
+    SegmentStart := 1;
     Position := 1;
     while Position <= Length(AText) do begin
       if AText[Position] in [#10, #13] then begin
-        LastLine := TUI.RunMemo.LineCount - 1;
-        TUI.RunMemo.Lines[LastLine] := TUI.RunMemo.Lines[LastLine] +
-          Copy(AText, LineStart, Position - LineStart);
+        AppendSegment(SegmentStart, Position - 1);
         if (AText[Position] = #13) and
           (Position < Length(AText)) and (AText[Position + 1] = #10) then
           Inc(Position);
         TUI.RunMemo.AddLine('');
-        LineStart := Position + 1;
+        SegmentStart := Position + 1;
       end;
       Inc(Position);
     end;
-    if LineStart <= Length(AText) then begin
-      LastLine := TUI.RunMemo.LineCount - 1;
-      TUI.RunMemo.Lines[LastLine] := TUI.RunMemo.Lines[LastLine] +
-        Copy(AText, LineStart, MaxInt);
-    end;
+    AppendSegment(SegmentStart, Length(AText));
     TUI.RunMemo.ScrollToBottom;
   end;
 begin
@@ -1399,6 +1448,8 @@ begin
   FRunFinished := False;
   LeaveCriticalSection(FRunLock);
   TUI.RunWnd.Closable := True;
+  TUI.Terminal.Actions.FindAction('Run.Pause').Caption :=
+    TTUIStrings.Commands.Pause;
 
   if Assigned(TUI.DebugWnd) then
     TUI.DebugWnd.Closable := True;
@@ -1414,6 +1465,63 @@ begin
     TUI.MessagesMemo.ScrollToBottom;
 
   TUI.RunMemo.ScrollToBottom;
+end;
+
+procedure TTopazXApplication.ToggleTUIRunPause;
+var
+  Paused: Boolean;
+begin
+  EnterCriticalSection(FRunLock);
+  try
+    if not FRunActive or FRunFinished or FRunCancelled or
+      not Assigned(FRunControlVM) then
+      exit;
+    FRunPaused := not FRunPaused;
+    Paused := FRunPaused;
+    if Paused then
+      FRunControlVM.PauseExecution
+    else
+      FRunControlVM.ResumeExecution;
+  finally
+    LeaveCriticalSection(FRunLock);
+  end;
+  if Assigned(TUI.Terminal) then
+    if Paused then
+      TUI.Terminal.Actions.FindAction('Run.Pause').Caption :=
+        TTUIStrings.Commands.Resume
+    else
+      TUI.Terminal.Actions.FindAction('Run.Pause').Caption :=
+        TTUIStrings.Commands.Pause;
+end;
+
+function TTopazXApplication.CanControlTUIRun: Boolean;
+begin
+  EnterCriticalSection(FRunLock);
+  try
+    Result := FRunActive and not FRunFinished and not FRunCancelled;
+  finally
+    LeaveCriticalSection(FRunLock);
+  end;
+end;
+
+procedure TTopazXApplication.StopTUIRun;
+begin
+  EnterCriticalSection(FRunLock);
+  try
+    if not FRunActive or FRunFinished then
+      exit;
+    FRunCancelled := True;
+    FRunPaused := False;
+    if Assigned(FRunControlVM) then
+      FRunControlVM.StopExecution;
+    FRunInputReady.SetEvent;
+    FDebugCommandReady.SetEvent;
+  finally
+    LeaveCriticalSection(FRunLock);
+  end;
+  if Assigned(TUI.Terminal) then
+    TUI.Terminal.Actions.FindAction('Run.Pause').Caption :=
+      TTUIStrings.Commands.Pause;
 end;
 
 procedure TTopazXApplication.SubmitRunInput(const AValue: UnicodeString);
@@ -1599,6 +1707,11 @@ begin
     FindAction('Run.Run').Caption := TTUIStrings.Commands.Run;
     FindAction('Run.ToCursor').Caption := TTUIStrings.Commands.RunToCursor;
     FindAction('Run.Debug').Caption := TTUIStrings.Commands.Debug;
+    if FRunPaused then
+      FindAction('Run.Pause').Caption := TTUIStrings.Commands.Resume
+    else
+      FindAction('Run.Pause').Caption := TTUIStrings.Commands.Pause;
+    FindAction('Run.Stop').Caption := TTUIStrings.Commands.Stop;
     FindAction('View.Messages').Caption := TTUIStrings.Commands.MessagesPanel;
     FindAction('Window.Cascade').Caption := TTUIStrings.Commands.CascadeWindows;
     FindAction('Window.Minimize').Caption := TTUIStrings.Commands.MinimizeWindow;
@@ -1655,10 +1768,12 @@ begin
   FRunInputReady := TEvent.Create(nil, True, False, '');
   FDebugCommandReady := TEvent.Create(nil, True, False, '');
   FRunThread := nil;
+  FRunControlVM := nil;
   FRunActive := False;
   FRunFinished := False;
   FRunWaitingForInput := False;
   FRunCancelled := False;
+  FRunPaused := False;
 
   IsConsole := true;
   CaseSensitiveOptions := false;
@@ -1795,6 +1910,8 @@ begin
   if Assigned(FRunThread) then begin
     EnterCriticalSection(FRunLock);
     FRunCancelled := True;
+    if Assigned(FRunControlVM) then
+      FRunControlVM.StopExecution;
     LeaveCriticalSection(FRunLock);
     FRunInputReady.SetEvent;
     FDebugCommandReady.SetEvent;

@@ -28,6 +28,7 @@ procedure RegisterStdTypes(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdMath(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdRegex(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdGUI(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdDiagnostics(AVM: TTopazVirtualMachineBase);
 
 implementation
 
@@ -36,6 +37,45 @@ uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.NativesAPI,
 
 type
   TXFuncs = array of specialize TTopazPairElement<UnicodeString, TTopazXFunctionOverloadCodePtr>;
+
+var
+  TopazGUIHashModule, TopazGUIHashColor, TopazGUIHashPropertyMap,
+    TopazGUIHashStringArray, TopazGUIHashHandle: UInt32;
+
+procedure RaiseAssertionFailure(AVM: TTopazVirtualMachineBase;
+  const AMessage: UnicodeString);
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  ExceptionType: TTopazXTypeComponent;
+  ExceptionObject, MessageObject: TTopazXObject;
+  MessageIndex: SizeInt;
+begin
+  ExceptionType := TTopazXTypeComponent(VM.GetGlobalType(Hash('ERUNTIMEEXCEPTION')));
+  ExceptionObject := TTopazXObject.New(VM, ExceptionType);
+  MessageIndex := ExceptionType.Fields.GetFieldIndex(Hash('MESSAGE'));
+  MessageObject := TTopazXTypeString(VM.GetGlobalType(
+    TopazInbuiltBasicHashes[okUnicodeString])).CreateObjectUnicode(AMessage);
+  MessageObject.Collector := VM.GC;
+  PTopazXObject(ExceptionObject.Data)[MessageIndex] := MessageObject;
+  ExceptionObject.AddChild(MessageObject);
+  raise ETopazRaisedException.Create(ExceptionObject, AMessage);
+end;
+
+function XAssert(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  if not TTopazXTypeBoolean(AArguments[0].Typ).AsBoolean(AArguments[0]) then
+    RaiseAssertionFailure(AVM, UnicodeString(AArguments[1].Data));
+end;
+
+function XAssertFalse(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  if TTopazXTypeBoolean(AArguments[0].Typ).AsBoolean(AArguments[0]) then
+    RaiseAssertionFailure(AVM, UnicodeString(AArguments[1].Data));
+end;
 
 function XDefer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
@@ -139,6 +179,41 @@ begin
   Result := True;
   AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
   Int64(AResult.Data^) := OSMonoTime - XMonoTimerValue;
+end;
+
+procedure RegisterStdDiagnostics(AVM: TTopazVirtualMachineBase);
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  DiagnosticsModule: TTopazXModule;
+  Func: TTopazXFunction;
+  Overload: TTopazXFunctionInbuiltOverload;
+  FuncProto: TTopazFunctionPrototype;
+
+  procedure AddAssertion(AName: UnicodeString;
+    ACode: TTopazXFunctionOverloadCodePtr);
+  begin
+    Func := TTopazXFunction.Create(AName);
+    Overload := TTopazXFunctionInbuiltOverload.Create(ACode, AName);
+    Overload.Prototype := FuncProto;
+    Func.Overloads.Add(Overload);
+    DiagnosticsModule.AddVariable(Func);
+  end;
+
+begin
+  DiagnosticsModule := VM.Modules[Hash('CORE.DIAGNOSTICS')];
+
+  FuncProto := Default(TTopazFunctionPrototype);
+  FuncProto.Flags := [fpfInbuilt];
+  FuncProto.AddParam('CONDITION', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okBoolean), prfConst));
+  FuncProto.AddParam('MESSAGE', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst,
+    VM.CreateObjectUnicode('Assertion failed.')));
+  FuncProto.UpdateHash;
+
+  AddAssertion('ASSERT', @XAssert);
+  AddAssertion('ASSERTTRUE', @XAssert);
+  AddAssertion('ASSERTFALSE', @XAssertFalse);
 end;
 
 procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
@@ -1446,7 +1521,7 @@ function MathInRange(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArr
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(Hash('BOOLEAN'))));
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okBoolean])));
   PBoolean(AResult.Data)^ := (AArguments[0].Compare(AArguments[1]) > -1) and (AArguments[0].Compare(AArguments[2]) < 1);
 end;
 
@@ -1967,7 +2042,7 @@ var
   Typ: TTopazXTypeMap;
 begin
   Result := True;
-  Typ := TTopazXTypeMap(VM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
+  Typ := TTopazXTypeMap(VM.GetGlobalType(TopazGUIHashPropertyMap));
   AResult := TTopazXObject.New(VM, Typ);
   with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do
     TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, [
@@ -2066,7 +2141,7 @@ var
   TypColor: TTopazXType;
 begin
   Result := True;
-  TypColor := VM.Modules[Hash('CORE.GUI')].Types[Hash('GUICOLOR')];
+  TypColor := VM.Modules[TopazGUIHashModule].Types[TopazGUIHashColor];
   AResult := TTopazXObject.New(VM, TypColor);
   UInt64(AResult.Data^) := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Color;
 end;
@@ -2107,10 +2182,10 @@ var
 
 begin
   Result := True;
-  TypColor := VM.Modules[Hash('CORE.GUI')].Types[Hash('GUICOLOR')];
+  TypColor := VM.Modules[TopazGUIHashModule].Types[TopazGUIHashColor];
   Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
 
-  AResult := TTopazXObject.New(VM, TTopazXType(AVM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)'))));
+  AResult := TTopazXObject.New(VM, TTopazXType(AVM.GetGlobalType(TopazGUIHashPropertyMap)));
   TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, TTopazXObjectArray.Create(
     TTopazXObject(VM.CreateObjectUnicode('Visible')), TTopazXObject(VM.CreateObjectBoolean(Wnd^.Titlebar.Visible)),
     TTopazXObject(VM.CreateObjectUnicode('Color')), NewColor(Wnd^.Titlebar.Color),
@@ -2164,7 +2239,7 @@ begin
   Result := True;
   Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
   ValueMap := TTopazXTypeMapData(AArguments[1].TypData);
-  TypColor := VM.Modules[Hash('CORE.GUI')].Types[Hash('GUICOLOR')];
+  TypColor := VM.Modules[TopazGUIHashModule].Types[TopazGUIHashColor];
 
   for I := Low(ValueMap.Entries) to High(ValueMap.Entries) do begin
     if not Assigned(ValueMap.Entries[I].Key) or not Assigned(ValueMap.Entries[I].Value) then
@@ -2220,10 +2295,10 @@ var
 begin
   inherited Setup;
 
-  GUIM := VM.Modules[Hash('CORE.GUI')];
-  PropMapType := TTopazXTypeMap(VM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
-  StrArrType := TTopazXTypeArray(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)')));
-  ColorType := VM.Modules[Hash('CORE.GUI')].Types[Hash('GUICOLOR')];
+  GUIM := VM.Modules[TopazGUIHashModule];
+  PropMapType := TTopazXTypeMap(VM.GetGlobalType(TopazGUIHashPropertyMap));
+  StrArrType := TTopazXTypeArray(VM.GetGlobalType(TopazGUIHashStringArray));
+  ColorType := VM.Modules[TopazGUIHashModule].Types[TopazGUIHashColor];
 
   // do not change field order!
   Fields.AddField(
@@ -2234,7 +2309,7 @@ begin
   );
   Fields.AddField(
     TTopazXTypeComponentField.Create(
-      'HANDLE', GUIM.Types[Hash('GUIHANDLE')], False, nil, nil
+      'HANDLE', GUIM.Types[TopazGUIHashHandle], False, nil, nil
     ),
     False
   );
@@ -2505,7 +2580,7 @@ var
     Feat.VM := VM;
     Feat.CustomName := 'GUIBASE';
 
-    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('HANDLE', GUIM.Types[Hash('GUIHANDLE')]));
+    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('HANDLE', GUIM.Types[TopazGUIHashHandle]));
 
     FuncProto := Default(TTopazFunctionPrototype);
     FuncProto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
@@ -2580,8 +2655,8 @@ var
   end;
 
 begin
-  GUIM := VM.Modules[Hash('CORE.GUI')];
-  PropMapType := TTopazXTypeMap(VM.GetGlobalType(Hash('MAP(UNICODESTRING, AUTO)')));
+  GUIM := VM.Modules[TopazGUIHashModule];
+  PropMapType := TTopazXTypeMap(VM.GetGlobalType(TopazGUIHashPropertyMap));
 
   AddBasicTypes;
   AddGUIBase;
@@ -2592,6 +2667,12 @@ begin
 end;
 
 initialization
+  TopazGUIHashModule := Hash('CORE.GUI');
+  TopazGUIHashColor := Hash('GUICOLOR');
+  TopazGUIHashPropertyMap := Hash('MAP(UNICODESTRING, AUTO)');
+  TopazGUIHashStringArray := Hash('ARRAY(UNICODESTRING)');
+  TopazGUIHashHandle := Hash('GUIHANDLE');
+
   Randomize;
 
   {$if defined(Windows)}
@@ -2601,4 +2682,3 @@ initialization
   XMonoTimerValue := OSMonoTime;
 
 end.
-

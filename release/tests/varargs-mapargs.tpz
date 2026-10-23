@@ -1,0 +1,28 @@
+use Topaz.Core.Diagnostics(*);
+
+@VarArgs function DoV();
+begin
+  AssertTrue((VarArgs[0] = 1) and (VarArgs[2] = 3),
+    'VarArgs should preserve positional arguments.');
+end;
+
+DoV(1, 2, 3);
+
+@MapArgs function DoM();
+begin
+  PrintLine(MapArgs['X'] * 10);
+  AssertTrue(MapArgs['X'] * 10 = 50,
+    'MapArgs should preserve named arguments.');
+end;
+
+DoM(x: 5);
+
+@VarArgs @MapArgs function DoAll();
+begin
+  AssertTrue((VarArgs[0] = 10) and (VarArgs[1] = 4.5),
+    'Combined VarArgs should preserve positional arguments.');
+  AssertTrue((MapArgs['A'] = 5) and (MapArgs['B'] = 'test'),
+    'Combined MapArgs should preserve named arguments.');
+end;
+
+DoAll(10, 4.5, a: 5, b: 'test');

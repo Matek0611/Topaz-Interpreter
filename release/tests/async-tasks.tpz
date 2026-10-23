@@ -1,0 +1,43 @@
+use Topaz.Core.Diagnostics(*);
+
+@async function compute(): Integer;
+begin
+  exit 42;
+end;
+
+var completed := compute();
+AssertTrue(completed.Wait() = 42, 'Wait should return the async function result.');
+AssertTrue(completed.Status = 'done' and completed.IsDone,
+  'Completed tasks should report their final state.');
+AssertTrue(completed.Result = 42, 'Result should return the completed value.');
+
+@async function fail(): Integer;
+begin
+  1 + 'x';
+  exit 0;
+end;
+
+var failed := fail();
+try
+  failed.Wait();
+  AssertTrue(False, 'Waiting on a failed task should raise a Topaz error.');
+except of ERuntimeException:
+  AssertTrue(failed.Status = 'faulted' and failed.Error <> '',
+    'Failed tasks should preserve their error message and state.');
+end;
+
+@async procedure runUntilCancelled();
+begin
+  while true do
+    ;
+end;
+
+var canceled := runUntilCancelled();
+AssertTrue(canceled.Cancel(), 'Cancel should accept a pending cancellation request.');
+try
+  canceled.Wait();
+  AssertTrue(False, 'Waiting on a canceled task should raise a Topaz error.');
+except of ERuntimeException:
+  AssertTrue(canceled.Status = 'canceled',
+    'Canceled tasks should retain their final state.');
+end;

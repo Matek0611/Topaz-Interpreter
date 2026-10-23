@@ -364,8 +364,10 @@ begin
     FChildren[FChildrenCount] := AChild;
     Inc(FChildrenCount);
 
-    if Assigned(FCollector) then
-      FCollector.WriteBarrier(Self, AChild);
+    if Assigned(GC) and
+       (FMarkState = gmsReachableAndScanned) and
+       (AChild.FMarkState = gmsCandidateForCollection) then
+      GC.DiscoverObject(AChild);
   finally
     if Assigned(GC) then
       GC.FCS.Leave;

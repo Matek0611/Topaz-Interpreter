@@ -117,8 +117,8 @@ type
     Commands: record
       Run, RunToCursor, Debug, MessagesPanel, CascadeWindows, MinimizeWindow,
         MaximizeRestoreWindow, NextWindow, PreviousWindow,
-        RestoreMinimizedWindows, DebugContinue, DebugStep, About, Untitled,
-        RunCompleted: UnicodeString;
+        RestoreMinimizedWindows, DebugContinue, DebugStep, Pause, Resume, Stop,
+        About, Untitled, RunCompleted: UnicodeString;
     end;
     Dialogs: record
       OpenFile, SaveFile, FileName, Open, Save, Cancel: UnicodeString;
@@ -136,7 +136,7 @@ var
   TopazRuntimeErrorNames: array[TTopazRuntimeErrorCode] of UnicodeString;
   TopazWarningNames: array[TTopazWarningCode] of UnicodeString;
 
-  TopazHelpInfo: array[0..22] of UnicodeString;
+  TopazHelpInfo: array[0..24] of UnicodeString;
 
   function GetSystemLanguage: UnicodeString;
   procedure TranslateErrorsRes(AName: UnicodeString = '');
@@ -264,6 +264,8 @@ begin
   TopazHelpInfo[20] := 'Disassembles the compiled Topaz source code and writes it to file (when a file path is given) or displays it to the console (otherwise).';
   TopazHelpInfo[21] := 'module file';
   TopazHelpInfo[22] := 'Opens the specified module source file in a new editor tab when the terminal IDE is launched.';
+  TopazHelpInfo[23] := '0-4';
+  TopazHelpInfo[24] := 'Sets bytecode optimization level: 0 disables optimization, 1-4 enables the optimizations.';
 
   TopazHintDirectivesMessages[hdDeprecated] := 'Element "%s" is deprecated';
   TopazHintDirectivesMessages[hdExperimental] := 'Element "%s" is experimental';
@@ -440,6 +442,9 @@ begin
     RestoreMinimizedWindows := '&Restore Minimized Window';
     DebugContinue := '&Continue';
     DebugStep := '&Step';
+    Pause := '&Pause';
+    Resume := '&Resume';
+    Stop := '&Stop';
     About := '&About Topaz';
     Untitled := 'Untitled';
     RunCompleted := 'Run completed.';
@@ -553,6 +558,8 @@ begin
   TopazHelpInfo[20] := 'Wykonuje dezasemblację skompilowanego kodu źródłowego Topaza i zapisuje go do pliku (jeśli podano ścieżkę do pliku) lub wyświetla na konsoli (w przeciwnym wypadku).';
   TopazHelpInfo[21] := 'plik modułu';
   TopazHelpInfo[22] := 'Otwiera wskazany plik źródłowy modułu w nowej karcie edytora po uruchomieniu terminalowego IDE.';
+  TopazHelpInfo[23] := '0-4';
+  TopazHelpInfo[24] := 'Ustawia poziom optymalizacji kodu bajtowego: 0 wyłącza optymalizację, a 1-4 je włącza.';
 
   TopazHintDirectivesMessages[hdDeprecated] := 'Element „%s” jest przestarzały';
   TopazHintDirectivesMessages[hdExperimental] := 'Element „%s” jest eksperymentalny';
@@ -730,6 +737,9 @@ begin
     RestoreMinimizedWindows := '&Przywróć zminimalizowane okno';
     DebugContinue := '&Kontynuuj';
     DebugStep := '&Zrób krok';
+    Pause := '&Wstrzymaj';
+    Resume := '&Wznów';
+    Stop := '&Zatrzymaj';
     About := '&O Topazie';
     Untitled := 'Bez tytułu';
     RunCompleted := 'Uruchomiono pomyślnie.';

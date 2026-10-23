@@ -1,0 +1,31 @@
+use Topaz.Core.Diagnostics(*);
+
+type of
+  EInvalidAge = component(Exception)
+    public var &Message: string;
+    public var Age: integer;
+
+    public constructor New(age: integer);
+      self.Age := age;
+      self.&Message := 'Invalid age.';
+    end;
+  end;
+end;
+
+var error := EInvalidAge.New(17);
+AssertTrue(error.Age = 17, 'A named constructor should initialize its instance.');
+AssertTrue(error.&Message = 'Invalid age.', 'A named constructor should initialize required feature fields.');
+
+var defaultError := EInvalidAge();
+AssertTrue(defaultError.Age = 0, 'The default constructor should initialize fields to their defaults.');
+
+try
+  raise EInvalidAge.New(17);
+except of EInvalidAge:
+  begin
+    AssertTrue(exception.&Message = 'Invalid age.', 'Raised exceptions should retain initialized message fields.');
+    AssertTrue(exception.Age = 17, 'Raised exceptions should retain initialized custom fields.');
+    PrintLine(exception.&Message);
+    PrintLine(exception.Age);
+  end;
+end;

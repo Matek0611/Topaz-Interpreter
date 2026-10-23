@@ -459,85 +459,86 @@ function TTopazXVirtualCode.ToString: UnicodeString;
   end;
 
 begin
-  Result := UnicodeString({%H-}LowerCase(Copy(GetEnumName(TypeInfo(TTopazXVirtualInstruction), Integer(Instruction)), 3))) + ' ';
+  Result := UnicodeString({%H-}LowerCase(Copy(GetEnumName(
+    TypeInfo(TTopazXVirtualInstruction), Integer(Instruction)), 3)));
 
-  try
-    case Instruction of
-      viPos:
-        Result += AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
-      viDoc:
-        Result += AddrToString(msDestination);
-      viPushSF:
-        Result += AddrToString(msDestination) + ' L(' + AddrToString(msFirstSource) + ')';
-      viStore:
-        Result += AddrToString(msDestination) + ', ' + ImmToString(rmReference);
-      viRef:
-        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
-      viMov, viPlus, viMinus, viNot:
-        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
-      viAutoVar, viAutoConst:
-        Result += ImmToString(rmReference) + ' [' + AddrToString(msDestination) + ']';
-      viVar, viConst:
-        Result += ImmToString(rmReference) + ': ' + AddrToString(msDestination);
-      viTest, viTestNil:
-        Result += AddrToString(msFirstSource);
-      viJump, viJumpT, viJumpF, viJumpNil:
-        Result += '^' + ImmToString(rmImmediate);
-      viCall:
-        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' (' + AddrToString(msSecondSource) + ')';
-      viMapCall:
-        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' [' + AddrToString(msSecondSource) + ']';
-      viMemb, viSelfMemb:
-        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + '.' + AddrToString(msSecondSource);
-      viSetIdx:
-        Result += AddrToString(msDestination) + ':[' + ImmToString(rmImmediate) + ']';
-      viSetMemb:
-        Result += AddrToString(msDestination) + '.' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
-      viNewArray, viNewMap, viNewMapArgs:
-        Result += AddrToString(msDestination) + ' (' + AddrToString(msFirstSource) + ')';
-      viLength:
-        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
-      viIteratorLength:
-        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
-      viCollectionGet:
-        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
-      viIteratorNext:
-        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
-      viAdd..viShr:
-        Result += AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
-      viStop:
-        Result += '[' + AddrToString(msDestination) + ']';
-      viEventImpl:
-        Result += AddrToString(msDestination) + ' [' + ImmToString(rmImmediate) + ']';
-      viFuncDecl, viNewEvent:
-        Result += AddrToString(msDestination) + ' (' + ImmToString(rmImmediate) + ')';
-      viFuncImpl:
-        Result += '[' + ImmToString(rmImmediate) + ']';
-      viFuncAddr:
-        Result += '#' + AddrToString(msDestination) + ' ^(' + ImmToString(rmImmediate) + ')';
-      viFuncExt:
-        Result += AddrToString(msSecondSource) + '/' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
-      viFuncHint:
-        Result += AddrToString(msDestination) + ': [' + ImmToString(rmReference) + ']';
-      viUse:
-        Result += AddrToString(msDestination);
-      viNop, viPopSF, viCSe, viCSl, viExit, viReturn: {...};
-      viYield:
-        Result += AddrToString(msDestination);
-      else raise Exception.Create('');
-    end;
-
-    if Metadata <> 0 then
-      Result += ' &' {%H-}+ IntToHex(Metadata);
-
-    if StoredAsArgument then
-      Result += ' +A';
-
-    if HasBreakpoint then
-      Result += ' !';
-  except
-    Result := '';
+  case Instruction of
+    viPos:
+      Result += ' ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
+    viDoc:
+      Result += ' ' + AddrToString(msDestination);
+    viPushSF:
+      Result += ' ' + AddrToString(msDestination) + ' L(' + AddrToString(msFirstSource) + ')';
+    viStore:
+      Result += ' ' + AddrToString(msDestination) + ', ' + ImmToString(rmReference);
+    viRef, viMov, viPlus, viMinus, viNot:
+      Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
+    viAutoVar, viAutoConst:
+      Result += ' ' + ImmToString(rmReference) + ' [' + AddrToString(msDestination) + ']';
+    viVar, viConst:
+      Result += ' ' + ImmToString(rmReference) + ': ' + AddrToString(msDestination);
+    viTest, viTestNil:
+      Result += ' ' + AddrToString(msFirstSource);
+    viJump, viJumpT, viJumpF, viJumpNil:
+      Result += ' ^' + ImmToString(rmImmediate);
+    viCall:
+      Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' (' + AddrToString(msSecondSource) + ')';
+    viMapCall:
+      Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' [' + AddrToString(msSecondSource) + ']';
+    viMemb, viSelfMemb:
+      Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + '.' + AddrToString(msSecondSource);
+    viSetIdx:
+      Result += ' ' + AddrToString(msDestination) + ':[' + ImmToString(rmImmediate) + ']';
+    viSetMemb:
+      Result += ' ' + AddrToString(msDestination) + '.' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
+    viNewArray, viNewMap, viNewMapArgs:
+      Result += ' ' + AddrToString(msDestination) + ' (' + AddrToString(msFirstSource) + ')';
+    viLength, viIteratorLength:
+      Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource);
+    viCollectionGet:
+      Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
+    viIteratorNext:
+      Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
+    viAdd..viShr, viAs, viIs:
+      Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ', ' + AddrToString(msSecondSource);
+    viStop:
+      Result += ' [' + AddrToString(msDestination) + ']';
+    viEventImpl:
+      Result += ' ' + AddrToString(msDestination) + ' [' + ImmToString(rmImmediate) + ']';
+    viFuncDecl, viNewEvent:
+      Result += ' ' + AddrToString(msDestination) + ' (' + ImmToString(rmImmediate) + ')';
+    viFuncImpl:
+      Result += ' [' + ImmToString(rmImmediate) + ']';
+    viFuncAddr:
+      Result += ' #' + AddrToString(msDestination) + ' ^(' + ImmToString(rmImmediate) + ')';
+    viFuncExt:
+      Result += ' ' + AddrToString(msSecondSource) + '/' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
+    viFuncHint:
+      Result += ' ' + AddrToString(msDestination) + ': [' + ImmToString(rmReference) + ']';
+    viUse:
+      Result += ' ' + AddrToString(msDestination);
+    viTryEnter:
+      Result += ' ^' + AddrToString(msDestination) + ', ^' +
+        AddrToString(msFirstSource) + ', ^' + AddrToString(msSecondSource);
+    viCatchTest:
+      Result += ' ' + AddrToString(msDestination);
+    viRaise:
+      Result += ' ' + AddrToString(msDestination);
+    viYield:
+      Result += ' ' + AddrToString(msDestination);
+    viNop, viPopSF, viCSe, viCSl, viExit, viReturn,
+    viFuncAttr, viTryLeave, viCatch, viRethrow:
+      ;
   end;
+
+  if Metadata <> 0 then
+    Result += ' &' {%H-}+ IntToHex(Metadata);
+
+  if StoredAsArgument then
+    Result += ' +A';
+
+  if HasBreakpoint then
+    Result += ' !';
 
   Result := Trim(Result);
 end;

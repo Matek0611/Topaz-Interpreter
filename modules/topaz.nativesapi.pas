@@ -483,6 +483,7 @@ begin
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-m' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--module', TopazHelpInfo[21], TopazHelpInfo[22]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[18]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-d' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--disassemble', TopazHelpInfo[19] + '*', TopazHelpInfo[20]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '-O' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--optimization-level', TopazHelpInfo[23], TopazHelpInfo[24]]);
 
   Result += ConsoleRGB(255, 124, 0) + TopazHelpInfo[2] + ConsoleResetStyles + LineEnding + table.AsText;
 end;
@@ -1107,9 +1108,9 @@ end;
 const
   FastMaxBuf = High(UInt16);
 
-var
+threadvar
   FastConsoleBuf: array[0..FastMaxBuf-1] of WideChar;
-  FastBufIndex: Integer = 0;
+  FastBufIndex: Integer;
 
 procedure ConsoleFlushFast;
 var

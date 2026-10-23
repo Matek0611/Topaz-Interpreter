@@ -578,6 +578,7 @@ type
 
     property Lines[AIndex: SizeInt]: UnicodeString read GetLine write SetLine;
     property LineCount: SizeInt read GetLineCount;
+    property OutputWidth: SizeInt read GetVisibleColumns;
     property CaretLine: SizeInt read FCaretY;
     property SelectedText: UnicodeString read GetSelectedText;
     property Text: UnicodeString read GetText write SetText;

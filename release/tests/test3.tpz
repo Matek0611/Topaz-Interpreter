@@ -1,4 +1,13 @@
-use Topaz.Core.Limits(LongIntMaxValue as INTMAX);
+@Async
+function NewPrint(p: UnicodeString);
+    var i := 1000;
+    while i do begin
+        Print(p, ': ', i, ' ');
+        i -= 1;
+    end;
+    PrintLine();
+end;
 
-System.WriteLine(INTMAX);
-System.WriteLine(Topaz.Core.Limits.LongIntMinValue);
+NewPrint('A'); 
+NewPrint('B');
+NewPrint('C');

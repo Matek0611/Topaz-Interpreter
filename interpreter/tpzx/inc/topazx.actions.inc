@@ -237,6 +237,8 @@ begin
   FInputPrompt.Enabled := False;
   FInputPrompt.Visible := False;
   AddControl(FInputPrompt);
+
+  LayoutControls;
 end;
 
 procedure TTopazXConsoleTerminal.LayoutControls;
@@ -589,6 +591,23 @@ end;
 function ActionCanStartRun(AObject: TObject): Boolean;
 begin
   Result := Application.CanStartTUIRun;
+end;
+
+function ActionCanControlRun(AObject: TObject): Boolean;
+begin
+  Result := Application.CanControlTUIRun;
+end;
+
+function ActionCodePauseRun(AObject: TObject): Boolean;
+begin
+  Application.ToggleTUIRunPause;
+  Result := True;
+end;
+
+function ActionCodeStopRun(AObject: TObject): Boolean;
+begin
+  Application.StopTUIRun;
+  Result := True;
 end;
 
 function ActionFindReplace(AObject: TObject): Boolean;

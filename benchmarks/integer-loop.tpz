@@ -1,0 +1,10 @@
+const iterations := 100000;
+var i := 0;
+var checksum := 0;
+
+while i < iterations do begin
+  checksum += -(i mod 97);
+  i += 1;
+end;
+
+PrintLine(checksum);

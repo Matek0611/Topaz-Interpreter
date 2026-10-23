@@ -47,6 +47,27 @@ Test('Single Recursion - Factorial',
   end
 );
 
+Test('Nil Coalescing & Inline If',
+  procedure();
+  begin
+    var sideEffects := 0;
+
+    const nonNil := 7 ?? (sideEffects := sideEffects + 1);
+    AssertTrue(nonNil = 7, 'Nil coalescing should preserve a non-nil left value.');
+    AssertTrue(sideEffects = 0, 'Nil coalescing should skip the fallback for a non-nil value.');
+
+    const nilFallback := nil ?? (sideEffects := sideEffects + 1);
+    AssertTrue(nilFallback = 1, 'Nil coalescing should evaluate and return the fallback for nil.');
+    AssertTrue(sideEffects = 1, 'Nil coalescing should evaluate its fallback once.');
+
+    const trueResult := inline if true then 21 else (sideEffects := sideEffects + 1);
+    const falseResult := inline if false then (sideEffects := sideEffects + 100) else 42;
+    AssertTrue(trueResult = 21, 'Inline if should return its true branch.');
+    AssertTrue(falseResult = 42, 'Inline if should return its false branch.');
+    AssertTrue(sideEffects = 1, 'Inline if should evaluate only the selected branch.');
+  end
+);
+
 Test('Double Recursion - Fibonacci',
   procedure();
   begin
@@ -66,4 +87,3 @@ Test('Double Recursion - Fibonacci',
     AssertTrue(v = 6765, 'Invalid Fibonacci function result.');
   end
 );
-
