@@ -129,6 +129,7 @@ type
     procedure ShowEditorPopupMenu(Sender: TObject;
       const APosition: TPoint);
     function CanStartTUIRun: Boolean;
+    function EnsureActiveTUIEditor: TTUISourceCodeEditor;
     procedure ApplyTUISettings;
     procedure LoadTUISettings;
     procedure SaveTUISettings;
@@ -168,6 +169,29 @@ var
 function TTopazXApplication.CanStartTUIRun: Boolean;
 begin
   Result := not FRunActive and Assigned(ActiveTUIEditor);
+end;
+
+function TTopazXApplication.EnsureActiveTUIEditor: TTUISourceCodeEditor;
+var
+  Editor: TTUIMultiScriptEditor;
+begin
+  Result := ActiveTUIEditor;
+  if Assigned(Result) then
+    exit;
+  if not Assigned(TUI.SourceWnd) or
+    (Length(TUI.SourceWnd.Children) = 0) or
+    not (TUI.SourceWnd.Children[0] is TTUIMultiScriptEditor) then
+    exit;
+
+  Editor := TTUIMultiScriptEditor(TUI.SourceWnd.Children[0]);
+  Result := Editor.AddScript(TTUIStrings.Commands.Untitled);
+  if not Assigned(Result) then
+    exit;
+  Result.ShowLineNumbers := TUI.ShowLineNumbers;
+  Result.ShowSyntaxHighlighting := TUI.ShowSyntaxHighlighting;
+  Result.ShowStatusBar := TUI.ShowStatusBar;
+  Result.OnContextMenu := @ShowEditorPopupMenu;
+  Result.Focused := True;
 end;
 
 procedure TTopazXApplication.ShowEditorPopupMenu(Sender: TObject;
@@ -543,6 +567,7 @@ var
   NewEditor: TTUISourceCodeEditor;
   ModulePath, Code: UnicodeString;
   NewTabIndex: SizeInt;
+  ReuseEditor: Boolean;
 
   procedure ConfigureEditor(AEditor: TTUISourceCodeEditor);
   begin
@@ -567,17 +592,28 @@ begin
       ModulePath := ExpandFileName(ModulePath);
       if not FileExists(ModulePath) then
         raise Exception.CreateFmt('File not found: %s', [ModulePath]);
-      NewEditor := Editor.AddScript(ExtractFileName(ModulePath));
-      if not Assigned(NewEditor) then
-        raise Exception.Create('Unable to open module in a new tab.');
-      NewTabIndex := Editor.ActiveIndex;
+      NewEditor := Editor.ActiveEditor;
+      ReuseEditor := False;
+      if Assigned(NewEditor) then
+        ReuseEditor := (NewEditor.FileName = '') and not NewEditor.Modified and
+          (NewEditor.Text = '');
+      if ReuseEditor then
+        NewTabIndex := Editor.ActiveIndex
+      else begin
+        NewEditor := Editor.AddScript(ExtractFileName(ModulePath));
+        if not Assigned(NewEditor) then
+          raise Exception.Create('Unable to open module in a new tab.');
+        NewTabIndex := Editor.ActiveIndex;
+      end;
       ConfigureEditor(NewEditor);
       try
         NewEditor.LoadFromFile(ModulePath);
       except
-        Editor.RemoveScript(NewTabIndex);
+        if not ReuseEditor then
+          Editor.RemoveScript(NewTabIndex);
         raise;
       end;
+      Editor.SetTabCaption(NewTabIndex, ExtractFileName(ModulePath));
       NewEditor.Focused := True;
     except
       on E: Exception do

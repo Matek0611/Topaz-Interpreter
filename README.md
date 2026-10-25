@@ -24,7 +24,8 @@ module and supports multiple source tabs, file open/save dialogs, and running
 the active module from the **Code** menu or with **Ctrl+R**.
 
 When started with `--tui`, `--code <source>` opens the supplied source in a new
-editor tab, and `--module <file>` opens the named module file in a new tab.
+editor tab, and `--module <file>` opens the named module file in the initial
+editor tab.
 
 ### License Information
 

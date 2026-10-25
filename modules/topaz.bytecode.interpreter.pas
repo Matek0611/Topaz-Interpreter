@@ -57,6 +57,7 @@ type
   TTopazXFunctionOverload = class;
   TTopazXFunctionOverloads = class;
   TTopazXFunction = class;
+  TTopazXExternalCallbackContext = class;
 
   TTopazXModule = class;
 
@@ -1021,6 +1022,8 @@ type
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function TypeSize: SizeInt; override;
     function IsDeclarable: Boolean; override;
+    function Cast(AObject: TTopazXObject; AType: TTopazXType;
+      out ACasted: TTopazXObject): Boolean; override;
 
     function CreateObject(const AOverloads: TTopazXFunctionOverloads): TTopazXObject;
   end;
@@ -1060,6 +1063,7 @@ type
     function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
+    function GetExternalPointer(AObject: TTopazXObject; out AFree: Boolean): Pointer; override;
     function TypeSize: SizeInt; override;
     function Name: TTopazSourceString; override;
 
@@ -1084,18 +1088,29 @@ type
     property Field: TTopazXTypeRecordField read FField write FField;
   end;
 
-  TTopazXTypeRecordReference = class(TTopazXType)
+  { TTopazXTypeRecordData }
 
+  TTopazXTypeRecordData = class(TTopazXObjectTypData)
+  public
+    ActiveField: SizeInt;
+    OwnsStorage: Boolean;
+    ManagedFields: TTopazXObjectArray;
+    NestedViews: TTopazXObjectArray;
+
+    constructor Create(AObject: TTopazXObject); override;
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
   end;
 
   { TTopazXTypeRecordField }
+
+  TTopazXTypeRecord = class;
 
   TTopazXTypeRecordField = class
   public
     constructor Create(ANameHash: UInt32; AType: TTopazXType; ASize: SizeInt = 1;
       AOffset: SizeUInt = 0); overload;
     constructor Create(ANameHash: UInt32; AFields: TTopazXTypeRecordFieldList;
-      AOffset: SizeUInt = 0); overload;
+      AIsUnion: Boolean; AOffset: SizeUInt = 0); overload;
     destructor Destroy; override;
 
     function FullSize: SizeInt;
@@ -1105,6 +1120,8 @@ type
     XType: TTopazXType;
     Size: SizeInt;
     SubFields: TTopazXTypeRecordFieldList;
+    SubIsUnion: Boolean;
+    NestedType: TTopazXTypeRecord;
   end;
 
   { TTopazXTypeRecord }
@@ -1114,6 +1131,8 @@ type
     FFields: TTopazXTypeRecordFieldList;
     FConstructorCode: TTopazVirtualByteCode;
     FDestructorCode: TTopazVirtualByteCode;
+    FLayoutSize: SizeUInt;
+    FLayoutAlignment: SizeUInt;
 
     function CompareFields(const A, B: TTopazXTypeRecordField; const AParams: array of Pointer): Boolean;
   public
@@ -1121,11 +1140,20 @@ type
     destructor Destroy; override;
 
     procedure Setup; override;
+    procedure CopyRecordMemory(ASource, ADestination: Pointer;
+      AActiveField: SizeInt = -1;
+      ASourceData: TTopazXTypeRecordData = nil);
+    procedure ClearRecordMemory(AData: Pointer; AActiveField: SizeInt = -1;
+      ARecordData: TTopazXTypeRecordData = nil);
 
+    function DefaultValue: TTopazXObject; override;
     function IsUnion: Boolean;
     procedure AddField(AField: TTopazXTypeRecordField);
+    function ExternalFloatMask: Byte;
+    function GetHFAInfo(out AElementSize, AElementCount: Byte): Boolean;
 
     function CopyData(AObject: TTopazXObject): Pointer; override;
+    procedure Assign(AFrom: Pointer; ATo, APrev: TTopazXObject); override;
     function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray):
       UnicodeString; override;
@@ -1136,6 +1164,8 @@ type
       TTopazXObject): Boolean; override;
     function GetMember(ABase: TTopazXObject; const ANameHash: UInt32;
       AState: Pointer): TTopazXObject; override;
+    function SetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AValue: TTopazXObject; AState: Pointer): Boolean; override;
 
     property Fields: TTopazXTypeRecordFieldList read FFields;
     property ConstructorCode: TTopazVirtualByteCode read FConstructorCode write FConstructorCode;
@@ -1593,12 +1623,15 @@ type
   TTopazXFunctionDefaultOverload = class(TTopazXFunctionOverload)
   private
     FRuntimeCode: TTopazXRuntimeCode;
+    FClosureFrame: TTopazXStackFrame;
   public
     constructor Create(ACode: TTopazXRuntimeCode); reintroduce;
 
     function Clone: TTopazXFunctionOverload; override;
+    procedure RetainClosureFrames(AHost: TTopazXObject);
 
     property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode;
+    property ClosureFrame: TTopazXStackFrame read FClosureFrame write FClosureFrame;
   end;
 
   { TTopazXFunctionInbuiltOverload }
@@ -1618,6 +1651,16 @@ type
 
     property CodePtr: TTopazXFunctionOverloadCodePtr read FCodePtr;
     property Name: TTopazSourceString read FName write FName;
+  end;
+
+  TTopazXFunctionCallbackFactoryOverload = class(TTopazXFunctionInbuiltOverload)
+  private
+    FReturnType: TTopazXType;
+    FArgumentTypes: array of TTopazXType;
+  public
+    constructor Create(AReturnType: TTopazXType;
+      const AArgumentTypes: array of TTopazXType);
+    function Clone: TTopazXFunctionOverload; override;
   end;
 
   { TTopazXFunctionExternalOverload }
@@ -1655,6 +1698,17 @@ type
     constructor Create(AName: TTopazSourceString; AAddress: Pointer); reintroduce;
 
     function Clone: TTopazXFunctionOverload; override;
+  end;
+
+  TTopazXFunctionCallbackPointerOverload = class(TTopazXFunctionNativeOverload)
+  private
+    FCallback: TTopazXExternalCallbackContext;
+  public
+    constructor Create(AAddress: Pointer;
+      ACallback: TTopazXExternalCallbackContext);
+    function Clone: TTopazXFunctionOverload; override;
+
+    property Callback: TTopazXExternalCallbackContext read FCallback;
   end;
 
   { TTopazXFunctionGeneratorOverload }
@@ -1699,6 +1753,7 @@ type
     FImportedTypes: TTopazXImportedTypes;
     FIsMain: Boolean;
     FIsFunction: Boolean;
+    FIsClosure: Boolean;
     FParent: TTopazXStackFrame;
     FVM: TTopazXVirtualMachine;
   public
@@ -1719,6 +1774,7 @@ type
     property ImportedTypes: TTopazXImportedTypes read FImportedTypes;
     property IsMain: Boolean read FIsMain write FIsMain;
     property IsFunction: Boolean read FIsFunction write FIsFunction;
+    property IsClosure: Boolean read FIsClosure write FIsClosure;
   end;
 
   { TTopazXStackFrames }
@@ -1871,6 +1927,53 @@ type
 
   PTopazXVirtualMachineRunState = ^TTopazXVirtualMachineRunState;
 
+  TTopazXExternalCallbackFrame = packed record
+    IntegerRegisters: array[0..7] of QWord;
+    FloatRegisters: array[0..7] of QWord;
+  end;
+  PTopazXExternalCallbackFrame = ^TTopazXExternalCallbackFrame;
+
+  TTopazXExternalCallbackVariable = class(TTopazXVariable)
+  private
+    FAddress: Pointer;
+  protected
+    procedure SetValue(const AValue: TTopazXObject); override;
+  public
+    constructor Create(AAddress: Pointer; ATyp: TTopazXType;
+      ADefaultValue: TTopazXObject);
+    procedure Detach;
+  end;
+
+  TTopazXExternalCallbackContext = class
+  private
+    FVM: TTopazXVirtualMachine;
+    FCallback: TTopazXObject;
+    FCallbackOverload: TTopazXFunctionOverload;
+    FEventType: TTopazXTypeEvent;
+    FReturnType: TTopazXType;
+    FArgumentTypes: array of TTopazXType;
+    FArgumentRefs: array of Boolean;
+    FModuleID: UInt32;
+    FFileName, FSourceCode: TTopazSourceString;
+    FAddress: Pointer;
+    FError: UnicodeString;
+    FErrorLock: TCriticalSection;
+    FCallbackRooted: Boolean;
+  public
+    constructor Create(AVM: TTopazXVirtualMachine; AEvent: TTopazXObject;
+      AReturnType: TTopazXType;
+      const AArgumentTypes: array of TTopazXType;
+      AModuleID: UInt32; const AFileName, ASourceCode: TTopazSourceString);
+    destructor Destroy; override;
+
+    function Invoke(AFrame: Pointer): PtrUInt;
+    procedure RecordError(const AMessage: UnicodeString);
+    procedure ClearError;
+    function GetError: UnicodeString;
+
+    property Address: Pointer read FAddress;
+  end;
+
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
 
   TTopazXVirtualMachineWarning = procedure(AKind: TTopazWarningCode;
@@ -1903,6 +2006,9 @@ type
     FTUAVM: TTUAVirtualMachine;
     FAsyncPool: TTopazAsyncPool;
     FAsyncCallCount: UInt64;
+    FCallbackContexts: array of TTopazXExternalCallbackContext;
+    FCallbackFactories: array of TTopazXFunctionOverloads;
+    FCallbackObjects: array of TTopazXStaticObject;
     FAsyncConsoleReadHandler: TTopazConsoleReadCharEvent;
     FAsyncConsoleWriteHandler, FAsyncConsoleErrorHandler: TTopazConsoleWriteEvent;
     FExecutionControlLock: TCriticalSection;
@@ -1911,6 +2017,11 @@ type
 
     procedure SetOptimizationLevel(AValue: TTopazOptimizationLevel);
     procedure CheckExecutionControl;
+    procedure CheckGarbageCollection;
+    procedure EnterInstructionLock;
+    procedure LeaveInstructionLock;
+    function SuspendInstructionLock: SizeInt;
+    procedure ResumeInstructionLock(ALockDepth: SizeInt);
   protected
     procedure InternalUpdatePosition(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure InternalRaiseTopazException(var AState: TTopazXVirtualMachineRunState;
@@ -2072,6 +2183,8 @@ type
       SizeInt): Pointer; override; overload;
     function CreateRecordField(AName: UnicodeString; ASubFields: array of
       Pointer): Pointer; override; overload;
+    function CreateRecordField(AName: UnicodeString; ASubFields: array of
+      Pointer; AIsUnion: Boolean): Pointer; override; overload;
 
     procedure HandleBreakpoint(AState: Pointer); override;
     procedure StartDebugging(AState: PTopazXVirtualMachineRunState);
@@ -2131,12 +2244,53 @@ uses Topaz.ByteCode.Natives, Topaz.ByteCode.Emitter,
   Topaz.ByteCode.Operators, Topaz.Externals.Libraries, Topaz.Externals.Calls,
   Topaz.UI, Topaz.JIT;
 
+type
+  PTopazXInstructionLockState = ^TTopazXInstructionLockState;
+  TTopazXInstructionLockState = record
+    VM: TTopazXVirtualMachine;
+    Depth: SizeInt;
+    Next: PTopazXInstructionLockState;
+  end;
+
 var
   DefaultAutoType: TTopazXType = nil;
+  ExternalCallbackJITLock: TCriticalSection = nil;
   TopazXHashWait, TopazXHashCancel, TopazXHashStatus, TopazXHashIsDone,
     TopazXHashError, TopazXHashErrorCode, TopazXHashResult, TopazXHashSystem,
     TopazXHashMessage, TopazXHashException, TopazXHashLength,
     TopazXHashCount: UInt32;
+
+threadvar
+    TopazInbuiltRunState: PTopazXVirtualMachineRunState;
+    TopazInbuiltOverload: TTopazXFunctionInbuiltOverload;
+    TopazInstructionLockStates: PTopazXInstructionLockState;
+
+procedure RemoveInstructionLockState(AVM: TTopazXVirtualMachine);
+var
+  State, Previous: PTopazXInstructionLockState;
+begin
+  Previous := nil;
+  State := TopazInstructionLockStates;
+  while Assigned(State) do begin
+    if State^.VM = AVM then begin
+      if State^.Depth <> 0 then
+        raise Exception.Create('Cannot remove an active VM instruction lock state');
+      if Assigned(Previous) then
+        Previous^.Next := State^.Next
+      else
+        TopazInstructionLockStates := State^.Next;
+      Dispose(State);
+      exit;
+    end;
+    Previous := State;
+    State := State^.Next;
+  end;
+end;
+
+function CreateExternalCallback(AVM: TTopazVirtualMachineBase;
+    AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
+function CreateExternalCallbackType(AVM: TTopazVirtualMachineBase;
+    AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
 
 function AddRefProc(this: Pointer): LongInt; {$IFNDEF WINDOWS}cdecl{$ELSE}stdcall{$ENDIF};
 var
@@ -6345,19 +6499,34 @@ end;
 
 function TTopazXTypeArrayData.ExternalPointer: Pointer;
 var
-  tsize, i: SizeInt;
-  ptr: Pointer;
+  tsize, i, DataSize: SizeInt;
+  ElementKind: TTopazObjectKind;
+  ArrayType: TTopazXTypeArray;
 begin
-  tsize := TTopazXTypeArray(FHost.FTyp).ArrayType.TypeSize;
-  GetMem(Result, tsize * Length(FArray));
-
-  if not Assigned(Result) then
+  Result := nil;
+  ArrayType := TTopazXTypeArray(FHost.FTyp.WithoutAlias);
+  ElementKind := ArrayType.ArrayType.WithoutAlias.Kind;
+  tsize := ArrayType.ArrayType.TypeSize;
+  if Length(FArray) = 0 then
     exit;
 
-  for i := 0 to Length(FArray) - 1 do begin
-    ptr := Result + i * tsize;
-    Move(FArray[i].FData^, ptr, tsize);
-  end;
+  if not (ElementKind in [okPointer, okByte..okPWideChar, okEnum, okRange,
+    okRecord, okUnion]) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
+  if (tsize <= 0) or (Length(FArray) > High(SizeInt) div tsize) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
+  DataSize := tsize * Length(FArray);
+  GetMem(Result, DataSize);
+  FillChar(Result^, DataSize, 0);
+
+  for i := 0 to Length(FArray) - 1 do
+    if Assigned(FArray[i]) then
+      if ElementKind in [okPChar, okPWideChar] then
+        Move(FArray[i].FData, (PByte(Result) + i * tsize)^, SizeOf(Pointer))
+      else if Assigned(FArray[i].FData) then
+        Move(FArray[i].FData^, (PByte(Result) + i * tsize)^, tsize);
 end;
 
 procedure TTopazXTypeArrayData.Add(AObject: TTopazXObject);
@@ -6643,7 +6812,7 @@ function TTopazXTypeArray.GetExternalPointer(AObject: TTopazXObject; out
   AFree: Boolean): Pointer;
 begin
   Result := TTopazXTypeArrayData(AObject.TypData).ExternalPointer;
-  AFree := true;
+  AFree := Assigned(Result);
 end;
 
 function TTopazXTypeArray.TypeSize: SizeInt;
@@ -7300,6 +7469,28 @@ begin
   Result := False;
 end;
 
+function TTopazXTypeFunctionOverloads.Cast(AObject: TTopazXObject;
+  AType: TTopazXType; out ACasted: TTopazXObject): Boolean;
+var
+  Overloads: TTopazXFunctionOverloads;
+  CallbackOverload: TTopazXFunctionCallbackPointerOverload;
+begin
+  Result := False;
+  ACasted := nil;
+  if (AType.CurrentKind <> okPointer) or not Assigned(AObject.FData) then
+    exit;
+  Overloads := TTopazXFunctionOverloads(AObject.FData);
+  if (Overloads.Count <> 1) or
+     not (Overloads[0] is TTopazXFunctionCallbackPointerOverload) then
+    exit;
+  CallbackOverload :=
+    TTopazXFunctionCallbackPointerOverload(Overloads[0]);
+  ACasted := TTopazXObject.New(FVM, AType);
+  ACasted.FData := CallbackOverload.ExtHandle;
+  ACasted.Collector := AObject.Collector;
+  Result := True;
+end;
+
 function TTopazXTypeFunctionOverloads.CreateObject(const AOverloads:
   TTopazXFunctionOverloads): TTopazXObject;
 begin
@@ -7401,6 +7592,14 @@ begin
   AObject.FData := nil;
 end;
 
+function TTopazXTypeEvent.GetExternalPointer(AObject: TTopazXObject;
+  out AFree: Boolean): Pointer;
+begin
+  AFree := False;
+  Result := nil;
+  raise ETopazRuntimeError.Create(recInvalidOperation, []);
+end;
+
 function TTopazXTypeEvent.TypeSize: SizeInt;
 begin
   Result := SizeOf(Pointer);
@@ -7462,6 +7661,7 @@ var
   I: SizeInt;
   ETyp: TTopazXTypeEvent;
   FTyp: TTopazXType;
+  Func: TTopazXFunctionOverload;
 begin
   Result := False;
   ETyp := TTopazXTypeEvent(AObject.Typ.WithoutAlias);
@@ -7473,21 +7673,45 @@ begin
       if not Result then
         exit;
 
-      for I := 0 to TTopazXTypeEventList(AFuncs.FData).Count - 1 do
-        if TTopazXTypeEventList(AFuncs.FData)[I].Anonymous then
-          TTopazXTypeEventList(AObject.FData).Add(TTopazXTypeEventItem.Create(TTopazXTypeEventList(AFuncs.FData)[I].Func.Clone, True))
-        else
-          TTopazXTypeEventList(AObject.FData).Add(TTopazXTypeEventItem.Create(TTopazXTypeEventList(AFuncs.FData)[I].Func, False));
+      for I := 0 to TTopazXTypeEventList(AFuncs.FData).Count - 1 do begin
+        if TTopazXTypeEventList(AFuncs.FData)[I].Anonymous then begin
+          Func := TTopazXTypeEventList(AFuncs.FData)[I].Func.Clone;
+          if Func is TTopazXFunctionDefaultOverload then
+            TTopazXFunctionDefaultOverload(Func).RetainClosureFrames(AObject);
+          TTopazXTypeEventList(AObject.FData).Add(
+            TTopazXTypeEventItem.Create(Func, True)
+          );
+        end else begin
+          Func := TTopazXTypeEventList(AFuncs.FData)[I].Func;
+          if Func is TTopazXFunctionDefaultOverload then
+            TTopazXFunctionDefaultOverload(Func).RetainClosureFrames(AObject);
+          TTopazXTypeEventList(AObject.FData).Add(
+            TTopazXTypeEventItem.Create(Func, False)
+          );
+        end;
+      end;
     end;
     okFunctionOverloads: begin
       Result := True;
 
       for I := 0 to TTopazXFunctionOverloads(AFuncs.FData).Count - 1 do
-        if ETyp.Prototype.Equals(TTopazXFunctionOverloads(AFuncs.FData)[I].Prototype) then
-          if AFuncs.IsCollectionEnabled then
-          TTopazXTypeEventList(AObject.FData).Add(TTopazXTypeEventItem.Create(TTopazXFunctionOverloads(AFuncs.FData)[I].Clone, True))
-        else
-          TTopazXTypeEventList(AObject.FData).Add(TTopazXTypeEventItem.Create(TTopazXFunctionOverloads(AFuncs.FData)[I], False));
+        if ETyp.Prototype.Equals(TTopazXFunctionOverloads(AFuncs.FData)[I].Prototype) then begin
+          if AFuncs.IsCollectionEnabled then begin
+            Func := TTopazXFunctionOverloads(AFuncs.FData)[I].Clone;
+            if Func is TTopazXFunctionDefaultOverload then
+              TTopazXFunctionDefaultOverload(Func).RetainClosureFrames(AObject);
+            TTopazXTypeEventList(AObject.FData).Add(
+              TTopazXTypeEventItem.Create(Func, True)
+            );
+          end else begin
+            Func := TTopazXFunctionOverloads(AFuncs.FData)[I];
+            if Func is TTopazXFunctionDefaultOverload then
+              TTopazXFunctionDefaultOverload(Func).RetainClosureFrames(AObject);
+            TTopazXTypeEventList(AObject.FData).Add(
+              TTopazXTypeEventItem.Create(Func, False)
+            );
+          end;
+        end;
     end;
   end;
 end;
@@ -7497,7 +7721,585 @@ begin
 
 end;
 
+function IsExternalCallbackFloat(ATyp: TTopazXType): Boolean;
+begin
+  Result := Assigned(ATyp) and
+    ((ATyp.Kind in [okSingle, okDouble, okCurrency]) or
+     (ATyp is TTopazXTypeFloatRange));
+end;
+
+function IsExternalCallbackScalar(ATyp: TTopazXType): Boolean;
+begin
+  Result := Assigned(ATyp) and
+    (ATyp.Kind in [okPointer, okByte, okWord, okLongWord, okQWord,
+      okShortInt, okSmallInt, okLongInt, okInt64, okSingle, okDouble,
+      okCurrency, okBoolean, okChar, okWideChar, okEnum, okRange]) and
+    (ATyp.TypeSize in [1, 2, 4, 8]);
+end;
+
+function TopazExternalCallbackDispatch(AContext, AFrame: Pointer): PtrUInt; cdecl;
+begin
+  Result := 0;
+  try
+    Result := TTopazXExternalCallbackContext(AContext).Invoke(AFrame);
+  except
+    on E: Exception do begin
+      TTopazXExternalCallbackContext(AContext).RecordError(E.Message);
+    end;
+  end;
+end;
+
+constructor TTopazXExternalCallbackVariable.Create(AAddress: Pointer;
+  ATyp: TTopazXType; ADefaultValue: TTopazXObject);
+begin
+  FAddress := AAddress;
+  inherited Create('EXTERNAL_REF', ATyp, ADefaultValue);
+end;
+
+procedure TTopazXExternalCallbackVariable.SetValue(
+  const AValue: TTopazXObject);
+begin
+  inherited SetValue(AValue);
+  if Assigned(FAddress) and Assigned(AValue) and Assigned(AValue.FData) then
+    Move(AValue.FData^, FAddress^, Typ.TypeSize);
+end;
+
+procedure TTopazXExternalCallbackVariable.Detach;
+begin
+  FAddress := nil;
+end;
+
+constructor TTopazXExternalCallbackContext.Create(AVM: TTopazXVirtualMachine;
+  AEvent: TTopazXObject; AReturnType: TTopazXType;
+  const AArgumentTypes: array of TTopazXType; AModuleID: UInt32;
+  const AFileName, ASourceCode: TTopazSourceString);
+var
+  Code: TTopazJITCode;
+  EventType: TTopazXType;
+  CallbackPrototype: PTopazFunctionPrototype;
+  ParameterType: TTopazXType;
+  ContextAddress, DispatchAddress: PtrUInt;
+  IntegerCount, FloatCount, I, CodeLength: SizeInt;
+
+  procedure AppendByte(AValue: Byte);
+  begin
+    Code[CodeLength] := AValue;
+    Inc(CodeLength);
+  end;
+
+  procedure AppendBytes(const AValues: array of Byte);
+  var
+    J: SizeInt;
+  begin
+    for J := Low(AValues) to High(AValues) do
+      AppendByte(AValues[J]);
+  end;
+
+  procedure AppendImmediate(AValue: PtrUInt);
+  var
+    J: SizeInt;
+  begin
+    for J := 0 to SizeOf(AValue) - 1 do
+      AppendByte(PByte(@AValue)[J]);
+  end;
+
+  procedure AppendAArch64Instruction(AInstruction: LongWord);
+  begin
+    AppendByte(Byte(AInstruction));
+    AppendByte(Byte(AInstruction shr 8));
+    AppendByte(Byte(AInstruction shr 16));
+    AppendByte(Byte(AInstruction shr 24));
+  end;
+
+  procedure AppendAArch64Address(ADestination: LongWord; AValue: PtrUInt);
+  var
+    J: SizeInt;
+    Instruction: LongWord;
+  begin
+    for J := 0 to 3 do begin
+      if J = 0 then
+        Instruction := $D2800000 or (LongWord((AValue shr (J * 16)) and $FFFF) shl 5)
+      else
+        Instruction := ($F2A00000 + LongWord((J - 1) shl 21)) or
+          (LongWord((AValue shr (J * 16)) and $FFFF) shl 5);
+      AppendAArch64Instruction(Instruction or ADestination);
+    end;
+  end;
+
+  procedure AppendCallbackPrologue;
+  begin
+    {$if defined(CPUX86_64)}
+    AppendBytes([$48, $81, $EC, $88, $00, $00, $00]);
+    {$if defined(Windows)}
+    AppendBytes([$48, $89, $4C, $24, $20]);
+    AppendBytes([$48, $89, $54, $24, $28]);
+    AppendBytes([$4C, $89, $44, $24, $30]);
+    AppendBytes([$4C, $89, $4C, $24, $38]);
+    AppendBytes([$66, $0F, $D6, $44, $24, $60]);
+    AppendBytes([$66, $0F, $D6, $4C, $24, $68]);
+    AppendBytes([$66, $0F, $D6, $54, $24, $70]);
+    AppendBytes([$66, $0F, $D6, $5C, $24, $78]);
+    AppendBytes([$48, $B9]);
+    AppendImmediate(ContextAddress);
+    AppendBytes([$48, $8D, $54, $24, $20]);
+    {$else}
+    AppendBytes([$48, $89, $7C, $24, $00]);
+    AppendBytes([$48, $89, $74, $24, $08]);
+    AppendBytes([$48, $89, $54, $24, $10]);
+    AppendBytes([$48, $89, $4C, $24, $18]);
+    AppendBytes([$4C, $89, $44, $24, $20]);
+    AppendBytes([$4C, $89, $4C, $24, $28]);
+    AppendBytes([$66, $0F, $D6, $44, $24, $40]);
+    AppendBytes([$66, $0F, $D6, $4C, $24, $48]);
+    AppendBytes([$66, $0F, $D6, $54, $24, $50]);
+    AppendBytes([$66, $0F, $D6, $5C, $24, $58]);
+    AppendBytes([$66, $0F, $D6, $64, $24, $60]);
+    AppendBytes([$66, $0F, $D6, $6C, $24, $68]);
+    AppendBytes([$66, $0F, $D6, $74, $24, $70]);
+    AppendBytes([$66, $0F, $D6, $7C, $24, $78]);
+    AppendBytes([$48, $BF]);
+    AppendImmediate(ContextAddress);
+    AppendBytes([$48, $8D, $34, $24]);
+    {$endif}
+    AppendBytes([$48, $B8]);
+    AppendImmediate(DispatchAddress);
+    AppendBytes([$FF, $D0]);
+    if Assigned(FReturnType) and
+       IsExternalCallbackFloat(FReturnType.WithoutAlias) then
+      AppendBytes([$66, $48, $0F, $6E, $C0]);
+    AppendBytes([$48, $81, $C4, $88, $00, $00, $00, $C3]);
+    {$elseif defined(CPUAARCH64) or defined(CPUARM64)}
+    AppendAArch64Instruction($D10243FF);
+    AppendAArch64Instruction($A90007E0);
+    AppendAArch64Instruction($A9010FE2);
+    AppendAArch64Instruction($A90217E4);
+    AppendAArch64Instruction($A9031FE6);
+    AppendAArch64Instruction($6D0407E0);
+    AppendAArch64Instruction($6D050FE2);
+    AppendAArch64Instruction($6D0617E4);
+    AppendAArch64Instruction($6D071FE6);
+    AppendAArch64Instruction($F90043FE);
+    AppendAArch64Address(0, ContextAddress);
+    AppendAArch64Instruction($910003E1);
+    AppendAArch64Address(16, DispatchAddress);
+    AppendAArch64Instruction($D63F0200);
+    if Assigned(FReturnType) and
+       IsExternalCallbackFloat(FReturnType.WithoutAlias) then
+      AppendAArch64Instruction($9E670000);
+    AppendAArch64Instruction($F94043FE);
+    AppendAArch64Instruction($910243FF);
+    AppendAArch64Instruction($D65F03C0);
+    {$endif}
+  end;
+begin
+  inherited Create;
+
+  if not Assigned(AEvent) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
+  EventType := AEvent.Typ.WithoutAlias;
+  if EventType is TTopazXTypeAuto then begin
+    if not Assigned(AEvent.FTypData) or
+       not Assigned(TTopazXTypeAutoData(AEvent.FTypData).Typ) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+    EventType := TTopazXTypeAutoData(AEvent.FTypData).Typ.WithoutAlias;
+  end;
+  FCallbackOverload := nil;
+  FEventType := nil;
+  if EventType is TTopazXTypeEvent then begin
+    if not Assigned(AEvent.FData) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+    FEventType := TTopazXTypeEvent(EventType);
+    CallbackPrototype := @FEventType.Prototype;
+  end else if EventType.CurrentKind = okFunctionOverloads then begin
+    if not Assigned(AEvent.FData) or
+       (TTopazXFunctionOverloads(AEvent.FData).Count <> 1) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+    FCallbackOverload := TTopazXFunctionOverloads(AEvent.FData)[0];
+    CallbackPrototype := @FCallbackOverload.Prototype;
+  end else
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
+  with CallbackPrototype^ do
+    if (fpfMethod in Flags) or (fpfVariadic in Flags) or
+       (fpfMappedArgs in Flags) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  if Length(CallbackPrototype^.Params.Properties) <> Length(AArgumentTypes) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  for I := 0 to High(AArgumentTypes) do begin
+    ParameterType := TTopazXType(
+      CallbackPrototype^.Params.Properties[I].XType).WithoutAlias;
+    if CallbackPrototype^.Params.Properties[I].RefType = prfRef then begin
+      if AArgumentTypes[I].WithoutAlias <> ParameterType then
+        raise ETopazRuntimeError.Create(recInvalidOperation, []);
+    end else if (AArgumentTypes[I].WithoutAlias.CompatibileWith(
+      ParameterType) = tclDifferent) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  end;
+  if Assigned(AReturnType) and
+     not IsExternalCallbackScalar(AReturnType.WithoutAlias) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
+  IntegerCount := 0;
+  FloatCount := 0;
+  for I := 0 to High(AArgumentTypes) do begin
+    ParameterType := AArgumentTypes[I].WithoutAlias;
+    if not IsExternalCallbackScalar(ParameterType) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+    if IsExternalCallbackFloat(ParameterType) and
+       (CallbackPrototype^.Params.Properties[I].RefType <> prfRef) then
+      Inc(FloatCount)
+    else
+      Inc(IntegerCount);
+  end;
+
+  {$if defined(CPUX86_64) and defined(Windows)}
+  if Length(AArgumentTypes) > 4 then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  {$elseif defined(CPUX86_64)}
+  if (IntegerCount > 6) or (FloatCount > 8) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  {$elseif defined(CPUAARCH64) or defined(CPUARM64)}
+  if (IntegerCount > 8) or (FloatCount > 8) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  {$else}
+  raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  {$endif}
+
+  {$if not (defined(CPUX86_64) or defined(CPUAARCH64) or defined(CPUARM64))}
+  raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  {$endif}
+
+  FVM := AVM;
+  FCallback := AEvent;
+  FReturnType := AReturnType;
+  SetLength(FArgumentTypes, Length(AArgumentTypes));
+  SetLength(FArgumentRefs, Length(AArgumentTypes));
+  for I := 0 to High(AArgumentTypes) do begin
+    FArgumentTypes[I] := AArgumentTypes[I];
+    FArgumentRefs[I] :=
+      CallbackPrototype^.Params.Properties[I].RefType = prfRef;
+  end;
+  FModuleID := AModuleID;
+  FFileName := AFileName;
+  FSourceCode := ASourceCode;
+  FAddress := nil;
+  FError := '';
+  FCallbackRooted := False;
+  FErrorLock := TCriticalSection.Create;
+
+  FVM.FGC.AddRoot(FCallback);
+  FCallbackRooted := True;
+
+  ContextAddress := PtrUInt(Self);
+  DispatchAddress := PtrUInt(@TopazExternalCallbackDispatch);
+  SetLength(Code, 128);
+  CodeLength := 0;
+  AppendCallbackPrologue;
+  SetLength(Code, CodeLength);
+
+  ExternalCallbackJITLock.Enter;
+  try
+    if not ExecutableMemoryManager.Add(Code, FAddress) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  finally
+    ExternalCallbackJITLock.Leave;
+  end;
+end;
+
+destructor TTopazXExternalCallbackContext.Destroy;
+begin
+  if Assigned(FAddress) then begin
+    ExternalCallbackJITLock.Enter;
+    try
+      ExecutableMemoryManager.Remove(FAddress);
+    finally
+      ExternalCallbackJITLock.Leave;
+    end;
+  end;
+
+  if FCallbackRooted then
+    FVM.FGC.RemoveRoot(FCallback);
+  FErrorLock.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazXExternalCallbackContext.RecordError(
+  const AMessage: UnicodeString);
+begin
+  FErrorLock.Enter;
+  try
+    FError := AMessage;
+  finally
+    FErrorLock.Leave;
+  end;
+
+  FVM.EnterInstructionLock;
+  try
+    FVM.FLastError.Occured := True;
+    FVM.FLastError.Message := 'Native callback failed: ' + AMessage;
+    FVM.FLastError.Code := Ord(recFunctionCall);
+    FVM.FLastError.Kind := ETopazRuntimeError;
+  finally
+    FVM.LeaveInstructionLock;
+  end;
+end;
+
+function TTopazXExternalCallbackContext.GetError: UnicodeString;
+begin
+  FErrorLock.Enter;
+  try
+    Result := FError;
+    FError := '';
+  finally
+    FErrorLock.Leave;
+  end;
+end;
+
+procedure TTopazXExternalCallbackContext.ClearError;
+begin
+  FErrorLock.Enter;
+  try
+    FError := '';
+  finally
+    FErrorLock.Leave;
+  end;
+end;
+
+function TTopazXExternalCallbackContext.Invoke(AFrame: Pointer): PtrUInt;
+var
+  CallbackState: TTopazXVirtualMachineRunState;
+  CallbackCode: TTopazXRuntimeCode;
+  CurrentModule: TTopazXModule;
+  RootFrame: TTopazXStackFrame;
+  Funcs: array of TTopazXFunctionOverload;
+  Args: TTopazXObjectArray;
+  RootedArgs: TTopazXObjectArray;
+  ReferenceVariables: array of TTopazXExternalCallbackVariable;
+  ReferenceType: TTopazXType;
+  ParameterType, ReturnType: TTopazXType;
+  CallbackFrame: PTopazXExternalCallbackFrame;
+  ReturnObject, NewReturnObject: TTopazXObject;
+  NativeAddress: Pointer;
+  IntegerIndex, FloatIndex, I, RootedArgCount: SizeInt;
+  StateInitialized: Boolean;
+  ReturnObjectRooted: Boolean;
+  RawValue: QWord;
+  ErrorMessage: UnicodeString;
+begin
+  Result := 0;
+  ReturnObject := nil;
+  ReturnObjectRooted := False;
+  CallbackFrame := PTopazXExternalCallbackFrame(AFrame);
+
+  StateInitialized := False;
+  RootedArgCount := 0;
+  try
+    FVM.EnterInstructionLock;
+    try
+      if not FVM.FModules.FindOnly(FModuleID, CurrentModule) then
+        raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
+      SetLength(CallbackCode, 1);
+      FillChar(CallbackCode[0], SizeOf(CallbackCode[0]), 0);
+      CallbackCode[0].Modes[msDestination] := rmRegister;
+      CallbackState := TTopazXVirtualMachineRunState.Create(
+        FFileName, FSourceCode, CallbackCode, FVM.FEmitter, FVM.FGC);
+      StateInitialized := True;
+      CallbackState.CurrentModule := FModuleID;
+      CallbackState.LoadedModules := [TopazXHashSystem, FModuleID];
+      RootFrame := TTopazXStackFrame.Create(FVM, CurrentModule.MainFrame);
+      RootFrame.Collector := FVM.FGC;
+      RootFrame.IsMain := True;
+      RootFrame.Chunk.RuntimeCode := CallbackCode;
+      RootFrame.Chunk.RuntimePos := 0;
+      RootFrame.Chunk.CallerCode := CallbackCode[0];
+      RootFrame.Chunk.State := csRunning;
+      CallbackState.StackFrames.Add(RootFrame);
+      CallbackState.CurentStackFrame := 0;
+
+      SetLength(Args, Length(FArgumentTypes));
+      SetLength(RootedArgs, Length(Args));
+      SetLength(ReferenceVariables, Length(Args));
+      IntegerIndex := 0;
+      FloatIndex := 0;
+      for I := 0 to High(Args) do begin
+        ParameterType := FArgumentTypes[I].WithoutAlias;
+        if FArgumentRefs[I] then begin
+          {$if defined(CPUX86_64) and defined(Windows)}
+          RawValue := CallbackFrame^.IntegerRegisters[I];
+          {$else}
+          RawValue := CallbackFrame^.IntegerRegisters[IntegerIndex];
+          Inc(IntegerIndex);
+          {$endif}
+          NativeAddress := Pointer(PtrUInt(RawValue));
+          if not Assigned(NativeAddress) then
+            raise ETopazRuntimeError.Create(recInvalidOperation, []);
+          Args[I] := TTopazXObject.New(FVM, ParameterType);
+          Move(NativeAddress^, Args[I].FData^, ParameterType.TypeSize);
+          ReferenceVariables[I] := TTopazXExternalCallbackVariable.Create(
+            NativeAddress, ParameterType, Args[I]);
+          ReferenceVariables[I].Collector := FVM.FGC;
+          ReferenceType := FVM.BasicTypeByKind(okReference);
+          Args[I] := TTopazXObject.New(FVM, ReferenceType);
+          Args[I].FData := ReferenceVariables[I];
+          Args[I].AddChild(ReferenceVariables[I]);
+        end else begin
+          Args[I] := TTopazXObject.New(FVM, ParameterType);
+          if IsExternalCallbackFloat(ParameterType) then begin
+            {$if defined(CPUX86_64) and defined(Windows)}
+            RawValue := CallbackFrame^.FloatRegisters[I];
+            {$else}
+            RawValue := CallbackFrame^.FloatRegisters[FloatIndex];
+            Inc(FloatIndex);
+            {$endif}
+          end else begin
+            {$if defined(CPUX86_64) and defined(Windows)}
+            RawValue := CallbackFrame^.IntegerRegisters[I];
+            {$else}
+            RawValue := CallbackFrame^.IntegerRegisters[IntegerIndex];
+            Inc(IntegerIndex);
+            {$endif}
+          end;
+          Move(RawValue, Args[I].FData^, ParameterType.TypeSize);
+        end;
+        Args[I].Collector := FVM.FGC;
+        FVM.FGC.AddRoot(Args[I]);
+        RootedArgs[I] := Args[I];
+        Inc(RootedArgCount);
+      end;
+    finally
+      FVM.LeaveInstructionLock;
+    end;
+
+    FVM.EnterInstructionLock;
+    try
+      if Assigned(FEventType) then begin
+        SetLength(Funcs, TTopazXTypeEventList(FCallback.FData).Count);
+        for I := 0 to High(Funcs) do
+          Funcs[I] := TTopazXTypeEventList(FCallback.FData)[I].Func;
+      end else begin
+        SetLength(Funcs, 1);
+        Funcs[0] := FCallbackOverload;
+      end;
+    finally
+      FVM.LeaveInstructionLock;
+    end;
+
+    for I := 0 to High(Funcs) do begin
+      FVM.EnterInstructionLock;
+      try
+        NewReturnObject := FVM.InternalCallOverload(
+          CallbackState, Funcs[I], Args, True);
+        if NewReturnObject <> ReturnObject then begin
+          if Assigned(NewReturnObject) then
+            FVM.FGC.AddRoot(NewReturnObject);
+          if ReturnObjectRooted then
+            FVM.FGC.RemoveRoot(ReturnObject);
+          ReturnObjectRooted := Assigned(NewReturnObject);
+        end;
+        ReturnObject := NewReturnObject;
+      finally
+        FVM.LeaveInstructionLock;
+      end;
+      if CallbackState.PendingException then begin
+        if Assigned(CallbackState.PendingExceptionObject) then
+          ErrorMessage := FVM.GetExceptionMessage(
+            CallbackState.PendingExceptionObject)
+        else
+          ErrorMessage := 'The callback raised an exception without an object.';
+        RecordError(ErrorMessage);
+        ReturnObject := nil;
+        break;
+      end;
+    end;
+
+    if Assigned(FReturnType) then begin
+      FVM.EnterInstructionLock;
+      try
+        if not Assigned(ReturnObject) or
+           not ReturnObject.PerformCast(FReturnType, NewReturnObject) then
+          raise ETopazRuntimeError.Create(recInvalidOperation, []);
+        if NewReturnObject <> ReturnObject then begin
+          FVM.FGC.AddRoot(NewReturnObject);
+          if ReturnObjectRooted then
+            FVM.FGC.RemoveRoot(ReturnObject);
+          ReturnObjectRooted := True;
+          ReturnObject := NewReturnObject;
+        end;
+        ReturnType := FReturnType.WithoutAlias;
+        RawValue := 0;
+        Move(ReturnObject.FData^, RawValue, ReturnType.TypeSize);
+        Result := RawValue;
+      finally
+        FVM.LeaveInstructionLock;
+      end;
+    end;
+  finally
+    FVM.EnterInstructionLock;
+    try
+      for I := 0 to High(ReferenceVariables) do
+        if Assigned(ReferenceVariables[I]) then
+          ReferenceVariables[I].Detach;
+      for I := 0 to RootedArgCount - 1 do
+        FVM.FGC.RemoveRoot(RootedArgs[I]);
+      if ReturnObjectRooted then
+        FVM.FGC.RemoveRoot(ReturnObject);
+      if StateInitialized then
+        CallbackState.Finalize;
+    finally
+      FVM.LeaveInstructionLock;
+    end;
+    RemoveInstructionLockState(FVM);
+  end;
+end;
+
 { TTopazXTypeRecordField }
+
+constructor TTopazXTypeRecordData.Create(AObject: TTopazXObject);
+begin
+  inherited Create(AObject);
+  ActiveField := -1;
+  OwnsStorage := True;
+  SetLength(ManagedFields,
+    Length(TTopazXTypeRecord(AObject.Typ.WithoutAlias).Fields));
+  SetLength(NestedViews, Length(ManagedFields));
+end;
+
+function TTopazXTypeRecordData.Clone(ANewHost: TTopazXObject
+  ): TTopazXObjectTypData;
+var
+  I: SizeInt;
+  HostType: TTopazXTypeRecord;
+  NestedView: TTopazXObject;
+  NestedData: TTopazXTypeRecordData;
+begin
+  Result := TTopazXTypeRecordData.Create(ANewHost);
+  TTopazXTypeRecordData(Result).ActiveField := ActiveField;
+  TTopazXTypeRecordData(Result).OwnsStorage := True;
+  TTopazXTypeRecordData(Result).ManagedFields := Copy(ManagedFields);
+  for I := Low(ManagedFields) to High(ManagedFields) do
+    if Assigned(ManagedFields[I]) then
+      ANewHost.AddChild(ManagedFields[I]);
+
+  HostType := TTopazXTypeRecord(ANewHost.Typ.WithoutAlias);
+  for I := Low(NestedViews) to High(NestedViews) do begin
+    if not Assigned(NestedViews[I]) then
+      continue;
+
+    NestedView := TTopazXObject(NestedViews[I].Clone);
+    if Assigned(NestedView.FData) then
+      FreeMem(NestedView.FData);
+    NestedView.FData := PByte(ANewHost.FData) +
+      HostType.Fields[I].Offset;
+    NestedData := TTopazXTypeRecordData(NestedView.FTypData);
+    NestedData.OwnsStorage := False;
+    TTopazXTypeRecordData(Result).NestedViews[I] := NestedView;
+    ANewHost.AddChild(NestedView);
+    NestedView.AddChild(ANewHost);
+  end;
+end;
 
 constructor TTopazXTypeRecordField.Create(ANameHash: UInt32; AType: TTopazXType;
   ASize: SizeInt; AOffset: SizeUInt);
@@ -7507,26 +8309,33 @@ begin
   XType := AType;
   Size := ASize;
   SubFields := nil;
+  SubIsUnion := False;
+  NestedType := nil;
 end;
 
 constructor TTopazXTypeRecordField.Create(ANameHash: UInt32;
-  AFields: TTopazXTypeRecordFieldList; AOffset: SizeUInt);
+  AFields: TTopazXTypeRecordFieldList; AIsUnion: Boolean; AOffset: SizeUInt);
 begin
   NameHash := ANameHash;
   Offset := AOffset;
   XType := nil;
   Size := Length(AFields);
   SubFields := AFields;
+  SubIsUnion := AIsUnion;
+  NestedType := nil;
 end;
 
 destructor TTopazXTypeRecordField.Destroy;
 var
   i: SizeInt;
 begin
-  for i := Low(SubFields) to High(SubFields) do
-    FreeAndNil(SubFields[i]);
-
-  SubFields := nil;
+  if Assigned(NestedType) then
+    FreeAndNil(NestedType)
+  else begin
+    for i := Low(SubFields) to High(SubFields) do
+      FreeAndNil(SubFields[i]);
+    SubFields := nil;
+  end;
 
   inherited Destroy;
 end;
@@ -7540,11 +8349,107 @@ begin
   if Assigned(XType) then
     Result := XType.TypeSize() * Size
   else
-    for i := 0 to Size - 1 do
-      Result += SubFields[i].FullSize();
+    for i := Low(SubFields) to High(SubFields) do
+      Result := Max(Result, SubFields[i].Offset + SubFields[i].FullSize());
 end;
 
 { TTopazXTypeRecord }
+
+function RecordFieldAlignment(AField: TTopazXTypeRecordField): SizeUInt;
+var
+  I: SizeInt;
+begin
+  Result := 1;
+  if Assigned(AField.XType) then
+    Result := Min(Max(AField.XType.TypeSize, 1), SizeOf(Pointer))
+  else
+    for I := Low(AField.SubFields) to High(AField.SubFields) do
+      Result := Max(Result, RecordFieldAlignment(AField.SubFields[I]));
+end;
+
+function AlignRecordOffset(AOffset, AAlignment: SizeUInt): SizeUInt; inline;
+begin
+  if AAlignment <= 1 then
+    exit(AOffset);
+  Result := ((AOffset + AAlignment - 1) div AAlignment) * AAlignment;
+end;
+
+procedure CopyRecordFieldValue(AType: TTopazXType; ASource, ADestination: Pointer);
+var
+  Typ: TTopazXType;
+begin
+  Typ := AType.WithoutAlias;
+
+  if Typ is TTopazXTypeRecord then
+    TTopazXTypeRecord(Typ).CopyRecordMemory(ASource, ADestination)
+  else if Typ is TTopazXTypeCString then begin
+    PPointer(ADestination)^ := PPointer(ASource)^;
+  end else if Typ is TTopazXTypeString then
+    case TTopazXTypeString(Typ).FCoding of
+      tscAnsi:
+        PAnsiString(ADestination)^ := PAnsiString(ASource)^;
+      tscWide:
+        PWideString(ADestination)^ := PWideString(ASource)^;
+      tscRaw, tscCustom:
+        PRawByteString(ADestination)^ := PRawByteString(ASource)^;
+      tscUnicode:
+        PUnicodeString(ADestination)^ := PUnicodeString(ASource)^;
+    end
+  else
+    Move(ASource^, ADestination^, AType.TypeSize);
+end;
+
+function GetNestedRecordData(ARecordData: TTopazXTypeRecordData;
+  AFieldIndex: SizeInt): TTopazXTypeRecordData;
+var
+  Child: TTopazXObject;
+begin
+  Result := nil;
+  if not Assigned(ARecordData) or
+     (AFieldIndex < 0) or (AFieldIndex >= Length(ARecordData.NestedViews)) then
+    exit;
+
+  Child := ARecordData.NestedViews[AFieldIndex];
+  if not Assigned(Child) and (AFieldIndex < Length(ARecordData.ManagedFields)) then
+    Child := ARecordData.ManagedFields[AFieldIndex];
+  if Assigned(Child) and
+     (Child.Typ.WithoutAlias is TTopazXTypeRecord) then
+    Result := TTopazXTypeRecordData(Child.FTypData);
+end;
+
+procedure ClearRecordFieldValue(AType: TTopazXType; AData: Pointer;
+  ARecordData: TTopazXTypeRecordData = nil);
+var
+  Typ: TTopazXType;
+begin
+  Typ := AType.WithoutAlias;
+
+  if Typ is TTopazXTypeRecord then begin
+    if Assigned(ARecordData) then
+      TTopazXTypeRecord(Typ).ClearRecordMemory(AData,
+        ARecordData.ActiveField, ARecordData)
+    else
+      TTopazXTypeRecord(Typ).ClearRecordMemory(AData);
+    exit;
+  end;
+
+  if Typ is TTopazXTypeCString then
+    exit;
+
+  if not (Typ is TTopazXTypeString) then
+    exit;
+
+  case TTopazXTypeString(Typ).FCoding of
+    tscAnsi:
+      PAnsiString(AData)^ := '';
+    tscWide:
+      PWideString(AData)^ := '';
+    tscRaw, tscCustom:
+      PRawByteString(AData)^ := '';
+    tscUnicode:
+      PUnicodeString(AData)^ := '';
+  end;
+end;
 
 function TTopazXTypeRecord.CompareFields(const A, B: TTopazXTypeRecordField;
   const AParams: array of Pointer): Boolean;
@@ -7565,6 +8470,8 @@ begin
   FFields := nil;
   FConstructorCode := nil;
   FDestructorCode := nil;
+  FLayoutSize := 0;
+  FLayoutAlignment := 1;
 end;
 
 destructor TTopazXTypeRecord.Destroy;
@@ -7582,6 +8489,11 @@ begin
   inherited Setup;
 end;
 
+function TTopazXTypeRecord.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(FVM, Self);
+end;
+
 function TTopazXTypeRecord.IsUnion: Boolean;
 begin
   Result := FKind = okUnion;
@@ -7589,21 +8501,179 @@ end;
 
 procedure TTopazXTypeRecord.AddField(AField: TTopazXTypeRecordField);
 var
-  i: SizeInt;
+  Alignment: SizeUInt;
+  I: SizeInt;
+  NestedType: TTopazXTypeRecord;
 begin
+  if not Assigned(AField.XType) then begin
+    NestedType := TTopazXTypeRecord.Create(
+      IfThen(AField.SubIsUnion, 'UNION', 'RECORD'), AField.SubIsUnion);
+    NestedType.FVM := FVM;
+    for I := Low(AField.SubFields) to High(AField.SubFields) do
+      NestedType.AddField(AField.SubFields[I]);
+    AField.NestedType := NestedType;
+    AField.XType := NestedType;
+    AField.Size := 1;
+    AField.SubFields := nil;
+  end;
+
+  Alignment := RecordFieldAlignment(AField);
+  FLayoutAlignment := Max(FLayoutAlignment, Alignment);
+
+  if IsUnion then begin
+    AField.Offset := 0;
+    FLayoutSize := Max(FLayoutSize, SizeUInt(AField.FullSize));
+  end else begin
+    AField.Offset := AlignRecordOffset(FLayoutSize, Alignment);
+    FLayoutSize := AField.Offset + AField.FullSize;
+  end;
+
   SetLength(FFields, Length(FFields) + 1);
   FFields[High(FFields)] := AField;
-
-  if (FKind = okRecord) and (Length(FFields) > 1) then
-    for i := 0 to High(FFields) - 1 do
-      FFields[High(FFields)].Offset += FFields[i].FullSize;
 
   TTopazArraySorter.specialize Sort<TTopazXTypeRecordField>(FFields, @CompareFields, []);
 end;
 
 function TTopazXTypeRecord.CopyData(AObject: TTopazXObject): Pointer;
 begin
-  Result := inherited CopyData(AObject);
+  Result := nil;
+  if TypeSize <= 0 then
+    exit;
+
+  GetMem(Result, TypeSize);
+  FillChar(Result^, TypeSize, 0);
+  CopyRecordMemory(AObject.FData, Result,
+    TTopazXTypeRecordData(AObject.FTypData).ActiveField,
+    TTopazXTypeRecordData(AObject.FTypData));
+end;
+
+procedure TTopazXTypeRecord.CopyRecordMemory(ASource, ADestination: Pointer;
+  AActiveField: SizeInt; ASourceData: TTopazXTypeRecordData);
+var
+  I, J: SizeInt;
+  Field: TTopazXTypeRecordField;
+  Source, Destination: PByte;
+  NestedData: TTopazXTypeRecordData;
+  NestedActiveField: SizeInt;
+begin
+  if not Assigned(ASource) or not Assigned(ADestination) then
+    exit;
+
+  Source := ASource;
+  Destination := ADestination;
+  if IsUnion then begin
+    Move(Source^, Destination^, TypeSize);
+    if (AActiveField >= 0) and (AActiveField < Length(FFields)) then begin
+      Field := FFields[AActiveField];
+      if (Field.XType.WithoutAlias is TTopazXTypeString) or
+         (Field.XType.WithoutAlias is TTopazXTypeCString) then begin
+        PPointer(Destination + Field.Offset)^ := nil;
+        CopyRecordFieldValue(Field.XType, Source + Field.Offset,
+          Destination + Field.Offset);
+      end else if Field.XType.WithoutAlias is TTopazXTypeRecord then begin
+        NestedData := GetNestedRecordData(ASourceData, AActiveField);
+        NestedActiveField := -1;
+        if Assigned(NestedData) then
+          NestedActiveField := NestedData.ActiveField;
+        TTopazXTypeRecord(Field.XType.WithoutAlias).CopyRecordMemory(
+          Source + Field.Offset, Destination + Field.Offset,
+          NestedActiveField, NestedData);
+      end;
+    end;
+    exit;
+  end;
+
+  for I := Low(FFields) to High(FFields) do begin
+    Field := FFields[I];
+    for J := 0 to Field.Size - 1 do
+      if Field.XType.WithoutAlias is TTopazXTypeRecord then begin
+        NestedData := nil;
+        if J = 0 then
+          NestedData := GetNestedRecordData(ASourceData, I);
+        NestedActiveField := -1;
+        if Assigned(NestedData) then
+          NestedActiveField := NestedData.ActiveField;
+        TTopazXTypeRecord(Field.XType.WithoutAlias).CopyRecordMemory(
+          Source + Field.Offset + J * Field.XType.TypeSize,
+          Destination + Field.Offset + J * Field.XType.TypeSize,
+          NestedActiveField, NestedData);
+      end else
+        CopyRecordFieldValue(Field.XType,
+          Source + Field.Offset + J * Field.XType.TypeSize,
+          Destination + Field.Offset + J * Field.XType.TypeSize);
+  end;
+end;
+
+procedure TTopazXTypeRecord.ClearRecordMemory(AData: Pointer;
+  AActiveField: SizeInt; ARecordData: TTopazXTypeRecordData);
+var
+  I, J: SizeInt;
+  Field: TTopazXTypeRecordField;
+  Data: PByte;
+  NestedData: TTopazXTypeRecordData;
+begin
+  if not Assigned(AData) then
+    exit;
+
+  Data := AData;
+  if IsUnion then begin
+    if (AActiveField >= 0) and (AActiveField < Length(FFields)) then begin
+      Field := FFields[AActiveField];
+      NestedData := GetNestedRecordData(ARecordData, AActiveField);
+      ClearRecordFieldValue(Field.XType, Data + Field.Offset, NestedData);
+    end;
+    exit;
+  end;
+
+  for I := Low(FFields) to High(FFields) do begin
+    Field := FFields[I];
+    NestedData := GetNestedRecordData(ARecordData, I);
+    for J := 0 to Field.Size - 1 do
+      if J = 0 then
+        ClearRecordFieldValue(Field.XType,
+          Data + Field.Offset + J * Field.XType.TypeSize, NestedData)
+      else
+        ClearRecordFieldValue(Field.XType,
+          Data + Field.Offset + J * Field.XType.TypeSize);
+  end;
+end;
+
+procedure TTopazXTypeRecord.Assign(AFrom: Pointer; ATo,
+  APrev: TTopazXObject);
+var
+  I, J: SizeInt;
+  Field: TTopazXTypeRecordField;
+  Destination: PByte;
+begin
+  if not Assigned(AFrom) or not Assigned(ATo) or not Assigned(ATo.FData) then
+    exit;
+
+  Destination := ATo.FData;
+  if IsUnion then begin
+    if (ATo.FTypData is TTopazXTypeRecordData) and
+       (TTopazXTypeRecordData(ATo.FTypData).ActiveField >= 0) then begin
+      I := TTopazXTypeRecordData(ATo.FTypData).ActiveField;
+      if (I < Length(FFields)) and Assigned(FFields[I].XType) then
+        ClearRecordFieldValue(FFields[I].XType, Destination + FFields[I].Offset);
+      TTopazXTypeRecordData(ATo.FTypData).ActiveField := -1;
+    end;
+    Move(AFrom^, Destination^, TypeSize);
+    exit;
+  end;
+
+  for I := Low(FFields) to High(FFields) do begin
+    Field := FFields[I];
+    if not Assigned(Field.XType) then begin
+      Move((AFrom + Field.Offset)^, (Destination + Field.Offset)^,
+        Field.FullSize);
+      continue;
+    end;
+
+    for J := 0 to Field.Size - 1 do
+      CopyRecordFieldValue(Field.XType,
+        AFrom + Field.Offset + J * Field.XType.TypeSize,
+        Destination + Field.Offset + J * Field.XType.TypeSize);
+  end;
 end;
 
 function TTopazXTypeRecord.CompatibileWith(const AType: TTopazXType):
@@ -7617,38 +8687,207 @@ end;
 
 function TTopazXTypeRecord.AsString(AObject: TTopazXObject; var ASeen:
   TTopazXObjectArray): UnicodeString;
+var
+  I: SizeInt;
+  Value: TTopazXObject;
 begin
-  Result := inherited AsString(AObject, ASeen);
+  Result := Name + '(';
+  if IsUnion then begin
+    I := TTopazXTypeRecordData(AObject.FTypData).ActiveField;
+    if (I < 0) or (I >= Length(FFields)) then begin
+      Result += ')';
+      exit;
+    end;
+    Value := GetMember(AObject, FFields[I].NameHash, nil);
+    Result += IntToStr(FFields[I].NameHash) + ': ';
+    if Assigned(Value) then
+      Result += Value.AsString(ASeen)
+    else
+      Result += '<unavailable>';
+    Result += ')';
+    exit;
+  end;
+
+  for I := Low(FFields) to High(FFields) do begin
+    if I > Low(FFields) then
+      Result += ', ';
+    Result += IntToStr(FFields[I].NameHash) + ': ';
+    Value := GetMember(AObject, FFields[I].NameHash, nil);
+    if Assigned(Value) then
+      Result += Value.AsString(ASeen)
+    else
+      Result += '<unavailable>';
+  end;
+  Result += ')';
 end;
 
 procedure TTopazXTypeRecord.InitializeObject(AObject: TTopazXObject);
 begin
   inherited InitializeObject(AObject);
 
+  AObject.FTypData := TTopazXTypeRecordData.Create(AObject);
   AObject.FData := AllocMem(TypeSize);
 end;
 
 procedure TTopazXTypeRecord.FinalizeObject(AObject: TTopazXObject);
+var
+  I, J: SizeInt;
+  Field: TTopazXTypeRecordField;
+  ActiveField: SizeInt;
+  Data: PByte;
+  RecordData, NestedData: TTopazXTypeRecordData;
+  DestructorChunk: TTopazXRuntimeChunk;
 begin
-  FreeMemAndNil(AObject.FData);
+  if (AObject.FTypData is TTopazXTypeRecordData) and
+     not TTopazXTypeRecordData(AObject.FTypData).OwnsStorage then begin
+    FreeAndNil(AObject.FTypData);
+    AObject.FData := nil;
+    exit;
+  end;
 
+  Data := AObject.FData;
+  if Assigned(FDestructorCode) then begin
+    DestructorChunk := TTopazXRuntimeChunk.Create(FDestructorCode,
+      TTopazSourcePosition.Empty);
+    FVM.RunChunk(DestructorChunk, AObject);
+  end;
+
+  if Assigned(Data) then begin
+    RecordData := TTopazXTypeRecordData(AObject.FTypData);
+    if IsUnion then begin
+      ActiveField := RecordData.ActiveField;
+      if (ActiveField >= 0) and (ActiveField < Length(FFields)) and
+         Assigned(FFields[ActiveField].XType) then begin
+        NestedData := GetNestedRecordData(RecordData, ActiveField);
+        ClearRecordFieldValue(FFields[ActiveField].XType,
+          Data + FFields[ActiveField].Offset, NestedData);
+      end;
+    end else
+      for I := Low(FFields) to High(FFields) do begin
+        Field := FFields[I];
+        if not Assigned(Field.XType) then
+          continue;
+        NestedData := GetNestedRecordData(RecordData, I);
+        for J := 0 to Field.Size - 1 do
+          if J = 0 then
+            ClearRecordFieldValue(Field.XType,
+              Data + Field.Offset + J * Field.XType.TypeSize, NestedData)
+          else
+            ClearRecordFieldValue(Field.XType,
+              Data + Field.Offset + J * Field.XType.TypeSize);
+      end;
+    FreeMem(Data);
+    AObject.FData := nil;
+  end;
+
+  if Assigned(AObject.FTypData) then
+    FreeAndNil(AObject.FTypData);
   inherited FinalizeObject(AObject);
 end;
 
 function TTopazXTypeRecord.TypeSize: SizeInt;
-var
-  i: Integer;
 begin
-  Result := 0;
+  Result := AlignRecordOffset(FLayoutSize, FLayoutAlignment);
+end;
 
-  if Length(FFields) < 1 then
+function TTopazXTypeRecord.ExternalFloatMask: Byte;
+var
+  FloatChunks, IntegerChunks: Byte;
+  I: SizeInt;
+  Typ: TTopazXType;
+
+  procedure MarkField(AField: TTopazXTypeRecordField; ABaseOffset: SizeInt);
+  var
+    J, K, StartChunk, EndChunk, Size: SizeInt;
+    IsFloat: Boolean;
+  begin
+    if not Assigned(AField.XType) then begin
+      for K := Low(AField.SubFields) to High(AField.SubFields) do
+        MarkField(AField.SubFields[K], ABaseOffset + AField.Offset);
+      exit;
+    end;
+
+    Typ := AField.XType.WithoutAlias;
+    if Typ is TTopazXTypeRecord then begin
+      for J := 0 to AField.Size - 1 do
+        for K := Low(TTopazXTypeRecord(Typ).FFields) to
+          High(TTopazXTypeRecord(Typ).FFields) do
+          MarkField(TTopazXTypeRecord(Typ).FFields[K],
+            ABaseOffset + AField.Offset + J * Typ.TypeSize);
+      exit;
+    end;
+
+    IsFloat := Typ.Kind in [okSingle, okDouble];
+    Size := Typ.TypeSize * AField.Size;
+    if Size <= 0 then
+      exit;
+    StartChunk := (ABaseOffset + AField.Offset) div SizeOf(QWord);
+    EndChunk := (ABaseOffset + AField.Offset + Size - 1) div SizeOf(QWord);
+    for K := StartChunk to EndChunk do
+      if (K >= 0) and (K < 2) then
+        if IsFloat then
+          FloatChunks := FloatChunks or (1 shl K)
+        else
+          IntegerChunks := IntegerChunks or (1 shl K);
+  end;
+
+begin
+  FloatChunks := 0;
+  IntegerChunks := 0;
+  for I := Low(FFields) to High(FFields) do
+    MarkField(FFields[I], 0);
+  Result := FloatChunks and not IntegerChunks;
+end;
+
+function TTopazXTypeRecord.GetHFAInfo(out AElementSize,
+  AElementCount: Byte): Boolean;
+var
+  I, J, FieldIndex: SizeInt;
+  Field: TTopazXTypeRecordField;
+  Typ: TTopazXType;
+  ExpectedOffset: SizeUInt;
+begin
+  AElementSize := 0;
+  AElementCount := 0;
+  ExpectedOffset := 0;
+  Result := (not IsUnion) and (Length(FFields) > 0);
+
+  if not Result then
     exit;
 
-  if FKind = okRecord then
-    exit(FFields[High(FFields)].Offset + FFields[High(FFields)].FullSize);
+  for I := 0 to High(FFields) do begin
+    FieldIndex := -1;
+    for J := Low(FFields) to High(FFields) do
+      if FFields[J].Offset = ExpectedOffset then begin
+        FieldIndex := J;
+        break;
+      end;
+    if FieldIndex < 0 then
+      exit(False);
 
-  for i := Low(FFields) to High(FFields) do
-    Result := Max(Result, FFields[i].FullSize);
+    Field := FFields[FieldIndex];
+    if not Assigned(Field.XType) or
+       (Field.XType.WithoutAlias is TTopazXTypeRecord) then
+      exit(False);
+
+    Typ := Field.XType.WithoutAlias;
+    if not (Typ.Kind in [okSingle, okDouble]) then
+      exit(False);
+    if (AElementSize <> 0) and (AElementSize <> Typ.TypeSize) then
+      exit(False);
+    if Field.Size > 4 - AElementCount then
+      exit(False);
+
+    AElementSize := Typ.TypeSize;
+    Inc(AElementCount, Field.Size);
+    ExpectedOffset += Field.FullSize;
+  end;
+
+  Result := (AElementCount > 0) and (AElementCount <= 4);
+  if not Result then begin
+    AElementSize := 0;
+    AElementCount := 0;
+  end;
 end;
 
 function TTopazXTypeRecord.Cast(AObject: TTopazXObject; AType: TTopazXType; out
@@ -7679,17 +8918,145 @@ function TTopazXTypeRecord.GetMember(ABase: TTopazXObject;
   const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 var
   id: SizeInt;
+  Field: TTopazXTypeRecordField;
+  RecordData: TTopazXTypeRecordData;
 begin
   id := specialize TTopazArrayHelper<TTopazXTypeRecordField>.BinaryFindElement(FFields, @ANameHash, @CompareRecordField);
   Result := nil;
 
-  if id < 0 then
+  if (id < 0) or not Assigned(ABase) or not Assigned(ABase.FData) or
+     not Assigned(FFields[id].XType) then
     exit;
 
+  Field := FFields[id];
+  if Field.Size <> 1 then
+    exit;
 
+  if Field.XType.WithoutAlias is TTopazXTypeRecord then begin
+    RecordData := TTopazXTypeRecordData(ABase.FTypData);
+    Result := RecordData.NestedViews[id];
+    if not Assigned(Result) then begin
+      Result := TTopazXObject.New(FVM, Field.XType);
+      if Assigned(Result.FData) then
+        FreeMem(Result.FData);
+      Result.FData := PByte(ABase.FData) + Field.Offset;
+      TTopazXTypeRecordData(Result.FTypData).OwnsStorage := False;
+      RecordData.NestedViews[id] := Result;
+      ABase.AddChild(Result);
+      Result.AddChild(ABase);
+    end;
+    Result.Collector := FVM.GC;
+    exit;
+  end;
 
-  //Result := TTopazXObject.Create(FFields[id].XType);
-  //Result.Assign();
+  Result := TTopazXObject.New(FVM, Field.XType);
+  if Field.XType.WithoutAlias is TTopazXTypeCString then begin
+    if TTopazXTypeCString(Field.XType.WithoutAlias).Wide then
+      TTopazXTypeCString(Field.XType.WithoutAlias).UpdateValueCWideString(
+        Result, PWideChar(PPointer(PByte(ABase.FData) + Field.Offset)^))
+    else
+      TTopazXTypeCString(Field.XType.WithoutAlias).UpdateValueCString(
+        Result, PChar(PPointer(PByte(ABase.FData) + Field.Offset)^));
+  end else
+    Field.XType.Assign(PByte(ABase.FData) + Field.Offset, Result, nil);
+  Result.Collector := FVM.GC;
+end;
+
+function TTopazXTypeRecord.SetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AValue: TTopazXObject; AState: Pointer): Boolean;
+var
+  Id: SizeInt;
+  Field: TTopazXTypeRecordField;
+  FieldType: TTopazXType;
+  Value, CastedValue: TTopazXObject;
+  Destination: Pointer;
+  RecordData: TTopazXTypeRecordData;
+  NestedData: TTopazXTypeRecordData;
+  PreviousField: SizeInt;
+begin
+  Result := False;
+  if not Assigned(ABase) or not Assigned(ABase.FData) or not Assigned(AValue) then
+    exit;
+
+  Id := specialize TTopazArrayHelper<TTopazXTypeRecordField>.BinaryFindElement(
+    FFields, @ANameHash, @CompareRecordField);
+  if Id < 0 then
+    exit;
+
+  Field := FFields[Id];
+  if not Assigned(Field.XType) or (Field.Size <> 1) then
+    exit;
+
+  FieldType := Field.XType.WithoutAlias;
+  Value := AValue;
+  if AValue.Typ <> Field.XType then begin
+    if not AValue.PerformCast(Field.XType, CastedValue) then
+      exit;
+    Value := CastedValue;
+  end;
+
+  Destination := PByte(ABase.FData) + Field.Offset;
+  if IsUnion and
+     (TTopazXTypeRecordData(ABase.FTypData).ActiveField >= 0) and
+     (TTopazXTypeRecordData(ABase.FTypData).ActiveField <> Id) then begin
+    RecordData := TTopazXTypeRecordData(ABase.FTypData);
+    PreviousField := RecordData.ActiveField;
+    NestedData := GetNestedRecordData(RecordData, PreviousField);
+    if (PreviousField < Length(FFields)) and Assigned(FFields[PreviousField].XType) then
+      ClearRecordFieldValue(FFields[PreviousField].XType,
+        PByte(ABase.FData) + FFields[PreviousField].Offset,
+        NestedData);
+    if (PreviousField < Length(RecordData.ManagedFields)) and
+       Assigned(RecordData.ManagedFields[PreviousField]) then begin
+      ABase.RemoveChild(RecordData.ManagedFields[PreviousField]);
+      RecordData.ManagedFields[PreviousField] := nil;
+    end;
+    FillChar(ABase.FData^, TypeSize, 0);
+    Destination := PByte(ABase.FData) + Field.Offset;
+  end;
+
+  if FieldType is TTopazXTypeRecord then begin
+    RecordData := TTopazXTypeRecordData(ABase.FTypData);
+    if Assigned(RecordData.ManagedFields[Id]) and
+       (RecordData.ManagedFields[Id] <> Value) then
+      ABase.RemoveChild(RecordData.ManagedFields[Id]);
+    TTopazXTypeRecord(FieldType).CopyRecordMemory(Value.FData, Destination,
+      TTopazXTypeRecordData(Value.FTypData).ActiveField,
+      TTopazXTypeRecordData(Value.FTypData));
+    if RecordData.ManagedFields[Id] <> Value then begin
+      RecordData.ManagedFields[Id] := Value;
+      ABase.AddChild(Value);
+    end;
+  end else if FieldType is TTopazXTypeString then begin
+    case TTopazXTypeString(FieldType).FCoding of
+      tscAnsi:
+        PAnsiString(Destination)^ := AnsiString(Value.FData);
+      tscWide:
+        PWideString(Destination)^ := WideString(Value.FData);
+      tscRaw, tscCustom:
+        PRawByteString(Destination)^ := RawByteString(Value.FData);
+      tscUnicode:
+        PUnicodeString(Destination)^ := UnicodeString(Value.FData);
+    end;
+  end else if FieldType is TTopazXTypeCString then begin
+    RecordData := TTopazXTypeRecordData(ABase.FTypData);
+    if Assigned(RecordData.ManagedFields[Id]) and
+       (RecordData.ManagedFields[Id] <> Value) then
+      ABase.RemoveChild(RecordData.ManagedFields[Id]);
+    if RecordData.ManagedFields[Id] <> Value then begin
+      RecordData.ManagedFields[Id] := Value;
+      ABase.AddChild(Value);
+    end;
+    PPointer(Destination)^ := Value.FData;
+  end else begin
+    if not Assigned(Value.FData) then
+      exit;
+    Move(Value.FData^, Destination^, Field.XType.TypeSize);
+  end;
+
+  if IsUnion then
+    TTopazXTypeRecordData(ABase.FTypData).ActiveField := Id;
+  Result := True;
 end;
 
 { TTopazXMethods }
@@ -9081,6 +10448,13 @@ begin
 
     if TypProto.IsAuto or TypArg.IsAuto then
       PCLvl := tclSimilar
+    else if (TypProto.WithoutAlias.Kind = okPointer) and
+      (TypArg.CurrentKind = okFunctionOverloads) and
+      Assigned(AArguments[i].FData) and
+      (TTopazXFunctionOverloads(AArguments[i].FData).Count = 1) and
+      (TTopazXFunctionOverloads(AArguments[i].FData)[0] is
+        TTopazXFunctionCallbackPointerOverload) then
+      PCLvl := tclExact
     else case TypArg.CompatibileWith(TypProto) of
       tclDifferent:
         exit;
@@ -9115,12 +10489,30 @@ end;
 function TTopazXFunctionDefaultOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionDefaultOverload.Create(FRuntimeCode);
+  Result.Prototype := Prototype;
+  TTopazXFunctionDefaultOverload(Result).ClosureFrame := FClosureFrame;
+end;
+
+procedure TTopazXFunctionDefaultOverload.RetainClosureFrames(
+  AHost: TTopazXObject);
+var
+  Frame: TTopazXStackFrame;
+begin
+  if not AHost.IsManaged then
+    exit;
+
+  Frame := FClosureFrame;
+  while Assigned(Frame) do begin
+    AHost.AddChild(Frame);
+    Frame := Frame.Parent;
+  end;
 end;
 
 function TTopazXFunctionGeneratorOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionGeneratorOverload.Create(RuntimeCode);
   Result.Prototype := Prototype;
+  TTopazXFunctionDefaultOverload(Result).ClosureFrame := ClosureFrame;
 end;
 
 { TTopazXFunctionInbuiltOverload }
@@ -9147,6 +10539,27 @@ end;
 function TTopazXFunctionInbuiltOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionInbuiltOverload.Create(FName, FCodePtr, FPrototype);
+end;
+
+constructor TTopazXFunctionCallbackFactoryOverload.Create(
+  AReturnType: TTopazXType; const AArgumentTypes: array of TTopazXType);
+var
+  I: SizeInt;
+begin
+  inherited Create(@CreateExternalCallback, 'FUNCTIONTYPE');
+
+  FReturnType := AReturnType;
+  SetLength(FArgumentTypes, Length(AArgumentTypes));
+  for I := 0 to High(AArgumentTypes) do
+    FArgumentTypes[I] := AArgumentTypes[I];
+end;
+
+function TTopazXFunctionCallbackFactoryOverload.Clone:
+  TTopazXFunctionOverload;
+begin
+  Result := TTopazXFunctionCallbackFactoryOverload.Create(
+    FReturnType, FArgumentTypes);
+  Result.Prototype := Prototype;
 end;
 
 { TTopazXFunctionExternalOverload }
@@ -9204,6 +10617,23 @@ end;
 function TTopazXFunctionNativeOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionNativeOverload.Create(FFuncName, FFuncHandle);
+end;
+
+{ TTopazXFunctionCallbackPointerOverload }
+
+constructor TTopazXFunctionCallbackPointerOverload.Create(AAddress: Pointer;
+  ACallback: TTopazXExternalCallbackContext);
+begin
+  inherited Create('Topaz callback', AAddress);
+  FCallback := ACallback;
+end;
+
+function TTopazXFunctionCallbackPointerOverload.Clone:
+  TTopazXFunctionOverload;
+begin
+  Result := TTopazXFunctionCallbackPointerOverload.Create(
+    ExtHandle, FCallback);
+  Result.Prototype := Prototype;
 end;
 
 { TTopazXFunctionOverloads }
@@ -9300,6 +10730,7 @@ begin
   FImportedGlobals := TTopazXImportedVariables.Create;
   FImportedTypes := TTopazXImportedTypes.Create;
   FChunk := AChunk;
+  FIsClosure := False;
   FChunk.Frame := Self;
   AddChild(FChunk);
 end;
@@ -9316,6 +10747,7 @@ begin
   FImportedGlobals := TTopazXImportedVariables.Create;
   FImportedTypes := TTopazXImportedTypes.Create;
   FChunk := TTopazXChunk.Create(0, 0);
+  FIsClosure := False;
   FChunk.Frame := Self;
   AddChild(FChunk);
 end;
@@ -9884,22 +11316,27 @@ end;
 function TTopazXVirtualMachine.InternalGetVarConst(
   var AState: TTopazXVirtualMachineRunState; AID: UInt32): TTopazXAnyVariable;
 var
-  I: SizeInt;
+  Frame: TTopazXStackFrame;
   Found: Boolean;
 begin
   Found := False;
-  for I := AState.StackFrames.Count - 1 downto 0 do begin
-    if Assigned(AState.StackFrames[I].ImportedGlobals) and
-       AState.StackFrames[I].ImportedGlobals.FindOnly(AID, Result) then begin
+  Frame := AState.ActiveStackFrame;
+  while Assigned(Frame) do begin
+    if Assigned(Frame.ImportedGlobals) and
+       Frame.ImportedGlobals.FindOnly(AID, Result) then begin
       Found := True;
       Break;
     end;
-    if AState.StackFrames[I].IsFunction then
+    if Frame.IsFunction and not Frame.IsClosure then
       Break;
+    Frame := Frame.Parent;
   end;
 
   if not Found and Assigned(Modules[AState.CurrentModule].MainFrame.ImportedGlobals) then
     Found := Modules[AState.CurrentModule].MainFrame.ImportedGlobals.FindOnly(AID, Result);
+
+  if not Found then
+    Found := Modules[AState.CurrentModule].MainFrame.Chunk.Locals.Find(AID, Result);
 
   if not Found then
     Found := Modules[AState.CurrentModule].Globals.FindOnly(AID, Result) or
@@ -9915,12 +11352,18 @@ end;
 function TTopazXVirtualMachine.InternalGetLocal(
   var AState: TTopazXVirtualMachineRunState; AID: UInt32): TTopazXAnyVariable;
 var
-  LocalID, StackFrameID: SizeInt;
+  LocalID, Depth: SizeInt;
   Frame: TTopazXStackFrame = nil;
 begin
   LocalID := AID and TOPAZ_SCOPE_LOCALS_MASK;
-  StackFrameID := AState.StackFrames.Count - 1 - (AID >> TOPAZ_SCOPE_LOCALS_SHIFT);
-  Frame := AState.StackFrames[StackFrameID];
+  Depth := AID >> TOPAZ_SCOPE_LOCALS_SHIFT;
+  Frame := AState.ActiveStackFrame;
+  while Depth > 0 do begin
+    if not Assigned(Frame) then
+      break;
+    Frame := Frame.Parent;
+    Dec(Depth);
+  end;
 
   if not Assigned(Frame) then
     InternalRaiseTopazException(AState, recInvalidOperation, []);
@@ -9935,15 +11378,18 @@ function TTopazXVirtualMachine.InternalGetXType(
   var AState: TTopazXVirtualMachineRunState; AID: UInt32): TTopazXType;
 var
   I: SizeInt;
+  Frame: TTopazXStackFrame;
 begin
   Result := nil;
 
-  for I := AState.StackFrames.Count - 1 downto 0 do begin
-    if Assigned(AState.StackFrames[I].ImportedTypes) and
-       AState.StackFrames[I].ImportedTypes.FindOnly(AID, Result) then
+  Frame := AState.ActiveStackFrame;
+  while Assigned(Frame) do begin
+    if Assigned(Frame.ImportedTypes) and
+       Frame.ImportedTypes.FindOnly(AID, Result) then
       exit;
-    if AState.StackFrames[I].IsFunction then
+    if Frame.IsFunction and not Frame.IsClosure then
       Break;
+    Frame := Frame.Parent;
   end;
 
   if Assigned(Modules[AState.CurrentModule].MainFrame.ImportedTypes) and
@@ -10111,11 +11557,41 @@ procedure TTopazXVirtualMachine.InternalFindFunction(
   AArgs: TTopazXObjectArray; out AFuncOverload: TTopazXFunctionOverload);
 var
   VarObj: TTopazXAnyVariable;
+  Frame: TTopazXStackFrame;
+  Found: Boolean;
 begin
   AFuncOverload := nil;
 
-  if FGlobalVarConst.FindOnly(AID, VarObj) and (VarObj.Kind = vkFunction) then
+  Found := False;
+  Frame := AState.ActiveStackFrame;
+  while Assigned(Frame) do begin
+    if Assigned(Frame.ImportedGlobals) and
+       Frame.ImportedGlobals.FindOnly(AID, VarObj) then begin
+      Found := True;
+      Break;
+    end;
+    if Frame.IsFunction and not Frame.IsClosure then
+      Break;
+    Frame := Frame.Parent;
+  end;
+
+  if not Found and
+     Assigned(Modules[AState.CurrentModule].MainFrame.ImportedGlobals) then
+    Found := Modules[AState.CurrentModule].MainFrame.ImportedGlobals.FindOnly(
+      AID, VarObj);
+
+  if not Found then
+    Found := Modules[AState.CurrentModule].MainFrame.Chunk.Locals.Find(
+      AID, VarObj);
+
+  if not Found then
+    Found := Modules[AState.CurrentModule].Globals.FindOnly(AID, VarObj) or
+      Modules[AState.CurrentModule].ImportedGlobals.FindOnly(AID, VarObj) or
+      FGlobalVarConst.FindOnly(AID, VarObj);
+
+  if Found and (VarObj.Kind = vkFunction) then begin
     AFuncOverload := TTopazXFunction(VarObj).Overloads.Get(AArgs);
+  end;
 end;
 
 procedure TTopazXVirtualMachine.InternalInvokeAsyncFunction(
@@ -10256,22 +11732,22 @@ var
       end;
 
       if AState.Code[AState.Position].HasBreakpoint then begin
-        FICS.Enter;
+        EnterInstructionLock;
         try
           if Assigned(FOnBreakpoint) then
             FOnBreakpoint(@AState)
           else
             Topaz.JIT.DebugBreak;
         finally
-          FICS.Leave;
+          LeaveInstructionLock;
         end;
       end;
 
-      FICS.Enter;
+      EnterInstructionLock;
       try
         InstructionMethods[AState.Code[AState.Position].Instruction](AState);
       finally
-        FICS.Leave;
+        LeaveInstructionLock;
       end;
 
       if AState.PendingException then begin
@@ -10294,13 +11770,13 @@ var
       Inc(InstructionsSinceRuntimeCheck);
       Inc(InstructionsSinceGCCheck);
       if InstructionsSinceGCCheck >= GC_CHECK_INTERVAL then begin
-        FGC.AutoCollect;
+        CheckGarbageCollection;
         InstructionsSinceGCCheck := 0;
       end;
     end;
 
     if InstructionsSinceGCCheck > 0 then
-      FGC.AutoCollect;
+      CheckGarbageCollection;
 
     if (AState.CurentStackFrame > StackFrameDepth) and
       not AState.PendingException and not AState.ControlTransferred then
@@ -10362,8 +11838,13 @@ var
     Obj: TTopazXObject = nil;
     Task: TTopazAsyncTask = nil;
     Typ: TTopazXType = nil;
+    PreviousRunState: PTopazXVirtualMachineRunState;
+    PreviousOverload: TTopazXFunctionInbuiltOverload;
   begin
-    AdjustArgsTypes;
+    // Keep the event object concrete; its handler list cannot be auto-copied.
+    if (Fn.CodePtr <> @CreateExternalCallback) and
+       (Fn.CodePtr <> @CreateExternalCallbackType) then
+      AdjustArgsTypes;
 
     if fpfAsync in Prototype^.Flags then begin
       if Assigned(Prototype^.ReturnXType) then begin
@@ -10389,8 +11870,17 @@ var
           InternalRaiseTopazException(AState, recInvalidOperation, []);
         end;
     end else begin
-      if not Assigned(Fn.CodePtr) or not Fn.CodePtr(Self, AArgs, Obj) then
-        InternalRaiseTopazException(AState, recFunctionCallInside, [Fn.Name]);
+      PreviousRunState := TopazInbuiltRunState;
+      PreviousOverload := TopazInbuiltOverload;
+      TopazInbuiltRunState := @AState;
+      TopazInbuiltOverload := Fn;
+      try
+        if not Assigned(Fn.CodePtr) or not Fn.CodePtr(Self, AArgs, Obj) then
+          InternalRaiseTopazException(AState, recFunctionCallInside, [Fn.Name]);
+      finally
+        TopazInbuiltOverload := PreviousOverload;
+        TopazInbuiltRunState := PreviousRunState;
+      end;
 
       if Assigned(Prototype^.ReturnXType) then
         Obj.Collector := FGC
@@ -10405,28 +11895,80 @@ var
 
   procedure DoCallExternalFunc;
   var
-    I: SizeInt;
+    I, J: SizeInt;
     Fn: TTopazXFunctionExternalOverload absolute AOverload;
     ExtInfo: TTopazExternalFunctionInfo;
     CallRes: TTopazExternalFunctionCallResult;
     FreeVal: Boolean;
     Obj: TTopazXObject;
+    ArgType: TTopazXType;
+    RecordType: TTopazXTypeRecord;
+    HFAElementSize, HFAElementCount: Byte;
+    Offset, ChunkSize, IntegerReturnIndex, FloatReturnIndex: SizeInt;
+    FloatMask: Byte;
+    ReturnRegisters: array[0..3] of SizeInt;
+    CallbackContexts: array of TTopazXExternalCallbackContext;
+    InvokedCallbackContext: TTopazXExternalCallbackContext;
+    CallbackError: UnicodeString;
+    InstructionLockDepth: SizeInt;
   begin
     ExtInfo.Address := Fn.ExtHandle;
+    FillChar(ExtInfo.Returns, SizeOf(ExtInfo.Returns), 0);
 
     if not Assigned(ExtInfo.Address) then
       InternalRaiseTopazException(AState, recFunctionCallInside, [Fn.FuncName]);
 
     ExtInfo.CallingConvention := TTopazExternalCallingConvention(Fn.CallingConvention);
     ExtInfo.VariadicStart := Length(Prototype^.Params.Properties);
+
+    if Assigned(Prototype^.ReturnXType) and
+       (TTopazXType(Prototype^.ReturnXType).WithoutAlias is TTopazXTypeRecord) then begin
+      RecordType := TTopazXTypeRecord(
+        TTopazXType(Prototype^.ReturnXType).WithoutAlias);
+      HFAElementSize := 0;
+      HFAElementCount := 0;
+      RecordType.GetHFAInfo(HFAElementSize, HFAElementCount);
+      {$if defined(CPUX86_64) and defined(Windows)}
+      if not (RecordType.TypeSize in [1, 2, 4, 8]) then begin
+        InternalRaiseTopazException(AState, recInvalidOperation, []);
+        exit;
+      end;
+      {$elseif defined(CPUX86_64)}
+      if RecordType.TypeSize > 16 then begin
+        InternalRaiseTopazException(AState, recInvalidOperation, []);
+        exit;
+      end;
+      {$elseif defined(CPUAARCH64)}
+      if (RecordType.TypeSize > 16) and (HFAElementCount = 0) then begin
+        InternalRaiseTopazException(AState, recInvalidOperation, []);
+        exit;
+      end;
+      {$else}
+      if RecordType.TypeSize > SizeOf(Pointer) then begin
+        InternalRaiseTopazException(AState, recInvalidOperation, []);
+        exit;
+      end;
+      {$endif}
+    end;
+
     SetLength(ExtInfo.Parameters, Length(AArgs));
+    SetLength(CallbackContexts, Length(AArgs));
     AdjustArgsTypes;
 
     for I := Low(AArgs) to High(AArgs) do
       with ExtInfo.Parameters[I] do begin
         Flags := 0;
-        Size := AArgs[I].Typ.TypeSize;
-        Kind := AArgs[I].Typ.Kind;
+        ArgType := AArgs[I].Typ.WithoutAlias;
+        Size := ArgType.TypeSize;
+        Kind := ArgType.Kind;
+        RecordFloatMask := 0;
+        RecordHFAElementSize := 0;
+        RecordHFAElementCount := 0;
+        if ArgType is TTopazXTypeRecord then begin
+          RecordFloatMask := TTopazXTypeRecord(ArgType).ExternalFloatMask;
+          TTopazXTypeRecord(ArgType).GetHFAInfo(
+            RecordHFAElementSize, RecordHFAElementCount);
+        end;
 
         if AArgs[I].Typ.Kind = okReference then begin
           Flags := Flags or tefpByRef;
@@ -10436,12 +11978,47 @@ var
           if FreeVal then
             Flags := Flags or tefpFree;
         end;
+        if (Kind = okPointer) and Assigned(Value) then
+          for J := 0 to High(FCallbackContexts) do
+            if FCallbackContexts[J].Address = Value then begin
+              CallbackContexts[I] := FCallbackContexts[J];
+              break;
+            end;
       end;
 
-    CallRes := CallExternalFunction(ExtInfo);
+    for I := 0 to High(CallbackContexts) do
+      if Assigned(CallbackContexts[I]) then
+        CallbackContexts[I].ClearError;
+    InvokedCallbackContext := nil;
+    if AOverload is TTopazXFunctionCallbackPointerOverload then begin
+      InvokedCallbackContext :=
+        TTopazXFunctionCallbackPointerOverload(AOverload).Callback;
+      InvokedCallbackContext.ClearError;
+    end;
+
+    InstructionLockDepth := SuspendInstructionLock;
+    try
+      CallRes := CallExternalFunction(ExtInfo);
+    finally
+      ResumeInstructionLock(InstructionLockDepth);
+    end;
 
     if not CallRes.Success then
       InternalRaiseTopazException(AState, recFunctionCall, [Fn.FuncName, CallRes.ExceptionCode, CallRes.ExceptionDetails]);
+
+    for I := 0 to High(CallbackContexts) do
+      if Assigned(CallbackContexts[I]) then begin
+        CallbackError := CallbackContexts[I].GetError;
+        if CallbackError <> '' then
+          InternalRaiseTopazException(AState, recFunctionCall,
+            [Fn.FuncName, 0, CallbackError]);
+      end;
+    if Assigned(InvokedCallbackContext) then begin
+      CallbackError := InvokedCallbackContext.GetError;
+      if CallbackError <> '' then
+        InternalRaiseTopazException(AState, recFunctionCall,
+          [Fn.FuncName, 0, CallbackError]);
+    end;
 
     if not Assigned(Prototype^.ReturnXType) then
       exit;
@@ -10456,7 +12033,52 @@ var
       okCurrency:
         Currency(Obj.FData^) := Double(ExtInfo.Returns[1]);
       okRecord, okUnion:
-        ; // todo
+        begin
+          RecordType := TTopazXTypeRecord(Obj.Typ.WithoutAlias);
+          FloatMask := RecordType.ExternalFloatMask;
+          Offset := 0;
+          IntegerReturnIndex := 0;
+          FloatReturnIndex := 0;
+          ReturnRegisters[0] := 1;
+          ReturnRegisters[1] := 3;
+          ReturnRegisters[2] := 4;
+          ReturnRegisters[3] := 5;
+
+          {$if defined(CPUX86_64) and defined(Windows)}
+          Move(ExtInfo.Returns[0], Obj.FData^, RecordType.TypeSize);
+          {$elseif defined(CPUX86_64)}
+          while Offset < RecordType.TypeSize do begin
+            ChunkSize := Min(SizeOf(PtrUInt), RecordType.TypeSize - Offset);
+            if (FloatMask and (1 shl (Offset div SizeOf(PtrUInt)))) <> 0 then begin
+              Move(ExtInfo.Returns[ReturnRegisters[FloatReturnIndex]],
+                (PByte(Obj.FData) + Offset)^, ChunkSize);
+              Inc(FloatReturnIndex);
+            end else begin
+              Move(ExtInfo.Returns[IntegerReturnIndex * 2],
+                (PByte(Obj.FData) + Offset)^, ChunkSize);
+              Inc(IntegerReturnIndex);
+            end;
+            Inc(Offset, ChunkSize);
+          end;
+          {$elseif defined(CPUAARCH64)}
+          if RecordType.GetHFAInfo(HFAElementSize, HFAElementCount) then begin
+            for I := 0 to HFAElementCount - 1 do begin
+              Move(ExtInfo.Returns[ReturnRegisters[I]],
+                (PByte(Obj.FData) + I * HFAElementSize)^, HFAElementSize);
+            end;
+          end else begin
+            while Offset < RecordType.TypeSize do begin
+              ChunkSize := Min(SizeOf(PtrUInt), RecordType.TypeSize - Offset);
+              Move(ExtInfo.Returns[IntegerReturnIndex * 2],
+                (PByte(Obj.FData) + Offset)^, ChunkSize);
+              Inc(IntegerReturnIndex);
+              Inc(Offset, ChunkSize);
+            end;
+          end;
+          {$else}
+          Move(ExtInfo.Returns[0], Obj.FData^, RecordType.TypeSize);
+          {$endif}
+        end;
       okRange:
         ;
       else case Obj.Typ.TypeSize of
@@ -10491,9 +12113,15 @@ var
     SelfSpacing: Byte = 0;
   begin
     if fpfGenerator in Prototype^.Flags then begin
-      NewFrame := TTopazXStackFrame.Create(Self, AState.ActiveStackFrame);
+      if Assigned(Fn.ClosureFrame) then
+        NewFrame := TTopazXStackFrame.Create(Self, Fn.ClosureFrame)
+      else
+        NewFrame := TTopazXStackFrame.Create(Self, AState.ActiveStackFrame);
       NewFrame.Collector := FGC;
-      NewFrame.AddChild(AState.ActiveStackFrame);
+      if Assigned(Fn.ClosureFrame) then
+        NewFrame.AddChild(Fn.ClosureFrame)
+      else
+        NewFrame.AddChild(AState.ActiveStackFrame);
       Chunk := NewFrame.Chunk;
       with Chunk do begin
         State := csInitial;
@@ -10503,8 +12131,10 @@ var
         RegistersOffset := 0;
       end;
     end else if fpfAsync in Prototype^.Flags then begin
-      NewFrame := TTopazXStackFrame.Create(Self, nil);
+      NewFrame := TTopazXStackFrame.Create(Self, Fn.ClosureFrame);
       FGC.AddRoot(NewFrame);
+      if Assigned(Fn.ClosureFrame) then
+        NewFrame.AddChild(Fn.ClosureFrame);
       Chunk := NewFrame.Chunk;
       with Chunk do begin
         State := csRunning;
@@ -10517,7 +12147,13 @@ var
       Chunk := AState.ActiveStackFrame.Chunk;
       Chunk.RuntimePos := AState.Position;
 
-      NewFrame := TTopazXStackFrame.Create(Self, AState.ActiveStackFrame);
+      if Assigned(Fn.ClosureFrame) then
+        NewFrame := TTopazXStackFrame.Create(Self, Fn.ClosureFrame)
+      else
+        NewFrame := TTopazXStackFrame.Create(Self, AState.ActiveStackFrame);
+      NewFrame.Collector := FGC;
+      if Assigned(Fn.ClosureFrame) then
+        NewFrame.AddChild(Fn.ClosureFrame);
       AState.StackFrames.Add(NewFrame);
       with NewFrame.Chunk do begin
         State := csRunning;
@@ -10534,6 +12170,7 @@ var
       Chunk := AState.ActiveStackFrame.Chunk;
     end;
     NewFrame.IsFunction := True;
+    NewFrame.IsClosure := Assigned(Fn.ClosureFrame);
     CalledFrame := NewFrame;
 
     if fpfMethod in Prototype^.Flags then begin
@@ -11348,8 +12985,11 @@ begin
   FuncOvld.Prototype := Proto^;
   Obj := TTopazXObject.New(Self, EvTyp);
   TTopazXTypeEventList(Obj.FData).Add(TTopazXTypeEventItem.Create(FuncOvld, True));
+  TTopazXFunctionDefaultOverload(FuncOvld).ClosureFrame :=
+    AState.ActiveStackFrame;
+  TTopazXFunctionDefaultOverload(FuncOvld).RetainClosureFrames(Obj);
   InternalSetXObject(AState, AState.Code[PrevPos].Destination, AState.Code[PrevPos].Modes[msDestination], Obj);
-  InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
+  InternalStoreXObjectAsArgument(AState, AState.Code[PrevPos].StoredAsArgument, Obj);
 end;
 
 procedure TTopazXVirtualMachine.PerformEVENTIMPL(
@@ -11663,11 +13303,11 @@ begin
             AState.StackFrames[AState.GeneratorStackFrame].Chunk.State := csRunning;
             while (AState.Position < Length(AState.Code)) and
               not AState.GeneratorYielded and not AState.GeneratorFinished do begin
-              FICS.Enter;
+              EnterInstructionLock;
               try
                 InstructionMethods[AState.Code[AState.Position].Instruction](AState);
               finally
-                FICS.Leave;
+                LeaveInstructionLock;
               end;
 
               if AState.PendingException then begin
@@ -11688,7 +13328,7 @@ begin
                 Inc(AState.Position);
                 AState.ControlTransferred := False;
               end;
-              FGC.AutoCollect;
+              CheckGarbageCollection;
             end;
 
             if AState.Position >= Length(AState.Code) then
@@ -12083,6 +13723,7 @@ var
   Funcs: TTopazXFunction absolute VarFunc;
   FuncOvld: TTopazXFunctionOverload = nil;
   PName: PTopazSourceString = nil;
+  LibraryName, SourceRelativeLibraryName: UnicodeString;
   Proto: TTopazFunctionPrototype;
 begin
   Chunk := AState.ActiveStackFrame.Chunk;
@@ -12118,17 +13759,35 @@ begin
         TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Destination),
         {%H-}Pointer(AState.Code[AState.Position].Source.Immediate)
       );
-    viFuncExt:
+    viFuncExt: begin
+      LibraryName := TTopazXEmitter(AState.Emmiter).GetName(
+        AState.Code[AState.Position].Source.First);
+      if (LibraryName <> '') and
+         (ExtractFileDrive(LibraryName) = '') and
+         (LibraryName[1] <> PathDelim) and (LibraryName[1] <> '/') and
+         (ExtractFilePath(LibraryName) <> '') then begin
+        SourceRelativeLibraryName := ExpandFileName(
+          IncludeTrailingPathDelimiter(ExtractFilePath(AState.FileName)) +
+          LibraryName);
+        if FileExists(SourceRelativeLibraryName) or
+           FileExists(SourceRelativeLibraryName + '.' + SharedSuffix) then
+          LibraryName := SourceRelativeLibraryName;
+      end;
       FuncOvld := TTopazXFunctionExternalOverload.Create(
         TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.Second),
-        TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.First),
+        LibraryName,
         (AState.Code[AState.Position].Destination and 1) <> 0,
         (AState.Code[AState.Position].Destination >> 1) and $FF
       );
+    end;
     else InternalRaiseTopazException(AState, recInvalidOperation, []);
   end;
 
   FuncOvld.Prototype := Proto;
+  if FuncOvld is TTopazXFunctionDefaultOverload then begin
+    TTopazXFunctionDefaultOverload(FuncOvld).ClosureFrame :=
+      AState.ActiveStackFrame;
+  end;
 
   if (AState.Position < Length(AState.Code)) and (AState.Code[AState.Position + 1].Instruction in [viFuncHint, viFuncAttr]) then begin
     Inc(AState.Position);
@@ -12311,10 +13970,189 @@ begin
   RegisterStdGUI(Self);
 end;
 
+function CreateExternalCallback(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  RunState: PTopazXVirtualMachineRunState;
+  Factory: TTopazXFunctionCallbackFactoryOverload;
+  Callback: TTopazXExternalCallbackContext;
+  CallbackOverload: TTopazXFunctionCallbackPointerOverload;
+  CallbackOverloads: TTopazXFunctionOverloads;
+  CallbackObject: TTopazXObject;
+  CallbackPrototype: TTopazFunctionPrototype;
+  ParameterRefType: TTopazFunctionPrototypeParamRefType;
+  I: SizeInt;
+begin
+  Result := False;
+  if (Length(AArguments) <> 1) or
+     not (TopazInbuiltOverload is TTopazXFunctionCallbackFactoryOverload) or
+     not (AVM is TTopazXVirtualMachine) then
+    exit;
+
+  VM := TTopazXVirtualMachine(AVM);
+  Factory := TTopazXFunctionCallbackFactoryOverload(TopazInbuiltOverload);
+  RunState := TopazInbuiltRunState;
+  if not Assigned(RunState) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
+  Callback := TTopazXExternalCallbackContext.Create(
+    VM,
+    AArguments[0],
+    Factory.FReturnType,
+    Factory.FArgumentTypes,
+    RunState^.CurrentModule,
+    RunState^.FileName,
+    RunState^.SourceCode);
+  CallbackOverloads := TTopazXFunctionOverloads.Create;
+  try
+    CallbackOverload := TTopazXFunctionCallbackPointerOverload.Create(
+      Callback.Address, Callback);
+    CallbackPrototype := TTopazFunctionPrototype.Create(
+      [fpfExternal, fpfPublic], Factory.FReturnType);
+    for I := 0 to High(Factory.FArgumentTypes) do begin
+      ParameterRefType := prfDefault;
+      if Callback.FArgumentRefs[I] then
+        ParameterRefType := prfRef;
+      CallbackPrototype.AddParam('ARG' + IntToStr(I),
+        TTopazFunctionPrototypeParamProperty.Create(
+          Factory.FArgumentTypes[I], ParameterRefType));
+    end;
+    CallbackPrototype.UpdateHash;
+    CallbackOverload.Prototype := CallbackPrototype;
+    CallbackOverloads.Add(CallbackOverload);
+    CallbackObject := TTopazXTypeFunctionOverloads(
+      VM.BasicTypeByKind(okFunctionOverloads)).CreateObject(CallbackOverloads);
+    CallbackObject.Collector := VM.FGC;
+
+    SetLength(VM.FCallbackContexts, Length(VM.FCallbackContexts) + 1);
+    SetLength(VM.FCallbackFactories, Length(VM.FCallbackFactories) + 1);
+    VM.FCallbackContexts[High(VM.FCallbackContexts)] := Callback;
+    VM.FCallbackFactories[High(VM.FCallbackFactories)] := CallbackOverloads;
+    SetLength(VM.FCallbackObjects, Length(VM.FCallbackObjects) + 1);
+    VM.FCallbackObjects[High(VM.FCallbackObjects)] :=
+      TTopazXStaticObject(CallbackObject);
+    AResult := CallbackObject;
+    Result := True;
+  except
+    CallbackOverloads.Free;
+    Callback.Free;
+    raise;
+  end;
+end;
+
+function CreateExternalCallbackType(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  ReturnType, ParameterType: TTopazXType;
+  ArgumentTypes: array of TTopazXType;
+  ArgumentArray: TTopazXTypeArrayData;
+  FactoryOverloads: TTopazXFunctionOverloads;
+  FactoryOverload: TTopazXFunctionCallbackFactoryOverload;
+  FactoryObject: TTopazXObject;
+  I, IntegerCount, FloatCount: SizeInt;
+  Prototype: TTopazFunctionPrototype;
+begin
+  Result := False;
+  if (Length(AArguments) < 1) or
+     not (AVM is TTopazXVirtualMachine) then
+    exit;
+  VM := TTopazXVirtualMachine(AVM);
+
+  if AArguments[0].IsNil then
+    ReturnType := nil
+  else begin
+    if (AArguments[0].ObjectKind <> okType) or
+       not Assigned(AArguments[0].Data) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+    ReturnType := TTopazXType(AArguments[0].Data);
+  end;
+  if (Length(AArguments) = 2) and
+     (AArguments[1].Typ.WithoutAlias is TTopazXTypeArray) then begin
+    if not (AArguments[1].TypData is TTopazXTypeArrayData) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+    ArgumentArray := TTopazXTypeArrayData(AArguments[1].TypData);
+    SetLength(ArgumentTypes, ArgumentArray.Size);
+    for I := 0 to ArgumentArray.Size - 1 do begin
+      if not Assigned(ArgumentArray[I]) or
+         (ArgumentArray[I].ObjectKind <> okType) or
+         not Assigned(ArgumentArray[I].Data) then
+        raise ETopazRuntimeError.Create(recInvalidOperation, []);
+      ArgumentTypes[I] := TTopazXType(ArgumentArray[I].Data);
+    end;
+  end else begin
+    SetLength(ArgumentTypes, Length(AArguments) - 1);
+    for I := 1 to High(AArguments) do begin
+      if (AArguments[I].ObjectKind <> okType) or
+         not Assigned(AArguments[I].Data) then
+        raise ETopazRuntimeError.Create(recInvalidOperation, []);
+      ArgumentTypes[I - 1] := TTopazXType(AArguments[I].Data);
+    end;
+  end;
+
+  IntegerCount := 0;
+  FloatCount := 0;
+  if Assigned(ReturnType) and not IsExternalCallbackScalar(ReturnType.WithoutAlias) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  for I := 0 to High(ArgumentTypes) do begin
+    ParameterType := ArgumentTypes[I].WithoutAlias;
+    if not IsExternalCallbackScalar(ParameterType) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+    if IsExternalCallbackFloat(ParameterType) then
+      Inc(FloatCount)
+    else
+      Inc(IntegerCount);
+  end;
+  {$if defined(CPUX86_64) and defined(Windows)}
+  if Length(ArgumentTypes) > 4 then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  {$elseif defined(CPUX86_64)}
+  if (IntegerCount > 6) or (FloatCount > 8) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  {$elseif defined(CPUAARCH64) or defined(CPUARM64)}
+  if (IntegerCount > 8) or (FloatCount > 8) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  {$else}
+  raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  {$endif}
+
+  FactoryOverloads := TTopazXFunctionOverloads.Create;
+  try
+    FactoryOverload := TTopazXFunctionCallbackFactoryOverload.Create(
+      ReturnType, ArgumentTypes);
+    Prototype := TTopazFunctionPrototype.Create(
+      [fpfInbuilt, fpfPublic, fpfVariadic],
+      VM.BasicTypeByKind(okFunctionOverloads));
+    Prototype.AddParam('RESTYPE',
+      TTopazFunctionPrototypeParamProperty.Create(
+        VM.BasicTypeByKind(okAuto), prfConst));
+    FactoryOverload.Prototype := Prototype;
+    FactoryOverloads.Add(FactoryOverload);
+    FactoryObject := TTopazXTypeFunctionOverloads(
+      VM.BasicTypeByKind(okFunctionOverloads)).CreateObject(FactoryOverloads);
+    FactoryObject.Collector := VM.FGC;
+
+    SetLength(VM.FCallbackFactories, Length(VM.FCallbackFactories) + 1);
+    VM.FCallbackFactories[High(VM.FCallbackFactories)] := FactoryOverloads;
+    SetLength(VM.FCallbackObjects, Length(VM.FCallbackObjects) + 1);
+    VM.FCallbackObjects[High(VM.FCallbackObjects)] :=
+      TTopazXStaticObject(FactoryObject);
+    AResult := FactoryObject;
+    Result := True;
+  except
+    FactoryOverloads.Free;
+    raise;
+  end;
+end;
+
 procedure TTopazXVirtualMachine.InitGlobals;
 var
   ExceptionFeature: TTopazXTypeFeature;
   RuntimeException: TTopazXTypeComponent;
+  CallbackFunction: TTopazXFunction;
+  CallbackOverload: TTopazXFunctionInbuiltOverload;
+  CallbackPrototype: TTopazFunctionPrototype;
 begin
   // built-in managed types
   AddGlobalType(TTopazXTypeHolder.Create);
@@ -12374,6 +14212,19 @@ begin
   RegisterStdTypes(Self);
   RegisterStdIO(Self);
 
+  CallbackFunction := TTopazXFunction.Create('FUNCTIONTYPE');
+  CallbackPrototype := TTopazFunctionPrototype.Create(
+    [fpfInbuilt, fpfPublic, fpfVariadic],
+    BasicTypeByKind(okFunctionOverloads));
+  CallbackPrototype.AddParam('RESTYPE',
+    TTopazFunctionPrototypeParamProperty.Create(
+      BasicTypeByKind(okAuto), prfConst));
+  CallbackOverload := TTopazXFunctionInbuiltOverload.Create(
+    @CreateExternalCallbackType);
+  CallbackOverload.Prototype := CallbackPrototype;
+  CallbackFunction.Overloads.Add(CallbackOverload);
+  AddGlobalVariable(CallbackFunction);
+
   // aliases
   AddGlobalType(TTopazXTypeString.Create(tscUnicode, 'STRING'));
 
@@ -12424,11 +14275,11 @@ var
 
   procedure DoCustomBreakpoint;
   begin
-    FICS.Enter;
+    EnterInstructionLock;
     try
       FOnBreakpoint(@RunState);
     finally
-      FICS.Leave;
+      LeaveInstructionLock;
     end;
   end;
 
@@ -12504,7 +14355,7 @@ begin
         CurrentInstruction := RunState.Code[RunState.Position];
       end;
 
-      FICS.Enter;
+      EnterInstructionLock;
       try
         try
           InstructionMethods[CurrentInstruction.Instruction](RunState);
@@ -12514,7 +14365,7 @@ begin
               raise;
         end;
       finally
-        FICS.Leave;
+        LeaveInstructionLock;
       end;
 
       if RunState.PendingException then begin
@@ -12535,13 +14386,13 @@ begin
 
       Inc(InstructionsSinceGCCheck);
       if InstructionsSinceGCCheck >= GC_CHECK_INTERVAL then begin
-        FGC.AutoCollect;
+        CheckGarbageCollection;
         InstructionsSinceGCCheck := 0;
       end;
     end;
 
     if InstructionsSinceGCCheck > 0 then
-      FGC.AutoCollect;
+      CheckGarbageCollection;
   finally
     InstructionMethods[viCSl](RunState);
 
@@ -12674,18 +14525,31 @@ begin
   for Kind := Low(TTopazObjectKind) to High(TTopazObjectKind) do
     FGlobalTypes.FindOnly(TopazInbuiltBasicHashes[Kind], FBasicTypes[Kind]);
   InitLiterals;
+
+  ExternalLibraryManager.RegisterVM;
 end;
 
 destructor TTopazXVirtualMachine.Destroy;
+var
+  I: SizeInt;
 begin
   FAsyncPool.Shutdown;
   FAsyncPool.Free;
+
+  for I := High(FCallbackContexts) downto 0 do
+    FCallbackContexts[I].Free;
+  FCallbackContexts := nil;
+  for I := High(FCallbackObjects) downto 0 do
+    FCallbackObjects[I].Free;
+  FCallbackObjects := nil;
+  for I := High(FCallbackFactories) downto 0 do
+    FCallbackFactories[I].Free;
+  FCallbackFactories := nil;
 
   FTUAVM.Free;
   FPreprocessor.Free;
   FEmitter.Free;
 
-  FGC.Collect;
   FModules.BeforeDestruction;
   FNamespaces.Free;
   FPackages.Free;
@@ -12698,6 +14562,9 @@ begin
   FICS.Free;
   FExecutionControlEvent.Free;
   FExecutionControlLock.Free;
+
+  RemoveInstructionLockState(Self);
+  ExternalLibraryManager.UnregisterVM;
 
   inherited Destroy;
 end;
@@ -13045,7 +14912,10 @@ var
 begin
   Result := False;
   AName := TopazUpperCase(AName);
-  HName := Hash(AName);
+  if AName <> '' then
+    HName := Hash(AName)
+  else
+    HName := Hash('EVENT(' + IntToHex(AProto.HashCache) + ')');
 
   if HasType(AModuleID, HName) or HasGlobalType(HName) then
     exit;
@@ -13220,8 +15090,16 @@ end;
 
 function TTopazXVirtualMachine.CreateRecordField(AName: UnicodeString;
   ASubFields: array of Pointer): Pointer;
+begin
+  Result := CreateRecordField(AName, ASubFields, False);
+end;
+
+function TTopazXVirtualMachine.CreateRecordField(AName: UnicodeString;
+  ASubFields: array of Pointer; AIsUnion: Boolean): Pointer;
 var
   I: SizeInt;
+  Offset: SizeUInt = 0;
+  Alignment: SizeUInt;
   SFields: TTopazXTypeRecordFieldList = nil;
 begin
   Result := nil;
@@ -13232,9 +15110,18 @@ begin
       exit;
 
     SFields[I] := TTopazXTypeRecordField(ASubFields[I]);
+
+    Alignment := RecordFieldAlignment(SFields[I]);
+    if AIsUnion then begin
+      SFields[I].Offset := 0;
+    end else begin
+      SFields[I].Offset := AlignRecordOffset(Offset, Alignment);
+      Offset := SFields[I].Offset + SFields[I].FullSize;
+    end;
   end;
 
-  Result := TTopazXTypeRecordField.Create(Hash(TopazUpperCase(AName)), SFields);
+  Result := TTopazXTypeRecordField.Create(Hash(TopazUpperCase(AName)),
+    SFields, AIsUnion);
 end;
 
 procedure TTopazXVirtualMachine.HandleBreakpoint(AState: Pointer);
@@ -13285,6 +15172,66 @@ begin
   Result := InterLockedExchangeAdd64(FAsyncCallCount, 0) > 0;
 end;
 
+function GetInstructionLockState(AVM: TTopazXVirtualMachine;
+  ACreate: Boolean): PTopazXInstructionLockState;
+begin
+  Result := TopazInstructionLockStates;
+  while Assigned(Result) and (Result^.VM <> AVM) do
+    Result := Result^.Next;
+
+  if not Assigned(Result) and ACreate then begin
+    New(Result);
+    Result^.VM := AVM;
+    Result^.Depth := 0;
+    Result^.Next := TopazInstructionLockStates;
+    TopazInstructionLockStates := Result;
+  end;
+end;
+
+procedure TTopazXVirtualMachine.EnterInstructionLock;
+var
+  LockState: PTopazXInstructionLockState;
+begin
+  LockState := GetInstructionLockState(Self, True);
+  FICS.Enter;
+  Inc(LockState^.Depth);
+end;
+
+procedure TTopazXVirtualMachine.LeaveInstructionLock;
+var
+  LockState: PTopazXInstructionLockState;
+begin
+  LockState := GetInstructionLockState(Self, False);
+  if not Assigned(LockState) or (LockState^.Depth = 0) then
+    raise Exception.Create('Unbalanced VM instruction lock release.');
+
+  FICS.Leave;
+  Dec(LockState^.Depth);
+end;
+
+function TTopazXVirtualMachine.SuspendInstructionLock: SizeInt;
+var
+  LockState: PTopazXInstructionLockState;
+  I: SizeInt;
+begin
+  LockState := GetInstructionLockState(Self, False);
+  if not Assigned(LockState) then
+    Exit(0);
+
+  Result := LockState^.Depth;
+  LockState^.Depth := 0;
+  for I := 1 to Result do
+    FICS.Leave;
+end;
+
+procedure TTopazXVirtualMachine.ResumeInstructionLock(ALockDepth: SizeInt);
+var
+  I: SizeInt;
+begin
+  for I := 1 to ALockDepth do
+    EnterInstructionLock;
+end;
+
 procedure TTopazXVirtualMachine.CheckExecutionControl;
 var
   Paused, Stopped: Boolean;
@@ -13303,6 +15250,16 @@ begin
     if Paused then
       FExecutionControlEvent.WaitFor(50);
   until not Paused;
+end;
+
+procedure TTopazXVirtualMachine.CheckGarbageCollection;
+begin
+  EnterInstructionLock;
+  try
+    FGC.AutoCollect;
+  finally
+    LeaveInstructionLock;
+  end;
 end;
 
 procedure TTopazXVirtualMachine.PauseExecution;
@@ -13766,6 +15723,7 @@ end;
 {$endif}
 
 initialization
+  ExternalCallbackJITLock := TCriticalSection.Create;
   TopazXHashWait := Hash('WAIT');
   TopazXHashCancel := Hash('CANCEL');
   TopazXHashStatus := Hash('STATUS');
@@ -13792,5 +15750,6 @@ finalization
   RemoveExceptionHandler;
 
   DefaultAutoType.Free;
+  ExternalCallbackJITLock.Free;
 
 end.

@@ -1,0 +1,99 @@
+use Core.Diagnostics(*);
+
+@External('testdll\testdllfuncs')
+function InvokeVoidCallback(callback: Pointer);
+
+@External('testdll\testdllfuncs')
+function InvokeIntegerTransform(callback: Pointer,
+  value: Integer): Integer;
+
+@External('testdll\testdllfuncs')
+function InvokeDoubleTransform(callback: Pointer,
+  value: Double): Double;
+
+@External('testdll\testdllfuncs')
+function InvokeIntegerRefCallback(callback: Pointer,
+  initialValue: Integer): Integer;
+
+@External('testdll\testdllfuncs')
+function InvokeDoubleRefCallback(callback: Pointer,
+  initialValue: Double): Double;
+
+@External('testdll\testdllfuncs')
+function InvokeMixedTransform(callback: Pointer): Double;
+
+@External('testdll\testdllfuncs')
+function StoreVoidCallback(callback: Pointer);
+
+@External('testdll\testdllfuncs')
+function InvokeStoredVoidCallback();
+
+@External('testdll\testdllfuncs')
+function InvokeVoidCallbackOnThread(callback: Pointer): Integer;
+
+var voidCallCount := 0;
+function CountVoidCall();
+  voidCallCount += 1;
+end;
+
+function AddOne(value: Integer): Integer;
+  Result := value + 1;
+end;
+
+function Scale(value: Double): Double;
+  Result := value * 2.5;
+end;
+
+function IncrementByReference(ref value: Integer);
+  value += 6;
+end;
+
+function ScaleByReference(ref value: Double);
+  value *= 2.5;
+end;
+
+function MixedTransform(integer1: Integer, float1: Double,
+  integer2: Integer, float2: Double): Double;
+  Result := integer1 + float1 * 2.0 + integer2 + float2 * 3.0;
+end;
+
+var voidPointer := FunctionType(nil)(CountVoidCall);
+voidPointer();
+AssertTrue(voidCallCount = 1,
+  'A FunctionType callback should be callable from Topaz.');
+InvokeVoidCallback(voidPointer);
+AssertTrue(voidCallCount = 2, 'FunctionType should create a void callback.');
+StoreVoidCallback(voidPointer);
+InvokeStoredVoidCallback();
+AssertTrue(voidCallCount = 3, 'Native code should retain the callback pointer.');
+AssertTrue(InvokeVoidCallbackOnThread(voidPointer) = 0,
+  'A callback should be callable from a foreign thread.');
+AssertTrue(voidCallCount = 4,
+  'A foreign-thread callback should re-enter the VM.');
+
+var integerPointer := FunctionType(Integer, Integer)(AddOne);
+AssertTrue(integerPointer(41) = 42,
+  'The callback pointer should be invokable directly.');
+AssertTrue(InvokeIntegerTransform(integerPointer, 41) = 42,
+  'FunctionType should configure integer arguments and results.');
+
+var doublePointer := FunctionType(Double, Double)(Scale);
+AssertTrue(doublePointer(4.0) = 10.0,
+  'A floating-point callback pointer should be invokable directly.');
+AssertTrue(InvokeDoubleTransform(doublePointer, 4.0) = 10.0,
+  'FunctionType should configure floating-point arguments and results.');
+
+var integerRefPointer := FunctionType(nil, Integer)(IncrementByReference);
+AssertTrue(InvokeIntegerRefCallback(integerRefPointer, 41) = 47,
+  'FunctionType should pass integer ref arguments through to Topaz.');
+
+var doubleRefPointer := FunctionType(nil, Double)(ScaleByReference);
+AssertTrue(InvokeDoubleRefCallback(doubleRefPointer, 4.0) = 10.0,
+  'FunctionType should pass floating-point ref arguments through to Topaz.');
+
+var mixedPointer := FunctionType(Double, Integer, Double, Integer, Double)(
+  MixedTransform);
+AssertTrue(mixedPointer(2, 1.5, 4, 2.0) = 15.0,
+  'Mixed integer and floating-point callback arguments should be preserved.');
+AssertTrue(InvokeMixedTransform(mixedPointer) = 15.0,
+  'Native code should preserve mixed callback argument registers.');

@@ -22,7 +22,7 @@ unit Topaz.Externals.Calls;
 interface
 
 uses
-  Classes, SysUtils, StrUtils,
+  Classes, SysUtils, StrUtils, Math,
   Topaz.SourceUtils, Topaz.ErrorCodes;
 
 const
@@ -50,6 +50,9 @@ type
     Kind: TTopazObjectKind;
     Flags: UInt64;
     Size: SizeInt;
+    RecordFloatMask: Byte;
+    RecordHFAElementSize: Byte;
+    RecordHFAElementCount: Byte;
   end;
 
   { TTopazExternalFunctionInfo }
@@ -58,7 +61,7 @@ type
   public
     Address: Pointer;
     Parameters: array of TTopazExternalFunctionParameter;
-    Returns: array[0..1] of Pointer; // 0 - integer, 1 - double
+    Returns: array[0..5] of Pointer; // integer, SSE, and HFA return registers
     CallingConvention: TTopazExternalCallingConvention;
     VariadicStart: SizeInt;
   end;
@@ -112,14 +115,18 @@ type
   TTopazXRegisterCaptureManager = packed record
   public
     Registers: TTopazXCapturedRegisters;
+    RecordCopies: array of TByteArray;
     IntegerUsage, FloatUsage: Byte;
+    ArgumentUsage: Byte;
   public
     procedure Init;
 
     procedure AddInteger(AValue: Int64);
     procedure AddNatural(AValue: UInt64);
     procedure AddFloat(AValue: Double);
-    procedure AddRecord(AValue: TByteArray; ASize: SizeInt);
+    procedure AddRecord(AValue: Pointer; ASize: SizeInt;
+      AFloatMask: Byte = 0; AHFAElementSize: Byte = 0;
+      AHFAElementCount: Byte = 0);
     procedure AddPointer(AValue: Pointer);
     procedure AddValueOnStack(AValue: Pointer; ASize: SizeInt;
       AKind: TTopazObjectKind; AFlags: UInt64);
@@ -137,6 +144,15 @@ end;
 
 procedure TTopazXRegisterCaptureManager.AddInteger(AValue: Int64);
 begin
+  {$if defined(CPUX86_64) and defined(Windows)}
+  if ArgumentUsage < INTEGER_REGISTERS then begin
+    Registers.Integers[ArgumentUsage] := AValue;
+    Inc(ArgumentUsage);
+  end else begin
+    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+    PInt64(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+  end;
+  {$else}
   if IntegerUsage < INTEGER_REGISTERS then begin
     Registers.Integers[IntegerUsage] := AValue;
     Inc(IntegerUsage);
@@ -144,10 +160,20 @@ begin
     SetLength(Registers.Stack, Length(Registers.Stack) + 1);
     PInt64(@Registers.Stack[High(Registers.Stack)])^ := AValue;
   end;
+  {$endif}
 end;
 
 procedure TTopazXRegisterCaptureManager.AddNatural(AValue: UInt64);
 begin
+  {$if defined(CPUX86_64) and defined(Windows)}
+  if ArgumentUsage < INTEGER_REGISTERS then begin
+    Registers.Integers[ArgumentUsage] := AValue;
+    Inc(ArgumentUsage);
+  end else begin
+    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+    PUInt64(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+  end;
+  {$else}
   if IntegerUsage < INTEGER_REGISTERS then begin
     Registers.Integers[IntegerUsage] := AValue;
     Inc(IntegerUsage);
@@ -155,10 +181,20 @@ begin
     SetLength(Registers.Stack, Length(Registers.Stack) + 1);
     PUInt64(@Registers.Stack[High(Registers.Stack)])^ := AValue;
   end;
+  {$endif}
 end;
 
 procedure TTopazXRegisterCaptureManager.AddFloat(AValue: Double);
 begin
+  {$if defined(CPUX86_64) and defined(Windows)}
+  if ArgumentUsage < FLOAT_REGISTERS then begin
+    Registers.Floats[ArgumentUsage] := AValue;
+    Inc(ArgumentUsage);
+  end else begin
+    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+    PDouble(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+  end;
+  {$else}
   if FloatUsage < FLOAT_REGISTERS then begin
     Registers.Floats[FloatUsage] := AValue;
     Inc(FloatUsage);
@@ -166,20 +202,117 @@ begin
     SetLength(Registers.Stack, Length(Registers.Stack) + 1);
     PDouble(@Registers.Stack[High(Registers.Stack)])^ := AValue;
   end;
+  {$endif}
 end;
 
-procedure TTopazXRegisterCaptureManager.AddRecord(AValue: TByteArray; ASize:
-  SizeInt);
+procedure TTopazXRegisterCaptureManager.AddRecord(AValue: Pointer; ASize:
+  SizeInt; AFloatMask, AHFAElementSize, AHFAElementCount: Byte);
 var
   sv: PtrUInt = 0;
+  Offset, ChunkSize, CopyIndex, IntegerCount, FloatCount, I: SizeInt;
+
+  procedure AddRecordChunksToStack;
+  begin
+    Offset := 0;
+    while Offset < ASize do begin
+      sv := 0;
+      ChunkSize := Min(SizeOf(sv), ASize - Offset);
+      Move((PByte(AValue) + Offset)^, sv, ChunkSize);
+      SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+      Registers.Stack[High(Registers.Stack)] := Pointer(sv);
+      Inc(Offset, ChunkSize);
+    end;
+  end;
+
+  procedure AddIndirectRecord;
+  begin
+    SetLength(RecordCopies, Length(RecordCopies) + 1);
+    CopyIndex := High(RecordCopies);
+    SetLength(RecordCopies[CopyIndex], ASize);
+    if ASize > 0 then
+      Move(AValue^, RecordCopies[CopyIndex][0], ASize);
+    if ASize > 0 then
+      AddPointer(@RecordCopies[CopyIndex][0])
+    else
+      AddPointer(nil);
+  end;
+
 begin
-  if ASize < PTR_SIZE then begin
-    Move(AValue[0], sv, ASize);
-    AddNatural(sv);
-  end else if Length(AValue) > 0 then
-    AddPointer(@AValue[0])
-  else
+  if ASize < 1 then
+    exit;
+
+  if not Assigned(AValue) then begin
     AddPointer(nil);
+    exit;
+  end;
+
+  {$if defined(CPUX86_64) and defined(Windows)}
+  if ASize in [1, 2, 4, 8] then begin
+    Move(AValue^, sv, ASize);
+    AddNatural(sv);
+  end else
+    AddIndirectRecord;
+  {$elseif defined(CPUX86_64)}
+  if ASize <= PTR_SIZE * 2 then begin
+    IntegerCount := 0;
+    FloatCount := 0;
+    for Offset := 0 to (ASize - 1) div PTR_SIZE do
+      if (AFloatMask and (1 shl Offset)) <> 0 then
+        Inc(FloatCount)
+      else
+        Inc(IntegerCount);
+
+    if (IntegerUsage + IntegerCount <= INTEGER_REGISTERS) and
+       (FloatUsage + FloatCount <= FLOAT_REGISTERS) then begin
+      Offset := 0;
+      while Offset < ASize do begin
+        sv := 0;
+        ChunkSize := Min(SizeOf(sv), ASize - Offset);
+        Move((PByte(AValue) + Offset)^, sv, ChunkSize);
+        if (AFloatMask and (1 shl (Offset div PTR_SIZE))) <> 0 then begin
+          Move(sv, Registers.Floats[FloatUsage], SizeOf(sv));
+          Inc(FloatUsage);
+        end else
+          AddNatural(sv);
+        Inc(Offset, ChunkSize);
+      end;
+    end else
+      AddRecordChunksToStack;
+  end else
+    AddRecordChunksToStack;
+  {$elseif defined(CPUAARCH64)}
+  if (AHFAElementSize > 0) and (AHFAElementCount > 0) and
+     (AHFAElementCount <= 4) then begin
+    if FloatUsage + AHFAElementCount <= FLOAT_REGISTERS then
+      for I := 0 to AHFAElementCount - 1 do begin
+        sv := 0;
+        Move((PByte(AValue) + I * AHFAElementSize)^, sv, AHFAElementSize);
+        Move(sv, Registers.Floats[FloatUsage], SizeOf(sv));
+        Inc(FloatUsage);
+      end
+    else
+      AddRecordChunksToStack;
+  end else if ASize <= PTR_SIZE * 2 then begin
+    if IntegerUsage + (ASize + PTR_SIZE - 1) div PTR_SIZE <= INTEGER_REGISTERS then begin
+      Offset := 0;
+      while Offset < ASize do begin
+        sv := 0;
+        ChunkSize := Min(SizeOf(sv), ASize - Offset);
+        Move((PByte(AValue) + Offset)^, sv, ChunkSize);
+        AddNatural(sv);
+        Inc(Offset, ChunkSize);
+      end;
+    end else
+      AddRecordChunksToStack;
+  end else
+    AddIndirectRecord;
+  {$else}
+  if ASize <= PTR_SIZE then begin
+    Move(AValue^, sv, ASize);
+    AddNatural(sv);
+  end else
+    AddIndirectRecord;
+  {$endif}
 end;
 
 procedure TTopazXRegisterCaptureManager.AddPointer(AValue: Pointer);
@@ -315,6 +448,8 @@ asm
   // store result
   mov QWORD PTR [r12], rax
   movsd QWORD PTR [r12 + 8], xmm0
+  mov QWORD PTR [r12 + 16], rdx
+  movsd QWORD PTR [r12 + 24], xmm1
 
   // finish sf
   pop  r13
@@ -394,6 +529,10 @@ asm
   // store result
   str x0, [x20]
   str d0, [x20, #8]
+  str x1, [x20, #16]
+  str d1, [x20, #24]
+  str d2, [x20, #32]
+  str d3, [x20, #40]
 
   // restore stack
   add sp, sp, x23
@@ -482,7 +621,10 @@ begin
           {$endif}
           cmanager.AddFloat(PCurrency(AInfo.Parameters[i].Value)^);
         okRecord, okUnion:
-          cmanager.AddRecord(AInfo.Parameters[i].Value, AInfo.Parameters[i].Size);
+          cmanager.AddRecord(AInfo.Parameters[i].Value,
+            AInfo.Parameters[i].Size, AInfo.Parameters[i].RecordFloatMask,
+            AInfo.Parameters[i].RecordHFAElementSize,
+            AInfo.Parameters[i].RecordHFAElementCount);
         okRange:
           case (AInfo.Parameters[i].Flags and 30) of
             tefpIntegerRange:
@@ -522,7 +664,8 @@ begin
           okPWideChar:
             StrDispose(PWideChar(AInfo.Parameters[i].Value));
           okArray:
-            ; // todo
+            if Assigned(AInfo.Parameters[i].Value) then
+              FreeMem(AInfo.Parameters[i].Value);
           else Finalize(AInfo.Parameters[i].Value);
         end;
     end;
@@ -536,4 +679,3 @@ begin
 end;
 
 end.
-

@@ -277,6 +277,8 @@ type
     function CreateObjectBoolean(AValue: Boolean): Pointer; virtual;
     function CreateRecordField(AName: UnicodeString; AType: Pointer; ASize: SizeInt): Pointer; virtual; overload;
     function CreateRecordField(AName: UnicodeString; ASubFields: array of Pointer): Pointer; virtual; overload;
+    function CreateRecordField(AName: UnicodeString; ASubFields: array of Pointer;
+      AIsUnion: Boolean): Pointer; virtual; overload;
     function RetrieveNilObject: Pointer; virtual;
 
     procedure HandleBreakpoint(AState: Pointer); virtual;
@@ -1016,6 +1018,12 @@ function TTopazVirtualMachineBase.CreateRecordField(AName: UnicodeString;
   ASubFields: array of Pointer): Pointer;
 begin
   Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateRecordField(AName: UnicodeString;
+  ASubFields: array of Pointer; AIsUnion: Boolean): Pointer;
+begin
+  Result := CreateRecordField(AName, ASubFields);
 end;
 
 function TTopazVirtualMachineBase.RetrieveNilObject: Pointer;

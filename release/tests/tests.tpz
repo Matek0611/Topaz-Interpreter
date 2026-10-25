@@ -1,55 +1,92 @@
-use Topaz.Core.Diagnostics(*);
+use Core.Diagnostics(*);
+
+type Proc = event function();
+type ScaleFunc = event function (n: Double): Double;
+
+function MakeScale(factor: Double): ScaleFunc;
+  Result := ^function (n: Double): Double =>
+    Result := n * factor;
+end;
+
+var CallbackCalls := 0;
+function CountCallback();
+  CallbackCalls += 1;
+end;
 
 {**
 * Topaz Language Features Test Function
 *}
-procedure Test(const AName: UnicodeString; const AFunc: Delegate);
-begin
-  System.WriteLine(AName + "\n${'-' * AName.Length()}\n");
+function Test(const AName: UnicodeString, const AFunc: Proc);
+  PrintLine(AName + "\n--------------------\n");
   AFunc();
-  System.WriteLine();
+  PrintLine();
 end;
 
 
 Test('Variables & Constants',
-  procedure();
-  begin
+  ^function();
     var a: TinyNatural := -1;
     const b: Integer := a ** 2;
 
-    System.WriteLine("a = ${a}\nb = ${b}");
+    PrintLine("a = ${a}\nb = ${b}");
 
     AssertFalse(a = -1, '"a" must be positive!');
     AssertTrue((b > 0) and (b mod a = 0), '"b" is invalid.');
   end
 );
 
+Test('Callback FunctionType',
+  ^function();
+    const voidPointer := FunctionType(nil)(CountCallback);
+    voidPointer();
+    AssertTrue(CallbackCalls = 2,
+      'A void function callback should be callable from Topaz.');
+
+    function DoubleValue(value: Double): Double;
+      Result := value * 2;
+    end;
+
+    const functionPointer := FunctionType(Double, Double)(DoubleValue);
+    AssertTrue(functionPointer(4.0) = 8.0,
+      'FunctionType should accept a function keyword callback.');
+    const nativePointer: Pointer := functionPointer;
+    AssertTrue(nativePointer <> nil,
+      'A configured function should convert to a native Pointer.');
+
+    const callback := MakeScale(2.0);
+    const callbackPointer := FunctionType(Double, Double)(callback);
+    AssertTrue(callbackPointer(4.0) = 8.0,
+      'FunctionType should continue to accept event callbacks.');
+  end
+);
+
 Test('String Interpolation',
-  procedure();
-  begin
+  ^function();
     const x := 5.25;
-    System.WriteLine("If x = ${x + 4}, then x^2 + 2x - 5 <> ${x**2 + 2*x - 5}.");
+    PrintLine("If x = ${x + 4}, then x^2 + 2x - 5 <> ${x**2 + 2*x - 5}.");
 
     AssertTrue(x = 5.25, '"x" should be equal to 5.25!');
   end
 );
 
 Test('Single Recursion - Factorial',
-  procedure();
-  begin
-    const fact := function (n: Double): Double =>
+  ^function();
+    const fact := ^function (n: Double): Double =>
       inline if n then Result := n * fact(n-1) else Result := 1;
 
     const v := fact(100);
-    System.WriteLine("100! = ${v}");
+    PrintLine("100! = ${v}");
 
     AssertTrue(v > 10.0**157, 'Invalid factorial value.');
+
+    const scale := MakeScale(3);
+    AssertTrue(scale(7) = 21,
+      'A returned closure should retain its enclosing function locals.');
   end
 );
 
 Test('Nil Coalescing & Inline If',
-  procedure();
-  begin
+  ^function();
     var sideEffects := 0;
 
     const nonNil := 7 ?? (sideEffects := sideEffects + 1);
@@ -68,11 +105,43 @@ Test('Nil Coalescing & Inline If',
   end
 );
 
+Test('Records and Unions',
+  ^function();
+    type TestRecord = record ((X, Y): Integer);
+    var first, second: TestRecord;
+
+    first.X := 7;
+    first.Y := first.X + 5;
+    AssertTrue(first.X = 7, 'Record field assignment should persist.');
+    AssertTrue(first.Y = 12, 'Record field reads should use the stored value.');
+    AssertTrue(second.X = 0, 'Record variables should have independent storage.');
+
+    type TestUnion = union (Number: LongInteger, Flag: Boolean);
+    var overlay := TestUnion();
+    overlay.Number := 4294967297;
+    AssertTrue(overlay.Flag, 'Union fields should share their storage.');
+    overlay.Flag := False;
+    AssertTrue(overlay.Number = 4294967296,
+      'Union writes should update the shared storage.');
+
+    type NestedRecord = record (Inner: record (Value: Integer););
+    var nested := NestedRecord();
+    nested.Inner.Value := 23;
+    AssertTrue(nested.Inner.Value = 23,
+      'Nested record views should read and write parent storage.');
+
+    type NestedUnionRecord = record
+      (Payload: union (Number: LongInteger; Flag: Boolean););
+    var nestedUnion := NestedUnionRecord();
+    nestedUnion.Payload.Number := 4294967297;
+    AssertTrue(nestedUnion.Payload.Flag,
+      'Nested union fields should overlay their parent storage.');
+  end
+);
+
 Test('Double Recursion - Fibonacci',
-  procedure();
-  begin
+  ^function();
     function fib(n: Natural): Natural;
-    begin
       if n < 1 then
         Result := 0
       else if n <= 2 then
@@ -82,7 +151,7 @@ Test('Double Recursion - Fibonacci',
     end;
 
     const v := fib(20);
-    System.WriteLine("F_20 = ${v}");
+    PrintLine("F_20 = ${v}");
 
     AssertTrue(v = 6765, 'Invalid Fibonacci function result.');
   end

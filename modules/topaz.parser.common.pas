@@ -412,6 +412,8 @@ begin
   if not Assigned(AElement) then exit;
 
   AElement.FAttributes := SafeClone(FAttributes);
+  AElement.FStartPos := FStartPos;
+  AElement.FEndPos := FEndPos;
 end;
 
 constructor TTopazAbstractElement.Create;

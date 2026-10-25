@@ -678,7 +678,7 @@ begin
 
   FIdentifier := AIdentifier;
 
-  SetPos(FIdentifier.StartPos, FIdentifier.EndPos);
+  SetPos(AElement.StartPos, FIdentifier.EndPos);
 end;
 
 destructor TTopazRetrieveExpression.Destroy;
@@ -846,8 +846,7 @@ begin
   FRightBracket := ARight;
   FElements := AElements;
 
-  if Assigned(FElements) then
-    SetPos(FElements.StartPos, FElements.EndPos);
+  SetPos(ALeft.StartPos, ARight.EndPos);
 end;
 
 destructor TTopazListExpression.Destroy;
@@ -1254,7 +1253,6 @@ begin
   FArrayName := AArrayName;
 
   SetPos(FArrayName.StartPos, FArrayName.EndPos);
-  FArrayName.StartPos.Index -= 2;
 end;
 
 function TTopazArraySpreadExpression.AsString: TTopazSourceString;

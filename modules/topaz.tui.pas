@@ -10730,9 +10730,11 @@ end;
 procedure TTUIFileDialog.AcceptSelection(Sender: TObject);
 var
   Selected: SizeInt;
+  i: SizeInt;
   Candidate: UnicodeString;
   ScriptEditor: TTUIMultiScriptEditor;
   NewEditor: TTUISourceCodeEditor;
+  ScriptIndex: SizeInt;
 begin
   Selected := FFileList.SelectedIndex;
   if (Selected >= 0) and (Selected < Length(FEntries)) and
@@ -10783,26 +10785,41 @@ begin
       end;
       ScriptEditor := ScriptContainerForMemo(FEditor);
       if Assigned(ScriptEditor) then begin
-        NewEditor := ScriptEditor.AddScript(ExtractFileName(Candidate));
-        if not Assigned(NewEditor) then
-          raise Exception.Create('Unable to open file in a new tab.');
-        try
-          if FEditor is TTUISourceCodeEditor then begin
-            NewEditor.ShowLineNumbers :=
-              TTUISourceCodeEditor(FEditor).ShowLineNumbers;
-            NewEditor.ShowSyntaxHighlighting :=
-              TTUISourceCodeEditor(FEditor).ShowSyntaxHighlighting;
-            NewEditor.ShowStatusBar :=
-              TTUISourceCodeEditor(FEditor).ShowStatusBar;
+        ScriptIndex := -1;
+        if (FEditor.FileName = '') and not FEditor.Modified and
+          (FEditor.Text = '') then
+          for i := 0 to ScriptEditor.TabCount - 1 do
+            if ScriptEditor.Scripts[i] = FEditor then begin
+              ScriptIndex := i;
+              Break;
+            end;
+        if (ScriptIndex >= 0) and (ScriptIndex < ScriptEditor.TabCount) then begin
+          FEditor.LoadFromFile(Candidate);
+          ScriptEditor.SetTabCaption(ScriptIndex, ExtractFileName(Candidate));
+          FEditor.SetFocused(True);
+          FPreviousFocus := FEditor;
+        end else begin
+          NewEditor := ScriptEditor.AddScript(ExtractFileName(Candidate));
+          if not Assigned(NewEditor) then
+            raise Exception.Create('Unable to open file in a new tab.');
+          try
+            if FEditor is TTUISourceCodeEditor then begin
+              NewEditor.ShowLineNumbers :=
+                TTUISourceCodeEditor(FEditor).ShowLineNumbers;
+              NewEditor.ShowSyntaxHighlighting :=
+                TTUISourceCodeEditor(FEditor).ShowSyntaxHighlighting;
+              NewEditor.ShowStatusBar :=
+                TTUISourceCodeEditor(FEditor).ShowStatusBar;
+            end;
+            NewEditor.LoadFromFile(Candidate);
+          except
+            ScriptEditor.RemoveScript(ScriptEditor.TabCount - 1);
+            raise;
           end;
-          NewEditor.LoadFromFile(Candidate);
-        except
-          ScriptEditor.RemoveScript(ScriptEditor.TabCount - 1);
-          raise;
+          NewEditor.ClearChildFocus;
+          NewEditor.SetFocused(True);
+          FPreviousFocus := NewEditor;
         end;
-        NewEditor.ClearChildFocus;
-        NewEditor.SetFocused(True);
-        FPreviousFocus := NewEditor;
       end else
         FEditor.LoadFromFile(Candidate);
     end;

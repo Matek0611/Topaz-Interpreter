@@ -1,0 +1,17 @@
+@External('user32')
+function EnumWindows(callback: Pointer, lParam: LongInteger): Integer;
+
+var windowCount := 0;
+
+function VisitWindow(hwnd: Pointer, data: LongInteger): Integer;
+  windowCount += 1;
+  Result := 1;
+end;
+
+const callbackPointer :=
+  FunctionType(Integer, Pointer, LongInteger)(VisitWindow);
+
+const success := EnumWindows(callbackPointer, 0);
+
+PrintLine('Windows visited: ', windowCount);
+PrintLine('EnumWindows succeeded: ', success);

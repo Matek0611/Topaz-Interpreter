@@ -358,7 +358,8 @@ begin
     DoRaiseExecMemoryError(UnicodeFormat('Arena.Windows.CreateFileMapping(%d)', [GetLastOSError]));
 
   AArena.WriteBasePtr := MapViewOfFile(AArena.MappingHandle, FILE_MAP_WRITE, 0, 0, AArena.Size);
-  AArena.ExecBasePtr := MapViewOfFile(AArena.MappingHandle, FILE_MAP_EXECUTE, 0, 0, AArena.Size);
+  AArena.ExecBasePtr := MapViewOfFile(AArena.MappingHandle,
+    FILE_MAP_READ or FILE_MAP_EXECUTE, 0, 0, AArena.Size);
   {$elseif defined(Darwin)}
   Task := mach_task_self;
   Res := vm_allocate(Task, AArena.WriteAddr, AArena.Size, VM_FLAGS_ANYWHERE);
@@ -426,7 +427,8 @@ begin
     DoRaiseExecMemoryError(UnicodeFormat('Page.Windows.CreateFileMapping(%d)', [GetLastOSError]));
 
   APage.WriteBasePtr := MapViewOfFile(APage.MappingHandle, FILE_MAP_WRITE, 0, 0, TOPAZ_TRAMPOLINE_PAGE_SIZE);
-  APage.ExecBasePtr := MapViewOfFile(APage.MappingHandle, FILE_MAP_EXECUTE, 0, 0, TOPAZ_TRAMPOLINE_PAGE_SIZE);
+  APage.ExecBasePtr := MapViewOfFile(APage.MappingHandle,
+    FILE_MAP_READ or FILE_MAP_EXECUTE, 0, 0, TOPAZ_TRAMPOLINE_PAGE_SIZE);
   {$elseif defined(Darwin)}
   Task := mach_task_self;
   Res := vm_allocate(Task, APage.WriteAddr, TOPAZ_TRAMPOLINE_PAGE_SIZE, VM_FLAGS_ANYWHERE);
@@ -778,4 +780,3 @@ finalization
     MemMgr.Free;
 
 end.
-

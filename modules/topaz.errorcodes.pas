@@ -263,7 +263,7 @@ begin
   TopazHelpInfo[19] := 'file';
   TopazHelpInfo[20] := 'Disassembles the compiled Topaz source code and writes it to file (when a file path is given) or displays it to the console (otherwise).';
   TopazHelpInfo[21] := 'module file';
-  TopazHelpInfo[22] := 'Opens the specified module source file in a new editor tab when the terminal IDE is launched.';
+  TopazHelpInfo[22] := 'Opens the specified module source file in the terminal IDE.';
   TopazHelpInfo[23] := '0-4';
   TopazHelpInfo[24] := 'Sets bytecode optimization level: 0 disables optimization, 1-4 enables the optimizations.';
 

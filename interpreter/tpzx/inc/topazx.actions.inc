@@ -331,7 +331,7 @@ function ActionFileOpen(AObject: TObject): Boolean;
 var
   Editor: TTUISourceCodeEditor;
 begin
-  Editor := ActiveTUIEditor;
+  Editor := Application.EnsureActiveTUIEditor;
   Result := Assigned(Editor);
   if Result then
     ShowTUIFileDialog(Editor, False);
