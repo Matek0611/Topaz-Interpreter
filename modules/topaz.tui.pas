@@ -1472,6 +1472,8 @@ type
     FInputParseState: TTUITerminalInputParseState;
     FInputCSIParams: array[0..3] of Integer;
     FInputCSIParamCount: Integer;
+    FInputCSIKeySubParam: Integer;
+    FInputCSIShiftedKey: Integer;
     FCursorPosition: TPoint;
     FMousePosition: TPoint;
     FSurface: TTUISurface;
@@ -1587,6 +1589,8 @@ uses
   Topaz.SourceUtils, Topaz.Lexer, Topaz.ErrorCodes;
 
 const
+  TUIKeyHome = #$F705;
+  TUIKeyEnd = #$F706;
   TUIKeyDelete = #$F704;
   TUIKeyF10 = #$F70A;
   InvisibleRect: TRect = (Left: -1; Top: -1; Right: -1; Bottom: -1);
@@ -3712,8 +3716,8 @@ end;
 
 function TTUITextBox.IsHandledKey(AKey: UnicodeChar): Boolean;
 begin
-  Result := (AKey = #8) or (AKey = #13) or (AKey = #35) or
-    (AKey = #36) or (AKey = TUIKeyDelete) or (AKey = #127) or
+  Result := (AKey = #8) or (AKey = #13) or (AKey = TUIKeyEnd) or
+    (AKey = TUIKeyHome) or (AKey = TUIKeyDelete) or (AKey = #127) or
     (AKey = #$F702) or (AKey = #$F703) or
     (Ord(AKey) >= 32);
 end;
@@ -3728,7 +3732,7 @@ begin
     Exit;
   end;
   IsNavigation := (AKey = #$F702) or (AKey = #$F703) or
-    (AKey = #35) or (AKey = #36);
+    (AKey = TUIKeyEnd) or (AKey = TUIKeyHome);
   if IsNavigation then begin
     if (ssShift in AShiftState) and not FSelectionActive then begin
       FSelectionStart := FCaret;
@@ -3737,7 +3741,7 @@ begin
       if HasSelection then begin
         StartAt := Min(FSelectionStart, FCaret);
         EndAt := Max(FSelectionStart, FCaret);
-        if (AKey = #$F703) or (AKey = #36) then
+        if (AKey = #$F703) or (AKey = TUIKeyHome) then
           FCaret := StartAt
         else
           FCaret := EndAt;
@@ -3748,8 +3752,8 @@ begin
     case AKey of
       #$F703: FCaret := Max(0, FCaret - 1);
       #$F702: FCaret := Min(Length(FText), FCaret + 1);
-      #35: FCaret := Length(FText);
-      #36: FCaret := 0;
+      TUIKeyEnd: FCaret := Length(FText);
+      TUIKeyHome: FCaret := 0;
     end;
     Invalidate;
     Exit;
@@ -4152,7 +4156,8 @@ begin
   Result := (AKey = #1) or (AKey = #8) or (AKey = #10) or (AKey = #13) or
     (AKey = TUIKeyDelete) or (AKey = #127) or
     (AKey = #$F700) or (AKey = #$F701) or
-    (AKey = #$F702) or (AKey = #$F703) or (AKey = #35) or (AKey = #36) or
+    (AKey = #$F702) or (AKey = #$F703) or
+    (AKey = TUIKeyEnd) or (AKey = TUIKeyHome) or
     (Ord(AKey) >= 32);
 end;
 
@@ -4163,7 +4168,8 @@ var
   IsNavigation, ReplacedSelection: Boolean;
 begin
   if FReadOnly and not ((AKey = #$F700) or (AKey = #$F701) or
-    (AKey = #$F702) or (AKey = #$F703) or (AKey = #35) or (AKey = #36)) then
+    (AKey = #$F702) or (AKey = #$F703) or
+    (AKey = TUIKeyEnd) or (AKey = TUIKeyHome)) then
     exit;
   ReplacedSelection := False;
   if AKey = #1 then begin
@@ -4174,10 +4180,10 @@ begin
     FSelectionActive := True;
   end else begin
     IsNavigation := (AKey = #$F700) or (AKey = #$F701) or
-      (AKey = #$F702) or (AKey = #$F703) or (AKey = #35) or
-      (AKey = #36);
+      (AKey = #$F702) or (AKey = #$F703) or
+      (AKey = TUIKeyEnd) or (AKey = TUIKeyHome);
     if IsNavigation and HasSelection and not (ssShift in AShiftState) then begin
-      if (AKey = #$F703) or (AKey = #36) then begin
+      if (AKey = #$F703) or (AKey = TUIKeyHome) then begin
         StartX := FSelectionX;
         StartY := FSelectionY;
         EndX := FCaretX;
@@ -4188,7 +4194,7 @@ begin
         end;
         FCaretX := StartX;
         FCaretY := StartY;
-      end else if (AKey = #$F702) or (AKey = #35) then begin
+      end else if (AKey = #$F702) or (AKey = TUIKeyEnd) then begin
         StartX := FSelectionX;
         StartY := FSelectionY;
         EndX := FCaretX;
@@ -4300,9 +4306,9 @@ begin
         Inc(FCaretY);
         FCaretX := 0;
       end;
-    #35:
+    TUIKeyEnd:
       FCaretX := Length(FLines[FCaretY]);
-    #36:
+    TUIKeyHome:
       FCaretX := 0;
   else
     if Ord(AKey) >= 32 then begin
@@ -4990,7 +4996,7 @@ end;
 
 function TTUISourceCodeEditor.IsHandledKey(AKey: UnicodeChar): Boolean;
 begin
-  Result := (AKey = #9) or (AKey = #35) or (AKey = #36) or
+  Result := (AKey = #9) or (AKey = TUIKeyEnd) or (AKey = TUIKeyHome) or
     (AKey = TUIKeyDelete) or inherited IsHandledKey(AKey);
 end;
 
@@ -5177,7 +5183,7 @@ begin
       else
         IndentSelection;
     end;
-    #35, #36:
+    TUIKeyEnd, TUIKeyHome:
       inherited HandleKey(AKey, AShiftState);
     TUIKeyDelete: begin
       if HasSelection then
@@ -5223,7 +5229,7 @@ begin
   FScrollOffset := EnsureRange(FScrollOffset, 0, GetVerticalScrollRange);
   FHorizontalOffset := EnsureRange(FHorizontalOffset, 0,
     GetHorizontalScrollRange);
-  if AKey in [#35, #36] then
+  if (AKey = TUIKeyEnd) or (AKey = TUIKeyHome) then
     Invalidate;
 end;
 
@@ -8901,7 +8907,7 @@ begin
         CurrentIndex := i;
         break;
       end;
-    if CurrentIndex >= 0 then begin
+    if (CurrentIndex >= 0) and (CurrentIndex < Length(FWindows)) then begin
       System.Delete(FWindows, CurrentIndex, 1);
       SetLength(FWindows, Length(FWindows) + 1);
       FWindows[High(FWindows)] := AWindow;
@@ -12412,16 +12418,19 @@ var
     FInputCSIParams[2] := 0;
     FInputCSIParams[3] := 0;
     FInputCSIParamCount := 0;
+    FInputCSIKeySubParam := 0;
+    FInputCSIShiftedKey := 0;
   end;
 
-  function GetCSIShiftState: TShiftState;
+  function GetCSIShiftState(AParamIndex: Integer): TShiftState;
   var
     Modifier: Integer;
   begin
     Result := [];
-    if FInputCSIParamCount = 0 then
+    if (FInputCSIParamCount = 0) or (AParamIndex < 0) or
+      (AParamIndex > FInputCSIParamCount) then
       exit;
-    Modifier := FInputCSIParams[FInputCSIParamCount] - 1;
+    Modifier := FInputCSIParams[AParamIndex] - 1;
     if (Modifier and 1) <> 0 then
       Include(Result, ssShift);
     if (Modifier and 2) <> 0 then
@@ -12478,16 +12487,28 @@ begin
             continue;
           end;
 
-          if (C >= '0') and (C <= '9') then
-          begin
-            FInputCSIParams[FInputCSIParamCount] :=
-              FInputCSIParams[FInputCSIParamCount] * 10 + (Ord(C) - 48);
+          if C = ':' then begin
+            if (FInputCSIParamCount = 0) and
+              (FInputCSIKeySubParam < 2) then
+              Inc(FInputCSIKeySubParam);
+            continue;
+          end;
+
+          if (C >= '0') and (C <= '9') then begin
+            if (FInputCSIParamCount = 0) and
+              (FInputCSIKeySubParam = 1) then
+              FInputCSIShiftedKey := FInputCSIShiftedKey * 10 +
+                (Ord(C) - 48)
+            else if FInputCSIKeySubParam <> 2 then
+              FInputCSIParams[FInputCSIParamCount] :=
+                FInputCSIParams[FInputCSIParamCount] * 10 + (Ord(C) - 48);
             continue;
           end;
 
           if C = ';' then begin
             if FInputCSIParamCount < 2 then
               Inc(FInputCSIParamCount);
+            FInputCSIKeySubParam := 0;
             continue;
           end;
 
@@ -12498,7 +12519,7 @@ begin
             'A', 'B', 'C', 'D':
               begin
                 Event.Kind := teKeyPressed;
-                Event.ShiftState := GetCSIShiftState;
+                Event.ShiftState := GetCSIShiftState(FInputCSIParamCount);
 
                 case C of
                   'A': Event.Key := #$F700;
@@ -12512,11 +12533,11 @@ begin
             'H', 'F':
               begin
                 Event.Kind := teKeyPressed;
-                Event.ShiftState := GetCSIShiftState;
+                Event.ShiftState := GetCSIShiftState(FInputCSIParamCount);
                 if C = 'H' then
-                  Event.Key := #36
+                  Event.Key := TUIKeyHome
                 else
-                  Event.Key := #35;
+                  Event.Key := TUIKeyEnd;
                 PushEvent(Event);
               end;
             'Z':
@@ -12529,20 +12550,43 @@ begin
             '~':
               begin
                 Event.Kind := teKeyPressed;
-                Event.ShiftState := GetCSIShiftState;
+                Event.ShiftState := GetCSIShiftState(FInputCSIParamCount);
 
-                case FInputCSIParams[0] of
-                  1, 7: Event.Key := #36;
-                  4, 8: Event.Key := #35;
-                  2: Event.Key := #45;
-                  3: Event.Key := TUIKeyDelete;
-                  21: Event.Key := TUIKeyF10;
-                  5: Event.Key := #33;
-                  6: Event.Key := #34;
-                  11..20, 22..24:
-                    Event.Key := Chr(112 + (FInputCSIParams[0] - 11));
+                if (FInputCSIParams[0] = 27) and
+                  (FInputCSIParamCount >= 2) then begin
+                  if (FInputCSIParams[2] >= 32) and
+                    (FInputCSIParams[2] <= $FFFF) then begin
+                    Event.Key := UnicodeChar(FInputCSIParams[2]);
+                    Event.ShiftState := GetCSIShiftState(1);
+                    PushEvent(Event);
+                  end;
+                end else begin
+                  case FInputCSIParams[0] of
+                    1, 7: Event.Key := TUIKeyHome;
+                    4, 8: Event.Key := TUIKeyEnd;
+                    2: Event.Key := #45;
+                    3: Event.Key := TUIKeyDelete;
+                    21: Event.Key := TUIKeyF10;
+                    5: Event.Key := #33;
+                    6: Event.Key := #34;
+                    11..20, 22..24:
+                      Event.Key := Chr(112 + (FInputCSIParams[0] - 11));
+                  end;
+
+                  PushEvent(Event);
                 end;
-
+              end;
+            'u':
+              if (FInputCSIParams[0] >= 32) and
+                (FInputCSIParams[0] <= $FFFF) then begin
+                Event.Kind := teKeyPressed;
+                if (FInputCSIShiftedKey >= 32) and
+                  (FInputCSIShiftedKey <= $FFFF) and
+                  (ssShift in GetCSIShiftState(1)) then
+                  Event.Key := UnicodeChar(FInputCSIShiftedKey)
+                else
+                  Event.Key := UnicodeChar(FInputCSIParams[0]);
+                Event.ShiftState := GetCSIShiftState(1);
                 PushEvent(Event);
               end;
             'M', 'm':
@@ -12648,6 +12692,8 @@ begin
   FInputCSIParams[2] := 0;
   FInputCSIParams[3] := 0;
   FInputCSIParamCount := 0;
+  FInputCSIKeySubParam := 0;
+  FInputCSIShiftedKey := 0;
   FScreen := TTUIScreen.Create(Self);
   FRawMode.Init;
 

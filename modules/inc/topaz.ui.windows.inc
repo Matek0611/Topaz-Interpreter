@@ -8638,7 +8638,7 @@ begin
   if wupTitle in AParts then
     UpdateTitle;
 
-  if wupTitlebarColor in AParts then
+  if [wupTitlebarColor, wupBorderColor, wupBorderVisibility] * AParts <> [] then
     UpdateTitlebarColor;
 
   if wupTopmost in AParts then

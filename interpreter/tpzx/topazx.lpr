@@ -365,6 +365,7 @@ begin
 
     finally
       if VM.LastError.Occured then begin
+        WriteLn(StdErr, 'DBGERR ', VM.LastError.Message);
         if VM.LastError.Kind = ETopazExit then
           Terminate(VM.LastError.Code)
         else
@@ -389,7 +390,7 @@ var
       AddAction(TTUIAction.Create(TTUIStrings.&File.SaveAll, 'File.SaveAll', @ActionFileSaveAll, KeyToShortcut(Ord('S'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}, ssAlt]), @ActionCanSaveAll));
       AddAction(TTUIAction.Create(TTUIStrings.&File.Open, 'File.Open', @ActionFileOpen, KeyToShortcut(Ord('O'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])));
       AddAction(TTUIAction.Create(TTUIStrings.&File.Settings, 'File.Settings', @ActionFileSettings));
-      AddAction(TTUIAction.Create(TTUIStrings.&File.&Exit, 'File.Exit', @ActionFileExit, KeyToShortcut($79, [])));
+      AddAction(TTUIAction.Create(TTUIStrings.&File.&Exit, 'File.Exit', @ActionFileExit, KeyToShortcut(Ord('Q'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}])));
 
       AddAction(TTUIAction.Create(TTUIStrings.Edit.Copy, 'Edit.Copy', @ActionEdit, KeyToShortcut(Ord('C'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}]), @ActionCanEdit));
       AddAction(TTUIAction.Create(TTUIStrings.Edit.Cut, 'Edit.Cut', @ActionEdit, KeyToShortcut(Ord('X'), [{$ifdef Darwin}ssMeta{$else}ssCtrl{$endif}]), @ActionCanEdit));

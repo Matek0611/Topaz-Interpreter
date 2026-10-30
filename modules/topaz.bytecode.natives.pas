@@ -13,7 +13,7 @@ unit Topaz.ByteCode.Natives;
 interface
 
 uses
-  Classes, SysUtils, Character, Math,
+  Classes, SysUtils, Character, Math, TypInfo,
   {$if defined(Windows)}
   Windows, Signals,
   {$elseif defined(Unix)}
@@ -2247,14 +2247,14 @@ begin
 
     Obj := ValueMap.Entries[I].Value;
 
-    case UnicodeString(ValueMap.Entries[I].Key.Data) of
-      'Visible':
+    case TopazLowerCase(UnicodeString(ValueMap.Entries[I].Key.Data)) of
+      'visible':
         if AdjustValue(VM.BasicTypeByKind(okBoolean)) then
           Wnd^.Titlebar.Visible := Boolean(Obj.Data^);
-      'Color':
+      'color':
       if AdjustValue(TypColor) then
         Wnd^.Titlebar.Color := Int64(Obj.Data^);
-      'Buttons':
+      'buttons':
       if AdjustValue(VM.BasicTypeByKind(okUnicodeString)) then begin
         BtnsData := UnicodeString(Obj.Data);
         for J := Low(BtnsData) to High(BtnsData) do
@@ -2273,6 +2273,115 @@ begin
   end;
 
   Wnd^.Update(wupTitlebar);
+end;
+
+function GUIWindow_GetBorder(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  TypColor: TTopazXType;
+  Wnd: PTopazUIWindow;
+
+  function NewColor(AColor: TTopazUIColor): TTopazXObject;
+  begin
+    Result := TTopazXObject.New(VM, TypColor);
+    Int64(Result.Data^) := AColor;
+  end;
+
+  function StyleToStr: UnicodeString;
+  begin
+    Result := UnicodeString({%H-}LowerCase(Copy(GetEnumName(
+      TypeInfo(TTopazUIWindowBorderStyle), Integer(Wnd^.Border.Style)), 3)));
+  end;
+
+begin
+  Result := True;
+  TypColor := VM.Modules[TopazGUIHashModule].Types[TopazGUIHashColor];
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+
+  AResult := TTopazXObject.New(VM, TTopazXType(AVM.GetGlobalType(TopazGUIHashPropertyMap)));
+  TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, TTopazXObjectArray.Create(
+    TTopazXObject(VM.CreateObjectUnicode('Visible')), TTopazXObject(VM.CreateObjectBoolean(Wnd^.Border.Visible)),
+    TTopazXObject(VM.CreateObjectUnicode('Color')), NewColor(Wnd^.Border.Color),
+    TTopazXObject(VM.CreateObjectUnicode('Style')), TTopazXObject(VM.CreateObjectUnicode(StyleToStr))
+  ));
+  TTopazXTypeMapData(AResult.TypData).Frozen := True;
+end;
+
+function GUIWindow_SetBorder(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  ValueMap: TTopazXTypeMapData;
+  Obj: TTopazXObject;
+  I, J: SizeInt;
+  StyleData: Integer;
+  TypColor: TTopazXType;
+  Wnd: PTopazUIWindow;
+
+  function AdjustValue(AType: TTopazXType): Boolean;
+  var
+    ObjCasted: TTopazXObject;
+    Typ: TTopazXType;
+
+    procedure PerformCast;
+    begin
+      if Obj.PerformCast(AType, ObjCasted) then
+        Obj := TTopazXObject(TTopazXVirtualMachine(AVM).GC.RetrieveLiteral(ObjCasted));
+    end;
+
+  begin
+    Result := Assigned(Obj);
+
+    if not Result then
+      exit;
+
+    Typ := Obj.Typ.WithoutAlias;
+
+    if Typ.IsAuto then
+      PerformCast
+    else case AType.CompatibileWith(Typ) of
+      tclSimilar:
+        PerformCast;
+      tclDifferent:
+        exit(False);
+    end;
+  end;
+
+begin
+  Result := True;
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+  ValueMap := TTopazXTypeMapData(AArguments[1].TypData);
+  TypColor := VM.Modules[TopazGUIHashModule].Types[TopazGUIHashColor];
+
+  for I := Low(ValueMap.Entries) to High(ValueMap.Entries) do begin
+    if not Assigned(ValueMap.Entries[I].Key) or not Assigned(ValueMap.Entries[I].Value) then
+      continue;
+
+    Obj := ValueMap.Entries[I].Value;
+
+    case TopazLowerCase(UnicodeString(ValueMap.Entries[I].Key.Data)) of
+      'visible':
+        if AdjustValue(VM.BasicTypeByKind(okBoolean)) then begin
+          Wnd^.Border.Visible := Boolean(Obj.Data^);
+          Wnd^.Update([wupBorderVisibility]);
+        end;
+      'color':
+      if AdjustValue(TypColor) then begin
+        Wnd^.Border.Color := Int64(Obj.Data^);
+        Wnd^.Update([wupBorderColor]);
+      end;
+      'style':
+      if AdjustValue(VM.BasicTypeByKind(okUnicodeString)) then begin
+        StyleData := GetEnumValue(TypeInfo(TTopazUIWindowBorderStyle), 'wbs' + UnicodeString(Obj.Data){%H-});
+        if StyleData >= 0 then begin
+          Wnd^.Border.Style := TTopazUIWindowBorderStyle(StyleData);
+          Wnd^.Update([wupBorderStyle]);
+        end;
+      end;
+      else continue;
+    end;
+  end;
 end;
 
 constructor TTopazXTypeGUIWindow.Create(AVM: TTopazXVirtualMachine);
@@ -2481,6 +2590,28 @@ begin
       ),
       TTopazXFunctionInbuiltOverload.Create(
         'SETTITLEBAR', @GUIWindow_SetTitlebar,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            PropMapType, prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'BORDER', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETBORDER', @GUIWindow_GetBorder,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          PropMapType
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETBORDER', @GUIWindow_SetBorder,
         TTopazFunctionPrototype.Create(
           [fpfMethod, fpfPublic, fpfInbuilt],
           nil, 'VALUE',

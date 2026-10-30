@@ -1,0 +1,18 @@
+var values: array of Integer;
+
+values.Resize(4);
+values.Fill(3);
+values.Fill(7, 1, -2);
+PrintLine(values);
+
+values.Insert(2, 9);
+values.Add(11);
+PrintLine(values);
+PrintLine('Out of range: ', values.&Get(99, -1));
+
+values.Remove(-1);
+values.Delete(1, 2);
+PrintLine(values);
+
+values.Clear();
+PrintLine(values);

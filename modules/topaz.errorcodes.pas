@@ -229,7 +229,7 @@ begin
   TopazRuntimeErrorNames[recInvalidLocalParam] := 'Invalid reference (%d, %d) to a local parameter of a native function.';
   TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Stack overflow of arguments passed during existing function calls.';
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'The function could not be called because no suitable overload was found.';
-  TopazRuntimeErrorNames[recFunctionCall] := 'Call to function "%s" resulted in error (%d): %s';
+  TopazRuntimeErrorNames[recFunctionCall] := 'Call to function "%s" resulted in error (%s): %s';
   TopazRuntimeErrorNames[recFunctionCallInside] := 'The call to function "%s" failed.';
   TopazRuntimeErrorNames[recInvalidTypeCast] := 'Invalid "%s" type cast.';
   TopazRuntimeErrorNames[recInvalidPackage] := 'Package "%s" could not be located and loaded.';
@@ -523,7 +523,7 @@ begin
   TopazRuntimeErrorNames[recInvalidLocalParam] := 'Nieprawidłowe odwołanie (%d, %d) do lokalnego parametru natywnej funkcji.';
   TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Przepełnienie stosu argumentów przekazywanych podczas wywoływania dotychczasowych funkcji.';
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'Nie można wywołać funkcji, ponieważ nie odnaleziono jej odpowiedniego przeciążenia.';
-  TopazRuntimeErrorNames[recFunctionCall] := 'Wywołanie funkcji „%s” zakończyło się błędem (%d): %s';
+  TopazRuntimeErrorNames[recFunctionCall] := 'Wywołanie funkcji „%s” zakończyło się błędem (%s): %s';
   TopazRuntimeErrorNames[recFunctionCallInside] := 'Wywołanie funkcji „%s” nie powiodło się.';
   TopazRuntimeErrorNames[recInvalidTypeCast] := 'Nieprawidłowe rzutowanie typu „%s”.';
   TopazRuntimeErrorNames[recInvalidPackage] := 'Nie udało się odnaleźć i załadować pakietu „%s”.';
@@ -581,7 +581,7 @@ begin
     Editor := 'Edytor kodu źródłowego';
     Messages := 'Powiadomienia';
     Output := 'Dane wyjściowe';
-    Debugger := 'Odpluskiwacz';
+    Debugger := 'Odpluskwiacz';
     DebuggerByteCode := 'Kod bajtowy';
     DebuggerVariables := 'Zmienne';
     DebuggerCallStack := 'Stos wywołań';

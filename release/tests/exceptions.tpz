@@ -1,11 +1,11 @@
-use Topaz.Core.Diagnostics(*);
+use Core.Diagnostics(*);
 
 var finallyCount := 0;
 
 try
   1 + 'x';
 except of ERuntimeException:
-  AssertTrue(exception.Message <> '', 'Runtime exceptions should expose Message.');
+  AssertTrue(exception.&Message <> '', 'Runtime exceptions should expose Message.');
 finally
   finallyCount += 1;
 end;
@@ -15,7 +15,7 @@ AssertTrue(finallyCount = 1, 'finally should run after a handled exception.');
 try
   1 + 'x';
 except of Exception:
-  AssertTrue(exception.Message <> '', 'The Exception feature should match runtime exceptions.');
+  AssertTrue(exception.&Message <> '', 'The Exception feature should match runtime exceptions.');
 end;
 
 try
@@ -63,7 +63,6 @@ end;
 AssertTrue(finallyCount = 8, 'raise should run finally before propagating.');
 
 function returnThroughFinally(): integer;
-begin
   try
     exit 42;
   finally

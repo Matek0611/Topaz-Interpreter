@@ -761,7 +761,14 @@ begin
   try
     while not (FCurrent.Kind in [stkEOF, stkEnd]) do begin
       DS := StmtDeclaration(True);
-      if Assigned(DS) and not ((DS.Kind = skExpression) and (TTopazExpressionStatement(DS).Expression.Kind in TopazDummyExpressionStatements)) then  // some expression statements are useless so we don't add them to the AST
+      if not Assigned(DS) then
+        continue;
+
+      if (DS.Kind = skExpression) and
+        (TTopazExpressionStatement(DS).Expression.Kind in
+          TopazDummyExpressionStatements) then
+        DS.Free
+      else
         Result.Add(DS);
     end;
 
@@ -4349,6 +4356,8 @@ function TTopazXEmitter.AnalyzeComplexAssignmentExpression(const AExpr:
 var
   Element: TTopazXEmitterExpressionResult;
   VirtualCode: TTopazXVirtualCode;
+  ArgumentCode: TTopazXVirtualCode;
+  ArgumentResult: TTopazXEmitterExpressionResult;
   Current: TTopazExpression;
   i, ArgCount: SizeInt;
 
@@ -4357,6 +4366,27 @@ var
     AState.PushStoredAsArgument(AAsArg);
     Result := AnalyzeExpression(TTopazComplexAssignmentExpression(AExpr).Value, AState);
     AState.PopStoredAsArgument;
+  end;
+
+  procedure AnalyzeArgument(AArgument: TTopazExpression);
+  begin
+    AState.PushStoredAsArgument(True);
+    ArgumentResult := AnalyzeExpression(AArgument, AState);
+    AState.PopStoredAsArgument;
+
+    if AArgument.Kind.EmitsVarRef then begin
+      ArgumentCode.Reset;
+      ArgumentCode.Instruction := viMov;
+      ArgumentCode.Destination := GetAvailableRegistry(AArgument, AState);
+      ArgumentCode.Modes[msDestination] := rmRegister;
+      ArgumentCode.Source.First := ArgumentResult.Value;
+      ArgumentCode.Modes[msFirstSource] := ArgumentResult.Mode;
+      ArgumentCode.StoredAsArgument := True;
+      UpdateVirtualCodeBreakpoint(ArgumentCode, AArgument);
+      AnalyzeDocPos(AArgument.StartPos, AState);
+      AState.AddVirtualCode(ArgumentCode);
+    end;
+
     Inc(ArgCount);
   end;
 
@@ -4370,13 +4400,10 @@ begin
       Element := AnalyzeExpression(TTopazCallExpression(Current).Callee, AState);
 
       for i := 0 to TTopazPackExpression(TTopazCallExpression(Current).Arguments).Elements.Size - 1 do begin
-        AState.PushStoredAsArgument(True);
-        AnalyzeExpression(TTopazPackExpression(TTopazCallExpression(Current).Arguments).Elements[i], AState);
-        AState.PopStoredAsArgument;
-        Inc(ArgCount);
+        AnalyzeArgument(TTopazPackExpression(TTopazCallExpression(Current).Arguments).Elements[i]);
       end;
 
-      AnalyzeValue(True);
+      AnalyzeArgument(TTopazComplexAssignmentExpression(AExpr).Value);
 
       with VirtualCode do begin
         Reset;

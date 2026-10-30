@@ -1523,7 +1523,7 @@ end;
 
 procedure ASTRPlusCHR_ASTR(AParams: array of Pointer; var AResult: Pointer);
 begin
-  AnsiString(AResult) := PChar(AParams[1])^ + AnsiString(AParams[0]);
+  AnsiString(AResult) := AnsiString(AParams[0]) + PChar(AParams[1])^;
 end;
 
 procedure CHRPlusWSTR_WSTR(AParams: array of Pointer; var AResult: Pointer);
@@ -1533,7 +1533,7 @@ end;
 
 procedure WSTRPlusCHR_WSTR(AParams: array of Pointer; var AResult: Pointer);
 begin
-  WideString(AResult) := PChar(AParams[1])^ + WideString(AParams[0]);
+  WideString(AResult) := WideString(AParams[0]) + PChar(AParams[1])^;
 end;
 
 procedure CHRPlusRSTR_RSTR(AParams: array of Pointer; var AResult: Pointer);
@@ -1543,7 +1543,7 @@ end;
 
 procedure RSTRPlusCHR_RSTR(AParams: array of Pointer; var AResult: Pointer);
 begin
-  RawByteString(AResult) := PChar(AParams[1])^ + RawByteString(AParams[0]);
+  RawByteString(AResult) := RawByteString(AParams[0]) + PChar(AParams[1])^;
 end;
 
 procedure CHRPlusUSTR_USTR(AParams: array of Pointer; var AResult: Pointer);
@@ -1553,7 +1553,7 @@ end;
 
 procedure USTRPlusCHR_USTR(AParams: array of Pointer; var AResult: Pointer);
 begin
-  UnicodeString(AResult) := PChar(AParams[1])^ + UnicodeString(AParams[0]);
+  UnicodeString(AResult) := UnicodeString(AParams[0]) + PChar(AParams[1])^;
 end;
 
 procedure WCHRPlusWCHR_WSTR(AParams: array of Pointer; var AResult: Pointer);
@@ -1568,7 +1568,7 @@ end;
 
 procedure ASTRPlusWCHR_WSTR(AParams: array of Pointer; var AResult: Pointer);
 begin
-  WideString(AResult) := PWideChar(AParams[1])^ + AnsiString(AParams[0]);
+  WideString(AResult) := AnsiString(AParams[0]) + PWideChar(AParams[1])^;
 end;
 
 procedure WCHRPlusWSTR_WSTR(AParams: array of Pointer; var AResult: Pointer);
@@ -1578,7 +1578,7 @@ end;
 
 procedure WSTRPlusWCHR_WSTR(AParams: array of Pointer; var AResult: Pointer);
 begin
-  WideString(AResult) := PWideChar(AParams[1])^ + WideString(AParams[0]);
+  WideString(AResult) := WideString(AParams[0]) + PWideChar(AParams[1])^;
 end;
 
 procedure WCHRPlusRSTR_WSTR(AParams: array of Pointer; var AResult: Pointer);
@@ -1588,7 +1588,7 @@ end;
 
 procedure RSTRPlusWCHR_WSTR(AParams: array of Pointer; var AResult: Pointer);
 begin
-  WideString(AResult) := PWideChar(AParams[1])^ + RawByteString(AParams[0]);
+  WideString(AResult) := RawByteString(AParams[0]) + PWideChar(AParams[1])^;
 end;
 
 procedure WCHRPlusUSTR_USTR(AParams: array of Pointer; var AResult: Pointer);
@@ -1598,7 +1598,7 @@ end;
 
 procedure USTRPlusWCHR_USTR(AParams: array of Pointer; var AResult: Pointer);
 begin
-  UnicodeString(AResult) := PWideChar(AParams[1])^ + UnicodeString(AParams[0]);
+  UnicodeString(AResult) := UnicodeString(AParams[0]) + PWideChar(AParams[1])^;
 end;
 
 procedure ASTRPlusASTR_ASTR(AParams: array of Pointer; var AResult: Pointer);
@@ -7049,10 +7049,10 @@ end;
 function TopazReadOperatorString(AData: Pointer; AKind: TTopazObjectKind): UnicodeString;
 begin
   case AKind of
-    okAnsiString: Result := UnicodeString(PAnsiString(AData)^);
-    okWideString: Result := UnicodeString(PWideString(AData)^);
-    okRawByteString: Result := UnicodeString(PRawByteString(AData)^);
-    okUnicodeString: Result := PUnicodeString(AData)^;
+    okAnsiString: Result := UnicodeString({%H-}AnsiString(AData));
+    okWideString: Result := UnicodeString(WideString(AData));
+    okRawByteString: Result := UnicodeString({%H-}RawByteString(AData));
+    okUnicodeString: Result := UnicodeString(AData);
     okPChar: Result := UnicodeString(PChar(AData));
     okPWideChar: Result := UnicodeString(PWideChar(AData));
     okChar: Result := UnicodeString(PChar(AData)^);
@@ -7172,6 +7172,42 @@ begin
   LeftString := TopazReadOperatorString(AParams[0], LeftKind);
   RightString := TopazReadOperatorString(AParams[1], RightKind);
   PBoolean(AResult)^ := Pos(LeftString, RightString) > 0;
+end;
+
+procedure TopazCharRepeatOperator(AParams: array of Pointer; var AResult: Pointer);
+var
+  LeftKind, RightKind, CharKind, CountKind: TTopazObjectKind;
+  CharData, CountData: Pointer;
+  Count: Int64;
+  Piece: UnicodeString;
+  Text: UnicodeString;
+  I: SizeInt;
+begin
+  LeftKind := TTopazObjectKind(PtrUInt(AParams[3]));
+  RightKind := TTopazObjectKind(PtrUInt(AParams[4]));
+  if LeftKind in [okChar, okWideChar] then begin
+    CharKind := LeftKind;
+    CharData := AParams[0];
+    CountKind := RightKind;
+    CountData := AParams[1];
+  end else begin
+    CharKind := RightKind;
+    CharData := AParams[1];
+    CountKind := LeftKind;
+    CountData := AParams[0];
+  end;
+
+  Count := Int64(TopazReadInteger(CountData, CountKind));
+  Piece := TopazReadOperatorString(CharData, CharKind);
+  Text := '';
+  if Count > 0 then begin
+    SetLength(Text, Length(Piece) * Count);
+    for I := 0 to Count - 1 do
+      Move(PWideChar(Piece)^, Text[I * Length(Piece) + 1],
+        Length(Piece) * SizeOf(WideChar));
+  end;
+
+  UnicodeString(AResult) := Text;
 end;
 
 procedure TTopazInbuiltOperators.InitDefaults;
@@ -8596,6 +8632,15 @@ begin
         end;
     end;
   end;
+
+  { Character repetition }
+  for LeftKind := Low(TTopazObjectKind) to High(TTopazObjectKind) do
+    if IsTopazIntegerKind(LeftKind) then begin
+      Add(@TopazCharRepeatOperator, stkAsterisk, LeftKind, okChar, okUnicodeString);
+      Add(@TopazCharRepeatOperator, stkAsterisk, okChar, LeftKind, okUnicodeString);
+      Add(@TopazCharRepeatOperator, stkAsterisk, LeftKind, okWideChar, okUnicodeString);
+      Add(@TopazCharRepeatOperator, stkAsterisk, okWideChar, LeftKind, okUnicodeString);
+    end;
 
   { Comparisons }
   for LeftKind := Low(TTopazObjectKind) to High(TTopazObjectKind) do

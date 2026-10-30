@@ -477,6 +477,9 @@ type
   generic TTopazXClassIdentifiersMap<T: class> = class(specialize TTopazClassHashMap<UInt32, T, TTopazHashMapUInt32Function>);
   TTopazXAddressMap = class(specialize TTopazXIdentifiersMap<UInt32>);
 
+var
+  TopazLookupVersion: UInt32 = 0;
+
 implementation
 
 { TTopazCloneableInterfacedObject }
@@ -1325,6 +1328,7 @@ end;
 function TTopazHashMap.InternalCreateNode(AID: UInt32; ANext: PTopazHashMapNode
   ): PTopazHashMapNode;
 begin
+  Inc(TopazLookupVersion);
   Inc(FSize);
   New(Result);
   Result^.Bucket := AID;
@@ -1375,6 +1379,7 @@ procedure TTopazHashMap.InternalFreeNode(ANode: PTopazHashMapNode;
 begin
   if not Assigned(ANode) then exit;
 
+  Inc(TopazLookupVersion);
   Dec(FSize);
 
   if AFree and Assigned(FFreeProc) then
@@ -1534,7 +1539,10 @@ begin
 
       if FBucketsCount * GROW_AMOUNT < FSize then
         InternalResize(FBucketsCount * GROW_AMOUNT);
-    end else n^.Value := AValue;
+    end else begin
+      Inc(TopazLookupVersion);
+      n^.Value := AValue;
+    end;
 
     Result := true;
   finally

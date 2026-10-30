@@ -125,6 +125,7 @@ type
 
     procedure Sweep;
     procedure EnsureRootCapacity;
+    procedure DetachObjectFromParents(AObject: TTopazXManagedObject);
 
     procedure ClearUnusedObjects;
     function AddUnusedObject(const AObject: TTopazXManagedObject): Boolean;
@@ -181,6 +182,12 @@ end;
 procedure TTopazXManagedObject.SetCollector(AValue: TTopazXGarbageCollector);
 var
   OldCollector, FirstCollector, SecondCollector: TTopazXGarbageCollector;
+  WasRoot: Boolean;
+  ChildWasRoot, AlreadyVisited: Boolean;
+  I, J, K: SizeInt;
+  PendingCount, PendingIndex: SizeInt;
+  CurrentObject, Child: TTopazXManagedObject;
+  PendingObjects, VisitedObjects: TTopazXManagedObjectArray;
 begin
   if (FCollector = AValue) or not IsCollectionEnabled then
     exit;
@@ -210,13 +217,86 @@ begin
     if FCollector <> OldCollector then
       exit;
 
+    WasRoot := FIsRoot;
     if Assigned(OldCollector) then
       OldCollector.Untrack(Self);
 
     FCollector := AValue;
 
-    if Assigned(FCollector) then
+    if Assigned(FCollector) then begin
       FCollector.Track(Self);
+      if WasRoot then
+        FCollector.AddRoot(Self);
+      if FChildrenCount > 0 then begin
+        SetLength(VisitedObjects, 0);
+        SetLength(PendingObjects, 1);
+        PendingObjects[0] := Self;
+        PendingCount := 1;
+        PendingIndex := 0;
+        while PendingIndex < PendingCount do begin
+          CurrentObject := PendingObjects[PendingIndex];
+          Inc(PendingIndex);
+
+          AlreadyVisited := False;
+          for I := 0 to High(VisitedObjects) do
+            if VisitedObjects[I] = CurrentObject then begin
+              AlreadyVisited := True;
+              break;
+            end;
+          if AlreadyVisited then
+            continue;
+
+          SetLength(VisitedObjects, Length(VisitedObjects) + 1);
+          VisitedObjects[High(VisitedObjects)] := CurrentObject;
+
+          for I := 0 to CurrentObject.FChildrenCount - 1 do begin
+            Child := CurrentObject.FChildren[I];
+            if not Assigned(Child) then
+              continue;
+
+            if Child.FCollector = OldCollector then begin
+              ChildWasRoot := Child.FIsRoot;
+              if Assigned(OldCollector) then
+                OldCollector.Untrack(Child);
+              Child.FCollector := AValue;
+              AValue.Track(Child);
+              if ChildWasRoot then
+                AValue.AddRoot(Child);
+            end else if Child.FCollector = nil then begin
+              ChildWasRoot := Child.FIsRoot;
+              Child.FCollector := AValue;
+              AValue.Track(Child);
+              if ChildWasRoot then
+                AValue.AddRoot(Child);
+            end;
+
+            if Child.FCollector <> AValue then
+              continue;
+
+            if not Child.FIsTracked then
+              AValue.Track(Child);
+
+            AlreadyVisited := False;
+            for J := 0 to High(VisitedObjects) do
+              if VisitedObjects[J] = Child then begin
+                AlreadyVisited := True;
+                break;
+              end;
+            if not AlreadyVisited then
+              for K := PendingIndex to PendingCount - 1 do
+                if PendingObjects[K] = Child then begin
+                  AlreadyVisited := True;
+                  break;
+                end;
+            if not AlreadyVisited then begin
+              SetLength(PendingObjects, PendingCount + 1);
+              PendingObjects[PendingCount] := Child;
+              Inc(PendingCount);
+            end;
+          end;
+        end;
+      end;
+    end;
   finally
     if Assigned(SecondCollector) then
       SecondCollector.FCS.Leave;
@@ -292,6 +372,7 @@ begin
   if Assigned(GC) then begin
     GC.FCS.Enter;
     try
+      GC.DetachObjectFromParents(Self);
       GC.Untrack(Self);
       FCollector := nil;
     finally
@@ -483,6 +564,9 @@ end;
 
 procedure TTopazXManagedObject.Kill;
 begin
+  if Assigned(FCollector) then
+    FCollector.DetachObjectFromParents(Self);
+
   ClearChildren;
 
   Collector := nil;
@@ -627,6 +711,47 @@ begin
       raise EOutOfMemory.Create('Garbage collector root capacity exceeded');
     FRootCapacity := Max(64, FRootCapacity * 2);
     SetLength(FRoots, FRootCapacity);
+  end;
+end;
+
+procedure TTopazXGarbageCollector.DetachObjectFromParents(
+  AObject: TTopazXManagedObject);
+var
+  Parent: TTopazXManagedObject;
+  Kind: TTopazObjectKind;
+  I, ChildIndex: SizeInt;
+  procedure RemoveReferences(AParent: TTopazXManagedObject);
+  begin
+    if not Assigned(AParent) then
+      exit;
+
+    ChildIndex := 0;
+    while ChildIndex < AParent.FChildrenCount do
+      if AParent.FChildren[ChildIndex] = AObject then begin
+        Dec(AParent.FChildrenCount);
+        AParent.FChildren[ChildIndex] :=
+          AParent.FChildren[AParent.FChildrenCount];
+        AParent.FChildren[AParent.FChildrenCount] := nil;
+      end else
+        Inc(ChildIndex);
+  end;
+begin
+  if not Assigned(AObject) then
+    exit;
+
+  FCS.Enter;
+  try
+    Parent := FObjects;
+    while Assigned(Parent) do begin
+      RemoveReferences(Parent);
+      Parent := Parent.FNextObject;
+    end;
+
+    for Kind := Low(FLiterals) to High(FLiterals) do
+      for I := Low(FLiterals[Kind]) to High(FLiterals[Kind]) do
+        RemoveReferences(FLiterals[Kind, I]);
+  finally
+    FCS.Leave;
   end;
 end;
 
@@ -1183,14 +1308,22 @@ end;
 function TTopazXGarbageCollector.RetrieveLiteral(AObject: TTopazXManagedObject;
   AFree: Boolean): TTopazXManagedObject;
 begin
-  Result := GetLiteral(AObject);
+  if not Assigned(AObject) then
+    exit(nil);
 
-  if not Assigned(Result) then begin
-    Result := AObject;
-    Result.Collector := Self;
-  end else if Assigned(AObject) and (AObject <> Result) then begin
-    if AFree then
-      AObject.Free;
+  FCS.Enter;
+  try
+    Result := GetLiteral(AObject);
+
+    if not Assigned(Result) then begin
+      Result := AObject;
+      Result.Collector := Self;
+    end else if AObject <> Result then begin
+      if AFree then
+        AObject.Free;
+    end;
+  finally
+    FCS.Leave;
   end;
 end;
 
