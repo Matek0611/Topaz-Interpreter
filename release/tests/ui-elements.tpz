@@ -1,0 +1,116 @@
+use Core.GUI(Window, ContextMenu, Application as App, Panel, TextLabel, Button, CheckBox, TextBox,
+  ComboBox, Slider, ProgressBar, ToggleSwitch, Separator);
+
+var w := Window();
+w.title := 'Topaz UI elements';
+w.center();
+
+var root := Panel();
+root.&Set(#[
+  'display': 'flex', 'flexDirection': 'column', 'gap': 8, 'padding': '12',
+  'width': '100%', 'height': '100%'
+]);
+
+var header := TextLabel();
+header.&Set(#['text': 'Topaz UI demo', 'fontSize': 20, 'color': $202020FF]);
+root.AddChild(header);
+
+var form := Panel();
+form.&Set(#['display': 'grid', 'gridColumns': '120 1fr', 'gap': 6]);
+
+var nameLabel := TextLabel();
+nameLabel.Text := 'Name:';
+var nameBox := TextBox();
+nameBox.&Set(#['placeholder': 'Type something...']);
+var modeLabel := TextLabel();
+modeLabel.Text := 'Mode:';
+var mode := ComboBox();
+mode.AddItem('Fast');
+mode.AddItem('Balanced');
+mode.AddItem('Accurate');
+mode.SelectedIndex := 1;
+
+form.AddChild(nameLabel);
+form.AddChild(nameBox);
+form.AddChild(modeLabel);
+form.AddChild(mode);
+root.AddChild(form);
+
+var level := Slider();
+level.&Set(#['min': 0, 'max': 100, 'value': 30]);
+var progress := ProgressBar();
+progress.&Set(#['min': 0, 'max': 100, 'value': 30, 'height': 8]);
+var check := CheckBox();
+check.&Set(#['text': 'Enable feature', 'checked': true]);
+var sw := ToggleSwitch();
+root.AddChild(level);
+root.AddChild(progress);
+root.AddChild(check);
+root.AddChild(sw);
+root.AddChild(Separator());
+
+var canvas := Panel();
+canvas.&Set(#['height': 80, 'customPaint': true, 'radius': 8]);
+canvas.Events['paint'] := ^@VarArgs function(): Boolean;
+  var c := canvas.Canvas;
+  var cw := c.Width;
+  var ch := c.Height;
+  c.FillGradient(0, 0, cw, ch, 0, $3060F0FF, $60C0FFFF, 8);
+  c.FillEllipse(cw / 2 - 20, ch / 2 - 20, 40, 40, $FFFFFFFF);
+  c.DrawText('Custom paint', 12, 8, 200, 20, $FFFFFFFF, 14);
+  Result := true;
+end;
+root.AddChild(canvas);
+
+var buttons := Panel();
+buttons.&Set(#['display': 'flex', 'justifyContent': 'end', 'gap': 8]);
+var ok := Button();
+ok.Text := 'OK';
+var cancel := Button();
+cancel.Text := 'Cancel';
+buttons.AddChild(ok);
+buttons.AddChild(cancel);
+root.AddChild(buttons);
+
+level.Events['change'] := ^@VarArgs function(): Boolean;
+  progress.Value := level.Value;
+  Result := true;
+end;
+
+ok.Events['click'] := ^@VarArgs function(): Boolean;
+  header.Text := 'Hello, ' + nameBox.Text + ' (' + String(mode.SelectedIndex) + ')';
+  Result := true;
+end;
+
+cancel.Events['click'] := ^@VarArgs function(): Boolean;
+  nameBox.Text := '';
+  header.Text := 'Cancelled';
+  Result := true;
+end;
+
+w.AddElement(root);
+
+w.MenuAdd('File', 'Reset', 'Ctrl+R', ^@VarArgs function(): Boolean;
+  header.Text := 'Topaz UI demo';
+  level.Value := 30;
+  Result := true;
+end);
+w.MenuAdd('File', '-', '', ^@VarArgs function(): Boolean;
+  Result := true;
+end);
+w.MenuAdd('File', 'Close', 'Ctrl+W', ^@VarArgs function(): Boolean;
+  w.Close();
+  Result := true;
+end);
+var menu := ContextMenu();
+var nameItem := menu.Add('Name', ^@VarArgs function(): Boolean;
+  Result := true;
+end);
+menu.Add('Clear name', ^@VarArgs function(): Boolean;
+  nameBox.Text := '';
+  Result := true;
+end, nameItem);
+menu.AttachTo(w);
+
+w.show();
+app.run();

@@ -275,6 +275,7 @@ type
     function CreateObjectLongNatural(ANumber: QWord): Pointer; virtual;
     function CreateObjectFloat(ANumber: Double): Pointer; virtual;
     function CreateObjectBoolean(AValue: Boolean): Pointer; virtual;
+    function CreateObjectDouble(AValue: Double): Pointer; virtual;
     function CreateRecordField(AName: UnicodeString; AType: Pointer; ASize: SizeInt): Pointer; virtual; overload;
     function CreateRecordField(AName: UnicodeString; ASubFields: array of Pointer): Pointer; virtual; overload;
     function CreateRecordField(AName: UnicodeString; ASubFields: array of Pointer;
@@ -1004,6 +1005,11 @@ begin
 end;
 
 function TTopazVirtualMachineBase.CreateObjectBoolean(AValue: Boolean): Pointer;
+begin
+  Result := nil;
+end;
+
+function TTopazVirtualMachineBase.CreateObjectDouble(AValue: Double): Pointer;
 begin
   Result := nil;
 end;

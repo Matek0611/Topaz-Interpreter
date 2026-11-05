@@ -565,8 +565,8 @@ end;
 {$endif}
 
 function ConsoleReadChar: UnicodeChar;
-var
 {$ifdef Windows}
+var
   nread: DWORD = 0;
 {$endif}
 begin

@@ -7408,7 +7408,7 @@ begin
 
   GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2DContext);
 
-  GlobalDCompositionDevice.CreateTargetForHwnd(WindowHandle, True, DCompTarget);
+  GlobalDCompositionDevice.CreateTargetForHwnd(WindowHandle, False, DCompTarget);
   GlobalDCompositionDevice.CreateVisual(DCompVisual);
 
   DCompVisual.SetContent(SwapChain);
@@ -7538,7 +7538,7 @@ const
     WS_OVERLAPPED or WS_BORDER or WS_CAPTION,
     WS_POPUP
   );
-  TOPAZ_WND_BORDER_EX_STYLE_BASE = 0;
+  TOPAZ_WND_BORDER_EX_STYLE_BASE = $00200000;
   TOPAZ_WND_BORDER_EX_STYLES_MASK = WS_EX_DLGMODALFRAME or WS_EX_WINDOWEDGE or WS_EX_TOOLWINDOW;
   TOPAZ_WND_BORDER_EX_STYLES: array[TTopazUIWindowBorderStyle] of DWORD = (
     0,
@@ -7643,29 +7643,8 @@ begin
   DXContext.Done;
 end;
 
-procedure DrawWindowElements(AWindow: PTopazUIWindow; AElements: TTopazUIElements);
-
-  procedure DrawWindowElement(AElement: PTopazUIElement);
-  begin
-
-    Win32DrawTextBlock(AElement^.Properties.Text, PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.DXContext.D2DContext);
-  end;
-
-var
-  i: SizeInt;
-begin
-  if not Assigned(AWindow) or (AElements = nil) then
-    exit;
-
-  for i := Low(AElements) to High(AElements) do begin
-    if not AElements[i]^.Properties.Visible then
-      continue;
-
-    DrawWindowElement(AElements[i]);
-    DrawWindowElements(AWindow, AElements[i]^.Children);
-  end;
-end;
-
+{$i topaz.ui.windows.elements.inc}
+{$i topaz.ui.windows.menus.inc}
 function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
 const
   DC_BRUSH = 18;
@@ -7680,7 +7659,7 @@ var
   NcParams: PNCCALCSIZEPARAMS;
   SFrame: TSize;
   WRect: TRect;
-  OBrush: HGDIOBJ;
+  WPoint: TPoint;
   EventEx: TTopazUIEvent;
   FullExit: Boolean = False;
   GsInfo: GESTUREINFO;
@@ -7736,40 +7715,72 @@ begin
 
 
     end;
-    WM_ERASEBKGND:
+    WM_ERASEBKGND: begin
+      if Assigned(Self) then
+        Win32EraseBackground(Self, HDC(AWParam));
+
       exit(1);
+    end;
+    WM_COMMAND: if Assigned(Self) then begin
+      if ALParam <> 0 then
+        Win32ElementNotify(Self, AWParam, ALParam)
+      else
+        Win32MainMenuCommand(Self, LOWORD(AWParam));
+
+      exit(0);
+    end;
+    WM_HSCROLL: if Assigned(Self) then begin
+      Win32ElementScroll(Self, ALParam);
+      exit(0);
+    end;
+    WM_CTLCOLORSTATIC, WM_CTLCOLORBTN: if Assigned(Self) then
+      exit(Win32ControlColor(Self, HDC(AWParam), HWND(ALParam)));
+    WM_KEYDOWN, WM_SYSKEYDOWN: if Assigned(Self) then begin
+      if Win32MenuShortcut(Self, AWParam) then
+        exit(0);
+
+      if Win32RouteKey(Self, uieKeyDown, AWParam, Win32KeyText(AWParam)) then
+        exit(0);
+    end;
+    WM_KEYUP, WM_SYSKEYUP: if Assigned(Self) then begin
+      if Win32RouteKey(Self, uieKeyUp, AWParam, '') then
+        exit(0);
+    end;
+    WM_CHAR: if Assigned(Self) and (AWParam >= 32) and (GetKeyState(VK_CONTROL) >= 0) then begin
+      if Win32RouteKey(Self, uieChar, AWParam, UnicodeString(WideChar(AWParam))) then
+        exit(0);
+    end;
+    WM_RBUTTONDOWN: if Assigned(Self) then begin
+      SetFocus(AHandle);
+      Win32RouteMouse(Self, uieMouseDown, 2, 1, SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+    end;
+    WM_RBUTTONUP: if Assigned(Self) then begin
+      Win32RouteMouse(Self, uieMouseUp, 2, 1, SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+      Win32RouteMouse(Self, uieContextMenu, 2, 1, SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+    end;
+    WM_LBUTTONUP: if Assigned(Self) then begin
+      if GetCapture = AHandle then
+        ReleaseCapture;
+
+      Win32RouteMouse(Self, uieMouseUp, 1, 1, SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+    end;
+    WM_MOUSEWHEEL, WM_MOUSEHWHEEL: if Assigned(Self) then begin
+      WPoint := TPoint.Create(SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+      ScreenToClient(AHandle, WPoint);
+
+      if AMessage = WM_MOUSEWHEEL then
+        Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, 0, SmallInt(HIWORD(AWParam)) / 120 * 40)
+      else
+        Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, -(SmallInt(HIWORD(AWParam)) / 120 * 40), 0);
+    end;
     WM_PAINT: if Assigned(Self) then begin
       HD := BeginPaint(AHandle, PStruct{%H-});
-      OBrush := SelectObject(HD, GetStockObject(DC_BRUSH));
-
-      if Self^.Effects * [weBlur, weBackdrop] = [] then begin
-        BgBrush := GetStockObject(IfThen(weDark in Self^.Effects, BLACK_BRUSH, WHITE_BRUSH));
-        FillRect(HD, PStruct.rcPaint, BgBrush);
-      end;
-
-      if (weBlur in Self^.Effects) and Self^.Color.HasTransparency then begin
-        BgBrush := GetStockObject(BLACK_BRUSH);
-        FillRect(HD, PStruct.rcPaint, BgBrush);
-      end else begin
-        BgBrush := CreateSolidBrush(TopazToColorRef(Self^.Color));
-        FillRect(HD, PStruct.rcPaint, BgBrush);
-        DeleteObject(BgBrush);
-      end;
-
-      if (Self^.Border.Style <> wbsPlain) and Assigned(Self^.Application) then begin
-        BgBrush := GetStockObject(BLACK_BRUSH);
-        FillRect(HD, TRect.Create(PStruct.rcPaint.Left, PStruct.rcPaint.Top, PStruct.rcPaint.Right, PStruct.rcPaint.Top + Self^.ScaleValue(Self^.Base.Box.Padding.Top)), BgBrush);
-        FillRect(HD, TRect.Create(PStruct.rcPaint.Left, PStruct.rcPaint.Bottom - Self^.ScaleValue(Self^.Base.Box.Padding.Bottom), PStruct.rcPaint.Right, PStruct.rcPaint.Bottom), BgBrush);
-        FillRect(HD, TRect.Create(PStruct.rcPaint.Left, PStruct.rcPaint.Top, PStruct.rcPaint.Left + Self^.ScaleValue(Self^.Base.Box.Padding.Left), PStruct.rcPaint.Bottom), BgBrush);
-        FillRect(HD, TRect.Create(PStruct.rcPaint.Right - Self^.ScaleValue(Self^.Base.Box.Padding.Right), PStruct.rcPaint.Top, PStruct.rcPaint.Right, PStruct.rcPaint.Bottom), BgBrush);
-      end;
-
-      SelectObject(HD, OBrush);
       EndPaint(AHandle, PStruct);
 
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.BeginPaint;
       try
         Self^.Base.SendEvent(TTopazUIEvent.Create(uiePaint, Self));
+        Win32PaintElements(Self);
       finally
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.EndPaint;
       end;
@@ -7843,6 +7854,9 @@ begin
       EventEx := TTopazUIEvent.Create(uieMouseMove, Self);
       UpdateEventMousePosition;
       Self^.Base.SendEvent(EventEx);
+
+      if AMessage = WM_MOUSEMOVE then
+        Win32RouteMouse(Self, uieMouseMove, 0, 0, SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
       // InvalidateRect(AHandle, nil, False);
     end;
     WM_NCACTIVATE: begin
@@ -7888,6 +7902,7 @@ begin
       EventEx := TTopazUIEvent.Create(specialize IfThen<TTopazUIEventType>(AMessage = WM_SIZE, uieResized, uieResizing), Self);
       EventEx.Dimensions := TPoint.Create(Self^.Base.Box.Width, Self^.Base.Box.Height);
       Self^.Base.SendEvent(EventEx);
+      Self^.LayoutElements;
     end;
     WM_LBUTTONDOWN: begin
       if Assigned(Self) then begin
@@ -7899,6 +7914,11 @@ begin
         EventEx.MouseClicks := PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount;
         UpdateEventMousePosition;
         Self^.Base.SendEvent(EventEx);
+
+        SetFocus(AHandle);
+        SetCapture(AHandle);
+        Win32RouteMouse(Self, uieMouseDown, 1, PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount,
+          SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
       end;
 
 
@@ -8016,6 +8036,7 @@ begin
       InvalidateRect(AHandle, WRect, True);
 
       Self^.Base.SendEvent(TTopazUIEvent.Create(uieDPIChanged, Self));
+      Self^.LayoutElements;
     end;
     WM_WINDOWPOSCHANGED: begin
       if Assigned(Self) and Assigned(PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext) then
@@ -8028,127 +8049,6 @@ begin
   end;
 
   Result := DefWindowProcW(AHandle, AMessage, AWParam, ALParam);
-end;
-
-type
-
-  TTopazWin32MenuItemNode = class;
-
-  { TTopazWin32MenuItemNodes }
-
-  TTopazWin32MenuItemNodes = class(specialize TFPGObjectList<TTopazWin32MenuItemNode>)
-  private
-    FWindow: PTopazUIWindow;
-  public
-    constructor Create; reintroduce;
-    destructor Destroy; override;
-
-    procedure DisposeWindow;
-    procedure RecreateWindow;
-  end;
-
-  { TTopazWin32MenuItemNode }
-
-  TTopazWin32MenuItemNode = class
-  private
-    FContextItem: PTopazUIContextMenuItem;
-    FSubnodes: TTopazWin32MenuItemNodes;
-  public
-    constructor Create(const AItemPtr: PTopazUIContextMenuItem); reintroduce;
-    destructor Destroy; override;
-
-    property Subnodes: TTopazWin32MenuItemNodes read FSubnodes;
-    property ContextItem: PTopazUIContextMenuItem read FContextItem;
-  end;
-
-  PTopazWin32ContextMenuMetadata = ^TTopazWin32ContextMenuMetadata;
-
-  { TTopazWin32ContextMenuMetadata }
-
-  TTopazWin32ContextMenuMetadata = packed record
-  public
-    Nodes: TTopazWin32MenuItemNodes;
-  public
-    procedure Init;
-    procedure Done;
-  end;
-
-function HandleCtxMenuEvents(AEvent: PTopazUIEvent): Boolean;
-
-  procedure Paint;
-  begin
-
-  end;
-
-begin
-  Result := False;
-
-
-end;
-
-{ TTopazWin32MenuItemNodes }
-
-constructor TTopazWin32MenuItemNodes.Create;
-begin
-  inherited Create(True);
-end;
-
-destructor TTopazWin32MenuItemNodes.Destroy;
-begin
-  DisposeWindow;
-
-  inherited Destroy;
-end;
-
-procedure TTopazWin32MenuItemNodes.DisposeWindow;
-begin
-  if Assigned(FWindow) then
-    TopazApplication^.RemoveWindow(FWindow);
-end;
-
-procedure TTopazWin32MenuItemNodes.RecreateWindow;
-begin
-  DisposeWindow;
-
-  FWindow := TopazApplication^.CreateWindow();
-  with FWindow^ do begin
-    Effects := [weBackdrop, weBlur, weTaskbarInvisible];
-    Titlebar.Buttons := [];
-    Titlebar.Visible := False;
-
-  end;
-
-  FWindow^.Base.Events := @HandleCtxMenuEvents;
-end;
-
-{ TTopazWin32MenuItemNode }
-
-constructor TTopazWin32MenuItemNode.Create(
-  const AItemPtr: PTopazUIContextMenuItem);
-begin
-  inherited Create;
-
-  FContextItem := AItemPtr;
-  FSubnodes := TTopazWin32MenuItemNodes.Create;
-end;
-
-destructor TTopazWin32MenuItemNode.Destroy;
-begin
-  FSubnodes.Free;
-
-  inherited Destroy;
-end;
-
-{ TTopazWin32ContextMenuMetadata }
-
-procedure TTopazWin32ContextMenuMetadata.Init;
-begin
-  Nodes := TTopazWin32MenuItemNodes.Create;
-end;
-
-procedure TTopazWin32ContextMenuMetadata.Done;
-begin
-  Nodes.Free;
 end;
 
 { UI I/F }
@@ -8280,63 +8180,6 @@ begin
   CoUninitialize;
 end;
 
-{ TTopazUIContextMenu }
-
-procedure TTopazUIContextMenu.Init;
-begin
-  Items := nil;
-
-  New(PTopazWin32ContextMenuMetadata(Metadata));
-  PTopazWin32ContextMenuMetadata(Metadata)^.Init;
-end;
-
-procedure TTopazUIContextMenu.Done;
-begin
-  PTopazWin32ContextMenuMetadata(Metadata)^.Done;
-  Dispose(PTopazWin32ContextMenuMetadata(Metadata));
-end;
-
-procedure TTopazUIContextMenu.Rebuild;
-
-  procedure ProcessItems(const ASrc: array of TTopazUIContextMenuItem; const ANode: TTopazWin32MenuItemNode);
-  var
-    i, j: Integer;
-  begin
-    for i := Low(ASrc) to High(ASrc) do begin
-      if not ASrc[i].Visible then
-        continue;
-
-      //case ASrc[i].Kind of
-      //  mikSeparator:
-      //    hCls := CreateHString('Microsoft.UI.Xaml.Controls.MenuFlyoutSeparator');
-      //  mikTextbox:
-      //    hCls := CreateHString('Microsoft.UI.Xaml.Controls.TextBox');
-      //  mikCombobox:
-      //    hCls := CreateHString('Microsoft.UI.Xaml.Controls.ComboBox');
-      //  mikNormal:
-      //    if Length(ASrc[i].Subitems) > 0 then
-      //      hCls := CreateHString('Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem')
-      //    else
-      //      hCls := CreateHString('Microsoft.UI.Xaml.Controls.MenuFlyoutItem');
-      //end;
-    end;
-  end;
-
-begin
-  if not Assigned(Metadata) then
-    exit;
-
-  //ProcessItems(Items, PTopazWin32ContextMenuMetadata(Metadata)^.FRootItems);
-end;
-
-procedure TTopazUIContextMenu.Show(AHandle: TTopazUIHandle; X, Y: SizeInt);
-begin
-  if not Assigned(Metadata) then
-    exit;
-
-
-end;
-
 { TTopazUIWindow }
 
 procedure TTopazUIWindow.Init(ASelf: PTopazUIWindow;
@@ -8349,13 +8192,13 @@ begin
 
   Application := AApplication;
   Parent := AParent;
-  Elements := nil;
   PPI := 96;
 
   if Assigned(Application) then
     Insert(ASelf, Application^.Windows, Length(Application^.Windows));
 
   Base.Reset;
+  InitElements(ASelf);
   Base.Box.Padding := TTopazUIBoxPart.Create(0);
   Base.Box.Margins := TTopazUIBoxPart.Create(0);
   Base.Box.Left := 0;
@@ -8403,16 +8246,11 @@ begin
 end;
 
 procedure TTopazUIWindow.Done;
-var
-  i: SizeInt;
 begin
   if not Base.Initialized then
     exit;
 
-  for i := Low(Elements) to High(Elements) do begin
-    Elements[i]^.Done;
-    Dispose(Elements[i]);
-  end;
+  DoneElements;
 
   PTopazWin32WindowMetadata(Base.Metadata)^.Done;
   Dispose(PTopazWin32WindowMetadata(Base.Metadata));
@@ -8694,6 +8532,7 @@ end;
 procedure TTopazUIWindow.Show;
 begin
   ShowWindow(Base.Handle, SW_SHOW);
+  LayoutElements;
 end;
 
 function TTopazUIWindow.ScaleValue(AValue: Double): Double;
@@ -8707,6 +8546,26 @@ begin
 end;
 
 { TTopazUIApplication }
+
+function SetCurrentProcessExplicitAppUserModelID(AppID: PWideChar): HRESULT; stdcall;
+  external 'shell32.dll';
+
+procedure TTopazUIApplication.SetName(const AValue: UnicodeString);
+var
+  ID: UnicodeString;
+  I: SizeInt;
+begin
+  FName := AValue;
+
+  ID := '';
+  for I := 1 to Length(FName) do
+    if FName[I] > ' ' then
+      ID := ID + FName[I];
+  if ID = '' then
+    exit;
+
+  SetCurrentProcessExplicitAppUserModelID(PWideChar(Copy(ID, 1, 128)));
+end;
 
 procedure TTopazUIApplication.Init;
 var
@@ -8728,10 +8587,14 @@ begin
   end;
 
   Handle := CreateWindowExW(0, 'STATIC', nil, 0, 0, 0, 0, 0, 0, 0, GetModuleHandleW(nil), nil);
+
+  SetName('Topaz');
+  MainMenu.Init(nil);
 end;
 
 procedure TTopazUIApplication.Done;
 begin
+  MainMenu.Done;
   Animations.Free;
   ClearWindows;
   DestroyWindow(Handle);
@@ -8756,9 +8619,7 @@ begin
   if Running then
     exit;
 
-  while PeekMessageW(Message{%H-}, 0, WM_QUIT, WM_QUIT, PM_REMOVE) do
-  begin
-  end;
+  while PeekMessageW(Message{%H-}, 0, WM_QUIT, WM_QUIT, PM_REMOVE) do;
 
   Terminated := False;
   Running := True;

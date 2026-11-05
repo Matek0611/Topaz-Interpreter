@@ -35,7 +35,82 @@ const
 
 var
   MainPool: NSAutoreleasePool = nil;
-  MainMenu: NSMenu = nil;
+  CocoaMenuBar: NSMenu = nil;
+
+function pthread_main_np: cint; cdecl; external 'c';
+
+type
+  TTopazUICocoaCallKind = (
+    uccApplicationInit, uccApplicationDone, uccApplicationRun,
+    uccApplicationUpdateEvents, uccApplicationTerminate,
+    uccWindowInit, uccWindowDone, uccWindowUpdate, uccWindowCenter,
+    uccWindowShow, uccApplicationSetName
+  );
+
+  TTopazUICocoaCall = class
+  public
+    Kind: TTopazUICocoaCallKind;
+    Application: PTopazUIApplication;
+    Window: PTopazUIWindow;
+    Parent: PTopazUIWindow;
+    UpdateParts: TTopazUIWindowUpdateParts;
+    RelativeToParent: Boolean;
+
+    procedure Execute;
+  end;
+
+procedure RunCocoaCall(AKind: TTopazUICocoaCallKind;
+  AApplication: PTopazUIApplication = nil; AWindow: PTopazUIWindow = nil;
+  AParent: PTopazUIWindow = nil;
+  AUpdateParts: TTopazUIWindowUpdateParts = [];
+  ARelativeToParent: Boolean = False);
+var
+  Call: TTopazUICocoaCall;
+begin
+  Call := TTopazUICocoaCall.Create;
+  try
+    Call.Kind := AKind;
+    Call.Application := AApplication;
+    Call.Window := AWindow;
+    Call.Parent := AParent;
+    Call.UpdateParts := AUpdateParts;
+    Call.RelativeToParent := ARelativeToParent;
+    if pthread_main_np <> 0 then
+      Call.Execute
+    else
+      TThread.Synchronize(nil, @Call.Execute);
+  finally
+    Call.Free;
+  end;
+end;
+
+procedure TTopazUICocoaCall.Execute;
+begin
+  case Kind of
+    uccApplicationInit:
+      Application^.Init;
+    uccApplicationDone:
+      Application^.Done;
+    uccApplicationRun:
+      Application^.Run;
+    uccApplicationUpdateEvents:
+      Application^.UpdateEvents;
+    uccApplicationTerminate:
+      Application^.Terminate;
+    uccWindowInit:
+      Window^.Init(Window, Application, Parent);
+    uccWindowDone:
+      Window^.Done;
+    uccWindowUpdate:
+      Window^.Update(UpdateParts);
+    uccWindowCenter:
+      Window^.Center(RelativeToParent);
+    uccWindowShow:
+      Window^.Show;
+    uccApplicationSetName:
+      Application^.SetName(Application^.Name);
+  end;
+end;
 
 function UnicodeStringToNSString(const S: UnicodeString): NSString;
 var
@@ -102,36 +177,17 @@ procedure InitializeUI;
 var
   AppMenuItem: NSMenuItem;
   AppMainMenu: NSMenu;
-  CustomView: NSView;
-  Btn1, Btn2: NSButton;
-  ViewItem, mi: NSMenuItem;
-  CustomMenu: NSMenu;
 begin
   FinalizeUI;
   MainPool := NSAutoreleasePool.alloc.init;
 
-  MainMenu := NSMenu.alloc.init.autorelease;
+  CocoaMenuBar := NSMenu.alloc.init.autorelease;
   AppMenuItem := NSMenuItem.alloc.init.autorelease;
-  MainMenu.addItem(AppMenuItem);
+  CocoaMenuBar.addItem(AppMenuItem);
   AppMainMenu := NSMenu.alloc.init.autorelease;
   AppMenuItem.setSubmenu(AppMainMenu);
 
   NSApplication.sharedApplication.setDelegate(TTopazAppDelegate.alloc.init);
-
-  mi := NSMenuItem.alloc.init;
-  AppMainMenu.addItem(mi);
-  ViewItem := NSMenuItem.alloc.initWithTitle_action_keyEquivalent(NSStr(''), nil, NSStr(''));
-  CustomView := NSView.alloc.initWithFrame(NSMakeRect(0, 0, 200, 30));
-  Btn1 := NSButton.alloc.initWithFrame(NSMakeRect(10, 3, 80, 24));
-  Btn1.setTitle(NSStr('Button 1'));
-  Btn2 := NSButton.alloc.initWithFrame(NSMakeRect(110, 3, 80, 24));
-  Btn2.setTitle(NSStr('Button 2'));
-  CustomView.addSubview(Btn1);
-  CustomView.addSubview(Btn2);
-  ViewItem.setView(CustomView);
-  CustomMenu := NSMenu.alloc.initWithTitle(NSStr('Custom Controls'));
-  CustomMenu.addItem(ViewItem);
-  mi.setSubmenu(CustomMenu);
 end;
 
 procedure FinalizeUI;
@@ -166,6 +222,13 @@ type
     function wantsLayer: ObjCBOOL; message 'wantsLayer'; override;
 
     procedure mouseMoved(theEvent: NSEvent); message 'mouseMoved:'; override;
+    procedure mouseDown(theEvent: NSEvent); message 'mouseDown:'; override;
+    procedure mouseUp(theEvent: NSEvent); message 'mouseUp:'; override;
+    procedure mouseDragged(theEvent: NSEvent); message 'mouseDragged:'; override;
+    procedure rightMouseDown(theEvent: NSEvent); message 'rightMouseDown:'; override;
+    procedure scrollWheel(theEvent: NSEvent); message 'scrollWheel:'; override;
+    procedure keyDown(theEvent: NSEvent); message 'keyDown:'; override;
+    procedure keyUp(theEvent: NSEvent); message 'keyUp:'; override;
   end;
 
   { TTopazCocoaWindow }
@@ -202,6 +265,7 @@ type
     procedure windowWillClose(notification: NSNotification); message 'windowWillClose:';
     procedure windowDidResize(notification: NSNotification); message 'windowDidResize:';
     procedure windowDidMove(notification: NSNotification); message 'windowDidMove:';
+    procedure windowDidBecomeKey(notification: NSNotification); message 'windowDidBecomeKey:';
   end;
 
   { TTopazCocoaViewHelper }
@@ -209,6 +273,9 @@ type
   TTopazCocoaViewHelper = objccategory(NSView)
     function isTopazView: ObjCBOOL; message 'isTopazView';
   end;
+
+{$i topaz.ui.macos.elements.inc}
+{$i topaz.ui.macos.menus.inc}
 
 { TTopazCocoaWindowMetadata }
 
@@ -257,7 +324,7 @@ end;
 procedure TTopazCocoaWindowContentView.drawRect(dirtyRect: NSRect);
 const
   BORDER_RADIUSES: array[TTopazUIWindowBorderStyle] of CGFloat = (
-    14, 14, 10, 0  // 10, 10, 8, 0
+    16, 16, 10, 0  // 10, 10, 8, 0
   );
 var
   WndPtr: PTopazUIWindow;
@@ -267,6 +334,9 @@ begin
   inherited drawRect(dirtyRect);
 
   WndPtr :=  TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if Assigned(WndPtr) then
+    CocoaPaintElements(Self, WndPtr, dirtyRect);
 
   if not Assigned(WndPtr) or (WndPtr^.Border.Style = wbsPlain) or (window.styleMask and NSFullScreenWindowMask <> 0) then
     exit;
@@ -292,7 +362,7 @@ end;
 
 function TTopazCocoaWindowContentView.wantsLayer: ObjCBOOL;
 begin
-  Result := true;
+  Result := True;
 end;
 
 procedure TTopazCocoaWindowContentView.mouseMoved(theEvent: NSEvent);
@@ -304,6 +374,10 @@ var
   EventEx: TTopazUIEvent;
 begin
   WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if Assigned(WndPtr) then
+    CocoaRouteMouse(Self, WndPtr, theEvent, uieMouseMove, 0);
+
   pt := NSMakePoint(theEvent.locationInWindow.x, bounds.size.height - theEvent.locationInWindow.y);
   wrect := frame;
   titleheight := NSHeight(window.contentView.frame) - NSHeight(window.contentLayoutRect);
@@ -331,6 +405,83 @@ begin
 
   if not WndPtr^.Base.SendEvent(EventEx) then
     inherited mouseMoved(theEvent);
+end;
+
+procedure TTopazCocoaWindowContentView.mouseDown(theEvent: NSEvent);
+var
+  WndPtr: PTopazUIWindow;
+begin
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if Assigned(WndPtr) then begin
+    window.makeFirstResponder(Self);
+    CocoaRouteMouse(Self, WndPtr, theEvent, uieMouseDown, 1);
+  end else
+    inherited mouseDown(theEvent);
+end;
+
+procedure TTopazCocoaWindowContentView.mouseUp(theEvent: NSEvent);
+var
+  WndPtr: PTopazUIWindow;
+begin
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if Assigned(WndPtr) then
+    CocoaRouteMouse(Self, WndPtr, theEvent, uieMouseUp, 1)
+  else
+    inherited mouseUp(theEvent);
+end;
+
+procedure TTopazCocoaWindowContentView.mouseDragged(theEvent: NSEvent);
+var
+  WndPtr: PTopazUIWindow;
+begin
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if Assigned(WndPtr) then
+    CocoaRouteMouse(Self, WndPtr, theEvent, uieMouseMove, 1)
+  else
+    inherited mouseDragged(theEvent);
+end;
+
+procedure TTopazCocoaWindowContentView.rightMouseDown(theEvent: NSEvent);
+var
+  WndPtr: PTopazUIWindow;
+begin
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if not Assigned(WndPtr) or not CocoaRouteMouse(Self, WndPtr, theEvent, uieContextMenu, 2) then
+    inherited rightMouseDown(theEvent);
+end;
+
+procedure TTopazCocoaWindowContentView.scrollWheel(theEvent: NSEvent);
+var
+  WndPtr: PTopazUIWindow;
+begin
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if not Assigned(WndPtr) or not CocoaRouteMouse(Self, WndPtr, theEvent, uieMouseWheel, 0) then
+    inherited scrollWheel(theEvent);
+end;
+
+procedure TTopazCocoaWindowContentView.keyDown(theEvent: NSEvent);
+var
+  WndPtr: PTopazUIWindow;
+begin
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if not Assigned(WndPtr) or not CocoaRouteKey(WndPtr, theEvent, uieKeyDown) then
+    inherited keyDown(theEvent);
+end;
+
+procedure TTopazCocoaWindowContentView.keyUp(theEvent: NSEvent);
+var
+  WndPtr: PTopazUIWindow;
+begin
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if not Assigned(WndPtr) or not CocoaRouteKey(WndPtr, theEvent, uieKeyUp) then
+    inherited keyUp(theEvent);
 end;
 
 { TTopazCocoaWindow }
@@ -371,8 +522,7 @@ end;
 
 { TTopazCocoaWindowHelper }
 
-class function TTopazCocoaWindowHelper.IsTopazWindow(AWindow: NSWindow): Boolean
-  ;
+class function TTopazCocoaWindowHelper.IsTopazWindow(AWindow: NSWindow): Boolean;
 begin
   Result := AWindow.isKindOfClass(TTopazCocoaWindow) or AWindow.isKindOfClass(TTopazCocoaPanelWindow);
 end;
@@ -411,6 +561,7 @@ procedure TTopazCocoaWindowDelegate.windowWillClose(notification: NSNotification
 var
   WindowObject: NSWindow;
   WndPtr: PTopazUIWindow;
+  i: SizeInt;
 begin
   WindowObject := NSWindow(notification.object_);
 
@@ -422,7 +573,19 @@ begin
   if not Assigned(WndPtr) or not Assigned(WndPtr^.Application) then
     exit;
 
-  WndPtr^.Application^.RemoveWindow(WndPtr);
+  WndPtr^.Base.SendEvent(TTopazUIEvent.Create(uieDestroy, WndPtr));
+
+  for i := Low(WndPtr^.Application^.Windows) to High(WndPtr^.Application^.Windows) do
+    if WndPtr^.Application^.Windows[i] = WndPtr then begin
+      Delete(WndPtr^.Application^.Windows, i, 1);
+      break;
+    end;
+
+  if Assigned(WndPtr^.Base.Metadata) then
+    Dispose(PTopazCocoaWindowMetadata(WndPtr^.Base.Metadata));
+  WndPtr^.Base.Metadata := nil;
+  WndPtr^.Base.Handle := 0;
+  WndPtr^.DoneElements;
 end;
 
 procedure TTopazCocoaWindowDelegate.windowDidResize(notification: NSNotification
@@ -444,6 +607,8 @@ begin
   EventEx := TTopazUIEvent.Create(uieResized, WndPtr);
   EventEx.Dimensions := TPoint.Create(WndPtr^.Base.Box.Width, WndPtr^.Base.Box.Height);
   WndPtr^.Base.SendEvent(EventEx);
+
+  WndPtr^.LayoutElements;
 end;
 
 procedure TTopazCocoaWindowDelegate.windowDidMove(notification: NSNotification);
@@ -467,6 +632,11 @@ begin
   WndPtr^.Base.SendEvent(EventEx);
 end;
 
+procedure TTopazCocoaWindowDelegate.windowDidBecomeKey(notification: NSNotification);
+begin
+  CocoaApplyMainMenu(TTopazCocoaWindowHelper.getTopazWindow(NSWindow(notification.object_)));
+end;
+
 { TTopazCocoaViewHelper }
 
 function TTopazCocoaViewHelper.isTopazView: ObjCBOOL;
@@ -480,7 +650,7 @@ procedure RecreateWnd(constref AWnd: PTopazUIWindow); inline;
 {$define
   RecreateWnd_Window_Init_TEMPLATE := alloc.initWithContentRect_styleMask_backing_defer(
     NSMakeRect(AWnd^.Base.Box.Left, AWnd^.Base.Box.Top, AWnd^.Base.Box.Width, AWnd^.Base.Box.Height),
-    TOPAZ_WND_BORDER_STYLES[AWnd^.Border.Style], NSBackingStoreBuffered, false
+    TOPAZ_WND_BORDER_STYLES[AWnd^.Border.Style], NSBackingStoreBuffered, False
   )
 }
 var
@@ -499,7 +669,13 @@ begin
     NSWindow(AWnd^.Base.Handle).setDelegate(nil);
     PTopazCocoaWindowMetadata(AWnd^.Base.Metadata)^.Detach;
 
-    AWnd^.Done;
+    DetachAllElements(AWnd);
+    CocoaRecreating := True;
+    try
+      AWnd^.Done;
+    finally
+      CocoaRecreating := False;
+    end;
 
     New(PTopazCocoaWindowMetadata(AWnd^.Base.Metadata));
     PTopazCocoaWindowMetadata(AWnd^.Base.Metadata)^.Init;
@@ -527,29 +703,21 @@ begin
   if Assigned(AWnd^.Parent) then
     NSWindow(AWnd^.Base.Handle).setParentWindow(NSWindow(AWnd^.Parent^.Base.Handle));
 
+  AttachAllElements(AWnd);
   AWnd^.Base.SendEvent(TTopazUIEvent.Create(uieCreate, AWnd));
 end;
 
-{ TTopazUIContextMenu }
-
-procedure TTopazUIContextMenu.Init;
+procedure EnsureCocoaWindow(AWnd: PTopazUIWindow);
 begin
+  if not Assigned(AWnd) or AWnd^.Base.Initialized then
+    exit;
 
-end;
+  if Assigned(AWnd^.Application) then
+    Insert(AWnd, AWnd^.Application^.Windows,
+      Length(AWnd^.Application^.Windows));
 
-procedure TTopazUIContextMenu.Done;
-begin
-
-end;
-
-procedure TTopazUIContextMenu.Rebuild;
-begin
-
-end;
-
-procedure TTopazUIContextMenu.Show(AHandle: TTopazUIHandle; X, Y: SizeInt);
-begin
-
+  RecreateWnd(AWnd);
+  AWnd^.Update(wupAll);
 end;
 
 { TTopazUIWindow }
@@ -557,6 +725,11 @@ end;
 procedure TTopazUIWindow.Init(ASelf: PTopazUIWindow;
   AApplication: PTopazUIApplication; AParent: PTopazUIWindow);
 begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccWindowInit, AApplication, ASelf, AParent);
+    exit;
+  end;
+
   if not Assigned(ASelf) then
     exit;
 
@@ -567,6 +740,7 @@ begin
     Insert(ASelf, Application^.Windows, Length(Application^.Windows));
 
   Base.Reset;
+  InitElements(ASelf);
   Base.Box.Padding := TTopazUIBoxPart.Create(0);
   Base.Box.Margins := TTopazUIBoxPart.Create(0);
   Base.Box.Left := 0;
@@ -595,9 +769,17 @@ end;
 
 procedure TTopazUIWindow.Done;
 begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccWindowDone, nil, @Self);
+    exit;
+  end;
+
   if Assigned(Base.Metadata) then
     Dispose(PTopazCocoaWindowMetadata(Base.Metadata));
   Base.Metadata := nil;
+
+  if not CocoaRecreating then
+    DoneElements;
 
   if not Base.Initialized then
     exit;
@@ -677,7 +859,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     NSWindow(Base.Handle).setBackgroundColor(TopazToNSColor(Color));
   end;
 
-  procedure UpdateEffects; //inline;
+  procedure UpdateEffects; inline;
   var
     effectview: NSVisualEffectView;
     effectadded: Boolean;
@@ -716,6 +898,11 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   end;
 
 begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccWindowUpdate, nil, @Self, nil, AParts);
+    exit;
+  end;
+
   if not Base.Initialized then
     exit;
 
@@ -748,7 +935,15 @@ procedure TTopazUIWindow.Center(ARelativeToParent: Boolean);
 var
   ParentFrame, ChildFrame: NSRect;
 begin
-  if ARelativeToParent and Assigned(Parent) then begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccWindowCenter, nil, @Self, nil, [],
+      ARelativeToParent);
+    exit;
+  end;
+
+  EnsureCocoaWindow(@Self);
+
+  if ARelativeToParent and Assigned(Parent) and Parent^.Base.Initialized then begin
     ParentFrame := NSWindow(Parent^.Base.Handle).frame;
     ChildFrame := NSWindow(Base.Handle).frame;
 
@@ -761,8 +956,16 @@ end;
 
 procedure TTopazUIWindow.Show;
 begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccWindowShow, nil, @Self);
+    exit;
+  end;
+
+  EnsureCocoaWindow(@Self);
+
   NSWindow(Base.Handle).makeKeyAndOrderFront(nil);
   NSWindow(Base.Handle).orderFrontRegardless;
+  LayoutElements;
 end;
 
 function TTopazUIWindow.ScaleValue(AValue: Double): Double;
@@ -785,45 +988,100 @@ type
 
 { TTopazUIApplication }
 
+procedure TTopazUIApplication.SetName(const AValue: UnicodeString);
+var
+  S: NSString;
+  Info: NSMutableDictionary;
+begin
+  FName := AValue;
+
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccApplicationSetName, @Self);
+    exit;
+  end;
+
+  if FName = '' then
+    exit;
+
+  S := UnicodeStringToNSString(FName);
+  NSProcessInfo.processInfo.setProcessName(S);
+
+  Info := NSMutableDictionary(NSBundle.mainBundle.infoDictionary);
+  if Assigned(Info) and Info.isKindOfClass(NSMutableDictionary) then begin
+    Info.setObject_forKey(S, NSStr('CFBundleName'));
+    Info.setObject_forKey(S, NSStr('CFBundleDisplayName'));
+  end;
+
+  if Assigned(CocoaMenuBar) and (CocoaMenuBar.numberOfItems > 0) then begin
+    CocoaMenuBar.itemAtIndex(0).setTitle(S);
+    if Assigned(CocoaMenuBar.itemAtIndex(0).submenu) then begin
+      CocoaMenuBar.itemAtIndex(0).submenu.setTitle(S);
+      CocoaFillAppMenu(CocoaMenuBar.itemAtIndex(0).submenu, FName);
+    end;
+  end;
+
+  if Assigned(NSApp) then
+    MainMenu.Rebuild;
+end;
+
 procedure TTopazUIApplication.Init;
 begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccApplicationInit, @Self);
+    exit;
+  end;
+
   Animations := TTopazUIAnimationManager.Create;
+  MainMenu.Init(nil);
 
   Terminated := False;
 
   NSApp := TTopazCocoaApplication.sharedApplication;
   NSApp.setActivationPolicy(NSApplicationActivationPolicyRegular);
-  NSApp.activateIgnoringOtherApps(true);
-  NSApp.setMainMenu(MainMenu);
+  NSApp.activateIgnoringOtherApps(True);
+  NSApp.setMainMenu(CocoaMenuBar);
+
+  SetName('Topaz');
 
   PPI := Round(NSScreen.mainScreen.backingScaleFactor * 96);
 end;
 
 procedure TTopazUIApplication.Done;
 begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccApplicationDone, @Self);
+    exit;
+  end;
+
   Animations.Free;
   ClearWindows;
+  MainMenu.Done;
   NSApp.setMainMenu(nil);
 end;
 
-function GetsEvent(out event: NSEvent): Boolean; inline;
+function GetsEvent(out event: NSEvent; constref app: PTopazUIApplication): Boolean; inline;
 begin
   event := NSApp.nextEventMatchingMask_untilDate_inMode_dequeue(
     NSAnyEventMask,
     NSDate.distantFuture,
     NSDefaultRunLoopMode,
-    true
+    True
   );
   Result := Assigned(event);
-  Animations.Update;
+  app^.Animations.Update;
 end;
 
 procedure TTopazUIApplication.Run;
 var
   event: NSEvent;
 begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccApplicationRun, @Self);
+    exit;
+  end;
+
   Terminated := False;
-  while not Terminated and GetsEvent(event) do begin
+  while not Terminated and GetsEvent(event, @Self) do begin
     if Length(Windows) < 1 then
       break;
 
@@ -831,15 +1089,30 @@ begin
     NSApp.updateWindows;
   end;
 
-  Terminated := true;
+  Terminated := True;
 end;
 
 procedure TTopazUIApplication.UpdateEvents;
 var
   event: NSEvent;
 begin
-  if Terminated and GetsEvent(event) then begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccApplicationUpdateEvents, @Self);
+    exit;
+  end;
+
+  if Terminated and GetsEvent(event, @Self) then begin
     NSApp.sendEvent(event);
     NSApp.updateWindows;
   end;
+end;
+
+procedure TTopazUIApplication.Terminate;
+begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccApplicationTerminate, @Self);
+    exit;
+  end;
+
+  Terminated := True;
 end;

@@ -365,7 +365,7 @@ begin
 
     finally
       if VM.LastError.Occured then begin
-        WriteLn(StdErr, 'DBGERR ', VM.LastError.Message);
+        WriteLn(StdErr, VM.LastError.Message);
         if VM.LastError.Kind = ETopazExit then
           Terminate(VM.LastError.Code)
         else
@@ -1586,6 +1586,9 @@ var
   i, LineIndex: SizeInt;
   CurrentTick: QWord;
 begin
+  {$ifdef Darwin}
+  CheckSynchronize(0);
+  {$endif}
   ProcessRunConsole;
   if not TUI.AutoSaveEnabled or not Assigned(TUI.SourceWnd) or
     (Length(TUI.SourceWnd.Children) = 0) or

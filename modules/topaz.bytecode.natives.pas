@@ -40,7 +40,8 @@ type
 
 var
   TopazGUIHashModule, TopazGUIHashColor, TopazGUIHashPropertyMap,
-    TopazGUIHashStringArray, TopazGUIHashHandle: UInt32;
+    TopazGUIHashStringArray, TopazGUIHashHandle, TopazGUIHashEvents,
+    TopazGUIHashCanvas: UInt32;
 
 procedure RaiseAssertionFailure(AVM: TTopazVirtualMachineBase;
   const AMessage: UnicodeString);
@@ -1265,7 +1266,7 @@ begin
 
   if AX < 0.5 then begin
     if (AX <= 0.0) and (Frac(AX) = 0.0) then
-      exit(NaN);
+      exit(Math.NaN);
 
     exit(Pi / (Sin(Pi * AX) * _Gamma(1.0 - AX)));
   end;
@@ -1573,7 +1574,7 @@ var
     AddDoubleConst('SQRT5', _SQRT5);
     AddDoubleConst('SILVER_RATIO', _SILVER);
     AddDoubleConst('GOLDEN_RATIO', _PHI);
-    AddDoubleConst('NAN', NaN);
+    AddDoubleConst('NAN', Math.NaN);
     AddDoubleConst('INFINITY', Infinity);
     AddDoubleConst('NEGATIVE_INFINITY', NegInfinity);
   end;
@@ -1970,6 +1971,27 @@ begin
   TopazApplication^.Run;
 end;
 
+function GUIAPP_Terminate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  TopazApplication^.Terminate;
+end;
+
+function GUIAPP_GetName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(TopazApplication^.Name));
+end;
+
+function GUIAPP_SetName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  TopazApplication^.Name := UnicodeString(AArguments[1].Data);
+end;
+
 procedure TTopazXTypeGUIApplication.Setup;
 var
   FuncProto: TTopazFunctionPrototype;
@@ -1977,6 +1999,29 @@ var
   Ovrl: TTopazXFunctionInbuiltOverload;
 begin
   inherited Setup;
+
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'NAME', FVM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETNAME', @GUIAPP_GetName,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          FVM.BasicTypeByKind(okUnicodeString)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETNAME', @GUIAPP_SetName,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            FVM.BasicTypeByKind(okUnicodeString), prfConst
+          )
+        )
+      )
+    )
+  );
 
   FuncProto := Default(TTopazFunctionPrototype);
   FuncProto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
@@ -1987,12 +2032,20 @@ begin
   Ovrl.Prototype := FuncProto;
   Func.Overloads.Add(Ovrl);
   Methods.AddMethod(Func);
+
+  Func := TTopazXFunction.Create('TERMINATE');
+  Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIAPP_Terminate, 'TERMINATE');
+  Ovrl.Prototype := FuncProto;
+  Func.Overloads.Add(Ovrl);
+  Methods.AddMethod(Func);
 end;
 
 function TTopazXTypeGUIApplication.DefaultValue: TTopazXObject;
 begin
   Result := FDefaultValue;
 end;
+
+{$i inc/topaz.natives.gui.inc}
 
 type
 
@@ -2014,6 +2067,13 @@ function GUIWindow_Show(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObject
 begin
   Result := True;
   PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Show;
+end;
+
+function GUIWindow_Close(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  TopazApplication^.Terminate;
 end;
 
 function GUIWindow_Center(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -2627,6 +2687,12 @@ begin
   FuncProto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
   FuncProto.UpdateHash;
 
+  Func := TTopazXFunction.Create('CLOSE');
+  Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIWindow_Close, 'CLOSE');
+  Ovrl.Prototype := FuncProto;
+  Func.Overloads.Add(Ovrl);
+  Methods.AddMethod(Func);
+
   Func := TTopazXFunction.Create('SHOW');
   Ovrl := TTopazXFunctionInbuiltOverload.Create(@GUIWindow_Show, 'SHOW');
   Ovrl.Prototype := FuncProto;
@@ -2641,6 +2707,14 @@ begin
   Ovrl.Prototype := FuncProto;
   Func.Overloads.Add(Ovrl);
   Methods.AddMethod(Func);
+
+  NativeProperty(VM, Self, 'EVENTS', TTopazXType(GUIM.Types[TopazGUIHashEvents]), @GUIWindow_GetEvents, nil);
+  NativeMethod(Self, 'ADDELEMENT', @GUIWindow_AddElement, nil, ['ELEMENT'], [VM.BasicTypeByKind(okAuto)]);
+  NativeMethod(Self, 'REMOVEELEMENT', @GUIWindow_RemoveElement, nil, ['ELEMENT'], [VM.BasicTypeByKind(okAuto)]);
+  NativeMethod(Self, 'MENUADD', @GUIWindow_MenuAdd, nil,
+    ['PATH', 'TEXT', 'SHORTCUT', 'CLICK'],
+    [VM.BasicTypeByKind(okUnicodeString), VM.BasicTypeByKind(okUnicodeString),
+     VM.BasicTypeByKind(okUnicodeString), VM.BasicTypeByKind(okFunctionOverloads)]);
 end;
 
 function TTopazXTypeGUIWindow.DefaultValue: TTopazXObject;
@@ -2652,7 +2726,7 @@ procedure TTopazXTypeGUIWindow.InitializeObject(AObject: TTopazXObject);
 begin
   inherited InitializeObject(AObject);
 
-  PTopazXObject(AObject.Data)[0].Data := TopazApplication^.CreateWindow(TopazApplication^.LastWindow);
+  SetSlot(AObject, 0, TopazApplication^.CreateWindow(TopazApplication^.LastWindow));
 end;
 
 procedure TTopazXTypeGUIWindow.FinalizeObject(AObject: TTopazXObject);
@@ -2780,9 +2854,54 @@ var
     GUIM.AddType(Typ);
   end;
 
-  procedure AddGUIControls;
+  procedure AddGUIContextMenu;
+  var
+    Typ: TTopazXTypeGUIContextMenu;
   begin
+    Typ := TTopazXTypeGUIContextMenu.Create(VM);
+    Typ.Setup;
+    GUIM.AddType(Typ);
+  end;
 
+  procedure AddGUIMenuItem;
+  var
+    Typ: TTopazXTypeGUIMenuItem;
+  begin
+    Typ := TTopazXTypeGUIMenuItem.Create(VM);
+    Typ.Setup;
+    GUIM.AddType(Typ);
+  end;
+
+  procedure AddGUISupport;
+  var
+    Events: TTopazXTypeGUIEvents;
+    Canvas: TTopazXTypeGUICanvas;
+  begin
+    Events := TTopazXTypeGUIEvents.Create(VM);
+    GUIM.AddType(Events);
+    Events.Setup;
+
+    Canvas := TTopazXTypeGUICanvas.Create(VM);
+    GUIM.AddType(Canvas);
+    Canvas.Setup;
+  end;
+
+  procedure AddGUIControls;
+  const
+    Controls: array[TTopazUIControlKind] of UnicodeString = (
+      'PANEL', 'TEXTLABEL', 'BUTTON', 'CHECKBOX', 'RADIOBUTTON', 'TEXTBOX',
+      'COMBOBOX', 'LISTBOX', 'SLIDER', 'PROGRESSBAR', 'TOGGLESWITCH', 'IMAGE',
+      'SCROLLVIEW', 'TABVIEW', 'SEPARATOR', 'GROUPBOX'
+    );
+  var
+    Kind: TTopazUIControlKind;
+    Typ: TTopazXTypeGUIElement;
+  begin
+    for Kind := Low(TTopazUIControlKind) to High(TTopazUIControlKind) do begin
+      Typ := TTopazXTypeGUIElement.Create(VM, Kind, Controls[Kind]);
+      GUIM.AddType(Typ);
+      Typ.Setup;
+    end;
   end;
 
 begin
@@ -2793,7 +2912,10 @@ begin
   AddGUIBase;
   AddGUIEvents;
   AddGUIApp;
+  AddGUISupport;
   AddGUIWindow;
+  AddGUIMenuItem;
+  AddGUIContextMenu;
   AddGUIControls;
 end;
 
@@ -2803,6 +2925,8 @@ initialization
   TopazGUIHashPropertyMap := Hash('MAP(UNICODESTRING, AUTO)');
   TopazGUIHashStringArray := Hash('ARRAY(UNICODESTRING)');
   TopazGUIHashHandle := Hash('GUIHANDLE');
+  TopazGUIHashEvents := Hash('GUIEVENTS');
+  TopazGUIHashCanvas := Hash('GUICANVAS');
 
   Randomize;
 

@@ -106,7 +106,7 @@ type
     constructor Create(AVM: TTopazVirtualMachineBase); override;
 
     function Emit(AStatement: TTopazFuncDeclStatement; AEmitter: TTopazXEmitter;
-      AModuleID: SizeInt): TTopazJITCode; override;
+      AModuleID: SizeInt): TTopazJITCode; overload; //override;
   end;
 
 constructor TTopazARM64EmitterFunctionContext.Create(
