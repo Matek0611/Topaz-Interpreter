@@ -16,7 +16,7 @@ const
     'touch', 'gesture',
     'dblclick', 'wheel', 'keydown', 'keyup', 'char', 'focus', 'blur', 'change',
     'input', 'select', 'scroll', 'contextmenu', 'show', 'hide', 'beforepaint',
-    'afterpaint'
+    'afterpaint', 'nativemessage'
   );
 
   LISTBOX_ROW_HEIGHT = 22;
@@ -237,11 +237,22 @@ begin
   ContentHeight := 0;
   Image := nil;
   ContextMenu := nil;
+  ActionProc := nil;
+  ActionData := nil;
+  ActionRelease := nil;
   Other := nil;
 end;
 
 procedure TTopazUIElementProperties.Done;
 begin
+  if Assigned(ContextMenu) then
+    PTopazUIContextMenu(ContextMenu)^.ReleaseReference;
+  ContextMenu := nil;
+  if Assigned(ActionRelease) then
+    ActionRelease(ActionData);
+  ActionProc := nil;
+  ActionData := nil;
+  ActionRelease := nil;
   Items := nil;
   Other := nil;
   Style.GridColumns := nil;
@@ -262,6 +273,10 @@ begin
         Kind := ekContainer;
       ckButton, ckCheckbox, ckRadio, ckTextbox, ckCombobox, ckSlider, ckProgress:
         Kind := ekNative;
+      {$IFDEF DARWIN}
+      ckTabView, ckSwitch:
+        Kind := ekNative;
+      {$ENDIF}
     else
       Kind := ekDrawn;
     end;
@@ -279,7 +294,11 @@ begin
         Style.Overflow := ovHidden;
       end;
       ckTabView: begin
+        {$IFDEF DARWIN}
+        Base.Box.Padding := TTopazUIBoxPart.Create(16, TABVIEW_HEADER_HEIGHT + 6, 16, 14);
+        {$ELSE}
         Base.Box.Padding.Top := TABVIEW_HEADER_HEIGHT;
+        {$ENDIF}
         SelectedIndex := 0;
       end;
       ckGroupBox: begin
@@ -327,6 +346,12 @@ end;
 
 procedure TTopazUIElement.Init(AControl: TTopazUIControlKind);
 begin
+  FMaxContentWidthValid := False;
+  FMaxContentWidth := 0;
+  FLayoutValid := False;
+  FLayoutAutoHeight := False;
+  FLayoutWidth := 0;
+  FLayoutHeight := 0;
   Base.Reset;
   Name := '';
   Window := nil;
@@ -447,6 +472,10 @@ begin
     if Cur^.Base.Handlers.Fire(EvName, AEvent) then
       exit(True);
 
+    if (Cur = @Self) and Assigned(Properties.ActionProc) and
+       Properties.ActionProc(@Self, AEvent, Properties.ActionData) then
+      exit(True);
+
     if Assigned(Cur^.Base.Events) and (Cur = @Self) and Cur^.Base.Events(AEvent) then
       exit(True);
 
@@ -470,6 +499,7 @@ end;
 procedure TTopazUIElement.Invalidate;
 var
   R: TTopazUIRect;
+  Cur: PTopazUIElement;
 begin
   if not Assigned(Window) then
     exit;
@@ -479,6 +509,15 @@ begin
 
   if Properties.Kind = ekNative then
     NativeUpdate(@Self);
+
+  Cur := @Self;
+
+  while Cur^.ParentType = eptElement do begin
+    Cur := Cur^.ParentElement;
+
+    if (Cur^.Properties.Control = ckTabView) and (Cur^.Base.Handle <> 0) then
+      NativeUpdate(Cur);
+  end;
 end;
 
 procedure TTopazUIElement.UpdateNative;
@@ -684,7 +723,12 @@ begin
   if AMaxW > 0 then
     InnerMax := Math.Max(1, AMaxW - InsetH(E));
 
-  T := TextSizeOf(E, InnerMax);
+  case E^.Properties.Control of
+    ckSwitch, ckSlider, ckProgress, ckTextbox, ckListBox, ckImage, ckSeparator:
+      T := TPointF.Create(0, 0);
+  else
+    T := TextSizeOf(E, InnerMax);
+  end;
 
   with E^.Properties do
     case Control of
@@ -693,7 +737,7 @@ begin
       ckCheckbox, ckRadio:
         Result := TPointF.Create(T.X + 26, Math.Max(T.Y, 20));
       ckSwitch:
-        Result := TPointF.Create(42, 24);
+        Result := TPointF.Create(40, 20);
       ckSlider:
         Result := TPointF.Create(140, 22);
       ckProgress:
@@ -832,6 +876,16 @@ end;
 function MaxContentW(E: PTopazUIElement): Double; forward;
 procedure LayoutNode(E: PTopazUIElement; BW, BH: Double; AutoH: Boolean); forward;
 
+procedure ClearLayoutMeasurements(E: PTopazUIElement);
+var
+  I: SizeInt;
+begin
+  E^.FMaxContentWidthValid := False;
+  E^.FLayoutValid := False;
+  for I := 0 to High(E^.Children) do
+    ClearLayoutMeasurements(E^.Children[I]);
+end;
+
 function OuterMaxW(E: PTopazUIElement): Double;
 begin
   Result := MaxContentW(E) + MarginH(E);
@@ -847,8 +901,13 @@ var
   Gap: Double;
   P: PTopazUIElement;
 begin
+  if E^.FMaxContentWidthValid then
+    exit(E^.FMaxContentWidth);
+
   if SpecSize(E, True, 0, False, V) then begin
     ApplyMinMax(E, True, 0, False, V);
+    E^.FMaxContentWidth := V;
+    E^.FMaxContentWidthValid := True;
     exit(V);
   end;
 
@@ -906,6 +965,8 @@ begin
     end;
 
   ApplyMinMax(E, True, 0, False, V);
+  E^.FMaxContentWidth := V;
+  E^.FMaxContentWidthValid := True;
   Result := V;
 end;
 
@@ -1270,14 +1331,14 @@ begin
     AvailCross := CW;
   end;
 
+  SetLength(Items, Length(E^.Children));
+  N := 0;
   for I := 0 to High(E^.Children) do begin
     P := E^.Children[I];
 
     if not InFlow(E, P, I) then
       continue;
 
-    N := Length(Items);
-    SetLength(Items, N + 1);
     Items[N] := Default(TFlexItem);
     Items[N].P := P;
     Items[N].Grow := P^.Properties.Style.FlexGrow;
@@ -1312,7 +1373,9 @@ begin
 
     Items[N].Main := BasisOf(Items[N]);
     ApplyMinMax(P, IsRow, AvailMain, MainFinite, Items[N].Main);
+    Inc(N);
   end;
+  SetLength(Items, N);
 
   CrossCursor := 0;
   MaxMain := 0;
@@ -1529,6 +1592,14 @@ procedure LayoutNode(E: PTopazUIElement; BW, BH: Double; AutoH: Boolean);
 var
   CW, CH, ContentW, ContentH, Total: Double;
 begin
+  // Sizing and placement can visit the same subtree with identical constraints.
+  if E^.FLayoutValid and (E^.FLayoutWidth = BW) and
+    (E^.FLayoutHeight = BH) and (E^.FLayoutAutoHeight = AutoH) then
+      exit;
+  E^.FLayoutValid := False;
+  E^.FLayoutWidth := BW;
+  E^.FLayoutHeight := BH;
+  E^.FLayoutAutoHeight := AutoH;
   E^.Base.Box.Width := Round(BW);
   CW := Math.Max(0, BW - InsetH(E));
   CH := Math.Max(0, BH - InsetV(E));
@@ -1572,6 +1643,7 @@ begin
     ScrollX := Math.Max(0, Math.Min(ScrollX, Math.Max(0, ContentWidth - BW)));
     ScrollY := Math.Max(0, Math.Min(ScrollY, Math.Max(0, ContentHeight - BH)));
   end;
+  E^.FLayoutValid := True;
 end;
 
 procedure SyncNativeTree(AElement: PTopazUIElement);
@@ -1587,6 +1659,7 @@ end;
 
 procedure TTopazUIElement.Layout;
 begin
+  ClearLayoutMeasurements(@Self);
   LayoutNode(@Self, Base.Box.Width, Base.Box.Height, False);
   SyncNativeTree(@Self);
   Invalidate;
@@ -1748,21 +1821,21 @@ begin
           ACanvas.DrawImage(Image, Inner);
 
       ckSwitch: begin
-        Track := Math.Min(H, 24);
+        // WinUI ToggleSwitch: 40x20 track, 12px knob
+        Track := Math.Min(H, 20);
         Y := (H - Track) / 2;
-        if Checked then
-          Brush.SetSolid($34C759FF)
-        else
-          Brush.SetSolid($C8C8CCFF);
-        ACanvas.FillRoundRect(TTopazUIRect.Bounds(0, Y, Math.Min(W, 42), Track), Track / 2, Brush);
-        Brush.SetSolid($FFFFFFFF);
-        ACanvas.SetShadow($00000040, 3, 0, 1);
-        if Checked then
-          X := Math.Min(W, 42) - Track + 2
-        else
-          X := 2;
-        ACanvas.FillEllipse(TTopazUIRect.Bounds(X, Y + 2, Track - 4, Track - 4), Brush);
-        ACanvas.ClearShadow;
+        if Checked then begin
+          Brush.SetSolid(TOPAZ_COLOR_ACCENT);
+          ACanvas.FillRoundRect(TTopazUIRect.Bounds(0, Y, 40, Track), Track / 2, Brush);
+          Brush.SetSolid($FFFFFFFF);
+          X := 40 - 4 - 12;
+        end else begin
+          ACanvas.StrokeRoundRect(TTopazUIRect.Bounds(0.5, Y + 0.5, 39, Track - 1), (Track - 1) / 2,
+            $6B6B6BFF, 1);
+          Brush.SetSolid($5A5A5AFF);
+          X := 4;
+        end;
+        ACanvas.FillEllipse(TTopazUIRect.Bounds(X, Y + 4, 12, 12), Brush);
       end;
 
       ckListBox: begin
@@ -1857,7 +1930,9 @@ begin
   for I := 0 to High(Kids) do begin
     Idx := ChildIndex(@Self, Kids[I]);
 
-    if ((Kids[I]^.Properties.Kind = ekNative) and (Kids[I]^.Base.Handle <> 0)) or
+    if ((Kids[I]^.Properties.Kind = ekNative) and (Kids[I]^.Base.Handle <> 0) and
+      not Kids[I]^.Properties.Container) or
+      ((Properties.Control = ckTabView) and (Base.Handle <> 0)) or
       not IsLaidOut(@Self, Kids[I], Idx) then
       continue;
 
@@ -2237,6 +2312,7 @@ begin
   Root.Base.Box.Width := Round(Client.Width);
   Root.Base.Box.Height := Round(Client.Height);
   Root.Properties.Style.Display := udBlock;
+  ClearLayoutMeasurements(@Root);
   LayoutNode(@Root, Client.Width, Client.Height, False);
 
   for i := 0 to High(Elements) do

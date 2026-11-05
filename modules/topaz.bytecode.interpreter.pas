@@ -1494,10 +1494,7 @@ type
 
     { TRegisterList }
 
-    TRegisterList = class(specialize TTopazList<TTopazXObject>)
-    public
-      constructor Create; overload;
-    end;
+    TRegisterList = class(specialize TTopazList<TTopazXObject>);
 
     { TArgumentsStack }
 
@@ -1997,6 +1994,7 @@ type
     FVM: TTopazXVirtualMachine;
     FFunction: TTopazXObject;
     FSender: TTopazXObject;
+    FSelf: TTopazXObject;
     FModuleID: UInt32;
     FFileName, FSourceCode: TTopazSourceString;
   public
@@ -2008,6 +2006,7 @@ type
 
     property VM: TTopazXVirtualMachine read FVM;
     property Sender: TTopazXObject read FSender;
+    property SelfObject: TTopazXObject read FSelf write FSelf;
   end;
 
   TTopazXVirtualMachineVerbosity = (vmvSilent, vmvModerate, vmvLoud);
@@ -7620,7 +7619,7 @@ begin
     exit;
 
   MapObj := AArguments[0];
-  IdTyp := TTopazXTypeMap(MapObj.Typ.WithoutAlias).KeyType;
+  IdTyp := TTopazXTypeMap(MapObj.TargetType).KeyType;
   IdObj := AArguments[1];
 
   if IdObj.Typ.CompatibileWith(IdTyp) <> tclExact then
@@ -7646,7 +7645,7 @@ begin
     exit;
 
   MapObj := AArguments[0];
-  Typ := TTopazXTypeMap(MapObj.Typ.WithoutAlias).KeyType;
+  Typ := TTopazXTypeMap(MapObj.TargetType).KeyType;
   IdObj := AArguments[1];
   ValObj := AArguments[2];
 
@@ -7656,7 +7655,7 @@ begin
       IdObj.Collector := TTopazXVirtualMachine(AVM).GC;
     end else exit;
 
-  Typ := TTopazXTypeMap(MapObj.Typ.WithoutAlias).ValueType;
+  Typ := TTopazXTypeMap(MapObj.TargetType).ValueType;
 
   if ValObj.Typ.CompatibileWith(Typ) <> tclExact then
     if ValObj.PerformCast(Typ, Obj) then begin
@@ -8702,6 +8701,12 @@ var
 
 procedure TTopazXHostCallback.DetachVM;
 begin
+  if Assigned(FVM) then begin
+    if Assigned(FFunction) then
+      FVM.FGC.RemoveRoot(FFunction);
+    if Assigned(FSender) then
+      FVM.FGC.RemoveRoot(FSender);
+  end;
   FVM := nil;
   FFunction := nil;
   FSender := nil;
@@ -8737,7 +8742,8 @@ end;
 
 destructor TTopazXHostCallback.Destroy;
 begin
-  HostCallbacks.Remove(Self);
+  if Assigned(HostCallbacks) then
+    HostCallbacks.Remove(Self);
 
   if Assigned(FVM) then begin
     FVM.EnterInstructionLock;
@@ -8796,11 +8802,13 @@ begin
     if not (fpfVariadic in Func.Prototype.Flags) then
       Count := Min(Count, Length(Func.Prototype.Params.Properties));
 
-    SetLength(Args, Count);
-    for I := 0 to Count - 1 do begin
-      Args[I] := AArgs[I];
+    SetLength(Args, Count + Ord(Assigned(FSelf)));
+    if Assigned(FSelf) then
+      Args[0] := FSelf;
+    for I := 0 to Count - 1 do
+      Args[I + Ord(Assigned(FSelf))] := AArgs[I];
+    for I := 0 to High(Args) do
       FVM.FGC.AddRoot(Args[I]);
-    end;
 
     SetLength(CallbackCode, 1);
     FillChar(CallbackCode[0], SizeOf(CallbackCode[0]), 0);
@@ -10040,7 +10048,7 @@ begin
        not (fpfConstructor in FMethods[Id].Overloads.First.Prototype.Flags) then
       exit(FMethods[Id].OverloadsObject(FVM));
 
-    for I := 0 downto FFeatures.Count - 1 do begin
+    for I := 0 to FFeatures.Count - 1 do begin
       Id := FFeatures[I].Methods.GetMethodIndex(ANameHash);
       if Id >= 0 then
         exit(FFeatures[I].Methods[Id].OverloadsObject(FVM));
@@ -10786,15 +10794,6 @@ end;
 function TTopazXRegisters.IsCollectionEnabled: Boolean;
 begin
   Result := True;
-end;
-
-{ TTopazXRegisters.TRegisterList }
-
-constructor TTopazXRegisters.TRegisterList.Create;
-begin
-  inherited Create;
-
-  SetLength(FArray, TOPAZ_SCOPE_REGISTERS * 64);
 end;
 
 { TTopazXRegisters.TArgumentsStack }
@@ -12585,6 +12584,10 @@ var
          (AArgs[I].Typ.WithoutAlias.Kind = okInstance) then
         continue;
 
+      if TTopazXType(Prototype^.Params.Properties[I - Offset].XType).IsAuto and
+         (AArgs[I].Typ.WithoutAlias.Kind in [okEvent, okFunctionOverloads]) then
+        continue;
+
       if (TTopazXType(Prototype^.Params.Properties[I - Offset].XType).WithoutAlias.Kind in [okEvent, okFunctionOverloads]) and
          (AArgs[I].Typ.WithoutAlias.Kind in [okEvent, okFunctionOverloads]) then
         continue;
@@ -12972,16 +12975,17 @@ var
     Inc(TopazLookupVersion);
     CalledFrame := NewFrame;
 
-    if fpfMethod in Prototype^.Flags then begin
-      Vrbl := TTopazXConstant.Create('SELF', AArgs[0].Typ, AArgs[0]);
-      Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(Vrbl, False));
-      SelfSpacing := 1;
-    end;
-
+    // RESULT must stay at index 0 of the locals
     if Assigned(Prototype^.ReturnXType) and
       not (fpfGenerator in Prototype^.Flags) then begin
       Vrbl := TTopazXVariable.Create('RESULT', TTopazXType(Prototype^.ReturnXType));
       Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(Vrbl, False));
+    end;
+
+    if fpfMethod in Prototype^.Flags then begin
+      Vrbl := TTopazXConstant.Create('SELF', AArgs[0].Typ, AArgs[0]);
+      Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(Vrbl, False));
+      SelfSpacing := 1;
     end;
 
     if fpfVariadic in Prototype^.Flags then begin
@@ -16805,6 +16809,7 @@ initialization
 finalization
   RemoveExceptionHandler;
 
+  FreeAndNil(HostCallbacks);
   DefaultAutoType.Free;
   ExternalCallbackJITLock.Free;
 

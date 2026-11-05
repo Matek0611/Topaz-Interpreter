@@ -5555,7 +5555,7 @@ type
 
   IDCompositionDesktopDevice = interface(IDCompositionDevice2)
     ['{5f4633fe-1e08-4cb8-8c75-ce24333f5602}']
-    function CreateTargetForHwnd(hwnd: HWND; topmost: boolean;
+    function CreateTargetForHwnd(hwnd: HWND; topmost: BOOL;
         out target: IDCompositionTarget): HRESULT; stdcall;
     function CreateSurfaceFromHandle(handle: HANDLE; out surface: IUnknown): HRESULT; stdcall;
     function CreateSurfaceFromHwnd(hwnd: HWND; out surface: IUnknown): HRESULT; stdcall;
@@ -6092,6 +6092,52 @@ var
   GlobalDXGIDevice: IDXGIDevice = nil;
   GlobalDXGIFactory: IDXGIFactory7 = nil;
   GlobalDCompositionDevice: IDCompositionDesktopDevice = nil;
+  Win32SystemFontValid: Boolean = False;
+  Win32SystemFontName: UnicodeString;
+  Win32SystemFontSize: Double;
+
+procedure Win32LoadSystemFont;
+var
+  Metrics: TNonClientMetrics;
+  DC: HDC;
+  Dpi: Integer;
+begin
+  if Win32SystemFontValid then
+    exit;
+  FillChar(Metrics, SizeOf(Metrics), 0);
+  Metrics.cbSize := SizeOf(Metrics);
+  if not SystemParametersInfo(SPI_GETNONCLIENTMETRICS, Metrics.cbSize, @Metrics, 0) then
+    RaiseLastOSError;
+  DC := GetDC(0);
+  if DC = 0 then
+    RaiseLastOSError;
+  try
+    Dpi := GetDeviceCaps(DC, LOGPIXELSY);
+    if Dpi <= 0 then
+      raise EInvalidOperation.Create('Cannot determine system font DPI.');
+    Win32SystemFontName := UnicodeString(PChar(@Metrics.lfMessageFont.lfFaceName[0]));
+    Win32SystemFontSize := Abs(Metrics.lfMessageFont.lfHeight) * 96 / Dpi;
+    Win32SystemFontValid := True;
+  finally
+    ReleaseDC(0, DC);
+  end;
+end;
+
+function Win32FontName(const AFont: TTopazUIElementFont): UnicodeString;
+begin
+  if (AFont.Name <> '') and not SameText(AFont.Name, 'default') then
+    exit(AFont.Name);
+  Win32LoadSystemFont;
+  Result := Win32SystemFontName;
+end;
+
+function Win32FontSize(const AFont: TTopazUIElementFont): Double;
+begin
+  if AFont.Size > 0 then
+    exit(AFont.Size);
+  Win32LoadSystemFont;
+  Result := Win32SystemFontSize;
+end;
 
 function TopazColorToD2DColor(AColor: TTopazUIColor): TD2D_COLOR_F;
 begin
@@ -6376,10 +6422,10 @@ var
   RubyLayout: IDWriteTextLayout;
   RubyFontSize, RubyX, RubyY: Single;
 begin
-  RubyFontSize := AEffect.Text^.Font.Size * 0.45;
+  RubyFontSize := Win32FontSize(AEffect.Text^.Font) * 0.45;
 
   FDWriteFactory.CreateTextFormat(
-    PWideChar(AEffect.Text^.Font.Name), nil,
+    PWideChar(Win32FontName(AEffect.Text^.Font)), nil,
     DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
     RubyFontSize, '', RubyFormat
   );
@@ -6402,11 +6448,11 @@ begin
   RubyX := ABaseX;
   case AEffect.Text^.Ruby.Position of
     rpOver:
-      RubyY := ABaseY - AEffect.Text^.Font.Size - RubyFontSize;
+      RubyY := ABaseY - Win32FontSize(AEffect.Text^.Font) - RubyFontSize;
     rpUnder:
-      RubyY := ABaseY + (AEffect.Text^.Font.Size * 0.35);
+      RubyY := ABaseY + (Win32FontSize(AEffect.Text^.Font) * 0.35);
     rpInterCharacter:
-      RubyY := ABaseY - AEffect.Text^.Font.Size - RubyFontSize;
+      RubyY := ABaseY - Win32FontSize(AEffect.Text^.Font) - RubyFontSize;
   end;
 
   RubyLayout.Draw(nil, Self, RubyX, RubyY);
@@ -7037,6 +7083,7 @@ var
   TextLayout4: IDWriteTextLayout4 = nil;
   BaseBrush: ID2D1Brush;
   CustomRenderer: TWin32ElementTextRenderer;
+  Renderer: IDWriteTextRenderer;
   DecorationEffect: TWin32ElementTextEffect;
   TrimmingOptions: TDWRITE_TRIMMING;
   CustomTrimmingObject: IDWriteInlineObject = nil;
@@ -7101,9 +7148,9 @@ begin
   BlockHeight := (ATextBlock.Bounds.Bottom - ATextBlock.Bounds.Top) / ScaleY;
 
   GlobalD2DWriteFactory.CreateTextFormat(
-    PWideChar(ATextBlock.Parts[BasePartIndex].Font.Name), nil,
+    PWideChar(Win32FontName(ATextBlock.Parts[BasePartIndex].Font)), nil,
     DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
-    ATextBlock.Parts[BasePartIndex].Font.Size, '', TextFormat
+    Win32FontSize(ATextBlock.Parts[BasePartIndex].Font), '', TextFormat
   );
 
   TextFormat.SetTextAlignment(MapTextAlign(ATextBlock.Parts[BasePartIndex].HorizontalPosition));
@@ -7148,8 +7195,8 @@ begin
     if Ranges[I].length = 0 then
       continue;
 
-    TextLayout.SetFontFamilyName(PWideChar(ATextBlock.Parts[I].Font.Name), Ranges[I]);
-    TextLayout.SetFontSize(ATextBlock.Parts[I].Font.Size, Ranges[I]);
+    TextLayout.SetFontFamilyName(PWideChar(Win32FontName(ATextBlock.Parts[I].Font)), Ranges[I]);
+    TextLayout.SetFontSize(Win32FontSize(ATextBlock.Parts[I].Font), Ranges[I]);
     TextLayout.SetFontStyle(MapFontStyle(ATextBlock.Parts[I].Font.Style), Ranges[I]);
 
     ApplyOpenTypeFeatures(GlobalD2DWriteFactory, TextLayout, ATextBlock.Parts[I].Font.Variants, Ranges[I]);
@@ -7178,7 +7225,7 @@ begin
   DrawX := (ATextBlock.Bounds.Left + ATextBlock.Parts[BasePartIndex].Offset.X) / ScaleX;
   DrawY := (ATextBlock.Bounds.Top + ATextBlock.Parts[BasePartIndex].Offset.Y) / ScaleY;
 
-  RubyOffset := ATextBlock.Parts[BasePartIndex].Font.Size * 0.45;
+  RubyOffset := Win32FontSize(ATextBlock.Parts[BasePartIndex].Font) * 0.45;
 
   ClipRect := TD2D1_RECT_F.Create(
     ATextBlock.Bounds.Left / ScaleX - RubyOffset,
@@ -7204,10 +7251,11 @@ begin
   CustomRenderer := TWin32ElementTextRenderer.Create(
     GlobalD2DFactory, GlobalD2DWriteFactory, ARenderTarget, BaseBrush
   );
+  Renderer := CustomRenderer;
 
   CustomRenderer.RenderSelectionBackgrounds(TextLayout, ATextBlock.Selection, DrawX, DrawY);
 
-  TextLayout.Draw(ARenderTarget, CustomRenderer, DrawX, DrawY);
+  TextLayout.Draw(ARenderTarget, Renderer, DrawX, DrawY);
 
   if ATextBlock.Parts[BasePartIndex].Angle <> 0 then
     ARenderTarget.SetTransform(OldTransform);
@@ -7371,6 +7419,8 @@ type
     DCompTarget: IDCompositionTarget;
     DCompVisual: IDCompositionVisual2;
     D2DTarget: ID2D1Bitmap1;
+    BufferWidth, BufferHeight: SizeInt;
+    InteractiveResize: Boolean;
   public
     procedure Init(const AHWND: THandle);
     procedure Done;
@@ -7408,23 +7458,29 @@ begin
 
   GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2DContext);
 
-  GlobalDCompositionDevice.CreateTargetForHwnd(WindowHandle, False, DCompTarget);
-  GlobalDCompositionDevice.CreateVisual(DCompVisual);
+  // Keep drawn content above GDI; Win32PaintElements clears native child bounds.
+  OleCheck(GlobalDCompositionDevice.CreateTargetForHwnd(WindowHandle, True, DCompTarget));
+  OleCheck(GlobalDCompositionDevice.CreateVisual(DCompVisual));
 
-  DCompVisual.SetContent(SwapChain);
-  DCompTarget.SetRoot(DCompVisual);
+  OleCheck(DCompVisual.SetContent(SwapChain));
+  OleCheck(DCompTarget.SetRoot(DCompVisual));
 
   Resize(WRect.Width, WRect.Height);
+  OleCheck(GlobalDCompositionDevice.Commit);
 end;
 
 procedure TTopazWin32DXContext.Done;
 begin
   WindowHandle := 0;
+  WindowData := nil;
   SwapChain := nil;
   DCompTarget := nil;
   DCompVisual := nil;
   D2DTarget := nil;
   D2DContext := nil;
+  BufferWidth := 0;
+  BufferHeight := 0;
+  InteractiveResize := False;
 end;
 
 procedure TTopazWin32DXContext.Resize(AWidth, AHeight: SizeInt);
@@ -7435,10 +7491,13 @@ begin
   if (AWidth <= 0) or (AHeight <= 0) or not Assigned(D2DContext) then
     exit;
 
+  if Assigned(D2DTarget) and (BufferWidth = AWidth) and (BufferHeight = AHeight) then
+    exit;
+
   D2DContext.SetTarget(nil);
   D2DTarget := nil;
-  SwapChain.ResizeBuffers(0, AWidth, AHeight, DXGI_FORMAT_UNKNOWN, 0);
-  SwapChain.GetBuffer(0, IDXGISurface, Surface);
+  OleCheck(SwapChain.ResizeBuffers(0, AWidth, AHeight, DXGI_FORMAT_UNKNOWN, 0));
+  OleCheck(SwapChain.GetBuffer(0, IDXGISurface, Surface));
 
   FillChar(BProps{%H-}, SizeOf(BProps), 0);
   BProps.bitmapOptions := D2D1_BITMAP_OPTIONS_TARGET_CANNOT_DRAW;
@@ -7449,36 +7508,40 @@ begin
   BProps.dpiX := GetDpiForWindow(WindowHandle);
   BProps.dpiY := BProps.dpiX;
 
-  D2DContext.CreateBitmapFromDxgiSurface(Surface, BProps, D2DTarget);
+  OleCheck(D2DContext.CreateBitmapFromDxgiSurface(Surface, BProps, D2DTarget));
+  BufferWidth := AWidth;
+  BufferHeight := AHeight;
 end;
 
 procedure TTopazWin32DXContext.BeginPaint;
 var
-  WRect: TRect;
-  Brush: ID2D1SolidColorBrush;
+  Client: TRect;
 begin
   if not Assigned(D2DContext) then
     exit;
 
+  if not GetClientRect(WindowHandle, Client) then
+    RaiseLastOSError;
+  Resize(Client.Width, Client.Height);
   D2DContext.SetTarget(D2DTarget);
   D2DContext.BeginDraw();
-  D2DContext.Clear(ColorF(0, 0, 0, 0));
-
-  GetClientRect(WindowHandle, WRect{%H-});
-  WRect.Width := WRect.Width;
-  WRect.Height := WRect.Height;
-
-  D2DContext.CreateSolidColorBrush(TopazColorToD2DColor(WindowData^.Color), nil, Brush);
-  D2DContext.FillRectangle(TD2D1_RECT_F.Create(0, 0, WRect.Width, WRect.Height), Brush);
+  D2DContext.Clear(TopazColorToD2DColor(WindowData^.Color));
 end;
 
 procedure TTopazWin32DXContext.EndPaint;
+var
+  SyncInterval: UINT;
 begin
   if not Assigned(SwapChain) or not Assigned(D2DContext) then
     exit;
 
   D2DContext.EndDraw();
-  SwapChain.Present(IfThen(WindowHandle = TopazApplication^.Windows[0]^.Base.Handle, 1, 0), 0);
+  SyncInterval := 0;
+  if not InteractiveResize and Assigned(WindowData) and Assigned(WindowData^.Application) and
+    (Length(WindowData^.Application^.Windows) > 0) and
+    (WindowHandle = WindowData^.Application^.Windows[0]^.Base.Handle) then
+    SyncInterval := 1;
+  SwapChain.Present(SyncInterval, 0);
 end;
 
 const
@@ -7538,7 +7601,8 @@ const
     WS_OVERLAPPED or WS_BORDER or WS_CAPTION,
     WS_POPUP
   );
-  TOPAZ_WND_BORDER_EX_STYLE_BASE = $00200000;
+  // Keep the redirection surface for GDI-based child controls.
+  TOPAZ_WND_BORDER_EX_STYLE_BASE = 0;
   TOPAZ_WND_BORDER_EX_STYLES_MASK = WS_EX_DLGMODALFRAME or WS_EX_WINDOWEDGE or WS_EX_TOOLWINDOW;
   TOPAZ_WND_BORDER_EX_STYLES: array[TTopazUIWindowBorderStyle] of DWORD = (
     0,
@@ -7624,6 +7688,8 @@ type
     DXContext: TTopazWin32DXContext;
     GestureState: TTopazWin32GestureState;
     ClickCount: UInt16;
+    LayoutPending: Boolean;
+    TaskIDs: array of PtrUInt;
   public
     procedure Init;
     procedure Done;
@@ -7636,15 +7702,83 @@ begin
   FillChar(DXContext, SizeOf(DXContext), 0);
   FillChar(GestureState, SizeOf(GestureState), 0);
   ClickCount := 0;
+  LayoutPending := False;
+  TaskIDs := nil;
 end;
 
 procedure TTopazWin32WindowMetadata.Done;
 begin
+  TaskIDs := nil;
   DXContext.Done;
 end;
 
 {$i topaz.ui.windows.elements.inc}
 {$i topaz.ui.windows.menus.inc}
+
+const
+  TOPAZ_SYSTEM_TASK_FIRST = $1000;
+  TOPAZ_SYSTEM_TASK_LIMIT = $F000;
+  TOPAZ_SYSTEM_TASK_SEPARATOR = $0FF0;
+  TOPAZ_SYSTEM_TASK_CAPACITY = (TOPAZ_SYSTEM_TASK_LIMIT - TOPAZ_SYSTEM_TASK_FIRST) div $10;
+
+procedure Win32PublishWindowTasks(AWindow: PTopazUIWindow);
+var
+  Menu: HMENU;
+  Data: PTopazWin32WindowMetadata;
+  I: SizeInt;
+  Info: TMENUITEMINFOW;
+  Task: TTopazUIAppTask;
+  Caption: UnicodeString;
+begin
+  if not Assigned(AWindow^.Application) or not AWindow^.Base.Initialized then
+    exit;
+  Menu := GetSystemMenu(AWindow^.Base.Handle, False);
+  if Menu = 0 then
+    exit;
+  Data := PTopazWin32WindowMetadata(AWindow^.Base.Metadata);
+  for I := GetMenuItemCount(Menu) - 1 downto 0 do begin
+    FillChar(Info, SizeOf(Info), 0);
+    Info.cbSize := SizeOf(Info);
+    Info.fMask := MIIM_ID;
+    if not GetMenuItemInfoW(Menu, I, True, @Info) then
+      RaiseLastOSError;
+    if (Info.wID = TOPAZ_SYSTEM_TASK_SEPARATOR) or
+      ((Info.wID >= TOPAZ_SYSTEM_TASK_FIRST) and
+       (Info.wID < TOPAZ_SYSTEM_TASK_FIRST + Length(Data^.TaskIDs) * $10) and
+       ((Info.wID - TOPAZ_SYSTEM_TASK_FIRST) mod $10 = 0)) then
+        if not DeleteMenu(Menu, I, MF_BYPOSITION) then
+          RaiseLastOSError;
+  end;
+  Data^.TaskIDs := nil;
+  if AWindow^.Application^.TaskCount = 0 then
+    exit;
+
+  FillChar(Info, SizeOf(Info), 0);
+  Info.cbSize := SizeOf(Info);
+  Info.fMask := MIIM_ID or MIIM_FTYPE;
+  Info.wID := TOPAZ_SYSTEM_TASK_SEPARATOR;
+  Info.fType := MFT_SEPARATOR;
+  if not InsertMenuItemW(Menu, GetMenuItemCount(Menu), True, @Info) then
+    RaiseLastOSError;
+  SetLength(Data^.TaskIDs, AWindow^.Application^.TaskCount);
+  for I := 0 to High(Data^.TaskIDs) do begin
+    Task := AWindow^.Application^.Task(I);
+    Caption := Win32MenuEscape(Task.Text);
+    if not AppendMenuW(Menu, MF_STRING, TOPAZ_SYSTEM_TASK_FIRST + I * $10,
+      PWideChar(Caption)) then
+        RaiseLastOSError;
+    Data^.TaskIDs[I] := Task.ID;
+  end;
+end;
+
+procedure Win32FlushWindowLayout(AWindow: PTopazUIWindow);
+begin
+  if PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.LayoutPending then begin
+    PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.LayoutPending := False;
+    AWindow^.LayoutElements;
+  end;
+end;
+
 function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
 const
   DC_BRUSH = 18;
@@ -7686,6 +7820,16 @@ begin
     SetWindowLongPtrW(AHandle, GWLP_USERDATA, {%H-}LONG_PTR(Self));
   end else Self := {%H-}PTopazUIWindow(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
 
+  if Assigned(Self) and Self^.Base.Handlers.Has('nativemessage') then begin
+    EventEx := TTopazUIEvent.Create(uieNativeMessage, Self);
+    EventEx.Native.Message := AMessage;
+    EventEx.Native.Param1 := Int64(AWParam);
+    EventEx.Native.Param2 := Int64(ALParam);
+
+    if Self^.Base.Handlers.Fire('nativemessage', @EventEx) then
+      exit(LRESULT(EventEx.Native.ReturnValue));
+  end;
+
   case AMessage of
     WM_CREATE: begin
       Self^.Base.SendEvent(TTopazUIEvent.Create(uieCreate, Self));
@@ -7699,7 +7843,7 @@ begin
       ShowWindow(AHandle, SW_HIDE);
 
       if Assigned(Self^.Application) then
-        InterlockedDecrement64(Self^.Application^.VisibleWindows);
+        InterlockedDecrement(Self^.Application^.VisibleWindows);
 
       if Self^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, Self, @FullExit)) and FullExit then
         DestroyWindow(Self^.Base.Handle);
@@ -7711,7 +7855,7 @@ begin
       InvalidateRect(AHandle, nil, False);
 
       if Assigned(Self^.Application) and (AWParam = 1) then
-        InterLockedIncrement64(Self^.Application^.VisibleWindows);
+        InterlockedIncrement(Self^.Application^.VisibleWindows)
 
 
     end;
@@ -7721,6 +7865,11 @@ begin
 
       exit(1);
     end;
+    WM_FONTCHANGE, WM_SETTINGCHANGE: if Assigned(Self) then begin
+      Win32SystemFontValid := False;
+      Win32ClearTextMeasurements;
+      Self^.LayoutElements;
+    end;
     WM_COMMAND: if Assigned(Self) then begin
       if ALParam <> 0 then
         Win32ElementNotify(Self, AWParam, ALParam)
@@ -7728,6 +7877,25 @@ begin
         Win32MainMenuCommand(Self, LOWORD(AWParam));
 
       exit(0);
+    end;
+    WM_INITMENUPOPUP: if Assigned(Self) and
+      (HMENU(AWParam) = GetSystemMenu(AHandle, False)) then
+        Win32PublishWindowTasks(Self);
+    WM_SYSCOMMAND: if Assigned(Self) and Assigned(Self^.Application) and
+      ((AWParam and $FFF0) >= TOPAZ_SYSTEM_TASK_FIRST) and
+      ((AWParam and $FFF0) < TOPAZ_SYSTEM_TASK_LIMIT) then begin
+      i := ((AWParam and $FFF0) - TOPAZ_SYSTEM_TASK_FIRST) div $10;
+      if i < Length(PTopazWin32WindowMetadata(Self^.Base.Metadata)^.TaskIDs) then begin
+        try
+          Self^.Application^.ExecuteTask(
+            PTopazWin32WindowMetadata(Self^.Base.Metadata)^.TaskIDs[i]);
+        except
+          on E: Exception do
+            MessageBoxW(AHandle, PWideChar(UTF8Decode(E.Message)),
+              'Topaz application task', MB_OK or MB_ICONERROR);
+        end;
+        exit(0);
+      end;
     end;
     WM_HSCROLL: if Assigned(Self) then begin
       Win32ElementScroll(Self, ALParam);
@@ -7774,18 +7942,20 @@ begin
         Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, -(SmallInt(HIWORD(AWParam)) / 120 * 40), 0);
     end;
     WM_PAINT: if Assigned(Self) then begin
+      Win32FlushWindowLayout(Self);
       HD := BeginPaint(AHandle, PStruct{%H-});
-      EndPaint(AHandle, PStruct);
-
-      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.BeginPaint;
       try
-        Self^.Base.SendEvent(TTopazUIEvent.Create(uiePaint, Self));
-        Win32PaintElements(Self);
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.BeginPaint;
+        try
+          Self^.Base.SendEvent(TTopazUIEvent.Create(uiePaint, Self));
+          Win32PaintElements(Self);
+        finally
+          PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.EndPaint;
+        end;
       finally
-        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.EndPaint;
+        EndPaint(AHandle, PStruct);
       end;
 
-      //InvalidateRect(AHandle, nil, False);
       exit(0);
     end;
     WM_NCCALCSIZE:
@@ -7880,7 +8050,6 @@ begin
     end;
     WM_MOVE, WM_MOVING: begin
       GetWindowRect(AHandle, WRect);
-      InvalidateRect(AHandle, WRect, true);
 
       Self^.Base.Box.Left := Round(DescaleValue(Self^.Base.Handle, WRect.Left));
       Self^.Base.Box.Top := Round(DescaleValue(Self^.Base.Handle, WRect.Top));
@@ -7890,19 +8059,33 @@ begin
       EventEx.LocalOrigin := EventEx.GlobalOrigin;
       Self^.Base.SendEvent(EventEx);
     end;
-    WM_SIZE, WM_SIZING: if AWParam <> SIZE_MINIMIZED then begin
+    WM_ENTERSIZEMOVE: if Assigned(Self) then
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize := True;
+    WM_EXITSIZEMOVE: if Assigned(Self) then begin
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize := False;
+      Win32FlushWindowLayout(Self);
+      InvalidateRect(AHandle, nil, False);
+    end;
+    WM_SIZING: if Assigned(Self) then begin
+      EventEx := TTopazUIEvent.Create(uieResizing, Self);
+      EventEx.Dimensions := TPoint.Create(Self^.Base.Box.Width, Self^.Base.Box.Height);
+      Self^.Base.SendEvent(EventEx);
+    end;
+    WM_SIZE: if Assigned(Self) and (AWParam <> SIZE_MINIMIZED) then begin
       GetClientRect(AHandle, WRect);
-      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Resize(WRect.Width, WRect.Height);
 
-      InvalidateRect(AHandle, WRect, True);
+      InvalidateRect(AHandle, nil, False);
 
       Self^.Base.Box.Width := Round(DescaleValue(Self^.Base.Handle, WRect.Width));
       Self^.Base.Box.Height := Round(DescaleValue(Self^.Base.Handle, WRect.Height));
 
-      EventEx := TTopazUIEvent.Create(specialize IfThen<TTopazUIEventType>(AMessage = WM_SIZE, uieResized, uieResizing), Self);
+      EventEx := TTopazUIEvent.Create(uieResized, Self);
       EventEx.Dimensions := TPoint.Create(Self^.Base.Box.Width, Self^.Base.Box.Height);
       Self^.Base.SendEvent(EventEx);
-      Self^.LayoutElements;
+      if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize then
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.LayoutPending := True
+      else
+        Self^.LayoutElements;
     end;
     WM_LBUTTONDOWN: begin
       if Assigned(Self) then begin
@@ -8053,6 +8236,51 @@ end;
 
 { UI I/F }
 
+const
+  TOPAZ_TASK_WINDOW_CLASS: PWideChar = 'TopazTaskEndpoint';
+  TOPAZ_TASK_MESSAGE = WM_APP + 117;
+
+function TopazTaskWindowCallback(AHandle: HWND; AMessage: UINT;
+  AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
+var
+  App: PTopazUIApplication;
+begin
+  if AMessage = WM_CREATE then
+    SetWindowLongPtrW(AHandle, GWLP_USERDATA,
+      LONG_PTR(PCREATESTRUCT(ALParam)^.lpCreateParams));
+  if AMessage = TOPAZ_TASK_MESSAGE then begin
+    App := PTopazUIApplication(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
+    if Assigned(App) then
+      try
+        App^.ExecuteTask(AWParam);
+      except
+        on E: Exception do
+          MessageBoxW(AHandle, PWideChar(UTF8Decode(E.Message)),
+            'Topaz application task', MB_OK or MB_ICONERROR);
+      end;
+    exit(0);
+  end;
+  Result := DefWindowProcW(AHandle, AMessage, AWParam, ALParam);
+end;
+
+function TopazUIHandleTaskCommandLine: Boolean;
+var
+  Target: HWND;
+  ID: QWord;
+begin
+  Result := (ParamCount > 0) and (ParamStr(1) = '--topaz-gui-task');
+  if not Result then
+    exit;
+  if (ParamCount <> 3) or not TryStrToQWord(ParamStr(3), ID) or
+    (ID = 0) or (ID > High(PtrUInt)) then
+    raise EArgumentException.Create('Invalid Topaz application task command.');
+  Target := FindWindowW(TOPAZ_TASK_WINDOW_CLASS, PWideChar(UTF8Decode(ParamStr(2))));
+  if Target = 0 then
+    raise EInvalidOperation.Create('The Topaz application is no longer running.');
+  if not PostMessageW(Target, TOPAZ_TASK_MESSAGE, WPARAM(ID), 0) then
+    RaiseLastOSError;
+end;
+
 procedure InitializeUI;
 
   procedure InitCC; inline;
@@ -8081,6 +8309,11 @@ procedure InitializeUI;
     wndcls.hbrBackground := GetStockObject(WHITE_BRUSH);
     wndcls.lpfnWndProc := @TopazWindowCallback;
     RegisterClassExW(wndcls);
+    wndcls.lpszClassName := TOPAZ_TASK_WINDOW_CLASS;
+    wndcls.hInstance := HINSTANCE;
+    wndcls.lpfnWndProc := @TopazTaskWindowCallback;
+    if RegisterClassExW(wndcls) = 0 then
+      RaiseLastOSError;
   end;
 
   procedure InitUSER32; inline;
@@ -8166,6 +8399,14 @@ end;
 
 procedure FinalizeUI;
 begin
+  Win32SystemFontName := '';
+  Win32SystemFontValid := False;
+  Win32ClearTextMeasurements;
+  Win32WICFactory := nil;
+  if Win32CtlBrush <> 0 then begin
+    DeleteObject(Win32CtlBrush);
+    Win32CtlBrush := 0;
+  end;
   GlobalD3D11Device := nil;
   GlobalD3D11DeviceContext := nil;
   GlobalDXGIDevice := nil;
@@ -8176,11 +8417,52 @@ begin
   GlobalDCompositionDevice := nil;
 
   UnregisterClassW(TOPAZ_WND_CLASS_NAME, HINSTANCE);
+  UnregisterClassW(TOPAZ_TASK_WINDOW_CLASS, HINSTANCE);
 
   CoUninitialize;
 end;
 
 { TTopazUIWindow }
+
+procedure Win32ApplyWindowLanguage(AWindow: PTopazUIWindow);
+const
+  Commands: array[0..5] of UINT = (
+    SC_RESTORE, SC_MOVE, SC_SIZE, SC_MINIMIZE, SC_MAXIMIZE, SC_CLOSE
+  );
+  Texts: array[0..5] of TTopazUIText = (
+    uitRestore, uitMove, uitSize, uitMinimize, uitMaximize, uitClose
+  );
+var
+  Menu: HMENU;
+  Info: TMENUITEMINFOW;
+  Caption: UnicodeString;
+  I: SizeInt;
+begin
+  Menu := GetSystemMenu(AWindow^.Base.Handle, False);
+  if (Menu = 0) or not Assigned(AWindow^.Application) then
+    exit;
+
+  for I := Low(Commands) to High(Commands) do begin
+    if GetMenuState(Menu, Commands[I], MF_BYCOMMAND) = UINT(-1) then
+      continue;
+    Caption := TopazUIText(Texts[I], AWindow^.Application^.Language);
+    if Commands[I] = SC_CLOSE then
+      Caption := Caption + #9'Alt+F4';
+    FillChar(Info, SizeOf(Info), 0);
+    Info.cbSize := SizeOf(Info);
+    Info.fMask := MIIM_STRING;
+    Info.dwTypeData := PWideChar(Caption);
+    if not SetMenuItemInfoW(Menu, Commands[I], False, @Info) then
+      RaiseLastOSError;
+  end;
+  DrawMenuBar(AWindow^.Base.Handle);
+end;
+
+procedure Win32ApplyApplicationIcon(AHandle: HWND; AIcon: HICON);
+begin
+  SendMessageW(AHandle, WM_SETICON, ICON_BIG, LPARAM(AIcon));
+  SendMessageW(AHandle, WM_SETICON, ICON_SMALL, LPARAM(AIcon));
+end;
 
 procedure TTopazUIWindow.Init(ASelf: PTopazUIWindow;
   AApplication: PTopazUIApplication; AParent: PTopazUIWindow);
@@ -8210,6 +8492,8 @@ begin
   PTopazWin32WindowMetadata(Base.Metadata)^.Init;
 
   Titlebar.Title := TOPAZ_WINDOW_TITLE;
+  if Assigned(Application) then
+    Titlebar.Title := TopazUIText(uitWindow, Application^.Language);
   Titlebar.Buttons := [wtbMinimize, wtbZoom, wtbClose];
   Titlebar.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
   Titlebar.Visible := True;
@@ -8243,6 +8527,11 @@ begin
   Update([wupBoxPadding, wupTouchMode, wupTitlebarColor, wupBorderColor]);
 
   PPI := GetDpiForWindow(Base.Handle);
+  Win32ApplyWindowLanguage(ASelf);
+  if Assigned(Application) then begin
+    Win32PublishWindowTasks(ASelf);
+    Win32ApplyApplicationIcon(Base.Handle, HICON(PtrUInt(Application^.FIconHandle)));
+  end;
 end;
 
 procedure TTopazUIWindow.Done;
@@ -8250,15 +8539,17 @@ begin
   if not Base.Initialized then
     exit;
 
+  Base.Handlers.Clear;
   DoneElements;
-
-  PTopazWin32WindowMetadata(Base.Metadata)^.Done;
-  Dispose(PTopazWin32WindowMetadata(Base.Metadata));
 
   if Assigned(UnregisterTouchWindow) and Assigned(IsTouchWindow) and IsTouchWindow(Base.Handle, nil) then
     UnregisterTouchWindow(Base.Handle);
 
   DestroyWindow(Base.Handle);
+  Base.Handle := 0;
+  PTopazWin32WindowMetadata(Base.Metadata)^.Done;
+  Dispose(PTopazWin32WindowMetadata(Base.Metadata));
+  Base.Metadata := nil;
 end;
 
 procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
@@ -8283,7 +8574,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
         TitlebarBtns += WS_MAXIMIZEBOX;
     end;
 
-    UpdateWindowStyle(Base.Handle, TOPAZ_WND_BORDER_STYLES[BStyle], TOPAZ_WND_BORDER_STYLES_MASK);
+    UpdateWindowStyle(Base.Handle, TOPAZ_WND_BORDER_STYLES[BStyle], LONG_PTR(TOPAZ_WND_BORDER_STYLES_MASK));
     UpdateWindowStyle(Base.Handle, TitlebarBtns, WS_SYSMENU or WS_MINIMIZEBOX or WS_MAXIMIZEBOX);
     UpdateWindowExStyle(Base.Handle, TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_BORDER_EX_STYLES_MASK);
     RedrawWindow(Base.Handle, nil, 0, RDW_FRAME or RDW_ERASE or RDW_INVALIDATE or RDW_NOCHILDREN);
@@ -8535,6 +8826,26 @@ begin
   LayoutElements;
 end;
 
+function TTopazUIWindow.SendNativeMessage(AMessage: UInt64; AParam1: Int64;
+  AParam2: Int64; AParam3: Int64): Int64;
+var
+  Ev: TTopazUIEvent;
+begin
+  if Base.Initialized then
+    exit(Int64(SendMessageW(Base.Handle, UINT(AMessage), WPARAM(AParam1), LPARAM(AParam2))));
+
+  Ev := TTopazUIEvent.Create(uieNativeMessage, @Self);
+  Ev.Native.Message := AMessage;
+  Ev.Native.Param1 := AParam1;
+  Ev.Native.Param2 := AParam2;
+  Ev.Native.Param3 := AParam3;
+
+  if Base.Handlers.Fire('nativemessage', @Ev) then
+    Result := Ev.Native.ReturnValue
+  else
+    Result := 0;
+end;
+
 function TTopazUIWindow.ScaleValue(AValue: Double): Double;
 begin
   Result := AValue;
@@ -8547,32 +8858,38 @@ end;
 
 { TTopazUIApplication }
 
-function SetCurrentProcessExplicitAppUserModelID(AppID: PWideChar): HRESULT; stdcall;
-  external 'shell32.dll';
-
-procedure TTopazUIApplication.SetName(const AValue: UnicodeString);
+procedure TTopazUIApplication.PublishTasks;
 var
-  ID: UnicodeString;
   I: SizeInt;
 begin
+  if Length(FTasks) > TOPAZ_SYSTEM_TASK_CAPACITY then
+    raise ERangeError.Create('Too many tasks for the Windows system menu.');
+  for I := 0 to High(Windows) do
+    Win32PublishWindowTasks(Windows[I]);
+end;
+
+procedure TTopazUIApplication.SetName(const AValue: UnicodeString);
+begin
   FName := AValue;
-
-  ID := '';
-  for I := 1 to Length(FName) do
-    if FName[I] > ' ' then
-      ID := ID + FName[I];
-  if ID = '' then
-    exit;
-
-  SetCurrentProcessExplicitAppUserModelID(PWideChar(Copy(ID, 1, 128)));
 end;
 
 procedure TTopazUIApplication.Init;
 var
   DC: HDC;
   DHandle: HWND;
+  Session: TGUID;
 begin
   Animations := TTopazUIAnimationManager.Create;
+  FLanguage := 'en';
+  FTranslations := nil;
+  FLanguageWarning := '';
+  FIcon := '';
+  FIconHandle := nil;
+  FTasks := nil;
+  FNextTaskID := 0;
+  FDefaultIconHandle := nil;
+  OleCheck(CreateGUID(Session));
+  FTaskSession := GUIDToString(Session);
 
   Terminated := False;
   VisibleWindows := 0;
@@ -8586,7 +8903,10 @@ begin
     ReleaseDC(DHandle, DC);
   end;
 
-  Handle := CreateWindowExW(0, 'STATIC', nil, 0, 0, 0, 0, 0, 0, 0, GetModuleHandleW(nil), nil);
+  Handle := CreateWindowExW(0, TOPAZ_TASK_WINDOW_CLASS, PWideChar(FTaskSession),
+    0, 0, 0, 0, 0, 0, 0, GetModuleHandleW(nil), @Self);
+  if Handle = 0 then
+    RaiseLastOSError;
 
   SetName('Topaz');
   MainMenu.Init(nil);
@@ -8594,10 +8914,52 @@ end;
 
 procedure TTopazUIApplication.Done;
 begin
-  MainMenu.Done;
-  Animations.Free;
-  ClearWindows;
-  DestroyWindow(Handle);
+  try
+    if Length(FTasks) > 0 then
+      ClearTasks;
+  finally
+    ReleaseTasks;
+    MainMenu.Done;
+    Animations.Free;
+    ClearWindows;
+    DestroyWindow(Handle);
+    if Assigned(FIconHandle) then begin
+      DestroyIcon(HICON(PtrUInt(FIconHandle)));
+      FIconHandle := nil;
+    end;
+  end;
+end;
+
+procedure TTopazUIApplication.ApplyLanguage;
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(Windows) do
+    Win32ApplyWindowLanguage(Windows[I]);
+end;
+
+procedure TTopazUIApplication.SetIcon(const AValue: UnicodeString);
+var
+  NewIcon, OldIcon: HICON;
+  I: SizeInt;
+begin
+  NewIcon := 0;
+  if AValue <> '' then begin
+    NewIcon := HICON(LoadImageW(0, PWideChar(ExpandFileName(AValue)), IMAGE_ICON,
+      0, 0, LR_LOADFROMFILE or LR_DEFAULTSIZE));
+    if NewIcon = 0 then
+      raise EReadError.Create('Cannot load application icon (expected .ico): ' +
+        UTF8Encode(AValue) + '. ' + SysErrorMessage(GetLastError));
+  end;
+
+  OldIcon := HICON(PtrUInt(FIconHandle));
+  Win32ApplyApplicationIcon(Handle, NewIcon);
+  for I := 0 to High(Windows) do
+    Win32ApplyApplicationIcon(Windows[I]^.Base.Handle, NewIcon);
+  FIconHandle := Pointer(PtrUInt(NewIcon));
+  FIcon := AValue;
+  if OldIcon <> 0 then
+    DestroyIcon(OldIcon);
 end;
 
 procedure TTopazUIApplication.Run;
@@ -8633,9 +8995,6 @@ begin
         break;
 
       Animations.Update;
-
-      if Assigned(GlobalDCompositionDevice) then
-        GlobalDCompositionDevice.Commit;
     end;
   finally
     Running := False;
@@ -8652,9 +9011,6 @@ begin
     DispatchMessageW(Message);
 
     Animations.Update;
-
-    if Assigned(GlobalDCompositionDevice) then
-      GlobalDCompositionDevice.Commit;
   end;
 end;
 

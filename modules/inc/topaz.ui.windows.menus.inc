@@ -268,6 +268,16 @@ end;
 
 { TTopazUIMainMenu }
 
+procedure Win32ClearMenuHandlers(var AItems: array of TTopazUIContextMenuItem);
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(AItems) do begin
+    AItems[I].Handlers.Clear;
+    Win32ClearMenuHandlers(AItems[I].Subitems);
+  end;
+end;
+
 procedure TTopazUIMainMenu.Init(AWindow: PTopazUIWindow);
 begin
   Metadata := nil;
@@ -281,6 +291,7 @@ begin
     SetMenu(HWND(Window^.Base.Handle), 0);
 
   Win32FreeMenuMeta(Metadata);
+  Win32ClearMenuHandlers(Items);
   Items := nil;
 end;
 
@@ -317,6 +328,7 @@ end;
 procedure TTopazUIContextMenu.Done;
 begin
   Win32FreeMenuMeta(Metadata);
+  Win32ClearMenuHandlers(Items);
   Items := nil;
 end;
 

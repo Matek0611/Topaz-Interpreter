@@ -7,12 +7,14 @@ const
   TPZ_TBM_SETRANGE = WM_USER + 6;
   TPZ_PBM_SETPOS = WM_USER + 2;
   TPZ_PBM_SETRANGE32 = WM_USER + 6;
+  TPZ_PBM_GETPOS = WM_USER + 8;
   TPZ_EM_SETCUEBANNER = $1501;
   TPZ_BN_SETFOCUS = 6;
   TPZ_EN_SETFOCUS = $100;
   TPZ_CBN_SETFOCUS = 3;
   TPZ_SLIDER_STEPS = 1000;
   TPZ_COMBO_DROP_HEIGHT = 200;
+  TPZ_CLEARTYPE_QUALITY = 5;
   TPZ_SHAPE_RECT = 0;
   TPZ_SHAPE_ROUND = 1;
   TPZ_SHAPE_ELLIPSE = 2;
@@ -60,12 +62,27 @@ type
     FontHeight: LongInt;
     FontName: UnicodeString;
     Updating: Boolean;
+    BoundsValid: Boolean;
+    Bounds: TRect;
+    Placeholder: UnicodeString;
+    RangeValid: Boolean;
+    RangeMin, RangeMax: LongInt;
+  end;
+
+  TTopazWin32TextMeasurement = record
+    Content, FontName: UnicodeString;
+    FontSize, MaxWidth: Single;
+    Wrapping: TDWRITE_WORD_WRAPPING;
+    Size: TPointF;
   end;
 
 var
   Win32WICFactory: IWICImagingFactory = nil;
   Win32CtlBrush: HBRUSH = 0;
   Win32CtlBrushColor: TCOLORREF = TCOLORREF($FFFFFFFF);
+  Win32TextMeasurements: array[0..127] of TTopazWin32TextMeasurement;
+  Win32TextMeasurementCount: SizeInt = 0;
+  Win32NextTextMeasurement: SizeInt = 0;
 
 { Canvas }
 
@@ -608,6 +625,16 @@ end;
 
 { Text }
 
+procedure Win32ClearTextMeasurements;
+var
+  I: SizeInt;
+begin
+  for I := 0 to Win32TextMeasurementCount - 1 do
+    Win32TextMeasurements[I] := Default(TTopazWin32TextMeasurement);
+  Win32TextMeasurementCount := 0;
+  Win32NextTextMeasurement := 0;
+end;
+
 function Win32TextContent(constref ABlock: TTopazUIElementTextBlock; out APart: Integer): UnicodeString;
 var
   I: Integer;
@@ -627,12 +654,15 @@ end;
 function TopazUIMeasureText(constref ABlock: TTopazUIElementTextBlock;
   AMaxWidth: Double): TPointF;
 var
-  Content: UnicodeString;
+  Content, FontName: UnicodeString;
   Part: Integer;
+  I: SizeInt;
   Fmt: IDWriteTextFormat;
   Layout: IDWriteTextLayout;
   Metrics: TDWRITE_TEXT_METRICS;
-  W: Single;
+  W, FontSize: Single;
+  Wrapping: TDWRITE_WORD_WRAPPING;
+  Cacheable: Boolean;
 begin
   Result := TPointF.Create(0, 0);
 
@@ -644,30 +674,49 @@ begin
   if (Part < 0) or (Content = '') then
     exit;
 
-  Fmt := nil;
-  GlobalD2DWriteFactory.CreateTextFormat(PWideChar(ABlock.Parts[Part].Font.Name), nil,
-    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
-    ABlock.Parts[Part].Font.Size, '', Fmt);
-
-  if not Assigned(Fmt) then
-    exit;
-
   W := AMaxWidth;
-
+  FontSize := Win32FontSize(ABlock.Parts[Part].Font);
+  FontName := Win32FontName(ABlock.Parts[Part].Font);
   if W <= 0 then begin
     W := 100000;
-    Fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    Wrapping := DWRITE_WORD_WRAPPING_NO_WRAP;
   end else
-    Fmt.SetWordWrapping(MapWrapping(ABlock.Parts[Part].Wrap));
+    Wrapping := MapWrapping(ABlock.Parts[Part].Wrap);
+
+  // Bound retained text as well as entry count; compare actual DirectWrite inputs.
+  Cacheable := (Length(Content) <= 4096) and
+    (Length(FontName) <= 256);
+  if Cacheable then
+    for I := 0 to Win32TextMeasurementCount - 1 do
+      if (Win32TextMeasurements[I].MaxWidth = W) and
+        (Win32TextMeasurements[I].FontSize = FontSize) and
+        (Win32TextMeasurements[I].Wrapping = Wrapping) and
+        (Win32TextMeasurements[I].FontName = FontName) and
+        (Win32TextMeasurements[I].Content = Content) then
+          exit(Win32TextMeasurements[I].Size);
+
+  Fmt := nil;
+  OleCheck(GlobalD2DWriteFactory.CreateTextFormat(PWideChar(FontName), nil,
+    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+    FontSize, '', Fmt));
+  OleCheck(Fmt.SetWordWrapping(Wrapping));
 
   Layout := nil;
-  GlobalD2DWriteFactory.CreateTextLayout(PWideChar(Content), Length(Content), Fmt, W, 100000, Layout);
-
-  if not Assigned(Layout) then
-    exit;
-
-  Layout.GetMetrics(Metrics);
+  OleCheck(GlobalD2DWriteFactory.CreateTextLayout(PWideChar(Content), Length(Content), Fmt, W, 100000, Layout));
+  OleCheck(Layout.GetMetrics(Metrics));
   Result := TPointF.Create(Ceil(Metrics.widthIncludingTrailingWhitespace), Ceil(Metrics.Height));
+
+  if Cacheable then begin
+    Win32TextMeasurements[Win32NextTextMeasurement].Content := Content;
+    Win32TextMeasurements[Win32NextTextMeasurement].FontName := FontName;
+    Win32TextMeasurements[Win32NextTextMeasurement].FontSize := FontSize;
+    Win32TextMeasurements[Win32NextTextMeasurement].MaxWidth := W;
+    Win32TextMeasurements[Win32NextTextMeasurement].Wrapping := Wrapping;
+    Win32TextMeasurements[Win32NextTextMeasurement].Size := Result;
+    Win32TextMeasurementCount := Math.Min(Win32TextMeasurementCount + 1,
+      Length(Win32TextMeasurements));
+    Win32NextTextMeasurement := (Win32NextTextMeasurement + 1) mod Length(Win32TextMeasurements);
+  end;
 end;
 
 procedure TTopazUIElementCanvas.DrawText(constref ABlock: TTopazUIElementTextBlock;
@@ -688,6 +737,7 @@ begin
   S := DpiX / 96;
 
   Block := ABlock;
+  Block.Parts := Copy(ABlock.Parts);
   Block.Bounds := TTopazUIRect.Create(ARect.Left * S, ARect.Top * S, ARect.Right * S, ARect.Bottom * S);
 
   for I := 0 to High(Block.Parts) do begin
@@ -866,6 +916,58 @@ begin
   Dispose(AState);
 end;
 
+procedure Win32ExcludeNativeControls(AWindow: PTopazUIWindow);
+var
+  Target: ID2D1DeviceContext;
+  Transform: TD2D1_MATRIX_3X2_F;
+  Identity: TD2D1_MATRIX_3X2_F;
+  DpiX, DpiY: Single;
+  I: SizeInt;
+
+  procedure Walk(AElement: PTopazUIElement);
+  var
+    Bounds: TRect;
+    Origin: TPoint;
+    Clip: TD2D1_RECT_F;
+    J: SizeInt;
+  begin
+    if (AElement^.Properties.Kind = ekNative) and
+      (AElement^.Base.Handle <> 0) and IsWindowVisible(AElement^.Base.Handle) then begin
+      if not GetWindowRect(AElement^.Base.Handle, Bounds) then
+        RaiseLastOSError;
+      Origin := Bounds.TopLeft;
+      if not ScreenToClient(AWindow^.Base.Handle, Origin) then
+        RaiseLastOSError;
+      Clip := TD2D1_RECT_F.Create(Origin.X * 96 / DpiX, Origin.Y * 96 / DpiY,
+        (Origin.X + Bounds.Width) * 96 / DpiX,
+        (Origin.Y + Bounds.Height) * 96 / DpiY);
+      Target.PushAxisAlignedClip(Clip, D2D1_ANTIALIAS_MODE_ALIASED);
+      try
+        Target.Clear(ColorF(0, 0, 0, 0));
+      finally
+        Target.PopAxisAlignedClip;
+      end;
+    end;
+
+    for J := 0 to High(AElement^.Children) do
+      Walk(AElement^.Children[J]);
+  end;
+
+begin
+  Target := PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.DXContext.D2DContext;
+  Target.GetDpi(DpiX, DpiY);
+  Target.GetTransform(Transform);
+  Identity.Identity;
+  Target.SetTransform(Identity);
+  try
+    // DirectComposition does not apply the parent's WS_CLIPCHILDREN region.
+    for I := 0 to High(AWindow^.Elements) do
+      Walk(AWindow^.Elements[I]);
+  finally
+    Target.SetTransform(Transform);
+  end;
+end;
+
 procedure Win32PaintElements(AWindow: PTopazUIWindow);
 var
   Canvas: TTopazUIElementCanvas;
@@ -904,6 +1006,7 @@ begin
   finally
     Win32EndCanvas(St, Canvas);
   end;
+  Win32ExcludeNativeControls(AWindow);
 end;
 
 { Input routing }
@@ -1036,16 +1139,14 @@ var
   Size: Double;
   Height: LongInt;
 begin
-  Name := 'Segoe UI';
-  Size := 12;
+  Win32LoadSystemFont;
+  Name := Win32SystemFontName;
+  Size := Win32SystemFontSize;
 
   if Length(AElement^.Properties.Text.Parts) > 0 then
     with AElement^.Properties.Text.Parts[0] do begin
-      if Font.Name <> '' then
-        Name := Font.Name;
-
-      if Font.Size > 0 then
-        Size := Font.Size;
+      Name := Win32FontName(Font);
+      Size := Win32FontSize(Font);
     end;
 
   Height := -Round(Size * AElement^.Window^.PPI / 96);
@@ -1057,7 +1158,7 @@ begin
     DeleteObject(AData^.Font);
 
   AData^.Font := CreateFontW(Height, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-    CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH or FF_DONTCARE, PWideChar(Name));
+    CLIP_DEFAULT_PRECIS, TPZ_CLEARTYPE_QUALITY, DEFAULT_PITCH or FF_DONTCARE, PWideChar(Name));
   AData^.FontHeight := Height;
   AData^.FontName := Name;
   SendMessageW(HWND(AElement^.Base.Handle), WM_SETFONT, WPARAM(AData^.Font), 1);
@@ -1124,7 +1225,7 @@ begin
   H := CreateWindowExW(ExStyle, ClassName, nil, Style, 0, 0, 80, 24, Parent, 0, HINSTANCE, nil);
 
   if H = 0 then
-    exit;
+    RaiseLastOSError;
 
   New(Data);
   FillChar(Data^, SizeOf(Data^), 0);
@@ -1166,6 +1267,8 @@ var
   I, Height: Integer;
   Range: Double;
   Visible: Boolean;
+  Bounds: TRect;
+  WindowStyle: LONG;
 begin
   if (AElement^.Base.Handle = 0) or not Assigned(AElement^.Window) or
     not AElement^.Window^.Base.Initialized or not Assigned(AElement^.Base.Metadata) then
@@ -1182,13 +1285,24 @@ begin
 
   Data^.Updating := True;
   try
-    SetWindowPos(H, 0, Round(Abs.Left * S), Round(Abs.Top * S), Round(AElement^.Base.Box.Width * S),
-      Height, SWP_NOZORDER or SWP_NOACTIVATE);
+    Bounds := Rect(Round(Abs.Left * S), Round(Abs.Top * S),
+      Round(Abs.Left * S) + Round(AElement^.Base.Box.Width * S),
+      Round(Abs.Top * S) + Height);
+    if not Data^.BoundsValid or not EqualRect(Data^.Bounds, Bounds) then begin
+      if not SetWindowPos(H, 0, Bounds.Left, Bounds.Top, Bounds.Width,
+        Bounds.Height, SWP_NOZORDER or SWP_NOACTIVATE) then
+        RaiseLastOSError;
+      Data^.Bounds := Bounds;
+      Data^.BoundsValid := True;
+    end;
 
     Visible := Win32ElementVisible(AElement);
-    ShowWindow(H, IfThen(Visible, SW_SHOWNA, SW_HIDE));
+    WindowStyle := GetWindowLong(H, GWL_STYLE);
+    if Visible <> ((WindowStyle and WS_VISIBLE) <> 0) then
+      ShowWindow(H, IfThen(Visible, SW_SHOWNA, SW_HIDE));
     Win32UpdateFont(AElement, Data);
-    EnableWindow(H, AElement^.Properties.Enabled);
+    if AElement^.Properties.Enabled <> ((WindowStyle and WS_DISABLED) = 0) then
+      EnableWindow(H, AElement^.Properties.Enabled);
 
     with AElement^.Properties do
       case Control of
@@ -1198,8 +1312,9 @@ begin
           if Win32GetText(H) <> Cur then
             SetWindowTextW(H, PWideChar(Cur));
 
-          if Control <> ckButton then
-            SendMessageW(H, BM_SETCHECK, IfThen(Checked, BST_CHECKED, BST_UNCHECKED), 0);
+          if (Control <> ckButton) and
+            (SendMessageW(H, BM_GETCHECK, 0, 0) <> IfThen(Checked, BST_CHECKED, BST_UNCHECKED)) then
+              SendMessageW(H, BM_SETCHECK, IfThen(Checked, BST_CHECKED, BST_UNCHECKED), 0);
         end;
 
         ckTextbox: begin
@@ -1208,8 +1323,10 @@ begin
           if Win32GetText(H) <> Cur then
             SetWindowTextW(H, PWideChar(Cur));
 
-          if not Multiline then
+          if not Multiline and (Data^.Placeholder <> Placeholder) then begin
             SendMessageW(H, TPZ_EM_SETCUEBANNER, 1, LPARAM(PWideChar(Placeholder)));
+            Data^.Placeholder := Placeholder;
+          end;
         end;
 
         ckCombobox: begin
@@ -1220,21 +1337,33 @@ begin
               SendMessageW(H, CB_ADDSTRING, 0, LPARAM(PWideChar(Items[I])));
           end;
 
-          if (SelectedIndex >= 0) and (SelectedIndex <= High(Items)) then
+          if (SelectedIndex >= 0) and (SelectedIndex <= High(Items)) and
+            (SendMessageW(H, CB_GETCURSEL, 0, 0) <> SelectedIndex) then
             SendMessageW(H, CB_SETCURSEL, SelectedIndex, 0);
         end;
 
         ckSlider: begin
           Range := Max - Min;
-          SendMessageW(H, TPZ_TBM_SETRANGE, 1, MAKELONG(0, TPZ_SLIDER_STEPS));
+          if not Data^.RangeValid then begin
+            SendMessageW(H, TPZ_TBM_SETRANGE, 1, MAKELONG(0, TPZ_SLIDER_STEPS));
+            Data^.RangeValid := True;
+          end;
 
-          if Range > 0 then
+          if (Range > 0) and
+            (SendMessageW(H, TPZ_TBM_GETPOS, 0, 0) <> Round((Value - Min) / Range * TPZ_SLIDER_STEPS)) then
             SendMessageW(H, TPZ_TBM_SETPOS, 1, Round((Value - Min) / Range * TPZ_SLIDER_STEPS));
         end;
 
         ckProgress: begin
-          SendMessageW(H, TPZ_PBM_SETRANGE32, Round(Min), Round(Max));
-          SendMessageW(H, TPZ_PBM_SETPOS, Round(Value), 0);
+          if not Data^.RangeValid or (Data^.RangeMin <> Round(Min)) or
+            (Data^.RangeMax <> Round(Max)) then begin
+            SendMessageW(H, TPZ_PBM_SETRANGE32, Round(Min), Round(Max));
+            Data^.RangeMin := Round(Min);
+            Data^.RangeMax := Round(Max);
+            Data^.RangeValid := True;
+          end;
+          if SendMessageW(H, TPZ_PBM_GETPOS, 0, 0) <> Round(Value) then
+            SendMessageW(H, TPZ_PBM_SETPOS, Round(Value), 0);
         end;
       end;
   finally

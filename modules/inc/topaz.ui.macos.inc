@@ -36,15 +36,23 @@ const
 var
   MainPool: NSAutoreleasePool = nil;
   CocoaMenuBar: NSMenu = nil;
+  CocoaDockMenu: NSMenu = nil;
+  CocoaDockTargets: NSMutableArray = nil;
 
 function pthread_main_np: cint; cdecl; external 'c';
+function TopazSetLocale(ACategory: cint; ALocale: PAnsiChar): PAnsiChar;
+  cdecl; external 'c' name 'setlocale';
+
+const
+  TOPAZ_LC_ALL = 0;
 
 type
   TTopazUICocoaCallKind = (
     uccApplicationInit, uccApplicationDone, uccApplicationRun,
     uccApplicationUpdateEvents, uccApplicationTerminate,
     uccWindowInit, uccWindowDone, uccWindowUpdate, uccWindowCenter,
-    uccWindowShow, uccApplicationSetName
+    uccWindowShow, uccApplicationSetName, uccApplicationApplyLanguage,
+    uccApplicationSetIcon, uccApplicationPublishTasks
   );
 
   TTopazUICocoaCall = class
@@ -55,6 +63,7 @@ type
     Parent: PTopazUIWindow;
     UpdateParts: TTopazUIWindowUpdateParts;
     RelativeToParent: Boolean;
+    Value: UnicodeString;
 
     procedure Execute;
   end;
@@ -63,7 +72,7 @@ procedure RunCocoaCall(AKind: TTopazUICocoaCallKind;
   AApplication: PTopazUIApplication = nil; AWindow: PTopazUIWindow = nil;
   AParent: PTopazUIWindow = nil;
   AUpdateParts: TTopazUIWindowUpdateParts = [];
-  ARelativeToParent: Boolean = False);
+  ARelativeToParent: Boolean = False; const AValue: UnicodeString = '');
 var
   Call: TTopazUICocoaCall;
 begin
@@ -75,6 +84,7 @@ begin
     Call.Parent := AParent;
     Call.UpdateParts := AUpdateParts;
     Call.RelativeToParent := ARelativeToParent;
+    Call.Value := AValue;
     if pthread_main_np <> 0 then
       Call.Execute
     else
@@ -109,6 +119,12 @@ begin
       Window^.Show;
     uccApplicationSetName:
       Application^.SetName(Application^.Name);
+    uccApplicationApplyLanguage:
+      Application^.ApplyLanguage;
+    uccApplicationSetIcon:
+      Application^.SetIcon(Value);
+    uccApplicationPublishTasks:
+      Application^.PublishTasks;
   end;
 end;
 
@@ -163,6 +179,7 @@ type
   TTopazAppDelegate = objcclass(NSObject, NSApplicationDelegateProtocol)
   public
     function applicationShouldTerminateAfterLastWindowClosed(sender: NSApplication): Boolean; message 'applicationShouldTerminateAfterLastWindowClosed:';
+    function applicationDockMenu(sender: NSApplication): NSMenu; message 'applicationDockMenu:';
   end;
 
   { TTopazAppDelegate }
@@ -172,6 +189,11 @@ type
   begin
     Result := False;
   end;
+
+function TTopazAppDelegate.applicationDockMenu(sender: NSApplication): NSMenu;
+begin
+  Result := CocoaDockMenu;
+end;
 
 procedure InitializeUI;
 var
@@ -749,6 +771,8 @@ begin
   Base.Box.Height := TOPAZ_WINDOW_HEIGHT_DEF;
 
   Titlebar.Title := TOPAZ_WINDOW_TITLE;
+  if Assigned(Application) then
+    Titlebar.Title := TopazUIText(uitWindow, Application^.Language);
   Titlebar.Buttons := [wtbMinimize, wtbZoom, wtbClose];
   Titlebar.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
   Titlebar.Visible := true;
@@ -865,9 +889,9 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     effectadded: Boolean;
   begin
     if weDark in Effects then
-      NSWindow(Base.Handle).setAppearance(NSAppearance.alloc.appearanceNamed(NSAppearanceNameVibrantDark).autorelease)
+      NSWindow(Base.Handle).setAppearance(NSAppearance.appearanceNamed(NSAppearanceNameVibrantDark))
     else
-      NSWindow(Base.Handle).setAppearance(NSAppearance.alloc.appearanceNamed(NSAppearanceNameVibrantLight).autorelease);
+      NSWindow(Base.Handle).setAppearance(NSAppearance.appearanceNamed(NSAppearanceNameVibrantLight));
 
     NSWindow(Base.Handle).setTitlebarAppearsTransparent(weBlur in Effects);
 
@@ -968,6 +992,23 @@ begin
   LayoutElements;
 end;
 
+function TTopazUIWindow.SendNativeMessage(AMessage: UInt64; AParam1: Int64;
+  AParam2: Int64; AParam3: Int64): Int64;
+var
+  Ev: TTopazUIEvent;
+begin
+  Ev := TTopazUIEvent.Create(uieNativeMessage, @Self);
+  Ev.Native.Message := AMessage;
+  Ev.Native.Param1 := AParam1;
+  Ev.Native.Param2 := AParam2;
+  Ev.Native.Param3 := AParam3;
+
+  if Base.Handlers.Fire('nativemessage', @Ev) then
+    Result := Ev.Native.ReturnValue
+  else
+    Result := 0;
+end;
+
 function TTopazUIWindow.ScaleValue(AValue: Double): Double;
 begin
   Result := AValue;
@@ -1032,16 +1073,29 @@ begin
   end;
 
   Animations := TTopazUIAnimationManager.Create;
+  FLanguage := 'en';
+  FIcon := '';
+  FIconHandle := nil;
+  FTasks := nil;
+  FNextTaskID := 0;
+  FTranslations := nil;
+  FLanguageWarning := '';
+  FProcessLanguage := '';
+  FOriginalLocale := UTF8Decode(TopazSetLocale(TOPAZ_LC_ALL, nil));
+  FOriginalLanguageDefaults := NSUserDefaults.standardUserDefaults.
+    volatileDomainForName(NSArgumentDomain).copy;
   MainMenu.Init(nil);
 
   Terminated := False;
 
   NSApp := TTopazCocoaApplication.sharedApplication;
+  FDefaultIconHandle := NSApp.applicationIconImage.copy;
   NSApp.setActivationPolicy(NSApplicationActivationPolicyRegular);
   NSApp.activateIgnoringOtherApps(True);
   NSApp.setMainMenu(CocoaMenuBar);
 
   SetName('Topaz');
+  ApplyLanguage;
 
   PPI := Round(NSScreen.mainScreen.backingScaleFactor * 96);
 end;
@@ -1055,8 +1109,138 @@ begin
 
   Animations.Free;
   ClearWindows;
+  CocoaDockMenu.release;
+  CocoaDockMenu := nil;
+  CocoaDockTargets.release;
+  CocoaDockTargets := nil;
+  ReleaseTasks;
+  SetIcon('');
+  TopazUIFreeImage(FDefaultIconHandle);
+  FDefaultIconHandle := nil;
   MainMenu.Done;
   NSApp.setMainMenu(nil);
+  if Assigned(FOriginalLanguageDefaults) then begin
+    NSUserDefaults.standardUserDefaults.setVolatileDomain_forName(
+      NSDictionary(FOriginalLanguageDefaults), NSArgumentDomain);
+    NSDictionary(FOriginalLanguageDefaults).release;
+    FOriginalLanguageDefaults := nil;
+  end else
+    NSUserDefaults.standardUserDefaults.removeVolatileDomainForName(NSArgumentDomain);
+  if TopazSetLocale(TOPAZ_LC_ALL, PAnsiChar(UTF8Encode(FOriginalLocale))) = nil then
+    raise EInvalidOperation.Create('Cannot restore the original process locale.');
+end;
+
+procedure TTopazUIApplication.ApplyLanguage;
+var
+  I: SizeInt;
+  Defaults: NSUserDefaults;
+  Domain: NSMutableDictionary;
+  LocaleName, BaseLanguage, Prefix, PreviousLocale, Country: UnicodeString;
+  Search: TSearchRec;
+  Candidates: TStringList;
+  Applied: Boolean;
+  Parts: TStringArray;
+begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccApplicationApplyLanguage, @Self);
+    exit;
+  end;
+
+  if FProcessLanguage <> FLanguage then begin
+    Defaults := NSUserDefaults.standardUserDefaults;
+    if Assigned(Defaults.volatileDomainForName(NSArgumentDomain)) then
+      Domain := NSMutableDictionary.dictionaryWithDictionary(
+        Defaults.volatileDomainForName(NSArgumentDomain))
+    else
+      Domain := NSMutableDictionary.dictionary;
+    Domain.setObject_forKey(NSArray.arrayWithObject(
+      UnicodeStringToNSString(FLanguage)), NSStr('AppleLanguages'));
+    Parts := string(UTF8Encode(FLanguage)).Split(['-']);
+    LocaleName := UTF8Decode(Parts[0]);
+    for I := 1 to High(Parts) do begin
+      if Length(Parts[I]) = 2 then
+        Parts[I] := UpperCase(Parts[I])
+      else if Length(Parts[I]) = 4 then
+        Parts[I][1] := UpCase(Parts[I][1]);
+      LocaleName := LocaleName + '_' + UTF8Decode(Parts[I]);
+    end;
+    BaseLanguage := Copy(FLanguage, 1, Pos('-', FLanguage + '-') - 1);
+    PreviousLocale := UTF8Decode(TopazSetLocale(TOPAZ_LC_ALL, nil));
+    Candidates := TStringList.Create;
+    try
+      Candidates.Add(UTF8Encode(LocaleName + '.UTF-8'));
+      if Pos('-', FLanguage) = 0 then begin
+        Country := CocoaStr(NSString(NSLocale.currentLocale.objectForKey(NSLocaleCountryCode)));
+        if Country <> '' then
+          Candidates.Add(UTF8Encode(BaseLanguage + '_' + Country + '.UTF-8'));
+        Prefix := BaseLanguage + '_';
+        if FindFirst('/usr/share/locale/' + UTF8Encode(Prefix) + '*.UTF-8',
+          faDirectory, Search) = 0 then begin
+          repeat
+            if (Search.Attr and faDirectory) <> 0 then
+              Candidates.Add(Search.Name);
+          until FindNext(Search) <> 0;
+          FindClose(Search);
+        end;
+      end;
+      Applied := False;
+      for I := 0 to Candidates.Count - 1 do
+        if TopazSetLocale(TOPAZ_LC_ALL, PAnsiChar(Candidates[I])) <> nil then begin
+          LocaleName := UTF8Decode(Copy(Candidates[I], 1,
+            Pos('.', Candidates[I]) - 1));
+          Applied := True;
+          break;
+        end;
+    finally
+      Candidates.Free;
+    end;
+    FLanguageWarning := '';
+    if not Applied then begin
+      if TopazSetLocale(TOPAZ_LC_ALL, PAnsiChar(UTF8Encode(PreviousLocale))) = nil then
+        raise EInvalidOperation.Create('Cannot preserve the previous process locale.');
+      FLanguageWarning := 'macOS has no installed process locale for "' +
+        FLanguage + '"; the previous process locale was retained.';
+      NSLog(NSStr('%@'), UnicodeStringToNSString(FLanguageWarning));
+    end;
+    Domain.setObject_forKey(UnicodeStringToNSString(LocaleName), NSStr('AppleLocale'));
+    Defaults.setVolatileDomain_forName(Domain, NSArgumentDomain);
+    FProcessLanguage := FLanguage;
+    NSNotificationCenter.defaultCenter.postNotificationName_object(
+      NSCurrentLocaleDidChangeNotification, nil);
+  end;
+
+  SetName(FName);
+  for I := 0 to High(Windows) do
+    Windows[I]^.MainMenu.Rebuild;
+end;
+
+procedure TTopazUIApplication.SetIcon(const AValue: UnicodeString);
+var
+  Image: Pointer;
+begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccApplicationSetIcon, @Self, nil, nil, [], False, AValue);
+    exit;
+  end;
+
+  Image := nil;
+  if AValue <> '' then begin
+    Image := TopazUILoadImage(ExpandFileName(AValue));
+    if not Assigned(Image) then
+      raise EReadError.Create('Cannot load application icon: ' + UTF8Encode(AValue));
+    if not NSImage(Image).isValid then begin
+      TopazUIFreeImage(Image);
+      raise EReadError.Create('Invalid application icon: ' + UTF8Encode(AValue));
+    end;
+  end;
+
+  if Assigned(Image) then
+    NSApp.setApplicationIconImage(NSImage(Image))
+  else
+    NSApp.setApplicationIconImage(NSImage(FDefaultIconHandle));
+  TopazUIFreeImage(FIconHandle);
+  FIconHandle := Image;
+  FIcon := AValue;
 end;
 
 function GetsEvent(out event: NSEvent; constref app: PTopazUIApplication): Boolean; inline;
@@ -1069,6 +1253,35 @@ begin
   );
   Result := Assigned(event);
   app^.Animations.Update;
+end;
+
+function CocoaDispatchNativeEvent(event: NSEvent): Boolean;
+var
+  Wnd: PTopazUIWindow;
+  Ev: TTopazUIEvent;
+begin
+  Result := False;
+
+  if not Assigned(event) or not Assigned(event.window) or
+    not TTopazCocoaWindowHelper.IsTopazWindow(event.window) then
+    exit;
+
+  Wnd := PTopazUIWindow(TTopazCocoaWindowHelper.GetTopazWindow(event.window));
+  if not Assigned(Wnd) or not Wnd^.Base.Handlers.Has('nativemessage') then
+    exit;
+
+  Ev := TTopazUIEvent.Create(uieNativeMessage, Wnd);
+  Ev.Native.Message := UInt64(event.type_);
+
+  case event.type_ of
+    NSAppKitDefined, NSSystemDefined, NSApplicationDefined, NSPeriodic: begin
+      Ev.Native.Param1 := Int64(event.subtype);
+      Ev.Native.Param2 := Int64(event.data1);
+      Ev.Native.Param3 := Int64(event.data2);
+    end;
+  end;
+
+  Result := Wnd^.Base.Handlers.Fire('nativemessage', @Ev);
 end;
 
 procedure TTopazUIApplication.Run;
@@ -1085,7 +1298,8 @@ begin
     if Length(Windows) < 1 then
       break;
 
-    NSApp.sendEvent(event);
+    if not CocoaDispatchNativeEvent(event) then
+      NSApp.sendEvent(event);
     NSApp.updateWindows;
   end;
 
@@ -1102,7 +1316,8 @@ begin
   end;
 
   if Terminated and GetsEvent(event, @Self) then begin
-    NSApp.sendEvent(event);
+    if not CocoaDispatchNativeEvent(event) then
+      NSApp.sendEvent(event);
     NSApp.updateWindows;
   end;
 end;

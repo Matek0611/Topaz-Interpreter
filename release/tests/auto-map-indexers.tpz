@@ -1,0 +1,28 @@
+use Core.Diagnostics(*);
+
+@VarArgs function CheckMap();
+  var eventInfo := VarArgs[1];
+  AssertTrue(eventInfo['Message'] = $8001,
+    'A map passed through VarArgs should preserve indexed reads.');
+  eventInfo['Result'] := 42;
+  AssertTrue(eventInfo['Result'] = 42,
+    'A map passed through VarArgs should support indexed writes.');
+end;
+
+CheckMap(0, #['Message': $8001, 'Result': 0]);
+
+var directMap := #['Message': $8001, 'Result': 0];
+AssertTrue(directMap['Message'] = $8001,
+  'Direct map reads should remain unchanged.');
+directMap['Result'] := 41;
+AssertTrue(directMap['Result'] = 41,
+  'Direct map writes should remain unchanged.');
+
+var wrappedMap: Auto := directMap;
+AssertTrue(wrappedMap['Message'] = $8001,
+  'An explicitly auto-typed map should support indexed reads.');
+wrappedMap['Result'] := 42;
+AssertTrue(wrappedMap['Result'] = 42,
+  'An explicitly auto-typed map should support indexed writes.');
+
+PrintLine('Auto map indexer tests passed.');

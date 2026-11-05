@@ -563,7 +563,7 @@ begin
     for I := 0 to High(Roots) do begin
       E := Roots[I];
 
-      if (E^.Properties.Kind = ekNative) or not E^.Properties.Visible then
+      if ((E^.Properties.Kind = ekNative) and not E^.Properties.Container) or not E^.Properties.Visible then
         continue;
 
       Canvas.Save;
@@ -676,6 +676,7 @@ type
     ElementPtr: Pointer;
   public
     procedure activated(sender: id); message 'activated:';
+    procedure tabView_didSelectTabViewItem(tabView: NSTabView; tabViewItem: NSTabViewItem); message 'tabView:didSelectTabViewItem:';
     procedure controlTextDidBeginEditing(obj: NSNotification); override;
     procedure controlTextDidChange(obj: NSNotification); override;
     procedure controlTextDidEndEditing(obj: NSNotification); override;
@@ -693,6 +694,8 @@ type
     ElementPtr: Pointer;
   public
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
+    function textView_menu_forEvent_atIndex(view: NSTextView; aMenu: NSMenu;
+      event: NSEvent; charIndex: NSUInteger): NSMenu; message 'textView:menu:forEvent:atIndex:';
   end;
 
   TTopazCocoaSecureTextView = objcclass(NSSecureTextField)
@@ -700,6 +703,8 @@ type
     ElementPtr: Pointer;
   public
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
+    function textView_menu_forEvent_atIndex(view: NSTextView; aMenu: NSMenu;
+      event: NSEvent; charIndex: NSUInteger): NSMenu; message 'textView:menu:forEvent:atIndex:';
   end;
 
   TTopazCocoaPopUpView = objcclass(NSPopUpButton)
@@ -716,6 +721,33 @@ type
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
   end;
 
+  NSSwitch = objcclass external name 'NSSwitch' (NSControl)
+  public
+    function state: NSInteger; message 'state';
+    procedure setState(AValue: NSInteger); message 'setState:';
+  end;
+
+  TTopazCocoaSwitchView = objcclass(NSSwitch)
+  public
+    ElementPtr: Pointer;
+  end;
+
+  TTopazCocoaTabView = objcclass(NSTabView)
+  public
+    ElementPtr: Pointer;
+  public
+    function hitTest(aPoint: NSPoint): NSView; message 'hitTest:'; override;
+  end;
+
+  TTopazCocoaPageView = objcclass(NSView)
+  public
+    ElementPtr: Pointer;
+    PageIndex: SizeInt;
+  public
+    function hitTest(aPoint: NSPoint): NSView; message 'hitTest:'; override;
+    procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
+  end;
+
   TTopazCocoaProgressView = objcclass(NSProgressIndicator)
   public
     ElementPtr: Pointer;
@@ -723,10 +755,102 @@ type
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
   end;
 
+function TTopazCocoaTabView.hitTest(aPoint: NSPoint): NSView;
+begin
+  if NSPointInRect(convertPoint_fromView(aPoint, superview), contentRect) then
+    Result := nil
+  else
+    Result := inherited hitTest(aPoint);
+end;
+
+function TTopazCocoaPageView.hitTest(aPoint: NSPoint): NSView;
+begin
+  Result := nil;
+end;
+
+procedure TTopazCocoaPageView.drawRect(dirtyRect: NSRect);
+var
+  E, Kid: PTopazUIElement;
+  Canvas: TTopazUIElementCanvas;
+  Tab: NSView;
+  P: NSPoint;
+  TopY: Double;
+begin
+  E := ElementPtr;
+
+  if not Assigned(E) or not Assigned(E^.Window) or (E^.Base.Handle = 0) or
+    (PageIndex < 0) or (PageIndex > High(E^.Children)) then
+      exit;
+
+  Kid := E^.Children[PageIndex];
+
+  if not Kid^.Properties.Visible then
+    exit;
+
+  Tab := NSView(E^.Base.Handle);
+  CocoaBeginCanvas(bounds.size.height, E^.Window, Canvas);
+  try
+    P := Tab.convertPoint_fromView(NSMakePoint(0, bounds.size.height), Self);
+
+    if Tab.isFlipped then
+      TopY := P.y
+    else
+      TopY := Tab.bounds.size.height - P.y;
+
+    Canvas.Translate(-P.x, -TopY);
+    Canvas.Translate(Kid^.Base.Box.Left, Kid^.Base.Box.Top);
+    Kid^.Paint(Canvas, TTopazUIRect.Bounds(0, 0, Kid^.Base.Box.Width, Kid^.Base.Box.Height));
+  finally
+    CocoaEndCanvas(Canvas);
+  end;
+end;
+
 procedure TTopazCocoaButtonView.drawRect(dirtyRect: NSRect);
 begin
   if not CocoaNativePaint(Self, ElementPtr, dirtyRect) then
     inherited drawRect(dirtyRect);
+end;
+
+procedure CocoaLocalizeTextMenu(AMenu: NSMenu);
+const
+  Actions: array[0..7] of PChar = (
+    'undo:', 'redo:', 'cut:', 'copy:', 'paste:', 'pasteAsPlainText:',
+    'delete:', 'selectAll:'
+  );
+  Captions: array[0..7] of TTopazUIText = (
+    uitUndo, uitRedo, uitCut, uitCopy, uitPaste, uitPasteMatchStyle,
+    uitDelete, uitSelectAll
+  );
+var
+  I, J: NSInteger;
+  Item: NSMenuItem;
+begin
+  if not Assigned(AMenu) then
+    exit;
+  for I := 0 to AMenu.numberOfItems - 1 do begin
+    Item := AMenu.itemAtIndex(I);
+    for J := Low(Actions) to High(Actions) do
+      if Item.action = sel_registerName(Actions[J]) then begin
+        Item.setTitle(UnicodeStringToNSString(TopazUIText(Captions[J],
+          TopazApplication^.Language)));
+        break;
+      end;
+    CocoaLocalizeTextMenu(Item.submenu);
+  end;
+end;
+
+function TTopazCocoaTextView.textView_menu_forEvent_atIndex(view: NSTextView;
+  aMenu: NSMenu; event: NSEvent; charIndex: NSUInteger): NSMenu;
+begin
+  CocoaLocalizeTextMenu(aMenu);
+  Result := aMenu;
+end;
+
+function TTopazCocoaSecureTextView.textView_menu_forEvent_atIndex(view: NSTextView;
+  aMenu: NSMenu; event: NSEvent; charIndex: NSUInteger): NSMenu;
+begin
+  CocoaLocalizeTextMenu(aMenu);
+  Result := aMenu;
 end;
 
 procedure TTopazCocoaTextView.drawRect(dirtyRect: NSRect);
@@ -827,6 +951,8 @@ begin
       end;
       ckSlider:
         Value := NSSlider(View).doubleValue;
+      ckSwitch:
+        Checked := NSSwitch(View).state = NSOnState;
     end;
 
   if Assigned(E^.Window) and E^.Properties.Focusable then
@@ -849,6 +975,10 @@ begin
       Ev := TTopazUIEvent.Create(uieChange, E);
       E^.Dispatch(@Ev);
     end;
+    ckSwitch: begin
+      Ev := TTopazUIEvent.Create(uieChange, E);
+      E^.Dispatch(@Ev);
+    end;
     ckSlider: begin
       Ev := TTopazUIEvent.Create(uieInput, E);
       E^.Dispatch(@Ev);
@@ -856,6 +986,31 @@ begin
       E^.Dispatch(@Ev);
     end;
   end;
+end;
+
+procedure TTopazCocoaActionTarget.tabView_didSelectTabViewItem(tabView: NSTabView;
+  tabViewItem: NSTabViewItem);
+var
+  E: PTopazUIElement;
+  Ev: TTopazUIEvent;
+  Idx: SizeInt;
+begin
+  E := ElementPtr;
+
+  if not Assigned(E) or not Assigned(E^.Window) then
+    exit;
+
+  Idx := tabView.indexOfTabViewItem(tabViewItem);
+
+  if (Idx < 0) or (Idx = E^.Properties.SelectedIndex) then
+    exit;
+
+  E^.Properties.SelectedIndex := Idx;
+  Ev := TTopazUIEvent.Create(uieSelect, E);
+  E^.Dispatch(@Ev);
+  Ev := TTopazUIEvent.Create(uieChange, E);
+  E^.Dispatch(@Ev);
+  E^.Window^.LayoutElements;
 end;
 
 procedure TTopazCocoaActionTarget.controlTextDidBeginEditing(obj: NSNotification);
@@ -956,11 +1111,25 @@ begin
       NSControl(View).setAction(objcselector('activated:'));
     end;
 
+    ckSwitch: begin
+      View := TTopazCocoaSwitchView.alloc.initWithFrame(Frame);
+      TTopazCocoaSwitchView(View).ElementPtr := AElement;
+      NSControl(View).setTarget(Target);
+      NSControl(View).setAction(objcselector('activated:'));
+    end;
+
     ckSlider: begin
       View := TTopazCocoaSliderView.alloc.initWithFrame(Frame);
       TTopazCocoaSliderView(View).ElementPtr := AElement;
       NSControl(View).setTarget(Target);
       NSControl(View).setAction(objcselector('activated:'));
+    end;
+
+    ckTabView: begin
+      View := TTopazCocoaTabView.alloc.initWithFrame(Frame);
+      TTopazCocoaTabView(View).ElementPtr := AElement;
+      NSTabView(View).setTabViewType(NSTopTabsBezelBorder);
+      NSTabView(View).setDelegate(NSTabViewDelegateProtocol(Target));
     end;
 
     ckProgress: begin
@@ -976,6 +1145,7 @@ begin
   end;
 
   Parent.addSubview(View);
+
   AElement^.Base.Handle := TTopazUIHandle(View);
   AElement^.Base.Metadata := Target;
   NativeUpdate(AElement);
@@ -1004,6 +1174,8 @@ var
   I: SizeInt;
   Titles: NSMutableArray;
   Cur: UnicodeString;
+  Item: NSTabViewItem;
+  Page: NSView;
 begin
   if (AElement^.Base.Handle = 0) or not Assigned(AElement^.Window) or
     not AElement^.Window^.Base.Initialized then
@@ -1013,8 +1185,14 @@ begin
   Abs := AElement^.AbsoluteBounds;
   H := NSWindow(AElement^.Window^.Base.Handle).contentView.bounds.size.height;
 
-  View.setFrame(NSMakeRect(Abs.Left, H - Abs.Top - AElement^.Base.Box.Height,
-    AElement^.Base.Box.Width, AElement^.Base.Box.Height));
+  if AElement^.Properties.Control = ckSwitch then
+    View.setFrame(NSMakeRect(Abs.Left, H - Abs.Top - (AElement^.Base.Box.Height + 22) / 2, 38, 22))
+  else if AElement^.Properties.Control = ckTabView then
+    View.setFrame(NSMakeRect(Abs.Left, H - Abs.Top - AElement^.Base.Box.Height,
+      AElement^.Base.Box.Width, AElement^.Base.Box.Height))
+  else
+    View.setFrame(NSMakeRect(Abs.Left, H - Abs.Top - AElement^.Base.Box.Height,
+      AElement^.Base.Box.Width, AElement^.Base.Box.Height));
   View.setHidden(not CocoaElementVisible(AElement));
 
   with AElement^.Properties do
@@ -1055,11 +1233,45 @@ begin
         NSControl(View).setEnabled(Enabled);
       end;
 
+      ckSwitch: begin
+        if Checked then
+          NSSwitch(View).setState(NSOnState)
+        else
+          NSSwitch(View).setState(NSOffState);
+
+        NSControl(View).setEnabled(Enabled);
+      end;
+
       ckSlider: begin
         NSSlider(View).setMinValue(Min);
         NSSlider(View).setMaxValue(Max);
         NSSlider(View).setDoubleValue(Value);
         NSControl(View).setEnabled(Enabled);
+      end;
+
+      ckTabView: begin
+        while NSTabView(View).numberOfTabViewItems > Length(Items) do
+          NSTabView(View).removeTabViewItem(NSTabView(View).tabViewItemAtIndex(
+            NSTabView(View).numberOfTabViewItems - 1));
+
+        while NSTabView(View).numberOfTabViewItems < Length(Items) do begin
+          Item := NSTabViewItem.alloc.init.autorelease;
+          Page := TTopazCocoaPageView.alloc.initWithFrame(NSMakeRect(0, 0, 10, 10)).autorelease;
+          Item.setView(Page);
+          NSTabView(View).addTabViewItem(Item);
+        end;
+
+        for I := 0 to High(Items) do begin
+          Item := NSTabView(View).tabViewItemAtIndex(I);
+          Item.setLabel(UnicodeStringToNSString(Items[I]));
+          TTopazCocoaPageView(Item.view).ElementPtr := AElement;
+          TTopazCocoaPageView(Item.view).PageIndex := I;
+          Item.view.setNeedsDisplay_(True);
+        end;
+
+        if (SelectedIndex >= 0) and (SelectedIndex <= High(Items)) and
+          (NSTabView(View).indexOfTabViewItem(NSTabView(View).selectedTabViewItem) <> SelectedIndex) then
+            NSTabView(View).selectTabViewItemAtIndex(SelectedIndex);
       end;
 
       ckProgress: begin

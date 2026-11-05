@@ -1963,6 +1963,7 @@ begin
   if Assigned(TUI.Terminal) then
     TUI.Terminal.Free;
 
+  ResetTopazApplication;
   VM.Free;
   FDebugCommandReady.Free;
   FRunInputReady.Free;
@@ -2015,6 +2016,16 @@ procedure setlocale(cat: integer; p: PAnsiChar); cdecl; external clib;
 
 begin
   {$ifdef Windows}
+  try
+    if TopazUIHandleTaskCommandLine then
+      Halt(0);
+  except
+    on E: Exception do begin
+      MessageBoxW(0, PWideChar(UTF8Decode(E.Message)),
+        'Topaz application task', MB_OK or MB_ICONERROR);
+      Halt(1);
+    end;
+  end;
   SetConsoleTitle(PChar('Topaz ' + '%d.%d'.Format([TOPAZ_MAJOR, TOPAZ_MINOR])));
 
   OldConsoleEncoding := GetConsoleOutputCP;

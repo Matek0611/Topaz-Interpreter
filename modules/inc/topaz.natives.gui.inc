@@ -4,8 +4,24 @@ type
   PTopazUIEventHandlers = ^TTopazUIEventHandlers;
   PTopazGUIMenuItemReference = ^TTopazGUIMenuItemReference;
   TTopazGUIMenuItemReference = record
+    Main: PTopazUIMainMenu;
     Menu: PTopazUIContextMenu;
     Tag: PtrInt;
+    ReferenceCount: SizeInt;
+  end;
+
+  TTopazGUIContextMenuData = class(TTopazXObjectTypData)
+  public
+    Menu: PTopazUIContextMenu;
+    destructor Destroy; override;
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
+  end;
+
+  TTopazGUIMenuItemData = class(TTopazXObjectTypData)
+  public
+    Item: PTopazGUIMenuItemReference;
+    destructor Destroy; override;
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
   end;
 
   { TTopazXTypeGUIEvents }
@@ -64,17 +80,145 @@ type
     procedure FinalizeObject(AObject: TTopazXObject); override;
   end;
 
+  { TTopazXTypeGUIMenu }
+
+  TTopazXTypeGUIMenu = class(TTopazXTypeComponent)
+  public
+    constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
+
+    procedure Setup; override;
+  end;
+
   { TTopazXTypeGUIMenuItem }
 
   TTopazXTypeGUIMenuItem = class(TTopazXTypeComponent)
   public
     constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
+    destructor Destroy; override;
 
     procedure Setup; override;
 
+    function DefaultValue: TTopazXObject; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
   end;
+
+  TTopazGUIAction = class;
+
+  TTopazGUITaskBinding = class
+    Action: TTopazGUIAction;
+    Root: TTopazXHostCallback;
+    destructor Destroy; override;
+  end;
+
+  { TTopazGUIActionBinding }
+
+  TTopazGUIActionBinding = class
+  public
+    Action: TTopazGUIAction;
+    Element: PTopazUIElement;
+  end;
+
+  { TTopazGUIAction }
+
+  TTopazGUIAction = class(TTopazXObjectTypData)
+  private
+    FVM: TTopazXVirtualMachine;
+    FRoot: TTopazXHostCallback;
+    FOnExecute, FOnUpdate: TTopazXHostCallback;
+    FOnExecuteObject, FOnUpdateObject: TTopazXObject;
+    FBusy: Boolean;
+  public
+    Text, Shortcut: UnicodeString;
+    Enabled, Visible, Checked: Boolean;
+    Lists: array of Pointer;
+    Bindings: array of TTopazGUIActionBinding;
+  public
+    constructor Create(AObject: TTopazXObject); override;
+    destructor Destroy; override;
+
+    procedure EnsureRooted;
+    procedure SetHandler(AUpdate: Boolean; AFunction: TTopazXObject);
+    procedure Apply;
+    procedure Bind(AElement: PTopazUIElement);
+    procedure Unbind(AElement: PTopazUIElement);
+    procedure Execute;
+    procedure RunUpdate;
+    procedure UpdateAll;
+    function InList(AList: Pointer): Boolean;
+    property OnExecuteObject: TTopazXObject read FOnExecuteObject;
+    property OnUpdateObject: TTopazXObject read FOnUpdateObject;
+  end;
+
+  { TTopazXTypeGUIAction }
+
+  TTopazXTypeGUIAction = class(TTopazXTypeComponent)
+  public
+    constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
+
+    procedure Setup; override;
+
+    function DefaultValue: TTopazXObject; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+  end;
+
+  { TTopazXTypeGUIActionList }
+
+  TTopazXTypeGUIActionList = class(TTopazXTypeComponent)
+  public
+    constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
+
+    procedure Setup; override;
+
+    function DefaultValue: TTopazXObject; override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+  end;
+
+var
+  GUIActions: array of TTopazGUIAction;
+
+destructor TTopazGUIContextMenuData.Destroy;
+begin
+  if Assigned(Menu) then
+    Menu^.ReleaseReference;
+  inherited Destroy;
+end;
+
+function TTopazGUIContextMenuData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
+var
+  Data: TTopazGUIContextMenuData;
+begin
+  Data := TTopazGUIContextMenuData.Create(ANewHost);
+  Data.Menu := Menu;
+  if Assigned(Menu) then
+    Menu^.AddReference;
+  Result := Data;
+end;
+
+destructor TTopazGUIMenuItemData.Destroy;
+begin
+  if Assigned(Item) then begin
+    Dec(Item^.ReferenceCount);
+    if Item^.ReferenceCount = 0 then begin
+      if Assigned(Item^.Menu) then
+        Item^.Menu^.ReleaseReference;
+      Dispose(Item);
+    end;
+  end;
+  inherited Destroy;
+end;
+
+function TTopazGUIMenuItemData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
+var
+  Data: TTopazGUIMenuItemData;
+begin
+  Data := TTopazGUIMenuItemData.Create(ANewHost);
+  Data.Item := Item;
+  if Assigned(Item) then
+    Inc(Item^.ReferenceCount);
+  Result := Data;
+end;
 
 procedure SetSlot(AObj: TTopazXObject; AIndex: SizeInt; AValue: Pointer);
 var
@@ -89,18 +233,40 @@ begin
   Slot.Data := AValue;
 end;
 
+function ObjStr(AVM: TTopazXVirtualMachine; AObj: TTopazXObject; out AValue: UnicodeString): Boolean; forward;
+function ObjDbl(AVM: TTopazXVirtualMachine; AObj: TTopazXObject; out AValue: Double): Boolean; forward;
+
 function UIHandlerThunk(AEvent: PTopazUIEvent; AUserData: Pointer): Boolean;
 var
   Cb: TTopazXHostCallback;
   VM: TTopazXVirtualMachine;
   Details: TTopazXObject;
   Items: TTopazXObjectArray;
+  RootedItems: TTopazXObjectArray;
   Handled: Boolean;
+  Map: TTopazXTypeMapData;
+  Key: UnicodeString;
+  ReturnValue: Double;
+  I, RootedItemCount: SizeInt;
+
+  procedure RootItem(AObject: TTopazXObject);
+  begin
+    if RootedItemCount = Length(RootedItems) then
+      SetLength(RootedItems, RootedItemCount + 16);
+    VM.GC.AddRoot(AObject);
+    RootedItems[RootedItemCount] := AObject;
+    Inc(RootedItemCount);
+  end;
 
   procedure Put(const AKey: UnicodeString; AValue: TTopazXObject);
+  var
+    KeyObject: TTopazXObject;
   begin
+    RootItem(AValue);
+    KeyObject := TTopazXObject(VM.CreateObjectUnicode(AKey));
+    RootItem(KeyObject);
     SetLength(Items, Length(Items) + 2);
-    Items[High(Items) - 1] := TTopazXObject(VM.CreateObjectUnicode(AKey));
+    Items[High(Items) - 1] := KeyObject;
     Items[High(Items)] := AValue;
   end;
 
@@ -109,29 +275,62 @@ begin
   Cb := TTopazXHostCallback(AUserData);
   VM := Cb.VM;
   Items := nil;
+  RootedItems := nil;
+  RootedItemCount := 0;
 
   Details := TTopazXObject.New(VM, TTopazXType(VM.GetGlobalType(TopazGUIHashPropertyMap)));
-  Put('Type', TTopazXObject(VM.CreateObjectUnicode(TopazUIEventName(AEvent^.&Type))));
-  Put('X', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.X)));
-  Put('Y', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.Y)));
-  Put('ScreenX', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.GlobalPosition.X)));
-  Put('ScreenY', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.GlobalPosition.Y)));
-  Put('Buttons', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseButtons)));
-  Put('Clicks', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseClicks)));
-  Put('DeltaX', TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaX)));
-  Put('DeltaY', TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaY)));
-  Put('Ctrl', TTopazXObject(VM.CreateObjectBoolean(AEvent^.CtrlKey)));
-  Put('Shift', TTopazXObject(VM.CreateObjectBoolean(AEvent^.ShiftKey)));
-  Put('Alt', TTopazXObject(VM.CreateObjectBoolean(AEvent^.AltKey)));
-  Put('Meta', TTopazXObject(VM.CreateObjectBoolean(AEvent^.MetaKey)));
-  Put('Key', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.KeyCode)));
-  Put('Text', TTopazXObject(VM.CreateObjectUnicode(AEvent^.Text)));
-  Put('Width', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Dimensions.X)));
-  Put('Height', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Dimensions.Y)));
-  TTopazXTypeMap(Details.Typ).SetObjectItems(Details, Items);
+  VM.GC.AddRoot(Details);
+  try
+    Put('Type', TTopazXObject(VM.CreateObjectUnicode(TopazUIEventName(AEvent^.&Type))));
+    Put('X', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.X)));
+    Put('Y', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.Y)));
+    Put('ScreenX', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.GlobalPosition.X)));
+    Put('ScreenY', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.GlobalPosition.Y)));
+    Put('Buttons', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseButtons)));
+    Put('Clicks', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseClicks)));
+    Put('DeltaX', TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaX)));
+    Put('DeltaY', TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaY)));
+    Put('Ctrl', TTopazXObject(VM.CreateObjectBoolean(AEvent^.CtrlKey)));
+    Put('Shift', TTopazXObject(VM.CreateObjectBoolean(AEvent^.ShiftKey)));
+    Put('Alt', TTopazXObject(VM.CreateObjectBoolean(AEvent^.AltKey)));
+    Put('Meta', TTopazXObject(VM.CreateObjectBoolean(AEvent^.MetaKey)));
+    Put('Key', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.KeyCode)));
+    Put('Text', TTopazXObject(VM.CreateObjectUnicode(AEvent^.Text)));
+    Put('Width', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Dimensions.X)));
+    Put('Height', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Dimensions.Y)));
 
-  if Cb.Call([Cb.Sender, Details], Handled) then
-    Result := Handled;
+    if AEvent^.&Type = uieNativeMessage then begin
+      Put('Message', TTopazXObject(VM.CreateObjectLongInteger(Int64(AEvent^.Native.Message))));
+      Put('Param1', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Native.Param1)));
+      Put('Param2', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Native.Param2)));
+      Put('Param3', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Native.Param3)));
+      Put('Result', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Native.ReturnValue)));
+    end;
+
+    TTopazXTypeMap(Details.Typ).SetObjectItems(Details, Items);
+    for I := 0 to RootedItemCount - 1 do
+      VM.GC.RemoveRoot(RootedItems[I]);
+    RootedItemCount := 0;
+
+    if Cb.Call([Cb.Sender, Details], Handled) then
+      Result := Handled;
+
+    if (AEvent^.&Type = uieNativeMessage) and (Details.TypData is TTopazXTypeMapData) then begin
+      Map := TTopazXTypeMapData(Details.TypData);
+      for I := Low(Map.Entries) to High(Map.Entries) do begin
+        if not Assigned(Map.Entries[I].Key) or not Assigned(Map.Entries[I].Value) then
+          continue;
+
+        if ObjStr(VM, Map.Entries[I].Key, Key) and (TopazLowerCase(Key) = 'result') and
+          ObjDbl(VM, Map.Entries[I].Value, ReturnValue) then
+          AEvent^.Native.ReturnValue := Round(ReturnValue);
+      end;
+    end;
+  finally
+    for I := 0 to RootedItemCount - 1 do
+      VM.GC.RemoveRoot(RootedItems[I]);
+    VM.GC.RemoveRoot(Details);
+  end;
 end;
 
 procedure UIHandlerRelease(AUserData: Pointer);
@@ -206,6 +405,37 @@ begin
 end;
 
 procedure NativeMethod(AType: TTopazXTypeComponent; const AName: UnicodeString;
+  ACode: TTopazXFunctionOverloadCodePtr; AReturn: TTopazXType;
+  const ANames: array of UnicodeString; const ATypes: array of TTopazXType;
+  ADefaults: SizeInt = 0; AConstructor: Boolean = False);
+var
+  Proto: TTopazFunctionPrototype;
+  Func: TTopazXFunction;
+  Ovrl: TTopazXFunctionInbuiltOverload;
+  I: SizeInt;
+begin
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
+  if AConstructor then
+    Include(Proto.Flags, fpfConstructor);
+  Proto.ReturnXType := AReturn;
+
+  for I := 0 to High(ANames) do
+    if I >= Length(ANames) - ADefaults then
+      Proto.AddParam(ANames[I], TTopazFunctionPrototypeParamProperty.Create(ATypes[I], prfConst, ATypes[I].DefaultValue))
+    else
+      Proto.AddParam(ANames[I], TTopazFunctionPrototypeParamProperty.Create(ATypes[I], prfConst));
+
+  Proto.UpdateHash;
+
+  Func := TTopazXFunction.Create(AName);
+  Ovrl := TTopazXFunctionInbuiltOverload.Create(ACode, AName);
+  Ovrl.Prototype := Proto;
+  Func.Overloads.Add(Ovrl);
+  AType.Methods.AddMethod(Func);
+end;
+
+procedure NativeFeatureMethod(AType: TTopazXTypeFeature; const AName: UnicodeString;
   ACode: TTopazXFunctionOverloadCodePtr; AReturn: TTopazXType;
   const ANames: array of UnicodeString; const ATypes: array of TTopazXType;
   ADefaults: SizeInt = 0);
@@ -670,10 +900,18 @@ end;
 { element value helpers }
 
 function ElOf(AObj: TTopazXObject): PTopazUIElement;
+var
+  RootIdx: SizeInt;
 begin
   Result := nil;
-  if Assigned(AObj) and Assigned(AObj.Data) then
+  if Assigned(AObj) and Assigned(AObj.Data) then begin
+    if (AObj.Typ is TTopazXTypeComponent) then begin
+      RootIdx := TTopazXTypeComponent(AObj.Typ).Fields.GetFieldIndex(TopazGUIHashRoot);
+      if RootIdx >= 0 then
+        exit(ElOf(PTopazXObject(AObj.Data)[RootIdx]));
+    end;
     Result := PTopazUIElement(PTopazXObject(AObj.Data)[0].Data);
+  end;
   if not Assigned(Result) then
     raise Exception.Create('UI element argument is not an initialized element (type ' +
       IfThen(Assigned(AObj), UnicodeString(AObj.Typ.Name), 'nil') + ')');
@@ -730,6 +968,49 @@ begin
     AValue := UnicodeString(C.Data);
 end;
 
+function IsStringKind(AKind: TTopazObjectKind): Boolean; inline;
+begin
+  Result := AKind in [okUnicodeString, okAnsiString, okWideString, okRawByteString];
+end;
+
+function GUIAPP_SetTranslations(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  MapObject: TTopazXObject;
+  Map: TTopazXTypeMapData;
+  Items: TTopazUITranslations;
+  I, Count: SizeInt;
+begin
+  try
+    MapObject := AArguments[2];
+    if not Assigned(MapObject) or not (MapObject.TypData is TTopazXTypeMapData) then
+      raise EArgumentException.Create('Translations must be a dictionary.');
+    Map := TTopazXTypeMapData(MapObject.TypData);
+    SetLength(Items, Map.Length);
+    Count := 0;
+    for I := Low(Map.Entries) to High(Map.Entries) do begin
+      if not Assigned(Map.Entries[I].Key) then
+        continue;
+      if not Assigned(Map.Entries[I].Value) or
+        not IsStringKind(Map.Entries[I].Key.TargetType.Kind) or
+        not (IsStringKind(Map.Entries[I].Value.TargetType.Kind) or
+          (Map.Entries[I].Value.TargetType.Kind in [okChar, okWideChar])) then
+        raise EArgumentException.Create('Translation dictionary keys and values must be strings.');
+      if not ObjStr(TTopazXVirtualMachine(AVM), Map.Entries[I].Key, Items[Count].Key) or
+        not ObjStr(TTopazXVirtualMachine(AVM), Map.Entries[I].Value, Items[Count].Text) then
+        raise EArgumentException.Create('Cannot convert translation dictionary entry to text.');
+      Inc(Count);
+    end;
+    SetLength(Items, Count);
+    TopazApplication^.SetTranslations(UnicodeString(AArguments[1].Data), Items);
+  except
+    on E: EArgumentException do
+      raise ETopazRuntimeError.Create(recFunctionCall,
+        ['Application.SetTranslations', E.ClassName, E.Message]);
+  end;
+  Result := True;
+end;
+
 function ObjDbl(AVM: TTopazXVirtualMachine; AObj: TTopazXObject; out AValue: Double): Boolean;
 var
   C: TTopazXObject;
@@ -748,11 +1029,6 @@ begin
   Result := Assigned(C);
   if Result then
     AValue := Boolean(C.Data^);
-end;
-
-function IsStringKind(AKind: TTopazObjectKind): Boolean; inline;
-begin
-  Result := AKind in [okUnicodeString, okAnsiString, okWideString, okRawByteString];
 end;
 
 function ParseNumber(const AText: UnicodeString; out AValue: Double): Boolean;
@@ -1082,6 +1358,76 @@ begin
   ElRefresh(ElOf(AArguments[0]));
 end;
 
+function GUIElement_AddTab(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  El: PTopazUIElement;
+begin
+  Result := True;
+  El := ElOf(AArguments[0]);
+  if El^.Properties.Control <> ckTabView then
+    exit;
+
+  SetLength(El^.Properties.Items, Length(El^.Properties.Items) + 1);
+  El^.Properties.Items[High(El^.Properties.Items)] := UnicodeString(AArguments[1].Data);
+  El^.AddChild(ElOf(AArguments[2]));
+  ElRefresh(El);
+end;
+
+function GUIElement_RemoveTab(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  El, Page: PTopazUIElement;
+  I: SizeInt;
+begin
+  Result := True;
+  El := ElOf(AArguments[0]);
+  Page := ElOf(AArguments[1]);
+  if El^.Properties.Control <> ckTabView then
+    exit;
+
+  for I := 0 to High(El^.Children) do
+    if El^.Children[I] = Page then begin
+      El^.RemoveChild(Page, False);
+      if I <= High(El^.Properties.Items) then
+        Delete(El^.Properties.Items, I, 1);
+      if El^.Properties.SelectedIndex >= Length(El^.Properties.Items) then
+        El^.Properties.SelectedIndex := Length(El^.Properties.Items) - 1;
+      if El^.Properties.SelectedIndex < 0 then
+        El^.Properties.SelectedIndex := 0;
+      break;
+    end;
+
+  ElRefresh(El);
+end;
+
+function GUIElement_Fire(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  El: PTopazUIElement;
+  Ev: TTopazUIEvent;
+  T: TTopazUIEventType;
+  O: TPointF;
+  Name: UnicodeString;
+begin
+  Result := True;
+  El := ElOf(AArguments[0]);
+  Name := TopazLowerCase(UnicodeString(AArguments[1].Data));
+
+  for T := Low(TTopazUIEventType) to High(TTopazUIEventType) do
+    if TopazUIEventName(T) = Name then begin
+      Ev := TTopazUIEvent.Create(T, El);
+      O := El^.AbsoluteOrigin;
+      Ev.LocalPosition.X := PInt64(AArguments[2].Data)^ + Round(O.X);
+      Ev.LocalPosition.Y := PInt64(AArguments[3].Data)^ + Round(O.Y);
+      Ev.GlobalPosition := Ev.LocalPosition;
+      AResult := TTopazXObject(AVM.CreateObjectBoolean(El^.Dispatch(@Ev)));
+      exit;
+    end;
+
+  raise Exception.Create('Unknown event name: ' + Name);
+end;
+
 function GUIElement_Focus(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -1113,6 +1459,38 @@ function GUIElement_Set(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObject
 begin
   Result := True;
   ApplyElementMap(TTopazXVirtualMachine(AVM), ElOf(AArguments[0]), TTopazXTypeMapData(AArguments[1].TypData));
+end;
+
+function GUIElement_Retrieve(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  El: PTopazUIElement;
+begin
+  Result := True;
+  El := ElOf(AArguments[0]);
+
+  with El^.Properties do
+    case TopazLowerCase(UnicodeString(AArguments[1].Data)) of
+      'text': AResult := TTopazXObject(AVM.CreateObjectUnicode(El^.GetText));
+      'name': AResult := TTopazXObject(AVM.CreateObjectUnicode(El^.Name));
+      'visible': AResult := TTopazXObject(AVM.CreateObjectBoolean(Visible));
+      'enabled': AResult := TTopazXObject(AVM.CreateObjectBoolean(Enabled));
+      'focusable': AResult := TTopazXObject(AVM.CreateObjectBoolean(Focusable));
+      'custompaint': AResult := TTopazXObject(AVM.CreateObjectBoolean(CustomPaint));
+      'checked': AResult := TTopazXObject(AVM.CreateObjectBoolean(Checked));
+      'multiline': AResult := TTopazXObject(AVM.CreateObjectBoolean(Multiline));
+      'password': AResult := TTopazXObject(AVM.CreateObjectBoolean(Password));
+      'value': AResult := TTopazXObject(AVM.CreateObjectDouble(Value));
+      'min': AResult := TTopazXObject(AVM.CreateObjectDouble(Min));
+      'max': AResult := TTopazXObject(AVM.CreateObjectDouble(Max));
+      'selectedindex': AResult := TTopazXObject(AVM.CreateObjectLongInteger(SelectedIndex));
+      'placeholder': AResult := TTopazXObject(AVM.CreateObjectUnicode(Placeholder));
+      'group': AResult := TTopazXObject(AVM.CreateObjectUnicode(Group));
+      'width': AResult := TTopazXObject(AVM.CreateObjectLongInteger(El^.Base.Box.Width));
+      'height': AResult := TTopazXObject(AVM.CreateObjectLongInteger(El^.Base.Box.Height));
+    else
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+    end;
 end;
 
 function GUIElement_GetText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -1207,6 +1585,11 @@ end;
 
 { TTopazXTypeGUIElement }
 
+function GUIElement_GetAction(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function GUIElement_SetAction(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+
 constructor TTopazXTypeGUIElement.Create(AVM: TTopazXVirtualMachine;
   AControl: TTopazUIControlKind; const AName: UnicodeString);
 begin
@@ -1237,11 +1620,16 @@ begin
   NativeProperty(VM, Self, 'SELECTEDINDEX', VM.BasicTypeByKind(okInt64), @GUIElement_GetSelected, @GUIElement_SetSelected);
   NativeProperty(VM, Self, 'EVENTS', TTopazXType(GUIM.Types[TopazGUIHashEvents]), @GUIElement_GetEvents, nil);
   NativeProperty(VM, Self, 'CANVAS', TTopazXType(GUIM.Types[TopazGUIHashCanvas]), @GUIElement_GetCanvas, nil);
+  NativeProperty(VM, Self, 'ACTION', TTopazXType(GUIM.Types[Hash('ACTION')]), @GUIElement_GetAction, @GUIElement_SetAction);
 
-  NativeMethod(Self, 'SET', @GUIElement_Set, nil, ['PROPERTIES'], [MapType]);
+  NativeMethod(Self, 'UPDATE', @GUIElement_Set, nil, ['PROPERTIES'], [MapType]);
+  NativeMethod(Self, 'RETRIEVE', @GUIElement_Retrieve, AutoType, ['NAME'], [StrType]);
   NativeMethod(Self, 'ADDCHILD', @GUIElement_AddChild, nil, ['CHILD'], [AutoType]);
   NativeMethod(Self, 'REMOVECHILD', @GUIElement_RemoveChild, nil, ['CHILD'], [AutoType]);
+  NativeMethod(Self, 'ADDTAB', @GUIElement_AddTab, nil, ['TITLE', 'PAGE'], [StrType, AutoType]);
+  NativeMethod(Self, 'REMOVETAB', @GUIElement_RemoveTab, nil, ['PAGE'], [AutoType]);
   NativeMethod(Self, 'ADDITEM', @GUIElement_AddItem, nil, ['TEXT'], [StrType]);
+  NativeMethod(Self, 'FIRE', @GUIElement_Fire, VM.BasicTypeByKind(okBoolean), ['NAME', 'X', 'Y'], [StrType, VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64)], 2);
   NativeMethod(Self, 'FOCUS', @GUIElement_Focus, nil, [], []);
   NativeMethod(Self, 'INVALIDATE', @GUIElement_Invalidate, nil, [], []);
 end;
@@ -1256,6 +1644,107 @@ begin
   inherited InitializeObject(AObject);
 
   SetSlot(AObject, 0, TTopazUIElementFactory.New(FControl));
+end;
+
+{ custom control }
+
+type
+  TTopazGUIControlBinding = class(TTopazXHostCallback)
+  public
+    Element: PTopazUIElement;
+  end;
+
+const
+  CUSTOM_CONTROL_BINDINGS: array[0..14] of array[0..1] of UnicodeString = (
+    ('paint', 'PAINT'), ('mousedown', 'MOUSEDOWN'), ('mouseup', 'MOUSEUP'),
+    ('mousemove', 'MOUSEMOVE'), ('mouseenter', 'MOUSEENTER'),
+    ('mouseleave', 'MOUSELEAVE'), ('click', 'CLICK'), ('dblclick', 'DBLCLICK'),
+    ('wheel', 'WHEEL'), ('keydown', 'KEYDOWN'), ('keyup', 'KEYUP'),
+    ('char', 'KEYPRESS'), ('focus', 'GOTFOCUS'), ('blur', 'LOSTFOCUS'),
+    ('resized', 'RESIZE')
+  );
+
+function CustomControlThunk(AEvent: PTopazUIEvent; AUserData: Pointer): Boolean;
+var
+  Bind: TTopazGUIControlBinding;
+  VM: TTopazXVirtualMachine;
+  Canvas: TTopazXObject;
+  Handled: Boolean;
+begin
+  Result := False;
+  Bind := TTopazGUIControlBinding(AUserData);
+  VM := Bind.VM;
+  Handled := False;
+
+  case AEvent^.&Type of
+    uiePaint: begin
+      Canvas := TTopazXObject.New(VM, TTopazXType(VM.Modules[TopazGUIHashModule].Types[TopazGUIHashCanvas]));
+      SetSlot(Canvas, 0, @Bind.Element^.Canvas);
+      Bind.Call([Canvas], Handled);
+    end;
+    uieMouseDown, uieMouseUp, uieMouseMove:
+      Bind.Call([
+        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.X)),
+        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.Y)),
+        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseButtons))], Handled);
+    uieClick, uieDblClick:
+      Bind.Call([
+        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.X)),
+        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.Y)),
+        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseClicks))], Handled);
+    uieMouseWheel:
+      Bind.Call([
+        TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaX)),
+        TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaY))], Handled);
+    uieKeyDown, uieKeyUp:
+      Bind.Call([TTopazXObject(VM.CreateObjectLongInteger(AEvent^.KeyCode))], Handled);
+    uieChar:
+      Bind.Call([TTopazXObject(VM.CreateObjectUnicode(AEvent^.Text))], Handled);
+    uieResized:
+      Bind.Call([
+        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Dimensions.X)),
+        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Dimensions.Y))], Handled);
+  else
+    Bind.Call([], Handled);
+  end;
+
+  Result := Handled;
+end;
+
+function GUICustomControl_Initialize(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  Typ: TTopazXTypeComponent;
+  El: PTopazUIElement;
+  Bind: TTopazGUIControlBinding;
+  I, Id: SizeInt;
+  Interactive: Boolean;
+begin
+  Result := True;
+  El := ElOf(AArguments[0]);
+  Typ := TTopazXTypeComponent(AArguments[0].Typ);
+  El^.Properties.CustomPaint := True;
+  Interactive := False;
+
+  for I := 0 to High(CUSTOM_CONTROL_BINDINGS) do begin
+    Id := Typ.Methods.GetMethodIndex(Hash(CUSTOM_CONTROL_BINDINGS[I][1]));
+    if Id < 0 then
+      Continue;
+
+    if (CUSTOM_CONTROL_BINDINGS[I][0] = 'keydown') or (CUSTOM_CONTROL_BINDINGS[I][0] = 'keyup') or
+       (CUSTOM_CONTROL_BINDINGS[I][0] = 'char') then
+      Interactive := True;
+
+    Bind := TTopazGUIControlBinding.Create(VM, Typ.Methods[Id].OverloadsObject(VM), AArguments[0]);
+    Bind.SelfObject := AArguments[0];
+    Bind.Element := El;
+    El^.Base.Handlers.SetHandler(CUSTOM_CONTROL_BINDINGS[I][0], @CustomControlThunk, Bind, @UIHandlerRelease);
+  end;
+
+  if Interactive then
+    El^.Properties.Focusable := True;
+  ElRefresh(El);
 end;
 
 { window extensions }
@@ -1292,65 +1781,23 @@ begin
     @PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Base.Handlers, AArguments[0]);
 end;
 
-function MenuFind(const AItems: array of TTopazUIContextMenuItem; const AName: UnicodeString): SizeInt;
+function GUIWindow_SendNativeMessage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var
-  I: SizeInt;
+  Wnd: PTopazUIWindow;
 begin
-  Result := -1;
-  for I := 0 to High(AItems) do
-    if TopazLowerCase(AItems[I].Name) = TopazLowerCase(AName) then
-      exit(I);
+  Result := True;
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Wnd^.SendNativeMessage(
+    UInt64(PInt64(AArguments[1].Data)^),
+    PInt64(AArguments[2].Data)^,
+    PInt64(AArguments[3].Data)^,
+    PInt64(AArguments[4].Data)^
+  )));
 end;
 
-procedure MenuInsert(var AItems: TTopazUIContextMenuItems; const APath: UnicodeString;
-  const AItem: TTopazUIContextMenuItem);
 var
-  Parts: TTopazUIStringWords;
-  Cur: UnicodeString;
-  I, Idx: SizeInt;
-  P: PTopazUIContextMenuItem;
-begin
-  Parts := nil;
-  Cur := '';
-  for I := 1 to Length(APath) do
-    if APath[I] = '/' then begin
-      SetLength(Parts, Length(Parts) + 1);
-      Parts[High(Parts)] := Cur;
-      Cur := '';
-    end else
-      Cur += APath[I];
-  if Cur <> '' then begin
-    SetLength(Parts, Length(Parts) + 1);
-    Parts[High(Parts)] := Cur;
-  end;
-
-  if Length(Parts) = 0 then begin
-    SetLength(AItems, Length(AItems) + 1);
-    AItems[High(AItems)] := AItem;
-    exit;
-  end;
-
-  Idx := MenuFind(AItems, Parts[0]);
-  if Idx < 0 then begin
-    SetLength(AItems, Length(AItems) + 1);
-    AItems[High(AItems)] := TTopazUIContextMenuItem.CreateNormal(Parts[0], Parts[0], False, nil);
-    Idx := High(AItems);
-  end;
-  P := @AItems[Idx];
-
-  for I := 1 to High(Parts) do begin
-    Idx := MenuFind(P^.Subitems, Parts[I]);
-    if Idx < 0 then begin
-      SetLength(P^.Subitems, Length(P^.Subitems) + 1);
-      P^.Subitems[High(P^.Subitems)] := TTopazUIContextMenuItem.CreateNormal(Parts[I], Parts[I], False, nil);
-      Idx := High(P^.Subitems);
-    end;
-    P := @P^.Subitems[Idx];
-  end;
-
-  SetLength(P^.Subitems, Length(P^.Subitems) + 1);
-  P^.Subitems[High(P^.Subitems)] := AItem;
-end;
+  MainMenuNextTag: PtrInt = 0;
 
 function MenuItemByTag(var AItems: TTopazUIContextMenuItems; ATag: PtrInt): PTopazUIContextMenuItem;
 var
@@ -1375,7 +1822,7 @@ begin
   else begin
     Result := TTopazUIContextMenuItem.CreateNormal(AText, AText, False, nil);
     Result.Shortcut := AShortcut;
-    if Assigned(AHandler) then
+    if Assigned(AHandler) and (AHandler.Typ.WithoutAlias.Kind in [okEvent, okFunctionOverloads]) then
       Result.Handlers.SetHandler('click', @UIHandlerThunk,
         TTopazXHostCallback.Create(AVM, AHandler, AOwner), @UIHandlerRelease);
   end;
@@ -1425,21 +1872,34 @@ begin
   ItemType := TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('MENUITEM')]);
   AResult := TTopazXObject.New(VM, ItemType);
   ItemRef := PTopazGUIMenuItemReference(PTopazXObject(AResult.Data)[0].Data);
+  ItemRef^.Main := nil;
   ItemRef^.Menu := Menu;
   ItemRef^.Tag := Item.Tag;
   Menu^.AddReference;
 end;
 
-function GUIContextMenu_AttachTo(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+function GUIContextMenu_Attach(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
   Menu: PTopazUIContextMenu;
-  Wnd: PTopazUIWindow;
+  El: PTopazUIElement;
+  Old: PTopazUIContextMenu;
 begin
   Result := True;
   Menu := PTopazUIContextMenu(PTopazXObject(AArguments[0].Data)[0].Data);
-  Wnd := PTopazUIWindow(PTopazXObject(AArguments[1].Data)[0].Data);
-  Wnd^.SetContextMenu(Menu);
+
+  if AArguments[1].Typ.WithoutAlias is TTopazXTypeGUIElement then begin
+    El := ElOf(AArguments[1]);
+    Old := PTopazUIContextMenu(El^.Properties.ContextMenu);
+    if Old = Menu then
+      exit;
+
+    Menu^.AddReference;
+    El^.Properties.ContextMenu := Menu;
+    if Assigned(Old) then
+      Old^.ReleaseReference;
+  end else
+    PTopazUIWindow(PTopazXObject(AArguments[1].Data)[0].Data)^.SetContextMenu(Menu);
 end;
 
 { TTopazXTypeGUIContextMenu }
@@ -1467,8 +1927,8 @@ begin
   Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False, nil, nil));
   NativeMethod(Self, 'ADD', @GUIContextMenu_Add, MenuItemType,
     ['TEXT', 'CLICK', 'PARENT', 'SHORTCUT'],
-    [StrType, VM.BasicTypeByKind(okAuto), MenuItemType, StrType], 2);
-  NativeMethod(Self, 'ATTACHTO', @GUIContextMenu_AttachTo, nil, ['WINDOW'], [WindowType]);
+    [StrType, VM.BasicTypeByKind(okAuto), MenuItemType, StrType], 3);
+  NativeMethod(Self, 'ATTACH', @GUIContextMenu_Attach, nil, ['TARGET'], [VM.BasicTypeByKind(okAuto)]);
 end;
 
 function TTopazXTypeGUIContextMenu.DefaultValue: TTopazXObject;
@@ -1479,16 +1939,22 @@ end;
 procedure TTopazXTypeGUIContextMenu.InitializeObject(AObject: TTopazXObject);
 var
   Menu: PTopazUIContextMenu;
+  Data: TTopazGUIContextMenuData;
 begin
   inherited InitializeObject(AObject);
 
+  Data := TTopazGUIContextMenuData.Create(AObject);
+  AObject.TypData := Data;
   New(Menu);
   Menu^.Init;
+  Data.Menu := Menu;
   SetSlot(AObject, 0, Menu);
 end;
 
 procedure TTopazXTypeGUIContextMenu.FinalizeObject(AObject: TTopazXObject);
 begin
+  AObject.TypData.Free;
+  AObject.TypData := nil;
   inherited FinalizeObject(AObject);
 end;
 
@@ -1498,6 +1964,13 @@ begin
 
   FVM := AVM;
   FCustomName := 'MENUITEM';
+end;
+
+destructor TTopazXTypeGUIMenuItem.Destroy;
+begin
+  // The VM collector is destroyed before module types.
+  FDefaultValue := nil;
+  inherited Destroy;
 end;
 
 procedure TTopazXTypeGUIMenuItem.Setup;
@@ -1511,29 +1984,750 @@ end;
 procedure TTopazXTypeGUIMenuItem.InitializeObject(AObject: TTopazXObject);
 var
   ItemRef: PTopazGUIMenuItemReference;
+  Data: TTopazGUIMenuItemData;
 begin
   inherited InitializeObject(AObject);
 
+  Data := TTopazGUIMenuItemData.Create(AObject);
+  AObject.TypData := Data;
   New(ItemRef);
+  ItemRef^.Main := nil;
   ItemRef^.Menu := nil;
   ItemRef^.Tag := 0;
+  ItemRef^.ReferenceCount := 1;
+  Data.Item := ItemRef;
   SetSlot(AObject, 0, ItemRef);
+end;
+
+function TTopazXTypeGUIMenuItem.DefaultValue: TTopazXObject;
+begin
+  if not Assigned(FDefaultValue) then begin
+    FDefaultValue := TTopazXObject.New(VM, Self);
+    VM.GC.AddRoot(FDefaultValue);
+  end;
+  Result := FDefaultValue;
 end;
 
 procedure TTopazXTypeGUIMenuItem.FinalizeObject(AObject: TTopazXObject);
 begin
+  AObject.TypData.Free;
+  AObject.TypData := nil;
   inherited FinalizeObject(AObject);
 end;
 
-function GUIWindow_MenuAdd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+function GUIWindow_GetMenu(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  Wnd: PTopazUIWindow;
+  VM: TTopazXVirtualMachine;
 begin
   Result := True;
-  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
-  MenuInsert(Wnd^.MainMenu.Items, UnicodeString(AArguments[1].Data),
-    MenuItemFrom(TTopazXVirtualMachine(AVM), AArguments[0], UnicodeString(AArguments[2].Data),
-      UnicodeString(AArguments[3].Data), AArguments[4]));
-  Wnd^.MainMenu.Rebuild;
+  VM := TTopazXVirtualMachine(AVM);
+  AResult := TTopazXObject.New(VM, TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('MENU')]));
+  SetSlot(AResult, 0, @PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.MainMenu);
+  SetSlot(AResult, 1, AArguments[0]);
+end;
+
+function GUIMenu_Add(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Menu: PTopazUIMainMenu;
+  Parent: PTopazUIContextMenuItem;
+  ParentRef: PTopazGUIMenuItemReference;
+  Item: TTopazUIContextMenuItem;
+  ItemRef: PTopazGUIMenuItemReference;
+  VM: TTopazXVirtualMachine;
+begin
+  Result := True;
+  VM := TTopazXVirtualMachine(AVM);
+  Menu := PTopazUIMainMenu(PTopazXObject(AArguments[0].Data)[0].Data);
+  Parent := nil;
+  ParentRef := nil;
+  if Assigned(AArguments[3]) and Assigned(AArguments[3].Data) and
+    Assigned(PTopazXObject(AArguments[3].Data)[0]) then
+    ParentRef := PTopazGUIMenuItemReference(PTopazXObject(AArguments[3].Data)[0].Data);
+
+  if Assigned(ParentRef) and (Assigned(ParentRef^.Main) or Assigned(ParentRef^.Menu)) then begin
+    if ParentRef^.Main <> Menu then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+    Parent := MenuItemByTag(Menu^.Items, ParentRef^.Tag);
+    if not Assigned(Parent) then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  end;
+
+  Inc(MainMenuNextTag);
+  Item := MenuItemFrom(VM, TTopazXObject(PTopazXObject(AArguments[0].Data)[1].Data),
+    UnicodeString(AArguments[1].Data), UnicodeString(AArguments[4].Data), AArguments[2]);
+  Item.Tag := MainMenuNextTag;
+
+  if Assigned(Parent) then
+    Insert(Item, Parent^.Subitems, Length(Parent^.Subitems))
+  else
+    Insert(Item, Menu^.Items, Length(Menu^.Items));
+
+  Menu^.Rebuild;
+
+  AResult := TTopazXObject.New(VM, TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('MENUITEM')]));
+  ItemRef := PTopazGUIMenuItemReference(PTopazXObject(AResult.Data)[0].Data);
+  ItemRef^.Main := Menu;
+  ItemRef^.Menu := nil;
+  ItemRef^.Tag := Item.Tag;
+end;
+
+function GUIMenu_Clear(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Menu: PTopazUIMainMenu;
+begin
+  Result := True;
+  Menu := PTopazUIMainMenu(PTopazXObject(AArguments[0].Data)[0].Data);
+  Menu^.Items := nil;
+  Menu^.Rebuild;
+end;
+
+{ TTopazXTypeGUIMenu }
+
+constructor TTopazXTypeGUIMenu.Create(AVM: TTopazXVirtualMachine);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FCustomName := 'MENU';
+end;
+
+procedure TTopazXTypeGUIMenu.Setup;
+var
+  StrType, MenuItemType: TTopazXType;
+begin
+  inherited Setup;
+
+  StrType := VM.BasicTypeByKind(okUnicodeString);
+  MenuItemType := TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('MENUITEM')]);
+
+  Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False, nil, nil), False);
+  Fields.AddField(TTopazXTypeComponentField.Create('OWNER', VM.BasicTypeByKind(okPointer), False, nil, nil));
+  NativeMethod(Self, 'ADD', @GUIMenu_Add, MenuItemType,
+    ['TEXT', 'CLICK', 'PARENT', 'SHORTCUT'],
+    [StrType, VM.BasicTypeByKind(okAuto), MenuItemType, StrType], 3);
+  NativeMethod(Self, 'CLEAR', @GUIMenu_Clear, nil, [], []);
+end;
+
+{ actions }
+
+function ActionTriggerEvent(AControl: TTopazUIControlKind): TTopazUIEventType;
+begin
+  case AControl of
+    ckSwitch, ckSlider, ckCombobox, ckListBox, ckTextbox, ckTabView:
+      Result := uieChange;
+  else
+    Result := uieClick;
+  end;
+end;
+
+function ActionBindingProc(AElement: PTopazUIElement; AEvent: PTopazUIEvent;
+  AUserData: Pointer): Boolean;
+var
+  Binding: TTopazGUIActionBinding absolute AUserData;
+begin
+  Result := False;
+
+  if not Assigned(Binding.Action) or
+     (AEvent^.&Type <> ActionTriggerEvent(AElement^.Properties.Control)) then
+    exit;
+
+  if AElement^.Properties.Control in [ckCheckbox, ckRadio, ckSwitch] then
+    Binding.Action.Checked := AElement^.Properties.Checked;
+
+  Binding.Action.Execute;
+  Result := True;
+end;
+
+procedure ActionBindingRelease(AUserData: Pointer);
+var
+  Binding: TTopazGUIActionBinding absolute AUserData;
+  I: SizeInt;
+begin
+  if Assigned(Binding.Action) then
+    for I := 0 to High(Binding.Action.Bindings) do
+      if Binding.Action.Bindings[I] = Binding then begin
+        Delete(Binding.Action.Bindings, I, 1);
+        break;
+      end;
+
+  Binding.Free;
+end;
+
+function ActionOf(AObj: TTopazXObject): TTopazGUIAction;
+begin
+  if not Assigned(AObj) or not (TObject(AObj.TypData) is TTopazGUIAction) then
+    raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
+  Result := TTopazGUIAction(AObj.TypData);
+end;
+
+destructor TTopazGUITaskBinding.Destroy;
+begin
+  Root.Free;
+  inherited Destroy;
+end;
+
+function ApplicationTaskProc(AEvent: PTopazUIEvent; AUserData: Pointer): Boolean;
+begin
+  TTopazGUITaskBinding(AUserData).Action.Execute;
+  Result := True;
+end;
+
+procedure ApplicationTaskRelease(AUserData: Pointer);
+begin
+  TTopazGUITaskBinding(AUserData).Free;
+end;
+
+function GUIAPP_AddTask(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Action: TTopazGUIAction;
+  Binding: TTopazGUITaskBinding;
+begin
+  Action := ActionOf(AArguments[1]);
+  Binding := TTopazGUITaskBinding.Create;
+  try
+    Binding.Action := Action;
+    Binding.Root := TTopazXHostCallback.Create(TTopazXVirtualMachine(AVM), nil,
+      AArguments[1]);
+    TopazApplication^.AddTask(Action.Text, @ApplicationTaskProc, Binding,
+      @ApplicationTaskRelease);
+  except
+    on E: EArgumentException do begin
+      Binding.Free;
+      raise ETopazRuntimeError.Create(recFunctionCall,
+        ['Application.AddTask', E.ClassName, E.Message]);
+    end;
+    on E: ERangeError do begin
+      Binding.Free;
+      raise ETopazRuntimeError.Create(recFunctionCall,
+        ['Application.AddTask', E.ClassName, E.Message]);
+    end;
+    else begin
+      Binding.Free;
+      raise;
+    end;
+  end;
+  Result := True;
+end;
+
+{ TTopazGUIAction }
+
+constructor TTopazGUIAction.Create(AObject: TTopazXObject);
+begin
+  inherited Create(AObject);
+
+  FVM := TTopazXVirtualMachine(AObject.Typ.VM);
+  Enabled := True;
+  Visible := True;
+  Insert(Self, GUIActions, Length(GUIActions));
+end;
+
+destructor TTopazGUIAction.Destroy;
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(GUIActions) do
+    if GUIActions[I] = Self then begin
+      Delete(GUIActions, I, 1);
+      break;
+    end;
+
+  for I := 0 to High(Bindings) do
+    Bindings[I].Action := nil;
+
+  FOnExecute.Free;
+  FOnUpdate.Free;
+  FRoot.Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazGUIAction.EnsureRooted;
+begin
+  if not Assigned(FRoot) then
+    FRoot := TTopazXHostCallback.Create(FVM, nil, Host);
+end;
+
+procedure TTopazGUIAction.SetHandler(AUpdate: Boolean; AFunction: TTopazXObject);
+var
+  Callback: TTopazXHostCallback;
+begin
+  Callback := TTopazXHostCallback.Create(FVM, AFunction, Host);
+
+  if AUpdate then begin
+    FOnUpdate.Free;
+    FOnUpdate := Callback;
+    FOnUpdateObject := AFunction;
+  end else begin
+    FOnExecute.Free;
+    FOnExecute := Callback;
+    FOnExecuteObject := AFunction;
+  end;
+end;
+
+procedure TTopazGUIAction.Apply;
+var
+  I: SizeInt;
+  El: PTopazUIElement;
+begin
+  for I := 0 to High(Bindings) do begin
+    El := Bindings[I].Element;
+
+    with El^.Properties do begin
+      Enabled := Self.Enabled;
+      Visible := Self.Visible;
+
+      if Control in [ckCheckbox, ckRadio, ckSwitch] then
+        Checked := Self.Checked;
+    end;
+
+    if (Text <> '') and (El^.Properties.Control in [ckLabel, ckButton, ckCheckbox, ckRadio, ckGroupBox]) then
+      El^.SetText(Text);
+
+    ElRefresh(El);
+  end;
+end;
+
+procedure TTopazGUIAction.Bind(AElement: PTopazUIElement);
+var
+  Binding: TTopazGUIActionBinding;
+begin
+  if Assigned(AElement^.Properties.ActionRelease) then begin
+    if (AElement^.Properties.ActionProc = @ActionBindingProc) and
+       (TTopazGUIActionBinding(AElement^.Properties.ActionData).Action = Self) then
+      exit;
+
+    AElement^.Properties.ActionRelease(AElement^.Properties.ActionData);
+    AElement^.Properties.ActionProc := nil;
+    AElement^.Properties.ActionData := nil;
+    AElement^.Properties.ActionRelease := nil;
+  end;
+
+  Binding := TTopazGUIActionBinding.Create;
+  Binding.Action := Self;
+  Binding.Element := AElement;
+  Insert(Binding, Bindings, Length(Bindings));
+
+  AElement^.Properties.ActionProc := @ActionBindingProc;
+  AElement^.Properties.ActionData := Binding;
+  AElement^.Properties.ActionRelease := @ActionBindingRelease;
+
+  EnsureRooted;
+  Apply;
+end;
+
+procedure TTopazGUIAction.Unbind(AElement: PTopazUIElement);
+begin
+  if Assigned(AElement^.Properties.ActionRelease) and
+     (AElement^.Properties.ActionProc = @ActionBindingProc) and
+     (TTopazGUIActionBinding(AElement^.Properties.ActionData).Action = Self) then begin
+    AElement^.Properties.ActionRelease(AElement^.Properties.ActionData);
+    AElement^.Properties.ActionProc := nil;
+    AElement^.Properties.ActionData := nil;
+    AElement^.Properties.ActionRelease := nil;
+  end;
+end;
+
+function TTopazGUIAction.InList(AList: Pointer): Boolean;
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(Lists) do
+    if Lists[I] = AList then
+      exit(True);
+
+  Result := False;
+end;
+
+procedure TTopazGUIAction.Execute;
+var
+  Handled: Boolean;
+begin
+  if not Enabled then
+    exit;
+
+  Apply;
+
+  if Assigned(FOnExecute) then
+    FOnExecute.Call([Host], Handled);
+
+  UpdateAll;
+end;
+
+procedure TTopazGUIAction.RunUpdate;
+var
+  Handled: Boolean;
+begin
+  if FBusy then
+    exit;
+
+  FBusy := True;
+  try
+    if Assigned(FOnUpdate) then
+      FOnUpdate.Call([Host], Handled);
+
+    Apply;
+  finally
+    FBusy := False;
+  end;
+end;
+
+procedure TTopazGUIAction.UpdateAll;
+var
+  Others: array of TTopazGUIAction;
+  I, J: SizeInt;
+begin
+  Others := nil;
+
+  for I := 0 to High(GUIActions) do
+    if (GUIActions[I] <> Self) then
+      for J := 0 to High(Lists) do
+        if GUIActions[I].InList(Lists[J]) then begin
+          Insert(GUIActions[I], Others, Length(Others));
+          break;
+        end;
+
+  RunUpdate;
+  for I := 0 to High(Others) do
+    Others[I].RunUpdate;
+end;
+
+{ action natives }
+
+function GUIAction_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Action: TTopazGUIAction;
+begin
+  Result := True;
+  Action := ActionOf(AArguments[0]);
+  Action.Text := UnicodeString(AArguments[1].Data);
+  Action.Shortcut := UnicodeString(AArguments[3].Data);
+
+  if Assigned(AArguments[2]) and (AArguments[2].Typ.WithoutAlias.Kind in [okEvent, okFunctionOverloads]) then
+    Action.SetHandler(False, AArguments[2]);
+
+  AResult := AArguments[0];
+end;
+
+function GUIAction_Execute(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[0]).Execute;
+end;
+
+function GUIAction_Update(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[0]).RunUpdate;
+end;
+
+function GUIAction_Detach(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[0]).Unbind(ElOf(AArguments[1]));
+end;
+
+function GUIAction_GetText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(ActionOf(AArguments[0]).Text));
+end;
+
+function GUIAction_SetText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[0]).Text := UnicodeString(AArguments[1].Data);
+  ActionOf(AArguments[0]).Apply;
+end;
+
+function GUIAction_GetShortcut(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(ActionOf(AArguments[0]).Shortcut));
+end;
+
+function GUIAction_SetShortcut(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[0]).Shortcut := UnicodeString(AArguments[1].Data);
+end;
+
+function GUIAction_GetEnabled(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(ActionOf(AArguments[0]).Enabled));
+end;
+
+function GUIAction_SetEnabled(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[0]).Enabled := Boolean(AArguments[1].Data^);
+  ActionOf(AArguments[0]).Apply;
+end;
+
+function GUIAction_GetVisible(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(ActionOf(AArguments[0]).Visible));
+end;
+
+function GUIAction_SetVisible(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[0]).Visible := Boolean(AArguments[1].Data^);
+  ActionOf(AArguments[0]).Apply;
+end;
+
+function GUIAction_GetChecked(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(ActionOf(AArguments[0]).Checked));
+end;
+
+function GUIAction_SetChecked(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[0]).Checked := Boolean(AArguments[1].Data^);
+  ActionOf(AArguments[0]).Apply;
+end;
+
+function GUIAction_GetOnExecute(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := ActionOf(AArguments[0]).OnExecuteObject;
+  if not Assigned(AResult) then
+    AResult := TTopazXObject(AVM.CreateObjectBoolean(False));
+end;
+
+function GUIAction_SetOnExecute(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[0]).SetHandler(False, AArguments[1]);
+end;
+
+function GUIAction_GetOnUpdate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := ActionOf(AArguments[0]).OnUpdateObject;
+  if not Assigned(AResult) then
+    AResult := TTopazXObject(AVM.CreateObjectBoolean(False));
+end;
+
+function GUIAction_SetOnUpdate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[0]).SetHandler(True, AArguments[1]);
+end;
+
+{ TTopazXTypeGUIAction }
+
+constructor TTopazXTypeGUIAction.Create(AVM: TTopazXVirtualMachine);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FCustomName := 'ACTION';
+end;
+
+procedure TTopazXTypeGUIAction.Setup;
+var
+  StrType, BoolType, AutoType, FuncType: TTopazXType;
+begin
+  inherited Setup;
+
+  StrType := VM.BasicTypeByKind(okUnicodeString);
+  BoolType := VM.BasicTypeByKind(okBoolean);
+  AutoType := VM.BasicTypeByKind(okAuto);
+  FuncType := VM.BasicTypeByKind(okFunctionOverloads);
+
+  Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False, nil, nil));
+  NativeProperty(VM, Self, 'TEXT', StrType, @GUIAction_GetText, @GUIAction_SetText);
+  NativeProperty(VM, Self, 'SHORTCUT', StrType, @GUIAction_GetShortcut, @GUIAction_SetShortcut);
+  NativeProperty(VM, Self, 'ENABLED', BoolType, @GUIAction_GetEnabled, @GUIAction_SetEnabled);
+  NativeProperty(VM, Self, 'VISIBLE', BoolType, @GUIAction_GetVisible, @GUIAction_SetVisible);
+  NativeProperty(VM, Self, 'CHECKED', BoolType, @GUIAction_GetChecked, @GUIAction_SetChecked);
+  NativeProperty(VM, Self, 'ONEXECUTE', FuncType, @GUIAction_GetOnExecute, @GUIAction_SetOnExecute);
+  NativeProperty(VM, Self, 'ONUPDATE', FuncType, @GUIAction_GetOnUpdate, @GUIAction_SetOnUpdate);
+
+  NativeMethod(Self, 'NEW', @GUIAction_New, Self,
+    ['TEXT', 'EXECUTE', 'SHORTCUT'], [StrType, AutoType, StrType], 1, True);
+  NativeMethod(Self, 'EXECUTE', @GUIAction_Execute, nil, [], []);
+  NativeMethod(Self, 'UPDATE', @GUIAction_Update, nil, [], []);
+  NativeMethod(Self, 'DETACH', @GUIAction_Detach, nil, ['ELEMENT'], [AutoType]);
+end;
+
+function TTopazXTypeGUIAction.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(VM, Self);
+end;
+
+procedure TTopazXTypeGUIAction.InitializeObject(AObject: TTopazXObject);
+begin
+  inherited InitializeObject(AObject);
+
+  AObject.TypData := TTopazGUIAction.Create(AObject);
+end;
+
+procedure TTopazXTypeGUIAction.FinalizeObject(AObject: TTopazXObject);
+begin
+  TTopazGUIAction(AObject.TypData).Free;
+  AObject.TypData := nil;
+
+  inherited FinalizeObject(AObject);
+end;
+
+{ action list natives }
+
+function GUIActionList_Add(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Action: TTopazGUIAction;
+begin
+  Result := True;
+  Action := ActionOf(AArguments[1]);
+
+  if not Action.InList(AArguments[0]) then
+    Insert(Pointer(AArguments[0]), Action.Lists, Length(Action.Lists));
+
+  Action.EnsureRooted;
+  AResult := AArguments[1];
+end;
+
+function GUIActionList_Remove(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Action: TTopazGUIAction;
+  I: SizeInt;
+begin
+  Result := True;
+  Action := ActionOf(AArguments[1]);
+
+  for I := 0 to High(Action.Lists) do
+    if Action.Lists[I] = Pointer(AArguments[0]) then begin
+      Delete(Action.Lists, I, 1);
+      break;
+    end;
+end;
+
+function GUIActionList_Update(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Members: array of TTopazGUIAction;
+  I: SizeInt;
+begin
+  Result := True;
+  Members := nil;
+
+  for I := 0 to High(GUIActions) do
+    if GUIActions[I].InList(AArguments[0]) then
+      Insert(GUIActions[I], Members, Length(Members));
+
+  for I := 0 to High(Members) do
+    Members[I].RunUpdate;
+end;
+
+function GUIActionList_GetCount(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  I, N: SizeInt;
+begin
+  Result := True;
+  N := 0;
+
+  for I := 0 to High(GUIActions) do
+    if GUIActions[I].InList(AArguments[0]) then
+      Inc(N);
+
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(N));
+end;
+
+{ TTopazXTypeGUIActionList }
+
+constructor TTopazXTypeGUIActionList.Create(AVM: TTopazXVirtualMachine);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FCustomName := 'ACTIONLIST';
+end;
+
+procedure TTopazXTypeGUIActionList.Setup;
+var
+  ActionType: TTopazXType;
+begin
+  inherited Setup;
+
+  ActionType := TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('ACTION')]);
+
+  Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False, nil, nil));
+  NativeProperty(VM, Self, 'COUNT', VM.BasicTypeByKind(okInt64), @GUIActionList_GetCount, nil);
+  NativeMethod(Self, 'ADD', @GUIActionList_Add, ActionType, ['ACTION'], [ActionType]);
+  NativeMethod(Self, 'REMOVE', @GUIActionList_Remove, nil, ['ACTION'], [ActionType]);
+  NativeMethod(Self, 'UPDATE', @GUIActionList_Update, nil, [], []);
+end;
+
+function TTopazXTypeGUIActionList.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(VM, Self);
+end;
+
+procedure TTopazXTypeGUIActionList.FinalizeObject(AObject: TTopazXObject);
+var
+  I, J: SizeInt;
+begin
+  for I := 0 to High(GUIActions) do
+    for J := 0 to High(GUIActions[I].Lists) do
+      if GUIActions[I].Lists[J] = Pointer(AObject) then begin
+        Delete(GUIActions[I].Lists, J, 1);
+        break;
+      end;
+
+  inherited FinalizeObject(AObject);
+end;
+
+{ element action property }
+
+function GUIElement_GetAction(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  El: PTopazUIElement;
+begin
+  Result := True;
+  El := ElOf(AArguments[0]);
+
+  if (El^.Properties.ActionProc = @ActionBindingProc) and
+     Assigned(TTopazGUIActionBinding(El^.Properties.ActionData).Action) then
+    AResult := TTopazGUIActionBinding(El^.Properties.ActionData).Action.Host
+  else
+    AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM),
+      TTopazXType(TTopazXVirtualMachine(AVM).Modules[TopazGUIHashModule].Types[Hash('ACTION')]));
+end;
+
+function GUIElement_SetAction(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  ActionOf(AArguments[1]).Bind(ElOf(AArguments[0]));
 end;

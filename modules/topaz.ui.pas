@@ -20,7 +20,7 @@ uses
   BaseUnix, Unix,
   {$endif}
   {$ifdef Windows}
-  Windows, ComObj, DwmApi, UxTheme, CommCtrl, ActiveX,
+  Windows, ComObj, DwmApi, UxTheme, CommCtrl, ActiveX, ShlObj,
   {$endif}
   Classes, SysUtils, Math, Variants;
 
@@ -94,7 +94,8 @@ type
     uieTouch, uieGesture,
     uieDblClick, uieMouseWheel, uieKeyDown, uieKeyUp, uieChar,
     uieFocus, uieBlur, uieChange, uieInput, uieSelect, uieScroll,
-    uieContextMenu, uieShow, uieHide, uieBeforePaint, uieAfterPaint
+    uieContextMenu, uieShow, uieHide, uieBeforePaint, uieAfterPaint,
+    uieNativeMessage
   );
 
   TTopazUIEventMouseButton = (
@@ -136,6 +137,17 @@ type
 
   TTopazUIEventTouchMode = (etmSimple := 0, etmAdvanced := 1);
 
+  { TTopazUIEventNative }
+
+  TTopazUIEventNative = packed record
+  public
+    Message: UInt64;
+    Param1: Int64;
+    Param2: Int64;
+    Param3: Int64;
+    ReturnValue: Int64;
+  end;
+
   { TTopazUIEvent }
 
   TTopazUIEvent = packed record
@@ -161,6 +173,7 @@ type
     Touches: array of TTopazUIEventTouch;
     Text: UnicodeString;
     DirtyRect: TTopazUIRect;
+    Native: TTopazUIEventNative;
   private
     procedure InitGlobals; inline;
   public
@@ -564,6 +577,9 @@ type
     procedure Init;
   end;
 
+  TTopazUIActionProc = function(AElement: PTopazUIElement; AEvent: PTopazUIEvent;
+    AUserData: Pointer): Boolean;
+
   { TTopazUIElementProperties }
 
   TTopazUIElementProperties = packed record
@@ -590,6 +606,9 @@ type
     ContentWidth, ContentHeight: Double;
     Image: Pointer;
     ContextMenu: Pointer;
+    ActionProc: TTopazUIActionProc;
+    ActionData: Pointer;
+    ActionRelease: TTopazUIHandlerReleaseProc;
 
     Other: array of Variant;
   public
@@ -604,6 +623,11 @@ type
   { TTopazUIElement }
 
   TTopazUIElement = packed record
+  private
+    FMaxContentWidthValid: Boolean;
+    FMaxContentWidth: Double;
+    FLayoutValid, FLayoutAutoHeight: Boolean;
+    FLayoutWidth, FLayoutHeight: Double;
   public
     procedure Init(AControl: TTopazUIControlKind = ckContainer);
     procedure Done;
@@ -826,6 +850,9 @@ type
     procedure Center(ARelativeToParent: Boolean = False);
     procedure Show;
 
+    function SendNativeMessage(AMessage: UInt64; AParam1: Int64 = 0;
+      AParam2: Int64 = 0; AParam3: Int64 = 0): Int64;
+
     function ScaleValue(AValue: Int64): Int64; overload;
     function ScaleValue(AValue: Double): Double; overload;
 
@@ -844,25 +871,66 @@ type
 
   TTopazUIAnimationManager = class;
 
+  TTopazUIText = (
+    uitWindow, uitAbout, uitHide, uitHideOthers, uitShowAll, uitQuit,
+    uitRestore, uitMove, uitSize, uitMinimize, uitMaximize, uitClose,
+    uitUndo, uitRedo, uitCut, uitCopy, uitPaste, uitPasteMatchStyle,
+    uitDelete, uitSelectAll
+  );
+
+  TTopazUIAppTask = record
+    ID: PtrUInt;
+    Text: UnicodeString;
+    Proc: TTopazUIHandlerProc;
+    UserData: Pointer;
+    Release: TTopazUIHandlerReleaseProc;
+  end;
+  TTopazUIAppTasks = array of TTopazUIAppTask;
+
+  TTopazUITranslation = record
+    Language, Key, Text: UnicodeString;
+  end;
+  TTopazUITranslations = array of TTopazUITranslation;
+
   { TTopazUIApplication }
 
   TTopazUIApplication = packed record
   private
     FName: UnicodeString;
+    FLanguage, FIcon: UnicodeString;
+    FIconHandle: Pointer;
+    FDefaultIconHandle: Pointer;
+    FTasks: TTopazUIAppTasks;
+    FNextTaskID: PtrUInt;
+    FTaskSession: UnicodeString;
+    FTranslations: array of TTopazUITranslation;
+    FLanguageWarning, FProcessLanguage, FOriginalLocale: UnicodeString;
+    FOriginalLanguageDefaults: Pointer;
 
     procedure SetName(const AValue: UnicodeString);
+    procedure SetLanguage(const AValue: UnicodeString);
+    procedure ApplyLanguage;
+    procedure UpdateLanguage(const AOldTitle: UnicodeString);
+    function FindTranslation(const ALanguage, AKey: UnicodeString;
+      out AText: UnicodeString): Boolean;
+    procedure SetIcon(const AValue: UnicodeString);
+    procedure PublishTasks;
+    procedure ReleaseTasks;
   public
     Handle: TTopazUIHandle;
     Running: Boolean;
     Terminated: Boolean;
     PPI: UInt16;
-    VisibleWindows: Int64;
+    VisibleWindows: LongInt;
     Windows: array of PTopazUIWindow;
     Animations: TTopazUIAnimationManager;
     Handlers: TTopazUIEventHandlers;
     MainMenu: TTopazUIMainMenu;
   public
     property Name: UnicodeString read FName write SetName;
+    property Language: UnicodeString read FLanguage write SetLanguage;
+    property LanguageWarning: UnicodeString read FLanguageWarning;
+    property Icon: UnicodeString read FIcon write SetIcon;
 
     procedure Init;
     procedure Done;
@@ -870,6 +938,17 @@ type
     procedure Run;
     procedure UpdateEvents;
     procedure Terminate;
+    procedure SetTranslation(const ALanguage, AKey, AText: UnicodeString);
+    procedure SetTranslations(const ALanguage: UnicodeString;
+      const ATranslations: TTopazUITranslations);
+    function Translate(const AKey: UnicodeString;
+      const ADefault: UnicodeString = ''): UnicodeString;
+    procedure AddTask(const AText: UnicodeString; AProc: TTopazUIHandlerProc;
+      AUserData: Pointer; ARelease: TTopazUIHandlerReleaseProc);
+    procedure ClearTasks;
+    procedure ExecuteTask(AID: PtrUInt);
+    function TaskCount: SizeInt;
+    function Task(AIndex: SizeInt): TTopazUIAppTask;
 
     function ScaleValue(AValue: Int64): Int64; overload;
     function ScaleValue(AValue: Double): Double; overload;
@@ -999,6 +1078,10 @@ type
 {$packenum default}
 
   function IsTopazApplicationInitialized: Boolean;
+  {$ifdef Windows}
+  function TopazUIHandleTaskCommandLine: Boolean;
+  {$endif}
+  function TopazUIText(AText: TTopazUIText; const ALanguage: UnicodeString): UnicodeString;
   function TopazUIMeasureText(constref ABlock: TTopazUIElementTextBlock;
     AMaxWidth: Double): TPointF;
   function TopazUILoadImage(const AFileName: UnicodeString): Pointer;
@@ -1150,6 +1233,7 @@ begin
   Touches := nil;
   Text := '';
   DirtyRect := TTopazUIRect.Empty;
+  Native := Default(TTopazUIEventNative);
 end;
 
 constructor TTopazUIEvent.Create(AType: TTopazUIEventType; ATarget: Pointer;
@@ -1234,7 +1318,12 @@ end;
 procedure TTopazUIElementFont.Init;
 begin
   Name := 'default';
+  {$ifdef Windows}
+  // Resolve the system UI size at measurement/draw time; positive sizes override it.
+  Size := 0;
+  {$else}
   Size := 12;
+  {$endif}
   Width := 1;
   Style := fsNormal;
   Variants := [];
@@ -1643,6 +1732,249 @@ end;
 
 { TTopazUIApplication }
 
+function NormalizeGUILanguage(const AValue: UnicodeString): UnicodeString;
+var
+  I: SizeInt;
+begin
+  Result := LowerCase(Trim(AValue));
+  for I := 1 to Length(Result) do begin
+    if Result[I] = '_' then
+      Result[I] := '-';
+    if not (Result[I] in ['a'..'z', '0'..'9', '-']) then
+      raise EArgumentException.Create('Invalid GUI language code: ' + UTF8Encode(AValue));
+  end;
+  if (Result = '') or (Result[1] = '-') or
+    (Result[Length(Result)] = '-') or (Pos('--', Result) > 0) then
+    raise EArgumentException.Create('GUI language code cannot be empty or contain empty subtags.');
+end;
+
+const
+  TopazUITextKeys: array[TTopazUIText] of UnicodeString = (
+    'gui.window', 'gui.about', 'gui.hide', 'gui.hideOthers', 'gui.showAll',
+    'gui.quit', 'gui.restore', 'gui.move', 'gui.size', 'gui.minimize',
+    'gui.maximize', 'gui.close',
+    'gui.undo', 'gui.redo', 'gui.cut', 'gui.copy', 'gui.paste',
+    'gui.pasteMatchStyle', 'gui.delete', 'gui.selectAll'
+  );
+
+function TopazUIText(AText: TTopazUIText; const ALanguage: UnicodeString): UnicodeString;
+const
+  English: array[TTopazUIText] of UnicodeString = (
+    'Window', 'About ', 'Hide ', 'Hide Others', 'Show All', 'Quit ',
+    'Restore', 'Move', 'Size', 'Minimize', 'Maximize', 'Close',
+    'Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Paste and Match Style',
+    'Delete', 'Select All'
+  );
+  Polish: array[TTopazUIText] of UnicodeString = (
+    'Okno', 'O programie ', 'Ukryj ', 'Ukryj pozostałe', 'Pokaż wszystkie', 'Zakończ ',
+    'Przywróć', 'Przenieś', 'Rozmiar', 'Minimalizuj', 'Maksymalizuj', 'Zamknij',
+    'Cofnij', 'Ponów', 'Wytnij', 'Kopiuj', 'Wklej', 'Wklej i dostosuj styl',
+    'Usuń', 'Zaznacz wszystko'
+  );
+begin
+  if IsTopazApplicationInitialized and
+    TopazApplication^.FindTranslation(ALanguage, TopazUITextKeys[AText], Result) then
+    exit;
+  if (ALanguage = 'pl') or (Copy(ALanguage, 1, 3) = 'pl-') then
+    Result := Polish[AText]
+  else
+    Result := English[AText];
+end;
+
+procedure TTopazUIApplication.SetLanguage(const AValue: UnicodeString);
+var
+  Value, OldTitle: UnicodeString;
+begin
+  Value := NormalizeGUILanguage(AValue);
+  if Value = FLanguage then
+    exit;
+
+  OldTitle := TopazUIText(uitWindow, FLanguage);
+  FLanguage := Value;
+  UpdateLanguage(OldTitle);
+end;
+
+procedure TTopazUIApplication.UpdateLanguage(const AOldTitle: UnicodeString);
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(Windows) do
+    if Windows[I]^.Titlebar.Title = AOldTitle then begin
+      Windows[I]^.Titlebar.Title := TopazUIText(uitWindow, FLanguage);
+      Windows[I]^.Update([wupTitle]);
+    end;
+  ApplyLanguage;
+end;
+
+function TTopazUIApplication.FindTranslation(const ALanguage, AKey: UnicodeString;
+  out AText: UnicodeString): Boolean;
+var
+  Code: UnicodeString;
+  I, P: SizeInt;
+begin
+  Code := ALanguage;
+  while Code <> '' do begin
+    for I := 0 to High(FTranslations) do
+      if (FTranslations[I].Language = Code) and (FTranslations[I].Key = AKey) then begin
+        AText := FTranslations[I].Text;
+        exit(True);
+      end;
+    P := LastDelimiter('-', Code);
+    if P > 0 then
+      Code := Copy(Code, 1, P - 1)
+    else if Code <> 'en' then
+      Code := 'en'
+    else
+      Code := '';
+  end;
+  Result := False;
+end;
+
+procedure TTopazUIApplication.SetTranslation(const ALanguage, AKey, AText: UnicodeString);
+var
+  Items: TTopazUITranslations;
+begin
+  SetLength(Items, 1);
+  Items[0].Key := AKey;
+  Items[0].Text := AText;
+  SetTranslations(ALanguage, Items);
+end;
+
+procedure TTopazUIApplication.SetTranslations(const ALanguage: UnicodeString;
+  const ATranslations: TTopazUITranslations);
+var
+  Code, OldTitle: UnicodeString;
+  I, J, Index: SizeInt;
+begin
+  Code := NormalizeGUILanguage(ALanguage);
+  for J := 0 to High(ATranslations) do
+    if (Trim(ATranslations[J].Key) = '') or (Pos(#0, ATranslations[J].Key) > 0) or
+      (Pos(#0, ATranslations[J].Text) > 0) then
+      raise EArgumentException.Create('Translation key must be nonempty; keys and text cannot contain null characters.');
+  if Length(ATranslations) = 0 then
+    exit;
+  OldTitle := TopazUIText(uitWindow, FLanguage);
+  for J := 0 to High(ATranslations) do begin
+    Index := -1;
+    for I := 0 to High(FTranslations) do
+      if (FTranslations[I].Language = Code) and
+        (FTranslations[I].Key = ATranslations[J].Key) then begin
+        Index := I;
+        break;
+      end;
+    if Index < 0 then begin
+      Index := Length(FTranslations);
+      SetLength(FTranslations, Index + 1);
+      FTranslations[Index].Language := Code;
+      FTranslations[Index].Key := ATranslations[J].Key;
+    end;
+    FTranslations[Index].Text := ATranslations[J].Text;
+  end;
+  UpdateLanguage(OldTitle);
+end;
+
+function TTopazUIApplication.Translate(const AKey, ADefault: UnicodeString): UnicodeString;
+var
+  Text: TTopazUIText;
+begin
+  if (Trim(AKey) = '') or (Pos(#0, AKey) > 0) then
+    raise EArgumentException.Create('Translation key must be nonempty and cannot contain null characters.');
+  if FindTranslation(FLanguage, AKey, Result) then
+    exit;
+  for Text := Low(TTopazUIText) to High(TTopazUIText) do
+    if TopazUITextKeys[Text] = AKey then
+      exit(TopazUIText(Text, FLanguage));
+  if ADefault <> '' then
+    Result := ADefault
+  else
+    Result := AKey;
+end;
+
+procedure TTopazUIApplication.AddTask(const AText: UnicodeString;
+  AProc: TTopazUIHandlerProc; AUserData: Pointer;
+  ARelease: TTopazUIHandlerReleaseProc);
+var
+  Item: TTopazUIAppTask;
+begin
+  if Trim(AText) = '' then
+    raise EArgumentException.Create('Application task label cannot be empty.');
+  if Pos(#0, AText) > 0 then
+    raise EArgumentException.Create('Application tasks cannot contain null characters.');
+  if not Assigned(AProc) then
+    raise EArgumentException.Create('Application task action cannot be empty.');
+  if FNextTaskID = High(PtrUInt) then
+    raise ERangeError.Create('Too many application task registrations.');
+  Inc(FNextTaskID);
+  Item.ID := FNextTaskID;
+  Item.Text := AText;
+  Item.Proc := AProc;
+  Item.UserData := AUserData;
+  Item.Release := ARelease;
+  Insert(Item, FTasks, Length(FTasks));
+  try
+    PublishTasks;
+  except
+    Delete(FTasks, High(FTasks), 1);
+    raise;
+  end;
+end;
+
+procedure TTopazUIApplication.ClearTasks;
+var
+  Previous: TTopazUIAppTasks;
+  I: SizeInt;
+begin
+  Previous := FTasks;
+  FTasks := nil;
+  try
+    PublishTasks;
+  except
+    FTasks := Previous;
+    raise;
+  end;
+  for I := 0 to High(Previous) do
+    if Assigned(Previous[I].Release) then
+      Previous[I].Release(Previous[I].UserData);
+end;
+
+procedure TTopazUIApplication.ReleaseTasks;
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(FTasks) do
+    if Assigned(FTasks[I].Release) then
+      FTasks[I].Release(FTasks[I].UserData);
+  FTasks := nil;
+end;
+
+procedure TTopazUIApplication.ExecuteTask(AID: PtrUInt);
+var
+  I: SizeInt;
+  Item: TTopazUIAppTask;
+  Event: TTopazUIEvent;
+begin
+  for I := 0 to High(FTasks) do
+    if FTasks[I].ID = AID then begin
+      Item := FTasks[I];
+      Event := TTopazUIEvent.Create(uieClick, @Self);
+      Item.Proc(@Event, Item.UserData);
+      exit;
+    end;
+  raise EArgumentException.Create('Application task is no longer registered.');
+end;
+
+function TTopazUIApplication.TaskCount: SizeInt;
+begin
+  Result := Length(FTasks);
+end;
+
+function TTopazUIApplication.Task(AIndex: SizeInt): TTopazUIAppTask;
+begin
+  if (AIndex < 0) or (AIndex >= Length(FTasks)) then
+    raise ERangeError.Create('Application task index out of bounds.');
+  Result := FTasks[AIndex];
+end;
+
 function TTopazUIApplication.ScaleValue(AValue: Int64): Int64;
 begin
   Result := Round(AValue * PPI / 96);
@@ -1700,13 +2032,14 @@ end;
 procedure TTopazUIApplication.ClearWindows;
 var
   i: SizeInt;
+  Pending: array of PTopazUIWindow;
 begin
-  for i := Low(Windows) to High(Windows) do begin
-    Windows[i]^.Done;
-    Dispose(Windows[i]);
+  Pending := Windows;
+  Windows := nil;
+  for i := Low(Pending) to High(Pending) do begin
+    Pending[i]^.Done;
+    Dispose(Pending[i]);
   end;
-
-  SetLength(Windows, 0);
 end;
 
 function TTopazUIApplication.LastWindow: PTopazUIWindow;
@@ -1765,8 +2098,7 @@ initialization
   InitializeUI;
 
 finalization
-  FinalizeUI;
-
   ResetTopazApplication;
+  FinalizeUI;
 
 end.

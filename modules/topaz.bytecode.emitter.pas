@@ -348,6 +348,7 @@ type
       var AState: TTopazXEmitterState);
     procedure AnalyzeRecordUnionDeclStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
+    function PreImportTypes(const APart: TTopazXUsePartDescriptor; AModuleID: UInt32): Boolean;
     procedure AnalyzeFeatureDeclStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     procedure AnalyzeComponentDeclStatement(const AStmt: TTopazStatement;
@@ -1492,7 +1493,13 @@ function TTopazXParser.StmtType: TTopazStatement;
           else if Assigned(FLastAttributes) then
             FreeAndNil(FLastAttributes);
 
+          if not Match([stkFunction, stkMethod, stkGenerator]) then
+            raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos,
+              secExpected, ['use/function/method/generator']);
+
           Stmt := StmtFunc();
+          TTopazFuncDeclStatement(Stmt).Prototype.Flags :=
+            TTopazFuncDeclStatement(Stmt).Prototype.Flags + [fpfMethod, fpfPublic];
           CheckMethod(Stmt);
           FMethods.Add(Stmt);
         end;
@@ -1568,6 +1575,8 @@ function TTopazXParser.StmtType: TTopazStatement;
       Method: TTopazFuncDeclStatement absolute Stmt;
     begin
       Method.IsPublic := IsPublic;
+      if (Method.Name.Term <> '') and not (fpfOperator in Method.Prototype.Flags) then
+        Method.Prototype.Flags := Method.Prototype.Flags + [fpfMethod];
       if IsPublic then
         Method.Prototype.Flags := Method.Prototype.Flags + [fpfPublic]
       else
@@ -5202,7 +5211,7 @@ begin
     AnalyzeStatement(TTopazIfStatement(AStmt).ElseBranch, AState);
 
   if IsTrueCondition and (EndPos > -1) then
-    AState.Code[EndPos].Source.Immediate := High(AState.Code) - AState.JumpOffset;
+    AState.Code[EndPos].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
 end;
 
 procedure TTopazXEmitter.AnalyzeWhileStatement(const AStmt: TTopazStatement;
@@ -6330,14 +6339,14 @@ begin
         AState.LocalsStack := nil;
       AState.PushStackFrame;
 
-      if fpfMethod in FuncProto.Flags then begin
-        InbuiltLocal.HashName := TopazBasicHashSelf;
-        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
-      end;
-
       if Assigned(FuncProto.ReturnXType) and
         not (fpfGenerator in FuncProto.Flags) then begin
         InbuiltLocal.HashName := TopazBasicHashResult;
+        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
+      end;
+
+      if fpfMethod in FuncProto.Flags then begin
+        InbuiltLocal.HashName := TopazBasicHashSelf;
         AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
       end;
 
@@ -6683,7 +6692,8 @@ begin
         RequiredField := TTopazXTypeFeature(FeatureType).UsingFields[J];
         FieldIndex := Component.Fields.GetFieldIndex(RequiredField.NameHash);
         if (FieldIndex < 0) or
-           (Component.Fields.Elements[FieldIndex].XType.CompatibileWith(RequiredField.XType) = tclDifferent) then
+           ((RequiredField.XType.Kind <> okAuto) and
+            (Component.Fields.Elements[FieldIndex].XType.CompatibileWith(RequiredField.XType) = tclDifferent)) then
           raise ETopazSyntaxError.Create(FeatureDecl.StartPos, FeatureDecl.EndPos, secInvalidTypeDeclaration, []);
       end;
 
@@ -6755,6 +6765,40 @@ begin
   end;
 end;
 
+function TTopazXEmitter.PreImportTypes(const APart: TTopazXUsePartDescriptor;
+  AModuleID: UInt32): Boolean;
+var
+  ModuleName: UnicodeString;
+  I: SizeInt;
+  Source, Target: TTopazXModule;
+  Typ: TTopazXType;
+  Iter: TTopazXTypes.TTopazHashMapIterator;
+begin
+  Result := False;
+  ModuleName := '';
+  for I := 0 to High(APart.Namespace) do begin
+    if I > 0 then
+      ModuleName += '.';
+    ModuleName += TopazUpperCase(APart.Namespace[I]);
+  end;
+
+  if not TTopazXVirtualMachine(FVM).Modules.FindOnly(Hash(ModuleName), Source) or
+     not TTopazXVirtualMachine(FVM).Modules.FindOnly(AModuleID, Target) then
+    exit;
+
+  if APart.ImportAll then begin
+    Iter := Source.Types.First;
+    while Iter.IsPresent do begin
+      Target.ImportedTypes[Iter.Node^.Key] := Iter.Node^.Value;
+      Iter.Next;
+    end;
+  end else
+    for I := 0 to High(APart.Names) do
+      if Source.Types.FindOnly(APart.Names[I], Typ) then
+        Target.ImportedTypes[APart.Aliases[I]] := Typ;
+  Result := True;
+end;
+
 procedure TTopazXEmitter.AnalyzeUseDeclStatement(const AStmt: TTopazStatement;
   var AState: TTopazXEmitterState);
 var
@@ -6800,6 +6844,9 @@ begin
       PartDescriptor.Aliases := nil;
     end;
     Descriptor.Parts[I] := PartDescriptor;
+
+    // Types of already loaded modules must be visible to later declarations
+    if (Part.Kind = spkNormal) and PreImportTypes(PartDescriptor, AState.ModuleID) then ;
   end;
 
   VirtualCode.Reset;

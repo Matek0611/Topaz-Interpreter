@@ -5,6 +5,12 @@ const
   COCOA_MENU_CONTROL_WIDTH = 220;
 
 type
+  TTopazDockTaskTarget = objcclass(NSObject)
+  public
+    Application: Pointer;
+    TaskID: PtrUInt;
+    procedure activate(sender: id); message 'activate:';
+  end;
 
   { TTopazCocoaMenuMeta }
 
@@ -33,6 +39,42 @@ type
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
     procedure mouseUp(theEvent: NSEvent); message 'mouseUp:'; override;
   end;
+
+procedure TTopazDockTaskTarget.activate(sender: id);
+begin
+  PTopazUIApplication(Application)^.ExecuteTask(TaskID);
+end;
+
+procedure TTopazUIApplication.PublishTasks;
+var
+  Menu: NSMenu;
+  Targets: NSMutableArray;
+  Target: TTopazDockTaskTarget;
+  Item: NSMenuItem;
+  I: SizeInt;
+begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccApplicationPublishTasks, @Self);
+    exit;
+  end;
+
+  Menu := NSMenu.alloc.init;
+  Targets := NSMutableArray.alloc.init;
+  for I := 0 to High(FTasks) do begin
+    Target := TTopazDockTaskTarget.alloc.init.autorelease;
+    Target.Application := @Self;
+    Target.TaskID := FTasks[I].ID;
+    Targets.addObject(Target);
+    Item := NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
+      UnicodeStringToNSString(FTasks[I].Text), objcselector('activate:'), NSStr('')).autorelease;
+    Item.setTarget(Target);
+    Menu.addItem(Item);
+  end;
+  CocoaDockMenu.release;
+  CocoaDockTargets.release;
+  CocoaDockMenu := Menu;
+  CocoaDockTargets := Targets;
+end;
 
 procedure TTopazCocoaMenuTarget.itemActivated(sender: id);
 var
@@ -316,26 +358,31 @@ end;
 procedure CocoaFillAppMenu(AMenu: NSMenu; const AName: UnicodeString);
 var
   MI: NSMenuItem;
+  Language: UnicodeString;
 begin
+  Language := 'en';
+  if IsTopazApplicationInitialized then
+    Language := TopazApplication^.Language;
+
   while AMenu.numberOfItems > 0 do
     AMenu.removeItemAtIndex(0);
 
   AMenu.addItem(NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
-    UnicodeStringToNSString('About ' + AName), objcselector('orderFrontStandardAboutPanel:'), NSStr('')).autorelease);
+    UnicodeStringToNSString(TopazUIText(uitAbout, Language) + AName), objcselector('orderFrontStandardAboutPanel:'), NSStr('')).autorelease);
   AMenu.addItem(NSMenuItem.separatorItem);
   AMenu.addItem(NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
-    UnicodeStringToNSString('Hide ' + AName), objcselector('hide:'), NSStr('h')).autorelease);
+    UnicodeStringToNSString(TopazUIText(uitHide, Language) + AName), objcselector('hide:'), NSStr('h')).autorelease);
 
   MI := NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
-    NSStr('Hide Others'), objcselector('hideOtherApplications:'), NSStr('h')).autorelease;
+    UnicodeStringToNSString(TopazUIText(uitHideOthers, Language)), objcselector('hideOtherApplications:'), NSStr('h')).autorelease;
   MI.setKeyEquivalentModifierMask(NSCommandKeyMask or NSAlternateKeyMask);
   AMenu.addItem(MI);
 
   AMenu.addItem(NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
-    NSStr('Show All'), objcselector('unhideAllApplications:'), NSStr('')).autorelease);
+    UnicodeStringToNSString(TopazUIText(uitShowAll, Language)), objcselector('unhideAllApplications:'), NSStr('')).autorelease);
   AMenu.addItem(NSMenuItem.separatorItem);
   AMenu.addItem(NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
-    UnicodeStringToNSString('Quit ' + AName), objcselector('terminate:'), NSStr('q')).autorelease);
+    UnicodeStringToNSString(TopazUIText(uitQuit, Language) + AName), objcselector('terminate:'), NSStr('q')).autorelease);
 end;
 
 function CocoaBuildMainMenu(var AItems: TTopazUIContextMenuItems; const AName: UnicodeString;

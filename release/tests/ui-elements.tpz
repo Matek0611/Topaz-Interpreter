@@ -1,33 +1,96 @@
-use Core.GUI(Window, ContextMenu, Application as App, Panel, TextLabel, Button, CheckBox, TextBox,
-  ComboBox, Slider, ProgressBar, ToggleSwitch, Separator);
+use Core.GUI(Window, ContextMenu, Action, ActionList, Application as App, Panel, TextLabel, Button, CheckBox, TextBox,
+  ComboBox, Slider, ProgressBar, ToggleSwitch, Separator, TabControl, CustomControl, GUICanvas);
+
+App.SetTranslations('pl', #[
+  'demo.title': 'Elementy interfejsu Topaza',
+  'demo.header': 'Przykład interfejsu Topaza',
+  'demo.name': 'Imię:',
+  'demo.placeholder': 'Wpisz coś...',
+  'demo.mode': 'Tryb:',
+  'demo.fast': 'Szybki',
+  'demo.balanced': 'Zrównoważony',
+  'demo.accurate': 'Dokładny',
+  'demo.enable': 'Włącz funkcję',
+  'demo.paint': 'Własne rysowanie',
+  'demo.firstPage': 'Pierwsza strona',
+  'demo.secondPage': 'Druga strona',
+  'demo.tabOne': 'Pierwsza',
+  'demo.tabTwo': 'Druga',
+  'demo.ok': 'OK',
+  'demo.cancel': 'Anuluj',
+  'demo.hello': 'Witaj, ',
+  'demo.cancelled': 'Anulowano',
+  'demo.file': 'Plik',
+  'demo.reset': 'Resetuj',
+  'demo.close': 'Zamknij',
+  'demo.nameMenu': 'Imię',
+  'demo.clearName': 'Wyczyść imię',
+  'demo.nativeMessage': 'Wyślij zdarzenie natywne',
+  'demo.nativeMessageWaiting': 'Zdarzenie natywne: oczekiwanie'
+]);
+App.Language := 'pl'; // Change to 'en' to use the English fallback text.
+
+// Drawn component: composed from the CustomControl feature, which creates the
+// element hooks and calls Paint/Click/Mouse*/Key* methods when they are defined
+type of
+  Rating = component(CustomControl)
+    public var Root: Panel;
+    public var Stars: integer;
+
+    public constructor Create(count: integer);
+      self.Stars := count;
+      self.Root.Update(#['Height': 28]);
+      self.Initialize();
+    end;
+
+    public method Paint(c: GUICanvas);
+      var i := 0;
+      while i < 5 do begin
+        var color := $C0C0C0FF;
+        if i < self.Stars then
+          color := $F5B400FF;
+        c.FillEllipse(i * 26 + 2, 2, 22, 22, color);
+        i := i + 1;
+      end;
+    end;
+
+    public method Click(x: integer, y: integer, clickCount: integer);
+      if clickCount = 2 then
+        self.Stars := 0
+      else
+        self.Stars := x div 26 + 1;
+      self.Invalidate();
+    end;
+  end;
+end;
 
 var w := Window();
-w.title := 'Topaz UI elements';
+w.title := App.Translate('demo.title', 'Topaz UI elements');
 w.center();
 
 var root := Panel();
-root.&Set(#[
-  'display': 'flex', 'flexDirection': 'column', 'gap': 8, 'padding': '12',
-  'width': '100%', 'height': '100%'
+root.Update(#[
+  'Display': 'flex', 'FlexDirection': 'column', 'Gap': 8, 'Padding': '12',
+  'Width': '100%', 'Height': '100%'
 ]);
 
 var header := TextLabel();
-header.&Set(#['text': 'Topaz UI demo', 'fontSize': 20, 'color': $202020FF]);
+header.Update(#['Text': App.Translate('demo.header', 'Topaz UI demo'), 'FontSize': 20, 'Color': $202020FF]);
 root.AddChild(header);
 
 var form := Panel();
-form.&Set(#['display': 'grid', 'gridColumns': '120 1fr', 'gap': 6]);
+form.Update(#['Display': 'grid', 'GridColumns': '120 1fr', 'Gap': 6]);
 
 var nameLabel := TextLabel();
-nameLabel.Text := 'Name:';
+nameLabel.Text := App.Translate('demo.name', 'Name:');
 var nameBox := TextBox();
-nameBox.&Set(#['placeholder': 'Type something...']);
+nameBox.Update(#['Placeholder': App.Translate('demo.placeholder', 'Type something...')]);
 var modeLabel := TextLabel();
-modeLabel.Text := 'Mode:';
+modeLabel.Text := App.Translate('demo.mode', 'Mode:');
 var mode := ComboBox();
-mode.AddItem('Fast');
-mode.AddItem('Balanced');
-mode.AddItem('Accurate');
+mode.AddItem(App.Translate('demo.fast', 'Fast'));
+mode.AddItem(App.Translate('demo.balanced', 'Balanced'));
+mode.AddItem(App.Translate('demo.accurate', 'Accurate'));
 mode.SelectedIndex := 1;
 
 form.AddChild(nameLabel);
@@ -37,11 +100,11 @@ form.AddChild(mode);
 root.AddChild(form);
 
 var level := Slider();
-level.&Set(#['min': 0, 'max': 100, 'value': 30]);
+level.Update(#['Min': 0, 'Max': 100, 'Value': 30]);
 var progress := ProgressBar();
-progress.&Set(#['min': 0, 'max': 100, 'value': 30, 'height': 8]);
+progress.Update(#['Min': 0, 'Max': 100, 'Value': 30, 'Height': 8]);
 var check := CheckBox();
-check.&Set(#['text': 'Enable feature', 'checked': true]);
+check.Update(#['Text': App.Translate('demo.enable', 'Enable feature'), 'Checked': true]);
 var sw := ToggleSwitch();
 root.AddChild(level);
 root.AddChild(progress);
@@ -50,67 +113,119 @@ root.AddChild(sw);
 root.AddChild(Separator());
 
 var canvas := Panel();
-canvas.&Set(#['height': 80, 'customPaint': true, 'radius': 8]);
+canvas.Update(#['Height': 80, 'CustomPaint': true, 'Radius': 8]);
 canvas.Events['paint'] := ^@VarArgs function(): Boolean;
   var c := canvas.Canvas;
   var cw := c.Width;
   var ch := c.Height;
   c.FillGradient(0, 0, cw, ch, 0, $3060F0FF, $60C0FFFF, 8);
   c.FillEllipse(cw / 2 - 20, ch / 2 - 20, 40, 40, $FFFFFFFF);
-  c.DrawText('Custom paint', 12, 8, 200, 20, $FFFFFFFF, 14);
+  c.DrawText(App.Translate('demo.paint', 'Custom paint'), 12, 8, 200, 20, $FFFFFFFF, 14);
   Result := true;
 end;
 root.AddChild(canvas);
+var rate := Rating.Create(3);
+root.AddChild(rate);
+
+var tabs := TabControl();
+tabs.Update(#['Height': 80]);
+var pageOne := Panel();
+var pageOneLabel := TextLabel();
+pageOneLabel.Text := App.Translate('demo.firstPage', 'First page');
+pageOne.AddChild(pageOneLabel);
+var pageTwo := Panel();
+var pageTwoLabel := TextLabel();
+pageTwoLabel.Text := App.Translate('demo.secondPage', 'Second page');
+pageTwo.AddChild(pageTwoLabel);
+tabs.AddTab(App.Translate('demo.tabOne', 'One'), pageOne);
+tabs.AddTab(App.Translate('demo.tabTwo', 'Two'), pageTwo);
+root.AddChild(tabs);
+
+var nativeEventInfo := TextLabel();
+nativeEventInfo.Text := App.Translate('demo.nativeMessageWaiting', 'Native event: waiting');
+root.AddChild(nativeEventInfo);
 
 var buttons := Panel();
-buttons.&Set(#['display': 'flex', 'justifyContent': 'end', 'gap': 8]);
+buttons.Update(#['Display': 'flex', 'JustifyContent': 'end', 'Gap': 8]);
 var ok := Button();
-ok.Text := 'OK';
 var cancel := Button();
-cancel.Text := 'Cancel';
 buttons.AddChild(ok);
 buttons.AddChild(cancel);
 root.AddChild(buttons);
+
+var nativeMessageButton := Button();
+nativeMessageButton.Text := App.Translate('demo.nativeMessage', 'Send native event');
+root.AddChild(nativeMessageButton);
 
 level.Events['change'] := ^@VarArgs function(): Boolean;
   progress.Value := level.Value;
   Result := true;
 end;
 
-ok.Events['click'] := ^@VarArgs function(): Boolean;
-  header.Text := 'Hello, ' + nameBox.Text + ' (' + String(mode.SelectedIndex) + ')';
-  Result := true;
+w.Events['nativemessage'] := ^@VarArgs function(): Boolean;
+  var eventInfo := VarArgs[1];
+  if eventInfo['Message'] = $8001 then begin
+    nativeEventInfo.Text := 'Message: ' + String(eventInfo['Message']) +
+      ', Param1: ' + String(eventInfo['Param1']) +
+      ', Param2: ' + String(eventInfo['Param2']);
+    eventInfo['Result'] := 42;
+    Result := true;
+  end else
+    Result := false;
 end;
 
-cancel.Events['click'] := ^@VarArgs function(): Boolean;
-  nameBox.Text := '';
-  header.Text := 'Cancelled';
+nativeMessageButton.Action := Action.New(
+  App.Translate('demo.nativeMessage', 'Send native event'),
+  ^@VarArgs function(): Boolean;
+    var messageResult := w.SendNativeMessage($8001, 123, 456);
+    nativeEventInfo.Text := nativeEventInfo.Text + ' (result: ' + String(messageResult) + ')';
+    Result := true;
+  end
+);
+
+var actions := ActionList();
+var okAction := actions.Add(Action.New(App.Translate('demo.ok', 'OK'), ^@VarArgs function(): Boolean;
+  header.Text := App.Translate('demo.hello', 'Hello, ') + nameBox.Text + ' (' + String(mode.SelectedIndex) + ')';
   Result := true;
-end;
+end, 'Ctrl+Return'));
+var cancelAction := actions.Add(Action.New(App.Translate('demo.cancel', 'Cancel'), ^@VarArgs function(): Boolean;
+  nameBox.Text := '';
+  header.Text := App.Translate('demo.cancelled', 'Cancelled');
+  Result := true;
+end));
+ok.Action := okAction;
+cancel.Action := cancelAction;
+// Dock menu on macOS; window system menu (Alt+Space) on Windows.
+App.AddTask(okAction);
+App.AddTask(cancelAction);
+App.AddTask(Action.New(App.Translate('demo.close', 'Close'), ^@VarArgs function(): Boolean;
+  w.Close();
+  Result := true;
+end));
 
 w.AddElement(root);
 
-w.MenuAdd('File', 'Reset', 'Ctrl+R', ^@VarArgs function(): Boolean;
-  header.Text := 'Topaz UI demo';
+var fileMenu := w.Menu.Add(App.Translate('demo.file', 'File'));
+w.Menu.Add(App.Translate('demo.reset', 'Reset'), ^@VarArgs function(): Boolean;
+  header.Text := App.Translate('demo.header', 'Topaz UI demo');
   level.Value := 30;
   Result := true;
-end);
-w.MenuAdd('File', '-', '', ^@VarArgs function(): Boolean;
-  Result := true;
-end);
-w.MenuAdd('File', 'Close', 'Ctrl+W', ^@VarArgs function(): Boolean;
+end, fileMenu, 'Ctrl+R');
+w.Menu.Add('-', nil, fileMenu);
+w.Menu.Add(App.Translate('demo.close', 'Close'), ^@VarArgs function(): Boolean;
   w.Close();
   Result := true;
-end);
+end, fileMenu, 'Ctrl+W');
 var menu := ContextMenu();
-var nameItem := menu.Add('Name', ^@VarArgs function(): Boolean;
+var nameItem := menu.Add(App.Translate('demo.nameMenu', 'Name'), ^@VarArgs function(): Boolean;
   Result := true;
 end);
-menu.Add('Clear name', ^@VarArgs function(): Boolean;
+menu.Add(App.Translate('demo.clearName', 'Clear name'), ^@VarArgs function(): Boolean;
   nameBox.Text := '';
   Result := true;
 end, nameItem);
-menu.AttachTo(w);
+menu.Attach(w);
+// Keep the text box's native editing menu available for localization checks.
 
 w.show();
 app.run();

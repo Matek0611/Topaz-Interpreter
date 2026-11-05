@@ -1,0 +1,25 @@
+use Core.GUI(Window, ContextMenu);
+use Core.Diagnostics(*);
+
+var w := Window();
+
+// Exercise automatic collection before reading defaults retained by prototypes.
+var i := 0;
+while i < 4096 do begin
+  var scratch := #['Message': i, 'Result': 0];
+  AssertTrue(scratch['Message'] = i, 'Allocation stress should preserve map values.');
+  i += 1;
+end;
+
+var mainRoot := w.Menu.Add('File');
+w.Menu.Add('Open', nil, mainRoot);
+w.Menu.Add('Help');
+
+var popup := ContextMenu();
+var popupRoot := popup.Add('Tools');
+popup.Add('Run', nil, popupRoot);
+popup.Add('Close');
+popup.Attach(w);
+
+w.Close();
+PrintLine('GUI menu default argument tests passed.');

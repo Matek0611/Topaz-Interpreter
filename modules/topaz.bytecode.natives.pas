@@ -41,7 +41,7 @@ type
 var
   TopazGUIHashModule, TopazGUIHashColor, TopazGUIHashPropertyMap,
     TopazGUIHashStringArray, TopazGUIHashHandle, TopazGUIHashEvents,
-    TopazGUIHashCanvas: UInt32;
+    TopazGUIHashCanvas, TopazGUIHashRoot: UInt32;
 
 procedure RaiseAssertionFailure(AVM: TTopazVirtualMachineBase;
   const AMessage: UnicodeString);
@@ -1954,12 +1954,11 @@ begin
 
   FVM := AVM;
   FCustomName := '!GUIAPP';
-  FDefaultValue := TTopazXStaticObject.Create(Self, True);
 end;
 
 destructor TTopazXTypeGUIApplication.Destroy;
 begin
-  FreeAndNil(FDefaultValue);
+  FDefaultValue := nil;
 
   inherited Destroy;
 end;
@@ -1992,6 +1991,105 @@ begin
   TopazApplication^.Name := UnicodeString(AArguments[1].Data);
 end;
 
+function GUIAPP_GetLanguage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(TopazApplication^.Language));
+  Result := True;
+end;
+
+function GUIAPP_GetLanguageWarning(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(TopazApplication^.LanguageWarning));
+  Result := True;
+end;
+
+function GUIAPP_SetTranslation(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  try
+    TopazApplication^.SetTranslation(UnicodeString(AArguments[1].Data),
+      UnicodeString(AArguments[2].Data), UnicodeString(AArguments[3].Data));
+  except
+    on E: EArgumentException do
+      raise ETopazRuntimeError.Create(recFunctionCall,
+        ['Application.SetTranslation', E.ClassName, E.Message]);
+  end;
+  Result := True;
+end;
+
+function GUIAPP_Translate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  try
+    AResult := TTopazXObject(AVM.CreateObjectUnicode(TopazApplication^.Translate(
+      UnicodeString(AArguments[1].Data), UnicodeString(AArguments[2].Data))));
+  except
+    on E: EArgumentException do
+      raise ETopazRuntimeError.Create(recFunctionCall,
+        ['Application.Translate', E.ClassName, E.Message]);
+  end;
+  Result := True;
+end;
+
+function GUIAPP_SetLanguage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  try
+    TopazApplication^.Language := UnicodeString(AArguments[1].Data);
+    if TopazApplication^.LanguageWarning <> '' then
+      ConsoleErrorLine('Warning: ' + TopazApplication^.LanguageWarning);
+  except
+    on E: EArgumentException do
+      raise ETopazRuntimeError.Create(recFunctionCall,
+        ['Application.Language', E.ClassName, E.Message]);
+  end;
+  Result := True;
+end;
+
+function GUIAPP_GetIcon(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(TopazApplication^.Icon));
+  Result := True;
+end;
+
+function GUIAPP_SetIcon(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  try
+    TopazApplication^.Icon := UnicodeString(AArguments[1].Data);
+  except
+    on E: EReadError do
+      raise ETopazRuntimeError.Create(recFunctionCall,
+        ['Application.Icon', E.ClassName, E.Message]);
+  end;
+  Result := True;
+end;
+
+procedure NativeProperty(AVM: TTopazXVirtualMachine; AType: TTopazXTypeComponent;
+  const AName: UnicodeString; AValueType: TTopazXType;
+  AGetter, ASetter: TTopazXFunctionOverloadCodePtr); forward;
+
+procedure NativeMethod(AType: TTopazXTypeComponent; const AName: UnicodeString;
+  ACode: TTopazXFunctionOverloadCodePtr; AReturn: TTopazXType;
+  const ANames: array of UnicodeString; const ATypes: array of TTopazXType;
+  ADefaults: SizeInt = 0; AConstructor: Boolean = False); forward;
+
+function GUIAPP_AddTask(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+
+function GUIAPP_SetTranslations(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+
+function GUIAPP_ClearTasks(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  TopazApplication^.ClearTasks;
+  Result := True;
+end;
+
 procedure TTopazXTypeGUIApplication.Setup;
 var
   FuncProto: TTopazFunctionPrototype;
@@ -1999,6 +2097,26 @@ var
   Ovrl: TTopazXFunctionInbuiltOverload;
 begin
   inherited Setup;
+
+  NativeProperty(FVM, Self, 'LANGUAGE', FVM.BasicTypeByKind(okUnicodeString),
+    @GUIAPP_GetLanguage, @GUIAPP_SetLanguage);
+  NativeProperty(FVM, Self, 'LANGUAGEWARNING', FVM.BasicTypeByKind(okUnicodeString),
+    @GUIAPP_GetLanguageWarning, nil);
+  NativeMethod(Self, 'SETTRANSLATION', @GUIAPP_SetTranslation, nil,
+    ['LANGUAGE', 'KEY', 'TEXT'],
+    [FVM.BasicTypeByKind(okUnicodeString), FVM.BasicTypeByKind(okUnicodeString),
+     FVM.BasicTypeByKind(okUnicodeString)]);
+  NativeMethod(Self, 'SETTRANSLATIONS', @GUIAPP_SetTranslations, nil,
+    ['LANGUAGE', 'TRANSLATIONS'],
+    [FVM.BasicTypeByKind(okUnicodeString), TTopazXType(FVM.GetGlobalType(TopazGUIHashPropertyMap))]);
+  NativeMethod(Self, 'TRANSLATE', @GUIAPP_Translate, FVM.BasicTypeByKind(okUnicodeString),
+    ['KEY', 'DEFAULT'],
+    [FVM.BasicTypeByKind(okUnicodeString), FVM.BasicTypeByKind(okUnicodeString)], 1);
+  NativeProperty(FVM, Self, 'ICON', FVM.BasicTypeByKind(okUnicodeString),
+    @GUIAPP_GetIcon, @GUIAPP_SetIcon);
+  NativeMethod(Self, 'ADDTASK', @GUIAPP_AddTask, nil,
+    ['ACTION'], [FVM.BasicTypeByKind(okAuto)]);
+  NativeMethod(Self, 'CLEARTASKS', @GUIAPP_ClearTasks, nil, [], []);
 
   Fields.AddField(
     TTopazXTypeComponentField.Create(
@@ -2038,6 +2156,8 @@ begin
   Ovrl.Prototype := FuncProto;
   Func.Overloads.Add(Ovrl);
   Methods.AddMethod(Func);
+  FDefaultValue := TTopazXObject.New(VM, Self);
+  VM.GC.AddRoot(FDefaultValue);
 end;
 
 function TTopazXTypeGUIApplication.DefaultValue: TTopazXObject;
@@ -2709,12 +2829,14 @@ begin
   Methods.AddMethod(Func);
 
   NativeProperty(VM, Self, 'EVENTS', TTopazXType(GUIM.Types[TopazGUIHashEvents]), @GUIWindow_GetEvents, nil);
+  NativeMethod(Self, 'SENDNATIVEMESSAGE', @GUIWindow_SendNativeMessage,
+    VM.BasicTypeByKind(okInt64),
+    ['MESSAGE', 'PARAM1', 'PARAM2', 'PARAM3'],
+    [VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64),
+     VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64)], 3);
   NativeMethod(Self, 'ADDELEMENT', @GUIWindow_AddElement, nil, ['ELEMENT'], [VM.BasicTypeByKind(okAuto)]);
   NativeMethod(Self, 'REMOVEELEMENT', @GUIWindow_RemoveElement, nil, ['ELEMENT'], [VM.BasicTypeByKind(okAuto)]);
-  NativeMethod(Self, 'MENUADD', @GUIWindow_MenuAdd, nil,
-    ['PATH', 'TEXT', 'SHORTCUT', 'CLICK'],
-    [VM.BasicTypeByKind(okUnicodeString), VM.BasicTypeByKind(okUnicodeString),
-     VM.BasicTypeByKind(okUnicodeString), VM.BasicTypeByKind(okFunctionOverloads)]);
+  NativeProperty(VM, Self, 'MENU', TTopazXType(GUIM.Types[Hash('MENU')]), @GUIWindow_GetMenu, nil);
 end;
 
 function TTopazXTypeGUIWindow.DefaultValue: TTopazXObject;
@@ -2822,6 +2944,43 @@ var
     BaseFeat := Feat;
   end;
 
+  procedure AddVisualFeature(const AName: UnicodeString; AControl: Boolean);
+  var
+    Feat: TTopazXTypeFeature;
+    StrType, AutoType, MapType: TTopazXType;
+  begin
+    StrType := VM.BasicTypeByKind(okUnicodeString);
+    AutoType := VM.BasicTypeByKind(okAuto);
+    MapType := PropMapType;
+
+    Feat := TTopazXTypeFeature.Create;
+    Feat.VM := VM;
+    Feat.CustomName := AName;
+    Feat.UsingFields.Add(TTopazXTypeFeatureUsingField.Create('ROOT', AutoType));
+
+    NativeFeatureMethod(Feat, 'UPDATE', @GUIElement_Set, nil, ['PROPERTIES'], [MapType]);
+    NativeFeatureMethod(Feat, 'RETRIEVE', @GUIElement_Retrieve, AutoType, ['NAME'], [StrType]);
+    NativeFeatureMethod(Feat, 'ADDCHILD', @GUIElement_AddChild, nil, ['CHILD'], [AutoType]);
+    NativeFeatureMethod(Feat, 'REMOVECHILD', @GUIElement_RemoveChild, nil, ['CHILD'], [AutoType]);
+    NativeFeatureMethod(Feat, 'ADDTAB', @GUIElement_AddTab, nil, ['TITLE', 'PAGE'], [StrType, AutoType]);
+    NativeFeatureMethod(Feat, 'REMOVETAB', @GUIElement_RemoveTab, nil, ['PAGE'], [AutoType]);
+    NativeFeatureMethod(Feat, 'ADDITEM', @GUIElement_AddItem, nil, ['TEXT'], [StrType]);
+    NativeFeatureMethod(Feat, 'FIRE', @GUIElement_Fire, VM.BasicTypeByKind(okBoolean), ['NAME', 'X', 'Y'], [StrType, VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64)], 2);
+    NativeFeatureMethod(Feat, 'FOCUS', @GUIElement_Focus, nil, [], []);
+    NativeFeatureMethod(Feat, 'INVALIDATE', @GUIElement_Invalidate, nil, [], []);
+
+    if AControl then
+      NativeFeatureMethod(Feat, 'INITIALIZE', @GUICustomControl_Initialize, nil, [], []);
+
+    GUIM.AddType(Feat);
+  end;
+
+  procedure AddGUIVisual;
+  begin
+    AddVisualFeature('VISUAL', False);
+    AddVisualFeature('CUSTOMCONTROL', True);
+  end;
+
   procedure AddGUIEvents;
   var
     FuncProto: TTopazFunctionPrototype;
@@ -2872,6 +3031,29 @@ var
     GUIM.AddType(Typ);
   end;
 
+  procedure AddGUIMenu;
+  var
+    Typ: TTopazXTypeGUIMenu;
+  begin
+    Typ := TTopazXTypeGUIMenu.Create(VM);
+    GUIM.AddType(Typ);
+    Typ.Setup;
+  end;
+
+  procedure AddGUIActions;
+  var
+    ActionTyp: TTopazXTypeGUIAction;
+    ListTyp: TTopazXTypeGUIActionList;
+  begin
+    ActionTyp := TTopazXTypeGUIAction.Create(VM);
+    ActionTyp.Setup;
+    GUIM.AddType(ActionTyp);
+
+    ListTyp := TTopazXTypeGUIActionList.Create(VM);
+    ListTyp.Setup;
+    GUIM.AddType(ListTyp);
+  end;
+
   procedure AddGUISupport;
   var
     Events: TTopazXTypeGUIEvents;
@@ -2891,7 +3073,7 @@ var
     Controls: array[TTopazUIControlKind] of UnicodeString = (
       'PANEL', 'TEXTLABEL', 'BUTTON', 'CHECKBOX', 'RADIOBUTTON', 'TEXTBOX',
       'COMBOBOX', 'LISTBOX', 'SLIDER', 'PROGRESSBAR', 'TOGGLESWITCH', 'IMAGE',
-      'SCROLLVIEW', 'TABVIEW', 'SEPARATOR', 'GROUPBOX'
+      'SCROLLVIEW', 'TABCONTROL', 'SEPARATOR', 'GROUPBOX'
     );
   var
     Kind: TTopazUIControlKind;
@@ -2910,12 +3092,15 @@ begin
 
   AddBasicTypes;
   AddGUIBase;
+  AddGUIVisual;
   AddGUIEvents;
   AddGUIApp;
   AddGUISupport;
-  AddGUIWindow;
   AddGUIMenuItem;
+  AddGUIMenu;
+  AddGUIWindow;
   AddGUIContextMenu;
+  AddGUIActions;
   AddGUIControls;
 end;
 
@@ -2927,6 +3112,7 @@ initialization
   TopazGUIHashHandle := Hash('GUIHANDLE');
   TopazGUIHashEvents := Hash('GUIEVENTS');
   TopazGUIHashCanvas := Hash('GUICANVAS');
+  TopazGUIHashRoot := Hash('ROOT');
 
   Randomize;
 
