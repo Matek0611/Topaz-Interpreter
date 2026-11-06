@@ -263,6 +263,7 @@ var
   Pop: NSPopUpButton;
   Edit: NSTextField;
   Host: TTopazCocoaMenuElementView;
+  Icon: NSImage;
   I: SizeInt;
   Idx: Integer;
   H: Double;
@@ -293,8 +294,12 @@ begin
   if AItem^.Checked then
     MI.setState(NSOnState);
 
-  if Assigned(AItem^.Icon) then
-    MI.setImage(NSImage(AItem^.Icon));
+  if Assigned(AItem^.Icon) then begin
+    Icon := NSImage(NSImage(AItem^.Icon).copy);
+    Icon.setSize(NSMakeSize(16, 16));
+    MI.setImage(Icon);
+    Icon.release;
+  end;
 
   case AItem^.Kind of
     mikCombobox: begin
@@ -431,6 +436,22 @@ begin
   AMeta := nil;
 end;
 
+procedure CocoaApplyMenuAppearance(Menu: NSMenu; Appearance: NSAppearance);
+var
+  I: NSInteger;
+  Item: NSMenuItem;
+begin
+  if not Assigned(Menu) then exit;
+  if not Menu.respondsToSelector(objcselector('setAppearance:')) then
+    raise EInvalidOperation.Create('Native menu appearance is unavailable.');
+  Menu.performSelector_withObject(objcselector('setAppearance:'), Appearance);
+  for I := 0 to NSInteger(Menu.numberOfItems) - 1 do begin
+    Item := Menu.itemAtIndex(I);
+    if Assigned(Item.submenu) then CocoaApplyMenuAppearance(Item.submenu, Appearance);
+    if Assigned(Item.view) then Item.view.setAppearance(Appearance);
+  end;
+end;
+
 procedure CocoaApplyMainMenu(AWindow: PTopazUIWindow);
 var
   App: PTopazUIApplication;
@@ -449,6 +470,8 @@ begin
     NSApp.setMainMenu(TTopazCocoaMenuMeta(App^.MainMenu.Metadata).Menu)
   else if Assigned(CocoaMenuBar) then
     NSApp.setMainMenu(CocoaMenuBar);
+  if Assigned(AWindow) and (AWindow^.Base.Handle <> 0) then
+    CocoaApplyMenuAppearance(NSApp.mainMenu, NSWindow(AWindow^.Base.Handle).appearance);
 end;
 
 function CocoaAppName(AWindow: PTopazUIWindow): UnicodeString;
@@ -471,8 +494,10 @@ begin
 end;
 
 procedure TTopazUIMainMenu.Done;
+var I: SizeInt;
 begin
   CocoaMenuMetaFree(Metadata);
+  for I := 0 to High(Items) do Items[I].Done;
   Items := nil;
 end;
 
@@ -507,8 +532,10 @@ begin
 end;
 
 procedure TTopazUIContextMenu.Done;
+var I: SizeInt;
 begin
   CocoaMenuMetaFree(Metadata);
+  for I := 0 to High(Items) do Items[I].Done;
   Items := nil;
 end;
 
@@ -535,6 +562,7 @@ begin
 
   Rebuild;
   View := NSWindow(AHandle).contentView;
+  CocoaApplyMenuAppearance(TTopazCocoaMenuMeta(Metadata).Menu, NSWindow(AHandle).appearance);
 
   TTopazCocoaMenuMeta(Metadata).Menu.popUpMenuPositioningItem_atLocation_inView(nil,
     NSMakePoint(X, View.bounds.size.height - Y), View);

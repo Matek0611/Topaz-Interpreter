@@ -28,12 +28,13 @@ procedure RegisterStdTypes(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdMath(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdRegex(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdGUI(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdDialogs(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdDiagnostics(AVM: TTopazVirtualMachineBase);
 
 implementation
 
 uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.NativesAPI,
-  Topaz.UI;
+  Topaz.UI, Topaz.Dialogs;
 
 type
   TXFuncs = array of specialize TTopazPairElement<UnicodeString, TTopazXFunctionOverloadCodePtr>;
@@ -2090,6 +2091,13 @@ begin
   Result := True;
 end;
 
+function GUIAPP_GetIconImage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function GUIAPP_SetIconImage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function GUIAPP_GetEvents(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+
 procedure TTopazXTypeGUIApplication.Setup;
 var
   FuncProto: TTopazFunctionPrototype;
@@ -2098,6 +2106,9 @@ var
 begin
   inherited Setup;
 
+  NativeProperty(FVM, Self, 'EVENTS', TTopazXType(
+    FVM.Modules[TopazGUIHashModule].Types[TopazGUIHashEvents]),
+    @GUIAPP_GetEvents, nil);
   NativeProperty(FVM, Self, 'LANGUAGE', FVM.BasicTypeByKind(okUnicodeString),
     @GUIAPP_GetLanguage, @GUIAPP_SetLanguage);
   NativeProperty(FVM, Self, 'LANGUAGEWARNING', FVM.BasicTypeByKind(okUnicodeString),
@@ -2114,6 +2125,9 @@ begin
     [FVM.BasicTypeByKind(okUnicodeString), FVM.BasicTypeByKind(okUnicodeString)], 1);
   NativeProperty(FVM, Self, 'ICON', FVM.BasicTypeByKind(okUnicodeString),
     @GUIAPP_GetIcon, @GUIAPP_SetIcon);
+  NativeProperty(FVM, Self, 'ICONIMAGE', TTopazXType(
+    FVM.Modules[TopazGUIHashModule].Types[Hash('IMAGERESOURCE')]),
+    @GUIAPP_GetIconImage, @GUIAPP_SetIconImage);
   NativeMethod(Self, 'ADDTASK', @GUIAPP_AddTask, nil,
     ['ACTION'], [FVM.BasicTypeByKind(okAuto)]);
   NativeMethod(Self, 'CLEARTASKS', @GUIAPP_ClearTasks, nil, [], []);
@@ -2295,6 +2309,76 @@ begin
     Topmost := Boolean(AArguments[1].Data^);
     Update([wupTopmost]);
   end;
+end;
+
+function GUIWindow_GetEffects(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+const
+  Names: array[Ord(Low(TTopazUIWindowEffect))..Ord(High(TTopazUIWindowEffect))] of UnicodeString =
+    ('Dark', 'Shadow', 'Blur', 'Backdrop', 'TaskbarInvisible', 'NoAnimations');
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  Wnd: PTopazUIWindow;
+  Effect: TTopazUIWindowEffect;
+  Items: TTopazXObjectArray;
+  I: SizeInt;
+begin
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+  SetLength(Items, Length(Names) * 2);
+  I := 0;
+  for Effect := Low(TTopazUIWindowEffect) to High(TTopazUIWindowEffect) do begin
+    Items[I] := TTopazXObject(VM.CreateObjectUnicode(Names[Ord(Effect)]));
+    Items[I + 1] := TTopazXObject(VM.CreateObjectBoolean(Effect in Wnd^.Effects));
+    Inc(I, 2);
+  end;
+  AResult := TTopazXObject.New(VM, TTopazXType(AVM.GetGlobalType(TopazGUIHashPropertyMap)));
+  TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, Items);
+  TTopazXTypeMapData(AResult.TypData).Frozen := True;
+  Result := True;
+end;
+
+function GUIWindow_SetEffects(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  Wnd: PTopazUIWindow;
+  Values: TTopazXTypeMapData;
+  Effects: TTopazUIWindowEffects;
+  Effect: TTopazUIWindowEffect;
+  I: SizeInt;
+  Enabled: Boolean;
+  Name: UnicodeString;
+begin
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+  Values := TTopazXTypeMapData(AArguments[1].TypData);
+  Effects := Wnd^.Effects;
+  for I := 0 to High(Values.Entries) do begin
+    if not Assigned(Values.Entries[I].Key) then continue;
+    if not Assigned(Values.Entries[I].Value) then
+      raise EArgumentException.Create('Window effects require a name and a Boolean value.');
+    if not IsStringKind(Values.Entries[I].Key.TargetType.Kind) then
+      raise EArgumentException.Create('Window effect names must be strings.');
+    Name := TopazLowerCase(UnicodeString(Values.Entries[I].Key.Data));
+    case Name of
+      'dark': Effect := weDark;
+      'shadow': Effect := weShadow;
+      'blur': Effect := weBlur;
+      'backdrop': Effect := weBackdrop;
+      'taskbarinvisible': Effect := weTaskbarInvisible;
+      'noanimations': Effect := weNoAnimations;
+    else
+      raise EArgumentException.CreateFmt('Unknown window effect: %s.', [Name]);
+    end;
+    if not ObjBool(VM, Values.Entries[I].Value, Enabled) then
+      raise EArgumentException.CreateFmt('Window effect %s requires a Boolean value.', [Name]);
+    if Enabled then Include(Effects, Effect) else Exclude(Effects, Effect);
+  end;
+  if Effects <> Wnd^.Effects then begin
+    Wnd^.Effects := Effects;
+    Wnd^.Update([wupEffects]);
+    Wnd^.InvalidateElements;
+  end;
+  Result := True;
 end;
 
 function GUIWindow_GetOpacity(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -2572,6 +2656,41 @@ begin
   FCustomName := 'WINDOW';
 end;
 
+function GUIWindow_GetIcon(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var W: PTopazUIWindow;
+begin
+  W := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+  if W^.IconImage = nil then
+    AResult := TTopazXObject(AVM.CreateObjectUnicode(''))
+  else
+    AResult := TTopazXObject(AVM.CreateObjectUnicode(W^.IconImage.FileName));
+  Result := True;
+end;
+
+function GUIWindow_SetIcon(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.SetIcon(
+    UnicodeString(AArguments[1].Data));
+  Result := True;
+end;
+
+function GUIWindow_GetIconImage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := GUIImageObject(TTopazXVirtualMachine(AVM),
+    PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.IconImage);
+  Result := True;
+end;
+
+function GUIWindow_SetIconImage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.SetIconImage(GUIImageOf(AArguments[1]));
+  Result := True;
+end;
+
 procedure TTopazXTypeGUIWindow.Setup;
 var
   ColorType: TTopazXType;
@@ -2835,8 +2954,16 @@ begin
     [VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64),
      VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64)], 3);
   NativeMethod(Self, 'ADDELEMENT', @GUIWindow_AddElement, nil, ['ELEMENT'], [VM.BasicTypeByKind(okAuto)]);
+  NativeMethod(Self, 'BEGINUPDATE', @GUIWindow_BeginUpdate, nil, [], []);
+  NativeMethod(Self, 'ENDUPDATE', @GUIWindow_EndUpdate, nil, [], []);
   NativeMethod(Self, 'REMOVEELEMENT', @GUIWindow_RemoveElement, nil, ['ELEMENT'], [VM.BasicTypeByKind(okAuto)]);
   NativeProperty(VM, Self, 'MENU', TTopazXType(GUIM.Types[Hash('MENU')]), @GUIWindow_GetMenu, nil);
+  NativeProperty(VM, Self, 'ICON', VM.BasicTypeByKind(okUnicodeString),
+    @GUIWindow_GetIcon, @GUIWindow_SetIcon);
+  NativeProperty(VM, Self, 'ICONIMAGE', TTopazXType(GUIM.Types[Hash('IMAGERESOURCE')]),
+    @GUIWindow_GetIconImage, @GUIWindow_SetIconImage);
+  NativeProperty(VM, Self, 'EFFECTS', TTopazXType(VM.GetGlobalType(TopazGUIHashPropertyMap)),
+    @GUIWindow_GetEffects, @GUIWindow_SetEffects);
 end;
 
 function TTopazXTypeGUIWindow.DefaultValue: TTopazXObject;
@@ -3058,7 +3185,11 @@ var
   var
     Events: TTopazXTypeGUIEvents;
     Canvas: TTopazXTypeGUICanvas;
+    Image: TTopazXTypeGUIImageResource;
   begin
+    Image := TTopazXTypeGUIImageResource.Create(VM);
+    GUIM.AddType(Image);
+    Image.Setup;
     Events := TTopazXTypeGUIEvents.Create(VM);
     GUIM.AddType(Events);
     Events.Setup;
@@ -3073,7 +3204,8 @@ var
     Controls: array[TTopazUIControlKind] of UnicodeString = (
       'PANEL', 'TEXTLABEL', 'BUTTON', 'CHECKBOX', 'RADIOBUTTON', 'TEXTBOX',
       'COMBOBOX', 'LISTBOX', 'SLIDER', 'PROGRESSBAR', 'TOGGLESWITCH', 'IMAGE',
-      'SCROLLVIEW', 'TABCONTROL', 'SEPARATOR', 'GROUPBOX'
+      'SCROLLVIEW', 'TABCONTROL', 'SEPARATOR', 'GROUPBOX',
+      'LISTVIEW', 'TREEVIEW', 'TOOLBAR', 'SPINEDIT', 'STATUSBAR'
     );
   var
     Kind: TTopazUIControlKind;
@@ -3094,8 +3226,8 @@ begin
   AddGUIBase;
   AddGUIVisual;
   AddGUIEvents;
-  AddGUIApp;
   AddGUISupport;
+  AddGUIApp;
   AddGUIMenuItem;
   AddGUIMenu;
   AddGUIWindow;
@@ -3103,6 +3235,8 @@ begin
   AddGUIActions;
   AddGUIControls;
 end;
+
+{$i inc/topaz.natives.dialogs.inc}
 
 initialization
   TopazGUIHashModule := Hash('CORE.GUI');

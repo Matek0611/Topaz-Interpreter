@@ -1,5 +1,13 @@
 use Core.Diagnostics(*);
 
+var BeforeModuleCall := System.Ticks();
+System.Sleep(0);
+AssertTrue(System.Ticks() >= BeforeModuleCall,
+  'Qualified module calls must balance receivers and preserve explicit arguments.');
+var ModuleCallMap := #['Ticks': System.Ticks()];
+AssertTrue(ModuleCallMap['Ticks'] >= BeforeModuleCall,
+  'Qualified module calls must preserve enclosing map arguments.');
+
 @VarArgs function CheckMap();
   var eventInfo := VarArgs[1];
   AssertTrue(eventInfo['Message'] = $8001,
@@ -24,5 +32,25 @@ AssertTrue(wrappedMap['Message'] = $8001,
 wrappedMap['Result'] := 42;
 AssertTrue(wrappedMap['Result'] = 42,
   'An explicitly auto-typed map should support indexed writes.');
+
+var NestedCells: array of UnicodeString;
+NestedCells.Add('First');
+NestedCells.Add('Second');
+var NestedMap := #['Row': #['Cells': NestedCells]];
+AssertTrue(NestedMap['Row']['Cells'][0] = 'First',
+  'Chained indexing should evaluate each collection before its index.');
+AssertTrue(NestedMap['Row']['Cells'][1] = 'Second',
+  'Chained indexing should preserve enclosing call arguments.');
+
+var CollectionCalls := 0;
+function GetCollection(): Auto;
+  CollectionCalls += 1;
+  Result := NestedMap;
+end;
+
+AssertTrue(GetCollection()['Row']['Cells'][0] = 'First',
+  'A function result should support chained indexing.');
+AssertTrue(CollectionCalls = 1,
+  'An indexed collection expression should be evaluated exactly once.');
 
 PrintLine('Auto map indexer tests passed.');

@@ -1,0 +1,133 @@
+use Core.Dialogs;
+use Core.GUI(Window, ScrollView, Button, TextLabel, CheckBox, Application as App);
+use Core.Diagnostics(*);
+
+var W := Window();
+W.Title := 'Core.Dialogs - native manual tests';
+var Root := ScrollView();
+Root.Update(#['Display': 'flex', 'FlexDirection': 'column', 'Gap': 6,
+  'Padding': 12, 'Width': '100%', 'Height': '100%']);
+var Help := TextLabel();
+Help.Text := 'Test accept/cancel, Unicode paths, multiple files, filters and owner modality.';
+Root.AddChild(Help);
+var Status := TextLabel();
+Status.Text := 'Print only selects settings. Authentication uses the system, not an app password.';
+Root.AddChild(Status);
+App.Events['error'] := ^@VarArgs function(): Boolean;
+  var Details := VarArgs[1];
+  Status.Text := 'ERROR: ' + String(Details['Message']);
+  PrintLine(Details['Source'], ': ', Details['Message']);
+  Result := true;
+end;
+var Dark := CheckBox();
+Dark.Text := 'Dark owner appearance';
+var LightBackground := W.Color;
+Dark.Events['change'] := ^@VarArgs function(): Boolean;
+  if Dark.Checked then begin
+    W.Color := $202020FF;
+    Help.Update(#['Color': $F0F0F0FF]);
+    Status.Update(#['Color': $F0F0F0FF]);
+  end else begin
+    W.Color := LightBackground;
+    Help.Update(#['Color': $000000FF]);
+    Status.Update(#['Color': $000000FF]);
+  end;
+  W.Effects := #['Dark': Dark.Checked];
+  Result := true;
+end;
+Root.AddChild(Dark);
+
+function ShowResult(Value: Auto);
+  AssertTrue(Value['Status'] <> '', 'Native results always expose a status.');
+  AssertTrue(Value['Accepted'] = (Value['Status'] = 'accepted'),
+    'Only an accepted result may report success.');
+  Status.Text := 'Status: ' + String(Value['Status']) + ' | accepted: ' +
+    String(Value['Accepted']) + ' | path: ' + String(Value['Path']) +
+    ' | button: ' + String(Value['Button']);
+  PrintLine(Value);
+end;
+
+function ShowDialog(Kind: Integer);
+  Status.Text := 'Opening native dialog ' + String(Kind) + '...';
+  try
+    case Kind of
+      0: ShowResult(Core.Dialogs.OpenFile(#['Owner': W, 'Title': 'Open files',
+        'Filter': 'Topaz source|*.tpz|All files|*', 'Multiple': true]));
+      1: ShowResult(Core.Dialogs.SaveFile(#['Owner': W, 'Title': 'Save file',
+        'Path': 'example.tpz', 'DefaultExtension': 'tpz',
+        'Filter': 'Topaz source|*.tpz|All files|*']));
+      2: ShowResult(Core.Dialogs.OpenFolder(#['Owner': W, 'Multiple': true]));
+      3: ShowResult(Core.Dialogs.SaveFolder(#['Owner': W, 'Title': 'Choose or create a folder']));
+      4: ShowResult(Core.Dialogs.Print(#['Owner': W, 'Copies': 2,
+        'FromPage': 1, 'ToPage': 3]));
+      5: ShowResult(Core.Dialogs.Authenticate(#['Owner': W,
+        'Text': 'Confirm your identity for the Topaz dialog test.']));
+      6: ShowResult(Core.Dialogs.Color(#['Owner': W, 'Color': $3388CCFF]));
+      7: ShowResult(Core.Dialogs.&Task(#['Owner': W, 'Title': 'Task dialog',
+        'Text': 'Choose an action.', 'Detail': 'The returned Button index starts at zero.',
+        'Buttons': ['Continue', 'Retry', 'Cancel'], 'DefaultButton': 0, 'CancelButton': 2]));
+      8: ShowResult(Core.Dialogs.Font(#['Owner': W, 'FontName': 'Arial',
+        'FontSize': 14, 'Bold': true]));
+      9: ShowResult(Core.Dialogs.Authenticate(#['Owner': W,
+        'Text': 'Verify using biometrics only.', 'AllowFallback': false]));
+      10: ShowResult(Core.Dialogs.&Task(#['Text': 'No owner / no cancellation',
+        'Buttons': ['Done'], 'DefaultButton': 0, 'CancelButton': -1]));
+      else AssertTrue(false, 'Unknown native dialog test: ' + String(Kind));
+    end;
+  except of Exception:
+    begin
+      Status.Text := 'ERROR: ' + exception.&Message;
+      PrintLine(Status.Text);
+    end;
+  end;
+end;
+
+var OpenFiles := Button();
+OpenFiles.Text := 'Open files';
+OpenFiles.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(0); Result := true; end;
+Root.AddChild(OpenFiles);
+var SaveFileButton := Button();
+SaveFileButton.Text := 'Save file';
+SaveFileButton.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(1); Result := true; end;
+Root.AddChild(SaveFileButton);
+var OpenFolderButton := Button();
+OpenFolderButton.Text := 'Open folders';
+OpenFolderButton.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(2); Result := true; end;
+Root.AddChild(OpenFolderButton);
+var SaveFolderButton := Button();
+SaveFolderButton.Text := 'Choose / create folder';
+SaveFolderButton.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(3); Result := true; end;
+Root.AddChild(SaveFolderButton);
+var PrintSettings := Button();
+PrintSettings.Text := 'Print settings (does not print)';
+PrintSettings.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(4); Result := true; end;
+Root.AddChild(PrintSettings);
+var AuthenticateButton := Button();
+AuthenticateButton.Text := 'System authentication';
+AuthenticateButton.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(5); Result := true; end;
+Root.AddChild(AuthenticateButton);
+var ColorButton := Button();
+ColorButton.Text := 'Choose color';
+ColorButton.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(6); Result := true; end;
+Root.AddChild(ColorButton);
+var TaskButton := Button();
+TaskButton.Text := 'Task dialog';
+TaskButton.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(7); Result := true; end;
+Root.AddChild(TaskButton);
+var FontButton := Button();
+FontButton.Text := 'Choose font';
+FontButton.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(8); Result := true; end;
+Root.AddChild(FontButton);
+var Biometrics := Button();
+Biometrics.Text := 'Biometrics only (unsupported on Windows)';
+Biometrics.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(9); Result := true; end;
+Root.AddChild(Biometrics);
+var Standalone := Button();
+Standalone.Text := 'Task without owner or cancellation';
+Standalone.Events['click'] := ^@VarArgs function(): Boolean; ShowDialog(10); Result := true; end;
+Root.AddChild(Standalone);
+
+W.AddElement(Root);
+W.Center();
+W.Show();
+App.Run();

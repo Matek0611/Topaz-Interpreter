@@ -40,6 +40,8 @@ type
   TTopazSourceStringArray = packed array of TTopazSourceString;
   TTopazDefaultSourceStringArray = array of TTopazSourceString;
 
+type
+
   { TTopazSourcePosition }
 
   TTopazSourcePosition = packed record
@@ -345,6 +347,7 @@ const
 
 var
   TopazVMFormatSettings: TFormatSettings;
+  TopazFriendlyDiagnostics: Boolean;
 
 implementation
 
@@ -923,6 +926,133 @@ begin
   Result := 'Undefined Topaz Error (' + IntToStr(FCode) {%H-}+ ')';
 end;
 
+function DiagnosticSourceLine(const ASource: TTopazSourceString;
+  ALine: TTopazSourceCoord): TTopazSourceString;
+var
+  I, CurrentLine, LineStart: SizeInt;
+begin
+  Result := '';
+  if (ALine < 1) or (ASource = '') then
+    exit;
+
+  CurrentLine := 1;
+  LineStart := 1;
+  I := 1;
+  while I <= Length(ASource) do begin
+    if (ASource[I] = #10) or (ASource[I] = #13) then begin
+      if CurrentLine = ALine then begin
+        Result := Copy(ASource, LineStart, I - LineStart);
+        Exit;
+      end;
+
+      if (ASource[I] = #13) and (I < Length(ASource)) and
+        (ASource[I + 1] = #10) then
+        Inc(I);
+      Inc(CurrentLine);
+      LineStart := I + 1;
+    end;
+    Inc(I);
+  end;
+
+  if CurrentLine = ALine then
+    Result := Copy(ASource, LineStart, MaxInt);
+end;
+
+function NormalizeDiagnosticPosition(
+  const APosition: TTopazSourcePosition): TTopazSourcePosition;
+var
+  I, CurrentLine, CurrentColumn, LastLine, LastColumn: SizeInt;
+begin
+  Result := APosition;
+  if Trim(DiagnosticSourceLine(APosition.FileSource, APosition.Line)) <> '' then
+    Exit;
+
+  CurrentLine := 1;
+  CurrentColumn := 1;
+  LastLine := 0;
+  LastColumn := 0;
+  I := 1;
+  while I <= Length(APosition.FileSource) do begin
+    if APosition.FileSource[I] in [#10, #13] then begin
+      if (APosition.FileSource[I] = #13) and
+        (I < Length(APosition.FileSource)) and
+        (APosition.FileSource[I + 1] = #10) then
+        Inc(I);
+      Inc(CurrentLine);
+      CurrentColumn := 1;
+    end else begin
+      if not (APosition.FileSource[I] in [' ', #9]) then begin
+        LastLine := CurrentLine;
+        LastColumn := CurrentColumn;
+      end;
+      Inc(CurrentColumn);
+    end;
+    Inc(I);
+  end;
+
+  if (LastLine > 0) and (LastLine <= APosition.Line) then begin
+    Result.Line := LastLine;
+    Result.Column := LastColumn + 1;
+  end;
+end;
+
+function ExpandDiagnosticTabs(const AText: TTopazSourceString;
+  AColumn: SizeInt; out AExpandedColumn: SizeInt): TTopazSourceString;
+var
+  I, Spaces, SourceColumn, ExpandedLength: SizeInt;
+begin
+  Result := '';
+  AExpandedColumn := 0;
+  SourceColumn := 1;
+  ExpandedLength := 0;
+
+  for I := 1 to Length(AText) do begin
+    if AText[I] = #9 then begin
+      Spaces := 4 - (ExpandedLength mod 4);
+      Result += StringOfChar(' ', Spaces);
+      Inc(ExpandedLength, Spaces);
+    end else begin
+      Result += AText[I];
+      Inc(ExpandedLength);
+    end;
+    if SourceColumn < AColumn then
+      AExpandedColumn := ExpandedLength;
+    Inc(SourceColumn);
+  end;
+end;
+
+function FormatDiagnosticSource(const AStart, AEnd: TTopazSourcePosition):
+  TTopazSourceString;
+var
+  SourceLine, ExpandedLine, Gutter, Underline: TTopazSourceString;
+  ExpandedColumn, EndColumn, UnderlineLength, I: SizeInt;
+begin
+  Result := '';
+  if (AStart.Line < 1) or (AStart.Column < 1) or
+    (AStart.FileSource = '') then
+    Exit;
+
+  SourceLine := DiagnosticSourceLine(AStart.FileSource, AStart.Line);
+  ExpandedLine := ExpandDiagnosticTabs(SourceLine, AStart.Column,
+    ExpandedColumn);
+  ExpandDiagnosticTabs(SourceLine, AEnd.Column, EndColumn);
+  UnderlineLength := 1;
+  if (AEnd.Line = AStart.Line) and (EndColumn > ExpandedColumn) then
+    UnderlineLength := EndColumn - ExpandedColumn;
+  UnderlineLength := Min(UnderlineLength,
+    Max(1, Length(ExpandedLine) - ExpandedColumn));
+  Underline := '^';
+  for I := 2 to UnderlineLength do
+    Underline += '~';
+
+  Gutter := IntToStr(AStart.Line);
+  Result := LineEnding + StringOfChar(' ', Length(Gutter) + 2) + '|' +
+    LineEnding +
+    ' ' + Gutter + ' | ' + ExpandedLine + LineEnding +
+    StringOfChar(' ', Length(Gutter) + 2) + '| ' +
+    StringOfChar(' ', ExpandedColumn) + Underline;
+end;
+
 { ETopazSyntaxError }
 
 constructor ETopazSyntaxError.Create(const AStart, AEnd: TTopazSourcePosition;
@@ -943,13 +1073,28 @@ begin
 end;
 
 function ETopazSyntaxError.ToString: TTopazSourceString;
+var
+  DiagnosticStart, DiagnosticEnd: TTopazSourcePosition;
 begin
-  Result := '';
+  Result := UnicodeFormat(TopazSyntaxErrorName, [FCode]) + ': ' +
+    UnicodeFormat(TopazSyntaxErrorNames[TTopazSyntaxErrorCode(FCode)],
+      VariantArrayOfConst(FCodeParams), TopazConvertFormatSettings);
+  if (FStartPos <> TTopazSourcePosition.Empty) and
+    (FEndPos <> TTopazSourcePosition.Empty) then begin
+    if not TopazFriendlyDiagnostics then
+      Exit(UnicodeFormat(TopazErrorPositionDescription,
+        [FStartPos.FileName, FStartPos.Line, FStartPos.Column]) + Result);
 
-  if (FStartPos <> TTopazSourcePosition.Empty) and (FEndPos <> TTopazSourcePosition.Empty) then
-    Result := UnicodeFormat(TopazErrorPositionDescription, [FStartPos.FileName, FStartPos.Line, FStartPos.Column]);
-
-  Result += UnicodeFormat(TopazSyntaxErrorName, [FCode]) + ': ' + UnicodeFormat(TopazSyntaxErrorNames[TTopazSyntaxErrorCode(FCode)], VariantArrayOfConst(FCodeParams), TopazConvertFormatSettings);
+    DiagnosticStart := NormalizeDiagnosticPosition(FStartPos);
+    DiagnosticEnd := FEndPos;
+    if (DiagnosticStart.Line <> FStartPos.Line) or
+      (DiagnosticStart.Column <> FStartPos.Column) then
+      DiagnosticEnd := DiagnosticStart;
+    Result += LineEnding + '  --> ' +
+      IfThen(DiagnosticStart.FileName <> '', DiagnosticStart.FileName, '<source>') +
+      UnicodeFormat(':%d:%d', [DiagnosticStart.Line, DiagnosticStart.Column]) +
+      FormatDiagnosticSource(DiagnosticStart, DiagnosticEnd);
+  end;
 end;
 
 { ETopazRuntimeError }
@@ -987,13 +1132,23 @@ begin
 end;
 
 function ETopazRuntimeError.ToString: TTopazSourceString;
+var
+  DiagnosticPos: TTopazSourcePosition;
 begin
-  Result := '';
+  Result := UnicodeFormat(TopazRuntimeErrorName, [FCode]) + ': ' +
+    UnicodeFormat(TopazRuntimeErrorNames[TTopazRuntimeErrorCode(FCode)],
+      VariantArrayOfConst(FCodeParams), TopazConvertFormatSettings);
+  if FDocPos <> TTopazSourcePosition.Empty then begin
+    if not TopazFriendlyDiagnostics then
+      Exit(UnicodeFormat(TopazErrorPositionDescription,
+        [FDocPos.FileName, FDocPos.Line, FDocPos.Column]) + Result);
 
-  if FDocPos <> TTopazSourcePosition.Empty then
-    Result := UnicodeFormat(TopazErrorPositionDescription, [FDocPos.FileName, FDocPos.Line, FDocPos.Column]);
-
-  Result += UnicodeFormat(TopazRuntimeErrorName, [FCode]) + ': ' + UnicodeFormat(TopazRuntimeErrorNames[TTopazRuntimeErrorCode(FCode)], VariantArrayOfConst(FCodeParams), TopazConvertFormatSettings);
+    DiagnosticPos := NormalizeDiagnosticPosition(FDocPos);
+    Result += LineEnding + '  --> ' +
+      IfThen(DiagnosticPos.FileName <> '', DiagnosticPos.FileName, '<source>') +
+      UnicodeFormat(':%d:%d', [DiagnosticPos.Line, DiagnosticPos.Column]) +
+      FormatDiagnosticSource(DiagnosticPos, DiagnosticPos);
+  end;
 end;
 
 { ETopazExit }
@@ -1055,5 +1210,8 @@ class operator TTopazSourceToken.:=(a: TTopazSourceToken): TTopazSourceString;
 begin
   Result := 'Token(' + TTopazSourceString(a.Kind) + ', "' + a.Term + '")';
 end;
+
+initialization
+  TopazFriendlyDiagnostics := True;
 
 end.

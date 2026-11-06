@@ -296,8 +296,20 @@ end;
 procedure TTopazXApplication.DoRun;
 var
   Txt: UnicodeString;
+  OptionValue: String;
   InputEnd: 0..2 = 0;
 begin
+  if HasOption('friendly-errors') then begin
+    OptionValue := LowerCase(Trim(GetOptionValue('friendly-errors')).DeQuotedString);
+    if OptionValue = 'true' then
+      TopazFriendlyDiagnostics := True
+    else if OptionValue = 'false' then
+      TopazFriendlyDiagnostics := False
+    else
+      raise Exception.Create(
+        'Option --friendly-errors expects "true" or "false".');
+  end;
+
   if Interactive then begin
     {$ifdef Darwin}
     if IsTopazApplicationInitialized then
@@ -365,11 +377,12 @@ begin
 
     finally
       if VM.LastError.Occured then begin
-        WriteLn(StdErr, VM.LastError.Message);
         if VM.LastError.Kind = ETopazExit then
           Terminate(VM.LastError.Code)
-        else
+        else begin
+          WriteLn(StdErr, VM.LastError.Message);
           Terminate(1);
+        end;
       end
       else if Txt <> '' then
         Terminate;
@@ -1995,6 +2008,11 @@ procedure TTopazXApplication.ShowException(E: Exception);
 var
   MessageText: UnicodeString;
 begin
+  if E is ETopazExit then begin
+    Terminate(ETopazExit(E).Code);
+    exit;
+  end;
+
   if VM.Verbosity = vmvSilent then exit;
 
   if E is ETopazError then

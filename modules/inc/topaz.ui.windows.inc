@@ -2424,7 +2424,7 @@ type
     function GetPixelFormat(out pPixelFormat: TWICPixelFormatGUID): HResult; stdcall;
     function GetResolution(out pDpiX: double; out pDpiY: double): HResult; stdcall;
     function CopyPalette(pIPalette: IWICPalette): HResult; stdcall;
-    function CopyPixels(prc: PWICRect; cbStride: UINT; cbBufferSize: UINT; out pbBuffer: PBYTE): HResult; stdcall;
+    function CopyPixels(prc: PWICRect; cbStride: UINT; cbBufferSize: UINT; pbBuffer: PBYTE): HResult; stdcall;
   end;
 
   PIWICBitmapSource = ^IWICBitmapSource;
@@ -7073,6 +7073,73 @@ begin
   ALayout.SetTypography(Typography, ARange);
 end;
 
+type
+  TTopazWin32TextLayoutEntry = record
+    Content, FontName: UnicodeString;
+    FontSize, FontWidth, LetterSpacing, LineHeight: Double;
+    FontWeight: UInt16;
+    FontStyle: TTopazUIElementFontStyle;
+    FontVariants: TTopazUIElementFontVariants;
+    HorizontalPosition, VerticalPosition: TTopazUIElementTextPosition;
+    Wrap: TTopazUIElementTextWrap;
+    Layout: IDWriteTextLayout;
+  end;
+
+var
+  Win32TextLayouts: array[0..63] of TTopazWin32TextLayoutEntry;
+  Win32TextLayoutCount: SizeInt = 0;
+  Win32NextTextLayout: SizeInt = 0;
+
+procedure Win32ClearTextLayouts;
+var
+  I: SizeInt;
+begin
+  for I := 0 to Win32TextLayoutCount - 1 do
+    Win32TextLayouts[I] := Default(TTopazWin32TextLayoutEntry);
+  Win32TextLayoutCount := 0;
+  Win32NextTextLayout := 0;
+end;
+
+function Win32FindTextLayout(const APart: TTopazUIElementText;
+  const AFontName: UnicodeString; AFontSize: Double): IDWriteTextLayout;
+var
+  I: SizeInt;
+begin
+  Result := nil;
+  for I := 0 to Win32TextLayoutCount - 1 do
+    with Win32TextLayouts[I] do
+      if (Content = APart.Content) and (FontName = AFontName) and
+        (FontSize = AFontSize) and (FontWidth = APart.Font.Width) and
+        (FontWeight = APart.Font.Weight) and (FontStyle = APart.Font.Style) and
+        (FontVariants = APart.Font.Variants) and
+        (LetterSpacing = APart.LetterSpacing) and (LineHeight = APart.LineHeight) and
+        (HorizontalPosition = APart.HorizontalPosition) and
+        (VerticalPosition = APart.VerticalPosition) and (Wrap = APart.Wrap) then
+          exit(Layout);
+end;
+
+procedure Win32StoreTextLayout(const APart: TTopazUIElementText;
+  const AFontName: UnicodeString; AFontSize: Double; ALayout: IDWriteTextLayout);
+begin
+  with Win32TextLayouts[Win32NextTextLayout] do begin
+    Content := APart.Content;
+    FontName := AFontName;
+    FontSize := AFontSize;
+    FontWidth := APart.Font.Width;
+    FontWeight := APart.Font.Weight;
+    FontStyle := APart.Font.Style;
+    FontVariants := APart.Font.Variants;
+    LetterSpacing := APart.LetterSpacing;
+    LineHeight := APart.LineHeight;
+    HorizontalPosition := APart.HorizontalPosition;
+    VerticalPosition := APart.VerticalPosition;
+    Wrap := APart.Wrap;
+    Layout := ALayout;
+  end;
+  Win32TextLayoutCount := Math.Min(Win32TextLayoutCount + 1, Length(Win32TextLayouts));
+  Win32NextTextLayout := (Win32NextTextLayout + 1) mod Length(Win32TextLayouts);
+end;
+
 procedure Win32DrawTextBlock(constref ATextBlock: TTopazUIElementTextBlock;
   ARenderTarget: ID2D1RenderTarget);
 var
@@ -7102,6 +7169,9 @@ var
   DpiX, DpiY: Single;
   ScaleX, ScaleY: Single;
   RubyOffset: Single = 0;
+  Cacheable, LayoutCached: Boolean;
+  FontName: UnicodeString;
+  FontSize: Double;
 begin
   if Length(ATextBlock.Parts) = 0 then
     exit;
@@ -7147,120 +7217,141 @@ begin
   BlockWidth := (ATextBlock.Bounds.Right - ATextBlock.Bounds.Left) / ScaleX;
   BlockHeight := (ATextBlock.Bounds.Bottom - ATextBlock.Bounds.Top) / ScaleY;
 
-  GlobalD2DWriteFactory.CreateTextFormat(
-    PWideChar(Win32FontName(ATextBlock.Parts[BasePartIndex].Font)), nil,
-    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
-    Win32FontSize(ATextBlock.Parts[BasePartIndex].Font), '', TextFormat
-  );
+  FontName := Win32FontName(ATextBlock.Parts[BasePartIndex].Font);
+  FontSize := Win32FontSize(ATextBlock.Parts[BasePartIndex].Font);
+  Cacheable := (Length(ATextBlock.Parts) = 1) and not ApplyIndent and
+    (ATextBlock.Parts[0].Overflow = '') and (Length(FullContent) <= 4096) and
+    (Length(FontName) <= 256);
+  if Cacheable then
+    TextLayout := Win32FindTextLayout(ATextBlock.Parts[0], FontName, FontSize);
+  LayoutCached := Assigned(TextLayout);
+  if LayoutCached then begin
+    if TextLayout.GetMaxWidth <> BlockWidth then
+      OleCheck(TextLayout.SetMaxWidth(BlockWidth));
+    if TextLayout.GetMaxHeight <> BlockHeight then
+      OleCheck(TextLayout.SetMaxHeight(BlockHeight));
+  end else begin
+    OleCheck(GlobalD2DWriteFactory.CreateTextFormat(
+      PWideChar(FontName), nil,
+      DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+      FontSize, '', TextFormat
+    ));
 
-  TextFormat.SetTextAlignment(MapTextAlign(ATextBlock.Parts[BasePartIndex].HorizontalPosition));
-  TextFormat.SetParagraphAlignment(MapParagraphAlign(ATextBlock.Parts[BasePartIndex].VerticalPosition));
-  TextFormat.SetWordWrapping(MapWrapping(ATextBlock.Parts[BasePartIndex].Wrap));
+    OleCheck(TextFormat.SetTextAlignment(MapTextAlign(ATextBlock.Parts[BasePartIndex].HorizontalPosition)));
+    OleCheck(TextFormat.SetParagraphAlignment(MapParagraphAlign(ATextBlock.Parts[BasePartIndex].VerticalPosition)));
+    OleCheck(TextFormat.SetWordWrapping(MapWrapping(ATextBlock.Parts[BasePartIndex].Wrap)));
 
-  if ATextBlock.Parts[BasePartIndex].LineHeight <> 0 then
-    TextFormat.SetLineSpacing(
-      DWRITE_LINE_SPACING_METHOD_UNIFORM,
-      ATextBlock.Parts[BasePartIndex].LineHeight,
-      ATextBlock.Parts[BasePartIndex].LineHeight * 0.8
-    );
+    if ATextBlock.Parts[BasePartIndex].LineHeight <> 0 then
+      OleCheck(TextFormat.SetLineSpacing(
+        DWRITE_LINE_SPACING_METHOD_UNIFORM,
+        ATextBlock.Parts[BasePartIndex].LineHeight,
+        ATextBlock.Parts[BasePartIndex].LineHeight * 0.8
+      ));
 
-  GlobalD2DWriteFactory.CreateTextLayout(
-    PWideChar(FullContent), Length(FullContent), TextFormat,
-    BlockWidth, BlockHeight, TextLayout
-  );
+    OleCheck(GlobalD2DWriteFactory.CreateTextLayout(
+      PWideChar(FullContent), Length(FullContent), TextFormat,
+      BlockWidth, BlockHeight, TextLayout
+    ));
 
-  if not Assigned(TextLayout) then
-    exit;
+    if ATextBlock.Parts[BasePartIndex].Overflow <> '' then begin
+      TrimmingOptions.granularity := DWRITE_TRIMMING_GRANULARITY_CHARACTER;
+      TrimmingOptions.delimiter := 0;
+      TrimmingOptions.delimiterCount := 0;
 
-  if ATextBlock.Parts[BasePartIndex].Overflow <> '' then begin
-    TrimmingOptions.granularity := DWRITE_TRIMMING_GRANULARITY_CHARACTER;
-    TrimmingOptions.delimiter := 0;
-    TrimmingOptions.delimiterCount := 0;
-
-    CustomTrimmingObject := TWin32CustomTrimmingSign.Create(ATextBlock.Parts[BasePartIndex].Overflow, TextFormat);
-    TextLayout.SetTrimming(@TrimmingOptions, CustomTrimmingObject);
-  end;
-
-  if ApplyIndent then begin
-    IndentSpacer := TWin32ParagraphIndentSpacer.Create(ATextBlock.Parts[BasePartIndex].Indent);
-    IndentRange.startPosition := 0;
-    IndentRange.length := 1;
-    TextLayout.SetInlineObject(IndentSpacer, IndentRange);
-  end;
-
-  TextLayout.QueryInterface(IDWriteTextLayout1, TextLayout1);
-  TextLayout.QueryInterface(IDWriteTextLayout4, TextLayout4);
-
-  for I := 0 to High(Ranges) do begin
-    if Ranges[I].length = 0 then
-      continue;
-
-    TextLayout.SetFontFamilyName(PWideChar(Win32FontName(ATextBlock.Parts[I].Font)), Ranges[I]);
-    TextLayout.SetFontSize(Win32FontSize(ATextBlock.Parts[I].Font), Ranges[I]);
-    TextLayout.SetFontStyle(MapFontStyle(ATextBlock.Parts[I].Font.Style), Ranges[I]);
-
-    ApplyOpenTypeFeatures(GlobalD2DWriteFactory, TextLayout, ATextBlock.Parts[I].Font.Variants, Ranges[I]);
-
-    if (ATextBlock.Parts[I].LetterSpacing <> 0) and Assigned(TextLayout1) then
-      TextLayout1.SetCharacterSpacing(ATextBlock.Parts[I].LetterSpacing, 0, 0, Ranges[I]);
-
-    if Assigned(TextLayout4) then begin
-      AxisValues[0].axisTag := DWRITE_FONT_AXIS_TAG_WEIGHT;
-      AxisValues[0].value := ATextBlock.Parts[I].Font.Weight;
-
-      AxisValues[1].axisTag := DWRITE_FONT_AXIS_TAG_WIDTH;
-      AxisValues[1].value := ATextBlock.Parts[I].Font.Width;
-
-      TextLayout4.SetFontAxisValues(@AxisValues[0], 2, Ranges[I]);
-    end else begin
-      {$R-}
-      TextLayout.SetFontWeight(TDWRITE_FONT_WEIGHT(ATextBlock.Parts[I].Font.Weight), Ranges[I]);
-      {$R+}
+      CustomTrimmingObject := TWin32CustomTrimmingSign.Create(ATextBlock.Parts[BasePartIndex].Overflow, TextFormat);
+      OleCheck(TextLayout.SetTrimming(@TrimmingOptions, CustomTrimmingObject));
     end;
 
-    DecorationEffect := TWin32ElementTextEffect.Create(@ATextBlock.Parts[I], I, @ATextBlock.Selection);
-    TextLayout.SetDrawingEffect(DecorationEffect, Ranges[I]);
+    if ApplyIndent then begin
+      IndentSpacer := TWin32ParagraphIndentSpacer.Create(ATextBlock.Parts[BasePartIndex].Indent);
+      IndentRange.startPosition := 0;
+      IndentRange.length := 1;
+      OleCheck(TextLayout.SetInlineObject(IndentSpacer, IndentRange));
+    end;
+
+    TextLayout.QueryInterface(IDWriteTextLayout1, TextLayout1);
+    TextLayout.QueryInterface(IDWriteTextLayout4, TextLayout4);
+
+    for I := 0 to High(Ranges) do begin
+      if Ranges[I].length = 0 then
+        continue;
+
+      OleCheck(TextLayout.SetFontFamilyName(PWideChar(Win32FontName(ATextBlock.Parts[I].Font)), Ranges[I]));
+      OleCheck(TextLayout.SetFontSize(Win32FontSize(ATextBlock.Parts[I].Font), Ranges[I]));
+      OleCheck(TextLayout.SetFontStyle(MapFontStyle(ATextBlock.Parts[I].Font.Style), Ranges[I]));
+
+      ApplyOpenTypeFeatures(GlobalD2DWriteFactory, TextLayout, ATextBlock.Parts[I].Font.Variants, Ranges[I]);
+
+      if (ATextBlock.Parts[I].LetterSpacing <> 0) and Assigned(TextLayout1) then
+        OleCheck(TextLayout1.SetCharacterSpacing(ATextBlock.Parts[I].LetterSpacing, 0, 0, Ranges[I]));
+
+      if Assigned(TextLayout4) then begin
+        AxisValues[0].axisTag := DWRITE_FONT_AXIS_TAG_WEIGHT;
+        AxisValues[0].value := ATextBlock.Parts[I].Font.Weight;
+
+        AxisValues[1].axisTag := DWRITE_FONT_AXIS_TAG_WIDTH;
+        AxisValues[1].value := ATextBlock.Parts[I].Font.Width;
+
+        OleCheck(TextLayout4.SetFontAxisValues(@AxisValues[0], 2, Ranges[I]));
+      end else begin
+        {$R-}
+        OleCheck(TextLayout.SetFontWeight(TDWRITE_FONT_WEIGHT(ATextBlock.Parts[I].Font.Weight), Ranges[I]));
+        {$R+}
+      end;
+    end;
+    if Cacheable then
+      Win32StoreTextLayout(ATextBlock.Parts[0], FontName, FontSize, TextLayout);
   end;
 
-  DrawX := (ATextBlock.Bounds.Left + ATextBlock.Parts[BasePartIndex].Offset.X) / ScaleX;
-  DrawY := (ATextBlock.Bounds.Top + ATextBlock.Parts[BasePartIndex].Offset.Y) / ScaleY;
+  try
+    for I := 0 to High(Ranges) do begin
+      if Ranges[I].length = 0 then
+        continue;
+      DecorationEffect := TWin32ElementTextEffect.Create(@ATextBlock.Parts[I], I, @ATextBlock.Selection);
+      OleCheck(TextLayout.SetDrawingEffect(DecorationEffect, Ranges[I]));
+    end;
 
-  RubyOffset := Win32FontSize(ATextBlock.Parts[BasePartIndex].Font) * 0.45;
+    DrawX := (ATextBlock.Bounds.Left + ATextBlock.Parts[BasePartIndex].Offset.X) / ScaleX;
+    DrawY := (ATextBlock.Bounds.Top + ATextBlock.Parts[BasePartIndex].Offset.Y) / ScaleY;
 
-  ClipRect := TD2D1_RECT_F.Create(
-    ATextBlock.Bounds.Left / ScaleX - RubyOffset,
-    ATextBlock.Bounds.Top / ScaleY - RubyOffset,
-    ATextBlock.Bounds.Right / ScaleX + RubyOffset,
-    ATextBlock.Bounds.Bottom / ScaleY + RubyOffset
-  );
+    RubyOffset := FontSize * 0.45;
 
-  ARenderTarget.PushAxisAlignedClip(ClipRect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    ClipRect := TD2D1_RECT_F.Create(
+      ATextBlock.Bounds.Left / ScaleX - RubyOffset,
+      ATextBlock.Bounds.Top / ScaleY - RubyOffset,
+      ATextBlock.Bounds.Right / ScaleX + RubyOffset,
+      ATextBlock.Bounds.Bottom / ScaleY + RubyOffset
+    );
 
-  ARenderTarget.GetTransform(OldTransform);
-  if ATextBlock.Parts[BasePartIndex].Angle <> 0 then begin
-    MatTransform := OldTransform;
-    MatTransform.Rotation(ATextBlock.Parts[BasePartIndex].Angle, Point2F(DrawX, DrawY));
-    ARenderTarget.SetTransform(MatTransform);
+    ARenderTarget.PushAxisAlignedClip(ClipRect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    ARenderTarget.GetTransform(OldTransform);
+    try
+      if ATextBlock.Parts[BasePartIndex].Angle <> 0 then begin
+        MatTransform := OldTransform;
+        MatTransform.Rotation(ATextBlock.Parts[BasePartIndex].Angle, Point2F(DrawX, DrawY));
+        ARenderTarget.SetTransform(MatTransform);
+      end;
+
+      OleCheck(ARenderTarget.CreateSolidColorBrush(
+        TopazColorToD2DColor(ATextBlock.Parts[BasePartIndex].Color),
+        nil,
+        ID2D1SolidColorBrush(BaseBrush)
+      ));
+      CustomRenderer := TWin32ElementTextRenderer.Create(
+        GlobalD2DFactory, GlobalD2DWriteFactory, ARenderTarget, BaseBrush
+      );
+      Renderer := CustomRenderer;
+
+      CustomRenderer.RenderSelectionBackgrounds(TextLayout, ATextBlock.Selection, DrawX, DrawY);
+      OleCheck(TextLayout.Draw(ARenderTarget, Renderer, DrawX, DrawY));
+    finally
+      ARenderTarget.SetTransform(OldTransform);
+      ARenderTarget.PopAxisAlignedClip();
+    end;
+  finally
+    if Cacheable then
+      OleCheck(TextLayout.SetDrawingEffect(nil, Ranges[0]));
   end;
-
-  ARenderTarget.CreateSolidColorBrush(
-    TopazColorToD2DColor(ATextBlock.Parts[BasePartIndex].Color),
-    nil,
-    ID2D1SolidColorBrush(BaseBrush)
-  );
-  CustomRenderer := TWin32ElementTextRenderer.Create(
-    GlobalD2DFactory, GlobalD2DWriteFactory, ARenderTarget, BaseBrush
-  );
-  Renderer := CustomRenderer;
-
-  CustomRenderer.RenderSelectionBackgrounds(TextLayout, ATextBlock.Selection, DrawX, DrawY);
-
-  TextLayout.Draw(ARenderTarget, Renderer, DrawX, DrawY);
-
-  if ATextBlock.Parts[BasePartIndex].Angle <> 0 then
-    ARenderTarget.SetTransform(OldTransform);
-
-  ARenderTarget.PopAxisAlignedClip();
 end;
 
 { Window }
@@ -7421,6 +7512,7 @@ type
     D2DTarget: ID2D1Bitmap1;
     BufferWidth, BufferHeight: SizeInt;
     InteractiveResize: Boolean;
+    ResizePrepared: Boolean;
   public
     procedure Init(const AHWND: THandle);
     procedure Done;
@@ -7458,7 +7550,6 @@ begin
 
   GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2DContext);
 
-  // Keep drawn content above GDI; Win32PaintElements clears native child bounds.
   OleCheck(GlobalDCompositionDevice.CreateTargetForHwnd(WindowHandle, True, DCompTarget));
   OleCheck(GlobalDCompositionDevice.CreateVisual(DCompVisual));
 
@@ -7481,6 +7572,7 @@ begin
   BufferWidth := 0;
   BufferHeight := 0;
   InteractiveResize := False;
+  ResizePrepared := False;
 end;
 
 procedure TTopazWin32DXContext.Resize(AWidth, AHeight: SizeInt);
@@ -7490,6 +7582,17 @@ var
 begin
   if (AWidth <= 0) or (AHeight <= 0) or not Assigned(D2DContext) then
     exit;
+
+  if InteractiveResize then begin
+    if AWidth <= BufferWidth then
+      AWidth := BufferWidth
+    else
+      AWidth := ((AWidth + 127) div 128) * 128;
+    if AHeight <= BufferHeight then
+      AHeight := BufferHeight
+    else
+      AHeight := ((AHeight + 127) div 128) * 128;
+  end;
 
   if Assigned(D2DTarget) and (BufferWidth = AWidth) and (BufferHeight = AHeight) then
     exit;
@@ -7516,6 +7619,8 @@ end;
 procedure TTopazWin32DXContext.BeginPaint;
 var
   Client: TRect;
+  DpiX, DpiY: Single;
+  Clip: TD2D1_RECT_F;
 begin
   if not Assigned(D2DContext) then
     exit;
@@ -7525,6 +7630,10 @@ begin
   Resize(Client.Width, Client.Height);
   D2DContext.SetTarget(D2DTarget);
   D2DContext.BeginDraw();
+  D2DContext.GetDpi(DpiX, DpiY);
+  Clip := TD2D1_RECT_F.Create(0, 0, Client.Width * 96 / DpiX,
+    Client.Height * 96 / DpiY);
+  D2DContext.PushAxisAlignedClip(Clip, D2D1_ANTIALIAS_MODE_ALIASED);
   D2DContext.Clear(TopazColorToD2DColor(WindowData^.Color));
 end;
 
@@ -7535,17 +7644,19 @@ begin
   if not Assigned(SwapChain) or not Assigned(D2DContext) then
     exit;
 
-  D2DContext.EndDraw();
+  D2DContext.PopAxisAlignedClip;
+  OleCheck(D2DContext.EndDraw());
   SyncInterval := 0;
   if not InteractiveResize and Assigned(WindowData) and Assigned(WindowData^.Application) and
     (Length(WindowData^.Application^.Windows) > 0) and
     (WindowHandle = WindowData^.Application^.Windows[0]^.Base.Handle) then
     SyncInterval := 1;
-  SwapChain.Present(SyncInterval, 0);
+  OleCheck(SwapChain.Present(SyncInterval, 0));
 end;
 
 const
   WIN_CLICK_TIMER_ID = $CC0CC0CC;
+  WIN_SCROLL_TIMER_ID = $CC0CC0CD;
 
   MONITOR_DEFAULTTONULL = 0;
   MONITOR_DEFAULTTOPRIMARY = 1;
@@ -7689,6 +7800,8 @@ type
     GestureState: TTopazWin32GestureState;
     ClickCount: UInt16;
     LayoutPending: Boolean;
+    ScrollPending: Boolean;
+    CompositionPending: Boolean;
     TaskIDs: array of PtrUInt;
   public
     procedure Init;
@@ -7703,6 +7816,8 @@ begin
   FillChar(GestureState, SizeOf(GestureState), 0);
   ClickCount := 0;
   LayoutPending := False;
+  ScrollPending := False;
+  CompositionPending := False;
   TaskIDs := nil;
 end;
 
@@ -7771,12 +7886,134 @@ begin
   end;
 end;
 
+procedure Win32PrepareResize(AWindow: PTopazUIWindow);
+var
+  DX: ^TTopazWin32DXContext;
+  Monitor: HMONITOR;
+  Info: TMonitorInfo;
+begin
+  DX := @PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.DXContext;
+  if not DX^.InteractiveResize or DX^.ResizePrepared then
+    exit;
+  if Assigned(MonitorFromWindow) and Assigned(GetMonitorInfo) then begin
+    Monitor := MonitorFromWindow(AWindow^.Base.Handle, MONITOR_DEFAULTTONEAREST);
+    if Monitor = 0 then
+      RaiseLastOSError;
+    FillChar(Info, SizeOf(Info), 0);
+    Info.cbSize := SizeOf(Info);
+    if not GetMonitorInfo(Monitor, @Info) then
+      RaiseLastOSError;
+    DX^.Resize(Info.rcMonitor.Width, Info.rcMonitor.Height);
+  end;
+  DX^.ResizePrepared := True;
+end;
+
 procedure Win32FlushWindowLayout(AWindow: PTopazUIWindow);
 begin
   if PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.LayoutPending then begin
     PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.LayoutPending := False;
-    AWindow^.LayoutElements;
+    PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollPending := False;
+    AWindow^.LayoutElements(True);
+  end else if PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollPending then begin
+    PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollPending := False;
+    Win32SyncNativeLayout(AWindow, True);
   end;
+end;
+
+procedure Win32QueueScroll(AWindow: PTopazUIWindow);
+begin
+  if not AWindow^.Base.Initialized or not Assigned(AWindow^.Base.Metadata) then exit;
+  PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollPending := True;
+  if not InvalidateRect(AWindow^.Base.Handle, nil, False) then
+    RaiseLastOSError;
+end;
+
+procedure Win32AnimateScroll(AElement: PTopazUIElement; ADeltaX, ADeltaY: Double);
+var
+  TargetX, TargetY, MaxX, MaxY: Double;
+begin
+  if not Assigned(AElement^.Window) then exit;
+  with AElement^.Properties do begin
+    MaxX := Math.Max(0, ContentWidth - AElement^.Base.Box.Width);
+    if Control = ckListBox then
+      MaxY := Math.Max(0, Length(Items) * LISTBOX_ROW_HEIGHT + 4 - AElement^.Base.Box.Height)
+    else
+      MaxY := Math.Max(0, ContentHeight - AElement^.Base.Box.Height);
+    if ScrollAnimating then begin
+      TargetX := ScrollTargetX;
+      TargetY := ScrollTargetY;
+      if ADeltaX * (TargetX - ScrollX) > 0 then TargetX := ScrollX;
+      if ADeltaY * (TargetY - ScrollY) > 0 then TargetY := ScrollY;
+    end else begin
+      TargetX := ScrollX;
+      TargetY := ScrollY;
+    end;
+    TargetX := Math.Max(0, Math.Min(MaxX, TargetX - ADeltaX));
+    TargetY := Math.Max(0, Math.Min(MaxY, TargetY - ADeltaY));
+    if SetTimer(AElement^.Window^.Base.Handle, WIN_SCROLL_TIMER_ID, 15, nil) = 0 then
+      RaiseLastOSError;
+    ScrollStartX := ScrollX;
+    ScrollStartY := ScrollY;
+    ScrollTargetX := TargetX;
+    ScrollTargetY := TargetY;
+    ScrollStarted := GetTickCount64;
+    ScrollAnimating := True;
+  end;
+end;
+
+procedure Win32AdvanceScroll(AWindow: PTopazUIWindow);
+var
+  Now: QWord;
+  Active, Changed: Boolean;
+  I: SizeInt;
+
+  procedure Walk(E: PTopazUIElement);
+  var
+    Progress, Weight, MaxY: Double;
+    J: SizeInt;
+  begin
+    with E^.Properties do
+      if ScrollAnimating then begin
+        if not Visible or (Style.Display = udNone) or
+          ((Style.Overflow <> ovScroll) and (Control <> ckListBox)) then
+          ScrollAnimating := False
+        else begin
+          Progress := Math.Min(1, (Now - ScrollStarted) / 140);
+          Weight := 1 - Sqr(1 - Progress) * (1 - Progress);
+          ScrollTargetX := Math.Max(0, Math.Min(ScrollTargetX,
+            Math.Max(0, ContentWidth - E^.Base.Box.Width)));
+          if Control = ckListBox then
+            MaxY := Length(Items) * LISTBOX_ROW_HEIGHT + 4 - E^.Base.Box.Height
+          else
+            MaxY := ContentHeight - E^.Base.Box.Height;
+          ScrollTargetY := Math.Max(0, Math.Min(ScrollTargetY, Math.Max(0, MaxY)));
+          ScrollStartX := Math.Max(0, Math.Min(ScrollStartX,
+            Math.Max(0, ContentWidth - E^.Base.Box.Width)));
+          ScrollStartY := Math.Max(0, Math.Min(ScrollStartY, Math.Max(0, MaxY)));
+          ScrollX := ScrollStartX + (ScrollTargetX - ScrollStartX) * Weight;
+          ScrollY := ScrollStartY + (ScrollTargetY - ScrollStartY) * Weight;
+          ScrollAnimating := Progress < 1;
+          Changed := True;
+          Active := Active or ScrollAnimating;
+        end;
+      end;
+    for J := 0 to High(E^.Children) do
+      Walk(E^.Children[J]);
+  end;
+begin
+  Now := GetTickCount64;
+  Active := False;
+  Changed := False;
+  for I := 0 to High(AWindow^.Elements) do Walk(AWindow^.Elements[I]);
+  if Changed then Win32QueueScroll(AWindow);
+  if not Active then KillTimer(AWindow^.Base.Handle, WIN_SCROLL_TIMER_ID);
+end;
+
+function Win32SignedWord(AValue: Word): Integer; inline;
+begin
+  Result := Integer(AValue);
+  if Result >= $8000 then
+    Dec(Result, $10000);
 end;
 
 function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
@@ -7796,6 +8033,7 @@ var
   WPoint: TPoint;
   EventEx: TTopazUIEvent;
   FullExit: Boolean = False;
+  CompositionNeeded: Boolean;
   GsInfo: GESTUREINFO;
   ParentHWND: HWND;
   TiPointersCount: UINT32 = 100;
@@ -7868,7 +8106,28 @@ begin
     WM_FONTCHANGE, WM_SETTINGCHANGE: if Assigned(Self) then begin
       Win32SystemFontValid := False;
       Win32ClearTextMeasurements;
+      Win32ClearTextLayouts;
       Self^.LayoutElements;
+    end;
+    WM_MEASUREITEM:
+      if Win32MeasureMenu(ALParam) then exit(1)
+      else if (ALParam <> 0) and (PMeasureItemStruct(ALParam)^.CtlType = ODT_COMBOBOX) then begin
+        PMeasureItemStruct(ALParam)^.itemHeight := GetSystemMetrics(SM_CYMENUSIZE);
+        exit(1);
+      end;
+    WM_DRAWITEM:
+      if Win32DrawMenu(ALParam) or Win32DrawComboItem(ALParam) then
+        exit(1);
+    WM_PRINTCLIENT: if Assigned(Self) and (Win32CaptureBackground >= 0) then begin
+      Win32EraseBackground(Self, HDC(AWParam));
+      exit(0);
+    end;
+    WM_NOTIFY: if Assigned(Self) then begin
+      if Win32ElementNotifyHeader(Self, ALParam) then
+        if Win32NotificationCode(PNMHDR(ALParam)^.code) = UDN_DELTAPOS then
+          exit(1)
+        else
+          exit(0);
     end;
     WM_COMMAND: if Assigned(Self) then begin
       if ALParam <> 0 then
@@ -7891,8 +8150,10 @@ begin
             PTopazWin32WindowMetadata(Self^.Base.Metadata)^.TaskIDs[i]);
         except
           on E: Exception do
-            MessageBoxW(AHandle, PWideChar(UTF8Decode(E.Message)),
-              'Topaz application task', MB_OK or MB_ICONERROR);
+            if not Self^.Application^.ReportError(UTF8Decode(E.Message),
+              'Application task', UTF8Decode(E.ClassName)) then
+              MessageBoxW(AHandle, PWideChar(UTF8Decode(E.Message)),
+                'Topaz application task', MB_OK or MB_ICONERROR);
         end;
         exit(0);
       end;
@@ -7903,6 +8164,9 @@ begin
     end;
     WM_CTLCOLORSTATIC, WM_CTLCOLORBTN: if Assigned(Self) then
       exit(Win32ControlColor(Self, HDC(AWParam), HWND(ALParam)));
+    WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSCROLLBAR:
+      if Assigned(Self) and (weDark in Self^.Effects) then
+        exit(Win32ControlColor(Self, HDC(AWParam), HWND(ALParam)));
     WM_KEYDOWN, WM_SYSKEYDOWN: if Assigned(Self) then begin
       if Win32MenuShortcut(Self, AWParam) then
         exit(0);
@@ -7920,31 +8184,37 @@ begin
     end;
     WM_RBUTTONDOWN: if Assigned(Self) then begin
       SetFocus(AHandle);
-      Win32RouteMouse(Self, uieMouseDown, 2, 1, SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+      Win32RouteMouse(Self, uieMouseDown, 2, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
     end;
     WM_RBUTTONUP: if Assigned(Self) then begin
-      Win32RouteMouse(Self, uieMouseUp, 2, 1, SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
-      Win32RouteMouse(Self, uieContextMenu, 2, 1, SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+      Win32RouteMouse(Self, uieMouseUp, 2, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
+      Win32RouteMouse(Self, uieContextMenu, 2, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
     end;
     WM_LBUTTONUP: if Assigned(Self) then begin
       if GetCapture = AHandle then
         ReleaseCapture;
 
-      Win32RouteMouse(Self, uieMouseUp, 1, 1, SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+      Win32RouteMouse(Self, uieMouseUp, 1, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
     end;
     WM_MOUSEWHEEL, WM_MOUSEHWHEEL: if Assigned(Self) then begin
-      WPoint := TPoint.Create(SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+      WPoint := TPoint.Create(Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
       ScreenToClient(AHandle, WPoint);
 
       if AMessage = WM_MOUSEWHEEL then
-        Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, 0, SmallInt(HIWORD(AWParam)) / 120 * 40)
+        Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, 0, Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * 40)
       else
-        Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, -(SmallInt(HIWORD(AWParam)) / 120 * 40), 0);
+        Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, -(Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * 40), 0);
     end;
     WM_PAINT: if Assigned(Self) then begin
+      CompositionNeeded := PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ScrollPending;
       Win32FlushWindowLayout(Self);
+      CompositionNeeded := CompositionNeeded or
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.CompositionPending;
       HD := BeginPaint(AHandle, PStruct{%H-});
       try
+        if IsRectEmpty(PStruct.rcPaint) and not CompositionNeeded then exit(0);
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.CompositionPending := False;
+        Win32PaintScrolledControls(Self);
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.BeginPaint;
         try
           Self^.Base.SendEvent(TTopazUIEvent.Create(uiePaint, Self));
@@ -8026,7 +8296,7 @@ begin
       Self^.Base.SendEvent(EventEx);
 
       if AMessage = WM_MOUSEMOVE then
-        Win32RouteMouse(Self, uieMouseMove, 0, 0, SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+        Win32RouteMouse(Self, uieMouseMove, 0, 0, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
       // InvalidateRect(AHandle, nil, False);
     end;
     WM_NCACTIVATE: begin
@@ -8059,14 +8329,17 @@ begin
       EventEx.LocalOrigin := EventEx.GlobalOrigin;
       Self^.Base.SendEvent(EventEx);
     end;
-    WM_ENTERSIZEMOVE: if Assigned(Self) then
+    WM_ENTERSIZEMOVE: if Assigned(Self) then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize := True;
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.ResizePrepared := False;
+    end;
     WM_EXITSIZEMOVE: if Assigned(Self) then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize := False;
       Win32FlushWindowLayout(Self);
       InvalidateRect(AHandle, nil, False);
     end;
     WM_SIZING: if Assigned(Self) then begin
+      Win32PrepareResize(Self);
       EventEx := TTopazUIEvent.Create(uieResizing, Self);
       EventEx.Dimensions := TPoint.Create(Self^.Base.Box.Width, Self^.Base.Box.Height);
       Self^.Base.SendEvent(EventEx);
@@ -8085,7 +8358,7 @@ begin
       if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize then
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.LayoutPending := True
       else
-        Self^.LayoutElements;
+        Self^.LayoutElements(True);
     end;
     WM_LBUTTONDOWN: begin
       if Assigned(Self) then begin
@@ -8101,12 +8374,16 @@ begin
         SetFocus(AHandle);
         SetCapture(AHandle);
         Win32RouteMouse(Self, uieMouseDown, 1, PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount,
-          SmallInt(LOWORD(ALParam)), SmallInt(HIWORD(ALParam)));
+          Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
       end;
 
 
     end;
     WM_TIMER: begin
+      if (AWParam = WIN_SCROLL_TIMER_ID) and Assigned(Self) then begin
+        Win32AdvanceScroll(Self);
+        exit(0);
+      end;
       if AWParam = WIN_CLICK_TIMER_ID then begin
         KillTimer(AHandle, WIN_CLICK_TIMER_ID);
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount := 0;
@@ -8255,8 +8532,10 @@ begin
         App^.ExecuteTask(AWParam);
       except
         on E: Exception do
-          MessageBoxW(AHandle, PWideChar(UTF8Decode(E.Message)),
-            'Topaz application task', MB_OK or MB_ICONERROR);
+          if not App^.ReportError(UTF8Decode(E.Message),
+            'Application task', UTF8Decode(E.ClassName)) then
+            MessageBoxW(AHandle, PWideChar(UTF8Decode(E.Message)),
+              'Topaz application task', MB_OK or MB_ICONERROR);
       end;
     exit(0);
   end;
@@ -8392,6 +8671,7 @@ begin
 
   InitUSER32;
   InitDwmLibrary;
+  OleCheck(TopazBufferedPaintInit);
   InitCC;
   InitWNDCLS;
   InitDirectX;
@@ -8402,6 +8682,7 @@ begin
   Win32SystemFontName := '';
   Win32SystemFontValid := False;
   Win32ClearTextMeasurements;
+  Win32ClearTextLayouts;
   Win32WICFactory := nil;
   if Win32CtlBrush <> 0 then begin
     DeleteObject(Win32CtlBrush);
@@ -8419,6 +8700,7 @@ begin
   UnregisterClassW(TOPAZ_WND_CLASS_NAME, HINSTANCE);
   UnregisterClassW(TOPAZ_TASK_WINDOW_CLASS, HINSTANCE);
 
+  TopazBufferedPaintUnInit;
   CoUninitialize;
 end;
 
@@ -8547,6 +8829,10 @@ begin
 
   DestroyWindow(Base.Handle);
   Base.Handle := 0;
+  if IconHandle <> nil then DestroyIcon(HICON(PtrUInt(IconHandle)));
+  IconHandle := nil;
+  if IconImage <> nil then IconImage.ReleaseReference;
+  IconImage := nil;
   PTopazWin32WindowMetadata(Base.Metadata)^.Done;
   Dispose(PTopazWin32WindowMetadata(Base.Metadata));
   Base.Metadata := nil;
@@ -8644,8 +8930,8 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     if not Assigned(DwmSetWindowAttribute) then
       exit;
 
-    if weBlur in Effects then
-      TbColor := $FFFFFFFE
+    if (weBlur in Effects) or (weBackdrop in Effects) or (weDark in Effects) then
+      TbColor := $FFFFFFFF
     else
       TbColor := TopazToColorRef(Titlebar.Color);
 
@@ -8671,47 +8957,60 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     DWMWA_SYSTEMBACKDROP_TYPE = 38;
     CS_DROPSHADOW = $00020000;
-    DWMWCP_ROUND: Byte = 2;
-    DARK_BOOL: Boolean = True;
-    ANIM_BOOL: Boolean = True;
-    FULL_MARGINS: TMargins = (cxLeftWidth: -1; cxRightWidth: -1; cyTopHeight: -1; cyBottomHeight: -1);
+    DWMWCP_ROUND: DWORD = 2;
+    FullMargins: TMargins = (cxLeftWidth: -1; cxRightWidth: -1;
+      cyTopHeight: -1; cyBottomHeight: -1);
   var
-    BACKDROP_VALUE: Int32 = 4;
-    HostBrush: Boolean;
+    BackdropValue: DWORD;
+    DarkMode, NoAnimations, HostBrush: BOOL;
+    Margins: TMargins;
     ShadowClsl, ExStyle: LONG_PTR;
   begin
     if not Assigned(DwmSetWindowAttribute) then
       exit;
 
-    if weDark in Effects then
-      DwmSetWindowAttribute(Base.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, @DARK_BOOL, SizeOf(DARK_BOOL));
+    DarkMode := weDark in Effects;
+    DwmSetWindowAttribute(Base.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, @DarkMode, SizeOf(DarkMode));
 
-    HostBrush := weBlur in Effects;
+    HostBrush := (weBlur in Effects) or (weBackdrop in Effects);
     DwmSetWindowAttribute(Base.Handle, DWMWA_USE_HOSTBACKDROPBRUSH, @HostBrush, SizeOf(HostBrush));
 
+    BackdropValue := 1;
     if HostBrush then begin
-      if weBackdrop in Effects then
-        BACKDROP_VALUE := 3;
-      DwmExtendFrameIntoClientArea(Base.Handle, @FULL_MARGINS);
-      DwmSetWindowAttribute(Base.Handle, DWMWA_SYSTEMBACKDROP_TYPE, @BACKDROP_VALUE, SizeOf(BACKDROP_VALUE));
+      BackdropValue := 4;
+      if weBackdrop in Effects then BackdropValue := 3;
     end;
+    Margins.cxLeftWidth := ScaleValue(Base.Box.Padding.Left);
+    Margins.cyTopHeight := ScaleValue(Base.Box.Padding.Top);
+    Margins.cxRightWidth := ScaleValue(Base.Box.Padding.Right);
+    Margins.cyBottomHeight := ScaleValue(Base.Box.Padding.Bottom);
+    // Native HWNDs repair their GDI alpha before composition over this material.
+    if Win32WindowUsesGlass(@Self) then Margins := FullMargins;
+    DwmSetWindowAttribute(Base.Handle, DWMWA_SYSTEMBACKDROP_TYPE, @BackdropValue, SizeOf(BackdropValue));
+    if Assigned(DwmExtendFrameIntoClientArea) then
+      DwmExtendFrameIntoClientArea(Base.Handle, @Margins);
 
     DwmSetWindowAttribute(Base.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, @DWMWCP_ROUND, SizeOf(DWMWCP_ROUND));
 
-    ANIM_BOOL := weNoAnimations in Effects;
-    DwmSetWindowAttribute(Base.Handle, DWMWA_TRANSITIONS_FORCEDISABLED, @ANIM_BOOL, SizeOf(ANIM_BOOL));
+    NoAnimations := weNoAnimations in Effects;
+    DwmSetWindowAttribute(Base.Handle, DWMWA_TRANSITIONS_FORCEDISABLED, @NoAnimations, SizeOf(NoAnimations));
 
     ShadowClsl := GetClassLongPtrW(Base.Handle, GCL_STYLE);
-    if (weShadow in Effects) and (Border.Style = wbsPlain) and ((ShadowClsl and CS_DROPSHADOW) = 0) then
-      SetClassLongPtrW(Base.Handle, GCL_STYLE, ShadowClsl or CS_DROPSHADOW)
+    if (weShadow in Effects) and (Border.Style = wbsPlain) then begin
+      if (ShadowClsl and CS_DROPSHADOW) = 0 then
+        SetClassLongPtrW(Base.Handle, GCL_STYLE, ShadowClsl or CS_DROPSHADOW);
+    end
     else if (ShadowClsl and CS_DROPSHADOW) <> 0 then
       SetClassLongPtrW(Base.Handle, GCL_STYLE, ShadowClsl and not CS_DROPSHADOW);
 
     ExStyle := GetWindowLongPtrW(Base.Handle, GWL_EXSTYLE);
     if weTaskbarInvisible in Effects then
-      SetWindowLongPtrW(Base.Handle, GWL_EXSTYLE, ExStyle and not WS_EX_APPWINDOW)
+      SetWindowLongPtrW(Base.Handle, GWL_EXSTYLE,
+        (ExStyle and not WS_EX_APPWINDOW) or WS_EX_TOOLWINDOW)
     else
-     SetWindowLongPtrW(Base.Handle, GWL_EXSTYLE, ExStyle or WS_EX_APPWINDOW);
+      SetWindowLongPtrW(Base.Handle, GWL_EXSTYLE,
+        (ExStyle and not WS_EX_TOOLWINDOW) or WS_EX_APPWINDOW or
+        (TOPAZ_WND_BORDER_EX_STYLES[Border.Style] and WS_EX_TOOLWINDOW));
 
     WindowFrameChanged(Base.Handle);
   end;
@@ -8773,7 +9072,18 @@ begin
   if wupTopmost in AParts then
     UpdateTopmost;
 
-  UpdateEffects;
+  if [wupEffects, wupColor, wupBorderStyle, wupBoxPadding] * AParts <> [] then begin
+    UpdateEffects;
+    UpdateTitlebarColor;
+    if wupEffects in AParts then begin
+      Win32RefreshNativeFonts(@Self);
+      Win32RefreshNativeThemes(@Self);
+      MainMenu.Rebuild;
+    end;
+    if not RedrawWindow(Base.Handle, nil, 0,
+      RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_ALLCHILDREN) then
+      RaiseLastOSError;
+  end;
 
   if wupOpacity in AParts then
     UpdateOpacity;
@@ -8879,12 +9189,14 @@ var
   DHandle: HWND;
   Session: TGUID;
 begin
+  FReportingError := False;
   Animations := TTopazUIAnimationManager.Create;
   FLanguage := 'en';
   FTranslations := nil;
   FLanguageWarning := '';
   FIcon := '';
   FIconHandle := nil;
+  FIconImage := nil;
   FTasks := nil;
   FNextTaskID := 0;
   FDefaultIconHandle := nil;
@@ -8922,11 +9234,14 @@ begin
     MainMenu.Done;
     Animations.Free;
     ClearWindows;
+    Handlers.Clear;
     DestroyWindow(Handle);
     if Assigned(FIconHandle) then begin
       DestroyIcon(HICON(PtrUInt(FIconHandle)));
       FIconHandle := nil;
     end;
+    if FIconImage <> nil then FIconImage.ReleaseReference;
+    FIconImage := nil;
   end;
 end;
 
@@ -8940,26 +9255,55 @@ end;
 
 procedure TTopazUIApplication.SetIcon(const AValue: UnicodeString);
 var
+  Image: TTopazUIImageResource;
+begin
+  Image := nil;
+  if AValue <> '' then Image := TTopazUIImageResource.Create(AValue);
+  try
+    SetIconImage(Image);
+    FIcon := AValue;
+  finally
+    if Image <> nil then Image.ReleaseReference;
+  end;
+end;
+
+procedure TTopazUIApplication.SetIconImage(AImage: TTopazUIImageResource);
+var
   NewIcon, OldIcon: HICON;
   I: SizeInt;
 begin
   NewIcon := 0;
-  if AValue <> '' then begin
-    NewIcon := HICON(LoadImageW(0, PWideChar(ExpandFileName(AValue)), IMAGE_ICON,
-      0, 0, LR_LOADFROMFILE or LR_DEFAULTSIZE));
-    if NewIcon = 0 then
-      raise EReadError.Create('Cannot load application icon (expected .ico): ' +
-        UTF8Encode(AValue) + '. ' + SysErrorMessage(GetLastError));
-  end;
-
+  if AImage <> nil then NewIcon := Win32ImageIcon(AImage.Handle);
+  if AImage <> nil then AImage.AddReference;
   OldIcon := HICON(PtrUInt(FIconHandle));
   Win32ApplyApplicationIcon(Handle, NewIcon);
   for I := 0 to High(Windows) do
-    Win32ApplyApplicationIcon(Windows[I]^.Base.Handle, NewIcon);
+    if Windows[I]^.IconImage = nil then
+      Win32ApplyApplicationIcon(Windows[I]^.Base.Handle, NewIcon);
+  if FIconImage <> nil then FIconImage.ReleaseReference;
+  FIconImage := AImage;
   FIconHandle := Pointer(PtrUInt(NewIcon));
-  FIcon := AValue;
+  FIcon := '';
+  if AImage <> nil then FIcon := AImage.FileName;
   if OldIcon <> 0 then
     DestroyIcon(OldIcon);
+end;
+
+procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIImageResource);
+var
+  NewIcon, OldIcon: HICON;
+begin
+  NewIcon := 0;
+  if AImage <> nil then NewIcon := Win32ImageIcon(AImage.Handle);
+  OldIcon := HICON(PtrUInt(IconHandle));
+  IconHandle := Pointer(PtrUInt(NewIcon));
+  if (NewIcon = 0) and Assigned(Application) then
+    NewIcon := HICON(PtrUInt(Application^.FIconHandle));
+  Win32ApplyApplicationIcon(Base.Handle, NewIcon);
+  if AImage <> nil then AImage.AddReference;
+  if IconImage <> nil then IconImage.ReleaseReference;
+  IconImage := AImage;
+  if OldIcon <> 0 then DestroyIcon(OldIcon);
 end;
 
 procedure TTopazUIApplication.Run;

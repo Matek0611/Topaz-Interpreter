@@ -330,6 +330,8 @@ type
       var AState: TTopazXEmitterState);
     procedure AnalyzeIfStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
+    procedure AnalyzeCaseStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
     procedure AnalyzeWhileStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     procedure AnalyzeRepeatStatement(const AStmt: TTopazStatement;
@@ -4621,10 +4623,11 @@ end;
 function TTopazXEmitter.AnalyzeCallExpression(const AExpr: TTopazExpression;
   var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
 var
-  i, j, LPos, CLen: SizeInt;
+  i, j, CLen: SizeInt;
   VirtualCode, VirtualCodeEx: TTopazXVirtualCode;
   Expr: TTopazExpression;
   SelfValue: TTopazXEmitterExpressionResult;
+  IndexedValue: TTopazXEmitterExpressionResult;
   SelfArgument: TTopazXVirtualCode;
   DEx: UInt8;
   SelfPushed: Boolean = False;
@@ -4633,16 +4636,23 @@ begin
     raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secMaxArguments, [TOPAZ_ARGUMENTS_COUNT]);
 
   if TTopazCallExpression(AExpr).ArrayStyled then begin
+    AState.PushStoredAsArgument(False);
+    IndexedValue := AnalyzeExpression(TTopazCallExpression(AExpr).Callee, AState);
+    AState.PopStoredAsArgument;
     VirtualCodeEx.Reset;
     VirtualCodeEx.Instruction := viMov;
     VirtualCodeEx.Modes[msDestination] := rmRegister;
     VirtualCodeEx.Destination := GetAvailableRegistry(TTopazCallExpression(AExpr).Callee, AState);
+    VirtualCodeEx.Source.First := IndexedValue.Value;
+    VirtualCodeEx.Modes[msFirstSource] := IndexedValue.Mode;
     VirtualCodeEx.StoredAsArgument := true;
     AState.AddVirtualCode(VirtualCodeEx);
-    LPos := High(AState.Code);
+    IndexedValue.Value := VirtualCodeEx.Destination;
+    IndexedValue.Mode := rmRegister;
   end;
 
-  if TTopazCallExpression(AExpr).Callee.Kind = ekRetrieve then begin
+  if not TTopazCallExpression(AExpr).ArrayStyled and
+    (TTopazCallExpression(AExpr).Callee.Kind = ekRetrieve) then begin
     AState.PushStoredAsArgument(True);
     SelfValue := AnalyzeExpression(TTopazRetrieveExpression(TTopazCallExpression(AExpr).Callee).Element, AState);
     AState.PopStoredAsArgument;
@@ -4753,7 +4763,10 @@ begin
     else
       Instruction := viCall;
 
-    if SelfPushed then begin
+    if TTopazCallExpression(AExpr).ArrayStyled then begin
+      Source.First := IndexedValue.Value;
+      Modes[msFirstSource] := IndexedValue.Mode;
+    end else if SelfPushed then begin
       Expr := TTopazCallExpression(AExpr).Callee;
       VirtualCodeEx.Reset;
       if TTopazRetrieveExpression(Expr).Element.Kind = ekSelf then
@@ -4787,11 +4800,6 @@ begin
     Modes[msSecondSource] := rmImmediate;
     Destination := GetAvailableRegistry(AExpr, AState);
     Modes[msDestination] := rmRegister;
-
-    if Instruction = viMapCall then begin
-      AState.Code[LPos].Modes[msFirstSource] := Modes[msFirstSource];
-      AState.Code[LPos].Source.First := Source.First;
-    end;
   end;
 
   UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
@@ -5212,6 +5220,80 @@ begin
 
   if IsTrueCondition and (EndPos > -1) then
     AState.Code[EndPos].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+end;
+
+procedure TTopazXEmitter.AnalyzeCaseStatement(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState);
+var
+  S: TTopazCaseStatement;
+  Labels: TTopazPackExpression;
+  Value, LabelValue: TTopazXEmitterExpressionResult;
+  Code: TTopazXVirtualCode;
+  Selector, Comparison: UInt32;
+  I, J, NextCase, BodyPos: SizeInt;
+  Matches, Exits: array of SizeInt;
+begin
+  S := TTopazCaseStatement(AStmt);
+  AState.PushStoredAsArgument(False);
+  try
+    Value := AnalyzeExpression(S.Value, AState);
+    Selector := GetAvailableRegistry(S, AState);
+    Comparison := GetAvailableRegistry(S, AState);
+    Code.Reset;
+    Code.Instruction := viMov;
+    Code.Destination := Selector;
+    Code.Modes[msDestination] := rmRegister;
+    Code.Source.First := Value.Value;
+    Code.Modes[msFirstSource] := Value.Mode;
+    UpdateVirtualCodeBreakpoint(Code, S);
+    AState.AddVirtualCode(Code);
+    Exits := nil;
+    for I := 0 to S.Cases.Count - 1 do begin
+      Labels := TTopazPackExpression(S.Cases[I].Conditions);
+      Matches := nil;
+      for J := 0 to Labels.Elements.Size - 1 do begin
+        LabelValue := AnalyzeExpression(Labels.Elements[J], AState);
+        Code.Reset;
+        Code.Instruction := viEq;
+        Code.Destination := Comparison;
+        Code.Modes[msDestination] := rmRegister;
+        Code.Source.First := Selector;
+        Code.Modes[msFirstSource] := rmRegister;
+        Code.Source.Second := LabelValue.Value;
+        Code.Modes[msSecondSource] := LabelValue.Mode;
+        AState.AddVirtualCode(Code);
+        Code.Reset;
+        Code.Instruction := viTest;
+        Code.Source.First := Comparison;
+        Code.Modes[msFirstSource] := rmRegister;
+        AState.AddVirtualCode(Code);
+        Code.Reset;
+        Code.Instruction := viJumpT;
+        Insert(Length(AState.Code), Matches, Length(Matches));
+        AState.AddVirtualCode(Code);
+      end;
+      Code.Reset;
+      Code.Instruction := viJump;
+      NextCase := Length(AState.Code);
+      AState.AddVirtualCode(Code);
+      BodyPos := Length(AState.Code);
+      for J := 0 to High(Matches) do
+        AState.Code[Matches[J]].Source.Immediate := BodyPos - AState.JumpOffset;
+      if Assigned(S.Cases[I].Statement) then
+        AnalyzeStatement(S.Cases[I].Statement, AState);
+      Code.Reset;
+      Code.Instruction := viJump;
+      Insert(Length(AState.Code), Exits, Length(Exits));
+      AState.AddVirtualCode(Code);
+      AState.Code[NextCase].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+    end;
+    if Assigned(S.DefaultCase) and Assigned(S.DefaultCase.Statement) then
+      AnalyzeStatement(S.DefaultCase.Statement, AState);
+    for I := 0 to High(Exits) do
+      AState.Code[Exits[I]].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+  finally
+    AState.PopStoredAsArgument;
+  end;
 end;
 
 procedure TTopazXEmitter.AnalyzeWhileStatement(const AStmt: TTopazStatement;
@@ -6926,6 +7008,7 @@ begin
   FStatementAnalysisTable[skExit] := @AnalyzeReturnStatement;
   FStatementAnalysisTable[skYield] := @AnalyzeYieldStatement;
   FStatementAnalysisTable[skIf] := @AnalyzeIfStatement;
+  FStatementAnalysisTable[skCase] := @AnalyzeCaseStatement;
   FStatementAnalysisTable[skWhile] := @AnalyzeWhileStatement;
   FStatementAnalysisTable[skRepeat] := @AnalyzeRepeatStatement;
   FStatementAnalysisTable[skTryFinally] := @AnalyzeTryStatement;

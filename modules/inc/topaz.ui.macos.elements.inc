@@ -435,6 +435,13 @@ var
   Img: NSImage;
 begin
   Img := NSImage.alloc.initWithContentsOfFile(UnicodeStringToNSString(AFileName));
+  if not Assigned(Img) then
+    raise EReadError.CreateFmt('Cannot decode image "%s" using macOS image codecs.',
+      [UTF8Encode(AFileName)]);
+  if not Img.isValid then begin
+    Img.release;
+    raise EReadError.CreateFmt('Invalid or unsupported image "%s".', [UTF8Encode(AFileName)]);
+  end;
   Result := Img;
 end;
 
@@ -669,17 +676,54 @@ end;
 
 type
 
+  TTopazCocoaImageCell = objcclass(NSTextFieldCell)
+  public
+    ItemImage: NSImage;
+    procedure drawWithFrame_inView(cellFrame: NSRect; controlView: NSView);
+      message 'drawWithFrame:inView:'; override;
+  end;
+
   { TTopazCocoaActionTarget }
 
   TTopazCocoaActionTarget = objcclass(NSObject)
   public
     ElementPtr: Pointer;
+    Updating, Multiline, Password, NativeBorder: Boolean;
+    ListItems: NSMutableArray;
+    ModelRevision: UInt64;
+    DisplayRows: NSMutableArray;
+    NodeItems: NSMutableArray;
+    SpinField: NSTextField;
+    Stepper: NSStepper;
   public
     procedure activated(sender: id); message 'activated:';
     procedure tabView_didSelectTabViewItem(tabView: NSTabView; tabViewItem: NSTabViewItem); message 'tabView:didSelectTabViewItem:';
     procedure controlTextDidBeginEditing(obj: NSNotification); override;
     procedure controlTextDidChange(obj: NSNotification); override;
     procedure controlTextDidEndEditing(obj: NSNotification); override;
+    procedure textDidBeginEditing(obj: NSNotification); message 'textDidBeginEditing:';
+    procedure textDidChange(obj: NSNotification); message 'textDidChange:';
+    procedure textDidEndEditing(obj: NSNotification); message 'textDidEndEditing:';
+    function numberOfRowsInTableView(tableView: NSTableView): NSInteger; message 'numberOfRowsInTableView:';
+    function tableView_objectValueForTableColumn_row(tableView: NSTableView;
+      tableColumn: NSTableColumn; row: NSInteger): id; message 'tableView:objectValueForTableColumn:row:';
+    procedure tableViewSelectionDidChange(obj: NSNotification); message 'tableViewSelectionDidChange:';
+    function tableView_shouldSelectRow(tableView: NSTableView; row: NSInteger): ObjCBOOL; message 'tableView:shouldSelectRow:';
+    function tableView_isGroupRow(tableView: NSTableView; row: NSInteger): ObjCBOOL; message 'tableView:isGroupRow:';
+    procedure tableView_willDisplayCell_forTableColumn_row(tableView: NSTableView;
+      cell: id; tableColumn: NSTableColumn; row: NSInteger);
+      message 'tableView:willDisplayCell:forTableColumn:row:';
+    procedure outlineView_willDisplayCell_forTableColumn_item(outlineView: NSOutlineView;
+      cell: id; tableColumn: NSTableColumn; item: id);
+      message 'outlineView:willDisplayCell:forTableColumn:item:';
+    function outlineView_numberOfChildrenOfItem(outlineView: NSOutlineView; item: id): NSInteger; message 'outlineView:numberOfChildrenOfItem:';
+    function outlineView_child_ofItem(outlineView: NSOutlineView; index: NSInteger; item: id): id; message 'outlineView:child:ofItem:';
+    function outlineView_isItemExpandable(outlineView: NSOutlineView; item: id): ObjCBOOL; message 'outlineView:isItemExpandable:';
+    function outlineView_objectValueForTableColumn_byItem(outlineView: NSOutlineView; tableColumn: NSTableColumn; item: id): id; message 'outlineView:objectValueForTableColumn:byItem:';
+    function outlineView_shouldSelectItem(outlineView: NSOutlineView; item: id): ObjCBOOL; message 'outlineView:shouldSelectItem:';
+    procedure outlineViewSelectionDidChange(obj: NSNotification); message 'outlineViewSelectionDidChange:';
+    procedure outlineViewItemDidExpand(obj: NSNotification); message 'outlineViewItemDidExpand:';
+    procedure outlineViewItemDidCollapse(obj: NSNotification); message 'outlineViewItemDidCollapse:';
   end;
 
   TTopazCocoaButtonView = objcclass(NSButton)
@@ -712,6 +756,17 @@ type
     ElementPtr: Pointer;
   public
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
+  end;
+
+  TTopazCocoaComboItemView = objcclass(NSView)
+  public
+    ElementPtr: Pointer;
+    ItemIndex: NSInteger;
+    Highlighted: Boolean;
+    procedure drawRect(dirtyRect: NSRect); override;
+    procedure mouseEntered(event: NSEvent); override;
+    procedure mouseExited(event: NSEvent); override;
+    procedure mouseUp(event: NSEvent); override;
   end;
 
   TTopazCocoaSliderView = objcclass(NSSlider)
@@ -865,10 +920,98 @@ begin
     inherited drawRect(dirtyRect);
 end;
 
+procedure CocoaDrawComboItem(E: PTopazUIElement; Index: NSInteger;
+  Selected: Boolean; const Frame: NSRect; Height: Double);
+var
+  Canvas: TTopazUIElementCanvas;
+  Ev: TTopazUIEvent;
+  Attrs: NSMutableDictionary;
+  Text: NSAttributedString;
+begin
+  if (E = nil) or (Index < 0) or (Index >= Length(E^.Properties.Items)) then exit;
+  NSGraphicsContext.currentContext.saveGraphicsState;
+  try
+    if Selected then NSColor.selectedMenuItemColor.setFill
+    else NSColor.controlBackgroundColor.setFill;
+    NSRectFill(Frame);
+    Attrs := NSMutableDictionary.dictionary;
+    Attrs.setObject_forKey(NSFont.systemFontOfSize(0), NSFontAttributeName);
+    if Selected then
+      Attrs.setObject_forKey(NSColor.selectedMenuItemTextColor, NSForegroundColorAttributeName)
+    else
+      Attrs.setObject_forKey(NSColor.controlTextColor, NSForegroundColorAttributeName);
+    Text := NSAttributedString.alloc.initWithString_attributes(
+      UnicodeStringToNSString(E^.Properties.Items[Index]), Attrs);
+    try
+      Text.drawInRect(NSMakeRect(Frame.origin.x + 4, Frame.origin.y + 3,
+        Math.Max(0, Frame.size.width - 8), Frame.size.height - 4));
+    finally
+      Text.release;
+    end;
+    if E^.Base.Handlers.Has('drawitem') then begin
+      CocoaBeginCanvas(Height, E^.Window, Canvas);
+      try
+        Canvas.Translate(Frame.origin.x, Height - Frame.origin.y - Frame.size.height);
+        Canvas.Width := Frame.size.width;
+        Canvas.Height := Frame.size.height;
+        Canvas.ClipRect(TTopazUIRect.Create(0, 0, Canvas.Width, Canvas.Height));
+        Ev := TTopazUIEvent.Create(uieDrawItem, E);
+        Ev.DrawCanvas := @Canvas;
+        Ev.ItemIndex := Index;
+        Ev.ItemSelected := Selected;
+        Ev.Dimensions := Point(Round(Canvas.Width), Round(Canvas.Height));
+        Ev.Text := E^.Properties.Items[Index];
+        E^.Dispatch(@Ev);
+      finally
+        CocoaEndCanvas(Canvas);
+      end;
+    end;
+  finally
+    NSGraphicsContext.currentContext.restoreGraphicsState;
+  end;
+end;
+
+procedure TTopazCocoaComboItemView.drawRect(dirtyRect: NSRect);
+begin
+  CocoaDrawComboItem(ElementPtr, ItemIndex, Highlighted, bounds, bounds.size.height);
+end;
+
+procedure TTopazCocoaComboItemView.mouseEntered(event: NSEvent);
+begin
+  Highlighted := True;
+  setNeedsDisplay_(True);
+end;
+
+procedure TTopazCocoaComboItemView.mouseExited(event: NSEvent);
+begin
+  Highlighted := False;
+  setNeedsDisplay_(True);
+end;
+
+procedure TTopazCocoaComboItemView.mouseUp(event: NSEvent);
+var
+  E: PTopazUIElement;
+  Popup: NSPopUpButton;
+begin
+  E := ElementPtr;
+  if (E = nil) or not E^.Properties.Enabled then exit;
+  Popup := NSPopUpButton(E^.Base.Handle);
+  Popup.selectItemAtIndex(ItemIndex);
+  Popup.menu.cancelTracking;
+  TTopazCocoaActionTarget(E^.Base.Metadata).activated(Popup);
+end;
+
 procedure TTopazCocoaPopUpView.drawRect(dirtyRect: NSRect);
+var
+  E: PTopazUIElement;
 begin
   if not CocoaNativePaint(Self, ElementPtr, dirtyRect) then
     inherited drawRect(dirtyRect);
+  E := ElementPtr;
+  if Assigned(E) and E^.Properties.OwnerDraw then
+    CocoaDrawComboItem(E, indexOfSelectedItem, False,
+      NSMakeRect(4, 3, Math.Max(0, bounds.size.width - 26), Math.Max(0, bounds.size.height - 6)),
+      bounds.size.height);
 end;
 
 procedure TTopazCocoaSliderView.drawRect(dirtyRect: NSRect);
@@ -894,9 +1037,12 @@ begin
     if not Cur^.Properties.Visible or (Cur^.Properties.Style.Display = udNone) then
       exit(False);
 
-    if Cur^.ParentType = eptElement then
+    if Cur^.ParentType = eptElement then begin
+      if (Cur^.ParentElement^.Properties.Control = ckTabView) and
+        (ChildIndex(Cur^.ParentElement, Cur) <> Cur^.ParentElement^.Properties.SelectedIndex) then
+          exit(False);
       Cur := Cur^.ParentElement
-    else
+    end else
       Cur := nil;
   end;
 end;
@@ -931,7 +1077,7 @@ var
 begin
   E := ElementPtr;
 
-  if not Assigned(E) or not Assigned(E^.Window) then
+  if Updating or not Assigned(E) or not Assigned(E^.Window) then
     exit;
 
   View := NSObject(sender);
@@ -951,6 +1097,10 @@ begin
       end;
       ckSlider:
         Value := NSSlider(View).doubleValue;
+      ckSpinEdit: begin
+        Value := Stepper.doubleValue;
+        SpinField.setDoubleValue(Value);
+      end;
       ckSwitch:
         Checked := NSSwitch(View).state = NSOnState;
     end;
@@ -979,7 +1129,7 @@ begin
       Ev := TTopazUIEvent.Create(uieChange, E);
       E^.Dispatch(@Ev);
     end;
-    ckSlider: begin
+    ckSlider, ckSpinEdit: begin
       Ev := TTopazUIEvent.Create(uieInput, E);
       E^.Dispatch(@Ev);
       Ev := TTopazUIEvent.Create(uieChange, E);
@@ -1027,10 +1177,26 @@ procedure TTopazCocoaActionTarget.controlTextDidChange(obj: NSNotification);
 var
   E: PTopazUIElement;
   Ev: TTopazUIEvent;
+  Number: Double;
 begin
   E := ElementPtr;
 
-  if not Assigned(E) or (E^.Properties.Control <> ckTextbox) then
+  if Updating or not Assigned(E) then
+    exit;
+  if E^.Properties.Control = ckSpinEdit then begin
+    if TryStrToFloat(string(CocoaStr(SpinField.stringValue)), Number) and
+      not IsNan(Number) and not IsInfinite(Number) and
+      (Number >= E^.Properties.Min) and (Number <= E^.Properties.Max) then begin
+      E^.Properties.Value := Number;
+      Stepper.setDoubleValue(Number);
+      Ev := TTopazUIEvent.Create(uieInput, E);
+      E^.Dispatch(@Ev);
+      Ev := TTopazUIEvent.Create(uieChange, E);
+      E^.Dispatch(@Ev);
+    end;
+    exit;
+  end;
+  if E^.Properties.Control <> ckTextbox then
     exit;
 
   if Length(E^.Properties.Text.Parts) = 0 then
@@ -1051,8 +1217,246 @@ var
 begin
   E := ElementPtr;
 
+  if Assigned(E) and (E^.Properties.Control = ckSpinEdit) then
+    NativeUpdate(E);
   if Assigned(E) and Assigned(E^.Window) and (E^.Window^.FocusedElement = E) then
     E^.Window^.FocusElement(nil);
+end;
+
+procedure TTopazCocoaActionTarget.textDidBeginEditing(obj: NSNotification);
+begin
+  controlTextDidBeginEditing(obj);
+end;
+
+procedure TTopazCocoaActionTarget.textDidEndEditing(obj: NSNotification);
+begin
+  controlTextDidEndEditing(obj);
+end;
+
+procedure TTopazCocoaActionTarget.textDidChange(obj: NSNotification);
+var
+  E: PTopazUIElement;
+  Ev: TTopazUIEvent;
+  Part: TTopazUIElementText;
+begin
+  E := ElementPtr;
+  if Updating or not Assigned(E) then
+    exit;
+  if Length(E^.Properties.Text.Parts) = 0 then begin
+    Part.Init;
+    E^.Properties.Text.AddText(Part);
+  end;
+  E^.Properties.Text.Parts[0].Content := CocoaStr(NSTextView(obj.object_).string_);
+  Ev := TTopazUIEvent.Create(uieInput, E);
+  Ev.Text := E^.GetText;
+  E^.Dispatch(@Ev);
+  Ev := TTopazUIEvent.Create(uieChange, E);
+  Ev.Text := E^.GetText;
+  E^.Dispatch(@Ev);
+end;
+
+procedure TTopazCocoaImageCell.drawWithFrame_inView(cellFrame: NSRect; controlView: NSView);
+var
+  ImageRect: NSRect;
+begin
+  if ItemImage <> nil then begin
+    ImageRect := NSMakeRect(cellFrame.origin.x + 2,
+      cellFrame.origin.y + Math.Max(0, (cellFrame.size.height - 16) / 2),
+      16, Math.Min(16, cellFrame.size.height));
+    ItemImage.drawInRect_fromRect_operation_fraction_respectFlipped_hints(
+      ImageRect, NSZeroRect, NSCompositeSourceOver, 1, True, nil);
+    cellFrame.origin.x += 22;
+    cellFrame.size.width := Math.Max(0, cellFrame.size.width - 22);
+  end;
+  inherited drawWithFrame_inView(cellFrame, controlView);
+end;
+
+procedure TTopazCocoaActionTarget.tableView_willDisplayCell_forTableColumn_row(
+  tableView: NSTableView; cell: id; tableColumn: NSTableColumn; row: NSInteger);
+var E: PTopazUIElement; R: NSInteger;
+begin
+  if not cell.isKindOfClass(TTopazCocoaImageCell) then exit;
+  TTopazCocoaImageCell(cell).ItemImage := nil;
+  E := ElementPtr;
+  if (E = nil) or (row < 0) or (row >= NSInteger(DisplayRows.count)) then exit;
+  R := NSNumber(DisplayRows.objectAtIndex(row)).integerValue;
+  if (R >= 0) and (R < Length(E^.Properties.Model.Rows)) and
+    (E^.Properties.Model.Rows[R].Image <> nil) then
+    TTopazCocoaImageCell(cell).ItemImage := NSImage(E^.Properties.Model.Rows[R].Image.Handle);
+end;
+
+procedure TTopazCocoaActionTarget.outlineView_willDisplayCell_forTableColumn_item(
+  outlineView: NSOutlineView; cell: id; tableColumn: NSTableColumn; item: id);
+var E: PTopazUIElement; R: NSInteger;
+begin
+  if not cell.isKindOfClass(TTopazCocoaImageCell) then exit;
+  TTopazCocoaImageCell(cell).ItemImage := nil;
+  E := ElementPtr;
+  if (E = nil) or (item = nil) then exit;
+  R := NSNumber(item).integerValue;
+  if (R >= 0) and (R < Length(E^.Properties.Model.Nodes)) and
+    (E^.Properties.Model.Nodes[R].Image <> nil) then
+    TTopazCocoaImageCell(cell).ItemImage := NSImage(E^.Properties.Model.Nodes[R].Image.Handle);
+end;
+
+function TTopazCocoaActionTarget.numberOfRowsInTableView(tableView: NSTableView): NSInteger;
+begin
+  if not Assigned(ElementPtr) then
+    exit(0);
+  if PTopazUIElement(ElementPtr)^.Properties.Control = ckListView then
+    Result := DisplayRows.count
+  else
+    Result := Length(PTopazUIElement(ElementPtr)^.Properties.Items);
+end;
+
+function TTopazCocoaActionTarget.tableView_objectValueForTableColumn_row(
+  tableView: NSTableView; tableColumn: NSTableColumn; row: NSInteger): id;
+var
+  E: PTopazUIElement;
+  R, C: SizeInt;
+begin
+  E := ElementPtr;
+  Result := nil;
+  if Assigned(E) and (E^.Properties.Control = ckListView) then begin
+    if (row < 0) or (row >= NSInteger(DisplayRows.count)) then
+      exit;
+    R := NSNumber(DisplayRows.objectAtIndex(row)).integerValue;
+    if R < 0 then
+      exit(UnicodeStringToNSString(E^.Properties.Model.Groups[-R - 1].Text));
+    C := tableView.tableColumns.indexOfObject(tableColumn);
+    if (C >= 0) and (C < Length(E^.Properties.Model.Rows[R].Cells)) then
+      Result := UnicodeStringToNSString(E^.Properties.Model.Rows[R].Cells[C]);
+    exit;
+  end;
+  if Assigned(E) and (row >= 0) and (row < Length(E^.Properties.Items)) then
+    Result := UnicodeStringToNSString(E^.Properties.Items[row]);
+end;
+
+function TTopazCocoaActionTarget.tableView_shouldSelectRow(
+  tableView: NSTableView; row: NSInteger): ObjCBOOL;
+begin
+  Result := Assigned(ElementPtr) and PTopazUIElement(ElementPtr)^.Properties.Enabled;
+  if Result and (PTopazUIElement(ElementPtr)^.Properties.Control = ckListView) then
+    Result := (row >= 0) and (row < NSInteger(DisplayRows.count)) and
+      (NSNumber(DisplayRows.objectAtIndex(row)).integerValue >= 0);
+end;
+
+function TTopazCocoaActionTarget.tableView_isGroupRow(tableView: NSTableView;
+  row: NSInteger): ObjCBOOL;
+begin
+  Result := Assigned(ElementPtr) and
+    (PTopazUIElement(ElementPtr)^.Properties.Control = ckListView) and
+    (row >= 0) and (row < NSInteger(DisplayRows.count)) and
+    (NSNumber(DisplayRows.objectAtIndex(row)).integerValue < 0);
+end;
+
+procedure TTopazCocoaActionTarget.tableViewSelectionDidChange(obj: NSNotification);
+var
+  E: PTopazUIElement;
+  Ev: TTopazUIEvent;
+begin
+  E := ElementPtr;
+  if Updating or not Assigned(E) then
+    exit;
+  E^.Properties.SelectedIndex := NSTableView(obj.object_).selectedRow;
+  if E^.Properties.Control = ckListView then
+    if (E^.Properties.SelectedIndex >= 0) and
+      (E^.Properties.SelectedIndex < NSInteger(DisplayRows.count)) then
+        E^.Properties.SelectedIndex := NSNumber(DisplayRows.objectAtIndex(
+          E^.Properties.SelectedIndex)).integerValue;
+  if Assigned(E^.Window) then
+    E^.Window^.FocusElement(E);
+  Ev := TTopazUIEvent.Create(uieSelect, E);
+  E^.Dispatch(@Ev);
+  Ev := TTopazUIEvent.Create(uieChange, E);
+  E^.Dispatch(@Ev);
+end;
+
+function TTopazCocoaActionTarget.outlineView_numberOfChildrenOfItem(
+  outlineView: NSOutlineView; item: id): NSInteger;
+var
+  M: TTopazUIControlModel;
+  ParentID: Int64;
+  I: SizeInt;
+begin
+  Result := 0;
+  if not Assigned(ElementPtr) then exit;
+  M := PTopazUIElement(ElementPtr)^.Properties.Model;
+  ParentID := 0;
+  if item <> nil then ParentID := M.Nodes[NSNumber(item).integerValue].ID;
+  for I := 0 to High(M.Nodes) do
+    if M.Nodes[I].ParentID = ParentID then Inc(Result);
+end;
+
+function TTopazCocoaActionTarget.outlineView_child_ofItem(
+  outlineView: NSOutlineView; index: NSInteger; item: id): id;
+var
+  M: TTopazUIControlModel;
+  ParentID: Int64;
+  I: SizeInt;
+begin
+  Result := nil;
+  if not Assigned(ElementPtr) then exit;
+  M := PTopazUIElement(ElementPtr)^.Properties.Model;
+  ParentID := 0;
+  if item <> nil then ParentID := M.Nodes[NSNumber(item).integerValue].ID;
+  for I := 0 to High(M.Nodes) do
+    if M.Nodes[I].ParentID = ParentID then begin
+      if index = 0 then exit(NodeItems.objectAtIndex(I));
+      Dec(index);
+    end;
+end;
+
+function TTopazCocoaActionTarget.outlineView_isItemExpandable(
+  outlineView: NSOutlineView; item: id): ObjCBOOL;
+begin
+  Result := outlineView_numberOfChildrenOfItem(outlineView, item) > 0;
+end;
+
+function TTopazCocoaActionTarget.outlineView_objectValueForTableColumn_byItem(
+  outlineView: NSOutlineView; tableColumn: NSTableColumn; item: id): id;
+begin
+  Result := UnicodeStringToNSString(
+    PTopazUIElement(ElementPtr)^.Properties.Model.Nodes[NSNumber(item).integerValue].Text);
+end;
+
+function TTopazCocoaActionTarget.outlineView_shouldSelectItem(
+  outlineView: NSOutlineView; item: id): ObjCBOOL;
+begin
+  Result := Assigned(ElementPtr) and PTopazUIElement(ElementPtr)^.Properties.Enabled;
+end;
+
+procedure TTopazCocoaActionTarget.outlineViewSelectionDidChange(obj: NSNotification);
+var
+  E: PTopazUIElement;
+  Ev: TTopazUIEvent;
+  Outline: NSOutlineView;
+begin
+  if Updating or not Assigned(ElementPtr) then exit;
+  E := ElementPtr;
+  Outline := NSOutlineView(obj.object_);
+  E^.Properties.SelectedIndex := -1;
+  if Outline.selectedRow >= 0 then
+    E^.Properties.SelectedIndex := NSNumber(Outline.itemAtRow(Outline.selectedRow)).integerValue;
+  if Assigned(E^.Window) then E^.Window^.FocusElement(E);
+  Ev := TTopazUIEvent.Create(uieSelect, E);
+  E^.Dispatch(@Ev);
+  Ev := TTopazUIEvent.Create(uieChange, E);
+  E^.Dispatch(@Ev);
+end;
+
+procedure TTopazCocoaActionTarget.outlineViewItemDidExpand(obj: NSNotification);
+begin
+  if not Updating and Assigned(ElementPtr) then
+    PTopazUIElement(ElementPtr)^.Properties.Model.Nodes[
+      NSNumber(obj.userInfo.objectForKey(NSSTR('NSObject'))).integerValue].Expanded := True;
+end;
+
+procedure TTopazCocoaActionTarget.outlineViewItemDidCollapse(obj: NSNotification);
+begin
+  if not Updating and Assigned(ElementPtr) then
+    PTopazUIElement(ElementPtr)^.Properties.Model.Nodes[
+      NSNumber(obj.userInfo.objectForKey(NSSTR('NSObject'))).integerValue].Expanded := False;
 end;
 
 procedure NativeCreate(AElement: PTopazUIElement);
@@ -1061,6 +1465,11 @@ var
   View: NSView;
   Target: TTopazCocoaActionTarget;
   Frame: NSRect;
+  Scroll: NSScrollView;
+  Editor: NSTextView;
+  Table: NSTableView;
+  Column: NSTableColumn;
+  Outline: NSOutlineView;
 begin
   if not Assigned(AElement^.Window) or not AElement^.Window^.Base.Initialized or
     (AElement^.Base.Handle <> 0) then
@@ -1071,6 +1480,11 @@ begin
 
   Target := TTopazCocoaActionTarget.alloc.init;
   Target.ElementPtr := AElement;
+  Target.Updating := False;
+  Target.Multiline := AElement^.Properties.Multiline;
+  Target.Password := AElement^.Properties.Password;
+  Target.NativeBorder := True;
+  Target.ListItems := nil;
   View := nil;
 
   case AElement^.Properties.Control of
@@ -1093,7 +1507,28 @@ begin
     end;
 
     ckTextbox: begin
-      if AElement^.Properties.Password then begin
+      if AElement^.Properties.Multiline then begin
+        if AElement^.Properties.Password then begin
+          Target.release;
+          raise EInvalidOperation.Create('Multiline password text boxes are not supported.');
+        end;
+        Scroll := NSScrollView.alloc.initWithFrame(Frame);
+        Scroll.setHasVerticalScroller(True);
+        Scroll.setAutohidesScrollers(True);
+        Scroll.setBorderType(NSBezelBorder);
+        Editor := NSTextView.alloc.initWithFrame(Scroll.contentView.bounds);
+        Editor.setRichText(False);
+        Editor.setVerticallyResizable(True);
+        Editor.setHorizontallyResizable(False);
+        Editor.setAutoresizingMask(NSViewWidthSizable);
+        Editor.setMaxSize(NSMakeSize(COCOA_TEXT_UNLIMITED, COCOA_TEXT_UNLIMITED));
+        Editor.textContainer.setContainerSize(NSMakeSize(Scroll.contentSize.width, COCOA_TEXT_UNLIMITED));
+        Editor.textContainer.setWidthTracksTextView(True);
+        Editor.setDelegate(NSTextViewDelegateProtocol(Target));
+        Scroll.setDocumentView(Editor);
+        Editor.release;
+        View := Scroll;
+      end else if AElement^.Properties.Password then begin
         View := TTopazCocoaSecureTextView.alloc.initWithFrame(Frame);
         TTopazCocoaSecureTextView(View).ElementPtr := AElement;
       end else begin
@@ -1101,9 +1536,77 @@ begin
         TTopazCocoaTextView(View).ElementPtr := AElement;
       end;
 
-      NSTextField(View).setDelegate(NSTextFieldDelegateProtocol(Target));
+      if not AElement^.Properties.Multiline then
+        NSTextField(View).setDelegate(NSTextFieldDelegateProtocol(Target));
     end;
 
+    ckListBox: begin
+      Scroll := NSScrollView.alloc.initWithFrame(Frame);
+      Scroll.setHasVerticalScroller(True);
+      Scroll.setAutohidesScrollers(True);
+      Scroll.setBorderType(NSBezelBorder);
+      Table := NSTableView.alloc.initWithFrame(Scroll.contentView.bounds);
+      Table.setHeaderView(nil);
+      Table.setAllowsMultipleSelection(False);
+      Table.setAllowsEmptySelection(True);
+      Column := NSTableColumn.alloc.initWithIdentifier(UnicodeStringToNSString('item'));
+      Column.setEditable(False);
+      Column.setWidth(Scroll.contentSize.width);
+      Table.addTableColumn(Column);
+      Column.release;
+      Table.setColumnAutoresizingStyle(NSTableViewLastColumnOnlyAutoresizingStyle);
+      Table.setDataSource(NSTableViewDataSourceProtocol(Target));
+      Table.setDelegate(NSTableViewDelegateProtocol(Target));
+      Scroll.setDocumentView(Table);
+      Table.release;
+      View := Scroll;
+    end;
+    ckListView, ckTreeView: begin
+      Scroll := NSScrollView.alloc.initWithFrame(Frame);
+      Scroll.setHasVerticalScroller(True);
+      Scroll.setHasHorizontalScroller(True);
+      Scroll.setAutohidesScrollers(True);
+      Scroll.setBorderType(NSBezelBorder);
+      if AElement^.Properties.Control = ckTreeView then begin
+        Outline := NSOutlineView.alloc.initWithFrame(Scroll.contentView.bounds);
+        Column := NSTableColumn.alloc.initWithIdentifier(NSSTR('node'));
+        Column.setEditable(False);
+        Column.setDataCell(TTopazCocoaImageCell.alloc.initTextCell(NSSTR('')).autorelease);
+        Outline.addTableColumn(Column);
+        Outline.setOutlineTableColumn(Column);
+        Column.release;
+        Outline.setHeaderView(nil);
+        Outline.setDataSource(NSOutlineViewDataSourceProtocol(Target));
+        Outline.setDelegate(NSOutlineViewDelegateProtocol(Target));
+        Table := Outline;
+        Target.NodeItems := NSMutableArray.alloc.init;
+      end else begin
+        Target.DisplayRows := NSMutableArray.alloc.init;
+        Table := NSTableView.alloc.initWithFrame(Scroll.contentView.bounds);
+        Table.setDataSource(NSTableViewDataSourceProtocol(Target));
+        Table.setDelegate(NSTableViewDelegateProtocol(Target));
+      end;
+      Table.setAllowsMultipleSelection(False);
+      Table.setAllowsEmptySelection(True);
+      Scroll.setDocumentView(Table);
+      Table.release;
+      View := Scroll;
+    end;
+    ckSpinEdit: begin
+      View := NSView.alloc.initWithFrame(Frame);
+      Target.SpinField := NSTextField.alloc.initWithFrame(Frame);
+      Target.SpinField.setDelegate(NSTextFieldDelegateProtocol(Target));
+      View.addSubview(Target.SpinField);
+      Target.SpinField.release;
+      Target.Stepper := NSStepper.alloc.initWithFrame(Frame);
+      Target.Stepper.setValueWraps(False);
+      Target.Stepper.setTarget(Target);
+      Target.Stepper.setAction(objcselector('activated:'));
+      View.addSubview(Target.Stepper);
+      Target.Stepper.release;
+    end;
+    ckStatusBar:
+      View := NSView.alloc.initWithFrame(Frame);
     ckCombobox: begin
       View := TTopazCocoaPopUpView.alloc.initWithFrame_pullsDown(Frame, False);
       TTopazCocoaPopUpView(View).ElementPtr := AElement;
@@ -1161,9 +1664,88 @@ begin
 
   if Assigned(AElement^.Base.Metadata) then begin
     TTopazCocoaActionTarget(AElement^.Base.Metadata).ElementPtr := nil;
+    if Assigned(TTopazCocoaActionTarget(AElement^.Base.Metadata).ListItems) then
+      TTopazCocoaActionTarget(AElement^.Base.Metadata).ListItems.release;
+    if Assigned(TTopazCocoaActionTarget(AElement^.Base.Metadata).NodeItems) then
+      TTopazCocoaActionTarget(AElement^.Base.Metadata).NodeItems.release;
+    if Assigned(TTopazCocoaActionTarget(AElement^.Base.Metadata).DisplayRows) then
+      TTopazCocoaActionTarget(AElement^.Base.Metadata).DisplayRows.release;
     TTopazCocoaActionTarget(AElement^.Base.Metadata).release;
     AElement^.Base.Metadata := nil;
   end;
+end;
+
+procedure CocoaUpdateModel(E: PTopazUIElement; Target: TTopazCocoaActionTarget; View: NSView);
+var
+  M: TTopazUIControlModel;
+  Table: NSTableView;
+  Outline: NSOutlineView;
+  Column: NSTableColumn;
+  LabelView: NSTextField;
+  I, J, X: SizeInt;
+begin
+  M := E^.Properties.Model;
+  if (M = nil) or (M.Revision = Target.ModelRevision) then exit;
+  case E^.Properties.Control of
+    ckListView: begin
+      Table := NSTableView(NSScrollView(View).documentView);
+      while Table.tableColumns.count > 0 do
+        Table.removeTableColumn(NSTableColumn(Table.tableColumns.objectAtIndex(0)));
+      for I := 0 to High(M.Columns) do begin
+        Column := NSTableColumn.alloc.initWithIdentifier(
+          UnicodeStringToNSString(IntToStr(M.Columns[I].ID)));
+        Column.setEditable(False);
+        Column.headerCell.setStringValue(UnicodeStringToNSString(M.Columns[I].Text));
+        if I = 0 then
+          Column.setDataCell(TTopazCocoaImageCell.alloc.initTextCell(NSSTR('')).autorelease);
+        Column.setWidth(M.Columns[I].Width);
+        NSCell(Column.dataCell).setFont(NSFont.systemFontOfSize(0));
+        Table.addTableColumn(Column);
+        Column.release;
+      end;
+      Target.DisplayRows.removeAllObjects;
+      for I := -1 to High(M.Groups) do begin
+        if I >= 0 then begin
+          Target.DisplayRows.addObject(NSNumber.numberWithInteger(-I - 1));
+        end;
+        for J := 0 to High(M.Rows) do
+          if ((I = -1) and (M.Rows[J].GroupID = 0)) or
+            ((I >= 0) and (M.Rows[J].GroupID = M.Groups[I].ID)) then begin
+            Target.DisplayRows.addObject(NSNumber.numberWithInteger(J));
+          end;
+      end;
+      Table.reloadData;
+    end;
+    ckTreeView: begin
+      Outline := NSOutlineView(NSScrollView(View).documentView);
+      Target.NodeItems.removeAllObjects;
+      for I := 0 to High(M.Nodes) do
+        Target.NodeItems.addObject(NSNumber.numberWithInteger(I));
+      Outline.reloadData;
+      for I := 0 to High(M.Nodes) do
+        if M.Nodes[I].Expanded then
+          Outline.expandItem(Target.NodeItems.objectAtIndex(I));
+    end;
+    ckStatusBar: begin
+      while View.subviews.count > 0 do
+        NSView(View.subviews.objectAtIndex(0)).removeFromSuperview;
+      X := 0;
+      for I := 0 to High(M.Columns) do begin
+        LabelView := NSTextField.alloc.initWithFrame(
+          NSMakeRect(X, 0, M.Columns[I].Width, View.bounds.size.height));
+        LabelView.setEditable(False);
+        LabelView.setSelectable(False);
+        LabelView.setBezeled(True);
+        LabelView.setAutoresizingMask(NSViewHeightSizable);
+        LabelView.setFont(NSFont.systemFontOfSize(0));
+        LabelView.setStringValue(UnicodeStringToNSString(M.Columns[I].Text));
+        View.addSubview(LabelView);
+        LabelView.release;
+        Inc(X, M.Columns[I].Width);
+      end;
+    end;
+  end;
+  Target.ModelRevision := M.Revision;
 end;
 
 procedure NativeUpdate(AElement: PTopazUIElement);
@@ -1172,16 +1754,36 @@ var
   Abs: TTopazUIRect;
   H: Double;
   I: SizeInt;
-  Titles: NSMutableArray;
   Cur: UnicodeString;
   Item: NSTabViewItem;
   Page: NSView;
+  Target: TTopazCocoaActionTarget;
+  Editor: NSTextView;
+  Table: NSTableView;
+  HadFocus, ItemsChanged: Boolean;
+  Outline: NSOutlineView;
+  Row: NSInteger;
+  ComboItem: TTopazCocoaComboItemView;
+  MenuItem: NSMenuItem;
 begin
   if (AElement^.Base.Handle = 0) or not Assigned(AElement^.Window) or
     not AElement^.Window^.Base.Initialized then
       exit;
 
   View := NSView(AElement^.Base.Handle);
+  Target := TTopazCocoaActionTarget(AElement^.Base.Metadata);
+  if (AElement^.Properties.Control = ckTextbox) and
+    ((Target.Multiline <> AElement^.Properties.Multiline) or
+     (Target.Password <> AElement^.Properties.Password)) then begin
+    if AElement^.Properties.Multiline and AElement^.Properties.Password then
+      raise EInvalidOperation.Create('Multiline password text boxes are not supported.');
+    HadFocus := AElement^.Window^.FocusedElement = AElement;
+    NativeDestroy(AElement);
+    NativeCreate(AElement);
+    if HadFocus then
+      NativeFocus(AElement);
+    exit;
+  end;
   Abs := AElement^.AbsoluteBounds;
   H := NSWindow(AElement^.Window^.Base.Handle).contentView.bounds.size.height;
 
@@ -1195,11 +1797,114 @@ begin
       AElement^.Base.Box.Width, AElement^.Base.Box.Height));
   View.setHidden(not CocoaElementVisible(AElement));
 
+  Target.Updating := True;
+  try
+  if Target.NativeBorder <> AElement^.Properties.NativeBorder then
   with AElement^.Properties do
     case Control of
+      ckListBox, ckListView, ckTreeView:
+        if NativeBorder then NSScrollView(View).setBorderType(NSBezelBorder)
+        else NSScrollView(View).setBorderType(NSNoBorder);
+      ckTextbox:
+        if Multiline then begin
+          if NativeBorder then NSScrollView(View).setBorderType(NSBezelBorder)
+          else NSScrollView(View).setBorderType(NSNoBorder);
+        end else begin
+          NSTextField(View).setBezeled(NativeBorder);
+          if not NativeBorder then NSTextField(View).setBordered(False);
+        end;
+      ckSpinEdit: begin
+        Target.SpinField.setBezeled(NativeBorder);
+        if not NativeBorder then Target.SpinField.setBordered(False);
+      end;
+      ckButton: NSButton(View).setBordered(NativeBorder);
+      ckCombobox: NSPopUpButton(View).setBordered(NativeBorder);
+    end;
+  Target.NativeBorder := AElement^.Properties.NativeBorder;
+  CocoaUpdateModel(AElement, Target, View);
+  with AElement^.Properties do
+    case Control of
+      ckListView, ckTreeView: begin
+        Table := NSTableView(NSScrollView(View).documentView);
+        for I := 0 to SizeInt(Table.tableColumns.count) - 1 do
+          NSCell(NSTableColumn(Table.tableColumns.objectAtIndex(I)).dataCell).setEnabled(Enabled);
+        Row := -1;
+        if Control = ckTreeView then begin
+          Outline := NSOutlineView(Table);
+          if (SelectedIndex >= 0) and (SelectedIndex < Length(Model.Nodes)) then
+            Row := Outline.rowForItem(Target.NodeItems.objectAtIndex(SelectedIndex));
+        end else
+          for I := 0 to SizeInt(Target.DisplayRows.count) - 1 do
+            if (NSNumber(Target.DisplayRows.objectAtIndex(I)).integerValue >= 0) and
+              (NSNumber(Target.DisplayRows.objectAtIndex(I)).integerValue = SelectedIndex) then
+              Row := I;
+        if Row <> Table.selectedRow then
+          if Row >= 0 then
+            Table.selectRowIndexes_byExtendingSelection(NSIndexSet.indexSetWithIndex(Row), False)
+          else
+            Table.deselectAll(nil);
+      end;
+      ckSpinEdit: begin
+        if IsNan(Value) or IsInfinite(Value) or IsNan(Min) or IsInfinite(Min) or
+          IsNan(Max) or IsInfinite(Max) or (Min > Max) then
+            raise EArgumentException.Create('Invalid spin edit range or value.');
+        Value := Math.Max(Min, Math.Min(Max, Value));
+        Target.SpinField.setFrame(NSMakeRect(0, 0,
+          Math.Max(0, View.bounds.size.width - 22), View.bounds.size.height));
+        Target.Stepper.setFrame(NSMakeRect(Math.Max(0, View.bounds.size.width - 20),
+          0, 20, View.bounds.size.height));
+        Target.Stepper.setMinValue(Min);
+        Target.Stepper.setMaxValue(Max);
+        Target.Stepper.setIncrement(Step);
+        Target.Stepper.setDoubleValue(Value);
+        Target.SpinField.setDoubleValue(Value);
+        Target.SpinField.setFont(NSFont.systemFontOfSize(0));
+        Target.SpinField.setEnabled(Enabled);
+        Target.Stepper.setEnabled(Enabled);
+      end;
+      ckListBox: begin
+        Table := NSTableView(NSScrollView(View).documentView);
+        NSCell(NSTableColumn(Table.tableColumns.objectAtIndex(0)).dataCell).setEnabled(Enabled);
+        if Length(Text.Parts) > 0 then
+          NSCell(NSTableColumn(Table.tableColumns.objectAtIndex(0)).dataCell).setFont(
+            CocoaFont(Text.Parts[0].Font))
+        else
+          NSCell(NSTableColumn(Table.tableColumns.objectAtIndex(0)).dataCell).setFont(
+            NSFont.systemFontOfSize(0));
+        ItemsChanged := not Assigned(Target.ListItems);
+        if not ItemsChanged then begin
+          ItemsChanged := Target.ListItems.count <> NSUInteger(Length(Items));
+          if not ItemsChanged then
+            for I := 0 to High(Items) do
+              if CocoaStr(NSString(Target.ListItems.objectAtIndex(I))) <> Items[I] then begin
+                ItemsChanged := True;
+                break;
+              end;
+        end;
+        if ItemsChanged then begin
+          if not Assigned(Target.ListItems) then
+            Target.ListItems := NSMutableArray.alloc.init;
+          Target.ListItems.removeAllObjects;
+          for I := 0 to High(Items) do
+            Target.ListItems.addObject(UnicodeStringToNSString(Items[I]));
+          Table.reloadData;
+        end;
+        if Table.selectedRow <> SelectedIndex then
+          if (SelectedIndex >= 0) and (SelectedIndex < Length(Items)) then
+            Table.selectRowIndexes_byExtendingSelection(
+              NSIndexSet.indexSetWithIndex(SelectedIndex), False)
+          else
+            Table.deselectAll(nil);
+      end;
       ckButton, ckCheckbox, ckRadio: begin
         NSButton(View).setTitle(UnicodeStringToNSString(AElement^.GetText));
         NSControl(View).setEnabled(Enabled);
+        if Control = ckButton then begin
+          NSButton(View).setImage(NSImage(Image));
+          NSButton(View).setImageScaling(NSImageScaleProportionallyDown);
+          if Image <> nil then NSButton(View).setImagePosition(NSImageLeft)
+          else NSButton(View).setImagePosition(NSNoImage);
+        end;
 
         if Control <> ckButton then begin
           if Checked then
@@ -1210,21 +1915,60 @@ begin
       end;
 
       ckTextbox: begin
-        Cur := CocoaStr(NSControl(View).stringValue);
+        if Multiline then begin
+          Editor := NSTextView(NSScrollView(View).documentView);
+          if CocoaStr(Editor.string_) <> AElement^.GetText then
+            Editor.setString(UnicodeStringToNSString(AElement^.GetText));
+          Editor.setEditable(Enabled);
+          Editor.setSelectable(Enabled);
+          if Length(Text.Parts) > 0 then
+            Editor.setFont(CocoaFont(Text.Parts[0].Font))
+          else
+            Editor.setFont(NSFont.systemFontOfSize(0));
+        end else begin
+          Cur := CocoaStr(NSControl(View).stringValue);
 
-        if Cur <> AElement^.GetText then
-          NSControl(View).setStringValue(UnicodeStringToNSString(AElement^.GetText));
+          if Cur <> AElement^.GetText then
+            NSControl(View).setStringValue(UnicodeStringToNSString(AElement^.GetText));
 
-        NSControl(View).setEnabled(Enabled);
-        NSTextField(View).setPlaceholderString(UnicodeStringToNSString(Placeholder));
+          NSControl(View).setEnabled(Enabled);
+          NSTextField(View).setPlaceholderString(UnicodeStringToNSString(Placeholder));
+        end;
       end;
 
       ckCombobox: begin
-        if NSPopUpButton(View).numberOfItems <> Length(Items) then begin
+        ItemsChanged := not Assigned(Target.ListItems);
+        if not ItemsChanged then begin
+          ItemsChanged := Target.ListItems.count <> NSUInteger(Length(Items));
+          if not ItemsChanged then
+            for I := 0 to High(Items) do
+              if CocoaStr(NSString(Target.ListItems.objectAtIndex(I))) <> Items[I] then begin
+                ItemsChanged := True;
+                break;
+              end;
+        end;
+        if ItemsChanged then begin
+          if Target.ListItems = nil then Target.ListItems := NSMutableArray.alloc.init;
+          Target.ListItems.removeAllObjects;
           NSPopUpButton(View).removeAllItems;
-
-          for I := 0 to High(Items) do
+          for I := 0 to High(Items) do begin
+            Target.ListItems.addObject(UnicodeStringToNSString(Items[I]));
             NSPopUpButton(View).addItemWithTitle(UnicodeStringToNSString(Items[I]));
+          end;
+        end;
+        for I := 0 to High(Items) do begin
+          MenuItem := NSPopUpButton(View).itemAtIndex(I);
+          if OwnerDraw and (MenuItem.view = nil) then begin
+            ComboItem := TTopazCocoaComboItemView.alloc.initWithFrame(
+              NSMakeRect(0, 0, Math.Max(80, View.bounds.size.width), 24));
+            ComboItem.ElementPtr := AElement;
+            ComboItem.ItemIndex := I;
+            ComboItem.addTrackingRect_owner_userData_assumeInside(
+              ComboItem.bounds, ComboItem, nil, False);
+            MenuItem.setView(ComboItem);
+            ComboItem.release;
+          end else if not OwnerDraw and (MenuItem.view <> nil) then
+            MenuItem.setView(nil);
         end;
 
         if (SelectedIndex >= 0) and (SelectedIndex <= High(Items)) then
@@ -1280,6 +2024,9 @@ begin
         NSProgressIndicator(View).setDoubleValue(Value);
       end;
     end;
+  finally
+    Target.Updating := False;
+  end;
 
   View.setNeedsDisplay_(True);
 end;
@@ -1293,6 +2040,13 @@ begin
     exit;
 
   View := NSView(AElement^.Base.Handle);
+  if AElement^.Properties.Control in [ckListBox, ckListView, ckTreeView] then
+    View := NSScrollView(View).documentView
+  else if AElement^.Properties.Control = ckSpinEdit then
+    View := TTopazCocoaActionTarget(AElement^.Base.Metadata).SpinField
+  else if
+    ((AElement^.Properties.Control = ckTextbox) and AElement^.Properties.Multiline) then
+      View := NSScrollView(View).documentView;
   Resp := View.window.firstResponder;
 
   if (Resp = View) or (Resp.isKindOfClass(NSText) and (id(NSText(Resp).delegate) = id(View))) then

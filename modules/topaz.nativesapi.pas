@@ -484,6 +484,7 @@ begin
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[18]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-d' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--disassemble', TopazHelpInfo[19] + '*', TopazHelpInfo[20]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-O' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--optimization-level', TopazHelpInfo[23], TopazHelpInfo[24]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '--friendly-errors', TopazHelpInfo[26], TopazHelpInfo[25]]);
 
   Result += ConsoleRGB(255, 124, 0) + TopazHelpInfo[2] + ConsoleResetStyles + LineEnding + table.AsText;
 end;

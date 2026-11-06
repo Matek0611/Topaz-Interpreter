@@ -136,7 +136,7 @@ var
   TopazRuntimeErrorNames: array[TTopazRuntimeErrorCode] of UnicodeString;
   TopazWarningNames: array[TTopazWarningCode] of UnicodeString;
 
-  TopazHelpInfo: array[0..24] of UnicodeString;
+  TopazHelpInfo: array[0..26] of UnicodeString;
 
   function GetSystemLanguage: UnicodeString;
   procedure TranslateErrorsRes(AName: UnicodeString = '');
@@ -266,6 +266,8 @@ begin
   TopazHelpInfo[22] := 'Opens the specified module source file in the terminal IDE.';
   TopazHelpInfo[23] := '0-4';
   TopazHelpInfo[24] := 'Sets bytecode optimization level: 0 disables optimization, 1-4 enables the optimizations.';
+  TopazHelpInfo[25] := 'Enables or disables Rust-style source snippets in error messages (default: true).';
+  TopazHelpInfo[26] := 'true or false';
 
   TopazHintDirectivesMessages[hdDeprecated] := 'Element "%s" is deprecated';
   TopazHintDirectivesMessages[hdExperimental] := 'Element "%s" is experimental';
@@ -560,6 +562,8 @@ begin
   TopazHelpInfo[22] := 'Otwiera wskazany plik źródłowy modułu w nowej karcie edytora po uruchomieniu terminalowego IDE.';
   TopazHelpInfo[23] := '0-4';
   TopazHelpInfo[24] := 'Ustawia poziom optymalizacji kodu bajtowego: 0 wyłącza optymalizację, a 1-4 je włącza.';
+  TopazHelpInfo[25] := 'Włącza lub wyłącza wycinki kodu źródłowego w komunikatach błędów (domyślnie true).';
+  TopazHelpInfo[26] := 'true lub false';
 
   TopazHintDirectivesMessages[hdDeprecated] := 'Element „%s” jest przestarzały';
   TopazHintDirectivesMessages[hdExperimental] := 'Element „%s” jest eksperymentalny';

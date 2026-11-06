@@ -127,6 +127,7 @@ root.AddChild(canvas);
 var rate := Rating.Create(3);
 root.AddChild(rate);
 
+// Native tab control on Windows and macOS.
 var tabs := TabControl();
 tabs.Update(#['Height': 80]);
 var pageOne := Panel();

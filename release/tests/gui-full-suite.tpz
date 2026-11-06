@@ -1,0 +1,1292 @@
+use Core.GUI(Window, Panel, ScrollView, TextLabel, Button, CheckBox, RadioButton,
+  TextBox, ComboBox, ListBox, Slider, ProgressBar, ToggleSwitch, Image,
+  ImageResource, TabControl, Separator, GroupBox, ListView, TreeView, Toolbar,
+  SpinEdit, StatusBar, Action, ActionList, ContextMenu, CustomControl, GUICanvas,
+  Application as App);
+
+// Shared UI construction
+
+function CreatePage(): ScrollView;
+  Result := ScrollView();
+  Result.Update(#['Padding': 10, 'Width': '100%', 'Height': '100%']);
+end;
+
+function AddButton(Page: ScrollView, Text: UnicodeString): Button;
+  Result := Button();
+  Result.Text := Text;
+  Page.AddChild(Result);
+end;
+
+function AddLabel(Page: ScrollView, Text: UnicodeString): TextLabel;
+  Result := TextLabel();
+  Result.Text := Text;
+  Page.AddChild(Result);
+end;
+
+// State and window shell
+
+var Passed := 0;
+var Failed := 0;
+var Skipped := 0;
+var EventCount := 0;
+var LogLines := 0;
+var ResizeCount := 0;
+var ScrollCount := 0;
+var PaintCount := 0;
+var OwnerDrawCount := 0;
+var CustomClickCount := 0;
+var ActionCount := 0;
+var SyntheticCount := 0;
+var NativeHits := 0;
+var SuiteRuns := 0;
+var ImageLoaded := false;
+var RunningTests := false;
+var ChurnRunning := false;
+var StressBuilt := false;
+var StressVisible := true;
+
+var W := Window();
+W.Title := 'Topaz - full GUI test suite';
+W.Center();
+w.Color := $EEEEEE88;
+var EmptyWindow := Window();
+EmptyWindow.Title := 'Empty window - manual resize comparison';
+
+var Root := Panel();
+Root.Update(#['Display': 'flex', 'FlexDirection': 'column', 'Gap': 6,
+  'Padding': 8, 'Width': '100%', 'Height': '100%']);
+var Summary := TextLabel();
+Summary.Update(#['Text': 'Preparing tests...', 'Height': 24]);
+Root.AddChild(Summary);
+var Tools := Toolbar();
+Tools.Update(#['Height': 32, 'FlexShrink': 0]);
+Root.AddChild(Tools);
+var Tabs := TabControl();
+Tabs.Update(#['FlexGrow': 1, 'FlexBasis': 0, 'MinHeight': 140]);
+Root.AddChild(Tabs);
+var Status := StatusBar();
+Status.Update(#['Height': 24, 'FlexShrink': 0]);
+var StatusID := Status.AddPanel('Ready', 230);
+var CountID := Status.AddPanel('Events: 0', 180);
+Root.AddChild(Status);
+
+var ControlsPage := CreatePage();
+var DataPage := CreatePage();
+var DrawingPage := CreatePage();
+var LayoutPage := CreatePage();
+var ReportPage := CreatePage();
+Tabs.AddTab('Controls', ControlsPage);
+Tabs.AddTab('Data', DataPage);
+Tabs.AddTab('Images / canvas', DrawingPage);
+Tabs.AddTab('Layout / stress', LayoutPage);
+Tabs.AddTab('Report', ReportPage);
+
+var ReportHelp := AddLabel(ReportPage,
+  'PASS/FAIL are API checks. MANUAL and SKIP are not passes. See console too.');
+var Report := TextBox();
+Report.Update(#['Multiline': true, 'Height': 280]);
+ReportPage.AddChild(Report);
+var Checklist := AddLabel(ReportPage, 'test');
+
+// Reporting
+
+function RefreshSummary();
+  Summary.Text := 'PASS ' + String(Passed) + ' | FAIL ' + String(Failed) +
+    ' | SKIP ' + String(Skipped) + ' | suite runs ' + String(SuiteRuns);
+end;
+
+function LogLine(Text: UnicodeString);
+  PrintLine(Text);
+  if LogLines >= 120 then begin
+    Report.Text := '[GUI log truncated; complete output remains in the console]' + "\n";
+    LogLines := 0;
+  end;
+  Report.Text := Report.Text + Text + "\n";
+  LogLines += 1;
+end;
+
+function Check(OK: Boolean, Name: UnicodeString);
+  if OK then begin
+    Passed += 1;
+    LogLine('PASS: ' + Name);
+  end else begin
+    Failed += 1;
+    LogLine('FAIL: ' + Name);
+  end;
+end;
+
+function CheckEmptyImage(Resource: ImageResource, Name: UnicodeString);
+  var Rejected := false;
+  try
+    var Width := Resource.Width;
+  except of Exception:
+    begin
+      Rejected := exception.&Message <> '';
+    end;
+  end;
+  Check(Rejected, Name);
+end;
+
+function Skip(Name: UnicodeString);
+  Skipped += 1;
+  LogLine('SKIP: ' + Name);
+end;
+
+function Seen(Name: UnicodeString);
+  EventCount += 1;
+  Status.SetPanel(StatusID, Name);
+  Status.SetPanel(CountID, 'Events: ' + String(EventCount));
+end;
+
+var ScrollHandler := ^@VarArgs function(): Boolean;
+  ScrollCount += 1;
+  Result := false;
+end;
+ControlsPage.Events['scroll'] := ScrollHandler;
+DataPage.Events['scroll'] := ScrollHandler;
+DrawingPage.Events['scroll'] := ScrollHandler;
+LayoutPage.Events['scroll'] := ScrollHandler;
+ReportPage.Events['scroll'] := ScrollHandler;
+
+function Heading(Page: ScrollView, Text: UnicodeString);
+  var Label := TextLabel();
+  Label.Update(#['Text': Text, 'FontSize': 16, 'Margin': '8 0']);
+  Page.AddChild(Label);
+end;
+
+Heading(ControlsPage, 'Native text, selection and numeric controls');
+var Form := Panel();
+Form.Update(#['Display': 'grid', 'GridColumns': '100 1fr', 'Gap': 6]);
+var NameLabel := TextLabel();
+NameLabel.Text := 'Name';
+var NameBox := TextBox();
+NameBox.Name := 'full-suite-name';
+NameBox.Update(#['Placeholder': 'Type, select, copy/paste, use native context menu']);
+var PasswordLabel := TextLabel();
+PasswordLabel.Text := 'Password';
+var Password := TextBox();
+Password.Update(#['Password': true]);
+Password.Text := 'secret123';
+var ModeLabel := TextLabel();
+ModeLabel.Text := 'ComboBox';
+var Mode := ComboBox();
+Mode.Update(#['Items': 'First|Second|Third', 'SelectedIndex': 1]);
+Form.AddChild(NameLabel);
+Form.AddChild(NameBox);
+Form.AddChild(PasswordLabel);
+Form.AddChild(Password);
+Form.AddChild(ModeLabel);
+Form.AddChild(Mode);
+ControlsPage.AddChild(Form);
+var Editor := TextBox();
+Editor.Update(#['Multiline': true, 'Height': 90]);
+Editor.Text := "Line one\nLine two: edit me.\nReturn must insert a new line.";
+ControlsPage.AddChild(Editor);
+var Choices := ListBox();
+Choices.Update(#['Items': 'Alpha|Beta|Gamma|Delta|Epsilon', 'Height': 90,
+  'SelectedIndex': 2]);
+ControlsPage.AddChild(Choices);
+var Group := GroupBox();
+Group.Update(#['Text': 'Checks / radio group', 'Padding': '28 12 12 10']);
+var CheckBoxControl := CheckBox();
+CheckBoxControl.Update(#['Text': 'Enabled checkbox', 'Checked': true]);
+var RadioA := RadioButton();
+RadioA.Update(#['Text': 'Radio A', 'Group': 'suite-radio', 'Checked': true]);
+var RadioB := RadioButton();
+RadioB.Update(#['Text': 'Radio B', 'Group': 'suite-radio']);
+var Toggle := ToggleSwitch();
+Group.AddChild(CheckBoxControl);
+Group.AddChild(RadioA);
+Group.AddChild(RadioB);
+Group.AddChild(Toggle);
+ControlsPage.AddChild(Group);
+var GroupCompact := false;
+var GroupViewportToggle := AddButton(ControlsPage, 'Toggle compact radio group / inner scrolling');
+var SliderControl := Slider();
+SliderControl.Update(#['Min': 0, 'Max': 100, 'Value': 35]);
+var Progress := ProgressBar();
+Progress.Update(#['Min': 0, 'Max': 100, 'Value': 35, 'Height': 16]);
+ControlsPage.AddChild(SliderControl);
+ControlsPage.AddChild(Progress);
+var Spin := SpinEdit();
+Spin.Update(#['Min': -10, 'Max': 10, 'Value': 1.5, 'Step': 0.25]);
+ControlsPage.AddChild(Spin);
+var Disabled := Button();
+Disabled.Update(#['Text': 'Disabled native button', 'Enabled': false]);
+ControlsPage.AddChild(Disabled);
+var StateButton := AddButton(ControlsPage, 'Toggle name Enabled / checkbox Visible');
+var BorderToggle := AddButton(ControlsPage,
+  'Toggle native borders (fields / lists / trees / buttons / ComboBox)');
+var NativeBorders := true;
+var WindowEffectCycle := 0;
+var WindowEffectsButton := AddButton(ControlsPage,
+  'Cycle window effects: default / dark / blur / backdrop');
+var TransparentTint := false;
+var SavedWindowColor := W.Color;
+var WindowTintButton := AddButton(ControlsPage,
+  'Toggle translucent window tint / transparent tab page');
+
+Heading(DataPage, 'ListView: native groups, columns and stable model IDs');
+var List := ListView();
+List.Update(#['Height': 190]);
+var NameColumn := List.AddColumn('Name', 160);
+var KindColumn := List.AddColumn('Kind', 110);
+var DocumentGroup := List.AddGroup('Documents');
+var PictureGroup := List.AddGroup('Pictures');
+var Cells: array of UnicodeString;
+Cells.Add('Notes');
+Cells.Add('Text');
+var FirstRow := List.AddRow(Cells, DocumentGroup);
+Cells[0] := 'Photo';
+Cells[1] := 'Image';
+var SecondRow := List.AddRow(Cells, PictureGroup);
+Cells[0] := 'Ungrouped item';
+Cells[1] := 'Other';
+List.AddRow(Cells, 0);
+List.SelectedIndex := 0;
+DataPage.AddChild(List);
+var ListEdit := AddButton(DataPage, 'Update first cell / group title');
+Heading(DataPage, 'TreeView: select, expand, collapse, remove subtree');
+var Tree := TreeView();
+Tree.Update(#['Height': 160]);
+var ParentNode := Tree.AddNode(0, 'Project');
+var ChildNode := Tree.AddNode(ParentNode, 'Sources');
+Tree.AddNode(ChildNode, 'main.tpz');
+Tree.AddNode(ParentNode, 'Resources');
+Tree.AddNode(0, 'Second root');
+Tree.SelectedIndex := 0;
+DataPage.AddChild(Tree);
+var CollapseButton := AddButton(DataPage, 'Toggle root expansion');
+var RootExpanded := true;
+
+Heading(DataPage, 'Owner-draw ComboBox: open popup, arrows and mouse selection');
+var OwnerCombo := ComboBox();
+OwnerCombo.Update(#['Items': 'Blue|Green|Orange', 'SelectedIndex': 0, 'OwnerDraw': true]);
+DataPage.AddChild(OwnerCombo);
+var OwnerToggle := AddButton(DataPage, 'Toggle owner-draw (recreates Windows HWND)');
+var SelectionInfo := AddLabel(DataPage, 'Selections and changes appear here.');
+
+type of
+  CanvasProbe = component(CustomControl)
+    public var Root: Panel;
+    public var Value: integer;
+    public constructor Create();
+      self.Value := 1;
+      self.Root.Update(#['Height': 65, 'Focusable': true]);
+      self.Initialize();
+    end;
+    public method Paint(C: GUICanvas);
+      C.FillRect(0, 0, C.Width, C.Height, $E8EEF8FF);
+      C.FillEllipse(8, 8, 40, 40, $2070D0FF);
+      C.DrawText('CustomControl: click / double-click / keyboard. Value: ' +
+        String(self.Value), 56, 8, C.Width - 64, 46, $202020FF, 12);
+    end;
+    public method Click(X: integer, Y: integer, ClickCount: integer);
+      self.Value += 1;
+      CustomClickCount += 1;
+      self.Invalidate();
+    end;
+    public method KeyDown(Key: integer);
+      self.Value += 1;
+      self.Invalidate();
+    end;
+  end;
+end;
+
+Heading(DrawingPage, 'Canvas: gradient, clipping, paths, transforms, text and image');
+var Drawing := Panel();
+Drawing.Update(#['Height': 180, 'CustomPaint': true, 'Focusable': true]);
+DrawingPage.AddChild(Drawing);
+var Custom := CanvasProbe.Create();
+DrawingPage.AddChild(Custom);
+var ImageHelp := TextLabel();
+ImageHelp.Text := 'Enter a PNG/JPG/BMP/GIF/TIFF/HEIC/SVG path. Repeat per format. ' +
+  'Missing codecs / unsupported formats must report an error, not a PASS. ' +
+  'GIF/TIFF currently show the first frame/page. SVG/HEIC are not guaranteed.';
+DrawingPage.AddChild(ImageHelp);
+var ImagePath := TextBox();
+ImagePath.Update(#['Placeholder': 'Absolute path or path relative to working directory']);
+DrawingPage.AddChild(ImagePath);
+var LoadImage := AddButton(DrawingPage, 'Load image + test sharing and icons');
+var ClearImage := AddButton(DrawingPage, 'Clear images and restore default application icon');
+var SharedImage := ImageResource();
+var Picture := Image();
+Picture.Update(#['Width': 160, 'Height': 100]);
+DrawingPage.AddChild(Picture);
+var ImageMenuRoot := W.Menu.Add('Images');
+var ImageMenuItem := W.Menu.Add('Fixture image', ^@VarArgs function(): Boolean;
+  Picture.Invalidate();
+  Result := true;
+end, ImageMenuRoot);
+var ImagePopup := ContextMenu();
+var ImagePopupItem := ImagePopup.Add('Fixture image', ^@VarArgs function(): Boolean;
+  Picture.Invalidate();
+  Result := true;
+end);
+ImagePopup.Attach(Picture);
+var ImageInfo := AddLabel(DrawingPage, 'Image tests skipped until a fixture is loaded.');
+
+Heading(LayoutPage, 'Live resize / flex / grid / nested tabs / clipping');
+var LayoutHelp := TextLabel();
+LayoutHelp.Text := 'Resize from every edge. Compare with the empty window. ' +
+  'Move between monitors/DPI settings. Hidden tabs must not leave native controls. ' +
+  'Stress timings measure synchronous API work, NOT frame rate or input latency.';
+LayoutPage.AddChild(LayoutHelp);
+var Flex := Panel();
+Flex.Update(#['Display': 'flex', 'FlexWrap': 'wrap', 'Gap': 6,
+  'Padding': 6, 'BorderWidth': 1, 'BorderColor': $808080FF]);
+var FlexIndex := 0;
+while FlexIndex < 6 do begin
+  var Box := Button();
+  Box.Text := 'Flex ' + String(FlexIndex);
+  Box.Update(#['Width': 95, 'Height': 28, 'FlexGrow': 1]);
+  Flex.AddChild(Box);
+  FlexIndex += 1;
+end;
+LayoutPage.AddChild(Flex);
+var Grid := Panel();
+Grid.Update(#['Display': 'grid', 'GridColumns': '1fr 2fr', 'Gap': 6]);
+var GridLabel := TextLabel();
+GridLabel.Text := '1fr label';
+var GridText := TextBox();
+GridText.Text := '2fr native text field';
+Grid.AddChild(GridLabel);
+Grid.AddChild(GridText);
+LayoutPage.AddChild(Grid);
+var NestedTabs := TabControl();
+NestedTabs.Update(#['Height': 130]);
+var NestedOne := Panel();
+var NestedTwo := Panel();
+var NestedEdit := TextBox();
+NestedEdit.Text := 'Only visible on nested page one';
+NestedOne.AddChild(NestedEdit);
+var NestedButton := Button();
+NestedButton.Text := 'Only visible on nested page two';
+NestedTwo.AddChild(NestedButton);
+NestedTabs.AddTab('Nested one', NestedOne);
+NestedTabs.AddTab('Nested two', NestedTwo);
+LayoutPage.AddChild(NestedTabs);
+LayoutPage.AddChild(Separator());
+var StressBuild := AddButton(LayoutPage, 'Build 80 native controls + 200 data rows (bounded stress)');
+var StressToggle := AddButton(LayoutPage, 'Hide/show stress controls');
+var ScrollBarsToggle := AddButton(LayoutPage, 'Show/hide scrollbars on all test pages');
+var ShowScrollBars := true;
+var ChurnButton := AddButton(LayoutPage, '20 create / clear / remove cycles (inspect heap externally)');
+var StressInfo := AddLabel(LayoutPage, 'Stress not started.');
+var StressHost := Panel();
+StressHost.Update(#['Display': 'grid', 'GridColumns': '1fr 1fr', 'Gap': 4]);
+LayoutPage.AddChild(StressHost);
+var StressList := ListView();
+StressList.Update(#['Height': 160]);
+LayoutPage.AddChild(StressList);
+var ChurnToolbar := Toolbar();
+ChurnToolbar.Update(#['Height': 32]);
+LayoutPage.AddChild(ChurnToolbar);
+var ChurnList := ListView();
+ChurnList.Update(#['Height': 50]);
+LayoutPage.AddChild(ChurnList);
+var ChurnTree := TreeView();
+ChurnTree.Update(#['Height': 50]);
+LayoutPage.AddChild(ChurnTree);
+
+var RunButton := AddButton(ReportPage, 'Run API regression suite again');
+var MetricsButton := AddButton(ReportPage, 'Log event / paint / resize counters');
+var ManualPass := AddButton(ReportPage, 'Record manual visual check: OK');
+var ManualFail := AddButton(ReportPage, 'Record manual visual check: FAILED');
+var ManualNotes := TextBox();
+ManualNotes.Update(#['Placeholder': 'Describe OS, tab, control and the problem']);
+ReportPage.AddChild(ManualNotes);
+
+// API regression checks
+
+function TestWindowEffects();
+  var SavedEffects := W.Effects;
+  try
+    W.Effects := #['Dark': true, 'Shadow': true, 'Blur': true,
+      'Backdrop': false, 'TaskbarInvisible': false, 'NoAnimations': true];
+    Check(W.Effects['Dark'] and W.Effects['Shadow'] and W.Effects['Blur'] and
+      W.Effects['NoAnimations'], 'Window effects enable and roundtrip');
+    var EnabledEffects := W.Effects;
+    W.Effects := #['dArK': false, 'Blur': false, 'Backdrop': true];
+    Check(not W.Effects['Dark'] and not W.Effects['Blur'] and W.Effects['Backdrop'],
+      'Window effects case-insensitive disable and backdrop switch');
+    Check(W.Effects['Shadow'] and W.Effects['NoAnimations'],
+      'Partial effects map preserves omitted flags');
+    Check(EnabledEffects['Dark'] and EnabledEffects['Blur'],
+      'Effects getter snapshot remains unchanged');
+    var RejectedEffect := false;
+    try
+      W.Effects := #['Dark': true, 'UnknownEffect': true];
+    except of Exception:
+      begin
+        RejectedEffect := exception.&Message <> '';
+      end;
+    end;
+    Check(RejectedEffect and not W.Effects['Dark'],
+      'Unknown effect reports an error without partially changing flags');
+    W.Effects := #['Dark': false, 'Shadow': false, 'Blur': false,
+      'Backdrop': false, 'TaskbarInvisible': true, 'NoAnimations': false];
+    Check(W.Effects['TaskbarInvisible'] and not W.Effects['Shadow'] and
+      not W.Effects['NoAnimations'], 'Window effects clear flags and set taskbar visibility');
+    W.Effects := #['TaskbarInvisible': false];
+    Check(not W.Effects['TaskbarInvisible'], 'Taskbar visibility can be restored');
+  finally
+    W.Effects := SavedEffects;
+  end;
+end;
+
+function RestoreGroupLayout();
+  if GroupCompact then
+    Group.Update(#['Text': 'Checks / radio group', 'Height': 70, 'Padding': 0])
+  else
+    Group.Update(#['Text': 'Checks / radio group', 'Height': 'auto', 'Padding': '28 12 12 10']);
+end;
+
+function TestGroupLayout();
+  var SavedGroupTab := Tabs.SelectedIndex;
+  Tabs.SelectedIndex := 0;
+  try
+    Group.Update(#['Height': 'auto', 'Padding': 0]);
+    var GroupChildrenHeight := CheckBoxControl.Retrieve('Height') +
+      RadioA.Retrieve('Height') + RadioB.Retrieve('Height') + Toggle.Retrieve('Height');
+    var CompactGroupHeight := Group.Retrieve('Height');
+    Check(CompactGroupHeight >= GroupChildrenHeight + 26,
+      'GroupBox reserves caption space with zero padding');
+    Group.Update(#['Padding': '12 0 0 0']);
+    Check(Group.Retrieve('Height') = CompactGroupHeight,
+      'Small top padding cannot overlap the group caption');
+    Group.Update(#['Text': '', 'Padding': 0]);
+    Check(Group.Retrieve('Height') < CompactGroupHeight,
+      'Empty group caption does not reserve a header');
+  finally
+    RestoreGroupLayout();
+    Tabs.SelectedIndex := SavedGroupTab;
+  end;
+end;
+
+function TestProperties();
+  Check(NameBox.Retrieve('NativeBorder') = NativeBorders, 'NativeBorder current state');
+  NameBox.Update(#['NativeBorder': false]);
+  Check(not NameBox.Retrieve('NativeBorder'), 'NativeBorder can be disabled');
+  NameBox.Update(#['NativeBorder': NativeBorders]);
+  var DetachedPanel := Panel();
+  var DetachedField := TextBox();
+  DetachedField.Text := 'Detached tree retained until application reset';
+  DetachedPanel.AddChild(DetachedField);
+  Check(DetachedField.Text = 'Detached tree retained until application reset',
+    'Detached element tree property roundtrip (heaptrc at shutdown)');
+  W.BeginUpdate();
+  try
+    W.BeginUpdate();
+    try
+      NameBox.Text := 'Batched update';
+    finally
+      W.EndUpdate();
+    end;
+    Check(NameBox.Text = 'Batched update', 'Nested batch preserves property reads');
+  finally
+    W.EndUpdate();
+  end;
+  Check(ControlsPage.Retrieve('ScrollBars'), 'Container scrollbars enabled by default');
+  ControlsPage.Update(#['ScrollBars': false]);
+  Check(not ControlsPage.Retrieve('ScrollBars'), 'Container scrollbars can be disabled');
+  ControlsPage.Update(#['ScrollBars': true]);
+  NameBox.Text := 'Regression text';
+  Check(NameBox.Text = 'Regression text', 'TextBox text roundtrip');
+  Check(NameBox.Name = 'full-suite-name', 'Element name roundtrip');
+  NameBox.Update(#['Enabled': false]);
+  Check(NameBox.Retrieve('Enabled') = false, 'Disable native text field');
+  NameBox.Update(#['Enabled': true]);
+  CheckBoxControl.Checked := false;
+  Check(CheckBoxControl.Checked = false, 'Checkbox unchecked');
+  CheckBoxControl.Checked := true;
+  Check(CheckBoxControl.Checked, 'Checkbox checked');
+  CheckBoxControl.Update(#['Visible': false]);
+  Check(CheckBoxControl.Retrieve('Visible') = false, 'Visibility property');
+  CheckBoxControl.Update(#['Visible': true]);
+  Toggle.Checked := true;
+  Check(Toggle.Checked, 'ToggleSwitch checked');
+  Toggle.Checked := false;
+  Mode.SelectedIndex := 2;
+  Check(Mode.SelectedIndex = 2, 'ComboBox selection');
+  Choices.SelectedIndex := 1;
+  Check(Choices.SelectedIndex = 1, 'ListBox selection');
+  Choices.Update(#['Items': 'Replacement A|Replacement B', 'SelectedIndex': 0]);
+  Check(Choices.SelectedIndex = 0, 'ListBox replacement selection');
+  Choices.Update(#['Items': 'Alpha|Beta|Gamma|Delta|Epsilon', 'SelectedIndex': 2]);
+  SliderControl.Value := 65;
+  Progress.Value := SliderControl.Value;
+  Check(Progress.Value = 65, 'Slider -> ProgressBar value');
+  Spin.Update(#['Min': -10, 'Max': 10, 'Value': 1.5, 'Step': 0.25]);
+  Check(Spin.Value = 1.5, 'SpinEdit fractional value');
+  Check(Spin.Step = 0.25, 'SpinEdit fractional step');
+  Spin.Value := 50;
+  Check(Spin.Value = 10, 'Attached SpinEdit clamps upper bound');
+  Spin.Value := -50;
+  Check(Spin.Value = -10, 'Attached SpinEdit clamps lower bound');
+  Spin.Value := 1.5;
+  var Rejected := false;
+  var RejectionMessage := '';
+  try
+    Spin.Step := 0;
+  except of Exception:
+    begin
+      Rejected := true;
+      RejectionMessage := exception.&Message;
+    end;
+  end;
+  Check(Rejected, 'SpinEdit rejects zero step');
+  Check(RejectionMessage <> '', 'Native argument exception exposes an error message');
+  Check(Spin.Step = 0.25, 'Invalid step preserves prior value');
+end;
+
+function TestRecreation();
+  var SavedText := Editor.Text;
+  Editor.Update(#['Multiline': false]);
+  Editor.Update(#['Multiline': true]);
+  Check(Editor.Retrieve('Multiline') = true, 'Multiline recreation mode');
+  Check(Editor.Text = SavedText, 'Multiline recreation preserves text');
+  var SavedPassword := Password.Text;
+  Password.Update(#['Password': false]);
+  Password.Update(#['Password': true]);
+  Check(Password.Retrieve('Password') = true, 'Password recreation mode');
+  Check(Password.Text = SavedPassword, 'Password recreation preserves text');
+  OwnerCombo.SelectedIndex := 1;
+  OwnerCombo.OwnerDraw := false;
+  OwnerCombo.OwnerDraw := true;
+  Check(OwnerCombo.OwnerDraw, 'Owner-draw recreation mode');
+  Check(OwnerCombo.SelectedIndex = 1, 'Owner-draw recreation preserves selection');
+  ControlsPage.RemoveChild(Disabled);
+  ControlsPage.AddChild(Disabled);
+  Check(Disabled.Retrieve('Enabled') = false, 'Detach/reattach preserves properties');
+  var TemporaryPage := Panel();
+  var TemporaryText := TextBox();
+  TemporaryText.Text := 'Temporary native tab child';
+  TemporaryPage.AddChild(TemporaryText);
+  Tabs.AddTab('Temporary', TemporaryPage);
+  Tabs.SelectedIndex := 5;
+  Check(Tabs.SelectedIndex = 5, 'Add/select tab after attachment');
+  Tabs.RemoveTab(TemporaryPage);
+  Check(Tabs.SelectedIndex = 4, 'Removing last selected tab selects previous tab');
+  Tabs.SelectedIndex := 0;
+end;
+
+function TestModels();
+  List.SetCell(FirstRow, NameColumn, 'Updated notes');
+  Check(List.Rows[String(FirstRow)]['Cells'][0] = 'Updated notes', 'ListView SetCell');
+  var Snapshot := List.Rows;
+  List.SetCell(FirstRow, NameColumn, 'New model value');
+  Check(Snapshot[String(FirstRow)]['Cells'][0] = 'Updated notes', 'Rows snapshot is detached');
+  Check(List.Rows[String(FirstRow)]['Cells'][0] = 'New model value', 'Fresh snapshot reflects model');
+  List.SetGroup(DocumentGroup, 'Documents (updated)');
+  Check(List.Groups[String(DocumentGroup)]['Text'] = 'Documents (updated)', 'ListView SetGroup');
+  var ExtraColumn := List.AddColumn('Extra', 70);
+  Check(List.Rows[String(FirstRow)]['Cells'][2] = '', 'New column extends existing rows');
+  List.Remove('column', ExtraColumn);
+  var TemporaryGroup := List.AddGroup('Temporary group');
+  var RowCells: array of UnicodeString;
+  RowCells.Add('Temporary row');
+  RowCells.Add('Test');
+  var TemporaryRow := List.AddRow(RowCells, TemporaryGroup);
+  List.Remove('group', TemporaryGroup);
+  Check(List.Rows[String(TemporaryRow)]['GroupID'] = 0, 'Removing group ungroups rows');
+  List.Remove('row', TemporaryRow);
+  List.SelectedIndex := 1;
+  Check(List.SelectedIndex = 1, 'ListView model selection');
+  Tree.SetNode(ParentNode, 'Project (updated)', true);
+  Check(Tree.Nodes[String(ParentNode)]['Text'] = 'Project (updated)', 'TreeView SetNode text');
+  Tree.SetNode(ParentNode, 'Project (collapsed)', false);
+  Check(Tree.Nodes[String(ParentNode)]['Expanded'] = false, 'TreeView collapse model');
+  Tree.SetNode(ParentNode, 'Project', true);
+  RootExpanded := true;
+  var TemporaryNode := Tree.AddNode(0, 'Temporary root');
+  var Descendant := Tree.AddNode(TemporaryNode, 'Temporary child');
+  Tree.AddNode(Descendant, 'Temporary grandchild');
+  Tree.Remove('node', TemporaryNode);
+  var Rejected := false;
+  try
+    Tree.SetNode(Descendant, 'Must no longer exist', true);
+  except
+    Rejected := true;
+  end;
+  Check(Rejected, 'Removing tree root removes descendants');
+  Status.SetPanel(StatusID, 'Model checks');
+  Check(Status.Panels[String(StatusID)]['Text'] = 'Model checks', 'StatusBar panel update');
+  var TemporaryPanel := Status.AddPanel('Temporary', 70);
+  Status.Remove('panel', TemporaryPanel);
+  var RejectedRow := false;
+  var WrongCells: array of UnicodeString;
+  WrongCells.Add('Only one cell');
+  try
+    List.AddRow(WrongCells, 0);
+  except
+    RejectedRow := true;
+  end;
+  Check(RejectedRow, 'ListView rejects wrong cell count');
+  Check(List.Rows[String(SecondRow)]['Cells'][0] = 'Photo', 'Other rows survive model edits');
+end;
+
+var Actions := ActionList();
+var SharedAction := Actions.Add(Action.New('Shared action', ^@VarArgs function(): Boolean;
+  ActionCount += 1;
+  Seen('Shared action executed');
+  Result := true;
+end, 'Ctrl+Return'));
+var ActionButton := Button();
+ActionButton.Action := SharedAction;
+ControlsPage.AddChild(ActionButton);
+ChurnToolbar.AddAction(SharedAction);
+
+function TestActionsEvents();
+  var OldCount := ActionCount;
+  SharedAction.Execute();
+  Check(ActionCount = OldCount + 1, 'Action.Execute callback');
+  SharedAction.Enabled := false;
+  Check(ActionButton.Retrieve('Enabled') = false, 'Action enabled binding');
+  SharedAction.Execute();
+  Check(ActionCount = OldCount + 1, 'Disabled action does not execute');
+  SharedAction.Enabled := true;
+  SharedAction.Text := 'Shared action (updated)';
+  Check(ActionButton.Text = 'Shared action (updated)', 'Action text binding');
+  SharedAction.Text := 'Shared action';
+  var PropertyAction := Action.New(ActionButton.Text, ^@VarArgs function(): Boolean;
+    ActionCount += 1;
+    Result := true;
+  end);
+  Check(PropertyAction.Text = 'Shared action', 'Property getter as constructor argument');
+  var ComponentMap := #['Action': PropertyAction];
+  var MappedAction: Action := ComponentMap['Action'];
+  Check(MappedAction.Text = 'Shared action', 'Auto map preserves component references');
+  ComponentMap['Action'] := SharedAction;
+  MappedAction := ComponentMap['Action'];
+  Check(MappedAction.Text = 'Shared action', 'Map assignment preserves component references');
+  var BeforePropertyAction := ActionCount;
+  PropertyAction.Execute();
+  Check(ActionCount = BeforePropertyAction + 1, 'Property argument preserves callback');
+  PropertyAction.Execute();
+  PropertyAction.Execute();
+  Check(ActionCount = BeforePropertyAction + 3, 'Action callback survives repeated execution');
+  var ToggleState := false;
+  var ToggleAction := Action.New('Repeated toggle regression', ^@VarArgs function(): Boolean;
+    ToggleState := not ToggleState;
+    Result := true;
+  end);
+  ToggleAction.Execute();
+  Check(ToggleState, 'Action toggle first execution');
+  ToggleAction.Execute();
+  Check(not ToggleState, 'Action toggle second execution');
+  ToggleAction.Execute();
+  Check(ToggleState, 'Action toggle third execution');
+  SharedAction.Checked := true;
+  Check(SharedAction.Checked, 'Action checked property');
+  SharedAction.Checked := false;
+  Check(Actions.Count = 1, 'ActionList membership count');
+  Actions.Remove(SharedAction);
+  Check(Actions.Count = 0, 'ActionList.Remove');
+  Actions.Add(SharedAction);
+  Actions.Update();
+  Check(Actions.Count = 1, 'ActionList re-add');
+  var OldSynthetic := SyntheticCount;
+  NameBox.Events['click'] := ^@VarArgs function(): Boolean;
+    SyntheticCount += 1;
+    Result := true;
+  end;
+  Check(NameBox.Fire('click', 2, 3), 'Synthetic event handled');
+  Check(SyntheticCount = OldSynthetic + 1, 'Event callback called once');
+  NameBox.Events.Remove('click');
+  Check(not NameBox.Events['click'], 'Events.Remove clears the registered handler');
+  NameBox.Fire('click', 2, 3);
+  Check(SyntheticCount = OldSynthetic + 1, 'Removed handler is not called');
+  var OldNativeHits := NativeHits;
+  var NativeResult := W.SendNativeMessage($8001, 123, 456);
+  Check(NativeHits = OldNativeHits + 1, 'Native message callback dispatched once');
+  Check(NativeResult = 42, 'Native message callback return value');
+  App.SetTranslation('en', 'suite.translation', 'Translated');
+  App.Language := 'en';
+  Check(App.Translate('suite.translation', 'Fallback') = 'Translated', 'Application translation');
+  Check(App.Translate('suite.missing', 'Fallback') = 'Fallback', 'Missing translation fallback');
+end;
+
+function RunSuite();
+  if RunningTests then exit;
+  RunningTests := true;
+  SuiteRuns += 1;
+  LogLine('--- API regression run ' + String(SuiteRuns) + ' ---');
+  try
+    try
+      TestWindowEffects();
+    except of Exception:
+      Check(false, 'Window effects exception: ' + exception.&Message);
+    end;
+    try
+      TestGroupLayout();
+    except of Exception:
+      Check(false, 'Group layout exception: ' + exception.&Message);
+    end;
+    try
+      TestProperties();
+    except of Exception:
+      Check(false, 'Properties exception: ' + exception.&Message);
+    end;
+    try
+      TestRecreation();
+    except of Exception:
+      Check(false, 'Recreation exception: ' + exception.&Message);
+    end;
+    try
+      TestModels();
+    except of Exception:
+      Check(false, 'Model exception: ' + exception.&Message);
+    end;
+    try
+      TestActionsEvents();
+    except of Exception:
+      Check(false, 'Actions/events exception: ' + exception.&Message);
+    end;
+    if not ImageLoaded then
+      Skip('Image decode / sharing / icons: enter a fixture path on Images / canvas');
+    LogLine('MANUAL: inspect controls, popup drawing, scrolling, focus, shortcuts and resize.');
+    LogLine('MANUAL: native fonts, DPI, repaint correctness and leak diagnostics are not API passes.');
+  finally
+    RunningTests := false;
+    RefreshSummary();
+  end;
+end;
+
+// Interactive control events and rendering
+
+NameBox.Events['input'] := ^@VarArgs function(): Boolean;
+  Seen('TextBox input');
+  Result := true;
+end;
+Editor.Events['input'] := ^@VarArgs function(): Boolean;
+  Seen('Multiline input');
+  Result := true;
+end;
+CheckBoxControl.Events['change'] := ^@VarArgs function(): Boolean;
+  Seen('Checkbox: ' + String(CheckBoxControl.Checked));
+  Result := true;
+end;
+RadioA.Events['change'] := ^@VarArgs function(): Boolean;
+  Check(not RadioB.Checked, 'Radio A unchecks Radio B');
+  RefreshSummary();
+  Result := true;
+end;
+RadioB.Events['change'] := ^@VarArgs function(): Boolean;
+  Check(not RadioA.Checked, 'Radio B unchecks Radio A');
+  RefreshSummary();
+  Result := true;
+end;
+Toggle.Events['change'] := ^@VarArgs function(): Boolean;
+  Seen('ToggleSwitch: ' + String(Toggle.Checked));
+  Result := true;
+end;
+SliderControl.Events['change'] := ^@VarArgs function(): Boolean;
+  Progress.Value := SliderControl.Value;
+  Seen('Slider: ' + String(SliderControl.Value));
+  Result := true;
+end;
+Spin.Events['change'] := ^@VarArgs function(): Boolean;
+  Seen('SpinEdit: ' + String(Spin.Value));
+  Result := true;
+end;
+Mode.Events['select'] := ^@VarArgs function(): Boolean;
+  Seen('ComboBox: ' + String(Mode.SelectedIndex));
+  Result := true;
+end;
+Choices.Events['select'] := ^@VarArgs function(): Boolean;
+  Seen('ListBox: ' + String(Choices.SelectedIndex));
+  Result := true;
+end;
+List.Events['select'] := ^@VarArgs function(): Boolean;
+  SelectionInfo.Text := 'ListView model index: ' + String(List.SelectedIndex);
+  Seen('ListView select');
+  Result := true;
+end;
+Tree.Events['select'] := ^@VarArgs function(): Boolean;
+  SelectionInfo.Text := 'TreeView model index: ' + String(Tree.SelectedIndex);
+  Seen('TreeView select');
+  Result := true;
+end;
+StateButton.Action := Action.New(StateButton.Text, ^@VarArgs function(): Boolean;
+  NameBox.Update(#['Enabled': not NameBox.Retrieve('Enabled')]);
+  CheckBoxControl.Update(#['Visible': not CheckBoxControl.Retrieve('Visible')]);
+  Seen('Visibility/enabled toggle');
+  Result := true;
+end);
+ListEdit.Action := Action.New(ListEdit.Text, ^@VarArgs function(): Boolean;
+  List.SetCell(FirstRow, NameColumn, 'Edited from button');
+  List.SetGroup(DocumentGroup, 'Edited group');
+  Seen('ListView edit');
+  Result := true;
+end);
+CollapseButton.Action := Action.New(CollapseButton.Text, ^@VarArgs function(): Boolean;
+  RootExpanded := not RootExpanded;
+  Tree.SetNode(ParentNode, 'Project', RootExpanded);
+  Seen('Tree expansion: ' + String(RootExpanded));
+  Result := true;
+end);
+OwnerCombo.Events['drawitem'] := ^@VarArgs function(): Boolean;
+  OwnerDrawCount += 1;
+  var Info := VarArgs[1];
+  var C: GUICanvas := Info['Canvas'];
+  var Color := $3070D0FF;
+  if Info['Index'] = 1 then Color := $309050FF;
+  if Info['Index'] = 2 then Color := $D08020FF;
+  if Info['Selected'] then
+    C.FillRect(0, 0, C.Width, C.Height, $CCE0FFFF)
+  else
+    C.FillRect(0, 0, C.Width, C.Height, $FFFFFFFF);
+  C.FillEllipse(5, 5, 12, 12, Color);
+  C.DrawText(String(Info['Text']), 24, 2, C.Width - 28, C.Height - 4, $202020FF, 12);
+  Result := true;
+end;
+OwnerCombo.Events['select'] := ^@VarArgs function(): Boolean;
+  Seen('Owner-draw ComboBox: ' + String(OwnerCombo.SelectedIndex));
+  Result := true;
+end;
+OwnerToggle.Action := Action.New(OwnerToggle.Text, ^@VarArgs function(): Boolean;
+  OwnerCombo.OwnerDraw := not OwnerCombo.OwnerDraw;
+  Seen('Owner-draw: ' + String(OwnerCombo.OwnerDraw));
+  Result := true;
+end);
+Drawing.Events['paint'] := ^@VarArgs function(): Boolean;
+  PaintCount += 1;
+  var C := Drawing.Canvas;
+  C.FillGradient(0, 0, C.Width, C.Height, 0, $244898FF, $60B8E8FF, 8);
+  C.DrawText('GUICanvas: live width ' + String(C.Width), 8, 6, C.Width - 16, 24,
+    $FFFFFFFF, 14);
+  C.Save();
+  C.ClipRect(8, 36, C.Width - 16, 130, 6);
+  C.Translate(18, 48);
+  C.FillRect(0, 0, 70, 32, $FFFFFFFF, 6);
+  C.StrokeRect(0, 0, 70, 32, $102040FF, 2, 6);
+  C.FillEllipse(82, 0, 38, 32, $F0B030FF);
+  C.StrokeEllipse(82, 0, 38, 32, $FFFFFFFF, 2);
+  C.DrawLine(0, 45, 122, 45, $FFFFFFFF, 2);
+  C.BeginPath();
+  C.MoveTo(0, 70);
+  C.LineTo(40, 52);
+  C.QuadTo(65, 110, 90, 68);
+  C.CurveTo(100, 45, 135, 95, 150, 65);
+  C.StrokePath($FFFFFFFF, 2);
+  C.Save();
+  C.BeginPath();
+  C.MoveTo(125, 0);
+  C.LineTo(150, 0);
+  C.LineTo(150, 28);
+  C.ClosePath();
+  C.ClipPath();
+  C.FillRect(120, 0, 40, 35, $60D090FF);
+  C.Restore();
+  C.BeginPath();
+  C.ArcTo(135, 85, 14, 0, 3.14);
+  C.ClosePath();
+  C.FillPath($F0D050FF);
+  C.Save();
+  C.Translate(175, 30);
+  C.Rotate(0.25);
+  C.Scale(0.8, 0.8);
+  C.SetShadow($00000060, 3, 2, 2);
+  C.SetOpacity(0.65);
+  C.FillRect(0, 0, 65, 45, $E05050FF);
+  C.ClearShadow();
+  C.Restore();
+  if ImageLoaded then
+    C.DrawImage(SharedImage, 255, 0, 80, 80, 1);
+  C.Restore();
+  Result := true;
+end;
+
+// Appearance controls
+
+function ApplyWindowEffectMode();
+  W.Effects := #['Dark': WindowEffectCycle = 1, 'Blur': WindowEffectCycle = 2,
+    'Backdrop': WindowEffectCycle = 3];
+end;
+
+WindowTintButton.Action := Action.New(WindowTintButton.Text, ^@VarArgs function(): Boolean;
+  TransparentTint := not TransparentTint;
+  if TransparentTint then begin
+    W.Color := $F9F9F980;
+    Tabs.Update(#['Background': 0]);
+    if WindowEffectCycle < 2 then begin
+      WindowEffectCycle := 3;
+      ApplyWindowEffectMode();
+    end;
+  end else begin
+    W.Color := SavedWindowColor;
+    Tabs.Update(#['Background': $F9F9F9FF]);
+  end;
+  if TransparentTint then
+    Check(W.Color = $F9F9F980, 'Window color preserves tint alpha')
+  else
+    Check(W.Color = SavedWindowColor, 'Window tint restore');
+  Seen('Translucent window tint: ' + String(TransparentTint) +
+    '. Inspect text, checkbox backgrounds and button borders over desktop material.');
+  Result := true;
+end);
+
+WindowEffectsButton.Action := Action.New(WindowEffectsButton.Text, ^@VarArgs function(): Boolean;
+  WindowEffectCycle := (WindowEffectCycle + 1) mod 4;
+  ApplyWindowEffectMode();
+  Seen('Window effect mode: ' + String(WindowEffectCycle) +
+    ' (0 default / 1 dark / 2 blur / 3 backdrop). OS availability applies.');
+  Result := true;
+end);
+
+GroupViewportToggle.Action := Action.New(GroupViewportToggle.Text, ^@VarArgs function(): Boolean;
+  GroupCompact := not GroupCompact;
+  RestoreGroupLayout();
+  Seen('Radio group compact viewport: ' + String(GroupCompact));
+  Result := true;
+end);
+
+BorderToggle.Action := Action.New(BorderToggle.Text, ^@VarArgs function(): Boolean;
+  NativeBorders := not NativeBorders;
+  W.BeginUpdate();
+  try
+    NameBox.Update(#['NativeBorder': NativeBorders]);
+    Password.Update(#['NativeBorder': NativeBorders]);
+    Editor.Update(#['NativeBorder': NativeBorders]);
+    Choices.Update(#['NativeBorder': NativeBorders]);
+    Spin.Update(#['NativeBorder': NativeBorders]);
+    Mode.Update(#['NativeBorder': NativeBorders]);
+    OwnerCombo.Update(#['NativeBorder': NativeBorders]);
+    List.Update(#['NativeBorder': NativeBorders]);
+    Tree.Update(#['NativeBorder': NativeBorders]);
+    StateButton.Update(#['NativeBorder': NativeBorders]);
+    LoadImage.Update(#['NativeBorder': NativeBorders]);
+  finally
+    W.EndUpdate();
+  end;
+  Seen('Native borders: ' + String(NativeBorders));
+  Result := true;
+end);
+
+// Image fixtures and resource ownership
+
+function AssignControlImages(Resource: ImageResource);
+  LoadImage.Source := Resource;
+  ImageMenuItem.IconImage := Resource;
+  ImagePopupItem.IconImage := Resource;
+  List.SetImage(FirstRow, Resource);
+  Tree.SetImage(ParentNode, Resource);
+  Tree.SetImage(ChildNode, Resource);
+end;
+
+LoadImage.Action := Action.New(LoadImage.Text, ^@VarArgs function(): Boolean;
+  if ImagePath.Text = '' then begin
+    Skip('No image fixture path supplied');
+    RefreshSummary();
+    exit true;
+  end;
+  try
+    var Candidate := ImageResource();
+    Candidate.Load(ImagePath.Text);
+    Check((Candidate.Width > 0) and (Candidate.Height > 0), 'Decode: ' + ImagePath.Text);
+    Picture.Source := Candidate;
+    SharedImage := Picture.Source;
+    ImageLoaded := true;
+    App.IconImage := SharedImage;
+    W.IconImage := SharedImage;
+    AssignControlImages(SharedImage);
+    Check(LoadImage.Source.Width = Candidate.Width, 'Button.Source roundtrip');
+    Check(ImageMenuItem.IconImage.Width = Candidate.Width, 'MenuItem.IconImage roundtrip');
+    Check(ImagePopupItem.IconImage.Height = Candidate.Height, 'Popup item image roundtrip');
+    Check(List.GetImage(FirstRow).Width = Candidate.Width, 'ListView image by stable row ID');
+    Check(Tree.GetImage(ParentNode).Height = Candidate.Height, 'TreeView image by stable node ID');
+    var ImageCells: array of UnicodeString;
+    ImageCells.Add('Image ownership');
+    ImageCells.Add('Temporary');
+    var ImageCycle := 0;
+    while ImageCycle < 3 do begin
+      W.BeginUpdate();
+      try
+        var TemporaryRow := List.AddRow(ImageCells, 0);
+        List.SetImage(TemporaryRow, SharedImage);
+        List.SetImage(TemporaryRow, SharedImage);
+        var RetainedRowImage := List.GetImage(TemporaryRow);
+        List.Remove('row', TemporaryRow);
+        Check(RetainedRowImage.Width = SharedImage.Width, 'Getter survives row removal');
+        var TemporaryNode := Tree.AddNode(0, 'Image ownership');
+        var TemporaryChild := Tree.AddNode(TemporaryNode, 'Image child');
+        Tree.SetImage(TemporaryNode, SharedImage);
+        Tree.SetImage(TemporaryChild, SharedImage);
+        Tree.Remove('node', TemporaryNode);
+      finally
+        W.EndUpdate();
+      end;
+      ImageCycle += 1;
+    end;
+    var RejectedImageID := false;
+    try
+      List.SetImage(-1, SharedImage);
+    except of Exception:
+      begin
+        RejectedImageID := exception.&Message <> '';
+      end;
+    end;
+    Check(RejectedImageID, 'Image assignment rejects invalid row ID with an error');
+    Check(Picture.Source.Width = Candidate.Width, 'Image.Source retains decoded image');
+    Check(App.IconImage.Width = Candidate.Width, 'Application icon shares image');
+    Check(W.IconImage.Height = Candidate.Height, 'Window icon shares image');
+    var GetterCycle := 0;
+    while GetterCycle < 20 do begin
+      Check((Picture.Source.Width = Candidate.Width) and
+        (App.IconImage.Height = Candidate.Height) and
+        (W.IconImage.Width = Candidate.Width), 'Repeated image resource getters');
+      GetterCycle += 1;
+    end;
+    var SavedWidth := SharedImage.Width;
+    var SavedHeight := SharedImage.Height;
+    Candidate := ImageResource();
+    Check((Picture.Source.Width = SavedWidth) and (Picture.Source.Height = SavedHeight),
+      'Releasing caller reference preserves assigned source');
+    Check((LoadImage.Source.Width = SavedWidth) and
+      (List.GetImage(FirstRow).Width = SavedWidth) and
+      (Tree.GetImage(ChildNode).Height = SavedHeight) and
+      (ImageMenuItem.IconImage.Width = SavedWidth),
+      'Controls and menus retain image independently of caller wrapper');
+    Candidate.Load(ImagePath.Text);
+    Check((Picture.Source.Width = SavedWidth) and (Picture.Source.Height = SavedHeight),
+      'Loading replacement preserves previously assigned source');
+    Picture.Update(#['Image': ImagePath.Text]);
+    Picture.Source := SharedImage;
+    Check(Picture.Source.Height = SharedImage.Height, 'Path image replaced by shared source');
+    App.Icon := ImagePath.Text;
+    W.Icon := ImagePath.Text;
+    Check(App.IconImage.Width = SharedImage.Width, 'Path-based application icon');
+    Check(W.IconImage.Height = SharedImage.Height, 'Path-based window icon');
+    App.IconImage := SharedImage;
+    W.IconImage := SharedImage;
+    ImageInfo.Text := 'Loaded ' + ImagePath.Text + ': ' + String(SharedImage.Width) +
+      ' x ' + String(SharedImage.Height) + '. Inspect picture, canvas, popup and icons.';
+    Drawing.Invalidate();
+    LogLine('MANUAL: verify menu/popup, button, row/node icons, scrolling and native-border toggle.');
+  except of Exception:
+    begin
+      Check(false, 'Image/icon test: ' + ImagePath.Text + ': ' + exception.&Message);
+      ImageInfo.Text := 'FAILED: ' + exception.&Message;
+    end;
+  end;
+  RefreshSummary();
+  Result := true;
+end);
+ClearImage.Action := Action.New(ClearImage.Text, ^@VarArgs function(): Boolean;
+  ImageLoaded := false;
+  Picture.Update(#['Image': '']);
+  App.Icon := '';
+  W.Icon := '';
+  SharedImage := ImageResource();
+  AssignControlImages(SharedImage);
+  CheckEmptyImage(LoadImage.Source, 'Empty resource clears button image');
+  CheckEmptyImage(ImageMenuItem.IconImage, 'Empty resource clears menu image');
+  CheckEmptyImage(ImagePopupItem.IconImage, 'Empty resource clears popup image');
+  CheckEmptyImage(List.GetImage(FirstRow), 'Empty resource clears row image');
+  CheckEmptyImage(Tree.GetImage(ParentNode), 'Empty resource clears node image');
+  Drawing.Invalidate();
+  ImageInfo.Text := 'Images cleared. Inspect default application/window icons.';
+  Seen('Image resources released by recipients');
+  Result := true;
+end);
+
+// Bounded stress and lifetime checks
+
+StressBuild.Action := Action.New(StressBuild.Text, ^@VarArgs function(): Boolean;
+  if StressBuilt then begin
+    Seen('Stress controls already built; no duplicate allocation');
+    exit true;
+  end;
+  var Started := System.MonoTime();
+  W.BeginUpdate();
+  try
+    var I := 0;
+    while I < 80 do begin
+      var Field := TextBox();
+      Field.Update(#['Height': 26]);
+      Field.Text := 'Native field ' + String(I);
+      StressHost.AddChild(Field);
+      I += 1;
+    end;
+    StressList.AddColumn('Index', 90);
+    StressList.AddColumn('Description', 230);
+    var StressGroup := StressList.AddGroup('200 rows');
+    var StressCells: array of UnicodeString;
+    StressCells.Add('');
+    StressCells.Add('');
+    I := 0;
+    while I < 200 do begin
+      StressCells[0] := String(I);
+      StressCells[1] := 'Stress row ' + String(I);
+      StressList.AddRow(StressCells, StressGroup);
+      I += 1;
+    end;
+  finally
+    W.EndUpdate();
+  end;
+  StressBuilt := true;
+  StressInfo.Text := '80 text fields + 200 rows built in ' +
+    String((System.MonoTime() - Started) / 1000000) + ' ms. Resize and scroll manually.';
+  LogLine(StressInfo.Text);
+  Result := true;
+end);
+StressToggle.Action := Action.New(StressToggle.Text, ^@VarArgs function(): Boolean;
+  StressVisible := not StressVisible;
+  StressHost.Update(#['Visible': StressVisible]);
+  StressList.Update(#['Visible': StressVisible]);
+  Seen('Stress visibility: ' + String(StressVisible));
+  Result := true;
+end);
+ScrollBarsToggle.Action := Action.New(ScrollBarsToggle.Text, ^@VarArgs function(): Boolean;
+  ShowScrollBars := not ShowScrollBars;
+  ControlsPage.Update(#['ScrollBars': ShowScrollBars]);
+  DataPage.Update(#['ScrollBars': ShowScrollBars]);
+  DrawingPage.Update(#['ScrollBars': ShowScrollBars]);
+  LayoutPage.Update(#['ScrollBars': ShowScrollBars]);
+  ReportPage.Update(#['ScrollBars': ShowScrollBars]);
+  Result := true;
+end);
+ChurnButton.Action := Action.New(ChurnButton.Text, ^@VarArgs function(): Boolean;
+  if ChurnRunning then exit true;
+  ChurnRunning := true;
+  var Started := System.MonoTime();
+  try
+    var I := 0;
+    while I < 20 do begin
+      ChurnToolbar.Clear();
+      ChurnToolbar.AddAction(SharedAction);
+      ChurnToolbar.AddSeparator();
+      ChurnToolbar.AddAction(SharedAction);
+      ChurnList.Clear();
+      ChurnList.AddColumn('Cycle', 100);
+      var ChurnCells: array of UnicodeString;
+      ChurnCells.Add(String(I));
+      var GroupID := ChurnList.AddGroup('Cycle ' + String(I));
+      var RowID := ChurnList.AddRow(ChurnCells, GroupID);
+      ChurnList.Remove('row', RowID);
+      ChurnList.Remove('group', GroupID);
+      ChurnTree.Clear();
+      var NodeID := ChurnTree.AddNode(0, 'Root');
+      ChurnTree.AddNode(NodeID, 'Child');
+      ChurnTree.Remove('node', NodeID);
+      I += 1;
+    end;
+    ChurnList.Clear();
+    ChurnTree.Clear();
+    ChurnToolbar.Clear();
+    ChurnToolbar.AddAction(SharedAction);
+    LogLine('MANUAL: 20 churn cycles finished in ' +
+      String((System.MonoTime() - Started) / 1000000) +
+      ' ms; inspect external heap/GDI/USER counters. This is not a leak assertion.');
+  except of Exception:
+    Check(false, 'Churn: ' + exception.&Message);
+  finally
+    ChurnRunning := false;
+    RefreshSummary();
+  end;
+  Result := true;
+end);
+
+// Suite commands, menus and application startup
+
+RunButton.Action := Action.New(RunButton.Text, ^@VarArgs function(): Boolean;
+  RunSuite();
+  Result := true;
+end);
+MetricsButton.Action := Action.New(MetricsButton.Text, ^@VarArgs function(): Boolean;
+  LogLine('Counters: events=' + String(EventCount) + ', resize=' + String(ResizeCount) +
+    ', scroll=' + String(ScrollCount) +
+    ', paint=' + String(PaintCount) + ', ownerDraw=' + String(OwnerDrawCount) +
+    ', custom clicks=' + String(CustomClickCount) + ', actions=' + String(ActionCount));
+  Result := true;
+end);
+ManualPass.Action := Action.New(ManualPass.Text, ^@VarArgs function(): Boolean;
+  LogLine('MANUAL OK (user observation, not an API assertion): ' + ManualNotes.Text);
+  Result := true;
+end);
+ManualFail.Action := Action.New(ManualFail.Text, ^@VarArgs function(): Boolean;
+  Check(false, 'MANUAL user report: ' + ManualNotes.Text);
+  RefreshSummary();
+  Result := true;
+end);
+W.Events['resized'] := ^@VarArgs function(): Boolean;
+  ResizeCount += 1;
+  Result := false;
+end;
+W.Events['nativemessage'] := ^@VarArgs function(): Boolean;
+  var Info := VarArgs[1];
+  if Info['Message'] = $8001 then begin
+    NativeHits += 1;
+    Check((Info['Param1'] = 123) and (Info['Param2'] = 456), 'Native message parameters');
+    Info['Result'] := 42;
+    Result := true;
+  end else
+    Result := false;
+end;
+var NativeAction := Action.New('Native message', ^@VarArgs function(): Boolean;
+  var Before := NativeHits;
+  var Value := W.SendNativeMessage($8001, 123, 456);
+  Check(NativeHits = Before + 1, 'Native message callback dispatched exactly once');
+  Check(Value = 42, 'Native callback return value');
+  RefreshSummary();
+  Result := true;
+end);
+var RunAction := Action.New('Run tests', ^@VarArgs function(): Boolean;
+  RunSuite();
+  Result := true;
+end, 'Ctrl+R');
+var EmptyAction := Action.New('Empty window', ^@VarArgs function(): Boolean;
+  EmptyWindow.Show();
+  Result := true;
+end);
+var CloseAction := Action.New('Close all', ^@VarArgs function(): Boolean;
+  App.Terminate();
+  Result := true;
+end, 'Ctrl+W');
+Tools.AddAction(RunAction);
+Tools.AddSeparator();
+Tools.AddAction(NativeAction);
+Tools.AddAction(EmptyAction);
+Tools.AddAction(CloseAction);
+
+var Menu := W.Menu.Add('Tests');
+W.Menu.Add('Run tests', ^@VarArgs function(): Boolean;
+  RunAction.Execute();
+  Result := true;
+end, Menu, 'Ctrl+R');
+W.Menu.Add('Native message', ^@VarArgs function(): Boolean;
+  NativeAction.Execute();
+  Result := true;
+end, Menu);
+W.Menu.Add('Shared action', ^@VarArgs function(): Boolean;
+  SharedAction.Execute();
+  Result := true;
+end, Menu, 'Ctrl+Return');
+W.Menu.Add('-', nil, Menu);
+W.Menu.Add('Close all', ^@VarArgs function(): Boolean;
+  CloseAction.Execute();
+  Result := true;
+end, Menu, 'Ctrl+W');
+var Context := ContextMenu();
+Context.Add('Run tests', ^@VarArgs function(): Boolean;
+  RunAction.Execute();
+  Result := true;
+end);
+Context.Add('Clear name', ^@VarArgs function(): Boolean;
+  NameBox.Text := '';
+  Result := true;
+end);
+Context.Attach(W);
+App.AddTask(RunAction);
+App.AddTask(CloseAction);
+
+W.AddElement(Root);
+LogLine('Topaz full GUI suite: interactive Windows/macOS coverage.');
+LogLine('Automated checks run on attached controls; visual checks remain manual.');
+RunSuite();
+W.Show();
+App.Run();
+PrintLine('FINAL: PASS=', Passed, ' FAIL=', Failed, ' SKIP=', Skipped,
+  ' suite runs=', SuiteRuns, ' events=', EventCount);
+PrintLine('Manual rendering/resize and external leak checks must be evaluated separately.');

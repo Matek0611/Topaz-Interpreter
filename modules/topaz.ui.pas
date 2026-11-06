@@ -95,7 +95,7 @@ type
     uieDblClick, uieMouseWheel, uieKeyDown, uieKeyUp, uieChar,
     uieFocus, uieBlur, uieChange, uieInput, uieSelect, uieScroll,
     uieContextMenu, uieShow, uieHide, uieBeforePaint, uieAfterPaint,
-    uieNativeMessage
+    uieNativeMessage, uieDrawItem, uieError
   );
 
   TTopazUIEventMouseButton = (
@@ -174,6 +174,10 @@ type
     Text: UnicodeString;
     DirtyRect: TTopazUIRect;
     Native: TTopazUIEventNative;
+    DrawCanvas: Pointer;
+    ItemIndex: SizeInt;
+    ItemSelected: Boolean;
+    ErrorSource, ErrorClass: UnicodeString;
   private
     procedure InitGlobals; inline;
   public
@@ -510,6 +514,20 @@ type
     procedure DrawImage(AImage: Pointer; const ARect: TTopazUIRect; AOpacity: Double = 1);
   end;
 
+  TTopazUIImageResource = class
+  private
+    FReferences: LongInt;
+    FHandle: Pointer;
+    FFileName: UnicodeString;
+  public
+    constructor Create(const AFileName: UnicodeString);
+    destructor Destroy; override;
+    procedure AddReference;
+    procedure ReleaseReference;
+    property Handle: Pointer read FHandle;
+    property FileName: UnicodeString read FFileName;
+  end;
+
   PTopazUIElement = ^TTopazUIElement;
   TTopazUIElements = array of PTopazUIElement;
   PTopazUIElements = ^TTopazUIElements;
@@ -521,7 +539,7 @@ type
   TTopazUIControlKind = (
     ckContainer, ckLabel, ckButton, ckCheckbox, ckRadio, ckTextbox, ckCombobox,
     ckListBox, ckSlider, ckProgress, ckSwitch, ckImage, ckScrollView, ckTabView,
-    ckSeparator, ckGroupBox
+    ckSeparator, ckGroupBox, ckListView, ckTreeView, ckToolbar, ckSpinEdit, ckStatusBar
   );
 
   TTopazUILengthKind = (lkAuto, lkPx, lkPercent, lkFr);
@@ -580,6 +598,47 @@ type
   TTopazUIActionProc = function(AElement: PTopazUIElement; AEvent: PTopazUIEvent;
     AUserData: Pointer): Boolean;
 
+  TTopazUIColumn = record
+    ID: Int64;
+    Text: UnicodeString;
+    Width: Integer;
+  end;
+
+  TTopazUIGroup = record
+    ID: Int64;
+    Text: UnicodeString;
+  end;
+
+  TTopazUIRow = record
+    ID, GroupID: Int64;
+    Cells: array of UnicodeString;
+    Image: TTopazUIImageResource;
+  end;
+
+  TTopazUINode = record
+    ID, ParentID: Int64;
+    Text: UnicodeString;
+    Expanded: Boolean;
+    Image: TTopazUIImageResource;
+  end;
+
+  TTopazUIControlModel = class
+  public
+    Columns: array of TTopazUIColumn;
+    Groups: array of TTopazUIGroup;
+    Rows: array of TTopazUIRow;
+    Nodes: array of TTopazUINode;
+    Revision: UInt64;
+    NextID: Int64;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Clear;
+
+    function AllocateID: Int64;
+    procedure Changed;
+  end;
+
   { TTopazUIElementProperties }
 
   TTopazUIElementProperties = packed record
@@ -589,6 +648,7 @@ type
     Focusable: Boolean;
     Hovered, Pressed, Focused: Boolean;
     CustomPaint: Boolean;
+    NativeBorder: Boolean;
     Text: TTopazUIElementTextBlock;
     Container: Boolean;
     Control: TTopazUIControlKind;
@@ -603,8 +663,20 @@ type
     Password: Boolean;
     Group: UnicodeString;
     ScrollX, ScrollY: Double;
+    ScrollStartX, ScrollStartY, ScrollTargetX, ScrollTargetY: Double;
+    ScrollStarted: QWord;
+    ScrollAnimating: Boolean;
+    ScrollBars: Boolean;
+    ScrollHoverAxis: Integer;
+    ScrollDragAxis: Integer;
+    ScrollDragOffset: Double;
     ContentWidth, ContentHeight: Double;
     Image: Pointer;
+    OwnsImage: Boolean;
+    ImageResource: TTopazUIImageResource;
+    Model: TTopazUIControlModel;
+    Step: Double;
+    OwnerDraw: Boolean;
     ContextMenu: Pointer;
     ActionProc: TTopazUIActionProc;
     ActionData: Pointer;
@@ -628,6 +700,8 @@ type
     FMaxContentWidth: Double;
     FLayoutValid, FLayoutAutoHeight: Boolean;
     FLayoutWidth, FLayoutHeight: Double;
+    FFactoryOwned: Boolean;
+    FFactoryPrevious, FFactoryNext: PTopazUIElement;
   public
     procedure Init(AControl: TTopazUIControlKind = ckContainer);
     procedure Done;
@@ -677,6 +751,7 @@ type
   TTopazUIElementFactory = packed record
   public
     class function New(AControl: TTopazUIControlKind; const AText: UnicodeString = ''): PTopazUIElement; static;
+    class procedure FreeDetached; static;
     class function NewContainer: PTopazUIElement; static;
     class function NewLabel(const AText: UnicodeString): PTopazUIElement; static;
     class function NewButton(const AText: UnicodeString): PTopazUIElement; static;
@@ -715,6 +790,7 @@ type
     Values: array of UnicodeString;
     Elements: TTopazUIElements;
     Icon: Pointer;
+    IconImage: TTopazUIImageResource;
     OnClick: TProcedure;
     Handlers: TTopazUIEventHandlers;
   private
@@ -730,6 +806,8 @@ type
     constructor CreateElement(AName: UnicodeString; AElement: PTopazUIElement);
 
     procedure AddSubitem(AItem: TTopazUIContextMenuItem);
+    procedure SetIconImage(AImage: TTopazUIImageResource);
+    procedure Done;
     procedure AddValue(AValue: UnicodeString);
 
     function Activate: Boolean;
@@ -838,6 +916,9 @@ type
     FocusedElement, HoverElement, PressedElement: PTopazUIElement;
     MainMenu: TTopazUIMainMenu;
     ContextMenu: PTopazUIContextMenu;
+    IconImage: TTopazUIImageResource;
+    IconHandle: Pointer;
+    ElementUpdateDepth: SizeInt;
   public
     procedure Init(ASelf: PTopazUIWindow; AApplication: PTopazUIApplication;
       AParent: PTopazUIWindow);
@@ -860,13 +941,17 @@ type
     procedure DoneElements;
     procedure AddElement(AElement: PTopazUIElement);
     procedure RemoveElement(AElement: PTopazUIElement; AFree: Boolean = True);
-    procedure LayoutElements;
+    procedure LayoutElements(AGeometryOnly: Boolean = False);
+    procedure BeginUpdate;
+    procedure EndUpdate;
     procedure InvalidateElements;
     function HitTestElements(AX, AY: Double): PTopazUIElement;
     function RouteEvent(AEvent: PTopazUIEvent): Boolean;
     procedure FocusElement(AElement: PTopazUIElement);
     procedure FocusNext(AReverse: Boolean = False);
     procedure SetContextMenu(AMenu: PTopazUIContextMenu);
+    procedure SetIconImage(AImage: TTopazUIImageResource);
+    procedure SetIcon(const APath: UnicodeString);
   end;
 
   TTopazUIAnimationManager = class;
@@ -899,6 +984,7 @@ type
     FName: UnicodeString;
     FLanguage, FIcon: UnicodeString;
     FIconHandle: Pointer;
+    FIconImage: TTopazUIImageResource;
     FDefaultIconHandle: Pointer;
     FTasks: TTopazUIAppTasks;
     FNextTaskID: PtrUInt;
@@ -906,6 +992,7 @@ type
     FTranslations: array of TTopazUITranslation;
     FLanguageWarning, FProcessLanguage, FOriginalLocale: UnicodeString;
     FOriginalLanguageDefaults: Pointer;
+    FReportingError: Boolean;
 
     procedure SetName(const AValue: UnicodeString);
     procedure SetLanguage(const AValue: UnicodeString);
@@ -931,6 +1018,8 @@ type
     property Language: UnicodeString read FLanguage write SetLanguage;
     property LanguageWarning: UnicodeString read FLanguageWarning;
     property Icon: UnicodeString read FIcon write SetIcon;
+    property IconImage: TTopazUIImageResource read FIconImage;
+    procedure SetIconImage(AImage: TTopazUIImageResource);
 
     procedure Init;
     procedure Done;
@@ -938,6 +1027,7 @@ type
     procedure Run;
     procedure UpdateEvents;
     procedure Terminate;
+    function ReportError(const AMessage, ASource, AClass: UnicodeString): Boolean;
     procedure SetTranslation(const ALanguage, AKey, AText: UnicodeString);
     procedure SetTranslations(const ALanguage: UnicodeString;
       const ATranslations: TTopazUITranslations);
@@ -1234,6 +1324,11 @@ begin
   Text := '';
   DirtyRect := TTopazUIRect.Empty;
   Native := Default(TTopazUIEventNative);
+  DrawCanvas := nil;
+  ItemIndex := -1;
+  ItemSelected := False;
+  ErrorSource := '';
+  ErrorClass := '';
 end;
 
 constructor TTopazUIEvent.Create(AType: TTopazUIEventType; ATarget: Pointer;
@@ -1609,8 +1704,28 @@ begin
   Values := nil;
   Elements := nil;
   Icon := nil;
+  IconImage := nil;
   OnClick := nil;
   Handlers.Items := nil;
+end;
+
+procedure TTopazUIContextMenuItem.SetIconImage(AImage: TTopazUIImageResource);
+begin
+  if AImage <> nil then AImage.AddReference;
+  if IconImage <> nil then IconImage.ReleaseReference;
+  IconImage := AImage;
+  Icon := nil;
+  if AImage <> nil then Icon := AImage.Handle;
+end;
+
+procedure TTopazUIContextMenuItem.Done;
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(Subitems) do Subitems[I].Done;
+  Subitems := nil;
+  Handlers.Clear;
+  SetIconImage(nil);
 end;
 
 constructor TTopazUIContextMenuItem.CreateNormal(AName,
@@ -2066,6 +2181,25 @@ end;
 var
   App: PTopazUIApplication = nil;
 
+function TTopazUIApplication.ReportError(const AMessage, ASource,
+  AClass: UnicodeString): Boolean;
+var
+  Event: TTopazUIEvent;
+begin
+  Result := False;
+  if FReportingError or not Handlers.Has('error') then exit;
+  FReportingError := True;
+  try
+    Event := TTopazUIEvent.Create(uieError, @Self);
+    Event.Text := AMessage;
+    Event.ErrorSource := ASource;
+    Event.ErrorClass := AClass;
+    Result := Handlers.Fire('error', @Event);
+  finally
+    FReportingError := False;
+  end;
+end;
+
 function IsTopazApplicationInitialized: Boolean;
 begin
   Result := Assigned(App);
@@ -2083,14 +2217,15 @@ end;
 
 procedure ResetTopazApplication;
 begin
-  if not Assigned(App) then
-    exit;
-
   try
-    App^.Done;
+    if Assigned(App) then
+      App^.Done;
   finally
-    Dispose(App);
-    App := nil;
+    if Assigned(App) then begin
+      Dispose(App);
+      App := nil;
+    end;
+    TTopazUIElementFactory.FreeDetached;
   end;
 end;
 

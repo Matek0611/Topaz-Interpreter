@@ -52,7 +52,8 @@ type
     uccApplicationUpdateEvents, uccApplicationTerminate,
     uccWindowInit, uccWindowDone, uccWindowUpdate, uccWindowCenter,
     uccWindowShow, uccApplicationSetName, uccApplicationApplyLanguage,
-    uccApplicationSetIcon, uccApplicationPublishTasks
+    uccApplicationSetIcon, uccApplicationPublishTasks,
+    uccApplicationSetIconImage, uccWindowSetIconImage
   );
 
   TTopazUICocoaCall = class
@@ -64,6 +65,7 @@ type
     UpdateParts: TTopazUIWindowUpdateParts;
     RelativeToParent: Boolean;
     Value: UnicodeString;
+    Image: TTopazUIImageResource;
 
     procedure Execute;
   end;
@@ -72,7 +74,8 @@ procedure RunCocoaCall(AKind: TTopazUICocoaCallKind;
   AApplication: PTopazUIApplication = nil; AWindow: PTopazUIWindow = nil;
   AParent: PTopazUIWindow = nil;
   AUpdateParts: TTopazUIWindowUpdateParts = [];
-  ARelativeToParent: Boolean = False; const AValue: UnicodeString = '');
+  ARelativeToParent: Boolean = False; const AValue: UnicodeString = '';
+  AImage: TTopazUIImageResource = nil);
 var
   Call: TTopazUICocoaCall;
 begin
@@ -85,6 +88,7 @@ begin
     Call.UpdateParts := AUpdateParts;
     Call.RelativeToParent := ARelativeToParent;
     Call.Value := AValue;
+    Call.Image := AImage;
     if pthread_main_np <> 0 then
       Call.Execute
     else
@@ -123,6 +127,10 @@ begin
       Application^.ApplyLanguage;
     uccApplicationSetIcon:
       Application^.SetIcon(Value);
+    uccApplicationSetIconImage:
+      Application^.SetIconImage(Image);
+    uccWindowSetIconImage:
+      Window^.SetIconImage(Image);
     uccApplicationPublishTasks:
       Application^.PublishTasks;
   end;
@@ -230,6 +238,7 @@ type
   public
     procedure Init;
     procedure Detach;
+    procedure Done;
   end;
 
   PTopazCocoaWindowMetadata = ^TTopazCocoaWindowMetadata;
@@ -303,13 +312,20 @@ type
 
 procedure TTopazCocoaWindowMetadata.Init;
 begin
-  EffectView := NSVisualEffectView.alloc.init.autorelease;
+  EffectView := NSVisualEffectView.alloc.init;
   EffectView.setBlendingMode(NSVisualEffectBlendingModeBehindWindow);
 end;
 
 procedure TTopazCocoaWindowMetadata.Detach;
 begin
   EffectView.removeFromSuperview;
+end;
+
+procedure TTopazCocoaWindowMetadata.Done;
+begin
+  Detach;
+  EffectView.release;
+  EffectView := nil;
 end;
 
 { Cocoa Base Events }
@@ -603,8 +619,10 @@ begin
       break;
     end;
 
-  if Assigned(WndPtr^.Base.Metadata) then
+  if Assigned(WndPtr^.Base.Metadata) then begin
+    PTopazCocoaWindowMetadata(WndPtr^.Base.Metadata)^.Done;
     Dispose(PTopazCocoaWindowMetadata(WndPtr^.Base.Metadata));
+  end;
   WndPtr^.Base.Metadata := nil;
   WndPtr^.Base.Handle := 0;
   WndPtr^.DoneElements;
@@ -726,6 +744,8 @@ begin
     NSWindow(AWnd^.Base.Handle).setParentWindow(NSWindow(AWnd^.Parent^.Base.Handle));
 
   AttachAllElements(AWnd);
+  if AWnd^.IconImage <> nil then
+    AWnd^.SetIconImage(AWnd^.IconImage);
   AWnd^.Base.SendEvent(TTopazUIEvent.Create(uieCreate, AWnd));
 end;
 
@@ -798,8 +818,10 @@ begin
     exit;
   end;
 
-  if Assigned(Base.Metadata) then
+  if Assigned(Base.Metadata) then begin
+    PTopazCocoaWindowMetadata(Base.Metadata)^.Done;
     Dispose(PTopazCocoaWindowMetadata(Base.Metadata));
+  end;
   Base.Metadata := nil;
 
   if not CocoaRecreating then
@@ -887,20 +909,27 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   var
     effectview: NSVisualEffectView;
     effectadded: Boolean;
+    appearance: NSAppearance;
   begin
     if weDark in Effects then
-      NSWindow(Base.Handle).setAppearance(NSAppearance.appearanceNamed(NSAppearanceNameVibrantDark))
+      appearance := NSAppearance.appearanceNamed(NSSTR('NSAppearanceNameDarkAqua'))
     else
-      NSWindow(Base.Handle).setAppearance(NSAppearance.appearanceNamed(NSAppearanceNameVibrantLight));
+      appearance := NSAppearance.appearanceNamed(NSSTR('NSAppearanceNameAqua'));
+    if not Assigned(appearance) then
+      raise EInvalidOperation.Create('Requested native window appearance is unavailable.');
+    NSWindow(Base.Handle).setAppearance(appearance);
+    NSWindow(Base.Handle).contentView.setNeedsDisplay(True);
+    if NSWindow(Base.Handle).isKeyWindow then CocoaApplyMainMenu(@Self);
 
-    NSWindow(Base.Handle).setTitlebarAppearsTransparent(weBlur in Effects);
+    NSWindow(Base.Handle).setTitlebarAppearsTransparent(
+      (weBlur in Effects) or (weBackdrop in Effects));
 
     if Assigned(Base.Metadata) then begin
       effectview := PTopazCocoaWindowMetadata(Base.Metadata)^.EffectView;
       effectadded := NSWindow(Base.Handle).contentView.doesContain(effectview);
-      if weBlur in Effects then begin
+      if (weBlur in Effects) or (weBackdrop in Effects) then begin
         if not effectadded then begin
-          NSWindow(Base.Handle).contentView.addSubview_positioned_relativeTo(effectview, NSWindowAbove, NSWindow(Base.Handle).contentView);
+          NSWindow(Base.Handle).contentView.addSubview_positioned_relativeTo(effectview, NSWindowBelow, nil);
           effectview.setFrame(NSWindow(Base.Handle).contentView.frame);
           effectview.setAutoresizingMask(NSViewWidthSizable or NSViewHeightSizable or NSViewMinXMargin or NSViewMinYMargin or NSViewMaxXMargin or NSViewMaxYMargin);
         end;
@@ -930,7 +959,7 @@ begin
   if not Base.Initialized then
     exit;
 
-  if [wupBorderStyle, wupTitlebarButtons, wupResizeable, wupEffects] * AParts <> [] then
+  if [wupBorderStyle, wupTitlebarButtons, wupResizeable] * AParts <> [] then
     UpdateTitlebarAndBorders;
 
   if wupBoxBounds in AParts then
@@ -1073,9 +1102,11 @@ begin
   end;
 
   Animations := TTopazUIAnimationManager.Create;
+  FReportingError := False;
   FLanguage := 'en';
   FIcon := '';
   FIconHandle := nil;
+  FIconImage := nil;
   FTasks := nil;
   FNextTaskID := 0;
   FTranslations := nil;
@@ -1109,6 +1140,7 @@ begin
 
   Animations.Free;
   ClearWindows;
+  Handlers.Clear;
   CocoaDockMenu.release;
   CocoaDockMenu := nil;
   CocoaDockTargets.release;
@@ -1216,7 +1248,7 @@ end;
 
 procedure TTopazUIApplication.SetIcon(const AValue: UnicodeString);
 var
-  Image: Pointer;
+  Image: TTopazUIImageResource;
 begin
   if pthread_main_np = 0 then begin
     RunCocoaCall(uccApplicationSetIcon, @Self, nil, nil, [], False, AValue);
@@ -1224,23 +1256,71 @@ begin
   end;
 
   Image := nil;
-  if AValue <> '' then begin
-    Image := TopazUILoadImage(ExpandFileName(AValue));
-    if not Assigned(Image) then
-      raise EReadError.Create('Cannot load application icon: ' + UTF8Encode(AValue));
-    if not NSImage(Image).isValid then begin
-      TopazUIFreeImage(Image);
-      raise EReadError.Create('Invalid application icon: ' + UTF8Encode(AValue));
-    end;
+  if AValue <> '' then Image := TTopazUIImageResource.Create(AValue);
+  try
+    SetIconImage(Image);
+    FIcon := AValue;
+  finally
+    if Image <> nil then Image.ReleaseReference;
   end;
+end;
 
-  if Assigned(Image) then
-    NSApp.setApplicationIconImage(NSImage(Image))
+procedure TTopazUIApplication.SetIconImage(AImage: TTopazUIImageResource);
+begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccApplicationSetIconImage, @Self, nil, nil, [], False, '', AImage);
+    exit;
+  end;
+  if AImage <> nil then begin
+    AImage.AddReference;
+    NSApp.setApplicationIconImage(NSImage(AImage.Handle));
+  end
   else
     NSApp.setApplicationIconImage(NSImage(FDefaultIconHandle));
-  TopazUIFreeImage(FIconHandle);
-  FIconHandle := Image;
-  FIcon := AValue;
+  if FIconImage <> nil then FIconImage.ReleaseReference;
+  FIconImage := AImage;
+  FIconHandle := nil;
+  FIcon := '';
+  if AImage <> nil then FIcon := AImage.FileName;
+end;
+
+procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIImageResource);
+var
+  Accessory: NSTitlebarAccessoryViewController;
+  ImageView: NSImageView;
+  Controllers: NSArray;
+  I: NSUInteger;
+begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccWindowSetIconImage, nil, @Self, nil, [], False, '', AImage);
+    exit;
+  end;
+  Accessory := nil;
+  if AImage <> nil then begin
+    Accessory := NSTitlebarAccessoryViewController.alloc.init;
+    ImageView := NSImageView.alloc.initWithFrame(NSMakeRect(0, 0, 24, 22));
+    ImageView.setImage(NSImage(AImage.Handle));
+    ImageView.setImageScaling(NSImageScaleProportionallyDown);
+    Accessory.setView(ImageView);
+    Accessory.setLayoutAttribute(NSLayoutAttributeLeft);
+    ImageView.release;
+    AImage.AddReference;
+  end;
+  if Base.Handle <> 0 then begin
+    Controllers := NSWindow(Base.Handle).titlebarAccessoryViewControllers;
+    if (IconHandle <> nil) and (Controllers.count > 0) then
+      for I := 0 to Controllers.count - 1 do
+        if Controllers.objectAtIndex(I) = id(IconHandle) then begin
+          NSWindow(Base.Handle).removeTitlebarAccessoryViewControllerAtIndex(I);
+          break;
+        end;
+    if Accessory <> nil then
+      NSWindow(Base.Handle).addTitlebarAccessoryViewController(Accessory);
+  end;
+  if IconHandle <> nil then NSObject(IconHandle).release;
+  if IconImage <> nil then IconImage.ReleaseReference;
+  IconHandle := Accessory;
+  IconImage := AImage;
 end;
 
 function GetsEvent(out event: NSEvent; constref app: PTopazUIApplication): Boolean; inline;

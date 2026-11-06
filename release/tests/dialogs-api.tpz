@@ -1,0 +1,43 @@
+use Core.Dialogs;
+use Core.Diagnostics(*);
+
+// These checks must reject input before opening any native dialog.
+function Reject(CaseID: Integer);
+  var Rejected := false;
+  try
+    case CaseID of
+      0: Core.Dialogs.Color(#['UnknownOption': true]);
+      1: Core.Dialogs.OpenFile(#['Multiple': 'yes']);
+      2: Core.Dialogs.Color(#['Owner': 42]);
+      3: Core.Dialogs.Font(#['FontSize': 0]);
+      4: Core.Dialogs.Font(#['FontSize': 1001]);
+      5: Core.Dialogs.&Task(#['Buttons': 'OK']);
+      6: Core.Dialogs.&Task(#['DefaultButton': 2]);
+      7: Core.Dialogs.&Task(#['CancelButton': -2]);
+      8: Core.Dialogs.&Task(#['Buttons': ['']]);
+      9: Core.Dialogs.Print(#['Copies': 0]);
+      10: Core.Dialogs.Print(#['FromPage': 5, 'ToPage': 2]);
+      11: Core.Dialogs.Authenticate();
+      12: Core.Dialogs.SaveFile(#['Multiple': true]);
+      13: Core.Dialogs.Color(#['Color': -1]);
+      14: Core.Dialogs.Font(#['FontSize': '12']);
+      15: Core.Dialogs.Color(#['Title': 123]);
+      16: Core.Dialogs.&Task(#['DefaultButton': 0.5]);
+      17: Core.Dialogs.Authenticate(#['Text': 'Verify', 'AllowFallback': 'yes']);
+      18: Core.Dialogs.Color(#['Title': 'First', 'title': 'Second']);
+      19: Core.Dialogs.SaveFile(#['DefaultExtension': '.tpz']);
+      20: Core.Dialogs.SaveFile(#['DefaultExtension': '*.tpz']);
+      21: Core.Dialogs.Font(#['FontName': '']);
+    end;
+  except of Exception:
+    Rejected := exception.&Message <> '';
+  end;
+  AssertTrue(Rejected, 'Dialog input must be rejected before showing UI: ' + String(CaseID));
+end;
+
+var I := 0;
+while I < 22 do begin
+  Reject(I);
+  I += 1;
+end;
+PrintLine('Core.Dialogs input validation tests passed.');

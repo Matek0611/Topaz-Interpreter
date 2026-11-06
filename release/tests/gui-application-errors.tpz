@@ -1,0 +1,48 @@
+use Core.GUI(Button, Application as App);
+use Core.Diagnostics(*);
+
+// Application error events handle uncaught GUI callbacks, not caught exceptions.
+// Return true to handle the error; false preserves the VM's error reporting.
+var ErrorCount := 0;
+var MessageText := '';
+App.Events['error'] := ^@VarArgs function(): Boolean;
+  var Details := VarArgs[1];
+  ErrorCount += 1;
+  MessageText := Details['Message'];
+  AssertTrue(Details['Type'] = 'error', 'Error events expose their type.');
+  AssertTrue(Details['Source'] = 'UI callback', 'Error events identify their source.');
+  Result := true;
+end;
+
+var Trigger := Button();
+Trigger.Events['click'] := ^@VarArgs function(): Boolean;
+  AssertTrue(false, 'Application error event regression');
+  Result := false;
+end;
+Trigger.Fire('click');
+AssertTrue(ErrorCount = 1, 'An uncaught callback error must reach Application.Events.');
+AssertTrue(MessageText <> '', 'Application errors must include a message.');
+
+Trigger.Events['click'] := ^@VarArgs function(): Boolean;
+  try
+    AssertTrue(false, 'Locally caught exception');
+  except of Exception:
+    Result := true;
+  end;
+end;
+Trigger.Fire('click');
+AssertTrue(ErrorCount = 1, 'Locally caught errors must not reach Application.Events.');
+
+// A failure inside the error handler must not recursively dispatch the event.
+App.Events['error'] := ^@VarArgs function(): Boolean;
+  ErrorCount += 1;
+  AssertTrue(false, 'Error handler failure');
+  Result := true;
+end;
+Trigger.Events['click'] := ^@VarArgs function(): Boolean;
+  AssertTrue(false, 'Outer callback failure');
+  Result := false;
+end;
+Trigger.Fire('click');
+AssertTrue(ErrorCount = 2, 'An error handler failure must not recurse.');
+PrintLine('Application error event tests passed.');

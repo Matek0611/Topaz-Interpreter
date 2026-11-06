@@ -9,17 +9,93 @@ const
   TPZ_PBM_SETRANGE32 = WM_USER + 6;
   TPZ_PBM_GETPOS = WM_USER + 8;
   TPZ_EM_SETCUEBANNER = $1501;
+  TPZ_BPBF_TOPDOWNDIB = 2;
+  TPZ_DC_BRUSH = 18;
+  TPZ_TBS_TRANSPARENTBKGND = $1000;
+  TPZ_TVM_SETEXTENDEDSTYLE = $112C;
+  TPZ_TVS_EX_DOUBLEBUFFER = $0004;
   TPZ_BN_SETFOCUS = 6;
   TPZ_EN_SETFOCUS = $100;
   TPZ_CBN_SETFOCUS = 3;
   TPZ_SLIDER_STEPS = 1000;
   TPZ_COMBO_DROP_HEIGHT = 200;
   TPZ_CLEARTYPE_QUALITY = 5;
+  TPZ_CLEARTYPE_NATURAL_QUALITY = 6;
+  TPZ_ANTIALIASED_QUALITY = 4;
+  TPZ_BUTTON_ANIMATION_TIMER = $54505A;
   TPZ_SHAPE_RECT = 0;
   TPZ_SHAPE_ROUND = 1;
   TPZ_SHAPE_ELLIPSE = 2;
   TPZ_CLSID_WICImagingFactory: TGUID = '{CACAF262-9370-4615-A13B-9F5539DA4C0A}';
   TPZ_GUID_WICPixelFormat32bppPBGRA: TGUID = '{6fddc324-4e03-4bfe-b185-3d77768dc910}';
+
+type
+  TTopazWin32SubclassProc = function(AHandle: HWND; AMessage: UINT;
+    AWParam: WPARAM; ALParam: LPARAM; ASubclassID: UINT_PTR;
+    AReference: DWORD_PTR): LRESULT; stdcall;
+
+function TopazSetWindowSubclass(AHandle: HWND; AProc: TTopazWin32SubclassProc;
+  AID: UINT_PTR; AReference: DWORD_PTR): BOOL; stdcall;
+  external 'comctl32.dll' name 'SetWindowSubclass';
+function TopazDefSubclassProc(AHandle: HWND; AMessage: UINT;
+  AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
+  external 'comctl32.dll' name 'DefSubclassProc';
+
+function TopazTrackMouseEvent(var ATracking: TTrackMouseEvent): BOOL; stdcall;
+  external 'user32.dll' name 'TrackMouseEvent';
+
+function TopazSetWindowTheme(AHandle: HWND; ASubAppName,
+  ASubIDList: PWideChar): HRESULT; stdcall;
+  external 'uxtheme.dll' name 'SetWindowTheme';
+
+function TopazBufferedPaintInit: HRESULT; stdcall;
+  external 'uxtheme.dll' name 'BufferedPaintInit';
+function TopazBufferedPaintUnInit: HRESULT; stdcall;
+  external 'uxtheme.dll' name 'BufferedPaintUnInit';
+function TopazBeginBufferedPaint(ADC: HDC; ARect: PRect; AFormat: Integer;
+  AParams: Pointer; out ABufferDC: HDC): THandle; stdcall;
+  external 'uxtheme.dll' name 'BeginBufferedPaint';
+function TopazBufferedPaintSetAlpha(ABuffer: THandle; ARect: PRect;
+  AAlpha: Byte): HRESULT; stdcall;
+  external 'uxtheme.dll' name 'BufferedPaintSetAlpha';
+function TopazGetBufferedPaintBits(ABuffer: THandle; out ABits: Pointer;
+  out ARowPixels: Integer): HRESULT; stdcall;
+  external 'uxtheme.dll' name 'GetBufferedPaintBits';
+function TopazEndBufferedPaint(ABuffer: THandle; AUpdate: BOOL): HRESULT; stdcall;
+  external 'uxtheme.dll' name 'EndBufferedPaint';
+
+{$push}
+{$packrecords 8}
+type
+  TTopazWin32BufferedPaintParams = record
+    Size, Flags: DWORD;
+    Exclude: PRect;
+    Blend: Pointer;
+  end;
+
+  // NMTREEVIEW embeds TVITEMW, not the larger TVITEMEXW used by some FPC headers.
+  TTopazWin32TreeItem = record
+    mask: UINT;
+    hItem: HTREEITEM;
+    state, stateMask: UINT;
+    pszText: PWideChar;
+    cchTextMax, iImage, iSelectedImage, cChildren: LongInt;
+    lParam: LPARAM;
+  end;
+
+  TTopazWin32TreeNotification = record
+    hdr: TNMHDR;
+    action: UINT;
+    itemOld, itemNew: TTopazWin32TreeItem;
+    ptDrag: TPoint;
+  end;
+  PTopazWin32TreeNotification = ^TTopazWin32TreeNotification;
+  TTopazWin32ButtonImages = record
+    Images: HIMAGELIST;
+    Margin: TRect;
+    Align: UINT;
+  end;
+{$pop}
 
 type
 
@@ -43,6 +119,7 @@ type
     Transform: TD2D1_MATRIX_3X2_F;
     Stack: array of TTopazWin32CanvasPush;
     Frames: array of TTopazWin32CanvasFrame;
+    StackCount, FrameCount: SizeInt;
     ShadowOn: Boolean;
     ShadowColor: TTopazUIColor;
     ShadowBlur, ShadowX, ShadowY: Double;
@@ -52,6 +129,7 @@ type
 
   TTopazWin32Image = record
     Bitmap: ID2D1Bitmap;
+    Source: IWICBitmapSource;
     Width, Height: Single;
   end;
 
@@ -60,6 +138,7 @@ type
   TTopazWin32ElementData = record
     Font: HFONT;
     FontHeight: LongInt;
+    FontQuality: DWORD;
     FontName: UnicodeString;
     Updating: Boolean;
     BoundsValid: Boolean;
@@ -67,6 +146,36 @@ type
     Placeholder: UnicodeString;
     RangeValid: Boolean;
     RangeMin, RangeMax: LongInt;
+    TabTitles: array of UnicodeString;
+    ListItems: array of UnicodeString;
+    Multiline, Password: Boolean;
+    ModelRevision: UInt64;
+    ColumnCount: Integer;
+    NodeHandles: array of HTREEITEM;
+    SpinHandle: HWND;
+    OwnerDraw: Boolean;
+    ModelPPI: Integer;
+    ItemHeight: Integer;
+    DrawTarget: ID2D1DCRenderTarget;
+    Drawing, RepairingAlpha: Boolean;
+    Capturing, CompositionDirty: Boolean;
+    CompositionBitmap: ID2D1Bitmap;
+    PreviousCompositionBitmap: ID2D1Bitmap;
+    AnimationStarted: QWord;
+    AnimateComposition, MouseInside: Boolean;
+    CompositionWidth, CompositionHeight: Integer;
+    SpinBounds: TRect;
+    SpinBoundsValid: Boolean;
+    ClipBounds, SpinClipBounds: TRect;
+    ClipValid, SpinClipValid: Boolean;
+    Clipped, SpinClipped: Boolean;
+    TabClipPage: TRect;
+    TabClipValid: Boolean;
+    PaintPending, SpinPaintPending: Boolean;
+    Images: HIMAGELIST;
+    ButtonImage: Pointer;
+    ButtonImagePPI: Integer;
+    NativeBorder: Boolean;
   end;
 
   TTopazWin32TextMeasurement = record
@@ -74,12 +183,14 @@ type
     FontSize, MaxWidth: Single;
     Wrapping: TDWRITE_WORD_WRAPPING;
     Size: TPointF;
+    Layout: IDWriteTextLayout;
   end;
 
 var
   Win32WICFactory: IWICImagingFactory = nil;
   Win32CtlBrush: HBRUSH = 0;
   Win32CtlBrushColor: TCOLORREF = TCOLORREF($FFFFFFFF);
+  Win32CaptureBackground: LongInt = -1;
   Win32TextMeasurements: array[0..127] of TTopazWin32TextMeasurement;
   Win32TextMeasurementCount: SizeInt = 0;
   Win32NextTextMeasurement: SizeInt = 0;
@@ -201,40 +312,59 @@ begin
   Result := (Abs(AState^.Transform._12) > 0.0001) or (Abs(AState^.Transform._21) > 0.0001);
 end;
 
+procedure Win32StoreCanvasPush(AState: PTopazWin32CanvasState;
+  const APush: TTopazWin32CanvasPush);
+begin
+  if AState^.StackCount = Length(AState^.Stack) then
+    SetLength(AState^.Stack, Math.Max(8, AState^.StackCount * 2));
+  AState^.Stack[AState^.StackCount] := APush;
+  Inc(AState^.StackCount);
+end;
+
 procedure Win32PushLayer(AState: PTopazWin32CanvasState; AGeometry: ID2D1Geometry; AOpacity: Double);
 var
   Params: TD2D1_LAYER_PARAMETERS;
+  Params1: TD2D1_LAYER_PARAMETERS1;
+  DeviceContext: ID2D1DeviceContext;
   Layer: ID2D1Layer;
   Push: TTopazWin32CanvasPush;
 begin
   Layer := nil;
-  AState^.Target.CreateLayer(nil, Layer);
 
   Params.contentBounds := TD2D1_RECT_F.Create(-MaxSingle, -MaxSingle, MaxSingle, MaxSingle);
   Params.geometricMask := AGeometry;
   Params.maskAntialiasMode := D2D1_ANTIALIAS_MODE_PER_PRIMITIVE;
   Params.maskTransform.Identity;
 
-  if Assigned(AGeometry) then
-    Params.maskTransform := AState^.Transform;
-
   Params.opacity := AOpacity;
   Params.opacityBrush := nil;
   Params.layerOptions := D2D1_LAYER_OPTIONS_NONE;
 
-  AState^.Target.PushLayer(PD2D1_LAYER_PARAMETERS(@Params), Layer);
+  if Supports(AState^.Target, ID2D1DeviceContext, DeviceContext) then begin
+    Params1.contentBounds := Params.contentBounds;
+    Params1.geometricMask := Params.geometricMask;
+    Params1.maskAntialiasMode := Params.maskAntialiasMode;
+    Params1.maskTransform := Params.maskTransform;
+    Params1.opacity := Params.opacity;
+    Params1.opacityBrush := nil;
+    Params1.layerOptions := D2D1_LAYER_OPTIONS1_NONE;
+    DeviceContext.PushLayer(PD2D1_LAYER_PARAMETERS1(@Params1), nil);
+  end else begin
+    OleCheck(AState^.Target.CreateLayer(nil, Layer));
+    AState^.Target.PushLayer(PD2D1_LAYER_PARAMETERS(@Params), Layer);
+  end;
 
   Push.Layer := Layer;
   Push.IsLayer := True;
-  Insert(Push, AState^.Stack, Length(AState^.Stack));
+  Win32StoreCanvasPush(AState, Push);
 end;
 
 procedure Win32PopTo(AState: PTopazWin32CanvasState; ALength: SizeInt);
 var
   Last: SizeInt;
 begin
-  while Length(AState^.Stack) > ALength do begin
-    Last := High(AState^.Stack);
+  while AState^.StackCount > ALength do begin
+    Last := AState^.StackCount - 1;
 
     if AState^.Stack[Last].IsLayer then
       AState^.Target.PopLayer
@@ -242,7 +372,7 @@ begin
       AState^.Target.PopAxisAlignedClip;
 
     AState^.Stack[Last].Layer := nil;
-    SetLength(AState^.Stack, Last);
+    AState^.StackCount := Last;
   end;
 end;
 
@@ -253,13 +383,16 @@ var
 begin
   St := CanvasState(Self);
   F.Transform := St^.Transform;
-  F.StackLength := Length(St^.Stack);
+  F.StackLength := St^.StackCount;
   F.ShadowOn := St^.ShadowOn;
   F.ShadowColor := St^.ShadowColor;
   F.ShadowBlur := St^.ShadowBlur;
   F.ShadowX := St^.ShadowX;
   F.ShadowY := St^.ShadowY;
-  Insert(F, St^.Frames, Length(St^.Frames));
+  if St^.FrameCount = Length(St^.Frames) then
+    SetLength(St^.Frames, Math.Max(8, St^.FrameCount * 2));
+  St^.Frames[St^.FrameCount] := F;
+  Inc(St^.FrameCount);
 end;
 
 procedure TTopazUIElementCanvas.Restore;
@@ -269,11 +402,11 @@ var
 begin
   St := CanvasState(Self);
 
-  if Length(St^.Frames) = 0 then
+  if St^.FrameCount = 0 then
     exit;
 
-  F := St^.Frames[High(St^.Frames)];
-  SetLength(St^.Frames, Length(St^.Frames) - 1);
+  Dec(St^.FrameCount);
+  F := St^.Frames[St^.FrameCount];
   Win32PopTo(St, F.StackLength);
   St^.Transform := F.Transform;
   St^.Target.SetTransform(St^.Transform);
@@ -374,7 +507,7 @@ begin
     AState^.Target.PushAxisAlignedClip(D2DRect(ARect), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     Push.Layer := nil;
     Push.IsLayer := False;
-    Insert(Push, AState^.Stack, Length(AState^.Stack));
+    Win32StoreCanvasPush(AState, Push);
     exit;
   end;
 
@@ -663,6 +796,7 @@ var
   W, FontSize: Single;
   Wrapping: TDWRITE_WORD_WRAPPING;
   Cacheable: Boolean;
+  CacheIndex: SizeInt;
 begin
   Result := TPointF.Create(0, 0);
 
@@ -682,40 +816,55 @@ begin
     Wrapping := DWRITE_WORD_WRAPPING_NO_WRAP;
   end else
     Wrapping := MapWrapping(ABlock.Parts[Part].Wrap);
+  if Wrapping = DWRITE_WORD_WRAPPING_NO_WRAP then
+    W := 100000;
 
   // Bound retained text as well as entry count; compare actual DirectWrite inputs.
   Cacheable := (Length(Content) <= 4096) and
     (Length(FontName) <= 256);
+  Layout := nil;
+  CacheIndex := -1;
   if Cacheable then
     for I := 0 to Win32TextMeasurementCount - 1 do
-      if (Win32TextMeasurements[I].MaxWidth = W) and
-        (Win32TextMeasurements[I].FontSize = FontSize) and
+      if (Win32TextMeasurements[I].FontSize = FontSize) and
         (Win32TextMeasurements[I].Wrapping = Wrapping) and
         (Win32TextMeasurements[I].FontName = FontName) and
-        (Win32TextMeasurements[I].Content = Content) then
+        (Win32TextMeasurements[I].Content = Content) then begin
+        if Win32TextMeasurements[I].MaxWidth = W then
           exit(Win32TextMeasurements[I].Size);
+        Layout := Win32TextMeasurements[I].Layout;
+        CacheIndex := I;
+        break;
+      end;
 
-  Fmt := nil;
-  OleCheck(GlobalD2DWriteFactory.CreateTextFormat(PWideChar(FontName), nil,
-    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
-    FontSize, '', Fmt));
-  OleCheck(Fmt.SetWordWrapping(Wrapping));
-
-  Layout := nil;
-  OleCheck(GlobalD2DWriteFactory.CreateTextLayout(PWideChar(Content), Length(Content), Fmt, W, 100000, Layout));
+  if Assigned(Layout) then
+    OleCheck(Layout.SetMaxWidth(W))
+  else begin
+    Fmt := nil;
+    OleCheck(GlobalD2DWriteFactory.CreateTextFormat(PWideChar(FontName), nil,
+      DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+      FontSize, '', Fmt));
+    OleCheck(Fmt.SetWordWrapping(Wrapping));
+    OleCheck(GlobalD2DWriteFactory.CreateTextLayout(PWideChar(Content), Length(Content),
+      Fmt, W, 100000, Layout));
+  end;
   OleCheck(Layout.GetMetrics(Metrics));
   Result := TPointF.Create(Ceil(Metrics.widthIncludingTrailingWhitespace), Ceil(Metrics.Height));
 
   if Cacheable then begin
-    Win32TextMeasurements[Win32NextTextMeasurement].Content := Content;
-    Win32TextMeasurements[Win32NextTextMeasurement].FontName := FontName;
-    Win32TextMeasurements[Win32NextTextMeasurement].FontSize := FontSize;
-    Win32TextMeasurements[Win32NextTextMeasurement].MaxWidth := W;
-    Win32TextMeasurements[Win32NextTextMeasurement].Wrapping := Wrapping;
-    Win32TextMeasurements[Win32NextTextMeasurement].Size := Result;
-    Win32TextMeasurementCount := Math.Min(Win32TextMeasurementCount + 1,
-      Length(Win32TextMeasurements));
-    Win32NextTextMeasurement := (Win32NextTextMeasurement + 1) mod Length(Win32TextMeasurements);
+    if CacheIndex < 0 then begin
+      CacheIndex := Win32NextTextMeasurement;
+      Win32TextMeasurementCount := Math.Min(Win32TextMeasurementCount + 1,
+        Length(Win32TextMeasurements));
+      Win32NextTextMeasurement := (Win32NextTextMeasurement + 1) mod Length(Win32TextMeasurements);
+    end;
+    Win32TextMeasurements[CacheIndex].Content := Content;
+    Win32TextMeasurements[CacheIndex].FontName := FontName;
+    Win32TextMeasurements[CacheIndex].FontSize := FontSize;
+    Win32TextMeasurements[CacheIndex].MaxWidth := W;
+    Win32TextMeasurements[CacheIndex].Wrapping := Wrapping;
+    Win32TextMeasurements[CacheIndex].Size := Result;
+    Win32TextMeasurements[CacheIndex].Layout := Layout;
   end;
 end;
 
@@ -765,31 +914,28 @@ begin
   Result := nil;
 
   if not Assigned(GlobalD2DDevice) then
-    exit;
+    raise EInvalidOperation.Create('Cannot load image before the graphics device is initialized.');
 
-  if not Assigned(Win32WICFactory) and
-    Failed(CoCreateInstance(TPZ_CLSID_WICImagingFactory, nil, CLSCTX_INPROC_SERVER,
-      IWICImagingFactory, Win32WICFactory)) then
-        exit;
+  if not Assigned(Win32WICFactory) then
+    OleCheck(CoCreateInstance(TPZ_CLSID_WICImagingFactory, nil, CLSCTX_INPROC_SERVER,
+      IWICImagingFactory, Win32WICFactory));
 
   Decoder := nil;
 
-  if Failed(Win32WICFactory.CreateDecoderFromFilename(PWideChar(AFileName), nil, GENERIC_READ,
-    WICDecodeMetadataCacheOnLoad, Decoder)) or Failed(Decoder.GetFrame(0, Frame)) then
-      exit;
+  OleCheck(Win32WICFactory.CreateDecoderFromFilename(PWideChar(AFileName), nil, GENERIC_READ,
+    WICDecodeMetadataCacheOnLoad, Decoder));
+  OleCheck(Decoder.GetFrame(0, Frame));
 
   Conv := nil;
 
-  if Failed(Win32WICFactory.CreateFormatConverter(Conv)) or
-    Failed(Conv.Initialize(Frame, TPZ_GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nil, 0,
-      WICBitmapPaletteTypeCustom)) then
-        exit;
+  OleCheck(Win32WICFactory.CreateFormatConverter(Conv));
+  OleCheck(Conv.Initialize(Frame, TPZ_GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nil, 0,
+    WICBitmapPaletteTypeCustom));
 
-  Conv.GetSize(W, H);
+  OleCheck(Conv.GetSize(W, H));
   Ctx := nil;
 
-  if Failed(GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, Ctx)) then
-    exit;
+  OleCheck(GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, Ctx));
 
   RT := Ctx;
   FillChar(Props, SizeOf(Props), 0);
@@ -799,11 +945,11 @@ begin
   Props.dpiY := 96;
   Bmp := nil;
 
-  if Failed(RT.CreateBitmapFromWicBitmap(Conv, PD2D1_BITMAP_PROPERTIES(@Props), Bmp)) then
-    exit;
+  OleCheck(RT.CreateBitmapFromWicBitmap(Conv, PD2D1_BITMAP_PROPERTIES(@Props), Bmp));
 
   New(Img);
   Img^.Bitmap := Bmp;
+  Img^.Source := Conv;
   Img^.Width := W;
   Img^.Height := H;
   Result := Img;
@@ -813,6 +959,7 @@ procedure TopazUIFreeImage(AImage: Pointer);
 begin
   if Assigned(AImage) then begin
     PTopazWin32Image(AImage)^.Bitmap := nil;
+    PTopazWin32Image(AImage)^.Source := nil;
     Dispose(PTopazWin32Image(AImage));
   end;
 end;
@@ -829,13 +976,104 @@ procedure TTopazUIElementCanvas.DrawImage(AImage: Pointer; const ARect: TTopazUI
   AOpacity: Double);
 var
   R: TD2D1_RECT_F;
+  Bitmap: ID2D1Bitmap;
+  DeviceContext: ID2D1DeviceContext;
 begin
   if not Assigned(AImage) then
     exit;
 
   R := D2DRect(ARect);
-  CanvasState(Self)^.Target.DrawBitmap(PTopazWin32Image(AImage)^.Bitmap, PD2D1_RECT_F(@R), AOpacity,
+  if Supports(CanvasState(Self)^.Target, ID2D1DeviceContext, DeviceContext) then
+    Bitmap := PTopazWin32Image(AImage)^.Bitmap
+  else
+    OleCheck(CanvasState(Self)^.Target.CreateBitmapFromWicBitmap(
+      PTopazWin32Image(AImage)^.Source, nil, Bitmap));
+  CanvasState(Self)^.Target.DrawBitmap(Bitmap, PD2D1_RECT_F(@R), AOpacity,
     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nil);
+end;
+
+function Win32ImageBitmap(AImage: Pointer; AWidth, AHeight: Integer): HBITMAP;
+var
+  Info: TBitmapInfo;
+  Pixels: Pointer;
+  Scaler: IWICBitmapScaler;
+begin
+  FillChar(Info, SizeOf(Info), 0);
+  Info.bmiHeader.biSize := SizeOf(Info.bmiHeader);
+  Info.bmiHeader.biWidth := AWidth;
+  Info.bmiHeader.biHeight := -AHeight;
+  Info.bmiHeader.biPlanes := 1;
+  Info.bmiHeader.biBitCount := 32;
+  Result := CreateDIBSection(0, Info, DIB_RGB_COLORS, Pixels, 0, 0);
+  if Result = 0 then RaiseLastOSError;
+  try
+    OleCheck(Win32WICFactory.CreateBitmapScaler(Scaler));
+    OleCheck(Scaler.Initialize(PTopazWin32Image(AImage)^.Source, AWidth, AHeight,
+      WICBitmapInterpolationModeFant));
+    OleCheck(Scaler.CopyPixels(nil, AWidth * 4, AWidth * AHeight * 4, PByte(Pixels)));
+  except
+    DeleteObject(Result);
+    raise;
+  end;
+end;
+
+function Win32AddImage(var AImages: HIMAGELIST; AImage: Pointer; ASize: Integer): Integer;
+var Bitmap: HBITMAP;
+begin
+  if AImages = 0 then begin
+    AImages := ImageList_Create(ASize, ASize, ILC_COLOR32, 1, 4);
+    if AImages = 0 then raise EInvalidOperation.Create('Cannot create control image list.');
+  end;
+  Bitmap := Win32ImageBitmap(AImage, ASize, ASize);
+  try
+    Result := ImageList_Add(AImages, Bitmap, 0);
+    if Result < 0 then raise EInvalidOperation.Create('Cannot add control image.');
+  finally
+    DeleteObject(Bitmap);
+  end;
+end;
+
+function Win32ImageIcon(AImage: Pointer): HICON;
+var
+  Info: TBitmapInfo;
+  Icon: TIconInfo;
+  Pixels: Pointer;
+  Color, Mask: HBITMAP;
+  W, H: Integer;
+  Scaler: IWICBitmapScaler;
+  MaskBits: array of Byte;
+begin
+  Result := 0;
+  if AImage = nil then exit;
+  W := GetSystemMetrics(SM_CXICON);
+  H := GetSystemMetrics(SM_CYICON);
+  OleCheck(Win32WICFactory.CreateBitmapScaler(Scaler));
+  OleCheck(Scaler.Initialize(PTopazWin32Image(AImage)^.Source, W, H,
+    WICBitmapInterpolationModeFant));
+  FillChar(Info, SizeOf(Info), 0);
+  Info.bmiHeader.biSize := SizeOf(Info.bmiHeader);
+  Info.bmiHeader.biWidth := W;
+  Info.bmiHeader.biHeight := -H;
+  Info.bmiHeader.biPlanes := 1;
+  Info.bmiHeader.biBitCount := 32;
+  Color := CreateDIBSection(0, Info, DIB_RGB_COLORS, Pixels, 0, 0);
+  if Color = 0 then RaiseLastOSError;
+  Mask := 0;
+  try
+    OleCheck(Scaler.CopyPixels(nil, W * 4, W * H * 4, PByte(Pixels)));
+    SetLength(MaskBits, ((W + 15) div 16) * 2 * H);
+    Mask := CreateBitmap(W, H, 1, 1, @MaskBits[0]);
+    if Mask = 0 then RaiseLastOSError;
+    FillChar(Icon, SizeOf(Icon), 0);
+    Icon.fIcon := True;
+    Icon.hbmColor := Color;
+    Icon.hbmMask := Mask;
+    Result := CreateIconIndirect(Icon);
+    if Result = 0 then RaiseLastOSError;
+  finally
+    if Mask <> 0 then DeleteObject(Mask);
+    DeleteObject(Color);
+  end;
 end;
 
 { Window geometry and invalidation }
@@ -891,6 +1129,8 @@ begin
   Result^.Transform.Identity;
   Result^.Stack := nil;
   Result^.Frames := nil;
+  Result^.StackCount := 0;
+  Result^.FrameCount := 0;
   Result^.ShadowOn := False;
   Result^.Target.SetTransform(Result^.Transform);
 
@@ -916,6 +1156,186 @@ begin
   Dispose(AState);
 end;
 
+function Win32WindowHasMaterial(AWindow: PTopazUIWindow): Boolean;
+begin
+  Result := Assigned(AWindow) and
+    ((weBlur in AWindow^.Effects) or (weBackdrop in AWindow^.Effects));
+end;
+
+function Win32WindowUsesGlass(AWindow: PTopazUIWindow): Boolean;
+begin
+  Result := Assigned(AWindow) and AWindow^.Color.HasTransparency and
+    Win32WindowHasMaterial(AWindow);
+end;
+
+function Win32ControlBackground(AElement: PTopazUIElement): TCOLORREF;
+var
+  Color: TTopazUIColor;
+  Alpha, Shift: Integer;
+  Background: DWORD;
+begin
+  if AElement^.ParentType = eptElement then begin
+    Result := Win32ControlBackground(AElement^.ParentElement);
+    if AElement^.ParentElement^.Properties.Style.Shape.Fill.Kind <> bkSolid then exit;
+    Color := AElement^.ParentElement^.Properties.Style.Shape.Fill.Color;
+    Alpha := Color and $FF;
+    Background := 0;
+    for Shift := 0 to 2 do
+      Background := Background or
+        (DWORD((Integer((Color shr (24 - Shift * 8)) and $FF) * Alpha +
+          Integer((Result shr (Shift * 8)) and $FF) * (255 - Alpha) + 127) div 255)
+        shl (Shift * 8));
+    Result := TCOLORREF(Background);
+  end else
+    Result := TopazToColorRef(AElement^.Window^.Color);
+end;
+
+function Win32ControlAnimates(AElement: PTopazUIElement): Boolean;
+begin
+  Result := not Win32WindowHasMaterial(AElement^.Window) and
+    not (weNoAnimations in AElement^.Window^.Effects);
+end;
+
+function Win32CompositesNativeControl(AElement: PTopazUIElement): Boolean;
+begin
+  Result := Assigned(AElement) and
+    ((AElement^.Properties.Control in [ckCheckbox, ckRadio, ckSlider]) or
+    ((AElement^.Properties.Control = ckButton) and
+    (not AElement^.Properties.NativeBorder or Win32WindowHasMaterial(AElement^.Window))));
+end;
+
+procedure Win32CompositeNativeControl(AElement: PTopazUIElement;
+  const ATarget: ID2D1RenderTarget; const ABounds: TD2D1_RECT_F);
+var
+  Data: PTopazWin32ElementData;
+  Bounds: TRect;
+  DC, BufferDC: HDC;
+  Buffer: THandle;
+  Bits: Pointer;
+  RowPixels, X, Y, Pass, SavedBackground, Alpha, Difference, Channel: Integer;
+  Pixel, Black, White: DWORD;
+  BlackPixels, Pixels: array of DWORD;
+  Size: TD2D1_SIZE_U;
+  Props: TD2D1_BITMAP_PROPERTIES;
+  Params: TTopazWin32BufferedPaintParams;
+  OldFont: HGDIOBJ;
+  Progress: Single;
+begin
+  Data := PTopazWin32ElementData(AElement^.Base.Metadata);
+  if not GetClientRect(AElement^.Base.Handle, Bounds) then RaiseLastOSError;
+  if IsRectEmpty(Bounds) then exit;
+  if Data^.CompositionDirty or not Assigned(Data^.CompositionBitmap) or
+    (Data^.CompositionWidth <> Bounds.Width) or
+    (Data^.CompositionHeight <> Bounds.Height) then begin
+    SetLength(BlackPixels, SizeInt(Bounds.Width) * Bounds.Height);
+    SetLength(Pixels, Length(BlackPixels));
+    DC := GetDC(AElement^.Base.Handle);
+    if DC = 0 then RaiseLastOSError;
+    SavedBackground := Win32CaptureBackground;
+    Data^.Capturing := True;
+    try
+      FillChar(Params, SizeOf(Params), 0);
+      Params.Size := SizeOf(Params);
+      Params.Flags := $0002; // BPPF_NOCLIP: cache the entire control, not just its viewport.
+      // Two background renders recover coverage, including antialiased glyph edges.
+      // Unlike color-keying, this preserves foreground pixels matching the background.
+      for Pass := 0 to 1 do begin
+        if Pass = 0 then Win32CaptureBackground := 0
+        else Win32CaptureBackground := $FFFFFF;
+        Buffer := TopazBeginBufferedPaint(DC, @Bounds, TPZ_BPBF_TOPDOWNDIB, @Params, BufferDC);
+        if Buffer = 0 then
+          raise EInvalidOperation.Create('Cannot buffer transparent native control.');
+        try
+          SetDCBrushColor(BufferDC, Win32CaptureBackground);
+          if FillRect(BufferDC, Bounds, HBRUSH(GetStockObject(TPZ_DC_BRUSH))) = 0 then
+            RaiseLastOSError;
+          OldFont := SelectObject(BufferDC, Data^.Font);
+          try
+            SetBkMode(BufferDC, TRANSPARENT);
+            if weDark in AElement^.Window^.Effects then
+              SetTextColor(BufferDC, $F0F0F0)
+            else if Length(AElement^.Properties.Text.Parts) > 0 then
+              SetTextColor(BufferDC, TopazToColorRef(AElement^.Properties.Text.Parts[0].Color))
+            else
+              SetTextColor(BufferDC, GetSysColor(COLOR_BTNTEXT));
+            SendMessageW(AElement^.Base.Handle, WM_PRINTCLIENT, WPARAM(BufferDC),
+              PRF_CLIENT);
+          finally
+            SelectObject(BufferDC, OldFont);
+          end;
+          OleCheck(TopazGetBufferedPaintBits(Buffer, Bits, RowPixels));
+          for Y := 0 to Bounds.Height - 1 do
+            for X := 0 to Bounds.Width - 1 do begin
+              Pixel := PLongWord(PtrUInt(Bits) +
+                (SizeInt(Y) * RowPixels + X) * SizeOf(DWORD))^;
+              if Pass = 0 then BlackPixels[SizeInt(Y) * Bounds.Width + X] := Pixel
+              else begin
+                Black := BlackPixels[SizeInt(Y) * Bounds.Width + X];
+                White := Pixel;
+                Difference := 0;
+                for Channel := 0 to 2 do
+                  Inc(Difference, Math.Max(0,
+                    Integer((White shr (Channel * 8)) and $FF) -
+                    Integer((Black shr (Channel * 8)) and $FF)));
+                Alpha := 255 - (Difference + 1) div 3;
+                Pixel := DWORD(Alpha) shl 24;
+                for Channel := 0 to 2 do
+                  Pixel := Pixel or (DWORD(Math.Min(Alpha,
+                    Integer((Black shr (Channel * 8)) and $FF))) shl (Channel * 8));
+                Pixels[SizeInt(Y) * Bounds.Width + X] := Pixel;
+              end;
+            end;
+        finally
+          OleCheck(TopazEndBufferedPaint(Buffer, False));
+        end;
+      end;
+    finally
+      Win32CaptureBackground := SavedBackground;
+      Data^.Capturing := False;
+      ReleaseDC(AElement^.Base.Handle, DC);
+    end;
+    FillChar(Props, SizeOf(Props), 0);
+    Props.pixelFormat.format := DXGI_FORMAT_B8G8R8A8_UNORM;
+    Props.pixelFormat.alphaMode := D2D1_ALPHA_MODE_PREMULTIPLIED;
+    Props.dpiX := 96;
+    Props.dpiY := 96;
+    Size.width := Bounds.Width;
+    Size.height := Bounds.Height;
+    Data^.PreviousCompositionBitmap := nil;
+    if Data^.AnimateComposition and Win32ControlAnimates(AElement) and
+      Assigned(Data^.CompositionBitmap) and
+      (Data^.CompositionWidth = Bounds.Width) and
+      (Data^.CompositionHeight = Bounds.Height) then begin
+      Data^.PreviousCompositionBitmap := Data^.CompositionBitmap;
+      Data^.CompositionBitmap := nil;
+      Data^.AnimationStarted := GetTickCount64;
+      if SetTimer(AElement^.Base.Handle, TPZ_BUTTON_ANIMATION_TIMER, 15, nil) = 0 then
+        RaiseLastOSError;
+    end;
+    Data^.AnimateComposition := False;
+    if Assigned(Data^.CompositionBitmap) and
+      (Data^.CompositionWidth = Bounds.Width) and
+      (Data^.CompositionHeight = Bounds.Height) then
+      OleCheck(Data^.CompositionBitmap.CopyFromMemory(nil, @Pixels[0],
+        Bounds.Width * SizeOf(DWORD)))
+    else begin
+      Data^.CompositionBitmap := nil;
+      OleCheck(ATarget.CreateBitmap(Size, @Pixels[0], Bounds.Width * SizeOf(DWORD),
+        Props, Data^.CompositionBitmap));
+    end;
+    Data^.CompositionWidth := Bounds.Width;
+    Data^.CompositionHeight := Bounds.Height;
+    Data^.CompositionDirty := False;
+  end;
+  ATarget.DrawBitmap(Data^.CompositionBitmap, @ABounds, 1,
+    D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, nil);
+  if Assigned(Data^.PreviousCompositionBitmap) then begin
+    Progress := Math.Min(1.0, (GetTickCount64 - Data^.AnimationStarted) / 140);
+    ATarget.DrawBitmap(Data^.PreviousCompositionBitmap, @ABounds, 1 - Progress,
+      D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, nil);
+  end;
+end;
+
 procedure Win32ExcludeNativeControls(AWindow: PTopazUIWindow);
 var
   Target: ID2D1DeviceContext;
@@ -926,31 +1346,125 @@ var
 
   procedure Walk(AElement: PTopazUIElement);
   var
-    Bounds: TRect;
-    Origin: TPoint;
-    Clip: TD2D1_RECT_F;
-    J: SizeInt;
-  begin
-    if (AElement^.Properties.Kind = ekNative) and
-      (AElement^.Base.Handle <> 0) and IsWindowVisible(AElement^.Base.Handle) then begin
-      if not GetWindowRect(AElement^.Base.Handle, Bounds) then
-        RaiseLastOSError;
-      Origin := Bounds.TopLeft;
-      if not ScreenToClient(AWindow^.Base.Handle, Origin) then
-        RaiseLastOSError;
-      Clip := TD2D1_RECT_F.Create(Origin.X * 96 / DpiX, Origin.Y * 96 / DpiY,
-        (Origin.X + Bounds.Width) * 96 / DpiX,
-        (Origin.Y + Bounds.Height) * 96 / DpiY);
-      Target.PushAxisAlignedClip(Clip, D2D1_ANTIALIAS_MODE_ALIASED);
+    Bounds, Page, Item: TRect;
+    Origin, ChildOrigin: TPoint;
+    Clip, NativeClip: TD2D1_RECT_F;
+    J, TabIndex, TabCount, SelectedTab, TabOverhang: SizeInt;
+    Child: HWND;
+    Data: PTopazWin32ElementData;
+
+    procedure ClearNativeRect(const ARect: TD2D1_RECT_F);
+    var
+      VisibleRect: TD2D1_RECT_F;
+    begin
+      VisibleRect := TD2D1_RECT_F.Create(
+        Math.Max(ARect.left, NativeClip.left), Math.Max(ARect.top, NativeClip.top),
+        Math.Min(ARect.right, NativeClip.right), Math.Min(ARect.bottom, NativeClip.bottom));
+      if (VisibleRect.right <= VisibleRect.left) or
+        (VisibleRect.bottom <= VisibleRect.top) then exit;
+      Target.PushAxisAlignedClip(VisibleRect, D2D1_ANTIALIAS_MODE_ALIASED);
       try
         Target.Clear(ColorF(0, 0, 0, 0));
       finally
         Target.PopAxisAlignedClip;
       end;
     end;
+  begin
+    if not AElement^.Properties.Visible or
+      (AElement^.Properties.Style.Display = udNone) then exit;
+    if (AElement^.Properties.Kind = ekNative) and
+      (AElement^.Base.Handle <> 0) and IsWindowVisible(AElement^.Base.Handle) then begin
+      Data := PTopazWin32ElementData(AElement^.Base.Metadata);
+      if Assigned(Data) and Data^.ClipValid and Data^.Clipped and
+        IsRectEmpty(Data^.ClipBounds) and not AElement^.Properties.Container then exit;
+      if Assigned(Data) and Data^.BoundsValid then begin
+        Bounds := Data^.Bounds;
+        Origin := Bounds.TopLeft;
+      end else begin
+        if not GetWindowRect(AElement^.Base.Handle, Bounds) then
+          RaiseLastOSError;
+        Origin := Bounds.TopLeft;
+        if not ScreenToClient(AWindow^.Base.Handle, Origin) then
+          RaiseLastOSError;
+      end;
+      Clip := TD2D1_RECT_F.Create(Origin.X * 96 / DpiX, Origin.Y * 96 / DpiY,
+        (Origin.X + Bounds.Width) * 96 / DpiX,
+        (Origin.Y + Bounds.Height) * 96 / DpiY);
+      if AElement^.Properties.Control = ckCombobox then begin
+        // Cached layout height includes the dropdown allocation, not the closed HWND.
+        if not GetWindowRect(AElement^.Base.Handle, Item) then RaiseLastOSError;
+        Clip.bottom := Math.Min(Clip.bottom, (Origin.Y + Item.Height) * 96 / DpiY);
+      end;
+      NativeClip := Clip;
+      if Assigned(Data) and Data^.ClipValid and Data^.Clipped then begin
+        NativeClip.left := Math.Max(Clip.left, (Origin.X + Data^.ClipBounds.Left) * 96 / DpiX);
+        NativeClip.top := Math.Max(Clip.top, (Origin.Y + Data^.ClipBounds.Top) * 96 / DpiY);
+        NativeClip.right := Math.Min(Clip.right, (Origin.X + Data^.ClipBounds.Right) * 96 / DpiX);
+        NativeClip.bottom := Math.Min(Clip.bottom, (Origin.Y + Data^.ClipBounds.Bottom) * 96 / DpiY);
+      end;
+      if (NativeClip.right <= NativeClip.left) or
+        (NativeClip.bottom <= NativeClip.top) then exit;
+      if AElement^.Properties.Control = ckTabView then begin
+        if Assigned(Data) and Data^.TabClipValid then
+          Page := Data^.TabClipPage
+        else begin
+          Page := Rect(0, 0, Bounds.Width, Bounds.Height);
+          SendMessageW(AElement^.Base.Handle, TCM_ADJUSTRECT, 0, LPARAM(@Page));
+        end;
+        // Expose native tabs, not the opaque strip behind them.
+        TabCount := SendMessageW(AElement^.Base.Handle, TCM_GETITEMCOUNT, 0, 0);
+        SelectedTab := SendMessageW(AElement^.Base.Handle, TCM_GETCURSEL, 0, 0);
+        TabOverhang := Ceil(2 * DpiX / 96);
+        for TabIndex := 0 to TabCount - 1 do begin
+          if SendMessageW(AElement^.Base.Handle, TCM_GETITEMRECT,
+            TabIndex, LPARAM(@Item)) = 0 then
+            raise EInvalidOperation.Create('Cannot retrieve native tab bounds.');
+          if TabIndex = SelectedTab then
+            InflateRect(Item, TabOverhang, TabOverhang);
+          ClearNativeRect(TD2D1_RECT_F.Create(
+            (Origin.X + Item.Left) * 96 / DpiX,
+            (Origin.Y + Math.Max(0, Item.Top)) * 96 / DpiY,
+            (Origin.X + Item.Right) * 96 / DpiX,
+            (Origin.Y + Math.Min(Page.Top, Item.Bottom)) * 96 / DpiY));
+        end;
+        Child := GetWindow(AElement^.Base.Handle, GW_CHILD);
+        while Child <> 0 do begin
+          if IsWindowVisible(Child) then begin
+            if not GetWindowRect(Child, Item) then RaiseLastOSError;
+            ChildOrigin := Item.TopLeft;
+            if not ScreenToClient(AWindow^.Base.Handle, ChildOrigin) then RaiseLastOSError;
+            ClearNativeRect(TD2D1_RECT_F.Create(
+              ChildOrigin.X * 96 / DpiX, ChildOrigin.Y * 96 / DpiY,
+              (ChildOrigin.X + Item.Width) * 96 / DpiX,
+              Math.Min(Origin.Y + Page.Top, ChildOrigin.Y + Item.Height) * 96 / DpiY));
+          end;
+          Child := GetWindow(Child, GW_HWNDNEXT);
+        end;
+        // Keep the native page frame, but let Direct2D paint the page contents.
+        ClearNativeRect(TD2D1_RECT_F.Create(Clip.left,
+          (Origin.Y + Page.Bottom) * 96 / DpiY, Clip.right, Clip.bottom));
+        ClearNativeRect(TD2D1_RECT_F.Create(Clip.left,
+          (Origin.Y + Page.Top) * 96 / DpiY,
+          (Origin.X + Page.Left) * 96 / DpiX,
+          (Origin.Y + Page.Bottom) * 96 / DpiY));
+        Clip.left := (Origin.X + Page.Right) * 96 / DpiX;
+        Clip.top := (Origin.Y + Page.Top) * 96 / DpiY;
+        Clip.bottom := (Origin.Y + Page.Bottom) * 96 / DpiY;
+      end;
+      if Win32CompositesNativeControl(AElement) then begin
+        Target.PushAxisAlignedClip(NativeClip, D2D1_ANTIALIAS_MODE_ALIASED);
+        try
+          Win32CompositeNativeControl(AElement, Target, Clip);
+        finally
+          Target.PopAxisAlignedClip;
+        end;
+      end else
+        ClearNativeRect(Clip);
+    end;
 
     for J := 0 to High(AElement^.Children) do
-      Walk(AElement^.Children[J]);
+      if IsLaidOut(AElement, AElement^.Children[J], J) then
+        Walk(AElement^.Children[J]);
   end;
 
 begin
@@ -994,7 +1508,8 @@ begin
     for I := 0 to High(Roots) do begin
       E := Roots[I];
 
-      if ((E^.Properties.Kind = ekNative) and (E^.Base.Handle <> 0)) or not E^.Properties.Visible then
+      if ((E^.Properties.Kind = ekNative) and (E^.Base.Handle <> 0) and
+        not E^.Properties.Container) or not E^.Properties.Visible then
         continue;
 
       Canvas.Save;
@@ -1086,9 +1601,12 @@ begin
     if not Cur^.Properties.Visible or (Cur^.Properties.Style.Display = udNone) then
       exit(False);
 
-    if Cur^.ParentType = eptElement then
+    if Cur^.ParentType = eptElement then begin
+      if (Cur^.ParentElement^.Properties.Control = ckTabView) and
+        (ChildIndex(Cur^.ParentElement, Cur) <> Cur^.ParentElement^.Properties.SelectedIndex) then
+          exit(False);
       Cur := Cur^.ParentElement
-    else
+    end else
       Cur := nil;
   end;
 end;
@@ -1138,6 +1656,8 @@ var
   Name: UnicodeString;
   Size: Double;
   Height: LongInt;
+  Quality: DWORD;
+  NewFont: HFONT;
 begin
   Win32LoadSystemFont;
   Name := Win32SystemFontName;
@@ -1151,17 +1671,452 @@ begin
 
   Height := -Round(Size * AElement^.Window^.PPI / 96);
 
-  if (AData^.Font <> 0) and (AData^.FontHeight = Height) and (AData^.FontName = Name) then
+  if Assigned(AElement^.Window) and
+    ((weBlur in AElement^.Window^.Effects) or (weBackdrop in AElement^.Window^.Effects)) and
+    Win32CompositesNativeControl(AElement) and
+    not ((AElement^.Properties.Control = ckButton) and AElement^.Properties.NativeBorder) then
+    Quality := TPZ_ANTIALIASED_QUALITY
+  else
+    Quality := TPZ_CLEARTYPE_NATURAL_QUALITY;
+
+  if (AData^.Font <> 0) and (AData^.FontHeight = Height) and
+    (AData^.FontName = Name) and (AData^.FontQuality = Quality) then
     exit;
 
-  if AData^.Font <> 0 then
-    DeleteObject(AData^.Font);
-
-  AData^.Font := CreateFontW(Height, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-    CLIP_DEFAULT_PRECIS, TPZ_CLEARTYPE_QUALITY, DEFAULT_PITCH or FF_DONTCARE, PWideChar(Name));
+  NewFont := CreateFontW(Height, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+    CLIP_DEFAULT_PRECIS, Quality, DEFAULT_PITCH or FF_DONTCARE, PWideChar(Name));
+  if NewFont = 0 then RaiseLastOSError;
+  SendMessageW(HWND(AElement^.Base.Handle), WM_SETFONT, WPARAM(NewFont), 1);
+  if AData^.Font <> 0 then DeleteObject(AData^.Font);
+  AData^.Font := NewFont;
   AData^.FontHeight := Height;
   AData^.FontName := Name;
-  SendMessageW(HWND(AElement^.Base.Handle), WM_SETFONT, WPARAM(AData^.Font), 1);
+  AData^.FontQuality := Quality;
+end;
+
+procedure Win32RefreshNativeFonts(AWindow: PTopazUIWindow);
+var
+  I: SizeInt;
+
+  procedure Walk(E: PTopazUIElement);
+  var
+    J: SizeInt;
+    Data: PTopazWin32ElementData;
+  begin
+    if (E^.Properties.Kind = ekNative) and (E^.Base.Handle <> 0) and
+      Assigned(E^.Base.Metadata) then begin
+      Data := PTopazWin32ElementData(E^.Base.Metadata);
+      Win32UpdateFont(E, Data);
+      Data^.CompositionDirty := True;
+      if not Win32ControlAnimates(E) then begin
+        KillTimer(E^.Base.Handle, TPZ_BUTTON_ANIMATION_TIMER);
+        Data^.PreviousCompositionBitmap := nil;
+        Data^.AnimateComposition := False;
+      end;
+    end;
+    for J := 0 to High(E^.Children) do Walk(E^.Children[J]);
+  end;
+
+begin
+  for I := 0 to High(AWindow^.Elements) do Walk(AWindow^.Elements[I]);
+end;
+
+procedure Win32UpdateNativeTheme(E: PTopazUIElement);
+  var
+    H, Child: HWND;
+    Theme: PWideChar;
+    Dark: Boolean;
+    Background, Foreground: COLORREF;
+    Data: PTopazWin32ElementData;
+  begin
+    if (E^.Properties.Kind <> ekNative) or (E^.Base.Handle = 0) then exit;
+    H := E^.Base.Handle;
+    Data := PTopazWin32ElementData(E^.Base.Metadata);
+    Dark := weDark in E^.Window^.Effects;
+    Theme := nil;
+    if Dark then begin
+      Theme := 'DarkMode_Explorer';
+      if E^.Properties.Control = ckCombobox then Theme := 'DarkMode_CFD';
+      Background := $202020;
+      Foreground := $F0F0F0;
+    end else begin
+      if E^.Properties.Control in [ckListView, ckTreeView] then Theme := 'Explorer';
+      Background := GetSysColor(COLOR_WINDOW);
+      Foreground := GetSysColor(COLOR_WINDOWTEXT);
+    end;
+    OleCheck(TopazSetWindowTheme(H, Theme, nil));
+    Child := GetWindow(H, GW_CHILD);
+    while Child <> 0 do begin
+      OleCheck(TopazSetWindowTheme(Child, Theme, nil));
+      Child := GetWindow(Child, GW_HWNDNEXT);
+    end;
+    if Assigned(Data) and (Data^.SpinHandle <> 0) then
+      OleCheck(TopazSetWindowTheme(Data^.SpinHandle, Theme, nil));
+    case E^.Properties.Control of
+      ckListView: begin
+        SendMessageW(H, LVM_SETBKCOLOR, 0, LPARAM(Background));
+        SendMessageW(H, LVM_SETTEXTBKCOLOR, 0, LPARAM(Background));
+        SendMessageW(H, LVM_SETTEXTCOLOR, 0, LPARAM(Foreground));
+      end;
+      ckTreeView: begin
+        SendMessageW(H, TVM_SETBKCOLOR, 0, LPARAM(Background));
+        SendMessageW(H, TVM_SETTEXTCOLOR, 0, LPARAM(Foreground));
+      end;
+    end;
+    if Assigned(Data) then Data^.CompositionDirty := True;
+  end;
+
+  procedure Win32RefreshNativeThemes(AWindow: PTopazUIWindow);
+  var
+    I: SizeInt;
+    procedure Walk(E: PTopazUIElement);
+    var
+      J: SizeInt;
+    begin
+      Win32UpdateNativeTheme(E);
+      for J := 0 to High(E^.Children) do Walk(E^.Children[J]);
+    end;
+  begin
+    for I := 0 to High(AWindow^.Elements) do Walk(AWindow^.Elements[I]);
+  end;
+
+function Win32DrawComboItem(AParam: LPARAM): Boolean; forward;
+
+function Win32BorderlessControlProc(AHandle: HWND; AMessage: UINT;
+  AWParam: WPARAM; ALParam: LPARAM; ASubclassID: UINT_PTR;
+  AReference: DWORD_PTR): LRESULT; stdcall;
+var
+  E: PTopazUIElement;
+  Data: PTopazWin32ElementData;
+  DC: HDC;
+  Paint: TPaintStruct;
+  Bounds, TextRect: TRect;
+  Text: UnicodeString;
+  OldFont, OldPen: HGDIOBJ;
+  Pen: HPEN;
+  SavedDC, Size, X, Y, State: Integer;
+  Item: TDrawItemStruct;
+begin
+  E := Win32ElementFromHandle(AHandle);
+  if Assigned(E) and (E^.Properties.Control in [ckButton, ckCombobox]) and
+    not E^.Properties.NativeBorder then begin
+    if AMessage = WM_ERASEBKGND then exit(1);
+    if (AMessage = WM_PAINT) or (AMessage = WM_PRINTCLIENT) then begin
+      Data := PTopazWin32ElementData(E^.Base.Metadata);
+      if AMessage = WM_PAINT then DC := BeginPaint(AHandle, Paint)
+      else DC := HDC(AWParam);
+      SavedDC := SaveDC(DC);
+      try
+        GetClientRect(AHandle, Bounds);
+        if E^.Properties.Control = ckCombobox then
+          Bounds.Bottom := Math.Min(Bounds.Bottom,
+            Round(E^.Base.Box.Height * E^.Window^.PPI / 96));
+        if E^.Properties.Control = ckButton then
+          SendMessageW(GetParent(AHandle), WM_CTLCOLORBTN, WPARAM(DC), LPARAM(AHandle))
+        else if weDark in E^.Window^.Effects then SetBkColor(DC, $202020)
+        else SetBkColor(DC, GetSysColor(COLOR_WINDOW));
+        SetDCBrushColor(DC, GetBkColor(DC));
+        FillRect(DC, Bounds, HBRUSH(GetStockObject(TPZ_DC_BRUSH)));
+        SetBkMode(DC, TRANSPARENT);
+        if E^.Properties.Enabled and (weDark in E^.Window^.Effects) then
+          SetTextColor(DC, $F0F0F0)
+        else if E^.Properties.Enabled then SetTextColor(DC, GetSysColor(COLOR_WINDOWTEXT))
+        else SetTextColor(DC, GetSysColor(COLOR_GRAYTEXT));
+        OldFont := SelectObject(DC, Data^.Font);
+        try
+          TextRect := Bounds;
+          Inc(TextRect.Left, 4);
+          Dec(TextRect.Right, 4);
+          Size := Math.Max(1, Round(16 * E^.Window^.PPI / 96));
+          if E^.Properties.Control = ckCombobox then begin
+            Dec(TextRect.Right, Size + 4);
+            if E^.Properties.OwnerDraw then begin
+              FillChar(Item, SizeOf(Item), 0);
+              Item.CtlType := ODT_COMBOBOX;
+              Item.hwndItem := AHandle;
+              Item.hDC := DC;
+              Item.rcItem := TextRect;
+              State := SendMessageW(AHandle, CB_GETCURSEL, 0, 0);
+              Item.itemID := UINT(-1);
+              if State >= 0 then Item.itemID := State;
+              Item.itemState := ODS_COMBOBOXEDIT;
+              if not E^.Properties.Enabled then
+                Item.itemState := Item.itemState or ODS_DISABLED;
+              Win32DrawComboItem(LPARAM(@Item));
+            end else begin
+              Text := Win32GetText(AHandle);
+              DrawTextW(DC, PWideChar(Text), Length(Text), TextRect,
+                DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX);
+            end;
+            X := Bounds.Right - Size div 2 - 6;
+            Y := Bounds.Height div 2;
+            Pen := CreatePen(PS_SOLID, 1, GetTextColor(DC));
+            if Pen = 0 then RaiseLastOSError;
+            OldPen := SelectObject(DC, Pen);
+            try
+              MoveToEx(DC, X - 3, Y - 1, nil);
+              LineTo(DC, X, Y + 2);
+              LineTo(DC, X + 3, Y - 1);
+            finally
+              SelectObject(DC, OldPen);
+              DeleteObject(Pen);
+            end;
+          end else begin
+            State := SendMessageW(AHandle, BM_GETSTATE, 0, 0);
+            if (State and BST_PUSHED) <> 0 then
+              OffsetRect(TextRect, 1, 1);
+            if Data^.Images <> 0 then begin
+              if not ImageList_Draw(Data^.Images, 0, DC,
+                TextRect.Left, (Bounds.Height - Size) div 2, ILD_TRANSPARENT) then
+                raise EInvalidOperation.Create('Cannot draw button image.');
+              Inc(TextRect.Left, Size + 4);
+            end;
+            Text := E^.GetText;
+            DrawTextW(DC, PWideChar(Text), Length(Text), TextRect,
+              DT_SINGLELINE or DT_VCENTER or DT_CENTER or DT_END_ELLIPSIS);
+          end;
+          if GetFocus = AHandle then DrawFocusRect(DC, TextRect);
+        finally
+          SelectObject(DC, OldFont);
+        end;
+      finally
+        RestoreDC(DC, SavedDC);
+        if AMessage = WM_PAINT then EndPaint(AHandle, Paint);
+      end;
+      exit(0);
+    end;
+  end;
+  Result := TopazDefSubclassProc(AHandle, AMessage, AWParam, ALParam);
+  E := Win32ElementFromHandle(AHandle);
+  if Assigned(E) and (E^.Properties.Control in [ckButton, ckCombobox]) and
+    not E^.Properties.NativeBorder then
+    case AMessage of
+      WM_SETFOCUS, WM_KILLFOCUS, WM_ENABLE, WM_LBUTTONDOWN, WM_LBUTTONUP,
+      WM_KEYDOWN, WM_KEYUP, CB_SETCURSEL, CB_SHOWDROPDOWN, BM_SETSTATE:
+        if not InvalidateRect(AHandle, nil, False) then RaiseLastOSError;
+    end;
+end;
+
+procedure Win32RepairControlAlpha(AHandle: HWND; AComposited: Boolean);
+var
+  DC, BufferDC: HDC;
+  Buffer: THandle;
+  Bounds: TRect;
+  Params: TTopazWin32BufferedPaintParams;
+  E: PTopazUIElement;
+  Glass: Boolean;
+begin
+  if not GetWindowRect(AHandle, Bounds) then RaiseLastOSError;
+  Bounds := Rect(0, 0, Bounds.Width, Bounds.Height);
+  if IsRectEmpty(Bounds) then exit;
+  DC := GetWindowDC(AHandle);
+  if DC = 0 then RaiseLastOSError;
+  try
+    if AComposited then begin
+      E := Win32ElementFromHandle(AHandle);
+      if not Assigned(E) then
+        raise EInvalidOperation.Create('Cannot resolve composited native control.');
+      Glass := Win32WindowUsesGlass(E^.Window);
+      if not Glass then begin
+        // Without glass, clear stale HWND pixels directly; no readback/buffer is needed.
+        SetDCBrushColor(DC, Win32ControlBackground(E));
+        if FillRect(DC, Bounds, HBRUSH(GetStockObject(TPZ_DC_BRUSH))) = 0 then
+          RaiseLastOSError;
+        exit;
+      end;
+    end;
+    FillChar(Params, SizeOf(Params), 0);
+    Params.Size := SizeOf(Params);
+    Params.Flags := $0004; // BPPF_NONCLIENT: GetWindowDC includes the frame.
+    // GDI preserves RGB but not alpha, including the non-client button/field frame.
+    Buffer := TopazBeginBufferedPaint(DC, @Bounds, TPZ_BPBF_TOPDOWNDIB, @Params, BufferDC);
+    if Buffer = 0 then
+      raise EInvalidOperation.Create('Cannot buffer native control alpha.');
+    try
+      if AComposited then begin
+        if FillRect(BufferDC, Bounds, HBRUSH(GetStockObject(BLACK_BRUSH))) = 0 then
+          RaiseLastOSError;
+        OleCheck(TopazBufferedPaintSetAlpha(Buffer, nil, 0));
+      end else begin
+        if not BitBlt(BufferDC, 0, 0, Bounds.Width, Bounds.Height, DC, 0, 0, SRCCOPY) then
+          RaiseLastOSError;
+        OleCheck(TopazBufferedPaintSetAlpha(Buffer, nil, 255));
+      end;
+    except
+      TopazEndBufferedPaint(Buffer, False);
+      raise;
+    end;
+    OleCheck(TopazEndBufferedPaint(Buffer, True));
+  finally
+    ReleaseDC(AHandle, DC);
+  end;
+end;
+
+procedure Win32PaintDarkTabs(E: PTopazUIElement);
+var
+  DC: HDC;
+  Paint: TPaintStruct;
+  Bounds, Item: TRect;
+  I, Selected: Integer;
+  Text: UnicodeString;
+  OldFont: HGDIOBJ;
+begin
+  DC := BeginPaint(E^.Base.Handle, Paint);
+  try
+    if not GetClientRect(E^.Base.Handle, Bounds) then RaiseLastOSError;
+    SetDCBrushColor(DC, $202020);
+    if FillRect(DC, Bounds, HBRUSH(GetStockObject(TPZ_DC_BRUSH))) = 0 then RaiseLastOSError;
+    OldFont := SelectObject(DC, PTopazWin32ElementData(E^.Base.Metadata)^.Font);
+    try
+      SetBkMode(DC, TRANSPARENT);
+      Selected := SendMessageW(E^.Base.Handle, TCM_GETCURSEL, 0, 0);
+      for I := 0 to High(E^.Properties.Items) do begin
+        if SendMessageW(E^.Base.Handle, TCM_GETITEMRECT, I, LPARAM(@Item)) = 0 then
+          raise EInvalidOperation.Create('Cannot retrieve dark tab bounds.');
+        if I = Selected then SetDCBrushColor(DC, $404040)
+        else SetDCBrushColor(DC, $282828);
+        if FillRect(DC, Item, HBRUSH(GetStockObject(TPZ_DC_BRUSH))) = 0 then RaiseLastOSError;
+        if E^.Properties.Enabled then SetTextColor(DC, $F0F0F0)
+        else SetTextColor(DC, $808080);
+        Text := E^.Properties.Items[I];
+        DrawTextW(DC, PWideChar(Text), Length(Text), Item,
+          DT_SINGLELINE or DT_VCENTER or DT_CENTER or DT_END_ELLIPSIS or DT_NOPREFIX);
+        if (I = Selected) and (GetFocus = E^.Base.Handle) then begin
+          InflateRect(Item, -3, -3);
+          DrawFocusRect(DC, Item);
+        end;
+      end;
+    finally
+      SelectObject(DC, OldFont);
+    end;
+  finally
+    EndPaint(E^.Base.Handle, Paint);
+  end;
+end;
+
+function Win32NativeControlProc(AHandle: HWND; AMessage: UINT;
+  AWParam: WPARAM; ALParam: LPARAM; ASubclassID: UINT_PTR;
+  AReference: DWORD_PTR): LRESULT; stdcall;
+var
+  E: PTopazUIElement;
+  Data: PTopazWin32ElementData;
+  Paint: TPaintStruct;
+  Bounds: TRect;
+  Tracking: TTrackMouseEvent;
+
+  procedure InvalidateComposition(ADirty: Boolean = True);
+  var
+    Origin: TPoint;
+  begin
+    if ADirty then Data^.CompositionDirty := True;
+    if Data^.Updating or not IsWindowVisible(AHandle) then exit;
+    PTopazWin32WindowMetadata(E^.Window^.Base.Metadata)^.CompositionPending := True;
+    if Data^.BoundsValid then Bounds := Data^.Bounds
+    else begin
+      if not GetWindowRect(AHandle, Bounds) then RaiseLastOSError;
+      Origin := Bounds.TopLeft;
+      if not ScreenToClient(E^.Window^.Base.Handle, Origin) then RaiseLastOSError;
+      OffsetRect(Bounds, Origin.X - Bounds.Left, Origin.Y - Bounds.Top);
+    end;
+    if not InvalidateRect(E^.Window^.Base.Handle, @Bounds, True) then RaiseLastOSError;
+  end;
+begin
+  E := Win32ElementFromHandle(AHandle);
+  if Assigned(E) then begin
+    Data := PTopazWin32ElementData(E^.Base.Metadata);
+    if (E^.Properties.Control = ckTabView) and (weDark in E^.Window^.Effects) then
+      case AMessage of
+        WM_ERASEBKGND: exit(1);
+        WM_PAINT: begin
+          Win32PaintDarkTabs(E);
+          if Win32WindowUsesGlass(E^.Window) then Win32RepairControlAlpha(AHandle, False);
+          exit(0);
+        end;
+      end;
+    if Assigned(Data) and Data^.Capturing then begin
+      if AMessage = WM_ERASEBKGND then exit(1);
+      exit(Win32BorderlessControlProc(AHandle, AMessage, AWParam, ALParam,
+        ASubclassID, AReference));
+    end;
+    if Assigned(Data) and (AMessage = WM_TIMER) and
+      (AWParam = TPZ_BUTTON_ANIMATION_TIMER) then begin
+      if not IsWindowVisible(AHandle) or
+        not Win32ControlAnimates(E) or
+        (GetTickCount64 - Data^.AnimationStarted >= 140) then begin
+        KillTimer(AHandle, TPZ_BUTTON_ANIMATION_TIMER);
+        Data^.PreviousCompositionBitmap := nil;
+      end;
+      InvalidateComposition(False);
+      exit(0);
+    end;
+    if Assigned(Data) and Win32CompositesNativeControl(E) and
+      (E^.Properties.Control in [ckButton, ckCheckbox, ckRadio]) then begin
+      if (AMessage = WM_MOUSEMOVE) and not Data^.MouseInside then begin
+        Data^.MouseInside := True;
+        FillChar(Tracking, SizeOf(Tracking), 0);
+        Tracking.cbSize := SizeOf(Tracking);
+        Tracking.dwFlags := TME_LEAVE;
+        Tracking.hwndTrack := AHandle;
+        if not TopazTrackMouseEvent(Tracking) then RaiseLastOSError;
+        Data^.AnimateComposition := Win32ControlAnimates(E);
+        InvalidateComposition;
+      end;
+      case AMessage of
+        WM_MOUSELEAVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_SETFOCUS, WM_KILLFOCUS,
+        BM_SETCHECK, BM_SETSTATE:
+          begin
+            if AMessage = WM_MOUSELEAVE then Data^.MouseInside := False;
+            Data^.AnimateComposition := Win32ControlAnimates(E);
+          end;
+      end;
+    end;
+    if Assigned(Data) and Win32CompositesNativeControl(E) then
+      case AMessage of
+        WM_ERASEBKGND: exit(1);
+        WM_NCPAINT: exit(0);
+        WM_PAINT: begin
+          BeginPaint(AHandle, Paint);
+          try
+            Win32RepairControlAlpha(AHandle, True);
+          finally
+            EndPaint(AHandle, Paint);
+          end;
+          InvalidateComposition;
+          exit(0);
+        end;
+      end;
+  end;
+  Result := Win32BorderlessControlProc(AHandle, AMessage, AWParam, ALParam,
+    ASubclassID, AReference);
+  case AMessage of
+    WM_PAINT, WM_NCPAINT, WM_ERASEBKGND, WM_SETTEXT, WM_ENABLE, WM_TIMER,
+    WM_SETFOCUS, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSELEAVE, WM_KEYDOWN, WM_KEYUP, BM_SETCHECK, BM_SETSTATE,
+    WM_SIZE, WM_SETFONT, WM_STYLECHANGED, WM_THEMECHANGED, WM_UPDATEUISTATE,
+    TPZ_TBM_SETPOS, TPZ_TBM_SETRANGE:
+      begin
+        E := Win32ElementFromHandle(AHandle);
+        if not Assigned(E) then exit;
+        Data := PTopazWin32ElementData(E^.Base.Metadata);
+        if not Assigned(Data) or Data^.RepairingAlpha then exit;
+        if Win32CompositesNativeControl(E) then begin
+          if AMessage <> WM_SIZE then InvalidateComposition;
+          exit;
+        end;
+        if not Win32WindowUsesGlass(E^.Window) or
+          not IsWindowVisible(AHandle) or Data^.Updating then exit;
+        case AMessage of
+          WM_SIZE, WM_SETFONT, WM_STYLECHANGED, WM_THEMECHANGED, WM_UPDATEUISTATE:
+            exit;
+        end;
+        Data^.RepairingAlpha := True;
+        try
+          Win32RepairControlAlpha(AHandle, Win32CompositesNativeControl(E));
+        finally
+          Data^.RepairingAlpha := False;
+        end;
+      end;
+  end;
 end;
 
 procedure NativeCreate(AElement: PTopazUIElement);
@@ -1179,7 +2134,7 @@ begin
     exit;
 
   Parent := HWND(AElement^.Window^.Base.Handle);
-  Style := WS_CHILD or WS_TABSTOP;
+  Style := WS_CHILD or WS_TABSTOP or WS_CLIPSIBLINGS;
   ExStyle := 0;
 
   case AElement^.Properties.Control of
@@ -1196,6 +2151,8 @@ begin
       Style := Style or BS_RADIOBUTTON;
     end;
     ckTextbox: begin
+      if AElement^.Properties.Multiline and AElement^.Properties.Password then
+        raise EInvalidOperation.Create('Multiline password text boxes are not supported.');
       ClassName := 'EDIT';
       ExStyle := WS_EX_CLIENTEDGE;
       Style := Style or ES_AUTOHSCROLL;
@@ -1206,18 +2163,46 @@ begin
       if AElement^.Properties.Multiline then
         Style := (Style and not DWORD(ES_AUTOHSCROLL)) or ES_MULTILINE or ES_AUTOVSCROLL or ES_WANTRETURN or WS_VSCROLL;
     end;
+    ckSpinEdit: begin
+      ClassName := 'EDIT';
+      ExStyle := WS_EX_CLIENTEDGE;
+      Style := Style or ES_AUTOHSCROLL;
+    end;
+    ckListView: begin
+      ClassName := 'SysListView32';
+      Style := Style or LVS_REPORT or LVS_SINGLESEL or LVS_SHOWSELALWAYS or LVS_SHAREIMAGELISTS;
+      ExStyle := WS_EX_CLIENTEDGE;
+    end;
+    ckTreeView: begin
+      ClassName := 'SysTreeView32';
+      Style := Style or TVS_HASLINES or TVS_LINESATROOT or TVS_HASBUTTONS or TVS_SHOWSELALWAYS;
+      ExStyle := WS_EX_CLIENTEDGE;
+    end;
+    ckStatusBar: begin
+      ClassName := 'msctls_statusbar32';
+      Style := (Style and not DWORD(WS_TABSTOP)) or CCS_NOPARENTALIGN or CCS_NORESIZE;
+    end;
     ckCombobox: begin
       ClassName := 'COMBOBOX';
       Style := Style or CBS_DROPDOWNLIST or WS_VSCROLL;
+      if AElement^.Properties.OwnerDraw then
+        Style := Style or CBS_OWNERDRAWFIXED or CBS_HASSTRINGS;
+    end;
+    ckListBox: begin
+      ClassName := 'LISTBOX';
+      Style := Style or LBS_NOTIFY or LBS_NOINTEGRALHEIGHT or WS_VSCROLL;
+      ExStyle := WS_EX_CLIENTEDGE;
     end;
     ckSlider: begin
       ClassName := 'msctls_trackbar32';
-      Style := Style or $10;
+      Style := Style or $10 or TPZ_TBS_TRANSPARENTBKGND;
     end;
     ckProgress: begin
       ClassName := 'msctls_progress32';
       Style := Style and not DWORD(WS_TABSTOP);
     end;
+    ckTabView:
+      ClassName := 'SysTabControl32';
   else
     exit;
   end;
@@ -1229,9 +2214,40 @@ begin
 
   New(Data);
   FillChar(Data^, SizeOf(Data^), 0);
+  Data^.Multiline := AElement^.Properties.Multiline;
+  Data^.Password := AElement^.Properties.Password;
+  Data^.OwnerDraw := AElement^.Properties.OwnerDraw;
+  Data^.NativeBorder := AElement^.Properties.NativeBorder;
   AElement^.Base.Handle := TTopazUIHandle(H);
   AElement^.Base.Metadata := Data;
   SetPropW(H, TPZ_ELEMENT_PROP, HANDLE(AElement));
+  if AElement^.Properties.Control in [ckListView, ckTreeView] then
+    OleCheck(TopazSetWindowTheme(H, 'Explorer', nil));
+  if not TopazSetWindowSubclass(H, @Win32NativeControlProc, 1, 0) then
+    raise EInvalidOperation.Create('Cannot subclass native control.');
+  if AElement^.Properties.Control = ckListView then
+    SendMessageW(H, LVM_SETEXTENDEDLISTVIEWSTYLE, 0,
+      LVS_EX_FULLROWSELECT or LVS_EX_DOUBLEBUFFER);
+  if AElement^.Properties.Control = ckTreeView then
+    SendMessageW(H, TPZ_TVM_SETEXTENDEDSTYLE,
+      TPZ_TVS_EX_DOUBLEBUFFER, TPZ_TVS_EX_DOUBLEBUFFER);
+  if AElement^.Properties.Control = ckSpinEdit then begin
+    Data^.SpinHandle := CreateWindowExW(0, 'msctls_updown32', nil,
+      WS_CHILD or WS_CLIPSIBLINGS or UDS_ARROWKEYS, 0, 0, 18, 24, Parent, 0, HINSTANCE, nil);
+    if Data^.SpinHandle = 0 then
+      RaiseLastOSError;
+    SetPropW(Data^.SpinHandle, TPZ_ELEMENT_PROP, HANDLE(AElement));
+    if not TopazSetWindowSubclass(Data^.SpinHandle, @Win32NativeControlProc, 1, 0) then
+      raise EInvalidOperation.Create('Cannot subclass native spin control.');
+    SendMessageW(Data^.SpinHandle, UDM_SETBUDDY, H, 0);
+    SendMessageW(Data^.SpinHandle, UDM_SETRANGE32, 0, 100);
+    SendMessageW(Data^.SpinHandle, UDM_SETPOS32, 0, 50);
+  end;
+  if AElement^.Properties.Control = ckTabView then
+    if not SetWindowPos(H, HWND_BOTTOM, 0, 0, 0, 0,
+      SWP_NOMOVE or SWP_NOSIZE or SWP_NOACTIVATE) then
+        RaiseLastOSError;
+  Win32UpdateNativeTheme(AElement);
   NativeUpdate(AElement);
 end;
 
@@ -1239,7 +2255,14 @@ procedure NativeDestroy(AElement: PTopazUIElement);
 var
   Data: PTopazWin32ElementData;
 begin
+  Data := PTopazWin32ElementData(AElement^.Base.Metadata);
+  if Assigned(Data) and (Data^.SpinHandle <> 0) then begin
+    RemovePropW(Data^.SpinHandle, TPZ_ELEMENT_PROP);
+    DestroyWindow(Data^.SpinHandle);
+    Data^.SpinHandle := 0;
+  end;
   if AElement^.Base.Handle <> 0 then begin
+    KillTimer(HWND(AElement^.Base.Handle), TPZ_BUTTON_ANIMATION_TIMER);
     RemovePropW(HWND(AElement^.Base.Handle), TPZ_ELEMENT_PROP);
     DestroyWindow(HWND(AElement^.Base.Handle));
     AElement^.Base.Handle := 0;
@@ -1252,8 +2275,567 @@ begin
       DeleteObject(Data^.Font);
 
     Data^.FontName := '';
+    Data^.TabTitles := nil;
+    Data^.ListItems := nil;
+    Data^.NodeHandles := nil;
+    if Data^.Images <> 0 then ImageList_Destroy(Data^.Images);
     Dispose(Data);
     AElement^.Base.Metadata := nil;
+  end;
+end;
+
+function Win32NativeBounds(AElement: PTopazUIElement): TRect;
+var
+  Abs: TTopazUIRect;
+  S: Double;
+  Height: Integer;
+begin
+  Abs := AElement^.AbsoluteBounds;
+  S := AElement^.Window^.PPI / 96;
+  Height := Round(AElement^.Base.Box.Height * S);
+  if AElement^.Properties.Control = ckCombobox then
+    Height += Round(TPZ_COMBO_DROP_HEIGHT * S);
+  Result := Rect(Round(Abs.Left * S), Round(Abs.Top * S),
+    Round(Abs.Left * S) + Round(AElement^.Base.Box.Width * S),
+    Round(Abs.Top * S) + Height);
+end;
+
+function Win32NativePositionFlags(AData: PTopazWin32ElementData;
+  const ABounds: TRect): UINT;
+begin
+  Result := SWP_NOZORDER or SWP_NOACTIVATE or SWP_NOCOPYBITS;
+  if AData^.BoundsValid then begin
+    if (AData^.Bounds.Left = ABounds.Left) and (AData^.Bounds.Top = ABounds.Top) then
+      Result := Result or SWP_NOMOVE;
+    if (AData^.Bounds.Width = ABounds.Width) and
+      (AData^.Bounds.Height = ABounds.Height) then
+        Result := Result or SWP_NOSIZE;
+  end;
+end;
+
+function Win32NativeClipBounds(AElement: PTopazUIElement;
+  const ABounds: TRect): TRect;
+var
+  Cur: PTopazUIElement;
+  Bounds, Track, Thumb: TTopazUIRect;
+  ParentClip: TRect;
+  Scale: Double;
+begin
+  Result := ABounds;
+  Scale := AElement^.Window^.PPI / 96;
+  // The ComboBox height includes its popup allocation, not just its visible field.
+  if AElement^.Properties.Control = ckCombobox then
+    Result.Bottom := Math.Min(Result.Bottom,
+      Result.Top + Round(AElement^.Base.Box.Height * Scale));
+  if not GetClientRect(AElement^.Window^.Base.Handle, ParentClip) then
+    RaiseLastOSError;
+  if not IntersectRect(Result, Result, ParentClip) then
+    exit(Rect(0, 0, 0, 0));
+  Cur := AElement;
+  while Cur^.ParentType = eptElement do begin
+    Cur := Cur^.ParentElement;
+    if Cur^.Properties.Style.Overflow = ovVisible then
+      continue;
+    Bounds := Cur^.AbsoluteBounds;
+    if (Cur^.Properties.Control = ckGroupBox) and (ElemText(Cur) <> '') then
+      Bounds.Top := Math.Min(Bounds.Bottom, Bounds.Top + InsetTop(Cur));
+    if ElementScrollBar(Cur, True, Track, Thumb) then
+      Bounds.Right := Math.Max(Bounds.Left, Bounds.Right - 12);
+    if ElementScrollBar(Cur, False, Track, Thumb) then
+      Bounds.Bottom := Math.Max(Bounds.Top, Bounds.Bottom - 12);
+    ParentClip := Rect(Round(Bounds.Left * Scale), Round(Bounds.Top * Scale),
+      Round(Bounds.Right * Scale), Round(Bounds.Bottom * Scale));
+    if not IntersectRect(Result, Result, ParentClip) then
+      exit(Rect(0, 0, 0, 0));
+  end;
+end;
+
+procedure Win32ClipNativeControl(AElement: PTopazUIElement; AHandle: HWND;
+  const ABounds: TRect; var AClipBounds: TRect; var AClipValid, AClipped: Boolean;
+  ARedraw: Boolean = True; AVisibleClip: PRect = nil);
+var
+  Clip, TabPage: TRect;
+  Region, PageRegion: HRGN;
+  Clipped, IsTab: Boolean;
+  Data: PTopazWin32ElementData;
+  ErrorCode: DWORD;
+begin
+  if Assigned(AVisibleClip) then
+    Clip := AVisibleClip^
+  else
+    Clip := Win32NativeClipBounds(AElement, ABounds);
+  IsTab := AElement^.Properties.Control = ckTabView;
+  Data := PTopazWin32ElementData(AElement^.Base.Metadata);
+  if IsTab then begin
+    TabPage := Rect(0, 0, ABounds.Width, ABounds.Height);
+    SendMessageW(AHandle, TCM_ADJUSTRECT, 0, LPARAM(@TabPage));
+  end;
+  Clipped := not EqualRect(Clip, ABounds);
+  if IsRectEmpty(Clip) then
+    Clip := Rect(0, 0, 0, 0)
+  else
+    OffsetRect(Clip, -ABounds.Left, -ABounds.Top);
+  if AClipValid and (AClipped = Clipped) and
+    (not Clipped or EqualRect(AClipBounds, Clip)) and
+    (not IsTab or (Data^.TabClipValid and EqualRect(Data^.TabClipPage, TabPage))) then
+    exit;
+  if Clipped or IsTab then begin
+    Region := CreateRectRgn(Clip.Left, Clip.Top, Clip.Right, Clip.Bottom);
+    if Region = 0 then
+      RaiseLastOSError;
+    if IsTab then begin
+      PageRegion := CreateRectRgn(TabPage.Left, TabPage.Top, TabPage.Right, TabPage.Bottom);
+      if PageRegion = 0 then begin
+        ErrorCode := GetLastError;
+        DeleteObject(Region);
+        RaiseLastOSError(ErrorCode);
+      end;
+      try
+        if CombineRgn(Region, Region, PageRegion, RGN_DIFF) = ERROR then begin
+          ErrorCode := GetLastError;
+          DeleteObject(Region);
+          RaiseLastOSError(ErrorCode);
+        end;
+      finally
+        DeleteObject(PageRegion);
+      end;
+    end;
+    if SetWindowRgn(AHandle, Region, ARedraw) = 0 then begin
+      ErrorCode := GetLastError;
+      DeleteObject(Region);
+      RaiseLastOSError(ErrorCode);
+    end;
+  end else if SetWindowRgn(AHandle, 0, ARedraw) = 0 then
+    RaiseLastOSError;
+  AClipBounds := Clip;
+  AClipped := Clipped;
+  AClipValid := True;
+  if IsTab then begin
+    Data^.TabClipPage := TabPage;
+    Data^.TabClipValid := True;
+  end;
+end;
+
+procedure Win32SyncNativeLayout(AWindow: PTopazUIWindow; AScrollOnly: Boolean;
+  AGeometryOnly: Boolean);
+type
+  TPosition = record
+    Element: PTopazUIElement;
+    Handle: HWND;
+    Spin: Boolean;
+    Bounds, Clip: TRect;
+    MoveNeeded: Boolean;
+  end;
+var
+  Positions: array of TPosition;
+  Count, MoveCount, I: SizeInt;
+  Batch: HDWP;
+  ErrorCode: DWORD;
+  Flags: UINT;
+  DeferredPaint, ClipChanged: Boolean;
+  Scale: Double;
+  Client: TTopazUIRect;
+  ClientClip: TRect;
+
+  procedure AddPosition(AElement: PTopazUIElement; AHandle: HWND;
+    const ABounds, AClip: TRect; ASpin, AMoveNeeded: Boolean);
+  begin
+    if not DeferredPaint and not AMoveNeeded then exit;
+    if Count = Length(Positions) then
+      SetLength(Positions, Math.Max(16, Count * 2));
+    Positions[Count].Element := AElement;
+    Positions[Count].Handle := AHandle;
+    Positions[Count].Spin := ASpin;
+    Positions[Count].Bounds := ABounds;
+    Positions[Count].Clip := AClip;
+    Positions[Count].MoveNeeded := AMoveNeeded;
+    if AMoveNeeded then Inc(MoveCount);
+    Inc(Count);
+  end;
+
+  procedure Collect(AElement: PTopazUIElement; const AParentOrigin: TPointF;
+    const AParentClip: TRect);
+  var
+    Data: PTopazWin32ElementData;
+    Bounds, Clip, ChildClip, Viewport: TRect;
+    Origin: TPointF;
+    ViewBounds, Track, Thumb: TTopazUIRect;
+    Offscreen: Boolean;
+    J: SizeInt;
+  begin
+    if DeferredPaint and (not AElement^.Properties.Visible or
+      (AElement^.Properties.Style.Display = udNone)) then exit;
+    Origin := TPointF.Create(AParentOrigin.X + AElement^.Base.Box.Left,
+      AParentOrigin.Y + AElement^.Base.Box.Top);
+    if (AElement^.Properties.Kind = ekNative) and AElement^.Base.Initialized and
+      (AElement^.Base.Handle <> 0) and Assigned(AElement^.Base.Metadata) and
+      Assigned(AElement^.Window) and AElement^.Window^.Base.Initialized then begin
+      Data := PTopazWin32ElementData(AElement^.Base.Metadata);
+      Bounds := Rect(Round(Origin.X * Scale), Round(Origin.Y * Scale),
+        Round(Origin.X * Scale) + Round(AElement^.Base.Box.Width * Scale),
+        Round(Origin.Y * Scale) + Round(AElement^.Base.Box.Height * Scale));
+      Clip := Rect(0, 0, 0, 0);
+      if DeferredPaint then
+        if not IntersectRect(Clip, Bounds, AParentClip) then
+          Clip := Rect(0, 0, 0, 0);
+      if AElement^.Properties.Control = ckCombobox then
+        Bounds.Bottom += Round(TPZ_COMBO_DROP_HEIGHT * Scale);
+      Offscreen := DeferredPaint and Data^.ClipValid and Data^.Clipped and
+        IsRectEmpty(Data^.ClipBounds) and IsRectEmpty(Clip);
+      AddPosition(AElement, AElement^.Base.Handle, Bounds, Clip, False,
+        not Offscreen and (not Data^.BoundsValid or not EqualRect(Data^.Bounds, Bounds)));
+      if Data^.SpinHandle <> 0 then begin
+        Bounds.Left := Bounds.Right - Round(18 * AWindow^.PPI / 96);
+        if not IntersectRect(Clip, Clip, Bounds) then Clip := Rect(0, 0, 0, 0);
+        AddPosition(AElement, Data^.SpinHandle, Bounds, Clip, True,
+          not Offscreen and (not Data^.SpinBoundsValid or not EqualRect(Data^.SpinBounds, Bounds)));
+      end;
+    end;
+    ChildClip := AParentClip;
+    // Carry the viewport down once instead of walking every native control's ancestors.
+    if DeferredPaint and (AElement^.Properties.Style.Overflow <> ovVisible) then begin
+      ViewBounds := TTopazUIRect.Bounds(Origin.X, Origin.Y,
+        AElement^.Base.Box.Width, AElement^.Base.Box.Height);
+      if (AElement^.Properties.Control = ckGroupBox) and (ElemText(AElement) <> '') then
+        ViewBounds.Top := Math.Min(ViewBounds.Bottom, ViewBounds.Top + InsetTop(AElement));
+      if ElementScrollBar(AElement, True, Track, Thumb) then
+        ViewBounds.Right := Math.Max(ViewBounds.Left, ViewBounds.Right - 12);
+      if ElementScrollBar(AElement, False, Track, Thumb) then
+        ViewBounds.Bottom := Math.Max(ViewBounds.Top, ViewBounds.Bottom - 12);
+      Viewport := Rect(Round(ViewBounds.Left * Scale), Round(ViewBounds.Top * Scale),
+        Round(ViewBounds.Right * Scale), Round(ViewBounds.Bottom * Scale));
+      if not IntersectRect(ChildClip, ChildClip, Viewport) then
+        ChildClip := Rect(0, 0, 0, 0);
+    end;
+    if AElement^.Properties.Style.Overflow = ovScroll then begin
+      Origin.X -= AElement^.Properties.ScrollX;
+      Origin.Y -= AElement^.Properties.ScrollY;
+    end;
+    for J := 0 to High(AElement^.Children) do
+      if not DeferredPaint or IsLaidOut(AElement, AElement^.Children[J], J) then
+        Collect(AElement^.Children[J], Origin, ChildClip);
+  end;
+
+  procedure UpdateCollectedClip(const APosition: TPosition);
+  var
+    Data: PTopazWin32ElementData;
+
+    procedure UpdateClip(AHandle: HWND; const ABounds: TRect;
+      var AClip: TRect; var AValid, AClipped: Boolean);
+    var
+      PreviousClip: TRect;
+      WasValid, WasClipped: Boolean;
+    begin
+      PreviousClip := AClip;
+      WasValid := AValid;
+      WasClipped := AClipped;
+      Win32ClipNativeControl(APosition.Element, AHandle, ABounds,
+        AClip, AValid, AClipped, False, @APosition.Clip);
+      if not WasValid or (WasClipped <> AClipped) or
+        not EqualRect(PreviousClip, AClip) then begin
+        ClipChanged := True;
+        if not APosition.Spin then Data^.PaintPending := True
+        else Data^.SpinPaintPending := True;
+      end;
+    end;
+  begin
+    Data := PTopazWin32ElementData(APosition.Element^.Base.Metadata);
+    if APosition.Spin then
+      UpdateClip(APosition.Handle, APosition.Bounds,
+        Data^.SpinClipBounds, Data^.SpinClipValid, Data^.SpinClipped)
+    else
+      UpdateClip(APosition.Handle, APosition.Bounds,
+        Data^.ClipBounds, Data^.ClipValid, Data^.Clipped);
+  end;
+
+begin
+  DeferredPaint := AScrollOnly or AGeometryOnly;
+  ClipChanged := False;
+  Positions := nil;
+  Count := 0;
+  MoveCount := 0;
+  Scale := AWindow^.PPI / 96;
+  Client := WindowClientRect(AWindow);
+  if not GetClientRect(AWindow^.Base.Handle, ClientClip) then RaiseLastOSError;
+  for I := 0 to High(AWindow^.Elements) do
+    Collect(AWindow^.Elements[I], TPointF.Create(Client.Left, Client.Top), ClientClip);
+
+  if MoveCount > 0 then begin
+    Batch := BeginDeferWindowPos(MoveCount);
+    if Batch = 0 then
+      RaiseLastOSError;
+    for I := 0 to Count - 1 do begin
+      if not Positions[I].MoveNeeded then continue;
+      Flags := Win32NativePositionFlags(
+        PTopazWin32ElementData(Positions[I].Element^.Base.Metadata), Positions[I].Bounds);
+      if Positions[I].Spin then
+        Flags := SWP_NOZORDER or SWP_NOACTIVATE or SWP_NOCOPYBITS;
+      if DeferredPaint then Flags := Flags or SWP_NOREDRAW;
+      with Positions[I] do
+        Batch := DeferWindowPos(Batch, Handle, 0,
+          Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height, Flags);
+      if Batch = 0 then begin
+        ErrorCode := GetLastError;
+        raise EOSError.CreateFmt(
+          'DeferWindowPos failed for control %d (HWND %s): Windows error %d: %s',
+          [I, IntToHex(PtrUInt(Positions[I].Element^.Base.Handle), SizeOf(HWND) * 2),
+           ErrorCode, SysErrorMessage(ErrorCode)]);
+      end;
+    end;
+
+    for I := 0 to Count - 1 do begin
+      if not Positions[I].MoveNeeded then continue;
+      with PTopazWin32ElementData(Positions[I].Element^.Base.Metadata)^ do begin
+        if Positions[I].Spin then SpinBoundsValid := False
+        else BoundsValid := False;
+        Updating := True;
+      end;
+    end;
+    try
+      if not EndDeferWindowPos(Batch) then
+        RaiseLastOSError;
+      for I := 0 to Count - 1 do begin
+        if not Positions[I].MoveNeeded then continue;
+        with PTopazWin32ElementData(Positions[I].Element^.Base.Metadata)^ do begin
+          if Positions[I].Spin then begin
+            SpinBounds := Positions[I].Bounds;
+            SpinBoundsValid := True;
+          end else begin
+            Bounds := Positions[I].Bounds;
+            BoundsValid := True;
+          end;
+        end;
+      end;
+    finally
+      for I := 0 to Count - 1 do
+        if Positions[I].MoveNeeded then
+          PTopazWin32ElementData(Positions[I].Element^.Base.Metadata)^.Updating := False;
+    end;
+  end;
+
+  if DeferredPaint then
+    for I := 0 to Count - 1 do UpdateCollectedClip(Positions[I])
+  else
+    for I := 0 to High(AWindow^.Elements) do
+      SyncNativeTree(AWindow^.Elements[I]);
+  // Moving HWNDs with SWP_NOREDRAW leaves their old pixels in the GDI backing store.
+  if DeferredPaint then begin
+    for I := 0 to Count - 1 do
+      if Positions[I].MoveNeeded then
+        with PTopazWin32ElementData(Positions[I].Element^.Base.Metadata)^ do
+          if Positions[I].Spin then SpinPaintPending := True
+          else PaintPending := True;
+    if (MoveCount > 0) or ClipChanged then
+      if not RedrawWindow(AWindow^.Base.Handle, nil, 0,
+        RDW_INVALIDATE or RDW_ERASE or RDW_NOCHILDREN) then
+        RaiseLastOSError;
+  end;
+end;
+
+procedure Win32PaintScrolledControls(AWindow: PTopazUIWindow);
+var
+  I: SizeInt;
+
+  procedure Walk(AElement: PTopazUIElement);
+  var
+    Data: PTopazWin32ElementData;
+    J: SizeInt;
+  begin
+    if not AElement^.Properties.Visible or
+      (AElement^.Properties.Style.Display = udNone) then exit;
+    if (AElement^.Properties.Kind = ekNative) and (AElement^.Base.Handle <> 0) and
+      Assigned(AElement^.Base.Metadata) and IsWindowVisible(AElement^.Base.Handle) then begin
+      Data := PTopazWin32ElementData(AElement^.Base.Metadata);
+      if Data^.ClipValid and Data^.Clipped and IsRectEmpty(Data^.ClipBounds) then begin
+        Data^.PaintPending := False;
+        Data^.SpinPaintPending := False;
+        exit;
+      end;
+      if Data^.PaintPending then begin
+        Data^.PaintPending := False;
+        if Win32CompositesNativeControl(AElement) then begin
+          // A move changes clipping, not the cached control pixels.
+          if not ValidateRect(AElement^.Base.Handle, nil) then RaiseLastOSError;
+          Win32RepairControlAlpha(AElement^.Base.Handle, True);
+        end else
+          if not RedrawWindow(AElement^.Base.Handle, nil, 0,
+            RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_UPDATENOW or RDW_ALLCHILDREN) then
+            RaiseLastOSError;
+      end;
+      if (Data^.SpinHandle <> 0) and Data^.SpinPaintPending then begin
+        Data^.SpinPaintPending := False;
+        if not RedrawWindow(Data^.SpinHandle, nil, 0,
+          RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_UPDATENOW) then
+          RaiseLastOSError;
+      end;
+    end;
+    for J := 0 to High(AElement^.Children) do
+      if IsLaidOut(AElement, AElement^.Children[J], J) then
+        Walk(AElement^.Children[J]);
+  end;
+begin
+  for I := 0 to High(AWindow^.Elements) do
+    Walk(AWindow^.Elements[I]);
+end;
+
+procedure Win32UpdateModel(E: PTopazUIElement; Data: PTopazWin32ElementData);
+var
+  M: TTopazUIControlModel;
+  H: HWND;
+  I, J, GroupIndex, X: Integer;
+  Column: TLVCOLUMNW;
+  Row: TLVITEMW;
+  Group: TLVGROUP;
+  Node: TTVINSERTSTRUCTW;
+  Parts: array of Integer;
+  SuspendRedraw: Boolean;
+  Images: array of TTopazUIImageResource;
+  ImageIndices: array of Integer;
+  ImageSize: Integer;
+
+  function ImageIndex(AImage: TTopazUIImageResource): Integer;
+  var K: SizeInt;
+  begin
+    if AImage = nil then exit(-2);
+    for K := 0 to High(Images) do
+      if Images[K] = AImage then exit(ImageIndices[K]);
+    Result := Win32AddImage(Data^.Images, AImage.Handle, ImageSize);
+    Insert(AImage, Images, Length(Images));
+    Insert(Result, ImageIndices, Length(ImageIndices));
+  end;
+begin
+  M := E^.Properties.Model;
+  if (M = nil) or ((Data^.ModelRevision = M.Revision) and
+    (Data^.ModelPPI = E^.Window^.PPI)) then
+    exit;
+  H := E^.Base.Handle;
+  ImageSize := Math.Max(1, Round(16 * E^.Window^.PPI / 96));
+  if E^.Properties.Control in [ckListView, ckTreeView] then begin
+    if E^.Properties.Control = ckListView then
+      SendMessageW(H, LVM_SETIMAGELIST, LVSIL_SMALL, 0)
+    else
+      SendMessageW(H, TVM_SETIMAGELIST, TVSIL_NORMAL, 0);
+    if Data^.Images <> 0 then ImageList_Destroy(Data^.Images);
+    Data^.Images := 0;
+  end;
+  SuspendRedraw := IsWindowVisible(H);
+  if SuspendRedraw then SendMessageW(H, WM_SETREDRAW, 0, 0);
+  try
+  case E^.Properties.Control of
+    ckListView: begin
+      SendMessageW(H, LVM_DELETEALLITEMS, 0, 0);
+      SendMessageW(H, LVM_REMOVEALLGROUPS, 0, 0);
+      while Data^.ColumnCount > 0 do begin
+        if SendMessageW(H, LVM_DELETECOLUMN, 0, 0) = 0 then
+          raise EInvalidOperation.Create('Cannot delete list view column.');
+        Dec(Data^.ColumnCount);
+      end;
+      for I := 0 to High(M.Columns) do begin
+        FillChar(Column, SizeOf(Column), 0);
+        Column.mask := LVCF_TEXT or LVCF_WIDTH or LVCF_SUBITEM;
+        Column.pszText := PWideChar(M.Columns[I].Text);
+        Column.cx := Round(M.Columns[I].Width * E^.Window^.PPI / 96);
+        Column.iSubItem := I;
+        if SendMessageW(H, LVM_INSERTCOLUMNW, I, LPARAM(@Column)) = -1 then
+          raise EInvalidOperation.Create('Cannot insert list view column.');
+        Inc(Data^.ColumnCount);
+      end;
+      SendMessageW(H, LVM_ENABLEGROUPVIEW, Ord(Length(M.Groups) > 0), 0);
+      if Length(M.Groups) > 0 then
+        for I := -1 to High(M.Groups) do begin
+          FillChar(Group, SizeOf(Group), 0);
+          Group.cbSize := SizeOf(Group);
+          Group.mask := LVGF_GROUPID or LVGF_HEADER;
+          Group.iGroupId := I + 1;
+          if I < 0 then
+            Group.pszHeader := ''
+          else
+            Group.pszHeader := PWideChar(M.Groups[I].Text);
+          if SendMessageW(H, LVM_INSERTGROUP, WPARAM(-1), LPARAM(@Group)) = -1 then
+            raise EInvalidOperation.Create('Cannot insert list view group. Common Controls v6 is required.');
+        end;
+      for I := 0 to High(M.Rows) do begin
+        GroupIndex := 0;
+        for J := 0 to High(M.Groups) do
+          if M.Groups[J].ID = M.Rows[I].GroupID then
+            GroupIndex := J + 1;
+        for J := 0 to High(M.Rows[I].Cells) do begin
+          FillChar(Row, SizeOf(Row), 0);
+          Row.mask := LVIF_TEXT;
+          Row.iItem := I;
+          Row.iSubItem := J;
+          Row.pszText := PWideChar(M.Rows[I].Cells[J]);
+          if J = 0 then begin
+            Row.mask := Row.mask or LVIF_IMAGE;
+            Row.iImage := ImageIndex(M.Rows[I].Image);
+            if Length(M.Groups) > 0 then begin
+              Row.mask := Row.mask or LVIF_GROUPID;
+              Row.iGroupId := GroupIndex;
+            end;
+            if SendMessageW(H, LVM_INSERTITEMW, 0, LPARAM(@Row)) = -1 then
+              raise EInvalidOperation.Create('Cannot insert list view row.');
+          end else
+            if SendMessageW(H, LVM_SETITEMW, 0, LPARAM(@Row)) = 0 then
+              raise EInvalidOperation.Create('Cannot update list view cell.');
+        end;
+      end;
+      SendMessageW(H, LVM_SETIMAGELIST, LVSIL_SMALL, LPARAM(Data^.Images));
+    end;
+    ckTreeView: begin
+      SendMessageW(H, TVM_DELETEITEM, 0, LPARAM(TVI_ROOT));
+      SetLength(Data^.NodeHandles, Length(M.Nodes));
+      for I := 0 to High(M.Nodes) do begin
+        FillChar(Node, SizeOf(Node), 0);
+        Node.hParent := TVI_ROOT;
+        for J := 0 to I - 1 do
+          if M.Nodes[J].ID = M.Nodes[I].ParentID then
+            Node.hParent := Data^.NodeHandles[J];
+        Node.hInsertAfter := TVI_LAST;
+        Node.item.mask := TVIF_TEXT or TVIF_PARAM;
+        Node.item.pszText := PWideChar(M.Nodes[I].Text);
+        Node.item.lParam := I;
+        Node.item.mask := Node.item.mask or TVIF_IMAGE or TVIF_SELECTEDIMAGE;
+        Node.item.iImage := ImageIndex(M.Nodes[I].Image);
+        Node.item.iSelectedImage := Node.item.iImage;
+        Data^.NodeHandles[I] := HTREEITEM(SendMessageW(H, TVM_INSERTITEMW, 0, LPARAM(@Node)));
+        if Data^.NodeHandles[I] = nil then
+          raise EInvalidOperation.Create('Cannot insert tree node.');
+      end;
+      SendMessageW(H, TVM_SETIMAGELIST, TVSIL_NORMAL, LPARAM(Data^.Images));
+      for I := 0 to High(M.Nodes) do
+        if M.Nodes[I].Expanded then
+          SendMessageW(H, TVM_EXPAND, TVE_EXPAND, LPARAM(Data^.NodeHandles[I]));
+    end;
+    ckStatusBar: begin
+      SetLength(Parts, Length(M.Columns));
+      X := 0;
+      for I := 0 to High(Parts) do begin
+        X += Round(M.Columns[I].Width * E^.Window^.PPI / 96);
+        Parts[I] := X;
+      end;
+      if Length(Parts) > 0 then begin
+        if SendMessageW(H, SB_SETPARTS, Length(Parts), LPARAM(@Parts[0])) = 0 then
+          raise EInvalidOperation.Create('Cannot set status bar panels.');
+        for I := 0 to High(Parts) do
+          SendMessageW(H, SB_SETTEXTW, I, LPARAM(PWideChar(M.Columns[I].Text)));
+      end else begin
+        SetLength(Parts, 1);
+        Parts[0] := -1;
+        if SendMessageW(H, SB_SETPARTS, 1, LPARAM(@Parts[0])) = 0 then
+          raise EInvalidOperation.Create('Cannot clear status bar panels.');
+        SendMessageW(H, SB_SETTEXTW, 0, LPARAM(PWideChar('')));
+      end;
+    end;
+  end;
+  Data^.ModelRevision := M.Revision;
+  Data^.ModelPPI := E^.Window^.PPI;
+  finally
+    if SuspendRedraw then begin
+      SendMessageW(H, WM_SETREDRAW, 1, 0);
+      if not RedrawWindow(H, nil, 0,
+        RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_ALLCHILDREN) then
+        RaiseLastOSError;
+    end;
   end;
 end;
 
@@ -1261,52 +2843,215 @@ procedure NativeUpdate(AElement: PTopazUIElement);
 var
   H: HWND;
   Data: PTopazWin32ElementData;
-  Abs: TTopazUIRect;
-  S: Double;
   Cur: UnicodeString;
-  I, Height: Integer;
+  I: Integer;
   Range: Double;
   Visible: Boolean;
   Bounds: TRect;
   WindowStyle: LONG;
+  TabItem: TTCITEMW;
+  Page: TRect;
+  Scale: Double;
+  ItemsChanged, HadFocus: Boolean;
+  RowState: TLVITEMW;
+  SpinWidth: Integer;
+  ArrowBounds: TRect;
+  ExStyle: LONG;
+  ButtonImages: TTopazWin32ButtonImages;
+  NewImages, OldImages: HIMAGELIST;
+  ImageSize: Integer;
 begin
   if (AElement^.Base.Handle = 0) or not Assigned(AElement^.Window) or
     not AElement^.Window^.Base.Initialized or not Assigned(AElement^.Base.Metadata) then
       exit;
+  if AElement^.Window^.ElementUpdateDepth > 0 then exit;
 
   H := HWND(AElement^.Base.Handle);
   Data := PTopazWin32ElementData(AElement^.Base.Metadata);
-  Abs := AElement^.AbsoluteBounds;
-  S := AElement^.Window^.PPI / 96;
-  Height := Round(AElement^.Base.Box.Height * S);
-
-  if AElement^.Properties.Control = ckCombobox then
-    Height += Round(TPZ_COMBO_DROP_HEIGHT * S);
+  if ((AElement^.Properties.Control = ckCombobox) and
+    (Data^.OwnerDraw <> AElement^.Properties.OwnerDraw)) or
+    ((AElement^.Properties.Control = ckTextbox) and
+    ((Data^.Multiline <> AElement^.Properties.Multiline) or
+     (Data^.Password <> AElement^.Properties.Password))) then begin
+    if AElement^.Properties.Multiline and AElement^.Properties.Password then
+      raise EInvalidOperation.Create('Multiline password text boxes are not supported.');
+    HadFocus := GetFocus = H;
+    NativeDestroy(AElement);
+    NativeCreate(AElement);
+    if HadFocus then
+      NativeFocus(AElement);
+    exit;
+  end;
 
   Data^.Updating := True;
   try
-    Bounds := Rect(Round(Abs.Left * S), Round(Abs.Top * S),
-      Round(Abs.Left * S) + Round(AElement^.Base.Box.Width * S),
-      Round(Abs.Top * S) + Height);
+    if Data^.NativeBorder <> AElement^.Properties.NativeBorder then begin
+      Data^.NativeBorder := AElement^.Properties.NativeBorder;
+      if not InvalidateRect(H, nil, True) then RaiseLastOSError;
+    end;
+    Bounds := Win32NativeBounds(AElement);
     if not Data^.BoundsValid or not EqualRect(Data^.Bounds, Bounds) then begin
       if not SetWindowPos(H, 0, Bounds.Left, Bounds.Top, Bounds.Width,
-        Bounds.Height, SWP_NOZORDER or SWP_NOACTIVATE) then
+        Bounds.Height, Win32NativePositionFlags(Data, Bounds)) then
         RaiseLastOSError;
       Data^.Bounds := Bounds;
       Data^.BoundsValid := True;
     end;
+    Win32ClipNativeControl(AElement, H, Bounds, Data^.ClipBounds,
+      Data^.ClipValid, Data^.Clipped);
 
     Visible := Win32ElementVisible(AElement);
     WindowStyle := GetWindowLong(H, GWL_STYLE);
+    ExStyle := GetWindowLong(H, GWL_EXSTYLE);
+    if AElement^.Properties.Control in [ckTextbox, ckSpinEdit, ckListBox, ckListView, ckTreeView] then begin
+      if AElement^.Properties.NativeBorder then ExStyle := ExStyle or WS_EX_CLIENTEDGE
+      else ExStyle := ExStyle and not LONG(WS_EX_CLIENTEDGE);
+      if ExStyle <> GetWindowLong(H, GWL_EXSTYLE) then begin
+        SetWindowLong(H, GWL_EXSTYLE, ExStyle);
+        if (GetWindowLong(H, GWL_EXSTYLE) and WS_EX_CLIENTEDGE) <> (ExStyle and WS_EX_CLIENTEDGE) then
+          raise EInvalidOperation.Create('Cannot change native control border.');
+        if not SetWindowPos(H, 0, 0, 0, 0, 0,
+          SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or SWP_FRAMECHANGED) then
+          RaiseLastOSError;
+      end;
+    end;
+    if AElement^.Properties.Control = ckButton then begin
+      if AElement^.Properties.NativeBorder then WindowStyle := WindowStyle and not LONG(BS_FLAT)
+      else WindowStyle := WindowStyle or BS_FLAT;
+      if WindowStyle <> GetWindowLong(H, GWL_STYLE) then begin
+        SetWindowLong(H, GWL_STYLE, WindowStyle);
+        if (GetWindowLong(H, GWL_STYLE) and BS_FLAT) <> (WindowStyle and BS_FLAT) then
+          raise EInvalidOperation.Create('Cannot change native button border.');
+        if not InvalidateRect(H, nil, True) then RaiseLastOSError;
+      end;
+    end;
     if Visible <> ((WindowStyle and WS_VISIBLE) <> 0) then
       ShowWindow(H, IfThen(Visible, SW_SHOWNA, SW_HIDE));
     Win32UpdateFont(AElement, Data);
+    if (AElement^.Properties.Control = ckCombobox) and Data^.OwnerDraw and
+      (Data^.ItemHeight <> Abs(Data^.FontHeight) + 8) then begin
+      Data^.ItemHeight := Abs(Data^.FontHeight) + 8;
+      SendMessageW(H, CB_SETITEMHEIGHT, 0, Data^.ItemHeight);
+      SendMessageW(H, CB_SETITEMHEIGHT, WPARAM(-1), Data^.ItemHeight);
+    end;
     if AElement^.Properties.Enabled <> ((WindowStyle and WS_DISABLED) = 0) then
       EnableWindow(H, AElement^.Properties.Enabled);
+    Win32UpdateModel(AElement, Data);
 
     with AElement^.Properties do
       case Control of
+        ckListView: begin
+          FillChar(RowState, SizeOf(RowState), 0);
+          RowState.stateMask := LVIS_SELECTED or LVIS_FOCUSED;
+          if SendMessageW(H, LVM_GETNEXTITEM, WPARAM(-1), LVNI_SELECTED) <> SelectedIndex then begin
+            SendMessageW(H, LVM_SETITEMSTATE, WPARAM(-1), LPARAM(@RowState));
+            if (SelectedIndex >= 0) and (SelectedIndex < Length(Model.Rows)) then begin
+              RowState.state := LVIS_SELECTED or LVIS_FOCUSED;
+              SendMessageW(H, LVM_SETITEMSTATE, SelectedIndex, LPARAM(@RowState));
+            end;
+          end;
+        end;
+        ckTreeView:
+          if (SelectedIndex >= 0) and (SelectedIndex < Length(Data^.NodeHandles)) then
+            SendMessageW(H, TVM_SELECTITEM, TVGN_CARET, LPARAM(Data^.NodeHandles[SelectedIndex]))
+          else
+            SendMessageW(H, TVM_SELECTITEM, TVGN_CARET, 0);
+        ckSpinEdit: begin
+          if IsNan(Value) or IsInfinite(Value) or IsNan(Min) or IsInfinite(Min) or
+            IsNan(Max) or IsInfinite(Max) or (Min > Max) then
+              raise EArgumentException.Create('Invalid spin edit range or value.');
+          Value := Math.Max(Min, Math.Min(Max, Value));
+          Cur := UnicodeString(FloatToStr(Value));
+          if Win32GetText(H) <> Cur then
+            SetWindowTextW(H, PWideChar(Cur));
+          SpinWidth := Round(18 * AElement^.Window^.PPI / 96);
+          ArrowBounds := Rect(Bounds.Right - SpinWidth, Bounds.Top, Bounds.Right, Bounds.Bottom);
+          if not Data^.SpinBoundsValid or not EqualRect(ArrowBounds, Data^.SpinBounds) then begin
+            SendMessageW(H, EM_SETMARGINS, EC_RIGHTMARGIN, MAKELONG(0, SpinWidth));
+            if not SetWindowPos(Data^.SpinHandle, HWND_TOP, ArrowBounds.Left,
+              ArrowBounds.Top, SpinWidth, Bounds.Height, SWP_NOACTIVATE) then
+                RaiseLastOSError;
+            Data^.SpinBounds := ArrowBounds;
+            Data^.SpinBoundsValid := True;
+          end;
+          Win32ClipNativeControl(AElement, Data^.SpinHandle, ArrowBounds,
+            Data^.SpinClipBounds, Data^.SpinClipValid, Data^.SpinClipped);
+          WindowStyle := GetWindowLong(Data^.SpinHandle, GWL_STYLE);
+          if Win32ElementVisible(AElement) <> ((WindowStyle and WS_VISIBLE) <> 0) then
+            ShowWindow(Data^.SpinHandle, IfThen(Win32ElementVisible(AElement), SW_SHOWNA, SW_HIDE));
+          if Enabled <> ((WindowStyle and WS_DISABLED) = 0) then
+            EnableWindow(Data^.SpinHandle, Enabled);
+        end;
+        ckListBox: begin
+          ItemsChanged := Length(Data^.ListItems) <> Length(Items);
+          if not ItemsChanged then
+            for I := 0 to High(Items) do
+              if Data^.ListItems[I] <> Items[I] then begin
+                ItemsChanged := True;
+                break;
+              end;
+          if ItemsChanged then begin
+            SendMessageW(H, LB_RESETCONTENT, 0, 0);
+            for I := 0 to High(Items) do
+              if SendMessageW(H, LB_ADDSTRING, 0, LPARAM(PWideChar(Items[I]))) < 0 then
+                raise EInvalidOperation.Create('Cannot insert native list box item.');
+            Data^.ListItems := Copy(Items);
+          end;
+          if SendMessageW(H, LB_GETCURSEL, 0, 0) <> SelectedIndex then
+            SendMessageW(H, LB_SETCURSEL, SelectedIndex, 0);
+        end;
+        ckTabView: begin
+          while SendMessageW(H, TCM_GETITEMCOUNT, 0, 0) > Length(Items) do
+            if SendMessageW(H, TCM_DELETEITEM, Length(Items), 0) = 0 then
+              raise EInvalidOperation.Create('Cannot delete native tab.');
+          for I := 0 to High(Items) do begin
+            FillChar(TabItem, SizeOf(TabItem), 0);
+            TabItem.mask := TCIF_TEXT;
+            TabItem.pszText := PWideChar(Items[I]);
+            if I >= SendMessageW(H, TCM_GETITEMCOUNT, 0, 0) then begin
+              if SendMessageW(H, TCM_INSERTITEMW, I, LPARAM(@TabItem)) = -1 then
+                raise EInvalidOperation.Create('Cannot insert native tab.');
+            end else if (I >= Length(Data^.TabTitles)) or
+              (Data^.TabTitles[I] <> Items[I]) then
+                if SendMessageW(H, TCM_SETITEMW, I, LPARAM(@TabItem)) = 0 then
+                  raise EInvalidOperation.Create('Cannot update native tab.');
+          end;
+          Data^.TabTitles := Copy(Items);
+          if SendMessageW(H, TCM_GETCURSEL, 0, 0) <> SelectedIndex then
+            SendMessageW(H, TCM_SETCURSEL, SelectedIndex, 0);
+          Page := Rect(0, 0, 1000, 1000);
+          SendMessageW(H, TCM_ADJUSTRECT, 0, LPARAM(@Page));
+          Scale := AElement^.Window^.PPI / 96;
+          AElement^.Base.Box.Padding := TTopazUIBoxPart.Create(
+            Ceil(Page.Left / Scale), Ceil(Page.Top / Scale),
+            Ceil((1000 - Page.Right) / Scale), Ceil((1000 - Page.Bottom) / Scale));
+        end;
         ckButton, ckCheckbox, ckRadio: begin
+          if (Control = ckButton) and ((Data^.ButtonImage <> Image) or
+            ((Image <> nil) and (Data^.ButtonImagePPI <> AElement^.Window^.PPI))) then begin
+            NewImages := 0;
+            try
+              if Image <> nil then begin
+                ImageSize := Math.Max(1, Round(16 * AElement^.Window^.PPI / 96));
+                Win32AddImage(NewImages, Image, ImageSize);
+              end;
+              FillChar(ButtonImages, SizeOf(ButtonImages), 0);
+              ButtonImages.Images := NewImages;
+              if NewImages = 0 then ButtonImages.Images := HIMAGELIST(High(PtrUInt));
+              ButtonImages.Margin := Rect(4, 0, 4, 0);
+              ButtonImages.Align := 0;
+              if SendMessageW(H, $1602, 0, LPARAM(@ButtonImages)) = 0 then
+                raise EInvalidOperation.Create('Cannot set button image. Common Controls v6 is required.');
+              OldImages := Data^.Images;
+              Data^.Images := NewImages;
+              NewImages := 0;
+              if OldImages <> 0 then ImageList_Destroy(OldImages);
+              Data^.ButtonImage := Image;
+              Data^.ButtonImagePPI := AElement^.Window^.PPI;
+            finally
+              if NewImages <> 0 then ImageList_Destroy(NewImages);
+            end;
+          end;
           Cur := AElement^.GetText;
 
           if Win32GetText(H) <> Cur then
@@ -1330,11 +3075,20 @@ begin
         end;
 
         ckCombobox: begin
-          if SendMessageW(H, CB_GETCOUNT, 0, 0) <> Length(Items) then begin
+          ItemsChanged := Length(Data^.ListItems) <> Length(Items);
+          if not ItemsChanged then
+            for I := 0 to High(Items) do
+              if Data^.ListItems[I] <> Items[I] then begin
+                ItemsChanged := True;
+                break;
+              end;
+          if ItemsChanged or (SendMessageW(H, CB_GETCOUNT, 0, 0) <> Length(Items)) then begin
             SendMessageW(H, CB_RESETCONTENT, 0, 0);
 
             for I := 0 to High(Items) do
-              SendMessageW(H, CB_ADDSTRING, 0, LPARAM(PWideChar(Items[I])));
+              if SendMessageW(H, CB_ADDSTRING, 0, LPARAM(PWideChar(Items[I]))) < 0 then
+                raise EInvalidOperation.Create('Cannot insert native combo box item.');
+            Data^.ListItems := Copy(Items);
           end;
 
           if (SelectedIndex >= 0) and (SelectedIndex <= High(Items)) and
@@ -1371,6 +3125,25 @@ begin
   end;
 end;
 
+procedure Win32PrepareTabLayout(AWindow: PTopazUIWindow);
+var
+  I: SizeInt;
+
+  procedure Walk(E: PTopazUIElement);
+  var
+    J: SizeInt;
+  begin
+    if E^.Properties.Control = ckTabView then
+      NativeUpdate(E);
+    for J := 0 to High(E^.Children) do
+      Walk(E^.Children[J]);
+  end;
+
+begin
+  for I := 0 to High(AWindow^.Elements) do
+    Walk(AWindow^.Elements[I]);
+end;
+
 procedure NativeFocus(AElement: PTopazUIElement);
 begin
   if (AElement^.Base.Handle <> 0) and (GetFocus <> HWND(AElement^.Base.Handle)) then
@@ -1382,10 +3155,12 @@ begin
   case AControl of
     ckButton, ckCheckbox, ckRadio:
       Result := ACode = TPZ_BN_SETFOCUS;
-    ckTextbox:
+    ckTextbox, ckSpinEdit:
       Result := ACode = TPZ_EN_SETFOCUS;
     ckCombobox:
       Result := ACode = TPZ_CBN_SETFOCUS;
+    ckListBox:
+      Result := ACode = LBN_SETFOCUS;
   else
     Result := False;
   end;
@@ -1400,12 +3175,202 @@ begin
   AElement^.Dispatch(@Ev);
 end;
 
+function Win32DrawComboItem(AParam: LPARAM): Boolean;
+var
+  Item: PDrawItemStruct;
+  E: PTopazUIElement;
+  Data: PTopazWin32ElementData;
+  R: TRect;
+  Selected: Boolean;
+  Text: UnicodeString;
+  OldFont: HGDIOBJ;
+  Props: TD2D1_RENDER_TARGET_PROPERTIES;
+  Target: ID2D1DCRenderTarget;
+  State: PTopazWin32CanvasState;
+  Canvas: TTopazUIElementCanvas;
+  Ev: TTopazUIEvent;
+  WasDrawing: Boolean;
+begin
+  Result := False;
+  Item := PDrawItemStruct(AParam);
+  if (Item = nil) or (Item^.CtlType <> ODT_COMBOBOX) then exit;
+  E := PTopazUIElement(GetPropW(Item^.hwndItem, TPZ_ELEMENT_PROP));
+  if (E = nil) or not E^.Properties.OwnerDraw then exit;
+  Result := True;
+  R := Item^.rcItem;
+  Selected := (Item^.itemState and ODS_SELECTED) <> 0;
+  if Selected then begin
+    FillRect(Item^.hDC, R, GetSysColorBrush(COLOR_HIGHLIGHT));
+    SetTextColor(Item^.hDC, GetSysColor(COLOR_HIGHLIGHTTEXT));
+  end else if weDark in E^.Window^.Effects then begin
+    SetDCBrushColor(Item^.hDC, $202020);
+    if FillRect(Item^.hDC, R, HBRUSH(GetStockObject(TPZ_DC_BRUSH))) = 0 then RaiseLastOSError;
+    SetTextColor(Item^.hDC, $F0F0F0);
+  end else begin
+    FillRect(Item^.hDC, R, GetSysColorBrush(COLOR_WINDOW));
+    SetTextColor(Item^.hDC, GetSysColor(COLOR_WINDOWTEXT));
+  end;
+  if not E^.Properties.Enabled then
+    SetTextColor(Item^.hDC, GetSysColor(COLOR_GRAYTEXT));
+  SetBkMode(Item^.hDC, TRANSPARENT);
+  Text := '';
+  if (Item^.itemID <> UINT(-1)) and (Item^.itemID < UINT(Length(E^.Properties.Items))) then
+    Text := E^.Properties.Items[Item^.itemID];
+  Data := PTopazWin32ElementData(E^.Base.Metadata);
+  OldFont := SelectObject(Item^.hDC, Data^.Font);
+  try
+    Inc(R.Left, 4);
+    DrawTextW(Item^.hDC, PWideChar(Text), Length(Text), R,
+      DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS);
+  finally
+    SelectObject(Item^.hDC, OldFont);
+  end;
+  if E^.Base.Handlers.Has('drawitem') and (Item^.itemID <> UINT(-1)) then begin
+    FillChar(Props, SizeOf(Props), 0);
+    Props._type := D2D1_RENDER_TARGET_TYPE_SOFTWARE;
+    Props.pixelFormat.format := DXGI_FORMAT_B8G8R8A8_UNORM;
+    Props.pixelFormat.alphaMode := D2D1_ALPHA_MODE_IGNORE;
+    Props.dpiX := E^.Window^.PPI;
+    Props.dpiY := Props.dpiX;
+    WasDrawing := Data^.Drawing;
+    if not Assigned(Data^.DrawTarget) or WasDrawing then begin
+      OleCheck(GlobalD2DFactory.CreateDCRenderTarget(@Props, Target));
+      if not WasDrawing then Data^.DrawTarget := Target;
+    end else
+      Target := Data^.DrawTarget;
+    Target.SetDpi(Props.dpiX, Props.dpiY);
+    OleCheck(Target.BindDC(Item^.hDC, @Item^.rcItem));
+    New(State);
+    State^.Target := Target;
+    State^.Transform.Identity;
+    State^.Stack := nil;
+    State^.Frames := nil;
+    State^.StackCount := 0;
+    State^.FrameCount := 0;
+    State^.ShadowOn := False;
+    Canvas := Default(TTopazUIElementCanvas);
+    Canvas.Context := State;
+    Canvas.Window := E^.Window;
+    Canvas.Width := Round(Item^.rcItem.Width * 96 / E^.Window^.PPI);
+    Canvas.Height := Round(Item^.rcItem.Height * 96 / E^.Window^.PPI);
+    Canvas.Active := True;
+    Target.BeginDraw;
+    Data^.Drawing := True;
+    try
+      Ev := TTopazUIEvent.Create(uieDrawItem, E);
+      Ev.DrawCanvas := @Canvas;
+      Ev.ItemIndex := Item^.itemID;
+      Ev.ItemSelected := Selected;
+      Ev.Dimensions := Point(Round(Canvas.Width), Round(Canvas.Height));
+      Ev.Text := Text;
+      E^.Dispatch(@Ev);
+    finally
+      try
+        Win32EndCanvas(State, Canvas);
+        OleCheck(Target.EndDraw);
+      finally
+        if E^.Base.Metadata = Data then Data^.Drawing := WasDrawing;
+      end;
+    end;
+  end;
+  if (Item^.itemState and ODS_FOCUS) <> 0 then
+    DrawFocusRect(Item^.hDC, Item^.rcItem);
+end;
+
+function Win32NotificationCode(ACode: UINT): LongInt; inline;
+begin
+  // NMHDR stores signed notification codes as unsigned 32-bit values.
+  Move(ACode, Result, SizeOf(Result));
+end;
+
+function Win32ElementNotifyHeader(AWindow: PTopazUIWindow; ALParam: LPARAM): Boolean;
+var
+  Header: PNMHDR;
+  E: PTopazUIElement;
+  Data: PTopazWin32ElementData;
+  Tree: PTopazWin32TreeNotification;
+  I: SizeInt;
+  Code: LongInt;
+  NextValue: Double;
+begin
+  Result := False;
+  Header := PNMHDR(ALParam);
+  if Header = nil then
+    exit;
+  Code := Win32NotificationCode(Header^.code);
+  E := Win32ElementFromHandle(Header^.hwndFrom);
+  if not Assigned(E) or not Assigned(E^.Base.Metadata) then
+      exit;
+  Data := PTopazWin32ElementData(E^.Base.Metadata);
+  if Data^.Updating then
+    exit(True);
+  if (E^.Properties.Control in [ckListView, ckTreeView]) and
+    (Code = NM_SETFOCUS) then begin
+    AWindow^.FocusElement(E);
+    exit(True);
+  end;
+  case E^.Properties.Control of
+    ckListView:
+      if Code = LVN_ITEMCHANGED then begin
+        I := SendMessageW(E^.Base.Handle, LVM_GETNEXTITEM, WPARAM(-1), LVNI_SELECTED);
+        if E^.Properties.SelectedIndex <> I then begin
+          E^.Properties.SelectedIndex := I;
+          Win32Dispatch(E, uieSelect);
+          Win32Dispatch(E, uieChange);
+        end;
+        exit(True);
+      end;
+    ckTreeView: begin
+      Tree := PTopazWin32TreeNotification(ALParam);
+      if Code = TVN_ITEMEXPANDEDW then begin
+        I := Tree^.itemNew.lParam;
+        if (I >= 0) and (I < Length(E^.Properties.Model.Nodes)) then
+          E^.Properties.Model.Nodes[I].Expanded := (Tree^.itemNew.state and TVIS_EXPANDED) <> 0;
+        exit(True);
+      end;
+      if Code = TVN_SELCHANGEDW then begin
+        E^.Properties.SelectedIndex := Tree^.itemNew.lParam;
+        Win32Dispatch(E, uieSelect);
+        Win32Dispatch(E, uieChange);
+        exit(True);
+      end;
+    end;
+    ckSpinEdit:
+      if Code = UDN_DELTAPOS then begin
+        NextValue := Math.Max(E^.Properties.Min, Math.Min(E^.Properties.Max,
+          E^.Properties.Value + PNM_UPDOWN(ALParam)^.iDelta * E^.Properties.Step));
+        if NextValue = E^.Properties.Value then exit(True);
+        E^.Properties.Value := NextValue;
+        NativeUpdate(E);
+        Win32Dispatch(E, uieInput);
+        Win32Dispatch(E, uieChange);
+        exit(True);
+      end;
+  end;
+  if E^.Properties.Control <> ckTabView then
+    exit;
+  case Code of
+    TCN_SELCHANGE: begin
+      E^.Properties.SelectedIndex := SendMessageW(E^.Base.Handle, TCM_GETCURSEL, 0, 0);
+      AWindow^.LayoutElements;
+      Win32Dispatch(E, uieSelect);
+      Win32Dispatch(E, uieChange);
+      Result := True;
+    end;
+    TCN_FOCUSCHANGE: begin
+      AWindow^.FocusElement(E);
+      Result := True;
+    end;
+  end;
+end;
+
 function Win32ElementNotify(AWindow: PTopazUIWindow; AWParam: WPARAM; ALParam: LPARAM): Boolean;
 var
   E: PTopazUIElement;
   H: HWND;
   Code: Integer;
   Data: PTopazWin32ElementData;
+  Number: Double;
 begin
   Result := False;
   H := HWND(ALParam);
@@ -1429,6 +3394,23 @@ begin
 
   with E^.Properties do
     case Control of
+      ckSpinEdit:
+        if Code = EN_CHANGE then begin
+          if TryStrToFloat(string(Win32GetText(H)), Number) and
+            not IsNan(Number) and not IsInfinite(Number) and
+            (Number >= Min) and (Number <= Max) then begin
+            Value := Number;
+            Win32Dispatch(E, uieInput);
+            Win32Dispatch(E, uieChange);
+          end;
+        end else if Code = EN_KILLFOCUS then
+          NativeUpdate(E);
+      ckListBox:
+        if Code = LBN_SELCHANGE then begin
+          SelectedIndex := SendMessageW(H, LB_GETCURSEL, 0, 0);
+          Win32Dispatch(E, uieSelect);
+          Win32Dispatch(E, uieChange);
+        end;
       ckButton:
         if Code = BN_CLICKED then begin
           if Focusable then
@@ -1504,9 +3486,16 @@ var
 begin
   Ref := TopazToColorRef(AWindow^.Color);
   E := Win32ElementFromHandle(AControl);
+  if Assigned(E) then Ref := Win32ControlBackground(E);
+  if weDark in AWindow^.Effects then Ref := $202020;
   SetBkColor(ADC, Ref);
+  if Win32WindowUsesGlass(AWindow) or (Win32CaptureBackground >= 0) then
+    SetBkMode(ADC, TRANSPARENT)
+  else
+    SetBkMode(ADC, OPAQUE);
 
-  if Assigned(E) and (Length(E^.Properties.Text.Parts) > 0) then
+  if weDark in AWindow^.Effects then Text := $F0F0F0
+  else if Assigned(E) and (Length(E^.Properties.Text.Parts) > 0) then
     Text := TopazToColorRef(E^.Properties.Text.Parts[0].Color)
   else if ((Ref and $FF) + ((Ref shr 8) and $FF) + ((Ref shr 16) and $FF)) > 384 then
     Text := 0
@@ -1514,6 +3503,12 @@ begin
     Text := $FFFFFF;
 
   SetTextColor(ADC, Text);
+
+  if Win32CaptureBackground >= 0 then begin
+    SetBkColor(ADC, Win32CaptureBackground);
+    SetDCBrushColor(ADC, Win32CaptureBackground);
+    exit(LRESULT(GetStockObject(TPZ_DC_BRUSH)));
+  end;
 
   if (Win32CtlBrush = 0) or (Win32CtlBrushColor <> Ref) then begin
     if Win32CtlBrush <> 0 then
@@ -1530,8 +3525,31 @@ procedure Win32EraseBackground(AWindow: PTopazUIWindow; ADC: HDC);
 var
   R: TRect;
   Brush: HBRUSH;
+  BufferDC: HDC;
+  Buffer: THandle;
 begin
   GetClipBox(ADC, R{%H-});
+  if IsRectEmpty(R) then exit;
+  if Win32CaptureBackground >= 0 then begin
+    SetDCBrushColor(ADC, Win32CaptureBackground);
+    if FillRect(ADC, R, HBRUSH(GetStockObject(TPZ_DC_BRUSH))) = 0 then RaiseLastOSError;
+    exit;
+  end;
+  if Win32WindowUsesGlass(AWindow) then begin
+    Buffer := TopazBeginBufferedPaint(ADC, @R, TPZ_BPBF_TOPDOWNDIB, nil, BufferDC);
+    if Buffer = 0 then
+      raise EInvalidOperation.Create('Cannot buffer transparent window background.');
+    try
+      if FillRect(BufferDC, R, HBRUSH(GetStockObject(BLACK_BRUSH))) = 0 then
+        RaiseLastOSError;
+      OleCheck(TopazBufferedPaintSetAlpha(Buffer, nil, 0));
+    except
+      TopazEndBufferedPaint(Buffer, False);
+      raise;
+    end;
+    OleCheck(TopazEndBufferedPaint(Buffer, True));
+    exit;
+  end;
   Brush := CreateSolidBrush(TopazToColorRef(AWindow^.Color));
   FillRect(ADC, R, Brush);
   DeleteObject(Brush);

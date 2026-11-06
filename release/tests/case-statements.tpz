@@ -1,0 +1,63 @@
+use Core.Diagnostics(*);
+
+var Calls := 0;
+var Selected := 0;
+
+function Selector(): Integer;
+  Calls += 1;
+  Result := 2;
+end;
+
+case Selector() of
+  1: Selected := 10;
+  2, 3: Selected := 20;
+  else Selected := 30;
+end;
+AssertTrue(Calls = 1, 'Case must evaluate its selector exactly once.');
+AssertTrue(Selected = 20, 'Case must select a matching label without falling through.');
+
+case 9 of
+  1, 2: Selected := 40;
+  else Selected := 50;
+end;
+AssertTrue(Selected = 50, 'Case must execute the default branch when no label matches.');
+
+case 9 of
+  1: Selected := 60;
+end;
+AssertTrue(Selected = 50, 'Case without a match or default must leave state unchanged.');
+
+case 'font' of
+  'file': Selected := 70;
+  'font': begin
+    case 1 of
+      0: Selected := 80;
+      1: Selected := 90;
+    end;
+  end;
+end;
+AssertTrue(Selected = 90, 'String labels and nested case statements must execute.');
+
+function Choose(Kind: Integer): Integer;
+  case Kind of
+    0: Result := 100;
+    1: Result := 101;
+    else Result := 102;
+  end;
+end;
+AssertTrue(Choose(0) = 100, 'Case must work in functions, including the first label.');
+AssertTrue(Choose(1) = 101, 'Case must work with function parameters.');
+AssertTrue(Choose(2) = 102, 'Case defaults must work in functions.');
+
+Selected := 0;
+try
+  case 1 of
+    0: Selected := 1;
+    1: Selected := 2;
+  end;
+finally
+  Selected += 10;
+end;
+AssertTrue(Selected = 12, 'Case jumps must preserve surrounding finally execution.');
+
+PrintLine('Case statement tests passed.');
