@@ -12,20 +12,26 @@ begin
 
 end;
 
+procedure CompileKernelSource(AKernel: TTopazGPUKernel);
+begin
+  raise ETopazRuntimeError.Create(recKernel, ['OpenCL kernel compilation is not implemented.']);
+end;
+
 procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
   AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
 begin
-
+  raise ETopazRuntimeError.Create(recKernel, ['OpenCL kernel dispatch is not implemented.']);
 end;
 
 procedure CompileKernel(AStmt: TTopazKernelStatement; out AKernel: TTopazGPUKernel);
 begin
-
+  AKernel := nil;
+  raise ETopazRuntimeError.Create(recKernel, ['OpenCL kernel translation is not implemented.']);
 end;
 
 function GPUMemoryLimit: SizeUInt;
 begin
-
+  Result := 0;
 end;
 
 function VariableKindAsString(AKind: TTopazGPUVariableKind): String;
@@ -63,4 +69,3 @@ procedure FinalizeGPU;
 begin
 
 end;
-

@@ -1,0 +1,194 @@
+use Core.Diagnostics(*);
+use Core.Reflection(*);
+
+type ABC = attribute(function, method)
+  A: UnicodeString := '';
+  B: UnicodeString;
+  C: Boolean := True;
+end;
+
+@ABC('default', A := 'named', C := False)
+function Attributed(): Integer;
+  Result := 42;
+end;
+
+type Tag = attribute(function, method, repeatable)
+  Value: Integer;
+  Enabled: Boolean := True;
+end;
+
+type OtherTag = attribute(function)
+  Value: Integer;
+end;
+
+type PropertyTag = attribute(function, method, property, component, repeatable)
+  Value: Integer;
+  property Doubled: Integer get Self.Value * 2 set Self.Value := Value / 2;
+  property Tripled: Integer get begin Result := Self.Value * 3; end;
+  property Add: Integer set Self.Value := Self.Value + Value;
+end;
+
+@PropertyTag(2, Add := 3, Doubled := 20)
+function PropertyArgs(): Integer;
+  Result := 1;
+end;
+
+type FailingTag = attribute(function)
+  Value: Integer;
+  property Checked: Integer set begin AssertTrue(False, 'Attribute setter failed.'); end;
+end;
+
+@FailingTag(1, Checked := 2)
+function FailingAttribute(): Integer;
+  Result := 1;
+end;
+
+@PropertyTag(1, Add := 4)
+type PrefixSample = component
+end;
+
+@Tag(1 + 2)
+@Tag(7, Enabled := False)
+@OtherTag(11)
+function Repeated(): Integer;
+  Result := 7;
+end;
+
+function Unattributed(): Integer;
+  Result := 1;
+end;
+
+type @PropertyTag(1, Add := 5, Doubled := 18) @PropertyTag(3, Add := 1) Sample = component
+  private var Stored: Integer;
+  @PropertyTag(1, Doubled := 8)
+  @PropertyTag(6)
+  property Number: Integer get Self.Stored set Self.Stored := Value;
+  property Unmarked: Integer get Self.Stored;
+  @Tag(9)
+  @PropertyTag(2, Add := 7)
+  public method Value(): Integer;
+    Result := 9;
+  end;
+end;
+
+var Obj: Sample := Sample();
+var SetterErrorCaught := False;
+try
+  GetAttributes(FailingAttribute);
+except
+  SetterErrorCaught := True;
+end;
+AssertTrue(SetterErrorCaught, 'Attribute setter errors propagate through reflection.');
+var ComponentAttrs := GetAttributes(Sample);
+var InstanceAttrs := GetAttributes(Obj);
+AssertTrue(ComponentAttrs[0].Value = 9, 'Component type attributes support property arguments.');
+AssertTrue(ComponentAttrs[1].Value = 4, 'Repeatable component attributes are retained.');
+AssertTrue(InstanceAttrs[0].Value = 9, 'Component instances expose type attributes.');
+AssertTrue(GetAttributes(PrefixSample)[0].Value = 5, 'Prefix component attributes work.');
+AssertTrue(AttributeValue(Sample, 'PropertyTag', 0, 'Value') = 9,
+  'AttributeValue reads component attribute values.');
+var FuncPropertyAttrs := GetAttributes(PropertyArgs);
+var MethodPropertyAttrs := GetAttributes(Obj.Value);
+AssertTrue(FuncPropertyAttrs[0].Value = 10, 'Named properties execute setters in order.');
+AssertTrue(AttributeValue(PropertyArgs, 'PropertyTag', 0, 'Value') = 10,
+  'AttributeValue observes named property setters.');
+AssertTrue(MethodPropertyAttrs[1].Value = 9, 'Method attribute property arguments work.');
+Obj.Number := 13;
+var PropertyAttrs := GetPropertyAttributes(Obj, 'number');
+var TypePropertyAttrs := GetPropertyAttributes(Sample, 'Number');
+var EmptyPropertyAttrs := GetPropertyAttributes(Obj, 'Unmarked');
+var PropertyCount := 0;
+for var PropertyAttr in PropertyAttrs do
+  PropertyCount += 1;
+var EmptyPropertyCount := 0;
+for var PropertyAttr in EmptyPropertyAttrs do
+  EmptyPropertyCount += 1;
+var PropertyFrozen := False;
+try
+  PropertyAttrs.Clear();
+except
+  PropertyFrozen := True;
+end;
+AssertTrue(Obj.Number = 13, 'Component property accessors work.');
+AssertTrue(PropertyCount = 2, 'Repeatable property attributes are reflected.');
+AssertTrue(EmptyPropertyCount = 0, 'Unmarked properties have no attributes.');
+AssertTrue(PropertyFrozen, 'Property attribute arrays are frozen.');
+AssertTrue(PropertyAttrs[0].Doubled = 8, 'Attribute property getter works.');
+AssertTrue(PropertyAttrs[0].Tripled = 12, 'Block-form property getter works.');
+AssertTrue(TypePropertyAttrs[0].Value = 4, 'Component type exposes property metadata.');
+PropertyAttrs[0].Doubled := 20;
+AssertTrue(PropertyAttrs[0].Value = 10, 'Attribute property setter works.');
+AssertTrue(PropertyAttrs[1].Doubled = 12, 'Other attributes are independent.');
+var PropertyAttrsAgain := GetPropertyAttributes(Obj, 'NUMBER');
+AssertTrue(PropertyAttrsAgain[0].Value = 4, 'Reflection returns independent attributes.');
+var Attrs := GetAttributes(Repeated);
+var MethodAttrs := GetAttributes(Obj.Value);
+var EmptyAttrs := GetAttributes(Unattributed);
+var Alias := Attrs;
+var Seen := 0;
+var Total := 0;
+for var Attr in Attrs do
+begin
+  Seen += 1;
+  Total += Attr.Value;
+end;
+var EmptySeen := 0;
+for var Attr in EmptyAttrs do
+  EmptySeen += 1;
+var FrozenErrors := 0;
+try
+  Alias[0] := Attrs[1];
+except
+  FrozenErrors += 1;
+end;
+try
+  Attrs.Clear();
+except
+  FrozenErrors += 1;
+end;
+try
+  Attrs.Add(Attrs[0]);
+except
+  FrozenErrors += 1;
+end;
+try
+  EmptyAttrs.Resize(1);
+except
+  FrozenErrors += 1;
+end;
+try
+  Attrs.Fill(Attrs[0]);
+except
+  FrozenErrors += 1;
+end;
+try
+  Attrs.Remove(0);
+except
+  FrozenErrors += 1;
+end;
+try
+  Attrs.Delete(0, 1);
+except
+  FrozenErrors += 1;
+end;
+AssertTrue(Attributed() = 42, 'An attributed function must execute normally.');
+AssertTrue(AttributeCount(Attributed, 'abc') = 1, 'Attribute is attached.');
+AssertTrue(AttributeValue(Attributed, 'abc', 0, 'a') = 'named', 'Named value.');
+AssertTrue(AttributeValue(Attributed, 'abc', 0, 'b') = 'default', 'Positional value.');
+AssertFalse(AttributeValue(Attributed, 'abc', 0, 'c'), 'Boolean value.');
+AssertTrue(AttributeCount(Repeated, 'tag') = 2, 'Repeatable attributes are retained.');
+AssertTrue(AttributeValue(Repeated, 'tag', 0, 'value') = 3, 'Computed value.');
+AssertTrue(AttributeValue(Repeated, 'tag', 1, 'value') = 7, 'Second value.');
+AssertTrue(AttributeValue(Repeated, 'tag', 0, 'enabled'), 'Default value.');
+AssertFalse(AttributeValue(Repeated, 'tag', 1, 'enabled'), 'Second named value.');
+AssertTrue(AttributeCount(Obj.Value, 'tag') = 1, 'Method attribute is attached.');
+AssertTrue(AttributeValue(Obj.Value, 'tag', 0, 'value') = 9, 'Method field.');
+AssertTrue(Attrs[0].Value = 3, 'Array exposes the first attribute fields.');
+AssertTrue(Attrs[1].Value = 7, 'Array exposes the second attribute fields.');
+AssertTrue(MethodAttrs[0].Value = 9, 'Array exposes method attributes.');
+AssertTrue(Seen = 3, 'The frozen array supports iteration.');
+AssertTrue(Total = 21, 'Iteration supports different attribute types.');
+AssertTrue(EmptySeen = 0, 'An empty attribute array supports iteration.');
+AssertTrue(FrozenErrors = 7, 'Attribute arrays and aliases reject mutation.');
+AssertTrue(Attrs[0].Value = 3, 'Rejected mutations preserve attribute values.');
+PrintLine('Attribute declaration tests passed.');

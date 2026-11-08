@@ -10,6 +10,7 @@ type
   TVoidCallback = procedure; cdecl;
   PVoidCallback = ^TVoidCallback;
   TIntTransformCallback = function(value: LongInt): LongInt; cdecl;
+  TSingleTransformCallback = function(value: Single): Single; cdecl;
   TDoubleTransformCallback = function(value: Double): Double; cdecl;
   TIntRefCallback = procedure(var value: LongInt); cdecl;
   TDoubleRefCallback = procedure(var value: Double); cdecl;
@@ -159,6 +160,26 @@ begin
     Result := 0;
 end;
 
+function SingleIdentity(value: Single): Single; cdecl;
+begin
+  Result := value;
+end;
+
+function InvokeSingleTransform(callback: TSingleTransformCallback;
+  value: Single): Single; cdecl;
+begin
+  if Assigned(callback) then
+    Result := callback(value)
+  else
+    Result := 0;
+end;
+
+function FifthSingle(a: LongInt; b: Double; c: LongInt; d: Double;
+  e: Single): Single; cdecl;
+begin
+  Result := e;
+end;
+
 function InvokeIntegerRefCallback(callback: TIntRefCallback;
   initialValue: LongInt): LongInt; cdecl;
 var
@@ -220,6 +241,7 @@ exports SumLongIntegerArray, SetNaturalValue, WideStringLengthSum,
   MakeNumberUnion, InvokeVoidCallback, InvokeIntegerTransform,
   InvokeVoidCallbackOnThread, InvokeDoubleTransform,
   InvokeIntegerRefCallback, InvokeDoubleRefCallback, InvokeMixedTransform,
+  SingleIdentity, FifthSingle, InvokeSingleTransform,
   StoreVoidCallback,
   InvokeStoredVoidCallback;
 

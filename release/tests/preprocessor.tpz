@@ -1,0 +1,59 @@
+use Core.Diagnostics(*);
+
+|define FLAG|
+|define COUNT := 4|
+|define DOUBLE(X) := X * 2|
+|define ADD(X, Y) := X + Y|
+|define ZERO() := 0|
+|define FOUR_TIMES(X) := DOUBLE(DOUBLE(X))|
+|define MSGTEXT := 'a|b~c'|
+
+var Value := 0;
+|if def(FLAG)|
+  Value := |value DOUBLE(COUNT)|;
+  |if ndef(MISSING)|
+    Value += 1;
+  |else|
+    |error inactive nested branch|
+  |end|
+|else|
+  |error inactive branch|
+|end|
+AssertTrue(Value = 9, 'Nested preprocessor conditions and values must work.');
+
+|undefine FLAG|
+|if def(FLAG)|
+  |define WRONG|
+  |error inactive directive|
+|else|
+  Value += 2;
+  |if false|
+    |error inactive condition|
+  |else|
+    Value += 3;
+  |end|
+|end|
+AssertTrue(Value = 14, 'Inactive directives must not execute.');
+
+|if false|
+  '|else|';
+  "// |end|";
+  { |else| }
+  // |end|
+  |if def(UNKNOWN)|
+    |error inactive nested branch|
+  |end|
+|else|
+  Value += 1;
+|end|
+AssertTrue(Value = 15, 'Directives in inactive strings and comments must be ignored.');
+AssertTrue(|value ADD(2, 3)| = 5, 'Macros must accept multiple arguments.');
+AssertTrue(|value ZERO()| = 0, 'Macros must accept an empty argument list.');
+AssertTrue(|value FOUR_TIMES(3)| = 12, 'Nested macros must resolve caller parameters.');
+AssertTrue(|value MSGTEXT| = 'a|b~c', 'Directive delimiters inside strings must be preserved.');
+AssertTrue(|value 11 mod 4| = 3, 'Preprocessor modulo must be evaluated.');
+
+AssertTrue(Value |if ndef(PEEK_DEFINED)| |define PEEK_DEFINED| + 1 |else| + 2 |end| = 16,
+  'Parser lookahead must not execute preprocessor directives twice.');
+
+PrintLine('Preprocessor tests passed.');

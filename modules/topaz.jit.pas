@@ -263,17 +263,21 @@ begin
     exit;
 
   IRCompiler := TTopazIRCompiler.Create(AVM, TTopazXEmitter(AEmitter), AModuleID);
+  Context := nil;
   try
     IRCompiler.Compile(AStatement, Context);
 
     Emitter := TTopazNativeEmitter.Create(AVM);
     try
-      if Emitter.Emit(Context) then
-        ACompiledCode := Emitter.Output;
+      if not Emitter.Emit(Context) then
+        raise ETopazSyntaxError.Create(AStatement.StartPos, AStatement.EndPos,
+          secCustom, ['Native code generation is not implemented for this architecture.']);
+      ACompiledCode := Emitter.Output;
     finally
       Emitter.Free;
     end;
   finally
+    Context.Free;
     IRCompiler.Free;
   end;
 end;

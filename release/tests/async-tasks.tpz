@@ -9,6 +9,47 @@ AssertTrue(completed.Wait() = 42, 'Wait should return the async function result.
 AssertTrue((completed.Status = 'done') and completed.IsDone,
   'Completed tasks should report their final state.');
 AssertTrue(completed.&Result = 42, 'Result should return the completed value.');
+AssertFalse(completed.Cancel(), 'A completed task cannot be canceled.');
+
+@async function doubleValue(value: Integer): Integer;
+  exit value * 2;
+end;
+
+var first := doubleValue(3);
+var second := doubleValue(4);
+AssertTrue(first.Wait() = 6, 'Async functions should retain their arguments.');
+AssertTrue(second.Wait() = 8, 'Parallel tasks should retain their own arguments.');
+
+@async function nested(): Integer;
+  var child := doubleValue(21);
+  var value := child.Wait();
+  AssertTrue(value = 42, 'Async functions should resolve imported functions.');
+  exit value;
+end;
+
+var nestedTask := nested();
+AssertTrue(nestedTask.Wait() = 42, 'Async tasks should resolve and await other functions.');
+
+function closureValue(value: Integer): Integer;
+  @async function readValue(): Integer;
+    exit value;
+  end;
+  var pending := readValue();
+  exit pending.Wait();
+end;
+
+AssertTrue(closureValue(37) = 37, 'Async functions should retain their closure.');
+
+@async function chain(depth: Integer): Integer;
+  if depth = 0 then
+    exit 1;
+  var child := chain(depth - 1);
+  exit child.Wait() + 1;
+end;
+
+var chained := chain(64);
+AssertTrue(chained.Wait() = 65,
+  'Nested waits should make progress even when all workers are waiting.');
 
 @async function fail(): Integer;
   undefinedFn();
@@ -37,3 +78,43 @@ except of ERuntimeException:
   AssertTrue(canceled.Status = 'canceled',
     'Canceled tasks should retain their final state.');
 end;
+
+var running := runUntilCancelled();
+while running.Status = 'created' do;
+AssertTrue(running.Status = 'running', 'The second task must start before cancellation.');
+AssertTrue(running.Cancel(), 'A running task should accept cancellation.');
+try
+  running.Wait();
+  AssertTrue(False, 'Waiting on a canceled running task should raise.');
+except of ERuntimeException:
+  AssertTrue(running.Status = 'canceled', 'Running cancellation completes.');
+end;
+
+var awaited := runUntilCancelled();
+@async function waitForRunningTask();
+  awaited.Wait();
+end;
+
+var waiting := waitForRunningTask();
+while waiting.Status = 'created' do;
+AssertTrue(waiting.Cancel(), 'A waiting task should accept cancellation.');
+try
+  waiting.Wait();
+  AssertTrue(False, 'Waiting on a canceled waiter should raise.');
+except of ERuntimeException:
+  AssertTrue(waiting.Status = 'canceled', 'A canceled waiter should complete.');
+end;
+AssertTrue(awaited.Cancel(), 'Canceling the waiter must not cancel the awaited task.');
+try
+  awaited.Wait();
+  AssertTrue(False, 'Waiting on a canceled task should raise.');
+except of ERuntimeException:
+  AssertTrue(awaited.Status = 'canceled', 'The awaited task should complete cancellation.');
+end;
+
+@async function afterCancellation(): Integer;
+  exit 73;
+end;
+var after := afterCancellation();
+AssertTrue(after.Wait() = 73, 'Tasks still work after cancellation.');
+PrintLine('Async task tests passed.');

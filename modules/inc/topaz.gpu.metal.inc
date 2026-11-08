@@ -175,13 +175,20 @@ const
     'using namespace metal;' + LineEnding +
     'struct TopazInput { %s };' + LineEnding +
     'struct TopazOutput { %s };' + LineEnding +
-    '[[kernel]] void ' + TOPAZ_GPU_KERNEL_ENTRYPOINT +
-      'TopazInput local [[buffer(0)]], TopazOutput result [[buffer(1)]], ' +
+    'kernel void ' + TOPAZ_GPU_KERNEL_ENTRYPOINT +
+      '(device const TopazInput* local [[buffer(0)]], device TopazOutput* result [[buffer(1)]], ' +
       'const uint3 index [[thread_position_in_grid]])' + LineEnding +
     '{ %s }';
 
 var
   device: MTLDeviceProtocol = nil;
+
+type
+  PMetalKernelData = ^TMetalKernelData;
+  TMetalKernelData = record
+    Pipeline: MTLComputePipelineStateProtocol;
+    SourceCode: String;
+  end;
 
 function MTLCreateSystemDefaultDevice: MTLDeviceProtocol; cdecl; external;
 
@@ -194,76 +201,174 @@ end;
 
 function MTLSizeMake(numthreads: TTopazGPUNumThreads): MTLSize; overload;
 begin
-  Result.width := numthreads.X mod device.maxThreadsPerThreadgroup.width;
-  Result.height := numthreads.Y mod device.maxThreadsPerThreadgroup.height;
-  Result.depth := numthreads.Z mod device.maxThreadsPerThreadgroup.depth;
+  Result.width := numthreads.X;
+  Result.height := numthreads.Y;
+  Result.depth := numthreads.Z;
 end;
 
 procedure FreeKernelCompiledData(AData: Pointer);
 begin
+  if Assigned(PMetalKernelData(AData)^.Pipeline) then
+    PMetalKernelData(AData)^.Pipeline.release;
+  Dispose(PMetalKernelData(AData));
+end;
 
+procedure CompileKernelSource(AKernel: TTopazGPUKernel);
+var
+  Library_: MTLLibraryProtocol;
+  Error_: NSError;
+  KernelFunction: MTLFunctionProtocol;
+  PipelineState: MTLComputePipelineStateProtocol;
+  Pool: NSAutoreleasePool;
+  Source: UTF8String;
+  Data: PMetalKernelData;
+begin
+  if not Assigned(AKernel) then
+    raise ETopazRuntimeError.Create(recKernel, ['Missing Metal kernel.']);
+  if not Assigned(device) then
+    raise ETopazRuntimeError.Create(recKernel, ['Metal device is unavailable.']);
+  if Assigned(AKernel.CompiledData) then begin
+    if PMetalKernelData(AKernel.CompiledData)^.SourceCode <> AKernel.SourceCode then
+      raise ETopazRuntimeError.Create(recKernel, ['Compiled Metal kernel source has changed.']);
+    exit;
+  end;
+  if AKernel.SourceCode = '' then
+    raise ETopazRuntimeError.Create(recKernel, ['Metal kernel source is empty.']);
+
+  Pool := NSAutoreleasePool.alloc.init;
+  Library_ := nil;
+  KernelFunction := nil;
+  PipelineState := nil;
+  try
+    Source := UTF8String(AKernel.SourceCode);
+    Error_ := nil;
+    Library_ := device.newLibraryWithSource_options_error(
+      NSString.stringWithUTF8String(PAnsiChar(Source)), nil, @Error_);
+    if not Assigned(Library_) then begin
+      if Assigned(Error_) then
+        raise ETopazRuntimeError.Create(recKernel,
+          [UTF8Decode(Error_.localizedDescription.UTF8String)])
+      else
+        raise ETopazRuntimeError.Create(recKernel, ['Metal shader compilation failed.']);
+    end;
+    KernelFunction := Library_.newFunctionWithName(NSStr(TOPAZ_GPU_KERNEL_ENTRYPOINT));
+    if not Assigned(KernelFunction) then
+      raise ETopazRuntimeError.Create(recKernel, ['Metal kernel entry point is missing.']);
+    Error_ := nil;
+    PipelineState := device.newComputePipelineStateWithFunction_error(KernelFunction, @Error_);
+    if not Assigned(PipelineState) then begin
+      if Assigned(Error_) then
+        raise ETopazRuntimeError.Create(recKernel,
+          [UTF8Decode(Error_.localizedDescription.UTF8String)])
+      else
+        raise ETopazRuntimeError.Create(recKernel, ['Metal pipeline creation failed.']);
+    end;
+    New(Data);
+    try
+      Data^.SourceCode := AKernel.SourceCode;
+      Data^.Pipeline := PipelineState;
+      PipelineState := nil;
+      AKernel.CompiledData := Data;
+    except
+      Dispose(Data);
+      raise;
+    end;
+  finally
+    if Assigned(PipelineState) then PipelineState.release;
+    if Assigned(KernelFunction) then KernelFunction.release;
+    if Assigned(Library_) then Library_.release;
+    Pool.drain;
+  end;
 end;
 
 procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
   AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
 var
-  inbuffer, outbuffer: MTLBufferProtocol;
-  commandqueue: MTLCommandQueueProtocol;
-  options: MTLCompileOptions;
-  lib: MTLLibraryProtocol;
-  error: NSError;
-  kernel: MTLFunctionProtocol;
-  pipelinestate: MTLComputePipelineStateProtocol;
-  commandbuffer: MTLCommandBufferProtocol;
-  commandencoder: MTLComputeCommandEncoderProtocol;
+  InBuffer, OutBuffer: MTLBufferProtocol;
+  CommandQueue: MTLCommandQueueProtocol;
+  PipelineState: MTLComputePipelineStateProtocol;
+  Error_: NSError;
+  CommandBuffer: MTLCommandBufferProtocol;
+  CommandEncoder: MTLComputeCommandEncoderProtocol;
+  Pool: NSAutoreleasePool;
+  Threads, Maximum: MTLSize;
+  InSize, OutSize: SizeUInt;
 begin
-  if not Assigned(device) then
-    raise ETopazRuntimeError.Create(recKernel, ['Metal is not supported on this device.']);
-
-  //commandqueue := device.newCommandQueue.autorelease;
-  //options := MTLCompileOptions.alloc.init.autorelease;
-  //options.setLanguageVersion(MTLLanguageVersion2_0);
-  //lib := device.newLibraryWithSource_options_error(NSStr(ASource), options, @error);
-  //
-  //if not Assigned(lib) then
-  //  raise ETopazRuntimeError.Create(recKernel, [UTF8String(error.localizedDescription)]);
-  //
-  //lib.autorelease;
-  //kernel := lib.newFunctionWithName(NSStr(TOPAZ_GPU_KERNEL_ENTRYPOINT));
-  //
-  //if not Assigned(kernel) then
-  //  raise ETopazRuntimeError.Create(recKernel, ['Failed to initialize kernel entry point.']);
-  //
-  //kernel.autorelease;
-  //pipelinestate := device.newComputePipelineStateWithFunction_error(kernel, @error);
-  //
-  //if not Assigned(pipelinestate) then
-  //  raise ETopazRuntimeError.Create(recKernel, [UTF8String(error.localizedDescription)]);
-  //
-  //pipelinestate.autorelease;
-  //inbuffer := device.newBufferWithLength_options(AInputSize, MTLResourceStorageModeShared).autorelease;
-  //outbuffer := device.newBufferWithLength_options(AOutputSize, MTLResourceStorageModeShared).autorelease;
-  //
-  //Move(AInputBuffer^, inbuffer.contents^, AInputSize);
-  //commandbuffer := commandQueue.commandBuffer;
-  //commandencoder := commandBuffer.computeCommandEncoder;
-  //commandEncoder.setComputePipelineState(pipelinestate);
-  //commandEncoder.setBuffer_offset_atIndex(inbuffer, 0, 0);
-  //commandEncoder.setBuffer_offset_atIndex(outbuffer, 0, 1);
-  //commandEncoder.dispatchThreadgroups_threadsPerThreadgroup(MTLSizeMake(ANumThreads), MTLSizeMake(ANumThreads));
-  //commandEncoder.endEncoding;
-  //commandBuffer.commit;
-  //commandBuffer.waitUntilCompleted;
-  //Move(outbuffer.contents^, AOutputBuffer^, AOutputSize);
+  if not Assigned(AKernel) then
+    raise ETopazRuntimeError.Create(recKernel, ['Missing Metal kernel.']);
+  if ((AInputSize > 0) and not Assigned(AInputBuffer)) or
+     ((AOutputSize > 0) and not Assigned(AOutputBuffer)) then
+    raise ETopazRuntimeError.Create(recKernel, ['Invalid Metal kernel buffer.']);
+  CompileKernelSource(AKernel);
+  Threads := MTLSizeMake(AKernel.NumThreads);
+  Maximum := device.maxThreadsPerThreadgroup;
+  PipelineState := PMetalKernelData(AKernel.CompiledData)^.Pipeline;
+  if (AKernel.NumThreads.Count > PipelineState.maxTotalThreadsPerThreadgroup) or
+     (Threads.width > Maximum.width) or (Threads.height > Maximum.height) or
+     (Threads.depth > Maximum.depth) then
+    raise ETopazRuntimeError.Create(recKernel, ['Invalid Metal threadgroup dimensions.']);
+  Pool := NSAutoreleasePool.alloc.init;
+  InBuffer := nil;
+  OutBuffer := nil;
+  CommandQueue := nil;
+  try
+    CommandQueue := device.newCommandQueue;
+    InSize := AInputSize;
+    OutSize := AOutputSize;
+    if InSize = 0 then InSize := 1;
+    if OutSize = 0 then OutSize := 1;
+    InBuffer := device.newBufferWithLength_options(InSize,
+      MTLResourceStorageModeShared);
+    OutBuffer := device.newBufferWithLength_options(OutSize,
+      MTLResourceStorageModeShared);
+    if not Assigned(CommandQueue) or not Assigned(InBuffer) or not Assigned(OutBuffer) or
+       not Assigned(InBuffer.contents) or not Assigned(OutBuffer.contents) then
+      raise ETopazRuntimeError.Create(recKernel, ['Metal buffer or queue allocation failed.']);
+    if AInputSize > 0 then
+      Move(AInputBuffer^, InBuffer.contents^, AInputSize);
+    if AOutputSize > 0 then
+      FillChar(OutBuffer.contents^, AOutputSize, 0);
+    CommandBuffer := CommandQueue.commandBuffer;
+    if not Assigned(CommandBuffer) then
+      raise ETopazRuntimeError.Create(recKernel, ['Metal command buffer creation failed.']);
+    CommandEncoder := CommandBuffer.computeCommandEncoder;
+    if not Assigned(CommandEncoder) then
+      raise ETopazRuntimeError.Create(recKernel, ['Metal compute encoder creation failed.']);
+    CommandEncoder.setComputePipelineState(PipelineState);
+    CommandEncoder.setBuffer_offset_atIndex(InBuffer, 0, 0);
+    CommandEncoder.setBuffer_offset_atIndex(OutBuffer, 0, 1);
+    CommandEncoder.dispatchThreadgroups_threadsPerThreadgroup(MTLSizeMake(1, 1, 1), Threads);
+    CommandEncoder.endEncoding;
+    CommandBuffer.commit;
+    CommandBuffer.waitUntilCompleted;
+    if CommandBuffer.status <> 4 then begin
+      Error_ := CommandBuffer.error;
+      if Assigned(Error_) then
+        raise ETopazRuntimeError.Create(recKernel,
+          [UTF8Decode(Error_.localizedDescription.UTF8String)])
+      else
+        raise ETopazRuntimeError.Create(recKernel, ['Metal kernel execution failed.']);
+    end;
+    if AOutputSize > 0 then
+      Move(OutBuffer.contents^, AOutputBuffer^, AOutputSize);
+  finally
+    if Assigned(OutBuffer) then OutBuffer.release;
+    if Assigned(InBuffer) then InBuffer.release;
+    if Assigned(CommandQueue) then CommandQueue.release;
+    Pool.drain;
+  end;
 end;
 
 procedure CompileKernel(AStmt: TTopazKernelStatement; out AKernel: TTopazGPUKernel);
 begin
-
+  AKernel := nil;
+  raise ETopazRuntimeError.Create(recKernel, ['Metal kernel translation is not implemented.']);
 end;
 
 function GPUMemoryLimit: SizeUInt;
 begin
+  if not Assigned(device) then
+    raise ETopazRuntimeError.Create(recKernel, ['Metal device is unavailable.']);
   Result := device.recommendedMaxWorkingSetSize;
 end;
 
@@ -303,4 +408,3 @@ begin
   if Assigned(device) then
     device.release;
 end;
-

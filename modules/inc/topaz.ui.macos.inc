@@ -648,7 +648,7 @@ begin
   EventEx.Dimensions := TPoint.Create(WndPtr^.Base.Box.Width, WndPtr^.Base.Box.Height);
   WndPtr^.Base.SendEvent(EventEx);
 
-  WndPtr^.LayoutElements;
+  WndPtr^.LayoutElements(True);
 end;
 
 procedure TTopazCocoaWindowDelegate.windowDidMove(notification: NSNotification);

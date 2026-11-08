@@ -1,0 +1,18 @@
+use Core.Diagnostics(*);
+
+|if def(WINDOWS)|
+@External('kernel32.dll', Name := 'GetCurrentProcessId')
+function CurrentProcessId(): Natural;
+
+@External(Library := 'kernel32.dll', Name := 'GetCurrentProcessId', Delayed := False)
+function NamedCurrentProcessId(): Natural;
+
+AssertTrue(CurrentProcessId() > 0, 'External must accept a positional library followed by named options.');
+AssertTrue(CurrentProcessId() = NamedCurrentProcessId(), 'Named external options must select the same function.');
+for var I := 0..200 do begin
+  var Id := CurrentProcessId();
+  AssertTrue(Id > 0, 'Repeated external calls must remain valid.');
+end;
+|end|
+
+PrintLine('External attribute tests passed.');

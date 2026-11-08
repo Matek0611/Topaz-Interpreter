@@ -12,6 +12,16 @@ function InvokeDoubleTransform(callback: Pointer,
   value: Double): Double;
 
 @External('testdll\testdllfuncs')
+function SingleIdentity(value: Single): Single;
+
+@External('testdll\testdllfuncs')
+function InvokeSingleTransform(callback: Pointer, value: Single): Single;
+
+@External('testdll\testdllfuncs')
+function FifthSingle(a: Integer, b: Double, c: Integer, d: Double,
+  e: Single): Single;
+
+@External('testdll\testdllfuncs')
 function InvokeIntegerRefCallback(callback: Pointer,
   initialValue: Integer): Integer;
 
@@ -32,6 +42,13 @@ function InvokeStoredVoidCallback();
 function InvokeVoidCallbackOnThread(callback: Pointer): Integer;
 
 var voidCallCount := 0;
+AssertTrue(SingleIdentity(-12.25) = -12.25,
+  'External Single arguments and return values must follow the platform ABI.');
+AssertTrue(FifthSingle(1, 2.0, 3, 4.0, -5.25) = -5.25,
+  'External stack-passed Single arguments must follow the platform ABI.');
+for var I := 1..100 do
+  AssertTrue(FifthSingle(1, 2.0, 3, 4.0, I + 0.25) = I + 0.25,
+    'Repeated external Single calls must preserve stack arguments and return values.');
 function CountVoidCall();
   voidCallCount += 1;
 end;
@@ -42,6 +59,10 @@ end;
 
 function Scale(value: Double): Double;
   Result := value * 2.5;
+end;
+
+function ScaleSingle(value: Single): Single;
+  Result := value * 2.0;
 end;
 
 function IncrementByReference(ref value: Integer);
@@ -82,6 +103,12 @@ AssertTrue(doublePointer(4.0) = 10.0,
   'A floating-point callback pointer should be invokable directly.');
 AssertTrue(InvokeDoubleTransform(doublePointer, 4.0) = 10.0,
   'FunctionType should configure floating-point arguments and results.');
+
+var singlePointer := FunctionType(Single, Single)(ScaleSingle);
+AssertTrue(singlePointer(4.0) = 8.0,
+  'Single callback pointers should be invokable from Topaz.');
+AssertTrue(InvokeSingleTransform(singlePointer, 4.0) = 8.0,
+  'Native code should pass and return Single values through callbacks.');
 
 var integerRefPointer := FunctionType(nil, Integer)(IncrementByReference);
 AssertTrue(InvokeIntegerRefCallback(integerRefPointer, 41) = 47,

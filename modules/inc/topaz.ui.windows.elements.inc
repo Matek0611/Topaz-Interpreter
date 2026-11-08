@@ -123,6 +123,9 @@ type
     ShadowOn: Boolean;
     ShadowColor: TTopazUIColor;
     ShadowBlur, ShadowX, ShadowY: Double;
+    SolidBrushes: array[0..31] of ID2D1SolidColorBrush;
+    SolidColors: array[0..31] of TTopazUIColor;
+    SolidCount, NextSolid: SizeInt;
   end;
 
   PTopazWin32Image = ^TTopazWin32Image;
@@ -191,9 +194,8 @@ var
   Win32CtlBrush: HBRUSH = 0;
   Win32CtlBrushColor: TCOLORREF = TCOLORREF($FFFFFFFF);
   Win32CaptureBackground: LongInt = -1;
-  Win32TextMeasurements: array[0..127] of TTopazWin32TextMeasurement;
-  Win32TextMeasurementCount: SizeInt = 0;
-  Win32NextTextMeasurement: SizeInt = 0;
+  Win32TextMeasurements: array[0..WIN32_TEXT_CACHE_SIZE - 1] of TTopazWin32TextMeasurement;
+  Win32NextTextMeasurement: array[0..WIN32_TEXT_CACHE_BUCKETS - 1] of Byte;
 
 { Canvas }
 
@@ -227,9 +229,17 @@ end;
 function Win32SolidBrush(AState: PTopazWin32CanvasState; AColor: TTopazUIColor): ID2D1Brush;
 var
   Solid: ID2D1SolidColorBrush;
+  I: SizeInt;
 begin
+  for I := 0 to AState^.SolidCount - 1 do
+    if AState^.SolidColors[I] = AColor then exit(AState^.SolidBrushes[I]);
   Solid := nil;
-  AState^.Target.CreateSolidColorBrush(TopazColorToD2DColor(AColor), nil, Solid);
+  OleCheck(AState^.Target.CreateSolidColorBrush(TopazColorToD2DColor(AColor), nil, Solid));
+  I := AState^.NextSolid;
+  AState^.SolidBrushes[I] := Solid;
+  AState^.SolidColors[I] := AColor;
+  AState^.SolidCount := Math.Min(AState^.SolidCount + 1, Length(AState^.SolidBrushes));
+  AState^.NextSolid := (I + 1) mod Length(AState^.SolidBrushes);
   Result := Solid;
 end;
 
@@ -762,10 +772,9 @@ procedure Win32ClearTextMeasurements;
 var
   I: SizeInt;
 begin
-  for I := 0 to Win32TextMeasurementCount - 1 do
+  for I := 0 to High(Win32TextMeasurements) do
     Win32TextMeasurements[I] := Default(TTopazWin32TextMeasurement);
-  Win32TextMeasurementCount := 0;
-  Win32NextTextMeasurement := 0;
+  FillChar(Win32NextTextMeasurement, SizeOf(Win32NextTextMeasurement), 0);
 end;
 
 function Win32TextContent(constref ABlock: TTopazUIElementTextBlock; out APart: Integer): UnicodeString;
@@ -796,7 +805,7 @@ var
   W, FontSize: Single;
   Wrapping: TDWRITE_WORD_WRAPPING;
   Cacheable: Boolean;
-  CacheIndex: SizeInt;
+  CacheIndex, Bucket, First: SizeInt;
 begin
   Result := TPointF.Create(0, 0);
 
@@ -824,8 +833,12 @@ begin
     (Length(FontName) <= 256);
   Layout := nil;
   CacheIndex := -1;
-  if Cacheable then
-    for I := 0 to Win32TextMeasurementCount - 1 do
+  Bucket := 0;
+  First := 0;
+  if Cacheable then begin
+    Bucket := Win32TextCacheBucket(Content, FontName);
+    First := Bucket * WIN32_TEXT_CACHE_WAYS;
+    for I := First to First + WIN32_TEXT_CACHE_WAYS - 1 do
       if (Win32TextMeasurements[I].FontSize = FontSize) and
         (Win32TextMeasurements[I].Wrapping = Wrapping) and
         (Win32TextMeasurements[I].FontName = FontName) and
@@ -836,6 +849,7 @@ begin
         CacheIndex := I;
         break;
       end;
+  end;
 
   if Assigned(Layout) then
     OleCheck(Layout.SetMaxWidth(W))
@@ -853,10 +867,13 @@ begin
 
   if Cacheable then begin
     if CacheIndex < 0 then begin
-      CacheIndex := Win32NextTextMeasurement;
-      Win32TextMeasurementCount := Math.Min(Win32TextMeasurementCount + 1,
-        Length(Win32TextMeasurements));
-      Win32NextTextMeasurement := (Win32NextTextMeasurement + 1) mod Length(Win32TextMeasurements);
+      CacheIndex := First + Win32NextTextMeasurement[Bucket];
+      for I := First to First + WIN32_TEXT_CACHE_WAYS - 1 do
+        if not Assigned(Win32TextMeasurements[I].Layout) then begin
+          CacheIndex := I;
+          break;
+        end;
+      Win32NextTextMeasurement[Bucket] := (CacheIndex + 1) mod WIN32_TEXT_CACHE_WAYS;
     end;
     Win32TextMeasurements[CacheIndex].Content := Content;
     Win32TextMeasurements[CacheIndex].FontName := FontName;
@@ -1131,6 +1148,8 @@ begin
   Result^.Frames := nil;
   Result^.StackCount := 0;
   Result^.FrameCount := 0;
+  Result^.SolidCount := 0;
+  Result^.NextSolid := 0;
   Result^.ShadowOn := False;
   Result^.Target.SetTransform(Result^.Transform);
 
@@ -3247,6 +3266,8 @@ begin
     State^.Frames := nil;
     State^.StackCount := 0;
     State^.FrameCount := 0;
+    State^.SolidCount := 0;
+    State^.NextSolid := 0;
     State^.ShadowOn := False;
     Canvas := Default(TTopazUIElementCanvas);
     Canvas.Context := State;

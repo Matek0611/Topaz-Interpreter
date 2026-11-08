@@ -130,6 +130,25 @@ type
   TTopazVarConstDeclStatements = specialize TTopazObjectList<TTopazVarConstDeclStatement>;
   TTopazFuncDeclStatements = specialize TTopazObjectList<TTopazFuncDeclStatement>;
 
+  TTopazAttributeDeclStatement = class(TTopazStatement)
+  private
+    FName: TTopazSourceToken;
+    FTargets: TTopazElementAttributeTargets;
+    FFields: TTopazVarConstDeclStatements;
+    FProperties: TTopazStatements;
+    FRepeatable: Boolean;
+  public
+    constructor Create(const AName: TTopazSourceToken); reintroduce;
+    destructor Destroy; override;
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazStatement; override;
+    property Name: TTopazSourceToken read FName;
+    property Targets: TTopazElementAttributeTargets read FTargets write FTargets;
+    property Fields: TTopazVarConstDeclStatements read FFields;
+    property Properties: TTopazStatements read FProperties;
+    property Repeatable: Boolean read FRepeatable write FRepeatable;
+  end;
+
   { TTopazBasicTypeDeclStatement }
 
   TTopazBasicTypeDeclStatement = class(TTopazStatement)
@@ -958,6 +977,46 @@ begin
   CloneBasics(Result);
 end;
 
+constructor TTopazAttributeDeclStatement.Create(const AName: TTopazSourceToken);
+begin
+  inherited Create;
+  FKind := skAttributeDecl;
+  FName := AName;
+  FTargets := [];
+  FRepeatable := False;
+  FFields := TTopazVarConstDeclStatements.Create;
+  FProperties := TTopazStatements.Create;
+  SetPos(AName.StartPos, AName.EndPos);
+end;
+
+destructor TTopazAttributeDeclStatement.Destroy;
+begin
+  FFields.Free;
+  FProperties.Free;
+  inherited Destroy;
+end;
+
+function TTopazAttributeDeclStatement.AsString: TTopazSourceString;
+begin
+  Result := '<attribute "' + FName.Term + '">';
+end;
+
+function TTopazAttributeDeclStatement.Clone: TTopazStatement;
+var
+  CopyDecl: TTopazAttributeDeclStatement;
+  I: SizeInt;
+begin
+  CopyDecl := TTopazAttributeDeclStatement.Create(FName);
+  CopyDecl.FTargets := FTargets;
+  CopyDecl.FRepeatable := FRepeatable;
+  for I := 0 to FFields.Count - 1 do
+    CopyDecl.FFields.Add(FFields[I].Clone);
+  for I := 0 to FProperties.Count - 1 do
+    CopyDecl.FProperties.Add(FProperties[I].Clone);
+  CloneBasics(CopyDecl);
+  Result := CopyDecl;
+end;
+
 { TTopazBasicTypeDeclStatement }
 
 constructor TTopazBasicTypeDeclStatement.Create(const AName: TTopazSourceToken; ABaseType
@@ -1059,6 +1118,7 @@ end;
 
 destructor TTopazPropertyDeclStatement.Destroy;
 begin
+  FTyp.Free;
   if Assigned(FParams) then
     FParams.Free;
   if Assigned(FGetter) then
@@ -1092,8 +1152,12 @@ begin
 end;
 
 function TTopazPropertyDeclStatement.Clone: TTopazStatement;
+var
+  I: SizeInt;
 begin
   Result := TTopazPropertyDeclStatement.Create(FName, SafeClone(FTyp), SafeClone(FGetter), SafeClone(FSetter));
+  for I := 0 to FParams.Count - 1 do
+    TTopazPropertyDeclStatement(Result).FParams.Add(FParams[I]);
   CloneBasics(Result);
 end;
 

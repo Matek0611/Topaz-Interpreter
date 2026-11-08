@@ -1884,20 +1884,41 @@ end;
 
 function SortedChildren(E: PTopazUIElement): TTopazUIElements;
 var
-  I, J: SizeInt;
-  Tmp: PTopazUIElement;
+  I: SizeInt;
+  Scratch: TTopazUIElements;
+
+  procedure Sort(ALeft, ARight: SizeInt);
+  var
+    Mid, L, R, K: SizeInt;
+  begin
+    if ARight - ALeft < 2 then exit;
+    Mid := ALeft + (ARight - ALeft) div 2;
+    Sort(ALeft, Mid);
+    Sort(Mid, ARight);
+    if Result[Mid - 1]^.Properties.Style.ZIndex <=
+      Result[Mid]^.Properties.Style.ZIndex then exit;
+    L := ALeft;
+    R := Mid;
+    for K := ALeft to ARight - 1 do
+      if (L < Mid) and ((R >= ARight) or
+        (Result[L]^.Properties.Style.ZIndex <= Result[R]^.Properties.Style.ZIndex)) then begin
+        Scratch[K] := Result[L];
+        Inc(L);
+      end else begin
+        Scratch[K] := Result[R];
+        Inc(R);
+      end;
+    for K := ALeft to ARight - 1 do Result[K] := Scratch[K];
+  end;
+
 begin
   Result := Copy(E^.Children);
-
-  for I := 1 to High(Result) do begin
-    Tmp := Result[I];
-    J := I - 1;
-    while (J >= 0) and (Result[J]^.Properties.Style.ZIndex > Tmp^.Properties.Style.ZIndex) do begin
-      Result[J + 1] := Result[J];
-      Dec(J);
+  for I := 1 to High(Result) do
+    if Result[I - 1]^.Properties.Style.ZIndex > Result[I]^.Properties.Style.ZIndex then begin
+      SetLength(Scratch, Length(Result));
+      Sort(0, Length(Result));
+      exit;
     end;
-    Result[J + 1] := Tmp;
-  end;
 end;
 
 function ChildIndex(AParent, AChild: PTopazUIElement): SizeInt;
@@ -1949,7 +1970,7 @@ end;
 function TTopazUIElement.HitTest(AX, AY: Double): PTopazUIElement;
 var
   Kids: TTopazUIElements;
-  I: SizeInt;
+  I, Idx: SizeInt;
   LX, LY: Double;
   Track, Thumb: TTopazUIRect;
 begin
@@ -1976,12 +1997,18 @@ begin
 
   Kids := SortedChildren(@Self);
 
-  for I := High(Kids) downto 0 do
-    if IsLaidOut(@Self, Kids[I], ChildIndex(@Self, Kids[I])) then begin
+  for I := High(Kids) downto 0 do begin
+    Idx := -1;
+    if (Properties.Control = ckTabView) and
+      (Properties.SelectedIndex >= 0) and (Properties.SelectedIndex < Length(Children)) and
+      (Kids[I] = Children[Properties.SelectedIndex]) then
+      Idx := Properties.SelectedIndex;
+    if IsLaidOut(@Self, Kids[I], Idx) then begin
       Result := Kids[I]^.HitTest(LX - Kids[I]^.Base.Box.Left, LY - Kids[I]^.Base.Box.Top);
       if Assigned(Result) then
         exit;
     end;
+  end;
 
   Result := @Self;
 end;
@@ -2169,13 +2196,18 @@ begin
   if Properties.Style.Opacity < 1 then
     Canvas.SetOpacity(Properties.Style.Opacity);
 
-  Ev := TTopazUIEvent.Create(uieBeforePaint, @Self);
-  Ev.DirtyRect := ADirty;
-  Base.Handlers.Fire('beforepaint', @Ev);
+  if Base.Handlers.Has('beforepaint') then begin
+    Ev := TTopazUIEvent.Create(uieBeforePaint, @Self);
+    Ev.DirtyRect := ADirty;
+    Base.Handlers.Fire('beforepaint', @Ev);
+  end;
 
-  Ev := TTopazUIEvent.Create(uiePaint, @Self);
-  Ev.DirtyRect := ADirty;
-  Handled := Base.Handlers.Fire('paint', @Ev);
+  Handled := False;
+  if Base.Handlers.Has('paint') then begin
+    Ev := TTopazUIEvent.Create(uiePaint, @Self);
+    Ev.DirtyRect := ADirty;
+    Handled := Base.Handlers.Fire('paint', @Ev);
+  end;
 
   if not Handled and (Properties.Kind <> ekNative) then
     PaintDefault(@Self, Canvas);
@@ -2226,7 +2258,10 @@ begin
     if (Kids[I]^.Properties.Kind = ekNative) and (Kids[I]^.Base.Handle <> 0) and
       not Kids[I]^.Properties.Container then continue;
     Idx := -1;
-    if Properties.Control = ckTabView then Idx := ChildIndex(@Self, Kids[I]);
+    if (Properties.Control = ckTabView) and
+      (Properties.SelectedIndex >= 0) and (Properties.SelectedIndex < Length(Children)) and
+      (Kids[I] = Children[Properties.SelectedIndex]) then
+      Idx := Properties.SelectedIndex;
     if
       {$IFDEF DARWIN}
       ((Properties.Control = ckTabView) and (Base.Handle <> 0)) or
@@ -2258,9 +2293,11 @@ begin
   PaintScrollBar(True, 1);
   PaintScrollBar(False, 2);
 
-  Ev := TTopazUIEvent.Create(uieAfterPaint, @Self);
-  Ev.DirtyRect := ADirty;
-  Base.Handlers.Fire('afterpaint', @Ev);
+  if Base.Handlers.Has('afterpaint') then begin
+    Ev := TTopazUIEvent.Create(uieAfterPaint, @Self);
+    Ev.DirtyRect := ADirty;
+    Base.Handlers.Fire('afterpaint', @Ev);
+  end;
 
   Canvas.Restore;
   Canvas.Active := False;
@@ -2668,7 +2705,7 @@ begin
   Root.Base.Box.Width := Round(Client.Width);
   Root.Base.Box.Height := Round(Client.Height);
   Root.Properties.Style.Display := udBlock;
-  ClearLayoutMeasurements(@Root);
+  if not AGeometryOnly then ClearLayoutMeasurements(@Root);
   LayoutNode(@Root, Client.Width, Client.Height, False);
 
   {$ifdef Windows}

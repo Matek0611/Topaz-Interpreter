@@ -66,6 +66,7 @@ type
     destructor Destroy; override;
 
     procedure Await;
+    function WaitFor(ATimeout: Cardinal): Boolean;
     function IsDone: Boolean;
 
     property Status: TTopazAsyncFutureStatus read GetStatus;
@@ -76,6 +77,7 @@ type
 
   TTopazAsyncTaskPriority = (atpHigh, atpNormal, atpLow);
   TTopazAsyncTaskProcedure = procedure(const ATask: TTopazAsyncTask; out AResult: TObject) of object;
+  TTopazAsyncTaskCleanup = procedure(const ATask: TTopazAsyncTask) of object;
 
   { TTopazAsyncTask }
 
@@ -84,6 +86,7 @@ type
     FFuture: TTopazAsyncFuture;
     FPriority: TTopazAsyncTaskPriority;
     FProc: TTopazAsyncTaskProcedure;
+    FCanceledCleanup: TTopazAsyncTaskCleanup;
     FLock: TCriticalSection;
     FConnections: SizeInt;
     FPool: TTopazAsyncPool;
@@ -103,6 +106,8 @@ type
 
     procedure Connect;
     procedure Disconnect;
+    procedure BeginBlockingWait;
+    procedure EndBlockingWait;
 
     property Future: TTopazAsyncFuture read FFuture;
     property Proc: TTopazAsyncTaskProcedure read FProc;
@@ -149,14 +154,19 @@ type
     FWorkers: array of TTopazAsyncWorkerThread;
     FDeques: array of array[TTopazAsyncTaskPriority] of TTopazAsyncRingLF;
     FWorkerCount: SizeInt;
+    FWaitingWorkerCount: SizeInt;
     FWorkerRingCapacity: NativeInt;
     FWakeEvent: TEvent;
     FShutdown: Boolean;
     FFreeTasks: TThreadList;
+    FActiveTasks: TList;
     FLock: TCriticalSection;
 
     procedure EnqueueToWorker(AIndex: SizeInt; ATask: TTopazAsyncTask);
     procedure InitializeWorkers;
+    procedure FinishTask(ATask: TTopazAsyncTask);
+    procedure BeginWorkerWait;
+    procedure EndWorkerWait;
   public
     constructor Create(AWorkerCount: SizeInt = 0; ARingCapacityPerPriority: NativeInt = 1024);
     destructor Destroy; override;
@@ -169,15 +179,25 @@ type
 
     function RunAsync(AProc: TTopazAsyncTaskProcedure;
       APriority: TTopazAsyncTaskPriority; AFutureData: TTopazAsyncFutureData;
-      out ATask: TTopazAsyncTask): Boolean;
+      out ATask: TTopazAsyncTask;
+      ACanceledCleanup: TTopazAsyncTaskCleanup = nil): Boolean;
   end;
 
 function GetLogicalCPUCount: Integer;
+function CurrentAsyncTask: TTopazAsyncTask;
 
 implementation
 
 uses Topaz.ByteCode.GC, Topaz.ByteCode.Types, Topaz.NativesAPI,
   Topaz.SourceUtils;
+
+threadvar
+  ExecutingAsyncTask: TTopazAsyncTask;
+
+function CurrentAsyncTask: TTopazAsyncTask;
+begin
+  Result := ExecutingAsyncTask;
+end;
 
 function AtomicReadNative(var ATarget: NativeInt): NativeInt; inline;
 begin
@@ -357,6 +377,11 @@ begin
   FEvent.WaitFor(INFINITE);
 end;
 
+function TTopazAsyncFuture.WaitFor(ATimeout: Cardinal): Boolean;
+begin
+  Result := FEvent.WaitFor(ATimeout) = wrSignaled;
+end;
+
 function TTopazAsyncFuture.IsDone: Boolean;
 begin
   Result := GetStatus in [afsDone, afsCanceled, afsFaulted];
@@ -386,6 +411,7 @@ begin
 
   FProc := AProc;
   FPriority := APriority;
+  FCanceledCleanup := nil;
   FFuture := TTopazAsyncFuture.Create;
   FLock := TCriticalSection.Create;
   FConnections := 0;
@@ -409,15 +435,14 @@ var
   Error: TTopazAsyncTaskError = nil;
   ShouldRun: Boolean;
 begin
+  ExecutingAsyncTask := Self;
   try
     FLock.Acquire;
     try
       ShouldRun := Assigned(FFuture) and not FCancelRequested and
         (FFuture.Status = afsCreated);
       if ShouldRun then
-        FFuture.SetStatus(afsRunning)
-      else if Assigned(FFuture) then
-        FFuture.SetCanceled;
+        FFuture.SetStatus(afsRunning);
     finally
       FLock.Release;
     end;
@@ -451,9 +476,21 @@ begin
       finally
         FLock.Release;
       end;
+    end else begin
+      try
+        if Assigned(FCanceledCleanup) then
+          FCanceledCleanup(Self);
+        if Assigned(FFuture) then
+          FFuture.SetCanceled;
+      except
+        on E: Exception do
+          FFuture.ExceptionObject := TTopazAsyncTaskError.Create(E.ToString);
+      end;
     end;
   finally
     Error.Free;
+    ExecutingAsyncTask := nil;
+    FPool.FinishTask(Self);
     Disconnect;
     FPool.ReturnTask(Self);
   end;
@@ -477,8 +514,6 @@ begin
       exit(False);
 
     FCancelRequested := True;
-    if FFuture.Status = afsCreated then
-      FFuture.SetCanceled;
     Result := True;
   finally
     FLock.Release;
@@ -507,6 +542,16 @@ procedure TTopazAsyncTask.Disconnect;
 begin
   if AtomicReadNative(FConnections) > 0 then
     AtomicDecNative(FConnections);
+end;
+
+procedure TTopazAsyncTask.BeginBlockingWait;
+begin
+  FPool.BeginWorkerWait;
+end;
+
+procedure TTopazAsyncTask.EndBlockingWait;
+begin
+  FPool.EndWorkerWait;
 end;
 
 { TTopazAsyncFutureData }
@@ -551,60 +596,30 @@ begin
 end;
 
 procedure TTopazAsyncRingLF.Push(const AItem: TTopazAsyncTask);
-
-  procedure Add;
-  begin
-    FArray[FCount] := AItem;
-    AtomicIncNative(FCount);
-  end;
-
-var
-  Spin: Word = 0;
 begin
-  repeat
-    if FCount + 1 >= Length(FArray) then begin
-      if FCount >= MAX_RING_CAPACITY then begin
-        TThread.Yield;
-        continue;
-      end;
-
-      FLock.Acquire;
-      try
-        SetLength(FArray, Min(RoundUpToPowerOfTwo(FCount + 1), MAX_RING_CAPACITY));
-        Add;
-        exit;
-      finally
-        FLock.Release;
-      end;
+  FLock.Acquire;
+  try
+    if FCount >= Length(FArray) then begin
+      if FCount >= MAX_RING_CAPACITY then
+        raise ERangeError.Create('Async task queue capacity exceeded.');
+      SetLength(FArray, Min(RoundUpToPowerOfTwo(FCount + 1), MAX_RING_CAPACITY));
     end;
-
-    FLock.Acquire;
-    try
-      Add;
-      exit;
-    finally
-      FLock.Release;
-    end;
-
-    Inc(Spin);
-    if Spin > 1000 then begin
-      TThread.Yield;
-      Spin := 0;
-    end;
-  until False;
+    FArray[FCount] := AItem;
+    Inc(FCount);
+  finally
+    FLock.Release;
+  end;
 end;
 
 function TTopazAsyncRingLF.Pop(out AItem: TTopazAsyncTask): Boolean;
 begin
   Result := False;
-
-  if FCount < 1 then
-    exit;
-
   FLock.Acquire;
   try
+    if FCount < 1 then
+      exit;
     AItem := FArray[FCount - 1];
-    AtomicDecNative(FCount);
+    Dec(FCount);
     FArray[FCount] := nil;
     Result := True;
   finally
@@ -619,19 +634,27 @@ var
   Task: TTopazAsyncTask;
   p: TTopazAsyncTaskPriority;
   IdleSpin: Word = 0;
+  Processed: Boolean;
+  I, QueueIndex: SizeInt;
 begin
   while not Terminated do begin
     Task := nil;
-    for p := Low(TTopazAsyncTaskPriority) to High(TTopazAsyncTaskPriority) do
-      if FPool.FDeques[FIndex][p].Pop(Task) then begin
-        if FPool.FShutdown then
-          Task.Cancel;
-        Task.Execute;
-        IdleSpin := 0;
-        continue;
+    Processed := False;
+    for p := Low(TTopazAsyncTaskPriority) to High(TTopazAsyncTaskPriority) do begin
+      for I := 0 to FPool.FWorkerCount - 1 do begin
+        QueueIndex := (FIndex + I) mod FPool.FWorkerCount;
+        if FPool.FDeques[QueueIndex][p].Pop(Task) then begin
+          Processed := True;
+          if FPool.FShutdown then
+            Task.Cancel;
+          Task.Execute;
+          IdleSpin := 0;
+          break;
+        end;
       end;
+    end;
 
-    if FPool.FShutdown then
+    if FPool.FShutdown and not Processed then
       exit;
 
     Inc(IdleSpin);
@@ -661,7 +684,12 @@ procedure TTopazAsyncPool.EnqueueToWorker(AIndex: SizeInt;
   ATask: TTopazAsyncTask);
 begin
   ATask.Connect;
-  FDeques[AIndex][ATask.Priority].Push(ATask);
+  try
+    FDeques[AIndex][ATask.Priority].Push(ATask);
+  except
+    ATask.Disconnect;
+    raise;
+  end;
   FWakeEvent.SetEvent;
 end;
 
@@ -674,9 +702,11 @@ begin
     AWorkerCount := Max(GetLogicalCPUCount, 1);
 
   FWorkerCount := AWorkerCount;
+  FWaitingWorkerCount := 0;
   FWorkerRingCapacity := ARingCapacityPerPriority;
 
   FFreeTasks := TThreadList.Create;
+  FActiveTasks := TList.Create;
   FFreeTasks.Duplicates := dupIgnore;
   FWakeEvent := TEvent.Create(nil, False, False, '');
   FShutdown := False;
@@ -729,10 +759,6 @@ var
 begin
   Shutdown;
 
-  for i := Low(FWorkers) to High(FWorkers) do
-    if Assigned(FWorkers[i]) then
-      FWorkers[i].Terminate;
-
   for i := Low(FWorkers) to High(FWorkers) do begin
     if not Assigned(FWorkers[i]) then
       continue;
@@ -741,7 +767,7 @@ begin
     FWorkers[i].Free;
   end;
 
-  for i := Low(FWorkers) to High(FWorkers) do
+  for i := Low(FDeques) to High(FDeques) do
     for p := Low(TTopazAsyncTaskPriority) to High(TTopazAsyncTaskPriority) do
       if Assigned(FDeques[i][p]) then
         FDeques[i][p].Free;
@@ -757,6 +783,7 @@ begin
     FFreeTasks.UnlockList;
   end;
   FreeAndNil(FFreeTasks);
+  FActiveTasks.Free;
 
   FLock.Free;
 
@@ -769,7 +796,7 @@ begin
     exit;
 
   InitializeWorkers;
-  EnqueueToWorker(Random(Length(FWorkers)), ATask);
+  EnqueueToWorker(Random(FWorkerCount), ATask);
 end;
 
 function TTopazAsyncPool.RentTask(AProc: TTopazAsyncTaskProcedure;
@@ -814,11 +841,64 @@ begin
   FFreeTasks.Add(ATask);
 end;
 
+procedure TTopazAsyncPool.FinishTask(ATask: TTopazAsyncTask);
+begin
+  FLock.Acquire;
+  try
+    FActiveTasks.Remove(ATask);
+  finally
+    FLock.Release;
+  end;
+end;
+
+procedure TTopazAsyncPool.BeginWorkerWait;
+var
+  Index: SizeInt;
+begin
+  FLock.Acquire;
+  try
+    Inc(FWaitingWorkerCount);
+    try
+      // Keep at least one worker available for tasks awaited by workers.
+      if not FShutdown and (FWaitingWorkerCount >= Length(FWorkers)) then begin
+        Index := Length(FWorkers);
+        SetLength(FWorkers, Index + 1);
+        try
+          FWorkers[Index] := TTopazAsyncWorkerThread.Create(Self,
+            Index mod FWorkerCount);
+        except
+          SetLength(FWorkers, Index);
+          raise;
+        end;
+      end;
+    except
+      Dec(FWaitingWorkerCount);
+      raise;
+    end;
+  finally
+    FLock.Release;
+  end;
+end;
+
+procedure TTopazAsyncPool.EndWorkerWait;
+begin
+  FLock.Acquire;
+  try
+    Dec(FWaitingWorkerCount);
+  finally
+    FLock.Release;
+  end;
+end;
+
 procedure TTopazAsyncPool.Shutdown;
+var
+  I: SizeInt;
 begin
   FLock.Acquire;
   try
     FShutdown := True;
+    for I := 0 to FActiveTasks.Count - 1 do
+      TTopazAsyncTask(FActiveTasks[I]).Cancel;
     if Assigned(FWakeEvent) then
       FWakeEvent.SetEvent;
   finally
@@ -828,7 +908,7 @@ end;
 
 function TTopazAsyncPool.RunAsync(AProc: TTopazAsyncTaskProcedure;
   APriority: TTopazAsyncTaskPriority; AFutureData: TTopazAsyncFutureData; out
-  ATask: TTopazAsyncTask): Boolean;
+  ATask: TTopazAsyncTask; ACanceledCleanup: TTopazAsyncTaskCleanup): Boolean;
 begin
   Result := False;
 
@@ -844,8 +924,18 @@ begin
     Result := Assigned(ATask);
 
     if Result then begin
+      ATask.FCanceledCleanup := ACanceledCleanup;
       ATask.Connect;
-      Submit(ATask);
+      try
+        FActiveTasks.Add(ATask);
+        Submit(ATask);
+      except
+        FActiveTasks.Remove(ATask);
+        ATask.Disconnect;
+        ReturnTask(ATask);
+        ATask := nil;
+        raise;
+      end;
     end;
   finally
     FLock.Release;

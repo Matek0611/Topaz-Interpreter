@@ -66,6 +66,7 @@ type
     X, Y, Z: Byte;
   public
     constructor Create(AX: Byte; AY: Byte = 1; AZ: Byte = 1);
+    function Count: UInt32;
   end;
 
   { TTopazGPUKernel }
@@ -88,8 +89,12 @@ type
     Data: array of array of T;
   end;
 
+  { Dispatches one threadgroup. The shader must respect the supplied buffer sizes;
+    output starts zeroed. Direct3D binds input at t0 and output at u0, while
+    Metal binds them at buffer indices 0 and 1. }
   procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer, AOutputBuffer: Pointer;
     AInputSize, AOutputSize: SizeUInt);
+  procedure CompileKernelSource(AKernel: TTopazGPUKernel);
   procedure CompileKernel(AStmt: TTopazKernelStatement; out AKernel: TTopazGPUKernel);
 
   function GPUMemoryLimit: SizeUInt;
@@ -149,6 +154,14 @@ begin
   Z := AZ;
 end;
 
+function TTopazGPUNumThreads.Count: UInt32;
+begin
+  if (X = 0) or (Y = 0) or (Z = 0) then
+    raise ETopazRuntimeError.Create(recKernel,
+      ['Kernel thread dimensions must be nonzero.']);
+  Result := UInt32(X) * UInt32(Y) * UInt32(Z);
+end;
+
 { TTopazGPUKernel }
 
 constructor TTopazGPUKernel.Create;
@@ -176,4 +189,3 @@ finalization
   FinalizeGPU;
 
 end.
-

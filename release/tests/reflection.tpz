@@ -1,0 +1,59 @@
+use Core.Diagnostics(*);
+use Core.Reflection(*);
+
+@Deprecated('Use another function')
+@Experimental('Test metadata')
+function WithHints(): Integer;
+  Result := 42;
+end;
+
+function AfterHints(): Integer;
+  Result := 7;
+end;
+
+@Experimental('Single hint')
+function WithOneHint(): Integer;
+  Result := 13;
+end;
+
+@Platform
+function WithEmptyHint(): Integer;
+  Result := 3;
+end;
+
+type HintSample = component
+  @Deprecated('Old method')
+  public method Value(): Integer;
+    Result := 11;
+  end;
+end;
+
+var N: Integer := 10;
+var M: Integer := 20;
+var S: UnicodeString := 'hello';
+var Sample: HintSample := HintSample();
+
+AssertTrue(TypeName(N) = 'INTEGER', 'TypeName returns the runtime type name.');
+AssertTrue(SameType(N, M), 'Equal runtime types compare equal.');
+AssertFalse(SameType(N, S), 'Different runtime types compare unequal.');
+AssertTrue(TypeName(S) = 'UNICODESTRING', 'String runtime type is preserved.');
+AssertTrue(Core.Reflection.TypeName(S) = 'UNICODESTRING', 'Qualified reflection calls work.');
+AssertFalse(Core.Reflection.SameType(S, N), 'Qualified type comparison works.');
+AssertTrue(WithHints() = 42, 'A function with multiple hints executes.');
+AssertTrue(AfterHints() = 7, 'The declaration following hints executes.');
+AssertTrue(WithOneHint() = 13, 'A function with one hint executes.');
+AssertTrue(HasHint(WithHints, 'deprecated'), 'Function hint is available.');
+AssertTrue(HasHint(WithHints, 'EXPERIMENTAL'), 'Hint names are case insensitive.');
+AssertFalse(HasHint(AfterHints, 'deprecated'), 'Absent hints are not reported.');
+AssertTrue(HintMessage(WithHints, 'deprecated') = 'Use another function',
+  'Hint messages are retained.');
+AssertTrue(HintMessage(WithOneHint, 'experimental') = 'Single hint',
+  'A single hint is retained.');
+AssertTrue(HasHint(WithEmptyHint, 'platform'), 'A hint without a message is present.');
+AssertTrue(HintMessage(WithEmptyHint, 'platform') + 'suffix' = 'suffix',
+  'A hint without a message has an empty message.');
+AssertTrue(HasHint(Sample.Value, 'deprecated'), 'Method hints are available.');
+AssertTrue(HintMessage(Sample.Value, 'deprecated') = 'Old method',
+  'Method hint messages are retained.');
+AssertTrue(Sample.Value() = 11, 'Reflected methods still execute.');
+PrintLine('Reflection tests passed.');

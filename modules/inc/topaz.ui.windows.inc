@@ -6651,6 +6651,12 @@ var
       if TargetRun.glyphCount = 0 then
         exit;
 
+      if Length(Effect.Selection^.Positions) = 0 then begin
+        FRenderTarget.DrawGlyphRun(Point2F(ABaseX, ABaseY), @TargetRun,
+          ANormalBrush, measuringMode);
+        exit;
+      end;
+
       SetLength(GlyphSelected, TargetRun.glyphCount);
       for I := 0 to TargetRun.glyphCount - 1 do
         GlyphSelected[I] := False;
@@ -6710,7 +6716,7 @@ var
     end;
 
   begin
-    if Assigned(Effect) then
+    if Assigned(Effect) and (Length(Effect.Selection^.Positions) > 0) then
       FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(Effect.Selection^.ForegroundColor), nil, ID2D1SolidColorBrush(SelectionBrush));
 
     if Succeeded(TranslateHR) and (ColorEnumerator <> nil) then begin
@@ -7073,6 +7079,24 @@ begin
   ALayout.SetTypography(Typography, ARange);
 end;
 
+const
+  WIN32_TEXT_CACHE_BUCKETS = 1024;
+  WIN32_TEXT_CACHE_WAYS = 4;
+  WIN32_TEXT_CACHE_SIZE = WIN32_TEXT_CACHE_BUCKETS * WIN32_TEXT_CACHE_WAYS;
+
+function Win32TextCacheBucket(const AContent, AFontName: UnicodeString): SizeInt;
+var
+  Hash: UInt32;
+  I: SizeInt;
+begin
+  Hash := 2166136261;
+  for I := 1 to Length(AContent) do
+    Hash := UInt32((UInt64(Hash xor Ord(AContent[I])) * 16777619) and $FFFFFFFF);
+  for I := 1 to Length(AFontName) do
+    Hash := UInt32((UInt64(Hash xor Ord(AFontName[I])) * 16777619) and $FFFFFFFF);
+  Result := Hash mod WIN32_TEXT_CACHE_BUCKETS;
+end;
+
 type
   TTopazWin32TextLayoutEntry = record
     Content, FontName: UnicodeString;
@@ -7086,27 +7110,26 @@ type
   end;
 
 var
-  Win32TextLayouts: array[0..63] of TTopazWin32TextLayoutEntry;
-  Win32TextLayoutCount: SizeInt = 0;
-  Win32NextTextLayout: SizeInt = 0;
+  Win32TextLayouts: array[0..WIN32_TEXT_CACHE_SIZE - 1] of TTopazWin32TextLayoutEntry;
+  Win32NextTextLayout: array[0..WIN32_TEXT_CACHE_BUCKETS - 1] of Byte;
 
 procedure Win32ClearTextLayouts;
 var
   I: SizeInt;
 begin
-  for I := 0 to Win32TextLayoutCount - 1 do
+  for I := 0 to High(Win32TextLayouts) do
     Win32TextLayouts[I] := Default(TTopazWin32TextLayoutEntry);
-  Win32TextLayoutCount := 0;
-  Win32NextTextLayout := 0;
+  FillChar(Win32NextTextLayout, SizeOf(Win32NextTextLayout), 0);
 end;
 
 function Win32FindTextLayout(const APart: TTopazUIElementText;
   const AFontName: UnicodeString; AFontSize: Double): IDWriteTextLayout;
 var
-  I: SizeInt;
+  I, First: SizeInt;
 begin
   Result := nil;
-  for I := 0 to Win32TextLayoutCount - 1 do
+  First := Win32TextCacheBucket(APart.Content, AFontName) * WIN32_TEXT_CACHE_WAYS;
+  for I := First to First + WIN32_TEXT_CACHE_WAYS - 1 do
     with Win32TextLayouts[I] do
       if (Content = APart.Content) and (FontName = AFontName) and
         (FontSize = AFontSize) and (FontWidth = APart.Font.Width) and
@@ -7120,8 +7143,18 @@ end;
 
 procedure Win32StoreTextLayout(const APart: TTopazUIElementText;
   const AFontName: UnicodeString; AFontSize: Double; ALayout: IDWriteTextLayout);
+var
+  Bucket, Slot, I: SizeInt;
 begin
-  with Win32TextLayouts[Win32NextTextLayout] do begin
+  Bucket := Win32TextCacheBucket(APart.Content, AFontName);
+  Slot := Bucket * WIN32_TEXT_CACHE_WAYS + Win32NextTextLayout[Bucket];
+  for I := Bucket * WIN32_TEXT_CACHE_WAYS to
+    (Bucket + 1) * WIN32_TEXT_CACHE_WAYS - 1 do
+    if not Assigned(Win32TextLayouts[I].Layout) then begin
+      Slot := I;
+      break;
+    end;
+  with Win32TextLayouts[Slot] do begin
     Content := APart.Content;
     FontName := AFontName;
     FontSize := AFontSize;
@@ -7136,8 +7169,7 @@ begin
     Wrap := APart.Wrap;
     Layout := ALayout;
   end;
-  Win32TextLayoutCount := Math.Min(Win32TextLayoutCount + 1, Length(Win32TextLayouts));
-  Win32NextTextLayout := (Win32NextTextLayout + 1) mod Length(Win32TextLayouts);
+  Win32NextTextLayout[Bucket] := (Slot + 1) mod WIN32_TEXT_CACHE_WAYS;
 end;
 
 procedure Win32DrawTextBlock(constref ATextBlock: TTopazUIElementTextBlock;
@@ -7169,7 +7201,7 @@ var
   DpiX, DpiY: Single;
   ScaleX, ScaleY: Single;
   RubyOffset: Single = 0;
-  Cacheable, LayoutCached: Boolean;
+  Cacheable, LayoutCached, DrawingEffects: Boolean;
   FontName: UnicodeString;
   FontSize: Double;
 begin
@@ -7303,13 +7335,20 @@ begin
       Win32StoreTextLayout(ATextBlock.Parts[0], FontName, FontSize, TextLayout);
   end;
 
+  // Plain single-part text uses the renderer's default brush, including color fonts.
+  DrawingEffects := (Length(ATextBlock.Parts) <> 1) or
+    (Length(ATextBlock.Selection.Positions) > 0) or
+    (Length(ATextBlock.Parts[BasePartIndex].Decoration) > 0) or
+    (ATextBlock.Parts[BasePartIndex].Outline.Size > 0) or
+    (ATextBlock.Parts[BasePartIndex].Ruby.Content <> '');
   try
-    for I := 0 to High(Ranges) do begin
-      if Ranges[I].length = 0 then
-        continue;
-      DecorationEffect := TWin32ElementTextEffect.Create(@ATextBlock.Parts[I], I, @ATextBlock.Selection);
-      OleCheck(TextLayout.SetDrawingEffect(DecorationEffect, Ranges[I]));
-    end;
+    if DrawingEffects then
+      for I := 0 to High(Ranges) do begin
+        if Ranges[I].length = 0 then
+          continue;
+        DecorationEffect := TWin32ElementTextEffect.Create(@ATextBlock.Parts[I], I, @ATextBlock.Selection);
+        OleCheck(TextLayout.SetDrawingEffect(DecorationEffect, Ranges[I]));
+      end;
 
     DrawX := (ATextBlock.Bounds.Left + ATextBlock.Parts[BasePartIndex].Offset.X) / ScaleX;
     DrawY := (ATextBlock.Bounds.Top + ATextBlock.Parts[BasePartIndex].Offset.Y) / ScaleY;
@@ -7349,7 +7388,7 @@ begin
       ARenderTarget.PopAxisAlignedClip();
     end;
   finally
-    if Cacheable then
+    if Cacheable and DrawingEffects then
       OleCheck(TextLayout.SetDrawingEffect(nil, Ranges[0]));
   end;
 end;

@@ -124,6 +124,7 @@ type
     procedure AddInteger(AValue: Int64);
     procedure AddNatural(AValue: UInt64);
     procedure AddFloat(AValue: Double);
+    procedure AddSingle(AValue: Single);
     procedure AddRecord(AValue: Pointer; ASize: SizeInt;
       AFloatMask: Byte = 0; AHFAElementSize: Byte = 0;
       AHFAElementCount: Byte = 0);
@@ -201,6 +202,30 @@ begin
   end else begin
     SetLength(Registers.Stack, Length(Registers.Stack) + 1);
     PDouble(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+  end;
+  {$endif}
+end;
+
+procedure TTopazXRegisterCaptureManager.AddSingle(AValue: Single);
+var
+  Bits: UInt32;
+begin
+  Move(AValue, Bits, SizeOf(Bits));
+  {$if defined(CPUX86_64) and defined(Windows)}
+  if ArgumentUsage < FLOAT_REGISTERS then begin
+    PUInt64(@Registers.Floats[ArgumentUsage])^ := Bits;
+    Inc(ArgumentUsage);
+  end else begin
+    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+    Registers.Stack[High(Registers.Stack)] := Pointer(PtrUInt(Bits));
+  end;
+  {$else}
+  if FloatUsage < FLOAT_REGISTERS then begin
+    PUInt64(@Registers.Floats[FloatUsage])^ := Bits;
+    Inc(FloatUsage);
+  end else begin
+    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
+    Registers.Stack[High(Registers.Stack)] := Pointer(PtrUInt(Bits));
   end;
   {$endif}
 end;
@@ -391,6 +416,8 @@ asm
   mov rbx, QWORD PTR [r13 + STACK_OFFSET + PTR_SIZE] // stack ptr
 
   // setup stack
+  sub rsp, 8
+  lea rbx, [rbx + rax * 8 - 8]
   jmp @setup_stack
 
   @add_stack_element:
@@ -430,20 +457,10 @@ asm
   {$endif}
 
   // perform call
-  mov rax, rsp
-  and rax, 15
-  xor rbx, rbx
-  cmp rax, 0
-  je @stack_aligned
-    mov rbx, 16
-    sub rbx, rax
-  @stack_aligned:
   {$ifdef Windows}
-  add rbx, 32
+  sub rsp, 32
   {$endif}
-  sub rsp, rbx
   call r11
-  add rsp, rbx
 
   // store result
   mov QWORD PTR [r12], rax
@@ -452,6 +469,7 @@ asm
   movsd QWORD PTR [r12 + 24], xmm1
 
   // finish sf
+  lea  rsp, [rbp - 24]
   pop  r13
   pop  r12
   pop  rbx
@@ -472,6 +490,9 @@ asm
   // setup sf
   stp x29, x30, [sp, #-16]!
   mov x29, sp
+  stp x19, x20, [sp, #-16]!
+  stp x21, x22, [sp, #-16]!
+  stp x23, x24, [sp, #-16]!
 
   // copy data
   mov x9, x0   // address
@@ -538,6 +559,9 @@ asm
   add sp, sp, x23
 
   // finish sf
+  ldp x23, x24, [sp], #16
+  ldp x21, x22, [sp], #16
+  ldp x19, x20, [sp], #16
   ldp x29, x30, [sp], #16
   ret
 end;
@@ -605,7 +629,7 @@ begin
             cmanager.AddNatural(TSingleRec(PSingle(AInfo.Parameters[i].Value)^).Data)
           else
           {$endif}
-          cmanager.AddFloat(PSingle(AInfo.Parameters[i].Value)^);
+          cmanager.AddSingle(PSingle(AInfo.Parameters[i].Value)^);
         okDouble:
           {$if not (defined(Darwin) and defined(CPUAARCH64))}
           if i >= AInfo.VariadicStart then

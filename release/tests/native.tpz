@@ -1,0 +1,378 @@
+use Core.Diagnostics(*);
+
+@Native
+function Identity(Value: Integer): Integer;
+  Result := Value;
+end;
+
+@Native
+function Combine(A: Integer, B: Integer): Integer;
+  Result := (A + B) * (A - B);
+end;
+
+@Native
+function LongIdentity(Value: LongInteger): LongInteger;
+  Result := Value;
+end;
+
+@Native
+function Quad(A: Integer, B: Integer, C: Integer, D: Integer): Integer;
+  Result := A + B + C + D;
+end;
+
+@Native
+function Fifth(A: Integer, B: Integer, C: Integer, D: Integer,
+  E: LongInteger): LongInteger;
+  Result := E;
+end;
+
+@Native
+function FifthDouble(A: Integer, B: Double, C: Integer, D: Double,
+  E: Double): Double;
+  Result := E;
+end;
+
+@Native
+function ManyIntegers(A: Integer, B: Integer, C: Integer, D: Integer,
+  E: Integer, F: Integer, G: Integer, H: Integer): Integer;
+  Result := A + B * 2 + C * 3 + D * 4 + E * 5 + F * 6 + G * 7 + H * 8;
+end;
+
+@Native
+function ManyMixed(A: Double, B: Integer, C: Double, D: Integer,
+  E: Double, F: Integer, G: Double, H: Integer, I: Double,
+  J: Integer, K: Double, L: Integer, M: Double, N: Integer,
+  O: Double, P: Integer, Q: Double): Double;
+  Result := A + B + C + D + E + F + G + H + I + J + K + L + M + N + O + P + Q;
+end;
+
+@Native
+function NegativeConstant(): Integer;
+  Result := -23;
+end;
+
+@Native
+function DefaultLocal(Value: Integer): Integer;
+  var Count: Integer;
+  Result := Count + Value;
+end;
+
+@Native
+function Update(Value: Integer): Integer;
+  var Copy: Integer := Value;
+  Copy += Value;
+  Copy -= 3;
+  Result := Copy;
+end;
+
+function InterpretedCombine(A: Integer, B: Integer): Integer;
+  Result := (A + B) * (A - B);
+end;
+
+AssertTrue(Identity(42) = 42, 'Native functions must return their input.');
+AssertTrue(Identity(-17) = -17, 'Native functions must preserve negative inputs.');
+AssertTrue(Combine(9, 4) = 65, 'Native functions must evaluate integer expressions.');
+AssertTrue(Combine(2000000000, 1000000000) = InterpretedCombine(2000000000, 1000000000),
+  'Native integer narrowing must match the interpreter.');
+AssertTrue(LongIdentity(5000000000) = 5000000000, 'Native functions must preserve 64-bit inputs.');
+AssertTrue(Quad(1, 2, 4, 8) = 15, 'Native functions must preserve argument registers.');
+AssertTrue(Fifth(1, 2, 3, 4, -5000000000) = -5000000000,
+  'Native functions must preserve a fifth LongInteger parameter.');
+AssertTrue(FifthDouble(1, 2.0, 3, 4.0, -5.5) = -5.5,
+  'Native functions must preserve a fifth mixed Double parameter.');
+AssertTrue(ManyIntegers(1, 2, 3, 4, 5, 6, 7, 8) = 204,
+  'Native functions must read integer parameters from the stack.');
+AssertTrue(ManyMixed(1.0, 2, 3.0, 4, 5.0, 6, 7.0, 8, 9.0,
+  10, 11.0, 12, 13.0, 14, 15.0, 16, 17.0) = 153.0,
+  'Native functions must read mixed parameters from registers and the stack.');
+for var I := 1..100 do
+  AssertTrue(Fifth(1, 2, 3, 4, I) = I,
+    'Repeated native calls with stack arguments must preserve the caller stack.');
+AssertTrue(Update(11) = 19, 'Native local variables and compound assignments must work.');
+AssertTrue(NegativeConstant() = -23, 'Native functions must preserve negative constants.');
+AssertTrue(DefaultLocal(7) = 7, 'Native locals must be initialized.');
+for var J := 0..200 do begin
+  var I := J - 100;
+  var Actual := Combine(I, I + 7);
+  var Expected := InterpretedCombine(I, I + 7);
+  AssertTrue(Actual = Expected, 'Native arithmetic must match interpreted arithmetic.');
+end;
+
+@Native
+function DoubleIdentity(Value: Double): Double;
+  Result := Value;
+end;
+
+@Native
+function Weighted(A: Double, B: Integer, C: Double, D: Integer): Double;
+  Result := (A + B) * (C - D) / 2.0;
+end;
+
+@Native
+function AddConstant(Value: Double): Double;
+  Result := Value + 2.5;
+end;
+
+@Native
+function ReverseOrder(A: Integer, B: Double, C: Integer, D: Double): Double;
+  var Intermediate: Double := B;
+  Intermediate += D;
+  Result := -(Intermediate + A - C);
+end;
+
+function InterpretedWeighted(A: Double, B: Integer, C: Double, D: Integer): Double;
+  Result := (A + B) * (C - D) / 2.0;
+end;
+
+@Native
+function NativeDivide(A: Double, B: Double): Double;
+  Result := A / B;
+end;
+
+function InterpretedDivide(A: Double, B: Double): Double;
+  Result := A / B;
+end;
+
+@Native
+function NativeSingle(A: Single, B: Single): Single;
+  var Intermediate: Single := A + B;
+  Intermediate *= B;
+  Result := -Intermediate;
+end;
+
+function InterpretedSingle(A: Single, B: Single): Single;
+  var Intermediate: Single := A + B;
+  Intermediate *= B;
+  Result := -Intermediate;
+end;
+
+@Native
+function NativeFifthSingle(A: Integer, B: Double, C: Integer, D: Double,
+  E: Single): Single;
+  Result := E;
+end;
+
+@Native
+function NativeMixedFloat(A: Single, B: Double): Double;
+  Result := A + B;
+end;
+
+@Native
+function NativeSingleDivide(A: Single, B: Single): Single;
+  Result := A / B;
+end;
+
+function InterpretedSingleDivide(A: Single, B: Single): Single;
+  Result := A / B;
+end;
+
+AssertTrue(NativeSingle(1.25, 2.5) = InterpretedSingle(1.25, 2.5),
+  'Native Single arithmetic must match the interpreter.');
+AssertTrue(NativeSingle(-100.5, 0.125) = InterpretedSingle(-100.5, 0.125),
+  'Native Single arithmetic must preserve signed fractional values.');
+AssertTrue(NativeFifthSingle(1, 2.0, 3, 4.0, -5.25) = -5.25,
+  'Native Single arguments must follow the platform ABI.');
+AssertTrue(NativeMixedFloat(1.25, 2.5) = 3.75,
+  'Native Single and Double operands must convert correctly.');
+AssertTrue(NativeSingleDivide(1.0, 3.0) = InterpretedSingleDivide(1.0, 3.0),
+  'Native Single division must match the interpreter.');
+for var I := 1..100 do begin
+  AssertTrue(NativeSingle(I + 0.125, I + 0.25) =
+    InterpretedSingle(I + 0.125, I + 0.25),
+    'Repeated native Single arithmetic must match the interpreter.');
+  AssertTrue(NativeSingleDivide(I + 0.125, I + 0.5) =
+    InterpretedSingleDivide(I + 0.125, I + 0.5),
+    'Repeated native Single division must match the interpreter.');
+end;
+
+AssertTrue(DoubleIdentity(-12.5) = -12.5, 'Native Double arguments and returns must work.');
+AssertTrue(AddConstant(2.0) = 4.5, 'Native Double literals must work.');
+AssertTrue(Weighted(3.5, 2, 8.0, 3) = InterpretedWeighted(3.5, 2, 8.0, 3),
+  'Mixed native arguments and floating point expressions must match the interpreter.');
+AssertTrue(ReverseOrder(3, 5.0, 2, 6.0) = -12.0,
+  'Native mixed argument positions, local Double variables, and negation must work.');
+for var I := 1..200 do
+  AssertTrue(Weighted(I + 0.5, I, I + 5.0, I) =
+    InterpretedWeighted(I + 0.5, I, I + 5.0, I),
+    'Repeated native Double calculations must match the interpreter.');
+var NativeFailed := False;
+var InterpretedFailed := False;
+try
+  NativeDivide(1.0, 0.0);
+except
+  NativeFailed := True;
+end;
+try
+  InterpretedDivide(1.0, 0.0);
+except
+  InterpretedFailed := True;
+end;
+AssertTrue(NativeFailed = InterpretedFailed,
+  'Native and interpreted division by zero must agree.');
+
+@Native
+function Sum(First: Integer, Last: Integer): Integer;
+  Result := 0;
+  for var I := First..Last do
+    Result += I;
+end;
+
+function InterpretedSum(First: Integer, Last: Integer): Integer;
+  Result := 0;
+  for var I := First..Last do
+    Result += I;
+end;
+
+@Native
+function Reverse(): Integer;
+  Result := 0;
+  for var I := 5..1:-2 do
+    Result += I;
+end;
+
+@Native
+function Nested(): Integer;
+  Result := 0;
+  for var I := 1..3 do
+    for var J := 1..2 do
+      Result += I * J;
+end;
+
+@Native
+function Shadow(): Integer;
+  var I: Integer := 12;
+  for var I := 1..3 do
+    Result += I;
+  Result += I;
+end;
+
+@Native
+function ExistingCounter(): Integer;
+  var I: Integer := 99;
+  for I := 5..1:0 do
+    Result += I;
+  Result += I;
+end;
+
+@Native
+function FixedBound(): Integer;
+  var Last: Integer := 3;
+  Result := 0;
+  for var I := 1..Last do begin
+    Result += I;
+    Last := 0;
+  end;
+end;
+
+function InterpretedFixedBound(): Integer;
+  var Last: Integer := 3;
+  Result := 0;
+  for var I := 1..Last do begin
+    Result += I;
+    Last := 0;
+  end;
+end;
+
+@Native
+function DynamicStep(First: Integer, Last: Integer, Step: Integer): Integer;
+  Result := 0;
+  for var I := First..Last:Step do begin
+    Result += I;
+    Step := -Step;
+  end;
+end;
+
+function InterpretedDynamicStep(First: Integer, Last: Integer, Step: Integer): Integer;
+  Result := 0;
+  for var I := First..Last:Step do begin
+    Result += I;
+    Step := -Step;
+  end;
+end;
+
+AssertTrue(Sum(1, 10) = 55, 'Native loops must include both bounds.');
+AssertTrue(Sum(5, 1) = 0, 'Native loops must skip empty ranges.');
+AssertTrue(Reverse() = 9, 'Native loops must support negative constant steps.');
+AssertTrue(Nested() = 18, 'Nested native loops must preserve their counters.');
+AssertTrue(Shadow() = 18, 'Native loop counters must have their own scope.');
+AssertTrue(ExistingCounter() = 5, 'Zero-step loops must still initialize existing counters.');
+AssertTrue(FixedBound() = InterpretedFixedBound(), 'Changed bounds must match the interpreter.');
+AssertTrue(DynamicStep(1, 5, 0) = 0, 'Zero dynamic steps must skip the body.');
+AssertTrue(DynamicStep(1, 5, 2) = InterpretedDynamicStep(1, 5, 2),
+  'Positive dynamic steps must match the interpreter.');
+AssertTrue(DynamicStep(5, 1, -2) = InterpretedDynamicStep(5, 1, -2),
+  'Negative dynamic steps must match the interpreter.');
+for var I := 0..50 do
+  AssertTrue(Sum(-I, I) = InterpretedSum(-I, I),
+    'Native loop results must match interpreted results.');
+@Native
+function NativeBranch(A: Integer, B: Integer): Integer;
+  Result := 0;
+  if A = B then Result += 1;
+  if A <> B then Result += 2;
+  if A < B then Result += 4;
+  if A <= B then Result += 8;
+  if A > B then Result += 16;
+  if A >= B then Result += 32;
+  if A < B then Result += 64 else Result += 128;
+end;
+
+function InterpretedBranch(A: Integer, B: Integer): Integer;
+  Result := 0;
+  if A = B then Result += 1;
+  if A <> B then Result += 2;
+  if A < B then Result += 4;
+  if A <= B then Result += 8;
+  if A > B then Result += 16;
+  if A >= B then Result += 32;
+  if A < B then Result += 64 else Result += 128;
+end;
+
+@Native
+function NativeLongBranch(A: LongInteger, B: LongInteger): Integer;
+  if A < B then Result := -1
+  else if A > B then Result := 1
+  else Result := 0;
+end;
+
+@Native
+function NativeConditionalLoops(Limit: Integer): Integer;
+  var I: Integer := 0;
+  Result := 0;
+  while I < Limit do begin
+    I += 1;
+    if I < 4 then Result += I else Result += 2;
+  end;
+  repeat
+    Result += 1;
+    I -= 1;
+  until I <= 0;
+end;
+
+function InterpretedConditionalLoops(Limit: Integer): Integer;
+  var I: Integer := 0;
+  Result := 0;
+  while I < Limit do begin
+    I += 1;
+    if I < 4 then Result += I else Result += 2;
+  end;
+  repeat
+    Result += 1;
+    I -= 1;
+  until I <= 0;
+end;
+
+for var A := -4..4 do
+  for var B := -4..4 do
+    AssertTrue(NativeBranch(A, B) = InterpretedBranch(A, B),
+      'Native integer comparisons must match the interpreter.');
+AssertTrue(NativeLongBranch(-5000000000, 5000000000) = -1,
+  'Native comparisons must preserve signed 64-bit operands.');
+AssertTrue(NativeLongBranch(5000000000, -5000000000) = 1,
+  'Native comparisons must preserve signed 64-bit ordering.');
+AssertTrue(NativeLongBranch(-5000000000, -5000000000) = 0,
+  'Native comparisons must preserve signed 64-bit equality.');
+for var Limit := -2..20 do
+  AssertTrue(NativeConditionalLoops(Limit) = InterpretedConditionalLoops(Limit),
+    'Native while and repeat loops must match the interpreter.');
+PrintLine('Native tests passed.');

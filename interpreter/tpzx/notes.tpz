@@ -156,10 +156,10 @@ funcbody 0 (size)
 ...
 attr #ReadFile, fancy
 
-type External = attribute(function, method, interface)
-  Name: UnicodeString := '';
-  Library: UnicodeString;
-  Delayed: Boolean := True;
+type ABC = attribute(function, method)
+  A: UnicodeString := '';
+  B: UnicodeString; // Treated as default value, when other fields have init values
+  C: Boolean := True;
 end;
 
 type Deprecated = attribute
@@ -188,8 +188,8 @@ kernel test2<1, 1, 1>((a, c): Integer, b: Single(2, 3)[10]): single;
   result := local.a + 5;
 end;
 
-@Threads([2, 1, 1])
-kernel test3(tab: array of Integer): Single;
+@Kernel([2, 1, 1])
+function test3(tab: array of Integer): Single;
   Result := 0;
   for i := 0..tab.Size - 1 do
     Result += tab[i];

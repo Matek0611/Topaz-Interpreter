@@ -56,7 +56,7 @@ type
   TTopazStatementKind = (
     skExpression,
     skVarConstDecl, skFuncDecl, skPropertyDecl,
-    skBasicTypeDecl, skRecordUnionDecl, skEnumDecl,
+    skBasicTypeDecl, skRecordUnionDecl, skEnumDecl, skAttributeDecl,
     skFeatureDecl, skComponentDecl, skMetaTypeDecl,
     skIf, skForSimple, skForComplex, skForeach, skWhile, skRepeat,
     skWith, skCase,
@@ -80,7 +80,7 @@ type
     eatNone,
     eatVar, eatProperty,
     eatFunction, eatMethod,
-    eatClass, eatInterface, eatRecord, eatUnion
+    eatClass, eatInterface, eatRecord, eatUnion, eatComponent
   );
 
   TTopazElementAttributeTargets = set of TTopazElementAttributeTarget;

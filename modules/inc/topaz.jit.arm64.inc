@@ -1,7 +1,8 @@
 type
 
   TTopazARM64Emitter = class;
-  TTopazNativeEmitter = TTopazARM64Emitter;
+  TTopazARM64IREmitter = class;
+  TTopazNativeEmitter = TTopazARM64IREmitter;
   TTopazARM64EmitterState = class;
 
   TTopazARM64EmitterVarLocation = (locGPRRegister, locFPRRegister, locStack, locParentStack);
@@ -107,6 +108,19 @@ type
 
     function Emit(AStatement: TTopazFuncDeclStatement; AEmitter: TTopazXEmitter;
       AModuleID: SizeInt): TTopazJITCode; overload; //override;
+  end;
+
+  TTopazARM64IREmitter = class(TTopazNativeBaseEmitter)
+  private
+    procedure Emit32(AValue: UInt32);
+    procedure LoadImmediate(ARegister: UInt32; AValue: UInt64);
+    function SlotOffset(const AData: TTopazIRData): UInt32;
+    procedure LoadInteger(const AData: TTopazIRData; ARegister: UInt32);
+    procedure StoreInteger(const AData: TTopazIRData; ARegister: UInt32);
+    procedure LoadFloat(const AData: TTopazIRData; ARegister: UInt32);
+    procedure StoreFloat(const AData: TTopazIRData);
+  public
+    function Emit(AContext: TTopazIRFunctionContext): Boolean; override;
   end;
 
 constructor TTopazARM64EmitterFunctionContext.Create(
@@ -1239,3 +1253,286 @@ begin
   end;
 end;
 
+procedure TTopazARM64IREmitter.Emit32(AValue: UInt32);
+var
+  Position: SizeInt;
+begin
+  Position := Length(FOutput);
+  SetLength(FOutput, Position + 4);
+  FOutput[Position] := Byte(AValue);
+  FOutput[Position + 1] := Byte(AValue shr 8);
+  FOutput[Position + 2] := Byte(AValue shr 16);
+  FOutput[Position + 3] := Byte(AValue shr 24);
+end;
+
+procedure TTopazARM64IREmitter.LoadImmediate(ARegister: UInt32; AValue: UInt64);
+var
+  I: UInt32;
+begin
+  Emit32($D2800000 or (UInt32(AValue and $FFFF) shl 5) or ARegister);
+  for I := 1 to 3 do
+    Emit32($F2800000 or (I shl 21) or
+      (UInt32((AValue shr (I * 16)) and $FFFF) shl 5) or ARegister);
+end;
+
+function TTopazARM64IREmitter.SlotOffset(const AData: TTopazIRData): UInt32;
+var
+  Slot: UInt64;
+begin
+  case AData.Loc of
+    dlRegister:
+      if AData.Typ in IR_DATATYPE_FLOATS then
+        Slot := INTEGER_REGISTERS + AData.Imm
+      else
+        Slot := AData.Imm;
+    dlStack:
+      Slot := INTEGER_REGISTERS + FLOAT_REGISTERS + AData.Imm;
+    else raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+      TTopazSourcePosition.Empty, secCustom, ['Invalid ARM64 native slot.']);
+  end;
+  if Slot > 4095 then
+    raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+      TTopazSourcePosition.Empty, secCustom, ['ARM64 native slot is out of range.']);
+  Result := UInt32(Slot);
+end;
+
+procedure TTopazARM64IREmitter.LoadInteger(const AData: TTopazIRData;
+  ARegister: UInt32);
+begin
+  if AData.Ref or not (AData.Typ in [dtInt32, dtInt64]) then
+    raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+      TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native value.']);
+  if AData.Loc = dlImmediate then
+    LoadImmediate(ARegister, AData.Imm)
+  else
+    Emit32($F94003E0 or (SlotOffset(AData) shl 10) or ARegister);
+  if AData.Typ = dtInt32 then
+    Emit32($93407C00 or (ARegister shl 5) or ARegister);
+end;
+
+procedure TTopazARM64IREmitter.StoreInteger(const AData: TTopazIRData;
+  ARegister: UInt32);
+begin
+  if AData.Ref or not (AData.Typ in [dtInt32, dtInt64]) then
+    raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+      TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native value.']);
+  if AData.Typ = dtInt32 then
+    Emit32($93407C00 or (ARegister shl 5) or ARegister);
+  Emit32($F90003E0 or (SlotOffset(AData) shl 10) or ARegister);
+end;
+
+procedure TTopazARM64IREmitter.LoadFloat(const AData: TTopazIRData;
+  ARegister: UInt32);
+begin
+  if AData.Ref then
+    raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+      TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native value.']);
+  if AData.Typ in [dtInt32, dtInt64] then begin
+    LoadInteger(AData, 9);
+    Emit32($9E620120 or ARegister);
+  end else if AData.Typ in [dtSingle, dtDouble] then begin
+    if AData.Loc = dlImmediate then begin
+      LoadImmediate(9, AData.Imm);
+      Emit32($9E670120 or ARegister);
+    end else if AData.Typ = dtSingle then
+      Emit32($BD4003E0 or (SlotOffset(AData) shl 11) or ARegister)
+    else
+      Emit32($FD4003E0 or (SlotOffset(AData) shl 10) or ARegister);
+    if AData.Typ = dtSingle then
+      Emit32($1E22C000 or (ARegister shl 5) or ARegister);
+  end else
+    raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+      TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native floating-point value.']);
+end;
+
+procedure TTopazARM64IREmitter.StoreFloat(const AData: TTopazIRData);
+begin
+  if AData.Ref or not (AData.Typ in [dtSingle, dtDouble]) then
+    raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+      TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native floating-point value.']);
+  if AData.Typ = dtSingle then begin
+    Emit32($1E624000);
+    Emit32($BD0003E0 or (SlotOffset(AData) shl 11));
+  end else
+    Emit32($FD0003E0 or (SlotOffset(AData) shl 10));
+end;
+
+function TTopazARM64IREmitter.Emit(AContext: TTopazIRFunctionContext): Boolean;
+var
+  FrameSize, SlotCount, I, IntegerArgument, FloatArgument, StackArgument: SizeInt;
+  Param, ResultVariable: TTopazIRVariable;
+  Instruction: TTopazIRInstruction;
+  Offsets, PatchPositions, PatchTargets: array of SizeInt;
+  PatchConditional: array of Boolean;
+  PatchCount, Delta: SizeInt;
+  Encoding, Condition: UInt32;
+begin
+  FOutput := nil;
+  Result := False;
+  if not (AContext.ReturnType in [dtUnused, dtInt32, dtInt64, dtSingle, dtDouble]) then
+    raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+      TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native return type.']);
+  SlotCount := INTEGER_REGISTERS + FLOAT_REGISTERS + AContext.StackSize;
+  FrameSize := (SlotCount * 8 + 15) and not 15;
+  if FrameSize > 4080 then
+    raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+      TTopazSourcePosition.Empty, secCustom, ['ARM64 native stack frame is too large.']);
+
+  Emit32($A9BF7BFD);
+  Emit32($910003FD);
+  Emit32($D10003FF or (UInt32(FrameSize) shl 10));
+  for I := 0 to SlotCount - 1 do
+    Emit32($F90003FF or (UInt32(I) shl 10));
+  IntegerArgument := 0;
+  FloatArgument := 0;
+  StackArgument := 0;
+  for I := 0 to High(AContext.Params) do begin
+    Param := AContext.Params[I];
+    if Param.Data.Ref or not (Param.Data.Typ in [dtInt32, dtInt64, dtSingle, dtDouble]) then
+      raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+        TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native parameter.']);
+    if (Param.Data.Typ in [dtSingle, dtDouble]) and (FloatArgument < 8) then begin
+      Emit32($FD0003E0 or (SlotOffset(Param.Data) shl 10) or UInt32(FloatArgument));
+      Inc(FloatArgument);
+    end else if not (Param.Data.Typ in [dtSingle, dtDouble]) and
+      (IntegerArgument < 8) then begin
+      Emit32($F90003E0 or (SlotOffset(Param.Data) shl 10) or UInt32(IntegerArgument));
+      Inc(IntegerArgument);
+    end else begin
+      if StackArgument >= 4094 then
+        raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+          TTopazSourcePosition.Empty, secCustom, ['Too many ARM64 native parameters.']);
+      Emit32($F94003A9 or (UInt32(StackArgument + 2) shl 10));
+      Emit32($F90003E9 or (SlotOffset(Param.Data) shl 10));
+      Inc(StackArgument);
+    end;
+  end;
+
+  SetLength(Offsets, AContext.Instructions.Size + 1);
+  SetLength(PatchPositions, AContext.Instructions.Size);
+  SetLength(PatchTargets, AContext.Instructions.Size);
+  SetLength(PatchConditional, AContext.Instructions.Size);
+  PatchCount := 0;
+  for I := 0 to AContext.Instructions.Size - 1 do begin
+    Offsets[I] := Length(FOutput);
+    Instruction := AContext.Instructions[I];
+    case Instruction.Code of
+      opBp: Emit32($D4200000);
+      opLoad, opStore, opCnv: begin
+        if Instruction.Dest.Typ in [dtSingle, dtDouble] then begin
+          LoadFloat(Instruction.Src1, 0);
+          StoreFloat(Instruction.Dest);
+        end else begin
+          LoadInteger(Instruction.Src1, 9);
+          StoreInteger(Instruction.Dest, 9);
+        end;
+      end;
+      opNeg: begin
+        if Instruction.Dest.Typ in [dtSingle, dtDouble] then begin
+          LoadFloat(Instruction.Src1, 0);
+          Emit32($1E614000);
+          StoreFloat(Instruction.Dest);
+        end else begin
+          LoadInteger(Instruction.Src1, 9);
+          Emit32($CB0903E9);
+          StoreInteger(Instruction.Dest, 9);
+        end;
+      end;
+      opAdd, opSub, opMul, opDiv: begin
+        if Instruction.Dest.Typ in [dtSingle, dtDouble] then begin
+          LoadFloat(Instruction.Src1, 0);
+          LoadFloat(Instruction.Src2, 1);
+          if Instruction.Dest.Typ = dtSingle then begin
+            Emit32($1E624000);
+            Emit32($1E624021);
+          end;
+          case Instruction.Code of
+            opAdd: Encoding := $1E612800;
+            opSub: Encoding := $1E613800;
+            opMul: Encoding := $1E610800;
+            opDiv: Encoding := $1E611800;
+            else Encoding := 0;
+          end;
+          if Instruction.Dest.Typ = dtSingle then
+            Encoding := Encoding and not UInt32($00400000);
+          Emit32(Encoding);
+          if Instruction.Dest.Typ = dtSingle then
+            Emit32($1E22C000);
+          StoreFloat(Instruction.Dest);
+        end else begin
+          if Instruction.Code = opDiv then
+            raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+              TTopazSourcePosition.Empty, secCustom, ['Native integer division is not supported.']);
+          LoadInteger(Instruction.Src1, 9);
+          LoadInteger(Instruction.Src2, 10);
+          case Instruction.Code of
+            opAdd: Emit32($8B0A0129);
+            opSub: Emit32($CB0A0129);
+            opMul: Emit32($9B0A7D29);
+          end;
+          StoreInteger(Instruction.Dest, 9);
+        end;
+      end;
+      opJump, opJumpEqual, opJumpNotEqual, opJumpGreater, opJumpGreaterEqual,
+      opJumpLess, opJumpLessEqual: begin
+        Condition := 0;
+        if Instruction.Code <> opJump then begin
+          LoadInteger(Instruction.Src1, 9);
+          LoadInteger(Instruction.Src2, 10);
+          Emit32($EB0A013F);
+          case Instruction.Code of
+            opJumpEqual: Condition := 0;
+            opJumpNotEqual: Condition := 1;
+            opJumpGreater: Condition := 12;
+            opJumpGreaterEqual: Condition := 10;
+            opJumpLess: Condition := 11;
+            opJumpLessEqual: Condition := 13;
+          end;
+        end;
+        PatchPositions[PatchCount] := Length(FOutput);
+        PatchTargets[PatchCount] := Instruction.Dest.Imm;
+        PatchConditional[PatchCount] := Instruction.Code <> opJump;
+        Inc(PatchCount);
+        if Instruction.Code = opJump then
+          Emit32($14000000)
+        else
+          Emit32($54000000 or Condition);
+      end;
+      else raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+        TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native operation.']);
+    end;
+  end;
+  Offsets[AContext.Instructions.Size] := Length(FOutput);
+  for I := 0 to PatchCount - 1 do begin
+    if (PatchTargets[I] < 0) or (PatchTargets[I] > AContext.Instructions.Size) then
+      raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+        TTopazSourcePosition.Empty, secCustom, ['Invalid ARM64 native branch target.']);
+    Delta := (Offsets[PatchTargets[I]] - PatchPositions[I]) div 4;
+    Move(FOutput[PatchPositions[I]], Encoding, SizeOf(Encoding));
+    if PatchConditional[I] then begin
+      if (Delta < -262144) or (Delta > 262143) then
+        raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+          TTopazSourcePosition.Empty, secCustom, ['ARM64 native branch is out of range.']);
+      Encoding := Encoding or ((UInt32(Delta) and $7FFFF) shl 5);
+    end else begin
+      if (Delta < -33554432) or (Delta > 33554431) then
+        raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+          TTopazSourcePosition.Empty, secCustom, ['ARM64 native branch is out of range.']);
+      Encoding := Encoding or (UInt32(Delta) and $3FFFFFF);
+    end;
+    Move(Encoding, FOutput[PatchPositions[I]], SizeOf(Encoding));
+  end;
+
+  if AContext.HasVar('RESULT', ResultVariable) then begin
+    if ResultVariable.Data.Typ in [dtSingle, dtDouble] then begin
+      LoadFloat(ResultVariable.Data, 0);
+      if ResultVariable.Data.Typ = dtSingle then
+        Emit32($1E624000);
+    end else
+      LoadInteger(ResultVariable.Data, 0);
+  end;
+  Emit32($910003FF or (UInt32(FrameSize) shl 10));
+  Emit32($A8C17BFD);
+  Emit32($D65F03C0);
+  Result := True;
+end;
