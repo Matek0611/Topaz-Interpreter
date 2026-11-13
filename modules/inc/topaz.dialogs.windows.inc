@@ -844,11 +844,13 @@ var
 begin
   Result := Default(TTopazDialogResult);
   Result.Status := 'auth-unavailable:api-unavailable';
+
   if not AOptions.AllowFallback then
     raise ENotSupportedException.Create(
       'Windows UserConsentVerifier may permit PIN fallback and cannot guarantee biometric-only verification.');
   if not TopazLoadWinRT then
-    Exit;
+    exit;
+
   DidInitialize := False;
   RuntimeName := nil;
   ReasonString := nil;
@@ -857,40 +859,56 @@ begin
   try
     InitResult := TopazRoInitializeProc(TOPAZ_RO_INIT_SINGLETHREADED);
     DidInitialize := InitResult >= 0;
+
     if (InitResult < 0) and (InitResult <> HRESULT($80010106)) then
       TopazCheckHRESULT(InitResult, 'Initializing Windows Runtime');
+
     ReasonText := RUNTIME_CLASS;
     TopazCheckHRESULT(TopazWindowsCreateStringProc(PWideChar(ReasonText),
       Length(ReasonText), RuntimeName), 'Creating Windows Hello runtime name');
     InitResult := TopazRoGetActivationFactoryProc(RuntimeName,
       TOPAZ_IID_UserConsentVerifierStatics, Factory);
+
     if InitResult = HRESULT($80040154) then begin
       Result.Status := 'auth-unavailable:api-unavailable';
-      Exit;
+      exit;
     end;
+
     TopazCheckHRESULT(InitResult, 'Activating Windows Hello verifier');
     Operation := nil;
     TopazCheckHRESULT(Factory.CheckAvailabilityAsync(Operation),
       'Checking Windows Hello availability');
     Completed := TopazAwaitAsyncOperation(Operation, Availability, AppQuit);
     Operation := nil;
+
     if AppQuit then begin
       Result.Status := 'cancelled';
-      Exit;
+      exit;
     end;
     if not Completed then begin
       Result.Status := 'cancelled';
-      Exit;
+      exit;
     end;
+
     case Availability of
       0: ;
-      1: begin Result.Status := 'auth-unavailable:device-not-present'; Exit; end;
-      2: begin Result.Status := 'auth-unavailable:not-configured'; Exit; end;
-      3: begin Result.Status := 'auth-unavailable:disabled-by-policy'; Exit; end;
+      1: begin
+        Result.Status := 'auth-unavailable:device-not-present';
+        exit;
+      end;
+      2: begin
+        Result.Status := 'auth-unavailable:not-configured';
+        exit;
+      end;
+      3: begin
+        Result.Status := 'auth-unavailable:disabled-by-policy';
+        exit;
+      end;
     else
       raise Exception.CreateFmt('Unknown Windows Hello availability result %d.',
         [Availability]);
     end;
+
     TopazCheckHRESULT(TopazWindowsCreateStringProc(PWideChar(AOptions.Text),
       Length(AOptions.Text), ReasonString), 'Creating Windows Hello reason');
     TopazCheckHRESULT(Factory.RequestVerificationAsync(ReasonString, Operation),
@@ -899,14 +917,16 @@ begin
     ReasonString := nil;
     Completed := TopazAwaitAsyncOperation(Operation, Verification, AppQuit);
     Operation := nil;
+
     if AppQuit then begin
       Result.Status := 'cancelled';
-      Exit;
+      exit;
     end;
     if not Completed then begin
       Result.Status := 'cancelled';
-      Exit;
+      exit;
     end;
+
     case Verification of
       0: begin
         Result.Accepted := True;
@@ -925,12 +945,14 @@ begin
   finally
     Operation := nil;
     Factory := nil;
+
     if RuntimeName <> nil then
       TopazWindowsDeleteStringProc(RuntimeName);
     if ReasonString <> nil then
       TopazWindowsDeleteStringProc(ReasonString);
     if DidInitialize then
       TopazRoUninitializeProc;
+
     TopazUnloadWinRT;
   end;
 end;
@@ -945,6 +967,7 @@ begin
     if App = nil then
       raise Exception.Create('Could not initialize the Topaz UI application.');
   end;
+
   case AKind of
     dkOpenFile, dkSaveFile, dkOpenFolder, dkSaveFolder:
       Result := NativeShowFileDialog(AKind, AOptions);

@@ -113,7 +113,7 @@ root.AddChild(sw);
 root.AddChild(Separator());
 
 var canvas := Panel();
-canvas.Update(#['Height': 80, 'CustomPaint': true, 'Radius': 8]);
+canvas.Update(#['Height': 80, 'CustomPaint': false, 'Radius': 8]);
 canvas.Events['paint'] := ^@VarArgs function(): Boolean;
   var c := canvas.Canvas;
   var cw := c.Width;
@@ -229,4 +229,5 @@ menu.Attach(w);
 // Keep the text box's native editing menu available for localization checks.
 
 w.show();
+app.name := 'Długa nazwa to jest';
 app.run();

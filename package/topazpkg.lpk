@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="41">
+    <Files Count="42">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -194,6 +194,10 @@
         <Filename Value="..\modules\inc\topaz.natives.gui.inc"/>
         <Type Value="Include"/>
       </Item41>
+      <Item42>
+        <Filename Value="..\modules\topaz.dialogs.pas"/>
+        <UnitName Value="Topaz.Dialogs"/>
+      </Item42>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

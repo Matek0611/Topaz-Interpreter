@@ -567,6 +567,24 @@ type
   TTopazUIAlign = (alAuto, alStart, alEnd, alCenter, alStretch);
   TTopazUIOverflow = (ovVisible, ovHidden, ovScroll);
 
+  TTopazUIScrollbarWidth = (swAuto, swThin, swNone, swPixels);
+
+  TTopazUIScrollbarStyle = record
+    Width: TTopazUIScrollbarWidth;
+    Pixels: Double;
+    AutoColor: Boolean;
+    ThumbColor, TrackColor: TTopazUIColor;
+    procedure Init;
+    function Thickness: Double;
+  end;
+
+  TTopazUIScrollbarAnimation = record
+    Opacity, Expansion: Double;
+    LastTick, VisibleUntil: QWord;
+    procedure Reveal;
+    function Advance(AHovered, APressed, ANoAnimations: Boolean): Boolean;
+  end;
+
   { TTopazUIElementStyle }
 
   TTopazUIElementStyle = packed record
@@ -588,6 +606,7 @@ type
     GridColumn, GridRow: Integer;
     GridColumnSpan, GridRowSpan: Integer;
     Overflow: TTopazUIOverflow;
+    Scrollbar: TTopazUIScrollbarStyle;
     ZIndex: Integer;
     Opacity: Double;
     Shape: TTopazUIElementShape;
@@ -670,6 +689,10 @@ type
     ScrollHoverAxis: Integer;
     ScrollDragAxis: Integer;
     ScrollDragOffset: Double;
+    ScrollAnimation: TTopazUIScrollbarAnimation;
+    {$ifdef windows}
+    ScrollbarOverlay: Pointer;
+    {$endif}
     ContentWidth, ContentHeight: Double;
     Image: Pointer;
     OwnsImage: Boolean;
@@ -2164,6 +2187,11 @@ begin
   else
     Result := nil;
 end;
+
+{$ifdef Darwin}
+var
+  CocoaTabPadding: TTopazUIBoxPart;
+{$endif}
 
 {$i inc/topaz.ui.elements.inc}
 {$i inc/topaz.ui.animations.inc}

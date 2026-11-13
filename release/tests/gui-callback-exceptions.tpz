@@ -1,0 +1,41 @@
+use Core.GUI(Button, Application as App);
+use Core.Diagnostics(*);
+
+var Errors := 0;
+var Caught := 0;
+var Finalized := 0;
+App.Events['error'] := ^@VarArgs function(): Boolean;
+  Errors += 1;
+  Result := true;
+end;
+
+function FailNested();
+  AssertTrue(false, 'Nested callback exception');
+end;
+
+var Trigger := Button();
+Trigger.Events['click'] := ^@VarArgs function(): Boolean;
+  try
+    try
+      FailNested();
+    except of Exception: begin
+      Caught += 1;
+      raise;
+    end;
+    finally
+      Finalized += 1;
+    end;
+  except of Exception:
+    Caught += 1;
+  end;
+  Result := true;
+end;
+Trigger.Fire('click');
+AssertTrue(Caught = 2, 'Local callback handlers catch and rethrow native errors');
+AssertTrue(Finalized = 1, 'Finally executes exactly once while unwinding');
+AssertTrue(Errors = 0, 'Caught exceptions do not reach the application error handler');
+Trigger.Fire('click');
+AssertTrue(Caught = 4, 'A subsequent callback has clean exception state');
+AssertTrue(Finalized = 2, 'Subsequent callback finalization');
+AssertTrue(Errors = 0, 'No leaked control-transfer or exception state');
+PrintLine('GUI callback exception tests passed.');

@@ -10,12 +10,15 @@ unit Topaz.Dialogs;
 interface
 
 uses
-  Classes, SysUtils, Math, Topaz.UI;
+  Classes, SysUtils, Math, Topaz.UI, CTypes;
 
 type
+
   TTopazDialogKind = (dkOpenFile, dkSaveFile, dkOpenFolder, dkSaveFolder,
     dkPrint, dkAuthenticate, dkColor, dkTask, dkFont);
   TTopazDialogStrings = array of UnicodeString;
+
+  { TTopazDialogOptions }
 
   TTopazDialogOptions = record
     Owner: PTopazUIWindow;
@@ -30,6 +33,8 @@ type
     Copies, FromPage, ToPage: Integer;
     class function Defaults: TTopazDialogOptions; static;
   end;
+
+  { TTopazDialogResult }
 
   TTopazDialogResult = record
     Accepted: Boolean;

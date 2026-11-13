@@ -137,7 +137,7 @@ Test('Records and Unions',
     AssertTrue(nestedUnion.Payload.Flag,
       'Nested union fields should overlay their parent storage.');
   end
-);
+);|!
 
 Test('Double Recursion - Fibonacci',
   ^function();

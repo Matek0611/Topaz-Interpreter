@@ -1126,14 +1126,8 @@ begin
 end;
 
 function InnerKind(AObj: TTopazXObject): TTopazObjectKind;
-var
-  Typ: TTopazXType;
 begin
-  Typ := AObj.Typ.WithoutAlias;
-  if Typ.IsAuto and (AObj.TypData is TTopazXTypeAutoData) and
-     Assigned(TTopazXTypeAutoData(AObj.TypData).Typ) then
-    Typ := TTopazXTypeAutoData(AObj.TypData).Typ.WithoutAlias;
-  Result := Typ.Kind;
+  Result := AObj.TargetType.Kind;
 end;
 
 function ObjStr(AVM: TTopazXVirtualMachine; AObj: TTopazXObject; out AValue: UnicodeString): Boolean;
@@ -1320,6 +1314,38 @@ begin
   Result := True;
 end;
 
+procedure SetScrollbarColors(AVM: TTopazXVirtualMachine;
+  var AStyle: TTopazUIScrollbarStyle; AObject: TTopazXObject);
+var
+  S: UnicodeString;
+  Colors: TTopazXTypeArrayData;
+  Values: array[0..1] of TTopazUIColor;
+  I: Integer;
+  D: Double;
+begin
+  if IsStringKind(InnerKind(AObject)) and ObjStr(AVM, AObject, S) and
+    (LowerCase(Trim(S)) = 'auto') then begin
+    AStyle.AutoColor := True;
+    exit;
+  end;
+  if InnerKind(AObject) <> okArray then
+    raise EArgumentException.Create('scrollbar-color expects auto or [thumb, track] TTopazUIColor values.');
+  Colors := TTopazXTypeArrayData(AObject.TypData);
+  if Colors.Size <> 2 then
+    raise EArgumentException.Create('scrollbar-color requires exactly two TTopazUIColor values.');
+  for I := 0 to 1 do begin
+    if not (InnerKind(Colors[I]) in [okByte, okWord, okLongWord, okQWord,
+      okShortInt, okSmallInt, okLongInt, okInt64, okSingle, okDouble, okCurrency]) or
+      not ObjDbl(AVM, Colors[I], D) or IsNan(D) or IsInfinite(D) or
+      (D < 0) or (D > High(LongWord)) or (Frac(D) <> 0) then
+      raise EArgumentException.Create('Scrollbar colors must be unsigned 32-bit RGBA values.');
+    Values[I] := TTopazUIColor(Round(D));
+  end;
+  AStyle.AutoColor := False;
+  AStyle.ThumbColor := Values[0];
+  AStyle.TrackColor := Values[1];
+end;
+
 procedure ApplyElementMap(AVM: TTopazXVirtualMachine; AEl: PTopazUIElement;
   AMap: TTopazXTypeMapData);
 var
@@ -1398,6 +1424,31 @@ begin
           AEl^.Properties.ScrollY := D;
         end;
         'scrollbars': if ObjBool(AVM, Obj, B) then AEl^.Properties.ScrollBars := B;
+        'scrollbar-width', 'scrollbarwidth': begin
+          if Str then begin
+            case S of
+              'auto': Scrollbar.Width := swAuto;
+              'thin': Scrollbar.Width := swThin;
+              'none': Scrollbar.Width := swNone;
+            else
+              if not ParseLength(S, L) or (L.Kind <> lkPx) or
+                IsNan(L.Value) or IsInfinite(L.Value) or (L.Value < 0) then
+                raise EArgumentException.Create('scrollbar-width expects auto, thin, none or non-negative pixels.');
+              Scrollbar.Width := swPixels;
+              Scrollbar.Pixels := L.Value;
+            end;
+          end else begin
+            if not ObjDbl(AVM, Obj, D) or IsNan(D) or IsInfinite(D) or (D < 0) then
+              raise EArgumentException.Create('scrollbar-width expects auto, thin, none or non-negative pixels.');
+            Scrollbar.Width := swPixels;
+            Scrollbar.Pixels := D;
+          end;
+          NeedUpdate := True;
+        end;
+        'scrollbar-color', 'scrollbarcolor': begin
+          SetScrollbarColors(AVM, Scrollbar, Obj);
+          NeedUpdate := True;
+        end;
         'nativeborder': if ObjBool(AVM, Obj, B) then AEl^.Properties.NativeBorder := B;
         'image': if ObjStr(AVM, Obj, S) then begin
           NewImage := nil;
@@ -1670,6 +1721,9 @@ function GUIElement_Retrieve(AVM: TTopazVirtualMachineBase; AArguments: TTopazXO
   var AResult: TTopazXObject): Boolean;
 var
   El: PTopazUIElement;
+  VM: TTopazXVirtualMachine absolute AVM;
+  Colors: TTopazXObjectArray;
+  ColorArrayType: TTopazXType;
 begin
   Result := True;
   El := ElOf(AArguments[0]);
@@ -1680,6 +1734,33 @@ begin
       'name': AResult := TTopazXObject(AVM.CreateObjectUnicode(El^.Name));
       'visible': AResult := TTopazXObject(AVM.CreateObjectBoolean(Visible));
       'scrollbars': AResult := TTopazXObject(AVM.CreateObjectBoolean(ScrollBars));
+      'scrollbar-width', 'scrollbarwidth':
+        case Style.Scrollbar.Width of
+          swAuto: AResult := TTopazXObject(AVM.CreateObjectUnicode('auto'));
+          swThin: AResult := TTopazXObject(AVM.CreateObjectUnicode('thin'));
+          swNone: AResult := TTopazXObject(AVM.CreateObjectUnicode('none'));
+        else
+          AResult := TTopazXObject(AVM.CreateObjectDouble(Style.Scrollbar.Pixels));
+        end;
+      'scrollbar-color', 'scrollbarcolor':
+        if Style.Scrollbar.AutoColor then
+          AResult := TTopazXObject(AVM.CreateObjectUnicode('auto'))
+        else begin
+          VM.AddArrayType('GUISCROLLBARCOLORS', TopazGUIHashColor, TopazGUIHashModule);
+          ColorArrayType := TTopazXType(VM.GetType(TopazGUIHashModule, Hash('GUISCROLLBARCOLORS')));
+          AResult := TTopazXObject.New(VM, ColorArrayType);
+          VM.GC.AddRoot(AResult);
+          try
+            SetLength(Colors, 2);
+            Colors[0] := TTopazXObject(AVM.CreateObjectLongInteger(Style.Scrollbar.ThumbColor));
+            AResult.AddChild(Colors[0]);
+            Colors[1] := TTopazXObject(AVM.CreateObjectLongInteger(Style.Scrollbar.TrackColor));
+            AResult.AddChild(Colors[1]);
+            TTopazXTypeArray(ColorArrayType).SetObjectItems(AResult, Colors);
+          finally
+            VM.GC.RemoveRoot(AResult);
+          end;
+        end;
       'nativeborder': AResult := TTopazXObject(AVM.CreateObjectBoolean(NativeBorder));
       'enabled': AResult := TTopazXObject(AVM.CreateObjectBoolean(Enabled));
       'focusable': AResult := TTopazXObject(AVM.CreateObjectBoolean(Focusable));

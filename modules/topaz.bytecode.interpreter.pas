@@ -2134,6 +2134,8 @@ type
       AObject: TTopazXObject);
     function DispatchException(var AState: TTopazXVirtualMachineRunState;
       AObject: TTopazXObject): Boolean;
+    function HandleRuntimeException(var AState: TTopazXVirtualMachineRunState;
+      E: Exception): Boolean;
     function InternalGetVarConst(var AState: TTopazXVirtualMachineRunState;
       AID: UInt32): TTopazXAnyVariable;
     function InternalGetLocal(var AState: TTopazXVirtualMachineRunState;
@@ -12286,6 +12288,20 @@ begin
   Result := False;
 end;
 
+function TTopazXVirtualMachine.HandleRuntimeException(
+  var AState: TTopazXVirtualMachineRunState; E: Exception): Boolean;
+var
+  ExceptionObject: TTopazXObject;
+begin
+  if E is ETopazRaisedException then
+    ExceptionObject := ETopazRaisedException(E).ExceptionObject
+  else if (E is ETopazError) and ETopazError(E).Catchable then
+    ExceptionObject := CreateRuntimeExceptionObject(ETopazError(E).ToString)
+  else
+    exit(False);
+  Result := DispatchException(AState, ExceptionObject);
+end;
+
 function TTopazXVirtualMachine.InternalGetVarConst(
   var AState: TTopazXVirtualMachineRunState; AID: UInt32): TTopazXAnyVariable;
 var
@@ -12902,17 +12918,26 @@ var
 
         OldPosition := AState.Position;
         Opcode := AState.Code[OldPosition].Instruction;
-        case Opcode of
-          viJump:
-            AState.Position := AState.Code[OldPosition].Source.Immediate - 1;
-          viJumpF:
-            if not AState.Registers.C then
+        try
+          case Opcode of
+            viJump:
               AState.Position := AState.Code[OldPosition].Source.Immediate - 1;
-          viJumpT:
-            if AState.Registers.C then
-              AState.Position := AState.Code[OldPosition].Source.Immediate - 1;
-        else
-          InstructionMethods[Opcode](AState);
+            viJumpF:
+              if not AState.Registers.C then
+                AState.Position := AState.Code[OldPosition].Source.Immediate - 1;
+            viJumpT:
+              if AState.Registers.C then
+                AState.Position := AState.Code[OldPosition].Source.Immediate - 1;
+          else
+            InstructionMethods[Opcode](AState);
+          end;
+        except
+          on E: Exception do begin
+            if not HandleRuntimeException(AState, E) then
+              raise;
+            if AState.CurentStackFrame > StackFrameDepth then
+              AState.ControlTransferred := False;
+          end;
         end;
         Executed := True;
 
@@ -15809,23 +15834,6 @@ var
     SyncInstructionLock;
   end;
 
-  function HandleRuntimeException(E: Exception): Boolean;
-  var
-    ExceptionObject: TTopazXObject;
-  begin
-    Result := False;
-    if E is ETopazRaisedException then
-      ExceptionObject := ETopazRaisedException(E).ExceptionObject
-    else if E is ETopazError then begin
-      if not ETopazError(E).Catchable then
-        exit;
-      ExceptionObject := CreateRuntimeExceptionObject(ETopazError(E).ToString);
-    end else
-      exit;
-
-    Result := DispatchException(RunState, ExceptionObject);
-  end;
-
 begin
   // The first task can start while its caller is still executing this code.
   EnterInstructionLock;
@@ -15938,7 +15946,7 @@ begin
             if not InInstruction then
               raise;
             InInstruction := False;
-            if not HandleRuntimeException(E) then
+            if not HandleRuntimeException(RunState, E) then
               raise;
             Inc(RunState.Position);
             RunState.ControlTransferred := False;

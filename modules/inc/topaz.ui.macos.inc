@@ -207,6 +207,8 @@ procedure InitializeUI;
 var
   AppMenuItem: NSMenuItem;
   AppMainMenu: NSMenu;
+  Tab: NSTabView;
+  Content: NSRect;
 begin
   FinalizeUI;
   MainPool := NSAutoreleasePool.alloc.init;
@@ -218,6 +220,21 @@ begin
   AppMenuItem.setSubmenu(AppMainMenu);
 
   NSApplication.sharedApplication.setDelegate(TTopazAppDelegate.alloc.init);
+  Tab := NSTabView.alloc.initWithFrame(NSMakeRect(0, 0, 200, 200));
+  try
+    Content := Tab.contentRect;
+    CocoaTabPadding.Left := Ceil(Content.origin.x);
+    CocoaTabPadding.Right := Ceil(200 - NSMaxX(Content));
+    if Tab.isFlipped then begin
+      CocoaTabPadding.Top := Ceil(Content.origin.y);
+      CocoaTabPadding.Bottom := Ceil(200 - NSMaxY(Content));
+    end else begin
+      CocoaTabPadding.Top := Ceil(200 - NSMaxY(Content));
+      CocoaTabPadding.Bottom := Ceil(Content.origin.y);
+    end;
+  finally
+    Tab.release;
+  end;
 end;
 
 procedure FinalizeUI;
@@ -247,6 +264,9 @@ type
 
   TTopazCocoaWindowContentView = objcclass(NSView)
   public
+    ScrollbarAnimationPending: Boolean;
+    ScrollbarOverlay: NSView;
+    procedure animateScrollbars; message 'topazAnimateScrollbars';
     function acceptsFirstResponder: Boolean; message 'acceptsFirstResponder'; override;
     function acceptsTouchEvents: ObjCBOOL; message'acceptsTouchEvents'; override;
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
@@ -349,6 +369,59 @@ end;
 
 { TTopazCocoaWindowContentView }
 
+procedure PlatformAnimateScrollbar(AElement: PTopazUIElement);
+var
+  View: TTopazCocoaWindowContentView;
+begin
+  if not Assigned(AElement^.Window) then exit;
+  AElement^.Properties.ScrollAnimation.Reveal;
+  View := TTopazCocoaWindowContentView(NSWindow(AElement^.Window^.Base.Handle).contentView);
+  if not View.ScrollbarAnimationPending then View.animateScrollbars;
+end;
+
+procedure TTopazCocoaWindowContentView.animateScrollbars;
+var
+  W: PTopazUIWindow;
+  I: SizeInt;
+  Active: Boolean;
+  Mouse: NSPoint;
+
+  procedure Walk(E: PTopazUIElement);
+  var
+    J: SizeInt;
+    Origin: TPointF;
+    Track, Thumb: TTopazUIRect;
+  begin
+    if E^.Properties.ScrollHoverAxis <> 0 then begin
+      Origin := E^.AbsoluteOrigin;
+      if not ElementScrollBar(E, E^.Properties.ScrollHoverAxis = 1, Track, Thumb) or
+        not Track.Contains(Mouse.x - Origin.X, Mouse.y - Origin.Y) then
+        E^.Properties.ScrollHoverAxis := 0;
+    end;
+    if E^.Properties.ScrollAnimation.Advance(
+      E^.Properties.ScrollHoverAxis <> 0, E^.Properties.ScrollDragAxis <> 0,
+      weNoAnimations in W^.Effects) then begin
+      Active := True;
+      if ScrollbarOverlay <> nil then ScrollbarOverlay.setNeedsDisplay(True);
+    end;
+    for J := 0 to High(E^.Children) do Walk(E^.Children[J]);
+  end;
+
+begin
+  ScrollbarAnimationPending := False;
+  if window = nil then exit;
+  W := TTopazCocoaWindowHelper.GetTopazWindow(window);
+  if W = nil then exit;
+  Mouse := convertPoint_fromView(window.mouseLocationOutsideOfEventStream, nil);
+  Mouse.y := bounds.size.height - Mouse.y;
+  Active := False;
+  for I := 0 to High(W^.Elements) do Walk(W^.Elements[I]);
+  if Active then begin
+    ScrollbarAnimationPending := True;
+    performSelector_withObject_afterDelay(objcselector('topazAnimateScrollbars'), nil, 1 / 60);
+  end;
+end;
+
 function TTopazCocoaWindowContentView.acceptsFirstResponder: Boolean;
 begin
   Result := True;
@@ -373,8 +446,10 @@ begin
 
   WndPtr :=  TTopazCocoaWindowHelper.getTopazWindow(window);
 
-  if Assigned(WndPtr) then
+  if Assigned(WndPtr) then begin
     CocoaPaintElements(Self, WndPtr, dirtyRect);
+    CocoaSyncScrollbarOverlay(Self);
+  end;
 
   if not Assigned(WndPtr) or (WndPtr^.Border.Style = wbsPlain) or (window.styleMask and NSFullScreenWindowMask <> 0) then
     exit;
@@ -1151,6 +1226,7 @@ begin
   FDefaultIconHandle := nil;
   MainMenu.Done;
   NSApp.setMainMenu(nil);
+
   if Assigned(FOriginalLanguageDefaults) then begin
     NSUserDefaults.standardUserDefaults.setVolatileDomain_forName(
       NSDictionary(FOriginalLanguageDefaults), NSArgumentDomain);
@@ -1158,6 +1234,7 @@ begin
     FOriginalLanguageDefaults := nil;
   end else
     NSUserDefaults.standardUserDefaults.removeVolatileDomainForName(NSArgumentDomain);
+
   if TopazSetLocale(TOPAZ_LC_ALL, PAnsiChar(UTF8Encode(FOriginalLocale))) = nil then
     raise EInvalidOperation.Create('Cannot restore the original process locale.');
 end;
@@ -1180,15 +1257,18 @@ begin
 
   if FProcessLanguage <> FLanguage then begin
     Defaults := NSUserDefaults.standardUserDefaults;
+
     if Assigned(Defaults.volatileDomainForName(NSArgumentDomain)) then
       Domain := NSMutableDictionary.dictionaryWithDictionary(
         Defaults.volatileDomainForName(NSArgumentDomain))
     else
       Domain := NSMutableDictionary.dictionary;
+
     Domain.setObject_forKey(NSArray.arrayWithObject(
       UnicodeStringToNSString(FLanguage)), NSStr('AppleLanguages'));
     Parts := string(UTF8Encode(FLanguage)).Split(['-']);
     LocaleName := UTF8Decode(Parts[0]);
+
     for I := 1 to High(Parts) do begin
       if Length(Parts[I]) = 2 then
         Parts[I] := UpperCase(Parts[I])
@@ -1196,6 +1276,7 @@ begin
         Parts[I][1] := UpCase(Parts[I][1]);
       LocaleName := LocaleName + '_' + UTF8Decode(Parts[I]);
     end;
+
     BaseLanguage := Copy(FLanguage, 1, Pos('-', FLanguage + '-') - 1);
     PreviousLocale := UTF8Decode(TopazSetLocale(TOPAZ_LC_ALL, nil));
     Candidates := TStringList.Create;
@@ -1215,6 +1296,7 @@ begin
           FindClose(Search);
         end;
       end;
+
       Applied := False;
       for I := 0 to Candidates.Count - 1 do
         if TopazSetLocale(TOPAZ_LC_ALL, PAnsiChar(Candidates[I])) <> nil then begin
@@ -1226,14 +1308,18 @@ begin
     finally
       Candidates.Free;
     end;
+
     FLanguageWarning := '';
+
     if not Applied then begin
       if TopazSetLocale(TOPAZ_LC_ALL, PAnsiChar(UTF8Encode(PreviousLocale))) = nil then
         raise EInvalidOperation.Create('Cannot preserve the previous process locale.');
+
       FLanguageWarning := 'macOS has no installed process locale for "' +
         FLanguage + '"; the previous process locale was retained.';
       NSLog(NSStr('%@'), UnicodeStringToNSString(FLanguageWarning));
     end;
+
     Domain.setObject_forKey(UnicodeStringToNSString(LocaleName), NSStr('AppleLocale'));
     Defaults.setVolatileDomain_forName(Domain, NSArgumentDomain);
     FProcessLanguage := FLanguage;
@@ -1256,12 +1342,15 @@ begin
   end;
 
   Image := nil;
-  if AValue <> '' then Image := TTopazUIImageResource.Create(AValue);
+  if AValue <> '' then
+    Image := TTopazUIImageResource.Create(AValue);
+
   try
     SetIconImage(Image);
     FIcon := AValue;
   finally
-    if Image <> nil then Image.ReleaseReference;
+    if Image <> nil then
+      Image.ReleaseReference;
   end;
 end;
 
@@ -1271,17 +1360,22 @@ begin
     RunCocoaCall(uccApplicationSetIconImage, @Self, nil, nil, [], False, '', AImage);
     exit;
   end;
+
   if AImage <> nil then begin
     AImage.AddReference;
     NSApp.setApplicationIconImage(NSImage(AImage.Handle));
-  end
-  else
+  end else
     NSApp.setApplicationIconImage(NSImage(FDefaultIconHandle));
-  if FIconImage <> nil then FIconImage.ReleaseReference;
+
+  if FIconImage <> nil then
+    FIconImage.ReleaseReference;
+
   FIconImage := AImage;
   FIconHandle := nil;
   FIcon := '';
-  if AImage <> nil then FIcon := AImage.FileName;
+
+  if AImage <> nil then
+    FIcon := AImage.FileName;
 end;
 
 procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIImageResource);
@@ -1295,7 +1389,9 @@ begin
     RunCocoaCall(uccWindowSetIconImage, nil, @Self, nil, [], False, '', AImage);
     exit;
   end;
+
   Accessory := nil;
+
   if AImage <> nil then begin
     Accessory := NSTitlebarAccessoryViewController.alloc.init;
     ImageView := NSImageView.alloc.initWithFrame(NSMakeRect(0, 0, 24, 22));
@@ -1306,6 +1402,7 @@ begin
     ImageView.release;
     AImage.AddReference;
   end;
+
   if Base.Handle <> 0 then begin
     Controllers := NSWindow(Base.Handle).titlebarAccessoryViewControllers;
     if (IconHandle <> nil) and (Controllers.count > 0) then
@@ -1317,8 +1414,11 @@ begin
     if Accessory <> nil then
       NSWindow(Base.Handle).addTitlebarAccessoryViewController(Accessory);
   end;
-  if IconHandle <> nil then NSObject(IconHandle).release;
-  if IconImage <> nil then IconImage.ReleaseReference;
+  if IconHandle <> nil then
+    NSObject(IconHandle).release;
+  if IconImage <> nil then
+    IconImage.ReleaseReference;
+
   IconHandle := Accessory;
   IconImage := AImage;
 end;

@@ -1,0 +1,35 @@
+use Core.GUI(ScrollView, Application as App);
+use Core.Diagnostics(*);
+
+var View := ScrollView();
+AssertTrue(View.Retrieve('scrollbar-width') = 'auto', 'Default scrollbar width');
+AssertTrue(View.Retrieve('scrollbar-color') = 'auto', 'Default scrollbar colors');
+View.Update(#['scrollbar-width': 'thin',
+  'scrollbar-color': [$3070D080, $10203040]]);
+AssertTrue(View.Retrieve('scrollbar-width') = 'thin', 'Thin width round trip');
+var Colors := View.Retrieve('scrollbar-color');
+AssertTrue(Colors[0] = $3070D080, 'Thumb RGBA including alpha');
+AssertTrue(Colors[1] = $10203040, 'Track RGBA including alpha');
+View.Update(#['scrollbar-width': 17.5]);
+AssertTrue(View.Retrieve('scrollbar-width') = 17.5, 'Numeric width round trip');
+View.Update(#['scrollbar-width': '9px', 'scrollbar-color': [$FFFFFFFF, 0]]);
+AssertTrue(View.Retrieve('scrollbar-width') = 9, 'Pixel width round trip');
+Colors := View.Retrieve('scrollbar-color');
+AssertTrue(Colors[0] = $FFFFFFFF, 'Unsigned 32-bit color');
+AssertTrue(Colors[1] = 0, 'Fully transparent color');
+View.Update(#['scrollbar-width': 'none']);
+AssertTrue(View.Retrieve('scrollbar-width') = 'none', 'Hidden indicator');
+AssertTrue(View.Retrieve('scrollbars'), 'Hidden indicators do not disable scrolling');
+
+var Rejected := 0;
+try View.Update(#['scrollbar-width': -1]); except of Exception: Rejected += 1; end;
+try View.Update(#['scrollbar-width': '10%']); except of Exception: Rejected += 1; end;
+try View.Update(#['scrollbar-color': '#ffffff']); except of Exception: Rejected += 1; end;
+try View.Update(#['scrollbar-color': [1]]); except of Exception: Rejected += 1; end;
+try View.Update(#['scrollbar-color': [-1, 0]]); except of Exception: Rejected += 1; end;
+try View.Update(#['scrollbar-color': [1.5, 0]]); except of Exception: Rejected += 1; end;
+try View.Update(#['scrollbar-color': ['123', 0]]); except of Exception: Rejected += 1; end;
+AssertTrue(Rejected = 7, 'Invalid widths and non-RGBA color values are rejected');
+View.Update(#['scrollbar-color': 'auto', 'scrollbar-width': 'auto']);
+AssertTrue(View.Retrieve('scrollbar-color') = 'auto', 'Restore automatic colors');
+PrintLine('GUI scrollbar API tests passed.');

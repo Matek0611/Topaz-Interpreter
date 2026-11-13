@@ -41,8 +41,6 @@ type
   end;
 
   TTopazNSAlert = objcclass external name 'NSAlert' (NSAlert)
-    procedure beginSheetModalForWindow_completionHandler(window: NSWindow;
-      handler: Pointer); message 'beginSheetModalForWindow:completionHandler:';
   end;
 
   TTopazNSWindow = objcclass external name 'NSWindow' (NSWindow)
@@ -53,10 +51,6 @@ type
   end;
 
   TTopazNSPrintPanel = objcclass external name 'NSPrintPanel' (NSPrintPanel)
-    procedure beginSheetWithPrintInfo_modalForWindow_delegate_didEndSelector_contextInfo(
-      printInfo: NSPrintInfo; window: NSWindow; delegate: id;
-      selector: SEL; contextInfo: Pointer);
-      message 'beginSheetWithPrintInfo:modalForWindow:delegate:didEndSelector:contextInfo:';
   end;
 
   TTopazModalButtonTarget = objcclass(NSObject)
@@ -81,7 +75,8 @@ type
 
 var
   TopazDialogBlockDescriptor: TTopazDialogBlockDescriptor;
-  TopazStackBlockClass: Pointer; cvar; external 'c' name '_NSConcreteStackBlock';
+  _NSConcreteStackBlock: Pointer; cvar; external 'c';
+  TopazStackBlockClass: Pointer absolute _NSConcreteStackBlock;
 
 const
   TOPAZ_NS_WINDOW_CLOSE_BUTTON = 0;
@@ -98,14 +93,14 @@ procedure TopazBlockRelease(ABlock: Pointer); cdecl;
   external 'c' name '_Block_release';
 
 procedure TopazDialogFileCompletionInvoke(ABlock: Pointer;
-  AResponse: NSInteger); cdecl;
+  AResponse: NSInteger); cdecl; forward;
 procedure TopazDialogAuthCompletionInvoke(ABlock: Pointer;
-  ASucceeded: ObjCBOOL; AError: NSError); cdecl;
+  ASucceeded: ObjCBOOL; AError: NSError); cdecl; forward;
 procedure TopazDialogPanelCompletionInvoke(ABlock: Pointer;
-  AResponse: NSInteger); cdecl;
-procedure TopazInitDialogWait(var AWait: TTopazDialogWait);
-procedure TopazReleaseDialogWait(var AWait: TTopazDialogWait);
-function TopazDialogWaitDone(AWait: PTopazDialogWait): Boolean;
+  AResponse: NSInteger); cdecl; forward;
+procedure TopazInitDialogWait(var AWait: TTopazDialogWait); forward;
+procedure TopazReleaseDialogWait(var AWait: TTopazDialogWait); forward;
+function TopazDialogWaitDone(AWait: PTopazDialogWait): Boolean; forward;
 
 function TopazMakeDialogBlock(AContext: PTopazDialogWait;
   AInvoke: Pointer): Pointer;
@@ -123,6 +118,7 @@ begin
   Block.Descriptor := @TopazDialogBlockDescriptor;
   Block.Context := AContext;
   Result := TopazBlockCopy(@Block);
+
   if Result = nil then
     raise EInvalidOperation.Create('Could not allocate an Objective-C completion block.');
 end;
@@ -144,7 +140,10 @@ begin
   with PTopazDialogWait(PTopazDialogBlock(ABlock)^.Context)^ do begin
     Lock.lock;
     Succeeded := ASucceeded;
-    if Assigned(AError) then Error := AError.retain;
+
+    if Assigned(AError) then
+      Error := AError.retain;
+
     Done := True;
     Lock.unlock;
   end;
@@ -165,14 +164,18 @@ procedure TopazInitDialogWait(var AWait: TTopazDialogWait);
 begin
   FillChar(AWait, SizeOf(AWait), 0);
   AWait.Lock := NSLock.alloc.init;
+
   if not Assigned(AWait.Lock) then
     raise EInvalidOperation.Create('Could not create a dialog completion lock.');
 end;
 
 procedure TopazReleaseDialogWait(var AWait: TTopazDialogWait);
 begin
-  if Assigned(AWait.Error) then AWait.Error.release;
-  if Assigned(AWait.Lock) then AWait.Lock.release;
+  if Assigned(AWait.Error) then
+    AWait.Error.release;
+  if Assigned(AWait.Lock) then
+    AWait.Lock.release;
+
   AWait.Lock := nil;
 end;
 
@@ -186,14 +189,20 @@ end;
 procedure TopazWaitForDialog(AWait: PTopazDialogWait);
 var
   Pool: NSAutoreleasePool;
-  RunLoop: NSRunLoop;
+  Event: NSEvent;
+  App: NSApplication;
 begin
-  RunLoop := NSRunLoop.currentRunLoop;
+  App := NSApplication.sharedApplication;
+
   while not TopazDialogWaitDone(AWait) do begin
     Pool := NSAutoreleasePool.alloc.init;
     try
-      RunLoop.runMode_beforeDate(NSDefaultRunLoopMode,
-        NSDate.dateWithTimeIntervalSinceNow(0.05));
+      Event := App.nextEventMatchingMask_untilDate_inMode_dequeue(
+        NSAnyEventMask, NSDate.dateWithTimeIntervalSinceNow(0.05),
+        NSDefaultRunLoopMode, True);
+      if Assigned(Event) then
+        App.sendEvent(Event);
+      App.updateWindows;
     finally
       Pool.release;
     end;
@@ -209,8 +218,11 @@ begin
 end;
 
 function TopazDialogNSString(const AString: UnicodeString): NSString;
+var
+  UTF8Str: UTF8String;
 begin
-  Result := UnicodeStringToNSString(AString);
+  UTF8Str := UTF8Encode(AString);
+  Result := NSString.alloc.initWithUTF8String(PAnsiChar(UTF8Str)).autorelease;
 end;
 
 function TopazDialogPathURL(const APath: UnicodeString): NSURL;
@@ -219,28 +231,57 @@ begin
 end;
 
 procedure TopazDialogApplyOwnerAppearance(AWindow, AOwner: NSWindow;
-  out APrevious: NSAppearance);
+  out APrevious: NSAppearance); overload;
 begin
   APrevious := nil;
+
   if Assigned(AWindow) and Assigned(AOwner) then begin
     APrevious := AWindow.appearance.retain;
     AWindow.setAppearance(AOwner.appearance);
   end;
 end;
 
-procedure TopazDialogRestoreAppearance(AWindow: NSWindow;
-  APrevious: NSAppearance);
+procedure TopazDialogApplyOwnerAppearance(APanel: NSPanel; AOwner: NSWindow;
+  out APrevious: NSAppearance); overload;
 begin
-  if Assigned(AWindow) then AWindow.setAppearance(APrevious);
-  if Assigned(APrevious) then APrevious.release;
+  APrevious := nil;
+
+  if Assigned(APanel) and Assigned(AOwner) then begin
+    APrevious := APanel.appearance.retain;
+    APanel.setAppearance(AOwner.appearance);
+  end;
 end;
 
-procedure TopazModalButtonTarget.buttonPressed(sender: id);
+procedure TopazDialogRestoreAppearance(AWindow: NSWindow;
+  APrevious: NSAppearance); overload;
+begin
+  if Assigned(AWindow) then
+    AWindow.setAppearance(APrevious);
+  if Assigned(APrevious) then
+    APrevious.release;
+end;
+
+procedure TopazDialogRestoreAppearance(APanel: NSPanel;
+  APrevious: NSAppearance); overload;
+begin
+  if Assigned(APanel) then
+    APanel.setAppearance(APrevious);
+  if Assigned(APrevious) then
+    APrevious.release;
+end;
+
+procedure TTopazModalButtonTarget.buttonPressed(sender: id);
 var
   Response: NSInteger;
 begin
-  if not Assigned(Wait) then Exit;
-  if NSButton(sender).tag = 1 then Response := 1 else Response := 0;
+  if not Assigned(Wait) then
+    exit;
+
+  if NSButton(sender).tag = 1 then
+    Response := 1
+  else
+    Response := 0;
+
   if Assigned(Owner) then begin
     TTopazNSWindow(Owner).endSheet_returnCode(Panel, Response);
     Panel.orderOut(nil);
@@ -248,7 +289,7 @@ begin
     NSApplication.sharedApplication.stopModalWithCode(Response);
 end;
 
-procedure TopazPrintPanelTarget.printPanelDidEnd_returnCode_contextInfo(
+procedure TTopazPrintPanelTarget.printPanelDidEnd_returnCode_contextInfo(
   panel: NSPrintPanel; returnCode: NSInteger; contextInfo: Pointer);
 begin
   if Assigned(Wait) then begin
@@ -272,24 +313,35 @@ var
   I, J, K, N, StartAt: SizeInt;
   LabelText, Pattern, Extension: UnicodeString;
   AnyPattern: Boolean;
-  C: WideChar;
+  C: System.WideChar;
 begin
-  Result.FileTypes := NSMutableArray.array;
+  Result.FileTypes := NSMutableArray.array_;
   Result.HasFilter := AFilter <> '';
   Result.AllowAny := False;
-  if AFilter = '' then Exit;
+
+  if AFilter = '' then
+    exit;
+
   I := 1;
   N := Length(AFilter);
   while I <= N do begin
     StartAt := I;
-    while (I <= N) and (AFilter[I] <> '|') do Inc(I);
+
+    while (I <= N) and (AFilter[I] <> '|') do
+      Inc(I);
+
     if I > N then
       raise EArgumentException.Create('Filter must contain label|patterns pairs.');
+
     LabelText := Copy(AFilter, StartAt, I - StartAt);
     Inc(I);
     StartAt := I;
-    while (I <= N) and (AFilter[I] <> '|') do Inc(I);
+
+    while (I <= N) and (AFilter[I] <> '|') do
+      Inc(I);
+
     Pattern := Copy(AFilter, StartAt, I - StartAt);
+
     if (LabelText = '') or (Pattern = '') then
       raise EArgumentException.Create('Filter labels and patterns must not be empty.');
     if Pattern[Length(Pattern)] = ';' then
@@ -299,7 +351,9 @@ begin
     J := 1;
     while J <= Length(Pattern) do begin
       StartAt := J;
-      while (J <= Length(Pattern)) and (Pattern[J] <> ';') do Inc(J);
+      while (J <= Length(Pattern)) and (Pattern[J] <> ';') do
+        Inc(J);
+
       Extension := Copy(Pattern, StartAt, J - StartAt);
       if Extension = '*' then begin
         AnyPattern := True;
@@ -307,22 +361,22 @@ begin
       end else if Copy(Extension, 1, 2) = '*.' then begin
         Extension := Copy(Extension, 3, MaxInt);
         if (Extension = '') or (Extension[1] = '.') or
-           (Extension[Length(Extension)] = '.') or (Pos('..', Extension) > 0) then
-          raise EArgumentException.Create('Unsupported file filter pattern.');
+          (Extension[Length(Extension)] = '.') or (Pos('..', Extension) > 0) then
+            raise EArgumentException.Create('Unsupported file filter pattern.');
         for K := 1 to Length(Extension) do begin
           C := Extension[K];
-          if not (((C >= 'a') and (C <= 'z')) or
-                  ((C >= 'A') and (C <= 'Z')) or
-                  ((C >= '0') and (C <= '9')) or
-                  (C in ['.', '_', '+', '-'])) then
-            raise EArgumentException.Create('Unsupported file filter pattern.');
+          if not (((C >= 'a') and (C <= 'z')) or ((C >= 'A') and (C <= 'Z')) or
+            ((C >= '0') and (C <= '9')) or (C in ['.', '_', '+', '-'])) then
+              raise EArgumentException.Create('Unsupported file filter pattern.');
         end;
         Result.FileTypes.addObject(TopazDialogNSString(Extension));
       end else
         raise EArgumentException.Create('Only * and *.extension file filters are supported.');
       Inc(J);
     end;
-    if I <= N then Inc(I);
+
+    if I <= N then
+      Inc(I);
   end;
   if (N > 0) and (AFilter[N] = '|') then
     raise EArgumentException.Create('Filter must contain label|patterns pairs.');
@@ -383,6 +437,7 @@ begin
   if AOpenPanel then begin
     URLs := NSOpenPanel(APanel).URLs;
     SetLength(Result, URLs.count);
+
     for I := 0 to High(Result) do
       Result[I] := TopazDialogString(NSURL(URLs.objectAtIndex(I)).path);
   end else begin
@@ -414,10 +469,15 @@ begin
       Panel := NSOpenPanel.alloc.init
     else
       Panel := NSSavePanel.alloc.init;
+
     if not Assigned(Panel) then
       raise EInvalidOperation.Create('Could not create the native file dialog.');
+
     OwnerWindow := nil;
-    if Assigned(AOptions.Owner) then OwnerWindow := NSWindow(AOptions.Owner^.Base.Handle);
+
+    if Assigned(AOptions.Owner) then
+      OwnerWindow := NSWindow(AOptions.Owner^.Base.Handle);
+
     TopazDialogApplyOwnerAppearance(Panel, OwnerWindow, PreviousAppearance);
     Panel.setTitle(TopazDialogNSString(AOptions.Title));
     TopazConfigurePanelPath(Panel, AKind, AOptions);
@@ -428,6 +488,7 @@ begin
       NSOpenPanel(Panel).setCanChooseFiles(AKind = dkOpenFile);
       NSOpenPanel(Panel).setCanChooseDirectories(AKind in [dkOpenFolder, dkSaveFolder]);
       NSSavePanel(Panel).setCanCreateDirectories(AKind = dkSaveFolder);
+
       if AKind = dkSaveFolder then
         NSSavePanel(Panel).setPrompt(TopazDialogNSString('Choose'));
       if (AKind in [dkOpenFile]) and (AOptions.Filter <> '') then
@@ -450,17 +511,23 @@ begin
           NSSavePanel(Panel).setAllowedFileTypes(Filter.FileTypes);
       end;
     end;
+
     Response := TopazNSPanelResponse(Panel, OwnerWindow, OpenPanel);
+
     if Response = NSModalResponseOK then begin
       Result.Paths := TopazGetPanelPaths(Panel, OpenPanel);
+
       if Length(Result.Paths) = 0 then
         raise EInvalidOperation.Create('Native file dialog returned no selected path.');
+
       for Response := 0 to High(Result.Paths) do
         if Result.Paths[Response] = '' then
           raise EInvalidOperation.Create('Native file dialog returned an empty selected path.');
+
       if (AKind = dkSaveFile) and (AOptions.DefaultExtension <> '') and
-         (ExtractFileExt(Result.Paths[0]) = '') then
-        Result.Paths[0] := Result.Paths[0] + '.' + AOptions.DefaultExtension;
+        (ExtractFileExt(Result.Paths[0]) = '') then
+          Result.Paths[0] := Result.Paths[0] + '.' + AOptions.DefaultExtension;
+
       Result.Accepted := True;
       Result.Status := 'accepted';
     end else if Response <> 0 then
@@ -511,30 +578,44 @@ begin
   CloseButton := nil;
   CloseEnabled := False;
   PreviousAppearance := nil;
+
   try
     if not Assigned(Alert) then
       raise EInvalidOperation.Create('Could not create the native task dialog.');
+
     OwnerWindow := nil;
-    if Assigned(AOptions.Owner) then OwnerWindow := NSWindow(AOptions.Owner^.Base.Handle);
+
+    if Assigned(AOptions.Owner) then
+      OwnerWindow := NSWindow(AOptions.Owner^.Base.Handle);
+
     AlertWindow := Alert.window;
     CloseButton := AlertWindow.standardWindowButton(TOPAZ_NS_WINDOW_CLOSE_BUTTON);
     CloseEnabled := CloseButton.isEnabled;
-    if AOptions.CancelButton < 0 then CloseButton.setEnabled(False);
+
+    if AOptions.CancelButton < 0 then
+      CloseButton.setEnabled(False);
+
     TopazDialogApplyOwnerAppearance(AlertWindow, OwnerWindow, PreviousAppearance);
     Alert.setMessageText(TopazDialogNSString(AOptions.Title));
     Alert.setInformativeText(TopazDialogNSString(AOptions.Text + LineEnding + AOptions.Detail));
-    Alert.setAlertStyle(NSAlertStyleInformational);
+    Alert.setAlertStyle(NSInformationalAlertStyle);
+
     for I := 0 to High(AOptions.Buttons) do
       Alert.addButtonWithTitle(TopazDialogNSString(AOptions.Buttons[I]));
+
     Buttons := Alert.buttons;
+
     for I := 0 to High(AOptions.Buttons) do begin
       NSButton(Buttons.objectAtIndex(I)).setKeyEquivalent(TopazDialogNSString(''));
+
       if I = AOptions.DefaultButton then
         NSButton(Buttons.objectAtIndex(I)).setKeyEquivalent(TopazDialogUTF8Char(#13));
       if (I = AOptions.CancelButton) and (I <> AOptions.DefaultButton) then
         NSButton(Buttons.objectAtIndex(I)).setKeyEquivalent(TopazDialogUTF8Char(#27));
     end;
+
     Response := TopazRunAlert(Alert, OwnerWindow);
+
     if (Response >= NSAlertFirstButtonReturn) and
        (Response < NSAlertFirstButtonReturn + Length(AOptions.Buttons)) then begin
       Result.Button := Response - NSAlertFirstButtonReturn;
@@ -542,13 +623,18 @@ begin
       Result.Button := AOptions.CancelButton
     else
       raise EInvalidOperation.Create('Task dialog ended without a configured button.');
+
     Result.Accepted := Result.Button <> AOptions.CancelButton;
-    if Result.Accepted then Result.Status := 'accepted';
-    if not Result.Accepted then Result.Status := 'cancelled';
+
+    if Result.Accepted then
+      Result.Status := 'accepted';
+    if not Result.Accepted then
+      Result.Status := 'cancelled';
   finally
     if Assigned(AlertWindow) and Assigned(CloseButton) and
        (AOptions.CancelButton < 0) then
       CloseButton.setEnabled(CloseEnabled);
+
     TopazDialogRestoreAppearance(AlertWindow, PreviousAppearance);
     Alert.release;
     Pool.release;
@@ -572,15 +658,18 @@ begin
   try
     if not Assigned(Context) then
       raise EInvalidOperation.Create('Could not create the system authentication context.');
+
     if AOptions.AllowFallback then
       Policy := TOPAZ_LA_POLICY_DEVICE_OWNER_AUTHENTICATION
     else
       Policy := TOPAZ_LA_POLICY_BIOMETRICS;
+
     Error := nil;
     if not Context.canEvaluatePolicy_error(Policy, @Error) then begin
       Result.Status := 'unavailable';
-      Exit;
+      exit;
     end;
+
     TopazInitDialogWait(Wait);
     Block := nil;
     try
@@ -595,12 +684,10 @@ begin
         StatusCode := Wait.Error.code;
         if StatusCode = TOPAZ_LA_ERROR_AUTHENTICATION_FAILED then
           Result.Status := 'denied'
-        else if (StatusCode = -3) or
-                (StatusCode = TOPAZ_LA_ERROR_USER_CANCEL) or
-                (StatusCode = TOPAZ_LA_ERROR_SYSTEM_CANCEL) or
-                (StatusCode = TOPAZ_LA_ERROR_APP_CANCEL) then
-          Result.Status := 'cancelled'
-        else if StatusCode in [-5, -6, -7, -8, -10, -11] then
+        else if (StatusCode = -3) or (StatusCode = TOPAZ_LA_ERROR_USER_CANCEL) or
+          (StatusCode = TOPAZ_LA_ERROR_SYSTEM_CANCEL) or (StatusCode = TOPAZ_LA_ERROR_APP_CANCEL) then
+            Result.Status := 'cancelled'
+        else if (StatusCode <= -5) and (StatusCode >= -11) then
           Result.Status := 'unavailable'
         else
           raise EInvalidOperation.Create(TopazDialogString(Wait.Error.localizedDescription));
@@ -644,23 +731,30 @@ begin
   try
     SharedInfo := NSPrintInfo.sharedPrintInfo;
     PrintInfo := NSPrintInfo.alloc.initWithDictionary(SharedInfo.dictionary);
+
     if not Assigned(PrintInfo) then
       raise EInvalidOperation.Create('Could not create print settings.');
-    PrintInfo.setCopies(AOptions.Copies);
-    PrintInfo.setFirstPage(AOptions.FromPage);
-    PrintInfo.setLastPage(AOptions.ToPage);
+
+    PrintInfo.dictionary.setObject_forKey(NSNumber.numberWithInteger(AOptions.Copies).autorelease, NSPrintCopies);
+    PrintInfo.dictionary.setObject_forKey(NSNumber.numberWithInteger(AOptions.FromPage).autorelease, NSPrintFirstPage);
+    PrintInfo.dictionary.setObject_forKey(NSNumber.numberWithInteger(AOptions.ToPage).autorelease, NSPrintLastPage);
     Panel := NSPrintPanel.printPanel;
+
     if not Assigned(Panel) then
       raise EInvalidOperation.Create('Could not create the native print panel.');
+
     OwnerWindow := nil;
-    if Assigned(AOptions.Owner) then OwnerWindow := NSWindow(AOptions.Owner^.Base.Handle);
-    TopazDialogApplyOwnerAppearance(Panel, OwnerWindow, PreviousAppearance);
+    if Assigned(AOptions.Owner) then
+        OwnerWindow := NSWindow(AOptions.Owner^.Base.Handle);
+
     if Assigned(OwnerWindow) then begin
       TopazInitDialogWait(Wait);
       WaitInitialized := True;
       Target := TTopazPrintPanelTarget.alloc.init;
+
       if not Assigned(Target) then
         raise EInvalidOperation.Create('Could not create the print panel callback target.');
+
       Target.Wait := @Wait;
       TTopazNSPrintPanel(Panel).beginSheetWithPrintInfo_modalForWindow_delegate_didEndSelector_contextInfo(
         PrintInfo, OwnerWindow, Target, sel_registerName('printPanelDidEnd:returnCode:contextInfo:'),
@@ -670,23 +764,30 @@ begin
     end else
       Response := Panel.runModalWithPrintInfo(PrintInfo);
     if Response = NSModalResponseOK then begin
-      Result.Copies := PrintInfo.copies;
-      Result.FromPage := PrintInfo.firstPage;
-      Result.ToPage := PrintInfo.lastPage;
+      Result.Copies := NSNumber(PrintInfo.dictionary.objectForKey(NSPrintCopies)).longValue;
+      Result.FromPage := NSNumber(PrintInfo.dictionary.objectForKey(NSPrintFirstPage)).longValue;
+      Result.ToPage := NSNumber(PrintInfo.dictionary.objectForKey(NSPrintLastPage)).longValue;
+
       if not Assigned(PrintInfo.printer) then
         raise EInvalidOperation.Create('The print panel returned no printer.');
+
       Result.Printer := TopazDialogString(PrintInfo.printer.name);
+
       if Result.Printer = '' then
         raise EInvalidOperation.Create('The print panel returned an empty printer name.');
+
       Result.Accepted := True;
       Result.Status := 'accepted';
     end else if Response <> 0 then
       raise EInvalidOperation.CreateFmt('Print panel failed (response %d).', [Response]);
   finally
-    TopazDialogRestoreAppearance(Panel, PreviousAppearance);
-    if Assigned(Target) then Target.release;
-    if WaitInitialized then TopazReleaseDialogWait(Wait);
-    if Assigned(PrintInfo) then PrintInfo.release;
+    if Assigned(Target) then
+      Target.release;
+    if WaitInitialized then
+      TopazReleaseDialogWait(Wait);
+    if Assigned(PrintInfo) then
+      PrintInfo.release;
+
     Pool.release;
   end;
 end;
@@ -701,7 +802,7 @@ var
   OldCloseEnabled: Boolean;
   OldTitle: NSString;
   OldShowsAlpha: ObjCBOOL;
-  Content: NSView;
+  Content, OldAccessory: NSView;
   AcceptButton, CancelButton: NSButton;
   Target: TTopazModalButtonTarget;
   Wait: TTopazDialogWait;
@@ -729,11 +830,16 @@ begin
   OldColor := Panel.color.retain;
   OldTitle := Panel.title.retain;
   OldShowsAlpha := Panel.showsAlpha;
+  OldAccessory := Panel.accessoryView.retain;
+  Content := nil;
   OldCloseEnabled := Panel.standardWindowButton(TOPAZ_NS_WINDOW_CLOSE_BUTTON).isEnabled;
   PreviousAppearance := nil;
   try
     OwnerWindow := nil;
-    if Assigned(AOptions.Owner) then OwnerWindow := NSWindow(AOptions.Owner^.Base.Handle);
+
+    if Assigned(AOptions.Owner) then
+      OwnerWindow := NSWindow(AOptions.Owner^.Base.Handle);
+
     TopazDialogApplyOwnerAppearance(Panel, OwnerWindow, PreviousAppearance);
     Panel.setTitle(TopazDialogNSString(AOptions.Title));
     Panel.setShowsAlpha(True);
@@ -742,10 +848,10 @@ begin
       ((AOptions.Color shr 16) and $FF) / 255,
       ((AOptions.Color shr 8) and $FF) / 255,
       (AOptions.Color and $FF) / 255));
-    Panel.setFrame_display(NSMakeRect(OldFrame.origin.x, OldFrame.origin.y,
-      OldFrame.size.width, OldFrame.size.height + 44), True);
     Panel.standardWindowButton(TOPAZ_NS_WINDOW_CLOSE_BUTTON).setEnabled(False);
-    Content := Panel.contentView;
+    Content := NSView.alloc.initWithFrame(NSMakeRect(0, 0,
+      Panel.contentView.frame.size.width, 44));
+    Content.setAutoresizingMask(NSViewWidthSizable);
     AcceptButton := NSButton.alloc.initWithFrame(NSMakeRect(
       Content.frame.size.width - 178, 7, 80, 30));
     CancelButton := NSButton.alloc.initWithFrame(NSMakeRect(
@@ -759,8 +865,10 @@ begin
     TopazInitDialogWait(Wait);
     WaitInitialized := True;
     Target := TTopazModalButtonTarget.alloc.init;
+
     if not Assigned(Target) then
       raise EInvalidOperation.Create('Could not create the color panel callback target.');
+
     Target.Wait := @Wait;
     Target.Panel := Panel;
     Target.Owner := OwnerWindow;
@@ -770,6 +878,10 @@ begin
     CancelButton.setAction(sel_registerName('topazDialogButtonPressed:'));
     Content.addSubview(AcceptButton);
     Content.addSubview(CancelButton);
+    AcceptButton.setAutoresizingMask(NSViewMinXMargin);
+    CancelButton.setAutoresizingMask(NSViewMinXMargin);
+    Panel.setAccessoryView(Content);
+
     if Assigned(OwnerWindow) then begin
       CompletionBlock := TopazMakeDialogBlock(@Wait, @TopazDialogPanelCompletionInvoke);
       TTopazNSWindow(OwnerWindow).beginSheet_completionHandler(Panel,
@@ -780,8 +892,10 @@ begin
       Response := NSApplication.sharedApplication.runModalForWindow(Panel);
     if Response = 1 then begin
       SelectedColor := Panel.color.colorUsingColorSpaceName(NSCalibratedRGBColorSpace);
+
       if not Assigned(SelectedColor) then
         raise EInvalidOperation.Create('Could not read the selected color.');
+
       Red := SelectedColor.redComponent;
       Green := SelectedColor.greenComponent;
       Blue := SelectedColor.blueComponent;
@@ -794,22 +908,40 @@ begin
     end else if Response <> 0 then
       raise EInvalidOperation.CreateFmt('Color panel failed (response %d).', [Response]);
   finally
-    if Assigned(AcceptButton) then AcceptButton.removeFromSuperview;
-    if Assigned(CancelButton) then CancelButton.removeFromSuperview;
-    if Assigned(Target) then Target.release;
-    if Assigned(CompletionBlock) then TopazBlockRelease(CompletionBlock);
-    if WaitInitialized then TopazReleaseDialogWait(Wait);
-    if Assigned(AcceptButton) then AcceptButton.release;
-    if Assigned(CancelButton) then CancelButton.release;
+    if Assigned(AcceptButton) then
+      AcceptButton.removeFromSuperview;
+    if Assigned(CancelButton) then
+      CancelButton.removeFromSuperview;
+    if Assigned(Target) then
+      Target.release;
+    if Assigned(CompletionBlock) then
+      TopazBlockRelease(CompletionBlock);
+    if WaitInitialized then
+      TopazReleaseDialogWait(Wait);
+    if Assigned(AcceptButton) then
+      AcceptButton.release;
+    if Assigned(CancelButton) then
+      CancelButton.release;
+
+    Panel.setAccessoryView(OldAccessory);
+    if Assigned(Content) then
+      Content.release;
+    if Assigned(OldAccessory) then
+      OldAccessory.release;
     Panel.setFrame_display(OldFrame, True);
     Panel.setTitle(OldTitle);
     Panel.setShowsAlpha(OldShowsAlpha);
     Panel.orderOut(nil);
     Panel.standardWindowButton(TOPAZ_NS_WINDOW_CLOSE_BUTTON).setEnabled(OldCloseEnabled);
     TopazDialogRestoreAppearance(Panel, PreviousAppearance);
-    if not Result.Accepted then Panel.setColor(OldColor);
-    if Assigned(OldColor) then OldColor.release;
-    if Assigned(OldTitle) then OldTitle.release;
+
+    if not Result.Accepted then
+      Panel.setColor(OldColor);
+    if Assigned(OldColor) then
+      OldColor.release;
+    if Assigned(OldTitle) then
+      OldTitle.release;
+
     Pool.release;
   end;
 end;
@@ -824,7 +956,7 @@ var
   OldFont, SelectedFont: NSFont;
   OldTitle: NSString;
   OldCloseEnabled: Boolean;
-  Content: NSView;
+  Content, OldAccessory: NSView;
   AcceptButton, CancelButton: NSButton;
   Target: TTopazModalButtonTarget;
   Wait: TTopazDialogWait;
@@ -842,15 +974,22 @@ begin
   Result.Status := 'cancelled';
   Pool := NSAutoreleasePool.alloc.init;
   Panel := NSFontPanel.sharedFontPanel;
+
   if not Assigned(Panel) then begin
     Pool.release;
     raise EInvalidOperation.Create('Could not create the native font panel.');
   end;
+
   FontManager := NSFontManager.sharedFontManager;
-  OldFont := FontManager.selectedFont(False);
-  if Assigned(OldFont) then OldFont.retain;
+  OldFont := FontManager.selectedFont;
+
+  if Assigned(OldFont) then
+    OldFont.retain;
+
   OldFrame := Panel.frame;
   OldTitle := Panel.title.retain;
+  OldAccessory := Panel.accessoryView.retain;
+  Content := nil;
   OldCloseEnabled := Panel.standardWindowButton(TOPAZ_NS_WINDOW_CLOSE_BUTTON).isEnabled;
   PreviousAppearance := nil;
   Target := nil;
@@ -858,13 +997,18 @@ begin
   CancelButton := nil;
   CompletionBlock := nil;
   WaitInitialized := False;
+
   try
     OwnerWindow := nil;
-    if Assigned(AOptions.Owner) then OwnerWindow := NSWindow(AOptions.Owner^.Base.Handle);
+
+    if Assigned(AOptions.Owner) then
+      OwnerWindow := NSWindow(AOptions.Owner^.Base.Handle);
+
     TopazDialogApplyOwnerAppearance(Panel, OwnerWindow, PreviousAppearance);
     Panel.setTitle(TopazDialogNSString(AOptions.Title));
     SelectedFont := NSFont.fontWithName_size(TopazDialogNSString(AOptions.FontName),
       AOptions.FontSize);
+
     if not Assigned(SelectedFont) then
       raise EInvalidOperation.CreateFmt('The requested font "%s" is unavailable.',
         [AOptions.FontName]);
@@ -878,12 +1022,13 @@ begin
       SelectedFont := FontManager.convertFont_toNotHaveTrait(SelectedFont, NSItalicFontMask);
     if not Assigned(SelectedFont) then
       raise EInvalidOperation.Create('Could not initialize the selected font traits.');
+
     FontManager.setSelectedFont_isMultiple(SelectedFont, False);
     Panel.setPanelFont_isMultiple(SelectedFont, False);
-    Panel.setFrame_display(NSMakeRect(OldFrame.origin.x, OldFrame.origin.y,
-      OldFrame.size.width, OldFrame.size.height + 44), True);
     Panel.standardWindowButton(TOPAZ_NS_WINDOW_CLOSE_BUTTON).setEnabled(False);
-    Content := Panel.contentView;
+    Content := NSView.alloc.initWithFrame(NSMakeRect(0, 0,
+      Panel.contentView.frame.size.width, 44));
+    Content.setAutoresizingMask(NSViewWidthSizable);
     AcceptButton := NSButton.alloc.initWithFrame(NSMakeRect(
       Content.frame.size.width - 178, 7, 80, 30));
     CancelButton := NSButton.alloc.initWithFrame(NSMakeRect(
@@ -897,8 +1042,10 @@ begin
     TopazInitDialogWait(Wait);
     WaitInitialized := True;
     Target := TTopazModalButtonTarget.alloc.init;
+
     if not Assigned(Target) then
       raise EInvalidOperation.Create('Could not create the font panel callback target.');
+
     Target.Wait := @Wait;
     Target.Panel := Panel;
     Target.Owner := OwnerWindow;
@@ -908,6 +1055,10 @@ begin
     CancelButton.setAction(sel_registerName('topazDialogButtonPressed:'));
     Content.addSubview(AcceptButton);
     Content.addSubview(CancelButton);
+    AcceptButton.setAutoresizingMask(NSViewMinXMargin);
+    CancelButton.setAutoresizingMask(NSViewMinXMargin);
+    Panel.setAccessoryView(Content);
+
     if Assigned(OwnerWindow) then begin
       CompletionBlock := TopazMakeDialogBlock(@Wait, @TopazDialogPanelCompletionInvoke);
       TTopazNSWindow(OwnerWindow).beginSheet_completionHandler(Panel,
@@ -917,14 +1068,18 @@ begin
     end else
       Response := NSApplication.sharedApplication.runModalForWindow(Panel);
     if Response = 1 then begin
-      SelectedFont := FontManager.selectedFont(False);
+      SelectedFont := FontManager.selectedFont;
+
       if not Assigned(SelectedFont) then
         raise EInvalidOperation.Create('Could not read the selected font.');
+
       Traits := FontManager.traitsOfFont(SelectedFont);
       Result.FontName := TopazDialogString(SelectedFont.fontName);
       Result.FontSize := SelectedFont.pointSize;
+
       if (Result.FontName = '') or (Result.FontSize <= 0) then
         raise EInvalidOperation.Create('The font panel returned invalid font settings.');
+
       Result.Bold := (Traits and NSBoldFontMask) <> 0;
       Result.Italic := (Traits and NSItalicFontMask) <> 0;
       Result.Accepted := True;
@@ -932,26 +1087,42 @@ begin
     end else if Response <> 0 then
       raise EInvalidOperation.CreateFmt('Font panel failed (response %d).', [Response]);
   finally
-    if Assigned(AcceptButton) then AcceptButton.removeFromSuperview;
-    if Assigned(CancelButton) then CancelButton.removeFromSuperview;
-    if Assigned(Target) then Target.release;
-    if Assigned(CompletionBlock) then TopazBlockRelease(CompletionBlock);
-    if WaitInitialized then TopazReleaseDialogWait(Wait);
-    if Assigned(AcceptButton) then AcceptButton.release;
-    if Assigned(CancelButton) then CancelButton.release;
+    if Assigned(AcceptButton) then
+      AcceptButton.removeFromSuperview;
+    if Assigned(CancelButton) then
+      CancelButton.removeFromSuperview;
+    if Assigned(Target) then
+      Target.release;
+    if Assigned(CompletionBlock) then
+      TopazBlockRelease(CompletionBlock);
+    if WaitInitialized then
+      TopazReleaseDialogWait(Wait);
+    if Assigned(AcceptButton) then
+      AcceptButton.release;
+    if Assigned(CancelButton) then
+      CancelButton.release;
+
+    Panel.setAccessoryView(OldAccessory);
+    if Assigned(Content) then
+      Content.release;
+    if Assigned(OldAccessory) then
+      OldAccessory.release;
     Panel.setFrame_display(OldFrame, True);
     Panel.setTitle(OldTitle);
     Panel.orderOut(nil);
     Panel.standardWindowButton(TOPAZ_NS_WINDOW_CLOSE_BUTTON).setEnabled(OldCloseEnabled);
     TopazDialogRestoreAppearance(Panel, PreviousAppearance);
-    if not Result.Accepted then begin
-      if Assigned(OldFont) then begin
-        FontManager.setSelectedFont_isMultiple(OldFont, False);
-        Panel.setPanelFont_isMultiple(OldFont, False);
-      end;
+
+    if not Result.Accepted and Assigned(OldFont) then begin
+      FontManager.setSelectedFont_isMultiple(OldFont, False);
+      Panel.setPanelFont_isMultiple(OldFont, False);
     end;
-    if Assigned(OldFont) then OldFont.release;
-    if Assigned(OldTitle) then OldTitle.release;
+
+    if Assigned(OldFont) then
+      OldFont.release;
+    if Assigned(OldTitle) then
+      OldTitle.release;
+
     Pool.release;
   end;
 end;

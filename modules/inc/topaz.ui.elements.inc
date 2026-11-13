@@ -92,10 +92,13 @@ procedure PlatformElementsChanged(AWindow: PTopazUIWindow); forward;
 {$ifdef Windows}
 procedure Win32SyncNativeLayout(AWindow: PTopazUIWindow; AScrollOnly: Boolean = False;
   AGeometryOnly: Boolean = False); forward;
-procedure Win32QueueScroll(AWindow: PTopazUIWindow); forward;
+procedure Win32QueueScroll(AWindow: PTopazUIWindow;
+  AElement: PTopazUIElement = nil); forward;
 procedure Win32AnimateScroll(AElement: PTopazUIElement; ADeltaX, ADeltaY: Double); forward;
 procedure Win32PrepareTabLayout(AWindow: PTopazUIWindow); forward;
+procedure Win32FreeScrollbarOverlay(AElement: PTopazUIElement); forward;
 {$endif}
+procedure PlatformAnimateScrollbar(AElement: PTopazUIElement); forward;
 
 const
   TOPAZ_EVENT_NAMES: array[TTopazUIEventType] of UnicodeString = (
@@ -254,6 +257,63 @@ end;
 
 { TTopazUIElementStyle }
 
+procedure TTopazUIScrollbarAnimation.Reveal;
+begin
+  VisibleUntil := GetTickCount64 + 1000;
+end;
+
+function TTopazUIScrollbarAnimation.Advance(AHovered, APressed,
+  ANoAnimations: Boolean): Boolean;
+var
+  Now: QWord;
+  Step, TargetOpacity, TargetExpansion, OldOpacity, OldExpansion: Double;
+
+  function Approach(AValue, ATarget, AStep: Double): Double;
+  begin
+    if AValue < ATarget then Result := Math.Min(ATarget, AValue + AStep)
+    else Result := Math.Max(ATarget, AValue - AStep);
+  end;
+
+begin
+  Now := GetTickCount64;
+  if AHovered or APressed then Reveal;
+  TargetOpacity := Ord(Now < VisibleUntil);
+  TargetExpansion := Ord(AHovered or APressed);
+  OldOpacity := Opacity;
+  OldExpansion := Expansion;
+  if LastTick = 0 then Step := 16 else Step := Math.Min(50, Now - LastTick);
+  LastTick := Now;
+  if ANoAnimations then begin
+    Opacity := TargetOpacity;
+    Expansion := TargetExpansion;
+  end else begin
+    Opacity := Approach(Opacity, TargetOpacity, Step / 200);
+    Expansion := Approach(Expansion, TargetExpansion, Step / 120);
+  end;
+  Result := (Opacity <> OldOpacity) or (Expansion <> OldExpansion) or
+    (Opacity > 0) or (Now < VisibleUntil);
+end;
+
+procedure TTopazUIScrollbarStyle.Init;
+begin
+  Width := swAuto;
+  Pixels := 12;
+  AutoColor := True;
+  ThumbColor := $8A8A8AFF;
+  TrackColor := $F3F3F3F5;
+end;
+
+function TTopazUIScrollbarStyle.Thickness: Double;
+begin
+  case Width of
+    swAuto: Result := 12;
+    swThin: Result := 6;
+    swNone: Result := 0;
+  else
+    Result := Pixels;
+  end;
+end;
+
 procedure TTopazUIElementStyle.Init;
 begin
   Display := udBlock;
@@ -286,6 +346,7 @@ begin
   GridColumnSpan := 1;
   GridRowSpan := 1;
   Overflow := ovVisible;
+  Scrollbar.Init;
   ZIndex := 0;
   Opacity := 1;
   Shape.Fill.SetSolid(0);
@@ -333,6 +394,10 @@ begin
   ScrollHoverAxis := 0;
   ScrollDragAxis := 0;
   ScrollDragOffset := 0;
+  ScrollAnimation := Default(TTopazUIScrollbarAnimation);
+  {$ifdef windows}
+  ScrollbarOverlay := nil;
+  {$endif}
   ContentWidth := 0;
   ContentHeight := 0;
   Image := nil;
@@ -423,7 +488,7 @@ begin
         Style.Shape.Fill.SetSolid($F9F9F9FF);
         {$ENDIF}
         {$IFDEF DARWIN}
-        Base.Box.Padding := TTopazUIBoxPart.Create(16, TABVIEW_HEADER_HEIGHT + 6, 16, 14);
+        Base.Box.Padding := CocoaTabPadding;
         {$ELSE}
         Base.Box.Padding.Top := TABVIEW_HEADER_HEIGHT;
         {$ENDIF}
@@ -503,6 +568,9 @@ procedure TTopazUIElement.Done;
 var
   I: SizeInt;
 begin
+  {$ifdef windows}
+  Win32FreeScrollbarOverlay(@Self);
+  {$endif}
   if FFactoryOwned then begin
     if Assigned(FFactoryPrevious) then
       FFactoryPrevious^.FFactoryNext := FFactoryNext
@@ -638,7 +706,6 @@ begin
   end;
 end;
 
-
 procedure TTopazUIElement.Invalidate;
 var
   R: TTopazUIRect;
@@ -696,6 +763,9 @@ procedure TTopazUIElement.Detach;
 var
   I: SizeInt;
 begin
+  {$ifdef windows}
+  Win32FreeScrollbarOverlay(@Self);
+  {$endif}
   Properties.ScrollAnimating := False;
   for I := 0 to High(Children) do
     Children[I]^.Detach;
@@ -1825,9 +1895,10 @@ end;
 
 procedure RefreshScrolledElement(AElement: PTopazUIElement);
 begin
+  PlatformAnimateScrollbar(AElement);
   {$ifdef Windows}
   if Assigned(AElement^.Window) then
-    Win32QueueScroll(AElement^.Window);
+    Win32QueueScroll(AElement^.Window, AElement);
   {$else}
   SyncNativeTree(AElement);
   AElement^.Invalidate;
@@ -1930,40 +2001,135 @@ begin
   Result := -1;
 end;
 
+procedure ScrollbarGeometry(const ABounds: TTopazUIRect; AVertical: Boolean;
+  AContent, AViewport, AOffset: Double; out ATrack, AThumb: TTopazUIRect);
+var
+  Size, Length, ThumbLength, Position: Double;
+begin
+  ATrack := ABounds;
+  if AVertical then begin
+    Size := ABounds.Width;
+    Length := ABounds.Height;
+  end else begin
+    Size := ABounds.Height;
+    Length := ABounds.Width;
+  end;
+  Size := Math.Min(Size, Length / 2);
+  Length := Math.Max(0, Length - Size * 2);
+  ThumbLength := Math.Min(Length, Math.Max(Size * 3, Length * AViewport / Math.Max(1, AContent)));
+  Position := Size + (Length - ThumbLength) *
+    Math.Max(0, Math.Min(1, AOffset / Math.Max(1, AContent - AViewport)));
+  if AVertical then
+    AThumb := TTopazUIRect.Bounds(ABounds.Left + ABounds.Width / 4,
+      ABounds.Top + Position, ABounds.Width / 2, ThumbLength)
+  else
+    AThumb := TTopazUIRect.Bounds(ABounds.Left + Position,
+      ABounds.Top + ABounds.Height / 4, ThumbLength, ABounds.Height / 2);
+end;
+
+procedure DrawStyledScrollbar(var ACanvas: TTopazUIElementCanvas;
+  const AStyle: TTopazUIScrollbarStyle; const ATrack, AThumb: TTopazUIRect;
+  AVertical, AHovered, APressed: Boolean; AOpacity: Double = 1;
+  AExpansion: Double = 1);
+var
+  Brush: TTopazUIElementShapeBrush;
+  TrackColor, ThumbColor: TTopazUIColor;
+  Size, Center, Start, Finish: Double;
+  Thumb: TTopazUIRect;
+
+  function Fade(AColor: TTopazUIColor; AAlpha: Double): TTopazUIColor;
+  begin
+    Result := (AColor and $FFFFFF00) or
+      TTopazUIColor(Round((AColor and $FF) * Math.Max(0, Math.Min(1, AAlpha))));
+  end;
+begin
+  if (ATrack.Width <= 0) or (ATrack.Height <= 0) or (AOpacity <= 0) then exit;
+  TrackColor := AStyle.TrackColor;
+  ThumbColor := AStyle.ThumbColor;
+  if AStyle.AutoColor then begin
+    if Assigned(ACanvas.Window) and (weDark in ACanvas.Window^.Effects) then begin
+      TrackColor := $2C2C2CF5;
+      if APressed then ThumbColor := $FFFFFFCC
+      else if AHovered then ThumbColor := $FFFFFFB3
+      else ThumbColor := $FFFFFF99;
+    end else begin
+      TrackColor := $F3F3F3F5;
+      if APressed then ThumbColor := $00000099
+      else if AHovered then ThumbColor := $00000080
+      else ThumbColor := $00000073;
+    end;
+  end;
+  if AVertical then Size := ATrack.Width else Size := ATrack.Height;
+  Brush.SetSolid(Fade(TrackColor, AOpacity * AExpansion));
+  ACanvas.FillRoundRect(ATrack, Size / 2, Brush);
+  Thumb := AThumb;
+  if AVertical then begin
+    Center := (Thumb.Left + Thumb.Right) / 2;
+    Thumb.Left := Center - Size * (1 / 12 + AExpansion / 6);
+    Thumb.Right := Center + Size * (1 / 12 + AExpansion / 6);
+  end else begin
+    Center := (Thumb.Top + Thumb.Bottom) / 2;
+    Thumb.Top := Center - Size * (1 / 12 + AExpansion / 6);
+    Thumb.Bottom := Center + Size * (1 / 12 + AExpansion / 6);
+  end;
+  Brush.SetSolid(Fade(ThumbColor, AOpacity));
+  ACanvas.FillRoundRect(Thumb, Size / 4, Brush);
+  if AExpansion <= 0 then exit;
+  ThumbColor := Fade(ThumbColor, AOpacity * AExpansion);
+  if AVertical then begin
+    Center := (ATrack.Left + ATrack.Right) / 2;
+    Start := ATrack.Top + Size / 2;
+    Finish := ATrack.Bottom - Size / 2;
+    ACanvas.DrawLine(Center - Size / 6, Start + Size / 12,
+      Center, Start - Size / 12, ThumbColor, 1);
+    ACanvas.DrawLine(Center, Start - Size / 12,
+      Center + Size / 6, Start + Size / 12, ThumbColor, 1);
+    ACanvas.DrawLine(Center - Size / 6, Finish - Size / 12,
+      Center, Finish + Size / 12, ThumbColor, 1);
+    ACanvas.DrawLine(Center, Finish + Size / 12,
+      Center + Size / 6, Finish - Size / 12, ThumbColor, 1);
+  end else begin
+    Center := (ATrack.Top + ATrack.Bottom) / 2;
+    Start := ATrack.Left + Size / 2;
+    Finish := ATrack.Right - Size / 2;
+    ACanvas.DrawLine(Start + Size / 12, Center - Size / 6,
+      Start - Size / 12, Center, ThumbColor, 1);
+    ACanvas.DrawLine(Start - Size / 12, Center,
+      Start + Size / 12, Center + Size / 6, ThumbColor, 1);
+    ACanvas.DrawLine(Finish - Size / 12, Center - Size / 6,
+      Finish + Size / 12, Center, ThumbColor, 1);
+    ACanvas.DrawLine(Finish + Size / 12, Center,
+      Finish - Size / 12, Center + Size / 6, ThumbColor, 1);
+  end;
+end;
+
 function ElementScrollBar(E: PTopazUIElement; AVertical: Boolean;
   out ATrack, AThumb: TTopazUIRect): Boolean;
 var
-  W, H, TrackLength, ViewLength, ContentLength, Offset, ThumbLength, Position: Double;
+  W, H, Size, ViewLength, ContentLength, Offset: Double;
 begin
   Result := False;
   if not E^.Properties.ScrollBars or
     (E^.Properties.Style.Overflow <> ovScroll) then exit;
   W := E^.Base.Box.Width;
   H := E^.Base.Box.Height;
+  Size := E^.Properties.Style.Scrollbar.Thickness;
+  if Size <= 0 then exit;
   if AVertical then begin
     ViewLength := H;
     ContentLength := E^.Properties.ContentHeight;
     Offset := E^.Properties.ScrollY;
-    TrackLength := H;
-    if E^.Properties.ContentWidth > W then TrackLength -= 12;
-    ATrack := TTopazUIRect.Bounds(Math.Max(0, W - 12), 0, 12, TrackLength);
+    if E^.Properties.ContentWidth > W then H := Math.Max(0, H - Size);
+    ATrack := TTopazUIRect.Bounds(Math.Max(0, W - Size), 0, Math.Min(Size, W), H);
   end else begin
     ViewLength := W;
     ContentLength := E^.Properties.ContentWidth;
     Offset := E^.Properties.ScrollX;
-    TrackLength := W;
-    if E^.Properties.ContentHeight > H then TrackLength -= 12;
-    ATrack := TTopazUIRect.Bounds(0, Math.Max(0, H - 12), TrackLength, 12);
+    if E^.Properties.ContentHeight > H then W := Math.Max(0, W - Size);
+    ATrack := TTopazUIRect.Bounds(0, Math.Max(0, H - Size), W, Math.Min(Size, H));
   end;
-  TrackLength -= 24;
-  if (ContentLength <= ViewLength) or (TrackLength <= 0) then exit;
-  ThumbLength := Math.Min(TrackLength, Math.Max(40, TrackLength * ViewLength / ContentLength));
-  Position := 12 + (TrackLength - ThumbLength) *
-    Math.Max(0, Math.Min(1, Offset / (ContentLength - ViewLength)));
-  if AVertical then
-    AThumb := TTopazUIRect.Bounds(ATrack.Left + 3, Position, 6, ThumbLength)
-  else
-    AThumb := TTopazUIRect.Bounds(Position, ATrack.Top + 3, ThumbLength, 6);
+  if (ContentLength <= ViewLength) or (W <= 0) or (H <= 0) then exit;
+  ScrollbarGeometry(ATrack, AVertical, ContentLength, ViewLength, Offset, ATrack, AThumb);
   Result := True;
 end;
 
@@ -2138,50 +2304,8 @@ var
   I, Idx: SizeInt;
   Clip: Boolean;
   Handled: Boolean;
-  Track, Thumb: TTopazUIRect;
   Brush: TTopazUIElementShapeBrush;
   ChildDirty, ChildBounds: TTopazUIRect;
-
-  procedure PaintScrollBar(AVertical: Boolean; AAxis: Integer);
-  var
-    Expanded: Boolean;
-    Center: Double;
-    Color: TTopazUIColor;
-  begin
-    if not ElementScrollBar(@Self, AVertical, Track, Thumb) then exit;
-    Expanded := (Properties.ScrollHoverAxis = AAxis) or
-      (Properties.ScrollDragAxis = AAxis);
-    if Expanded then begin
-      Brush.SetSolid($F3F3F3F5);
-      Canvas.FillRoundRect(Track, 6, Brush);
-      Color := $5D5D5DFF;
-      if Properties.ScrollDragAxis = AAxis then Color := $404040FF;
-      if AVertical then begin
-        Center := (Track.Left + Track.Right) / 2;
-        Canvas.DrawLine(Center - 2, 7, Center, 5, Color, 1);
-        Canvas.DrawLine(Center, 5, Center + 2, 7, Color, 1);
-        Canvas.DrawLine(Center - 2, Track.Bottom - 7, Center, Track.Bottom - 5, Color, 1);
-        Canvas.DrawLine(Center, Track.Bottom - 5, Center + 2, Track.Bottom - 7, Color, 1);
-      end else begin
-        Center := (Track.Top + Track.Bottom) / 2;
-        Canvas.DrawLine(7, Center - 2, 5, Center, Color, 1);
-        Canvas.DrawLine(5, Center, 7, Center + 2, Color, 1);
-        Canvas.DrawLine(Track.Right - 7, Center - 2, Track.Right - 5, Center, Color, 1);
-        Canvas.DrawLine(Track.Right - 5, Center, Track.Right - 7, Center + 2, Color, 1);
-      end;
-    end else begin
-      Color := $8A8A8AFF;
-      if AVertical then begin
-        Thumb.Left += 2;
-        Thumb.Right -= 2;
-      end else begin
-        Thumb.Top += 2;
-        Thumb.Bottom -= 2;
-      end;
-    end;
-    Brush.SetSolid(Color);
-    Canvas.FillRoundRect(Thumb, 3, Brush);
-  end;
 begin
   if not Properties.Visible or (Properties.Style.Display = udNone) then
     exit;
@@ -2290,8 +2414,6 @@ begin
 
   Canvas.Restore;
 
-  PaintScrollBar(True, 1);
-  PaintScrollBar(False, 2);
 
   if Base.Handlers.Has('afterpaint') then begin
     Ev := TTopazUIEvent.Create(uieAfterPaint, @Self);
@@ -2312,6 +2434,7 @@ begin
   Result^.Init(AControl);
   Result^.FFactoryOwned := True;
   Result^.FFactoryNext := FirstFactoryElement;
+
   if Assigned(FirstFactoryElement) then
     FirstFactoryElement^.FFactoryPrevious := Result;
   FirstFactoryElement := Result;
@@ -2721,7 +2844,7 @@ end;
 
 procedure TTopazUIWindow.InvalidateElements;
 begin
-  InvalidateWindowRect(@Self, WindowClientRect(@Self));
+  PlatformElementsChanged(@Self);
 end;
 
 function TTopazUIWindow.HitTestElements(AX, AY: Double): PTopazUIElement;
@@ -2924,7 +3047,7 @@ var
   MaxScroll: Double;
   Origin: TPointF;
   Track, Thumb: TTopazUIRect;
-  Coordinate, Travel, Extent, NewOffset: Double;
+  Coordinate, Travel, Extent, NewOffset, ArrowSize: Double;
   Axis: Integer;
 
   procedure DragScrollBar(E: PTopazUIElement);
@@ -2938,16 +3061,18 @@ var
     if not ElementScrollBar(E, DragAxis = 1, Track, Thumb) then exit;
     if DragAxis = 1 then begin
       Coordinate := AEvent^.LocalPosition.Y - Origin.Y;
-      Travel := Track.Height - 24 - Thumb.Height;
+      ArrowSize := Math.Min(Track.Width, Track.Height / 2);
+      Travel := Track.Height - ArrowSize * 2 - Thumb.Height;
       Extent := E^.Properties.ContentHeight - E^.Base.Box.Height;
     end else begin
       Coordinate := AEvent^.LocalPosition.X - Origin.X;
-      Travel := Track.Width - 24 - Thumb.Width;
+      ArrowSize := Math.Min(Track.Height, Track.Width / 2);
+      Travel := Track.Width - ArrowSize * 2 - Thumb.Width;
       Extent := E^.Properties.ContentWidth - E^.Base.Box.Width;
     end;
     if Travel <= 0 then exit;
     NewOffset := Math.Max(0, Math.Min(Extent,
-      (Coordinate - 12 - E^.Properties.ScrollDragOffset) * Extent / Travel));
+      (Coordinate - ArrowSize - E^.Properties.ScrollDragOffset) * Extent / Travel));
     if DragAxis = 1 then begin
       if E^.Properties.ScrollY = NewOffset then exit;
       E^.Properties.ScrollY := NewOffset;
@@ -2990,14 +3115,16 @@ begin
           Extent := Hit^.Properties.ContentHeight - Hit^.Base.Box.Height;
           NewOffset := Hit^.Properties.ScrollY;
           Travel := Track.Height;
+          ArrowSize := Math.Min(Track.Width, Track.Height / 2);
         end else begin
           Coordinate := AEvent^.LocalPosition.X - Origin.X;
           Extent := Hit^.Properties.ContentWidth - Hit^.Base.Box.Width;
           NewOffset := Hit^.Properties.ScrollX;
           Travel := Track.Width;
+          ArrowSize := Math.Min(Track.Height, Track.Width / 2);
         end;
-        if (Coordinate < 12) or (Coordinate >= Travel - 12) then begin
-          if Coordinate < 12 then NewOffset -= 40 else NewOffset += 40;
+        if (Coordinate < ArrowSize) or (Coordinate >= Travel - ArrowSize) then begin
+          if Coordinate < ArrowSize then NewOffset -= 40 else NewOffset += 40;
           NewOffset := Math.Max(0, Math.Min(Extent, NewOffset));
           Hit^.Properties.ScrollAnimating := False;
           if Axis = 1 then Hit^.Properties.ScrollY := NewOffset
@@ -3020,6 +3147,7 @@ begin
             Hit^.Properties.ScrollDragOffset := Thumb.Width / 2;
         end;
         PressedElement := Hit;
+        PlatformAnimateScrollbar(Hit);
         Hit^.Invalidate;
         DragScrollBar(Hit);
         exit(True);
@@ -3063,6 +3191,7 @@ begin
           Axis := 2;
         if Hit^.Properties.ScrollHoverAxis <> Axis then begin
           Hit^.Properties.ScrollHoverAxis := Axis;
+          PlatformAnimateScrollbar(Hit);
           Hit^.Invalidate;
         end;
       end;

@@ -5323,10 +5323,10 @@ type
     function SetEffect(effect: IDCompositionEffect): HRESULT; stdcall;
     function SetBitmapInterpolationMode(interpolationMode: TDCOMPOSITION_BITMAP_INTERPOLATION_MODE): HRESULT; stdcall;
     function SetBorderMode(borderMode: TDCOMPOSITION_BORDER_MODE): HRESULT; stdcall;
-    function SetClip(rect: TD2D_RECT_F): HRESULT; stdcall;
     function SetClip(clip: IDCompositionClip): HRESULT; stdcall;
+    function SetClip(constref rect: TD2D_RECT_F): HRESULT; stdcall;
     function SetContent(content: IUnknown): HRESULT; stdcall;
-    function AddVisual(visual: IDCompositionVisual; insertAbove: boolean;
+    function AddVisual(visual: IDCompositionVisual; insertAbove: BOOL;
         referenceVisual: IDCompositionVisual): HRESULT; stdcall;
     function RemoveVisual(visual: IDCompositionVisual): HRESULT; stdcall;
     function RemoveAllVisuals(): HRESULT; stdcall;
@@ -7540,162 +7540,217 @@ type
 
   { TTopazWin32DXContext }
 
+  PTopazWin32DXContext = ^TTopazWin32DXContext;
+
   TTopazWin32DXContext = record
   public
     WindowHandle: THandle;
     WindowData: PTopazUIWindow;
     D2DContext: ID2D1DeviceContext;
-    SwapChain: IDXGISwapChain1;
+    Surface: IDCompositionVirtualSurface;
     DCompTarget: IDCompositionTarget;
     DCompVisual: IDCompositionVisual2;
+    DCompParent: IDCompositionVisual2;
     D2DTarget: ID2D1Bitmap1;
     BufferWidth, BufferHeight: SizeInt;
+    PaintRect: TRect;
+    PendingRect: TRect;
+    PaintPending: Boolean;
+    PaintTransform: TD2D1_MATRIX_3X2_F;
+    Painting: Boolean;
+    PreviousPainter: PTopazWin32DXContext;
     InteractiveResize: Boolean;
-    ResizePrepared: Boolean;
   public
-    procedure Init(const AHWND: THandle);
+    procedure Init(const AHWND: THandle; const AParent: IDCompositionVisual2 = nil);
     procedure Done;
 
     procedure Resize(AWidth, AHeight: SizeInt);
-    procedure BeginPaint;
+    procedure Invalidate(const ARect: TRect; AErase: Boolean = False);
+    function BeginPaint(const ADirty: TRect; AFullPaint: Boolean): Boolean;
     procedure EndPaint;
   end;
 
+var
+  ActiveCompositionPainter: PTopazWin32DXContext = nil;
+
 { TTopazWin32DXContext }
 
-procedure TTopazWin32DXContext.Init(const AHWND: THandle);
+procedure TTopazWin32DXContext.Init(const AHWND: THandle; const AParent: IDCompositionVisual2);
 var
   WRect: TRect;
-  Desc: TDXGI_SWAP_CHAIN_DESC1;
+  Dpi: Single;
 begin
   WindowHandle := AHWND;
   WindowData := TopazApplication^.FindWindow(AHWND);
 
-  GetClientRect(WindowHandle, WRect{%H-});
+  if not GetClientRect(WindowHandle, WRect{%H-}) then RaiseLastOSError;
+  OleCheck(GlobalDCompositionDevice.CreateVirtualSurface(
+    Math.Max(1, WRect.Width), Math.Max(1, WRect.Height),
+    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, Surface));
+  OleCheck(GlobalD2DDevice.CreateDeviceContext(
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2DContext));
+  Dpi := GetDpiForWindow(WindowHandle);
+  D2DContext.SetDpi(Dpi, Dpi);
 
-  FillChar(Desc{%H-}, SizeOf(Desc), 0);
-  Desc.Width := WRect.Width;
-  Desc.Height := WRect.Height;
-  Desc.Format := DXGI_FORMAT_B8G8R8A8_UNORM;
-  Desc.BufferUsage := DXGI_USAGE_RENDER_TARGET_OUTPUT;
-  Desc.BufferCount := 2;
-  desc.SampleDesc.Count := 1;
-  Desc.SwapEffect := DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
-  Desc.AlphaMode := DXGI_ALPHA_MODE_PREMULTIPLIED;
-
-  GlobalDXGIFactory.CreateSwapChainForComposition(
-    GlobalD3D11Device, @Desc, nil, SwapChain
-  );
-
-  GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2DContext);
-
-  OleCheck(GlobalDCompositionDevice.CreateTargetForHwnd(WindowHandle, True, DCompTarget));
   OleCheck(GlobalDCompositionDevice.CreateVisual(DCompVisual));
 
-  OleCheck(DCompVisual.SetContent(SwapChain));
-  OleCheck(DCompTarget.SetRoot(DCompVisual));
+  OleCheck(DCompVisual.SetContent(Surface));
+  DCompParent := AParent;
+  if Assigned(DCompParent) then
+    OleCheck(DCompParent.AddVisual(DCompVisual, True, nil))
+  else begin
+    OleCheck(GlobalDCompositionDevice.CreateTargetForHwnd(WindowHandle, True, DCompTarget));
+    OleCheck(DCompTarget.SetRoot(DCompVisual));
+  end;
 
   Resize(WRect.Width, WRect.Height);
-  OleCheck(GlobalDCompositionDevice.Commit);
+  if not Assigned(ActiveCompositionPainter) then OleCheck(GlobalDCompositionDevice.Commit);
 end;
 
 procedure TTopazWin32DXContext.Done;
 begin
+  if Assigned(DCompParent) then begin
+    OleCheck(DCompParent.RemoveVisual(DCompVisual));
+    DCompParent := nil;
+    if not Assigned(ActiveCompositionPainter) then OleCheck(GlobalDCompositionDevice.Commit);
+  end;
   WindowHandle := 0;
   WindowData := nil;
-  SwapChain := nil;
+  if Assigned(D2DContext) then
+    D2DContext.SetTarget(nil);
+  Surface := nil;
   DCompTarget := nil;
   DCompVisual := nil;
   D2DTarget := nil;
   D2DContext := nil;
   BufferWidth := 0;
   BufferHeight := 0;
+  Painting := False;
+  PaintPending := False;
   InteractiveResize := False;
-  ResizePrepared := False;
 end;
 
 procedure TTopazWin32DXContext.Resize(AWidth, AHeight: SizeInt);
-var
-  Surface: IDXGISurface;
-  BProps: TD2D1_BITMAP_PROPERTIES1;
 begin
-  if (AWidth <= 0) or (AHeight <= 0) or not Assigned(D2DContext) then
+  if (AWidth <= 0) or (AHeight <= 0) or not Assigned(Surface) then
     exit;
 
-  if InteractiveResize then begin
-    if AWidth <= BufferWidth then
-      AWidth := BufferWidth
-    else
-      AWidth := ((AWidth + 127) div 128) * 128;
-    if AHeight <= BufferHeight then
-      AHeight := BufferHeight
-    else
-      AHeight := ((AHeight + 127) div 128) * 128;
-  end;
-
-  if Assigned(D2DTarget) and (BufferWidth = AWidth) and (BufferHeight = AHeight) then
+  if (BufferWidth = AWidth) and (BufferHeight = AHeight) then
     exit;
 
-  D2DContext.SetTarget(nil);
-  D2DTarget := nil;
-  OleCheck(SwapChain.ResizeBuffers(0, AWidth, AHeight, DXGI_FORMAT_UNKNOWN, 0));
-  OleCheck(SwapChain.GetBuffer(0, IDXGISurface, Surface));
-
-  FillChar(BProps{%H-}, SizeOf(BProps), 0);
-  BProps.bitmapOptions := D2D1_BITMAP_OPTIONS_TARGET_CANNOT_DRAW;
-  with BProps.pixelFormat do begin
-    format := DXGI_FORMAT_B8G8R8A8_UNORM;
-    alphaMode := D2D1_ALPHA_MODE_PREMULTIPLIED;
-  end;
-  BProps.dpiX := GetDpiForWindow(WindowHandle);
-  BProps.dpiY := BProps.dpiX;
-
-  OleCheck(D2DContext.CreateBitmapFromDxgiSurface(Surface, BProps, D2DTarget));
+  OleCheck(Surface.Resize(AWidth, AHeight));
   BufferWidth := AWidth;
   BufferHeight := AHeight;
 end;
 
-procedure TTopazWin32DXContext.BeginPaint;
+procedure TTopazWin32DXContext.Invalidate(const ARect: TRect; AErase: Boolean);
+var
+  Client, Damage: TRect;
+begin
+  if not GetClientRect(WindowHandle, Client) then RaiseLastOSError;
+  if not IntersectRect(Damage, ARect, Client) then exit;
+  if PaintPending then UnionRect(PendingRect, PendingRect, Damage)
+  else PendingRect := Damage;
+  PaintPending := True;
+  if not InvalidateRect(WindowHandle, @Damage, AErase) then RaiseLastOSError;
+end;
+
+function TTopazWin32DXContext.BeginPaint(const ADirty: TRect;
+  AFullPaint: Boolean): Boolean;
 var
   Client: TRect;
   DpiX, DpiY: Single;
   Clip: TD2D1_RECT_F;
+  DrawSurface: IDXGISurface;
+  Offset: TPoint;
+  BProps: TD2D1_BITMAP_PROPERTIES1;
 begin
-  if not Assigned(D2DContext) then
-    exit;
+  Result := False;
+  if Painting then
+    raise EInvalidOperation.Create('A composition surface is already being painted.');
 
   if not GetClientRect(WindowHandle, Client) then
     RaiseLastOSError;
+  if IsRectEmpty(Client) then exit;
+  AFullPaint := AFullPaint or (BufferWidth <> Client.Width) or
+    (BufferHeight <> Client.Height);
   Resize(Client.Width, Client.Height);
-  D2DContext.SetTarget(D2DTarget);
+  if AFullPaint then PaintRect := Client
+  else if not IntersectRect(PaintRect, ADirty, Client) then exit;
+
+  PreviousPainter := ActiveCompositionPainter;
+  // Paint callbacks can enter another window; the device allows only one active draw.
+  if Assigned(PreviousPainter) then OleCheck(PreviousPainter^.Surface.SuspendDraw);
+  try
+    OleCheck(Surface.BeginDraw(@PaintRect, IDXGISurface, DrawSurface, @Offset));
+    try
+      D2DContext.GetDpi(DpiX, DpiY);
+      FillChar(BProps{%H-}, SizeOf(BProps), 0);
+      BProps.bitmapOptions := D2D1_BITMAP_OPTIONS_TARGET_CANNOT_DRAW;
+      BProps.pixelFormat.format := DXGI_FORMAT_B8G8R8A8_UNORM;
+      BProps.pixelFormat.alphaMode := D2D1_ALPHA_MODE_PREMULTIPLIED;
+      BProps.dpiX := DpiX;
+      BProps.dpiY := DpiY;
+      OleCheck(D2DContext.CreateBitmapFromDxgiSurface(DrawSurface, BProps, D2DTarget));
+      D2DContext.SetTarget(D2DTarget);
+    except
+      D2DContext.SetTarget(nil);
+      D2DTarget := nil;
+      OleCheck(Surface.EndDraw);
+      raise;
+    end;
+  except
+    if Assigned(PreviousPainter) then OleCheck(PreviousPainter^.Surface.ResumeDraw);
+    PreviousPainter := nil;
+    raise;
+  end;
+
+  ActiveCompositionPainter := @Self;
+  // DirectComposition may place this update inside a shared texture atlas.
+  PaintTransform.Identity;
+  PaintTransform._31 := (Offset.X - PaintRect.Left) * 96 / DpiX;
+  PaintTransform._32 := (Offset.Y - PaintRect.Top) * 96 / DpiY;
+  D2DContext.SetTransform(PaintTransform);
   D2DContext.BeginDraw();
-  D2DContext.GetDpi(DpiX, DpiY);
-  Clip := TD2D1_RECT_F.Create(0, 0, Client.Width * 96 / DpiX,
-    Client.Height * 96 / DpiY);
+  Clip := TD2D1_RECT_F.Create(PaintRect.Left * 96 / DpiX,
+    PaintRect.Top * 96 / DpiY, PaintRect.Right * 96 / DpiX,
+    PaintRect.Bottom * 96 / DpiY);
   D2DContext.PushAxisAlignedClip(Clip, D2D1_ANTIALIAS_MODE_ALIASED);
-  D2DContext.Clear(TopazColorToD2DColor(WindowData^.Color));
+  if Assigned(WindowData) then D2DContext.Clear(TopazColorToD2DColor(WindowData^.Color))
+  else D2DContext.Clear(ColorF(0, 0, 0, 0));
+  Painting := True;
+  Result := True;
 end;
 
 procedure TTopazWin32DXContext.EndPaint;
 var
-  SyncInterval: UINT;
+  DrawResult, SurfaceResult, ResumeResult: HRESULT;
 begin
-  if not Assigned(SwapChain) or not Assigned(D2DContext) then
-    exit;
+  if not Painting then
+    raise EInvalidOperation.Create('No composition surface paint is active.');
 
   D2DContext.PopAxisAlignedClip;
-  OleCheck(D2DContext.EndDraw());
-  SyncInterval := 0;
-  if not InteractiveResize and Assigned(WindowData) and Assigned(WindowData^.Application) and
-    (Length(WindowData^.Application^.Windows) > 0) and
-    (WindowHandle = WindowData^.Application^.Windows[0]^.Base.Handle) then
-    SyncInterval := 1;
-  OleCheck(SwapChain.Present(SyncInterval, 0));
+  DrawResult := D2DContext.EndDraw();
+  D2DContext.SetTarget(nil);
+  D2DTarget := nil;
+  SurfaceResult := Surface.EndDraw();
+  Painting := False;
+  ActiveCompositionPainter := PreviousPainter;
+  PreviousPainter := nil;
+  ResumeResult := S_OK;
+  if Assigned(ActiveCompositionPainter) then
+    ResumeResult := ActiveCompositionPainter^.Surface.ResumeDraw();
+  OleCheck(DrawResult);
+  OleCheck(SurfaceResult);
+  OleCheck(ResumeResult);
+  if not Assigned(ActiveCompositionPainter) then
+    OleCheck(GlobalDCompositionDevice.Commit);
 end;
 
 const
   WIN_CLICK_TIMER_ID = $CC0CC0CC;
   WIN_SCROLL_TIMER_ID = $CC0CC0CD;
+  WIN_SCROLLBAR_TIMER_ID = $CC0CC0CE;
 
   MONITOR_DEFAULTTONULL = 0;
   MONITOR_DEFAULTTOPRIMARY = 1;
@@ -7751,7 +7806,6 @@ const
     WS_OVERLAPPED or WS_BORDER or WS_CAPTION,
     WS_POPUP
   );
-  // Keep the redirection surface for GDI-based child controls.
   TOPAZ_WND_BORDER_EX_STYLE_BASE = 0;
   TOPAZ_WND_BORDER_EX_STYLES_MASK = WS_EX_DLGMODALFRAME or WS_EX_WINDOWEDGE or WS_EX_TOOLWINDOW;
   TOPAZ_WND_BORDER_EX_STYLES: array[TTopazUIWindowBorderStyle] of DWORD = (
@@ -7841,6 +7895,7 @@ type
     LayoutPending: Boolean;
     ScrollPending: Boolean;
     CompositionPending: Boolean;
+    PaintInProgress: Boolean;
     TaskIDs: array of PtrUInt;
   public
     procedure Init;
@@ -7857,6 +7912,7 @@ begin
   LayoutPending := False;
   ScrollPending := False;
   CompositionPending := False;
+  PaintInProgress := False;
   TaskIDs := nil;
 end;
 
@@ -7925,28 +7981,6 @@ begin
   end;
 end;
 
-procedure Win32PrepareResize(AWindow: PTopazUIWindow);
-var
-  DX: ^TTopazWin32DXContext;
-  Monitor: HMONITOR;
-  Info: TMonitorInfo;
-begin
-  DX := @PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.DXContext;
-  if not DX^.InteractiveResize or DX^.ResizePrepared then
-    exit;
-  if Assigned(MonitorFromWindow) and Assigned(GetMonitorInfo) then begin
-    Monitor := MonitorFromWindow(AWindow^.Base.Handle, MONITOR_DEFAULTTONEAREST);
-    if Monitor = 0 then
-      RaiseLastOSError;
-    FillChar(Info, SizeOf(Info), 0);
-    Info.cbSize := SizeOf(Info);
-    if not GetMonitorInfo(Monitor, @Info) then
-      RaiseLastOSError;
-    DX^.Resize(Info.rcMonitor.Width, Info.rcMonitor.Height);
-  end;
-  DX^.ResizePrepared := True;
-end;
-
 procedure Win32FlushWindowLayout(AWindow: PTopazUIWindow);
 begin
   if PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.LayoutPending then begin
@@ -7959,12 +7993,68 @@ begin
   end;
 end;
 
-procedure Win32QueueScroll(AWindow: PTopazUIWindow);
+procedure Win32QueueScroll(AWindow: PTopazUIWindow; AElement: PTopazUIElement);
 begin
   if not AWindow^.Base.Initialized or not Assigned(AWindow^.Base.Metadata) then exit;
   PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollPending := True;
-  if not InvalidateRect(AWindow^.Base.Handle, nil, False) then
+  if Assigned(AElement) then
+    InvalidateWindowRect(AWindow, AElement^.AbsoluteBounds.Inflate(2, 2))
+  else
+    AWindow^.InvalidateElements;
+end;
+
+procedure PlatformAnimateScrollbar(AElement: PTopazUIElement);
+var
+  Track, Thumb: TTopazUIRect;
+begin
+  if not Assigned(AElement^.Window) then exit;
+  if not ElementScrollBar(AElement, True, Track, Thumb) and
+    not ElementScrollBar(AElement, False, Track, Thumb) then exit;
+  AElement^.Properties.ScrollAnimation.Reveal;
+  if SetTimer(AElement^.Window^.Base.Handle, WIN_SCROLLBAR_TIMER_ID, 16, nil) = 0 then
     RaiseLastOSError;
+end;
+
+procedure Win32AdvanceScrollbars(AWindow: PTopazUIWindow);
+var
+  Active, Changed: Boolean;
+  I: SizeInt;
+  Mouse: TPoint;
+  X, Y: Double;
+
+  procedure Walk(E: PTopazUIElement);
+  var
+    J: SizeInt;
+    Origin: TPointF;
+    Track, Thumb: TTopazUIRect;
+    OldOpacity, OldExpansion: Double;
+  begin
+    if E^.Properties.ScrollHoverAxis <> 0 then begin
+      Origin := E^.AbsoluteOrigin;
+      if not ElementScrollBar(E, E^.Properties.ScrollHoverAxis = 1, Track, Thumb) or
+        not Track.Contains(X - Origin.X, Y - Origin.Y) then
+        E^.Properties.ScrollHoverAxis := 0;
+    end;
+    OldOpacity := E^.Properties.ScrollAnimation.Opacity;
+    OldExpansion := E^.Properties.ScrollAnimation.Expansion;
+    if E^.Properties.ScrollAnimation.Advance(
+      E^.Properties.ScrollHoverAxis <> 0, E^.Properties.ScrollDragAxis <> 0,
+      weNoAnimations in AWindow^.Effects) then begin
+      Active := True;
+    end;
+    Changed := Changed or (OldOpacity <> E^.Properties.ScrollAnimation.Opacity) or
+      (OldExpansion <> E^.Properties.ScrollAnimation.Expansion);
+    for J := 0 to High(E^.Children) do Walk(E^.Children[J]);
+  end;
+begin
+  if not GetCursorPos(Mouse) or not ScreenToClient(AWindow^.Base.Handle, Mouse) then RaiseLastOSError;
+  X := Mouse.X * 96 / AWindow^.PPI;
+  Y := Mouse.Y * 96 / AWindow^.PPI;
+  Active := False;
+  Changed := False;
+  for I := 0 to High(AWindow^.Elements) do Walk(AWindow^.Elements[I]);
+  if Changed then Win32SyncScrollbarOverlays(AWindow);
+  if not Active then KillTimer(AWindow^.Base.Handle, WIN_SCROLLBAR_TIMER_ID);
 end;
 
 procedure Win32AnimateScroll(AElement: PTopazUIElement; ADeltaX, ADeltaY: Double);
@@ -7997,13 +8087,14 @@ begin
     ScrollTargetY := TargetY;
     ScrollStarted := GetTickCount64;
     ScrollAnimating := True;
+    PlatformAnimateScrollbar(AElement);
   end;
 end;
 
 procedure Win32AdvanceScroll(AWindow: PTopazUIWindow);
 var
   Now: QWord;
-  Active, Changed: Boolean;
+  Active: Boolean;
   I: SizeInt;
 
   procedure Walk(E: PTopazUIElement);
@@ -8032,7 +8123,7 @@ var
           ScrollX := ScrollStartX + (ScrollTargetX - ScrollStartX) * Weight;
           ScrollY := ScrollStartY + (ScrollTargetY - ScrollStartY) * Weight;
           ScrollAnimating := Progress < 1;
-          Changed := True;
+          Win32QueueScroll(AWindow, E);
           Active := Active or ScrollAnimating;
         end;
       end;
@@ -8042,10 +8133,10 @@ var
 begin
   Now := GetTickCount64;
   Active := False;
-  Changed := False;
-  for I := 0 to High(AWindow^.Elements) do Walk(AWindow^.Elements[I]);
-  if Changed then Win32QueueScroll(AWindow);
-  if not Active then KillTimer(AWindow^.Base.Handle, WIN_SCROLL_TIMER_ID);
+  for I := 0 to High(AWindow^.Elements) do
+    Walk(AWindow^.Elements[I]);
+  if not Active then
+    KillTimer(AWindow^.Base.Handle, WIN_SCROLL_TIMER_ID);
 end;
 
 function Win32SignedWord(AValue: Word): Integer; inline;
@@ -8073,6 +8164,7 @@ var
   EventEx: TTopazUIEvent;
   FullExit: Boolean = False;
   CompositionNeeded: Boolean;
+  Damage: TRect;
   GsInfo: GESTUREINFO;
   ParentHWND: HWND;
   TiPointersCount: UINT32 = 100;
@@ -8245,24 +8337,42 @@ begin
         Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, -(Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * 40), 0);
     end;
     WM_PAINT: if Assigned(Self) then begin
-      CompositionNeeded := PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ScrollPending;
-      Win32FlushWindowLayout(Self);
-      CompositionNeeded := CompositionNeeded or
-        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.CompositionPending;
-      HD := BeginPaint(AHandle, PStruct{%H-});
+      if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PaintInProgress then
+        exit(0);
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PaintInProgress := True;
       try
-        if IsRectEmpty(PStruct.rcPaint) and not CompositionNeeded then exit(0);
-        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.CompositionPending := False;
-        Win32PaintScrolledControls(Self);
-        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.BeginPaint;
+        CompositionNeeded := PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ScrollPending;
+        Win32FlushWindowLayout(Self);
+        CompositionNeeded := CompositionNeeded or
+          PTopazWin32WindowMetadata(Self^.Base.Metadata)^.CompositionPending;
+        HD := BeginPaint(AHandle, PStruct{%H-});
         try
-          Self^.Base.SendEvent(TTopazUIEvent.Create(uiePaint, Self));
-          Win32PaintElements(Self);
+          if IsRectEmpty(PStruct.rcPaint) and not CompositionNeeded and
+            not PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.PaintPending then
+            exit(0);
+          PTopazWin32WindowMetadata(Self^.Base.Metadata)^.CompositionPending := False;
+          Win32PaintScrolledControls(Self);
+          Damage := PStruct.rcPaint;
+          with PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext do begin
+            if PaintPending then begin
+              UnionRect(Damage, Damage, PendingRect);
+              PaintPending := False;
+            end;
+          end;
+          if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.BeginPaint(
+            Damage, CompositionNeeded and IsRectEmpty(Damage)) then begin
+            try
+              Self^.Base.SendEvent(TTopazUIEvent.Create(uiePaint, Self));
+              Win32PaintElements(Self);
+            finally
+              PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.EndPaint;
+            end;
+          end;
         finally
-          PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.EndPaint;
+          EndPaint(AHandle, PStruct);
         end;
       finally
-        EndPaint(AHandle, PStruct);
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PaintInProgress := False;
       end;
 
       exit(0);
@@ -8370,7 +8480,6 @@ begin
     end;
     WM_ENTERSIZEMOVE: if Assigned(Self) then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize := True;
-      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.ResizePrepared := False;
     end;
     WM_EXITSIZEMOVE: if Assigned(Self) then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize := False;
@@ -8378,7 +8487,6 @@ begin
       InvalidateRect(AHandle, nil, False);
     end;
     WM_SIZING: if Assigned(Self) then begin
-      Win32PrepareResize(Self);
       EventEx := TTopazUIEvent.Create(uieResizing, Self);
       EventEx.Dimensions := TPoint.Create(Self^.Base.Box.Width, Self^.Base.Box.Height);
       Self^.Base.SendEvent(EventEx);
@@ -8419,6 +8527,10 @@ begin
 
     end;
     WM_TIMER: begin
+      if (AWParam = WIN_SCROLLBAR_TIMER_ID) and Assigned(Self) then begin
+        Win32AdvanceScrollbars(Self);
+        exit(0);
+      end;
       if (AWParam = WIN_SCROLL_TIMER_ID) and Assigned(Self) then begin
         Win32AdvanceScroll(Self);
         exit(0);
@@ -8538,10 +8650,15 @@ begin
       Self^.LayoutElements;
     end;
     WM_WINDOWPOSCHANGED: begin
-      if Assigned(Self) and Assigned(PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext) then
-        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext.SetDpi(Self^.PPI, Self^.PPI);
-
-      InvalidateRect(AHandle, nil, False);
+      if Assigned(Self) and Self^.Base.Initialized then begin
+        if (PWindowPos(ALParam)^.flags and SWP_NOSIZE) = 0 then begin
+          if Assigned(PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext) then
+            PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext.SetDpi(Self^.PPI, Self^.PPI);
+          InvalidateRect(AHandle, nil, False);
+        end;
+        if (PWindowPos(ALParam)^.flags and (SWP_SHOWWINDOW or SWP_HIDEWINDOW)) <> 0 then
+          Win32SyncScrollbarOverlays(Self);
+      end;
     end;
 
 
@@ -8587,11 +8704,13 @@ var
   ID: QWord;
 begin
   Result := (ParamCount > 0) and (ParamStr(1) = '--topaz-gui-task');
+
   if not Result then
     exit;
   if (ParamCount <> 3) or not TryStrToQWord(ParamStr(3), ID) or
     (ID = 0) or (ID > High(PtrUInt)) then
-    raise EArgumentException.Create('Invalid Topaz application task command.');
+      raise EArgumentException.Create('Invalid Topaz application task command.');
+
   Target := FindWindowW(TOPAZ_TASK_WINDOW_CLASS, PWideChar(UTF8Decode(ParamStr(2))));
   if Target = 0 then
     raise EInvalidOperation.Create('The Topaz application is no longer running.');
@@ -8868,10 +8987,15 @@ begin
 
   DestroyWindow(Base.Handle);
   Base.Handle := 0;
-  if IconHandle <> nil then DestroyIcon(HICON(PtrUInt(IconHandle)));
+
+  if IconHandle <> nil then
+    DestroyIcon(HICON(PtrUInt(IconHandle)));
   IconHandle := nil;
-  if IconImage <> nil then IconImage.ReleaseReference;
+
+  if IconImage <> nil then
+    IconImage.ReleaseReference;
   IconImage := nil;
+
   PTopazWin32WindowMetadata(Base.Metadata)^.Done;
   Dispose(PTopazWin32WindowMetadata(Base.Metadata));
   Base.Metadata := nil;
