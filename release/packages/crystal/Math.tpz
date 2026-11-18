@@ -1,0 +1,45 @@
+module Math;
+
+type of
+
+  CustomPoint = feature
+    use Data: array of Double;
+
+    public method Distance(AOther: auto): Double;
+      if Self.Data.Size() <> AOther.Data.Size() then 
+        exit 0;
+
+      for var i := 0..Self.Data.Size()-1 do 
+        Result += (Self.Data[i] - AOther.Data[i]) ** 2;
+
+      Result := Result ** 0.5;
+    end;
+  end;
+
+  Point = component(CustomPoint)
+    private var Data: array of Double;
+
+    constructor();
+      Self.Data := [0.0, 0.0];
+    end;
+
+    constructor New((X, Y): Double);
+      Self.Data := [X, Y];
+    end;
+
+    property X: Double get Self.Data[0] set Self.Data[0] := value;
+    property Y: Double get Self.Data[1] set Self.Data[1] := value;
+  end;
+
+  Rect = component
+    public var Left, Top, Right, Bottom: Double;
+
+    constructor New((Left, Top, Right, Bottom): Double);
+      Self.Left := Left;
+      Self.Top := Top;
+      Self.Right := Right;
+      Self.Bottom := Bottom;
+    end;
+  end;
+
+end;

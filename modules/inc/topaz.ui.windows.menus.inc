@@ -1,7 +1,10 @@
-{ Win32: main menu and popup menus built on HMENU }
+{ Win32: main menu and popup menus built on HMENU, ribbon }
 
 type
   PTopazWin32MenuDrawing = ^TTopazWin32MenuDrawing;
+
+  { TTopazWin32MenuDrawing }
+
   TTopazWin32MenuDrawing = record
     Caption: UnicodeString;
     Bitmap: HBITMAP;
@@ -10,12 +13,16 @@ type
     Font: HFONT;
   end;
 
+  { TTopazWin32MenuCommand }
+
   TTopazWin32MenuCommand = record
     Item: PTopazUIContextMenuItem;
     Value: Integer;
   end;
 
   PTopazWin32MenuMeta = ^TTopazWin32MenuMeta;
+
+  { TTopazWin32MenuMeta }
 
   TTopazWin32MenuMeta = record
     Menu: HMENU;

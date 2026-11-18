@@ -1891,7 +1891,8 @@ procedure Win32UpdateNativeTheme(E: PTopazUIElement);
       for J := 0 to High(E^.Children) do Walk(E^.Children[J]);
     end;
   begin
-    for I := 0 to High(AWindow^.Elements) do Walk(AWindow^.Elements[I]);
+    for I := 0 to High(AWindow^.Elements) do
+      Walk(AWindow^.Elements[I]);
   end;
 
 function Win32DrawComboItem(AParam: LPARAM): Boolean; forward;

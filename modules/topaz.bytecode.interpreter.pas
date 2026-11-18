@@ -957,8 +957,8 @@ type
     FGetter: TTopazXFunctionOverload;
     FSetter: TTopazXFunctionOverload;
     FResizeFunction, FFillFunction, FGetFunction, FClearFunction,
-      FAddFunction, FInsertFunction, FRemoveFunction, FDeleteFunction:
-      TTopazXFunction;
+    FAddFunction, FInsertFunction, FRemoveFunction, FDeleteFunction,
+    FSizeFunction: TTopazXFunction;
   public
     constructor Create(AArrayType: TTopazXType); reintroduce;
     destructor Destroy; override;
@@ -1351,6 +1351,7 @@ type
     function AddField(AField: TTopazXTypeComponentField): Boolean;
     function AddFeature(AFeature: TTopazXTypeFeature): Boolean;
 
+    function DefaultValue: TTopazXObject; override;
     function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
@@ -2380,7 +2381,7 @@ var
     TopazXHashMessage, TopazXHashException, TopazXHashLength,
     TopazXHashCount, TopazXHashResize, TopazXHashFill, TopazXHashGet,
     TopazXHashClear, TopazXHashAdd, TopazXHashInsert, TopazXHashRemove,
-      TopazXHashDelete: UInt32;
+    TopazXHashDelete, TopazXHashSize: UInt32;
 
 threadvar
     TopazInbuiltRunState: PTopazXVirtualMachineRunState;
@@ -7090,6 +7091,7 @@ begin
     FGetter.Free;
   if Assigned(FSetter) then
     FSetter.Free;
+
   FreeAndNil(FResizeFunction);
   FreeAndNil(FFillFunction);
   FreeAndNil(FGetFunction);
@@ -7098,6 +7100,7 @@ begin
   FreeAndNil(FInsertFunction);
   FreeAndNil(FRemoveFunction);
   FreeAndNil(FDeleteFunction);
+  FreeAndNil(FSizeFunction);
 
   inherited Destroy;
 end;
@@ -7220,8 +7223,10 @@ var
   Typ: TTopazXType;
 begin
   Typ := AObject.Typ.WithoutAlias;
+
   if not (Typ is TTopazXTypeInteger) then
     raise ETopazRuntimeError.Create(recIncompatibileTypes, ['integer']);
+
   Result := TTopazXTypeInteger(Typ).AsLongInteger(AObject);
 end;
 
@@ -7234,11 +7239,13 @@ var
 begin
   Result := False;
   AResult := nil;
+
   if not (Length(AArguments) in [2, 3]) then
     exit;
 
   ArrayType := TTopazXTypeArray(AArguments[0].Typ.WithoutAlias);
   ArrayData := TTopazXTypeArrayData(AArguments[0].TypData);
+
   if NormalizeArrayIndex(ArrayArgumentAsInteger(AArguments[1]), ArrayData.Size,
       False, Index) then
     AResult := ArrayData.GetElement(Index)
@@ -7246,6 +7253,7 @@ begin
     AResult := AArguments[2]
   else
     AResult := ArrayType.ArrayType.DefaultValue;
+
   Result := Assigned(AResult);
 end;
 
@@ -7256,11 +7264,15 @@ var
 begin
   Result := False;
   AResult := nil;
+
   if Length(AArguments) <> 2 then
     exit;
+
   NewSize := ArrayArgumentAsInteger(AArguments[1]);
+
   if (NewSize < 0) or (NewSize > High(SizeInt)) then
     raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
   TTopazXTypeArrayData(AArguments[0].TypData).Resize(NewSize);
   Result := True;
 end;
@@ -7317,6 +7329,7 @@ function ArrayClear(AVM: TTopazVirtualMachineBase;
 begin
   Result := Length(AArguments) = 1;
   AResult := nil;
+
   if Result then
     TTopazXTypeArrayData(AArguments[0].TypData).Clear;
 end;
@@ -7329,17 +7342,21 @@ var
 begin
   Result := False;
   AResult := nil;
+
   if Length(AArguments) <> 2 then
     exit;
+
   ArrayType := TTopazXTypeArray(AArguments[0].Typ.WithoutAlias);
   TTopazXTypeArrayData(AArguments[0].TypData).CheckMutable;
   Value := AArguments[1];
+
   if Value.Typ.CompatibileWith(ArrayType.ArrayType) <> tclExact then begin
     if not Value.PerformCast(ArrayType.ArrayType, CastValue) then
       exit;
     Value := CastValue;
     Value.Collector := TTopazXVirtualMachine(AVM).GC;
   end;
+
   TTopazXTypeArrayData(AArguments[0].TypData).Add(Value);
   Result := True;
 end;
@@ -7354,20 +7371,26 @@ var
 begin
   Result := False;
   AResult := nil;
+
   if Length(AArguments) <> 3 then
     exit;
+
   ArrayType := TTopazXTypeArray(AArguments[0].Typ.WithoutAlias);
   ArrayData := TTopazXTypeArrayData(AArguments[0].TypData);
+
   if not NormalizeArrayIndex(ArrayArgumentAsInteger(AArguments[1]), ArrayData.Size,
       True, Index) then
     raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
   Value := AArguments[2];
+
   if Value.Typ.CompatibileWith(ArrayType.ArrayType) <> tclExact then begin
     if not Value.PerformCast(ArrayType.ArrayType, CastValue) then
       exit;
     Value := CastValue;
     Value.Collector := TTopazXVirtualMachine(AVM).GC;
   end;
+
   ArrayData.Insert(Index, Value);
   Result := True;
 end;
@@ -7380,12 +7403,15 @@ var
 begin
   Result := False;
   AResult := nil;
+
   if Length(AArguments) <> 2 then
     exit;
+
   ArrayData := TTopazXTypeArrayData(AArguments[0].TypData);
-  if not NormalizeArrayIndex(ArrayArgumentAsInteger(AArguments[1]), ArrayData.Size,
-      False, Index) then
+
+  if not NormalizeArrayIndex(ArrayArgumentAsInteger(AArguments[1]), ArrayData.Size, False, Index) then
     raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
   ArrayData.Remove(Index);
   Result := True;
 end;
@@ -7398,15 +7424,36 @@ var
 begin
   Result := False;
   AResult := nil;
+
   if Length(AArguments) <> 3 then
     exit;
+
   ArrayData := TTopazXTypeArrayData(AArguments[0].TypData);
+
   if not NormalizeArrayIndex(ArrayArgumentAsInteger(AArguments[1]), ArrayData.Size,
       False, FirstIndex) or
      not NormalizeArrayIndex(ArrayArgumentAsInteger(AArguments[2]), ArrayData.Size,
       False, LastIndex) or (FirstIndex > LastIndex) then
     raise ETopazRuntimeError.Create(recInvalidOperation, []);
+
   ArrayData.Delete(FirstIndex, LastIndex);
+  Result := True;
+end;
+
+function ArraySize(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  ArrayData: TTopazXTypeArrayData;
+  FirstIndex, LastIndex: SizeInt;
+begin
+  Result := False;
+  AResult := nil;
+
+  if Length(AArguments) <> 1 then
+    exit;
+
+  ArrayData := TTopazXTypeArrayData(AArguments[0].TypData);
+  AResult := TTopazXObject(AVM.CreateObjectLongNatural(ArrayData.Size));
   Result := True;
 end;
 
@@ -7421,10 +7468,12 @@ begin
   Proto := Default(TTopazFunctionPrototype);
   Proto.ReturnXType := AReturnType;
   Proto.Flags := [fpfInbuilt, fpfMethod, fpfPublic];
+
   for I := 0 to High(AParamNames) do
     Proto.AddParam(AParamNames[I],
       TTopazFunctionPrototypeParamProperty.Create(Pointer(AParamTypes[I]),
         prfConst));
+
   Proto.UpdateHash;
   Result := TTopazXFunctionInbuiltOverload.Create(ACallback, AName);
   Result.Prototype := Proto;
@@ -7483,6 +7532,7 @@ begin
     ['INDEX'], [IntegerType]);
   FDeleteFunction := CreateArrayMethod('DELETE', @ArrayDelete, nil,
     ['START', 'END'], [IntegerType, IntegerType]);
+  FSizeFunction := CreateArrayMethod('SIZE', @ArraySize, FVM.BasicTypeByKind(okQWord), [], []);
 end;
 
 function TTopazXTypeArray.DefaultValue: TTopazXObject;
@@ -7561,6 +7611,7 @@ begin
     Obj.Collector := FVM.GC;
     CArrDt.Add(Obj);
   end;
+
   CArrDt.Frozen := SArrDt.Frozen;
 end;
 
@@ -7573,23 +7624,25 @@ function TTopazXTypeArray.GetMember(ABase: TTopazXObject;
   const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 begin
   if ANameHash = TopazXHashResize then
-    Result := FResizeFunction.OverloadsObject(FVM)
-  else if ANameHash = TopazXHashFill then
-    Result := FFillFunction.OverloadsObject(FVM)
-  else if ANameHash = TopazXHashGet then
-    Result := FGetFunction.OverloadsObject(FVM)
-  else if ANameHash = TopazXHashClear then
-    Result := FClearFunction.OverloadsObject(FVM)
-  else if ANameHash = TopazXHashAdd then
-    Result := FAddFunction.OverloadsObject(FVM)
-  else if ANameHash = TopazXHashInsert then
-    Result := FInsertFunction.OverloadsObject(FVM)
-  else if ANameHash = TopazXHashRemove then
-    Result := FRemoveFunction.OverloadsObject(FVM)
-  else if ANameHash = TopazXHashDelete then
-    Result := FDeleteFunction.OverloadsObject(FVM)
-  else
-    Result := inherited GetMember(ABase, ANameHash, AState);
+    exit(FResizeFunction.OverloadsObject(FVM));
+  if ANameHash = TopazXHashFill then
+    exit(FFillFunction.OverloadsObject(FVM));
+  if ANameHash = TopazXHashGet then
+    exit(FGetFunction.OverloadsObject(FVM));
+  if ANameHash = TopazXHashClear then
+    exit(FClearFunction.OverloadsObject(FVM));
+  if ANameHash = TopazXHashAdd then
+    exit(FAddFunction.OverloadsObject(FVM));
+  if ANameHash = TopazXHashInsert then
+    exit(FInsertFunction.OverloadsObject(FVM));
+  if ANameHash = TopazXHashRemove then
+    exit(FRemoveFunction.OverloadsObject(FVM));
+  if ANameHash = TopazXHashDelete then
+    exit(FDeleteFunction.OverloadsObject(FVM));
+  if ANameHash = TopazXHashSize then
+    exit(FSizeFunction.OverloadsObject(FVM));
+
+  Result := inherited GetMember(ABase, ANameHash, AState);
 end;
 
 function TTopazXTypeArray.GetPropertyIndexer(ABase: TTopazXObject; AGetter:
@@ -9174,16 +9227,19 @@ begin
       on E: Exception do begin
         Result := False;
         FVM.FLastError.Occured := True;
+
         if E is ETopazError then
           FVM.FLastError.Message := 'UI handler failed: ' + ETopazError(E).ToString
         else
           FVM.FLastError.Message := 'UI handler failed: ' + E.Message;
+
         ErrorMessage := FVM.FLastError.Message;
         ErrorClass := UTF8Decode(E.ClassName);
         FVM.FLastError.Code := Ord(recFunctionCall);
         FVM.FLastError.Kind := ETopazRuntimeError;
       end;
     end;
+
     if (ErrorMessage <> '') and IsTopazApplicationInitialized then
       if TopazApplication^.ReportError(ErrorMessage, 'UI callback', ErrorClass) then
         FVM.FLastError := PreviousError;
@@ -9200,6 +9256,7 @@ end;
 constructor TTopazXTypeRecordData.Create(AObject: TTopazXObject);
 begin
   inherited Create(AObject);
+
   ActiveField := -1;
   OwnsStorage := True;
   SetLength(ManagedFields,
@@ -9219,6 +9276,7 @@ begin
   TTopazXTypeRecordData(Result).ActiveField := ActiveField;
   TTopazXTypeRecordData(Result).OwnsStorage := True;
   TTopazXTypeRecordData(Result).ManagedFields := Copy(ManagedFields);
+
   for I := Low(ManagedFields) to High(ManagedFields) do
     if Assigned(ManagedFields[I]) then
       ANewHost.AddChild(ManagedFields[I]);
@@ -10211,6 +10269,11 @@ begin
 
   FFeatures.Add(AFeature);
   Result := True;
+end;
+
+function TTopazXTypeComponent.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(FVM, Self);
 end;
 
 function TTopazXTypeComponent.CompatibileWith(const AType: TTopazXType
@@ -11927,8 +11990,11 @@ begin
 
   NameHash := Hash(Name);
   if not FindOnly(NameHash, Result) then begin
-    Module := TTopazXModule.Create(AVM, '', ACurrentNamespace);
-    AVM.FModules[Hash(ACurrentNamespace)] := Module;
+    if not AVM.FModules.FindOnly(Hash(ACurrentNamespace), Module) then begin
+      Module := TTopazXModule.Create(AVM, '', ACurrentNamespace);
+      AVM.FModules[Hash(ACurrentNamespace)] := Module;
+    end else
+      Module.FAliasHash := Hash(ACurrentNamespace);
     Result := TTopazXNamespace.Create(NameHash, Module);
     Add(NameHash, Result);
   end;
@@ -12424,7 +12490,7 @@ begin
       exit;
     end;
     if Frame.IsFunction and not Frame.IsClosure then
-      Break;
+      break;
     Frame := Frame.Parent;
   end;
 
@@ -15835,153 +15901,160 @@ var
   end;
 
 begin
-  // The first task can start while its caller is still executing this code.
   EnterInstructionLock;
   InitialLockHeld := True;
   CurrentXModule := nil;
+
   try
-  RunState := TTopazXVirtualMachineRunState.Create(AFileName, ASource, ACode, AEmitter, FGC);
-  try
-    if AIsMain then
-      FMainThreadRunState := @RunState;
-
-    TopazStackTrace.Push(Self, @RunState);
-
-    RunState.IsAsync := AIsAsync;
-    RunState.AsyncTask := AAsyncTask;
-    if AIsAsync then
-      RunState.CurrentModule := AModuleID
-    else
-      RunState.CurrentModule := Hash(AFileName);
-
-    if not Modules.FindOnly(RunState.CurrentModule, CurrentXModule) then begin
-      CurrentXModule := TTopazXModule.Create(Self, AFileName, '');
-      Modules[RunState.CurrentModule] := CurrentXModule;
-    end;
-
-    if Assigned(ASF) then
-      AddCustomStackFrames(ASF)
-    else
-      RunState.StackFrames.Add(CurrentXModule.MainFrame);
-
-    RunState.CurentStackFrame := RunState.StackFrames.Count - 1;
-    if AIsAsync then
-      RunState.GeneratorStackFrame := RunState.CurentStackFrame;
-
-    with RunState.ActiveStackFrame.Chunk do begin
-      RuntimeCode := RunState.Code;
-      RuntimePos := 0;
-    end;
-
-    Executed := False;
-    Finished := False;
-    InInstruction := False;
-    LockHeld := True;
-    InitialLockHeld := False;
-    BatchCount := 0;
+    RunState := TTopazXVirtualMachineRunState.Create(AFileName, ASource, ACode, AEmitter, FGC);
     try
-      repeat
-        try
-          while RunState.Position < Length(RunState.Code) do begin
-            if BatchCount >= LOCK_BATCH then begin
-              ReleaseBatchLock;
-              SyncInstructionLock;
-            end;
-
-            if RunState.Code[RunState.Position].HasBreakpoint then begin
-              if Assigned(FOnBreakpoint) then
-                DoCustomBreakpoint
-              else
-                DoGlobalBreakpoint;
-            end;
-
-            OldPosition := RunState.Position;
-            Opcode := RunState.Code[OldPosition].Instruction;
-            InInstruction := True;
-            case Opcode of
-              viJump:
-                RunState.Position := RunState.Code[OldPosition].Source.Immediate - 1;
-              viJumpF:
-                if not RunState.Registers.C then
-                  RunState.Position := RunState.Code[OldPosition].Source.Immediate - 1;
-              viJumpT:
-                if RunState.Registers.C then
-                  RunState.Position := RunState.Code[OldPosition].Source.Immediate - 1;
-              viAdd, viSub, viLt, viGt, viEq:
-                if not TryFastIntegerOp(OldPosition) then
-                  InstructionMethods[Opcode](RunState);
-            else
-              InstructionMethods[Opcode](RunState);
-            end;
-
-            if RunState.PendingException then begin
-              PendingObject := RunState.PendingExceptionObject;
-              ClearPendingException(RunState);
-              if not DispatchException(RunState, PendingObject) then begin
-                InInstruction := False;
-                raise ETopazRaisedException.Create(PendingObject,
-                  GetExceptionMessage(PendingObject));
-              end;
-            end;
-            InInstruction := False;
-            Executed := True;
-
-            Inc(RunState.Position);
-            RunState.ControlTransferred := False;
-            Inc(BatchCount);
-
-            {$ifdef Darwin}
-            if IsTopazApplicationInitialized then
-              TopazApplication^.UpdateEvents;
-            {$endif}
-
-            if (Opcode in [viCall, viMapCall]) or
-               ((Opcode in [viJump, viJumpF, viJumpT, viJumpNil]) and
-                (RunState.Position <= OldPosition)) then
-              Checkpoint;
-          end;
-          Finished := True;
-        except
-          on E: Exception do begin
-            if not InInstruction then
-              raise;
-            InInstruction := False;
-            if not HandleRuntimeException(RunState, E) then
-              raise;
-            Inc(RunState.Position);
-            RunState.ControlTransferred := False;
-          end;
-        end;
-      until Finished;
-    finally
-      ReleaseBatchLock;
-    end;
-
-    if Executed then
-      CheckGarbageCollection;
-  finally
-    EnterInstructionLock;
-    try
-      InstructionMethods[viCSl](RunState);
-
       if AIsMain then
-        FMainThreadRunState := nil;
+        FMainThreadRunState := @RunState;
 
-      TopazStackTrace.Pop;
+      TopazStackTrace.Push(Self, @RunState);
 
+      RunState.IsAsync := AIsAsync;
+      RunState.AsyncTask := AAsyncTask;
+      if AIsAsync or (AModuleID <> 0) then
+        RunState.CurrentModule := AModuleID
+      else
+        RunState.CurrentModule := Hash(AFileName);
+
+      if not Modules.FindOnly(RunState.CurrentModule, CurrentXModule) then begin
+        CurrentXModule := TTopazXModule.Create(Self, AFileName, '');
+        Modules[RunState.CurrentModule] := CurrentXModule;
+      end;
+
+      if Assigned(ASF) then
+        AddCustomStackFrames(ASF)
+      else
+        RunState.StackFrames.Add(CurrentXModule.MainFrame);
+
+      RunState.CurentStackFrame := RunState.StackFrames.Count - 1;
       if AIsAsync then
-        ConsoleFlushFast;
+        RunState.GeneratorStackFrame := RunState.CurentStackFrame;
 
-      RunState.Finalize;
+      with RunState.ActiveStackFrame.Chunk do begin
+        RuntimeCode := RunState.Code;
+        RuntimePos := 0;
+      end;
 
-      if Assigned(CurrentXModule) and Assigned(RunState.StackFrames) and
-        (RunState.StackFrames.Count > 0) and
-        (RunState.StackFrames[0] = CurrentXModule.MainFrame) then
-        RunState.StackFrames[0] := nil;
+      Executed := False;
+      Finished := False;
+      InInstruction := False;
+      LockHeld := True;
+      InitialLockHeld := False;
+      BatchCount := 0;
+      try
+        repeat
+          try
+            while RunState.Position < Length(RunState.Code) do begin
+              if BatchCount >= LOCK_BATCH then begin
+                ReleaseBatchLock;
+                SyncInstructionLock;
+              end;
+
+              if RunState.Code[RunState.Position].HasBreakpoint then begin
+                if Assigned(FOnBreakpoint) then
+                  DoCustomBreakpoint
+                else
+                  DoGlobalBreakpoint;
+              end;
+
+              OldPosition := RunState.Position;
+              Opcode := RunState.Code[OldPosition].Instruction;
+              InInstruction := True;
+
+              case Opcode of
+                viJump:
+                  RunState.Position := RunState.Code[OldPosition].Source.Immediate - 1;
+                viJumpF:
+                  if not RunState.Registers.C then
+                    RunState.Position := RunState.Code[OldPosition].Source.Immediate - 1;
+                viJumpT:
+                  if RunState.Registers.C then
+                    RunState.Position := RunState.Code[OldPosition].Source.Immediate - 1;
+                viAdd, viSub, viLt, viGt, viEq:
+                  if not TryFastIntegerOp(OldPosition) then
+                    InstructionMethods[Opcode](RunState);
+                else
+                  InstructionMethods[Opcode](RunState);
+              end;
+
+              if RunState.PendingException then begin
+                PendingObject := RunState.PendingExceptionObject;
+                ClearPendingException(RunState);
+
+                if not DispatchException(RunState, PendingObject) then begin
+                  InInstruction := False;
+                  raise ETopazRaisedException.Create(PendingObject,
+                    GetExceptionMessage(PendingObject));
+                end;
+              end;
+
+              InInstruction := False;
+              Executed := True;
+
+              Inc(RunState.Position);
+              RunState.ControlTransferred := False;
+              Inc(BatchCount);
+
+              {$ifdef Darwin}
+              if IsTopazApplicationInitialized then
+                TopazApplication^.UpdateEvents;
+              {$endif}
+
+              if (Opcode in [viCall, viMapCall]) or
+                 ((Opcode in [viJump, viJumpF, viJumpT, viJumpNil]) and
+                  (RunState.Position <= OldPosition)) then
+                Checkpoint;
+            end;
+
+            Finished := True;
+          except
+            on E: Exception do begin
+              if not InInstruction then
+                raise;
+
+              InInstruction := False;
+
+              if not HandleRuntimeException(RunState, E) then
+                raise;
+
+              Inc(RunState.Position);
+              RunState.ControlTransferred := False;
+            end;
+          end;
+        until Finished;
+      finally
+        ReleaseBatchLock;
+      end;
+
+      if Executed then
+        CheckGarbageCollection;
     finally
-      LeaveInstructionLock;
+      EnterInstructionLock;
+      try
+        InstructionMethods[viCSl](RunState);
+
+        if AIsMain then
+          FMainThreadRunState := nil;
+
+        TopazStackTrace.Pop;
+
+        if AIsAsync then
+          ConsoleFlushFast;
+
+        RunState.Finalize;
+
+        if Assigned(CurrentXModule) and Assigned(RunState.StackFrames) and
+          (RunState.StackFrames.Count > 0) and
+          (RunState.StackFrames[0] = CurrentXModule.MainFrame) then
+          RunState.StackFrames[0] := nil;
+      finally
+        LeaveInstructionLock;
+      end;
     end;
-  end;
   finally
     if InitialLockHeld then
       LeaveInstructionLock;
@@ -16043,24 +16116,56 @@ end;
 procedure TTopazXVirtualMachine.LoadModule(ANamespace: array of UnicodeString;
   AFile, ASrc: UnicodeString);
 var
+  I: SizeInt;
   Nsp: TTopazXNamespace;
   Parser: TTopazXParser;
   Statements: TTopazStatements = nil;
+  BCode: TTopazXRuntimeCode = nil;
+  Runnable: Boolean = True;
+  Emitter: TTopazXEmitter;
 begin
   Nsp := FNamespaces.EnsureNamespace(Self, ANamespace);
   Nsp.Module.FLocation := AFile;
-
-  Parser := TTopazXParser.Create(Self);
-  try
-    Parser.Parse(AFile, ASrc, Statements, FLastError);
-  finally
-    Parser.Free;
-  end;
+  Emitter := TTopazXEmitter(FEmitter);
 
   try
-    // todo parse module
+    Parser := TTopazXParser.Create(Self);
+    try
+      Parser.Parse(AFile, ASrc, Statements, FLastError, True);
+    finally
+      Parser.Free;
+    end;
+
+    for I := 0 to Statements.Count-1 do begin
+      SetLength(BCode, 0);
+      EnterInstructionLock;
+      try
+        Emitter.Emit(Statements[I], BCode, Nsp.Module.AliasHash);
+
+        if Assigned(FOnByteCodeEmitted) then
+          FOnByteCodeEmitted(BCode, Runnable);
+      finally
+        LeaveInstructionLock;
+      end;
+
+      if KeyboardInterrupted then
+        CancelKeyboardInterrupt;
+
+      if Runnable then
+        RunCode(BCode, AFile, ASrc, Emitter, True, nil, False, nil,
+          Nsp.Module.AliasHash);
+    end;
+
+    while IsAsyncCodeRunning do begin
+      CheckExecutionControl;
+      TThread.Yield;
+    end;
   finally
-    Statements.Free;
+    if Assigned(Statements) then
+      Statements.Free;
+
+    if KeyboardInterrupted then
+      CancelKeyboardInterrupt;
   end;
 end;
 
@@ -16111,6 +16216,7 @@ begin
   for I := HostCallbacks.Count - 1 downto 0 do
     if TTopazXHostCallback(HostCallbacks[I]).FVM = Self then
       TTopazXHostCallback(HostCallbacks[I]).DetachVM;
+
   FAsyncPool.Shutdown;
   FAsyncPool.Free;
 
@@ -16545,6 +16651,8 @@ begin
     Result := M.Types.Find(AID);
     if not Assigned(Result) then
       Result := M.ImportedTypes.Find(AID);
+    if not Assigned(Result) then
+      Result := M.MainFrame.ImportedTypes.Find(AID);
   end;
 
   if not Assigned(Result) then
@@ -16889,11 +16997,18 @@ end;
 
 function TTopazXVirtualMachine.ImportPackage(AName, APath: UnicodeString
   ): Boolean;
+var
+  HName: UInt32;
 begin
   Result := FPackages.HasPackage(AName);
+  HName := Hash(TopazUpperCase(AName));
 
-  if Result then
+  if Result then begin
+    if not FModules.FindOnly(HName) then
+      FModules[HName] := TTopazXModule.Create(Self, APath, '');
+
     exit;
+  end;
 
   Result := FPackages.LoadPackage(ConcatPaths([APath, AName, 'package.tpk']));
 
@@ -16901,7 +17016,7 @@ begin
     Result := FPackages.LoadPackage(ConcatPaths([FPackages.Path, AName, 'package.tpk']));
 
   if Result then
-    FModules[Hash(TopazUpperCase(AName))] := TTopazXModule.Create(Self, APath, '');
+    FModules[HName] := TTopazXModule.Create(Self, APath, '');
 end;
 
 function TTopazXVirtualMachine.ImportModuleFromPackage(
@@ -16910,6 +17025,7 @@ var
   I: SizeInt;
   Pkg, Src, MName, FName: TTopazSourceString;
   Module: TTopazXModule;
+  IPkg: TTopazPackage;
 begin
   Pkg := TopazUpperCase(ANamespace[0]);
 
@@ -16923,8 +17039,12 @@ begin
   if FModules.FindOnly(Hash(MName), Module) then
     exit(True);
 
-  if not FModules.FindOnly(Hash(Pkg)) then
-    exit(False);
+  if not FModules.FindOnly(Hash(Pkg)) then begin
+    if not (Packages.GetPackage(Pkg, IPkg) and ImportPackage(IPkg.Name, IPkg.Path)) then
+      exit(False);
+
+    FModules.FindOnly(Hash(Pkg), Module);
+  end;
 
   MName := '';
   for I := 1 to High(ANamespace) do begin
@@ -17004,8 +17124,7 @@ begin
   if (Length(ANamespace) = 0) or
      ((not AImportAll) and (Length(ANames) <> Length(AAliases))) or
      not (AImportScope is TTopazXStackFrame) or
-     not (AEmitter is TTopazXEmitter) then
-    exit;
+     not (AEmitter is TTopazXEmitter) then exit;
 
   ModuleName := '';
   for I := Low(ANamespace) to High(ANamespace) do begin
@@ -17016,6 +17135,7 @@ begin
 
   if not FModules.FindOnly(Hash(ModuleName), SourceModule) then
     exit;
+
   TargetFrame := TTopazXStackFrame(AImportScope);
   Emitter := TTopazXEmitter(AEmitter);
 
@@ -17335,6 +17455,7 @@ initialization
   TopazXHashInsert := Hash('INSERT');
   TopazXHashRemove := Hash('REMOVE');
   TopazXHashDelete := Hash('DELETE');
+  TopazXHashSize := Hash('SIZE');
 
   SetExceptionMask(GetExceptionMask + [exZeroDivide, exOverflow, exUnderflow,
     exPrecision, exInvalidOp]);

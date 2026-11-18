@@ -1,0 +1,18 @@
+use Core.GUI(Window, Application as App);
+use Crystal.Ribbon(Ribbon);
+
+var W := Window();
+W.Title := 'Topaz Crystal UI Ribbon';
+w.Color := $ffffff00;
+W.Effects := #['Blur': true, 'Dark': false];
+W.Center();
+
+var R: Ribbon := Ribbon();
+
+
+W.AddElement(R);
+
+
+W.Show();
+App.Name := 'Crystal UI';
+App.Run();

@@ -7,6 +7,9 @@ const
   TPZ_SCROLLBAR_NOREDIRECTIONBITMAP = $00200000;
 
 type
+
+  { TTopazWin32ScrollbarLayer }
+
   TTopazWin32ScrollbarLayer = record
     Context: TTopazWin32DXContext;
     Size: TSize;
@@ -16,9 +19,12 @@ type
     Opacity, Expansion: Double;
     Hovered, Pressed, Dark, Valid: Boolean;
   end;
-  PTopazWin32ScrollbarLayer = ^TTopazWin32ScrollbarLayer;
 
+  PTopazWin32ScrollbarLayer = ^TTopazWin32ScrollbarLayer;
   PTopazWin32Scrollbars = ^TTopazWin32Scrollbars;
+
+  { TTopazWin32Scrollbars }
+
   TTopazWin32Scrollbars = record
     Element: PTopazUIElement;
     Painting: Boolean;
@@ -61,10 +67,14 @@ begin
   if not Assigned(E^.Window) or (GetCapture <> 0) or
     ((AMessage <> WM_MOUSEMOVE) and (AMessage <> WM_LBUTTONDOWN) and
     (AMessage <> WM_LBUTTONDBLCLK)) then exit;
-  if not GetCursorPos(P) or not ScreenToClient(E^.Window^.Base.Handle, P) then RaiseLastOSError;
+
+  if not GetCursorPos(P) or not ScreenToClient(E^.Window^.Base.Handle, P) then
+    RaiseLastOSError;
+
   X := P.X * 96 / E^.Window^.PPI;
   Y := P.Y * 96 / E^.Window^.PPI;
   Target := E^.Window^.HitTestElements(X, Y);
+
   if Assigned(Target) and (Target^.Properties.Kind <> ekNative) then begin
     Origin := Target^.AbsoluteOrigin;
     Result := (ElementScrollBar(Target, True, Track, Thumb) and
@@ -72,6 +82,7 @@ begin
       (ElementScrollBar(Target, False, Track, Thumb) and
       Track.Contains(X - Origin.X, Y - Origin.Y));
   end;
+
   if Result or ((AMessage = WM_MOUSEMOVE) and Assigned(E^.Window^.HoverElement) and
     (E^.Window^.HoverElement^.Properties.ScrollHoverAxis <> 0)) then
     SendMessageW(E^.Window^.Base.Handle, AMessage, AWParam,
@@ -90,26 +101,37 @@ var
     Axis: Integer;
   begin
     for Axis := 1 to 2 do
-      if (Data^.Overlay[Axis] = AHandle) and
-        Assigned(Data^.Layers[Axis].Context.DCompParent) then begin
+      if (Data^.Overlay[Axis] = AHandle) and Assigned(Data^.Layers[Axis].Context.DCompParent) then begin
         if AVisible then OleCheck(Data^.Layers[Axis].Context.DCompVisual.SetContent(
           Data^.Layers[Axis].Context.Surface))
-        else OleCheck(Data^.Layers[Axis].Context.DCompVisual.SetContent(nil));
-        if not Assigned(ActiveCompositionPainter) then OleCheck(GlobalDCompositionDevice.Commit);
+        else
+          OleCheck(Data^.Layers[Axis].Context.DCompVisual.SetContent(nil));
+
+        if not Assigned(ActiveCompositionPainter) then
+          OleCheck(GlobalDCompositionDevice.Commit);
       end;
   end;
 begin
   if AMessage = WM_NCCREATE then begin
     Data := PTopazWin32Scrollbars(PCREATESTRUCT(ALParam)^.lpCreateParams);
     SetWindowLongPtrW(AHandle, GWLP_USERDATA, LONG_PTR(Data));
-  end else Data := PTopazWin32Scrollbars(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
+  end else
+    Data := PTopazWin32Scrollbars(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
+
   if Assigned(Data) then
     case AMessage of
-      WM_MOUSEACTIVATE: exit(MA_NOACTIVATE);
-      WM_NCHITTEST: exit(HTCLIENT);
-      WM_ERASEBKGND: exit(1);
-      WM_PAINT: begin ValidateRect(AHandle, nil); exit(0); end;
-      WM_SHOWWINDOW: SetVisualVisible(AWParam <> 0);
+      WM_MOUSEACTIVATE:
+        exit(MA_NOACTIVATE);
+      WM_NCHITTEST:
+        exit(HTCLIENT);
+      WM_ERASEBKGND:
+        exit(1);
+      WM_PAINT: begin
+        ValidateRect(AHandle, nil);
+        exit(0);
+      end;
+      WM_SHOWWINDOW:
+        SetVisualVisible(AWParam <> 0);
       WM_WINDOWPOSCHANGED:
         if (PWindowPos(ALParam)^.flags and (SWP_SHOWWINDOW or SWP_HIDEWINDOW)) <> 0 then
           SetVisualVisible((PWindowPos(ALParam)^.flags and SWP_SHOWWINDOW) <> 0);
@@ -120,16 +142,24 @@ begin
           Tracking.cbSize := SizeOf(Tracking);
           Tracking.dwFlags := TME_LEAVE;
           Tracking.hwndTrack := AHandle;
-          if not TopazTrackMouseEvent(Tracking) then RaiseLastOSError;
+
+          if not TopazTrackMouseEvent(Tracking) then
+            RaiseLastOSError;
         end;
-        if not GetCursorPos(P) or not ScreenToClient(Data^.Source, P) then RaiseLastOSError;
+
+        if not GetCursorPos(P) or not ScreenToClient(Data^.Source, P) then
+          RaiseLastOSError;
+
         if (AMessage <> WM_MOUSEWHEEL) and (AMessage <> WM_MOUSEHWHEEL) then
           ALParam := LPARAM((LongWord(P.Y and $FFFF) shl 16) or (P.X and $FFFF));
+
         exit(SendMessageW(Data^.Source, AMessage, AWParam, ALParam));
       end;
       WM_MOUSELEAVE:
-        if not Data^.Shared then exit(SendMessageW(Data^.Source, WM_MOUSELEAVE, 0, 0));
+        if not Data^.Shared then
+          exit(SendMessageW(Data^.Source, WM_MOUSELEAVE, 0, 0));
     end;
+
   Result := DefWindowProcW(AHandle, AMessage, AWParam, ALParam);
 end;
 
@@ -170,9 +200,11 @@ var
 begin
   for Axis := 1 to 2 do begin
     AData^.Layers[Axis].Context.Done;
+
     if AData^.Overlay[Axis] <> 0 then begin
       if IsWindow(AData^.Overlay[Axis]) and not DestroyWindow(AData^.Overlay[Axis]) then
         RaiseLastOSError;
+
       AData^.Overlay[Axis] := 0;
     end;
   end;
@@ -180,7 +212,8 @@ end;
 
 procedure Win32HideScrollbarOverlay(AHandle: HWND);
 begin
-  if (AHandle <> 0) and IsWindowVisible(AHandle) then ShowWindow(AHandle, SW_HIDE);
+  if (AHandle <> 0) and IsWindowVisible(AHandle) then
+    ShowWindow(AHandle, SW_HIDE);
 end;
 
 procedure Win32SetScrollbarRegion(AHandle: HWND; ARegion: HRGN);
@@ -190,27 +223,43 @@ var
   Axis: Integer;
   Bounds: TRect;
 begin
-  if ARegion = 0 then RaiseLastOSError;
+  if ARegion = 0 then
+    RaiseLastOSError;
+
   try
     Existing := CreateRectRgn(0, 0, 0, 0);
-    if Existing = 0 then RaiseLastOSError;
+
+    if Existing = 0 then
+      RaiseLastOSError;
+
     try
-      if (GetWindowRgn(AHandle, Existing) <> ERROR) and EqualRgn(ARegion, Existing) then exit;
+      if (GetWindowRgn(AHandle, Existing) <> ERROR) and EqualRgn(ARegion, Existing) then
+        exit;
     finally
       DeleteObject(Existing);
     end;
-    if GetRgnBox(ARegion, Bounds) = ERROR then RaiseLastOSError;
+
+    if GetRgnBox(ARegion, Bounds) = ERROR then
+      RaiseLastOSError;
+
     Data := PTopazWin32Scrollbars(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
+
     for Axis := 1 to 2 do
       if Data^.Overlay[Axis] = AHandle then begin
         OleCheck(Data^.Layers[Axis].Context.DCompVisual.SetClip(
           TD2D_RECT_F.Create(Bounds.Left, Bounds.Top, Bounds.Right, Bounds.Bottom)));
-        if not Assigned(ActiveCompositionPainter) then OleCheck(GlobalDCompositionDevice.Commit);
+
+        if not Assigned(ActiveCompositionPainter) then
+          OleCheck(GlobalDCompositionDevice.Commit);
       end;
-    if SetWindowRgn(AHandle, ARegion, False) = 0 then RaiseLastOSError;
+
+    if SetWindowRgn(AHandle, ARegion, False) = 0 then
+      RaiseLastOSError;
+
     ARegion := 0; // Ownership passes to the window.
   finally
-    if ARegion <> 0 then DeleteObject(ARegion);
+    if ARegion <> 0 then
+      DeleteObject(ARegion);
   end;
 end;
 
@@ -227,22 +276,31 @@ begin
   Owner := GetParent(AHandle);
   Previous := GetWindow(Owner, GW_CHILD);
   AlreadyPlaced := False;
+
   while Previous <> 0 do begin
-    if Previous = AHandle then AlreadyPlaced := True;
+    if Previous = AHandle then
+      AlreadyPlaced := True;
+
     if Previous <> AHandle then begin
       if GetParent(Previous) <> Owner then break;
       if (GetClassNameW(Previous, Name, Length(Name)) = 0) or
         (UnicodeString(Name) <> UnicodeString(TPZ_SCROLLBAR_CLASS)) then break;
     end;
+
     Previous := GetWindow(Previous, GW_HWNDNEXT);
   end;
   Flags := SWP_NOMOVE or SWP_NOSIZE or SWP_NOACTIVATE or SWP_NOOWNERZORDER;
-  if AShow then Flags := Flags or SWP_SHOWWINDOW;
+  if AShow then
+    Flags := Flags or SWP_SHOWWINDOW;
+
   if (AlreadyPlaced and not AAboveGroup) or (GetWindow(AHandle, GW_HWNDPREV) = 0) then begin
     if not AShow or IsWindowVisible(AHandle) then exit;
     Flags := Flags or SWP_NOZORDER;
   end;
-  if not SetWindowPos(AHandle, HWND_TOP, 0, 0, 0, 0, Flags) then RaiseLastOSError;
+
+  if not SetWindowPos(AHandle, HWND_TOP, 0, 0, 0, 0, Flags) then
+    RaiseLastOSError;
+
   if (Flags and SWP_NOZORDER) = 0 then begin
     Data := PTopazWin32Scrollbars(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
     for Axis := 1 to 2 do
@@ -260,7 +318,10 @@ var
   Data: PTopazWin32Scrollbars;
 begin
   Data := PTopazWin32Scrollbars(AElement^.Properties.ScrollbarOverlay);
-  if Data = nil then exit;
+
+  if Data = nil then
+    exit;
+
   Win32DestroyScrollbarOverlays(Data);
   Dispose(Data);
   AElement^.Properties.ScrollbarOverlay := nil;
@@ -268,7 +329,9 @@ end;
 
 function Win32ScrollbarWidth(AElement: PTopazUIElement): Integer;
 begin
-  if not AElement^.Properties.ScrollBars then exit(0);
+  if not AElement^.Properties.ScrollBars then
+    exit(0);
+
   Result := Round(Math.Min(AElement^.Properties.Style.Scrollbar.Thickness,
     Math.Max(AElement^.Window^.Base.Box.Width, AElement^.Window^.Base.Box.Height)) *
     AElement^.Window^.PPI / 96);
@@ -799,6 +862,7 @@ var
   Size: Integer;
 begin
   Data := PTopazWin32Scrollbars(GetPropW(AHandle, TPZ_SCROLLBAR_PROP));
+
   if not Assigned(Data) then begin
     New(Data);
     Data^ := Default(TTopazWin32Scrollbars);
@@ -810,27 +874,35 @@ begin
     Data^.Tracking := False;
     Data^.Width := -1;
     Data^.Animation := Default(TTopazUIScrollbarAnimation);
+
     if not SetPropW(AHandle, TPZ_SCROLLBAR_PROP, HANDLE(Data)) then begin
       Dispose(Data);
       RaiseLastOSError;
     end;
+
     if not TopazSetWindowSubclass(AHandle, @Win32ScrollbarProc, 2, DWORD_PTR(Data)) then begin
       RemovePropW(AHandle, TPZ_SCROLLBAR_PROP);
       Dispose(Data);
       raise EInvalidOperation.Create('Cannot subclass native scrollbars.');
     end;
   end;
+
   Size := Win32ScrollbarWidth(AElement);
+
   if Data^.Width <> Size then begin
     Data^.Width := Size;
     if not SetWindowPos(AHandle, 0, 0, 0, 0, 0,
       SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or SWP_FRAMECHANGED) then
-      RaiseLastOSError;
+        RaiseLastOSError;
   end;
+
   Win32DrawScrollbars(AHandle, Data);
 end;
 
 type
+
+  { TTopazComboBoxInfo }
+
   TTopazComboBoxInfo = record
     cbSize: DWORD;
     rcItem, rcButton: TRect;
@@ -847,6 +919,10 @@ var
 begin
   FillChar(Info, SizeOf(Info), 0);
   Info.cbSize := SizeOf(Info);
-  if not TopazGetComboBoxInfo(AElement^.Base.Handle, Info) then RaiseLastOSError;
-  if Info.hwndList <> 0 then Win32StyleScrollbars(Info.hwndList, AElement);
+
+  if not TopazGetComboBoxInfo(AElement^.Base.Handle, Info) then
+    RaiseLastOSError;
+
+  if Info.hwndList <> 0 then
+    Win32StyleScrollbars(Info.hwndList, AElement);
 end;

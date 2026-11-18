@@ -7098,6 +7098,9 @@ begin
 end;
 
 type
+
+  { TTopazWin32TextLayoutEntry }
+
   TTopazWin32TextLayoutEntry = record
     Content, FontName: UnicodeString;
     FontSize, FontWidth, LetterSpacing, LineHeight: Double;
@@ -7583,7 +7586,9 @@ begin
   WindowHandle := AHWND;
   WindowData := TopazApplication^.FindWindow(AHWND);
 
-  if not GetClientRect(WindowHandle, WRect{%H-}) then RaiseLastOSError;
+  if not GetClientRect(WindowHandle, WRect{%H-}) then
+    RaiseLastOSError;
+
   OleCheck(GlobalDCompositionDevice.CreateVirtualSurface(
     Math.Max(1, WRect.Width), Math.Max(1, WRect.Height),
     DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, Surface));
@@ -7604,7 +7609,8 @@ begin
   end;
 
   Resize(WRect.Width, WRect.Height);
-  if not Assigned(ActiveCompositionPainter) then OleCheck(GlobalDCompositionDevice.Commit);
+  if not Assigned(ActiveCompositionPainter) then
+    OleCheck(GlobalDCompositionDevice.Commit);
 end;
 
 procedure TTopazWin32DXContext.Done;
@@ -7612,12 +7618,16 @@ begin
   if Assigned(DCompParent) then begin
     OleCheck(DCompParent.RemoveVisual(DCompVisual));
     DCompParent := nil;
-    if not Assigned(ActiveCompositionPainter) then OleCheck(GlobalDCompositionDevice.Commit);
+    if not Assigned(ActiveCompositionPainter) then
+      OleCheck(GlobalDCompositionDevice.Commit);
   end;
+
   WindowHandle := 0;
   WindowData := nil;
+
   if Assigned(D2DContext) then
     D2DContext.SetTarget(nil);
+
   Surface := nil;
   DCompTarget := nil;
   DCompVisual := nil;
@@ -7647,12 +7657,20 @@ procedure TTopazWin32DXContext.Invalidate(const ARect: TRect; AErase: Boolean);
 var
   Client, Damage: TRect;
 begin
-  if not GetClientRect(WindowHandle, Client) then RaiseLastOSError;
-  if not IntersectRect(Damage, ARect, Client) then exit;
-  if PaintPending then UnionRect(PendingRect, PendingRect, Damage)
-  else PendingRect := Damage;
+  if not GetClientRect(WindowHandle, Client) then
+    RaiseLastOSError;
+  if not IntersectRect(Damage, ARect, Client) then
+    exit;
+
+  if PaintPending then
+    UnionRect(PendingRect, PendingRect, Damage)
+  else
+    PendingRect := Damage;
+
   PaintPending := True;
-  if not InvalidateRect(WindowHandle, @Damage, AErase) then RaiseLastOSError;
+
+  if not InvalidateRect(WindowHandle, @Damage, AErase) then
+    RaiseLastOSError;
 end;
 
 function TTopazWin32DXContext.BeginPaint(const ADirty: TRect;
@@ -7667,7 +7685,7 @@ var
 begin
   Result := False;
   if Painting then
-    raise EInvalidOperation.Create('A composition surface is already being painted.');
+    exit;
 
   if not GetClientRect(WindowHandle, Client) then
     RaiseLastOSError;
@@ -7727,7 +7745,7 @@ var
   DrawResult, SurfaceResult, ResumeResult: HRESULT;
 begin
   if not Painting then
-    raise EInvalidOperation.Create('No composition surface paint is active.');
+    exit;
 
   D2DContext.PopAxisAlignedClip;
   DrawResult := D2DContext.EndDraw();
@@ -7738,11 +7756,14 @@ begin
   ActiveCompositionPainter := PreviousPainter;
   PreviousPainter := nil;
   ResumeResult := S_OK;
+
   if Assigned(ActiveCompositionPainter) then
     ResumeResult := ActiveCompositionPainter^.Surface.ResumeDraw();
+
   OleCheck(DrawResult);
   OleCheck(SurfaceResult);
   OleCheck(ResumeResult);
+
   if not Assigned(ActiveCompositionPainter) then
     OleCheck(GlobalDCompositionDevice.Commit);
 end;
@@ -7877,6 +7898,8 @@ end;
 
 type
 
+  { TTopazWin32GestureState }
+
   TTopazWin32GestureState = record
   public
     ZoomStartDistance: UINT;
@@ -8007,10 +8030,14 @@ procedure PlatformAnimateScrollbar(AElement: PTopazUIElement);
 var
   Track, Thumb: TTopazUIRect;
 begin
-  if not Assigned(AElement^.Window) then exit;
+  if not Assigned(AElement^.Window) then
+    exit;
   if not ElementScrollBar(AElement, True, Track, Thumb) and
-    not ElementScrollBar(AElement, False, Track, Thumb) then exit;
+    not ElementScrollBar(AElement, False, Track, Thumb) then
+      exit;
+
   AElement^.Properties.ScrollAnimation.Reveal;
+
   if SetTimer(AElement^.Window^.Base.Handle, WIN_SCROLLBAR_TIMER_ID, 16, nil) = 0 then
     RaiseLastOSError;
 end;
@@ -8031,43 +8058,59 @@ var
   begin
     if E^.Properties.ScrollHoverAxis <> 0 then begin
       Origin := E^.AbsoluteOrigin;
+
       if not ElementScrollBar(E, E^.Properties.ScrollHoverAxis = 1, Track, Thumb) or
         not Track.Contains(X - Origin.X, Y - Origin.Y) then
-        E^.Properties.ScrollHoverAxis := 0;
+          E^.Properties.ScrollHoverAxis := 0;
     end;
+
     OldOpacity := E^.Properties.ScrollAnimation.Opacity;
     OldExpansion := E^.Properties.ScrollAnimation.Expansion;
+
     if E^.Properties.ScrollAnimation.Advance(
       E^.Properties.ScrollHoverAxis <> 0, E^.Properties.ScrollDragAxis <> 0,
       weNoAnimations in AWindow^.Effects) then begin
       Active := True;
     end;
+
     Changed := Changed or (OldOpacity <> E^.Properties.ScrollAnimation.Opacity) or
       (OldExpansion <> E^.Properties.ScrollAnimation.Expansion);
-    for J := 0 to High(E^.Children) do Walk(E^.Children[J]);
+
+    for J := 0 to High(E^.Children) do
+      Walk(E^.Children[J]);
   end;
 begin
-  if not GetCursorPos(Mouse) or not ScreenToClient(AWindow^.Base.Handle, Mouse) then RaiseLastOSError;
+  if not GetCursorPos(Mouse) or not ScreenToClient(AWindow^.Base.Handle, Mouse) then
+    RaiseLastOSError;
+
   X := Mouse.X * 96 / AWindow^.PPI;
   Y := Mouse.Y * 96 / AWindow^.PPI;
   Active := False;
   Changed := False;
-  for I := 0 to High(AWindow^.Elements) do Walk(AWindow^.Elements[I]);
-  if Changed then Win32SyncScrollbarOverlays(AWindow);
-  if not Active then KillTimer(AWindow^.Base.Handle, WIN_SCROLLBAR_TIMER_ID);
+
+  for I := 0 to High(AWindow^.Elements) do
+    Walk(AWindow^.Elements[I]);
+  if Changed then
+    Win32SyncScrollbarOverlays(AWindow);
+  if not Active then
+    KillTimer(AWindow^.Base.Handle, WIN_SCROLLBAR_TIMER_ID);
 end;
 
 procedure Win32AnimateScroll(AElement: PTopazUIElement; ADeltaX, ADeltaY: Double);
 var
   TargetX, TargetY, MaxX, MaxY: Double;
 begin
-  if not Assigned(AElement^.Window) then exit;
+  if not Assigned(AElement^.Window) then
+    exit;
+
   with AElement^.Properties do begin
     MaxX := Math.Max(0, ContentWidth - AElement^.Base.Box.Width);
+
     if Control = ckListBox then
       MaxY := Math.Max(0, Length(Items) * LISTBOX_ROW_HEIGHT + 4 - AElement^.Base.Box.Height)
     else
       MaxY := Math.Max(0, ContentHeight - AElement^.Base.Box.Height);
+
     if ScrollAnimating then begin
       TargetX := ScrollTargetX;
       TargetY := ScrollTargetY;
@@ -8077,10 +8120,13 @@ begin
       TargetX := ScrollX;
       TargetY := ScrollY;
     end;
+
     TargetX := Math.Max(0, Math.Min(MaxX, TargetX - ADeltaX));
     TargetY := Math.Max(0, Math.Min(MaxY, TargetY - ADeltaY));
+
     if SetTimer(AElement^.Window^.Base.Handle, WIN_SCROLL_TIMER_ID, 15, nil) = 0 then
       RaiseLastOSError;
+
     ScrollStartX := ScrollX;
     ScrollStartY := ScrollY;
     ScrollTargetX := TargetX;
@@ -8224,9 +8270,7 @@ begin
       InvalidateRect(AHandle, nil, False);
 
       if Assigned(Self^.Application) and (AWParam = 1) then
-        InterlockedIncrement(Self^.Application^.VisibleWindows)
-
-
+        InterlockedIncrement(Self^.Application^.VisibleWindows);
     end;
     WM_ERASEBKGND: begin
       if Assigned(Self) then
@@ -8885,13 +8929,17 @@ begin
   for I := Low(Commands) to High(Commands) do begin
     if GetMenuState(Menu, Commands[I], MF_BYCOMMAND) = UINT(-1) then
       continue;
+
     Caption := TopazUIText(Texts[I], AWindow^.Application^.Language);
+
     if Commands[I] = SC_CLOSE then
       Caption := Caption + #9'Alt+F4';
+
     FillChar(Info, SizeOf(Info), 0);
     Info.cbSize := SizeOf(Info);
     Info.fMask := MIIM_STRING;
     Info.dwTypeData := PWideChar(Caption);
+
     if not SetMenuItemInfoW(Menu, Commands[I], False, @Info) then
       RaiseLastOSError;
   end;
@@ -9115,7 +9163,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
   procedure UpdateEffects; inline;
   const
-    DWMWA_USE_HOSTBACKDROPBRUSH = 19;
+    DWMWA_USE_HOSTBACKDROPBRUSH = 17;
     DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     DWMWA_SYSTEMBACKDROP_TYPE = 38;
@@ -9399,10 +9447,12 @@ begin
     ClearWindows;
     Handlers.Clear;
     DestroyWindow(Handle);
+
     if Assigned(FIconHandle) then begin
       DestroyIcon(HICON(PtrUInt(FIconHandle)));
       FIconHandle := nil;
     end;
+
     if FIconImage <> nil then FIconImage.ReleaseReference;
     FIconImage := nil;
   end;
@@ -9421,12 +9471,16 @@ var
   Image: TTopazUIImageResource;
 begin
   Image := nil;
-  if AValue <> '' then Image := TTopazUIImageResource.Create(AValue);
+
+  if AValue <> '' then
+    Image := TTopazUIImageResource.Create(AValue);
+
   try
     SetIconImage(Image);
     FIcon := AValue;
   finally
-    if Image <> nil then Image.ReleaseReference;
+    if Image <> nil then
+      Image.ReleaseReference;
   end;
 end;
 
@@ -9436,18 +9490,28 @@ var
   I: SizeInt;
 begin
   NewIcon := 0;
-  if AImage <> nil then NewIcon := Win32ImageIcon(AImage.Handle);
-  if AImage <> nil then AImage.AddReference;
+
+  if AImage <> nil then
+    NewIcon := Win32ImageIcon(AImage.Handle);
+  if AImage <> nil then
+    AImage.AddReference;
+
   OldIcon := HICON(PtrUInt(FIconHandle));
   Win32ApplyApplicationIcon(Handle, NewIcon);
+
   for I := 0 to High(Windows) do
     if Windows[I]^.IconImage = nil then
       Win32ApplyApplicationIcon(Windows[I]^.Base.Handle, NewIcon);
-  if FIconImage <> nil then FIconImage.ReleaseReference;
+
+  if FIconImage <> nil then
+    FIconImage.ReleaseReference;
+
   FIconImage := AImage;
   FIconHandle := Pointer(PtrUInt(NewIcon));
   FIcon := '';
-  if AImage <> nil then FIcon := AImage.FileName;
+
+  if AImage <> nil then
+    FIcon := AImage.FileName;
   if OldIcon <> 0 then
     DestroyIcon(OldIcon);
 end;
@@ -9457,16 +9521,26 @@ var
   NewIcon, OldIcon: HICON;
 begin
   NewIcon := 0;
-  if AImage <> nil then NewIcon := Win32ImageIcon(AImage.Handle);
+  if AImage <> nil then
+    NewIcon := Win32ImageIcon(AImage.Handle);
+
   OldIcon := HICON(PtrUInt(IconHandle));
   IconHandle := Pointer(PtrUInt(NewIcon));
+
   if (NewIcon = 0) and Assigned(Application) then
     NewIcon := HICON(PtrUInt(Application^.FIconHandle));
+
   Win32ApplyApplicationIcon(Base.Handle, NewIcon);
-  if AImage <> nil then AImage.AddReference;
-  if IconImage <> nil then IconImage.ReleaseReference;
+
+  if AImage <> nil then
+    AImage.AddReference;
+  if IconImage <> nil then
+    IconImage.ReleaseReference;
+
   IconImage := AImage;
-  if OldIcon <> 0 then DestroyIcon(OldIcon);
+
+  if OldIcon <> 0 then
+    DestroyIcon(OldIcon);
 end;
 
 procedure TTopazUIApplication.Run;

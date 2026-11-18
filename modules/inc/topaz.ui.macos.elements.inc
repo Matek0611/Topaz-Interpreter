@@ -684,15 +684,21 @@ end;
 
 type
 
+  { TTopazCocoaClipView }
+
   TTopazCocoaClipView = objcclass(NSClipView)
   public
     ElementPtr: Pointer;
+
     function hitTest(aPoint: NSPoint): NSView; override;
   end;
+
+  { TTopazCocoaImageCell }
 
   TTopazCocoaImageCell = objcclass(NSTextFieldCell)
   public
     ItemImage: NSImage;
+
     procedure drawWithFrame_inView(cellFrame: NSRect; controlView_: NSView);
       message 'drawWithFrame:inView:'; override;
   end;
@@ -741,12 +747,16 @@ type
     procedure outlineViewItemDidCollapse(obj: NSNotification); message 'outlineViewItemDidCollapse:';
   end;
 
+  { TTopazCocoaButtonView }
+
   TTopazCocoaButtonView = objcclass(NSButton)
   public
     ElementPtr: Pointer;
   public
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
   end;
+
+  { TTopazCocoaTextView }
 
   TTopazCocoaTextView = objcclass(NSTextField)
   public
@@ -757,6 +767,8 @@ type
       event: NSEvent; charIndex: NSUInteger): NSMenu; message 'textView:menu:forEvent:atIndex:';
   end;
 
+  { TTopazCocoaSecureTextView }
+
   TTopazCocoaSecureTextView = objcclass(NSSecureTextField)
   public
     ElementPtr: Pointer;
@@ -766,30 +778,40 @@ type
       event: NSEvent; charIndex: NSUInteger): NSMenu; message 'textView:menu:forEvent:atIndex:';
   end;
 
-  TTopazCocoaPopUpView = objcclass(NSPopUpButton, NSPopoverDelegateProtocol)
+  { TTopazCocoaPopUpView }
+
+  TTopazCocoaPopUpView = objcclass(NSPopUpButton)
   public
     ElementPtr: Pointer;
-    ScrollPopover: NSPopover;
+    PopupPanel: NSPanel;
     PopupScroll: NSScrollView;
+    PopupDone: Boolean;
+    PopupCommitIndex: NSInteger;
   public
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
     procedure mouseDown(theEvent: NSEvent); override;
     procedure keyDown(theEvent: NSEvent); override;
     procedure performClick(sender: id); override;
     procedure closeScrollPopover; message 'topazCloseScrollPopover';
-    procedure popoverDidClose(notification: NSNotification); message 'popoverDidClose:';
+    function isDropdownShown: ObjCBOOL; message 'topazIsDropdownShown';
+    procedure runDropdown(initialEvent: NSEvent); message 'topazRunDropdown:';
   end;
+
+  { TTopazCocoaComboItemView }
 
   TTopazCocoaComboItemView = objcclass(NSView)
   public
     ElementPtr: Pointer;
     ItemIndex: NSInteger;
     Highlighted: Boolean;
+
     procedure drawRect(dirtyRect: NSRect); override;
     procedure mouseEntered(event: NSEvent); override;
     procedure mouseExited(event: NSEvent); override;
     procedure mouseUp(event: NSEvent); override;
   end;
+
+  { TTopazCocoaSliderView }
 
   TTopazCocoaSliderView = objcclass(NSSlider)
   public
@@ -798,6 +820,8 @@ type
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
   end;
 
+  { NSSwitch }
+
   NSSwitch = objcclass external name 'NSSwitch' (NSControl)
   public
     function intrinsicContentSize: NSSize; message 'intrinsicContentSize';
@@ -805,10 +829,14 @@ type
     procedure setState(AValue: NSInteger); message 'setState:';
   end;
 
+  { TTopazCocoaSwitchView }
+
   TTopazCocoaSwitchView = objcclass(NSSwitch)
   public
     ElementPtr: Pointer;
   end;
+
+  { TTopazCocoaTabView }
 
   TTopazCocoaTabView = objcclass(NSTabView)
   public
@@ -816,6 +844,8 @@ type
   public
     function hitTest(aPoint: NSPoint): NSView; message 'hitTest:'; override;
   end;
+
+  { TTopazCocoaPageView }
 
   TTopazCocoaPageView = objcclass(NSView)
   public
@@ -825,6 +855,8 @@ type
     function hitTest(aPoint: NSPoint): NSView; message 'hitTest:'; override;
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
   end;
+
+  { TTopazCocoaProgressView }
 
   TTopazCocoaProgressView = objcclass(NSProgressIndicator)
   public
@@ -842,10 +874,27 @@ begin
 end;
 
 function TTopazCocoaClipView.hitTest(aPoint: NSPoint): NSView;
+var
+  P: NSPoint;
+  I: NSInteger;
+  View: NSView;
 begin
-  Result := inherited hitTest(aPoint);
-  if Result = Self then
-    Result := nil;
+  Result := nil;
+  if isHidden then
+    exit;
+
+  P := convertPoint_fromView(aPoint, superview);
+  if not NSPointInRect(P, bounds) then
+    exit;
+
+  for I := NSInteger(subviews.count) - 1 downto 0 do begin
+    View := NSView(subviews.objectAtIndex(I));
+    if not View.isHidden then begin
+      Result := View.hitTest(P);
+      if Assigned(Result) then
+        exit;
+    end;
+  end;
 end;
 
 function TTopazCocoaPageView.hitTest(aPoint: NSPoint): NSView;
@@ -959,30 +1008,41 @@ var
   Text: NSAttributedString;
   Top: Double;
 begin
-  if (E = nil) or (Index < 0) or (Index >= Length(E^.Properties.Items)) then exit;
+  if (E = nil) or (Index < 0) or (Index >= Length(E^.Properties.Items)) then
+    exit;
+
   NSGraphicsContext.currentContext.saveGraphicsState;
   try
-    if Selected then NSColor.selectedMenuItemColor.setFill
-    else NSColor.controlBackgroundColor.setFill;
+    if Selected then
+      NSColor.selectedMenuItemColor.setFill
+    else
+      NSColor.controlBackgroundColor.setFill;
+
     NSRectFill(Frame);
     Attrs := NSMutableDictionary.dictionary;
     Attrs.setObject_forKey(NSFont.systemFontOfSize(0), NSFontAttributeName);
+
     if Selected then
       Attrs.setObject_forKey(NSColor.selectedMenuItemTextColor, NSForegroundColorAttributeName)
     else
       Attrs.setObject_forKey(NSColor.controlTextColor, NSForegroundColorAttributeName);
+
     Text := NSAttributedString.alloc.initWithString_attributes(
       UnicodeStringToNSString(E^.Properties.Items[Index]), Attrs);
+
     try
       Text.drawInRect(NSMakeRect(Frame.origin.x + 4, Frame.origin.y + 3,
         Math.Max(0, Frame.size.width - 8), Frame.size.height - 4));
     finally
       Text.release;
     end;
+
     if E^.Base.Handlers.Has('drawitem') then begin
       Top := Frame.origin.y;
+
       if not AView.isFlipped then
         Top := AView.bounds.size.height - Frame.origin.y - Frame.size.height;
+
       CocoaBeginCanvas(AView.bounds.size.height, E^.Window, Canvas, AView.isFlipped);
       try
         Canvas.Translate(Frame.origin.x, Top);
@@ -1028,7 +1088,9 @@ var
   Popup: NSPopUpButton;
 begin
   E := ElementPtr;
-  if (E = nil) or not E^.Properties.Enabled then exit;
+  if (E = nil) or not E^.Properties.Enabled then
+    exit;
+
   Popup := NSPopUpButton(E^.Base.Handle);
   Popup.selectItemAtIndex(ItemIndex);
   Popup.menu.cancelTracking;
@@ -1041,6 +1103,7 @@ var
 begin
   if not CocoaNativePaint(Self, ElementPtr, dirtyRect) then
     inherited drawRect(dirtyRect);
+
   E := ElementPtr;
   if Assigned(E) and E^.Properties.OwnerDraw then
     CocoaDrawComboItem(E, indexOfSelectedItem, False,
@@ -1276,10 +1339,12 @@ begin
   E := ElementPtr;
   if Updating or not Assigned(E) then
     exit;
+
   if Length(E^.Properties.Text.Parts) = 0 then begin
     Part.Init;
     E^.Properties.Text.AddText(Part);
   end;
+
   E^.Properties.Text.Parts[0].Content := CocoaStr(NSTextView(obj.object_).string_);
   Ev := TTopazUIEvent.Create(uieInput, E);
   Ev.Text := E^.GetText;
@@ -1302,6 +1367,7 @@ begin
     cellFrame.origin.x += 22;
     cellFrame.size.width := Math.Max(0, cellFrame.size.width - 22);
   end;
+
   inherited drawWithFrame_inView(cellFrame, controlView_);
 end;
 
@@ -1309,10 +1375,14 @@ procedure TTopazCocoaActionTarget.tableView_willDisplayCell_forTableColumn_row(
   tableView: NSTableView; cell: id; tableColumn: NSTableColumn; row: NSInteger);
 var E: PTopazUIElement; R: NSInteger;
 begin
-  if not cell.isKindOfClass(TTopazCocoaImageCell) then exit;
+  if not cell.isKindOfClass(TTopazCocoaImageCell) then
+    exit;
+
   TTopazCocoaImageCell(cell).ItemImage := nil;
   E := ElementPtr;
-  if (E = nil) or (row < 0) or (row >= NSInteger(DisplayRows.count)) then exit;
+  if (E = nil) or (row < 0) or (row >= NSInteger(DisplayRows.count)) then
+    exit;
+
   R := NSNumber(DisplayRows.objectAtIndex(row)).integerValue;
   if (R >= 0) and (R < Length(E^.Properties.Model.Rows)) and
     (E^.Properties.Model.Rows[R].Image <> nil) then
@@ -1323,10 +1393,14 @@ procedure TTopazCocoaActionTarget.outlineView_willDisplayCell_forTableColumn_ite
   outlineView: NSOutlineView; cell: id; tableColumn: NSTableColumn; item: id);
 var E: PTopazUIElement; R: NSInteger;
 begin
-  if not cell.isKindOfClass(TTopazCocoaImageCell) then exit;
+  if not cell.isKindOfClass(TTopazCocoaImageCell) then
+    exit;
+
   TTopazCocoaImageCell(cell).ItemImage := nil;
   E := ElementPtr;
-  if (E = nil) or (item = nil) then exit;
+  if (E = nil) or (item = nil) then
+    exit;
+
   R := NSNumber(item).integerValue;
   if (R >= 0) and (R < Length(E^.Properties.Model.Nodes)) and
     (E^.Properties.Model.Nodes[R].Image <> nil) then
@@ -1337,6 +1411,7 @@ function TTopazCocoaActionTarget.numberOfRowsInTableView(tableView: NSTableView)
 begin
   if not Assigned(ElementPtr) then
     exit(0);
+
   if PTopazUIElement(ElementPtr)^.Properties.Control = ckListView then
     Result := DisplayRows.count
   else
@@ -1351,17 +1426,22 @@ var
 begin
   E := ElementPtr;
   Result := nil;
+
   if Assigned(E) and (E^.Properties.Control = ckListView) then begin
     if (row < 0) or (row >= NSInteger(DisplayRows.count)) then
       exit;
+
     R := NSNumber(DisplayRows.objectAtIndex(row)).integerValue;
     if R < 0 then
       exit(UnicodeStringToNSString(E^.Properties.Model.Groups[-R - 1].Text));
+
     C := tableView.tableColumns.indexOfObject(tableColumn);
     if (C >= 0) and (C < Length(E^.Properties.Model.Rows[R].Cells)) then
       Result := UnicodeStringToNSString(E^.Properties.Model.Rows[R].Cells[C]);
+
     exit;
   end;
+
   if Assigned(E) and (row >= 0) and (row < Length(E^.Properties.Items)) then
     Result := UnicodeStringToNSString(E^.Properties.Items[row]);
 end;
@@ -1417,10 +1497,15 @@ var
   I: SizeInt;
 begin
   Result := 0;
-  if not Assigned(ElementPtr) then exit;
+  if not Assigned(ElementPtr) then
+    exit;
+
   M := PTopazUIElement(ElementPtr)^.Properties.Model;
   ParentID := 0;
-  if item <> nil then ParentID := M.Nodes[NSNumber(item).integerValue].ID;
+
+  if item <> nil then
+    ParentID := M.Nodes[NSNumber(item).integerValue].ID;
+
   for I := 0 to High(M.Nodes) do
     if M.Nodes[I].ParentID = ParentID then Inc(Result);
 end;
@@ -1729,8 +1814,10 @@ begin
   if Assigned(AElement^.Base.Metadata) then
     TTopazCocoaActionTarget(AElement^.Base.Metadata).ClipView.removeFromSuperview;
   if AElement^.Base.Handle <> 0 then begin
-    if NSView(AElement^.Base.Handle).isKindOfClass(TTopazCocoaPopUpView) then
+    if NSView(AElement^.Base.Handle).isKindOfClass(TTopazCocoaPopUpView) then begin
       TTopazCocoaPopUpView(AElement^.Base.Handle).closeScrollPopover;
+      TTopazCocoaPopUpView(AElement^.Base.Handle).ElementPtr := nil;
+    end;
     if NSView(AElement^.Base.Handle).isKindOfClass(TTopazCocoaScrollView) then
       TTopazCocoaScrollView(AElement^.Base.Handle).stopScrollbars;
     NSView(AElement^.Base.Handle).removeFromSuperview;
@@ -2119,7 +2206,7 @@ begin
 
         NSControl(View).setEnabled(Enabled);
         if (TTopazCocoaPopUpView(View).PopupScroll <> nil) and
-          TTopazCocoaPopUpView(View).ScrollPopover.isShown then begin
+          TTopazCocoaPopUpView(View).isDropdownShown then begin
           CocoaStyleScrollbars(TTopazCocoaScrollView(
             TTopazCocoaPopUpView(View).PopupScroll), AElement);
           if ItemsChanged then

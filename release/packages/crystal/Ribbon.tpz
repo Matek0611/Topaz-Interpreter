@@ -1,0 +1,124 @@
+module Ribbon;
+
+use Core.GUI(Shortcut, CustomControl, Panel, Color);
+use Crystal.Themes(RibbonTheme);
+use Crystal.Math(Point, Rect);
+
+type of
+
+  RibbonItemClick = event function();
+
+  StandardRibbonItem = feature
+    public method UpdateVisuals();
+      
+    end;
+
+    public method UpdateBounds();
+
+    end;
+  end;
+
+  RibbonItem = component(StandardRibbonItem)
+    private var FCaption: String;
+    private var FEnabled, FVisible: Boolean;
+    private var FShortcut: Shortcut;
+    private var FBounds: Rect;
+
+    public var OnClick: RibbonItemClick;
+
+
+  end;
+
+  RibbonItems = array of RibbonItem;
+
+  RibbonGroup = component
+    private var FItems: RibbonItems;
+
+
+
+    property Items: RibbonItems get Self.FItems;
+  end;
+
+  RibbonGroups = array of RibbonGroup;
+
+  RibbonPage = component
+    private var FName: String;
+    private var FGroups: RibbonGroups;
+    private var FAccent: Color;
+
+    constructor New(AName: String, AAccent: Color := 0);
+      Self.FName := AName;
+      Self.FAccent := AAccent;
+    end;
+
+    public method AddGroup(AName: String): RibbonGroup;
+      Result := RibbonGroup.New(AName);
+      Self.FGroups.Add(Result);
+    end;
+
+    public method HasItems(): Boolean;
+      Result := False;
+
+      for Group in Self.FGroups do 
+        if Group.Visible and (Group.Items.Size() > 0) then
+          exit true;
+    end;
+
+    property Name: String get Self.FName set Self.FName := value;
+    property Groups: RibbonGroups get Self.FGroups;
+    property Accent: Color get Self.FColor set Self.FColor := value;
+  end;
+
+  RibbonPages = array of RibbonPage;
+
+  Ribbon = component(CustomControl)
+    private var Root: Panel;
+
+    private var FIsMinimized: Boolean;
+    private var FTopItems: RibbonItems;
+    private var FPages: RibbonPages;
+    private var FPageIndex: Integer;
+    private var FScrollOffset, FTargetScrollOffset, FMaxScrollOffset: Single;
+    private var FLeftScrollBtnRect, FRightScrollBtnRect: Rect;
+    private var FHoverScrollBtn: Integer;
+    private var FTheme: RibbonTheme;
+    private var FCurrentHeight, FTargetHeight, FPageTransitionOffset: Single;
+    private var FAnimTimerActive: Boolean;
+    private var FHoverTopMenuIdx: Integer;
+    private var FHoverItem, FPressedItem, FFocusedItem: RibbonItem;
+
+    constructor();
+      Self.Initialize();
+      Self.Setup();
+    end;
+
+    private method Setup();
+      Self.SetupRoot();
+
+    end;
+
+    private method SetupRoot();
+      Self.UpdateLayout();
+
+    end;
+
+    public method UpdateLayout();
+      Self.Root.Update(#[
+        'Background': $440000ff,
+        'Width': '100%',
+        'Height': 30
+      ]);
+    end;
+
+    private method SetPageIndex(AValue: Integer);
+      if AValue = Self.FPageIndex then
+        exit;
+      
+      Self.FPageIndex := AValue;
+    end;
+
+    property Pages: RibbonPages get Self.FPages;
+    property PageIndex: Integer get Self.FPageIndex set Self.SetPageIndex(value);
+  end;
+
+end;

@@ -884,7 +884,7 @@ begin
     exit;
 
   for I := Pkg.Contains.Size - 1 downto 0 do
-    PushPath(String(Pkg.Contains[I]));
+    PushPath(String(Pkg.Contains[I]) + DirectorySeparator);
 
   while Length(Paths) > 0 do begin
     Pth := PopPath;

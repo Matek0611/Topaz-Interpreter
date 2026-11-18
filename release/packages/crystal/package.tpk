@@ -1,0 +1,12 @@
+package Crystal;
+  version := '1.0.0';
+  compatibility >= '2026.1';
+
+  authors := 'Matek0611';
+  description := 'Topaz Crystal GUI';
+  readme := '';
+  category := 'GUI';
+  keywords := 'crystal', 'ui', 'ribbon';
+
+  contains := '.'; 
+end.

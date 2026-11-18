@@ -1,0 +1,30 @@
+module Themes;
+
+use Core.GUI(Color);
+
+type of
+
+  Theme = feature 
+    method Name(): String;
+      Result := "Theme(${Self.Kind})";
+    end;
+  end;
+
+  RibbonTheme = component(Theme)
+    private var Kind: String;
+
+    public var Background: Color;
+    public var Header: Color;
+    public var Hover: Color;
+
+    constructor();
+      Self.Kind := 'Ribbon';
+      Self.Reset();
+    end;
+
+    public method Reset();
+      
+    end;
+  end;
+
+end;

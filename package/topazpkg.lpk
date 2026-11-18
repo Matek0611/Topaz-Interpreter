@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="42">
+    <Files Count="44">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -198,6 +198,14 @@
         <Filename Value="..\modules\topaz.dialogs.pas"/>
         <UnitName Value="Topaz.Dialogs"/>
       </Item42>
+      <Item43>
+        <Filename Value="..\modules\inc\topaz.ui.macos.scrollbars.inc"/>
+        <Type Value="Include"/>
+      </Item43>
+      <Item44>
+        <Filename Value="..\modules\inc\topaz.ui.windows.scrollbars.inc"/>
+        <Type Value="Include"/>
+      </Item44>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

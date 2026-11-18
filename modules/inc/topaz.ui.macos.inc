@@ -348,25 +348,6 @@ begin
   EffectView := nil;
 end;
 
-{ Cocoa Base Events }
-
-function CocoaBaseEventPaint(AView: NSView; ARect: NSRect): Boolean;
-//var
-//  WndPtr: PTopazUIControl;
-begin
-  Result := Assigned(AView) and AView.isTopazView;
-
-  if not Result then
-    exit;
-
-  //WndPtr := AView.getTopazControl;
-
-  //if not Assigned(WndPtr) then
-  //  exit(false);
-
-  //Result :=
-end;
-
 { TTopazCocoaWindowContentView }
 
 procedure PlatformAnimateScrollbar(AElement: PTopazUIElement);
@@ -398,24 +379,35 @@ var
         not Track.Contains(Mouse.x - Origin.X, Mouse.y - Origin.Y) then
         E^.Properties.ScrollHoverAxis := 0;
     end;
+
     if E^.Properties.ScrollAnimation.Advance(
       E^.Properties.ScrollHoverAxis <> 0, E^.Properties.ScrollDragAxis <> 0,
       weNoAnimations in W^.Effects) then begin
       Active := True;
-      if ScrollbarOverlay <> nil then ScrollbarOverlay.setNeedsDisplay(True);
+      if ScrollbarOverlay <> nil then
+        ScrollbarOverlay.setNeedsDisplayInRect(ScrollbarOverlay.bounds);
     end;
-    for J := 0 to High(E^.Children) do Walk(E^.Children[J]);
+
+    for J := 0 to High(E^.Children) do
+      Walk(E^.Children[J]);
   end;
 
 begin
   ScrollbarAnimationPending := False;
-  if window = nil then exit;
+
+  if window = nil then
+    exit;
   W := TTopazCocoaWindowHelper.GetTopazWindow(window);
-  if W = nil then exit;
+  if W = nil then
+    exit;
+
   Mouse := convertPoint_fromView(window.mouseLocationOutsideOfEventStream, nil);
   Mouse.y := bounds.size.height - Mouse.y;
   Active := False;
-  for I := 0 to High(W^.Elements) do Walk(W^.Elements[I]);
+
+  for I := 0 to High(W^.Elements) do
+    Walk(W^.Elements[I]);
+
   if Active then begin
     ScrollbarAnimationPending := True;
     performSelector_withObject_afterDelay(objcselector('topazAnimateScrollbars'), nil, 1 / 60);
@@ -996,12 +988,9 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     NSWindow(Base.Handle).contentView.setNeedsDisplay(True);
     if NSWindow(Base.Handle).isKeyWindow then CocoaApplyMainMenu(@Self);
 
-    NSWindow(Base.Handle).setTitlebarAppearsTransparent(
-      (weBlur in Effects) or (weBackdrop in Effects));
-
     if Assigned(Base.Metadata) then begin
       effectview := PTopazCocoaWindowMetadata(Base.Metadata)^.EffectView;
-      effectadded := NSWindow(Base.Handle).contentView.doesContain(effectview);
+      effectadded := effectview.isDescendantOf(NSWindow(Base.Handle).contentView);
       if (weBlur in Effects) or (weBackdrop in Effects) then begin
         if not effectadded then begin
           NSWindow(Base.Handle).contentView.addSubview_positioned_relativeTo(effectview, NSWindowBelow, nil);
@@ -1282,10 +1271,12 @@ begin
     Candidates := TStringList.Create;
     try
       Candidates.Add(UTF8Encode(LocaleName + '.UTF-8'));
+
       if Pos('-', FLanguage) = 0 then begin
         Country := CocoaStr(NSString(NSLocale.currentLocale.objectForKey(NSLocaleCountryCode)));
         if Country <> '' then
           Candidates.Add(UTF8Encode(BaseLanguage + '_' + Country + '.UTF-8'));
+
         Prefix := BaseLanguage + '_';
         if FindFirst('/usr/share/locale/' + UTF8Encode(Prefix) + '*.UTF-8',
           faDirectory, Search) = 0 then begin

@@ -24,7 +24,8 @@ end;
 
 procedure TTopazUIImageResource.ReleaseReference;
 begin
-  if InterlockedDecrement(FReferences) = 0 then Free;
+  if InterlockedDecrement(FReferences) = 0 then
+    Free;
 end;
 
 procedure TTopazUIWindow.SetIcon(const APath: UnicodeString);
@@ -32,17 +33,24 @@ var
   Image: TTopazUIImageResource;
 begin
   Image := nil;
-  if APath <> '' then Image := TTopazUIImageResource.Create(APath);
+
+  if APath <> '' then
+    Image := TTopazUIImageResource.Create(APath);
+
   try
     SetIconImage(Image);
   finally
-    if Image <> nil then Image.ReleaseReference;
+    if Image <> nil then
+      Image.ReleaseReference;
   end;
 end;
+
+{ TTopazUIControlModel }
 
 constructor TTopazUIControlModel.Create;
 begin
   inherited Create;
+
   NextID := 1;
   Revision := 1;
 end;
@@ -2217,23 +2225,18 @@ begin
     case Control of
       ckLabel:
         ACanvas.DrawText(Text, Inner);
-
       ckContainer, ckScrollView:
         if (Length(Text.Parts) > 0) and (Text.Parts[0].Content <> '') then
           ACanvas.DrawText(Text, Inner);
-
       ckGroupBox:
         if (Length(Text.Parts) > 0) and (Text.Parts[0].Content <> '') then
           ACanvas.DrawText(Text, TTopazUIRect.Create(14, 2, W - 14,
             2 + GroupCaptionHeight(AElement)));
-
       ckSeparator:
         ACanvas.FillRect(Rect, Shape.Fill);
-
       ckImage:
         if Assigned(Image) then
           ACanvas.DrawImage(Image, Inner);
-
       ckSwitch: begin
         // WinUI ToggleSwitch: 40x20 track, 12px knob
         Track := Math.Min(H, 20);
@@ -2251,7 +2254,6 @@ begin
         end;
         ACanvas.FillEllipse(TTopazUIRect.Bounds(X, Y + 4, 12, 12), Brush);
       end;
-
       ckListBox: begin
         ACanvas.Save;
         ACanvas.ClipRoundRect(Rect, Shape.Radius);
@@ -2274,7 +2276,6 @@ begin
 
         ACanvas.Restore;
       end;
-
       ckTabView: begin
         Cur := BW;
         ACanvas.DrawLine(0, TABVIEW_HEADER_HEIGHT - 0.5, W, TABVIEW_HEADER_HEIGHT - 0.5, TOPAZ_COLOR_BORDER, 1);
@@ -2391,7 +2392,7 @@ begin
       ((Properties.Control = ckTabView) and (Base.Handle <> 0)) or
       {$ENDIF}
       not IsLaidOut(@Self, Kids[I], Idx) then
-      continue;
+        continue;
 
     ChildBounds := TTopazUIRect.Bounds(Kids[I]^.Base.Box.Left,
       Kids[I]^.Base.Box.Top, Kids[I]^.Base.Box.Width, Kids[I]^.Base.Box.Height);

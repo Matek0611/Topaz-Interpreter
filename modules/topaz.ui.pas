@@ -514,6 +514,8 @@ type
     procedure DrawImage(AImage: Pointer; const ARect: TTopazUIRect; AOpacity: Double = 1);
   end;
 
+  { TTopazUIImageResource }
+
   TTopazUIImageResource = class
   private
     FReferences: LongInt;
@@ -522,6 +524,7 @@ type
   public
     constructor Create(const AFileName: UnicodeString);
     destructor Destroy; override;
+
     procedure AddReference;
     procedure ReleaseReference;
     property Handle: Pointer read FHandle;
@@ -569,18 +572,26 @@ type
 
   TTopazUIScrollbarWidth = (swAuto, swThin, swNone, swPixels);
 
+  { TTopazUIScrollbarStyle }
+
   TTopazUIScrollbarStyle = record
+  public
     Width: TTopazUIScrollbarWidth;
     Pixels: Double;
     AutoColor: Boolean;
     ThumbColor, TrackColor: TTopazUIColor;
+  public
     procedure Init;
     function Thickness: Double;
   end;
 
+  { TTopazUIScrollbarAnimation }
+
   TTopazUIScrollbarAnimation = record
+  public
     Opacity, Expansion: Double;
     LastTick, VisibleUntil: QWord;
+  public
     procedure Reveal;
     function Advance(AHovered, APressed, ANoAnimations: Boolean): Boolean;
   end;
@@ -617,16 +628,22 @@ type
   TTopazUIActionProc = function(AElement: PTopazUIElement; AEvent: PTopazUIEvent;
     AUserData: Pointer): Boolean;
 
+  { TTopazUIColumn }
+
   TTopazUIColumn = record
     ID: Int64;
     Text: UnicodeString;
     Width: Integer;
   end;
 
+  { TTopazUIGroup }
+
   TTopazUIGroup = record
     ID: Int64;
     Text: UnicodeString;
   end;
+
+  { TTopazUIRow }
 
   TTopazUIRow = record
     ID, GroupID: Int64;
@@ -634,12 +651,16 @@ type
     Image: TTopazUIImageResource;
   end;
 
+  { TTopazUINode }
+
   TTopazUINode = record
     ID, ParentID: Int64;
     Text: UnicodeString;
     Expanded: Boolean;
     Image: TTopazUIImageResource;
   end;
+
+  { TTopazUIControlModel }
 
   TTopazUIControlModel = class
   public
@@ -873,6 +894,89 @@ type
     procedure Done;
 
     procedure Rebuild;
+  end;
+
+  TTopazUIRibbonMenuItemKind = (
+    rmiDefault, rmiLargeButton, rmiDropdown, emiHorizontalButton,
+    rmiColorPalette, rmiGallery,
+    rmiLabel, rmiCheckBox, rmiRadioButton,
+    rmiComboBox, rmiTextBox,
+    rmiSeparator
+  );
+
+  PTopazUIRibbonMenuItem = ^TTopazUIRibbonMenuItem;
+  PTopazUIRibbonPopupMenu = ^TTopazUIRibbonPopupMenu;
+
+  { TTopazUIRibbonMenuItem }
+
+  TTopazUIRibbonMenuItem = packed record
+  public
+    ID: Integer;
+    Caption: UnicodeString;
+    Shortcut: UnicodeString;
+    Kind: TTopazUIRibbonMenuItemKind;
+    Rect: TRect;
+    IconHandle: PtrInt;
+    Enabled: Boolean;
+    SubMenu: PTopazUIRibbonPopupMenu;
+    Checked: Boolean;
+    GroupIndex: Integer;
+    TextValue: UnicodeString;
+    Placeholder: UnicodeString;
+    CaretPos: Integer;
+    Focused: Boolean;
+    ComboItems: TStringList;
+    SelectedComboIndex: Integer;
+    Colors: array[0..19] of TTopazUIColor;
+    SelectedColor: TTopazUIColor;
+    HoveredColorIndex: Integer;
+    PressedColorIndex: Integer;
+    Handlers: TTopazUIEventHandlers;
+  public
+    procedure Init;
+    procedure Done;
+  end;
+
+  TTopazUIRibbonMenuItems = array of TTopazUIRibbonMenuItem;
+
+  { TTopazUIRibbonPopupMenu }
+
+  TTopazUIRibbonPopupMenu = packed record
+  public
+    Caption: UnicodeString;
+    Items: TTopazUIRibbonMenuItems;
+    Bounds: TRect;
+    FullWidth: Single;
+    CurrentWidth: Single;
+    TargetWidth: Single;
+    IsCollapsed: Boolean;
+    CollapsedRect: TRect;
+    CollapsedMenu: PTopazUIRibbonPopupMenu;
+  public
+    procedure Init;
+    procedure Done;
+
+    //procedure Rebuid;
+
+
+  end;
+
+  { TTopazUIRibbonMenuTheme }
+
+  TTopazUIRibbonMenuTheme = record
+  public
+    RibbonBackground, HeaderBackground,
+    HoverBackground, PressedBackground: TTopazUIColor;
+    TextPrimary, TextSecondary: TTopazUIColor;
+    BorderColor, SeparatorColor, AccentColor: TTopazUIColor;
+  end;
+
+  { TTopazUIRibbonMenu }
+
+  TTopazUIRibbonMenu = packed record
+  public
+    Metadata: Pointer;
+    Window: PTopazUIWindow;
   end;
 
   TTopazUIWindowUpdatePart = (
@@ -1734,18 +1838,25 @@ end;
 
 procedure TTopazUIContextMenuItem.SetIconImage(AImage: TTopazUIImageResource);
 begin
-  if AImage <> nil then AImage.AddReference;
-  if IconImage <> nil then IconImage.ReleaseReference;
+  if AImage <> nil then
+    AImage.AddReference;
+  if IconImage <> nil then
+    IconImage.ReleaseReference;
+
   IconImage := AImage;
   Icon := nil;
-  if AImage <> nil then Icon := AImage.Handle;
+
+  if AImage <> nil then
+    Icon := AImage.Handle;
 end;
 
 procedure TTopazUIContextMenuItem.Done;
 var
   I: SizeInt;
 begin
-  for I := 0 to High(Subitems) do Subitems[I].Done;
+  for I := 0 to High(Subitems) do
+    Subitems[I].Done;
+
   Subitems := nil;
   Handlers.Clear;
   SetIconImage(nil);
@@ -1851,6 +1962,30 @@ begin
   end;
 end;
 
+{ TTopazUIRibbonMenuItem }
+
+procedure TTopazUIRibbonMenuItem.Init;
+begin
+
+end;
+
+procedure TTopazUIRibbonMenuItem.Done;
+begin
+
+end;
+
+{ TTopazUIRibbonPopupMenu }
+
+procedure TTopazUIRibbonPopupMenu.Init;
+begin
+
+end;
+
+procedure TTopazUIRibbonPopupMenu.Done;
+begin
+
+end;
+
 { TTopazUIWindow }
 
 procedure TTopazUIWindow.UpdateAll;
@@ -1875,15 +2010,17 @@ var
   I: SizeInt;
 begin
   Result := LowerCase(Trim(AValue));
+
   for I := 1 to Length(Result) do begin
     if Result[I] = '_' then
       Result[I] := '-';
     if not (Result[I] in ['a'..'z', '0'..'9', '-']) then
       raise EArgumentException.Create('Invalid GUI language code: ' + UTF8Encode(AValue));
   end;
+
   if (Result = '') or (Result[1] = '-') or
     (Result[Length(Result)] = '-') or (Pos('--', Result) > 0) then
-    raise EArgumentException.Create('GUI language code cannot be empty or contain empty subtags.');
+      raise EArgumentException.Create('GUI language code cannot be empty or contain empty subtags.');
 end;
 
 const
@@ -1912,7 +2049,8 @@ const
 begin
   if IsTopazApplicationInitialized and
     TopazApplication^.FindTranslation(ALanguage, TopazUITextKeys[AText], Result) then
-    exit;
+      exit;
+
   if (ALanguage = 'pl') or (Copy(ALanguage, 1, 3) = 'pl-') then
     Result := Polish[AText]
   else
@@ -1941,6 +2079,7 @@ begin
       Windows[I]^.Titlebar.Title := TopazUIText(uitWindow, FLanguage);
       Windows[I]^.Update([wupTitle]);
     end;
+
   ApplyLanguage;
 end;
 
@@ -1951,13 +2090,16 @@ var
   I, P: SizeInt;
 begin
   Code := ALanguage;
+
   while Code <> '' do begin
     for I := 0 to High(FTranslations) do
       if (FTranslations[I].Language = Code) and (FTranslations[I].Key = AKey) then begin
         AText := FTranslations[I].Text;
         exit(True);
       end;
+
     P := LastDelimiter('-', Code);
+
     if P > 0 then
       Code := Copy(Code, 1, P - 1)
     else if Code <> 'en' then
@@ -1965,6 +2107,7 @@ begin
     else
       Code := '';
   end;
+
   Result := False;
 end;
 
@@ -1989,8 +2132,10 @@ begin
     if (Trim(ATranslations[J].Key) = '') or (Pos(#0, ATranslations[J].Key) > 0) or
       (Pos(#0, ATranslations[J].Text) > 0) then
       raise EArgumentException.Create('Translation key must be nonempty; keys and text cannot contain null characters.');
+
   if Length(ATranslations) = 0 then
     exit;
+
   OldTitle := TopazUIText(uitWindow, FLanguage);
   for J := 0 to High(ATranslations) do begin
     Index := -1;
@@ -2000,14 +2145,17 @@ begin
         Index := I;
         break;
       end;
+
     if Index < 0 then begin
       Index := Length(FTranslations);
       SetLength(FTranslations, Index + 1);
       FTranslations[Index].Language := Code;
       FTranslations[Index].Key := ATranslations[J].Key;
     end;
+
     FTranslations[Index].Text := ATranslations[J].Text;
   end;
+
   UpdateLanguage(OldTitle);
 end;
 

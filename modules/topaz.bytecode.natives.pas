@@ -246,7 +246,7 @@ begin
   if (Length(AArguments) <> 2) or not Assigned(AArguments[0]) or
     (AArguments[0].TargetType.Kind <> okFunctionOverloads) or
     not Assigned(AArguments[0].Data) then
-    raise EArgumentException.Create('A function or method is required.');
+      raise EArgumentException.Create('A function or method is required.');
 
   Overloads := TTopazXFunctionOverloads(AArguments[0].Data);
   if Overloads.Count <> 1 then
@@ -261,8 +261,10 @@ begin
       Found := True;
       break;
     end;
+
   if not Found then
     raise EArgumentException.Create('Unknown hint directive: ' + Name);
+
   Result := Overloads[0];
 end;
 
@@ -285,8 +287,10 @@ var
   Target: TTopazXFunctionOverload;
 begin
   Target := ReflectionHintTarget(AArguments, Kind);
+
   if not (Kind in Target.HintDirectivesKinds) then
     raise EArgumentException.Create('The function does not have the requested hint.');
+
   AResult := TTopazXTypeString(TTopazXVirtualMachine(AVM).BasicTypeByKind(
     okUnicodeString)).CreateObjectUnicode(Target.HintDirectives[Kind]);
   Result := True;
@@ -298,6 +302,7 @@ var
 begin
   if not Assigned(AObject) then
     raise EArgumentException.Create('A reflection target is required.');
+
   case AObject.TargetType.Kind of
     okFunctionOverloads: begin
       if not Assigned(AObject.Data) then
@@ -310,6 +315,7 @@ begin
     okType: Result := TTopazXType(AObject.Data);
     else Result := AObject.TargetType;
   end;
+
   if not Assigned(Result) then
     raise EArgumentException.Create('Invalid reflection target.');
 end;
@@ -346,28 +352,40 @@ begin
   Name := TopazUpperCase(UnicodeString(AArguments[1].Data));
   Index := TTopazXTypeInteger(AArguments[2].TargetType).AsLongInteger(AArguments[2]);
   FieldName := TopazUpperCase(UnicodeString(AArguments[3].Data));
+
   if Index < 0 then
     raise EArgumentException.Create('Attribute index must not be negative.');
+
   for I := Low(Target.Attributes) to High(Target.Attributes) do begin
     AttributeObject := Target.Attributes[I];
-    if AttributeObject.Typ.Name <> Name then continue;
-    if Index > 0 then begin Dec(Index); continue; end;
+
+    if AttributeObject.Typ.Name <> Name then
+    continue;
+    if Index > 0 then begin
+      Dec(Index);
+      continue;
+    end;
+
     AttributeType := TTopazXTypeAttribute(AttributeObject.Typ);
     for J := Low(AttributeType.Fields) to High(AttributeType.Fields) do
       if AttributeType.Fields[J].Name = FieldName then begin
         VM := TTopazXVirtualMachine(AVM);
         Instance := TTopazXObject.New(VM, AttributeType);
         VM.GC.AddRoot(Instance);
+
         try
           if VM.InitializeAttribute(Instance, AttributeObject) then
             AResult := TTopazXTypeAttributeData(Instance.TypData).GetField(J);
         finally
           VM.GC.RemoveRoot(Instance);
         end;
+
         exit(True);
       end;
+
     raise EArgumentException.Create('Unknown attribute field: ' + FieldName);
   end;
+
   raise EArgumentException.Create('Attribute occurrence not found: ' + Name);
 end;
 
@@ -383,6 +401,7 @@ begin
     Hash('REFLECTIONATTRIBUTES')));
   Result := TTopazXObject.New(VM, ArrayType);
   VM.GC.AddRoot(Result);
+
   try
     if Assigned(Target) then
     for I := Low(Target.Attributes) to High(Target.Attributes) do begin
@@ -392,6 +411,7 @@ begin
       if not VM.InitializeAttribute(AttributeObject, Target.Attributes[I]) then
         exit(nil);
     end;
+
     TTopazXTypeArrayData(Result.TypData).Frozen := True;
   finally
     VM.GC.RemoveRoot(Result);
@@ -2620,11 +2640,13 @@ begin
   Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
   SetLength(Items, Length(Names) * 2);
   I := 0;
+
   for Effect := Low(TTopazUIWindowEffect) to High(TTopazUIWindowEffect) do begin
     Items[I] := TTopazXObject(VM.CreateObjectUnicode(Names[Ord(Effect)]));
     Items[I + 1] := TTopazXObject(VM.CreateObjectBoolean(Effect in Wnd^.Effects));
     Inc(I, 2);
   end;
+
   AResult := TTopazXObject.New(VM, TTopazXType(AVM.GetGlobalType(TopazGUIHashPropertyMap)));
   TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, Items);
   TTopazXTypeMapData(AResult.TypData).Frozen := True;
@@ -2646,12 +2668,15 @@ begin
   Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
   Values := TTopazXTypeMapData(AArguments[1].TypData);
   Effects := Wnd^.Effects;
+
   for I := 0 to High(Values.Entries) do begin
-    if not Assigned(Values.Entries[I].Key) then continue;
+    if not Assigned(Values.Entries[I].Key) then
+      continue;
     if not Assigned(Values.Entries[I].Value) then
       raise EArgumentException.Create('Window effects require a name and a Boolean value.');
     if not IsStringKind(Values.Entries[I].Key.TargetType.Kind) then
       raise EArgumentException.Create('Window effect names must be strings.');
+
     Name := TopazLowerCase(UnicodeString(Values.Entries[I].Key.Data));
     case Name of
       'dark': Effect := weDark;
@@ -2663,15 +2688,22 @@ begin
     else
       raise EArgumentException.CreateFmt('Unknown window effect: %s.', [Name]);
     end;
+
     if not ObjBool(VM, Values.Entries[I].Value, Enabled) then
       raise EArgumentException.CreateFmt('Window effect %s requires a Boolean value.', [Name]);
-    if Enabled then Include(Effects, Effect) else Exclude(Effects, Effect);
+
+    if Enabled then
+      Include(Effects, Effect)
+    else
+      Exclude(Effects, Effect);
   end;
+
   if Effects <> Wnd^.Effects then begin
     Wnd^.Effects := Effects;
     Wnd^.Update([wupEffects]);
     Wnd^.InvalidateElements;
   end;
+
   Result := True;
 end;
 
@@ -3314,7 +3346,8 @@ var
     GUIHND.CustomName := 'GUIHANDLE';
     GUIM.AddType(GUIHND);
 
-    GUIM.AddType(TTopazXTypeIntegerRange.Create(0, $FFFFFFFF, 'GUICOLOR'));
+    GUIM.AddType(TTopazXTypeIntegerRange.Create(0, $FFFFFFFF, 'COLOR'));
+    GUIM.AddType(TTopazXTypeIntegerRange.Create(Low(TShortCut), High(TShortCut), 'SHORTCUT'));
   end;
 
   procedure AddGUIBase;
@@ -3534,7 +3567,7 @@ end;
 
 initialization
   TopazGUIHashModule := Hash('CORE.GUI');
-  TopazGUIHashColor := Hash('GUICOLOR');
+  TopazGUIHashColor := Hash('COLOR');
   TopazGUIHashPropertyMap := Hash('MAP(UNICODESTRING, AUTO)');
   TopazGUIHashStringArray := Hash('ARRAY(UNICODESTRING)');
   TopazGUIHashHandle := Hash('GUIHANDLE');
