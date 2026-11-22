@@ -22,7 +22,7 @@ uses
   {$ifdef Windows}
   Windows, ComObj, DwmApi, UxTheme, CommCtrl, ActiveX, ShlObj,
   {$endif}
-  Classes, SysUtils, Math, Variants;
+  Classes, SysUtils, Math, Variants, base64, DOM, XMLRead;
 
 {$packenum 1}
 {$undef IMPLEMENTATION_SECTION}
@@ -95,7 +95,7 @@ type
     uieDblClick, uieMouseWheel, uieKeyDown, uieKeyUp, uieChar,
     uieFocus, uieBlur, uieChange, uieInput, uieSelect, uieScroll,
     uieContextMenu, uieShow, uieHide, uieBeforePaint, uieAfterPaint,
-    uieNativeMessage, uieDrawItem, uieError
+    uieNativeMessage, uieDrawItem, uieError, uieAnimationFrame
   );
 
   TTopazUIEventMouseButton = (
@@ -476,6 +476,8 @@ type
     Window: PTopazUIWindow;
     Width, Height: Double;
     Active: Boolean;
+    HasDirtyRect: Boolean;
+    DirtyRect: TTopazUIRect;
     Path: array of TTopazUICanvasPathCommand;
     PathX, PathY: Double;
   public
@@ -484,6 +486,9 @@ type
     procedure Translate(AX, AY: Double);
     procedure ScaleBy(ASX, ASY: Double);
     procedure Rotate(ARadians: Double);
+    procedure Transform(AA, AB, AC, AD, AE, AF: Double);
+    procedure SetStrokeStyle(ALineCap, ALineJoin: Byte;
+      const ADashes: array of Single);
     procedure SetOpacity(AOpacity: Double);
     procedure SetShadow(AColor: TTopazUIColor; ABlur, AOffsetX, AOffsetY: Double);
     procedure ClearShadow;
@@ -491,6 +496,7 @@ type
     procedure ClipRect(const ARect: TTopazUIRect);
     procedure ClipRoundRect(const ARect: TTopazUIRect; ARadius: Double);
     procedure ClipPath;
+    procedure ClipMask(AImage: Pointer; const ARect: TTopazUIRect);
 
     procedure FillRect(const ARect: TTopazUIRect; const ABrush: TTopazUIElementShapeBrush);
     procedure StrokeRect(const ARect: TTopazUIRect; AColor: TTopazUIColor; AWidth: Double);
@@ -514,19 +520,31 @@ type
     procedure DrawImage(AImage: Pointer; const ARect: TTopazUIRect; AOpacity: Double = 1);
   end;
 
-  { TTopazUIImageResource }
+  PTopazUIElementCanvas = ^TTopazUIElementCanvas;
 
-  TTopazUIImageResource = class
+  { TTopazUIGraphic }
+
+  TTopazUIGraphic = class
   private
     FReferences: LongInt;
     FHandle: Pointer;
     FFileName: UnicodeString;
+    procedure ReplaceHandle(AHandle: Pointer);
   public
-    constructor Create(const AFileName: UnicodeString);
+    constructor Create; overload;
+    constructor Create(const AFileName: UnicodeString); overload;
+    constructor Create(AWidth, AHeight: Integer); overload;
     destructor Destroy; override;
 
+    procedure LoadFromFile(const AFileName: UnicodeString);
+    procedure LoadFromText(const AText: UnicodeString);
+    procedure LoadFromBase64(const AText: UnicodeString);
+    procedure LoadFromBytes(const ABytes: TBytes);
+    procedure SaveToFile(const AFileName: UnicodeString);
+    function SaveToBytes(const AExtension: UnicodeString = 'png'): TBytes;
     procedure AddReference;
     procedure ReleaseReference;
+    function GetCanvas: PTopazUIElementCanvas;
     property Handle: Pointer read FHandle;
     property FileName: UnicodeString read FFileName;
   end;
@@ -648,7 +666,7 @@ type
   TTopazUIRow = record
     ID, GroupID: Int64;
     Cells: array of UnicodeString;
-    Image: TTopazUIImageResource;
+    Image: TTopazUIGraphic;
   end;
 
   { TTopazUINode }
@@ -657,7 +675,7 @@ type
     ID, ParentID: Int64;
     Text: UnicodeString;
     Expanded: Boolean;
-    Image: TTopazUIImageResource;
+    Image: TTopazUIGraphic;
   end;
 
   { TTopazUIControlModel }
@@ -717,7 +735,7 @@ type
     ContentWidth, ContentHeight: Double;
     Image: Pointer;
     OwnsImage: Boolean;
-    ImageResource: TTopazUIImageResource;
+    Graphic: TTopazUIGraphic;
     Model: TTopazUIControlModel;
     Step: Double;
     OwnerDraw: Boolean;
@@ -768,6 +786,7 @@ type
     procedure Detach;
     procedure UpdateNative;
     procedure Invalidate;
+    procedure InvalidateArea(AX, AY, AWidth, AHeight: Double);
     procedure Focus;
 
     procedure Paint(var ACanvas: TTopazUIElementCanvas; const ADirty: TTopazUIRect);
@@ -834,7 +853,7 @@ type
     Values: array of UnicodeString;
     Elements: TTopazUIElements;
     Icon: Pointer;
-    IconImage: TTopazUIImageResource;
+    IconImage: TTopazUIGraphic;
     OnClick: TProcedure;
     Handlers: TTopazUIEventHandlers;
   private
@@ -850,7 +869,7 @@ type
     constructor CreateElement(AName: UnicodeString; AElement: PTopazUIElement);
 
     procedure AddSubitem(AItem: TTopazUIContextMenuItem);
-    procedure SetIconImage(AImage: TTopazUIImageResource);
+    procedure SetIconImage(AImage: TTopazUIGraphic);
     procedure Done;
     procedure AddValue(AValue: UnicodeString);
 
@@ -1034,6 +1053,7 @@ type
     Titlebar: TTopazUIWindowTitlebar;
     Resizeable: Boolean;
     Focusable: Boolean;
+    PassivePopup: Boolean;
     Topmost: Boolean;
     Border: TTopazUIWindowBorder;
     Color: TTopazUIColor;
@@ -1043,7 +1063,7 @@ type
     FocusedElement, HoverElement, PressedElement: PTopazUIElement;
     MainMenu: TTopazUIMainMenu;
     ContextMenu: PTopazUIContextMenu;
-    IconImage: TTopazUIImageResource;
+    IconImage: TTopazUIGraphic;
     IconHandle: Pointer;
     ElementUpdateDepth: SizeInt;
   public
@@ -1057,6 +1077,13 @@ type
 
     procedure Center(ARelativeToParent: Boolean = False);
     procedure Show;
+    procedure ShowRelative(AAnchor: PTopazUIElement; X, Y, AlternateX, AlternateY: Double);
+    procedure ShowAtScreen(X, Y: Integer; AAtPointer: Boolean = False);
+    procedure FadeIn(ADuration: Integer);
+    procedure SetAnimationOpacity(AOpacity: Byte);
+    procedure Hide;
+    procedure RequestAnimationFrame;
+    procedure DispatchAnimationFrame;
 
     function SendNativeMessage(AMessage: UInt64; AParam1: Int64 = 0;
       AParam2: Int64 = 0; AParam3: Int64 = 0): Int64;
@@ -1077,7 +1104,7 @@ type
     procedure FocusElement(AElement: PTopazUIElement);
     procedure FocusNext(AReverse: Boolean = False);
     procedure SetContextMenu(AMenu: PTopazUIContextMenu);
-    procedure SetIconImage(AImage: TTopazUIImageResource);
+    procedure SetIconImage(AImage: TTopazUIGraphic);
     procedure SetIcon(const APath: UnicodeString);
   end;
 
@@ -1111,7 +1138,7 @@ type
     FName: UnicodeString;
     FLanguage, FIcon: UnicodeString;
     FIconHandle: Pointer;
-    FIconImage: TTopazUIImageResource;
+    FIconImage: TTopazUIGraphic;
     FDefaultIconHandle: Pointer;
     FTasks: TTopazUIAppTasks;
     FNextTaskID: PtrUInt;
@@ -1145,8 +1172,8 @@ type
     property Language: UnicodeString read FLanguage write SetLanguage;
     property LanguageWarning: UnicodeString read FLanguageWarning;
     property Icon: UnicodeString read FIcon write SetIcon;
-    property IconImage: TTopazUIImageResource read FIconImage;
-    procedure SetIconImage(AImage: TTopazUIImageResource);
+    property IconImage: TTopazUIGraphic read FIconImage;
+    procedure SetIconImage(AImage: TTopazUIGraphic);
 
     procedure Init;
     procedure Done;
@@ -1302,6 +1329,11 @@ type
   function TopazUIMeasureText(constref ABlock: TTopazUIElementTextBlock;
     AMaxWidth: Double): TPointF;
   function TopazUILoadImage(const AFileName: UnicodeString): Pointer;
+  function TopazUICreateImage(AWidth, AHeight: Integer): Pointer;
+  function TopazUILoadImageBytes(const ABytes: TBytes): Pointer;
+  function TopazUIImageCanvas(AImage: Pointer): PTopazUIElementCanvas;
+  procedure TopazUIImageFlush(AImage: Pointer);
+  procedure TopazUISaveImage(AImage: Pointer; const AFileName: UnicodeString);
   procedure TopazUIFreeImage(AImage: Pointer);
   function TopazUIImageSize(AImage: Pointer): TPointF;
   function TopazUIEventName(AType: TTopazUIEventType): UnicodeString;
@@ -1836,7 +1868,7 @@ begin
   Handlers.Items := nil;
 end;
 
-procedure TTopazUIContextMenuItem.SetIconImage(AImage: TTopazUIImageResource);
+procedure TTopazUIContextMenuItem.SetIconImage(AImage: TTopazUIGraphic);
 begin
   if AImage <> nil then
     AImage.AddReference;

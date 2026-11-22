@@ -1649,4 +1649,6 @@ initialization
   SysConsoleColLvl := DetermineSystemColorLevel;
   TerminalVirtualProcessing := SysConsoleColLvl > ccl16;
 
+finalization
+  TopazArguments := nil;
 end.

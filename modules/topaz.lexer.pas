@@ -1385,6 +1385,12 @@ end;
 destructor TTopazSourceLexer.Destroy;
 begin
   FTokens.Free;
+  FNextTokens := nil;
+  FRanges := nil;
+  FConditions := nil;
+  FCode := '';
+  FFileName := '';
+  FPosition := TTopazSourcePosition.Empty;
 
   inherited Destroy;
 end;

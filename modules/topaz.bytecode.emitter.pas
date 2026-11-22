@@ -72,7 +72,7 @@ type
       const ATypeDeclAsgn: Boolean = False; AArraySpreads: Boolean = False): TTopazExpression;
     function ElmtExpressions(const AWithAsgn: Boolean = True;
       const ATokensStop: TTopazSourceTokenKinds = [];
-      AArraySpreads: Boolean = False): TTopazExpression;
+      AArraySpreads: Boolean = False; AAllowNamed: Boolean = True): TTopazExpression;
     function ElmtRelational: TTopazExpression;
     function ElmtNilCoalescing: TTopazExpression;
     function ElmtComplex: TTopazExpression;
@@ -2620,8 +2620,8 @@ end;
 function TTopazXParser.StmtCase: TTopazStatement;
 var
   CS: TTopazCaseStatement absolute Result;
-  Expr: TTopazExpression;
-  Stmt: TTopazStatement;
+  Expr: TTopazExpression = nil;
+  Stmt: TTopazStatement = nil;
 begin
   Result := TTopazCaseStatement.Create;
   Result.SetPos(FPrevious.StartPos, FPrevious.EndPos);
@@ -2639,7 +2639,7 @@ begin
 
         CS.DefaultCase := TTopazCaseStatementPart.Create(nil, Stmt);
       end else begin
-        Expr := ElmtExpressions(False, []);
+        Expr := ElmtExpressions(False, [], False, False);
 
         //for Expr
 
@@ -2738,7 +2738,7 @@ begin
 end;
 
 function TTopazXParser.ElmtExpressions(const AWithAsgn: Boolean;
-  const ATokensStop: TTopazSourceTokenKinds; AArraySpreads: Boolean
+  const ATokensStop: TTopazSourceTokenKinds; AArraySpreads, AAllowNamed: Boolean
   ): TTopazExpression;
 var
   P: array of TTopazExpression = nil;
@@ -2758,7 +2758,8 @@ begin
       SetLength(P, Length(P)+1);
       P[High(P)] := nil;
 
-      if IsNamed or ((FCurrent.Kind = stkIdentifier) and (FLexer.PeekToken.Kind = stkColon)) then begin
+      if AAllowNamed and (IsNamed or ((FCurrent.Kind = stkIdentifier) and
+        (FLexer.PeekToken.Kind = stkColon))) then begin
         if not IsNamed then
           NamedStart := High(P);
 
@@ -3271,6 +3272,9 @@ begin
   if Assigned(FLastAttributes) then
     FreeAndNil(FLastAttributes);
 
+  FCurrent := Default(TTopazSourceToken);
+  FPrevious := Default(TTopazSourceToken);
+  FLastDoc := '';
   FLexer.Free;
 
   inherited Destroy;
@@ -4128,7 +4132,7 @@ begin
          (UInt64(ImplPos) + ImplLen >= UInt64(Length(State.Code))) then
         raise ETopazSyntaxError.Create(AFunc.StartPos, AFunc.EndPos, secInvalidMethodDeclaration, []);
       Result := TTopazXFunctionDefaultOverload.Create(
-        Copy(State.Code, ImplPos + 1, SizeInt(ImplLen))
+        Copy(State.Code, ImplPos + 1, SizeInt(ImplLen)), AModuleID
       );
     end;
     viFuncAddr:
@@ -4304,8 +4308,23 @@ end;
 
 function TTopazXEmitter.AnalyzeSelfExpression(const AExpr: TTopazExpression;
   var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
+var
+  VirtualCode: TTopazXVirtualCode;
 begin
   Result := GetVarConstID('SELF', AState);
+  if AState.IsStoredAsArgument then begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viMov;
+    VirtualCode.Source.First := Result.Value;
+    VirtualCode.Modes[msFirstSource] := Result.Mode;
+    VirtualCode.Destination := GetAvailableRegistry(AExpr, AState);
+    VirtualCode.Modes[msDestination] := rmRegister;
+    VirtualCode.StoredAsArgument := True;
+    UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+    AState.AddVirtualCode(VirtualCode);
+    Result.Value := VirtualCode.Destination;
+    Result.Mode := rmRegister;
+  end;
 end;
 
 function TTopazXEmitter.AnalyzeUnaryExpression(const AExpr: TTopazExpression;
@@ -4717,6 +4736,8 @@ begin
         Modes[msSecondSource] := Result.Mode;
         StoredAsArgument := AState.IsStoredAsArgument;
       end;
+      FNames[VirtualCode.Source.First] :=
+        TopazUpperCase(TTopazRetrieveExpression(Current).Identifier.Term);
     end;
     ekVia: begin //
       // todo
@@ -5037,8 +5058,11 @@ begin
 
     if TTopazCallExpression(AExpr).ArrayStyled then
       Instruction := viMapCall
-    else
+    else begin
       Instruction := viCall;
+      // Member calls include a receiver, which event fields must not receive.
+      Metadata := Ord(SelfPushed);
+    end;
 
     if TTopazCallExpression(AExpr).ArrayStyled then begin
       Source.First := IndexedValue.Value;
@@ -7426,7 +7450,7 @@ begin
         Component.DefaultConstructor := TTopazXRuntimeChunk.Create(
           Copy(TTopazXFunctionDefaultOverload(AccessorOverload).RuntimeCode, 0,
             Length(TTopazXFunctionDefaultOverload(AccessorOverload).RuntimeCode)),
-          S.DefaultConstructor.StartPos
+          S.DefaultConstructor.StartPos, AState.ModuleID
         );
       finally
         AccessorOverload.Free;
@@ -7444,7 +7468,7 @@ begin
         Component.DefaultDestructor := TTopazXRuntimeChunk.Create(
           Copy(TTopazXFunctionDefaultOverload(AccessorOverload).RuntimeCode, 0,
             Length(TTopazXFunctionDefaultOverload(AccessorOverload).RuntimeCode)),
-          S.DefaultDestructor.StartPos
+          S.DefaultDestructor.StartPos, AState.ModuleID
         );
       finally
         AccessorOverload.Free;

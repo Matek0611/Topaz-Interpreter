@@ -295,7 +295,7 @@ begin
     MI.setState(NSOnState);
 
   if Assigned(AItem^.Icon) then begin
-    Icon := NSImage(NSImage(AItem^.Icon).copy);
+    Icon := NSImage(CocoaNSImage(AItem^.Icon).copy);
     Icon.setSize(NSMakeSize(16, 16));
     MI.setImage(Icon);
     Icon.release;

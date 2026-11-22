@@ -68,8 +68,10 @@ type
   public
     Code: TTopazXRuntimeCode;
     Position: TTopazSourcePosition;
+    ModuleID: UInt32;
   public
-    constructor Create(ACode: TTopazXRuntimeCode; APosition: TTopazSourcePosition);
+    constructor Create(ACode: TTopazXRuntimeCode; APosition: TTopazSourcePosition;
+      AModuleID: UInt32 = 0);
 
     function IsRunnable: Boolean; inline;
 
@@ -868,10 +870,11 @@ end;
 { TTopazXRuntimeChunk }
 
 constructor TTopazXRuntimeChunk.Create(ACode: TTopazXRuntimeCode;
-  APosition: TTopazSourcePosition);
+  APosition: TTopazSourcePosition; AModuleID: UInt32);
 begin
   Code := ACode;
   Position := APosition;
+  ModuleID := AModuleID;
 end;
 
 function TTopazXRuntimeChunk.IsRunnable: Boolean;

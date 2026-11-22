@@ -134,6 +134,10 @@ type
 
   TTopazWin32CanvasState = record
     Target: ID2D1RenderTarget;
+    Owner: Pointer;
+    Drawing: Boolean;
+    StrokeStyle: ID2D1StrokeStyle;
+    StrokeDashes: array of Single;
     Transform: TD2D1_MATRIX_3X2_F;
     Stack: array of TTopazWin32CanvasPush;
     Frames: array of TTopazWin32CanvasFrame;
@@ -153,6 +157,10 @@ type
   TTopazWin32Image = record
     Bitmap: ID2D1Bitmap;
     Source: IWICBitmapSource;
+    Writable: IWICBitmap;
+    RenderTarget: ID2D1RenderTarget;
+    State: TTopazWin32CanvasState;
+    Canvas: TTopazUIElementCanvas;
     Width, Height: Single;
   end;
 
@@ -226,6 +234,10 @@ var
 function CanvasState(const ACanvas: TTopazUIElementCanvas): PTopazWin32CanvasState; inline;
 begin
   Result := PTopazWin32CanvasState(ACanvas.Context);
+  if Assigned(Result^.Owner) and not Result^.Drawing then begin
+    Result^.Target.BeginDraw;
+    Result^.Drawing := True;
+  end;
 end;
 
 function D2DRect(const ARect: TTopazUIRect): TD2D1_RECT_F;
@@ -475,6 +487,46 @@ begin
   Win32ApplyLocal(CanvasState(Self), M);
 end;
 
+procedure TTopazUIElementCanvas.Transform(AA, AB, AC, AD, AE, AF: Double);
+var M: TD2D1_MATRIX_3X2_F;
+begin
+  M._11 := AA;
+  M._12 := AB;
+  M._21 := AC;
+  M._22 := AD;
+  M._31 := AE;
+  M._32 := AF;
+  Win32ApplyLocal(CanvasState(Self), M);
+end;
+
+procedure TTopazUIElementCanvas.SetStrokeStyle(ALineCap, ALineJoin: Byte;
+  const ADashes: array of Single);
+var
+  St: PTopazWin32CanvasState;
+  Props: TD2D1_STROKE_STYLE_PROPERTIES;
+begin
+  St := CanvasState(Self);
+  FillChar(Props, SizeOf(Props), 0);
+  Props.startCap := TD2D1_CAP_STYLE(ALineCap);
+  Props.endCap := TD2D1_CAP_STYLE(ALineCap);
+  Props.dashCap := TD2D1_CAP_STYLE(ALineCap);
+  Props.lineJoin := TD2D1_LINE_JOIN(ALineJoin);
+  Props.miterLimit := 4;
+  Props.dashStyle := D2D1_DASH_STYLE_SOLID;
+  if Length(ADashes) > 0 then
+    Props.dashStyle := D2D1_DASH_STYLE_CUSTOM;
+  St^.StrokeDashes := nil;
+  SetLength(St^.StrokeDashes, Length(ADashes));
+  if Length(ADashes) > 0 then
+    Move(ADashes[0], St^.StrokeDashes[0], Length(ADashes) * SizeOf(Single));
+  St^.StrokeStyle := nil;
+  if Length(St^.StrokeDashes) > 0 then
+    OleCheck(GlobalD2DFactory.CreateStrokeStyle(Props,
+      @St^.StrokeDashes[0], Length(St^.StrokeDashes), St^.StrokeStyle))
+  else
+    OleCheck(GlobalD2DFactory.CreateStrokeStyle(Props, nil, 0, St^.StrokeStyle));
+end;
+
 procedure TTopazUIElementCanvas.SetOpacity(AOpacity: Double);
 begin
   Win32PushLayer(CanvasState(Self), nil, Math.Max(0, Math.Min(1, AOpacity)));
@@ -562,7 +614,7 @@ begin
       if AFill then
         AState^.Target.FillEllipse(E, ABrush)
       else
-        AState^.Target.DrawEllipse(E, ABrush, AWidth);
+        AState^.Target.DrawEllipse(E, ABrush, AWidth, AState^.StrokeStyle);
     end;
     TPZ_SHAPE_ROUND: begin
       RR := D2DRoundRect(ARect, ARadius);
@@ -570,13 +622,13 @@ begin
       if AFill then
         AState^.Target.FillRoundedRectangle(RR, ABrush)
       else
-        AState^.Target.DrawRoundedRectangle(RR, ABrush, AWidth);
+        AState^.Target.DrawRoundedRectangle(RR, ABrush, AWidth, AState^.StrokeStyle);
     end;
   else
     if AFill then
       AState^.Target.FillRectangle(D2DRect(ARect), ABrush)
     else
-      AState^.Target.DrawRectangle(D2DRect(ARect), ABrush, AWidth);
+      AState^.Target.DrawRectangle(D2DRect(ARect), ABrush, AWidth, AState^.StrokeStyle);
   end;
 end;
 
@@ -685,6 +737,34 @@ begin
     Win32PushLayer(CanvasState(Self), Geo, 1);
 end;
 
+procedure TTopazUIElementCanvas.ClipMask(AImage: Pointer; const ARect: TTopazUIRect);
+var
+  St: PTopazWin32CanvasState;
+  Bitmap: ID2D1Bitmap;
+  Brush: ID2D1BitmapBrush;
+  Params: TD2D1_LAYER_PARAMETERS;
+  Push: TTopazWin32CanvasPush;
+begin
+  if not Assigned(AImage) then
+    exit;
+  TopazUIImageFlush(AImage);
+  St := CanvasState(Self);
+  Bitmap := nil;
+  OleCheck(St^.Target.CreateBitmapFromWicBitmap(
+    PTopazWin32Image(AImage)^.Source, nil, Bitmap));
+  Brush := nil;
+  OleCheck(St^.Target.CreateBitmapBrush(Bitmap, nil, nil, Brush));
+  FillChar(Params, SizeOf(Params), 0);
+  Params.contentBounds := D2DRect(ARect);
+  Params.opacity := 1;
+  Params.opacityBrush := Brush;
+  Params.maskTransform.Identity;
+  Push.IsLayer := True;
+  OleCheck(St^.Target.CreateLayer(nil, Push.Layer));
+  St^.Target.PushLayer(PD2D1_LAYER_PARAMETERS(@Params), Push.Layer);
+  Win32StoreCanvasPush(St, Push);
+end;
+
 procedure Win32FillShape(AState: PTopazWin32CanvasState; AKind: Integer; const ARect: TTopazUIRect;
   ARadius: Double; const ABrush: TTopazUIElementShapeBrush);
 var
@@ -745,7 +825,8 @@ var
   St: PTopazWin32CanvasState;
 begin
   St := CanvasState(Self);
-  St^.Target.DrawLine(Point2F(AX1, AY1), Point2F(AX2, AY2), Win32SolidBrush(St, AColor), AWidth);
+  St^.Target.DrawLine(Point2F(AX1, AY1), Point2F(AX2, AY2),
+    Win32SolidBrush(St, AColor), AWidth, St^.StrokeStyle);
 end;
 
 procedure TTopazUIElementCanvas.FillPath(const ABrush: TTopazUIElementShapeBrush);
@@ -787,7 +868,7 @@ begin
   St := CanvasState(Self);
 
   if Win32PathGeometry(Path, Geo) then
-    St^.Target.DrawGeometry(Geo, Win32SolidBrush(St, AColor), AWidth);
+    St^.Target.DrawGeometry(Geo, Win32SolidBrush(St, AColor), AWidth, St^.StrokeStyle);
 end;
 
 { Text }
@@ -940,67 +1021,253 @@ end;
 
 { Images }
 
-function TopazUILoadImage(const AFileName: UnicodeString): Pointer;
-var
-  Decoder: IWICBitmapDecoder;
-  Frame: IWICBitmapFrameDecode;
-  Conv: IWICFormatConverter;
-  Ctx: ID2D1DeviceContext;
-  RT: ID2D1RenderTarget;
-  Bmp: ID2D1Bitmap;
-  Props: TD2D1_BITMAP_PROPERTIES;
-  Img: PTopazWin32Image;
-  W, H: UINT;
+procedure Win32EnsureWIC;
 begin
-  Result := nil;
-
-  if not Assigned(GlobalD2DDevice) then
-    raise EInvalidOperation.Create('Cannot load image before the graphics device is initialized.');
-
   if not Assigned(Win32WICFactory) then
     OleCheck(CoCreateInstance(TPZ_CLSID_WICImagingFactory, nil, CLSCTX_INPROC_SERVER,
       IWICImagingFactory, Win32WICFactory));
+end;
 
-  Decoder := nil;
+function Win32ImageFromSource(ASource: IWICBitmapSource; W, H: UINT): Pointer;
+var
+  Wic: IWICBitmap;
+  RT: ID2D1RenderTarget;
+  Ctx: ID2D1DeviceContext;
+  Bmp: ID2D1Bitmap;
+  Props: TD2D1_BITMAP_PROPERTIES;
+  RTProps: TD2D1_RENDER_TARGET_PROPERTIES;
+  Img: PTopazWin32Image;
+begin
+  Win32EnsureWIC;
+  Wic := nil;
+  OleCheck(Win32WICFactory.CreateBitmapFromSource(ASource, WICBitmapCacheOnLoad, Wic));
 
-  OleCheck(Win32WICFactory.CreateDecoderFromFilename(PWideChar(AFileName), nil, GENERIC_READ,
-    WICDecodeMetadataCacheOnLoad, Decoder));
-  OleCheck(Decoder.GetFrame(0, Frame));
-
-  Conv := nil;
-
-  OleCheck(Win32WICFactory.CreateFormatConverter(Conv));
-  OleCheck(Conv.Initialize(Frame, TPZ_GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nil, 0,
-    WICBitmapPaletteTypeCustom));
-
-  OleCheck(Conv.GetSize(W, H));
   Ctx := nil;
-
   OleCheck(GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, Ctx));
-
-  RT := Ctx;
   FillChar(Props, SizeOf(Props), 0);
   Props.pixelFormat.format := DXGI_FORMAT_B8G8R8A8_UNORM;
   Props.pixelFormat.alphaMode := D2D1_ALPHA_MODE_PREMULTIPLIED;
   Props.dpiX := 96;
   Props.dpiY := 96;
   Bmp := nil;
+  OleCheck(Ctx.CreateBitmapFromWicBitmap(Wic, PD2D1_BITMAP_PROPERTIES(@Props), Bmp));
 
-  OleCheck(RT.CreateBitmapFromWicBitmap(Conv, PD2D1_BITMAP_PROPERTIES(@Props), Bmp));
+  FillChar(RTProps, SizeOf(RTProps), 0);
+  RTProps.pixelFormat.format := DXGI_FORMAT_B8G8R8A8_UNORM;
+  RTProps.pixelFormat.alphaMode := D2D1_ALPHA_MODE_PREMULTIPLIED;
+  RTProps.dpiX := 96;
+  RTProps.dpiY := 96;
+  RT := nil;
+  OleCheck(GlobalD2DFactory.CreateWicBitmapRenderTarget(Wic, RTProps, RT));
 
   New(Img);
-  Img^.Bitmap := Bmp;
-  Img^.Source := Conv;
-  Img^.Width := W;
-  Img^.Height := H;
-  Result := Img;
+  try
+    FillChar(Img^, SizeOf(Img^), 0);
+    Img^.Bitmap := Bmp;
+    Img^.Source := Wic;
+    Img^.Writable := Wic;
+    Img^.RenderTarget := RT;
+    Img^.Width := W;
+    Img^.Height := H;
+    Img^.State.Target := RT;
+    Img^.State.Owner := Img;
+    Img^.State.Transform.Identity;
+    Img^.Canvas.Context := @Img^.State;
+    Img^.Canvas.Window := nil;
+    Img^.Canvas.Width := W;
+    Img^.Canvas.Height := H;
+    Img^.Canvas.Active := True;
+    Result := Img;
+  except
+    Img^.RenderTarget := nil;
+    Img^.Writable := nil;
+    Img^.Bitmap := nil;
+    Img^.Source := nil;
+    Img^.State.Target := nil;
+    Dispose(Img);
+    raise;
+  end;
+end;
+
+function Win32ImageFromDecoder(ADecoder: IWICBitmapDecoder): Pointer;
+var
+  Frame: IWICBitmapFrameDecode;
+  Conv: IWICFormatConverter;
+  W, H: UINT;
+begin
+  OleCheck(ADecoder.GetFrame(0, Frame));
+  Conv := nil;
+  Win32EnsureWIC;
+  OleCheck(Win32WICFactory.CreateFormatConverter(Conv));
+  OleCheck(Conv.Initialize(Frame, TPZ_GUID_WICPixelFormat32bppPBGRA,
+    WICBitmapDitherTypeNone, nil, 0, WICBitmapPaletteTypeCustom));
+  OleCheck(Conv.GetSize(W, H));
+  Result := Win32ImageFromSource(Conv, W, H);
+end;
+
+function TopazUILoadImage(const AFileName: UnicodeString): Pointer;
+var Decoder: IWICBitmapDecoder;
+begin
+  if LowerCase(ExtractFileExt(AFileName)) = '.svg' then
+    exit(TopazUILoadSvg(AFileName));
+  if not Assigned(GlobalD2DDevice) then
+    raise EInvalidOperation.Create('Cannot load image before the graphics device is initialized.');
+  Win32EnsureWIC;
+  OleCheck(Win32WICFactory.CreateDecoderFromFilename(PWideChar(AFileName), nil, GENERIC_READ,
+    WICDecodeMetadataCacheOnLoad, Decoder));
+  Result := Win32ImageFromDecoder(Decoder);
+end;
+
+function TopazUILoadImageBytes(const ABytes: TBytes): Pointer;
+var
+  Stream: IWICStream;
+  Decoder: IWICBitmapDecoder;
+begin
+  if Length(ABytes) = 0 then
+    raise EReadError.Create('Cannot decode an empty image.');
+  if not Assigned(GlobalD2DDevice) then
+    raise EInvalidOperation.Create('Cannot load image before the graphics device is initialized.');
+  Win32EnsureWIC;
+  OleCheck(Win32WICFactory.CreateStream(Stream));
+  OleCheck(Stream.InitializeFromMemory(@ABytes[0], Length(ABytes)));
+  OleCheck(Win32WICFactory.CreateDecoderFromStream(Stream, nil,
+    WICDecodeMetadataCacheOnLoad, Decoder));
+  Result := Win32ImageFromDecoder(Decoder);
+end;
+
+function TopazUICreateImage(AWidth, AHeight: Integer): Pointer;
+var
+  Wic: IWICBitmap;
+  C: TD2D1_COLOR_F;
+begin
+  if not Assigned(GlobalD2DDevice) then
+    raise EInvalidOperation.Create('Cannot create image before the graphics device is initialized.');
+  if (AWidth <= 0) or (AHeight <= 0) then
+    raise EArgumentOutOfRangeException.CreateFmt('Invalid graphic size %dx%d.', [AWidth, AHeight]);
+  Win32EnsureWIC;
+  Wic := nil;
+  OleCheck(Win32WICFactory.CreateBitmap(AWidth, AHeight, TPZ_GUID_WICPixelFormat32bppPBGRA,
+    WICBitmapCacheOnLoad, Wic));
+  Result := Win32ImageFromSource(Wic, AWidth, AHeight);
+  PTopazWin32Image(Result)^.State.Target.BeginDraw;
+  C.r := 0; C.g := 0; C.b := 0; C.a := 0;
+  PTopazWin32Image(Result)^.State.Target.Clear(C);
+  OleCheck(PTopazWin32Image(Result)^.State.Target.EndDraw);
+  PTopazWin32Image(Result)^.Bitmap := nil;
+end;
+
+function TopazUIImageCanvas(AImage: Pointer): PTopazUIElementCanvas;
+begin
+  if not Assigned(AImage) then
+    exit(nil);
+  Result := @PTopazWin32Image(AImage)^.Canvas;
+end;
+
+procedure TopazUIImageFlush(AImage: Pointer);
+begin
+  if Assigned(AImage) and PTopazWin32Image(AImage)^.State.Drawing then begin
+    OleCheck(PTopazWin32Image(AImage)^.State.Target.EndDraw);
+    PTopazWin32Image(AImage)^.State.Drawing := False;
+    PTopazWin32Image(AImage)^.Bitmap := nil;
+  end;
+end;
+
+function Win32EncoderForExtension(const AExtension: UnicodeString;
+  out AFormat: TGUID): Boolean;
+const
+  FormatBmp: TGUID = '{0AF1D87E-FCFE-4188-BDEB-A7906471CBE3}';
+  FormatGif: TGUID = '{1F8A5601-7D4D-4CBD-9C82-1BC8D4EEB9A5}';
+  FormatJpeg: TGUID = '{19E4A5AA-5662-4FC5-A0C0-1758028E1057}';
+  FormatPng: TGUID = '{1B7CFAF4-713F-473C-BBCD-6137425FAEAF}';
+  FormatTiff: TGUID = '{163BCC30-E2E9-4F0B-961D-A3E9FDB788A3}';
+var
+  Components: IEnumUnknown;
+  Component: IUnknown;
+  Info: IWICBitmapCodecInfo;
+  Ext: UnicodeString;
+  Buffer: array of WideChar;
+  PBuffer: PWideChar;
+  NoBuffer: PWideChar;
+  Fetched, Needed: ULONG;
+begin
+  Result := False;
+  case LowerCase(String(AExtension)) of
+    'bmp': AFormat := FormatBmp;
+    'gif': AFormat := FormatGif;
+    'jpg', 'jpeg': AFormat := FormatJpeg;
+    'png': AFormat := FormatPng;
+    'tif', 'tiff': AFormat := FormatTiff;
+  else
+    AFormat := Default(TGUID);
+  end;
+  if not IsEqualGUID(AFormat, Default(TGUID)) then
+    exit(True);
+
+  Win32EnsureWIC;
+  OleCheck(Win32WICFactory.CreateComponentEnumerator(Ord(WICEncoder), 0, Components));
+  while Components.Next(1, Component, @Fetched) = S_OK do
+    if Supports(Component, IWICBitmapCodecInfo, Info) then begin
+      Needed := 0;
+      NoBuffer := nil;
+      if Failed(Info.GetFileExtensions(0, NoBuffer, Needed)) then
+        continue;
+      SetLength(Buffer, Needed + 1);
+      PBuffer := @Buffer[0];
+      if Failed(Info.GetFileExtensions(Length(Buffer), PBuffer, Needed)) then
+        continue;
+      Ext := UnicodeString(PWideChar(@Buffer[0]));
+      if Pos('.' + LowerCase(String(AExtension)), LowerCase(String(Ext))) > 0 then begin
+        OleCheck(Info.GetContainerFormat(AFormat));
+        exit(True);
+      end;
+    end;
+end;
+
+procedure TopazUISaveImage(AImage: Pointer; const AFileName: UnicodeString);
+var
+  Format: TGUID;
+  Encoder: IWICBitmapEncoder;
+  Stream: IWICStream;
+  Frame: IWICBitmapFrameEncode;
+  Options: IPropertyBag2;
+  PixelFormat: TWICPixelFormatGUID;
+  Image: PTopazWin32Image;
+  Extension: UnicodeString;
+begin
+  Extension := LowerCase(Copy(ExtractFileExt(AFileName), 2, MaxInt));
+  if not Win32EncoderForExtension(Extension, Format) then
+    raise EArgumentException.CreateFmt('No system image encoder for "%s".', [ExtractFileExt(AFileName)]);
+  Image := AImage;
+  TopazUIImageFlush(AImage);
+  Win32EnsureWIC;
+  OleCheck(Win32WICFactory.CreateStream(Stream));
+  OleCheck(Stream.InitializeFromFilename(PWideChar(AFileName), GENERIC_WRITE));
+  OleCheck(Win32WICFactory.CreateEncoder(Format, nil, Encoder));
+  OleCheck(Encoder.Initialize(Stream, WICBitmapEncoderNoCache));
+  Options := nil;
+  OleCheck(Encoder.CreateNewFrame(Frame, Options));
+  OleCheck(Frame.Initialize(Options));
+  OleCheck(Frame.SetSize(Round(Image^.Width), Round(Image^.Height)));
+  OleCheck(Frame.SetResolution(96, 96));
+  PixelFormat := TPZ_GUID_WICPixelFormat32bppPBGRA;
+  OleCheck(Frame.SetPixelFormat(PixelFormat));
+  OleCheck(Frame.WriteSource(Image^.Source, nil));
+  OleCheck(Frame.Commit);
+  OleCheck(Encoder.Commit);
 end;
 
 procedure TopazUIFreeImage(AImage: Pointer);
 begin
   if Assigned(AImage) then begin
+    PTopazWin32Image(AImage)^.Canvas.Active := False;
+    TopazUIImageFlush(AImage);
+    PTopazWin32Image(AImage)^.RenderTarget := nil;
+    PTopazWin32Image(AImage)^.Writable := nil;
     PTopazWin32Image(AImage)^.Bitmap := nil;
     PTopazWin32Image(AImage)^.Source := nil;
+    PTopazWin32Image(AImage)^.State.StrokeStyle := nil;
+    PTopazWin32Image(AImage)^.State.StrokeDashes := nil;
+    PTopazWin32Image(AImage)^.State.Target := nil;
     Dispose(PTopazWin32Image(AImage));
   end;
 end;
@@ -1018,19 +1285,30 @@ procedure TTopazUIElementCanvas.DrawImage(AImage: Pointer; const ARect: TTopazUI
 var
   R: TD2D1_RECT_F;
   Bitmap: ID2D1Bitmap;
-  DeviceContext: ID2D1DeviceContext;
+  CompositionTarget: ID2D1RenderTarget;
+  St: PTopazWin32CanvasState;
 begin
   if not Assigned(AImage) then
     exit;
 
+  TopazUIImageFlush(AImage);
   R := D2DRect(ARect);
-  if Supports(CanvasState(Self)^.Target, ID2D1DeviceContext, DeviceContext) then
-    Bitmap := PTopazWin32Image(AImage)^.Bitmap
-  else
-    OleCheck(CanvasState(Self)^.Target.CreateBitmapFromWicBitmap(
+  St := CanvasState(Self);
+  CompositionTarget := nil;
+  if Assigned(Window) and Assigned(Window^.Base.Metadata) then
+    CompositionTarget := PTopazWin32WindowMetadata(Window^.Base.Metadata)^.DXContext.D2DContext;
+  if Assigned(CompositionTarget) and (St^.Target = CompositionTarget) then begin
+    if not Assigned(PTopazWin32Image(AImage)^.Bitmap) then
+      OleCheck(St^.Target.CreateBitmapFromWicBitmap(
+        PTopazWin32Image(AImage)^.Source, nil, PTopazWin32Image(AImage)^.Bitmap));
+    Bitmap := PTopazWin32Image(AImage)^.Bitmap;
+  end else begin
+    Bitmap := nil;
+    OleCheck(St^.Target.CreateBitmapFromWicBitmap(
       PTopazWin32Image(AImage)^.Source, nil, Bitmap));
+  end;
 
-  CanvasState(Self)^.Target.DrawBitmap(Bitmap, PD2D1_RECT_F(@R), AOpacity,
+  St^.Target.DrawBitmap(Bitmap, PD2D1_RECT_F(@R), AOpacity,
     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nil);
 end;
 
@@ -1040,6 +1318,7 @@ var
   Pixels: Pointer;
   Scaler: IWICBitmapScaler;
 begin
+  TopazUIImageFlush(AImage);
   FillChar(Info, SizeOf(Info), 0);
   Info.bmiHeader.biSize := SizeOf(Info.bmiHeader);
   Info.bmiHeader.biWidth := AWidth;
@@ -1089,6 +1368,7 @@ begin
   if AImage = nil then
     exit;
 
+  TopazUIImageFlush(AImage);
   W := GetSystemMetrics(SM_CXICON);
   H := GetSystemMetrics(SM_CYICON);
   OleCheck(Win32WICFactory.CreateBitmapScaler(Scaler));
@@ -1203,6 +1483,7 @@ begin
   ACanvas.Width := 0;
   ACanvas.Height := 0;
   ACanvas.Active := True;
+  ACanvas.HasDirtyRect := False;
   ACanvas.Path := nil;
   ACanvas.PathX := 0;
   ACanvas.PathY := 0;
@@ -1216,6 +1497,8 @@ begin
   AState^.Target.SetTransform(AState^.Transform);
   AState^.Stack := nil;
   AState^.Frames := nil;
+  AState^.StrokeStyle := nil;
+  AState^.StrokeDashes := nil;
   AState^.Target := nil;
   Dispose(AState);
 end;
@@ -1229,7 +1512,7 @@ end;
 function Win32WindowUsesGlass(AWindow: PTopazUIWindow): Boolean;
 begin
   Result := Assigned(AWindow) and AWindow^.Color.HasTransparency and
-    Win32WindowHasMaterial(AWindow);
+    (Win32WindowHasMaterial(AWindow) or AWindow^.PassivePopup);
 end;
 
 function Win32ControlBackground(AElement: PTopazUIElement): TCOLORREF;
@@ -2888,11 +3171,11 @@ var
   Node: TTVINSERTSTRUCTW;
   Parts: array of Integer;
   SuspendRedraw: Boolean;
-  Images: array of TTopazUIImageResource;
+  Images: array of TTopazUIGraphic;
   ImageIndices: array of Integer;
   ImageSize: Integer;
 
-  function ImageIndex(AImage: TTopazUIImageResource): Integer;
+  function ImageIndex(AImage: TTopazUIGraphic): Integer;
   var K: SizeInt;
   begin
     if AImage = nil then
@@ -3349,6 +3632,9 @@ end;
 
 procedure NativeFocus(AElement: PTopazUIElement);
 begin
+  if Assigned(AElement^.Window) and
+    PTopazWin32WindowMetadata(AElement^.Window^.Base.Metadata)^.PopupMode then
+    exit;
   if (AElement^.Base.Handle <> 0) and (GetFocus <> HWND(AElement^.Base.Handle)) then
     SetFocus(HWND(AElement^.Base.Handle));
 end;

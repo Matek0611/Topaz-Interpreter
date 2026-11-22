@@ -1,17 +1,309 @@
-use Core.GUI(Window, Application as App);
-use Crystal.Ribbon(Ribbon);
+use Core.GUI(Window, Panel, Canvas, Graphic, Application as App);
+use Crystal.Ribbon(Ribbon, RibbonItem, RibbonPopupWindow);
+
+App.Events['error'] := ^@VarArgs function(): Boolean;
+  var Details := VarArgs[1];
+  PrintLine('GUI error (', Details['Source'], '): ', Details['Message']);
+  Result := false;
+end;
+
+function SvgIcon(AShape: String): Graphic;
+  Result := Graphic();
+  Result.LoadFromText(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" ' +
+    'viewBox="0 0 24 24" fill="none" stroke="#202020" stroke-width="1.3" ' +
+    'stroke-linecap="round" stroke-linejoin="round">' + AShape + '</svg>');
+end;
 
 var W := Window();
 W.Title := 'Topaz Crystal UI Ribbon';
-w.Color := $ffffff00;
+W.Color := $00000000;
 W.Effects := #['Blur': true, 'Dark': false];
+W.Resize(1300, 650);
 W.Center();
 
-var R: Ribbon := Ribbon();
+var Root := Panel();
+Root.Update(#['Width': '100%', 'Height': '100%', 'Display': 'flex',
+  'FlexDirection': 'column', 'Background': $00000000]);
 
+var R := Ribbon();
 
-W.AddElement(R);
+var DemoCommand := ^function();
+  PrintLine('Wybrano polecenie menu demonstracyjnego.');
+end;
 
+function AddMenuItem(AMenu: RibbonPopupWindow, (ACaption, AShortcut): String): RibbonItem;
+  Result := RibbonItem.NewStandardButton(ACaption);
+  Result.ShortcutText := AShortcut;
+  Result.OnClick := DemoCommand;
+  AMenu.AddItem(Result);
+end;
+
+var FileMenu := RibbonPopupWindow();
+AddMenuItem(FileMenu, 'Nowy', 'Ctrl+N').SetGraphic(SvgIcon(
+  '<path d="M5 3h9l5 5v13H5zM14 3v5h5"/>'));
+AddMenuItem(FileMenu, 'Otwórz', 'Ctrl+O').SetGraphic(SvgIcon(
+  '<path d="M3 19V6h6l2 2h10l-2 11z"/>'));
+var ImportMenu := RibbonPopupWindow();
+AddMenuItem(ImportMenu, 'Z pliku', '');
+var ImportItem := AddMenuItem(FileMenu, 'Importuj do kanwy', '');
+ImportItem.AttachPopup(ImportMenu);
+var RecentMenu := RibbonPopupWindow();
+RecentMenu.AddItem(RibbonItem.NewLabel('Brak ostatnich plików'));
+var RecentItem := AddMenuItem(FileMenu, 'Ostatnie', '');
+RecentItem.AttachPopup(RecentMenu);
+AddMenuItem(FileMenu, 'Zapisz', 'Ctrl+S').SetGraphic(SvgIcon(
+  '<path d="M4 3h14l2 2v16H4zM7 3v6h9V3M7 21v-8h10v8"/>'));
+var SaveAsMenu := RibbonPopupWindow();
+AddMenuItem(SaveAsMenu, 'Obraz PNG', '');
+AddMenuItem(SaveAsMenu, 'Obraz JPEG', '');
+var SaveAsItem := AddMenuItem(FileMenu, 'Zapisz jako', '');
+SaveAsItem.AttachPopup(SaveAsMenu);
+AddMenuItem(FileMenu, 'Zapisz jako projekt', 'Ctrl+Shift+S');
+FileMenu.AddItem(RibbonItem.NewSeparator());
+var PrintMenu := RibbonPopupWindow();
+AddMenuItem(PrintMenu, 'Drukuj', '');
+var PrintItem := AddMenuItem(FileMenu, 'Drukuj', '');
+PrintItem.AttachPopup(PrintMenu);
+AddMenuItem(FileMenu, 'Udostępnij', '');
+FileMenu.AddItem(RibbonItem.NewSeparator());
+AddMenuItem(FileMenu, 'Właściwości obrazu', 'Ctrl+E');
+FileMenu.AddItem(RibbonItem.NewSeparator());
+var ExitItem := AddMenuItem(FileMenu, 'Zakończ', '');
+ExitItem.OnClick := ^function();
+  App.Terminate();
+end;
+var FileItem := RibbonItem.NewDropDown('Plik');
+FileItem.AttachPopup(FileMenu);
+FileItem.OnClick := ^function(); PrintLine('PLIK CLICK'); end;
+R.AddTopItem(FileItem);
+
+var EditMenu := RibbonPopupWindow();
+AddMenuItem(EditMenu, 'Cofnij', 'Ctrl+Z');
+AddMenuItem(EditMenu, 'Ponów', 'Ctrl+Y');
+EditMenu.AddItem(RibbonItem.NewSeparator());
+AddMenuItem(EditMenu, 'Wytnij', 'Ctrl+X');
+AddMenuItem(EditMenu, 'Kopiuj', 'Ctrl+C');
+AddMenuItem(EditMenu, 'Wklej', 'Ctrl+V');
+var EditItem := RibbonItem.NewDropDown('Edytuj');
+EditItem.AttachPopup(EditMenu);
+R.AddTopItem(EditItem);
+
+var ViewMenu := RibbonPopupWindow();
+AddMenuItem(ViewMenu, 'Powiększ', 'Ctrl+Page Up').SetGraphic(SvgIcon(
+  '<circle cx="10" cy="10" r="6"/><path d="M14 14l6 6M7 10h6M10 7v6"/>'));
+AddMenuItem(ViewMenu, 'Pomniejsz', 'Ctrl+Page Down').SetGraphic(SvgIcon(
+  '<circle cx="10" cy="10" r="6"/><path d="M14 14l6 6M7 10h6"/>'));
+AddMenuItem(ViewMenu, 'Rozmiar rzeczywisty', 'Ctrl+0');
+ViewMenu.AddItem(RibbonItem.NewSeparator());
+var Rulers := RibbonItem.NewCheckBox('Linijki', true);
+Rulers.OnClick := DemoCommand;
+ViewMenu.AddItem(Rulers);
+var GridLines := RibbonItem.NewCheckBox('Linie siatki', false);
+GridLines.OnClick := DemoCommand;
+ViewMenu.AddItem(GridLines);
+var ViewStatusBarCheck := RibbonItem.NewCheckBox('Pasek stanu', true);
+ViewStatusBarCheck.OnClick := DemoCommand;
+ViewMenu.AddItem(ViewStatusBarCheck);
+ViewMenu.AddItem(RibbonItem.NewSeparator());
+AddMenuItem(ViewMenu, 'Pełny ekran', 'F11');
+var Examples := RibbonPopupWindow();
+Examples.AddItem(RibbonItem.NewLabel('Elementy wstążki'));
+var ZoomMode := RibbonItem.NewComboBox('Dopasuj do okna');
+ZoomMode.Options := ['Dopasuj do okna', '100%', '200%'];
+ZoomMode.OnChange := DemoCommand;
+Examples.AddItem(ZoomMode);
+var LightMode := RibbonItem.NewRadioButton('Jasny motyw', true);
+LightMode.OnChange := DemoCommand;
+Examples.AddItem(LightMode);
+var DarkMode := RibbonItem.NewRadioButton('Ciemny motyw');
+DarkMode.OnChange := DemoCommand;
+Examples.AddItem(DarkMode);
+var SearchBox := RibbonItem.NewTextBox('Szukaj');
+SearchBox.OnChange := DemoCommand;
+Examples.AddItem(SearchBox);
+Examples.AddItem(RibbonItem.NewGallery('Kształty'));
+Examples.AddItem(RibbonItem.NewColorPalette('Kolory'));
+var QuickA := RibbonItem.NewHorizontal('');
+QuickA.SetGraphic(SvgIcon('<path d="M4 4h16v16H4z"/>'));
+QuickA.OnClick := DemoCommand;
+Examples.AddItem(QuickA);
+var QuickB := RibbonItem.NewHorizontal('');
+QuickB.SetGraphic(SvgIcon('<circle cx="12" cy="12" r="8"/>'));
+QuickB.OnClick := DemoCommand;
+Examples.AddItem(QuickB);
+var CustomItem := RibbonItem.NewCustom('Własny element');
+CustomItem.OnDraw := ^function(C: Canvas, (X, Y, Width, Height): Double);
+  C.FillRect(X + 8, Y + 8, 16, 16, $0078D4FF, 4);
+  C.DrawTextMiddle('Własny element', X + 38, Y, Width - 42, Height, $202020FF, 13);
+end;
+CustomItem.OnClick := DemoCommand;
+Examples.AddItem(CustomItem);
+var MoreExamples := RibbonItem.NewDropDown('Więcej ustawień');
+MoreExamples.AttachPopup(Examples);
+ViewMenu.AddItem(MoreExamples);
+var ViewItem := RibbonItem.NewDropDown('Widok');
+ViewItem.AttachPopup(ViewMenu);
+R.AddTopItem(ViewItem);
+var SaveItem := RibbonItem.NewStandardButton('');
+SaveItem.SeparatorBefore := true;
+SaveItem.HintText := 'Zapisz (Ctrl+S)';
+SaveItem.SetGraphic(SvgIcon('<path d="M4 3h14l2 2v16H4z"/>' +
+  '<path d="M7 3v6h9V3M7 21v-8h10v8M14 4v4"/>'));
+R.AddTopItem(SaveItem);
+var ShareItem := RibbonItem.NewStandardButton('');
+ShareItem.SeparatorBefore := true;
+ShareItem.HintText := 'Udostępnij';
+ShareItem.SetGraphic(SvgIcon('<path d="M13 4h6v6M19 4l-9 9"/>' +
+  '<path d="M17 13v6H4V6h6"/>'));
+R.AddTopItem(ShareItem);
+var UndoItem := RibbonItem.NewStandardButton('');
+UndoItem.SeparatorBefore := true;
+UndoItem.HintText := 'Cofnij (Ctrl+Z)';
+UndoItem.SetGraphic(SvgIcon('<path d="M8 5L3 10l5 4M3 10h10' +
+  'c6 0 7 6 3 10"/>'));
+R.AddTopItem(UndoItem);
+var RedoItem := RibbonItem.NewStandardButton('');
+RedoItem.HintText := 'Ponów (Ctrl+Y)';
+RedoItem.SetGraphic(SvgIcon('<path d="M16 5l5 5-5 4M21 10H11' +
+  'c-6 0-7 6-3 10"/>'));
+RedoItem.Enabled := false;
+R.AddTopItem(RedoItem);
+
+var HomePage := R.AddPage('Edytuj');
+HomePage.Accent := $2F80D1FF;
+
+var Selection := HomePage.AddGroup('Zaznaczenie');
+var SelectItem := Selection.AddLargeButton('Zaznacz');
+SelectItem.OnClick := DemoCommand;
+SelectItem.SetGraphic(SvgIcon('<path stroke-dasharray="2 2" d="M3 3h18v18H3z"/>'));
+var SelectionMenu := RibbonPopupWindow();
+AddMenuItem(SelectionMenu, 'Zaznaczenie prostokątne', '');
+AddMenuItem(SelectionMenu, 'Zaznaczenie dowolnego kształtu', '');
+SelectItem.AttachPopup(SelectionMenu);
+Selection.AddButton('Zaznacz obszar').SetGraphic(SvgIcon(
+  '<path stroke="#0078d4" d="M4 4h12v12H4z" stroke-dasharray="2 2"/>' +
+  '<path fill="#fff" d="M11 8l7 7-4 1-1 4z"/>'));
+
+var ImageGroup := HomePage.AddGroup('Obraz');
+ImageGroup.AddButton('Przytnij').SetGraphic(SvgIcon(
+  '<path stroke="#999" d="M4 2v14h14M2 5h14v16M16 16l4 4"/>'));
+ImageGroup.AddButton('Zmień rozmiar').SetGraphic(SvgIcon(
+  '<path d="M3 7l8-5M3 12l15-9M3 17L21 6M5 21L21 11M11 21l10-6"/>' +
+  '<path stroke="#0078d4" d="M3 19h12v3M5 17h12v3"/>'));
+ImageGroup.AddButton('Obróć').SetGraphic(SvgIcon(
+  '<path d="M4 16h15M6 13c1-5 7-7 11-4M15 5l4 4-5 1"/>' +
+  '<path fill="#0078d4" stroke="none" d="M3 17h18v3H3z"/>'));
+ImageGroup.AddButton('Odbij').SetGraphic(SvgIcon(
+  '<path d="M4 12l14-7v14zM4 12h14"/>' +
+  '<path stroke="#0078d4" d="M5 13h13v6z"/>'));
+ImageGroup.AddLargeButton('Obraz').SetGraphic(SvgIcon(
+  '<rect x="4" y="5" width="16" height="15" rx="2"/>' +
+  '<circle cx="9" cy="10" r="1.5" stroke="#0078d4"/>' +
+  '<path stroke="#0078d4" d="M5 18l5-5 4 4 2-2 3 3"/>' +
+  '<path stroke="#0078d4" d="M14 3h7v7"/>'));
+
+var Tools := HomePage.AddGroup('Narzędzia');
+Tools.AddButton('Ołówek').SetGraphic(SvgIcon(
+  '<path fill="#f3c45d" d="M4 16L16 4l4 4L8 20l-5 1z"/>' +
+  '<path d="M14 6l4 4M3 21l5-1"/>'));
+Tools.AddButton('Gumka').SetGraphic(SvgIcon(
+  '<path fill="#eda7ad" d="M3 15L13 5l8 8-7 7H8z"/>' +
+  '<path d="M8 20h13M10 8l8 8"/>'));
+Tools.AddButton('Wypełnienie').SetGraphic(SvgIcon(
+  '<path fill="#9ccdf2" d="M5 11l7-7 7 7-7 7z"/>' +
+  '<path d="M7 4l5 5M3 21h14"/>' +
+  '<path fill="#0078d4" d="M20 14c-3 4-2 6 0 6s3-2 0-6z"/>'));
+var ColorPicker := Tools.AddButton('Próbnik');
+ColorPicker.HintText := 'Selektor kolorów (I)';
+ColorPicker.SetGraphic(SvgIcon(
+  '<path fill="#55b5e9" d="M7 14L16 5l3 3-9 9-5 2z"/>' +
+  '<path d="M15 4l2-2 5 5-2 2zM5 19l-2 2"/>'));
+Tools.AddButton('Tekst').SetGraphic(SvgIcon(
+  '<path d="M4 20L11 3h2l7 17M7 14h10"/>'));
+Tools.AddButton('Lupa').SetGraphic(SvgIcon(
+  '<circle cx="10" cy="10" r="6"/><path d="M14 14l6 6"/>' +
+  '<path stroke="#0078d4" d="M7 10h6M10 7v6"/>'));
+
+var Brushes := HomePage.AddGroup('Pędzle');
+var BrushItem := Brushes.AddLargeButton('Pędzle');
+BrushItem.OnClick := DemoCommand;
+BrushItem.SetGraphic(SvgIcon('<path fill="#eee" d="M6 3h12l-1 9-3 6h-4l-3-6z"/>' +
+  '<path d="M8 7h8M9 10h6M12 17v4M10 21h4"/>'));
+BrushItem.Checked := true;
+var BrushMenu := RibbonPopupWindow();
+AddMenuItem(BrushMenu, 'Pędzel', '');
+AddMenuItem(BrushMenu, 'Pędzel kaligraficzny', '');
+AddMenuItem(BrushMenu, 'Aerograf', '');
+BrushItem.AttachPopup(BrushMenu);
+
+var Stickers := HomePage.AddGroup('Naklejki');
+var StickersItem := Stickers.AddLargeButton('Naklejki');
+StickersItem.OnClick := DemoCommand;
+StickersItem.SetGraphic(SvgIcon(
+  '<path d="M5 3h12l3 3v9l-5 5H5z"/>' +
+  '<path d="M15 20v-5h5"/><circle cx="9" cy="9" r="1"/>' +
+  '<circle cx="15" cy="9" r="1"/><path stroke="#0078d4" d="M9 13c2 2 4 2 6 0"/>'));
+var StickersMenu := RibbonPopupWindow();
+AddMenuItem(StickersMenu, 'Naklejki', '');
+StickersItem.AttachPopup(StickersMenu);
+
+var Shapes := HomePage.AddGroup('Kształty');
+var ShapesItem := Shapes.Add(RibbonItem.NewGallery('Kształty'));
+ShapesItem.Options := ['Linia', 'Linia ukośna', 'Elipsa', 'Kwadrat', 'Prostokąt',
+  'Trójkąt', 'Romb', 'Pięciokąt', 'Sześciokąt', 'Strzałka w prawo',
+  'Strzałka w lewo', 'Strzałka w górę', 'Strzałka w dół',
+  'Gwiazda', 'Serce', 'Chmurka', 'Krzyż', 'Księżyc'];
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M3 12h18"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M4 20L20 4"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<ellipse cx="12" cy="12" rx="9" ry="7"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<rect x="4" y="4" width="16" height="16"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<rect x="3" y="6" width="18" height="12"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M12 3L21 20H3z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M12 3L21 12L12 21L3 12z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M12 3l9 7-3 10H6L3 10z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M7 4h10l5 8-5 8H7l-5-8z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M3 9h10V5l8 7-8 7v-4H3z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M21 9H11V5l-8 7 8 7v-4h10z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M9 21V11H5l7-8 7 8h-4v10z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M9 3v10H5l7 8 7-8h-4V3z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon(
+  '<path d="M12 21C8 17 3 14 3 9c0-5 6-7 9-2 3-5 9-3 9 2 0 5-5 8-9 12z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon(
+  '<path d="M6 19a4 4 0 0 1-1-8 6 6 0 0 1 11-2 5 5 0 0 1 2 10z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>'));
+ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M16 3a9 9 0 1 0 5 15A9 9 0 0 1 16 3z"/>'));
+ShapesItem.OnChange := DemoCommand;
+
+var Colors := HomePage.AddGroup('Kolory');
+var Palette := Colors.Add(RibbonItem.NewColorPalette('Kolory'));
+Palette.SetGraphic(SvgIcon(
+  '<circle cx="12" cy="12" r="10" fill="#f7db28" stroke="none"/>' +
+  '<path fill="#ef3c6b" stroke="none" d="M12 2a10 10 0 0 1 9 6H12z"/>' +
+  '<path fill="#8357d8" stroke="none" d="M21 8a10 10 0 0 1-2 11l-7-7z"/>' +
+  '<path fill="#00a0e9" stroke="none" d="M19 19a10 10 0 0 1-10 3l3-10z"/>' +
+  '<path fill="#3ecb6b" stroke="none" d="M9 22A10 10 0 0 1 2 12h10z"/>' +
+  '<circle cx="19" cy="5" r="4" fill="#fff" stroke="#777"/>' +
+  '<path stroke="#777" d="M19 3v4M17 5h4"/>'));
+
+var Layers := HomePage.AddGroup('Warstwy');
+Layers.AddLargeButton('Warstwy').SetGraphic(SvgIcon(
+  '<path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5"/>' +
+  '<path stroke="#0078d4" d="M3 16l9 5 9-5"/>'));
+
+var CanvasArea := Panel();
+CanvasArea.Update(#['Width': '100%', 'FlexGrow': 1,
+  'Display': 'flex', 'AlignItems': 'center', 'JustifyContent': 'center',
+  'Background': $DDE2E8FF, 'Padding': 24]);
+var DrawingPage := Panel();
+DrawingPage.Update(#['Width': 920, 'Height': 390, 'Background': $FFFFFFFF,
+  'BorderWidth': 1, 'BorderColor': $B9C2CCFF]);
+CanvasArea.AddChild(DrawingPage);
+
+Root.AddChild(R);
+Root.AddChild(CanvasArea);
+W.AddElement(Root);
 
 W.Show();
 App.Name := 'Crystal UI';

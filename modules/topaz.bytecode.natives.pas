@@ -35,7 +35,7 @@ procedure RegisterStdReflection(AVM: TTopazVirtualMachineBase);
 implementation
 
 uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.NativesAPI,
-  Topaz.Parser.Common, Topaz.UI, Topaz.Dialogs;
+  Topaz.Parser.Common, Topaz.UI, Topaz.Dialogs, base64;
 
 type
   TXFuncs = array of specialize TTopazPairElement<UnicodeString, TTopazXFunctionOverloadCodePtr>;
@@ -2440,7 +2440,7 @@ begin
   NativeProperty(FVM, Self, 'ICON', FVM.BasicTypeByKind(okUnicodeString),
     @GUIAPP_GetIcon, @GUIAPP_SetIcon);
   NativeProperty(FVM, Self, 'ICONIMAGE', TTopazXType(
-    FVM.Modules[TopazGUIHashModule].Types[Hash('IMAGERESOURCE')]),
+    FVM.Modules[TopazGUIHashModule].Types[Hash('GRAPHIC')]),
     @GUIAPP_GetIconImage, @GUIAPP_SetIconImage);
   NativeMethod(Self, 'ADDTASK', @GUIAPP_AddTask, nil,
     ['ACTION'], [FVM.BasicTypeByKind(okAuto)]);
@@ -2517,6 +2517,131 @@ begin
   PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Show;
 end;
 
+function GUIWindow_Hide(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Hide;
+end;
+
+function GUIWindow_ShowRelative(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.ShowRelative(
+    ElOf(AArguments[1]), AD(AArguments, 2), AD(AArguments, 3),
+    AD(AArguments, 4), AD(AArguments, 5));
+  Result := True;
+end;
+
+function GUIWindow_ShowHintRelative(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Wnd: PTopazUIWindow;
+begin
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+  if Wnd^.Focusable then
+    raise EInvalidOperation.Create('A hint window must not be focusable.');
+  Wnd^.PassivePopup := True;
+  try
+    Wnd^.ShowRelative(ElOf(AArguments[1]), AD(AArguments, 2), AD(AArguments, 3),
+      AD(AArguments, 4), AD(AArguments, 5));
+  except
+    Wnd^.Hide;
+    raise;
+  end;
+  Result := True;
+end;
+
+function GUIWindow_MeasureTextWidth(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Block: TTopazUIElementTextBlock;
+  Text: TTopazUIElementText;
+begin
+  Block.Init;
+  Text.Init;
+  Text.Content := UnicodeString(AArguments[1].Data);
+  Text.Visible := True;
+  Text.Font.Size := AD(AArguments, 2);
+  Block.AddText(Text);
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(
+    TopazUIMeasureText(Block, 0).X));
+  Result := True;
+end;
+
+function GUIWindow_HasVisibleText(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Text: UnicodeString;
+  I: SizeInt;
+  Visible: Boolean;
+begin
+  Text := UnicodeString(AArguments[1].Data);
+  Visible := False;
+  for I := 1 to Length(Text) do
+    if not TCharacter.IsWhiteSpace(Text[I]) and
+      not (Ord(Text[I]) in [0..31, 127..159]) then begin
+      Visible := True;
+      break;
+    end;
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectBoolean(Visible));
+  Result := True;
+end;
+
+function GUIWindow_SetAnimationOpacity(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Value: Int64;
+begin
+  Value := PInt64(AArguments[1].Data)^;
+  if (Value < 0) or (Value > 255) then
+    raise EArgumentOutOfRangeException.Create('Animation opacity must be between 0 and 255.');
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.SetAnimationOpacity(Byte(Value));
+  Result := True;
+end;
+
+function GUIWindow_FadeIn(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.FadeIn(PInt64(AArguments[1].Data)^);
+  Result := True;
+end;
+
+function GUIWindow_ShowAtScreen(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.ShowAtScreen(
+    PInt64(AArguments[1].Data)^, PInt64(AArguments[2].Data)^,
+    Boolean(AArguments[3].Data^));
+  Result := True;
+end;
+
+function GUIWindow_NavigationKey(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Key, Normalized: Int64;
+begin
+  Key := PInt64(AArguments[1].Data)^;
+  Normalized := 0;
+  {$ifdef DARWIN}
+  case Key of
+    53: Normalized := 27;
+    123: Normalized := 37;
+    124: Normalized := 39;
+    125: Normalized := 40;
+    126: Normalized := 38;
+    36, 76: Normalized := 13;
+    49: Normalized := 32;
+  end;
+  {$else}
+  case Key of
+    13, 27, 32, 37, 38, 39, 40: Normalized := Key;
+  end;
+  {$endif}
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Normalized));
+  Result := True;
+end;
+
 function GUIWindow_Close(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -2529,6 +2654,23 @@ function GUIWindow_Center(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObje
 begin
   Result := True;
   PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Center(Boolean(AArguments[1].Data^));
+end;
+
+function GUIWindow_Resize(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Wnd: PTopazUIWindow;
+begin
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+  if PInt64(AArguments[1].Data)^ < 1 then
+    raise EArgumentOutOfRangeException.Create('Window width must be positive.');
+  if PInt64(AArguments[2].Data)^ < 1 then
+    raise EArgumentOutOfRangeException.Create('Window height must be positive.');
+
+  Wnd^.Base.Box.Width := PInt64(AArguments[1].Data)^;
+  Wnd^.Base.Box.Height := PInt64(AArguments[2].Data)^;
+  Wnd^.Update([wupBoxBounds]);
+  Result := True;
 end;
 
 function GUIWindow_GetPPI(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -3264,6 +3406,29 @@ begin
   Func.Overloads.Add(Ovrl);
   Methods.AddMethod(Func);
 
+  NativeMethod(Self, 'HIDE', @GUIWindow_Hide, nil, [], []);
+  NativeMethod(Self, 'FADEIN', @GUIWindow_FadeIn, nil, ['DURATION'], [VM.BasicTypeByKind(okInt64)]);
+  NativeMethod(Self, 'SETANIMATIONOPACITY', @GUIWindow_SetAnimationOpacity, nil,
+    ['OPACITY'], [VM.BasicTypeByKind(okInt64)]);
+  NativeMethod(Self, 'HASVISIBLETEXT', @GUIWindow_HasVisibleText,
+    VM.BasicTypeByKind(okBoolean), ['TEXT'], [VM.BasicTypeByKind(okUnicodeString)]);
+  NativeMethod(Self, 'NAVIGATIONKEY', @GUIWindow_NavigationKey, VM.BasicTypeByKind(okInt64),
+    ['KEY'], [VM.BasicTypeByKind(okInt64)]);
+  NativeMethod(Self, 'SHOWATSCREEN', @GUIWindow_ShowAtScreen, nil,
+    ['X', 'Y', 'ATPOINTER'], [VM.BasicTypeByKind(okInt64),
+    VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okBoolean)]);
+  NativeMethod(Self, 'SHOWRELATIVE', @GUIWindow_ShowRelative, nil,
+    ['ANCHOR', 'X', 'Y', 'ALTERNATEX', 'ALTERNATEY'],
+    [VM.BasicTypeByKind(okAuto), VM.BasicTypeByKind(okDouble),
+     VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble)]);
+  NativeMethod(Self, 'SHOWHINTRELATIVE', @GUIWindow_ShowHintRelative, nil,
+    ['ANCHOR', 'X', 'Y', 'ALTERNATEX', 'ALTERNATEY'],
+    [VM.BasicTypeByKind(okAuto), VM.BasicTypeByKind(okDouble),
+     VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble)]);
+  NativeMethod(Self, 'MEASURETEXTWIDTH', @GUIWindow_MeasureTextWidth,
+    VM.BasicTypeByKind(okDouble), ['TEXT', 'SIZE'],
+    [VM.BasicTypeByKind(okUnicodeString), VM.BasicTypeByKind(okDouble)]);
+
   FuncProto.AddParam('RELATIVETOPARENT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okBoolean), prfConst, VM.BasicTypeByKind(okBoolean).DefaultValue));
   FuncProto.UpdateHash;
 
@@ -3283,10 +3448,12 @@ begin
   NativeMethod(Self, 'BEGINUPDATE', @GUIWindow_BeginUpdate, nil, [], []);
   NativeMethod(Self, 'ENDUPDATE', @GUIWindow_EndUpdate, nil, [], []);
   NativeMethod(Self, 'REMOVEELEMENT', @GUIWindow_RemoveElement, nil, ['ELEMENT'], [VM.BasicTypeByKind(okAuto)]);
+  NativeMethod(Self, 'RESIZE', @GUIWindow_Resize, nil, ['WIDTH', 'HEIGHT'],
+    [VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64)]);
   NativeProperty(VM, Self, 'MENU', TTopazXType(GUIM.Types[Hash('MENU')]), @GUIWindow_GetMenu, nil);
   NativeProperty(VM, Self, 'ICON', VM.BasicTypeByKind(okUnicodeString),
     @GUIWindow_GetIcon, @GUIWindow_SetIcon);
-  NativeProperty(VM, Self, 'ICONIMAGE', TTopazXType(GUIM.Types[Hash('IMAGERESOURCE')]),
+  NativeProperty(VM, Self, 'ICONIMAGE', TTopazXType(GUIM.Types[Hash('GRAPHIC')]),
     @GUIWindow_GetIconImage, @GUIWindow_SetIconImage);
   NativeProperty(VM, Self, 'EFFECTS', TTopazXType(VM.GetGlobalType(TopazGUIHashPropertyMap)),
     @GUIWindow_GetEffects, @GUIWindow_SetEffects);
@@ -3512,18 +3679,24 @@ var
   var
     Events: TTopazXTypeGUIEvents;
     Canvas: TTopazXTypeGUICanvas;
-    Image: TTopazXTypeGUIImageResource;
+    Image: TTopazXTypeGUIGraphic;
+    Graphics: TTopazXTypeGUIGraphicList;
   begin
-    Image := TTopazXTypeGUIImageResource.Create(VM);
-    GUIM.AddType(Image);
-    Image.Setup;
+    VM.AddArrayType('BYTES', VM.BasicTypeByKind(okByte).NameHash);
+
     Events := TTopazXTypeGUIEvents.Create(VM);
     GUIM.AddType(Events);
-    Events.Setup;
-
     Canvas := TTopazXTypeGUICanvas.Create(VM);
     GUIM.AddType(Canvas);
+    Image := TTopazXTypeGUIGraphic.Create(VM);
+    GUIM.AddType(Image);
+    Graphics := TTopazXTypeGUIGraphicList.Create(VM);
+    GUIM.AddType(Graphics);
+
+    Events.Setup;
     Canvas.Setup;
+    Image.Setup;
+    Graphics.Setup;
   end;
 
   procedure AddGUIControls;
@@ -3572,7 +3745,7 @@ initialization
   TopazGUIHashStringArray := Hash('ARRAY(UNICODESTRING)');
   TopazGUIHashHandle := Hash('GUIHANDLE');
   TopazGUIHashEvents := Hash('GUIEVENTS');
-  TopazGUIHashCanvas := Hash('GUICANVAS');
+  TopazGUIHashCanvas := Hash('CANVAS');
   TopazGUIHashRoot := Hash('ROOT');
 
   Randomize;

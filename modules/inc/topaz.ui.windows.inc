@@ -5360,8 +5360,8 @@ type
     function SetDepthMode(mode: TDCOMPOSITION_DEPTH_MODE): HRESULT; stdcall;
     function SetOffsetZ(animation: IDCompositionAnimation): HRESULT; stdcall;
     function SetOffsetZ(offsetZ: single): HRESULT; stdcall;
-    function SetOpacity(animation: IDCompositionAnimation): HRESULT; stdcall;
-    function SetOpacity(opacity: single): HRESULT; stdcall;
+    function SetOpacityAnimation(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOpacityValue(opacity: single): HRESULT; stdcall;
     function SetTransform(matrix: TD2D_MATRIX_4X4_F): HRESULT; stdcall;
     function SetTransform(transform: IDCompositionTransform3D): HRESULT; stdcall;
     function SetVisible(Visible: boolean): HRESULT; stdcall;
@@ -5453,8 +5453,8 @@ type
 
   IDCompositionEffectGroup = interface(IDCompositionEffect)
     ['{a7929a74-e6b2-4bd6-8b95-4040119ca34d}']
-    function SetOpacity(animation: IDCompositionAnimation): HRESULT; stdcall;
-    function SetOpacity(opacity: single): HRESULT; stdcall;
+    function SetOpacityAnimation(animation: IDCompositionAnimation): HRESULT; stdcall;
+    function SetOpacityValue(opacity: single): HRESULT; stdcall;
     function SetTransform3D(transform3D: IDCompositionTransform3D): HRESULT; stdcall;
   end;
 
@@ -7509,9 +7509,10 @@ type
 
 var
   GetDpiForWindow: function (AHandle: HWND): UINT; stdcall;
-  SetThreadDpiAwarenessContext: function (AValue: DPI_AWARENESS_CONTEXT): BOOL; stdcall;
+  SetThreadDpiAwarenessContext: function (AValue: DPI_AWARENESS_CONTEXT): DPI_AWARENESS_CONTEXT; stdcall;
   GetThreadDpiAwarenessContext: function: DPI_AWARENESS_CONTEXT; stdcall;
   MonitorFromWindow: function (AHandle: HWND; AFlags: DWORD): HMONITOR; stdcall;
+  MonitorFromPoint: function (APoint: TPoint; AFlags: DWORD): HMONITOR; stdcall;
   GetMonitorInfo: function (AMonitor: HMONITOR; AInfo: Pointer): BOOL; stdcall;
   IsTouchWindow: function (AHandle: HWND; AFlags: PULONG): BOOL; stdcall;
   RegisterTouchWindow: function (AHandle: HWND; AFlags: ULONG): BOOL; stdcall;
@@ -7772,6 +7773,8 @@ const
   WIN_CLICK_TIMER_ID = $CC0CC0CC;
   WIN_SCROLL_TIMER_ID = $CC0CC0CD;
   WIN_SCROLLBAR_TIMER_ID = $CC0CC0CE;
+  WIN_POPUP_FADE_TIMER_ID = $CC0CC0CF;
+  WIN_ANIMATION_FRAME_TIMER_ID = $CC0CC0D0;
 
   MONITOR_DEFAULTTONULL = 0;
   MONITOR_DEFAULTTOPRIMARY = 1;
@@ -7919,6 +7922,14 @@ type
     ScrollPending: Boolean;
     CompositionPending: Boolean;
     PaintInProgress: Boolean;
+    AnimationFramePending: Boolean;
+    FadeStarted: QWord;
+    FadeDuration: Integer;
+    FadeEffect: IDCompositionEffectGroup;
+    FadeVisual: IDCompositionVisual3;
+    FadeTargetX, FadeTargetY, FadeSlideOffset: LongInt;
+    PopupSlideDirection: LongInt;
+    PopupMode: Boolean;
     TaskIDs: array of PtrUInt;
   public
     procedure Init;
@@ -7936,17 +7947,302 @@ begin
   ScrollPending := False;
   CompositionPending := False;
   PaintInProgress := False;
+  AnimationFramePending := False;
+  FadeStarted := 0;
+  FadeDuration := 0;
+  FadeEffect := nil;
+  FadeVisual := nil;
+  FadeTargetX := 0;
+  FadeTargetY := 0;
+  FadeSlideOffset := 0;
+  PopupSlideDirection := -1;
+  PopupMode := False;
   TaskIDs := nil;
 end;
 
 procedure TTopazWin32WindowMetadata.Done;
 begin
+  FadeEffect := nil;
+  FadeVisual := nil;
   TaskIDs := nil;
   DXContext.Done;
 end;
 
+procedure Win32SetFadeOpacity(AWindow: PTopazUIWindow; AOpacity: Single);
+var
+  Meta: PTopazWin32WindowMetadata;
+  QueryResult: HRESULT;
+begin
+  Meta := PTopazWin32WindowMetadata(AWindow^.Base.Metadata);
+  if not Assigned(Meta^.FadeVisual) and not Assigned(Meta^.FadeEffect) then begin
+    QueryResult := Meta^.DXContext.DCompVisual.QueryInterface(IDCompositionVisual3,
+      Meta^.FadeVisual);
+    if QueryResult = LongInt(E_NOINTERFACE) then begin
+      OleCheck(GlobalDCompositionDevice.CreateEffectGroup(Meta^.FadeEffect));
+      OleCheck(Meta^.DXContext.DCompVisual.SetEffect(Meta^.FadeEffect));
+    end else
+      OleCheck(QueryResult);
+  end;
+  if Assigned(Meta^.FadeVisual) then
+    OleCheck(Meta^.FadeVisual.SetOpacityValue(AOpacity))
+  else
+    OleCheck(Meta^.FadeEffect.SetOpacityValue(AOpacity));
+  if not Assigned(ActiveCompositionPainter) then
+    OleCheck(GlobalDCompositionDevice.Commit);
+end;
+
+procedure Win32SetFadePosition(AWindow: PTopazUIWindow; ARemaining: Double);
+var
+  Meta: PTopazWin32WindowMetadata;
+begin
+  Meta := PTopazWin32WindowMetadata(AWindow^.Base.Metadata);
+  if Meta^.FadeSlideOffset = 0 then exit;
+  if not SetWindowPos(AWindow^.Base.Handle, 0, Meta^.FadeTargetX,
+    Meta^.FadeTargetY + Round(Meta^.FadeSlideOffset * ARemaining), 0, 0,
+    SWP_NOZORDER or SWP_NOSIZE or SWP_NOACTIVATE) then
+    RaiseLastOSError;
+end;
+
+const
+  TOPAZ_WH_MOUSE_LL = 14;
+  TOPAZ_POPUP_DISMISS_MESSAGE = WM_APP + 118;
+
+var
+  CapturedPopup: PTopazUIWindow = nil;
+  PopupMouseHook: HHOOK = 0;
+  PopupHookWindow: Pointer = nil;
+  PopupHookThread: THandle = 0;
+  PopupHookThreadID: DWORD = 0;
+  PopupHookReady: THandle = 0;
+  PopupHookStop: THandle = 0;
+  PopupHookError: LongInt = 0;
+  PopupHookGeneration: LongInt = 0;
+
+function Win32PopupMouseHook(ACode: LongInt; AWParam: WPARAM;
+  ALParam: LPARAM): LRESULT; stdcall;
+var
+  Bounds: TRect;
+  PopupHandle: HWND;
+  Generation: LongInt;
+begin
+  Result := CallNextHookEx(PopupMouseHook, ACode, AWParam, ALParam);
+  if (ACode <> HC_ACTION) or
+    ((AWParam <> WM_LBUTTONDOWN) and (AWParam <> WM_RBUTTONDOWN) and
+     (AWParam <> WM_MBUTTONDOWN) and (AWParam <> WM_XBUTTONDOWN)) then
+    exit;
+
+  Generation := InterlockedExchangeAdd(PopupHookGeneration, 0);
+  PopupHandle := HWND(PtrUInt(InterlockedCompareExchangePointer(
+    PopupHookWindow, nil, nil)));
+  if PopupHandle <> 0 then begin
+    // MSLLHOOKSTRUCT starts with a screen-coordinate POINT.
+    if not GetWindowRect(PopupHandle, Bounds) or
+      not PtInRect(Bounds, PPoint(ALParam)^) then begin
+      if Generation = InterlockedExchangeAdd(PopupHookGeneration, 0) then begin
+        if not PostMessageW(PopupHandle, TOPAZ_POPUP_DISMISS_MESSAGE,
+          WPARAM(DWORD(Generation)),
+          MAKELPARAM(PPoint(ALParam)^.X, PPoint(ALParam)^.Y)) then
+          InterlockedCompareExchange(PopupHookError, LongInt(GetLastError), 0);
+      end;
+    end;
+  end;
+end;
+
+function Win32PopupHookThread(AParameter: Pointer): DWORD; stdcall;
+var
+  Msg: TMsg;
+  WaitResult: DWORD;
+begin
+  if Assigned(SetThreadDpiAwarenessContext) and
+    (SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) = 0) and
+    (SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE) = 0) then begin
+    if GetLastError = 0 then SetLastError(ERROR_INVALID_PARAMETER);
+    InterlockedCompareExchange(PopupHookError, LongInt(GetLastError), 0);
+    if not SetEvent(PopupHookReady) then
+      InterlockedCompareExchange(PopupHookError, LongInt(GetLastError), 0);
+    exit(0);
+  end;
+  PeekMessageW(Msg, 0, WM_USER, WM_USER, PM_NOREMOVE);
+  PopupMouseHook := SetWindowsHookExW(TOPAZ_WH_MOUSE_LL,
+    @Win32PopupMouseHook, HINSTANCE, 0);
+  if PopupMouseHook = 0 then
+    InterlockedCompareExchange(PopupHookError, LongInt(GetLastError), 0);
+  if not SetEvent(PopupHookReady) then
+    InterlockedCompareExchange(PopupHookError, LongInt(GetLastError), 0)
+  else if PopupMouseHook <> 0 then begin
+    while True do begin
+      WaitResult := MsgWaitForMultipleObjects(1, PopupHookStop, False,
+        INFINITE, QS_ALLINPUT);
+      if WaitResult = WAIT_OBJECT_0 then break;
+      if WaitResult <> WAIT_OBJECT_0 + 1 then begin
+        InterlockedCompareExchange(PopupHookError, LongInt(GetLastError), 0);
+        break;
+      end;
+      while PeekMessageW(Msg, 0, 0, 0, PM_REMOVE) do begin
+        TranslateMessage(Msg);
+        DispatchMessageW(Msg);
+      end;
+    end;
+  end;
+  if PopupMouseHook <> 0 then begin
+    if not UnhookWindowsHookEx(PopupMouseHook) then
+      InterlockedCompareExchange(PopupHookError, LongInt(GetLastError), 0);
+    PopupMouseHook := 0;
+  end;
+  Result := 0;
+end;
+
+procedure Win32RemovePopupHook; forward;
+
+procedure Win32StartPopupHook;
+var
+  ErrorCode: DWORD;
+  WaitResult: DWORD;
+  WaitHandles: TWOHandleArray;
+begin
+  if PopupHookThread <> 0 then begin
+    WaitResult := WaitForSingleObject(PopupHookThread, 0);
+    if WaitResult = WAIT_TIMEOUT then exit;
+    if WaitResult = WAIT_FAILED then RaiseLastOSError;
+    Win32RemovePopupHook;
+    raise EInvalidOperation.Create('Popup mouse hook thread stopped unexpectedly.');
+  end;
+  PopupHookError := 0;
+  PopupHookReady := CreateEvent(nil, True, False, nil);
+  if PopupHookReady = 0 then RaiseLastOSError;
+  PopupHookStop := CreateEvent(nil, True, False, nil);
+  if PopupHookStop = 0 then begin
+    ErrorCode := GetLastError;
+    CloseHandle(PopupHookReady);
+    PopupHookReady := 0;
+    RaiseLastOSError(ErrorCode);
+  end;
+  PopupHookThread := CreateThread(nil, 0, @Win32PopupHookThread, nil, 0,
+    PopupHookThreadID);
+  if PopupHookThread = 0 then begin
+    ErrorCode := GetLastError;
+    CloseHandle(PopupHookReady);
+    CloseHandle(PopupHookStop);
+    PopupHookReady := 0;
+    PopupHookStop := 0;
+    RaiseLastOSError(ErrorCode);
+  end;
+  WaitHandles[0] := PopupHookReady;
+  WaitHandles[1] := PopupHookThread;
+  WaitResult := WaitForMultipleObjects(2, @WaitHandles, False, INFINITE);
+  if WaitResult <> WAIT_OBJECT_0 then begin
+    if WaitResult = WAIT_FAILED then begin
+      ErrorCode := GetLastError;
+      Win32RemovePopupHook;
+      RaiseLastOSError(ErrorCode);
+    end;
+    Win32RemovePopupHook;
+    raise EInvalidOperation.Create('Popup mouse hook thread stopped during startup.');
+  end;
+  if PopupMouseHook = 0 then begin
+    Win32RemovePopupHook;
+    raise EInvalidOperation.Create('Could not install popup mouse hook.');
+  end;
+end;
+
+procedure Win32RemovePopupHook;
+var
+  ErrorCode: DWORD;
+begin
+  System.InterlockedExchange(PopupHookWindow, nil);
+  if PopupHookThread = 0 then exit;
+  if not SetEvent(PopupHookStop) then
+    RaiseLastOSError;
+  if WaitForSingleObject(PopupHookThread, INFINITE) <> WAIT_OBJECT_0 then
+    RaiseLastOSError;
+  ErrorCode := DWORD(InterlockedExchangeAdd(PopupHookError, 0));
+  CloseHandle(PopupHookThread);
+  CloseHandle(PopupHookReady);
+  CloseHandle(PopupHookStop);
+  PopupHookThread := 0;
+  PopupHookReady := 0;
+  PopupHookStop := 0;
+  PopupHookThreadID := 0;
+  if ErrorCode <> 0 then RaiseLastOSError(ErrorCode);
+end;
+
+procedure Win32CapturePopup(AWindow: PTopazUIWindow);
+var
+  PreviousPopup: PTopazUIWindow;
+begin
+  PreviousPopup := CapturedPopup;
+  Win32StartPopupHook;
+  System.InterlockedExchange(PopupHookWindow, nil);
+  InterlockedIncrement(PopupHookGeneration);
+  CapturedPopup := AWindow;
+  System.InterlockedExchange(PopupHookWindow, Pointer(PtrUInt(AWindow^.Base.Handle)));
+  SetCapture(AWindow^.Base.Handle);
+  if GetCapture <> AWindow^.Base.Handle then begin
+    if Assigned(PreviousPopup) and (GetCapture = PreviousPopup^.Base.Handle) then begin
+      CapturedPopup := PreviousPopup;
+      System.InterlockedExchange(PopupHookWindow, Pointer(PtrUInt(PreviousPopup^.Base.Handle)));
+    end else begin
+      CapturedPopup := nil;
+      Win32RemovePopupHook;
+    end;
+    raise EInvalidOperation.Create('Could not capture popup mouse input.');
+  end;
+end;
+
 {$i topaz.ui.windows.elements.inc}
 {$i topaz.ui.windows.menus.inc}
+
+function Win32PopupParentAtPoint(AWindow: PTopazUIWindow;
+  const APoint: TPoint; AIncludeOwner: Boolean = False): PTopazUIWindow;
+var
+  Bounds: TRect;
+begin
+  Result := nil;
+  if not GetWindowRect(AWindow^.Base.Handle, Bounds) then RaiseLastOSError;
+  if PtInRect(Bounds, APoint) then exit;
+  Result := AWindow^.Parent;
+  while Assigned(Result) and Assigned(Result^.Base.Metadata) and
+    PTopazWin32WindowMetadata(Result^.Base.Metadata)^.PopupMode do begin
+    if IsWindowVisible(Result^.Base.Handle) then begin
+      if not GetWindowRect(Result^.Base.Handle, Bounds) then RaiseLastOSError;
+      if PtInRect(Bounds, APoint) then exit;
+    end;
+    Result := Result^.Parent;
+  end;
+  if AIncludeOwner and Assigned(Result) and IsWindowVisible(Result^.Base.Handle) then begin
+    if not GetWindowRect(Result^.Base.Handle, Bounds) then RaiseLastOSError;
+    if PtInRect(Bounds, APoint) then exit;
+  end;
+  Result := nil;
+end;
+
+procedure Win32RoutePopupOwnerHover(AOwner: PTopazUIWindow; const AScreenPoint: TPoint);
+var
+  P: TPoint;
+  Scale: Double;
+  Element: PTopazUIElement;
+  Origin: TPointF;
+  Event: TTopazUIEvent;
+begin
+  P := AScreenPoint;
+  if not ScreenToClient(AOwner^.Base.Handle, P) then RaiseLastOSError;
+  Scale := AOwner^.PPI / 96;
+  if Scale <= 0 then Scale := 1;
+  Element := AOwner^.HitTestElements(P.X / Scale, P.Y / Scale);
+  while Assigned(Element) do begin
+    if Element^.Base.Handlers.Has('popuphover') then begin
+      Origin := Element^.AbsoluteOrigin;
+      Event := TTopazUIEvent.Create(uieMouseMove, Element);
+      Event.LocalPosition := Point(Round(P.X / Scale - Origin.X),
+        Round(P.Y / Scale - Origin.Y));
+      Event.GlobalPosition := AScreenPoint;
+      Element^.Base.Handlers.Fire('popuphover', @Event);
+      exit;
+    end;
+    if Element^.ParentType <> eptElement then exit;
+    Element := Element^.ParentElement;
+  end;
+end;
 
 const
   TOPAZ_SYSTEM_TASK_FIRST = $1000;
@@ -8210,9 +8506,11 @@ var
   EventEx: TTopazUIEvent;
   FullExit: Boolean = False;
   CompositionNeeded: Boolean;
+  FadeElapsed: QWord;
   Damage: TRect;
   GsInfo: GESTUREINFO;
   ParentHWND: HWND;
+  PopupParent: PTopazUIWindow;
   TiPointersCount: UINT32 = 100;
   TiInputs: array of TOUCHINPUT = nil;
   TiPointers: array[0..99] of TPOINTER_TOUCH_INFO;
@@ -8245,7 +8543,40 @@ begin
       exit(LRESULT(EventEx.Native.ReturnValue));
   end;
 
+  if Assigned(Self) and (CapturedPopup = Self) and
+    ((AMessage = WM_LBUTTONDOWN) or (AMessage = WM_LBUTTONUP) or
+     (AMessage = WM_RBUTTONDOWN) or (AMessage = WM_RBUTTONUP)) then begin
+    WPoint := Point(Win32SignedWord(ALParam and $FFFF),
+      Win32SignedWord((ALParam shr 16) and $FFFF));
+    if not ClientToScreen(AHandle, WPoint) then RaiseLastOSError;
+    PopupParent := Win32PopupParentAtPoint(Self, WPoint);
+    if Assigned(PopupParent) then begin
+      if not ScreenToClient(PopupParent^.Base.Handle, WPoint) then RaiseLastOSError;
+      case AMessage of
+        WM_LBUTTONDOWN: Win32RouteMouse(PopupParent, uieMouseDown, 1, 1, WPoint.X, WPoint.Y);
+        WM_LBUTTONUP: Win32RouteMouse(PopupParent, uieMouseUp, 1, 1, WPoint.X, WPoint.Y);
+        WM_RBUTTONDOWN: Win32RouteMouse(PopupParent, uieMouseDown, 2, 1, WPoint.X, WPoint.Y);
+        WM_RBUTTONUP: begin
+          Win32RouteMouse(PopupParent, uieMouseUp, 2, 1, WPoint.X, WPoint.Y);
+          Win32RouteMouse(PopupParent, uieContextMenu, 2, 1, WPoint.X, WPoint.Y);
+        end;
+      end;
+      exit(0);
+    end;
+  end;
+
   case AMessage of
+    TOPAZ_POPUP_DISMISS_MESSAGE:
+      if Assigned(Self) and (CapturedPopup = Self) and
+        (DWORD(AWParam) = DWORD(InterlockedExchangeAdd(PopupHookGeneration, 0))) then begin
+        WPoint := Point(Win32SignedWord(ALParam and $FFFF),
+          Win32SignedWord((ALParam shr 16) and $FFFF));
+        if not GetWindowRect(Self^.Base.Handle, WRect) then RaiseLastOSError;
+        if PtInRect(WRect, WPoint) then exit(0);
+        if Assigned(Win32PopupParentAtPoint(Self, WPoint)) then exit(0);
+        Self^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Self));
+        exit(0);
+      end;
     WM_CREATE: begin
       Self^.Base.SendEvent(TTopazUIEvent.Create(uieCreate, Self));
       WindowFrameChanged(AHandle);
@@ -8257,7 +8588,7 @@ begin
     WM_CLOSE: begin
       ShowWindow(AHandle, SW_HIDE);
 
-      if Assigned(Self^.Application) then
+      if Assigned(Self^.Application) and not Self^.PassivePopup then
         InterlockedDecrement(Self^.Application^.VisibleWindows);
 
       if Self^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, Self, @FullExit)) and FullExit then
@@ -8269,7 +8600,7 @@ begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext.SetDpi(Self^.PPI, Self^.PPI);
       InvalidateRect(AHandle, nil, False);
 
-      if Assigned(Self^.Application) and (AWParam = 1) then
+      if Assigned(Self^.Application) and (AWParam = 1) and not Self^.PassivePopup then
         InterlockedIncrement(Self^.Application^.VisibleWindows);
     end;
     WM_ERASEBKGND: begin
@@ -8358,15 +8689,32 @@ begin
         exit(0);
     end;
     WM_RBUTTONDOWN: if Assigned(Self) then begin
-      SetFocus(AHandle);
+      if CapturedPopup = Self then begin
+        if not GetClientRect(AHandle, WRect) then RaiseLastOSError;
+        WPoint := Point(Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
+        if not PtInRect(WRect, WPoint) then begin
+          Self^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Self));
+          exit(0);
+        end;
+      end;
+      if Self^.Focusable then SetFocus(AHandle);
       Win32RouteMouse(Self, uieMouseDown, 2, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
     end;
     WM_RBUTTONUP: if Assigned(Self) then begin
       Win32RouteMouse(Self, uieMouseUp, 2, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
       Win32RouteMouse(Self, uieContextMenu, 2, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
     end;
+    WM_MBUTTONDOWN, WM_XBUTTONDOWN:
+      if Assigned(Self) and (CapturedPopup = Self) then begin
+        if not GetClientRect(AHandle, WRect) then RaiseLastOSError;
+        WPoint := Point(Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
+        if not PtInRect(WRect, WPoint) then begin
+          Self^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Self));
+          exit(0);
+        end;
+      end;
     WM_LBUTTONUP: if Assigned(Self) then begin
-      if GetCapture = AHandle then
+      if (GetCapture = AHandle) and (CapturedPopup <> Self) then
         ReleaseCapture;
 
       Win32RouteMouse(Self, uieMouseUp, 1, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
@@ -8440,6 +8788,7 @@ begin
       exit(0);
     end;
     WM_NCHITTEST: if Assigned(Self) then begin
+      if Self^.PassivePopup then exit(HTTRANSPARENT);
       Padding := Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
       Self^.MousePosition := TPoint.Create(GET_X_LPARAM(ALParam), GET_Y_LPARAM(ALParam));
       ScreenToClient(AHandle, Self^.MousePosition);
@@ -8488,15 +8837,40 @@ begin
       UpdateEventMousePosition;
       Self^.Base.SendEvent(EventEx);
 
-      if AMessage = WM_MOUSEMOVE then
+      if AMessage = WM_MOUSEMOVE then begin
         Win32RouteMouse(Self, uieMouseMove, 0, 0, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
+        if CapturedPopup = Self then begin
+          WPoint := Point(Win32SignedWord(ALParam and $FFFF),
+            Win32SignedWord((ALParam shr 16) and $FFFF));
+          if not ClientToScreen(AHandle, WPoint) then RaiseLastOSError;
+          PopupParent := Win32PopupParentAtPoint(Self, WPoint, True);
+          if Assigned(PopupParent) then begin
+            if PTopazWin32WindowMetadata(PopupParent^.Base.Metadata)^.PopupMode then begin
+              if not ScreenToClient(PopupParent^.Base.Handle, WPoint) then RaiseLastOSError;
+              Win32RouteMouse(PopupParent, uieMouseMove, 0, 0, WPoint.X, WPoint.Y);
+            end else
+              Win32RoutePopupOwnerHover(PopupParent, WPoint);
+          end;
+        end;
+      end;
       // InvalidateRect(AHandle, nil, False);
     end;
     WM_NCACTIVATE: begin
       if Assigned(Self) and not Self^.Focusable then
         exit(DefWindowProc(AHandle, AMessage, 1, ALParam));
     end;
+    WM_MOUSEACTIVATE:
+      if Assigned(Self) and PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PopupMode then
+        exit(MA_NOACTIVATE);
+    WM_CAPTURECHANGED:
+      if Assigned(Self) and (CapturedPopup = Self) and (HWND(ALParam) <> AHandle) then begin
+        CapturedPopup := nil;
+        Win32RemovePopupHook;
+        Self^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Self));
+      end;
     WM_ACTIVATE: if Assigned(Self) then begin
+      if (AWParam and $FFFF) = WA_INACTIVE then
+        Self^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Self));
       if not Self^.Focusable and (AWParam <> WA_INACTIVE) then begin
         if Assigned(Self^.Parent) then
           ParentHWND := Self^.Parent^.Base.Handle
@@ -8553,17 +8927,27 @@ begin
     end;
     WM_LBUTTONDOWN: begin
       if Assigned(Self) then begin
+        if CapturedPopup = Self then begin
+          if not GetClientRect(AHandle, WRect) then RaiseLastOSError;
+          WPoint := Point(Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
+          if not PtInRect(WRect, WPoint) then begin
+            Self^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Self));
+            exit(0);
+          end;
+        end;
         Inc(PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount);
         KillTimer(AHandle, WIN_CLICK_TIMER_ID);
         SetTimer(AHandle, WIN_CLICK_TIMER_ID, GetDoubleClickTime, nil);
 
+        SetCapture(AHandle);
         EventEx := TTopazUIEvent.Create(uieClick, Self);
         EventEx.MouseClicks := PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount;
         UpdateEventMousePosition;
         Self^.Base.SendEvent(EventEx);
 
-        SetFocus(AHandle);
-        SetCapture(AHandle);
+        if Assigned(CapturedPopup) and (CapturedPopup <> Self) then
+          exit(0);
+        if Self^.Focusable then SetFocus(AHandle);
         Win32RouteMouse(Self, uieMouseDown, 1, PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount,
           Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
       end;
@@ -8571,6 +8955,27 @@ begin
 
     end;
     WM_TIMER: begin
+      if (AWParam = WIN_ANIMATION_FRAME_TIMER_ID) and Assigned(Self) then begin
+        KillTimer(AHandle, WIN_ANIMATION_FRAME_TIMER_ID);
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.AnimationFramePending := False;
+        Self^.DispatchAnimationFrame;
+        exit(0);
+      end;
+      if (AWParam = WIN_POPUP_FADE_TIMER_ID) and Assigned(Self) then begin
+        with PTopazWin32WindowMetadata(Self^.Base.Metadata)^ do begin
+          FadeElapsed := GetTickCount64 - FadeStarted;
+          if FadeElapsed >= QWord(FadeDuration) then begin
+            KillTimer(AHandle, WIN_POPUP_FADE_TIMER_ID);
+            Win32SetFadePosition(Self, 0);
+            FadeSlideOffset := 0;
+            Win32SetFadeOpacity(Self, 1);
+          end else begin
+            Win32SetFadePosition(Self, Sqr(1 - FadeElapsed / FadeDuration));
+            Win32SetFadeOpacity(Self, FadeElapsed / FadeDuration);
+          end;
+        end;
+        exit(0);
+      end;
       if (AWParam = WIN_SCROLLBAR_TIMER_ID) and Assigned(Self) then begin
         Win32AdvanceScrollbars(Self);
         exit(0);
@@ -8687,6 +9092,13 @@ begin
 
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext.SetDpi(Self^.PPI, Self^.PPI);
 
+      if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PopupMode and (ALParam <> 0) then begin
+        WRect := PRect(ALParam)^;
+        if not SetWindowPos(AHandle, 0, WRect.Left, WRect.Top,
+          WRect.Right - WRect.Left, WRect.Bottom - WRect.Top,
+          SWP_NOZORDER or SWP_NOACTIVATE) then
+          RaiseLastOSError;
+      end;
       GetClientRect(AHandle, WRect);
       InvalidateRect(AHandle, WRect, True);
 
@@ -8808,6 +9220,7 @@ procedure InitializeUI;
       Pointer(SetThreadDpiAwarenessContext) := GetProcAddress(LibH, 'SetThreadDpiAwarenessContext');
       Pointer(GetThreadDpiAwarenessContext) := GetProcAddress(LibH, 'GetThreadDpiAwarenessContext');
       Pointer(MonitorFromWindow) := GetProcAddress(LibH, 'MonitorFromWindow');
+      Pointer(MonitorFromPoint) := GetProcAddress(LibH, 'MonitorFromPoint');
       Pointer(GetMonitorInfo) := GetProcAddress(LibH, 'GetMonitorInfoW');
       Pointer(IsTouchWindow) := GetProcAddress(LibH, 'IsTouchWindow');
       Pointer(RegisterTouchWindow) := GetProcAddress(LibH, 'RegisterTouchWindow');
@@ -8824,6 +9237,7 @@ procedure InitializeUI;
     end else begin
       GetDpiForWindow := nil;
       MonitorFromWindow := nil;
+      MonitorFromPoint := nil;
       GetMonitorInfo := nil;
       IsTouchWindow := nil;
       RegisterTouchWindow := nil;
@@ -8992,6 +9406,7 @@ begin
 
   Resizeable := True;
   Focusable := True;
+  PassivePopup := False;
   Topmost := False;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
@@ -9027,6 +9442,11 @@ begin
   if not Base.Initialized then
     exit;
 
+  if CapturedPopup = @Self then begin
+    CapturedPopup := nil;
+    if GetCapture = Base.Handle then ReleaseCapture;
+    Win32RemovePopupHook;
+  end;
   Base.Handlers.Clear;
   DoneElements;
 
@@ -9090,14 +9510,17 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   var
     R: TRect;
     Style, ExStyle: DWORD;
+    RawStyle: LongInt;
   begin
     R.Left := 0;
     R.Top := 0;
     R.Right := ScaleValue(Base.Box.Width);
     R.Bottom := ScaleValue(Base.Box.Height);
 
-    Style := GetWindowLong(Base.Handle, GWL_STYLE);
-    ExStyle := GetWindowLong(Base.Handle, GWL_EXSTYLE);
+    RawStyle := GetWindowLong(Base.Handle, GWL_STYLE);
+    Move(RawStyle, Style, SizeOf(Style));
+    RawStyle := GetWindowLong(Base.Handle, GWL_EXSTYLE);
+    Move(RawStyle, ExStyle, SizeOf(ExStyle));
 
     AdjustWindowRectEx(R, Style, False, ExStyle);
 
@@ -9343,8 +9766,238 @@ end;
 
 procedure TTopazUIWindow.Show;
 begin
-  ShowWindow(Base.Handle, SW_SHOW);
+  if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then
+    ShowWindow(Base.Handle, SW_SHOWNOACTIVATE)
+  else
+    ShowWindow(Base.Handle, SW_SHOW);
   LayoutElements;
+  if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode and not PassivePopup then
+    Win32CapturePopup(@Self);
+end;
+
+procedure Win32FitPopup(AWindow: PTopazUIWindow; AWidth, AHeight: Int64;
+  const APosition, AAlternate: TPoint; AHasAlternate: Boolean);
+var
+  WindowRect, ClientRect, WorkArea: TRect;
+  Position: TPoint;
+  MonitorInfo: TMonitorInfo;
+  Monitor: HMONITOR;
+  Width, Height: LongInt;
+begin
+  if not GetWindowRect(AWindow^.Base.Handle, WindowRect) or
+    not GetClientRect(AWindow^.Base.Handle, ClientRect) then
+    RaiseLastOSError;
+  Width := Round(AWindow^.ScaleValue(AWidth)) + WindowRect.Width - ClientRect.Width;
+  Height := Round(AWindow^.ScaleValue(AHeight)) + WindowRect.Height - ClientRect.Height;
+  Position := APosition;
+  if Assigned(MonitorFromPoint) and Assigned(GetMonitorInfo) then begin
+    Monitor := MonitorFromPoint(Position, MONITOR_DEFAULTTONEAREST);
+    MonitorInfo.cbSize := SizeOf(MonitorInfo);
+    if not GetMonitorInfo(Monitor, @MonitorInfo) then
+      RaiseLastOSError;
+    WorkArea := MonitorInfo.rcWork;
+    if AHasAlternate and (Position.X + Width > WorkArea.Right) then
+      Position.X := AAlternate.X;
+    if AHasAlternate and (Position.Y + Height > WorkArea.Bottom) then
+      Position.Y := AAlternate.Y;
+    Position.X := Max(WorkArea.Left, Min(Position.X, WorkArea.Right - Width));
+    Position.Y := Max(WorkArea.Top, Min(Position.Y, WorkArea.Bottom - Height));
+  end;
+  if not SetWindowPos(AWindow^.Base.Handle, 0, Position.X, Position.Y,
+    Width, Height, SWP_NOZORDER or SWP_NOACTIVATE) then
+    RaiseLastOSError;
+end;
+
+procedure TTopazUIWindow.ShowRelative(AAnchor: PTopazUIElement;
+  X, Y, AlternateX, AlternateY: Double);
+var
+  Origin: TPointF;
+  Position, Primary, Alternate: TPoint;
+  Bounds: TRect;
+  MonitorInfo: TMonitorInfo;
+  Monitor: HMONITOR;
+  W, H: LongInt;
+  ClientWidth, ClientHeight: Int64;
+begin
+  if not Assigned(AAnchor) or not Assigned(AAnchor^.Window) or
+    not AAnchor^.Window^.Base.Initialized then
+    raise EInvalidOperation.Create('Popup anchor must be attached to a window.');
+  if AAnchor^.Window = @Self then
+    raise EInvalidOperation.Create('A popup cannot be anchored to itself.');
+
+  KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
+  Win32SetFadePosition(@Self, 0);
+  PTopazWin32WindowMetadata(Base.Metadata)^.FadeSlideOffset := 0;
+  ClientWidth := Base.Box.Width;
+  ClientHeight := Base.Box.Height;
+  SetLastError(0);
+  if (SetWindowLongPtrW(Base.Handle, GWLP_HWNDPARENT,
+    LONG_PTR(AAnchor^.Window^.Base.Handle)) = 0) and (GetLastError <> 0) then
+    RaiseLastOSError;
+  Parent := AAnchor^.Window;
+  if PassivePopup then Update([wupEffects]);
+
+  Origin := AAnchor^.AbsoluteOrigin;
+  Position := Point(Round(AAnchor^.Window^.ScaleValue(Origin.X + X)),
+    Round(AAnchor^.Window^.ScaleValue(Origin.Y + Y)));
+  Alternate := Point(Round(AAnchor^.Window^.ScaleValue(Origin.X + AlternateX)),
+    Round(AAnchor^.Window^.ScaleValue(Origin.Y + AlternateY)));
+  if not ClientToScreen(AAnchor^.Window^.Base.Handle, Position) or
+    not ClientToScreen(AAnchor^.Window^.Base.Handle, Alternate) then
+    RaiseLastOSError;
+  Primary := Position;
+  PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode := not Focusable;
+  if not SetWindowPos(Base.Handle, 0, Position.X, Position.Y, 0, 0,
+    SWP_NOZORDER or SWP_NOSIZE or SWP_NOACTIVATE) or
+    not GetWindowRect(Base.Handle, Bounds) then
+    RaiseLastOSError;
+  W := Bounds.Right - Bounds.Left;
+  H := Bounds.Bottom - Bounds.Top;
+  if Assigned(MonitorFromPoint) and Assigned(GetMonitorInfo) then begin
+    Monitor := MonitorFromPoint(Position, MONITOR_DEFAULTTONEAREST);
+    MonitorInfo.cbSize := SizeOf(MonitorInfo);
+    if not GetMonitorInfo(Monitor, @MonitorInfo) then
+      RaiseLastOSError;
+    Bounds := MonitorInfo.rcWork;
+    if Position.X + W > Bounds.Right then Position.X := Alternate.X;
+    if Position.Y + H > Bounds.Bottom then Position.Y := Alternate.Y;
+    Position.X := Max(Bounds.Left, Min(Position.X, Bounds.Right - W));
+    Position.Y := Max(Bounds.Top, Min(Position.Y, Bounds.Bottom - H));
+  end;
+  if not SetWindowPos(Base.Handle, 0, Position.X, Position.Y, 0, 0,
+    SWP_NOZORDER or SWP_NOSIZE or SWP_NOACTIVATE) then
+    RaiseLastOSError;
+  Show;
+  if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then begin
+    Win32FitPopup(@Self, ClientWidth, ClientHeight, Primary, Alternate, True);
+    if not GetWindowRect(Base.Handle, Bounds) then RaiseLastOSError;
+    PTopazWin32WindowMetadata(Base.Metadata)^.PopupSlideDirection := -1;
+    if Bounds.Top < Primary.Y then
+      PTopazWin32WindowMetadata(Base.Metadata)^.PopupSlideDirection := 1;
+  end;
+end;
+
+procedure TTopazUIWindow.ShowAtScreen(X, Y: Integer; AAtPointer: Boolean);
+var
+  P, Primary: TPoint;
+  Bounds: TRect;
+  MonitorInfo: TMonitorInfo;
+  Monitor: HMONITOR;
+  ClientWidth, ClientHeight: Int64;
+begin
+  KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
+  Win32SetFadePosition(@Self, 0);
+  PTopazWin32WindowMetadata(Base.Metadata)^.FadeSlideOffset := 0;
+  ClientWidth := Base.Box.Width;
+  ClientHeight := Base.Box.Height;
+  P := Point(X, Y);
+  if AAtPointer and not GetCursorPos(P) then
+    RaiseLastOSError;
+  Primary := P;
+  PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode := not Focusable;
+  PTopazWin32WindowMetadata(Base.Metadata)^.PopupSlideDirection := -1;
+  if not SetWindowPos(Base.Handle, 0, P.X, P.Y, 0, 0,
+    SWP_NOZORDER or SWP_NOSIZE or SWP_NOACTIVATE) then
+    RaiseLastOSError;
+  if Assigned(MonitorFromPoint) and Assigned(GetMonitorInfo) then begin
+    Monitor := MonitorFromPoint(P, MONITOR_DEFAULTTONEAREST);
+    MonitorInfo.cbSize := SizeOf(MonitorInfo);
+    if not GetMonitorInfo(Monitor, @MonitorInfo) or not GetWindowRect(Base.Handle, Bounds) then
+      RaiseLastOSError;
+    P.X := Max(MonitorInfo.rcWork.Left, Min(P.X, MonitorInfo.rcWork.Right - Bounds.Width));
+    P.Y := Max(MonitorInfo.rcWork.Top, Min(P.Y, MonitorInfo.rcWork.Bottom - Bounds.Height));
+    if not SetWindowPos(Base.Handle, 0, P.X, P.Y, 0, 0,
+      SWP_NOZORDER or SWP_NOSIZE or SWP_NOACTIVATE) then
+      RaiseLastOSError;
+  end;
+  Show;
+  if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then
+    Win32FitPopup(@Self, ClientWidth, ClientHeight, Primary, Primary, False);
+end;
+
+procedure TTopazUIWindow.Hide;
+var
+  WasPassive: Boolean;
+begin
+  WasPassive := PassivePopup;
+  KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
+  PTopazWin32WindowMetadata(Base.Metadata)^.FadeSlideOffset := 0;
+  if CapturedPopup = @Self then begin
+    CapturedPopup := nil;
+    if GetCapture = Base.Handle then ReleaseCapture;
+    Win32RemovePopupHook;
+  end;
+  if IsWindowVisible(Base.Handle) then begin
+    ShowWindow(Base.Handle, SW_HIDE);
+    if Assigned(Application) and not PassivePopup then
+      InterlockedDecrement(Application^.VisibleWindows);
+  end;
+  if Assigned(PTopazWin32WindowMetadata(Base.Metadata)^.FadeEffect) or
+    Assigned(PTopazWin32WindowMetadata(Base.Metadata)^.FadeVisual) then
+    Win32SetFadeOpacity(@Self, 1);
+  Opacity := 255;
+  Update([wupOpacity]);
+  PassivePopup := False;
+  if WasPassive then Update([wupEffects]);
+end;
+
+procedure TTopazUIWindow.RequestAnimationFrame;
+var
+  Meta: PTopazWin32WindowMetadata;
+begin
+  if not Base.Initialized then exit;
+  Meta := PTopazWin32WindowMetadata(Base.Metadata);
+  if Meta^.AnimationFramePending then exit;
+  if SetTimer(Base.Handle, WIN_ANIMATION_FRAME_TIMER_ID, 16, nil) = 0 then
+    RaiseLastOSError;
+  Meta^.AnimationFramePending := True;
+end;
+
+procedure TTopazUIWindow.FadeIn(ADuration: Integer);
+var
+  Meta: PTopazWin32WindowMetadata;
+  Bounds: TRect;
+begin
+  KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
+  Meta := PTopazWin32WindowMetadata(Base.Metadata);
+  Win32SetFadePosition(@Self, 0);
+  Meta^.FadeSlideOffset := 0;
+  Opacity := 255;
+  Update([wupOpacity]);
+  if ADuration <= 0 then begin
+    if Assigned(Meta^.FadeEffect) or Assigned(Meta^.FadeVisual) then
+      Win32SetFadeOpacity(@Self, 1);
+    exit;
+  end;
+  if Meta^.PopupMode then begin
+    if not GetWindowRect(Base.Handle, Bounds) then RaiseLastOSError;
+    Meta^.FadeTargetX := Bounds.Left;
+    Meta^.FadeTargetY := Bounds.Top;
+    Meta^.FadeSlideOffset := Meta^.PopupSlideDirection * ScaleValue(8);
+  end;
+  Meta^.FadeStarted := GetTickCount64;
+  Meta^.FadeDuration := ADuration;
+  if SetTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID, 15, nil) = 0 then
+    RaiseLastOSError;
+  try
+    Win32SetFadeOpacity(@Self, 0);
+    Win32SetFadePosition(@Self, 1);
+  except
+    KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
+    Meta^.FadeSlideOffset := 0;
+    raise;
+  end;
+end;
+
+procedure TTopazUIWindow.SetAnimationOpacity(AOpacity: Byte);
+var
+  Meta: PTopazWin32WindowMetadata;
+begin
+  Meta := PTopazWin32WindowMetadata(Base.Metadata);
+  KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
+  Win32SetFadePosition(@Self, 0);
+  Meta^.FadeSlideOffset := 0;
+  Win32SetFadeOpacity(@Self, AOpacity / 255);
 end;
 
 function TTopazUIWindow.SendNativeMessage(AMessage: UInt64; AParam1: Int64;
@@ -9468,12 +10121,12 @@ end;
 
 procedure TTopazUIApplication.SetIcon(const AValue: UnicodeString);
 var
-  Image: TTopazUIImageResource;
+  Image: TTopazUIGraphic;
 begin
   Image := nil;
 
   if AValue <> '' then
-    Image := TTopazUIImageResource.Create(AValue);
+    Image := TTopazUIGraphic.Create(AValue);
 
   try
     SetIconImage(Image);
@@ -9484,7 +10137,7 @@ begin
   end;
 end;
 
-procedure TTopazUIApplication.SetIconImage(AImage: TTopazUIImageResource);
+procedure TTopazUIApplication.SetIconImage(AImage: TTopazUIGraphic);
 var
   NewIcon, OldIcon: HICON;
   I: SizeInt;
@@ -9516,7 +10169,7 @@ begin
     DestroyIcon(OldIcon);
 end;
 
-procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIImageResource);
+procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIGraphic);
 var
   NewIcon, OldIcon: HICON;
 begin
@@ -9541,6 +10194,47 @@ begin
 
   if OldIcon <> 0 then
     DestroyIcon(OldIcon);
+end;
+
+function Win32DispatchPopupKey(AApplication: PTopazUIApplication;
+  const AMessage: TMSG): Boolean;
+var
+  Popup: PTopazUIWindow;
+  Focused: PTopazUIElement;
+  Handled: Boolean;
+begin
+  Result := False;
+  Popup := CapturedPopup;
+  if not Assigned(Popup) or (Popup^.Application <> AApplication) or
+    (GetCapture <> Popup^.Base.Handle) then
+    exit;
+  if (AMessage.message = WM_MOUSEWHEEL) or
+    (AMessage.message = WM_MOUSEHWHEEL) then begin
+    SendMessageW(Popup^.Base.Handle, AMessage.message, AMessage.wParam, AMessage.lParam);
+    exit(True);
+  end;
+  if (AMessage.message <> WM_KEYDOWN) and (AMessage.message <> WM_SYSKEYDOWN) and
+    (AMessage.message <> WM_KEYUP) and (AMessage.message <> WM_SYSKEYUP) and
+    (AMessage.message <> WM_CHAR) then
+    exit;
+
+  Result := True;
+  case AMessage.message of
+    WM_KEYDOWN, WM_SYSKEYDOWN:
+      Handled := Win32RouteKey(Popup, uieKeyDown, AMessage.wParam,
+        Win32KeyText(AMessage.wParam));
+    WM_KEYUP, WM_SYSKEYUP:
+      Handled := Win32RouteKey(Popup, uieKeyUp, AMessage.wParam, '');
+    else
+      Handled := Win32RouteKey(Popup, uieChar, AMessage.wParam,
+        UnicodeString(WideChar(AMessage.wParam)));
+  end;
+  if Handled or (CapturedPopup <> Popup) then
+    exit;
+  Focused := Popup^.FocusedElement;
+  if Assigned(Focused) and (Focused^.Properties.Kind = ekNative) and
+    (Focused^.Base.Handle <> 0) then
+    SendMessageW(Focused^.Base.Handle, AMessage.message, AMessage.wParam, AMessage.lParam);
 end;
 
 procedure TTopazUIApplication.Run;
@@ -9570,7 +10264,8 @@ begin
     while not Terminated and HasVisibleWindows and
       GetMessageW(Message{%H-}, 0, 0, 0) and (Length(Windows) > 0) do begin
       TranslateMessage(Message);
-      DispatchMessageW(Message);
+      if not Win32DispatchPopupKey(@Self, Message) then
+        DispatchMessageW(Message);
 
       if Terminated or not HasVisibleWindows or (Length(Windows) = 0) then
         break;
@@ -9589,7 +10284,8 @@ var
 begin
   if GetMessageW(Message{%H-}, 0, 0, 0) then begin
     TranslateMessage(Message);
-    DispatchMessageW(Message);
+    if not Win32DispatchPopupKey(@Self, Message) then
+      DispatchMessageW(Message);
 
     Animations.Update;
   end;

@@ -1,7 +1,7 @@
 use Core.GUI(Window, Panel, ScrollView, TextLabel, Button, CheckBox, RadioButton,
   TextBox, ComboBox, ListBox, Slider, ProgressBar, ToggleSwitch, Image,
-  ImageResource, TabControl, Separator, GroupBox, ListView, TreeView, Toolbar,
-  SpinEdit, StatusBar, Action, ActionList, ContextMenu, CustomControl, GUICanvas,
+  Graphic, TabControl, Separator, GroupBox, ListView, TreeView, Toolbar,
+  SpinEdit, StatusBar, Action, ActionList, ContextMenu, CustomControl, Canvas,
   Application as App);
 
 // Shared UI construction
@@ -115,7 +115,7 @@ function Check(OK: Boolean, Name: UnicodeString);
   end;
 end;
 
-function CheckEmptyImage(Resource: ImageResource, Name: UnicodeString);
+function CheckEmptyImage(Resource: Graphic, Name: UnicodeString);
   var Rejected := false;
   try
     var Width := Resource.Width;
@@ -275,7 +275,7 @@ type of
       self.Root.Update(#['Height': 65, 'Focusable': true]);
       self.Initialize();
     end;
-    public method Paint(C: GUICanvas);
+    public method Paint(C: Canvas);
       C.FillRect(0, 0, C.Width, C.Height, $E8EEF8FF);
       C.FillEllipse(8, 8, 40, 40, $2070D0FF);
       C.DrawText('CustomControl: click / double-click / keyboard. Value: ' +
@@ -309,7 +309,7 @@ ImagePath.Update(#['Placeholder': 'Absolute path or path relative to working dir
 DrawingPage.AddChild(ImagePath);
 var LoadImage := AddButton(DrawingPage, 'Load image + test sharing and icons');
 var ClearImage := AddButton(DrawingPage, 'Clear images and restore default application icon');
-var SharedImage := ImageResource();
+var SharedImage := Graphic();
 var Picture := Image();
 Picture.Update(#['Width': 160, 'Height': 100]);
 DrawingPage.AddChild(Picture);
@@ -829,7 +829,7 @@ end);
 OwnerCombo.Events['drawitem'] := ^@VarArgs function(): Boolean;
   OwnerDrawCount += 1;
   var Info := VarArgs[1];
-  var C: GUICanvas := Info['Canvas'];
+  var C: Canvas := Info['Canvas'];
   var Color := $3070D0FF;
   if Info['Index'] = 1 then Color := $309050FF;
   if Info['Index'] = 2 then Color := $D08020FF;
@@ -854,7 +854,7 @@ Drawing.Events['paint'] := ^@VarArgs function(): Boolean;
   PaintCount += 1;
   var C := Drawing.Canvas;
   C.FillGradient(0, 0, C.Width, C.Height, 0, $244898FF, $60B8E8FF, 8);
-  C.DrawText('GUICanvas: live width ' + String(C.Width), 8, 6, C.Width - 16, 24,
+  C.DrawText('Canvas: live width ' + String(C.Width), 8, 6, C.Width - 16, 24,
     $FFFFFFFF, 14);
   C.Save();
   C.ClipRect(8, 36, C.Width - 16, 130, 6);
@@ -966,7 +966,7 @@ end);
 
 // Image fixtures and resource ownership
 
-function AssignControlImages(Resource: ImageResource);
+function AssignControlImages(Resource: Graphic);
   LoadImage.Source := Resource;
   ImageMenuItem.IconImage := Resource;
   ImagePopupItem.IconImage := Resource;
@@ -982,7 +982,7 @@ LoadImage.Action := Action.New(LoadImage.Text, ^@VarArgs function(): Boolean;
     exit true;
   end;
   try
-    var Candidate := ImageResource();
+    var Candidate := Graphic();
     Candidate.Load(ImagePath.Text);
     Check((Candidate.Width > 0) and (Candidate.Height > 0), 'Decode: ' + ImagePath.Text);
     Picture.Source := Candidate;
@@ -1035,12 +1035,12 @@ LoadImage.Action := Action.New(LoadImage.Text, ^@VarArgs function(): Boolean;
     while GetterCycle < 20 do begin
       Check((Picture.Source.Width = Candidate.Width) and
         (App.IconImage.Height = Candidate.Height) and
-        (W.IconImage.Width = Candidate.Width), 'Repeated image resource getters');
+        (W.IconImage.Width = Candidate.Width), 'Repeated graphic getters');
       GetterCycle += 1;
     end;
     var SavedWidth := SharedImage.Width;
     var SavedHeight := SharedImage.Height;
-    Candidate := ImageResource();
+    Candidate := Graphic();
     Check((Picture.Source.Width = SavedWidth) and (Picture.Source.Height = SavedHeight),
       'Releasing caller reference preserves assigned source');
     Check((LoadImage.Source.Width = SavedWidth) and
@@ -1078,7 +1078,7 @@ ClearImage.Action := Action.New(ClearImage.Text, ^@VarArgs function(): Boolean;
   Picture.Update(#['Image': '']);
   App.Icon := '';
   W.Icon := '';
-  SharedImage := ImageResource();
+  SharedImage := Graphic();
   AssignControlImages(SharedImage);
   CheckEmptyImage(LoadImage.Source, 'Empty resource clears button image');
   CheckEmptyImage(ImageMenuItem.IconImage, 'Empty resource clears menu image');
@@ -1087,7 +1087,7 @@ ClearImage.Action := Action.New(ClearImage.Text, ^@VarArgs function(): Boolean;
   CheckEmptyImage(Tree.GetImage(ParentNode), 'Empty resource clears node image');
   Drawing.Invalidate();
   ImageInfo.Text := 'Images cleared. Inspect default application/window icons.';
-  Seen('Image resources released by recipients');
+  Seen('Graphics released by recipients');
   Result := true;
 end);
 

@@ -72,3 +72,29 @@ end;
 
 AssertTrue(returnThroughFinally() = 42, 'return should preserve its value.');
 AssertTrue(finallyCount = 9, 'finally should run before returning.');
+
+function returnFromNestedScope(): Integer;
+  var Count := 0;
+  while Count < 3 do begin
+    Count += 1;
+    var Value := 42;
+    if Count = 1 then exit Value;
+  end;
+  exit -1;
+end;
+
+AssertTrue(returnFromNestedScope() = 42,
+  'Returning a local from a nested scope must exit the function.');
+
+var exitCount := 0;
+procedure exitFromNestedScope();
+  while exitCount < 3 do begin
+    exitCount += 1;
+    var Value := exitCount;
+    if Value = 1 then exit;
+  end;
+  exitCount += 10;
+end;
+
+exitFromNestedScope();
+AssertTrue(exitCount = 1, 'Exit from a nested scope must leave the procedure.');

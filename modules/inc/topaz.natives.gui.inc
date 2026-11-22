@@ -8,21 +8,49 @@ type
 
   TTopazGUIImageData = class(TTopazXObjectTypData)
   public
-    Image: TTopazUIImageResource;
+    Image: TTopazUIGraphic;
 
     destructor Destroy; override;
     function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
   end;
 
-  { TTopazXTypeGUIImageResource }
+  { TTopazXTypeGUIGraphic }
 
-  TTopazXTypeGUIImageResource = class(TTopazXTypeComponent)
+  TTopazXTypeGUIGraphic = class(TTopazXTypeComponent)
   public
     constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
     procedure Setup; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
     procedure FinalizeObject(AObject: TTopazXObject); override;
     function DefaultValue: TTopazXObject; override;
+  end;
+
+  { TTopazGUIGraphicListData }
+
+  TTopazGUIGraphicListData = class(TTopazXObjectTypData)
+  public
+    Width, Height: Integer;
+    Items: array of TTopazUIGraphic;
+    Names: array of UnicodeString;
+    Overlays: array of Int64;
+    destructor Destroy; override;
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
+  end;
+
+  { TTopazXTypeGUIGraphicList }
+
+  TTopazXTypeGUIGraphicList = class(TTopazXTypeComponent)
+  private
+    FGetter, FSetter: TTopazXFunctionInbuiltOverload;
+  public
+    constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
+    destructor Destroy; override;
+    procedure Setup; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+    function DefaultValue: TTopazXObject; override;
+    function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean):
+      TTopazXFunctionOverload; override;
   end;
 
   PTopazGUIMenuItemReference = ^TTopazGUIMenuItemReference;
@@ -210,6 +238,8 @@ type
 var
   GUIActions: array of TTopazGUIAction;
 
+procedure SetSlot(AObj: TTopazXObject; AIndex: SizeInt; AValue: Pointer); forward;
+
 destructor TTopazGUIImageData.Destroy;
 begin
   if Image <> nil then Image.ReleaseReference;
@@ -227,18 +257,18 @@ begin
   Result := Data;
 end;
 
-function GUIImageOf(AObject: TTopazXObject): TTopazUIImageResource;
+function GUIImageOf(AObject: TTopazXObject): TTopazUIGraphic;
 begin
   if not (AObject.TypData is TTopazGUIImageData) then
-    raise EArgumentException.Create('Expected an ImageResource.');
+    raise EArgumentException.Create('Expected a Graphic.');
 
   Result := TTopazGUIImageData(AObject.TypData).Image;
 end;
 
 function GUIImageObject(VM: TTopazXVirtualMachine;
-  AImage: TTopazUIImageResource): TTopazXObject;
+  AImage: TTopazUIGraphic): TTopazXObject;
 begin
-  Result := TTopazXObject.New(VM, TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('IMAGERESOURCE')]));
+  Result := TTopazXObject.New(VM, TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('GRAPHIC')]));
   TTopazGUIImageData(Result.TypData).Image := AImage;
 
   if AImage <> nil then
@@ -248,10 +278,10 @@ end;
 function GUIImage_Load(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  Image: TTopazUIImageResource;
+  Image: TTopazUIGraphic;
   Data: TTopazGUIImageData;
 begin
-  Image := TTopazUIImageResource.Create(UnicodeString(AArguments[1].Data));
+  Image := TTopazUIGraphic.Create(UnicodeString(AArguments[1].Data));
   Data := TTopazGUIImageData(AArguments[0].TypData);
 
   if Data.Image <> nil then
@@ -261,14 +291,148 @@ begin
   Result := True;
 end;
 
+function GUIImage_CreateSize(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  with TTopazGUIImageData(AArguments[0].TypData) do begin
+    if Image <> nil then
+      Image.ReleaseReference;
+    Image := TTopazUIGraphic.Create(Round(PDouble(AArguments[1].Data)^),
+      Round(PDouble(AArguments[2].Data)^));
+  end;
+  AResult := AArguments[0];
+  Result := True;
+end;
+
+function GUIImage_CreateFile(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  with TTopazGUIImageData(AArguments[0].TypData) do begin
+    if Image <> nil then
+      Image.ReleaseReference;
+    Image := TTopazUIGraphic.Create(UnicodeString(AArguments[1].Data));
+  end;
+  AResult := AArguments[0];
+  Result := True;
+end;
+
+function GUIImage_Require(AVM: TTopazVirtualMachineBase;
+  AObject: TTopazXObject): TTopazUIGraphic; forward;
+
+function GUIImage_Save(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  GUIImage_Require(AVM, AArguments[0]).SaveToFile(UnicodeString(AArguments[1].Data));
+  Result := True;
+end;
+
+function GUIImage_LoadText(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  with TTopazGUIImageData(AArguments[0].TypData) do
+    if Image = nil then
+      Image := TTopazUIGraphic.Create;
+  GUIImageOf(AArguments[0]).LoadFromText(UnicodeString(AArguments[1].Data));
+  Result := True;
+end;
+
+function GUIImage_LoadBase64(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  with TTopazGUIImageData(AArguments[0].TypData) do
+    if Image = nil then
+      Image := TTopazUIGraphic.Create;
+  GUIImageOf(AArguments[0]).LoadFromBase64(UnicodeString(AArguments[1].Data));
+  Result := True;
+end;
+
+function GUIImage_Require(AVM: TTopazVirtualMachineBase;
+  AObject: TTopazXObject): TTopazUIGraphic;
+begin
+  Result := GUIImageOf(AObject);
+  if Result = nil then
+    raise EInvalidOperation.Create('Graphic is not loaded.');
+end;
+
+function GUIImage_LoadBytes(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazXTypeArrayData;
+  Bytes: TBytes;
+  I: SizeInt;
+begin
+  if not (AArguments[1].TypData is TTopazXTypeArrayData) then
+    raise EArgumentException.Create('Expected an array of TinyNatural.');
+  Data := TTopazXTypeArrayData(AArguments[1].TypData);
+  SetLength(Bytes, Data.Size);
+  for I := 0 to Data.Size - 1 do
+    Bytes[I] := PUInt8(Data[I].Data)^;
+  with TTopazGUIImageData(AArguments[0].TypData) do
+    if Image = nil then
+      Image := TTopazUIGraphic.Create;
+  GUIImageOf(AArguments[0]).LoadFromBytes(Bytes);
+  Result := True;
+end;
+
+function GUIImage_BytesObject(AVM: TTopazVirtualMachineBase;
+  const ABytes: TBytes): TTopazXObject;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  Typ: TTopazXTypeArray;
+  Data: TTopazXTypeArrayData;
+  I: SizeInt;
+begin
+  Typ := TTopazXTypeArray(VM.GetGlobalType(Hash('BYTES')));
+  Result := TTopazXObject.New(VM, Typ);
+  Data := TTopazXTypeArrayData(Result.TypData);
+  for I := 0 to High(ABytes) do
+    Data.Add(TTopazXObject(VM.CreateObjectTinyNatural(ABytes[I])));
+end;
+
+function GUIImage_SaveBytes(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var Extension: UnicodeString;
+begin
+  Extension := UnicodeString(AArguments[1].Data);
+  if Extension = '' then
+    Extension := 'png';
+  AResult := GUIImage_BytesObject(AVM,
+    GUIImage_Require(AVM, AArguments[0]).SaveToBytes(Extension));
+  Result := True;
+end;
+
+function GUIImage_SaveBase64(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Bytes: TBytes;
+  Raw: RawByteString;
+begin
+  Bytes := GUIImage_Require(AVM, AArguments[0]).SaveToBytes('png');
+  SetLength(Raw, Length(Bytes));
+  if Length(Bytes) > 0 then
+    Move(Bytes[0], Raw[1], Length(Bytes));
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(
+    UnicodeString(EncodeStringBase64(Raw))));
+  Result := True;
+end;
+
+function GUIImage_GetCanvas(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM),
+    TTopazXType(TTopazXVirtualMachine(AVM).Modules[TopazGUIHashModule].Types[TopazGUIHashCanvas]));
+  SetSlot(AResult, 0, GUIImage_Require(AVM, AArguments[0]).GetCanvas);
+  Result := True;
+end;
+
 function GUIImage_GetWidth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
-var Image: TTopazUIImageResource;
+var Image: TTopazUIGraphic;
 begin
   Image := GUIImageOf(AArguments[0]);
 
   if Image = nil then
-    raise EInvalidOperation.Create('ImageResource is not loaded.');
+    raise EInvalidOperation.Create('Graphic is not loaded.');
 
   AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(TopazUIImageSize(Image.Handle).X));
   Result := True;
@@ -276,42 +440,62 @@ end;
 
 function GUIImage_GetHeight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
-var Image: TTopazUIImageResource;
+var Image: TTopazUIGraphic;
 begin
   Image := GUIImageOf(AArguments[0]);
 
   if Image = nil then
-    raise EInvalidOperation.Create('ImageResource is not loaded.');
+    raise EInvalidOperation.Create('Graphic is not loaded.');
 
   AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(TopazUIImageSize(Image.Handle).Y));
   Result := True;
 end;
 
-constructor TTopazXTypeGUIImageResource.Create(AVM: TTopazXVirtualMachine);
+constructor TTopazXTypeGUIGraphic.Create(AVM: TTopazXVirtualMachine);
 begin
   inherited Create;
 
   FVM := AVM;
-  FCustomName := 'IMAGERESOURCE';
+  FCustomName := 'GRAPHIC';
 end;
 
-procedure TTopazXTypeGUIImageResource.Setup;
+procedure TTopazXTypeGUIGraphic.Setup;
+var
+  StringType, DoubleType, ByteArrayType, CanvasType: TTopazXType;
 begin
   inherited Setup;
 
-  NativeMethod(Self, 'LOAD', @GUIImage_Load, nil, ['PATH'], [VM.BasicTypeByKind(okUnicodeString)]);
-  NativeProperty(VM, Self, 'WIDTH', VM.BasicTypeByKind(okDouble), @GUIImage_GetWidth, nil);
-  NativeProperty(VM, Self, 'HEIGHT', VM.BasicTypeByKind(okDouble), @GUIImage_GetHeight, nil);
+  StringType := VM.BasicTypeByKind(okUnicodeString);
+  DoubleType := VM.BasicTypeByKind(okDouble);
+  ByteArrayType := TTopazXType(VM.GetGlobalType(Hash('BYTES')));
+  CanvasType := VM.Modules[TopazGUIHashModule].Types[TopazGUIHashCanvas];
+
+  NativeMethod(Self, 'NEW', @GUIImage_CreateSize, Self, ['WIDTH', 'HEIGHT'],
+    [DoubleType, DoubleType], 0, True);
+  NativeMethod(Self, 'NEW', @GUIImage_CreateFile, Self, ['PATH'], [StringType], 0, True);
+  NativeMethod(Self, 'LOAD', @GUIImage_Load, nil, ['PATH'], [StringType]);
+  NativeMethod(Self, 'LOADFROMFILE', @GUIImage_Load, nil, ['PATH'], [StringType]);
+  NativeMethod(Self, 'SAVETOFILE', @GUIImage_Save, nil, ['PATH'], [StringType]);
+  NativeMethod(Self, 'LOADFROMTEXT', @GUIImage_LoadText, nil, ['TEXT'], [StringType]);
+  NativeMethod(Self, 'LOADFROMBASE64', @GUIImage_LoadBase64, nil, ['TEXT'], [StringType]);
+  NativeMethod(Self, 'LOADFROMBYTES', @GUIImage_LoadBytes, nil, ['BYTES'], [ByteArrayType]);
+  NativeMethod(Self, 'SAVETOBYTES', @GUIImage_SaveBytes, ByteArrayType,
+    ['EXTENSION'], [StringType], 1);
+  NativeMethod(Self, 'SAVETOBASE64', @GUIImage_SaveBase64, StringType, [], []);
+  NativeMethod(Self, 'SAVETOTEXT', @GUIImage_SaveBase64, StringType, [], []);
+  NativeProperty(VM, Self, 'CANVAS', CanvasType, @GUIImage_GetCanvas, nil);
+  NativeProperty(VM, Self, 'WIDTH', DoubleType, @GUIImage_GetWidth, nil);
+  NativeProperty(VM, Self, 'HEIGHT', DoubleType, @GUIImage_GetHeight, nil);
 end;
 
-procedure TTopazXTypeGUIImageResource.InitializeObject(AObject: TTopazXObject);
+procedure TTopazXTypeGUIGraphic.InitializeObject(AObject: TTopazXObject);
 begin
   inherited InitializeObject(AObject);
 
   AObject.TypData := TTopazGUIImageData.Create(AObject);
 end;
 
-procedure TTopazXTypeGUIImageResource.FinalizeObject(AObject: TTopazXObject);
+procedure TTopazXTypeGUIGraphic.FinalizeObject(AObject: TTopazXObject);
 begin
   AObject.TypData.Free;
   AObject.TypData := nil;
@@ -319,9 +503,575 @@ begin
   inherited FinalizeObject(AObject);
 end;
 
-function TTopazXTypeGUIImageResource.DefaultValue: TTopazXObject;
+function TTopazXTypeGUIGraphic.DefaultValue: TTopazXObject;
 begin
   Result := TTopazXObject.New(VM, Self);
+end;
+
+destructor TTopazGUIGraphicListData.Destroy;
+var I: SizeInt;
+begin
+  for I := 0 to High(Items) do
+    if Items[I] <> nil then
+      Items[I].ReleaseReference;
+  inherited Destroy;
+end;
+
+function TTopazGUIGraphicListData.Clone(
+  ANewHost: TTopazXObject): TTopazXObjectTypData;
+var
+  Data: TTopazGUIGraphicListData;
+  I: SizeInt;
+begin
+  Data := TTopazGUIGraphicListData.Create(ANewHost);
+  Data.Width := Width;
+  Data.Height := Height;
+  Data.Items := Copy(Items);
+  Data.Names := Copy(Names);
+  Data.Overlays := Copy(Overlays);
+  for I := 0 to High(Data.Items) do
+    if Data.Items[I] <> nil then
+      Data.Items[I].AddReference;
+  Result := Data;
+end;
+
+function GUIGraphicListData(AObject: TTopazXObject): TTopazGUIGraphicListData;
+begin
+  if not (AObject.TypData is TTopazGUIGraphicListData) then
+    raise EArgumentException.Create('Expected a GraphicList.');
+  Result := TTopazGUIGraphicListData(AObject.TypData);
+end;
+
+function GUIGraphicList_Get(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  Index: Int64;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  Index := PInt64(AArguments[1].Data)^;
+  if (Index < 0) or (Index > High(Data.Items)) then
+    raise ERangeError.CreateFmt('GraphicList index %d is outside 0..%d.',
+      [Index, High(Data.Items)]);
+  AResult := GUIImageObject(TTopazXVirtualMachine(AVM), Data.Items[Index]);
+  Result := True;
+end;
+
+function GUIGraphicList_Set(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  Index: Int64;
+  Graphic: TTopazUIGraphic;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  Index := PInt64(AArguments[1].Data)^;
+  if (Index < 0) or (Index > High(Data.Items)) then
+    raise ERangeError.CreateFmt('GraphicList index %d is outside 0..%d.',
+      [Index, High(Data.Items)]);
+  Graphic := GUIImageOf(AArguments[2]);
+  if Graphic <> nil then
+    Graphic.AddReference;
+  if Data.Items[Index] <> nil then
+    Data.Items[Index].ReleaseReference;
+  Data.Items[Index] := Graphic;
+  Result := True;
+end;
+
+function GUIGraphicList_Count(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(
+    Length(GUIGraphicListData(AArguments[0]).Items)));
+  Result := True;
+end;
+
+function GUIGraphicList_GetWidth(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(
+    GUIGraphicListData(AArguments[0]).Width));
+  Result := True;
+end;
+
+function GUIGraphicList_GetHeight(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(
+    GUIGraphicListData(AArguments[0]).Height));
+  Result := True;
+end;
+
+function GUIGraphicList_SetWidth(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var Value: Int64;
+begin
+  Value := PInt64(AArguments[1].Data)^;
+  if Value < 0 then
+    raise EArgumentOutOfRangeException.Create('GraphicList width cannot be negative.');
+  GUIGraphicListData(AArguments[0]).Width := Value;
+  Result := True;
+end;
+
+function GUIGraphicList_SetHeight(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var Value: Int64;
+begin
+  Value := PInt64(AArguments[1].Data)^;
+  if Value < 0 then
+    raise EArgumentOutOfRangeException.Create('GraphicList height cannot be negative.');
+  GUIGraphicListData(AArguments[0]).Height := Value;
+  Result := True;
+end;
+
+function GUIGraphicList_Add(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  Graphic: TTopazUIGraphic;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  Graphic := GUIImageOf(AArguments[1]);
+  if Graphic <> nil then
+    Graphic.AddReference;
+  SetLength(Data.Items, Length(Data.Items) + 1);
+  Data.Items[High(Data.Items)] := Graphic;
+  SetLength(Data.Names, Length(Data.Items));
+  SetLength(Data.Overlays, Length(Data.Items));
+  Data.Overlays[High(Data.Overlays)] := -1;
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(High(Data.Items)));
+  Result := True;
+end;
+
+function GUIGraphicList_Insert(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  Index: Int64;
+  Graphic: TTopazUIGraphic;
+  I: SizeInt;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  Index := PInt64(AArguments[1].Data)^;
+  if (Index < 0) or (Index > Length(Data.Items)) then
+    raise ERangeError.CreateFmt('GraphicList insertion index %d is outside 0..%d.',
+      [Index, Length(Data.Items)]);
+  Graphic := GUIImageOf(AArguments[2]);
+  if Graphic <> nil then
+    Graphic.AddReference;
+  Insert(Graphic, Data.Items, Index);
+  Insert(UnicodeString(''), Data.Names, Index);
+  Insert(Int64(-1), Data.Overlays, Index);
+  for I := 0 to High(Data.Overlays) do
+    if Data.Overlays[I] >= Index then
+      Inc(Data.Overlays[I]);
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Index));
+  Result := True;
+end;
+
+function GUIGraphicList_Move(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  FromIndex, ToIndex: Int64;
+  Graphic: TTopazUIGraphic;
+  Name: UnicodeString;
+  Overlay: Int64;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  FromIndex := PInt64(AArguments[1].Data)^;
+  ToIndex := PInt64(AArguments[2].Data)^;
+  if (FromIndex < 0) or (FromIndex > High(Data.Items)) or
+    (ToIndex < 0) or (ToIndex > High(Data.Items)) then
+    raise ERangeError.Create('GraphicList move index is outside its valid range.');
+  if FromIndex <> ToIndex then begin
+    Graphic := Data.Items[FromIndex];
+    Name := Data.Names[FromIndex];
+    Overlay := Data.Overlays[FromIndex];
+    Delete(Data.Items, FromIndex, 1);
+    Insert(Graphic, Data.Items, ToIndex);
+    Delete(Data.Names, FromIndex, 1);
+    Insert(Name, Data.Names, ToIndex);
+    Delete(Data.Overlays, FromIndex, 1);
+    Insert(Overlay, Data.Overlays, ToIndex);
+  end;
+  Result := True;
+end;
+
+function GUIGraphicList_Exchange(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  I, J: Int64;
+  Graphic: TTopazUIGraphic;
+  NamesSwap: UnicodeString;
+  Overlay: Int64;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  I := PInt64(AArguments[1].Data)^;
+  J := PInt64(AArguments[2].Data)^;
+  if (I < 0) or (I > High(Data.Items)) or (J < 0) or (J > High(Data.Items)) then
+    raise ERangeError.Create('GraphicList exchange index is outside its valid range.');
+  Graphic := Data.Items[I];
+  Data.Items[I] := Data.Items[J];
+  Data.Items[J] := Graphic;
+  NamesSwap := Data.Names[I];
+  Data.Names[I] := Data.Names[J];
+  Data.Names[J] := NamesSwap;
+  Overlay := Data.Overlays[I];
+  Data.Overlays[I] := Data.Overlays[J];
+  Data.Overlays[J] := Overlay;
+  Result := True;
+end;
+
+function GUIGraphicList_Replace(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  Result := GUIGraphicList_Set(AVM, AArguments, AResult);
+end;
+
+function GUIGraphicList_AddMultiple(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  Source: TTopazGUIGraphicListData;
+  First, I: SizeInt;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  Source := GUIGraphicListData(AArguments[1]);
+  if Data = Source then
+    raise EArgumentException.Create('A GraphicList cannot add itself.');
+  First := Length(Data.Items);
+  SetLength(Data.Items, First + Length(Source.Items));
+  SetLength(Data.Names, Length(Data.Items));
+  SetLength(Data.Overlays, Length(Data.Items));
+  for I := 0 to High(Source.Items) do begin
+    Data.Items[First + I] := Source.Items[I];
+    Data.Names[First + I] := Source.Names[I];
+    if Source.Overlays[I] < 0 then
+      Data.Overlays[First + I] := -1
+    else
+      Data.Overlays[First + I] := First + Source.Overlays[I];
+    if Data.Items[First + I] <> nil then
+      Data.Items[First + I].AddReference;
+  end;
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(First));
+  Result := True;
+end;
+
+function GUIGraphicList_AddNamed(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var Data: TTopazGUIGraphicListData;
+begin
+  Result := GUIGraphicList_Add(AVM, AArguments, AResult);
+  Data := GUIGraphicListData(AArguments[0]);
+  Data.Names[High(Data.Names)] := UnicodeString(AArguments[2].Data);
+end;
+
+function GUIGraphicList_IndexOf(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  I: SizeInt;
+  Name: UnicodeString;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  Name := UnicodeString(AArguments[1].Data);
+  for I := 0 to High(Data.Names) do
+    if Data.Names[I] = Name then begin
+      AResult := TTopazXObject(AVM.CreateObjectLongInteger(I));
+      exit(True);
+    end;
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(-1));
+  Result := True;
+end;
+
+function GUIGraphicList_SetOverlay(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var Data: TTopazGUIGraphicListData; I, J: Int64;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  I := PInt64(AArguments[1].Data)^;
+  J := PInt64(AArguments[2].Data)^;
+  if (I < 0) or (I > High(Data.Items)) or (J < -1) or (J > High(Data.Items)) then
+    raise ERangeError.Create('GraphicList overlay index is outside its valid range.');
+  Data.Overlays[I] := J;
+  Result := True;
+end;
+
+function AD(const AArgs: TTopazXObjectArray; AIndex: SizeInt): Double; forward;
+
+function GUIGraphicList_New(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  if (PInt64(AArguments[1].Data)^ < 0) or
+    (PInt64(AArguments[2].Data)^ < 0) then
+    raise EArgumentOutOfRangeException.Create('GraphicList dimensions cannot be negative.');
+  GUIGraphicListData(AArguments[0]).Width := PInt64(AArguments[1].Data)^;
+  GUIGraphicListData(AArguments[0]).Height := PInt64(AArguments[2].Data)^;
+  AResult := AArguments[0];
+  Result := True;
+end;
+
+function GUIGraphicList_Draw(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  Index: Int64;
+  Canvas: PGUICanvas;
+  W, H: Double;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  Index := PInt64(AArguments[2].Data)^;
+  if (Index < 0) or (Index > High(Data.Items)) or (Data.Items[Index] = nil) then
+    raise ERangeError.Create('GraphicList draw index is outside its valid range.');
+  Canvas := PGUICanvas(PTopazXObject(AArguments[1].Data)[0].Data);
+  if Canvas = nil then
+    raise EArgumentException.Create('Expected an active Canvas.');
+  W := AD(AArguments, 5);
+  H := AD(AArguments, 6);
+  if W <= 0 then W := Data.Width;
+  if H <= 0 then H := Data.Height;
+  if W <= 0 then W := TopazUIImageSize(Data.Items[Index].Handle).X;
+  if H <= 0 then H := TopazUIImageSize(Data.Items[Index].Handle).Y;
+  Canvas^.DrawImage(Data.Items[Index].Handle,
+    TTopazUIRect.Bounds(AD(AArguments, 3), AD(AArguments, 4), W, H),
+    AD(AArguments, 7));
+  if Data.Overlays[Index] >= 0 then
+    Canvas^.DrawImage(Data.Items[Data.Overlays[Index]].Handle,
+      TTopazUIRect.Bounds(AD(AArguments, 3), AD(AArguments, 4), W, H),
+      AD(AArguments, 7));
+  Result := True;
+end;
+
+function GUIGraphicList_ToGraphic(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  Index: Int64;
+  W, H: Integer;
+  Size: TPointF;
+  Output: TTopazUIGraphic;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  Index := PInt64(AArguments[1].Data)^;
+  if (Index < 0) or (Index > High(Data.Items)) or (Data.Items[Index] = nil) then
+    raise ERangeError.Create('GraphicList image index is outside its valid range.');
+  Size := TopazUIImageSize(Data.Items[Index].Handle);
+  W := Data.Width;
+  H := Data.Height;
+  if W <= 0 then W := Round(Size.X);
+  if H <= 0 then H := Round(Size.Y);
+  Output := TTopazUIGraphic.Create(W, H);
+  try
+    Output.GetCanvas^.DrawImage(Data.Items[Index].Handle,
+      TTopazUIRect.Bounds(0, 0, W, H), 1);
+    if Data.Overlays[Index] >= 0 then
+      Output.GetCanvas^.DrawImage(
+        Data.Items[Data.Overlays[Index]].Handle,
+        TTopazUIRect.Bounds(0, 0, W, H), 1);
+  except
+    Output.Free;
+    raise;
+  end;
+  AResult := GUIImageObject(TTopazXVirtualMachine(AVM), Output);
+  Output.ReleaseReference;
+  Result := True;
+end;
+
+function GUIGraphicList_AddMasked(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  Image, Mask, Output: TTopazUIGraphic;
+  Size: TPointF;
+  W, H: Integer;
+  Args: TTopazXObjectArray;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  Image := GUIImageOf(AArguments[1]);
+  Mask := GUIImageOf(AArguments[2]);
+  Size := TopazUIImageSize(Image.Handle);
+  W := Data.Width; H := Data.Height;
+  if W <= 0 then W := Round(Size.X);
+  if H <= 0 then H := Round(Size.Y);
+  Output := TTopazUIGraphic.Create(W, H);
+  try
+    Output.GetCanvas^.Save;
+    Output.GetCanvas^.ClipMask(Mask.Handle, TTopazUIRect.Bounds(0, 0, W, H));
+    Output.GetCanvas^.DrawImage(Image.Handle, TTopazUIRect.Bounds(0, 0, W, H), 1);
+    Output.GetCanvas^.Restore;
+  except
+    Output.Free;
+    raise;
+  end;
+  SetLength(Args, 2);
+  Args[0] := AArguments[0];
+  Args[1] := GUIImageObject(TTopazXVirtualMachine(AVM), Output);
+  try
+    Result := GUIGraphicList_Add(AVM, Args, AResult);
+  finally
+    Output.ReleaseReference;
+  end;
+end;
+
+function GUIGraphicList_Remove(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  Index: Int64;
+  I: SizeInt;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  Index := PInt64(AArguments[1].Data)^;
+  if (Index < 0) or (Index > High(Data.Items)) then
+    raise ERangeError.CreateFmt('GraphicList index %d is outside 0..%d.',
+      [Index, High(Data.Items)]);
+  if Data.Items[Index] <> nil then
+    Data.Items[Index].ReleaseReference;
+  Delete(Data.Items, Index, 1);
+  Delete(Data.Names, Index, 1);
+  Delete(Data.Overlays, Index, 1);
+  for I := 0 to High(Data.Overlays) do
+    if Data.Overlays[I] = Index then
+      Data.Overlays[I] := -1
+    else if Data.Overlays[I] > Index then
+      Dec(Data.Overlays[I]);
+  Result := True;
+end;
+
+function GUIGraphicList_Clear(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazGUIGraphicListData;
+  I: SizeInt;
+begin
+  Data := GUIGraphicListData(AArguments[0]);
+  for I := 0 to High(Data.Items) do
+    if Data.Items[I] <> nil then
+      Data.Items[I].ReleaseReference;
+  Data.Items := nil;
+  Data.Names := nil;
+  Data.Overlays := nil;
+  Result := True;
+end;
+
+constructor TTopazXTypeGUIGraphicList.Create(AVM: TTopazXVirtualMachine);
+begin
+  inherited Create;
+  FVM := AVM;
+  FCustomName := 'GRAPHICLIST';
+end;
+
+destructor TTopazXTypeGUIGraphicList.Destroy;
+begin
+  FGetter.Free;
+  FSetter.Free;
+  inherited Destroy;
+end;
+
+procedure TTopazXTypeGUIGraphicList.Setup;
+var
+  Proto: TTopazFunctionPrototype;
+  GraphicType, IndexType, DoubleType, CanvasType, ListType: TTopazXType;
+begin
+  inherited Setup;
+  GraphicType := VM.Modules[TopazGUIHashModule].Types[Hash('GRAPHIC')];
+  IndexType := VM.BasicTypeByKind(okInt64);
+  DoubleType := VM.BasicTypeByKind(okDouble);
+  CanvasType := VM.Modules[TopazGUIHashModule].Types[TopazGUIHashCanvas];
+  ListType := Self;
+  NativeProperty(VM, Self, 'COUNT', IndexType, @GUIGraphicList_Count, nil);
+  NativeProperty(VM, Self, 'WIDTH', IndexType, @GUIGraphicList_GetWidth,
+    @GUIGraphicList_SetWidth);
+  NativeProperty(VM, Self, 'HEIGHT', IndexType, @GUIGraphicList_GetHeight,
+    @GUIGraphicList_SetHeight);
+  NativeMethod(Self, 'NEW', @GUIGraphicList_New, Self,
+    ['WIDTH', 'HEIGHT'], [IndexType, IndexType], 2, True);
+  NativeMethod(Self, 'ADD', @GUIGraphicList_Add, IndexType, ['GRAPHIC'], [GraphicType]);
+  NativeMethod(Self, 'ADDNAMED', @GUIGraphicList_AddNamed, IndexType,
+    ['GRAPHIC', 'NAME'], [GraphicType, VM.BasicTypeByKind(okUnicodeString)]);
+  NativeMethod(Self, 'INDEXOF', @GUIGraphicList_IndexOf, IndexType,
+    ['NAME'], [VM.BasicTypeByKind(okUnicodeString)]);
+  NativeMethod(Self, 'SETOVERLAY', @GUIGraphicList_SetOverlay, nil,
+    ['INDEX', 'OVERLAY'], [IndexType, IndexType]);
+  NativeMethod(Self, 'ADDMULTIPLE', @GUIGraphicList_AddMultiple, IndexType,
+    ['GRAPHICS'], [ListType]);
+  NativeMethod(Self, 'ADDMASKED', @GUIGraphicList_AddMasked, IndexType,
+    ['GRAPHIC', 'MASK'], [GraphicType, GraphicType]);
+  NativeMethod(Self, 'ADDICON', @GUIGraphicList_Add, IndexType,
+    ['GRAPHIC'], [GraphicType]);
+  NativeMethod(Self, 'INSERT', @GUIGraphicList_Insert, IndexType,
+    ['INDEX', 'GRAPHIC'], [IndexType, GraphicType]);
+  NativeMethod(Self, 'MOVE', @GUIGraphicList_Move, nil,
+    ['FROM', 'TO'], [IndexType, IndexType]);
+  NativeMethod(Self, 'EXCHANGE', @GUIGraphicList_Exchange, nil,
+    ['FIRST', 'SECOND'], [IndexType, IndexType]);
+  NativeMethod(Self, 'GET', @GUIGraphicList_Get, GraphicType, ['INDEX'], [IndexType]);
+  NativeMethod(Self, 'SET', @GUIGraphicList_Set, nil, ['INDEX', 'GRAPHIC'],
+    [IndexType, GraphicType]);
+  NativeMethod(Self, 'REPLACE', @GUIGraphicList_Replace, nil, ['INDEX', 'GRAPHIC'],
+    [IndexType, GraphicType]);
+  NativeMethod(Self, 'REPLACEICON', @GUIGraphicList_Replace, nil,
+    ['INDEX', 'GRAPHIC'], [IndexType, GraphicType]);
+  NativeMethod(Self, 'DRAW', @GUIGraphicList_Draw, nil,
+    ['CANVAS', 'INDEX', 'X', 'Y', 'WIDTH', 'HEIGHT', 'OPACITY'],
+    [CanvasType, IndexType, DoubleType, DoubleType, DoubleType, DoubleType, DoubleType],
+    3);
+  NativeMethod(Self, 'TOGRAPHIC', @GUIGraphicList_ToGraphic, GraphicType,
+    ['INDEX'], [IndexType]);
+  NativeMethod(Self, 'GETGRAPHIC', @GUIGraphicList_ToGraphic, GraphicType,
+    ['INDEX'], [IndexType]);
+  NativeMethod(Self, 'GETBITMAP', @GUIGraphicList_ToGraphic, GraphicType,
+    ['INDEX'], [IndexType]);
+  NativeMethod(Self, 'GETICON', @GUIGraphicList_ToGraphic, GraphicType,
+    ['INDEX'], [IndexType]);
+  NativeMethod(Self, 'REMOVE', @GUIGraphicList_Remove, nil, ['INDEX'], [IndexType]);
+  NativeMethod(Self, 'DELETE', @GUIGraphicList_Remove, nil, ['INDEX'], [IndexType]);
+  NativeMethod(Self, 'CLEAR', @GUIGraphicList_Clear, nil, [], []);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt, fpfMethod];
+  Proto.ReturnXType := GraphicType;
+  Proto.AddParam('INDEX', TTopazFunctionPrototypeParamProperty.Create(IndexType, prfConst));
+  Proto.UpdateHash;
+  FGetter := TTopazXFunctionInbuiltOverload.Create(@GUIGraphicList_Get, 'GRAPHICLIST[INDEX]');
+  FGetter.Prototype := Proto;
+
+  Proto.AddParam('GRAPHIC', TTopazFunctionPrototypeParamProperty.Create(GraphicType, prfConst));
+  Proto.ReturnXType := nil;
+  Proto.UpdateHash;
+  FSetter := TTopazXFunctionInbuiltOverload.Create(@GUIGraphicList_Set, 'GRAPHICLIST[INDEX]');
+  FSetter.Prototype := Proto;
+end;
+
+procedure TTopazXTypeGUIGraphicList.InitializeObject(AObject: TTopazXObject);
+begin
+  inherited InitializeObject(AObject);
+  AObject.TypData := TTopazGUIGraphicListData.Create(AObject);
+  TTopazGUIGraphicListData(AObject.TypData).Width := 0;
+  TTopazGUIGraphicListData(AObject.TypData).Height := 0;
+end;
+
+procedure TTopazXTypeGUIGraphicList.FinalizeObject(AObject: TTopazXObject);
+begin
+  AObject.TypData.Free;
+  AObject.TypData := nil;
+  inherited FinalizeObject(AObject);
+end;
+
+function TTopazXTypeGUIGraphicList.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(VM, Self);
+end;
+
+function TTopazXTypeGUIGraphicList.GetPropertyIndexer(ABase: TTopazXObject;
+  AGetter: Boolean): TTopazXFunctionOverload;
+begin
+  if AGetter then
+    Result := FGetter
+  else
+    Result := FSetter;
 end;
 
 function GUIAPP_GetIconImage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -595,7 +1345,7 @@ var
   Proto: TTopazFunctionPrototype;
   Func: TTopazXFunction;
   Ovrl: TTopazXFunctionInbuiltOverload;
-  I: SizeInt;
+  I, Existing: SizeInt;
 begin
   Proto := Default(TTopazFunctionPrototype);
   Proto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
@@ -614,8 +1364,14 @@ begin
   Func := TTopazXFunction.Create(AName);
   Ovrl := TTopazXFunctionInbuiltOverload.Create(ACode, AName);
   Ovrl.Prototype := Proto;
-  Func.Overloads.Add(Ovrl);
-  AType.Methods.AddMethod(Func);
+  Existing := AType.Methods.GetMethodIndex(Hash(AName));
+  if Existing >= 0 then begin
+    Func.Free;
+    AType.Methods[Existing].Overloads.Add(Ovrl);
+  end else begin
+    Func.Overloads.Add(Ovrl);
+    AType.Methods.AddMethod(Func);
+  end;
 end;
 
 procedure NativeFeatureMethod(AType: TTopazXTypeFeature; const AName: UnicodeString;
@@ -1010,8 +1766,8 @@ begin
     Cv^.StrokePath(AC(AArguments, 1), CvWidth(AArguments, 2));
 end;
 
-function Canvas_DrawText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject): Boolean;
+function Canvas_DrawTextAligned(AArguments: TTopazXObjectArray;
+  AAlignment: TTopazUIElementTextPosition; AVerticalCenter: Boolean = False): Boolean;
 var
   Cv: PGUICanvas;
   Block: TTopazUIElementTextBlock;
@@ -1026,23 +1782,50 @@ begin
   Txt.Content := UnicodeString(AArguments[1].Data);
   Txt.Visible := True;
   Txt.Color := AC(AArguments, 6);
+  Txt.HorizontalPosition := AAlignment;
+  if AVerticalCenter or (AAlignment = tpCenter) then
+    Txt.VerticalPosition := tpCenter;
   if AD(AArguments, 7) > 0 then
     Txt.Font.Size := AD(AArguments, 7);
   Block.AddText(Txt);
   Cv^.DrawText(Block, TTopazUIRect.Bounds(AD(AArguments, 2), AD(AArguments, 3), AD(AArguments, 4), AD(AArguments, 5)));
 end;
 
+function Canvas_DrawText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := Canvas_DrawTextAligned(AArguments, tpStart);
+end;
+
+function Canvas_DrawTextCentered(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := Canvas_DrawTextAligned(AArguments, tpCenter);
+end;
+
+function Canvas_DrawTextMiddle(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := Canvas_DrawTextAligned(AArguments, tpStart, True);
+end;
+
+function Canvas_DrawTextRight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := Canvas_DrawTextAligned(AArguments, tpEnd, True);
+end;
+
 function Canvas_DrawImage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
   Canvas: PGUICanvas;
-  Image: TTopazUIImageResource;
+  Image: TTopazUIGraphic;
 begin
   Result := CvOf(AArguments, Canvas);
   Image := GUIImageOf(AArguments[1]);
 
   if Image = nil then
-    raise EInvalidOperation.Create('ImageResource is not loaded.');
+    raise EInvalidOperation.Create('Graphic is not loaded.');
 
   Canvas^.DrawImage(Image.Handle,
     TTopazUIRect.Bounds(AD(AArguments, 2), AD(AArguments, 3), AD(AArguments, 4), AD(AArguments, 5)),
@@ -1067,6 +1850,18 @@ begin
   AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(Cv^.Height));
 end;
 
+function Canvas_IntersectsDirty(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Cv: PGUICanvas;
+  Intersects: Boolean;
+begin
+  CvOf(AArguments, Cv);
+  Intersects := not Cv^.HasDirtyRect or Cv^.DirtyRect.Intersects(CvRect(AArguments));
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(Intersects));
+  Result := True;
+end;
+
 { TTopazXTypeGUICanvas }
 
 constructor TTopazXTypeGUICanvas.Create(AVM: TTopazXVirtualMachine);
@@ -1074,7 +1869,7 @@ begin
   inherited Create;
 
   FVM := AVM;
-  FCustomName := 'GUICANVAS';
+  FCustomName := 'CANVAS';
 end;
 
 procedure TTopazXTypeGUICanvas.Setup;
@@ -1090,9 +1885,11 @@ begin
   Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False, nil, nil), False);
   NativeProperty(VM, Self, 'WIDTH', D, @Canvas_GetWidth, nil);
   NativeProperty(VM, Self, 'HEIGHT', D, @Canvas_GetHeight, nil);
+  NativeMethod(Self, 'INTERSECTSDIRTY', @Canvas_IntersectsDirty,
+    VM.BasicTypeByKind(okBoolean), ['X', 'Y', 'W', 'H'], [D, D, D, D]);
   NativeMethod(Self, 'DRAWIMAGE', @Canvas_DrawImage, nil,
     ['IMAGE', 'X', 'Y', 'WIDTH', 'HEIGHT', 'OPACITY'],
-    [TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('IMAGERESOURCE')]), D, D, D, D, D]);
+    [TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('GRAPHIC')]), D, D, D, D, D]);
 
   NativeMethod(Self, 'SAVE', @Canvas_Save, nil, [], []);
   NativeMethod(Self, 'RESTORE', @Canvas_Restore, nil, [], []);
@@ -1120,6 +1917,9 @@ begin
   NativeMethod(Self, 'FILLPATH', @Canvas_FillPath, nil, ['COLOR'], [C]);
   NativeMethod(Self, 'STROKEPATH', @Canvas_StrokePath, nil, ['COLOR', 'WIDTH'], [C, D], 1);
   NativeMethod(Self, 'DRAWTEXT', @Canvas_DrawText, nil, ['TEXT', 'X', 'Y', 'W', 'H', 'COLOR', 'SIZE'], [S, D, D, D, D, C, D], 1);
+  NativeMethod(Self, 'DRAWTEXTCENTERED', @Canvas_DrawTextCentered, nil, ['TEXT', 'X', 'Y', 'W', 'H', 'COLOR', 'SIZE'], [S, D, D, D, D, C, D], 1);
+  NativeMethod(Self, 'DRAWTEXTMIDDLE', @Canvas_DrawTextMiddle, nil, ['TEXT', 'X', 'Y', 'W', 'H', 'COLOR', 'SIZE'], [S, D, D, D, D, C, D], 1);
+  NativeMethod(Self, 'DRAWTEXTRIGHT', @Canvas_DrawTextRight, nil, ['TEXT', 'X', 'Y', 'W', 'H', 'COLOR', 'SIZE'], [S, D, D, D, D, C, D], 1);
 end;
 
 function TTopazXTypeGUICanvas.DefaultValue: TTopazXObject;
@@ -1519,9 +2319,9 @@ begin
             NewImage := TopazUILoadImage(S);
           if AEl^.Properties.OwnsImage then
             TopazUIFreeImage(AEl^.Properties.Image);
-          if AEl^.Properties.ImageResource <> nil then
-            AEl^.Properties.ImageResource.ReleaseReference;
-          AEl^.Properties.ImageResource := nil;
+          if AEl^.Properties.Graphic <> nil then
+            AEl^.Properties.Graphic.ReleaseReference;
+          AEl^.Properties.Graphic := nil;
           AEl^.Properties.Image := NewImage;
           AEl^.Properties.OwnsImage := NewImage <> nil;
         end;
@@ -1666,6 +2466,7 @@ function GUIElement_AddChild(AVM: TTopazVirtualMachineBase; AArguments: TTopazXO
 begin
   Result := True;
   ElOf(AArguments[0])^.AddChild(ElOf(AArguments[1]));
+  AArguments[0].AddChild(AArguments[1]);
   ElRefresh(ElOf(AArguments[0]));
 end;
 
@@ -1674,6 +2475,7 @@ function GUIElement_RemoveChild(AVM: TTopazVirtualMachineBase; AArguments: TTopa
 begin
   Result := True;
   ElOf(AArguments[0])^.RemoveChild(ElOf(AArguments[1]), False);
+  AArguments[0].RemoveChild(AArguments[1]);
   ElRefresh(ElOf(AArguments[0]));
 end;
 
@@ -1754,11 +2556,30 @@ begin
   ElOf(AArguments[0])^.Focus;
 end;
 
+function GUIElement_RequestAnimationFrame(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  El: PTopazUIElement;
+begin
+  El := ElOf(AArguments[0]);
+  if Assigned(El^.Window) then
+    El^.Window^.RequestAnimationFrame;
+  Result := True;
+end;
+
 function GUIElement_Invalidate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
   ElOf(AArguments[0])^.Invalidate;
+end;
+
+function GUIElement_InvalidateArea(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  ElOf(AArguments[0])^.InvalidateArea(AD(AArguments, 1), AD(AArguments, 2),
+    AD(AArguments, 3), AD(AArguments, 4));
+  Result := True;
 end;
 
 function GUIElement_AddItem(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -2189,7 +3010,7 @@ var
   E: PTopazUIElement;
   I: SizeInt;
   ID: Int64;
-  Image: TTopazUIImageResource;
+  Image: TTopazUIGraphic;
   Found: Boolean;
 begin
   E := ElOf(AArguments[0]);
@@ -2227,7 +3048,7 @@ var
   M: TTopazUIControlModel;
   I: SizeInt;
   ID: Int64;
-  Image, Old: TTopazUIImageResource;
+  Image, Old: TTopazUIGraphic;
 begin
   E := ElOf(AArguments[0]);
   if not (E^.Properties.Control in [ckListView, ckTreeView]) then
@@ -2261,6 +3082,42 @@ begin
       end;
 
   raise EArgumentException.Create('Unknown row or node ID.');
+end;
+
+function GUIModel_SetGraphicList(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  E: PTopazUIElement;
+  List: TTopazGUIGraphicListData;
+  I, N: SizeInt;
+  Graphic: TTopazUIGraphic;
+begin
+  E := ElOf(AArguments[0]);
+  List := GUIGraphicListData(AArguments[1]);
+  if not (E^.Properties.Control in [ckListView, ckTreeView]) then
+    raise EArgumentException.Create('SetGraphicList requires a list view or tree view.');
+  if E^.Properties.Control = ckListView then begin
+    N := Math.Min(Length(E^.Properties.Model.Rows), Length(List.Items));
+    for I := 0 to N - 1 do begin
+      if E^.Properties.Model.Rows[I].Image <> nil then
+        E^.Properties.Model.Rows[I].Image.ReleaseReference;
+      Graphic := List.Items[I];
+      if Graphic <> nil then Graphic.AddReference;
+      E^.Properties.Model.Rows[I].Image := Graphic;
+    end;
+  end else begin
+    N := Math.Min(Length(E^.Properties.Model.Nodes), Length(List.Items));
+    for I := 0 to N - 1 do begin
+      if E^.Properties.Model.Nodes[I].Image <> nil then
+        E^.Properties.Model.Nodes[I].Image.ReleaseReference;
+      Graphic := List.Items[I];
+      if Graphic <> nil then Graphic.AddReference;
+      E^.Properties.Model.Nodes[I].Image := Graphic;
+    end;
+  end;
+  E^.Properties.Model.Changed;
+  ElRefresh(E);
+  Result := True;
 end;
 
 function GUIModel_SetGroup(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -2477,14 +3334,14 @@ end;
 function GUIElement_GetSource(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := GUIImageObject(TTopazXVirtualMachine(AVM), ElOf(AArguments[0])^.Properties.ImageResource);
+  AResult := GUIImageObject(TTopazXVirtualMachine(AVM), ElOf(AArguments[0])^.Properties.Graphic);
   Result := True;
 end;
 
 function GUIElement_SetSource(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
-  Image: TTopazUIImageResource;
+  Image: TTopazUIGraphic;
   E: PTopazUIElement;
 begin
   E := ElOf(AArguments[0]);
@@ -2494,10 +3351,10 @@ begin
     Image.AddReference;
   if E^.Properties.OwnsImage then
     TopazUIFreeImage(E^.Properties.Image);
-  if E^.Properties.ImageResource <> nil then
-    E^.Properties.ImageResource.ReleaseReference;
+  if E^.Properties.Graphic <> nil then
+    E^.Properties.Graphic.ReleaseReference;
 
-  E^.Properties.ImageResource := Image;
+  E^.Properties.Graphic := Image;
   E^.Properties.Image := nil;
 
   if Image <> nil then
@@ -2665,13 +3522,15 @@ begin
   NativeProperty(VM, Self, 'CANVAS', TTopazXType(GUIM.Types[TopazGUIHashCanvas]), @GUIElement_GetCanvas, nil);
   NativeProperty(VM, Self, 'ACTION', TTopazXType(GUIM.Types[Hash('ACTION')]), @GUIElement_GetAction, @GUIElement_SetAction);
   if FControl in [ckImage, ckButton] then
-    NativeProperty(VM, Self, 'SOURCE', TTopazXType(GUIM.Types[Hash('IMAGERESOURCE')]),
+    NativeProperty(VM, Self, 'SOURCE', TTopazXType(GUIM.Types[Hash('GRAPHIC')]),
       @GUIElement_GetSource, @GUIElement_SetSource);
   if FControl in [ckListView, ckTreeView] then begin
+    NativeMethod(Self, 'SETGRAPHICLIST', @GUIModel_SetGraphicList, nil,
+      ['GRAPHICS'], [GUIM.Types[Hash('GRAPHICLIST')]]);
     NativeMethod(Self, 'SETIMAGE', @GUIModel_SetImage, nil, ['ID', 'IMAGE'],
-      [VM.BasicTypeByKind(okInt64), TTopazXType(GUIM.Types[Hash('IMAGERESOURCE')])]);
+      [VM.BasicTypeByKind(okInt64), TTopazXType(GUIM.Types[Hash('GRAPHIC')])]);
     NativeMethod(Self, 'GETIMAGE', @GUIModel_GetImage,
-      TTopazXType(GUIM.Types[Hash('IMAGERESOURCE')]), ['ID'], [VM.BasicTypeByKind(okInt64)]);
+      TTopazXType(GUIM.Types[Hash('GRAPHIC')]), ['ID'], [VM.BasicTypeByKind(okInt64)]);
   end;
   if FControl = ckSpinEdit then
     NativeProperty(VM, Self, 'STEP', VM.BasicTypeByKind(okDouble), @GUIElement_GetStep, @GUIElement_SetStep);
@@ -2726,7 +3585,11 @@ begin
   NativeMethod(Self, 'ADDITEM', @GUIElement_AddItem, nil, ['TEXT'], [StrType]);
   NativeMethod(Self, 'FIRE', @GUIElement_Fire, VM.BasicTypeByKind(okBoolean), ['NAME', 'X', 'Y'], [StrType, VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64)], 2);
   NativeMethod(Self, 'FOCUS', @GUIElement_Focus, nil, [], []);
+  NativeMethod(Self, 'REQUESTANIMATIONFRAME', @GUIElement_RequestAnimationFrame, nil, [], []);
   NativeMethod(Self, 'INVALIDATE', @GUIElement_Invalidate, nil, [], []);
+  NativeMethod(Self, 'INVALIDATEAREA', @GUIElement_InvalidateArea, nil,
+    ['X', 'Y', 'W', 'H'], [VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble),
+      VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble)]);
 end;
 
 function TTopazXTypeGUIElement.DefaultValue: TTopazXObject;
@@ -2750,13 +3613,13 @@ type
   end;
 
 const
-  CUSTOM_CONTROL_BINDINGS: array[0..14] of array[0..1] of UnicodeString = (
+  CUSTOM_CONTROL_BINDINGS: array[0..15] of array[0..1] of UnicodeString = (
     ('paint', 'PAINT'), ('mousedown', 'MOUSEDOWN'), ('mouseup', 'MOUSEUP'),
     ('mousemove', 'MOUSEMOVE'), ('mouseenter', 'MOUSEENTER'),
     ('mouseleave', 'MOUSELEAVE'), ('click', 'CLICK'), ('dblclick', 'DBLCLICK'),
     ('wheel', 'WHEEL'), ('keydown', 'KEYDOWN'), ('keyup', 'KEYUP'),
     ('char', 'KEYPRESS'), ('focus', 'GOTFOCUS'), ('blur', 'LOSTFOCUS'),
-    ('resized', 'RESIZE')
+    ('resized', 'RESIZE'), ('animationframe', 'ANIMATIONFRAME')
   );
 
 function CustomControlThunk(AEvent: PTopazUIEvent; AUserData: Pointer): Boolean;
@@ -2765,6 +3628,7 @@ var
   VM: TTopazXVirtualMachine;
   Canvas: TTopazXObject;
   Handled: Boolean;
+  Origin: TPointF;
 begin
   Result := False;
   Bind := TTopazGUIControlBinding(AUserData);
@@ -2778,15 +3642,21 @@ begin
       Bind.Call([Canvas], Handled);
     end;
     uieMouseDown, uieMouseUp, uieMouseMove:
-      Bind.Call([
-        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.X)),
-        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.Y)),
-        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseButtons))], Handled);
+      begin
+        Origin := Bind.Element^.AbsoluteOrigin;
+        Bind.Call([
+          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.X - Origin.X))),
+          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.Y - Origin.Y))),
+          TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseButtons))], Handled);
+      end;
     uieClick, uieDblClick:
-      Bind.Call([
-        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.X)),
-        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.Y)),
-        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseClicks))], Handled);
+      begin
+        Origin := Bind.Element^.AbsoluteOrigin;
+        Bind.Call([
+          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.X - Origin.X))),
+          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.Y - Origin.Y))),
+          TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseClicks))], Handled);
+      end;
     uieMouseWheel:
       Bind.Call([
         TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaX)),
@@ -2867,6 +3737,7 @@ begin
   Result := True;
   Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
   Wnd^.AddElement(ElOf(AArguments[1]));
+  AArguments[0].AddChild(AArguments[1]);
   Wnd^.LayoutElements;
   Wnd^.InvalidateElements;
 end;
@@ -2879,6 +3750,7 @@ begin
   Result := True;
   Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
   Wnd^.RemoveElement(ElOf(AArguments[1]), False);
+  AArguments[0].RemoveChild(AArguments[1]);
   Wnd^.LayoutElements;
   Wnd^.InvalidateElements;
 end;
@@ -3128,7 +4000,7 @@ begin
   Fields.AddField(TTopazXTypeComponentField.Create('DATA',
     VM.BasicTypeByKind(okPointer), False, nil, nil));
   NativeProperty(VM, Self, 'ICONIMAGE',
-    TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('IMAGERESOURCE')]),
+    TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('GRAPHIC')]),
     @GUIMenuItem_GetIconImage, @GUIMenuItem_SetIconImage);
 end;
 

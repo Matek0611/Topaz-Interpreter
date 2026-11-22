@@ -178,6 +178,27 @@ begin
   CGContextRotateCTM(CGContextRef(Context), ARadians);
 end;
 
+procedure TTopazUIElementCanvas.Transform(AA, AB, AC, AD, AE, AF: Double);
+begin
+  CGContextConcatCTM(CGContextRef(Context), CGAffineTransformMake(AA, AB, AC, AD, AE, AF));
+end;
+
+procedure TTopazUIElementCanvas.SetStrokeStyle(ALineCap, ALineJoin: Byte;
+  const ADashes: array of Single);
+var Dashes: array of CGFloat;
+    I: SizeInt;
+begin
+  CGContextSetLineCap(CGContextRef(Context), CGLineCap(ALineCap));
+  CGContextSetLineJoin(CGContextRef(Context), CGLineJoin(ALineJoin));
+  SetLength(Dashes, Length(ADashes));
+  for I := 0 to High(ADashes) do
+    Dashes[I] := ADashes[I];
+  if Length(Dashes) > 0 then
+    CGContextSetLineDash(CGContextRef(Context), 0, @Dashes[0], Length(Dashes))
+  else
+    CGContextSetLineDash(CGContextRef(Context), 0, nil, 0);
+end;
+
 procedure TTopazUIElementCanvas.SetOpacity(AOpacity: Double);
 begin
   CGContextSetAlpha(CGContextRef(Context), AOpacity);
@@ -430,10 +451,52 @@ end;
 
 { Images }
 
+type
+  PTopazCocoaImage = ^TTopazCocoaImage;
+  TTopazCocoaImage = record
+    Image: NSImage;
+    Overlay: CGContextRef;
+    Canvas: TTopazUIElementCanvas;
+    Width, Height: Double;
+  end;
+
+procedure TTopazUIElementCanvas.ClipMask(AImage: Pointer; const ARect: TTopazUIRect);
+var Mask: CGImageRef;
+begin
+  if not Assigned(AImage) then exit;
+  TopazUIImageFlush(AImage);
+  Mask := CGBitmapContextCreateImage(PTopazCocoaImage(AImage)^.Overlay);
+  try
+    CGContextClipToMask(CGContextRef(Context),
+      CGRectMake(ARect.Left, ARect.Top, ARect.Width, ARect.Height), Mask);
+  finally
+    CGImageRelease(Mask);
+  end;
+end;
+
+function CocoaCreateImageCanvas(W, H: Double): CGContextRef;
+var Space: CGColorSpaceRef;
+begin
+  Space := CGColorSpaceCreateDeviceRGB;
+  try
+    Result := CGBitmapContextCreate(nil, Max(1, Ceil(W)), Max(1, Ceil(H)),
+      8, Max(1, Ceil(W)) * 4, Space, 1);
+    if Result = nil then
+      raise EOutOfMemory.Create('Cannot create the graphic canvas.');
+  finally
+    CGColorSpaceRelease(Space);
+  end;
+end;
+
 function TopazUILoadImage(const AFileName: UnicodeString): Pointer;
 var
   Img: NSImage;
+  Data: PTopazCocoaImage;
+  Graphics, Previous: NSGraphicsContext;
 begin
+  if LowerCase(ExtractFileExt(AFileName)) = '.svg' then
+    exit(TopazUILoadSvg(AFileName));
+
   Img := NSImage.alloc.initWithContentsOfFile(UnicodeStringToNSString(AFileName));
 
   if not Assigned(Img) then
@@ -444,31 +507,191 @@ begin
     raise EReadError.CreateFmt('Invalid or unsupported image "%s".', [UTF8Encode(AFileName)]);
   end;
 
-  Result := Img;
+  New(Data);
+  try
+    FillChar(Data^, SizeOf(Data^), 0);
+    Data^.Image := Img;
+    Data^.Width := Img.size.width;
+    Data^.Height := Img.size.height;
+    Data^.Overlay := CocoaCreateImageCanvas(Data^.Width, Data^.Height);
+    Graphics := NSGraphicsContext.graphicsContextWithGraphicsPort_flipped(Data^.Overlay, False);
+    Previous := NSGraphicsContext.currentContext;
+    if Assigned(Previous) then
+      Previous.saveGraphicsState;
+    try
+      NSGraphicsContext.setCurrentContext(Graphics);
+      Img.drawInRect_fromRect_operation_fraction_respectFlipped_hints(
+        NSMakeRect(0, 0, Data^.Width, Data^.Height), NSZeroRect, 2, 1, False, nil);
+    finally
+      if Assigned(Previous) then begin
+        NSGraphicsContext.setCurrentContext(Previous);
+        Previous.restoreGraphicsState;
+      end else
+        NSGraphicsContext.setCurrentContext(nil);
+    end;
+    Img.release;
+    Data^.Image := nil;
+    Data^.Canvas.Context := Data^.Overlay;
+    Data^.Canvas.Window := nil;
+    Data^.Canvas.Width := Data^.Width;
+    Data^.Canvas.Height := Data^.Height;
+    Data^.Canvas.Active := True;
+    Result := Data;
+  except
+    if Assigned(Data^.Overlay) then
+      CGContextRelease(Data^.Overlay);
+    if Assigned(Img) then
+      Img.release;
+    Dispose(Data);
+    raise;
+  end;
+end;
+
+function TopazUILoadImageBytes(const ABytes: TBytes): Pointer;
+var
+  FileName: UnicodeString;
+  Stream: TFileStream;
+begin
+  FileName := UnicodeString(GetTempFileName('', 'topaz-image'));
+  try
+    Stream := TFileStream.Create(FileName, fmCreate);
+    try
+      if Length(ABytes) > 0 then
+        Stream.WriteBuffer(ABytes[0], Length(ABytes));
+    finally
+      Stream.Free;
+    end;
+    Result := TopazUILoadImage(FileName);
+  finally
+    DeleteFile(String(FileName));
+  end;
+end;
+
+function TopazUICreateImage(AWidth, AHeight: Integer): Pointer;
+var Data: PTopazCocoaImage;
+begin
+  if (AWidth <= 0) or (AHeight <= 0) then
+    raise EArgumentOutOfRangeException.CreateFmt('Invalid graphic size %dx%d.', [AWidth, AHeight]);
+  New(Data);
+  try
+    FillChar(Data^, SizeOf(Data^), 0);
+    Data^.Width := AWidth;
+    Data^.Height := AHeight;
+    Data^.Overlay := CocoaCreateImageCanvas(AWidth, AHeight);
+    Data^.Canvas.Context := Data^.Overlay;
+    Data^.Canvas.Window := nil;
+    Data^.Canvas.Width := AWidth;
+    Data^.Canvas.Height := AHeight;
+    Data^.Canvas.Active := True;
+    Result := Data;
+  except
+    if Assigned(Data^.Overlay) then
+      CGContextRelease(Data^.Overlay);
+    Dispose(Data);
+    raise;
+  end;
+end;
+
+function TopazUIImageCanvas(AImage: Pointer): PTopazUIElementCanvas;
+begin
+  if Assigned(AImage) then
+    Result := @PTopazCocoaImage(AImage)^.Canvas
+  else
+    Result := nil;
+end;
+
+function CocoaNSImage(AImage: Pointer): NSImage;
+var Overlay: CGImageRef;
+begin
+  Result := nil;
+  if not Assigned(AImage) then
+    exit;
+  Overlay := CGBitmapContextCreateImage(PTopazCocoaImage(AImage)^.Overlay);
+  try
+    Result := NSImage.alloc.initWithCGImage_size(Overlay,
+      NSMakeSize(PTopazCocoaImage(AImage)^.Width,
+      PTopazCocoaImage(AImage)^.Height)).autorelease;
+  finally
+    CGImageRelease(Overlay);
+  end;
+end;
+
+procedure TopazUIImageFlush(AImage: Pointer);
+begin
+  if Assigned(AImage) and Assigned(PTopazCocoaImage(AImage)^.Overlay) then
+    CGContextFlush(PTopazCocoaImage(AImage)^.Overlay);
+end;
+
+procedure TopazUISaveImage(AImage: Pointer; const AFileName: UnicodeString);
+var
+  Data: PTopazCocoaImage;
+  Representation: NSData;
+  Bitmap: NSBitmapImageRep;
+  Image: CGImageRef;
+  FileType: NSBitmapImageFileType;
+begin
+  Data := AImage;
+  TopazUIImageFlush(AImage);
+  case LowerCase(String(ExtractFileExt(AFileName))) of
+    '.bmp': FileType := NSBitmapImageFileType(1);
+    '.gif': FileType := NSBitmapImageFileType(2);
+    '.jpg', '.jpeg': FileType := NSBitmapImageFileType(3);
+    '.png': FileType := NSBitmapImageFileType(4);
+  else
+    FileType := NSBitmapImageFileType(0);
+  end;
+  Image := CGBitmapContextCreateImage(Data^.Overlay);
+  try
+    Bitmap := NSBitmapImageRep.alloc.initWithCGImage(Image);
+    try
+      Representation := Bitmap.representationUsingType_properties(FileType, nil);
+      if (not Assigned(Representation)) or
+        (not Representation.writeToFile_atomically(UnicodeStringToNSString(AFileName), True)) then
+        raise EWriteError.CreateFmt('Cannot save image "%s".', [UTF8Encode(AFileName)]);
+    finally
+      Bitmap.release;
+    end;
+  finally
+    CGImageRelease(Image);
+  end;
 end;
 
 procedure TopazUIFreeImage(AImage: Pointer);
 begin
-  if Assigned(AImage) then
-    NSImage(AImage).release;
+  if Assigned(AImage) then begin
+    PTopazCocoaImage(AImage)^.Canvas.Active := False;
+    if Assigned(PTopazCocoaImage(AImage)^.Image) then
+      PTopazCocoaImage(AImage)^.Image.release;
+    if Assigned(PTopazCocoaImage(AImage)^.Overlay) then
+      CGContextRelease(PTopazCocoaImage(AImage)^.Overlay);
+    Dispose(PTopazCocoaImage(AImage));
+  end;
 end;
 
 function TopazUIImageSize(AImage: Pointer): TPointF;
 begin
   if Assigned(AImage) then
-    Result := TPointF.Create(NSImage(AImage).size.width, NSImage(AImage).size.height)
+    Result := TPointF.Create(PTopazCocoaImage(AImage)^.Width,
+      PTopazCocoaImage(AImage)^.Height)
   else
     Result := TPointF.Create(0, 0);
 end;
 
 procedure TTopazUIElementCanvas.DrawImage(AImage: Pointer; const ARect: TTopazUIRect;
   AOpacity: Double);
+var Overlay: CGImageRef;
 begin
   if not Assigned(AImage) then
     exit;
 
-  NSImage(AImage).drawInRect_fromRect_operation_fraction_respectFlipped_hints(
-    NSMakeRect(ARect.Left, ARect.Top, ARect.Width, ARect.Height), NSZeroRect, 2, AOpacity, True, nil);
+  Overlay := CGBitmapContextCreateImage(PTopazCocoaImage(AImage)^.Overlay);
+  try
+    CGContextSetAlpha(CGContextRef(Context), AOpacity);
+    CGContextDrawImage(CGContextRef(Context),
+      CGRectMake(ARect.Left, ARect.Top, ARect.Width, ARect.Height), Overlay);
+  finally
+    CGImageRelease(Overlay);
+  end;
 end;
 
 { Window geometry and invalidation }
@@ -537,6 +760,7 @@ begin
   ACanvas.Width := 0;
   ACanvas.Height := 0;
   ACanvas.Active := True;
+  ACanvas.HasDirtyRect := False;
   ACanvas.Path := nil;
   ACanvas.PathX := 0;
   ACanvas.PathY := 0;
@@ -1386,7 +1610,7 @@ begin
   R := NSNumber(DisplayRows.objectAtIndex(row)).integerValue;
   if (R >= 0) and (R < Length(E^.Properties.Model.Rows)) and
     (E^.Properties.Model.Rows[R].Image <> nil) then
-    TTopazCocoaImageCell(cell).ItemImage := NSImage(E^.Properties.Model.Rows[R].Image.Handle);
+    TTopazCocoaImageCell(cell).ItemImage := CocoaNSImage(E^.Properties.Model.Rows[R].Image.Handle);
 end;
 
 procedure TTopazCocoaActionTarget.outlineView_willDisplayCell_forTableColumn_item(
@@ -1404,7 +1628,7 @@ begin
   R := NSNumber(item).integerValue;
   if (R >= 0) and (R < Length(E^.Properties.Model.Nodes)) and
     (E^.Properties.Model.Nodes[R].Image <> nil) then
-    TTopazCocoaImageCell(cell).ItemImage := NSImage(E^.Properties.Model.Nodes[R].Image.Handle);
+    TTopazCocoaImageCell(cell).ItemImage := CocoaNSImage(E^.Properties.Model.Nodes[R].Image.Handle);
 end;
 
 function TTopazCocoaActionTarget.numberOfRowsInTableView(tableView: NSTableView): NSInteger;
@@ -2133,7 +2357,7 @@ begin
         NSButton(View).setTitle(UnicodeStringToNSString(AElement^.GetText));
         NSControl(View).setEnabled(Enabled);
         if Control = ckButton then begin
-          NSButton(View).setImage(NSImage(Image));
+          NSButton(View).setImage(CocoaNSImage(Image));
           if Image <> nil then NSButton(View).setImagePosition(NSImageLeft)
           else NSButton(View).setImagePosition(NSNoImage);
         end;

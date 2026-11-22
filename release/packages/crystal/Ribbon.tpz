@@ -1,42 +1,2019 @@
 module Ribbon;
 
-use Core.GUI(Shortcut, CustomControl, Panel, Color);
-use Crystal.Themes(RibbonTheme);
-use Crystal.Math(Point, Rect);
+use Core.GUI(Shortcut, Color, Canvas, Graphic, CustomControl, Panel, TextBox, Window);
+use Core.Dialogs;
+
+const RIBBON_ITEM_STANDARD := 0;
+const RIBBON_ITEM_LARGE := 1;
+const RIBBON_ITEM_DROPDOWN := 2;
+const RIBBON_ITEM_HORIZONTAL := 3;
+const RIBBON_ITEM_LABEL := 4;
+const RIBBON_ITEM_COMBOBOX := 5;
+const RIBBON_ITEM_CHECKBOX := 6;
+const RIBBON_ITEM_RADIOBUTTON := 7;
+const RIBBON_ITEM_SEPARATOR := 8;
+const RIBBON_ITEM_TEXTBOX := 9;
+const RIBBON_ITEM_GALLERY := 10;
+const RIBBON_ITEM_COLORPALETTE := 11;
+const RIBBON_ITEM_CUSTOM := 12;
+
+const RIBBON_GROUP_LARGE := 0;
+const RIBBON_GROUP_MEDIUM := 1;
+const RIBBON_GROUP_SMALL := 2;
+
+const RIBBON_TAB_HEIGHT := 40;
+const RIBBON_BODY_HEIGHT := 108;
+const RIBBON_FULL_HEIGHT := RIBBON_TAB_HEIGHT + RIBBON_BODY_HEIGHT;
+const RIBBON_POPUP_MAX_HEIGHT := 480;
 
 type of
 
   RibbonItemClick = event function();
+  RibbonItemDraw = event function(ACanvas: Canvas, (X, Y, Width, Height): Double);
 
-  StandardRibbonItem = feature
-    public method UpdateVisuals();
-      
+  RibbonPopupWindow = component(CustomControl)
+    public var Window: Window;
+    public var Root: Panel;
+    public var Content: Panel;
+    public var BackgroundColor: Color;
+    public var AnimationEnabled: Boolean;
+    public var AnimationDuration: Integer;
+    private var FItems, FParent, FComboOwner, FComboRefresh, FGalleryOwner: array of auto;
+    private var FLefts, FTops, FRights, FBottoms: array of Double;
+    private var FWidth, FHeight, FGallerySourceWidth: Integer;
+    private var FContentHeight, FScrollOffset: Integer;
+    private var FHover, FPressed, FFocused, FOpenChild: Integer;
+    private var FHoverX, FHoverY, FPressedX, FPressedY: Integer;
+    private var FShown, FOpening, FOpeningChild, FHoverRecheck: Boolean;
+    private var FEditor: TextBox;
+    private var FUpdatingEditor: Boolean;
+
+    constructor();
+      Self.Window.Focusable := False;
+      Self.Window.Topmost := False;
+      Self.Window.Resizeable := False;
+      Self.Window.Color := $00000000;
+      Self.BackgroundColor := $F0F0F0B0;
+      Self.Window.Border := #['Style': 'plain', 'Visible': false];
+      Self.Window.Titlebar := #['Visible': false];
+      Self.Window.Effects := #[
+        'Backdrop': true,
+        'Shadow': true,
+        'TaskbarInvisible': true,
+        'NoAnimations': false
+      ];
+      Self.Root.Update(#[
+        'Width': '100%',
+        'Height': '100%',
+        'Background': $00000000,
+        'CustomPaint': true
+      ]);
+      Self.Content := Self.Root;
+      Self.Initialize();
+      Self.Window.AddElement(Self.Root);
+      Self.AnimationEnabled := True;
+      Self.AnimationDuration := 200;
+      Self.FWidth := 280;
+      Self.FHeight := 12;
+      Self.FHover := -1;
+      Self.FPressed := -1;
+      Self.FFocused := -1;
+      Self.FOpenChild := -1;
+      Self.FHoverRecheck := False;
+      Self.FHoverX := -1;
+      Self.FHoverY := -1;
+      Self.FPressedX := -1;
+      Self.FPressedY := -1;
+      Self.FEditor.Update(#['Position': 'absolute', 'Display': 'none']);
+      Self.Root.AddChild(Self.FEditor);
+      Self.FEditor.Events['input'] := ^@VarArgs function(): Boolean;
+        if not Self.FUpdatingEditor and (Self.FFocused >= 0) then begin
+          Self.FItems[Self.FFocused].Value := Self.FEditor.Text;
+          Self.FItems[Self.FFocused].Changed();
+          Self.Invalidate();
+        end;
+        Result := false;
+      end;
+      Self.FEditor.Events['keydown'] := ^@VarArgs function(): Boolean;
+        var Info := VarArgs[1];
+        Result := Self.Window.NavigationKey(Info['Key']) = 27;
+        if Result then Self.HideOne();
+      end;
+      Self.Window.Events['blur'] := ^@VarArgs function(): Boolean;
+        if Self.FShown and not Self.FOpening and not Self.FOpeningChild then
+          Self.HideChain();
+        Result := false;
+      end;
     end;
 
-    public method UpdateBounds();
-
+    public method AddElement(AElement: auto);
+      Self.Content.AddChild(AElement);
     end;
+
+    public method RemoveElement(AElement: auto);
+      Self.Content.RemoveChild(AElement);
+    end;
+
+    public method SetSize((AWidth, AHeight): Integer);
+      Self.Window.Resize(AWidth, AHeight);
+      Self.FWidth := AWidth;
+      Self.FHeight := AHeight;
+    end;
+
+    public method AddItem(AItem: auto, ADeferLayout: Boolean := False);
+      Self.FItems.Add(AItem);
+      Self.FLefts.Add(0.0);
+      Self.FTops.Add(0.0);
+      Self.FRights.Add(0.0);
+      Self.FBottoms.Add(0.0);
+      if (AItem.Kind = RIBBON_ITEM_COLORPALETTE) and (Self.FWidth < 340) then
+        Self.FWidth := 340;
+      if not ADeferLayout then Self.LayoutItems();
+    end;
+
+    public method ClearItems();
+      Self.CloseChild();
+      Self.FItems.Clear();
+      Self.FLefts.Clear();
+      Self.FTops.Clear();
+      Self.FRights.Clear();
+      Self.FBottoms.Clear();
+      Self.FScrollOffset := 0;
+      Self.FContentHeight := 0;
+    end;
+
+    public method SetParent(AParent: auto);
+      Self.FParent.Clear();
+      Self.FParent.Add(AParent);
+    end;
+
+    public method ClearParent();
+      Self.FParent.Clear();
+    end;
+
+    public method SetComboOwner(AItem: auto);
+      Self.FComboOwner.Clear();
+      Self.FComboOwner.Add(AItem);
+    end;
+
+    public method SetComboRefresh(AOwner: auto);
+      Self.FComboRefresh.Clear();
+      Self.FComboRefresh.Add(AOwner);
+    end;
+
+    public method SetGalleryOwner(AItem: auto, Width: Integer := 196);
+      Self.FGalleryOwner.Clear();
+      Self.FGalleryOwner.Add(AItem);
+      Self.FGallerySourceWidth := Width;
+    end;
+
+    public method FocusItem(Index: Integer);
+      if (Index < 0) or (Index >= Self.FItems.Size()) then exit;
+      Self.FFocused := Index;
+      Self.FHover := Index;
+      Self.EnsureItemVisible(Index);
+      Self.Invalidate();
+    end;
+
+    public method Prepare(ADeferResize: Boolean := False);
+      Self.FScrollOffset := 0;
+      Self.LayoutItems(ADeferResize);
+    end;
+
+    public method ShowRelative(AAnchor: Panel, (X, Y, AlternateX, AlternateY): Double);
+      Self.FHover := -1;
+      Self.FPressed := -1;
+      Self.FFocused := -1;
+      Self.FEditor.Update(#['Display': 'none']);
+      Self.FScrollOffset := 0;
+      Self.LayoutItems();
+      Self.FShown := True;
+      Self.FOpening := True;
+      var Ready := False;
+      try
+        Self.Window.Opacity := 255;
+        Self.Window.ShowRelative(AAnchor, X, Y, AlternateX, AlternateY);
+        Self.Root.Focus();
+        if Self.AnimationEnabled and (Self.AnimationDuration > 0) then
+          Self.Window.FadeIn(Self.AnimationDuration);
+        Self.Invalidate();
+        Ready := True;
+      finally
+        Self.FOpening := False;
+        if not Ready then Self.Hide();
+      end;
+    end;
+
+    public method Show((X, Y): Integer);
+      Self.ClearParent();
+      Self.FHover := -1;
+      Self.FPressed := -1;
+      Self.FFocused := -1;
+      Self.FScrollOffset := 0;
+      Self.LayoutItems();
+      Self.FShown := True;
+      Self.FOpening := True;
+      var Ready := False;
+      try
+        Self.Window.Opacity := 255;
+        Self.Window.ShowAtScreen(X, Y, False);
+        Self.Root.Focus();
+        if Self.AnimationEnabled and (Self.AnimationDuration > 0) then
+          Self.Window.FadeIn(Self.AnimationDuration);
+        Ready := True;
+      finally
+        Self.FOpening := False;
+        if not Ready then Self.Hide();
+      end;
+    end;
+
+    public method ShowAtMouse();
+      Self.ClearParent();
+      Self.FHover := -1;
+      Self.FPressed := -1;
+      Self.FFocused := -1;
+      Self.FScrollOffset := 0;
+      Self.LayoutItems();
+      Self.FShown := True;
+      Self.FOpening := True;
+      var Ready := False;
+      try
+        Self.Window.Opacity := 255;
+        Self.Window.ShowAtScreen(0, 0, True);
+        Self.Root.Focus();
+        if Self.AnimationEnabled and (Self.AnimationDuration > 0) then
+          Self.Window.FadeIn(Self.AnimationDuration);
+        Ready := True;
+      finally
+        Self.FOpening := False;
+        if not Ready then Self.Hide();
+      end;
+    end;
+
+    public method Hide();
+      Self.CloseChild();
+      Self.FShown := False;
+      Self.FHoverRecheck := False;
+      Self.FEditor.Update(#['Display': 'none']);
+      Self.Window.Hide();
+    end;
+
+    public method HideChain();
+      Self.Hide();
+      if Self.FParent.Size() > 0 then
+        Self.FParent[0].HideChain();
+    end;
+
+    public method Activate();
+      Self.Window.Show();
+      Self.Root.Focus();
+    end;
+
+    public method HideOne();
+      Self.Hide();
+      if Self.FParent.Size() > 0 then
+        Self.FParent[0].ChildClosed();
+    end;
+
+    public method ChildClosed();
+      Self.FOpenChild := -1;
+      Self.Activate();
+      Self.Invalidate();
+    end;
+
+    private method CloseChild();
+      if Self.FOpenChild < 0 then exit;
+      var Index := Self.FOpenChild;
+      Self.FOpenChild := -1;
+      Self.FItems[Index].HideAttachedPopup();
+    end;
+
+    private method ShowChild(Index: Integer);
+      if Self.FOpeningChild then exit;
+      if Self.FOpenChild = Index then exit;
+      var Item := Self.FItems[Index];
+      if not Item.HasAttachedPopup() then exit;
+      var Bounds := Self.ItemBounds(Index);
+      Self.FOpeningChild := True;
+      var Opened := False;
+      try
+        Self.CloseChild();
+        Item.ShowPopupAt(Self.Root, True, Self,
+          Bounds[0], Bounds[1], Bounds[2], Bounds[3]);
+        Self.FOpenChild := Index;
+        Opened := True;
+      finally
+        try
+          if not Opened then Self.Activate();
+        finally
+          Self.FOpeningChild := False;
+          if Self.FHoverRecheck then Self.Root.RequestAnimationFrame();
+        end;
+      end;
+    end;
+
+    private method ShowComboChild(Index: Integer);
+      if Self.FOpeningChild then exit;
+      if Self.FOpenChild = Index then begin
+        Self.CloseChild();
+        Self.Activate();
+        exit;
+      end;
+      var Bounds := Self.ItemBounds(Index);
+      Self.FOpeningChild := True;
+      var Opened := False;
+      try
+        Self.CloseChild();
+        Self.FItems[Index].ShowComboPopup(Self.Root, True, Self,
+          Bounds[0], Bounds[1], Bounds[2], Bounds[3]);
+        Self.FOpenChild := Index;
+        Opened := True;
+      finally
+        try
+          if not Opened then Self.Activate();
+        finally
+          Self.FOpeningChild := False;
+          if Self.FHoverRecheck then Self.Root.RequestAnimationFrame();
+        end;
+      end;
+    end;
+
+    private method ShowGalleryChild(Index: Integer);
+      if Self.FOpeningChild then exit;
+      if Self.FOpenChild = Index then begin
+        Self.CloseChild();
+        Self.Activate();
+        exit;
+      end;
+      var Bounds := Self.ItemBounds(Index);
+      Self.FOpeningChild := True;
+      var Opened := False;
+      try
+        Self.CloseChild();
+        Self.FItems[Index].ShowGalleryPopup(Self.Root, True, Self,
+          Bounds[0], Bounds[1], Bounds[2], Bounds[3]);
+        Self.FOpenChild := Index;
+        Opened := True;
+      finally
+        try
+          if not Opened then Self.Activate();
+        finally
+          Self.FOpeningChild := False;
+          if Self.FHoverRecheck then Self.Root.RequestAnimationFrame();
+        end;
+      end;
+    end;
+
+    private method UpdateChildHover();
+      var Item := Self.FItems[Self.FHover];
+      if ((Item.Kind = RIBBON_ITEM_COMBOBOX) or (Item.Kind = RIBBON_ITEM_GALLERY)) and
+        (Self.FOpenChild = Self.FHover) then exit;
+      var OpenOnHover := Item.HasAttachedPopup();
+      if Item.IsSplitPopup() then begin
+        var Bounds := Self.ItemBounds(Self.FHover);
+        OpenOnHover := Item.PopupArrowAt(Self.FHoverX, Self.FHoverY,
+          Bounds[0], Bounds[1], Bounds[2], Bounds[3], True);
+      end;
+      if Item.Enabled and OpenOnHover then
+        Self.ShowChild(Self.FHover)
+      else if Self.FOpenChild >= 0 then begin
+        Self.FOpeningChild := True;
+        try
+          Self.CloseChild();
+          Self.Activate();
+        finally
+          Self.FOpeningChild := False;
+          if Self.FHoverRecheck then Self.Root.RequestAnimationFrame();
+        end;
+      end;
+    end;
+
+    public method AnimationFrame();
+      if not Self.FHoverRecheck or not Self.FShown or Self.FOpeningChild then exit;
+      Self.FHoverRecheck := False;
+      if Self.FHover >= 0 then Self.UpdateChildHover();
+    end;
+
+    public method Close();
+      Self.Hide();
+    end;
+
+    public method ItemBounds(Index: Integer): array of Double;
+      Result := [Self.FLefts[Index], Self.FTops[Index],
+        Self.FRights[Index], Self.FBottoms[Index]];
+    end;
+
+    private method SetItemBounds(Index: Integer, (Left, Top, Right, Bottom): Double);
+      Self.FLefts[Index] := Left;
+      Self.FTops[Index] := Top;
+      Self.FRights[Index] := Right;
+      Self.FBottoms[Index] := Bottom;
+    end;
+
+    private method LayoutItems(ADeferResize: Boolean := False);
+      if Self.FItems.Size() = 0 then
+        exit;
+      if Self.FGalleryOwner.Size() > 0 then begin
+        var Columns := (Self.FWidth - 12) div 28;
+        if Columns < 1 then Columns := 1;
+        var I := 0;
+        while I < Self.FItems.Size() do begin
+          var X := 6 + (I mod Columns) * 28;
+          var Y := 6 + (I div Columns) * 25 - Self.FScrollOffset;
+          Self.SetItemBounds(I, X, Y, X + 28, Y + 25);
+          I += 1;
+        end;
+        Self.FContentHeight := 12 + ((Self.FItems.Size() + Columns - 1) div Columns) * 25;
+        Self.FHeight := Self.FContentHeight;
+        if Self.FHeight > RIBBON_POPUP_MAX_HEIGHT then
+          Self.FHeight := RIBBON_POPUP_MAX_HEIGHT;
+        var MaxScroll := Self.FContentHeight - Self.FHeight;
+        if Self.FScrollOffset > MaxScroll then begin
+          Self.FScrollOffset := MaxScroll;
+          Self.LayoutItems(ADeferResize);
+          exit;
+        end;
+        if not ADeferResize then Self.Window.Resize(Self.FWidth, Self.FHeight);
+        exit;
+      end;
+      var Y := 6;
+      var X := 6;
+      var InRow := False;
+      var I := 0;
+      while I < Self.FItems.Size() do begin
+        var Item := Self.FItems[I];
+        if Item.Visible then begin
+          if Item.Kind = RIBBON_ITEM_HORIZONTAL then begin
+            if X + 44 > Self.FWidth - 6 then begin
+              X := 6;
+              Y += 42;
+            end;
+            Self.SetItemBounds(I, X, Y - Self.FScrollOffset, X + 42, Y + 40 - Self.FScrollOffset);
+            X += 44;
+            InRow := True;
+          end else begin
+            if InRow then begin
+              Y += 42;
+              X := 6;
+              InRow := False;
+            end;
+            var H := 32;
+            if Item.Kind = RIBBON_ITEM_SEPARATOR then H := 9;
+            if Item.Kind = RIBBON_ITEM_LABEL then H := 26;
+            if Item.Kind = RIBBON_ITEM_GALLERY then H := 58;
+            if Item.Kind = RIBBON_ITEM_COLORPALETTE then H := 78;
+            Self.SetItemBounds(I, 6, Y - Self.FScrollOffset, Self.FWidth - 6, Y + H - Self.FScrollOffset);
+            Y += H;
+          end;
+        end;
+        I += 1;
+      end;
+      if InRow then Y += 42;
+      Self.FContentHeight := Y + 6;
+      Self.FHeight := Self.FContentHeight;
+      if Self.FHeight > RIBBON_POPUP_MAX_HEIGHT then
+        Self.FHeight := RIBBON_POPUP_MAX_HEIGHT;
+      var MaxScroll := Self.FContentHeight - Self.FHeight;
+      if Self.FScrollOffset > MaxScroll then begin
+        Self.FScrollOffset := MaxScroll;
+        Self.LayoutItems(ADeferResize);
+        exit;
+      end;
+      if not ADeferResize then Self.Window.Resize(Self.FWidth, Self.FHeight);
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      ACanvas.FillRect(0, 0, ACanvas.Width, ACanvas.Height, Self.BackgroundColor);
+      var I := 0;
+      while I < Self.FItems.Size() do begin
+        var Bounds := Self.ItemBounds(I);
+        if (Self.FGalleryOwner.Size() > 0) and
+          ACanvas.IntersectsDirty(Bounds[0], Bounds[1],
+            Bounds[2] - Bounds[0], Bounds[3] - Bounds[1]) then begin
+          Self.FGalleryOwner[0].DrawGalleryOption(ACanvas, I, Bounds[0], Bounds[1],
+            I = Self.FHover, I = Self.FPressed);
+        end else if ACanvas.IntersectsDirty(Bounds[0], Bounds[1],
+          Bounds[2] - Bounds[0], Bounds[3] - Bounds[1]) and
+          (Self.FComboOwner.Size() > 0) and Self.FItems[I].Visible then begin
+          if I = Self.FPressed then
+            ACanvas.FillRect(Bounds[0], Bounds[1], Bounds[2] - Bounds[0],
+              Bounds[3] - Bounds[1], $DCDCDCDC, 4)
+          else if I = Self.FHover then
+            ACanvas.FillRect(Bounds[0], Bounds[1], Bounds[2] - Bounds[0],
+              Bounds[3] - Bounds[1], $E5E5E5C8, 4);
+          if I = Self.FComboOwner[0].SelectedIndex then
+            ACanvas.FillRect(Bounds[0] + 3, Bounds[1] + 8, 3,
+              Bounds[3] - Bounds[1] - 16, $2F80D1FF, 1);
+          ACanvas.DrawTextMiddle(Self.FItems[I].Caption, Bounds[0] + 12, Bounds[1],
+            Bounds[2] - Bounds[0] - 18, Bounds[3] - Bounds[1], $202020FF, 13);
+        end else if (Self.FComboOwner.Size() = 0) and
+          ACanvas.IntersectsDirty(Bounds[0], Bounds[1],
+            Bounds[2] - Bounds[0], Bounds[3] - Bounds[1]) then begin
+          Self.FItems[I].SetDetailPointer(Self.FHoverX, Self.FHoverY,
+            Self.FPressedX, Self.FPressedY, Integer(Bounds[0]), Integer(Bounds[1]),
+            Integer(Bounds[2] - Bounds[0]));
+          Self.FItems[I].DrawPopup(ACanvas, Bounds[0], Bounds[1],
+            Bounds[2] - Bounds[0], Bounds[3] - Bounds[1], I = Self.FHover, I = Self.FPressed);
+        end;
+        I += 1;
+      end;
+      if Self.FContentHeight > Self.FHeight then begin
+        var ThumbHeight := (Self.FHeight - 12) * Self.FHeight / Self.FContentHeight;
+        if ThumbHeight < 20 then ThumbHeight := 20;
+        var ThumbY := 6 + (Self.FHeight - 12 - ThumbHeight) *
+          Self.FScrollOffset / (Self.FContentHeight - Self.FHeight);
+        ACanvas.FillRect(Self.FWidth - 4, ThumbY, 2, ThumbHeight, $8A8A8A99, 1);
+      end;
+    end;
+
+    private method ItemAt((X, Y): Integer): Integer;
+      Result := -1;
+      var I := 0;
+      while I < Self.FItems.Size() do begin
+        if Self.FItems[I].Visible and (X >= Self.FLefts[I]) and
+           (X < Self.FRights[I]) and (Y >= Self.FTops[I]) and
+           (Y < Self.FBottoms[I]) then
+          exit I;
+        I += 1;
+      end;
+    end;
+
+    private method InvalidateItem(Index: Integer);
+      if Index < 0 then exit;
+      if Index >= Self.FItems.Size() then begin
+        Self.Invalidate();
+        exit;
+      end;
+      var Bounds := Self.ItemBounds(Index);
+      var Width := Bounds[2] - Bounds[0];
+      var Height := Bounds[3] - Bounds[1];
+      if (Width <= 0) or (Height <= 0) then
+        Self.Invalidate()
+      else
+        Self.Root.InvalidateArea(Bounds[0], Bounds[1], Width, Height);
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      var PreviousHover := Self.FHover;
+      var PreviousX := Self.FHoverX;
+      var PreviousY := Self.FHoverY;
+      Self.FHoverX := X;
+      Self.FHoverY := Y;
+      Self.FHover := Self.ItemAt(X, Y);
+      var NeedsPaint := PreviousHover <> Self.FHover;
+      var CustomPaint := False;
+      var SplitPartChanged := False;
+      if not NeedsPaint and (Self.FHover >= 0) then begin
+        var Item := Self.FItems[Self.FHover];
+        if Item.Kind = RIBBON_ITEM_COLORPALETTE then begin
+          var Bounds := Self.ItemBounds(Self.FHover);
+          NeedsPaint := Item.PaletteIndexAt(PreviousX, PreviousY,
+            Integer(Bounds[0]), Integer(Bounds[1])) <>
+            Item.PaletteIndexAt(X, Y, Integer(Bounds[0]), Integer(Bounds[1]));
+        end else if Item.Kind = RIBBON_ITEM_GALLERY then begin
+          var Bounds := Self.ItemBounds(Self.FHover);
+          NeedsPaint := Item.GalleryPartAt(PreviousX, PreviousY,
+            Integer(Bounds[0]), Integer(Bounds[1]), Integer(Bounds[2] - Bounds[0])) <>
+            Item.GalleryPartAt(X, Y, Integer(Bounds[0]), Integer(Bounds[1]),
+              Integer(Bounds[2] - Bounds[0]));
+        end else if Item.IsSplitPopup() then begin
+          var Bounds := Self.ItemBounds(Self.FHover);
+          SplitPartChanged := Item.PopupArrowAt(PreviousX, PreviousY,
+            Bounds[0], Bounds[1], Bounds[2], Bounds[3], True) <>
+            Item.PopupArrowAt(X, Y, Bounds[0], Bounds[1], Bounds[2], Bounds[3], True);
+        end;
+      end;
+      var I := 0;
+      while not CustomPaint and (I < Self.FItems.Size()) do begin
+        var Item := Self.FItems[I];
+        if Item.Visible and (Item.Kind = RIBBON_ITEM_CUSTOM) then begin
+          if Item.OnDraw then begin
+            NeedsPaint := True;
+            CustomPaint := True;
+          end;
+        end;
+        I += 1;
+      end;
+      if NeedsPaint then begin
+        if CustomPaint then Self.Invalidate()
+        else begin
+          Self.InvalidateItem(PreviousHover);
+          if Self.FHover <> PreviousHover then
+            Self.InvalidateItem(Self.FHover);
+        end;
+      end;
+      if Self.FShown and not Self.FOpening and (Self.FHover >= 0) and
+        ((PreviousHover <> Self.FHover) or SplitPartChanged) then begin
+        if Self.FOpeningChild then
+          Self.FHoverRecheck := True
+        else
+          Self.UpdateChildHover();
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHover := -1;
+      Self.FHoverX := -1;
+      Self.FHoverY := -1;
+      Self.FPressed := -1;
+      Self.FPressedX := -1;
+      Self.FPressedY := -1;
+      Self.Invalidate();
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      Self.FPressed := Self.ItemAt(X, Y);
+      Self.FPressedX := X;
+      Self.FPressedY := Y;
+      Self.Invalidate();
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      Self.FPressed := -1;
+      Self.FPressedX := -1;
+      Self.FPressedY := -1;
+      Self.Invalidate();
+    end;
+
+    public method Wheel((DeltaX, DeltaY): Double);
+      if Self.FHover >= 0 then begin
+        var Item := Self.FItems[Self.FHover];
+        if (Item.Kind = RIBBON_ITEM_GALLERY) and Item.Enabled then begin
+          var Bounds := Self.ItemBounds(Self.FHover);
+          var Width := Integer(Bounds[2] - Bounds[0]);
+          if DeltaY > 0 then Item.ScrollGallery(-1, Width)
+          else if DeltaY < 0 then Item.ScrollGallery(1, Width);
+          Self.Invalidate();
+          exit;
+        end;
+      end;
+      if Self.FContentHeight <= Self.FHeight then exit;
+      Self.FEditor.Update(#['Display': 'none']);
+      Self.FScrollOffset -= Integer(DeltaY);
+      if Self.FScrollOffset < 0 then Self.FScrollOffset := 0;
+      if Self.FScrollOffset > Self.FContentHeight - Self.FHeight then
+        Self.FScrollOffset := Self.FContentHeight - Self.FHeight;
+      Self.LayoutItems();
+      Self.Invalidate();
+    end;
+
+    private method EnsureItemVisible(Index: Integer);
+      var Bounds := Self.ItemBounds(Index);
+      if Bounds[1] < 6 then
+        Self.FScrollOffset += Integer(Bounds[1] - 6)
+      else if Bounds[3] > Self.FHeight - 6 then
+        Self.FScrollOffset += Integer(Bounds[3] - Self.FHeight + 6);
+      if Self.FScrollOffset < 0 then Self.FScrollOffset := 0;
+      Self.LayoutItems();
+    end;
+
+    public method Click((X, Y): Integer, ClickCount: Integer);
+      var Index := Self.ItemAt(X, Y);
+      if Index >= 0 then
+        Self.ActivateItem(Index, X, Y);
+    end;
+
+    private method ActivateItem((Index, X, Y): Integer);
+      var Item := Self.FItems[Index];
+      if not Item.Enabled then exit;
+      var Bounds := Self.ItemBounds(Index);
+      if Self.FGalleryOwner.Size() > 0 then begin
+        var Gallery := Self.FGalleryOwner[0];
+        if Index < Gallery.Options.Size() then begin
+          Gallery.SelectedIndex := Index;
+          Gallery.EnsureGallerySelectionVisible(Self.FGallerySourceWidth);
+          Self.HideOne();
+          if Self.FComboRefresh.Size() > 0 then Self.FComboRefresh[0].Invalidate();
+          Gallery.Invoke();
+          Gallery.Changed();
+        end;
+        exit;
+      end;
+      if Self.FComboOwner.Size() > 0 then begin
+        var Combo := Self.FComboOwner[0];
+        if Index < Combo.Options.Size() then begin
+          Combo.SelectedIndex := Index;
+          Combo.Value := Combo.Options[Index];
+          Self.HideOne();
+          if Self.FComboRefresh.Size() > 0 then Self.FComboRefresh[0].Invalidate();
+          Combo.Changed();
+        end;
+        exit;
+      end;
+      Self.FEditor.Update(#['Display': 'none']);
+      Self.Root.Focus();
+      Self.FFocused := Index;
+      if Item.Kind = RIBBON_ITEM_TEXTBOX then begin
+        Self.FUpdatingEditor := True;
+        Self.FEditor.Text := Item.Value;
+        Self.FUpdatingEditor := False;
+        Self.FEditor.Update(#['Display': 'block', 'Left': Bounds[0] + 4,
+          'Top': Bounds[1] + 4, 'Width': Bounds[2] - Bounds[0] - 8,
+          'Height': Bounds[3] - Bounds[1] - 8, 'Placeholder': Item.Caption]);
+        Self.FEditor.Focus();
+        exit;
+      end;
+      if Item.Kind = RIBBON_ITEM_COMBOBOX then begin
+        if Item.Options.Size() > 0 then Self.ShowComboChild(Index);
+        exit;
+      end;
+      if (Item.Kind = RIBBON_ITEM_GALLERY) and
+        (Item.GalleryPartAt(X, Y, Integer(Bounds[0]), Integer(Bounds[1]),
+          Integer(Bounds[2] - Bounds[0])) = -4) then begin
+        if Item.Options.Size() > 0 then Self.ShowGalleryChild(Index);
+        exit;
+      end;
+      if Item.IsSplitPopup() and
+        Item.PopupArrowAt(X, Y, Bounds[0], Bounds[1], Bounds[2], Bounds[3], True) then begin
+        Self.ShowChild(Index);
+        exit;
+      end;
+      if Item.Kind = RIBBON_ITEM_RADIOBUTTON then begin
+        var I := 0;
+        while I < Self.FItems.Size() do begin
+          if (Self.FItems[I].Kind = RIBBON_ITEM_RADIOBUTTON) and
+             (Self.FItems[I].GroupIndex = Item.GroupIndex) then
+            Self.FItems[I].Checked := I = Index;
+          I += 1;
+        end;
+      end;
+      if (Item.Kind = RIBBON_ITEM_COLORPALETTE) and
+        Item.PaletteEditorAt(X, Y, Integer(Bounds[0]), Integer(Bounds[1])) then begin
+        Self.HideChain();
+        Item.EditColorFromPopup(Self.Window);
+        Self.Invalidate();
+        exit;
+      end;
+      Item.ClickPopup(X, Y, Integer(Bounds[0]), Integer(Bounds[1]),
+        Integer(Bounds[2] - Bounds[0]));
+      if Item.HasPopup and not Item.IsSplitPopup() then begin
+        Self.ShowChild(Index);
+      end else if (Item.Kind = RIBBON_ITEM_STANDARD) or
+                  (Item.Kind = RIBBON_ITEM_LARGE) or
+                  (Item.Kind = RIBBON_ITEM_HORIZONTAL) or
+                  (Item.Kind = RIBBON_ITEM_CUSTOM) then
+        Self.HideChain();
+      Self.Invalidate();
+    end;
+
+    public method KeyDown(Key: Integer);
+      Key := Self.Window.NavigationKey(Key);
+      if Key = 27 then begin
+        Self.HideOne();
+        exit;
+      end;
+      if (Self.FGalleryOwner.Size() > 0) and
+        ((Key = 37) or (Key = 38) or (Key = 39) or (Key = 40)) then begin
+        var Step := 1;
+        if (Key = 38) or (Key = 40) then Step := (Self.FWidth - 12) div 28;
+        if (Key = 37) or (Key = 38) then Step := -Step;
+        var Index := Self.FFocused + Step;
+        if Index < 0 then Index := 0;
+        if Index >= Self.FItems.Size() then Index := Self.FItems.Size() - 1;
+        if Index >= 0 then Self.FocusItem(Index);
+        exit;
+      end;
+      if (Self.FFocused >= 0) and ((Key = 37) or (Key = 39)) then begin
+        var FocusItem := Self.FItems[Self.FFocused];
+        if (FocusItem.Kind = RIBBON_ITEM_GALLERY) or
+           (FocusItem.Kind = RIBBON_ITEM_COLORPALETTE) then begin
+          var Step := 1;
+          if Key = 37 then Step := -1;
+          var Bounds := Self.ItemBounds(Self.FFocused);
+          FocusItem.MoveSelection(Step, Integer(Bounds[2] - Bounds[0]));
+          Self.Invalidate();
+          exit;
+        end;
+      end;
+      if (Key = 37) and (Self.FParent.Size() > 0) then begin
+        Self.HideOne();
+        exit;
+      end;
+      if (Key = 38) or (Key = 40) then begin
+        var Direction := 1;
+        if Key = 38 then Direction := -1;
+        var I := Self.FFocused;
+        var Remaining := Self.FItems.Size();
+        while Remaining > 0 do begin
+          I += Direction;
+          if I < 0 then I := Self.FItems.Size() - 1;
+          if I >= Self.FItems.Size() then I := 0;
+          if Self.FItems[I].Visible and Self.FItems[I].Enabled then begin
+            Self.FFocused := I;
+            Self.FHover := I;
+            Self.EnsureItemVisible(I);
+            Self.Invalidate();
+            exit;
+          end;
+          Remaining -= 1;
+        end;
+      end else if ((Key = 13) or (Key = 32) or (Key = 39)) and
+        (Self.FFocused >= 0) then begin
+        if (Key = 39) and not Self.FItems[Self.FFocused].HasPopup then exit;
+        var Bounds := Self.ItemBounds(Self.FFocused);
+        var X := Integer(Bounds[0] + 1);
+        var Y := Integer(Bounds[1] + 1);
+        var FocusItem := Self.FItems[Self.FFocused];
+        if (Key = 39) and FocusItem.IsSplitPopup() then
+          X := Integer(Bounds[2] - 1);
+        if FocusItem.Kind = RIBBON_ITEM_GALLERY then begin
+          var Columns := FocusItem.GalleryColumns(Integer(Bounds[2] - Bounds[0]));
+          X := Integer(Bounds[0] + 10 + (FocusItem.SelectedIndex mod Columns) * 28);
+          Y := Integer(Bounds[1] + 8 +
+            (FocusItem.SelectedIndex div Columns - FocusItem.GalleryOffset) * 25);
+        end else if FocusItem.Kind = RIBBON_ITEM_COLORPALETTE then begin
+          X := Integer(Bounds[0] + 49 + (FocusItem.SelectedIndex mod 10) * 24);
+          Y := Integer(Bounds[1] + 9 + (FocusItem.SelectedIndex div 10) * 24);
+        end;
+        Self.ActivateItem(Self.FFocused, X, Y);
+      end;
+    end;
+
+    property Width: Integer get Self.FWidth;
+    property Height: Integer get Self.FHeight;
+    property Shown: Boolean get Self.FShown;
   end;
 
-  RibbonItem = component(StandardRibbonItem)
+  RibbonPopupWindows = array of RibbonPopupWindow;
+  RibbonGraphics = array of Graphic;
+
+  RibbonItem = component
+    private var FKind: TinyNatural;
     private var FCaption: String;
-    private var FEnabled, FVisible: Boolean;
+    private var FIcon: String;
+    private var FGraphics: RibbonGraphics;
+    private var FEnabled, FVisible, FChecked: Boolean;
     private var FShortcut: Shortcut;
-    private var FBounds: Rect;
-
+    private var FPopups: RibbonPopupWindows;
+    private var FComboPopups, FGalleryPopups: RibbonPopupWindows;
+    private var FLeft, FTop, FRight, FBottom: Double;
+    private var FValue: String;
+    private var FPaletteHover, FPalettePressed, FGalleryHover, FGalleryPressed: Integer;
+    private var FCustomColors: array of Color;
+    private var FGalleryOffset: Integer;
+    public var InsideRibbon: Boolean;
     public var OnClick: RibbonItemClick;
+    public var OnChange: RibbonItemClick;
+    public var OnDraw: RibbonItemDraw;
+    public var HasPopup: Boolean;
+    public var ShowDropDownArrow: Boolean;
+    public var SeparatorBefore: Boolean;
+    public var ShortcutText: String;
+    public var HintText: String;
+    public var GroupIndex: Integer;
+    public var Options: array of String;
+    public var GalleryGraphics: RibbonGraphics;
+    public var SelectedIndex: Integer;
+    public var SelectedColor: Color;
+
+    constructor New(ACaption: String);
+      Self.FKind := RIBBON_ITEM_STANDARD;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+    end;
+
+    constructor NewStandardButton(ACaption: String);
+      Self.FKind := RIBBON_ITEM_STANDARD;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+    end;
+
+    constructor NewLargeButton(ACaption: String);
+      Self.FKind := RIBBON_ITEM_LARGE;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+    end;
+
+    constructor NewDropDown(ACaption: String);
+      Self.FKind := RIBBON_ITEM_DROPDOWN;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+    end;
+
+    constructor NewHorizontal(ACaption: String);
+      Self.FKind := RIBBON_ITEM_HORIZONTAL;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+    end;
+
+    constructor NewLabel(ACaption: String);
+      Self.FKind := RIBBON_ITEM_LABEL;
+      Self.FCaption := ACaption;
+      Self.FVisible := True;
+      Self.FEnabled := False;
+    end;
+
+    constructor NewComboBox(ACaption: String);
+      Self.FKind := RIBBON_ITEM_COMBOBOX;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+      Self.FValue := ACaption;
+      Self.SelectedIndex := -1;
+    end;
+
+    constructor NewCheckBox(ACaption: String, AChecked: Boolean := False);
+      Self.FKind := RIBBON_ITEM_CHECKBOX;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+      Self.FChecked := AChecked;
+    end;
+
+    constructor NewRadioButton(ACaption: String, AChecked: Boolean := False);
+      Self.FKind := RIBBON_ITEM_RADIOBUTTON;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+      Self.FChecked := AChecked;
+    end;
+
+    constructor NewSeparator();
+      Self.FKind := RIBBON_ITEM_SEPARATOR;
+      Self.FVisible := True;
+      Self.FEnabled := False;
+    end;
+
+    constructor NewTextBox(ACaption: String := '');
+      Self.FKind := RIBBON_ITEM_TEXTBOX;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+    end;
+
+    constructor NewGallery(ACaption: String);
+      Self.FKind := RIBBON_ITEM_GALLERY;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+      Self.FGalleryHover := -1;
+      Self.FGalleryPressed := -1;
+      Self.Options := ['▱', '○', '□', '△', '◇', '⬟',
+        '─', '→', '★', '♥', '○', '▭'];
+    end;
+
+    constructor NewColorPalette(ACaption: String);
+      Self.FKind := RIBBON_ITEM_COLORPALETTE;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+      Self.SelectedColor := $000000FF;
+      Self.FPaletteHover := -1;
+      Self.FPalettePressed := -1;
+    end;
+
+    constructor NewCustom(ACaption: String);
+      Self.FKind := RIBBON_ITEM_CUSTOM;
+      Self.FCaption := ACaption;
+      Self.FEnabled := True;
+      Self.FVisible := True;
+    end;
+
+    public method SetBounds((Left, Top, Right, Bottom): Double);
+      Self.FLeft := Left;
+      Self.FTop := Top;
+      Self.FRight := Right;
+      Self.FBottom := Bottom;
+    end;
+
+    public method HitTest((X, Y): Integer): Boolean;
+      Result := Self.FVisible and (X >= Self.FLeft) and
+        (X < Self.FRight) and (Y >= Self.FTop) and
+        (Y < Self.FBottom);
+    end;
+
+    public method HoverChanges((OldX, OldY, X, Y): Integer): Boolean;
+      Result := False;
+      if not Self.FVisible or not Self.FEnabled or
+        (Self.FKind = RIBBON_ITEM_SEPARATOR) then exit False;
+      if Self.FKind = RIBBON_ITEM_COLORPALETTE then
+        Result := Self.PaletteIndexAt(OldX, OldY, Integer(Self.FLeft), Integer(Self.FTop)) <>
+          Self.PaletteIndexAt(X, Y, Integer(Self.FLeft), Integer(Self.FTop))
+      else if Self.FKind = RIBBON_ITEM_GALLERY then
+        Result := Self.GalleryPartAt(OldX, OldY, Integer(Self.FLeft), Integer(Self.FTop),
+          Integer(Self.FRight - Self.FLeft)) <>
+          Self.GalleryPartAt(X, Y, Integer(Self.FLeft), Integer(Self.FTop),
+            Integer(Self.FRight - Self.FLeft))
+      else
+        Result := Self.HitTest(OldX, OldY) <> Self.HitTest(X, Y);
+    end;
+
+    public method AttachPopup(APopup: RibbonPopupWindow);
+      if Self.FPopups.Size() = 0 then
+        Self.FPopups.Add(APopup)
+      else
+        Self.FPopups[0] := APopup;
+      Self.HasPopup := True;
+    end;
+
+    public method HideAttachedPopup();
+      if Self.FPopups.Size() > 0 then
+        Self.FPopups[0].Hide();
+      if Self.FComboPopups.Size() > 0 then
+        Self.FComboPopups[0].Hide();
+      if Self.FGalleryPopups.Size() > 0 then
+        Self.FGalleryPopups[0].Hide();
+    end;
+
+    public method HasAttachedPopup(): Boolean;
+      Result := Self.HasPopup and (Self.FPopups.Size() > 0);
+    end;
+
+    public method AttachedPopupShown(): Boolean;
+      Result := False;
+      if Self.HasAttachedPopup() then Result := Self.FPopups[0].Shown;
+    end;
+
+    public method IsSplitPopup(): Boolean;
+      Result := (Self.FKind = RIBBON_ITEM_LARGE) and Self.HasAttachedPopup();
+    end;
+
+    public method PopupArrowAt((X, Y): Integer, (Left, Top, Right, Bottom): Double,
+      AInMenu: Boolean): Boolean;
+      Result := False;
+      if not Self.IsSplitPopup() then exit False;
+      if (X < Left) or (X >= Right) or (Y < Top) or (Y >= Bottom) then exit False;
+      if AInMenu then Result := X >= Right - 24
+      else Result := Y >= Bottom - 18;
+    end;
+
+    public method ShowAttachedPopup(AAnchor: Panel, ASubmenu: Boolean, AParent: auto);
+      Self.ShowPopupAt(AAnchor, ASubmenu, AParent,
+        Self.FLeft, Self.FTop, Self.FRight, Self.FBottom);
+    end;
+
+    public method ShowPopupAt(AAnchor: Panel, ASubmenu: Boolean, AParent: auto,
+      (Left, Top, Right, Bottom): Double);
+      if not Self.FEnabled or (Self.FPopups.Size() = 0) then
+        exit;
+      var Popup := Self.FPopups[0];
+      Popup.Prepare(True);
+      if ASubmenu then begin
+        Popup.SetParent(AParent);
+        Popup.ShowRelative(AAnchor, Right, Top, Left - Popup.Width, Bottom - Popup.Height);
+      end else begin
+        Popup.ClearParent();
+        Popup.ShowRelative(AAnchor, Left, Bottom, Right - Popup.Width, Top - Popup.Height);
+      end;
+    end;
+
+    public method ShowComboPopup(AAnchor: Panel, ASubmenu: Boolean, AParent: auto,
+      (Left, Top, Right, Bottom): Double);
+      if not Self.FEnabled or (Self.Options.Size() = 0) then exit;
+      if Self.FComboPopups.Size() = 0 then
+        Self.FComboPopups.Add(RibbonPopupWindow());
+      var Popup := Self.FComboPopups[0];
+      Popup.Hide();
+      Popup.ClearItems();
+      Popup.SetComboOwner(Self);
+      Popup.SetComboRefresh(AParent);
+      var I := 0;
+      while I < Self.Options.Size() do begin
+        Popup.AddItem(RibbonItem.NewStandardButton(Self.Options[I]), True);
+        I += 1;
+      end;
+      var Width := Integer(Right - Left);
+      if Width < 120 then Width := 120;
+      Popup.SetSize(Width, 12);
+      Popup.Prepare(True);
+      if ASubmenu then Popup.SetParent(AParent)
+      else Popup.ClearParent();
+      Popup.ShowRelative(AAnchor, Left, Bottom, Right - Popup.Width, Top - Popup.Height);
+      var Selected := Self.SelectedIndex;
+      if (Selected < 0) or (Selected >= Self.Options.Size()) then Selected := 0;
+      Popup.FocusItem(Selected);
+    end;
+
+    public method ShowGalleryPopup(AAnchor: Panel, ASubmenu: Boolean, AParent: auto,
+      (Left, Top, Right, Bottom): Double);
+      if not Self.FEnabled or (Self.Options.Size() = 0) then exit;
+      if Self.FGalleryPopups.Size() = 0 then
+        Self.FGalleryPopups.Add(RibbonPopupWindow());
+      var Popup := Self.FGalleryPopups[0];
+      Popup.Hide();
+      Popup.ClearItems();
+      Popup.SetGalleryOwner(Self, Integer(Right - Left));
+      Popup.SetComboRefresh(AParent);
+      var I := 0;
+      while I < Self.Options.Size() do begin
+        Popup.AddItem(RibbonItem.NewStandardButton(Self.Options[I]), True);
+        I += 1;
+      end;
+      var Columns := Self.GalleryColumns(Integer(Right - Left));
+      var Width := 12 + Columns * 28;
+      Popup.SetSize(Width, 12);
+      Popup.Prepare(True);
+      if ASubmenu then Popup.SetParent(AParent)
+      else Popup.ClearParent();
+      Popup.ShowRelative(AAnchor, Left, Bottom, Right - Popup.Width, Top - Popup.Height);
+      var Selected := Self.SelectedIndex;
+      if (Selected < 0) or (Selected >= Self.Options.Size()) then Selected := 0;
+      Popup.FocusItem(Selected);
+    end;
+
+    public method SetGraphic(AGraphic: Graphic);
+      if Self.FGraphics.Size() = 0 then
+        Self.FGraphics.Add(AGraphic)
+      else
+        Self.FGraphics[0] := AGraphic;
+    end;
+
+    public method HasGraphic(): Boolean;
+      Result := Self.FGraphics.Size() > 0;
+    end;
+
+    public method ClearGraphic();
+      Self.FGraphics.Clear();
+    end;
 
 
+    public method Invoke();
+      if not Self.FEnabled then
+        exit;
+
+      if Self.FKind = RIBBON_ITEM_CHECKBOX then
+        Self.FChecked := not Self.FChecked;
+      if Self.FKind = RIBBON_ITEM_RADIOBUTTON then
+        Self.FChecked := True;
+
+      if Self.OnClick then
+        Self.OnClick();
+    end;
+
+    public method Click();
+      Self.Invoke();
+      if Self.FEnabled and (Self.FPopups.Size() > 0) then
+        Self.FPopups[0].ShowAtMouse();
+    end;
+
+    public method ClickAt((X, Y): Integer);
+      Self.ClickPopup(X, Y, Integer(Self.FLeft), Integer(Self.FTop),
+        Integer(Self.FRight - Self.FLeft));
+    end;
+
+    public method ClickPopup((X, Y, Left, Top): Integer, Width: Integer := 196);
+      if not Self.FEnabled then exit;
+      if Self.FKind = RIBBON_ITEM_GALLERY then begin
+        Self.ScrollGallery(0, Width);
+        var Part := Self.GalleryPartAt(X, Y, Left, Top, Width);
+        if Part = -2 then Self.ScrollGallery(-1, Width)
+        else if Part = -3 then Self.ScrollGallery(1, Width);
+        if Part < 0 then exit;
+        Self.SelectedIndex := Part;
+      end;
+      if Self.FKind = RIBBON_ITEM_COLORPALETTE then begin
+        if Self.PaletteEditorAt(X, Y, Left, Top) then begin
+          var Choice := Core.Dialogs.Color(#['Color': Self.SelectedColor]);
+          Self.ApplyColorChoice(Choice);
+          exit;
+        end;
+        var ColorIndex := Self.PaletteIndexAt(X, Y, Left, Top);
+        if ColorIndex < 0 then exit;
+        Self.SelectedIndex := ColorIndex;
+        Self.SelectedColor := Self.PaletteColor(ColorIndex);
+      end;
+      Self.Invoke();
+      if (Self.FKind = RIBBON_ITEM_CHECKBOX) or
+         (Self.FKind = RIBBON_ITEM_RADIOBUTTON) or
+         (Self.FKind = RIBBON_ITEM_GALLERY) or
+         (Self.FKind = RIBBON_ITEM_COLORPALETTE) then
+        Self.Changed();
+    end;
+
+    public method EditColorFromPopup(AOwner: Window);
+      var Choice := Core.Dialogs.Color(#['Owner': AOwner, 'OwnerParent': True,
+        'Color': Self.SelectedColor]);
+      Self.ApplyColorChoice(Choice);
+    end;
+
+    private method ApplyColorChoice(Choice: auto);
+      if Choice['Accepted'] then begin
+        Self.AddCustomColor(Choice['Color']);
+        Self.Invoke();
+        Self.Changed();
+      end;
+    end;
+
+    public method Changed();
+      if Self.OnChange then
+        Self.OnChange();
+    end;
+
+    public method PaletteIndexAt((X, Y, Left, Top): Integer): Integer;
+      Result := -1;
+      var DX := X - Left - 44;
+      var DY := Y - Top - 4;
+      if (DX < 0) or (DY < 0) then exit -1;
+      var Col := DX div 24;
+      var Row := DY div 24;
+      var Index := Row * 10 + Col;
+      if (Col < 10) and (Row < 3) and (DX mod 24 < 15) and
+         (DY mod 24 < 15) and (Index < 20 + Self.FCustomColors.Size()) then
+        Result := Index;
+    end;
+
+    public method PaletteEditorAt((X, Y, Left, Top): Integer): Boolean;
+      Result := (X >= Left + 284) and (X < Left + 318) and
+        (Y >= Top + 17) and (Y < Top + 51);
+    end;
+
+    public method AddCustomColor(AColor: Color);
+      if Self.FCustomColors.Size() = 10 then Self.FCustomColors.Remove(0);
+      Self.FCustomColors.Add(AColor);
+      Self.SelectedIndex := 19 + Self.FCustomColors.Size();
+      Self.SelectedColor := AColor;
+    end;
+
+    public method GalleryColumns(Width: Integer): Integer;
+      Result := (Width - 28) div 28;
+      if Result < 1 then Result := 1;
+    end;
+
+    public method ScrollGallery(Step: Integer, Width: Integer := 196);
+      var Columns := Self.GalleryColumns(Width);
+      var MaxOffset := (Integer(Self.Options.Size()) + Columns - 1) div Columns - 2;
+      if MaxOffset < 0 then MaxOffset := 0;
+      Self.FGalleryOffset += Step;
+      if Self.FGalleryOffset < 0 then Self.FGalleryOffset := 0;
+      if Self.FGalleryOffset > MaxOffset then Self.FGalleryOffset := MaxOffset;
+    end;
+
+    public method GalleryPartAt((X, Y, Left, Top): Integer, Width: Integer := 196): Integer;
+      Result := -1;
+      var DX := X - Left - 5;
+      var DY := Y - Top - 3;
+      if (DX < 0) or (DY < 0) or (DY >= 50) then exit -1;
+      if X >= Left + Width then exit -1;
+      var Columns := Self.GalleryColumns(Width);
+      var GridWidth := Columns * 28;
+      if (DX >= GridWidth) and (DX < GridWidth + 20) then begin
+        if DY < 16 then exit -2;
+        if DY < 33 then exit -3;
+        exit -4;
+      end;
+      if DX >= GridWidth then exit -1;
+      var Index := (Self.FGalleryOffset + DY div 25) * Columns + DX div 28;
+      if Index < Self.Options.Size() then Result := Index;
+    end;
+
+    public method SetDetailPointer((HoverX, HoverY, PressedX, PressedY, Left, Top): Integer,
+      Width: Integer := 196);
+      if Self.FKind = RIBBON_ITEM_COLORPALETTE then begin
+        Self.FPaletteHover := Self.PaletteIndexAt(HoverX, HoverY, Left, Top);
+        Self.FPalettePressed := Self.PaletteIndexAt(PressedX, PressedY, Left, Top);
+      end else if Self.FKind = RIBBON_ITEM_GALLERY then begin
+        Self.FGalleryHover := Self.GalleryPartAt(HoverX, HoverY, Left, Top, Width);
+        Self.FGalleryPressed := Self.GalleryPartAt(PressedX, PressedY, Left, Top, Width);
+      end;
+    end;
+
+    public method SetPalettePointer((HoverX, HoverY, PressedX, PressedY, Left, Top): Integer);
+      Self.SetDetailPointer(HoverX, HoverY, PressedX, PressedY, Left, Top);
+    end;
+
+    public method MoveSelection(Step: Integer, Width: Integer := 196);
+      var Limit := Integer(Self.Options.Size());
+      if Self.FKind = RIBBON_ITEM_COLORPALETTE then
+        Limit := 20 + Integer(Self.FCustomColors.Size());
+      if Limit = 0 then exit;
+      var Next := Self.SelectedIndex + Step;
+      if Next < 0 then Next := 0;
+      if Next >= Limit then Next := Limit - 1;
+      if Next = Self.SelectedIndex then exit;
+      Self.SelectedIndex := Next;
+      if Self.FKind = RIBBON_ITEM_COLORPALETTE then
+        Self.SelectedColor := Self.PaletteColor(Next);
+      if Self.FKind = RIBBON_ITEM_GALLERY then
+        Self.EnsureGallerySelectionVisible(Width);
+      Self.Changed();
+    end;
+
+    public method EnsureGallerySelectionVisible(Width: Integer := 196);
+      var Columns := Self.GalleryColumns(Width);
+      if Self.SelectedIndex div Columns < Self.FGalleryOffset then
+        Self.FGalleryOffset := Self.SelectedIndex div Columns;
+      if Self.SelectedIndex div Columns >= Self.FGalleryOffset + 2 then
+        Self.FGalleryOffset := Self.SelectedIndex div Columns - 1;
+      Self.ScrollGallery(0, Width);
+    end;
+
+    public method DrawPopup(ACanvas: Canvas, (X, Y, W, H): Double,
+      (AHover, APressed): Boolean);
+      if not Self.FVisible then exit;
+      var TextColor := $202020FF;
+      if Self.FKind = RIBBON_ITEM_CUSTOM then begin
+        if Self.OnDraw then begin
+          Self.OnDraw(ACanvas, X, Y, W, H);
+          exit;
+        end;
+      end;
+      if not Self.FEnabled then TextColor := $929292FF;
+      if Self.FKind = RIBBON_ITEM_SEPARATOR then begin
+        ACanvas.DrawLine(X + 4, Y + H / 2, X + W - 4, Y + H / 2, $D8D8D8FF, 1);
+        exit;
+      end;
+      if Self.FKind = RIBBON_ITEM_LABEL then begin
+        ACanvas.DrawTextMiddle(Self.FCaption, X + 12, Y, W - 24, H, $707070FF, 12);
+        exit;
+      end;
+      if (Self.FKind <> RIBBON_ITEM_COMBOBOX) and
+        (Self.FKind <> RIBBON_ITEM_COLORPALETTE) and
+        (Self.FKind <> RIBBON_ITEM_GALLERY) and APressed and Self.FEnabled then
+        ACanvas.FillRect(X, Y, W, H, $DCDCDCDC, 4)
+      else if (Self.FKind <> RIBBON_ITEM_COMBOBOX) and
+        (Self.FKind <> RIBBON_ITEM_COLORPALETTE) and
+        (Self.FKind <> RIBBON_ITEM_GALLERY) and AHover and Self.FEnabled then
+        ACanvas.FillRect(X, Y, W, H, $E5E5E5C8, 4);
+      case Self.FKind of
+        RIBBON_ITEM_GALLERY: begin
+          Self.DrawGallery(ACanvas, X, Y, W, H, TextColor);
+          exit;
+        end;
+        RIBBON_ITEM_COLORPALETTE: begin
+          Self.DrawPalette(ACanvas, X, Y, W, H, TextColor);
+          exit;
+        end;
+        RIBBON_ITEM_TEXTBOX: begin
+          Self.DrawTextField(ACanvas, X, Y, W, H, TextColor);
+          exit;
+        end;
+        RIBBON_ITEM_COMBOBOX: begin
+          Self.DrawComboBox(ACanvas, X, Y, W, H, AHover, APressed, TextColor);
+          exit;
+        end;
+      end;
+      if Self.FChecked then begin
+        if Self.FKind = RIBBON_ITEM_RADIOBUTTON then
+          ACanvas.FillEllipse(X + 12, Y + (H - 8) / 2, 8, 8, TextColor)
+        else begin
+          ACanvas.DrawLine(X + 10, Y + H / 2, X + 14, Y + H / 2 + 4, TextColor, 1.5);
+          ACanvas.DrawLine(X + 14, Y + H / 2 + 4, X + 21, Y + H / 2 - 4, TextColor, 1.5);
+        end;
+      end else if Self.HasGraphic() then
+        Self.DrawGraphic(ACanvas, X + 8, Y + (H - 20) / 2, 20)
+      else if Self.FIcon <> '' then
+        ACanvas.DrawTextCentered(Self.FIcon, X + 7, Y, 22, H, TextColor, 16);
+      if Self.FKind = RIBBON_ITEM_HORIZONTAL then begin
+        if not Self.HasGraphic() and (Self.FIcon = '') then
+          ACanvas.DrawTextCentered(Self.FCaption, X + 2, Y, W - 4, H, TextColor, 11);
+      end else begin
+        var CaptionWidth := W - 48;
+        if Self.ShortcutText <> '' then CaptionWidth := W - 148;
+        if Self.HasPopup then CaptionWidth -= 16;
+        ACanvas.DrawTextMiddle(Self.FCaption, X + 38, Y, CaptionWidth, H, TextColor, 13);
+        if Self.ShortcutText <> '' then
+          ACanvas.DrawTextRight(Self.ShortcutText, X + W - 125, Y, 100, H, $737373FF, 12);
+        if Self.HasPopup then begin
+          ACanvas.DrawLine(X + W - 15, Y + H / 2 - 4, X + W - 11, Y + H / 2, TextColor, 1);
+          ACanvas.DrawLine(X + W - 11, Y + H / 2, X + W - 15, Y + H / 2 + 4, TextColor, 1);
+        end;
+      end;
+    end;
+
+    public method Draw(ACanvas: Canvas, (AHover, APressed, ACompact): Boolean);
+      if not Self.FVisible then
+        exit;
+
+      var W := Self.FRight - Self.FLeft;
+      var H := Self.FBottom - Self.FTop;
+      var X := Self.FLeft;
+      var Y := Self.FTop;
+      var TextColor := $202020FF;
+
+      if not Self.FEnabled then
+        TextColor := $8A8A8AFF;
+
+      if Self.FKind = RIBBON_ITEM_SEPARATOR then begin
+        ACanvas.DrawLine(X + W / 2, Y + 4, X + W / 2, Y + H - 4, $D8D8D8FF, 1);
+        exit;
+      end;
+
+      if Self.FChecked and (Self.FKind = RIBBON_ITEM_LARGE) then
+        ACanvas.FillRect(X + 4, Y + 2, W - 8, H - 4, $FFFFFFFF, 4);
+      if (Self.FKind <> RIBBON_ITEM_COMBOBOX) and
+        (Self.FKind <> RIBBON_ITEM_COLORPALETTE) and
+        (Self.FKind <> RIBBON_ITEM_GALLERY) and Self.FEnabled and
+        (APressed or AHover) then begin
+        var Fill := $F7F7F7FF;
+        if APressed then Fill := $E3E3E3FF;
+        ACanvas.FillRect(X + 3, Y + 1, W - 6, H - 2, Fill, 4);
+        ACanvas.StrokeRect(X + 3, Y + 1, W - 6, H - 2, $DCDCDCFF, 1, 4);
+      end;
+      if Self.FChecked and (Self.FKind = RIBBON_ITEM_LARGE) then
+        ACanvas.StrokeRect(X + 4, Y + 2, W - 8, H - 4, $D9531EFF, 1, 4);
+
+      if Self.InsideRibbon and (Y < RIBBON_TAB_HEIGHT) then begin
+        Self.DrawTop(ACanvas, X, Y, W, H, TextColor);
+        exit;
+      end;
+
+      case Self.FKind of
+        RIBBON_ITEM_LARGE:
+          Self.DrawLarge(ACanvas, X, Y, W, H, TextColor);
+        RIBBON_ITEM_CHECKBOX:
+          Self.DrawCheck(ACanvas, X, Y, W, H, False, TextColor);
+        RIBBON_ITEM_RADIOBUTTON:
+          Self.DrawCheck(ACanvas, X, Y, W, H, True, TextColor);
+        RIBBON_ITEM_TEXTBOX:
+          Self.DrawTextField(ACanvas, X, Y, W, H, TextColor);
+        RIBBON_ITEM_COMBOBOX:
+          Self.DrawComboBox(ACanvas, X, Y, W, H, AHover, APressed, TextColor);
+        RIBBON_ITEM_DROPDOWN:
+          Self.DrawDropDown(ACanvas, X, Y, W, H, TextColor);
+        RIBBON_ITEM_COLORPALETTE:
+          Self.DrawPalette(ACanvas, X, Y, W, H, TextColor);
+        RIBBON_ITEM_GALLERY:
+          Self.DrawGallery(ACanvas, X, Y, W, H, TextColor);
+        RIBBON_ITEM_LABEL:
+          ACanvas.DrawText(Self.FCaption, X + 4, Y + 3, W - 8, H - 6, TextColor, 11);
+      else
+        Self.DrawStandard(ACanvas, X, Y, W, H, ACompact, TextColor);
+      end;
+    end;
+
+    private method DrawLarge(ACanvas: Canvas, (X, Y, W, H): Double, ATextColor: Color);
+      if Self.HasGraphic() then
+        Self.DrawGraphic(ACanvas, X + (W - 24) / 2, Y + 10, 24)
+      else if Self.FIcon <> '' then
+        ACanvas.DrawText(Self.FIcon, X + (W - 20) / 2, Y + 10, 20, 27, $202020FF, 20)
+      else
+        ACanvas.DrawTextCentered(Self.FCaption, X + 4, Y + 4, W - 8, H - 16, ATextColor, 11);
+      if Self.HasPopup or Self.ShowDropDownArrow then begin
+        if Self.FChecked or Self.IsSplitPopup() then
+          ACanvas.DrawLine(X + 5, Y + H - 18, X + W - 5, Y + H - 18,
+            $E7E7E7FF, 1);
+        Self.DrawArrow(ACanvas, X + W / 2, Y + H - 11, $666666FF);
+      end;
+    end;
+
+    private method DrawStandard(ACanvas: Canvas, (X, Y, W, H): Double,
+                                ACompact: Boolean, ATextColor: Color);
+      if Self.HasGraphic() then
+        Self.DrawGraphic(ACanvas, X + 7, Y + 5, 20)
+      else if Self.FIcon <> '' then
+        ACanvas.DrawText(Self.FIcon, X + 7, Y + 5, 20, 22, $202020FF, 16);
+      if not ACompact then
+        ACanvas.DrawText(Self.FCaption, X + 28, Y + 5, W - 31, H - 8,
+          ATextColor, 11);
+    end;
+
+    private method DrawTop(ACanvas: Canvas, (X, Y, W, H): Double, ATextColor: Color);
+      if Self.FCaption <> '' then
+        ACanvas.DrawTextCentered(Self.FCaption, X + 4, Y, W - 8, H,
+          ATextColor, 13)
+      else if Self.HasGraphic() then
+        Self.DrawGraphic(ACanvas, X + (W - 18) / 2, Y + (H - 18) / 2, 18)
+      else if Self.FIcon <> '' then
+        ACanvas.DrawText(Self.FIcon, X + 6, Y + 7, W - 12, H - 10,
+          ATextColor, 16);
+    end;
+
+    private method DrawGraphic(ACanvas: Canvas, (X, Y, Size): Double);
+      var Alpha := 1.0;
+      if not Self.FEnabled then
+        Alpha := 0.4;
+      ACanvas.DrawImage(Self.FGraphics[0], X, Y, Size, Size, Alpha);
+    end;
+
+    private method DrawCheck(ACanvas: Canvas, (X, Y, W, H): Double,
+                             ARound: Boolean, ATextColor: Color);
+      var Radius := 2.0;
+      if ARound then
+        Radius := 8;
+      ACanvas.StrokeRect(X + 5, Y + (H - 16) / 2, 16, 16, $7C8A98FF, 1, Radius);
+      if Self.FChecked then
+        ACanvas.FillRect(X + 8, Y + (H - 10) / 2, 10, 10, $2F80D1FF, Radius);
+      ACanvas.DrawText(Self.FCaption, X + 27, Y + 3, W - 31, H - 6, ATextColor, 11);
+    end;
+
+    private method DrawTextField(ACanvas: Canvas, (X, Y, W, H): Double, ATextColor: Color);
+      ACanvas.FillRect(X + 4, Y + 4, W - 8, H - 8, $FFFFFFFF, 3);
+      ACanvas.StrokeRect(X + 4, Y + 4, W - 8, H - 8, $AEB6BEFF, 1, 3);
+      var Text := Self.FValue;
+      if Text = '' then begin
+        Text := Self.FCaption;
+        ATextColor := $888888FF;
+      end;
+      ACanvas.DrawTextMiddle(Text, X + 9, Y + 5, W - 18, H - 10, ATextColor, 11);
+    end;
+
+    private method DrawDropDown(ACanvas: Canvas, (X, Y, W, H): Double, ATextColor: Color);
+      ACanvas.FillRect(X + 4, Y + 4, W - 8, H - 8, $FFFFFFFF, 3);
+      ACanvas.StrokeRect(X + 4, Y + 4, W - 8, H - 8, $AEB6BEFF, 1, 3);
+      var Text := Self.FCaption;
+      if Self.FKind = RIBBON_ITEM_COMBOBOX then
+        Text := Self.FValue;
+      ACanvas.DrawText(Text, X + 8, Y + 5, W - 29, H - 10,
+        ATextColor, 11);
+      Self.DrawArrow(ACanvas, X + W - 12, Y + H / 2 - 2, $555555FF);
+    end;
+
+    private method DrawComboBox(ACanvas: Canvas, (X, Y, W, H): Double,
+      (AHover, APressed): Boolean, ATextColor: Color);
+      var Fill := $FFFFFFFF;
+      var Border := $C4C4C4FF;
+      if not Self.FEnabled then Fill := $F2F2F2FF
+      else if APressed then Fill := $EBEBEBFF
+      else if AHover then Fill := $F8F8F8FF;
+      if Self.FEnabled and (AHover or APressed) then Border := $929292FF;
+      ACanvas.FillRect(X + 4, Y + 4, W - 8, H - 8, Fill, 4);
+      ACanvas.StrokeRect(X + 4, Y + 4, W - 8, H - 8, Border, 1, 4);
+      ACanvas.DrawTextMiddle(Self.FValue, X + 9, Y + 4, W - 32, H - 8,
+        ATextColor, 11);
+      Self.DrawArrow(ACanvas, X + W - 14, Y + H / 2 - 2, ATextColor);
+    end;
+
+    private method DrawPalette(ACanvas: Canvas, (X, Y, W, H): Double, ATextColor: Color);
+      var I := 0;
+      while I < 30 do begin
+        var Col := I mod 10;
+        var Row := I div 10;
+        var Swatch := $F8F8F8FF;
+        if I < 20 + Self.FCustomColors.Size() then
+          Swatch := Self.PaletteColor(I);
+        if Self.FEnabled and (I = Self.FPalettePressed) then
+          ACanvas.FillRect(X + 41 + Col * 24, Y + 1 + Row * 24, 21, 21, $D4D4D4FF, 4)
+        else if Self.FEnabled and (I = Self.FPaletteHover) then
+          ACanvas.FillRect(X + 41 + Col * 24, Y + 1 + Row * 24, 21, 21, $E5E5E5FF, 4);
+        if (I < 20 + Self.FCustomColors.Size()) and (I = Self.SelectedIndex) then
+          ACanvas.StrokeRect(X + 41 + Col * 24, Y + 1 + Row * 24, 21, 21,
+            $D9531EFF, 1, 4);
+        ACanvas.FillEllipse(X + 44 + Col * 24, Y + 4 + Row * 24, 15, 15,
+          Swatch);
+        ACanvas.StrokeEllipse(X + 44 + Col * 24, Y + 4 + Row * 24, 15, 15,
+          $A4A4A4FF, 1);
+        I += 1;
+      end;
+      ACanvas.FillEllipse(X + 4, Y + 5, 24, 24, Self.SelectedColor);
+      ACanvas.StrokeEllipse(X + 1, Y + 2, 30, 30, $D9531EFF, 1);
+      if Self.HasGraphic() then
+        Self.DrawGraphic(ACanvas, X + 286, Y + 22, 24)
+      else begin
+        ACanvas.StrokeEllipse(X + 288, Y + 22, 24, 24, $777777FF, 1);
+        ACanvas.DrawLine(X + 300, Y + 27, X + 300, Y + 41, $777777FF, 1);
+        ACanvas.DrawLine(X + 293, Y + 34, X + 307, Y + 34, $777777FF, 1);
+      end;
+    end;
+
+    public method DrawGalleryOption(ACanvas: Canvas, Index: Integer, (X, Y): Double,
+      (AHover, APressed): Boolean);
+      if (Index < 0) or (Index >= Self.Options.Size()) then exit;
+      if Self.FEnabled and APressed then
+        ACanvas.FillRect(X, Y, 23, 21, $D4D4D4FF, 3)
+      else if Self.FEnabled and AHover then
+        ACanvas.FillRect(X, Y, 23, 21, $E5E5E5FF, 3)
+      else if Index = Self.SelectedIndex then
+        ACanvas.FillRect(X, Y, 23, 21, $E3E3E3FF, 3);
+      if Index < Self.GalleryGraphics.Size() then
+        ACanvas.DrawImage(Self.GalleryGraphics[Index], X + 4, Y + 2, 16, 16, 1)
+      else begin
+        var TextColor := $202020FF;
+        if not Self.FEnabled then TextColor := $8A8A8AFF;
+        ACanvas.DrawTextCentered(Self.Options[Index], X + 1, Y, 21, 20, TextColor, 14);
+      end;
+    end;
+
+    private method DrawGallery(ACanvas: Canvas, (X, Y, W, H): Double, ATextColor: Color);
+      var Columns := Self.GalleryColumns(Integer(W));
+      var GridWidth := Columns * 28;
+      var ControlX := X + 5 + GridWidth;
+      Self.ScrollGallery(0, Integer(W));
+      ACanvas.FillRect(X + 3, Y + 1, GridWidth, 52, $FAFAFAFF, 3);
+      ACanvas.StrokeRect(X + 3, Y + 1, GridWidth, 52, $D1D1D1FF, 1, 3);
+      ACanvas.FillRect(ControlX, Y + 1, 20, 52, $F5F5F5FF, 3);
+      ACanvas.StrokeRect(ControlX, Y + 1, 20, 52, $D1D1D1FF, 1, 3);
+      var Part := 0;
+      while Part < 3 do begin
+        if Self.FEnabled and (Self.FGalleryHover = -2 - Part) then
+          ACanvas.FillRect(ControlX + 2, Y + 3 + Part * 16, 16, 16, $E5E5E5FF, 2);
+        Part += 1;
+      end;
+      var I := 0;
+      while I < Columns * 2 do begin
+        var Index := Self.FGalleryOffset * Columns + I;
+        var Col := I mod Columns;
+        var Row := I div Columns;
+        Self.DrawGalleryOption(ACanvas, Index, X + 5 + Col * 28,
+          Y + 3 + Row * 25, Index = Self.FGalleryHover, Index = Self.FGalleryPressed);
+        I += 1;
+      end;
+      ACanvas.DrawLine(ControlX + 5, Y + 13, ControlX + 10, Y + 8, $555555FF, 1);
+      ACanvas.DrawLine(ControlX + 10, Y + 8, ControlX + 15, Y + 13, $555555FF, 1);
+      ACanvas.DrawLine(ControlX + 5, Y + 23, ControlX + 10, Y + 28, $555555FF, 1);
+      ACanvas.DrawLine(ControlX + 10, Y + 28, ControlX + 15, Y + 23, $555555FF, 1);
+      ACanvas.DrawLine(ControlX + 5, Y + 39, ControlX + 15, Y + 39, $555555FF, 1);
+      ACanvas.DrawLine(ControlX + 6, Y + 43, ControlX + 10, Y + 47, $555555FF, 1);
+      ACanvas.DrawLine(ControlX + 10, Y + 47, ControlX + 14, Y + 43, $555555FF, 1);
+    end;
+
+    private method PaletteColor(AIndex: Integer): Color;
+      if AIndex >= 20 then exit Self.FCustomColors[AIndex - 20];
+      case AIndex of
+        0: Result := $000000FF;
+        1: Result := $7F7F7FFF;
+        2: Result := $880015FF;
+        3: Result := $ED1C24FF;
+        4: Result := $FF7F27FF;
+        5: Result := $FFF200FF;
+        6: Result := $22B14CFF;
+        7: Result := $00A2E8FF;
+        8: Result := $3F48CCFF;
+        9: Result := $A349A4FF;
+        10: Result := $FFFFFFFF;
+        11: Result := $C3C3C3FF;
+        12: Result := $B97A57FF;
+        13: Result := $FFAEC9FF;
+        14: Result := $FFC90EFF;
+        15: Result := $EFE4B0FF;
+        16: Result := $B5E61DFF;
+        17: Result := $99D9EAFF;
+        18: Result := $7092BEFF;
+      else
+        Result := $C8BFE7FF;
+      end;
+    end;
+
+    private method DrawArrow(ACanvas: Canvas, (X, Y): Double, AColor: Color);
+      ACanvas.DrawLine(X - 3, Y, X, Y + 3, AColor, 1);
+      ACanvas.DrawLine(X, Y + 3, X + 3, Y, AColor, 1);
+    end;
+
+    property Kind: TinyNatural get Self.FKind;
+    property Caption: String get Self.FCaption set Self.FCaption := value;
+    property Icon: String get Self.FIcon set Self.FIcon := value;
+    property Enabled: Boolean get Self.FEnabled set Self.FEnabled := value;
+    property Visible: Boolean get Self.FVisible set Self.FVisible := value;
+    property Checked: Boolean get Self.FChecked set Self.FChecked := value;
+    property Shortcut: Shortcut get Self.FShortcut set Self.FShortcut := value;
+    property Value: String get Self.FValue set Self.FValue := value;
+    property GalleryOffset: Integer get Self.FGalleryOffset;
+    property Bounds: array of Double get
+      [Self.FLeft, Self.FTop, Self.FRight, Self.FBottom];
   end;
 
   RibbonItems = array of RibbonItem;
 
   RibbonGroup = component
+    private var FName: String;
     private var FItems: RibbonItems;
+    private var FVisible: Boolean;
+    private var FDisplayMode, FTargetDisplayMode: TinyNatural;
+    private var FWidth, FTargetWidth: Double;
+    private var FCollapsed: Boolean;
+    private var FStartWidth: Double;
+    private var FCollapseAmount, FStartCollapse: Double;
+    private var FAnimationStart: Integer;
+    private var FAnimating: Boolean;
+    private var FOpeningPopup: Boolean;
+    private var FLeft, FTop, FBottom: Double;
+    private var FPopup: array of RibbonPopupWindow;
 
+    constructor New(AName: String);
+      Self.FName := AName;
+      Self.FVisible := True;
+      Self.FDisplayMode := RIBBON_GROUP_LARGE;
+      Self.FTargetDisplayMode := RIBBON_GROUP_LARGE;
+      Self.FWidth := 188;
+      Self.FTargetWidth := 188;
+      Self.FCollapsed := False;
+      Self.FOpeningPopup := False;
+      var Popup := RibbonPopupWindow();
+      Self.FPopup.Add(Popup);
+    end;
 
+    public method Add(AItem: RibbonItem): RibbonItem;
+      AItem.InsideRibbon := True;
+      Self.FItems.Add(AItem);
+      Self.FPopup[0].AddItem(AItem, not Self.FPopup[0].Shown);
+      Result := AItem;
+    end;
 
+    public method AddButton(ACaption: String): RibbonItem;
+      Result := Self.Add(RibbonItem.NewStandardButton(ACaption));
+    end;
+
+    public method AddLargeButton(ACaption: String): RibbonItem;
+      Result := Self.Add(RibbonItem.NewLargeButton(ACaption));
+    end;
+
+    public method AddCheckBox(ACaption: String, AChecked: Boolean := False): RibbonItem;
+      Result := Self.Add(RibbonItem.NewCheckBox(ACaption, AChecked));
+    end;
+
+    public method AddDropDown(ACaption: String): RibbonItem;
+      Result := Self.Add(RibbonItem.NewDropDown(ACaption));
+    end;
+
+    public method AddSeparator(): RibbonItem;
+      Result := Self.Add(RibbonItem.NewSeparator());
+    end;
+
+    public method CalculateLayout(AAvailableWidth: Double);
+      Self.FTargetDisplayMode := RIBBON_GROUP_LARGE;
+      Self.FTargetWidth := Self.MeasureWidth();
+      if Self.FCollapsed or ((Self.FTargetWidth > AAvailableWidth) and
+         (Self.FTargetWidth > 74)) then begin
+        Self.FTargetDisplayMode := RIBBON_GROUP_SMALL;
+        Self.FTargetWidth := 74;
+      end;
+    end;
+
+    public method MeasureWidth(): Double;
+      var Width := 0.0;
+      var Row := 0;
+      var ColumnWidth := 0.0;
+      var I := 0;
+      while I < Self.FItems.Size() do begin
+        var Item := Self.FItems[I];
+        if Item.Visible then begin
+          case Item.Kind of
+            RIBBON_ITEM_LARGE, RIBBON_ITEM_COLORPALETTE,
+            RIBBON_ITEM_GALLERY, RIBBON_ITEM_SEPARATOR: begin
+              if Row > 0 then begin
+                Width += ColumnWidth;
+                Row := 0;
+                ColumnWidth := 0;
+              end;
+              case Item.Kind of
+                RIBBON_ITEM_LARGE: Width += 54;
+                RIBBON_ITEM_COLORPALETTE: Width += 324;
+                RIBBON_ITEM_GALLERY: Width += 196;
+              else
+                Width += 10;
+              end;
+            end;
+          else begin
+            var ItemWidth := 100.0;
+            if ((Item.Icon <> '') or Item.HasGraphic()) and
+               ((Item.Kind = RIBBON_ITEM_STANDARD) or
+                (Item.Kind = RIBBON_ITEM_HORIZONTAL)) then
+              ItemWidth := 38;
+            if ItemWidth > ColumnWidth then
+              ColumnWidth := ItemWidth;
+            Row += 1;
+            if Row = 2 then begin
+              Width += ColumnWidth;
+              Row := 0;
+              ColumnWidth := 0;
+            end;
+          end;
+          end;
+        end;
+        I += 1;
+      end;
+      Result := Width + ColumnWidth + 16;
+      if Result < 64 then
+        Result := 64;
+    end;
+
+    public method AnimateFrame(AProgress: Double);
+      Self.FWidth += (Self.FTargetWidth - Self.FWidth) * AProgress;
+      var TargetCollapse := 0.0;
+      if Self.FTargetDisplayMode = RIBBON_GROUP_SMALL then TargetCollapse := 1;
+      Self.FCollapseAmount += (TargetCollapse - Self.FCollapseAmount) * AProgress;
+      if AProgress >= 1 then begin
+        Self.FWidth := Self.FTargetWidth;
+        Self.FCollapseAmount := TargetCollapse;
+        Self.FDisplayMode := Self.FTargetDisplayMode;
+      end;
+    end;
+
+    public method SetLayout(AMode: TinyNatural, AWidth: Double, AAnimate: Boolean);
+      if (Self.FTargetDisplayMode = AMode) and (Self.FTargetWidth = AWidth) then begin
+        if not AAnimate then begin
+          Self.AnimateFrame(1);
+          Self.FAnimating := False;
+        end;
+        exit;
+      end;
+      Self.FTargetDisplayMode := AMode;
+      Self.FTargetWidth := AWidth;
+      Self.FDisplayMode := AMode;
+      var TargetCollapse := 0.0;
+      if AMode = RIBBON_GROUP_SMALL then TargetCollapse := 1;
+      if AAnimate and ((Self.FWidth <> AWidth) or
+         (Self.FCollapseAmount <> TargetCollapse)) then begin
+        Self.FStartWidth := Self.FWidth;
+        Self.FStartCollapse := Self.FCollapseAmount;
+        Self.FAnimationStart := Integer(System.Ticks());
+        Self.FAnimating := True;
+      end else begin
+        Self.FWidth := AWidth;
+        Self.FCollapseAmount := TargetCollapse;
+        Self.FAnimating := False;
+      end;
+    end;
+
+    public method AdvanceAnimation(ANow: Integer): Boolean;
+      Result := Self.FAnimating;
+      if not Result then exit False;
+      var Progress := (ANow - Self.FAnimationStart) / 180.0;
+      if Progress >= 1 then begin
+        Self.FWidth := Self.FTargetWidth;
+        if Self.FTargetDisplayMode = RIBBON_GROUP_SMALL then
+          Self.FCollapseAmount := 1
+        else
+          Self.FCollapseAmount := 0;
+        Self.FAnimating := False;
+        exit False;
+      end;
+      if Progress < 0 then Progress := 0;
+      var Remaining := 1 - Progress;
+      var Eased := 1 - Remaining * Remaining * Remaining;
+      Self.FWidth := Self.FStartWidth +
+        (Self.FTargetWidth - Self.FStartWidth) * Eased;
+      var TargetCollapse := 0.0;
+      if Self.FTargetDisplayMode = RIBBON_GROUP_SMALL then TargetCollapse := 1;
+      Self.FCollapseAmount := Self.FStartCollapse +
+        (TargetCollapse - Self.FStartCollapse) * Eased;
+    end;
+
+    public method ContainsPoint((X, Y): Integer): Boolean;
+      Result := Self.FVisible and
+        (X >= Self.FLeft) and (X < Self.FLeft + Self.FWidth) and
+        (Y >= Self.FTop) and (Y < Self.FBottom);
+    end;
+
+    public method HitCollapsed((X, Y): Integer): Boolean;
+      Result := (Self.FDisplayMode = RIBBON_GROUP_SMALL) and
+        Self.ContainsPoint(X, Y) and (X < Self.FLeft + 74);
+    end;
+
+    public method HoverChanges((OldX, OldY, X, Y): Integer): Boolean;
+      Result := False;
+      if not Self.FVisible then exit False;
+      if Self.HitCollapsed(OldX, OldY) <> Self.HitCollapsed(X, Y) then
+        exit True;
+      if Self.FCollapseAmount >= 1 then exit False;
+      if not Self.ContainsPoint(OldX, OldY) and
+         not Self.ContainsPoint(X, Y) then exit False;
+      var I := 0;
+      while I < Self.FItems.Size() do begin
+        if Self.FItems[I].HoverChanges(OldX, OldY, X, Y) then
+          exit True;
+        I += 1;
+      end;
+    end;
+
+    public method ShowCollapsed(AAnchor: Panel);
+      var Popup := Self.FPopup[0];
+      if Self.FOpeningPopup or Popup.Shown then exit;
+      Self.FOpeningPopup := True;
+      try
+        Popup.ClearParent();
+        Popup.Prepare(True);
+        Popup.ShowRelative(AAnchor, Self.FLeft, Self.FBottom,
+          Self.FLeft + 74 - Popup.Width, Self.FTop - Popup.Height);
+      finally
+        Self.FOpeningPopup := False;
+      end;
+    end;
+
+    public method Draw(ACanvas: Canvas, (AX, AY, AHeight): Double,
+                       (AHoverX, AHoverY, APressedX, APressedY): Integer);
+      if not Self.FVisible then
+        exit;
+
+      Self.FLeft := AX;
+      Self.FTop := AY;
+      Self.FBottom := AY + AHeight;
+      if (AX + Self.FWidth <= 0) or (AX >= ACanvas.Width) then exit;
+      if not ACanvas.IntersectsDirty(AX, AY, Self.FWidth + 2, AHeight) then exit;
+      ACanvas.Save();
+      try
+        ACanvas.ClipRect(AX, AY, Self.FWidth, AHeight);
+        var RevealWidth := 74 * Self.FCollapseAmount;
+        if RevealWidth > Self.FWidth then RevealWidth := Self.FWidth;
+        if RevealWidth < Self.FWidth then begin
+          ACanvas.Save();
+          try
+            ACanvas.ClipRect(AX + RevealWidth, AY, Self.FWidth - RevealWidth, AHeight);
+            Self.DrawExpanded(ACanvas, AX, AY, AHeight,
+              AHoverX, AHoverY, APressedX, APressedY);
+          finally
+            ACanvas.Restore();
+          end;
+        end;
+        if RevealWidth > 0 then begin
+          ACanvas.Save();
+          try
+            ACanvas.ClipRect(AX, AY, RevealWidth, AHeight);
+            Self.DrawCollapsed(ACanvas, AX, AY, AHeight,
+              AHoverX, AHoverY, APressedX, APressedY);
+          finally
+            ACanvas.Restore();
+          end;
+        end;
+      finally
+        ACanvas.Restore();
+      end;
+    end;
+
+    private method DrawCollapsed(ACanvas: Canvas, (AX, AY, AHeight): Double,
+      (AHoverX, AHoverY, APressedX, APressedY): Integer);
+      var W := 74.0;
+      if Self.FWidth < W then W := Self.FWidth;
+      if Self.HitCollapsed(APressedX, APressedY) then
+        ACanvas.FillRect(AX + 2, AY + 3, W - 4, AHeight - 6, $DDDDDDFF, 4)
+      else if Self.HitCollapsed(AHoverX, AHoverY) then
+        ACanvas.FillRect(AX + 2, AY + 3, W - 4, AHeight - 6, $E9E9E9FF, 4);
+      ACanvas.DrawTextCentered(Self.FName, AX + 4, AY + 10, W - 8,
+        AHeight - 34, $202020FF, 11);
+      ACanvas.DrawLine(AX + W / 2 - 3, AY + AHeight - 17,
+        AX + W / 2, AY + AHeight - 14, $666666FF, 1);
+      ACanvas.DrawLine(AX + W / 2, AY + AHeight - 14,
+        AX + W / 2 + 3, AY + AHeight - 17, $666666FF, 1);
+      ACanvas.DrawLine(AX + Self.FWidth, AY + 5, AX + Self.FWidth,
+        AY + AHeight - 5, $E5E5E5FF, 1);
+    end;
+
+    private method DrawExpanded(ACanvas: Canvas, (AX, AY, AHeight): Double,
+      (AHoverX, AHoverY, APressedX, APressedY): Integer);
+      var W := Self.FWidth;
+      var LabelHeight := 22.0;
+      var ItemTop := AY + 5;
+      var ItemBottom := AY + AHeight - LabelHeight - 3;
+      var ItemX := AX + 8;
+      var Row := 0;
+      var ColumnWidth := 0.0;
+
+      var I := 0;
+      while I < Self.FItems.Size() do begin
+        var Item := Self.FItems[I];
+        if Item.Visible then begin
+          var ItemW := 100.0;
+          var ItemH := 32.0;
+          var Compact := ((Item.Icon <> '') or Item.HasGraphic()) and
+            ((Item.Kind = RIBBON_ITEM_STANDARD) or
+             (Item.Kind = RIBBON_ITEM_HORIZONTAL));
+          if (Item.Kind = RIBBON_ITEM_LARGE) or
+             (Item.Kind = RIBBON_ITEM_SEPARATOR) or
+             (Item.Kind = RIBBON_ITEM_GALLERY) or
+             (Item.Kind = RIBBON_ITEM_COLORPALETTE) then begin
+            if Row > 0 then begin
+              ItemX += ColumnWidth;
+              Row := 0;
+              ColumnWidth := 0;
+            end;
+            case Item.Kind of
+              RIBBON_ITEM_LARGE: ItemW := 54;
+              RIBBON_ITEM_SEPARATOR: ItemW := 10;
+              RIBBON_ITEM_GALLERY: ItemW := 196;
+              RIBBON_ITEM_COLORPALETTE: ItemW := 324;
+            end;
+            ItemH := ItemBottom - ItemTop;
+            if Item.Kind = RIBBON_ITEM_LARGE then begin
+              ItemH := 54;
+              Item.SetBounds(ItemX, ItemTop + 6, ItemX + ItemW, ItemTop + 6 + ItemH);
+            end else
+              Item.SetBounds(ItemX, ItemTop, ItemX + ItemW, ItemTop + ItemH);
+            ItemX += ItemW;
+          end else begin
+            if Compact then
+              ItemW := 38;
+            if ItemW > ColumnWidth then
+              ColumnWidth := ItemW;
+            Item.SetBounds(ItemX, ItemTop + Row * 34,
+              ItemX + ItemW, ItemTop + Row * 34 + ItemH);
+            Row += 1;
+            if Row = 2 then begin
+              ItemX += ColumnWidth;
+              Row := 0;
+              ColumnWidth := 0;
+            end;
+          end;
+          if (Item.Kind = RIBBON_ITEM_COLORPALETTE) or
+            (Item.Kind = RIBBON_ITEM_GALLERY) then begin
+            var Bounds := Item.Bounds;
+            Item.SetDetailPointer(AHoverX, AHoverY, APressedX, APressedY,
+              Integer(Bounds[0]), Integer(Bounds[1]), Integer(Bounds[2] - Bounds[0]));
+          end;
+          Item.Draw(ACanvas, Item.HitTest(AHoverX, AHoverY),
+            Item.HitTest(APressedX, APressedY), Compact);
+        end;
+        I += 1;
+      end;
+      ACanvas.DrawTextCentered(Self.FName, AX + 2, AY + AHeight - LabelHeight + 2,
+        W - 4, LabelHeight - 4, $606060FF, 11);
+      ACanvas.DrawLine(AX + W, AY + 5, AX + W, AY + AHeight - 5,
+        $E5E5E5FF, 1);
+    end;
+
+    property Name: String get Self.FName set Self.FName := value;
     property Items: RibbonItems get Self.FItems;
+    property Visible: Boolean get Self.FVisible set Self.FVisible := value;
+    property Collapsed: Boolean get Self.FCollapsed set Self.FCollapsed := value;
+    property CurrentWidth: Double get Self.FWidth;
+    property Bounds: array of Double get [Self.FLeft, Self.FTop,
+      Self.FLeft + Self.FWidth, Self.FBottom];
+    property TargetWidth: Double get Self.FTargetWidth;
+    property DisplayMode: TinyNatural get Self.FDisplayMode;
+    property Animating: Boolean get Self.FAnimating;
   end;
 
   RibbonGroups = array of RibbonGroup;
@@ -45,10 +2022,12 @@ type of
     private var FName: String;
     private var FGroups: RibbonGroups;
     private var FAccent: Color;
+    private var FVisible: Boolean;
 
-    constructor New(AName: String, AAccent: Color := 0);
+    constructor New(AName: String, AAccent: Color := $2F80D1FF);
       Self.FName := AName;
       Self.FAccent := AAccent;
+      Self.FVisible := True;
     end;
 
     public method AddGroup(AName: String): RibbonGroup;
@@ -58,67 +2037,888 @@ type of
 
     public method HasItems(): Boolean;
       Result := False;
-
-      for Group in Self.FGroups do 
-        if Group.Visible and (Group.Items.Size() > 0) then
+      var I := 0;
+      while I < Self.FGroups.Size() do begin
+        if Self.FGroups[I].Visible and (Self.FGroups[I].Items.Size() > 0) then
           exit true;
+        I += 1;
+      end;
     end;
 
     property Name: String get Self.FName set Self.FName := value;
     property Groups: RibbonGroups get Self.FGroups;
-    property Accent: Color get Self.FColor set Self.FColor := value;
+    property Accent: Color get Self.FAccent set Self.FAccent := value;
+    property Visible: Boolean get Self.FVisible set Self.FVisible := value;
   end;
 
   RibbonPages = array of RibbonPage;
 
-  Ribbon = component(CustomControl)
-    private var Root: Panel;
+  RibbonHintWindow = component(CustomControl)
+    public var Window: Window;
+    public var Root: Panel;
+    private var FText: String;
+    private var FShown: Boolean;
+    private var FAnimation, FAnimationStart, FAlpha, FStartAlpha: Integer;
 
-    private var FIsMinimized: Boolean;
+    constructor();
+      Self.Window.Focusable := False;
+      Self.Window.Resizeable := False;
+      Self.Window.Color := $00000000;
+      Self.Window.Border := #['Style': 'plain', 'Visible': false];
+      Self.Window.Titlebar := #['Visible': false];
+      Self.Window.Effects := #['Shadow': true, 'TaskbarInvisible': true];
+      Self.Root.Update(#['Width': '100%', 'Height': '100%',
+        'Background': $00000000, 'CustomPaint': true]);
+      Self.Initialize();
+      Self.Window.AddElement(Self.Root);
+    end;
+
+    public method Show(AAnchor: Panel, AText: String,
+      (Left, Top, Right, Bottom): Double);
+      if not Self.Window.HasVisibleText(AText) then begin
+        Self.Hide();
+        exit;
+      end;
+      Self.FText := AText;
+      var Width := Integer(Self.Window.MeasureTextWidth(AText, 11) + 22);
+      if Width < 32 then Width := 32;
+      Self.Window.Resize(Width, 32);
+      Self.FAlpha := 0;
+      Self.FAnimation := 0;
+      Self.Window.SetAnimationOpacity(0);
+      Self.FShown := True;
+      var Ready := False;
+      try
+        Self.Window.ShowHintRelative(AAnchor, Left, Bottom + 5,
+          Right - Width, Top - 37);
+        Ready := True;
+        if Self.FShown then begin
+          Self.FAnimation := 1;
+          Self.FAnimationStart := Integer(System.Ticks());
+          Self.Invalidate();
+          Self.Root.RequestAnimationFrame();
+        end
+        else Self.Window.Hide();
+      finally
+        if not Ready then begin
+          Self.FShown := False;
+          Self.FAnimation := 0;
+          Self.Window.Hide();
+          Self.FText := '';
+        end;
+      end;
+    end;
+
+    public method Hide();
+      if not Self.FShown then exit;
+      if Self.FAnimation = 2 then exit;
+      if Self.FAlpha > 0 then begin
+        Self.FStartAlpha := Self.FAlpha;
+        Self.FAnimation := 2;
+        Self.FAnimationStart := Integer(System.Ticks());
+        Self.Root.RequestAnimationFrame();
+        exit;
+      end;
+      Self.FShown := False;
+      Self.FAnimation := 0;
+      Self.Window.Hide();
+      Self.FText := '';
+    end;
+
+    public method AnimationFrame();
+      if not Self.FShown or (Self.FAnimation = 0) then exit;
+      var Elapsed := Integer(System.Ticks()) - Self.FAnimationStart;
+      if Elapsed < 0 then Elapsed := 0;
+      if Elapsed >= 160 then begin
+        if Self.FAnimation = 2 then begin
+          Self.FShown := False;
+          Self.FAnimation := 0;
+          Self.FAlpha := 0;
+          Self.Window.Hide();
+          Self.FText := '';
+        end else begin
+          Self.FAnimation := 0;
+          Self.FAlpha := 255;
+          Self.Window.SetAnimationOpacity(255);
+        end;
+        exit;
+      end;
+      if Self.FAnimation = 1 then
+        Self.FAlpha := Integer(255 * Elapsed / 160)
+      else
+        Self.FAlpha := Integer(Self.FStartAlpha * (160 - Elapsed) / 160);
+      Self.Window.SetAnimationOpacity(Self.FAlpha);
+      Self.Root.RequestAnimationFrame();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      if not Self.Window.HasVisibleText(Self.FText) then exit;
+      ACanvas.FillRect(0, 0, ACanvas.Width, ACanvas.Height, $FAFAFAFF, 4);
+      ACanvas.StrokeRect(0, 0, ACanvas.Width, ACanvas.Height, $DCDCDCFF, 1, 4);
+      ACanvas.DrawTextMiddle(Self.FText, 10, 0, ACanvas.Width - 20,
+        ACanvas.Height, $202020FF, 11);
+    end;
+  end;
+
+  Ribbon = component(CustomControl)
+    public var Root: Panel;
+    private var FMinimized: Boolean;
     private var FTopItems: RibbonItems;
     private var FPages: RibbonPages;
     private var FPageIndex: Integer;
-    private var FScrollOffset, FTargetScrollOffset, FMaxScrollOffset: Single;
-    private var FLeftScrollBtnRect, FRightScrollBtnRect: Rect;
-    private var FHoverScrollBtn: Integer;
-    private var FTheme: RibbonTheme;
-    private var FCurrentHeight, FTargetHeight, FPageTransitionOffset: Single;
-    private var FAnimTimerActive: Boolean;
-    private var FHoverTopMenuIdx: Integer;
-    private var FHoverItem, FPressedItem, FFocusedItem: RibbonItem;
+    private var FWidth, FHeight: Double;
+    private var FCurrentHeight, FTargetHeight: Double;
+    private var FHoverPage: Integer;
+    private var FHoverX, FHoverY, FPressedX, FPressedY: Integer;
+    private var FScrollOffset, FMaxScroll: Double;
+    private var FAccent: Color;
+    private var FAnimationsEnabled: Boolean;
+    private var FLayoutReady: Boolean;
+    private var FHeightStart: Double;
+    private var FHeightAnimationStart: Integer;
+    private var FHeightAnimating: Boolean;
+    private var FGroupFramePending, FHintWaiting: Boolean;
+    private var FOpeningTopMenu, FTopHoverRecheck: Boolean;
+    private var FHintStarted: Integer;
+    private var FHintGroup, FHintIndex: Integer;
+    private var FHintItem: array of RibbonItem;
+    private var FHintWindow: array of RibbonHintWindow;
 
     constructor();
+      Self.FMinimized := False;
+      Self.FPageIndex := 0;
+      Self.FCurrentHeight := RIBBON_FULL_HEIGHT;
+      Self.FTargetHeight := RIBBON_FULL_HEIGHT;
+      Self.FWidth := 800;
+      Self.FHeight := RIBBON_FULL_HEIGHT;
+      Self.FHoverPage := -1;
+      Self.FHintGroup := -2;
+      Self.FHintIndex := -1;
+      Self.FHoverX := -1;
+      Self.FHoverY := -1;
+      Self.FPressedX := -1;
+      Self.FPressedY := -1;
+      Self.FAnimationsEnabled := True;
+      Self.FLayoutReady := False;
+      Self.FScrollOffset := 0;
+      Self.FMaxScroll := 0;
+      Self.FAccent := $2F80D1FF;
+      Self.Root.Update(#[
+        'Width': '100%',
+        'Height': RIBBON_FULL_HEIGHT,
+        'FlexShrink': 0,
+        'Background': $00000000,
+        'CustomPaint': True
+      ]);
       Self.Initialize();
-      Self.Setup();
-    end;
-
-    private method Setup();
-      Self.SetupRoot();
-
-    end;
-
-    private method SetupRoot();
       Self.UpdateLayout();
+      Self.FHintWindow.Add(RibbonHintWindow());
+      Self.Root.Events['popuphover'] := ^@VarArgs function(): Boolean;
+        var Info := VarArgs[1];
+        Self.PopupHover(Info['X'], Info['Y']);
+        Result := False;
+      end;
+    end;
 
+    public method AddPage(AName: String): RibbonPage;
+      Result := RibbonPage.New(AName);
+      Self.FPages.Add(Result);
+      if Self.FPages.Size() = 1 then
+        Self.FPageIndex := 0;
+      Self.Invalidate();
+    end;
+
+    public method AddTopItem(AItem: RibbonItem): RibbonItem;
+      AItem.InsideRibbon := True;
+      Self.FTopItems.Add(AItem);
+      Self.Invalidate();
+      Result := AItem;
     end;
 
     public method UpdateLayout();
       Self.Root.Update(#[
-        'Background': $440000ff,
         'Width': '100%',
-        'Height': 30
+        'Height': Self.FCurrentHeight,
+        'FlexShrink': 0,
+        'Background': $00000000,
+        'MinHeight': RIBBON_TAB_HEIGHT,
+        'CustomPaint': True
       ]);
+      Self.Invalidate();
+    end;
+
+    public method ToggleMinimized();
+      Self.Minimized := not Self.FMinimized;
+    end;
+
+    private method SetMinimized(AValue: Boolean);
+      if AValue = Self.FMinimized then
+        exit;
+
+      Self.HideHint();
+      Self.FMinimized := AValue;
+      if AValue then
+        Self.FTargetHeight := RIBBON_TAB_HEIGHT
+      else
+        Self.FTargetHeight := RIBBON_FULL_HEIGHT;
+      Self.AnimateHeight();
     end;
 
     private method SetPageIndex(AValue: Integer);
+      if (AValue < 0) or (AValue >= Self.FPages.Size()) then
+        exit;
       if AValue = Self.FPageIndex then
         exit;
-      
+
+      Self.HideHint();
       Self.FPageIndex := AValue;
+      Self.FScrollOffset := 0;
+      Self.FMinimized := False;
+      Self.FTargetHeight := RIBBON_FULL_HEIGHT;
+      Self.AnimateHeight();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      Self.FWidth := ACanvas.Width;
+      Self.FHeight := ACanvas.Height;
+      if Self.FLayoutReady then Self.AdvanceGroups(Integer(System.Ticks()));
+      Self.LayoutGroups(Self.FLayoutReady);
+      Self.FLayoutReady := True;
+      if Self.FHeightAnimating then Self.Root.RequestAnimationFrame();
+
+      if ACanvas.Height > RIBBON_TAB_HEIGHT then
+        ACanvas.FillRect(0, RIBBON_TAB_HEIGHT, ACanvas.Width,
+          ACanvas.Height - RIBBON_TAB_HEIGHT, $FFFFFFA0);
+      ACanvas.DrawLine(0, RIBBON_TAB_HEIGHT - 1, ACanvas.Width,
+        RIBBON_TAB_HEIGHT - 1, $E5E5E5FF, 1);
+
+      Self.DrawTopItems(ACanvas);
+
+      if (Self.FCurrentHeight > RIBBON_TAB_HEIGHT) and
+        (Self.FPageIndex >= 0) and (Self.FPageIndex < Self.FPages.Size()) then begin
+        var Page := Self.FPages[Self.FPageIndex];
+        Self.DrawGroups(ACanvas, Page);
+      end;
+      if Self.FCurrentHeight > RIBBON_TAB_HEIGHT then
+        ACanvas.DrawLine(0, ACanvas.Height - 1, ACanvas.Width,
+          ACanvas.Height - 1, $E5E5E5FF, 1);
+      Self.DrawMinimizeButton(ACanvas, Self.MinimizeButtonTop());
+    end;
+
+    private method MinimizeButtonTop(): Double;
+      var Progress := (Self.FCurrentHeight - RIBBON_TAB_HEIGHT) /
+        (RIBBON_FULL_HEIGHT - RIBBON_TAB_HEIGHT);
+      if Progress < 0 then Progress := 0;
+      if Progress > 1 then Progress := 1;
+      Result := (RIBBON_FULL_HEIGHT - 26) * Progress;
+    end;
+
+    private method DrawMinimizeButton(ACanvas: Canvas, AY: Double);
+      var X := ACanvas.Width - 25;
+      if (Self.FHoverX >= X) and (Self.FHoverY >= AY) and
+         (Self.FHoverY < AY + 26) then
+        ACanvas.FillRect(X, AY, 25, 26, $E9E9E9FF, 4);
+      if Self.FMinimized then begin
+        ACanvas.DrawLine(X + 9, AY + 10, X + 13, AY + 14, $555555FF, 1);
+        ACanvas.DrawLine(X + 13, AY + 14, X + 17, AY + 10, $555555FF, 1);
+      end else begin
+        ACanvas.DrawLine(X + 9, AY + 15, X + 13, AY + 11, $555555FF, 1);
+        ACanvas.DrawLine(X + 13, AY + 11, X + 17, AY + 15, $555555FF, 1);
+      end;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      var OldX := Self.FHoverX;
+      var OldY := Self.FHoverY;
+      Self.FHoverX := X;
+      Self.FHoverY := Y;
+      Self.UpdateTopMenuHover();
+      Self.UpdateHint(X, Y);
+      Self.InvalidateHover(OldX, OldY, X, Y);
+    end;
+
+    public method PopupHover((X, Y): Integer);
+      if Self.OpenTopMenuIndex() < 0 then exit;
+      var I := 0;
+      while I < Self.FTopItems.Size() do begin
+        var Item := Self.FTopItems[I];
+        if Item.Enabled and Item.HasAttachedPopup() and Item.HitTest(X, Y) then begin
+          Self.MouseMove(X, Y, 0);
+          exit;
+        end;
+        I += 1;
+      end;
+      if (Self.FHoverX >= 0) or (Self.FHoverY >= 0) then Self.MouseLeave();
+    end;
+
+    private method OpenTopMenuIndex(): Integer;
+      Result := -1;
+      var I := 0;
+      while I < Self.FTopItems.Size() do begin
+        if Self.FTopItems[I].AttachedPopupShown() then exit I;
+        I += 1;
+      end;
+    end;
+
+    private method UpdateTopMenuHover();
+      if Self.FOpeningTopMenu then begin
+        Self.FTopHoverRecheck := True;
+        exit;
+      end;
+      var OpenIndex := Self.OpenTopMenuIndex();
+      if OpenIndex < 0 then exit;
+      var I := 0;
+      while I < Self.FTopItems.Size() do begin
+        var Item := Self.FTopItems[I];
+        if (I <> OpenIndex) and Item.Enabled and Item.HitTest(Self.FHoverX, Self.FHoverY) and
+          Item.HasAttachedPopup() then begin
+          var Bounds := Item.Bounds;
+          if not Item.IsSplitPopup() or Item.PopupArrowAt(Self.FHoverX, Self.FHoverY,
+            Bounds[0], Bounds[1], Bounds[2], Bounds[3], False) then begin
+            Self.FOpeningTopMenu := True;
+            try
+              Self.FTopItems[OpenIndex].HideAttachedPopup();
+              Item.ShowAttachedPopup(Self.Root, False, Self);
+            finally
+              Self.FOpeningTopMenu := False;
+              if Self.FTopHoverRecheck then Self.Root.RequestAnimationFrame();
+            end;
+            exit;
+          end;
+        end;
+        I += 1;
+      end;
+    end;
+
+    private method HideHint();
+      Self.FHintWaiting := False;
+      Self.FHintGroup := -2;
+      Self.FHintIndex := -1;
+      Self.FHintItem.Clear();
+      if Self.FHintWindow.Size() > 0 then Self.FHintWindow[0].Hide();
+    end;
+
+    private method UpdateHint((X, Y): Integer);
+      if Self.OpenTopMenuIndex() >= 0 then begin
+        Self.HideHint();
+        exit;
+      end;
+      var GroupIndex := -2;
+      var ItemIndex := -1;
+      var Items := Self.FTopItems;
+      var I := 0;
+      while (I < Items.Size()) and (ItemIndex < 0) do begin
+        if Items[I].HitTest(X, Y) then begin
+          GroupIndex := -1;
+          ItemIndex := I;
+        end;
+        I += 1;
+      end;
+      if (ItemIndex < 0) and not Self.FMinimized and
+        (Self.FPageIndex >= 0) and (Self.FPageIndex < Self.FPages.Size()) then begin
+        var Groups := Self.FPages[Self.FPageIndex].Groups;
+        var G := 0;
+        while (G < Groups.Size()) and (ItemIndex < 0) do begin
+          if (Groups[G].DisplayMode <> RIBBON_GROUP_SMALL) and
+            Groups[G].ContainsPoint(X, Y) then begin
+            Items := Groups[G].Items;
+            I := 0;
+            while (I < Items.Size()) and (ItemIndex < 0) do begin
+              if Items[I].HitTest(X, Y) then begin
+                GroupIndex := G;
+                ItemIndex := I;
+              end;
+              I += 1;
+            end;
+          end;
+          G += 1;
+        end;
+      end;
+      if (GroupIndex = Self.FHintGroup) and (ItemIndex = Self.FHintIndex) then exit;
+      Self.HideHint();
+      if ItemIndex < 0 then exit;
+      var Item := Items[ItemIndex];
+      if (Item.Kind = RIBBON_ITEM_SEPARATOR) or
+        (Item.Kind = RIBBON_ITEM_GALLERY) or (Item.Kind = RIBBON_ITEM_COLORPALETTE) or
+        not Self.FHintWindow[0].Window.HasVisibleText(Item.HintText) then exit;
+      Self.FHintGroup := GroupIndex;
+      Self.FHintIndex := ItemIndex;
+      Self.FHintItem.Add(Item);
+      Self.FHintStarted := Integer(System.Ticks());
+      Self.FHintWaiting := True;
+      Self.Root.RequestAnimationFrame();
+    end;
+
+    private method AdvanceHint(ANow: Integer): Boolean;
+      Result := False;
+      if not Self.FHintWaiting then exit False;
+      if Self.OpenTopMenuIndex() >= 0 then begin
+        Self.HideHint();
+        exit False;
+      end;
+      if ANow - Self.FHintStarted < 500 then exit True;
+      Self.FHintWaiting := False;
+      var Item := Self.FHintItem[0];
+      if not Item.HitTest(Self.FHoverX, Self.FHoverY) then begin
+        Self.HideHint();
+        exit False;
+      end;
+      var Text := Item.HintText;
+      if not Self.FHintWindow[0].Window.HasVisibleText(Text) then begin
+        Self.HideHint();
+        exit False;
+      end;
+      var Bounds := Item.Bounds;
+      Self.FHintWindow[0].Show(Self.Root, Text,
+        Bounds[0], Bounds[1], Bounds[2], Bounds[3]);
+    end;
+
+    private method InvalidateHover((OldX, OldY, X, Y): Integer);
+      var MinimizeY := Self.MinimizeButtonTop();
+      var OldMinimize := (OldX >= Self.FWidth - 25) and
+        (OldY >= MinimizeY) and (OldY < MinimizeY + 26);
+      var NewMinimize := (X >= Self.FWidth - 25) and
+        (Y >= MinimizeY) and (Y < MinimizeY + 26);
+      if OldMinimize <> NewMinimize then
+        Self.Root.InvalidateArea(Self.FWidth - 25, MinimizeY, 25, 26);
+
+      var I := 0;
+      if (OldY < RIBBON_TAB_HEIGHT) or (Y < RIBBON_TAB_HEIGHT) then begin
+        while I < Self.FTopItems.Size() do begin
+          if Self.FTopItems[I].HoverChanges(OldX, OldY, X, Y) then begin
+            var Bounds := Self.FTopItems[I].Bounds;
+            Self.Root.InvalidateArea(Bounds[0], Bounds[1],
+              Bounds[2] - Bounds[0], Bounds[3] - Bounds[1]);
+          end;
+          I += 1;
+        end;
+      end;
+      if Self.FCurrentHeight <= RIBBON_TAB_HEIGHT then exit;
+      if (OldY < RIBBON_TAB_HEIGHT) and (Y < RIBBON_TAB_HEIGHT) then exit;
+      if (Self.FPageIndex < 0) or (Self.FPageIndex >= Self.FPages.Size()) then exit;
+      var Groups := Self.FPages[Self.FPageIndex].Groups;
+      I := 0;
+      while I < Groups.Size() do begin
+        if Groups[I].HoverChanges(OldX, OldY, X, Y) then begin
+          var Bounds := Groups[I].Bounds;
+          Self.Root.InvalidateArea(Bounds[0], Bounds[1],
+            Bounds[2] - Bounds[0] + 2, Bounds[3] - Bounds[1]);
+        end;
+        I += 1;
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.HideHint();
+      Self.FHoverX := -1;
+      Self.FHoverY := -1;
+      Self.FPressedX := -1;
+      Self.FPressedY := -1;
+      Self.Invalidate();
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      Self.HideHint();
+      Self.FPressedX := X;
+      Self.FPressedY := Y;
+      Self.Invalidate();
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      Self.FPressedX := -1;
+      Self.FPressedY := -1;
+      Self.Invalidate();
+    end;
+
+    public method Wheel((DeltaX, DeltaY): Double);
+      Self.HideHint();
+      if Self.ScrollGalleryAt(Self.FHoverX, Self.FHoverY, DeltaY) then exit;
+      Self.ScrollRibbon(DeltaY);
+    end;
+
+    private method ScrollRibbon(Delta: Double);
+      if Self.FMaxScroll <= 0 then
+        exit;
+      Self.FScrollOffset -= Delta;
+      if Self.FScrollOffset < 0 then
+        Self.FScrollOffset := 0;
+      if Self.FScrollOffset > Self.FMaxScroll then
+        Self.FScrollOffset := Self.FMaxScroll;
+      Self.Invalidate();
+    end;
+
+    public method Click((X, Y): Integer, ClickCount: Integer);
+      var MinimizeY := Self.MinimizeButtonTop();
+      if (X >= Self.FWidth - 25) and
+         (Y >= MinimizeY) and (Y < MinimizeY + 26) then begin
+        Self.ToggleMinimized();
+        exit;
+      end;
+      if (Y >= RIBBON_TAB_HEIGHT) and (Self.FMaxScroll > 0) then begin
+        if X < 20 then begin
+          Self.ScrollRibbon(80);
+          exit;
+        end;
+        if X >= Self.FWidth - 20 then begin
+          Self.ScrollRibbon(-80);
+          exit;
+        end;
+      end;
+      var PageIndex := Self.PageAt(X, Y);
+      if PageIndex >= 0 then begin
+        Self.PageIndex := PageIndex;
+        if ClickCount = 2 then
+          Self.ToggleMinimized();
+        exit;
+      end;
+
+      if Self.ClickItemAt(X, Y) then begin
+        Self.Invalidate();
+      end;
+    end;
+
+    public method Resize((Width, Height): Integer);
+      var Animate := Self.FLayoutReady;
+      var WidthChanged := Self.FWidth <> Width;
+      if WidthChanged then Self.HideHint();
+      Self.FWidth := Width;
+      Self.FHeight := Height;
+      Self.FLayoutReady := True;
+      if WidthChanged or not Animate or not Self.FHeightAnimating then
+        Self.LayoutGroups(Animate);
+    end;
+
+    private method DrawTopItems(ACanvas: Canvas);
+      var X := 5.0;
+      var I := 0;
+      while I < Self.FTopItems.Size() do begin
+        var Item := Self.FTopItems[I];
+        if Item.Visible then begin
+          if Item.SeparatorBefore then begin
+            ACanvas.DrawLine(X, 9, X, RIBBON_TAB_HEIGHT - 9, $DDDDDDFF, 1);
+            X += 7;
+          end;
+          var W := 60.0;
+          if Item.Caption = '' then
+            W := 38;
+          Item.SetBounds(X, 4, X + W, RIBBON_TAB_HEIGHT - 3);
+          if ACanvas.IntersectsDirty(X, 4, W, RIBBON_TAB_HEIGHT - 7) then
+            Item.Draw(ACanvas, Item.HitTest(Self.FHoverX, Self.FHoverY),
+              Item.HitTest(Self.FPressedX, Self.FPressedY), False);
+          X += W;
+        end;
+        I += 1;
+      end;
+    end;
+
+    private method DrawGroups(ACanvas: Canvas, APage: RibbonPage);
+      var X := 7.0 - Self.FScrollOffset;
+      if Self.FMaxScroll > 0 then
+        X := 20.0 - Self.FScrollOffset;
+      ACanvas.Save();
+      try
+        ACanvas.ClipRect(0, RIBBON_TAB_HEIGHT, Self.FWidth,
+          Self.FCurrentHeight - RIBBON_TAB_HEIGHT);
+        var I := 0;
+        while I < APage.Groups.Size() do begin
+          var Group := APage.Groups[I];
+          if Group.Visible then begin
+            Group.Draw(ACanvas, X, RIBBON_TAB_HEIGHT + 5,
+              RIBBON_BODY_HEIGHT - 10,
+              Self.FHoverX, Self.FHoverY, Self.FPressedX, Self.FPressedY);
+            X += Group.CurrentWidth + 7;
+          end;
+          I += 1;
+        end;
+        if Self.FMaxScroll > 0 then begin
+          ACanvas.FillRect(0, RIBBON_TAB_HEIGHT, 20,
+            Self.FCurrentHeight - RIBBON_TAB_HEIGHT, $F8F8F8FF);
+          ACanvas.FillRect(Self.FWidth - 20, RIBBON_TAB_HEIGHT, 20,
+            Self.FCurrentHeight - RIBBON_TAB_HEIGHT, $F8F8F8FF);
+          ACanvas.DrawText('‹', 4, RIBBON_TAB_HEIGHT + 35, 16, 24, $606060FF, 16);
+          ACanvas.DrawText('›', Self.FWidth - 16, RIBBON_TAB_HEIGHT + 35, 16, 24,
+            $606060FF, 16);
+        end;
+      finally
+        ACanvas.Restore();
+      end;
+    end;
+
+    private method ScrollGalleryItem(Item: RibbonItem, Delta: Double): Boolean;
+      Result := False;
+      if (Item.Kind <> RIBBON_ITEM_GALLERY) or not Item.Enabled then exit False;
+      var Bounds := Item.Bounds;
+      var Width := Integer(Bounds[2] - Bounds[0]);
+      if Delta > 0 then Item.ScrollGallery(-1, Width)
+      else if Delta < 0 then Item.ScrollGallery(1, Width);
+      Self.Invalidate();
+      Result := True;
+    end;
+
+    private method ScrollGalleryAt((X, Y): Integer, Delta: Double): Boolean;
+      Result := False;
+      if (Self.FMaxScroll > 0) and (Y >= RIBBON_TAB_HEIGHT) and
+        ((X < 20) or (X >= Self.FWidth - 20)) then exit False;
+      var I := 0;
+      while I < Self.FTopItems.Size() do begin
+        if Self.FTopItems[I].HitTest(X, Y) then
+          exit Self.ScrollGalleryItem(Self.FTopItems[I], Delta);
+        I += 1;
+      end;
+
+      if (Self.FPageIndex < 0) or (Self.FPageIndex >= Self.FPages.Size()) then
+        exit False;
+      if Self.FMinimized then
+        exit False;
+
+      var Groups := Self.FPages[Self.FPageIndex].Groups;
+      var GroupIndex := 0;
+      while GroupIndex < Groups.Size() do begin
+        if Groups[GroupIndex].Visible and
+          (Groups[GroupIndex].DisplayMode <> RIBBON_GROUP_SMALL) and
+          Groups[GroupIndex].ContainsPoint(X, Y) then begin
+          var Items := Groups[GroupIndex].Items;
+          I := 0;
+          while I < Items.Size() do begin
+            if Items[I].HitTest(X, Y) then
+              exit Self.ScrollGalleryItem(Items[I], Delta);
+            I += 1;
+          end;
+        end;
+        GroupIndex += 1;
+      end;
+    end;
+
+    private method ClickItemAt((X, Y): Integer): Boolean;
+      Result := False;
+      var I := 0;
+      while I < Self.FTopItems.Size() do begin
+        if Self.FTopItems[I].HitTest(X, Y) then begin
+          var Item := Self.FTopItems[I];
+          var Bounds := Item.Bounds;
+          if (Item.Kind = RIBBON_ITEM_GALLERY) and
+            (Item.GalleryPartAt(X, Y, Integer(Bounds[0]), Integer(Bounds[1]),
+              Integer(Bounds[2] - Bounds[0])) = -4) then begin
+            Self.HideHint();
+            Item.ShowGalleryPopup(Self.Root, False, Self,
+              Bounds[0], Bounds[1], Bounds[2], Bounds[3]);
+            exit True;
+          end;
+          var OpenPopup := not Item.IsSplitPopup() or
+            Item.PopupArrowAt(X, Y, Bounds[0], Bounds[1], Bounds[2], Bounds[3], False);
+          if OpenPopup and Item.HasAttachedPopup() then Self.HideHint();
+          if not Item.IsSplitPopup() or not OpenPopup then Item.ClickAt(X, Y);
+          if Self.FTopItems[I].Kind = RIBBON_ITEM_COMBOBOX then begin
+            Self.FTopItems[I].ShowComboPopup(Self.Root, False, Self,
+              Bounds[0], Bounds[1], Bounds[2], Bounds[3]);
+          end;
+          if OpenPopup then Self.FTopItems[I].ShowAttachedPopup(Self.Root, False, Self);
+          exit True;
+        end;
+        I += 1;
+      end;
+
+      if (Self.FPageIndex < 0) or (Self.FPageIndex >= Self.FPages.Size()) then
+        exit False;
+      if Self.FMinimized then
+        exit False;
+      var Groups := Self.FPages[Self.FPageIndex].Groups;
+      var GroupIndex := 0;
+      while GroupIndex < Groups.Size() do begin
+        if Groups[GroupIndex].Visible then begin
+          if Groups[GroupIndex].DisplayMode = RIBBON_GROUP_SMALL then begin
+            if Groups[GroupIndex].HitCollapsed(X, Y) then begin
+              Groups[GroupIndex].ShowCollapsed(Self.Root);
+              exit True;
+            end;
+          end else if Groups[GroupIndex].ContainsPoint(X, Y) then begin
+            var Items := Groups[GroupIndex].Items;
+            I := 0;
+            while I < Items.Size() do begin
+              if Items[I].HitTest(X, Y) then begin
+                var Item := Items[I];
+                var Bounds := Item.Bounds;
+                if (Item.Kind = RIBBON_ITEM_GALLERY) and
+                  (Item.GalleryPartAt(X, Y, Integer(Bounds[0]), Integer(Bounds[1]),
+                    Integer(Bounds[2] - Bounds[0])) = -4) then begin
+                  Self.HideHint();
+                  Item.ShowGalleryPopup(Self.Root, False, Self,
+                    Bounds[0], Bounds[1], Bounds[2], Bounds[3]);
+                  exit True;
+                end;
+                var OpenPopup := not Item.IsSplitPopup() or
+                  Item.PopupArrowAt(X, Y, Bounds[0], Bounds[1], Bounds[2], Bounds[3], False);
+                if not Item.IsSplitPopup() or not OpenPopup then Item.ClickAt(X, Y);
+                if Items[I].Kind = RIBBON_ITEM_COMBOBOX then begin
+                  Items[I].ShowComboPopup(Self.Root, False, Self,
+                    Bounds[0], Bounds[1], Bounds[2], Bounds[3]);
+                end;
+                if OpenPopup then Items[I].ShowAttachedPopup(Self.Root, False, Self);
+                exit True;
+              end;
+              I += 1;
+            end;
+          end;
+        end;
+        GroupIndex += 1;
+      end;
+    end;
+
+    private method PageAt((X, Y): Integer): Integer;
+      Result := -1;
+    end;
+
+    private method TopItemsWidth(): Integer;
+      Result := 0;
+      var I := 0;
+      while I < Self.FTopItems.Size() do begin
+        if Self.FTopItems[I].Visible then begin
+          if Self.FTopItems[I].Caption = '' then
+            Result += 33
+          else
+            Result += 71;
+        end;
+        I += 1;
+      end;
+    end;
+
+    private method LayoutGroups(AAnimate: Boolean);
+      if (Self.FPageIndex < 0) or (Self.FPageIndex >= Self.FPages.Size()) then
+        exit;
+
+      var Groups := Self.FPages[Self.FPageIndex].Groups;
+      var VisibleCount := 0;
+      var NaturalWidths: array of Double;
+      var Total := 14.0;
+      var I := 0;
+      while I < Groups.Size() do begin
+        var NaturalWidth := 0.0;
+        if Groups[I].Visible then begin
+          VisibleCount += 1;
+          NaturalWidth := Groups[I].MeasureWidth();
+          if Groups[I].Collapsed then
+            Total += 74 + 7
+          else
+            Total += NaturalWidth + 7;
+        end;
+        NaturalWidths.Add(NaturalWidth);
+        I += 1;
+      end;
+      if VisibleCount = 0 then begin
+        Self.FMaxScroll := 0;
+        Self.FScrollOffset := 0;
+        exit;
+      end;
+
+      var NeedsFrame := False;
+      I := Groups.Size() - 1;
+      while I >= 0 do begin
+        if Groups[I].Visible then begin
+          var NaturalWidth := NaturalWidths[I];
+          var Collapse := Groups[I].Collapsed;
+          if not Collapse and (Total > Self.FWidth - 18) and
+             (NaturalWidth > 74) then begin
+            Collapse := True;
+            Total -= NaturalWidth - 74;
+          end;
+          if Collapse then
+            Groups[I].SetLayout(RIBBON_GROUP_SMALL, 74, AAnimate and Self.FAnimationsEnabled)
+          else
+            Groups[I].SetLayout(RIBBON_GROUP_LARGE, NaturalWidth, AAnimate and Self.FAnimationsEnabled);
+          if Groups[I].Animating then NeedsFrame := True;
+        end;
+        I -= 1;
+      end;
+      Total := 14;
+      I := 0;
+      while I < Groups.Size() do begin
+        if Groups[I].Visible then Total += Groups[I].TargetWidth + 7;
+        I += 1;
+      end;
+      Self.FMaxScroll := 0;
+      if Total > Self.FWidth - 18 then
+        Self.FMaxScroll := Total - Self.FWidth + 31;
+      if Self.FScrollOffset > Self.FMaxScroll then
+        Self.FScrollOffset := Self.FMaxScroll;
+      if NeedsFrame then begin
+        Self.FGroupFramePending := True;
+        Self.Root.RequestAnimationFrame();
+      end;
+    end;
+
+    private method AdvanceGroups(ANow: Integer): Boolean;
+      Result := False;
+      if (Self.FPageIndex < 0) or (Self.FPageIndex >= Self.FPages.Size()) then exit False;
+      var Groups := Self.FPages[Self.FPageIndex].Groups;
+      var I := 0;
+      while I < Groups.Size() do begin
+        if Groups[I].Visible and Groups[I].AdvanceAnimation(ANow) then Result := True;
+        I += 1;
+      end;
+    end;
+
+    private method AnimateHeight();
+      if not Self.FAnimationsEnabled then begin
+        Self.FHeightAnimating := False;
+        Self.FCurrentHeight := Self.FTargetHeight;
+        Self.UpdateLayout();
+        exit;
+      end;
+      Self.FHeightStart := Self.FCurrentHeight;
+      Self.FHeightAnimationStart := Integer(System.Ticks());
+      Self.FHeightAnimating := True;
+      Self.Root.RequestAnimationFrame();
+    end;
+
+    private method SetAnimationsEnabled(AValue: Boolean);
+      if Self.FAnimationsEnabled = AValue then exit;
+      Self.FAnimationsEnabled := AValue;
+      if not AValue then begin
+        Self.FHeightAnimating := False;
+        Self.FCurrentHeight := Self.FTargetHeight;
+        Self.UpdateLayout();
+        Self.LayoutGroups(False);
+      end;
+    end;
+
+    public method AnimationFrame();
+      var Now := Integer(System.Ticks());
+      var Active := False;
+      var LayoutUpdated := False;
+      var GroupFrame := Self.FGroupFramePending;
+      if Self.FTopHoverRecheck and not Self.FOpeningTopMenu then begin
+        Self.FTopHoverRecheck := False;
+        Self.UpdateTopMenuHover();
+      end;
+      if Self.FHeightAnimating then begin
+        var Progress := (Now - Self.FHeightAnimationStart) / 180.0;
+        if Progress >= 1 then begin
+          Self.FCurrentHeight := Self.FTargetHeight;
+          Self.FHeightAnimating := False;
+        end else begin
+          if Progress < 0 then Progress := 0;
+          var Remaining := 1 - Progress;
+          Self.FCurrentHeight := Self.FHeightStart +
+            (Self.FTargetHeight - Self.FHeightStart) * (1 - Remaining * Remaining * Remaining);
+          Active := True;
+        end;
+        Self.Root.Update(#['Height': Self.FCurrentHeight]);
+        LayoutUpdated := True;
+      end;
+      Self.FGroupFramePending := Self.AdvanceGroups(Now);
+      if Self.FGroupFramePending then Active := True;
+      if not LayoutUpdated and GroupFrame then Self.Invalidate();
+      if Self.AdvanceHint(Now) then Active := True;
+      if Active then Self.Root.RequestAnimationFrame();
     end;
 
     property Pages: RibbonPages get Self.FPages;
+    property TopItems: RibbonItems get Self.FTopItems;
     property PageIndex: Integer get Self.FPageIndex set Self.SetPageIndex(value);
+    property Minimized: Boolean get Self.FMinimized set Self.SetMinimized(value);
+    property Accent: Color get Self.FAccent set Self.FAccent := value;
+    property AnimationsEnabled: Boolean get Self.FAnimationsEnabled
+      set Self.SetAnimationsEnabled(value);
   end;
 
 end;

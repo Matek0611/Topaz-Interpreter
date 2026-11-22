@@ -1,0 +1,165 @@
+use Core.GUI(Window, Panel, Button, Image, ListView, Action, Graphic, GraphicList,
+  Application as App);
+use Core.Diagnostics(*);
+
+var Source := Graphic.New(8, 6);
+AssertTrue((Source.Width = 8) and (Source.Height = 6),
+  'Graphic.New must create an offscreen graphic with the requested size.');
+
+Source.Canvas.FillRect(0, 0, 8, 6, $33669980);
+Source.Canvas.FillEllipse(1, 1, 6, 4, $FFFFFFFF);
+
+var Encoded := Source.SaveToBytes();
+AssertTrue(Encoded.Size() > 0, 'Graphic.SaveToBytes must encode the drawing.');
+
+var FromBytes := Graphic();
+FromBytes.LoadFromBytes(Encoded);
+AssertTrue((FromBytes.Width = 8) and (FromBytes.Height = 6),
+  'Graphic.LoadFromBytes must preserve dimensions.');
+
+var Base64 := Source.SaveToBase64();
+AssertTrue(Base64 <> '', 'Graphic.SaveToBase64 must return encoded image data.');
+
+var FromBase64 := Graphic();
+FromBase64.LoadFromBase64(Base64);
+AssertTrue((FromBase64.Width = 8) and (FromBase64.Height = 6),
+  'Graphic.LoadFromBase64 must decode image data.');
+
+var FromSvg := Graphic();
+FromSvg.LoadFromText(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3">' +
+  '<rect width="4" height="3" fill="#369"/></svg>');
+AssertTrue((FromSvg.Width = 4) and (FromSvg.Height = 3),
+  'Graphic.LoadFromText must decode SVG text.');
+
+var FromSvgIcon := Graphic();
+FromSvgIcon.LoadFromText(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" ' +
+  'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+  '<path d="M5 12l4 4L19 6"/><circle cx="5" cy="5" r="2"/>' +
+  '<polyline points="2,20 8,14 14,20 22,12"/></svg>');
+AssertTrue((FromSvgIcon.Width = 24) and (FromSvgIcon.Height = 24),
+  'Graphic must decode path, circle and polyline SVG icon geometry.');
+
+var FromSvgAdvanced := Graphic();
+FromSvgAdvanced.LoadFromText(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="120px" height="8em" ' +
+  'viewBox="0 0 120 96" font-size="12" font-family="default">' +
+  '<defs><linearGradient id="g"><stop offset="0%" stop-color="#36c"/>' +
+  '<stop offset="100%" stop-color="#fc3"/></linearGradient>' +
+  '<radialGradient id="rg"><stop offset="0rem" stop-color="#fff"/>' +
+  '<stop offset="1" stop-color="#246"/></radialGradient>' +
+  '<pattern id="p" width="8" height="8"><circle cx="2" cy="2" r="1" ' +
+  'fill="#fff"/></pattern><clipPath id="c"><rect width="80%" height="70"/></clipPath>' +
+  '<mask id="m"><circle cx="50" cy="30" r="45"/></mask>' +
+  '<filter id="f"><feDropShadow dx="2" dy="2" stdDeviation="3" ' +
+  'flood-color="#000" flood-opacity=".5"/></filter>' +
+  '<symbol id="s" viewBox="0 0 10 10"><path d="M1 9L5 1L9 9Z" ' +
+  'fill="currentColor"/></symbol></defs>' +
+  '<g transform="translate(4 4) rotate(5)" opacity=".85" ' +
+  'stroke-linecap="round" stroke-linejoin="bevel" stroke-dasharray="4,2">' +
+  '<rect width="80%" height="3em" rx="2" fill="url(#g)" ' +
+  'fill-opacity=".9" stroke="#123" stroke-width="2" filter="url(#f)"/>' +
+  '<rect x="5" y="42" width="80" height="24" fill="url(#p)" ' +
+  'clip-path="url(#c)" mask="url(#m)"/>' +
+  '<circle cx="70" cy="75" r="10%" fill="url(#rg)"/></g>' +
+  '<use href="#s" x="90" y="4" width="20" height="20" color="#246"/>' +
+  '<text x="8" y="92" font-size="1em"><tspan dx="0" fill="#123">SVG</tspan></text>' +
+  '<path d="M90 72l10 8l-10 8" fill="none" stroke="#246" stroke-width="2" ' +
+  'visibility="visible"/><g display="none"><rect width="10" height="10"/></g>' +
+  '</svg>');
+AssertTrue((FromSvgAdvanced.Width = 120) and (FromSvgAdvanced.Height = 96),
+  'Advanced SVG must support transforms, definitions, references, paint, effects and units.');
+
+var Graphics := GraphicList.New(16, 16);
+AssertTrue((Graphics.Width = 16) and (Graphics.Height = 16),
+  'GraphicList must retain its logical icon size.');
+AssertTrue(Graphics.Add(Source) = 0, 'GraphicList.Add must return the inserted index.');
+Graphics.Add(FromBytes);
+AssertTrue(Graphics.Count = 2, 'GraphicList must track its item count.');
+AssertTrue(Graphics[1].Width = 8, 'GraphicList indexer must return stored graphics.');
+Graphics.Insert(1, FromSvgIcon);
+AssertTrue(Graphics[1].Width = 24, 'GraphicList.Insert must shift existing graphics.');
+Graphics.Move(1, 2);
+AssertTrue(Graphics[2].Width = 24, 'GraphicList.Move must reposition graphics.');
+Graphics.Exchange(0, 2);
+AssertTrue(Graphics[0].Width = 24, 'GraphicList.Exchange must swap graphics.');
+var Raster := Graphics.ToGraphic(0);
+AssertTrue((Raster.Width = 16) and (Raster.Height = 16),
+  'GraphicList.ToGraphic must scale once in logical DIP size.');
+Graphics.SetOverlay(0, 1);
+AssertTrue(Graphics.IndexOf('missing') = -1, 'GraphicList.IndexOf reports missing names.');
+AssertTrue(Graphics.AddNamed(FromSvg, 'svg') >= 0,
+  'GraphicList must support named graphics.');
+AssertTrue(Graphics.IndexOf('svg') >= 0, 'GraphicList.IndexOf must resolve names.');
+
+Graphics[0] := FromSvg;
+AssertTrue((Graphics.&Get(0).Width = 4) and (Graphics.&Get(0).Height = 3),
+  'GraphicList setter and getter must replace an item.');
+Graphics.Remove(1);
+AssertTrue(Graphics.Count = 3, 'GraphicList.Remove must update its count.');
+Graphics.Clear();
+AssertTrue(Graphics.Count = 0, 'GraphicList.Clear must remove all items.');
+
+var CopiedGraphics := GraphicList();
+CopiedGraphics.AddMultiple(Graphics);
+AssertTrue(CopiedGraphics.Count = 0, 'GraphicList.AddMultiple must accept an empty list.');
+
+var W := Window();
+W.Title := 'Graphic GUI test';
+var Root := Panel();
+Root.Update(#['Width': '100%', 'Height': '100%', 'Display': 'flex',
+  'FlexDirection': 'column', 'Padding': 12]);
+var Preview := Image();
+Preview.Update(#['Width': 160, 'Height': 120]);
+Preview.Source := Source;
+AssertTrue((Preview.Source.Width = 8) and (Preview.Source.Height = 6),
+  'Image.Source must accept Graphic.');
+
+var IconButton := Button();
+IconButton.Text := 'Graphic icon';
+IconButton.Source := FromSvgAdvanced;
+AssertTrue(IconButton.Source.Width = 120,
+  'Button.Source must accept Graphic.');
+
+var Paints := 0;
+var Drawing := Panel();
+Drawing.Update(#['Width': 160, 'Height': 120, 'CustomPaint': true]);
+Drawing.Events['paint'] := ^@VarArgs function(): Boolean;
+  Paints += 1;
+  var C := Drawing.Canvas;
+  C.DrawImage(Source, 0, 0, C.Width, C.Height, 1);
+  Graphics.Add(Source);
+  Graphics.Draw(C, 0, 32, 0, 0, 0, 1);
+  Graphics.Clear();
+  Result := true;
+end;
+
+Root.AddChild(Preview);
+Root.AddChild(IconButton);
+Root.AddChild(Drawing);
+var IconRows := ListView();
+IconRows.AddColumn('Icon', 120);
+var IconRow1 := IconRows.AddRow(['one'], 0);
+var IconRow2 := IconRows.AddRow(['two'], 0);
+var UiGraphics := GraphicList();
+UiGraphics.Add(FromSvgIcon);
+UiGraphics.Add(FromSvgAdvanced);
+IconRows.SetGraphicList(UiGraphics);
+AssertTrue(IconRows.GetImage(IconRow1).Width = 24,
+  'ListView.SetGraphicList must assign graphics by model order.');
+Root.AddChild(IconRows);
+W.AddElement(Root);
+W.IconImage := FromSvgAdvanced;
+AssertTrue(W.IconImage.Width = 120, 'Window.IconImage must accept Graphic.');
+
+var Close := Action.New('Close', ^@VarArgs function(): Boolean;
+  AssertTrue(Paints > 0, 'Graphic must be drawn through a UI canvas.');
+  App.Terminate();
+  Result := true;
+end);
+App.AddTask(Close);
+W.Show();
+App.Run();
+
+PrintLine('Graphic and GraphicList tests passed.');

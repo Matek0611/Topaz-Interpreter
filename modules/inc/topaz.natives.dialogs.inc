@@ -8,6 +8,7 @@ var
   Seen: TTopazDialogStrings;
   I, J: SizeInt;
   Number: Int64;
+  OwnerParent: Boolean;
 
   function Text(AValue: TTopazXObject): UnicodeString;
   begin
@@ -51,6 +52,7 @@ var
 
 begin
   Result := TTopazDialogOptions.Defaults;
+  OwnerParent := False;
   if not Assigned(AObject) then exit;
   if not (AObject.TypData is TTopazXTypeMapData) then
     raise EArgumentException.Create('Dialog options must be a dictionary.');
@@ -76,6 +78,7 @@ begin
         if not Assigned(Result.Owner) then
           raise EArgumentException.Create('Owner is no longer an initialized window.');
       end;
+      'ownerparent': OwnerParent := Bool;
       'title': Result.Title := Text(Value);
       'text': Result.Text := Text(Value);
       'detail': Result.Detail := Text(Value);
@@ -106,6 +109,14 @@ begin
       'topage': Result.ToPage := IntegerValue(1, 65535);
       else raise EArgumentException.Create('Unknown dialog option: ' + UTF8Encode(Key));
     end;
+  end;
+  if OwnerParent then begin
+    if not Assigned(Result.Owner) then
+      raise EArgumentException.Create('OwnerParent requires an Owner window.');
+    Result.Owner := Result.Owner^.Parent;
+    while Assigned(Result.Owner) and not Result.Owner^.Focusable and
+      Assigned(Result.Owner^.Parent) do
+      Result.Owner := Result.Owner^.Parent;
   end;
 end;
 

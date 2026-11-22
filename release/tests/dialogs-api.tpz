@@ -28,6 +28,8 @@ function Reject(CaseID: Integer);
       19: Core.Dialogs.SaveFile(#['DefaultExtension': '.tpz']);
       20: Core.Dialogs.SaveFile(#['DefaultExtension': '*.tpz']);
       21: Core.Dialogs.Font(#['FontName': '']);
+      22: Core.Dialogs.Color(#['OwnerParent': true]);
+      23: Core.Dialogs.Color(#['OwnerParent': 'yes']);
     end;
   except of Exception:
     Rejected := exception.&Message <> '';
@@ -36,7 +38,7 @@ function Reject(CaseID: Integer);
 end;
 
 var I := 0;
-while I < 22 do begin
+while I < 24 do begin
   Reject(I);
   I += 1;
 end;

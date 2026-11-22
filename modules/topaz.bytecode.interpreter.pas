@@ -1698,14 +1698,16 @@ type
   private
     FRuntimeCode: TTopazXRuntimeCode;
     FClosureFrame: TTopazXStackFrame;
+    FModuleID: UInt32;
   public
-    constructor Create(ACode: TTopazXRuntimeCode); reintroduce;
+    constructor Create(ACode: TTopazXRuntimeCode; AModuleID: UInt32 = 0); reintroduce;
 
     function Clone: TTopazXFunctionOverload; override;
     procedure RetainClosureFrames(AHost: TTopazXObject);
 
     property RuntimeCode: TTopazXRuntimeCode read FRuntimeCode;
     property ClosureFrame: TTopazXStackFrame read FClosureFrame write FClosureFrame;
+    property ModuleID: UInt32 read FModuleID;
   end;
 
   { TTopazXFunctionInbuiltOverload }
@@ -1828,6 +1830,7 @@ type
     FIsMain: Boolean;
     FIsFunction: Boolean;
     FIsClosure: Boolean;
+    FModuleID: UInt32;
     FParent: TTopazXStackFrame;
     FVM: TTopazXVirtualMachine;
   public
@@ -1849,6 +1852,7 @@ type
     property IsMain: Boolean read FIsMain write FIsMain;
     property IsFunction: Boolean read FIsFunction write FIsFunction;
     property IsClosure: Boolean read FIsClosure write FIsClosure;
+    property ModuleID: UInt32 read FModuleID write FModuleID;
   end;
 
   { TTopazXStackFrames }
@@ -2202,6 +2206,7 @@ type
     procedure PerformJUMPF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformJUMPT(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformJUMPNIL(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure UnwindFunctionScopes(var AState: TTopazXVirtualMachineRunState);
     procedure PerformSTOP(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformEXIT(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformRETURN(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -3906,7 +3911,8 @@ procedure TTopazXTypeProperty.SetValue(ASelf: TTopazXObject;
   AValue: TTopazXObject; AState: Pointer);
 begin
   if Assigned(PPointer(ASelf.FData)[2]) then
-    FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^, TTopazXFunctionOverload(PPointer(ASelf.FData)[2]), [ASelf, AValue], False);
+    FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^,
+      TTopazXFunctionOverload(PPointer(ASelf.FData)[2]), [ASelf, AValue], False);
 end;
 
 { TTopazXTypeNatural }
@@ -7350,7 +7356,9 @@ begin
   TTopazXTypeArrayData(AArguments[0].TypData).CheckMutable;
   Value := AArguments[1];
 
-  if Value.Typ.CompatibileWith(ArrayType.ArrayType) <> tclExact then begin
+  if not (ArrayType.ArrayType.IsAuto and
+    (Value.Typ.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads])) and
+    (Value.Typ.CompatibileWith(ArrayType.ArrayType) <> tclExact) then begin
     if not Value.PerformCast(ArrayType.ArrayType, CastValue) then
       exit;
     Value := CastValue;
@@ -10319,7 +10327,8 @@ begin
       SetFunc := nil;
 
     if Assigned(GetFunc) or Assigned(SetFunc) then
-      TTopazXTypeProperty(FFields.Elements[I].XType).SetFuncs(PTopazXObject(AObject.FData)[I], GetFunc, SetFunc);
+      TTopazXTypeProperty(FFields.Elements[I].XType).SetFuncs(
+        PTopazXObject(AObject.FData)[I], GetFunc, SetFunc);
   end;
 
   if Assigned(FDefaultConstructor.Code) then
@@ -10476,7 +10485,8 @@ begin
 
     if Field.XType <> AValue.Typ then begin
       if not AValue.PerformCast(Field.XType, CastedValue) then
-        exit(False);
+        FVM.InternalRaiseTopazException(PTopazXVirtualMachineRunState(AState)^,
+          recIncompatibileTypes, [Field.XType.Name, AValue.Typ.Name]);
       AValue := CastedValue;
     end;
 
@@ -10711,7 +10721,16 @@ begin
   Result := False;
   AResult := nil;
 
-  if AType.IsAuto then begin
+  if (FTyp.WithoutAlias.Kind = okPointer) and IsNil and
+    (AType.WithoutAlias.Kind = okInstance) then begin
+    AResult := Self;
+    Result := True;
+  end else if (FTyp.WithoutAlias.Kind = okEvent) and
+    (AType.WithoutAlias.Kind = okEvent) and
+    (FTyp.CompatibileWith(AType) = tclExact) then begin
+    AResult := Self;
+    Result := True;
+  end else if AType.IsAuto then begin
     AResult := TTopazXObject.New(AType.VM, AType);
     if FTyp.Kind = okInstance then begin
       // todo
@@ -10948,12 +10967,15 @@ begin
 
   FValue := nil;
 
-  Collector := ATyp.FVM.GC;
-
-  if not Assigned(ADefaultValue) then
-    Assign(GetDefaultValue)
-  else
-    Assign(ADefaultValue);
+  ATyp.FVM.GC.AddRoot(Self);
+  try
+    if not Assigned(ADefaultValue) then
+      Assign(GetDefaultValue)
+    else
+      Assign(ADefaultValue);
+  finally
+    ATyp.FVM.GC.RemoveRoot(Self);
+  end;
 end;
 
 destructor TTopazXVariable.Destroy;
@@ -11498,16 +11520,18 @@ end;
 
 { TTopazXFunctionDefaultOverload }
 
-constructor TTopazXFunctionDefaultOverload.Create(ACode: TTopazXRuntimeCode);
+constructor TTopazXFunctionDefaultOverload.Create(ACode: TTopazXRuntimeCode;
+  AModuleID: UInt32);
 begin
   inherited Create;
 
   FRuntimeCode := ACode;
+  FModuleID := AModuleID;
 end;
 
 function TTopazXFunctionDefaultOverload.Clone: TTopazXFunctionOverload;
 begin
-  Result := TTopazXFunctionDefaultOverload.Create(FRuntimeCode);
+  Result := TTopazXFunctionDefaultOverload.Create(FRuntimeCode, FModuleID);
   Result.Prototype := Prototype;
   CopyHintsTo(Result);
   TTopazXFunctionDefaultOverload(Result).ClosureFrame := FClosureFrame;
@@ -11530,7 +11554,7 @@ end;
 
 function TTopazXFunctionGeneratorOverload.Clone: TTopazXFunctionOverload;
 begin
-  Result := TTopazXFunctionGeneratorOverload.Create(RuntimeCode);
+  Result := TTopazXFunctionGeneratorOverload.Create(RuntimeCode, ModuleID);
   Result.Prototype := Prototype;
   CopyHintsTo(Result);
   TTopazXFunctionDefaultOverload(Result).ClosureFrame := ClosureFrame;
@@ -11757,8 +11781,11 @@ begin
   Inc(TopazLookupVersion);
   FIsMain := False;
   FIsFunction := False;
+  FModuleID := 0;
   FVM := AVM;
   FParent := AParent;
+  if Assigned(FParent) then
+    FModuleID := FParent.ModuleID;
   FImportedGlobals := TTopazXImportedVariables.Create;
   FImportedTypes := TTopazXImportedTypes.Create;
   FChunk := AChunk;
@@ -11775,8 +11802,11 @@ begin
   Inc(TopazLookupVersion);
   FIsMain := False;
   FIsFunction := False;
+  FModuleID := 0;
   FVM := AVM;
   FParent := AParent;
+  if Assigned(FParent) then
+    FModuleID := FParent.ModuleID;
   FImportedGlobals := TTopazXImportedVariables.Create;
   FImportedTypes := TTopazXImportedTypes.Create;
   FChunk := TTopazXChunk.Create(0, 0);
@@ -12328,6 +12358,8 @@ begin
           Dec(AState.CurentStackFrame);
           AState.StackFrames.Pop;
         end;
+        if AState.ActiveStackFrame.ModuleID <> 0 then
+          AState.CurrentModule := AState.ActiveStackFrame.ModuleID;
         AState.Code := TargetCode;
         AState.Position := FinallyTarget - 1;
         AState.ControlTransferred := True;
@@ -12344,6 +12376,8 @@ begin
       Dec(AState.CurentStackFrame);
       AState.StackFrames.Pop;
     end;
+    if AState.ActiveStackFrame.ModuleID <> 0 then
+      AState.CurrentModule := AState.ActiveStackFrame.ModuleID;
     AState.Code := AState.Tries[TryIndex].Code;
     AState.Position := AState.Tries[TryIndex].ExJmp - 1;
     AState.ControlTransferred := True;
@@ -13413,6 +13447,12 @@ var
     HasMapArgs: Boolean = False;
     Task: TTopazAsyncTask;
     SelfSpacing: Byte = 0;
+    ParamType: TTopazXType;
+    ParameterValue: TTopazXObject;
+    HasArgument: Boolean;
+    DefinitionModule: TTopazXModule;
+    VariableIterator: TTopazXVarConstMap.TTopazHashMapIterator;
+    TypeIterator: TTopazXTypes.TTopazHashMapIterator;
   begin
     if fpfGenerator in Prototype^.Flags then begin
       if Assigned(Fn.ClosureFrame) then
@@ -13474,6 +13514,32 @@ var
       Inc(AState.CurentStackFrame);
       Chunk := AState.ActiveStackFrame.Chunk;
     end;
+    if Fn.ModuleID <> 0 then
+      NewFrame.ModuleID := Fn.ModuleID
+    else
+      NewFrame.ModuleID := AState.CurrentModule;
+    if (Fn.ModuleID <> 0) and (Fn.ModuleID <> AState.CurrentModule) and
+       Modules.FindOnly(Fn.ModuleID, DefinitionModule) then begin
+      NewFrame.EnsureImportedGlobals;
+      VariableIterator := DefinitionModule.Globals.First;
+      while VariableIterator.IsPresent do begin
+        NewFrame.ImportedGlobals[VariableIterator.Node^.Key] :=
+          VariableIterator.Node^.Value;
+        VariableIterator.Next;
+      end;
+      for I := 0 to DefinitionModule.MainFrame.Chunk.Locals.LSize - 1 do
+        if Assigned(DefinitionModule.MainFrame.Chunk.Locals.L[I].Variable) then
+          NewFrame.ImportedGlobals[
+            DefinitionModule.MainFrame.Chunk.Locals.L[I].Variable.NameHash] :=
+            DefinitionModule.MainFrame.Chunk.Locals.L[I].Variable;
+      NewFrame.EnsureImportedTypes;
+      TypeIterator := DefinitionModule.Types.First;
+      while TypeIterator.IsPresent do begin
+        NewFrame.ImportedTypes[TypeIterator.Node^.Key] :=
+          TypeIterator.Node^.Value;
+        TypeIterator.Next;
+      end;
+    end;
     NewFrame.IsFunction := True;
     NewFrame.IsClosure := Assigned(Fn.ClosureFrame);
     Inc(TopazLookupVersion);
@@ -13524,29 +13590,36 @@ var
     end;
 
     for I := 0 to Length(Prototype^.Params.Properties) - 1 do begin
+      HasArgument := I + SelfSpacing < Length(AArgs);
+      ParameterValue := nil;
+      ParamType := TTopazXType(Prototype^.Params.Properties[I].XType);
+      if HasArgument then
+        ParameterValue := AArgs[I + SelfSpacing];
+      if ParamType.IsAuto and Assigned(ParameterValue) then
+        ParamType := ParameterValue.Typ;
+
       case Prototype^.Params.Properties[I].RefType of
         prfDefault: begin
-          Vrbl := TTopazXVariable.Create(
-            Prototype^.Params.Names[I],
-            TTopazXType(Prototype^.Params.Properties[I].XType),
-            TTopazXObject(Prototype^.Params.Properties[I].DefaultValue)
-          );
+          if Assigned(ParameterValue) then
+            Vrbl := TTopazXVariable.Create(
+              Prototype^.Params.Names[I], ParamType, ParameterValue)
+          else
+            Vrbl := TTopazXVariable.Create(
+              Prototype^.Params.Names[I], ParamType,
+              TTopazXObject(Prototype^.Params.Properties[I].DefaultValue));
           Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(Vrbl, False));
-
-          if Length(AArgs) - SelfSpacing >= Length(Prototype^.Params.Properties) then
-            Vrbl.Assign(AArgs[I + SelfSpacing]);
         end;
         prfConst: begin
-          Vrbl := TTopazXConstant.Create(
-            Prototype^.Params.Names[I],
-            TTopazXType(Prototype^.Params.Properties[I].XType),
-            TTopazXObject(Prototype^.Params.Properties[I].DefaultValue)
-          );
+          if Assigned(ParameterValue) then
+            Vrbl := TTopazXConstant.Create(
+              Prototype^.Params.Names[I], ParamType, ParameterValue)
+          else
+            Vrbl := TTopazXConstant.Create(
+              Prototype^.Params.Names[I], ParamType,
+              TTopazXObject(Prototype^.Params.Properties[I].DefaultValue));
           Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(Vrbl, False));
-          TTopazXConstant(Vrbl).FInitialized := False;
-
-          if Length(AArgs) - SelfSpacing >= Length(Prototype^.Params.Properties) then
-            Vrbl.Assign(AArgs[I + SelfSpacing]);
+          if not Assigned(ParameterValue) then
+            TTopazXConstant(Vrbl).FInitialized := False;
         end;
         prfRef: begin // todo: if async, only global vars could be referenced (noe refs for async are invalid)
           Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(TTopazXVariable(AArgs[I + SelfSpacing].Data), True));
@@ -13770,11 +13843,13 @@ begin
     exit;
 
   if Assigned(Obj) then
-  case Obj.Typ.Kind of
+  case Obj.Typ.WithoutAlias.Kind of
     okInstance:
       ; ///
     okBoolean:
       Res := PBoolean(Obj.Data)^;
+    okEvent:
+      Res := Assigned(Obj.Data) and (TTopazXTypeEventList(Obj.Data).Count > 0);
     else if Obj.PerformCast(FGlobalTypes[TopazInbuiltBasicHashes[okBoolean]], ObjC) then begin
       Res := PBoolean(ObjC.Data)^;
       ObjC.Collector := FGC;
@@ -14422,7 +14497,10 @@ begin
   case AState.Code[AState.Position].Instruction of
     viEventImpl: begin
       EvTyp := InternalGetXType(AState, AState.Code[AState.Position].Destination);
-      FuncOvld := TTopazXFunctionDefaultOverload.Create(Copy(AState.Code, AState.Position + 1, AState.Code[AState.Position].Source.Immediate));
+      FuncOvld := TTopazXFunctionDefaultOverload.Create(
+        Copy(AState.Code, AState.Position + 1,
+          AState.Code[AState.Position].Source.Immediate),
+        AState.CurrentModule);
       AState.Position += AState.Code[AState.Position].Source.Immediate;
       InternalUpdatePosition(AState);
     end;
@@ -14876,10 +14954,14 @@ begin
 
   AState.StackFrames.Pop;
 
+  if AState.ActiveStackFrame.ModuleID <> 0 then
+    AState.CurrentModule := AState.ActiveStackFrame.ModuleID;
+
   with AState.ActiveStackFrame.Chunk do begin
     AState.Code := RuntimeCode;
     AState.Position := RuntimePos;
   end;
+
 end;
 
 procedure TTopazXVirtualMachine.PerformCSE(
@@ -14966,9 +15048,28 @@ begin
   raise ETopazExit.Create(ECode);
 end;
 
+procedure TTopazXVirtualMachine.UnwindFunctionScopes(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  TargetFrame: SizeInt;
+begin
+  TargetFrame := AState.CurentStackFrame;
+  // RunChunk can supply parent frames from a different execution.
+  while (TargetFrame > AState.GeneratorStackFrame) and
+    not AState.StackFrames[TargetFrame].IsFunction and
+    (Pointer(AState.StackFrames[TargetFrame - 1].Chunk.RuntimeCode) =
+     Pointer(AState.Code)) do
+    Dec(TargetFrame);
+  if AState.StackFrames[TargetFrame].IsFunction then
+    while AState.CurentStackFrame > TargetFrame do
+      PerformPOPSF(AState);
+end;
+
 procedure TTopazXVirtualMachine.PerformEXIT(
   var AState: TTopazXVirtualMachineRunState);
 begin
+  UnwindFunctionScopes(AState);
+
   if AState.CurentStackFrame = AState.GeneratorStackFrame then begin
     if AState.IsGenerator then begin
       AState.GeneratorFinished := True;
@@ -14994,13 +15095,21 @@ var
   Chunk: TTopazXChunk;
   ResVar: TTopazXVariable;
   ReturnValue: TTopazXObject;
+  HasReturnValue: Boolean;
 begin
-  if AState.Code[AState.Position].Modes[msDestination] <> rmImmediate then begin
+  HasReturnValue := AState.Code[AState.Position].Modes[msDestination] <> rmImmediate;
+  ReturnValue := nil;
+  if HasReturnValue then begin
     ReturnValue := InternalGetXObject(AState,
       AState.Code[AState.Position].Destination,
       AState.Code[AState.Position].Modes[msDestination]);
     if AState.PendingException or AState.ControlTransferred then
       exit;
+  end;
+
+  UnwindFunctionScopes(AState);
+
+  if HasReturnValue then begin
     ResVar := TTopazXVariable(AState.ActiveStackFrame.Chunk.Locals.ResultVariable);
     if Assigned(ResVar) and not ResVar.Assign(ReturnValue) then begin
       InternalRaiseTopazException(AState, recIncompatibileTypes,
@@ -15060,6 +15169,7 @@ var
   Obj: TTopazXObject = nil;
   TypPtr: Pointer = nil;
   EvTyp: TTopazXTypeEvent = nil;
+  ReceiverRemoved: Boolean = False;
 
   procedure CreateTypeInstance(ATyp: TTopazXType);
   begin
@@ -15071,6 +15181,9 @@ var
 
   procedure TryEventCall;
   begin
+    if (AState.Code[AState.Position].Metadata <> 0) and
+       not ReceiverRemoved and (Length(Args) > 0) then
+      Delete(Args, 0, 1);
     EvTyp := TTopazXTypeEvent(Obj.Typ.WithoutAlias);
     if EvTyp.IsCompatibile(Args) then
       EvTyp.Invoke(Obj, @AState, Args)
@@ -15119,8 +15232,10 @@ var
 begin
   AState.Registers.A.Release(AState.Code[AState.Position].Source.Second, Args);
 
-  if (Length(Args) > 0) and not Args[0].IsArgumentStoreable then
+  if (Length(Args) > 0) and not Args[0].IsArgumentStoreable then begin
+    ReceiverRemoved := True;
     Delete(Args, 0, 1);
+  end;
 
   case AState.Code[AState.Position].Modes[msFirstSource] of
     rmReference: begin
@@ -15251,11 +15366,13 @@ begin
       if fpfGenerator in Proto.Flags then
         FuncOvld := TTopazXFunctionGeneratorOverload.Create(
           Copy(AState.Code, AState.Position + 1,
-            AState.Code[AState.Position].Source.Immediate))
+            AState.Code[AState.Position].Source.Immediate),
+          AState.CurrentModule)
       else
         FuncOvld := TTopazXFunctionDefaultOverload.Create(
           Copy(AState.Code, AState.Position + 1,
-            AState.Code[AState.Position].Source.Immediate));
+            AState.Code[AState.Position].Source.Immediate),
+          AState.CurrentModule);
       AState.Position += AState.Code[AState.Position].Source.Immediate;
       InternalUpdatePosition(AState);
     end;
@@ -15924,6 +16041,7 @@ begin
         CurrentXModule := TTopazXModule.Create(Self, AFileName, '');
         Modules[RunState.CurrentModule] := CurrentXModule;
       end;
+      CurrentXModule.MainFrame.ModuleID := RunState.CurrentModule;
 
       if Assigned(ASF) then
         AddCustomStackFrames(ASF)
@@ -16069,7 +16187,9 @@ var
   XModuleHash: UInt32;
 begin
   if Assigned(ASelf) then begin
-    XModuleHash := Hash(AChunk.Position.FileName);
+    XModuleHash := AChunk.ModuleID;
+    if XModuleHash = 0 then
+      XModuleHash := Hash(AChunk.Position.FileName);
     if not Modules.FindOnly(XModuleHash, CurrentXModule) then begin
       CurrentXModule := TTopazXModule.Create(Self, AChunk.Position.FileName, '');
       Modules[XModuleHash] := CurrentXModule;
@@ -16079,7 +16199,8 @@ begin
     SF.Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(TTopazXConstant.Create('SELF', ASelf.Typ, ASelf), False));
   end;
 
-  RunCode(AChunk.Code, AChunk.Position.FileName, AChunk.Position.FileSource, FEmitter, False, SF);
+  RunCode(AChunk.Code, AChunk.Position.FileName, AChunk.Position.FileSource,
+    FEmitter, False, SF, False, nil, AChunk.ModuleID);
 end;
 
 procedure TTopazXVirtualMachine.ReportHints(ATypes: TTopazHintDirectiveKinds;
@@ -16381,7 +16502,11 @@ begin
     exit;
   end;
 
-  Result := Run(AFileName, UCode);
+  try
+    Result := Run(AFileName, UCode);
+  finally
+    UCode := '';
+  end;
 end;
 
 procedure TTopazXVirtualMachine.AddGlobalType(AType: TTopazXType);
@@ -17147,6 +17272,11 @@ begin
         VariableIterator.Node^.Value;
       VariableIterator.Next;
     end;
+    for I := 0 to SourceModule.MainFrame.Chunk.Locals.LSize - 1 do
+      if Assigned(SourceModule.MainFrame.Chunk.Locals.L[I].Variable) then
+        TargetFrame.ImportedGlobals[
+          SourceModule.MainFrame.Chunk.Locals.L[I].Variable.NameHash] :=
+          SourceModule.MainFrame.Chunk.Locals.L[I].Variable;
 
     TargetFrame.EnsureImportedTypes;
     TypeIterator := SourceModule.Types.First;
@@ -17159,11 +17289,34 @@ begin
     exit(True);
   end;
 
+  TargetFrame.EnsureImportedGlobals;
+  VariableIterator := SourceModule.Globals.First;
+  while VariableIterator.IsPresent do begin
+    TargetFrame.ImportedGlobals[VariableIterator.Node^.Key] :=
+      VariableIterator.Node^.Value;
+    VariableIterator.Next;
+  end;
+  for I := 0 to SourceModule.MainFrame.Chunk.Locals.LSize - 1 do
+    if Assigned(SourceModule.MainFrame.Chunk.Locals.L[I].Variable) then
+      TargetFrame.ImportedGlobals[
+        SourceModule.MainFrame.Chunk.Locals.L[I].Variable.NameHash] :=
+        SourceModule.MainFrame.Chunk.Locals.L[I].Variable;
+  TargetFrame.EnsureImportedTypes;
+  TypeIterator := SourceModule.Types.First;
+  while TypeIterator.IsPresent do begin
+    TargetFrame.ImportedTypes[TypeIterator.Node^.Key] :=
+      TypeIterator.Node^.Value;
+    TypeIterator.Next;
+  end;
+
   for I := Low(ANames) to High(ANames) do begin
     SourceName := ANames[I];
     AliasName := AAliases[I];
 
     if SourceModule.Globals.FindOnly(SourceName, Variable) then begin
+      TargetFrame.EnsureImportedGlobals;
+      TargetFrame.ImportedGlobals[AliasName] := Variable
+    end else if SourceModule.MainFrame.Chunk.Locals.Find(SourceName, Variable) then begin
       TargetFrame.EnsureImportedGlobals;
       TargetFrame.ImportedGlobals[AliasName] := Variable
     end else if SourceModule.Types.FindOnly(SourceName, Typ) then begin

@@ -1,41 +1,1319 @@
 { Platform independent UI elements: events, layout, hit testing and default painting }
 
+function TopazUISvgLength(const AValue: String; ARelative,
+  AFontSize: Double): Double; forward;
+function TopazUISvgTokens(const AData: String): TStringArray; forward;
+function CanvasPathBounds(const ACanvas: TTopazUIElementCanvas): TTopazUIRect; forward;
+
+function TopazUISvgNumber(const AValue, ADefault: String): Double;
+var
+  S: String;
+  E: Integer;
+begin
+  S := Trim(StringReplace(AValue, ',', '.', [rfReplaceAll]));
+  Val(S, Result, E);
+  if E > 0 then begin
+    S := Copy(S, 1, E - 1);
+    Val(S, Result, E);
+  end;
+  if E <> 0 then
+    Result := StrToFloatDef(ADefault, 0);
+end;
+
+function TopazUISvgColor(const AValue, ADefault: String): TTopazUIColor;
+var
+  S: String;
+  N: QWord;
+begin
+  S := LowerCase(Trim(AValue));
+  if S = 'none' then
+    exit(0);
+  if S = 'transparent' then
+    exit(0);
+  if S = 'black' then
+    exit($000000FF);
+  if S = 'white' then
+    exit($FFFFFFFF);
+  if (Length(S) >= 1) and (S[1] = '#') then begin
+    Delete(S, 1, 1);
+    case Length(S) of
+      3: S := S[1] + S[1] + S[2] + S[2] + S[3] + S[3] + 'FF';
+      6: S += 'FF';
+      8: ;
+    else
+      exit(TopazUISvgColor(ADefault, ''));
+    end;
+    Val('$' + S, N, Result);
+    if Result = 0 then
+      exit(TTopazUIColor(N));
+  end;
+  Result := TopazUISvgColor(ADefault, '#000000');
+end;
+
+procedure TopazUISvgStyle(ANode: TDOMElement; AName: String;
+  var AValue: String);
+var
+  Properties, Pair: TStringList;
+  I: Integer;
+begin
+  Properties := TStringList.Create;
+  Pair := TStringList.Create;
+  try
+    Properties.Delimiter := ';';
+    Properties.StrictDelimiter := True;
+    Properties.DelimitedText := String(ANode.getAttribute('style'));
+    Pair.Delimiter := ':';
+    Pair.StrictDelimiter := True;
+    for I := 0 to Properties.Count - 1 do begin
+      Pair.DelimitedText := Trim(Properties[I]);
+      if (Pair.Count >= 2) and (LowerCase(Trim(Pair[0])) = AName) then
+        AValue := Trim(Pair[1]);
+    end;
+  finally
+    Pair.Free;
+    Properties.Free;
+  end;
+end;
+
+function TopazUISvgStyleValue(ANode: TDOMElement; const AName,
+  ADefault: String): String;
+begin
+  Result := String(ANode.getAttribute(UnicodeString(AName)));
+  TopazUISvgStyle(ANode, AName, Result);
+  if Result = '' then
+    Result := ADefault;
+end;
+
+function TopazUISvgInheritedValue(ANode: TDOMElement; const AName,
+  ADefault: String): String;
+var
+  Node: TDOMNode;
+  Element: TDOMElement;
+  Value: String;
+begin
+  Node := ANode;
+  while Assigned(Node) and (Node.NodeType = ELEMENT_NODE) do begin
+    Element := TDOMElement(Node);
+    Value := String(Element.getAttribute(UnicodeString(AName)));
+    TopazUISvgStyle(Element, AName, Value);
+    if Value <> '' then
+      exit(Value);
+    Node := Node.ParentNode;
+  end;
+  Result := ADefault;
+end;
+
+function TopazUISvgReference(const AValue: String): String;
+var P, Q: SizeInt;
+begin
+  P := Pos('url(#', LowerCase(AValue));
+  if P = 0 then
+    exit('');
+  Q := Pos(')', Copy(AValue, P + 5, MaxInt));
+  if Q = 0 then
+    exit('');
+  Result := Copy(AValue, P + 5, Q - 1);
+end;
+
+function TopazUISvgFindID(ANode: TDOMElement; const AID: String): TDOMElement;
+var I: SizeInt; Child: TDOMNode;
+begin
+  Result := nil;
+  if String(ANode.getAttribute('id')) = AID then
+    exit(ANode);
+  for I := 0 to ANode.ChildNodes.Count - 1 do begin
+    Child := ANode.ChildNodes[I];
+    if Child.NodeType = ELEMENT_NODE then begin
+      Result := TopazUISvgFindID(TDOMElement(Child), AID);
+      if Assigned(Result) then
+        exit;
+    end;
+  end;
+end;
+
+function TopazUISvgOpacity(const AValue: String; ADefault: Double = 1): Double;
+begin
+  Result := Math.Max(0, Math.Min(1, TopazUISvgNumber(AValue, FloatToStr(ADefault))));
+end;
+
+function TopazUISvgScaleAlpha(AColor: TTopazUIColor; AOpacity: Double): TTopazUIColor;
+begin
+  Result := (AColor and $FFFFFF00) or Round((AColor and $FF) * AOpacity);
+end;
+
+procedure TopazUISvgTransform(var ACanvas: TTopazUIElementCanvas; const AValue: String);
+var
+  S: String;
+  I, P, Q: SizeInt;
+  Name: String;
+  Values: TStringList;
+  V: array[0..5] of Double;
+begin
+  S := AValue;
+  P := Pos('(', S);
+  while P > 0 do begin
+    Name := LowerCase(Trim(Copy(S, 1, P - 1)));
+    Delete(S, 1, P);
+    Q := Pos(')', S);
+    if Q = 0 then exit;
+    Values := TStringList.Create;
+    try
+      Values.Delimiter := ' ';
+      Values.StrictDelimiter := True;
+      Values.DelimitedText := StringReplace(Copy(S, 1, Q - 1), ',', ' ', [rfReplaceAll]);
+      for I := 0 to High(V) do
+        V[I] := 0;
+      for I := 0 to Values.Count - 1 do
+        if I <= High(V) then
+          V[I] := TopazUISvgNumber(Values[I], '0');
+      if Name = 'matrix' then
+        ACanvas.Transform(V[0], V[1], V[2], V[3], V[4], V[5])
+      else if Name = 'translate' then
+        ACanvas.Translate(V[0], V[1])
+      else if Name = 'scale' then begin
+        if Values.Count < 2 then V[1] := V[0];
+        ACanvas.ScaleBy(V[0], V[1]);
+      end else if Name = 'rotate' then begin
+        if Values.Count > 2 then begin
+          ACanvas.Translate(V[1], V[2]);
+          ACanvas.Rotate(DegToRad(V[0]));
+          ACanvas.Translate(-V[1], -V[2]);
+        end else
+          ACanvas.Rotate(DegToRad(V[0]));
+      end else if Name = 'skewx' then
+        ACanvas.Transform(1, 0, Tan(DegToRad(V[0])), 1, 0, 0)
+      else if Name = 'skewy' then
+        ACanvas.Transform(1, Tan(DegToRad(V[0])), 0, 1, 0, 0);
+    finally
+      Values.Free;
+    end;
+    Delete(S, 1, Q);
+    P := Pos('(', S);
+  end;
+end;
+
+procedure TopazUISvgText(var ACanvas: TTopazUIElementCanvas;
+  ANode: TDOMElement; const AFill, AFontFamily: String; AFontSize: Double);
+var
+  Block: TTopazUIElementTextBlock;
+  Part: TTopazUIElementText;
+  X, Y, Size, W: Double;
+begin
+  Block.Init;
+  Part.Init;
+  Part.Content := UnicodeString(ANode.TextContent);
+  Part.Color := TopazUISvgColor(AFill, '#000000');
+  Part.Visible := True;
+  Part.VerticalPosition := tpEnd;
+  Size := TopazUISvgLength(
+    TopazUISvgInheritedValue(ANode, 'font-size', FloatToStr(AFontSize)),
+    AFontSize, AFontSize);
+  if Size > 0 then
+    Part.Font.Size := Size;
+  Part.Font.Name := UnicodeString(
+    TopazUISvgInheritedValue(ANode, 'font-family', AFontFamily));
+  Block.AddText(Part);
+  X := TopazUISvgLength(TopazUISvgInheritedValue(ANode, 'x', '0'),
+    ACanvas.Width, Size);
+  Y := TopazUISvgLength(TopazUISvgInheritedValue(ANode, 'y', '0'),
+    ACanvas.Height, Size);
+  X += TopazUISvgNumber(String(ANode.getAttribute('dx')), '0');
+  Y += TopazUISvgNumber(String(ANode.getAttribute('dy')), '0');
+  W := Math.Max(Size, TopazUIMeasureText(Block, 0).X);
+  ACanvas.DrawText(Block, TTopazUIRect.Bounds(X, Y - Size * 1.25, W + 2, Size * 1.5));
+end;
+
+procedure TopazUISvgLineStyle(var ACanvas: TTopazUIElementCanvas;
+  ANode: TDOMElement; AWidth: Double);
+var
+  Cap, Join: Byte;
+  S: String;
+  Tokens: TStringArray;
+  Dashes: array of Single;
+  I: SizeInt;
+begin
+  S := TopazUISvgInheritedValue(ANode, 'stroke-linecap', 'butt');
+  if S = 'round' then Cap := 2
+  else if S = 'square' then Cap := 1
+  else Cap := 0;
+  S := TopazUISvgInheritedValue(ANode, 'stroke-linejoin', 'miter');
+  if S = 'round' then Join := 2
+  else if S = 'bevel' then Join := 1
+  else Join := 0;
+  S := TopazUISvgInheritedValue(ANode, 'stroke-dasharray', 'none');
+  if S <> 'none' then begin
+    Tokens := TopazUISvgTokens(S);
+    SetLength(Dashes, Length(Tokens));
+    for I := 0 to High(Tokens) do
+      Dashes[I] := Math.Max(0, TopazUISvgNumber(Tokens[I], '0'));
+  end;
+  ACanvas.SetStrokeStyle(Cap, Join, Dashes);
+end;
+
+function TopazUISvgTokens(const AData: String): TStringArray;
+var
+  I: SizeInt;
+  C: Char;
+  Token: String;
+
+  procedure AddToken;
+  begin
+    Token := Trim(Token);
+    if Token <> '' then begin
+      SetLength(Result, Length(Result) + 1);
+      Result[High(Result)] := Token;
+      Token := '';
+    end;
+  end;
+begin
+  Result := nil;
+  Token := '';
+  I := 1;
+  while I <= Length(AData) do begin
+    C := AData[I];
+    if C in [' ', #9, #10, #13, ','] then
+      AddToken
+    else if C in ['A'..'Z', 'a'..'z'] then begin
+      AddToken;
+      Token := C;
+      AddToken;
+    end else if (C in ['+', '-']) and (Token <> '') and
+      (UpCase(Token[Length(Token)]) <> 'E') then begin
+      AddToken;
+      Token := C;
+    end else
+      Token += C;
+    Inc(I);
+  end;
+  AddToken;
+end;
+
+function TopazUISvgNext(const ATokens: TStringArray; var AIndex: SizeInt): Double;
+begin
+  if AIndex >= Length(ATokens) then
+    exit(0);
+  Result := TopazUISvgNumber(ATokens[AIndex], '0');
+  Inc(AIndex);
+end;
+
+procedure TopazUISvgAddArc(var ACanvas: TTopazUIElementCanvas;
+  AX1, AY1, AX2, AY2, ARX, ARY, ARotation: Double; ALarge, ASweep: Boolean);
+var
+  CosP, SinP, DX, DY, XP, YP, Lambda, RX2, RY2, Numerator, Denominator,
+  Coef, CXP, CYP, CX, CY, StartAngle, EndAngle, Delta, Segment, K,
+  A0, A1, X0, Y0, XE, YE: Double;
+  I, Count: Integer;
+
+  function MapX(AAngle: Double): Double;
+  begin
+    Result := CX + CosP * ARX * Cos(AAngle) - SinP * ARY * Sin(AAngle);
+  end;
+
+  function MapY(AAngle: Double): Double;
+  begin
+    Result := CY + SinP * ARX * Cos(AAngle) + CosP * ARY * Sin(AAngle);
+  end;
+
+  function DerivativeX(AAngle: Double): Double;
+  begin
+    Result := -CosP * ARX * Sin(AAngle) - SinP * ARY * Cos(AAngle);
+  end;
+
+  function DerivativeY(AAngle: Double): Double;
+  begin
+    Result := -SinP * ARX * Sin(AAngle) + CosP * ARY * Cos(AAngle);
+  end;
+begin
+  ARX := Abs(ARX);
+  ARY := Abs(ARY);
+  if (ARX = 0) or (ARY = 0) then begin
+    ACanvas.LineTo(AX2, AY2);
+    exit;
+  end;
+  CosP := Cos(DegToRad(ARotation));
+  SinP := Sin(DegToRad(ARotation));
+  DX := (AX1 - AX2) / 2;
+  DY := (AY1 - AY2) / 2;
+  XP := CosP * DX + SinP * DY;
+  YP := -SinP * DX + CosP * DY;
+  RX2 := ARX * ARX;
+  RY2 := ARY * ARY;
+  Lambda := XP * XP / RX2 + YP * YP / RY2;
+  if Lambda > 1 then begin
+    Lambda := Sqrt(Lambda);
+    ARX *= Lambda;
+    ARY *= Lambda;
+    RX2 := ARX * ARX;
+    RY2 := ARY * ARY;
+  end;
+  Numerator := RX2 * RY2 - RX2 * YP * YP - RY2 * XP * XP;
+  Denominator := RX2 * YP * YP + RY2 * XP * XP;
+  if Denominator = 0 then begin
+    ACanvas.LineTo(AX2, AY2);
+    exit;
+  end;
+  Coef := Sqrt(Math.Max(0, Numerator / Denominator));
+  if ALarge = ASweep then
+    Coef := -Coef;
+  CXP := Coef * ARX * YP / ARY;
+  CYP := -Coef * ARY * XP / ARX;
+  CX := CosP * CXP - SinP * CYP + (AX1 + AX2) / 2;
+  CY := SinP * CXP + CosP * CYP + (AY1 + AY2) / 2;
+  StartAngle := ArcTan2((YP - CYP) / ARY, (XP - CXP) / ARX);
+  EndAngle := ArcTan2((-YP - CYP) / ARY, (-XP - CXP) / ARX);
+  Delta := EndAngle - StartAngle;
+  if ASweep and (Delta < 0) then
+    Delta += 2 * Pi
+  else if (not ASweep) and (Delta > 0) then
+    Delta -= 2 * Pi;
+  Count := Math.Max(1, Ceil(Abs(Delta) / (Pi / 2)));
+  Segment := Delta / Count;
+  A0 := StartAngle;
+  X0 := MapX(A0);
+  Y0 := MapY(A0);
+  if (Abs(X0 - AX1) > 0.001) or (Abs(Y0 - AY1) > 0.001) then
+    ACanvas.LineTo(X0, Y0);
+  for I := 1 to Count do begin
+    A1 := StartAngle + Segment * I;
+    K := 4 / 3 * Tan((A1 - A0) / 4);
+    XE := MapX(A1);
+    YE := MapY(A1);
+    ACanvas.CurveTo(X0 + K * DerivativeX(A0), Y0 + K * DerivativeY(A0),
+      XE - K * DerivativeX(A1), YE - K * DerivativeY(A1), XE, YE);
+    A0 := A1;
+    X0 := XE;
+    Y0 := YE;
+  end;
+end;
+
+procedure TopazUISvgPath(var ACanvas: TTopazUIElementCanvas; const AData: String);
+var
+  Tokens: TStringArray;
+  I: SizeInt;
+  Command, Previous: Char;
+  X, Y, X1, Y1, X2, Y2, StartX, StartY, RX, RY, Rotation: Double;
+  Relative, Large, Sweep: Boolean;
+begin
+  Tokens := TopazUISvgTokens(AData);
+  ACanvas.BeginPath;
+  I := 0;
+  X := 0; Y := 0; StartX := 0; StartY := 0;
+  X1 := 0; Y1 := 0; X2 := 0; Y2 := 0;
+  Command := #0;
+  Previous := #0;
+  while I < Length(Tokens) do begin
+    if (Length(Tokens[I]) = 1) and (Tokens[I][1] in
+      ['M', 'm', 'L', 'l', 'H', 'h', 'V', 'v', 'C', 'c', 'S', 's',
+       'Q', 'q', 'T', 't', 'A', 'a', 'Z', 'z']) then begin
+      Command := Tokens[I][1];
+      Inc(I);
+      if Command in ['Z', 'z'] then begin
+        ACanvas.ClosePath;
+        X := StartX;
+        Y := StartY;
+        Previous := Command;
+        continue;
+      end;
+    end;
+    if Command = #0 then
+      break;
+    Relative := Command in ['a'..'z'];
+    case UpCase(Command) of
+      'M': begin
+        X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        ACanvas.MoveTo(X, Y);
+        StartX := X;
+        StartY := Y;
+        if Relative then
+          Command := 'l'
+        else
+          Command := 'L';
+      end;
+      'L': begin
+        X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        ACanvas.LineTo(X, Y);
+      end;
+      'H': begin
+        X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        ACanvas.LineTo(X, Y);
+      end;
+      'V': begin
+        Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        ACanvas.LineTo(X, Y);
+      end;
+      'C': begin
+        X1 := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y1 := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        X2 := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y2 := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        ACanvas.CurveTo(X1, Y1, X2, Y2, X, Y);
+      end;
+      'S': begin
+        if Previous in ['C', 'S', 'c', 's'] then begin
+          X1 := 2 * X - X2;
+          Y1 := 2 * Y - Y2;
+        end else begin
+          X1 := X;
+          Y1 := Y;
+        end;
+        X2 := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y2 := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        ACanvas.CurveTo(X1, Y1, X2, Y2, X, Y);
+      end;
+      'Q': begin
+        X1 := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y1 := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        ACanvas.QuadTo(X1, Y1, X, Y);
+      end;
+      'T': begin
+        if Previous in ['Q', 'T', 'q', 't'] then begin
+          X1 := 2 * X - X1;
+          Y1 := 2 * Y - Y1;
+        end else begin
+          X1 := X;
+          Y1 := Y;
+        end;
+        X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        ACanvas.QuadTo(X1, Y1, X, Y);
+      end;
+      'A': begin
+        RX := TopazUISvgNext(Tokens, I);
+        RY := TopazUISvgNext(Tokens, I);
+        Rotation := TopazUISvgNext(Tokens, I);
+        Large := TopazUISvgNext(Tokens, I) <> 0;
+        Sweep := TopazUISvgNext(Tokens, I) <> 0;
+        X2 := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
+        Y2 := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
+        TopazUISvgAddArc(ACanvas, X, Y, X2, Y2, RX, RY, Rotation, Large, Sweep);
+        X := X2;
+        Y := Y2;
+      end;
+    end;
+    Previous := Command;
+  end;
+end;
+
+procedure TopazUISvgPoints(var ACanvas: TTopazUIElementCanvas;
+  const APoints: String; AClose: Boolean);
+var
+  Tokens: TStringArray;
+  I: SizeInt;
+begin
+  Tokens := TopazUISvgTokens(APoints);
+  if Length(Tokens) < 2 then
+    exit;
+  ACanvas.BeginPath;
+  ACanvas.MoveTo(TopazUISvgNumber(Tokens[0], '0'),
+    TopazUISvgNumber(Tokens[1], '0'));
+  I := 2;
+  while I + 1 < Length(Tokens) do begin
+    ACanvas.LineTo(TopazUISvgNumber(Tokens[I], '0'),
+      TopazUISvgNumber(Tokens[I + 1], '0'));
+    Inc(I, 2);
+  end;
+  if AClose then
+    ACanvas.ClosePath;
+end;
+
+procedure TopazUIDrawSvgNode(var ACanvas: TTopazUIElementCanvas;
+  ARoot, ANode: TDOMElement; const AFill, AStroke, AFontFamily, AColor: String;
+  AStrokeWidth, AOpacity, AViewportWidth, AViewportHeight,
+  AFontSize: Double; AVisible: Boolean = True); forward;
+
+function TopazUISvgLength(const AValue: String; ARelative,
+  AFontSize: Double): Double;
+var S, UnitName: String; Value: Double;
+begin
+  S := LowerCase(Trim(AValue));
+  if S = '' then
+    exit(0);
+  if Pos('%', S) > 0 then
+    exit(TopazUISvgNumber(Copy(S, 1, Pos('%', S) - 1), '0') * ARelative / 100);
+  if (Length(S) > 2) and (Copy(S, Length(S) - 2, 3) = 'rem') then begin
+    Value := TopazUISvgNumber(Copy(S, 1, Length(S) - 3), '0');
+    exit(Value * 12);
+  end;
+  if Length(S) > 1 then
+    UnitName := Copy(S, Length(S) - 1, 2)
+  else
+    UnitName := '';
+  case UnitName of
+    'px': exit(TopazUISvgNumber(Copy(S, 1, Length(S) - 2), '0'));
+    'em': exit(TopazUISvgNumber(Copy(S, 1, Length(S) - 2), '0') * AFontSize);
+    'ex': exit(TopazUISvgNumber(Copy(S, 1, Length(S) - 2), '0') * AFontSize / 2);
+  end;
+  Result := TopazUISvgNumber(S, '0');
+end;
+
+function TopazUISvgBrush(ARoot: TDOMElement; const APaint: String;
+  AOpacity: Double; out ABrush: TTopazUIElementShapeBrush): Boolean;
+var
+  ID, Name: String;
+  Def, Stop: TDOMElement;
+  Child: TDOMNode;
+  I: SizeInt;
+  Position: Double;
+  Color: TTopazUIColor;
+begin
+  ID := TopazUISvgReference(APaint);
+  if ID = '' then begin
+    ABrush.SetSolid(TopazUISvgScaleAlpha(
+      TopazUISvgColor(APaint, '#000000'), AOpacity));
+    exit(APaint <> 'none');
+  end;
+  Def := TopazUISvgFindID(ARoot, ID);
+  if not Assigned(Def) then
+    exit(False);
+  Name := LowerCase(String(Def.TagName));
+  if (Name <> 'lineargradient') and (Name <> 'radialgradient') then
+    exit(False);
+  ABrush.Init;
+  ABrush.Kind := bkGradient;
+  ABrush.Radial := Name = 'radialgradient';
+  if ABrush.Radial then
+    ABrush.Angle := 0
+  else
+    ABrush.Angle := RadToDeg(ArcTan2(
+      TopazUISvgNumber(String(Def.getAttribute('y2')), '0') -
+      TopazUISvgNumber(String(Def.getAttribute('y1')), '0'),
+      TopazUISvgNumber(String(Def.getAttribute('x2')), '1') -
+      TopazUISvgNumber(String(Def.getAttribute('x1')), '0')));
+  for I := 0 to Def.ChildNodes.Count - 1 do begin
+    Child := Def.ChildNodes[I];
+    if (Child.NodeType <> ELEMENT_NODE) or
+      (LowerCase(String(TDOMElement(Child).TagName)) <> 'stop') then
+      continue;
+    Stop := TDOMElement(Child);
+    Position := TopazUISvgNumber(String(Stop.getAttribute('offset')), '0');
+    if Pos('%', String(Stop.getAttribute('offset'))) > 0 then
+      Position /= 100;
+    Color := TopazUISvgColor(TopazUISvgStyleValue(Stop, 'stop-color', '#000000'), '#000000');
+    Color := TopazUISvgScaleAlpha(Color,
+      TopazUISvgOpacity(TopazUISvgStyleValue(Stop, 'stop-opacity', '1')) *
+      AOpacity);
+    ABrush.AddStop(Position, Color);
+  end;
+  Result := ABrush.StopCount > 0;
+end;
+
+procedure TopazUISvgShapePath(var ACanvas: TTopazUIElementCanvas;
+  ANode: TDOMElement);
+var
+  Name: String;
+  X, Y, W, H, K: Double;
+begin
+  Name := LowerCase(String(ANode.TagName));
+  ACanvas.BeginPath;
+  if Name = 'path' then
+    TopazUISvgPath(ACanvas, String(ANode.getAttribute('d')))
+  else if (Name = 'polygon') or (Name = 'polyline') then
+    TopazUISvgPoints(ACanvas, String(ANode.getAttribute('points')), Name = 'polygon')
+  else if Name = 'rect' then begin
+    X := TopazUISvgNumber(String(ANode.getAttribute('x')), '0');
+    Y := TopazUISvgNumber(String(ANode.getAttribute('y')), '0');
+    W := TopazUISvgNumber(String(ANode.getAttribute('width')), '0');
+    H := TopazUISvgNumber(String(ANode.getAttribute('height')), '0');
+    ACanvas.MoveTo(X, Y);
+    ACanvas.LineTo(X + W, Y);
+    ACanvas.LineTo(X + W, Y + H);
+    ACanvas.LineTo(X, Y + H);
+    ACanvas.ClosePath;
+  end else if (Name = 'circle') or (Name = 'ellipse') then begin
+    X := TopazUISvgNumber(String(ANode.getAttribute('cx')), '0');
+    Y := TopazUISvgNumber(String(ANode.getAttribute('cy')), '0');
+    if Name = 'circle' then begin
+      W := TopazUISvgNumber(String(ANode.getAttribute('r')), '0');
+      H := W;
+    end else begin
+      W := TopazUISvgNumber(String(ANode.getAttribute('rx')), '0');
+      H := TopazUISvgNumber(String(ANode.getAttribute('ry')), '0');
+    end;
+    K := 0.5522847498;
+    ACanvas.MoveTo(X + W, Y);
+    ACanvas.CurveTo(X + W, Y + K * H, X + K * W, Y + H, X, Y + H);
+    ACanvas.CurveTo(X - K * W, Y + H, X - W, Y + K * H, X - W, Y);
+    ACanvas.CurveTo(X - W, Y - K * H, X - K * W, Y - H, X, Y - H);
+    ACanvas.CurveTo(X + K * W, Y - H, X + W, Y - K * H, X + W, Y);
+    ACanvas.ClosePath;
+  end;
+end;
+
+procedure TopazUISvgPatternPaint(var ACanvas: TTopazUIElementCanvas;
+  ARoot, ANode, APattern: TDOMElement; AOpacity, AFontSize: Double;
+  AFill, AStroke, AFontFamily, AColor: String);
+var
+  Tile: Pointer;
+  Bounds: TTopazUIRect;
+  W, H, X, Y: Double;
+  I: SizeInt;
+  Child: TDOMNode;
+begin
+  W := TopazUISvgLength(String(APattern.getAttribute('width')),
+    ACanvas.Width, AFontSize);
+  H := TopazUISvgLength(String(APattern.getAttribute('height')),
+    ACanvas.Height, AFontSize);
+  if (W <= 0) or (H <= 0) then
+    exit;
+  Tile := TopazUICreateImage(Ceil(W), Ceil(H));
+  try
+    for I := 0 to APattern.ChildNodes.Count - 1 do begin
+      Child := APattern.ChildNodes[I];
+      if Child.NodeType = ELEMENT_NODE then
+        TopazUIDrawSvgNode(TopazUIImageCanvas(Tile)^, ARoot,
+          TDOMElement(Child),
+          TopazUISvgInheritedValue(APattern, 'fill', '#000000'),
+          TopazUISvgInheritedValue(APattern, 'stroke', 'none'),
+          AFontFamily, AColor, 1,
+          AOpacity, W, H, AFontSize);
+    end;
+    TopazUISvgShapePath(ACanvas, ANode);
+    if Length(ACanvas.Path) = 0 then
+      exit;
+    Bounds := CanvasPathBounds(ACanvas);
+    ACanvas.Save;
+    ACanvas.ClipPath;
+    TopazUIImageFlush(Tile);
+    X := Floor(Bounds.Left / W) * W;
+    while X < Bounds.Right do begin
+      Y := Floor(Bounds.Top / H) * H;
+      while Y < Bounds.Bottom do begin
+        ACanvas.DrawImage(Tile, TTopazUIRect.Bounds(X, Y, W, H), 1);
+        Y += H;
+      end;
+      X += W;
+    end;
+    ACanvas.Restore;
+  finally
+    TopazUIFreeImage(Tile);
+  end;
+end;
+
+procedure TopazUISvgClipNode(var ACanvas: TTopazUIElementCanvas;
+  ARoot, ANode: TDOMElement);
+var
+  Name: String;
+  X, Y, W, H, R: Double;
+  I: SizeInt;
+  Child: TDOMNode;
+begin
+  Name := LowerCase(String(ANode.TagName));
+  if Name = 'path' then begin
+    TopazUISvgPath(ACanvas, String(ANode.getAttribute('d')));
+    ACanvas.ClipPath;
+  end else if Name = 'rect' then begin
+    X := TopazUISvgLength(String(ANode.getAttribute('x')), ACanvas.Width, 12);
+    Y := TopazUISvgLength(String(ANode.getAttribute('y')), ACanvas.Height, 12);
+    W := TopazUISvgLength(String(ANode.getAttribute('width')), ACanvas.Width, 12);
+    H := TopazUISvgLength(String(ANode.getAttribute('height')), ACanvas.Height, 12);
+    R := TopazUISvgLength(String(ANode.getAttribute('rx')),
+      Math.Min(ACanvas.Width, ACanvas.Height), 12);
+    if R > 0 then
+      ACanvas.ClipRoundRect(TTopazUIRect.Bounds(X, Y, W, H), R)
+    else
+      ACanvas.ClipRect(TTopazUIRect.Bounds(X, Y, W, H));
+  end else if (Name = 'polygon') or (Name = 'polyline') then begin
+    TopazUISvgPoints(ACanvas, String(ANode.getAttribute('points')), True);
+    ACanvas.ClipPath;
+  end else if (Name = 'circle') or (Name = 'ellipse') then begin
+    X := TopazUISvgNumber(String(ANode.getAttribute('cx')), '0');
+    Y := TopazUISvgNumber(String(ANode.getAttribute('cy')), '0');
+    if Name = 'circle' then begin
+      R := TopazUISvgNumber(String(ANode.getAttribute('r')), '0');
+      W := R; H := R;
+    end else begin
+      W := TopazUISvgNumber(String(ANode.getAttribute('rx')), '0');
+      H := TopazUISvgNumber(String(ANode.getAttribute('ry')), '0');
+    end;
+    ACanvas.BeginPath;
+    ACanvas.MoveTo(X + W, Y);
+    ACanvas.ArcTo(X, Y, W, 0, Pi / 2);
+    ACanvas.ArcTo(X, Y, W, Pi / 2, Pi);
+    ACanvas.ArcTo(X, Y, W, Pi, 3 * Pi / 2);
+    ACanvas.ArcTo(X, Y, W, 3 * Pi / 2, 2 * Pi);
+    ACanvas.ClosePath;
+    ACanvas.ClipPath;
+  end;
+  for I := 0 to ANode.ChildNodes.Count - 1 do begin
+    Child := ANode.ChildNodes[I];
+    if Child.NodeType = ELEMENT_NODE then
+      TopazUISvgClipNode(ACanvas, ARoot, TDOMElement(Child));
+  end;
+end;
+
+procedure TopazUISvgFilter(var ACanvas: TTopazUIElementCanvas;
+  AFilter: TDOMElement);
+var
+  I: SizeInt;
+  Child: TDOMNode;
+  Name, ColorText: String;
+  Blur, DX, DY, Opacity: Double;
+  Color: TTopazUIColor;
+begin
+  Blur := 0; DX := 0; DY := 0; Opacity := 0.35;
+  Color := $00000066;
+  for I := 0 to AFilter.ChildNodes.Count - 1 do begin
+    Child := AFilter.ChildNodes[I];
+    if Child.NodeType <> ELEMENT_NODE then
+      continue;
+    Name := LowerCase(String(TDOMElement(Child).TagName));
+    if Name = 'fegaussianblur' then
+      Blur := TopazUISvgLength(String(TDOMElement(Child).getAttribute('stddeviation')),
+        Math.Max(ACanvas.Width, ACanvas.Height), 12);
+    if Name = 'fedropshadow' then begin
+      Blur := TopazUISvgLength(String(TDOMElement(Child).getAttribute('stddeviation')),
+        Math.Max(ACanvas.Width, ACanvas.Height), 12);
+      DX := TopazUISvgNumber(String(TDOMElement(Child).getAttribute('dx')), '0');
+      DY := TopazUISvgNumber(String(TDOMElement(Child).getAttribute('dy')), '0');
+      ColorText := String(TDOMElement(Child).getAttribute('flood-color'));
+      if ColorText = '' then ColorText := '#000000';
+      Opacity := TopazUISvgOpacity(
+        String(TDOMElement(Child).getAttribute('flood-opacity')), 0.35);
+      Color := TopazUISvgScaleAlpha(TopazUISvgColor(ColorText, '#000000'), Opacity);
+    end;
+    if Name = 'feoffset' then begin
+      DX := TopazUISvgNumber(String(TDOMElement(Child).getAttribute('dx')), '0');
+      DY := TopazUISvgNumber(String(TDOMElement(Child).getAttribute('dy')), '0');
+    end;
+  end;
+  if (Blur > 0) or (DX <> 0) or (DY <> 0) then
+    ACanvas.SetShadow(Color, Blur, DX, DY);
+end;
+
+procedure TopazUISvgApplyMask(var ACanvas: TTopazUIElementCanvas;
+  ARoot, AMask: TDOMElement; AViewportWidth, AViewportHeight,
+  AOpacity, AFontSize: Double; const AFontFamily, AColor: String);
+var
+  Mask: Pointer;
+  Child: TDOMNode;
+  I: SizeInt;
+begin
+  Mask := TopazUICreateImage(Ceil(AViewportWidth), Ceil(AViewportHeight));
+  try
+    for I := 0 to AMask.ChildNodes.Count - 1 do begin
+      Child := AMask.ChildNodes[I];
+      if Child.NodeType = ELEMENT_NODE then
+        TopazUIDrawSvgNode(TopazUIImageCanvas(Mask)^, ARoot,
+          TDOMElement(Child), '#FFFFFFFF', 'none', AFontFamily, AColor,
+          0, AOpacity, AViewportWidth, AViewportHeight, AFontSize);
+    end;
+    TopazUIImageFlush(Mask);
+    ACanvas.ClipMask(Mask, TTopazUIRect.Bounds(0, 0,
+      AViewportWidth, AViewportHeight));
+  finally
+    TopazUIFreeImage(Mask);
+  end;
+end;
+
+procedure TopazUIDrawSvgNode(var ACanvas: TTopazUIElementCanvas;
+  ARoot, ANode: TDOMElement; const AFill, AStroke, AFontFamily, AColor: String;
+  AStrokeWidth, AOpacity, AViewportWidth, AViewportHeight,
+  AFontSize: Double; AVisible: Boolean);
+var
+  I: SizeInt;
+  Child: TDOMNode;
+  Target: TDOMElement;
+  Name, Fill, Stroke, WidthText, Reference, Transform, Clip, Mask, Filter: String;
+  X, Y, W, H, X2, Y2, Radius, Width: Double;
+  Opacity, DrawOpacity, FillOpacity, StrokeOpacity, FontSize: Double;
+  SymbolW, SymbolH: Double;
+  SymbolParts: TStringList;
+  Brush: TTopazUIElementShapeBrush;
+begin
+  Name := LowerCase(String(ANode.TagName));
+  if LowerCase(TopazUISvgStyleValue(ANode, 'display', '')) = 'none' then
+    exit;
+  Reference := TopazUISvgStyleValue(ANode, 'visibility', '');
+  if Reference <> '' then
+    AVisible := LowerCase(Reference) = 'visible';
+  if (Name = 'defs') or (Name = 'lineargradient') or
+    (Name = 'radialgradient') or (Name = 'pattern') or
+    (Name = 'clippath') or (Name = 'mask') or (Name = 'filter') then
+    exit;
+  Fill := AFill;
+  if ANode.hasAttribute('fill') then
+    Fill := String(ANode.getAttribute('fill'));
+  Stroke := AStroke;
+  if ANode.hasAttribute('stroke') then
+    Stroke := String(ANode.getAttribute('stroke'));
+  TopazUISvgStyle(ANode, 'fill', Fill);
+  TopazUISvgStyle(ANode, 'stroke', Stroke);
+  if LowerCase(Fill) = 'currentcolor' then
+    Fill := AColor;
+  if LowerCase(Stroke) = 'currentcolor' then
+    Stroke := AColor;
+  if (Fill = '') and (Name <> 'svg') then
+    Fill := '#000000';
+  if (Fill = '') and (Name = 'svg') then
+    Fill := '#000000';
+  WidthText := String(ANode.getAttribute('stroke-width'));
+  if WidthText = '' then
+    WidthText := FloatToStr(AStrokeWidth);
+  TopazUISvgStyle(ANode, 'stroke-width', WidthText);
+  Opacity := AOpacity * TopazUISvgOpacity(
+    TopazUISvgStyleValue(ANode, 'opacity', '1'));
+  if AVisible then
+    DrawOpacity := Opacity
+  else
+    DrawOpacity := 0;
+  FontSize := TopazUISvgLength(
+    TopazUISvgInheritedValue(ANode, 'font-size', FloatToStr(AFontSize)),
+    AFontSize, AFontSize);
+  if FontSize <= 0 then
+    FontSize := AFontSize;
+  Width := TopazUISvgLength(WidthText,
+    Math.Min(AViewportWidth, AViewportHeight), FontSize);
+  FillOpacity := TopazUISvgOpacity(
+    TopazUISvgInheritedValue(ANode, 'fill-opacity', '1'));
+  StrokeOpacity := TopazUISvgOpacity(
+    TopazUISvgInheritedValue(ANode, 'stroke-opacity', '1'));
+  Transform := String(ANode.getAttribute('transform'));
+  Clip := TopazUISvgStyleValue(ANode, 'clip-path', '');
+  Mask := TopazUISvgStyleValue(ANode, 'mask', '');
+  Filter := TopazUISvgStyleValue(ANode, 'filter', '');
+
+  ACanvas.Save;
+  if DrawOpacity < 1 then
+    ACanvas.SetOpacity(DrawOpacity);
+  if Transform <> '' then
+    TopazUISvgTransform(ACanvas, Transform);
+  Reference := TopazUISvgReference(Clip);
+  if Reference <> '' then begin
+    Target := TopazUISvgFindID(ARoot, Reference);
+    if Assigned(Target) then
+      TopazUISvgClipNode(ACanvas, ARoot, Target);
+  end;
+  Reference := TopazUISvgReference(Mask);
+  if Reference <> '' then begin
+    Target := TopazUISvgFindID(ARoot, Reference);
+    if Assigned(Target) then
+      TopazUISvgApplyMask(ACanvas, ARoot, Target,
+        AViewportWidth, AViewportHeight, Opacity, FontSize,
+        AFontFamily, AColor);
+  end;
+  Reference := TopazUISvgReference(Filter);
+  if Reference <> '' then begin
+    Target := TopazUISvgFindID(ARoot, Reference);
+    if Assigned(Target) then
+      TopazUISvgFilter(ACanvas, Target);
+  end;
+
+  if (Name = 'use') or (Name = 'symbol') then begin
+    Reference := String(ANode.getAttribute('href'));
+    if Reference = '' then
+      Reference := String(ANode.getAttribute('xlink:href'));
+    if (Reference <> '') and (Reference[1] = '#') then begin
+      Target := TopazUISvgFindID(ARoot, Copy(Reference, 2, MaxInt));
+      if Assigned(Target) then begin
+        X := TopazUISvgLength(String(ANode.getAttribute('x')),
+          AViewportWidth, FontSize);
+        Y := TopazUISvgLength(String(ANode.getAttribute('y')),
+          AViewportHeight, FontSize);
+        if (X <> 0) or (Y <> 0) then
+          ACanvas.Translate(X, Y);
+        if LowerCase(String(Target.TagName)) = 'symbol' then begin
+          Reference := String(Target.getAttribute('viewBox'));
+          if Reference <> '' then begin
+            W := TopazUISvgLength(String(ANode.getAttribute('width')), AViewportWidth, FontSize);
+            H := TopazUISvgLength(String(ANode.getAttribute('height')), AViewportHeight, FontSize);
+            SymbolParts := TStringList.Create;
+            try
+              SymbolParts.Delimiter := ' ';
+              SymbolParts.DelimitedText := StringReplace(Reference, ',', ' ', [rfReplaceAll]);
+              if SymbolParts.Count >= 4 then begin
+                SymbolW := TopazUISvgNumber(SymbolParts[2], '1');
+                SymbolH := TopazUISvgNumber(SymbolParts[3], '1');
+                if (W > 0) and (H > 0) then
+                  ACanvas.ScaleBy(W / SymbolW, H / SymbolH);
+              end;
+            finally
+              SymbolParts.Free;
+            end;
+          end;
+        end;
+        for I := 0 to Target.ChildNodes.Count - 1 do begin
+          Child := Target.ChildNodes[I];
+          if Child.NodeType = ELEMENT_NODE then
+            TopazUIDrawSvgNode(ACanvas, ARoot, TDOMElement(Child),
+              Fill, Stroke, TopazUISvgStyleValue(ANode, 'font-family', AFontFamily),
+              TopazUISvgStyleValue(ANode, 'color', AColor), Width, Opacity,
+              AViewportWidth, AViewportHeight, FontSize, AVisible);
+        end;
+      end;
+    end;
+    ACanvas.Restore;
+    exit;
+  end;
+
+  if Name = 'rect' then begin
+    X := TopazUISvgLength(String(ANode.getAttribute('x')),
+      AViewportWidth, FontSize);
+    Y := TopazUISvgLength(String(ANode.getAttribute('y')),
+      AViewportHeight, FontSize);
+    W := TopazUISvgLength(String(ANode.getAttribute('width')),
+      AViewportWidth, FontSize);
+    H := TopazUISvgLength(String(ANode.getAttribute('height')),
+      AViewportHeight, FontSize);
+    Radius := TopazUISvgLength(String(ANode.getAttribute('rx')),
+      Math.Min(AViewportWidth, AViewportHeight), FontSize);
+    if Fill <> 'none' then begin
+      Reference := TopazUISvgReference(Fill);
+      Target := TopazUISvgFindID(ARoot, Reference);
+      if Assigned(Target) and
+        (LowerCase(String(Target.TagName)) = 'pattern') then
+        TopazUISvgPatternPaint(ACanvas, ARoot, ANode, Target, Opacity,
+          FontSize, Fill, Stroke, AFontFamily, AColor)
+      else if TopazUISvgBrush(ARoot, Fill, FillOpacity, Brush) then begin
+        if Radius > 0 then
+          ACanvas.FillRoundRect(TTopazUIRect.Bounds(X, Y, W, H), Radius, Brush)
+        else
+          ACanvas.FillRect(TTopazUIRect.Bounds(X, Y, W, H), Brush);
+      end;
+    end;
+    if (Stroke <> '') and (Stroke <> 'none') and (Width > 0) then begin
+      TopazUISvgLineStyle(ACanvas, ANode, Width);
+      ACanvas.StrokeRect(TTopazUIRect.Bounds(X, Y, W, H),
+        TopazUISvgScaleAlpha(TopazUISvgColor(Stroke, ''), StrokeOpacity), Width);
+    end;
+  end else if (Name = 'circle') or (Name = 'ellipse') then begin
+    X := TopazUISvgLength(String(ANode.getAttribute('cx')),
+      AViewportWidth, FontSize);
+    Y := TopazUISvgLength(String(ANode.getAttribute('cy')),
+      AViewportHeight, FontSize);
+    if Name = 'circle' then begin
+      Radius := TopazUISvgLength(String(ANode.getAttribute('r')),
+        Math.Min(AViewportWidth, AViewportHeight), FontSize);
+      W := Radius; H := Radius;
+    end else begin
+      W := TopazUISvgLength(String(ANode.getAttribute('rx')),
+        AViewportWidth, FontSize);
+      H := TopazUISvgLength(String(ANode.getAttribute('ry')),
+        AViewportHeight, FontSize);
+    end;
+    if Fill <> 'none' then begin
+      Reference := TopazUISvgReference(Fill);
+      Target := TopazUISvgFindID(ARoot, Reference);
+      if Assigned(Target) and
+        (LowerCase(String(Target.TagName)) = 'pattern') then
+        TopazUISvgPatternPaint(ACanvas, ARoot, ANode, Target, Opacity,
+          FontSize, Fill, Stroke, AFontFamily, AColor)
+      else if TopazUISvgBrush(ARoot, Fill, FillOpacity, Brush) then
+        ACanvas.FillEllipse(TTopazUIRect.Bounds(X - W, Y - H, W * 2, H * 2), Brush);
+    end;
+    if (Stroke <> '') and (Stroke <> 'none') and (Width > 0) then begin
+      TopazUISvgLineStyle(ACanvas, ANode, Width);
+      ACanvas.StrokeEllipse(TTopazUIRect.Bounds(X - W, Y - H, W * 2, H * 2),
+        TopazUISvgScaleAlpha(TopazUISvgColor(Stroke, ''), StrokeOpacity), Width);
+    end;
+  end else if Name = 'line' then begin
+    X := TopazUISvgLength(String(ANode.getAttribute('x1')),
+      AViewportWidth, FontSize);
+    Y := TopazUISvgLength(String(ANode.getAttribute('y1')),
+      AViewportHeight, FontSize);
+    X2 := TopazUISvgLength(String(ANode.getAttribute('x2')),
+      AViewportWidth, FontSize);
+    Y2 := TopazUISvgLength(String(ANode.getAttribute('y2')),
+      AViewportHeight, FontSize);
+    if (Stroke <> '') and (Stroke <> 'none') then begin
+      TopazUISvgLineStyle(ACanvas, ANode, Width);
+      ACanvas.DrawLine(X, Y, X2, Y2,
+        TopazUISvgScaleAlpha(TopazUISvgColor(Stroke, '#000000'), StrokeOpacity), Width);
+    end;
+  end else if (Name = 'path') or (Name = 'polyline') or (Name = 'polygon') then begin
+    if Name = 'path' then
+      TopazUISvgPath(ACanvas, String(ANode.getAttribute('d')))
+    else
+      TopazUISvgPoints(ACanvas, String(ANode.getAttribute('points')), Name = 'polygon');
+    if Fill <> 'none' then begin
+      Reference := TopazUISvgReference(Fill);
+      Target := TopazUISvgFindID(ARoot, Reference);
+      if Assigned(Target) and
+        (LowerCase(String(Target.TagName)) = 'pattern') then
+        TopazUISvgPatternPaint(ACanvas, ARoot, ANode, Target, Opacity,
+          FontSize, Fill, Stroke, AFontFamily, AColor)
+      else if TopazUISvgBrush(ARoot, Fill, FillOpacity, Brush) then
+        ACanvas.FillPath(Brush);
+    end;
+    if (Stroke <> '') and (Stroke <> 'none') and (Width > 0) then begin
+      TopazUISvgLineStyle(ACanvas, ANode, Width);
+      ACanvas.StrokePath(TopazUISvgScaleAlpha(
+        TopazUISvgColor(Stroke, '#000000'), StrokeOpacity), Width);
+    end;
+  end else if (Name = 'text') or (Name = 'tspan') then begin
+    if (Name = 'tspan') or (ANode.FirstChild = nil) or
+      (ANode.FirstChild.NodeType = TEXT_NODE) then
+      TopazUISvgText(ACanvas, ANode,
+        '#' + HexStr(TopazUISvgScaleAlpha(TopazUISvgColor(Fill, '#000000'),
+        FillOpacity), 8), TopazUISvgStyleValue(ANode, 'font-family', AFontFamily),
+        FontSize);
+  end;
+
+  for I := 0 to ANode.ChildNodes.Count - 1 do begin
+    Child := ANode.ChildNodes[I];
+    if Child.NodeType = ELEMENT_NODE then
+      TopazUIDrawSvgNode(ACanvas, ARoot, TDOMElement(Child),
+        Fill, Stroke, TopazUISvgStyleValue(ANode, 'font-family', AFontFamily),
+        TopazUISvgStyleValue(ANode, 'color', AColor), Width, Opacity,
+        AViewportWidth, AViewportHeight, FontSize, AVisible);
+  end;
+  ACanvas.ClearShadow;
+  ACanvas.Restore;
+end;
+
+function TopazUILoadSvg(const AFileName: UnicodeString): Pointer;
+var
+  Document: TXMLDocument;
+  Root: TDOMElement;
+  W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize: Double;
+  ViewBox: String;
+  Parts: TStringList;
+begin
+  Document := nil;
+  try
+    ReadXMLFile(Document, String(AFileName));
+    Root := Document.DocumentElement;
+    if not Assigned(Root) or (LowerCase(String(Root.TagName)) <> 'svg') then
+      raise EReadError.Create('The SVG document has no root <svg> element.');
+    RootFontSize := TopazUISvgLength(
+      TopazUISvgInheritedValue(Root, 'font-size', '12'), 12, 12);
+    W := TopazUISvgLength(String(Root.getAttribute('width')), 0, RootFontSize);
+    H := TopazUISvgLength(String(Root.getAttribute('height')), 0, RootFontSize);
+    ViewBox := String(Root.getAttribute('viewBox'));
+    ViewX := 0;
+    ViewY := 0;
+    ViewW := W;
+    ViewH := H;
+    if ViewBox <> '' then begin
+      Parts := TStringList.Create;
+      try
+        Parts.Delimiter := ' ';
+        Parts.DelimitedText := StringReplace(ViewBox, ',', ' ', [rfReplaceAll]);
+        if Parts.Count >= 4 then begin
+          ViewX := TopazUISvgNumber(Parts[0], '0');
+          ViewY := TopazUISvgNumber(Parts[1], '0');
+          ViewW := TopazUISvgNumber(Parts[2], '0');
+          ViewH := TopazUISvgNumber(Parts[3], '0');
+          if W <= 0 then
+            W := ViewW;
+          if H <= 0 then
+            H := ViewH;
+        end;
+      finally
+        Parts.Free;
+      end;
+    end;
+    if (W <= 0) or (H <= 0) then
+      raise EReadError.Create('The SVG document must provide width and height or a viewBox.');
+    Result := TopazUICreateImage(Ceil(W), Ceil(H));
+    try
+      TopazUIImageCanvas(Result)^.Save;
+      if (ViewW > 0) and (ViewH > 0) then begin
+        TopazUIImageCanvas(Result)^.ScaleBy(W / ViewW, H / ViewH);
+        TopazUIImageCanvas(Result)^.Translate(-ViewX, -ViewY);
+      end;
+      TopazUIDrawSvgNode(TopazUIImageCanvas(Result)^, Root, Root,
+        String(Root.getAttribute('fill')), String(Root.getAttribute('stroke')),
+        TopazUISvgStyleValue(Root, 'font-family', 'default'),
+        TopazUISvgInheritedValue(Root, 'color', '#000000'), 1, 1, W, H,
+        RootFontSize);
+      TopazUIImageCanvas(Result)^.Restore;
+    except
+      TopazUIFreeImage(Result);
+      Result := nil;
+      raise;
+    end;
+  finally
+    Document.Free;
+  end;
+end;
+
 var
   FirstFactoryElement: PTopazUIElement;
 
-constructor TTopazUIImageResource.Create(const AFileName: UnicodeString);
+constructor TTopazUIGraphic.Create;
 begin
   inherited Create;
   FReferences := 1;
-  FFileName := ExpandFileName(AFileName);
-  FHandle := TopazUILoadImage(FFileName);
 end;
 
-destructor TTopazUIImageResource.Destroy;
+constructor TTopazUIGraphic.Create(const AFileName: UnicodeString);
+begin
+  Create;
+  LoadFromFile(AFileName);
+end;
+
+constructor TTopazUIGraphic.Create(AWidth, AHeight: Integer);
+begin
+  Create;
+  FHandle := TopazUICreateImage(AWidth, AHeight);
+end;
+
+destructor TTopazUIGraphic.Destroy;
 begin
   TopazUIFreeImage(FHandle);
   inherited Destroy;
 end;
 
-procedure TTopazUIImageResource.AddReference;
+procedure TTopazUIGraphic.AddReference;
 begin
   InterlockedIncrement(FReferences);
 end;
 
-procedure TTopazUIImageResource.ReleaseReference;
+procedure TTopazUIGraphic.ReplaceHandle(AHandle: Pointer);
+begin
+  if FHandle = AHandle then
+    exit;
+  TopazUIFreeImage(FHandle);
+  FHandle := AHandle;
+end;
+
+procedure TTopazUIGraphic.LoadFromFile(const AFileName: UnicodeString);
+begin
+  ReplaceHandle(TopazUILoadImage(AFileName));
+  FFileName := ExpandFileName(AFileName);
+end;
+
+procedure TTopazUIGraphic.LoadFromText(const AText: UnicodeString);
+var
+  TempName: UnicodeString;
+  S: UnicodeString;
+  B: UTF8String;
+  Stream: TFileStream;
+begin
+  S := Trim(AText);
+  if Pos('<SVG', UpperCase(Copy(S, 1, 256))) <> 0 then begin
+    TempName := UnicodeString(GetTempFileName('', 'topaz-svg'));
+    DeleteFile(String(TempName));
+    TempName += '.svg';
+    try
+      Stream := TFileStream.Create(TempName, fmCreate);
+      try
+        B := UTF8Encode(S);
+        if B <> '' then
+          Stream.WriteBuffer(B[1], Length(B));
+      finally
+        Stream.Free;
+      end;
+      LoadFromFile(TempName);
+      FFileName := '';
+    finally
+      DeleteFile(String(TempName));
+    end;
+  end else
+    LoadFromBase64(S);
+end;
+
+procedure TTopazUIGraphic.LoadFromBase64(const AText: UnicodeString);
+var
+  S: UnicodeString;
+  P: SizeInt;
+  B: RawByteString;
+  Bytes: TBytes;
+begin
+  S := Trim(AText);
+  P := Pos(',', S);
+  if (Length(S) >= 5) and (UpperCase(Copy(S, 1, 5)) = 'DATA:') and (P > 0) then
+    Delete(S, 1, P);
+  B := DecodeStringBase64(UTF8Encode(S));
+  SetLength(Bytes, Length(B));
+  if Length(Bytes) > 0 then
+    Move(B[1], Bytes[0], Length(Bytes));
+  LoadFromBytes(Bytes);
+end;
+
+procedure TTopazUIGraphic.LoadFromBytes(const ABytes: TBytes);
+var
+  TempName: UnicodeString;
+  Stream: TFileStream;
+begin
+  if (Length(ABytes) >= 4) and (ABytes[0] = Ord('<')) and
+    (ABytes[1] = Ord('s')) and (ABytes[2] = Ord('v')) and
+    (ABytes[3] = Ord('g')) then begin
+    TempName := UnicodeString(GetTempFileName('', 'topaz-svg'));
+    DeleteFile(String(TempName));
+    TempName += '.svg';
+    try
+      Stream := TFileStream.Create(TempName, fmCreate);
+      try
+        Stream.WriteBuffer(ABytes[0], Length(ABytes));
+      finally
+        Stream.Free;
+      end;
+      LoadFromFile(TempName);
+      FFileName := '';
+      exit;
+    finally
+      DeleteFile(String(TempName));
+    end;
+  end;
+  ReplaceHandle(TopazUILoadImageBytes(ABytes));
+  FFileName := '';
+end;
+
+procedure TTopazUIGraphic.SaveToFile(const AFileName: UnicodeString);
+begin
+  if FHandle = nil then
+    raise EInvalidOperation.Create('Graphic is not loaded.');
+  TopazUIImageFlush(FHandle);
+  TopazUISaveImage(FHandle, AFileName);
+  FFileName := ExpandFileName(AFileName);
+end;
+
+function TTopazUIGraphic.SaveToBytes(const AExtension: UnicodeString): TBytes;
+var
+  TempName: UnicodeString;
+  Stream: TFileStream;
+begin
+  TempName := UnicodeString(GetTempFileName('', 'topaz-image'));
+  DeleteFile(String(TempName));
+  TempName += '.' + AExtension;
+  try
+    if FHandle = nil then
+      raise EInvalidOperation.Create('Graphic is not loaded.');
+    TopazUIImageFlush(FHandle);
+    TopazUISaveImage(FHandle, TempName);
+    Stream := TFileStream.Create(TempName, fmOpenRead or fmShareDenyWrite);
+    try
+      SetLength(Result, Stream.Size);
+      if Length(Result) > 0 then
+        Stream.ReadBuffer(Result[0], Length(Result));
+    finally
+      Stream.Free;
+    end;
+  finally
+    DeleteFile(String(TempName));
+  end;
+end;
+
+procedure TTopazUIGraphic.ReleaseReference;
 begin
   if InterlockedDecrement(FReferences) = 0 then
     Free;
 end;
 
+function TTopazUIGraphic.GetCanvas: PTopazUIElementCanvas;
+begin
+  if FHandle = nil then
+    raise EInvalidOperation.Create('Graphic is not loaded.');
+  Result := TopazUIImageCanvas(FHandle);
+end;
+
 procedure TTopazUIWindow.SetIcon(const APath: UnicodeString);
 var
-  Image: TTopazUIImageResource;
+  Image: TTopazUIGraphic;
 begin
   Image := nil;
 
   if APath <> '' then
-    Image := TTopazUIImageResource.Create(APath);
+    Image := TTopazUIGraphic.Create(APath);
 
   try
     SetIconImage(Image);
@@ -116,7 +1394,7 @@ const
     'touch', 'gesture',
     'dblclick', 'wheel', 'keydown', 'keyup', 'char', 'focus', 'blur', 'change',
     'input', 'select', 'scroll', 'contextmenu', 'show', 'hide', 'beforepaint',
-    'afterpaint', 'nativemessage', 'drawitem', 'error'
+    'afterpaint',     'nativemessage', 'drawitem', 'error', 'animationframe'
   );
 
   LISTBOX_ROW_HEIGHT = 22;
@@ -410,7 +1688,7 @@ begin
   ContentHeight := 0;
   Image := nil;
   OwnsImage := False;
-  ImageResource := nil;
+  Graphic := nil;
   Model := nil;
   Step := 1;
   OwnerDraw := False;
@@ -426,8 +1704,8 @@ begin
   FreeAndNil(Model);
   if OwnsImage then
     TopazUIFreeImage(Image);
-  if ImageResource <> nil then ImageResource.ReleaseReference;
-  ImageResource := nil;
+  if Graphic <> nil then Graphic.ReleaseReference;
+  Graphic := nil;
   Image := nil;
   OwnsImage := False;
   if Assigned(ContextMenu) then
@@ -565,6 +1843,7 @@ begin
   Canvas.Width := 0;
   Canvas.Height := 0;
   Canvas.Active := False;
+  Canvas.HasDirtyRect := False;
   Canvas.Path := nil;
   Children := nil;
   Properties.Init;
@@ -719,7 +1998,7 @@ var
   R: TTopazUIRect;
   Cur: PTopazUIElement;
 begin
-  if not Assigned(Window) then
+  if not Assigned(Window) or (Window^.Base.Handle = 0) then
     exit;
   if Window^.ElementUpdateDepth > 0 then exit;
 
@@ -737,6 +2016,24 @@ begin
     if (Cur^.Properties.Control = ckTabView) and (Cur^.Base.Handle <> 0) then
       NativeUpdate(Cur);
   end;
+end;
+
+procedure TTopazUIElement.InvalidateArea(AX, AY, AWidth, AHeight: Double);
+var
+  Origin: TPointF;
+  Bounds: TTopazUIRect;
+begin
+  if (AWidth <= 0) or (AHeight <= 0) then
+    raise EInvalidOperation.Create('Invalid element invalidation area.');
+  if not Assigned(Window) or (Window^.Base.Handle = 0) or
+    (Window^.ElementUpdateDepth > 0) then exit;
+  if Properties.Kind = ekNative then begin
+    Invalidate;
+    exit;
+  end;
+  Origin := AbsoluteOrigin;
+  Bounds := TTopazUIRect.Bounds(Origin.X + AX, Origin.Y + AY, AWidth, AHeight);
+  InvalidateWindowRect(Window, Bounds.Inflate(2, 2));
 end;
 
 procedure TTopazUIElement.UpdateNative;
@@ -2315,6 +3612,8 @@ begin
   Canvas.Width := Base.Box.Width;
   Canvas.Height := Base.Box.Height;
   Canvas.Active := True;
+  Canvas.HasDirtyRect := True;
+  Canvas.DirtyRect := ADirty;
 
   Canvas.Save;
 
@@ -2331,7 +3630,13 @@ begin
   if Base.Handlers.Has('paint') then begin
     Ev := TTopazUIEvent.Create(uiePaint, @Self);
     Ev.DirtyRect := ADirty;
-    Handled := Base.Handlers.Fire('paint', @Ev);
+    Canvas.Save;
+    try
+      Canvas.ClipRect(TTopazUIRect.Bounds(0, 0, Base.Box.Width, Base.Box.Height));
+      Handled := Base.Handlers.Fire('paint', @Ev);
+    finally
+      Canvas.Restore;
+    end;
   end;
 
   if not Handled and (Properties.Kind <> ekNative) then
@@ -2846,6 +4151,28 @@ end;
 procedure TTopazUIWindow.InvalidateElements;
 begin
   PlatformElementsChanged(@Self);
+end;
+
+procedure TTopazUIWindow.DispatchAnimationFrame;
+var
+  I: SizeInt;
+
+  procedure Walk(AElement: PTopazUIElement);
+  var
+    J: SizeInt;
+    Ev: TTopazUIEvent;
+  begin
+    if not Assigned(AElement) then exit;
+    if AElement^.Base.Handlers.Has('animationframe') then begin
+      Ev := TTopazUIEvent.Create(uieAnimationFrame, AElement);
+      AElement^.Dispatch(@Ev);
+    end;
+    for J := 0 to High(AElement^.Children) do
+      Walk(AElement^.Children[J]);
+  end;
+begin
+  for I := 0 to High(Elements) do
+    Walk(Elements[I]);
 end;
 
 function TTopazUIWindow.HitTestElements(AX, AY: Double): PTopazUIElement;

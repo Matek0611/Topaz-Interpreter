@@ -51,7 +51,10 @@ type
     uccApplicationInit, uccApplicationDone, uccApplicationRun,
     uccApplicationUpdateEvents, uccApplicationTerminate,
     uccWindowInit, uccWindowDone, uccWindowUpdate, uccWindowCenter,
-    uccWindowShow, uccApplicationSetName, uccApplicationApplyLanguage,
+    uccWindowShow, uccWindowShowRelative, uccWindowShowAtScreen, uccWindowFadeIn,
+    uccWindowSetAnimationOpacity, uccWindowHide,
+    uccWindowRequestAnimationFrame,
+    uccApplicationSetName, uccApplicationApplyLanguage,
     uccApplicationSetIcon, uccApplicationPublishTasks,
     uccApplicationSetIconImage, uccWindowSetIconImage
   );
@@ -65,7 +68,10 @@ type
     UpdateParts: TTopazUIWindowUpdateParts;
     RelativeToParent: Boolean;
     Value: UnicodeString;
-    Image: TTopazUIImageResource;
+    Image: TTopazUIGraphic;
+    Anchor: PTopazUIElement;
+    X, Y, AlternateX, AlternateY: Double;
+    Duration: Integer;
 
     procedure Execute;
   end;
@@ -75,7 +81,7 @@ procedure RunCocoaCall(AKind: TTopazUICocoaCallKind;
   AParent: PTopazUIWindow = nil;
   AUpdateParts: TTopazUIWindowUpdateParts = [];
   ARelativeToParent: Boolean = False; const AValue: UnicodeString = '';
-  AImage: TTopazUIImageResource = nil);
+  AImage: TTopazUIGraphic = nil);
 var
   Call: TTopazUICocoaCall;
 begin
@@ -121,6 +127,18 @@ begin
       Window^.Center(RelativeToParent);
     uccWindowShow:
       Window^.Show;
+    uccWindowShowRelative:
+      Window^.ShowRelative(Anchor, X, Y, AlternateX, AlternateY);
+    uccWindowShowAtScreen:
+      Window^.ShowAtScreen(Round(X), Round(Y), RelativeToParent);
+    uccWindowFadeIn:
+      Window^.FadeIn(Duration);
+    uccWindowSetAnimationOpacity:
+      Window^.SetAnimationOpacity(Byte(Duration));
+    uccWindowHide:
+      Window^.Hide;
+    uccWindowRequestAnimationFrame:
+      Window^.RequestAnimationFrame;
     uccApplicationSetName:
       Application^.SetName(Application^.Name);
     uccApplicationApplyLanguage:
@@ -265,8 +283,10 @@ type
   TTopazCocoaWindowContentView = objcclass(NSView)
   public
     ScrollbarAnimationPending: Boolean;
+    AnimationFramePending: Boolean;
     ScrollbarOverlay: NSView;
     procedure animateScrollbars; message 'topazAnimateScrollbars';
+    procedure animationFrame; message 'topazAnimationFrame';
     function acceptsFirstResponder: Boolean; message 'acceptsFirstResponder'; override;
     function acceptsTouchEvents: ObjCBOOL; message'acceptsTouchEvents'; override;
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
@@ -288,6 +308,7 @@ type
   public
     TopazWindowPtr: Pointer;
   public
+    function canBecomeKeyWindow: ObjCBOOL; message 'canBecomeKeyWindow'; override;
     procedure setFrameOrigin(aPoint: NSPoint); message'setFrameOrigin:'; override;
   end;
 
@@ -317,6 +338,7 @@ type
     procedure windowDidResize(notification: NSNotification); message 'windowDidResize:';
     procedure windowDidMove(notification: NSNotification); message 'windowDidMove:';
     procedure windowDidBecomeKey(notification: NSNotification); message 'windowDidBecomeKey:';
+    procedure windowDidResignKey(notification: NSNotification); message 'windowDidResignKey:';
   end;
 
   { TTopazCocoaViewHelper }
@@ -417,6 +439,16 @@ end;
 function TTopazCocoaWindowContentView.acceptsFirstResponder: Boolean;
 begin
   Result := True;
+end;
+
+procedure TTopazCocoaWindowContentView.animationFrame;
+var
+  Wnd: PTopazUIWindow;
+begin
+  AnimationFramePending := False;
+  if window = nil then exit;
+  Wnd := TTopazCocoaWindowHelper.GetTopazWindow(window);
+  if Assigned(Wnd) then Wnd^.DispatchAnimationFrame;
 end;
 
 function TTopazCocoaWindowContentView.acceptsTouchEvents: ObjCBOOL;
@@ -591,6 +623,16 @@ end;
 
 { TTopazCocoaWindow }
 
+function TTopazCocoaWindow.canBecomeKeyWindow: ObjCBOOL;
+var
+  Wnd: PTopazUIWindow;
+begin
+  Wnd := PTopazUIWindow(TopazWindowPtr);
+  if Assigned(Wnd) and (Wnd^.Border.Style = wbsPlain) then
+    exit(Wnd^.Focusable);
+  Result := inherited canBecomeKeyWindow;
+end;
+
 procedure TTopazCocoaWindow.setFrameOrigin(aPoint: NSPoint);
 var
   WndPtr: PTopazUIWindow;
@@ -744,6 +786,15 @@ begin
   CocoaApplyMainMenu(TTopazCocoaWindowHelper.getTopazWindow(NSWindow(notification.object_)));
 end;
 
+procedure TTopazCocoaWindowDelegate.windowDidResignKey(notification: NSNotification);
+var
+  Wnd: PTopazUIWindow;
+begin
+  Wnd := TTopazCocoaWindowHelper.getTopazWindow(NSWindow(notification.object_));
+  if Assigned(Wnd) then
+    Wnd^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Wnd));
+end;
+
 { TTopazCocoaViewHelper }
 
 function TTopazCocoaViewHelper.isTopazView: ObjCBOOL;
@@ -869,6 +920,7 @@ begin
   Border.Visible := true;
 
   Resizeable := true;
+  PassivePopup := False;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
   Effects := [];
@@ -1080,9 +1132,198 @@ begin
 
   EnsureCocoaWindow(@Self);
 
-  NSWindow(Base.Handle).makeKeyAndOrderFront(nil);
+  NSWindow(Base.Handle).setIgnoresMouseEvents(PassivePopup);
+  if not PassivePopup then
+    NSWindow(Base.Handle).makeKeyAndOrderFront(nil);
   NSWindow(Base.Handle).orderFrontRegardless;
   LayoutElements;
+end;
+
+procedure TTopazUIWindow.ShowRelative(AAnchor: PTopazUIElement;
+  X, Y, AlternateX, AlternateY: Double);
+var
+  Call: TTopazUICocoaCall;
+  AnchorWindow, PopupWindow: NSWindow;
+  Screen: NSScreen;
+  Origin: TPointF;
+  Position, Alternate, WorkArea, Frame: NSRect;
+begin
+  if pthread_main_np = 0 then begin
+    Call := TTopazUICocoaCall.Create;
+    try
+      Call.Kind := uccWindowShowRelative;
+      Call.Window := @Self;
+      Call.Anchor := AAnchor;
+      Call.X := X;
+      Call.Y := Y;
+      Call.AlternateX := AlternateX;
+      Call.AlternateY := AlternateY;
+      TThread.Synchronize(nil, @Call.Execute);
+    finally
+      Call.Free;
+    end;
+    exit;
+  end;
+  if not Assigned(AAnchor) or not Assigned(AAnchor^.Window) or
+    not AAnchor^.Window^.Base.Initialized then
+    raise EInvalidOperation.Create('Popup anchor must be attached to a window.');
+  if AAnchor^.Window = @Self then
+    raise EInvalidOperation.Create('A popup cannot be anchored to itself.');
+
+  EnsureCocoaWindow(@Self);
+  AnchorWindow := NSWindow(AAnchor^.Window^.Base.Handle);
+  PopupWindow := NSWindow(Base.Handle);
+  PopupWindow.setParentWindow(AnchorWindow);
+  Parent := AAnchor^.Window;
+  Origin := AAnchor^.AbsoluteOrigin;
+  Position := AnchorWindow.contentView.convertRect_toView(NSMakeRect(
+    Origin.X + X, AnchorWindow.contentView.bounds.size.height - Origin.Y - Y, 0, 0), nil);
+  Position := AnchorWindow.convertRectToScreen(Position);
+  Alternate := AnchorWindow.contentView.convertRect_toView(NSMakeRect(
+    Origin.X + AlternateX, AnchorWindow.contentView.bounds.size.height -
+      Origin.Y - AlternateY, 0, 0), nil);
+  Alternate := AnchorWindow.convertRectToScreen(Alternate);
+  Frame := PopupWindow.frame;
+  Screen := AnchorWindow.screen;
+  if Screen = nil then Screen := NSScreen.mainScreen;
+  if Screen = nil then
+    raise EInvalidOperation.Create('Popup anchor has no screen.');
+  WorkArea := Screen.visibleFrame;
+  if Position.origin.x + Frame.size.width > WorkArea.origin.x + WorkArea.size.width then
+    Position.origin.x := Alternate.origin.x;
+  if Position.origin.y - Frame.size.height < WorkArea.origin.y then
+    Position.origin.y := Alternate.origin.y;
+  Position.origin.x := Max(WorkArea.origin.x,
+    Min(Position.origin.x, WorkArea.origin.x + WorkArea.size.width - Frame.size.width));
+  Position.origin.y := Max(WorkArea.origin.y,
+    Min(Position.origin.y - Frame.size.height,
+      WorkArea.origin.y + WorkArea.size.height - Frame.size.height));
+  PopupWindow.setFrameOrigin(NSMakePoint(Position.origin.x, Position.origin.y));
+  Show;
+end;
+
+procedure TTopazUIWindow.Hide;
+begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccWindowHide, nil, @Self);
+    exit;
+  end;
+
+  if Base.Initialized then
+    NSWindow(Base.Handle).orderOut(nil);
+  PassivePopup := False;
+end;
+
+procedure TTopazUIWindow.RequestAnimationFrame;
+var
+  View: TTopazCocoaWindowContentView;
+begin
+  if pthread_main_np = 0 then begin
+    RunCocoaCall(uccWindowRequestAnimationFrame, nil, @Self);
+    exit;
+  end;
+  if not Base.Initialized then exit;
+  View := TTopazCocoaWindowContentView(NSWindow(Base.Handle).contentView);
+  if View.AnimationFramePending then exit;
+  View.AnimationFramePending := True;
+  View.performSelector_withObject_afterDelay_inModes(
+    objcselector('topazAnimationFrame'), nil, 1 / 60,
+    NSArray.arrayWithObject(NSRunLoopCommonModes));
+end;
+
+procedure TTopazUIWindow.ShowAtScreen(X, Y: Integer; AAtPointer: Boolean);
+var
+  Call: TTopazUICocoaCall;
+  Position: NSPoint;
+  PrimaryFrame, Frame, WorkArea: NSRect;
+  Screen: NSScreen;
+begin
+  if pthread_main_np = 0 then begin
+    Call := TTopazUICocoaCall.Create;
+    try
+      Call.Kind := uccWindowShowAtScreen;
+      Call.Window := @Self;
+      Call.X := X;
+      Call.Y := Y;
+      Call.RelativeToParent := AAtPointer;
+      TThread.Synchronize(nil, @Call.Execute);
+    finally
+      Call.Free;
+    end;
+    exit;
+  end;
+  EnsureCocoaWindow(@Self);
+  Frame := NSWindow(Base.Handle).frame;
+  if AAtPointer then
+    Position := NSEvent.mouseLocation
+  else begin
+    PrimaryFrame := NSScreen(NSScreen.screens.objectAtIndex(0)).frame;
+    Position := NSMakePoint(X, PrimaryFrame.origin.y + PrimaryFrame.size.height - Y);
+  end;
+  Position.y -= Frame.size.height;
+  NSWindow(Base.Handle).setFrameOrigin(Position);
+  Screen := NSWindow(Base.Handle).screen;
+  if Screen = nil then Screen := NSScreen.mainScreen;
+  if Screen = nil then
+    raise EInvalidOperation.Create('Popup window has no screen.');
+  WorkArea := Screen.visibleFrame;
+  Position.x := Max(WorkArea.origin.x, Min(Position.x,
+    WorkArea.origin.x + WorkArea.size.width - Frame.size.width));
+  Position.y := Max(WorkArea.origin.y, Min(Position.y,
+    WorkArea.origin.y + WorkArea.size.height - Frame.size.height));
+  NSWindow(Base.Handle).setFrameOrigin(Position);
+  Show;
+end;
+
+procedure TTopazUIWindow.FadeIn(ADuration: Integer);
+var
+  Call: TTopazUICocoaCall;
+begin
+  if pthread_main_np = 0 then begin
+    Call := TTopazUICocoaCall.Create;
+    try
+      Call.Kind := uccWindowFadeIn;
+      Call.Window := @Self;
+      Call.Duration := ADuration;
+      TThread.Synchronize(nil, @Call.Execute);
+    finally
+      Call.Free;
+    end;
+    exit;
+  end;
+  if ADuration <= 0 then begin
+    NSWindow(Base.Handle).setAlphaValue(1);
+    Opacity := 255;
+    exit;
+  end;
+  NSWindow(Base.Handle).setAlphaValue(0);
+  NSAnimationContext.beginGrouping;
+  try
+    NSAnimationContext.currentContext.setDuration(ADuration / 1000);
+    NSWindow(NSWindow(Base.Handle).animator).setAlphaValue(1);
+  finally
+    NSAnimationContext.endGrouping;
+  end;
+  Opacity := 255;
+end;
+
+procedure TTopazUIWindow.SetAnimationOpacity(AOpacity: Byte);
+var
+  Call: TTopazUICocoaCall;
+begin
+  if pthread_main_np = 0 then begin
+    Call := TTopazUICocoaCall.Create;
+    try
+      Call.Kind := uccWindowSetAnimationOpacity;
+      Call.Window := @Self;
+      Call.Duration := AOpacity;
+      TThread.Synchronize(nil, @Call.Execute);
+    finally
+      Call.Free;
+    end;
+    exit;
+  end;
+  NSWindow(Base.Handle).setAlphaValue(AOpacity / 255);
 end;
 
 function TTopazUIWindow.SendNativeMessage(AMessage: UInt64; AParam1: Int64;
@@ -1325,7 +1566,7 @@ end;
 
 procedure TTopazUIApplication.SetIcon(const AValue: UnicodeString);
 var
-  Image: TTopazUIImageResource;
+  Image: TTopazUIGraphic;
 begin
   if pthread_main_np = 0 then begin
     RunCocoaCall(uccApplicationSetIcon, @Self, nil, nil, [], False, AValue);
@@ -1334,7 +1575,7 @@ begin
 
   Image := nil;
   if AValue <> '' then
-    Image := TTopazUIImageResource.Create(AValue);
+    Image := TTopazUIGraphic.Create(AValue);
 
   try
     SetIconImage(Image);
@@ -1345,7 +1586,7 @@ begin
   end;
 end;
 
-procedure TTopazUIApplication.SetIconImage(AImage: TTopazUIImageResource);
+procedure TTopazUIApplication.SetIconImage(AImage: TTopazUIGraphic);
 begin
   if pthread_main_np = 0 then begin
     RunCocoaCall(uccApplicationSetIconImage, @Self, nil, nil, [], False, '', AImage);
@@ -1354,7 +1595,7 @@ begin
 
   if AImage <> nil then begin
     AImage.AddReference;
-    NSApp.setApplicationIconImage(NSImage(AImage.Handle));
+    NSApp.setApplicationIconImage(CocoaNSImage(AImage.Handle));
   end else
     NSApp.setApplicationIconImage(NSImage(FDefaultIconHandle));
 
@@ -1369,7 +1610,7 @@ begin
     FIcon := AImage.FileName;
 end;
 
-procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIImageResource);
+procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIGraphic);
 var
   Accessory: NSTitlebarAccessoryViewController;
   ImageView: NSImageView;
@@ -1386,7 +1627,7 @@ begin
   if AImage <> nil then begin
     Accessory := NSTitlebarAccessoryViewController.alloc.init;
     ImageView := NSImageView.alloc.initWithFrame(NSMakeRect(0, 0, 24, 22));
-    ImageView.setImage(NSImage(AImage.Handle));
+    ImageView.setImage(CocoaNSImage(AImage.Handle));
     ImageView.setImageScaling(NSImageScaleProportionallyDown);
     Accessory.setView(ImageView);
     Accessory.setLayoutAttribute(NSLayoutAttributeLeft);

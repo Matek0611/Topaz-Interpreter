@@ -9,12 +9,28 @@ type of
       self.Age := age;
       self.&Message := 'Invalid age.';
     end;
+
+    public method Matches(other: auto, expected: integer): Boolean;
+      Result := other.Age = expected;
+    end;
+
+    public method CheckSelfArgument(): Boolean;
+      Result := Self.Matches(Self, Self.Age);
+    end;
+
+    public method CheckSelfCollections(): Boolean;
+      var Items := [Self];
+      var Values := #['item': Self];
+      Result := (Items[0].Age = Self.Age) and (Values['item'].Age = Self.Age);
+    end;
   end;
 end;
 
 var error := EInvalidAge.New(17);
 AssertTrue(error.Age = 17, 'A named constructor should initialize its instance.');
 AssertTrue(error.&Message = 'Invalid age.', 'A named constructor should initialize required feature fields.');
+AssertTrue(error.CheckSelfArgument(), 'Self must be passed as a method argument.');
+AssertTrue(error.CheckSelfCollections(), 'Self must be stored in collection literals.');
 
 var defaultError := EInvalidAge();
 AssertTrue(defaultError.Age = 0, 'The default constructor should initialize fields to their defaults.');
