@@ -3,6 +3,7 @@ use Core.GUI(Window, Panel, ScrollView, TextLabel, Button, CheckBox, RadioButton
   Graphic, TabControl, Separator, GroupBox, ListView, TreeView, Toolbar,
   SpinEdit, StatusBar, Action, ActionList, ContextMenu, CustomControl, Canvas,
   Application as App);
+use Crystal.Ribbon(Ribbon, RibbonItem, RibbonPopupWindow);
 
 // Shared UI construction
 
@@ -637,6 +638,213 @@ ActionButton.Action := SharedAction;
 ControlsPage.AddChild(ActionButton);
 ChurnToolbar.AddAction(SharedAction);
 
+function TestRibbonActions();
+  var ActionCalls := 0;
+  var FallbackCalls := 0;
+  var MoreCalls := 0;
+  var Item := RibbonItem.NewStandardButton('Action');
+  Item.OnClick := ^function();
+    FallbackCalls += 1;
+  end;
+  var Command := Action.New('Command', ^@VarArgs function(): Boolean;
+    ActionCalls += 1;
+    Result := true;
+  end);
+  Item.Invoke();
+  Check(FallbackCalls = 1, 'Ribbon item falls back to OnClick');
+  Item.Action := Command;
+  Item.Invoke();
+  Check((ActionCalls = 1) and (FallbackCalls = 1), 'Ribbon item executes its action instead of OnClick');
+  Command.Enabled := false;
+  Item.Invoke();
+  Check((ActionCalls = 1) and (FallbackCalls = 1), 'Disabled ribbon action does not fall back');
+  Item.ClearAction();
+  Item.Invoke();
+  Check(FallbackCalls = 2, 'Ribbon item restores OnClick after ClearAction');
+  var CheckItem := RibbonItem.NewCheckBox('Check');
+  CheckItem.Action := Command;
+  CheckItem.ClickPopup(0, 0, 0, 0);
+  Check(not CheckItem.Checked, 'Disabled action does not toggle a ribbon checkbox');
+  Command.Enabled := true;
+  CheckItem.Invoke();
+  Check(CheckItem.Checked and Command.Checked and (ActionCalls = 2),
+    'Ribbon checkbox updates action checked state before execution');
+
+  var TestRibbon := Ribbon();
+  TestRibbon.AnimationsEnabled := false;
+  var TopItem := RibbonItem.NewStandardButton('');
+  TopItem.InsideRibbon := true;
+  TopItem.SetTheme(TestRibbon.Theme);
+  TopItem.SetBounds(0, 0, 100, 32);
+  var TopSurface := Graphic.New(100, 32);
+  var PopupSurface := Graphic.New(100, 32);
+  TopSurface.Canvas.FillRect(0, 0, 100, 32, $FFFFFFFF);
+  PopupSurface.Canvas.FillRect(0, 0, 100, 32, $FFFFFFFF);
+  TopItem.Draw(TopSurface.Canvas, true, false, false);
+  TopItem.DrawPopup(PopupSurface.Canvas, 0, 0, 100, 32, true, false);
+  Check(TopSurface.SaveToBase64() = PopupSurface.SaveToBase64(),
+    'Ribbon top item hover matches the popup background');
+
+  var PaintItem := RibbonItem.NewStandardButton('');
+  PaintItem.SetTheme(TestRibbon.Theme);
+  PaintItem.SetBounds(0, 40, 40, 72);
+  var NormalSurface := Graphic.New(40, 80);
+  var SelectedSurface := Graphic.New(40, 80);
+  NormalSurface.Canvas.FillRect(0, 0, 40, 80, $FFFFFFFF);
+  SelectedSurface.Canvas.FillRect(0, 0, 40, 80, $FFFFFFFF);
+  PaintItem.Draw(NormalSurface.Canvas, false, false, true);
+  PaintItem.Checked := true;
+  PaintItem.Draw(SelectedSurface.Canvas, false, false, true);
+  Check(NormalSurface.SaveToBase64() <> SelectedSurface.SaveToBase64(),
+    'Checked compact ribbon buttons have a selection border');
+  PaintItem.Checked := false;
+  var HoverSurface := Graphic.New(40, 80);
+  var HoverOtherBorder := Graphic.New(40, 80);
+  HoverSurface.Canvas.FillRect(0, 0, 40, 80, $FFFFFFFF);
+  HoverOtherBorder.Canvas.FillRect(0, 0, 40, 80, $FFFFFFFF);
+  PaintItem.Draw(HoverSurface.Canvas, true, false, true);
+  var PreviousBorder := TestRibbon.Theme.SurfaceBorder;
+  TestRibbon.Theme.SurfaceBorder := $000000FF;
+  PaintItem.Draw(HoverOtherBorder.Canvas, true, false, true);
+  TestRibbon.Theme.SurfaceBorder := PreviousBorder;
+  Check(HoverSurface.SaveToBase64() <> HoverOtherBorder.SaveToBase64(),
+    'Ribbon button hover uses the themed darker bottom border');
+
+  var SplitCalls := 0;
+  var SplitRibbon := Ribbon();
+  SplitRibbon.AnimationsEnabled := false;
+  var SplitItem := SplitRibbon.AddPage('Test').AddGroup('Test').AddDropDown('Menu');
+  var SplitPopup := RibbonPopupWindow();
+  SplitItem.AttachPopup(SplitPopup);
+  SplitItem.OnClick := ^function();
+    SplitCalls += 1;
+  end;
+  Check(not SplitItem.IsSplitPopup() and not SplitItem.ShouldInvokeClick(true),
+    'Popup-only dropdown does not invoke its action');
+  SplitItem.SplitDropDown := true;
+  Check(SplitItem.IsSplitPopup() and SplitItem.ShouldInvokeClick(false) and
+    not SplitItem.ShouldInvokeClick(true), 'Split dropdown separates action and popup');
+  var SplitSurface := Graphic.New(400, 148);
+  SplitRibbon.Paint(SplitSurface.Canvas);
+  var SplitBounds := SplitItem.Bounds;
+  var SplitX := Integer(SplitBounds[0] + 8);
+  var SplitY := Integer((SplitBounds[1] + SplitBounds[3]) / 2);
+  Check(not SplitItem.PopupArrowAt(SplitX, SplitY, SplitBounds[0], SplitBounds[1],
+    SplitBounds[2], SplitBounds[3], false) and
+    SplitItem.PopupArrowAt(Integer(SplitBounds[2] - 8), SplitY, SplitBounds[0],
+      SplitBounds[1], SplitBounds[2], SplitBounds[3], false),
+    'Split dropdown arrow has its own hit area');
+  SplitRibbon.MouseDown(SplitX, SplitY, 1);
+  SplitRibbon.Click(SplitX, SplitY, 1);
+  Check((SplitCalls = 1) and not SplitItem.AttachedPopupShown(),
+    'Split dropdown action does not open its popup');
+
+  var EditChanges := 0;
+  var EditCombo := RibbonItem.NewComboBox('Calibri');
+  Check(not EditCombo.Editable, 'Ribbon combobox remains non-editable by default');
+  EditCombo.Editable := true;
+  EditCombo.Options := ['Calibri', 'Arial'];
+  EditCombo.OnChange := ^function();
+    EditChanges += 1;
+  end;
+  EditCombo.SetEditedValue('Arial');
+  Check((EditCombo.Value = 'Arial') and (EditCombo.SelectedIndex = 1) and
+    (EditChanges = 1), 'Editing a combobox selects a matching option');
+  EditCombo.SetEditedValue('Custom');
+  EditCombo.SetEditedValue('Custom');
+  Check((EditCombo.Value = 'Custom') and (EditCombo.SelectedIndex = -1) and
+    (EditChanges = 2), 'Custom combobox text clears selection and notifies once');
+  Check(not EditCombo.ComboArrowAt(71, 100) and EditCombo.ComboArrowAt(72, 100),
+    'Editable combobox reserves a separate arrow area');
+
+  var MenuArrow := RibbonItem.NewDropDown('');
+  MenuArrow.SetTheme(TestRibbon.Theme);
+  MenuArrow.SetBounds(0, 40, 100, 72);
+  var MenuClosed := Graphic.New(100, 80);
+  var MenuOpen := Graphic.New(100, 80);
+  MenuClosed.Canvas.FillRect(0, 0, 100, 80, $FFFFFFFF);
+  MenuOpen.Canvas.FillRect(0, 0, 100, 80, $FFFFFFFF);
+  MenuArrow.Draw(MenuClosed.Canvas, false, false, false);
+  var IconImage := Graphic.New(20, 20);
+  IconImage.Canvas.FillRect(0, 0, 20, 20, $202020FF);
+  MenuArrow.SetGraphic(IconImage);
+  var IconSurface := Graphic.New(100, 80);
+  IconSurface.Canvas.FillRect(0, 0, 100, 80, $FFFFFFFF);
+  MenuArrow.Draw(IconSurface.Canvas, false, false, false);
+  Check(MenuClosed.SaveToBase64() <> IconSurface.SaveToBase64(),
+    'Ribbon dropdown draws its graphic');
+  MenuArrow.ClearGraphic();
+  MenuArrow.SetArrowOpen(true, true, 1000);
+  MenuArrow.AdvanceArrow(1040);
+  var MenuProgress := MenuArrow.ArrowProgress;
+  Check(MenuArrow.ArrowAnimating and (MenuProgress > 0) and (MenuProgress < 1),
+    'Ribbon menu arrow starts its click animation');
+  MenuArrow.SetArrowOpen(false, true, 1040);
+  Check(MenuArrow.ArrowAnimating and (MenuArrow.ArrowProgress = MenuProgress),
+    'Closing a ribbon menu does not reverse the arrow animation');
+  MenuArrow.AdvanceArrow(1160);
+  Check(MenuArrow.ArrowAnimating, 'Ribbon menu arrow animation lasts longer than 160 ms');
+  MenuArrow.AdvanceArrow(1320);
+  Check(not MenuArrow.ArrowAnimating, 'Ribbon menu arrow returns to rest');
+  MenuArrow.Draw(MenuOpen.Canvas, false, false, false);
+  Check(MenuClosed.SaveToBase64() = MenuOpen.SaveToBase64(),
+    'Ribbon menu arrow keeps its downward orientation after opening');
+  MenuArrow.SetArrowOpen(false, true, 1360);
+  Check(not MenuArrow.ArrowAnimating, 'Closing a ribbon menu does not start another bounce');
+  MenuArrow.SetArrowOpen(true, true, 1400);
+  Check(MenuArrow.ArrowAnimating, 'Ribbon menu arrow can bounce again');
+  MenuArrow.SetArrowOpen(false, false, 1440);
+  Check(not MenuArrow.ArrowAnimating, 'Disabling animations finishes the menu arrow bounce');
+  MenuArrow.SetArrowOpen(true, false, 1500);
+  Check(not MenuArrow.ArrowAnimating, 'Ribbon menu arrow stays still with animations disabled');
+
+  var ArrowItem := RibbonItem.NewComboBox('Arrow');
+  ArrowItem.SetArrowOpen(true, true, 1000);
+  Check(ArrowItem.ArrowAnimating and (ArrowItem.ArrowProgress = 0),
+    'Ribbon dropdown arrow starts opening');
+  ArrowItem.AdvanceArrow(1080);
+  var Midpoint := ArrowItem.ArrowProgress;
+  Check((Midpoint > 0) and (Midpoint < 1), 'Ribbon dropdown arrow animates between states');
+  ArrowItem.SetArrowOpen(false, true, 1080);
+  Check(ArrowItem.ArrowProgress = Midpoint, 'Ribbon dropdown arrow reverses without jumping');
+  ArrowItem.AdvanceArrow(1160);
+  Check((ArrowItem.ArrowProgress > 0) and (ArrowItem.ArrowProgress < Midpoint),
+    'Ribbon dropdown arrow animates back down');
+  var ClosingProgress := ArrowItem.ArrowProgress;
+  ArrowItem.SetArrowOpen(true, true, 1160);
+  Check(ArrowItem.ArrowProgress = ClosingProgress, 'Ribbon dropdown arrow can reverse while closing');
+  ArrowItem.AdvanceArrow(1320);
+  Check(not ArrowItem.ArrowAnimating and (ArrowItem.ArrowProgress = 1),
+    'Ribbon dropdown arrow finishes opening');
+  ArrowItem.SetArrowOpen(false, true, 1400);
+  ArrowItem.AdvanceArrow(1560);
+  Check(not ArrowItem.ArrowAnimating and (ArrowItem.ArrowProgress = 0),
+    'Ribbon dropdown arrow finishes closing');
+  ArrowItem.SetArrowOpen(true, false, 1600);
+  Check(not ArrowItem.ArrowAnimating and (ArrowItem.ArrowProgress = 1),
+    'Ribbon dropdown arrow opens immediately with animations disabled');
+  ArrowItem.SetArrowOpen(false, true, 1700);
+  ArrowItem.AdvanceArrow(1740, false);
+  Check(not ArrowItem.ArrowAnimating and (ArrowItem.ArrowProgress = 0),
+    'Disabling animations finishes an active ribbon arrow animation');
+
+  var TestGroup := TestRibbon.AddPage('Test').AddGroup('Group');
+  TestGroup.AddLargeButton('Button');
+  var Surface := Graphic.New(400, 148);
+  TestRibbon.Paint(Surface.Canvas);
+  var Bounds := TestGroup.Bounds;
+  var X := Integer(Bounds[2] - 10);
+  var Y := Integer(Bounds[3] - 10);
+  Check(not TestGroup.HitMore(X, Y), 'Ribbon group without a more handler has no button');
+  TestGroup.OnMore := ^function();
+    MoreCalls += 1;
+  end;
+  Check(TestGroup.HitMore(X, Y), 'Ribbon group with a more handler exposes its button');
+  TestRibbon.MouseDown(X, Y, 1);
+  TestRibbon.Click(X, Y, 1);
+  Check(MoreCalls = 1, 'Ribbon group more button invokes its handler');
+end;
+
 function TestActionsEvents();
   var OldCount := ActionCount;
   SharedAction.Execute();
@@ -701,6 +909,11 @@ function TestActionsEvents();
   var NativeResult := W.SendNativeMessage($8001, 123, 456);
   Check(NativeHits = OldNativeHits + 1, 'Native message callback dispatched once');
   Check(NativeResult = 42, 'Native message callback return value');
+  OldNativeHits := NativeHits;
+  Root.InvalidateArea(0, 0, 1, 1);
+  NativeResult := W.SendNativeMessage($8077, 123, 456);
+  Check((NativeHits = OldNativeHits + 1) and (NativeResult = 42),
+    'Application native messages remain available when paint is queued');
   App.SetTranslation('en', 'suite.translation', 'Translated');
   App.Language := 'en';
   Check(App.Translate('suite.translation', 'Fallback') = 'Translated', 'Application translation');
@@ -742,6 +955,11 @@ function RunSuite();
       TestActionsEvents();
     except of Exception:
       Check(false, 'Actions/events exception: ' + exception.&Message);
+    end;
+    try
+      TestRibbonActions();
+    except of Exception:
+      Check(false, 'Ribbon actions exception: ' + exception.&Message);
     end;
     if not ImageLoaded then
       Skip('Image decode / sharing / icons: enter a fixture path on Images / canvas');
@@ -830,14 +1048,14 @@ OwnerCombo.Events['drawitem'] := ^@VarArgs function(): Boolean;
   OwnerDrawCount += 1;
   var Info := VarArgs[1];
   var C: Canvas := Info['Canvas'];
-  var Color := $3070D0FF;
-  if Info['Index'] = 1 then Color := $309050FF;
-  if Info['Index'] = 2 then Color := $D08020FF;
+  var AColor := $3070D0FF;
+  if Info['Index'] = 1 then AColor := $309050FF;
+  if Info['Index'] = 2 then AColor := $D08020FF;
   if Info['Selected'] then
     C.FillRect(0, 0, C.Width, C.Height, $CCE0FFFF)
   else
     C.FillRect(0, 0, C.Width, C.Height, $FFFFFFFF);
-  C.FillEllipse(5, 5, 12, 12, Color);
+  C.FillEllipse(5, 5, 12, 12, AColsor);
   C.DrawText(String(Info['Text']), 24, 2, C.Width - 28, C.Height - 4, $202020FF, 12);
   Result := true;
 end;
@@ -1216,7 +1434,7 @@ W.Events['resized'] := ^@VarArgs function(): Boolean;
 end;
 W.Events['nativemessage'] := ^@VarArgs function(): Boolean;
   var Info := VarArgs[1];
-  if Info['Message'] = $8001 then begin
+  if (Info['Message'] = $8001) or (Info['Message'] = $8077) then begin
     NativeHits += 1;
     Check((Info['Param1'] = 123) and (Info['Param2'] = 456), 'Native message parameters');
     Info['Result'] := 42;

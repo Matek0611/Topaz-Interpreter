@@ -1080,8 +1080,10 @@ begin
   try
     ReadXMLFile(Document, String(AFileName));
     Root := Document.DocumentElement;
+
     if not Assigned(Root) or (LowerCase(String(Root.TagName)) <> 'svg') then
       raise EReadError.Create('The SVG document has no root <svg> element.');
+
     RootFontSize := TopazUISvgLength(
       TopazUISvgInheritedValue(Root, 'font-size', '12'), 12, 12);
     W := TopazUISvgLength(String(Root.getAttribute('width')), 0, RootFontSize);
@@ -1091,11 +1093,13 @@ begin
     ViewY := 0;
     ViewW := W;
     ViewH := H;
+
     if ViewBox <> '' then begin
       Parts := TStringList.Create;
       try
         Parts.Delimiter := ' ';
         Parts.DelimitedText := StringReplace(ViewBox, ',', ' ', [rfReplaceAll]);
+
         if Parts.Count >= 4 then begin
           ViewX := TopazUISvgNumber(Parts[0], '0');
           ViewY := TopazUISvgNumber(Parts[1], '0');
@@ -1110,8 +1114,10 @@ begin
         Parts.Free;
       end;
     end;
+
     if (W <= 0) or (H <= 0) then
       raise EReadError.Create('The SVG document must provide width and height or a viewBox.');
+
     Result := TopazUICreateImage(Ceil(W), Ceil(H));
     try
       TopazUIImageCanvas(Result)^.Save;
@@ -1159,6 +1165,7 @@ end;
 destructor TTopazUIGraphic.Destroy;
 begin
   TopazUIFreeImage(FHandle);
+
   inherited Destroy;
 end;
 
@@ -1189,6 +1196,7 @@ var
   Stream: TFileStream;
 begin
   S := Trim(AText);
+
   if Pos('<SVG', UpperCase(Copy(S, 1, 256))) <> 0 then begin
     TempName := UnicodeString(GetTempFileName('', 'topaz-svg'));
     DeleteFile(String(TempName));
@@ -1202,6 +1210,7 @@ begin
       finally
         Stream.Free;
       end;
+
       LoadFromFile(TempName);
       FFileName := '';
     finally
@@ -1247,6 +1256,7 @@ begin
       finally
         Stream.Free;
       end;
+
       LoadFromFile(TempName);
       FFileName := '';
       exit;
@@ -1254,6 +1264,7 @@ begin
       DeleteFile(String(TempName));
     end;
   end;
+
   ReplaceHandle(TopazUILoadImageBytes(ABytes));
   FFileName := '';
 end;
@@ -1262,6 +1273,7 @@ procedure TTopazUIGraphic.SaveToFile(const AFileName: UnicodeString);
 begin
   if FHandle = nil then
     raise EInvalidOperation.Create('Graphic is not loaded.');
+
   TopazUIImageFlush(FHandle);
   TopazUISaveImage(FHandle, AFileName);
   FFileName := ExpandFileName(AFileName);
@@ -1278,6 +1290,7 @@ begin
   try
     if FHandle = nil then
       raise EInvalidOperation.Create('Graphic is not loaded.');
+
     TopazUIImageFlush(FHandle);
     TopazUISaveImage(FHandle, TempName);
     Stream := TFileStream.Create(TempName, fmOpenRead or fmShareDenyWrite);
@@ -1303,6 +1316,7 @@ function TTopazUIGraphic.GetCanvas: PTopazUIElementCanvas;
 begin
   if FHandle = nil then
     raise EInvalidOperation.Create('Graphic is not loaded.');
+
   Result := TopazUIImageCanvas(FHandle);
 end;
 
@@ -1344,9 +1358,12 @@ var
   I: SizeInt;
 begin
   for I := 0 to High(Rows) do
-    if Rows[I].Image <> nil then Rows[I].Image.ReleaseReference;
+    if Rows[I].Image <> nil then
+      Rows[I].Image.ReleaseReference;
   for I := 0 to High(Nodes) do
-    if Nodes[I].Image <> nil then Nodes[I].Image.ReleaseReference;
+    if Nodes[I].Image <> nil then
+      Nodes[I].Image.ReleaseReference;
+
   Rows := nil;
   Nodes := nil;
   Columns := nil;
@@ -1394,7 +1411,7 @@ const
     'touch', 'gesture',
     'dblclick', 'wheel', 'keydown', 'keyup', 'char', 'focus', 'blur', 'change',
     'input', 'select', 'scroll', 'contextmenu', 'show', 'hide', 'beforepaint',
-    'afterpaint',     'nativemessage', 'drawitem', 'error', 'animationframe'
+    'afterpaint', 'nativemessage', 'drawitem', 'error', 'animationframe'
   );
 
   LISTBOX_ROW_HEIGHT = 22;
@@ -1562,13 +1579,22 @@ var
 
 begin
   Now := GetTickCount64;
-  if AHovered or APressed then Reveal;
+
+  if AHovered or APressed then
+    Reveal;
+
   TargetOpacity := Ord(Now < VisibleUntil);
   TargetExpansion := Ord(AHovered or APressed);
   OldOpacity := Opacity;
   OldExpansion := Expansion;
-  if LastTick = 0 then Step := 16 else Step := Math.Min(50, Now - LastTick);
+
+  if LastTick = 0 then
+    Step := 16
+  else
+    Step := Math.Min(50, Now - LastTick);
+
   LastTick := Now;
+
   if ANoAnimations then begin
     Opacity := TargetOpacity;
     Expansion := TargetExpansion;
@@ -1576,6 +1602,7 @@ begin
     Opacity := Approach(Opacity, TargetOpacity, Step / 200);
     Expansion := Approach(Expansion, TargetExpansion, Step / 120);
   end;
+
   Result := (Opacity <> OldOpacity) or (Expansion <> OldExpansion) or
     (Opacity > 0) or (Now < VisibleUntil);
 end;
@@ -1704,7 +1731,8 @@ begin
   FreeAndNil(Model);
   if OwnsImage then
     TopazUIFreeImage(Image);
-  if Graphic <> nil then Graphic.ReleaseReference;
+  if Graphic <> nil then
+    Graphic.ReleaseReference;
   Graphic := nil;
   Image := nil;
   OwnsImage := False;
@@ -1817,8 +1845,10 @@ begin
   T.Color := AColor;
   T.HorizontalPosition := AHorizontal;
   T.VerticalPosition := AVertical;
+
   if ASize > 0 then
     T.Font.Size := ASize;
+
   Result.AddText(T);
 end;
 
@@ -2025,12 +2055,14 @@ var
 begin
   if (AWidth <= 0) or (AHeight <= 0) then
     raise EInvalidOperation.Create('Invalid element invalidation area.');
+
   if not Assigned(Window) or (Window^.Base.Handle = 0) or
     (Window^.ElementUpdateDepth > 0) then exit;
   if Properties.Kind = ekNative then begin
     Invalidate;
     exit;
   end;
+
   Origin := AbsoluteOrigin;
   Bounds := TTopazUIRect.Bounds(Origin.X + AX, Origin.Y + AY, AWidth, AHeight);
   InvalidateWindowRect(Window, Bounds.Inflate(2, 2));
@@ -3137,6 +3169,7 @@ begin
   if E^.FLayoutValid and (E^.FLayoutWidth = BW) and
     (E^.FLayoutHeight = BH) and (E^.FLayoutAutoHeight = AutoH) then
       exit;
+
   E^.FLayoutValid := False;
   E^.FLayoutWidth := BW;
   E^.FLayoutHeight := BH;
@@ -3184,6 +3217,7 @@ begin
     ScrollX := Math.Max(0, Math.Min(ScrollX, Math.Max(0, ContentWidth - BW)));
     ScrollY := Math.Max(0, Math.Min(ScrollY, Math.Max(0, ContentHeight - BH)));
   end;
+
   E^.FLayoutValid := True;
 end;
 
@@ -3289,6 +3323,7 @@ var
 
 begin
   Result := Copy(E^.Children);
+
   for I := 1 to High(Result) do
     if Result[I - 1]^.Properties.Style.ZIndex > Result[I]^.Properties.Style.ZIndex then begin
       SetLength(Scratch, Length(Result));

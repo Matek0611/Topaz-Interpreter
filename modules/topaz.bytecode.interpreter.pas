@@ -2178,6 +2178,7 @@ type
     procedure PerformMOV(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformTEST(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformTESTNIL(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformTESTSHORTCIRCUIT(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformVARCONST(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformAUTOVARCONST(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformOPU(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -10304,35 +10305,51 @@ procedure TTopazXTypeComponent.InitializeObject(AObject: TTopazXObject);
 var
   I: SizeInt;
   GetFunc, SetFunc: TTopazXFunctionOverload;
+  InitRoot: TTopazXCollectableObject;
 begin
-  AObject.FData := GetMem(Length(FFields.Elements) * SizeOf(TTopazXObject));
+  InitRoot := nil;
+  try
+    if Assigned(FVM) and Assigned(FVM.GC) then begin
+      InitRoot := TTopazXCollectableObject.Create;
+      InitRoot.Collector := FVM.GC;
+      FVM.GC.AddRoot(InitRoot);
+      InitRoot.AddChild(AObject);
+    end;
 
-  if not Assigned(AObject.FData) then
-    exit;
+    AObject.FData := GetMem(Length(FFields.Elements) * SizeOf(TTopazXObject));
 
-  for I := 0 to Length(FFields.Elements) - 1 do begin
-    PTopazXObject(AObject.FData)[I] := FFields.Elements[I].XType.DefaultValue;
-    AObject.AddChild(PTopazXObject(AObject.FData)[I]);
+    if not Assigned(AObject.FData) then
+      exit;
 
-    if FFields.Elements[I].XType.Kind <> okProperty then
-      continue;
+    for I := 0 to Length(FFields.Elements) - 1 do begin
+      PTopazXObject(AObject.FData)[I] := FFields.Elements[I].XType.DefaultValue;
+      AObject.AddChild(PTopazXObject(AObject.FData)[I]);
 
-    if Assigned(FFields.Elements[I].Getter) then
-      GetFunc := FFields.Elements[I].Getter.Clone
-    else
-      GetFunc := nil;
-    if Assigned(FFields.Elements[I].Setter) then
-      SetFunc := FFields.Elements[I].Setter.Clone
-    else
-      SetFunc := nil;
+      if FFields.Elements[I].XType.Kind <> okProperty then
+        continue;
 
-    if Assigned(GetFunc) or Assigned(SetFunc) then
-      TTopazXTypeProperty(FFields.Elements[I].XType).SetFuncs(
-        PTopazXObject(AObject.FData)[I], GetFunc, SetFunc);
+      if Assigned(FFields.Elements[I].Getter) then
+        GetFunc := FFields.Elements[I].Getter.Clone
+      else
+        GetFunc := nil;
+      if Assigned(FFields.Elements[I].Setter) then
+        SetFunc := FFields.Elements[I].Setter.Clone
+      else
+        SetFunc := nil;
+
+      if Assigned(GetFunc) or Assigned(SetFunc) then
+        TTopazXTypeProperty(FFields.Elements[I].XType).SetFuncs(
+          PTopazXObject(AObject.FData)[I], GetFunc, SetFunc);
+    end;
+
+    if Assigned(FDefaultConstructor.Code) then
+      FVM.RunChunk(FDefaultConstructor, AObject);
+  finally
+    if Assigned(InitRoot) then begin
+      FVM.GC.RemoveRoot(InitRoot);
+      InitRoot.Free;
+    end;
   end;
-
-  if Assigned(FDefaultConstructor.Code) then
-    FVM.RunChunk(FDefaultConstructor, AObject);
 end;
 
 procedure TTopazXTypeComponent.FinalizeObject(AObject: TTopazXObject);
@@ -12406,6 +12423,7 @@ function TTopazXVirtualMachine.InternalGetVarConst(
   var AState: TTopazXVirtualMachineRunState; AID: UInt32): TTopazXAnyVariable;
 var
   Frame, StartFrame: TTopazXStackFrame;
+  DefinitionModule: TTopazXModule;
   Found: Boolean;
   Slot: ^TTopazXLookupCacheEntry;
 begin
@@ -12430,6 +12448,15 @@ begin
        Frame.ImportedGlobals.FindOnly(AID, Result) then begin
       Found := True;
       Break;
+    end;
+    if Frame.IsFunction and (Frame.ModuleID <> 0) and
+       (Frame.ModuleID <> AState.CurrentModule) and
+       Modules.FindOnly(Frame.ModuleID, DefinitionModule) then begin
+      Found := (Assigned(DefinitionModule.MainFrame.ImportedGlobals) and
+        DefinitionModule.MainFrame.ImportedGlobals.FindOnly(AID, Result)) or
+        DefinitionModule.MainFrame.Chunk.Locals.Find(AID, Result) or
+        DefinitionModule.Globals.FindOnly(AID, Result);
+      if Found then Break;
     end;
     if Frame.IsFunction and not Frame.IsClosure then
       Break;
@@ -12490,6 +12517,7 @@ function TTopazXVirtualMachine.InternalGetXType(
 var
   I: SizeInt;
   Frame: TTopazXStackFrame;
+  DefinitionModule: TTopazXModule;
   Slot: ^TTopazXLookupCacheEntry;
 
   procedure Store;
@@ -12520,6 +12548,15 @@ begin
   while Assigned(Frame) do begin
     if Assigned(Frame.ImportedTypes) and
        Frame.ImportedTypes.FindOnly(AID, Result) then begin
+      Store;
+      exit;
+    end;
+    if Frame.IsFunction and (Frame.ModuleID <> 0) and
+       (Frame.ModuleID <> AState.CurrentModule) and
+       Modules.FindOnly(Frame.ModuleID, DefinitionModule) and
+       ((Assigned(DefinitionModule.MainFrame.ImportedTypes) and
+         DefinitionModule.MainFrame.ImportedTypes.FindOnly(AID, Result)) or
+        DefinitionModule.Types.FindOnly(AID, Result)) then begin
       Store;
       exit;
     end;
@@ -12756,6 +12793,7 @@ procedure TTopazXVirtualMachine.InternalFindFunction(
 var
   VarObj: TTopazXAnyVariable;
   Frame: TTopazXStackFrame;
+  DefinitionModule: TTopazXModule;
   Found: Boolean;
 begin
   AFuncOverload := nil;
@@ -12767,6 +12805,15 @@ begin
        Frame.ImportedGlobals.FindOnly(AID, VarObj) then begin
       Found := True;
       Break;
+    end;
+    if Frame.IsFunction and (Frame.ModuleID <> 0) and
+       (Frame.ModuleID <> AState.CurrentModule) and
+       Modules.FindOnly(Frame.ModuleID, DefinitionModule) then begin
+      Found := (Assigned(DefinitionModule.MainFrame.ImportedGlobals) and
+        DefinitionModule.MainFrame.ImportedGlobals.FindOnly(AID, VarObj)) or
+        DefinitionModule.MainFrame.Chunk.Locals.Find(AID, VarObj) or
+        DefinitionModule.Globals.FindOnly(AID, VarObj);
+      if Found then Break;
     end;
     if Frame.IsFunction and not Frame.IsClosure then
       Break;
@@ -13450,9 +13497,6 @@ var
     ParamType: TTopazXType;
     ParameterValue: TTopazXObject;
     HasArgument: Boolean;
-    DefinitionModule: TTopazXModule;
-    VariableIterator: TTopazXVarConstMap.TTopazHashMapIterator;
-    TypeIterator: TTopazXTypes.TTopazHashMapIterator;
   begin
     if fpfGenerator in Prototype^.Flags then begin
       if Assigned(Fn.ClosureFrame) then
@@ -13518,28 +13562,6 @@ var
       NewFrame.ModuleID := Fn.ModuleID
     else
       NewFrame.ModuleID := AState.CurrentModule;
-    if (Fn.ModuleID <> 0) and (Fn.ModuleID <> AState.CurrentModule) and
-       Modules.FindOnly(Fn.ModuleID, DefinitionModule) then begin
-      NewFrame.EnsureImportedGlobals;
-      VariableIterator := DefinitionModule.Globals.First;
-      while VariableIterator.IsPresent do begin
-        NewFrame.ImportedGlobals[VariableIterator.Node^.Key] :=
-          VariableIterator.Node^.Value;
-        VariableIterator.Next;
-      end;
-      for I := 0 to DefinitionModule.MainFrame.Chunk.Locals.LSize - 1 do
-        if Assigned(DefinitionModule.MainFrame.Chunk.Locals.L[I].Variable) then
-          NewFrame.ImportedGlobals[
-            DefinitionModule.MainFrame.Chunk.Locals.L[I].Variable.NameHash] :=
-            DefinitionModule.MainFrame.Chunk.Locals.L[I].Variable;
-      NewFrame.EnsureImportedTypes;
-      TypeIterator := DefinitionModule.Types.First;
-      while TypeIterator.IsPresent do begin
-        NewFrame.ImportedTypes[TypeIterator.Node^.Key] :=
-          TypeIterator.Node^.Value;
-        TypeIterator.Next;
-      end;
-    end;
     NewFrame.IsFunction := True;
     NewFrame.IsClosure := Assigned(Fn.ClosureFrame);
     Inc(TopazLookupVersion);
@@ -13868,6 +13890,43 @@ begin
   if AState.PendingException or AState.ControlTransferred then
     exit;
   AState.Registers.C := Obj.IsNil;
+end;
+
+procedure TTopazXVirtualMachine.PerformTESTSHORTCIRCUIT(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  Obj: TTopazXObject;
+  Value: Boolean;
+  RegisterIndex: UInt64;
+begin
+  AState.Registers.C := False;
+  if AState.Code[AState.Position].Modes[msFirstSource] = rmRegister then begin
+    RegisterIndex := AState.ActiveStackFrame.Chunk.RegistersOffset +
+      AState.Code[AState.Position].Source.First;
+    if AState.Registers.TryGetUnboxedBoolean(RegisterIndex, Value) then begin
+      AState.Registers.C := Value = (AState.Code[AState.Position].Metadata <> 0);
+      if AState.Registers.C then
+        InternalSetXObject(AState, AState.Code[AState.Position].Destination,
+          AState.Code[AState.Position].Modes[msDestination],
+          TTopazXObject(CreateObjectBoolean(Value)));
+      exit;
+    end;
+  end;
+
+  Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First,
+    AState.Code[AState.Position].Modes[msFirstSource]);
+  if AState.PendingException or AState.ControlTransferred then
+    exit;
+  // Integer and/or remain bitwise and must evaluate both operands.
+  if Obj.TargetType.CurrentKind <> okBoolean then
+    exit;
+
+  Value := PBoolean(Obj.Data)^;
+  AState.Registers.C := Value = (AState.Code[AState.Position].Metadata <> 0);
+  if AState.Registers.C then
+    InternalSetXObject(AState, AState.Code[AState.Position].Destination,
+      AState.Code[AState.Position].Modes[msDestination],
+      TTopazXObject(CreateObjectBoolean(Value)));
 end;
 
 procedure TTopazXVirtualMachine.PerformVARCONST(
@@ -15467,6 +15526,7 @@ begin
   InstructionMethods[viStore] := @PerformSTORE;
   InstructionMethods[viMov] := @PerformMOV;
   InstructionMethods[viTest] := @PerformTEST;
+  InstructionMethods[viTestShortCircuit] := @PerformTESTSHORTCIRCUIT;
   InstructionMethods[viVar] := @PerformVARCONST;
   InstructionMethods[viConst] := @PerformVARCONST;
   InstructionMethods[viAutoVar] := @PerformAUTOVARCONST;
@@ -16465,6 +16525,7 @@ begin
       FLastError.Message := TopazRuntimeErrorNames[recAccessViolation];
       FLastError.Code := Ord(recAccessViolation);
       FLastError.Kind := ETopazRuntimeError;
+      DumpExceptionBackTrace(StdErr);
     end;
     on E: Exception do begin
       Result := False;
@@ -17124,6 +17185,8 @@ function TTopazXVirtualMachine.ImportPackage(AName, APath: UnicodeString
   ): Boolean;
 var
   HName: UInt32;
+  Search: TSearchRec;
+  PackageDir: UnicodeString;
 begin
   Result := FPackages.HasPackage(AName);
   HName := Hash(TopazUpperCase(AName));
@@ -17135,10 +17198,25 @@ begin
     exit;
   end;
 
-  Result := FPackages.LoadPackage(ConcatPaths([APath, AName, 'package.tpk']));
+  Result := FPackages.LoadPackage(ConcatPaths([APath, AName, 'package.tpk']), True);
 
   if not Result then
-    Result := FPackages.LoadPackage(ConcatPaths([FPackages.Path, AName, 'package.tpk']));
+    Result := FPackages.LoadPackage(ConcatPaths([FPackages.Path, AName, 'package.tpk']), True);
+
+  if not Result and
+    (FindFirst(IncludeTrailingPathDelimiter(FPackages.Path) + '*', faDirectory, Search) = 0) then
+  try
+    repeat
+      if ((Search.Attr and faDirectory) <> 0) and
+        (TopazUpperCase(Search.Name) = TopazUpperCase(AName)) then begin
+        PackageDir := ConcatPaths([FPackages.Path, Search.Name, 'package.tpk']);
+        Result := FPackages.LoadPackage(PackageDir, True);
+        if Result then Break;
+      end;
+    until FindNext(Search) <> 0;
+  finally
+    FindClose(Search);
+  end;
 
   if Result then
     FModules[HName] := TTopazXModule.Create(Self, APath, '');
@@ -17165,8 +17243,11 @@ begin
     exit(True);
 
   if not FModules.FindOnly(Hash(Pkg)) then begin
-    if not (Packages.GetPackage(Pkg, IPkg) and ImportPackage(IPkg.Name, IPkg.Path)) then
-      exit(False);
+    if Packages.GetPackage(Pkg, IPkg) then begin
+      if not ImportPackage(IPkg.Name, IPkg.Path) then
+        raise ETopazRuntimeError.Create(recInvalidPackage, [ANamespace[0]]);
+    end else if not ImportPackage(ANamespace[0], '') then
+      raise ETopazRuntimeError.Create(recInvalidPackage, [ANamespace[0]]);
 
     FModules.FindOnly(Hash(Pkg), Module);
   end;
@@ -17212,7 +17293,7 @@ begin
   Result := FileExists(FileName);
 
   if not Result then
-    exit;
+    raise ETopazRuntimeError.Create(recModuleFileNotFound, [Nsp, FileName]);
 
   try
     SS := TStringStream.Create();
@@ -17223,7 +17304,10 @@ begin
       SS.Free;
     end;
   except
-    exit;
+    on E: EFOpenError do
+      raise ETopazRuntimeError.Create(recSourceReadFailed, [FileName, E.Message]);
+    on E: EReadError do
+      raise ETopazRuntimeError.Create(recSourceReadFailed, [FileName, E.Message]);
   end;
 
   LoadModule(ANamespace, FileName, Src);

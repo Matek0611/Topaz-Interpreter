@@ -322,9 +322,24 @@ end;
 
 { Text }
 
+function TopazCTRubyAnnotationCreate(AAlignment, AOverhang: Byte; ASize: CGFloat;
+  AText: Pointer): Pointer; cdecl;
+  external '/System/Library/Frameworks/CoreText.framework/CoreText' name 'CTRubyAnnotationCreate';
+
+var
+  kCTRubyAnnotationAttributeName: Pointer; cvar; external
+    '/System/Library/Frameworks/CoreText.framework/CoreText';
+
 function CocoaFont(const AFont: TTopazUIElementFont): NSFont;
+const
+  FeatureType: array[TTopazUIElementFontVariant] of Integer = (37, 1, 21, 6, 11, 1);
+  FeatureSelector: array[TTopazUIElementFontVariant] of Integer = (1, 2, 0, 0, 2, 4);
 var
   Size: CGFloat;
+  Traits, Attributes, Feature: NSMutableDictionary;
+  Features: NSMutableArray;
+  Descriptor: NSFontDescriptor;
+  Variant: TTopazUIElementFontVariant;
 begin
   Size := AFont.Size;
   if Size <= 0 then
@@ -342,16 +357,44 @@ begin
       Result := NSFont.systemFontOfSize(Size);
   end;
 
+  Traits := NSMutableDictionary.dictionaryWithCapacity(2);
+  Traits.setObject_forKey(NSNumber.numberWithDouble(
+    Math.EnsureRange((Integer(AFont.Weight) - 400) / 500, -0.8, 1.0)), NSFontWeightTrait);
+  Traits.setObject_forKey(NSNumber.numberWithDouble(
+    Math.EnsureRange(AFont.Width - 1, -1.0, 1.0)), NSFontWidthTrait);
+  Attributes := NSMutableDictionary.dictionaryWithCapacity(2);
+  Attributes.setObject_forKey(Traits, NSFontTraitsAttribute);
+  if AFont.Variants <> [] then begin
+    Features := NSMutableArray.array_;
+    for Variant := Low(TTopazUIElementFontVariant) to High(TTopazUIElementFontVariant) do
+      if Variant in AFont.Variants then begin
+        Feature := NSMutableDictionary.dictionaryWithCapacity(2);
+        Feature.setObject_forKey(NSNumber.numberWithInt(FeatureType[Variant]), NSFontFeatureTypeIdentifierKey);
+        Feature.setObject_forKey(NSNumber.numberWithInt(FeatureSelector[Variant]), NSFontFeatureSelectorIdentifierKey);
+        Features.addObject(Feature);
+      end;
+    Attributes.setObject_forKey(Features, NSFontFeatureSettingsAttribute);
+  end;
+  Descriptor := Result.fontDescriptor.fontDescriptorByAddingAttributes(Attributes);
+  Result := NSFont.fontWithDescriptor_size(Descriptor, Size);
+  if not Assigned(Result) then
+    raise EInvalidOperation.Create('Cannot create the requested font.');
+
   if (AFont.Style <> fsNormal) and Assigned(Result) then
     Result := NSFontManager.sharedFontManager.convertFont_toHaveTrait(Result, NSItalicFontMask);
 end;
 
-function CocoaAttributedText(constref ABlock: TTopazUIElementTextBlock): NSMutableAttributedString;
+function CocoaAttributedText(constref ABlock: TTopazUIElementTextBlock;
+  AManualOverflow: Boolean = False): NSMutableAttributedString;
 var
   I: SizeInt;
   Attrs: NSMutableDictionary;
   Para: NSMutableParagraphStyle;
   Part: NSAttributedString;
+  FontSize: Double;
+  Ruby: Pointer;
+  RubyText: array[0..3] of Pointer;
+  RubyAlign: Byte;
 begin
   Result := NSMutableAttributedString.alloc.init.autorelease;
 
@@ -360,14 +403,27 @@ begin
       continue;
 
     Para := NSMutableParagraphStyle.alloc.init.autorelease;
-    Para.setAlignment(Ord(ABlock.Parts[I].HorizontalPosition));
+    case ABlock.Parts[I].HorizontalPosition of
+      tpStart: Para.setAlignment(0);
+      {$ifdef CPUAARCH64}
+      tpCenter: Para.setAlignment(1);
+      tpEnd: Para.setAlignment(2);
+      {$else}
+      tpEnd: Para.setAlignment(1);
+      tpCenter: Para.setAlignment(2);
+      {$endif}
+      tpJustify: Para.setAlignment(3);
+    end;
 
     case ABlock.Parts[I].Wrap of
       twNone:
-        if ABlock.Parts[I].Overflow = 'ellipsis' then
+        if not AManualOverflow and
+          ((ABlock.Parts[I].Overflow = #$2026) or
+           (ABlock.Parts[I].Overflow = 'ellipsis')) then
           Para.setLineBreakMode(4)
         else
           Para.setLineBreakMode(2);
+      twBalance: Para.setLineBreakMode(1);
     else
       Para.setLineBreakMode(0);
     end;
@@ -388,14 +444,130 @@ begin
     if ABlock.Parts[I].LetterSpacing <> 0 then
       Attrs.setObject_forKey(NSNumber.numberWithDouble(ABlock.Parts[I].LetterSpacing), NSKernAttributeName);
 
-    if Length(ABlock.Parts[I].Decoration) > 0 then begin
-      Attrs.setObject_forKey(NSNumber.numberWithInt(1), NSUnderlineStyleAttributeName);
-      Attrs.setObject_forKey(TopazToNSColor(ABlock.Parts[I].Decoration[0].Color), NSUnderlineColorAttributeName);
+    if ABlock.Parts[I].Outline.Size > 0 then begin
+      FontSize := ABlock.Parts[I].Font.Size;
+      if FontSize <= 0 then FontSize := 12;
+      Attrs.setObject_forKey(NSNumber.numberWithDouble(-100 * ABlock.Parts[I].Outline.Size / FontSize),
+        NSStrokeWidthAttributeName);
+      Attrs.setObject_forKey(TopazToNSColor(ABlock.Parts[I].Outline.Color), NSStrokeColorAttributeName);
+    end;
+
+    if ABlock.Parts[I].Ruby.Content <> '' then begin
+      FillChar(RubyText, SizeOf(RubyText), 0);
+      RubyText[Ord(ABlock.Parts[I].Ruby.Position)] :=
+        Pointer(UnicodeStringToNSString(ABlock.Parts[I].Ruby.Content));
+      case ABlock.Parts[I].Ruby.Align of
+        raStart: RubyAlign := 1;
+        raCenter: RubyAlign := 2;
+        raSpaceBetween: RubyAlign := 4;
+        raSpaceAround: RubyAlign := 5;
+      end;
+      Ruby := TopazCTRubyAnnotationCreate(RubyAlign, 0, 0.45, @RubyText[0]);
+      if not Assigned(Ruby) then
+        raise EInvalidOperation.Create('Cannot create ruby annotation.');
+      try
+        Attrs.setObject_forKey(NSObject(Ruby), NSString(kCTRubyAnnotationAttributeName));
+      finally
+        CFRelease(CFTypeRef(Ruby));
+      end;
     end;
 
     Part := NSAttributedString.alloc.initWithString_attributes(
       UnicodeStringToNSString(ABlock.Parts[I].Content), Attrs).autorelease;
     Result.appendAttributedString(Part);
+  end;
+end;
+
+function CocoaTrimText(AText: NSMutableAttributedString; const AOverflow: UnicodeString;
+  AWrap: TTopazUIElementTextWrap; AWidth, AHeight: Double;
+  out AVisibleLength: SizeInt): NSMutableAttributedString;
+var
+  Storage: NSTextStorage;
+  Layout: NSLayoutManager;
+  Container: NSTextContainer;
+  Marker: NSAttributedString;
+  Attributes: NSMutableDictionary;
+  Source: NSString;
+  Range: NSRange;
+  Boundaries: array of SizeInt;
+  Count, Index, LowIndex, HighIndex, MidIndex, Best: SizeInt;
+  Candidate: NSMutableAttributedString;
+  Box: NSRect;
+  MeasureWidth: Double;
+  MarkerText: UnicodeString;
+
+  function Fits(ATextToMeasure: NSAttributedString): Boolean;
+  begin
+    Storage.setAttributedString(ATextToMeasure);
+    Layout.ensureLayoutForTextContainer(Container);
+    Box := Layout.usedRectForTextContainer(Container);
+    Result := (Box.size.width <= AWidth + 0.01) and
+      (Box.size.height <= AHeight + 0.01);
+  end;
+
+  function MakeCandidate(APrefix: SizeInt): NSMutableAttributedString;
+  begin
+    Result := NSMutableAttributedString.alloc.init.autorelease;
+    if APrefix > 0 then
+      Result.appendAttributedString(AText.attributedSubstringFromRange(NSMakeRange(0, APrefix)));
+    Result.appendAttributedString(Marker);
+  end;
+
+begin
+  Result := AText;
+  AVisibleLength := AText.length;
+  if (AOverflow = '') or (AVisibleLength = 0) then exit;
+
+  MeasureWidth := AWidth;
+  if AWrap = twNone then MeasureWidth := COCOA_TEXT_UNLIMITED;
+  Storage := NSTextStorage.alloc.init;
+  Layout := NSLayoutManager.alloc.init;
+  Container := NSTextContainer.alloc.initWithContainerSize(
+    NSMakeSize(MeasureWidth, COCOA_TEXT_UNLIMITED));
+  try
+    Container.setLineFragmentPadding(0);
+    Layout.addTextContainer(Container);
+    Storage.addLayoutManager(Layout);
+    if Fits(AText) then exit;
+
+    Attributes := NSMutableDictionary.dictionaryWithDictionary(
+      AText.attributesAtIndex_effectiveRange(0, nil));
+    Attributes.removeObjectForKey(NSObject(kCTRubyAnnotationAttributeName));
+    MarkerText := AOverflow;
+    if MarkerText = 'ellipsis' then MarkerText := #$2026;
+    Marker := NSAttributedString.alloc.initWithString_attributes(
+      UnicodeStringToNSString(MarkerText), Attributes).autorelease;
+    Source := AText.string_;
+    SetLength(Boundaries, 16);
+    Count := 1;
+    Boundaries[0] := 0;
+    Index := 0;
+    while Index < AVisibleLength do begin
+      Range := Source.rangeOfComposedCharacterSequenceAtIndex(Index);
+      Index := Range.location + Range.length;
+      if Count = Length(Boundaries) then SetLength(Boundaries, Count * 2);
+      Boundaries[Count] := Index;
+      Inc(Count);
+    end;
+
+    LowIndex := 0;
+    HighIndex := Count - 1;
+    Best := 0;
+    while LowIndex <= HighIndex do begin
+      MidIndex := LowIndex + (HighIndex - LowIndex) div 2;
+      Candidate := MakeCandidate(Boundaries[MidIndex]);
+      if Fits(Candidate) then begin
+        Best := MidIndex;
+        LowIndex := MidIndex + 1;
+      end else
+        HighIndex := MidIndex - 1;
+    end;
+    AVisibleLength := Boundaries[Best];
+    Result := MakeCandidate(AVisibleLength);
+  finally
+    Storage.release;
+    Layout.release;
+    Container.release;
   end;
 end;
 
@@ -423,30 +595,191 @@ end;
 procedure TTopazUIElementCanvas.DrawText(constref ABlock: TTopazUIElementTextBlock;
   const ARect: TTopazUIRect);
 var
-  Text: NSAttributedString;
-  Box: NSRect;
-  Y, Free: Double;
+  Text: NSMutableAttributedString;
+  Storage: NSTextStorage;
+  Layout: NSLayoutManager;
+  Container: NSTextContainer;
+  Box, Fragment, LineBounds, GlyphBounds: NSRect;
+  ClipBounds: CGRect;
+  GlyphRange, LineRange, Slice: NSRange;
+  Location, GlyphLocation: NSPoint;
+  Y, Free, X1, X2, Baseline, WaveX, WaveStep, WaveY: Double;
   Offs: TPointF;
+  BasePart, I, J, Start, Last, Glyph, LineEnd, G, VisibleLength, RangeEnd: SizeInt;
+  Decoration: TTopazUIElementTextDecoration;
+  Dashes: array[0..1] of CGFloat;
+  Font: NSFont;
+  Previous, Graphics: NSGraphicsContext;
 begin
-  if (Length(ABlock.Parts) = 0) or (ARect.Width <= 0) then
+  if (Length(ABlock.Parts) = 0) or (ARect.Width <= 0) or (ARect.Height <= 0) then
     exit;
 
-  Text := CocoaAttributedText(ABlock);
-  Box := Text.boundingRectWithSize_options(NSMakeSize(ARect.Width, COCOA_TEXT_UNLIMITED), COCOA_TEXT_DRAW_OPTIONS);
-  Free := ARect.Height - Box.size.height;
-  Offs := ABlock.Parts[0].Offset;
+  BasePart := 0;
+  while (BasePart < Length(ABlock.Parts)) and not ABlock.Parts[BasePart].Visible do
+    Inc(BasePart);
+  if BasePart = Length(ABlock.Parts) then exit;
 
-  case ABlock.Parts[0].VerticalPosition of
-    tpCenter:
-      Y := ARect.Top + Free / 2;
-    tpEnd:
-      Y := ARect.Top + Free;
-  else
-    Y := ARect.Top;
+  Text := CocoaAttributedText(ABlock, True);
+  Text := CocoaTrimText(Text, ABlock.Parts[BasePart].Overflow,
+    ABlock.Parts[BasePart].Wrap, ARect.Width, ARect.Height, VisibleLength);
+  for I := 0 to High(ABlock.Selection.Positions) do
+    with ABlock.Selection.Positions[I] do begin
+      RangeEnd := Math.Min(&To, VisibleLength);
+      if From >= RangeEnd then continue;
+      Text.addAttribute_value_range(NSForegroundColorAttributeName,
+        TopazToNSColor(ABlock.Selection.ForegroundColor), NSMakeRange(From, RangeEnd - From));
+    end;
+
+  Storage := NSTextStorage.alloc.initWithAttributedString(Text);
+  Layout := NSLayoutManager.alloc.init;
+  Container := NSTextContainer.alloc.initWithContainerSize(NSMakeSize(ARect.Width, COCOA_TEXT_UNLIMITED));
+  try
+    Container.setLineFragmentPadding(0);
+    Layout.addTextContainer(Container);
+    Storage.addLayoutManager(Layout);
+    Layout.ensureLayoutForTextContainer(Container);
+    Box := Layout.usedRectForTextContainer(Container);
+    Free := ARect.Height - Box.size.height;
+    Offs := ABlock.Parts[BasePart].Offset;
+
+    case ABlock.Parts[BasePart].VerticalPosition of
+      tpCenter: Y := ARect.Top + Free / 2;
+      tpEnd: Y := ARect.Top + Free;
+    else
+      Y := ARect.Top;
+    end;
+
+    CGContextSaveGState(CGContextRef(Context));
+    Previous := NSGraphicsContext.currentContext;
+    if Assigned(Previous) then Previous.retain;
+    Graphics := NSGraphicsContext.graphicsContextWithGraphicsPort_flipped(Context, True);
+    NSGraphicsContext.setCurrentContext(Graphics);
+    try
+      CGContextClipToRect(CGContextRef(Context),
+        CGRectMake(ARect.Left, ARect.Top, ARect.Width, ARect.Height));
+      if ABlock.Parts[BasePart].Angle <> 0 then begin
+        CGContextTranslateCTM(CGContextRef(Context), ARect.Left + Offs.X, Y + Offs.Y);
+        CGContextRotateCTM(CGContextRef(Context), DegToRad(ABlock.Parts[BasePart].Angle));
+        CGContextTranslateCTM(CGContextRef(Context), -ARect.Left - Offs.X, -Y - Offs.Y);
+      end;
+      for I := 0 to High(ABlock.Selection.Positions) do begin
+        with ABlock.Selection.Positions[I] do begin
+          RangeEnd := Math.Min(&To, VisibleLength);
+          if From >= RangeEnd then continue;
+          GlyphRange := Layout.glyphRangeForCharacterRange_actualCharacterRange(
+            NSMakeRange(From, RangeEnd - From), nil);
+        end;
+        Glyph := GlyphRange.location;
+        Last := GlyphRange.location + GlyphRange.length;
+        while Glyph < Last do begin
+          Fragment := Layout.lineFragmentRectForGlyphAtIndex_effectiveRange(Glyph, @LineRange);
+          LineEnd := Math.Min(Last, SizeInt(LineRange.location + LineRange.length));
+          if LineEnd <= Glyph then break;
+          Slice := NSMakeRange(Glyph, LineEnd - Glyph);
+          LineBounds := Layout.boundingRectForGlyphRange_inTextContainer(Slice, Container);
+          CGSetFill(CGContextRef(Context), ABlock.Selection.BackgroundColor);
+          CGContextBeginPath(CGContextRef(Context));
+          CGAddRoundRect(CGContextRef(Context),
+            TTopazUIRect.Bounds(ARect.Left + Offs.X + LineBounds.origin.x,
+              Y + Offs.Y + Fragment.origin.y, LineBounds.size.width, Fragment.size.height),
+            ABlock.Selection.Rounding);
+          CGContextFillPath(CGContextRef(Context));
+          Glyph := LineEnd;
+        end;
+      end;
+
+      Start := 0;
+      for I := 0 to High(ABlock.Parts) do begin
+        if not ABlock.Parts[I].Visible then continue;
+        if Start >= VisibleLength then break;
+        RangeEnd := Math.Min(Start + Length(ABlock.Parts[I].Content), VisibleLength);
+        GlyphRange := Layout.glyphRangeForCharacterRange_actualCharacterRange(
+          NSMakeRange(Start, RangeEnd - Start), nil);
+        Inc(Start, Length(ABlock.Parts[I].Content));
+        for J := 0 to High(ABlock.Parts[I].Decoration) do begin
+          Decoration := ABlock.Parts[I].Decoration[J];
+          Glyph := GlyphRange.location;
+          Last := GlyphRange.location + GlyphRange.length;
+          while Glyph < Last do begin
+            Fragment := Layout.lineFragmentRectForGlyphAtIndex_effectiveRange(Glyph, @LineRange);
+            LineEnd := Math.Min(Last, SizeInt(LineRange.location + LineRange.length));
+            if LineEnd <= Glyph then break;
+            Slice := NSMakeRange(Glyph, LineEnd - Glyph);
+            LineBounds := Layout.boundingRectForGlyphRange_inTextContainer(Slice, Container);
+            Location := Layout.locationForGlyphAtIndex(Glyph);
+            X1 := ARect.Left + Offs.X + LineBounds.origin.x;
+            X2 := X1 + LineBounds.size.width;
+            Baseline := Y + Offs.Y + Fragment.origin.y + Location.y + Decoration.Offset;
+            CGContextSaveGState(CGContextRef(Context));
+            try
+              if Decoration.SkipInk then begin
+                Font := CocoaFont(ABlock.Parts[I].Font);
+                for G := Glyph to LineEnd - 1 do begin
+                  GlyphLocation := Layout.locationForGlyphAtIndex(G);
+                  GlyphBounds := Font.boundingRectForGlyph(Layout.glyphAtIndex(G));
+                  if (GlyphBounds.size.width <= 0) or (GlyphBounds.size.height <= 0) then continue;
+                  ClipBounds := CGContextGetClipBoundingBox(CGContextRef(Context));
+                  CGContextBeginPath(CGContextRef(Context));
+                  CGContextAddRect(CGContextRef(Context), ClipBounds);
+                  CGContextAddRect(CGContextRef(Context), CGRectMake(
+                    ARect.Left + Offs.X + Fragment.origin.x + GlyphLocation.x + GlyphBounds.origin.x - 1,
+                    Y + Offs.Y + Fragment.origin.y + GlyphLocation.y -
+                      GlyphBounds.origin.y - GlyphBounds.size.height - 1,
+                    GlyphBounds.size.width + 2, GlyphBounds.size.height + 2));
+                  CGContextEOClip(CGContextRef(Context));
+                end;
+              end;
+              CGSetStroke(CGContextRef(Context), Decoration.Color);
+              CGContextSetLineWidth(CGContextRef(Context), Decoration.Thickness);
+              if Decoration.Style in [tdsDotted, tdsDashed] then begin
+                if Decoration.Style = tdsDotted then begin
+                  Dashes[0] := Decoration.Thickness;
+                  Dashes[1] := Decoration.Thickness * 2;
+                  CGContextSetLineCap(CGContextRef(Context), kCGLineCapRound);
+                end else begin
+                  Dashes[0] := Decoration.Thickness * 3;
+                  Dashes[1] := Decoration.Thickness * 3;
+                end;
+                CGContextSetLineDash(CGContextRef(Context), 0, @Dashes[0], 2);
+              end else
+                CGContextSetLineDash(CGContextRef(Context), 0, nil, 0);
+              CGContextBeginPath(CGContextRef(Context));
+              CGContextMoveToPoint(CGContextRef(Context), X1, Baseline);
+              if Decoration.Style = tdsWavy then begin
+                WaveStep := Math.Max(Decoration.Thickness * 2, 1);
+                WaveX := X1;
+                WaveY := -Decoration.Thickness;
+                while WaveX < X2 do begin
+                  WaveX := Math.Min(WaveX + WaveStep, X2);
+                  CGContextAddLineToPoint(CGContextRef(Context), WaveX, Baseline + WaveY);
+                  WaveY := -WaveY;
+                end;
+              end else
+                CGContextAddLineToPoint(CGContextRef(Context), X2, Baseline);
+              if Decoration.Style = tdsDouble then begin
+                CGContextMoveToPoint(CGContextRef(Context), X1, Baseline + Decoration.Thickness * 2);
+                CGContextAddLineToPoint(CGContextRef(Context), X2, Baseline + Decoration.Thickness * 2);
+              end;
+              CGContextStrokePath(CGContextRef(Context));
+            finally
+              CGContextRestoreGState(CGContextRef(Context));
+            end;
+            Glyph := LineEnd;
+          end;
+        end;
+      end;
+      GlyphRange := Layout.glyphRangeForTextContainer(Container);
+      Layout.drawGlyphsForGlyphRange_atPoint(GlyphRange, NSMakePoint(ARect.Left + Offs.X, Y + Offs.Y));
+    finally
+      NSGraphicsContext.setCurrentContext(Previous);
+      if Assigned(Previous) then Previous.release;
+      CGContextRestoreGState(CGContextRef(Context));
+    end;
+  finally
+    Storage.release;
+    Layout.release;
+    Container.release;
   end;
-
-  Text.drawWithRect_options(NSMakeRect(ARect.Left + Offs.X, Y + Offs.Y, ARect.Width,
-    Math.Max(Box.size.height, 1)), COCOA_TEXT_DRAW_OPTIONS);
 end;
 
 { Images }
@@ -685,11 +1018,13 @@ begin
     exit;
 
   Overlay := CGBitmapContextCreateImage(PTopazCocoaImage(AImage)^.Overlay);
+  CGContextSaveGState(CGContextRef(Context));
   try
     CGContextSetAlpha(CGContextRef(Context), AOpacity);
     CGContextDrawImage(CGContextRef(Context),
       CGRectMake(ARect.Left, ARect.Top, ARect.Width, ARect.Height), Overlay);
   finally
+    CGContextRestoreGState(CGContextRef(Context));
     CGImageRelease(Overlay);
   end;
 end;
@@ -724,14 +1059,13 @@ end;
 procedure InvalidateWindowRect(AWindow: PTopazUIWindow; const ARect: TTopazUIRect);
 var
   View: NSView;
-  H: Double;
 begin
   if not Assigned(AWindow) or not AWindow^.Base.Initialized or (pthread_main_np = 0) then
     exit;
 
   View := NSWindow(AWindow^.Base.Handle).contentView;
-  H := View.bounds.size.height;
-  View.setNeedsDisplayInRect(NSMakeRect(ARect.Left, H - ARect.Bottom, ARect.Width, ARect.Height));
+  // Layer-backed views can redraw beyond the requested dirty rectangle.
+  View.setNeedsDisplayInRect(View.bounds);
 end;
 
 procedure PlatformElementsChanged(AWindow: PTopazUIWindow);
@@ -792,6 +1126,8 @@ begin
 
   CocoaBeginCanvas(H, AWindow, Canvas);
   try
+    Canvas.ClipRect(TTopazUIRect.Bounds(ADirty.origin.x,
+      H - ADirty.origin.y - ADirty.size.height, ADirty.size.width, ADirty.size.height));
     Canvas.Translate(Client.Left, Client.Top);
     Roots := Copy(AWindow^.Elements);
 

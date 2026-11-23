@@ -441,8 +441,7 @@ begin
     State^.Transform := Layer^.Context.PaintTransform;
     State^.StackCount := 0;
     State^.FrameCount := 0;
-    State^.SolidCount := 0;
-    State^.NextSolid := 0;
+    State^.SharedSolidBrushCache := @Layer^.Context.SolidBrushCache;
     State^.ShadowOn := False;
     Canvas := Default(TTopazUIElementCanvas);
     Canvas.Context := State;
@@ -521,10 +520,11 @@ var
     Screen: TPoint;
     Region: HRGN;
     Kids: TTopazUIElements;
+    OriginValid: Boolean;
   begin
     AVisible := AVisible and E^.Properties.Visible and (E^.Properties.Style.Display <> udNone);
     Data := PTopazWin32Scrollbars(E^.Properties.ScrollbarOverlay);
-    Origin := E^.AbsoluteOrigin;
+    OriginValid := False;
     if AVisible and (E^.Properties.Kind <> ekNative) and
       (E^.Properties.ScrollAnimation.Opacity > 0) then
       for Axis := 1 to 2 do
@@ -543,6 +543,10 @@ var
       for Axis := 1 to 2 do
         if AVisible and (E^.Properties.ScrollAnimation.Opacity > 0) and
           ElementScrollBar(E, Axis = 1, Track, Thumb) then begin
+          if not OriginValid then begin
+            Origin := E^.AbsoluteOrigin;
+            OriginValid := True;
+          end;
           Bounds := Win32OffsetScrollbarRect(Track, Origin.X, Origin.Y);
           Clip := Win32IntersectScrollbarRect(Bounds, AClip);
           if (Clip.Width > 0) and (Clip.Height > 0) then begin

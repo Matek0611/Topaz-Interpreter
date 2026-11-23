@@ -1141,7 +1141,7 @@ begin
   Result := UnicodeFormat(TopazRuntimeErrorName, [FCode]) + ': ' +
     UnicodeFormat(TopazRuntimeErrorNames[TTopazRuntimeErrorCode(FCode)],
       VariantArrayOfConst(FCodeParams), TopazConvertFormatSettings);
-  if FDocPos <> TTopazSourcePosition.Empty then begin
+  if (FDocPos <> TTopazSourcePosition.Empty) and (FDocPos.Line > 0) then begin
     if not TopazFriendlyDiagnostics then
       Exit(UnicodeFormat(TopazErrorPositionDescription,
         [FDocPos.FileName, FDocPos.Line, FDocPos.Column]) + Result);

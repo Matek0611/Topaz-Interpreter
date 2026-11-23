@@ -123,6 +123,8 @@ type
   TTopazWin32CanvasFrame = record
     Transform: TD2D1_MATRIX_3X2_F;
     StackLength: SizeInt;
+    StrokeStyle: ID2D1StrokeStyle;
+    StrokeDashes: array of Single;
     ShadowOn: Boolean;
     ShadowColor: TTopazUIColor;
     ShadowBlur, ShadowX, ShadowY: Double;
@@ -145,9 +147,8 @@ type
     ShadowOn: Boolean;
     ShadowColor: TTopazUIColor;
     ShadowBlur, ShadowX, ShadowY: Double;
-    SolidBrushes: array[0..31] of ID2D1SolidColorBrush;
-    SolidColors: array[0..31] of TTopazUIColor;
-    SolidCount, NextSolid: SizeInt;
+    SolidBrushCache: TTopazWin32SolidBrushCache;
+    SharedSolidBrushCache: PTopazWin32SolidBrushCache;
   end;
 
   PTopazWin32Image = ^TTopazWin32Image;
@@ -265,17 +266,20 @@ end;
 function Win32SolidBrush(AState: PTopazWin32CanvasState; AColor: TTopazUIColor): ID2D1Brush;
 var
   Solid: ID2D1SolidColorBrush;
+  Cache: PTopazWin32SolidBrushCache;
   I: SizeInt;
 begin
-  for I := 0 to AState^.SolidCount - 1 do
-    if AState^.SolidColors[I] = AColor then exit(AState^.SolidBrushes[I]);
+  Cache := AState^.SharedSolidBrushCache;
+  if not Assigned(Cache) then Cache := @AState^.SolidBrushCache;
+  for I := 0 to Cache^.Count - 1 do
+    if Cache^.Colors[I] = AColor then exit(Cache^.Brushes[I]);
   Solid := nil;
   OleCheck(AState^.Target.CreateSolidColorBrush(TopazColorToD2DColor(AColor), nil, Solid));
-  I := AState^.NextSolid;
-  AState^.SolidBrushes[I] := Solid;
-  AState^.SolidColors[I] := AColor;
-  AState^.SolidCount := Math.Min(AState^.SolidCount + 1, Length(AState^.SolidBrushes));
-  AState^.NextSolid := (I + 1) mod Length(AState^.SolidBrushes);
+  I := Cache^.Next;
+  Cache^.Brushes[I] := Solid;
+  Cache^.Colors[I] := AColor;
+  Cache^.Count := Math.Min(Cache^.Count + 1, Length(Cache^.Brushes));
+  Cache^.Next := (I + 1) mod Length(Cache^.Brushes);
   Result := Solid;
 end;
 
@@ -430,6 +434,8 @@ begin
   St := CanvasState(Self);
   F.Transform := St^.Transform;
   F.StackLength := St^.StackCount;
+  F.StrokeStyle := St^.StrokeStyle;
+  F.StrokeDashes := St^.StrokeDashes;
   F.ShadowOn := St^.ShadowOn;
   F.ShadowColor := St^.ShadowColor;
   F.ShadowBlur := St^.ShadowBlur;
@@ -456,6 +462,10 @@ begin
   Win32PopTo(St, F.StackLength);
   St^.Transform := F.Transform;
   St^.Target.SetTransform(St^.Transform);
+  St^.StrokeStyle := F.StrokeStyle;
+  St^.StrokeDashes := F.StrokeDashes;
+  St^.Frames[St^.FrameCount].StrokeStyle := nil;
+  St^.Frames[St^.FrameCount].StrokeDashes := nil;
   St^.ShadowOn := F.ShadowOn;
   St^.ShadowColor := F.ShadowColor;
   St^.ShadowBlur := F.ShadowBlur;
@@ -646,14 +656,17 @@ begin
   Steps := Math.Max(1, Math.Min(10, Round(AState^.ShadowBlur / 2)));
   Brush := Win32SolidBrush(AState, AState^.ShadowColor);
   Brush.SetOpacity(Math.Min(1, 1.6 / Steps));
+  try
+    for I := Steps downto 1 do begin
+      Spread := AState^.ShadowBlur * I / Steps;
+      R := TTopazUIRect.Create(ARect.Left - Spread + AState^.ShadowX, ARect.Top - Spread + AState^.ShadowY,
+        ARect.Right + Spread + AState^.ShadowX, ARect.Bottom + Spread + AState^.ShadowY);
 
-  for I := Steps downto 1 do begin
-    Spread := AState^.ShadowBlur * I / Steps;
-    R := TTopazUIRect.Create(ARect.Left - Spread + AState^.ShadowX, ARect.Top - Spread + AState^.ShadowY,
-      ARect.Right + Spread + AState^.ShadowX, ARect.Bottom + Spread + AState^.ShadowY);
-
-    if (R.Width > 0) and (R.Height > 0) then
-      Win32DrawShape(AState, AKind, R, ARadius + Spread, Brush, 0, True);
+      if (R.Width > 0) and (R.Height > 0) then
+        Win32DrawShape(AState, AKind, R, ARadius + Spread, Brush, 0, True);
+    end;
+  finally
+    Brush.SetOpacity(1);
   end;
 end;
 
@@ -906,6 +919,10 @@ var
   I: SizeInt;
   Fmt: IDWriteTextFormat;
   Layout: IDWriteTextLayout;
+  Layout1: IDWriteTextLayout1;
+  Layout4: IDWriteTextLayout4;
+  Range: TDWRITE_TEXT_RANGE;
+  AxisValues: array[0..1] of TDWRITE_FONT_AXIS_VALUE;
   Metrics: TDWRITE_TEXT_METRICS;
   W, FontSize: Single;
   Wrapping: TDWRITE_WORD_WRAPPING;
@@ -935,7 +952,12 @@ begin
 
   // Bound retained text as well as entry count; compare actual DirectWrite inputs.
   Cacheable := (Length(Content) <= 4096) and
-    (Length(FontName) <= 256);
+    (Length(FontName) <= 256) and
+    (ABlock.Parts[Part].Font.Weight = 400) and
+    (ABlock.Parts[Part].Font.Width = 1) and
+    (ABlock.Parts[Part].Font.Style = fsNormal) and
+    (ABlock.Parts[Part].Font.Variants = []) and
+    (ABlock.Parts[Part].LetterSpacing = 0);
   Layout := nil;
   CacheIndex := -1;
   Bucket := 0;
@@ -960,12 +982,30 @@ begin
     OleCheck(Layout.SetMaxWidth(W))
   else begin
     Fmt := nil;
+    {$R-}
     OleCheck(GlobalD2DWriteFactory.CreateTextFormat(PWideChar(FontName), nil,
-      DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+      TDWRITE_FONT_WEIGHT(ABlock.Parts[Part].Font.Weight),
+      MapFontStyle(ABlock.Parts[Part].Font.Style), DWRITE_FONT_STRETCH_NORMAL,
       FontSize, '', Fmt));
+    {$R+}
     OleCheck(Fmt.SetWordWrapping(Wrapping));
     OleCheck(GlobalD2DWriteFactory.CreateTextLayout(PWideChar(Content), Length(Content),
       Fmt, W, 100000, Layout));
+    Range.startPosition := 0;
+    Range.length := Length(Content);
+    ApplyOpenTypeFeatures(GlobalD2DWriteFactory, Layout, ABlock.Parts[Part].Font.Variants, Range);
+    Layout.QueryInterface(IDWriteTextLayout1, Layout1);
+    if (ABlock.Parts[Part].LetterSpacing <> 0) and Assigned(Layout1) then
+      OleCheck(Layout1.SetCharacterSpacing(ABlock.Parts[Part].LetterSpacing, 0, 0, Range));
+    Layout.QueryInterface(IDWriteTextLayout4, Layout4);
+    if Assigned(Layout4) then begin
+      AxisValues[0].axisTag := DWRITE_FONT_AXIS_TAG_WEIGHT;
+      AxisValues[0].value := ABlock.Parts[Part].Font.Weight;
+      AxisValues[1].axisTag := DWRITE_FONT_AXIS_TAG_WIDTH;
+      AxisValues[1].value := ABlock.Parts[Part].Font.Width * 100;
+      OleCheck(Layout4.SetFontAxisValues(@AxisValues[0], 2, Range));
+    end else if ABlock.Parts[Part].Font.Width <> 1 then
+      raise EInvalidOperation.Create('Font width requires DirectWrite text layout version 4.');
   end;
   OleCheck(Layout.GetMetrics(Metrics));
   Result := TPointF.Create(Ceil(Metrics.widthIncludingTrailingWhitespace), Ceil(Metrics.Height));
@@ -996,7 +1036,7 @@ var
   St: PTopazWin32CanvasState;
   Block: TTopazUIElementTextBlock;
   DpiX, DpiY: Single;
-  S: Double;
+  ScaleX, ScaleY: Double;
   I: Integer;
   Off: TPointF;
 begin
@@ -1005,18 +1045,24 @@ begin
 
   St := CanvasState(Self);
   St^.Target.GetDpi(DpiX, DpiY);
-  S := DpiX / 96;
+  ScaleX := DpiX / 96;
+  ScaleY := DpiY / 96;
 
   Block := ABlock;
   Block.Parts := Copy(ABlock.Parts);
-  Block.Bounds := TTopazUIRect.Create(ARect.Left * S, ARect.Top * S, ARect.Right * S, ARect.Bottom * S);
+  Block.Bounds := TTopazUIRect.Create(ARect.Left * ScaleX, ARect.Top * ScaleY,
+    ARect.Right * ScaleX, ARect.Bottom * ScaleY);
 
   for I := 0 to High(Block.Parts) do begin
     Off := Block.Parts[I].Offset;
-    Block.Parts[I].Offset := TPointF.Create(Off.X * S, Off.Y * S);
+    Block.Parts[I].Offset := TPointF.Create(Off.X * ScaleX, Off.Y * ScaleY);
   end;
 
-  Win32DrawTextBlock(Block, St^.Target);
+  for I := 0 to High(Block.Parts) do
+    if Block.Parts[I].Visible then begin
+      Win32DrawTextBlock(Block, St^.Target, Win32SolidBrush(St, Block.Parts[I].Color));
+      break;
+    end;
 end;
 
 { Images }
@@ -1032,25 +1078,12 @@ function Win32ImageFromSource(ASource: IWICBitmapSource; W, H: UINT): Pointer;
 var
   Wic: IWICBitmap;
   RT: ID2D1RenderTarget;
-  Ctx: ID2D1DeviceContext;
-  Bmp: ID2D1Bitmap;
-  Props: TD2D1_BITMAP_PROPERTIES;
   RTProps: TD2D1_RENDER_TARGET_PROPERTIES;
   Img: PTopazWin32Image;
 begin
   Win32EnsureWIC;
   Wic := nil;
   OleCheck(Win32WICFactory.CreateBitmapFromSource(ASource, WICBitmapCacheOnLoad, Wic));
-
-  Ctx := nil;
-  OleCheck(GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, Ctx));
-  FillChar(Props, SizeOf(Props), 0);
-  Props.pixelFormat.format := DXGI_FORMAT_B8G8R8A8_UNORM;
-  Props.pixelFormat.alphaMode := D2D1_ALPHA_MODE_PREMULTIPLIED;
-  Props.dpiX := 96;
-  Props.dpiY := 96;
-  Bmp := nil;
-  OleCheck(Ctx.CreateBitmapFromWicBitmap(Wic, PD2D1_BITMAP_PROPERTIES(@Props), Bmp));
 
   FillChar(RTProps, SizeOf(RTProps), 0);
   RTProps.pixelFormat.format := DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -1063,7 +1096,6 @@ begin
   New(Img);
   try
     FillChar(Img^, SizeOf(Img^), 0);
-    Img^.Bitmap := Bmp;
     Img^.Source := Wic;
     Img^.Writable := Wic;
     Img^.RenderTarget := RT;
@@ -1473,8 +1505,7 @@ begin
   Result^.Frames := nil;
   Result^.StackCount := 0;
   Result^.FrameCount := 0;
-  Result^.SolidCount := 0;
-  Result^.NextSolid := 0;
+  Result^.SharedSolidBrushCache := @DX^.SolidBrushCache;
   Result^.ShadowOn := False;
   Result^.Target.SetTransform(Result^.Transform);
 
@@ -1713,10 +1744,11 @@ var
   Identity: TD2D1_MATRIX_3X2_F;
   DpiX, DpiY: Single;
   I: SizeInt;
+  Damage: TRect;
 
   procedure Walk(AElement: PTopazUIElement);
   var
-    Bounds, Page, Item: TRect;
+    Bounds, Page, Item, Intersection: TRect;
     Origin, ChildOrigin: TPoint;
     Clip, NativeClip: TD2D1_RECT_F;
     J, TabIndex, TabCount, SelectedTab, TabOverhang: SizeInt;
@@ -1743,6 +1775,13 @@ var
     if not AElement^.Properties.Visible or
       (AElement^.Properties.Style.Display = udNone) then exit;
     if (AElement^.Properties.Kind = ekNative) and
+      (AElement^.Base.Handle <> 0) then begin
+      Data := PTopazWin32ElementData(AElement^.Base.Metadata);
+      if (Length(AElement^.Children) = 0) and Assigned(Data) and
+        Data^.BoundsValid and not IntersectRect(Intersection, Data^.Bounds, Damage) then
+        exit;
+    end;
+    if (AElement^.Properties.Kind = ekNative) and
       (AElement^.Base.Handle <> 0) and IsWindowVisible(AElement^.Base.Handle) then begin
       Data := PTopazWin32ElementData(AElement^.Base.Metadata);
       if Assigned(Data) and Data^.ClipValid and Data^.Clipped and
@@ -1757,6 +1796,10 @@ var
         if not ScreenToClient(AWindow^.Base.Handle, Origin) then
           RaiseLastOSError;
       end;
+      if (Length(AElement^.Children) = 0) and
+        not IntersectRect(Intersection,
+          Rect(Origin.X, Origin.Y, Origin.X + Bounds.Width, Origin.Y + Bounds.Height),
+          Damage) then exit;
       Clip := TD2D1_RECT_F.Create(Origin.X * 96 / DpiX, Origin.Y * 96 / DpiY,
         (Origin.X + Bounds.Width) * 96 / DpiX,
         (Origin.Y + Bounds.Height) * 96 / DpiY);
@@ -1839,6 +1882,7 @@ var
 
 begin
   Target := PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.DXContext.D2DContext;
+  Damage := PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.DXContext.PaintRect;
   Target.GetDpi(DpiX, DpiY);
   Target.GetTransform(Transform);
   Identity := PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.DXContext.PaintTransform;
@@ -3744,8 +3788,9 @@ begin
     State^.Frames := nil;
     State^.StackCount := 0;
     State^.FrameCount := 0;
-    State^.SolidCount := 0;
-    State^.NextSolid := 0;
+    State^.SharedSolidBrushCache := nil;
+    State^.SolidBrushCache.Count := 0;
+    State^.SolidBrushCache.Next := 0;
     State^.ShadowOn := False;
     Canvas := Default(TTopazUIElementCanvas);
     Canvas.Context := State;

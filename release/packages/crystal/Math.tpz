@@ -1,15 +1,25 @@
 module Math;
 
+function Clamp((Value, Minimum, Maximum): Double): Double;
+  if Value < Minimum then exit Minimum;
+  if Value > Maximum then exit Maximum;
+  Result := Value;
+end;
+
+function ContainsRect((Left, Top, Right, Bottom, X, Y): Double): Boolean;
+  Result := (X >= Left) and (X < Right) and (Y >= Top) and (Y < Bottom);
+end;
+
 type of
 
   CustomPoint = feature
     use Data: array of Double;
 
     public method Distance(AOther: auto): Double;
-      if Self.Data.Size() <> AOther.Data.Size() then 
+      if Self.Data.Size() <> AOther.Data.Size() then
         exit 0;
 
-      for var i := 0..Self.Data.Size()-1 do 
+      for var i := 0..Self.Data.Size()-1 do
         Result += (Self.Data[i] - AOther.Data[i]) ** 2;
 
       Result := Result ** 0.5;
@@ -39,6 +49,10 @@ type of
       Self.Top := Top;
       Self.Right := Right;
       Self.Bottom := Bottom;
+    end;
+
+    public method Contains((X, Y): Double): Boolean;
+      Result := ContainsRect(Self.Left, Self.Top, Self.Right, Self.Bottom, X, Y);
     end;
   end;
 

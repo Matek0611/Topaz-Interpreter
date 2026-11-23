@@ -15,7 +15,7 @@ interface
 uses
   Classes, SysUtils, Character, Math, TypInfo,
   {$if defined(Windows)}
-  Windows, Signals,
+  Windows, Registry, Signals,
   {$elseif defined(Unix)}
   BaseUnix, {$ifdef Darwin} MacOSAll, {$endif}
   {$endif}
@@ -2320,6 +2320,37 @@ begin
   Result := True;
 end;
 
+function GUIAPP_GetTabletMode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+{$ifdef Windows}
+const
+  TabletSettings = '\Software\Microsoft\Windows\CurrentVersion\ImmersiveShell';
+var
+  Settings: TRegistry;
+  TabletMode: Boolean;
+{$endif}
+begin
+  {$ifdef Windows}
+  TabletMode := GetSystemMetrics($2003) = 0;
+  Settings := TRegistry.Create(KEY_READ);
+  try
+    Settings.RootKey := HKEY_CURRENT_USER;
+    if Settings.KeyExists(TabletSettings) then begin
+      if not Settings.OpenKeyReadOnly(TabletSettings) then
+        TabletMode := False;
+      if Settings.ValueExists('TabletMode') then
+        TabletMode := Settings.ReadInteger('TabletMode') <> 0;
+    end;
+  finally
+    Settings.Free;
+  end;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(TabletMode));
+  {$else}
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(False));
+  {$endif}
+  Result := True;
+end;
+
 function GUIAPP_SetTranslation(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -2427,6 +2458,8 @@ begin
     @GUIAPP_GetLanguage, @GUIAPP_SetLanguage);
   NativeProperty(FVM, Self, 'LANGUAGEWARNING', FVM.BasicTypeByKind(okUnicodeString),
     @GUIAPP_GetLanguageWarning, nil);
+  NativeProperty(FVM, Self, 'TABLETMODE', FVM.BasicTypeByKind(okBoolean),
+    @GUIAPP_GetTabletMode, nil);
   NativeMethod(Self, 'SETTRANSLATION', @GUIAPP_SetTranslation, nil,
     ['LANGUAGE', 'KEY', 'TEXT'],
     [FVM.BasicTypeByKind(okUnicodeString), FVM.BasicTypeByKind(okUnicodeString),
@@ -3679,21 +3712,26 @@ var
   var
     Events: TTopazXTypeGUIEvents;
     Canvas: TTopazXTypeGUICanvas;
+    Font: TTopazXTypeGUIFont;
     Image: TTopazXTypeGUIGraphic;
     Graphics: TTopazXTypeGUIGraphicList;
   begin
     VM.AddArrayType('BYTES', VM.BasicTypeByKind(okByte).NameHash);
+    VM.AddArrayType('GUITEXTSIZE', VM.BasicTypeByKind(okDouble).NameHash, TopazGUIHashModule);
 
     Events := TTopazXTypeGUIEvents.Create(VM);
     GUIM.AddType(Events);
     Canvas := TTopazXTypeGUICanvas.Create(VM);
     GUIM.AddType(Canvas);
+    Font := TTopazXTypeGUIFont.Create(VM);
+    GUIM.AddType(Font);
     Image := TTopazXTypeGUIGraphic.Create(VM);
     GUIM.AddType(Image);
     Graphics := TTopazXTypeGUIGraphicList.Create(VM);
     GUIM.AddType(Graphics);
 
     Events.Setup;
+    Font.Setup;
     Canvas.Setup;
     Image.Setup;
     Graphics.Setup;

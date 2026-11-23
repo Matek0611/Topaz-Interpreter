@@ -915,89 +915,6 @@ type
     procedure Rebuild;
   end;
 
-  TTopazUIRibbonMenuItemKind = (
-    rmiDefault, rmiLargeButton, rmiDropdown, emiHorizontalButton,
-    rmiColorPalette, rmiGallery,
-    rmiLabel, rmiCheckBox, rmiRadioButton,
-    rmiComboBox, rmiTextBox,
-    rmiSeparator
-  );
-
-  PTopazUIRibbonMenuItem = ^TTopazUIRibbonMenuItem;
-  PTopazUIRibbonPopupMenu = ^TTopazUIRibbonPopupMenu;
-
-  { TTopazUIRibbonMenuItem }
-
-  TTopazUIRibbonMenuItem = packed record
-  public
-    ID: Integer;
-    Caption: UnicodeString;
-    Shortcut: UnicodeString;
-    Kind: TTopazUIRibbonMenuItemKind;
-    Rect: TRect;
-    IconHandle: PtrInt;
-    Enabled: Boolean;
-    SubMenu: PTopazUIRibbonPopupMenu;
-    Checked: Boolean;
-    GroupIndex: Integer;
-    TextValue: UnicodeString;
-    Placeholder: UnicodeString;
-    CaretPos: Integer;
-    Focused: Boolean;
-    ComboItems: TStringList;
-    SelectedComboIndex: Integer;
-    Colors: array[0..19] of TTopazUIColor;
-    SelectedColor: TTopazUIColor;
-    HoveredColorIndex: Integer;
-    PressedColorIndex: Integer;
-    Handlers: TTopazUIEventHandlers;
-  public
-    procedure Init;
-    procedure Done;
-  end;
-
-  TTopazUIRibbonMenuItems = array of TTopazUIRibbonMenuItem;
-
-  { TTopazUIRibbonPopupMenu }
-
-  TTopazUIRibbonPopupMenu = packed record
-  public
-    Caption: UnicodeString;
-    Items: TTopazUIRibbonMenuItems;
-    Bounds: TRect;
-    FullWidth: Single;
-    CurrentWidth: Single;
-    TargetWidth: Single;
-    IsCollapsed: Boolean;
-    CollapsedRect: TRect;
-    CollapsedMenu: PTopazUIRibbonPopupMenu;
-  public
-    procedure Init;
-    procedure Done;
-
-    //procedure Rebuid;
-
-
-  end;
-
-  { TTopazUIRibbonMenuTheme }
-
-  TTopazUIRibbonMenuTheme = record
-  public
-    RibbonBackground, HeaderBackground,
-    HoverBackground, PressedBackground: TTopazUIColor;
-    TextPrimary, TextSecondary: TTopazUIColor;
-    BorderColor, SeparatorColor, AccentColor: TTopazUIColor;
-  end;
-
-  { TTopazUIRibbonMenu }
-
-  TTopazUIRibbonMenu = packed record
-  public
-    Metadata: Pointer;
-    Window: PTopazUIWindow;
-  end;
-
   TTopazUIWindowUpdatePart = (
     wupBoxBounds, wupBoxPadding, wupTouchMode,
     wupTitle,
@@ -1992,30 +1909,6 @@ begin
     Menu^.Done;
     Dispose(Menu);
   end;
-end;
-
-{ TTopazUIRibbonMenuItem }
-
-procedure TTopazUIRibbonMenuItem.Init;
-begin
-
-end;
-
-procedure TTopazUIRibbonMenuItem.Done;
-begin
-
-end;
-
-{ TTopazUIRibbonPopupMenu }
-
-procedure TTopazUIRibbonPopupMenu.Init;
-begin
-
-end;
-
-procedure TTopazUIRibbonPopupMenu.Done;
-begin
-
 end;
 
 { TTopazUIWindow }

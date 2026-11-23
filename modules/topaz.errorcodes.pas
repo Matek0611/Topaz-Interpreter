@@ -42,7 +42,8 @@ type
     recConstantAssigned, recInvalidUnary, recInvalidBinary, recInvalidLocalParam,
     recArgumentStackOverflow,
     recInvalidFunctionCall, recFunctionCall, recFunctionCallInside, recInvalidTypeCast,
-    recInvalidPackage, recInvalidPackageSource, recPackageLoaded, recIncompatibilePackage
+    recInvalidPackage, recInvalidPackageSource, recPackageLoaded, recIncompatibilePackage,
+    recModuleNotFound, recModuleFileNotFound, recModuleImportFailed, recSourceReadFailed
   );
 
   TTopazWarningCode = (
@@ -236,6 +237,10 @@ begin
   TopazRuntimeErrorNames[recInvalidPackageSource] := 'Package source could not be loaded correctly.';
   TopazRuntimeErrorNames[recPackageLoaded] := 'The package "%s" is already loaded.';
   TopazRuntimeErrorNames[recIncompatibilePackage] := 'The package "%s" version %s is incompatible with the current Topaz environment configuration.';
+  TopazRuntimeErrorNames[recModuleNotFound] := 'Module "%s" could not be found in its package.';
+  TopazRuntimeErrorNames[recModuleFileNotFound] := 'Module "%s" could not be found at path "%s".';
+  TopazRuntimeErrorNames[recModuleImportFailed] := 'Could not import names from module "%s".';
+  TopazRuntimeErrorNames[recSourceReadFailed] := 'Could not read source file "%s": %s';
 
   TopazWarningNames[wcUnknown] := 'Unknown.';
   TopazWarningNames[wcNotification] := 'Note: %s';
@@ -532,6 +537,10 @@ begin
   TopazRuntimeErrorNames[recInvalidPackageSource] := 'Źródło pakietu nie może zostać poprawnie załadowane.';
   TopazRuntimeErrorNames[recPackageLoaded] := 'Pakiet „%s” jest już załadowany.';
   TopazRuntimeErrorNames[recIncompatibilePackage] := 'Pakiet „%s” w wersji %s jest niekompatybilny z obecną konfiguracją środowiska Topaza.';
+  TopazRuntimeErrorNames[recModuleNotFound] := 'Nie znaleziono modułu „%s” w jego pakiecie.';
+  TopazRuntimeErrorNames[recModuleFileNotFound] := 'Nie znaleziono modułu „%s” w lokalizacji „%s”.';
+  TopazRuntimeErrorNames[recModuleImportFailed] := 'Nie udało się zaimportować nazw z modułu „%s”.';
+  TopazRuntimeErrorNames[recSourceReadFailed] := 'Nie udało się odczytać pliku źródłowego „%s”: %s';
 
   TopazWarningNames[wcUnknown] := 'Nieznane.';
   TopazWarningNames[wcNotification] := 'Powiadomienie: %s';

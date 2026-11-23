@@ -6,6 +6,16 @@ var Source := Graphic.New(8, 6);
 AssertTrue((Source.Width = 8) and (Source.Height = 6),
   'Graphic.New must create an offscreen graphic with the requested size.');
 
+var PlainBrush := Graphic.New(8, 6);
+PlainBrush.Canvas.FillRect(0, 0, 8, 6, $336699FF);
+var ShadowBrush := Graphic.New(8, 6);
+ShadowBrush.Canvas.SetShadow($336699FF, 12, 0, 0);
+ShadowBrush.Canvas.FillRect(100, 100, 4, 4, $FFFFFFFF);
+ShadowBrush.Canvas.ClearShadow();
+ShadowBrush.Canvas.FillRect(0, 0, 8, 6, $336699FF);
+AssertTrue(ShadowBrush.SaveToBase64() = PlainBrush.SaveToBase64(),
+  'Using a shadow must not change the opacity of a later solid brush.');
+
 Source.Canvas.FillRect(0, 0, 8, 6, $33669980);
 Source.Canvas.FillEllipse(1, 1, 6, 4, $FFFFFFFF);
 

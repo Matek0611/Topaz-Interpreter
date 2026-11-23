@@ -1,4 +1,5 @@
 use Core.GUI(Window, Panel, Canvas, Graphic, Application as App);
+use Core.Diagnostics(AssertTrue);
 use Crystal.Ribbon(Ribbon, RibbonItem, RibbonPopupWindow);
 
 App.Events['error'] := ^@VarArgs function(): Boolean;
@@ -10,8 +11,8 @@ end;
 function SvgIcon(AShape: String): Graphic;
   Result := Graphic();
   Result.LoadFromText(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" ' +
-    'viewBox="0 0 24 24" fill="none" stroke="#202020" stroke-width="1.3" ' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" ' +
+    'viewBox="0 0 24 24" fill="none" stroke="#202020" stroke-width="1.5" ' +
     'stroke-linecap="round" stroke-linejoin="round">' + AShape + '</svg>');
 end;
 
@@ -19,6 +20,7 @@ var W := Window();
 W.Title := 'Topaz Crystal UI Ribbon';
 W.Color := $00000000;
 W.Effects := #['Blur': true, 'Dark': false];
+W.Titlebar := #['Color': 0];
 W.Resize(1300, 650);
 W.Center();
 
@@ -75,7 +77,6 @@ ExitItem.OnClick := ^function();
 end;
 var FileItem := RibbonItem.NewDropDown('Plik');
 FileItem.AttachPopup(FileMenu);
-FileItem.OnClick := ^function(); PrintLine('PLIK CLICK'); end;
 R.AddTopItem(FileItem);
 
 var EditMenu := RibbonPopupWindow();
@@ -111,6 +112,7 @@ var Examples := RibbonPopupWindow();
 Examples.AddItem(RibbonItem.NewLabel('Elementy wstążki'));
 var ZoomMode := RibbonItem.NewComboBox('Dopasuj do okna');
 ZoomMode.Options := ['Dopasuj do okna', '100%', '200%'];
+ZoomMode.Editable := true;
 ZoomMode.OnChange := DemoCommand;
 Examples.AddItem(ZoomMode);
 var LightMode := RibbonItem.NewRadioButton('Jasny motyw', true);
@@ -135,7 +137,7 @@ Examples.AddItem(QuickB);
 var CustomItem := RibbonItem.NewCustom('Własny element');
 CustomItem.OnDraw := ^function(C: Canvas, (X, Y, Width, Height): Double);
   C.FillRect(X + 8, Y + 8, 16, 16, $0078D4FF, 4);
-  C.DrawTextMiddle('Własny element', X + 38, Y, Width - 42, Height, $202020FF, 13);
+  C.DrawText('Własny element', X + 38, Y, Width - 42, Height, $202020FF, 13, 'start', 'center');
 end;
 CustomItem.OnClick := DemoCommand;
 Examples.AddItem(CustomItem);
@@ -173,7 +175,24 @@ R.AddTopItem(RedoItem);
 var HomePage := R.AddPage('Edytuj');
 HomePage.Accent := $2F80D1FF;
 
+var FontGroup := HomePage.AddGroup('Czcionka');
+var FontName := FontGroup.Add(RibbonItem.NewComboBox('Calibri'));
+FontName.Options := ['Calibri', 'Arial', 'Segoe UI'];
+FontName.Editable := true;
+FontName.PreferredWidth := 150;
+FontName.OnChange := DemoCommand;
+var Bold := FontGroup.AddButton('Pogrubienie');
+Bold.Icon := 'B';
+var FontSize := FontGroup.Add(RibbonItem.NewComboBox('17'));
+FontSize.Options := ['11', '12', '14', '17', '20', '24'];
+FontSize.Editable := true;
+FontSize.PreferredWidth := 70;
+FontSize.OnChange := DemoCommand;
+var Italic := FontGroup.AddButton('Kursywa');
+Italic.Icon := 'I';
+
 var Selection := HomePage.AddGroup('Zaznaczenie');
+Selection.OnMore := DemoCommand;
 var SelectItem := Selection.AddLargeButton('Zaznacz');
 SelectItem.OnClick := DemoCommand;
 SelectItem.SetGraphic(SvgIcon('<path stroke-dasharray="2 2" d="M3 3h18v18H3z"/>'));
@@ -207,9 +226,22 @@ var Tools := HomePage.AddGroup('Narzędzia');
 Tools.AddButton('Ołówek').SetGraphic(SvgIcon(
   '<path fill="#f3c45d" d="M4 16L16 4l4 4L8 20l-5 1z"/>' +
   '<path d="M14 6l4 4M3 21l5-1"/>'));
-Tools.AddButton('Gumka').SetGraphic(SvgIcon(
+var Eraser := Tools.AddDropDown('Gumka');
+Eraser.HintText := 'Gumka';
+Eraser.SplitDropDown := true;
+Eraser.OnClick := DemoCommand;
+Eraser.SetGraphic(SvgIcon(
   '<path fill="#eda7ad" d="M3 15L13 5l8 8-7 7H8z"/>' +
   '<path d="M8 20h13M10 8l8 8"/>'));
+var EraserMenu := RibbonPopupWindow();
+AddMenuItem(EraserMenu, 'Mała gumka', '');
+AddMenuItem(EraserMenu, 'Duża gumka', '');
+Eraser.AttachPopup(EraserMenu);
+var SizeMenu := RibbonPopupWindow();
+AddMenuItem(SizeMenu, 'Mały rozmiar', '');
+AddMenuItem(SizeMenu, 'Duży rozmiar', '');
+var SizeDropDown := Tools.AddDropDown('Rozmiar');
+SizeDropDown.AttachPopup(SizeMenu);
 Tools.AddButton('Wypełnienie').SetGraphic(SvgIcon(
   '<path fill="#9ccdf2" d="M5 11l7-7 7 7-7 7z"/>' +
   '<path d="M7 4l5 5M3 21h14"/>' +

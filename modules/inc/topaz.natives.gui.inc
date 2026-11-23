@@ -4,6 +4,21 @@ type
   PGUICanvas = ^TTopazUIElementCanvas;
   PTopazUIEventHandlers = ^TTopazUIEventHandlers;
 
+  TTopazGUIFontData = class(TTopazXObjectTypData)
+  public
+    Font: TTopazUIElementFont;
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
+  end;
+
+  TTopazXTypeGUIFont = class(TTopazXTypeComponent)
+  public
+    constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
+    procedure Setup; override;
+    function DefaultValue: TTopazXObject; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+  end;
+
   { TTopazGUIImageData }
 
   TTopazGUIImageData = class(TTopazXObjectTypData)
@@ -297,9 +312,11 @@ begin
   with TTopazGUIImageData(AArguments[0].TypData) do begin
     if Image <> nil then
       Image.ReleaseReference;
+
     Image := TTopazUIGraphic.Create(Round(PDouble(AArguments[1].Data)^),
       Round(PDouble(AArguments[2].Data)^));
   end;
+
   AResult := AArguments[0];
   Result := True;
 end;
@@ -312,6 +329,7 @@ begin
       Image.ReleaseReference;
     Image := TTopazUIGraphic.Create(UnicodeString(AArguments[1].Data));
   end;
+
   AResult := AArguments[0];
   Result := True;
 end;
@@ -332,6 +350,7 @@ begin
   with TTopazGUIImageData(AArguments[0].TypData) do
     if Image = nil then
       Image := TTopazUIGraphic.Create;
+
   GUIImageOf(AArguments[0]).LoadFromText(UnicodeString(AArguments[1].Data));
   Result := True;
 end;
@@ -342,6 +361,7 @@ begin
   with TTopazGUIImageData(AArguments[0].TypData) do
     if Image = nil then
       Image := TTopazUIGraphic.Create;
+
   GUIImageOf(AArguments[0]).LoadFromBase64(UnicodeString(AArguments[1].Data));
   Result := True;
 end;
@@ -350,6 +370,7 @@ function GUIImage_Require(AVM: TTopazVirtualMachineBase;
   AObject: TTopazXObject): TTopazUIGraphic;
 begin
   Result := GUIImageOf(AObject);
+
   if Result = nil then
     raise EInvalidOperation.Create('Graphic is not loaded.');
 end;
@@ -363,13 +384,16 @@ var
 begin
   if not (AArguments[1].TypData is TTopazXTypeArrayData) then
     raise EArgumentException.Create('Expected an array of TinyNatural.');
+
   Data := TTopazXTypeArrayData(AArguments[1].TypData);
   SetLength(Bytes, Data.Size);
+
   for I := 0 to Data.Size - 1 do
     Bytes[I] := PUInt8(Data[I].Data)^;
   with TTopazGUIImageData(AArguments[0].TypData) do
     if Image = nil then
       Image := TTopazUIGraphic.Create;
+
   GUIImageOf(AArguments[0]).LoadFromBytes(Bytes);
   Result := True;
 end;
@@ -385,6 +409,7 @@ begin
   Typ := TTopazXTypeArray(VM.GetGlobalType(Hash('BYTES')));
   Result := TTopazXObject.New(VM, Typ);
   Data := TTopazXTypeArrayData(Result.TypData);
+
   for I := 0 to High(ABytes) do
     Data.Add(TTopazXObject(VM.CreateObjectTinyNatural(ABytes[I])));
 end;
@@ -396,6 +421,7 @@ begin
   Extension := UnicodeString(AArguments[1].Data);
   if Extension = '' then
     Extension := 'png';
+
   AResult := GUIImage_BytesObject(AVM,
     GUIImage_Require(AVM, AArguments[0]).SaveToBytes(Extension));
   Result := True;
@@ -409,8 +435,10 @@ var
 begin
   Bytes := GUIImage_Require(AVM, AArguments[0]).SaveToBytes('png');
   SetLength(Raw, Length(Bytes));
+
   if Length(Bytes) > 0 then
     Move(Bytes[0], Raw[1], Length(Bytes));
+
   AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(
     UnicodeString(EncodeStringBase64(Raw))));
   Result := True;
@@ -514,6 +542,7 @@ begin
   for I := 0 to High(Items) do
     if Items[I] <> nil then
       Items[I].ReleaseReference;
+
   inherited Destroy;
 end;
 
@@ -529,9 +558,11 @@ begin
   Data.Items := Copy(Items);
   Data.Names := Copy(Names);
   Data.Overlays := Copy(Overlays);
+
   for I := 0 to High(Data.Items) do
     if Data.Items[I] <> nil then
       Data.Items[I].AddReference;
+
   Result := Data;
 end;
 
@@ -539,6 +570,7 @@ function GUIGraphicListData(AObject: TTopazXObject): TTopazGUIGraphicListData;
 begin
   if not (AObject.TypData is TTopazGUIGraphicListData) then
     raise EArgumentException.Create('Expected a GraphicList.');
+
   Result := TTopazGUIGraphicListData(AObject.TypData);
 end;
 
@@ -550,9 +582,11 @@ var
 begin
   Data := GUIGraphicListData(AArguments[0]);
   Index := PInt64(AArguments[1].Data)^;
+
   if (Index < 0) or (Index > High(Data.Items)) then
     raise ERangeError.CreateFmt('GraphicList index %d is outside 0..%d.',
       [Index, High(Data.Items)]);
+
   AResult := GUIImageObject(TTopazXVirtualMachine(AVM), Data.Items[Index]);
   Result := True;
 end;
@@ -566,14 +600,17 @@ var
 begin
   Data := GUIGraphicListData(AArguments[0]);
   Index := PInt64(AArguments[1].Data)^;
+
   if (Index < 0) or (Index > High(Data.Items)) then
     raise ERangeError.CreateFmt('GraphicList index %d is outside 0..%d.',
       [Index, High(Data.Items)]);
+
   Graphic := GUIImageOf(AArguments[2]);
   if Graphic <> nil then
     Graphic.AddReference;
   if Data.Items[Index] <> nil then
     Data.Items[Index].ReleaseReference;
+
   Data.Items[Index] := Graphic;
   Result := True;
 end;
@@ -620,6 +657,7 @@ begin
   Value := PInt64(AArguments[1].Data)^;
   if Value < 0 then
     raise EArgumentOutOfRangeException.Create('GraphicList height cannot be negative.');
+
   GUIGraphicListData(AArguments[0]).Height := Value;
   Result := True;
 end;
@@ -634,6 +672,7 @@ begin
   Graphic := GUIImageOf(AArguments[1]);
   if Graphic <> nil then
     Graphic.AddReference;
+
   SetLength(Data.Items, Length(Data.Items) + 1);
   Data.Items[High(Data.Items)] := Graphic;
   SetLength(Data.Names, Length(Data.Items));
@@ -656,15 +695,19 @@ begin
   if (Index < 0) or (Index > Length(Data.Items)) then
     raise ERangeError.CreateFmt('GraphicList insertion index %d is outside 0..%d.',
       [Index, Length(Data.Items)]);
+
   Graphic := GUIImageOf(AArguments[2]);
   if Graphic <> nil then
     Graphic.AddReference;
+
   Insert(Graphic, Data.Items, Index);
   Insert(UnicodeString(''), Data.Names, Index);
   Insert(Int64(-1), Data.Overlays, Index);
+
   for I := 0 to High(Data.Overlays) do
     if Data.Overlays[I] >= Index then
       Inc(Data.Overlays[I]);
+
   AResult := TTopazXObject(AVM.CreateObjectLongInteger(Index));
   Result := True;
 end;
@@ -681,9 +724,11 @@ begin
   Data := GUIGraphicListData(AArguments[0]);
   FromIndex := PInt64(AArguments[1].Data)^;
   ToIndex := PInt64(AArguments[2].Data)^;
+
   if (FromIndex < 0) or (FromIndex > High(Data.Items)) or
     (ToIndex < 0) or (ToIndex > High(Data.Items)) then
     raise ERangeError.Create('GraphicList move index is outside its valid range.');
+
   if FromIndex <> ToIndex then begin
     Graphic := Data.Items[FromIndex];
     Name := Data.Names[FromIndex];
@@ -695,6 +740,7 @@ begin
     Delete(Data.Overlays, FromIndex, 1);
     Insert(Overlay, Data.Overlays, ToIndex);
   end;
+
   Result := True;
 end;
 
@@ -710,8 +756,10 @@ begin
   Data := GUIGraphicListData(AArguments[0]);
   I := PInt64(AArguments[1].Data)^;
   J := PInt64(AArguments[2].Data)^;
+
   if (I < 0) or (I > High(Data.Items)) or (J < 0) or (J > High(Data.Items)) then
     raise ERangeError.Create('GraphicList exchange index is outside its valid range.');
+
   Graphic := Data.Items[I];
   Data.Items[I] := Data.Items[J];
   Data.Items[J] := Graphic;
@@ -739,15 +787,19 @@ var
 begin
   Data := GUIGraphicListData(AArguments[0]);
   Source := GUIGraphicListData(AArguments[1]);
+
   if Data = Source then
     raise EArgumentException.Create('A GraphicList cannot add itself.');
+
   First := Length(Data.Items);
   SetLength(Data.Items, First + Length(Source.Items));
   SetLength(Data.Names, Length(Data.Items));
   SetLength(Data.Overlays, Length(Data.Items));
+
   for I := 0 to High(Source.Items) do begin
     Data.Items[First + I] := Source.Items[I];
     Data.Names[First + I] := Source.Names[I];
+
     if Source.Overlays[I] < 0 then
       Data.Overlays[First + I] := -1
     else
@@ -755,6 +807,7 @@ begin
     if Data.Items[First + I] <> nil then
       Data.Items[First + I].AddReference;
   end;
+
   AResult := TTopazXObject(AVM.CreateObjectLongInteger(First));
   Result := True;
 end;
@@ -777,11 +830,13 @@ var
 begin
   Data := GUIGraphicListData(AArguments[0]);
   Name := UnicodeString(AArguments[1].Data);
+
   for I := 0 to High(Data.Names) do
     if Data.Names[I] = Name then begin
       AResult := TTopazXObject(AVM.CreateObjectLongInteger(I));
       exit(True);
     end;
+
   AResult := TTopazXObject(AVM.CreateObjectLongInteger(-1));
   Result := True;
 end;
@@ -793,8 +848,10 @@ begin
   Data := GUIGraphicListData(AArguments[0]);
   I := PInt64(AArguments[1].Data)^;
   J := PInt64(AArguments[2].Data)^;
+
   if (I < 0) or (I > High(Data.Items)) or (J < -1) or (J > High(Data.Items)) then
     raise ERangeError.Create('GraphicList overlay index is outside its valid range.');
+
   Data.Overlays[I] := J;
   Result := True;
 end;
@@ -807,6 +864,7 @@ begin
   if (PInt64(AArguments[1].Data)^ < 0) or
     (PInt64(AArguments[2].Data)^ < 0) then
     raise EArgumentOutOfRangeException.Create('GraphicList dimensions cannot be negative.');
+
   GUIGraphicListData(AArguments[0]).Width := PInt64(AArguments[1].Data)^;
   GUIGraphicListData(AArguments[0]).Height := PInt64(AArguments[2].Data)^;
   AResult := AArguments[0];
@@ -823,24 +881,36 @@ var
 begin
   Data := GUIGraphicListData(AArguments[0]);
   Index := PInt64(AArguments[2].Data)^;
+
   if (Index < 0) or (Index > High(Data.Items)) or (Data.Items[Index] = nil) then
     raise ERangeError.Create('GraphicList draw index is outside its valid range.');
+
   Canvas := PGUICanvas(PTopazXObject(AArguments[1].Data)[0].Data);
+
   if Canvas = nil then
     raise EArgumentException.Create('Expected an active Canvas.');
+
   W := AD(AArguments, 5);
   H := AD(AArguments, 6);
-  if W <= 0 then W := Data.Width;
-  if H <= 0 then H := Data.Height;
-  if W <= 0 then W := TopazUIImageSize(Data.Items[Index].Handle).X;
-  if H <= 0 then H := TopazUIImageSize(Data.Items[Index].Handle).Y;
+
+  if W <= 0 then
+    W := Data.Width;
+  if H <= 0 then
+    H := Data.Height;
+  if W <= 0 then
+    W := TopazUIImageSize(Data.Items[Index].Handle).X;
+  if H <= 0 then
+    H := TopazUIImageSize(Data.Items[Index].Handle).Y;
+
   Canvas^.DrawImage(Data.Items[Index].Handle,
     TTopazUIRect.Bounds(AD(AArguments, 3), AD(AArguments, 4), W, H),
     AD(AArguments, 7));
+
   if Data.Overlays[Index] >= 0 then
     Canvas^.DrawImage(Data.Items[Data.Overlays[Index]].Handle,
       TTopazUIRect.Bounds(AD(AArguments, 3), AD(AArguments, 4), W, H),
       AD(AArguments, 7));
+
   Result := True;
 end;
 
@@ -855,13 +925,19 @@ var
 begin
   Data := GUIGraphicListData(AArguments[0]);
   Index := PInt64(AArguments[1].Data)^;
+
   if (Index < 0) or (Index > High(Data.Items)) or (Data.Items[Index] = nil) then
     raise ERangeError.Create('GraphicList image index is outside its valid range.');
+
   Size := TopazUIImageSize(Data.Items[Index].Handle);
   W := Data.Width;
   H := Data.Height;
-  if W <= 0 then W := Round(Size.X);
-  if H <= 0 then H := Round(Size.Y);
+
+  if W <= 0 then
+    W := Round(Size.X);
+  if H <= 0 then
+    H := Round(Size.Y);
+
   Output := TTopazUIGraphic.Create(W, H);
   try
     Output.GetCanvas^.DrawImage(Data.Items[Index].Handle,
@@ -892,9 +968,14 @@ begin
   Image := GUIImageOf(AArguments[1]);
   Mask := GUIImageOf(AArguments[2]);
   Size := TopazUIImageSize(Image.Handle);
-  W := Data.Width; H := Data.Height;
-  if W <= 0 then W := Round(Size.X);
-  if H <= 0 then H := Round(Size.Y);
+  W := Data.Width;
+  H := Data.Height;
+
+  if W <= 0 then
+    W := Round(Size.X);
+  if H <= 0 then
+    H := Round(Size.Y);
+
   Output := TTopazUIGraphic.Create(W, H);
   try
     Output.GetCanvas^.Save;
@@ -905,6 +986,7 @@ begin
     Output.Free;
     raise;
   end;
+
   SetLength(Args, 2);
   Args[0] := AArguments[0];
   Args[1] := GUIImageObject(TTopazXVirtualMachine(AVM), Output);
@@ -924,19 +1006,23 @@ var
 begin
   Data := GUIGraphicListData(AArguments[0]);
   Index := PInt64(AArguments[1].Data)^;
+
   if (Index < 0) or (Index > High(Data.Items)) then
     raise ERangeError.CreateFmt('GraphicList index %d is outside 0..%d.',
       [Index, High(Data.Items)]);
   if Data.Items[Index] <> nil then
     Data.Items[Index].ReleaseReference;
+
   Delete(Data.Items, Index, 1);
   Delete(Data.Names, Index, 1);
   Delete(Data.Overlays, Index, 1);
+
   for I := 0 to High(Data.Overlays) do
     if Data.Overlays[I] = Index then
       Data.Overlays[I] := -1
     else if Data.Overlays[I] > Index then
       Dec(Data.Overlays[I]);
+
   Result := True;
 end;
 
@@ -947,9 +1033,11 @@ var
   I: SizeInt;
 begin
   Data := GUIGraphicListData(AArguments[0]);
+
   for I := 0 to High(Data.Items) do
     if Data.Items[I] <> nil then
       Data.Items[I].ReleaseReference;
+
   Data.Items := nil;
   Data.Names := nil;
   Data.Overlays := nil;
@@ -959,6 +1047,7 @@ end;
 constructor TTopazXTypeGUIGraphicList.Create(AVM: TTopazXVirtualMachine);
 begin
   inherited Create;
+
   FVM := AVM;
   FCustomName := 'GRAPHICLIST';
 end;
@@ -967,6 +1056,7 @@ destructor TTopazXTypeGUIGraphicList.Destroy;
 begin
   FGetter.Free;
   FSetter.Free;
+
   inherited Destroy;
 end;
 
@@ -976,6 +1066,7 @@ var
   GraphicType, IndexType, DoubleType, CanvasType, ListType: TTopazXType;
 begin
   inherited Setup;
+
   GraphicType := VM.Modules[TopazGUIHashModule].Types[Hash('GRAPHIC')];
   IndexType := VM.BasicTypeByKind(okInt64);
   DoubleType := VM.BasicTypeByKind(okDouble);
@@ -1145,6 +1236,7 @@ end;
 
 function ObjStr(AVM: TTopazXVirtualMachine; AObj: TTopazXObject; out AValue: UnicodeString): Boolean; forward;
 function ObjDbl(AVM: TTopazXVirtualMachine; AObj: TTopazXObject; out AValue: Double): Boolean; forward;
+function ObjBool(AVM: TTopazXVirtualMachine; AObj: TTopazXObject; out AValue: Boolean): Boolean; forward;
 
 function UIHandlerThunk(AEvent: PTopazUIEvent; AUserData: Pointer): Boolean;
 var
@@ -1345,6 +1437,7 @@ var
   Proto: TTopazFunctionPrototype;
   Func: TTopazXFunction;
   Ovrl: TTopazXFunctionInbuiltOverload;
+  DefaultValue: TTopazXObject;
   I, Existing: SizeInt;
 begin
   Proto := Default(TTopazFunctionPrototype);
@@ -1354,9 +1447,13 @@ begin
   Proto.ReturnXType := AReturn;
 
   for I := 0 to High(ANames) do
-    if I >= Length(ANames) - ADefaults then
-      Proto.AddParam(ANames[I], TTopazFunctionPrototypeParamProperty.Create(ATypes[I], prfConst, ATypes[I].DefaultValue))
-    else
+    if I >= Length(ANames) - ADefaults then begin
+      DefaultValue := ATypes[I].DefaultValue;
+      // The prototype retains a raw pointer, so managed defaults must outlive it.
+      if Assigned(DefaultValue) and DefaultValue.IsManaged then
+        AType.VM.GC.AddRoot(DefaultValue);
+      Proto.AddParam(ANames[I], TTopazFunctionPrototypeParamProperty.Create(ATypes[I], prfConst, DefaultValue));
+    end else
       Proto.AddParam(ANames[I], TTopazFunctionPrototypeParamProperty.Create(ATypes[I], prfConst));
 
   Proto.UpdateHash;
@@ -1472,6 +1569,213 @@ begin
     Result := FGetter
   else
     Result := FSetter;
+end;
+
+function TTopazGUIFontData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
+var
+  Data: TTopazGUIFontData;
+begin
+  Data := TTopazGUIFontData.Create(ANewHost);
+  Data.Font := Font;
+  Result := Data;
+end;
+
+function GUIFontData(AObject: TTopazXObject): TTopazGUIFontData;
+begin
+  if not Assigned(AObject) or not (AObject.TypData is TTopazGUIFontData) then
+    raise EArgumentException.Create('Expected a Font.');
+  Result := TTopazGUIFontData(AObject.TypData);
+end;
+
+function GUIFont_GetName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(GUIFontData(AArguments[0]).Font.Name));
+  Result := True;
+end;
+
+function GUIFont_SetName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  GUIFontData(AArguments[0]).Font.Name := UnicodeString(AArguments[1].Data);
+  Result := True;
+end;
+
+function GUIFont_GetSize(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectDouble(GUIFontData(AArguments[0]).Font.Size));
+  Result := True;
+end;
+
+function GUIFont_SetSize(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Value: Double;
+begin
+  Value := Double(AArguments[1].Data^);
+  if IsNan(Value) or IsInfinite(Value) or (Value <= 0) then
+    raise EArgumentOutOfRangeException.Create('Font size must be positive and finite.');
+  GUIFontData(AArguments[0]).Font.Size := Value;
+  Result := True;
+end;
+
+function GUIFont_GetWeight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(GUIFontData(AArguments[0]).Font.Weight));
+  Result := True;
+end;
+
+function GUIFont_SetWeight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Value: Int64;
+begin
+  Value := PInt64(AArguments[1].Data)^;
+  if (Value < 1) or (Value > 999) then
+    raise EArgumentOutOfRangeException.Create('Font weight must be between 1 and 999.');
+  GUIFontData(AArguments[0]).Font.Weight := Value;
+  Result := True;
+end;
+
+function GUIFont_GetStyle(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+const
+  Names: array[TTopazUIElementFontStyle] of UnicodeString = ('normal', 'italic', 'oblique');
+begin
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(Names[GUIFontData(AArguments[0]).Font.Style]));
+  Result := True;
+end;
+
+function GUIFont_SetStyle(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Value: UnicodeString;
+begin
+  Value := TopazLowerCase(UnicodeString(AArguments[1].Data));
+  case Value of
+    'normal': GUIFontData(AArguments[0]).Font.Style := fsNormal;
+    'italic': GUIFontData(AArguments[0]).Font.Style := fsItalic;
+    'oblique': GUIFontData(AArguments[0]).Font.Style := fsOblique;
+  else
+    raise EArgumentException.Create('Font style must be normal, italic or oblique.');
+  end;
+  Result := True;
+end;
+
+function GUIFont_GetWidth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectDouble(GUIFontData(AArguments[0]).Font.Width));
+  Result := True;
+end;
+
+function GUIFont_SetWidth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Value: Double;
+begin
+  Value := Double(AArguments[1].Data^);
+  if IsNan(Value) or IsInfinite(Value) or (Value <= 0) then
+    raise EArgumentOutOfRangeException.Create('Font width must be positive and finite.');
+  GUIFontData(AArguments[0]).Font.Width := Value;
+  Result := True;
+end;
+
+const
+  GUIFontVariantNames: array[TTopazUIElementFontVariant] of UnicodeString = (
+    'small-caps', 'ligatures', 'oldstyle-figures', 'tabular-figures', 'fractions',
+    'discretionary-ligatures'
+  );
+
+function GUIFont_GetVariants(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Variant: TTopazUIElementFontVariant;
+  Value: UnicodeString;
+begin
+  Value := '';
+  for Variant := Low(TTopazUIElementFontVariant) to High(TTopazUIElementFontVariant) do
+    if Variant in GUIFontData(AArguments[0]).Font.Variants then begin
+      if Value <> '' then Value := Value + ',';
+      Value := Value + GUIFontVariantNames[Variant];
+    end;
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(Value));
+  Result := True;
+end;
+
+function GUIFont_SetVariants(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Names: TStringList;
+  Variants: TTopazUIElementFontVariants;
+  Variant: TTopazUIElementFontVariant;
+  I: SizeInt;
+  Found: Boolean;
+  Name: UnicodeString;
+begin
+  Variants := [];
+  Names := TStringList.Create;
+  try
+    Names.StrictDelimiter := True;
+    Names.Delimiter := ',';
+    Names.DelimitedText := UnicodeString(AArguments[1].Data);
+    for I := 0 to Names.Count - 1 do begin
+      Name := TopazLowerCase(Trim(Names[I]));
+      if Name = '' then continue;
+      Found := False;
+      for Variant := Low(TTopazUIElementFontVariant) to High(TTopazUIElementFontVariant) do
+        if Name = GUIFontVariantNames[Variant] then begin
+          Include(Variants, Variant);
+          Found := True;
+          break;
+        end;
+      if not Found then
+        raise EArgumentException.Create('Unknown font variant: ' + Name);
+    end;
+  finally
+    Names.Free;
+  end;
+  GUIFontData(AArguments[0]).Font.Variants := Variants;
+  Result := True;
+end;
+
+constructor TTopazXTypeGUIFont.Create(AVM: TTopazXVirtualMachine);
+begin
+  inherited Create;
+  FVM := AVM;
+  FCustomName := 'FONT';
+end;
+
+procedure TTopazXTypeGUIFont.Setup;
+begin
+  inherited Setup;
+  NativeProperty(VM, Self, 'NAME', VM.BasicTypeByKind(okUnicodeString), @GUIFont_GetName, @GUIFont_SetName);
+  NativeProperty(VM, Self, 'SIZE', VM.BasicTypeByKind(okDouble), @GUIFont_GetSize, @GUIFont_SetSize);
+  NativeProperty(VM, Self, 'WEIGHT', VM.BasicTypeByKind(okInt64), @GUIFont_GetWeight, @GUIFont_SetWeight);
+  NativeProperty(VM, Self, 'STYLE', VM.BasicTypeByKind(okUnicodeString), @GUIFont_GetStyle, @GUIFont_SetStyle);
+  NativeProperty(VM, Self, 'WIDTH', VM.BasicTypeByKind(okDouble), @GUIFont_GetWidth, @GUIFont_SetWidth);
+  NativeProperty(VM, Self, 'VARIANTS', VM.BasicTypeByKind(okUnicodeString), @GUIFont_GetVariants, @GUIFont_SetVariants);
+end;
+
+function TTopazXTypeGUIFont.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(VM, Self);
+end;
+
+procedure TTopazXTypeGUIFont.InitializeObject(AObject: TTopazXObject);
+begin
+  inherited InitializeObject(AObject);
+  AObject.TypData := TTopazGUIFontData.Create(AObject);
+  TTopazGUIFontData(AObject.TypData).Font.Init;
+end;
+
+procedure TTopazXTypeGUIFont.FinalizeObject(AObject: TTopazXObject);
+begin
+  AObject.TypData.Free;
+  AObject.TypData := nil;
+  inherited FinalizeObject(AObject);
 end;
 
 { canvas }
@@ -1766,8 +2070,23 @@ begin
     Cv^.StrokePath(AC(AArguments, 1), CvWidth(AArguments, 2));
 end;
 
-function Canvas_DrawTextAligned(AArguments: TTopazXObjectArray;
-  AAlignment: TTopazUIElementTextPosition; AVerticalCenter: Boolean = False): Boolean;
+function CanvasTextPosition(const AValue: UnicodeString;
+  AVertical: Boolean): TTopazUIElementTextPosition;
+begin
+  case TopazLowerCase(Trim(AValue)) of
+    '', 'start', 'left', 'top': Result := tpStart;
+    'end', 'right', 'bottom': Result := tpEnd;
+    'center', 'middle': Result := tpCenter;
+    'justify':
+      if not AVertical then Result := tpJustify
+      else raise EArgumentException.Create('Vertical text alignment cannot be justify.');
+  else
+    raise EArgumentException.Create('Invalid text alignment.');
+  end;
+end;
+
+function Canvas_DrawText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var
   Cv: PGUICanvas;
   Block: TTopazUIElementTextBlock;
@@ -1782,37 +2101,518 @@ begin
   Txt.Content := UnicodeString(AArguments[1].Data);
   Txt.Visible := True;
   Txt.Color := AC(AArguments, 6);
-  Txt.HorizontalPosition := AAlignment;
-  if AVerticalCenter or (AAlignment = tpCenter) then
-    Txt.VerticalPosition := tpCenter;
+  Txt.HorizontalPosition := CanvasTextPosition(UnicodeString(AArguments[8].Data), False);
+  Txt.VerticalPosition := CanvasTextPosition(UnicodeString(AArguments[9].Data), True);
+  Txt.Font := GUIFontData(AArguments[10]).Font;
   if AD(AArguments, 7) > 0 then
     Txt.Font.Size := AD(AArguments, 7);
   Block.AddText(Txt);
   Cv^.DrawText(Block, TTopazUIRect.Bounds(AD(AArguments, 2), AD(AArguments, 3), AD(AArguments, 4), AD(AArguments, 5)));
 end;
 
-function Canvas_DrawText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject): Boolean;
+function Canvas_MeasureTextSize(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Cv: PGUICanvas;
+  Block: TTopazUIElementTextBlock;
+  Text: TTopazUIElementText;
+  Size: TPointF;
+  Items: TTopazXObjectArray;
+  ArrayType: TTopazXType;
 begin
-  Result := Canvas_DrawTextAligned(AArguments, tpStart);
+  CvOf(AArguments, Cv);
+  Block.Init;
+  Text.Init;
+  Text.Content := UnicodeString(AArguments[1].Data);
+  Text.Font := GUIFontData(AArguments[2]).Font;
+  if IsNan(AD(AArguments, 3)) or IsInfinite(AD(AArguments, 3)) or
+    (AD(AArguments, 3) < 0) then
+    raise EArgumentOutOfRangeException.Create('Maximum text width must be finite and nonnegative.');
+  if AD(AArguments, 3) = 0 then Text.Wrap := twNone;
+  Block.AddText(Text);
+  Size := TopazUIMeasureText(Block, AD(AArguments, 3));
+  VM := TTopazXVirtualMachine(AVM);
+  ArrayType := TTopazXType(VM.GetType(TopazGUIHashModule, Hash('GUITEXTSIZE')));
+  AResult := TTopazXObject.New(VM, ArrayType);
+  VM.GC.AddRoot(AResult);
+  try
+    SetLength(Items, 2);
+    Items[0] := TTopazXObject(AVM.CreateObjectDouble(Size.X));
+    AResult.AddChild(Items[0]);
+    Items[1] := TTopazXObject(AVM.CreateObjectDouble(Size.Y));
+    AResult.AddChild(Items[1]);
+    TTopazXTypeArray(ArrayType).SetObjectItems(AResult, Items);
+  finally
+    VM.GC.RemoveRoot(AResult);
+  end;
+  Result := True;
 end;
 
-function Canvas_DrawTextCentered(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject): Boolean;
+function Canvas_DrawBox(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Cv: PGUICanvas;
+  VM: TTopazXVirtualMachine;
+  Map: TTopazXTypeMapData;
+  I, Side, Pass, N: SizeInt;
+  Key, Style: UnicodeString;
+  Value, Radius, Width, Scale, Inset, StrokeWidth: Double;
+  Color, Background: TTopazUIColor;
+  Brush: TTopazUIElementShapeBrush;
+  Rect: TTopazUIRect;
+  Radii, SideWidths: array[0..3] of Double;
+  SideColors: array[0..3] of TTopazUIColor;
+  SideStyles: array[0..3] of UnicodeString;
+  RadiusSet, WidthSet, ColorSet, StyleSet: array[0..3] of Boolean;
+  SavedPath: array of TTopazUICanvasPathCommand;
+  SavedPathX, SavedPathY: Double;
+
+  procedure RoundedPath(AInset: Double);
+  const K = 0.5522847498307936;
+  var
+    L, T, R, B: Double;
+    C: array[0..3] of Double;
+    P: SizeInt;
+  begin
+    AInset := Math.Min(AInset, Math.Min(Rect.Width, Rect.Height) / 2);
+    L := Rect.Left + AInset;
+    T := Rect.Top + AInset;
+    R := Rect.Right - AInset;
+    B := Rect.Bottom - AInset;
+    for P := 0 to 3 do
+      C[P] := Math.Max(0, Radii[P] - AInset);
+    Cv^.BeginPath;
+    Cv^.MoveTo(L + C[0], T);
+    Cv^.LineTo(R - C[1], T);
+    Cv^.CurveTo(R - C[1] * (1 - K), T, R, T + C[1] * (1 - K), R, T + C[1]);
+    Cv^.LineTo(R, B - C[2]);
+    Cv^.CurveTo(R, B - C[2] * (1 - K), R - C[2] * (1 - K), B, R - C[2], B);
+    Cv^.LineTo(L + C[3], B);
+    Cv^.CurveTo(L + C[3] * (1 - K), B, L, B - C[3] * (1 - K), L, B - C[3]);
+    Cv^.LineTo(L, T + C[0]);
+    Cv^.CurveTo(L, T + C[0] * (1 - K), L + C[0] * (1 - K), T, L + C[0], T);
+    Cv^.ClosePath;
+  end;
+
+  procedure ClipSide(ASide: SizeInt);
+  var
+    CX, CY: Double;
+  begin
+    CX := (Rect.Left + Rect.Right) / 2;
+    CY := (Rect.Top + Rect.Bottom) / 2;
+    Cv^.BeginPath;
+    case ASide of
+      0: begin Cv^.MoveTo(Rect.Left, Rect.Top); Cv^.LineTo(Rect.Right, Rect.Top); end;
+      1: begin Cv^.MoveTo(Rect.Right, Rect.Top); Cv^.LineTo(Rect.Right, Rect.Bottom); end;
+      2: begin Cv^.MoveTo(Rect.Right, Rect.Bottom); Cv^.LineTo(Rect.Left, Rect.Bottom); end;
+      3: begin Cv^.MoveTo(Rect.Left, Rect.Bottom); Cv^.LineTo(Rect.Left, Rect.Top); end;
+    end;
+    Cv^.LineTo(CX, CY);
+    Cv^.ClosePath;
+    Cv^.ClipPath;
+  end;
 begin
-  Result := Canvas_DrawTextAligned(AArguments, tpCenter);
+  CvOf(AArguments, Cv);
+  if not (AArguments[5].TypData is TTopazXTypeMapData) then
+    raise EArgumentException.Create('DrawBox style must be a dictionary.');
+  VM := TTopazXVirtualMachine(AVM);
+  Map := TTopazXTypeMapData(AArguments[5].TypData);
+  Background := 0;
+  Color := 0;
+  Width := 0;
+  Radius := 0;
+  Style := 'solid';
+  FillChar(RadiusSet, SizeOf(RadiusSet), 0);
+  FillChar(WidthSet, SizeOf(WidthSet), 0);
+  FillChar(ColorSet, SizeOf(ColorSet), 0);
+  FillChar(StyleSet, SizeOf(StyleSet), 0);
+  for I := Low(Map.Entries) to High(Map.Entries) do begin
+    if not Assigned(Map.Entries[I].Key) or not Assigned(Map.Entries[I].Value) then continue;
+    if not ObjStr(VM, Map.Entries[I].Key, Key) then
+      raise EArgumentException.Create('Box style keys must be text.');
+    Key := TopazLowerCase(Key);
+    Side := -1;
+    if Pos('bordertop', Key) = 1 then Side := 0
+    else if Pos('borderright', Key) = 1 then Side := 1
+    else if Pos('borderbottom', Key) = 1 then Side := 2
+    else if Pos('borderleft', Key) = 1 then Side := 3;
+    if (Key = 'borderstyle') or ((Side >= 0) and
+      ((Key = 'bordertopstyle') or (Key = 'borderrightstyle') or
+       (Key = 'borderbottomstyle') or (Key = 'borderleftstyle'))) then begin
+      if not ObjStr(VM, Map.Entries[I].Value, Key) then
+        raise EArgumentException.Create('Border style must be text.');
+      Key := TopazLowerCase(Key);
+      if (Key <> 'none') and (Key <> 'solid') and (Key <> 'double') and
+        (Key <> 'dashed') and (Key <> 'dotted') then
+        raise EArgumentException.Create('Border style must be none, solid, double, dashed or dotted.');
+      if Side < 0 then Style := Key
+      else begin SideStyles[Side] := Key; StyleSet[Side] := True; end;
+    end else begin
+      if not ObjDbl(VM, Map.Entries[I].Value, Value) or IsNan(Value) or IsInfinite(Value) then
+        raise EArgumentException.Create('Box style values must be finite numbers.');
+      case Key of
+        'background', 'backgroundcolor':
+          if (Value >= 0) and (Value <= High(LongWord)) and (Frac(Value) = 0) then
+            Background := TTopazUIColor(Round(Value))
+          else raise EArgumentOutOfRangeException.Create('Invalid background color.');
+        'bordercolor':
+          if (Value >= 0) and (Value <= High(LongWord)) and (Frac(Value) = 0) then
+            Color := TTopazUIColor(Round(Value))
+          else raise EArgumentOutOfRangeException.Create('Invalid border color.');
+        'borderwidth': Width := Value;
+        'radius', 'borderradius': Radius := Value;
+        'bordertopleftradius': begin Radii[0] := Value; RadiusSet[0] := True; end;
+        'bordertoprightradius': begin Radii[1] := Value; RadiusSet[1] := True; end;
+        'borderbottomrightradius': begin Radii[2] := Value; RadiusSet[2] := True; end;
+        'borderbottomleftradius': begin Radii[3] := Value; RadiusSet[3] := True; end;
+        'bordertopwidth', 'borderrightwidth', 'borderbottomwidth', 'borderleftwidth':
+          begin SideWidths[Side] := Value; WidthSet[Side] := True; end;
+        'bordertopcolor', 'borderrightcolor', 'borderbottomcolor', 'borderleftcolor':
+          begin
+            if (Value < 0) or (Value > High(LongWord)) or (Frac(Value) <> 0) then
+              raise EArgumentOutOfRangeException.Create('Invalid border color.');
+            SideColors[Side] := TTopazUIColor(Round(Value));
+            ColorSet[Side] := True;
+          end;
+      else
+        raise EArgumentException.Create('Unknown box style: ' + Key);
+      end;
+    end;
+  end;
+  if (Width < 0) or (Radius < 0) then
+    raise EArgumentOutOfRangeException.Create('Border width and radius cannot be negative.');
+  Rect := CvRect(AArguments);
+  if IsNan(Rect.Left) or IsNan(Rect.Top) or IsInfinite(Rect.Left) or IsInfinite(Rect.Top) or
+    IsNan(Rect.Width) or IsNan(Rect.Height) or IsInfinite(Rect.Width) or
+    IsInfinite(Rect.Height) or (Rect.Width <= 0) or (Rect.Height <= 0) then
+    raise EArgumentOutOfRangeException.Create('Box dimensions must be positive.');
+  for Side := 0 to 3 do begin
+    if not RadiusSet[Side] then Radii[Side] := Radius;
+    if not WidthSet[Side] then SideWidths[Side] := Width;
+    if not ColorSet[Side] then SideColors[Side] := Color;
+    if not StyleSet[Side] then SideStyles[Side] := Style;
+    if (Radii[Side] < 0) or (SideWidths[Side] < 0) then
+      raise EArgumentOutOfRangeException.Create('Border width and radius cannot be negative.');
+    SideWidths[Side] := Math.Min(SideWidths[Side], Math.Min(Rect.Width, Rect.Height));
+  end;
+  Scale := 1;
+  if Radii[0] + Radii[1] > 0 then Scale := Math.Min(Scale, Rect.Width / (Radii[0] + Radii[1]));
+  if Radii[3] + Radii[2] > 0 then Scale := Math.Min(Scale, Rect.Width / (Radii[3] + Radii[2]));
+  if Radii[0] + Radii[3] > 0 then Scale := Math.Min(Scale, Rect.Height / (Radii[0] + Radii[3]));
+  if Radii[1] + Radii[2] > 0 then Scale := Math.Min(Scale, Rect.Height / (Radii[1] + Radii[2]));
+  for Side := 0 to 3 do Radii[Side] := Radii[Side] * Scale;
+  SavedPath := Cv^.Path;
+  SavedPathX := Cv^.PathX;
+  SavedPathY := Cv^.PathY;
+  try
+    Brush.SetSolid(Background);
+    RoundedPath(0);
+    Cv^.FillPath(Brush);
+    for Side := 0 to 3 do begin
+      Width := SideWidths[Side];
+      Style := SideStyles[Side];
+      if (Width <= 0) or (Style = 'none') then continue;
+      Cv^.Save;
+      try
+        ClipSide(Side);
+        if (Style = 'solid') or (Style = 'double') then Cv^.SetStrokeStyle(0, 0, [])
+        else if Style = 'dashed' then
+          {$ifdef Windows}
+          Cv^.SetStrokeStyle(0, 0, [3, 3])
+          {$else}
+          Cv^.SetStrokeStyle(0, 0, [3 * Width, 3 * Width])
+          {$endif}
+        else if Style = 'dotted' then
+          {$ifdef Windows}
+          Cv^.SetStrokeStyle(2, 0, [1, 2]);
+          {$else}
+          Cv^.SetStrokeStyle(1, 0, [Width, 2 * Width]);
+          {$endif}
+        if Style = 'double' then N := 2 else N := 1;
+        for Pass := 0 to N - 1 do begin
+          if N = 2 then begin
+            StrokeWidth := Width / 3;
+            if Pass = 0 then Inset := Width / 6 else Inset := Width * 5 / 6;
+          end else begin
+            StrokeWidth := Width;
+            Inset := Width / 2;
+          end;
+          RoundedPath(Inset);
+          Cv^.StrokePath(SideColors[Side], StrokeWidth);
+        end;
+      finally
+        Cv^.Restore;
+      end;
+    end;
+  finally
+    Cv^.Path := SavedPath;
+    Cv^.PathX := SavedPathX;
+    Cv^.PathY := SavedPathY;
+  end;
+  Result := True;
 end;
 
-function Canvas_DrawTextMiddle(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject): Boolean;
+function CanvasOptionNumber(AVM: TTopazXVirtualMachine; AObject: TTopazXObject): Double;
 begin
-  Result := Canvas_DrawTextAligned(AArguments, tpStart, True);
+  if not ObjDbl(AVM, AObject, Result) or IsNan(Result) or IsInfinite(Result) then
+    raise EArgumentException.Create('Expected a finite number.');
 end;
 
-function Canvas_DrawTextRight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject): Boolean;
+function CanvasOptionColor(AVM: TTopazXVirtualMachine; AObject: TTopazXObject): TTopazUIColor;
+var
+  Value: Double;
 begin
-  Result := Canvas_DrawTextAligned(AArguments, tpEnd, True);
+  Value := CanvasOptionNumber(AVM, AObject);
+  if (Value < 0) or (Value > High(LongWord)) or (Frac(Value) <> 0) then
+    raise EArgumentOutOfRangeException.Create('Invalid color.');
+  Result := TTopazUIColor(Round(Value));
+end;
+
+procedure CanvasParseDecoration(AVM: TTopazXVirtualMachine; AObject: TTopazXObject;
+  var AText: TTopazUIElementText);
+var
+  List: TTopazXTypeArrayData;
+  Map: TTopazXTypeMapData;
+  Item: TTopazXObject;
+  Decoration: TTopazUIElementTextDecoration;
+  I, J: SizeInt;
+  Key, Value: UnicodeString;
+  Flag: Boolean;
+begin
+  if not Assigned(AObject) or not (AObject.TypData is TTopazXTypeArrayData) then
+    raise EArgumentException.Create('Decoration must be an array of dictionaries.');
+  List := TTopazXTypeArrayData(AObject.TypData);
+  for I := 0 to List.Size - 1 do begin
+    Item := List[I];
+    if not Assigned(Item) or not (Item.TypData is TTopazXTypeMapData) then
+      raise EArgumentException.Create('Each decoration must be a dictionary.');
+    Decoration := TTopazUIElementTextDecoration.Create(AText.Color, tdsSolid);
+    Map := TTopazXTypeMapData(Item.TypData);
+    for J := Low(Map.Entries) to High(Map.Entries) do begin
+      if not Assigned(Map.Entries[J].Key) or not Assigned(Map.Entries[J].Value) then continue;
+      if not ObjStr(AVM, Map.Entries[J].Key, Key) then
+        raise EArgumentException.Create('Decoration keys must be text.');
+      Key := TopazLowerCase(Key);
+      Item := Map.Entries[J].Value;
+      case Key of
+        'color': Decoration.Color := CanvasOptionColor(AVM, Item);
+        'offset': Decoration.Offset := CanvasOptionNumber(AVM, Item);
+        'thickness': Decoration.Thickness := CanvasOptionNumber(AVM, Item);
+        'skipink':
+          if ObjBool(AVM, Item, Flag) then Decoration.SkipInk := Flag
+          else raise EArgumentException.Create('Decoration skipInk must be boolean.');
+        'style':
+          begin
+            if not ObjStr(AVM, Item, Value) then
+              raise EArgumentException.Create('Decoration style must be text.');
+            case TopazLowerCase(Value) of
+              'solid': Decoration.Style := tdsSolid;
+              'double': Decoration.Style := tdsDouble;
+              'dotted': Decoration.Style := tdsDotted;
+              'dashed': Decoration.Style := tdsDashed;
+              'wavy': Decoration.Style := tdsWavy;
+            else
+              raise EArgumentException.Create('Unknown decoration style: ' + Value);
+            end;
+          end;
+      else
+        raise EArgumentException.Create('Unknown decoration option: ' + Key);
+      end;
+    end;
+    if Decoration.Thickness <= 0 then
+      raise EArgumentOutOfRangeException.Create('Decoration thickness must be positive.');
+    AText.Decoration.Add(Decoration);
+  end;
+end;
+
+procedure CanvasParseSelection(AVM: TTopazXVirtualMachine; AObject: TTopazXObject;
+  var ABlock: TTopazUIElementTextBlock);
+var
+  Map: TTopazXTypeMapData;
+  Ranges, Range: TTopazXTypeArrayData;
+  Item: TTopazXObject;
+  I, J, TextLength: SizeInt;
+  StartPos, EndPos, Value: Double;
+  Key: UnicodeString;
+begin
+  if not Assigned(AObject) or not (AObject.TypData is TTopazXTypeMapData) then
+    raise EArgumentException.Create('Selection must be a dictionary.');
+  TextLength := 0;
+  for I := 0 to High(ABlock.Parts) do
+    if ABlock.Parts[I].Visible then Inc(TextLength, Length(ABlock.Parts[I].Content));
+  Map := TTopazXTypeMapData(AObject.TypData);
+  for I := Low(Map.Entries) to High(Map.Entries) do begin
+    if not Assigned(Map.Entries[I].Key) or not Assigned(Map.Entries[I].Value) then continue;
+    if not ObjStr(AVM, Map.Entries[I].Key, Key) then
+      raise EArgumentException.Create('Selection keys must be text.');
+    Key := TopazLowerCase(Key);
+    Item := Map.Entries[I].Value;
+    case Key of
+      'foreground', 'foregroundcolor': ABlock.Selection.ForegroundColor := CanvasOptionColor(AVM, Item);
+      'background', 'backgroundcolor': ABlock.Selection.BackgroundColor := CanvasOptionColor(AVM, Item);
+      'rounding':
+        begin
+          Value := CanvasOptionNumber(AVM, Item);
+          if Value < 0 then raise EArgumentOutOfRangeException.Create('Selection rounding cannot be negative.');
+          ABlock.Selection.Rounding := Value;
+        end;
+      'ranges':
+        begin
+          if not (Item.TypData is TTopazXTypeArrayData) then
+            raise EArgumentException.Create('Selection ranges must be an array.');
+          Ranges := TTopazXTypeArrayData(Item.TypData);
+          for J := 0 to Ranges.Size - 1 do begin
+            Item := Ranges[J];
+            if not Assigned(Item) or not (Item.TypData is TTopazXTypeArrayData) then
+              raise EArgumentException.Create('Each selection range must be a pair.');
+            Range := TTopazXTypeArrayData(Item.TypData);
+            if Range.Size <> 2 then raise EArgumentException.Create('Each selection range must be a pair.');
+            StartPos := CanvasOptionNumber(AVM, Range[0]);
+            EndPos := CanvasOptionNumber(AVM, Range[1]);
+            if (Frac(StartPos) <> 0) or (Frac(EndPos) <> 0) or (StartPos < 0) or
+              (EndPos < StartPos) or (EndPos > TextLength) then
+              raise EArgumentOutOfRangeException.Create('Selection range must be within the UTF-16 text.');
+            ABlock.Selection.Select(Trunc(StartPos), Trunc(EndPos));
+          end;
+        end;
+    else
+      raise EArgumentException.Create('Unknown selection option: ' + Key);
+    end;
+  end;
+end;
+
+function Canvas_DrawRichText(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Cv: PGUICanvas;
+  Parts: TTopazXTypeArrayData;
+  Map: TTopazXTypeMapData;
+  Text: TTopazUIElementText;
+  Block: TTopazUIElementTextBlock;
+  I, J: SizeInt;
+  Key, S: UnicodeString;
+  D: Double;
+  B: Boolean;
+  Obj: TTopazXObject;
+  Decoration: TTopazXObject;
+begin
+  CvOf(AArguments, Cv);
+  if not (AArguments[1].TypData is TTopazXTypeArrayData) then
+    raise EArgumentException.Create('DrawRichText parts must be an array of dictionaries.');
+  VM := TTopazXVirtualMachine(AVM);
+  Parts := TTopazXTypeArrayData(AArguments[1].TypData);
+  Block.Init;
+  for I := 0 to Parts.Size - 1 do begin
+    if not Assigned(Parts[I]) or not (Parts[I].TypData is TTopazXTypeMapData) then
+      raise EArgumentException.Create('Each rich text part must be a dictionary.');
+    Map := TTopazXTypeMapData(Parts[I].TypData);
+    Text.Init;
+    Decoration := nil;
+    for J := Low(Map.Entries) to High(Map.Entries) do begin
+      if not Assigned(Map.Entries[J].Key) or not Assigned(Map.Entries[J].Value) then continue;
+      if not ObjStr(VM, Map.Entries[J].Key, Key) then
+        raise EArgumentException.Create('Rich text keys must be text.');
+      Key := TopazLowerCase(Key);
+      Obj := Map.Entries[J].Value;
+      case Key of
+        'text':
+          if not ObjStr(VM, Obj, Text.Content) then
+            raise EArgumentException.Create('Rich text content must be text.');
+        'font': Text.Font := GUIFontData(Obj).Font;
+        'decoration': Decoration := Obj;
+        'outlinecolor': Text.Outline.Color := CanvasOptionColor(VM, Obj);
+        'outlinesize':
+          begin
+            Text.Outline.Size := CanvasOptionNumber(VM, Obj);
+            if Text.Outline.Size < 0 then
+              raise EArgumentOutOfRangeException.Create('Outline size cannot be negative.');
+          end;
+        'ruby':
+          begin
+            if not ObjStr(VM, Obj, Text.Ruby.Content) then
+              raise EArgumentException.Create('Ruby must be text.');
+          end;
+        'rubyalign', 'rubyposition':
+          begin
+            if not ObjStr(VM, Obj, S) then
+              raise EArgumentException.Create('Ruby option must be text.');
+            S := TopazLowerCase(S);
+            if Key = 'rubyalign' then
+              case S of
+                'start': Text.Ruby.Align := raStart;
+                'center': Text.Ruby.Align := raCenter;
+                'space-between': Text.Ruby.Align := raSpaceBetween;
+                'space-around': Text.Ruby.Align := raSpaceAround;
+              else raise EArgumentException.Create('Invalid ruby alignment.');
+              end
+            else
+              case S of
+                'over': Text.Ruby.Position := rpOver;
+                'under': Text.Ruby.Position := rpUnder;
+                'inter-character': Text.Ruby.Position := rpInterCharacter;
+              else raise EArgumentException.Create('Invalid ruby position.');
+              end;
+          end;
+        'visible':
+          if ObjBool(VM, Obj, B) then Text.Visible := B
+          else raise EArgumentException.Create('Rich text visible must be boolean.');
+        'color':
+          if ObjDbl(VM, Obj, D) and not IsNan(D) and not IsInfinite(D) and
+            (D >= 0) and (D <= High(LongWord)) and (Frac(D) = 0) then
+            Text.Color := TTopazUIColor(Round(D))
+          else raise EArgumentException.Create('Invalid rich text color.');
+        'align', 'valign', 'wrap', 'overflow':
+          begin
+            if not ObjStr(VM, Obj, S) then
+              raise EArgumentException.Create('Rich text option must be text.');
+            case Key of
+              'align': Text.HorizontalPosition := CanvasTextPosition(S, False);
+              'valign': Text.VerticalPosition := CanvasTextPosition(S, True);
+              'overflow': begin
+                if TopazLowerCase(S) = 'ellipsis' then S := #$2026;
+                Text.Overflow := S;
+              end;
+              'wrap':
+                case TopazLowerCase(S) of
+                  'none': Text.Wrap := twNone;
+                  'stable': Text.Wrap := twStable;
+                  'balance': Text.Wrap := twBalance;
+                  'pretty': Text.Wrap := twPretty;
+                else
+                  raise EArgumentException.Create('Unsupported rich text wrapping.');
+                end;
+            end;
+          end;
+        'letterspacing', 'lineheight', 'indent', 'offsetx', 'offsety', 'angle':
+          begin
+            if not ObjDbl(VM, Obj, D) or IsNan(D) or IsInfinite(D) then
+              raise EArgumentException.Create('Rich text option must be a finite number.');
+            case Key of
+              'letterspacing': Text.LetterSpacing := D;
+              'lineheight':
+                begin
+                  if D < 0 then raise EArgumentOutOfRangeException.Create('Line height cannot be negative.');
+                  Text.LineHeight := D;
+                end;
+              'indent': Text.Indent := D;
+              'offsetx': Text.Offset.X := D;
+              'offsety': Text.Offset.Y := D;
+              'angle': Text.Angle := D;
+            end;
+          end;
+      else
+        raise EArgumentException.Create('Unknown rich text option: ' + Key);
+      end;
+    end;
+    if Assigned(Decoration) then CanvasParseDecoration(VM, Decoration, Text);
+    Block.AddText(Text);
+  end;
+  CanvasParseSelection(VM, AArguments[6], Block);
+  Cv^.DrawText(Block, TTopazUIRect.Bounds(AD(AArguments, 2), AD(AArguments, 3),
+    AD(AArguments, 4), AD(AArguments, 5)));
+  Result := True;
 end;
 
 function Canvas_DrawImage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -1916,10 +2716,19 @@ begin
   NativeMethod(Self, 'CLIPPATH', @Canvas_ClipPath, nil, [], []);
   NativeMethod(Self, 'FILLPATH', @Canvas_FillPath, nil, ['COLOR'], [C]);
   NativeMethod(Self, 'STROKEPATH', @Canvas_StrokePath, nil, ['COLOR', 'WIDTH'], [C, D], 1);
-  NativeMethod(Self, 'DRAWTEXT', @Canvas_DrawText, nil, ['TEXT', 'X', 'Y', 'W', 'H', 'COLOR', 'SIZE'], [S, D, D, D, D, C, D], 1);
-  NativeMethod(Self, 'DRAWTEXTCENTERED', @Canvas_DrawTextCentered, nil, ['TEXT', 'X', 'Y', 'W', 'H', 'COLOR', 'SIZE'], [S, D, D, D, D, C, D], 1);
-  NativeMethod(Self, 'DRAWTEXTMIDDLE', @Canvas_DrawTextMiddle, nil, ['TEXT', 'X', 'Y', 'W', 'H', 'COLOR', 'SIZE'], [S, D, D, D, D, C, D], 1);
-  NativeMethod(Self, 'DRAWTEXTRIGHT', @Canvas_DrawTextRight, nil, ['TEXT', 'X', 'Y', 'W', 'H', 'COLOR', 'SIZE'], [S, D, D, D, D, C, D], 1);
+  NativeMethod(Self, 'DRAWTEXT', @Canvas_DrawText, nil,
+    ['TEXT', 'X', 'Y', 'W', 'H', 'COLOR', 'SIZE', 'ALIGN', 'VALIGN', 'FONT'],
+    [S, D, D, D, D, C, D, S, S,
+      TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('FONT')])], 4);
+  NativeMethod(Self, 'MEASURETEXTSIZE', @Canvas_MeasureTextSize,
+    TTopazXType(VM.GetType(TopazGUIHashModule, Hash('GUITEXTSIZE'))),
+    ['TEXT', 'FONT', 'MAXWIDTH'],
+    [S, TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('FONT')]), D], 1);
+  NativeMethod(Self, 'DRAWBOX', @Canvas_DrawBox, nil, ['X', 'Y', 'W', 'H', 'STYLE'],
+    [D, D, D, D, TTopazXType(VM.GetGlobalType(TopazGUIHashPropertyMap))]);
+  NativeMethod(Self, 'DRAWRICHTEXT', @Canvas_DrawRichText, nil,
+    ['PARTS', 'X', 'Y', 'W', 'H', 'SELECTION'],
+    [VM.BasicTypeByKind(okAuto), D, D, D, D, TTopazXType(VM.GetGlobalType(TopazGUIHashPropertyMap))], 1);
 end;
 
 function TTopazXTypeGUICanvas.DefaultValue: TTopazXObject;
@@ -2126,6 +2935,7 @@ var
 begin
   AWords := nil;
   Cur := '';
+
   for I := 1 to Length(AText) do
     if AText[I] in [' ', ',', #9] then begin
       if Cur <> '' then begin
@@ -2150,6 +2960,7 @@ begin
   Result := True;
   SplitWords(AText, Words);
   SetLength(ALengths, Length(Words));
+
   for I := 0 to High(Words) do
     if not ParseLength(Words[I], ALengths[I]) then
       Result := False;
@@ -2163,10 +2974,12 @@ var
 begin
   Result := False;
   SplitWords(AText, Words);
-  if not (Length(Words) in [1, 2, 4]) then exit;
+  if not (Length(Words) in [1, 2, 4]) then
+    exit;
 
   for I := 0 to High(Words) do
-    if not ParseNumber(Words[I], V[I]) then exit;
+    if not ParseNumber(Words[I], V[I]) then
+      exit;
 
   case Length(Words) of
     1: APart := TTopazUIBoxPart.Create(Round(V[0]));
@@ -2174,6 +2987,7 @@ begin
   else
     APart := TTopazUIBoxPart.Create(Round(V[3]), Round(V[0]), Round(V[1]), Round(V[2]));
   end;
+
   Result := True;
 end;
 

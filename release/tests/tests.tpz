@@ -3,6 +3,43 @@ use Core.Diagnostics(*);
 type Proc = event function();
 type ScaleFunc = event function (n: Double): Double;
 
+type CompoundBox = component
+  private var FValue: Double;
+
+  public method Subtract(Delta: Double);
+    Self.FValue -= Delta;
+  end;
+
+  property Value: Double get Self.FValue set Self.FValue := value;
+end;
+
+var CompoundTarget := CompoundBox();
+var CompoundOriginal := CompoundTarget;
+var CompoundOther := CompoundBox();
+var CompoundReceiverCalls := 0;
+
+function CompoundReceiver(): CompoundBox;
+  CompoundReceiverCalls += 1;
+  Result := CompoundTarget;
+end;
+
+function ChangeCompoundTarget(): Double;
+  CompoundTarget := CompoundOther;
+  Result := 3.0;
+end;
+
+CompoundTarget.Value := 10.0;
+CompoundTarget.Subtract(-5.0);
+AssertTrue(CompoundTarget.Value = 15.0,
+  'Compound subtraction must use the previous private field value.');
+CompoundReceiver().Value += ChangeCompoundTarget();
+AssertTrue((CompoundReceiverCalls = 1) and (CompoundOriginal.Value = 18.0) and
+  (CompoundOther.Value = 0.0),
+  'Compound property assignment must evaluate and retain its receiver once.');
+CompoundOriginal.Value *= 2.0;
+AssertTrue(CompoundOriginal.Value = 36.0,
+  'Compound property multiplication must use the getter and setter.');
+
 function MakeScale(factor: Double): ScaleFunc;
   Result := ^function (n: Double): Double =>
     Result := n * factor;

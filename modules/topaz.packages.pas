@@ -137,7 +137,8 @@ type
     procedure RemovePackage(AName: TTopazSourceString);
     function GetPackage(AName: TTopazSourceString; out APackage: TTopazPackage): Boolean;
     function HasPackage(AName: TTopazSourceString): Boolean;
-    function LoadPackage(AFileName: TTopazSourceString): Boolean;
+    function LoadPackage(AFileName: TTopazSourceString;
+      ARaiseOnError: Boolean = False): Boolean;
     procedure UpdatePackages;
     function Check(APackage: TTopazPackage): Boolean;
 
@@ -652,6 +653,7 @@ begin
   except
     if Assigned(APackage) then
       FreeAndNil(APackage);
+    raise;
   end;
 end;
 
@@ -699,7 +701,8 @@ end;
 procedure TTopazInternalPackageManager.LoadPackageSource(AFileName, ASourceCode
   : UnicodeString);
 var
-  LPkg, CPkg: TTopazPackage;
+  LPkg: TTopazPackage = nil;
+  CPkg: TTopazPackage;
 begin
   try
     if not TTopazPackage.Load(AFileName, ASourceCode, LPkg) then
@@ -767,8 +770,8 @@ begin
   Result := FindPackage(AName, Pkg) > -1;
 end;
 
-function TTopazInternalPackageManager.LoadPackage(AFileName: TTopazSourceString
-  ): Boolean;
+function TTopazInternalPackageManager.LoadPackage(AFileName: TTopazSourceString;
+  ARaiseOnError: Boolean): Boolean;
 var
   SS: TStringStream;
 begin
@@ -780,12 +783,20 @@ begin
   try
     SS := TStringStream.Create('');
     try
-      SS.LoadFromFile(AFileName{%H-});
+      try
+        SS.LoadFromFile(AFileName{%H-});
+      except
+        on E: EFOpenError do
+          raise ETopazRuntimeError.Create(recSourceReadFailed, [AFileName, E.Message]);
+        on E: EReadError do
+          raise ETopazRuntimeError.Create(recSourceReadFailed, [AFileName, E.Message]);
+      end;
       LoadPackageSource(AFileName, SS.UnicodeDataString);
     finally
       SS.Free;
     end;
   except
+    if ARaiseOnError then raise;
     exit(False);
   end;
 end;
@@ -906,10 +917,10 @@ begin
             Result := True;
             exit;
           except
-            Result := False;
-            ASourceCode := '';
-            AFileName := '';
-            break;
+            on E: EFOpenError do
+              raise ETopazRuntimeError.Create(recSourceReadFailed, [AFileName, E.Message]);
+            on E: EReadError do
+              raise ETopazRuntimeError.Create(recSourceReadFailed, [AFileName, E.Message]);
           end;
         end;
       until FindNext(SRec) <> 0;
@@ -935,4 +946,3 @@ begin
 end;
 
 end.
-

@@ -6221,7 +6221,7 @@ type
 
   TWin32ElementTextRenderer = class(TInterfacedObject, IDWriteTextRenderer)
   private
-    FRubyDrawn: Boolean;
+    FRubyDrawn: array of Boolean;
     FD2DFactory: ID2D1Factory;
     FDWriteFactory: IDWriteFactory;
     FRenderTarget: ID2D1RenderTarget;
@@ -6455,8 +6455,10 @@ begin
       RubyY := ABaseY - Win32FontSize(AEffect.Text^.Font) - RubyFontSize;
   end;
 
+  if AEffect.Index >= Length(FRubyDrawn) then
+    SetLength(FRubyDrawn, AEffect.Index + 1);
+  FRubyDrawn[AEffect.Index] := True;
   RubyLayout.Draw(nil, Self, RubyX, RubyY);
-  FRubyDrawn := True;
 end;
 
 procedure TWin32ElementTextRenderer.RenderSelectionBackgrounds(
@@ -6514,7 +6516,7 @@ constructor TWin32ElementTextRenderer.Create(AD2DFactory: ID2D1Factory;
 begin
   inherited Create;
 
-  FRubyDrawn := False;
+  FRubyDrawn := nil;
   FD2DFactory := AD2DFactory;
   FDWriteFactory := ADWriteFactory;
   FRenderTarget := ARenderTarget;
@@ -6531,21 +6533,27 @@ end;
 function TWin32ElementTextRenderer.GetCurrentTransform(
   clientDrawingContext: Pointer; out transform: TDWRITE_MATRIX): HResult;
   stdcall;
+var
+  Matrix: TD2D1_MATRIX_3X2_F;
 begin
-  transform.m11 := 1;
-  transform.m12 := 0;
-  transform.m21 := 0;
-  transform.m22 := 1;
-  transform.dx := 0;
-  transform.dy := 0;
+  FRenderTarget.GetTransform(Matrix);
+  transform.m11 := Matrix._11;
+  transform.m12 := Matrix._12;
+  transform.m21 := Matrix._21;
+  transform.m22 := Matrix._22;
+  transform.dx := Matrix._31;
+  transform.dy := Matrix._32;
 
   Result := S_OK;
 end;
 
 function TWin32ElementTextRenderer.GetPixelsPerDip(
   clientDrawingContext: Pointer; out pixelsPerDip: single): HResult; stdcall;
+var
+  DpiX, DpiY: Single;
 begin
-  pixelsPerDip := 1.0;
+  FRenderTarget.GetDpi(DpiX, DpiY);
+  pixelsPerDip := DpiX / 96.0;
   Result := S_OK;
 end;
 
@@ -6821,7 +6829,8 @@ begin
   DrawTextOutline;
   DrawText;
 
-  if not FRubyDrawn and (Effect.Text^.Ruby.Content <> '') then
+  if (Effect.Text^.Ruby.Content <> '') and
+    ((Effect.Index >= Length(FRubyDrawn)) or not FRubyDrawn[Effect.Index]) then
     RenderRubyText(Effect, baselineOriginX, baselineOriginY, RunWidth);
 
   Result := S_OK;
@@ -7057,7 +7066,7 @@ const
   VARIANTS_CONV: array[TTopazUIElementFontVariant] of TDWRITE_FONT_FEATURE_TAG = (
     DWRITE_FONT_FEATURE_TAG_SMALL_CAPITALS,
     DWRITE_FONT_FEATURE_TAG_STANDARD_LIGATURES,
-    DWRITE_FONT_FEATURE_TAG_HISTORICAL_LIGATURES,
+    DWRITE_FONT_FEATURE_TAG_OLD_STYLE_FIGURES,
     DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES,
     DWRITE_FONT_FEATURE_TAG_FRACTIONS,
     DWRITE_FONT_FEATURE_TAG_DISCRETIONARY_LIGATURES
@@ -7176,14 +7185,13 @@ begin
 end;
 
 procedure Win32DrawTextBlock(constref ATextBlock: TTopazUIElementTextBlock;
-  ARenderTarget: ID2D1RenderTarget);
+  ARenderTarget: ID2D1RenderTarget; const ABaseBrush: ID2D1Brush);
 var
   FullContent: UnicodeString = '';
   TextFormat: IDWriteTextFormat;
   TextLayout: IDWriteTextLayout = nil;
   TextLayout1: IDWriteTextLayout1 = nil;
   TextLayout4: IDWriteTextLayout4 = nil;
-  BaseBrush: ID2D1Brush;
   CustomRenderer: TWin32ElementTextRenderer;
   Renderer: IDWriteTextRenderer;
   DecorationEffect: TWin32ElementTextEffect;
@@ -7204,7 +7212,8 @@ var
   DpiX, DpiY: Single;
   ScaleX, ScaleY: Single;
   RubyOffset: Single = 0;
-  Cacheable, LayoutCached, DrawingEffects: Boolean;
+  Cacheable, LayoutCached, DrawingEffects, RestoreTransform: Boolean;
+  Selection: TTopazUIElementTextSelection;
   FontName: UnicodeString;
   FontSize: Double;
 begin
@@ -7226,6 +7235,14 @@ begin
   ScaleY := DpiY / 96.0;
 
   ApplyIndent := ATextBlock.Parts[BasePartIndex].Indent > 0;
+  Selection := ATextBlock.Selection;
+  if ApplyIndent then begin
+    Selection.Positions := Copy(ATextBlock.Selection.Positions);
+    for I := 0 to High(Selection.Positions) do begin
+      Inc(Selection.Positions[I].From);
+      Inc(Selection.Positions[I].&To);
+    end;
+  end;
   SetLength(Ranges, Length(ATextBlock.Parts));
   CurrentPos := IfThen(ApplyIndent, 1, 0);
 
@@ -7325,10 +7342,12 @@ begin
         AxisValues[0].value := ATextBlock.Parts[I].Font.Weight;
 
         AxisValues[1].axisTag := DWRITE_FONT_AXIS_TAG_WIDTH;
-        AxisValues[1].value := ATextBlock.Parts[I].Font.Width;
+        AxisValues[1].value := ATextBlock.Parts[I].Font.Width * 100;
 
         OleCheck(TextLayout4.SetFontAxisValues(@AxisValues[0], 2, Ranges[I]));
       end else begin
+        if ATextBlock.Parts[I].Font.Width <> 1 then
+          raise EInvalidOperation.Create('Font width requires DirectWrite text layout version 4.');
         {$R-}
         OleCheck(TextLayout.SetFontWeight(TDWRITE_FONT_WEIGHT(ATextBlock.Parts[I].Font.Weight), Ranges[I]));
         {$R+}
@@ -7349,7 +7368,7 @@ begin
       for I := 0 to High(Ranges) do begin
         if Ranges[I].length = 0 then
           continue;
-        DecorationEffect := TWin32ElementTextEffect.Create(@ATextBlock.Parts[I], I, @ATextBlock.Selection);
+        DecorationEffect := TWin32ElementTextEffect.Create(@ATextBlock.Parts[I], I, @Selection);
         OleCheck(TextLayout.SetDrawingEffect(DecorationEffect, Ranges[I]));
       end;
 
@@ -7366,7 +7385,9 @@ begin
     );
 
     ARenderTarget.PushAxisAlignedClip(ClipRect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    ARenderTarget.GetTransform(OldTransform);
+    RestoreTransform := (ATextBlock.Parts[BasePartIndex].Angle <> 0) or
+      DrawingEffects or ApplyIndent or (ATextBlock.Parts[BasePartIndex].Overflow <> '');
+    if RestoreTransform then ARenderTarget.GetTransform(OldTransform);
     try
       if ATextBlock.Parts[BasePartIndex].Angle <> 0 then begin
         MatTransform := OldTransform;
@@ -7374,20 +7395,20 @@ begin
         ARenderTarget.SetTransform(MatTransform);
       end;
 
-      OleCheck(ARenderTarget.CreateSolidColorBrush(
-        TopazColorToD2DColor(ATextBlock.Parts[BasePartIndex].Color),
-        nil,
-        ID2D1SolidColorBrush(BaseBrush)
-      ));
-      CustomRenderer := TWin32ElementTextRenderer.Create(
-        GlobalD2DFactory, GlobalD2DWriteFactory, ARenderTarget, BaseBrush
-      );
-      Renderer := CustomRenderer;
-
-      CustomRenderer.RenderSelectionBackgrounds(TextLayout, ATextBlock.Selection, DrawX, DrawY);
-      OleCheck(TextLayout.Draw(ARenderTarget, Renderer, DrawX, DrawY));
+      if not DrawingEffects and not ApplyIndent and
+        (ATextBlock.Parts[BasePartIndex].Overflow = '') then
+        ARenderTarget.DrawTextLayout(Point2F(DrawX, DrawY), TextLayout,
+          ABaseBrush, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT)
+      else begin
+        CustomRenderer := TWin32ElementTextRenderer.Create(
+          GlobalD2DFactory, GlobalD2DWriteFactory, ARenderTarget, ABaseBrush
+        );
+        Renderer := CustomRenderer;
+        CustomRenderer.RenderSelectionBackgrounds(TextLayout, Selection, DrawX, DrawY);
+        OleCheck(TextLayout.Draw(ARenderTarget, Renderer, DrawX, DrawY));
+      end;
     finally
-      ARenderTarget.SetTransform(OldTransform);
+      if RestoreTransform then ARenderTarget.SetTransform(OldTransform);
       ARenderTarget.PopAxisAlignedClip();
     end;
   finally
@@ -7540,7 +7561,17 @@ type
 
   PTopazWin32UIElementData = ^TTopazWin32UIElementData;
 
+const
+  TOPAZ_PRIORITY_PAINT_MESSAGE = WM_APP + 119;
+
 type
+
+  PTopazWin32SolidBrushCache = ^TTopazWin32SolidBrushCache;
+  TTopazWin32SolidBrushCache = record
+    Brushes: array[0..31] of ID2D1SolidColorBrush;
+    Colors: array[0..31] of TTopazUIColor;
+    Count, Next: SizeInt;
+  end;
 
   { TTopazWin32DXContext }
 
@@ -7556,10 +7587,12 @@ type
     DCompVisual: IDCompositionVisual2;
     DCompParent: IDCompositionVisual2;
     D2DTarget: ID2D1Bitmap1;
+    SolidBrushCache: TTopazWin32SolidBrushCache;
     BufferWidth, BufferHeight: SizeInt;
     PaintRect: TRect;
     PendingRect: TRect;
     PaintPending: Boolean;
+    PaintPosted: Boolean;
     PaintTransform: TD2D1_MATRIX_3X2_F;
     Painting: Boolean;
     PreviousPainter: PTopazWin32DXContext;
@@ -7633,11 +7666,13 @@ begin
   DCompTarget := nil;
   DCompVisual := nil;
   D2DTarget := nil;
+  SolidBrushCache := Default(TTopazWin32SolidBrushCache);
   D2DContext := nil;
   BufferWidth := 0;
   BufferHeight := 0;
   Painting := False;
   PaintPending := False;
+  PaintPosted := False;
   InteractiveResize := False;
 end;
 
@@ -7672,6 +7707,14 @@ begin
 
   if not InvalidateRect(WindowHandle, @Damage, AErase) then
     RaiseLastOSError;
+
+  // WM_PAINT is low priority; coalesce invalidations into one posted update.
+  if Assigned(WindowData) and not Painting and not PaintPosted and
+    IsWindowVisible(WindowHandle) then begin
+    if not PostMessageW(WindowHandle, TOPAZ_PRIORITY_PAINT_MESSAGE, 0, LPARAM(@Self)) then
+      RaiseLastOSError;
+    PaintPosted := True;
+  end;
 end;
 
 function TTopazWin32DXContext.BeginPaint(const ADirty: TRect;
@@ -8532,6 +8575,17 @@ begin
     Self := {%H-}PCREATESTRUCT(ALParam)^.lpCreateParams;
     SetWindowLongPtrW(AHandle, GWLP_USERDATA, {%H-}LONG_PTR(Self));
   end else Self := {%H-}PTopazUIWindow(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
+
+  if (AMessage = TOPAZ_PRIORITY_PAINT_MESSAGE) and Assigned(Self) and
+    Assigned(Self^.Base.Metadata) and
+    (ALParam = LPARAM(@PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext)) and
+    PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.PaintPosted then begin
+    PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.PaintPosted := False;
+    if not PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PaintInProgress and
+      IsWindowVisible(AHandle) and GetUpdateRect(AHandle, @WRect, False) then
+      if not UpdateWindow(AHandle) then RaiseLastOSError;
+    exit(0);
+  end;
 
   if Assigned(Self) and Self^.Base.Handlers.Has('nativemessage') then begin
     EventEx := TTopazUIEvent.Create(uieNativeMessage, Self);

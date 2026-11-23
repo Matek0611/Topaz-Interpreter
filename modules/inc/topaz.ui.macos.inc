@@ -165,16 +165,9 @@ end;
 function TopazToNSRect(ALeft, ATop, ARight, ABottom: CGFloat; AParentHeight: CGFloat = -1): NSRect;
 begin
   Result.origin.x := ALeft;
-  Result.origin.y := AParentHeight - ABottom - 2 * ATop;
+  Result.origin.y := AParentHeight - ABottom;
   Result.size.width := ARight - ALeft;
   Result.size.height := ABottom - ATop;
-end;
-
-function NSMakeScaledRect(a: PTopazUIWindow; x, y, w, h: CGFloat; ph: CGFloat = -1): NSRect;
-begin
-  Result := TopazToNSRect(
-    a^.ScaleValue(x), a^.ScaleValue(y), a^.ScaleValue(w), a^.ScaleValue(h), ph
-  );
 end;
 
 function NSPointInRect(APoint: NSPoint; ARect: NSRect): Boolean;
@@ -190,12 +183,7 @@ begin
     ((AColor shr 16) and $FF) / 255,
     ((AColor shr 8) and $FF) / 255,
     (AColor and $FF) / 255
-  ).autorelease;
-end;
-
-function DescaleValue(AWindow: NSWindow; AValue: Double): Double;
-begin
-  Result := AValue / AWindow.backingScaleFactor;
+  );
 end;
 
 type
@@ -270,6 +258,8 @@ type
   TTopazCocoaWindowMetadata = packed record
   public
     EffectView: NSVisualEffectView;
+    PopupMode: Boolean;
+    PopupSlideDirection: Integer;
   public
     procedure Init;
     procedure Detach;
@@ -356,6 +346,8 @@ procedure TTopazCocoaWindowMetadata.Init;
 begin
   EffectView := NSVisualEffectView.alloc.init;
   EffectView.setBlendingMode(NSVisualEffectBlendingModeBehindWindow);
+  PopupMode := False;
+  PopupSlideDirection := 1;
 end;
 
 procedure TTopazCocoaWindowMetadata.Detach;
@@ -629,7 +621,9 @@ var
 begin
   Wnd := PTopazUIWindow(TopazWindowPtr);
   if Assigned(Wnd) and (Wnd^.Border.Style = wbsPlain) then
-    exit(Wnd^.Focusable);
+    exit(Wnd^.Focusable or (Assigned(Wnd^.Base.Metadata) and
+      PTopazCocoaWindowMetadata(Wnd^.Base.Metadata)^.PopupMode and
+      not Wnd^.PassivePopup));
   Result := inherited canBecomeKeyWindow;
 end;
 
@@ -750,8 +744,8 @@ begin
   if not Assigned(WndPtr) then
     exit;
 
-  WndPtr^.Base.Box.Width := Round(DescaleValue(WindowObject, WindowObject.frame.size.width));
-  WndPtr^.Base.Box.Height := Round(DescaleValue(WindowObject, WindowObject.frame.size.height));
+  WndPtr^.Base.Box.Width := Round(WindowObject.frame.size.width);
+  WndPtr^.Base.Box.Height := Round(WindowObject.frame.size.height);
 
   EventEx := TTopazUIEvent.Create(uieResized, WndPtr);
   EventEx.Dimensions := TPoint.Create(WndPtr^.Base.Box.Width, WndPtr^.Base.Box.Height);
@@ -772,8 +766,10 @@ begin
   if not Assigned(WndPtr) then
     exit;
 
-  WndPtr^.Base.Box.Left := Round(DescaleValue(WindowObject, WindowObject.frame.origin.x));
-  WndPtr^.Base.Box.Top := Round(DescaleValue(WindowObject, WindowObject.screen.frame.size.height - WindowObject.frame.size.height - WindowObject.frame.origin.y));
+  WndPtr^.Base.Box.Left := Round(WindowObject.frame.origin.x);
+  WndPtr^.Base.Box.Top := Round(NSScreen(NSScreen.screens.objectAtIndex(0)).frame.origin.y +
+    NSScreen(NSScreen.screens.objectAtIndex(0)).frame.size.height -
+    WindowObject.frame.size.height - WindowObject.frame.origin.y);
 
   EventEx := TTopazUIEvent.Create(uieMoved, WndPtr);
   EventEx.GlobalOrigin := TPoint.Create(WndPtr^.Base.Box.Left, WndPtr^.Base.Box.Top);
@@ -804,6 +800,28 @@ end;
 
 { Recreate Cocoa Window View }
 
+procedure DetachCocoaWindowIcon(AWindow: PTopazUIWindow);
+var
+  Controllers: NSArray;
+  I: NSUInteger;
+begin
+  if not Assigned(AWindow) or (AWindow^.IconHandle = nil) then
+    exit;
+
+  if (AWindow^.Base.Handle <> 0) and
+    ((NSWindow(AWindow^.Base.Handle).styleMask and NSWindowStyleMaskTitled) <> 0) then begin
+    Controllers := NSWindow(AWindow^.Base.Handle).titlebarAccessoryViewControllers;
+    if Controllers.count > 0 then
+      for I := 0 to Controllers.count - 1 do
+        if Controllers.objectAtIndex(I) = id(AWindow^.IconHandle) then begin
+          NSWindow(AWindow^.Base.Handle).removeTitlebarAccessoryViewControllerAtIndex(I);
+          break;
+        end;
+  end;
+  NSObject(AWindow^.IconHandle).release;
+  AWindow^.IconHandle := nil;
+end;
+
 procedure RecreateWnd(constref AWnd: PTopazUIWindow); inline;
 {$define
   RecreateWnd_Window_Init_TEMPLATE := alloc.initWithContentRect_styleMask_backing_defer(
@@ -824,6 +842,7 @@ begin
       or (WindowObject.isKindOfClass(TTopazCocoaPanelWindow) and (AWnd^.Border.Style in [wbsDialog, wbsUtility])) then
         exit;
 
+    DetachCocoaWindowIcon(AWnd);
     NSWindow(AWnd^.Base.Handle).setDelegate(nil);
     PTopazCocoaWindowMetadata(AWnd^.Base.Metadata)^.Detach;
 
@@ -920,6 +939,7 @@ begin
   Border.Visible := true;
 
   Resizeable := true;
+  Focusable := True;
   PassivePopup := False;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
@@ -931,6 +951,8 @@ begin
 end;
 
 procedure TTopazUIWindow.Done;
+var
+  WindowObject: NSWindow;
 begin
   if pthread_main_np = 0 then begin
     RunCocoaCall(uccWindowDone, nil, @Self);
@@ -951,7 +973,10 @@ begin
 
   Base.SendEvent(TTopazUIEvent.Create(uieDestroy, @Self));
 
-  NSWindow(Base.Handle).close;
+  WindowObject := NSWindow(Base.Handle);
+  WindowObject.setDelegate(nil);
+  Base.Handle := 0;
+  WindowObject.close;
 end;
 
 procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
@@ -974,7 +999,12 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     if Resizeable then
       wndmask := wndmask or NSWindowStyleMaskResizable;
 
+    if (wndmask and NSWindowStyleMaskTitled) = 0 then
+      DetachCocoaWindowIcon(@Self);
     NSWindow(Base.Handle).setStyleMask(wndmask);
+    if ((wndmask and NSWindowStyleMaskTitled) <> 0) and
+      (IconImage <> nil) and (IconHandle = nil) then
+      SetIconImage(IconImage);
 
     if Titlebar.Buttons <> [] then begin
       NSWindow(Base.Handle).standardWindowButton(NSWindowCloseButton).setEnabled(wtbClose in Titlebar.Buttons);
@@ -989,17 +1019,19 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   end;
 
   procedure UpdateBoxBounds; inline;
+  var
+    PrimaryFrame: NSRect;
+    Left, Top, Width, Height: CGFloat;
   begin
+    PrimaryFrame := NSScreen(NSScreen.screens.objectAtIndex(0)).frame;
+    Left := Base.Box.Left + Base.Box.Margins.Left;
+    Top := Base.Box.Top + Base.Box.Margins.Top;
+    Width := Base.Box.Width - Base.Box.Margins.Left - Base.Box.Margins.Right;
+    Height := Base.Box.Height - Base.Box.Margins.Top - Base.Box.Margins.Bottom;
     NSWindow(Base.Handle).setFrame_display_animate(
-      NSMakeScaledRect(
-        @Self,
-        Base.Box.Left + Base.Box.Margins.Left,
-        Base.Box.Top + Base.Box.Margins.Top,
-        Base.Box.Width - Base.Box.Margins.Right,
-        Base.Box.Height - Base.Box.Margins.Bottom,
-        NSWindow(Base.Handle).screen.frame.size.height
-      ),
-      true, true
+      NSMakeRect(Left, PrimaryFrame.origin.y + PrimaryFrame.size.height - Top - Height,
+        Width, Height),
+      true, false
     );
   end;
 
@@ -1022,6 +1054,8 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   procedure UpdateColor; inline;
   begin
     NSWindow(Base.Handle).setBackgroundColor(TopazToNSColor(Color));
+    NSWindow(Base.Handle).setOpaque(((Color and $FF) = $FF) and
+      not ((weBlur in Effects) or (weBackdrop in Effects)));
   end;
 
   procedure UpdateEffects; inline;
@@ -1037,17 +1071,21 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     if not Assigned(appearance) then
       raise EInvalidOperation.Create('Requested native window appearance is unavailable.');
     NSWindow(Base.Handle).setAppearance(appearance);
-    NSWindow(Base.Handle).contentView.setNeedsDisplay(True);
+    NSWindow(Base.Handle).setOpaque(((Color and $FF) = $FF) and
+      not ((weBlur in Effects) or (weBackdrop in Effects)));
+    NSWindow(Base.Handle).contentView.setNeedsDisplayInRect(
+      NSWindow(Base.Handle).contentView.bounds);
     if NSWindow(Base.Handle).isKeyWindow then CocoaApplyMainMenu(@Self);
 
     if Assigned(Base.Metadata) then begin
       effectview := PTopazCocoaWindowMetadata(Base.Metadata)^.EffectView;
-      effectadded := effectview.isDescendantOf(NSWindow(Base.Handle).contentView);
+      effectadded := effectview.superview <> nil;
       if (weBlur in Effects) or (weBackdrop in Effects) then begin
         if not effectadded then begin
-          NSWindow(Base.Handle).contentView.addSubview_positioned_relativeTo(effectview, NSWindowBelow, nil);
+          NSWindow(Base.Handle).contentView.superview.addSubview_positioned_relativeTo(
+            effectview, NSWindowBelow, NSWindow(Base.Handle).contentView);
           effectview.setFrame(NSWindow(Base.Handle).contentView.frame);
-          effectview.setAutoresizingMask(NSViewWidthSizable or NSViewHeightSizable or NSViewMinXMargin or NSViewMinYMargin or NSViewMaxXMargin or NSViewMaxYMargin);
+          effectview.setAutoresizingMask(NSViewWidthSizable or NSViewHeightSizable);
         end;
       end else if effectadded then
         effectview.removeFromSuperview;
@@ -1123,6 +1161,28 @@ begin
   end else NSWindow(Base.Handle).center;
 end;
 
+procedure CocoaUpdatePopupCorners(AWindow: PTopazUIWindow);
+var
+  View, EffectView: NSView;
+  Radius: CGFloat;
+begin
+  Radius := 0;
+  if (AWindow^.Border.Style = wbsPlain) and
+    PTopazCocoaWindowMetadata(AWindow^.Base.Metadata)^.PopupMode then
+    Radius := 8;
+
+  View := NSWindow(AWindow^.Base.Handle).contentView;
+  View.setWantsLayer(True);
+  View.layer.setCornerRadius(Radius);
+  View.layer.setMasksToBounds(Radius > 0);
+
+  EffectView := PTopazCocoaWindowMetadata(AWindow^.Base.Metadata)^.EffectView;
+  EffectView.setWantsLayer(True);
+  EffectView.layer.setCornerRadius(Radius);
+  EffectView.layer.setMasksToBounds(Radius > 0);
+  NSWindow(AWindow^.Base.Handle).invalidateShadow;
+end;
+
 procedure TTopazUIWindow.Show;
 begin
   if pthread_main_np = 0 then begin
@@ -1131,6 +1191,7 @@ begin
   end;
 
   EnsureCocoaWindow(@Self);
+  CocoaUpdatePopupCorners(@Self);
 
   NSWindow(Base.Handle).setIgnoresMouseEvents(PassivePopup);
   if not PassivePopup then
@@ -1143,7 +1204,7 @@ procedure TTopazUIWindow.ShowRelative(AAnchor: PTopazUIElement;
   X, Y, AlternateX, AlternateY: Double);
 var
   Call: TTopazUICocoaCall;
-  AnchorWindow, PopupWindow: NSWindow;
+  AnchorWindow, PopupWindow, OldParent: NSWindow;
   Screen: NSScreen;
   Origin: TPointF;
   Position, Alternate, WorkArea, Frame: NSRect;
@@ -1173,8 +1234,13 @@ begin
   EnsureCocoaWindow(@Self);
   AnchorWindow := NSWindow(AAnchor^.Window^.Base.Handle);
   PopupWindow := NSWindow(Base.Handle);
-  PopupWindow.setParentWindow(AnchorWindow);
+  OldParent := PopupWindow.parentWindow;
+  if OldParent <> AnchorWindow then begin
+    if OldParent <> nil then OldParent.removeChildWindow(PopupWindow);
+    AnchorWindow.addChildWindow_ordered(PopupWindow, NSWindowAbove);
+  end;
   Parent := AAnchor^.Window;
+  PTopazCocoaWindowMetadata(Base.Metadata)^.PopupMode := True;
   Origin := AAnchor^.AbsoluteOrigin;
   Position := AnchorWindow.contentView.convertRect_toView(NSMakeRect(
     Origin.X + X, AnchorWindow.contentView.bounds.size.height - Origin.Y - Y, 0, 0), nil);
@@ -1189,10 +1255,13 @@ begin
   if Screen = nil then
     raise EInvalidOperation.Create('Popup anchor has no screen.');
   WorkArea := Screen.visibleFrame;
+  PTopazCocoaWindowMetadata(Base.Metadata)^.PopupSlideDirection := 1;
   if Position.origin.x + Frame.size.width > WorkArea.origin.x + WorkArea.size.width then
     Position.origin.x := Alternate.origin.x;
-  if Position.origin.y - Frame.size.height < WorkArea.origin.y then
+  if Position.origin.y - Frame.size.height < WorkArea.origin.y then begin
     Position.origin.y := Alternate.origin.y;
+    PTopazCocoaWindowMetadata(Base.Metadata)^.PopupSlideDirection := -1;
+  end;
   Position.origin.x := Max(WorkArea.origin.x,
     Min(Position.origin.x, WorkArea.origin.x + WorkArea.size.width - Frame.size.width));
   Position.origin.y := Max(WorkArea.origin.y,
@@ -1211,6 +1280,8 @@ begin
 
   if Base.Initialized then
     NSWindow(Base.Handle).orderOut(nil);
+  if Assigned(Base.Metadata) then
+    PTopazCocoaWindowMetadata(Base.Metadata)^.PopupMode := False;
   PassivePopup := False;
 end;
 
@@ -1253,6 +1324,11 @@ begin
     exit;
   end;
   EnsureCocoaWindow(@Self);
+  if NSWindow(Base.Handle).parentWindow <> nil then
+    NSWindow(Base.Handle).parentWindow.removeChildWindow(NSWindow(Base.Handle));
+  Parent := nil;
+  PTopazCocoaWindowMetadata(Base.Metadata)^.PopupMode := True;
+  PTopazCocoaWindowMetadata(Base.Metadata)^.PopupSlideDirection := 1;
   Frame := NSWindow(Base.Handle).frame;
   if AAtPointer then
     Position := NSEvent.mouseLocation
@@ -1278,6 +1354,9 @@ end;
 procedure TTopazUIWindow.FadeIn(ADuration: Integer);
 var
   Call: TTopazUICocoaCall;
+  Target, Start: NSPoint;
+  Frame: NSRect;
+  Meta: PTopazCocoaWindowMetadata;
 begin
   if pthread_main_np = 0 then begin
     Call := TTopazUICocoaCall.Create;
@@ -1296,11 +1375,23 @@ begin
     Opacity := 255;
     exit;
   end;
+  Meta := PTopazCocoaWindowMetadata(Base.Metadata);
+  Frame := NSWindow(Base.Handle).frame;
+  Target := Frame.origin;
+  Start := Target;
+  if Meta^.PopupMode then begin
+    Start.y += Meta^.PopupSlideDirection * 8;
+    NSWindow(Base.Handle).setFrameOrigin(Start);
+  end;
   NSWindow(Base.Handle).setAlphaValue(0);
   NSAnimationContext.beginGrouping;
   try
     NSAnimationContext.currentContext.setDuration(ADuration / 1000);
     NSWindow(NSWindow(Base.Handle).animator).setAlphaValue(1);
+    if Meta^.PopupMode then begin
+      Frame.origin := Target;
+      NSWindow(NSWindow(Base.Handle).animator).setFrame_display(Frame, True);
+    end;
   finally
     NSAnimationContext.endGrouping;
   end;
@@ -1452,7 +1543,8 @@ begin
   CocoaDockTargets := nil;
   ReleaseTasks;
   SetIcon('');
-  TopazUIFreeImage(FDefaultIconHandle);
+  if Assigned(FDefaultIconHandle) then
+    NSImage(FDefaultIconHandle).release;
   FDefaultIconHandle := nil;
   MainMenu.Done;
   NSApp.setMainMenu(nil);
@@ -1614,8 +1706,6 @@ procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIGraphic);
 var
   Accessory: NSTitlebarAccessoryViewController;
   ImageView: NSImageView;
-  Controllers: NSArray;
-  I: NSUInteger;
 begin
   if pthread_main_np = 0 then begin
     RunCocoaCall(uccWindowSetIconImage, nil, @Self, nil, [], False, '', AImage);
@@ -1624,7 +1714,12 @@ begin
 
   Accessory := nil;
 
-  if AImage <> nil then begin
+  if AImage <> nil then
+    AImage.AddReference;
+
+  DetachCocoaWindowIcon(@Self);
+  if (AImage <> nil) and (Base.Handle <> 0) and
+    ((NSWindow(Base.Handle).styleMask and NSWindowStyleMaskTitled) <> 0) then begin
     Accessory := NSTitlebarAccessoryViewController.alloc.init;
     ImageView := NSImageView.alloc.initWithFrame(NSMakeRect(0, 0, 24, 22));
     ImageView.setImage(CocoaNSImage(AImage.Handle));
@@ -1632,22 +1727,8 @@ begin
     Accessory.setView(ImageView);
     Accessory.setLayoutAttribute(NSLayoutAttributeLeft);
     ImageView.release;
-    AImage.AddReference;
+    NSWindow(Base.Handle).addTitlebarAccessoryViewController(Accessory);
   end;
-
-  if Base.Handle <> 0 then begin
-    Controllers := NSWindow(Base.Handle).titlebarAccessoryViewControllers;
-    if (IconHandle <> nil) and (Controllers.count > 0) then
-      for I := 0 to Controllers.count - 1 do
-        if Controllers.objectAtIndex(I) = id(IconHandle) then begin
-          NSWindow(Base.Handle).removeTitlebarAccessoryViewControllerAtIndex(I);
-          break;
-        end;
-    if Accessory <> nil then
-      NSWindow(Base.Handle).addTitlebarAccessoryViewController(Accessory);
-  end;
-  if IconHandle <> nil then
-    NSObject(IconHandle).release;
   if IconImage <> nil then
     IconImage.ReleaseReference;
 

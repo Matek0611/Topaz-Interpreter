@@ -4,7 +4,9 @@ use Core.GUI(Color);
 
 type of
 
-  Theme = feature 
+  Theme = feature
+    use Kind: String;
+
     method Name(): String;
       Result := "Theme(${Self.Kind})";
     end;
@@ -16,6 +18,11 @@ type of
     public var Background: Color;
     public var Header: Color;
     public var Hover: Color;
+    public var Pressed, Selected: Color;
+    public var Text, DisabledText, SecondaryText: Color;
+    public var Border, Separator, Accent: Color;
+    public var PopupBackground, PopupBorder, PopupHover, PopupPressed: Color;
+    public var Surface, SurfaceBorder, ScrollTrack, ScrollThumb: Color;
 
     constructor();
       Self.Kind := 'Ribbon';
@@ -23,7 +30,25 @@ type of
     end;
 
     public method Reset();
-      
+      Self.Background := $FFFFFFA0;
+      Self.Header := $00000000;
+      Self.Hover := $F0F0F0FF;
+      Self.Pressed := $E3E3E3FF;
+      Self.Selected := $E3E3E3FF;
+      Self.Text := $202020FF;
+      Self.DisabledText := $8A8A8AFF;
+      Self.SecondaryText := $606060FF;
+      Self.Border := $DCDCDCFF;
+      Self.Separator := $D8D8D8FF;
+      Self.Accent := $2F80D1FF;
+      Self.PopupBackground := $F0F0F0B0;
+      Self.PopupBorder := $A5A5A570;
+      Self.PopupHover := $E5E5E5C8;
+      Self.PopupPressed := $DCDCDCDC;
+      Self.Surface := $FFFFFFFF;
+      Self.SurfaceBorder := $C4C4C4FF;
+      Self.ScrollTrack := $DADADA60;
+      Self.ScrollThumb := $808080AA;
     end;
   end;
 

@@ -214,6 +214,7 @@ type
 
   TTopazXUsePartDescriptor = record
     Kind: TTopazUseStatementPartKind;
+    Position: TTopazSourcePosition;
     Namespace: array of UnicodeString;
     Path: UnicodeString;
     Names: array of UInt32;
@@ -3557,6 +3558,36 @@ begin
       EndScope;
       EndFunction;
     end;
+    skPropertyDecl: begin
+      if Assigned(TTopazPropertyDeclStatement(AStmt).Getter) then begin
+        StartFunction(True, False);
+        StartScope;
+        DefineElement(TTopazSourceToken.Create(stkIdentifier, 'RESULT',
+          AStmt.StartPos, AStmt.EndPos));
+        Resolve(TTopazPropertyDeclStatement(AStmt).Getter, AThread);
+        EndScope;
+        EndFunction;
+      end;
+      if Assigned(TTopazPropertyDeclStatement(AStmt).Setter) then begin
+        StartFunction(False, False);
+        StartScope;
+        DefineElement(TTopazSourceToken.Create(stkIdentifier, 'VALUE',
+          AStmt.StartPos, AStmt.EndPos));
+        Resolve(TTopazPropertyDeclStatement(AStmt).Setter, AThread);
+        EndScope;
+        EndFunction;
+      end;
+    end;
+    skFeatureDecl:
+      Resolve(TTopazFeatureDeclStatement(AStmt).Methods, AThread);
+    skComponentDecl: begin
+      Resolve(TTopazComponentDeclStatement(AStmt).Methods, AThread);
+      Resolve(TTopazComponentDeclStatement(AStmt).Properties, AThread);
+      Resolve(TTopazComponentDeclStatement(AStmt).DefaultConstructor, AThread);
+      Resolve(TTopazComponentDeclStatement(AStmt).DefaultDestructor, AThread);
+    end;
+    skAttributeDecl:
+      Resolve(TTopazAttributeDeclStatement(AStmt).Properties, AThread);
     skYield: begin
       if (Length(FFuncGenerators) = 0) or not FFuncGenerators[High(FFuncGenerators)] then
         raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secIllegalExpression, []);
@@ -3738,6 +3769,7 @@ begin
       ExistingPart := FUses[I].Parts[J];
       NewPart := ADescriptor.Parts[J];
       if (ExistingPart.Kind <> NewPart.Kind) or
+         (ExistingPart.Position <> NewPart.Position) or
          (ExistingPart.Path <> NewPart.Path) or
          (ExistingPart.ImportAll <> NewPart.ImportAll) or
          (Length(ExistingPart.Namespace) <> Length(NewPart.Namespace)) or
@@ -4457,6 +4489,70 @@ end;
 function TTopazXEmitter.AnalyzeBinaryExpression(const AExpr: TTopazExpression;
   var AState: TTopazXEmitterState): TTopazXEmitterExpressionResult;
 
+  function AnalyzeShortCircuit: TTopazXEmitterExpressionResult;
+  var
+    Code: TTopazXVirtualCode;
+    Left, Right: TTopazXEmitterExpressionResult;
+    ResultRegister: UInt32;
+    JumpPos: SizeInt;
+  begin
+    AState.PushStoredAsArgument(False);
+    try
+      Left := AnalyzeExpression(TTopazBinaryExpression(AExpr).Left, AState);
+      ResultRegister := GetAvailableRegistry(AExpr, AState);
+
+      Code.Reset;
+      Code.Instruction := viMov;
+      Code.Destination := ResultRegister;
+      Code.Modes[msDestination] := rmRegister;
+      Code.Source.First := Left.Value;
+      Code.Modes[msFirstSource] := Left.Mode;
+      AState.AddVirtualCode(Code);
+
+      Code.Reset;
+      Code.Instruction := viTestShortCircuit;
+      Code.Destination := ResultRegister;
+      Code.Modes[msDestination] := rmRegister;
+      Code.Source.First := ResultRegister;
+      Code.Modes[msFirstSource] := rmRegister;
+      Code.Metadata := Ord(TTopazBinaryExpression(AExpr).Operation.Kind = stkOr);
+      AnalyzeDocPos(AExpr.StartPos, AState);
+      UpdateVirtualCodeBreakpoint(Code, AExpr);
+      AState.AddVirtualCode(Code);
+
+      JumpPos := Length(AState.Code);
+      Code.Reset;
+      Code.Instruction := viJumpT;
+      AState.AddVirtualCode(Code);
+
+      Right := AnalyzeExpression(TTopazBinaryExpression(AExpr).Right, AState);
+      Code.Reset;
+      Code.Instruction := TokenKindToVI(TTopazBinaryExpression(AExpr).Operation.Kind, True);
+      Code.Destination := ResultRegister;
+      Code.Modes[msDestination] := rmRegister;
+      Code.Source.First := ResultRegister;
+      Code.Modes[msFirstSource] := rmRegister;
+      Code.Source.Second := Right.Value;
+      Code.Modes[msSecondSource] := Right.Mode;
+      AState.AddVirtualCode(Code);
+    finally
+      AState.PopStoredAsArgument;
+    end;
+
+    AState.Code[JumpPos].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+    Code.Reset;
+    Code.Instruction := viMov;
+    Code.Destination := ResultRegister;
+    Code.Modes[msDestination] := rmRegister;
+    Code.Source.First := ResultRegister;
+    Code.Modes[msFirstSource] := rmRegister;
+    Code.StoredAsArgument := AState.IsStoredAsArgument;
+    AState.AddVirtualCode(Code);
+
+    Result.Value := ResultRegister;
+    Result.Mode := rmRegister;
+  end;
+
   function AnalyzeLiteralBinary(out AResult: TTopazXEmitterExpressionResult): Boolean; inline;
   var
     ObjL, ObjR, ObjRes: TTopazXManagedObject;
@@ -4500,6 +4596,9 @@ begin
     (TTopazBinaryExpression(AExpr).Left.Kind = ekLiteral) and
     (TTopazBinaryExpression(AExpr).Right.Kind = ekLiteral) and
     AnalyzeLiteralBinary(Result) then exit;
+
+  if TTopazBinaryExpression(AExpr).Operation.Kind in [stkAnd, stkOr] then
+    exit(AnalyzeShortCircuit);
 
   with VirtualCode do begin
     Reset;
@@ -4661,7 +4760,7 @@ function TTopazXEmitter.AnalyzeComplexAssignmentExpression(const AExpr:
   TTopazExpression; var AState: TTopazXEmitterState):
   TTopazXEmitterExpressionResult;
 var
-  Element: TTopazXEmitterExpressionResult;
+  Element, CurrentValue: TTopazXEmitterExpressionResult;
   VirtualCode: TTopazXVirtualCode;
   ArgumentCode: TTopazXVirtualCode;
   ArgumentResult: TTopazXEmitterExpressionResult;
@@ -4723,7 +4822,49 @@ begin
     end;
     ekRetrieve: begin // Element.ID := Value
       Element := AnalyzeExpression(TTopazRetrieveExpression(Current).Element, AState);
+      if TTopazComplexAssignmentExpression(AExpr).Operation.Kind in TopazShortAssignments then begin
+        VirtualCode.Reset;
+        VirtualCode.Instruction := viMov;
+        VirtualCode.Destination := GetAvailableRegistry(Current, AState);
+        VirtualCode.Modes[msDestination] := rmRegister;
+        VirtualCode.Source.First := Element.Value;
+        VirtualCode.Modes[msFirstSource] := Element.Mode;
+        AState.AddVirtualCode(VirtualCode);
+        Element.Value := VirtualCode.Destination;
+        Element.Mode := rmRegister;
+
+        VirtualCode.Reset;
+        if TTopazRetrieveExpression(Current).Element.Kind = ekSelf then
+          VirtualCode.Instruction := viSelfMemb
+        else
+          VirtualCode.Instruction := viMemb;
+        VirtualCode.Destination := GetAvailableRegistry(Current, AState);
+        VirtualCode.Modes[msDestination] := rmRegister;
+        VirtualCode.Source.First := Element.Value;
+        VirtualCode.Modes[msFirstSource] := Element.Mode;
+        VirtualCode.Source.Second := FNames.AddName(
+          TopazUpperCase(TTopazRetrieveExpression(Current).Identifier.Term));
+        VirtualCode.Modes[msSecondSource] := rmReference;
+        AState.AddVirtualCode(VirtualCode);
+        CurrentValue.Value := VirtualCode.Destination;
+        CurrentValue.Mode := rmRegister;
+      end;
       AnalyzeValue(False);
+
+      if TTopazComplexAssignmentExpression(AExpr).Operation.Kind in TopazShortAssignments then begin
+        VirtualCode.Reset;
+        VirtualCode.Instruction := TokenKindToVI(
+          TTopazComplexAssignmentExpression(AExpr).Operation.Kind, True);
+        VirtualCode.Destination := GetAvailableRegistry(AExpr, AState);
+        VirtualCode.Modes[msDestination] := rmRegister;
+        VirtualCode.Source.First := CurrentValue.Value;
+        VirtualCode.Modes[msFirstSource] := CurrentValue.Mode;
+        VirtualCode.Source.Second := Result.Value;
+        VirtualCode.Modes[msSecondSource] := Result.Mode;
+        AState.AddVirtualCode(VirtualCode);
+        Result.Value := VirtualCode.Destination;
+        Result.Mode := rmRegister;
+      end;
 
       with VirtualCode do begin
         Reset;
@@ -7539,6 +7680,7 @@ begin
   for I := 0 to Use.Parts.Count - 1 do begin
     Part := Use.Parts[I];
     PartDescriptor.Kind := Part.Kind;
+    PartDescriptor.Position := Part.Namespace[0].StartPos;
     PartDescriptor.Path := Part.Path;
     SetLength(PartDescriptor.Namespace, Part.Namespace.Count);
     for J := 0 to Part.Namespace.Count - 1 do
@@ -7592,7 +7734,8 @@ procedure TTopazXEmitter.ExecuteUse(AUseID, AModuleID: UInt32;
 var
   Descriptor: TTopazXUseDescriptor;
   Part: TTopazXUsePartDescriptor;
-  I: SizeInt;
+  I, J: SizeInt;
+  ModuleName: UnicodeString;
 begin
   if QWord(AUseID) >= QWord(Length(FUses)) then
     raise ETopazRuntimeError.Create(Ord(recInvalidOperation), [], True);
@@ -7600,24 +7743,39 @@ begin
   Descriptor := FUses[AUseID];
   for I := 0 to High(Descriptor.Parts) do begin
     Part := Descriptor.Parts[I];
-
-    case Part.Kind of
-      spkPackage:
-        if not VM.ImportPackage(Part.Namespace[0], Part.Path) then
-          raise ETopazRuntimeError.Create(Ord(recInvalidPackage),
-            [Part.Namespace[0]], True);
-      spkModule:
-        if not VM.ImportModuleFromFile(Part.Namespace, Part.Path, AModuleID) then
-          raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
-      spkNormal:
-        if not VM.ImportModuleFromPackage(Part.Namespace) then
-          raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
+    ModuleName := '';
+    for J := 0 to High(Part.Namespace) do begin
+      if J > 0 then ModuleName += '.';
+      ModuleName += Part.Namespace[J];
     end;
+    try
+      case Part.Kind of
+        spkPackage:
+          if not VM.ImportPackage(Part.Namespace[0], Part.Path) then
+            raise ETopazRuntimeError.Create(recInvalidPackage,
+              [Part.Namespace[0]], Part.Position);
+        spkModule:
+          if not VM.ImportModuleFromFile(Part.Namespace, Part.Path, AModuleID) then
+            raise ETopazRuntimeError.Create(recModuleFileNotFound,
+              [ModuleName, Part.Path], Part.Position);
+        spkNormal:
+          if not VM.ImportModuleFromPackage(Part.Namespace) then
+            raise ETopazRuntimeError.Create(recModuleNotFound,
+              [ModuleName], Part.Position);
+      end;
 
-    if Part.ImportAll or (Length(Part.Names) > 0) then begin
-      if not VM.ImportModuleNames(Part.Namespace, Part.Names, Part.Aliases,
-        AImportScope, Self, Part.ImportAll) then
-          raise ETopazRuntimeError.Create(Ord(recInvalidPackageSource), [], True);
+      if Part.ImportAll or (Length(Part.Names) > 0) then begin
+        if not VM.ImportModuleNames(Part.Namespace, Part.Names, Part.Aliases,
+          AImportScope, Self, Part.ImportAll) then
+          raise ETopazRuntimeError.Create(recModuleImportFailed,
+            [ModuleName], Part.Position);
+      end;
+    except
+      on E: ETopazRuntimeError do begin
+        if (E.DocPos.FileName = '') and (E.DocPos.FileSource = '') then
+          E.DocPos := Part.Position;
+        raise;
+      end;
     end;
   end;
 end;
