@@ -330,7 +330,7 @@ var
   kCTRubyAnnotationAttributeName: Pointer; cvar; external
     '/System/Library/Frameworks/CoreText.framework/CoreText';
 
-function CocoaFont(const AFont: TTopazUIElementFont): NSFont;
+function CocoaCreateFont(const AFont: TTopazUIElementFont): NSFont;
 const
   FeatureType: array[TTopazUIElementFontVariant] of Integer = (37, 1, 21, 6, 11, 1);
   FeatureSelector: array[TTopazUIElementFontVariant] of Integer = (1, 2, 0, 0, 2, 4);
@@ -382,6 +382,55 @@ begin
 
   if (AFont.Style <> fsNormal) and Assigned(Result) then
     Result := NSFontManager.sharedFontManager.convertFont_toHaveTrait(Result, NSItalicFontMask);
+end;
+
+const
+  COCOA_FONT_CACHE_SIZE = 64;
+
+var
+  CocoaFontKeys: array[0..COCOA_FONT_CACHE_SIZE - 1] of TTopazUIElementFont;
+  CocoaFontValues: array[0..COCOA_FONT_CACHE_SIZE - 1] of NSFont;
+  CocoaNextFont: SizeInt = 0;
+
+function CocoaFont(const AFont: TTopazUIElementFont): NSFont;
+var
+  I: SizeInt;
+begin
+  for I := 0 to COCOA_FONT_CACHE_SIZE - 1 do
+    if Assigned(CocoaFontValues[I]) and (CocoaFontKeys[I].Name = AFont.Name) and
+      (CocoaFontKeys[I].Size = AFont.Size) and (CocoaFontKeys[I].Weight = AFont.Weight) and
+      (CocoaFontKeys[I].Width = AFont.Width) and (CocoaFontKeys[I].Style = AFont.Style) and
+      (CocoaFontKeys[I].Variants = AFont.Variants) then
+      exit(CocoaFontValues[I]);
+
+  Result := CocoaCreateFont(AFont);
+  if pthread_main_np = 0 then exit;
+  I := CocoaNextFont;
+  CocoaNextFont := (CocoaNextFont + 1) mod COCOA_FONT_CACHE_SIZE;
+  if Assigned(CocoaFontValues[I]) then CocoaFontValues[I].release;
+  Result.retain;
+  CocoaFontValues[I] := Result;
+  CocoaFontKeys[I] := AFont;
+end;
+
+var
+  CocoaDrawStorage, CocoaTrimStorage: NSTextStorage;
+  CocoaDrawLayout, CocoaTrimLayout: NSLayoutManager;
+  CocoaDrawContainer, CocoaTrimContainer: NSTextContainer;
+
+procedure CocoaTextSystem(var AStorage: NSTextStorage; var ALayout: NSLayoutManager;
+  var AContainer: NSTextContainer; AWidth: CGFloat);
+begin
+  if not Assigned(AStorage) then begin
+    AStorage := NSTextStorage.alloc.init;
+    ALayout := NSLayoutManager.alloc.init;
+    AContainer := NSTextContainer.alloc.initWithContainerSize(
+      NSMakeSize(AWidth, COCOA_TEXT_UNLIMITED));
+    AContainer.setLineFragmentPadding(0);
+    ALayout.addTextContainer(AContainer);
+    AStorage.addLayoutManager(ALayout);
+  end else
+    AContainer.setContainerSize(NSMakeSize(AWidth, COCOA_TEXT_UNLIMITED));
 end;
 
 function CocoaAttributedText(constref ABlock: TTopazUIElementTextBlock;
@@ -520,14 +569,11 @@ begin
 
   MeasureWidth := AWidth;
   if AWrap = twNone then MeasureWidth := COCOA_TEXT_UNLIMITED;
-  Storage := NSTextStorage.alloc.init;
-  Layout := NSLayoutManager.alloc.init;
-  Container := NSTextContainer.alloc.initWithContainerSize(
-    NSMakeSize(MeasureWidth, COCOA_TEXT_UNLIMITED));
-  try
-    Container.setLineFragmentPadding(0);
-    Layout.addTextContainer(Container);
-    Storage.addLayoutManager(Layout);
+  CocoaTextSystem(CocoaTrimStorage, CocoaTrimLayout, CocoaTrimContainer, MeasureWidth);
+  Storage := CocoaTrimStorage;
+  Layout := CocoaTrimLayout;
+  Container := CocoaTrimContainer;
+  begin
     if Fits(AText) then exit;
 
     Attributes := NSMutableDictionary.dictionaryWithDictionary(
@@ -564,11 +610,46 @@ begin
     end;
     AVisibleLength := Boundaries[Best];
     Result := MakeCandidate(AVisibleLength);
-  finally
-    Storage.release;
-    Layout.release;
-    Container.release;
   end;
+end;
+
+const
+  COCOA_MEASURE_BUCKETS = 1024;
+  COCOA_MEASURE_WAYS = 4;
+
+type
+  TTopazCocoaTextMeasurement = record
+    Valid: Boolean;
+    Part: TTopazUIElementText;
+    MaxWidth: Double;
+    Size: TPointF;
+  end;
+
+var
+  CocoaMeasurements: array[0..COCOA_MEASURE_BUCKETS * COCOA_MEASURE_WAYS - 1] of TTopazCocoaTextMeasurement;
+  CocoaNextMeasurement: array[0..COCOA_MEASURE_BUCKETS - 1] of Byte;
+
+function CocoaMeasureBucket(const APart: TTopazUIElementText): SizeInt;
+var
+  Hash: UInt32;
+  I: SizeInt;
+begin
+  Hash := 2166136261;
+  for I := 1 to Length(APart.Content) do
+    Hash := UInt32((UInt64(Hash xor Ord(APart.Content[I])) * 16777619) and $FFFFFFFF);
+  for I := 1 to Length(APart.Font.Name) do
+    Hash := UInt32((UInt64(Hash xor Ord(APart.Font.Name[I])) * 16777619) and $FFFFFFFF);
+  Result := Hash mod COCOA_MEASURE_BUCKETS;
+end;
+
+function CocoaSameMeasureInput(const A, B: TTopazUIElementText): Boolean;
+begin
+  Result := (A.Content = B.Content) and (A.Font.Name = B.Font.Name) and
+    (A.Font.Size = B.Font.Size) and (A.Font.Weight = B.Font.Weight) and
+    (A.Font.Width = B.Font.Width) and (A.Font.Style = B.Font.Style) and
+    (A.Font.Variants = B.Font.Variants) and (A.LetterSpacing = B.LetterSpacing) and
+    (A.LineHeight = B.LineHeight) and (A.Indent = B.Indent) and (A.Wrap = B.Wrap) and
+    (A.HorizontalPosition = B.HorizontalPosition) and (A.Overflow = B.Overflow);
 end;
 
 function TopazUIMeasureText(constref ABlock: TTopazUIElementTextBlock;
@@ -577,11 +658,25 @@ var
   Text: NSAttributedString;
   Box: NSRect;
   W: CGFloat;
+  Cacheable: Boolean;
+  Bucket, I, Slot: SizeInt;
 begin
   Result := TPointF.Create(0, 0);
 
   if Length(ABlock.Parts) = 0 then
     exit;
+
+  Cacheable := (Length(ABlock.Parts) = 1) and ABlock.Parts[0].Visible and
+    (ABlock.Parts[0].Ruby.Content = '') and (ABlock.Parts[0].Outline.Size <= 0) and
+    (Length(ABlock.Parts[0].Content) <= 4096) and (Length(ABlock.Parts[0].Font.Name) <= 256);
+  Bucket := 0;
+  if Cacheable then begin
+    Bucket := CocoaMeasureBucket(ABlock.Parts[0]);
+    for I := Bucket * COCOA_MEASURE_WAYS to (Bucket + 1) * COCOA_MEASURE_WAYS - 1 do
+      if CocoaMeasurements[I].Valid and (CocoaMeasurements[I].MaxWidth = AMaxWidth) and
+        CocoaSameMeasureInput(CocoaMeasurements[I].Part, ABlock.Parts[0]) then
+        exit(CocoaMeasurements[I].Size);
+  end;
 
   Text := CocoaAttributedText(ABlock);
   W := AMaxWidth;
@@ -590,6 +685,15 @@ begin
 
   Box := Text.boundingRectWithSize_options(NSMakeSize(W, COCOA_TEXT_UNLIMITED), COCOA_TEXT_DRAW_OPTIONS);
   Result := TPointF.Create(Ceil(Box.size.width), Ceil(Box.size.height));
+
+  if Cacheable then begin
+    Slot := Bucket * COCOA_MEASURE_WAYS + CocoaNextMeasurement[Bucket];
+    CocoaNextMeasurement[Bucket] := (CocoaNextMeasurement[Bucket] + 1) mod COCOA_MEASURE_WAYS;
+    CocoaMeasurements[Slot].Valid := True;
+    CocoaMeasurements[Slot].Part := ABlock.Parts[0];
+    CocoaMeasurements[Slot].MaxWidth := AMaxWidth;
+    CocoaMeasurements[Slot].Size := Result;
+  end;
 end;
 
 procedure TTopazUIElementCanvas.DrawText(constref ABlock: TTopazUIElementTextBlock;
@@ -630,13 +734,12 @@ begin
         TopazToNSColor(ABlock.Selection.ForegroundColor), NSMakeRange(From, RangeEnd - From));
     end;
 
-  Storage := NSTextStorage.alloc.initWithAttributedString(Text);
-  Layout := NSLayoutManager.alloc.init;
-  Container := NSTextContainer.alloc.initWithContainerSize(NSMakeSize(ARect.Width, COCOA_TEXT_UNLIMITED));
-  try
-    Container.setLineFragmentPadding(0);
-    Layout.addTextContainer(Container);
-    Storage.addLayoutManager(Layout);
+  CocoaTextSystem(CocoaDrawStorage, CocoaDrawLayout, CocoaDrawContainer, ARect.Width);
+  Storage := CocoaDrawStorage;
+  Layout := CocoaDrawLayout;
+  Container := CocoaDrawContainer;
+  Storage.setAttributedString(Text);
+  begin
     Layout.ensureLayoutForTextContainer(Container);
     Box := Layout.usedRectForTextContainer(Container);
     Free := ARect.Height - Box.size.height;
@@ -775,10 +878,6 @@ begin
       if Assigned(Previous) then Previous.release;
       CGContextRestoreGState(CGContextRef(Context));
     end;
-  finally
-    Storage.release;
-    Layout.release;
-    Container.release;
   end;
 end;
 
@@ -1059,13 +1158,19 @@ end;
 procedure InvalidateWindowRect(AWindow: PTopazUIWindow; const ARect: TTopazUIRect);
 var
   View: NSView;
+  H, L, T, R, B: CGFloat;
 begin
   if not Assigned(AWindow) or not AWindow^.Base.Initialized or (pthread_main_np = 0) then
     exit;
 
   View := NSWindow(AWindow^.Base.Handle).contentView;
-  // Layer-backed views can redraw beyond the requested dirty rectangle.
-  View.setNeedsDisplayInRect(View.bounds);
+  H := View.bounds.size.height;
+  L := Math.Max(0, Floor(ARect.Left) - 1);
+  T := Math.Max(0, Floor(ARect.Top) - 1);
+  R := Math.Min(View.bounds.size.width, Ceil(ARect.Right) + 1);
+  B := Math.Min(H, Ceil(ARect.Bottom) + 1);
+  if (R <= L) or (B <= T) then exit;
+  View.setNeedsDisplayInRect(NSMakeRect(L, H - B, R - L, B - T));
 end;
 
 procedure PlatformElementsChanged(AWindow: PTopazUIWindow);

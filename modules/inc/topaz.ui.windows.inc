@@ -7118,6 +7118,7 @@ type
     FontVariants: TTopazUIElementFontVariants;
     HorizontalPosition, VerticalPosition: TTopazUIElementTextPosition;
     Wrap: TTopazUIElementTextWrap;
+    Overflow: UnicodeString;
     Layout: IDWriteTextLayout;
   end;
 
@@ -7149,7 +7150,8 @@ begin
         (FontVariants = APart.Font.Variants) and
         (LetterSpacing = APart.LetterSpacing) and (LineHeight = APart.LineHeight) and
         (HorizontalPosition = APart.HorizontalPosition) and
-        (VerticalPosition = APart.VerticalPosition) and (Wrap = APart.Wrap) then
+        (VerticalPosition = APart.VerticalPosition) and (Wrap = APart.Wrap) and
+        (Overflow = APart.Overflow) then
           exit(Layout);
 end;
 
@@ -7179,13 +7181,15 @@ begin
     HorizontalPosition := APart.HorizontalPosition;
     VerticalPosition := APart.VerticalPosition;
     Wrap := APart.Wrap;
+    Overflow := APart.Overflow;
     Layout := ALayout;
   end;
   Win32NextTextLayout[Bucket] := (Slot + 1) mod WIN32_TEXT_CACHE_WAYS;
 end;
 
 procedure Win32DrawTextBlock(constref ATextBlock: TTopazUIElementTextBlock;
-  ARenderTarget: ID2D1RenderTarget; const ABaseBrush: ID2D1Brush);
+  ARenderTarget: ID2D1RenderTarget; const ABaseBrush: ID2D1Brush;
+  ASnap: Boolean = False; APaintX: Single = 0; APaintY: Single = 0);
 var
   FullContent: UnicodeString = '';
   TextFormat: IDWriteTextFormat;
@@ -7212,6 +7216,9 @@ var
   DpiX, DpiY: Single;
   ScaleX, ScaleY: Single;
   RubyOffset: Single = 0;
+  SnapTransform, PixelTransform: TD2D1_MATRIX_3X2_F;
+  PixelSpace: Boolean;
+  WindowX, WindowY: Double;
   Cacheable, LayoutCached, DrawingEffects, RestoreTransform: Boolean;
   Selection: TTopazUIElementTextSelection;
   FontName: UnicodeString;
@@ -7272,7 +7279,7 @@ begin
   FontName := Win32FontName(ATextBlock.Parts[BasePartIndex].Font);
   FontSize := Win32FontSize(ATextBlock.Parts[BasePartIndex].Font);
   Cacheable := (Length(ATextBlock.Parts) = 1) and not ApplyIndent and
-    (ATextBlock.Parts[0].Overflow = '') and (Length(FullContent) <= 4096) and
+    (Length(ATextBlock.Parts[0].Overflow) <= 16) and (Length(FullContent) <= 4096) and
     (Length(FontName) <= 256);
   if Cacheable then
     TextLayout := Win32FindTextLayout(ATextBlock.Parts[0], FontName, FontSize);
@@ -7374,6 +7381,22 @@ begin
 
     DrawX := (ATextBlock.Bounds.Left + ATextBlock.Parts[BasePartIndex].Offset.X) / ScaleX;
     DrawY := (ATextBlock.Bounds.Top + ATextBlock.Parts[BasePartIndex].Offset.Y) / ScaleY;
+    PixelSpace := False;
+    if ASnap and ((ScaleX <> 1) or (ScaleY <> 1)) and
+      (ATextBlock.Parts[BasePartIndex].Angle = 0) then begin
+      ARenderTarget.GetTransform(SnapTransform);
+      if (Abs(SnapTransform._12) < 0.0001) and (Abs(SnapTransform._21) < 0.0001) and
+        (SnapTransform._11 > 0) and (SnapTransform._22 > 0) then begin
+        WindowX := (Double(DrawX) * SnapTransform._11 + SnapTransform._31 - APaintX) * ScaleX;
+        WindowY := (Double(DrawY) * SnapTransform._22 + SnapTransform._32 - APaintY) * ScaleY;
+        PixelTransform.Identity;
+        PixelTransform._11 := SnapTransform._11 * ScaleX;
+        PixelTransform._22 := SnapTransform._22 * ScaleY;
+        PixelTransform._31 := Floor(WindowX + 0.4375) + Round(Double(APaintX) * ScaleX);
+        PixelTransform._32 := Floor(WindowY + 0.4375) + Round(Double(APaintY) * ScaleY);
+        PixelSpace := True;
+      end;
+    end;
 
     RubyOffset := FontSize * 0.45;
 
@@ -7385,10 +7408,16 @@ begin
     );
 
     ARenderTarget.PushAxisAlignedClip(ClipRect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    RestoreTransform := (ATextBlock.Parts[BasePartIndex].Angle <> 0) or
+    RestoreTransform := PixelSpace or (ATextBlock.Parts[BasePartIndex].Angle <> 0) or
       DrawingEffects or ApplyIndent or (ATextBlock.Parts[BasePartIndex].Overflow <> '');
     if RestoreTransform then ARenderTarget.GetTransform(OldTransform);
     try
+      if PixelSpace then begin
+        ARenderTarget.SetDpi(96, 96);
+        ARenderTarget.SetTransform(PixelTransform);
+        DrawX := 0;
+        DrawY := 0;
+      end;
       if ATextBlock.Parts[BasePartIndex].Angle <> 0 then begin
         MatTransform := OldTransform;
         MatTransform.Rotation(ATextBlock.Parts[BasePartIndex].Angle, Point2F(DrawX, DrawY));
@@ -7408,6 +7437,7 @@ begin
         OleCheck(TextLayout.Draw(ARenderTarget, Renderer, DrawX, DrawY));
       end;
     finally
+      if PixelSpace then ARenderTarget.SetDpi(DpiX, DpiY);
       if RestoreTransform then ARenderTarget.SetTransform(OldTransform);
       ARenderTarget.PopAxisAlignedClip();
     end;
@@ -7973,7 +8003,10 @@ type
     FadeTargetX, FadeTargetY, FadeSlideOffset: LongInt;
     PopupSlideDirection: LongInt;
     PopupMode: Boolean;
+    RenderedBeforeShow: Boolean;
     TaskIDs: array of PtrUInt;
+    ElementsChanged, HasNativeControls, HasScrollbars: Boolean;
+    ScrollAnimations, ScrollbarAnimations: TTopazUIElements;
   public
     procedure Init;
     procedure Done;
@@ -7987,6 +8020,11 @@ begin
   FillChar(GestureState, SizeOf(GestureState), 0);
   ClickCount := 0;
   LayoutPending := False;
+  ElementsChanged := True;
+  HasNativeControls := False;
+  HasScrollbars := False;
+  ScrollAnimations := nil;
+  ScrollbarAnimations := nil;
   ScrollPending := False;
   CompositionPending := False;
   PaintInProgress := False;
@@ -8000,6 +8038,7 @@ begin
   FadeSlideOffset := 0;
   PopupSlideDirection := -1;
   PopupMode := False;
+  RenderedBeforeShow := False;
   TaskIDs := nil;
 end;
 
@@ -8032,6 +8071,114 @@ begin
     OleCheck(Meta^.FadeEffect.SetOpacityValue(AOpacity));
   if not Assigned(ActiveCompositionPainter) then
     OleCheck(GlobalDCompositionDevice.Commit);
+end;
+
+procedure Win32ResetFadeOffset(AWindow: PTopazUIWindow);
+var
+  Meta: PTopazWin32WindowMetadata;
+begin
+  Meta := PTopazWin32WindowMetadata(AWindow^.Base.Metadata);
+  if Assigned(Meta) and Assigned(Meta^.DXContext.DCompVisual) then
+    OleCheck(Meta^.DXContext.DCompVisual.SetOffsetY(Single(0)));
+end;
+
+function Win32CubicAnimation(AStart, AEnd: Single; ADuration: Double;
+  out AAnimation: IDCompositionAnimation): Boolean;
+var
+  Delta: Double;
+begin
+  Result := False;
+  AAnimation := nil;
+  if not Assigned(GlobalDCompositionDevice) or (ADuration <= 0) then exit;
+  if Failed(GlobalDCompositionDevice.CreateAnimation(AAnimation)) then exit;
+  Delta := AEnd - AStart;
+  OleCheck(AAnimation.AddCubic(0, AStart, 3 * Delta / ADuration,
+    -3 * Delta / Sqr(ADuration), Delta / (Sqr(ADuration) * ADuration)));
+  OleCheck(AAnimation._End(ADuration, AEnd));
+  Result := True;
+end;
+
+const
+  TOPAZ_ANIMATION_FRAME_MESSAGE = WM_APP + 120;
+
+var
+  Win32FrameLock: TRTLCriticalSection;
+  Win32FrameWindows: array of HWND;
+  Win32FrameEvent: THandle = 0;
+  Win32FrameThread: TThreadID = 0;
+  Win32FrameStopping: LongInt = 0;
+
+function Win32FrameClock(AData: Pointer): PtrInt;
+var
+  Targets: array of HWND;
+  I: SizeInt;
+  Started, Finished, Frequency: Int64;
+begin
+  Result := 0;
+  QueryPerformanceFrequency(Frequency);
+  while WaitForSingleObject(Win32FrameEvent, INFINITE) = WAIT_OBJECT_0 do begin
+    if InterlockedExchangeAdd(Win32FrameStopping, 0) <> 0 then break;
+    QueryPerformanceCounter(Started);
+    if not Assigned(DwmFlush) or Failed(DwmFlush()) then
+      Sleep(15)
+    else begin
+      QueryPerformanceCounter(Finished);
+      if (Finished - Started) * 1000 < Frequency * 2 then Sleep(1);
+    end;
+    if InterlockedExchangeAdd(Win32FrameStopping, 0) <> 0 then break;
+    EnterCriticalSection(Win32FrameLock);
+    try
+      Targets := Win32FrameWindows;
+      Win32FrameWindows := nil;
+    finally
+      LeaveCriticalSection(Win32FrameLock);
+    end;
+    for I := 0 to High(Targets) do
+      PostMessageW(Targets[I], TOPAZ_ANIMATION_FRAME_MESSAGE, 0, 0);
+    Targets := nil;
+  end;
+end;
+
+function Win32RequestFrame(AHandle: HWND): Boolean;
+begin
+  if Win32FrameThread = 0 then begin
+    InitCriticalSection(Win32FrameLock);
+    Win32FrameEvent := CreateEventW(nil, False, False, nil);
+    if Win32FrameEvent = 0 then begin
+      DoneCriticalSection(Win32FrameLock);
+      exit(False);
+    end;
+    Win32FrameStopping := 0;
+    Win32FrameThread := BeginThread(@Win32FrameClock, nil);
+    if Win32FrameThread = 0 then begin
+      CloseHandle(Win32FrameEvent);
+      Win32FrameEvent := 0;
+      DoneCriticalSection(Win32FrameLock);
+      exit(False);
+    end;
+  end;
+  EnterCriticalSection(Win32FrameLock);
+  try
+    Insert(AHandle, Win32FrameWindows, Length(Win32FrameWindows));
+  finally
+    LeaveCriticalSection(Win32FrameLock);
+  end;
+  SetEvent(Win32FrameEvent);
+  Result := True;
+end;
+
+procedure Win32StopFrameClock;
+begin
+  if Win32FrameThread = 0 then exit;
+  InterlockedExchange(Win32FrameStopping, 1);
+  SetEvent(Win32FrameEvent);
+  WaitForThreadTerminate(Win32FrameThread, 1000);
+  CloseThread(Win32FrameThread);
+  Win32FrameThread := 0;
+  CloseHandle(Win32FrameEvent);
+  Win32FrameEvent := 0;
+  Win32FrameWindows := nil;
+  DoneCriticalSection(Win32FrameLock);
 end;
 
 procedure Win32SetFadePosition(AWindow: PTopazUIWindow; ARemaining: Double);
@@ -8232,6 +8379,9 @@ begin
   end;
 end;
 
+procedure Win32ForgetAnimations(AElement: PTopazUIElement); forward;
+procedure Win32TrackAnimation(var AList: TTopazUIElements; AElement: PTopazUIElement); forward;
+
 {$i topaz.ui.windows.elements.inc}
 {$i topaz.ui.windows.menus.inc}
 
@@ -8343,8 +8493,32 @@ begin
   end;
 end;
 
+procedure Win32TrackAnimation(var AList: TTopazUIElements; AElement: PTopazUIElement);
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(AList) do
+    if AList[I] = AElement then exit;
+  Insert(AElement, AList, Length(AList));
+end;
+
+procedure Win32ForgetAnimations(AElement: PTopazUIElement);
+var
+  Data: PTopazWin32WindowMetadata;
+  I: SizeInt;
+begin
+  if not Assigned(AElement^.Window) or not Assigned(AElement^.Window^.Base.Metadata) then
+    exit;
+  Data := PTopazWin32WindowMetadata(AElement^.Window^.Base.Metadata);
+  for I := High(Data^.ScrollAnimations) downto 0 do
+    if Data^.ScrollAnimations[I] = AElement then Delete(Data^.ScrollAnimations, I, 1);
+  for I := High(Data^.ScrollbarAnimations) downto 0 do
+    if Data^.ScrollbarAnimations[I] = AElement then Delete(Data^.ScrollbarAnimations, I, 1);
+end;
+
 procedure Win32FlushWindowLayout(AWindow: PTopazUIWindow);
 begin
+  AWindow^.FlushLayout;
   if PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.LayoutPending then begin
     PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.LayoutPending := False;
     PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollPending := False;
@@ -8376,6 +8550,8 @@ begin
       exit;
 
   AElement^.Properties.ScrollAnimation.Reveal;
+  Win32TrackAnimation(
+    PTopazWin32WindowMetadata(AElement^.Window^.Base.Metadata)^.ScrollbarAnimations, AElement);
 
   if SetTimer(AElement^.Window^.Base.Handle, WIN_SCROLLBAR_TIMER_ID, 16, nil) = 0 then
     RaiseLastOSError;
@@ -8387,10 +8563,10 @@ var
   I: SizeInt;
   Mouse: TPoint;
   X, Y: Double;
+  List: ^TTopazUIElements;
 
-  procedure Walk(E: PTopazUIElement);
+  function Step(E: PTopazUIElement): Boolean;
   var
-    J: SizeInt;
     Origin: TPointF;
     Track, Thumb: TTopazUIRect;
     OldOpacity, OldExpansion: Double;
@@ -8406,17 +8582,14 @@ var
     OldOpacity := E^.Properties.ScrollAnimation.Opacity;
     OldExpansion := E^.Properties.ScrollAnimation.Expansion;
 
-    if E^.Properties.ScrollAnimation.Advance(
+    Result := E^.Properties.ScrollAnimation.Advance(
       E^.Properties.ScrollHoverAxis <> 0, E^.Properties.ScrollDragAxis <> 0,
-      weNoAnimations in AWindow^.Effects) then begin
-      Active := True;
-    end;
+      weNoAnimations in AWindow^.Effects);
 
     Changed := Changed or (OldOpacity <> E^.Properties.ScrollAnimation.Opacity) or
       (OldExpansion <> E^.Properties.ScrollAnimation.Expansion);
-
-    for J := 0 to High(E^.Children) do
-      Walk(E^.Children[J]);
+    Result := Result or (E^.Properties.ScrollHoverAxis <> 0) or
+      (E^.Properties.ScrollDragAxis <> 0);
   end;
 begin
   if not GetCursorPos(Mouse) or not ScreenToClient(AWindow^.Base.Handle, Mouse) then
@@ -8427,8 +8600,10 @@ begin
   Active := False;
   Changed := False;
 
-  for I := 0 to High(AWindow^.Elements) do
-    Walk(AWindow^.Elements[I]);
+  List := @PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollbarAnimations;
+  for I := High(List^) downto 0 do
+    if Step(List^[I]) then Active := True
+    else Delete(List^, I, 1);
   if Changed then
     Win32SyncScrollbarOverlays(AWindow);
   if not Active then
@@ -8472,6 +8647,8 @@ begin
     ScrollTargetY := TargetY;
     ScrollStarted := GetTickCount64;
     ScrollAnimating := True;
+    Win32TrackAnimation(
+      PTopazWin32WindowMetadata(AElement^.Window^.Base.Metadata)^.ScrollAnimations, AElement);
     PlatformAnimateScrollbar(AElement);
   end;
 end;
@@ -8481,11 +8658,11 @@ var
   Now: QWord;
   Active: Boolean;
   I: SizeInt;
+  List: ^TTopazUIElements;
 
   procedure Walk(E: PTopazUIElement);
   var
     Progress, Weight, MaxY: Double;
-    J: SizeInt;
   begin
     with E^.Properties do
       if ScrollAnimating then begin
@@ -8512,14 +8689,15 @@ var
           Active := Active or ScrollAnimating;
         end;
       end;
-    for J := 0 to High(E^.Children) do
-      Walk(E^.Children[J]);
   end;
 begin
   Now := GetTickCount64;
   Active := False;
-  for I := 0 to High(AWindow^.Elements) do
-    Walk(AWindow^.Elements[I]);
+  List := @PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollAnimations;
+  for I := High(List^) downto 0 do begin
+    Walk(List^[I]);
+    if not List^[I]^.Properties.ScrollAnimating then Delete(List^, I, 1);
+  end;
   if not Active then
     KillTimer(AWindow^.Base.Handle, WIN_SCROLL_TIMER_ID);
 end;
@@ -8531,7 +8709,7 @@ begin
     Dec(Result, $10000);
 end;
 
-function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
+function TopazWindowCallbackInner(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
 const
   DC_BRUSH = 18;
   DC_PEN = 19;
@@ -8575,6 +8753,15 @@ begin
     Self := {%H-}PCREATESTRUCT(ALParam)^.lpCreateParams;
     SetWindowLongPtrW(AHandle, GWLP_USERDATA, {%H-}LONG_PTR(Self));
   end else Self := {%H-}PTopazUIWindow(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
+
+  if (AMessage = TOPAZ_ANIMATION_FRAME_MESSAGE) and Assigned(Self) and
+    Assigned(Self^.Base.Metadata) then begin
+    if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.AnimationFramePending then begin
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.AnimationFramePending := False;
+      Self^.DispatchAnimationFrame;
+    end;
+    exit(0);
+  end;
 
   if (AMessage = TOPAZ_PRIORITY_PAINT_MESSAGE) and Assigned(Self) and
     Assigned(Self^.Base.Metadata) and
@@ -8652,7 +8839,10 @@ begin
     end;
     WM_SHOWWINDOW: if Assigned(Self) then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext.SetDpi(Self^.PPI, Self^.PPI);
-      InvalidateRect(AHandle, nil, False);
+      if (AWParam <> 0) and PTopazWin32WindowMetadata(Self^.Base.Metadata)^.RenderedBeforeShow then
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.RenderedBeforeShow := False
+      else
+        InvalidateRect(AHandle, nil, False);
 
       if Assigned(Self^.Application) and (AWParam = 1) and not Self^.PassivePopup then
         InterlockedIncrement(Self^.Application^.VisibleWindows);
@@ -9228,6 +9418,20 @@ begin
     RaiseLastOSError;
 end;
 
+function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
+begin
+  try
+    Result := TopazWindowCallbackInner(AHandle, AMessage, AWParam, ALParam);
+  except
+    on E: Exception do begin
+      Result := 0;
+      if AMessage = WM_PAINT then ValidateRect(AHandle, nil);
+      if Assigned(TopazApplication) then
+        TopazApplication^.ReportError(UTF8Decode(E.Message), 'Window', UTF8Decode(E.ClassName));
+    end;
+  end;
+end;
+
 procedure InitializeUI;
 
   procedure InitCC; inline;
@@ -9358,6 +9562,7 @@ begin
     DeleteObject(Win32CtlBrush);
     Win32CtlBrush := 0;
   end;
+  Win32StopFrameClock;
   GlobalD3D11Device := nil;
   GlobalD3D11DeviceContext := nil;
   GlobalDXGIDevice := nil;
@@ -9710,9 +9915,10 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     ExStyle := GetWindowLong(Base.Handle, GWL_EXSTYLE);
 
     if Opacity = 255 then begin
-      if (ExStyle and WS_EX_LAYERED) <> 0 then
+      if (ExStyle and WS_EX_LAYERED) <> 0 then begin
         SetWindowLong(Base.Handle, GWL_EXSTYLE, ExStyle and not WS_EX_LAYERED);
-      RedrawWindow(Base.Handle, nil, 0, RDW_ERASE or RDW_INVALIDATE or RDW_FRAME or RDW_ALLCHILDREN);
+        RedrawWindow(Base.Handle, nil, 0, RDW_ERASE or RDW_INVALIDATE or RDW_FRAME or RDW_ALLCHILDREN);
+      end;
     end else begin
       if (ExStyle and WS_EX_LAYERED) = 0 then
         SetWindowLong(Base.Handle, GWL_EXSTYLE, ExStyle or WS_EX_LAYERED);
@@ -9818,13 +10024,45 @@ begin
   Base.Box.Height := DescaleValue(Base.Handle, ChildWndRect.Height);
 end;
 
+procedure Win32RenderBeforeShow(AWindow: PTopazUIWindow);
+var
+  Meta: PTopazWin32WindowMetadata;
+  Client: TRect;
+begin
+  Meta := PTopazWin32WindowMetadata(AWindow^.Base.Metadata);
+  if Meta^.PaintInProgress or Assigned(ActiveCompositionPainter) or
+    IsWindowVisible(AWindow^.Base.Handle) then exit;
+  if not GetClientRect(AWindow^.Base.Handle, Client) or IsRectEmpty(Client) then exit;
+  Meta^.PaintInProgress := True;
+  try
+    Win32FlushWindowLayout(AWindow);
+    Meta^.CompositionPending := False;
+    Meta^.DXContext.PaintPending := False;
+    if Meta^.DXContext.BeginPaint(Client, True) then begin
+      try
+        AWindow^.Base.SendEvent(TTopazUIEvent.Create(uiePaint, AWindow));
+        Win32PaintElements(AWindow);
+      finally
+        Meta^.DXContext.EndPaint;
+      end;
+      ValidateRect(AWindow^.Base.Handle, nil);
+      Meta^.RenderedBeforeShow := True;
+    end;
+  finally
+    Meta^.PaintInProgress := False;
+  end;
+end;
+
 procedure TTopazUIWindow.Show;
 begin
-  if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then
-    ShowWindow(Base.Handle, SW_SHOWNOACTIVATE)
-  else
+  if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then begin
+    LayoutElements;
+    Win32RenderBeforeShow(@Self);
+    ShowWindow(Base.Handle, SW_SHOWNOACTIVATE);
+  end else begin
     ShowWindow(Base.Handle, SW_SHOW);
-  LayoutElements;
+    LayoutElements;
+  end;
   if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode and not PassivePopup then
     Win32CapturePopup(@Self);
 end;
@@ -9882,6 +10120,7 @@ begin
   KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
   Win32SetFadePosition(@Self, 0);
   PTopazWin32WindowMetadata(Base.Metadata)^.FadeSlideOffset := 0;
+  Win32ResetFadeOffset(@Self);
   ClientWidth := Base.Box.Width;
   ClientHeight := Base.Box.Height;
   SetLastError(0);
@@ -9921,7 +10160,6 @@ begin
   if not SetWindowPos(Base.Handle, 0, Position.X, Position.Y, 0, 0,
     SWP_NOZORDER or SWP_NOSIZE or SWP_NOACTIVATE) then
     RaiseLastOSError;
-  Show;
   if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then begin
     Win32FitPopup(@Self, ClientWidth, ClientHeight, Primary, Alternate, True);
     if not GetWindowRect(Base.Handle, Bounds) then RaiseLastOSError;
@@ -9929,6 +10167,7 @@ begin
     if Bounds.Top < Primary.Y then
       PTopazWin32WindowMetadata(Base.Metadata)^.PopupSlideDirection := 1;
   end;
+  Show;
 end;
 
 procedure TTopazUIWindow.ShowAtScreen(X, Y: Integer; AAtPointer: Boolean);
@@ -9942,6 +10181,7 @@ begin
   KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
   Win32SetFadePosition(@Self, 0);
   PTopazWin32WindowMetadata(Base.Metadata)^.FadeSlideOffset := 0;
+  Win32ResetFadeOffset(@Self);
   ClientWidth := Base.Box.Width;
   ClientHeight := Base.Box.Height;
   P := Point(X, Y);
@@ -9964,9 +10204,9 @@ begin
       SWP_NOZORDER or SWP_NOSIZE or SWP_NOACTIVATE) then
       RaiseLastOSError;
   end;
-  Show;
   if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then
     Win32FitPopup(@Self, ClientWidth, ClientHeight, Primary, Primary, False);
+  Show;
 end;
 
 procedure TTopazUIWindow.Hide;
@@ -9986,11 +10226,15 @@ begin
     if Assigned(Application) and not PassivePopup then
       InterlockedDecrement(Application^.VisibleWindows);
   end;
+  PTopazWin32WindowMetadata(Base.Metadata)^.RenderedBeforeShow := False;
+  Win32ResetFadeOffset(@Self);
   if Assigned(PTopazWin32WindowMetadata(Base.Metadata)^.FadeEffect) or
     Assigned(PTopazWin32WindowMetadata(Base.Metadata)^.FadeVisual) then
     Win32SetFadeOpacity(@Self, 1);
-  Opacity := 255;
-  Update([wupOpacity]);
+  if Opacity <> 255 then begin
+    Opacity := 255;
+    Update([wupOpacity]);
+  end;
   PassivePopup := False;
   if WasPassive then Update([wupEffects]);
 end;
@@ -10002,7 +10246,8 @@ begin
   if not Base.Initialized then exit;
   Meta := PTopazWin32WindowMetadata(Base.Metadata);
   if Meta^.AnimationFramePending then exit;
-  if SetTimer(Base.Handle, WIN_ANIMATION_FRAME_TIMER_ID, 16, nil) = 0 then
+  if not Win32RequestFrame(Base.Handle) and
+    (SetTimer(Base.Handle, WIN_ANIMATION_FRAME_TIMER_ID, 16, nil) = 0) then
     RaiseLastOSError;
   Meta^.AnimationFramePending := True;
 end;
@@ -10011,16 +10256,37 @@ procedure TTopazUIWindow.FadeIn(ADuration: Integer);
 var
   Meta: PTopazWin32WindowMetadata;
   Bounds: TRect;
+  OpacityAnimation, OffsetAnimation: IDCompositionAnimation;
+  Seconds: Double;
 begin
   KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
   Meta := PTopazWin32WindowMetadata(Base.Metadata);
   Win32SetFadePosition(@Self, 0);
   Meta^.FadeSlideOffset := 0;
-  Opacity := 255;
-  Update([wupOpacity]);
+  if Opacity <> 255 then begin
+    Opacity := 255;
+    Update([wupOpacity]);
+  end;
   if ADuration <= 0 then begin
+    Win32ResetFadeOffset(@Self);
     if Assigned(Meta^.FadeEffect) or Assigned(Meta^.FadeVisual) then
       Win32SetFadeOpacity(@Self, 1);
+    exit;
+  end;
+  Seconds := ADuration / 1000;
+  Win32SetFadeOpacity(@Self, 0);
+  if Win32CubicAnimation(0, 1, Seconds, OpacityAnimation) then begin
+    if Assigned(Meta^.FadeVisual) then
+      OleCheck(Meta^.FadeVisual.SetOpacityAnimation(OpacityAnimation))
+    else
+      OleCheck(Meta^.FadeEffect.SetOpacityAnimation(OpacityAnimation));
+    if Meta^.PopupMode and Win32CubicAnimation(
+      Meta^.PopupSlideDirection * ScaleValue(8), 0, Seconds, OffsetAnimation) then
+      OleCheck(Meta^.DXContext.DCompVisual.SetOffsetY(OffsetAnimation))
+    else
+      Win32ResetFadeOffset(@Self);
+    if not Assigned(ActiveCompositionPainter) then
+      OleCheck(GlobalDCompositionDevice.Commit);
     exit;
   end;
   if Meta^.PopupMode then begin
@@ -10051,6 +10317,7 @@ begin
   KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
   Win32SetFadePosition(@Self, 0);
   Meta^.FadeSlideOffset := 0;
+  Win32ResetFadeOffset(@Self);
   Win32SetFadeOpacity(@Self, AOpacity / 255);
 end;
 

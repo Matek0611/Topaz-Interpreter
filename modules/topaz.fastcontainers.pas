@@ -35,11 +35,24 @@ type
     function CloneObject: Pointer; virtual;
   end;
 
+  { TTopazLightLock }
+
+  TTopazLightLock = record
+  private
+    FOwner: TThreadID;
+    FDepth: LongInt;
+    FState: LongInt;
+  public
+    procedure Init;
+    procedure Enter;
+    procedure Leave;
+  end;
+
   { TTopazThreadsafeContainer }
 
   TTopazThreadsafeContainer = class
   protected
-    FCS: TCriticalSection;
+    FCS: TTopazLightLock;
   public
     constructor Create;
     destructor Destroy; override;
@@ -489,19 +502,57 @@ begin
   Result := TTopazCloneableInterfacedObject.Create;
 end;
 
+{ TTopazLightLock }
+
+procedure TTopazLightLock.Init;
+begin
+  FOwner := TThreadID(0);
+  FDepth := 0;
+  FState := 0;
+end;
+
+procedure TTopazLightLock.Enter;
+var
+  Current: TThreadID;
+  Spins: Integer;
+begin
+  Current := GetCurrentThreadId;
+  if (FState <> 0) and (FOwner = Current) then begin
+    Inc(FDepth);
+    exit;
+  end;
+  Spins := 0;
+  while InterlockedCompareExchange(FState, 1, 0) <> 0 do begin
+    Inc(Spins);
+    if Spins >= 64 then begin
+      ThreadSwitch;
+      Spins := 0;
+    end;
+  end;
+  FOwner := Current;
+  FDepth := 1;
+end;
+
+procedure TTopazLightLock.Leave;
+begin
+  Dec(FDepth);
+  if FDepth = 0 then begin
+    FOwner := TThreadID(0);
+    InterlockedExchange(FState, 0);
+  end;
+end;
+
 { TTopazThreadsafeContainer }
 
 constructor TTopazThreadsafeContainer.Create;
 begin
   inherited Create;
 
-  FCS := TCriticalSection.Create;
+  FCS.Init;
 end;
 
 destructor TTopazThreadsafeContainer.Destroy;
 begin
-  FCS.Free;
-
   inherited Destroy;
 end;
 

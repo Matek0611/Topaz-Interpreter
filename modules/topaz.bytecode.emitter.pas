@@ -193,6 +193,7 @@ type
     ModuleID: UInt32;
     DataEx: UInt8;
     FuncDepth: SizeInt;
+    ReturnsValue: array of Boolean;
   public
     procedure Init(const AEmitter: TTopazXEmitter);
 
@@ -3594,7 +3595,7 @@ begin
       Resolve(TTopazYieldStatement(AStmt).Expression, AThread);
     end;
     skExit, skStop: begin
-      if (AKind = skExit) and (Length(FFuncReturns) > 0) and (Assigned(TTopazExitStatement(AStmt).CodeExpression) <> FFuncReturns[High(FFuncReturns)]) then
+      if (AKind = skExit) and (Length(FFuncReturns) > 0) and Assigned(TTopazExitStatement(AStmt).CodeExpression) and not FFuncReturns[High(FFuncReturns)] then
         raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secFuncNotReturn, []);
 
       Resolve(TTopazExitStatement(AStmt).CodeExpression, AThread);
@@ -5358,6 +5359,7 @@ begin
   St.UsedRegisters := Copy(AState.UsedRegisters);
   St.LocalsStack := Copy(AState.LocalsStack);
   St.FuncDepth := AState.FuncDepth + 1;
+  St.ReturnsValue := [Assigned(Proto.ReturnXType)];
 
   if Assigned(Ev.Body) then begin
     St.PushStackFrame;
@@ -5556,6 +5558,11 @@ begin
     VirtualCode.Instruction := viStop
   else
     VirtualCode.Instruction := viExit;
+
+  if (VirtualCode.Instruction = viExit) and
+    not Assigned(TTopazExitStatement(AStmt).CodeExpression) and
+    (Length(AState.ReturnsValue) > 0) and AState.ReturnsValue[High(AState.ReturnsValue)] then
+    VirtualCode.Instruction := viReturn;
 
   if Assigned(TTopazExitStatement(AStmt).CodeExpression) then begin
     if VirtualCode.Instruction = viExit then
@@ -6955,10 +6962,14 @@ begin
       end;
 
       InterlockedIncrement64(AState.FuncDepth);
+      SetLength(AState.ReturnsValue, Length(AState.ReturnsValue) + 1);
+      AState.ReturnsValue[High(AState.ReturnsValue)] := Assigned(FuncProto.ReturnXType) and
+        not (fpfGenerator in FuncProto.Flags);
       if S.Body.Kind <> skBlock then
         AnalyzeStatement(S.Body, AState)
       else for i := 0 to TTopazBlockStatement(S.Body).Statements.Count-1 do
         AnalyzeStatement(TTopazBlockStatement(S.Body).Statements[i], AState);
+      SetLength(AState.ReturnsValue, Length(AState.ReturnsValue) - 1);
       InterlockedDecrement64(AState.FuncDepth);
 
       AState.Registers := FuncRegs;

@@ -149,6 +149,8 @@ type
     ShadowBlur, ShadowX, ShadowY: Double;
     SolidBrushCache: TTopazWin32SolidBrushCache;
     SharedSolidBrushCache: PTopazWin32SolidBrushCache;
+    SnapText: Boolean;
+    PaintX, PaintY: Single;
   end;
 
   PTopazWin32Image = ^TTopazWin32Image;
@@ -217,6 +219,10 @@ type
   TTopazWin32TextMeasurement = record
     Content, FontName: UnicodeString;
     FontSize, MaxWidth: Single;
+    FontWidth, LetterSpacing: Double;
+    FontWeight: UInt16;
+    FontStyle: TTopazUIElementFontStyle;
+    FontVariants: TTopazUIElementFontVariants;
     Wrapping: TDWRITE_WORD_WRAPPING;
     Size: TPointF;
     Layout: IDWriteTextLayout;
@@ -951,13 +957,7 @@ begin
     W := 100000;
 
   // Bound retained text as well as entry count; compare actual DirectWrite inputs.
-  Cacheable := (Length(Content) <= 4096) and
-    (Length(FontName) <= 256) and
-    (ABlock.Parts[Part].Font.Weight = 400) and
-    (ABlock.Parts[Part].Font.Width = 1) and
-    (ABlock.Parts[Part].Font.Style = fsNormal) and
-    (ABlock.Parts[Part].Font.Variants = []) and
-    (ABlock.Parts[Part].LetterSpacing = 0);
+  Cacheable := (Length(Content) <= 4096) and (Length(FontName) <= 256);
   Layout := nil;
   CacheIndex := -1;
   Bucket := 0;
@@ -968,6 +968,11 @@ begin
     for I := First to First + WIN32_TEXT_CACHE_WAYS - 1 do
       if (Win32TextMeasurements[I].FontSize = FontSize) and
         (Win32TextMeasurements[I].Wrapping = Wrapping) and
+        (Win32TextMeasurements[I].FontWeight = ABlock.Parts[Part].Font.Weight) and
+        (Win32TextMeasurements[I].FontWidth = ABlock.Parts[Part].Font.Width) and
+        (Win32TextMeasurements[I].FontStyle = ABlock.Parts[Part].Font.Style) and
+        (Win32TextMeasurements[I].FontVariants = ABlock.Parts[Part].Font.Variants) and
+        (Win32TextMeasurements[I].LetterSpacing = ABlock.Parts[Part].LetterSpacing) and
         (Win32TextMeasurements[I].FontName = FontName) and
         (Win32TextMeasurements[I].Content = Content) then begin
         if Win32TextMeasurements[I].MaxWidth = W then
@@ -1025,6 +1030,11 @@ begin
     Win32TextMeasurements[CacheIndex].FontSize := FontSize;
     Win32TextMeasurements[CacheIndex].MaxWidth := W;
     Win32TextMeasurements[CacheIndex].Wrapping := Wrapping;
+    Win32TextMeasurements[CacheIndex].FontWeight := ABlock.Parts[Part].Font.Weight;
+    Win32TextMeasurements[CacheIndex].FontWidth := ABlock.Parts[Part].Font.Width;
+    Win32TextMeasurements[CacheIndex].FontStyle := ABlock.Parts[Part].Font.Style;
+    Win32TextMeasurements[CacheIndex].FontVariants := ABlock.Parts[Part].Font.Variants;
+    Win32TextMeasurements[CacheIndex].LetterSpacing := ABlock.Parts[Part].LetterSpacing;
     Win32TextMeasurements[CacheIndex].Size := Result;
     Win32TextMeasurements[CacheIndex].Layout := Layout;
   end;
@@ -1060,7 +1070,8 @@ begin
 
   for I := 0 to High(Block.Parts) do
     if Block.Parts[I].Visible then begin
-      Win32DrawTextBlock(Block, St^.Target, Win32SolidBrush(St, Block.Parts[I].Color));
+      Win32DrawTextBlock(Block, St^.Target, Win32SolidBrush(St, Block.Parts[I].Color),
+        St^.SnapText, St^.PaintX, St^.PaintY);
       break;
     end;
 end;
@@ -1104,6 +1115,7 @@ begin
     Img^.State.Target := RT;
     Img^.State.Owner := Img;
     Img^.State.Transform.Identity;
+    Img^.State.SnapText := False;
     Img^.Canvas.Context := @Img^.State;
     Img^.Canvas.Window := nil;
     Img^.Canvas.Width := W;
@@ -1483,6 +1495,7 @@ var
 begin
   if not Assigned(AWindow) or not AWindow^.Base.Initialized then exit;
   if not GetClientRect(AWindow^.Base.Handle, Client) then RaiseLastOSError;
+  PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ElementsChanged := True;
   PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.DXContext.Invalidate(Client);
 end;
 
@@ -1499,8 +1512,12 @@ begin
     exit;
 
   New(Result);
+  Result^ := Default(TTopazWin32CanvasState);
   Result^.Target := DX^.D2DContext;
   Result^.Transform := DX^.PaintTransform;
+  Result^.SnapText := True;
+  Result^.PaintX := DX^.PaintTransform._31;
+  Result^.PaintY := DX^.PaintTransform._32;
   Result^.Stack := nil;
   Result^.Frames := nil;
   Result^.StackCount := 0;
@@ -1597,6 +1614,7 @@ var
   RowPixels, X, Y, Pass, SavedBackground, Alpha, Difference, Channel: Integer;
   Pixel, Black, White: DWORD;
   BlackPixels, Pixels: array of DWORD;
+  Source, Target, Output: PLongWord;
   Size: TD2D1_SIZE_U;
   Props: TD2D1_BITMAP_PROPERTIES;
   Params: TTopazWin32BufferedPaintParams;
@@ -1658,28 +1676,35 @@ begin
           end;
 
           OleCheck(TopazGetBufferedPaintBits(Buffer, Bits, RowPixels));
-          for Y := 0 to Bounds.Height - 1 do
-            for X := 0 to Bounds.Width - 1 do begin
-              Pixel := PLongWord(PtrUInt(Bits) +
-                (SizeInt(Y) * RowPixels + X) * SizeOf(DWORD))^;
-              if Pass = 0 then
-                BlackPixels[SizeInt(Y) * Bounds.Width + X] := Pixel
-              else begin
-                Black := BlackPixels[SizeInt(Y) * Bounds.Width + X];
-                White := Pixel;
+          {$push}{$R-}{$Q-}
+          for Y := 0 to Bounds.Height - 1 do begin
+            Source := PLongWord(PtrUInt(Bits) + PtrUInt(SizeInt(Y) * RowPixels * SizeOf(DWORD)));
+            Target := @BlackPixels[SizeInt(Y) * Bounds.Width];
+            if Pass = 0 then
+              Move(Source^, Target^, Bounds.Width * SizeOf(DWORD))
+            else begin
+              Output := @Pixels[SizeInt(Y) * Bounds.Width];
+              for X := 0 to Bounds.Width - 1 do begin
+                Black := Target[X];
+                White := Source[X];
                 Difference := 0;
-                for Channel := 0 to 2 do
-                  Inc(Difference, Math.Max(0,
-                    Integer((White shr (Channel * 8)) and $FF) -
-                    Integer((Black shr (Channel * 8)) and $FF)));
+                for Channel := 0 to 2 do begin
+                  Alpha := Integer((White shr (Channel * 8)) and $FF) -
+                    Integer((Black shr (Channel * 8)) and $FF);
+                  if Alpha > 0 then Inc(Difference, Alpha);
+                end;
                 Alpha := 255 - (Difference + 1) div 3;
                 Pixel := DWORD(Alpha) shl 24;
-                for Channel := 0 to 2 do
-                  Pixel := Pixel or (DWORD(Math.Min(Alpha,
-                    Integer((Black shr (Channel * 8)) and $FF))) shl (Channel * 8));
-                Pixels[SizeInt(Y) * Bounds.Width + X] := Pixel;
+                for Channel := 0 to 2 do begin
+                  Difference := Integer((Black shr (Channel * 8)) and $FF);
+                  if Difference > Alpha then Difference := Alpha;
+                  Pixel := Pixel or (DWORD(Difference) shl (Channel * 8));
+                end;
+                Output[X] := Pixel;
               end;
             end;
+          end;
+          {$pop}
         finally
           OleCheck(TopazEndBufferedPaint(Buffer, False));
         end;
@@ -1745,6 +1770,7 @@ var
   DpiX, DpiY: Single;
   I: SizeInt;
   Damage: TRect;
+  Found: Boolean;
 
   procedure Walk(AElement: PTopazUIElement);
   var
@@ -1776,6 +1802,7 @@ var
       (AElement^.Properties.Style.Display = udNone) then exit;
     if (AElement^.Properties.Kind = ekNative) and
       (AElement^.Base.Handle <> 0) then begin
+      Found := True;
       Data := PTopazWin32ElementData(AElement^.Base.Metadata);
       if (Length(AElement^.Children) = 0) and Assigned(Data) and
         Data^.BoundsValid and not IntersectRect(Intersection, Data^.Bounds, Damage) then
@@ -1887,6 +1914,7 @@ begin
   Target.GetTransform(Transform);
   Identity := PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.DXContext.PaintTransform;
   Target.SetTransform(Identity);
+  Found := False;
   try
     // DirectComposition does not apply the parent's WS_CLIPCHILDREN region.
     for I := 0 to High(AWindow^.Elements) do
@@ -1894,6 +1922,7 @@ begin
   finally
     Target.SetTransform(Transform);
   end;
+  PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.HasNativeControls := Found;
 end;
 
 procedure Win32SyncScrollbarOverlays(AWindow: PTopazUIWindow); forward;
@@ -1944,8 +1973,11 @@ begin
     Win32EndCanvas(St, Canvas);
   end;
 
-  Win32ExcludeNativeControls(AWindow);
-  Win32SyncScrollbarOverlays(AWindow);
+  with PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^ do begin
+    if ElementsChanged or HasNativeControls then Win32ExcludeNativeControls(AWindow);
+    if ElementsChanged or HasScrollbars then Win32SyncScrollbarOverlays(AWindow);
+    ElementsChanged := False;
+  end;
 end;
 
 { Input routing }
@@ -2583,8 +2615,11 @@ begin
     WM_SETFOCUS, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
     WM_MOUSELEAVE, WM_KEYDOWN, WM_KEYUP, BM_SETCHECK, BM_SETSTATE,
     WM_SIZE, WM_SETFONT, WM_STYLECHANGED, WM_THEMECHANGED, WM_UPDATEUISTATE,
-    TPZ_TBM_SETPOS, TPZ_TBM_SETRANGE:
+    TPZ_TBM_SETPOS, TPZ_TBM_SETRANGE, WM_CHAR, WM_MOUSEMOVE, WM_LBUTTONDBLCLK,
+    WM_PASTE, WM_CUT, WM_CLEAR, WM_UNDO, EM_SETSEL, EM_REPLACESEL:
       begin
+        if (AMessage = WM_MOUSEMOVE) and ((AWParam and MK_LBUTTON) = 0) then
+          exit;
         E := Win32ElementFromHandle(AHandle);
         if not Assigned(E) then
           exit;
@@ -3525,10 +3560,17 @@ begin
                 break;
               end;
           if ItemsChanged then begin
-            SendMessageW(H, LB_RESETCONTENT, 0, 0);
-            for I := 0 to High(Items) do
-              if SendMessageW(H, LB_ADDSTRING, 0, LPARAM(PWideChar(Items[I]))) < 0 then
-                raise EInvalidOperation.Create('Cannot insert native list box item.');
+            SendMessageW(H, WM_SETREDRAW, 0, 0);
+            try
+              SendMessageW(H, LB_RESETCONTENT, 0, 0);
+              SendMessageW(H, LB_INITSTORAGE, Length(Items), Length(Items) * 32);
+              for I := 0 to High(Items) do
+                if SendMessageW(H, LB_ADDSTRING, 0, LPARAM(PWideChar(Items[I]))) < 0 then
+                  raise EInvalidOperation.Create('Cannot insert native list box item.');
+            finally
+              SendMessageW(H, WM_SETREDRAW, 1, 0);
+              InvalidateRect(H, nil, True);
+            end;
             Data^.ListItems := Copy(Items);
           end;
           if SendMessageW(H, LB_GETCURSEL, 0, 0) <> SelectedIndex then
@@ -3677,8 +3719,13 @@ end;
 procedure NativeFocus(AElement: PTopazUIElement);
 begin
   if Assigned(AElement^.Window) and
-    PTopazWin32WindowMetadata(AElement^.Window^.Base.Metadata)^.PopupMode then
-    exit;
+    PTopazWin32WindowMetadata(AElement^.Window^.Base.Metadata)^.PopupMode then begin
+    if not (AElement^.Properties.Control in [ckTextbox, ckSpinEdit, ckCombobox]) or
+      (AElement^.Base.Handle = 0) then
+      exit;
+    if GetActiveWindow <> HWND(AElement^.Window^.Base.Handle) then
+      SetActiveWindow(HWND(AElement^.Window^.Base.Handle));
+  end;
   if (AElement^.Base.Handle <> 0) and (GetFocus <> HWND(AElement^.Base.Handle)) then
     SetFocus(HWND(AElement^.Base.Handle));
 end;
@@ -3782,8 +3829,10 @@ begin
     Target.SetDpi(Props.dpiX, Props.dpiY);
     OleCheck(Target.BindDC(Item^.hDC, @Item^.rcItem));
     New(State);
+    State^ := Default(TTopazWin32CanvasState);
     State^.Target := Target;
     State^.Transform.Identity;
+    State^.SnapText := False;
     State^.Stack := nil;
     State^.Frames := nil;
     State^.StackCount := 0;

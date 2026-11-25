@@ -1920,7 +1920,7 @@ begin
 
   if Assigned(Window) then begin
     AChild^.Attach(Window);
-    Window^.LayoutElements;
+    Window^.RequestLayout(@Self);
   end;
 end;
 
@@ -1945,7 +1945,7 @@ begin
     end;
 
     if Assigned(Wnd) then
-      Wnd^.LayoutElements;
+      Wnd^.RequestLayout(@Self);
 
     exit;
   end;
@@ -1963,7 +1963,7 @@ begin
   Properties.Text.Parts[0].Content := AText;
 
   if Assigned(Window) then begin
-    Window^.LayoutElements;
+    Window^.RequestLayout(@Self);
     UpdateNative;
   end;
 end;
@@ -2046,6 +2046,13 @@ begin
     if (Cur^.Properties.Control = ckTabView) and (Cur^.Base.Handle <> 0) then
       NativeUpdate(Cur);
   end;
+end;
+
+procedure TTopazUIElement.InvalidatePaint;
+begin
+  if not Assigned(Window) or (Window^.Base.Handle = 0) or
+    (Window^.ElementUpdateDepth > 0) then exit;
+  InvalidateWindowRect(Window, AbsoluteBounds.Inflate(2, 2));
 end;
 
 procedure TTopazUIElement.InvalidateArea(AX, AY, AWidth, AHeight: Double);
@@ -3322,10 +3329,11 @@ var
   end;
 
 begin
-  Result := Copy(E^.Children);
+  Result := E^.Children;
 
   for I := 1 to High(Result) do
     if Result[I - 1]^.Properties.Style.ZIndex > Result[I]^.Properties.Style.ZIndex then begin
+      Result := Copy(E^.Children);
       SetLength(Scratch, Length(Result));
       Sort(0, Length(Result));
       exit;
@@ -3590,9 +3598,11 @@ begin
         ACanvas.Save;
         ACanvas.ClipRoundRect(Rect, Shape.Radius);
 
-        for I := 0 to High(Items) do begin
+        for I := Math.Max(0, Floor((ScrollY - 2) / LISTBOX_ROW_HEIGHT)) to High(Items) do begin
           Y := 2 + I * LISTBOX_ROW_HEIGHT - ScrollY;
-          if (Y + LISTBOX_ROW_HEIGHT < 0) or (Y > H) then
+          if Y > H then
+            break;
+          if Y + LISTBOX_ROW_HEIGHT < 0 then
             continue;
 
           Sel := I = SelectedIndex;
@@ -4071,6 +4081,7 @@ end;
 procedure TTopazUIWindow.InitElements(ASelf: PTopazUIWindow);
 begin
   ElementUpdateDepth := 0;
+  LayoutRequested := False;
   IconImage := nil;
   IconHandle := nil;
   Elements := nil;
@@ -4111,8 +4122,7 @@ begin
   AElement^.ParentWindow := @Self;
   Insert(AElement, Elements, Length(Elements));
   AElement^.Attach(@Self);
-  PlatformElementsChanged(@Self);
-  LayoutElements;
+  RequestLayout(AElement);
 end;
 
 procedure TTopazUIWindow.RemoveElement(AElement: PTopazUIElement; AFree: Boolean);
@@ -4130,7 +4140,7 @@ begin
         Dispose(AElement);
       end;
 
-      LayoutElements;
+      RequestLayout(nil);
       exit;
     end;
 end;
@@ -4148,7 +4158,7 @@ begin
   if ElementUpdateDepth = 0 then LayoutElements;
 end;
 
-procedure TTopazUIWindow.LayoutElements(AGeometryOnly: Boolean);
+procedure WindowLayoutPass(AWindow: PTopazUIWindow; AGeometryOnly, AClear: Boolean);
 var
   Root: TTopazUIElement;
   Client: TTopazUIRect;
@@ -4156,31 +4166,68 @@ var
   i: SizeInt;
   {$endif}
 begin
-  if not Base.Initialized or (ElementUpdateDepth > 0) then
+  if not AWindow^.Base.Initialized or (AWindow^.ElementUpdateDepth > 0) then
     exit;
+  if not AGeometryOnly then AWindow^.LayoutRequested := False;
 
-  Client := WindowClientRect(@Self);
+  Client := WindowClientRect(AWindow);
 
   {$ifdef Windows}
-  if not AGeometryOnly then Win32PrepareTabLayout(@Self);
+  if not AGeometryOnly then Win32PrepareTabLayout(AWindow);
   {$endif}
   Root.Init(ckContainer);
-  Root.Children := Elements;
+  Root.Children := AWindow^.Elements;
   Root.Base.Box.Width := Round(Client.Width);
   Root.Base.Box.Height := Round(Client.Height);
   Root.Properties.Style.Display := udBlock;
-  if not AGeometryOnly then ClearLayoutMeasurements(@Root);
+  if AClear then ClearLayoutMeasurements(@Root);
   LayoutNode(@Root, Client.Width, Client.Height, False);
 
   {$ifdef Windows}
-  Win32SyncNativeLayout(@Self, False, AGeometryOnly);
+  Win32SyncNativeLayout(AWindow, False, AGeometryOnly);
   {$else}
-  for i := 0 to High(Elements) do
-    SyncNativeTree(Elements[i]);
+  for i := 0 to High(AWindow^.Elements) do
+    SyncNativeTree(AWindow^.Elements[i]);
   {$endif}
 
   Root.Children := nil;
-  InvalidateElements;
+  AWindow^.InvalidateElements;
+end;
+
+procedure TTopazUIWindow.LayoutElements(AGeometryOnly: Boolean);
+begin
+  WindowLayoutPass(@Self, AGeometryOnly, not AGeometryOnly);
+end;
+
+procedure TTopazUIWindow.RequestLayout(AElement: PTopazUIElement);
+var
+  Cur: PTopazUIElement;
+  I: SizeInt;
+begin
+  if Assigned(AElement) then begin
+    Cur := AElement;
+    while Assigned(Cur) do begin
+      Cur^.FLayoutValid := False;
+      Cur^.FMaxContentWidthValid := False;
+      if Cur^.ParentType = eptElement then Cur := Cur^.ParentElement
+      else Cur := nil;
+    end;
+  end else
+    for I := 0 to High(Elements) do begin
+      Elements[I]^.FLayoutValid := False;
+      Elements[I]^.FMaxContentWidthValid := False;
+    end;
+
+  if not Base.Initialized or LayoutRequested then exit;
+  LayoutRequested := True;
+  if ElementUpdateDepth > 0 then exit;
+  PlatformElementsChanged(@Self);
+end;
+
+procedure TTopazUIWindow.FlushLayout;
+begin
+  if LayoutRequested and (ElementUpdateDepth = 0) then
+    WindowLayoutPass(@Self, False, False);
 end;
 
 procedure TTopazUIWindow.InvalidateElements;
@@ -4391,7 +4438,7 @@ begin
                 Ev := TTopazUIEvent.Create(uieSelect, AElement);
                 AElement^.Dispatch(@Ev);
                 if Assigned(AElement^.Window) then
-                  AElement^.Window^.LayoutElements;
+                  AElement^.Window^.RequestLayout(AElement);
               end;
               break;
             end;
@@ -4399,6 +4446,17 @@ begin
           end;
         end;
     end;
+end;
+
+procedure HoverChanged(E: PTopazUIElement; AScrollbarHovered: Boolean);
+begin
+  if not AScrollbarHovered and not E^.Base.Handlers.Has('paint') and
+    not E^.Base.Handlers.Has('beforepaint') and
+    not E^.Base.Handlers.Has('afterpaint') and
+    not E^.Base.Handlers.Has('mouseenter') and
+    not E^.Base.Handlers.Has('mouseleave') then exit;
+  if (E^.Properties.Kind = ekNative) and not AScrollbarHovered then E^.Invalidate
+  else E^.InvalidatePaint;
 end;
 
 function TTopazUIWindow.RouteEvent(AEvent: PTopazUIEvent): Boolean;
@@ -4449,6 +4507,7 @@ var
   end;
 begin
   Result := False;
+  FlushLayout;
   Hit := HitTestElements(AEvent^.LocalPosition.X, AEvent^.LocalPosition.Y);
 
   if Assigned(PressedElement) and (PressedElement^.Properties.ScrollDragAxis <> 0) then
@@ -4525,11 +4584,12 @@ begin
 
         if Assigned(Old) then begin
           Old^.Properties.Hovered := False;
+          Axis := Old^.Properties.ScrollHoverAxis;
           Old^.Properties.ScrollHoverAxis := 0;
           Ev := TTopazUIEvent.Create(uieMouseLeave, Old);
           Ev.LocalPosition := AEvent^.LocalPosition;
           Old^.Dispatch(@Ev);
-          Old^.Invalidate;
+          HoverChanged(Old, Axis <> 0);
         end;
 
         if Assigned(Hit) then begin
@@ -4537,7 +4597,7 @@ begin
           Ev := TTopazUIEvent.Create(uieMouseEnter, Hit);
           Ev.LocalPosition := AEvent^.LocalPosition;
           Hit^.Dispatch(@Ev);
-          Hit^.Invalidate;
+          HoverChanged(Hit, False);
         end;
       end;
 

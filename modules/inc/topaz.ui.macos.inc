@@ -176,14 +176,31 @@ begin
     and (APoint.y >= ARect.origin.y) and (APoint.y < ARect.origin.y + ARect.size.height);
 end;
 
+const
+  COCOA_COLOR_CACHE_SIZE = 64;
+
+var
+  CocoaColorKeys: array[0..COCOA_COLOR_CACHE_SIZE - 1] of TTopazUIColor;
+  CocoaColorValues: array[0..COCOA_COLOR_CACHE_SIZE - 1] of NSColor;
+
 function TopazToNSColor(AColor: TTopazUIColor): NSColor;
-begin          
+var
+  Slot: SizeInt;
+begin
+  Slot := SizeInt(((UInt64(UInt32(AColor)) * 2654435761) and $FFFFFFFF) shr 26);
+  if Assigned(CocoaColorValues[Slot]) and (CocoaColorKeys[Slot] = AColor) then
+    exit(CocoaColorValues[Slot]);
   Result := NSColor.colorWithCalibratedRed_green_blue_alpha(
     (AColor shr 24) / 255,
     ((AColor shr 16) and $FF) / 255,
     ((AColor shr 8) and $FF) / 255,
     (AColor and $FF) / 255
   );
+  if pthread_main_np = 0 then exit;
+  if Assigned(CocoaColorValues[Slot]) then CocoaColorValues[Slot].release;
+  Result.retain;
+  CocoaColorValues[Slot] := Result;
+  CocoaColorKeys[Slot] := AColor;
 end;
 
 type
@@ -463,6 +480,7 @@ begin
   WndPtr :=  TTopazCocoaWindowHelper.getTopazWindow(window);
 
   if Assigned(WndPtr) then begin
+    WndPtr^.FlushLayout;
     CocoaPaintElements(Self, WndPtr, dirtyRect);
     CocoaSyncScrollbarOverlay(Self);
   end;
@@ -1194,6 +1212,16 @@ begin
   CocoaUpdatePopupCorners(@Self);
 
   NSWindow(Base.Handle).setIgnoresMouseEvents(PassivePopup);
+  if PTopazCocoaWindowMetadata(Base.Metadata)^.PopupMode and
+    not NSWindow(Base.Handle).isVisible then begin
+    LayoutElements;
+    NSWindow(Base.Handle).contentView.setNeedsDisplay_(True);
+    NSWindow(Base.Handle).displayIfNeeded;
+    if not PassivePopup then
+      NSWindow(Base.Handle).makeKeyAndOrderFront(nil);
+    NSWindow(Base.Handle).orderFrontRegardless;
+    exit;
+  end;
   if not PassivePopup then
     NSWindow(Base.Handle).makeKeyAndOrderFront(nil);
   NSWindow(Base.Handle).orderFrontRegardless;
@@ -1390,7 +1418,7 @@ begin
     NSWindow(NSWindow(Base.Handle).animator).setAlphaValue(1);
     if Meta^.PopupMode then begin
       Frame.origin := Target;
-      NSWindow(NSWindow(Base.Handle).animator).setFrame_display(Frame, True);
+      NSWindow(NSWindow(Base.Handle).animator).setFrame_display(Frame, False);
     end;
   finally
     NSAnimationContext.endGrouping;
@@ -1777,9 +1805,19 @@ begin
   Result := Wnd^.Base.Handlers.Fire('nativemessage', @Ev);
 end;
 
+procedure CocoaFlushLayouts(AApplication: PTopazUIApplication);
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(AApplication^.Windows) do
+    if Assigned(AApplication^.Windows[I]) then
+      AApplication^.Windows[I]^.FlushLayout;
+end;
+
 procedure TTopazUIApplication.Run;
 var
   event: NSEvent;
+  Pool: NSAutoreleasePool;
 begin
   if pthread_main_np = 0 then begin
     RunCocoaCall(uccApplicationRun, @Self);
@@ -1787,13 +1825,19 @@ begin
   end;
 
   Terminated := False;
-  while not Terminated and GetsEvent(event, @Self) do begin
-    if Length(Windows) < 1 then
-      break;
+  while not Terminated do begin
+    Pool := NSAutoreleasePool.alloc.init;
+    try
+      if not GetsEvent(event, @Self) or (Length(Windows) < 1) then
+        break;
 
-    if not CocoaDispatchNativeEvent(event) then
-      NSApp.sendEvent(event);
-    NSApp.updateWindows;
+      if not CocoaDispatchNativeEvent(event) then
+        NSApp.sendEvent(event);
+      CocoaFlushLayouts(@Self);
+      NSApp.updateWindows;
+    finally
+      Pool.release;
+    end;
   end;
 
   Terminated := True;
@@ -1802,16 +1846,24 @@ end;
 procedure TTopazUIApplication.UpdateEvents;
 var
   event: NSEvent;
+  Pool: NSAutoreleasePool;
 begin
+  if not Terminated then exit;
   if pthread_main_np = 0 then begin
     RunCocoaCall(uccApplicationUpdateEvents, @Self);
     exit;
   end;
 
-  if Terminated and GetsEvent(event, @Self) then begin
-    if not CocoaDispatchNativeEvent(event) then
-      NSApp.sendEvent(event);
-    NSApp.updateWindows;
+  Pool := NSAutoreleasePool.alloc.init;
+  try
+    if GetsEvent(event, @Self) then begin
+      if not CocoaDispatchNativeEvent(event) then
+        NSApp.sendEvent(event);
+      CocoaFlushLayouts(@Self);
+      NSApp.updateWindows;
+    end;
+  finally
+    Pool.release;
   end;
 end;
 

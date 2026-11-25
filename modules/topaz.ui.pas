@@ -786,6 +786,7 @@ type
     procedure Detach;
     procedure UpdateNative;
     procedure Invalidate;
+    procedure InvalidatePaint;
     procedure InvalidateArea(AX, AY, AWidth, AHeight: Double);
     procedure Focus;
 
@@ -983,6 +984,7 @@ type
     IconImage: TTopazUIGraphic;
     IconHandle: Pointer;
     ElementUpdateDepth: SizeInt;
+    LayoutRequested: Boolean;
   public
     procedure Init(ASelf: PTopazUIWindow; AApplication: PTopazUIApplication;
       AParent: PTopazUIWindow);
@@ -1013,6 +1015,8 @@ type
     procedure AddElement(AElement: PTopazUIElement);
     procedure RemoveElement(AElement: PTopazUIElement; AFree: Boolean = True);
     procedure LayoutElements(AGeometryOnly: Boolean = False);
+    procedure RequestLayout(AElement: PTopazUIElement);
+    procedure FlushLayout;
     procedure BeginUpdate;
     procedure EndUpdate;
     procedure InvalidateElements;

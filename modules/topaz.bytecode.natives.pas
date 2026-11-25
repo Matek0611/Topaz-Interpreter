@@ -2320,6 +2320,12 @@ begin
   Result := True;
 end;
 
+{$ifdef Windows}
+var
+  TabletModeCache: Boolean = False;
+  TabletModeCheckedAt: QWord = 0;
+{$endif}
+
 function GUIAPP_GetTabletMode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 {$ifdef Windows}
@@ -2328,9 +2334,15 @@ const
 var
   Settings: TRegistry;
   TabletMode: Boolean;
+  Now: QWord;
 {$endif}
 begin
   {$ifdef Windows}
+  Now := GetTickCount64;
+  if (TabletModeCheckedAt <> 0) and (Now - TabletModeCheckedAt < 1000) then begin
+    AResult := TTopazXObject(AVM.CreateObjectBoolean(TabletModeCache));
+    exit(True);
+  end;
   TabletMode := GetSystemMetrics($2003) = 0;
   Settings := TRegistry.Create(KEY_READ);
   try
@@ -2344,6 +2356,8 @@ begin
   finally
     Settings.Free;
   end;
+  TabletModeCache := TabletMode;
+  TabletModeCheckedAt := Now;
   AResult := TTopazXObject(AVM.CreateObjectBoolean(TabletMode));
   {$else}
   AResult := TTopazXObject(AVM.CreateObjectBoolean(False));

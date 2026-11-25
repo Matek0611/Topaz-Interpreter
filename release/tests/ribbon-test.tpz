@@ -124,7 +124,13 @@ Examples.AddItem(DarkMode);
 var SearchBox := RibbonItem.NewTextBox('Szukaj');
 SearchBox.OnChange := DemoCommand;
 Examples.AddItem(SearchBox);
-Examples.AddItem(RibbonItem.NewGallery('Kształty'));
+var ExamplesGallery := RibbonItem.NewGallery('Galeria');
+var ExampleIndex := 1;
+while ExampleIndex <= 100 do begin
+  ExamplesGallery.Options.Add('Element ' + String(ExampleIndex));
+  ExampleIndex += 1;
+end;
+Examples.AddItem(ExamplesGallery);
 Examples.AddItem(RibbonItem.NewColorPalette('Kolory'));
 var QuickA := RibbonItem.NewHorizontal('');
 QuickA.SetGraphic(SvgIcon('<path d="M4 4h16v16H4z"/>'));
@@ -181,15 +187,33 @@ FontName.Options := ['Calibri', 'Arial', 'Segoe UI'];
 FontName.Editable := true;
 FontName.PreferredWidth := 150;
 FontName.OnChange := DemoCommand;
-var Bold := FontGroup.AddButton('Pogrubienie');
-Bold.Icon := 'B';
 var FontSize := FontGroup.Add(RibbonItem.NewComboBox('17'));
 FontSize.Options := ['11', '12', '14', '17', '20', '24'];
 FontSize.Editable := true;
 FontSize.PreferredWidth := 70;
 FontSize.OnChange := DemoCommand;
-var Italic := FontGroup.AddButton('Kursywa');
-Italic.Icon := 'I';
+FontGroup.NewRow();
+var Bold := FontGroup.Add(RibbonItem.NewHorizontal(''));
+Bold.HintText := 'Pogrubienie (Ctrl+B)';
+Bold.OnClick := DemoCommand;
+Bold.SetGraphic(SvgIcon('<path stroke-width="2.4" d="M7 4h6a4 4 0 0 1 0 8H7zM7 12h7a4 4 0 0 1 0 8H7z"/>'));
+var Italic := FontGroup.Add(RibbonItem.NewHorizontal(''));
+Italic.HintText := 'Kursywa (Ctrl+I)';
+Italic.OnClick := DemoCommand;
+Italic.SetGraphic(SvgIcon('<path d="M10 4h8M6 20h8M15 4L9 20"/>'));
+var Underline := FontGroup.Add(RibbonItem.NewHorizontal(''));
+Underline.HintText := 'Podkreślenie (Ctrl+U)';
+Underline.OnClick := DemoCommand;
+Underline.SetGraphic(SvgIcon('<path d="M7 4v7a5 5 0 0 0 10 0V4M6 20h12"/>'));
+var FontColor := FontGroup.Add(RibbonItem.NewDropDown(''));
+FontColor.HintText := 'Kolor czcionki';
+FontColor.MenuOnly := true;
+FontColor.SetGraphic(SvgIcon('<path d="M6 16l6-13 6 13M8.5 11h7"/><rect x="5" y="18" width="14" height="3" rx="1"/>'));
+var FontColorMenu := RibbonPopupWindow();
+AddMenuItem(FontColorMenu, 'Automatyczny', '');
+AddMenuItem(FontColorMenu, 'Czerwony', '');
+AddMenuItem(FontColorMenu, 'Niebieski', '');
+FontColor.AttachPopup(FontColorMenu);
 
 var Selection := HomePage.AddGroup('Zaznaczenie');
 Selection.OnMore := DemoCommand;
@@ -226,7 +250,7 @@ var Tools := HomePage.AddGroup('Narzędzia');
 Tools.AddButton('Ołówek').SetGraphic(SvgIcon(
   '<path fill="#f3c45d" d="M4 16L16 4l4 4L8 20l-5 1z"/>' +
   '<path d="M14 6l4 4M3 21l5-1"/>'));
-var Eraser := Tools.AddDropDown('Gumka');
+var Eraser := Tools.AddDropDown('');
 Eraser.HintText := 'Gumka';
 Eraser.SplitDropDown := true;
 Eraser.OnClick := DemoCommand;
@@ -240,7 +264,11 @@ Eraser.AttachPopup(EraserMenu);
 var SizeMenu := RibbonPopupWindow();
 AddMenuItem(SizeMenu, 'Mały rozmiar', '');
 AddMenuItem(SizeMenu, 'Duży rozmiar', '');
-var SizeDropDown := Tools.AddDropDown('Rozmiar');
+var SizeDropDown := Tools.AddDropDown('');
+SizeDropDown.HintText := 'Rozmiar';
+SizeDropDown.MenuOnly := true;
+SizeDropDown.SetGraphic(SvgIcon('<path d="M4 6h16"/><path stroke-width="2.5" d="M4 12h16"/>' +
+  '<path stroke-width="4" d="M4 19h16"/>'));
 SizeDropDown.AttachPopup(SizeMenu);
 Tools.AddButton('Wypełnienie').SetGraphic(SvgIcon(
   '<path fill="#9ccdf2" d="M5 11l7-7 7 7-7 7z"/>' +
@@ -271,7 +299,7 @@ BrushItem.AttachPopup(BrushMenu);
 
 var Stickers := HomePage.AddGroup('Naklejki');
 var StickersItem := Stickers.AddLargeButton('Naklejki');
-StickersItem.OnClick := DemoCommand;
+StickersItem.MenuOnly := true;
 StickersItem.SetGraphic(SvgIcon(
   '<path d="M5 3h12l3 3v9l-5 5H5z"/>' +
   '<path d="M15 20v-5h5"/><circle cx="9" cy="9" r="1"/>' +
@@ -282,10 +310,12 @@ StickersItem.AttachPopup(StickersMenu);
 
 var Shapes := HomePage.AddGroup('Kształty');
 var ShapesItem := Shapes.Add(RibbonItem.NewGallery('Kształty'));
-ShapesItem.Options := ['Linia', 'Linia ukośna', 'Elipsa', 'Kwadrat', 'Prostokąt',
-  'Trójkąt', 'Romb', 'Pięciokąt', 'Sześciokąt', 'Strzałka w prawo',
-  'Strzałka w lewo', 'Strzałka w górę', 'Strzałka w dół',
-  'Gwiazda', 'Serce', 'Chmurka', 'Krzyż', 'Księżyc'];
+ShapesItem.Options := [];
+var ShapeIndex := 1;
+while ShapeIndex <= 100 do begin
+  ShapesItem.Options.Add('Kształt ' + String(ShapeIndex));
+  ShapeIndex += 1;
+end;
 ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M3 12h18"/>'));
 ShapesItem.GalleryGraphics.Add(SvgIcon('<path d="M4 20L20 4"/>'));
 ShapesItem.GalleryGraphics.Add(SvgIcon('<ellipse cx="12" cy="12" rx="9" ry="7"/>'));
@@ -323,6 +353,129 @@ var Layers := HomePage.AddGroup('Warstwy');
 Layers.AddLargeButton('Warstwy').SetGraphic(SvgIcon(
   '<path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5"/>' +
   '<path stroke="#0078d4" d="M3 16l9 5 9-5"/>'));
+
+function AddIconItem(AGroup: auto, AHint: String, AShape: String): RibbonItem;
+  Result := AGroup.Add(RibbonItem.NewHorizontal(''));
+  Result.HintText := AHint;
+  Result.SetGraphic(SvgIcon(AShape));
+  Result.OnClick := DemoCommand;
+end;
+
+function AddIconDropDown(AGroup: auto, AHint: String, AShape: String): RibbonItem;
+  Result := AGroup.Add(RibbonItem.NewDropDown(''));
+  Result.HintText := AHint;
+  Result.SplitDropDown := true;
+  Result.SetGraphic(SvgIcon(AShape));
+  Result.OnClick := DemoCommand;
+  var DropMenu := RibbonPopupWindow();
+  AddMenuItem(DropMenu, AHint, '');
+  AddMenuItem(DropMenu, 'Więcej opcji', '');
+  Result.AttachPopup(DropMenu);
+end;
+
+var ReviewPage := R.AddPage('Układ mbfdfdbmfds jdffd gfd');
+ReviewPage.Accent := $2F80D1FF;
+
+var ClipboardGroup := ReviewPage.AddGroup('Schowek');
+var PasteItem := ClipboardGroup.AddLargeButton('');
+PasteItem.HintText := 'Wklej (Ctrl+V)';
+PasteItem.OnClick := DemoCommand;
+PasteItem.SetGraphic(SvgIcon(
+  '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3"/>' +
+  '<path d="M15 5h2a2 2 0 0 1 2 2v2"/><rect x="9" y="3" width="6" height="4" rx="1"/>' +
+  '<rect x="12" y="11" width="8" height="10" rx="1.5"/>'));
+var PasteMenu := RibbonPopupWindow();
+AddMenuItem(PasteMenu, 'Wklej', 'Ctrl+V');
+AddMenuItem(PasteMenu, 'Wklej jako tekst', 'Ctrl+Shift+V');
+PasteItem.AttachPopup(PasteMenu);
+AddIconItem(ClipboardGroup, 'Wytnij (Ctrl+X)',
+  '<circle cx="7" cy="17" r="2.5"/><circle cx="17" cy="17" r="2.5"/>' +
+  '<path d="M8.5 15L16 4M15.5 15L8 4"/>');
+AddIconItem(ClipboardGroup, 'Kopiuj (Ctrl+C)',
+  '<rect x="9" y="8" width="10" height="12" rx="2"/><path d="M6 16V6a2 2 0 0 1 2-2h7"/>');
+
+var ReviewFontGroup := ReviewPage.AddGroup('Czcionka');
+var ReviewFontName := ReviewFontGroup.Add(RibbonItem.NewComboBox('Segoe UI'));
+ReviewFontName.Options := ['Segoe UI', 'Calibri', 'Arial'];
+ReviewFontName.Editable := true;
+ReviewFontName.PreferredWidth := 176;
+var ReviewFontSize := ReviewFontGroup.Add(RibbonItem.NewComboBox('28'));
+ReviewFontSize.Options := ['11', '14', '18', '24', '28', '36'];
+ReviewFontSize.Editable := true;
+ReviewFontSize.PreferredWidth := 140;
+AddIconItem(ReviewFontGroup, 'Powiększ czcionkę',
+  '<path d="M4 20l6-14 6 14M6.5 15h7M17 7l2-3 2 3"/>');
+AddIconItem(ReviewFontGroup, 'Zmniejsz czcionkę',
+  '<path d="M4 20l6-14 6 14M6.5 15h7M17 4l2 3 2-3"/>');
+ReviewFontGroup.NewRow();
+var BoldItem := AddIconItem(ReviewFontGroup, 'Pogrubienie (Ctrl+B)',
+  '<path stroke-width="2.4" d="M7 4h6a4 4 0 0 1 0 8H7zM7 12h7a4 4 0 0 1 0 8H7z"/>');
+BoldItem.Checked := true;
+AddIconItem(ReviewFontGroup, 'Kursywa (Ctrl+I)', '<path d="M10 4h8M6 20h8M15 4L9 20"/>');
+AddIconDropDown(ReviewFontGroup, 'Podkreślenie (Ctrl+U)',
+  '<path d="M7 4v7a5 5 0 0 0 10 0V4M6 20h12"/>');
+AddIconDropDown(ReviewFontGroup, 'Przekreślenie',
+  '<path d="M4 12h16M16 7c-1-2-3-3-5-3-3 0-5 2-4 4.5M8 16c1 2.5 3 4 5 4 3 0 5-2 3.5-5"/>');
+AddIconItem(ReviewFontGroup, 'Indeks górny', '<path d="M6 15l6-6 6 6"/>');
+AddIconDropDown(ReviewFontGroup, 'Kolor czcionki',
+  '<path d="M6 16l6-13 6 13M8.5 11h7"/><rect x="5" y="18" width="14" height="3" rx="1"/>');
+AddIconDropDown(ReviewFontGroup, 'Kolor wyróżnienia',
+  '<path d="M6 5h12l-2 8H8zM9 13l1 4h4l1-4M10 17v3h4v-3"/>');
+AddIconDropDown(ReviewFontGroup, 'Zmień wielkość liter',
+  '<path d="M3 15l4-10 4 10M4.5 11h5M12 20l4-10 4 10M13.5 16h5"/>');
+AddIconItem(ReviewFontGroup, 'Wyczyść formatowanie',
+  '<path d="M4 15l9-9 6 6-7 7H8zM10 9l6 6M8 19h12"/>');
+
+var ParagraphGroup := ReviewPage.AddGroup('Akapit');
+AddIconDropDown(ParagraphGroup, 'Punktory',
+  '<path d="M10 6h10M10 12h10M10 18h10"/><circle cx="5" cy="6" r="1"/>' +
+  '<circle cx="5" cy="12" r="1"/><circle cx="5" cy="18" r="1"/>');
+AddIconDropDown(ParagraphGroup, 'Pokaż znaki',
+  '<path d="M12 4v16M16 4v16M18 4h-8a4 4 0 0 0 0 8h2"/>');
+ParagraphGroup.NewRow();
+AddIconItem(ParagraphGroup, 'Wyrównaj do lewej', '<path d="M4 6h16M4 12h10M4 18h14"/>');
+AddIconItem(ParagraphGroup, 'Wyśrodkuj', '<path d="M4 6h16M7 12h10M5 18h14"/>').Checked := true;
+AddIconItem(ParagraphGroup, 'Wyrównaj do prawej', '<path d="M4 6h16M10 12h10M6 18h14"/>');
+AddIconItem(ParagraphGroup, 'Wyjustuj', '<path d="M4 6h16M4 12h16M4 18h16"/>');
+
+var StylesGroup := ReviewPage.AddGroup('Style');
+var StyleGallery := StylesGroup.Add(RibbonItem.NewGallery('Style'));
+StyleGallery.Options := ['Normalny', 'Tytuł', 'Podtytuł', 'Nagłówek 1', 'Nagłówek 2',
+  'Nagłówek 3', 'Cytat', 'Wyróżnienie', 'Bez odstępów', 'Akapit z listą'];
+StyleGallery.GallerySamples := [];
+StyleGallery.GallerySampleSizes := [9.0, 22.0, 12.0, 14.0, 12.0, 11.0, 11.0, 10.0, 9.0, 9.0];
+StyleGallery.GallerySampleColors := [$202020FF, $202020FF, $5E5E5EFF, $4F4C93FF,
+  $5B58A0FF, $5B58A0FF, $5E5E5EFF, $2F80D1FF, $202020FF, $202020FF];
+var StyleIndex := 0;
+while StyleIndex < StyleGallery.Options.Size() do begin
+  StyleGallery.GallerySamples.Add('AaBbCcDdEeFf');
+  StyleIndex += 1;
+end;
+StyleGallery.SelectedIndex := -1;
+StyleGallery.GalleryCellWidth := 66;
+StyleGallery.GalleryCellHeight := 44;
+StyleGallery.GalleryRows := 1;
+StyleGallery.GalleryWidth := 358;
+StyleGallery.OnChange := DemoCommand;
+
+var VoiceGroup := ReviewPage.AddGroup('Głos');
+var DictateItem := VoiceGroup.AddLargeButton('');
+DictateItem.HintText := 'Dyktuj';
+DictateItem.OnClick := DemoCommand;
+DictateItem.SetGraphic(SvgIcon(
+  '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>'));
+var DictateMenu := RibbonPopupWindow();
+AddMenuItem(DictateMenu, 'Polski', '');
+AddMenuItem(DictateMenu, 'Angielski', '');
+DictateItem.AttachPopup(DictateMenu);
+
+var EditingGroup := ReviewPage.AddGroup('Edytowanie');
+EditingGroup.AddLargeButton('Zaznacz wszystko').SetGraphic(SvgIcon(
+  '<rect x="7" y="7" width="4" height="4" rx="1"/><rect x="13" y="7" width="4" height="4" rx="1"/>' +
+  '<rect x="7" y="13" width="4" height="4" rx="1"/><rect x="13" y="13" width="4" height="4" rx="1"/>' +
+  '<path stroke-dasharray="1.5 1.5" d="M4 4h16v16H4z"/>'));
+EditingGroup.AddLargeButton('Znajdź i zamień').SetGraphic(SvgIcon(
+  '<circle cx="11" cy="10" r="5"/><path d="M15 14l5 5"/>'));
 
 var CanvasArea := Panel();
 CanvasArea.Update(#['Width': '100%', 'FlexGrow': 1,

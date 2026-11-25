@@ -317,6 +317,7 @@ procedure Win32FreeScrollbarOverlay(AElement: PTopazUIElement);
 var
   Data: PTopazWin32Scrollbars;
 begin
+  Win32ForgetAnimations(AElement);
   Data := PTopazWin32Scrollbars(AElement^.Properties.ScrollbarOverlay);
 
   if Data = nil then
@@ -437,8 +438,10 @@ begin
     if not Layer^.Context.BeginPaint(Bounds, True) then
       raise EInvalidOperation.Create('Cannot begin scrollbar composition draw.');
     New(State);
+    State^ := Default(TTopazWin32CanvasState);
     State^.Target := Layer^.Context.D2DContext;
     State^.Transform := Layer^.Context.PaintTransform;
+    State^.SnapText := False;
     State^.StackCount := 0;
     State^.FrameCount := 0;
     State^.SharedSolidBrushCache := @Layer^.Context.SolidBrushCache;
@@ -510,6 +513,7 @@ procedure Win32SyncScrollbarOverlays(AWindow: PTopazUIWindow);
 var
   I: SizeInt;
   ScreenOrigin: TPoint;
+  Found: Boolean;
 
   procedure Walk(E: PTopazUIElement; AVisible: Boolean; const AClip: TTopazUIRect);
   var
@@ -539,6 +543,13 @@ var
           end;
           Break;
         end;
+    if (Data <> nil) or (E^.Properties.ScrollBars and
+      (E^.Properties.Style.Overflow = ovScroll)) then begin
+      Found := True;
+      if E^.Properties.ScrollAnimation.Opacity > 0 then
+        Win32TrackAnimation(PTopazWin32WindowMetadata(
+          AWindow^.Base.Metadata)^.ScrollbarAnimations, E);
+    end;
     if Data <> nil then
       for Axis := 1 to 2 do
         if AVisible and (E^.Properties.ScrollAnimation.Opacity > 0) and
@@ -571,7 +582,10 @@ var
         end else Win32HideScrollbarOverlay(Data^.Overlay[Axis]);
     if (E^.Properties.Kind = ekNative) and (E^.Base.Handle <> 0) then begin
       Data := PTopazWin32Scrollbars(GetPropW(E^.Base.Handle, TPZ_SCROLLBAR_PROP));
-      if Data <> nil then Win32DrawScrollbars(E^.Base.Handle, Data);
+      if Data <> nil then begin
+        Found := True;
+        Win32DrawScrollbars(E^.Base.Handle, Data);
+      end;
     end;
     Clip := AClip;
     if E^.Properties.Style.Overflow in [ovHidden, ovScroll] then
@@ -591,11 +605,13 @@ var
 
 begin
   ScreenOrigin := Point(0, 0);
+  Found := False;
   if not ClientToScreen(AWindow^.Base.Handle, ScreenOrigin) then RaiseLastOSError;
   for I := 0 to High(AWindow^.Elements) do
     Walk(AWindow^.Elements[I], IsWindowVisible(AWindow^.Base.Handle) and
       not IsIconic(AWindow^.Base.Handle),
       WindowClientRect(AWindow));
+  PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.HasScrollbars := Found;
 end;
 
 procedure Win32ScrollNative(AHandle: HWND; AData: PTopazWin32Scrollbars;

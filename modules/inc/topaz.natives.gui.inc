@@ -2773,15 +2773,36 @@ begin
 
   Result := Assigned(Root) and (Root^.ParentType = eptWindow);
   if Result then
-    Root^.ParentWindow^.LayoutElements;
+    Root^.ParentWindow^.RequestLayout(AEl);
 end;
 
-procedure ElRefresh(AEl: PTopazUIElement);
+procedure ElRefresh(AEl: PTopazUIElement; ALayout: Boolean = True);
 begin
   if Assigned(AEl^.Window) and (AEl^.Window^.ElementUpdateDepth > 0) then exit;
-  AEl^.UpdateNative;
-  ElWindowLayout(AEl);
+  if ALayout then ElWindowLayout(AEl);
   AEl^.Invalidate;
+end;
+
+procedure ElFlushLayout(AEl: PTopazUIElement);
+begin
+  if Assigned(AEl^.Window) then AEl^.Window^.FlushLayout;
+end;
+
+procedure ElModelRefresh(AEl: PTopazUIElement);
+begin
+  ElRefresh(AEl, not (AEl^.Properties.Control in [ckListView, ckTreeView]));
+end;
+
+function ElPaintOnlyKey(const AKey: UnicodeString): Boolean;
+begin
+  case AKey of
+    'name', 'enabled', 'focusable', 'custompaint', 'checked', 'password',
+    'value', 'min', 'max', 'step', 'placeholder', 'group', 'scrollbarcolor',
+    'zindex', 'opacity', 'background', 'bordercolor', 'gradient', 'color':
+      Result := True;
+  else
+    Result := False;
+  end;
 end;
 
 function CastObj(AVM: TTopazXVirtualMachine; AObj: TTopazXObject;
@@ -3035,7 +3056,7 @@ var
   Ls: TTopazUILengths;
   Part: TTopazUIBoxPart;
   Words: TTopazUIStringWords;
-  HasTextColor, HasFontSize, NeedUpdate: Boolean;
+  HasTextColor, HasFontSize, NeedUpdate, NeedLayout: Boolean;
   TextColor: TTopazUIColor;
   FontSize: Double;
   NewImage: Pointer;
@@ -3060,6 +3081,7 @@ begin
   HasTextColor := False;
   HasFontSize := False;
   NeedUpdate := False;
+  NeedLayout := False;
 
   for I := Low(AMap.Entries) to High(AMap.Entries) do begin
     if not Assigned(AMap.Entries[I].Key) or not Assigned(AMap.Entries[I].Value) then
@@ -3067,6 +3089,7 @@ begin
 
     Obj := AMap.Entries[I].Value;
     Key := TopazLowerCase(UnicodeString(AMap.Entries[I].Key.Data));
+    if not ElPaintOnlyKey(Key) then NeedLayout := True;
 
     with AEl^.Properties.Style do
       case Key of
@@ -3267,9 +3290,7 @@ begin
     if HasFontSize then AEl^.Properties.Text.Parts[J].Font.Size := FontSize;
   end;
 
-  if NeedUpdate then
-    AEl^.UpdateNative;
-  ElWindowLayout(AEl);
+  if NeedLayout then ElWindowLayout(AEl);
   AEl^.Invalidate;
 end;
 
@@ -3352,6 +3373,7 @@ begin
   for T := Low(TTopazUIEventType) to High(TTopazUIEventType) do
     if TopazUIEventName(T) = Name then begin
       Ev := TTopazUIEvent.Create(T, El);
+      ElFlushLayout(El);
       O := El^.AbsoluteOrigin;
       Ev.LocalPosition.X := PInt64(AArguments[2].Data)^ + Round(O.X);
       Ev.LocalPosition.Y := PInt64(AArguments[3].Data)^ + Round(O.Y);
@@ -3493,10 +3515,14 @@ begin
         AResult := TTopazXObject(AVM.CreateObjectUnicode(Placeholder));
       'group':
         AResult := TTopazXObject(AVM.CreateObjectUnicode(Group));
-      'width':
+      'width': begin
+        ElFlushLayout(El);
         AResult := TTopazXObject(AVM.CreateObjectLongInteger(El^.Base.Box.Width));
-      'height':
+      end;
+      'height': begin
+        ElFlushLayout(El);
         AResult := TTopazXObject(AVM.CreateObjectLongInteger(El^.Base.Box.Height));
+      end;
     else
       raise ETopazRuntimeError.Create(recInvalidOperation, []);
     end;
@@ -3542,7 +3568,7 @@ begin
   for I := 0 to High(M.Rows) do
     SetLength(M.Rows[I].Cells, Length(M.Columns));
 
-  ElRefresh(ElOf(AArguments[0]));
+  ElModelRefresh(ElOf(AArguments[0]));
   AResult := TTopazXObject(AVM.CreateObjectLongInteger(C.ID));
   Result := True;
 end;
@@ -3557,7 +3583,7 @@ begin
   G.ID := M.AllocateID;
   G.Text := UnicodeString(AArguments[1].Data);
   Insert(G, M.Groups, Length(M.Groups));
-  ElRefresh(ElOf(AArguments[0]));
+  ElModelRefresh(ElOf(AArguments[0]));
   AResult := TTopazXObject(AVM.CreateObjectLongInteger(G.ID));
   Result := True;
 end;
@@ -3598,7 +3624,7 @@ begin
   R.ID := M.AllocateID;
   R.Image := nil;
   Insert(R, M.Rows, Length(M.Rows));
-  ElRefresh(ElOf(AArguments[0]));
+  ElModelRefresh(ElOf(AArguments[0]));
   AResult := TTopazXObject(AVM.CreateObjectLongInteger(R.ID));
   Result := True;
 end;
@@ -3626,7 +3652,7 @@ begin
   N.Image := nil;
   N.ID := M.AllocateID;
   Insert(N, M.Nodes, Length(M.Nodes));
-  ElRefresh(ElOf(AArguments[0]));
+  ElModelRefresh(ElOf(AArguments[0]));
   AResult := TTopazXObject(AVM.CreateObjectLongInteger(N.ID));
   Result := True;
 end;
@@ -3651,7 +3677,7 @@ begin
   P.Width := Width;
   P.ID := M.AllocateID;
   Insert(P, M.Columns, Length(M.Columns));
-  ElRefresh(ElOf(AArguments[0]));
+  ElModelRefresh(ElOf(AArguments[0]));
   AResult := TTopazXObject(AVM.CreateObjectLongInteger(P.ID));
   Result := True;
 end;
@@ -3751,7 +3777,7 @@ begin
 
   E^.Properties.SelectedIndex := -1;
   M.Changed;
-  ElRefresh(E);
+  ElModelRefresh(E);
   Result := True;
 end;
 
@@ -3767,7 +3793,7 @@ begin
     if M.Columns[I].ID = Int64(AArguments[1].Data^) then begin
       M.Columns[I].Text := UnicodeString(AArguments[2].Data);
       M.Changed;
-      ElRefresh(ElOf(AArguments[0]));
+      ElModelRefresh(ElOf(AArguments[0]));
       exit(True);
     end;
 
@@ -3796,7 +3822,7 @@ begin
 
   M.Rows[R].Cells[C] := UnicodeString(AArguments[3].Data);
   M.Changed;
-  ElRefresh(ElOf(AArguments[0]));
+  ElModelRefresh(ElOf(AArguments[0]));
   Result := True;
 end;
 
@@ -3811,7 +3837,7 @@ begin
       M.Nodes[I].Text := UnicodeString(AArguments[2].Data);
       M.Nodes[I].Expanded := Boolean(AArguments[3].Data^);
       M.Changed;
-      ElRefresh(ElOf(AArguments[0]));
+      ElModelRefresh(ElOf(AArguments[0]));
       exit(True);
     end;
 
@@ -3880,7 +3906,7 @@ begin
         M.Rows[I].Image := Image;
         if Old <> nil then Old.ReleaseReference;
         M.Changed;
-        ElRefresh(E);
+        ElModelRefresh(E);
         exit(True);
       end;
   end else
@@ -3891,7 +3917,7 @@ begin
         M.Nodes[I].Image := Image;
         if Old <> nil then Old.ReleaseReference;
         M.Changed;
-        ElRefresh(E);
+        ElModelRefresh(E);
         exit(True);
       end;
 
@@ -3930,7 +3956,7 @@ begin
     end;
   end;
   E^.Properties.Model.Changed;
-  ElRefresh(E);
+  ElModelRefresh(E);
   Result := True;
 end;
 
@@ -3944,7 +3970,7 @@ begin
     if M.Groups[I].ID = Int64(AArguments[1].Data^) then begin
       M.Groups[I].Text := UnicodeString(AArguments[2].Data);
       M.Changed;
-      ElRefresh(ElOf(AArguments[0]));
+      ElModelRefresh(ElOf(AArguments[0]));
       exit(True);
     end;
 
@@ -3964,7 +3990,7 @@ begin
     if M = nil then raise EArgumentException.Create('This control has no model.');
     M.Clear;
     E^.Properties.SelectedIndex := -1;
-    ElRefresh(E);
+    ElModelRefresh(E);
   end;
 
   Result := True;
@@ -4213,7 +4239,7 @@ function GUIElement_SetChecked(AVM: TTopazVirtualMachineBase; AArguments: TTopaz
 begin
   Result := True;
   ElOf(AArguments[0])^.Properties.Checked := Boolean(AArguments[1].Data^);
-  ElRefresh(ElOf(AArguments[0]));
+  ElRefresh(ElOf(AArguments[0]), False);
 end;
 
 function GUIElement_GetValue(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -4239,7 +4265,7 @@ begin
     raise EArgumentException.Create('Step must be a positive finite number.');
 
   ElOf(AArguments[0])^.Properties.Step := Value;
-  ElRefresh(ElOf(AArguments[0]));
+  ElRefresh(ElOf(AArguments[0]), False);
   Result := True;
 end;
 
@@ -4263,7 +4289,7 @@ function GUIElement_SetValue(AVM: TTopazVirtualMachineBase; AArguments: TTopazXO
 begin
   Result := True;
   ElOf(AArguments[0])^.Properties.Value := Double(AArguments[1].Data^);
-  ElRefresh(ElOf(AArguments[0]));
+  ElRefresh(ElOf(AArguments[0]), False);
 end;
 
 function GUIElement_GetSelected(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -4278,7 +4304,8 @@ function GUIElement_SetSelected(AVM: TTopazVirtualMachineBase; AArguments: TTopa
 begin
   Result := True;
   ElOf(AArguments[0])^.Properties.SelectedIndex := Int64(AArguments[1].Data^);
-  ElRefresh(ElOf(AArguments[0]));
+  ElRefresh(ElOf(AArguments[0]),
+    ElOf(AArguments[0])^.Properties.Control = ckTabView);
 end;
 
 function GUIElement_GetEvents(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -4552,8 +4579,6 @@ begin
   Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
   Wnd^.AddElement(ElOf(AArguments[1]));
   AArguments[0].AddChild(AArguments[1]);
-  Wnd^.LayoutElements;
-  Wnd^.InvalidateElements;
 end;
 
 function GUIWindow_RemoveElement(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -4565,8 +4590,6 @@ begin
   Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
   Wnd^.RemoveElement(ElOf(AArguments[1]), False);
   AArguments[0].RemoveChild(AArguments[1]);
-  Wnd^.LayoutElements;
-  Wnd^.InvalidateElements;
 end;
 
 function GUIWindow_GetEvents(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
