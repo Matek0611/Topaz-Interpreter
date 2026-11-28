@@ -1355,6 +1355,24 @@ begin
   TTopazXHostCallback(AUserData).Free;
 end;
 
+type
+  TTopazGUIControlBinding = class(TTopazXHostCallback)
+  public
+    Element: PTopazUIElement;
+    User: TTopazXHostCallback;
+    destructor Destroy; override;
+  end;
+
+function CustomControlThunk(AEvent: PTopazUIEvent; AUserData: Pointer): Boolean; forward;
+
+destructor TTopazGUIControlBinding.Destroy;
+begin
+  if Assigned(User) then
+    UIHandlerRelease(User);
+  User := nil;
+  inherited Destroy;
+end;
+
 function GUIEvents_Handlers(AObj: TTopazXObject): PTopazUIEventHandlers; inline;
 begin
   Result := PTopazUIEventHandlers(PTopazXObject(AObj.Data)[0].Data);
@@ -1364,9 +1382,23 @@ function GUIEvents_Set(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectA
   var AResult: TTopazXObject): Boolean;
 var
   VM: TTopazXVirtualMachine absolute AVM;
+  Handlers: PTopazUIEventHandlers;
+  Idx: SizeInt;
+  Name: UnicodeString;
 begin
   Result := True;
-  GUIEvents_Handlers(AArguments[0])^.SetHandler(
+  Handlers := GUIEvents_Handlers(AArguments[0]);
+  Name := TopazLowerCase(UnicodeString(AArguments[1].Data));
+  Idx := Handlers^.IndexOf(Name);
+  if (Idx >= 0) and (Handlers^.Items[Idx].Proc = @CustomControlThunk) then begin
+    with TTopazGUIControlBinding(Handlers^.Items[Idx].UserData) do begin
+      if Assigned(User) then
+        UIHandlerRelease(User);
+      User := TTopazXHostCallback.Create(VM, AArguments[2], TTopazXObject(PTopazXObject(AArguments[0].Data)[1].Data));
+    end;
+    exit;
+  end;
+  Handlers^.SetHandler(
     TopazLowerCase(UnicodeString(AArguments[1].Data)), @UIHandlerThunk,
     TTopazXHostCallback.Create(VM, AArguments[2], TTopazXObject(PTopazXObject(AArguments[0].Data)[1].Data)),
     @UIHandlerRelease
@@ -2793,12 +2825,31 @@ begin
   ElRefresh(AEl, not (AEl^.Properties.Control in [ckListView, ckTreeView]));
 end;
 
+procedure ElSetCursor(AEl: PTopazUIElement; const AName: UnicodeString;
+  AImage: TTopazUIGraphic);
+begin
+  with AEl^.Properties do begin
+    {$ifdef Windows}
+    if CursorHandle <> 0 then
+      DestroyCursor(HCURSOR(CursorHandle));
+    {$endif}
+    CursorHandle := 0;
+    if AImage <> nil then
+      AImage.AddReference;
+    if CursorImage <> nil then
+      CursorImage.ReleaseReference;
+    CursorImage := AImage;
+    Cursor := TopazLowerCase(AName);
+  end;
+end;
+
 function ElPaintOnlyKey(const AKey: UnicodeString): Boolean;
 begin
   case AKey of
     'name', 'enabled', 'focusable', 'custompaint', 'checked', 'password',
     'value', 'min', 'max', 'step', 'placeholder', 'group', 'scrollbarcolor',
-    'zindex', 'opacity', 'background', 'bordercolor', 'gradient', 'color':
+    'zindex', 'opacity', 'background', 'bordercolor', 'gradient', 'color',
+    'cursor', 'cursorhotx', 'cursorhoty', 'draggable', 'dragdata':
       Result := True;
   else
     Result := False;
@@ -3099,6 +3150,21 @@ begin
         'enabled': if ObjBool(AVM, Obj, B) then begin AEl^.Properties.Enabled := B; NeedUpdate := True; end;
         'focusable': if ObjBool(AVM, Obj, B) then AEl^.Properties.Focusable := B;
         'custompaint': if ObjBool(AVM, Obj, B) then AEl^.Properties.CustomPaint := B;
+        'draggable': if ObjBool(AVM, Obj, B) then AEl^.Properties.Draggable := B;
+        'dragdata': if ObjStr(AVM, Obj, S) then AEl^.Properties.DragData := S;
+        'cursor':
+          if ObjStr(AVM, Obj, S) then ElSetCursor(AEl, S, nil)
+          else if Obj.TypData is TTopazGUIImageData then ElSetCursor(AEl, '', GUIImageOf(Obj));
+        'cursorhotx':
+          if ObjDbl(AVM, Obj, D) then begin
+            AEl^.Properties.CursorHotX := Round(D);
+            ElSetCursor(AEl, AEl^.Properties.Cursor, AEl^.Properties.CursorImage);
+          end;
+        'cursorhoty':
+          if ObjDbl(AVM, Obj, D) then begin
+            AEl^.Properties.CursorHotY := Round(D);
+            ElSetCursor(AEl, AEl^.Properties.Cursor, AEl^.Properties.CursorImage);
+          end;
         'checked': if ObjBool(AVM, Obj, B) then begin AEl^.Properties.Checked := B; NeedUpdate := True; end;
         'multiline': if ObjBool(AVM, Obj, B) then AEl^.Properties.Multiline := B;
         'password': if ObjBool(AVM, Obj, B) then AEl^.Properties.Password := B;
@@ -3398,6 +3464,7 @@ var
   El: PTopazUIElement;
 begin
   El := ElOf(AArguments[0]);
+  El^.Properties.FrameRequested := True;
   if Assigned(El^.Window) then
     El^.Window^.RequestAnimationFrame;
   Result := True;
@@ -3458,6 +3525,10 @@ begin
         AResult := TTopazXObject(AVM.CreateObjectBoolean(Visible));
       'scrollbars':
         AResult := TTopazXObject(AVM.CreateObjectBoolean(ScrollBars));
+      'scrollx':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(ScrollX));
+      'scrolly':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(ScrollY));
       'scrollbarwidth':
         case Style.Scrollbar.Width of
           swAuto: AResult := TTopazXObject(AVM.CreateObjectUnicode('auto'));
@@ -3485,6 +3556,9 @@ begin
             VM.GC.RemoveRoot(AResult);
           end;
         end;
+      'platform':
+        AResult := TTopazXObject(AVM.CreateObjectUnicode(
+          {$if defined(Windows)}'windows'{$elseif defined(Darwin)}'macos'{$else}'linux'{$endif}));
       'nativeborder':
         AResult := TTopazXObject(AVM.CreateObjectBoolean(NativeBorder));
       'enabled':
@@ -3522,6 +3596,22 @@ begin
       'height': begin
         ElFlushLayout(El);
         AResult := TTopazXObject(AVM.CreateObjectLongInteger(El^.Base.Box.Height));
+      end;
+      'absolutex': begin
+        ElFlushLayout(El);
+        AResult := TTopazXObject(AVM.CreateObjectDouble(El^.AbsoluteOrigin.X));
+      end;
+      'absolutey': begin
+        ElFlushLayout(El);
+        AResult := TTopazXObject(AVM.CreateObjectDouble(El^.AbsoluteOrigin.Y));
+      end;
+      'contentwidth': begin
+        ElFlushLayout(El);
+        AResult := TTopazXObject(AVM.CreateObjectDouble(ContentWidth));
+      end;
+      'contentheight': begin
+        ElFlushLayout(El);
+        AResult := TTopazXObject(AVM.CreateObjectDouble(ContentHeight));
       end;
     else
       raise ETopazRuntimeError.Create(recInvalidOperation, []);
@@ -4447,20 +4537,16 @@ end;
 
 { custom control }
 
-type
-  TTopazGUIControlBinding = class(TTopazXHostCallback)
-  public
-    Element: PTopazUIElement;
-  end;
-
 const
-  CUSTOM_CONTROL_BINDINGS: array[0..15] of array[0..1] of UnicodeString = (
+  CUSTOM_CONTROL_BINDINGS: array[0..21] of array[0..1] of UnicodeString = (
     ('paint', 'PAINT'), ('mousedown', 'MOUSEDOWN'), ('mouseup', 'MOUSEUP'),
     ('mousemove', 'MOUSEMOVE'), ('mouseenter', 'MOUSEENTER'),
     ('mouseleave', 'MOUSELEAVE'), ('click', 'CLICK'), ('dblclick', 'DBLCLICK'),
     ('wheel', 'WHEEL'), ('keydown', 'KEYDOWN'), ('keyup', 'KEYUP'),
     ('char', 'KEYPRESS'), ('focus', 'GOTFOCUS'), ('blur', 'LOSTFOCUS'),
-    ('resized', 'RESIZE'), ('animationframe', 'ANIMATIONFRAME')
+    ('resized', 'RESIZE'), ('animationframe', 'ANIMATIONFRAME'),
+    ('dragstart', 'DRAGSTART'), ('dragenter', 'DRAGENTER'), ('dragover', 'DRAGOVER'),
+    ('dragleave', 'DRAGLEAVE'), ('drop', 'DROP'), ('dragend', 'DRAGEND')
   );
 
 function CustomControlThunk(AEvent: PTopazUIEvent; AUserData: Pointer): Boolean;
@@ -4502,6 +4588,14 @@ begin
       Bind.Call([
         TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaX)),
         TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaY))], Handled);
+    uieDragStart, uieDragEnter, uieDragOver, uieDragLeave, uieDrop, uieDragEnd:
+      begin
+        Origin := Bind.Element^.AbsoluteOrigin;
+        Bind.Call([
+          TTopazXObject(VM.CreateObjectUnicode(AEvent^.Text)),
+          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.X - Origin.X))),
+          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.Y - Origin.Y)))], Handled);
+      end;
     uieKeyDown, uieKeyUp:
       Bind.Call([TTopazXObject(VM.CreateObjectLongInteger(AEvent^.KeyCode))], Handled);
     uieChar:
@@ -4514,6 +4608,9 @@ begin
     Bind.Call([], Handled);
   end;
 
+  if Assigned(Bind.User) then
+    UIHandlerThunk(AEvent, Bind.User);
+
   Result := Handled;
 end;
 
@@ -4524,7 +4621,7 @@ var
   Typ: TTopazXTypeComponent;
   El: PTopazUIElement;
   Bind: TTopazGUIControlBinding;
-  I, Id: SizeInt;
+  I, Id, Prev: SizeInt;
   Interactive: Boolean;
 begin
   Result := True;
@@ -4545,6 +4642,16 @@ begin
     Bind := TTopazGUIControlBinding.Create(VM, Typ.Methods[Id].OverloadsObject(VM), AArguments[0]);
     Bind.SelfObject := AArguments[0];
     Bind.Element := El;
+    Prev := El^.Base.Handlers.IndexOf(CUSTOM_CONTROL_BINDINGS[I][0]);
+    if Prev >= 0 then begin
+      if El^.Base.Handlers.Items[Prev].Proc = @CustomControlThunk then begin
+        Bind.User := TTopazGUIControlBinding(El^.Base.Handlers.Items[Prev].UserData).User;
+        TTopazGUIControlBinding(El^.Base.Handlers.Items[Prev].UserData).User := nil;
+      end else if El^.Base.Handlers.Items[Prev].Proc = @UIHandlerThunk then begin
+        Bind.User := TTopazXHostCallback(El^.Base.Handlers.Items[Prev].UserData);
+        El^.Base.Handlers.Items[Prev].Release := nil;
+      end;
+    end;
     El^.Base.Handlers.SetHandler(CUSTOM_CONTROL_BINDINGS[I][0], @CustomControlThunk, Bind, @UIHandlerRelease);
   end;
 

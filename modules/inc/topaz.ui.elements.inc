@@ -1411,7 +1411,8 @@ const
     'touch', 'gesture',
     'dblclick', 'wheel', 'keydown', 'keyup', 'char', 'focus', 'blur', 'change',
     'input', 'select', 'scroll', 'contextmenu', 'show', 'hide', 'beforepaint',
-    'afterpaint', 'nativemessage', 'drawitem', 'error', 'animationframe'
+    'afterpaint', 'nativemessage', 'drawitem', 'error', 'animationframe',
+    'dragstart', 'dragenter', 'dragover', 'dragleave', 'drop', 'dragend'
   );
 
   LISTBOX_ROW_HEIGHT = 22;
@@ -1681,6 +1682,13 @@ begin
   CustomPaint := False;
   NativeBorder := True;
   Text.Init;
+  Draggable := False;
+  DragData := '';
+  Cursor := '';
+  CursorImage := nil;
+  CursorHandle := 0;
+  CursorHotX := 0;
+  CursorHotY := 0;
   Container := False;
   Control := ckContainer;
   Kind := ekContainer;
@@ -1711,6 +1719,7 @@ begin
   {$ifdef windows}
   ScrollbarOverlay := nil;
   {$endif}
+  FrameRequested := False;
   ContentWidth := 0;
   ContentHeight := 0;
   Image := nil;
@@ -1739,6 +1748,15 @@ begin
   if Assigned(ContextMenu) then
     PTopazUIContextMenu(ContextMenu)^.ReleaseReference;
   ContextMenu := nil;
+  {$ifdef Windows}
+  if CursorHandle <> 0 then
+    DestroyCursor(HCURSOR(CursorHandle));
+  {$endif}
+  CursorHandle := 0;
+  if CursorImage <> nil then
+    CursorImage.ReleaseReference;
+  CursorImage := nil;
+  Cursor := '';
   if Assigned(ActionRelease) then
     ActionRelease(ActionData);
   ActionProc := nil;
@@ -1913,7 +1931,16 @@ begin
 end;
 
 procedure TTopazUIElement.AddChild(AChild: PTopazUIElement);
+var
+  I: SizeInt;
 begin
+  if not Assigned(AChild) or (AChild = @Self) then
+    exit;
+
+  for I := Low(Children) to High(Children) do
+    if Children[I] = AChild then
+      exit;
+
   AChild^.ParentType := eptElement;
   AChild^.ParentElement := @Self;
   Insert(AChild, Children, Length(Children));
@@ -2121,6 +2148,12 @@ begin
       Window^.HoverElement := nil;
     if Window^.PressedElement = @Self then
       Window^.PressedElement := nil;
+    if Window^.DragSource = @Self then begin
+      Window^.DragSource := nil;
+      Window^.DragActive := False;
+    end;
+    if Window^.DragTarget = @Self then
+      Window^.DragTarget := nil;
   end;
 
   if Base.Handle <> 0 then
@@ -3221,8 +3254,10 @@ begin
   E^.Properties.ContentHeight := ContentH + InsetV(E);
 
   with E^.Properties do begin
-    ScrollX := Math.Max(0, Math.Min(ScrollX, Math.Max(0, ContentWidth - BW)));
-    ScrollY := Math.Max(0, Math.Min(ScrollY, Math.Max(0, ContentHeight - BH)));
+    if ContentWidth - BW < 1 then ScrollX := 0
+    else ScrollX := Math.Max(0, Math.Min(ScrollX, ContentWidth - BW));
+    if ContentHeight - BH < 1 then ScrollY := 0
+    else ScrollY := Math.Max(0, Math.Min(ScrollY, ContentHeight - BH));
   end;
 
   E^.FLayoutValid := True;
@@ -3467,16 +3502,16 @@ begin
     ViewLength := H;
     ContentLength := E^.Properties.ContentHeight;
     Offset := E^.Properties.ScrollY;
-    if E^.Properties.ContentWidth > W then H := Math.Max(0, H - Size);
+    if E^.Properties.ContentWidth > W + 1 then H := Math.Max(0, H - Size);
     ATrack := TTopazUIRect.Bounds(Math.Max(0, W - Size), 0, Math.Min(Size, W), H);
   end else begin
     ViewLength := W;
     ContentLength := E^.Properties.ContentWidth;
     Offset := E^.Properties.ScrollX;
-    if E^.Properties.ContentHeight > H then W := Math.Max(0, W - Size);
+    if E^.Properties.ContentHeight > H + 1 then W := Math.Max(0, W - Size);
     ATrack := TTopazUIRect.Bounds(0, Math.Max(0, H - Size), W, Math.Min(Size, H));
   end;
-  if (ContentLength <= ViewLength) or (W <= 0) or (H <= 0) then exit;
+  if (ContentLength <= ViewLength + 1) or (W <= 0) or (H <= 0) then exit;
   ScrollbarGeometry(ATrack, AVertical, ContentLength, ViewLength, Offset, ATrack, AThumb);
   Result := True;
 end;
@@ -3649,9 +3684,22 @@ var
   Handled: Boolean;
   Brush: TTopazUIElementShapeBrush;
   ChildDirty, ChildBounds: TTopazUIRect;
+  PaintSelf: Boolean;
 begin
   if not Properties.Visible or (Properties.Style.Display = udNone) then
     exit;
+
+  // Self-painting is clipped to the element box (plus the 2px invalidation
+  // margin), so skip it when outside the damage; children may still overflow.
+  {$IFDEF Windows}
+  PaintSelf := (ADirty.Width > 0) and (ADirty.Height > 0) and
+    ADirty.Intersects(TTopazUIRect.Bounds(-2, -2, Base.Box.Width + 4,
+      Base.Box.Height + 4));
+  {$ELSE}
+  // AppKit dirty rects (layer-backed and custom-painted views) don't always
+  // match element coordinates, so always paint the element itself there.
+  PaintSelf := True;
+  {$ENDIF}
 
   Canvas := ACanvas;
   Canvas.Width := Base.Box.Width;
@@ -3671,8 +3719,8 @@ begin
     Base.Handlers.Fire('beforepaint', @Ev);
   end;
 
-  Handled := False;
-  if Base.Handlers.Has('paint') then begin
+  Handled := not PaintSelf;
+  if PaintSelf and Base.Handlers.Has('paint') then begin
     Ev := TTopazUIEvent.Create(uiePaint, @Self);
     Ev.DirtyRect := ADirty;
     Canvas.Save;
@@ -4088,6 +4136,12 @@ begin
   FocusedElement := nil;
   HoverElement := nil;
   PressedElement := nil;
+  DragSource := nil;
+  DragTarget := nil;
+  DragActive := False;
+  DragAccepted := False;
+  DragOriginX := 0;
+  DragOriginY := 0;
   ContextMenu := nil;
   MainMenu.Init(ASelf);
 end;
@@ -4245,7 +4299,8 @@ var
     Ev: TTopazUIEvent;
   begin
     if not Assigned(AElement) then exit;
-    if AElement^.Base.Handlers.Has('animationframe') then begin
+    if AElement^.Properties.FrameRequested and AElement^.Base.Handlers.Has('animationframe') then begin
+      AElement^.Properties.FrameRequested := False;
       Ev := TTopazUIEvent.Create(uieAnimationFrame, AElement);
       AElement^.Dispatch(@Ev);
     end;
@@ -4510,6 +4565,106 @@ begin
   FlushLayout;
   Hit := HitTestElements(AEvent^.LocalPosition.X, AEvent^.LocalPosition.Y);
 
+  if (AEvent^.&Type = uieMouseDown) and (AEvent^.MouseButtons and 1 <> 0) then begin
+    DragSource := nil;
+    DragActive := False;
+    Cur := Hit;
+    while Assigned(Cur) do begin
+      if Cur^.Properties.Draggable then begin
+        DragSource := Cur;
+        DragOriginX := AEvent^.LocalPosition.X;
+        DragOriginY := AEvent^.LocalPosition.Y;
+        break;
+      end;
+      if Cur^.ParentType = eptElement then Cur := Cur^.ParentElement else Cur := nil;
+    end;
+  end;
+
+  if Assigned(DragSource) then
+    case AEvent^.&Type of
+      uieMouseMove:
+        if AEvent^.MouseButtons and 1 <> 0 then begin
+          if not DragActive and
+            ((Math.Max(AEvent^.LocalPosition.X - DragOriginX, DragOriginX - AEvent^.LocalPosition.X) > 4) or
+             (Math.Max(AEvent^.LocalPosition.Y - DragOriginY, DragOriginY - AEvent^.LocalPosition.Y) > 4)) then begin
+            DragActive := True;
+            DragTarget := nil;
+            DragAccepted := False;
+            Ev := TTopazUIEvent.Create(uieDragStart, DragSource);
+            Ev.LocalPosition := AEvent^.LocalPosition;
+            Ev.Text := DragSource^.Properties.DragData;
+            DragSource^.Dispatch(@Ev);
+            if Assigned(PressedElement) then begin
+              PressedElement^.Properties.Pressed := False;
+              PressedElement^.Invalidate;
+              PressedElement := nil;
+            end;
+          end;
+          if DragActive then begin
+            Cur := Hit;
+            while Assigned(Cur) do begin
+              if Cur^.Base.Handlers.Has('drop') or Cur^.Base.Handlers.Has('dragover') then
+                break;
+              if Cur^.ParentType = eptElement then Cur := Cur^.ParentElement else Cur := nil;
+            end;
+            if Cur <> DragTarget then begin
+              if Assigned(DragTarget) then begin
+                Ev := TTopazUIEvent.Create(uieDragLeave, DragTarget);
+                Ev.LocalPosition := AEvent^.LocalPosition;
+                Ev.Text := DragSource^.Properties.DragData;
+                DragTarget^.Dispatch(@Ev);
+              end;
+              DragTarget := Cur;
+              if Assigned(DragTarget) then begin
+                Ev := TTopazUIEvent.Create(uieDragEnter, DragTarget);
+                Ev.LocalPosition := AEvent^.LocalPosition;
+                Ev.Text := DragSource^.Properties.DragData;
+                DragTarget^.Dispatch(@Ev);
+              end;
+            end;
+            DragAccepted := Assigned(DragTarget);
+            if Assigned(DragTarget) and DragTarget^.Base.Handlers.Has('dragover') then begin
+              Ev := TTopazUIEvent.Create(uieDragOver, DragTarget);
+              Ev.LocalPosition := AEvent^.LocalPosition;
+              Ev.Text := DragSource^.Properties.DragData;
+              DragAccepted := DragTarget^.Dispatch(@Ev);
+            end;
+            exit(True);
+          end;
+        end;
+      uieMouseUp: begin
+        if DragActive then begin
+          if Assigned(DragTarget) then begin
+            Ev := TTopazUIEvent.Create(uieDragLeave, DragTarget);
+            Ev.LocalPosition := AEvent^.LocalPosition;
+            Ev.Text := DragSource^.Properties.DragData;
+            DragTarget^.Dispatch(@Ev);
+            if DragAccepted then begin
+              Ev := TTopazUIEvent.Create(uieDrop, DragTarget);
+              Ev.LocalPosition := AEvent^.LocalPosition;
+              Ev.Text := DragSource^.Properties.DragData;
+              DragTarget^.Dispatch(@Ev);
+            end;
+          end;
+          Ev := TTopazUIEvent.Create(uieDragEnd, DragSource);
+          Ev.LocalPosition := AEvent^.LocalPosition;
+          Ev.Text := DragSource^.Properties.DragData;
+          DragSource^.Dispatch(@Ev);
+          DragSource := nil;
+          DragTarget := nil;
+          DragActive := False;
+          DragAccepted := False;
+          if Assigned(PressedElement) then begin
+            PressedElement^.Properties.Pressed := False;
+            PressedElement^.Invalidate;
+            PressedElement := nil;
+          end;
+          exit(True);
+        end;
+        DragSource := nil;
+      end;
+    end;
+
   if Assigned(PressedElement) and (PressedElement^.Properties.ScrollDragAxis <> 0) then
     case AEvent^.&Type of
       uieMouseMove: begin
@@ -4621,6 +4776,10 @@ begin
 
       if Assigned(Hit) then
         Result := Hit^.Dispatch(AEvent);
+
+      if Assigned(PressedElement) and (PressedElement <> Hit) and
+        (AEvent^.MouseButtons and 1 <> 0) then
+        PressedElement^.Dispatch(AEvent);
     end;
 
     uieMouseDown:
@@ -4651,6 +4810,9 @@ begin
         Old^.Properties.Pressed := False;
         Old^.Invalidate;
       end;
+
+      if Assigned(Old) and (Old <> Hit) then
+        Old^.Dispatch(AEvent);
 
       if Assigned(Hit) then begin
         Result := Hit^.Dispatch(AEvent);

@@ -1501,9 +1501,9 @@ begin
   UnicodeString(AResult) := FloatToStr(PCurrency(AParams[1])^, TopazConvertFormatSettings) + UnicodeString(AParams[0]);
 end;
 
-procedure CHRPlusCHR_ASTR(AParams: array of Pointer; var AResult: Pointer);
+procedure CHRPlusCHR_USTR(AParams: array of Pointer; var AResult: Pointer);
 begin
-  AnsiString(AResult) := PChar(AParams[0])^ + PChar(AParams[1])^;
+  UnicodeString(AResult) := UnicodeString(PChar(AParams[0])^) + UnicodeString(PChar(AParams[1])^);
 end;
 
 procedure CHRPlusWCHR_WSTR(AParams: array of Pointer; var AResult: Pointer);
@@ -7517,7 +7517,7 @@ begin
   Add(@RSTRPlusC_RSTR, stkPlus, okRawByteString, okCurrency, okRawByteString);
   Add(@CPlusUSTR_USTR, stkPlus, okCurrency, okUnicodeString, okUnicodeString);
   Add(@USTRPlusC_USTR, stkPlus, okUnicodeString, okCurrency, okUnicodeString);
-  Add(@CHRPlusCHR_ASTR, stkPlus, okChar, okChar, okAnsiString);
+  Add(@CHRPlusCHR_USTR, stkPlus, okChar, okChar, okUnicodeString);
   Add(@CHRPlusWCHR_WSTR, stkPlus, okChar, okWideChar, okWideString);
   Add(@WCHRPlusCHR_WSTR, stkPlus, okWideChar, okChar, okWideString);
   Add(@CHRPlusASTR_ASTR, stkPlus, okChar, okAnsiString, okAnsiString);

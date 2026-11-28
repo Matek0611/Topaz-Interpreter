@@ -1,6 +1,7 @@
 use Core.GUI(Window, Panel, Canvas, Graphic, Application as App);
 use Core.Diagnostics(AssertTrue);
 use Crystal.Ribbon(Ribbon, RibbonItem, RibbonPopupWindow);
+use Crystal.Themes(RibbonTheme);
 
 App.Events['error'] := ^@VarArgs function(): Boolean;
   var Details := VarArgs[1];
@@ -8,12 +9,22 @@ App.Events['error'] := ^@VarArgs function(): Boolean;
   Result := false;
 end;
 
+// Icons are remembered so the light/dark switch can recolor their strokes.
+var IconGraphics: array of Graphic;
+var IconShapes: array of String;
+var IconInk := '#202020';
+
+function SvgText(AShape: String): String;
+  Result := '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" ' +
+    'viewBox="0 0 24 24" fill="none" stroke="' + IconInk + '" stroke-width="1.5" ' +
+    'stroke-linecap="round" stroke-linejoin="round">' + AShape + '</svg>';
+end;
+
 function SvgIcon(AShape: String): Graphic;
   Result := Graphic();
-  Result.LoadFromText(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" ' +
-    'viewBox="0 0 24 24" fill="none" stroke="#202020" stroke-width="1.5" ' +
-    'stroke-linecap="round" stroke-linejoin="round">' + AShape + '</svg>');
+  Result.LoadFromText(SvgText(AShape));
+  IconGraphics.Add(Result);
+  IconShapes.Add(AShape);
 end;
 
 var W := Window();
@@ -112,14 +123,13 @@ var Examples := RibbonPopupWindow();
 Examples.AddItem(RibbonItem.NewLabel('Elementy wstążki'));
 var ZoomMode := RibbonItem.NewComboBox('Dopasuj do okna');
 ZoomMode.Options := ['Dopasuj do okna', '100%', '200%'];
-ZoomMode.Editable := true;
+// Read-only list of choices: drawn as a dropdown, not a text field.
+ZoomMode.Editable := false;
 ZoomMode.OnChange := DemoCommand;
 Examples.AddItem(ZoomMode);
 var LightMode := RibbonItem.NewRadioButton('Jasny motyw', true);
-LightMode.OnChange := DemoCommand;
 Examples.AddItem(LightMode);
 var DarkMode := RibbonItem.NewRadioButton('Ciemny motyw');
-DarkMode.OnChange := DemoCommand;
 Examples.AddItem(DarkMode);
 var SearchBox := RibbonItem.NewTextBox('Szukaj');
 SearchBox.OnChange := DemoCommand;
@@ -373,8 +383,8 @@ function AddIconDropDown(AGroup: auto, AHint: String, AShape: String): RibbonIte
   Result.AttachPopup(DropMenu);
 end;
 
-var ReviewPage := R.AddPage('Układ mbfdfdbmfds jdffd gfd');
-ReviewPage.Accent := $2F80D1FF;
+var ReviewPage := R.AddPage('Układ');
+//ReviewPage.Accent := $2F80D1FF;
 
 var ClipboardGroup := ReviewPage.AddGroup('Schowek');
 var PasteItem := ClipboardGroup.AddLargeButton('');
@@ -477,6 +487,279 @@ EditingGroup.AddLargeButton('Zaznacz wszystko').SetGraphic(SvgIcon(
 EditingGroup.AddLargeButton('Znajdź i zamień').SetGraphic(SvgIcon(
   '<circle cx="11" cy="10" r="5"/><path d="M15 14l5 5"/>'));
 
+function AddMathGallery(AMenu: RibbonPopupWindow, ATitle: String,
+  ASamples: array of String, ANames: array of String,
+  (ACellW, ACellH, AColumns): Integer, ASize: Double): RibbonItem;
+  AMenu.AddItem(RibbonItem.NewLabel(ATitle));
+  Result := RibbonItem.NewGallery(ATitle);
+  Result.Options := ANames;
+  Result.GalleryTips := ANames;
+  Result.GallerySamples := ASamples;
+  Result.GallerySampleSizes := [];
+  var SampleIndex := 0;
+  while SampleIndex < ASamples.Size() do begin
+    Result.GallerySampleSizes.Add(ASize);
+    SampleIndex += 1;
+  end;
+  var Rows := (Integer(ASamples.Size()) + AColumns - 1) div AColumns;
+  Result.GalleryCentered := true;
+  Result.GalleryZoom := true;
+  Result.GalleryHideCaptions := true;
+  Result.GalleryCellWidth := ACellW;
+  Result.GalleryCellHeight := ACellH;
+  Result.GalleryRows := Rows;
+  Result.GalleryWidth := AColumns * ACellW + 8;
+  Result.GalleryFitHeight := Rows * ACellH + 2;
+  Result.SelectedIndex := -1;
+  Result.OnChange := DemoCommand;
+  AMenu.AddItem(Result);
+end;
+
+function AddStructure(AGroup: auto, (ACaption, AIcon): String, ASize: Double,
+  AWidth: Double): RibbonPopupWindow;
+  var Item := AGroup.AddLargeButton(ACaption);
+  Item.Icon := AIcon;
+  Item.IconSize := ASize;
+  Item.MenuOnly := true;
+  if AWidth > 0 then Item.PreferredWidth := AWidth;
+  Result := RibbonPopupWindow();
+  Item.AttachPopup(Result);
+end;
+
+var EquationPage := R.AddPage('Równanie');
+
+var EquationTools := EquationPage.AddGroup('Narzędzia');
+var EquationItem := EquationTools.AddLargeButton('Równanie');
+EquationItem.Icon := 'π';
+EquationItem.IconSize := 30;
+EquationItem.SplitDropDown := true;
+EquationItem.OnClick := DemoCommand;
+var EquationMenu := RibbonPopupWindow();
+var BuiltIn := AddMathGallery(EquationMenu, 'Wbudowane',
+  ['A = πr²',
+   '(x + a)ⁿ = ∑ₖ₌₀ⁿ (ⁿₖ) xᵏ aⁿ⁻ᵏ',
+   '(1 + x)ⁿ = 1 + nx/1! + n(n − 1)x²/2! + …',
+   'f(x) = a₀ + ∑ₙ₌₁^∞ (aₙ cos nπx/L + bₙ sin nπx/L)',
+   'a² + b² = c²',
+   'x = (−b ± √(b² − 4ac)) / 2a',
+   'eˣ = 1 + x/1! + x²/2! + x³/3! + …',
+   'sin α ± sin β = 2 sin ½(α ± β) cos ½(α ∓ β)'],
+  ['Pole koła', 'Dwumian Newtona', 'Rozwinięcie sumy', 'Szereg Fouriera',
+   'Twierdzenie Pitagorasa', 'Wzór kwadratowy', 'Szereg Taylora', 'Tożsamość trygonometryczna'],
+  340, 54, 1, 13);
+BuiltIn.GalleryCentered := false;
+BuiltIn.GalleryHideCaptions := false;
+EquationMenu.AddItem(RibbonItem.NewSeparator());
+AddMenuItem(EquationMenu, 'Więcej równań z witryny Office.com', '');
+AddMenuItem(EquationMenu, 'Wstaw nowe równanie', 'Alt+=').Icon := 'π';
+AddMenuItem(EquationMenu, 'Zapisz zaznaczenie w galerii równań...', '');
+EquationItem.AttachPopup(EquationMenu);
+var InkEquation := EquationTools.AddLargeButton('Równanie odręczne');
+InkEquation.PreferredWidth := 64;
+InkEquation.OnClick := DemoCommand;
+InkEquation.SetGraphic(SvgIcon(
+  '<rect x="3" y="4" width="16" height="14" rx="1.5"/>' +
+  '<path stroke="#0078d4" d="M6 13c1-3 2-5 3-2s2 2 3-1 2-2 3 1"/>' +
+  '<path fill="#e8555a" stroke="#b33" d="M15 21l6-9 1.5 1-6 9-2 .5z"/>'));
+
+var Conversions := EquationPage.AddGroup('Konwersje');
+Conversions.RowsPerColumn := 3;
+Conversions.OnMore := DemoCommand;
+var UnicodeItem := Conversions.AddButton('Unicode');
+UnicodeItem.Icon := '/';
+UnicodeItem.ShowCaption := true;
+UnicodeItem.PreferredWidth := 92;
+UnicodeItem.Checked := true;
+var LatexItem := Conversions.AddButton('LaTeX');
+LatexItem.Icon := '{}';
+LatexItem.ShowCaption := true;
+LatexItem.PreferredWidth := 92;
+UnicodeItem.OnClick := ^function();
+  UnicodeItem.Checked := true;
+  LatexItem.Checked := false;
+end;
+LatexItem.OnClick := ^function();
+  UnicodeItem.Checked := false;
+  LatexItem.Checked := true;
+end;
+var PlainText := Conversions.AddButton('Tekst');
+PlainText.Icon := 'ab';
+PlainText.ShowCaption := true;
+PlainText.PreferredWidth := 92;
+PlainText.OnClick := DemoCommand;
+var ConvertItem := Conversions.AddLargeButton('Konwertuj');
+ConvertItem.Icon := 'eˣ';
+ConvertItem.IconSize := 26;
+ConvertItem.MenuOnly := true;
+ConvertItem.PreferredWidth := 60;
+var ConvertMenu := RibbonPopupWindow();
+AddMenuItem(ConvertMenu, 'Bieżące — profesjonalny', '');
+AddMenuItem(ConvertMenu, 'Bieżące — liniowy', '');
+ConvertMenu.AddItem(RibbonItem.NewSeparator());
+AddMenuItem(ConvertMenu, 'Wszystkie — profesjonalny', '');
+AddMenuItem(ConvertMenu, 'Wszystkie — liniowy', '');
+ConvertMenu.AddItem(RibbonItem.NewSeparator());
+AddMenuItem(ConvertMenu, 'Zmień na tekst matematyczny', '');
+ConvertItem.AttachPopup(ConvertMenu);
+
+var SymbolsGroup := EquationPage.AddGroup('Symbole');
+var Symbols := SymbolsGroup.Add(RibbonItem.NewGallery('Symbole'));
+Symbols.Options := ['±', '∞', '=', '≠', '~', '×', '÷', '!', '∝', '<', '≪', '>', '≫',
+  '≤', '≥', '∓', '≅', '≈', '≡', '∀', '∁', '∂', '√', '∛', '∜', '∪', '∩', '∅',
+  '%', '°', '℉', '℃', '∆', '∇', '∃', '∄', '∈', '∋', '←', '↑', '→', '↓', '↔',
+  '∴', '+', '−', '¬', 'α', 'β', 'γ', 'δ', 'ε', 'θ', 'λ', 'μ', 'π', 'ρ', 'σ',
+  'τ', 'φ', 'ω', '∗', '∙', '⋮', '⋯', '⋰', '⋱', 'ℵ', 'ℶ', '∎'];
+Symbols.GalleryTips := ['Plus minus', 'Nieskończoność', 'Równa się', 'Nie równa się',
+  'Tylda', 'Razy', 'Dzielenie', 'Silnia', 'Proporcjonalne do', 'Mniejsze niż',
+  'Znacznie mniejsze niż', 'Większe niż', 'Znacznie większe niż',
+  'Mniejsze lub równe', 'Większe lub równe', 'Minus plus', 'Przystające do',
+  'W przybliżeniu równe', 'Tożsame z', 'Dla wszystkich', 'Dopełnienie',
+  'Różniczka cząstkowa', 'Pierwiastek kwadratowy', 'Pierwiastek sześcienny',
+  'Pierwiastek czwartego stopnia', 'Suma zbiorów', 'Część wspólna', 'Zbiór pusty',
+  'Procent', 'Stopień', 'Stopnie Fahrenheita', 'Stopnie Celsjusza', 'Przyrost',
+  'Nabla', 'Istnieje', 'Nie istnieje', 'Należy do', 'Zawiera jako element',
+  'Strzałka w lewo', 'Strzałka w górę', 'Strzałka w prawo', 'Strzałka w dół',
+  'Strzałka w obie strony', 'Zatem', 'Plus', 'Minus', 'Negacja', 'Alfa', 'Beta',
+  'Gamma', 'Delta', 'Epsilon', 'Theta', 'Lambda', 'Mi', 'Pi', 'Rho', 'Sigma',
+  'Tau', 'Phi', 'Omega', 'Operator gwiazdki', 'Operator punktora',
+  'Wielokropek pionowy', 'Wielokropek w linii środkowej',
+  'Wielokropek ukośny w prawo w górę', 'Wielokropek ukośny w prawo w dół',
+  'Alef', 'Bet', 'Koniec dowodu'];
+Symbols.GalleryCellWidth := 28;
+Symbols.GalleryCellHeight := 30;
+Symbols.GalleryRows := 2;
+Symbols.GalleryWidth := 18 * 28 + 28;
+Symbols.GalleryTextSize := 13;
+Symbols.GalleryZoom := true;
+Symbols.SelectedIndex := -1;
+Symbols.OnChange := DemoCommand;
+
+var Structures := EquationPage.AddGroup('Struktury');
+
+var FractionMenu := AddStructure(Structures, 'Ułamek', 'x⁄y', 24, 0);
+AddMathGallery(FractionMenu, 'Ułamek',
+  ['⬚⁄⬚', '⬚/⬚', 'dy⁄dx', 'Δy⁄Δx', '∂y⁄∂x', 'δy⁄δx', 'π⁄2', '¹⁄₂'],
+  ['Ułamek ukośny', 'Ułamek liniowy', 'Pochodna', 'Iloraz różnicowy',
+   'Pochodna cząstkowa', 'Wariacja', 'Pi przez 2', 'Jedna druga'],
+  60, 52, 4, 18);
+
+var ScriptMenu := AddStructure(Structures, 'Indeks', 'eˣ', 28, 0);
+AddMathGallery(ScriptMenu, 'Indeksy górne i dolne',
+  ['⬚⬚', 'x⬚', 'xᵢ', 'xᵢ²', 'ⁿₖx', 'eˣ', 'x²', 'x̄ₙ'],
+  ['Indeks górny', 'Indeks dolny', 'Indeks dolny i', 'Indeks dolny i górny',
+   'Indeks lewy', 'Funkcja wykładnicza', 'Kwadrat', 'Średnia z indeksem'],
+  60, 52, 4, 18);
+
+var RadicalMenu := AddStructure(Structures, 'Pierwiastek', 'ⁿ√x', 22, 64);
+AddMathGallery(RadicalMenu, 'Pierwiastki',
+  ['√⬚', 'ⁿ√⬚', '∛⬚', '∜⬚', '√(a² + b²)', '(−b ± √(b² − 4ac))/2a'],
+  ['Pierwiastek kwadratowy', 'Pierwiastek n-tego stopnia', 'Pierwiastek sześcienny',
+   'Pierwiastek czwartego stopnia', 'Przeciwprostokątna', 'Wzór kwadratowy'],
+  92, 52, 3, 16);
+
+var IntegralMenu := AddStructure(Structures, 'Całka', '∫ˣ₋ₓ', 22, 0);
+AddMathGallery(IntegralMenu, 'Całki',
+  ['∫', '∫ₐᵇ', '∬', '∬ₐᵇ', '∭', '∭ₐᵇ'],
+  ['Całka', 'Całka oznaczona', 'Całka podwójna', 'Całka podwójna oznaczona',
+   'Całka potrójna', 'Całka potrójna oznaczona'],
+  60, 52, 3, 22);
+AddMathGallery(IntegralMenu, 'Całki krzywoliniowe',
+  ['∮', '∮ₐᵇ', '∯', '∯ₐᵇ', '∰', '∰ₐᵇ'],
+  ['Całka krzywoliniowa', 'Całka krzywoliniowa oznaczona', 'Całka powierzchniowa',
+   'Całka powierzchniowa oznaczona', 'Całka objętościowa', 'Całka objętościowa oznaczona'],
+  60, 52, 3, 22);
+AddMathGallery(IntegralMenu, 'Różniczki',
+  ['dx', 'dy', 'dθ'],
+  ['Różniczka x', 'Różniczka y', 'Różniczka theta'],
+  60, 44, 3, 18);
+
+var OperatorMenu := AddStructure(Structures, 'Duży operator', '∑', 28, 56);
+AddMathGallery(OperatorMenu, 'Sumy',
+  ['∑', '∑ᵢ₌₀ⁿ', '∑ᵢ', '∑ₖ(ⁿₖ)'],
+  ['Suma', 'Suma z granicami', 'Suma z indeksem', 'Suma dwumianowa'],
+  60, 52, 4, 22);
+AddMathGallery(OperatorMenu, 'Iloczyny i koiloczyny',
+  ['∏', '∏ᵢ₌₀ⁿ', '∐', '∐ᵢ₌₀ⁿ'],
+  ['Iloczyn', 'Iloczyn z granicami', 'Koiloczyn', 'Koiloczyn z granicami'],
+  60, 52, 4, 22);
+AddMathGallery(OperatorMenu, 'Sumy i iloczyny zbiorów',
+  ['⋃', '⋂', '⋁', '⋀'],
+  ['Suma zbiorów', 'Iloczyn zbiorów', 'Alternatywa', 'Koniunkcja'],
+  60, 52, 4, 22);
+
+var BracketMenu := AddStructure(Structures, 'Nawias', '{()}', 18, 0);
+AddMathGallery(BracketMenu, 'Nawiasy',
+  ['(⬚)', '[⬚]', '{⬚}', '⟨⬚⟩', '⌊⬚⌋', '⌈⬚⌉', '|⬚|', '‖⬚‖', '⟦⬚⟧', '[⬚[', ']⬚]', ']⬚['],
+  ['Nawiasy okrągłe', 'Nawiasy kwadratowe', 'Nawiasy klamrowe', 'Nawiasy ostre',
+   'Podłoga', 'Sufit', 'Wartość bezwzględna', 'Norma', 'Podwójne nawiasy kwadratowe',
+   'Przedział prawostronnie otwarty', 'Przedział lewostronnie otwarty', 'Przedział otwarty'],
+  56, 44, 6, 17);
+AddMathGallery(BracketMenu, 'Przypadki i stosy',
+  ['{⬚ ⋮ ⬚', '|x| = {x, −x}', '(ⁿₖ)', '⟨ⁿₖ⟩'],
+  ['Przypadki', 'Wartość bezwzględna w przypadkach', 'Symbol Newtona', 'Symbol Newtona w nawiasach ostrych'],
+  84, 52, 4, 15);
+
+var FunctionMenu := AddStructure(Structures, 'Funkcja', 'sinθ', 17, 0);
+AddMathGallery(FunctionMenu, 'Funkcje trygonometryczne',
+  ['sin', 'cos', 'tan', 'csc', 'sec', 'cot'],
+  ['Sinus', 'Cosinus', 'Tangens', 'Cosecans', 'Secans', 'Cotangens'],
+  56, 44, 6, 16);
+AddMathGallery(FunctionMenu, 'Funkcje odwrotne',
+  ['sin⁻¹', 'cos⁻¹', 'tan⁻¹', 'csc⁻¹', 'sec⁻¹', 'cot⁻¹'],
+  ['Arcus sinus', 'Arcus cosinus', 'Arcus tangens', 'Arcus cosecans', 'Arcus secans', 'Arcus cotangens'],
+  56, 44, 6, 16);
+AddMathGallery(FunctionMenu, 'Funkcje hiperboliczne',
+  ['sinh', 'cosh', 'tanh', 'csch', 'sech', 'coth'],
+  ['Sinus hiperboliczny', 'Cosinus hiperboliczny', 'Tangens hiperboliczny',
+   'Cosecans hiperboliczny', 'Secans hiperboliczny', 'Cotangens hiperboliczny'],
+  56, 44, 6, 16);
+
+var AccentMenu := AddStructure(Structures, 'Akcent', 'ä', 28, 0);
+AddMathGallery(AccentMenu, 'Akcenty',
+  ['ȧ', 'ä', 'a⃛', 'â', 'ǎ', 'á', 'à', 'ă', 'ã', 'ā', 'a⃗', 'a⃖', 'a⃡', 'a̲', 'a̿', 'a̅'],
+  ['Kropka', 'Dwie kropki', 'Trzy kropki', 'Daszek', 'Haczyk', 'Akcent ostry',
+   'Akcent słaby', 'Łuk', 'Tylda', 'Kreska', 'Strzałka w prawo', 'Strzałka w lewo',
+   'Strzałka w obie strony', 'Podkreślenie', 'Podwójna kreska dolna', 'Nadkreślenie'],
+  48, 44, 8, 20);
+
+var LimitMenu := AddStructure(Structures, 'Granica i logarytm', 'lim', 19, 66);
+AddMathGallery(LimitMenu, 'Funkcje',
+  ['log⬚', 'logₐ⬚', 'ln', 'lim⬚', 'min⬚', 'max⬚'],
+  ['Logarytm', 'Logarytm o podstawie', 'Logarytm naturalny', 'Granica', 'Minimum', 'Maksimum'],
+  64, 48, 6, 16);
+AddMathGallery(LimitMenu, 'Często używane',
+  ['limₙ→∞(1 + 1⁄n)ⁿ', 'max₀≤ₓ≤₁ xe⁻ˣ²'],
+  ['Granica liczby e', 'Maksimum na przedziale'],
+  150, 52, 2, 14);
+
+var EqOperatorMenu := AddStructure(Structures, 'Operator', 'Δ̲', 26, 0);
+AddMathGallery(EqOperatorMenu, 'Operatory podstawowe',
+  ['≔', '==', '+=', '−=', '≝', '≞', '≜'],
+  ['Dwukropek równa się', 'Równa się równa się', 'Plus równa się',
+   'Minus równa się', 'Równe z definicji', 'Mierzone przez', 'Delta równa się'],
+  48, 44, 7, 18);
+AddMathGallery(EqOperatorMenu, 'Strzałki',
+  ['←', '→', '↔', '⟸', '⟹', '⟺', '↦'],
+  ['Strzałka w lewo', 'Strzałka w prawo', 'Strzałka w obie strony',
+   'Podwójna strzałka w lewo', 'Podwójna strzałka w prawo',
+   'Podwójna strzałka w obie strony', 'Odwzorowanie'],
+  48, 44, 7, 18);
+
+var MatrixMenu := AddStructure(Structures, 'Macierz', '[⋱]', 22, 0);
+AddMathGallery(MatrixMenu, 'Macierze puste',
+  ['⬚ ⬚', '⬚ ⬚ ⬚', '⬚⋮⬚', '⬚ ⬚⋮⬚ ⬚'],
+  ['Macierz 1×2', 'Macierz 1×3', 'Macierz 2×1', 'Macierz 2×2'],
+  60, 52, 4, 16);
+AddMathGallery(MatrixMenu, 'Kropki',
+  ['⋯', '…', '⋮', '⋰', '⋱'],
+  ['Kropki w linii środkowej', 'Kropki u dołu', 'Kropki pionowe',
+   'Kropki ukośne w górę', 'Kropki ukośne w dół'],
+  48, 44, 5, 20);
+AddMathGallery(MatrixMenu, 'Macierze jednostkowe',
+  ['[1 0; 0 1]', '[1 0 0; 0 1 0; 0 0 1]'],
+  ['Macierz jednostkowa 2×2', 'Macierz jednostkowa 3×3'],
+  120, 52, 2, 14);
+
 var CanvasArea := Panel();
 CanvasArea.Update(#['Width': '100%', 'FlexGrow': 1,
   'Display': 'flex', 'AlignItems': 'center', 'JustifyContent': 'center',
@@ -485,6 +768,33 @@ var DrawingPage := Panel();
 DrawingPage.Update(#['Width': 920, 'Height': 390, 'Background': $FFFFFFFF,
   'BorderWidth': 1, 'BorderColor': $B9C2CCFF]);
 CanvasArea.AddChild(DrawingPage);
+
+// Light / dark mode switch (Examples menu radio buttons).
+function ApplyTheme(ADark: Boolean);
+  var T := RibbonTheme();
+  if ADark then T.Dark();
+  if ADark then IconInk := '#E8E8E8' else IconInk := '#202020';
+  var I := 0;
+  while I < IconGraphics.Size() do begin
+    IconGraphics[I].LoadFromText(SvgText(IconShapes[I]));
+    I += 1;
+  end;
+  R.Theme := T;
+  W.Effects := #['Blur': true, 'Dark': ADark];
+  if ADark then begin
+    CanvasArea.Update(#['Background': $1C1F24FF]);
+    DrawingPage.Update(#['Background': $2A2D33FF, 'BorderColor': $4A4F57FF]);
+  end else begin
+    CanvasArea.Update(#['Background': $DDE2E8FF]);
+    DrawingPage.Update(#['Background': $FFFFFFFF, 'BorderColor': $B9C2CCFF]);
+  end;
+end;
+
+var ThemeChanged := ^function();
+  ApplyTheme(DarkMode.Checked);
+end;
+LightMode.OnChange := ThemeChanged;
+DarkMode.OnChange := ThemeChanged;
 
 Root.AddChild(R);
 Root.AddChild(CanvasArea);

@@ -8,7 +8,8 @@
 
 unit Topaz.ByteCode.GC;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}
+{$goto on}{$H+}
 {$modeswitch advancedrecords}
 {$optimization orderfields on}
 {$align 1}
@@ -56,6 +57,10 @@ type
     FIsTracked: Boolean;
     FIsRoot: Boolean;
     FGCMeta: Byte;
+    // Number of child slots (in collector-owned parents) referencing this object.
+    // Zero lets DetachObjectFromParents skip the full heap scan.
+    FParentRefs: SizeInt;
+    procedure ReleaseChildRefs;
   public
     constructor Create; virtual;
     destructor Destroy; override;
@@ -70,6 +75,7 @@ type
     procedure RemoveChild(AChild: TTopazXManagedObject);
     procedure PopChild;
     procedure ClearChildren;
+    procedure SetChildSlot(AID: SizeInt; AChild: TTopazXManagedObject);
     function GetChild(AID: SizeInt): TTopazXManagedObject;
 
     function LiteralHash: UInt32; virtual;
@@ -180,6 +186,8 @@ begin
 end;
 
 procedure TTopazXManagedObject.SetCollector(AValue: TTopazXGarbageCollector);
+label
+  Done;
 var
   OldCollector, FirstCollector, SecondCollector: TTopazXGarbageCollector;
   WasRoot: Boolean;
@@ -215,7 +223,7 @@ begin
     SecondCollector.FCS.Enter;
   try
     if FCollector <> OldCollector then
-      exit;
+      goto Done;
 
     WasRoot := FIsRoot;
     if Assigned(OldCollector) then
@@ -225,14 +233,17 @@ begin
 
     if Assigned(FCollector) then begin
       FCollector.Track(Self);
+
       if WasRoot then
         FCollector.AddRoot(Self);
+
       if FChildrenCount > 0 then begin
         SetLength(VisitedObjects, 0);
         SetLength(PendingObjects, 1);
         PendingObjects[0] := Self;
         PendingCount := 1;
         PendingIndex := 0;
+
         while PendingIndex < PendingCount do begin
           CurrentObject := PendingObjects[PendingIndex];
           Inc(PendingIndex);
@@ -297,6 +308,8 @@ begin
         end;
       end;
     end;
+
+    Done:
   finally
     if Assigned(SecondCollector) then
       SecondCollector.FCS.Leave;
@@ -306,6 +319,8 @@ begin
 end;
 
 procedure TTopazXManagedObject.SetIsLiteral(AValue: ByteBool);
+label
+  Done;
 var
   GC: TTopazXGarbageCollector;
 begin
@@ -317,7 +332,7 @@ begin
     GC.FCS.Enter;
   try
     if IsLiteral = AValue then
-      exit;
+      goto Done;
 
     if Assigned(GC) then
       GC.Untrack(Self);
@@ -326,6 +341,8 @@ begin
 
     if Assigned(GC) then
       GC.Track(Self);
+
+    Done:
   finally
     if Assigned(GC) then
       GC.FCS.Leave;
@@ -374,6 +391,7 @@ begin
     try
       GC.DetachObjectFromParents(Self);
       GC.Untrack(Self);
+      ReleaseChildRefs;
       FCollector := nil;
     finally
       GC.FCS.Leave;
@@ -444,6 +462,7 @@ begin
 
     FChildren[FChildrenCount] := AChild;
     Inc(FChildrenCount);
+    Inc(AChild.FParentRefs);
 
     if Assigned(GC) and
        (FMarkState = gmsReachableAndScanned) and
@@ -456,6 +475,8 @@ begin
 end;
 
 procedure TTopazXManagedObject.RemoveChild(AChild: TTopazXManagedObject);
+label
+  Done;
 var
   GC: TTopazXGarbageCollector;
   i: SizeInt;
@@ -463,16 +484,21 @@ begin
   GC := FCollector;
   if Assigned(GC) then
     GC.FCS.Enter;
+
   try
-    for i := 0 to FChildrenCount - 1 do begin
+    for i := FChildrenCount - 1 downto 0 do begin
       if FChildren[i] = AChild then begin
+        if Assigned(GC) and (AChild.FParentRefs > 0) then
+          Dec(AChild.FParentRefs);
         if i < FChildrenCount - 1 then
           FChildren[i] := FChildren[FChildrenCount - 1];
         Dec(FChildrenCount);
         FChildren[FChildrenCount] := nil;
-        exit;
+        goto Done;
       end;
     end;
+
+    Done:
   finally
     if Assigned(GC) then
       GC.FCS.Leave;
@@ -486,9 +512,13 @@ begin
   GC := FCollector;
   if Assigned(GC) then
     GC.FCS.Enter;
+
   try
     if FChildrenCount > 0 then begin
       Dec(FChildrenCount);
+      if Assigned(GC) and Assigned(FChildren[FChildrenCount]) and
+        (FChildren[FChildrenCount].FParentRefs > 0) then
+        Dec(FChildren[FChildrenCount].FParentRefs);
       FChildren[FChildrenCount] := nil;
     end;
   finally
@@ -504,7 +534,9 @@ begin
   GC := FCollector;
   if Assigned(GC) then
     GC.FCS.Enter;
+
   try
+    if Assigned(GC) then ReleaseChildRefs;
     SetLength(FChildren, 0);
     FChildrenCapacity := 0;
     FChildrenCount := 0;
@@ -514,7 +546,21 @@ begin
   end;
 end;
 
+procedure TTopazXManagedObject.SetChildSlot(AID: SizeInt;
+  AChild: TTopazXManagedObject);
+begin
+  if (AID < 0) or (AID >= FChildrenCount) or (FChildren[AID] = AChild) then
+    exit;
+  if Assigned(FCollector) and Assigned(FChildren[AID]) and
+    (FChildren[AID].FParentRefs > 0) then
+    Dec(FChildren[AID].FParentRefs);
+  FChildren[AID] := AChild;
+  if Assigned(AChild) then Inc(AChild.FParentRefs);
+end;
+
 function TTopazXManagedObject.GetChild(AID: SizeInt): TTopazXManagedObject;
+label
+  Done;
 var
   GC: TTopazXGarbageCollector;
 begin
@@ -523,11 +569,14 @@ begin
   GC := FCollector;
   if Assigned(GC) then
     GC.FCS.Enter;
+
   try
     if (AID < 0) or (AID >= FChildrenCount) then
-      exit;
+      goto Done;
 
     Result := FChildren[AID];
+
+    Done:
   finally
     if Assigned(GC) then
       GC.FCS.Leave;
@@ -548,6 +597,15 @@ function TTopazXManagedObject.Compare(A: TTopazXManagedObject
   ): TValueRelationship;
 begin
   Result := -1;
+end;
+
+procedure TTopazXManagedObject.ReleaseChildRefs;
+var
+  I: SizeInt;
+begin
+  for I := 0 to FChildrenCount - 1 do
+    if Assigned(FChildren[I]) and (FChildren[I].FParentRefs > 0) then
+      Dec(FChildren[I].FParentRefs);
 end;
 
 function TTopazXManagedObject.RawClone: TTopazXManagedObject;
@@ -631,17 +689,24 @@ begin
 end;
 
 function TTopazXGarbageCollector.PopGray: TTopazXManagedObject;
+label
+  Done;
 begin
   FCS.Enter;
   try
-    if FGrayStackCount = 0 then
-      exit(nil);
+    if FGrayStackCount = 0 then begin
+      Result := nil;
+      goto Done;
+    end;
 
     Dec(FGrayStackCount);
     Result := FGrayStack[FGrayStackCount];
     FGrayStack[FGrayStackCount] := nil;
+
     if Assigned(Result) then
       Result.FGrayIndex := -1;
+
+    Done:
   finally
     FCS.Leave;
   end;
@@ -720,6 +785,7 @@ var
   Parent: TTopazXManagedObject;
   Kind: TTopazObjectKind;
   I, ChildIndex: SizeInt;
+
   procedure RemoveReferences(AParent: TTopazXManagedObject);
   begin
     if not Assigned(AParent) then
@@ -728,6 +794,7 @@ var
     ChildIndex := 0;
     while ChildIndex < AParent.FChildrenCount do
       if AParent.FChildren[ChildIndex] = AObject then begin
+        if AObject.FParentRefs > 0 then Dec(AObject.FParentRefs);
         Dec(AParent.FChildrenCount);
         AParent.FChildren[ChildIndex] :=
           AParent.FChildren[AParent.FChildrenCount];
@@ -736,7 +803,7 @@ var
         Inc(ChildIndex);
   end;
 begin
-  if not Assigned(AObject) then
+  if not Assigned(AObject) or (AObject.FParentRefs <= 0) then
     exit;
 
   FCS.Enter;
@@ -775,18 +842,22 @@ end;
 
 function TTopazXGarbageCollector.AddUnusedObject(
   const AObject: TTopazXManagedObject): Boolean;
+label
+  Done;
 begin
   Result := False;
 
   FCS.Enter;
   try
     if FUnusedObjectsSize >= MAX_UNUSED_OBJECTS then
-      exit;
+      goto Done;
 
     AObject.Kill;
     FUnusedObjects[FUnusedObjectsSize] := AObject;
     Inc(FUnusedObjectsSize);
     Result := True;
+
+    Done:
   finally
     FCS.Leave;
   end;
@@ -869,11 +940,13 @@ begin
 end;
 
 procedure TTopazXGarbageCollector.Collect;
+label
+  Done;
 begin
   FCS.Enter;
   try
     if FCollecting then
-      exit;
+      goto Done;
 
     FCollecting := True;
     try
@@ -887,6 +960,8 @@ begin
     finally
       FCollecting := False;
     end;
+
+    Done:
   finally
     FCS.Leave;
   end;
@@ -899,7 +974,7 @@ begin
   FCS.Enter;
   try
     DoCollect := FAllocationsSinceCollection >=
-      Max(256, FObjectCount div 2);
+      Max(16384, FObjectCount div 2);
   finally
     FCS.Leave;
   end;
@@ -948,6 +1023,8 @@ begin
 end;
 
 procedure TTopazXGarbageCollector.Track(AObject: TTopazXManagedObject);
+label
+  Done;
 begin
   if not Assigned(AObject) then
     exit;
@@ -960,11 +1037,11 @@ begin
   FCS.Enter;
   try
     if AObject.FIsTracked then
-      exit;
+      goto Done;
 
     if AObject.IsLiteral then begin
       AddRoot(AObject);
-      exit;
+      goto Done;
     end;
 
     AObject.FIsTracked := True;
@@ -978,6 +1055,8 @@ begin
     if FAllocationsSinceCollection < High(SizeInt) then
       Inc(FAllocationsSinceCollection);
     DiscoverObject(AObject);
+
+    Done:
   finally
     FCS.Leave;
   end;
@@ -1050,6 +1129,8 @@ begin
 end;
 
 procedure TTopazXGarbageCollector.AddRoot(AObject: TTopazXManagedObject);
+label
+  Done;
 var
   i: SizeInt;
   Detach: Boolean;
@@ -1088,16 +1169,17 @@ begin
 
   FCS.Enter;
   try
-    for i := 0 to FRootCount - 1 do
-      if FRoots[i] = AObject then begin
-        AObject.FIsRoot := True;
-        exit;
-      end;
+    // FIsRoot is kept in sync with FRoots (cleared on every removal), so the
+    // flag replaces a linear scan of all roots on each local variable creation.
+    if AObject.FIsRoot then
+      goto Done;
 
     EnsureRootCapacity;
     FRoots[FRootCount] := AObject;
     Inc(FRootCount);
     AObject.FIsRoot := True;
+
+    Done:
   finally
     FCS.Leave;
   end;
@@ -1112,7 +1194,7 @@ begin
 
   FCS.Enter;
   try
-    for i := 0 to FRootCount - 1 do
+    for i := FRootCount - 1 downto 0 do
       if FRoots[i] = AObject then begin
         Dec(FRootCount);
         FRoots[i] := FRoots[FRootCount];
@@ -1142,17 +1224,21 @@ begin
 end;
 
 function TTopazXGarbageCollector.ReuseObject: TTopazXManagedObject;
+label
+  Done;
 begin
   Result := nil;
 
   FCS.Enter;
   try
     if FUnusedObjectsSize < 1 then
-      exit;
+      goto Done;
 
     Dec(FUnusedObjectsSize);
     Result := FUnusedObjects[FUnusedObjectsSize];
     FUnusedObjects[FUnusedObjectsSize] := nil;
+
+    Done:
   finally
     FCS.Leave;
   end;
@@ -1160,6 +1246,8 @@ end;
 
 function TTopazXGarbageCollector.GetLiteral(AValue: TTopazXLiteralExpression
   ): TTopazXManagedObject;
+label
+  Done;
 var
   Typ: TTopazObjectKind;
   Left, Right, S: SizeInt;
@@ -1175,7 +1263,7 @@ begin
     Obj := TTopazXManagedObject(AValue.ObjectPtr);
 
     if not Obj.IsCollectionEnabled then
-      exit(Obj);
+      begin Result := Obj; goto Done; end;
 
     Typ := Obj.ObjectKind;
     Left := Low(FLiterals[Typ]);
@@ -1185,7 +1273,7 @@ begin
       S := Left + (Right - Left) div 2;
       case FLiterals[Typ, S].Compare(Obj) of
         -1: Left := S + 1;
-        0: exit(FLiterals[Typ, S]);
+        0: begin Result := FLiterals[Typ, S]; goto Done; end;
         1: Right := S - 1;
       end;
     end;
@@ -1195,6 +1283,8 @@ begin
 
     if Result.Collector <> Self then
       Result.Collector := Self;
+
+    Done:
   finally
     FCS.Leave;
   end;
@@ -1202,6 +1292,8 @@ end;
 
 function TTopazXGarbageCollector.GetLiteral(AObject: TTopazXManagedObject
   ): TTopazXManagedObject;
+label
+  Done;
 var
   Typ: TTopazObjectKind;
   Left, Right, S: SizeInt;
@@ -1221,16 +1313,20 @@ begin
       S := Left + (Right - Left) div 2;
       case FLiterals[Typ, S].Compare(AObject) of
         -1: Left := S + 1;
-        0: exit(FLiterals[Typ, S]);
+        0: begin Result := FLiterals[Typ, S]; goto Done; end;
         1: Right := S - 1;
       end;
     end;
+
+    Done:
   finally
     FCS.Leave;
   end;
 end;
 
 procedure TTopazXGarbageCollector.AddLiteral(AObject: TTopazXManagedObject);
+label
+  Done;
 var
   typ: TTopazObjectKind;
   l, r, s, i: SizeInt;
@@ -1244,7 +1340,7 @@ begin
 
     for i := Low(FLiterals[typ]) to High(FLiterals[typ]) do
       if FLiterals[typ, i] = AObject then
-        exit;
+        goto Done;
 
     l := Low(FLiterals[typ]);
     r := High(FLiterals[typ]);
@@ -1255,7 +1351,7 @@ begin
       case FLiterals[typ, s].Compare(AObject) of
         -1: l := s + 1;
         1: r := s - 1;
-        else exit;
+        else goto Done;
       end;
     end;
     s := l;
@@ -1266,6 +1362,8 @@ begin
     FLiterals[typ, s] := AObject;
     AObject.FIsTracked := True;
     AObject.FMarkState := gmsCandidateForCollection;
+
+    Done:
   finally
     FCS.Leave;
   end;
@@ -1273,6 +1371,8 @@ end;
 
 function TTopazXGarbageCollector.HasLiteral(AObject: TTopazXManagedObject
   ): TValueSign;
+label
+  Done;
 var
   typ: TTopazObjectKind;
   l, r, s: SizeInt;
@@ -1292,14 +1392,16 @@ begin
       s := (l + r) div 2;
 
       if FLiterals[typ, s] = AObject then
-        exit(-1);
+        begin Result := -1; goto Done; end;
 
       case FLiterals[typ, s].Compare(AObject) of
         -1: l := s + 1;
-        0: exit(1);
+        0: begin Result := 1; goto Done; end;
         1: r := s - 1;
       end;
     end;
+
+    Done:
   finally
     FCS.Leave;
   end;

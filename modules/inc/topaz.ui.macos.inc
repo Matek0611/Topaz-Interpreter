@@ -805,7 +805,8 @@ var
   Wnd: PTopazUIWindow;
 begin
   Wnd := TTopazCocoaWindowHelper.getTopazWindow(NSWindow(notification.object_));
-  if Assigned(Wnd) then
+  if Assigned(Wnd) and not (Assigned(Wnd^.Base.Metadata) and
+    PTopazCocoaWindowMetadata(Wnd^.Base.Metadata)^.PopupMode) then
     Wnd^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Wnd));
 end;
 
@@ -1776,6 +1777,70 @@ begin
   app^.Animations.Update;
 end;
 
+type
+  TCocoaPopupList = array of PTopazUIWindow;
+
+var
+  CocoaAppWasActive: Boolean = True;
+
+function CocoaOpenPopup(AWindow: PTopazUIWindow): Boolean;
+begin
+  Result := Assigned(AWindow) and AWindow^.Base.Initialized and
+    Assigned(AWindow^.Base.Metadata) and
+    PTopazCocoaWindowMetadata(AWindow^.Base.Metadata)^.PopupMode and
+    not AWindow^.PassivePopup and NSWindow(AWindow^.Base.Handle).isVisible;
+end;
+
+function CocoaDeepestPopups(AApp: PTopazUIApplication): TCocoaPopupList;
+var
+  I, J: SizeInt;
+  HasChild: Boolean;
+begin
+  Result := nil;
+  for I := 0 to High(AApp^.Windows) do begin
+    if not CocoaOpenPopup(AApp^.Windows[I]) then continue;
+    HasChild := False;
+    for J := 0 to High(AApp^.Windows) do
+      if (J <> I) and CocoaOpenPopup(AApp^.Windows[J]) and
+        (AApp^.Windows[J]^.Parent = AApp^.Windows[I]) then begin
+        HasChild := True;
+        break;
+      end;
+    if not HasChild then
+      Insert(AApp^.Windows[I], Result, Length(Result));
+  end;
+end;
+
+procedure CocoaBlurPopups(AApp: PTopazUIApplication; AClicked: PTopazUIWindow);
+var
+  Targets: TCocoaPopupList;
+  I: SizeInt;
+begin
+  Targets := CocoaDeepestPopups(AApp);
+  for I := 0 to High(Targets) do
+    if (Targets[I] <> AClicked) and CocoaOpenPopup(Targets[I]) then
+      Targets[I]^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Targets[I]));
+end;
+
+procedure CocoaTrackPopupFocus(AApp: PTopazUIApplication; event: NSEvent);
+var
+  Clicked: PTopazUIWindow;
+begin
+  if NSApp.isActive <> CocoaAppWasActive then begin
+    CocoaAppWasActive := NSApp.isActive;
+    if not CocoaAppWasActive then CocoaBlurPopups(AApp, nil);
+  end;
+  if event = nil then exit;
+  case event.type_ of
+    NSLeftMouseDown, NSRightMouseDown, NSOtherMouseDown: begin
+      Clicked := nil;
+      if event.window <> nil then
+        Clicked := TTopazCocoaWindowHelper.GetTopazWindow(event.window);
+      CocoaBlurPopups(AApp, Clicked);
+    end;
+  end;
+end;
+
 function CocoaDispatchNativeEvent(event: NSEvent): Boolean;
 var
   Wnd: PTopazUIWindow;
@@ -1831,6 +1896,7 @@ begin
       if not GetsEvent(event, @Self) or (Length(Windows) < 1) then
         break;
 
+      CocoaTrackPopupFocus(@Self, event);
       if not CocoaDispatchNativeEvent(event) then
         NSApp.sendEvent(event);
       CocoaFlushLayouts(@Self);
@@ -1857,6 +1923,7 @@ begin
   Pool := NSAutoreleasePool.alloc.init;
   try
     if GetsEvent(event, @Self) then begin
+      CocoaTrackPopupFocus(@Self, event);
       if not CocoaDispatchNativeEvent(event) then
         NSApp.sendEvent(event);
       CocoaFlushLayouts(@Self);

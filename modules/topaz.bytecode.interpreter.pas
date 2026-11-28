@@ -2201,6 +2201,7 @@ type
     procedure PerformITERATORNEXT(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformPUSHSF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformPOPSF(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformDROPSF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformCSE(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformCSL(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformJUMP(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -2307,6 +2308,7 @@ type
     procedure StopExecution;
     function BasicTypeByKind(AKind: TTopazObjectKind): TTopazXType; inline;
     function InitializeAttribute(AObject, ATemplate: TTopazXObject): Boolean;
+    function CallAccessor(AOverload: TTopazXFunctionOverload; AArgs: TTopazXObjectArray): TTopazXObject;
     procedure SendWarning(AKind: TTopazWarningCode; AFileName, AMsg: UnicodeString;
       APos: TTopazSourcePosition);
     function IsAsyncCodeRunning: Boolean; inline;
@@ -5270,18 +5272,18 @@ begin
       else DoCancel;
     end;
     okAnsiString:
-      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, v{%H-});
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, UTF8Encode(UnicodeString(v)));
     okWideString:
       TTopazXTypeString(AType).UpdateValueWide(ACasted, v);
     okRawByteString:
       if TTopazXTypeString(AType).Coding = tscCustom then
         TTopazXTypeString(AType).UpdateValueCustom(ACasted, v{%H-})
       else
-        TTopazXTypeString(AType).UpdateValueRaw(ACasted, v{%H-});
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, UTF8Encode(UnicodeString(v)));
     okUnicodeString:
       TTopazXTypeString(AType).UpdateValueUnicode(ACasted, v);
     okPChar:
-      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(v + ''));
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(UTF8Encode(UnicodeString(v))));
     okPWideChar:
       TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(v + ''));
     else DoCancel;
@@ -5785,6 +5787,29 @@ begin
   Result := SizeOf(Pointer);
 end;
 
+function TopazTextToFloat(const AText: UnicodeString): Extended;
+var
+  Settings: TFormatSettings;
+  Text: String;
+begin
+  Text := Trim(String(AText));
+  Settings := DefaultFormatSettings;
+  Settings.ThousandSeparator := #0;
+  Settings.DecimalSeparator := '.';
+  if TryStrToFloat(Text, Result, Settings) then exit;
+  Settings.DecimalSeparator := ',';
+  if TryStrToFloat(Text, Result, Settings) then exit;
+  Result := 0;
+end;
+
+function TopazTextToBoolean(const AText: UnicodeString): Boolean;
+var
+  Text: UnicodeString;
+begin
+  Text := UnicodeLowerCase(Trim(AText));
+  Result := not ((Text = '') or (Text = 'false') or (Text = '0') or (Text = 'no') or (Text = 'nie'));
+end;
+
 function TTopazXTypeString.Cast(AObject: TTopazXObject; AType: TTopazXType; out
   ACasted: TTopazXObject): Boolean;
 
@@ -5821,13 +5846,13 @@ begin
     okInt64:
       TTopazXTypeInteger(AType).UpdateValueLong(ACasted, StrToInt64Def(v{%H-}, 0));
     okSingle:
-      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+      TTopazXTypeFloat(AType).UpdateValueSingle(ACasted, TopazTextToFloat(v));
     okDouble:
-      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+      TTopazXTypeFloat(AType).UpdateValueDouble(ACasted, TopazTextToFloat(v));
     okCurrency:
-      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, StrToFloatDef(v{%H-}, 0, TopazVMFormatSettings));
+      TTopazXTypeFloat(AType).UpdateValueCurrency(ACasted, TopazTextToFloat(v));
     okBoolean:
-      TTopazXTypeBoolean(AType).UpdateValue(ACasted, v <> '');
+      TTopazXTypeBoolean(AType).UpdateValue(ACasted, TopazTextToBoolean(v));
     okChar:
       TTopazXTypeChar(AType).UpdateValueChar(ACasted, TopazCharAt(v, 1));
     okWideChar:
@@ -7393,7 +7418,9 @@ begin
 
   Value := AArguments[2];
 
-  if Value.Typ.CompatibileWith(ArrayType.ArrayType) <> tclExact then begin
+  if not (ArrayType.ArrayType.IsAuto and
+    (Value.Typ.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads])) and
+    (Value.Typ.CompatibileWith(ArrayType.ArrayType) <> tclExact) then begin
     if not Value.PerformCast(ArrayType.ArrayType, CastValue) then
       exit;
     Value := CastValue;
@@ -7552,9 +7579,12 @@ end;
 function TTopazXTypeArray.CompatibileWith(const AType: TTopazXType):
   TTopazXTypeCompabilityLevel;
 begin
-  if Kind = AType.Kind then
-    Result := FArrayType.CompatibileWith(TTopazXTypeArray(AType).FArrayType)
-  else
+  if Kind = AType.Kind then begin
+    Result := FArrayType.CompatibileWith(TTopazXTypeArray(AType).FArrayType);
+    if (Result = tclDifferent) and ((FArrayType.Kind = okAuto) or
+      (TTopazXTypeArray(AType).FArrayType.Kind = okAuto)) then
+      Result := tclSimilar;
+  end else
     Result := tclDifferent;
 end;
 
@@ -10747,11 +10777,13 @@ begin
     (FTyp.CompatibileWith(AType) = tclExact) then begin
     AResult := Self;
     Result := True;
+  end else if AType.IsAuto and (FTyp.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads]) then begin
+    AResult := Self;
+    Result := True;
+    exit;
   end else if AType.IsAuto then begin
     AResult := TTopazXObject.New(AType.VM, AType);
-    if FTyp.Kind = okInstance then begin
-      // todo
-    end else begin
+    begin
       if TTopazXTypeAutoData(AResult.FTypData).FType.Kind = okInstance then
         ; // todo: inst -> dec ref
       TTopazXTypeAutoData(AResult.FTypData).FType.FinalizeObject(AResult);
@@ -11887,7 +11919,7 @@ begin
   if (AItemID < 0) or (AItemID >= FChildrenCount) then
     exit;
 
-  FChildren[AItemID] := AValue;
+  SetChildSlot(AItemID, AValue);
   FCollector.WriteBarrier(Self, AValue);
 end;
 
@@ -13740,6 +13772,14 @@ begin
     DoCallNormalFunc;
 end;
 
+function TTopazXVirtualMachine.CallAccessor(AOverload: TTopazXFunctionOverload;
+  AArgs: TTopazXObjectArray): TTopazXObject;
+begin
+  if not Assigned(TopazInbuiltRunState) then
+    raise EInvalidOpException.Create('Reflection requires an active VM state.');
+  Result := InternalCallOverload(TopazInbuiltRunState^, AOverload, AArgs, True, False);
+end;
+
 function TTopazXVirtualMachine.InitializeAttribute(AObject,
   ATemplate: TTopazXObject): Boolean;
 var
@@ -14056,6 +14096,38 @@ begin
   InternalStoreXObjectAsArgument(AState, Instruction.StoredAsArgument, ObjR);
 end;
 
+function ComponentTypeOf(AObject: TTopazXObject): TTopazXTypeComponent;
+var
+  Typ: TTopazXType;
+begin
+  Result := nil;
+  Typ := AObject.TargetType.WithoutAlias;
+  if not (Typ is TTopazXTypeComponent) then Typ := AObject.Typ.WithoutAlias;
+  if Typ is TTopazXTypeComponent then Result := TTopazXTypeComponent(Typ);
+end;
+
+function ComponentIdentity(AObject: TTopazXObject): Pointer;
+var
+  Component: TTopazXTypeComponent;
+begin
+  Result := AObject.Data;
+  Component := ComponentTypeOf(AObject);
+  if Assigned(AObject.Data) and ((Assigned(Component) and (Length(Component.Fields.Elements) > 0)) or
+    (not Assigned(Component) and (AObject.Typ.WithoutAlias is TTopazXTypeAuto))) then
+    Result := PTopazXObject(AObject.Data)[0];
+end;
+
+function IsComponentValue(AObject: TTopazXObject): Boolean;
+var
+  Typ: TTopazXType;
+begin
+  Typ := AObject.TargetType.WithoutAlias;
+  if not (Typ is TTopazXTypeComponent) then
+    Typ := AObject.Typ.WithoutAlias;
+  Result := (Typ is TTopazXTypeComponent) or
+    ((Typ is TTopazXTypeAuto) and Assigned(AObject.Data));
+end;
+
 procedure TTopazXVirtualMachine.PerformOPBIN(
   var AState: TTopazXVirtualMachineRunState);
 var
@@ -14293,6 +14365,13 @@ begin
 
   if AState.PendingException or AState.ControlTransferred then
     exit;
+
+  if not Assigned(ObjR) and (Op in [stkEqual, stkNotEqual, stkDifference]) and
+    Assigned(Obj1) and Assigned(Obj2) and
+    IsComponentValue(Obj1) and IsComponentValue(Obj2) then begin
+    ObjR := TTopazXObject(CreateObjectBoolean((ComponentIdentity(Obj1) = ComponentIdentity(Obj2)) = (Op = stkEqual)));
+    BuiltinResult := True;
+  end;
 
   if not Assigned(ObjR) then
     InternalRaiseTopazException(AState, recInvalidBinary, [Obj1.Typ.Name, TTopazSourceString(Op), Obj2.Typ.Name]);
@@ -15023,6 +15102,15 @@ begin
 
 end;
 
+procedure TTopazXVirtualMachine.PerformDROPSF(
+  var AState: TTopazXVirtualMachineRunState);
+begin
+  Dec(AState.CurentStackFrame);
+  AState.StackFrames.Pop;
+  if AState.ActiveStackFrame.ModuleID <> 0 then
+    AState.CurrentModule := AState.ActiveStackFrame.ModuleID;
+end;
+
 procedure TTopazXVirtualMachine.PerformCSE(
   var AState: TTopazXVirtualMachineRunState);
 begin
@@ -15574,6 +15662,7 @@ begin
   InstructionMethods[viIteratorNext] := @PerformITERATORNEXT;
   InstructionMethods[viPushSF] := @PerformPUSHSF;
   InstructionMethods[viPopSF] := @PerformPOPSF;
+  InstructionMethods[viDropSF] := @PerformDROPSF;
   InstructionMethods[viCSe] := @PerformCSE;
   InstructionMethods[viCSl] := @PerformCSL;
   InstructionMethods[viJump] := @PerformJUMP;
@@ -15643,6 +15732,13 @@ begin
   CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
   CoreModule.AddVariable(TTopazXConstant.Create('REFLECTION', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdReflection(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.TEXT');
+  NameHash := Hash('TEXT');
+  Modules[Hash('CORE.TEXT')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('TEXT', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdText(Self);
 
   NewModule := TTopazXModule.Create(Self, '', 'CORE.REGEX');
   NameHash := Hash('REGEX');

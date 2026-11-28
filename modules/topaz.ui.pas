@@ -95,7 +95,8 @@ type
     uieDblClick, uieMouseWheel, uieKeyDown, uieKeyUp, uieChar,
     uieFocus, uieBlur, uieChange, uieInput, uieSelect, uieScroll,
     uieContextMenu, uieShow, uieHide, uieBeforePaint, uieAfterPaint,
-    uieNativeMessage, uieDrawItem, uieError, uieAnimationFrame
+    uieNativeMessage, uieDrawItem, uieError, uieAnimationFrame,
+    uieDragStart, uieDragEnter, uieDragOver, uieDragLeave, uieDrop, uieDragEnd
   );
 
   TTopazUIEventMouseButton = (
@@ -732,6 +733,7 @@ type
     {$ifdef windows}
     ScrollbarOverlay: Pointer;
     {$endif}
+    FrameRequested: Boolean;
     ContentWidth, ContentHeight: Double;
     Image: Pointer;
     OwnsImage: Boolean;
@@ -740,6 +742,12 @@ type
     Step: Double;
     OwnerDraw: Boolean;
     ContextMenu: Pointer;
+    Draggable: Boolean;
+    DragData: UnicodeString;
+    Cursor: UnicodeString;
+    CursorImage: TTopazUIGraphic;
+    CursorHandle: PtrUInt;
+    CursorHotX, CursorHotY: Integer;
     ActionProc: TTopazUIActionProc;
     ActionData: Pointer;
     ActionRelease: TTopazUIHandlerReleaseProc;
@@ -979,6 +987,9 @@ type
     MousePosition: TPoint;
     Opacity: Byte;
     FocusedElement, HoverElement, PressedElement: PTopazUIElement;
+    DragSource, DragTarget: PTopazUIElement;
+    DragActive, DragAccepted: Boolean;
+    DragOriginX, DragOriginY: LongInt;
     MainMenu: TTopazUIMainMenu;
     ContextMenu: PTopazUIContextMenu;
     IconImage: TTopazUIGraphic;
@@ -1123,6 +1134,7 @@ type
     function FindWindow(AHandle: TTopazUIHandle): PTopazUIWindow;
     procedure ClearWindows;
     function LastWindow: PTopazUIWindow; inline;
+    function OwnerWindow: PTopazUIWindow;
   end;
 
 const
@@ -2263,6 +2275,16 @@ begin
     Result := Windows[High(Windows)]
   else
     Result := nil;
+end;
+
+function TTopazUIApplication.OwnerWindow: PTopazUIWindow;
+var
+  I: Integer;
+begin
+  Result := nil;
+  for I := 0 to High(Windows) do
+    if Assigned(Windows[I]) and not Assigned(Windows[I]^.Parent) and Windows[I]^.Focusable then
+      exit(Windows[I]);
 end;
 
 {$ifdef Darwin}

@@ -1,0 +1,1871 @@
+module Documents;
+
+use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font, GetClipboardText, SetClipboardText, OpenUrl, KeyPressed);
+use Core.Text(*);
+use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed);
+use Crystal.Attributes(Inspectable);
+
+const RICH_PAGE_WIDTH := 794.0;
+const RICH_PAGE_HEIGHT := 1123.0;
+const RICH_PAGE_GAP := 24.0;
+const RICH_RULER := 22.0;
+const RICH_INDENT := 26.0;
+
+type of
+
+  RichEvent = event function();
+
+  RichRun = component
+    public var Text: String;
+    public var Bold, Italic, Underline: Boolean;
+    public var Link: String;
+
+    constructor New(AText: String);
+      Self.Text := AText;
+    end;
+
+    public method SameStyle(AOther: auto): Boolean;
+      Result := (Self.Bold = AOther.Bold) and (Self.Italic = AOther.Italic) and
+        (Self.Underline = AOther.Underline) and (Self.Link = AOther.Link);
+    end;
+
+  end;
+
+  RichBlock = component
+    public var Kind: String;
+    public var Runs: array of RichRun;
+    public var Size: Double;
+    public var Align: String;
+    public var Rows, Cols: Integer;
+    public var Cells: array of String;
+    public var Images: array of Graphic;
+    public var ImageWidth, ImageHeight: Double;
+
+    constructor New(AKind: String);
+      Self.Kind := AKind;
+      Self.Size := 12;
+      Self.Align := 'start';
+      Self.Runs := [RichRun.New('')];
+    end;
+
+    public method IsText(): Boolean;
+      Result := (Self.Kind = 'text') or (Self.Kind = 'bullet') or (Self.Kind = 'number') or (Self.Kind = 'heading');
+    end;
+
+    public method Text(): String;
+      Result := '';
+      for var Run in Self.Runs do Result := Result + Run.Text;
+    end;
+
+    public method Length(): Integer;
+      Result := Core.Text.Length(Self.Text());
+    end;
+  end;
+
+end;
+
+function CloneRun(ARun: RichRun, AText: String): RichRun;
+  Result := RichRun.New(AText);
+  Result.Bold := ARun.Bold;
+  Result.Italic := ARun.Italic;
+  Result.Underline := ARun.Underline;
+  Result.Link := ARun.Link;
+end;
+
+function RunAt(ABlock: RichBlock, AOffset: Integer): Integer;
+  Result := 0;
+  var Position := 0;
+  var I := 0;
+  while I < ABlock.Runs.Size() do begin
+    var Size := Length(ABlock.Runs[I].Text);
+    if AOffset <= Position + Size then exit I;
+    Position += Size;
+    I += 1;
+  end;
+  Result := ABlock.Runs.Size() - 1;
+end;
+
+function RunStart(ABlock: RichBlock, AIndex: Integer): Integer;
+  Result := 0;
+  var I := 0;
+  while I < AIndex do begin
+    Result += Length(ABlock.Runs[I].Text);
+    I += 1;
+  end;
+end;
+
+function SplitRun(ABlock: RichBlock, AOffset: Integer): Integer;
+  var Index := RunAt(ABlock, AOffset);
+  var Start := RunStart(ABlock, Index);
+  var Run := ABlock.Runs[Index];
+  var Local := AOffset - Start;
+  if Local <= 0 then exit Index;
+  if Local >= Length(Run.Text) then exit Index + 1;
+  var Tail := CloneRun(Run, Copy(Run.Text, Local, Length(Run.Text)));
+  Run.Text := Copy(Run.Text, 0, Local);
+  ABlock.Runs.Insert(Index + 1, Tail);
+  Result := Index + 1;
+end;
+
+function MergeRuns(ABlock: RichBlock);
+  var I := 1;
+  while I < ABlock.Runs.Size() do begin
+    if ABlock.Runs[I].SameStyle(ABlock.Runs[I - 1]) then begin
+      ABlock.Runs[I - 1].Text := ABlock.Runs[I - 1].Text + ABlock.Runs[I].Text;
+      ABlock.Runs.Remove(I);
+    end else if (Length(ABlock.Runs[I].Text) = 0) and (ABlock.Runs.Size() > 1) then
+      ABlock.Runs.Remove(I)
+    else
+      I += 1;
+  end;
+  if (ABlock.Runs.Size() > 1) and (Length(ABlock.Runs[0].Text) = 0) then ABlock.Runs.Remove(0);
+end;
+
+function DeleteText(ABlock: RichBlock, (AFrom, ATo): Integer);
+  if ATo <= AFrom then exit;
+  var First := SplitRun(ABlock, AFrom);
+  var Last := SplitRun(ABlock, ATo);
+  while Last > First do begin
+    ABlock.Runs.Remove(First);
+    Last -= 1;
+  end;
+  if ABlock.Runs.Size() = 0 then ABlock.Runs.Add(RichRun.New(''));
+  MergeRuns(ABlock);
+end;
+
+function InsertText(ABlock: RichBlock, AOffset: Integer, AText: String, AStyle: RichRun);
+  var Index := RunAt(ABlock, AOffset);
+  var Run := ABlock.Runs[Index];
+  if Run.SameStyle(AStyle) then begin
+    var Local := AOffset - RunStart(ABlock, Index);
+    Run.Text := Insert(Run.Text, Local, AText);
+    exit;
+  end;
+  var At := SplitRun(ABlock, AOffset);
+  ABlock.Runs.Insert(At, CloneRun(AStyle, AText));
+  MergeRuns(ABlock);
+end;
+
+function ApplyStyle(ABlock: RichBlock, (AFrom, ATo): Integer, AName: String, AValue: Boolean, ALink: String);
+  if ATo <= AFrom then exit;
+  var First := SplitRun(ABlock, AFrom);
+  var Last := SplitRun(ABlock, ATo);
+  var I := First;
+  while I < Last do begin
+    var Run := ABlock.Runs[I];
+    if AName = 'bold' then Run.Bold := AValue
+    else if AName = 'italic' then Run.Italic := AValue
+    else if AName = 'underline' then Run.Underline := AValue
+    else if AName = 'link' then Run.Link := ALink;
+    I += 1;
+  end;
+  MergeRuns(ABlock);
+end;
+
+function StyleInRange(ABlock: RichBlock, (AFrom, ATo): Integer, AName: String): Boolean;
+  Result := True;
+  var Position := 0;
+  for var Run in ABlock.Runs do begin
+    var Size := Length(Run.Text);
+    if (Position + Size > AFrom) and (Position < ATo) then begin
+      var Value := False;
+      if AName = 'bold' then Value := Run.Bold
+      else if AName = 'italic' then Value := Run.Italic
+      else Value := Run.Underline;
+      if not Value then exit False;
+    end;
+    Position += Size;
+  end;
+end;
+
+type of
+
+  RichTextBox = component(CustomControl)
+    public var Root: Panel;
+    private var FXOpacity: Double;
+    private var FXMargin: Double;
+    private var FXZIndex: Integer;
+    private var FXMinWidth: Double;
+    private var FXMinHeight: Double;
+    private var FXMaxWidth: Double;
+    private var FXMaxHeight: Double;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: RichEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorKind: String;
+    public var OnChange: RichEvent;
+    private var FBlocks: array of RichBlock;
+    private var FCaretBlock, FCaretOffset, FCaretCell: Integer;
+    private var FAnchorBlock, FAnchorOffset: Integer;
+    private var FTyping: RichRun;
+    private var FPageMode, FRulers, FFocused, FDragging, FCaretOn, FLayoutDirty: Boolean;
+    private var FWidth, FHeight, FContentHeight, FContentWidth, FLayoutWidth: Double;
+    private var FTokBlock, FTokRun, FTokStart, FTokEnd: array of Integer;
+    private var FTokX, FTokY, FTokW, FTokH: array of Double;
+    private var FLineBlock, FLineStart, FLineEnd, FLineFirstTok, FLineLastTok: array of Integer;
+    private var FLineY, FLineH, FLineX: array of Double;
+    private var FBlockTop, FBlockBottom, FBlockLeft, FBlockWidth: array of Double;
+    private var FPendingX, FPendingY: Double;
+    private var FPendingHit, FPendingExtend, FPendingVertical: Boolean;
+    private var FCaretX, FCaretY, FCaretH: Double;
+    private var FBlink: Integer;
+    private var FSpacer: Panel;
+    private var FBarKey: String;
+    private var FBarW: Double;
+    private var FSpacerW, FSpacerH: Double;
+    private var FTheme: RibbonTheme;
+    private var FFont: Font;
+    private var FScrollT, FCaretT: Tween;
+    private var FImgDrag, FCursorName: String;
+    private var FImgHandle, FDropBlock: Integer;
+    private var FImgMoved: Boolean;
+    private var FImgStartX, FImgStartY, FImgStartW, FImgStartH: Double;
+    private var FGX, FGY, FGW, FGH: Double;
+    private var FSmoothX, FSmoothY, FCaretAlpha: Double;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20)
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21)
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22)
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23)
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24)
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Editor := 'list',
+      Options := 'arrow|hand|text|cross|wait|help|no|sizeall|sizewe|sizens', Order := 25)
+    property Cursor: String get Self.FCursorKind set begin Self.FCursorKind := value; Self.Root.Update(#['Cursor': value]); end;
+
+    @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0)
+    property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10,
+      Description := #['default': 'en', 'en': 'Used when the parent layout is absolute.', 'pl': 'Używane, gdy układ rodzica jest absolutny.'])
+    property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11)
+    property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12,
+      Description := #['default': 'en', 'en': 'Grows along the parent layout direction.', 'pl': 'Rozciąga się w kierunku układu rodzica.'])
+    property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
+
+    property Host: Panel get Self.Root;
+
+    property Anchored: Boolean get Self.FDAbsolute set begin Self.FDAbsolute := value; Self.Place(); end;
+
+    public method SetAbsolute(AValue: Boolean);
+      Self.FDAbsolute := AValue;
+      Self.Place();
+    end;
+
+    public method IsAbsolute(): Boolean;
+      Result := Self.FDAbsolute;
+    end;
+
+    public method Place();
+      if Self.FDAbsolute then
+        Self.Root.Update(#['Position': 'absolute', 'Left': Self.FDLeft, 'Top': Self.FDTop, 'FlexGrow': 0])
+      else begin
+        var Grow := 0;
+        if Self.FDFill then Grow := 1;
+        Self.Root.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'FlexGrow': Grow]);
+      end;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50)
+    property Opacity: Double get Self.FXOpacity set begin Self.FXOpacity := value; Self.Root.Update(#['Opacity': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26)
+    property Margin: Double get Self.FXMargin set begin Self.FXMargin := value; Self.Root.Update(#['Margin': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27)
+    property ZIndex: Integer get Self.FXZIndex set begin Self.FXZIndex := value; Self.Root.Update(#['ZIndex': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22)
+    property MinWidth: Double get Self.FXMinWidth set begin Self.FXMinWidth := value; Self.Root.Update(#['MinWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23)
+    property MinHeight: Double get Self.FXMinHeight set begin Self.FXMinHeight := value; Self.Root.Update(#['MinHeight': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24)
+    property MaxWidth: Double get Self.FXMaxWidth set begin Self.FXMaxWidth := value; Self.Root.Update(#['MaxWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25)
+    property MaxHeight: Double get Self.FXMaxHeight set begin Self.FXMaxHeight := value; Self.Root.Update(#['MaxHeight': value]); end;
+
+    private method WireEvents();
+      Self.FXOpacity := 1;
+      Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
+        if Self.OnClick then Self.OnClick();
+        Result := False;
+      end;
+      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
+        if Self.OnDoubleClick then Self.OnDoubleClick();
+        Result := False;
+      end;
+      Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseDown then Self.OnMouseDown();
+        Result := False;
+      end;
+      Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseUp then Self.OnMouseUp();
+        Result := False;
+      end;
+      Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseEnter then Self.OnMouseEnter();
+        Result := False;
+      end;
+      Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseLeave then Self.OnMouseLeave();
+        Result := False;
+      end;
+      Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyDown then Self.OnKeyDown();
+        Result := False;
+      end;
+      Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyUp then Self.OnKeyUp();
+        Result := False;
+      end;
+      Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
+        if Self.OnFocus then Self.OnFocus();
+        Result := False;
+      end;
+      Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
+        if Self.OnBlur then Self.OnBlur();
+        Result := False;
+      end;
+      Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
+        if Self.OnContextMenu then Self.OnContextMenu();
+        Result := False;
+      end;
+      Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
+        if Self.OnWheel then Self.OnWheel();
+        Result := False;
+      end;
+      Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragStart then Self.OnDragStart();
+        Result := False;
+      end;
+      Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragEnter then Self.OnDragEnter();
+        Result := False;
+      end;
+      Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragOver then Self.OnDragOver();
+        Result := False;
+      end;
+      Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragLeave then Self.OnDragLeave();
+        Result := False;
+      end;
+      Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
+        if Self.OnDrop then Self.OnDrop();
+        Result := False;
+      end;
+    end;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.FImgDrag := '';
+      Self.FCursorName := '';
+      Self.FSmoothX := -1;
+      Self.FSmoothY := -1;
+      Self.FCaretAlpha := 1;
+      Self.FDropBlock := -1;
+      Self.FBlocks := [RichBlock.New('text')];
+      Self.FTyping := RichRun.New('');
+      Self.FCaretCell := -1;
+      Self.FPageMode := True;
+      Self.FRulers := True;
+      Self.FLayoutDirty := True;
+      Self.FWidth := 600;
+      Self.FHeight := 400;
+      Self.FScrollT.Duration := 160;
+      Self.FCaretT.Duration := 90;
+      Self.Root.Update(#['Width': 600, 'Height': 400, 'CustomPaint': True, 'Overflow': 'scroll', 'ScrollBars': True]);
+      Self.FSpacer.Update(#['Width': 1, 'Height': 1]);
+      Self.Root.AddChild(Self.FSpacer);
+      Self.Initialize();
+      Self.Root.Events['scroll'] := ^@VarArgs function(): Boolean;
+        Self.Invalidate();
+        Result := False;
+      end;
+      Self.WireEvents();
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Page view', 'pl': 'Widok strony'],
+      Description := #['default': 'en', 'en': 'Shows the document as A4 pages.', 'pl': 'Wyświetla dokument jako strony A4.'])
+    property PageMode: Boolean get Self.FPageMode set begin Self.FPageMode := value; Self.Relayout(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Rulers', 'pl': 'Linijki'])
+    property ShowRulers: Boolean get Self.FRulers set begin Self.FRulers := value; Self.Relayout(); end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Editor := 'multiline')
+    property Text: String get Self.GetText() set Self.SetText(value);
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+
+    private method Relayout();
+      Self.FLayoutDirty := True;
+      Self.Invalidate();
+    end;
+
+    private method Changed();
+      Self.Relayout();
+      Self.FBlink := Integer(System.Ticks());
+      Self.FCaretOn := True;
+      if Self.OnChange then Self.OnChange();
+    end;
+
+    public method GetText(): String;
+      Result := '';
+      var NL := FromCharCode(10);
+      var I := 0;
+      while I < Self.FBlocks.Size() do begin
+        if I > 0 then Result := Result + NL;
+        var Block := Self.FBlocks[I];
+        if Block.Kind = 'table' then begin
+          var C := 0;
+          while C < Block.Cells.Size() do begin
+            if C > 0 then
+              if C mod Block.Cols = 0 then Result := Result + NL else Result := Result + FromCharCode(9);
+            Result := Result + Block.Cells[C];
+            C += 1;
+          end;
+        end else if Block.IsText() then
+          Result := Result + Block.Text();
+        I += 1;
+      end;
+    end;
+
+    public method SetText(AValue: String);
+      Self.FBlocks.Clear();
+      Self.AppendText(AValue, 12, False);
+      if Self.FBlocks.Size() = 0 then Self.FBlocks.Add(RichBlock.New('text'));
+      Self.FCaretBlock := 0;
+      Self.FCaretOffset := 0;
+      Self.FCaretCell := -1;
+      Self.CollapseSelection();
+      Self.Changed();
+    end;
+
+    public method AppendText(AText: String, ASize: Double, ABold: Boolean);
+      var Rest := AText;
+      var NL := FromCharCode(10);
+      var Done := False;
+      while not Done do begin
+        var Index := Find(Rest, NL, 0);
+        var Part := Rest;
+        if Index >= 0 then Part := Copy(Rest, 0, Index);
+        var Block := RichBlock.New('text');
+        Block.Size := ASize;
+        Block.Runs[0].Text := Part;
+        Block.Runs[0].Bold := ABold;
+        Self.FBlocks.Add(Block);
+        if Index < 0 then Done := True else Rest := Copy(Rest, Index + 1, Length(Rest));
+      end;
+      Self.Relayout();
+    end;
+
+    public method AppendBlock(ABlock: RichBlock);
+      Self.FBlocks.Add(ABlock);
+      Self.Relayout();
+    end;
+
+    private method CurrentBlock(): RichBlock;
+      Result := Self.FBlocks[Self.FCaretBlock];
+    end;
+
+    private method CollapseSelection();
+      Self.FAnchorBlock := Self.FCaretBlock;
+      Self.FAnchorOffset := Self.FCaretOffset;
+    end;
+
+    public method HasSelection(): Boolean;
+      if (Self.FAnchorBlock = Self.FCaretBlock) and not Self.FBlocks[Self.FCaretBlock].IsText() then exit False;
+      Result := (Self.FAnchorBlock <> Self.FCaretBlock) or (Self.FAnchorOffset <> Self.FCaretOffset);
+    end;
+
+    private method SelectionBefore(): Boolean;
+      Result := (Self.FAnchorBlock < Self.FCaretBlock) or
+        ((Self.FAnchorBlock = Self.FCaretBlock) and (Self.FAnchorOffset <= Self.FCaretOffset));
+    end;
+
+    private method SelStartBlock(): Integer;
+      if Self.SelectionBefore() then exit Self.FAnchorBlock;
+      Result := Self.FCaretBlock;
+    end;
+
+    private method SelStartOffset(): Integer;
+      if Self.SelectionBefore() then exit Self.FAnchorOffset;
+      Result := Self.FCaretOffset;
+    end;
+
+    private method SelEndBlock(): Integer;
+      if Self.SelectionBefore() then exit Self.FCaretBlock;
+      Result := Self.FAnchorBlock;
+    end;
+
+    private method SelEndOffset(): Integer;
+      if Self.SelectionBefore() then exit Self.FCaretOffset;
+      Result := Self.FAnchorOffset;
+    end;
+
+    private method BlockFrom(AIndex: Integer): Integer;
+      Result := 0;
+      if AIndex = Self.SelStartBlock() then Result := Self.SelStartOffset();
+    end;
+
+    private method BlockTo(AIndex: Integer): Integer;
+      Result := Self.FBlocks[AIndex].Length();
+      if AIndex = Self.SelEndBlock() then Result := Self.SelEndOffset();
+    end;
+
+    public method SelectedText(): String;
+      Result := '';
+      if not Self.HasSelection() then exit;
+      var NL := FromCharCode(10);
+      var B := Self.SelStartBlock();
+      while B <= Self.SelEndBlock() do begin
+        var Block := Self.FBlocks[B];
+        if B > Self.SelStartBlock() then Result := Result + NL;
+        if Block.IsText() then
+          Result := Result + Copy(Block.Text(), Self.BlockFrom(B), Self.BlockTo(B) - Self.BlockFrom(B));
+        B += 1;
+      end;
+    end;
+
+    public method DeleteSelection(): Boolean;
+      if not Self.HasSelection() then exit False;
+      var First := Self.SelStartBlock();
+      var Last := Self.SelEndBlock();
+      var StartOffset := Self.SelStartOffset();
+      var EndOffset := Self.SelEndOffset();
+      if First = Last then begin
+        if Self.FBlocks[First].IsText() then DeleteText(Self.FBlocks[First], StartOffset, EndOffset);
+      end else begin
+        var Head := Self.FBlocks[First];
+        var Tail := Self.FBlocks[Last];
+        if Head.IsText() then DeleteText(Head, StartOffset, Head.Length());
+        if Tail.IsText() and Head.IsText() then begin
+          DeleteText(Tail, 0, EndOffset);
+          for var Run in Tail.Runs do Head.Runs.Add(Run);
+          MergeRuns(Head);
+        end;
+        var Remove := Last;
+        while Remove > First do begin
+          if (Remove < Last) or Head.IsText() then Self.FBlocks.Remove(Remove);
+          Remove -= 1;
+        end;
+      end;
+      Self.FCaretBlock := First;
+      Self.FCaretOffset := StartOffset;
+      Self.FCaretCell := -1;
+      Self.CollapseSelection();
+      Result := True;
+    end;
+
+    public method SelectAll();
+      Self.FAnchorBlock := 0;
+      Self.FAnchorOffset := 0;
+      Self.FCaretBlock := Self.FBlocks.Size() - 1;
+      Self.FCaretOffset := Self.FBlocks[Self.FCaretBlock].Length();
+      Self.FCaretCell := -1;
+      Self.Invalidate();
+    end;
+
+    public method CopySelection();
+      if Self.HasSelection() then SetClipboardText(Self.SelectedText());
+    end;
+
+    public method CutSelection();
+      if not Self.HasSelection() then exit;
+      Self.CopySelection();
+      Self.DeleteSelection();
+      Self.Changed();
+    end;
+
+    public method Paste();
+      Self.InsertPlain(GetClipboardText());
+    end;
+
+    public method InsertPlain(AText: String);
+      var Clean := '';
+      var I := 0;
+      var Size := Length(AText);
+      while I < Size do begin
+        var Code := CharCode(AText, I);
+        if Code <> 13 then Clean := Clean + FromCharCode(Code);
+        I += 1;
+      end;
+      var NL := FromCharCode(10);
+      var Rest := Clean;
+      var First := True;
+      var Done := False;
+      while not Done do begin
+        var Index := Find(Rest, NL, 0);
+        var Part := Rest;
+        if Index >= 0 then Part := Copy(Rest, 0, Index);
+        if not First then Self.SplitAtCaret();
+        Self.TypeText(Part);
+        First := False;
+        if Index < 0 then Done := True else Rest := Copy(Rest, Index + 1, Length(Rest));
+      end;
+      Self.Changed();
+    end;
+
+    private method TypeText(AText: String);
+      if AText = '' then exit;
+      Self.DeleteSelection();
+      var Block := Self.CurrentBlock();
+      if Block.Kind = 'table' then begin
+        if Self.FCaretCell < 0 then Self.FCaretCell := 0;
+        Block.Cells[Self.FCaretCell] := Insert(Block.Cells[Self.FCaretCell], Self.FCaretOffset, AText);
+        Self.FCaretOffset += Length(AText);
+        exit;
+      end;
+      if not Block.IsText() then begin
+        var Fresh := RichBlock.New('text');
+        Self.FBlocks.Insert(Self.FCaretBlock + 1, Fresh);
+        Self.FCaretBlock += 1;
+        Self.FCaretOffset := 0;
+        Block := Fresh;
+      end;
+      InsertText(Block, Self.FCaretOffset, AText, Self.FTyping);
+      Self.FCaretOffset += Length(AText);
+      Self.CollapseSelection();
+    end;
+
+    private method SplitAtCaret();
+      Self.DeleteSelection();
+      var Block := Self.CurrentBlock();
+      if Block.Kind = 'table' then begin
+        var Next := Self.FCaretCell + Block.Cols;
+        if Next >= Block.Cells.Size() then begin
+          var C := 0;
+          while C < Block.Cols do begin
+            Block.Cells.Add('');
+            C += 1;
+          end;
+          Block.Rows += 1;
+        end;
+        Self.FCaretCell := Next;
+        Self.FCaretOffset := Length(Block.Cells[Next]);
+        exit;
+      end;
+      var Fresh := RichBlock.New(Block.Kind);
+      if Block.Kind = 'heading' then Fresh.Kind := 'text';
+      Fresh.Size := Block.Size;
+      if Block.Kind = 'heading' then Fresh.Size := 12;
+      Fresh.Align := Block.Align;
+      if Block.IsText() then begin
+        if (Block.Length() = 0) and ((Block.Kind = 'bullet') or (Block.Kind = 'number')) then begin
+          Block.Kind := 'text';
+          exit;
+        end;
+        var At := SplitRun(Block, Self.FCaretOffset);
+        Fresh.Runs.Clear();
+        while Block.Runs.Size() > At do begin
+          Fresh.Runs.Add(Block.Runs[At]);
+          Block.Runs.Remove(At);
+        end;
+        if Block.Runs.Size() = 0 then Block.Runs.Add(CloneRun(Self.FTyping, ''));
+        if Fresh.Runs.Size() = 0 then Fresh.Runs.Add(CloneRun(Self.FTyping, ''));
+      end;
+      Self.FBlocks.Insert(Self.FCaretBlock + 1, Fresh);
+      Self.FCaretBlock += 1;
+      Self.FCaretOffset := 0;
+      Self.CollapseSelection();
+    end;
+
+    private method SyncTypingStyle();
+      var Block := Self.CurrentBlock();
+      if not Block.IsText() then exit;
+      var Offset := Self.FCaretOffset;
+      if Offset > 0 then Offset -= 1;
+      var Run := Block.Runs[RunAt(Block, Offset + 1)];
+      if Self.FCaretOffset = 0 then Run := Block.Runs[0];
+      Self.FTyping := CloneRun(Run, '');
+      Self.FTyping.Link := '';
+    end;
+
+    private method ApplyToSelection(AName: String);
+      if not Self.HasSelection() then begin
+        if AName = 'bold' then Self.FTyping.Bold := not Self.FTyping.Bold
+        else if AName = 'italic' then Self.FTyping.Italic := not Self.FTyping.Italic
+        else Self.FTyping.Underline := not Self.FTyping.Underline;
+        Self.Invalidate();
+        exit;
+      end;
+      var All := True;
+      var B := Self.SelStartBlock();
+      while B <= Self.SelEndBlock() do begin
+        if Self.FBlocks[B].IsText() and not StyleInRange(Self.FBlocks[B], Self.BlockFrom(B), Self.BlockTo(B), AName) then
+          All := False;
+        B += 1;
+      end;
+      B := Self.SelStartBlock();
+      while B <= Self.SelEndBlock() do begin
+        if Self.FBlocks[B].IsText() then
+          ApplyStyle(Self.FBlocks[B], Self.BlockFrom(B), Self.BlockTo(B), AName, not All, '');
+        B += 1;
+      end;
+      Self.Changed();
+    end;
+
+    public method ToggleBold();
+      Self.ApplyToSelection('bold');
+    end;
+
+    public method ToggleItalic();
+      Self.ApplyToSelection('italic');
+    end;
+
+    public method ToggleUnderline();
+      Self.ApplyToSelection('underline');
+    end;
+
+    private method ForSelectedBlocks(): array of Integer;
+      Result := [];
+      var B := Self.SelStartBlock();
+      while B <= Self.SelEndBlock() do begin
+        Result.Add(B);
+        B += 1;
+      end;
+    end;
+
+    public method SetFontSize(ASize: Double);
+      for var B in Self.ForSelectedBlocks() do Self.FBlocks[B].Size := ASize;
+      Self.Changed();
+    end;
+
+    public method SetAlign(AAlign: String);
+      for var B in Self.ForSelectedBlocks() do Self.FBlocks[B].Align := AAlign;
+      Self.Changed();
+    end;
+
+    public method SetHeading(AHeading: Boolean);
+      for var B in Self.ForSelectedBlocks() do
+        if Self.FBlocks[B].IsText() then begin
+          if AHeading then begin
+            Self.FBlocks[B].Kind := 'heading';
+            Self.FBlocks[B].Size := 20;
+          end else begin
+            Self.FBlocks[B].Kind := 'text';
+            Self.FBlocks[B].Size := 12;
+          end;
+        end;
+      Self.Changed();
+    end;
+
+    public method SetList(AKind: String);
+      var Target := AKind;
+      if (AKind <> 'bullet') and (AKind <> 'number') then Target := 'text';
+      var Same := True;
+      for var B in Self.ForSelectedBlocks() do
+        if Self.FBlocks[B].Kind <> Target then Same := False;
+      if Same then Target := 'text';
+      for var B in Self.ForSelectedBlocks() do
+        if Self.FBlocks[B].IsText() then Self.FBlocks[B].Kind := Target;
+      Self.Changed();
+    end;
+
+    public method InsertLink(AText: String, AUrl: String);
+      if Self.HasSelection() then begin
+        var B := Self.SelStartBlock();
+        while B <= Self.SelEndBlock() do begin
+          if Self.FBlocks[B].IsText() then
+            ApplyStyle(Self.FBlocks[B], Self.BlockFrom(B), Self.BlockTo(B), 'link', False, AUrl);
+          B += 1;
+        end;
+        Self.Changed();
+        exit;
+      end;
+      var Saved := Self.FTyping;
+      Self.FTyping := CloneRun(Saved, '');
+      Self.FTyping.Link := AUrl;
+      Self.TypeText(AText);
+      Self.FTyping := Saved;
+      Self.Changed();
+    end;
+
+    public method InsertTable((ARows, ACols): Integer);
+      Self.SplitAtCaret();
+      var Table := RichBlock.New('table');
+      Table.Rows := ARows;
+      Table.Cols := ACols;
+      Table.Cells := [];
+      var I := 0;
+      while I < ARows * ACols do begin
+        Table.Cells.Add('');
+        I += 1;
+      end;
+      Self.FBlocks.Insert(Self.FCaretBlock, Table);
+      Self.FCaretCell := 0;
+      Self.FCaretOffset := 0;
+      Self.CollapseSelection();
+      Self.Changed();
+    end;
+
+    public method InsertImage(AGraphic: Graphic, (AWidth, AHeight): Double);
+      Self.SplitAtCaret();
+      var Picture := RichBlock.New('image');
+      Picture.Images := [AGraphic];
+      Picture.ImageWidth := AWidth;
+      Picture.ImageHeight := AHeight;
+      Picture.Align := 'center';
+      Self.FBlocks.Insert(Self.FCaretBlock, Picture);
+      Self.FCaretBlock += 1;
+      Self.FCaretOffset := 0;
+      Self.CollapseSelection();
+      Self.Changed();
+    end;
+
+    private method ApplyFont(ARun: RichRun, ASize: Double, AHeading: Boolean);
+      Self.FFont.Size := ASize;
+      if ARun.Bold or AHeading then Self.FFont.Weight := 700 else Self.FFont.Weight := 400;
+      if ARun.Italic then Self.FFont.Style := 'italic' else Self.FFont.Style := 'normal';
+    end;
+
+    private method Measure(ACanvas: Canvas, AText: String): Double;
+      if AText = '' then exit 0;
+      var Key := String(Self.FFont.Size) + '/' + String(Self.FFont.Weight) + '/' + Self.FFont.Style;
+      if Key <> Self.FBarKey then begin
+        Self.FBarKey := Key;
+        Self.FBarW := ACanvas.MeasureTextSize('|', Self.FFont)[0];
+      end;
+      Result := ACanvas.MeasureTextSize(AText + '|', Self.FFont)[0] - Self.FBarW;
+    end;
+
+    private method RulerSize(): Double;
+      Result := 0;
+      if Self.FRulers then Result := RICH_RULER;
+    end;
+
+    private method PageWidth(): Double;
+      if Self.FPageMode then exit RICH_PAGE_WIDTH;
+      Result := Self.FWidth - Self.RulerSize() - 14;
+    end;
+
+    private method PageMargin(): Double;
+      if Self.FPageMode then exit 76;
+      Result := 16;
+    end;
+
+    private method PageLeft(): Double;
+      Result := Self.RulerSize();
+      if Self.FPageMode then begin
+        var Space := Self.FWidth - Self.RulerSize() - 14 - RICH_PAGE_WIDTH;
+        if Space > 0 then Result += Space / 2 else Result += 8;
+      end;
+    end;
+
+    private method PageTop(APage: Integer): Double;
+      Result := Self.RulerSize() + APage * (RICH_PAGE_HEIGHT + RICH_PAGE_GAP);
+      if Self.FPageMode then Result += RICH_PAGE_GAP;
+    end;
+
+    private method Layout(ACanvas: Canvas);
+      Self.FTokBlock.Clear();
+      Self.FTokRun.Clear();
+      Self.FTokStart.Clear();
+      Self.FTokEnd.Clear();
+      Self.FTokX.Clear();
+      Self.FTokY.Clear();
+      Self.FTokW.Clear();
+      Self.FTokH.Clear();
+      Self.FLineBlock.Clear();
+      Self.FLineStart.Clear();
+      Self.FLineEnd.Clear();
+      Self.FLineFirstTok.Clear();
+      Self.FLineLastTok.Clear();
+      Self.FLineY.Clear();
+      Self.FLineH.Clear();
+      Self.FLineX.Clear();
+      Self.FBlockTop.Clear();
+      Self.FBlockBottom.Clear();
+      Self.FBlockLeft.Clear();
+      Self.FBlockWidth.Clear();
+      var Margin := Self.PageMargin();
+      var Left := Self.PageLeft() + Margin;
+      var Width := Self.PageWidth() - Margin * 2;
+      var Page := 0;
+      var Y := Self.PageTop(0) + Margin;
+      var Limit := Self.PageTop(0) + RICH_PAGE_HEIGHT - Margin;
+      var Number := 0;
+      var B := 0;
+      while B < Self.FBlocks.Size() do begin
+        var Block := Self.FBlocks[B];
+        if Block.Kind = 'number' then Number += 1 else Number := 0;
+        var Indent := 0.0;
+        if (Block.Kind = 'bullet') or (Block.Kind = 'number') then Indent := RICH_INDENT;
+        var BlockLeft := Left + Indent;
+        var BlockWidth := Width - Indent;
+        var Height := 0.0;
+        if Block.Kind = 'image' then begin
+          var IW := Block.ImageWidth;
+          var IH := Block.ImageHeight;
+          if IW > Width then begin
+            IH := IH * Width / IW;
+            IW := Width;
+          end;
+          Height := IH + 12;
+        end else if Block.Kind = 'table' then
+          Height := Block.Rows * (Block.Size * 2.2) + 12;
+        if (Height > 0) and Self.FPageMode and (Y + Height > Limit) and (Y > Self.PageTop(Page) + Margin) then begin
+          Page += 1;
+          Y := Self.PageTop(Page) + Margin;
+          Limit := Self.PageTop(Page) + RICH_PAGE_HEIGHT - Margin;
+        end;
+        Self.FBlockTop.Add(Y);
+        Self.FBlockLeft.Add(BlockLeft);
+        Self.FBlockWidth.Add(BlockWidth);
+        if Height > 0 then begin
+          Y += Height;
+          Self.FBlockBottom.Add(Y);
+          B += 1;
+          continue;
+        end;
+        var Heading := Block.Kind = 'heading';
+        var Tokens := 0;
+        var LineStartTok := Self.FTokBlock.Size();
+        var LineWidth := 0.0;
+        var LineHeight := Block.Size * 1.5;
+        var Position := 0;
+        var RunIndex := 0;
+        var LinesBefore := Self.FLineBlock.Size();
+        while RunIndex < Block.Runs.Size() do begin
+          var Run := Block.Runs[RunIndex];
+          Self.ApplyFont(Run, Block.Size, Heading);
+          var Text := Run.Text;
+          var Total := Length(Text);
+          var Local := 0;
+          while Local < Total do begin
+            var Next := Find(Text, ' ', Local);
+            if Next < 0 then Next := Total else Next += 1;
+            var Word := Copy(Text, Local, Next - Local);
+            var WordWidth := Self.Measure(ACanvas, Word);
+            if (LineWidth + WordWidth > BlockWidth) and (Self.FTokBlock.Size() > LineStartTok) then begin
+              Self.AddLine(B, LineStartTok, LineWidth, LineHeight, Y, BlockLeft, BlockWidth, Block.Align);
+              Y += LineHeight;
+              if Self.FPageMode and (Y + LineHeight > Limit) then begin
+                Page += 1;
+                Y := Self.PageTop(Page) + Margin;
+                Limit := Self.PageTop(Page) + RICH_PAGE_HEIGHT - Margin;
+              end;
+              LineStartTok := Self.FTokBlock.Size();
+              LineWidth := 0;
+            end;
+            Self.FTokBlock.Add(B);
+            Self.FTokRun.Add(RunIndex);
+            Self.FTokStart.Add(Position + Local);
+            Self.FTokEnd.Add(Position + Next);
+            Self.FTokX.Add(LineWidth);
+            Self.FTokY.Add(Y);
+            Self.FTokW.Add(WordWidth);
+            Self.FTokH.Add(LineHeight);
+            LineWidth += WordWidth;
+            Local := Next;
+            Tokens += 1;
+          end;
+          Position += Total;
+          RunIndex += 1;
+        end;
+        if (Self.FTokBlock.Size() > LineStartTok) or (Self.FLineBlock.Size() = LinesBefore) then begin
+          if Self.FPageMode and (Y + LineHeight > Limit) then begin
+            Page += 1;
+            Y := Self.PageTop(Page) + Margin;
+            Limit := Self.PageTop(Page) + RICH_PAGE_HEIGHT - Margin;
+          end;
+          Self.AddLine(B, LineStartTok, LineWidth, LineHeight, Y, BlockLeft, BlockWidth, Block.Align);
+          Y += LineHeight;
+        end;
+        Y += Block.Size * 0.45;
+        Self.FBlockBottom.Add(Y);
+        B += 1;
+      end;
+      if Self.FPageMode then
+        Self.FContentHeight := Self.PageTop(Page + 1)
+      else
+        Self.FContentHeight := Y + Margin;
+      Self.FContentWidth := Self.PageLeft() + Self.PageWidth() + 8;
+      if (Self.FContentWidth <> Self.FSpacerW) or (Self.FContentHeight <> Self.FSpacerH) then begin
+        Self.FSpacerW := Self.FContentWidth;
+        Self.FSpacerH := Self.FContentHeight;
+        Self.FSpacer.Update(#['Width': Self.FContentWidth, 'Height': Self.FContentHeight]);
+      end;
+      Self.FLayoutDirty := False;
+      Self.FLayoutWidth := Self.FWidth;
+    end;
+
+    private method AddLine(ABlock: Integer, AFirstTok: Integer, (AWidth, AHeight, AY, ALeft, AAvailable): Double, AAlign: String);
+      var X := ALeft;
+      if AAlign = 'center' then X += (AAvailable - AWidth) / 2
+      else if AAlign = 'end' then X += AAvailable - AWidth;
+      var Start := 0;
+      var Stop := 0;
+      if AFirstTok < Self.FTokBlock.Size() then begin
+        Start := Self.FTokStart[AFirstTok];
+        Stop := Self.FTokEnd[Self.FTokBlock.Size() - 1];
+      end;
+      var T := AFirstTok;
+      while T < Self.FTokBlock.Size() do begin
+        Self.FTokX[T] := Self.FTokX[T] + X;
+        Self.FTokY[T] := AY;
+        Self.FTokH[T] := AHeight;
+        T += 1;
+      end;
+      Self.FLineBlock.Add(ABlock);
+      Self.FLineStart.Add(Start);
+      Self.FLineEnd.Add(Stop);
+      Self.FLineFirstTok.Add(AFirstTok);
+      Self.FLineLastTok.Add(Self.FTokBlock.Size() - 1);
+      Self.FLineY.Add(AY);
+      Self.FLineH.Add(AHeight);
+      Self.FLineX.Add(X);
+    end;
+
+    private method OffsetX(ACanvas: Canvas, ATok: Integer, AOffset: Integer): Double;
+      var Block := Self.FBlocks[Self.FTokBlock[ATok]];
+      var Run := Block.Runs[Self.FTokRun[ATok]];
+      Self.ApplyFont(Run, Block.Size, Block.Kind = 'heading');
+      var Start := Self.FTokStart[ATok];
+      var Text := Block.Text();
+      Result := Self.FTokX[ATok] + Self.Measure(ACanvas, Copy(Text, Start, AOffset - Start));
+    end;
+
+    private method LineOf((ABlock, AOffset): Integer): Integer;
+      Result := -1;
+      var I := 0;
+      while I < Self.FLineBlock.Size() do begin
+        if Self.FLineBlock[I] = ABlock then begin
+          if Result < 0 then Result := I;
+          if AOffset >= Self.FLineStart[I] then Result := I;
+        end;
+        I += 1;
+      end;
+    end;
+
+    private method CaretPoint(ACanvas: Canvas);
+      var Block := Self.CurrentBlock();
+      var Top := Self.FBlockTop[Self.FCaretBlock];
+      if Block.Kind = 'table' then begin
+        var CellW := Self.FBlockWidth[Self.FCaretBlock] / Block.Cols;
+        var RowH := Block.Size * 2.2;
+        var Cell := Self.FCaretCell;
+        if Cell < 0 then Cell := 0;
+        Self.FFont.Size := Block.Size;
+        Self.FFont.Weight := 400;
+        Self.FFont.Style := 'normal';
+        Self.FCaretX := Self.FBlockLeft[Self.FCaretBlock] + (Cell mod Block.Cols) * CellW + 6 +
+          Self.Measure(ACanvas, Copy(Block.Cells[Cell], 0, Self.FCaretOffset));
+        Self.FCaretY := Top + 6 + (Cell div Block.Cols) * RowH + 4;
+        Self.FCaretH := RowH - 8;
+        exit;
+      end;
+      if not Block.IsText() then begin
+        Self.FCaretX := -1;
+        exit;
+      end;
+      var Line := Self.LineOf(Self.FCaretBlock, Self.FCaretOffset);
+      if Line < 0 then exit;
+      Self.FCaretY := Self.FLineY[Line];
+      Self.FCaretH := Self.FLineH[Line];
+      Self.FCaretX := Self.FLineX[Line];
+      var T := Self.FLineFirstTok[Line];
+      while T <= Self.FLineLastTok[Line] do begin
+        if (Self.FCaretOffset >= Self.FTokStart[T]) and (Self.FCaretOffset <= Self.FTokEnd[T]) then begin
+          Self.FCaretX := Self.OffsetX(ACanvas, T, Self.FCaretOffset);
+          exit;
+        end;
+        T += 1;
+      end;
+      if Self.FLineLastTok[Line] >= Self.FLineFirstTok[Line] then
+        Self.FCaretX := Self.FTokX[Self.FLineLastTok[Line]] + Self.FTokW[Self.FLineLastTok[Line]];
+    end;
+
+    private method HitTest(ACanvas: Canvas, (X, Y): Double);
+      var B := 0;
+      while (B < Self.FBlocks.Size() - 1) and (Y >= Self.FBlockBottom[B]) do B += 1;
+      var Block := Self.FBlocks[B];
+      Self.FCaretBlock := B;
+      Self.FCaretCell := -1;
+      if Block.Kind = 'table' then begin
+        var CellW := Self.FBlockWidth[B] / Block.Cols;
+        var RowH := Block.Size * 2.2;
+        var Col := Integer((X - Self.FBlockLeft[B]) / CellW);
+        var Row := Integer((Y - Self.FBlockTop[B] - 6) / RowH);
+        if Col < 0 then Col := 0;
+        if Col >= Block.Cols then Col := Block.Cols - 1;
+        if Row < 0 then Row := 0;
+        if Row >= Block.Rows then Row := Block.Rows - 1;
+        Self.FCaretCell := Row * Block.Cols + Col;
+        Self.FCaretOffset := Length(Block.Cells[Self.FCaretCell]);
+        exit;
+      end;
+      if not Block.IsText() then begin
+        Self.FCaretOffset := 0;
+        exit;
+      end;
+      var Line := -1;
+      var I := 0;
+      while I < Self.FLineBlock.Size() do begin
+        if Self.FLineBlock[I] = B then begin
+          if (Line < 0) or (Y >= Self.FLineY[I]) then Line := I;
+        end;
+        I += 1;
+      end;
+      if Line < 0 then exit;
+      Self.FCaretOffset := Self.FLineStart[Line];
+      var T := Self.FLineFirstTok[Line];
+      var Best := 1000000.0;
+      while T <= Self.FLineLastTok[Line] do begin
+        if (T < Self.FLineLastTok[Line]) and (X > Self.FTokX[T] + Self.FTokW[T]) then begin
+          T += 1;
+          continue;
+        end;
+        var Offset := Self.FTokStart[T];
+        while Offset <= Self.FTokEnd[T] do begin
+          var Distance := Self.OffsetX(ACanvas, T, Offset) - X;
+          if Distance < 0 then Distance := -Distance;
+          if Distance < Best then begin
+            Best := Distance;
+            Self.FCaretOffset := Offset;
+          end;
+          Offset += 1;
+        end;
+        break;
+      end;
+      if (Line < Self.FLineBlock.Size() - 1) and (Self.FLineBlock[Line + 1] = B) and
+        (Self.FCaretOffset = Self.FLineEnd[Line]) and (Self.FCaretOffset > Self.FLineStart[Line]) then
+        Self.FCaretOffset -= 1;
+    end;
+
+    private method ScrollX(): Double;
+      Result := Self.Retrieve('scrollx');
+    end;
+
+    private method ScrollY(): Double;
+      Result := Self.Retrieve('scrolly');
+    end;
+
+    private method EnsureCaretVisible();
+      var Scroll := Self.ScrollY();
+      var Top := Self.FCaretY - Self.RulerSize() - 8;
+      var Bottom := Self.FCaretY + Self.FCaretH + 12 - Self.FHeight;
+      var Target := Scroll;
+      if Top < Scroll then Target := Top
+      else if Bottom > Scroll then Target := Bottom;
+      if Target < 0 then Target := 0;
+      if Target <> Scroll then begin
+        Self.FScrollT.Jump(Scroll);
+        if Self.FScrollT.Go(Target) then Self.Root.RequestAnimationFrame();
+      end;
+    end;
+
+    private method DrawRulers(ACanvas: Canvas, (SX, SY): Double);
+      var R := RICH_RULER;
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      var Left := Self.PageLeft() - SX;
+      var Margin := Self.PageMargin();
+      var PageW := Self.PageWidth();
+      ACanvas.FillRect(0, 0, W, R, Self.FTheme.Background);
+      ACanvas.FillRect(0, 0, R, H, Self.FTheme.Background);
+      ACanvas.FillRect(Left, 4, PageW, R - 8, Self.FTheme.Surface, 2);
+      ACanvas.FillRect(Left, 4, Margin, R - 8, Self.FTheme.Hover);
+      ACanvas.FillRect(Left + PageW - Margin, 4, Margin, R - 8, Self.FTheme.Hover);
+      var Tick := 0;
+      var Step := 37.8 / 4;
+      while Tick * Step < PageW - Margin do begin
+        var X := Left + Margin + Tick * Step;
+        if Tick mod 4 = 0 then begin
+          if Tick > 0 then
+            ACanvas.DrawText(String(Tick div 4), X - 10, 4, 20, R - 8, Self.FTheme.SecondaryText, 8, 'center', 'center');
+        end else begin
+          var Size := 2.0;
+          if Tick mod 2 = 0 then Size := 4;
+          ACanvas.DrawLine(X, R / 2 - Size / 2, X, R / 2 + Size / 2, Self.FTheme.SecondaryText, 1);
+        end;
+        Tick += 1;
+      end;
+      var Indent := Self.FBlockLeft[Self.FCaretBlock] - SX;
+      ACanvas.FillRect(Indent - 4, R - 7, 8, 5, Self.FTheme.Accent, 1);
+      ACanvas.DrawLine(0, R - 0.5, W, R - 0.5, Self.FTheme.Separator, 1);
+      ACanvas.DrawLine(R - 0.5, 0, R - 0.5, H, Self.FTheme.Separator, 1);
+      if Self.FPageMode then begin
+        ACanvas.Save();
+        ACanvas.ClipRect(0, R, R, H - R);
+        var Page := 0;
+        while (Self.PageTop(Page) - SY < H) and (Self.PageTop(Page) < Self.FContentHeight) do begin
+          var Top := Self.PageTop(Page) - SY;
+          if Top + RICH_PAGE_HEIGHT > R then begin
+            ACanvas.FillRect(4, Top, R - 8, RICH_PAGE_HEIGHT, Self.FTheme.Surface, 2);
+            ACanvas.FillRect(4, Top, R - 8, Margin, Self.FTheme.Hover);
+            ACanvas.FillRect(4, Top + RICH_PAGE_HEIGHT - Margin, R - 8, Margin, Self.FTheme.Hover);
+          end;
+          Page += 1;
+        end;
+        ACanvas.Restore();
+      end;
+      ACanvas.FillRect(0, 0, R, R, Self.FTheme.Background);
+    end;
+
+    private method ImageGeometry(AIndex: Integer);
+      var Block := Self.FBlocks[AIndex];
+      var Width := Self.FBlockWidth[AIndex];
+      var IW := Block.ImageWidth;
+      var IH := Block.ImageHeight;
+      if IW > Width then begin
+        IH := IH * Width / IW;
+        IW := Width;
+      end;
+      var X := Self.FBlockLeft[AIndex] + (Width - IW) / 2;
+      if Block.Align = 'start' then X := Self.FBlockLeft[AIndex]
+      else if Block.Align = 'end' then X := Self.FBlockLeft[AIndex] + Width - IW;
+      Self.FGX := X;
+      Self.FGY := Self.FBlockTop[AIndex] + 6;
+      Self.FGW := IW;
+      Self.FGH := IH;
+    end;
+
+    private method HandleX(AHandle: Integer): Double;
+      Result := 0.5;
+      if (AHandle = 1) or (AHandle = 7) or (AHandle = 8) then Result := 0
+      else if (AHandle = 3) or (AHandle = 4) or (AHandle = 5) then Result := 1;
+    end;
+
+    private method HandleY(AHandle: Integer): Double;
+      Result := 0.5;
+      if (AHandle = 1) or (AHandle = 2) or (AHandle = 3) then Result := 0
+      else if (AHandle = 5) or (AHandle = 6) or (AHandle = 7) then Result := 1;
+    end;
+
+    private method HandleAt((X, Y): Double): Integer;
+      Result := 0;
+      var H := 1;
+      while H <= 8 do begin
+        var HX := Self.FGX + Self.HandleX(H) * Self.FGW;
+        var HY := Self.FGY + Self.HandleY(H) * Self.FGH;
+        if (X >= HX - 6) and (X <= HX + 6) and (Y >= HY - 6) and (Y <= HY + 6) then exit H;
+        H += 1;
+      end;
+    end;
+
+    private method ImageAt((X, Y): Double): Integer;
+      Result := -1;
+      var B := 0;
+      while B < Self.FBlocks.Size() do begin
+        if Self.FBlocks[B].Kind = 'image' then begin
+          Self.ImageGeometry(B);
+          if (X >= Self.FGX) and (X <= Self.FGX + Self.FGW) and (Y >= Self.FGY) and (Y <= Self.FGY + Self.FGH) then exit B;
+        end;
+        B += 1;
+      end;
+    end;
+
+    private method SetCursorName(AName: String);
+      if AName = Self.FCursorName then exit;
+      Self.FCursorName := AName;
+      Self.Root.Update(#['Cursor': AName]);
+    end;
+
+    private method DrawBlock(ACanvas: Canvas, AIndex: Integer, (SX, SY): Double, ANumber: Integer);
+      var Block := Self.FBlocks[AIndex];
+      var Top := Self.FBlockTop[AIndex] - SY;
+      var Left := Self.FBlockLeft[AIndex] - SX;
+      var Width := Self.FBlockWidth[AIndex];
+      if Block.Kind = 'image' then begin
+        Self.ImageGeometry(AIndex);
+        var IW := Self.FGW;
+        var IH := Self.FGH;
+        var X := Self.FGX - SX;
+        var Y := Self.FGY - SY;
+        if Block.Images.Size() > 0 then ACanvas.DrawImage(Block.Images[0], X, Y, IW, IH, 1);
+        if (AIndex = Self.FCaretBlock) and Self.FFocused then begin
+          ACanvas.StrokeRect(X - 0.5, Y - 0.5, IW + 1, IH + 1, Self.FTheme.Accent, 1.5, 0);
+          var H := 1;
+          while H <= 8 do begin
+            ACanvas.FillRect(X + Self.HandleX(H) * IW - 4, Y + Self.HandleY(H) * IH - 4, 8, 8, Self.FTheme.Surface, 2);
+            ACanvas.StrokeRect(X + Self.HandleX(H) * IW - 3.5, Y + Self.HandleY(H) * IH - 3.5, 7, 7, Self.FTheme.Accent, 1.2, 2);
+            H += 1;
+          end;
+        end;
+        exit;
+      end;
+      if Block.Kind = 'table' then begin
+        var CellW := Width / Block.Cols;
+        var RowH := Block.Size * 2.2;
+        var TableH := Block.Rows * RowH;
+        ACanvas.FillRect(Left, Top + 6, Width, RowH, Self.FTheme.Background);
+        var C := 0;
+        while C < Block.Cells.Size() do begin
+          var CX := Left + (C mod Block.Cols) * CellW;
+          var CY := Top + 6 + (C div Block.Cols) * RowH;
+          if (AIndex = Self.FCaretBlock) and (C = Self.FCaretCell) then
+            ACanvas.FillRect(CX + 1, CY + 1, CellW - 2, RowH - 2, Fade(Self.FTheme.Accent, 0.08));
+          ACanvas.DrawText(Block.Cells[C], CX + 6, CY, CellW - 12, RowH, Self.FTheme.Text, Block.Size, 'start', 'center');
+          C += 1;
+        end;
+        var R := 0;
+        while R <= Block.Rows do begin
+          ACanvas.DrawLine(Left, Top + 6 + R * RowH + 0.5, Left + Width, Top + 6 + R * RowH + 0.5, Self.FTheme.SurfaceBorder, 1);
+          R += 1;
+        end;
+        C := 0;
+        while C <= Block.Cols do begin
+          ACanvas.DrawLine(Left + C * CellW + 0.5, Top + 6, Left + C * CellW + 0.5, Top + 6 + TableH, Self.FTheme.SurfaceBorder, 1);
+          C += 1;
+        end;
+        exit;
+      end;
+      if (Block.Kind = 'bullet') or (Block.Kind = 'number') then begin
+        var Line := Self.LineOf(AIndex, 0);
+        if Line >= 0 then begin
+          var Marker := '•';
+          if Block.Kind = 'number' then Marker := String(ANumber) + '.';
+          ACanvas.DrawText(Marker, Left - RICH_INDENT, Self.FLineY[Line] - SY, RICH_INDENT - 6, Self.FLineH[Line],
+            Self.FTheme.SecondaryText, Block.Size, 'end', 'center');
+        end;
+      end;
+    end;
+
+    private method DrawTokens(ACanvas: Canvas, (SX, SY, H): Double);
+      var Text := '';
+      var LastBlock := -1;
+      var SelFromB := Self.SelStartBlock();
+      var SelToB := Self.SelEndBlock();
+      var Selecting := Self.HasSelection();
+      var T := 0;
+      while T < Self.FTokBlock.Size() do begin
+        var Y := Self.FTokY[T] - SY;
+        if (Y + Self.FTokH[T] >= 0) and (Y <= H) then begin
+          var BIndex := Self.FTokBlock[T];
+          var Block := Self.FBlocks[BIndex];
+          if BIndex <> LastBlock then begin
+            Text := Block.Text();
+            LastBlock := BIndex;
+          end;
+          var Run := Block.Runs[Self.FTokRun[T]];
+          var Piece := Copy(Text, Self.FTokStart[T], Self.FTokEnd[T] - Self.FTokStart[T]);
+          if Selecting and (BIndex >= SelFromB) and (BIndex <= SelToB) then begin
+            var From := Self.BlockFrom(BIndex);
+            var Upto := Self.BlockTo(BIndex);
+            if (BIndex < SelToB) and (Self.FTokEnd[T] = Block.Length()) then Upto := Block.Length() + 1;
+            var A := Self.FTokStart[T];
+            var Z := Self.FTokEnd[T];
+            if From > A then A := From;
+            if Upto < Z then Z := Upto;
+            if Z > A then begin
+              var X1 := Self.OffsetX(ACanvas, T, A);
+              var X2 := Self.FTokX[T] + Self.FTokW[T];
+              if Z <= Self.FTokEnd[T] then X2 := Self.OffsetX(ACanvas, T, Z);
+              ACanvas.FillRect(X1 - SX, Y, X2 - X1, Self.FTokH[T], Fade(Self.FTheme.Accent, 0.28));
+            end;
+          end;
+          Self.ApplyFont(Run, Block.Size, Block.Kind = 'heading');
+          var Ink := Self.FTheme.Text;
+          if Run.Link <> '' then Ink := Self.FTheme.Accent;
+          ACanvas.DrawText(Piece, Self.FTokX[T] - SX, Y, Self.FTokW[T] + 20, Self.FTokH[T], Ink, Block.Size,
+            'start', 'center', Self.FFont);
+          if Run.Underline or (Run.Link <> '') then begin
+            var Base := Y + Self.FTokH[T] / 2 + Block.Size * 0.62;
+            var UW := Self.FTokW[T];
+            if CharCode(Piece, Length(Piece) - 1) = 32 then UW -= Self.Measure(ACanvas, ' ');
+            ACanvas.DrawLine(Self.FTokX[T] - SX, Base, Self.FTokX[T] - SX + UW, Base, Ink, 1);
+          end;
+        end;
+        T += 1;
+      end;
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      if (W <> Self.FWidth) or (H <> Self.FHeight) then begin
+        Self.FWidth := W;
+        Self.FHeight := H;
+        Self.FLayoutDirty := True;
+      end;
+      if Self.FLayoutDirty then Self.Layout(ACanvas);
+      if Self.FPendingHit then begin
+        Self.FPendingHit := False;
+        Self.HitTest(ACanvas, Self.FPendingX, Self.FPendingY);
+        if not Self.FPendingExtend then Self.CollapseSelection();
+        Self.SyncTypingStyle();
+      end;
+      Self.CaretPoint(ACanvas);
+      if Self.FPendingVertical then begin
+        Self.FPendingVertical := False;
+        Self.EnsureCaretVisible();
+      end;
+      var SX := Self.ScrollX();
+      var SY := Self.ScrollY();
+      if Self.FPageMode then
+        ACanvas.FillRect(0, 0, W, H, Self.FTheme.Selected)
+      else
+        ACanvas.FillRect(0, 0, W, H, Self.FTheme.Surface);
+      var R := Self.RulerSize();
+      ACanvas.Save();
+      ACanvas.ClipRect(R, R, W - R, H - R);
+      if Self.FPageMode then begin
+        var Page := 0;
+        while (Self.PageTop(Page) - SY < H) and (Self.PageTop(Page) < Self.FContentHeight) do begin
+          var Top := Self.PageTop(Page) - SY;
+          if Top + RICH_PAGE_HEIGHT > 0 then begin
+            ACanvas.FillRect(Self.PageLeft() - SX + 2, Top + 3, RICH_PAGE_WIDTH, RICH_PAGE_HEIGHT, $00000018, 2);
+            ACanvas.FillRect(Self.PageLeft() - SX, Top, RICH_PAGE_WIDTH, RICH_PAGE_HEIGHT, Self.FTheme.Surface, 2);
+          end;
+          Page += 1;
+        end;
+      end;
+      var Number := 0;
+      var B := 0;
+      while B < Self.FBlocks.Size() do begin
+        if Self.FBlocks[B].Kind = 'number' then Number += 1 else Number := 0;
+        if (Self.FBlockBottom[B] - SY >= 0) and (Self.FBlockTop[B] - SY <= H) then
+          Self.DrawBlock(ACanvas, B, SX, SY, Number);
+        B += 1;
+      end;
+      Self.DrawTokens(ACanvas, SX, SY, H);
+      if (Self.FDropBlock >= 0) and (Self.FImgDrag = 'move') and Self.FImgMoved then begin
+        var DropY := Self.FBlockBottom[Self.FBlocks.Size() - 1];
+        if Self.FDropBlock < Self.FBlocks.Size() then DropY := Self.FBlockTop[Self.FDropBlock];
+        ACanvas.FillRect(Self.FBlockLeft[0] - SX, DropY - SY - 1, Self.FBlockWidth[0], 2, Self.FTheme.Accent);
+      end;
+      if Self.FSmoothX < 0 then begin
+        Self.FSmoothX := Self.FCaretX;
+        Self.FSmoothY := Self.FCaretY;
+      end;
+      if Self.FFocused and (Self.FCaretX >= 0) and not Self.HasSelection() then
+        ACanvas.FillRect(Self.FSmoothX - SX, Self.FSmoothY - SY + 3, 1.5, Self.FCaretH - 6,
+          Fade(Self.FTheme.Text, Self.FCaretAlpha));
+      ACanvas.Restore();
+      if Self.FRulers then Self.DrawRulers(ACanvas, SX, SY);
+    end;
+
+    public method AnimationFrame();
+      var Active := False;
+      if Self.FScrollT.Step() then begin
+        Self.Root.Update(#['ScrollY': Self.FScrollT.Value]);
+        Active := True;
+      end;
+      if Self.FFocused then begin
+        var Now := Integer(System.Ticks());
+        var Phase := (Now - Self.FBlink) mod 1100;
+        var Alpha := 1.0;
+        if Phase >= 550 then begin
+          Alpha := 1 - (Phase - 550) / 200;
+          if Alpha < 0 then Alpha := 0;
+          if Phase >= 900 then Alpha := (Phase - 900) / 200;
+          if Alpha > 1 then Alpha := 1;
+        end;
+        Alpha := Integer(Alpha * 4 + 0.5) / 4;
+        var Moved := False;
+        if Self.FCaretX >= 0 then begin
+          var DX := Self.FCaretX - Self.FSmoothX;
+          var DY := Self.FCaretY - Self.FSmoothY;
+          if (DX > 0.4) or (DX < -0.4) or (DY > 0.4) or (DY < -0.4) then begin
+            Self.FSmoothX += DX * 0.4;
+            Self.FSmoothY += DY * 0.4;
+            Moved := True;
+          end else begin
+            Self.FSmoothX := Self.FCaretX;
+            Self.FSmoothY := Self.FCaretY;
+          end;
+        end;
+        if Moved or (Alpha <> Self.FCaretAlpha) then begin
+          Self.FCaretAlpha := Alpha;
+          Self.Invalidate();
+        end;
+        Active := True;
+      end;
+      if Active then Self.Root.RequestAnimationFrame();
+    end;
+
+    private method LinkAt(ACanvas: Canvas, (X, Y): Double): String;
+      Result := '';
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      Self.Root.Focus();
+      var CX := X + Self.ScrollX();
+      var CY := Y + Self.ScrollY();
+      if (Self.FCaretBlock < Self.FBlocks.Size()) and (Self.FBlocks[Self.FCaretBlock].Kind = 'image') then begin
+        Self.ImageGeometry(Self.FCaretBlock);
+        var Handle := Self.HandleAt(CX, CY);
+        if Handle > 0 then begin
+          Self.FImgDrag := 'resize';
+          Self.FImgHandle := Handle;
+          Self.FImgStartX := CX;
+          Self.FImgStartY := CY;
+          Self.FImgStartW := Self.FGW;
+          Self.FImgStartH := Self.FGH;
+          Self.FDragging := False;
+          exit;
+        end;
+      end;
+      var Picture := Self.ImageAt(CX, CY);
+      if Picture >= 0 then begin
+        Self.FCaretBlock := Picture;
+        Self.FCaretOffset := 0;
+        Self.FCaretCell := -1;
+        Self.CollapseSelection();
+        Self.FImgDrag := 'move';
+        Self.FImgMoved := False;
+        Self.FImgStartX := CX;
+        Self.FImgStartY := CY;
+        Self.FDropBlock := -1;
+        Self.FDragging := False;
+        Self.FBlink := Integer(System.Ticks());
+        Self.Invalidate();
+        exit;
+      end;
+      Self.FDragging := True;
+      Self.FPendingHit := True;
+      Self.FPendingExtend := KeyPressed(16);
+      Self.FPendingX := X + Self.ScrollX();
+      Self.FPendingY := Y + Self.ScrollY();
+      Self.FBlink := Integer(System.Ticks());
+      Self.FCaretOn := True;
+      Self.Invalidate();
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      var CX := X + Self.ScrollX();
+      var CY := Y + Self.ScrollY();
+      if Self.FImgDrag = 'resize' then begin
+        var Block := Self.FBlocks[Self.FCaretBlock];
+        var DX := CX - Self.FImgStartX;
+        var DY := CY - Self.FImgStartY;
+        var NewW := Self.FImgStartW;
+        var NewH := Self.FImgStartH;
+        var H := Self.FImgHandle;
+        if (H = 1) or (H = 7) or (H = 8) then NewW := Self.FImgStartW - DX
+        else if (H = 3) or (H = 4) or (H = 5) then NewW := Self.FImgStartW + DX;
+        if (H = 1) or (H = 2) or (H = 3) then NewH := Self.FImgStartH - DY
+        else if (H = 5) or (H = 6) or (H = 7) then NewH := Self.FImgStartH + DY;
+        if (H = 1) or (H = 3) or (H = 5) or (H = 7) then NewH := Self.FImgStartH * NewW / Self.FImgStartW;
+        if NewW < 16 then NewW := 16;
+        if NewH < 16 then NewH := 16;
+        Block.ImageWidth := NewW;
+        Block.ImageHeight := NewH;
+        Self.FLayoutDirty := True;
+        Self.Invalidate();
+        exit;
+      end;
+      if Self.FImgDrag = 'move' then begin
+        var MX := CX - Self.FImgStartX;
+        var MY := CY - Self.FImgStartY;
+        if (MX > 4) or (MX < -4) or (MY > 4) or (MY < -4) then Self.FImgMoved := True;
+        if Self.FImgMoved then begin
+          var Target := 0;
+          while (Target < Self.FBlocks.Size() - 1) and (CY >= Self.FBlockBottom[Target]) do Target += 1;
+          var Middle := (Self.FBlockTop[Target] + Self.FBlockBottom[Target]) / 2;
+          if CY >= Middle then Self.FDropBlock := Target + 1 else Self.FDropBlock := Target;
+          var Block := Self.FBlocks[Self.FCaretBlock];
+          var Left := Self.FBlockLeft[Self.FCaretBlock];
+          var Width := Self.FBlockWidth[Self.FCaretBlock];
+          if CX < Left + Width / 3 then Block.Align := 'start'
+          else if CX > Left + Width * 2 / 3 then Block.Align := 'end'
+          else Block.Align := 'center';
+          Self.Invalidate();
+        end;
+        exit;
+      end;
+      if not Self.FDragging then begin
+        if Buttons <> 0 then exit;
+        var Name := 'text';
+        if (Self.FCaretBlock < Self.FBlocks.Size()) and (Self.FBlocks[Self.FCaretBlock].Kind = 'image') then begin
+          Self.ImageGeometry(Self.FCaretBlock);
+          var H := Self.HandleAt(CX, CY);
+          if (H = 1) or (H = 5) then Name := 'sizenwse'
+          else if (H = 3) or (H = 7) then Name := 'sizenesw'
+          else if (H = 2) or (H = 6) then Name := 'sizens'
+          else if (H = 4) or (H = 8) then Name := 'sizewe';
+        end;
+        if (Name = 'text') and (Self.ImageAt(CX, CY) >= 0) then Name := 'sizeall';
+        Self.SetCursorName(Name);
+        exit;
+      end;
+      Self.FPendingHit := True;
+      Self.FPendingExtend := True;
+      Self.FPendingX := X + Self.ScrollX();
+      Self.FPendingY := Y + Self.ScrollY();
+      Self.Invalidate();
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      Self.FDragging := False;
+      if Self.FImgDrag = 'resize' then begin
+        Self.FImgDrag := '';
+        Self.Changed();
+        exit;
+      end;
+      if Self.FImgDrag = 'move' then begin
+        var From := Self.FCaretBlock;
+        if Self.FImgMoved and (Self.FDropBlock >= 0) then begin
+          var Block := Self.FBlocks[From];
+          var Position := Self.FDropBlock;
+          if Position > From then Position -= 1;
+          if Position <> From then begin
+            Self.FBlocks.Remove(From);
+            Self.FBlocks.Insert(Position, Block);
+            Self.FCaretBlock := Position;
+            Self.CollapseSelection();
+          end;
+          Self.Changed();
+        end;
+        Self.FImgDrag := '';
+        Self.FImgMoved := False;
+        Self.FDropBlock := -1;
+        Self.Invalidate();
+      end;
+    end;
+
+    public method Click((X, Y): Integer, ClickCount: Integer);
+      if (ClickCount >= 3) and Self.CurrentBlock().IsText() then begin
+        Self.FAnchorBlock := Self.FCaretBlock;
+        Self.FAnchorOffset := 0;
+        Self.FCaretOffset := Self.CurrentBlock().Length();
+        Self.Invalidate();
+        exit;
+      end;
+      if not KeyPressed(17) then exit;
+      var Block := Self.CurrentBlock();
+      if not Block.IsText() then exit;
+      var Run := Block.Runs[RunAt(Block, Self.FCaretOffset)];
+      if Run.Link <> '' then OpenUrl(Run.Link);
+    end;
+
+    public method DblClick((X, Y): Integer, ClickCount: Integer);
+      var Block := Self.CurrentBlock();
+      if not Block.IsText() then exit;
+      var Text := Block.Text();
+      var From := Self.FCaretOffset;
+      while (From > 0) and (CharCode(Text, From - 1) <> 32) do From -= 1;
+      var Upto := Self.FCaretOffset;
+      while (Upto < Length(Text)) and (CharCode(Text, Upto) <> 32) do Upto += 1;
+      Self.FAnchorBlock := Self.FCaretBlock;
+      Self.FAnchorOffset := From;
+      Self.FCaretOffset := Upto;
+      Self.Invalidate();
+    end;
+
+    private method MoveCaret((ABlock, AOffset): Integer);
+      Self.FCaretBlock := ABlock;
+      Self.FCaretOffset := AOffset;
+      if not KeyPressed(16) then Self.CollapseSelection();
+      Self.FBlink := Integer(System.Ticks());
+      Self.FCaretOn := True;
+      Self.FPendingVertical := True;
+      Self.SyncTypingStyle();
+      Self.Invalidate();
+    end;
+
+    public method KeyPress(AText: String);
+      if AText = '' then exit;
+      var Code := CharCode(AText, 0);
+      if Code = 1 then Self.SelectAll()
+      else if Code = 3 then Self.CopySelection()
+      else if Code = 24 then Self.CutSelection()
+      else if Code = 22 then Self.Paste()
+      else if Code = 2 then Self.ToggleBold()
+      else if Code = 9 then Self.ToggleItalic()
+      else if Code = 21 then Self.ToggleUnderline()
+      else if Code >= 32 then begin
+        Self.TypeText(AText);
+        Self.FPendingVertical := True;
+        Self.Changed();
+      end;
+    end;
+
+    public method KeyDown(Key: Integer);
+      var Block := Self.CurrentBlock();
+      var P := Self.FCaretBlock;
+      if Block.Kind = 'table' then begin
+        var Cell := Self.FCaretCell;
+        if Cell < 0 then Cell := 0;
+        if Key = 9 then begin
+          Cell += 1;
+          if Cell >= Block.Cells.Size() then begin
+            var C := 0;
+            while C < Block.Cols do begin
+              Block.Cells.Add('');
+              C += 1;
+            end;
+            Block.Rows += 1;
+          end;
+          Self.FCaretCell := Cell;
+          Self.FCaretOffset := Length(Block.Cells[Cell]);
+          Self.Changed();
+          exit;
+        end;
+        if Key = 8 then begin
+          if Self.FCaretOffset > 0 then begin
+            Block.Cells[Cell] := Delete(Block.Cells[Cell], Self.FCaretOffset - 1, 1);
+            Self.FCaretOffset -= 1;
+            Self.Changed();
+          end;
+          exit;
+        end;
+        if Key = 13 then begin
+          Self.SplitAtCaret();
+          Self.Changed();
+          exit;
+        end;
+        if (Key = 38) or (Key = 40) then begin
+          var Next := Cell - Block.Cols;
+          if Key = 40 then Next := Cell + Block.Cols;
+          if (Next >= 0) and (Next < Block.Cells.Size()) then begin
+            Self.FCaretCell := Next;
+            Self.FCaretOffset := Length(Block.Cells[Next]);
+          end else if (Key = 40) and (P + 1 < Self.FBlocks.Size()) then begin
+            Self.FCaretCell := -1;
+            Self.MoveCaret(P + 1, 0);
+          end else if (Key = 38) and (P > 0) then begin
+            Self.FCaretCell := -1;
+            Self.MoveCaret(P - 1, Self.FBlocks[P - 1].Length());
+          end;
+          Self.Invalidate();
+          exit;
+        end;
+        if Key = 37 then begin
+          if Self.FCaretOffset > 0 then Self.FCaretOffset -= 1
+          else if Cell > 0 then begin
+            Self.FCaretCell := Cell - 1;
+            Self.FCaretOffset := Length(Block.Cells[Cell - 1]);
+          end;
+          Self.Invalidate();
+          exit;
+        end;
+        if Key = 39 then begin
+          if Self.FCaretOffset < Length(Block.Cells[Cell]) then Self.FCaretOffset += 1
+          else if Cell + 1 < Block.Cells.Size() then begin
+            Self.FCaretCell := Cell + 1;
+            Self.FCaretOffset := 0;
+          end;
+          Self.Invalidate();
+          exit;
+        end;
+        if Key = 46 then begin
+          Block.Cells[Cell] := Delete(Block.Cells[Cell], Self.FCaretOffset, 1);
+          Self.Changed();
+        end;
+        exit;
+      end;
+      if Key = 8 then begin
+        if Self.DeleteSelection() then begin
+          Self.Changed();
+          exit;
+        end;
+        if not Block.IsText() then begin
+          Self.FBlocks.Remove(P);
+          if Self.FBlocks.Size() = 0 then Self.FBlocks.Add(RichBlock.New('text'));
+          if P >= Self.FBlocks.Size() then P := Self.FBlocks.Size() - 1;
+          Self.MoveCaret(P, 0);
+          Self.Changed();
+          exit;
+        end;
+        if Self.FCaretOffset > 0 then begin
+          DeleteText(Block, Self.FCaretOffset - 1, Self.FCaretOffset);
+          Self.MoveCaret(P, Self.FCaretOffset - 1);
+        end else if (Block.Kind = 'bullet') or (Block.Kind = 'number') then
+          Block.Kind := 'text'
+        else if (P > 0) and Self.FBlocks[P - 1].IsText() then begin
+          var Prev := Self.FBlocks[P - 1];
+          var Joint := Prev.Length();
+          for var Run in Block.Runs do Prev.Runs.Add(Run);
+          MergeRuns(Prev);
+          Self.FBlocks.Remove(P);
+          Self.MoveCaret(P - 1, Joint);
+        end else if P > 0 then begin
+          Self.FBlocks.Remove(P - 1);
+          Self.MoveCaret(P - 1, 0);
+        end;
+        Self.Changed();
+      end else if Key = 46 then begin
+        if Self.DeleteSelection() then begin
+          Self.Changed();
+          exit;
+        end;
+        if not Block.IsText() then begin
+          Self.FBlocks.Remove(P);
+          if Self.FBlocks.Size() = 0 then Self.FBlocks.Add(RichBlock.New('text'));
+          if P >= Self.FBlocks.Size() then P := Self.FBlocks.Size() - 1;
+          Self.MoveCaret(P, 0);
+        end else if Self.FCaretOffset < Block.Length() then
+          DeleteText(Block, Self.FCaretOffset, Self.FCaretOffset + 1)
+        else if (P + 1 < Self.FBlocks.Size()) and Self.FBlocks[P + 1].IsText() then begin
+          for var Run in Self.FBlocks[P + 1].Runs do Block.Runs.Add(Run);
+          MergeRuns(Block);
+          Self.FBlocks.Remove(P + 1);
+        end;
+        Self.Changed();
+      end else if Key = 13 then begin
+        Self.SplitAtCaret();
+        Self.FPendingVertical := True;
+        Self.Changed();
+      end else if Key = 37 then begin
+        if Self.FCaretOffset > 0 then Self.MoveCaret(P, Self.FCaretOffset - 1)
+        else if P > 0 then Self.MoveCaret(P - 1, Self.FBlocks[P - 1].Length());
+      end else if Key = 39 then begin
+        if Self.FCaretOffset < Block.Length() then Self.MoveCaret(P, Self.FCaretOffset + 1)
+        else if P + 1 < Self.FBlocks.Size() then Self.MoveCaret(P + 1, 0);
+      end else if (Key = 38) or (Key = 40) then begin
+        var Line := Self.LineOf(P, Self.FCaretOffset);
+        if Key = 38 then Line -= 1 else Line += 1;
+        if (Line >= 0) and (Line < Self.FLineBlock.Size()) then begin
+          Self.FPendingHit := True;
+          Self.FPendingExtend := KeyPressed(16);
+          Self.FPendingX := Self.FCaretX;
+          Self.FPendingY := Self.FLineY[Line] + Self.FLineH[Line] / 2;
+          Self.FPendingVertical := True;
+          Self.Invalidate();
+        end else begin
+          var Next := P - 1;
+          if Key = 40 then Next := P + 1;
+          if (Next >= 0) and (Next < Self.FBlocks.Size()) then begin
+            if Self.FBlocks[Next].Kind = 'table' then Self.FCaretCell := 0;
+            Self.MoveCaret(Next, 0);
+          end;
+        end;
+      end else if Key = 36 then begin
+        var Line := Self.LineOf(P, Self.FCaretOffset);
+        if Line >= 0 then Self.MoveCaret(P, Self.FLineStart[Line]);
+      end else if Key = 35 then begin
+        var Line := Self.LineOf(P, Self.FCaretOffset);
+        if Line >= 0 then begin
+          var Stop := Self.FLineEnd[Line];
+          if (Stop > Self.FLineStart[Line]) and (Stop < Block.Length()) then Stop -= 1;
+          Self.MoveCaret(P, Stop);
+        end;
+      end;
+    end;
+
+    public method GotFocus();
+      Self.FFocused := True;
+      Self.FBlink := Integer(System.Ticks());
+      Self.FCaretOn := True;
+      Self.Root.RequestAnimationFrame();
+      Self.Invalidate();
+    end;
+
+    public method LostFocus();
+      Self.FFocused := False;
+      Self.Invalidate();
+    end;
+  end;
+
+end;

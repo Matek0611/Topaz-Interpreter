@@ -1,0 +1,312 @@
+use Core.GUI(Window, Panel, Graphic, Application as App);
+use Crystal.Buttons(Button, CheckBox);
+use Crystal.Boxes(Label, TextBox, ListBox, ComboBox, Pages);
+use Crystal.Documents(RichTextBox);
+use Crystal.Hints(ContextMenu, RichHint);
+use Crystal.Views(ItemView, ViewItem, GridView, PropertyGrid, FormDesigner, Toolbox);
+use Crystal.Editor(CodeEditor);
+use Crystal.Themes(ApplyTheme);
+
+App.Events['error'] := ^@VarArgs function(): Boolean;
+  var Details := VarArgs[1];
+  PrintLine('GUI error (', Details['Source'], '): ', Details['Message']);
+  Result := false;
+end;
+
+function Row(): Panel;
+  Result := Panel();
+  Result.Update(#['Display': 'flex', 'FlexDirection': 'row', 'FlexWrap': 'wrap', 'Width': '100%', 'Gap': 12, 'AlignItems': 'center',
+    'Margin': #['Bottom': 12]]);
+end;
+
+var W := Window();
+W.Title := 'Crystal components';
+W.Resize(1180, 760);
+W.Center();
+
+var Root := Panel();
+Root.Update(#['Width': '100%', 'Height': '100%', 'Display': 'flex', 'FlexDirection': 'row',
+  'Background': $F3F3F3FF]);
+
+var Tabs := Pages();
+Tabs.Root.Update(#['Height': '100%', 'FlexGrow': 1, 'Width': 'auto']);
+
+var Inspector := PropertyGrid();
+Inspector.Root.Update(#['Width': 320, 'Height': '100%']);
+
+var Controls := Tabs.AddPage('Kontrolki');
+var Line1 := Row();
+var Ok := Button.New('Zapisz');
+Ok.Kind := 'accent';
+var Cancel := Button.New('Anuluj');
+var Toggle := Button.New('Przełącznik');
+Toggle.Toggle := true;
+var Check := CheckBox.New('Pokaż siatkę');
+var Radio := CheckBox.New('Tryb ciemny');
+Radio.Radio := true;
+Line1.AddChild(Ok.Root);
+Line1.AddChild(Cancel.Root);
+Line1.AddChild(Toggle.Root);
+Line1.AddChild(Check.Root);
+Line1.AddChild(Radio.Root);
+Controls.AddChild(Line1);
+
+var Line2 := Row();
+var Caption := Label.New('Nazwa projektu:');
+var Name := TextBox();
+Name.Placeholder := 'Wpisz nazwę';
+var Kind := ComboBox();
+Kind.Items := ['Aplikacja', 'Biblioteka', 'Pakiet'];
+Kind.Text := 'Aplikacja';
+Kind.Editable := true;
+Line2.AddChild(Caption.Root);
+Line2.AddChild(Name.Root);
+Line2.AddChild(Kind.Root);
+Controls.AddChild(Line2);
+
+var Line3 := Row();
+var List := ListBox();
+List.Items := ['Pierwszy', 'Drugi', 'Trzeci', 'Czwarty', 'Piąty', 'Szósty', 'Siódmy'];
+Line3.AddChild(List.Root);
+var HintButton := Button.New('Pokaż podpowiedź');
+var Hint := RichHint();
+Hint.Title := 'Zapisz projekt';
+Hint.Text := 'Zapisuje wszystkie otwarte pliki oraz ustawienia projektu w bieżącym folderze.';
+Hint.Footer := 'Naciśnij F1, aby uzyskać więcej pomocy';
+HintButton.OnClick := ^function();
+  if Hint.Shown then Hint.Hide()
+  else Hint.ShowAt(HintButton.Root, 0, 0, HintButton.Width, HintButton.Height);
+end;
+var MenuButton := Button.New('Menu kontekstowe');
+var EditMenu := ContextMenu();
+EditMenu.AddItem('Wytnij', 'Ctrl+X');
+EditMenu.AddItem('Kopiuj', 'Ctrl+C');
+EditMenu.AddItem('Wklej', 'Ctrl+V');
+EditMenu.AddSeparator();
+EditMenu.AddCheck('Zawijaj wiersze', true);
+var More := ContextMenu();
+More.AddItem('Właściwości');
+More.AddItem('Historia');
+EditMenu.AddSubmenu('Więcej', More);
+MenuButton.OnClick := ^function();
+  EditMenu.Popup();
+end;
+Line3.AddChild(HintButton.Root);
+Line3.AddChild(MenuButton.Root);
+Controls.AddChild(Line3);
+
+var ViewsPage := Tabs.AddPage('Widoki');
+var ViewsRow := Row();
+var Details := ItemView();
+Details.AddColumn('Nazwa', 160);
+Details.AddColumn('Rozmiar', 80);
+Details.AddColumn('Typ', 100);
+var File1 := Details.Add('raport.docx');
+File1.SubItems := ['24 KB', 'Dokument'];
+var File2 := Details.Add('dane.xlsx');
+File2.SubItems := ['112 KB', 'Arkusz'];
+var File3 := Details.Add('logo.png');
+File3.SubItems := ['8 KB', 'Obraz'];
+var Tree := ItemView.NewTree();
+var Project := Tree.Add('Projekt');
+Project.Expanded := true;
+var Sources := Tree.AddTo(Project, 'src');
+Sources.Expanded := true;
+Tree.AddTo(Sources, 'main.tpz');
+Tree.AddTo(Sources, 'ui.tpz');
+Tree.AddTo(Project, 'README.md');
+var Mixed := ItemView.NewMixed();
+Mixed.AddColumn('Zadanie', 170);
+Mixed.AddColumn('Stan', 90);
+var Phase := Mixed.Add('Etap 1');
+Phase.SubItems := ['W toku'];
+Phase.Expanded := true;
+var SubTask := Mixed.AddTo(Phase, 'Projekt UI');
+SubTask.SubItems := ['Gotowe'];
+ViewsRow.AddChild(Details.Root);
+ViewsRow.AddChild(Tree.Root);
+ViewsRow.AddChild(Mixed.Root);
+ViewsPage.AddChild(ViewsRow);
+var Grid := GridView();
+Grid.Root.Update(#['Width': '100%', 'Height': 240]);
+Grid.SetCell(0, 0, 'Produkt');
+Grid.SetCell(0, 1, 'Ilość');
+Grid.SetCell(1, 0, 'Jabłka');
+Grid.SetCell(1, 1, '12');
+Grid.SetCell(2, 0, 'Gruszki');
+Grid.SetCell(2, 1, '7');
+Grid.SetCell(3, 0, 'Śliwki');
+Grid.SetCell(3, 1, '19');
+Grid.SetCell(4, 0, 'Razem');
+Grid.SetCell(4, 1, '=SUM(B2:B4)');
+Grid.SetStyle(0, 0, True, False);
+Grid.SetStyle(0, 1, True, False);
+Grid.SetStyle(4, 0, True, False);
+Grid.SetStyle(4, 1, True, False);
+Grid.SetColors(4, 0, $202020FF, $FFF4CEFF);
+Grid.SetColors(4, 1, $202020FF, $FFF4CEFF);
+Grid.SetFormat(4, 1, 'number:1');
+Grid.AddChart('bar', 1, 0, 3, 1, 1, 3, 8, 9);
+ViewsPage.AddChild(Grid.Root);
+
+var EditorPage := Tabs.AddPage('Edytor');
+var EditorBar := Row();
+var PageView := Button.New('Widok strony');
+PageView.Toggle := true;
+PageView.Checked := true;
+var Rulers := Button.New('Linijki');
+Rulers.Toggle := true;
+Rulers.Checked := true;
+function ToolButton(ABar: Panel, ACaption: String): Button;
+  Result := Button.New(ACaption);
+  Result.Kind := 'subtle';
+  ABar.AddChild(Result.Root);
+end;
+EditorBar.AddChild(PageView.Root);
+EditorBar.AddChild(Rulers.Root);
+EditorPage.AddChild(EditorBar);
+var Editor := RichTextBox();
+Editor.Root.Update(#['Width': '100%', 'FlexGrow': 1]);
+Editor.Text := 'Crystal RichTextBox' + Core.Text.FromCharCode(10) +
+  'Zaznacz tekst myszą lub Shift+strzałkami. Ctrl+B/I/U formatuje, Ctrl+C/X/V używa schowka. ' +
+  'Ctrl+klik otwiera link.' + Core.Text.FromCharCode(10) +
+  'Pierwszy punkt listy' + Core.Text.FromCharCode(10) + 'Drugi punkt listy';
+Editor.SetHeading(true);
+ToolButton(EditorBar, 'B').OnClick := ^function(); Editor.ToggleBold(); end;
+ToolButton(EditorBar, 'I').OnClick := ^function(); Editor.ToggleItalic(); end;
+ToolButton(EditorBar, 'U').OnClick := ^function(); Editor.ToggleUnderline(); end;
+ToolButton(EditorBar, 'Nagłówek').OnClick := ^function(); Editor.SetHeading(true); end;
+ToolButton(EditorBar, 'Punkty').OnClick := ^function(); Editor.SetList('bullet'); end;
+ToolButton(EditorBar, 'Numeracja').OnClick := ^function(); Editor.SetList('number'); end;
+ToolButton(EditorBar, 'Link').OnClick := ^function(); Editor.InsertLink('topaz', 'https://github.com'); end;
+ToolButton(EditorBar, 'Tabela').OnClick := ^function(); Editor.InsertTable(3, 3); end;
+ToolButton(EditorBar, 'Obraz').OnClick := ^function();
+  var Picture := Graphic();
+  Picture.LoadFromText('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100">' +
+    '<rect width="160" height="100" rx="8" fill="#DCE8F7"/><circle cx="44" cy="34" r="12" fill="#F2B233"/>' +
+    '<path d="M10 92 60 46 92 74 112 58 150 92z" fill="#2B6CB0"/></svg>');
+  Editor.InsertImage(Picture, 160, 100);
+end;
+ToolButton(EditorBar, 'Środek').OnClick := ^function(); Editor.SetAlign('center'); end;
+PageView.OnClick := ^function();
+  Editor.PageMode := PageView.Checked;
+end;
+Rulers.OnClick := ^function();
+  Editor.ShowRulers := Rulers.Checked;
+end;
+EditorPage.AddChild(Editor.Root);
+
+var DesignPage := Tabs.AddPage('Projektant');
+var Designer := FormDesigner();
+Designer.Root.Update(#['Width': '100%', 'FlexGrow': 1]);
+var CodeButton := Button.New('Generuj kod');
+CodeButton.OnClick := ^function();
+  PrintLine(Designer.GenerateCode());
+end;
+Designer.OnSelectionChanged := ^function();
+  Inspector.SetTarget(Designer.Selection()[0]);
+end;
+Inspector.OnPropertyChanged := ^function();
+  Designer.Refresh();
+end;
+var TestButton := Button.New('Testuj formularz (F5)');
+TestButton.OnClick := ^function();
+  Designer.TestForm();
+end;
+var DesignBar := Row();
+DesignBar.AddChild(CodeButton.Root);
+DesignBar.AddChild(TestButton.Root);
+var LayoutBox := ComboBox();
+LayoutBox.Items := ['absolute', 'column', 'row', 'grid', 'wrap', 'center'];
+LayoutBox.Text := 'absolute';
+LayoutBox.OnChange := ^function();
+  Designer.Form.Layout := LayoutBox.Text;
+  Designer.Refresh();
+end;
+DesignBar.AddChild(Label.New('Układ formularza:').Root);
+DesignBar.AddChild(LayoutBox.Root);
+var EventsToggle := Button.New('Zdarzenia');
+EventsToggle.Toggle := true;
+EventsToggle.OnClick := ^function(); Inspector.ShowEvents := EventsToggle.Checked; end;
+DesignBar.AddChild(EventsToggle.Root);
+var LangToggle := Button.New('PL');
+LangToggle.Toggle := true;
+LangToggle.OnClick := ^function();
+  if LangToggle.Checked then Inspector.Language := 'pl' else Inspector.Language := 'en';
+end;
+DesignBar.AddChild(LangToggle.Root);
+Inspector.OnEventActivated := ^function(); PrintLine('Zdarzenie: ', Inspector.LastEvent); end;
+DesignPage.AddChild(DesignBar);
+var Tools := Toolbox();
+Tools.Root.Update(#['Width': 170, 'Height': '100%']);
+Designer.UseToolbox(Tools);
+var DesignRow := Panel();
+DesignRow.Update(#['Display': 'flex', 'FlexDirection': 'row', 'Width': '100%', 'FlexGrow': 1, 'Gap': 8]);
+DesignRow.AddChild(Tools.Root);
+DesignRow.AddChild(Designer.Root);
+DesignPage.AddChild(DesignRow);
+Designer.AddElement('Label', 24, 24);
+Designer.AddElement('TextBox', 24, 56);
+Designer.AddElement('Button', 24, 104);
+
+var CodePage := Tabs.AddPage('Kod');
+var Code := CodeEditor();
+Code.Root.Update(#['Width': '100%', 'FlexGrow': 1]);
+Code.ShowMinimap := True;
+var NL := Core.Text.FromCharCode(10);
+Code.Text := 'use Core.GUI(Window, Panel);' + NL + NL +
+  '// Przykładowy kod' + NL +
+  'function Fibonacci(N: Integer): Integer;' + NL +
+  '  if N < 2 then' + NL +
+  '    exit N;' + NL +
+  '  Result := Fibonacci(N - 1) + Fibonacci(N - 2);' + NL +
+  'end;' + NL + NL +
+  'var Window1 := Window();' + NL +
+  'Window1.Title := "Edytor";' + NL +
+  'for var I := 0..10 do begin' + NL +
+  '  PrintLine(Fibonacci(I));' + NL +
+  'end;' + NL;
+CodePage.AddChild(Code.Root);
+
+var DragSource := Panel();
+DragSource.Update(#['Width': 120, 'Height': 40, 'Background': $2F80D1FF, 'Draggable': True, 'DragData': 'Przeciągnięty element',
+  'Cursor': 'hand']);
+var DropTarget := Panel();
+DropTarget.Update(#['Width': 200, 'Height': 40, 'Background': $C8C8C8FF, 'Cursor': 'sizeall']);
+DropTarget.Events['dragenter'] := ^@VarArgs function(): Boolean;
+  DropTarget.Update(#['Background': $9FD19FFF]);
+  Result := True;
+end;
+DropTarget.Events['dragleave'] := ^@VarArgs function(): Boolean;
+  DropTarget.Update(#['Background': $C8C8C8FF]);
+  Result := True;
+end;
+DropTarget.Events['dragover'] := ^@VarArgs function(): Boolean;
+  Result := True;
+end;
+DropTarget.Events['drop'] := ^@VarArgs function(): Boolean;
+  PrintLine('Upuszczono: ', VarArgs[1]['Text']);
+  Result := True;
+end;
+var DarkToggle := Button.New('Ciemny motyw');
+DarkToggle.Toggle := True;
+DarkToggle.OnClick := ^function();
+  if DarkToggle.Checked then ApplyTheme('dark') else ApplyTheme('light');
+end;
+var Line4 := Row();
+Line4.AddChild(DragSource);
+Line4.AddChild(DropTarget);
+Line4.AddChild(DarkToggle.Root);
+Controls.AddChild(Line4);
+
+Tabs.OnChange := ^function();
+  if Tabs.PageIndex = 3 then Inspector.SetTarget(Designer.Selection()[0])
+  else Inspector.SetTarget(Ok);
+end;
+Inspector.SetTarget(Ok);
+
+Root.AddChild(Tabs.Root);
+Root.AddChild(Inspector.Root);
+W.AddElement(Root);
+W.Show();
+App.Run();

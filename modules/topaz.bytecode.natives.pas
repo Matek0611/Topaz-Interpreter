@@ -13,7 +13,7 @@ unit Topaz.ByteCode.Natives;
 interface
 
 uses
-  Classes, SysUtils, Character, Math, TypInfo,
+  Classes, SysUtils, Character, Math, TypInfo, StrUtils,
   {$if defined(Windows)}
   Windows, Registry, Signals,
   {$elseif defined(Unix)}
@@ -31,6 +31,7 @@ procedure RegisterStdGUI(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdDialogs(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdDiagnostics(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdReflection(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdText(AVM: TTopazVirtualMachineBase);
 
 implementation
 
@@ -94,12 +95,40 @@ begin
   TThread.Sleep(UInt32(AArguments[0].Data^));
 end;
 
+{$if defined(Windows)}
+var
+  TicksFrequency: Int64 = 0;
+  TicksBase: QWord = 0;
+  TicksCounterBase: Int64 = 0;
+
+function TopazPreciseTicks: QWord;
+var
+  Counter: Int64;
+begin
+  if TicksFrequency = 0 then begin
+    if not QueryPerformanceFrequency(TicksFrequency) or (TicksFrequency <= 0) then begin
+      TicksFrequency := -1;
+    end else begin
+      QueryPerformanceCounter(TicksCounterBase);
+      TicksBase := GetTickCount64;
+    end;
+  end;
+  if TicksFrequency < 0 then exit(GetTickCount64);
+  QueryPerformanceCounter(Counter);
+  Result := TicksBase + QWord(((Counter - TicksCounterBase) * 1000) div TicksFrequency);
+end;
+{$endif}
+
 function XTicks(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
   AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[{$ifdef CPU64}okQWord{$else}okLongWord{$endif}])));
+  {$if defined(Windows)}
+  {$ifdef CPU64}QWord{$else}LongWord{$endif}(AResult.Data^) := {$ifdef CPU64}TopazPreciseTicks{$else}LongWord(TopazPreciseTicks){$endif};
+  {$else}
   {$ifdef CPU64}QWord{$else}LongWord{$endif}(AResult.Data^) := {$ifdef CPU64}GetTickCount64{$else}GetTickCount{$endif};
+  {$endif}
 end;
 
 {$if defined(Windows)}
@@ -112,7 +141,8 @@ var
   Counter: Int64 = 0;
 begin
   QueryPerformanceCounter(Counter);
-  Result := Counter * 1000000000 div OSTimeFrequency;
+  Result := (Counter div OSTimeFrequency) * 1000000000 +
+    ((Counter mod OSTimeFrequency) * 1000000000) div OSTimeFrequency;
 end;
 
 {$elseif defined(Darwin)}
@@ -452,6 +482,668 @@ begin
   Result := True;
 end;
 
+function ReflectionComponentOf(AObject: TTopazXObject): TTopazXTypeComponent;
+var
+  Typ: TTopazXType;
+begin
+  if not Assigned(AObject) then
+    raise EArgumentException.Create('A component or component type is required.');
+  Typ := AObject.TargetType;
+  if Typ.Kind = okType then
+    Typ := TTopazXType(AObject.Data);
+  if not Assigned(Typ) or not (Typ.WithoutAlias is TTopazXTypeComponent) then
+    raise EArgumentException.Create('A component or component type is required.');
+  Result := TTopazXTypeComponent(Typ.WithoutAlias);
+end;
+
+function ReflectionPropertyIndex(AComponent: TTopazXTypeComponent;
+  const AName: UnicodeString): SizeInt;
+begin
+  Result := AComponent.Fields.GetFieldIndex(Hash(TopazUpperCase(AName)));
+  if (Result < 0) or (AComponent.Fields.Elements[Result].XType.Kind <> okProperty) or
+    not AComponent.Fields.Elements[Result].IsPublic then
+    raise EArgumentException.Create('Public property not found: ' + AName);
+end;
+
+function ReflectionGetPropertyNames(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Component: TTopazXTypeComponent;
+  I: SizeInt;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Component := ReflectionComponentOf(AArguments[0]);
+  AResult := TTopazXObject.New(VM, TTopazXType(VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'))));
+  VM.GC.AddRoot(AResult);
+  try
+    for I := 0 to High(Component.Fields.Elements) do
+      if (Component.Fields.Elements[I].XType.Kind = okProperty) and
+        Component.Fields.Elements[I].IsPublic then
+        TTopazXTypeArrayData(AResult.TypData).Add(
+          TTopazXObject(VM.CreateObjectUnicode(UnicodeString(Component.Fields.Elements[I].Name))));
+  finally
+    VM.GC.RemoveRoot(AResult);
+  end;
+  Result := True;
+end;
+
+function ReflectionGetEventNames(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Component: TTopazXTypeComponent;
+  I: SizeInt;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Component := ReflectionComponentOf(AArguments[0]);
+  AResult := TTopazXObject.New(VM, TTopazXType(VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'))));
+  VM.GC.AddRoot(AResult);
+  try
+    for I := 0 to High(Component.Fields.Elements) do
+      if Assigned(Component.Fields.Elements[I].XType) and
+        (Component.Fields.Elements[I].XType.WithoutAlias.Kind = okEvent) and
+        Component.Fields.Elements[I].IsPublic then
+        TTopazXTypeArrayData(AResult.TypData).Add(
+          TTopazXObject(VM.CreateObjectUnicode(UnicodeString(Component.Fields.Elements[I].Name))));
+  finally
+    VM.GC.RemoveRoot(AResult);
+  end;
+  Result := True;
+end;
+
+function ReflectionHasHandler(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Component: TTopazXTypeComponent;
+  I: SizeInt;
+  Value: TTopazXObject;
+begin
+  Component := ReflectionComponentOf(AArguments[0]);
+  I := Component.Fields.GetFieldIndex(Hash(TopazUpperCase(UnicodeString(AArguments[1].Data))));
+  Value := nil;
+  if (I >= 0) and (AArguments[0].TargetType.Kind <> okType) and Assigned(AArguments[0].Data) then
+    Value := PTopazXObject(AArguments[0].Data)[I];
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectBoolean(
+    Assigned(Value) and Assigned(Value.Data) and (Value.TargetType.Kind = okEvent) and
+      (TTopazXTypeEventList(Value.Data).Count > 0)));
+  Result := True;
+end;
+
+function ReflectionGetPropertyType(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Component: TTopazXTypeComponent;
+  I: SizeInt;
+  Name: UnicodeString;
+begin
+  Component := ReflectionComponentOf(AArguments[0]);
+  I := ReflectionPropertyIndex(Component, UnicodeString(AArguments[1].Data));
+  Name := '';
+  if Assigned(Component.Fields.Elements[I].Getter) and
+    Assigned(Component.Fields.Elements[I].Getter.Prototype.ReturnXType) then
+    Name := UnicodeString(TTopazXType(Component.Fields.Elements[I].Getter.Prototype.ReturnXType).Name);
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(Name));
+  Result := True;
+end;
+
+function ReflectionGetPropertyValue(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Component: TTopazXTypeComponent;
+  I: SizeInt;
+begin
+  Component := ReflectionComponentOf(AArguments[0]);
+  I := ReflectionPropertyIndex(Component, UnicodeString(AArguments[1].Data));
+  if not Assigned(Component.Fields.Elements[I].Getter) then
+    raise EArgumentException.Create('Property is write-only.');
+  AResult := TTopazXVirtualMachine(AVM).CallAccessor(
+    Component.Fields.Elements[I].Getter, [AArguments[0]]);
+  Result := True;
+end;
+
+function ReflectionSetPropertyValue(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Component: TTopazXTypeComponent;
+  I: SizeInt;
+begin
+  Component := ReflectionComponentOf(AArguments[0]);
+  I := ReflectionPropertyIndex(Component, UnicodeString(AArguments[1].Data));
+  if not Assigned(Component.Fields.Elements[I].Setter) then
+    raise EArgumentException.Create('Property is read-only.');
+  TTopazXVirtualMachine(AVM).CallAccessor(
+    Component.Fields.Elements[I].Setter, [AArguments[0], AArguments[2]]);
+  Result := True;
+end;
+
+function TextArg(const AArgs: TTopazXObjectArray; AIndex: SizeInt): UnicodeString;
+begin
+  Result := '';
+  if not Assigned(AArgs[AIndex]) or not Assigned(AArgs[AIndex].Data) then
+    exit;
+  case AArgs[AIndex].TargetType.CurrentKind of
+    okChar: Result := UnicodeString(PChar(AArgs[AIndex].Data)^);
+    okWideChar: Result := UnicodeString(PWideChar(AArgs[AIndex].Data)^);
+    okAnsiString: Result := UTF8Decode(AnsiString(AArgs[AIndex].Data));
+    okRawByteString: Result := UTF8Decode(RawByteString(AArgs[AIndex].Data));
+    okWideString: Result := WideString(AArgs[AIndex].Data);
+  else
+    Result := UnicodeString(AArgs[AIndex].Data);
+  end;
+end;
+
+function TextInt(const AArgs: TTopazXObjectArray; AIndex: SizeInt): SizeInt; inline;
+begin
+  Result := TTopazXTypeInteger(AArgs[AIndex].TargetType).AsLongInteger(AArgs[AIndex]);
+end;
+
+function TextResult(AVM: TTopazVirtualMachineBase; const AValue: UnicodeString): TTopazXObject; inline;
+begin
+  Result := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(AValue));
+end;
+
+function TextLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongInteger(Length(TextArg(AArguments, 0))));
+  Result := True;
+end;
+
+function TextCopy(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Start, Count: SizeInt;
+begin
+  Start := Math.Max(0, TextInt(AArguments, 1));
+  Count := Math.Max(0, TextInt(AArguments, 2));
+  AResult := TextResult(AVM, Copy(TextArg(AArguments, 0), Start + 1, Count));
+  Result := True;
+end;
+
+function TextInsert(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  S: UnicodeString;
+  Index: SizeInt;
+begin
+  S := TextArg(AArguments, 0);
+  Index := Math.Max(0, Math.Min(Length(S), TextInt(AArguments, 1)));
+  AResult := TextResult(AVM, Copy(S, 1, Index) + TextArg(AArguments, 2) + Copy(S, Index + 1, MaxInt));
+  Result := True;
+end;
+
+function TextDelete(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  S: UnicodeString;
+  Index, Count: SizeInt;
+begin
+  S := TextArg(AArguments, 0);
+  Index := Math.Max(0, TextInt(AArguments, 1));
+  Count := Math.Max(0, TextInt(AArguments, 2));
+  Delete(S, Index + 1, Count);
+  AResult := TextResult(AVM, S);
+  Result := True;
+end;
+
+function TextFind(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Start: SizeInt;
+begin
+  Start := Math.Max(0, TextInt(AArguments, 2));
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongInteger(
+    Pos(TextArg(AArguments, 1), TextArg(AArguments, 0), Start + 1) - 1));
+  Result := True;
+end;
+
+function TextUpper(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TextResult(AVM, UnicodeUpperCase(TextArg(AArguments, 0)));
+  Result := True;
+end;
+
+function TextLower(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TextResult(AVM, UnicodeLowerCase(TextArg(AArguments, 0)));
+  Result := True;
+end;
+
+function TextTrim(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TextResult(AVM, Trim(TextArg(AArguments, 0)));
+  Result := True;
+end;
+
+function TextCharCode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  S: UnicodeString;
+  Index: SizeInt;
+  Code: SizeInt;
+begin
+  S := TextArg(AArguments, 0);
+  Index := TextInt(AArguments, 1);
+  Code := -1;
+  if (Index >= 0) and (Index < Length(S)) then Code := Ord(S[Index + 1]);
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongInteger(Code));
+  Result := True;
+end;
+
+function TextFromCharCode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TextResult(AVM, UnicodeString(System.WideChar(TextInt(AArguments, 0) and $FFFF)));
+  Result := True;
+end;
+
+type
+  TTextScanSpec = record
+    Source, Keywords, Types, LineComment, Quotes: UnicodeString;
+    HashKind: SizeInt;
+    CaseSensitive: Boolean;
+    BlockStarts, BlockEnds: array of UnicodeString;
+    BlockKinds: array of SizeInt;
+  end;
+
+var
+  TextScanCache: TTextScanSpec;
+
+procedure TextScanParse(const ASpec: UnicodeString);
+var
+  Fields: array of UnicodeString;
+  I, Start: SizeInt;
+  Blocks, Item: UnicodeString;
+  Parts: array of UnicodeString;
+
+  procedure Split(const AText: UnicodeString; ASeparator: WideChar; out AParts: array of UnicodeString; AMax: SizeInt);
+  var
+    P, From, N: SizeInt;
+  begin
+    N := 0;
+    From := 1;
+    for P := 1 to Length(AText) + 1 do
+      if (P > Length(AText)) or (AText[P] = ASeparator) then begin
+        if N < AMax then AParts[N] := Copy(AText, From, P - From);
+        Inc(N);
+        From := P + 1;
+      end;
+    while N < AMax do begin
+      AParts[N] := '';
+      Inc(N);
+    end;
+  end;
+
+begin
+  if (ASpec <> '') and (TextScanCache.Source = ASpec) then
+    exit;
+  TextScanCache.Source := ASpec;
+  SetLength(Fields, 7);
+  Split(ASpec, #30, Fields, 7);
+  TextScanCache.Keywords := Fields[0];
+  TextScanCache.Types := Fields[1];
+  TextScanCache.LineComment := Fields[2];
+  TextScanCache.Quotes := Fields[3];
+  TextScanCache.HashKind := StrToIntDef(string(Fields[4]), 0);
+  TextScanCache.CaseSensitive := Fields[5] = '1';
+  Blocks := Fields[6];
+  SetLength(TextScanCache.BlockStarts, 0);
+  SetLength(TextScanCache.BlockEnds, 0);
+  SetLength(TextScanCache.BlockKinds, 0);
+  Start := 1;
+  for I := 1 to Length(Blocks) + 1 do
+    if (I > Length(Blocks)) or (Blocks[I] = #29) then begin
+      Item := Copy(Blocks, Start, I - Start);
+      Start := I + 1;
+      if Item = '' then continue;
+      SetLength(Parts, 3);
+      Split(Item, #31, Parts, 3);
+      SetLength(TextScanCache.BlockStarts, Length(TextScanCache.BlockStarts) + 1);
+      SetLength(TextScanCache.BlockEnds, Length(TextScanCache.BlockEnds) + 1);
+      SetLength(TextScanCache.BlockKinds, Length(TextScanCache.BlockKinds) + 1);
+      TextScanCache.BlockStarts[High(TextScanCache.BlockStarts)] := Parts[0];
+      TextScanCache.BlockEnds[High(TextScanCache.BlockEnds)] := Parts[1];
+      TextScanCache.BlockKinds[High(TextScanCache.BlockKinds)] := StrToIntDef(string(Parts[2]), 3);
+    end;
+end;
+
+function TextScanWordChar(AChar: WideChar): Boolean; inline;
+begin
+  Result := ((AChar >= '0') and (AChar <= '9')) or ((AChar >= 'A') and (AChar <= 'Z')) or
+    ((AChar >= 'a') and (AChar <= 'z')) or (AChar = '_') or (AChar = '$') or (Ord(AChar) > 191);
+end;
+
+function TextScanCode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Line, Word: UnicodeString;
+  State, I, Size, B, Found, Start, Close, Kind, Count, Delta: SizeInt;
+  C, D: WideChar;
+  Spans: array of SizeInt;
+  Cache: ^TTextScanSpec;
+
+  procedure AddSpan(AStart, AEnd, AKind: SizeInt);
+  begin
+    if AEnd <= AStart then
+      exit;
+    if Count + 3 > Length(Spans) then
+      SetLength(Spans, Max(48, Length(Spans) * 2));
+    Spans[Count] := AStart;
+    Spans[Count + 1] := AEnd;
+    Spans[Count + 2] := AKind;
+    Inc(Count, 3);
+  end;
+
+  procedure Finish(AState: SizeInt);
+  var
+    K: SizeInt;
+    Encoded: UnicodeString;
+  begin
+    SetLength(Encoded, Count + 1);
+    Encoded[1] := WideChar(AState);
+    for K := 0 to Count - 1 do
+      Encoded[K + 2] := WideChar(Math.Min(Spans[K], 65535));
+    AResult := TextResult(VM, Encoded);
+  end;
+
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Line := TextArg(AArguments, 0);
+  State := TextInt(AArguments, 1);
+  TextScanParse(TextArg(AArguments, 2));
+  Cache := @TextScanCache;
+  Size := Length(Line);
+  Count := 0;
+  I := 0;
+  Result := True;
+  if State > 0 then begin
+    B := State - 1;
+    if B > High(Cache^.BlockEnds) then
+      State := 0
+    else begin
+      Close := PosEx(Cache^.BlockEnds[B], Line, 1) - 1;
+      if Close < 0 then begin
+        AddSpan(0, Size, Cache^.BlockKinds[B]);
+        Finish(State);
+        exit;
+      end;
+      I := Close + Length(Cache^.BlockEnds[B]);
+      AddSpan(0, I, Cache^.BlockKinds[B]);
+    end;
+  end;
+  while I < Size do begin
+    C := Line[I + 1];
+    if (Cache^.LineComment <> '') and (C = Cache^.LineComment[1]) and
+      (Copy(Line, I + 1, Length(Cache^.LineComment)) = Cache^.LineComment) then begin
+      AddSpan(I, Size, 3);
+      break;
+    end;
+    Found := -1;
+    for B := 0 to High(Cache^.BlockStarts) do
+      if (Cache^.BlockStarts[B] <> '') and (C = Cache^.BlockStarts[B][1]) and
+        (Copy(Line, I + 1, Length(Cache^.BlockStarts[B])) = Cache^.BlockStarts[B]) then begin
+        Found := B;
+        break;
+      end;
+    if Found >= 0 then begin
+      Delta := Length(Cache^.BlockStarts[Found]);
+      Close := PosEx(Cache^.BlockEnds[Found], Line, I + Delta + 1) - 1;
+      if Close < 0 then begin
+        AddSpan(I, Size, Cache^.BlockKinds[Found]);
+        Finish(Found + 1);
+        exit;
+      end;
+      AddSpan(I, Close + Length(Cache^.BlockEnds[Found]), Cache^.BlockKinds[Found]);
+      I := Close + Length(Cache^.BlockEnds[Found]);
+      continue;
+    end;
+    if Pos(C, Cache^.Quotes) > 0 then begin
+      Start := I;
+      Inc(I);
+      while I < Size do begin
+        D := Line[I + 1];
+        if D = '\' then
+          Inc(I, 2)
+        else if D = C then begin
+          Inc(I);
+          break;
+        end else
+          Inc(I);
+      end;
+      if I > Size then I := Size;
+      AddSpan(Start, I, 2);
+      continue;
+    end;
+    if (C = '#') and (Cache^.HashKind > 0) then begin
+      Start := I;
+      Inc(I);
+      while (I < Size) and TextScanWordChar(Line[I + 1]) do Inc(I);
+      AddSpan(Start, I, Cache^.HashKind);
+      continue;
+    end;
+    if (C >= '0') and (C <= '9') then begin
+      Start := I;
+      while (I < Size) and (TextScanWordChar(Line[I + 1]) or (Line[I + 1] = '.')) do Inc(I);
+      AddSpan(Start, I, 4);
+      continue;
+    end;
+    if TextScanWordChar(C) then begin
+      Start := I;
+      while (I < Size) and TextScanWordChar(Line[I + 1]) do Inc(I);
+      Word := Copy(Line, Start + 1, I - Start);
+      if not Cache^.CaseSensitive then
+        Word := UnicodeLowerCase(Word);
+      Word := ' ' + Word + ' ';
+      Kind := 0;
+      if Pos(Word, Cache^.Keywords) > 0 then Kind := 1
+      else if Pos(Word, Cache^.Types) > 0 then Kind := 5;
+      if Kind > 0 then AddSpan(Start, I, Kind);
+      continue;
+    end;
+    Inc(I);
+  end;
+  Finish(0);
+end;
+
+function TextSplitLines(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Text, Cleaned: UnicodeString;
+  I, Start, Size, Out: SizeInt;
+  Data: TTopazXTypeArrayData;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Text := TextArg(AArguments, 0);
+  SetLength(Cleaned, Length(Text) * 2);
+  Out := 0;
+  for I := 1 to Length(Text) do
+    case Text[I] of
+      #13: ;
+      #9: begin
+        Cleaned[Out + 1] := ' ';
+        Cleaned[Out + 2] := ' ';
+        Inc(Out, 2);
+      end;
+    else
+      Inc(Out);
+      Cleaned[Out] := Text[I];
+    end;
+  SetLength(Cleaned, Out);
+  AResult := TTopazXObject.New(VM, TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))));
+  VM.GC.AddRoot(AResult);
+  try
+    Data := TTopazXTypeArrayData(AResult.TypData);
+    Start := 1;
+    Size := Length(Cleaned);
+    for I := 1 to Size + 1 do
+      if (I > Size) or (Cleaned[I] = #10) then begin
+        Data.Add(TTopazXObject(VM.CreateObjectUnicode(Copy(Cleaned, Start, I - Start))));
+        Start := I + 1;
+      end;
+  finally
+    VM.GC.RemoveRoot(AResult);
+  end;
+  Result := True;
+end;
+
+function TextJoinLines(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazXTypeArrayData;
+  Separator, Joined: UnicodeString;
+  I: SizeInt;
+  Item: TTopazXObject;
+begin
+  Separator := TextArg(AArguments, 1);
+  Joined := '';
+  Data := TTopazXTypeArrayData(AArguments[0].TypData);
+  for I := 0 to Data.Size - 1 do begin
+    Item := Data[I];
+    if I > 0 then Joined := Joined + Separator;
+    if Assigned(Item) and Assigned(Item.Data) then
+      Joined := Joined + UnicodeString(Item.Data);
+  end;
+  AResult := TextResult(AVM, Joined);
+  Result := True;
+end;
+
+function TextWordBlob(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazXTypeArrayData;
+  List: TStringList;
+  Line: UnicodeString;
+  From, Upto, L, I, Start: SizeInt;
+  Item: TTopazXObject;
+  Blob: UnicodeString;
+begin
+  Data := TTopazXTypeArrayData(AArguments[0].TypData);
+  From := Math.Max(0, TextInt(AArguments, 1));
+  Upto := Math.Min(Data.Size - 1, TextInt(AArguments, 2));
+  List := TStringList.Create;
+  try
+    List.CaseSensitive := False;
+    List.Sorted := True;
+    List.Duplicates := dupIgnore;
+    for L := From to Upto do begin
+      Item := Data[L];
+      if not Assigned(Item) or not Assigned(Item.Data) then continue;
+      Line := UnicodeString(Item.Data);
+      I := 1;
+      while I <= Length(Line) do begin
+        if TextScanWordChar(Line[I]) and not ((Line[I] >= '0') and (Line[I] <= '9')) then begin
+          Start := I;
+          while (I <= Length(Line)) and TextScanWordChar(Line[I]) do Inc(I);
+          if (I - Start > 2) and (List.Count < 500) then List.Add(string(Copy(Line, Start, I - Start)));
+        end else
+          Inc(I);
+      end;
+    end;
+    Blob := #10;
+    for I := 0 to List.Count - 1 do
+      Blob := Blob + UnicodeString(List[I]) + #10;
+  finally
+    List.Free;
+  end;
+  AResult := TextResult(AVM, Blob);
+  Result := True;
+end;
+
+function TextJoinRange(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazXTypeArrayData;
+  Joined, Piece: UnicodeString;
+  From, Upto, MaxChars, I: SizeInt;
+  Item: TTopazXObject;
+begin
+  Data := TTopazXTypeArrayData(AArguments[0].TypData);
+  From := Math.Max(0, TextInt(AArguments, 1));
+  Upto := Math.Min(Data.Size - 1, From + TextInt(AArguments, 2) - 1);
+  MaxChars := TextInt(AArguments, 3);
+  Joined := '';
+  for I := From to Upto do begin
+    Item := Data[I];
+    Piece := '';
+    if Assigned(Item) and Assigned(Item.Data) then
+      Piece := UnicodeString(Item.Data);
+    if (MaxChars > 0) and (Length(Piece) > MaxChars) then
+      SetLength(Piece, MaxChars);
+    Joined := Joined + Piece + #10;
+  end;
+  AResult := TextResult(AVM, Joined);
+  Result := True;
+end;
+
+function TextIndent(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Text: UnicodeString;
+  N: SizeInt;
+begin
+  Text := TextArg(AArguments, 0);
+  N := 0;
+  while (N < Length(Text)) and (Text[N + 1] = ' ') do Inc(N);
+  if N = Length(Text) then N := -1;
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongInteger(N));
+  Result := True;
+end;
+
+procedure RegisterStdText(AVM: TTopazVirtualMachineBase);
+var
+  VM: TTopazXVirtualMachine;
+  Module: TTopazXModule;
+  S, I: TTopazXType;
+
+  procedure Add(const AName: UnicodeString; ACode: TTopazXFunctionOverloadCodePtr;
+    const ANames: array of UnicodeString; const ATypes: array of TTopazXType; AReturn: TTopazXType);
+  var
+    Proto: TTopazFunctionPrototype;
+    Func: TTopazXFunction;
+    Overload: TTopazXFunctionInbuiltOverload;
+    K: SizeInt;
+  begin
+    Proto := Default(TTopazFunctionPrototype);
+    Proto.Flags := [fpfInbuilt];
+    for K := 0 to High(ANames) do
+      Proto.AddParam(ANames[K], TTopazFunctionPrototypeParamProperty.Create(ATypes[K], prfConst));
+    Proto.ReturnXType := AReturn;
+    Proto.UpdateHash;
+    Func := TTopazXFunction.Create(AName);
+    Overload := TTopazXFunctionInbuiltOverload.Create(ACode, AName);
+    Overload.Prototype := Proto;
+    Func.Overloads.Add(Overload);
+    Module.AddVariable(Func);
+  end;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Module := VM.Modules[Hash('CORE.TEXT')];
+  S := VM.BasicTypeByKind(okUnicodeString);
+  I := VM.BasicTypeByKind(okInt64);
+  Add('LENGTH', @TextLength, ['TEXT'], [S], I);
+  Add('COPY', @TextCopy, ['TEXT', 'START', 'COUNT'], [S, I, I], S);
+  Add('INSERT', @TextInsert, ['TEXT', 'INDEX', 'PART'], [S, I, S], S);
+  Add('DELETE', @TextDelete, ['TEXT', 'INDEX', 'COUNT'], [S, I, I], S);
+  Add('FIND', @TextFind, ['TEXT', 'PART', 'START'], [S, S, I], I);
+  Add('UPPER', @TextUpper, ['TEXT'], [S], S);
+  Add('LOWER', @TextLower, ['TEXT'], [S], S);
+  Add('TRIM', @TextTrim, ['TEXT'], [S], S);
+  Add('CHARCODE', @TextCharCode, ['TEXT', 'INDEX'], [S, I], I);
+  Add('FROMCHARCODE', @TextFromCharCode, ['CODE'], [I], S);
+  Add('SCANCODE', @TextScanCode, ['LINE', 'STATE', 'SPEC'], [S, I, S], S);
+  Add('SPLITLINES', @TextSplitLines, ['TEXT'], [S], TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))));
+  Add('INDENT', @TextIndent, ['LINE'], [S], I);
+  Add('JOINRANGE', @TextJoinRange, ['ITEMS', 'FROM', 'COUNT', 'MAXCHARS'], [TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), I, I, I], S);
+  Add('WORDBLOB', @TextWordBlob, ['ITEMS', 'FROM', 'TO'], [TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), I, I], S);
+  Add('JOINLINES', @TextJoinLines, ['ITEMS', 'SEPARATOR'], [TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), S], S);
+end;
+
 procedure RegisterStdReflection(AVM: TTopazVirtualMachineBase);
 var
   VM: TTopazXVirtualMachine;
@@ -530,6 +1222,36 @@ begin
     VM.BasicTypeByKind(okUnicodeString), prfConst));
   Proto.UpdateHash;
   AddFunction('GETPROPERTYATTRIBUTES', @ReflectionGetPropertyAttributes);
+
+  if not VM.AddArrayType('REFLECTIONNAMES', TopazInbuiltBasicHashes[okUnicodeString],
+    Hash('CORE.REFLECTION')) then
+    raise EInvalidOpException.Create('Could not register reflection name array type.');
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('TARGET', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'));
+  Proto.UpdateHash;
+  AddFunction('GETPROPERTYNAMES', @ReflectionGetPropertyNames);
+  AddFunction('GETEVENTNAMES', @ReflectionGetEventNames);
+  Proto.AddParam('NAME', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  Proto.ReturnXType := VM.BasicTypeByKind(okUnicodeString);
+  Proto.UpdateHash;
+  AddFunction('GETPROPERTYTYPE', @ReflectionGetPropertyType);
+  Proto.ReturnXType := VM.BasicTypeByKind(okBoolean);
+  Proto.UpdateHash;
+  AddFunction('HASHANDLER', @ReflectionHasHandler);
+  Proto.ReturnXType := VM.BasicTypeByKind(okUnicodeString);
+  Proto.UpdateHash;
+  Proto.ReturnXType := VM.BasicTypeByKind(okAuto);
+  Proto.UpdateHash;
+  AddFunction('GETPROPERTYVALUE', @ReflectionGetPropertyValue);
+  Proto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := nil;
+  Proto.UpdateHash;
+  AddFunction('SETPROPERTYVALUE', @ReflectionSetPropertyValue);
 end;
 
 procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
@@ -3515,7 +4237,7 @@ procedure TTopazXTypeGUIWindow.InitializeObject(AObject: TTopazXObject);
 begin
   inherited InitializeObject(AObject);
 
-  SetSlot(AObject, 0, TopazApplication^.CreateWindow(TopazApplication^.LastWindow));
+  SetSlot(AObject, 0, TopazApplication^.CreateWindow(TopazApplication^.OwnerWindow));
 end;
 
 procedure TTopazXTypeGUIWindow.FinalizeObject(AObject: TTopazXObject);
@@ -3542,6 +4264,98 @@ function GUIBase_Retrieve(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObje
   var AResult: TTopazXObject): Boolean;
 begin
 
+end;
+
+function GUIGetClipboardText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Text: UnicodeString;
+  {$ifdef Windows}
+  Data: THandle;
+  P: PWideChar;
+  {$endif}
+begin
+  Text := '';
+  {$ifdef Windows}
+  if OpenClipboard(0) then
+    try
+      Data := GetClipboardData(CF_UNICODETEXT);
+      if Data <> 0 then begin
+        P := GlobalLock(Data);
+        if Assigned(P) then
+          try
+            Text := UnicodeString(P);
+          finally
+            GlobalUnlock(Data);
+          end;
+      end;
+    finally
+      CloseClipboard;
+    end;
+  {$endif}
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(Text));
+  Result := True;
+end;
+
+function GUISetClipboardText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Text: UnicodeString;
+  {$ifdef Windows}
+  Data: THandle;
+  P: PWideChar;
+  {$endif}
+begin
+  Text := TextArg(AArguments, 0);
+  {$ifdef Windows}
+  if OpenClipboard(0) then
+    try
+      EmptyClipboard;
+      Data := GlobalAlloc(GMEM_MOVEABLE, (Length(Text) + 1) * SizeOf(WideChar));
+      if Data <> 0 then begin
+        P := GlobalLock(Data);
+        if Length(Text) > 0 then
+          Move(Text[1], P^, Length(Text) * SizeOf(WideChar));
+        P[Length(Text)] := #0;
+        GlobalUnlock(Data);
+        SetClipboardData(CF_UNICODETEXT, Data);
+      end;
+    finally
+      CloseClipboard;
+    end;
+  {$endif}
+  Result := True;
+end;
+
+{$ifdef Windows}
+function ShellExecuteW(hwnd: HWND; lpOperation, lpFile, lpParameters, lpDirectory: PWideChar;
+  nShowCmd: LongInt): HINST; stdcall; external 'shell32.dll' name 'ShellExecuteW';
+{$endif}
+
+function GUIKeyPressed(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Down: Boolean;
+begin
+  Down := False;
+  {$ifdef Windows}
+  Down := (GetKeyState(TTopazXTypeInteger(AArguments[0].TargetType).AsLongInteger(AArguments[0])) and $8000) <> 0;
+  {$endif}
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectBoolean(Down));
+  Result := True;
+end;
+
+function GUIOpenUrl(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Url: UnicodeString;
+begin
+  Url := TextArg(AArguments, 0);
+  {$ifdef Windows}
+  if Url <> '' then
+    ShellExecuteW(0, 'open', PWideChar(Url), nil, nil, SW_SHOWNORMAL);
+  {$endif}
+  Result := True;
 end;
 
 procedure RegisterStdGUI(AVM: TTopazVirtualMachineBase);
@@ -3659,6 +4473,27 @@ var
     FuncProto.AddParam('DETAILS', TTopazFunctionPrototypeParamProperty.Create(PropMapType, prfConst));
     FuncProto.UpdateHash;
     VM.AddEventType('GUIEVENT', FuncProto, GUIM.ID);
+  end;
+
+  procedure AddGUIFunction(const AName: UnicodeString; ACode: TTopazXFunctionOverloadCodePtr;
+    const ANames: array of UnicodeString; const ATypes: array of TTopazXType; AReturn: TTopazXType);
+  var
+    Proto: TTopazFunctionPrototype;
+    Func: TTopazXFunction;
+    Overload: TTopazXFunctionInbuiltOverload;
+    K: SizeInt;
+  begin
+    Proto := Default(TTopazFunctionPrototype);
+    Proto.Flags := [fpfInbuilt];
+    for K := 0 to High(ANames) do
+      Proto.AddParam(ANames[K], TTopazFunctionPrototypeParamProperty.Create(ATypes[K], prfConst));
+    Proto.ReturnXType := AReturn;
+    Proto.UpdateHash;
+    Func := TTopazXFunction.Create(AName);
+    Overload := TTopazXFunctionInbuiltOverload.Create(ACode, AName);
+    Overload.Prototype := Proto;
+    Func.Overloads.Add(Overload);
+    GUIM.AddVariable(Func);
   end;
 
   procedure AddGUIApp;
@@ -3786,6 +4621,10 @@ begin
   AddGUIContextMenu;
   AddGUIActions;
   AddGUIControls;
+  AddGUIFunction('GETCLIPBOARDTEXT', @GUIGetClipboardText, [], [], VM.BasicTypeByKind(okUnicodeString));
+  AddGUIFunction('SETCLIPBOARDTEXT', @GUISetClipboardText, ['TEXT'], [VM.BasicTypeByKind(okUnicodeString)], nil);
+  AddGUIFunction('OPENURL', @GUIOpenUrl, ['URL'], [VM.BasicTypeByKind(okUnicodeString)], nil);
+  AddGUIFunction('KEYPRESSED', @GUIKeyPressed, ['KEY'], [VM.BasicTypeByKind(okInt64)], VM.BasicTypeByKind(okBoolean));
 end;
 
 {$i inc/topaz.natives.dialogs.inc}

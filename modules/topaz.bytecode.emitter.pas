@@ -194,8 +194,13 @@ type
     DataEx: UInt8;
     FuncDepth: SizeInt;
     ReturnsValue: array of Boolean;
+    LoopFrames, LoopFinalizers: array of SizeInt;
+    LoopBreaks, LoopContinues: array of array of SizeInt;
   public
     procedure Init(const AEmitter: TTopazXEmitter);
+
+    procedure BeginLoop;
+    procedure EndLoop(ABreakTarget, AContinueTarget: SizeInt);
 
     procedure AddVirtualCode(constref ACode: TTopazXVirtualCode);
     procedure ClearUsedRegisters;
@@ -342,6 +347,8 @@ type
     procedure AnalyzeIfStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     procedure AnalyzeCaseStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeLoopControlStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     procedure AnalyzeWhileStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
@@ -2922,7 +2929,7 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
     Next;
     TryStrToQWord(FPrevious.Term{%H-}, V);
 
-    if V > 255 then
+    if V > 127 then
       Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectWideChar(WideChar(V)))
     else
       Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectChar(Char(V)));
@@ -3921,6 +3928,32 @@ end;
 function TTopazXEmitterState.IsStoredAsArgument: Boolean;
 begin
   Result := (Length(AsArgument) > 0) and AsArgument[High(AsArgument)];
+end;
+
+procedure TTopazXEmitterState.BeginLoop;
+begin
+  SetLength(LoopFrames, Length(LoopFrames) + 1);
+  LoopFrames[High(LoopFrames)] := Length(LocalsStack);
+  SetLength(LoopFinalizers, Length(LoopFinalizers) + 1);
+  LoopFinalizers[High(LoopFinalizers)] := Length(ActiveFinalizers);
+  SetLength(LoopBreaks, Length(LoopBreaks) + 1);
+  LoopBreaks[High(LoopBreaks)] := nil;
+  SetLength(LoopContinues, Length(LoopContinues) + 1);
+  LoopContinues[High(LoopContinues)] := nil;
+end;
+
+procedure TTopazXEmitterState.EndLoop(ABreakTarget, AContinueTarget: SizeInt);
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(LoopBreaks[High(LoopBreaks)]) do
+    Code[LoopBreaks[High(LoopBreaks)][I]].Source.Immediate := ABreakTarget - JumpOffset;
+  for I := 0 to High(LoopContinues[High(LoopContinues)]) do
+    Code[LoopContinues[High(LoopContinues)][I]].Source.Immediate := AContinueTarget - JumpOffset;
+  SetLength(LoopFrames, Length(LoopFrames) - 1);
+  SetLength(LoopFinalizers, Length(LoopFinalizers) - 1);
+  SetLength(LoopBreaks, Length(LoopBreaks) - 1);
+  SetLength(LoopContinues, Length(LoopContinues) - 1);
 end;
 
 procedure TTopazXEmitterState.PushStackFrame;
@@ -5745,6 +5778,65 @@ begin
   end;
 end;
 
+procedure TTopazXEmitter.AnalyzeLoopControlStatement(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState);
+var
+  VirtualCode: TTopazXVirtualCode;
+  SkipPos, JumpPos, I, Top: SizeInt;
+  Finalizers: array of TTopazBlockStatement;
+begin
+  Top := High(AState.LoopFrames);
+  if Top < 0 then
+    exit;
+  SkipPos := -1;
+  if Assigned(TTopazLoopControlStatement(AStmt).Condition) then begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viTest;
+    AState.PushStoredAsArgument(False);
+    with AnalyzeExpression(TTopazLoopControlStatement(AStmt).Condition, AState) do begin
+      VirtualCode.Source.First := Value;
+      VirtualCode.Modes[msFirstSource] := Mode;
+    end;
+    AState.PopStoredAsArgument;
+    UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+    AState.AddVirtualCode(VirtualCode);
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viJumpF;
+    AState.AddVirtualCode(VirtualCode);
+    SkipPos := High(AState.Code);
+  end;
+  Finalizers := Copy(AState.ActiveFinalizers, 0, Length(AState.ActiveFinalizers));
+  for I := High(Finalizers) downto AState.LoopFinalizers[Top] do begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viTryLeave;
+    AState.AddVirtualCode(VirtualCode);
+    if Assigned(Finalizers[I]) then begin
+      SetLength(AState.ActiveFinalizers, I);
+      AnalyzeStatement(Finalizers[I], AState);
+    end;
+  end;
+  AState.ActiveFinalizers := Finalizers;
+  for I := 1 to Length(AState.LocalsStack) - AState.LoopFrames[Top] do begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viDropSF;
+    AState.AddVirtualCode(VirtualCode);
+  end;
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viJump;
+  UpdateVirtualCodeBreakpoint(VirtualCode, AStmt);
+  AState.AddVirtualCode(VirtualCode);
+  JumpPos := High(AState.Code);
+  if AStmt.Kind = skBreak then begin
+    SetLength(AState.LoopBreaks[Top], Length(AState.LoopBreaks[Top]) + 1);
+    AState.LoopBreaks[Top][High(AState.LoopBreaks[Top])] := JumpPos;
+  end else begin
+    SetLength(AState.LoopContinues[Top], Length(AState.LoopContinues[Top]) + 1);
+    AState.LoopContinues[Top][High(AState.LoopContinues[Top])] := JumpPos;
+  end;
+  if SkipPos >= 0 then
+    AState.Code[SkipPos].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+end;
+
 procedure TTopazXEmitter.AnalyzeWhileStatement(const AStmt: TTopazStatement;
   var AState: TTopazXEmitterState);
 var
@@ -5775,6 +5867,7 @@ begin
   AState.AddVirtualCode(VirtualCode);
   PrevPos := High(AState.Code);
 
+  AState.BeginLoop;
   AnalyzeStatement(TTopazWhileStatement(AStmt).Body, AState);
 
   VirtualCode.Reset;
@@ -5783,6 +5876,7 @@ begin
   AState.AddVirtualCode(VirtualCode);
 
   AState.Code[PrevPos].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+  AState.EndLoop(Length(AState.Code), StartPos);
 end;
 
 procedure TTopazXEmitter.AnalyzeRepeatStatement(const AStmt: TTopazStatement;
@@ -5790,7 +5884,7 @@ procedure TTopazXEmitter.AnalyzeRepeatStatement(const AStmt: TTopazStatement;
 var
   VirtualCode: TTopazXVirtualCode;
   Body: TTopazBlockStatement;
-  I, BodyPos, ExitJumpPos, PushPos: SizeInt;
+  I, BodyPos, ExitJumpPos, PushPos, ContinuePos: SizeInt;
   LocalCount: UInt32;
   HasLoopFrame: Boolean;
 
@@ -5827,8 +5921,10 @@ begin
   end;
 
   BodyPos := Length(AState.Code);
+  AState.BeginLoop;
   for I := 0 to Body.Statements.Count - 1 do
     AnalyzeStatement(Body.Statements[I], AState);
+  ContinuePos := Length(AState.Code);
 
   VirtualCode.Reset;
   VirtualCode.Instruction := viTest;
@@ -5856,6 +5952,7 @@ begin
   AState.AddVirtualCode(VirtualCode);
   AState.Code[ExitJumpPos].Source.Immediate :=
     High(AState.Code) - AState.JumpOffset;
+  AState.EndLoop(High(AState.Code), ContinuePos);
 
   if HasLoopFrame then begin
     VirtualCode.Reset;
@@ -6073,7 +6170,7 @@ var
     TTopazXEmitterExpressionResult;
   NameHash, LoopStart, PushPos, ExitPos, PositiveJumpPos,
     PositiveExitPos, NegativeExitPos, BodyPos, ZeroJumpPos,
-    InitialExitPos, NextExitPos: SizeInt;
+    InitialExitPos, NextExitPos, ContinuePos: SizeInt;
   Name: TTopazSourceString;
   Local: TTopazXEmitterStateLocal;
   HasLoopFrame: Boolean;
@@ -6298,7 +6395,9 @@ begin
       NegativeExitPos);
 
     AState.Code[BodyPos].Source.Immediate := Length(AState.Code) - AState.JumpOffset;
+    AState.BeginLoop;
     AnalyzeStatement(ForStmt.Body, AState);
+    ContinuePos := Length(AState.Code);
     EmitBinary(viAdd, Counter.Value, Counter.Mode,
       StepValue.Value, StepValue.Mode, InitValue);
     VirtualCode.Reset;
@@ -6318,6 +6417,7 @@ begin
     AState.Code[ZeroJumpPos].Source.Immediate := ExitPos;
     AState.Code[PositiveExitPos].Source.Immediate := ExitPos;
     AState.Code[NegativeExitPos].Source.Immediate := ExitPos;
+    AState.EndLoop(Length(AState.Code), ContinuePos);
     EmitLoopPop;
     exit;
   end;
@@ -6356,7 +6456,9 @@ begin
   if ForStmt.CustomCounter then begin
     EmitCounterDeclaration(ForStmt.CounterType, FinalValue);
     BodyPos := Length(AState.Code);
+    AState.BeginLoop;
     AnalyzeStatement(ForStmt.Body, AState);
+    ContinuePos := Length(AState.Code);
 
     EmitBinary(viAdd, InitValue.Value, InitValue.Mode,
       StepValue.Value, StepValue.Mode, FinalValue);
@@ -6381,9 +6483,12 @@ begin
     ExitPos := Length(AState.Code) - AState.JumpOffset;
     AState.Code[InitialExitPos].Source.Immediate := ExitPos;
     AState.Code[NextExitPos].Source.Immediate := ExitPos;
+    AState.EndLoop(Length(AState.Code), ContinuePos);
   end else begin
     EmitCounterAssignment(FinalValue);
+    AState.BeginLoop;
     AnalyzeStatement(ForStmt.Body, AState);
+    ContinuePos := Length(AState.Code);
 
     EmitBinary(viAdd, InitValue.Value, InitValue.Mode,
       StepValue.Value, StepValue.Mode, FinalValue);
@@ -6402,6 +6507,7 @@ begin
 
     ExitPos := Length(AState.Code) - AState.JumpOffset;
     AState.Code[InitialExitPos].Source.Immediate := ExitPos;
+    AState.EndLoop(Length(AState.Code), ContinuePos);
   end;
 
   EmitLoopPop;
@@ -7149,9 +7255,30 @@ function TTopazXEmitter.AttributeConstant(AExpr: TTopazExpression): Pointer;
     Left, Right, Computed: TTopazXObject;
     Op: TTopazSourceTokenKind;
     IsZero: Boolean;
+    Items: TTopazXObjectArray;
+    Keys, Values: TTopazPackExpression;
+    MapType: TTopazXType;
+    I: SizeInt;
   begin
     Result := nil;
     case AExpr.Kind of
+      ekMap: begin
+        Keys := TTopazPackExpression(TTopazMapExpression(AExpr).Keys);
+        Values := TTopazPackExpression(TTopazMapExpression(AExpr).Values);
+        SetLength(Items, Keys.Elements.Count * 2);
+        for I := 0 to Keys.Elements.Count - 1 do begin
+          Items[I * 2] := TTopazXObject(AttributeConstant(Keys.Elements[I]));
+          Items[I * 2 + 1] := TTopazXObject(AttributeConstant(Values.Elements[I]));
+        end;
+        MapType := TTopazXType(TTopazXVirtualMachine(FVM).GetGlobalType(TopazBasicHashAutoMap));
+        if Assigned(MapType) then begin
+          Computed := TTopazXObject.New(TTopazXVirtualMachine(FVM), MapType);
+          TTopazXTypeMap(MapType.WithoutAlias).SetObjectItems(Computed, Items);
+          TTopazXTypeMapData(Computed.TypData).Frozen := True;
+          TTopazXVirtualMachine(FVM).GC.AddRoot(Computed);
+          Result := Computed;
+        end;
+      end;
       ekLiteral:
         Result := TTopazXObject(FVM.GetLiteralEx(AExpr));
       ekUnary: begin
@@ -7820,6 +7947,8 @@ begin
   FStatementAnalysisTable[skCase] := @AnalyzeCaseStatement;
   FStatementAnalysisTable[skWhile] := @AnalyzeWhileStatement;
   FStatementAnalysisTable[skRepeat] := @AnalyzeRepeatStatement;
+  FStatementAnalysisTable[skBreak] := @AnalyzeLoopControlStatement;
+  FStatementAnalysisTable[skContinue] := @AnalyzeLoopControlStatement;
   FStatementAnalysisTable[skTryFinally] := @AnalyzeTryStatement;
   FStatementAnalysisTable[skTryExcept] := @AnalyzeTryStatement;
   FStatementAnalysisTable[skRaise] := @AnalyzeRaiseStatement;

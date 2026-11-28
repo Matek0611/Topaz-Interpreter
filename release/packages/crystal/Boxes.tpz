@@ -1,0 +1,1705 @@
+module Boxes;
+
+use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, TextBox as NativeTextBox, Font);
+use Core.Text(*);
+use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed);
+use Crystal.Attributes(Inspectable);
+use Crystal.Ribbon(RibbonItem);
+
+type of
+
+  BoxEvent = event function();
+
+  Label = component(CustomControl)
+    public var Root: Panel;
+    private var FXOpacity: Double;
+    private var FXMargin: Double;
+    private var FXZIndex: Integer;
+    private var FXMinWidth: Double;
+    private var FXMinHeight: Double;
+    private var FXMaxWidth: Double;
+    private var FXMaxHeight: Double;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: BoxEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorKind: String;
+    private var FCaption, FOldCaption, FAlign, FTone: String;
+    private var FSize: Double;
+    private var FBold: Boolean;
+    private var FTheme: RibbonTheme;
+    private var FFont: Font;
+    private var FSwap: Tween;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20)
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21)
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22)
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23)
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24)
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Editor := 'list',
+      Options := 'arrow|hand|text|cross|wait|help|no|sizeall|sizewe|sizens', Order := 25)
+    property Cursor: String get Self.FCursorKind set begin Self.FCursorKind := value; Self.Root.Update(#['Cursor': value]); end;
+
+    @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0)
+    property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10,
+      Description := #['default': 'en', 'en': 'Used when the parent layout is absolute.', 'pl': 'Używane, gdy układ rodzica jest absolutny.'])
+    property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11)
+    property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12,
+      Description := #['default': 'en', 'en': 'Grows along the parent layout direction.', 'pl': 'Rozciąga się w kierunku układu rodzica.'])
+    property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
+
+    property Host: Panel get Self.Root;
+
+    property Anchored: Boolean get Self.FDAbsolute set begin Self.FDAbsolute := value; Self.Place(); end;
+
+    public method SetAbsolute(AValue: Boolean);
+      Self.FDAbsolute := AValue;
+      Self.Place();
+    end;
+
+    public method IsAbsolute(): Boolean;
+      Result := Self.FDAbsolute;
+    end;
+
+    public method Place();
+      if Self.FDAbsolute then
+        Self.Root.Update(#['Position': 'absolute', 'Left': Self.FDLeft, 'Top': Self.FDTop, 'FlexGrow': 0])
+      else begin
+        var Grow := 0;
+        if Self.FDFill then Grow := 1;
+        Self.Root.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'FlexGrow': Grow]);
+      end;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50)
+    property Opacity: Double get Self.FXOpacity set begin Self.FXOpacity := value; Self.Root.Update(#['Opacity': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26)
+    property Margin: Double get Self.FXMargin set begin Self.FXMargin := value; Self.Root.Update(#['Margin': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27)
+    property ZIndex: Integer get Self.FXZIndex set begin Self.FXZIndex := value; Self.Root.Update(#['ZIndex': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22)
+    property MinWidth: Double get Self.FXMinWidth set begin Self.FXMinWidth := value; Self.Root.Update(#['MinWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23)
+    property MinHeight: Double get Self.FXMinHeight set begin Self.FXMinHeight := value; Self.Root.Update(#['MinHeight': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24)
+    property MaxWidth: Double get Self.FXMaxWidth set begin Self.FXMaxWidth := value; Self.Root.Update(#['MaxWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25)
+    property MaxHeight: Double get Self.FXMaxHeight set begin Self.FXMaxHeight := value; Self.Root.Update(#['MaxHeight': value]); end;
+
+    private method WireEvents();
+      Self.FXOpacity := 1;
+      Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
+        if Self.OnClick then Self.OnClick();
+        Result := False;
+      end;
+      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
+        if Self.OnDoubleClick then Self.OnDoubleClick();
+        Result := False;
+      end;
+      Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseDown then Self.OnMouseDown();
+        Result := False;
+      end;
+      Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseUp then Self.OnMouseUp();
+        Result := False;
+      end;
+      Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseEnter then Self.OnMouseEnter();
+        Result := False;
+      end;
+      Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseLeave then Self.OnMouseLeave();
+        Result := False;
+      end;
+      Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyDown then Self.OnKeyDown();
+        Result := False;
+      end;
+      Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyUp then Self.OnKeyUp();
+        Result := False;
+      end;
+      Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
+        if Self.OnFocus then Self.OnFocus();
+        Result := False;
+      end;
+      Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
+        if Self.OnBlur then Self.OnBlur();
+        Result := False;
+      end;
+      Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
+        if Self.OnContextMenu then Self.OnContextMenu();
+        Result := False;
+      end;
+      Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
+        if Self.OnWheel then Self.OnWheel();
+        Result := False;
+      end;
+      Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragStart then Self.OnDragStart();
+        Result := False;
+      end;
+      Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragEnter then Self.OnDragEnter();
+        Result := False;
+      end;
+      Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragOver then Self.OnDragOver();
+        Result := False;
+      end;
+      Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragLeave then Self.OnDragLeave();
+        Result := False;
+      end;
+      Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
+        if Self.OnDrop then Self.OnDrop();
+        Result := False;
+      end;
+    end;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.Setup('Label');
+      Self.WireEvents();
+    end;
+
+    constructor New(ACaption: String);
+      Self.Setup(ACaption);
+    end;
+
+    private method Setup(ACaption: String);
+      Self.FCaption := ACaption;
+      Self.FAlign := 'start';
+      Self.FTone := 'normal';
+      Self.FSize := 13;
+      Self.FFont.Size := 13;
+      Self.FSwap.Jump(1);
+      Self.FSwap.Duration := 220;
+      Self.Root.Update(#['Width': 160, 'Height': 24, 'FlexShrink': 0, 'CustomPaint': True]);
+      Self.Initialize();
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption', 'pl': 'Napis'], Editor := 'multiline')
+    property Caption: String get Self.FCaption set begin
+      if value = Self.FCaption then exit;
+      Self.FOldCaption := Self.FCaption;
+      Self.FCaption := value;
+      Self.FSwap.Jump(0);
+      Self.FSwap.Go(1);
+      Self.Root.RequestAnimationFrame();
+      Self.Invalidate();
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font size', 'pl': 'Rozmiar czcionki'])
+    property FontSize: Double get Self.FSize set begin Self.FSize := value; Self.FFont.Size := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Bold', 'pl': 'Pogrubienie'])
+    property Bold: Boolean get Self.FBold set begin
+      Self.FBold := value;
+      if value then Self.FFont.Weight := 600 else Self.FFont.Weight := 400;
+      Self.Invalidate();
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Alignment', 'pl': 'Wyrównanie'],
+      Editor := 'list', Options := 'start|center|end')
+    property Align: String get Self.FAlign set begin Self.FAlign := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tone', 'pl': 'Odcień'],
+      Editor := 'list', Options := 'normal|secondary|accent|disabled')
+    property Tone: String get Self.FTone set begin Self.FTone := value; Self.Invalidate(); end;
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+
+    public method AnimationFrame();
+      if Self.FSwap.Step() then Self.Root.RequestAnimationFrame();
+      Self.Invalidate();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var Ink := Self.FTheme.Text;
+      if Self.FTone = 'secondary' then Ink := Self.FTheme.SecondaryText
+      else if Self.FTone = 'accent' then Ink := Self.FTheme.Accent
+      else if Self.FTone = 'disabled' then Ink := Self.FTheme.DisabledText;
+      var T := Self.FSwap.Value;
+      if T < 1 then
+        ACanvas.DrawText(Self.FOldCaption, 0, -6 * T, ACanvas.Width, ACanvas.Height, Fade(Ink, 1 - T), Self.FSize,
+          Self.FAlign, 'center', Self.FFont);
+      ACanvas.DrawText(Self.FCaption, 0, 6 * (1 - T), ACanvas.Width, ACanvas.Height, Fade(Ink, T), Self.FSize,
+        Self.FAlign, 'center', Self.FFont);
+    end;
+  end;
+
+  TextBox = component(CustomControl)
+    public var Root: Panel;
+    private var FXOpacity: Double;
+    private var FXMargin: Double;
+    private var FXZIndex: Integer;
+    private var FXMinWidth: Double;
+    private var FXMinHeight: Double;
+    private var FXMaxWidth: Double;
+    private var FXMaxHeight: Double;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: BoxEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorKind: String;
+    public var OnChange: BoxEvent;
+    private var FEditor: NativeTextBox;
+    private var FText, FPlaceholder: String;
+    private var FHover, FUpdating, FPassword, FMultiline: Boolean;
+    private var FTheme: RibbonTheme;
+    private var FFocusT, FHoverT: Tween;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20)
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21)
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22)
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23)
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24)
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Editor := 'list',
+      Options := 'arrow|hand|text|cross|wait|help|no|sizeall|sizewe|sizens', Order := 25)
+    property Cursor: String get Self.FCursorKind set begin Self.FCursorKind := value; Self.Root.Update(#['Cursor': value]); end;
+
+    @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0)
+    property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10,
+      Description := #['default': 'en', 'en': 'Used when the parent layout is absolute.', 'pl': 'Używane, gdy układ rodzica jest absolutny.'])
+    property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11)
+    property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12,
+      Description := #['default': 'en', 'en': 'Grows along the parent layout direction.', 'pl': 'Rozciąga się w kierunku układu rodzica.'])
+    property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
+
+    property Host: Panel get Self.Root;
+
+    property Anchored: Boolean get Self.FDAbsolute set begin Self.FDAbsolute := value; Self.Place(); end;
+
+    public method SetAbsolute(AValue: Boolean);
+      Self.FDAbsolute := AValue;
+      Self.Place();
+    end;
+
+    public method IsAbsolute(): Boolean;
+      Result := Self.FDAbsolute;
+    end;
+
+    public method Place();
+      if Self.FDAbsolute then
+        Self.Root.Update(#['Position': 'absolute', 'Left': Self.FDLeft, 'Top': Self.FDTop, 'FlexGrow': 0])
+      else begin
+        var Grow := 0;
+        if Self.FDFill then Grow := 1;
+        Self.Root.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'FlexGrow': Grow]);
+      end;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50)
+    property Opacity: Double get Self.FXOpacity set begin Self.FXOpacity := value; Self.Root.Update(#['Opacity': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26)
+    property Margin: Double get Self.FXMargin set begin Self.FXMargin := value; Self.Root.Update(#['Margin': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27)
+    property ZIndex: Integer get Self.FXZIndex set begin Self.FXZIndex := value; Self.Root.Update(#['ZIndex': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22)
+    property MinWidth: Double get Self.FXMinWidth set begin Self.FXMinWidth := value; Self.Root.Update(#['MinWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23)
+    property MinHeight: Double get Self.FXMinHeight set begin Self.FXMinHeight := value; Self.Root.Update(#['MinHeight': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24)
+    property MaxWidth: Double get Self.FXMaxWidth set begin Self.FXMaxWidth := value; Self.Root.Update(#['MaxWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25)
+    property MaxHeight: Double get Self.FXMaxHeight set begin Self.FXMaxHeight := value; Self.Root.Update(#['MaxHeight': value]); end;
+
+    private method WireEvents();
+      Self.FXOpacity := 1;
+      Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
+        if Self.OnClick then Self.OnClick();
+        Result := False;
+      end;
+      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
+        if Self.OnDoubleClick then Self.OnDoubleClick();
+        Result := False;
+      end;
+      Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseDown then Self.OnMouseDown();
+        Result := False;
+      end;
+      Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseUp then Self.OnMouseUp();
+        Result := False;
+      end;
+      Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseEnter then Self.OnMouseEnter();
+        Result := False;
+      end;
+      Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseLeave then Self.OnMouseLeave();
+        Result := False;
+      end;
+      Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyDown then Self.OnKeyDown();
+        Result := False;
+      end;
+      Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyUp then Self.OnKeyUp();
+        Result := False;
+      end;
+      Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
+        if Self.OnFocus then Self.OnFocus();
+        Result := False;
+      end;
+      Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
+        if Self.OnBlur then Self.OnBlur();
+        Result := False;
+      end;
+      Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
+        if Self.OnContextMenu then Self.OnContextMenu();
+        Result := False;
+      end;
+      Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
+        if Self.OnWheel then Self.OnWheel();
+        Result := False;
+      end;
+      Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragStart then Self.OnDragStart();
+        Result := False;
+      end;
+      Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragEnter then Self.OnDragEnter();
+        Result := False;
+      end;
+      Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragOver then Self.OnDragOver();
+        Result := False;
+      end;
+      Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragLeave then Self.OnDragLeave();
+        Result := False;
+      end;
+      Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
+        if Self.OnDrop then Self.OnDrop();
+        Result := False;
+      end;
+    end;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.FEditor.Update(#['Background': Self.FTheme.Surface, 'Color': Self.FTheme.Text]);
+        Self.Invalidate();
+      end);
+      Self.FFocusT.Duration := 220;
+      Self.Root.Update(#['Width': 200, 'Height': 32, 'FlexShrink': 0, 'CustomPaint': True]);
+      Self.Initialize();
+      Self.FEditor.Update(#['Position': 'absolute', 'Left': 9, 'Top': 7, 'Width': 182, 'Height': 18,
+        'NativeBorder': False, 'FontSize': 11, 'Background': Self.FTheme.Surface, 'Color': Self.FTheme.Text]);
+      Self.Root.AddChild(Self.FEditor);
+      Self.FEditor.Events['input'] := ^@VarArgs function(): Boolean;
+        if not Self.FUpdating then begin
+          Self.FText := Self.FEditor.Text;
+          if Self.OnChange then Self.OnChange();
+        end;
+        Result := False;
+      end;
+      Self.FEditor.Events['focus'] := ^@VarArgs function(): Boolean;
+        Self.Animate(Self.FFocusT, 1);
+        Result := False;
+      end;
+      Self.FEditor.Events['blur'] := ^@VarArgs function(): Boolean;
+        Self.Animate(Self.FFocusT, 0);
+        Result := False;
+      end;
+      Self.WireEvents();
+    end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'])
+    property Text: String get Self.FText set begin
+      Self.FText := value;
+      Self.FUpdating := True;
+      try
+        Self.FEditor.Text := value;
+      finally
+        Self.FUpdating := False;
+      end;
+    end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Password', 'pl': 'Hasło'])
+    property Password: Boolean get Self.FPassword set begin
+      Self.FPassword := value;
+      Self.FEditor.Update(#['Password': value]);
+    end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Multiline', 'pl': 'Wiele wierszy'])
+    property Multiline: Boolean get Self.FMultiline set begin
+      Self.FMultiline := value;
+      Self.FEditor.Update(#['Multiline': value]);
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Placeholder', 'pl': 'Podpowiedź'])
+    property Placeholder: String get Self.FPlaceholder set begin
+      Self.FPlaceholder := value;
+      Self.FEditor.Update(#['Placeholder': value]);
+    end;
+
+    property Theme: RibbonTheme get Self.FTheme set begin
+      Self.FTheme := value;
+      Self.FEditor.Update(#['Background': value.Surface, 'Color': value.Text]);
+      Self.Invalidate();
+    end;
+
+    private method Animate(ATween: Tween, ATarget: Double);
+      if ATween.Go(ATarget) then Self.Root.RequestAnimationFrame();
+      Self.Invalidate();
+    end;
+
+    public method AnimationFrame();
+      var Active := Self.FFocusT.Step();
+      if Self.FHoverT.Step() then Active := True;
+      Self.Invalidate();
+      if Active then Self.Root.RequestAnimationFrame();
+    end;
+
+    public method Resize((Width, Height): Integer);
+      Self.FEditor.Update(#['Width': Width - 18, 'Top': (Height - 18) / 2 + 1]);
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      var Focus := Self.FFocusT.Value;
+      ACanvas.FillRect(0.5, 0.5, W - 1, H - 1, Self.FTheme.Surface, 5);
+      ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1,
+        MixColor(Self.FTheme.SurfaceBorder, Self.FTheme.SecondaryText, Self.FHoverT.Value * (1 - Focus)), 1, 5);
+      ACanvas.DrawLine(4, H - 0.5, W - 4, H - 0.5, Fade(Self.FTheme.SecondaryText, 1 - Focus), 1);
+      if Focus > 0 then begin
+        var Half := (W - 2) / 2 * Focus;
+        ACanvas.FillRect(W / 2 - Half, H - 2, Half * 2, 2, Self.FTheme.Accent, 1);
+      end;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      if not Self.FHover then begin
+        Self.FHover := True;
+        Self.Animate(Self.FHoverT, 1);
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHover := False;
+      Self.Animate(Self.FHoverT, 0);
+    end;
+
+    public method Click((X, Y): Integer, ClickCount: Integer);
+      Self.FEditor.Focus();
+    end;
+  end;
+
+  ListBox = component(CustomControl)
+    public var Root: Panel;
+    private var FXOpacity: Double;
+    private var FXMargin: Double;
+    private var FXZIndex: Integer;
+    private var FXMinWidth: Double;
+    private var FXMinHeight: Double;
+    private var FXMaxWidth: Double;
+    private var FXMaxHeight: Double;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: BoxEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorKind: String;
+    public var OnChange: BoxEvent;
+    private var FItems: array of String;
+    private var FSelected, FHover: Integer;
+    private var FItemHeight, FWidth, FHeight: Double;
+    private var FTheme: RibbonTheme;
+    private var FSpacer: Panel;
+    private var FSelectT, FHoverT, FFocusT: Tween;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20)
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21)
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22)
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23)
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24)
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Editor := 'list',
+      Options := 'arrow|hand|text|cross|wait|help|no|sizeall|sizewe|sizens', Order := 25)
+    property Cursor: String get Self.FCursorKind set begin Self.FCursorKind := value; Self.Root.Update(#['Cursor': value]); end;
+
+    @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0)
+    property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10,
+      Description := #['default': 'en', 'en': 'Used when the parent layout is absolute.', 'pl': 'Używane, gdy układ rodzica jest absolutny.'])
+    property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11)
+    property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12,
+      Description := #['default': 'en', 'en': 'Grows along the parent layout direction.', 'pl': 'Rozciąga się w kierunku układu rodzica.'])
+    property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
+
+    property Host: Panel get Self.Root;
+
+    property Anchored: Boolean get Self.FDAbsolute set begin Self.FDAbsolute := value; Self.Place(); end;
+
+    public method SetAbsolute(AValue: Boolean);
+      Self.FDAbsolute := AValue;
+      Self.Place();
+    end;
+
+    public method IsAbsolute(): Boolean;
+      Result := Self.FDAbsolute;
+    end;
+
+    public method Place();
+      if Self.FDAbsolute then
+        Self.Root.Update(#['Position': 'absolute', 'Left': Self.FDLeft, 'Top': Self.FDTop, 'FlexGrow': 0])
+      else begin
+        var Grow := 0;
+        if Self.FDFill then Grow := 1;
+        Self.Root.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'FlexGrow': Grow]);
+      end;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50)
+    property Opacity: Double get Self.FXOpacity set begin Self.FXOpacity := value; Self.Root.Update(#['Opacity': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26)
+    property Margin: Double get Self.FXMargin set begin Self.FXMargin := value; Self.Root.Update(#['Margin': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27)
+    property ZIndex: Integer get Self.FXZIndex set begin Self.FXZIndex := value; Self.Root.Update(#['ZIndex': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22)
+    property MinWidth: Double get Self.FXMinWidth set begin Self.FXMinWidth := value; Self.Root.Update(#['MinWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23)
+    property MinHeight: Double get Self.FXMinHeight set begin Self.FXMinHeight := value; Self.Root.Update(#['MinHeight': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24)
+    property MaxWidth: Double get Self.FXMaxWidth set begin Self.FXMaxWidth := value; Self.Root.Update(#['MaxWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25)
+    property MaxHeight: Double get Self.FXMaxHeight set begin Self.FXMaxHeight := value; Self.Root.Update(#['MaxHeight': value]); end;
+
+    private method WireEvents();
+      Self.FXOpacity := 1;
+      Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
+        if Self.OnClick then Self.OnClick();
+        Result := False;
+      end;
+      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
+        if Self.OnDoubleClick then Self.OnDoubleClick();
+        Result := False;
+      end;
+      Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseDown then Self.OnMouseDown();
+        Result := False;
+      end;
+      Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseUp then Self.OnMouseUp();
+        Result := False;
+      end;
+      Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseEnter then Self.OnMouseEnter();
+        Result := False;
+      end;
+      Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseLeave then Self.OnMouseLeave();
+        Result := False;
+      end;
+      Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyDown then Self.OnKeyDown();
+        Result := False;
+      end;
+      Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyUp then Self.OnKeyUp();
+        Result := False;
+      end;
+      Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
+        if Self.OnFocus then Self.OnFocus();
+        Result := False;
+      end;
+      Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
+        if Self.OnBlur then Self.OnBlur();
+        Result := False;
+      end;
+      Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
+        if Self.OnContextMenu then Self.OnContextMenu();
+        Result := False;
+      end;
+      Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
+        if Self.OnWheel then Self.OnWheel();
+        Result := False;
+      end;
+      Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragStart then Self.OnDragStart();
+        Result := False;
+      end;
+      Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragEnter then Self.OnDragEnter();
+        Result := False;
+      end;
+      Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragOver then Self.OnDragOver();
+        Result := False;
+      end;
+      Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragLeave then Self.OnDragLeave();
+        Result := False;
+      end;
+      Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
+        if Self.OnDrop then Self.OnDrop();
+        Result := False;
+      end;
+    end;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.FSelected := -1;
+      Self.FHover := -1;
+      Self.FItemHeight := 30;
+      Self.FWidth := 200;
+      Self.FHeight := 160;
+      Self.FSelectT.Duration := 200;
+      Self.FHoverT.Duration := 120;
+      Self.Root.Update(#['Width': 200, 'Height': 160, 'FlexShrink': 0, 'CustomPaint': True,
+        'Overflow': 'scroll', 'ScrollBars': True]);
+      Self.FSpacer.Update(#['Width': 1, 'Height': 8]);
+      Self.Root.AddChild(Self.FSpacer);
+      Self.Initialize();
+      Self.Root.Events['scroll'] := ^@VarArgs function(): Boolean;
+        Self.Invalidate();
+        Result := False;
+      end;
+      Self.WireEvents();
+    end;
+
+    property Items: array of String get Self.FItems set begin Self.FItems := value; Self.Changed(); end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Items', 'pl': 'Elementy'], Editor := 'multiline',
+      Description := #['default': 'en', 'en': 'One item per line.', 'pl': 'Jeden element w wierszu.'])
+    property ItemsText: String get Core.Text.JoinLines(Self.FItems, Core.Text.FromCharCode(10)) set begin
+      Self.FItems := Core.Text.SplitLines(value);
+      Self.Changed();
+    end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Selected index', 'pl': 'Zaznaczony indeks'])
+    property SelectedIndex: Integer get Self.FSelected set Self.Select(value);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Item height', 'pl': 'Wysokość elementu'])
+    property ItemHeight: Double get Self.FItemHeight set begin Self.FItemHeight := value; Self.Changed(); end;
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+
+    private method Changed();
+      Self.FSpacer.Update(#['Height': Self.FItems.Size() * Self.FItemHeight + 8]);
+      Self.Invalidate();
+    end;
+
+    public method Add(AText: String);
+      Self.FItems.Add(AText);
+      Self.Changed();
+    end;
+
+    public method Clear();
+      Self.FItems.Clear();
+      Self.FSelected := -1;
+      Self.Root.Update(#['ScrollY': 0]);
+      Self.Changed();
+    end;
+
+    public method SelectedText(): String;
+      Result := '';
+      if (Self.FSelected >= 0) and (Self.FSelected < Self.FItems.Size()) then
+        Result := Self.FItems[Self.FSelected];
+    end;
+
+    private method ScrollY(): Double;
+      Result := Self.Retrieve('scrolly');
+    end;
+
+    public method Select(AIndex: Integer);
+      if AIndex >= Self.FItems.Size() then AIndex := Self.FItems.Size() - 1;
+      if AIndex < -1 then AIndex := -1;
+      if AIndex = Self.FSelected then exit;
+      if Self.FSelected < 0 then Self.FSelectT.Jump(AIndex * Self.FItemHeight);
+      Self.FSelected := AIndex;
+      if AIndex >= 0 then begin
+        if Self.FSelectT.Go(AIndex * Self.FItemHeight) then Self.Root.RequestAnimationFrame();
+        var Top := AIndex * Self.FItemHeight;
+        var Scroll := Self.ScrollY();
+        if Top < Scroll then Self.Root.Update(#['ScrollY': Top])
+        else if Top + Self.FItemHeight > Scroll + Self.FHeight - 8 then
+          Self.Root.Update(#['ScrollY': Top + Self.FItemHeight - Self.FHeight + 8]);
+      end;
+      Self.Invalidate();
+      if Self.OnChange then Self.OnChange();
+    end;
+
+    private method IndexAt(Y: Integer): Integer;
+      Result := Integer((Y - 4 + Self.ScrollY()) / Self.FItemHeight);
+      if (Y < 4) or (Result < 0) or (Result >= Self.FItems.Size()) then Result := -1;
+    end;
+
+    public method Resize((Width, Height): Integer);
+      Self.FWidth := Width;
+      Self.FHeight := Height;
+    end;
+
+    public method AnimationFrame();
+      var Active := Self.FSelectT.Step();
+      if Self.FHoverT.Step() then Active := True;
+      if Self.FFocusT.Step() then Active := True;
+      Self.Invalidate();
+      if Active then Self.Root.RequestAnimationFrame();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      Self.FHeight := H;
+      var Scroll := Self.ScrollY();
+      ACanvas.FillRect(0.5, 0.5, W - 1, H - 1, Self.FTheme.Surface, 6);
+      ACanvas.Save();
+      ACanvas.ClipRect(1, 1, W - 2, H - 2);
+      if Self.FSelected >= 0 then begin
+        var SelY := 4 + Self.FSelectT.Value - Scroll;
+        ACanvas.FillRect(4, SelY, W - 8, Self.FItemHeight - 2, Self.FTheme.Selected, 4);
+        ACanvas.FillRect(5, SelY + 7, 3, Self.FItemHeight - 16, Self.FTheme.Accent, 1.5);
+      end;
+      var I := Integer(Scroll / Self.FItemHeight);
+      while (I < Self.FItems.Size()) and (4 + I * Self.FItemHeight - Scroll < H) do begin
+        var Y := 4 + I * Self.FItemHeight - Scroll;
+        if (I = Self.FHover) and (I <> Self.FSelected) then
+          ACanvas.FillRect(4, Y, W - 8, Self.FItemHeight - 2, Fade(Self.FTheme.Hover, Self.FHoverT.Value), 4);
+        ACanvas.DrawText(Self.FItems[I], 14, Y, W - 30, Self.FItemHeight - 2, Self.FTheme.Text, 13, 'start', 'center');
+        I += 1;
+      end;
+      ACanvas.Restore();
+      ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1,
+        MixColor(Self.FTheme.SurfaceBorder, Self.FTheme.Accent, Self.FFocusT.Value), 1, 6);
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      var Index := Self.IndexAt(Y);
+      if Index <> Self.FHover then begin
+        Self.FHover := Index;
+        Self.FHoverT.Jump(0);
+        if Self.FHoverT.Go(1) then Self.Root.RequestAnimationFrame();
+        Self.Invalidate();
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHover := -1;
+      Self.Invalidate();
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      Self.Root.Focus();
+      var Index := Self.IndexAt(Y);
+      if Index >= 0 then Self.Select(Index);
+    end;
+
+    public method KeyDown(Key: Integer);
+      if Key = 38 then Self.Select(Self.FSelected - 1)
+      else if Key = 40 then Self.Select(Self.FSelected + 1)
+      else if Key = 36 then Self.Select(0)
+      else if Key = 35 then Self.Select(Self.FItems.Size() - 1);
+    end;
+
+    public method GotFocus();
+      if Self.FFocusT.Go(1) then Self.Root.RequestAnimationFrame();
+    end;
+
+    public method LostFocus();
+      if Self.FFocusT.Go(0) then Self.Root.RequestAnimationFrame();
+    end;
+  end;
+
+  ComboBox = component(CustomControl)
+    public var Root: Panel;
+    private var FXOpacity: Double;
+    private var FXMargin: Double;
+    private var FXZIndex: Integer;
+    private var FXMinWidth: Double;
+    private var FXMinHeight: Double;
+    private var FXMaxWidth: Double;
+    private var FXMaxHeight: Double;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: BoxEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorKind: String;
+    public var OnChange: BoxEvent;
+    private var FItem: RibbonItem;
+    private var FHover, FPressed: Boolean;
+    private var FTheme: RibbonTheme;
+    private var FWidth, FHeight: Double;
+    private var FFlash: Tween;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20)
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21)
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22)
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24)
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Editor := 'list',
+      Options := 'arrow|hand|text|cross|wait|help|no|sizeall|sizewe|sizens', Order := 25)
+    property Cursor: String get Self.FCursorKind set begin Self.FCursorKind := value; Self.Root.Update(#['Cursor': value]); end;
+
+    @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0)
+    property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10,
+      Description := #['default': 'en', 'en': 'Used when the parent layout is absolute.', 'pl': 'Używane, gdy układ rodzica jest absolutny.'])
+    property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11)
+    property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12,
+      Description := #['default': 'en', 'en': 'Grows along the parent layout direction.', 'pl': 'Rozciąga się w kierunku układu rodzica.'])
+    property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
+
+    property Host: Panel get Self.Root;
+
+    property Anchored: Boolean get Self.FDAbsolute set begin Self.FDAbsolute := value; Self.Place(); end;
+
+    public method SetAbsolute(AValue: Boolean);
+      Self.FDAbsolute := AValue;
+      Self.Place();
+    end;
+
+    public method IsAbsolute(): Boolean;
+      Result := Self.FDAbsolute;
+    end;
+
+    public method Place();
+      if Self.FDAbsolute then
+        Self.Root.Update(#['Position': 'absolute', 'Left': Self.FDLeft, 'Top': Self.FDTop, 'FlexGrow': 0])
+      else begin
+        var Grow := 0;
+        if Self.FDFill then Grow := 1;
+        Self.Root.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'FlexGrow': Grow]);
+      end;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50)
+    property Opacity: Double get Self.FXOpacity set begin Self.FXOpacity := value; Self.Root.Update(#['Opacity': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26)
+    property Margin: Double get Self.FXMargin set begin Self.FXMargin := value; Self.Root.Update(#['Margin': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27)
+    property ZIndex: Integer get Self.FXZIndex set begin Self.FXZIndex := value; Self.Root.Update(#['ZIndex': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22)
+    property MinWidth: Double get Self.FXMinWidth set begin Self.FXMinWidth := value; Self.Root.Update(#['MinWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23)
+    property MinHeight: Double get Self.FXMinHeight set begin Self.FXMinHeight := value; Self.Root.Update(#['MinHeight': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24)
+    property MaxWidth: Double get Self.FXMaxWidth set begin Self.FXMaxWidth := value; Self.Root.Update(#['MaxWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25)
+    property MaxHeight: Double get Self.FXMaxHeight set begin Self.FXMaxHeight := value; Self.Root.Update(#['MaxHeight': value]); end;
+
+    private method WireEvents();
+      Self.FXOpacity := 1;
+      Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
+        if Self.OnClick then Self.OnClick();
+        Result := False;
+      end;
+      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
+        if Self.OnDoubleClick then Self.OnDoubleClick();
+        Result := False;
+      end;
+      Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseDown then Self.OnMouseDown();
+        Result := False;
+      end;
+      Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseUp then Self.OnMouseUp();
+        Result := False;
+      end;
+      Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseEnter then Self.OnMouseEnter();
+        Result := False;
+      end;
+      Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseLeave then Self.OnMouseLeave();
+        Result := False;
+      end;
+      Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyDown then Self.OnKeyDown();
+        Result := False;
+      end;
+      Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyUp then Self.OnKeyUp();
+        Result := False;
+      end;
+      Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
+        if Self.OnFocus then Self.OnFocus();
+        Result := False;
+      end;
+      Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
+        if Self.OnBlur then Self.OnBlur();
+        Result := False;
+      end;
+      Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
+        if Self.OnContextMenu then Self.OnContextMenu();
+        Result := False;
+      end;
+      Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
+        if Self.OnWheel then Self.OnWheel();
+        Result := False;
+      end;
+      Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragStart then Self.OnDragStart();
+        Result := False;
+      end;
+      Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragEnter then Self.OnDragEnter();
+        Result := False;
+      end;
+      Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragOver then Self.OnDragOver();
+        Result := False;
+      end;
+      Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragLeave then Self.OnDragLeave();
+        Result := False;
+      end;
+      Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
+        if Self.OnDrop then Self.OnDrop();
+        Result := False;
+      end;
+    end;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.FItem := RibbonItem.NewComboBox('');
+      Self.FItem.OnChange := ^function();
+        Self.FFlash.Jump(1);
+        Self.FFlash.Go(0);
+        Self.Root.RequestAnimationFrame();
+        Self.Invalidate();
+        if Self.OnChange then Self.OnChange();
+      end;
+      Self.FFlash.Duration := 400;
+      Self.FWidth := 200;
+      Self.FHeight := 32;
+      Self.Root.Update(#['Width': 200, 'Height': 32, 'FlexShrink': 0, 'CustomPaint': True]);
+      Self.Initialize();
+      Self.WireEvents();
+    end;
+
+    property Items: array of String get Self.FItem.Options set begin Self.FItem.Options := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Items', 'pl': 'Elementy'], Editor := 'multiline',
+      Description := #['default': 'en', 'en': 'One item per line.', 'pl': 'Jeden element w wierszu.'])
+    property ItemsText: String get Core.Text.JoinLines(Self.FItem.Options, Core.Text.FromCharCode(10)) set begin
+      Self.FItem.Options := Core.Text.SplitLines(value);
+      Self.Invalidate();
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Style', 'pl': 'Styl'], Editor := 'list',
+      Options := 'dropdown|dropdownlist',
+      Description := #['default': 'en', 'en': 'dropdown lets the user type; dropdownlist only picks from the items.', 'pl': 'dropdown pozwala wpisywać tekst; dropdownlist tylko wybierać z listy.'])
+    property Style: String get Self.StyleName() set Self.FItem.Editable := value = 'dropdown';
+
+    private method StyleName(): String;
+      Result := 'dropdownlist';
+      if Self.FItem.Editable then Result := 'dropdown';
+    end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'])
+    property Text: String get Self.FItem.Value set begin Self.FItem.Value := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Editable', 'pl': 'Edytowalny'])
+    property Editable: Boolean get Self.FItem.Editable set Self.FItem.Editable := value;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'])
+    property Enabled: Boolean get Self.FItem.Enabled set begin Self.FItem.Enabled := value; Self.Invalidate(); end;
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+
+    public method Paint(ACanvas: Canvas);
+      Self.FItem.SetTheme(Self.FTheme);
+      Self.FItem.SetBounds(-3, -3, ACanvas.Width + 3, ACanvas.Height + 3);
+      Self.FItem.Draw(ACanvas, Self.FHover, Self.FPressed, False);
+      if Self.FFlash.Value > 0 then
+        ACanvas.StrokeRect(0.5, 0.5, ACanvas.Width - 1, ACanvas.Height - 1, Fade(Self.FTheme.Accent, Self.FFlash.Value), 1.5, 4);
+    end;
+
+    public method AnimationFrame();
+      var Active := Self.FFlash.Step();
+      if Self.FItem.ArrowAnimating then Active := True;
+      Self.Invalidate();
+      if Active then Self.Root.RequestAnimationFrame();
+    end;
+
+    public method PopupArrowChanged(AItem: auto);
+      AItem.SetArrowOpen(AItem.PopupArrowOpen(), True, Integer(System.Ticks()));
+      Self.Invalidate();
+      Self.Root.RequestAnimationFrame();
+    end;
+
+    public method Resize((Width, Height): Integer);
+      Self.FWidth := Width;
+      Self.FHeight := Height;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      if not Self.FHover then begin
+        Self.FHover := True;
+        Self.Invalidate();
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHover := False;
+      Self.FPressed := False;
+      Self.Invalidate();
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      Self.FPressed := True;
+      Self.Invalidate();
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      Self.FPressed := False;
+      Self.Invalidate();
+    end;
+
+    public method Click((X, Y): Integer, ClickCount: Integer);
+      Self.FItem.ShowComboPopup(Self.Root, False, Self, 0, 0, Self.FWidth, Self.FHeight);
+    end;
+  end;
+
+  Pages = component(CustomControl)
+    public var Root: Panel;
+    private var FXOpacity: Double;
+    private var FXMargin: Double;
+    private var FXZIndex: Integer;
+    private var FXMinWidth: Double;
+    private var FXMinHeight: Double;
+    private var FXMaxWidth: Double;
+    private var FXMaxHeight: Double;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: BoxEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorKind: String;
+    public var OnChange: BoxEvent;
+    private var FTitles: array of String;
+    private var FPanels: array of Panel;
+    private var FIndex, FHover: Integer;
+    private var FTabLefts, FTabRights: array of Double;
+    private var FHeader: Panel;
+    private var FTheme: RibbonTheme;
+    private var FFont: Font;
+    private var FLineL, FLineR, FHoverT: Tween;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20)
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21)
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22)
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23)
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24)
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Editor := 'list',
+      Options := 'arrow|hand|text|cross|wait|help|no|sizeall|sizewe|sizens', Order := 25)
+    property Cursor: String get Self.FCursorKind set begin Self.FCursorKind := value; Self.Root.Update(#['Cursor': value]); end;
+
+    @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0)
+    property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10,
+      Description := #['default': 'en', 'en': 'Used when the parent layout is absolute.', 'pl': 'Używane, gdy układ rodzica jest absolutny.'])
+    property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11)
+    property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12,
+      Description := #['default': 'en', 'en': 'Grows along the parent layout direction.', 'pl': 'Rozciąga się w kierunku układu rodzica.'])
+    property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
+
+    property Host: Panel get Self.Root;
+
+    property Anchored: Boolean get Self.FDAbsolute set begin Self.FDAbsolute := value; Self.Place(); end;
+
+    public method SetAbsolute(AValue: Boolean);
+      Self.FDAbsolute := AValue;
+      Self.Place();
+    end;
+
+    public method IsAbsolute(): Boolean;
+      Result := Self.FDAbsolute;
+    end;
+
+    public method Place();
+      if Self.FDAbsolute then
+        Self.Root.Update(#['Position': 'absolute', 'Left': Self.FDLeft, 'Top': Self.FDTop, 'FlexGrow': 0])
+      else begin
+        var Grow := 0;
+        if Self.FDFill then Grow := 1;
+        Self.Root.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'FlexGrow': Grow]);
+      end;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50)
+    property Opacity: Double get Self.FXOpacity set begin Self.FXOpacity := value; Self.Root.Update(#['Opacity': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26)
+    property Margin: Double get Self.FXMargin set begin Self.FXMargin := value; Self.Root.Update(#['Margin': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27)
+    property ZIndex: Integer get Self.FXZIndex set begin Self.FXZIndex := value; Self.Root.Update(#['ZIndex': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22)
+    property MinWidth: Double get Self.FXMinWidth set begin Self.FXMinWidth := value; Self.Root.Update(#['MinWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23)
+    property MinHeight: Double get Self.FXMinHeight set begin Self.FXMinHeight := value; Self.Root.Update(#['MinHeight': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24)
+    property MaxWidth: Double get Self.FXMaxWidth set begin Self.FXMaxWidth := value; Self.Root.Update(#['MaxWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25)
+    property MaxHeight: Double get Self.FXMaxHeight set begin Self.FXMaxHeight := value; Self.Root.Update(#['MaxHeight': value]); end;
+
+    private method WireEvents();
+      Self.FXOpacity := 1;
+      Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
+        if Self.OnClick then Self.OnClick();
+        Result := False;
+      end;
+      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
+        if Self.OnDoubleClick then Self.OnDoubleClick();
+        Result := False;
+      end;
+      Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseDown then Self.OnMouseDown();
+        Result := False;
+      end;
+      Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseUp then Self.OnMouseUp();
+        Result := False;
+      end;
+      Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseEnter then Self.OnMouseEnter();
+        Result := False;
+      end;
+      Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseLeave then Self.OnMouseLeave();
+        Result := False;
+      end;
+      Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyDown then Self.OnKeyDown();
+        Result := False;
+      end;
+      Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyUp then Self.OnKeyUp();
+        Result := False;
+      end;
+      Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
+        if Self.OnFocus then Self.OnFocus();
+        Result := False;
+      end;
+      Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
+        if Self.OnBlur then Self.OnBlur();
+        Result := False;
+      end;
+      Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
+        if Self.OnContextMenu then Self.OnContextMenu();
+        Result := False;
+      end;
+      Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
+        if Self.OnWheel then Self.OnWheel();
+        Result := False;
+      end;
+      Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragStart then Self.OnDragStart();
+        Result := False;
+      end;
+      Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragEnter then Self.OnDragEnter();
+        Result := False;
+      end;
+      Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragOver then Self.OnDragOver();
+        Result := False;
+      end;
+      Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragLeave then Self.OnDragLeave();
+        Result := False;
+      end;
+      Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
+        if Self.OnDrop then Self.OnDrop();
+        Result := False;
+      end;
+    end;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.FIndex := -1;
+      Self.FHover := -1;
+      Self.FFont.Size := 13;
+      Self.FLineL.Duration := 260;
+      Self.FLineR.Duration := 260;
+      Self.FHoverT.Duration := 140;
+      Self.Root.Update(#['Width': 400, 'Height': 300, 'Display': 'flex', 'FlexDirection': 'column',
+        'CustomPaint': True]);
+      Self.FHeader.Update(#['Width': '100%', 'Height': 40, 'FlexShrink': 0]);
+      Self.Root.AddChild(Self.FHeader);
+      Self.Initialize();
+      Self.WireEvents();
+    end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Active page', 'pl': 'Aktywna strona'])
+    property PageIndex: Integer get Self.FIndex set Self.SetPageIndex(value);
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+
+    public method AddPage(ATitle: String): Panel;
+      Result := Panel();
+      Result.Update(#['Width': '100%', 'FlexGrow': 1, 'Display': 'none', 'FlexDirection': 'column',
+        'Padding': 12]);
+      Self.FTitles.Add(ATitle);
+      Self.FPanels.Add(Result);
+      Self.Root.AddChild(Result);
+      if Self.FIndex < 0 then Self.SetPageIndex(0);
+      Self.Invalidate();
+    end;
+
+    public method SetPageIndex(AIndex: Integer);
+      if (AIndex < 0) or (AIndex >= Self.FPanels.Size()) or (AIndex = Self.FIndex) then exit;
+      if Self.FIndex >= 0 then Self.FPanels[Self.FIndex].Update(#['Display': 'none']);
+      Self.FIndex := AIndex;
+      Self.FPanels[AIndex].Update(#['Display': 'flex']);
+      Self.MoveLine();
+      Self.Invalidate();
+      if Self.OnChange then Self.OnChange();
+    end;
+
+    private method MoveLine();
+      if (Self.FIndex < 0) or (Self.FIndex >= Self.FTabLefts.Size()) then exit;
+      var Center := (Self.FTabLefts[Self.FIndex] + Self.FTabRights[Self.FIndex]) / 2;
+      var Going := Self.FLineL.Go(Center - 9);
+      if Self.FLineR.Go(Center + 9) then Going := True;
+      if Going then Self.Root.RequestAnimationFrame();
+    end;
+
+    public method AnimationFrame();
+      var Active := Self.FLineL.Step();
+      if Self.FLineR.Step() then Active := True;
+      if Self.FHoverT.Step() then Active := True;
+      Self.Invalidate();
+      if Active then Self.Root.RequestAnimationFrame();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := ACanvas.Width;
+      ACanvas.FillRect(0, 0, W, ACanvas.Height, Self.FTheme.Background);
+      ACanvas.DrawLine(0, 39.5, W, 39.5, Self.FTheme.Separator, 1);
+      var First := Self.FTabLefts.Size() = 0;
+      Self.FTabLefts.Clear();
+      Self.FTabRights.Clear();
+      var X := 8.0;
+      var I := 0;
+      while I < Self.FTitles.Size() do begin
+        var Size := ACanvas.MeasureTextSize(Self.FTitles[I], Self.FFont);
+        var TabW := Size[0] + 28;
+        Self.FTabLefts.Add(X);
+        Self.FTabRights.Add(X + TabW);
+        if I = Self.FHover then
+          ACanvas.FillRect(X, 5, TabW, 30, Fade(Self.FTheme.Hover, Self.FHoverT.Value), 5);
+        var Ink := Self.FTheme.SecondaryText;
+        if I = Self.FIndex then Ink := Self.FTheme.Text;
+        ACanvas.DrawText(Self.FTitles[I], X, 5, TabW, 28, Ink, 13, 'center', 'center', Self.FFont);
+        X += TabW + 2;
+        I += 1;
+      end;
+      if First and (Self.FIndex >= 0) then begin
+        var Center := (Self.FTabLefts[Self.FIndex] + Self.FTabRights[Self.FIndex]) / 2;
+        Self.FLineL.Jump(Center - 9);
+        Self.FLineR.Jump(Center + 9);
+      end;
+      if Self.FIndex >= 0 then
+        ACanvas.FillRect(Self.FLineL.Value, 33, Self.FLineR.Value - Self.FLineL.Value, 3, Self.FTheme.Accent, 1.5);
+    end;
+
+    private method TabAt((X, Y): Integer): Integer;
+      Result := -1;
+      if (Y < 0) or (Y >= 40) then exit;
+      var I := 0;
+      while I < Self.FTabLefts.Size() do begin
+        if (X >= Self.FTabLefts[I]) and (X < Self.FTabRights[I]) then exit I;
+        I += 1;
+      end;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      var Index := Self.TabAt(X, Y);
+      if Index <> Self.FHover then begin
+        Self.FHover := Index;
+        Self.FHoverT.Jump(0);
+        if Self.FHoverT.Go(1) then Self.Root.RequestAnimationFrame();
+        Self.Invalidate();
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHover := -1;
+      Self.Invalidate();
+    end;
+
+    public method Click((X, Y): Integer, ClickCount: Integer);
+      var Index := Self.TabAt(X, Y);
+      if Index >= 0 then Self.SetPageIndex(Index);
+    end;
+  end;
+
+
+  Container = component(CustomControl)
+    public var Root: Panel;
+    private var FXOpacity: Double;
+    private var FXMargin: Double;
+    private var FXZIndex: Integer;
+    private var FXMinWidth: Double;
+    private var FXMinHeight: Double;
+    private var FXMaxWidth: Double;
+    private var FXMaxHeight: Double;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: BoxEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorKind: String;
+    private var FCaption, FLayout: String;
+    private var FGap, FPadding: Double;
+    private var FColumns: Integer;
+    private var FBackground: Color;
+    private var FBorder: Boolean;
+    private var FKids: array of auto;
+    private var FTheme: RibbonTheme;
+    private var FFont: Font;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50)
+    property Opacity: Double get Self.FXOpacity set begin Self.FXOpacity := value; Self.Root.Update(#['Opacity': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26)
+    property Margin: Double get Self.FXMargin set begin Self.FXMargin := value; Self.Root.Update(#['Margin': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27)
+    property ZIndex: Integer get Self.FXZIndex set begin Self.FXZIndex := value; Self.Root.Update(#['ZIndex': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22)
+    property MinWidth: Double get Self.FXMinWidth set begin Self.FXMinWidth := value; Self.Root.Update(#['MinWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23)
+    property MinHeight: Double get Self.FXMinHeight set begin Self.FXMinHeight := value; Self.Root.Update(#['MinHeight': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24)
+    property MaxWidth: Double get Self.FXMaxWidth set begin Self.FXMaxWidth := value; Self.Root.Update(#['MaxWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25)
+    property MaxHeight: Double get Self.FXMaxHeight set begin Self.FXMaxHeight := value; Self.Root.Update(#['MaxHeight': value]); end;
+
+    private method WireEvents();
+      Self.FXOpacity := 1;
+      Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
+        if Self.OnClick then Self.OnClick();
+        Result := False;
+      end;
+      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
+        if Self.OnDoubleClick then Self.OnDoubleClick();
+        Result := False;
+      end;
+      Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseDown then Self.OnMouseDown();
+        Result := False;
+      end;
+      Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseUp then Self.OnMouseUp();
+        Result := False;
+      end;
+      Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseEnter then Self.OnMouseEnter();
+        Result := False;
+      end;
+      Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseLeave then Self.OnMouseLeave();
+        Result := False;
+      end;
+      Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyDown then Self.OnKeyDown();
+        Result := False;
+      end;
+      Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyUp then Self.OnKeyUp();
+        Result := False;
+      end;
+      Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
+        if Self.OnFocus then Self.OnFocus();
+        Result := False;
+      end;
+      Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
+        if Self.OnBlur then Self.OnBlur();
+        Result := False;
+      end;
+      Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
+        if Self.OnContextMenu then Self.OnContextMenu();
+        Result := False;
+      end;
+      Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
+        if Self.OnWheel then Self.OnWheel();
+        Result := False;
+      end;
+      Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragStart then Self.OnDragStart();
+        Result := False;
+      end;
+      Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragEnter then Self.OnDragEnter();
+        Result := False;
+      end;
+      Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragOver then Self.OnDragOver();
+        Result := False;
+      end;
+      Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragLeave then Self.OnDragLeave();
+        Result := False;
+      end;
+      Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
+        if Self.OnDrop then Self.OnDrop();
+        Result := False;
+      end;
+    end;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.FLayout := 'absolute';
+      Self.FGap := 8;
+      Self.FPadding := 8;
+      Self.FColumns := 2;
+      Self.FBorder := True;
+      Self.FBackground := $00000000;
+      Self.FFont.Size := 12;
+      Self.FFont.Weight := 600;
+      Self.Root.Update(#['Width': 220, 'Height': 140, 'FlexShrink': 0, 'CustomPaint': True]);
+      Self.Initialize();
+      Self.WireEvents();
+    end;
+
+    @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0)
+    property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10)
+    property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11)
+    property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12)
+    property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20)
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21)
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22)
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23)
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption', 'pl': 'Napis'])
+    property Caption: String get Self.FCaption set begin Self.FCaption := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Child layout', 'pl': 'Układ dzieci'], Editor := 'list',
+      Options := 'absolute|column|row|grid|wrap|center', Order := 30)
+    property Layout: String get Self.FLayout set begin Self.FLayout := value; Self.ApplyLayout(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Gap', 'pl': 'Odstęp'], Order := 31)
+    property Gap: Double get Self.FGap set begin Self.FGap := value; Self.ApplyLayout(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Padding', 'pl': 'Margines wewnętrzny'], Order := 32)
+    property Padding: Double get Self.FPadding set begin Self.FPadding := value; Self.ApplyLayout(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Columns', 'pl': 'Kolumny'], Order := 33)
+    property Columns: Integer get Self.FColumns set begin
+      if value < 1 then Self.FColumns := 1 else Self.FColumns := value;
+      Self.ApplyLayout();
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show border', 'pl': 'Pokaż ramkę'])
+    property ShowBorder: Boolean get Self.FBorder set begin Self.FBorder := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Background', 'pl': 'Tło'], Editor := 'color')
+    property Background: Color get Self.FBackground set begin Self.FBackground := value; Self.Invalidate(); end;
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+    property Controls: array of auto get Self.FKids;
+
+    property Host: Panel get Self.Root;
+
+    property Anchored: Boolean get Self.FDAbsolute set begin Self.FDAbsolute := value; Self.Place(); end;
+
+    public method SetAbsolute(AValue: Boolean);
+      Self.FDAbsolute := AValue;
+      Self.Place();
+    end;
+
+    public method IsAbsolute(): Boolean;
+      Result := Self.FDAbsolute;
+    end;
+
+    public method Place();
+      if Self.FDAbsolute then
+        Self.Root.Update(#['Position': 'absolute', 'Left': Self.FDLeft, 'Top': Self.FDTop, 'FlexGrow': 0])
+      else begin
+        var Grow := 0;
+        if Self.FDFill then Grow := 1;
+        Self.Root.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'FlexGrow': Grow]);
+      end;
+    end;
+
+    public method ApplyLayout();
+      var Q := Self.FLayout;
+      if Q = 'absolute' then
+        Self.Root.Update(#['Display': 'block'])
+      else if Q = 'grid' then begin
+        var Tracks := '';
+        var T := 0;
+        while T < Self.FColumns do begin
+          if T > 0 then Tracks := Tracks + ' ';
+          Tracks := Tracks + String(Integer(100 / Self.FColumns)) + '%';
+          T += 1;
+        end;
+        Self.Root.Update(#['Display': 'grid', 'GridColumns': Tracks, 'Gap': Self.FGap, 'Padding': Self.FPadding]);
+      end else if Q = 'row' then
+        Self.Root.Update(#['Display': 'flex', 'FlexDirection': 'row', 'FlexWrap': 'nowrap', 'Gap': Self.FGap, 'Padding': Self.FPadding])
+      else if Q = 'wrap' then
+        Self.Root.Update(#['Display': 'flex', 'FlexDirection': 'row', 'FlexWrap': 'wrap', 'Gap': Self.FGap, 'Padding': Self.FPadding])
+      else if Q = 'center' then
+        Self.Root.Update(#['Display': 'flex', 'FlexDirection': 'column', 'FlexWrap': 'nowrap', 'AlignItems': 'center',
+          'JustifyContent': 'center', 'Gap': Self.FGap, 'Padding': Self.FPadding])
+      else
+        Self.Root.Update(#['Display': 'flex', 'FlexDirection': 'column', 'FlexWrap': 'nowrap', 'Gap': Self.FGap, 'Padding': Self.FPadding]);
+      for var Kid in Self.FKids do Kid.Anchored := Self.FLayout = 'absolute';
+      Self.Invalidate();
+    end;
+
+    public method AddControl(AControl: auto);
+      Self.Root.AddChild(AControl.Host);
+      Self.FKids.Add(AControl);
+      AControl.Anchored := Self.FLayout = 'absolute';
+    end;
+
+    public method RemoveControl(AControl: auto);
+      Self.Root.RemoveChild(AControl.Host);
+      var Index := 0;
+      while Index < Self.FKids.Size() do begin
+        if Self.FKids[Index] = AControl then begin
+          Self.FKids.Remove(Index);
+          break;
+        end;
+        Index += 1;
+      end;
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      var Back: LongInteger := Self.FBackground;
+      if Back mod 256 > 0 then ACanvas.FillRect(0, 0, W, H, Self.FBackground, 6);
+      if Self.FBorder then ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, Self.FTheme.SurfaceBorder, 1, 6);
+      if Self.FCaption <> '' then
+        ACanvas.DrawText(Self.FCaption, 10, 2, W - 20, 20, Self.FTheme.SecondaryText, 11, 'start', 'center', Self.FFont);
+    end;
+  end;
+
+end;

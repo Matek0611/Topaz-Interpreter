@@ -2,6 +2,39 @@ module Themes;
 
 use Core.GUI(Color);
 
+function Channel(AValue: LongInteger, AShift: Integer): LongInteger;
+  Result := AValue;
+  var I := 0;
+  while I < AShift do begin
+    Result := Result div 256;
+    I += 1;
+  end;
+  Result := Result mod 256;
+end;
+
+function MixColor((AFrom, ATo): Color, AAmount: Double): Color;
+  if AAmount <= 0 then exit AFrom;
+  if AAmount >= 1 then exit ATo;
+  var A: LongInteger := AFrom;
+  var B: LongInteger := ATo;
+  var Mixed: LongInteger := 0;
+  var Shift := 3;
+  while Shift >= 0 do begin
+    var CA := Channel(A, Shift);
+    var CB := Channel(B, Shift);
+    Mixed := Mixed * 256 + Integer(CA + (CB - CA) * AAmount);
+    Shift -= 1;
+  end;
+  Result := Mixed;
+end;
+
+function Fade(AColor: Color, AAmount: Double): Color;
+  var V: LongInteger := AColor;
+  var Alpha := V mod 256;
+  Result := V - Alpha + Integer(Alpha * AAmount);
+end;
+
+
 type of
 
   Theme = feature
@@ -9,6 +42,49 @@ type of
 
     method Name(): String;
       Result := "Theme(${Self.Kind})";
+    end;
+  end;
+
+  Tween = component
+    public var Value, From, Target: Double;
+    public var Duration: Integer;
+    private var FStart: Integer;
+    private var FRunning: Boolean;
+
+    constructor();
+      Self.Duration := 180;
+    end;
+
+    property Running: Boolean get Self.FRunning;
+
+    public method Jump(AValue: Double);
+      Self.Value := AValue;
+      Self.From := AValue;
+      Self.Target := AValue;
+      Self.FRunning := False;
+    end;
+
+    public method Go(ATarget: Double): Boolean;
+      if (ATarget = Self.Target) and (Self.FRunning or (Self.Value = ATarget)) then exit False;
+      Self.From := Self.Value;
+      Self.Target := ATarget;
+      Self.FStart := Integer(System.Ticks());
+      Self.FRunning := True;
+      Result := True;
+    end;
+
+    public method Step(): Boolean;
+      if not Self.FRunning then exit False;
+      var Progress := (Integer(System.Ticks()) - Self.FStart) / Self.Duration;
+      if Progress >= 1 then begin
+        Self.Value := Self.Target;
+        Self.FRunning := False;
+        exit False;
+      end;
+      if Progress < 0 then Progress := 0;
+      var Rest := 1 - Progress;
+      Self.Value := Self.From + (Self.Target - Self.From) * (1 - Rest * Rest * Rest);
+      Result := True;
     end;
   end;
 
@@ -50,6 +126,46 @@ type of
       Self.ScrollTrack := $DADADA60;
       Self.ScrollThumb := $808080AA;
     end;
+
+    public method Dark();
+      Self.Background := $202020A0;
+      Self.Header := $00000000;
+      Self.Hover := $3A3A3AFF;
+      Self.Pressed := $464646FF;
+      Self.Selected := $404040FF;
+      Self.Text := $F2F2F2FF;
+      Self.DisabledText := $7A7A7AFF;
+      Self.SecondaryText := $B8B8B8FF;
+      Self.Border := $4A4A4AFF;
+      Self.Separator := $444444FF;
+      Self.Accent := $4CA0F0FF;
+      Self.PopupBackground := $2B2B2BB0;
+      Self.PopupBorder := $5A5A5A70;
+      Self.PopupHover := $3A3A3AC8;
+      Self.PopupPressed := $464646DC;
+      Self.Surface := $2D2D2DFF;
+      Self.SurfaceBorder := $5A5A5AFF;
+      Self.ScrollTrack := $40404060;
+      Self.ScrollThumb := $A0A0A0AA;
+    end;
   end;
 
+end;
+
+var SharedStore: array of RibbonTheme := [];
+var ThemedControls: array of auto := [];
+
+function SharedTheme(): RibbonTheme;
+  if SharedStore.Size() = 0 then SharedStore.Add(RibbonTheme());
+  Result := SharedStore[0];
+end;
+
+function RegisterThemed(AControl: auto);
+  ThemedControls.Add(AControl);
+end;
+
+function ApplyTheme(AName: String);
+  var Shared := SharedTheme();
+  if AName = 'dark' then Shared.Dark() else Shared.Reset();
+  for var Handler in ThemedControls do Handler();
 end;

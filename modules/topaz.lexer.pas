@@ -1605,12 +1605,9 @@ begin
   if FCurrent <> #39 then
     raise ETopazLexerError.Create(SP, FPosition, secExpected, [#39'', IfThen(FCurrent = #0, 'EOF', FCurrent)]);
 
-  if Length(Str) < 2 then begin
-    if Length(Str) = 1 then
-      FTokens.Add(TTopazSourceToken.Create(stkChar, IntToStr(Word(Str[1])){%H-}, SP, FPosition))
-    else
-      FTokens.Add(TTopazSourceToken.Create(stkChar, '0', SP, FPosition));
-  end else FTokens.Add(TTopazSourceToken.Create(stkString, Str, SP, FPosition));
+  if Length(Str) = 1 then
+    FTokens.Add(TTopazSourceToken.Create(stkChar, IntToStr(Word(Str[1])){%H-}, SP, FPosition))
+  else FTokens.Add(TTopazSourceToken.Create(stkString, Str, SP, FPosition));
 
   Next;
 end;

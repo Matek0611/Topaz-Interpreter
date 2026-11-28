@@ -1,0 +1,105 @@
+module Attributes;
+
+use Core.Reflection(*);
+use Core.Text(*);
+
+type of
+
+  Inspectable = attribute(property)
+    Category: String := '';
+    DisplayName: AutoMap := #['default': ''];
+    Description: AutoMap := #['default': ''];
+    Editor: String := '';
+    Options: String := '';
+    ReadOnly: Boolean := False;
+    Order: Integer := 0;
+    Kinds: String := '';
+  end;
+
+  InspectedProperty = component
+    public var Name: String;
+    public var Caption: String;
+    public var Category: String;
+    public var Description: String;
+    public var Editor: String;
+    public var Options: array of String;
+    public var ReadOnly: Boolean;
+    public var Order: Integer;
+    public var TypeName: String;
+  end;
+
+  InspectedProperties = array of InspectedProperty;
+
+end;
+
+function MapText(AMap: auto, AKey: String): String;
+  Result := '';
+  if AKey = '' then exit;
+  for var Key in AMap do
+    if Key = AKey then Result := String(AMap[Key]);
+end;
+
+function Localized(AText: auto, ALanguage: String, AFallback: String): String;
+  Result := MapText(AText, ALanguage);
+  if Result = '' then Result := MapText(AText, MapText(AText, 'default'));
+  if Result = '' then Result := AFallback;
+end;
+
+function SplitOptions(AText: String): array of String;
+  Result := [];
+  var Rest := AText;
+  while Rest <> '' do begin
+    var Index := Find(Rest, '|', 0);
+    if Index < 0 then begin
+      Result.Add(Rest);
+      Rest := '';
+    end else begin
+      Result.Add(Copy(Rest, 0, Index));
+      Rest := Copy(Rest, Index + 1, Length(Rest));
+    end;
+  end;
+end;
+
+function PrettyName(AName: String): String;
+  Result := Upper(Copy(AName, 0, 1)) + Lower(Copy(AName, 1, Length(AName)));
+end;
+
+function InspectProperty(ATarget: auto, AName: String, AAttr: auto,
+  ALanguage: String): InspectedProperty;
+  Result := InspectedProperty();
+  Result.Name := AName;
+  Result.Caption := Localized(AAttr.DisplayName, ALanguage, PrettyName(AName));
+  Result.Category := AAttr.Category;
+  Result.Description := Localized(AAttr.Description, ALanguage, '');
+  Result.Editor := AAttr.Editor;
+  Result.Options := SplitOptions(AAttr.Options);
+  Result.ReadOnly := AAttr.ReadOnly;
+  Result.Order := AAttr.Order;
+  Result.TypeName := GetPropertyType(ATarget, AName);
+end;
+
+function InspectProperties(ATarget: auto, ALanguage: String): InspectedProperties;
+  Result := [];
+  var Names := GetPropertyNames(ATarget);
+  var Kind := '';
+  var NameIndex := 0;
+  while NameIndex < Names.Size() do begin
+    if Upper(Names[NameIndex]) = 'KINDNAME' then Kind := '|' + Lower(String(GetPropertyValue(ATarget, Names[NameIndex]))) + '|';
+    NameIndex += 1;
+  end;
+  NameIndex := 0;
+  while NameIndex < Names.Size() do begin
+    var Attrs := GetPropertyAttributes(ATarget, Names[NameIndex]);
+    var AttrIndex := 0;
+    while AttrIndex < Attrs.Size() do begin
+      if TypeName(Attrs[AttrIndex]) = 'INSPECTABLE' then begin
+        var Allowed := True;
+        if (Kind <> '') and (Attrs[AttrIndex].Kinds <> '') then
+          Allowed := Find('|' + Attrs[AttrIndex].Kinds + '|', Kind, 0) >= 0;
+        if Allowed then Result.Add(InspectProperty(ATarget, Names[NameIndex], Attrs[AttrIndex], ALanguage));
+      end;
+      AttrIndex += 1;
+    end;
+    NameIndex += 1;
+  end;
+end;

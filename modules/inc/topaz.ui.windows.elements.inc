@@ -606,7 +606,7 @@ var
   Push: TTopazWin32CanvasPush;
 begin
   if (AKind = TPZ_SHAPE_RECT) and not Win32IsRotated(AState) then begin
-    AState^.Target.PushAxisAlignedClip(D2DRect(ARect), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    AState^.Target.PushAxisAlignedClip(D2DRect(ARect), D2D1_ANTIALIAS_MODE_ALIASED);
     Push.Layer := nil;
     Push.IsLayer := False;
     Win32StoreCanvasPush(AState, Push);
@@ -653,17 +653,29 @@ procedure Win32DrawShadow(AState: PTopazWin32CanvasState; AKind: Integer; const 
 var
   Brush: ID2D1Brush;
   Steps, I: Integer;
-  Spread: Double;
+  Spread, BaseAlpha, U, Cur, Prev, LayerAlpha: Double;
   R: TTopazUIRect;
 begin
   if not AState^.ShadowOn then
     exit;
 
-  Steps := Math.Max(1, Math.Min(10, Round(AState^.ShadowBlur / 2)));
+  BaseAlpha := (AState^.ShadowColor and $FF) / 255;
+  if (BaseAlpha <= 0) or (AState^.ShadowBlur <= 0) then
+    exit;
+
+  Steps := Math.Max(4, Math.Min(24, Round(AState^.ShadowBlur)));
   Brush := Win32SolidBrush(AState, AState^.ShadowColor);
-  Brush.SetOpacity(Math.Min(1, 1.6 / Steps));
+  Prev := 0;
   try
     for I := Steps downto 1 do begin
+      U := (Steps - I + 1) / Steps;
+      Cur := BaseAlpha * U * U * (3 - 2 * U);
+      if Prev < 1 then
+        LayerAlpha := 1 - (1 - Cur) / (1 - Prev)
+      else
+        LayerAlpha := 0;
+      Prev := Cur;
+      Brush.SetOpacity(Math.Max(0, Math.Min(1, LayerAlpha / BaseAlpha)));
       Spread := AState^.ShadowBlur * I / Steps;
       R := TTopazUIRect.Create(ARect.Left - Spread + AState^.ShadowX, ARect.Top - Spread + AState^.ShadowY,
         ARect.Right + Spread + AState^.ShadowX, ARect.Bottom + Spread + AState^.ShadowY);
@@ -1398,7 +1410,8 @@ begin
   end;
 end;
 
-function Win32ImageIcon(AImage: Pointer): HICON;
+function Win32ImageIconEx(AImage: Pointer; AWidth, AHeight: Integer;
+  ACursor: Boolean; AHotX, AHotY: Integer): HICON;
 var
   Info: TBitmapInfo;
   Icon: TIconInfo;
@@ -1413,8 +1426,8 @@ begin
     exit;
 
   TopazUIImageFlush(AImage);
-  W := GetSystemMetrics(SM_CXICON);
-  H := GetSystemMetrics(SM_CYICON);
+  W := AWidth;
+  H := AHeight;
   OleCheck(Win32WICFactory.CreateBitmapScaler(Scaler));
   OleCheck(Scaler.Initialize(PTopazWin32Image(AImage)^.Source, W, H,
     WICBitmapInterpolationModeFant));
@@ -1439,7 +1452,9 @@ begin
       RaiseLastOSError;
 
     FillChar(Icon, SizeOf(Icon), 0);
-    Icon.fIcon := True;
+    Icon.fIcon := not ACursor;
+    Icon.xHotspot := AHotX;
+    Icon.yHotspot := AHotY;
     Icon.hbmColor := Color;
     Icon.hbmMask := Mask;
     Result := CreateIconIndirect(Icon);
@@ -1449,6 +1464,77 @@ begin
   finally
     if Mask <> 0 then DeleteObject(Mask);
     DeleteObject(Color);
+  end;
+end;
+
+function Win32ImageIcon(AImage: Pointer): HICON;
+begin
+  Result := Win32ImageIconEx(AImage, GetSystemMetrics(SM_CXICON),
+    GetSystemMetrics(SM_CYICON), False, 0, 0);
+end;
+
+function Win32SystemCursorId(const AName: UnicodeString): PtrUInt;
+begin
+  case AName of
+    'hand', 'pointer': Result := 32649;
+    'text', 'ibeam': Result := 32513;
+    'wait': Result := 32514;
+    'busy': Result := 32650;
+    'cross', 'crosshair': Result := 32515;
+    'sizewe', 'ew', 'resizeh': Result := 32644;
+    'sizens', 'ns', 'resizev': Result := 32645;
+    'sizenwse', 'nwse': Result := 32642;
+    'sizenesw', 'nesw': Result := 32643;
+    'sizeall', 'move': Result := 32646;
+    'no', 'forbidden': Result := 32648;
+    'help': Result := 32651;
+    'up': Result := 32516;
+  else
+    Result := 32512;
+  end;
+end;
+
+function Win32ApplyElementCursor(AWindow: PTopazUIWindow): Boolean;
+var
+  P: TPoint;
+  Scale: Double;
+  Element: PTopazUIElement;
+  Handle: HCURSOR;
+  Size: Integer;
+begin
+  Result := False;
+  if AWindow^.DragActive then begin
+    if AWindow^.DragAccepted then
+      SetCursor(LoadCursorW(0, PWideChar(PtrUInt(32646))))
+    else
+      SetCursor(LoadCursorW(0, PWideChar(PtrUInt(32648))));
+    exit(True);
+  end;
+  if not GetCursorPos(P) or not ScreenToClient(HWND(AWindow^.Base.Handle), P) then
+    exit;
+  Scale := AWindow^.PPI / 96;
+  if Scale <= 0 then Scale := 1;
+  Element := AWindow^.HitTestElements(P.X / Scale, P.Y / Scale);
+  while Assigned(Element) do begin
+    with Element^.Properties do
+      if (Cursor <> '') or (CursorImage <> nil) then begin
+        if CursorImage <> nil then begin
+          if CursorHandle = 0 then begin
+            Size := GetSystemMetrics(SM_CXCURSOR);
+            CursorHandle := PtrUInt(Win32ImageIconEx(CursorImage.Handle, Size, Size,
+              True, CursorHotX, CursorHotY));
+          end;
+          Handle := HCURSOR(CursorHandle);
+        end else
+          Handle := LoadCursorW(0, PWideChar(Win32SystemCursorId(Cursor)));
+        if Handle <> 0 then begin
+          SetCursor(Handle);
+          exit(True);
+        end;
+      end;
+    if Element^.ParentType <> eptElement then
+      break;
+    Element := Element^.ParentElement;
   end;
 end;
 

@@ -547,6 +547,9 @@ var
 begin
   if not Assigned(Window) or (Window^.Base.Handle = 0) then
     exit;
+  // Nothing to install and nothing installed: skip SetMenu/DrawMenuBar.
+  if (Length(Items) = 0) and not Assigned(Metadata) then
+    exit;
 
   Old := Metadata;
   Replacement := nil;

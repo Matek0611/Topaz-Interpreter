@@ -1,0 +1,2461 @@
+module Editor;
+
+use Core.GUI(Color, Canvas, CustomControl, Panel, Font, KeyPressed, GetClipboardText, SetClipboardText);
+use Core.Text(*);
+use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed);
+use Crystal.Attributes(Inspectable);
+
+const
+  TOPAZ_BUILTINS := 'PrintLine(Values...)|Print(Values...)|Copy(Text: String, Start: Integer, Length: Integer): String|Length(Text: String): Integer|Find(Text: String, Part: String, Start: Integer): Integer|Insert(Text: String, Index: Integer, Part: String): String|Delete(Text: String, Index: Integer, Count: Integer): String|Upper(Text: String): String|Lower(Text: String): String|Trim(Text: String): String|CharCode(Text: String, Index: Integer): Integer|FromCharCode(Code: Integer): String|Window()|Panel()|Graphic()|Font()|Sin(Value: Double): Double|Cos(Value: Double): Double|Abs(Value: Double): Double|Floor(Value: Double): Integer|KeyPressed(Code: Integer): Boolean|SetClipboardText(Text: String)|GetClipboardText(): String|OpenUrl(Url: String)|System.Ticks(): Integer';
+
+type of
+
+  IntList = array of Integer;
+  PartList = array of auto;
+
+  UndoEntry = component
+    public var From, Count, NewCount, Pos, Time: Integer;
+    public var Text: String;
+  end;
+  HighlightEvent = event function(AWord: String): Integer;
+  EditorEvent = event function();
+
+  SyntaxHighlighter = component
+    public var Keywords, Types: array of String;
+    public var LineComment, Quotes, BlockFirst, Language: String;
+    public var BlockStarts, BlockEnds: array of String;
+    public var BlockKinds: array of Integer;
+    public var HashKind: Integer;
+    public var CaseSensitive: Boolean;
+    public var Starts, Ends, Kinds: array of Integer;
+    public var OnClassify: HighlightEvent;
+    private var FSpec: String;
+
+    constructor();
+      Self.SetLanguage('topaz');
+    end;
+
+    public method InvalidateSpec();
+      Self.FSpec := '';
+    end;
+
+    public method ClearBlocks();
+      Self.FSpec := '';
+      Self.BlockStarts := [];
+      Self.BlockEnds := [];
+      Self.BlockKinds := [];
+      Self.BlockFirst := '';
+    end;
+
+    public method AddBlock((AStart, AEnd): String, AKind: Integer);
+      Self.BlockStarts.Add(AStart);
+      Self.BlockEnds.Add(AEnd);
+      Self.FSpec := '';
+      Self.BlockKinds.Add(AKind);
+      Self.BlockFirst := Self.BlockFirst + Copy(AStart, 0, 1);
+    end;
+
+    public method SetLanguage(AName: String);
+      var Name := Lower(AName);
+      Self.FSpec := '';
+      Self.Language := Name;
+      Self.Quotes := FromCharCode(39) + FromCharCode(34);
+      Self.HashKind := 0;
+      Self.CaseSensitive := True;
+      Self.ClearBlocks();
+      if Name = 'c' then begin
+        Self.LineComment := '//';
+        Self.AddBlock('/*', '*/', 3);
+        Self.HashKind := 7;
+        Self.SetKeywords('auto break case const continue default do else enum extern for goto if inline register return sizeof static struct switch typedef union volatile while');
+        Self.SetTypes('char double float int long short signed unsigned void size_t bool uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t NULL true false FILE');
+      end else if Name = 'cpp' then begin
+        Self.LineComment := '//';
+        Self.AddBlock('/*', '*/', 3);
+        Self.HashKind := 7;
+        Self.SetKeywords('alignas auto break case catch class const constexpr continue default delete do else enum explicit export extern final for friend goto if inline namespace new noexcept operator override private protected public register return sizeof static struct switch template this throw try typedef typename union using virtual volatile while');
+        Self.SetTypes('bool char char8_t char16_t char32_t double float int long short signed unsigned void wchar_t size_t nullptr true false string vector map set unique_ptr shared_ptr optional');
+      end else if Name = 'pascal' then begin
+        Self.CaseSensitive := False;
+        Self.LineComment := '//';
+        Self.AddBlock('{', '}', 3);
+        Self.AddBlock('(*', '*)', 3);
+        Self.Quotes := FromCharCode(39);
+        Self.SetKeywords('and array as asm begin case class const constructor destructor div do downto else end except exports file finalization finally for function goto if implementation in inherited initialization inline interface is label library mod nil not object of on or out packed private procedure program property protected public published raise record repeat resourcestring set shl shr then threadvar to try type unit until uses var while with xor');
+        Self.SetTypes('integer int64 byte word cardinal boolean char string widestring unicodestring double single extended real pointer tobject tclass longint shortint smallint dword qword currency variant true false');
+      end else if Name = 'python' then begin
+        Self.LineComment := '#';
+        Self.AddBlock(FromCharCode(34) + FromCharCode(34) + FromCharCode(34), FromCharCode(34) + FromCharCode(34) + FromCharCode(34), 2);
+        Self.SetKeywords('and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case');
+        Self.SetTypes('int str float bool list dict set tuple object bytes None True False self cls print len range');
+      end else begin
+        Self.Language := 'topaz';
+        Self.LineComment := '//';
+        Self.AddBlock('{', '}', 3);
+        Self.CaseSensitive := True;
+        Self.SetKeywords('begin end if then else while do for to in var const function method constructor destructor component type use module return exit break continue try except finally raise and or not div mod true false nil as is of property public private attribute feature event generator async await new');
+        Self.SetTypes('Integer Double String Boolean Char LongInteger array auto Color Canvas Graphic Panel Window Font Button Label TextBox');
+      end;
+    end;
+
+    private method Split(AText: String): array of String;
+      Result := [];
+      var Rest := AText;
+      while Rest <> '' do begin
+        var Index := Find(Rest, ' ', 0);
+        var Word := Rest;
+        if Index >= 0 then begin
+          Word := Copy(Rest, 0, Index);
+          Rest := Copy(Rest, Index + 1, Length(Rest));
+        end else
+          Rest := '';
+        if Word <> '' then begin
+          if not Self.CaseSensitive then Word := Lower(Word);
+          Result.Add(Word);
+        end;
+      end;
+    end;
+
+    public method SetKeywords(AList: String);
+      Self.FSpec := '';
+      Self.Keywords := Self.Split(AList);
+    end;
+
+    public method SetTypes(AList: String);
+      Self.FSpec := '';
+      Self.Types := Self.Split(AList);
+    end;
+
+    public method Classify(AWord: String): Integer;
+      Result := 0;
+      var Word := AWord;
+      if not Self.CaseSensitive then Word := Lower(Word);
+      if Self.OnClassify then begin
+        var Custom := Self.OnClassify(AWord);
+        if Custom > 0 then exit Custom;
+      end;
+      for var Keyword in Self.Keywords do
+        if Keyword = Word then exit 1;
+      for var Kind in Self.Types do
+        if Kind = Word then exit 5;
+    end;
+
+    private method AddSpan((AStart, AEnd, AKind): Integer);
+      if AEnd <= AStart then exit;
+      Self.Starts.Add(AStart);
+      Self.Ends.Add(AEnd);
+      Self.Kinds.Add(AKind);
+    end;
+
+    private method IsWordChar(ACode: Integer): Boolean;
+      Result := ((ACode >= 48) and (ACode <= 57)) or ((ACode >= 65) and (ACode <= 90)) or
+        ((ACode >= 97) and (ACode <= 122)) or (ACode = 95) or (ACode = 36) or (ACode > 191);
+    end;
+
+    private method BuildSpec(): String;
+      var RS := FromCharCode(30);
+      var US := FromCharCode(31);
+      var GS := FromCharCode(29);
+      var Blocks := '';
+      var B := 0;
+      while B < Self.BlockStarts.Size() do begin
+        if B > 0 then Blocks := Blocks + GS;
+        Blocks := Blocks + Self.BlockStarts[B] + US + Self.BlockEnds[B] + US + String(Self.BlockKinds[B]);
+        B += 1;
+      end;
+      var Flag := '0';
+      if Self.CaseSensitive then Flag := '1';
+      Result := ' ' + JoinLines(Self.Keywords, ' ') + ' ' + RS + ' ' + JoinLines(Self.Types, ' ') + ' ' + RS + Self.LineComment + RS +
+        Self.Quotes + RS + String(Self.HashKind) + RS + Flag + RS + Blocks;
+    end;
+
+    public method ScanRaw(ALine: String, AState: Integer): String;
+      if Self.OnClassify then begin
+        var State := Self.ScanSlow(ALine, AState);
+        Result := FromCharCode(State);
+        var I := 0;
+        while I < Self.Starts.Size() do begin
+          Result := Result + FromCharCode(Self.Starts[I]) + FromCharCode(Self.Ends[I]) + FromCharCode(Self.Kinds[I]);
+          I += 1;
+        end;
+        exit;
+      end;
+      if Self.FSpec = '' then Self.FSpec := Self.BuildSpec();
+      Result := ScanCode(ALine, AState, Self.FSpec);
+    end;
+
+    public method Scan(ALine: String, AState: Integer): Integer;
+      var Raw := Self.ScanRaw(ALine, AState);
+      Self.Starts := [];
+      Self.Ends := [];
+      Self.Kinds := [];
+      var I := 1;
+      var Total := Length(Raw);
+      while I + 2 < Total do begin
+        Self.Starts.Add(CharCode(Raw, I));
+        Self.Ends.Add(CharCode(Raw, I + 1));
+        Self.Kinds.Add(CharCode(Raw, I + 2));
+        I += 3;
+      end;
+      Result := CharCode(Raw, 0);
+    end;
+
+    public method ScanSlow(ALine: String, AState: Integer): Integer;
+      Self.Starts := [];
+      Self.Ends := [];
+      Self.Kinds := [];
+      Result := 0;
+      var Size := Length(ALine);
+      var I := 0;
+      if AState > 0 then begin
+        var Block := AState - 1;
+        var Close := Find(ALine, Self.BlockEnds[Block], 0);
+        if Close < 0 then begin
+          Self.AddSpan(0, Size, Self.BlockKinds[Block]);
+          exit AState;
+        end;
+        I := Close + Length(Self.BlockEnds[Block]);
+        Self.AddSpan(0, I, Self.BlockKinds[Block]);
+      end;
+      while I < Size do begin
+        var C := CharCode(ALine, I);
+        if (Self.LineComment <> '') and (C = CharCode(Self.LineComment, 0)) and
+          (Copy(ALine, I, Length(Self.LineComment)) = Self.LineComment) then begin
+          Self.AddSpan(I, Size, 3);
+          break;
+        end;
+        if (Self.BlockFirst <> '') and (Find(Self.BlockFirst, FromCharCode(C), 0) >= 0) then begin
+          var Found := -1;
+          var B := 0;
+          while B < Self.BlockStarts.Size() do begin
+            if Copy(ALine, I, Length(Self.BlockStarts[B])) = Self.BlockStarts[B] then begin
+              Found := B;
+              break;
+            end;
+            B += 1;
+          end;
+          if Found >= 0 then begin
+            var Open := Length(Self.BlockStarts[Found]);
+            var Close := Find(ALine, Self.BlockEnds[Found], I + Open);
+            if Close < 0 then begin
+              Self.AddSpan(I, Size, Self.BlockKinds[Found]);
+              exit Found + 1;
+            end;
+            Self.AddSpan(I, Close + Length(Self.BlockEnds[Found]), Self.BlockKinds[Found]);
+            I := Close + Length(Self.BlockEnds[Found]);
+            continue;
+          end;
+        end;
+        if Find(Self.Quotes, FromCharCode(C), 0) >= 0 then begin
+          var Start := I;
+          I += 1;
+          while I < Size do begin
+            var D := CharCode(ALine, I);
+            if D = 92 then I += 2
+            else if D = C then begin
+              I += 1;
+              break;
+            end else I += 1;
+          end;
+          if I > Size then I := Size;
+          Self.AddSpan(Start, I, 2);
+          continue;
+        end;
+        if (C = 35) and (Self.HashKind > 0) then begin
+          var Start := I;
+          I += 1;
+          while (I < Size) and Self.IsWordChar(CharCode(ALine, I)) do I += 1;
+          Self.AddSpan(Start, I, Self.HashKind);
+          continue;
+        end;
+        if (C >= 48) and (C <= 57) then begin
+          var Start := I;
+          while (I < Size) and (Self.IsWordChar(CharCode(ALine, I)) or (CharCode(ALine, I) = 46)) do I += 1;
+          Self.AddSpan(Start, I, 4);
+          continue;
+        end;
+        if Self.IsWordChar(C) then begin
+          var Start := I;
+          while (I < Size) and Self.IsWordChar(CharCode(ALine, I)) do I += 1;
+          var Kind := Self.Classify(Copy(ALine, Start, I - Start));
+          if Kind > 0 then Self.AddSpan(Start, I, Kind);
+          continue;
+        end;
+        I += 1;
+      end;
+    end;
+  end;
+
+  CodeEditor = component(CustomControl)
+    public var Root: Panel;
+    private var FXOpacity: Double;
+    private var FXMargin: Double;
+    private var FXZIndex: Integer;
+    private var FXMinWidth: Double;
+    private var FXMinHeight: Double;
+    private var FXMaxWidth: Double;
+    private var FXMaxHeight: Double;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: EditorEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorKind: String;
+    public var OnChange: EditorEvent;
+    private var FLines: array of String;
+    private var FFolded: array of Boolean;
+    private var FFoldLen, FVisible, FInState, FOutState, FIndentC: array of Integer;
+    private var FSpans: array of String;
+    private var FVLo, FVHi: Integer;
+    private var FParts: array of PartList;
+    private var FMinimap, FMiniDrag, FDarkCache: Boolean;
+    private var FMiniW: Double;
+    private var FMiniKey, FMiniText: String;
+    private var FMiniFont: Font;
+    private var FFoldStamp: Integer;
+    private var FVisStale: Boolean;
+    private var FVKey: String;
+    private var FPaintMs: Integer;
+    private var FCurrentNumber: PartList;
+    private var FVParts, FVNum: PartList;
+    private var FVGuideCol, FVGuideRow, FVFoldRow, FVFoldLine, FVFoldEnd: array of Integer;
+    private var FKwLow, FKwOrig, FDocLow, FDocOrig: String;
+    private var FSig: array of String;
+    private var FSigVersion, FSigBlobVersion, FHintParam, FPaintN, FPaintSum, FPaintMax: Integer;
+    private var FFoldNew, FFoldStackInd, FFoldStackLine: array of Integer;
+    private var FFoldCursor, FFoldLast, FWinEnd, FBgCursor, FSpacerLen, FLastScroll: Integer;
+    private var FFoldRunning, FSigStale, FSpacerPending, FBgDone: Boolean;
+    private var FSigLow, FSigOrig, FHint: String;
+    private var FHintOn, FDebugTiming: Boolean;
+    private var FMiniTop: Double;
+    private var FEditStamp: Integer;
+    private var FCacheText: array of String;
+    private var FBlankC: array of Boolean;
+    private var FDocWordsValid: Boolean;
+    private var FLastAlpha: Double;
+    private var FUndo, FRedo: array of UndoEntry;
+    private var FPend: UndoEntry;
+    private var FPendOn: Boolean;
+    private var FPendTotal, FDirtyFrom, FDirtyTo, FFoldCount, FLastEdit, FMaxLen: Integer;
+    private var FFoldsDirty: Boolean;
+    private var FLine, FCol, FALine, FACol, FWantCol: Integer;
+    private var FKindColor: array of LongInteger;
+    private var FKindBold, FKindItalic: array of Boolean;
+    private var FHighlighter: SyntaxHighlighter;
+    private var FWords, FItems: array of String;
+    private var FPopupOn, FDragging, FFocused, FDirty, FReadOnly, FLineNumbers, FAutoComplete, FFolding, FGuides: Boolean;
+    private var FPopupSel: Integer;
+    private var FPrefix, FCursorName: String;
+    private var FWidth, FHeight, FCharW, FLineH, FSpacerW, FSpacerH: Double;
+    private var FSmoothX, FSmoothY, FCaretAlpha, FCaretX, FCaretY: Double;
+    private var FBlink, FChevronLine: Integer;
+    private var FPopupT, FChevronT, FScrollT: Tween;
+    private var FTheme: RibbonTheme;
+    private var FFont, FBoldFont, FItalicFont, FBoldItalicFont, FNumberFont: Font;
+    private var FSpacer: Panel;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20)
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21)
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22)
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23)
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24)
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Editor := 'list',
+      Options := 'arrow|hand|text|cross|wait|help|no|sizeall|sizewe|sizens', Order := 25)
+    property Cursor: String get Self.FCursorKind set begin Self.FCursorKind := value; Self.Root.Update(#['Cursor': value]); end;
+
+    @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0)
+    property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10,
+      Description := #['default': 'en', 'en': 'Used when the parent layout is absolute.', 'pl': 'Używane, gdy układ rodzica jest absolutny.'])
+    property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11)
+    property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12,
+      Description := #['default': 'en', 'en': 'Grows along the parent layout direction.', 'pl': 'Rozciąga się w kierunku układu rodzica.'])
+    property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
+
+    property Host: Panel get Self.Root;
+
+    property Anchored: Boolean get Self.FDAbsolute set begin Self.FDAbsolute := value; Self.Place(); end;
+
+    public method SetAbsolute(AValue: Boolean);
+      Self.FDAbsolute := AValue;
+      Self.Place();
+    end;
+
+    public method IsAbsolute(): Boolean;
+      Result := Self.FDAbsolute;
+    end;
+
+    public method Place();
+      if Self.FDAbsolute then
+        Self.Root.Update(#['Position': 'absolute', 'Left': Self.FDLeft, 'Top': Self.FDTop, 'FlexGrow': 0])
+      else begin
+        var Grow := 0;
+        if Self.FDFill then Grow := 1;
+        Self.Root.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'FlexGrow': Grow]);
+      end;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50)
+    property Opacity: Double get Self.FXOpacity set begin Self.FXOpacity := value; Self.Root.Update(#['Opacity': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26)
+    property Margin: Double get Self.FXMargin set begin Self.FXMargin := value; Self.Root.Update(#['Margin': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27)
+    property ZIndex: Integer get Self.FXZIndex set begin Self.FXZIndex := value; Self.Root.Update(#['ZIndex': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22)
+    property MinWidth: Double get Self.FXMinWidth set begin Self.FXMinWidth := value; Self.Root.Update(#['MinWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23)
+    property MinHeight: Double get Self.FXMinHeight set begin Self.FXMinHeight := value; Self.Root.Update(#['MinHeight': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24)
+    property MaxWidth: Double get Self.FXMaxWidth set begin Self.FXMaxWidth := value; Self.Root.Update(#['MaxWidth': value]); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25)
+    property MaxHeight: Double get Self.FXMaxHeight set begin Self.FXMaxHeight := value; Self.Root.Update(#['MaxHeight': value]); end;
+
+    private method WireEvents();
+      Self.FXOpacity := 1;
+      Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
+        if Self.OnClick then Self.OnClick();
+        Result := False;
+      end;
+      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
+        if Self.OnDoubleClick then Self.OnDoubleClick();
+        Result := False;
+      end;
+      Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseDown then Self.OnMouseDown();
+        Result := False;
+      end;
+      Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseUp then Self.OnMouseUp();
+        Result := False;
+      end;
+      Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseEnter then Self.OnMouseEnter();
+        Result := False;
+      end;
+      Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseLeave then Self.OnMouseLeave();
+        Result := False;
+      end;
+      Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyDown then Self.OnKeyDown();
+        Result := False;
+      end;
+      Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
+        if Self.OnKeyUp then Self.OnKeyUp();
+        Result := False;
+      end;
+      Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
+        if Self.OnFocus then Self.OnFocus();
+        Result := False;
+      end;
+      Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
+        if Self.OnBlur then Self.OnBlur();
+        Result := False;
+      end;
+      Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
+        if Self.OnContextMenu then Self.OnContextMenu();
+        Result := False;
+      end;
+      Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
+        if Self.OnWheel then Self.OnWheel();
+        Result := False;
+      end;
+      Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragStart then Self.OnDragStart();
+        Result := False;
+      end;
+      Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragEnter then Self.OnDragEnter();
+        Result := False;
+      end;
+      Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragOver then Self.OnDragOver();
+        Result := False;
+      end;
+      Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragLeave then Self.OnDragLeave();
+        Result := False;
+      end;
+      Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
+        if Self.OnDrop then Self.OnDrop();
+        Result := False;
+      end;
+    end;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.FHighlighter := SyntaxHighlighter();
+      Self.FLines := [''];
+      Self.FFolded := [False];
+      Self.FReadOnly := False;
+      Self.FLineNumbers := True;
+      Self.FAutoComplete := True;
+      Self.FFolding := True;
+      Self.FGuides := True;
+      Self.FDirty := True;
+      Self.FDirtyFrom := 0;
+      Self.FDirtyTo := 1000000;
+      Self.FWidth := 600;
+      Self.FHeight := 400;
+      Self.FCharW := 0;
+      Self.FLineH := 20;
+      Self.FMiniW := 96;
+      Self.FSmoothX := -1;
+      Self.FSmoothY := -1;
+      Self.FCaretAlpha := 1;
+      Self.FChevronLine := -1;
+      Self.FPopupT.Duration := 140;
+      Self.FChevronT.Duration := 160;
+      Self.FScrollT.Duration := 160;
+      Self.SetupFonts();
+      Self.SetupKinds();
+      Self.Root.Update(#['Width': 600, 'Height': 400, 'FlexShrink': 0, 'CustomPaint': True,
+        'Overflow': 'scroll', 'ScrollBars': True]);
+      Self.FSpacer.Update(#['Width': 1, 'Height': 1]);
+      Self.Root.AddChild(Self.FSpacer);
+      Self.Initialize();
+      Self.Root.Events['scroll'] := ^@VarArgs function(): Boolean;
+        Self.Invalidate();
+        Result := False;
+      end;
+      Self.WireEvents();
+    end;
+
+    private method SetupFonts();
+      Self.FFont.Name := 'Consolas';
+      Self.FFont.Size := 13;
+      Self.FBoldFont.Name := 'Consolas';
+      Self.FBoldFont.Size := 13;
+      Self.FBoldFont.Weight := 700;
+      Self.FItalicFont.Name := 'Consolas';
+      Self.FItalicFont.Size := 13;
+      Self.FItalicFont.Style := 'italic';
+      Self.FBoldItalicFont.Name := 'Consolas';
+      Self.FBoldItalicFont.Size := 13;
+      Self.FBoldItalicFont.Weight := 700;
+      Self.FBoldItalicFont.Style := 'italic';
+      Self.FNumberFont.Name := 'Consolas';
+      Self.FNumberFont.Size := 12;
+      Self.FMiniFont.Name := 'Consolas';
+      Self.FMiniFont.Size := 2.6;
+    end;
+
+    private method IsDark(): Boolean;
+      var Surface: LongInteger := Self.FTheme.Surface;
+      Result := (Surface div 16777216) < 128;
+    end;
+
+    private method SetupKinds();
+      Self.FKindColor := [];
+      Self.FKindBold := [];
+      Self.FKindItalic := [];
+      var I := 0;
+      while I < 8 do begin
+        Self.FKindColor.Add(-1);
+        Self.FKindBold.Add(False);
+        Self.FKindItalic.Add(False);
+        I += 1;
+      end;
+      Self.FKindBold[1] := True;
+      Self.FKindItalic[3] := True;
+    end;
+
+    private method KindColor(AKind: Integer): Color;
+      var Custom := Self.FKindColor[AKind];
+      if Custom >= 0 then begin
+        var Picked: Color := Custom;
+        exit Picked;
+      end;
+      Result := Self.FTheme.Text;
+      if Self.IsDark() then begin
+        if AKind = 1 then Result := $CC7832FF
+        else if AKind = 2 then Result := $6A8759FF
+        else if AKind = 3 then Result := $808080FF
+        else if AKind = 4 then Result := $6897BBFF
+        else if AKind = 5 then Result := $FFC66DFF
+        else if AKind = 6 then Result := $A9B7C6FF
+        else if AKind = 7 then Result := $9876AAFF;
+      end else begin
+        if AKind = 1 then Result := $0033B3FF
+        else if AKind = 2 then Result := $067D17FF
+        else if AKind = 3 then Result := $8C8C8CFF
+        else if AKind = 4 then Result := $1750EBFF
+        else if AKind = 5 then Result := $871094FF
+        else if AKind = 6 then Result := $080808FF
+        else if AKind = 7 then Result := $00627AFF;
+      end;
+    end;
+
+    public method SetAttribute(AKind: Integer, AColor: LongInteger, (ABold, AItalic): Boolean);
+      if (AKind < 0) or (AKind >= 8) then exit;
+      Self.FKindColor[AKind] := AColor;
+      Self.FKindBold[AKind] := ABold;
+      Self.FKindItalic[AKind] := AItalic;
+      Self.Invalidate();
+    end;
+
+    public method SetFont(AName: String, ASize: Double);
+      Self.FFont.Name := AName;
+      Self.FFont.Size := ASize;
+      Self.FBoldFont.Name := AName;
+      Self.FBoldFont.Size := ASize;
+      Self.FItalicFont.Name := AName;
+      Self.FItalicFont.Size := ASize;
+      Self.FBoldItalicFont.Name := AName;
+      Self.FBoldItalicFont.Size := ASize;
+      Self.FNumberFont.Name := AName;
+      Self.FNumberFont.Size := ASize - 1;
+      Self.FLineH := Integer(ASize * 1.6);
+      Self.FCharW := 0;
+      Self.FDirty := True;
+      Self.Invalidate();
+    end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Editor := 'multiline')
+    property Text: String get Self.GetText() set Self.SetText(value);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Read only', 'pl': 'Tylko do odczytu'])
+    property ReadOnly: Boolean get Self.FReadOnly set Self.FReadOnly := value;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Line numbers', 'pl': 'Numery wierszy'])
+    property ShowLineNumbers: Boolean get Self.FLineNumbers set begin Self.FLineNumbers := value; Self.FDirty := True; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Auto complete', 'pl': 'Autouzupełnianie'])
+    property AutoComplete: Boolean get Self.FAutoComplete set begin Self.FAutoComplete := value; Self.ClosePopup(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Code folding', 'pl': 'Zwijanie kodu'])
+    property Folding: Boolean get Self.FFolding set begin Self.FFolding := value; Self.FDirty := True; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Indent guides', 'pl': 'Linie wcięć'])
+    property IndentGuides: Boolean get Self.FGuides set begin Self.FGuides := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Minimap', 'pl': 'Minimapa'])
+    property ShowMinimap: Boolean get Self.FMinimap set begin Self.FMinimap := value; Self.FMiniKey := ''; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Language', 'pl': 'Język'], Editor := 'list',
+      Options := 'topaz|c|cpp|pascal|python')
+    property Language: String get Self.FHighlighter.Language set begin Self.FHighlighter.SetLanguage(value); Self.FKwLow := ''; Self.Rehighlight(); end;
+
+    property Highlighter: SyntaxHighlighter get Self.FHighlighter set begin Self.FHighlighter := value; Self.FKwLow := ''; Self.Rehighlight(); end;
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+    property HintText: String get Self.GetHint();
+    property HintParam: Integer get Self.FHintParam;
+    property PaintMs: Integer get Self.FPaintMs;
+    property DebugTiming: Boolean get Self.FDebugTiming set Self.FDebugTiming := value;
+    property CaretLine: Integer get Self.FLine;
+    property CaretColumn: Integer get Self.FCol;
+    property LineCount: Integer get Self.FLines.Size();
+
+    public method AddWord(AWord: String);
+      var NL := FromCharCode(10);
+      if Self.FKwLow = '' then Self.BuildKeywordBlob();
+      Self.FKwLow := Self.FKwLow + Lower(AWord) + NL;
+      Self.FKwOrig := Self.FKwOrig + AWord + NL;
+    end;
+
+    private method BuildKeywordBlob();
+      var NL := FromCharCode(10);
+      Self.FKwLow := NL;
+      Self.FKwOrig := NL;
+      for var Word in Self.FHighlighter.Keywords do begin
+        Self.FKwLow := Self.FKwLow + Lower(Word) + NL;
+        Self.FKwOrig := Self.FKwOrig + Word + NL;
+      end;
+      if Self.FHighlighter.Language = 'topaz' then begin
+        var Rest := TOPAZ_BUILTINS;
+        while Rest <> '' do begin
+          var Index := Find(Rest, '|', 0);
+          var Item := Rest;
+          if Index >= 0 then begin
+            Item := Copy(Rest, 0, Index);
+            Rest := Copy(Rest, Index + 1, Length(Rest));
+          end else
+            Rest := '';
+          var Open := Find(Item, '(', 0);
+          if Open > 0 then begin
+            var Name := Copy(Item, 0, Open);
+            if Find(Name, '.', 0) < 0 then begin
+              Self.FKwLow := Self.FKwLow + Lower(Name) + NL;
+              Self.FKwOrig := Self.FKwOrig + Name + NL;
+            end;
+          end;
+        end;
+      end;
+    end;
+
+    public method GetLine(AIndex: Integer): String;
+      Result := '';
+      if (AIndex >= 0) and (AIndex < Self.FLines.Size()) then Result := Self.FLines[AIndex];
+    end;
+
+    public method GetText(): String;
+      Result := JoinLines(Self.FLines, FromCharCode(10));
+    end;
+
+    private method Clean(AText: String): String;
+      Result := AText;
+    end;
+
+    private method SplitLines(AText: String): array of String;
+      Result := Core.Text.SplitLines(AText);
+    end;
+
+    public method SetText(AText: String);
+      Self.FLines := Self.SplitLines(AText);
+      Self.InitCaches();
+      Self.FLine := 0;
+      Self.FCol := 0;
+      Self.FALine := 0;
+      Self.FACol := 0;
+      Self.FUndo := [];
+      Self.FRedo := [];
+      Self.FPendOn := False;
+      Self.ClosePopup();
+      Self.Invalidate();
+    end;
+
+    private method InitCaches();
+      var N := Self.FLines.Size();
+      Self.FFolded := [];
+      Self.FFolded.Resize(N);
+      Self.FFoldLen := [];
+      Self.FFoldLen.Resize(N);
+      Self.FCacheText := [];
+      Self.FCacheText.Resize(N);
+      Self.FCacheText.Fill(FromCharCode(1));
+      Self.FInState := [];
+      Self.FInState.Resize(N);
+      Self.FOutState := [];
+      Self.FOutState.Resize(N);
+      Self.FIndentC := [];
+      Self.FIndentC.Resize(N);
+      Self.FBlankC := [];
+      Self.FBlankC.Resize(N);
+      Self.FBlankC.Fill(True);
+      Self.FSpans := [];
+      Self.FSpans.Resize(N);
+      Self.FParts := [];
+      Self.FParts.Resize(N);
+      Self.FSig := [];
+      Self.FSig.Resize(N);
+      Self.FSigStale := True;
+      Self.FSigLow := '';
+      Self.FFoldCount := 0;
+      Self.FMaxLen := 0;
+      Self.FDirtyFrom := 1000000;
+      Self.FDirtyTo := -1;
+      Self.FFoldsDirty := True;
+      Self.FFoldRunning := False;
+      Self.FDirty := True;
+      Self.FLastEdit := 0;
+      Self.FBgCursor := 0;
+      Self.FBgDone := False;
+      Self.FVKey := '';
+      Self.FMiniKey := '';
+    end;
+
+    private method InsertLine(AIndex: Integer, AText: String);
+      Self.FLines.Insert(AIndex, AText);
+      if Self.FFoldCount > 0 then Self.FVisStale := True;
+      Self.FFolded.Insert(AIndex, False);
+      Self.FFoldLen.Insert(AIndex, 0);
+      Self.FCacheText.Insert(AIndex, FromCharCode(1));
+      Self.FInState.Insert(AIndex, 0);
+      Self.FOutState.Insert(AIndex, 0);
+      Self.FIndentC.Insert(AIndex, 0);
+      Self.FBlankC.Insert(AIndex, True);
+      Self.FSpans.Insert(AIndex, '');
+      Self.FParts.Insert(AIndex, []);
+      Self.FSig.Insert(AIndex, '');
+    end;
+
+    private method RemoveLine(AIndex: Integer);
+      if Self.FFolded[AIndex] then Self.FFoldCount -= 1;
+      if Self.FFoldCount > 0 then Self.FVisStale := True;
+      Self.FLines.Remove(AIndex);
+      Self.FFolded.Remove(AIndex);
+      Self.FFoldLen.Remove(AIndex);
+      Self.FCacheText.Remove(AIndex);
+      Self.FInState.Remove(AIndex);
+      Self.FOutState.Remove(AIndex);
+      Self.FIndentC.Remove(AIndex);
+      Self.FBlankC.Remove(AIndex);
+      Self.FSpans.Remove(AIndex);
+      if Self.FSig[AIndex] <> '' then Self.FSigVersion += 1;
+      Self.FParts.Remove(AIndex);
+      Self.FSig.Remove(AIndex);
+    end;
+
+    private method Changed();
+      var From := Self.FLine;
+      var To := Self.FLine;
+      if Self.FPendOn then begin
+        Self.FPend.NewCount := Self.FPend.Count + (Self.FLines.Size() - Self.FPendTotal);
+        From := Self.FPend.From;
+        To := Self.FPend.From + Self.FPend.NewCount - 1;
+        Self.FUndo.Add(Self.FPend);
+        Self.FRedo := [];
+        Self.FPendOn := False;
+        if Self.FUndo.Size() > 400 then Self.FUndo.Remove(0);
+      end;
+      Self.MarkDirty(From, To);
+      Self.FLastEdit := Integer(System.Ticks());
+      Self.FFoldsDirty := True;
+      Self.FFoldRunning := False;
+      Self.FBgCursor := 0;
+      Self.FBgDone := False;
+      if Length(Self.FLines[Self.FLine]) > Self.FMaxLen then Self.FMaxLen := Length(Self.FLines[Self.FLine]);
+      Self.FEditStamp += 1;
+      Self.UpdateHint();
+      Self.FBlink := Integer(System.Ticks());
+      Self.Root.RequestAnimationFrame();
+      Self.Invalidate();
+      if Self.OnChange then Self.OnChange();
+    end;
+
+    private method MarkDirty((AFrom, ATo): Integer);
+      if AFrom < Self.FDirtyFrom then Self.FDirtyFrom := AFrom;
+      if ATo > Self.FDirtyTo then Self.FDirtyTo := ATo;
+      Self.FDirty := True;
+    end;
+
+    private method PushUndo();
+      var Count := Self.FLines.Size();
+      var From := Self.SelFirstLine() - 1;
+      if From < 0 then From := 0;
+      var To := Self.SelLastLine() + 1;
+      if To >= Count then To := Count - 1;
+      var Entry := UndoEntry();
+      Entry.From := From;
+      Entry.Count := To - From + 1;
+      Entry.Pos := Self.FLine * 100000 + Self.FCol;
+      Entry.Time := Integer(System.Ticks());
+      var NL := FromCharCode(10);
+      var Text := '';
+      var I := From;
+      while I <= To do begin
+        if I > From then Text := Text + NL;
+        Text := Text + Self.FLines[I];
+        I += 1;
+      end;
+      Entry.Text := Text;
+      Self.FPend := Entry;
+      Self.FPendOn := True;
+      Self.FPendTotal := Count;
+    end;
+
+    public method Undo();
+      if Self.FUndo.Size() = 0 then exit;
+      var Last := Self.FUndo.Size() - 1;
+      var Stamp := Self.FUndo[Last].Time;
+      while Self.FUndo.Size() > 0 do begin
+        Last := Self.FUndo.Size() - 1;
+        var Entry := Self.FUndo[Last];
+        if Stamp - Entry.Time > 600 then break;
+        Stamp := Entry.Time;
+        Self.FUndo.Remove(Last);
+        Self.Apply(Entry, True);
+      end;
+      Self.AfterHistory();
+    end;
+
+    public method Redo();
+      if Self.FRedo.Size() = 0 then exit;
+      var Last := Self.FRedo.Size() - 1;
+      var Stamp := Self.FRedo[Last].Time;
+      while Self.FRedo.Size() > 0 do begin
+        Last := Self.FRedo.Size() - 1;
+        var Entry := Self.FRedo[Last];
+        if Entry.Time - Stamp > 600 then break;
+        Stamp := Entry.Time;
+        Self.FRedo.Remove(Last);
+        Self.Apply(Entry, False);
+      end;
+      Self.AfterHistory();
+    end;
+
+    private method Apply(AEntry: UndoEntry, AToRedo: Boolean);
+      var From := AEntry.From;
+      var NL := FromCharCode(10);
+      var Current := '';
+      var I := From;
+      while (I < From + AEntry.NewCount) and (I < Self.FLines.Size()) do begin
+        if I > From then Current := Current + NL;
+        Current := Current + Self.FLines[I];
+        I += 1;
+      end;
+      var Pieces := Self.SplitLines(AEntry.Text);
+      var P := 0;
+      while P < Pieces.Size() do begin
+        Self.InsertLine(From + P, Pieces[P]);
+        P += 1;
+      end;
+      var Remove := AEntry.NewCount;
+      while Remove > 0 do begin
+        Self.RemoveLine(From + Pieces.Size());
+        Remove -= 1;
+      end;
+      var Counter := UndoEntry();
+      Counter.From := From;
+      Counter.Count := AEntry.NewCount;
+      Counter.NewCount := Pieces.Size();
+      Counter.Text := Current;
+      Counter.Pos := Self.FLine * 100000 + Self.FCol;
+      Counter.Time := AEntry.Time;
+      if AToRedo then Self.FRedo.Add(Counter) else Self.FUndo.Add(Counter);
+      Self.MarkDirty(From, From + Pieces.Size() - 1);
+      Self.FLine := AEntry.Pos div 100000;
+      Self.FCol := AEntry.Pos mod 100000;
+      if Self.FLine >= Self.FLines.Size() then Self.FLine := Self.FLines.Size() - 1;
+      if Self.FCol > Length(Self.FLines[Self.FLine]) then Self.FCol := Length(Self.FLines[Self.FLine]);
+      Self.FALine := Self.FLine;
+      Self.FACol := Self.FCol;
+    end;
+
+    private method AfterHistory();
+      Self.FFoldsDirty := True;
+      Self.FLastEdit := Integer(System.Ticks());
+      Self.FPendOn := False;
+      Self.Root.RequestAnimationFrame();
+      Self.Reveal();
+      Self.Invalidate();
+      if Self.OnChange then Self.OnChange();
+    end;
+
+    private method HasSelection(): Boolean;
+      Result := (Self.FLine <> Self.FALine) or (Self.FCol <> Self.FACol);
+    end;
+
+    private method SelFirstLine(): Integer;
+      Result := Self.FLine;
+      if (Self.FALine < Self.FLine) then Result := Self.FALine;
+    end;
+
+    private method SelLastLine(): Integer;
+      Result := Self.FLine;
+      if Self.FALine > Self.FLine then Result := Self.FALine;
+    end;
+
+    private method SelBefore(): Boolean;
+      Result := (Self.FALine < Self.FLine) or ((Self.FALine = Self.FLine) and (Self.FACol <= Self.FCol));
+    end;
+
+    private method SelStartLine(): Integer;
+      if Self.SelBefore() then exit Self.FALine;
+      Result := Self.FLine;
+    end;
+
+    private method SelStartCol(): Integer;
+      if Self.SelBefore() then exit Self.FACol;
+      Result := Self.FCol;
+    end;
+
+    private method SelEndLine(): Integer;
+      if Self.SelBefore() then exit Self.FLine;
+      Result := Self.FALine;
+    end;
+
+    private method SelEndCol(): Integer;
+      if Self.SelBefore() then exit Self.FCol;
+      Result := Self.FACol;
+    end;
+
+    public method SelectedText(): String;
+      Result := '';
+      if not Self.HasSelection() then exit;
+      var NL := FromCharCode(10);
+      var L1 := Self.SelStartLine();
+      var C1 := Self.SelStartCol();
+      var L2 := Self.SelEndLine();
+      var C2 := Self.SelEndCol();
+      if L1 = L2 then exit Copy(Self.FLines[L1], C1, C2 - C1);
+      Result := Copy(Self.FLines[L1], C1, Length(Self.FLines[L1]));
+      var L := L1 + 1;
+      while L < L2 do begin
+        Result := Result + NL + Self.FLines[L];
+        L += 1;
+      end;
+      Result := Result + NL + Copy(Self.FLines[L2], 0, C2);
+    end;
+
+    private method DeleteSelection(): Boolean;
+      Result := False;
+      if not Self.HasSelection() then exit;
+      var L1 := Self.SelStartLine();
+      var C1 := Self.SelStartCol();
+      var L2 := Self.SelEndLine();
+      var C2 := Self.SelEndCol();
+      var Merged := Copy(Self.FLines[L1], 0, C1) + Copy(Self.FLines[L2], C2, Length(Self.FLines[L2]));
+      var Count := L2 - L1;
+      while Count > 0 do begin
+        Self.RemoveLine(L1 + 1);
+        Count -= 1;
+      end;
+      Self.FLines[L1] := Merged;
+      Self.FLine := L1;
+      Self.FCol := C1;
+      Self.FALine := L1;
+      Self.FACol := C1;
+      Result := True;
+    end;
+
+    public method InsertString(AText: String);
+      if Self.FReadOnly then exit;
+      Self.PushUndo();
+      Self.DeleteSelection();
+      var Pieces := Self.SplitLines(AText);
+      var Head := Copy(Self.FLines[Self.FLine], 0, Self.FCol);
+      var Tail := Copy(Self.FLines[Self.FLine], Self.FCol, Length(Self.FLines[Self.FLine]));
+      if Pieces.Size() = 1 then begin
+        Self.FLines[Self.FLine] := Head + Pieces[0] + Tail;
+        Self.FCol += Length(Pieces[0]);
+      end else begin
+        Self.FLines[Self.FLine] := Head + Pieces[0];
+        var I := 1;
+        while I < Pieces.Size() - 1 do begin
+          Self.InsertLine(Self.FLine + I, Pieces[I]);
+          I += 1;
+        end;
+        var Last := Pieces.Size() - 1;
+        Self.InsertLine(Self.FLine + Last, Pieces[Last] + Tail);
+        Self.FLine := Self.FLine + Last;
+        Self.FCol := Length(Pieces[Last]);
+      end;
+      Self.FALine := Self.FLine;
+      Self.FACol := Self.FCol;
+      Self.FWantCol := Self.FCol;
+      Self.Changed();
+    end;
+
+    private method Indent(ALine: String): Integer;
+      Result := Core.Text.Indent(ALine);
+      if Result < 0 then Result := 0;
+    end;
+
+    private method EndsWithOpener(AText: String): Boolean;
+      var Trimmed := Lower(Trim(AText));
+      Result := False;
+      if Trimmed = '' then exit;
+      var Last := Copy(Trimmed, Length(Trimmed) - 1, 1);
+      if (Last = '{') or (Last = ':') or (Last = '(') or (Last = '[') then exit True;
+      if Length(Trimmed) >= 5 then begin
+        var Tail5 := Copy(Trimmed, Length(Trimmed) - 5, 5);
+        if Tail5 = 'begin' then exit True;
+      end;
+      if Length(Trimmed) >= 4 then begin
+        var Tail4 := Copy(Trimmed, Length(Trimmed) - 4, 4);
+        if Tail4 = 'then' then exit True;
+      end;
+      if Length(Trimmed) >= 2 then begin
+        var Tail2 := Copy(Trimmed, Length(Trimmed) - 2, 2);
+        if Tail2 = 'do' then exit True;
+      end;
+    end;
+
+    public method NewLine();
+      if Self.FReadOnly then exit;
+      var Current := Copy(Self.FLines[Self.FLine], 0, Self.FCol);
+      var Spaces := Self.Indent(Self.FLines[Self.FLine]);
+      if Self.EndsWithOpener(Current) then Spaces += 2;
+      var Pad := '';
+      var I := 0;
+      while I < Spaces do begin
+        Pad := Pad + ' ';
+        I += 1;
+      end;
+      Self.InsertString(FromCharCode(10) + Pad);
+    end;
+
+    private method IsWordChar(ACode: Integer): Boolean;
+      Result := ((ACode >= 48) and (ACode <= 57)) or ((ACode >= 65) and (ACode <= 90)) or
+        ((ACode >= 97) and (ACode <= 122)) or (ACode = 95) or (ACode > 191);
+    end;
+
+    private method Backspace();
+      if Self.FReadOnly then exit;
+      Self.PushUndo();
+      if Self.DeleteSelection() then begin
+        Self.Changed();
+        exit;
+      end;
+      if Self.FCol > 0 then begin
+        var Head := Copy(Self.FLines[Self.FLine], 0, Self.FCol);
+        var Count := 1;
+        if (Self.Indent(Head) = Self.FCol) and (Self.FCol >= 2) and (Self.FCol mod 2 = 0) then Count := 2;
+        Self.FLines[Self.FLine] := Copy(Head, 0, Self.FCol - Count) +
+          Copy(Self.FLines[Self.FLine], Self.FCol, Length(Self.FLines[Self.FLine]));
+        Self.FCol -= Count;
+      end else if Self.FLine > 0 then begin
+        var Previous := Self.FLines[Self.FLine - 1];
+        Self.FCol := Length(Previous);
+        Self.FLines[Self.FLine - 1] := Previous + Self.FLines[Self.FLine];
+        Self.RemoveLine(Self.FLine);
+        Self.FLine -= 1;
+      end else
+        exit;
+      Self.FALine := Self.FLine;
+      Self.FACol := Self.FCol;
+      Self.FWantCol := Self.FCol;
+      Self.Changed();
+      Self.UpdatePopup();
+    end;
+
+    private method DeleteForward();
+      if Self.FReadOnly then exit;
+      Self.PushUndo();
+      if Self.DeleteSelection() then begin
+        Self.Changed();
+        exit;
+      end;
+      var Line := Self.FLines[Self.FLine];
+      if Self.FCol < Length(Line) then
+        Self.FLines[Self.FLine] := Copy(Line, 0, Self.FCol) + Copy(Line, Self.FCol + 1, Length(Line))
+      else if Self.FLine < Self.FLines.Size() - 1 then begin
+        Self.FLines[Self.FLine] := Line + Self.FLines[Self.FLine + 1];
+        Self.RemoveLine(Self.FLine + 1);
+      end else
+        exit;
+      Self.Changed();
+    end;
+
+    public method IndentSelection(AOutdent: Boolean);
+      if Self.FReadOnly then exit;
+      Self.PushUndo();
+      var First := Self.SelFirstLine();
+      var Last := Self.SelLastLine();
+      var L := First;
+      while L <= Last do begin
+        if AOutdent then begin
+          var Remove := Self.Indent(Self.FLines[L]);
+          if Remove > 2 then Remove := 2;
+          Self.FLines[L] := Copy(Self.FLines[L], Remove, Length(Self.FLines[L]));
+          if L = Self.FLine then Self.FCol := Self.FMax(0, Self.FCol - Remove);
+          if L = Self.FALine then Self.FACol := Self.FMax(0, Self.FACol - Remove);
+        end else begin
+          Self.FLines[L] := '  ' + Self.FLines[L];
+          if L = Self.FLine then Self.FCol += 2;
+          if L = Self.FALine then Self.FACol += 2;
+        end;
+        L += 1;
+      end;
+      Self.Changed();
+    end;
+
+    private method FMax((A, B): Integer): Integer;
+      if A > B then exit A;
+      Result := B;
+    end;
+
+    private method FMin((A, B): Integer): Integer;
+      if A < B then exit A;
+      Result := B;
+    end;
+
+    public method ToggleComment();
+      if Self.FReadOnly or (Self.FHighlighter.LineComment = '') then exit;
+      Self.PushUndo();
+      var Marker := Self.FHighlighter.LineComment;
+      var First := Self.SelFirstLine();
+      var Last := Self.SelLastLine();
+      var AllCommented := True;
+      var L := First;
+      while L <= Last do begin
+        var Trimmed := Trim(Self.FLines[L]);
+        if (Trimmed <> '') and (Copy(Trimmed, 0, Length(Marker)) <> Marker) then AllCommented := False;
+        L += 1;
+      end;
+      L := First;
+      while L <= Last do begin
+        var Line := Self.FLines[L];
+        var Pad := Self.Indent(Line);
+        if AllCommented then begin
+          if Copy(Line, Pad, Length(Marker)) = Marker then begin
+            var Skip := Length(Marker);
+            if Copy(Line, Pad + Skip, 1) = ' ' then Skip += 1;
+            Self.FLines[L] := Copy(Line, 0, Pad) + Copy(Line, Pad + Skip, Length(Line));
+          end;
+        end else if Trim(Line) <> '' then
+          Self.FLines[L] := Copy(Line, 0, Pad) + Marker + ' ' + Copy(Line, Pad, Length(Line));
+        L += 1;
+      end;
+      Self.FCol := Self.FMin(Self.FCol, Length(Self.FLines[Self.FLine]));
+      Self.FACol := Self.FMin(Self.FACol, Length(Self.FLines[Self.FALine]));
+      Self.Changed();
+    end;
+
+    public method SelectAll();
+      Self.FALine := 0;
+      Self.FACol := 0;
+      Self.FLine := Self.FLines.Size() - 1;
+      Self.FCol := Length(Self.FLines[Self.FLine]);
+      Self.Invalidate();
+    end;
+
+    public method GotoLine(ALine: Integer);
+      if ALine < 0 then ALine := 0;
+      if ALine >= Self.FLines.Size() then ALine := Self.FLines.Size() - 1;
+      Self.FLine := ALine;
+      Self.FCol := 0;
+      Self.FALine := ALine;
+      Self.FACol := 0;
+      Self.Unfold(ALine);
+      Self.Reveal();
+    end;
+
+    private method IsCloser(ALine: String): Boolean;
+      var T := Lower(Trim(ALine));
+      var Lead := Copy(T, 0, 1);
+      Result := (Lead = '}') or (Lead = ')') or (Lead = ']') or (Copy(T, 0, 3) = 'end');
+    end;
+
+    private method FoldBegin();
+      Self.FFoldsDirty := False;
+      Self.FFoldRunning := True;
+      Self.FFoldNew := [];
+      Self.FFoldNew.Resize(Self.FLines.Size());
+      Self.FFoldStackInd := [];
+      Self.FFoldStackLine := [];
+      Self.FFoldCursor := 0;
+      Self.FFoldLast := -1;
+      if (not Self.FFolding) or (Self.FLines.Size() >= 30000) then Self.FoldFinish();
+    end;
+
+    private method FoldFinish();
+      var Count := Self.FLines.Size();
+      var Top := Self.FFoldStackInd.Size() - 1;
+      while Top >= 0 do begin
+        var Start := Self.FFoldStackLine[Top];
+        if Self.FFoldLast > Start then Self.FFoldNew[Start] := Self.FFoldLast - Start;
+        Top -= 1;
+      end;
+      Self.FFoldLen := Self.FFoldNew;
+      Self.FFoldRunning := False;
+      if Self.FFoldCount > 0 then begin
+        var I := 0;
+        while I < Count do begin
+          if Self.FFolded[I] and (Self.FFoldLen[I] <= 0) then begin
+            Self.FFolded[I] := False;
+            Self.FFoldCount -= 1;
+          end;
+          I += 1;
+        end;
+      end;
+      Self.RebuildVisible();
+      Self.UpdateSpacer();
+      Self.Invalidate();
+    end;
+
+    private method FoldStep(AChunk: Integer);
+      var Count := Self.FLines.Size();
+      var Stop := Self.FFoldCursor + AChunk;
+      if Stop > Count then Stop := Count;
+      var I := Self.FFoldCursor;
+      while I < Stop do begin
+        var Ind := Core.Text.Indent(Self.FLines[I]);
+        if Ind >= 0 then begin
+          var Top := Self.FFoldStackInd.Size() - 1;
+          while (Top >= 0) and (Self.FFoldStackInd[Top] >= Ind) do begin
+            var Start := Self.FFoldStackLine[Top];
+            if Self.FFoldLast > Start then begin
+              var Ending := Self.FFoldLast;
+              if (Ind = Self.FFoldStackInd[Top]) and Self.IsCloser(Self.FLines[I]) then Ending := I;
+              Self.FFoldNew[Start] := Ending - Start;
+            end;
+            Self.FFoldStackInd.Remove(Top);
+            Self.FFoldStackLine.Remove(Top);
+            Top -= 1;
+          end;
+          Self.FFoldStackInd.Add(Ind);
+          Self.FFoldStackLine.Add(I);
+          Self.FFoldLast := I;
+        end;
+        I += 1;
+      end;
+      Self.FFoldCursor := Stop;
+      if Stop >= Count then Self.FoldFinish();
+    end;
+
+    private method ComputeFolds();
+      Self.FoldBegin();
+      while Self.FFoldRunning do Self.FoldStep(1000000);
+    end;
+
+    private method UpdateSpacer();
+      var Width := Self.Gutter() + Self.FMaxLen * Self.FCharW + 40;
+      var Height := Self.VisCount() * Self.FLineH + 16;
+      if (Width <> Self.FSpacerW) or (Height <> Self.FSpacerH) then begin
+        Self.FSpacerW := Width;
+        Self.FSpacerH := Height;
+        Self.FSpacer.Update(#['Width': Width, 'Height': Height]);
+      end;
+    end;
+
+    private method RebuildVisible();
+      Self.FFoldStamp += 1;
+      Self.FVisible := [];
+      if Self.FFoldCount <= 0 then exit;
+      var I := 0;
+      while I < Self.FLines.Size() do begin
+        Self.FVisible.Add(I);
+        if Self.FFolded[I] and (Self.FoldEndOf(I) > I) then I := Self.FoldEndOf(I);
+        I += 1;
+      end;
+    end;
+
+    private method FoldEndOf(ALine: Integer): Integer;
+      Result := ALine;
+      if (ALine < 0) or (ALine >= Self.FFoldLen.Size()) then exit;
+      Result := ALine + Self.FFoldLen[ALine];
+      if Result >= Self.FLines.Size() then Result := Self.FLines.Size() - 1;
+    end;
+
+    private method FixVisible();
+      Self.FVisStale := False;
+      Self.RebuildVisible();
+    end;
+
+    private method VisCount(): Integer;
+      if Self.FVisStale then Self.FixVisible();
+      if Self.FFoldCount > 0 then exit Self.FVisible.Size();
+      Result := Self.FLines.Size();
+    end;
+
+    private method VisLine(ARow: Integer): Integer;
+      if Self.FVisStale then Self.FixVisible();
+      if Self.FFoldCount > 0 then exit Self.FVisible[ARow];
+      Result := ARow;
+    end;
+
+    private method UpdateSig(ALine: Integer, AText: String);
+      var Declared := '';
+      var Lang := Self.FHighlighter.Language;
+      if (Lang = 'topaz') or (Lang = 'pascal') then begin
+        var T := Trim(AText);
+        if Lower(Copy(T, 0, 7)) = 'public ' then T := Copy(T, 7, Length(T));
+        if Lower(Copy(T, 0, 8)) = 'private ' then T := Copy(T, 8, Length(T));
+        var Low := Lower(Copy(T, 0, 12));
+        var Skip := 0;
+        if Copy(Low, 0, 9) = 'function ' then Skip := 9
+        else if Copy(Low, 0, 7) = 'method ' then Skip := 7
+        else if Copy(Low, 0, 12) = 'constructor ' then Skip := 12
+        else if Copy(Low, 0, 10) = 'procedure ' then Skip := 10;
+        if Skip > 0 then begin
+          Declared := Trim(Copy(T, Skip, Length(T)));
+          if (Declared <> '') and (CharCode(Declared, Length(Declared) - 1) = 59) then
+            Declared := Copy(Declared, 0, Length(Declared) - 1);
+          if Find(Declared, '(', 0) <= 0 then Declared := '';
+        end;
+      end;
+      if Declared <> Self.FSig[ALine] then begin
+        if Self.FSig[ALine] <> '' then Self.FSigStale := True;
+        Self.FSig[ALine] := Declared;
+        if (Declared <> '') and (Self.FSigLow <> '') then begin
+          var NL := FromCharCode(10);
+          if Find(Self.FSigOrig, NL + Declared + NL, 0) < 0 then begin
+            Self.FSigLow := Self.FSigLow + Lower(Declared) + NL;
+            Self.FSigOrig := Self.FSigOrig + Declared + NL;
+          end;
+        end;
+      end;
+    end;
+
+    private method BuildSigBlob();
+      var NL := FromCharCode(10);
+      Self.FSigLow := NL;
+      Self.FSigOrig := NL;
+      Self.FSigStale := False;
+      var I := 0;
+      while I < Self.FSig.Size() do begin
+        if Self.FSig[I] <> '' then begin
+          Self.FSigLow := Self.FSigLow + Lower(Self.FSig[I]) + NL;
+          Self.FSigOrig := Self.FSigOrig + Self.FSig[I] + NL;
+        end;
+        I += 1;
+      end;
+      if Self.FHighlighter.Language = 'topaz' then begin
+        var Rest := TOPAZ_BUILTINS;
+        while Rest <> '' do begin
+          var Index := Find(Rest, '|', 0);
+          var Item := Rest;
+          if Index >= 0 then begin
+            Item := Copy(Rest, 0, Index);
+            Rest := Copy(Rest, Index + 1, Length(Rest));
+          end else
+            Rest := '';
+          Self.FSigLow := Self.FSigLow + Lower(Item) + NL;
+          Self.FSigOrig := Self.FSigOrig + Item + NL;
+        end;
+      end;
+    end;
+
+    private method FindSig(AName: String): String;
+      Result := '';
+      if (Self.FSigLow = '') or Self.FSigStale then Self.BuildSigBlob();
+      var NL := FromCharCode(10);
+      var Index := Find(Self.FSigLow, NL + Lower(AName) + '(', 0);
+      if Index < 0 then exit;
+      var Stop := Find(Self.FSigLow, NL, Index + 1);
+      if Stop < 0 then Stop := Length(Self.FSigLow);
+      Result := Copy(Self.FSigOrig, Index + 1, Stop - Index - 1);
+    end;
+
+    private method GetHint(): String;
+      Result := '';
+      if Self.FHintOn then Result := Self.FHint;
+    end;
+
+    public method UpdateHint();
+      var Lang := Self.FHighlighter.Language;
+      if (Lang <> 'topaz') and (Lang <> 'pascal') then exit;
+      var Line := Self.FLines[Self.FLine];
+      var I := Self.FCol - 1;
+      var Depth := 0;
+      var Commas := 0;
+      var Open := -1;
+      while I >= 0 do begin
+        var C := CharCode(Line, I);
+        if C = 41 then Depth += 1
+        else if C = 40 then begin
+          if Depth = 0 then begin
+            Open := I;
+            break;
+          end;
+          Depth -= 1;
+        end else if (C = 44) and (Depth = 0) then Commas += 1;
+        I -= 1;
+      end;
+      var Shown := False;
+      if Open > 0 then begin
+        var J := Open;
+        while (J > 0) and (Self.IsWordChar(CharCode(Line, J - 1)) or (CharCode(Line, J - 1) = 46)) do J -= 1;
+        var Name := Copy(Line, J, Open - J);
+        var Dot := Find(Name, '.', 0);
+        while Dot >= 0 do begin
+          Name := Copy(Name, Dot + 1, Length(Name));
+          Dot := Find(Name, '.', 0);
+        end;
+        if Name <> '' then begin
+          var Sig := Self.FindSig(Name);
+          if Sig <> '' then begin
+            Self.FHint := Sig;
+            Self.FHintParam := Commas;
+            Shown := True;
+          end;
+        end;
+      end;
+      if (Shown <> Self.FHintOn) or Shown then Self.Invalidate();
+      Self.FHintOn := Shown;
+    end;
+
+    public method Rehighlight();
+      var N := Self.FLines.Size();
+      Self.FCacheText.Fill(FromCharCode(1));
+      Self.FParts := [];
+      Self.FParts.Resize(N);
+      Self.FSig.Fill('');
+      Self.FSigLow := '';
+      Self.FSigStale := True;
+      Self.FDirtyFrom := 1000000;
+      Self.FDirtyTo := -1;
+      Self.FBgCursor := 0;
+      Self.FBgDone := False;
+      Self.FDirty := True;
+      Self.FMiniKey := '';
+      Self.FVKey := '';
+      Self.Invalidate();
+    end;
+
+    private method ScanLineAt(ALine: Integer, AState: Integer);
+      var Line := Self.FLines[ALine];
+      var Raw := Self.FHighlighter.ScanRaw(Line, AState);
+      var Out := CharCode(Raw, 0);
+      Self.FSpans[ALine] := Raw;
+      Self.FParts[ALine] := [];
+      Self.UpdateSig(ALine, Line);
+      Self.FCacheText[ALine] := Line;
+      Self.FInState[ALine] := AState;
+      Self.FOutState[ALine] := Out;
+      var Ind := Core.Text.Indent(Line);
+      Self.FBlankC[ALine] := Ind < 0;
+      if Ind < 0 then Ind := 0;
+      Self.FIndentC[ALine] := Ind;
+      var Size := Length(Line);
+      if Size > Self.FMaxLen then begin
+        Self.FMaxLen := Size;
+        Self.FSpacerPending := True;
+      end;
+    end;
+
+    private method ScanRange((AFrom, ATo, AStop): Integer);
+      var State := 0;
+      if (AFrom > 0) and (Self.FCacheText[AFrom - 1] = Self.FLines[AFrom - 1]) then State := Self.FOutState[AFrom - 1];
+      var I := AFrom;
+      while I <= ATo do begin
+        var Valid := (Self.FCacheText[I] = Self.FLines[I]) and (Self.FInState[I] = State);
+        if Valid and (I > AStop) then break;
+        if Valid then
+          State := Self.FOutState[I]
+        else begin
+          Self.ScanLineAt(I, State);
+          State := Self.FOutState[I];
+        end;
+        I += 1;
+      end;
+    end;
+
+    private method RecomputeStates();
+      var Count := Self.FLines.Size();
+      var From := Self.FDirtyFrom;
+      var StopAfter := Self.FDirtyTo;
+      Self.FDirtyFrom := 1000000;
+      Self.FDirtyTo := -1;
+      if (From >= Count) or (From < 0) then exit;
+      var Limit := Self.FWinEnd;
+      if Limit < StopAfter then Limit := StopAfter;
+      if Limit >= Count then Limit := Count - 1;
+      Self.ScanRange(From, Limit, StopAfter);
+    end;
+
+    private method BackgroundScan(AChunk: Integer);
+      var Count := Self.FLines.Size();
+      if Self.FBgCursor >= Count then begin
+        Self.FBgDone := True;
+        exit;
+      end;
+      var Stop := Self.FBgCursor + AChunk;
+      if Stop > Count then Stop := Count;
+      var State := 0;
+      if (Self.FBgCursor > 0) and (Self.FCacheText[Self.FBgCursor - 1] = Self.FLines[Self.FBgCursor - 1]) then
+        State := Self.FOutState[Self.FBgCursor - 1];
+      var I := Self.FBgCursor;
+      while I < Stop do begin
+        if (Self.FCacheText[I] = Self.FLines[I]) and (Self.FInState[I] = State) then
+          State := Self.FOutState[I]
+        else begin
+          var Seen := Self.FCacheText[I] = Self.FLines[I];
+          Self.ScanLineAt(I, State);
+          State := Self.FOutState[I];
+          if Seen then Self.FVKey := '';
+        end;
+        I += 1;
+      end;
+      Self.FBgCursor := Stop;
+      if Stop >= Count then Self.FBgDone := True;
+    end;
+
+    private method Refresh(ACanvas: Canvas);
+      if Self.FCharW <= 0 then begin
+        Self.FCharW := ACanvas.MeasureTextSize('MMMMMMMMMM', Self.FFont)[0] / 10;
+        if Self.FCharW <= 0 then Self.FCharW := 8;
+        if Self.FLineH < 14 then Self.FLineH := 20;
+        Self.FDirty := True;
+        Self.FFoldsDirty := True;
+      end;
+      var EndRow := Integer((Self.ScrollY() + Self.FHeight) / Self.FLineH) + 100;
+      if EndRow >= Self.VisCount() then EndRow := Self.VisCount() - 1;
+      if EndRow >= 0 then Self.FWinEnd := Self.VisLine(EndRow);
+      if Self.FFoldsDirty or Self.FFoldRunning or not Self.FBgDone then Self.Root.RequestAnimationFrame();
+      if not Self.FDirty then exit;
+      Self.FDirty := False;
+      Self.RecomputeStates();
+      Self.UpdateSpacer();
+    end;
+
+    private method Gutter(): Double;
+      Result := 14;
+      if Self.FLineNumbers then Result := 62;
+      if Self.FFolding then Result += 4;
+    end;
+
+    private method RowOf(ALine: Integer): Integer;
+      if Self.FVisStale then Self.FixVisible();
+      if Self.FFoldCount <= 0 then exit ALine;
+      Result := -1;
+      var Low := 0;
+      var High := Self.FVisible.Size() - 1;
+      while Low <= High do begin
+        var Middle := (Low + High) div 2;
+        if Self.FVisible[Middle] <= ALine then begin
+          Result := Middle;
+          Low := Middle + 1;
+        end else
+          High := Middle - 1;
+      end;
+    end;
+
+    public method Fold(ALine: Integer);
+      if (ALine < 0) or (ALine >= Self.FFoldLen.Size()) then exit;
+      if Self.FoldEndOf(ALine) <= ALine then exit;
+      if not Self.FFolded[ALine] then Self.FFoldCount += 1;
+      Self.FFolded[ALine] := True;
+      Self.FChevronLine := ALine;
+      Self.FChevronT.Jump(0);
+      if Self.FChevronT.Go(1) then Self.Root.RequestAnimationFrame();
+      if (Self.FLine > ALine) and (Self.FLine <= Self.FoldEndOf(ALine)) then begin
+        Self.FLine := ALine;
+        Self.FCol := Self.FMin(Self.FCol, Length(Self.FLines[ALine]));
+        Self.FALine := Self.FLine;
+        Self.FACol := Self.FCol;
+      end;
+      Self.RebuildVisible();
+      Self.UpdateSpacer();
+      Self.Invalidate();
+    end;
+
+    public method Unfold(ALine: Integer);
+      if Self.FFoldCount <= 0 then exit;
+      var Changed := False;
+      var L := 0;
+      while L < Self.FFolded.Size() do begin
+        if Self.FFolded[L] and (L <= ALine) and (ALine <= Self.FoldEndOf(L)) then begin
+          Self.FFolded[L] := False;
+          Self.FFoldCount -= 1;
+          Self.FChevronLine := L;
+          Self.FChevronT.Jump(1);
+          if Self.FChevronT.Go(0) then Self.Root.RequestAnimationFrame();
+          Changed := True;
+        end;
+        L += 1;
+      end;
+      if Changed then begin
+        Self.RebuildVisible();
+        Self.UpdateSpacer();
+        Self.Invalidate();
+      end;
+    end;
+
+    public method ToggleFold(ALine: Integer);
+      if (ALine >= 0) and (ALine < Self.FFolded.Size()) and Self.FFolded[ALine] then Self.Unfold(ALine)
+      else Self.Fold(ALine);
+    end;
+
+    public method FoldEnd(ALine: Integer): Integer;
+      Result := ALine;
+      if (ALine >= 0) and (ALine < Self.FFoldLen.Size()) then Result := Self.FoldEndOf(ALine);
+    end;
+
+    public method Settle();
+      Self.FWinEnd := Self.FLines.Size();
+      Self.RecomputeStates();
+      Self.FDirty := False;
+    end;
+
+    public method VisibleMap(): String;
+      Result := '';
+      var R := 0;
+      while R < Self.VisCount() do begin
+        Result := Result + String(Self.VisLine(R)) + ' ';
+        R += 1;
+      end;
+    end;
+
+    public method Prepare();
+      Self.FCharW := 8;
+      Self.FWinEnd := Self.FLines.Size();
+      Self.ScanRange(0, Self.FLines.Size() - 1, Self.FLines.Size());
+      Self.FDirty := False;
+      Self.ComputeFolds();
+    end;
+
+    private method CaretWord(): String;
+      Result := '';
+      var Line := Self.FLines[Self.FLine];
+      var Start := Self.FCol;
+      while (Start > 0) and Self.IsWordChar(CharCode(Line, Start - 1)) do Start -= 1;
+      Result := Copy(Line, Start, Self.FCol - Start);
+    end;
+
+    public method Candidates(APrefix: String): array of String;
+      Result := [];
+      if APrefix = '' then exit;
+      var NL := FromCharCode(10);
+      var Low := Lower(APrefix);
+      if Self.FKwLow = '' then Self.BuildKeywordBlob();
+      for var Word in Self.SearchBlob(Self.FKwLow, Self.FKwOrig, Low) do Result.Add(Word);
+      if not Self.FDocWordsValid then Self.CollectWords();
+      for var Word in Self.SearchBlob(Self.FDocLow, Self.FDocOrig, Low) do
+        if (Result.Size() < 40) and (Find(Self.FKwLow, NL + Lower(Word) + NL, 0) < 0) then Result.Add(Word);
+    end;
+
+    private method SearchBlob((ALow, AOrig, APlain): String): array of String;
+      Result := [];
+      var NL := FromCharCode(10);
+      var Needle := NL + APlain;
+      var Position := 0;
+      while Result.Size() < 40 do begin
+        var Index := Find(ALow, Needle, Position);
+        if Index < 0 then break;
+        var Stop := Find(ALow, NL, Index + 1);
+        if Stop < 0 then Stop := Length(ALow);
+        var Word := Copy(AOrig, Index + 1, Stop - Index - 1);
+        if Lower(Word) <> APlain then Result.Add(Word);
+        Position := Stop;
+      end;
+    end;
+
+    private method CollectWords();
+      var NL := FromCharCode(10);
+      Self.FDocWordsValid := True;
+      if Self.FKwLow = '' then Self.BuildKeywordBlob();
+      var First := Self.FLine - 60;
+      if First < 0 then First := 0;
+      Self.FDocOrig := WordBlob(Self.FLines, First, Self.FLine + 60);
+      Self.FDocLow := Lower(Self.FDocOrig);
+    end;
+
+    private method IndexIn(AList: array of String, AWord: String): Integer;
+      Result := -1;
+      var I := 0;
+      while I < AList.Size() do begin
+        if Lower(AList[I]) = Lower(AWord) then exit I;
+        I += 1;
+      end;
+    end;
+
+    private method ClosePopup();
+      Self.FDocWordsValid := False;
+      if not Self.FPopupOn then exit;
+      Self.FPopupOn := False;
+      Self.FPopupT.Jump(0);
+      Self.Invalidate();
+    end;
+
+    public method UpdatePopup();
+      if not Self.FAutoComplete or Self.FReadOnly then begin
+        Self.ClosePopup();
+        exit;
+      end;
+      Self.FPrefix := Self.CaretWord();
+      var Found := Self.Candidates(Self.FPrefix);
+      if (Found.Size() = 0) or Self.HasSelection() then begin
+        Self.ClosePopup();
+        exit;
+      end;
+      Self.FItems := Found;
+      if Self.FPopupSel >= Found.Size() then Self.FPopupSel := 0;
+      if not Self.FPopupOn then begin
+        Self.FPopupOn := True;
+        Self.FPopupSel := 0;
+        Self.FPopupT.Jump(0);
+        if Self.FPopupT.Go(1) then Self.Root.RequestAnimationFrame();
+      end;
+      Self.Invalidate();
+    end;
+
+    public method AcceptCompletion();
+      if not Self.FPopupOn or (Self.FItems.Size() = 0) then exit;
+      var Word := Self.FItems[Self.FPopupSel];
+      var Prefix := Length(Self.FPrefix);
+      var Line := Self.FLines[Self.FLine];
+      Self.PushUndo();
+      Self.FLines[Self.FLine] := Copy(Line, 0, Self.FCol - Prefix) + Word + Copy(Line, Self.FCol, Length(Line));
+      Self.FCol := Self.FCol - Prefix + Length(Word);
+      Self.FALine := Self.FLine;
+      Self.FACol := Self.FCol;
+      Self.ClosePopup();
+      Self.Changed();
+    end;
+
+    private method ScrollX(): Double;
+      Result := Self.Retrieve('scrollx');
+    end;
+
+    private method ScrollY(): Double;
+      Result := Self.Retrieve('scrolly');
+    end;
+
+    private method Reveal();
+      var Row := Self.RowOf(Self.FLine);
+      if Row < 0 then exit;
+      var Top := Row * Self.FLineH;
+      var Scroll := Self.ScrollY();
+      var View := Self.FHeight - 24;
+      var Target := Scroll;
+      if Top < Scroll then Target := Top
+      else if Top + Self.FLineH > Scroll + View then Target := Top + Self.FLineH - View;
+      if Target < 0 then Target := 0;
+      if Target <> Scroll then begin
+        Self.FScrollT.Jump(Scroll);
+        if Self.FScrollT.Go(Target) then Self.Root.RequestAnimationFrame();
+      end;
+      var Left := Self.FCol * Self.FCharW;
+      var ScrollLeft := Self.ScrollX();
+      var ViewW := Self.FWidth - Self.Gutter() - 30;
+      if Left < ScrollLeft then Self.Root.Update(#['ScrollX': Left])
+      else if Left > ScrollLeft + ViewW then Self.Root.Update(#['ScrollX': Left - ViewW]);
+      Self.Invalidate();
+    end;
+
+    public method Resize((Width, Height): Integer);
+      Self.FWidth := Width;
+      Self.FHeight := Height;
+    end;
+
+    public method AnimationFrame();
+      var Active := False;
+      var Repaint := False;
+      if Self.FScrollT.Step() then begin
+        Self.Root.Update(#['ScrollY': Self.FScrollT.Value]);
+        Active := True;
+        Repaint := True;
+      end;
+      var Idle := Integer(System.Ticks()) - Self.FLastEdit;
+      if Self.FFoldsDirty and (Idle > 350) then Self.FoldBegin();
+      if Self.FFoldRunning then begin
+        Self.FoldStep(160);
+        Active := True;
+      end else if (not Self.FBgDone) and (Idle > 600) and (Integer(Self.ScrollY()) = Self.FLastScroll) then begin
+        Self.BackgroundScan(40);
+        Active := True;
+        if Self.FVKey = '' then Repaint := True;
+      end;
+      Self.FLastScroll := Integer(Self.ScrollY());
+      if Self.FSpacerPending then begin
+        Self.FSpacerPending := False;
+        Self.UpdateSpacer();
+      end;
+      if Self.FPopupT.Step() then begin Active := True; Repaint := True; end;
+      if Self.FChevronT.Step() then begin Active := True; Repaint := True; end;
+      if Self.FFocused then begin
+        var Now := Integer(System.Ticks());
+        var Phase := (Now - Self.FBlink) mod 800;
+        var Alpha := 1.0;
+        if Phase >= 400 then begin
+          Alpha := 1 - (Phase - 400) / 130;
+          if Alpha < 0 then Alpha := 0;
+          if Phase >= 680 then Alpha := (Phase - 680) / 120;
+          if Alpha > 1 then Alpha := 1;
+        end;
+        Alpha := Integer(Alpha * 4 + 0.5) / 4;
+        var DX := Self.FCaretX - Self.FSmoothX;
+        var DY := Self.FCaretY - Self.FSmoothY;
+        var Moved := False;
+        if (DX > 0.4) or (DX < -0.4) or (DY > 0.4) or (DY < -0.4) then begin
+          Self.FSmoothX += DX * 0.65;
+          Self.FSmoothY += DY * 0.65;
+          Moved := True;
+        end else begin
+          Self.FSmoothX := Self.FCaretX;
+          Self.FSmoothY := Self.FCaretY;
+        end;
+        if Moved or (Alpha <> Self.FCaretAlpha) then begin
+          Self.FCaretAlpha := Alpha;
+          Repaint := True;
+        end;
+        Active := True;
+      end;
+      if Repaint or Self.FPopupT.Running or Self.FChevronT.Running or Self.FScrollT.Running then Self.Invalidate();
+      if Active then Self.Root.RequestAnimationFrame();
+    end;
+
+    private method DrawChevron(ACanvas: Canvas, (X, Y): Double, AOpen: Double, AInk: Color);
+      var T := AOpen;
+      ACanvas.BeginPath();
+      ACanvas.MoveTo(X + (-2.0 + (-3.5 + 2.0) * T), Y + (-3.5 + (-2.0 + 3.5) * T));
+      ACanvas.LineTo(X + (2.5 + (3.5 - 2.5) * T), Y + (0.0 + (-2.0 - 0.0) * T));
+      ACanvas.LineTo(X + (-2.0 + (0.0 + 2.0) * T), Y + (3.5 + (2.5 - 3.5) * T));
+      ACanvas.ClosePath();
+      ACanvas.FillPath(AInk);
+    end;
+
+    private method FontFor(AKind: Integer): Font;
+      if Self.FKindBold[AKind] and Self.FKindItalic[AKind] then exit Self.FBoldItalicFont;
+      if Self.FKindBold[AKind] then exit Self.FBoldFont;
+      if Self.FKindItalic[AKind] then exit Self.FItalicFont;
+      Result := Self.FFont;
+    end;
+
+    private method BuildParts(ALine: Integer): PartList;
+      Result := [];
+      var Text := Self.FLines[ALine];
+      var Size := Length(Text);
+      var Raw := Self.FSpans[ALine];
+      var Position := 0;
+      var I := 1;
+      var Total := Length(Raw);
+      var NL := FromCharCode(10);
+      while I + 2 < Total do begin
+        var From := CharCode(Raw, I);
+        var Upto := CharCode(Raw, I + 1);
+        if From > Position then
+          Result.Add(Self.MakePart(Copy(Text, Position, From - Position), 0));
+        Result.Add(Self.MakePart(Copy(Text, From, Upto - From), CharCode(Raw, I + 2)));
+        Position := Upto;
+        I += 3;
+      end;
+      if Position < Size then Result.Add(Self.MakePart(Copy(Text, Position, Size - Position), 0));
+      Result.Add(Self.MakePart(NL, 0));
+    end;
+
+    private method MakePart(AText: String, AKind: Integer): auto;
+      var Ink: LongInteger := Self.KindColor(AKind);
+      Result := #['text': AText, 'color': Ink, 'font': Self.FontFor(AKind), 'valign': 'top',
+        'wrap': 'none', 'lineheight': Self.FLineH];
+    end;
+
+    private method DrawMinimap(ACanvas: Canvas, (X, H, SY): Double);
+      var Rows := Self.VisCount();
+      var Pitch := 3.0;
+      var Total := Rows * Pitch;
+      var Top := 0.0;
+      var Content := Rows * Self.FLineH;
+      if Total > H then begin
+        var Range := Content - H;
+        if Range < 1 then Range := 1;
+        Top := SY / Range * (Total - H);
+        if Top < 0 then Top := 0;
+      end;
+      var First := Integer(Top / Pitch);
+      var Count := Integer(H / Pitch) + 2;
+      if First + Count > Rows then Count := Rows - First;
+      var Key := String(First) + ':' + String(Count) + ':' + String(Self.FLines.Size()) + ':' + String(Self.FEditStamp);
+      if Key <> Self.FMiniKey then begin
+        Self.FMiniKey := Key;
+        var Text := '';
+        if Self.FFoldCount <= 0 then
+          Text := JoinRange(Self.FLines, First, Count, 110)
+        else begin
+          var NL := FromCharCode(10);
+          var R := First;
+          while R < First + Count do begin
+            Text := Text + Copy(Self.FLines[Self.VisLine(R)], 0, 110) + NL;
+            R += 1;
+          end;
+        end;
+        Self.FMiniText := Text;
+      end;
+      ACanvas.FillRect(X, 0, Self.FMiniW, H, Fade(Self.FTheme.Background, 0.6));
+      ACanvas.DrawLine(X - 0.5, 0, X - 0.5, H, Self.FTheme.Separator, 1);
+      var Ink: LongInteger := Fade(Self.FTheme.Text, 0.5);
+      var Part := #['text': Self.FMiniText, 'color': Ink, 'font': Self.FMiniFont, 'valign': 'top', 'wrap': 'none', 'lineheight': Pitch];
+      var Parts: PartList := [];
+      Parts.Add(Part);
+      ACanvas.DrawRichText(Parts, X + 4, First * Pitch - Top, Self.FMiniW - 6, Count * Pitch + 4);
+      var ViewTop := SY / Self.FLineH * Pitch - Top;
+      var ViewH := H / Self.FLineH * Pitch;
+      ACanvas.FillRect(X, ViewTop, Self.FMiniW, ViewH, Fade(Self.FTheme.Accent, 0.16));
+      ACanvas.StrokeRect(X + 0.5, ViewTop + 0.5, Self.FMiniW - 1, ViewH - 1, Fade(Self.FTheme.Accent, 0.5), 1, 0);
+      Self.FMiniTop := Top;
+    end;
+
+    private method MiniScroll(Y: Double);
+      var Rows := Self.VisCount();
+      var Row := Integer((Y + Self.FMiniTop) / 3.0);
+      if Row < 0 then Row := 0;
+      if Row >= Rows then Row := Rows - 1;
+      var Target := Row * Self.FLineH - Self.FHeight / 2;
+      if Target < 0 then Target := 0;
+      Self.Root.Update(#['ScrollY': Target]);
+      Self.Invalidate();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var Started := Integer(System.Ticks());
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      Self.FWidth := W;
+      Self.FHeight := H;
+      var Dark := Self.IsDark();
+      if Dark <> Self.FDarkCache then begin
+        Self.FDarkCache := Dark;
+        Self.Rehighlight();
+      end;
+      Self.Refresh(ACanvas);
+      var SX := Self.ScrollX();
+      var SY := Self.ScrollY();
+      var Gutter := Self.Gutter();
+      var LH := Self.FLineH;
+      var MiniW := 0.0;
+      if Self.FMinimap then MiniW := Self.FMiniW + 12;
+      ACanvas.FillRect(0, 0, W, H, Self.FTheme.Surface);
+      var Rows := Self.VisCount();
+      var FirstRow := Integer(SY / LH);
+      var LastRow := Integer((SY + H) / LH) + 1;
+      if LastRow >= Rows then LastRow := Rows - 1;
+      var Key := String(FirstRow) + ':' + String(LastRow) + ':' + String(Self.FEditStamp) + ':' + String(Self.FFoldStamp) + ':' +
+        String(Self.FLines.Size()) + ':' + String(Integer(Dark));
+      if Key <> Self.FVKey then begin
+        Self.FVKey := Key;
+        Self.BuildViewport(FirstRow, LastRow);
+      end;
+      var CaretRow := Self.RowOf(Self.FLine);
+      if CaretRow >= 0 then begin
+        Self.FCaretX := Gutter + 8 + Self.FCol * Self.FCharW;
+        Self.FCaretY := CaretRow * LH + 8;
+        if Self.FSmoothX < 0 then begin
+          Self.FSmoothX := Self.FCaretX;
+          Self.FSmoothY := Self.FCaretY;
+        end;
+      end;
+      var TextX := Gutter + 8 - SX;
+      var Top := FirstRow * LH + 8 - SY;
+      ACanvas.Save();
+      ACanvas.ClipRect(Gutter, 0, W - Gutter - MiniW, H);
+      if CaretRow >= 0 then
+        ACanvas.FillRect(Gutter, CaretRow * LH + 8 - SY, W, LH, Fade(Self.FTheme.Accent, 0.07));
+      var Selecting := Self.HasSelection();
+      if Selecting then begin
+        var SL1 := Self.SelStartLine();
+        var SC1 := Self.SelStartCol();
+        var SL2 := Self.SelEndLine();
+        var SC2 := Self.SelEndCol();
+        var R1 := Self.RowOf(SL1);
+        var R2 := Self.RowOf(SL2);
+        if R1 < FirstRow then R1 := FirstRow;
+        if R2 > LastRow then R2 := LastRow;
+        var Band := Fade(Self.FTheme.Accent, 0.30);
+        var SRow := R1;
+        while SRow <= R2 do begin
+          var SLine := Self.VisLine(SRow);
+          var From := 0;
+          var Upto := Length(Self.FLines[SLine]) + 1;
+          if SLine = SL1 then From := SC1;
+          if SLine = SL2 then Upto := SC2;
+          if Upto > From then
+            ACanvas.FillRect(TextX + From * Self.FCharW, SRow * LH + 8 - SY, (Upto - From) * Self.FCharW, LH, Band, 2);
+          SRow += 1;
+        end;
+      end;
+      var Guide := Fade(Self.FTheme.Separator, 0.8);
+      var G := 0;
+      while G < Self.FVGuideCol.Size() do begin
+        var GX := TextX + Self.FVGuideCol[G] * Self.FCharW - 0.5;
+        var GY := Self.FVGuideRow[G] * LH + 8 - SY;
+        ACanvas.DrawLine(GX, GY, GX, GY + LH, Guide, 1);
+        G += 1;
+      end;
+      if Self.FVParts.Size() > 0 then
+        ACanvas.DrawRichText(Self.FVParts, TextX, Top, Self.FSpacerW + 200, (LastRow - FirstRow + 1) * LH + 4);
+      var F := 0;
+      while F < Self.FVFoldRow.Size() do begin
+        var FLine := Self.FVFoldLine[F];
+        if Self.FFolded[FLine] then begin
+          var PillX := TextX + Length(Self.FLines[FLine]) * Self.FCharW + 8;
+          var PillY := Self.FVFoldRow[F] * LH + 8 - SY;
+          ACanvas.FillRect(PillX, PillY + 3, 26, LH - 6, Self.FTheme.Hover, 4);
+          ACanvas.FillRect(PillX + 6, PillY + LH / 2 - 1, 3, 2, Self.FTheme.SecondaryText, 1);
+          ACanvas.FillRect(PillX + 11, PillY + LH / 2 - 1, 3, 2, Self.FTheme.SecondaryText, 1);
+          ACanvas.FillRect(PillX + 16, PillY + LH / 2 - 1, 3, 2, Self.FTheme.SecondaryText, 1);
+        end;
+        F += 1;
+      end;
+      if Self.FFocused and (CaretRow >= 0) and not Selecting then
+        ACanvas.FillRect(Self.FSmoothX - SX, Self.FSmoothY - SY, 1.6, LH, Fade(Self.FTheme.Text, Self.FCaretAlpha));
+      ACanvas.Restore();
+      ACanvas.FillRect(0, 0, Gutter, H, Self.FTheme.Surface);
+      ACanvas.DrawLine(Gutter - 0.5, 0, Gutter - 0.5, H, Self.FTheme.Separator, 1);
+      if Self.FLineNumbers and (LastRow >= FirstRow) then begin
+        ACanvas.DrawRichText(Self.FVNum, 0, Top, Gutter - 24, (LastRow - FirstRow + 1) * LH + 4);
+        if CaretRow >= 0 then begin
+          var CY := CaretRow * LH + 8 - SY;
+          var CInk: LongInteger := Self.FTheme.Text;
+          ACanvas.FillRect(0, CY, Gutter - 22, LH, Self.FTheme.Surface);
+          Self.FCurrentNumber.Clear();
+          Self.FCurrentNumber.Add(#['text': String(Self.FLine + 1), 'color': CInk, 'font': Self.FNumberFont, 'valign': 'top',
+            'wrap': 'none', 'align': 'end', 'lineheight': LH]);
+          ACanvas.DrawRichText(Self.FCurrentNumber, 0, CY, Gutter - 24, LH + 2);
+        end;
+      end;
+      if Self.FFolding then Self.DrawFolds(ACanvas, SY);
+      if Self.FMinimap then Self.DrawMinimap(ACanvas, W - Self.FMiniW - 12, H, SY);
+      if Self.FPopupOn and (Self.FItems.Size() > 0) then Self.DrawPopup(ACanvas, SX, SY, W, H);
+      if Self.FHintOn then Self.DrawHint(ACanvas, SX, SY, W);
+      ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, Self.FTheme.SurfaceBorder, 1, 2);
+      Self.FPaintMs := Integer(System.Ticks()) - Started;
+      if Self.FSpacerPending then Self.Root.RequestAnimationFrame();
+      if Self.FDebugTiming then begin
+        Self.FPaintN += 1;
+        Self.FPaintSum += Self.FPaintMs;
+        if Self.FPaintMs > Self.FPaintMax then Self.FPaintMax := Self.FPaintMs;
+        if Self.FPaintN mod 20 = 0 then begin
+          PrintLine('CodeEditor paint: avg ', Self.FPaintSum / Self.FPaintN, ' ms, max ', Self.FPaintMax, ' ms over ', Self.FPaintN, ' paints', '                                                                                                                                                                                                                                                                                                      ');
+          Self.FPaintN := 0;
+          Self.FPaintSum := 0;
+          Self.FPaintMax := 0;
+        end;
+      end;
+    end;
+
+    private method BuildViewport((FirstRow, LastRow): Integer);
+      var NL := FromCharCode(10);
+      Self.FVParts := [];
+      var Numbers := '';
+      Self.FVGuideCol := [];
+      Self.FVGuideRow := [];
+      Self.FVFoldRow := [];
+      Self.FVFoldLine := [];
+      Self.FVFoldEnd := [];
+      var Row := FirstRow;
+      while Row <= LastRow do begin
+        var Line := Self.VisLine(Row);
+        if Self.FCacheText[Line] <> Self.FLines[Line] then begin
+          var Previous := 0;
+          if (Line > 0) and (Self.FCacheText[Line - 1] = Self.FLines[Line - 1]) then Previous := Self.FOutState[Line - 1];
+          Self.ScanLineAt(Line, Previous);
+        end;
+        if Self.FParts[Line].Size() = 0 then Self.FParts[Line] := Self.BuildParts(Line);
+        for var Part in Self.FParts[Line] do Self.FVParts.Add(Part);
+        Numbers := Numbers + String(Line + 1) + NL;
+        if Self.FGuides and not Self.FBlankC[Line] then begin
+          var Level := 2;
+          var Pad := Self.FIndentC[Line];
+          while Level < Pad do begin
+            Self.FVGuideCol.Add(Level);
+            Self.FVGuideRow.Add(Row);
+            Level += 2;
+          end;
+        end;
+        if Self.FFolding and (Self.FFoldLen[Line] > 0) then begin
+          Self.FVFoldRow.Add(Row);
+          Self.FVFoldLine.Add(Line);
+          Self.FVFoldEnd.Add(Self.RowOf(Self.FoldEndOf(Line)));
+        end;
+        Row += 1;
+      end;
+      if Self.FFoldCount <= 0 then begin
+        var Lo := Self.VisLine(FirstRow);
+        var Hi := Self.VisLine(LastRow);
+        var Count := Self.FLines.Size();
+        var K := Self.FVLo;
+        while (K <= Self.FVHi) and (K < Count) do begin
+          if (K < Lo) or (K > Hi) then Self.FParts[K] := [];
+          K += 1;
+        end;
+        Self.FVLo := Lo;
+        Self.FVHi := Hi;
+      end;
+      var NInk: LongInteger := Self.FTheme.DisabledText;
+      Self.FVNum := [];
+      Self.FVNum.Add(#['text': Numbers, 'color': NInk, 'font': Self.FNumberFont, 'valign': 'top', 'wrap': 'none',
+        'align': 'end', 'lineheight': Self.FLineH]);
+    end;
+
+    private method DrawFolds(ACanvas: Canvas, SY: Double);
+      var Gutter := Self.Gutter();
+      var LH := Self.FLineH;
+      var LineX := Gutter - 12;
+      var Soft := Fade(Self.FTheme.SecondaryText, 0.45);
+      var I := 0;
+      while I < Self.FVFoldRow.Size() do begin
+        var Line := Self.FVFoldLine[I];
+        var Y := Self.FVFoldRow[I] * LH + 8 - SY + LH / 2;
+        var Open := 1.0;
+        if Self.FFolded[Line] then Open := 0;
+        if Line = Self.FChevronLine then Open := Self.FChevronT.Value;
+        if not Self.FFolded[Line] then begin
+          var Bottom := Self.FVFoldEnd[I] * LH + 8 - SY + LH / 2;
+          var Visible := Bottom <= Self.FHeight;
+          if Bottom > Self.FHeight then Bottom := Self.FHeight;
+          ACanvas.DrawLine(LineX + 0.5, Y + 6, LineX + 0.5, Bottom, Soft, 1);
+          if Visible then ACanvas.DrawLine(LineX + 0.5, Bottom, LineX + 5, Bottom, Soft, 1);
+        end;
+        ACanvas.FillRect(LineX - 5, Y - 5, 11, 11, Self.FTheme.Surface, 2);
+        Self.DrawChevron(ACanvas, LineX + 0.5, Y, Open, Self.FTheme.SecondaryText);
+        I += 1;
+      end;
+    end;
+
+    private method DrawHint(ACanvas: Canvas, (SX, SY, W): Double);
+      var LH := Self.FLineH;
+      var Sig := Self.FHint;
+      var Open := Find(Sig, '(', 0);
+      var Close := Length(Sig);
+      var Last := Find(Sig, ')', 0);
+      while Last >= 0 do begin
+        Close := Last;
+        Last := Find(Sig, ')', Last + 1);
+      end;
+      var Parts: PartList := [];
+      var Ink: LongInteger := Self.FTheme.SecondaryText;
+      var Active: LongInteger := Self.FTheme.Accent;
+      var Normal: LongInteger := Self.FTheme.Text;
+      Parts.Add(#['text': Copy(Sig, 0, Open + 1), 'color': Normal, 'font': Self.FBoldFont, 'wrap': 'none', 'valign': 'top', 'lineheight': LH]);
+      var Inside := Copy(Sig, Open + 1, Close - Open - 1);
+      var Index := 0;
+      var Rest := Inside;
+      while True do begin
+        var Comma := Find(Rest, ',', 0);
+        var Item := Rest;
+        if Comma >= 0 then Item := Copy(Rest, 0, Comma);
+        if Index = Self.FHintParam then
+          Parts.Add(#['text': Item, 'color': Active, 'font': Self.FBoldFont, 'wrap': 'none', 'valign': 'top', 'lineheight': LH])
+        else
+          Parts.Add(#['text': Item, 'color': Ink, 'font': Self.FFont, 'wrap': 'none', 'valign': 'top', 'lineheight': LH]);
+        if Comma < 0 then break;
+        Parts.Add(#['text': ',', 'color': Ink, 'font': Self.FFont, 'wrap': 'none', 'valign': 'top', 'lineheight': LH]);
+        Rest := Copy(Rest, Comma + 1, Length(Rest));
+        Index += 1;
+      end;
+      Parts.Add(#['text': Copy(Sig, Close, Length(Sig)), 'color': Normal, 'font': Self.FBoldFont, 'wrap': 'none', 'valign': 'top', 'lineheight': LH]);
+      var BoxW := Length(Sig) * Self.FCharW + 24;
+      var BoxX := Self.FSmoothX - SX - 12;
+      if BoxX + BoxW > W - 14 then BoxX := W - 14 - BoxW;
+      if BoxX < Self.Gutter() + 4 then BoxX := Self.Gutter() + 4;
+      var BoxY := Self.FSmoothY - SY - LH - 8;
+      if BoxY < 2 then BoxY := Self.FSmoothY - SY + LH + 6;
+      ACanvas.SetShadow($00000026, 10, 0, 3);
+      ACanvas.FillRect(BoxX, BoxY, BoxW, LH + 6, Self.FTheme.Surface, 6);
+      ACanvas.ClearShadow();
+      ACanvas.StrokeRect(BoxX + 0.5, BoxY + 0.5, BoxW - 1, LH + 5, Self.FTheme.SurfaceBorder, 1, 6);
+      ACanvas.DrawRichText(Parts, BoxX + 10, BoxY + 3, BoxW - 12, LH + 2);
+    end;
+
+    private method DrawPopup(ACanvas: Canvas, (SX, SY, W, H): Double);
+      var LH := Self.FLineH;
+      var Count := Self.FItems.Size();
+      if Count > 8 then Count := 8;
+      var Widest := 12;
+      for var Item in Self.FItems do
+        if Length(Item) > Widest then Widest := Length(Item);
+      var PW := Widest * Self.FCharW + 40;
+      var PH := Count * LH + 8;
+      var Alpha := Self.FPopupT.Value;
+      var PX := Self.FSmoothX - SX - Length(Self.FPrefix) * Self.FCharW - 4;
+      var PY := Self.FSmoothY - SY + LH + 2 - (1 - Alpha) * 8;
+      if PY + PH > H then PY := Self.FSmoothY - SY - PH - 2;
+      var Layer := 1;
+      while Layer <= 4 do begin
+        ACanvas.FillRect(PX - Layer, PY - Layer + 2, PW + Layer * 2, PH + Layer * 2, Fade($00000010, Alpha), 6 + Layer);
+        Layer += 1;
+      end;
+      ACanvas.FillRect(PX, PY, PW, PH, Fade(Self.FTheme.Surface, Alpha), 6);
+      ACanvas.StrokeRect(PX + 0.5, PY + 0.5, PW - 1, PH - 1, Fade(Self.FTheme.SurfaceBorder, Alpha), 1, 6);
+      var Start := 0;
+      if Self.FPopupSel >= Count then Start := Self.FPopupSel - Count + 1;
+      var I := 0;
+      while I < Count do begin
+        var Index := Start + I;
+        var IY := PY + 4 + I * LH;
+        if Index = Self.FPopupSel then ACanvas.FillRect(PX + 3, IY, PW - 6, LH, Fade(Self.FTheme.Accent, 0.28 * Alpha), 4);
+        var Kind := Self.FHighlighter.Classify(Self.FItems[Index]);
+        ACanvas.DrawText(Self.FItems[Index], PX + 12, IY, PW - 20, LH, Fade(Self.KindColor(Kind), Alpha), 13, 'start', 'center', Self.FFont);
+        I += 1;
+      end;
+    end;
+
+    private method SetCaretFromPoint((X, Y): Double, AExtend: Boolean);
+      var Row := Integer((Y + Self.ScrollY() - 8) / Self.FLineH);
+      if Row < 0 then Row := 0;
+      if Row >= Self.VisCount() then Row := Self.VisCount() - 1;
+      var Line := Self.VisLine(Row);
+      var Col := Integer((X + Self.ScrollX() - Self.Gutter() - 8 + Self.FCharW / 2) / Self.FCharW);
+      if Col < 0 then Col := 0;
+      if Col > Length(Self.FLines[Line]) then Col := Length(Self.FLines[Line]);
+      Self.FLine := Line;
+      Self.FCol := Col;
+      Self.FWantCol := Col;
+      if not AExtend then begin
+        Self.FALine := Line;
+        Self.FACol := Col;
+      end;
+      Self.FBlink := Integer(System.Ticks());
+      Self.Invalidate();
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      Self.Root.Focus();
+      Self.ClosePopup();
+      if Self.FMinimap and (X >= Self.FWidth - Self.FMiniW - 12) and (X < Self.FWidth - 12) then begin
+        Self.FMiniDrag := True;
+        Self.MiniScroll(Y);
+        exit;
+      end;
+      if Self.FFolding and (X < Self.Gutter()) and (X > Self.Gutter() - 22) then begin
+        var Row := Integer((Y + Self.ScrollY() - 8) / Self.FLineH);
+        if (Row >= 0) and (Row < Self.VisCount()) then Self.ToggleFold(Self.VisLine(Row));
+        exit;
+      end;
+      if X < Self.Gutter() then exit;
+      Self.SetCaretFromPoint(X, Y, KeyPressed(16));
+      Self.FDragging := True;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      if Self.FMiniDrag then begin
+        Self.MiniScroll(Y);
+        exit;
+      end;
+      if Self.FDragging then begin
+        Self.SetCaretFromPoint(X, Y, True);
+        exit;
+      end;
+      var Name := 'text';
+      if X < Self.Gutter() then Name := 'arrow';
+      if Name <> Self.FCursorName then begin
+        Self.FCursorName := Name;
+        Self.Root.Update(#['Cursor': Name]);
+      end;
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      Self.FDragging := False;
+      Self.FMiniDrag := False;
+    end;
+
+    public method DblClick((X, Y): Integer, ClickCount: Integer);
+      if X < Self.Gutter() then exit;
+      var Line := Self.FLines[Self.FLine];
+      var From := Self.FCol;
+      while (From > 0) and Self.IsWordChar(CharCode(Line, From - 1)) do From -= 1;
+      var Upto := Self.FCol;
+      while (Upto < Length(Line)) and Self.IsWordChar(CharCode(Line, Upto)) do Upto += 1;
+      Self.FALine := Self.FLine;
+      Self.FACol := From;
+      Self.FCol := Upto;
+      Self.Invalidate();
+    end;
+
+    public method Click((X, Y): Integer, ClickCount: Integer);
+      if (ClickCount >= 3) and (X >= Self.Gutter()) then begin
+        Self.FALine := Self.FLine;
+        Self.FACol := 0;
+        Self.FCol := Length(Self.FLines[Self.FLine]);
+        Self.Invalidate();
+      end;
+    end;
+
+    private method MoveCaret((ALine, ACol): Integer, AKeepWant: Boolean);
+      if ALine < 0 then ALine := 0;
+      if ALine >= Self.FLines.Size() then ALine := Self.FLines.Size() - 1;
+      if ACol < 0 then ACol := 0;
+      if ACol > Length(Self.FLines[ALine]) then ACol := Length(Self.FLines[ALine]);
+      Self.FLine := ALine;
+      Self.FCol := ACol;
+      if not AKeepWant then Self.FWantCol := ACol;
+      if not KeyPressed(16) then begin
+        Self.FALine := Self.FLine;
+        Self.FACol := Self.FCol;
+      end;
+      Self.FBlink := Integer(System.Ticks());
+      Self.Unfold(ALine);
+      Self.UpdateHint();
+      Self.Reveal();
+    end;
+
+    private method VisibleStep(AStep: Integer): Integer;
+      var Row := Self.RowOf(Self.FLine) + AStep;
+      if Row < 0 then Row := 0;
+      if Row >= Self.VisCount() then Row := Self.VisCount() - 1;
+      Result := Self.VisLine(Row);
+    end;
+
+    public method KeyPress(AText: String);
+      if AText = '' then exit;
+      var Code := CharCode(AText, 0);
+      if Code = 1 then Self.SelectAll()
+      else if Code = 3 then begin
+        if Self.HasSelection() then SetClipboardText(Self.SelectedText());
+      end else if Code = 24 then begin
+        if Self.HasSelection() and not Self.FReadOnly then begin
+          SetClipboardText(Self.SelectedText());
+          Self.PushUndo();
+          Self.DeleteSelection();
+          Self.Changed();
+        end;
+      end else if Code = 22 then Self.InsertString(GetClipboardText())
+      else if Code = 26 then Self.Undo()
+      else if Code = 25 then Self.Redo()
+      else if (Code = 13) or (Code = 9) then Self.Invalidate()
+      else if Code >= 32 then begin
+        Self.InsertString(AText);
+        if Self.IsWordChar(Code) then Self.UpdatePopup() else Self.ClosePopup();
+      end;
+    end;
+
+    public method KeyDown(Key: Integer);
+      if Self.FPopupOn then begin
+        if Key = 40 then begin
+          Self.FPopupSel := (Self.FPopupSel + 1) mod Self.FItems.Size();
+          Self.Invalidate();
+          exit;
+        end;
+        if Key = 38 then begin
+          Self.FPopupSel := (Self.FPopupSel + Self.FItems.Size() - 1) mod Self.FItems.Size();
+          Self.Invalidate();
+          exit;
+        end;
+        if (Key = 13) or (Key = 9) then begin
+          Self.AcceptCompletion();
+          exit;
+        end;
+        if Key = 27 then begin
+          Self.ClosePopup();
+          exit;
+        end;
+      end;
+      var Ctrl := KeyPressed(17);
+      if Ctrl and (Key = 32) then begin
+        Self.UpdatePopup();
+        exit;
+      end;
+      if Ctrl and (Key = 191) then begin
+        Self.ToggleComment();
+        exit;
+      end;
+      if Key = 13 then Self.NewLine()
+      else if Key = 8 then Self.Backspace()
+      else if Key = 46 then Self.DeleteForward()
+      else if Key = 9 then begin
+        if Self.HasSelection() and (Self.FALine <> Self.FLine) then Self.IndentSelection(KeyPressed(16))
+        else if KeyPressed(16) then Self.IndentSelection(True)
+        else Self.InsertString('  ');
+      end else if Key = 37 then begin
+        if Self.FCol > 0 then Self.MoveCaret(Self.FLine, Self.FCol - 1, False)
+        else if Self.FLine > 0 then Self.MoveCaret(Self.FLine - 1, Length(Self.FLines[Self.FLine - 1]), False);
+      end else if Key = 39 then begin
+        if Self.FCol < Length(Self.FLines[Self.FLine]) then Self.MoveCaret(Self.FLine, Self.FCol + 1, False)
+        else if Self.FLine < Self.FLines.Size() - 1 then Self.MoveCaret(Self.FLine + 1, 0, False);
+      end else if Key = 38 then Self.MoveCaret(Self.VisibleStep(-1), Self.FWantCol, True)
+      else if Key = 40 then Self.MoveCaret(Self.VisibleStep(1), Self.FWantCol, True)
+      else if Key = 33 then Self.MoveCaret(Self.VisibleStep(-Integer(Self.FHeight / Self.FLineH)), Self.FWantCol, True)
+      else if Key = 34 then Self.MoveCaret(Self.VisibleStep(Integer(Self.FHeight / Self.FLineH)), Self.FWantCol, True)
+      else if Key = 36 then begin
+        if Ctrl then Self.MoveCaret(0, 0, False)
+        else begin
+          var Smart := Self.Indent(Self.FLines[Self.FLine]);
+          if Self.FCol = Smart then Self.MoveCaret(Self.FLine, 0, False) else Self.MoveCaret(Self.FLine, Smart, False);
+        end;
+      end else if Key = 35 then begin
+        if Ctrl then Self.MoveCaret(Self.FLines.Size() - 1, 100000, False)
+        else Self.MoveCaret(Self.FLine, 100000, False);
+      end;
+      if (Key = 37) or (Key = 39) or (Key = 38) or (Key = 40) then Self.ClosePopup();
+    end;
+
+    public method GotFocus();
+      Self.FFocused := True;
+      Self.FBlink := Integer(System.Ticks());
+      Self.Root.RequestAnimationFrame();
+      Self.Invalidate();
+    end;
+
+    public method LostFocus();
+      Self.FFocused := False;
+      Self.ClosePopup();
+      Self.Invalidate();
+    end;
+  end;
+
+end;

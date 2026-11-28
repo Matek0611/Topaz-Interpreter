@@ -7407,7 +7407,7 @@ begin
       ATextBlock.Bounds.Bottom / ScaleY + RubyOffset
     );
 
-    ARenderTarget.PushAxisAlignedClip(ClipRect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    ARenderTarget.PushAxisAlignedClip(ClipRect, D2D1_ANTIALIAS_MODE_ALIASED);
     RestoreTransform := PixelSpace or (ATextBlock.Parts[BasePartIndex].Angle <> 0) or
       DrawingEffects or ApplyIndent or (ATextBlock.Parts[BasePartIndex].Overflow <> '');
     if RestoreTransform then ARenderTarget.GetTransform(OldTransform);
@@ -9082,7 +9082,10 @@ begin
       Self^.Base.SendEvent(EventEx);
 
       if AMessage = WM_MOUSEMOVE then begin
-        Win32RouteMouse(Self, uieMouseMove, 0, 0, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
+        Win32RouteMouse(Self, uieMouseMove,
+          UInt8(Ord((AWParam and MK_LBUTTON) <> 0) or (Ord((AWParam and MK_RBUTTON) <> 0) shl 1) or
+            (Ord((AWParam and MK_MBUTTON) <> 0) shl 2)), 0,
+          Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
         if CapturedPopup = Self then begin
           WPoint := Point(Win32SignedWord(ALParam and $FFFF),
             Win32SignedWord((ALParam shr 16) and $FFFF));
@@ -9126,6 +9129,9 @@ begin
 
     end;
     WM_SETCURSOR: begin
+      if Assigned(Self) and ((ALParam and $FFFF) = HTCLIENT) and
+        Win32ApplyElementCursor(Self) then
+        exit(1);
       SetCursor(LoadCursor(0, IDC_ARROW));
 
     end;
@@ -9168,6 +9174,12 @@ begin
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.LayoutPending := True
       else
         Self^.LayoutElements(True);
+      // Paint the new size before returning, like native Office apps: WM_PAINT is
+      // the lowest-priority message, so otherwise DWM shows stale/stretched
+      // content during maximize/restore animations and drag-resizing.
+      if IsWindowVisible(AHandle) and
+        not PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PaintInProgress then
+        RedrawWindow(AHandle, nil, 0, RDW_INVALIDATE or RDW_UPDATENOW or RDW_ALLCHILDREN);
     end;
     WM_LBUTTONDOWN: begin
       if Assigned(Self) then begin
@@ -9683,6 +9695,8 @@ begin
     0, 0, ScaleValue(Base.Box.Width), ScaleValue(Base.Box.Height),
     HParent, 0, HINSTANCE, ASelf
   );
+  if Base.Handle = 0 then
+    RaiseLastOSError;
 
   PTopazWin32WindowMetadata(Base.Metadata)^.DXContext.Init(Base.Handle);
 
@@ -9729,6 +9743,9 @@ begin
 end;
 
 procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
+var
+  // Frame recalculation (SWP_FRAMECHANGED) is expensive; do it once per update.
+  FrameDirty, Visible: Boolean;
 
   procedure UpdateTitlebarAndBorders; inline;
   var
@@ -9753,7 +9770,8 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     UpdateWindowStyle(Base.Handle, TOPAZ_WND_BORDER_STYLES[BStyle], LONG_PTR(TOPAZ_WND_BORDER_STYLES_MASK));
     UpdateWindowStyle(Base.Handle, TitlebarBtns, WS_SYSMENU or WS_MINIMIZEBOX or WS_MAXIMIZEBOX);
     UpdateWindowExStyle(Base.Handle, TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_BORDER_EX_STYLES_MASK);
-    RedrawWindow(Base.Handle, nil, 0, RDW_FRAME or RDW_ERASE or RDW_INVALIDATE or RDW_NOCHILDREN);
+    if Visible then
+      RedrawWindow(Base.Handle, nil, 0, RDW_FRAME or RDW_ERASE or RDW_INVALIDATE or RDW_NOCHILDREN);
 
     if Titlebar.Buttons <> [] then begin
       MenuHandle := GetSystemMenu(Base.Handle, False);
@@ -9805,7 +9823,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     Padding.cyBottomHeight := ScaleValue(Base.Box.Padding.Bottom);
 
     DwmExtendFrameIntoClientArea(Base.Handle, @Padding);
-    WindowFrameChanged(Base.Handle);
+    FrameDirty := True;
   end;
 
   procedure UpdateTitle; inline;
@@ -9840,6 +9858,9 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
   procedure UpdateTopmost; inline;
   begin
+    // Z-order changes are costly; skip when the topmost state already matches.
+    if ((GetWindowLongPtrW(Base.Handle, GWL_EXSTYLE) and WS_EX_TOPMOST) <> 0) = Topmost then
+      exit;
     SetWindowPos(Base.Handle, specialize IfThen<HWND>(Topmost, HWND_TOPMOST, HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE);
   end;
 
@@ -9857,7 +9878,7 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     BackdropValue: DWORD;
     DarkMode, NoAnimations, HostBrush: BOOL;
     Margins: TMargins;
-    ShadowClsl, ExStyle: LONG_PTR;
+    ShadowClsl, ExStyle, NewExStyle: LONG_PTR;
   begin
     if not Assigned(DwmSetWindowAttribute) then
       exit;
@@ -9898,14 +9919,14 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
     ExStyle := GetWindowLongPtrW(Base.Handle, GWL_EXSTYLE);
     if weTaskbarInvisible in Effects then
-      SetWindowLongPtrW(Base.Handle, GWL_EXSTYLE,
-        (ExStyle and not WS_EX_APPWINDOW) or WS_EX_TOOLWINDOW)
+      NewExStyle := (ExStyle and not WS_EX_APPWINDOW) or WS_EX_TOOLWINDOW
     else
-      SetWindowLongPtrW(Base.Handle, GWL_EXSTYLE,
-        (ExStyle and not WS_EX_TOOLWINDOW) or WS_EX_APPWINDOW or
-        (TOPAZ_WND_BORDER_EX_STYLES[Border.Style] and WS_EX_TOOLWINDOW));
+      NewExStyle := (ExStyle and not WS_EX_TOOLWINDOW) or WS_EX_APPWINDOW or
+        (TOPAZ_WND_BORDER_EX_STYLES[Border.Style] and WS_EX_TOOLWINDOW);
+    if NewExStyle <> ExStyle then
+      SetWindowLongPtrW(Base.Handle, GWL_EXSTYLE, NewExStyle);
 
-    WindowFrameChanged(Base.Handle);
+    FrameDirty := True;
   end;
 
   procedure UpdateOpacity; inline;
@@ -9948,6 +9969,9 @@ begin
   if not Base.Initialized then
     exit;
 
+  FrameDirty := False;
+  Visible := IsWindowVisible(Base.Handle);
+
   if [wupBorderStyle, wupTitlebarButtons, wupResizeable] * AParts <> [] then
     UpdateTitlebarAndBorders;
 
@@ -9974,7 +9998,7 @@ begin
       Win32RefreshNativeThemes(@Self);
       MainMenu.Rebuild;
     end;
-    if not RedrawWindow(Base.Handle, nil, 0,
+    if Visible and not RedrawWindow(Base.Handle, nil, 0,
       RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_ALLCHILDREN) then
       RaiseLastOSError;
   end;
@@ -9983,10 +10007,13 @@ begin
     UpdateOpacity;
 
   if wupTitlebarVisibility in AParts then
-    WindowFrameChanged(Base.Handle);
+    FrameDirty := True;
 
   if wupTouchMode in AParts then
     UpdateTouchMode;
+
+  if FrameDirty then
+    WindowFrameChanged(Base.Handle);
 end;
 
 procedure TTopazUIWindow.Center(ARelativeToParent: Boolean);
@@ -10167,6 +10194,7 @@ begin
     if Bounds.Top < Primary.Y then
       PTopazWin32WindowMetadata(Base.Metadata)^.PopupSlideDirection := 1;
   end;
+  SetWindowPos(Base.Handle, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOACTIVATE);
   Show;
 end;
 
@@ -10206,6 +10234,7 @@ begin
   end;
   if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then
     Win32FitPopup(@Self, ClientWidth, ClientHeight, Primary, Primary, False);
+  SetWindowPos(Base.Handle, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOACTIVATE);
   Show;
 end;
 
