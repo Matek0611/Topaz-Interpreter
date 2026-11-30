@@ -663,12 +663,15 @@ begin
   if (BaseAlpha <= 0) or (AState^.ShadowBlur <= 0) then
     exit;
 
-  Steps := Math.Max(4, Math.Min(24, Round(AState^.ShadowBlur)));
+  { Gaussian-like falloff centred on the shape edge, like CSS box-shadow: the
+    layers run from +Blur (outside) to -Blur (inside) and the alpha reaches half
+    of the shadow colour exactly at the edge. }
+  Steps := Math.Max(6, Math.Min(40, Round(AState^.ShadowBlur * 1.5)));
   Brush := Win32SolidBrush(AState, AState^.ShadowColor);
   Prev := 0;
   try
-    for I := Steps downto 1 do begin
-      U := (Steps - I + 1) / Steps;
+    for I := 0 to Steps - 1 do begin
+      U := (I + 1) / Steps;
       Cur := BaseAlpha * U * U * (3 - 2 * U);
       if Prev < 1 then
         LayerAlpha := 1 - (1 - Cur) / (1 - Prev)
@@ -676,12 +679,12 @@ begin
         LayerAlpha := 0;
       Prev := Cur;
       Brush.SetOpacity(Math.Max(0, Math.Min(1, LayerAlpha / BaseAlpha)));
-      Spread := AState^.ShadowBlur * I / Steps;
+      Spread := AState^.ShadowBlur * (1 - 2 * I / (Steps - 1));
       R := TTopazUIRect.Create(ARect.Left - Spread + AState^.ShadowX, ARect.Top - Spread + AState^.ShadowY,
         ARect.Right + Spread + AState^.ShadowX, ARect.Bottom + Spread + AState^.ShadowY);
 
       if (R.Width > 0) and (R.Height > 0) then
-        Win32DrawShape(AState, AKind, R, ARadius + Spread, Brush, 0, True);
+        Win32DrawShape(AState, AKind, R, Math.Max(0, ARadius + Spread), Brush, 0, True);
     end;
   finally
     Brush.SetOpacity(1);
@@ -2630,6 +2633,8 @@ var
 begin
   E := Win32ElementFromHandle(AHandle);
   if Assigned(E) then begin
+    if (AMessage = WM_NCHITTEST) and E^.Properties.HitTransparent then
+      exit(HTTRANSPARENT);
     if Win32ForwardScrollbarMouse(E, AMessage, AWParam) then exit(0);
     Data := PTopazWin32ElementData(E^.Base.Metadata);
     if (E^.Properties.Control = ckTabView) and (weDark in E^.Window^.Effects) then
@@ -4155,6 +4160,45 @@ begin
   E^.Properties.Value := E^.Properties.Min + (E^.Properties.Max - E^.Properties.Min) * Pos / TPZ_SLIDER_STEPS;
   Win32Dispatch(E, uieInput);
   Win32Dispatch(E, uieChange);
+  Result := True;
+end;
+
+// Edit controls that were given an explicit opaque Background/Color keep it even
+// when the window itself is not in dark mode (and the other way round).
+function Win32EditStyleColor(AWindow: PTopazUIWindow; ADC: HDC; AControl: HWND;
+  out AResult: LRESULT): Boolean;
+var
+  E: PTopazUIElement;
+  Fill: TTopazUIColor;
+  Ref: TCOLORREF;
+begin
+  Result := False;
+  E := Win32ElementFromHandle(AControl);
+  if not Assigned(E) or (E^.Properties.Control <> ckTextbox) then
+    exit;
+  if E^.Properties.Style.Shape.Fill.Kind <> bkSolid then
+    exit;
+  Fill := E^.Properties.Style.Shape.Fill.Color;
+  if (Fill and $FF) <> $FF then
+    exit;
+
+  Ref := TopazToColorRef(Fill);
+  SetBkColor(ADC, Ref);
+  SetBkMode(ADC, OPAQUE);
+  if Length(E^.Properties.Text.Parts) > 0 then
+    SetTextColor(ADC, TopazToColorRef(E^.Properties.Text.Parts[0].Color))
+  else if ((Ref and $FF) + ((Ref shr 8) and $FF) + ((Ref shr 16) and $FF)) > 384 then
+    SetTextColor(ADC, 0)
+  else
+    SetTextColor(ADC, $FFFFFF);
+
+  if (Win32CtlBrush = 0) or (Win32CtlBrushColor <> Ref) then begin
+    if Win32CtlBrush <> 0 then
+      DeleteObject(Win32CtlBrush);
+    Win32CtlBrush := CreateSolidBrush(Ref);
+    Win32CtlBrushColor := Ref;
+  end;
+  AResult := LRESULT(Win32CtlBrush);
   Result := True;
 end;
 

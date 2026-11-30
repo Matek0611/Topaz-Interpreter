@@ -191,11 +191,67 @@ label
 var
   OldCollector, FirstCollector, SecondCollector: TTopazXGarbageCollector;
   WasRoot: Boolean;
-  ChildWasRoot, AlreadyVisited: Boolean;
-  I, J, K: SizeInt;
-  PendingCount, PendingIndex: SizeInt;
+  ChildWasRoot: Boolean;
+  I: SizeInt;
+  PendingCount, PendingIndex, PendingCap: SizeInt;
+  SeenCapacity, SeenCount: SizeInt;
   CurrentObject, Child: TTopazXManagedObject;
-  PendingObjects, VisitedObjects: TTopazXManagedObjectArray;
+  SmallPending: array[0..15] of TTopazXManagedObject;
+  PendingPtr: PPointer;
+  HeapPending: array of Pointer;
+  SmallSeen: array[0..15] of Pointer;
+  SeenSet: array of Pointer;
+
+  procedure SeenInsertNoCheck(AObject: Pointer);
+  var
+    Slot: SizeInt;
+  begin
+    Slot := (PtrUInt(AObject) shr 4) * 2654435761 and (SeenCapacity - 1);
+    while Assigned(SeenSet[Slot]) do
+      Slot := (Slot + 1) and (SeenCapacity - 1);
+    SeenSet[Slot] := AObject;
+  end;
+
+  function SeenSetAdd(AObject: Pointer): Boolean;
+  var
+    Slot, J: SizeInt;
+    Old: array of Pointer;
+  begin
+    if SeenCapacity = 0 then begin
+      for J := 0 to SeenCount - 1 do
+        if SmallSeen[J] = AObject then
+          exit(False);
+      if SeenCount < Length(SmallSeen) then begin
+        SmallSeen[SeenCount] := AObject;
+        Inc(SeenCount);
+        exit(True);
+      end;
+      SeenCapacity := 64;
+      SetLength(SeenSet, SeenCapacity);
+      for J := 0 to SeenCount - 1 do
+        SeenInsertNoCheck(SmallSeen[J]);
+    end;
+
+    if (SeenCount + 1) * 2 > SeenCapacity then begin
+      Old := SeenSet;
+      SeenCapacity := SeenCapacity * 2;
+      SeenSet := nil;
+      SetLength(SeenSet, SeenCapacity);
+      for J := 0 to High(Old) do
+        if Assigned(Old[J]) then
+          SeenInsertNoCheck(Old[J]);
+    end;
+    Slot := (PtrUInt(AObject) shr 4) * 2654435761 and (SeenCapacity - 1);
+    while Assigned(SeenSet[Slot]) do begin
+      if SeenSet[Slot] = AObject then
+        exit(False);
+      Slot := (Slot + 1) and (SeenCapacity - 1);
+    end;
+    SeenSet[Slot] := AObject;
+    Inc(SeenCount);
+    Result := True;
+  end;
+
 begin
   if (FCollector = AValue) or not IsCollectionEnabled then
     exit;
@@ -238,27 +294,18 @@ begin
         FCollector.AddRoot(Self);
 
       if FChildrenCount > 0 then begin
-        SetLength(VisitedObjects, 0);
-        SetLength(PendingObjects, 1);
-        PendingObjects[0] := Self;
+        SeenCapacity := 0;
+        SeenCount := 0;
+        PendingCap := Length(SmallPending);
+        PendingPtr := @SmallPending[0];
+        PendingPtr[0] := Self;
         PendingCount := 1;
         PendingIndex := 0;
+        SeenSetAdd(Self);
 
         while PendingIndex < PendingCount do begin
-          CurrentObject := PendingObjects[PendingIndex];
+          CurrentObject := TTopazXManagedObject(PendingPtr[PendingIndex]);
           Inc(PendingIndex);
-
-          AlreadyVisited := False;
-          for I := 0 to High(VisitedObjects) do
-            if VisitedObjects[I] = CurrentObject then begin
-              AlreadyVisited := True;
-              break;
-            end;
-          if AlreadyVisited then
-            continue;
-
-          SetLength(VisitedObjects, Length(VisitedObjects) + 1);
-          VisitedObjects[High(VisitedObjects)] := CurrentObject;
 
           for I := 0 to CurrentObject.FChildrenCount - 1 do begin
             Child := CurrentObject.FChildren[I];
@@ -287,21 +334,17 @@ begin
             if not Child.FIsTracked then
               AValue.Track(Child);
 
-            AlreadyVisited := False;
-            for J := 0 to High(VisitedObjects) do
-              if VisitedObjects[J] = Child then begin
-                AlreadyVisited := True;
-                break;
+            if SeenSetAdd(Child) then begin
+              if PendingCount >= PendingCap then begin
+                if Length(HeapPending) = 0 then begin
+                  SetLength(HeapPending, PendingCap * 2);
+                  Move(PendingPtr^, HeapPending[0], PendingCount * SizeOf(Pointer));
+                end else
+                  SetLength(HeapPending, Length(HeapPending) * 2);
+                PendingCap := Length(HeapPending);
+                PendingPtr := @HeapPending[0];
               end;
-            if not AlreadyVisited then
-              for K := PendingIndex to PendingCount - 1 do
-                if PendingObjects[K] = Child then begin
-                  AlreadyVisited := True;
-                  break;
-                end;
-            if not AlreadyVisited then begin
-              SetLength(PendingObjects, PendingCount + 1);
-              PendingObjects[PendingCount] := Child;
+              PendingPtr[PendingCount] := Child;
               Inc(PendingCount);
             end;
           end;

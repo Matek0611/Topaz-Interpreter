@@ -1,0 +1,79 @@
+use Core.Diagnostics(*);
+use Core.Text(Upper);
+use Core.Reflection(EnumNames, EnumParse, IsEnum);
+use Core.GUI(Panel, GuiDisplay);
+use Crystal.Math(Point);
+
+type of
+  Level = enum (Low, Medium := 5, High);
+
+  Money = component
+    public var Cents: Integer;
+
+    constructor New(ACents: Integer);
+      Self.Cents := ACents;
+    end;
+
+    operator + (Other: Money): Money;
+      Result := Money.New(Self.Cents + Other.Cents);
+    end;
+
+    operator * (Factor: Integer): Money;
+      Result := Money.New(Self.Cents * Factor);
+    end;
+
+    operator - (): Money;
+      Result := Money.New(-Self.Cents);
+    end;
+  end;
+end;
+
+extension Integer.method Doubled(): Integer;
+  Result := Self * 2;
+end;
+
+extension Integer.method Plus(Amount: Integer): Integer;
+  Result := Self + Amount;
+end;
+
+extension String.method Shout(): String;
+  Result := Upper(Self) + '!';
+end;
+
+extension Panel.method Describe(): String;
+  Result := 'panel';
+end;
+
+// enums
+var L: Level := Level.Medium;
+AssertTrue(Integer(L) = 5, 'Enum values should keep explicit numbers.');
+AssertTrue(String(L) = 'Medium', 'Enum values should print their names.');
+AssertTrue(Level.High > Level.Medium, 'Enum values should be ordered.');
+AssertTrue(Level.Low = Level.Low, 'Enum values should be comparable.');
+AssertTrue(EnumNames(L).Size() = 3, 'EnumNames should list every value.');
+AssertTrue(String(EnumParse(L, 'high')) = 'High', 'EnumParse should find values by name.');
+AssertTrue(IsEnum(L) and not IsEnum(3), 'IsEnum should recognise enum values.');
+
+// operators
+var Price := Money.New(250);
+var Total := Price + Money.New(50);
+AssertTrue(Total.Cents = 300, 'Binary operator overloads should run.');
+AssertTrue((Price * 3).Cents = 750, 'Overloads should be selected by argument type.');
+AssertTrue((-Price).Cents = -250, 'Unary operator overloads should run.');
+
+var A := Point.New(1, 2);
+var B := Point.New(10, 20);
+var C := A + B * 2;
+AssertTrue((C.X = 21) and (C.Y = 42), 'Crystal.Math points should use operators.');
+
+// extensions
+var N := 21;
+AssertTrue(N.Doubled() = 42, 'Extension methods on built-in types should work.');
+AssertTrue(N.Plus(4) = 25, 'Extension methods should accept arguments.');
+var Word := 'hey';
+AssertTrue(Word.Shout() = 'HEY!', 'Extension methods on strings should work.');
+var Native := Panel();
+AssertTrue(Native.Describe() = 'panel', 'Extension methods on native GUI types should work.');
+Native.Update(#['Display': GuiDisplay.Flex]);
+
+PrintLine('Operator, extension and enum tests passed.');

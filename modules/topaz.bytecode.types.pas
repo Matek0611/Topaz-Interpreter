@@ -33,7 +33,7 @@ type
     viAdd, viSub, viMul, viPow, viDiv, viFDiv, viMod, viAnd, viOr, viXor,
     viNilC, viLt, viGt, viEq, viLEq, viGEq, viNEq, viDiff, viIn, viShl, viShr,
     viAs, viIs,
-    viRef, viMemb, viSelfMemb, viSetIdx, viSetMemb,
+    viRef, viMemb, viSelfMemb, viViaMemb, viSetIdx, viSetMemb,
     viNewArray, viNewMap, viNewMapArgs, viNewEvent, viEventImpl,
     viPushSF, viPopSF, viCSe, viCSl,
     viJump, viJumpF, viJumpT, viJumpNil,
@@ -253,6 +253,8 @@ type
     function GetObjectKind(AObject: Pointer): Byte; virtual;
     function IsTypeDeclarable(AType: TObject): Boolean; virtual;
 
+    function AddEnumType(AName: UnicodeString; const ANames: array of UnicodeString;
+      const AValues: array of Int64; AModuleID: UInt32 = 0): Boolean; virtual;
     function AddAliasType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; virtual;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
@@ -492,7 +494,7 @@ begin
       Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' (' + AddrToString(msSecondSource) + ')';
     viMapCall:
       Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + ' [' + AddrToString(msSecondSource) + ']';
-    viMemb, viSelfMemb:
+    viMemb, viSelfMemb, viViaMemb:
       Result += ' ' + AddrToString(msDestination) + ', ' + AddrToString(msFirstSource) + '.' + AddrToString(msSecondSource);
     viSetIdx:
       Result += ' ' + AddrToString(msDestination) + ':[' + ImmToString(rmImmediate) + ']';
@@ -925,6 +927,13 @@ end;
 function TTopazVirtualMachineBase.IsTypeDeclarable(AType: TObject): Boolean;
 begin
   Result := True;
+end;
+
+function TTopazVirtualMachineBase.AddEnumType(AName: UnicodeString;
+  const ANames: array of UnicodeString; const AValues: array of Int64;
+  AModuleID: UInt32): Boolean;
+begin
+  Result := False;
 end;
 
 function TTopazVirtualMachineBase.AddAliasType(AName: UnicodeString; ATypeID:

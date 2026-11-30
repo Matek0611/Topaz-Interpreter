@@ -1,0 +1,1701 @@
+module Docking;
+
+use Core.GUI(Color, Canvas, CustomControl, Panel, Window, Font);
+use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower);
+use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Tween, Fade);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource);
+use Crystal.Attributes(Inspectable);
+use Crystal.Hints(CrystalContextMenu);
+use Crystal.Buttons(CrystalButton);
+
+const CAPTION_HEIGHT := 24;
+const DOC_TAB_HEIGHT := 28;
+const TOOL_TAB_HEIGHT := 24;
+const SASH_SIZE := 5;
+const RAIL_SIZE := 26;
+const MIN_PANE := 60;
+const DRAG_THRESHOLD := 6;
+const EDGE_ZONE := 26;
+const GUIDE_SIZE := 34;
+
+type of
+
+  {** Placeholder type used as the shared "nothing" reference. }
+  DockNull = component
+    public var Marker: Integer;
+  end;
+
+  DockPanel = component
+    {** Identifier used to find the panel and to save layouts. }
+    public var Id, Title, Kind, Icon: String;
+    public var Content: Panel;
+    public var Closable, Floatable, Dirty, Preview, Pinned, Visible: Boolean;
+    public var OnClose, OnActivate, CloseGuard: ControlEvent;
+    {** Set by CloseGuard to cancel the close. }
+    public var CloseBlocked: Boolean;
+    {** Group that currently holds the panel (nil while floating, auto-hidden or closed). }
+    public var Group: auto;
+    {** Side rail while auto-hidden: left, right or bottom. Empty otherwise. }
+    public var Side: String;
+    public var PeekSize: Double;
+    public var Floating, FloatHost: auto;
+    public var LastSide: String;
+    public var FloatX, FloatY, FloatW, FloatH: Double;
+    public var Tag: String;
+
+    constructor New(AId: String, ATitle: String, AKind: String, AContent: Panel);
+      Self.Id := AId;
+      Self.Title := ATitle;
+      Self.Kind := AKind;
+      Self.Content := AContent;
+      Self.Group := NoRef();
+      Self.Floating := NoRef();
+      Self.FloatHost := NoRef();
+      Self.Closable := True;
+      Self.Floatable := True;
+      Self.Visible := True;
+      Self.PeekSize := 300;
+      Self.FloatW := 420;
+      Self.FloatH := 520;
+      Self.LastSide := 'left';
+    end;
+
+    public method IsDocument(): Boolean;
+      Result := Self.Kind = 'document';
+    end;
+  end;
+
+  DockNode = component
+    {** True for a splitter node holding Children, False for a tab group holding Panels. }
+    public var Split, Horizontal, IsDocument, IsMain: Boolean;
+    public var Children, Panels: array of auto;
+    public var Weights: array of Double;
+    public var Active: Integer;
+    public var Parent: auto;
+    public var X, Y, W, H, TabScroll: Double;
+    public var Id: Integer;
+
+    constructor New(ASplit: Boolean);
+      Self.Split := ASplit;
+      Self.Parent := NoRef();
+      Self.Horizontal := True;
+      Self.Active := 0;
+    end;
+
+    public method ActivePanel(): auto;
+      if Self.Panels.Size() = 0 then exit NoRef();
+      if Self.Active >= Self.Panels.Size() then Self.Active := Self.Panels.Size() - 1;
+      if Self.Active < 0 then Self.Active := 0;
+      Result := Self.Panels[Self.Active];
+    end;
+
+    public method IndexOfPanel(APanel: auto): Integer;
+      Result := -1;
+      var I := 0;
+      while I < Self.Panels.Size() do begin
+        if Self.Panels[I] = APanel then exit I;
+        I += 1;
+      end;
+    end;
+
+    public method IndexOfChild(AChild: auto): Integer;
+      Result := -1;
+      var I := 0;
+      while I < Self.Children.Size() do begin
+        if Self.Children[I] = AChild then exit I;
+        I += 1;
+      end;
+    end;
+  end;
+
+  DockHit = component
+    {** Kind: tab, caption, close, pin, menu, sash, rail, overflow, tabclose. }
+    public var Kind: String;
+    public var Node, Panel: auto;
+    public var X, Y, W, H: Double;
+    public var Index: Integer;
+
+    constructor New(AKind: String, (AX, AY, AW, AH): Double);
+      Self.Kind := AKind;
+      Self.Node := NoRef();
+      Self.Panel := NoRef();
+      Self.X := AX;
+      Self.Y := AY;
+      Self.W := AW;
+      Self.H := AH;
+    end;
+
+    public method Contains((AX, AY): Double): Boolean;
+      Result := (AX >= Self.X) and (AX < Self.X + Self.W) and (AY >= Self.Y) and (AY < Self.Y + Self.H);
+    end;
+  end;
+
+  DockOverlay = component(CustomControl)
+    public var Root: Panel;
+    private var FOwner: auto;
+    private var FReady: Boolean;
+
+    constructor();
+      Self.Root.Update(#['Position': 'absolute', 'Left': 0, 'Top': 0, 'Width': '100%', 'Height': '100%', 'CustomPaint': True,
+        'FlexShrink': 0, 'Visible': False, 'ZIndex': 1000]);
+      Self.Initialize();
+    end;
+
+    public method Attach(AOwner: auto);
+      Self.FOwner := AOwner;
+      Self.FReady := True;
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      if Self.FReady then Self.FOwner.PaintOverlay(ACanvas);
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      if Self.FReady then Self.FOwner.DragMove(X, Y);
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      if Self.FReady then Self.FOwner.DragUp(X, Y);
+    end;
+  end;
+
+  DockManager = component(CustomControl, Designable, ElementProps, EventSource)
+    public var Root: Panel;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
+    {** Raised when the active panel changes, a panel is closed or the arrangement changes. Read LastPanel for the subject. }
+    public var OnActivePanelChanged, OnPanelClosed, OnLayoutChanged, OnIdle: ControlEvent;
+    private var FKeepAlive: Boolean;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
+    private var FRoot: DockNode;
+    private var FMain: DockNode;
+    private var FPanels: array of DockPanel;
+    private var FHits: array of DockHit;
+    private var FFloats: array of auto;
+    private var FSideGroups: array of auto;
+    private var FSideNames: array of String;
+    private var FNextId: Integer;
+    private var FW, FH: Double;
+    private var FMode, FPressTab: Integer;
+    private var FPressX, FPressY, FMouseX, FMouseY, FSashStart: Double;
+    private var FPressNode, FSashNode: auto;
+    private var FPressPanel, FDragPanel, FPeek, FLast, FActive: auto;
+    private var FSashIndex: Integer;
+    private var FSashA, FSashB: Double;
+    private var FTargetKind, FTargetZone: String;
+    private var FTargetNode: auto;
+    private var FHoverHit: Integer;
+    private var FPeekT: Tween;
+    private var FPeekLeftAt: Integer;
+    private var FDefaultLayout: String;
+    private var FTheme: RibbonTheme;
+    private var FFont, FBold, FItalic: Font;
+    private var FOverlay: DockOverlay;
+    private var FMenu: CrystalContextMenu;
+    private var FLayoutDirty: Boolean;
+    private var FCursorName: String;
+    private var FLastClickTick, FLastClickIndex: Integer;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
+      Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21,
+      Description := #['default': 'en', 'en': 'Height of the control in pixels.', 'pl': 'Wysokość kontrolki w pikselach.'])
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22,
+      Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23,
+      Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+        Self.FOverlay.Invalidate();
+      end);
+      Self.FFont.Size := 12;
+      Self.FBold.Size := 12;
+      Self.FBold.Weight := 600;
+      Self.FItalic.Size := 12;
+      Self.FItalic.Style := 'italic';
+      Self.FPeekT.Duration := 170;
+      Self.FPressNode := NoRef();
+      Self.FSashNode := NoRef();
+      Self.FPressPanel := NoRef();
+      Self.FDragPanel := NoRef();
+      Self.FPeek := NoRef();
+      Self.FLast := NoRef();
+      Self.FActive := NoRef();
+      Self.FTargetNode := NoRef();
+      Self.FHoverHit := -1;
+      Self.FW := 800;
+      Self.FH := 600;
+      Self.FNextId := 1;
+      Self.FMenu := CrystalContextMenu();
+      Self.Root.Update(#['Width': '100%', 'Height': '100%', 'CustomPaint': True, 'Overflow': 'hidden', 'FlexShrink': 1, 'FlexGrow': 1]);
+      Self.FMain := DockNode.New(False);
+      Self.FMain.IsDocument := True;
+      Self.FMain.IsMain := True;
+      Self.FMain.Id := 0;
+      Self.FRoot := Self.FMain;
+      Self.FOverlay.Attach(Self);
+      Self.Root.AddChild(Self.FOverlay.Root);
+      Self.Initialize();
+      Self.WireEvents();
+      Self.WireClick();
+    end;
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+    property Panels: array of DockPanel get Self.FPanels;
+    property LastPanel: auto get Self.FLast;
+    property ActivePanel: auto get Self.FActive;
+
+    {** Marks the current arrangement as the one ResetLayout restores. }
+    public method MarkDefaultLayout();
+      Self.FDefaultLayout := Self.SaveLayout();
+    end;
+
+    public method ResetLayout();
+      if Self.FDefaultLayout <> '' then Self.LoadLayout(Self.FDefaultLayout);
+    end;
+
+    private method NewId(): Integer;
+      Result := Self.FNextId;
+      Self.FNextId += 1;
+    end;
+
+    private method Changed();
+      Self.FLayoutDirty := True;
+      Self.Invalidate();
+      if Self.OnLayoutChanged then Self.OnLayoutChanged();
+    end;
+
+    {** True when APanel is a panel registered with this manager (not the "no panel" placeholder). }
+    public method Owns(APanel: auto): Boolean;
+      Result := False;
+      for var P in Self.FPanels do
+        if P = APanel then Result := True;
+    end;
+
+    {** Finds a registered panel by id. }
+    public method Find(AId: String): auto;
+      Result := NoRef();
+      for var P in Self.FPanels do
+        if P.Id = AId then Result := P;
+    end;
+
+    private method Register(APanel: DockPanel);
+      Self.FPanels.Add(APanel);
+      APanel.Content.Update(#['Position': 'absolute', 'Left': 0, 'Top': 0, 'Width': 100, 'Height': 100, 'Overflow': 'hidden', 'Visible': False, 'Cursor': 'arrow']);
+      Self.Root.AddChild(APanel.Content);
+      Self.FOverlay.Root.Update(#['ZIndex': 1000]);
+    end;
+
+    {** Adds a document window to the main document group. }
+    public method AddDocument(AId: String, ATitle: String, AContent: Panel): DockPanel;
+      Result := DockPanel.New(AId, ATitle, 'document', AContent);
+      Self.Register(Result);
+      Self.AttachTo(Result, Self.FMain, -1);
+      Self.Activate(Result);
+      Self.Changed();
+    end;
+
+    {** Adds or replaces the preview document (italic tab replaced by the next preview). }
+    public method AddPreviewDocument(AId: String, ATitle: String, AContent: Panel): DockPanel;
+      var Old: auto := NoRef();
+      for var P in Self.FPanels do
+        if P.Preview and (P.Group = Self.FMain) then Old := P;
+      var Index := -1;
+      if Old <> NoRef() then begin
+        Index := Self.FMain.IndexOfPanel(Old);
+        Self.ClosePanel(Old);
+      end;
+      Result := DockPanel.New(AId, ATitle, 'document', AContent);
+      Result.Preview := True;
+      Self.Register(Result);
+      Self.AttachTo(Result, Self.FMain, Index);
+      Self.Activate(Result);
+      Self.Changed();
+    end;
+
+    {** Adds a tool window docked to an edge: left, right, top or bottom. The first tool on a side creates a new group,
+      later ones join it as tabs. ASize is the width (left/right) or height (top/bottom). }
+    public method AddTool(AId: String, ATitle: String, AContent: Panel, ASide: String, ASize: Double): DockPanel;
+      Result := DockPanel.New(AId, ATitle, 'tool', AContent);
+      Result.LastSide := ASide;
+      Self.Register(Result);
+      var Group: auto := Self.SideGroup(ASide);
+      if Group <> NoRef() then
+        Self.AttachTo(Result, Group, -1)
+      else begin
+        Group := DockNode.New(False);
+        Group.Id := Self.NewId();
+        Self.AttachTo(Result, Group, -1);
+        Self.DockAtEdge(Group, ASide, ASize);
+        Self.FSideNames.Add(ASide);
+        Self.FSideGroups.Add(Group);
+      end;
+      Self.Changed();
+    end;
+
+    private method SideGroup(ASide: String): auto;
+      Result := NoRef();
+      var I := 0;
+      while I < Self.FSideNames.Size() do begin
+        if Self.FSideNames[I] = ASide then begin
+          var Group: auto := Self.FSideGroups[I];
+          if (Group.Panels.Size() > 0) and Self.InTree(Group) then Result := Group;
+        end;
+        I += 1;
+      end;
+    end;
+
+    private method InTree(ANode: auto): Boolean;
+      Result := False;
+      var Cur: auto := ANode;
+      while Cur <> NoRef() do begin
+        if Cur = Self.FRoot then exit True;
+        Cur := Cur.Parent;
+      end;
+    end;
+
+    { ---- tree editing ---- }
+
+    private method AttachTo(APanel: auto, AGroup: auto, AIndex: Integer);
+      APanel.Group := AGroup;
+      APanel.Side := '';
+      APanel.Visible := True;
+      if AIndex < 0 then AGroup.Panels.Add(APanel)
+      else AGroup.Panels.Insert(AIndex, APanel);
+      if AGroup.Panels.Size() = 1 then AGroup.IsDocument := APanel.IsDocument();
+      AGroup.Active := AGroup.IndexOfPanel(APanel);
+    end;
+
+    private method DetachPanel(APanel: auto);
+      var Group: auto := APanel.Group;
+      APanel.Group := NoRef();
+      if Group = NoRef() then exit;
+      var Index := Group.IndexOfPanel(APanel);
+      if Index >= 0 then Group.Panels.Remove(Index);
+      if Group.Active >= Group.Panels.Size() then Group.Active := Group.Panels.Size() - 1;
+      if Group.Active < 0 then Group.Active := 0;
+      Self.Collapse(Group);
+    end;
+
+    private method ReplaceNode(AOld: auto, ANew: auto);
+      var Parent: auto := AOld.Parent;
+      ANew.Parent := Parent;
+      if Parent = NoRef() then
+        Self.FRoot := ANew
+      else begin
+        var Index := Parent.IndexOfChild(AOld);
+        Parent.Children[Index] := ANew;
+      end;
+    end;
+
+    private method Collapse(AGroup: auto);
+      if (AGroup.Panels.Size() > 0) or AGroup.IsMain then exit;
+      var Parent: auto := AGroup.Parent;
+      if Parent = NoRef() then exit;
+      var Index := Parent.IndexOfChild(AGroup);
+      Parent.Children.Remove(Index);
+      Parent.Weights.Remove(Index);
+      AGroup.Parent := NoRef();
+      if Parent.Children.Size() = 1 then begin
+        var Only: auto := Parent.Children[0];
+        Self.ReplaceNode(Parent, Only);
+      end;
+    end;
+
+    private method SplitAround(ATarget: auto, ANew: auto, ABefore: Boolean, AHorizontal: Boolean, ASize: Double);
+      var Split := DockNode.New(True);
+      Split.Id := Self.NewId();
+      Split.Horizontal := AHorizontal;
+      Self.ReplaceNode(ATarget, Split);
+      var Total := 1.0;
+      if AHorizontal then Total := ATarget.W else Total := ATarget.H;
+      if Total < 100 then Total := 800;
+      var NewSize := ASize;
+      if NewSize <= 0 then NewSize := Total * 0.3;
+      if NewSize > Total * 0.7 then NewSize := Total * 0.7;
+      var OldSize := Total - NewSize;
+      ATarget.Parent := Split;
+      ANew.Parent := Split;
+      if ABefore then begin
+        Split.Children := [ANew, ATarget];
+        Split.Weights := [NewSize, OldSize];
+      end else begin
+        Split.Children := [ATarget, ANew];
+        Split.Weights := [OldSize, NewSize];
+      end;
+    end;
+
+    private method DockAtEdge(AGroup: auto, ASide: String, ASize: Double);
+      var Horizontal := (ASide = 'left') or (ASide = 'right');
+      var Before := (ASide = 'left') or (ASide = 'top');
+      var Old: auto := Self.FRoot;
+      if Old.W < 100 then begin
+        Old.W := Self.FW;
+        Old.H := Self.FH;
+      end;
+      Self.SplitAround(Old, AGroup, Before, Horizontal, ASize);
+    end;
+
+    { ---- public panel operations ---- }
+
+    public method Activate(APanel: auto);
+      if APanel.Group = NoRef() then exit;
+      var Index := APanel.Group.IndexOfPanel(APanel);
+      if Index >= 0 then APanel.Group.Active := Index;
+      var Old: auto := Self.FActive;
+      Self.FActive := APanel;
+      Self.FLayoutDirty := True;
+      Self.Invalidate();
+      if (Old <> APanel) then begin
+        Self.FLast := APanel;
+        if APanel.OnActivate then APanel.OnActivate();
+        if Self.OnActivePanelChanged then Self.OnActivePanelChanged();
+      end;
+    end;
+
+    {** Closes a panel; it can be shown again with ShowPanel. }
+    public method ClosePanel(APanel: auto);
+      APanel.CloseBlocked := False;
+      if APanel.CloseGuard then APanel.CloseGuard();
+      if APanel.CloseBlocked then exit;
+      if APanel.OnClose then APanel.OnClose();
+      Self.DetachPanel(APanel);
+      Self.RemoveFloat(APanel);
+      Self.RemoveRail(APanel);
+      APanel.Visible := False;
+      APanel.Content.Update(#['Visible': False]);
+      if Self.FActive = APanel then Self.FActive := NoRef();
+      Self.FLast := APanel;
+      if Self.OnPanelClosed then Self.OnPanelClosed();
+      if (APanel.Kind = 'document') then begin
+        if Self.FMain.Panels.Size() > 0 then Self.Activate(Self.FMain.ActivePanel());
+      end;
+      Self.Changed();
+    end;
+
+    {** Brings a closed or hidden panel back to its last position. }
+    public method ShowPanel(APanel: auto);
+      if (APanel.Group <> NoRef()) or (APanel.Side <> '') or (APanel.Floating <> NoRef()) then begin
+        if APanel.Group <> NoRef() then Self.Activate(APanel);
+        exit;
+      end;
+      APanel.Visible := True;
+      if APanel.IsDocument() then begin
+        Self.AttachTo(APanel, Self.FMain, -1);
+        Self.Activate(APanel);
+        Self.Changed();
+        exit;
+      end;
+      var Group: auto := Self.SideGroup(APanel.LastSide);
+      if Group <> NoRef() then
+        Self.AttachTo(APanel, Group, -1)
+      else begin
+        Group := DockNode.New(False);
+        Group.Id := Self.NewId();
+        Self.AttachTo(APanel, Group, -1);
+        Self.DockAtEdge(Group, APanel.LastSide, 300);
+        Self.FSideNames.Add(APanel.LastSide);
+        Self.FSideGroups.Add(Group);
+      end;
+      Self.Activate(APanel);
+      Self.Changed();
+    end;
+
+    {** Shows or hides (closes) a panel. }
+    public method TogglePanel(APanel: auto);
+      if (APanel.Group <> NoRef()) or (APanel.Side <> '') or (APanel.Floating <> NoRef()) then Self.ClosePanel(APanel)
+      else Self.ShowPanel(APanel);
+    end;
+
+    public method IsShown(APanel: auto): Boolean;
+      Result := (APanel.Group <> NoRef()) or (APanel.Side <> '') or (APanel.Floating <> NoRef());
+    end;
+
+    private method RemoveRail(APanel: auto);
+      APanel.Side := '';
+      if Self.FPeek = APanel then Self.FPeek := NoRef();
+    end;
+
+    {** Auto-hides a tool panel on the nearest side rail, or docks it again. }
+    public method AutoHide(APanel: auto, AOn: Boolean);
+      if APanel.IsDocument() then exit;
+      if AOn then begin
+        var Side := APanel.LastSide;
+        if (Side <> 'left') and (Side <> 'right') and (Side <> 'bottom') then Side := 'left';
+        var Group: auto := APanel.Group;
+        if Group <> NoRef() then begin
+          if Group.W > 0 then APanel.PeekSize := Group.W;
+          if (Side = 'bottom') and (Group.H > 0) then APanel.PeekSize := Group.H;
+        end;
+        Self.DetachPanel(APanel);
+        APanel.Side := Side;
+        APanel.Content.Update(#['Visible': False]);
+      end else if APanel.Side <> '' then begin
+        APanel.LastSide := APanel.Side;
+        Self.RemoveRail(APanel);
+        APanel.Visible := True;
+        var Group: auto := Self.SideGroup(APanel.LastSide);
+        if Group <> NoRef() then Self.AttachTo(APanel, Group, -1)
+        else begin
+          Group := DockNode.New(False);
+          Group.Id := Self.NewId();
+          Self.AttachTo(APanel, Group, -1);
+          Self.DockAtEdge(Group, APanel.LastSide, APanel.PeekSize);
+          Self.FSideNames.Add(APanel.LastSide);
+          Self.FSideGroups.Add(Group);
+        end;
+        Self.Activate(APanel);
+      end;
+      Self.Changed();
+    end;
+
+    {** Moves a panel into its own window. }
+    public method Float(APanel: auto);
+      if (APanel.Floating <> NoRef()) or not APanel.Floatable then exit;
+      Self.DetachPanel(APanel);
+      Self.RemoveRail(APanel);
+      var Win := Window();
+      Win.Title := APanel.Title;
+      Win.Resize(Integer(APanel.FloatW), Integer(APanel.FloatH));
+      Win.Center();
+      Self.Root.RemoveChild(APanel.Content);
+      { the window gets a slim header with a Dock button, so a floating panel can always be put back }
+      var Host := Panel();
+      Host.Update(#['Display': 'flex', 'FlexDirection': 'column', 'Width': '100%', 'Height': '100%']);
+      var Header := Panel();
+      Header.Update(#['Display': 'flex', 'FlexDirection': 'row', 'Width': '100%', 'Height': 32, 'Padding': 4, 'FlexShrink': 0]);
+      var Back := CrystalButton.New('Dock');
+      Back.OnClick := ^function();
+        Self.DockBack(APanel);
+      end;
+      Header.AddChild(Back.Root);
+      Host.AddChild(Header);
+      APanel.Content.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'Width': '100%', 'Height': 'auto', 'FlexGrow': 1, 'Visible': True]);
+      Host.AddChild(APanel.Content);
+      Win.AddElement(Host);
+      Win.Show();
+      APanel.FloatHost := Host;
+      APanel.Floating := Win;
+      Self.FFloats.Add(APanel);
+      Self.Changed();
+    end;
+
+    private method RemoveFloat(APanel: auto);
+      if APanel.Floating = NoRef() then exit;
+      var Win: auto := APanel.Floating;
+      var Host: auto := APanel.FloatHost;
+      Host.RemoveChild(APanel.Content);
+      Win.RemoveElement(Host);
+      Win.Hide();
+      APanel.Floating := NoRef();
+      APanel.FloatHost := NoRef();
+      var I := 0;
+      while I < Self.FFloats.Size() do begin
+        if Self.FFloats[I] = APanel then begin
+          Self.FFloats.Remove(I);
+          break;
+        end;
+        I += 1;
+      end;
+      Self.Root.AddChild(APanel.Content);
+      APanel.Content.Update(#['Position': 'absolute', 'Width': 100, 'Height': 100, 'FlexGrow': 0, 'Visible': False]);
+    end;
+
+    {** Docks a floating panel back, next to where it was. }
+    public method DockBack(APanel: auto);
+      if APanel.Floating = NoRef() then exit;
+      Self.RemoveFloat(APanel);
+      APanel.Visible := False;
+      Self.ShowPanel(APanel);
+    end;
+
+    {** Moves a panel to a drop target: zone is center, left, right, top or bottom. }
+    public method MovePanel(APanel: auto, ATarget: auto, AZone: String);
+      if ATarget = NoRef() then exit;
+      if (ATarget.Panels.Size() = 1) and (ATarget.Panels[0] = APanel) and (AZone = 'center') then exit;
+      if (ATarget.Panels.Size() = 1) and (ATarget.Panels[0] = APanel) then exit;
+      if APanel.Floating <> NoRef() then Self.RemoveFloat(APanel);
+      Self.RemoveRail(APanel);
+      Self.DetachPanel(APanel);
+      if not Self.InTree(ATarget) then ATarget := Self.FMain;
+      if AZone = 'center' then
+        Self.AttachTo(APanel, ATarget, -1)
+      else begin
+        var Group := DockNode.New(False);
+        Group.Id := Self.NewId();
+        Self.AttachTo(APanel, Group, -1);
+        var Before := (AZone = 'left') or (AZone = 'top');
+        var Horizontal := (AZone = 'left') or (AZone = 'right');
+        if ATarget.W < 1 then begin
+          ATarget.W := 400;
+          ATarget.H := 300;
+        end;
+        Self.SplitAround(ATarget, Group, Before, Horizontal, 0);
+      end;
+      Self.Activate(APanel);
+      Self.Changed();
+    end;
+
+    {** Docks a panel to a window edge: left, right, top or bottom. }
+    public method MoveToEdge(APanel: auto, ASide: String);
+      if APanel.Floating <> NoRef() then Self.RemoveFloat(APanel);
+      Self.RemoveRail(APanel);
+      Self.DetachPanel(APanel);
+      var Group := DockNode.New(False);
+      Group.Id := Self.NewId();
+      Self.AttachTo(APanel, Group, -1);
+      APanel.LastSide := ASide;
+      Self.DockAtEdge(Group, ASide, 0);
+      Self.Activate(APanel);
+      Self.Changed();
+    end;
+
+    public method NextDocument(ADirection: Integer);
+      var Group: auto := Self.FMain;
+      if Group.Panels.Size() < 2 then exit;
+      var Index := Group.Active + ADirection;
+      if Index < 0 then Index := Group.Panels.Size() - 1;
+      if Index >= Group.Panels.Size() then Index := 0;
+      Self.Activate(Group.Panels[Index]);
+    end;
+
+    public method ActiveDocument(): auto;
+      Result := Self.FMain.ActivePanel();
+    end;
+
+    {** Marks a preview tab as permanent. }
+    public method Keep(APanel: auto);
+      APanel.Preview := False;
+      Self.Invalidate();
+    end;
+
+    { ---- layout ---- }
+
+    private method RailCount(ASide: String): Integer;
+      Result := 0;
+      for var P in Self.FPanels do
+        if P.Side = ASide then Result += 1;
+    end;
+
+    private method LayoutNode(ANode: auto, (AX, AY, AW, AH): Double);
+      ANode.X := AX;
+      ANode.Y := AY;
+      ANode.W := AW;
+      ANode.H := AH;
+      if ANode.Split then begin
+        var Count := ANode.Children.Size();
+        var Avail := AW;
+        if not ANode.Horizontal then Avail := AH;
+        Avail -= SASH_SIZE * (Count - 1);
+        var Sum := 0.0;
+        var I := 0;
+        while I < Count do begin
+          Sum += ANode.Weights[I];
+          I += 1;
+        end;
+        if Sum <= 0 then Sum := 1;
+        var Sizes: array of Double := [];
+        var Total := 0.0;
+        I := 0;
+        while I < Count do begin
+          var Size := Avail * ANode.Weights[I] / Sum;
+          if Size < MIN_PANE then Size := MIN_PANE;
+          Sizes.Add(Size);
+          Total += Size;
+          I += 1;
+        end;
+        { when the minimums do not fit, shrink everything evenly instead of overflowing; weights are never rewritten }
+        if (Total > Avail) and (Avail > Count) then begin
+          I := 0;
+          while I < Count do begin
+            Sizes[I] := Sizes[I] * Avail / Total;
+            I += 1;
+          end;
+        end;
+        var Pos := 0.0;
+        I := 0;
+        while I < Count do begin
+          var Size := Sizes[I];
+          if Size < 1 then Size := 1;
+          if ANode.Horizontal then Self.LayoutNode(ANode.Children[I], AX + Pos + I * SASH_SIZE, AY, Size, AH)
+          else Self.LayoutNode(ANode.Children[I], AX, AY + Pos + I * SASH_SIZE, AW, Size);
+          Pos += Size;
+          I += 1;
+        end;
+      end else
+        Self.PlaceContent(ANode);
+    end;
+
+    private method GroupContentRect(ANode: auto): auto;
+      var Top := 0.0;
+      var Bottom := 0.0;
+      if ANode.IsDocument then Top := DOC_TAB_HEIGHT
+      else begin
+        Top := CAPTION_HEIGHT;
+        if ANode.Panels.Size() > 1 then Bottom := TOOL_TAB_HEIGHT;
+      end;
+      Result := [ANode.X, ANode.Y + Top, ANode.W, ANode.H - Top - Bottom];
+    end;
+
+    private method PlaceContent(ANode: auto);
+      var Rect: auto := Self.GroupContentRect(ANode);
+      var Active: auto := ANode.ActivePanel();
+      for var P in ANode.Panels do begin
+        if P = Active then
+          P.Content.Update(#['Position': 'absolute', 'Left': Rect[0], 'Top': Rect[1], 'Width': Rect[2], 'Height': Rect[3], 'Visible': True, 'ZIndex': 1])
+        else
+          P.Content.Update(#['Visible': False]);
+      end;
+    end;
+
+    private method WorkArea(): auto;
+      var L := 0.0;
+      var T := 0.0;
+      var R := Self.FW;
+      var B := Self.FH;
+      if Self.RailCount('left') > 0 then L := RAIL_SIZE;
+      if Self.RailCount('right') > 0 then R -= RAIL_SIZE;
+      if Self.RailCount('bottom') > 0 then B -= RAIL_SIZE;
+      Result := [L, T, R - L, B - T];
+    end;
+
+    private method Relayout();
+      if (Self.FW < 80) or (Self.FH < 80) then exit;
+      Self.FLayoutDirty := False;
+      var Area: auto := Self.WorkArea();
+      Self.LayoutNode(Self.FRoot, Area[0], Area[1], Area[2], Area[3]);
+      for var P in Self.FPanels do
+        if (P.Group = NoRef()) and (P.Floating = NoRef()) and (P <> Self.FPeek) then P.Content.Update(#['Visible': False]);
+    end;
+
+    public method Resize((Width, Height): Integer);
+      Self.FW := Width;
+      Self.FH := Height;
+      Self.FLayoutDirty := True;
+      Self.FOverlay.Root.Update(#['Width': Width, 'Height': Height]);
+    end;
+
+    { ---- painting ---- }
+
+    private method AddHit(AKind: String, (X, Y, W, H): Double, ANode: auto, APanel: auto, AIndex: Integer): DockHit;
+      Result := DockHit.New(AKind, X, Y, W, H);
+      Result.Node := ANode;
+      Result.Panel := APanel;
+      Result.Index := AIndex;
+      Self.FHits.Add(Result);
+    end;
+
+    private method DrawGlyph(ACanvas: Canvas, AKind: String, (X, Y): Double, AInk: Color);
+      if AKind = 'close' then begin
+        ACanvas.DrawLine(X - 4, Y - 4, X + 4, Y + 4, AInk, 1.4);
+        ACanvas.DrawLine(X + 4, Y - 4, X - 4, Y + 4, AInk, 1.4);
+      end else if AKind = 'pin' then begin
+        ACanvas.DrawLine(X - 4, Y - 3, X + 4, Y - 3, AInk, 1.4);
+        ACanvas.DrawLine(X - 4, Y - 3, X - 4, Y + 3, AInk, 1.4);
+        ACanvas.DrawLine(X + 4, Y - 3, X + 4, Y + 3, AInk, 1.4);
+        ACanvas.DrawLine(X - 4, Y + 3, X + 4, Y + 3, AInk, 1.4);
+        ACanvas.DrawLine(X, Y + 3, X, Y + 7, AInk, 1.4);
+      end else if AKind = 'unpin' then begin
+        ACanvas.DrawLine(X - 3, Y - 4, X - 3, Y + 4, AInk, 1.4);
+        ACanvas.DrawLine(X - 3, Y - 4, X + 3, Y - 4, AInk, 1.4);
+        ACanvas.DrawLine(X - 3, Y + 4, X + 3, Y + 4, AInk, 1.4);
+        ACanvas.DrawLine(X + 3, Y, X + 8, Y, AInk, 1.4);
+      end else if AKind = 'menu' then begin
+        ACanvas.DrawLine(X - 4, Y - 2, X, Y + 2, AInk, 1.4);
+        ACanvas.DrawLine(X, Y + 2, X + 4, Y - 2, AInk, 1.4);
+      end;
+    end;
+
+    private method PaintToolGroup(ACanvas: Canvas, ANode: auto);
+      var T := Self.FTheme;
+      var Active: auto := ANode.ActivePanel();
+      var IsActive := Active = Self.FActive;
+      var Cap := T.CaptionInactive;
+      var Ink := T.CaptionInactiveText;
+      if IsActive then begin
+        Cap := T.CaptionActive;
+        Ink := T.CaptionActiveText;
+      end;
+      ACanvas.FillRect(ANode.X, ANode.Y, ANode.W, ANode.H, T.Surface);
+      ACanvas.FillRect(ANode.X, ANode.Y, ANode.W, CAPTION_HEIGHT, Cap);
+      if Active <> NoRef() then begin
+        ACanvas.DrawText(Active.Title, ANode.X + 8, ANode.Y, ANode.W - 90, CAPTION_HEIGHT, Ink, 12, 'start', 'center', Self.FBold);
+        var BX := ANode.X + ANode.W - 14;
+        if Active.Closable then begin
+          var Hit := Self.AddHit('close', BX - 10, ANode.Y, 20, CAPTION_HEIGHT, ANode, Active, 0);
+          if Self.HoverIs(Hit) then ACanvas.FillRect(Hit.X, Hit.Y + 2, Hit.W, Hit.H - 4, Fade(Ink, 0.25), 3);
+          Self.DrawGlyph(ACanvas, 'close', BX, ANode.Y + CAPTION_HEIGHT / 2, Ink);
+          BX -= 22;
+        end;
+        var PinHit := Self.AddHit('pin', BX - 10, ANode.Y, 20, CAPTION_HEIGHT, ANode, Active, 0);
+        if Self.HoverIs(PinHit) then ACanvas.FillRect(PinHit.X, PinHit.Y + 2, PinHit.W, PinHit.H - 4, Fade(Ink, 0.25), 3);
+        Self.DrawGlyph(ACanvas, 'pin', BX, ANode.Y + CAPTION_HEIGHT / 2, Ink);
+        BX -= 22;
+        var MenuHit := Self.AddHit('menu', BX - 10, ANode.Y, 20, CAPTION_HEIGHT, ANode, Active, 0);
+        if Self.HoverIs(MenuHit) then ACanvas.FillRect(MenuHit.X, MenuHit.Y + 2, MenuHit.W, MenuHit.H - 4, Fade(Ink, 0.25), 3);
+        Self.DrawGlyph(ACanvas, 'menu', BX, ANode.Y + CAPTION_HEIGHT / 2, Ink);
+        Self.AddHit('caption', ANode.X, ANode.Y, ANode.W - 70, CAPTION_HEIGHT, ANode, Active, 0);
+      end;
+      if ANode.Panels.Size() > 1 then begin
+        var TY := ANode.Y + ANode.H - TOOL_TAB_HEIGHT;
+        ACanvas.FillRect(ANode.X, TY, ANode.W, TOOL_TAB_HEIGHT, T.TabInactive);
+        var X := ANode.X;
+        var I := 0;
+        while I < ANode.Panels.Size() do begin
+          var P: auto := ANode.Panels[I];
+          var Size := ACanvas.MeasureTextSize(P.Title, Self.FFont);
+          var W := Size[0] + 22;
+          var Selected := P = Active;
+          if Selected then begin
+            ACanvas.FillRect(X, TY, W, TOOL_TAB_HEIGHT, T.TabActive);
+            ACanvas.FillRect(X, TY, W, 2, T.CaptionActive);
+          end;
+          var Hit := Self.AddHit('tab', X, TY, W, TOOL_TAB_HEIGHT, ANode, P, I);
+          if (not Selected) and Self.HoverIs(Hit) then ACanvas.FillRect(X, TY, W, TOOL_TAB_HEIGHT, T.TabHover);
+          var TabInk := T.TabText;
+          if Selected then TabInk := T.TabActiveText;
+          ACanvas.DrawText(P.Title, X, TY + 1, W, TOOL_TAB_HEIGHT - 1, TabInk, 12, 'center', 'center');
+          X += W;
+          I += 1;
+        end;
+      end;
+    end;
+
+    private method HoverIs(AHit: DockHit): Boolean;
+      Result := (Self.FHoverHit >= 0) and (Self.FHoverHit < Self.FHits.Size()) and (Self.FHits[Self.FHoverHit] = AHit);
+    end;
+
+    private method PaintDocGroup(ACanvas: Canvas, ANode: auto);
+      var T := Self.FTheme;
+      ACanvas.FillRect(ANode.X, ANode.Y, ANode.W, ANode.H, T.Surface);
+      ACanvas.FillRect(ANode.X, ANode.Y, ANode.W, DOC_TAB_HEIGHT, T.TabInactive);
+      ACanvas.DrawLine(ANode.X, ANode.Y + DOC_TAB_HEIGHT - 0.5, ANode.X + ANode.W, ANode.Y + DOC_TAB_HEIGHT - 0.5, T.Border, 1);
+      if ANode.Panels.Size() = 0 then begin
+        ACanvas.DrawText('Drop a document here', ANode.X, ANode.Y + DOC_TAB_HEIGHT, ANode.W, ANode.H - DOC_TAB_HEIGHT, T.SecondaryText, 13, 'center', 'center');
+        exit;
+      end;
+      var Active: auto := ANode.ActivePanel();
+      var Widths: array of Double := [];
+      var Total := 0.0;
+      var I := 0;
+      while I < ANode.Panels.Size() do begin
+        var P: auto := ANode.Panels[I];
+        var Size := ACanvas.MeasureTextSize(P.Title, Self.FFont);
+        var W := Size[0] + 62;
+        Widths.Add(W);
+        Total += W;
+        I += 1;
+      end;
+      var Room := ANode.W - 28;
+      { keep the active tab visible when the strip overflows }
+      var Offset := 0.0;
+      if Total > Room then begin
+        var Start := 0.0;
+        I := 0;
+        while I < ANode.Panels.Size() do begin
+          if ANode.Panels[I] = Active then begin
+            if Start + Widths[I] > Room then Offset := Start + Widths[I] - Room;
+          end;
+          Start += Widths[I];
+          I += 1;
+        end;
+      end;
+      ACanvas.Save();
+      ACanvas.ClipRect(ANode.X, ANode.Y, Room, DOC_TAB_HEIGHT);
+      var X := ANode.X - Offset;
+      I := 0;
+      while I < ANode.Panels.Size() do begin
+        var P: auto := ANode.Panels[I];
+        var W := Widths[I];
+        var Selected := P = Active;
+        var Fill := T.TabInactive;
+        if Selected then Fill := T.TabActive;
+        ACanvas.FillRect(X, ANode.Y, W, DOC_TAB_HEIGHT, Fill);
+        var Hit := Self.AddHit('tab', X, ANode.Y, W, DOC_TAB_HEIGHT, ANode, P, I);
+        if (not Selected) and Self.HoverIs(Hit) then ACanvas.FillRect(X, ANode.Y, W, DOC_TAB_HEIGHT, T.TabHover);
+        if Selected then begin
+          ACanvas.FillRect(X, ANode.Y, W, 2, T.CaptionActive);
+          ACanvas.FillRect(X, ANode.Y + DOC_TAB_HEIGHT - 1, W, 1, T.TabActive);
+        end;
+        var Ink := T.TabText;
+        if Selected then Ink := T.TabActiveText;
+        var Face := Self.FFont;
+        if P.Preview then Face := Self.FItalic;
+        ACanvas.DrawText(P.Title, X + 10, ANode.Y + 1, W - 44, DOC_TAB_HEIGHT - 1, Ink, 12, 'start', 'center', Face);
+        { dirty dot / close cross }
+        var CX := X + W - 16;
+        var CY := ANode.Y + DOC_TAB_HEIGHT / 2 + 1;
+        var CloseHit := Self.AddHit('tabclose', CX - 9, CY - 9, 18, 18, ANode, P, I);
+        var Over := Self.HoverIs(CloseHit);
+        if Over then begin
+          ACanvas.FillRect(CX - 9, CY - 9, 18, 18, Fade(Ink, 0.18), 3);
+          Self.DrawGlyph(ACanvas, 'close', CX, CY, Ink);
+        end else if P.Dirty then
+          ACanvas.FillEllipse(CX - 4, CY - 4, 8, 8, Ink)
+        else if Selected or Self.HoverIs(Hit) then
+          Self.DrawGlyph(ACanvas, 'close', CX, CY, Fade(Ink, 0.8));
+        if P.Pinned then ACanvas.FillEllipse(X + W - 32, CY - 2, 4, 4, T.CaptionActive);
+        X += W;
+        I += 1;
+      end;
+      ACanvas.Restore();
+      if Total > Room then begin
+        var OV := Self.AddHit('overflow', ANode.X + ANode.W - 28, ANode.Y, 28, DOC_TAB_HEIGHT, ANode, NoRef(), 0);
+        if Self.HoverIs(OV) then ACanvas.FillRect(OV.X, OV.Y, OV.W, OV.H, T.TabHover);
+        Self.DrawGlyph(ACanvas, 'menu', OV.X + 14, ANode.Y + DOC_TAB_HEIGHT / 2, T.TabText);
+      end;
+    end;
+
+    private method PaintNode(ACanvas: Canvas, ANode: auto);
+      if ANode.Split then begin
+        var I := 0;
+        while I < ANode.Children.Size() do begin
+          Self.PaintNode(ACanvas, ANode.Children[I]);
+          if I < ANode.Children.Size() - 1 then begin
+            var Child: auto := ANode.Children[I];
+            var Hit: auto := NoRef();
+            if ANode.Horizontal then Hit := Self.AddHit('sash', Child.X + Child.W, ANode.Y, SASH_SIZE, ANode.H, ANode, NoRef(), I)
+            else Hit := Self.AddHit('sash', ANode.X, Child.Y + Child.H, ANode.W, SASH_SIZE, ANode, NoRef(), I);
+            var Fill := Self.FTheme.Sash;
+            if Self.HoverIs(Hit) or ((Self.FMode = 3) and (Self.FSashNode = ANode) and (Self.FSashIndex = I)) then Fill := Self.FTheme.SashHover;
+            ACanvas.FillRect(Hit.X, Hit.Y, Hit.W, Hit.H, Fill);
+          end;
+          I += 1;
+        end;
+      end else if ANode.IsDocument then
+        Self.PaintDocGroup(ACanvas, ANode)
+      else
+        Self.PaintToolGroup(ACanvas, ANode);
+    end;
+
+    private method PaintRails(ACanvas: Canvas);
+      var T := Self.FTheme;
+      var Sides: array of String := ['left', 'right', 'bottom'];
+      for var Side in Sides do begin
+        if Self.RailCount(Side) = 0 then continue;
+        var Pos := 6.0;
+        for var P in Self.FPanels do begin
+          if P.Side <> Side then continue;
+          var Size := ACanvas.MeasureTextSize(P.Title, Self.FFont);
+          var Len := Size[0] + 22;
+          var Selected := Self.FPeek = P;
+          if Side = 'bottom' then begin
+            ACanvas.FillRect(0, Self.FH - RAIL_SIZE, Self.FW, RAIL_SIZE, T.Rail);
+            ACanvas.FillRect(Pos + 20, Self.FH - RAIL_SIZE, Len, RAIL_SIZE, T.Rail);
+            if Selected then ACanvas.FillRect(Pos + 20, Self.FH - RAIL_SIZE, Len, 2, T.CaptionActive);
+            ACanvas.DrawText(P.Title, Pos + 20, Self.FH - RAIL_SIZE + 2, Len, RAIL_SIZE - 2, T.TabText, 12, 'center', 'center');
+            Self.AddHit('rail', Pos + 20, Self.FH - RAIL_SIZE, Len, RAIL_SIZE, NoRef(), P, 0);
+          end else begin
+            var RX := 0.0;
+            if Side = 'right' then RX := Self.FW - RAIL_SIZE;
+            ACanvas.FillRect(RX, 0, RAIL_SIZE, Self.FH, T.Rail);
+            if Selected then begin
+              if Side = 'left' then ACanvas.FillRect(RX + RAIL_SIZE - 2, Pos, 2, Len, T.CaptionActive)
+              else ACanvas.FillRect(RX, Pos, 2, Len, T.CaptionActive);
+            end;
+            ACanvas.Save();
+            ACanvas.Translate(RX + RAIL_SIZE / 2 - 1, Pos);
+            ACanvas.Rotate(1.5707963);
+            ACanvas.DrawText(P.Title, 0, -RAIL_SIZE / 2, Len, RAIL_SIZE, T.TabText, 12, 'center', 'center');
+            ACanvas.Restore();
+            Self.AddHit('rail', RX, Pos, RAIL_SIZE, Len, NoRef(), P, 0);
+          end;
+          Pos += Len + 4;
+        end;
+      end;
+    end;
+
+    private method PeekRect(APanel: auto): auto;
+      var Area: auto := Self.WorkArea();
+      var Size := APanel.PeekSize;
+      var P := Self.FPeekT.Value;
+      if APanel.Side = 'left' then Result := [Area[0], Area[1], Size * P, Area[3]]
+      else if APanel.Side = 'right' then Result := [Area[0] + Area[2] - Size * P, Area[1], Size * P, Area[3]]
+      else Result := [Area[0], Area[1] + Area[3] - Size * P, Area[2], Size * P];
+    end;
+
+    private method PaintPeek(ACanvas: Canvas);
+      if Self.FPeek = NoRef() then exit;
+      var T := Self.FTheme;
+      var Rect: auto := Self.PeekRect(Self.FPeek);
+      if (Rect[2] < 2) or (Rect[3] < 2) then exit;
+      ACanvas.FillRect(Rect[0] - 1, Rect[1] - 1, Rect[2] + 2, Rect[3] + 2, T.Border);
+      ACanvas.FillRect(Rect[0], Rect[1], Rect[2], Rect[3], T.Surface);
+      var Ink := T.CaptionInactiveText;
+      ACanvas.FillRect(Rect[0], Rect[1], Rect[2], CAPTION_HEIGHT, T.CaptionActive);
+      ACanvas.DrawText(Self.FPeek.Title, Rect[0] + 8, Rect[1], Rect[2] - 60, CAPTION_HEIGHT, T.CaptionActiveText, 12, 'start', 'center', Self.FBold);
+      var UnpinHit := Self.AddHit('unpin', Rect[0] + Rect[2] - 32, Rect[1], 22, CAPTION_HEIGHT, NoRef(), Self.FPeek, 0);
+      Self.DrawGlyph(ACanvas, 'unpin', UnpinHit.X + 10, Rect[1] + CAPTION_HEIGHT / 2, T.CaptionActiveText);
+      var PeekCloseHit := Self.AddHit('peekclose', Rect[0] + Rect[2] - 12, Rect[1], 12, CAPTION_HEIGHT, NoRef(), Self.FPeek, 0);
+      Self.FPeek.Content.Update(#['Position': 'absolute', 'Left': Rect[0], 'Top': Rect[1] + CAPTION_HEIGHT, 'Width': Rect[2],
+        'Height': Rect[3] - CAPTION_HEIGHT, 'Visible': True, 'ZIndex': 50]);
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      if (W <> Self.FW) or (H <> Self.FH) then begin
+        Self.FW := W;
+        Self.FH := H;
+        Self.FLayoutDirty := True;
+      end;
+      if Self.FLayoutDirty then Self.Relayout();
+      Self.FHits := [];
+      ACanvas.FillRect(0, 0, W, H, Self.FTheme.Workspace);
+      Self.PaintNode(ACanvas, Self.FRoot);
+      Self.PaintRails(ACanvas);
+      Self.PaintPeek(ACanvas);
+    end;
+
+    { ---- overlay: drag preview and compass guides ---- }
+
+    private method GroupAt((X, Y): Double): auto;
+      Result := Self.FindGroup(Self.FRoot, X, Y);
+    end;
+
+    private method FindGroup(ANode: auto, (X, Y): Double): auto;
+      Result := NoRef();
+      if (X < ANode.X) or (X >= ANode.X + ANode.W) or (Y < ANode.Y) or (Y >= ANode.Y + ANode.H) then exit;
+      if ANode.Split then begin
+        for var Child in ANode.Children do begin
+          var Found: auto := Self.FindGroup(Child, X, Y);
+          if Found <> NoRef() then Result := Found;
+        end;
+      end else
+        Result := ANode;
+    end;
+
+    private method ComputeTarget();
+      Self.FTargetKind := '';
+      Self.FTargetZone := '';
+      Self.FTargetNode := NoRef();
+      var X := Self.FMouseX;
+      var Y := Self.FMouseY;
+      var Area: auto := Self.WorkArea();
+      if X < Area[0] + EDGE_ZONE then begin Self.FTargetKind := 'edge'; Self.FTargetZone := 'left'; exit; end;
+      if X > Area[0] + Area[2] - EDGE_ZONE then begin Self.FTargetKind := 'edge'; Self.FTargetZone := 'right'; exit; end;
+      if Y < Area[1] + EDGE_ZONE then begin Self.FTargetKind := 'edge'; Self.FTargetZone := 'top'; exit; end;
+      if Y > Area[1] + Area[3] - EDGE_ZONE then begin Self.FTargetKind := 'edge'; Self.FTargetZone := 'bottom'; exit; end;
+      var Group: auto := Self.GroupAt(X, Y);
+      if Group = NoRef() then exit;
+      Self.FTargetKind := 'group';
+      Self.FTargetNode := Group;
+      var CX := Group.X + Group.W / 2;
+      var CY := Group.Y + Group.H / 2;
+      var G := GUIDE_SIZE;
+      Self.FTargetZone := 'center';
+      if (X > CX - G / 2) and (X < CX + G / 2) and (Y > CY - G / 2) and (Y < CY + G / 2) then exit;
+      if (X > CX - G / 2) and (X < CX + G / 2) and (Y > CY - G * 1.5 - 4) and (Y <= CY - G / 2) then begin Self.FTargetZone := 'top'; exit; end;
+      if (X > CX - G / 2) and (X < CX + G / 2) and (Y >= CY + G / 2) and (Y < CY + G * 1.5 + 4) then begin Self.FTargetZone := 'bottom'; exit; end;
+      if (Y > CY - G / 2) and (Y < CY + G / 2) and (X > CX - G * 1.5 - 4) and (X <= CX - G / 2) then begin Self.FTargetZone := 'left'; exit; end;
+      if (Y > CY - G / 2) and (Y < CY + G / 2) and (X >= CX + G / 2) and (X < CX + G * 1.5 + 4) then begin Self.FTargetZone := 'right'; exit; end;
+      { outside the compass: no docking target, the panel floats on release }
+      Self.FTargetKind := '';
+      Self.FTargetNode := NoRef();
+      Self.FTargetZone := '';
+    end;
+
+    private method TargetRect(): auto;
+      Result := [];
+      if Self.FTargetKind = 'edge' then begin
+        var Area: auto := Self.WorkArea();
+        var S := 0.3;
+        if Self.FTargetZone = 'left' then Result := [Area[0], Area[1], Area[2] * S, Area[3]]
+        else if Self.FTargetZone = 'right' then Result := [Area[0] + Area[2] * (1 - S), Area[1], Area[2] * S, Area[3]]
+        else if Self.FTargetZone = 'top' then Result := [Area[0], Area[1], Area[2], Area[3] * S]
+        else Result := [Area[0], Area[1] + Area[3] * (1 - S), Area[2], Area[3] * S];
+      end else if Self.FTargetKind = 'group' then begin
+        var G: auto := Self.FTargetNode;
+        if Self.FTargetZone = 'center' then Result := [G.X, G.Y, G.W, G.H]
+        else if Self.FTargetZone = 'left' then Result := [G.X, G.Y, G.W / 2, G.H]
+        else if Self.FTargetZone = 'right' then Result := [G.X + G.W / 2, G.Y, G.W / 2, G.H]
+        else if Self.FTargetZone = 'top' then Result := [G.X, G.Y, G.W, G.H / 2]
+        else Result := [G.X, G.Y + G.H / 2, G.W, G.H / 2];
+      end;
+    end;
+
+    private method DrawGuide(ACanvas: Canvas, (X, Y): Double, AZone: String);
+      var T := Self.FTheme;
+      var G := GUIDE_SIZE;
+      var Hot := (Self.FTargetKind = 'group') and (Self.FTargetZone = AZone);
+      var Fill := T.DropGuide;
+      if Hot then Fill := T.CaptionActive;
+      ACanvas.FillRect(X, Y, G, G, Fill, 4);
+      ACanvas.StrokeRect(X + 0.5, Y + 0.5, G - 1, G - 1, T.Border, 1, 4);
+      var Ink := T.TabText;
+      if Hot then Ink := T.CaptionActiveText;
+      if AZone = 'center' then begin
+        ACanvas.StrokeRect(X + 8, Y + 8, G - 16, G - 16, Ink, 1.4, 2);
+        ACanvas.FillRect(X + 8, Y + 8, G - 16, 5, Ink, 1);
+      end else begin
+        ACanvas.StrokeRect(X + 8, Y + 8, G - 16, G - 16, Ink, 1.4, 2);
+        if AZone = 'left' then ACanvas.FillRect(X + 8, Y + 8, 6, G - 16, Ink, 1)
+        else if AZone = 'right' then ACanvas.FillRect(X + G - 14, Y + 8, 6, G - 16, Ink, 1)
+        else if AZone = 'top' then ACanvas.FillRect(X + 8, Y + 8, G - 16, 6, Ink, 1)
+        else ACanvas.FillRect(X + 8, Y + G - 14, G - 16, 6, Ink, 1);
+      end;
+    end;
+
+    public method PaintOverlay(ACanvas: Canvas);
+      if Self.FMode <> 2 then exit;
+      var T := Self.FTheme;
+      var Rect: auto := Self.TargetRect();
+      if Rect.Size() > 0 then begin
+        ACanvas.FillRect(Rect[0], Rect[1], Rect[2], Rect[3], T.DropHint);
+        ACanvas.StrokeRect(Rect[0] + 0.5, Rect[1] + 0.5, Rect[2] - 1, Rect[3] - 1, T.CaptionActive, 1.5);
+      end;
+      var Group: auto := Self.GroupAt(Self.FMouseX, Self.FMouseY);
+      if Group <> NoRef() then begin
+        var CX := Group.X + Group.W / 2 - GUIDE_SIZE / 2;
+        var CY := Group.Y + Group.H / 2 - GUIDE_SIZE / 2;
+        Self.DrawGuide(ACanvas, CX, CY, 'center');
+        Self.DrawGuide(ACanvas, CX - GUIDE_SIZE - 4, CY, 'left');
+        Self.DrawGuide(ACanvas, CX + GUIDE_SIZE + 4, CY, 'right');
+        Self.DrawGuide(ACanvas, CX, CY - GUIDE_SIZE - 4, 'top');
+        Self.DrawGuide(ACanvas, CX, CY + GUIDE_SIZE + 4, 'bottom');
+      end;
+      if Self.FDragPanel <> NoRef() then begin
+        var Size := ACanvas.MeasureTextSize(Self.FDragPanel.Title, Self.FFont);
+        var W := Size[0] + 24;
+        ACanvas.FillRect(Self.FMouseX + 10, Self.FMouseY + 10, W, 24, T.CaptionActive, 3);
+        ACanvas.DrawText(Self.FDragPanel.Title, Self.FMouseX + 10, Self.FMouseY + 10, W, 24, T.CaptionActiveText, 12, 'center', 'center');
+      end;
+    end;
+
+    { ---- mouse ---- }
+
+    private method HitAt((X, Y): Double): Integer;
+      Result := -1;
+      var I := Self.FHits.Size() - 1;
+      while I >= 0 do begin
+        if Self.FHits[I].Contains(X, Y) then exit I;
+        I -= 1;
+      end;
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      Self.FPressX := X;
+      Self.FPressY := Y;
+      Self.FMouseX := X;
+      Self.FMouseY := Y;
+      var Index := Self.HitAt(X, Y);
+      if (Self.FPeek <> NoRef()) and (Index < 0) then begin
+        Self.ClosePeek();
+        exit;
+      end;
+      if Index < 0 then exit;
+      var Hit: DockHit := Self.FHits[Index];
+      if Buttons = 2 then begin
+        if (Hit.Panel <> NoRef()) and (Hit.Kind <> 'rail') then Self.ShowContextMenu(Hit.Panel);
+        exit;
+      end;
+      if Hit.Kind = 'sash' then begin
+        Self.FMode := 3;
+        Self.FSashNode := Hit.Node;
+        Self.FSashIndex := Hit.Index;
+        Self.NormalizeWeights(Hit.Node);
+        if Hit.Node.Horizontal then Self.FSashStart := X else Self.FSashStart := Y;
+        Self.FSashA := Hit.Node.Weights[Hit.Index];
+        Self.FSashB := Hit.Node.Weights[Hit.Index + 1];
+        exit;
+      end;
+      if Hit.Kind = 'tab' then begin
+        Self.Activate(Hit.Panel);
+        Self.FMode := 1;
+        Self.FPressPanel := Hit.Panel;
+        Self.FPressNode := Hit.Node;
+        exit;
+      end;
+      if Hit.Kind = 'caption' then begin
+        Self.Activate(Hit.Panel);
+        Self.FMode := 1;
+        Self.FPressPanel := Hit.Panel;
+        Self.FPressNode := Hit.Node;
+        exit;
+      end;
+      if Hit.Kind = 'tabclose' then begin
+        if Buttons = 1 then Self.ClosePanel(Hit.Panel);
+        exit;
+      end;
+      if Hit.Kind = 'close' then begin
+        Self.ClosePanel(Hit.Panel);
+        exit;
+      end;
+      if Hit.Kind = 'pin' then begin
+        Self.AutoHide(Hit.Panel, True);
+        exit;
+      end;
+      if Hit.Kind = 'unpin' then begin
+        Self.AutoHide(Hit.Panel, False);
+        exit;
+      end;
+      if Hit.Kind = 'peekclose' then begin
+        Self.ClosePeek();
+        exit;
+      end;
+      if Hit.Kind = 'menu' then begin
+        Self.ShowPanelMenu(Hit.Panel);
+        exit;
+      end;
+      if Hit.Kind = 'overflow' then begin
+        Self.ShowDocumentList(Hit.Node);
+        exit;
+      end;
+      if Hit.Kind = 'rail' then begin
+        Self.OpenPeek(Hit.Panel);
+        exit;
+      end;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      Self.FMouseX := X;
+      Self.FMouseY := Y;
+      if Self.FMode = 3 then begin
+        Self.SashMove(X, Y);
+        exit;
+      end;
+      if Self.FMode = 1 then begin
+        var DX := X - Self.FPressX;
+        var DY := Y - Self.FPressY;
+        if (DX * DX + DY * DY) > DRAG_THRESHOLD * DRAG_THRESHOLD then Self.BeginDrag(Self.FPressPanel);
+      end;
+      if Self.FMode = 2 then begin
+        Self.DragMove(X, Y);
+        exit;
+      end;
+      var Index := Self.HitAt(X, Y);
+      if Index <> Self.FHoverHit then begin
+        Self.FHoverHit := Index;
+        Self.SetCursorFor(Index);
+        Self.Invalidate();
+      end;
+      if (Index >= 0) and (Self.FHits[Index].Kind = 'rail') and (Self.FPeek <> Self.FHits[Index].Panel) then
+        Self.OpenPeek(Self.FHits[Index].Panel);
+      Self.FPeekLeftAt := Integer(System.Ticks());
+    end;
+
+    {** Sets the mouse cursor of the manager (and of the overlay) only when it really changes. }
+    private method SetCursorName(AName: String);
+      if AName = Self.FCursorName then exit;
+      Self.FCursorName := AName;
+      Self.Root.Update(#['Cursor': AName]);
+      Self.FOverlay.Root.Update(#['Cursor': AName]);
+    end;
+
+    private method SetCursorFor(AIndex: Integer);
+      var Name := 'arrow';
+      if AIndex >= 0 then begin
+        var Kind := Self.FHits[AIndex].Kind;
+        if Kind = 'sash' then begin
+          if Self.FHits[AIndex].Node.Horizontal then Name := 'sizewe' else Name := 'sizens';
+        end else if (Kind = 'close') or (Kind = 'pin') or (Kind = 'menu') or (Kind = 'rail') or (Kind = 'tabclose') or (Kind = 'overflow') then Name := 'hand';
+      end;
+      Self.SetCursorName(Name);
+    end;
+
+    {** Replaces the weights of a split by the pixel sizes the children have right now, so a sash drag works in pixels. }
+    private method NormalizeWeights(ANode: auto);
+      var I := 0;
+      while I < ANode.Children.Size() do begin
+        var Child: auto := ANode.Children[I];
+        if ANode.Horizontal then ANode.Weights[I] := Child.W else ANode.Weights[I] := Child.H;
+        I += 1;
+      end;
+    end;
+
+    private method SashMove(X: Double, Y: Double);
+      var Pos := Y;
+      if Self.FSashNode.Horizontal then Pos := X;
+      var Delta := Pos - Self.FSashStart;
+      var A := Self.FSashA + Delta;
+      var B := Self.FSashB - Delta;
+      if A < MIN_PANE then begin
+        B -= MIN_PANE - A;
+        A := MIN_PANE;
+      end;
+      if B < MIN_PANE then begin
+        A -= MIN_PANE - B;
+        B := MIN_PANE;
+      end;
+      Self.FSashNode.Weights[Self.FSashIndex] := A;
+      Self.FSashNode.Weights[Self.FSashIndex + 1] := B;
+      Self.FLayoutDirty := True;
+      Self.Invalidate();
+    end;
+
+    private method BeginDrag(APanel: auto);
+      if APanel = NoRef() then begin
+        Self.FMode := 0;
+        exit;
+      end;
+      Self.FMode := 2;
+      Self.SetCursorName('sizeall');
+      Self.FDragPanel := APanel;
+      Self.FOverlay.Root.Update(#['Visible': True, 'Width': Self.FW, 'Height': Self.FH]);
+      Self.FOverlay.Invalidate();
+    end;
+
+    public method DragMove((X, Y): Double);
+      if Self.FMode = 3 then begin
+        Self.SashMove(X, Y);
+        exit;
+      end;
+      if Self.FMode <> 2 then exit;
+      Self.FMouseX := X;
+      Self.FMouseY := Y;
+      Self.ComputeTarget();
+      Self.FOverlay.Invalidate();
+    end;
+
+    public method DragUp((X, Y): Double);
+      if Self.FMode = 2 then begin
+        Self.FMouseX := X;
+        Self.FMouseY := Y;
+        Self.ComputeTarget();
+        var Dragged: auto := Self.FDragPanel;
+        var Kind := Self.FTargetKind;
+        var Zone := Self.FTargetZone;
+        var Node: auto := Self.FTargetNode;
+        Self.FMode := 0;
+        Self.FDragPanel := NoRef();
+        Self.SetCursorName('arrow');
+        Self.FOverlay.Root.Update(#['Visible': False]);
+        if (Dragged <> NoRef()) and (Kind = 'group') then Self.MovePanel(Dragged, Node, Zone)
+        else if (Dragged <> NoRef()) and (Kind = 'edge') then Self.MoveToEdge(Dragged, Zone)
+        ;
+        Self.Invalidate();
+        exit;
+      end;
+      Self.FMode := 0;
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      if Self.FMode = 1 then begin
+        Self.FMode := 0;
+        exit;
+      end;
+      if (Self.FMode = 2) or (Self.FMode = 3) then Self.DragUp(X, Y);
+      Self.FMode := 0;
+    end;
+
+    public method MouseLeave();
+      Self.FHoverHit := -1;
+      if Self.FMode = 0 then Self.SetCursorName('arrow');
+      Self.Invalidate();
+    end;
+
+    {** Double click on a tool caption toggles float and dock; a middle click on a tab closes it. }
+    public method Click((X, Y): Integer, ClickCount: Integer);
+      if ClickCount < 2 then exit;
+      var Index := Self.HitAt(X, Y);
+      if Index < 0 then exit;
+      var Hit: DockHit := Self.FHits[Index];
+      if Hit.Kind = 'caption' then begin
+        if Hit.Panel.Floating <> NoRef() then Self.DockBack(Hit.Panel) else Self.Float(Hit.Panel);
+      end else if (Hit.Kind = 'tab') and Hit.Panel.IsDocument() then
+        Self.Keep(Hit.Panel);
+    end;
+
+    public method Wheel((DeltaX, DeltaY): Double): Boolean;
+      Result := False;
+      var Index := Self.HitAt(Self.FMouseX, Self.FMouseY);
+      if (Index >= 0) and (Self.FHits[Index].Kind = 'tab') and Self.FHits[Index].Panel.IsDocument() then begin
+        if DeltaY > 0 then Self.NextDocument(1) else Self.NextDocument(-1);
+        Result := True;
+      end;
+    end;
+
+    { ---- auto-hide peek ---- }
+
+    private method OpenPeek(APanel: auto);
+      if Self.FPeek = APanel then exit;
+      if Self.FPeek <> NoRef() then Self.FPeek.Content.Update(#['Visible': False]);
+      Self.FPeek := APanel;
+      Self.FPeekT.Jump(0);
+      Self.FPeekT.Go(1);
+      Self.FPeekLeftAt := Integer(System.Ticks());
+      Self.Root.RequestAnimationFrame();
+      Self.Activate(APanel);
+    end;
+
+    public method ClosePeek();
+      if Self.FPeek = NoRef() then exit;
+      Self.FPeek.Content.Update(#['Visible': False]);
+      Self.FPeek := NoRef();
+      Self.Invalidate();
+    end;
+
+    {** While on, OnIdle is called on every animation frame (used to poll background work). }
+    public method KeepAlive(AOn: Boolean);
+      Self.FKeepAlive := AOn;
+      if AOn then Self.Root.RequestAnimationFrame();
+    end;
+
+    public method AnimationFrame();
+      var Stepping := Self.FPeekT.Step();
+      var Moving := Stepping;
+      if Self.FKeepAlive then begin
+        if Self.OnIdle then Self.OnIdle();
+        Moving := True;
+      end;
+      if Self.FPeek <> NoRef() then begin
+        var Over := False;
+        var Rect: auto := Self.PeekRect(Self.FPeek);
+        if (Self.FMouseX >= Rect[0]) and (Self.FMouseX < Rect[0] + Rect[2]) and (Self.FMouseY >= Rect[1]) and (Self.FMouseY < Rect[1] + Rect[3]) then Over := True;
+        var Index := Self.HitAt(Self.FMouseX, Self.FMouseY);
+        if (Index >= 0) and (Self.FHits[Index].Kind = 'rail') then Over := True;
+        if Over then Self.FPeekLeftAt := Integer(System.Ticks())
+        else if Integer(System.Ticks()) - Self.FPeekLeftAt > 700 then begin
+          Self.ClosePeek();
+          exit;
+        end;
+        Moving := True;
+      end;
+      { only the slide animation changes what is drawn; idle polling must not repaint the whole manager }
+      if Stepping then Self.Invalidate();
+      if Moving then Self.Root.RequestAnimationFrame();
+    end;
+
+    { ---- menus ---- }
+
+    private method ShowPanelMenu(APanel: auto);
+      Self.FMenu.Clear();
+      var DockItem := Self.FMenu.AddItem('Dock');
+      DockItem.OnClick := ^function();
+        if APanel.Floating <> NoRef() then Self.DockBack(APanel);
+      end;
+      var FloatItem := Self.FMenu.AddItem('Float');
+      FloatItem.OnClick := ^function();
+        Self.Float(APanel);
+      end;
+      var HideItem := Self.FMenu.AddItem('Auto Hide');
+      HideItem.OnClick := ^function();
+        Self.AutoHide(APanel, True);
+      end;
+      Self.FMenu.AddSeparator();
+      var CloseItem := Self.FMenu.AddItem('Close');
+      CloseItem.OnClick := ^function();
+        Self.ClosePanel(APanel);
+      end;
+      Self.FMenu.Popup();
+    end;
+
+    private method ShowContextMenu(APanel: auto);
+      Self.FMenu.Clear();
+      if APanel.IsDocument() then begin
+        var CloseItem := Self.FMenu.AddItem('Close');
+        CloseItem.OnClick := ^function();
+          Self.ClosePanel(APanel);
+        end;
+        var OthersItem := Self.FMenu.AddItem('Close All But This');
+        OthersItem.OnClick := ^function();
+          var List: array of auto := [];
+          for var P in Self.FMain.Panels do
+            if (P <> APanel) and not P.Pinned then List.Add(P);
+          for var Victim in List do Self.ClosePanel(Victim);
+        end;
+        var PinItem := Self.FMenu.AddItem('Pin Tab');
+        PinItem.OnClick := ^function();
+          APanel.Pinned := not APanel.Pinned;
+          Self.Invalidate();
+        end;
+        Self.FMenu.AddSeparator();
+        var FloatItem := Self.FMenu.AddItem('Float');
+        FloatItem.OnClick := ^function();
+          Self.Float(APanel);
+        end;
+        Self.FMenu.Popup();
+      end else
+        Self.ShowPanelMenu(APanel);
+    end;
+
+    private method ShowDocumentList(ANode: auto);
+      Self.FMenu.Clear();
+      for var P in ANode.Panels do begin
+        var Target: auto := P;
+        var Entry := Self.FMenu.AddItem(P.Title);
+        Entry.OnClick := ^function();
+          Self.Activate(Target);
+        end;
+      end;
+      Self.FMenu.Popup();
+    end;
+
+    { ---- layouts ---- }
+
+    private method SaveNode(ANode: auto, AParent: Integer, AWeight: Double): String;
+      var NL := FromCharCode(10);
+      if ANode.Split then begin
+        var Dir := 'v';
+        if ANode.Horizontal then Dir := 'h';
+        Result := 'split|' + String(ANode.Id) + '|' + String(AParent) + '|' + Dir + '|' + String(Integer(AWeight)) + NL;
+        var I := 0;
+        while I < ANode.Children.Size() do begin
+          Result := Result + Self.SaveNode(ANode.Children[I], ANode.Id, ANode.Weights[I]);
+          I += 1;
+        end;
+      end else begin
+        var Kind := 'tool';
+        if ANode.IsDocument then Kind := 'doc';
+        var Main := '0';
+        if ANode.IsMain then Main := '1';
+        Result := 'group|' + String(ANode.Id) + '|' + String(AParent) + '|' + Kind + '|' + String(Integer(AWeight)) + '|' + String(ANode.Active) + '|' + Main + NL;
+        for var P in ANode.Panels do Result := Result + 'panel|' + P.Id + '|' + String(ANode.Id) + NL;
+      end;
+    end;
+
+    {** Serializes sizes, groups, rails and floating panels as text. }
+    public method SaveLayout(): String;
+      var NL := FromCharCode(10);
+      Result := Self.SaveNode(Self.FRoot, -1, 100);
+      for var P in Self.FPanels do begin
+        if P.Side <> '' then Result := Result + 'rail|' + P.Id + '|' + P.Side + '|' + String(Integer(P.PeekSize)) + NL;
+        if P.Floating <> NoRef() then Result := Result + 'float|' + P.Id + NL;
+        if (P.Group = NoRef()) and (P.Side = '') and (P.Floating = NoRef()) then Result := Result + 'closed|' + P.Id + '|' + P.LastSide + NL;
+        if P.LastSide <> '' then Result := Result + 'side|' + P.Id + '|' + P.LastSide + NL;
+      end;
+    end;
+
+    private method LinePart(ALine: String, AIndex: Integer): String;
+      var Text := ALine;
+      var Part := 0;
+      while True do begin
+        var Cut := Find(Text, '|', 0);
+        if Part = AIndex then begin
+          if Cut < 0 then exit Text;
+          exit Copy(Text, 0, Cut);
+        end;
+        if Cut < 0 then exit '';
+        Text := Copy(Text, Cut + 1, Length(Text));
+        Part += 1;
+      end;
+    end;
+
+    {** Rebuilds the arrangement from SaveLayout text. Panels must already be registered. }
+    public method LoadLayout(AText: String);
+      for var P in Self.FPanels do begin
+        if P.Floating <> NoRef() then Self.RemoveFloat(P);
+        P.Group := NoRef();
+        P.Side := '';
+        P.Visible := False;
+        P.Content.Update(#['Visible': False]);
+      end;
+      Self.FPeek := NoRef();
+      Self.FSideNames := [];
+      Self.FSideGroups := [];
+      var Nodes: array of auto := [];
+      var Ids: array of Integer := [];
+      var Root: auto := NoRef();
+      var Main: auto := NoRef();
+      var MaxId := 0;
+      for var Line in SplitLines(AText) do begin
+        var Kind := Self.LinePart(Line, 0);
+        if (Kind = 'split') or (Kind = 'group') then begin
+          var Node := DockNode.New(Kind = 'split');
+          Node.Id := Integer(Self.LinePart(Line, 1));
+          if Node.Id > MaxId then MaxId := Node.Id;
+          var ParentId := Integer(Self.LinePart(Line, 2));
+          var Weight := Double(Self.LinePart(Line, 4));
+          if Kind = 'split' then Node.Horizontal := Self.LinePart(Line, 3) = 'h'
+          else begin
+            Node.IsDocument := Self.LinePart(Line, 3) = 'doc';
+            Node.Active := Integer(Self.LinePart(Line, 5));
+            Node.IsMain := Self.LinePart(Line, 6) = '1';
+            if Node.IsMain then Main := Node;
+          end;
+          Nodes.Add(Node);
+          Ids.Add(Node.Id);
+          if ParentId < 0 then Root := Node
+          else begin
+            var I := 0;
+            while I < Ids.Size() do begin
+              if Ids[I] = ParentId then begin
+                Node.Parent := Nodes[I];
+                Nodes[I].Children.Add(Node);
+                Nodes[I].Weights.Add(Weight);
+              end;
+              I += 1;
+            end;
+          end;
+        end else if Kind = 'panel' then begin
+          var Found: auto := Self.Find(Self.LinePart(Line, 1));
+          var GroupId := Integer(Self.LinePart(Line, 2));
+          if Found <> NoRef() then begin
+            var I := 0;
+            while I < Ids.Size() do begin
+              if Ids[I] = GroupId then begin
+                Found.Group := Nodes[I];
+                Found.Visible := True;
+                Nodes[I].Panels.Add(Found);
+              end;
+              I += 1;
+            end;
+          end;
+        end else if Kind = 'rail' then begin
+          var Found: auto := Self.Find(Self.LinePart(Line, 1));
+          if Found <> NoRef() then begin
+            Found.Side := Self.LinePart(Line, 2);
+            Found.PeekSize := Double(Self.LinePart(Line, 3));
+            Found.Visible := True;
+          end;
+        end else if Kind = 'side' then begin
+          var Found: auto := Self.Find(Self.LinePart(Line, 1));
+          if Found <> NoRef() then Found.LastSide := Self.LinePart(Line, 2);
+        end;
+      end;
+      if Root = NoRef() then begin
+        Self.FMain := DockNode.New(False);
+        Self.FMain.IsDocument := True;
+        Self.FMain.IsMain := True;
+        Self.FRoot := Self.FMain;
+      end else begin
+        Self.FRoot := Root;
+        if Main <> NoRef() then Self.FMain := Main;
+        Self.RegisterSideGroups(Root);
+      end;
+      Self.FNextId := MaxId + 1;
+      for var P in Self.FPanels do
+        if (P.Group = NoRef()) and (P.Side = '') and P.IsDocument() and P.Visible then Self.AttachTo(P, Self.FMain, -1);
+      Self.Changed();
+    end;
+
+    private method RegisterSideGroups(ANode: auto);
+      if ANode.Split then begin
+        for var Child in ANode.Children do Self.RegisterSideGroups(Child);
+      end else if (not ANode.IsDocument) and (ANode.Panels.Size() > 0) then begin
+        var Side: String := ANode.Panels[0].LastSide;
+        var Known := False;
+        for var Name in Self.FSideNames do
+          if Name = Side then Known := True;
+        if not Known then begin
+          Self.FSideNames.Add(Side);
+          Self.FSideGroups.Add(ANode);
+        end;
+      end;
+    end;
+  end;
+
+end;
+
+var NoRefStore: array of auto := [];
+
+{** Shared sentinel meaning "no node / no panel". Compare with = because auto values cannot be compared with nil. }
+function NoRef(): auto;
+  if NoRefStore.Size() = 0 then NoRefStore.Add(DockNull());
+  Result := NoRefStore[0];
+end;

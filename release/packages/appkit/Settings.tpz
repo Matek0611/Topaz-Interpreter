@@ -1,0 +1,79 @@
+module Settings;
+
+use Core.Storage;
+use Core.Text(Length, Copy, Find);
+
+var APP_NAME: String := 'app';
+
+{** Chooses the application whose settings file is used. }
+function Configure(AName: String);
+  APP_NAME := AName;
+end;
+
+function GetText(AKey: String, ADefault: String := ''): String;
+  Result := Core.Storage.Read(APP_NAME, AKey, ADefault);
+end;
+
+function SetText(AKey: String, AValue: String): Boolean;
+  Result := Core.Storage.Write(APP_NAME, AKey, AValue);
+end;
+
+function IsNumber(AText: String): Boolean;
+  Result := Length(AText) > 0;
+  var I := 0;
+  while I < Length(AText) do begin
+    var Ch := Copy(AText, I, 1);
+    if not ((Ch >= '0') and (Ch <= '9')) and not ((I = 0) and (Ch = '-')) then Result := False;
+    I += 1;
+  end;
+end;
+
+function GetInt(AKey: String, ADefault: Integer): Integer;
+  var Text := GetText(AKey, '');
+  Result := ADefault;
+  if IsNumber(Text) then Result := Integer(Text);
+end;
+
+function SetInt(AKey: String, AValue: Integer): Boolean;
+  Result := SetText(AKey, String(AValue));
+end;
+
+function GetBool(AKey: String, ADefault: Boolean): Boolean;
+  var Text := GetText(AKey, '');
+  Result := ADefault;
+  if Text = 'true' then Result := True;
+  if Text = 'false' then Result := False;
+end;
+
+function SetBool(AKey: String, AValue: Boolean): Boolean;
+  if AValue then Result := SetText(AKey, 'true') else Result := SetText(AKey, 'false');
+end;
+
+{** Reads a list stored as one value with a '|' separator. }
+function GetList(AKey: String): array of String;
+  Result := [];
+  var Rest := GetText(AKey, '');
+  while Rest <> '' do begin
+    var Cut := Find(Rest, '|', 0);
+    if Cut < 0 then begin
+      Result.Add(Rest);
+      Rest := '';
+    end else begin
+      if Cut > 0 then Result.Add(Copy(Rest, 0, Cut));
+      Rest := Copy(Rest, Cut + 1, Length(Rest));
+    end;
+  end;
+end;
+
+function SetList(AKey: String, AItems: array of String): Boolean;
+  var Text := '';
+  for var Item in AItems do begin
+    if Text <> '' then Text := Text + '|';
+    Text := Text + Item;
+  end;
+  Result := SetText(AKey, Text);
+end;
+
+function FilePath(): String;
+  Result := Core.Storage.FilePath(APP_NAME);
+end;

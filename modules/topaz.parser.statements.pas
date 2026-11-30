@@ -240,16 +240,52 @@ type
 
   TTopazPropertyDeclStatements = class(specialize TTopazObjectList<TTopazPropertyDeclStatement>);
 
+  { TTopazEnumDeclStatement }
+
+  TTopazEnumDeclStatement = class(TTopazStatement)
+  protected
+    FName: TTopazSourceToken;
+  public
+    Names: array of TTopazSourceToken;
+    Values: array of Int64;
+    constructor Create(const AName: TTopazSourceToken); reintroduce;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazStatement; override;
+
+    property Name: TTopazSourceToken read FName write FName;
+  end;
+
+  { TTopazExtensionDeclStatement }
+
+  TTopazExtensionDeclStatement = class(TTopazStatement)
+  private
+    FMethod: TTopazStatement;
+  protected
+    FTypeName: TTopazSourceToken;
+  public
+    constructor Create(const ATypeName: TTopazSourceToken; AMethod: TTopazStatement); reintroduce;
+    destructor Destroy; override;
+
+    function AsString: TTopazSourceString; override;
+    function Clone: TTopazStatement; override;
+
+    property TypeName: TTopazSourceToken read FTypeName;
+    property Method: TTopazStatement read FMethod;
+  end;
+
   { TTopazFeatureDeclStatement }
 
   TTopazFeatureDeclStatement = class(TTopazStatement)
   private
     FMethods: TTopazStatements;
     FUsingFields: TTopazStatements;
+    FProperties: TTopazStatements;
   protected
     FName: TTopazSourceToken;
   public
-    constructor Create(const AName: TTopazSourceToken; AUsingFields, AMethods: TTopazStatements); reintroduce;
+    constructor Create(const AName: TTopazSourceToken; AUsingFields, AMethods: TTopazStatements;
+      AProperties: TTopazStatements = nil); reintroduce;
     destructor Destroy; override;
 
     function AsString: TTopazSourceString; override;
@@ -258,6 +294,7 @@ type
     property Name: TTopazSourceToken read FName write FName;
     property UsingFields: TTopazStatements read FUsingFields;
     property Methods: TTopazStatements read FMethods;
+    property Properties: TTopazStatements read FProperties;
   end;
 
   { TTopazComponentDeclStatement }
@@ -273,6 +310,7 @@ type
   protected
     FName: TTopazSourceToken;
   public
+    ViaFeatures, ViaMembers: array of TTopazSourceToken;
     constructor Create(const AName: TTopazSourceToken;
       AFeatures: TTopazExpressions;
       AFields, AMethods, AProperties: TTopazStatements;
@@ -1161,10 +1199,66 @@ begin
   CloneBasics(Result);
 end;
 
+{ TTopazEnumDeclStatement }
+
+constructor TTopazEnumDeclStatement.Create(const AName: TTopazSourceToken);
+begin
+  inherited Create;
+
+  FKind := skEnumDecl;
+  FName := AName;
+  SetPos(FName.StartPos, FName.EndPos);
+end;
+
+function TTopazEnumDeclStatement.AsString: TTopazSourceString;
+begin
+  Result := '<enum "' + FName.Term + '">';
+end;
+
+function TTopazEnumDeclStatement.Clone: TTopazStatement;
+begin
+  Result := TTopazEnumDeclStatement.Create(FName);
+  TTopazEnumDeclStatement(Result).Names := Copy(Names);
+  TTopazEnumDeclStatement(Result).Values := Copy(Values);
+  CloneBasics(Result);
+end;
+
+{ TTopazExtensionDeclStatement }
+
+constructor TTopazExtensionDeclStatement.Create(const ATypeName: TTopazSourceToken;
+  AMethod: TTopazStatement);
+begin
+  inherited Create;
+
+  FKind := skExtensionDecl;
+  FTypeName := ATypeName;
+  FMethod := AMethod;
+  SetPos(FTypeName.StartPos, FTypeName.EndPos);
+end;
+
+destructor TTopazExtensionDeclStatement.Destroy;
+begin
+  if Assigned(FMethod) then
+    FMethod.Free;
+
+  inherited Destroy;
+end;
+
+function TTopazExtensionDeclStatement.AsString: TTopazSourceString;
+begin
+  Result := '<extension "' + FTypeName.Term + '">';
+end;
+
+function TTopazExtensionDeclStatement.Clone: TTopazStatement;
+begin
+  Result := TTopazExtensionDeclStatement.Create(FTypeName, SafeClone(FMethod));
+  CloneBasics(Result);
+end;
+
 { TTopazFeatureDeclStatement }
 
 constructor TTopazFeatureDeclStatement.Create(const AName: TTopazSourceToken;
-  AUsingFields, AMethods: TTopazStatements);
+  AUsingFields, AMethods: TTopazStatements; AProperties: TTopazStatements);
 begin
   inherited Create;
 
@@ -1173,12 +1267,15 @@ begin
   FName := AName;
   FUsingFields := AUsingFields;
   FMethods := AMethods;
+  FProperties := AProperties;
 
   SetPos(FName.StartPos, FName.EndPos);
 end;
 
 destructor TTopazFeatureDeclStatement.Destroy;
 begin
+  if Assigned(FProperties) then
+    FProperties.Free;
   if Assigned(FMethods) then
     FMethods.Free;
   if Assigned(FUsingFields) then
@@ -1194,7 +1291,7 @@ end;
 
 function TTopazFeatureDeclStatement.Clone: TTopazStatement;
 begin
-  Result := TTopazFeatureDeclStatement.Create(FName, SafeClone(FUsingFields), SafeClone(FMethods));
+  Result := TTopazFeatureDeclStatement.Create(FName, SafeClone(FUsingFields), SafeClone(FMethods), SafeClone(FProperties));
   CloneBasics(Result);
 end;
 
@@ -1247,6 +1344,8 @@ begin
   Result := TTopazComponentDeclStatement.Create(FName, SafeClone(FFeatures),
     SafeClone(FFields), SafeClone(FMethods), SafeClone(FProperties),
     SafeClone(FDefaultConstructor), SafeClone(FDefaultDestructor));
+  TTopazComponentDeclStatement(Result).ViaFeatures := Copy(ViaFeatures);
+  TTopazComponentDeclStatement(Result).ViaMembers := Copy(ViaMembers);
   CloneBasics(Result);
 end;
 

@@ -1676,6 +1676,7 @@ begin
   Visible := True;
   Enabled := True;
   Focusable := False;
+  HitTransparent := False;
   Hovered := False;
   Pressed := False;
   Focused := False;
@@ -3525,7 +3526,7 @@ var
 begin
   Result := nil;
 
-  if not Properties.Visible or (Properties.Style.Display = udNone) then
+  if not Properties.Visible or (Properties.Style.Display = udNone) or Properties.HitTransparent then
     exit;
 
   if (AX < 0) or (AY < 0) or (AX >= Base.Box.Width) or (AY >= Base.Box.Height) then

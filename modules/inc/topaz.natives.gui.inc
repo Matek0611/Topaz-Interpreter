@@ -296,7 +296,12 @@ var
   Image: TTopazUIGraphic;
   Data: TTopazGUIImageData;
 begin
-  Image := TTopazUIGraphic.Create(UnicodeString(AArguments[1].Data));
+  try
+    Image := TTopazUIGraphic.Create(UnicodeString(AArguments[1].Data));
+  except
+    on E: Exception do
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  end;
   Data := TTopazGUIImageData(AArguments[0].TypData);
 
   if Data.Image <> nil then
@@ -2123,6 +2128,7 @@ var
   Cv: PGUICanvas;
   Block: TTopazUIElementTextBlock;
   Txt: TTopazUIElementText;
+  FontSize: Double;
 begin
   Result := True;
   if not CvOf(AArguments, Cv) then
@@ -2138,6 +2144,16 @@ begin
   Txt.Font := GUIFontData(AArguments[10]).Font;
   if AD(AArguments, 7) > 0 then
     Txt.Font.Size := AD(AArguments, 7);
+  { A rectangle that cannot hold two lines gets a single line, so text that is
+    too long ends in an ellipsis instead of losing whole words. }
+  if (Pos(#10, Txt.Content) = 0) and (Pos(#13, Txt.Content) = 0) then begin
+    if Txt.Font.Size > 0 then
+      FontSize := Txt.Font.Size
+    else
+      FontSize := 12;
+    if AD(AArguments, 5) < FontSize * 2.3 then
+      Txt.Wrap := twNone;
+  end;
   Block.AddText(Txt);
   Cv^.DrawText(Block, TTopazUIRect.Bounds(AD(AArguments, 2), AD(AArguments, 3), AD(AArguments, 4), AD(AArguments, 5)));
 end;
@@ -2849,7 +2865,7 @@ begin
     'name', 'enabled', 'focusable', 'custompaint', 'checked', 'password',
     'value', 'min', 'max', 'step', 'placeholder', 'group', 'scrollbarcolor',
     'zindex', 'opacity', 'background', 'bordercolor', 'gradient', 'color',
-    'cursor', 'cursorhotx', 'cursorhoty', 'draggable', 'dragdata':
+    'cursor', 'cursorhotx', 'cursorhoty', 'draggable', 'dragdata', 'hittransparent':
       Result := True;
   else
     Result := False;
@@ -2871,10 +2887,31 @@ begin
   Result := AObj.TargetType.Kind;
 end;
 
+function EnumToKebab(const AName: UnicodeString): UnicodeString;
+var
+  I: SizeInt;
+begin
+  Result := '';
+  for I := 1 to Length(AName) do begin
+    if (AName[I] >= 'A') and (AName[I] <= 'Z') then begin
+      if I > 1 then
+        Result += '-';
+      Result += System.WideChar(Ord(AName[I]) + 32);
+    end else
+      Result += AName[I];
+  end;
+end;
+
 function ObjStr(AVM: TTopazXVirtualMachine; AObj: TTopazXObject; out AValue: UnicodeString): Boolean;
 var
   C: TTopazXObject;
+  EnumName: UnicodeString;
 begin
+  if (AObj.Typ.WithoutAlias is TTopazXTypeEnum) and
+     TTopazXTypeEnum(AObj.Typ.WithoutAlias).NameOfValue(TTopazXTypeEnum(AObj.Typ.WithoutAlias).AsValue(AObj), EnumName) then begin
+    AValue := EnumToKebab(EnumName);
+    exit(True);
+  end;
   C := CastObj(AVM, AObj, okUnicodeString);
   Result := Assigned(C);
   if Result then
@@ -3151,6 +3188,7 @@ begin
         'focusable': if ObjBool(AVM, Obj, B) then AEl^.Properties.Focusable := B;
         'custompaint': if ObjBool(AVM, Obj, B) then AEl^.Properties.CustomPaint := B;
         'draggable': if ObjBool(AVM, Obj, B) then AEl^.Properties.Draggable := B;
+        'hittransparent': if ObjBool(AVM, Obj, B) then AEl^.Properties.HitTransparent := B;
         'dragdata': if ObjStr(AVM, Obj, S) then AEl^.Properties.DragData := S;
         'cursor':
           if ObjStr(AVM, Obj, S) then ElSetCursor(AEl, S, nil)
@@ -3350,6 +3388,11 @@ begin
           end;
       end;
   end;
+
+  // Text boxes start without a text part; create one so the colour/size is kept.
+  if (HasTextColor or HasFontSize) and (AEl^.Properties.Control = ckTextbox) and
+    (Length(AEl^.Properties.Text.Parts) = 0) then
+    AEl^.SetText('');
 
   for J := 0 to High(AEl^.Properties.Text.Parts) do begin
     if HasTextColor then AEl^.Properties.Text.Parts[J].Color := TextColor;
@@ -3589,6 +3632,71 @@ begin
         AResult := TTopazXObject(AVM.CreateObjectUnicode(Placeholder));
       'group':
         AResult := TTopazXObject(AVM.CreateObjectUnicode(Group));
+      'cursor':
+        AResult := TTopazXObject(AVM.CreateObjectUnicode(Cursor));
+      'background':
+        if Style.Shape.Fill.Kind = bkSolid then
+          AResult := TTopazXObject(AVM.CreateObjectLongInteger(Int64(Style.Shape.Fill.Color)))
+        else
+          AResult := TTopazXObject(AVM.CreateObjectLongInteger(0));
+      'bordercolor':
+        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Int64(Style.Shape.BorderColor)));
+      'borderwidth':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.Shape.BorderWidth));
+      'radius':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.Shape.Radius));
+      'flexgrow':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.FlexGrow));
+      'flexshrink':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.FlexShrink));
+      'flexbasis':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.FlexBasis.Value));
+      'padding':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(El^.Base.Box.Padding.Left));
+      'overflow':
+        case Style.Overflow of
+          ovHidden: AResult := TTopazXObject(AVM.CreateObjectUnicode('hidden'));
+          ovScroll: AResult := TTopazXObject(AVM.CreateObjectUnicode('scroll'));
+        else
+          AResult := TTopazXObject(AVM.CreateObjectUnicode('visible'));
+        end;
+      'alignself':
+        case Style.AlignSelf of
+          alStart: AResult := TTopazXObject(AVM.CreateObjectUnicode('start'));
+          alEnd: AResult := TTopazXObject(AVM.CreateObjectUnicode('end'));
+          alCenter: AResult := TTopazXObject(AVM.CreateObjectUnicode('center'));
+          alStretch: AResult := TTopazXObject(AVM.CreateObjectUnicode('stretch'));
+        else
+          AResult := TTopazXObject(AVM.CreateObjectUnicode('auto'));
+        end;
+      'hittransparent':
+        AResult := TTopazXObject(AVM.CreateObjectBoolean(HitTransparent));
+      'opacity':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.Opacity));
+      'zindex':
+        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Style.ZIndex));
+      'gridcolumn':
+        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Style.GridColumn));
+      'gridrow':
+        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Style.GridRow));
+      'columnspan':
+        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Style.GridColumnSpan));
+      'rowspan':
+        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Style.GridRowSpan));
+      'minwidth':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.MinWidth.Value));
+      'minheight':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.MinHeight.Value));
+      'maxwidth':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.MaxWidth.Value));
+      'maxheight':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.MaxHeight.Value));
+      'margin':
+        AResult := TTopazXObject(AVM.CreateObjectDouble(El^.Base.Box.Margins.Left));
+      'draggable':
+        AResult := TTopazXObject(AVM.CreateObjectBoolean(Draggable));
+      'dragdata':
+        AResult := TTopazXObject(AVM.CreateObjectUnicode(DragData));
       'width': begin
         ElFlushLayout(El);
         AResult := TTopazXObject(AVM.CreateObjectLongInteger(El^.Base.Box.Width));

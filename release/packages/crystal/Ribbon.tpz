@@ -6,6 +6,9 @@ use Core.Diagnostics(AssertTrue);
 use Crystal.Themes(RibbonTheme);
 use Crystal.Math(Clamp, ContainsRect);
 use Crystal.Attributes(Inspectable);
+use Crystal.Resources(LoadGraphicRef, IsResourceRef);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, AttrValue, AttrHas, EscapeField, ParseHexColor);
+use Core.Text(Lower, Trim, Length, Copy, Find, SplitLines, FromCharCode);
 
 const RIBBON_ITEM_STANDARD := 0;
 const RIBBON_ITEM_LARGE := 1;
@@ -29,6 +32,41 @@ const RIBBON_TAB_HEIGHT := 40;
 const RIBBON_BODY_HEIGHT := 108;
 const RIBBON_FULL_HEIGHT := RIBBON_TAB_HEIGHT + RIBBON_BODY_HEIGHT;
 const RIBBON_POPUP_MAX_HEIGHT := 480;
+
+function StructurePart(ALine: String, AIndex: Integer): String;
+  var Text := Trim(ALine);
+  var Part := 0;
+  while True do begin
+    var Cut := Find(Text, '|', 0);
+    if Part = AIndex then begin
+      if Cut < 0 then exit Trim(Text);
+      exit Trim(Copy(Text, 0, Cut));
+    end;
+    if Cut < 0 then exit '';
+    Text := Copy(Text, Cut + 1, Length(Text));
+    Part += 1;
+  end;
+end;
+
+function RibbonItemCtor(AKind: String): String;
+  Result := 'NewStandardButton';
+  if AKind = 'large' then Result := 'NewLargeButton'
+  else if AKind = 'check' then Result := 'NewCheckBox'
+  else if AKind = 'radio' then Result := 'NewRadioButton'
+  else if AKind = 'dropdown' then Result := 'NewDropDown'
+  else if AKind = 'label' then Result := 'NewLabel'
+  else if AKind = 'combo' then Result := 'NewComboBox'
+  else if AKind = 'text' then Result := 'NewTextBox'
+  else if AKind = 'gallery' then Result := 'NewGallery'
+  else if AKind = 'palette' then Result := 'NewColorPalette'
+  else if AKind = 'separator' then Result := 'NewSeparator';
+end;
+
+function RibbonClickAction(AName: String): auto;
+  Result := ^function();
+    PrintLine('Ribbon event: ', AName);
+  end;
+end;
 
 type of
 
@@ -151,7 +189,8 @@ type of
         'Width': '100%',
         'Height': '100%',
         'Background': $00000000,
-        'CustomPaint': true
+        'CustomPaint': true,
+        'Cursor': 'arrow'
       ]);
       Self.Content := Self.Root;
       Self.Initialize();
@@ -728,10 +767,14 @@ type of
             if Item.Kind = RIBBON_ITEM_SEPARATOR then H := 9;
             if Item.Kind = RIBBON_ITEM_LABEL then H := 26;
             if Item.Kind = RIBBON_ITEM_GALLERY then begin
-              if Item.GalleryFitHeight <= 0 then Item.GalleryFitHeight := 68;
               if Item.GroupGalleryWidth() + 12 > Self.FWidth then
                 Self.FWidth := Item.GroupGalleryWidth() + 12;
-              H := Item.GalleryFitHeight;
+              if Item.GalleryExpanded then
+                H := Item.GalleryRows * Item.GalleryCellH() + 6
+              else begin
+                if Item.GalleryFitHeight <= 0 then Item.GalleryFitHeight := 68;
+                H := Item.GalleryFitHeight;
+              end;
             end;
             if Item.Kind = RIBBON_ITEM_COLORPALETTE then H := 78;
             Self.SetItemBounds(I, 6, Y - Self.FScrollOffset,
@@ -1286,6 +1329,8 @@ type of
     private var FArrowAnimating: Boolean;
     public var InsideRibbon: Boolean;
     public var OnClick: RibbonItemClick;
+    {** Runs just before the attached popup is shown, so its entries can be filled on demand. }
+    public var OnPopup: RibbonItemClick;
     public var OnChange: RibbonItemClick;
     public var OnDraw: RibbonItemDraw;
     public var ArrowTracked: Boolean;
@@ -1319,6 +1364,7 @@ type of
     public var GalleryTextSize: Double;
     public var GalleryCentered: Boolean;
     public var GalleryHideCaptions: Boolean;
+    public var GalleryExpanded: Boolean;
     public var GallerySelectable: Boolean;
     public var ReduceMode: Integer;
     public var CaptionTextWidth: Double;
@@ -1662,6 +1708,7 @@ type of
         exit;
       var Popup := Self.FPopups[0];
       if Popup.Shown then Popup.Hide();
+      if Self.OnPopup then Self.OnPopup();
       Popup.AdoptTheme(Self.FTheme);
       Popup.Prepare(True);
       if ASubmenu then begin
@@ -1978,6 +2025,7 @@ type of
     end;
 
     public method ShowsGalleryControls(Width: Integer): Boolean;
+      if Self.GalleryExpanded then exit False;
       if Self.InsideRibbon then exit True;
       var Fit := (Width - 8) div Self.GalleryCellW();
       if Fit < 1 then Fit := 1;
@@ -2226,7 +2274,7 @@ type of
         RIBBON_ITEM_GALLERY:
           Self.DrawGallery(ACanvas, X, Y, W, H, TextColor);
         RIBBON_ITEM_LABEL:
-          ACanvas.DrawText(Self.FCaption, X + 4, Y + 3, W - 8, H - 6, TextColor, 11);
+          ACanvas.DrawText(Self.FCaption, X + 4, Y, W - 8, H, TextColor, 11, 'start', 'center');
       else
         Self.DrawStandard(ACanvas, X, Y, W, H, ACompact, TextColor);
       end;
@@ -2334,8 +2382,8 @@ type of
       else if Self.HasGraphic() then
         Self.DrawGraphic(ACanvas, X + (IconWidth - 16) / 2, Y + (H - 16) / 2, 16)
       else if Self.FIcon <> '' then
-        ACanvas.DrawText(Self.FIcon, X + 6, Y + 7, IconWidth - 12, H - 10,
-          ATextColor, 16);
+        ACanvas.DrawText(Self.FIcon, X + 6, Y, IconWidth - 12, H,
+          ATextColor, 16, 'center', 'center');
       if Self.IsSplitPopup() and (Self.FKind = RIBBON_ITEM_DROPDOWN) then
         Self.DrawArrow(ACanvas, X + W - 12, Y + H / 2 - 2, Self.FTheme.SecondaryText);
     end;
@@ -2349,13 +2397,30 @@ type of
 
     private method DrawCheck(ACanvas: Canvas, (X, Y, W, H): Double,
                              ARound: Boolean, ATextColor: Color);
-      var Radius := 2.0;
-      if ARound then
-        Radius := 8;
-      ACanvas.StrokeRect(X + 5, Y + (H - 16) / 2, 16, 16, Self.FTheme.SurfaceBorder, 1, Radius);
-      if Self.FChecked then
-        ACanvas.FillRect(X + 8, Y + (H - 10) / 2, 10, 10, Self.FTheme.Accent, Radius);
-      ACanvas.DrawText(Self.FCaption, X + 27, Y + 3, W - 31, H - 6, ATextColor, 11);
+      var Box := 16.0;
+      var BX := X + 6;
+      var BY := Y + (H - Box) / 2;
+      var Accent := Self.FTheme.Accent;
+      var Edge := Self.FTheme.SecondaryText;
+      if not Self.FEnabled then begin
+        Accent := Self.FTheme.DisabledText;
+        Edge := Self.FTheme.DisabledText;
+      end;
+      if ARound then begin
+        if Self.FChecked then begin
+          ACanvas.FillEllipse(BX, BY, Box, Box, Accent);
+          ACanvas.FillEllipse(BX + 4.5, BY + 4.5, 7, 7, $FFFFFFFF);
+        end else
+          ACanvas.StrokeEllipse(BX + 0.5, BY + 0.5, Box - 1, Box - 1, Edge, 1);
+      end else begin
+        if Self.FChecked then begin
+          ACanvas.FillRect(BX, BY, Box, Box, Accent, 3);
+          ACanvas.DrawLine(BX + 3.5, BY + 8.5, BX + 6.5, BY + 11.5, $FFFFFFFF, 1.8);
+          ACanvas.DrawLine(BX + 6.5, BY + 11.5, BX + 12.5, BY + 4.5, $FFFFFFFF, 1.8);
+        end else
+          ACanvas.StrokeRect(BX + 0.5, BY + 0.5, Box - 1, Box - 1, Edge, 1, 3);
+      end;
+      ACanvas.DrawText(Self.FCaption, X + 29, Y, W - 33, H, ATextColor, 11, 'start', 'center');
     end;
 
     private method DrawTextField(ACanvas: Canvas, (X, Y, W, H): Double, ATextColor: Color);
@@ -2512,7 +2577,9 @@ type of
         var SampleW := FillW;
         if Index < Self.GalleryGraphics.Size() then begin
           var IconSide := SampleH - 8;
-          if IconSide > 32 then IconSide := 32;
+          var IconCap := 32;
+          if Self.GalleryCellHeight >= 60 then IconCap := 52;
+          if IconSide > IconCap then IconSide := IconCap;
           if IconSide < 12 then IconSide := 12;
           if (Index >= Self.GallerySamples.Size()) or (Self.GallerySamples[Index] = '') then begin
             ACanvas.DrawImage(Self.GalleryGraphics[Index], X + (FillW - IconSide) / 2,
@@ -2728,8 +2795,6 @@ type of
       Self.FTargetWidth := 188;
       Self.FCollapsed := False;
       Self.FOpeningPopup := False;
-      var Popup := RibbonPopupWindow();
-      Self.FPopup.Add(Popup);
     end;
 
     public method Add(AItem: RibbonItem): RibbonItem;
@@ -2740,8 +2805,20 @@ type of
       end;
       Self.FItems.Add(AItem);
       Self.FLevelWidths.Clear();
-      Self.FPopup[0].AddItem(AItem, not Self.FPopup[0].Shown);
+      if Self.FPopup.Size() > 0 then Self.FPopup[0].AddItem(AItem, not Self.FPopup[0].Shown);
       Result := AItem;
+    end;
+
+    {** Closes the native popup windows of the group; call before the group is thrown away. }
+    public method Dispose();
+      for var Popup in Self.FPopup do begin
+        try
+          Popup.Hide();
+          Popup.Window.Close();
+        except
+        end;
+      end;
+      Self.FPopup := [];
     end;
 
     public method AddButton(ACaption: String): RibbonItem;
@@ -3050,6 +3127,11 @@ type of
     end;
 
     public method ShowCollapsed(AAnchor: Panel);
+      { the popup is a native window: made only when a collapsed group is first opened, not for every group built }
+      if Self.FPopup.Size() = 0 then begin
+        Self.FPopup.Add(RibbonPopupWindow());
+        for var Entry in Self.FItems do Self.FPopup[0].AddItem(Entry, True);
+      end;
       var Popup := Self.FPopup[0];
       if Self.FOpeningPopup or Popup.Shown then exit;
       Popup.AdoptTheme(Self.FTheme);
@@ -3066,7 +3148,7 @@ type of
 
     public method RefreshTheme(ATheme: RibbonTheme);
       Self.FTheme := ATheme;
-      if Self.FPopup[0].Shown then Self.FPopup[0].AdoptTheme(ATheme);
+      if (Self.FPopup.Size() > 0) and Self.FPopup[0].Shown then Self.FPopup[0].AdoptTheme(ATheme);
       var I := 0;
       while I < Self.FItems.Size() do begin
         Self.FItems[I].RefreshTheme(ATheme);
@@ -3401,8 +3483,38 @@ type of
     end;
   end;
 
-  Ribbon = component(CustomControl)
+  Ribbon = component(CustomControl, Designable, ElementProps, EventSource)
     public var Root: Panel;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
+    private var FStructure: String;
+    private var FActionsText: String;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
+      Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21,
+      Description := #['default': 'en', 'en': 'Height of the control in pixels.', 'pl': 'Wysokość kontrolki w pikselach.'])
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22,
+      Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23,
+      Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+      Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
     private var FMinimized: Boolean;
     private var FTopItems: RibbonItems;
     private var FTopOverflow: array of RibbonPopupWindow;
@@ -3522,7 +3634,231 @@ type of
         Self.PopupHover(Info['X'], Info['Y']);
         Result := False;
       end;
+      Self.WireEvents();
+      Self.WireClick();
+      Self.SetDesignRules('top', True, False, False);
     end;
+
+    public method ClearPages();
+      { every group owns a native popup window; close them or each rebuild leaves its windows alive }
+      for var OldPage in Self.FPages do
+        for var OldGroup in OldPage.Groups do OldGroup.Dispose();
+      Self.FPages := [];
+      var Kept: RibbonItems := [];
+      var I := 0;
+      while I < Self.FTopItems.Size() do begin
+        if Self.FTopItems[I].PageTab = 0 then Kept.Add(Self.FTopItems[I]);
+        I += 1;
+      end;
+      Self.FTopItems := Kept;
+      Self.FPageIndex := 0;
+      Self.FBodyCacheKey := '';
+      Self.FLayoutKeyValid := False;
+      Self.Invalidate();
+    end;
+
+    private method MakeItem((AKind, ACaption): String): RibbonItem;
+      Result := RibbonItem.NewStandardButton(ACaption);
+      if AKind = 'large' then Result := RibbonItem.NewLargeButton(ACaption)
+      else if AKind = 'check' then Result := RibbonItem.NewCheckBox(ACaption)
+      else if AKind = 'radio' then Result := RibbonItem.NewRadioButton(ACaption)
+      else if AKind = 'dropdown' then Result := RibbonItem.NewDropDown(ACaption)
+      else if AKind = 'label' then Result := RibbonItem.NewLabel(ACaption)
+      else if AKind = 'combo' then Result := RibbonItem.NewComboBox(ACaption)
+      else if AKind = 'text' then Result := RibbonItem.NewTextBox('')
+      else if AKind = 'gallery' then Result := RibbonItem.NewGallery(ACaption)
+      else if AKind = 'palette' then Result := RibbonItem.NewColorPalette(ACaption)
+      else if AKind = 'separator' then Result := RibbonItem.NewSeparator();
+    end;
+
+    property ActionsText: String get Self.FActionsText set begin Self.FActionsText := value; Self.SetStructure(Self.FStructure); end;
+
+    private method FindActionDef(AName: String): String;
+      Result := '';
+      for var Def in SplitLines(Self.FActionsText) do
+        if StructurePart(Def, 0) = AName then Result := Def;
+    end;
+
+    private method SetStructure(AText: String);
+      Self.FStructure := AText;
+      Self.ClearPages();
+      var Page: RibbonPage;
+      var Group: RibbonGroup;
+      var HasPage := False;
+      var HasGroup := False;
+      var Skip := -1;
+      for var Line in SplitLines(AText) do begin
+        if Trim(Line) <> '' then begin
+          var Spaces := 0;
+          while (Spaces < Length(Line)) and (Copy(Line, Spaces, 1) = ' ') do Spaces += 1;
+          var Depth := Integer(Spaces / 2);
+          if (Skip >= 0) and (Depth > Skip) then
+            Skip := Skip
+          else begin
+            Skip := -1;
+            var Caption := StructurePart(Line, 0);
+            var Attrs := StructurePart(Line, 3);
+            var Hidden := AttrHas(Attrs, 'hidden') or ((Depth < 2) and (StructurePart(Line, 1) = 'hidden'));
+            if Hidden then
+              Skip := Depth
+            else if Depth = 0 then begin
+              Page := Self.AddPage(Caption);
+              if AttrValue(Attrs, 'accent') <> '' then begin
+                var Tint: Color := ParseHexColor(AttrValue(Attrs, 'accent'));
+                Page.Accent := Tint;
+              end;
+              HasPage := True;
+              HasGroup := False;
+            end else if Depth = 1 then begin
+              if not HasPage then begin
+                Page := Self.AddPage('Page');
+                HasPage := True;
+              end;
+              Group := Page.AddGroup(Caption);
+              HasGroup := True;
+            end else begin
+              if not HasPage then begin
+                Page := Self.AddPage('Page');
+                HasPage := True;
+              end;
+              if not HasGroup then begin
+                Group := Page.AddGroup('Group');
+                HasGroup := True;
+              end;
+              if Lower(StructurePart(Line, 1)) = 'row' then
+                Group.NewRow()
+              else begin
+              var Item := Self.MakeItem(Lower(StructurePart(Line, 1)), Caption);
+              var Handler := StructurePart(Line, 2);
+              var Hint := AttrValue(Attrs, 'hint');
+              var Keys := AttrValue(Attrs, 'shortcut');
+              var Off := AttrHas(Attrs, 'disabled');
+              var BoundName := AttrValue(Attrs, 'action');
+              if BoundName <> '' then begin
+                var Def := Self.FindActionDef(BoundName);
+                if Def <> '' then begin
+                  var ActAttrs := StructurePart(Def, 4);
+                  if StructurePart(Def, 3) <> '' then Handler := StructurePart(Def, 3);
+                  if StructurePart(Def, 2) <> '' then Keys := StructurePart(Def, 2);
+                  if AttrValue(ActAttrs, 'hint') <> '' then Hint := AttrValue(ActAttrs, 'hint');
+                  if AttrHas(ActAttrs, 'disabled') then Off := True;
+                end;
+              end;
+              if Handler <> '' then Item.OnClick := RibbonClickAction(Handler);
+              Item.HintText := Hint;
+              Item.ShortcutText := Keys;
+              Item.Value := AttrValue(Attrs, 'value');
+              var IconRef := AttrValue(Attrs, 'icon');
+              if (IconRef <> '') and (IsResourceRef(IconRef) or (Find(IconRef, '.', 0) >= 0)) then begin
+                try
+                  Item.SetGraphic(LoadGraphicRef(IconRef));
+                except of ERuntimeException:
+                  Item.Icon := '';
+                end;
+              end else
+                Item.Icon := IconRef;
+              if Off then Item.Enabled := False;
+              if AttrHas(Attrs, 'checked') then Item.Checked := True;
+              if AttrValue(Attrs, 'options') <> '' then Item.Options := SplitLines(AttrValue(Attrs, 'options'));
+              Group.Add(Item);
+              end;
+            end;
+          end;
+        end;
+      end;
+      Self.RefreshTheme();
+      Self.UpdateLayout();
+      Self.Invalidate();
+    end;
+
+    public method CodeFor(AName: String): String;
+      var NL := FromCharCode(10);
+      Result := '';
+      var Stubs: array of String := [];
+      var Body := '';
+      var Q := FromCharCode(39);
+      var PageVar := '';
+      var GroupVar := '';
+      var N := 0;
+      var Skip := -1;
+      for var Line in SplitLines(Self.FStructure) do begin
+        if Trim(Line) <> '' then begin
+          var Spaces := 0;
+          while (Spaces < Length(Line)) and (Copy(Line, Spaces, 1) = ' ') do Spaces += 1;
+          var Depth := Integer(Spaces / 2);
+          if (Skip >= 0) and (Depth > Skip) then
+            Skip := Skip
+          else begin
+            Skip := -1;
+            var Caption := StructurePart(Line, 0);
+            var Attrs := StructurePart(Line, 3);
+            var Hidden := AttrHas(Attrs, 'hidden') or ((Depth < 2) and (StructurePart(Line, 1) = 'hidden'));
+            if Hidden then
+              Skip := Depth
+            else begin
+              N += 1;
+              if Depth = 0 then begin
+                PageVar := AName + '_Page' + String(N);
+                Body := Body + 'var ' + PageVar + ' := ' + AName + '.AddPage(' + Q + Caption + Q + ');' + NL;
+                if AttrValue(Attrs, 'accent') <> '' then
+                  Body := Body + PageVar + '.Accent := $' + AttrValue(Attrs, 'accent') + ';' + NL;
+              end else if Depth = 1 then begin
+                GroupVar := AName + '_Group' + String(N);
+                Body := Body + 'var ' + GroupVar + ' := ' + PageVar + '.AddGroup(' + Q + Caption + Q + ');' + NL;
+              end else begin
+                if Lower(StructurePart(Line, 1)) = 'row' then
+                  Body := Body + GroupVar + '.NewRow();' + NL
+                else begin
+                var ItemVar := AName + '_Item' + String(N);
+                var Kind := Lower(StructurePart(Line, 1));
+                var Args := Q + Caption + Q;
+                if Kind = 'separator' then Args := '';
+                Body := Body + 'var ' + ItemVar + ' := ' + GroupVar + '.Add(RibbonItem.' + RibbonItemCtor(Kind) + '(' + Args + '));' + NL;
+                var Handler := StructurePart(Line, 2);
+                if AttrValue(Attrs, 'action') <> '' then begin
+                  Body := Body + ItemVar + '.Action := ' + AttrValue(Attrs, 'action') + ';' + NL;
+                  Handler := '';
+                end;
+                if Handler <> '' then begin
+                  Body := Body + ItemVar + '.OnClick := ' + Handler + ';' + NL;
+                  var Known := False;
+                  for var Stub in Stubs do
+                    if Stub = Handler then Known := True;
+                  if not Known then Stubs.Add(Handler);
+                end;
+                if AttrValue(Attrs, 'hint') <> '' then
+                  Body := Body + ItemVar + '.HintText := ' + Q + AttrValue(Attrs, 'hint') + Q + ';' + NL;
+                if AttrValue(Attrs, 'shortcut') <> '' then
+                  Body := Body + ItemVar + '.ShortcutText := ' + Q + AttrValue(Attrs, 'shortcut') + Q + ';' + NL;
+                if AttrValue(Attrs, 'icon') <> '' then
+                  Body := Body + ItemVar + '.Icon := ' + Q + AttrValue(Attrs, 'icon') + Q + ';' + NL;
+                if AttrValue(Attrs, 'value') <> '' then
+                  Body := Body + ItemVar + '.Value := ' + Q + AttrValue(Attrs, 'value') + Q + ';' + NL;
+                if AttrHas(Attrs, 'disabled') then Body := Body + ItemVar + '.Enabled := False;' + NL;
+                if AttrHas(Attrs, 'checked') then Body := Body + ItemVar + '.Checked := True;' + NL;
+                if AttrValue(Attrs, 'options') <> '' then begin
+                  var List := '';
+                  for var Option in SplitLines(AttrValue(Attrs, 'options')) do begin
+                    if List <> '' then List := List + ', ';
+                    List := List + Q + Option + Q;
+                  end;
+                  Body := Body + ItemVar + '.Options := [' + List + '];' + NL;
+                end;
+                end;
+              end;
+            end;
+          end;
+        end;
+      end;
+      for var Stub in Stubs do
+        Result := Result + 'function ' + Stub + '();' + NL + '  // TODO: handle the ribbon command' + NL + 'end;' + NL + NL;
+      Result := Result + Body;
+    end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Structure', 'pl': 'Struktura'], Editor := 'multiline',
+      Description := #['default': 'en', 'en': 'Pages, groups and items, one per line: pages have no indent, groups two spaces, items four spaces, as "Caption | kind | handler". Use Edit ribbon... in the designer for the visual editor.',
+        'pl': 'Karty, grupy i elementy w osobnych wierszach: karty bez wcięcia, grupy dwie spacje, elementy cztery spacje, jako "Nazwa | rodzaj | procedura". W projektancie użyj Edytuj wstążkę... dla edytora wizualnego.'])
+    property Structure: String get Self.FStructure set Self.SetStructure(value);
 
     public method AddPage(AName: String): RibbonPage;
       Result := RibbonPage.New(AName);
@@ -4100,6 +4436,16 @@ type of
       Self.FTopWidths[Index] := Result;
     end;
 
+    private method SeparatorShown(AIndex: Integer): Boolean;
+      Result := False;
+      if not Self.FTopItems[AIndex].SeparatorBefore then exit;
+      var J := 0;
+      while J < AIndex do begin
+        if Self.FTopItems[J].Visible then exit True;
+        J += 1;
+      end;
+    end;
+
     private method DrawTopItems(ACanvas: Canvas);
       var Limit := Self.FWidth;
       if Self.MinimizeButtonTop() < RIBBON_TAB_HEIGHT - 3 then Limit -= 25;
@@ -4110,7 +4456,7 @@ type of
         var Item := Self.FTopItems[I];
         var W := 0.0;
         if Item.Visible then begin
-          if Item.SeparatorBefore then Total += 9;
+          if Self.SeparatorShown(I) then Total += 9;
           W := Self.TopItemWidth(Item, ACanvas, I);
           Total += W;
         end;
@@ -4129,13 +4475,13 @@ type of
         else begin
           var W := Widths[I];
           var Spacing := 0;
-          if Item.SeparatorBefore then Spacing := 15;
+          if Self.SeparatorShown(I) then Spacing := 15;
           if (Self.FTopOverflowStart >= 0) or (Overflow and (X + Spacing + W > Limit)) then begin
             if Self.FTopOverflowStart < 0 then Self.FTopOverflowStart := I;
             Item.SetBounds(0, 0, 0, 0);
           end else begin
             Item.SetTheme(Self.FTheme);
-            if Item.SeparatorBefore then begin
+            if Self.SeparatorShown(I) then begin
               ACanvas.DrawLine(X + 4.5, 11, X + 4.5, RIBBON_TAB_HEIGHT - 11, Self.FTheme.Separator, 1);
               X += 9;
             end;

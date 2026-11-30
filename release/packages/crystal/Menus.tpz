@@ -1,0 +1,18 @@
+module Menus;
+
+use Core.Text(Length, Copy, Find, Trim);
+
+function EntryPart(ALine: String, AIndex: Integer): String;
+  var Text := Trim(ALine);
+  var Part := 0;
+  while True do begin
+    var Cut := Find(Text, '|', 0);
+    if Part = AIndex then begin
+      if Cut < 0 then exit Trim(Text);
+      exit Trim(Copy(Text, 0, Cut));
+    end;
+    if Cut < 0 then exit '';
+    Text := Copy(Text, Cut + 1, Length(Text));
+    Part += 1;
+  end;
+end;

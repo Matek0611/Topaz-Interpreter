@@ -61,6 +61,9 @@ function SplitOptions(AText: String): array of String;
 end;
 
 function PrettyName(AName: String): String;
+  Result := AName;
+  if Length(AName) < 2 then exit;
+  if Copy(AName, 1, Length(AName)) <> Upper(Copy(AName, 1, Length(AName))) then exit;
   Result := Upper(Copy(AName, 0, 1)) + Lower(Copy(AName, 1, Length(AName)));
 end;
 
@@ -76,6 +79,17 @@ function InspectProperty(ATarget: auto, AName: String, AAttr: auto,
   Result.ReadOnly := AAttr.ReadOnly;
   Result.Order := AAttr.Order;
   Result.TypeName := GetPropertyType(ATarget, AName);
+  var Current := GetPropertyValue(ATarget, AName);
+  if IsEnum(Current) then begin
+    Result.Editor := 'list';
+    Result.Options := [];
+    var Names := EnumNames(Current);
+    var K := 0;
+    while K < Names.Size() do begin
+      Result.Options.Add(Names[K]);
+      K += 1;
+    end;
+  end;
 end;
 
 function InspectProperties(ATarget: auto, ALanguage: String): InspectedProperties;

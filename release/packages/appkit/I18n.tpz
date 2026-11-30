@@ -1,0 +1,162 @@
+module I18n;
+
+{** Interface language of an application.
+
+  Every caption goes through T(Id, English). English text lives in the code, other languages come from
+  catalogs: "<code>.po" files in the folder given to Configure (for example pl.po), and a custom catalog can be
+  loaded from any .po or .json file. A missing or malformed translation falls back to the English text, so the
+  UI never breaks. }
+
+use Core.IO;
+use Core.OS;
+use Core.Localization;
+use Core.Text(Length, Copy, Find, Lower);
+use AppKit.Settings(GetText, SetText);
+use AppKit.Events(Publish);
+use AppKit.Log(Warn as LogWarn);
+
+var Code: String := 'en';
+var CatalogDir: String := '';
+var Catalog: Integer := -1;
+var CustomFile: String := '';
+var CustomLabel: String := '';
+
+{** Folder holding the "<code>.po" catalogs of the application's own languages. }
+function Configure(ADir: String);
+  CatalogDir := ADir;
+end;
+
+{** Replaces every occurrence of AOld with ANew. }
+function Replace(AText: String, AOld: String, ANew: String): String;
+  Result := '';
+  var Rest := AText;
+  while Rest <> '' do begin
+    var Cut := Find(Rest, AOld, 0);
+    if (Cut < 0) or (AOld = '') then begin
+      Result := Result + Rest;
+      Rest := '';
+    end else begin
+      Result := Result + Copy(Rest, 0, Cut) + ANew;
+      Rest := Copy(Rest, Cut + Length(AOld), Length(Rest));
+    end;
+  end;
+end;
+
+{** Substitutes {0}, {1}, {2} in a translated text. }
+function Fmt(AText: String, A0: String := '', A1: String := '', A2: String := ''): String;
+  Result := Replace(Replace(Replace(AText, '{0}', A0), '{1}', A1), '{2}', A2);
+end;
+
+function Release();
+  if Catalog >= 0 then Core.Localization.Release(Catalog);
+  Catalog := -1;
+end;
+
+function LoadFile(APath: String): Integer;
+  Result := -1;
+  if not Core.IO.Exists(APath) then exit;
+  var Kind := 'po';
+  if Lower(Core.IO.Extension(APath)) = '.json' then Kind := 'json';
+  Result := Core.Localization.Load(Kind, Core.IO.ReadText(APath));
+  if (Result >= 0) and (Core.Localization.Count(Result) = 0) then begin
+    Core.Localization.Release(Result);
+    Result := -1;
+  end;
+end;
+
+{** Current language code: en, custom or the code of a catalog file. }
+function Language(): String;
+  Result := Code;
+end;
+
+function CustomPath(): String;
+  Result := CustomFile;
+end;
+
+{** Display name of the loaded custom catalog (from its header), or its file name. }
+function CustomName(): String;
+  Result := CustomLabel;
+end;
+
+{** Switches the language. Raises the "language" event so every panel can rebuild its captions. }
+function SetLanguage(ACode: String): Boolean;
+  Result := True;
+  if ACode = 'en' then begin
+    Release();
+    Code := 'en';
+  end else if ACode = 'custom' then begin
+    var Loaded := LoadFile(CustomFile);
+    if Loaded < 0 then begin
+      LogWarn('Custom translation could not be loaded: ' + CustomFile);
+      exit False;
+    end;
+    Release();
+    Catalog := Loaded;
+    Code := 'custom';
+  end else begin
+    var Loaded := LoadFile(Core.IO.Join(CatalogDir, ACode + '.po'));
+    if Loaded < 0 then begin
+      LogWarn('Catalog "' + ACode + '" not found in ' + CatalogDir);
+      exit False;
+    end;
+    Release();
+    Catalog := Loaded;
+    Code := ACode;
+  end;
+  SetText('language', Code);
+  Publish('language', Code);
+end;
+
+{** Loads a custom .po or .json translation and activates it. }
+function LoadCustom(APath: String): Boolean;
+  Result := False;
+  var Loaded := LoadFile(APath);
+  if Loaded < 0 then exit;
+  Core.Localization.Release(Loaded);
+  CustomFile := APath;
+  CustomLabel := Core.IO.FileName(APath);
+  SetText('language.custom', APath);
+  Result := SetLanguage('custom');
+  if Result then begin
+    var Named := Core.Localization.Name(Catalog);
+    if Named = '' then Named := Core.Localization.Language(Catalog);
+    if Named <> '' then CustomLabel := Named;
+  end;
+end;
+
+{** Number of strings and of those still untranslated for the active catalog. }
+function CatalogSize(): Integer;
+  Result := 0;
+  if Catalog >= 0 then Result := Core.Localization.Count(Catalog);
+end;
+
+{** Picks the language saved last time, or the operating system language on the first start. }
+function Init();
+  CustomFile := GetText('language.custom', '');
+  var Saved := GetText('language', '');
+  if Saved = '' then begin
+    Saved := 'en';
+    var OsCode := Lower(Copy(Core.OS.Locale(), 0, 2));
+    if (CatalogDir <> '') and Core.IO.Exists(Core.IO.Join(CatalogDir, OsCode + '.po')) then Saved := OsCode;
+  end;
+  if Saved = 'custom' then begin
+    if not LoadCustom(CustomFile) then SetLanguage('en');
+  end else if not SetLanguage(Saved) then
+    SetLanguage('en');
+end;
+
+{** Translates an interface string. AId is namespaced (ide.file.open); ADefault is the English text. }
+function T(AId: String, ADefault: String): String;
+  Result := ADefault;
+  if Catalog < 0 then exit;
+  var Text := Core.Localization.Translate(Catalog, '', AId);
+  if (Text <> '') and Core.Localization.PlaceholdersMatch(ADefault, Text) then Result := Text;
+end;
+
+{** Plural-aware translation. English uses ASingular for 1 and APlural otherwise. }
+function TN(AId: String, ASingular: String, APlural: String, ACount: Integer): String;
+  if ACount = 1 then Result := ASingular else Result := APlural;
+  if Catalog < 0 then exit;
+  var Text := Core.Localization.Plural(Catalog, '', AId, ACount);
+  if (Text <> '') and Core.Localization.PlaceholdersMatch(ASingular, Text) then Result := Text;
+end;

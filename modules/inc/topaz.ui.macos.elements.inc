@@ -881,6 +881,12 @@ begin
   end;
 end;
 
+function CocoaColorOf(AColor: TTopazUIColor): NSColor;
+begin
+  Result := NSColor.colorWithSRGBRed_green_blue_alpha(((AColor shr 24) and $FF) / 255,
+    ((AColor shr 16) and $FF) / 255, ((AColor shr 8) and $FF) / 255, (AColor and $FF) / 255);
+end;
+
 { Images }
 
 type
@@ -1128,6 +1134,64 @@ begin
   end;
 end;
 
+{ Cursors }
+
+var
+  CocoaCursorOverridden: Boolean = False;
+
+function CocoaSystemCursor(const AName: UnicodeString): NSCursor;
+begin
+  case AName of
+    'hand', 'pointer': Result := NSCursor.pointingHandCursor;
+    'text', 'ibeam': Result := NSCursor.IBeamCursor;
+    'cross', 'crosshair', 'sizenwse', 'nwse', 'sizenesw', 'nesw': Result := NSCursor.crosshairCursor;
+    'sizewe', 'ew', 'resizeh': Result := NSCursor.resizeLeftRightCursor;
+    'sizens', 'ns', 'resizev': Result := NSCursor.resizeUpDownCursor;
+    'sizeall', 'move': Result := NSCursor.openHandCursor;
+    'no', 'forbidden': Result := NSCursor.operationNotAllowedCursor;
+    'up': Result := NSCursor.resizeUpCursor;
+  else
+    Result := NSCursor.arrowCursor;
+  end;
+end;
+
+// Applies the Cursor/CursorImage of the element under the pointer (or of its
+// nearest ancestor that has one); restores the arrow when we had overridden it.
+procedure CocoaApplyElementCursor(AWindow: PTopazUIWindow; AX, AY: Double);
+var
+  Element: PTopazUIElement;
+  Cur: NSCursor;
+begin
+  Cur := nil;
+  Element := AWindow^.HitTestElements(AX, AY);
+  while Assigned(Element) do begin
+    with Element^.Properties do
+      if (Cursor <> '') or (CursorImage <> nil) then begin
+        if CursorImage <> nil then begin
+          if CursorHandle = 0 then begin
+            Cur := NSCursor.alloc.initWithImage_hotSpot(
+              CocoaNSImage(CursorImage.Handle), NSMakePoint(CursorHotX, CursorHotY));
+            CursorHandle := PtrUInt(Cur);
+          end;
+          Cur := NSCursor(CursorHandle);
+        end else
+          Cur := CocoaSystemCursor(Cursor);
+        break;
+      end;
+    if Element^.ParentType <> eptElement then
+      break;
+    Element := Element^.ParentElement;
+  end;
+
+  if Assigned(Cur) then begin
+    Cur.set_;
+    CocoaCursorOverridden := True;
+  end else if CocoaCursorOverridden then begin
+    NSCursor.arrowCursor.set_;
+    CocoaCursorOverridden := False;
+  end;
+end;
+
 { Window geometry and invalidation }
 
 function CocoaTitlebarHeight(AWindow: NSWindow): CGFloat;
@@ -1137,15 +1201,28 @@ begin
     Result := 0;
 end;
 
+// A closed window can leave a dangling handle behind; make sure it still is a window.
+function CocoaLiveWindow(AWindow: PTopazUIWindow): NSWindow;
+begin
+  Result := nil;
+  if not Assigned(AWindow) or not AWindow^.Base.Initialized then
+    exit;
+  Result := NSWindow(AWindow^.Base.Handle);
+  if not Result.isKindOfClass(NSWindow) then begin
+    AWindow^.Base.Handle := 0;
+    Result := nil;
+  end;
+end;
+
 function WindowClientRect(AWindow: PTopazUIWindow): TTopazUIRect;
 var
   Wnd: NSWindow;
   Top: Double;
 begin
-  if not AWindow^.Base.Initialized then
+  Wnd := CocoaLiveWindow(AWindow);
+  if Wnd = nil then
     exit(TTopazUIRect.Bounds(0, 0, AWindow^.Base.Box.Width, AWindow^.Base.Box.Height));
 
-  Wnd := NSWindow(AWindow^.Base.Handle);
   Top := 0;
 
   if AWindow^.Titlebar.Visible then
@@ -1161,6 +1238,8 @@ var
   H, L, T, R, B: CGFloat;
 begin
   if not Assigned(AWindow) or not AWindow^.Base.Initialized or (pthread_main_np = 0) then
+    exit;
+  if CocoaLiveWindow(AWindow) = nil then
     exit;
 
   View := NSWindow(AWindow^.Base.Handle).contentView;
@@ -1322,26 +1401,74 @@ begin
   Result := AWindow^.RouteEvent(@Ev);
 end;
 
+// macOS virtual key codes -> Windows virtual key codes (the codes scripts see).
+const
+  COCOA_VK_TABLE: array[0..127] of Word = (
+    {0}  65, 83, 68, 70, 72, 71, 90, 88, 67, 86, 0, 66, 81, 87, 69, 82,
+    {16} 89, 84, 49, 50, 51, 52, 54, 53, 187, 57, 55, 189, 56, 48, 221, 79,
+    {32} 85, 219, 73, 80, 13, 76, 74, 222, 75, 186, 220, 188, 191, 78, 77, 190,
+    {48} 9, 32, 192, 8, 13, 27, 93, 91, 16, 20, 18, 17, 16, 18, 17, 0,
+    {64} 0, 110, 0, 106, 0, 107, 0, 144, 0, 0, 0, 111, 13, 0, 109, 0,
+    {80} 0, 187, 96, 97, 98, 99, 100, 101, 102, 103, 0, 104, 105, 0, 0, 0,
+    {96} 116, 117, 118, 114, 119, 120, 0, 122, 0, 124, 0, 0, 0, 121, 0, 123,
+    {112} 0, 0, 0, 36, 33, 46, 115, 35, 113, 34, 112, 37, 39, 40, 38, 0);
+
+function CocoaVirtualKey(AMacKeyCode: Integer): Integer;
+begin
+  if (AMacKeyCode >= 0) and (AMacKeyCode <= 127) and (COCOA_VK_TABLE[AMacKeyCode] <> 0) then
+    Result := COCOA_VK_TABLE[AMacKeyCode]
+  else
+    Result := AMacKeyCode + 1000;
+end;
+
 function CocoaRouteKey(AWindow: PTopazUIWindow; ASource: NSEvent; AType: TTopazUIEventType): Boolean;
 var
   Ev: TTopazUIEvent;
-  Chars: UnicodeString;
+  Chars, Base, KeyText: UnicodeString;
+  Printable: Boolean;
+  Letter: Integer;
 begin
   Chars := CocoaStr(ASource.characters);
+  Base := CocoaStr(ASource.charactersIgnoringModifiers);
 
-  if (Chars = #25) or (ASource.keyCode = 48) then
-    Chars := #9;
+  // Arrow/function keys arrive as private-use characters and Delete as #127;
+  // those are keys, not text, exactly like on Windows.
+  Printable := (Length(Chars) > 0) and (Ord(Chars[1]) >= 32) and (Ord(Chars[1]) <> 127) and
+    not ((Ord(Chars[1]) >= $F700) and (Ord(Chars[1]) <= $F8FF));
+
+  KeyText := '';
+  case ASource.keyCode of
+    36, 76: KeyText := #13;
+    48: KeyText := #9;
+    51: KeyText := #8;
+    53: KeyText := #27;
+  end;
+  if (KeyText = '') and Printable then
+    KeyText := Chars;
 
   Ev := TTopazUIEvent.Create(AType, AWindow);
-  Ev.KeyCode := ASource.keyCode;
-  Ev.Text := Chars;
+  Ev.KeyCode := CocoaVirtualKey(ASource.keyCode);
+  Ev.Text := KeyText;
   CocoaFillModifiers(Ev, ASource);
   Result := AWindow^.RouteEvent(@Ev);
 
-  if not Result and (AType = uieKeyDown) and (Chars <> '') and (Chars <> #9) and
-    not Ev.CtrlKey and not Ev.MetaKey then begin
+  if Result or (AType <> uieKeyDown) then
+    exit;
+
+  if Printable and not Ev.CtrlKey and not Ev.MetaKey then begin
+    Ev.&Type := uieChar;
+    Ev.Text := Chars;
+    Result := AWindow^.RouteEvent(@Ev);
+  end else if (Ev.CtrlKey or Ev.MetaKey) and not Ev.AltKey and (Length(Base) = 1) then begin
+    // Command/Control + letter -> the classic control code (Ctrl+A = 1 ...),
+    // which is what editors expect for select-all/copy/cut/paste/undo/redo.
+    Letter := Ord(LowerCase(Base)[1]);
+    if (Letter >= Ord('a')) and (Letter <= Ord('z')) then begin
+      if (Letter = Ord('z')) and Ev.ShiftKey then Letter := Ord('y');
       Ev.&Type := uieChar;
+      Ev.Text := UnicodeChar(Letter - Ord('a') + 1);
       Result := AWindow^.RouteEvent(@Ev);
+    end;
   end;
 end;
 
@@ -2817,6 +2944,12 @@ begin
             Editor.setString(UnicodeStringToNSString(AElement^.GetText));
           Editor.setEditable(Enabled);
           Editor.setSelectable(Enabled);
+          if (Style.Shape.Fill.Kind = bkSolid) and ((Style.Shape.Fill.Color and $FF) <> 0) then begin
+            Editor.setDrawsBackground(True);
+            Editor.setBackgroundColor(CocoaColorOf(Style.Shape.Fill.Color));
+          end;
+          if Length(Text.Parts) > 0 then
+            Editor.setTextColor(CocoaColorOf(Text.Parts[0].Color));
           if Length(Text.Parts) > 0 then
             Editor.setFont(CocoaFont(Text.Parts[0].Font))
           else
@@ -2829,6 +2962,12 @@ begin
 
           NSControl(View).setEnabled(Enabled);
           NSTextField(View).setPlaceholderString(UnicodeStringToNSString(Placeholder));
+          if (Style.Shape.Fill.Kind = bkSolid) and ((Style.Shape.Fill.Color and $FF) <> 0) then begin
+            NSTextField(View).setDrawsBackground(True);
+            NSTextField(View).setBackgroundColor(CocoaColorOf(Style.Shape.Fill.Color));
+          end;
+          if Length(Text.Parts) > 0 then
+            NSTextField(View).setTextColor(CocoaColorOf(Text.Parts[0].Color));
         end;
       end;
       ckCombobox: begin

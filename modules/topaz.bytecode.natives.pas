@@ -32,11 +32,22 @@ procedure RegisterStdDialogs(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdDiagnostics(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdReflection(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdText(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdFiles(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdOS(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdLanguage(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdNet(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdHTTP(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdJSON(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdLocalization(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdEncoding(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdCrypto(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdDateTime(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdStorage(AVM: TTopazVirtualMachineBase);
 
 implementation
 
 uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.NativesAPI,
-  Topaz.Parser.Common, Topaz.UI, Topaz.Dialogs, base64;
+  Topaz.Parser.Common, Topaz.UI, Topaz.Dialogs, base64, Process, DateUtils, md5, sha1, fpjson, jsonparser, fphttpclient, opensslsockets, fphttpserver, httpdefs, syncobjs, sockets, Topaz.Structure;
 
 type
   TXFuncs = array of specialize TTopazPairElement<UnicodeString, TTopazXFunctionOverloadCodePtr>;
@@ -521,7 +532,7 @@ begin
       if (Component.Fields.Elements[I].XType.Kind = okProperty) and
         Component.Fields.Elements[I].IsPublic then
         TTopazXTypeArrayData(AResult.TypData).Add(
-          TTopazXObject(VM.CreateObjectUnicode(UnicodeString(Component.Fields.Elements[I].Name))));
+          TTopazXObject(VM.CreateObjectUnicode(UnicodeString(Component.Fields.Elements[I].SourceName))));
   finally
     VM.GC.RemoveRoot(AResult);
   end;
@@ -545,10 +556,80 @@ begin
         (Component.Fields.Elements[I].XType.WithoutAlias.Kind = okEvent) and
         Component.Fields.Elements[I].IsPublic then
         TTopazXTypeArrayData(AResult.TypData).Add(
-          TTopazXObject(VM.CreateObjectUnicode(UnicodeString(Component.Fields.Elements[I].Name))));
+          TTopazXObject(VM.CreateObjectUnicode(UnicodeString(Component.Fields.Elements[I].SourceName))));
   finally
     VM.GC.RemoveRoot(AResult);
   end;
+  Result := True;
+end;
+
+function ReflectionEnumNames(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Typ: TTopazXType;
+  I: SizeInt;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Typ := AArguments[0].TargetType.WithoutAlias;
+  if not (Typ is TTopazXTypeEnum) then
+    Typ := AArguments[0].Typ.WithoutAlias;
+  AResult := TTopazXObject.New(VM, TTopazXType(VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'))));
+  VM.GC.AddRoot(AResult);
+  try
+    if Typ is TTopazXTypeEnum then
+      for I := 0 to TTopazXTypeEnum(Typ).NameCount - 1 do
+        TTopazXTypeArrayData(AResult.TypData).Add(
+          TTopazXObject(VM.CreateObjectUnicode(TTopazXTypeEnum(Typ).NameAt(I))));
+  finally
+    VM.GC.RemoveRoot(AResult);
+  end;
+  Result := True;
+end;
+
+function ReflectionEnumParse(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Typ: TTopazXType;
+  V: Int64;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Typ := AArguments[0].TargetType.WithoutAlias;
+  if not (Typ is TTopazXTypeEnum) then
+    Typ := AArguments[0].Typ.WithoutAlias;
+  Result := True;
+  if (Typ is TTopazXTypeEnum) and TTopazXTypeEnum(Typ).ValueOfName(UnicodeString(AArguments[1].Data), V) then
+    AResult := TTopazXTypeEnum(Typ).CreateObject(V)
+  else
+    AResult := AArguments[0];
+end;
+
+function ReflectionTypeDisplayName(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Typ: TTopazXType;
+  Name: UnicodeString;
+begin
+  Typ := AArguments[0].TargetType.WithoutAlias;
+  if (Typ.SourceName = '') and (AArguments[0].Typ.WithoutAlias.SourceName <> '') then
+    Typ := AArguments[0].Typ.WithoutAlias;
+  Name := Typ.SourceName;
+  if Name = '' then begin
+    Name := LowerCase(UnicodeString(Typ.Name));
+    if Name <> '' then
+      Name[1] := UpCase(Name[1]);
+  end;
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(Name));
+  Result := True;
+end;
+
+function ReflectionIsEnum(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectBoolean(
+    (AArguments[0].TargetType.WithoutAlias is TTopazXTypeEnum) or
+    (AArguments[0].Typ.WithoutAlias is TTopazXTypeEnum)));
   Result := True;
 end;
 
@@ -760,7 +841,7 @@ var
   Blocks, Item: UnicodeString;
   Parts: array of UnicodeString;
 
-  procedure Split(const AText: UnicodeString; ASeparator: WideChar; out AParts: array of UnicodeString; AMax: SizeInt);
+  procedure Split(const AText: UnicodeString; ASeparator: System.WideChar; out AParts: array of UnicodeString; AMax: SizeInt);
   var
     P, From, N: SizeInt;
   begin
@@ -811,7 +892,7 @@ begin
     end;
 end;
 
-function TextScanWordChar(AChar: WideChar): Boolean; inline;
+function TextScanWordChar(AChar: System.WideChar): Boolean; inline;
 begin
   Result := ((AChar >= '0') and (AChar <= '9')) or ((AChar >= 'A') and (AChar <= 'Z')) or
     ((AChar >= 'a') and (AChar <= 'z')) or (AChar = '_') or (AChar = '$') or (Ord(AChar) > 191);
@@ -823,7 +904,7 @@ var
   VM: TTopazXVirtualMachine;
   Line, Word: UnicodeString;
   State, I, Size, B, Found, Start, Close, Kind, Count, Delta: SizeInt;
-  C, D: WideChar;
+  C, D: System.WideChar;
   Spans: array of SizeInt;
   Cache: ^TTextScanSpec;
 
@@ -845,9 +926,9 @@ var
     Encoded: UnicodeString;
   begin
     SetLength(Encoded, Count + 1);
-    Encoded[1] := WideChar(AState);
+    Encoded[1] := System.WideChar(AState);
     for K := 0 to Count - 1 do
-      Encoded[K + 2] := WideChar(Math.Min(Spans[K], 65535));
+      Encoded[K + 2] := System.WideChar(Math.Min(Spans[K], 65535));
     AResult := TextResult(VM, Encoded);
   end;
 
@@ -1252,6 +1333,40 @@ begin
   Proto.ReturnXType := nil;
   Proto.UpdateHash;
   AddFunction('SETPROPERTYVALUE', @ReflectionSetPropertyValue);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'));
+  Proto.UpdateHash;
+  AddFunction('ENUMNAMES', @ReflectionEnumNames);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.AddParam('TEXT', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  Proto.ReturnXType := VM.BasicTypeByKind(okAuto);
+  Proto.UpdateHash;
+  AddFunction('ENUMPARSE', @ReflectionEnumParse);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := VM.BasicTypeByKind(okBoolean);
+  Proto.UpdateHash;
+  AddFunction('ISENUM', @ReflectionIsEnum);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := VM.BasicTypeByKind(okUnicodeString);
+  Proto.UpdateHash;
+  AddFunction('TYPEDISPLAYNAME', @ReflectionTypeDisplayName);
 end;
 
 procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
@@ -3425,6 +3540,20 @@ begin
   PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Center(Boolean(AArguments[1].Data^));
 end;
 
+function GUIWindow_CenterOnMonitor(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Mode: UnicodeString;
+  Index: Integer;
+begin
+  Result := True;
+  Mode := TopazLowerCase(UnicodeString(AArguments[1].Data));
+  if (Mode = 'active') or (Mode = 'activewindow') then Index := 1
+  else if (Mode = 'cursor') or (Mode = 'mouse') or (Mode = 'pointer') then Index := 2
+  else Index := 0;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.CenterOnMonitor(Index);
+end;
+
 function GUIWindow_Resize(AVM: TTopazVirtualMachineBase;
   AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
 var
@@ -4208,6 +4337,7 @@ begin
   Methods.AddMethod(Func);
 
   NativeProperty(VM, Self, 'EVENTS', TTopazXType(GUIM.Types[TopazGUIHashEvents]), @GUIWindow_GetEvents, nil);
+  NativeMethod(Self, 'CENTERONMONITOR', @GUIWindow_CenterOnMonitor, nil, ['MODE'], [VM.BasicTypeByKind(okUnicodeString)]);
   NativeMethod(Self, 'SENDNATIVEMESSAGE', @GUIWindow_SendNativeMessage,
     VM.BasicTypeByKind(okInt64),
     ['MESSAGE', 'PARAM1', 'PARAM2', 'PARAM3'],
@@ -4276,6 +4406,9 @@ var
   {$endif}
 begin
   Text := '';
+  {$ifdef Darwin}
+  Text := TopazUIGetClipboard;
+  {$endif}
   {$ifdef Windows}
   if OpenClipboard(0) then
     try
@@ -4307,6 +4440,9 @@ var
   {$endif}
 begin
   Text := TextArg(AArguments, 0);
+  {$ifdef Darwin}
+  TopazUISetClipboard(Text);
+  {$endif}
   {$ifdef Windows}
   if OpenClipboard(0) then
     try
@@ -4341,6 +4477,9 @@ begin
   {$ifdef Windows}
   Down := (GetKeyState(TTopazXTypeInteger(AArguments[0].TargetType).AsLongInteger(AArguments[0])) and $8000) <> 0;
   {$endif}
+  {$ifdef Darwin}
+  Down := TopazUIKeyDown(TTopazXTypeInteger(AArguments[0].TargetType).AsLongInteger(AArguments[0]));
+  {$endif}
   AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectBoolean(Down));
   Result := True;
 end;
@@ -4351,6 +4490,9 @@ var
   Url: UnicodeString;
 begin
   Url := TextArg(AArguments, 0);
+  {$ifdef Darwin}
+  if Url <> '' then TopazUIOpenUrl(Url);
+  {$endif}
   {$ifdef Windows}
   if Url <> '' then
     ShellExecuteW(0, 'open', PWideChar(Url), nil, nil, SW_SHOWNORMAL);
@@ -4586,8 +4728,25 @@ var
     Graphics.Setup;
   end;
 
+  procedure AddGUIEnums;
+  begin
+    VM.AddEnumType('GuiDisplay', ['Block', 'Flex', 'Grid', 'None'], [0, 1, 2, 3], TopazGUIHashModule);
+    VM.AddEnumType('GuiPosition', ['Static', 'Relative', 'Absolute'], [0, 1, 2], TopazGUIHashModule);
+    VM.AddEnumType('GuiFlexDirection', ['Row', 'RowReverse', 'Column', 'ColumnReverse'], [0, 1, 2, 3], TopazGUIHashModule);
+    VM.AddEnumType('GuiFlexWrap', ['NoWrap', 'Wrap'], [0, 1], TopazGUIHashModule);
+    VM.AddEnumType('GuiJustifyContent', ['Start', 'End', 'Center', 'SpaceBetween', 'SpaceAround', 'SpaceEvenly'], [0, 1, 2, 3, 4, 5], TopazGUIHashModule);
+    VM.AddEnumType('GuiAlignment', ['Auto', 'Start', 'End', 'Center', 'Stretch'], [0, 1, 2, 3, 4], TopazGUIHashModule);
+    VM.AddEnumType('GuiOverflow', ['Visible', 'Hidden', 'Scroll'], [0, 1, 2], TopazGUIHashModule);
+  end;
+
   procedure AddGUIControls;
   const
+    ControlNames: array[TTopazUIControlKind] of UnicodeString = (
+      'Panel', 'TextLabel', 'Button', 'CheckBox', 'RadioButton', 'TextBox',
+      'ComboBox', 'ListBox', 'Slider', 'ProgressBar', 'ToggleSwitch', 'Image',
+      'ScrollView', 'TabControl', 'Separator', 'GroupBox',
+      'ListView', 'TreeView', 'ToolBar', 'SpinEdit', 'StatusBar'
+    );
     Controls: array[TTopazUIControlKind] of UnicodeString = (
       'PANEL', 'TEXTLABEL', 'BUTTON', 'CHECKBOX', 'RADIOBUTTON', 'TEXTBOX',
       'COMBOBOX', 'LISTBOX', 'SLIDER', 'PROGRESSBAR', 'TOGGLESWITCH', 'IMAGE',
@@ -4600,6 +4759,7 @@ var
   begin
     for Kind := Low(TTopazUIControlKind) to High(TTopazUIControlKind) do begin
       Typ := TTopazXTypeGUIElement.Create(VM, Kind, Controls[Kind]);
+      Typ.SourceName := ControlNames[Kind];
       GUIM.AddType(Typ);
       Typ.Setup;
     end;
@@ -4621,6 +4781,7 @@ begin
   AddGUIContextMenu;
   AddGUIActions;
   AddGUIControls;
+  AddGUIEnums;
   AddGUIFunction('GETCLIPBOARDTEXT', @GUIGetClipboardText, [], [], VM.BasicTypeByKind(okUnicodeString));
   AddGUIFunction('SETCLIPBOARDTEXT', @GUISetClipboardText, ['TEXT'], [VM.BasicTypeByKind(okUnicodeString)], nil);
   AddGUIFunction('OPENURL', @GUIOpenUrl, ['URL'], [VM.BasicTypeByKind(okUnicodeString)], nil);
@@ -4628,6 +4789,11 @@ begin
 end;
 
 {$i inc/topaz.natives.dialogs.inc}
+{$i inc/topaz.natives.system.inc}
+{$i inc/topaz.natives.core.inc}
+{$i inc/topaz.natives.data.inc}
+{$i inc/topaz.natives.net.inc}
+{$i inc/topaz.natives.language.inc}
 
 initialization
   TopazGUIHashModule := Hash('CORE.GUI');
@@ -4646,5 +4812,10 @@ initialization
   {$endif}
 
   XMonoTimerValue := OSMonoTime;
+
+finalization
+  for LocI := 0 to High(LocCatalogs) do LocCatalogs[LocI].Free;
+  LocCatalogs := nil;
+  FreeAndNil(LangNatives);
 
 end.

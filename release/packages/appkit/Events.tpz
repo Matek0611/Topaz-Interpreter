@@ -1,0 +1,28 @@
+module Events;
+
+var Names: array of String := [];
+var Handlers: array of auto := [];
+var LastText: String := '';
+
+{** Registers a handler for a named event. The handler is a function without parameters; read LastPayload for details. }
+function Subscribe(AName: String, AHandler: auto);
+  Names.Add(AName);
+  Handlers.Add(AHandler);
+end;
+
+{** Calls every handler registered for AName. }
+function Publish(AName: String, APayload: String := '');
+  LastText := APayload;
+  var Snapshot: array of auto := [];
+  var I := 0;
+  while I < Names.Size() do begin
+    if Names[I] = AName then Snapshot.Add(Handlers[I]);
+    I += 1;
+  end;
+  for var Handler in Snapshot do Handler();
+end;
+
+{** Text passed to the event that is being delivered. }
+function LastPayload(): String;
+  Result := LastText;
+end;

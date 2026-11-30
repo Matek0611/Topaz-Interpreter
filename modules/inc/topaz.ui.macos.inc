@@ -304,6 +304,8 @@ type
     procedure mouseUp(theEvent: NSEvent); message 'mouseUp:'; override;
     procedure mouseDragged(theEvent: NSEvent); message 'mouseDragged:'; override;
     procedure rightMouseDown(theEvent: NSEvent); message 'rightMouseDown:'; override;
+    procedure rightMouseUp(theEvent: NSEvent); message 'rightMouseUp:'; override;
+    procedure rightMouseDragged(theEvent: NSEvent); message 'rightMouseDragged:'; override;
     procedure scrollWheel(theEvent: NSEvent); message 'scrollWheel:'; override;
     procedure keyDown(theEvent: NSEvent); message 'keyDown:'; override;
     procedure keyUp(theEvent: NSEvent); message 'keyUp:'; override;
@@ -483,6 +485,10 @@ begin
     WndPtr^.FlushLayout;
     CocoaPaintElements(Self, WndPtr, dirtyRect);
     CocoaSyncScrollbarOverlay(Self);
+    // A shadow is computed from the window's pixels; recompute it once the
+    // content has really been drawn (otherwise borderless popups get none).
+    if (weShadow in WndPtr^.Effects) and not window.isOpaque then
+      window.invalidateShadow;
   end;
 
   if not Assigned(WndPtr) or (WndPtr^.Border.Style = wbsPlain) or (window.styleMask and NSFullScreenWindowMask <> 0) then
@@ -522,8 +528,11 @@ var
 begin
   WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
 
-  if Assigned(WndPtr) then
+  if Assigned(WndPtr) then begin
     CocoaRouteMouse(Self, WndPtr, theEvent, uieMouseMove, 0);
+    CocoaApplyElementCursor(WndPtr, convertPoint_fromView(theEvent.locationInWindow, nil).x,
+      bounds.size.height - convertPoint_fromView(theEvent.locationInWindow, nil).y);
+  end;
 
   pt := NSMakePoint(theEvent.locationInWindow.x, bounds.size.height - theEvent.locationInWindow.y);
   wrect := frame;
@@ -591,14 +600,45 @@ begin
     inherited mouseDragged(theEvent);
 end;
 
+// Same sequence as on Windows: MouseDown(2), then MouseUp(2) followed by ContextMenu.
 procedure TTopazCocoaWindowContentView.rightMouseDown(theEvent: NSEvent);
 var
   WndPtr: PTopazUIWindow;
 begin
   WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
 
-  if not Assigned(WndPtr) or not CocoaRouteMouse(Self, WndPtr, theEvent, uieContextMenu, 2) then
+  if not Assigned(WndPtr) then begin
     inherited rightMouseDown(theEvent);
+    exit;
+  end;
+  window.makeFirstResponder(Self);
+  CocoaRouteMouse(Self, WndPtr, theEvent, uieMouseDown, 2);
+end;
+
+procedure TTopazCocoaWindowContentView.rightMouseUp(theEvent: NSEvent);
+var
+  WndPtr: PTopazUIWindow;
+begin
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if not Assigned(WndPtr) then begin
+    inherited rightMouseUp(theEvent);
+    exit;
+  end;
+  CocoaRouteMouse(Self, WndPtr, theEvent, uieMouseUp, 2);
+  CocoaRouteMouse(Self, WndPtr, theEvent, uieContextMenu, 2);
+end;
+
+procedure TTopazCocoaWindowContentView.rightMouseDragged(theEvent: NSEvent);
+var
+  WndPtr: PTopazUIWindow;
+begin
+  WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
+
+  if Assigned(WndPtr) then
+    CocoaRouteMouse(Self, WndPtr, theEvent, uieMouseMove, 2)
+  else
+    inherited rightMouseDragged(theEvent);
 end;
 
 procedure TTopazCocoaWindowContentView.scrollWheel(theEvent: NSEvent);
@@ -841,6 +881,12 @@ begin
   AWindow^.IconHandle := nil;
 end;
 
+var
+  TopazDelegateKey: Byte;
+
+procedure objc_setAssociatedObject(AObject: id; AKey: Pointer; AValue: id; APolicy: PtrUInt); cdecl;
+  external 'objc' name 'objc_setAssociatedObject';
+
 procedure RecreateWnd(constref AWnd: PTopazUIWindow); inline;
 {$define
   RecreateWnd_Window_Init_TEMPLATE := alloc.initWithContentRect_styleMask_backing_defer(
@@ -850,6 +896,7 @@ procedure RecreateWnd(constref AWnd: PTopazUIWindow); inline;
 }
 var
   WindowObject: NSWindow;
+  Delegate: TTopazCocoaWindowDelegate;
 begin
   if not Assigned(AWnd) then
     exit;
@@ -890,7 +937,13 @@ begin
     PTopazCocoaWindowMetadata(AWnd^.Base.Metadata)^.Init;
   end;
 
-  NSWindow(AWnd^.Base.Handle).setDelegate(TTopazCocoaWindowDelegate.alloc.init.autorelease);
+  // NSWindow keeps its delegate weakly. An autoreleased delegate is freed with the
+  // current event's pool, so windows created while the app is running (test
+  // forms, popups) would lose resize/close notifications. Tie it to the window.
+  Delegate := TTopazCocoaWindowDelegate.alloc.init;
+  NSWindow(AWnd^.Base.Handle).setDelegate(Delegate);
+  objc_setAssociatedObject(id(AWnd^.Base.Handle), @TopazDelegateKey, id(Delegate), 1);
+  Delegate.release;
   NSWindow(AWnd^.Base.Handle).setReleasedWhenClosed(true);
   NSWindow(AWnd^.Base.Handle).setContentView(TTopazCocoaWindowContentView.alloc.init.autorelease);
   NSWindow(AWnd^.Base.Handle).setAcceptsMouseMovedEvents(true);
@@ -933,6 +986,9 @@ begin
 
   Application := AApplication;
   Parent := AParent;
+  PPI := 96;
+  if Assigned(Application) and (Application^.PPI > 0) then
+    PPI := Application^.PPI;
 
   if Assigned(Application) then
     Insert(ASelf, Application^.Windows, Length(Application^.Windows));
@@ -1178,6 +1234,11 @@ begin
       NSMidY(parentFrame) - (childFrame.size.height / 2)
     ));
   end else NSWindow(Base.Handle).center;
+end;
+
+procedure TTopazUIWindow.CenterOnMonitor(AMode: Integer);
+begin
+  Center(False);
 end;
 
 procedure CocoaUpdatePopupCorners(AWindow: PTopazUIWindow);
@@ -1841,6 +1902,41 @@ begin
   end;
 end;
 
+var
+  CocoaSwallowedButtons: set of Byte = [];
+
+// Like a captured Win32 popup: while a menu/popup is open, a click outside the
+// popup chain only dismisses it and is not delivered to the window underneath.
+function CocoaSwallowClick(AApp: PTopazUIApplication; event: NSEvent): Boolean;
+var
+  Clicked: PTopazUIWindow;
+  Button: Byte;
+begin
+  Result := False;
+  if event = nil then exit;
+  case event.type_ of
+    NSLeftMouseDown, NSRightMouseDown, NSOtherMouseDown: begin
+      if Length(CocoaDeepestPopups(AApp)) = 0 then exit;
+      Clicked := nil;
+      if event.window <> nil then
+        Clicked := TTopazCocoaWindowHelper.GetTopazWindow(event.window);
+      if CocoaOpenPopup(Clicked) then exit;
+      Button := Byte(event.buttonNumber);
+      Include(CocoaSwallowedButtons, Button);
+      Result := True;
+    end;
+    NSLeftMouseUp, NSRightMouseUp, NSOtherMouseUp: begin
+      Button := Byte(event.buttonNumber);
+      if Button in CocoaSwallowedButtons then begin
+        Exclude(CocoaSwallowedButtons, Button);
+        Result := True;
+      end;
+    end;
+    NSLeftMouseDragged, NSRightMouseDragged, NSOtherMouseDragged:
+      Result := Byte(event.buttonNumber) in CocoaSwallowedButtons;
+  end;
+end;
+
 function CocoaDispatchNativeEvent(event: NSEvent): Boolean;
 var
   Wnd: PTopazUIWindow;
@@ -1870,6 +1966,81 @@ begin
   Result := Wnd^.Base.Handlers.Fire('nativemessage', @Ev);
 end;
 
+{ Keyboard state, clipboard and URLs for the script API }
+
+function CGEventSourceKeyState(AState: LongInt; AKey: Word): ByteBool; cdecl;
+  external 'CoreGraphics' name 'CGEventSourceKeyState';
+
+function TopazUIKeyDown(AVirtualKey: Integer): Boolean;
+
+  function Down(AMacKey: Word): Boolean;
+  begin
+    // 1 = kCGEventSourceStateCombinedSessionState
+    Result := CGEventSourceKeyState(1, AMacKey);
+  end;
+
+var
+  I: Integer;
+begin
+  case AVirtualKey of
+    16: exit(Down(56) or Down(60));
+    // Scripts use Ctrl for shortcuts; on macOS that is Command (or Control).
+    17: exit(Down(55) or Down(54) or Down(59) or Down(62));
+    18: exit(Down(58) or Down(61));
+    91, 92: exit(Down(55) or Down(54));
+  end;
+  Result := False;
+  for I := 0 to High(COCOA_VK_TABLE) do
+    if (COCOA_VK_TABLE[I] = AVirtualKey) and not (I in [52, 54..63, 76]) and Down(I) then
+      exit(True);
+end;
+
+function TopazUIGetClipboard: UnicodeString;
+var
+  Pool: NSAutoreleasePool;
+  Str: NSString;
+begin
+  Result := '';
+  Pool := NSAutoreleasePool.alloc.init;
+  try
+    Str := NSPasteboard.generalPasteboard.stringForType(NSPasteboardTypeString);
+    if Assigned(Str) then
+      Result := CocoaStr(Str);
+  finally
+    Pool.release;
+  end;
+end;
+
+procedure TopazUISetClipboard(const AText: UnicodeString);
+var
+  Pool: NSAutoreleasePool;
+  Board: NSPasteboard;
+begin
+  Pool := NSAutoreleasePool.alloc.init;
+  try
+    Board := NSPasteboard.generalPasteboard;
+    Board.clearContents;
+    Board.setString_forType(UnicodeStringToNSString(AText), NSPasteboardTypeString);
+  finally
+    Pool.release;
+  end;
+end;
+
+procedure TopazUIOpenUrl(const AUrl: UnicodeString);
+var
+  Pool: NSAutoreleasePool;
+  URL: NSURL;
+begin
+  Pool := NSAutoreleasePool.alloc.init;
+  try
+    URL := NSURL.URLWithString(UnicodeStringToNSString(AUrl));
+    if Assigned(URL) then
+      NSWorkspace.sharedWorkspace.openURL(URL);
+  finally
+    Pool.release;
+  end;
+end;
+
 procedure CocoaFlushLayouts(AApplication: PTopazUIApplication);
 var
   I: SizeInt;
@@ -1879,8 +2050,36 @@ begin
       AApplication^.Windows[I]^.FlushLayout;
 end;
 
+var
+  CocoaActivationTries: Integer = 0;
+
+// The first activation request can be dropped while the app is still launching
+// (started from a terminal, window shown before the loop). Retry for a short while.
+procedure CocoaEnsureActive(AApp: PTopazUIApplication);
+var
+  I: SizeInt;
+begin
+  if (CocoaActivationTries >= 30) or NSApp.isActive then begin
+    if NSApp.isActive then CocoaActivationTries := 30;
+    exit;
+  end;
+  Inc(CocoaActivationTries);
+  NSApp.activateIgnoringOtherApps(True);
+  NSRunningApplication.currentApplication.activateWithOptions(2);
+  for I := 0 to High(AApp^.Windows) do
+    if Assigned(AApp^.Windows[I]) and (AApp^.Windows[I]^.Base.Handle <> 0) and
+      NSWindow(AApp^.Windows[I]^.Base.Handle).isVisible and
+      (AApp^.Windows[I]^.Base.Metadata <> nil) and
+      not PTopazCocoaWindowMetadata(AApp^.Windows[I]^.Base.Metadata)^.PopupMode then begin
+      NSWindow(AApp^.Windows[I]^.Base.Handle).makeKeyAndOrderFront(nil);
+      break;
+    end;
+end;
+
 procedure TTopazUIApplication.Run;
 var
+  I: SizeInt;
+  Swallow: Boolean;
   event: NSEvent;
   Pool: NSAutoreleasePool;
 begin
@@ -1890,14 +2089,30 @@ begin
   end;
 
   Terminated := False;
+  // The manual event loop below bypasses [NSApp run], so finish the launch
+  // sequence ourselves; otherwise the app may start inactive, without a menu
+  // bar, and ignore clicks until the user switches away and back.
+  NSApp.finishLaunching;
+  NSApp.setActivationPolicy(NSApplicationActivationPolicyRegular);
+  NSApp.setMainMenu(CocoaMenuBar);
+  NSApp.activateIgnoringOtherApps(True);
+  for I := 0 to High(Windows) do
+    if Assigned(Windows[I]) and (Windows[I]^.Base.Handle <> 0) and
+      NSWindow(Windows[I]^.Base.Handle).isVisible and
+      not PTopazCocoaWindowMetadata(Windows[I]^.Base.Metadata)^.PopupMode then begin
+      NSWindow(Windows[I]^.Base.Handle).makeKeyAndOrderFront(nil);
+      break;
+    end;
   while not Terminated do begin
     Pool := NSAutoreleasePool.alloc.init;
     try
       if not GetsEvent(event, @Self) or (Length(Windows) < 1) then
         break;
 
+      Swallow := CocoaSwallowClick(@Self, event);
       CocoaTrackPopupFocus(@Self, event);
-      if not CocoaDispatchNativeEvent(event) then
+      CocoaEnsureActive(@Self);
+      if not Swallow and not CocoaDispatchNativeEvent(event) then
         NSApp.sendEvent(event);
       CocoaFlushLayouts(@Self);
       NSApp.updateWindows;
@@ -1911,6 +2126,7 @@ end;
 
 procedure TTopazUIApplication.UpdateEvents;
 var
+  Swallow: Boolean;
   event: NSEvent;
   Pool: NSAutoreleasePool;
 begin
@@ -1923,8 +2139,9 @@ begin
   Pool := NSAutoreleasePool.alloc.init;
   try
     if GetsEvent(event, @Self) then begin
+      Swallow := CocoaSwallowClick(@Self, event);
       CocoaTrackPopupFocus(@Self, event);
-      if not CocoaDispatchNativeEvent(event) then
+      if not Swallow and not CocoaDispatchNativeEvent(event) then
         NSApp.sendEvent(event);
       CocoaFlushLayouts(@Self);
       NSApp.updateWindows;

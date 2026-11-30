@@ -99,6 +99,9 @@ type of
     public var Border, Separator, Accent: Color;
     public var PopupBackground, PopupBorder, PopupHover, PopupPressed: Color;
     public var Surface, SurfaceBorder, ScrollTrack, ScrollThumb: Color;
+    {** Docking tokens used by Crystal.Docking. }
+    public var Workspace, CaptionActive, CaptionActiveText, CaptionInactive, CaptionInactiveText: Color;
+    public var TabActive, TabInactive, TabHover, TabText, TabActiveText, Sash, SashHover, DropHint, DropGuide, Rail: Color;
 
     constructor();
       Self.Kind := 'Ribbon';
@@ -125,6 +128,21 @@ type of
       Self.SurfaceBorder := $C4C4C4FF;
       Self.ScrollTrack := $DADADA60;
       Self.ScrollThumb := $808080AA;
+      Self.Workspace := $EEEEF2FF;
+      Self.CaptionActive := $2F80D1FF;
+      Self.CaptionActiveText := $FFFFFFFF;
+      Self.CaptionInactive := $CCCEDBFF;
+      Self.CaptionInactiveText := $444444FF;
+      Self.TabActive := $FFFFFFFF;
+      Self.TabInactive := $EEEEF2FF;
+      Self.TabHover := $C9DEF5FF;
+      Self.TabText := $444444FF;
+      Self.TabActiveText := $1E1E1EFF;
+      Self.Sash := $EEEEF2FF;
+      Self.SashHover := $C9DEF5FF;
+      Self.DropHint := $2F80D180;
+      Self.DropGuide := $F5F5F5F0;
+      Self.Rail := $EEEEF2FF;
     end;
 
     public method Dark();
@@ -147,6 +165,21 @@ type of
       Self.SurfaceBorder := $5A5A5AFF;
       Self.ScrollTrack := $40404060;
       Self.ScrollThumb := $A0A0A0AA;
+      Self.Workspace := $1E1E1EFF;
+      Self.CaptionActive := $4CA0F0FF;
+      Self.CaptionActiveText := $FFFFFFFF;
+      Self.CaptionInactive := $3F3F46FF;
+      Self.CaptionInactiveText := $CCCCCCFF;
+      Self.TabActive := $1E1E1EFF;
+      Self.TabInactive := $2D2D30FF;
+      Self.TabHover := $3E3E40FF;
+      Self.TabText := $D0D0D0FF;
+      Self.TabActiveText := $FFFFFFFF;
+      Self.Sash := $2D2D30FF;
+      Self.SashHover := $4A4A4AFF;
+      Self.DropHint := $4CA0F080;
+      Self.DropGuide := $3A3A3AF0;
+      Self.Rail := $2D2D30FF;
     end;
   end;
 
@@ -164,8 +197,13 @@ function RegisterThemed(AControl: auto);
   ThemedControls.Add(AControl);
 end;
 
-function ApplyTheme(AName: String);
+{** Switches between the light and dark palettes. A non-zero AAccent replaces the accent and active caption colours. }
+function ApplyTheme(AName: String, AAccent: LongInteger := 0);
   var Shared := SharedTheme();
   if AName = 'dark' then Shared.Dark() else Shared.Reset();
+  if AAccent <> 0 then begin
+    Shared.Accent := AAccent;
+    Shared.CaptionActive := AAccent;
+  end;
   for var Handler in ThemedControls do Handler();
 end;

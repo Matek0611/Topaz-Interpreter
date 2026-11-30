@@ -1,0 +1,83 @@
+use Core.Diagnostics(*);
+use Core.Reflection(*);
+use Core.Text(Upper);
+
+type of
+
+  TagInfo = attribute(property)
+    Label: String := '';
+  end;
+
+  Sizing = feature
+    use FW: Double;
+
+    @TagInfo(Label := 'sizing width')
+    property Width: Double get Self.FW set Self.FW := value;
+
+    property Doubled: Double get Self.FW * 2;
+
+    public method Describe(): String;
+      Result := 'sizing ' + String(Self.FW);
+    end;
+  end;
+
+  Tiling = feature
+    use FW: Double;
+
+    @TagInfo(Label := 'tiling width')
+    property Width: Double get Self.FW + 1 set Self.FW := value - 1;
+
+    public method Describe(): String;
+      Result := 'tiling ' + String(Self.FW);
+    end;
+
+    public method OnlyTiling(): Integer;
+      Result := 7;
+    end;
+  end;
+
+  Plain = component(Sizing)
+    private var FW: Double;
+  end;
+
+  Both = component(Sizing, Tiling)
+    private var FW: Double;
+    via Tiling.Width;
+    via Sizing.Describe;
+
+    public method Both(): String;
+      Result := via Tiling.Describe() + ' / ' + via Sizing.Describe();
+    end;
+  end;
+
+  Own = component(Sizing)
+    private var FW: Double;
+    property Width: Double get 99;
+  end;
+end;
+
+var P := Plain();
+P.Width := 4;
+AssertTrue(P.Width = 4, 'A feature property should read the component field.');
+AssertTrue(P.Doubled = 8, 'A read-only feature property should work.');
+AssertTrue(P.Describe() = 'sizing 4', 'A feature method should still work.');
+
+var B := Both();
+B.Width := 10;
+AssertTrue(B.Width = 10, 'via should select the property of the named feature.');
+AssertTrue(B.Describe() = 'sizing 9', 'via should select the method of the named feature.');
+AssertTrue(B.OnlyTiling() = 7, 'A method from the second feature should be reachable.');
+AssertTrue(B.Both() = 'tiling 9 / sizing 9', 'via expressions should call the named feature.');
+
+var O := Own();
+AssertTrue(O.Width = 99, 'A property declared by the component should win over the feature.');
+
+var Names := GetPropertyNames(B);
+var Found := False;
+var I := 0;
+while I < Names.Size() do begin
+  if (Upper(Names[I]) = 'WIDTH') and (GetPropertyAttributes(B, Names[I]).Size() = 1) then Found := True;
+  I += 1;
+end;
+AssertTrue(Found, 'Feature property attributes should be visible through reflection.');
+PrintLine('Feature property tests passed.');

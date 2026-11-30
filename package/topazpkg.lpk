@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="44">
+    <Files Count="53">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -206,6 +206,42 @@
         <Filename Value="..\modules\inc\topaz.ui.windows.scrollbars.inc"/>
         <Type Value="Include"/>
       </Item44>
+      <Item45>
+        <Filename Value="..\modules\inc\topaz.dialogs.macos.inc"/>
+        <Type Value="Include"/>
+      </Item45>
+      <Item46>
+        <Filename Value="..\modules\inc\topaz.dialogs.windows.inc"/>
+        <Type Value="Include"/>
+      </Item46>
+      <Item47>
+        <Filename Value="..\modules\inc\topaz.natives.core.inc"/>
+        <Type Value="Include"/>
+      </Item47>
+      <Item48>
+        <Filename Value="..\modules\inc\topaz.natives.data.inc"/>
+        <Type Value="Include"/>
+      </Item48>
+      <Item49>
+        <Filename Value="..\modules\inc\topaz.natives.dialogs.inc"/>
+        <Type Value="Include"/>
+      </Item49>
+      <Item50>
+        <Filename Value="..\modules\inc\topaz.natives.language.inc"/>
+        <Type Value="Include"/>
+      </Item50>
+      <Item51>
+        <Filename Value="..\modules\inc\topaz.natives.net.inc"/>
+        <Type Value="Include"/>
+      </Item51>
+      <Item52>
+        <Filename Value="..\modules\inc\topaz.natives.system.inc"/>
+        <Type Value="Include"/>
+      </Item52>
+      <Item53>
+        <Filename Value="..\modules\inc\topaz.ui.elements.inc"/>
+        <Type Value="Include"/>
+      </Item53>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

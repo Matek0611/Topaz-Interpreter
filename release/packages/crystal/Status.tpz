@@ -1,0 +1,369 @@
+module Status;
+
+use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font);
+use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower, Upper);
+use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, AttrValue, AttrHas);
+use Crystal.Attributes(Inspectable);
+
+function StatusPart(ALine: String, AIndex: Integer): String;
+  var Text := Trim(ALine);
+  var Part := 0;
+  while True do begin
+    var Cut := Find(Text, '|', 0);
+    if Part = AIndex then begin
+      if Cut < 0 then exit Trim(Text);
+      exit Trim(Copy(Text, 0, Cut));
+    end;
+    if Cut < 0 then exit '';
+    Text := Copy(Text, Cut + 1, Length(Text));
+    Part += 1;
+  end;
+end;
+
+function StatusClickAction(AName: String): auto;
+  Result := ^function();
+    PrintLine('Status bar event: ', AName);
+  end;
+end;
+
+type of
+
+  StatusBarPart = component
+    public var Kind, Text, Icon, Handler, Hint: String;
+    public var Value, Width: Double;
+    public var Visible, Far: Boolean;
+    public var OnClick: ControlEvent;
+    public var X, W: Double;
+
+    constructor New(AKind: String, AText: String);
+      Self.Kind := AKind;
+      Self.Text := AText;
+      Self.Visible := True;
+    end;
+  end;
+
+  CrystalStatusBar = component(CustomControl, Designable, ElementProps, EventSource)
+    public var Root: Panel;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
+    public var OnPartClick: ControlEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
+    private var FParts: array of StatusBarPart;
+    private var FStructure: String;
+    private var FGrip, FBorder, FDense: Boolean;
+    private var FWidth, FHeight: Double;
+    private var FHover: Integer;
+    private var FLast: StatusBarPart;
+    private var FTheme: RibbonTheme;
+    private var FFont: Font;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
+      Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21,
+      Description := #['default': 'en', 'en': 'Height of the control in pixels.', 'pl': 'Wysokość kontrolki w pikselach.'])
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22,
+      Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23,
+      Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+      Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.FBorder := True;
+      Self.FHover := -1;
+      Self.FWidth := 480;
+      Self.FHeight := 28;
+      Self.FFont.Size := 12;
+      Self.Root.Update(#['Width': 480, 'Height': 28, 'FlexShrink': 0, 'CustomPaint': True]);
+      Self.Initialize();
+      Self.WireEvents();
+      Self.WireClick();
+      Self.SetDesignRules('bottom', False, True, False);
+      Self.Structure := 'Ready | text' + FromCharCode(10) + 'Ln 1, Col 1 | text | | far' + FromCharCode(10) + '100% | link | OnZoom | far';
+    end;
+
+    property Parts: array of StatusBarPart get Self.FParts;
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+    property LastPart: StatusBarPart get Self.FLast;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Compact', 'pl': 'Kompaktowy'], Order := 1,
+      Description := #['default': 'en', 'en': 'Uses a lower bar and smaller text.', 'pl': 'Używa niższego paska i mniejszego tekstu.'])
+    property Dense: Boolean get Self.FDense set begin Self.FDense := value; Self.Root.Update(#['Height': Self.BarHeight()]); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show border', 'pl': 'Pokaż obramowanie'], Order := 2,
+      Description := #['default': 'en', 'en': 'Draws a thin line along the top edge.', 'pl': 'Rysuje cienką linię wzdłuż górnej krawędzi.'])
+    property ShowBorder: Boolean get Self.FBorder set begin Self.FBorder := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Size grip', 'pl': 'Uchwyt rozmiaru'], Order := 3,
+      Description := #['default': 'en', 'en': 'Draws a resize grip in the right corner.', 'pl': 'Rysuje uchwyt zmiany rozmiaru w prawym rogu.'])
+    property SizeGrip: Boolean get Self.FGrip set begin Self.FGrip := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Dock', 'pl': 'Dokowanie'], Editor := 'list',
+      Options := 'none|top|bottom', Order := 4,
+      Description := #['default': 'en', 'en': 'Keeps the status bar attached to an edge of the form.', 'pl': 'Utrzymuje pasek stanu przy krawędzi formularza.'])
+    property Dock: String get Self.DockName() set Self.SetDock(value);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Order := 5,
+      Description := #['default': 'en', 'en': 'Text of the first section.', 'pl': 'Tekst pierwszej sekcji.'])
+    property Text: String get Self.FirstText() set Self.SetFirstText(value);
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Sections', 'pl': 'Sekcje'], Editor := 'multiline', Order := 6,
+      Description := #['default': 'en', 'en': 'One section per line: Text | kind | handler | attributes. Kinds: text, link, progress, separator. Attributes: far, icon=, hint=, width=, value=, hidden.',
+        'pl': 'Jedna sekcja w wierszu: Tekst | rodzaj | procedura | atrybuty. Rodzaje: text, link, progress, separator. Atrybuty: far, icon=, hint=, width=, value=, hidden.'])
+    property Structure: String get Self.FStructure set Self.SetStructure(value);
+
+    private method DockName(): String;
+      Result := Self.RuleDock();
+      if Result = '' then Result := 'none';
+    end;
+
+    private method SetDock(AValue: String);
+      var Name := AValue;
+      if AValue = 'none' then Name := '';
+      Self.SetDesignRules(Name, False, Name = '', False);
+    end;
+
+    private method BarHeight(): Double;
+      Result := 28;
+      if Self.FDense then Result := 22;
+    end;
+
+    private method FirstText(): String;
+      Result := '';
+      if Self.FParts.Size() > 0 then Result := Self.FParts[0].Text;
+    end;
+
+    private method SetFirstText(AValue: String);
+      if Self.FParts.Size() = 0 then Self.AddPart('text', AValue)
+      else Self.FParts[0].Text := AValue;
+      Self.Invalidate();
+    end;
+
+    public method AddPart(AKind: String, AText: String): StatusBarPart;
+      Result := StatusBarPart.New(AKind, AText);
+      Self.FParts.Add(Result);
+      Self.Invalidate();
+    end;
+
+    public method AddText(AText: String): StatusBarPart;
+      Result := Self.AddPart('text', AText);
+    end;
+
+    public method AddLink(AText: String): StatusBarPart;
+      Result := Self.AddPart('link', AText);
+    end;
+
+    public method AddProgress(AValue: Double): StatusBarPart;
+      Result := Self.AddPart('progress', '');
+      Result.Value := AValue;
+    end;
+
+    public method AddSeparator(): StatusBarPart;
+      Result := Self.AddPart('separator', '');
+    end;
+
+    public method Clear();
+      Self.FParts := [];
+      Self.Invalidate();
+    end;
+
+    private method SetStructure(AText: String);
+      Self.FStructure := AText;
+      Self.FParts := [];
+      for var Line in SplitLines(AText) do begin
+        if Trim(Line) <> '' then begin
+          var Kind := Lower(StatusPart(Line, 1));
+          if Kind = '' then Kind := 'text';
+          var Attrs := StatusPart(Line, 3);
+          if not AttrHas(Attrs, 'hidden') then begin
+            var Part := Self.AddPart(Kind, StatusPart(Line, 0));
+            Part.Handler := StatusPart(Line, 2);
+            if Part.Handler <> '' then Part.OnClick := StatusClickAction(Part.Handler);
+            Part.Far := AttrHas(Attrs, 'far');
+            Part.Icon := AttrValue(Attrs, 'icon');
+            Part.Hint := AttrValue(Attrs, 'hint');
+            if AttrValue(Attrs, 'width') <> '' then Part.Width := Double(AttrValue(Attrs, 'width'));
+            if AttrValue(Attrs, 'value') <> '' then Part.Value := Double(AttrValue(Attrs, 'value'));
+          end;
+        end;
+      end;
+      Self.Invalidate();
+    end;
+
+    public method CodeFor(AName: String): String;
+      var NL := FromCharCode(10);
+      var Q := FromCharCode(39);
+      var Stubs: array of String := [];
+      var Body := AName + '.Clear();' + NL;
+      var N := 0;
+      for var Line in SplitLines(Self.FStructure) do begin
+        if Trim(Line) <> '' then begin
+          var Attrs := StatusPart(Line, 3);
+          if not AttrHas(Attrs, 'hidden') then begin
+            N += 1;
+            var Kind := Lower(StatusPart(Line, 1));
+            if Kind = '' then Kind := 'text';
+            var Var1 := AName + '_Part' + String(N);
+            Body := Body + 'var ' + Var1 + ' := ' + AName + '.AddPart(' + Q + Kind + Q + ', ' + Q + StatusPart(Line, 0) + Q + ');' + NL;
+            var Handler := StatusPart(Line, 2);
+            if Handler <> '' then begin
+              Body := Body + Var1 + '.OnClick := ' + Handler + ';' + NL;
+              var Known := False;
+              for var Stub in Stubs do
+                if Stub = Handler then Known := True;
+              if not Known then Stubs.Add(Handler);
+            end;
+            if AttrHas(Attrs, 'far') then Body := Body + Var1 + '.Far := True;' + NL;
+            if AttrValue(Attrs, 'icon') <> '' then Body := Body + Var1 + '.Icon := ' + Q + AttrValue(Attrs, 'icon') + Q + ';' + NL;
+            if AttrValue(Attrs, 'width') <> '' then Body := Body + Var1 + '.Width := ' + AttrValue(Attrs, 'width') + ';' + NL;
+            if AttrValue(Attrs, 'value') <> '' then Body := Body + Var1 + '.Value := ' + AttrValue(Attrs, 'value') + ';' + NL;
+          end;
+        end;
+      end;
+      Result := '';
+      for var Stub in Stubs do
+        Result := Result + 'function ' + Stub + '();' + NL + '  // TODO: handle the status bar command' + NL + 'end;' + NL + NL;
+      Result := Result + Body;
+    end;
+
+    private method Measure(ACanvas: Canvas, APart: StatusBarPart): Double;
+      if APart.Width > 0 then exit APart.Width;
+      if APart.Kind = 'separator' then exit 13;
+      if APart.Kind = 'progress' then exit 120;
+      var Size := ACanvas.MeasureTextSize(APart.Text, Self.FFont);
+      Result := Size[0] + 20;
+      if APart.Icon <> '' then Result += 20;
+    end;
+
+    private method LayoutParts(ACanvas: Canvas);
+      var X := 4.0;
+      var FarX := Self.FWidth - 4;
+      if Self.FGrip then FarX -= 16;
+      var Near: array of StatusBarPart := [];
+      var Far: array of StatusBarPart := [];
+      var I := 0;
+      while I < Self.FParts.Size() do begin
+        var Part := Self.FParts[I];
+        Part.W := Self.Measure(ACanvas, Part);
+        if Part.Far then Far.Add(Part) else Near.Add(Part);
+        I += 1;
+      end;
+      I := 0;
+      while I < Near.Size() do begin
+        Near[I].X := X;
+        X += Near[I].W;
+        I += 1;
+      end;
+      I := Far.Size() - 1;
+      while I >= 0 do begin
+        FarX -= Far[I].W;
+        Far[I].X := FarX;
+        I -= 1;
+      end;
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      Self.FWidth := W;
+      Self.FHeight := H;
+      Self.LayoutParts(ACanvas);
+      ACanvas.FillRect(0, 0, W, H, Self.FTheme.Background);
+      if Self.FBorder then ACanvas.DrawLine(0, 0.5, W, 0.5, Self.FTheme.SurfaceBorder, 1);
+      var I := 0;
+      while I < Self.FParts.Size() do begin
+        var Part := Self.FParts[I];
+        if Part.Visible then begin
+          if Part.Kind = 'separator' then
+            ACanvas.DrawLine(Part.X + Part.W / 2, 6, Part.X + Part.W / 2, H - 6, Self.FTheme.SurfaceBorder, 1)
+          else if Part.Kind = 'progress' then begin
+            var Track := Part.W - 16;
+            ACanvas.FillRect(Part.X + 8, H / 2 - 2, Track, 4, Self.FTheme.SurfaceBorder, 2);
+            var Done := Part.Value;
+            if Done < 0 then Done := 0;
+            if Done > 100 then Done := 100;
+            ACanvas.FillRect(Part.X + 8, H / 2 - 2, Track * Done / 100, 4, Self.FTheme.Accent, 2);
+          end else begin
+            var Clickable := (Part.Kind = 'link') or (Part.Handler <> '');
+            if Clickable and (I = Self.FHover) then ACanvas.FillRect(Part.X, 2, Part.W, H - 4, Self.FTheme.Hover, 4);
+            var TextX := Part.X + 10;
+            if Part.Icon <> '' then begin
+              ACanvas.DrawText(Part.Icon, Part.X + 6, 0, 16, H, Self.FTheme.SecondaryText, 12, 'center', 'center');
+              TextX += 20;
+            end;
+            var Ink := Self.FTheme.SecondaryText;
+            if Part.Kind = 'link' then Ink := Self.FTheme.Accent
+            else if Clickable then Ink := Self.FTheme.Text;
+            ACanvas.DrawText(Part.Text, TextX, 0, Part.W - (TextX - Part.X) - 6, H, Ink, 12, 'start', 'center');
+          end;
+        end;
+        I += 1;
+      end;
+      if Self.FGrip then begin
+        var K := 0;
+        while K < 3 do begin
+          ACanvas.DrawLine(W - 4 - K * 4, H - 3, W - 3, H - 4 - K * 4, Self.FTheme.SecondaryText, 1);
+          K += 1;
+        end;
+      end;
+    end;
+
+    private method PartAt(X: Integer): Integer;
+      Result := -1;
+      var I := 0;
+      while I < Self.FParts.Size() do begin
+        var Part := Self.FParts[I];
+        if Part.Visible and (X >= Part.X) and (X < Part.X + Part.W) and (Part.Kind <> 'separator') and (Part.Kind <> 'progress') then exit I;
+        I += 1;
+      end;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      var Index := Self.PartAt(X);
+      if Index <> Self.FHover then begin
+        Self.FHover := Index;
+        Self.Invalidate();
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHover := -1;
+      Self.Invalidate();
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      var Index := Self.PartAt(X);
+      if Index < 0 then exit;
+      var Part := Self.FParts[Index];
+      if (Part.Kind <> 'link') and (Part.Handler = '') then exit;
+      Self.FLast := Part;
+      if Part.OnClick then Part.OnClick();
+      if Self.OnPartClick then Self.OnPartClick();
+    end;
+
+    public method Resize((Width, Height): Integer);
+      Self.FWidth := Width;
+      Self.FHeight := Height;
+    end;
+  end;
+
+end;

@@ -56,6 +56,8 @@ type
     function StmtType: TTopazStatement;
     function StmtExpression(const ASemicolon: Boolean = True): TTopazStatement;
     function StmtProperty: TTopazStatement;
+    function StmtExtension: TTopazStatement;
+    function IsExtensionStart: Boolean;
     function StmtIf: TTopazStatement;
     function StmtFor: TTopazStatement;
     function StmtRepeat: TTopazStatement;
@@ -256,6 +258,7 @@ type
     DATAEX_STORE_SELF_ARG = 1;
   private
     FNames: TTopazXEmitterNames;
+    FViaFeatures: array of UInt32;
     FStoredStrings: array of PTopazSourceString;
     FAttributeTemplates: array of TObject;
     FModuleLocalsStacks: TTopazXEmitterLocalsStackSnapshots;
@@ -371,6 +374,10 @@ type
     procedure AnalyzeRecordUnionDeclStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     function PreImportTypes(const APart: TTopazXUsePartDescriptor; AModuleID: UInt32): Boolean;
+    procedure AnalyzeEnumDeclStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
+    procedure AnalyzeExtensionDeclStatement(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState);
     procedure AnalyzeFeatureDeclStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     procedure AnalyzeComponentDeclStatement(const AStmt: TTopazStatement;
@@ -388,6 +395,8 @@ type
       AModuleID: UInt32 = 0);
     procedure ExecuteUse(AUseID, AModuleID: UInt32; AImportScope: TObject);
     function GetName(AHash: UInt32): TTopazSourceString; inline;
+    function AddViaFeature(AHash: UInt32): UInt16;
+    function ViaFeatureHash(AIndex: UInt16): UInt32;
 
     property VM: TTopazVirtualMachineBase read FVM;
     property Names: TTopazXEmitterNames read FNames;
@@ -880,6 +889,9 @@ begin
   StartPos := FCurrent.StartPos;
 
   try
+    if IsExtensionStart then
+      Result := StmtExtension
+    else
     case FCurrent.Kind of
       stkSemicolon, stkBreakpoint:
         Next; // ignore extra semicolons
@@ -1226,8 +1238,9 @@ begin
           TTopazFuncDeclStatement(Result).Prototype.Flags + [fpfMethod];
     end;
 
-    if (FTyp = stkOperator) and not (Name.Kind in TopazSourceTokenHintDirectives) then
-      raise ETopazSyntaxError.Create(Name.StartPos, Name.EndPos, secIllegalExpression, [])
+    if FTyp = stkOperator then
+      TTopazFuncDeclStatement(Result).Prototype.Flags :=
+        TTopazFuncDeclStatement(Result).Prototype.Flags + [fpfOperator]
     else if IsBuiltInType(Name.Term) then
       raise ETopazSyntaxError.Create(Name.StartPos, Name.EndPos, secReservedName, [Name.Term]);
 
@@ -1634,7 +1647,7 @@ function TTopazXParser.StmtType: TTopazStatement;
 
   function AnalyzeFeature(AName: TTopazSourceToken): TTopazStatement;
   var
-    FUFields, FMethods: TTopazStatements;
+    FUFields, FMethods, FProps: TTopazStatements;
     Stmt: TTopazStatement = nil;
 
     procedure CheckUseForDuplicates(AStmt: TTopazStatement);
@@ -1666,7 +1679,7 @@ function TTopazXParser.StmtType: TTopazStatement;
     var
       Func: TTopazFuncDeclStatement absolute AStmt;
     begin
-      CheckMethodForDuplicates(Func, FUFields, FMethods, nil);
+      CheckMethodForDuplicates(Func, FUFields, FMethods, FProps);
 
       if (Func.Prototype.Flags * [fpfConstructor, fpfDestructor, fpfOperator, fpfExternal] <> [])
         or not (fpfMethod in Func.Prototype.Flags) then
@@ -1681,9 +1694,12 @@ function TTopazXParser.StmtType: TTopazStatement;
       case AStmt.Kind of
         skVarConstDecl:
           FUFields.Add(AStmt);
-        skPack:
+        skPack: begin
           for i := 0 to Pack.Statements.Count - 1 do
             AddUsedField(Pack.Statements[i]);
+          Pack.Statements.SetArray(nil);
+          Pack.Free;
+        end;
       end;
     end;
 
@@ -1696,6 +1712,7 @@ function TTopazXParser.StmtType: TTopazStatement;
 
     FUFields := TTopazStatements.Create();
     FMethods := TTopazStatements.Create();
+    FProps := TTopazStatements.Create();
     try
       while not Match([stkEnd, stkEOF]) do begin
         Stmt := nil;
@@ -1710,20 +1727,28 @@ function TTopazXParser.StmtType: TTopazStatement;
           else if Assigned(FLastAttributes) then
             FreeAndNil(FLastAttributes);
 
-          if Match([stkPublic, stkPrivate]) then
-            Section := specialize IfThen<TTopazFunctionPrototypeFlag>(FPrevious.Kind = stkPrivate, fpfPrivate, fpfPublic)
-          else
-            Section := fpfPublic;
+          if Match([stkProperty]) then begin
+            Stmt := StmtProperty();
+            if TTopazPropertyDeclStatement(Stmt).Params.Count > 0 then
+              raise ETopazSyntaxError.Create(Stmt.StartPos, Stmt.EndPos, secInvalidMethodDeclaration, []);
+            CheckStmtForDuplicates(TTopazPropertyDeclStatement(Stmt).Name, FUFields, FMethods, FProps);
+            FProps.Add(Stmt);
+          end else begin
+            if Match([stkPublic, stkPrivate]) then
+              Section := specialize IfThen<TTopazFunctionPrototypeFlag>(FPrevious.Kind = stkPrivate, fpfPrivate, fpfPublic)
+            else
+              Section := fpfPublic;
 
-          if not Match([stkFunction, stkMethod, stkGenerator]) then
-            raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos,
-              secExpected, ['use/function/method/generator']);
+            if not Match([stkFunction, stkMethod, stkGenerator]) then
+              raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos,
+                secExpected, ['use/property/function/method/generator']);
 
-          Stmt := StmtFunc();
-          TTopazFuncDeclStatement(Stmt).Prototype.Flags :=
-            TTopazFuncDeclStatement(Stmt).Prototype.Flags + [fpfMethod, Section];
-          CheckMethod(Stmt);
-          FMethods.Add(Stmt);
+            Stmt := StmtFunc();
+            TTopazFuncDeclStatement(Stmt).Prototype.Flags :=
+              TTopazFuncDeclStatement(Stmt).Prototype.Flags + [fpfMethod, Section];
+            CheckMethod(Stmt);
+            FMethods.Add(Stmt);
+          end;
         end;
       end;
 
@@ -1734,11 +1759,12 @@ function TTopazXParser.StmtType: TTopazStatement;
 
       FUFields.Free;
       FMethods.Free;
+      FProps.Free;
 
       raise;
     end;
 
-    Result := TTopazFeatureDeclStatement.Create(AName, FUFields, FMethods);
+    Result := TTopazFeatureDeclStatement.Create(AName, FUFields, FMethods, FProps);
   end;
 
   function AnalyzeComponent(AName: TTopazSourceToken): TTopazStatement;
@@ -1751,6 +1777,7 @@ function TTopazXParser.StmtType: TTopazStatement;
     CInit, CDone: TTopazStatement;
     Stmt, Dummy: TTopazStatement;
     IsPublic: Boolean;
+    ViaFeatures, ViaMembers: array of TTopazSourceToken;
 
     procedure CheckProperty; inline;
     var
@@ -1799,8 +1826,7 @@ function TTopazXParser.StmtType: TTopazStatement;
       Method: TTopazFuncDeclStatement absolute Stmt;
     begin
       Method.IsPublic := IsPublic;
-      if not (fpfOperator in Method.Prototype.Flags) then
-        Method.Prototype.Flags := Method.Prototype.Flags + [fpfMethod];
+      Method.Prototype.Flags := Method.Prototype.Flags + [fpfMethod];
       if IsPublic then
         Method.Prototype.Flags := Method.Prototype.Flags + [fpfPublic]
       else
@@ -1813,7 +1839,8 @@ function TTopazXParser.StmtType: TTopazStatement;
          ([fpfAsync, fpfGenerator] * Method.Prototype.Flags <> []) then
         raise ETopazSyntaxError.Create(Method.StartPos, Method.EndPos, secInvalidMethodDeclaration, []);
 
-      CheckMethodForDuplicates(Method, Fields, Methods, Properties);
+      if not (fpfOperator in Method.Prototype.Flags) then
+        CheckMethodForDuplicates(Method, Fields, Methods, Properties);
 
       if Method.Name.Term = '' then begin
         if ((fpfConstructor in Method.Prototype.Flags) and Assigned(CInit))
@@ -1863,6 +1890,28 @@ function TTopazXParser.StmtType: TTopazStatement;
 
       while not Match([stkEnd, stkEOF]) do begin
         Stmt := nil;
+
+        if Check(stkVia) then begin
+          Next;
+          if not Match([stkIdentifier]) then
+            raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secCustom,
+              ['"via" must be followed by a feature name, found "' + FCurrent.Term + '".']);
+          SetLength(ViaFeatures, Length(ViaFeatures) + 1);
+          ViaFeatures[High(ViaFeatures)] := FPrevious;
+          if not Match([stkDot]) then
+            raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secCustom,
+              ['"via Feature.Member;" expects a dot, found "' + FCurrent.Term + '".']);
+          if not Match([stkIdentifier]) then
+            raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secCustom,
+              ['"via Feature.Member;" expects a member name, found "' + FCurrent.Term + '".']);
+          SetLength(ViaMembers, Length(ViaMembers) + 1);
+          ViaMembers[High(ViaMembers)] := FPrevious;
+          if not Match([stkSemicolon]) then
+            raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secCustom,
+              ['"via Feature.Member;" expects a semicolon, found "' + FCurrent.Term + '".']);
+          Continue;
+        end;
+
         ProcessAttributes(Dummy, True);
 
         if Match([stkProperty]) then begin
@@ -1943,7 +1992,44 @@ function TTopazXParser.StmtType: TTopazStatement;
     end;
 
     Result := TTopazComponentDeclStatement.Create(AName, Features, Fields, Methods, Properties, CInit, CDone);
+    TTopazComponentDeclStatement(Result).ViaFeatures := ViaFeatures;
+    TTopazComponentDeclStatement(Result).ViaMembers := ViaMembers;
     Result.Attributes := CompAttributes;
+  end;
+
+  function AnalyzeEnum(AName: TTopazSourceToken): TTopazStatement;
+  var
+    Stmt: TTopazEnumDeclStatement;
+    Next64: Int64;
+    Negative: Boolean;
+  begin
+    Result := nil;
+    Next;
+    Expect(stkRoundLeft);
+    Stmt := TTopazEnumDeclStatement.Create(AName);
+    try
+      Next64 := 0;
+      repeat
+        Expect(stkIdentifier);
+        SetLength(Stmt.Names, Length(Stmt.Names) + 1);
+        Stmt.Names[High(Stmt.Names)] := FPrevious;
+        if Match([stkAssign]) then begin
+          Negative := Match([stkMinus]);
+          Expect(stkInteger);
+          Next64 := StrToInt64Def(String(FPrevious.Term), 0);
+          if Negative then Next64 := -Next64;
+        end;
+        SetLength(Stmt.Values, Length(Stmt.Values) + 1);
+        Stmt.Values[High(Stmt.Values)] := Next64;
+        Inc(Next64);
+      until not Match([stkComma]);
+      Expect(stkRoundRight);
+      Expect(stkSemicolon);
+    except
+      Stmt.Free;
+      raise;
+    end;
+    Result := Stmt;
   end;
 
   function AnalyzeType: TTopazStatement;
@@ -1967,6 +2053,9 @@ function TTopazXParser.StmtType: TTopazStatement;
     if Assigned(FLastAttributes) and not (FCurrent.Kind in [stkRecord, stkUnion, stkComponent]) then
       raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secInvalidTypeDeclaration, []);
 
+    if (FCurrent.Kind = stkIdentifier) and (TopazUpperCase(FCurrent.Term) = 'ENUM') then
+      Result := AnalyzeEnum(Name)
+    else
     case FCurrent.Kind of
       stkRecord, stkUnion:
         Result := AnalyzeRecordUnion(Name);
@@ -2030,6 +2119,44 @@ begin
     FreeAndNil(Result);
 
   Expect(stkSemicolon);
+end;
+
+function TTopazXParser.IsExtensionStart: Boolean;
+var
+  Peek: TTopazSourceLexer;
+  T1, T2, T3: TTopazSourceToken;
+begin
+  Result := False;
+  if (FCurrent.Kind <> stkIdentifier) or (TopazUpperCase(FCurrent.Term) <> 'EXTENSION') then
+    exit;
+
+  Peek := FLexer.Clone;
+  try
+    T1 := Peek.NextToken;
+    T2 := Peek.NextToken;
+    T3 := Peek.NextToken;
+    Result := (T1.Kind = stkIdentifier) and (T2.Kind = stkDot) and (T3.Kind in [stkMethod, stkFunction]);
+  finally
+    Peek.Free;
+  end;
+end;
+
+function TTopazXParser.StmtExtension: TTopazStatement;
+var
+  TypeName: TTopazSourceToken;
+  Method: TTopazStatement;
+begin
+  Result := nil;
+  Next;
+  Expect(stkIdentifier);
+  TypeName := FPrevious;
+  Expect(stkDot);
+  if not Match([stkMethod, stkFunction]) then
+    raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos, secCustom, ['Expected "method" after "extension Type.".']);
+  Method := StmtFunc();
+  TTopazFuncDeclStatement(Method).Prototype.Flags :=
+    TTopazFuncDeclStatement(Method).Prototype.Flags + [fpfMethod, fpfPublic];
+  Result := TTopazExtensionDeclStatement.Create(TypeName, Method);
 end;
 
 function TTopazXParser.StmtProperty: TTopazStatement;
@@ -3586,8 +3713,12 @@ begin
         EndFunction;
       end;
     end;
-    skFeatureDecl:
+    skExtensionDecl:
+      Resolve(TTopazExtensionDeclStatement(AStmt).Method, AThread);
+    skFeatureDecl: begin
       Resolve(TTopazFeatureDeclStatement(AStmt).Methods, AThread);
+      Resolve(TTopazFeatureDeclStatement(AStmt).Properties, AThread);
+    end;
     skComponentDecl: begin
       Resolve(TTopazComponentDeclStatement(AStmt).Methods, AThread);
       Resolve(TTopazComponentDeclStatement(AStmt).Properties, AThread);
@@ -5247,7 +5378,11 @@ begin
       VirtualCodeEx.Reset;
       if TTopazRetrieveExpression(Expr).Element.Kind = ekSelf then
         VirtualCodeEx.Instruction := viSelfMemb
-      else
+      else if TTopazRetrieveExpression(Expr).Element.Kind = ekVia then begin
+        VirtualCodeEx.Instruction := viViaMemb;
+        VirtualCodeEx.Metadata := AddViaFeature(Hash(TopazUpperCase(
+          TTopazViaExpression(TTopazRetrieveExpression(Expr).Element).Identifier.Term)));
+      end else
         VirtualCodeEx.Instruction := viMemb;
       VirtualCodeEx.Destination := GetAvailableRegistry(Expr, AState);
       VirtualCodeEx.Modes[msDestination] := rmRegister;
@@ -5296,7 +5431,11 @@ begin
 
     if TTopazRetrieveExpression(AExpr).Element.Kind = ekSelf then
       Instruction := viSelfMemb
-    else
+    else if TTopazRetrieveExpression(AExpr).Element.Kind = ekVia then begin
+      Instruction := viViaMemb;
+      Metadata := AddViaFeature(Hash(TopazUpperCase(
+        TTopazViaExpression(TTopazRetrieveExpression(AExpr).Element).Identifier.Term)));
+    end else
       Instruction := viMemb;
 
     StoredAsArgument := AState.IsStoredAsArgument;
@@ -7371,6 +7510,7 @@ begin
   Name := TopazUpperCase(S.Name.Term);
   HandleDuplicatedTypes(S, Hash(Name), AState.ModuleID, Name);
   AttributeType := TTopazXTypeAttribute.Create;
+  AttributeType.SourceName := S.Name.Term;
   try
     AttributeType.CustomName := Name;
     AttributeType.Targets := S.Targets;
@@ -7514,6 +7654,61 @@ begin
   FVM.AddRecordType(Name, S.IsUnion, Fields, InitC, FinalC, AState.ModuleID);
 end;
 
+procedure TTopazXEmitter.AnalyzeEnumDeclStatement(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState);
+var
+  S: TTopazEnumDeclStatement absolute AStmt;
+  EnumNames: array of UnicodeString;
+  I: SizeInt;
+begin
+  SetLength(EnumNames, Length(S.Names));
+  for I := Low(S.Names) to High(S.Names) do
+    EnumNames[I] := S.Names[I].Term;
+  HandleDuplicatedTypes(S, Hash(TopazUpperCase(S.Name.Term)), AState.ModuleID, TopazUpperCase(S.Name.Term));
+  if not FVM.AddEnumType(S.Name.Term, EnumNames, S.Values, AState.ModuleID) then
+    raise ETopazSyntaxError.Create(S.StartPos, S.EndPos, secInvalidTypeDeclaration, []);
+end;
+
+procedure TTopazXEmitter.AnalyzeExtensionDeclStatement(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState);
+var
+  S: TTopazExtensionDeclStatement absolute AStmt;
+  MethodDecl: TTopazFuncDeclStatement;
+  Typ: TTopazXType;
+  Overload: TTopazXFunctionOverload;
+  Func: TTopazXFunction;
+  Existing, Fresh: TTopazXStaticObject;
+  NameHash: UInt32;
+begin
+  if TopazUpperCase(S.TypeName.Term) = 'STRING' then
+    Typ := TTopazXType(FVM.GetType(AState.ModuleID, Hash('UNICODESTRING')))
+  else
+    Typ := TTopazXType(FVM.GetType(AState.ModuleID, Hash(TopazUpperCase(S.TypeName.Term))));
+  if not Assigned(Typ) then
+    raise ETopazSyntaxError.Create(S.TypeName.StartPos, S.TypeName.EndPos, secIdentifierNotFound, [S.TypeName.Term]);
+
+  MethodDecl := TTopazFuncDeclStatement(S.Method);
+  NameHash := Hash(TopazUpperCase(MethodDecl.Name.Term));
+  Overload := TTopazXFunctionOverload(CompileFunction(MethodDecl, AState.ModuleID));
+  try
+    if Typ.Extensions.FindOnly(NameHash, Existing) then begin
+      TTopazXFunctionOverloads(Existing.Data).Add(Overload);
+      Overload := nil;
+    end else begin
+      Func := TTopazXFunction.Create('$EXT.' + TopazUpperCase(S.TypeName.Term) + '.' + MethodDecl.Name.Term);
+      TTopazXVirtualMachine(FVM).Modules[AState.ModuleID].AddVariable(Func);
+      Func.Overloads.Add(Overload);
+      Overload := nil;
+      Fresh := TTopazXStaticObject(TTopazXTypeFunctionOverloads(
+        FVM.GetGlobalType(TopazInbuiltBasicHashes[okFunctionOverloads])).CreateObject(Func.Overloads));
+      Typ.Extensions.Add(NameHash, Fresh);
+    end;
+  finally
+    if Assigned(Overload) then
+      Overload.Free;
+  end;
+end;
+
 procedure TTopazXEmitter.AnalyzeFeatureDeclStatement(
   const AStmt: TTopazStatement; var AState: TTopazXEmitterState);
 var
@@ -7526,6 +7721,35 @@ var
   Overload: TTopazXFunctionOverload;
   I: SizeInt;
   Name: TTopazSourceString;
+  PropertyDecl: TTopazPropertyDeclStatement;
+  Getter, Setter: TTopazXFunctionOverload;
+  Metadata: TTopazXDetailedAtom;
+
+  procedure AttachFeatureAttributes(AAttributes: TTopazAttributeExpressions;
+    ADestination: TTopazXDetailedAtom);
+  var
+    K, N: SizeInt;
+    Obj: TTopazXObject;
+    Typ: TTopazXTypeAttribute;
+  begin
+    if not Assigned(AAttributes) then exit;
+    for K := 0 to AAttributes.Count - 1 do begin
+      Obj := TTopazXObject(CreateCustomAttribute(AAttributes[K], AState.ModuleID, eatProperty));
+      try
+        Typ := TTopazXTypeAttribute(Obj.Typ);
+        if not Typ.Repeatable then
+          for N := Low(ADestination.Attributes) to High(ADestination.Attributes) do
+            if ADestination.Attributes[N].Typ = Typ then
+              raise ETopazSyntaxError.Create(AAttributes[K].Name.StartPos,
+                AAttributes[K].Name.EndPos, secDuplicateIdentifier, [Typ.Name]);
+        ADestination.AddAttribute(Obj);
+        Obj := nil;
+      finally
+        Obj.Free;
+      end;
+    end;
+  end;
+
 begin
   Name := TopazUpperCase(S.Name.Term);
   HandleDuplicatedTypes(S, Hash(Name), AState.ModuleID, Name);
@@ -7533,6 +7757,7 @@ begin
   Feature := TTopazXTypeFeature.Create;
   try
     Feature.CustomName := Name;
+    Feature.SourceName := S.Name.Term;
 
     for I := 0 to S.UsingFields.Count - 1 do begin
       Decl := S.UsingFields[I];
@@ -7566,6 +7791,32 @@ begin
       end;
     end;
 
+    if Assigned(S.Properties) then
+      for I := 0 to S.Properties.Count - 1 do begin
+        PropertyDecl := TTopazPropertyDeclStatement(S.Properties[I]);
+        Getter := nil;
+        Setter := nil;
+        Metadata := nil;
+        try
+          if Assigned(PropertyDecl.Attributes) and not PropertyDecl.Attributes.Empty then begin
+            Metadata := TTopazXDetailedAtom.Create;
+            AttachFeatureAttributes(PropertyDecl.Attributes, Metadata);
+          end;
+          if Assigned(PropertyDecl.Getter) then
+            Getter := TTopazXFunctionOverload(CompilePropertyAccessor(PropertyDecl, True, AState.ModuleID));
+          if Assigned(PropertyDecl.Setter) then
+            Setter := TTopazXFunctionOverload(CompilePropertyAccessor(PropertyDecl, False, AState.ModuleID));
+          Feature.AddProperty(PropertyDecl.Name.Term, Getter, Setter, Metadata);
+          Getter := nil;
+          Setter := nil;
+          Metadata := nil;
+        finally
+          Getter.Free;
+          Setter.Free;
+          Metadata.Free;
+        end;
+      end;
+
     TTopazXVirtualMachine(FVM).Modules[AState.ModuleID].AddType(Feature);
     Feature := nil;
   finally
@@ -7592,6 +7843,129 @@ var
   PropertyType: TTopazXType;
   FieldIndex, I, J: SizeInt;
   Name: TTopazSourceString;
+  PropOwnerHashes: array of UInt32;
+  PropOwners: array of TTopazXTypeFeature;
+  MethodOwnerHashes: array of UInt32;
+  MethodOwners: array of TTopazXTypeFeature;
+  OperatorOverloads: TTopazXFunctionOverloads;
+  ComponentRegistered: Boolean = False;
+
+  function ViaFor(const AMember: TTopazSourceString): TTopazSourceString;
+  var
+    V: SizeInt;
+  begin
+    Result := '';
+    for V := Low(S.ViaMembers) to High(S.ViaMembers) do
+      if TopazUpperCase(S.ViaMembers[V].Term) = TopazUpperCase(AMember) then
+        exit(TopazUpperCase(S.ViaFeatures[V].Term));
+  end;
+
+  function OwnsMethod(const AMethod: TTopazSourceString): Boolean;
+  var
+    M: SizeInt;
+  begin
+    Result := False;
+    for M := 0 to S.Methods.Count - 1 do
+      if TopazUpperCase(TTopazFuncDeclStatement(S.Methods[M]).Name.Term) = TopazUpperCase(AMethod) then
+        exit(True);
+  end;
+
+  procedure AmbiguousMember(AFeatureA, AFeatureB: TTopazXTypeFeature; const AMember: TTopazSourceString);
+  begin
+    raise ETopazSyntaxError.Create(S.StartPos, S.EndPos, secCustom,
+      ['Member "' + AMember + '" is provided by features "' + AFeatureA.CustomName + '" and "' +
+       AFeatureB.CustomName + '". Resolve it with "via ' + AFeatureA.CustomName + '.' + AMember + ';" or "via ' +
+       AFeatureB.CustomName + '.' + AMember + ';".']);
+  end;
+
+  procedure MergeFeatureMembers(AFeature: TTopazXTypeFeature);
+  var
+    P, K, Existing: SizeInt;
+    Prop: TTopazXFeatureProperty;
+    NewField: TTopazXTypeComponentField;
+    Owner: TTopazXTypeFeature;
+    Wanted: TTopazSourceString;
+    MethodHash: UInt32;
+    MethodName: TTopazSourceString;
+  begin
+    for P := 0 to AFeature.PropertyCount - 1 do begin
+      Prop := AFeature.PropertyAt(P);
+      Existing := Component.Fields.GetFieldIndex(Prop.NameHash);
+      Owner := nil;
+      for K := Low(PropOwnerHashes) to High(PropOwnerHashes) do
+        if PropOwnerHashes[K] = Prop.NameHash then
+          Owner := PropOwners[K];
+
+      if (Existing >= 0) and not Assigned(Owner) then
+        continue;
+
+      if (Existing >= 0) and Assigned(Owner) then begin
+        Wanted := ViaFor(Prop.Name);
+        if Wanted = '' then
+          AmbiguousMember(Owner, AFeature, Prop.Name);
+        if Wanted <> TopazUpperCase(AFeature.CustomName) then
+          continue;
+        FreeAndNil(Component.Fields.Elements[Existing].Getter);
+        FreeAndNil(Component.Fields.Elements[Existing].Setter);
+        FreeAndNil(Component.Fields.Elements[Existing].Metadata);
+        if Assigned(Prop.Getter) then
+          Component.Fields.Elements[Existing].Getter := Prop.Getter.Clone;
+        if Assigned(Prop.Setter) then
+          Component.Fields.Elements[Existing].Setter := Prop.Setter.Clone;
+        if Assigned(Prop.Metadata) then begin
+          Component.Fields.Elements[Existing].Metadata := TTopazXDetailedAtom.Create;
+          Component.Fields.Elements[Existing].Metadata.BorrowAttributesFrom(Prop.Metadata);
+        end;
+        for K := Low(PropOwnerHashes) to High(PropOwnerHashes) do
+          if PropOwnerHashes[K] = Prop.NameHash then
+            PropOwners[K] := AFeature;
+        continue;
+      end;
+
+      NewField := TTopazXTypeComponentField.Create(Prop.Name, PropertyType, True, nil, nil);
+      if Assigned(Prop.Getter) then
+        NewField.Getter := Prop.Getter.Clone;
+      if Assigned(Prop.Setter) then
+        NewField.Setter := Prop.Setter.Clone;
+      if Assigned(Prop.Metadata) then begin
+        NewField.Metadata := TTopazXDetailedAtom.Create;
+        NewField.Metadata.BorrowAttributesFrom(Prop.Metadata);
+      end;
+      Component.AddField(NewField);
+      SetLength(PropOwnerHashes, Length(PropOwnerHashes) + 1);
+      SetLength(PropOwners, Length(PropOwners) + 1);
+      PropOwnerHashes[High(PropOwnerHashes)] := Prop.NameHash;
+      PropOwners[High(PropOwners)] := AFeature;
+    end;
+
+    for P := 0 to AFeature.Methods.Count - 1 do begin
+      MethodName := AFeature.Methods[P].Name;
+      MethodHash := Hash(TopazUpperCase(MethodName));
+      if OwnsMethod(MethodName) then
+        continue;
+      Owner := nil;
+      for K := Low(MethodOwnerHashes) to High(MethodOwnerHashes) do
+        if MethodOwnerHashes[K] = MethodHash then
+          Owner := MethodOwners[K];
+      if not Assigned(Owner) then begin
+        SetLength(MethodOwnerHashes, Length(MethodOwnerHashes) + 1);
+        SetLength(MethodOwners, Length(MethodOwners) + 1);
+        MethodOwnerHashes[High(MethodOwnerHashes)] := MethodHash;
+        MethodOwners[High(MethodOwners)] := AFeature;
+        continue;
+      end;
+      Wanted := ViaFor(MethodName);
+      if Wanted = '' then
+        AmbiguousMember(Owner, AFeature, MethodName);
+      if Wanted = TopazUpperCase(AFeature.CustomName) then
+        Component.AddMethodVia(MethodHash, AFeature)
+      else if Wanted = TopazUpperCase(Owner.CustomName) then
+        Component.AddMethodVia(MethodHash, Owner)
+      else
+        raise ETopazSyntaxError.Create(S.StartPos, S.EndPos, secCustom,
+          ['"via" for "' + MethodName + '" must name one of the features that provide it.']);
+    end;
+  end;
 
   procedure AttachAttributes(AAttributes: TTopazAttributeExpressions;
     ATarget: TTopazElementAttributeTarget; ADestination: TTopazXDetailedAtom);
@@ -7625,6 +7999,7 @@ begin
   Component := TTopazXTypeComponent.Create;
   try
     Component.CustomName := Name;
+    Component.SourceName := S.Name.Term;
     AttachAttributes(S.Attributes, eatComponent, Component);
 
     for I := 0 to S.Fields.Count - 1 do begin
@@ -7696,11 +8071,30 @@ begin
 
       if not Component.AddFeature(TTopazXTypeFeature(FeatureType)) then
         raise ETopazSyntaxError.Create(FeatureDecl.StartPos, FeatureDecl.EndPos, secDuplicateIdentifier, [FeatureType.CustomName]);
+
+      MergeFeatureMembers(TTopazXTypeFeature(FeatureType));
     end;
+
+    TTopazXVirtualMachine(FVM).Modules[AState.ModuleID].AddType(Component);
+    ComponentRegistered := True;
 
     for I := 0 to S.Methods.Count - 1 do begin
       MethodDecl := TTopazFuncDeclStatement(S.Methods[I]);
       AccessorOverload := TTopazXFunctionOverload(CompileFunction(MethodDecl, AState.ModuleID));
+      if fpfOperator in MethodDecl.Prototype.Flags then begin
+        try
+          if not Component.Operators.FindOnly(MethodDecl.Name.Kind, OperatorOverloads) then begin
+            OperatorOverloads := TTopazXFunctionOverloads.Create;
+            Component.Operators.Add(MethodDecl.Name.Kind, OperatorOverloads);
+          end;
+          OperatorOverloads.Add(AccessorOverload);
+          AccessorOverload := nil;
+        finally
+          if Assigned(AccessorOverload) then
+            AccessorOverload.Free;
+        end;
+        continue;
+      end;
       try
         Method := TTopazXFunction.Create(MethodDecl.Name.Term);
         try
@@ -7754,10 +8148,9 @@ begin
       end;
     end;
 
-    TTopazXVirtualMachine(FVM).Modules[AState.ModuleID].AddType(Component);
     Component := nil;
   finally
-    if Assigned(Component) then
+    if Assigned(Component) and not ComponentRegistered then
       Component.Free;
   end;
 end;
@@ -7923,6 +8316,7 @@ begin
   FExpressionAnalysisTable[ekLiteral] := @AnalyzeLiteralExpression;
   FExpressionAnalysisTable[ekVarConst] := @AnalyzeVarConstExpression;
   FExpressionAnalysisTable[ekSelf] := @AnalyzeSelfExpression;
+  FExpressionAnalysisTable[ekVia] := @AnalyzeSelfExpression;
   FExpressionAnalysisTable[ekUnary] := @AnalyzeUnaryExpression;
   FExpressionAnalysisTable[ekBinary] := @AnalyzeBinaryExpression;
   FExpressionAnalysisTable[ekInlineIf] := @AnalyzeInlineIfExpression;
@@ -7960,6 +8354,8 @@ begin
   FStatementAnalysisTable[skAttributeDecl] := @AnalyzeAttributeDeclStatement;
   FStatementAnalysisTable[skRecordUnionDecl] := @AnalyzeRecordUnionDeclStatement;
   FStatementAnalysisTable[skFeatureDecl] := @AnalyzeFeatureDeclStatement;
+  FStatementAnalysisTable[skEnumDecl] := @AnalyzeEnumDeclStatement;
+  FStatementAnalysisTable[skExtensionDecl] := @AnalyzeExtensionDeclStatement;
   FStatementAnalysisTable[skComponentDecl] := @AnalyzeComponentDeclStatement;
   FStatementAnalysisTable[skUse] := @AnalyzeUseDeclStatement;
 end;
@@ -8250,6 +8646,23 @@ function TTopazXEmitter.GetName(AHash: UInt32): TTopazSourceString;
 begin
   if not FNames.FindOnly(AHash, Result) then
     Result := '$' {%H-}+ IntToHex(AHash);
+end;
+
+function TTopazXEmitter.AddViaFeature(AHash: UInt32): UInt16;
+var
+  I: SizeInt;
+begin
+  for I := Low(FViaFeatures) to High(FViaFeatures) do
+    if FViaFeatures[I] = AHash then
+      exit(I);
+  SetLength(FViaFeatures, Length(FViaFeatures) + 1);
+  FViaFeatures[High(FViaFeatures)] := AHash;
+  Result := High(FViaFeatures);
+end;
+
+function TTopazXEmitter.ViaFeatureHash(AIndex: UInt16): UInt32;
+begin
+  Result := FViaFeatures[AIndex];
 end;
 
 initialization

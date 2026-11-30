@@ -705,6 +705,7 @@ type
     Visible: Boolean;
     Enabled: Boolean;
     Focusable: Boolean;
+    HitTransparent: Boolean;
     Hovered, Pressed, Focused: Boolean;
     CustomPaint: Boolean;
     NativeBorder: Boolean;
@@ -1006,6 +1007,9 @@ type
     procedure UpdateBounds;
 
     procedure Center(ARelativeToParent: Boolean = False);
+    { AMode: 0 = main (primary) monitor, 1 = monitor of the active window,
+      2 = monitor under the mouse pointer. }
+    procedure CenterOnMonitor(AMode: Integer);
     procedure Show;
     procedure ShowRelative(AAnchor: PTopazUIElement; X, Y, AlternateX, AlternateY: Double);
     procedure ShowAtScreen(X, Y: Integer; AAtPointer: Boolean = False);
@@ -1269,6 +1273,12 @@ type
   procedure TopazUISaveImage(AImage: Pointer; const AFileName: UnicodeString);
   procedure TopazUIFreeImage(AImage: Pointer);
   function TopazUIImageSize(AImage: Pointer): TPointF;
+  {$ifdef Darwin}
+  function TopazUIKeyDown(AVirtualKey: Integer): Boolean;
+  function TopazUIGetClipboard: UnicodeString;
+  procedure TopazUISetClipboard(const AText: UnicodeString);
+  procedure TopazUIOpenUrl(const AUrl: UnicodeString);
+  {$endif}
   function TopazUIEventName(AType: TTopazUIEventType): UnicodeString;
   function TopazUIEventTypeByName(const AName: UnicodeString; out AType: TTopazUIEventType): Boolean;
   function TopazApplication: PTopazUIApplication;
@@ -1570,7 +1580,7 @@ begin
   LetterSpacing := 0;
   LineHeight := 0;
   Wrap := twStable;
-  Overflow := '';
+  Overflow := #$2026;
   Angle := 0;
   Indent := 0;
   Outline.Init;

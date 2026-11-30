@@ -39,6 +39,22 @@ type of
 
     property X: Double get Self.Data[0] set Self.Data[0] := value;
     property Y: Double get Self.Data[1] set Self.Data[1] := value;
+
+    operator + (Other: Point): Point;
+      Result := Point.New(Self.X + Other.X, Self.Y + Other.Y);
+    end;
+
+    operator - (Other: Point): Point;
+      Result := Point.New(Self.X - Other.X, Self.Y - Other.Y);
+    end;
+
+    operator * (Factor: Double): Point;
+      Result := Point.New(Self.X * Factor, Self.Y * Factor);
+    end;
+
+    operator - (): Point;
+      Result := Point.New(-Self.X, -Self.Y);
+    end;
   end;
 
   Rect = component

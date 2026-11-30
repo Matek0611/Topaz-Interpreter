@@ -1,0 +1,298 @@
+module Sliders;
+
+use Core.GUI(Color, Canvas, CustomControl, Panel, Font);
+use Core.Text(FromCharCode, Lower);
+use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, Tween, MixColor);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource);
+use Crystal.Attributes(Inspectable);
+
+type of
+
+  CrystalSlider = component(CustomControl, Designable, ElementProps, EventSource)
+    public var Root: Panel;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
+    public var OnChange: ControlEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
+    private var FMin, FMax, FValue, FStep, FTick: Double;
+    private var FVertical, FShowTicks, FShowTip, FDragging, FHover, FEnabled, FFocused: Boolean;
+    private var FWidth, FHeight: Double;
+    private var FHoverT, FPressT: Tween;
+    private var FTheme: RibbonTheme;
+    private var FFont: Font;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
+      Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21,
+      Description := #['default': 'en', 'en': 'Height of the control in pixels.', 'pl': 'Wysokość kontrolki w pikselach.'])
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22,
+      Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23,
+      Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
+    property Enabled: Boolean get Self.FEnabled set begin Self.FEnabled := value; Self.Root.Update(#['Enabled': value]); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+      Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.FMin := 0;
+      Self.FMax := 100;
+      Self.FStep := 1;
+      Self.FTick := 10;
+      Self.FEnabled := True;
+      Self.FShowTip := True;
+      Self.FWidth := 200;
+      Self.FHeight := 44;
+      Self.FHoverT.Duration := 120;
+      Self.FPressT.Duration := 90;
+      Self.FFont.Size := 12;
+      Self.Root.Update(#['Width': 200, 'Height': 44, 'FlexShrink': 0, 'CustomPaint': True, 'Focusable': True]);
+      Self.Initialize();
+      Self.WireEvents();
+      Self.WireClick();
+    end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Minimum', 'pl': 'Minimum'], Order := 1,
+      Description := #['default': 'en', 'en': 'Smallest value.', 'pl': 'Najmniejsza wartość.'])
+    property Minimum: Double get Self.FMin set begin Self.FMin := value; Self.Clamp(); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Maximum', 'pl': 'Maksimum'], Order := 2,
+      Description := #['default': 'en', 'en': 'Largest value.', 'pl': 'Największa wartość.'])
+    property Maximum: Double get Self.FMax set begin Self.FMax := value; Self.Clamp(); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Value', 'pl': 'Wartość'], Order := 3,
+      Description := #['default': 'en', 'en': 'Current value.', 'pl': 'Bieżąca wartość.'])
+    property Value: Double get Self.FValue set Self.SetValue(value, False);
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Step', 'pl': 'Krok'], Order := 4,
+      Description := #['default': 'en', 'en': 'Increment used by the keyboard and for snapping.', 'pl': 'Przyrost używany przez klawiaturę i do przyciągania.'])
+    property Step: Double get Self.FStep set Self.FStep := value;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Vertical', 'pl': 'Pionowy'], Order := 5,
+      Description := #['default': 'en', 'en': 'Lays the slider out vertically.', 'pl': 'Układa suwak pionowo.'])
+    property Vertical: Boolean get Self.FVertical set begin Self.FVertical := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show ticks', 'pl': 'Pokaż podziałkę'], Order := 6,
+      Description := #['default': 'en', 'en': 'Draws tick marks along the track.', 'pl': 'Rysuje znaczniki wzdłuż ścieżki.'])
+    property ShowTicks: Boolean get Self.FShowTicks set begin Self.FShowTicks := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tick frequency', 'pl': 'Odstęp znaczników'], Order := 7,
+      Description := #['default': 'en', 'en': 'Distance between tick marks in value units.', 'pl': 'Odległość między znacznikami w jednostkach wartości.'])
+    property TickFrequency: Double get Self.FTick set begin Self.FTick := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show value tooltip', 'pl': 'Pokaż dymek wartości'], Order := 8,
+      Description := #['default': 'en', 'en': 'Shows the value above the thumb while dragging.', 'pl': 'Pokazuje wartość nad uchwytem podczas przeciągania.'])
+    property ShowValueTip: Boolean get Self.FShowTip set Self.FShowTip := value;
+
+    private method Animate(ATween: Tween, ATarget: Double);
+      if ATween.Go(ATarget) then Self.Root.RequestAnimationFrame();
+      Self.Invalidate();
+    end;
+
+    private method Clamp();
+      if Self.FMax < Self.FMin then Self.FMax := Self.FMin;
+      if Self.FValue < Self.FMin then Self.FValue := Self.FMin;
+      if Self.FValue > Self.FMax then Self.FValue := Self.FMax;
+    end;
+
+    private method SetValue(AValue: Double, ARaise: Boolean);
+      var V := AValue;
+      if Self.FStep > 0 then V := Self.FMin + Integer((V - Self.FMin) / Self.FStep + 0.5) * Self.FStep;
+      if V < Self.FMin then V := Self.FMin;
+      if V > Self.FMax then V := Self.FMax;
+      if V = Self.FValue then exit;
+      Self.FValue := V;
+      Self.Invalidate();
+      if ARaise then begin
+        if Self.OnChange then Self.OnChange();
+      end;
+    end;
+
+    private method Span(): Double;
+      Result := Self.FMax - Self.FMin;
+      if Result <= 0 then Result := 1;
+    end;
+
+    private method TrackLength(): Double;
+      if Self.FVertical then Result := Self.FHeight - 24
+      else Result := Self.FWidth - 24;
+    end;
+
+    private method ThumbOffset(): Double;
+      Result := 12 + (Self.FValue - Self.FMin) / Self.Span() * Self.TrackLength();
+      if Self.FVertical then Result := Self.FHeight - Result;
+    end;
+
+    private method AxisOf((X, Y): Integer): Double;
+      if Self.FVertical then Result := Self.FHeight - Y else Result := X;
+    end;
+
+    private method FromAxis(AAxis: Double);
+      var Fraction := (AAxis - 12) / Self.TrackLength();
+      if Fraction < 0 then Fraction := 0;
+      if Fraction > 1 then Fraction := 1;
+      Self.SetValue(Self.FMin + Fraction * Self.Span(), True);
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      Self.FWidth := W;
+      Self.FHeight := H;
+      var Accent := Self.FTheme.Accent;
+      var Rail := Self.FTheme.SurfaceBorder;
+      if not Self.FEnabled then begin
+        Accent := Self.FTheme.DisabledText;
+        Rail := Fade(Self.FTheme.DisabledText, 0.5);
+      end;
+      var Hover := Self.FHoverT.Value;
+      var Press := Self.FPressT.Value;
+      var Pos := Self.ThumbOffset();
+      if Self.FVertical then begin
+        var CX := W / 2;
+        ACanvas.FillRect(CX - 2, 12, 4, H - 24, Rail, 2);
+        ACanvas.FillRect(CX - 2, Pos, 4, H - 12 - Pos, Accent, 2);
+        if Self.FShowTicks and (Self.FTick > 0) then begin
+          var V := Self.FMin;
+          while V <= Self.FMax + 0.0001 do begin
+            var TY := H - (12 + (V - Self.FMin) / Self.Span() * Self.TrackLength());
+            ACanvas.DrawLine(CX + 9, TY, CX + 14, TY, Self.FTheme.SecondaryText, 1);
+            V += Self.FTick;
+          end;
+        end;
+        Self.DrawThumb(ACanvas, CX, Pos, Accent, Hover, Press);
+      end else begin
+        var CY := H / 2;
+        if Self.FShowTip and (H >= 40) then CY := H - 12;
+        ACanvas.FillRect(12, CY - 2, W - 24, 4, Rail, 2);
+        ACanvas.FillRect(12, CY - 2, Pos - 12, 4, Accent, 2);
+        if Self.FShowTicks and (Self.FTick > 0) then begin
+          var V := Self.FMin;
+          while V <= Self.FMax + 0.0001 do begin
+            var TX := 12 + (V - Self.FMin) / Self.Span() * Self.TrackLength();
+            ACanvas.DrawLine(TX, CY + 9, TX, CY + 14, Self.FTheme.SecondaryText, 1);
+            V += Self.FTick;
+          end;
+        end;
+        Self.DrawThumb(ACanvas, Pos, CY, Accent, Hover, Press);
+      end;
+      if Self.FFocused then ACanvas.StrokeRect(1.5, 1.5, W - 3, H - 3, Fade(Accent, 0.6), 1, 4);
+    end;
+
+    private method DrawThumb(ACanvas: Canvas, (CX, CY): Double, AAccent: Color, (AHover, APress): Double);
+      ACanvas.SetShadow($00000030, 4, 0, 1);
+      ACanvas.FillEllipse(CX - 10, CY - 10, 20, 20, Self.FTheme.Surface);
+      ACanvas.ClearShadow();
+      ACanvas.StrokeEllipse(CX - 9.5, CY - 9.5, 19, 19, Self.FTheme.SurfaceBorder, 1);
+      var Inner := 6.0 + AHover * 1.0 - APress * 2.0;
+      ACanvas.FillEllipse(CX - Inner, CY - Inner, Inner * 2, Inner * 2, AAccent);
+      if Self.FDragging and Self.FShowTip then begin
+        var Text := String(Self.FValue);
+        var BW := 40.0;
+        var BH := 20.0;
+        var BX := CX - BW / 2;
+        var BY := CY - 10 - 5 - BH;
+        if Self.FVertical then begin
+          BX := CX + 16;
+          BY := CY - BH / 2;
+          if BX + BW > Self.FWidth then BX := CX - 16 - BW;
+        end;
+        if BX < 1 then BX := 1;
+        if BX + BW > Self.FWidth - 1 then BX := Self.FWidth - 1 - BW;
+        if BY < 1 then BY := 1;
+        if BY + BH > Self.FHeight - 1 then BY := Self.FHeight - 1 - BH;
+        ACanvas.SetShadow($00000030, 6, 0, 2);
+        ACanvas.FillRect(BX, BY, BW, BH, Self.FTheme.Surface, 4);
+        ACanvas.ClearShadow();
+        ACanvas.StrokeRect(BX + 0.5, BY + 0.5, BW - 1, BH - 1, Self.FTheme.SurfaceBorder, 1, 4);
+        ACanvas.DrawText(Text, BX, BY, BW, BH, Self.FTheme.Text, 12, 'center', 'center');
+      end;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      if not Self.FHover then begin
+        Self.FHover := True;
+        if Self.FEnabled then Self.Animate(Self.FHoverT, 1);
+        Self.Invalidate();
+      end;
+      if Self.FDragging then Self.FromAxis(Self.AxisOf(X, Y));
+    end;
+
+    public method MouseLeave();
+      Self.FHover := False;
+      Self.Animate(Self.FHoverT, 0);
+      Self.Invalidate();
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      if not Self.FEnabled then exit;
+      Self.Root.Focus();
+      Self.FDragging := True;
+      Self.Animate(Self.FPressT, 1);
+      Self.FromAxis(Self.AxisOf(X, Y));
+      Self.Invalidate();
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      Self.FDragging := False;
+      Self.Animate(Self.FPressT, 0);
+      Self.Invalidate();
+    end;
+
+    public method Wheel((DeltaX, DeltaY): Double);
+      if not Self.FEnabled then exit;
+      var Step := Self.FStep;
+      if Step <= 0 then Step := Self.Span() / 100;
+      if DeltaY > 0 then Self.SetValue(Self.FValue + Step, True)
+      else if DeltaY < 0 then Self.SetValue(Self.FValue - Step, True);
+    end;
+
+    public method KeyDown(Key: Integer);
+      var Step := Self.FStep;
+      if Step <= 0 then Step := Self.Span() / 100;
+      if (Key = 39) or (Key = 38) then Self.SetValue(Self.FValue + Step, True)
+      else if (Key = 37) or (Key = 40) then Self.SetValue(Self.FValue - Step, True)
+      else if Key = 36 then Self.SetValue(Self.FMin, True)
+      else if Key = 35 then Self.SetValue(Self.FMax, True);
+    end;
+
+    public method GotFocus();
+      Self.FFocused := True;
+      Self.Invalidate();
+    end;
+
+    public method LostFocus();
+      Self.FFocused := False;
+      Self.Invalidate();
+    end;
+
+    public method Resize((Width, Height): Integer);
+      Self.FWidth := Width;
+      Self.FHeight := Height;
+    end;
+
+    public method AnimationFrame();
+      var Active := Self.FHoverT.Step();
+      if Self.FPressT.Step() then Active := True;
+      Self.Invalidate();
+      if Active then Self.Root.RequestAnimationFrame();
+    end;
+  end;
+
+end;

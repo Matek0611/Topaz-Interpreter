@@ -84,11 +84,13 @@ type
     FAttributes: TTopazXObjectArray;
     FHintDirectives: TTopazHintDirectives;
     FHintDirectivesKinds: TTopazHintDirectiveKinds;
+    FBorrowedAttributes: Boolean;
   public
     constructor Create; override;
     destructor Destroy; override;
 
     procedure AddAttribute(AAttributeObject: TTopazXObject); inline;
+    procedure BorrowAttributesFrom(ASource: TTopazXDetailedAtom);
     procedure SetHint(AKind: TTopazHintDirectiveKind; const AMessage: TTopazSourceString);
     procedure CopyHintsTo(ATarget: TTopazXDetailedAtom);
 
@@ -139,6 +141,7 @@ type
   protected
     FOperatorCache: array[0..7] of TTopazXOperatorCacheEntry;
     FCustomName: TTopazSourceString;
+    FSourceName: TTopazSourceString;
     FKind: TTopazObjectKind;
     FVM: TTopazXVirtualMachine;
     FDefaultValue: TTopazXObject;
@@ -184,6 +187,7 @@ type
 
     property Kind: TTopazObjectKind read FKind;
     property CustomName: TTopazSourceString read FCustomName write FCustomName;
+    property SourceName: TTopazSourceString read FSourceName write FSourceName;
     property VM: TTopazXVirtualMachine read FVM write FVM;
     property TypeObject: TTopazXObject read GetTypeObject;
     property Extensions: TTopazXTypeExtensions read FExtensions;
@@ -890,9 +894,18 @@ type
   TTopazXTypeEnum = class(TTopazXType)
   private
     FElements: TTopazXTypeEnumElements;
+    FNames: array of UnicodeString;
+    FNameHashes: array of UInt32;
   public
     constructor Create(const AName: TTopazSourceString); reintroduce;
     destructor Destroy; override;
+
+    procedure AddValue(const AName: UnicodeString; AValue: Int64);
+    function NameCount: SizeInt;
+    function NameAt(AIndex: SizeInt): UnicodeString;
+    function NameOfValue(AValue: Int64; out AName: UnicodeString): Boolean;
+    function ValueOfName(const AName: UnicodeString; out AValue: Int64): Boolean;
+    function GetMember(ABase: TTopazXObject; const ANameHash: UInt32; AState: Pointer): TTopazXObject; override;
 
     function CreateObject(const AValue: Int64; AIsLiteral: Boolean = false): TTopazXObject;
 
@@ -1276,13 +1289,26 @@ type
 
   { TTopazXTypeFeature }
 
+  TTopazXFeatureProperty = record
+    Name: TTopazSourceString;
+    NameHash: UInt32;
+    Getter, Setter: TTopazXFunctionOverload;
+    Metadata: TTopazXDetailedAtom;
+  end;
+
   TTopazXTypeFeature = class(TTopazXType)
   private
     FMethods: TTopazXMethods;
     FUsingFields: TTopazXTypeFeatureUsingFields;
+    FProperties: array of TTopazXFeatureProperty;
   public
     constructor Create; override;
     destructor Destroy; override;
+
+    procedure AddProperty(const AName: TTopazSourceString; AGetter, ASetter: TTopazXFunctionOverload;
+      AMetadata: TTopazXDetailedAtom);
+    function PropertyCount: SizeInt;
+    function PropertyAt(AIndex: SizeInt): TTopazXFeatureProperty;
 
     function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
     function IsDeclarable: Boolean; override;
@@ -1303,6 +1329,7 @@ type
     IsPublic: Boolean;
     Getter, Setter: TTopazXFunctionOverload;
     Metadata: TTopazXDetailedAtom;
+    SourceName: TTopazSourceString;
   public
     constructor Create(AName: TTopazSourceString; AType: TTopazXType;
       AIsPublic: Boolean; AGetter, ASetter: TTopazXFunctionOverload);
@@ -1340,6 +1367,8 @@ type
   TTopazXTypeComponent = class(TTopazXType)
   private
     FDefaultConstructor: TTopazXRuntimeChunk;
+    FViaHashes: array of UInt32;
+    FViaFeatures: array of TTopazXTypeFeature;
     FDefaultDestructor: TTopazXRuntimeChunk;
     FFields: TTopazXTypeComponentFields;
     FMethods: TTopazXFeaturedMethods;
@@ -1350,6 +1379,9 @@ type
 
     function AddField(AField: TTopazXTypeComponentField): Boolean;
     function AddFeature(AFeature: TTopazXTypeFeature): Boolean;
+    procedure AddMethodVia(ANameHash: UInt32; AFeature: TTopazXTypeFeature);
+    function FindViaFeature(ANameHash: UInt32): TTopazXTypeFeature;
+    function GetFeatureMember(AFeatureHash, ANameHash: UInt32): TTopazXObject;
 
     function DefaultValue: TTopazXObject; override;
     function CompatibileWith(const AType: TTopazXType): TTopazXTypeCompabilityLevel; override;
@@ -1685,7 +1717,8 @@ type
     constructor Create; override;
     destructor Destroy; override;
 
-    function CheckCompatibilityWith(AArguments: TTopazXObjectArray): TTopazXFunctionOverloadCompability;
+    function CheckCompatibilityWith(AArguments: TTopazXObjectArray;
+      AStrict: Boolean = False): TTopazXFunctionOverloadCompability;
 
     function Clone: TTopazXFunctionOverload; virtual;
 
@@ -1802,7 +1835,7 @@ type
   public
     procedure UpdateOrder;
     function Get(AHash: UInt64): TTopazXFunctionOverload; overload;
-    function Get(AArguments: TTopazXObjectArray): TTopazXFunctionOverload; overload;
+    function Get(AArguments: TTopazXObjectArray; AStrict: Boolean = False): TTopazXFunctionOverload; overload;
   end;
 
   { TTopazXFunction }
@@ -2152,6 +2185,16 @@ type
     function InternalGetXObject(var AState: TTopazXVirtualMachineRunState;
       AID: UInt32; AMode: TTopazXVirtualInstructionMode;
       AShare: Boolean = True): TTopazXObject;
+    function TryReadFastOperand(var AState: TTopazXVirtualMachineRunState;
+      AID: UInt32; AMode: TTopazXVirtualInstructionMode;
+      out AKind: TTopazObjectKind; out AValue: QWord): Boolean;
+    function TryFastStringAppend(var AState: TTopazXVirtualMachineRunState;
+      const ACode: TTopazXVirtualCode): Boolean;
+    function StoreFastResult(var AState: TTopazXVirtualMachineRunState;
+      const ACode: TTopazXVirtualCode; AKind: TTopazObjectKind;
+      ABits: QWord): Boolean;
+    function TryFastArith(var AState: TTopazXVirtualMachineRunState;
+      const ACode: TTopazXVirtualCode): Boolean;
     function TryStoreUnboxedToVariable(var AState: TTopazXVirtualMachineRunState;
       ADestID: UInt32; AMode: TTopazXVirtualInstructionMode;
       AKind: TTopazObjectKind; AValue: QWord): Boolean;
@@ -2187,6 +2230,7 @@ type
     procedure PerformREF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformSELFMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformVIAMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformSETIDX(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformSETMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWARRAY(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -2256,6 +2300,8 @@ type
 
     procedure AddGlobalType(AType: TTopazXType);
     procedure AddGlobalVariable(AVarConst: TTopazXAnyVariable);
+    function AddEnumType(AName: UnicodeString; const ANames: array of UnicodeString;
+      const AValues: array of Int64; AModuleID: UInt32 = 0): Boolean; override;
     function AddAliasType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; override;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
@@ -2502,10 +2548,17 @@ destructor TTopazXDetailedAtom.Destroy;
 var
   i: SizeInt;
 begin
-  for i := Low(FAttributes) to High(FAttributes) do
-    FAttributes[i].Free;
+  if not FBorrowedAttributes then
+    for i := Low(FAttributes) to High(FAttributes) do
+      FAttributes[i].Free;
 
   inherited Destroy;
+end;
+
+procedure TTopazXDetailedAtom.BorrowAttributesFrom(ASource: TTopazXDetailedAtom);
+begin
+  FAttributes := Copy(ASource.FAttributes);
+  FBorrowedAttributes := True;
 end;
 
 procedure TTopazXDetailedAtom.AddAttribute(AAttributeObject: TTopazXObject);
@@ -2777,7 +2830,7 @@ begin
   end;
 
   if not Cacheable then
-    exit(OvList.Get(AArgs));
+    exit(OvList.Get(AArgs, True));
 
   Entry := @FOperatorCache[(Ord(AOperator) xor (PtrUInt(LeftType) shr 4) xor
     (PtrUInt(RightType) shr 6)) and High(FOperatorCache)];
@@ -2786,7 +2839,7 @@ begin
      (Entry^.Right = Pointer(RightType)) then
     exit(Entry^.Overload);
 
-  Result := OvList.Get(AArgs);
+  Result := OvList.Get(AArgs, True);
   Entry^.&Operator := AOperator;
   Entry^.Overloads := OvList;
   Entry^.Count := OvList.Count;
@@ -6652,7 +6705,7 @@ var
   id: SizeInt;
 begin
   id := QuickFind(TTopazXTypeEnumElement.Create(AValue), @CompareElements);
-  Result := id > 0;
+  Result := id >= 0;
 
   if Result then
     ANameHash := FArray[id].NameHash;
@@ -6689,6 +6742,55 @@ begin
   FElements.Free;
 
   inherited Destroy;
+end;
+
+procedure TTopazXTypeEnum.AddValue(const AName: UnicodeString; AValue: Int64);
+begin
+  SetLength(FNames, Length(FNames) + 1);
+  SetLength(FNameHashes, Length(FNameHashes) + 1);
+  FNames[High(FNames)] := AName;
+  FNameHashes[High(FNameHashes)] := Hash(TopazUpperCase(AName));
+  FElements.Add(TTopazXTypeEnumElement.Create(AValue, FNameHashes[High(FNameHashes)]));
+end;
+
+function TTopazXTypeEnum.NameCount: SizeInt;
+begin
+  Result := Length(FNames);
+end;
+
+function TTopazXTypeEnum.NameAt(AIndex: SizeInt): UnicodeString;
+begin
+  Result := FNames[AIndex];
+end;
+
+function TTopazXTypeEnum.NameOfValue(AValue: Int64; out AName: UnicodeString): Boolean;
+var
+  H: UInt32;
+  I: SizeInt;
+begin
+  Result := False;
+  if not FElements.FindByValue(AValue, H) then
+    exit;
+  for I := Low(FNameHashes) to High(FNameHashes) do
+    if FNameHashes[I] = H then begin
+      AName := FNames[I];
+      exit(True);
+    end;
+end;
+
+function TTopazXTypeEnum.ValueOfName(const AName: UnicodeString; out AValue: Int64): Boolean;
+begin
+  Result := FElements.FindByName(Hash(TopazUpperCase(AName)), AValue);
+end;
+
+function TTopazXTypeEnum.GetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+  AState: Pointer): TTopazXObject;
+var
+  V: Int64;
+begin
+  Result := nil;
+  if not Assigned(ABase) and FElements.FindByName(ANameHash, V) then
+    exit(CreateObject(V));
 end;
 
 function TTopazXTypeEnum.CreateObject(const AValue: Int64; AIsLiteral: Boolean
@@ -6742,7 +6844,8 @@ end;
 function TTopazXTypeEnum.AsString(AObject: TTopazXObject; var ASeen:
   TTopazXObjectArray): UnicodeString;
 begin
-  Result := {%H-}IntToStr(PInt64(AObject.FData)^);
+  if not NameOfValue(PInt64(AObject.FData)^, Result) then
+    Result := {%H-}IntToStr(PInt64(AObject.FData)^);
 end;
 
 function TTopazXTypeEnum.Name: TTopazSourceString;
@@ -6785,10 +6888,13 @@ function TTopazXTypeEnum.Cast(AObject: TTopazXObject; AType: TTopazXType; out
 
 var
   v: Int64;
+  Txt: UnicodeString;
 begin
   Result := true;
   ACasted := TTopazXObject.New(FVM, AType);
   v := AsValue(AObject);
+  if not NameOfValue(v, Txt) then
+    Txt := UnicodeString(IntToStr(v));
 
   case AType.Kind of
     okByte:
@@ -6829,24 +6935,24 @@ begin
       else if AType is TTopazXTypeCharRange then
         TTopazXTypeCharRange(AType).UpdateValue(ACasted, WideChar(v))
       else if AType is TTopazXTypeStringRange then
-        TTopazXTypeStringRange(AType).UpdateValue(ACasted, IntToStr(v){%H-})
+        TTopazXTypeStringRange(AType).UpdateValue(ACasted, Txt)
       else DoCancel;
     end;
     okAnsiString:
-      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, IntToStr(v));
+      TTopazXTypeString(AType).UpdateValueAnsi(ACasted, AnsiString(Txt));
     okWideString:
-      TTopazXTypeString(AType).UpdateValueWide(ACasted, IntToStr(v){%H-});
+      TTopazXTypeString(AType).UpdateValueWide(ACasted, WideString(Txt));
     okRawByteString:
       if TTopazXTypeString(AType).Coding = tscCustom then
-        TTopazXTypeString(AType).UpdateValueCustom(ACasted, IntToStr(v))
+        TTopazXTypeString(AType).UpdateValueCustom(ACasted, RawByteString(AnsiString(Txt)))
       else
-        TTopazXTypeString(AType).UpdateValueRaw(ACasted, IntToStr(v));
+        TTopazXTypeString(AType).UpdateValueRaw(ACasted, RawByteString(AnsiString(Txt)));
     okUnicodeString:
-      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, IntToStr(v){%H-});
+      TTopazXTypeString(AType).UpdateValueUnicode(ACasted, Txt);
     okPChar:
-      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(IntToStr(v)));
+      TTopazXTypeCString(AType).UpdateValueCString(ACasted, PChar(AnsiString(Txt)));
     okPWideChar:
-      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(IntToStr(v)));
+      TTopazXTypeCString(AType).UpdateValueCWideString(ACasted, PWideChar(Txt));
     else DoCancel;
   end;
 end;
@@ -7026,7 +7132,7 @@ begin
     exit;
   end;
 
-  for i := AFrom to ATo do
+  for i := ATo downto AFrom do
     FHost.RemoveChild(FArray[i]);
 
   System.Delete(FArray, AFrom, ATo - AFrom + 1);
@@ -7042,7 +7148,9 @@ begin
   if ASize < 0 then exit;
 
   if ASize <= Length(FArray) then begin
-    for i := ASize to Length(FArray) - 1 do
+    // Newest children sit at the end of the host's child list, so removing
+    // back-to-front keeps RemoveChild O(1) instead of O(n) per element.
+    for i := Length(FArray) - 1 downto ASize do
       FHost.RemoveChild(FArray[i]);
 
     SetLength(FArray, ASize);
@@ -10163,11 +10271,41 @@ begin
 end;
 
 destructor TTopazXTypeFeature.Destroy;
+var
+  I: SizeInt;
 begin
+  for I := Low(FProperties) to High(FProperties) do begin
+    FProperties[I].Getter.Free;
+    FProperties[I].Setter.Free;
+    FProperties[I].Metadata.Free;
+  end;
   FUsingFields.Free;
   FMethods.Free;
 
   inherited Destroy;
+end;
+
+procedure TTopazXTypeFeature.AddProperty(const AName: TTopazSourceString;
+  AGetter, ASetter: TTopazXFunctionOverload; AMetadata: TTopazXDetailedAtom);
+begin
+  SetLength(FProperties, Length(FProperties) + 1);
+  with FProperties[High(FProperties)] do begin
+    Name := AName;
+    NameHash := Hash(TopazUpperCase(AName));
+    Getter := AGetter;
+    Setter := ASetter;
+    Metadata := AMetadata;
+  end;
+end;
+
+function TTopazXTypeFeature.PropertyCount: SizeInt;
+begin
+  Result := Length(FProperties);
+end;
+
+function TTopazXTypeFeature.PropertyAt(AIndex: SizeInt): TTopazXFeatureProperty;
+begin
+  Result := FProperties[AIndex];
 end;
 
 function TTopazXTypeFeature.CompatibileWith(const AType: TTopazXType
@@ -10188,6 +10326,7 @@ constructor TTopazXTypeComponentField.Create(AName: TTopazSourceString;
   ASetter: TTopazXFunctionOverload);
 begin
   Name := TopazUpperCase(AName);
+  SourceName := AName;
   NameHash := Hash(Name);
   XType := AType;
   IsPublic := AIsPublic;
@@ -10297,6 +10436,37 @@ begin
 
   FFields.AddField(AField);
   Result := True;
+end;
+
+procedure TTopazXTypeComponent.AddMethodVia(ANameHash: UInt32; AFeature: TTopazXTypeFeature);
+begin
+  SetLength(FViaHashes, Length(FViaHashes) + 1);
+  SetLength(FViaFeatures, Length(FViaFeatures) + 1);
+  FViaHashes[High(FViaHashes)] := ANameHash;
+  FViaFeatures[High(FViaFeatures)] := AFeature;
+end;
+
+function TTopazXTypeComponent.FindViaFeature(ANameHash: UInt32): TTopazXTypeFeature;
+var
+  I: SizeInt;
+begin
+  Result := nil;
+  for I := Low(FViaHashes) to High(FViaHashes) do
+    if FViaHashes[I] = ANameHash then
+      exit(FViaFeatures[I]);
+end;
+
+function TTopazXTypeComponent.GetFeatureMember(AFeatureHash, ANameHash: UInt32): TTopazXObject;
+var
+  I, Id: SizeInt;
+begin
+  Result := nil;
+  for I := 0 to FFeatures.Count - 1 do
+    if Hash(TopazUpperCase(FFeatures[I].CustomName)) = AFeatureHash then begin
+      Id := FFeatures[I].Methods.GetMethodIndex(ANameHash);
+      if Id >= 0 then
+        exit(FFeatures[I].Methods[Id].OverloadsObject(FVM));
+    end;
 end;
 
 function TTopazXTypeComponent.AddFeature(AFeature: TTopazXTypeFeature): Boolean;
@@ -10441,6 +10611,7 @@ function TTopazXTypeComponent.GetMember(ABase: TTopazXObject;
   const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 var
   I, Id: SizeInt;
+  ViaFeature: TTopazXTypeFeature;
 begin
   Result := nil;
 
@@ -10467,6 +10638,13 @@ begin
        (fpfPublic in FMethods[Id].Overloads.First.Prototype.Flags) then
       exit(FMethods[Id].OverloadsObject(FVM));
 
+    ViaFeature := FindViaFeature(ANameHash);
+    if Assigned(ViaFeature) then begin
+      Id := ViaFeature.Methods.GetMethodIndex(ANameHash);
+      if (Id >= 0) and (fpfPublic in ViaFeature.Methods[Id].Overloads.First.Prototype.Flags) then
+        exit(ViaFeature.Methods[Id].OverloadsObject(FVM));
+    end;
+
     for I := 0 to FFeatures.Count - 1 do begin
       Id := FFeatures[I].Methods.GetMethodIndex(ANameHash);
       if (Id >= 0) and (fpfPublic in FFeatures[I].Methods[Id].Overloads.First.Prototype.Flags) then
@@ -10482,6 +10660,7 @@ function TTopazXTypeComponent.GetSelfMember(ABase: TTopazXObject;
   const ANameHash: UInt32; AState: Pointer): TTopazXObject;
 var
   I, Id: SizeInt;
+  ViaFeature: TTopazXTypeFeature;
 begin
   Result := nil;
 
@@ -10494,6 +10673,13 @@ begin
     if (Id >= 0) and
        not (fpfConstructor in FMethods[Id].Overloads.First.Prototype.Flags) then
       exit(FMethods[Id].OverloadsObject(FVM));
+
+    ViaFeature := FindViaFeature(ANameHash);
+    if Assigned(ViaFeature) then begin
+      Id := ViaFeature.Methods.GetMethodIndex(ANameHash);
+      if Id >= 0 then
+        exit(ViaFeature.Methods[Id].OverloadsObject(FVM));
+    end;
 
     for I := 0 to FFeatures.Count - 1 do begin
       Id := FFeatures[I].Methods.GetMethodIndex(ANameHash);
@@ -11125,7 +11311,7 @@ begin
   if AIndex >= FR.Count then
     exit(nil);
 
-  Result := FR[AIndex];
+  Result := FR.Peek(AIndex);
 end;
 
 function TopazIntegerKindSize(AKind: TTopazObjectKind): SizeInt; inline;
@@ -11181,7 +11367,7 @@ begin
   if AIndex >= FR.Count then
     exit;
 
-  Obj := FR[AIndex];
+  Obj := FR.Peek(AIndex);
   Result := TopazReadIntegerObject(Obj, AKind, AValue);
 end;
 
@@ -11210,13 +11396,20 @@ end;
 procedure TTopazXRegisters.SetUnboxedInteger(const AIndex: UInt64;
   AKind: TTopazObjectKind; const AValue: QWord);
 begin
+  if (AIndex < UInt64(Length(FUnboxedIntegerKinds))) and
+     (AIndex < UInt64(FR.Count)) and not Assigned(FR.Peek(AIndex)) then begin
+    FUnboxedIntegerValues[AIndex] := AValue;
+    FUnboxedIntegerKinds[AIndex] := AKind;
+    exit;
+  end;
+
   if AIndex >= TOPAZ_REGISTERS_COUNT then
     exit;
 
   if AIndex >= FR.Count then
     FR.Resize(AIndex + 1, nil)
-  else if Assigned(FR[AIndex]) then
-    RemoveChild(FR[AIndex]);
+  else if Assigned(FR.Peek(AIndex)) then
+    RemoveChild(FR.Peek(AIndex));
 
   FR[AIndex] := nil;
   if Length(FUnboxedIntegerValues) < FR.Count then begin
@@ -11234,15 +11427,15 @@ begin
 
   if AIndex >= FR.Count then
     FR.Resize(AIndex + 1, nil)
-  else if Assigned(FR[AIndex]) then
-    RemoveChild(FR[AIndex]);
+  else if Assigned(FR.Peek(AIndex)) then
+    RemoveChild(FR.Peek(AIndex));
 
   FR[AIndex] := AValue;
   if AIndex < UInt64(Length(FUnboxedIntegerKinds)) then
     FUnboxedIntegerKinds[AIndex] := okNone;
 
-  if Assigned(FR[AIndex]) and FR[AIndex].IsManaged then
-    AddChild(FR[AIndex]);
+  if Assigned(FR.Peek(AIndex)) and FR.Peek(AIndex).IsManaged then
+    AddChild(FR.Peek(AIndex));
 end;
 
 constructor TTopazXRegisters.Create;
@@ -11515,7 +11708,7 @@ begin
 end;
 
 function TTopazXFunctionOverload.CheckCompatibilityWith(AArguments:
-  TTopazXObjectArray): TTopazXFunctionOverloadCompability;
+  TTopazXObjectArray; AStrict: Boolean): TTopazXFunctionOverloadCompability;
 const
   LvlToComp: array[TTopazXTypeCompabilityLevel] of TTopazXFunctionOverloadCompability = (
     focNo, focPartial, focExact
@@ -11526,11 +11719,16 @@ var
   SelfSpacing: Byte;
   PCLvl: TTopazXTypeCompabilityLevel = tclExact;
   TypArg, TypProto: TTopazXType;
+  LastIndex: SizeInt;
 begin
   Result := focNo;
   SelfSpacing := SelfSpacingCond[fpfMethod in Prototype.Flags];
 
-  for i := SelfSpacing to Min(High(AArguments), High(FPrototype.Params.Properties)) do begin
+  LastIndex := High(FPrototype.Params.Properties);
+  if AStrict then
+    Inc(LastIndex, SelfSpacing);
+
+  for i := SelfSpacing to Min(High(AArguments), LastIndex) do begin
     TypArg := AArguments[i].Typ.WithoutRef(AArguments[i]);
     TypProto := TTopazXType(FPrototype.Params.Properties[i - SelfSpacing].XType);
 
@@ -11770,15 +11968,15 @@ begin
   end;
 end;
 
-function TTopazXFunctionOverloads.Get(AArguments: TTopazXObjectArray):
-  TTopazXFunctionOverload;
+function TTopazXFunctionOverloads.Get(AArguments: TTopazXObjectArray;
+  AStrict: Boolean): TTopazXFunctionOverload;
 var
   i: SizeInt;
 begin
   Result := nil;
 
   for i := 0 to Count-1 do
-  case Item[i].CheckCompatibilityWith(AArguments) of
+  case Item[i].CheckCompatibilityWith(AArguments, AStrict) of
     focPartial:
       Result := Item[i];
     focExact:
@@ -11835,8 +12033,9 @@ begin
   FParent := AParent;
   if Assigned(FParent) then
     FModuleID := FParent.ModuleID;
-  FImportedGlobals := TTopazXImportedVariables.Create;
-  FImportedTypes := TTopazXImportedTypes.Create;
+  // import tables are created lazily (EnsureImported*) to keep calls cheap
+  FImportedGlobals := nil;
+  FImportedTypes := nil;
   FChunk := AChunk;
   FIsClosure := False;
   FChunk.Frame := Self;
@@ -11856,8 +12055,9 @@ begin
   FParent := AParent;
   if Assigned(FParent) then
     FModuleID := FParent.ModuleID;
-  FImportedGlobals := TTopazXImportedVariables.Create;
-  FImportedTypes := TTopazXImportedTypes.Create;
+  // import tables are created lazily (EnsureImported*) to keep calls cheap
+  FImportedGlobals := nil;
+  FImportedTypes := nil;
   FChunk := TTopazXChunk.Create(0, 0);
   FIsClosure := False;
   FChunk.Frame := Self;
@@ -11958,6 +12158,8 @@ begin
   FImportedTypes := TTopazXImportedTypes.Create;
 
   FMainFrame := TTopazXStackFrame.Create(FVM, nil);
+  FMainFrame.EnsureImportedGlobals;
+  FMainFrame.EnsureImportedTypes;
   FMainFrame.Collector := FVM.GC;
   FMainFrame.IsMain := True;
   FVM.GC.AddRoot(FMainFrame);
@@ -12751,7 +12953,12 @@ begin
 
   if Vr.FExclusive and Assigned(Vr.FValue) and (Vr.FValue.Typ = Typ) and
      Assigned(Vr.FValue.Data) then begin
-    Move(AValue, Vr.FValue.Data^, Size);
+    case Size of
+      4: PDWord(Vr.FValue.Data)^ := DWord(AValue);
+      8: PQWord(Vr.FValue.Data)^ := AValue;
+    else
+      Move(AValue, Vr.FValue.Data^, Size);
+    end;
     exit(True);
   end;
 
@@ -12766,6 +12973,395 @@ begin
   finally
     FGC.RemoveRoot(Boxed);
   end;
+end;
+
+function TTopazXVirtualMachine.TryReadFastOperand(
+  var AState: TTopazXVirtualMachineRunState; AID: UInt32;
+  AMode: TTopazXVirtualInstructionMode; out AKind: TTopazObjectKind;
+  out AValue: QWord): Boolean;
+var
+  V: TTopazXAnyVariable;
+  Obj: TTopazXObject;
+  Size: SizeInt;
+begin
+  Result := False;
+  AValue := 0;
+  case AMode of
+    rmRegister: begin
+      if AState.Registers.TryGetUnboxedInteger(
+        AState.ActiveStackFrame.Chunk.RegistersOffset + AID, AKind, AValue) then
+        exit(AKind in [okLongInt, okDouble, okBoolean]);
+      Obj := AState.Registers[AState.ActiveStackFrame.Chunk.RegistersOffset + AID];
+    end;
+    rmLocal: begin
+      V := InternalGetLocal(AState, AID);
+      if AState.PendingException or AState.ControlTransferred or
+         not Assigned(V) then
+        exit;
+      if V.Kind = vkVariable then
+        Obj := TTopazXVariable(V).FValue
+      else if V.Kind = vkConstant then
+        Obj := TTopazXConstant(V).Value
+      else
+        exit;
+    end;
+    rmReference: begin
+      if Assigned(InternalGetXType(AState, AID)) then
+        exit;
+      V := InternalGetVarConst(AState, AID);
+      if AState.PendingException or AState.ControlTransferred or
+         not Assigned(V) then
+        exit;
+      if V.Kind = vkVariable then
+        Obj := TTopazXVariable(V).FValue
+      else if V.Kind = vkConstant then
+        Obj := TTopazXConstant(V).Value
+      else
+        exit;
+    end;
+  else
+    exit;
+  end;
+
+  if not Assigned(Obj) or not Assigned(Obj.FData) then
+    exit;
+  // exact basic-type match: no alias/auto/property handling needed
+  if Obj.FTyp = FBasicTypes[okLongInt] then begin
+    AKind := okLongInt;
+    AValue := PDWord(Obj.FData)^;
+    exit(True);
+  end;
+  if Obj.FTyp = FBasicTypes[okDouble] then begin
+    AKind := okDouble;
+    AValue := PQWord(Obj.FData)^;
+    exit(True);
+  end;
+  if not Assigned(Obj.TargetType) or (Obj.ObjectKind = okProperty) then
+    exit;
+  AKind := Obj.TargetType.CurrentKind;
+  case AKind of
+    okLongInt: Size := SizeOf(LongInt);
+    okDouble: Size := SizeOf(Double);
+    okBoolean: Size := SizeOf(Boolean);
+  else
+    exit;
+  end;
+  Move(Obj.Data^, AValue, Size);
+  Result := True;
+end;
+
+function TTopazXVirtualMachine.TryFastStringAppend(
+  var AState: TTopazXVirtualMachineRunState;
+  const ACode: TTopazXVirtualCode): Boolean;
+var
+  V: TTopazXAnyVariable;
+  Vr: TTopazXVariable;
+  Obj, Other, Boxed: TTopazXObject;
+  OldLen, AddLen: SizeInt;
+begin
+  Result := False;
+  case ACode.Modes[msDestination] of
+    rmLocal: V := InternalGetLocal(AState, ACode.Destination);
+    rmReference: begin
+      if Assigned(InternalGetXType(AState, ACode.Destination)) then
+        exit;
+      V := InternalGetVarConst(AState, ACode.Destination);
+    end;
+  else
+    exit;
+  end;
+  if AState.PendingException or AState.ControlTransferred or
+     not Assigned(V) or (V.Kind <> vkVariable) then
+    exit;
+
+  Vr := TTopazXVariable(V);
+  if (Vr.ClassType <> TTopazXVariable) then
+    exit;
+  Obj := Vr.FValue;
+  if not Assigned(Obj) or not Assigned(Obj.TargetType) or
+     (Obj.TargetType.CurrentKind <> okUnicodeString) or
+     (Obj.ObjectKind = okProperty) then
+    exit;
+
+  case ACode.Modes[msSecondSource] of
+    rmRegister:
+      Other := AState.Registers[AState.ActiveStackFrame.Chunk.RegistersOffset +
+        ACode.Source.Second];
+    rmLocal, rmReference: begin
+      if ACode.Modes[msSecondSource] = rmLocal then
+        V := InternalGetLocal(AState, ACode.Source.Second)
+      else begin
+        if Assigned(InternalGetXType(AState, ACode.Source.Second)) then
+          exit;
+        V := InternalGetVarConst(AState, ACode.Source.Second);
+      end;
+      if AState.PendingException or AState.ControlTransferred or
+         not Assigned(V) then
+        exit;
+      if V.Kind = vkVariable then
+        Other := TTopazXVariable(V).FValue
+      else if V.Kind = vkConstant then
+        Other := TTopazXConstant(V).Value
+      else
+        exit;
+    end;
+  else
+    exit;
+  end;
+  if not Assigned(Other) or not Assigned(Other.TargetType) or
+     not (Other.TargetType.CurrentKind in [okUnicodeString, okChar, okWideChar]) or
+     (Other.ObjectKind = okProperty) or not Assigned(Other.FData) and
+       (Other.TargetType.CurrentKind <> okUnicodeString) then
+    exit;
+
+  if not Vr.FExclusive then begin
+    // Take a private copy once; afterwards appends happen in place.
+    Boxed := TTopazXObject.New(Self, Obj.Typ);
+    FGC.AddRoot(Boxed);
+    try
+      UnicodeString(Boxed.FData) := UnicodeString(Obj.FData);
+      if not Vr.Assign(Boxed) then
+        exit;
+      Vr.FExclusive := True;
+    finally
+      FGC.RemoveRoot(Boxed);
+    end;
+    Obj := Vr.FValue;
+    if not Assigned(Obj) then
+      exit;
+  end;
+
+  OldLen := Length(UnicodeString(Obj.FData));
+  case Other.TargetType.CurrentKind of
+    okChar: begin
+      SetLength(UnicodeString(Obj.FData), OldLen + 1);
+      UnicodeString(Obj.FData)[OldLen + 1] := WideChar(PByte(Other.FData)^);
+    end;
+    okWideChar: begin
+      SetLength(UnicodeString(Obj.FData), OldLen + 1);
+      UnicodeString(Obj.FData)[OldLen + 1] := PWideChar(Other.FData)^;
+    end;
+  else
+    AddLen := Length(UnicodeString(Other.FData));
+    if AddLen > 0 then begin
+      SetLength(UnicodeString(Obj.FData), OldLen + AddLen);
+      Move(PWideChar(UnicodeString(Other.FData))^,
+        (PWideChar(UnicodeString(Obj.FData)) + OldLen)^, AddLen * SizeOf(WideChar));
+    end;
+  end;
+  Result := True;
+end;
+
+function TTopazXVirtualMachine.StoreFastResult(
+  var AState: TTopazXVirtualMachineRunState;
+  const ACode: TTopazXVirtualCode; AKind: TTopazObjectKind;
+  ABits: QWord): Boolean;
+var
+  Obj: TTopazXObject;
+  RegisterIndex: UInt64;
+begin
+  if ACode.Modes[msDestination] <> rmRegister then begin
+    if ACode.StoredAsArgument then
+      exit(False);
+    exit(TryStoreUnboxedToVariable(AState, ACode.Destination,
+      ACode.Modes[msDestination], AKind, ABits));
+  end;
+
+  RegisterIndex := AState.ActiveStackFrame.Chunk.RegistersOffset +
+    ACode.Destination;
+  if not ACode.StoredAsArgument then begin
+    AState.Registers.SetUnboxedInteger(RegisterIndex, AKind, ABits);
+    exit(True);
+  end;
+
+  Obj := TTopazXObject.New(Self, FBasicTypes[AKind]);
+  case TopazRegisterValueSize(AKind) of
+    4: PDWord(Obj.FData)^ := DWord(ABits);
+    8: PQWord(Obj.FData)^ := ABits;
+  else
+    Move(ABits, Obj.FData^, TopazRegisterValueSize(AKind));
+  end;
+  AState.Registers[RegisterIndex] := Obj;
+  InternalStoreXObjectAsArgument(AState, True, Obj);
+  Result := True;
+end;
+
+var FastIntState: ShortInt = 0;
+
+function TTopazXVirtualMachine.TryFastArith(
+  var AState: TTopazXVirtualMachineRunState;
+  const ACode: TTopazXVirtualCode): Boolean;
+var
+  Op: TTopazSourceTokenKind;
+  LKind, RKind, ResultKind: TTopazObjectKind;
+  L, R, ResultBits: QWord;
+  LI, RI: LongInt;
+  LD, RD, RDbl: Double;
+  IsCompare: Boolean;
+begin
+  Result := False;
+  if (ACode.StoredAsArgument and (ACode.Modes[msDestination] <> rmRegister)) or
+     not (ACode.Modes[msDestination] in [rmRegister, rmLocal, rmReference]) then
+    exit;
+
+  if (ACode.Instruction = viAdd) and not ACode.StoredAsArgument and
+     (ACode.Modes[msDestination] in [rmLocal, rmReference]) and
+     (ACode.Modes[msFirstSource] = ACode.Modes[msDestination]) and
+     (ACode.Source.First = ACode.Destination) and
+     TryFastStringAppend(AState, ACode) then
+    exit(True);
+
+  if not TryReadFastOperand(AState, ACode.Source.First,
+       ACode.Modes[msFirstSource], LKind, L) or
+     not TryReadFastOperand(AState, ACode.Source.Second,
+       ACode.Modes[msSecondSource], RKind, R) then
+    exit;
+  if (LKind = okBoolean) or (RKind = okBoolean) then
+    exit;
+
+  if (LKind = okLongInt) and (RKind = okLongInt) and (FastIntState >= 0) then begin
+    if FastIntState = 0 then begin
+      if (TopazInbuiltOperators.Results[stkPlus, okLongInt, okLongInt] = okLongInt) and
+         (TopazInbuiltOperators.Results[stkMinus, okLongInt, okLongInt] = okLongInt) and
+         (TopazInbuiltOperators.Results[stkAsterisk, okLongInt, okLongInt] = okLongInt) and
+         (TopazInbuiltOperators.Results[stkMod, okLongInt, okLongInt] = okLongInt) and
+         (TopazInbuiltOperators.Results[stkLess, okLongInt, okLongInt] = okBoolean) then
+        FastIntState := 1
+      else
+        FastIntState := -1;
+    end;
+    if FastIntState = 1 then begin
+      LI := LongInt(L);
+      RI := LongInt(R);
+      ResultKind := okLongInt;
+
+      case ACode.Instruction of
+        viAdd: 
+          ResultBits := DWord(LI + RI);
+        viSub: 
+          ResultBits := DWord(LI - RI);
+        viMul: 
+          ResultBits := DWord(LI * RI);
+        viMod: 
+          if RI <> 0 then 
+            ResultBits := DWord(LI mod RI) 
+          else 
+            exit;
+        viLt: begin 
+          ResultBits := Ord(LI < RI); 
+          ResultKind := okBoolean; 
+        end;
+        viGt: begin 
+          ResultBits := Ord(LI > RI); 
+          ResultKind := okBoolean; 
+        end;
+        viEq: begin 
+          ResultBits := Ord(LI = RI); 
+          ResultKind := okBoolean; 
+        end;
+        viLEq: begin 
+          ResultBits := Ord(LI <= RI); 
+          ResultKind := okBoolean; 
+        end;
+        viGEq: begin 
+          ResultBits := Ord(LI >= RI); 
+          ResultKind := okBoolean; 
+        end;
+        viNEq: begin 
+          ResultBits := Ord(LI <> RI); 
+          ResultKind := okBoolean; 
+        end;
+      else
+        exit;
+      end;
+      exit(StoreFastResult(AState, ACode, ResultKind, ResultBits));
+    end;
+  end;
+
+  case ACode.Instruction of
+    viAdd: Op := stkPlus;
+    viSub: Op := stkMinus;
+    viMul: Op := stkAsterisk;
+    viMod: Op := stkMod;
+    viFDiv: Op := stkDivR;
+    viLt: Op := stkLess;
+    viGt: Op := stkGreater;
+    viEq: Op := stkEqual;
+    viLEq: Op := stkLessEqual;
+    viGEq: Op := stkGreaterEqual;
+    viNEq: Op := stkNotEqual;
+  else
+    exit;
+  end;
+
+  ResultKind := TopazInbuiltOperators.Results[Op, LKind, RKind];
+  IsCompare := Op in [stkLess, stkGreater, stkEqual, stkLessEqual,
+    stkGreaterEqual, stkNotEqual];
+
+  if IsCompare then begin
+    if ResultKind <> okBoolean then
+      exit;
+  end else if not (ResultKind in [okLongInt, okDouble]) then
+    exit;
+
+  ResultBits := 0;
+  if (LKind = okLongInt) and (RKind = okLongInt) then begin
+    LI := LongInt(L);
+    RI := LongInt(R);
+    case Op of
+      stkPlus: ResultBits := DWord(LI + RI);
+      stkMinus: ResultBits := DWord(LI - RI);
+      stkAsterisk: ResultBits := DWord(LI * RI);
+      stkMod: begin
+        if (RI = 0) or (ResultKind <> okLongInt) then
+          exit;
+        ResultBits := DWord(LI mod RI);
+      end;
+      stkLess: ResultBits := Ord(LI < RI);
+      stkGreater: ResultBits := Ord(LI > RI);
+      stkEqual: ResultBits := Ord(LI = RI);
+      stkLessEqual: ResultBits := Ord(LI <= RI);
+      stkGreaterEqual: ResultBits := Ord(LI >= RI);
+      stkNotEqual: ResultBits := Ord(LI <> RI);
+    else
+      exit;
+    end;
+    if (ResultKind = okDouble) and not IsCompare then
+      exit;
+  end else begin
+    if LKind = okDouble then
+      Move(L, LD, SizeOf(Double))
+    else
+      LD := LongInt(L);
+    if RKind = okDouble then
+      Move(R, RD, SizeOf(Double))
+    else
+      RD := LongInt(R);
+    if (not IsCompare) and (ResultKind <> okDouble) then
+      exit;
+    case Op of
+      stkPlus: RDbl := LD + RD;
+      stkMinus: RDbl := LD - RD;
+      stkAsterisk: RDbl := LD * RD;
+      stkDivR: begin
+        if RD = 0 then
+          exit;
+        RDbl := LD / RD;
+      end;
+      stkLess: ResultBits := Ord(LD < RD);
+      stkGreater: ResultBits := Ord(LD > RD);
+      stkEqual: ResultBits := Ord(LD = RD);
+      stkLessEqual: ResultBits := Ord(LD <= RD);
+      stkGreaterEqual: ResultBits := Ord(LD >= RD);
+      stkNotEqual: ResultBits := Ord(LD <> RD);
+    else
+      exit;
+    end;
+    if not IsCompare then
+      Move(RDbl, ResultBits, SizeOf(Double));
+  end;
+
+  Result := StoreFastResult(AState, ACode, ResultKind, ResultBits);
 end;
 
 procedure TTopazXVirtualMachine.InternalSetXObject(
@@ -12997,6 +13593,8 @@ begin
   end;
 end;
 
+{$ifdef TOPAZ_PROF}var PF1, PF2, PF3, PGC: Int64; PQ: Int64;{$endif}
+
 function TTopazXVirtualMachine.InternalCallOverload(
   var AState: TTopazXVirtualMachineRunState;
   AOverload: TTopazXFunctionOverload; AArgs: TTopazXObjectArray;
@@ -13024,7 +13622,9 @@ var
   procedure ExecuteCalledFunction;
   const
     LOCK_BATCH = 32;
+    CHECKPOINT_INTERVAL = 256;
   var
+    CheckpointTicks: SizeInt;
     StackFrameDepth: SizeInt;
     PendingObject: TTopazXObject;
     Opcode: TTopazXVirtualInstruction;
@@ -13067,6 +13667,7 @@ var
     end;
 
   begin
+    CheckpointTicks := 0;
     StackFrameDepth := AState.CurentStackFrame - 1;
     AState.Position := 0;
     Executed := False;
@@ -13141,8 +13742,13 @@ var
 
         if (Opcode in [viCall, viMapCall]) or
            ((Opcode in [viJump, viJumpF, viJumpT, viJumpNil]) and
-            (AState.Position <= OldPosition)) then
-          Checkpoint;
+            (AState.Position <= OldPosition)) then begin
+          Inc(CheckpointTicks);
+          if CheckpointTicks >= CHECKPOINT_INTERVAL then begin
+            CheckpointTicks := 0;
+            Checkpoint;
+          end;
+        end;
       end;
     finally
       ReleaseBatchLock;
@@ -13529,7 +14135,9 @@ var
     ParamType: TTopazXType;
     ParameterValue: TTopazXObject;
     HasArgument: Boolean;
+    {$ifdef TOPAZ_PROF}PQ0, PQ2, PQ3: Int64;{$endif}
   begin
+    {$ifdef TOPAZ_PROF}QueryPerformanceCounter(PQ0);{$endif}
     if fpfGenerator in Prototype^.Flags then begin
       if Assigned(Fn.ClosureFrame) then
         NewFrame := TTopazXStackFrame.Create(Self, Fn.ClosureFrame)
@@ -13590,6 +14198,7 @@ var
       Inc(AState.CurentStackFrame);
       Chunk := AState.ActiveStackFrame.Chunk;
     end;
+    {$ifdef TOPAZ_PROF}QueryPerformanceCounter(PQ); Inc(PF1, PQ - PQ0);{$endif}
     if Fn.ModuleID <> 0 then
       NewFrame.ModuleID := Fn.ModuleID
     else
@@ -13619,6 +14228,7 @@ var
       Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(Vrbl, False));
     end;
 
+    {$ifdef TOPAZ_PROF}QueryPerformanceCounter(PQ2); Inc(PF2, PQ2 - PQ);{$endif}
     J := Length(AArgs) - Length(Prototype^.Params.Properties);
     if Length(Prototype^.Params.Properties) < Length(AArgs) - SelfSpacing then begin
       if fpfMappedArgs in Prototype^.Flags then begin
@@ -13682,6 +14292,7 @@ var
       end;
     end;
 
+    {$ifdef TOPAZ_PROF}QueryPerformanceCounter(PQ3); Inc(PF3, PQ3 - PQ2);{$endif}
     if fpfGenerator in Prototype^.Flags then begin
       GeneratorState := TTopazXGeneratorState.Create;
       GeneratorState.Collector := FGC;
@@ -13847,8 +14458,28 @@ procedure TTopazXVirtualMachine.PerformSTORE(
   var AState: TTopazXVirtualMachineRunState);
 var
   Obj: TTopazXObject;
+  Kind: TTopazObjectKind;
+  Bits: QWord;
 begin
   Obj := TTopazXObject(AState.Code[AState.Position].Source.Immediate);
+  // Numeric literals feeding straight into an arithmetic/compare op stay unboxed.
+  if (FOptimizationLevel >= tlO1) and
+     not AState.Code[AState.Position].StoredAsArgument and
+     (AState.Position + 1 < Length(AState.Code)) and
+     (AState.Code[AState.Position + 1].Instruction in [viAdd, viSub, viMul, viMod,
+       viFDiv, viLt, viGt, viEq, viLEq, viGEq, viNEq]) and
+     Assigned(Obj) and Assigned(Obj.TargetType) and Assigned(Obj.Data) and
+     (Obj.ObjectKind <> okProperty) then begin
+    Kind := Obj.TargetType.CurrentKind;
+    if Kind in [okLongInt, okDouble] then begin
+      Bits := 0;
+      Move(Obj.Data^, Bits, TopazRegisterValueSize(Kind));
+      AState.Registers.SetUnboxedInteger(
+        AState.ActiveStackFrame.Chunk.RegistersOffset +
+        AState.Code[AState.Position].Destination, Kind, Bits);
+      exit;
+    end;
+  end;
   AState.Registers[AState.ActiveStackFrame.Chunk.RegistersOffset + AState.Code[AState.Position].Destination] := Obj;
   InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, Obj);
 end;
@@ -13870,6 +14501,17 @@ begin
        AState.Code[AState.Position].Destination,
        AState.Code[AState.Position].Modes[msDestination], UnboxedKind,
        UnboxedValue) then
+    exit;
+
+  if (FOptimizationLevel >= tlO1) and
+     (AState.Code[AState.Position].Modes[msFirstSource] in [rmLocal, rmReference]) and
+     (AState.Code[AState.Position].Modes[msDestination] in [rmReference, rmLocal]) and
+     not AState.Code[AState.Position].StoredAsArgument and
+     TryReadFastOperand(AState, AState.Code[AState.Position].Source.First,
+       AState.Code[AState.Position].Modes[msFirstSource], UnboxedKind, UnboxedValue) and
+     (UnboxedKind in [okLongInt, okDouble]) and
+     TryStoreUnboxedToVariable(AState, AState.Code[AState.Position].Destination,
+       AState.Code[AState.Position].Modes[msDestination], UnboxedKind, UnboxedValue) then
     exit;
 
   if AState.PendingException or AState.ControlTransferred then
@@ -14494,6 +15136,33 @@ begin
 
   InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], CObj);
   //InternalStoreXObjectAsArgument(AState, AState.Code[AState.Position].StoredAsArgument, CObj);
+  if AState.Code[AState.Position].StoredAsArgument and Assigned(CObj) then
+    AState.Registers.A.Push(CObj);
+end;
+
+procedure TTopazXVirtualMachine.PerformVIAMEMB(
+  var AState: TTopazXVirtualMachineRunState);
+var
+  BObj, CObj: TTopazXObject;
+  FeatureHash: UInt32;
+begin
+  BObj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
+  if AState.PendingException or AState.ControlTransferred then
+    exit;
+
+  FeatureHash := TTopazXEmitter(AState.Emmiter).ViaFeatureHash(AState.Code[AState.Position].Metadata);
+  CObj := nil;
+  if BObj.Typ.WithoutAlias is TTopazXTypeComponent then
+    CObj := TTopazXTypeComponent(BObj.Typ.WithoutAlias).GetFeatureMember(FeatureHash,
+      AState.Code[AState.Position].Source.Second);
+
+  if not Assigned(CObj) then begin
+    InternalRaiseTopazException(AState, recInvalidMember, [BObj.Typ.Name,
+      TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.Second)]);
+    exit;
+  end;
+
+  InternalSetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination], CObj);
   if AState.Code[AState.Position].StoredAsArgument and Assigned(CObj) then
     AState.Registers.A.Push(CObj);
 end;
@@ -15308,6 +15977,8 @@ begin
   AState.GeneratorYielded := True;
 end;
 
+{$ifdef TOPAZ_PROF}var PA, PB, PC: Int64;{$endif}
+
 procedure TTopazXVirtualMachine.PerformCALL(
   var AState: TTopazXVirtualMachineRunState);
 var
@@ -15317,6 +15988,7 @@ var
   TypPtr: Pointer = nil;
   EvTyp: TTopazXTypeEvent = nil;
   ReceiverRemoved: Boolean = False;
+  {$ifdef TOPAZ_PROF}PT0, PT1, PT2, PT3: Int64;{$endif}
 
   procedure CreateTypeInstance(ATyp: TTopazXType);
   begin
@@ -15377,6 +16049,7 @@ var
   end;
 
 begin
+  {$ifdef TOPAZ_PROF}PT1 := 0; PT2 := 0; QueryPerformanceCounter(PT0);{$endif}
   AState.Registers.A.Release(AState.Code[AState.Position].Source.Second, Args);
 
   if (Length(Args) > 0) and not Args[0].IsArgumentStoreable then begin
@@ -15405,7 +16078,9 @@ begin
           exit;
         FuncOvld := Obj.Typ.GetPropertyIndexer(Obj, True);
       end else begin
+        {$ifdef TOPAZ_PROF}QueryPerformanceCounter(PT1);{$endif}
         InternalFindFunction(AState, AState.Code[AState.Position].Source.First, Args, FuncOvld);
+        {$ifdef TOPAZ_PROF}QueryPerformanceCounter(PT2);{$endif}
 
         if not Assigned(FuncOvld) then begin
           Obj := InternalGetXObject(AState, AState.Code[AState.Position].Source.First, AState.Code[AState.Position].Modes[msFirstSource]);
@@ -15480,6 +16155,7 @@ begin
       InternalCallOverload(AState, FuncOvld, Args, False);
     end else
       InternalCallOverload(AState, FuncOvld, Args, False);
+  {$ifdef TOPAZ_PROF}QueryPerformanceCounter(PT3); if PT1 <> 0 then begin Inc(PA, PT1-PT0); Inc(PB, PT2-PT1); Inc(PC, PT3-PT2); end;{$endif}
 end;
 
 procedure TTopazXVirtualMachine.PerformFUNCDECL(
@@ -15648,6 +16324,7 @@ begin
   InstructionMethods[viRef] := @PerformREF;
   InstructionMethods[viMemb] := @PerformMEMB;
   InstructionMethods[viSelfMemb] := @PerformSELFMEMB;
+  InstructionMethods[viViaMemb] := @PerformVIAMEMB;
   InstructionMethods[viSetIdx] := @PerformSETIDX;
   InstructionMethods[viSetMemb] := @PerformSETMEMB;
   InstructionMethods[viNewArray] := @PerformNEWARRAY;
@@ -15760,6 +16437,83 @@ begin
   CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
   CoreModule.AddVariable(TTopazXConstant.Create('DIALOGS', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdDialogs(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.IO');
+  NameHash := Hash('IO');
+  Modules[Hash('CORE.IO')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('IO', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdFiles(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.OS');
+  NameHash := Hash('OS');
+  Modules[Hash('CORE.OS')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('OS', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdOS(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.LANGUAGE');
+  NameHash := Hash('LANGUAGE');
+  Modules[Hash('CORE.LANGUAGE')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('LANGUAGE', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdLanguage(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.NET');
+  NameHash := Hash('NET');
+  Modules[Hash('CORE.NET')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('NET', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdNet(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.HTTP');
+  NameHash := Hash('HTTP');
+  Modules[Hash('CORE.HTTP')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('HTTP', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdHTTP(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.JSON');
+  NameHash := Hash('JSON');
+  Modules[Hash('CORE.JSON')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('JSON', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdJSON(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.LOCALIZATION');
+  NameHash := Hash('LOCALIZATION');
+  Modules[Hash('CORE.LOCALIZATION')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('LOCALIZATION', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdLocalization(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.ENCODING');
+  NameHash := Hash('ENCODING');
+  Modules[Hash('CORE.ENCODING')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('ENCODING', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdEncoding(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.CRYPTO');
+  NameHash := Hash('CRYPTO');
+  Modules[Hash('CORE.CRYPTO')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('CRYPTO', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdCrypto(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.DATETIME');
+  NameHash := Hash('DATETIME');
+  Modules[Hash('CORE.DATETIME')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('DATETIME', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdDateTime(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.STORAGE');
+  NameHash := Hash('STORAGE');
+  Modules[Hash('CORE.STORAGE')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('STORAGE', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdStorage(Self);
 end;
 
 function CreateExternalCallback(AVM: TTopazVirtualMachineBase;
@@ -16038,14 +16792,23 @@ begin
   end;
 end;
 
+{$ifdef TOPAZ_PROF}
+var ProfTime, ProfCount: array[TTopazXVirtualInstruction] of Int64;
+{$endif}
+
 procedure TTopazXVirtualMachine.RunCode(ACode: TTopazXRuntimeCode; const
   AFileName, ASource: TTopazSourceString; AEmitter: TObject; AIsMain: Boolean;
   ASF: TTopazXStackFrame; AIsAsync: Boolean; AAsyncTask: TTopazAsyncTask;
   AModuleID: UInt32);
 const
   LOCK_BATCH = 32;
+  CHECKPOINT_INTERVAL = 256;
 var
+  CheckpointTicks: SizeInt = 0;
+  {$ifdef TOPAZ_PROF}PQ, PQ2: Int64;{$endif}
+  FusedFlag: Boolean = False;
   RunState: TTopazXVirtualMachineRunState;
+  {$ifdef TOPAZ_PROF}ProfNow, ProfLast: Int64; ProfOp: TTopazXVirtualInstruction;{$endif}
   CurrentXModule: TTopazXModule;
   PendingObject: TTopazXObject;
   Opcode: TTopazXVirtualInstruction;
@@ -16169,7 +16932,9 @@ var
     if KeyboardInterrupted then
       DoInterrupt;
 
+    {$ifdef TOPAZ_PROF}QueryPerformanceCounter(PQ);{$endif}
     CheckGarbageCollection;
+    {$ifdef TOPAZ_PROF}QueryPerformanceCounter(PQ2); Inc(PGC, PQ2 - PQ);{$endif}
     SyncInstructionLock;
   end;
 
@@ -16223,6 +16988,15 @@ begin
         repeat
           try
             while RunState.Position < Length(RunState.Code) do begin
+              {$ifdef TOPAZ_PROF}
+              QueryPerformanceCounter(ProfNow);
+              if ProfLast <> 0 then begin
+                Inc(ProfTime[ProfOp], ProfNow - ProfLast);
+                Inc(ProfCount[ProfOp]);
+              end;
+              ProfLast := ProfNow;
+              ProfOp := RunState.Code[RunState.Position].Instruction;
+              {$endif}
               if BatchCount >= LOCK_BATCH then begin
                 ReleaseBatchLock;
                 SyncInstructionLock;
@@ -16248,9 +17022,31 @@ begin
                 viJumpT:
                   if RunState.Registers.C then
                     RunState.Position := RunState.Code[OldPosition].Source.Immediate - 1;
-                viAdd, viSub, viLt, viGt, viEq:
-                  if not TryFastIntegerOp(OldPosition) then
-                    InstructionMethods[Opcode](RunState);
+                viAdd, viSub, viMul, viMod, viFDiv, viLt, viGt, viEq, viLEq,
+                viGEq, viNEq:
+                  if (FOptimizationLevel < tlO1) or
+                     not TryFastArith(RunState, RunState.Code[OldPosition]) then
+                    InstructionMethods[Opcode](RunState)
+                  else if (Opcode in [viLt, viGt, viEq, viLEq, viGEq, viNEq]) and
+                          (OldPosition + 2 < Length(RunState.Code)) and
+                          (RunState.Code[OldPosition].Modes[msDestination] = rmRegister) and
+                          (RunState.Code[OldPosition + 1].Instruction = viTest) and
+                          (RunState.Code[OldPosition + 1].Modes[msFirstSource] = rmRegister) and
+                          (RunState.Code[OldPosition + 1].Source.First = RunState.Code[OldPosition].Destination) and
+                          (RunState.Code[OldPosition + 2].Instruction in [viJumpF, viJumpT]) and
+                          (RunState.Code[OldPosition + 2].Source.Immediate > OldPosition + 2) and
+                          not RunState.Code[OldPosition + 1].HasBreakpoint and
+                          not RunState.Code[OldPosition + 2].HasBreakpoint and
+                          RunState.Registers.TryGetUnboxedBoolean(
+                            RunState.ActiveStackFrame.Chunk.RegistersOffset +
+                            RunState.Code[OldPosition].Destination, FusedFlag) then begin
+                    // compare + test + conditional forward jump in one dispatch
+                    RunState.Registers.C := FusedFlag;
+                    if FusedFlag = (RunState.Code[OldPosition + 2].Instruction = viJumpT) then
+                      RunState.Position := RunState.Code[OldPosition + 2].Source.Immediate - 1
+                    else
+                      RunState.Position := OldPosition + 2;
+                  end;
                 else
                   InstructionMethods[Opcode](RunState);
               end;
@@ -16280,8 +17076,13 @@ begin
 
               if (Opcode in [viCall, viMapCall]) or
                  ((Opcode in [viJump, viJumpF, viJumpT, viJumpNil]) and
-                  (RunState.Position <= OldPosition)) then
-                Checkpoint;
+                  (RunState.Position <= OldPosition)) then begin
+                Inc(CheckpointTicks);
+                if CheckpointTicks >= CHECKPOINT_INTERVAL then begin
+                  CheckpointTicks := 0;
+                  Checkpoint;
+                end;
+              end;
             end;
 
             Finished := True;
@@ -16306,6 +17107,16 @@ begin
 
       if Executed then
         CheckGarbageCollection;
+      {$ifdef TOPAZ_PROF}
+      if AIsMain then begin
+        QueryPerformanceFrequency(ProfNow);
+        WriteLn(StdErr,'frame=',PF1*1000 div ProfNow,' result=',PF2*1000 div ProfNow,' params=',PF3*1000 div ProfNow,' gc=',PGC*1000 div ProfNow);
+        WriteLn(StdErr,'call phases ms: args=',PA*1000 div ProfNow,' find=',PB*1000 div ProfNow,' callovl=',PC*1000 div ProfNow);
+        for ProfOp := Low(ProfOp) to High(ProfOp) do
+          if ProfCount[ProfOp] > 0 then
+            WriteLn(StdErr, ProfOp, ' n=', ProfCount[ProfOp], ' ns/op=', (ProfTime[ProfOp] * 1000000000) div ProfNow div ProfCount[ProfOp], ' totalms=', ProfTime[ProfOp] * 1000 div ProfNow);
+      end;
+      {$endif}
     finally
       EnterInstructionLock;
       try
@@ -16696,6 +17507,40 @@ begin
     exit;
 
   FGlobalVarConst.AddAnyVariable(AVarConst);
+end;
+
+function TTopazXVirtualMachine.AddEnumType(AName: UnicodeString;
+  const ANames: array of UnicodeString; const AValues: array of Int64;
+  AModuleID: UInt32): Boolean;
+var
+  TMod: TTopazXModule;
+  Typ: TTopazXTypeEnum;
+  HName: UInt32;
+  I: SizeInt;
+  SourceName: UnicodeString;
+begin
+  Result := False;
+  if (AName = '') or (Length(ANames) = 0) then
+    exit;
+
+  SourceName := AName;
+  AName := TopazUpperCase(AName);
+  HName := Hash(AName);
+  if HasType(AModuleID, HName) or HasGlobalType(HName) then
+    exit;
+
+  Typ := TTopazXTypeEnum.Create(AName);
+  Typ.SourceName := SourceName;
+  Typ.FVM := Self;
+  Typ.Setup;
+  for I := Low(ANames) to High(ANames) do
+    Typ.AddValue(ANames[I], AValues[I]);
+
+  if FModules.FindOnly(AModuleID, TMod) then begin
+    TMod.AddType(Typ);
+    Result := True;
+  end else
+    Typ.Free;
 end;
 
 function TTopazXVirtualMachine.AddAliasType(AName: UnicodeString; ATypeID:

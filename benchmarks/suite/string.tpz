@@ -1,0 +1,8 @@
+use Core.Text(Length);
+var s := '';
+var i := 0;
+while i < 100000 do begin
+  s += 'x';
+  i += 1;
+end;
+PrintLine(Length(s));

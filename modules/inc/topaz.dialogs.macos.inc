@@ -355,7 +355,7 @@ begin
         Inc(J);
 
       Extension := Copy(Pattern, StartAt, J - StartAt);
-      if Extension = '*' then begin
+      if (Extension = '*') or (Extension = '*.*') then begin
         AnyPattern := True;
         Result.AllowAny := True;
       end else if Copy(Extension, 1, 2) = '*.' then begin

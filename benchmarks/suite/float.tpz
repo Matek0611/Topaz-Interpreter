@@ -1,0 +1,7 @@
+var i := 0;
+var x := 0.0;
+while i < 1000000 do begin
+  x += (i * 0.5) / (i + 1.0);
+  i += 1;
+end;
+if x > 499990.0 then PrintLine(1) else PrintLine(0);

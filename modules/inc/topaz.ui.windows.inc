@@ -8915,7 +8915,10 @@ begin
     WM_CTLCOLORSTATIC, WM_CTLCOLORBTN: if Assigned(Self) then
       exit(Win32ControlColor(Self, HDC(AWParam), HWND(ALParam)));
     WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSCROLLBAR:
-      if Assigned(Self) and (weDark in Self^.Effects) then
+      if Assigned(Self) and (AMessage = WM_CTLCOLOREDIT) and
+        Win32EditStyleColor(Self, HDC(AWParam), HWND(ALParam), Result) then
+        exit(Result)
+      else if Assigned(Self) and (weDark in Self^.Effects) then
         exit(Win32ControlColor(Self, HDC(AWParam), HWND(ALParam)));
     WM_KEYDOWN, WM_SYSKEYDOWN: if Assigned(Self) then begin
       if Win32MenuShortcut(Self, AWParam) then
@@ -10042,6 +10045,61 @@ begin
   NewPos := TPoint.Create(
     ParentWndRect.Left + (ParentWndRect.Width - ChildWndRect.Width) div 2,
     ParentWndRect.Top + (ParentWndRect.Height - ChildWndRect.Height) div 2
+  );
+  SetWindowPos(Base.Handle, 0, NewPos.X, NewPos.Y, 0, 0, SWP_NOZORDER or SWP_NOSIZE);
+
+  Base.Box.Left := DescaleValue(Base.Handle, NewPos.X);
+  Base.Box.Top := DescaleValue(Base.Handle, NewPos.Y);
+  Base.Box.Width := DescaleValue(Base.Handle, ChildWndRect.Width);
+  Base.Box.Height := DescaleValue(Base.Handle, ChildWndRect.Height);
+end;
+
+procedure TTopazUIWindow.CenterOnMonitor(AMode: Integer);
+var
+  ChildWndRect: TRect;
+  MHandle: HMONITOR;
+  MInfo: TMonitorInfo;
+  Mouse: TPoint;
+  Foreground: HWND;
+  NewPos: TPoint;
+  Origin: TPoint;
+begin
+  if not GetWindowRect(Base.Handle, ChildWndRect{%H-}) then
+    exit;
+  if not Assigned(MonitorFromWindow) or not Assigned(MonitorFromPoint) or
+    not Assigned(GetMonitorInfo) then begin
+    Center(False);
+    exit;
+  end;
+
+  case AMode of
+    1: begin
+      Foreground := GetForegroundWindow;
+      if (Foreground <> 0) and (Foreground <> Base.Handle) then
+        MHandle := MonitorFromWindow(Foreground, MONITOR_DEFAULTTOPRIMARY)
+      else begin
+        Mouse := TPoint.Create(0, 0);
+        GetCursorPos(Mouse);
+        MHandle := MonitorFromPoint(Mouse, MONITOR_DEFAULTTOPRIMARY);
+      end;
+    end;
+    2: begin
+      Mouse := TPoint.Create(0, 0);
+      GetCursorPos(Mouse);
+      MHandle := MonitorFromPoint(Mouse, MONITOR_DEFAULTTOPRIMARY);
+    end;
+  else
+    Origin := TPoint.Create(0, 0);
+    MHandle := MonitorFromPoint(Origin, MONITOR_DEFAULTTOPRIMARY);
+  end;
+
+  MInfo.cbSize := SizeOf(TMonitorInfo);
+  if not GetMonitorInfo(MHandle, @MInfo) then
+    exit;
+
+  NewPos := TPoint.Create(
+    MInfo.rcWork.Left + (MInfo.rcWork.Width - ChildWndRect.Width) div 2,
+    MInfo.rcWork.Top + (MInfo.rcWork.Height - ChildWndRect.Height) div 2
   );
   SetWindowPos(Base.Handle, 0, NewPos.X, NewPos.Y, 0, 0, SWP_NOZORDER or SWP_NOSIZE);
 

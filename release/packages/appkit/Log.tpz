@@ -1,0 +1,44 @@
+module Log;
+
+use Core.DateTime;
+use AppKit.Events(Publish);
+
+var Lines: array of String := [];
+
+function Stamp(): String;
+  Result := Core.DateTime.Format(Core.DateTime.Now(), 'hh:nn:ss', 'local');
+end;
+
+{** Appends a line with a level prefix: info, warn or error. }
+function Write(ALevel: String, AText: String);
+  var Line := Stamp() + ' [' + ALevel + '] ' + AText;
+  Lines.Add(Line);
+  if Lines.Size() > 2000 then Lines.Remove(0);
+  Publish('log', Line);
+end;
+
+function Info(AText: String);
+  Write('info', AText);
+end;
+
+function Warn(AText: String);
+  Write('warn', AText);
+end;
+
+function Fail(AText: String);
+  Write('error', AText);
+end;
+
+function Count(): Integer;
+  Result := Lines.Size();
+end;
+
+function Line(AIndex: Integer): String;
+  Result := '';
+  if (AIndex >= 0) and (AIndex < Lines.Size()) then Result := Lines[AIndex];
+end;
+
+function Clear();
+  Lines := [];
+  Publish('log-cleared');
+end;

@@ -3,6 +3,7 @@ module Editor;
 use Core.GUI(Color, Canvas, CustomControl, Panel, Font, KeyPressed, GetClipboardText, SetClipboardText);
 use Core.Text(*);
 use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, LayoutHost, ApplyPanelLayout);
 use Crystal.Attributes(Inspectable);
 
 const
@@ -18,8 +19,6 @@ type of
     public var Text: String;
   end;
   HighlightEvent = event function(AWord: String): Integer;
-  EditorEvent = event function();
-
   SyntaxHighlighter = component
     public var Keywords, Types: array of String;
     public var LineComment, Quotes, BlockFirst, Language: String;
@@ -286,20 +285,17 @@ type of
     end;
   end;
 
-  CodeEditor = component(CustomControl)
+  CodeEditor = component(CustomControl, Designable, ElementProps, EventSource)
     public var Root: Panel;
-    private var FXOpacity: Double;
-    private var FXMargin: Double;
-    private var FXZIndex: Integer;
-    private var FXMinWidth: Double;
-    private var FXMinHeight: Double;
-    private var FXMaxWidth: Double;
-    private var FXMaxHeight: Double;
-    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: EditorEvent;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
-    private var FCursorKind: String;
-    public var OnChange: EditorEvent;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
+    public var OnChange: ControlEvent;
     private var FLines: array of String;
     private var FFolded: array of Boolean;
     private var FFoldLen, FVisible, FInState, FOutState, FIndentC: array of Integer;
@@ -325,6 +321,13 @@ type of
     private var FFoldRunning, FSigStale, FSpacerPending, FBgDone: Boolean;
     private var FSigLow, FSigOrig, FHint: String;
     private var FHintOn, FDebugTiming: Boolean;
+    {** Hooks for a language service: the handler fills the answer with SetCompletions, SetSignature or SetHover. }
+    public var OnProvide, OnSignature, OnHover: ControlEvent;
+    private var FPItems, FPInsert, FPDetail, FPDoc, FPKind: array of String;
+    private var FPActive, FHoverPending: Boolean;
+    private var FProvSig, FHoverTitle, FHoverDoc: String;
+    private var FProvParam, FHoverTick, FHoverLine, FHoverCol: Integer;
+    private var FHoverX, FHoverY: Double;
     private var FMiniTop: Double;
     private var FEditStamp: Integer;
     private var FCacheText: array of String;
@@ -352,154 +355,25 @@ type of
     private var FFont, FBoldFont, FItalicFont, FBoldItalicFont, FNumberFont: Font;
     private var FSpacer: Panel;
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20)
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
+      Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
     property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21)
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21,
+      Description := #['default': 'en', 'en': 'Height of the control in pixels.', 'pl': 'Wysokość kontrolki w pikselach.'])
     property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22)
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22,
+      Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
     property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23)
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23,
+      Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24)
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+      Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
-
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Editor := 'list',
-      Options := 'arrow|hand|text|cross|wait|help|no|sizeall|sizewe|sizens', Order := 25)
-    property Cursor: String get Self.FCursorKind set begin Self.FCursorKind := value; Self.Root.Update(#['Cursor': value]); end;
-
-    @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0)
-    property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10,
-      Description := #['default': 'en', 'en': 'Used when the parent layout is absolute.', 'pl': 'Używane, gdy układ rodzica jest absolutny.'])
-    property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11)
-    property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12,
-      Description := #['default': 'en', 'en': 'Grows along the parent layout direction.', 'pl': 'Rozciąga się w kierunku układu rodzica.'])
-    property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
-
-    property Host: Panel get Self.Root;
-
-    property Anchored: Boolean get Self.FDAbsolute set begin Self.FDAbsolute := value; Self.Place(); end;
-
-    public method SetAbsolute(AValue: Boolean);
-      Self.FDAbsolute := AValue;
-      Self.Place();
-    end;
-
-    public method IsAbsolute(): Boolean;
-      Result := Self.FDAbsolute;
-    end;
-
-    public method Place();
-      if Self.FDAbsolute then
-        Self.Root.Update(#['Position': 'absolute', 'Left': Self.FDLeft, 'Top': Self.FDTop, 'FlexGrow': 0])
-      else begin
-        var Grow := 0;
-        if Self.FDFill then Grow := 1;
-        Self.Root.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'FlexGrow': Grow]);
-      end;
-    end;
-
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50)
-    property Opacity: Double get Self.FXOpacity set begin Self.FXOpacity := value; Self.Root.Update(#['Opacity': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26)
-    property Margin: Double get Self.FXMargin set begin Self.FXMargin := value; Self.Root.Update(#['Margin': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27)
-    property ZIndex: Integer get Self.FXZIndex set begin Self.FXZIndex := value; Self.Root.Update(#['ZIndex': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22)
-    property MinWidth: Double get Self.FXMinWidth set begin Self.FXMinWidth := value; Self.Root.Update(#['MinWidth': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23)
-    property MinHeight: Double get Self.FXMinHeight set begin Self.FXMinHeight := value; Self.Root.Update(#['MinHeight': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24)
-    property MaxWidth: Double get Self.FXMaxWidth set begin Self.FXMaxWidth := value; Self.Root.Update(#['MaxWidth': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25)
-    property MaxHeight: Double get Self.FXMaxHeight set begin Self.FXMaxHeight := value; Self.Root.Update(#['MaxHeight': value]); end;
-
-    private method WireEvents();
-      Self.FXOpacity := 1;
-      Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
-        if Self.OnClick then Self.OnClick();
-        Result := False;
-      end;
-      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
-        if Self.OnDoubleClick then Self.OnDoubleClick();
-        Result := False;
-      end;
-      Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseDown then Self.OnMouseDown();
-        Result := False;
-      end;
-      Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseUp then Self.OnMouseUp();
-        Result := False;
-      end;
-      Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseEnter then Self.OnMouseEnter();
-        Result := False;
-      end;
-      Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseLeave then Self.OnMouseLeave();
-        Result := False;
-      end;
-      Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
-        if Self.OnKeyDown then Self.OnKeyDown();
-        Result := False;
-      end;
-      Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
-        if Self.OnKeyUp then Self.OnKeyUp();
-        Result := False;
-      end;
-      Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
-        if Self.OnFocus then Self.OnFocus();
-        Result := False;
-      end;
-      Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
-        if Self.OnBlur then Self.OnBlur();
-        Result := False;
-      end;
-      Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
-        if Self.OnContextMenu then Self.OnContextMenu();
-        Result := False;
-      end;
-      Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
-        if Self.OnWheel then Self.OnWheel();
-        Result := False;
-      end;
-      Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragStart then Self.OnDragStart();
-        Result := False;
-      end;
-      Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragEnter then Self.OnDragEnter();
-        Result := False;
-      end;
-      Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragOver then Self.OnDragOver();
-        Result := False;
-      end;
-      Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragLeave then Self.OnDragLeave();
-        Result := False;
-      end;
-      Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
-        if Self.OnDrop then Self.OnDrop();
-        Result := False;
-      end;
-    end;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -541,24 +415,31 @@ type of
         Result := False;
       end;
       Self.WireEvents();
+      Self.WireClick();
     end;
 
     private method SetupFonts();
-      Self.FFont.Name := 'Consolas';
+      // Consolas does not exist on macOS; a proportional fallback breaks the
+      // fixed-width column maths (caret, selection, guides, truncated text).
+      var Face := 'Menlo';
+      |if ndef(macOS)|
+      Face := 'Consolas';
+      |end|
+      Self.FFont.Name := Face;
       Self.FFont.Size := 13;
-      Self.FBoldFont.Name := 'Consolas';
+      Self.FBoldFont.Name := Face;
       Self.FBoldFont.Size := 13;
       Self.FBoldFont.Weight := 700;
-      Self.FItalicFont.Name := 'Consolas';
+      Self.FItalicFont.Name := Face;
       Self.FItalicFont.Size := 13;
       Self.FItalicFont.Style := 'italic';
-      Self.FBoldItalicFont.Name := 'Consolas';
+      Self.FBoldItalicFont.Name := Face;
       Self.FBoldItalicFont.Size := 13;
       Self.FBoldItalicFont.Weight := 700;
       Self.FBoldItalicFont.Style := 'italic';
-      Self.FNumberFont.Name := 'Consolas';
+      Self.FNumberFont.Name := Face;
       Self.FNumberFont.Size := 12;
-      Self.FMiniFont.Name := 'Consolas';
+      Self.FMiniFont.Name := Face;
       Self.FMiniFont.Size := 2.6;
     end;
 
@@ -633,29 +514,37 @@ type of
       Self.Invalidate();
     end;
 
-    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Editor := 'multiline')
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Editor := 'multiline',
+      Description := #['default': 'en', 'en': 'Text displayed or edited by the control.', 'pl': 'Tekst wyświetlany lub edytowany przez kontrolkę.'])
     property Text: String get Self.GetText() set Self.SetText(value);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Read only', 'pl': 'Tylko do odczytu'])
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Read only', 'pl': 'Tylko do odczytu'],
+      Description := #['default': 'en', 'en': 'Sets the read only setting.', 'pl': 'Ustawia opcję „Tylko do odczytu”.'])
     property ReadOnly: Boolean get Self.FReadOnly set Self.FReadOnly := value;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Line numbers', 'pl': 'Numery wierszy'])
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Line numbers', 'pl': 'Numery wierszy'],
+      Description := #['default': 'en', 'en': 'Sets the line numbers setting.', 'pl': 'Ustawia opcję „Numery wierszy”.'])
     property ShowLineNumbers: Boolean get Self.FLineNumbers set begin Self.FLineNumbers := value; Self.FDirty := True; Self.Invalidate(); end;
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Auto complete', 'pl': 'Autouzupełnianie'])
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Auto complete', 'pl': 'Autouzupełnianie'],
+      Description := #['default': 'en', 'en': 'Sets the auto complete setting.', 'pl': 'Ustawia opcję „Autouzupełnianie”.'])
     property AutoComplete: Boolean get Self.FAutoComplete set begin Self.FAutoComplete := value; Self.ClosePopup(); end;
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Code folding', 'pl': 'Zwijanie kodu'])
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Code folding', 'pl': 'Zwijanie kodu'],
+      Description := #['default': 'en', 'en': 'Sets the code folding setting.', 'pl': 'Ustawia opcję „Zwijanie kodu”.'])
     property Folding: Boolean get Self.FFolding set begin Self.FFolding := value; Self.FDirty := True; Self.Invalidate(); end;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Indent guides', 'pl': 'Linie wcięć'])
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Indent guides', 'pl': 'Linie wcięć'],
+      Description := #['default': 'en', 'en': 'Sets the indent guides setting.', 'pl': 'Ustawia opcję „Linie wcięć”.'])
     property IndentGuides: Boolean get Self.FGuides set begin Self.FGuides := value; Self.Invalidate(); end;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Minimap', 'pl': 'Minimapa'])
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Minimap', 'pl': 'Minimapa'],
+      Description := #['default': 'en', 'en': 'Sets the minimap setting.', 'pl': 'Ustawia opcję „Minimapa”.'])
     property ShowMinimap: Boolean get Self.FMinimap set begin Self.FMinimap := value; Self.FMiniKey := ''; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Language', 'pl': 'Język'], Editor := 'list',
-      Options := 'topaz|c|cpp|pascal|python')
+      Options := 'topaz|c|cpp|pascal|python',
+      Description := #['default': 'en', 'en': 'Language used for captions and descriptions.', 'pl': 'Język używany w nazwach i opisach.'])
     property Language: String get Self.FHighlighter.Language set begin Self.FHighlighter.SetLanguage(value); Self.FKwLow := ''; Self.Rehighlight(); end;
 
     property Highlighter: SyntaxHighlighter get Self.FHighlighter set begin Self.FHighlighter := value; Self.FKwLow := ''; Self.Rehighlight(); end;
@@ -667,6 +556,58 @@ type of
     property CaretLine: Integer get Self.FLine;
     property CaretColumn: Integer get Self.FCol;
     property LineCount: Integer get Self.FLines.Size();
+
+    private method ProviderOn(): Boolean;
+      Result := False;
+      if Self.OnProvide then Result := True;
+    end;
+
+    private method PField(AEntry: String, AIndex: Integer): String;
+      var Text := AEntry;
+      var Part := 0;
+      while True do begin
+        var Cut := Find(Text, '|', 0);
+        if Part = AIndex then begin
+          if Cut < 0 then exit Text;
+          exit Copy(Text, 0, Cut);
+        end;
+        if Cut < 0 then exit '';
+        Text := Copy(Text, Cut + 1, Length(Text));
+        Part += 1;
+      end;
+    end;
+
+    {** Answer for OnProvide: entries are "kind|label|detail|doc|insert" (the format of Core.Language.Complete). }
+    public method SetCompletions(AEntries: array of String);
+      Self.FPActive := True;
+      Self.FPItems := [];
+      Self.FPInsert := [];
+      Self.FPDetail := [];
+      Self.FPDoc := [];
+      Self.FPKind := [];
+      for var Entry in AEntries do begin
+        Self.FPKind.Add(Self.PField(Entry, 0));
+        Self.FPItems.Add(Self.PField(Entry, 1));
+        Self.FPDetail.Add(Self.PField(Entry, 2));
+        Self.FPDoc.Add(Self.PField(Entry, 3));
+        Self.FPInsert.Add(Self.PField(Entry, 4));
+      end;
+    end;
+
+    {** Answer for OnSignature: the signature text and the index of the parameter being typed. }
+    public method SetSignature(ASignature: String, AParam: Integer);
+      Self.FProvSig := ASignature;
+      Self.FProvParam := AParam;
+    end;
+
+    {** Answer for OnHover: a title line (the signature) and its documentation. }
+    public method SetHover(ATitle: String, ADoc: String);
+      Self.FHoverTitle := ATitle;
+      Self.FHoverDoc := ADoc;
+    end;
+
+    property HoverLine: Integer get Self.FHoverLine;
+    property HoverColumn: Integer get Self.FHoverCol;
 
     public method AddWord(AWord: String);
       var NL := FromCharCode(10);
@@ -1213,6 +1154,34 @@ type of
       Self.Invalidate();
     end;
 
+    {** Places the caret (and clears the selection) at a 0-based line and column. }
+    public method SetCaret(ALine: Integer, ACol: Integer);
+      if ALine < 0 then ALine := 0;
+      if ALine >= Self.FLines.Size() then ALine := Self.FLines.Size() - 1;
+      if ACol < 0 then ACol := 0;
+      if ACol > Length(Self.FLines[ALine]) then ACol := Length(Self.FLines[ALine]);
+      Self.FLine := ALine;
+      Self.FCol := ACol;
+      Self.FALine := ALine;
+      Self.FACol := ACol;
+      Self.FWantCol := ACol;
+      Self.Unfold(ALine);
+      Self.Reveal();
+    end;
+
+    {** Selects ALength characters starting at a 0-based line and column and scrolls them into view. }
+    public method SelectRange(ALine: Integer, ACol: Integer, ALength: Integer);
+      Self.SetCaret(ALine, ACol);
+      Self.FCol := Self.FMin(Length(Self.FLines[Self.FLine]), ACol + ALength);
+      Self.FWantCol := Self.FCol;
+      Self.Invalidate();
+    end;
+
+    {** The selection exists and is exactly the given text (used by Replace). }
+    public method SelectionIs(AText: String): Boolean;
+      Result := Self.HasSelection() and (Self.SelectedText() = AText);
+    end;
+
     public method GotoLine(ALine: Integer);
       if ALine < 0 then ALine := 0;
       if ALine >= Self.FLines.Size() then ALine := Self.FLines.Size() - 1;
@@ -1427,6 +1396,17 @@ type of
     end;
 
     public method UpdateHint();
+      if Self.OnSignature then begin
+        Self.FProvSig := '';
+        Self.OnSignature();
+        if Self.FProvSig <> '' then begin
+          Self.FHint := Self.FProvSig;
+          Self.FHintParam := Self.FProvParam;
+          Self.FHintOn := True;
+          Self.Invalidate();
+          exit;
+        end;
+      end;
       var Lang := Self.FHighlighter.Language;
       if (Lang <> 'topaz') and (Lang <> 'pascal') then exit;
       var Line := Self.FLines[Self.FLine];
@@ -1748,7 +1728,11 @@ type of
         exit;
       end;
       Self.FPrefix := Self.CaretWord();
-      var Found := Self.Candidates(Self.FPrefix);
+      var Found: array of String := [];
+      Self.FPActive := False;
+      if Self.OnProvide then Self.OnProvide();
+      if Self.FPActive then Found := Self.FPItems
+      else Found := Self.Candidates(Self.FPrefix);
       if (Found.Size() = 0) or Self.HasSelection() then begin
         Self.ClosePopup();
         exit;
@@ -1767,7 +1751,30 @@ type of
     public method AcceptCompletion();
       if not Self.FPopupOn or (Self.FItems.Size() = 0) then exit;
       var Word := Self.FItems[Self.FPopupSel];
+      if Self.FPActive and (Self.FPopupSel < Self.FPInsert.Size()) and (Self.FPInsert[Self.FPopupSel] <> '') then Word := Self.FPInsert[Self.FPopupSel];
       var Prefix := Length(Self.FPrefix);
+      if Self.FPActive and (Self.FPopupSel < Self.FPKind.Size()) and (Self.FPKind[Self.FPopupSel] = 'snippet') then begin
+        var Pad := '';
+        var Lead := Self.Indent(Self.FLines[Self.FLine]);
+        while Length(Pad) < Lead do Pad := Pad + ' ';
+        var Block := '';
+        var Rest := Word;
+        while Rest <> '' do begin
+          var Cut := Find(Rest, FromCharCode(9), 0);
+          if Cut < 0 then begin
+            Block := Block + Rest;
+            Rest := '';
+          end else begin
+            Block := Block + Copy(Rest, 0, Cut) + FromCharCode(10) + Pad;
+            Rest := Copy(Rest, Cut + 1, Length(Rest));
+          end;
+        end;
+        Self.FALine := Self.FLine;
+        Self.FACol := Self.FCol - Prefix;
+        Self.ClosePopup();
+        Self.InsertString(Block);
+        exit;
+      end;
       var Line := Self.FLines[Self.FLine];
       Self.PushUndo();
       Self.FLines[Self.FLine] := Copy(Line, 0, Self.FCol - Prefix) + Word + Copy(Line, Self.FCol, Length(Line));
@@ -1820,6 +1827,15 @@ type of
         Self.Root.Update(#['ScrollY': Self.FScrollT.Value]);
         Active := True;
         Repaint := True;
+      end;
+      if Self.FHoverPending then begin
+        if Integer(System.Ticks()) - Self.FHoverTick > 550 then begin
+          Self.FHoverPending := False;
+          Self.FHoverTitle := '';
+          if Self.OnHover then Self.OnHover();
+          Repaint := True;
+        end else
+          Active := True;
       end;
       var Idle := Integer(System.Ticks()) - Self.FLastEdit;
       if Self.FFoldsDirty and (Idle > 350) then Self.FoldBegin();
@@ -1912,7 +1928,7 @@ type of
     private method MakePart(AText: String, AKind: Integer): auto;
       var Ink: LongInteger := Self.KindColor(AKind);
       Result := #['text': AText, 'color': Ink, 'font': Self.FontFor(AKind), 'valign': 'top',
-        'wrap': 'none', 'lineheight': Self.FLineH];
+        'wrap': 'none', 'overflow': '', 'lineheight': Self.FLineH];
     end;
 
     private method DrawMinimap(ACanvas: Canvas, (X, H, SY): Double);
@@ -1949,7 +1965,7 @@ type of
       ACanvas.FillRect(X, 0, Self.FMiniW, H, Fade(Self.FTheme.Background, 0.6));
       ACanvas.DrawLine(X - 0.5, 0, X - 0.5, H, Self.FTheme.Separator, 1);
       var Ink: LongInteger := Fade(Self.FTheme.Text, 0.5);
-      var Part := #['text': Self.FMiniText, 'color': Ink, 'font': Self.FMiniFont, 'valign': 'top', 'wrap': 'none', 'lineheight': Pitch];
+      var Part := #['text': Self.FMiniText, 'color': Ink, 'font': Self.FMiniFont, 'valign': 'top', 'wrap': 'none', 'overflow': '', 'lineheight': Pitch];
       var Parts: PartList := [];
       Parts.Add(Part);
       ACanvas.DrawRichText(Parts, X + 4, First * Pitch - Top, Self.FMiniW - 6, Count * Pitch + 4);
@@ -2074,7 +2090,7 @@ type of
           ACanvas.FillRect(0, CY, Gutter - 22, LH, Self.FTheme.Surface);
           Self.FCurrentNumber.Clear();
           Self.FCurrentNumber.Add(#['text': String(Self.FLine + 1), 'color': CInk, 'font': Self.FNumberFont, 'valign': 'top',
-            'wrap': 'none', 'align': 'end', 'lineheight': LH]);
+            'wrap': 'none', 'overflow': '', 'align': 'end', 'lineheight': LH]);
           ACanvas.DrawRichText(Self.FCurrentNumber, 0, CY, Gutter - 24, LH + 2);
         end;
       end;
@@ -2082,6 +2098,7 @@ type of
       if Self.FMinimap then Self.DrawMinimap(ACanvas, W - Self.FMiniW - 12, H, SY);
       if Self.FPopupOn and (Self.FItems.Size() > 0) then Self.DrawPopup(ACanvas, SX, SY, W, H);
       if Self.FHintOn then Self.DrawHint(ACanvas, SX, SY, W);
+      if Self.FHoverTitle <> '' then Self.DrawHover(ACanvas, W, H);
       ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, Self.FTheme.SurfaceBorder, 1, 2);
       Self.FPaintMs := Integer(System.Ticks()) - Started;
       if Self.FSpacerPending then Self.Root.RequestAnimationFrame();
@@ -2148,7 +2165,7 @@ type of
       end;
       var NInk: LongInteger := Self.FTheme.DisabledText;
       Self.FVNum := [];
-      Self.FVNum.Add(#['text': Numbers, 'color': NInk, 'font': Self.FNumberFont, 'valign': 'top', 'wrap': 'none',
+      Self.FVNum.Add(#['text': Numbers, 'color': NInk, 'font': Self.FNumberFont, 'valign': 'top', 'wrap': 'none', 'overflow': '',
         'align': 'end', 'lineheight': Self.FLineH]);
     end;
 
@@ -2191,7 +2208,7 @@ type of
       var Ink: LongInteger := Self.FTheme.SecondaryText;
       var Active: LongInteger := Self.FTheme.Accent;
       var Normal: LongInteger := Self.FTheme.Text;
-      Parts.Add(#['text': Copy(Sig, 0, Open + 1), 'color': Normal, 'font': Self.FBoldFont, 'wrap': 'none', 'valign': 'top', 'lineheight': LH]);
+      Parts.Add(#['text': Copy(Sig, 0, Open + 1), 'color': Normal, 'font': Self.FBoldFont, 'wrap': 'none', 'overflow': '', 'valign': 'top', 'lineheight': LH]);
       var Inside := Copy(Sig, Open + 1, Close - Open - 1);
       var Index := 0;
       var Rest := Inside;
@@ -2200,15 +2217,15 @@ type of
         var Item := Rest;
         if Comma >= 0 then Item := Copy(Rest, 0, Comma);
         if Index = Self.FHintParam then
-          Parts.Add(#['text': Item, 'color': Active, 'font': Self.FBoldFont, 'wrap': 'none', 'valign': 'top', 'lineheight': LH])
+          Parts.Add(#['text': Item, 'color': Active, 'font': Self.FBoldFont, 'wrap': 'none', 'overflow': '', 'valign': 'top', 'lineheight': LH])
         else
-          Parts.Add(#['text': Item, 'color': Ink, 'font': Self.FFont, 'wrap': 'none', 'valign': 'top', 'lineheight': LH]);
+          Parts.Add(#['text': Item, 'color': Ink, 'font': Self.FFont, 'wrap': 'none', 'overflow': '', 'valign': 'top', 'lineheight': LH]);
         if Comma < 0 then break;
-        Parts.Add(#['text': ',', 'color': Ink, 'font': Self.FFont, 'wrap': 'none', 'valign': 'top', 'lineheight': LH]);
+        Parts.Add(#['text': ',', 'color': Ink, 'font': Self.FFont, 'wrap': 'none', 'overflow': '', 'valign': 'top', 'lineheight': LH]);
         Rest := Copy(Rest, Comma + 1, Length(Rest));
         Index += 1;
       end;
-      Parts.Add(#['text': Copy(Sig, Close, Length(Sig)), 'color': Normal, 'font': Self.FBoldFont, 'wrap': 'none', 'valign': 'top', 'lineheight': LH]);
+      Parts.Add(#['text': Copy(Sig, Close, Length(Sig)), 'color': Normal, 'font': Self.FBoldFont, 'wrap': 'none', 'overflow': '', 'valign': 'top', 'lineheight': LH]);
       var BoxW := Length(Sig) * Self.FCharW + 24;
       var BoxX := Self.FSmoothX - SX - 12;
       if BoxX + BoxW > W - 14 then BoxX := W - 14 - BoxW;
@@ -2220,6 +2237,96 @@ type of
       ACanvas.ClearShadow();
       ACanvas.StrokeRect(BoxX + 0.5, BoxY + 0.5, BoxW - 1, LH + 5, Self.FTheme.SurfaceBorder, 1, 6);
       ACanvas.DrawRichText(Parts, BoxX + 10, BoxY + 3, BoxW - 12, LH + 2);
+    end;
+
+    {** Splits text into lines of at most AColumns characters, breaking at spaces. }
+    private method Wrap(AText: String, AColumns: Integer): array of String;
+      Result := [];
+      var Line := '';
+      var Rest := AText;
+      while Rest <> '' do begin
+        var Cut := Find(Rest, ' ', 0);
+        var Word := Rest;
+        if Cut >= 0 then begin
+          Word := Copy(Rest, 0, Cut);
+          Rest := Copy(Rest, Cut + 1, Length(Rest));
+        end else
+          Rest := '';
+        if (Line <> '') and (Length(Line) + Length(Word) + 1 > AColumns) then begin
+          Result.Add(Line);
+          Line := '';
+        end;
+        if Line <> '' then Line := Line + ' ';
+        Line := Line + Word;
+      end;
+      if Line <> '' then Result.Add(Line);
+    end;
+
+    {** Tooltip with a signature and its documentation, placed under the hovered text. }
+    private method DrawHover(ACanvas: Canvas, (W, H): Double);
+      var LH := Self.FLineH;
+      var Columns := 64;
+      var Lines := Self.Wrap(Self.FHoverDoc, Columns);
+      if Lines.Size() > 8 then begin
+        while Lines.Size() > 8 do Lines.Remove(Lines.Size() - 1);
+        Lines.Add('...');
+      end;
+      var Widest := Length(Self.FHoverTitle);
+      for var Item in Lines do
+        if Length(Item) > Widest then Widest := Length(Item);
+      if Widest > Columns + 8 then Widest := Columns + 8;
+      var BW := Widest * Self.FCharW + 24;
+      var BH := (1 + Lines.Size()) * LH + 14;
+      var BX := Self.FHoverX + 8;
+      var BY := Self.FHoverY + LH;
+      if BX + BW > W - 8 then BX := W - 8 - BW;
+      if BX < 4 then BX := 4;
+      if BY + BH > H then BY := Self.FHoverY - BH - 4;
+      if BY < 2 then BY := 2;
+      ACanvas.SetShadow($00000030, 12, 0, 4);
+      ACanvas.FillRect(BX, BY, BW, BH, Self.FTheme.Surface, 6);
+      ACanvas.ClearShadow();
+      ACanvas.StrokeRect(BX + 0.5, BY + 0.5, BW - 1, BH - 1, Self.FTheme.SurfaceBorder, 1, 6);
+      ACanvas.DrawText(Self.FHoverTitle, BX + 10, BY + 6, BW - 16, LH, Self.FTheme.Accent, 13, 'start', 'center', Self.FBoldFont);
+      if Lines.Size() > 0 then ACanvas.DrawLine(BX + 8, BY + 6 + LH + 1, BX + BW - 8, BY + 6 + LH + 1, Self.FTheme.SurfaceBorder, 1);
+      var I := 0;
+      while I < Lines.Size() do begin
+        ACanvas.DrawText(Lines[I], BX + 10, BY + 8 + (I + 1) * LH, BW - 16, LH, Self.FTheme.Text, 12, 'start', 'center', Self.FFont);
+        I += 1;
+      end;
+    end;
+
+    {** Documentation panel next to the completion list for the selected entry. }
+    private method DrawPopupDetail(ACanvas: Canvas, (PX, PY, PW, W, H): Double);
+      if (not Self.FPActive) or (Self.FPopupSel >= Self.FPDetail.Size()) then exit;
+      var Title := Self.FPDetail[Self.FPopupSel];
+      var Doc := Self.FPDoc[Self.FPopupSel];
+      if (Title = '') and (Doc = '') then exit;
+      var LH := Self.FLineH;
+      var Lines := Self.Wrap(Doc, 48);
+      if Lines.Size() > 6 then begin
+        while Lines.Size() > 6 do Lines.Remove(Lines.Size() - 1);
+        Lines.Add('...');
+      end;
+      var Widest := Length(Title);
+      for var Item in Lines do
+        if Length(Item) > Widest then Widest := Length(Item);
+      if Widest > 56 then Widest := 56;
+      var BW := Widest * Self.FCharW + 24;
+      var BH := (1 + Lines.Size()) * LH + 12;
+      var BX := PX + PW + 6;
+      if BX + BW > W - 6 then BX := PX - BW - 6;
+      if BX < 2 then exit;
+      var BY := PY;
+      if BY + BH > H then BY := H - BH - 2;
+      ACanvas.FillRect(BX, BY, BW, BH, Self.FTheme.Surface, 6);
+      ACanvas.StrokeRect(BX + 0.5, BY + 0.5, BW - 1, BH - 1, Self.FTheme.SurfaceBorder, 1, 6);
+      ACanvas.DrawText(Title, BX + 10, BY + 5, BW - 16, LH, Self.FTheme.Accent, 12, 'start', 'center', Self.FBoldFont);
+      var I := 0;
+      while I < Lines.Size() do begin
+        ACanvas.DrawText(Lines[I], BX + 10, BY + 6 + (I + 1) * LH, BW - 16, LH, Self.FTheme.Text, 12, 'start', 'center', Self.FFont);
+        I += 1;
+      end;
     end;
 
     private method DrawPopup(ACanvas: Canvas, (SX, SY, W, H): Double);
@@ -2253,6 +2360,7 @@ type of
         ACanvas.DrawText(Self.FItems[Index], PX + 12, IY, PW - 20, LH, Fade(Self.KindColor(Kind), Alpha), 13, 'start', 'center', Self.FFont);
         I += 1;
       end;
+      Self.DrawPopupDetail(ACanvas, PX, PY, PW, W, H);
     end;
 
     private method SetCaretFromPoint((X, Y): Double, AExtend: Boolean);
@@ -2300,6 +2408,27 @@ type of
       if Self.FDragging then begin
         Self.SetCaretFromPoint(X, Y, True);
         exit;
+      end;
+      if Self.OnHover then begin
+        var DX := X - Self.FHoverX;
+        var DY := Y - Self.FHoverY;
+        if (DX * DX + DY * DY) > 9 then begin
+          var HadTip := Self.FHoverTitle <> '';
+          Self.FHoverTitle := '';
+          Self.FHoverX := X;
+          Self.FHoverY := Y;
+          if X >= Self.Gutter() then begin
+            var Row := Integer((Y + Self.ScrollY() - 8) / Self.FLineH);
+            if (Row >= 0) and (Row < Self.VisCount()) then begin
+              Self.FHoverLine := Self.VisLine(Row);
+              Self.FHoverCol := Integer((X + Self.ScrollX() - Self.Gutter() - 8) / Self.FCharW);
+              Self.FHoverTick := Integer(System.Ticks());
+              Self.FHoverPending := True;
+              Self.Root.RequestAnimationFrame();
+            end;
+          end;
+          if HadTip then Self.Invalidate();
+        end;
       end;
       var Name := 'text';
       if X < Self.Gutter() then Name := 'arrow';
@@ -2380,11 +2509,18 @@ type of
       else if (Code = 13) or (Code = 9) then Self.Invalidate()
       else if Code >= 32 then begin
         Self.InsertString(AText);
-        if Self.IsWordChar(Code) then Self.UpdatePopup() else Self.ClosePopup();
+        var Trigger := Self.IsWordChar(Code);
+        if (Code = 46) and Self.ProviderOn() then Trigger := True;
+        if Trigger then Self.UpdatePopup() else Self.ClosePopup();
       end;
     end;
 
     public method KeyDown(Key: Integer);
+      Self.FHoverTitle := '';
+      if (Key = 32) and KeyPressed(17) and not Self.FReadOnly then begin
+        Self.UpdatePopup();
+        exit;
+      end;
       if Self.FPopupOn then begin
         if Key = 40 then begin
           Self.FPopupSel := (Self.FPopupSel + 1) mod Self.FItems.Size();

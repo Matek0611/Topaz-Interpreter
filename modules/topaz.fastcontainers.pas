@@ -358,6 +358,8 @@ type
     procedure Assign(const AList: TTopazList);
     function Empty: Boolean;
     procedure Clear; virtual;
+    // Unlocked read for callers that already serialise access (VM hot path).
+    function Peek(AIndex: SizeInt): T; inline;
     function Last: T; inline;
     function First: T; inline;
     function Poll: T;
@@ -1876,6 +1878,14 @@ end;
 function TTopazList.GetData: Pointer;
 begin
   if FSize > 0 then Result := @FArray[0] else Result := nil;
+end;
+
+function TTopazList.Peek(AIndex: SizeInt): T;
+begin
+  if (AIndex < 0) or (AIndex >= FSize) then
+    Result := Default(T)
+  else
+    Result := FArray[AIndex];
 end;
 
 function TTopazList.GetItem(AIndex: SizeInt): T;

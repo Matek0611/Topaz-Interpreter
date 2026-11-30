@@ -3,6 +3,7 @@ module Documents;
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font, GetClipboardText, SetClipboardText, OpenUrl, KeyPressed);
 use Core.Text(*);
 use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, LayoutHost, ApplyPanelLayout);
 use Crystal.Attributes(Inspectable);
 
 const RICH_PAGE_WIDTH := 794.0;
@@ -12,8 +13,6 @@ const RICH_RULER := 22.0;
 const RICH_INDENT := 26.0;
 
 type of
-
-  RichEvent = event function();
 
   RichRun = component
     public var Text: String;
@@ -180,20 +179,17 @@ end;
 
 type of
 
-  RichTextBox = component(CustomControl)
+  RichTextBox = component(CustomControl, Designable, ElementProps, EventSource)
     public var Root: Panel;
-    private var FXOpacity: Double;
-    private var FXMargin: Double;
-    private var FXZIndex: Integer;
-    private var FXMinWidth: Double;
-    private var FXMinHeight: Double;
-    private var FXMaxWidth: Double;
-    private var FXMaxHeight: Double;
-    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: RichEvent;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
-    private var FCursorKind: String;
-    public var OnChange: RichEvent;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
+    public var OnChange: ControlEvent;
     private var FBlocks: array of RichBlock;
     private var FCaretBlock, FCaretOffset, FCaretCell: Integer;
     private var FAnchorBlock, FAnchorOffset: Integer;
@@ -223,154 +219,25 @@ type of
     private var FGX, FGY, FGW, FGH: Double;
     private var FSmoothX, FSmoothY, FCaretAlpha: Double;
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20)
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
+      Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
     property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21)
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21,
+      Description := #['default': 'en', 'en': 'Height of the control in pixels.', 'pl': 'Wysokość kontrolki w pikselach.'])
     property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22)
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22,
+      Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
     property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23)
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23,
+      Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24)
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+      Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
-
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Editor := 'list',
-      Options := 'arrow|hand|text|cross|wait|help|no|sizeall|sizewe|sizens', Order := 25)
-    property Cursor: String get Self.FCursorKind set begin Self.FCursorKind := value; Self.Root.Update(#['Cursor': value]); end;
-
-    @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0)
-    property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10,
-      Description := #['default': 'en', 'en': 'Used when the parent layout is absolute.', 'pl': 'Używane, gdy układ rodzica jest absolutny.'])
-    property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11)
-    property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12,
-      Description := #['default': 'en', 'en': 'Grows along the parent layout direction.', 'pl': 'Rozciąga się w kierunku układu rodzica.'])
-    property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
-
-    property Host: Panel get Self.Root;
-
-    property Anchored: Boolean get Self.FDAbsolute set begin Self.FDAbsolute := value; Self.Place(); end;
-
-    public method SetAbsolute(AValue: Boolean);
-      Self.FDAbsolute := AValue;
-      Self.Place();
-    end;
-
-    public method IsAbsolute(): Boolean;
-      Result := Self.FDAbsolute;
-    end;
-
-    public method Place();
-      if Self.FDAbsolute then
-        Self.Root.Update(#['Position': 'absolute', 'Left': Self.FDLeft, 'Top': Self.FDTop, 'FlexGrow': 0])
-      else begin
-        var Grow := 0;
-        if Self.FDFill then Grow := 1;
-        Self.Root.Update(#['Position': 'relative', 'Left': 0, 'Top': 0, 'FlexGrow': Grow]);
-      end;
-    end;
-
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50)
-    property Opacity: Double get Self.FXOpacity set begin Self.FXOpacity := value; Self.Root.Update(#['Opacity': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26)
-    property Margin: Double get Self.FXMargin set begin Self.FXMargin := value; Self.Root.Update(#['Margin': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27)
-    property ZIndex: Integer get Self.FXZIndex set begin Self.FXZIndex := value; Self.Root.Update(#['ZIndex': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22)
-    property MinWidth: Double get Self.FXMinWidth set begin Self.FXMinWidth := value; Self.Root.Update(#['MinWidth': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23)
-    property MinHeight: Double get Self.FXMinHeight set begin Self.FXMinHeight := value; Self.Root.Update(#['MinHeight': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24)
-    property MaxWidth: Double get Self.FXMaxWidth set begin Self.FXMaxWidth := value; Self.Root.Update(#['MaxWidth': value]); end;
-
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25)
-    property MaxHeight: Double get Self.FXMaxHeight set begin Self.FXMaxHeight := value; Self.Root.Update(#['MaxHeight': value]); end;
-
-    private method WireEvents();
-      Self.FXOpacity := 1;
-      Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
-        if Self.OnClick then Self.OnClick();
-        Result := False;
-      end;
-      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
-        if Self.OnDoubleClick then Self.OnDoubleClick();
-        Result := False;
-      end;
-      Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseDown then Self.OnMouseDown();
-        Result := False;
-      end;
-      Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseUp then Self.OnMouseUp();
-        Result := False;
-      end;
-      Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseEnter then Self.OnMouseEnter();
-        Result := False;
-      end;
-      Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseLeave then Self.OnMouseLeave();
-        Result := False;
-      end;
-      Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
-        if Self.OnKeyDown then Self.OnKeyDown();
-        Result := False;
-      end;
-      Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
-        if Self.OnKeyUp then Self.OnKeyUp();
-        Result := False;
-      end;
-      Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
-        if Self.OnFocus then Self.OnFocus();
-        Result := False;
-      end;
-      Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
-        if Self.OnBlur then Self.OnBlur();
-        Result := False;
-      end;
-      Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
-        if Self.OnContextMenu then Self.OnContextMenu();
-        Result := False;
-      end;
-      Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
-        if Self.OnWheel then Self.OnWheel();
-        Result := False;
-      end;
-      Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragStart then Self.OnDragStart();
-        Result := False;
-      end;
-      Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragEnter then Self.OnDragEnter();
-        Result := False;
-      end;
-      Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragOver then Self.OnDragOver();
-        Result := False;
-      end;
-      Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragLeave then Self.OnDragLeave();
-        Result := False;
-      end;
-      Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
-        if Self.OnDrop then Self.OnDrop();
-        Result := False;
-      end;
-    end;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -402,16 +269,19 @@ type of
         Result := False;
       end;
       Self.WireEvents();
+      Self.WireClick();
     end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Page view', 'pl': 'Widok strony'],
       Description := #['default': 'en', 'en': 'Shows the document as A4 pages.', 'pl': 'Wyświetla dokument jako strony A4.'])
     property PageMode: Boolean get Self.FPageMode set begin Self.FPageMode := value; Self.Relayout(); end;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Rulers', 'pl': 'Linijki'])
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Rulers', 'pl': 'Linijki'],
+      Description := #['default': 'en', 'en': 'Sets the rulers setting.', 'pl': 'Ustawia opcję „Linijki”.'])
     property ShowRulers: Boolean get Self.FRulers set begin Self.FRulers := value; Self.Relayout(); end;
 
-    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Editor := 'multiline')
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Editor := 'multiline',
+      Description := #['default': 'en', 'en': 'Text displayed or edited by the control.', 'pl': 'Tekst wyświetlany lub edytowany przez kontrolkę.'])
     property Text: String get Self.GetText() set Self.SetText(value);
 
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;

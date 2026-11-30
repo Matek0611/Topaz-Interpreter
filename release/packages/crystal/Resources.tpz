@@ -1,0 +1,259 @@
+module Resources;
+
+use Core.GUI(Graphic);
+use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower, Upper);
+
+function ResHex(AValue: Integer): String;
+  Result := Copy('0123456789ABCDEF', AValue, 1);
+end;
+
+function ResHexValue(AChar: String): Integer;
+  Result := Find('0123456789ABCDEF', Upper(AChar), 0);
+  if Result < 0 then Result := 0;
+end;
+
+function EscapeField(AText: String): String;
+  Result := '';
+  var I := 0;
+  while I < Length(AText) do begin
+    var Ch := Copy(AText, I, 1);
+    if (Ch = '%') or (Ch = '|') or (Ch = ';') or (Ch = '=') or (Ch = FromCharCode(10)) or (Ch = FromCharCode(13)) then begin
+      var Code := Core.Text.CharCode(AText, I);
+      Result := Result + '%' + ResHex(Code div 16) + ResHex(Code mod 16);
+    end else
+      Result := Result + Ch;
+    I += 1;
+  end;
+end;
+
+function UnescapeField(AText: String): String;
+  Result := '';
+  var I := 0;
+  while I < Length(AText) do begin
+    var Ch := Copy(AText, I, 1);
+    if (Ch = '%') and (I + 2 < Length(AText)) then begin
+      Result := Result + FromCharCode(ResHexValue(Copy(AText, I + 1, 1)) * 16 + ResHexValue(Copy(AText, I + 2, 1)));
+      I += 3;
+    end else begin
+      Result := Result + Ch;
+      I += 1;
+    end;
+  end;
+end;
+
+var ResourceNames: array of String := [];
+var ResourceKinds: array of String := [];
+var ResourceData: array of String := [];
+var ResourceImages: array of Graphic := [];
+var ResourceLoaded: array of Boolean := [];
+
+{** Number of resources currently registered. }
+function ResourceCount(): Integer;
+  Result := ResourceNames.Size();
+end;
+
+{** Index of a resource by name, or -1. }
+function ResourceIndex(AName: String): Integer;
+  Result := -1;
+  var I := 0;
+  while I < ResourceNames.Size() do begin
+    if ResourceNames[I] = AName then Result := I;
+    I += 1;
+  end;
+end;
+
+function ResourceNameAt(AIndex: Integer): String;
+  Result := ResourceNames[AIndex];
+end;
+
+function ResourceKind(AName: String): String;
+  Result := '';
+  var Index := ResourceIndex(AName);
+  if Index >= 0 then Result := ResourceKinds[Index];
+end;
+
+function ResourceText(AName: String): String;
+  Result := '';
+  var Index := ResourceIndex(AName);
+  if Index >= 0 then Result := ResourceData[Index];
+end;
+
+{** Adds or replaces a resource. Kind is 'image' (Base64 image data) or 'text' (any text); other kinds hold arbitrary Base64 data. }
+function AddResource(AName: String, AKind: String, AData: String);
+  var Index := ResourceIndex(AName);
+  if Index >= 0 then begin
+    ResourceKinds[Index] := AKind;
+    ResourceData[Index] := AData;
+    ResourceImages[Index] := Graphic();
+    ResourceLoaded[Index] := False;
+  end else begin
+    ResourceNames.Add(AName);
+    ResourceKinds.Add(AKind);
+    ResourceData.Add(AData);
+    ResourceImages.Add(Graphic());
+    ResourceLoaded.Add(False);
+  end;
+end;
+
+function RemoveResource(AName: String);
+  var Index := ResourceIndex(AName);
+  if Index < 0 then exit;
+  ResourceNames.Remove(Index);
+  ResourceKinds.Remove(Index);
+  ResourceData.Remove(Index);
+  ResourceImages.Remove(Index);
+  ResourceLoaded.Remove(Index);
+end;
+
+function RenameResource(AOld: String, ANew: String);
+  var Index := ResourceIndex(AOld);
+  if (Index < 0) or (ANew = '') or (ResourceIndex(ANew) >= 0) then exit;
+  ResourceNames[Index] := ANew;
+end;
+
+function ClearResources();
+  ResourceNames := [];
+  ResourceKinds := [];
+  ResourceData := [];
+  ResourceImages := [];
+  ResourceLoaded := [];
+end;
+
+function IsResourceRef(ARef: String): Boolean;
+  Result := Copy(ARef, 0, 4) = 'res:';
+end;
+
+function ResourceRefName(ARef: String): String;
+  Result := ARef;
+  if IsResourceRef(ARef) then Result := Copy(ARef, 4, Length(ARef));
+end;
+
+{** The image stored under the given resource name, decoded once and cached. An empty graphic is returned when the resource is missing or is not an image. }
+function ResourceGraphic(AName: String): Graphic;
+  var Index := ResourceIndex(AName);
+  if (Index < 0) or (ResourceKinds[Index] <> 'image') then exit Graphic();
+  if ResourceLoaded[Index] then exit ResourceImages[Index];
+  var Loaded := Graphic();
+  try
+    Loaded.LoadFromBase64(ResourceData[Index]);
+  except of ERuntimeException:
+    Loaded := Graphic();
+  end;
+  ResourceImages[Index] := Loaded;
+  ResourceLoaded[Index] := True;
+  Result := Loaded;
+end;
+
+{** Loads a graphic from either a resource reference ('res:Name') or a file path. Raises when the file cannot be read. }
+function LoadGraphicRef(ARef: String): Graphic;
+  if IsResourceRef(ARef) then exit ResourceGraphic(ResourceRefName(ARef));
+  var Loaded := Graphic();
+  Loaded.Load(ARef);
+  Result := Loaded;
+end;
+
+function BaseNameOf(APath: String): String;
+  var Start := 0;
+  var I := 0;
+  while I < Length(APath) do begin
+    var Ch := Copy(APath, I, 1);
+    if (Ch = '/') or (Ch = FromCharCode(92)) then Start := I + 1;
+    I += 1;
+  end;
+  var Name := Copy(APath, Start, Length(APath));
+  var Dot := -1;
+  I := 0;
+  while I < Length(Name) do begin
+    if Copy(Name, I, 1) = '.' then Dot := I;
+    I += 1;
+  end;
+  if Dot > 0 then Name := Copy(Name, 0, Dot);
+  var Clean := '';
+  I := 0;
+  while I < Length(Name) do begin
+    var Ch := Copy(Name, I, 1);
+    if (Ch <> ' ') and (Ch <> '|') and (Ch <> ';') and (Ch <> '=') then Clean := Clean + Ch;
+    I += 1;
+  end;
+  if Clean = '' then Clean := 'Image';
+  Result := Clean;
+end;
+
+function UniqueResourceName(ABase: String): String;
+  var Candidate := ABase;
+  var N := 1;
+  while ResourceIndex(Candidate) >= 0 do begin
+    N += 1;
+    Candidate := ABase + String(N);
+  end;
+  Result := Candidate;
+end;
+
+{** Reads an image file and stores it as an image resource; returns the reference ('res:Name') to use in properties. }
+function ImportResourceFile(APath: String): String;
+  var Picture := Graphic();
+  Picture.Load(APath);
+  var Name := UniqueResourceName(BaseNameOf(APath));
+  AddResource(Name, 'image', Picture.SaveToBase64());
+  Result := 'res:' + Name;
+end;
+
+function ResourcesToText(): String;
+  Result := '';
+  var I := 0;
+  while I < ResourceNames.Size() do begin
+    if Result <> '' then Result := Result + FromCharCode(10);
+    Result := Result + ResourceNames[I] + ' | ' + ResourceKinds[I] + ' | ' + EscapeField(ResourceData[I]);
+    I += 1;
+  end;
+end;
+
+function ResourcePart(ALine: String, AIndex: Integer): String;
+  var Text := Trim(ALine);
+  var Part := 0;
+  while True do begin
+    var Cut := Find(Text, '|', 0);
+    if Part = AIndex then begin
+      if Cut < 0 then exit Trim(Text);
+      exit Trim(Copy(Text, 0, Cut));
+    end;
+    if Cut < 0 then exit '';
+    Text := Copy(Text, Cut + 1, Length(Text));
+    Part += 1;
+  end;
+end;
+
+function ResourcesFromText(AText: String);
+  ClearResources();
+  for var Line in SplitLines(AText) do
+    if Trim(Line) <> '' then AddResource(ResourcePart(Line, 0), ResourcePart(Line, 1), UnescapeField(ResourcePart(Line, 2)));
+end;
+
+function QuoteLiteral(AText: String): String;
+  var Q := FromCharCode(39);
+  Result := Q;
+  var I := 0;
+  while I < Length(AText) do begin
+    var Ch := Copy(AText, I, 1);
+    if Ch = Q then Result := Result + Q + ' + #39 + ' + Q
+    else if Ch = FromCharCode(10) then Result := Result + Q + ' + #10 + ' + Q
+    else if Ch = FromCharCode(13) then Result := Result + Q + ' + #13 + ' + Q
+    else Result := Result + Ch;
+    I += 1;
+  end;
+  Result := Result + Q;
+end;
+
+{** Source code that registers every resource, followed by its use clause; embed it at the top of a generated form. }
+function ResourcesCode(): String;
+  Result := '';
+  if ResourceNames.Size() = 0 then exit;
+  var NL := FromCharCode(10);
+  Result := 'use Crystal.Resources(AddResource);' + NL;
+  var I := 0;
+  while I < ResourceNames.Size() do begin
+    Result := Result + 'AddResource(' + QuoteLiteral(ResourceNames[I]) + ', ' + QuoteLiteral(ResourceKinds[I]) + ', ' + QuoteLiteral(ResourceData[I]) + ');' + NL;
+    I += 1;
+  end;
+  Result := Result + NL;
+end;
