@@ -1,4 +1,4 @@
-use Topaz.Core.Diagnostics(*);
+use Core.Diagnostics(*);
 
 type of
   EInvalidAge = component(Exception)

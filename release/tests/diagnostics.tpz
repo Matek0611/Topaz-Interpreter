@@ -1,4 +1,4 @@
-use Topaz.Core.Diagnostics(*);
+use Core.Diagnostics(*);
 
 Assert(True);
 AssertTrue(True, 'A true assertion should pass.');
@@ -8,7 +8,7 @@ var assertionCaught := False;
 try
   Assert(False);
 except of ERuntimeException:
-  assertionCaught := exception.Message = 'Assertion failed.';
+  assertionCaught := exception.&Message = 'Assertion failed.';
 end;
 AssertTrue(assertionCaught, 'Assertions should use the default message when none is supplied.');
 
@@ -16,7 +16,7 @@ assertionCaught := False;
 try
   Assert(False, 'Assert failed as expected.');
 except of ERuntimeException:
-  assertionCaught := exception.Message = 'Assert failed as expected.';
+  assertionCaught := exception.&Message = 'Assert failed as expected.';
 end;
 AssertTrue(assertionCaught, 'Assert should raise a catchable Topaz exception with its message.');
 
@@ -24,7 +24,7 @@ assertionCaught := False;
 try
   AssertTrue(False, 'AssertTrue failed as expected.');
 except of ERuntimeException:
-  assertionCaught := exception.Message = 'AssertTrue failed as expected.';
+  assertionCaught := exception.&Message = 'AssertTrue failed as expected.';
 end;
 AssertTrue(assertionCaught, 'AssertTrue should raise a catchable Topaz exception with its message.');
 
@@ -32,6 +32,6 @@ assertionCaught := False;
 try
   AssertFalse(True, 'AssertFalse failed as expected.');
 except of ERuntimeException:
-  assertionCaught := exception.Message = 'AssertFalse failed as expected.';
+  assertionCaught := exception.&Message = 'AssertFalse failed as expected.';
 end;
 AssertTrue(assertionCaught, 'AssertFalse should raise a catchable Topaz exception with its message.');

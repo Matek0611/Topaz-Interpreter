@@ -1,12 +1,5 @@
 module I18n;
 
-{** Interface language of an application.
-
-  Every caption goes through T(Id, English). English text lives in the code, other languages come from
-  catalogs: "<code>.po" files in the folder given to Configure (for example pl.po), and a custom catalog can be
-  loaded from any .po or .json file. A missing or malformed translation falls back to the English text, so the
-  UI never breaks. }
-
 use Core.IO;
 use Core.OS;
 use Core.Localization;

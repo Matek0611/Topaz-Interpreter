@@ -76,8 +76,11 @@ Test('Callback FunctionType',
   ^function();
     const voidPointer := FunctionType(nil)(CountCallback);
     voidPointer();
-    AssertTrue(CallbackCalls = 2,
+    AssertTrue(CallbackCalls = 1,
       'A void function callback should be callable from Topaz.');
+    voidPointer();
+    AssertTrue(CallbackCalls = 2,
+      'A void function callback should be callable repeatedly from Topaz.');
 
     function DoubleValue(value: Double): Double;
       Result := value * 2;
@@ -174,7 +177,7 @@ Test('Records and Unions',
     AssertTrue(nestedUnion.Payload.Flag,
       'Nested union fields should overlay their parent storage.');
   end
-);|!
+);
 
 Test('Double Recursion - Fibonacci',
   ^function();

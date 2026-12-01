@@ -3,7 +3,7 @@ use Core.Diagnostics(*);
 var finallyCount := 0;
 
 try
-  1 + 'x';
+  AssertTrue(False, 'Expected test exception.');
 except of ERuntimeException:
   AssertTrue(exception.&Message <> '', 'Runtime exceptions should expose Message.');
 finally
@@ -13,14 +13,14 @@ end;
 AssertTrue(finallyCount = 1, 'finally should run after a handled exception.');
 
 try
-  1 + 'x';
+  AssertTrue(False, 'Expected test exception.');
 except of Exception:
   AssertTrue(exception.&Message <> '', 'The Exception feature should match runtime exceptions.');
 end;
 
 try
   try
-    1 + 'x';
+    AssertTrue(False, 'Expected test exception.');
   except of Integer:
     AssertTrue(False, 'A non-matching typed handler must not run.');
   finally
@@ -33,7 +33,7 @@ end;
 AssertTrue(finallyCount = 3, 'finally should run before an unmatched exception propagates.');
 
 try
-  1 + 'x';
+  AssertTrue(False, 'Expected test exception.');
 except
   finallyCount += 1;
 end;
@@ -50,7 +50,7 @@ AssertTrue(finallyCount = 6, 'finally should run after normal completion.');
 
 try
   try
-    1 + 'x';
+    AssertTrue(False, 'Expected test exception.');
   except
     raise;
   finally
@@ -87,7 +87,7 @@ AssertTrue(returnFromNestedScope() = 42,
   'Returning a local from a nested scope must exit the function.');
 
 var exitCount := 0;
-procedure exitFromNestedScope();
+function exitFromNestedScope();
   while exitCount < 3 do begin
     exitCount += 1;
     var Value := exitCount;

@@ -6083,18 +6083,69 @@ function DWriteCreateFactory(factoryType: TDWRITE_FACTORY_TYPE;
   stdcall; external 'DWrite.dll';
 
 var
-  GlobalD3D11Device: ID3D11Device = nil;
+  GlobalD3D11DeviceRaw: ID3D11Device = nil;
   GlobalD3D11FeatureLevelSupported: TD3D_FEATURE_LEVEL = D3D_FEATURE_LEVEL_11_1;
-  GlobalD3D11DeviceContext: ID3D11DeviceContext = nil;
-  GlobalD2DFactory: ID2D1Factory1 = nil;
-  GlobalD2DDevice: ID2D1Device = nil;
-  GlobalD2DWriteFactory: IDWriteFactory = nil;
-  GlobalDXGIDevice: IDXGIDevice = nil;
-  GlobalDXGIFactory: IDXGIFactory7 = nil;
-  GlobalDCompositionDevice: IDCompositionDesktopDevice = nil;
+  GlobalD3D11DeviceContextRaw: ID3D11DeviceContext = nil;
+  GlobalD2DFactoryRaw: ID2D1Factory1 = nil;
+  GlobalD2DDeviceRaw: ID2D1Device = nil;
+  GlobalD2DWriteFactoryRaw: IDWriteFactory = nil;
+  GlobalDXGIDeviceRaw: IDXGIDevice = nil;
+  GlobalDXGIFactoryRaw: IDXGIFactory7 = nil;
+  GlobalDCompositionDeviceRaw: IDCompositionDesktopDevice = nil;
+  GlobalDirectXReady: Boolean = False;
   Win32SystemFontValid: Boolean = False;
   Win32SystemFontName: UnicodeString;
   Win32SystemFontSize: Double;
+
+procedure EnsureDirectX; forward;
+
+function GlobalD3D11Device: ID3D11Device;
+begin
+  EnsureDirectX;
+  Result := GlobalD3D11DeviceRaw;
+end;
+
+function GlobalD3D11DeviceContext: ID3D11DeviceContext;
+begin
+  EnsureDirectX;
+  Result := GlobalD3D11DeviceContextRaw;
+end;
+
+function GlobalD2DFactory: ID2D1Factory1;
+begin
+  EnsureDirectX;
+  Result := GlobalD2DFactoryRaw;
+end;
+
+function GlobalD2DDevice: ID2D1Device;
+begin
+  EnsureDirectX;
+  Result := GlobalD2DDeviceRaw;
+end;
+
+function GlobalD2DWriteFactory: IDWriteFactory;
+begin
+  EnsureDirectX;
+  Result := GlobalD2DWriteFactoryRaw;
+end;
+
+function GlobalDXGIDevice: IDXGIDevice;
+begin
+  EnsureDirectX;
+  Result := GlobalDXGIDeviceRaw;
+end;
+
+function GlobalDXGIFactory: IDXGIFactory7;
+begin
+  EnsureDirectX;
+  Result := GlobalDXGIFactoryRaw;
+end;
+
+function GlobalDCompositionDevice: IDCompositionDesktopDevice;
+begin
+  EnsureDirectX;
+  Result := GlobalDCompositionDeviceRaw;
+end;
 
 procedure Win32LoadSystemFont;
 var
@@ -9447,6 +9498,41 @@ begin
   end;
 end;
 
+procedure EnsureDirectX;
+  const
+  DriverTypes: array of TD3D_DRIVER_TYPE = (
+    D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP
+  );
+  var
+  i: SizeInt;
+  begin
+  if GlobalDirectXReady then
+    exit;
+  GlobalDirectXReady := True;
+
+  for i := Low(DriverTypes) to High(DriverTypes) do
+    if Succeeded(D3D11CreateDevice(nil, DriverTypes[i], 0,
+      Ord(D3D11_CREATE_DEVICE_BGRA_SUPPORT) or Ord(D3D11_CREATE_DEVICE_VIDEO_SUPPORT),
+      nil, 0, D3D11_SDK_VERSION, GlobalD3D11DeviceRaw,
+      @GlobalD3D11FeatureLevelSupported, GlobalD3D11DeviceContextRaw)) then break;
+
+  if not Assigned(GlobalD3D11DeviceRaw) then
+    exit;
+
+  if not Succeeded(GlobalD3D11DeviceRaw.QueryInterface(IDXGIDevice, GlobalDXGIDeviceRaw)) then
+    exit;
+
+  if not Succeeded(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, ID2D1Factory1, nil, GlobalD2DFactoryRaw)) then
+    exit;
+
+  if not Succeeded(GlobalD2DFactoryRaw.CreateDevice(GlobalDXGIDeviceRaw, GlobalD2DDeviceRaw)) then
+    exit;
+
+  DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, IDWriteFactory, IUnknown(GlobalD2DWriteFactoryRaw));
+  CreateDXGIFactory2(0, IDXGIFactory7, GlobalDXGIFactoryRaw);
+  DCompositionCreateDevice2(GlobalDXGIDeviceRaw, IDCompositionDesktopDevice, GlobalDCompositionDeviceRaw);
+  end;
+
 procedure InitializeUI;
 
   procedure InitCC; inline;
@@ -9524,37 +9610,6 @@ procedure InitializeUI;
     end;
   end;
 
-  procedure InitDirectX;
-  const
-    DriverTypes: array of TD3D_DRIVER_TYPE = (
-      D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP
-    );
-  var
-    i: SizeInt;
-  begin
-    for i := Low(DriverTypes) to High(DriverTypes) do
-      if Succeeded(D3D11CreateDevice(nil, DriverTypes[i], 0,
-        Ord(D3D11_CREATE_DEVICE_BGRA_SUPPORT) or Ord(D3D11_CREATE_DEVICE_VIDEO_SUPPORT),
-        nil, 0, D3D11_SDK_VERSION, GlobalD3D11Device,
-        @GlobalD3D11FeatureLevelSupported, GlobalD3D11DeviceContext)) then break;
-
-    if not Assigned(GlobalD3D11Device) then
-      exit;
-
-    if not Succeeded(GlobalD3D11Device.QueryInterface(IDXGIDevice, GlobalDXGIDevice)) then
-      exit;
-
-    if not Succeeded(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, ID2D1Factory1, nil, GlobalD2DFactory)) then
-      exit;
-
-    if not Succeeded(GlobalD2DFactory.CreateDevice(GlobalDXGIDevice, GlobalD2DDevice)) then
-      exit;
-
-    DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, IDWriteFactory, IUnknown(GlobalD2DWriteFactory));
-    CreateDXGIFactory2(0, IDXGIFactory7, GlobalDXGIFactory);
-    DCompositionCreateDevice2(GlobalDXGIDevice, IDCompositionDesktopDevice, GlobalDCompositionDevice);
-  end;
-
 begin
   CoInitialize(nil);
 
@@ -9563,7 +9618,6 @@ begin
   OleCheck(TopazBufferedPaintInit);
   InitCC;
   InitWNDCLS;
-  InitDirectX;
 end;
 
 procedure FinalizeUI;
@@ -9578,14 +9632,14 @@ begin
     Win32CtlBrush := 0;
   end;
   Win32StopFrameClock;
-  GlobalD3D11Device := nil;
-  GlobalD3D11DeviceContext := nil;
-  GlobalDXGIDevice := nil;
-  GlobalDXGIFactory := nil;
-  GlobalD2DFactory := nil;
-  GlobalD2DDevice := nil;
-  GlobalD2DWriteFactory := nil;
-  GlobalDCompositionDevice := nil;
+  GlobalD3D11DeviceRaw := nil;
+  GlobalD3D11DeviceContextRaw := nil;
+  GlobalDXGIDeviceRaw := nil;
+  GlobalDXGIFactoryRaw := nil;
+  GlobalD2DFactoryRaw := nil;
+  GlobalD2DDeviceRaw := nil;
+  GlobalD2DWriteFactoryRaw := nil;
+  GlobalDCompositionDeviceRaw := nil;
 
   UnregisterClassW(TOPAZ_WND_CLASS_NAME, HINSTANCE);
   UnregisterClassW(TOPAZ_TASK_WINDOW_CLASS, HINSTANCE);

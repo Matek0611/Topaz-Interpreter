@@ -1,0 +1,25 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Streams(Generate);
+use Core.Json(Document);
+
+var Retained := [3, 1, 2].Sorted();
+var Documents := [Document.Parse('1')];
+var Selected := Documents.Take(1);
+
+var Generated: LongInteger := 0;
+var Total := Generate(^function(): LongInteger;
+  Result := Generated;
+  Generated += 1;
+end).Limit(1000000).&Map(^function(Value: LongInteger): LongInteger;
+  Result := Value * 2;
+end).Filter(^function(Value: LongInteger): Boolean;
+  Result := Value mod 4 = 0;
+end).Sum();
+
+AssertTrue(Total = 499999000000, 'A million generated values reduce without materializing arrays.');
+AssertTrue(Generated = 1000000, 'Bounding an infinite source must not request an extra element.');
+AssertTrue(Retained.Sum() = 6, 'Array method metadata and results survive callback-triggered GC.');
+Selected[0].Root.SetInteger(7);
+AssertTrue(Documents[0].Root.AsInteger() = 7,
+  'Copied arrays preserve component identity across repeated collections.');
+PrintLine('Large array stream tests passed.');

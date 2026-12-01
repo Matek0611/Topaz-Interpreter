@@ -7162,6 +7162,16 @@ begin
   PBoolean(AResult)^ := TopazCompareResult(Op, Comparison, Unordered);
 end;
 
+procedure TopazPointerEqual(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PBoolean(AResult)^ := AParams[0] = AParams[1];
+end;
+
+procedure TopazPointerNotEqual(AParams: array of Pointer; var AResult: Pointer);
+begin
+  PBoolean(AResult)^ := AParams[0] <> AParams[1];
+end;
+
 procedure TopazInOperator(AParams: array of Pointer; var AResult: Pointer);
 var
   LeftKind, RightKind: TTopazObjectKind;
@@ -8643,6 +8653,9 @@ begin
     end;
 
   { Comparisons }
+  Add(@TopazPointerEqual, stkEqual, okPointer, okPointer, okBoolean);
+  Add(@TopazPointerNotEqual, stkNotEqual, okPointer, okPointer, okBoolean);
+  Add(@TopazPointerNotEqual, stkDifference, okPointer, okPointer, okBoolean);
   for LeftKind := Low(TTopazObjectKind) to High(TTopazObjectKind) do
     for RightKind := Low(TTopazObjectKind) to High(TTopazObjectKind) do begin
       if ((LeftKind in [okByte..okCurrency]) and

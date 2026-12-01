@@ -1,0 +1,222 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Streams(Range, Generate, Iterate, MemoryStream, TextReader);
+
+type LongValues = array of LongInteger;
+
+var Empty: LongValues;
+var Numbers: LongValues := [4, 1, 9];
+var Words: array of UnicodeString := ['b', 'a', 'b', 'c'];
+var TextValues: array of String := ['a', 'abc'];
+
+var Pulls := 0;
+var Source := Range(0, 100);
+var Values := Source.&Map(^function(Value: LongInteger): LongInteger;
+  Pulls += 1;
+  Result := Value * 2;
+end).Filter(^function(Value: LongInteger): Boolean;
+  Result := Value mod 4 = 0;
+end).Skip(1).Limit(3);
+AssertTrue(Pulls = 0, 'Intermediate stages must not traverse their sources.');
+var Actual := Values.ToArray();
+AssertTrue((Actual.Size() = 3) and (Actual[0] = 4) and (Actual[2] = 12),
+  'Map, filter, skip, and limit preserve encounter order.');
+AssertTrue(Pulls = 7, 'Limit must stop without an extra source pull.');
+
+var Rejected := False;
+try
+  Source.Count();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'An upstream pipeline cannot be evaluated after linking.');
+Rejected := False;
+try
+  Values.Count();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Terminal operations consume the complete pipeline.');
+Values.Close();
+
+Pulls := 0;
+var Infinite := Generate(^function(): LongInteger;
+  Pulls += 1;
+  Result := Pulls;
+end);
+AssertTrue(Infinite.Limit(0).Count() = 0, 'Limit zero produces an empty pipeline.');
+AssertTrue(Pulls = 0, 'Limit zero must not pull an infinite source.');
+AssertTrue(Iterate(1, ^function(Value: LongInteger): LongInteger;
+  Result := Value * 2;
+end).Limit(5).Sum() = 31, 'Iterate exposes the seed before applying Next.');
+AssertTrue(Range(5, -2, -2).Sum() = 8, 'Ranges support negative steps.');
+AssertTrue(Range(9223372036854775806, 9223372036854775807, 2).Count() = 1,
+  'Range stepping must not wrap at the signed integer boundary.');
+
+Pulls := 0;
+AssertTrue(Range(0, 100).AnyMatch(^function(Value: LongInteger): Boolean;
+  Pulls += 1;
+  Result := Value = 3;
+end), 'AnyMatch finds matching values.');
+AssertTrue(Pulls = 4, 'AnyMatch must short-circuit.');
+AssertTrue(Empty.AllMatch(^function(Value: LongInteger): Boolean;
+  Result := False;
+end), 'AllMatch is true for empty input.');
+AssertTrue(Empty.NoneMatch(^function(Value: LongInteger): Boolean;
+  Result := True;
+end), 'NoneMatch is true for empty input.');
+AssertTrue(Range(0, 10).TakeWhile(^function(Value: LongInteger): Boolean;
+  Result := Value < 3;
+end).Sum() = 3, 'TakeWhile stops at the first failing predicate.');
+AssertTrue(Range(0, 5).DropWhile(^function(Value: LongInteger): Boolean;
+  Result := Value < 3;
+end).Sum() = 7, 'DropWhile stops testing after the first retained value.');
+
+var Flattened := Range(1, 4).FlatMap(
+  ^function(Value: LongInteger): LongValues;
+    Result := Range(0, Value).ToArray();
+  end).Concat(Range(9, 10)).ToArray();
+AssertTrue((Flattened.Size() = 7) and (Flattened[0] = 0) and
+  (Flattened[5] = 2) and (Flattened[6] = 9),
+  'FlatMap closes child pipelines and concatenation preserves encounter order.');
+var Ordered := [3, 1, 3, 2, 1].Stream().Distinct(3).Sorted(3).ToArray();
+AssertTrue((Ordered.Size() = 3) and (Ordered[0] = 1) and (Ordered[2] = 3),
+  'Bounded distinct and sorted stages compose.');
+var StableDistinct := Words.Stream().Distinct(3).ToArray();
+AssertTrue((StableDistinct[0] = 'b') and (StableDistinct[1] = 'a'),
+  'Distinct keeps the first equal value without changing encounter order.');
+Rejected := False;
+try
+  Range(0, 3).Sorted(2).Count();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Sorted must enforce its explicit buffer limit.');
+Rejected := False;
+try
+  Range(0, 3).Distinct(2).Count();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Distinct must enforce its explicit key limit.');
+
+var First: LongInteger := 77;
+AssertTrue(not Empty.TryFirst(ref First),
+  'TryFirst distinguishes empty input without a sentinel element.');
+AssertTrue(First = 77, 'An unsuccessful Try terminal leaves its output unchanged.');
+AssertTrue(Range(4, 9).TryFirst(ref First) and (First = 4),
+  'TryFirst assigns its referenced output on success.');
+AssertTrue(Numbers.TryMin(ref First) and (First = 1),
+  'TryMin returns the minimum.');
+AssertTrue(Numbers.TryMax(ref First) and (First = 9),
+  'TryMax returns the maximum.');
+AssertTrue(Empty.Reduce(19,
+  ^function(Left: LongInteger, Right: LongInteger): LongInteger;
+    Result := Left + Right;
+  end) = 19, 'Reduce returns its identity for empty input.');
+AssertTrue(Range(1, 5).TryReduce(
+  ^function(Left: LongInteger, Right: LongInteger): LongInteger;
+    Result := Left + Right;
+  end, ref First) and (First = 10), 'TryReduce starts with the first source element.');
+var Average: Double := 0.0;
+AssertTrue(Range(1, 5).TryAverage(ref Average) and (Average = 2.5),
+  'Integer pipelines provide floating-point averages.');
+AssertTrue([1.0e16, 1.0, -1.0e16].Stream().Sum() = 1.0,
+  'Floating sums preserve small terms with compensated accumulation.');
+AssertTrue(Range(1, 4).&Map(
+  ^function(Value: LongInteger): Double;
+    Result := Value / 2.0;
+  end).Sum() = 3.0, 'Map infers a different result element type.');
+AssertTrue(TextValues.Stream().&Map(
+  ^function(Value: String): LongInteger;
+    if Value = 'abc' then
+      Result := 3
+    else
+      Result := 1;
+  end).Sum() = 4, 'Text pipelines can map into numeric pipelines.');
+
+var Text := MemoryStream.FromText('first' + #10 + #10 + 'last');
+var Reader := TextReader.New(Text, True);
+var Lines := Reader.Lines().ToArray();
+AssertTrue((Lines.Size() = 3) and (Lines[1] = '') and (Lines[2] = 'last'),
+  'Line pipelines preserve blank and unterminated final lines.');
+Text.Seek(0);
+AssertTrue(Reader.ReadLine() = 'first', 'Line adapters leave caller-owned readers open by default.');
+Text.Seek(0);
+AssertTrue(Reader.Lines(False).Limit(1).Count() = 1,
+  'Owned line adapters support short-circuit terminals.');
+Rejected := False;
+try
+  Text.ReadText();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Short-circuit completion closes owned reader streams.');
+
+var ErrorText := MemoryStream.FromText('first' + #10 + 'second');
+var ErrorReader := TextReader.New(ErrorText, True);
+var Failing := ErrorReader.Lines(False).&Map(
+  ^function(Value: UnicodeString): UnicodeString;
+    AssertTrue(False, 'Pipeline callback failure.');
+    Result := Value;
+  end);
+Rejected := False;
+try
+  Failing.Count();
+except of ERuntimeException:
+  Rejected := exception.&Message = 'Pipeline callback failure.';
+end;
+AssertTrue(Rejected, 'Callback failures must propagate without being replaced.');
+Rejected := False;
+try
+  ErrorText.ReadText();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Callback failures must close owned source resources.');
+
+Rejected := False;
+try
+  [9223372036854775807, 1].Sum();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Integer sums must reject overflow.');
+
+var Mutable := Range(0, 3).ToArray();
+var Deferred := Mutable.Stream();
+Mutable.Add(3);
+Rejected := False;
+try
+  Deferred.Count();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Same-typed source arrays must detect structural size changes.');
+
+var Unlinked := Range(0, 3);
+Rejected := False;
+try
+  Unlinked.&Map(^function(Value: String): Integer;
+    Result := 0;
+  end);
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'A callback must accept the declared source element type.');
+AssertTrue(Unlinked.Count() = 3, 'Rejected links must not consume their source.');
+
+var Child: LongValues := [0, 1, 2];
+AssertTrue(Range(0, 1).FlatMap(
+  ^function(Value: LongInteger): LongValues;
+    Result := Child;
+  end).Limit(1).Count() = 1, 'FlatMap can short-circuit within a child pipeline.');
+AssertTrue(Child.Count() = 3, 'FlatMap must not consume the returned child array.');
+
+var Visited := 0;
+Range(1, 4).Peek(^function(Value: LongInteger);
+  Visited += 1;
+end).&ForEach(^function(Value: LongInteger);
+  Visited += Value;
+end);
+AssertTrue(Visited = 9, 'Peek and ForEach execute sequentially for requested elements.');
+PrintLine('Array stream tests passed.');

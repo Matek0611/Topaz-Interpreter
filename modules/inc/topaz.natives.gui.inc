@@ -1441,102 +1441,6 @@ begin
   Result := True;
 end;
 
-procedure NativeProperty(AVM: TTopazXVirtualMachine; AType: TTopazXTypeComponent;
-  const AName: UnicodeString; AValueType: TTopazXType;
-  AGetter, ASetter: TTopazXFunctionOverloadCodePtr);
-var
-  Getter, Setter: TTopazXFunctionInbuiltOverload;
-begin
-  Getter := TTopazXFunctionInbuiltOverload.Create(
-    'GET' + AName, AGetter,
-    TTopazFunctionPrototype.Create([fpfMethod, fpfPublic, fpfInbuilt], AValueType)
-  );
-  Setter := nil;
-  if Assigned(ASetter) then
-    Setter := TTopazXFunctionInbuiltOverload.Create(
-      'SET' + AName, ASetter,
-      TTopazFunctionPrototype.Create(
-        [fpfMethod, fpfPublic, fpfInbuilt], nil, 'VALUE',
-        TTopazFunctionPrototypeParamProperty.Create(AValueType, prfConst)
-      )
-    );
-
-  AType.Fields.AddField(
-    TTopazXTypeComponentField.Create(AName, AVM.BasicTypeByKind(okProperty), True, Getter, Setter)
-  );
-end;
-
-procedure NativeMethod(AType: TTopazXTypeComponent; const AName: UnicodeString;
-  ACode: TTopazXFunctionOverloadCodePtr; AReturn: TTopazXType;
-  const ANames: array of UnicodeString; const ATypes: array of TTopazXType;
-  ADefaults: SizeInt = 0; AConstructor: Boolean = False);
-var
-  Proto: TTopazFunctionPrototype;
-  Func: TTopazXFunction;
-  Ovrl: TTopazXFunctionInbuiltOverload;
-  DefaultValue: TTopazXObject;
-  I, Existing: SizeInt;
-begin
-  Proto := Default(TTopazFunctionPrototype);
-  Proto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
-  if AConstructor then
-    Include(Proto.Flags, fpfConstructor);
-  Proto.ReturnXType := AReturn;
-
-  for I := 0 to High(ANames) do
-    if I >= Length(ANames) - ADefaults then begin
-      DefaultValue := ATypes[I].DefaultValue;
-      // The prototype retains a raw pointer, so managed defaults must outlive it.
-      if Assigned(DefaultValue) and DefaultValue.IsManaged then
-        AType.VM.GC.AddRoot(DefaultValue);
-      Proto.AddParam(ANames[I], TTopazFunctionPrototypeParamProperty.Create(ATypes[I], prfConst, DefaultValue));
-    end else
-      Proto.AddParam(ANames[I], TTopazFunctionPrototypeParamProperty.Create(ATypes[I], prfConst));
-
-  Proto.UpdateHash;
-
-  Func := TTopazXFunction.Create(AName);
-  Ovrl := TTopazXFunctionInbuiltOverload.Create(ACode, AName);
-  Ovrl.Prototype := Proto;
-  Existing := AType.Methods.GetMethodIndex(Hash(AName));
-  if Existing >= 0 then begin
-    Func.Free;
-    AType.Methods[Existing].Overloads.Add(Ovrl);
-  end else begin
-    Func.Overloads.Add(Ovrl);
-    AType.Methods.AddMethod(Func);
-  end;
-end;
-
-procedure NativeFeatureMethod(AType: TTopazXTypeFeature; const AName: UnicodeString;
-  ACode: TTopazXFunctionOverloadCodePtr; AReturn: TTopazXType;
-  const ANames: array of UnicodeString; const ATypes: array of TTopazXType;
-  ADefaults: SizeInt = 0);
-var
-  Proto: TTopazFunctionPrototype;
-  Func: TTopazXFunction;
-  Ovrl: TTopazXFunctionInbuiltOverload;
-  I: SizeInt;
-begin
-  Proto := Default(TTopazFunctionPrototype);
-  Proto.Flags := [fpfMethod, fpfPublic, fpfInbuilt];
-  Proto.ReturnXType := AReturn;
-
-  for I := 0 to High(ANames) do
-    if I >= Length(ANames) - ADefaults then
-      Proto.AddParam(ANames[I], TTopazFunctionPrototypeParamProperty.Create(ATypes[I], prfConst, ATypes[I].DefaultValue))
-    else
-      Proto.AddParam(ANames[I], TTopazFunctionPrototypeParamProperty.Create(ATypes[I], prfConst));
-
-  Proto.UpdateHash;
-
-  Func := TTopazXFunction.Create(AName);
-  Ovrl := TTopazXFunctionInbuiltOverload.Create(ACode, AName);
-  Ovrl.Prototype := Proto;
-  Func.Overloads.Add(Ovrl);
-  AType.Methods.AddMethod(Func);
-end;
-
 { TTopazXTypeGUIEvents }
 
 constructor TTopazXTypeGUIEvents.Create(AVM: TTopazXVirtualMachine);
@@ -2144,8 +2048,7 @@ begin
   Txt.Font := GUIFontData(AArguments[10]).Font;
   if AD(AArguments, 7) > 0 then
     Txt.Font.Size := AD(AArguments, 7);
-  { A rectangle that cannot hold two lines gets a single line, so text that is
-    too long ends in an ellipsis instead of losing whole words. }
+  { Use ellipsis when the rectangle cannot fit two lines. }
   if (Pos(#10, Txt.Content) = 0) and (Pos(#13, Txt.Content) = 0) then begin
     if Txt.Font.Size > 0 then
       FontSize := Txt.Font.Size

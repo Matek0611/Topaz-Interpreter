@@ -1,13 +1,3 @@
-{
-  Core.JSON and Core.Localization natives.
-
-  Core.JSON works on JSON text: every call takes a document and a path such as
-  "a.b[2].c" and returns text, so no new value types are needed in the VM.
-  Core.Localization keeps loaded catalogs in a handle table.
-}
-
-{ ---- Core.JSON ---- }
-
 function JsonParse(const AText: String): TJSONData;
 begin
   Result := nil;
@@ -368,8 +358,6 @@ begin
   SysAddFunc(AVM, 'CORE.JSON', 'REMOVE', @JsonRemove, ['JSON', 'PATH'], [S, S], S);
   SysAddFunc(AVM, 'CORE.JSON', 'FORMAT', @JsonFormat, ['JSON', 'INDENT'], [S, I], S);
 end;
-
-{ ---- Core.Localization ---- }
 
 type
   TLocCatalog = class

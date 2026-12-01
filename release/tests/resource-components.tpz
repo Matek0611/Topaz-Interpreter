@@ -1,0 +1,65 @@
+use Core.Json(Document, JsonKind);
+use Core.Diagnostics(AssertTrue);
+
+var Config := Document.Parse('{"service.port":{"port":8080,"empty":"","null":null},"items":[10,20,30]}');
+var Root := Config.Root;
+AssertTrue(Root.Contains('service.port'), 'Keys are exact, not paths.');
+AssertTrue(not Root.Contains('service'), 'Missing keys are distinct.');
+AssertTrue(Root['service.port']['empty'].AsString() = '', 'Empty strings survive.');
+AssertTrue(Root['service.port']['null'].Kind = JsonKind.Null, 'Null has its own kind.');
+AssertTrue(Root['service.port']['port'].AsInteger() = 8080, 'Read an integer.');
+
+var Port := Root['service.port']['port'];
+Port.SetInteger(9090);
+AssertTrue(Root['service.port']['port'].AsInteger() = 9090, 'Mutations update the document.');
+var Copy := Config.Clone();
+Copy.Root['service.port']['port'].SetInteger(42);
+AssertTrue(Port.AsInteger() = 9090, 'Clone is independent.');
+
+var Items := Root['items'];
+var Position := Items[1];
+Items.Remove(0);
+AssertTrue(Position.AsInteger() = 30, 'Array nodes resolve positions after removal.');
+Items.Add(Copy.Root['service.port']['port']);
+Copy.Root['service.port']['port'].SetInteger(99);
+AssertTrue(Items[2].AsInteger() = 42, 'Inserted nodes are copied.');
+Root.Add('copied', Copy.Root['service.port']);
+Copy.Root['service.port']['port'].SetInteger(7);
+AssertTrue(Root['copied']['port'].AsInteger() = 99, 'Object insertion copies subtrees.');
+
+var Rejected := false;
+try
+  var Missing := Root['missing'];
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Missing keys raise contextual errors.');
+
+Rejected := false;
+try
+  Root['service.port']['null'].AsString();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Null is not a string.');
+
+Rejected := false;
+try
+  var Bad := Document.Parse('{');
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Malformed JSON raises.');
+
+var Numbers := Document.Parse('[-9223372036854775808,9223372036854775807,9223372036854775808,1e2]');
+AssertTrue(Numbers.Root[0].AsInteger() = -9223372036854775807 - 1, 'Int64 minimum survives.');
+AssertTrue(Numbers.Root[1].AsInteger() = 9223372036854775807, 'Int64 maximum survives.');
+Rejected := false;
+try
+  Numbers.Root[2].AsInteger();
+except of ERuntimeException:
+  Rejected := true;
+end;
+AssertTrue(Rejected, 'Out-of-range integers are rejected.');
+AssertTrue(Numbers.Root[3].AsFloat() = 100.0, 'Exponent form is a number.');
+PrintLine('Resource component tests passed.');

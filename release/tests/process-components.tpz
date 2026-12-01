@@ -1,0 +1,48 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Os(Environment, Process, ExePath);
+use Core.Text(Trim);
+
+var Current := Environment.Current();
+var First := Current.Snapshot();
+First['TOPAZ_COMPONENT_TEST'] := '';
+AssertTrue(First.Contains('TOPAZ_COMPONENT_TEST'), 'Empty variables differ from missing variables.');
+AssertTrue(First['TOPAZ_COMPONENT_TEST'] = '', 'Snapshots preserve empty values.');
+
+var Second := First.Snapshot();
+Second['TOPAZ_COMPONENT_TEST'] := 'child';
+AssertTrue(First['TOPAZ_COMPONENT_TEST'] = '', 'Snapshots are independent.');
+AssertTrue(Second.Remove('TOPAZ_COMPONENT_TEST'), 'Removal reports an existing variable.');
+AssertTrue(not Second.Remove('TOPAZ_COMPONENT_TEST'), 'Removal reports a missing variable.');
+AssertTrue(not Second.Contains('TOPAZ_COMPONENT_TEST'), 'Removed variables are absent.');
+
+var MissingRejected := False;
+try
+  var Missing := Second['TOPAZ_COMPONENT_TEST'];
+except of ERuntimeException:
+  MissingRejected := exception.&Message <> '';
+end;
+AssertTrue(MissingRejected, 'Reading a missing environment variable raises a contextual error.');
+
+var Child := Process.Create('topaz-component-test-nonexistent-executable');
+var StartRejected := False;
+try
+  Child.Start();
+except of ERuntimeException:
+  StartRejected := exception.&Message <> '';
+end;
+AssertTrue(StartRejected, 'Missing executables must not look like successful process starts.');
+Child.Close();
+Child.Close();
+
+var Worker := Process.Create(ExePath());
+Worker.Environment := First;
+Worker.Arguments := ['-c',
+  'use Core.Os(Environment); var E := Environment.Current(); PrintLine(E.Contains(' +
+    #39 + 'TOPAZ_COMPONENT_TEST' + #39 + '));'];
+Worker.Start();
+var Finished := Worker.Wait();
+AssertTrue(Finished.ExitCode = 0, 'Child processes report their exit code.');
+AssertTrue(Trim(Finished.Output) = 'true', 'Child processes receive configured environment snapshots.');
+AssertTrue(Finished.ErrorOutput = '', 'Standard output and standard error are captured separately.');
+Worker.Close();
+PrintLine('Process component tests passed.');

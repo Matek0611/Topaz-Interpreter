@@ -1,0 +1,283 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Types(Decimal);
+use Core.DateTime(Date, Time, DateTime, Instant, Duration);
+
+var Amount := Decimal.New('12.345', 12, 2, 'ToEven');
+AssertTrue(Amount.ToString() = '12.34', 'Decimal parsing rounds ties to even.');
+AssertTrue(Amount.Add(Decimal.New('0.01', 12, 2, 'ToEven'), 'ToEven').ToString() = '12.35',
+  'Decimal arithmetic is exact and supports nested constructors.');
+AssertTrue(Decimal.New('1', 18, 8, 'ToEven').Divide(
+  Decimal.New('3', 18, 8, 'ToEven'), 'ToEven').ToString() = '0.33333333',
+  'Division uses explicit result scale and rounding.');
+AssertTrue(Decimal.New('-1.001', 12, 2, 'Floor').ToString() = '-1.01',
+  'Floor rounding is directed toward negative infinity.');
+AssertTrue(Decimal.New('1.01', 12, 2, 'ToEven').Add(
+  Decimal.New('0.005', 12, 3, 'ToEven'), 'ToEven').ToString() = '1.02',
+  'Mixed-scale addition rounds the exact sum, not the right operand.');
+AssertTrue(Decimal.New('1.00', 12, 2, 'ToEven').Subtract(
+  Decimal.New('0.005', 12, 3, 'ToEven'), 'Floor').ToString() = '0.99',
+  'Mixed-scale subtraction rounds after the subtraction.');
+AssertTrue(Decimal.New('-2160.12', 18, 2, 'ToEven').Multiply(
+  Decimal.New('0.0048', 18, 4, 'ToEven'), 'TowardZero').ToString() = '-10.36',
+  'Multiplication preserves the product scale without an extra trailing digit.');
+
+var LeapDay := Date.New(2024, 2, 29);
+AssertTrue(LeapDay.AddDays(1).ToString() = '2024-03-01', 'Leap days cross month boundaries.');
+AssertTrue(LeapDay.AddYears(1, True).ToString() = '2025-02-28',
+  'Clamping calendar arithmetic is explicit.');
+AssertTrue(Date.New(1, 1, 1).AddDays(0).ToString() = '0001-01-01',
+  'Day-number conversion preserves the first supported date.');
+AssertTrue(Date.New(9999, 12, 31).AddDays(0).ToString() = '9999-12-31',
+  'Day-number conversion preserves the last supported date.');
+AssertTrue(Time.New(23, 59, 59, 123456789).ToString() = '23:59:59.123456789',
+  'Calendar times preserve nanoseconds.');
+AssertTrue(DateTime.New(2024, 2, 28, 12, 30, 0, 0).AddDays(1).ToString() =
+  '2024-02-29T12:30:00.000000000', 'Local calendar arithmetic preserves the time.');
+
+var Start := Instant.New(1000000000);
+var Finish := Start.Add(Duration.New(123));
+AssertTrue(Finish.Subtract(Start).Nanoseconds() = 123,
+  'Instant subtraction returns a Duration without losing nanoseconds.');
+
+var Rejected := False;
+try
+  Date.New(2023, 2, 29);
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Invalid dates raise catchable native errors.');
+
+Rejected := False;
+try
+  Decimal.New('1000', 3, 0, 'ToEven');
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Decimal precision overflow is reported explicitly.');
+
+AssertTrue(LeapDay.Format('dd/MM/yyyy') = '29/02/2024',
+  'Dates support Java-style numeric patterns.');
+AssertTrue(LeapDay.Format('EEE, d MMM yyyy') = 'Thu, 29 Feb 2024',
+  'Month and weekday abbreviations use deterministic English names.');
+AssertTrue(Date.New(1, 1, 1).Format('y yy yyy yyyy uuuu EEEE') =
+  '1 01 001 0001 0001 Monday', 'Year padding and weekdays handle the minimum date.');
+AssertTrue(Date.New(9999, 12, 31).Format('yyyy-MM-dd') = '9999-12-31',
+  'Formatting preserves the maximum supported date.');
+
+var Moment := DateTime.New(2026, 12, 1, 22, 11, 9, 123456789);
+AssertTrue(Moment.Format('yyyy-MM-dd' + #39 + 'T' + #39 + 'HH:mm:ss.SSS') =
+  '2026-12-01T22:11:09.123', 'DateTime combines date, time, and quoted literals.');
+AssertTrue(Moment.Format('EEEE, d MMMM yyyy') = 'Tuesday, 1 December 2026',
+  'Full month and weekday names do not depend on the machine locale.');
+AssertTrue(Moment.Format('H:m:s h:mm a') = '22:11:9 10:11 PM',
+  'Time fields distinguish 24-hour and 12-hour clocks.');
+AssertTrue(Moment.Format('S SS SSS SSSSSSSSS') = '1 12 123 123456789',
+  'Fractional-second tokens truncate to the requested nanosecond precision.');
+AssertTrue(Time.New(0, 2, 3, 5).Format('hh:mm:ss.SSSSSSSSS a') =
+  '12:02:03.000000005 AM', 'Midnight and small nanosecond values retain leading zeroes.');
+AssertTrue(Time.New(12, 0, 0, 0).Format('h a') = '12 PM',
+  'Noon is twelve PM, not zero PM.');
+AssertTrue(Moment.Format('hh' + #39 + #39 + 'mm') = '10' + #39 + '11',
+  'Doubled apostrophes produce a literal apostrophe.');
+AssertTrue(Moment.Format(#39 + 'it' + #39 + #39 + 's' + #39) = 'it' + #39 + 's',
+  'Quoted literals support embedded apostrophes.');
+AssertTrue(Moment.Format(#321 + ' yyyy') = #321 + ' 2026',
+  'Non-ASCII literals survive formatting without token or encoding changes.');
+AssertTrue(Moment.Format('') = '', 'An empty pattern produces empty text.');
+
+for var Pattern in ['yyyyy', 'MMMMM', 'ddd', 'HHH', 'SSSSSSSSSS', 'z',
+  #39 + 'unfinished', '[yyyy]'] do begin
+  Rejected := False;
+  try
+    Moment.Format(Pattern);
+  except of ERuntimeException:
+    Rejected := exception.&Message <> '';
+  end;
+  AssertTrue(Rejected, 'Invalid temporal patterns must raise: ' + Pattern);
+end;
+
+Rejected := False;
+try
+  LeapDay.Format('HH:mm');
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Date cannot format absent time fields.');
+Rejected := False;
+try
+  Time.New(1, 2, 3, 0).Format('yyyy-MM-dd');
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Time cannot format absent date fields.');
+
+var DayPart: Date := Moment;
+var ClockPart: Time := Moment;
+AssertTrue((DayPart = Date.New(2026, 12, 1)) and
+  (ClockPart = Time.New(22, 11, 9, 123456789)),
+  'DateTime implicitly converts to Date and Time without losing nanoseconds.');
+DayPart := DateTime.New(2024, 2, 29, 0, 0, 0, 0);
+ClockPart := Moment;
+AssertTrue(DayPart = LeapDay, 'Existing Date variables accept DateTime assignment.');
+AssertTrue((Moment.Date = Date.New(2026, 12, 1)) and (Moment.Time = ClockPart),
+  'DateTime exposes typed date and time snapshots.');
+AssertTrue(DateTime.New(Moment.Date, Moment.Time) = Moment,
+  'DateTime can be constructed from separate date and time values.');
+var AssignedMoment: DateTime := Moment;
+AssertTrue(AssignedMoment = Moment, 'DateTime supports same-type assignment.');
+AssignedMoment := AssignedMoment.AddDays(1);
+AssertTrue((AssignedMoment > Moment) and (Moment.Date = Date.New(2026, 12, 1)),
+  'Reassigning an arithmetic result does not change the source value.');
+
+function DateArgument(Value: Date): String;
+  Result := Value.ToString();
+end;
+
+function TimeArgument(Value: Time): String;
+  Result := Value.ToString();
+end;
+
+AssertTrue((DateArgument(Moment) = '2026-12-01') and
+  (TimeArgument(Moment) = '22:11:09.123456789'),
+  'Implicit extraction also works for typed function arguments.');
+AssertTrue((LeapDay < Date.New(2024, 3, 1)) and
+  (LeapDay <= Date.New(2024, 2, 29)) and
+  (LeapDay >= Date.New(2024, 2, 29)) and
+  (LeapDay <> Date.New(2024, 2, 28)),
+  'Date comparisons use calendar values rather than component identity.');
+AssertTrue((Time.New(0, 0, 0, 1) > Time.New(0, 0, 0, 0)) and
+  (Time.New(23, 59, 59, 999999999) > Time.New(0, 0, 0, 0)),
+  'Time comparisons preserve nanoseconds and do not wrap at midnight.');
+AssertTrue(DateTime.New(1, 1, 1, 23, 59, 59, 999999999) <
+  DateTime.New(9999, 12, 31, 0, 0, 0, 0),
+  'DateTime comparisons do not overflow across the full supported calendar range.');
+AssertTrue(Moment < DateTime.New(2026, 12, 1, 22, 11, 9, 123456790),
+  'DateTime compares time fields after matching date fields.');
+
+var CalendarValues := [Date.New(2024, 3, 1), LeapDay, Date.New(2024, 2, 29)];
+var UniqueDates := CalendarValues.Distinct().Sorted();
+AssertTrue((UniqueDates.Size() = 2) and (UniqueDates[0] = LeapDay),
+  'Calendar equality, hashing, and ordering agree in array operations.');
+var Lookup := #[Date.New(2024, 2, 29): 'leap'];
+AssertTrue(Lookup[LeapDay] = 'leap', 'Equal date values work as map keys.');
+
+Rejected := False;
+try
+  var MixedComparison := Moment = Moment.Date;
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'DateTime versus Date comparison must require explicit extraction.');
+Rejected := False;
+try
+  var ReverseComparison := ClockPart < Moment;
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Time versus DateTime must not implicitly discard the date.');
+Rejected := False;
+try
+  AssignedMoment := LeapDay;
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'A Date cannot implicitly invent the missing Time of a DateTime.');
+
+var Today := Date.Today();
+var ClockNow := Time.Now();
+var Current := DateTime.New(Today, ClockNow);
+AssertTrue((Current.Date = Today) and (Current.Time = ClockNow),
+  'Typed current-date and current-time factories compose into DateTime.');
+var CurrentMoment := DateTime.Now();
+AssertTrue(DateTime.New(CurrentMoment.Date, CurrentMoment.Time) = CurrentMoment,
+  'DateTime.Now produces a valid complete calendar value.');
+AssertTrue((Date.New(2024, 2, 28) + 1 = LeapDay) and
+  (Date.New(2024, 3, 1) - 1 = LeapDay), 'Date offsets use whole calendar days.');
+var DaysApart: LongInteger := Date.New(9999, 12, 31) - Date.New(1, 1, 1);
+AssertTrue(DaysApart = 3652058, 'Date differences return signed day counts over the full calendar.');
+AssertTrue(Date.New(2024, 2, 28) - LeapDay = -1, 'Date differences preserve their sign.');
+var UnsignedDays: LongNatural := 1;
+AssertTrue(Date.New(2024, 2, 28) + UnsignedDays = LeapDay,
+  'Date offsets accept unsigned integer values in range.');
+var OversizedDays: LongNatural := 9223372036854775807;
+OversizedDays += 1;
+var MovingDay := LeapDay;
+MovingDay += 1;
+MovingDay -= 2;
+AssertTrue((MovingDay = Date.New(2024, 2, 28)) and (LeapDay = Date.New(2024, 2, 29)),
+  'Date compound assignment returns new values without mutating aliases.');
+
+var Midnight := Time.New(0, 0, 0, 0);
+var LastTick := Time.New(23, 59, 59, 999999999);
+var OneTick := Duration.New(1);
+AssertTrue((LastTick + OneTick = Midnight) and (Midnight - OneTick = LastTick),
+  'Time arithmetic wraps at midnight with nanosecond precision.');
+AssertTrue(Midnight + Duration.New(86400000000001) = Time.New(0, 0, 0, 1),
+  'Time offsets may contain multiple days.');
+var ClockDifference: Duration := Midnight - Time.New(23, 0, 0, 0);
+AssertTrue(ClockDifference.Nanoseconds() = -82800000000000,
+  'Time differences are signed same-day differences, not shortest circular distances.');
+var MovingClock := LastTick;
+MovingClock += OneTick;
+MovingClock -= OneTick;
+AssertTrue((MovingClock = LastTick) and (LastTick = Time.New(23, 59, 59, 999999999)),
+  'Time compound assignment wraps without changing its source.');
+
+var LeapBoundary := DateTime.New(2024, 2, 28, 23, 59, 59, 999999999);
+var LeapStart := DateTime.New(2024, 2, 29, 0, 0, 0, 0);
+AssertTrue((LeapBoundary + OneTick = LeapStart) and (LeapStart - OneTick = LeapBoundary),
+  'DateTime arithmetic carries and borrows across leap-day boundaries.');
+var DateTimeDifference: Duration := LeapStart - LeapBoundary;
+AssertTrue(DateTimeDifference.Nanoseconds() = 1, 'DateTime subtraction retains single nanoseconds.');
+var MovingMoment := LeapBoundary;
+MovingMoment += OneTick;
+MovingMoment -= OneTick;
+AssertTrue(MovingMoment = LeapBoundary, 'DateTime supports duration compound assignments.');
+
+var Anchor := DateTime.New(2000, 1, 1, 0, 0, 0, 0);
+var MaximumDelta := Duration.New(9223372036854775807);
+var MinimumDelta := Duration.New(-9223372036854775807 - 1);
+var UpperBoundary := Anchor + MaximumDelta;
+var LowerBoundary := Anchor + MinimumDelta;
+AssertTrue((UpperBoundary - Anchor).Nanoseconds() = 9223372036854775807,
+  'DateTime differences accept the exact maximum Duration without intermediate overflow.');
+AssertTrue((LowerBoundary - Anchor).Nanoseconds() = -9223372036854775807 - 1,
+  'DateTime differences accept the exact minimum Duration.');
+AssertTrue((Anchor - MinimumDelta) + MinimumDelta = Anchor,
+  'Subtracting the minimum Duration must not overflow by negating it.');
+AssertTrue((Midnight + MinimumDelta) - MinimumDelta = Midnight,
+  'Clock wrapping handles the complete signed Duration range.');
+
+var EarlierInstant: Instant := Start - Duration.New(123);
+var LaterInstant: Instant := Start + Duration.New(123);
+var InstantGap: Duration := LaterInstant - EarlierInstant;
+AssertTrue((EarlierInstant.Nanoseconds() = 999999877) and
+  (InstantGap.Nanoseconds() = 246), 'Instant offsets and differences have distinct correct result types.');
+var Combined: Duration := Duration.New(5) + Duration.New(7);
+Combined -= Duration.New(3);
+AssertTrue(Combined.Nanoseconds() = 9, 'Durations support checked addition and subtraction.');
+AssertTrue((MinimumDelta - MinimumDelta).Nanoseconds() = 0,
+  'Checked subtraction handles equal minimum signed values without negation.');
+
+for var InvalidCase in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] do begin
+  Rejected := False;
+  try
+    case InvalidCase of
+      0: Date.New(1, 1, 1) - 1;
+      1: DateTime.New(9999, 12, 31, 23, 59, 59, 999999999) + OneTick;
+      2: (UpperBoundary + OneTick) - Anchor;
+      3: MaximumDelta + OneTick;
+      4: Instant.New(-9223372036854775807 - 1) - OneTick;
+      5: Midnight - Moment;
+      6: LeapDay + OneTick;
+      7: Moment + 1;
+      8: LeapDay + OversizedDays;
+      9: (LowerBoundary - OneTick) - Anchor;
+      10: MinimumDelta - OneTick;
+    end;
+  except of ERuntimeException:
+    Rejected := exception.&Message <> '';
+  end;
+  AssertTrue(Rejected, 'Invalid temporal arithmetic must raise instead of coercing or overflowing.');
+end;
+PrintLine('Value component tests passed.');

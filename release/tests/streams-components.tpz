@@ -1,0 +1,64 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Types(Bytes);
+use Core.Streams(MemoryStream, TextReader, TextWriter);
+
+var Data: Bytes;
+Data.Add(0);
+Data.Add(255);
+Data.Add(10);
+var Binary := MemoryStream.New();
+AssertTrue(Binary.Write(Data) = 3, 'Binary writes preserve arbitrary bytes.');
+Binary.Seek(0);
+var ReadBack := Binary.Read(20);
+AssertTrue((ReadBack.Size() = 3) and (ReadBack[0] = 0) and (ReadBack[1] = 255),
+  'Binary reads stop at EOF without changing byte values.');
+AssertTrue(Binary.Read(1).Size() = 0, 'Binary EOF returns an empty buffer.');
+Binary.Seek(10);
+AssertTrue(Binary.ReadText() = '', 'Reading past EOF returns empty text.');
+Binary.Close();
+Binary.Close();
+
+var Text := MemoryStream.FromText('first' + #10 + #10 + 'last');
+var Reader := TextReader.New(Text, True);
+AssertTrue(Reader.ReadLine() = 'first', 'Text readers read complete lines.');
+AssertTrue(Reader.ReadLine() = '', 'Blank lines differ from end of stream.');
+AssertTrue(Reader.ReadLine() = 'last', 'The last line need not have a terminator.');
+AssertTrue(Reader.EndOfStream, 'Readers expose EOF explicitly.');
+Reader.Close();
+Text.Seek(0);
+AssertTrue(Text.ReadText(5) = 'first', 'LeaveOpen preserves the underlying stream.');
+
+var Writer := TextWriter.New(Text, True);
+Text.Seek(Text.Length);
+Writer.WriteText('!');
+Writer.Close();
+AssertTrue(Text.ToText() = 'first' + #10 + #10 + 'last!', 'Writers compose with shared streams.');
+Text.Close();
+
+var Rejected := False;
+try
+  Text.ReadText();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Operations on closed streams raise contextual errors.');
+
+var Unicode := MemoryStream.FromText('A' + #233 + 'B');
+AssertTrue(Unicode.ReadText(2) = 'A' + #233, 'Text read counts use Unicode characters, not UTF-8 bytes.');
+AssertTrue(Unicode.ReadText(1) = 'B', 'Text reads must not split UTF-8 sequences.');
+Unicode.Close();
+
+var InvalidBytes: Bytes;
+InvalidBytes.Add(255);
+var InvalidText := MemoryStream.New();
+InvalidText.Write(InvalidBytes);
+InvalidText.Seek(0);
+Rejected := False;
+try
+  InvalidText.ReadText();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Invalid UTF-8 must raise instead of silently changing the text.');
+InvalidText.Close();
+PrintLine('Stream component tests passed.');

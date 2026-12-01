@@ -104,6 +104,17 @@ AssertTrue(doublePointer(4.0) = 10.0,
 AssertTrue(InvokeDoubleTransform(doublePointer, 4.0) = 10.0,
   'FunctionType should configure floating-point arguments and results.');
 
+var nullPointer: Pointer;
+var firstAddress: Pointer := integerPointer;
+var secondAddress: Pointer := doublePointer;
+AssertTrue((nullPointer = nil) and (nil = nullPointer),
+  'Null pointers should compare equal to nil.');
+AssertTrue((firstAddress <> nil) and (nil <> firstAddress),
+  'Non-null pointers should compare unequal to nil.');
+AssertTrue((firstAddress = firstAddress) and (firstAddress <> secondAddress) and
+  (firstAddress >< secondAddress),
+  'Pointer equality must compare addresses.');
+
 var singlePointer := FunctionType(Single, Single)(ScaleSingle);
 AssertTrue(singlePointer(4.0) = 8.0,
   'Single callback pointers should be invokable from Topaz.');

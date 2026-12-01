@@ -1129,9 +1129,16 @@ begin
 end;
 
 function TTopazRecordUnionDeclStatement.Clone: TTopazStatement;
+var
+  I: SizeInt;
+  Cloned: TTopazRecordUnionDeclStatement;
 begin
-  Result := TTopazRecordUnionDeclStatement.Create(FName, FIsUnion);
-  TTopazRecordUnionDeclStatement(Result).FFields.ArrayCopy;
+  Cloned := TTopazRecordUnionDeclStatement.Create(FName, FIsUnion);
+  Result := Cloned;
+  for I := 0 to FFields.Count - 1 do
+    Cloned.FFields.Add(FFields[I].Clone);
+  Cloned.FInitializer := SafeClone(FInitializer);
+  Cloned.FFinalizer := SafeClone(FFinalizer);
   CloneBasics(Result);
 end;
 

@@ -358,7 +358,6 @@ type
     procedure Assign(const AList: TTopazList);
     function Empty: Boolean;
     procedure Clear; virtual;
-    // Unlocked read for callers that already serialise access (VM hot path).
     function Peek(AIndex: SizeInt): T; inline;
     function Last: T; inline;
     function First: T; inline;
@@ -495,6 +494,7 @@ type
 
 var
   TopazLookupVersion: UInt32 = 0;
+  TopazFrameSerial: LongInt = 0;
 
 implementation
 

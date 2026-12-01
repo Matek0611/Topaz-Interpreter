@@ -1,15 +1,3 @@
-{
-  Core.Language: in-process language services for the IDE.
-
-  Tokens and symbols come from a small error-tolerant lexer so that completion and
-  hover keep working while the code is incomplete. Only Diagnostics uses the real
-  parser. Positions passed in and out are 0-based lines and columns.
-
-  Every list result is an array of strings whose fields are separated by '|' (the
-  fields themselves never contain '|' or line breaks: those are replaced by space
-  and the tab character respectively).
-}
-
 type
   TLTok = record
     Line, Col, EndLine, EndCol: Integer;
@@ -23,8 +11,6 @@ type
     Line, Col, EndLine, Order: Integer;
     IsType, IsFunc: Boolean;
   end;
-
-{ ---- lexer ---- }
 
 function LangIsIdent(AChar: System.WideChar): Boolean; inline;
 begin
@@ -138,8 +124,6 @@ begin
   end;
   SetLength(Result, Count);
 end;
-
-{ ---- symbol extraction ---- }
 
 function LangClean(const AText: UnicodeString): UnicodeString;
 begin
@@ -284,7 +268,6 @@ var
     ACloseIndex := P - 1;
   end;
 
-  { parses "Name1, Name2: Type" or "Name := Expr" starting at token index; returns index after the declaration }
   function ParseVar(AStart: SizeInt; const AKind: UnicodeString): SizeInt;
   var
     P, N: SizeInt;
@@ -315,8 +298,19 @@ var
       end;
       TypeText := LangSpan(AToks, K, P - 1);
     end else if (P < Length(AToks)) and (AToks[P].Text = ':=') then begin
-      if (P + 1 < Length(AToks)) and (AToks[P + 1].Kind = 'i') and (P + 2 < Length(AToks)) and (AToks[P + 2].Text = '(') then
-        TypeText := AToks[P + 1].Text;
+      K := P + 1;
+      if (K < Length(AToks)) and (AToks[K].Kind = 'i') then begin
+        TypeText := AToks[K].Text;
+        Inc(K);
+        while (K + 1 < Length(AToks)) and (AToks[K].Text = '.') and
+          (AToks[K + 1].Kind = 'i') do begin
+          TypeText := TypeText + '.' + AToks[K + 1].Text;
+          Inc(K, 2);
+        end;
+        if (K >= Length(AToks)) or
+          not ((AToks[K].Text = '(') or (AToks[K].Text = ';')) then
+          TypeText := '';
+      end;
     end;
     for N := 0 to High(Names) do begin
       S := NewSym(AKind, Names[N]);
@@ -511,8 +505,6 @@ begin
   Result := (AKind = 'param') or (AKind = 'var') or (AKind = 'const');
 end;
 
-{ ---- helpers over source ---- }
-
 function LangTokenAt(const AToks: TLToks; ALine, ACol: Integer): SizeInt;
 var
   I: SizeInt;
@@ -538,7 +530,7 @@ begin
   end;
 end;
 
-{ Chain of identifiers ending right before position AEnd in a line: "Self.Items.Add" -> [Self, Items, Add]. }
+{ Collects the receiver chain before AEnd, e.g. Self.Items.Add. }
 function LangChainBefore(const ALine: UnicodeString; AEnd: Integer): TStringArray;
 var
   P: Integer;
@@ -665,8 +657,6 @@ end;
 const
   LangKeywords = 'begin end if then else while do for to in var const function method constructor destructor component feature type of use module exit break continue try except finally raise and or not div mod true false nil as is property public private protected attribute event generator async await new case repeat until record enum array map auto self result return';
 
-{ ---- native entry points ---- }
-
 { Diagnostics(Text) -> ["line|col|length|severity|message"]; the real parser decides. }
 function LangDiagnostics(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
@@ -756,6 +746,8 @@ begin
   end;
 end;
 
+{$i topaz.natives.metadata.inc}
+
 procedure LangAddNatives(const AModuleUpper, APrefix: UnicodeString; AOut: TStringList; AMembers: Boolean);
 var
   I: SizeInt;
@@ -781,6 +773,9 @@ begin
   Result := TStringList.Create;
   Result.Sorted := True;
   Result.Duplicates := dupIgnore;
+  Fields := SplitString('CORE.TYPES|CORE.COLLECTIONS|CORE.STREAMS|CORE.CSV|CORE.LOGGING|CORE.RANDOM', '|');
+  for I := 0 to High(Fields) do
+    Result.Add(Fields[I]);
   if LangNatives = nil then exit;
   for I := 0 to LangNatives.Count - 1 do begin
     Fields := SplitString(LangNatives[I], '|');
@@ -854,8 +849,11 @@ begin
           finally
             Modules.Free;
           end;
-        end else if (Word = 'core') and (Length(Chain) = 2) then
-          LangAddNatives('CORE.' + UpperCase(UTF8Decode(Chain[1])), Prefix, Out_, True)
+        end else if (Word = 'core') and (Length(Chain) = 2) then begin
+          LangAddNatives('CORE.' + UpperCase(UTF8Decode(Chain[1])), Prefix, Out_, True);
+          LangAddNativeTypes(TTopazXVirtualMachine(AVM),
+            'Core.' + LangPretty(UTF8Decode(Chain[1])), Prefix, Out_);
+        end
         else begin
           { resolve the receiver type }
           TypeName := '';
@@ -897,6 +895,9 @@ begin
           finally
             Members.Free;
           end;
+          LangAddNativeMembers(TTopazXVirtualMachine(AVM), Text,
+            LangNativeChain(Chain, Length(Chain)), Prefix,
+            Syms, Line, Out_, Seen);
         end;
       end;
     end else begin
@@ -943,7 +944,8 @@ var
   Sym: TLSym;
   TypeName: UnicodeString;
   Fields: TStringArray;
-  Name: UnicodeString;
+  Name, NativeKind, NativeSignature, NativeParams: UnicodeString;
+  NativeType, NativeReturn: TTopazXType;
   Found: Boolean;
 begin
   Result := True;
@@ -995,6 +997,16 @@ begin
                 break;
               end;
           end;
+          if not Found and (P > 0) and (LineText[P] = '.') then begin
+              Chain := LangChainBefore(LineText, P - 1);
+              NativeType := LangNativeResolveType(TTopazXVirtualMachine(AVM),
+                Text, LangNativeChain(Chain, Length(Chain)), Syms, Line);
+              if LangNativeMember(NativeType, Name, NativeKind,
+                NativeSignature, NativeParams, NativeReturn) then begin
+                AResult := SysStringArray(AVM, [NativeKind, NativeSignature, '']);
+                Found := True;
+              end;
+          end;
         end;
       end else begin
         Sym := LangResolve(Syms, Name, Line);
@@ -1028,6 +1040,8 @@ var
   TypeName: UnicodeString;
   Sig: UnicodeString;
   Found: Boolean;
+  NativeKind: UnicodeString;
+  NativeType, NativeReturn: TTopazXType;
 begin
   Result := True;
   LangArgs(AArguments, Text, Line, Col);
@@ -1097,6 +1111,12 @@ begin
               end;
           end;
         end;
+        if (Sig = '') and (Length(Chain) > 1) then begin
+          NativeType := LangNativeResolveType(TTopazXVirtualMachine(AVM),
+            Text, LangNativeChain(Chain, Length(Chain) - 1), Syms, Line);
+          LangNativeMember(NativeType, UTF8Decode(Chain[High(Chain)]),
+            NativeKind, Sig, Params, NativeReturn);
+        end;
         if Sig <> '' then begin
           Pieces := SplitString(string(UTF8Encode(Params)), ',');
           SetLength(Items, 2 + Length(Pieces));
@@ -1146,7 +1166,6 @@ begin
   if AResult = nil then AResult := SysStringArray(AVM, []);
 end;
 
-{ References(Text, Line, Column) -> ["line|col|length"] for every token spelled like the one under the cursor. }
 function LangReferences(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -1279,8 +1298,6 @@ begin
   end;
 end;
 
-{ Outline(Text) -> ["depth|line|kind|name"]: types (depth 0) with their routines and properties (depth 1), plus top-level
-  routines (depth 0). Built natively because the interpreted version took ~170 ms for a 1700 line file. }
 function LangOutline(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var

@@ -1,0 +1,42 @@
+use Core.Logging(Logger, MemorySink, JsonFormatter, FixedClock);
+use Core.Diagnostics(AssertTrue);
+use Core.Json(Document);
+
+var Capture := MemorySink();
+var Log := Logger();
+Log.MinimumLevel := 'Warn';
+Log.SetFormatter(JsonFormatter());
+Log.SetClock(FixedClock.New(1234));
+Log.AddSink(Capture);
+
+var Child := Log.WithField('service', 'worker');
+Child.Redact('secret');
+Child.InfoFields('filtered', #['secret': 'hidden']);
+Log.Warn('parent record');
+Child.LogFields('Warn', 'child record', #['secret': 'hidden', 'attempt': 3]);
+
+AssertTrue(Capture.Count = 2,
+  'Level filtering must happen before formatting and sink writes.');
+var ParentRecord := Document.Parse(Capture.Line(0));
+var ChildRecord := Document.Parse(Capture.Line(1));
+AssertTrue(ParentRecord.Root['timestamp'].AsInteger() = 1234,
+  'Injected clocks must control record timestamps.');
+AssertTrue(not ParentRecord.Root['fields'].Contains('service'),
+  'A child logger must not mutate its parent context.');
+AssertTrue(ChildRecord.Root['fields']['service'].AsString() = 'worker',
+  'Child loggers must inherit their immutable structured context.');
+AssertTrue(ChildRecord.Root['fields']['attempt'].AsInteger() = 3,
+  'JSON formatters must preserve structured numeric values.');
+AssertTrue(not ChildRecord.Root['fields'].Contains('secret'),
+  'Redacted structured fields must not be emitted.');
+
+Log.MinimumLevel := 'Fatal';
+Log.Error('filtered');
+AssertTrue(Capture.Count = 2,
+  'Changing the threshold must filter subsequent events.');
+
+Capture.Clear();
+AssertTrue(Capture.Count = 0,
+  'The in-memory sink must clear its captured records.');
+
+PrintLine('Logging component tests passed.');

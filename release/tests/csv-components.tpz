@@ -1,0 +1,65 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Streams(MemoryStream);
+use Core.Csv(Dialect, Reader, Writer);
+
+var Format := Dialect.New();
+Format.HasHeader := True;
+var Data := MemoryStream.New();
+var Output := Writer.New(Data, Format, True);
+Output.WriteRow(['name', 'value', 'empty']);
+Output.WriteRow(['first', 'a,"quoted"' + #10 + 'line', '']);
+Output.WriteRow(['second', '=formula', 'tail']);
+Output.Close();
+
+Data.Seek(0);
+var Input := Reader.New(Data, Format, True);
+AssertTrue(Input.Header[1] = 'value', 'CSV headers are separate from data rows.');
+AssertTrue(Input.ReadRow(), 'CSV readers expose the first record.');
+var First := Input.Row;
+AssertTrue((First.Count = 3) and (First[0] = 'first') and
+  (First[1] = 'a,"quoted"' + #10 + 'line') and (First[2] = ''),
+  'Quoted multiline fields and trailing empty fields round-trip.');
+AssertTrue(Input.ReadRow(), 'CSV readers advance to the next record.');
+AssertTrue(Input.Row[1] = '=formula', 'Formula mitigation is opt-in.');
+AssertTrue(First[0] = 'first', 'Rows remain stable after the reader advances.');
+AssertTrue(not Input.ReadRow(), 'ReadRow returns False at EOF.');
+Input.Close();
+Input.Close();
+AssertTrue(Data.Length > 0, 'LeaveOpen preserves the composed stream.');
+Data.Close();
+
+var Bad := MemoryStream.FromText('"unterminated');
+var Plain := Dialect.New();
+var Invalid := Reader.New(Bad, Plain, True);
+var Rejected := False;
+try
+  Invalid.ReadRow();
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Malformed quoted CSV fields are reported, not silently truncated.');
+Invalid.Close();
+Bad.Close();
+
+var Bounded := Dialect.New();
+Bounded.MaxFieldLength := 3;
+Bounded.MaxRecordLength := 5;
+var Exact := MemoryStream.FromText('abc' + #13 + #10);
+var Limited := Reader.New(Exact, Bounded, True);
+AssertTrue(Limited.ReadRow() and (Limited.Row[0] = 'abc'),
+  'CSV size limits include their exact supported boundary.');
+Limited.Close();
+Exact.Close();
+
+var Oversize := MemoryStream.New();
+var LimitedOutput := Writer.New(Oversize, Bounded, True);
+Rejected := False;
+try
+  LimitedOutput.WriteRow(['abcd']);
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected and (Oversize.Length = 0), 'Oversized fields fail before partial CSV records are written.');
+LimitedOutput.Close();
+Oversize.Close();
+PrintLine('CSV component tests passed.');

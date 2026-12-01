@@ -1,0 +1,74 @@
+use Core.Diagnostics(*);
+use Core.Language(Complete, Hover, Signature);
+use Core.Text(Find, Lower);
+
+var Prefix := 'use Core.Gui(Window as NativeWindow);' + #10 +
+  'var W := NativeWindow();' + #10;
+
+var Members := Complete(Prefix + 'W.', 2, 2);
+var FoundTitle := False;
+for var Item in Members do
+  FoundTitle := FoundTitle or (Find(Lower(Item), 'property|title|', 0) = 0);
+
+AssertTrue(FoundTitle, 'Native component completion must resolve imported aliases.');
+
+var Details := Hover(Prefix + 'W.Title', 2, 4);
+AssertTrue(Details.Size() = 3, 'Native property hover must keep its result shape.');
+AssertTrue(Find(Details[1], ': String', 0) >= 0,
+  'Native property hover must expose the getter return type.');
+
+var Call := Signature(Prefix + 'W.Resize(', 2, 9);
+AssertTrue(Call.Size() >= 4, 'Native method signature must expose its parameters.');
+AssertTrue(Find(Lower(Call[0]), 'resize(', 0) >= 0,
+  'Native method signature must resolve the receiver type.');
+
+var Types := Complete('Core.Gui.', 0, 9);
+var FoundWindow := False;
+for var Item in Types do
+  FoundWindow := FoundWindow or (Find(Lower(Item), 'type|window|', 0) = 0);
+
+AssertTrue(FoundWindow, 'Core module completion must include native types.');
+
+var JsonPrefix := 'use Core.Json(Document as JsonDocument);' + #10 +
+  'var Config := JsonDocument.Parse(' + #39 + '{}' + #39 + ');' + #10;
+var NodeDetails := Hover(JsonPrefix + 'Config.Root', 2, 9);
+AssertTrue((NodeDetails.Size() = 3) and (Find(NodeDetails[1], ': Node', 0) >= 0),
+  'Native metadata resolves named constructors and component property return types.');
+var ArrayPrefix := 'var Items: array of Integer;' + #10;
+var ArrayMembers := Complete(ArrayPrefix + 'Items.', 1, 6);
+var FoundMap := False;
+var FoundStream := False;
+for var Item in ArrayMembers do begin
+  FoundMap := FoundMap or (Find(Lower(Item), 'method|map|', 0) = 0);
+  FoundStream := FoundStream or (Find(Lower(Item), 'method|stream|', 0) = 0);
+end;
+AssertTrue(FoundMap and FoundStream, 'Arrays expose eager methods and optional Stream completion.');
+var ArrayCall := Signature(ArrayPrefix + 'Items.Filter(', 1, 13);
+AssertTrue((ArrayCall.Size() = 3) and (Find(Lower(ArrayCall[0]), 'filter(', 0) >= 0),
+  'Array method signatures resolve their receiver element type.');
+var LazyPrefix := ArrayPrefix + 'var Deferred := Items.Stream();' + #10;
+var LazyMembers := Complete(LazyPrefix + 'Deferred.', 2, 9);
+var FoundTake := False;
+for var Item in LazyMembers do
+  FoundTake := FoundTake or (Find(Lower(Item), 'method|take|', 0) = 0);
+AssertTrue(FoundTake, 'Stream return chains expose lazy view methods.');
+var StreamTypes := Complete('Core.Streams.', 0, 13);
+var FoundPipeline := False;
+for var Item in StreamTypes do
+  FoundPipeline := FoundPipeline or (Find(Lower(Item), 'pipeline', 0) >= 0);
+AssertTrue(not FoundPipeline, 'Core.Streams must not export standalone pipeline classes.');
+var CalendarTypes := Complete('Core.DateTime.', 0, 14);
+var FoundDateTime := False;
+var FoundOldCalendar := False;
+for var Item in CalendarTypes do begin
+  FoundDateTime := FoundDateTime or (Find(Lower(Item), 'type|datetime|', 0) = 0);
+  FoundOldCalendar := FoundOldCalendar or (Find(Lower(Item), 'localdatetime', 0) >= 0);
+end;
+AssertTrue(FoundDateTime and not FoundOldCalendar,
+  'Only DateTime is exported; the former type must not remain as an alias.');
+var CalendarPrefix := 'use Core.DateTime(DateTime);' + #10 +
+  'var Moment := DateTime.Now();' + #10;
+var CalendarDetails := Hover(CalendarPrefix + 'Moment.Date', 2, 9);
+AssertTrue((CalendarDetails.Size() = 3) and (Find(CalendarDetails[1], ': Date', 0) >= 0),
+  'DateTime.Now exposes the typed Date property in native metadata.');
+PrintLine('Native component metadata tests passed.');

@@ -1,21 +1,12 @@
-{
-  Core.Encoding, Core.Crypto, Core.DateTime and Core.Storage natives.
-
-  Included from topaz.bytecode.natives.pas after topaz.natives.system.inc, whose
-  helpers (SysStr, SysInt, SysBool, SysPath, SysStringArray, SysStrings) are reused.
-}
-
 var
   LangNatives: TStringList = nil;      { module|name|signature|params|return }
   LangProject: TTopazASTProject = nil;
   LangParses: Integer = 0;
 
-{ ---- native catalog (filled by SysAddFunc) ---- }
-
 function LangPretty(const AUpper: UnicodeString): UnicodeString;
 begin
   Result := AUpper;
-  if Length(Result) > 0 then
+  if (Length(Result) > 0) and (Result = TopazUpperCase(Result)) then
     Result := UpCase(Result[1]) + LowerCase(Copy(Result, 2, MaxInt));
 end;
 
@@ -39,12 +30,16 @@ end;
 
 function SysTypeLabel(AVM: TTopazXVirtualMachine; AType: TTopazXType): UnicodeString;
 begin
-  Result := 'Auto';
-  if AType = nil then exit;
+  Result := '';
+  if AType = nil then
+    exit;
+
   if AType = AVM.BasicTypeByKind(okUnicodeString) then Result := 'String'
   else if AType = AVM.BasicTypeByKind(okInt64) then Result := 'Integer'
   else if AType = AVM.BasicTypeByKind(okBoolean) then Result := 'Boolean'
-  else if AType = TTopazXType(AVM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))) then Result := 'array of String';
+  else if AType = TTopazXType(AVM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))) then Result := 'array of String'
+  else if AType.SourceName <> '' then Result := AType.SourceName
+  else Result := LangPretty(AType.Name);
 end;
 
 { Registers one native function on a module; shared by every Core.* module below. }
@@ -74,6 +69,12 @@ begin
   Func := TTopazXFunction.Create(AName);
   Overload := TTopazXFunctionInbuiltOverload.Create(ACode, AName);
   Overload.Prototype := Proto;
+  if VM.Modules[Hash(AModule)].Globals.FindOnly(Func.NameHash) then begin
+    Func.Free;
+    Func := TTopazXFunction(VM.Modules[Hash(AModule)].Globals[Hash(TopazUpperCase(AName))]);
+    Func.Overloads.Add(Overload);
+    exit;
+  end;
   Func.Overloads.Add(Overload);
   VM.Modules[Hash(AModule)].AddVariable(Func);
 end;
@@ -82,8 +83,6 @@ function SysUtf8(const AArgs: TTopazXObjectArray; AIndex: SizeInt): RawByteStrin
 begin
   Result := RawByteString(UTF8Encode(TextArg(AArgs, AIndex)));
 end;
-
-{ ---- Core.Encoding ---- }
 
 function EncBase64Encode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
@@ -229,8 +228,6 @@ begin
   SysAddFunc(AVM, 'CORE.ENCODING', 'HTMLESCAPE', @EncHtmlEscape, ['TEXT'], [S], S);
   SysAddFunc(AVM, 'CORE.ENCODING', 'HTMLUNESCAPE', @EncHtmlUnescape, ['TEXT'], [S], S);
 end;
-
-{ ---- Core.Crypto ---- }
 
 type
   TSha256Digest = array[0..31] of Byte;
@@ -435,8 +432,6 @@ begin
   SysAddFunc(AVM, 'CORE.CRYPTO', 'RANDOMHEX', @CryptoRandomHex, ['BYTES'], [I], S);
 end;
 
-{ ---- Core.DateTime: values are Int64 milliseconds since 1970-01-01 UTC ---- }
-
 function DTFromDateTime(AValue: TDateTime): Int64;
 begin
   Result := Round((AValue - UnixDateDelta) * 86400000.0);
@@ -561,8 +556,6 @@ begin
   SysAddFunc(AVM, 'CORE.DATETIME', 'ADD', @DTAdd, ['MILLIS', 'UNIT', 'COUNT'], [I, S, I], I);
   SysAddFunc(AVM, 'CORE.DATETIME', 'OFFSET', @DTOffset, [], [], I);
 end;
-
-{ ---- Core.Storage: per-user key-value files, one per application name ---- }
 
 function StoragePath(const AApp: String): String;
 var

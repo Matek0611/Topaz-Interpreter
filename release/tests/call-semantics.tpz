@@ -1,0 +1,194 @@
+use Core.Diagnostics(*);
+
+type AdderFunc = event function (n: Integer): Integer;
+
+function Fib(n: Integer): Integer;
+  if n < 2 then Result := n else Result := Fib(n - 1) + Fib(n - 2);
+end;
+
+function Add3(a: Integer, b: Integer, c: Integer): Integer;
+  Result := a + b * 2 + c * 3;
+end;
+
+function Depth(n: Integer): Integer;
+  if n = 0 then Result := 0 else Result := 1 + Depth(n - 1);
+end;
+
+function MakeAdder(base: Integer): AdderFunc;
+  Result := ^function (n: Integer): Integer =>
+    Result := base + n;
+end;
+
+function Boom(level: Integer): Integer;
+  if level = 0 then begin
+    AssertTrue(False, 'Expected call exception.');
+    Result := 0;
+  end else
+    Result := Boom(level - 1) + 1;
+end;
+
+function Describe(value: Integer): String;
+  Result := 'int';
+end;
+
+function Describe(value: String): String;
+  Result := 'str';
+end;
+
+function Twice(value: Integer, scale: Integer := 2): Integer;
+  Result := value * scale;
+end;
+
+function LocalRecursion(base: Integer): Integer;
+  function Fib(n: Integer): Integer;
+    if n = 0 then Result := base else Result := 1 + Fib(n - 1);
+  end;
+  Result := Fib(4);
+end;
+
+AssertTrue(LocalRecursion(3) = 7, 'Nested recursion must use its lexical scope.');
+AssertTrue(LocalRecursion(8) = 12, 'Nested recursion must use the current closure.');
+AssertTrue(Fib(5) = 5, 'Nested functions must not replace global functions.');
+
+function Concat(a: String, b: String): String;
+  Result := a + b;
+end;
+
+function IsEven(n: Integer): Boolean;
+  if n = 0 then Result := True else Result := IsOdd(n - 1);
+end;
+
+function IsOdd(n: Integer): Boolean;
+  if n = 0 then Result := False else Result := IsEven(n - 1);
+end;
+
+PrintLine('fib ', Fib(15), ' ', Fib(10));
+PrintLine('add3 ', Add3(1, 2, 3), ' ', Add3(Add3(1, 1, 1), 2, 3));
+PrintLine('depth ', Depth(3000), ' ', Depth(10), ' ', Depth(3000));
+
+var add5 := MakeAdder(5);
+var add9 := MakeAdder(9);
+PrintLine('adders ', add5(1), ' ', add9(1), ' ', add5(10), ' ', Fib(12), ' ', add9(2));
+
+var caught := 0;
+var attempt := 0;
+while attempt < 3 do begin
+  try
+    Boom(3);
+  except of ERuntimeException:
+    caught += 1;
+  end;
+  attempt += 1;
+end;
+AssertTrue(caught = 3, 'Exceptions must propagate across function calls.');
+PrintLine('caught ', caught, ' ', Fib(8), ' ', Add3(2, 2, 2));
+
+PrintLine('overloads ', Describe(1), ' ', Describe('x'), ' ', Describe(2));
+PrintLine('defaults ', Twice(4), ' ', Twice(4, 5), ' ', Twice(3));
+
+PrintLine('strings ', Concat('ab', 'cd'), ' ', Concat(Concat('a', 'b'), 'c'));
+PrintLine('mutual ', IsEven(10), ' ', IsOdd(7), ' ', IsEven(7));
+
+var total := 0;
+var i := 0;
+while i < 2000 do begin
+  total += Add3(i, 1, 2) mod 7;
+  i += 1;
+end;
+PrintLine('loop ', total);
+
+@async function AsyncDouble(v: Integer): Integer;
+  exit v * 2 + Add3(v, 0, 0);
+end;
+
+var t1 := AsyncDouble(3);
+var t2 := AsyncDouble(4);
+PrintLine('async ', t1.Wait(), ' ', t2.Wait(), ' ', AsyncDouble(5).Wait());
+
+generator Count(n: Integer): Integer;
+  var i := 0;
+  while i < n do begin
+    yield Add3(i, 0, 0);
+    i += 1;
+  end;
+end;
+
+var gsum := 0;
+for var v in Count(5) do begin
+  gsum += v + Fib(5);
+end;
+PrintLine('generator ', gsum, ' ', Fib(9));
+PrintLine('after ', Add3(1, 1, 1), ' ', Depth(100));
+
+@async function Work(n: Integer): Integer;
+  exit Fib(n) + Add3(n, 1, 2);
+end;
+
+var w1 := Work(12);
+var w2 := Work(13);
+var w3 := Work(14);
+var w4 := Work(15);
+var w5 := Work(11);
+var w6 := Work(10);
+PrintLine('threads ', w1.Wait(), ' ', w2.Wait(), ' ', w3.Wait(), ' ', w4.Wait(), ' ', w5.Wait(), ' ', w6.Wait());
+
+var arr: array of Integer;
+arr.Add(1);
+arr.Add(2);
+arr.Add(3);
+PrintLine('arr ', arr[0], ' ', arr[-1], ' ', arr[2], ' ', arr[1] + arr[2]);
+var names: array of String;
+names.Add('x');
+names.Add('y');
+PrintLine('names ', names[1], names[0]);
+var dbl: array of Double;
+dbl.Add(1.5);
+dbl.Add(2);
+PrintLine('dbl ', dbl[0], ' ', dbl[1]);
+var alias := arr;
+alias.Add(9);
+PrintLine('alias ', arr[3], ' ', alias[3]);
+var j := 0;
+var acc := 0;
+while j < 4 do begin
+  acc += arr[j] * (j + 1);
+  j += 1;
+end;
+PrintLine('acc ', acc);
+var oops := 0;
+try
+  oops := arr[10];
+except of ERuntimeException:
+  oops := -1;
+end;
+PrintLine('oops ', oops);
+arr[1] := 20;
+PrintLine('set ', arr[1], ' ', arr[0], ' ', alias[1]);
+
+type of
+  Widget = component
+    public var Size: Integer;
+
+    constructor New(ASize: Integer);
+      Self.Size := ASize;
+    end;
+  end;
+end;
+
+function MakeWidget(Source: Widget, Extra: Integer): Widget;
+  Result := Widget.New(Source.Size + Extra);
+end;
+
+function WidgetSize(Item: Widget): Integer;
+  Result := Item.Size;
+end;
+
+var widgetTotal := 0;
+var widgetBase := Widget.New(1);
+var widgetIndex := 0;
+while widgetIndex < 6000 do begin
+  var made := MakeWidget(widgetBase, widgetIndex mod 5);
+  widgetTotal += WidgetSize(made);
+  widgetIndex += 1;
+end;
+PrintLine('widgets ', widgetTotal);

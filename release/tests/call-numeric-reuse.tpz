@@ -1,0 +1,35 @@
+use Core.Diagnostics(*);
+
+function MaybeInteger(value: Integer): Integer;
+  if value mod 2 = 0 then Result := value;
+end;
+
+function AdjustInteger(value: Integer): Integer;
+  value += 5;
+  Result := value;
+end;
+
+function ReadOnlyInteger(const value: Integer): Integer;
+  Result := value;
+end;
+
+function MaybeDouble(value: Double): Double;
+  if value > 0.0 then Result := value;
+end;
+
+var reuseIndex := 0;
+while reuseIndex < 3000 do begin
+  var source := reuseIndex;
+  var actual := MaybeInteger(source);
+  if source mod 2 = 0 then
+    AssertTrue(actual = source, 'Pooled integer arguments must be rebound.')
+  else
+    AssertTrue(actual = 0, 'Pooled results must be reset.');
+  AssertTrue(AdjustInteger(source) = source + 5, 'Pooled parameters can be assigned.');
+  AssertTrue(source = reuseIndex, 'Assigning a parameter must not mutate its argument.');
+  AssertTrue(ReadOnlyInteger(source) = source, 'Pooled const arguments must be rebound.');
+  AssertTrue(MaybeDouble(2.5) = 2.5, 'Pooled double arguments must be rebound.');
+  AssertTrue(MaybeDouble(-1.0) = 0.0, 'Pooled double results must be reset.');
+  reuseIndex += 1;
+end;
+PrintLine('pooled numeric calls ok');

@@ -1,11 +1,3 @@
-{
-  Core.IO and Core.OS natives.
-
-  Included from topaz.bytecode.natives.pas. Every function reports failure through
-  a return value (False, '' or -1) and records the reason in IO.LastError() instead
-  of raising, so Topaz programs decide how to react.
-}
-
 procedure LangRegisterNative(const AModule, AName: UnicodeString; const ANames: array of UnicodeString;
   const ATypes: array of UnicodeString; const AReturn: UnicodeString); forward;
 function LangPretty(const AUpper: UnicodeString): UnicodeString; forward;
@@ -24,8 +16,6 @@ function SysGetUserDefaultLocaleName(ALocale: PWideChar; ALength: LongInt): Long
 {$ifdef Unix}
 function fpSetEnv(name: PChar; value: PChar; overwrite: cint): cint; cdecl; external 'c' name 'setenv';
 {$endif}
-
-{ ---- shared helpers ---- }
 
 function SysIntArg(const AArgs: TTopazXObjectArray; AIndex: SizeInt): Int64;
 begin
@@ -138,8 +128,6 @@ begin
     on E: Exception do SysFail(E.Message);
   end;
 end;
-
-{ ---- Core.IO ---- }
 
 function IOReadText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
@@ -441,8 +429,6 @@ begin
   AResult := SysStr(AVM, UnicodeString(DirectorySeparator));
 end;
 
-{ ---- Core.OS ---- }
-
 function OSPlatform(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -663,8 +649,6 @@ begin
   end;
 end;
 
-{ Start(Exe, Args, Cwd) -> handle >= 0, or -1. The process runs in the background;
-  poll ReadOutput / IsRunning / ExitCode from a GUI timer. }
 function OSStart(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -785,7 +769,6 @@ begin
   AResult := SysBool(AVM, Assigned(Proc));
 end;
 
-{ Arguments() -> script path followed by the script's own arguments (TopazArguments, interpreter options removed). }
 function OSArguments(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -799,7 +782,6 @@ begin
   AResult := SysStringArray(AVM, Items);
 end;
 
-{ ScriptPath() -> full path of the script being run (first TopazArguments entry), '' without a script. }
 function OSScriptPath(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -857,8 +839,6 @@ begin
   AResult := SysBool(AVM, False);
   {$endif}
 end;
-
-{ ---- registration ---- }
 
 procedure RegisterSysModule(AVM: TTopazVirtualMachineBase; const AModule: UnicodeString;
   AIsIO: Boolean);

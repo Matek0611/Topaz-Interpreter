@@ -69,6 +69,9 @@ type
     function IsCollectable: Boolean; inline;
     function IsCollectionEnabled: Boolean; virtual;
     function IsRecyclable: Boolean; virtual;
+    function HasParentRefs: Boolean; inline;
+    procedure ScanExtraChildren(AGC: TTopazXGarbageCollector); virtual;
+    function IsRootObject: Boolean; inline;
 
     procedure AddChild(AChild: TTopazXManagedObject);
     procedure AppendChild(AChild: TTopazXManagedObject);
@@ -136,6 +139,8 @@ type
     procedure ClearUnusedObjects;
     function AddUnusedObject(const AObject: TTopazXManagedObject): Boolean;
   public
+    function ReachableFromRoots(AObject: TTopazXManagedObject): Boolean;
+    procedure MarkObject(AObject: TTopazXManagedObject);
     constructor Create;
     destructor Destroy; override;
 
@@ -461,6 +466,20 @@ begin
   Result := False;
 end;
 
+procedure TTopazXManagedObject.ScanExtraChildren(AGC: TTopazXGarbageCollector);
+begin
+end;
+
+function TTopazXManagedObject.HasParentRefs: Boolean;
+begin
+  Result := FParentRefs > 0;
+end;
+
+function TTopazXManagedObject.IsRootObject: Boolean;
+begin
+  Result := FIsRoot;
+end;
+
 function TTopazXManagedObject.IsRecyclable: Boolean;
 begin
   Result := False;
@@ -771,6 +790,8 @@ begin
   for i := 0 to AObject.FChildrenCount - 1 do
     DiscoverObject(AObject.FChildren[i]);
 
+  AObject.ScanExtraChildren(Self);
+
   AObject.FMarkState := gmsReachableAndScanned;
   AObject.IsYoung := False;
 end;
@@ -929,13 +950,38 @@ end;
 
 destructor TTopazXGarbageCollector.Destroy;
 begin
-  ClearLiterals;
   ClearUnusedObjects;
   FUnusedObjectsSize := -1;
   Collect;
   Clear;
+  ClearLiterals;
 
   inherited Destroy;
+end;
+
+procedure TTopazXGarbageCollector.MarkObject(AObject: TTopazXManagedObject);
+begin
+  DiscoverObject(AObject);
+end;
+
+function TTopazXGarbageCollector.ReachableFromRoots(AObject: TTopazXManagedObject): Boolean;
+var
+  Cur: TTopazXManagedObject;
+begin
+  FCS.Enter;
+  try
+    StartIncrementalCollection;
+    while FGrayStackCount > 0 do
+      Step;
+    Result := AObject.FMarkState <> gmsCandidateForCollection;
+    Cur := FObjects;
+    while Assigned(Cur) do begin
+      Cur.FMarkState := gmsCandidateForCollection;
+      Cur := Cur.FNextObject;
+    end;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazXGarbageCollector.StartIncrementalCollection;

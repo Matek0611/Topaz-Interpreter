@@ -1,13 +1,3 @@
-{
-  Core.Net (HTTP client) and Core.HTTP (small local HTTP server) natives.
-
-  Both are polling based so Topaz code never runs on a worker thread: background
-  work finishes into a handle table and the program asks for the result from a
-  GUI timer or animation frame.
-}
-
-{ ---- Core.Net ---- }
-
 type
   TNetJob = class(TThread)
   public
@@ -237,9 +227,6 @@ begin
   SysAddFunc(AVM, 'CORE.NET', 'RESPONSE', @NetResult, ['HANDLE'], [I], SA);
   SysAddFunc(AVM, 'CORE.NET', 'RELEASE', @NetRelease, ['HANDLE'], [I], B);
 end;
-
-{ ---- Core.HTTP: local server. Static files are served directly from Root; every other
-  request waits (up to 10 s) for the Topaz program to Respond to it. ---- }
 
 type
   THttpPending = class

@@ -1,0 +1,38 @@
+use Core.Os(SystemInfo);
+use Core.Diagnostics(AssertTrue);
+
+var First := SystemInfo.Capture();
+var Os := First.Os;
+var Arch := First.Architecture;
+var Cpu := First.Cpu;
+AssertTrue(Os.Family <> '', 'OS family must be reported.');
+AssertTrue(Os.KernelName <> '', 'Kernel name must be reported.');
+AssertTrue(Os.KernelVersion.RawText <> '', 'Kernel version must be reported.');
+AssertTrue((Arch.PointerBits = 32) or (Arch.PointerBits = 64), 'Pointer width is process-specific.');
+AssertTrue((Arch.ByteOrder = 'LittleEndian') or (Arch.ByteOrder = 'BigEndian'), 'Byte order must be reported.');
+AssertTrue(Cpu.Topology.LogicalProcessorCount > 0, 'At least one logical processor must be visible.');
+
+var Gpus := First.TryGetGpus();
+AssertTrue((Gpus.Availability = 'Available') or (Gpus.Availability = 'Unsupported') or
+  (Gpus.Availability = 'NotReported') or (Gpus.Availability = 'PermissionDenied'),
+  'GPU enumeration must explain its availability.');
+var I := 0;
+while (Gpus.Availability = 'Available') and (I < Gpus.Count) do begin
+  var Gpu := Gpus.&Get(I);
+  AssertTrue(Gpu.Name <> '', 'Each enumerated adapter must have a name.');
+  var VendorId := Gpu.TryGetVendorId();
+  AssertTrue((VendorId.Availability <> 'Available') or (VendorId.Value >= 0),
+    'Reported vendor identifiers are non-negative.');
+  var Memory := Gpu.TryGetMemoryInfo();
+  var Dedicated := Memory.TryGetDedicatedVideoBytes();
+  var Shared := Memory.TryGetSharedSystemBytes();
+  AssertTrue((Dedicated.Availability <> 'Available') or (Dedicated.Value >= 0),
+    'Reported dedicated GPU capacity is non-negative and measured in bytes.');
+  AssertTrue((Shared.Availability <> 'Available') or (Shared.Value >= 0),
+    'Shared GPU memory has its own explicitly reported capacity.');
+  I += 1;
+end;
+
+var Second := SystemInfo.Capture();
+AssertTrue(First.Os.Family = Second.Os.Family, 'Captures must not mutate previous snapshots.');
+PrintLine('System information component tests passed.');

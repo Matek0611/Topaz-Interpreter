@@ -1,3 +1,7 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Json(Document);
+use Core.Types(Bytes);
+
 var values: array of Integer;
 
 values.Resize(4);
@@ -16,3 +20,119 @@ PrintLine(values);
 
 values.Clear();
 PrintLine(values);
+
+type TextArray = array of String;
+
+var Input := [3, 1, 3, 2];
+var Calls := 0;
+var Mapped := Input.&Map(^function(Value: Integer): String;
+  Calls += 1;
+  Result := 'item';
+end);
+AssertTrue((Calls = 4) and (Mapped.Size() = 4) and (Mapped[0] = 'item'),
+  'Map eagerly builds an array using the callback result type.');
+AssertTrue((Input.Size() = 4) and (Input[0] = 3),
+  'Eager transformations must not modify their source.');
+
+var Selected := Input.Filter(^function(Value: Integer): Boolean;
+  Result := Value > 1;
+end).Skip(1).Take(2);
+AssertTrue((Selected.Size() = 2) and (Selected[0] = 3) and (Selected[1] = 2),
+  'Filter, Skip, and Take return arrays in encounter order.');
+var Unique := Input.Distinct().Sorted();
+AssertTrue((Unique.Size() = 3) and (Unique[0] = 1) and (Unique[2] = 3),
+  'Distinct and Sorted support unbounded eager array copies.');
+AssertTrue(Input.Count() = 4, 'Scalar terminals do not consume their array.');
+AssertTrue(Input.Sum() = 9, 'Integer arrays sum to checked LongInteger values.');
+AssertTrue([2147483647, 1].Sum() = 2147483648, 'Integer sums do not overflow at 32 bits.');
+
+var Flat := Input.Take(2).FlatMap(^function(Value: Integer): TextArray;
+  Result := ['a', 'b'];
+end);
+AssertTrue((Flat.Size() = 4) and (Flat[3] = 'b'),
+  'FlatMap infers the element type of returned arrays.');
+var Joined := [1, 2].Concat([3, 4]);
+AssertTrue((Joined.Size() = 4) and (Joined[2] = 3),
+  'Concat returns a new array without consuming either input.');
+
+Calls := 0;
+AssertTrue(Input.AnyMatch(^function(Value: Integer): Boolean;
+  Calls += 1;
+  Result := Value = 1;
+end), 'AnyMatch finds a matching element.');
+AssertTrue(Calls = 2, 'Array terminals short-circuit without a materialized copy.');
+AssertTrue(Input.Reduce(0, ^function(Left: Integer, Right: Integer): Integer;
+  Result := Left + Right;
+end) = 9, 'Reduce accepts the actual array element type.');
+
+var Empty: array of Integer;
+var First := 77;
+AssertTrue(not Empty.TryFirst(ref First) and (First = 77),
+  'Empty Try terminals leave their output unchanged.');
+AssertTrue(Input.TryFirst(ref First) and (First = 3), 'TryFirst uses a typed ref output.');
+var Average: Double := 0.0;
+AssertTrue(Input.TryAverage(ref Average) and (Average = 2.25),
+  'Integer arrays provide floating-point averages.');
+AssertTrue(Input.Take(0).Size() = 0, 'Take zero returns an empty typed array.');
+AssertTrue(Input.Skip(100).Size() = 0, 'Skip beyond the end returns an empty typed array.');
+
+Calls := 0;
+var Lazy := Input.Stream().&Map(^function(Value: Integer): Integer;
+  Calls += 1;
+  Result := Value * 2;
+end).Take(2);
+AssertTrue(Calls = 0, 'Stream is an optional lazy view over the source array.');
+AssertTrue((Lazy.Sum() = 8) and (Calls = 2), 'Lazy Take avoids unnecessary callback calls.');
+AssertTrue(Input.Sum() = 9, 'Consuming a lazy view must not consume its source array.');
+
+var Documents := [Document.Parse('{"Value":1}')];
+var Copies := Documents.Filter(^function(Value: Document): Boolean;
+  Result := True;
+end);
+Copies[0].Root['Value'].SetInteger(7);
+AssertTrue(Documents[0].Root['Value'].AsInteger() = 7,
+  'Array transformations preserve component reference identity.');
+var DocumentMap := Documents.&Map(^function(Value: Document): Document;
+  Result := Value;
+end);
+DocumentMap[0].Root['Value'].SetInteger(9);
+AssertTrue(Documents[0].Root['Value'].AsInteger() = 9,
+  'Map can return component references without cloning them.');
+
+var Binary: Bytes;
+Binary.Add(3);
+Binary.Add(1);
+Binary.Add(2);
+var SortedBytes: Bytes := Binary.Sorted();
+AssertTrue((SortedBytes[0] = 1) and (SortedBytes[2] = 3) and (Binary[0] = 3),
+  'Same-type operations preserve Bytes and do not mutate the source.');
+AssertTrue(Binary.Sum() = 6, 'Unsigned arrays support numeric terminals.');
+var Amounts: array of Currency;
+Amounts.Add(1.25);
+Amounts.Add(2.5);
+var ExpectedAmount: Currency := 3.75;
+AssertTrue(Amounts.Sum() = ExpectedAmount, 'Currency sums retain their exact scaled representation.');
+
+var Mixed: array of Auto := [1, 'text'];
+var MixedCopy := Mixed.Take(2);
+AssertTrue((MixedCopy[0] = 1) and (MixedCopy[1] = 'text'),
+  'Heterogeneous arrays retain their actual values.');
+AssertTrue(Mixed.&Map(^function(Value: Auto): String;
+  Result := 'value';
+end).Size() = 2, 'Map accepts explicitly generic callback inputs.');
+
+var Rejected := False;
+try
+  Input.Take(-1);
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Negative counts raise an explicit error.');
+Rejected := False;
+try
+  Input.Sorted(2);
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Eager sorting enforces an explicit buffer bound.');
+PrintLine('Array method tests passed.');

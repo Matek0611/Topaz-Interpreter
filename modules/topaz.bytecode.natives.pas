@@ -43,11 +43,17 @@ procedure RegisterStdEncoding(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdCrypto(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdDateTime(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdStorage(AVM: TTopazVirtualMachineBase);
+procedure RegisterComposedNatives(AVM: TTopazVirtualMachineBase);
+function CreateArrayOperations(AVM: TTopazVirtualMachineBase;
+  AArrayType: Pointer): Pointer;
 
 implementation
 
-uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.NativesAPI,
-  Topaz.Parser.Common, Topaz.UI, Topaz.Dialogs, base64, Process, DateUtils, md5, sha1, fpjson, jsonparser, fphttpclient, opensslsockets, fphttpserver, httpdefs, syncobjs, sockets, Topaz.Structure;
+uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.ByteCode.GC, Topaz.NativesAPI,
+  Topaz.Parser.Common, Topaz.UI, Topaz.Dialogs, base64, Process, DateUtils, md5, sha1, fpjson, jsonparser, fphttpclient, opensslsockets, fphttpserver, httpdefs, syncobjs, sockets, Topaz.Structure,
+  Topaz.SystemInfo, Topaz.Value.Primitives, Topaz.Streams;
+
+{$i inc/topaz.natives.components.inc}
 
 type
   TXFuncs = array of specialize TTopazPairElement<UnicodeString, TTopazXFunctionOverloadCodePtr>;
@@ -1587,6 +1593,8 @@ procedure RegisterStdTypes(AVM: TTopazVirtualMachineBase);
 var
   VM: TTopazXVirtualMachine absolute AVM;
 begin
+  VM.AddArrayType('BYTES', TopazInbuiltBasicHashes[okByte]);
+  TTopazXType(VM.GetGlobalType(Hash('BYTES'))).SourceName := 'Bytes';
   VM.AddMapType('', TopazInbuiltBasicHashes[okAuto], TopazInbuiltBasicHashes[okAuto]);
   VM.AddAliasType('AUTOMAP', TopazBasicHashAutoMap);
   VM.AddMapType('', TopazInbuiltBasicHashes[okUnicodeString], TopazInbuiltBasicHashes[okAuto]);
@@ -3265,15 +3273,6 @@ begin
   Result := True;
 end;
 
-procedure NativeProperty(AVM: TTopazXVirtualMachine; AType: TTopazXTypeComponent;
-  const AName: UnicodeString; AValueType: TTopazXType;
-  AGetter, ASetter: TTopazXFunctionOverloadCodePtr); forward;
-
-procedure NativeMethod(AType: TTopazXTypeComponent; const AName: UnicodeString;
-  ACode: TTopazXFunctionOverloadCodePtr; AReturn: TTopazXType;
-  const ANames: array of UnicodeString; const ATypes: array of TTopazXType;
-  ADefaults: SizeInt = 0; AConstructor: Boolean = False); forward;
-
 function GUIAPP_AddTask(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean; forward;
 
@@ -4707,7 +4706,6 @@ var
     Image: TTopazXTypeGUIGraphic;
     Graphics: TTopazXTypeGUIGraphicList;
   begin
-    VM.AddArrayType('BYTES', VM.BasicTypeByKind(okByte).NameHash);
     VM.AddArrayType('GUITEXTSIZE', VM.BasicTypeByKind(okDouble).NameHash, TopazGUIHashModule);
 
     Events := TTopazXTypeGUIEvents.Create(VM);
@@ -4794,6 +4792,35 @@ end;
 {$i inc/topaz.natives.data.inc}
 {$i inc/topaz.natives.net.inc}
 {$i inc/topaz.natives.language.inc}
+{$i inc/topaz.natives.resources.inc}
+{$i inc/topaz.natives.systeminfo.inc}
+{$i inc/topaz.natives.services.inc}
+{$i inc/topaz.natives.values.inc}
+{$i inc/topaz.natives.processes.inc}
+{$i inc/topaz.natives.streams.inc}
+{$i inc/topaz.natives.arrays.inc}
+
+procedure RegisterComposedNatives(AVM: TTopazVirtualMachineBase);
+var
+  VM: TTopazXVirtualMachine;
+  BytesType: TTopazXTypeAlias;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  BytesType := TTopazXTypeAlias.Create('BYTES',
+    TTopazXType(VM.GetGlobalType(Hash('BYTES'))));
+  BytesType.VM := VM;
+  BytesType.SourceName := 'Bytes';
+  BytesType.Setup;
+  VM.Modules[Hash('CORE.TYPES')].AddType(BytesType);
+
+  RegisterResourceComponents(AVM);
+  RegisterSystemInfoComponents(AVM);
+  RegisterServiceComponents(AVM);
+  RegisterValueComponents(AVM);
+  RegisterProcessComponents(AVM);
+  RegisterStreamComponents(AVM);
+  RegisterArrayStreams(AVM);
+end;
 
 initialization
   TopazGUIHashModule := Hash('CORE.GUI');

@@ -1,0 +1,26 @@
+use Core.Diagnostics(*);
+
+type NestedRecord = record
+  (Payload: union (Text: String; Number: LongInteger););
+
+function ExerciseRecords(fail: Boolean);
+  var item := NestedRecord();
+  item.Payload.Text := 'managed';
+  AssertTrue(item.Payload.Text = 'managed', 'Nested string should be retained.');
+  if fail then
+    AssertTrue(False, 'Expected cleanup exception.');
+end;
+
+var i := 0;
+var caught := 0;
+while i < 20000 do begin
+  ExerciseRecords(False);
+  i += 1;
+end;
+try
+  ExerciseRecords(True);
+except of ERuntimeException:
+  caught += 1;
+end;
+AssertTrue(caught = 1, 'Expected exception should be caught.');
+PrintLine('record cleanup ok');

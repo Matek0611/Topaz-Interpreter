@@ -1,0 +1,80 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Types(Bytes);
+use Core.Random(RandomGenerator);
+use Core.Crypto(RandomBytes);
+
+var Generator1 := RandomGenerator.New(1);
+AssertTrue(String(Generator1.NextUInt64()) = '12966619160104079557',
+  'Generator must match the published SplitMix64-seeded xoshiro256** vector.');
+
+var Generator2 := RandomGenerator.New(1);
+var Clone := Generator2.Clone();
+AssertTrue(Generator2.NextUInt64() = Clone.NextUInt64(),
+  'Cloning must copy generator state without sharing it.');
+Generator2.NextUInt64();
+AssertTrue(Generator2.NextUInt64() <> Clone.NextUInt64(),
+  'Advancing a clone must not advance the original.');
+
+var Bounded := RandomGenerator.New(9);
+for var I := 0..200 do begin
+  var Value := Bounded.NextInt(-7, 11);
+  AssertTrue((Value >= -7) and (Value <= 11),
+    'Bounded integers must include both valid endpoints and stay in range.');
+end;
+
+var Floats := RandomGenerator.New(13);
+for var J := 0..100 do begin
+  var UnitValue := Floats.NextFloat();
+  var IntervalValue := Floats.FloatBetween(-2.5, 6.25);
+  AssertTrue((UnitValue >= 0.0) and (UnitValue < 1.0),
+    'NextFloat must produce values in [0, 1).');
+  AssertTrue((IntervalValue >= -2.5) and (IntervalValue < 6.25),
+    'FloatBetween must use a half-open interval.');
+end;
+
+var Entropy: Bytes;
+Entropy.Resize(24);
+var FillGenerator := RandomGenerator.New(1);
+FillGenerator.Fill(Entropy);
+AssertTrue(Entropy.Size() = 24,
+  'Fill must preserve the byte buffer size.');
+AssertTrue(Entropy[0] = 179, 'Fill must modify the caller buffer, including imported Bytes aliases.');
+var SecureBytes := RandomBytes(24);
+AssertTrue(SecureBytes.Size() = 24,
+  'Crypto.RandomBytes must return exactly the requested number of secure bytes.');
+
+var Items: array of Integer;
+Items.Add(4);
+Items.Add(7);
+Items.Add(9);
+var Selected := Generator1.Choice(Items);
+AssertTrue((Selected = 4) or (Selected = 7) or (Selected = 9),
+  'Choice must return an element of its input.');
+var Shuffled := Generator1.Shuffle(Items);
+AssertTrue((Shuffled.Size() = 3) and
+  (Shuffled[0] + Shuffled[1] + Shuffled[2] = 20) and
+  (Shuffled[0] * Shuffled[1] * Shuffled[2] = 252),
+  'Shuffle must preserve the input elements in its returned copy.');
+AssertTrue((Items[0] = 4) and (Items[1] = 7) and (Items[2] = 9),
+  'Shuffle must not modify the source array.');
+
+var FullRange := RandomGenerator.New(17);
+for var K := 0..10 do begin
+  var Extreme := FullRange.NextInt(-9223372036854775807, 9223372036854775807);
+  AssertTrue((Extreme >= -9223372036854775807) and
+    (Extreme <= 9223372036854775807),
+    'Bounded generation must support ranges spanning nearly the full signed domain.');
+end;
+
+var WideFloat := Floats.FloatBetween(-1.7e308, 1.7e308);
+AssertTrue((WideFloat >= -1.7e308) and (WideFloat < 1.7e308),
+  'Finite floating intervals must not overflow while calculating their width.');
+var Rejected := False;
+try
+  Floats.FloatBetween(1.0, 1.0);
+except of ERuntimeException:
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'An empty half-open floating interval must be rejected.');
+
+PrintLine('PASS random-components');
