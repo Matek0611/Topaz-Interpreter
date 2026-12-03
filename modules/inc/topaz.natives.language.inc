@@ -662,11 +662,10 @@ function LangDiagnostics(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjec
   var AResult: TTopazXObject): Boolean;
 var
   Module: TTopazASTModule;
+  Diagnostics: TTopazASTDiagnostics;
   Items: array of UnicodeString;
-  Msg, Where: UnicodeString;
-  Line, Col, P, Q: SizeInt;
+  Line, Col, Span, I: SizeInt;
   Text: UnicodeString;
-  Toks: TLToks;
 begin
   Result := True;
   Items := nil;
@@ -682,32 +681,17 @@ begin
     Inc(LangParses);
     Module := TTopazASTModule.Load(LangProject, 'DOCUMENT', Text);
     try
-      if Module.ParserError.Occured then begin
-        Msg := TrimRight(Module.ParserError.Message);
-        Line := 0;
-        Col := 0;
-        { the message continues with "--> path:line:column" and a source preview }
-        P := Pos('-->', Msg);
-        if P > 0 then begin
-          Where := Copy(Msg, P + 3, MaxInt);
-          Q := Pos(#10, Where);
-          if Q > 0 then Where := Copy(Where, 1, Q - 1);
-          Where := Trim(Where);
-          Q := LastDelimiter(':', string(Where));
-          if Q > 0 then begin
-            Col := StrToIntDef(string(Copy(Where, Q + 1, MaxInt)), 1) - 1;
-            Where := Copy(Where, 1, Q - 1);
-            Q := LastDelimiter(':', string(Where));
-            Line := StrToIntDef(string(Copy(Where, Q + 1, MaxInt)), 1) - 1;
-          end;
-          Msg := Copy(Msg, 1, P - 1);
-        end;
-        P := Pos(#10, Msg);
-        if P > 0 then Msg := Copy(Msg, 1, P - 1);
-        Msg := Trim(Msg);
-        Toks := LangLex(Text);
-        SetLength(Items, 1);
-        Items[0] := UnicodeString(IntToStr(Line)) + '|' + UnicodeString(IntToStr(Col)) + '|1|error|' + LangClean(Msg);
+      Diagnostics := Module.DiagnosticSnapshot;
+      SetLength(Items, Length(Diagnostics));
+      for I := 0 to High(Diagnostics) do begin
+        Line := Diagnostics[I].Range.Start.Line - 1;
+        Col := Diagnostics[I].Range.Start.Column - 1;
+        Span := 1;
+        if Diagnostics[I].Range.Stop.Line = Diagnostics[I].Range.Start.Line then
+          Span := Diagnostics[I].Range.Stop.Column - Diagnostics[I].Range.Start.Column;
+        if Span < 1 then Span := 1;
+        Items[I] := UnicodeString(IntToStr(Line)) + '|' + UnicodeString(IntToStr(Col)) +
+          '|' + UnicodeString(IntToStr(Span)) + '|error|' + LangClean(Diagnostics[I].Message);
       end;
     finally
       Module.Free;

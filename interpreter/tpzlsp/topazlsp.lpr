@@ -35,6 +35,7 @@ begin
   end;
 
   Server.Run;
+  ExitCode := Server.ExitCode;
   Terminate;
 end;
 

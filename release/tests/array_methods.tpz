@@ -45,6 +45,16 @@ AssertTrue((Unique.Size() = 3) and (Unique[0] = 1) and (Unique[2] = 3),
 AssertTrue(Input.Count() = 4, 'Scalar terminals do not consume their array.');
 AssertTrue(Input.Sum() = 9, 'Integer arrays sum to checked LongInteger values.');
 AssertTrue([2147483647, 1].Sum() = 2147483648, 'Integer sums do not overflow at 32 bits.');
+var SumValues: array of Integer;
+AssertTrue(SumValues.Sum() = 0, 'An empty integer array sums to zero.');
+var SumIndex: Integer;
+for SumIndex := 0..2049 do
+  SumValues.Add(SumIndex - 1025);
+AssertTrue(SumValues.Sum() = SumValues.Stream().Sum(),
+  'Direct integer sums agree with lazy traversal across cancellation checks.');
+SumValues[0] := 100;
+AssertTrue(SumValues.Sum() = SumValues.Stream().Sum(),
+  'Direct integer sums observe mutations between calls.');
 
 var Flat := Input.Take(2).FlatMap(^function(Value: Integer): TextArray;
   Result := ['a', 'b'];

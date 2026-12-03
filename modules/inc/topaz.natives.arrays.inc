@@ -1124,7 +1124,57 @@ end;
 
 function PipelineSum(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Source, Value: TTopazXObject;
+  Data: TTopazXTypeArrayData;
+  Element: TTopazXType;
+  Roots: TTopazXCollectableObject;
+  I, ExpectedSize: SizeInt;
+  IntegerSum: Int64;
 begin
+  VM := TTopazXVirtualMachine(AVM);
+  Source := AArguments[0];
+  if (Source.TargetType is TTopazXTypeArray) and
+     (PipelineElementType(Source) = VM.BasicTypeByKind(okLongInt)) then begin
+    Element := PipelineElementType(Source);
+    Data := TTopazXTypeArrayData(Source.TypData);
+    ExpectedSize := Data.Size;
+    IntegerSum := 0;
+    Roots := TTopazXCollectableObject.Create;
+    Roots.Collector := VM.GC;
+    VM.GC.AddRoot(Roots);
+    Roots.AddChild(Source);
+    try
+      I := 0;
+      while VM.NativeExecutionActive do begin
+        if (I and 1023) = 1023 then begin
+          VM.CheckNativeExecution;
+          if not VM.NativeExecutionActive then
+            break;
+        end;
+        Data := TTopazXTypeArrayData(Source.TypData);
+        if Data.Size <> ExpectedSize then
+          raise EInvalidOperation.Create('Source array changed size during traversal.');
+        if I >= ExpectedSize then
+          break;
+        Value := Data[I];
+        if not Assigned(Value) or
+           ((Value.Typ <> Element) and
+            (Value.TargetType.WithoutAlias <> Element)) then
+          raise EArgumentException.Create(
+            'Array stream produced a value with the wrong element type.');
+        IntegerSum := TopazCheckedAdd(IntegerSum, PLongInt(Value.Data)^);
+        Inc(I);
+      end;
+      if VM.NativeExecutionActive then
+        AResult := TTopazXObject(VM.CreateObjectLongInteger(IntegerSum));
+      Result := True;
+    finally
+      VM.GC.RemoveRoot(Roots);
+    end;
+    exit;
+  end;
   Result := PipelineEvaluate(AVM, AArguments, AResult, ptSum);
 end;
 

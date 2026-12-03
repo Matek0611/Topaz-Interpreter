@@ -1,0 +1,208 @@
+use Core.Diagnostics(*);
+use Core.GPU(*);
+
+@Kernel
+function KernelIdentity(Value: Integer): Integer;
+  Result := Value;
+end;
+
+@Kernel
+function KernelNegate(Value: Double): Double;
+  Result := -Value;
+end;
+
+@Kernel
+function KernelAdd(A: Double, B: Double): Double;
+  Result := A + B;
+end;
+
+@Kernel
+function KernelAddIntegers(A: Integer, B: Integer): Integer;
+  Result := A + B;
+end;
+
+@Kernel
+function KernelBooleanNot(Value: Boolean): Boolean;
+  Result := not Value;
+end;
+
+@Kernel
+function KernelConstant(): Integer;
+  Result := 42;
+end;
+
+@Kernel([2, 2, 4])
+function KernelConstantThreadgroup(): Integer;
+  Result := 42;
+end;
+
+@Kernel
+function KernelIf(Value: Integer): Integer;
+  if Value > 3 then
+    Result := Value * 2
+  else
+    Result := Value + 7;
+end;
+
+@Kernel
+function KernelWhile(Limit: Integer): Integer;
+  var I: Integer := 0;
+  Result := 0;
+  while I < Limit do begin
+    Result += I;
+    I += 1;
+  end;
+end;
+
+@Kernel
+function KernelFor(Limit: Integer): Integer;
+  var I: Integer;
+  Result := 0;
+  for I := 0..Limit do
+    Result += I;
+end;
+
+@Kernel
+function KernelCase(Value: Integer): Integer;
+  case Value of
+    1, 2: Result := 20;
+    else Result := 30;
+  end;
+end;
+
+@Kernel
+function KernelCaseWithoutDefault(Value: Integer): Integer;
+  Result := -1;
+  case Value of
+    1: Result := 10;
+  end;
+end;
+
+@Kernel
+function KernelArraySum(Values: array of Integer): Integer;
+  var I: Integer;
+  Result := 0;
+  for I := 0..Values.Size() - 1 do
+    Result += Values[I];
+end;
+
+@Kernel
+function KernelArrayScale(Values: array of Integer): array of Integer;
+  var I: Integer;
+  for I := 0..Values.Size() - 1 do
+    Result[I] := Values[I] * 2;
+end;
+
+@Kernel([2, 2, 4])
+function KernelArrayScaleParallel(Values: array of Integer): array of Integer;
+  var I: Integer := GlobalThreadIndex();
+  Result[I] := Values[I] * 2;
+end;
+
+@Kernel
+function KernelVectorDot(A: Single3, B: Single3): Single;
+  Result := Dot(A, B);
+end;
+
+@Kernel
+function KernelVectorCross(A: Single3, B: Single3): Single3;
+  Result := Cross(A, B);
+end;
+
+@Kernel
+function KernelMatrixMultiply(A: Single2x2, B: Single2x2): Single2x2;
+  Result := MatrixMultiply(A, B);
+end;
+
+AssertTrue(KernelIdentity(42) = 42,
+  'A GPU kernel call marshals integer values.');
+AssertTrue(KernelNegate(2.5) = -2.5,
+  'A GPU kernel call marshals floating-point values.');
+AssertTrue(KernelAdd(19, 23) = 42,
+  'A GPU kernel call evaluates scalar arithmetic.');
+AssertTrue(KernelAddIntegers(19, 23) = 42,
+  'A GPU kernel call evaluates integer arithmetic.');
+AssertTrue(KernelBooleanNot(True) = False,
+  'A GPU kernel call marshals boolean values.');
+AssertTrue(KernelConstant() = 42,
+  'A GPU kernel call supports zero-argument functions.');
+AssertTrue(KernelConstantThreadgroup() = 42,
+  'A configured GPU threadgroup preserves scalar kernel behavior.');
+AssertTrue(KernelIf(4) = 8,
+  'GPU kernels support true conditional branches.');
+AssertTrue(KernelIf(2) = 9,
+  'GPU kernels support false conditional branches.');
+AssertTrue(KernelWhile(5) = 10,
+  'GPU kernels support while loops.');
+AssertTrue(KernelFor(5) = 15,
+  'GPU kernels support for loops.');
+AssertTrue(KernelCase(1) = 20,
+  'GPU kernels support a case label list.');
+AssertTrue(KernelCase(2) = 20,
+  'GPU kernels support another label in a case label list.');
+AssertTrue(KernelCase(9) = 30,
+  'GPU kernels support case defaults.');
+AssertTrue(KernelCaseWithoutDefault(9) = -1,
+  'GPU kernels support cases without a default arm.');
+AssertTrue(KernelArraySum([1, 2, 3, 4]) = 10,
+  'GPU kernels read numeric array arguments.');
+var ScaledValues := KernelArrayScale([1, 2, 3]);
+AssertTrue((ScaledValues.Size() = 3) and (ScaledValues[0] = 2) and
+  (ScaledValues[2] = 6), 'GPU kernels return numeric arrays.');
+var ParallelValues := KernelArrayScaleParallel([
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+AssertTrue((ParallelValues.Size() = 17) and
+  (ParallelValues[0] = 2) and (ParallelValues[15] = 32) and
+  (ParallelValues[16] = 34),
+  'Configured GPU threadgroups use flat global indices across groups.');
+
+var VectorA: Single3 := Single3([1.0, 2.0, 3.0]);
+var VectorB: Single3 := Single3([4.0, 5.0, 6.0]);
+AssertTrue(Dot(VectorA, VectorB) = 32.0,
+  'Core.GPU provides vector dot products.');
+var CrossValue := KernelVectorCross(VectorA, VectorB);
+AssertTrue((CrossValue[0] = -3.0) and (CrossValue[1] = 6.0) and
+  (CrossValue[2] = -3.0), 'GPU kernels return vector cross products.');
+AssertTrue(KernelVectorDot(VectorA, VectorB) = 32.0,
+  'GPU kernels call the vector dot intrinsic.');
+
+var MatrixA: Single2x2 := Single2x2([1.0, 2.0, 3.0, 4.0]);
+var MatrixB: Single2x2 := Single2x2([5.0, 6.0, 7.0, 8.0]);
+var MatrixProduct := MatrixMultiply(MatrixA, MatrixB);
+AssertTrue((MatrixProduct[0] = 19.0) and (MatrixProduct[1] = 22.0) and
+  (MatrixProduct[2] = 43.0) and (MatrixProduct[3] = 50.0),
+  'Core.GPU uses row-major linear-algebra matrix multiplication.');
+var KernelMatrixProduct := KernelMatrixMultiply(MatrixA, MatrixB);
+AssertTrue((KernelMatrixProduct[0] = 19.0) and
+  (KernelMatrixProduct[3] = 50.0),
+  'GPU kernels call the matrix multiplication intrinsic.');
+
+var IntegerVectorA: Integer4 := Integer4([1, 2, 3, 4]);
+var IntegerVectorB: Integer4 := Integer4([5, 6, 7, 8]);
+AssertTrue(Dot(IntegerVectorA, IntegerVectorB) = 70,
+  'Core.GPU vector dot products support integers.');
+var DoubleVectorA: Double2 := Double2([1.5, 2.0]);
+var DoubleVectorB: Double2 := Double2([2.0, 3.0]);
+AssertTrue(Dot(DoubleVectorA, DoubleVectorB) = 9.0,
+  'Core.GPU vector dot products support doubles.');
+var IntegerMatrixA: Integer3x3 := Integer3x3([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+var IntegerMatrixB: Integer3x3 := Integer3x3([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+var IntegerMatrixProduct := MatrixMultiply(IntegerMatrixA, IntegerMatrixB);
+AssertTrue((IntegerMatrixProduct[0] = 30) and
+  (IntegerMatrixProduct[4] = 69) and (IntegerMatrixProduct[8] = 90),
+  'Core.GPU matrix multiplication supports integer row-major matrices.');
+var DoubleMatrixA: Double4x4 := Double4x4([
+  1.0, 0.0, 0.0, 0.0,
+  0.0, 1.0, 0.0, 0.0,
+  0.0, 0.0, 1.0, 0.0,
+  0.0, 0.0, 0.0, 1.0]);
+var DoubleMatrixB: Double4x4 := Double4x4([
+  2.0, 0.0, 0.0, 0.0,
+  0.0, 2.0, 0.0, 0.0,
+  0.0, 0.0, 2.0, 0.0,
+  0.0, 0.0, 0.0, 2.0]);
+var DoubleMatrixProduct := MatrixMultiply(DoubleMatrixA, DoubleMatrixB);
+AssertTrue((DoubleMatrixProduct[0] = 2.0) and
+  (DoubleMatrixProduct[15] = 2.0),
+  'Core.GPU matrix multiplication supports double 4x4 matrices.');
+PrintLine('GPU kernel tests passed.');

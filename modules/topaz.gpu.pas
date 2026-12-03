@@ -29,7 +29,7 @@ uses
   {$ifdef Windows}
   Windows,
   {$endif}
-  Classes, SysUtils, ctypes,
+  Classes, SysUtils, SyncObjs, ctypes,
   Topaz.Parser.Statements, Topaz.ErrorCodes, Topaz.SourceUtils;
 
 type
@@ -75,6 +75,7 @@ type
   public
     Arguments: array of TTopazGPUVariable;
     NumThreads: TTopazGPUNumThreads;
+    WorkItemCount: UInt32;
     SourceCode: String;
     CompiledData: Pointer;
   public
@@ -104,11 +105,30 @@ const
 
 implementation
 
+{$ifndef Windows}
+  {$ifndef Darwin}
+    uses Dynlibs, Process;
+  {$endif}
+{$endif}
+
 procedure InitializeGPU; forward;
 procedure FinalizeGPU; forward;
 
 function VariableKindAsString(AKind: TTopazGPUVariableKind): String; forward;
 procedure FreeKernelCompiledData(AData: Pointer); forward;
+procedure CompileKernelSourceBackend(AKernel: TTopazGPUKernel); forward;
+function KernelDispatchGroupCountX(AKernel: TTopazGPUKernel): UInt32; forward;
+
+type
+  TTopazGPUKernelCacheEntry = record
+    SourceCode: String;
+    NumThreads: TTopazGPUNumThreads;
+    CompiledData: Pointer;
+  end;
+
+var
+  GPUKernelCache: array of TTopazGPUKernelCacheEntry;
+  GPUKernelCacheLock: TCriticalSection;
 
 {$ifdef Windows}
   {$i inc/topaz.gpu.d3d12.inc}
@@ -116,9 +136,79 @@ procedure FreeKernelCompiledData(AData: Pointer); forward;
   {$ifdef Darwin}
     {$i inc/topaz.gpu.metal.inc}
   {$else}
-    {$i inc/topaz.gpu.opencl.inc}
+    {$i inc/topaz.gpu.vulkan.inc}
   {$endif}
 {$endif}
+
+function KernelDispatchGroupCountX(AKernel: TTopazGPUKernel): UInt32;
+var
+  GroupCount, ThreadCount: QWord;
+begin
+  if not Assigned(AKernel) then
+    raise ETopazRuntimeError.Create(recKernel, ['Missing GPU kernel.']);
+  if AKernel.WorkItemCount = 0 then
+    exit(0);
+  ThreadCount := AKernel.NumThreads.Count;
+  GroupCount := (QWord(AKernel.WorkItemCount) + ThreadCount - 1) div
+    ThreadCount;
+  if GroupCount > 65535 then
+    raise ETopazRuntimeError.Create(recKernel,
+      ['GPU kernel dispatch exceeds the supported X group count.']);
+  Result := UInt32(GroupCount);
+end;
+
+procedure CompileKernelSource(AKernel: TTopazGPUKernel);
+var
+  I: SizeInt;
+begin
+  if not Assigned(AKernel) then
+    raise ETopazRuntimeError.Create(recKernel, ['Missing GPU kernel.']);
+
+  GPUKernelCacheLock.Acquire;
+  try
+    if not Assigned(AKernel.CompiledData) then
+      for I := 0 to High(GPUKernelCache) do
+        if (GPUKernelCache[I].SourceCode = AKernel.SourceCode) and
+           (GPUKernelCache[I].NumThreads.X = AKernel.NumThreads.X) and
+           (GPUKernelCache[I].NumThreads.Y = AKernel.NumThreads.Y) and
+           (GPUKernelCache[I].NumThreads.Z = AKernel.NumThreads.Z) then begin
+          AKernel.CompiledData := GPUKernelCache[I].CompiledData;
+          Break;
+        end;
+
+    CompileKernelSourceBackend(AKernel);
+
+    if not Assigned(AKernel.CompiledData) then
+      raise ETopazRuntimeError.Create(recKernel,
+        ['GPU kernel compilation produced no reusable data.']);
+
+    for I := 0 to High(GPUKernelCache) do
+      if GPUKernelCache[I].CompiledData = AKernel.CompiledData then
+        Exit;
+
+    I := Length(GPUKernelCache);
+    SetLength(GPUKernelCache, I + 1);
+    GPUKernelCache[I].SourceCode := AKernel.SourceCode;
+    GPUKernelCache[I].NumThreads := AKernel.NumThreads;
+    GPUKernelCache[I].CompiledData := AKernel.CompiledData;
+  finally
+    GPUKernelCacheLock.Release;
+  end;
+end;
+
+procedure ClearGPUKernelCache;
+var
+  I: SizeInt;
+begin
+  GPUKernelCacheLock.Acquire;
+  try
+    for I := 0 to High(GPUKernelCache) do
+      FreeKernelCompiledData(GPUKernelCache[I].CompiledData);
+    SetLength(GPUKernelCache, 0);
+  finally
+    GPUKernelCacheLock.Release;
+  end;
+end;
 
 { TTopazGPUVariableKindHelper }
 
@@ -170,22 +260,23 @@ begin
 
   Arguments := nil;
   NumThreads := TTopazGPUNumThreads.Create(1);
+  WorkItemCount := 1;
   SourceCode := '';
   CompiledData := nil;
 end;
 
 destructor TTopazGPUKernel.Destroy;
 begin
-  if Assigned(CompiledData) then
-    FreeKernelCompiledData(CompiledData);
-
   inherited Destroy;
 end;
 
 initialization
+  GPUKernelCacheLock := TCriticalSection.Create;
   InitializeGPU;
 
 finalization
+  ClearGPUKernelCache;
   FinalizeGPU;
+  FreeAndNil(GPUKernelCacheLock);
 
 end.

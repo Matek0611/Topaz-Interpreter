@@ -42,7 +42,7 @@ type
     viFuncDecl, viFuncImpl, viFuncAddr, viFuncExt, viFuncHint, viFuncAttr,
     viUse, viLength, viCollectionGet, viIteratorNext, viIteratorLength,
     viTryEnter, viTryLeave, viCatchTest, viCatch, viRethrow, viRaise,
-    viTestShortCircuit, viDropSF
+    viTestShortCircuit, viDropSF, viFuncCode
   );
 
   TTopazXVirtualInstructionModeSpace = (
@@ -126,7 +126,7 @@ type
     fpfVariadic, fpfMappedArgs,
     fpfPrivate, fpfPublic,
     fpfMethod, fpfConstructor, fpfDestructor,
-    fpfOperator
+    fpfOperator, fpfKernel
   );
   TTopazFunctionPrototypeFlags = set of TTopazFunctionPrototypeFlag;
 
@@ -142,6 +142,8 @@ type
     end;
     ReturnXType: Pointer;
     Flags: TTopazFunctionPrototypeFlags;
+    KernelThreadsX, KernelThreadsY, KernelThreadsZ: Byte;
+    KernelUsesGlobalThreadIndex: Boolean;
     HashCache: UInt64;
     CompareHashCache: UInt64;
   public
@@ -524,6 +526,8 @@ begin
       Result += ' ' + AddrToString(msSecondSource) + '/' + AddrToString(msFirstSource) + ' :' + AddrToString(msDestination);
     viFuncHint:
       Result += ' ' + AddrToString(msDestination) + ': [' + ImmToString(rmReference) + ']';
+    viFuncCode:
+      Result += ' [internal code]';
     viUse:
       Result += ' ' + AddrToString(msDestination);
     viTryEnter:

@@ -1,0 +1,117 @@
+use Core.Diagnostics(*);
+
+@Native
+function NativeBooleanNot(Value: Boolean): Boolean;
+  Result := not Value;
+end;
+
+@Native
+function NativeBooleanAnd(Left: Boolean, Right: Boolean): Boolean;
+  Result := Left and Right;
+end;
+
+@Native
+function NativeShortCircuit(Value: Boolean, Divisor: Integer): Boolean;
+  Result := Value and (10 div Divisor = 0);
+end;
+
+@Native
+function NativeBitwise(A: Integer, B: Integer): Integer;
+  Result := (A and B) or (A xor B);
+end;
+
+@Native
+function NativeBitwiseNot(Value: Integer): Integer;
+  Result := not Value;
+end;
+
+@Native
+function NativeShiftLeft(Value: LongInteger, Count: Integer): LongInteger;
+  Result := Value shl Count;
+end;
+
+@Native
+function NativeShiftRight(Value: LongInteger, Count: Integer): LongInteger;
+  Result := Value shr Count;
+end;
+
+@Native
+function NativeShiftLeft32(Value: Integer, Count: Integer): Integer;
+  Result := Value shl Count;
+end;
+
+@Native
+function NativeIntegerPower(Value: LongInteger, Exponent: LongInteger): LongInteger;
+  Result := Value ** Exponent;
+end;
+
+@Native
+function NativeFloatPower(Value: Double, Exponent: Double): Double;
+  Result := Value ** Exponent;
+end;
+
+@Native
+function NativeFloatModulo(Value: Double, Divisor: Double): Double;
+  Result := Value mod Divisor;
+end;
+
+@Native
+function NativeFloatComparison(A: Double, B: Double): Integer;
+  Result := 0;
+  if A < B then Result += 1;
+  if A <= B then Result += 2;
+  if A = B then Result += 4;
+  if A <> B then Result += 8;
+  if A > B then Result += 16;
+  if A >= B then Result += 32;
+end;
+
+AssertTrue(NativeBooleanNot(True) = False and
+  NativeBooleanNot(False) = True,
+  'Native boolean negation must work.');
+AssertTrue(not NativeBooleanAnd(False, True) and
+  NativeBooleanAnd(True, True),
+  'Native boolean conjunction must return boolean values.');
+AssertTrue(not NativeShortCircuit(False, 0),
+  'Native boolean conjunction must skip its right operand.');
+var DivisionErrorCaught := False;
+try
+  NativeShortCircuit(True, 0);
+except
+  DivisionErrorCaught := True;
+end;
+AssertTrue(DivisionErrorCaught,
+  'Native integer division errors must remain catchable by Topaz.');
+
+AssertTrue(NativeBitwise(12, 10) = 14,
+  'Native integer and, or, and xor operators must work.');
+AssertTrue(NativeBitwiseNot(0) = -1,
+  'Native integer not must perform bitwise negation.');
+AssertTrue(NativeShiftLeft(3, 4) = 48,
+  'Native left shifts must handle normal counts.');
+AssertTrue(NativeShiftLeft(3, 64) = 0,
+  'Native left shifts must return zero for out-of-range counts.');
+AssertTrue(NativeShiftLeft(3, -1) = 0,
+  'Native left shifts must return zero for negative counts.');
+AssertTrue(NativeShiftRight(-1, 1) = 9223372036854775807,
+  'Native right shifts must be logical.');
+AssertTrue(NativeShiftRight(3, 64) = 0,
+  'Native right shifts must return zero for out-of-range counts.');
+AssertTrue(NativeShiftLeft32(1, 31) = -2147483648,
+  'Native 32-bit left shifts must preserve the signed result.');
+AssertTrue(NativeShiftLeft32(1, 32) = 0,
+  'Native 32-bit left shifts must return zero for wide counts.');
+AssertTrue(NativeIntegerPower(3, 4) = 81,
+  'Native integer exponentiation must work.');
+AssertTrue(NativeFloatPower(2.0, 10.0) = 1024.0,
+  'Native floating-point exponentiation must work.');
+AssertTrue(NativeFloatModulo(7.5, 2.0) = 1.5,
+  'Native floating-point modulo must work.');
+
+AssertTrue(NativeFloatComparison(1.0, 2.0) = 11,
+  'Native floating-point less-than and not-equal comparisons must work.');
+AssertTrue(NativeFloatComparison(2.0, 2.0) = 38,
+  'Native floating-point equality comparisons must work.');
+AssertTrue(NativeFloatComparison(3.0, 2.0) = 56,
+  'Native floating-point greater-than comparisons must work.');
+PrintLine('Native operator tests passed.');

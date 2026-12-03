@@ -53,6 +53,7 @@ type
   public
     Position: TTopazASTPosition;
     Value: TTopazSourceString;
+    SourceText: TTopazSourceString;
     Size: SizeInt;
     Typ: TTopazASTTokenType;
   public
@@ -65,6 +66,22 @@ type
   end;
 
   TTopazASTTokens = class(specialize TTopazList<TTopazASTToken>);
+
+  { TTopazASTTokenArray }
+
+  TTopazASTTokenArray = array of TTopazASTToken;
+
+  { TTopazASTDiagnostic }
+
+  TTopazASTDiagnostic = record
+    Range: TTopazASTRange;
+    Code: Int64;
+    Message: TTopazSourceString;
+  end;
+
+  { TTopazASTDiagnostics }
+
+  TTopazASTDiagnostics = array of TTopazASTDiagnostic;
 
   { TTopazASTIdentifier }
 
@@ -196,8 +213,8 @@ type
     FPath: TTopazASTIdentifier;
     FProject: TTopazASTProject;
     FStatements: TTopazStatements;
-    FTokensChanging: Boolean;
     FTokens: TTopazASTTokens;
+    FDiagnostics: TTopazASTDiagnostics;
 
     procedure SetStatements(AValue: TTopazStatements);
   protected
@@ -207,6 +224,8 @@ type
     destructor Destroy; override;
 
     procedure Update(AContent: UnicodeString);
+    function TokenSnapshot: TTopazASTTokenArray;
+    function DiagnosticSnapshot: TTopazASTDiagnostics;
 
     class function Load(AProject: TTopazASTProject;
       APath, AContent: UnicodeString): TTopazASTModule;
@@ -239,6 +258,7 @@ type
     procedure LoadModule(APath, AContent: UnicodeString;
       AFindModule: Boolean = True); overload;
     procedure UpdateModule(APath, AContent: UnicodeString);
+    procedure RemoveModule(APath: UnicodeString);
 
     property Modules: TTopazASTModules read FModules;
   end;
@@ -259,7 +279,7 @@ begin
     stkNil, stkTrue, stkFalse, stkResult, stkSelf:
       Result := ttConst;
     stkBegin, stkEnd, stkIf..stkCase, stkType, stkVar..stkComponent,
-    stkVia, stkExit..stkMessage, stkUse..stkSynchronized:
+    stkVia, stkExit..stkMessage, stkBreakpoint, stkUse..stkSynchronized:
       Result := ttKeyword;
     stkPlus..stkShr, stkAssign..stkRangeDots, stkAs, stkNilConditional, stkNilCoalescing:
       Result := ttOperator;
@@ -279,6 +299,8 @@ begin
       Result := ttDocs;
     stkInterpolationStart, stkInterpolationEnd:
       Result := ttSpecial;
+  else
+    Result := ttNone;
   end;
 end;
 
@@ -338,13 +360,15 @@ constructor TTopazASTToken.Create(APosition: TTopazASTPosition;
 begin
   Position := APosition;
   Value := AValue;
+  SourceText := AValue;
   Size := Length(Value);
   Typ := ATyp;
 end;
 
 class operator TTopazASTToken. = (A, B: TTopazASTToken): Boolean;
 begin
-  Result := (A.Position = B.Position) and (A.Value = B.Value) and (A.Typ = B.Typ);
+  Result := (A.Position = B.Position) and (A.Value = B.Value) and
+    (A.SourceText = B.SourceText) and (A.Typ = B.Typ);
 end;
 
 function TTopazASTToken.ToBytes: TBytes;
@@ -387,12 +411,14 @@ end;
 
 class operator TTopazASTIdentifier. = (A, B: TTopazASTIdentifier): Boolean;
 begin
-  Result := A.HashCache = B.HashCache;
+  Result := (A.HashCache = B.HashCache) and
+    (TopazUpperCase(A.Raw) = TopazUpperCase(B.Raw));
 end;
 
 class operator TTopazASTIdentifier.<(A, B: TTopazASTIdentifier): Boolean;
 begin
-  Result := A.HashCache < B.HashCache;
+  if A.HashCache <> B.HashCache then Result := A.HashCache < B.HashCache
+  else Result := TopazUpperCase(A.Raw) < TopazUpperCase(B.Raw);
 end;
 
 class operator TTopazASTIdentifier. := (A: TTopazSourceString
@@ -503,11 +529,42 @@ begin
 end;
 
 procedure TTopazASTModule.AnalyzeTokenEvent(constref AToken: TTopazSourceToken);
+var
+  Token: TTopazASTToken;
+  StartIndex, StopIndex: SizeInt;
+  Source: TTopazSourceString;
 begin
-  FTokens.Add(TTopazASTToken.Create(
+  Token := TTopazASTToken.Create(
     TTopazASTPosition.Create(AToken.StartPos.Line, AToken.StartPos.Column),
     AToken.Term, SourceToASTTokenKind(AToken.Kind)
-  ));
+  );
+  Source := AToken.StartPos.FileSource;
+  StartIndex := AToken.StartPos.Index;
+  StopIndex := AToken.EndPos.Index;
+  Token.SourceText := '';
+  if (StartIndex >= 1) and (StartIndex <= Length(Source)) and
+    (StopIndex >= StartIndex) then begin
+    if (((AToken.Kind in [stkString, stkChar]) and
+      (Source[StartIndex] in [#39, '"'])) or (AToken.Kind = stkEnhancedString)) and
+      (StopIndex <= Length(Source)) and (Source[StopIndex] in [#39, '"']) then
+      Inc(StopIndex)
+    else if (AToken.Kind in [stkComment, stkDocComment]) and
+      (Source[StartIndex] = '{') and (StopIndex <= Length(Source)) and
+      (Source[StopIndex] = '}') then
+      Inc(StopIndex);
+    if AToken.Kind in [stkInterpolationStart, stkInterpolationEnd] then
+      StopIndex := StartIndex + Length(AToken.Term);
+    if (AToken.Kind = stkEnhancedString) and (Source[StartIndex] = '}') then begin
+      Inc(StartIndex);
+      Inc(Token.Position.Column);
+    end;
+    if (AToken.Kind = stkEnhancedString) and (StopIndex > StartIndex + 1) and
+      (Source[StopIndex - 2] = '$') and (Source[StopIndex - 1] = '{') then
+      Dec(StopIndex, 2);
+    Token.SourceText := Copy(Source, StartIndex, StopIndex - StartIndex);
+  end;
+  Token.Size := Length(Token.SourceText);
+  FTokens.Add(Token);
 end;
 
 constructor TTopazASTModule.Create(AProject: TTopazASTProject;
@@ -520,7 +577,6 @@ begin
   FStatements := nil;
   FLock := TCriticalSection.Create;
   FParserError.Clear;
-  FTokensChanging := False;
   FTokens := TTopazASTTokens.Create();
 end;
 
@@ -540,41 +596,71 @@ var
   Parser: TTopazXParser;
   Stmts: TTopazStatements = nil;
   ExcInfo: TTopazExceptionInfo;
+  Diagnostic: TTopazASTDiagnostic;
+  LineEnd: SizeInt;
 begin
-  Parser := TTopazXParser.Create(FProject.FVM);
+  FLock.Enter;
   try
-    Parser.OnTokenAnalysis := @AnalyzeTokenEvent;
-
-    while FTokensChanging do
-      Sleep(100);
-
-    FTokensChanging := True;
-
-    FLock.Enter;
+    Parser := TTopazXParser.Create(FProject.FVM);
     try
+      Parser.OnTokenAnalysis := @AnalyzeTokenEvent;
       FTokens.Clear;
-      Parser.Parse(FPath.AsText, AContent, Stmts, ExcInfo);
+      FDiagnostics := nil;
+      ExcInfo.Clear;
+      try
+        Parser.Parse(FPath.AsText, AContent, Stmts, ExcInfo, True);
+      except
+        on E: ETopazSyntaxError do begin
+          Diagnostic.Range := TTopazASTRange.Create(
+            TTopazASTPosition.Create(E.StartPos.Line, E.StartPos.Column),
+            TTopazASTPosition.Create(E.EndPos.Line, E.EndPos.Column));
+          Diagnostic.Code := E.Code;
+          Diagnostic.Message := E.ToString;
+          LineEnd := Pos(#10, Diagnostic.Message);
+          if LineEnd > 0 then
+            Diagnostic.Message := Copy(Diagnostic.Message, 1, LineEnd - 1);
+          Diagnostic.Message := TrimRight(Diagnostic.Message);
+          SetLength(FDiagnostics, 1);
+          FDiagnostics[0] := Diagnostic;
+        end;
+      end;
+      SetStatements(Stmts);
+      Stmts := nil;
+      FParserError := ExcInfo;
     finally
-      FTokensChanging := False;
-      FLock.Leave;
+      Stmts.Free;
+      Parser.Free;
     end;
   finally
-    Parser.Free;
+    FLock.Leave;
   end;
+end;
 
-  if ExcInfo.Occured then begin
-    if Assigned(Stmts) then
-      Stmts.Free;
-
-    FParserError := ExcInfo;
-    exit;
+function TTopazASTModule.TokenSnapshot: TTopazASTTokenArray;
+var
+  I: SizeInt;
+begin
+  Result := nil;
+  FLock.Enter;
+  try
+    SetLength(Result, FTokens.Count);
+    for I := 0 to FTokens.Count - 1 do Result[I] := FTokens[I];
+  finally
+    FLock.Leave;
   end;
+end;
 
-  if not Assigned(FStatements) then
-    FStatements := Stmts
-  else begin
-    specialize Swap<TTopazStatements>(FStatements, Stmts);
-    Stmts.Free;
+function TTopazASTModule.DiagnosticSnapshot: TTopazASTDiagnostics;
+var
+  I: SizeInt;
+begin
+  Result := nil;
+  FLock.Enter;
+  try
+    SetLength(Result, Length(FDiagnostics));
+    for I := 0 to High(FDiagnostics) do Result[I] := FDiagnostics[I];
+  finally
+    FLock.Leave;
   end;
 end;
 
@@ -582,7 +668,12 @@ class function TTopazASTModule.Load(AProject: TTopazASTProject; APath,
   AContent: UnicodeString): TTopazASTModule;
 begin
   Result := TTopazASTModule.Create(AProject, APath);
-  Result.Update(AContent);
+  try
+    Result.Update(AContent);
+  except
+    Result.Free;
+    raise;
+  end;
 end;
 
 { TTopazASTModules }
@@ -596,8 +687,9 @@ begin
   PathI := Trim({$if defined(Windows) or defined(Darwin)}TopazUpperCase{$endif}(APath));
   Result := nil;
 
-  for i := Low(FArray) to High(FArray) do
-    if FArray[i].Path.AsHash = PathI.AsHash then
+  for i := 0 to Count - 1 do
+    if (FArray[i].Path.AsHash = PathI.AsHash) and
+      (FArray[i].Path.AsText = PathI.AsText) then
       exit(FArray[i]);
 end;
 
@@ -667,6 +759,16 @@ begin
   end;
 
   Module.Update(AContent);
+end;
+
+procedure TTopazASTProject.RemoveModule(APath: UnicodeString);
+var
+  Module: TTopazASTModule;
+begin
+  Module := FModules.FindModule(APath);
+  if Module = nil then
+    raise EArgumentException.Create('Module is not loaded: ' + UTF8Encode(APath));
+  FModules.Remove(Module);
 end;
 
 end.

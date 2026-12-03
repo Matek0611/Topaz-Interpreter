@@ -53,4 +53,15 @@ AssertTrue(GetCollection()['Row']['Cells'][0] = 'First',
 AssertTrue(CollectionCalls = 1,
   'An indexed collection expression should be evaluated exactly once.');
 
+var Prefix := '';
+for var I := 1..140 do Prefix += 'abcdefgh';
+var LongKeyA := Prefix + 'A' + Prefix;
+var LongKeyB := Prefix + 'B' + Prefix;
+var LongKeys := #[LongKeyA: 11, LongKeyB: 22];
+AssertTrue((LongKeys[LongKeyA] = 11) and (LongKeys[LongKeyB] = 22),
+  'String hashing supports more than 256 blocks without truncating block offsets.');
+LongKeys[LongKeyA] := 33;
+AssertTrue((LongKeys[LongKeyA] = 33) and (LongKeys[LongKeyB] = 22),
+  'Long string keys remain independent when a map value changes.');
+
 PrintLine('Auto map indexer tests passed.');

@@ -802,7 +802,7 @@ begin
       exit;
     end;
 
-    A := A + $9E3779B9; // Knuth's multiplicative hashing const
+    A := UInt32(UInt64(A) + $9E3779B9); // Knuth's multiplicative hashing const
     Inc(Attempts);
 
     if Attempts > 16 then begin
@@ -840,8 +840,9 @@ begin
   Inc(Index);
   Inc(Column);
 
-  if AChar = #10 then begin
-    Inc(Line);
+  if AChar in [#10, #13] then begin
+    if (AChar = #13) or (Index < 3) or (Index - 2 > Length(FileSource)) or
+      (FileSource[Index - 2] <> #13) then Inc(Line);
     Column := 1;
   end;
 end;

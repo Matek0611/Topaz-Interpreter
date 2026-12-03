@@ -119,6 +119,9 @@ type
     procedure StoreInteger(const AData: TTopazIRData; ARegister: UInt32);
     procedure LoadFloat(const AData: TTopazIRData; ARegister: UInt32);
     procedure StoreFloat(const AData: TTopazIRData);
+    procedure EmitCSet(ACondition, ADestination: UInt32);
+    procedure EmitCallHelper(const AInstruction: TTopazIRInstruction;
+      AAddress: Pointer; AFloatArgs: Boolean);
   public
     function Emit(AContext: TTopazIRFunctionContext): Boolean; override;
   end;
@@ -1299,7 +1302,7 @@ end;
 procedure TTopazARM64IREmitter.LoadInteger(const AData: TTopazIRData;
   ARegister: UInt32);
 begin
-  if AData.Ref or not (AData.Typ in [dtInt32, dtInt64]) then
+  if AData.Ref or not (AData.Typ in [dtInt32, dtInt64, dtBoolean]) then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
       TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native value.']);
   if AData.Loc = dlImmediate then
@@ -1308,16 +1311,24 @@ begin
     Emit32($F94003E0 or (SlotOffset(AData) shl 10) or ARegister);
   if AData.Typ = dtInt32 then
     Emit32($93407C00 or (ARegister shl 5) or ARegister);
+  if AData.Typ = dtBoolean then begin
+    Emit32($F100001F or (ARegister shl 5));
+    Emit32($9A9F07E0 or ARegister);
+  end;
 end;
 
 procedure TTopazARM64IREmitter.StoreInteger(const AData: TTopazIRData;
   ARegister: UInt32);
 begin
-  if AData.Ref or not (AData.Typ in [dtInt32, dtInt64]) then
+  if AData.Ref or not (AData.Typ in [dtInt32, dtInt64, dtBoolean]) then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
       TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native value.']);
   if AData.Typ = dtInt32 then
     Emit32($93407C00 or (ARegister shl 5) or ARegister);
+  if AData.Typ = dtBoolean then begin
+    Emit32($F100001F or (ARegister shl 5));
+    Emit32($9A9F07E0 or ARegister);
+  end;
   Emit32($F90003E0 or (SlotOffset(AData) shl 10) or ARegister);
 end;
 
@@ -1357,6 +1368,30 @@ begin
     Emit32($FD0003E0 or (SlotOffset(AData) shl 10));
 end;
 
+procedure TTopazARM64IREmitter.EmitCSet(ACondition, ADestination: UInt32);
+begin
+  Emit32($9A9F07E0 or ((ACondition xor 1) shl 12) or ADestination);
+end;
+
+procedure TTopazARM64IREmitter.EmitCallHelper(
+  const AInstruction: TTopazIRInstruction; AAddress: Pointer;
+  AFloatArgs: Boolean);
+begin
+  if AFloatArgs then begin
+    LoadFloat(AInstruction.Src1, 0);
+    LoadFloat(AInstruction.Src2, 1);
+  end else begin
+    LoadInteger(AInstruction.Src1, 0);
+    LoadInteger(AInstruction.Src2, 1);
+  end;
+  LoadImmediate(16, UInt64(PtrUInt(AAddress)));
+  Emit32($D63F0200);
+  if AFloatArgs then
+    StoreFloat(AInstruction.Dest)
+  else
+    StoreInteger(AInstruction.Dest, 0);
+end;
+
 function TTopazARM64IREmitter.Emit(AContext: TTopazIRFunctionContext): Boolean;
 var
   FrameSize, SlotCount, I, IntegerArgument, FloatArgument, StackArgument: SizeInt;
@@ -1366,10 +1401,46 @@ var
   PatchConditional: array of Boolean;
   PatchCount, Delta: SizeInt;
   Encoding, Condition: UInt32;
+
+  procedure EmitComparison;
+  begin
+    if Instruction.Src1.Typ in [dtSingle, dtDouble] then begin
+      LoadFloat(Instruction.Src1, 9);
+      LoadFloat(Instruction.Src2, 10);
+      Emit32($1E60201F or (10 shl 16) or (9 shl 5));
+      case Instruction.Code of
+        opCmpEqual: EmitCSet(0, 9);
+        opCmpNotEqual: EmitCSet(1, 9);
+        opCmpLess: EmitCSet(4, 9);
+        opCmpLessEqual: begin
+          EmitCSet(13, 9);
+          EmitCSet(7, 10);
+          Emit32($8A0A0129);
+        end;
+        opCmpGreater: EmitCSet(12, 9);
+        opCmpGreaterEqual: EmitCSet(10, 9);
+      end;
+    end else begin
+      LoadInteger(Instruction.Src1, 9);
+      LoadInteger(Instruction.Src2, 10);
+      Emit32($EB0A013F);
+      case Instruction.Code of
+        opCmpEqual: EmitCSet(0, 9);
+        opCmpNotEqual: EmitCSet(1, 9);
+        opCmpLess: EmitCSet(11, 9);
+        opCmpLessEqual: EmitCSet(13, 9);
+        opCmpGreater: EmitCSet(12, 9);
+        opCmpGreaterEqual: EmitCSet(10, 9);
+      end;
+    end;
+    StoreInteger(Instruction.Dest, 9);
+  end;
+
 begin
   FOutput := nil;
   Result := False;
-  if not (AContext.ReturnType in [dtUnused, dtInt32, dtInt64, dtSingle, dtDouble]) then
+  if not (AContext.ReturnType in [dtUnused, dtInt32, dtInt64, dtSingle, dtDouble,
+    dtBoolean]) then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
       TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native return type.']);
   SlotCount := INTEGER_REGISTERS + FLOAT_REGISTERS + AContext.StackSize;
@@ -1388,7 +1459,8 @@ begin
   StackArgument := 0;
   for I := 0 to High(AContext.Params) do begin
     Param := AContext.Params[I];
-    if Param.Data.Ref or not (Param.Data.Typ in [dtInt32, dtInt64, dtSingle, dtDouble]) then
+    if Param.Data.Ref or not (Param.Data.Typ in [dtInt32, dtInt64, dtSingle,
+      dtDouble, dtBoolean]) then
       raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
         TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native parameter.']);
     if (Param.Data.Typ in [dtSingle, dtDouble]) and (FloatArgument < 8) then begin
@@ -1438,41 +1510,85 @@ begin
           StoreInteger(Instruction.Dest, 9);
         end;
       end;
-      opAdd, opSub, opMul, opDiv: begin
+      opAdd, opSub, opMul, opDiv, opMod, opPow: begin
         if Instruction.Dest.Typ in [dtSingle, dtDouble] then begin
-          LoadFloat(Instruction.Src1, 0);
-          LoadFloat(Instruction.Src2, 1);
-          if Instruction.Dest.Typ = dtSingle then begin
-            Emit32($1E624000);
-            Emit32($1E624021);
+          if Instruction.Code = opMod then
+            EmitCallHelper(Instruction, @NativeFloatModulo, True)
+          else if Instruction.Code = opPow then
+            EmitCallHelper(Instruction, @NativeFloatPower, True)
+          else begin
+            LoadFloat(Instruction.Src1, 0);
+            LoadFloat(Instruction.Src2, 1);
+            if Instruction.Dest.Typ = dtSingle then begin
+              Emit32($1E624000);
+              Emit32($1E624021);
+            end;
+            case Instruction.Code of
+              opAdd: Encoding := $1E612800;
+              opSub: Encoding := $1E613800;
+              opMul: Encoding := $1E610800;
+              opDiv: Encoding := $1E611800;
+              else Encoding := 0;
+            end;
+            if Instruction.Dest.Typ = dtSingle then
+              Encoding := Encoding and not UInt32($00400000);
+            Emit32(Encoding);
+            if Instruction.Dest.Typ = dtSingle then
+              Emit32($1E22C000);
+            StoreFloat(Instruction.Dest);
           end;
-          case Instruction.Code of
-            opAdd: Encoding := $1E612800;
-            opSub: Encoding := $1E613800;
-            opMul: Encoding := $1E610800;
-            opDiv: Encoding := $1E611800;
-            else Encoding := 0;
-          end;
-          if Instruction.Dest.Typ = dtSingle then
-            Encoding := Encoding and not UInt32($00400000);
-          Emit32(Encoding);
-          if Instruction.Dest.Typ = dtSingle then
-            Emit32($1E22C000);
-          StoreFloat(Instruction.Dest);
         end else begin
           if Instruction.Code = opDiv then
-            raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-              TTopazSourcePosition.Empty, secCustom, ['Native integer division is not supported.']);
-          LoadInteger(Instruction.Src1, 9);
-          LoadInteger(Instruction.Src2, 10);
-          case Instruction.Code of
-            opAdd: Emit32($8B0A0129);
-            opSub: Emit32($CB0A0129);
-            opMul: Emit32($9B0A7D29);
+            EmitCallHelper(Instruction, @NativeIntegerDivide, False)
+          else if Instruction.Code = opMod then
+            EmitCallHelper(Instruction, @NativeIntegerModulo, False)
+          else if Instruction.Code = opPow then
+            EmitCallHelper(Instruction, @NativeIntegerPower, False)
+          else begin
+            LoadInteger(Instruction.Src1, 9);
+            LoadInteger(Instruction.Src2, 10);
+            case Instruction.Code of
+              opAdd: Emit32($8B0A0129);
+              opSub: Emit32($CB0A0129);
+              opMul: Emit32($9B0A7D29);
+            end;
+            StoreInteger(Instruction.Dest, 9);
           end;
-          StoreInteger(Instruction.Dest, 9);
         end;
       end;
+      opAnd, opOr, opXor: begin
+        LoadInteger(Instruction.Src1, 9);
+        LoadInteger(Instruction.Src2, 10);
+        case Instruction.Code of
+          opAnd: Emit32($8A0A0129);
+          opOr: Emit32($AA0A0129);
+          opXor: Emit32($CA0A0129);
+        end;
+        StoreInteger(Instruction.Dest, 9);
+      end;
+      opShl, opShr: begin
+        if Instruction.Dest.Typ = dtInt32 then begin
+          if Instruction.Code = opShl then
+            EmitCallHelper(Instruction, @NativeShiftLeft32, False)
+          else
+            EmitCallHelper(Instruction, @NativeShiftRight32, False);
+        end else if Instruction.Code = opShl then
+          EmitCallHelper(Instruction, @NativeShiftLeft64, False)
+        else
+          EmitCallHelper(Instruction, @NativeShiftRight64, False);
+      end;
+      opNot: begin
+        LoadInteger(Instruction.Src1, 9);
+        if Instruction.Dest.Typ = dtBoolean then begin
+          Emit32($F100013F);
+          EmitCSet(0, 9);
+        end else
+          Emit32($AA2903E9);
+        StoreInteger(Instruction.Dest, 9);
+      end;
+      opCmpEqual, opCmpNotEqual, opCmpLess, opCmpLessEqual,
+      opCmpGreater, opCmpGreaterEqual:
+        EmitComparison;
       opJump, opJumpEqual, opJumpNotEqual, opJumpGreater, opJumpGreaterEqual,
       opJumpLess, opJumpLessEqual: begin
         Condition := 0;

@@ -385,7 +385,8 @@ begin
     if Assigned(GC) then
       GC.Untrack(Self);
 
-    FGCMeta := (FGCMeta and not 1) or Ord(AValue);
+    if AValue then FGCMeta := FGCMeta or 1
+    else FGCMeta := FGCMeta and not Byte(1);
 
     if Assigned(GC) then
       GC.Track(Self);
@@ -405,7 +406,8 @@ begin
   if Assigned(GC) then
     GC.FCS.Enter;
   try
-    FGCMeta := (FGCMeta and not 2) or Ord(AValue);
+    if AValue then FGCMeta := FGCMeta or 2
+    else FGCMeta := FGCMeta and not Byte(2);
   finally
     if Assigned(GC) then
       GC.FCS.Leave;

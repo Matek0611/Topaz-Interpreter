@@ -1,7 +1,9 @@
 { Files }
 
 type
+
   { TTUIActions }
+
   TTUIActions = packed class
   public
     procedure FileNewModule(AObject: TObject);
@@ -17,10 +19,14 @@ type
     procedure CancelSettings(Sender: TObject);
   end;
 
+  { TTopazXRunWindow }
+
   TTopazXRunWindow = class(TTUIWindow)
   public
     procedure Close; override;
   end;
+
+  { TTopazXDebugWindow }
 
   TTopazXDebugWindow = class(TTUIWindow)
   private
@@ -40,10 +46,14 @@ type
     procedure UpdateCaptions;
   end;
 
+  { TTopazXConsoleInputBox }
+
   TTopazXConsoleInputBox = class(TTUITextBox)
   protected
     procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); override;
   end;
+
+  { TTopazXConsoleTerminal }
 
   TTopazXConsoleTerminal = class(TTUIContainer)
   private
@@ -61,16 +71,22 @@ type
     property InputBox: TTopazXConsoleInputBox read FInputBox;
   end;
 
+  { TTopazXSettingsWindow }
+
   TTopazXSettingsWindow = class(TTUIWindow)
   public
     procedure Close; override;
     function ProcessEvent(var AEvent: TTUIEvent): Boolean; override;
   end;
 
+  { TTopazXCloseConfirmWindow }
+
   TTopazXCloseConfirmWindow = class(TTUIWindow)
   public
     procedure Close; override;
   end;
+
+  { TTopazXFindReplaceWindow }
 
   TTopazXFindReplaceWindow = class(TTUIWindow)
   private

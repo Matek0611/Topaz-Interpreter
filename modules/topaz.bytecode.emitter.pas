@@ -991,6 +991,7 @@ begin
         end else begin
           ExitExpr := nil;
           Expr := nil;
+          Bet := betDefault;
 
           if Check(stkRoundLeft) then begin
             Expect(stkRoundLeft);
@@ -4353,16 +4354,20 @@ begin
   if State.Code[ImplPos].Instruction = viFuncImpl then
     Inc(MetadataPos, SizeInt(ImplLen));
   while (MetadataPos < Length(State.Code)) and
-    (State.Code[MetadataPos].Instruction in [viFuncHint, viFuncAttr]) do begin
+    (State.Code[MetadataPos].Instruction in
+      [viFuncHint, viFuncAttr, viFuncCode]) do begin
     if State.Code[MetadataPos].Instruction = viFuncHint then begin
       MessagePtr := PTopazSourceString(PtrUInt(State.Code[MetadataPos].Source.Immediate));
       TTopazXFunctionOverload(Result).SetHint(
         TTopazHintDirectiveKind(State.Code[MetadataPos].Destination), MessagePtr^);
-    end else
+    end else if State.Code[MetadataPos].Instruction = viFuncAttr then
       with TTopazXObject(PtrUInt(State.Code[MetadataPos].Source.Immediate)) do
         TTopazXFunctionOverload(Result).AddAttribute(
           TTopazXTypeAttribute(Typ).CloneAttribute(
-            TTopazXObject(PtrUInt(State.Code[MetadataPos].Source.Immediate))));
+            TTopazXObject(PtrUInt(State.Code[MetadataPos].Source.Immediate))))
+    else
+      TTopazXFunctionOverload(Result).InternalCode :=
+        PTopazSourceString(PtrUInt(State.Code[MetadataPos].Source.Immediate))^;
     Inc(MetadataPos);
   end;
 end;
@@ -6732,7 +6737,7 @@ procedure TTopazXEmitter.AnalyzeFuncDeclStatement(const AStmt: TTopazStatement;
   var AState: TTopazXEmitterState);
 var
   S: TTopazFuncDeclStatement absolute AStmt;
-  i, SizePos: SizeInt;
+  i, SizePos, FuncDeclPos, PrevOffset: SizeInt;
   FuncProto: TTopazFunctionPrototype;
   AttrMode: Byte;
   HintKind: TTopazHintDirectiveKind;
@@ -6745,6 +6750,8 @@ var
   FuncUsedRegs: TTopazXEmitterUsedRegisters = nil;
   FuncLocals: TTopazXEmitterLocalsStackSnapshot = nil;
   FuncLocal, InbuiltLocal: TTopazXEmitterStateLocal;
+  InternalCode: UnicodeString;
+  KernelUsesGlobalThreadIndex: Boolean;
   ExtInfo: record
     LibName, FuncName: UnicodeString;
     Delayed: Boolean;
@@ -6806,6 +6813,95 @@ var
       raise ETopazSyntaxError.Create(S.Attributes[i].Name.StartPos, S.Attributes[i].Name.EndPos, secDirectiveExists, [AName])
     else
       FuncProto.Flags += [AFlag];
+  end;
+
+  procedure AnalyzeKernelAttribute;
+  var
+    Params, Dimensions: TTopazPackExpression;
+    List: TTopazListExpression;
+    Element: TTopazExpression;
+    Obj: TTopazXObject;
+    ObjType: TTopazXType;
+    Dimension: QWord;
+    SignedDimension: Int64;
+    Values: array[0..2] of Byte;
+    J: SizeInt;
+    ThreadGroupSize: QWord;
+  begin
+    if fpfKernel in FuncProto.Flags then
+      raise ETopazSyntaxError.Create(S.Attributes[i].Name.StartPos,
+        S.Attributes[i].Name.EndPos, secDirectiveExists, ['Kernel']);
+
+    Values[0] := 1;
+    Values[1] := 1;
+    Values[2] := 1;
+    if Assigned(S.Attributes[i].Params) then begin
+      if (S.Attributes[i].Params.Kind <> ekPack) or
+         (TTopazPackExpression(S.Attributes[i].Params).Elements.Count <> 1) then
+        raise ETopazSyntaxError.Create(S.Attributes[i].Params.StartPos,
+          S.Attributes[i].Params.EndPos, secIllegalExpression, []);
+      Params := TTopazPackExpression(S.Attributes[i].Params);
+      if Params.Elements[0].Kind <> ekList then
+        raise ETopazSyntaxError.Create(Params.Elements[0].StartPos,
+          Params.Elements[0].EndPos, secIllegalExpression, []);
+      List := TTopazListExpression(Params.Elements[0]);
+      if (List.Elements.Kind <> ekPack) or
+         (TTopazPackExpression(List.Elements).Elements.Count <> 3) then
+        raise ETopazSyntaxError.Create(List.StartPos, List.EndPos,
+          secIllegalExpression, []);
+      Dimensions := TTopazPackExpression(List.Elements);
+      for J := 0 to 2 do begin
+        Element := Dimensions.Elements[J];
+        if Element.Kind <> ekLiteral then
+          raise ETopazSyntaxError.Create(Element.StartPos, Element.EndPos,
+            secIllegalExpression, []);
+        Obj := TTopazXObject(FVM.GetLiteralEx(Element));
+        if not Assigned(Obj) then
+          raise ETopazSyntaxError.Create(Element.StartPos, Element.EndPos,
+            secIllegalExpression, []);
+        ObjType := Obj.Typ.WithoutAlias;
+        case ObjType.CurrentKind of
+          okByte, okWord, okLongWord, okQWord:
+            Dimension := TTopazXTypeNatural(ObjType).AsLongNatural(Obj);
+          okShortInt, okSmallInt, okLongInt, okInt64:
+            begin
+              SignedDimension := TTopazXTypeInteger(ObjType).AsLongInteger(Obj);
+              if SignedDimension <= 0 then
+                raise ETopazSyntaxError.Create(Element.StartPos,
+                  Element.EndPos, secCustom,
+                  ['Kernel dimensions must be positive integers.']);
+              Dimension := QWord(SignedDimension);
+            end;
+          else
+            raise ETopazSyntaxError.Create(Element.StartPos, Element.EndPos,
+              secCustom, ['Kernel dimensions must be integer literals.']);
+        end;
+        if (Dimension = 0) or (Dimension > High(Byte)) then
+          raise ETopazSyntaxError.Create(Element.StartPos, Element.EndPos,
+            secCustom,
+            ['Kernel dimensions must be between 1 and 255.']);
+        Values[J] := Byte(Dimension);
+      end;
+    end;
+
+    ThreadGroupSize := QWord(Values[0]) * Values[1] * Values[2];
+    if (Values[2] > 64) or (ThreadGroupSize > 1024) then
+      raise ETopazSyntaxError.Create(S.Attributes[i].Name.StartPos,
+        S.Attributes[i].Name.EndPos, secCustom,
+        ['Kernel threadgroup dimensions exceed the supported limits.']);
+    FuncProto.Flags += [fpfKernel];
+    FuncProto.KernelThreadsX := Values[0];
+    FuncProto.KernelThreadsY := Values[1];
+    FuncProto.KernelThreadsZ := Values[2];
+  end;
+
+  procedure AddInternalCodeMetadata(const ACode: UnicodeString);
+  begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viFuncCode;
+    VirtualCode.Source.Immediate := GetStringLiteral(ACode);
+    SetLength(ExCodes, Length(ExCodes) + 1);
+    ExCodes[High(ExCodes)] := VirtualCode;
   end;
 
   procedure AnalyzeExternal(AAttr: TTopazAttributeExpression);
@@ -6951,26 +7047,115 @@ var
       ExtInfo.FuncName := S.Name.Term;
   end;
 
-  procedure AnalyzeNative(S: TTopazFuncDeclStatement);
+  procedure AnalyzeFunctionBody;
+  var
+    BodyIndex: SizeInt;
+  begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viFuncImpl;
+    AState.AddVirtualCode(VirtualCode);
+    SizePos := High(AState.Code);
+    PrevOffset := AState.JumpOffset;
+    AState.JumpOffset := Length(AState.Code);
+
+    if Assigned(S.Body) then begin
+      FuncRegs := Copy(AState.Registers);
+      FuncUsedRegs := Copy(AState.UsedRegisters);
+      FuncLocals := Copy(AState.LocalsStack);
+      InbuiltLocal := Default(TTopazXEmitterStateLocal);
+      AState.ClearUsedRegisters;
+      if AState.FuncDepth < 1 then
+        AState.LocalsStack := nil;
+      AState.PushStackFrame;
+
+      if Assigned(FuncProto.ReturnXType) and
+        not (fpfGenerator in FuncProto.Flags) then begin
+        InbuiltLocal.HashName := TopazBasicHashResult;
+        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
+      end;
+
+      if fpfMethod in FuncProto.Flags then begin
+        InbuiltLocal.HashName := TopazBasicHashSelf;
+        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
+      end;
+
+      if fpfVariadic in FuncProto.Flags then begin
+        InbuiltLocal.HashName := TopazBasicHashVarArgsIDENTIFIER;
+        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
+      end;
+
+      if fpfMappedArgs in FuncProto.Flags then begin
+        InbuiltLocal.HashName := TopazBasicHashMapArgsIDENTIFIER;
+        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
+      end;
+
+      for BodyIndex := 0 to S.Prototype.Params.Count-1 do begin
+        InbuiltLocal.HashName := Hash(TopazUpperCase(S.Prototype.Params[BodyIndex].Name.Term));
+        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
+      end;
+
+      InterlockedIncrement64(AState.FuncDepth);
+      SetLength(AState.ReturnsValue, Length(AState.ReturnsValue) + 1);
+      AState.ReturnsValue[High(AState.ReturnsValue)] := Assigned(FuncProto.ReturnXType) and
+        not (fpfGenerator in FuncProto.Flags);
+      if S.Body.Kind <> skBlock then
+        AnalyzeStatement(S.Body, AState)
+      else for BodyIndex := 0 to TTopazBlockStatement(S.Body).Statements.Count-1 do
+        AnalyzeStatement(TTopazBlockStatement(S.Body).Statements[BodyIndex], AState);
+      SetLength(AState.ReturnsValue, Length(AState.ReturnsValue) - 1);
+      InterlockedDecrement64(AState.FuncDepth);
+
+      AState.Registers := FuncRegs;
+      AState.UsedRegisters := FuncUsedRegs;
+      AState.LocalsStack := FuncLocals;
+    end;
+
+    if not (AState.Code[High(AState.Code)].Instruction in [viStop, viExit, viReturn]) then begin
+      VirtualCode.Reset;
+
+      if Assigned(FuncProto.ReturnXType) and
+        not (fpfGenerator in FuncProto.Flags) then
+        VirtualCode.Instruction := viReturn
+      else
+        VirtualCode.Instruction := viExit;
+
+      AState.AddVirtualCode(VirtualCode);
+    end;
+
+    AState.JumpOffset := PrevOffset;
+    AState.Code[SizePos].Source.Immediate := High(AState.Code) - SizePos;
+  end;
+
+  function AnalyzeNative(S: TTopazFuncDeclStatement): Boolean;
   var
     Code: TTopazJITCode = nil;
     Ptr: Pointer = nil;
     FuncName: TTopazSourceString;
+    Listing: UnicodeString;
   begin
-    if not IsNativeTopazSupported then
-      raise ETopazSyntaxError.Create(S.StartPos, S.EndPos, secUnsupportedNativeArch, [{$i %FPCTargetCPU%}]);
+    Result := False;
+    if not IsNativeTopazSupported or (fpfMethod in FuncProto.Flags) then
+      exit;
 
-    if fpfMethod in FuncProto.Flags then
-      raise ETopazSyntaxError.Create(S.StartPos, S.EndPos, secCustom,
-        ['Native methods are not supported.']);
+    try
+      EmitMachineCode(FVM, Self, AState.ModuleID, S, Code, Listing);
+    except
+      on E: ETopazSyntaxError do exit;
+      on E: EArgumentException do exit;
+      on E: ERangeError do exit;
+      on E: EConvertError do exit;
+      on E: EDivByZero do exit;
+      on E: EInvalidOperation do exit;
+    end;
 
-    EmitMachineCode(FVM, Self, AState.ModuleID, S, Code);
-
-    if (Length(Code) < 1) or not ExecutableMemoryManager.Add(Code, Ptr) then
+    if Length(Code) < 1 then
+      exit;
+    if not ExecutableMemoryManager.Add(Code, Ptr) then
       raise ETopazRuntimeError.Create(recVirtualMemory, [], S.EndPos);
 
     FuncName := TopazUpperCase(S.Name.Term);
 
+    VirtualCode.Reset;
     VirtualCode.Instruction := viFuncAddr;
     VirtualCode.Modes[msFirstSource] := rmImmediate;
     VirtualCode.Modes[msSecondSource] := rmImmediate;
@@ -6980,6 +7165,8 @@ var
     AState.AddVirtualCode(VirtualCode);
 
     FNames[VirtualCode.Destination] := FuncName;
+    AddInternalCodeMetadata(Listing);
+    Result := True;
   end;
 
   procedure AnalyzeCustomAttribute;
@@ -7016,8 +7203,6 @@ var
     end;
   end;
 
-var
-  PrevOffset: SizeInt = 0;
 begin
   FuncProto := Default(TTopazFunctionPrototype);
   FuncProto.Flags := S.Prototype.Flags;
@@ -7086,10 +7271,9 @@ begin
         ProtoFlag := fpfNative;
         AttrMode := 2;
       end;
-      'KERNEL':
-        raise ETopazSyntaxError.Create(S.Attributes[i].Name.StartPos,
-          S.Attributes[i].Name.EndPos, secCustom,
-          ['GPU kernel execution is not implemented.']);
+      'KERNEL': begin
+        AttrMode := 4;
+      end;
       'EXTERNAL': begin
         AttrMode := 3;
 
@@ -7104,6 +7288,7 @@ begin
       1: AnalyzeHint;
       2: AnalyzeFlag(ProtoFlag, Txt);
       3: AnalyzeExternal(S.Attributes[i]);
+      4: AnalyzeKernelAttribute;
       255: AnalyzeCustomAttribute;
     end;
   end;
@@ -7113,8 +7298,7 @@ begin
     raise ETopazSyntaxError.Create(S.StartPos, S.EndPos, secIllegalExpression, []);
 
   if (fpfNative in FuncProto.Flags) and
-    ([fpfAsync, fpfExternal, fpfInternal, fpfMappedArgs, fpfVariadic] *
-      FuncProto.Flags <> []) then
+    ([fpfExternal, fpfInternal] * FuncProto.Flags <> []) then
     raise ETopazSyntaxError.Create(S.StartPos, S.EndPos, secIllegalExpression, []);
 
   if Assigned(S.Prototype.ReturnType) then
@@ -7146,10 +7330,36 @@ begin
   FuncLocal.Depth := High(AState.LocalsStack);
   VirtualCode.Source.Immediate := FuncProto.HashCache;
   AState.AddVirtualCode(VirtualCode);
+  FuncDeclPos := High(AState.Code);
   FNames[VirtualCode.Destination] := TopazUpperCase(S.Name.Term);
   VirtualCode.Reset;
 
-  if fpfExternal in FuncProto.Flags then begin
+  if fpfKernel in FuncProto.Flags then begin
+    if FuncProto.Flags * [fpfNative, fpfExternal, fpfAsync, fpfGenerator,
+      fpfVariadic, fpfMappedArgs, fpfMethod] <> [] then
+      raise ETopazSyntaxError.Create(S.StartPos, S.EndPos, secCustom,
+        ['GPU kernels cannot be combined with native, external, async, ' +
+         'variadic, mapped, or method function flags.']);
+    {$ifdef Windows}
+    InternalCode := GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
+      gkstHLSL, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
+      FuncProto.KernelThreadsZ, KernelUsesGlobalThreadIndex);
+    {$else}
+    {$ifdef Darwin}
+    InternalCode := GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
+      gkstMetal, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
+      FuncProto.KernelThreadsZ, KernelUsesGlobalThreadIndex);
+    {$else}
+    InternalCode := GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
+      gkstVulkanGLSL, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
+      FuncProto.KernelThreadsZ, KernelUsesGlobalThreadIndex);
+    {$endif}
+    {$endif}
+    FuncProto.KernelUsesGlobalThreadIndex := KernelUsesGlobalThreadIndex;
+    FVM.FunctionPrototype[FuncProto.HashCache]^ := FuncProto;
+    AddInternalCodeMetadata(InternalCode);
+    AnalyzeFunctionBody;
+  end else if fpfExternal in FuncProto.Flags then begin
     VirtualCode.Instruction := viFuncExt;
     VirtualCode.Modes[msFirstSource] := rmReference;
     VirtualCode.Modes[msSecondSource] := rmReference;
@@ -7161,82 +7371,18 @@ begin
 
     FNames[VirtualCode.Source.First] := ExtInfo.LibName;
     FNames[VirtualCode.Source.Second] := ExtInfo.FuncName;
-  end else if fpfNative in FuncProto.Flags then
-    AnalyzeNative(S)
-  else if not (fpfInternal in FuncProto.Flags) then begin
-    VirtualCode.Instruction := viFuncImpl;
-    AState.AddVirtualCode(VirtualCode);
-    SizePos := High(AState.Code);
-    PrevOffset := AState.JumpOffset;
-    AState.JumpOffset := Length(AState.Code);
-
-    if Assigned(S.Body) then begin
-      FuncRegs := Copy(AState.Registers);
-      FuncUsedRegs := Copy(AState.UsedRegisters);
-      FuncLocals := Copy(AState.LocalsStack);
-      InbuiltLocal := Default(TTopazXEmitterStateLocal);
-      AState.ClearUsedRegisters;
-      if AState.FuncDepth < 1 then
-        AState.LocalsStack := nil;
-      AState.PushStackFrame;
-
-      if Assigned(FuncProto.ReturnXType) and
-        not (fpfGenerator in FuncProto.Flags) then begin
-        InbuiltLocal.HashName := TopazBasicHashResult;
-        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
-      end;
-
-      if fpfMethod in FuncProto.Flags then begin
-        InbuiltLocal.HashName := TopazBasicHashSelf;
-        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
-      end;
-
-      if fpfVariadic in FuncProto.Flags then begin
-        InbuiltLocal.HashName := TopazBasicHashVarArgsIDENTIFIER;
-        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
-      end;
-
-      if fpfMappedArgs in FuncProto.Flags then begin
-        InbuiltLocal.HashName := TopazBasicHashMapArgsIDENTIFIER;
-        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
-      end;
-
-      for i := 0 to S.Prototype.Params.Count-1 do begin
-        InbuiltLocal.HashName := Hash(TopazUpperCase(S.Prototype.Params[i].Name.Term));
-        AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
-      end;
-
-      InterlockedIncrement64(AState.FuncDepth);
-      SetLength(AState.ReturnsValue, Length(AState.ReturnsValue) + 1);
-      AState.ReturnsValue[High(AState.ReturnsValue)] := Assigned(FuncProto.ReturnXType) and
-        not (fpfGenerator in FuncProto.Flags);
-      if S.Body.Kind <> skBlock then
-        AnalyzeStatement(S.Body, AState)
-      else for i := 0 to TTopazBlockStatement(S.Body).Statements.Count-1 do
-        AnalyzeStatement(TTopazBlockStatement(S.Body).Statements[i], AState);
-      SetLength(AState.ReturnsValue, Length(AState.ReturnsValue) - 1);
-      InterlockedDecrement64(AState.FuncDepth);
-
-      AState.Registers := FuncRegs;
-      AState.UsedRegisters := FuncUsedRegs;
-      AState.LocalsStack := FuncLocals;
+  end else if fpfNative in FuncProto.Flags then begin
+    if not AnalyzeNative(S) then begin
+      FuncProto.Flags := FuncProto.Flags - [fpfNative];
+      FuncProto.UpdateHash;
+      FVM.FunctionPrototype[FuncProto.HashCache] := @FuncProto;
+      VirtualCode := AState.Code[FuncDeclPos];
+      VirtualCode.Source.Immediate := FuncProto.HashCache;
+      AState.Code[FuncDeclPos] := VirtualCode;
+      AnalyzeFunctionBody;
     end;
-
-    if not (AState.Code[High(AState.Code)].Instruction in [viStop, viExit, viReturn]) then begin
-      VirtualCode.Reset;
-
-      if Assigned(FuncProto.ReturnXType) and
-        not (fpfGenerator in FuncProto.Flags) then
-        VirtualCode.Instruction := viReturn
-      else
-        VirtualCode.Instruction := viExit;
-
-      AState.AddVirtualCode(VirtualCode);
-    end;
-
-    AState.JumpOffset := PrevOffset;
-    AState.Code[SizePos].Source.Immediate := High(AState.Code) - SizePos;
-  end;
+  end else if not (fpfInternal in FuncProto.Flags) then
+    AnalyzeFunctionBody;
 
   for i := Low(ExCodes) to High(ExCodes) do
     AState.AddVirtualCode(ExCodes[i]);

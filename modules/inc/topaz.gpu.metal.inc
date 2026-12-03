@@ -213,7 +213,7 @@ begin
   Dispose(PMetalKernelData(AData));
 end;
 
-procedure CompileKernelSource(AKernel: TTopazGPUKernel);
+procedure CompileKernelSourceBackend(AKernel: TTopazGPUKernel);
 var
   Library_: MTLLibraryProtocol;
   Error_: NSError;
@@ -292,6 +292,7 @@ var
   CommandEncoder: MTLComputeCommandEncoderProtocol;
   Pool: NSAutoreleasePool;
   Threads, Maximum: MTLSize;
+  GroupCountX: UInt32;
   InSize, OutSize: SizeUInt;
 begin
   if not Assigned(AKernel) then
@@ -299,6 +300,9 @@ begin
   if ((AInputSize > 0) and not Assigned(AInputBuffer)) or
      ((AOutputSize > 0) and not Assigned(AOutputBuffer)) then
     raise ETopazRuntimeError.Create(recKernel, ['Invalid Metal kernel buffer.']);
+  GroupCountX := KernelDispatchGroupCountX(AKernel);
+  if GroupCountX = 0 then
+    exit;
   CompileKernelSource(AKernel);
   Threads := MTLSizeMake(AKernel.NumThreads);
   Maximum := device.maxThreadsPerThreadgroup;
@@ -337,7 +341,8 @@ begin
     CommandEncoder.setComputePipelineState(PipelineState);
     CommandEncoder.setBuffer_offset_atIndex(InBuffer, 0, 0);
     CommandEncoder.setBuffer_offset_atIndex(OutBuffer, 0, 1);
-    CommandEncoder.dispatchThreadgroups_threadsPerThreadgroup(MTLSizeMake(1, 1, 1), Threads);
+    CommandEncoder.dispatchThreadgroups_threadsPerThreadgroup(
+      MTLSizeMake(GroupCountX, 1, 1), Threads);
     CommandEncoder.endEncoding;
     CommandBuffer.commit;
     CommandBuffer.waitUntilCompleted;

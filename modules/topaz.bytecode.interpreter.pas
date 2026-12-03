@@ -25,7 +25,7 @@ uses
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ByteCode.GC,
   Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages, Topaz.ByteCode.Types,
-  Topaz.Threading, Topaz.UniversalAssembly, Topaz.NativesAPI;
+  Topaz.Threading, Topaz.UniversalAssembly, Topaz.NativesAPI, Topaz.GPU;
 
 type
 
@@ -1737,6 +1737,7 @@ type
   TTopazXFunctionOverload = class(TTopazXDetailedAtom)
   private
     FPrototype: TTopazFunctionPrototype;
+    FInternalCode: UnicodeString;
   public
     constructor Create; override;
     destructor Destroy; override;
@@ -1747,6 +1748,7 @@ type
     function Clone: TTopazXFunctionOverload; virtual;
 
     property Prototype: TTopazFunctionPrototype read FPrototype write FPrototype;
+    property InternalCode: UnicodeString read FInternalCode write FInternalCode;
   end;
 
   { TTopazXFunctionDefaultOverload }
@@ -2184,6 +2186,7 @@ type
     FOnByteCodeEmitted: TTopazXVirtualMachineByteCodeEmitted;
     FOnWarning: TTopazXVirtualMachineWarning;
     FPackages: TTopazInternalPackageManager;
+    FExternalLibrariesRegistered: Boolean;
     FPreprocessor: TTopazSourceLexerData;
     FEmitter: TObject;
     FCS, FICS: TCriticalSection;
@@ -7785,9 +7788,33 @@ function TTopazXTypeArray.CompatibileWith(const AType: TTopazXType):
   TTopazXTypeCompabilityLevel;
 var
   Target: TTopazXType;
+  SourceTypeName, TargetTypeName: TTopazSourceString;
+
+  function IsGPUAggregateType(const AName: TTopazSourceString): Boolean;
+  begin
+    case TopazUpperCase(AName) of
+      'INTEGER2', 'INTEGER3', 'INTEGER4',
+      'SINGLE2', 'SINGLE3', 'SINGLE4',
+      'DOUBLE2', 'DOUBLE3', 'DOUBLE4',
+      'INTEGER2X2', 'INTEGER3X3', 'INTEGER4X4',
+      'SINGLE2X2', 'SINGLE3X3', 'SINGLE4X4',
+      'DOUBLE2X2', 'DOUBLE3X3', 'DOUBLE4X4':
+        Result := True;
+      else
+        Result := False;
+    end;
+  end;
 begin
   Target := AType.WithoutAlias;
   if Kind = Target.Kind then begin
+    SourceTypeName := Name;
+    TargetTypeName := Target.Name;
+    if (IsGPUAggregateType(SourceTypeName) or
+        IsGPUAggregateType(TargetTypeName)) and
+       (TopazUpperCase(SourceTypeName) <> TopazUpperCase(TargetTypeName)) then begin
+      Result := tclDifferent;
+      Exit;
+    end;
     Result := FArrayType.CompatibileWith(TTopazXTypeArray(Target).FArrayType);
     if (Result = tclDifferent) and ((FArrayType.Kind = okAuto) or
       (TTopazXTypeArray(Target).FArrayType.Kind = okAuto)) then
@@ -12006,6 +12033,7 @@ function TTopazXFunctionOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionOverload.Create;
   Result.Prototype := Prototype;
+  Result.InternalCode := InternalCode;
   CopyHintsTo(Result);
 end;
 
@@ -12071,6 +12099,7 @@ function TTopazXFunctionDefaultOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionDefaultOverload.Create(FRuntimeCode, FModuleID);
   Result.Prototype := Prototype;
+  Result.InternalCode := InternalCode;
   CopyHintsTo(Result);
   TTopazXFunctionDefaultOverload(Result).ClosureFrame := FClosureFrame;
 end;
@@ -12100,6 +12129,7 @@ function TTopazXFunctionGeneratorOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionGeneratorOverload.Create(RuntimeCode, ModuleID);
   Result.Prototype := Prototype;
+  Result.InternalCode := InternalCode;
   CopyHintsTo(Result);
   TTopazXFunctionDefaultOverload(Result).ClosureFrame := ClosureFrame;
 end;
@@ -12128,6 +12158,7 @@ end;
 function TTopazXFunctionInbuiltOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionInbuiltOverload.Create(FName, FCodePtr, FPrototype);
+  Result.InternalCode := InternalCode;
   CopyHintsTo(Result);
 end;
 
@@ -12150,6 +12181,7 @@ begin
   Result := TTopazXFunctionCallbackFactoryOverload.Create(
     FReturnType, FArgumentTypes);
   Result.Prototype := Prototype;
+  Result.InternalCode := InternalCode;
   CopyHintsTo(Result);
 end;
 
@@ -12187,6 +12219,7 @@ function TTopazXFunctionExternalOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionExternalOverload.Create(FFuncName, FLibName, FDelayed, FCallingConvention);
   Result.Prototype := Prototype;
+  Result.InternalCode := InternalCode;
   CopyHintsTo(Result);
 end;
 
@@ -12211,6 +12244,7 @@ function TTopazXFunctionNativeOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionNativeOverload.Create(FFuncName, FFuncHandle);
   Result.Prototype := Prototype;
+  Result.InternalCode := InternalCode;
   CopyHintsTo(Result);
 end;
 
@@ -12229,6 +12263,7 @@ begin
   Result := TTopazXFunctionCallbackPointerOverload.Create(
     ExtHandle, FCallback);
   Result.Prototype := Prototype;
+  Result.InternalCode := InternalCode;
   CopyHintsTo(Result);
 end;
 
@@ -13003,6 +13038,11 @@ begin
     ExceptionObject := ETopazRaisedException(E).ExceptionObject
   else if (E is ETopazError) and ETopazError(E).Catchable then
     ExceptionObject := CreateRuntimeExceptionObject(ETopazError(E).ToString)
+  else if (E is EArgumentException) or (E is ERangeError) or
+    (E is EConvertError) or (E is EDivByZero) or
+    (E is EInvalidOperation) then
+    ExceptionObject := CreateRuntimeExceptionObject(
+      E.ClassName + ': ' + E.Message)
   else
     exit(False);
   Result := DispatchException(AState, ExceptionObject);
@@ -14541,6 +14581,344 @@ var
     Result := Obj;
   end;
 
+  procedure DoCallGPUKernel;
+  var
+    Kernel: TTopazGPUKernel;
+    KernelResult: TTopazXObject;
+    ReturnType, ValueType, ElementType: TTopazXType;
+    ReturnArrayType: TTopazXTypeArray;
+    ArrayData: TTopazXTypeArrayData;
+    InputOffsets: array of SizeUInt;
+    InputPayloadOffsets: array of SizeUInt;
+    InputData, OutputData: Pointer;
+    InputSize, OutputSize, Width, Alignment, HeaderSize, InputBaseSize,
+    OutputLengthOffset, PayloadSize, AlignedOffset, ArrayLength,
+    ExpectedArrayLength: SizeUInt;
+    I, J: SizeInt;
+    ThreadX, ThreadY, ThreadZ: Byte;
+    ReturnIsArray, HasArrayArgument: Boolean;
+
+    function ScalarWidth(AType: TTopazXType): SizeUInt;
+    begin
+      case AType.WithoutAlias.CurrentKind of
+        okByte, okShortInt, okWord, okSmallInt, okLongWord, okLongInt,
+        okSingle, okBoolean:
+          Result := SizeOf(LongWord);
+        okQWord, okInt64, okDouble:
+          Result := SizeOf(QWord);
+        else
+          raise EArgumentException.Create(
+            'GPU kernels support only integer, boolean, and floating-point values.');
+      end;
+    end;
+
+    function GPUFixedArrayLength(AType: TTopazXType): SizeUInt;
+    begin
+      Result := 0;
+      case TopazUpperCase(AType.Name) of
+        'INTEGER2', 'SINGLE2', 'DOUBLE2': Result := 2;
+        'INTEGER3', 'SINGLE3', 'DOUBLE3': Result := 3;
+        'INTEGER4', 'SINGLE4', 'DOUBLE4': Result := 4;
+        'INTEGER2X2', 'SINGLE2X2', 'DOUBLE2X2': Result := 4;
+        'INTEGER3X3', 'SINGLE3X3', 'DOUBLE3X3': Result := 9;
+        'INTEGER4X4', 'SINGLE4X4', 'DOUBLE4X4': Result := 16;
+      end;
+    end;
+
+    procedure WriteInputValue(ADestination: Pointer; AValue: TTopazXObject);
+    var
+      Source: Pointer;
+      SourceType: TTopazXType;
+      SourceKind: TTopazObjectKind;
+      MustFree: Boolean;
+    begin
+      SourceType := AValue.Typ.WithoutAlias;
+      SourceKind := SourceType.CurrentKind;
+      Source := SourceType.GetExternalPointer(AValue, MustFree);
+      try
+        case SourceKind of
+          okByte: PLongWord(ADestination)^ := PByte(Source)^;
+          okShortInt: PLongInt(ADestination)^ := PShortInt(Source)^;
+          okWord: PLongWord(ADestination)^ := PWord(Source)^;
+          okSmallInt: PLongInt(ADestination)^ := PSmallInt(Source)^;
+          okLongWord, okLongInt, okSingle:
+            Move(Source^, ADestination^, SizeOf(LongWord));
+          okQWord, okInt64, okDouble:
+            Move(Source^, ADestination^, SizeOf(QWord));
+          okBoolean:
+            PLongWord(ADestination)^ := Ord(PBoolean(Source)^);
+          else
+            raise EArgumentException.Create(
+              'GPU kernels support only integer, boolean, and floating-point values.');
+        end;
+      finally
+        if MustFree then
+          FreeMem(Source);
+      end;
+    end;
+
+    procedure ReadOutputValue(ASource: Pointer; AValue: TTopazXObject);
+    var
+      DestinationType: TTopazXType;
+      DestinationKind: TTopazObjectKind;
+      SignedValue: LongInt;
+      UnsignedValue: LongWord;
+    begin
+      DestinationType := AValue.Typ.WithoutAlias;
+      DestinationKind := DestinationType.CurrentKind;
+      case DestinationKind of
+        okByte: begin
+          UnsignedValue := PLongWord(ASource)^;
+          PByte(AValue.FData)^ := Byte(UnsignedValue);
+        end;
+        okShortInt: begin
+          SignedValue := PLongInt(ASource)^;
+          PShortInt(AValue.FData)^ := ShortInt(SignedValue);
+        end;
+        okWord: begin
+          UnsignedValue := PLongWord(ASource)^;
+          PWord(AValue.FData)^ := Word(UnsignedValue);
+        end;
+        okSmallInt: begin
+          SignedValue := PLongInt(ASource)^;
+          PSmallInt(AValue.FData)^ := SmallInt(SignedValue);
+        end;
+        okLongWord, okLongInt, okSingle:
+          Move(ASource^, AValue.FData^, SizeOf(LongWord));
+        okQWord, okInt64, okDouble:
+          Move(ASource^, AValue.FData^, SizeOf(QWord));
+        okBoolean:
+          PBoolean(AValue.FData)^ := PLongWord(ASource)^ <> 0;
+        else
+          raise EArgumentException.Create(
+            'GPU kernels support only integer, boolean, and floating-point values.');
+      end;
+    end;
+
+    procedure SetKernelVariable(AIndex: SizeInt; AType: TTopazXType;
+      ASize: SizeUInt);
+    begin
+      case AType.WithoutAlias.CurrentKind of
+        okByte: Kernel.Arguments[AIndex].Kind := gvTinyNatural;
+        okShortInt: Kernel.Arguments[AIndex].Kind := gvTinyInteger;
+        okWord: Kernel.Arguments[AIndex].Kind := gvSmallNatural;
+        okSmallInt: Kernel.Arguments[AIndex].Kind := gvSmallInteger;
+        okLongWord: Kernel.Arguments[AIndex].Kind := gvNatural;
+        okLongInt: Kernel.Arguments[AIndex].Kind := gvInteger;
+        okQWord: Kernel.Arguments[AIndex].Kind := gvLongNatural;
+        okInt64: Kernel.Arguments[AIndex].Kind := gvLongInteger;
+        okSingle: Kernel.Arguments[AIndex].Kind := gvSingle;
+        okDouble: Kernel.Arguments[AIndex].Kind := gvDouble;
+        okBoolean: Kernel.Arguments[AIndex].Kind := gvNatural;
+        else
+          raise ETopazRuntimeError.Create(recKernel,
+            ['GPU kernel arguments must be numeric scalars or numeric arrays.']);
+      end;
+      Kernel.Arguments[AIndex].Rows := 1;
+      Kernel.Arguments[AIndex].Cols := 1;
+      if ASize > High(UInt32) then
+        raise ETopazRuntimeError.Create(recKernel,
+          ['GPU kernel array is too large.']);
+      Kernel.Arguments[AIndex].Size := UInt32(ASize);
+    end;
+
+  begin
+    if not (AOverload is TTopazXFunctionDefaultOverload) then
+      InternalRaiseTopazException(AState, recInvalidFunctionCall, []);
+    if Length(AArgs) <> Length(Prototype^.Params.Properties) then
+      InternalRaiseTopazException(AState, recInvalidFunctionCall, []);
+    if not Assigned(Prototype^.ReturnXType) then
+      raise ETopazRuntimeError.Create(recKernel,
+        ['GPU kernels must return a scalar or numeric array.']);
+    if AOverload.InternalCode = '' then
+      raise ETopazRuntimeError.Create(recKernel,
+        ['GPU kernel source is unavailable.']);
+
+    AdjustArgsTypes;
+    if SizeUInt(Length(AArgs)) >
+       High(SizeUInt) div (2 * SizeOf(LongWord)) then
+      raise ETopazRuntimeError.Create(recKernel,
+        ['GPU kernel argument header is too large.']);
+    HeaderSize := SizeUInt(Length(AArgs)) * 2 * SizeOf(LongWord);
+    if HeaderSize > High(SizeUInt) - SizeOf(LongWord) then
+      raise ETopazRuntimeError.Create(recKernel,
+        ['GPU kernel input buffer is too large.']);
+    OutputLengthOffset := HeaderSize;
+    InputBaseSize := HeaderSize + SizeOf(LongWord);
+    InputSize := InputBaseSize;
+    PayloadSize := 0;
+    HasArrayArgument := False;
+    SetLength(InputOffsets, Length(AArgs));
+    SetLength(InputPayloadOffsets, Length(AArgs));
+    for I := 0 to High(AArgs) do begin
+      InputOffsets[I] := SizeUInt(I) * 2 * SizeOf(LongWord);
+      ValueType := AArgs[I].Typ.WithoutAlias;
+      if ValueType.CurrentKind = okArray then begin
+        ArrayData := TTopazXTypeArrayData(AArgs[I].TypData);
+        ExpectedArrayLength := GPUFixedArrayLength(ValueType);
+        if (ExpectedArrayLength > 0) and
+           (SizeUInt(ArrayData.Size) <> ExpectedArrayLength) then
+          raise ETopazRuntimeError.Create(recKernel,
+            ['Core.GPU vector and matrix values must have their declared number of elements.']);
+        ElementType := TTopazXTypeArray(ValueType).ArrayType.WithoutAlias;
+        Width := ScalarWidth(ElementType);
+        Alignment := Width;
+        if InputBaseSize > High(SizeUInt) - PayloadSize then
+          raise ETopazRuntimeError.Create(recKernel,
+            ['GPU kernel input arrays exceed the maximum buffer size.']);
+        AlignedOffset := InputBaseSize + PayloadSize;
+        if AlignedOffset > High(SizeUInt) - (Alignment - 1) then
+          raise ETopazRuntimeError.Create(recKernel,
+            ['GPU kernel input buffer is too large.']);
+        AlignedOffset := (AlignedOffset + Alignment - 1) and
+          not (Alignment - 1);
+        InputPayloadOffsets[I] := AlignedOffset;
+        PayloadSize := AlignedOffset - InputBaseSize;
+        if (InputPayloadOffsets[I] > High(LongWord)) or
+           (SizeUInt(ArrayData.Size) > High(LongWord)) then
+          raise ETopazRuntimeError.Create(recKernel,
+            ['GPU kernel array metadata exceeds the maximum buffer size.']);
+        if (SizeUInt(ArrayData.Size) > High(SizeUInt) div Width) or
+           (PayloadSize > High(SizeUInt) -
+             SizeUInt(ArrayData.Size) * Width) then
+          raise ETopazRuntimeError.Create(recKernel,
+            ['GPU kernel input arrays exceed the maximum buffer size.']);
+        Inc(PayloadSize, SizeUInt(ArrayData.Size) * Width);
+        HasArrayArgument := True;
+      end else begin
+        Width := ScalarWidth(ValueType);
+        InputPayloadOffsets[I] := 0;
+      end;
+    end;
+    if InputBaseSize > High(SizeUInt) - PayloadSize then
+      raise ETopazRuntimeError.Create(recKernel,
+        ['GPU kernel input buffer is too large.']);
+    if InputBaseSize + PayloadSize > High(LongWord) then
+      raise ETopazRuntimeError.Create(recKernel,
+        ['GPU kernel input buffer exceeds the supported shader address range.']);
+    InputSize := InputBaseSize + PayloadSize;
+    ReturnType := TTopazXType(Prototype^.ReturnXType).WithoutAlias;
+    ReturnIsArray := ReturnType.CurrentKind = okArray;
+    ArrayLength := 0;
+    if ReturnIsArray then begin
+      ReturnArrayType := TTopazXTypeArray(ReturnType);
+      ElementType := ReturnArrayType.ArrayType.WithoutAlias;
+      Width := ScalarWidth(ElementType);
+      ArrayLength := GPUFixedArrayLength(ReturnType);
+      if ArrayLength = 0 then begin
+        for I := 0 to High(AArgs) do
+          if AArgs[I].Typ.WithoutAlias.CurrentKind = okArray then begin
+            ArrayLength := TTopazXTypeArrayData(AArgs[I].TypData).Size;
+            HasArrayArgument := True;
+            Break;
+          end;
+        if not HasArrayArgument then
+          raise ETopazRuntimeError.Create(recKernel,
+            ['GPU kernels returning dynamic arrays require an array argument to determine the result length.']);
+      end;
+      if ArrayLength > High(SizeUInt) div Width then
+        raise ETopazRuntimeError.Create(recKernel,
+          ['GPU kernel output array exceeds the maximum buffer size.']);
+      OutputSize := ArrayLength * Width;
+      if OutputSize > High(LongWord) then
+        raise ETopazRuntimeError.Create(recKernel,
+          ['GPU kernel output array exceeds the supported shader address range.']);
+    end else
+      OutputSize := ScalarWidth(ReturnType);
+    Kernel := TTopazGPUKernel.Create;
+    InputData := nil;
+    OutputData := nil;
+    try
+      SetLength(Kernel.Arguments, Length(AArgs));
+      for I := 0 to High(AArgs) do begin
+        ValueType := AArgs[I].Typ.WithoutAlias;
+        if ValueType.CurrentKind = okArray then begin
+          ArrayData := TTopazXTypeArrayData(AArgs[I].TypData);
+          ElementType := TTopazXTypeArray(ValueType).ArrayType.WithoutAlias;
+          SetKernelVariable(I, ElementType, ArrayData.Size);
+        end else
+          SetKernelVariable(I, ValueType, 1);
+      end;
+      InputData := AllocMem(InputSize);
+      if OutputSize > 0 then
+        OutputData := AllocMem(OutputSize)
+      else
+        OutputData := nil;
+      Kernel.SourceCode := AOverload.InternalCode;
+      ThreadX := Prototype^.KernelThreadsX;
+      ThreadY := Prototype^.KernelThreadsY;
+      ThreadZ := Prototype^.KernelThreadsZ;
+      if ThreadX = 0 then ThreadX := 1;
+      if ThreadY = 0 then ThreadY := 1;
+      if ThreadZ = 0 then ThreadZ := 1;
+      Kernel.NumThreads := TTopazGPUNumThreads.Create(ThreadX, ThreadY,
+        ThreadZ);
+      Kernel.WorkItemCount := 1;
+      if ReturnIsArray and Prototype^.KernelUsesGlobalThreadIndex then begin
+        if ArrayLength > High(UInt32) then
+          raise ETopazRuntimeError.Create(recKernel,
+            ['GPU kernel output array is too large for thread indexing.']);
+        Kernel.WorkItemCount := UInt32(ArrayLength);
+      end;
+      if ReturnIsArray then
+        PLongWord(PByte(InputData) + OutputLengthOffset)^ :=
+          LongWord(ArrayLength)
+      else
+        PLongWord(PByte(InputData) + OutputLengthOffset)^ := 1;
+      for I := 0 to High(AArgs) do begin
+        ValueType := AArgs[I].Typ.WithoutAlias;
+        if ValueType.CurrentKind = okArray then begin
+          ArrayData := TTopazXTypeArrayData(AArgs[I].TypData);
+          ElementType := TTopazXTypeArray(ValueType).ArrayType.WithoutAlias;
+          PLongWord(PByte(InputData) + InputOffsets[I])^ :=
+            LongWord(InputPayloadOffsets[I]);
+          PLongWord(PByte(InputData) + InputOffsets[I] +
+            SizeOf(LongWord))^ := LongWord(ArrayData.Size);
+          Width := ScalarWidth(ElementType);
+          for J := 0 to ArrayData.Size - 1 do
+            WriteInputValue(PByte(InputData) + InputPayloadOffsets[I] +
+              SizeUInt(J) * Width, ArrayData[J]);
+        end else
+          WriteInputValue(PByte(InputData) + InputOffsets[I], AArgs[I]);
+      end;
+      if Kernel.WorkItemCount > 0 then
+        RunKernel(Kernel, InputData, OutputData, InputSize, OutputSize);
+      KernelResult := TTopazXObject.Create(
+        TTopazXType(Prototype^.ReturnXType));
+      try
+        if ReturnIsArray then begin
+          ArrayData := TTopazXTypeArrayData(KernelResult.TypData);
+          ArrayData.Resize(ArrayLength);
+          Width := ScalarWidth(ReturnArrayType.ArrayType);
+          for J := 0 to ArrayLength - 1 do
+            ReadOutputValue(PByte(OutputData) + SizeUInt(J) * Width,
+              ArrayData[J]);
+        end else
+          ReadOutputValue(OutputData, KernelResult);
+        KernelResult.Collector := FGC;
+        FGC.AddRoot(KernelResult);
+        try
+          InternalSetXObject(AState,
+            AState.Code[AState.Position].Destination,
+            AState.Code[AState.Position].Modes[msDestination], KernelResult);
+          InternalStoreXObjectAsArgument(AState,
+            AStoreAsArgument and
+            AState.Code[AState.Position].StoredAsArgument, KernelResult);
+          Result := KernelResult;
+        finally
+          FGC.RemoveRoot(KernelResult);
+        end;
+      except
+        KernelResult.Free;
+        raise;
+      end;
+    finally
+      Kernel.Free;
+      if Assigned(OutputData) then FreeMem(OutputData);
+      if Assigned(InputData) then FreeMem(InputData);
+    end;
+  end;
+
   procedure DoCallExternalFunc;
   var
     I, J: SizeInt;
@@ -14559,6 +14937,8 @@ var
     InvokedCallbackContext: TTopazXExternalCallbackContext;
     CallbackError: UnicodeString;
     InstructionLockDepth: SizeInt;
+    NativeErrorCode: Integer;
+    NativeErrorClass, NativeErrorMessage: UnicodeString;
   begin
     ExtInfo.Address := Fn.ExtHandle;
     FillChar(ExtInfo.Returns, SizeOf(ExtInfo.Returns), 0);
@@ -14645,15 +15025,39 @@ var
     end;
 
     InstructionLockDepth := SuspendInstructionLock;
+    Topaz.JIT.ResetNativeRuntimeError;
     try
       CallRes := CallExternalFunction(ExtInfo);
     finally
       ResumeInstructionLock(InstructionLockDepth);
     end;
 
+    NativeErrorCode := Topaz.JIT.ConsumeNativeRuntimeError;
     if not CallRes.Success then
       InternalRaiseTopazException(AState, recFunctionCall,
         [Fn.FuncName, IntToStr(CallRes.ExceptionCode), CallRes.ExceptionDetails]);
+
+    case NativeErrorCode of
+      TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO: begin
+        NativeErrorClass := 'EDivByZero';
+        NativeErrorMessage := 'Division by zero.';
+      end;
+      TOPAZ_NATIVE_ERROR_RANGE: begin
+        NativeErrorClass := 'ERangeError';
+        NativeErrorMessage := 'Signed integer result is out of range.';
+      end;
+      TOPAZ_NATIVE_ERROR_INVALID_OPERATION: begin
+        NativeErrorClass := 'EInvalidOperation';
+        NativeErrorMessage := 'Invalid scalar operation.';
+      end;
+      else begin
+        NativeErrorClass := '';
+        NativeErrorMessage := '';
+      end;
+    end;
+    if NativeErrorCode <> 0 then
+      InternalRaiseTopazException(AState, recFunctionCall,
+        [Fn.FuncName, NativeErrorClass, NativeErrorMessage]);
 
     for I := 0 to High(CallbackContexts) do
       if Assigned(CallbackContexts[I]) then begin
@@ -15075,7 +15479,9 @@ begin
   Prototype := @AOverload.FPrototype;
   AddDefaultArgs;
 
-  if fpfInbuilt in Prototype^.Flags then
+  if fpfKernel in Prototype^.Flags then
+    DoCallGPUKernel
+  else if fpfInbuilt in Prototype^.Flags then
     DoCallInbuiltFunc
   else if [fpfExternal, fpfNative] * Prototype^.Flags <> [] then
     DoCallExternalFunc
@@ -17176,7 +17582,8 @@ begin
   end;
 
   while (AState.Position + 1 < Length(AState.Code)) and
-    (AState.Code[AState.Position + 1].Instruction in [viFuncHint, viFuncAttr]) do begin
+    (AState.Code[AState.Position + 1].Instruction in
+      [viFuncHint, viFuncAttr, viFuncCode]) do begin
     Inc(AState.Position);
     case AState.Code[AState.Position].Instruction of
       viFuncHint: begin
@@ -17187,6 +17594,9 @@ begin
         with TTopazXObject(PtrUInt(AState.Code[AState.Position].Source.Immediate)) do
           FuncOvld.AddAttribute(TTopazXTypeAttribute(Typ).CloneAttribute(
             TTopazXObject(PtrUInt(AState.Code[AState.Position].Source.Immediate))));
+      viFuncCode:
+        FuncOvld.InternalCode :=
+          PTopazSourceString(PtrUInt(AState.Code[AState.Position].Source.Immediate))^;
     end;
   end;
 
@@ -17306,6 +17716,7 @@ begin
   InstructionMethods[viFuncExt] := @PerformFUNCEXT;
   InstructionMethods[viFuncHint] := @PerformFUNCHINT;
   InstructionMethods[viFuncAttr] := @PerformFUNCATTR;
+  InstructionMethods[viFuncCode] := @PerformFUNCATTR;
 end;
 
 procedure TTopazXVirtualMachine.InitSystem;
@@ -17340,6 +17751,15 @@ var
       AName, BasicTypeByKind(okModule), NativeModule.ModuleObject));
   end;
 
+  procedure AddGPUArrayType(const AName, AElementType: UnicodeString);
+  begin
+    if not AddArrayType(TopazUpperCase(AName),
+      Hash(TopazUpperCase(AElementType)),
+      Hash('CORE.GPU')) then
+      raise ETopazRuntimeError.Create(recInvalidOperation,
+        ['Unable to register Core.GPU.' + AName + '.']);
+  end;
+
 begin
   CoreModule := TTopazXModule.Create(Self, '', 'CORE');
   NameHash := Hash('CORE');
@@ -17354,6 +17774,32 @@ begin
   CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
   CoreModule.AddVariable(TTopazXConstant.Create('MATH', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdMath(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.GPU');
+  NameHash := Hash('GPU');
+  Modules[Hash('CORE.GPU')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('GPU',
+    BasicTypeByKind(okModule), NewModule.ModuleObject));
+  AddGPUArrayType('Integer2', 'Integer');
+  AddGPUArrayType('Integer3', 'Integer');
+  AddGPUArrayType('Integer4', 'Integer');
+  AddGPUArrayType('Single2', 'Single');
+  AddGPUArrayType('Single3', 'Single');
+  AddGPUArrayType('Single4', 'Single');
+  AddGPUArrayType('Double2', 'Double');
+  AddGPUArrayType('Double3', 'Double');
+  AddGPUArrayType('Double4', 'Double');
+  AddGPUArrayType('Integer2x2', 'Integer');
+  AddGPUArrayType('Integer3x3', 'Integer');
+  AddGPUArrayType('Integer4x4', 'Integer');
+  AddGPUArrayType('Single2x2', 'Single');
+  AddGPUArrayType('Single3x3', 'Single');
+  AddGPUArrayType('Single4x4', 'Single');
+  AddGPUArrayType('Double2x2', 'Double');
+  AddGPUArrayType('Double3x3', 'Double');
+  AddGPUArrayType('Double4x4', 'Double');
+  RegisterStdGPU(Self);
 
   NewModule := TTopazXModule.Create(Self, '', 'CORE.DIAGNOSTICS');
   NameHash := Hash('DIAGNOSTICS');
@@ -17417,6 +17863,12 @@ begin
   CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
   CoreModule.AddVariable(TTopazXConstant.Create('LANGUAGE', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdLanguage(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.LSP');
+  NameHash := Hash('LSP');
+  Modules[Hash('CORE.LSP')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('Lsp', BasicTypeByKind(okModule), NewModule.ModuleObject));
 
   NewModule := TTopazXModule.Create(Self, '', 'CORE.NET');
   NameHash := Hash('NET');
@@ -18292,6 +18744,7 @@ begin
   InitLiterals;
 
   ExternalLibraryManager.RegisterVM;
+  FExternalLibrariesRegistered := True;
 end;
 
 destructor TTopazXVirtualMachine.Destroy;
@@ -18302,7 +18755,8 @@ begin
     if TTopazXHostCallback(HostCallbacks[I]).FVM = Self then
       TTopazXHostCallback(HostCallbacks[I]).DetachVM;
 
-  FAsyncPool.Shutdown;
+  if FAsyncPool <> nil then
+    FAsyncPool.Shutdown;
   FAsyncPool.Free;
 
   for I := High(FCallbackContexts) downto 0 do
@@ -18319,7 +18773,8 @@ begin
   FPreprocessor.Free;
   FEmitter.Free;
 
-  FModules.BeforeDestruction;
+  if FModules <> nil then
+    FModules.BeforeDestruction;
   FNamespaces.Free;
   FPackages.Free;
   FGlobalVarConst.Free;
@@ -18333,7 +18788,8 @@ begin
   FExecutionControlLock.Free;
 
   RemoveInstructionLockState(Self);
-  ExternalLibraryManager.UnregisterVM;
+  if FExternalLibrariesRegistered then
+    ExternalLibraryManager.UnregisterVM;
 
   inherited Destroy;
 end;

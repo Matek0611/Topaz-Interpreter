@@ -31,6 +31,8 @@ uses
 
 type
 
+  TTopazGPUKernelSourceTarget = (gkstHLSL, gkstMetal, gkstVulkanGLSL);
+
   PTopazCodeHeader = ^TTopazCodeHeader;
 
   { TTopazCodeHeader }
@@ -105,6 +107,9 @@ type
 
 const
   TOPAZ_SUPPORTED_NATIVE_TYPES = [okByte..okWideChar, okEnum];
+  TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO = 1;
+  TOPAZ_NATIVE_ERROR_RANGE = 2;
+  TOPAZ_NATIVE_ERROR_INVALID_OPERATION = 3;
   TOPAZ_NATIVE_MAX_FUNC_ARGS = High(Byte);
   TOPAZ_MEMORY_ALIGNMENT = 16;
   TOPAZ_MAX_CALL_DEPTH = 3000;
@@ -116,7 +121,24 @@ const
   procedure DebugBreak;
 
   procedure EmitMachineCode(AVM: TTopazVirtualMachineBase; AEmitter: TObject;
-    AModuleID: UInt32; AStatement: TTopazFuncDeclStatement; out ACompiledCode: TTopazJITCode);
+    AModuleID: UInt32; AStatement: TTopazFuncDeclStatement;
+    out ACompiledCode: TTopazJITCode; out AListing: UnicodeString);
+  function GenerateGPUKernelSource(AVM: TTopazVirtualMachineBase;
+    AEmitter: TObject; AModuleID: UInt32; AStatement: TTopazFuncDeclStatement;
+    ATarget: TTopazGPUKernelSourceTarget; AThreadGroupX, AThreadGroupY,
+    AThreadGroupZ: Byte; out AUsesGlobalThreadIndex: Boolean): UnicodeString;
+
+  procedure ResetNativeRuntimeError;
+  function ConsumeNativeRuntimeError: Integer;
+  function NativeIntegerDivide(ALeft, ARight: Int64): Int64; cdecl;
+  function NativeIntegerModulo(ALeft, ARight: Int64): Int64; cdecl;
+  function NativeIntegerPower(ALeft, ARight: Int64): Int64; cdecl;
+  function NativeShiftLeft32(ALeft, ACount: Int64): Int64; cdecl;
+  function NativeShiftRight32(ALeft, ACount: Int64): Int64; cdecl;
+  function NativeShiftLeft64(ALeft, ACount: Int64): Int64; cdecl;
+  function NativeShiftRight64(ALeft, ACount: Int64): Int64; cdecl;
+  function NativeFloatModulo(ALeft, ARight: Double): Double; cdecl;
+  function NativeFloatPower(ALeft, ARight: Double): Double; cdecl;
 
   function IsTypeSupportedNatively(const AType: TTopazObjectKind): Boolean; inline;
   function IsTypeUnsupportedNatively(const AType: TTopazObjectKind): Boolean; inline;
@@ -129,13 +151,17 @@ uses
   Topaz.Externals.Calls, Topaz.ByteCode.Emitter,
 {$ifdef Windows}
   Windows;
-
-const
-  FILE_MAP_EXECUTE = $0020;
-
 {$else}
   BaseUnix, Unix, UnixType;
+{$endif}
 
+threadvar
+  NativeRuntimeErrorCode: Integer;
+
+{$ifdef Windows}
+const
+  FILE_MAP_EXECUTE = $0020;
+{$else}
 const
   _SC_PAGESIZE = 30;
 
@@ -173,6 +199,7 @@ procedure __clear_cache(begin_addr: Pointer; end_addr: Pointer); cdecl; external
 {$endif}
 
 {$i inc/topaz.jit.ir.inc}
+{$i inc/topaz.jit.reflection.inc}
 
 type
 
@@ -249,23 +276,158 @@ begin
   {$endif}
 end;
 
+procedure ResetNativeRuntimeError;
+begin
+  NativeRuntimeErrorCode := 0;
+end;
+
+function ConsumeNativeRuntimeError: Integer;
+begin
+  Result := NativeRuntimeErrorCode;
+  NativeRuntimeErrorCode := 0;
+end;
+
+function NativeIntegerDivide(ALeft, ARight: Int64): Int64; cdecl;
+begin
+  try
+    Result := ALeft div ARight;
+  except
+    on E: EDivByZero do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO;
+      Result := 0;
+    end;
+    on E: ERangeError do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_RANGE;
+      Result := 0;
+    end;
+  end;
+end;
+
+function NativeIntegerModulo(ALeft, ARight: Int64): Int64; cdecl;
+begin
+  try
+    Result := ALeft mod ARight;
+  except
+    on E: EDivByZero do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO;
+      Result := 0;
+    end;
+    on E: ERangeError do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_RANGE;
+      Result := 0;
+    end;
+  end;
+end;
+
+function NativeIntegerPower(ALeft, ARight: Int64): Int64; cdecl;
+begin
+  try
+    Result := ALeft ** ARight;
+  except
+    on E: EDivByZero do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO;
+      Result := 0;
+    end;
+    on E: ERangeError do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_RANGE;
+      Result := 0;
+    end;
+    on E: EInvalidOperation do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_INVALID_OPERATION;
+      Result := 0;
+    end;
+  end;
+end;
+
+function NativeShiftLeft32(ALeft, ACount: Int64): Int64; cdecl;
+begin
+  if (ACount < 0) or (ACount >= 32) then
+    exit(0);
+  Result := Int32(UInt32(ALeft) shl ACount);
+end;
+
+function NativeShiftRight32(ALeft, ACount: Int64): Int64; cdecl;
+begin
+  if (ACount < 0) or (ACount >= 32) then
+    exit(0);
+  Result := Int32(UInt32(ALeft) shr ACount);
+end;
+
+function NativeShiftLeft64(ALeft, ACount: Int64): Int64; cdecl;
+begin
+  if (ACount < 0) or (ACount >= 64) then
+    exit(0);
+  Result := Int64(UInt64(ALeft) shl ACount);
+end;
+
+function NativeShiftRight64(ALeft, ACount: Int64): Int64; cdecl;
+begin
+  if (ACount < 0) or (ACount >= 64) then
+    exit(0);
+  Result := Int64(UInt64(ALeft) shr ACount);
+end;
+
+function NativeFloatModulo(ALeft, ARight: Double): Double; cdecl;
+begin
+  try
+    Result := ALeft mod ARight;
+  except
+    on E: EDivByZero do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO;
+      Result := 0;
+    end;
+    on E: ERangeError do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_RANGE;
+      Result := 0;
+    end;
+    on E: EInvalidOperation do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_INVALID_OPERATION;
+      Result := 0;
+    end;
+  end;
+end;
+
+function NativeFloatPower(ALeft, ARight: Double): Double; cdecl;
+begin
+  try
+    Result := ALeft ** ARight;
+  except
+    on E: EDivByZero do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO;
+      Result := 0;
+    end;
+    on E: ERangeError do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_RANGE;
+      Result := 0;
+    end;
+    on E: EInvalidOperation do begin
+      NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_INVALID_OPERATION;
+      Result := 0;
+    end;
+  end;
+end;
+
 procedure EmitMachineCode(AVM: TTopazVirtualMachineBase; AEmitter: TObject;
   AModuleID: UInt32; AStatement: TTopazFuncDeclStatement; out
-  ACompiledCode: TTopazJITCode);
+  ACompiledCode: TTopazJITCode; out AListing: UnicodeString);
 var
-  IRCompiler: TTopazIRCompiler;
   Emitter: TTopazNativeEmitter;
   Context: TTopazIRFunctionContext;
+  I: SizeInt;
 begin
   ACompiledCode := nil;
+  AListing := '';
 
   if not Assigned(AVM) or not Assigned(AStatement) then
     exit;
 
-  IRCompiler := TTopazIRCompiler.Create(AVM, TTopazXEmitter(AEmitter), AModuleID);
-  Context := nil;
+  Context := CompileFunctionIR(AVM, AEmitter, AModuleID, AStatement);
   try
-    IRCompiler.Compile(AStatement, Context);
+    AListing := GenerateIRListing(Context);
+    for I := 0 to Context.Instructions.Size - 1 do
+      if Context.Instructions[I].Code = opBp then
+        raise ETopazSyntaxError.Create(AStatement.StartPos, AStatement.EndPos,
+          secCustom, ['Native instruction requires interpreter runtime services.']);
 
     Emitter := TTopazNativeEmitter.Create(AVM);
     try
@@ -278,7 +440,6 @@ begin
     end;
   finally
     Context.Free;
-    IRCompiler.Free;
   end;
 end;
 

@@ -86,6 +86,20 @@ end;
 AssertTrue(returnFromNestedScope() = 42,
   'Returning a local from a nested scope must exit the function.');
 
+function divideByZero(Divisor: Integer): Integer;
+  Result := 1 div Divisor;
+end;
+
+var divisionCaught := False;
+try
+  divideByZero(0);
+except of ERuntimeException:
+  divisionCaught := True;
+end;
+
+AssertTrue(divisionCaught,
+  'Interpreted arithmetic errors should be catchable as runtime exceptions.');
+
 var exitCount := 0;
 function exitFromNestedScope();
   while exitCount < 3 do begin

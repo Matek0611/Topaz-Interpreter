@@ -16,6 +16,11 @@ function WithOneHint(): Integer;
   Result := 13;
 end;
 
+@Native
+function NativeCodeForReflection(Value: Integer): Integer;
+  Result := Value + 1;
+end;
+
 @Platform
 function WithEmptyHint(): Integer;
   Result := 3;
@@ -42,6 +47,10 @@ AssertFalse(Core.Reflection.SameType(S, N), 'Qualified type comparison works.');
 AssertTrue(WithHints() = 42, 'A function with multiple hints executes.');
 AssertTrue(AfterHints() = 7, 'The declaration following hints executes.');
 AssertTrue(WithOneHint() = 13, 'A function with one hint executes.');
+AssertTrue(GetFunctionCode(AfterHints) <> '',
+  'Interpreted function code is available.');
+AssertTrue(GetFunctionCode(NativeCodeForReflection) <> '',
+  'Native function code is available.');
 AssertTrue(HasHint(WithHints, 'deprecated'), 'Function hint is available.');
 AssertTrue(HasHint(WithHints, 'EXPERIMENTAL'), 'Hint names are case insensitive.');
 AssertFalse(HasHint(AfterHints, 'deprecated'), 'Absent hints are not reported.');

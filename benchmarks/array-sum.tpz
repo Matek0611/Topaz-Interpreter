@@ -1,0 +1,114 @@
+use Core.GPU(*);
+use Core.Reflection(*);
+
+var ArrayLength := 100000;
+var Repetitions := 9;
+
+function TopazArraySum(Values: array of Integer): Integer;
+  var I: Integer;
+  Result := 0;
+  for I := 0..Values.Size() - 1 do
+    Result += Values[I];
+end;
+
+@Native
+function NativeArraySum(Values: array of Integer): Integer;
+  var I: Integer;
+  Result := 0;
+  for I := 0..Values.Size() - 1 do
+    Result += Values[I];
+end;
+
+@Kernel
+function KernelArraySum(Values: array of Integer): Integer;
+  var I: Integer;
+  Result := 0;
+  for I := 0..Values.Size() - 1 do
+    Result += Values[I];
+end;
+
+var Values: array of Integer;
+var I: Integer;
+for I := 0..ArrayLength - 1 do
+  Values.Add(I mod 97);
+
+var TopazResult := TopazArraySum(Values);
+var NativeResult := NativeArraySum(Values);
+var KernelResult := KernelArraySum(Values);
+var BuiltinResult := Values.Sum();
+if (TopazResult <> NativeResult) or (TopazResult <> KernelResult) or
+   (TopazResult <> BuiltinResult) then
+  raise 'Array-sum benchmark implementations returned different results.';
+
+var TopazNanoseconds: LongInteger := 0;
+var NativeNanoseconds: LongInteger := 0;
+var KernelNanoseconds: LongInteger := 0;
+var BuiltinNanoseconds: LongInteger := 0;
+var Elapsed: LongInteger;
+for I := 0..Repetitions - 1 do begin
+  case I mod 3 of
+    0: begin
+      System.ResetMonoTimer();
+      TopazResult := TopazArraySum(Values);
+      Elapsed := System.CheckMonoTimer();
+      TopazNanoseconds += Elapsed;
+      System.ResetMonoTimer();
+      NativeResult := NativeArraySum(Values);
+      Elapsed := System.CheckMonoTimer();
+      NativeNanoseconds += Elapsed;
+      System.ResetMonoTimer();
+      KernelResult := KernelArraySum(Values);
+      Elapsed := System.CheckMonoTimer();
+      KernelNanoseconds += Elapsed;
+    end;
+    1: begin
+      System.ResetMonoTimer();
+      NativeResult := NativeArraySum(Values);
+      Elapsed := System.CheckMonoTimer();
+      NativeNanoseconds += Elapsed;
+      System.ResetMonoTimer();
+      KernelResult := KernelArraySum(Values);
+      Elapsed := System.CheckMonoTimer();
+      KernelNanoseconds += Elapsed;
+      System.ResetMonoTimer();
+      TopazResult := TopazArraySum(Values);
+      Elapsed := System.CheckMonoTimer();
+      TopazNanoseconds += Elapsed;
+    end;
+    else begin
+      System.ResetMonoTimer();
+      KernelResult := KernelArraySum(Values);
+      Elapsed := System.CheckMonoTimer();
+      KernelNanoseconds += Elapsed;
+      System.ResetMonoTimer();
+      TopazResult := TopazArraySum(Values);
+      Elapsed := System.CheckMonoTimer();
+      TopazNanoseconds += Elapsed;
+      System.ResetMonoTimer();
+      NativeResult := NativeArraySum(Values);
+      Elapsed := System.CheckMonoTimer();
+      NativeNanoseconds += Elapsed;
+    end;
+  end;
+  System.ResetMonoTimer();
+  BuiltinResult := Values.Sum();
+  Elapsed := System.CheckMonoTimer();
+  BuiltinNanoseconds += Elapsed;
+end;
+
+if (TopazResult <> NativeResult) or (TopazResult <> KernelResult) or
+   (TopazResult <> BuiltinResult) then
+  raise 'Array-sum benchmark implementations returned different results.';
+PrintLine('RESULT');
+PrintLine(TopazResult);
+PrintLine('TOPAZ_NS');
+PrintLine(TopazNanoseconds);
+PrintLine('NATIVE_NS');
+PrintLine(NativeNanoseconds);
+PrintLine('KERNEL_NS');
+PrintLine(KernelNanoseconds);
+PrintLine('BUILTIN_NS');
+PrintLine(BuiltinNanoseconds);
+PrintLine('NATIVE_LISTING_BEGIN');
+PrintLine(GetFunctionCode(NativeArraySum));
+PrintLine('NATIVE_LISTING_END');

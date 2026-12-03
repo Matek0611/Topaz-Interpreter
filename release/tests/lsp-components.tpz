@@ -1,0 +1,224 @@
+use Core.Diagnostics(*);
+use Core.Lsp(Server, Connection, Client);
+use Core.Json(Document);
+use Core.Language(Diagnostics);
+use Core.Streams(MemoryStream);
+
+function Frame(AMessage: String): String;
+  var Encoded := MemoryStream.FromText(AMessage);
+  Result := 'Content-Length: ' + String(Encoded.Length) + #13 + #10 + #13 + #10 + AMessage;
+  Encoded.Close();
+end;
+
+function CheckLineEndings(AHost: Server, ASeparator: String, AUri: String);
+  var Open := Document.Parse('{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"","languageId":"topaz","version":1,"text":""}}}');
+  Open.Root['params']['textDocument']['uri'].SetString(AUri);
+  Open.Root['params']['textDocument']['text'].SetString(
+    '{first' + ASeparator + 'second}' + ASeparator + 'var X := ;');
+  AHost.Handle(Open);
+  var Query := Document.Parse('{"jsonrpc":"2.0","id":20,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":""}}}');
+  Query.Root['params']['textDocument']['uri'].SetString(AUri);
+  var Tokens := AHost.Handle(Query);
+  var Data := Tokens.Root['result']['data'];
+  AssertTrue((Data[0].AsInteger() = 0) and (Data[2].AsInteger() = 6) and
+    (Data[5].AsInteger() = 1) and (Data[7].AsInteger() = 7) and
+    (Data[10].AsInteger() = 1) and (Data[12].AsInteger() = 3),
+    'Multiline tokens exclude newline characters and count each line once.');
+  Query.Root['method'].SetString('textDocument/diagnostic');
+  var Errors := AHost.Handle(Query);
+  AssertTrue((Errors.Root['result']['items'][0]['range']['start']['line'].AsInteger() = 2) and
+    (Errors.Root['result']['items'][0]['range']['start']['character'].AsInteger() = 9),
+    'Diagnostics use the same line endings as incremental edits.');
+  var PreviousId := Errors.Root['result']['resultId'].AsString();
+  var Change := Document.Parse('{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"","version":2},"contentChanges":[{"range":{"start":{"line":2,"character":9},"end":{"line":2,"character":9}},"text":"1"}]}}');
+  Change.Root['params']['textDocument']['uri'].SetString(AUri);
+  AHost.Handle(Change);
+  Errors := AHost.Handle(Query);
+  AssertTrue(Errors.Root['result']['items'].Count = 0,
+    'Incremental edits repair documents with CR, LF, or CRLF line endings.');
+  AssertTrue(Errors.Root['result']['resultId'].AsString() <> PreviousId,
+    'A successful incremental edit invalidates the previous diagnostic report.');
+  var Close := Document.Parse('{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":""}}}');
+  Close.Root['params']['textDocument']['uri'].SetString(AUri);
+  AHost.Handle(Close);
+end;
+
+var Host := Server();
+var Other := Server();
+AssertTrue(Host.State = 'Created', 'LSP server starts in Created state.');
+
+var Initialize := Document.Parse('{"jsonrpc":"2.0","id":"start","method":"initialize","params":{"capabilities":{}}}');
+var Reply := Host.Handle(Initialize);
+AssertTrue(Reply.Root['id'].AsString() = 'start', 'LSP IDs survive native dispatch.');
+AssertTrue(Reply.Root['result']['capabilities']['positionEncoding'].AsString() = 'utf-16',
+  'LSP exposes its negotiated position encoding.');
+AssertTrue(Host.State = 'Initializing', 'Initialize transitions server state.');
+AssertTrue(Other.State = 'Created', 'LSP instances have independent state.');
+AssertTrue(Initialize.Root['id'].AsString() = 'start', 'Dispatch does not consume its input document.');
+
+Reply := Host.Handle(Document.Parse('{"jsonrpc":"2.0","method":"initialized","params":{}}'));
+AssertTrue(Reply.ToJson() = 'null', 'Notifications do not produce a response message.');
+AssertTrue(Host.State = 'Running', 'initialized transitions server state.');
+CheckLineEndings(Host, #13, 'file:///cr-lines.tpz');
+CheckLineEndings(Host, #10, 'file:///lf-lines.tpz');
+CheckLineEndings(Host, #13 + #10, 'file:///crlf-lines.tpz');
+
+Reply := Host.Handle(Document.Parse('{"jsonrpc":"2.0","id":4,"method":"missing"}'));
+AssertTrue(Reply.Root['error']['code'].AsInteger() = -32601, 'Unknown requests are explicit errors.');
+AssertTrue(not Reply.Root.Contains('result'), 'Errors are not success-shaped.');
+
+Host.Handle(Document.Parse('{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///native.tpz","languageId":"topaz","version":1,"text":"var X := ;"}}}'));
+Reply := Host.Handle(Document.Parse('{"jsonrpc":"2.0","id":6,"method":"textDocument/diagnostic","params":{"textDocument":{"uri":"file:///native.tpz"}}}'));
+AssertTrue(Reply.Root['result']['kind'].AsString() = 'full', 'LSP returns a full diagnostic report.');
+AssertTrue(Reply.Root['result']['items'][0]['range']['start']['character'].AsInteger() = 9,
+  'Native diagnostics expose parser source positions.');
+var LanguageErrors := Diagnostics('var X := ;');
+AssertTrue(LanguageErrors.Size() = 1, 'Core.Language uses the same Structure diagnostics.');
+AssertTrue(Diagnostics('var X := 1;').Size() = 0, 'Core.Language clears repaired syntax errors.');
+
+Reply := Host.Handle(Document.Parse('{"jsonrpc":"2.0","id":5,"method":"shutdown"}'));
+AssertTrue(Reply.Root.Contains('result'), 'Shutdown has an explicit null result.');
+AssertTrue(Host.State = 'Shutdown', 'Shutdown does not prematurely close the connection.');
+Reply := Host.Handle(Document.Parse('{"jsonrpc":"2.0","method":"exit"}'));
+AssertTrue(Reply.ToJson() = 'null', 'Exit is a notification.');
+AssertTrue((Host.State = 'Closed') and (Host.ExitCode = 0), 'Orderly exit is successful.');
+Host.Dispose();
+Host.Dispose();
+
+var Rejected := False;
+try
+  var State := Host.State;
+except of ERuntimeException:
+  Rejected := True;
+end;
+AssertTrue(Rejected, 'Disposed LSP servers cannot be reused.');
+Other.Dispose();
+
+var Input := MemoryStream.FromText(
+  Frame('{"jsonrpc":"2.0","id":2,"error":{"code":-32800,"message":"cancelled"}}') +
+  Frame('{"jsonrpc":"2.0","id":1,"result":null}') +
+  Frame('{"jsonrpc":"2.0","method":"$/progress","params":{"token":"work","value":{"kind":"end"}}}') +
+  Frame('{"jsonrpc":"2.0","id":"config","method":"workspace/configuration","params":{"items":[]}}'));
+var Output := MemoryStream.New();
+var Transport := Connection.New(Input, Output);
+var First := Transport.Request('first', Document.Parse('{}'));
+var Second := Transport.Request('second', Document.Parse('{}'));
+First.Cancel();
+First.Cancel();
+AssertTrue(First.CancelRequested and (First.State = 'Pending'), 'Cancellation waits for a terminal reply.');
+AssertTrue(Transport.Pump() and (Second.State = 'Failed') and (First.State = 'Pending'),
+  'Responses resolve the matching request, not the first request.');
+AssertTrue(Second.Response.Root['error']['code'].AsInteger() = -32800,
+  'Failed requests preserve the remote error code.');
+AssertTrue(Transport.Pump() and (First.State = 'Succeeded') and (First.Value.ToJson() = 'null'),
+  'A cancelled request can still succeed in a cancellation race.');
+AssertTrue(Transport.Pump(), 'Progress notification can be pumped.');
+var Progress := Transport.Receive();
+AssertTrue(Progress.Root['params']['token'].AsString() = 'work', 'Progress notifications retain their tokens.');
+AssertTrue(Transport.Pump(), 'Server requests can be pumped.');
+var Configuration := Transport.Receive();
+Transport.Respond(Configuration, Document.Parse('[]'));
+Rejected := False;
+try
+  Transport.Respond(Configuration, Document.Parse('[]'));
+except of ERuntimeException:
+  Rejected := True;
+end;
+AssertTrue(Rejected, 'Inbound requests cannot be answered twice.');
+var Pending := Transport.Request('pending', Document.Parse('{}'));
+AssertTrue(not Transport.Pump() and Transport.Closed and (Pending.State = 'Failed'),
+  'EOF closes the connection and fails pending work.');
+Rejected := False;
+try
+  var MissingResponse := Pending.Response;
+except of ERuntimeException:
+  Rejected := True;
+end;
+AssertTrue(Rejected, 'EOF is not fabricated as a remote response.');
+Transport.Dispose();
+Transport.Dispose();
+First.Dispose();
+Second.Dispose();
+Pending.Dispose();
+Input.Close();
+Output.Close();
+
+var QueuedInput := '';
+for var I := 1..1024 do
+  QueuedInput += Frame('{"jsonrpc":"2.0","id":' + String(I) +
+    ',"method":"workspace/configuration","params":{"items":[]}}');
+QueuedInput += Frame('{"jsonrpc":"2.0","method":"$/progress","params":{"token":"full","value":{"kind":"end"}}}');
+var QueueInput := MemoryStream.FromText(QueuedInput);
+var QueueOutput := MemoryStream.New();
+var QueueTransport := Connection.New(QueueInput, QueueOutput);
+for var I := 1..1024 do begin
+  AssertTrue(QueueTransport.Pump(), 'Inbound requests fit the outstanding request limit.');
+  var Incoming := QueueTransport.Receive();
+  AssertTrue(Incoming.Root['id'].AsInteger() = I, 'Inbound requests retain their IDs.');
+end;
+AssertTrue(QueueTransport.Pump(), 'Outstanding request limits must not block progress notifications.');
+AssertTrue(QueueTransport.Receive().Root['params']['token'].AsString() = 'full',
+  'Progress is delivered when the request limit is full but the message queue has space.');
+QueueTransport.Dispose();
+QueueInput.Close();
+QueueOutput.Close();
+
+var ClientInput := MemoryStream.FromText(
+  Frame('{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":2}}}}') +
+  Frame('{"jsonrpc":"2.0","id":2,"result":null}'));
+var ClientOutput := MemoryStream.New();
+var ClientTransport := Connection.New(ClientInput, ClientOutput);
+var Peer := Client.New(ClientTransport);
+var InitRequest := Peer.Initialize(Document.Parse('{}'));
+AssertTrue((Peer.State = 'Initializing') and Peer.Pump() and (Peer.State = 'Running'),
+  'Client initializes through a correlated request.');
+AssertTrue(Peer.Capabilities.Root['positionEncoding'].AsString() = 'utf-16',
+  'Client exposes negotiated server capabilities.');
+Peer.OpenDocument('file:///client.tpz', 'topaz', 'var X := 1;', 1);
+Peer.ChangeDocument('file:///client.tpz', 2, Document.Parse('[{"text":"var X := 2;"}]'));
+Peer.CloseDocument('file:///client.tpz');
+var ShutdownRequest := Peer.Shutdown();
+AssertTrue((Peer.State = 'ShuttingDown') and Peer.Pump() and (Peer.State = 'Shutdown'),
+  'Client waits for shutdown completion.');
+Peer.Finish();
+AssertTrue((Peer.State = 'Closed') and ClientTransport.Closed, 'Client exit closes the session.');
+Peer.Dispose();
+ClientTransport.Dispose();
+InitRequest.Dispose();
+ShutdownRequest.Dispose();
+ClientInput.Close();
+ClientOutput.Close();
+
+var ServerInput := MemoryStream.FromText(
+  Frame('{') +
+  Frame('{"jsonrpc":"2.0","id":"unsolicited","result":null}') +
+  Frame('{"jsonrpc":"2.0","id":42,"result":null}') +
+  Frame('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}') +
+  Frame('{"jsonrpc":"2.0","method":"initialized","params":{}}') +
+  Frame('{"jsonrpc":"2.0","id":2,"method":"shutdown"}') +
+  Frame('{"jsonrpc":"2.0","method":"exit"}'));
+var ServerOutput := MemoryStream.New();
+var ServerTransport := Connection.New(ServerInput, ServerOutput);
+var Embedded := Server.New(ServerTransport);
+AssertTrue((Embedded.Run() = 0) and ServerTransport.Closed,
+  'Server runs through an injected Core.Lsp.Connection.');
+Embedded.Dispose();
+ServerTransport.Dispose();
+ServerInput.Close();
+ServerOutput.Close();
+
+var ClosedInput := MemoryStream.New();
+var ClosedOutput := MemoryStream.New();
+var ClosedTransport := Connection.New(ClosedInput, ClosedOutput);
+ClosedOutput.Close();
+Rejected := False;
+try
+  ClosedTransport.Notify('notification', Document.Parse('{}'));
+except of ERuntimeException:
+  Rejected := True;
+end;
+AssertTrue(Rejected and ClosedTransport.Closed, 'Closing an injected stream fails explicitly without stale pointers.');
+ClosedTransport.Dispose();
+ClosedInput.Close();
+
+PrintLine('Core.Lsp server, connection and client tests passed.');

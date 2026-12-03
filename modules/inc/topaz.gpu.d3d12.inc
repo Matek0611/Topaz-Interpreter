@@ -2653,6 +2653,9 @@ type
 
   TKernelCompiledData = record
     ShaderBlob: ID3DBlob;
+    Device: ID3D12Device;
+    RootSignature: ID3D12RootSignature;
+    Pipeline: ID3D12PipelineState;
     SourceCode: String;
     NumThreads: TTopazGPUNumThreads;
   end;
@@ -2683,7 +2686,7 @@ const
 var
   D3DLib: TLibHandle = NilHandle;
 
-  D3DDevice: ID3D12Device2 = nil;
+  D3DDevice: ID3D12Device = nil;
 
   D3DCompile: function (pSrcData: Pointer; SrcDataSize: SIZE_T; pSourceName: PAnsiChar; pDefines: PD3D_SHADER_MACRO;
     pInclude: ID3DInclude; pEntrypoint: PAnsiChar; pTarget: PAnsiChar; Flags1: UINT; Flags2: UINT; out ppCode: ID3DBlob;
@@ -2698,8 +2701,17 @@ function D3D12SerializeRootSignature(const Desc: TComputeRootSignatureDesc;
 function CreateDXGIFactory1(const IID: TGUID; out Factory): HRESULT; stdcall; external 'dxgi.dll';
 
 procedure FreeKernelCompiledData(AData: Pointer);
+var
+  Data: PKernelCompiledData;
 begin
-  Dispose(PKernelCompiledData(AData));
+  if not Assigned(AData) then
+    exit;
+  Data := PKernelCompiledData(AData);
+  Data^.Pipeline := nil;
+  Data^.RootSignature := nil;
+  Data^.ShaderBlob := nil;
+  Data^.Device := nil;
+  Dispose(Data);
 end;
 
 procedure CheckD3DResult(AResult: HRESULT; const AOperation: String);
@@ -2747,6 +2759,13 @@ begin
   raise ETopazRuntimeError.Create(recKernel, ['No hardware Direct3D 12 compute device is available.']);
 end;
 
+function GetHardwareComputeDevice: ID3D12Device;
+begin
+  if not Assigned(D3DDevice) then
+    D3DDevice := CreateHardwareComputeDevice;
+  Result := D3DDevice;
+end;
+
 function CreateComputeBuffer(ADevice: ID3D12Device; ASize: SizeUInt;
   AHeap: TD3D12_HEAP_TYPE; AState: TD3D12_RESOURCE_STATES;
   AFlags: TD3D12_RESOURCE_FLAGS): ID3D12Resource;
@@ -2784,44 +2803,26 @@ var
   Pipeline: ID3D12PipelineState;
   Input, Output, OutputInit, Readback: ID3D12Resource;
   Fence: ID3D12Fence;
-  RootBlob, ErrorBlob: ID3DBlob;
-  Parameters: array[0..1] of TComputeRootParameter;
-  RootDesc: TComputeRootSignatureDesc;
-  PipelineDesc: TD3D12_COMPUTE_PIPELINE_STATE_DESC;
   QueueDesc: TD3D12_COMMAND_QUEUE_DESC;
   Barrier: TComputeResourceBarrier;
   InputSize, OutputSize: SizeUInt;
+  GroupCountX: UInt32;
   Mapped: Pointer;
   EventHandle: THandle;
   WaitResult: DWORD;
-  HR: HRESULT;
 begin
   if not Assigned(AKernel) then
     raise ETopazRuntimeError.Create(recKernel, ['Missing Direct3D kernel.']);
   if ((AInputSize > 0) and not Assigned(AInputBuffer)) or
      ((AOutputSize > 0) and not Assigned(AOutputBuffer)) then
     raise ETopazRuntimeError.Create(recKernel, ['Invalid Direct3D kernel buffer.']);
+  GroupCountX := KernelDispatchGroupCountX(AKernel);
+  if GroupCountX = 0 then
+    exit;
   CompileKernelSource(AKernel);
-  Device := CreateHardwareComputeDevice;
-
-  FillChar(Parameters, SizeOf(Parameters), 0);
-  Parameters[0].ParameterType := 3;
-  Parameters[1].ParameterType := 4;
-  FillChar(RootDesc, SizeOf(RootDesc), 0);
-  RootDesc.NumParameters := Length(Parameters);
-  RootDesc.Parameters := @Parameters[0];
-  HR := D3D12SerializeRootSignature(RootDesc, 1, RootBlob, ErrorBlob);
-  if Failed(HR) and Assigned(ErrorBlob) then
-    raise ETopazRuntimeError.Create(recKernel, [PChar(ErrorBlob.GetBufferPointer)]);
-  CheckD3DResult(HR, 'D3D12SerializeRootSignature');
-  CheckD3DResult(Device.CreateRootSignature(0, RootBlob.GetBufferPointer,
-    RootBlob.GetBufferSize, IID_ComputeRootSignature, RootSignature), 'CreateRootSignature');
-  FillChar(PipelineDesc, SizeOf(PipelineDesc), 0);
-  PipelineDesc.pRootSignature := RootSignature;
-  PipelineDesc.CS.pShaderBytecode := PKernelCompiledData(AKernel.CompiledData)^.ShaderBlob.GetBufferPointer;
-  PipelineDesc.CS.BytecodeLength := PKernelCompiledData(AKernel.CompiledData)^.ShaderBlob.GetBufferSize;
-  CheckD3DResult(Device.CreateComputePipelineState(PipelineDesc,
-    IID_ComputePipeline, Pipeline), 'CreateComputePipelineState');
+  Device := PKernelCompiledData(AKernel.CompiledData)^.Device;
+  RootSignature := PKernelCompiledData(AKernel.CompiledData)^.RootSignature;
+  Pipeline := PKernelCompiledData(AKernel.CompiledData)^.Pipeline;
   FillChar(QueueDesc, SizeOf(QueueDesc), 0);
   QueueDesc._Type := D3D12_COMMAND_LIST_TYPE_COMPUTE;
   CheckD3DResult(Device.CreateCommandQueue(QueueDesc, IID_ID3D12CommandQueue_G, Queue), 'CreateCommandQueue');
@@ -2859,7 +2860,7 @@ begin
   CommandList.SetComputeRootSignature(RootSignature);
   CommandList.SetComputeRootShaderResourceView(0, Input.GetGPUVirtualAddress);
   CommandList.SetComputeRootUnorderedAccessView(1, Output.GetGPUVirtualAddress);
-  CommandList.Dispatch(1, 1, 1);
+  CommandList.Dispatch(GroupCountX, 1, 1);
   Barrier.StateBefore := D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
   Barrier.StateAfter := D3D12_RESOURCE_STATE_COPY_SOURCE;
   CommandList.ResourceBarrier(1, Barrier);
@@ -2893,12 +2894,16 @@ begin
   end;
 end;
 
-procedure CompileKernelSource(AKernel: TTopazGPUKernel);
+procedure CompileKernelSourceBackend(AKernel: TTopazGPUKernel);
 var
   res: HRESULT;
-  errorblob: ID3DBlob;
+  ErrorBlob, RootBlob: ID3DBlob;
   Data: PKernelCompiledData;
   Reflection: ID3D11ShaderReflection;
+  Device: ID3D12Device;
+  Parameters: array[0..1] of TComputeRootParameter;
+  RootDesc: TComputeRootSignatureDesc;
+  PipelineDesc: TD3D12_COMPUTE_PIPELINE_STATE_DESC;
   ThreadX, ThreadY, ThreadZ: UINT;
 begin
   if not Assigned(AKernel) then
@@ -2921,6 +2926,7 @@ begin
   if (D3DLib = NilHandle) or not Assigned(D3DCompile) or not Assigned(D3DReflect) then
     raise ETopazRuntimeError.Create(recKernel, ['Direct3D 12 environment cannot be loaded.']);
 
+  Device := GetHardwareComputeDevice;
   New(Data);
   try
     res := D3DCompile(
@@ -2929,12 +2935,12 @@ begin
              PAnsiChar(TOPAZ_GPU_KERNEL_ENTRYPOINT),
              PAnsiChar(D3D12_COMPILE_TARGET),
              D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
-             Data^.ShaderBlob, errorblob
+             Data^.ShaderBlob, ErrorBlob
            );
 
     if Failed(res) then begin
-      if Assigned(errorblob) then
-        raise ETopazRuntimeError.Create(recKernel, [PChar(errorblob.GetBufferPointer())])
+      if Assigned(ErrorBlob) then
+        raise ETopazRuntimeError.Create(recKernel, [PChar(ErrorBlob.GetBufferPointer())])
       else
         raise ETopazRuntimeError.Create(recKernel, ['D3D12 Shader compilation failed.']);
     end;
@@ -2949,11 +2955,32 @@ begin
        (ThreadZ <> AKernel.NumThreads.Z) then
       raise ETopazRuntimeError.Create(recKernel,
         ['Direct3D shader thread dimensions do not match the kernel configuration.']);
+    FillChar(Parameters, SizeOf(Parameters), 0);
+    Parameters[0].ParameterType := 3;
+    Parameters[1].ParameterType := 4;
+    FillChar(RootDesc, SizeOf(RootDesc), 0);
+    RootDesc.NumParameters := Length(Parameters);
+    RootDesc.Parameters := @Parameters[0];
+    res := D3D12SerializeRootSignature(RootDesc, 1, RootBlob, ErrorBlob);
+    if Failed(res) and Assigned(ErrorBlob) then
+      raise ETopazRuntimeError.Create(recKernel,
+        [PChar(ErrorBlob.GetBufferPointer)]);
+    CheckD3DResult(res, 'D3D12SerializeRootSignature');
+    CheckD3DResult(Device.CreateRootSignature(0, RootBlob.GetBufferPointer,
+      RootBlob.GetBufferSize, IID_ComputeRootSignature, Data^.RootSignature),
+      'CreateRootSignature');
+    FillChar(PipelineDesc, SizeOf(PipelineDesc), 0);
+    PipelineDesc.pRootSignature := Data^.RootSignature;
+    PipelineDesc.CS.pShaderBytecode := Data^.ShaderBlob.GetBufferPointer;
+    PipelineDesc.CS.BytecodeLength := Data^.ShaderBlob.GetBufferSize;
+    CheckD3DResult(Device.CreateComputePipelineState(PipelineDesc,
+      IID_ComputePipeline, Data^.Pipeline), 'CreateComputePipelineState');
+    Data^.Device := Device;
     Data^.SourceCode := AKernel.SourceCode;
     Data^.NumThreads := AKernel.NumThreads;
     AKernel.CompiledData := Data;
   except
-    Dispose(Data);
+    FreeKernelCompiledData(Data);
     raise;
   end;
 end;
@@ -3007,6 +3034,7 @@ end;
 
 procedure FinalizeGPU;
 begin
+  D3DDevice := nil;
   if D3DLib <> NilHandle then
     FreeLibrary(D3DLib);
 end;

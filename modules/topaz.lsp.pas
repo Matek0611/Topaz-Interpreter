@@ -5,54 +5,33 @@ unit Topaz.LSP;
 interface
 
 uses
-  Classes, SysUtils, SyncObjs,
-  fpjson, jsonparser,
-  Topaz.SourceUtils, Topaz.Parser.Common, Topaz.Parser.Expressions,
-  Topaz.Parser.Statements, Topaz.ByteCode.Emitter, Topaz.Structure,
-  Topaz.NativesAPI, Topaz.Threading;
+  Classes, SysUtils, fpjson, jsonparser,
+  Topaz.Structure, Topaz.LSP.Protocol, Topaz.LSP.Rpc;
 
 type
 
-  TTopazLSPServer = class;
+  { TTopazLSPState }
 
-  { TTopazLSPTask }
+  TTopazLSPState = (lsCreated, lsInitializing, lsRunning, lsShutdown, lsClosed);
 
-  TTopazLSPTask = class
+  { ETopazLSPRequestError }
+
+  ETopazLSPRequestError = class(Exception)
   private
-    FData: TJSONObject;
+    FCode: Integer;
   public
-    constructor Create(AData: UnicodeString);
-    destructor Destroy; override;
-
-    property Data: TJSONObject read FData;
+    constructor Create(ACode: Integer; const AMessage: String);
+    property Code: Integer read FCode;
   end;
 
-  { TTopazLSPWorker }
+  { TTopazLSPDocument }
 
-  TTopazLSPWorker = class(TThread)
-  private
-    FServer: TTopazLSPServer;
-    FQueue: TThreadList;
-    FStop: Boolean;
-  protected
-    procedure Execute; override;
+  TTopazLSPDocument = class
   public
-    constructor Create(AServer: TTopazLSPServer; AQueue: TThreadList);
-    procedure Stop;
-  end;
-
-  { TTopazLSPThreadPool }
-
-  TTopazLSPThreadPool = class
-  private
-    FWorkers: array of TTopazLSPWorker;
-    FQueue: TThreadList;
-  public
-    constructor Create(AServer: TTopazLSPServer;
-      ACount: Integer);
-    destructor Destroy; override;
-
-    procedure Enqueue(const AData: UnicodeString);
+    URI, Content: UnicodeString;
+    Version: Integer;
+    Generation: Int64;
+    Module: TTopazASTModule;
   end;
 
   { TTopazLSPServer }
@@ -60,431 +39,582 @@ type
   TTopazLSPServer = class
   private
     FProjectStructure: TTopazASTProject;
-    FRunning: Boolean;
-    FLock: TCriticalSection;
-    FPool: TTopazLSPThreadPool;
+    FConnection: TTopazLSPConnection;
+    FRpc: TTopazLSPRpcConnection;
+    FDocuments: TStringList;
+    FState: TTopazLSPState;
+    FExitCode: Integer;
+    FDocumentGeneration: Int64;
 
-    procedure HandleInitialize(const ARequest, AResponse: TJSONObject);
-    procedure HandleShutdown(const ARequest, AResponse: TJSONObject);
-    procedure HandleTextDocumentDidOpen(const ARequest, AResponse: TJSONObject);
-    procedure HandleTextDocumentDidChange(const ARequest, AResponse: TJSONObject);
-    procedure HandleTextDocumentCompletion(const ARequest, AResponse: TJSONObject);
-    procedure HandleTextDocumentDefinition(const ARequest, AResponse: TJSONObject);
-    procedure HandleTextDocumentFoldingRange(const ARequest, AResponse: TJSONObject);
-    procedure HandleTextDocumentSemanticTokensFull(const ARequest, AResponse: TJSONObject);
-
-    function ReadMessage: UnicodeString;
-    procedure SendMessage(const AMessage: UnicodeString);
+    function FindDocument(const AURI: UnicodeString): TTopazLSPDocument;
+    procedure Initialize(const ARequest, AResponse: TJSONObject);
+    procedure DidOpen(const ARequest: TJSONObject);
+    procedure DidChange(const ARequest: TJSONObject);
+    procedure DidClose(const ARequest: TJSONObject);
+    procedure SemanticTokens(const ARequest, AResponse: TJSONObject);
+    procedure Diagnostics(const ARequest, AResponse: TJSONObject);
+    procedure LogError(const AMessage: String);
+    procedure InitializeStructure;
   public
-    constructor Create; reintroduce;
+    constructor Create; overload;
+    constructor Create(AInput, AOutput: TStream;
+      AOwnsStreams: Boolean = False); overload;
+    constructor Create(AConnection: TTopazLSPRpcConnection); overload;
     destructor Destroy; override;
 
     procedure Run;
-
     function HandleRequest(const AData: TJSONObject): UnicodeString;
-    procedure SyncHandleRequest(const AData: UnicodeString);
+    function ProcessMessage(const AData: UnicodeString): UnicodeString;
 
-    property Running: Boolean read FRunning;
+    property State: TTopazLSPState read FState;
+    property ExitCode: Integer read FExitCode;
   end;
-
-const
-  CONTENT_LENGTH_HEADER = 'Content-Length: ';
 
 implementation
 
-{ TTopazLSPTask }
+uses
+  {$ifdef Windows}Windows,{$else}BaseUnix,{$endif}
+  Topaz.SourceUtils;
 
-constructor TTopazLSPTask.Create(AData: UnicodeString);
+const
+  ParseError = -32700;
+  InvalidRequest = -32600;
+  MethodNotFound = -32601;
+  InvalidParams = -32602;
+  InternalError = -32603;
+  ServerNotInitialized = -32002;
+
+function RequireObject(AData: TJSONData; const AName: String): TJSONObject;
 begin
-  inherited Create;
-
-  try
-    FData := TJSONObject(GetJSON(UTF8Encode(AData)));
-  except
-    FData := nil;
-  end;
+  if (AData = nil) or (AData.JSONType <> jtObject) then
+    raise ETopazLSPRequestError.Create(InvalidParams, AName + ' must be an object.');
+  Result := TJSONObject(AData);
 end;
 
-destructor TTopazLSPTask.Destroy;
-begin
-  if Assigned(FData) then
-    FData.Free;
-
-  inherited Destroy;
-end;
-
-{ TTopazLSPWorker }
-
-procedure TTopazLSPWorker.Execute;
+function RequireString(AObject: TJSONObject; const AName: String): UnicodeString;
 var
-  List: TList;
-  Task: TTopazLSPTask;
-  Response: UnicodeString;
+  Value: TJSONData;
 begin
-  while not FStop do begin
-    List := FQueue.LockList;
-    try
-      if List.Count > 0 then begin
-        Task := TTopazLSPTask(List[0]);
-        List.Delete(0);
-      end else Task := nil;
-    finally
-      FQueue.UnlockList;
-    end;
-
-    if not Assigned(Task) then begin
-      Sleep(250);
-      continue;
-    end;
-
-    try
-      Response := FServer.HandleRequest(Task.Data);
-      if Response <> '' then
-        FServer.SendMessage(Response);
-    finally
-      Task.Free;
-    end;
-  end;
+  Value := AObject.Find(AName);
+  if (Value = nil) or (Value.JSONType <> jtString) then
+    raise ETopazLSPRequestError.Create(InvalidParams, AName + ' must be a string.');
+  Result := Value.AsUnicodeString;
 end;
 
-constructor TTopazLSPWorker.Create(AServer: TTopazLSPServer; AQueue: TThreadList
-  );
-begin
-  inherited Create(False);
-
-  FreeOnTerminate := False;
-  FServer := AServer;
-  FQueue := AQueue;
-end;
-
-procedure TTopazLSPWorker.Stop;
-begin
-  FStop := True;
-end;
-
-{ TTopazLSPThreadPool }
-
-constructor TTopazLSPThreadPool.Create(AServer: TTopazLSPServer; ACount: Integer
-  );
+function RequireInteger(AObject: TJSONObject; const AName: String): Integer;
 var
-  i: SizeInt;
+  Value: TJSONData;
 begin
-  inherited Create;
-
-  FQueue := TThreadList.Create;
-
-  SetLength(FWorkers, ACount);
-  for i := 0 to ACount - 1 do
-    FWorkers[i] := TTopazLSPWorker.Create(AServer, FQueue);
+  Value := AObject.Find(AName);
+  if not (Value is TJSONNumber) or
+    not (TJSONNumber(Value).NumberType in [ntInteger, ntInt64]) or
+    (Value.AsInt64 < Low(Integer)) or (Value.AsInt64 > High(Integer)) then
+    raise ETopazLSPRequestError.Create(InvalidParams, AName + ' must be an LSP integer.');
+  Result := Value.AsInteger;
 end;
 
-destructor TTopazLSPThreadPool.Destroy;
+function Params(ARequest: TJSONObject): TJSONObject;
+begin
+  Result := RequireObject(ARequest.Find('params'), 'params');
+end;
+
+function DocumentParams(ARequest: TJSONObject): TJSONObject;
+begin
+  Result := RequireObject(Params(ARequest).Find('textDocument'), 'textDocument');
+end;
+
+function ErrorResponse(AID: TJSONData; ACode: Integer;
+  const AMessage: String): UnicodeString;
 var
-  i: SizeInt;
-begin
-  for i := 0 to High(FWorkers) do begin
-    FWorkers[i].Stop;
-    FWorkers[i].WaitFor;
-    FWorkers[i].Free;
-  end;
-
-  FQueue.Free;
-
-  inherited Destroy;
-end;
-
-procedure TTopazLSPThreadPool.Enqueue(const AData: UnicodeString);
-var
-  List: TList;
-  Task: TTopazLSPTask;
-begin
-  Task := TTopazLSPTask.Create(AData);
-
-  List := FQueue.LockList;
-  try
-    List.Add(Task);
-  finally
-    FQueue.UnlockList;
-  end;
-end;
-
-{ TTopazLSPServer }
-
-procedure TTopazLSPServer.HandleInitialize(const ARequest,
-  AResponse: TJSONObject);
-begin
-  AResponse.Add('result', TJSONObject.Create([
-    'capabilities', TJSONObject.Create([
-      'textDocumentSync', 1,
-      'hoverProvider', True,
-      'foldingRangeProvider', True,
-      'completionProvider', TJSONObject.Create([
-        'triggerCharacters', TJSONArray.Create(['.'])
-      ]),
-      'semanticTokensProvider', TJSONObject.Create([
-        'legend', TJSONObject.Create([
-          'tokenTypes', TJSONArray.Create([
-            'none',
-            'keyword', 'identifier', 'special', 'operator', 'symbol',
-            'type', 'const',
-            'comment', 'docs',
-            'number', 'char', 'string'
-          ]),
-          'tokenModifiers', TJSONArray.Create([
-            'private', 'public', 'static',
-            'deprecated', 'experimental', 'unimplemented', 'platform', 'message',
-            'varargs', 'mapargs', 'async', 'abstract', 'external'
-          ])
-        ]),
-        'full', True
-      ])
-    ])
-  ]));
-end;
-
-procedure TTopazLSPServer.HandleShutdown(const ARequest, AResponse: TJSONObject
-  );
-begin
-  AResponse.Add('result');
-end;
-
-procedure TTopazLSPServer.HandleTextDocumentDidOpen(const ARequest,
-  AResponse: TJSONObject);
-var
-  Params: TJSONObject;
-begin
-  Params := ARequest.Objects['params'];
-  FProjectStructure.LoadModule(
-    URIToPath(Params.GetPath('textDocument.uri').AsUnicodeString),
-    Params.GetPath('textDocument.text').AsUnicodeString
-  );
-  AResponse.Add('result');
-end;
-
-procedure TTopazLSPServer.HandleTextDocumentDidChange(const ARequest,
-  AResponse: TJSONObject);
-var
-  Params: TJSONObject;
-begin
-  Params := ARequest.Objects['params'];
-  FProjectStructure.UpdateModule(
-    URIToPath(Params.GetPath('textDocument.uri').AsUnicodeString),
-    Params.GetPath('textDocument.text').AsUnicodeString
-  );
-  AResponse.Add('result');
-end;
-
-procedure TTopazLSPServer.HandleTextDocumentCompletion(const ARequest,
-  AResponse: TJSONObject);
-begin
-  // todo
-  AResponse.Add('result');
-end;
-
-procedure TTopazLSPServer.HandleTextDocumentDefinition(const ARequest,
-  AResponse: TJSONObject);
-begin
-  // todo
-  AResponse.Add('result');
-end;
-
-procedure TTopazLSPServer.HandleTextDocumentFoldingRange(const ARequest,
-  AResponse: TJSONObject);
-begin
-  // todo
-  AResponse.Add('result');
-end;
-
-procedure TTopazLSPServer.HandleTextDocumentSemanticTokensFull(const ARequest,
-  AResponse: TJSONObject);
-var
-  URI: UnicodeString;
-  Params: TJSONObject;
-  Data: TJSONArray;
-  Module: TTopazASTModule;
-  Token: TTopazASTToken;
-  i, PrevLine, PrevStart: SizeInt;
-begin
-  Params := ARequest.Objects['params'];
-  URI := URIToPath(Params.GetPath('textDocument.uri').AsUnicodeString);
-  Module := FProjectStructure.Modules.FindModule(URI);
-
-  if not Assigned(Module) then begin
-    FProjectStructure.LoadModule(URI);
-    Module := FProjectStructure.Modules.FindModule(URI);
-  end;
-
-  Data := TJSONArray.Create;
-
-  PrevLine := 0;
-  PrevStart := 0;
-  for i := 0 to Module.Tokens.Count - 1 do begin
-    Token := Module.Tokens[i];
-
-    Data.Add(Token.Position.Line - PrevLine - 1);
-    Data.Add(Token.Position.Column - PrevStart - 1);
-    Data.Add(Length(Token.Value));
-    Data.Add(Ord(Token.Typ));
-    Data.Add(0); // Integer(Token.Modifiers)
-
-    PrevLine := Token.Position.Line;
-    PrevStart := Token.Position.Column;
-  end;
-
-  AResponse.Add('result', TJSONObject.Create(['data', Data]));
-end;
-
-function TTopazLSPServer.ReadMessage: UnicodeString;
-var
-  Line: UnicodeString;
-  Len: SizeInt = -1;
-begin
-  Result := '';
-
-  try
-    while True do begin
-      Line := Trim(ConsoleReadRawLine);
-
-      if Line = '' then
-        break;
-
-      if Pos(LowerCase(CONTENT_LENGTH_HEADER), LowerCase(Line)) = 1 then
-        Len := StrToInt64Def(Trim(Copy(Line, 16)){%H-}, 0);
-    end;
-
-    if Len <= 0 then
-      exit;
-
-    Result := ConsoleReadBlock(Len);
-  except
-    Result := '';
-    FRunning := False;
-  end;
-end;
-
-procedure TTopazLSPServer.SendMessage(const AMessage: UnicodeString);
-var
-  Msg: AnsiString;
-begin
-  Msg := UTF8Encode(AMessage);
-
-  FLock.Enter;
-  try
-    ConsoleWriteRaw(CONTENT_LENGTH_HEADER + IntToStr(Length(Msg)) + #13#10#13#10);
-    ConsoleWriteRaw(Msg);
-  finally
-    FLock.Leave;
-  end;
-end;
-
-constructor TTopazLSPServer.Create;
-begin
-  inherited Create;
-
-  FRunning := False;
-  FProjectStructure := TTopazASTProject.Create;
-  FLock := TCriticalSection.Create;
-  FPool := TTopazLSPThreadPool.Create(Self, GetLogicalCPUCount);
-end;
-
-destructor TTopazLSPServer.Destroy;
-begin
-  FPool.Free;
-  FLock.Free;
-  FProjectStructure.Free;
-
-  inherited Destroy;
-end;
-
-procedure TTopazLSPServer.Run;
-var
-  Message: UnicodeString;
-begin
-  FRunning := True;
-
-  while FRunning do begin
-    Message := ReadMessage;
-
-    if Message = '' then
-      continue;
-
-    //FPool.Enqueue(Message);
-    SyncHandleRequest(Message);
-  end;
-end;
-
-function TTopazLSPServer.HandleRequest(const AData: TJSONObject): UnicodeString;
-var
-  Request: TJSONObject absolute AData;
   Response: TJSONObject;
-  Method: TJSONStringType;
 begin
-  Result := '';
-
-  if not Assigned(AData) then
-    exit;
-
   Response := TJSONObject.Create;
   try
-    Method := Request.Get('method', '');
-
-    try
-      case Method of
-        'initialize':
-          HandleInitialize(Request, Response);
-        'shutdown':
-          HandleShutdown(Request, Response);
-        'exit': begin
-          FRunning := False;
-          exit;
-        end;
-        'textDocument/didOpen':
-          HandleTextDocumentDidOpen(Request, Response);
-        'textDocument/didChange':
-          HandleTextDocumentDidChange(Request, Response);
-        'textDocument/completion':
-          HandleTextDocumentCompletion(Request, Response);
-        'textDocument/definition':
-          HandleTextDocumentDefinition(Request, Response);
-        'textDocument/foldingRange':
-          HandleTextDocumentFoldingRange(Request, Response);
-        'textDocument/semanticTokens/full':
-          HandleTextDocumentSemanticTokensFull(Request, Response);
-        else
-         Response.Add('result');
-      end;
-    except
-      Response.Clear;
-      Response.Add('result');
-    end;
-
     Response.Add('jsonrpc', '2.0');
-    Response.Add('id', Request.Find('id'));
-
+    if AID <> nil then Response.Add('id', AID.Clone)
+    else Response.Add('id', TJSONNull.Create);
+    Response.Add('error', TJSONObject.Create([
+      'code', ACode, 'message', AMessage]));
     Result := UTF8Decode(Response.AsJSON);
   finally
     Response.Free;
   end;
 end;
 
-procedure TTopazLSPServer.SyncHandleRequest(const AData: UnicodeString);
+function PositionOffset(const AText: UnicodeString; APosition: TJSONObject): SizeInt;
 var
-  Data: TJSONObject = nil;
+  Line, Column, I, Start, Stop: SizeInt;
 begin
-  if Trim(AData) = '' then
-    exit;
+  Line := RequireInteger(APosition, 'line');
+  Column := RequireInteger(APosition, 'character');
+  if (Line < 0) or (Column < 0) then
+    raise ETopazLSPRequestError.Create(InvalidParams, 'Negative source position.');
+  Start := 1;
+  for I := 1 to Line do begin
+    while (Start <= Length(AText)) and not (AText[Start] in [#10, #13]) do Inc(Start);
+    if Start > Length(AText) then
+      raise ETopazLSPRequestError.Create(InvalidParams, 'Source line is outside the document.');
+    if (AText[Start] = #13) and (Start < Length(AText)) and
+      (AText[Start + 1] = #10) then Inc(Start);
+    Inc(Start);
+  end;
+  Stop := Start;
+  while (Stop <= Length(AText)) and not (AText[Stop] in [#10, #13]) do Inc(Stop);
+  if Column > Stop - Start then
+    raise ETopazLSPRequestError.Create(InvalidParams, 'Source column is outside the line.');
+  Result := Start + Column;
+  if (Result > Start) and (Result < Stop) and
+    (Ord(AText[Result - 1]) >= $D800) and (Ord(AText[Result - 1]) <= $DBFF) and
+    (Ord(AText[Result]) >= $DC00) and (Ord(AText[Result]) <= $DFFF) then
+    raise ETopazLSPRequestError.Create(InvalidParams, 'Source position splits a surrogate pair.');
+end;
 
-  Data := TJSONObject(GetJSON(UTF8Encode(AData)));
+{ ETopazLSPRequestError }
+
+constructor ETopazLSPRequestError.Create(ACode: Integer; const AMessage: String);
+begin
+  inherited Create(AMessage);
+  FCode := ACode;
+end;
+
+{ TTopazLSPServer }
+
+constructor TTopazLSPServer.Create;
+var
+  InputStream, OutputStream: THandleStream;
+begin
+  {$ifdef Windows}
+  InputStream := THandleStream.Create(GetStdHandle(STD_INPUT_HANDLE));
+  OutputStream := THandleStream.Create(GetStdHandle(STD_OUTPUT_HANDLE));
+  {$else}
+  InputStream := THandleStream.Create(StdInputHandle);
+  OutputStream := THandleStream.Create(StdOutputHandle);
+  {$endif}
+  Create(InputStream, OutputStream, True);
+end;
+
+constructor TTopazLSPServer.Create(AInput, AOutput: TStream; AOwnsStreams: Boolean);
+begin
+  inherited Create;
+  FConnection := TTopazLSPConnection.Create(AInput, AOutput, AOwnsStreams);
+  InitializeStructure;
+end;
+
+constructor TTopazLSPServer.Create(AConnection: TTopazLSPRpcConnection);
+begin
+  inherited Create;
+  if (AConnection = nil) or AConnection.Closed then
+    raise ETopazLSPProtocolError.Create('An open LSP connection is required.');
+  FRpc := AConnection;
+  FRpc.AddReference;
+  InitializeStructure;
+end;
+
+procedure TTopazLSPServer.InitializeStructure;
+begin
+  FState := lsCreated;
+  FExitCode := 1;
+  FDocuments := TStringList.Create;
+  FDocuments.CaseSensitive := True;
+  FDocuments.Sorted := True;
+  FProjectStructure := TTopazASTProject.Create;
+end;
+
+destructor TTopazLSPServer.Destroy;
+var
+  I: SizeInt;
+begin
+  if FDocuments <> nil then
+    for I := 0 to FDocuments.Count - 1 do FDocuments.Objects[I].Free;
+  FDocuments.Free;
+  FProjectStructure.Free;
+  FConnection.Free;
+  if FRpc <> nil then FRpc.ReleaseReference;
+  inherited Destroy;
+end;
+
+procedure TTopazLSPServer.LogError(const AMessage: String);
+begin
+  WriteLn(StdErr, 'Topaz LSP: ', AMessage);
+end;
+
+function TTopazLSPServer.FindDocument(const AURI: UnicodeString): TTopazLSPDocument;
+var
+  I: SizeInt;
+begin
+  I := FDocuments.IndexOf(UTF8Encode(AURI));
+  if I < 0 then
+    raise ETopazLSPRequestError.Create(InvalidParams, 'Document is not open.');
+  Result := TTopazLSPDocument(FDocuments.Objects[I]);
+end;
+
+procedure TTopazLSPServer.Initialize(const ARequest, AResponse: TJSONObject);
+var
+  Capabilities: TJSONObject;
+begin
+  Params(ARequest);
+  if FState <> lsCreated then
+    raise ETopazLSPRequestError.Create(InvalidRequest, 'Server was already initialized.');
+  Capabilities := TJSONObject.Create([
+    'positionEncoding', 'utf-16',
+    'textDocumentSync', TJSONObject.Create([
+      'openClose', True, 'change', 2]),
+    'diagnosticProvider', TJSONObject.Create([
+      'interFileDependencies', False, 'workspaceDiagnostics', False]),
+    'semanticTokensProvider', TJSONObject.Create([
+      'legend', TJSONObject.Create([
+        'tokenTypes', TJSONArray.Create([
+          'keyword', 'variable', 'operator', 'type', 'comment', 'number', 'string']),
+        'tokenModifiers', TJSONArray.Create]),
+      'full', True])]);
+  AResponse.Add('result', TJSONObject.Create([
+    'capabilities', Capabilities,
+    'serverInfo', TJSONObject.Create(['name', 'Topaz', 'version', '2026.1'])]));
+  FState := lsInitializing;
+end;
+
+procedure TTopazLSPServer.DidOpen(const ARequest: TJSONObject);
+var
+  P: TJSONObject;
+  Doc: TTopazLSPDocument;
+  URI, Content: UnicodeString;
+  Version: Integer;
+begin
+  P := DocumentParams(ARequest);
+  URI := RequireString(P, 'uri');
+  RequireString(P, 'languageId');
+  Content := RequireString(P, 'text');
+  Version := RequireInteger(P, 'version');
+  if (URI = '') or (FDocuments.IndexOf(UTF8Encode(URI)) >= 0) then
+    raise ETopazLSPRequestError.Create(InvalidParams, 'Document URI is empty or already open.');
+  if FProjectStructure.Modules.FindModule(URIToPath(URI)) <> nil then
+    raise ETopazLSPRequestError.Create(InvalidParams, 'Document path is already open under another URI.');
+  Doc := TTopazLSPDocument.Create;
   try
-    if not Assigned(Data) then
-      exit;
+    Doc.URI := URI;
+    Doc.Content := Content;
+    Doc.Version := Version;
+    Inc(FDocumentGeneration);
+    Doc.Generation := FDocumentGeneration;
+    FProjectStructure.LoadModule(URIToPath(URI), Content);
+    Doc.Module := FProjectStructure.Modules.FindModule(URIToPath(URI));
+    FDocuments.AddObject(UTF8Encode(URI), Doc);
+  except
+    Doc.Free;
+    raise;
+  end;
+end;
 
-    SendMessage(HandleRequest(Data));
+procedure TTopazLSPServer.DidChange(const ARequest: TJSONObject);
+var
+  P, Change, RangeObject: TJSONObject;
+  Changes: TJSONData;
+  Doc: TTopazLSPDocument;
+  Text, Replacement: UnicodeString;
+  I, StartOffset, EndOffset: SizeInt;
+  Version: Integer;
+begin
+  P := DocumentParams(ARequest);
+  Doc := FindDocument(RequireString(P, 'uri'));
+  Version := RequireInteger(P, 'version');
+  if Version <= Doc.Version then
+    raise ETopazLSPRequestError.Create(InvalidParams, 'Document version must increase.');
+  Changes := Params(ARequest).Find('contentChanges');
+  if (Changes = nil) or (Changes.JSONType <> jtArray) or (Changes.Count = 0) then
+    raise ETopazLSPRequestError.Create(InvalidParams, 'contentChanges must be a nonempty array.');
+  Text := Doc.Content;
+  for I := 0 to Changes.Count - 1 do begin
+    Change := RequireObject(Changes.Items[I], 'content change');
+    Replacement := RequireString(Change, 'text');
+    if Change.Find('range') = nil then Text := Replacement
+    else begin
+      RangeObject := RequireObject(Change.Find('range'), 'range');
+      StartOffset := PositionOffset(Text, RequireObject(RangeObject.Find('start'), 'range.start'));
+      EndOffset := PositionOffset(Text, RequireObject(RangeObject.Find('end'), 'range.end'));
+      if EndOffset < StartOffset then
+        raise ETopazLSPRequestError.Create(InvalidParams, 'Source range is reversed.');
+      Delete(Text, StartOffset, EndOffset - StartOffset);
+      Insert(Replacement, Text, StartOffset);
+    end;
+  end;
+  Doc.Module.Update(Text);
+  Doc.Content := Text;
+  Doc.Version := Version;
+end;
+
+procedure TTopazLSPServer.DidClose(const ARequest: TJSONObject);
+var
+  Doc: TTopazLSPDocument;
+  I: SizeInt;
+begin
+  Doc := FindDocument(RequireString(DocumentParams(ARequest), 'uri'));
+  I := FDocuments.IndexOf(UTF8Encode(Doc.URI));
+  FProjectStructure.RemoveModule(URIToPath(Doc.URI));
+  FDocuments.Delete(I);
+  Doc.Free;
+end;
+
+procedure TTopazLSPServer.SemanticTokens(const ARequest, AResponse: TJSONObject);
+var
+  Doc: TTopazLSPDocument;
+  Tokens: TTopazASTTokenArray;
+  Token: TTopazASTToken;
+  Data: TJSONArray;
+  I, J, Start, Line, Column, PreviousLine, PreviousColumn, PreviousEnd, TokenType: SizeInt;
+  PartLength, DeltaColumn: SizeInt;
+begin
+  Doc := FindDocument(RequireString(DocumentParams(ARequest), 'uri'));
+  Tokens := Doc.Module.TokenSnapshot;
+  Data := TJSONArray.Create;
+  try
+    PreviousLine := 0;
+    PreviousColumn := 0;
+    PreviousEnd := 0;
+    for I := 0 to High(Tokens) do begin
+      Token := Tokens[I];
+      case Token.Typ of
+        ttKeyword, ttConst: TokenType := 0;
+        ttIdentifier: TokenType := 1;
+        ttOperator, ttSpecial: TokenType := 2;
+        ttType: TokenType := 3;
+        ttComment, ttDocs: TokenType := 4;
+        ttNumber: TokenType := 5;
+        ttString, ttChar: TokenType := 6;
+      else
+        continue;
+      end;
+      Line := Token.Position.Line - 1;
+      Column := Token.Position.Column - 1;
+      Start := 1;
+      J := 1;
+      while J <= Length(Token.SourceText) + 1 do begin
+        if (J > Length(Token.SourceText)) or (Token.SourceText[J] in [#10, #13]) then begin
+          PartLength := J - Start;
+          if (PartLength > 0) and (Line >= 0) and (Column >= 0) then begin
+            if (Line < PreviousLine) or ((Line = PreviousLine) and (Column < PreviousColumn)) then
+              raise ETopazLSPRequestError.Create(InternalError, 'Semantic tokens are not ordered.');
+            if (Line > PreviousLine) or (Column >= PreviousEnd) then begin
+              if Line = PreviousLine then DeltaColumn := Column - PreviousColumn
+              else DeltaColumn := Column;
+              Data.Add(Line - PreviousLine);
+              Data.Add(DeltaColumn);
+              Data.Add(PartLength);
+              Data.Add(TokenType);
+              Data.Add(0);
+              PreviousLine := Line;
+              PreviousColumn := Column;
+              PreviousEnd := Column + PartLength;
+            end;
+          end;
+          Inc(Line);
+          Column := 0;
+          if (J < Length(Token.SourceText)) and (Token.SourceText[J] = #13) and
+            (Token.SourceText[J + 1] = #10) then Inc(J);
+          Start := J + 1;
+        end;
+        Inc(J);
+      end;
+    end;
+    AResponse.Add('result', TJSONObject.Create(['data', Data]));
+    Data := nil;
   finally
-    if Assigned(Data) then
-      Data.Free;
+    Data.Free;
+  end;
+end;
+
+procedure TTopazLSPServer.Diagnostics(const ARequest, AResponse: TJSONObject);
+var
+  Doc: TTopazLSPDocument;
+  Snapshot: TTopazASTDiagnostics;
+  Diagnostic: TTopazASTDiagnostic;
+  Items: TJSONArray;
+  PreviousResult: TJSONData;
+  ResultID: String;
+  I, StartLine, StartColumn, EndLine, EndColumn: SizeInt;
+begin
+  Doc := FindDocument(RequireString(DocumentParams(ARequest), 'uri'));
+  ResultID := IntToStr(Doc.Generation) + ':' + IntToStr(Doc.Version);
+  PreviousResult := Params(ARequest).Find('previousResultId');
+  if PreviousResult <> nil then begin
+    if PreviousResult.JSONType <> jtString then
+      raise ETopazLSPRequestError.Create(InvalidParams, 'previousResultId must be a string.');
+    if PreviousResult.AsString = ResultID then begin
+      AResponse.Add('result', TJSONObject.Create(['kind', 'unchanged', 'resultId', ResultID]));
+      exit;
+    end;
+  end;
+  Snapshot := Doc.Module.DiagnosticSnapshot;
+  Items := TJSONArray.Create;
+  try
+    for I := 0 to High(Snapshot) do begin
+      Diagnostic := Snapshot[I];
+      StartLine := Diagnostic.Range.Start.Line - 1;
+      StartColumn := Diagnostic.Range.Start.Column - 1;
+      EndLine := Diagnostic.Range.Stop.Line - 1;
+      EndColumn := Diagnostic.Range.Stop.Column - 1;
+      if (StartLine < 0) or (StartColumn < 0) or (EndLine < StartLine) or
+        ((EndLine = StartLine) and (EndColumn < StartColumn)) then
+        raise ETopazLSPRequestError.Create(InternalError, 'Invalid diagnostic source range.');
+      Items.Add(TJSONObject.Create([
+        'range', TJSONObject.Create([
+          'start', TJSONObject.Create(['line', StartLine, 'character', StartColumn]),
+          'end', TJSONObject.Create(['line', EndLine, 'character', EndColumn])]),
+        'severity', 1, 'code', Diagnostic.Code, 'source', 'Topaz',
+        'message', UTF8Encode(Diagnostic.Message)]));
+    end;
+    AResponse.Add('result', TJSONObject.Create([
+      'kind', 'full', 'resultId', ResultID, 'items', Items]));
+    Items := nil;
+  finally
+    Items.Free;
+  end;
+end;
+
+function TTopazLSPServer.HandleRequest(const AData: TJSONObject): UnicodeString;
+var
+  ID, Value: TJSONData;
+  Response: TJSONObject;
+  Method: UnicodeString;
+  IsNotification: Boolean;
+begin
+  Result := '';
+  if AData = nil then exit(ErrorResponse(nil, InvalidRequest, 'Request must be an object.'));
+  ID := AData.Find('id');
+  if (ID <> nil) and not ((ID.JSONType = jtString) or
+    ((ID is TJSONNumber) and
+      (TJSONNumber(ID).NumberType in [ntInteger, ntInt64]) and
+      (ID.AsInt64 >= Low(Integer)) and (ID.AsInt64 <= High(Integer)))) then
+    exit(ErrorResponse(nil, InvalidRequest, 'Request ID must be a string or integer.'));
+  IsNotification := ID = nil;
+  Value := AData.Find('jsonrpc');
+  if (Value = nil) or (Value.JSONType <> jtString) or (Value.AsString <> '2.0') then
+    exit(ErrorResponse(ID, InvalidRequest, 'jsonrpc must be 2.0.'));
+  Value := AData.Find('method');
+  if (Value = nil) and ((AData.Find('result') <> nil) or
+    (AData.Find('error') <> nil)) then begin
+    LogError('Unexpected JSON-RPC response; no server request is pending.');
+    exit;
+  end;
+  if (Value = nil) or (Value.JSONType <> jtString) then
+    exit(ErrorResponse(ID, InvalidRequest, 'method must be a string.'));
+  if (AData.Find('result') <> nil) or (AData.Find('error') <> nil) then
+    exit(ErrorResponse(ID, InvalidRequest, 'A request cannot also be a response.'));
+  Method := Value.AsUnicodeString;
+  Response := TJSONObject.Create;
+  try
+    try
+      if Method = 'exit' then begin
+        if not IsNotification then
+          raise ETopazLSPRequestError.Create(InvalidRequest, 'exit must be a notification.');
+        if FState = lsShutdown then FExitCode := 0;
+        FState := lsClosed;
+        exit;
+      end;
+      if Method = 'initialize' then begin
+        if IsNotification then
+          raise ETopazLSPRequestError.Create(InvalidRequest, 'initialize must be a request.');
+        Initialize(AData, Response);
+      end else begin
+        if FState = lsCreated then begin
+          if IsNotification then exit;
+          raise ETopazLSPRequestError.Create(ServerNotInitialized, 'Server is not initialized.');
+        end;
+        if (FState = lsShutdown) or (FState = lsClosed) then
+          raise ETopazLSPRequestError.Create(InvalidRequest, 'Server has shut down.');
+        if Method = 'initialized' then begin
+          if not IsNotification or (FState <> lsInitializing) then
+            raise ETopazLSPRequestError.Create(InvalidRequest, 'Unexpected initialized message.');
+          Params(AData);
+          FState := lsRunning;
+        end else if Method = 'shutdown' then begin
+          if IsNotification then
+            raise ETopazLSPRequestError.Create(InvalidRequest, 'shutdown must be a request.');
+          FState := lsShutdown;
+          Response.Add('result', TJSONNull.Create);
+        end else if FState <> lsRunning then
+          raise ETopazLSPRequestError.Create(InvalidRequest, 'initialized notification is required.')
+        else if (Method = 'textDocument/didOpen') or (Method = 'textDocument/didChange') or
+          (Method = 'textDocument/didClose') then begin
+          if not IsNotification then
+            raise ETopazLSPRequestError.Create(InvalidRequest, 'Document synchronization must be a notification.');
+          if Method = 'textDocument/didOpen' then DidOpen(AData)
+          else if Method = 'textDocument/didChange' then DidChange(AData)
+          else DidClose(AData);
+        end else if Method = 'textDocument/semanticTokens/full' then begin
+          if IsNotification then
+            raise ETopazLSPRequestError.Create(InvalidRequest, 'semanticTokens/full must be a request.');
+          SemanticTokens(AData, Response);
+        end else if Method = 'textDocument/diagnostic' then begin
+          if IsNotification then
+            raise ETopazLSPRequestError.Create(InvalidRequest, 'textDocument/diagnostic must be a request.');
+          Diagnostics(AData, Response);
+        end else if IsNotification then
+          exit
+        else
+          raise ETopazLSPRequestError.Create(MethodNotFound, 'Unsupported method: ' + UTF8Encode(Method));
+      end;
+      if IsNotification then exit;
+      Response.Add('jsonrpc', '2.0');
+      Response.Add('id', ID.Clone);
+      Result := UTF8Decode(Response.AsJSON);
+    except
+      on E: ETopazLSPRequestError do begin
+        if IsNotification then LogError(E.Message)
+        else Result := ErrorResponse(ID, E.Code, E.Message);
+      end;
+      on E: Exception do begin
+        LogError(E.ClassName + ': ' + E.Message);
+        if not IsNotification then
+          Result := ErrorResponse(ID, InternalError, 'Internal server error.');
+      end;
+    end;
+  finally
+    Response.Free;
+  end;
+end;
+
+function TTopazLSPServer.ProcessMessage(const AData: UnicodeString): UnicodeString;
+var
+  Data: TJSONData;
+begin
+  Data := nil;
+  try
+    try
+      Data := GetJSON(UTF8Encode(AData));
+    except
+      on E: EJSONParser do
+        exit(ErrorResponse(nil, ParseError, 'Invalid JSON: ' + E.Message));
+    end;
+    if (Data = nil) or (Data.JSONType <> jtObject) then
+      exit(ErrorResponse(nil, InvalidRequest, 'LSP message must be an object; batches are not supported.'));
+    Result := HandleRequest(TJSONObject(Data));
+  finally
+    Data.Free;
+  end;
+end;
+
+procedure TTopazLSPServer.Run;
+var
+  Message, Response: UnicodeString;
+begin
+  try
+    if FRpc <> nil then begin
+      FRpc.AttachHandler(@ProcessMessage);
+      try
+        while (FState <> lsClosed) and FRpc.Pump do ;
+      finally
+        FRpc.DetachHandler;
+        FRpc.Close;
+      end;
+    end else
+      while FState <> lsClosed do begin
+        if not FConnection.ReadMessage(Message) then break;
+        Response := ProcessMessage(Message);
+        if Response <> '' then FConnection.SendMessage(Response);
+      end;
+  finally
+    FState := lsClosed;
   end;
 end;
 
 end.
-

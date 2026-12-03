@@ -104,7 +104,8 @@ end;
 
 procedure TTopazX64Emitter.CheckData(const AData: TTopazIRData);
 begin
-  if not (AData.Typ in [dtInt32, dtInt64, dtSingle, dtDouble]) or AData.Ref then
+  if not (AData.Typ in [dtInt32, dtInt64, dtSingle, dtDouble, dtBoolean]) or
+     AData.Ref then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
       TTopazSourcePosition.Empty, secCustom,
       ['Unsupported native value type.']);
@@ -139,6 +140,8 @@ begin
   end;
   if AData.Typ = dtInt32 then
     AddCodeBytes(FOutput, [$48, $63, $C0]);
+  if AData.Typ = dtBoolean then
+    AddCodeBytes(FOutput, [$48, $85, $C0, $0F, $95, $C0, $48, $0F, $B6, $C0]);
 end;
 
 procedure TTopazX64Emitter.StoreRAX(const AData: TTopazIRData);
@@ -149,6 +152,8 @@ begin
       TTopazSourcePosition.Empty, secCustom, ['Expected a native integer.']);
   if AData.Typ = dtInt32 then
     AddCodeBytes(FOutput, [$48, $63, $C0]);
+  if AData.Typ = dtBoolean then
+    AddCodeBytes(FOutput, [$48, $85, $C0, $0F, $95, $C0, $48, $0F, $B6, $C0]);
   AddCodeBytes(FOutput, [$48, $89, $85]);
   Emit32(FOutput, UInt32(SlotDisplacement(AData)));
 end;
@@ -235,6 +240,78 @@ var
     StoreDouble(Instruction.Dest);
   end;
 
+  procedure EmitCallHelper(AAddress: Pointer; AFloatArgs: Boolean);
+  begin
+    if AFloatArgs then begin
+      LoadDouble(Instruction.Src2);
+      AddCodeBytes(FOutput, [$66, $0F, $28, $C8]);
+      LoadDouble(Instruction.Src1);
+    end else begin
+      LoadRAX(Instruction.Src1);
+      {$ifdef Windows}
+      AddCodeBytes(FOutput, [$48, $89, $C1]);
+      LoadRAX(Instruction.Src2);
+      AddCodeBytes(FOutput, [$48, $89, $C2]);
+      {$else}
+      AddCodeBytes(FOutput, [$48, $89, $C7]);
+      LoadRAX(Instruction.Src2);
+      AddCodeBytes(FOutput, [$48, $89, $C6]);
+      {$endif}
+    end;
+    AddCodeBytes(FOutput, [$48, $B8]);
+    Emit64(FOutput, UInt64(PtrUInt(AAddress)));
+    AddCodeBytes(FOutput, [$FF, $D0]);
+    if AFloatArgs then
+      StoreDouble(Instruction.Dest)
+    else
+      StoreRAX(Instruction.Dest);
+  end;
+
+  procedure EmitComparison;
+  var
+    IsFloat: Boolean;
+  begin
+    IsFloat := Instruction.Src1.Typ in [dtSingle, dtDouble];
+    if IsFloat then begin
+      LoadDouble(Instruction.Src1);
+      AddCodeBytes(FOutput, [$66, $0F, $28, $C8]);
+      LoadDouble(Instruction.Src2);
+      AddCodeBytes(FOutput, [$66, $0F, $2E, $C8]);
+    end else begin
+      LoadRAX(Instruction.Src1);
+      AddCodeByte(FOutput, $50);
+      LoadRAX(Instruction.Src2);
+      AddCodeBytes(FOutput, [$48, $89, $C1, $58, $48, $39, $C8]);
+    end;
+    if IsFloat then
+      case Instruction.Code of
+        opCmpEqual: AddCodeBytes(FOutput, [$0F, $94, $C0]);
+        opCmpNotEqual: AddCodeBytes(FOutput, [$0F, $95, $C0]);
+        opCmpLess: AddCodeBytes(FOutput, [$0F, $92, $C0]);
+        opCmpLessEqual: AddCodeBytes(FOutput, [$0F, $96, $C0]);
+        opCmpGreater: AddCodeBytes(FOutput, [$0F, $97, $C0]);
+        opCmpGreaterEqual: AddCodeBytes(FOutput, [$0F, $93, $C0]);
+      end
+    else
+      case Instruction.Code of
+        opCmpEqual: AddCodeBytes(FOutput, [$0F, $94, $C0]);
+        opCmpNotEqual: AddCodeBytes(FOutput, [$0F, $95, $C0]);
+        opCmpLess: AddCodeBytes(FOutput, [$0F, $9C, $C0]);
+        opCmpLessEqual: AddCodeBytes(FOutput, [$0F, $9E, $C0]);
+        opCmpGreater: AddCodeBytes(FOutput, [$0F, $9F, $C0]);
+        opCmpGreaterEqual: AddCodeBytes(FOutput, [$0F, $9D, $C0]);
+      end;
+    if IsFloat then
+      case Instruction.Code of
+        opCmpEqual, opCmpLess, opCmpLessEqual:
+          AddCodeBytes(FOutput, [$0F, $9B, $C1, $20, $C8]);
+        opCmpNotEqual:
+          AddCodeBytes(FOutput, [$0F, $9A, $C1, $08, $C8]);
+      end;
+    AddCodeBytes(FOutput, [$48, $0F, $B6, $C0]);
+    StoreRAX(Instruction.Dest);
+  end;
+
 var
   i, RelativeOffset: SizeInt;
 begin
@@ -257,15 +334,70 @@ begin
           StoreRAX(Instruction.Dest);
         end;
       end;
-      opAdd, opSub, opMul, opDiv: begin
-        if Instruction.Dest.Typ in [dtSingle, dtDouble] then
-          FloatBinary
-        else if Instruction.Code <> opDiv then
-          Binary
-        else
-          raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-            TTopazSourcePosition.Empty, secCustom, ['Native integer division is not supported.']);
+      opAdd, opSub, opMul, opDiv, opMod, opPow: begin
+        if Instruction.Dest.Typ in [dtSingle, dtDouble] then begin
+          if Instruction.Code = opMod then
+            EmitCallHelper(@NativeFloatModulo, True)
+          else if Instruction.Code = opPow then
+            EmitCallHelper(@NativeFloatPower, True)
+          else
+            FloatBinary;
+        end else begin
+          if Instruction.Code = opDiv then
+            EmitCallHelper(@NativeIntegerDivide, False)
+          else if Instruction.Code = opMod then
+            EmitCallHelper(@NativeIntegerModulo, False)
+          else if Instruction.Code = opPow then
+            EmitCallHelper(@NativeIntegerPower, False)
+          else begin
+            LoadRAX(Instruction.Src1);
+            AddCodeByte(FOutput, $50);
+            LoadRAX(Instruction.Src2);
+            AddCodeBytes(FOutput, [$48, $89, $C1, $58]);
+            if Instruction.Code = opAdd then
+              AddCodeBytes(FOutput, [$48, $01, $C8])
+            else if Instruction.Code = opSub then
+              AddCodeBytes(FOutput, [$48, $29, $C8])
+            else
+              AddCodeBytes(FOutput, [$48, $0F, $AF, $C1]);
+            StoreRAX(Instruction.Dest);
+          end;
+        end;
       end;
+      opAnd, opOr, opXor: begin
+        LoadRAX(Instruction.Src1);
+        AddCodeByte(FOutput, $50);
+        LoadRAX(Instruction.Src2);
+        AddCodeBytes(FOutput, [$48, $89, $C1, $58]);
+        case Instruction.Code of
+          opAnd: AddCodeBytes(FOutput, [$48, $21, $C8]);
+          opOr: AddCodeBytes(FOutput, [$48, $09, $C8]);
+          opXor: AddCodeBytes(FOutput, [$48, $31, $C8]);
+        end;
+        StoreRAX(Instruction.Dest);
+      end;
+      opShl, opShr: begin
+        if Instruction.Dest.Typ = dtInt32 then begin
+          if Instruction.Code = opShl then
+            EmitCallHelper(@NativeShiftLeft32, False)
+          else
+            EmitCallHelper(@NativeShiftRight32, False);
+        end else if Instruction.Code = opShl then
+          EmitCallHelper(@NativeShiftLeft64, False)
+        else
+          EmitCallHelper(@NativeShiftRight64, False);
+      end;
+      opNot: begin
+        LoadRAX(Instruction.Src1);
+        if Instruction.Dest.Typ = dtBoolean then
+          AddCodeBytes(FOutput, [$48, $85, $C0, $0F, $94, $C0, $48, $0F, $B6, $C0])
+        else
+          AddCodeBytes(FOutput, [$48, $F7, $D0]);
+        StoreRAX(Instruction.Dest);
+      end;
+      opCmpEqual, opCmpNotEqual, opCmpLess, opCmpLessEqual,
+      opCmpGreater, opCmpGreaterEqual:
+        EmitComparison;
       opNeg: begin
         if Instruction.Dest.Typ in [dtSingle, dtDouble] then begin
           LoadDouble(Instruction.Src1);
@@ -358,11 +490,12 @@ var
 begin
   FOutput := nil;
   Result := False;
-  if not (AContext.ReturnType in [dtUnused, dtInt32, dtInt64, dtSingle, dtDouble]) then
+  if not (AContext.ReturnType in [dtUnused, dtInt32, dtInt64, dtSingle, dtDouble,
+    dtBoolean]) then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
       TTopazSourcePosition.Empty, secCustom, ['Unsupported native return type.']);
 
-  StackSize := ((INTEGER_REGISTERS + FLOAT_REGISTERS + AContext.StackSize + 1) * 8 + 15) and not 15;
+  StackSize := ((INTEGER_REGISTERS + FLOAT_REGISTERS + AContext.StackSize + 1) * 8 + 32 + 15) and not 15;
 
   AddFuncInit(AContext);
   SetupStack;

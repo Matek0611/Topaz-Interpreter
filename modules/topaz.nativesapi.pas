@@ -1285,6 +1285,8 @@ type
     Result := (v shl n) or (v shr (64 - n));
   end;
 
+  {$push}
+  {$Q-} // SipHash rounds require modulo-2^64 arithmetic.
   procedure SipRound(var v0, v1, v2, v3: UInt64); inline;
   begin
     v0 += v1;
@@ -1301,6 +1303,7 @@ type
     v0 += v3;
     v3 := RotL64(v3, 21) xor v0;
   end;
+  {$pop}
 
   procedure SipCompress2(var v0, v1, v2, v3: UInt64; m: UInt64); inline;
   begin
@@ -1310,7 +1313,7 @@ type
     v0 := v0 xor m;
   end;
 
-  function Get64LE(d: Pointer; x: Byte): UInt64; inline;
+  function Get64LE(d: Pointer; x: SizeUInt): UInt64; inline;
   var
     i: Byte;
     p: PByte;
