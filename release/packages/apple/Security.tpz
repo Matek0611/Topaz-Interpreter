@@ -1,0 +1,16 @@
+module Security;
+
+|if ndef(MACOS)|
+  |error Apple.Security is available only on macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Apple.Security requires a 64-bit target.|
+|end|
+
+|define LIB_APPLE_SECURITY := '/System/Library/Frameworks/Security.framework/Security'|
+
+@External(|value LIB_APPLE_SECURITY|)
+function SecRandomCopyBytes(source: Pointer, count: LongNatural, bytes: Pointer): Integer;
+
+@External(|value LIB_APPLE_SECURITY|)
+function SecCopyErrorMessageString(status: Integer, reserved: Pointer): Pointer;

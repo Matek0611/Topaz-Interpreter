@@ -337,6 +337,8 @@ type
 
     procedure AnalyzeStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
+    function EmitNativeLoop(const AStmt: TTopazStatement;
+      var AState: TTopazXEmitterState): SizeInt;
     procedure AnalyzeExpressionStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     procedure AnalyzePackStatement(const AStmt: TTopazStatement;
@@ -371,6 +373,8 @@ type
       var AState: TTopazXEmitterState);
     procedure AnalyzeAttributeDeclStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
+    procedure EmitRecordMember(AStatement: TTopazStatement; out
+      ACode: TTopazXRuntimeCode; AModuleID: UInt32);
     procedure AnalyzeRecordUnionDeclStatement(const AStmt: TTopazStatement;
       var AState: TTopazXEmitterState);
     function PreImportTypes(const APart: TTopazXUsePartDescriptor; AModuleID: UInt32): Boolean;
@@ -5594,11 +5598,62 @@ procedure TTopazXEmitter.AnalyzeStatement(const AStmt: TTopazStatement; var
   AState: TTopazXEmitterState);
 var
   Proc: TTopazXEmitterStatementAnalysis;
+  LoopPos: SizeInt;
 begin
   Proc := FStatementAnalysisTable[AStmt.Kind];
 
-  if Assigned(Proc) then
-    Proc(AStmt, AState);
+  if not Assigned(Proc) then
+    exit;
+
+  LoopPos := -1;
+  if AStmt.Kind in [skWhile, skForSimple, skForeach] then
+    LoopPos := EmitNativeLoop(AStmt, AState);
+
+  Proc(AStmt, AState);
+
+  if LoopPos >= 0 then
+    AState.Code[LoopPos].Destination := Length(AState.Code) - AState.JumpOffset;
+end;
+
+function TTopazXEmitter.EmitNativeLoop(const AStmt: TTopazStatement;
+  var AState: TTopazXEmitterState): SizeInt;
+{$if defined(CPUX86_64) or defined(CPUAARCH64)}
+var
+  Loop: TTopazNativeLoop;
+  ID: TTopazXEmitterExpressionResult;
+  VirtualCode: TTopazXVirtualCode;
+  I: SizeInt;
+{$endif}
+begin
+  Result := -1;
+  {$if defined(CPUX86_64) or defined(CPUAARCH64)}
+  if (FVM.OptimizationLevel < tlO1) or
+     (GetEnvironmentVariable('TOPAZ_NO_AUTOJIT') <> '') then
+    exit;
+
+  Loop := CreateTopazNativeLoop(FVM, AStmt);
+  if not Assigned(Loop) then
+    exit;
+
+  for I := 0 to High(Loop.Variables) do begin
+    ID := GetVarConstID(Loop.Variables[I].Name, AState);
+    if not (ID.Mode in [rmReference, rmLocal]) then begin
+      Loop.Free;
+      exit;
+    end;
+    Loop.Variables[I].ID := ID.Value;
+    Loop.Variables[I].Mode := ID.Mode;
+  end;
+
+  VirtualCode.Reset;
+  VirtualCode.Instruction := viLoopNative;
+  VirtualCode.Modes[msFirstSource] := rmImmediate;
+  VirtualCode.Modes[msDestination] := rmImmediate;
+  RegisterTopazNativeLoop(FVM, Loop);
+  VirtualCode.Source.Immediate := PtrUInt(Pointer(Loop));
+  AState.AddVirtualCode(VirtualCode);
+  Result := High(AState.Code);
+  {$endif}
 end;
 
 procedure TTopazXEmitter.AnalyzeExpressionStatement(const AStmt: TTopazStatement;
@@ -7126,16 +7181,99 @@ var
     AState.Code[SizePos].Source.Immediate := High(AState.Code) - SizePos;
   end;
 
+  procedure AnalyzeAuto(S: TTopazFuncDeclStatement);
+  var
+    Code: TTopazJITCode = nil;
+    Ptr: Pointer = nil;
+    Listing: UnicodeString;
+  begin
+    {$if defined(CPUX86_64) or defined(CPUAARCH64)}
+    if (FVM.OptimizationLevel < tlO1) or ((FuncProto.Flags <> [fpfGenerator]) and
+       (FuncProto.Flags - [fpfAsync] <> [])) or
+       (GetEnvironmentVariable('TOPAZ_NO_AUTOJIT') <> '') then
+      exit;
+
+    try
+      if not IsAutoCompilable(FVM, S, fpfAsync in FuncProto.Flags) then
+        exit;
+      EmitMachineCode(FVM, Self, AState.ModuleID, S, Code, Listing);
+    except
+      on E: Exception do exit;
+    end;
+
+    if (Length(Code) < 1) or not ExecutableMemoryManager.Add(Code, Ptr) then
+      exit;
+    RegisterTopazNativeCode(FVM, Ptr);
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viFuncAddr;
+    VirtualCode.Modes[msFirstSource] := rmImmediate;
+    VirtualCode.Modes[msSecondSource] := rmImmediate;
+    VirtualCode.Modes[msDestination] := rmImmediate;
+    VirtualCode.Source.Immediate := PtrUInt(Ptr);
+    VirtualCode.Destination := 1;
+    SetLength(ExCodes, Length(ExCodes) + 1);
+    ExCodes[High(ExCodes)] := VirtualCode;
+    VirtualCode.Reset;
+    {$endif}
+  end;
+
+  procedure AnalyzeKernelCPU(S: TTopazFuncDeclStatement; AKeepListing: Boolean);
+  var
+    Code: TTopazJITCode = nil;
+    Ptr: Pointer = nil;
+    Listing: UnicodeString;
+  begin
+    if not IsNativeTopazSupported then
+      exit;
+
+    try
+      EmitMachineCode(FVM, Self, AState.ModuleID, S, Code, Listing);
+    except
+      on E: ETopazSyntaxError do exit;
+      on E: EArgumentException do exit;
+      on E: ERangeError do exit;
+      on E: EConvertError do exit;
+      on E: EDivByZero do exit;
+      on E: EInvalidOperation do exit;
+    end;
+
+    if (Length(Code) < 1) or not ExecutableMemoryManager.Add(Code, Ptr) then
+      exit;
+    RegisterTopazNativeCode(FVM, Ptr);
+
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viFuncAddr;
+    VirtualCode.Modes[msFirstSource] := rmImmediate;
+    VirtualCode.Modes[msSecondSource] := rmImmediate;
+    VirtualCode.Modes[msDestination] := rmImmediate;
+    VirtualCode.Source.Immediate := PtrUInt(Ptr);
+    VirtualCode.Destination := 0;
+    SetLength(ExCodes, Length(ExCodes) + 1);
+    ExCodes[High(ExCodes)] := VirtualCode;
+    VirtualCode.Reset;
+    if AKeepListing then
+      AddInternalCodeMetadata(Listing);
+  end;
+
   function AnalyzeNative(S: TTopazFuncDeclStatement): Boolean;
   var
     Code: TTopazJITCode = nil;
     Ptr: Pointer = nil;
     FuncName: TTopazSourceString;
     Listing: UnicodeString;
+    ParamIndex: SizeInt;
   begin
     Result := False;
     if not IsNativeTopazSupported or (fpfMethod in FuncProto.Flags) then
       exit;
+
+    for ParamIndex := 0 to High(FuncProto.Params.Properties) do
+      if TTopazObjectKind(FVM.GetTypeKind(
+        FuncProto.Params.Properties[ParamIndex].XType)) = okArray then begin
+        AnalyzeKernelCPU(S, True);
+        exit;
+      end;
 
     try
       EmitMachineCode(FVM, Self, AState.ModuleID, S, Code, Listing);
@@ -7152,6 +7290,7 @@ var
       exit;
     if not ExecutableMemoryManager.Add(Code, Ptr) then
       raise ETopazRuntimeError.Create(recVirtualMemory, [], S.EndPos);
+    RegisterTopazNativeCode(FVM, Ptr);
 
     FuncName := TopazUpperCase(S.Name.Term);
 
@@ -7358,6 +7497,8 @@ begin
     FuncProto.KernelUsesGlobalThreadIndex := KernelUsesGlobalThreadIndex;
     FVM.FunctionPrototype[FuncProto.HashCache]^ := FuncProto;
     AddInternalCodeMetadata(InternalCode);
+    if not KernelUsesGlobalThreadIndex then
+      AnalyzeKernelCPU(S, False);
     AnalyzeFunctionBody;
   end else if fpfExternal in FuncProto.Flags then begin
     VirtualCode.Instruction := viFuncExt;
@@ -7381,8 +7522,10 @@ begin
       AState.Code[FuncDeclPos] := VirtualCode;
       AnalyzeFunctionBody;
     end;
-  end else if not (fpfInternal in FuncProto.Flags) then
+  end else if not (fpfInternal in FuncProto.Flags) then begin
+    AnalyzeAuto(S);
     AnalyzeFunctionBody;
+  end;
 
   for i := Low(ExCodes) to High(ExCodes) do
     AState.AddVirtualCode(ExCodes[i]);
@@ -7757,13 +7900,11 @@ var
   Fields: array of Pointer = nil;
   i, j: SizeInt;
   InitC, FinalC: TTopazVirtualByteCode;
-  VirtualCode: TTopazXVirtualCode;
 begin
   Name := TopazUpperCase(S.Name.Term);
   NameHash := Hash(Name);
   HandleDuplicatedTypes(S, NameHash, AState.ModuleID, Name);
   SetLength(Fields, S.Fields.Count);
-  VirtualCode.Reset;
 
   for i := Low(Fields) to High(Fields) do begin
     Fields[i] := AnalyzeRecordField(S.Fields[i]);
@@ -7776,25 +7917,11 @@ begin
   end;
 
   if Assigned(S.Initializer) then begin
-    Emit(S.Initializer, InitC, AState.ModuleID);
-
-    if not (S.Initializer.Kind in [skSynchronized, skBlock]) then begin
-      VirtualCode.Instruction := viPushSF; // todo: fix - destination
-      Insert(VirtualCode, InitC, 0);
-      VirtualCode.Instruction := viPopSF;
-      Insert(VirtualCode, InitC, Length(InitC));
-    end;
+    EmitRecordMember(S.Initializer, InitC, AState.ModuleID);
   end else InitC := nil;
 
   if Assigned(S.Finalizer) then begin
-    Emit(S.Finalizer, FinalC, AState.ModuleID);
-
-    if not (S.Finalizer.Kind in [skSynchronized, skBlock]) then begin
-      VirtualCode.Instruction := viPushSF;
-      Insert(VirtualCode, FinalC, 0);
-      VirtualCode.Instruction := viPopSF;
-      Insert(VirtualCode, FinalC, Length(FinalC));
-    end;
+    EmitRecordMember(S.Finalizer, FinalC, AState.ModuleID);
   end else FinalC := nil;
 
   FVM.AddRecordType(Name, S.IsUnion, Fields, InitC, FinalC, AState.ModuleID);
@@ -7848,6 +7975,7 @@ begin
       Fresh := TTopazXStaticObject(TTopazXTypeFunctionOverloads(
         FVM.GetGlobalType(TopazInbuiltBasicHashes[okFunctionOverloads])).CreateObject(Func.Overloads));
       Typ.Extensions.Add(NameHash, Fresh);
+      Typ.OwnExtension(Fresh);
     end;
   finally
     if Assigned(Overload) then
@@ -8692,6 +8820,17 @@ begin
             OptimizedCode[J].Source.Immediate :=
               QWord(Positions[TargetEnd] - Positions[BodyStart]);
           end;
+          viLoopNative: begin
+            if OriginalCode[I].Destination >
+              QWord(Length(OriginalCode) - RegionBases[I]) then begin
+              Valid := False;
+              break;
+            end;
+            Target := RegionBases[I] +
+              SizeInt(OriginalCode[I].Destination);
+            OptimizedCode[J].Destination :=
+              UInt32(Positions[Target] - Positions[RegionBases[I]]);
+          end;
           viTryEnter: begin
             if OriginalCode[I].Destination >
               QWord(Length(OriginalCode) - RegionBases[I]) then begin
@@ -8784,6 +8923,27 @@ begin
   OptimizeByteCode(NewState.Code);
 
   FModuleLocalsStacks[AModuleID] := NewState.LocalsStack;
+
+  ACode := NewState.Code;
+end;
+
+procedure TTopazXEmitter.EmitRecordMember(AStatement: TTopazStatement; out
+  ACode: TTopazXRuntimeCode; AModuleID: UInt32);
+var
+  NewState: TTopazXEmitterState;
+  LocalsSnapshot: TTopazXEmitterLocalsStackSnapshot = nil;
+begin
+  ACode := nil;
+
+  NewState.Init(Self);
+  NewState.ModuleID := AModuleID;
+
+  if FModuleLocalsStacks.FindOnly(AModuleID, LocalsSnapshot) then
+    NewState.LocalsStack := LocalsSnapshot;
+
+  NewState.PushStackFrame;
+  AnalyzeStatement(AStatement, NewState);
+  OptimizeByteCode(NewState.Code);
 
   ACode := NewState.Code;
 end;

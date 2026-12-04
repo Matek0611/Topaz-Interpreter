@@ -4,17 +4,35 @@ use Core.DateTime;
 use AppKit.Events(Publish);
 
 var Lines: array of String := [];
+var Threshold: Integer := 0;
+
+function Rank(ALevel: String): Integer;
+  Result := 1;
+  if ALevel = 'debug' then Result := 0;
+  if ALevel = 'warn' then Result := 2;
+  if ALevel = 'error' then Result := 3;
+end;
+
+{** Drops later lines below ALevel: debug (default, keeps all), info, warn or error. }
+function SetLevel(ALevel: String);
+  Threshold := Rank(ALevel);
+end;
 
 function Stamp(): String;
   Result := Core.DateTime.Format(Core.DateTime.Now(), 'hh:nn:ss', 'local');
 end;
 
-{** Appends a line with a level prefix: info, warn or error. }
+{** Appends a line with a level prefix: debug, info, warn or error. }
 function Write(ALevel: String, AText: String);
+  if Rank(ALevel) < Threshold then exit;
   var Line := Stamp() + ' [' + ALevel + '] ' + AText;
   Lines.Add(Line);
   if Lines.Size() > 2000 then Lines.Remove(0);
   Publish('log', Line);
+end;
+
+function Debug(AText: String);
+  Write('debug', AText);
 end;
 
 function Info(AText: String);

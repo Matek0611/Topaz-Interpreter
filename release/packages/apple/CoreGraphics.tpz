@@ -1,0 +1,75 @@
+module CoreGraphics;
+
+|if ndef(MACOS)|
+  |error Apple.CoreGraphics is available only on macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Apple.CoreGraphics requires a 64-bit target.|
+|end|
+
+use Apple.Types(CGContextRef, CGDirectDisplayID, CGRect);
+
+|define LIB_APPLE_COREGRAPHICS := '/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics'|
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGMainDisplayID(): CGDirectDisplayID;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGDisplayPixelsWide(display: Natural): LongNatural;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGDisplayPixelsHigh(display: Natural): LongNatural;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGGetActiveDisplayList(maximum: Natural, displays: Pointer, ref count: Natural): Integer;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGDisplayRotation(display: Natural): Double;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGColorSpaceCreateDeviceRGB(): Pointer;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGColorSpaceRelease(space: Pointer);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGBitmapContextCreate(data: Pointer, width: LongNatural, height: LongNatural,
+  bitsPerComponent: LongNatural, bytesPerRow: LongNatural, space: Pointer, info: Natural): Pointer;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextRelease(context: CGContextRef);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextSetRGBFillColor(context: CGContextRef, red: Double, green: Double,
+  blue: Double, alpha: Double);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextSetRGBStrokeColor(context: CGContextRef, red: Double, green: Double,
+  blue: Double, alpha: Double);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextSetLineWidth(context: CGContextRef, width: Double);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextMoveToPoint(context: CGContextRef, x: Double, y: Double);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextAddLineToPoint(context: CGContextRef, x: Double, y: Double);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextFillRect(context: CGContextRef, rect: CGRect);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextStrokeRect(context: CGContextRef, rect: CGRect);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextStrokePath(context: CGContextRef);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextFillPath(context: CGContextRef);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGBitmapContextCreateImage(context: CGContextRef): Pointer;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGImageRelease(image: Pointer);

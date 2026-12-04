@@ -1,0 +1,100 @@
+module Types;
+
+|if def(WINDOWS)|
+  |error Unix.Types is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Types requires a 64-bit target.|
+|end|
+
+type of
+  pid_t = Integer;
+  uid_t = Natural;
+  gid_t = Natural;
+  mode_t = Natural;
+  off_t = LongInteger;
+  socklen_t = Natural;
+  ssize_t = LongInteger;
+  size_t = LongNatural;
+  useconds_t = Natural;
+  suseconds_t = LongInteger;
+  pthread_t = LongNatural;
+  dev_t = LongNatural;
+  ino_t = LongNatural;
+  blksize_t = LongInteger;
+  blkcnt_t = LongInteger;
+  time_t = LongInteger;
+  clockid_t = Integer;
+  nfds_t = LongNatural;
+  rlim_t = LongNatural;
+  sa_family_t = SmallNatural;
+  in_port_t = SmallNatural;
+  in_addr_t = Natural;
+  DIR_PTR = Pointer;
+end;
+
+type timespec = record(
+  tv_sec: time_t;
+  tv_nsec: LongInteger;
+);
+
+type timeval = record(
+  tv_sec: time_t;
+  tv_usec: suseconds_t;
+);
+
+type pollfd = record(
+  fd: Integer;
+  (events, revents): SmallInteger;
+);
+
+type iovec = record(
+  iov_base: Pointer;
+  iov_len: size_t;
+);
+
+type rlimit = record(
+  (rlim_cur, rlim_max): rlim_t;
+);
+
+|if def(LINUX)|
+
+type sockaddr = record(
+  sa_family: sa_family_t;
+  sa_data: TinyNatural[14];
+);
+
+type sockaddr_in = record(
+  sin_family: sa_family_t;
+  sin_port: in_port_t;
+  sin_addr: in_addr_t;
+  sin_zero: TinyNatural[8];
+);
+
+type addrinfo = record(
+  (ai_flags, ai_family, ai_socktype, ai_protocol): Integer;
+  ai_addrlen: socklen_t;
+  (ai_addr, ai_canonname, ai_next): Pointer;
+);
+
+|else|
+
+type sockaddr = record(
+  (sa_len, sa_family): TinyNatural;
+  sa_data: TinyNatural[14];
+);
+
+type sockaddr_in = record(
+  (sin_len, sin_family): TinyNatural;
+  sin_port: in_port_t;
+  sin_addr: in_addr_t;
+  sin_zero: TinyNatural[8];
+);
+
+type addrinfo = record(
+  (ai_flags, ai_family, ai_socktype, ai_protocol): Integer;
+  ai_addrlen: socklen_t;
+  (ai_canonname, ai_addr, ai_next): Pointer;
+);
+
+|end|

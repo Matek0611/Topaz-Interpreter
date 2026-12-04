@@ -1,0 +1,73 @@
+module Advapi32;
+
+|if ndef(WINDOWS)|
+  |error Windows.Advapi32 is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Advapi32 requires a 64-bit target.|
+|end|
+
+use StdC.Memory(FromAddress);
+use Windows.Types(BOOL, DWORD, HKEY, LSTATUS);
+
+|define LIB_WINDOWS_ADVAPI32 := 'advapi32.dll'|
+
+const KEY_READ := Natural(131097);
+const KEY_WRITE := Natural(131078);
+const REG_SZ := Natural(1);
+const REG_EXPAND_SZ := Natural(2);
+const REG_BINARY := Natural(3);
+const REG_DWORD := Natural(4);
+const REG_QWORD := Natural(11);
+const RRF_RT_REG_SZ := Natural(2);
+const RRF_RT_REG_DWORD := Natural(16);
+
+{** Predefined registry roots; HKEY is a pointer, so they are functions. }
+function HKEY_CLASSES_ROOT(): Pointer;
+  Result := FromAddress(LongNatural(2147483648));
+end;
+
+function HKEY_CURRENT_USER(): Pointer;
+  Result := FromAddress(LongNatural(2147483649));
+end;
+
+function HKEY_LOCAL_MACHINE(): Pointer;
+  Result := FromAddress(LongNatural(2147483650));
+end;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function GetUserNameW(buffer: CWideString, ref size: Natural): BOOL;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegOpenKeyExW(key: HKEY, subKey: CWideString, options: DWORD, access: DWORD,
+  result_: Pointer): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegCreateKeyExW(key: HKEY, subKey: CWideString, reserved: DWORD,
+  className: Pointer, options: DWORD, access: DWORD, security: Pointer, result_: Pointer,
+  disposition: Pointer): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegCloseKey(key: HKEY): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegGetValueW(key: HKEY, subKey: CWideString, valueName: CWideString, flags: DWORD,
+  kind: Pointer, data: Pointer, ref size: Natural): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegQueryValueExW(key: HKEY, valueName: CWideString, reserved: Pointer,
+  ref kind: Natural, data: Pointer, ref size: Natural): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegSetValueExW(key: HKEY, valueName: CWideString, reserved: DWORD, kind: DWORD,
+  data: Pointer, size: DWORD): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegDeleteValueW(key: HKEY, valueName: CWideString): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegDeleteKeyW(key: HKEY, subKey: CWideString): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegEnumKeyExW(key: HKEY, index: DWORD, keyName: CWideString, ref length: Natural,
+  reserved: Pointer, className: Pointer, classLength: Pointer, lastWrite: Pointer): LSTATUS;

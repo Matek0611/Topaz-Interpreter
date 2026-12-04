@@ -41,6 +41,25 @@ function InvokeStoredVoidCallback();
 @External('testdll\testdllfuncs')
 function InvokeVoidCallbackOnThread(callback: Pointer): Integer;
 
+@External('testdll\testdllfuncs')
+function SetNaturalValue(ref value: Natural);
+
+@External('testdll\testdllfuncs')
+function UpdateIntegerReferences(ref first: Integer, ref second: Integer);
+
+var RefNatural: Natural := 0;
+var SharedNatural := RefNatural;
+SetNaturalValue(ref RefNatural);
+AssertTrue((RefNatural = 123456789) and (SharedNatural = 0),
+  'External ref writes update only the referenced variable.');
+var FirstRef: Integer := 0;
+var SecondRef: Integer := 10;
+UpdateIntegerReferences(ref FirstRef, ref SecondRef);
+AssertTrue((FirstRef = 37) and (SecondRef = 15),
+  'External ref parameters preserve distinct variables.');
+UpdateIntegerReferences(ref FirstRef, ref FirstRef);
+AssertTrue(FirstRef = 42, 'Repeated external refs to one variable share an address.');
+
 var voidCallCount := 0;
 AssertTrue(SingleIdentity(-12.25) = -12.25,
   'External Single arguments and return values must follow the platform ABI.');

@@ -1,0 +1,64 @@
+module Dirent;
+
+|if def(WINDOWS)|
+  |error Unix.Dirent is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Dirent requires a 64-bit target.|
+|end|
+
+use Unix.Types(DIR_PTR);
+
+use Unix.Types(DIR_PTR);
+use StdC.Memory(Offset);
+use StdC.Text(FromPointer);
+
+|if def(LINUX)|
+  |define LIB_UNIX_DIRENT := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_DIRENT := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+{** The C struct dirent. d_name is a zero-terminated UTF-8 byte array. }
+|if def(MACOS)|
+type dirent = record(
+  (d_ino, d_seekoff): LongNatural;
+  (d_reclen, d_namlen): SmallNatural;
+  d_type: TinyNatural;
+  d_name: TinyNatural[1024];
+);
+
+const D_NAME_OFFSET := 21;
+|else|
+type dirent = record(
+  d_ino: LongNatural;
+  d_off: LongInteger;
+  d_reclen: SmallNatural;
+  d_type: TinyNatural;
+  d_name: TinyNatural[256];
+);
+
+const D_NAME_OFFSET := 19;
+|end|
+
+@External(|value LIB_UNIX_DIRENT|)
+function opendir(path: CString): DIR_PTR;
+
+|if def(MACOS) and TARGET_CPU = 'x86_64'|
+@External(|value LIB_UNIX_DIRENT|, Name := 'readdir$INODE64')
+function readdir(directory: Pointer): Pointer;
+|else|
+@External(|value LIB_UNIX_DIRENT|)
+function readdir(directory: Pointer): Pointer;
+|end|
+
+@External(|value LIB_UNIX_DIRENT|)
+function closedir(directory: Pointer): Integer;
+
+@External(|value LIB_UNIX_DIRENT|)
+function rewinddir(directory: Pointer);
+
+{** The file name of an entry returned by readdir. }
+function EntryName(Entry: Pointer): String;
+  Result := FromPointer(Offset(Entry, D_NAME_OFFSET));
+end;

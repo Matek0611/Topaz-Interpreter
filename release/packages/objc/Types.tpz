@@ -1,0 +1,38 @@
+module Types;
+
+|if ndef(MACOS)|
+  |error ObjC.Types is available only on macOS.|
+|end|
+|if ndef(CPU64)|
+  |error ObjC.Types requires a 64-bit target.|
+|end|
+
+type of
+  id = Pointer;
+  Class = Pointer;
+  SEL = Pointer;
+  IMP = Pointer;
+  Ivar = Pointer;
+  Protocol = Pointer;
+  ObjCBool = Boolean;
+  NSInteger = LongInteger;
+  NSUInteger = LongNatural;
+  NSTimeInterval = Double;
+end;
+
+type NSRange = record(
+  (location, length_): NSUInteger;
+);
+
+type NSPoint = record(
+  (x, y): Double;
+);
+
+type NSSize = record(
+  (width, height): Double;
+);
+
+type NSRect = record(
+  origin: NSPoint;
+  size: NSSize;
+);

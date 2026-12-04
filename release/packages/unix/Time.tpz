@@ -1,0 +1,47 @@
+module Time;
+
+|if def(WINDOWS)|
+  |error Unix.Time is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Time requires a 64-bit target.|
+|end|
+
+use Unix.Types(clockid_t, iovec, rlimit, ssize_t, timespec, timeval);
+
+|if def(LINUX)|
+  |define LIB_UNIX_TIME := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_TIME := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const CLOCK_REALTIME := 0;
+|if def(LINUX)|
+const CLOCK_MONOTONIC := 1;
+|else|
+const CLOCK_MONOTONIC := 6;
+|end|
+
+@External(|value LIB_UNIX_TIME|)
+function clock_gettime(clockId: clockid_t, ref value_: timespec): Integer;
+
+@External(|value LIB_UNIX_TIME|)
+function clock_getres(clockId: clockid_t, ref value_: timespec): Integer;
+
+@External(|value LIB_UNIX_TIME|)
+function nanosleep(ref request: timespec, ref remaining: timespec): Integer;
+
+@External(|value LIB_UNIX_TIME|)
+function gettimeofday(ref value_: timeval, zone: Pointer): Integer;
+
+@External(|value LIB_UNIX_TIME|)
+function getrlimit(resource: Integer, ref limits: rlimit): Integer;
+
+@External(|value LIB_UNIX_TIME|)
+function setrlimit(resource: Integer, ref limits: rlimit): Integer;
+
+@External(|value LIB_UNIX_TIME|)
+function readv(fd: Integer, ref vector: iovec, count: Integer): ssize_t;
+
+@External(|value LIB_UNIX_TIME|)
+function writev(fd: Integer, ref vector: iovec, count: Integer): ssize_t;

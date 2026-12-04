@@ -1,0 +1,12 @@
+package ObjC;
+  version := '1.0.0';
+  compatibility >= '2026.1';
+
+  authors := 'Matek0611';
+  description := 'Topaz ObjC bindings';
+  readme := 'README.md';
+  category := 'System';
+  keywords := 'objc';
+
+  contains := '.';
+end.

@@ -1,0 +1,69 @@
+module Types;
+
+|if ndef(MACOS)|
+  |error Apple.Types is available only on macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Apple.Types requires a 64-bit target.|
+|end|
+
+type of
+  CFTypeRef = Pointer;
+  CFAllocatorRef = Pointer;
+  CFStringRef = Pointer;
+  CFNumberRef = Pointer;
+  CFDataRef = Pointer;
+  CFArrayRef = Pointer;
+  CFMutableArrayRef = Pointer;
+  CFDictionaryRef = Pointer;
+  CFMutableDictionaryRef = Pointer;
+  CFUUIDRef = Pointer;
+  CFBundleRef = Pointer;
+  CFRunLoopRef = Pointer;
+  CFURLRef = Pointer;
+  CFIndex = LongInteger;
+  CFTypeID = LongNatural;
+  CFHashCode = LongNatural;
+  CFOptionFlags = LongNatural;
+  CFStringEncoding = Natural;
+  CFTimeInterval = Double;
+  CFAbsoluteTime = Double;
+  CGFloat = Double;
+  CGDirectDisplayID = Natural;
+  CGError = Integer;
+  CGContextRef = Pointer;
+  CGColorSpaceRef = Pointer;
+  CGImageRef = Pointer;
+  dispatch_queue_t = Pointer;
+  dispatch_group_t = Pointer;
+  dispatch_semaphore_t = Pointer;
+  dispatch_time_t = LongNatural;
+  dispatch_function_t = Pointer;
+  OSStatus = Integer;
+  kern_return_t = Integer;
+end;
+
+type CFRange = record(
+  (location, length_): CFIndex;
+);
+
+type CGPoint = record(
+  (x, y): CGFloat;
+);
+
+type CGSize = record(
+  (width, height): CGFloat;
+);
+
+type CGRect = record(
+  origin: CGPoint;
+  size: CGSize;
+);
+
+type CGAffineTransform = record(
+  (a, b, c, d, tx, ty): CGFloat;
+);
+
+type mach_timebase_info_data_t = record(
+  (numer, denom): Natural;
+);

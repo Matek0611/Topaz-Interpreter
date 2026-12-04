@@ -1,0 +1,36 @@
+module Dlfcn;
+
+|if def(WINDOWS)|
+  |error Unix.Dlfcn is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Dlfcn requires a 64-bit target.|
+|end|
+
+|if def(LINUX)|
+  |define LIB_UNIX_DLFCN := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_DLFCN := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const RTLD_LAZY := 1;
+const RTLD_NOW := 2;
+|if def(LINUX)|
+const RTLD_GLOBAL := 256;
+const RTLD_LOCAL := 0;
+|else|
+const RTLD_GLOBAL := 8;
+const RTLD_LOCAL := 4;
+|end|
+
+@External(|value LIB_UNIX_DLFCN|)
+function dlopen(path: CString, mode: Integer): Pointer;
+
+@External(|value LIB_UNIX_DLFCN|)
+function dlsym(library: Pointer, symbol: CString): Pointer;
+
+@External(|value LIB_UNIX_DLFCN|)
+function dlclose(library: Pointer): Integer;
+
+@External(|value LIB_UNIX_DLFCN|)
+function dlerror(): Pointer;

@@ -1,0 +1,45 @@
+module Time;
+
+|if ndef(CPU64)|
+  |error StdC.Time requires a 64-bit target.|
+|end|
+
+use StdC.Types(clock_t, size_t, time_t, tm);
+
+|if def(WINDOWS)|
+  |define LIB_STDC_TIME := 'msvcrt.dll'|
+|else if def(LINUX)|
+  |define LIB_STDC_TIME := 'libc.so.6'|
+|else|
+  |define LIB_STDC_TIME := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+@External(|value LIB_STDC_TIME|)
+function time(timer: Pointer): time_t;
+
+@External(|value LIB_STDC_TIME|)
+function time(ref timer: LongInteger): time_t;
+
+@External(|value LIB_STDC_TIME|)
+function clock(): clock_t;
+
+@External(|value LIB_STDC_TIME|)
+function difftime(finish: LongInteger, start: LongInteger): Double;
+
+@External(|value LIB_STDC_TIME|)
+function ctime(ref timer: LongInteger): Pointer;
+
+@External(|value LIB_STDC_TIME|)
+function gmtime(ref timer: LongInteger): Pointer;
+
+@External(|value LIB_STDC_TIME|)
+function localtime(ref timer: LongInteger): Pointer;
+
+@External(|value LIB_STDC_TIME|)
+function mktime(ref parts: tm): time_t;
+
+@External(|value LIB_STDC_TIME|)
+function asctime(ref parts: tm): Pointer;
+
+@External(|value LIB_STDC_TIME|)
+function strftime(buffer: Pointer, size: size_t, format: CString, ref parts: tm): size_t;

@@ -1,10 +1,10 @@
 package Windows;
-  version := '1.0.0';
+  version := '1.1.0';
   compatibility >= '2025.1';
 
   authors := 'Matek0611';
   description := 'Topaz Windows API';
-  readme := '';
+  readme := 'README.md';
   category := 'Windows';
   keywords := 'windows', 'win', 'win32', 'win64';
 

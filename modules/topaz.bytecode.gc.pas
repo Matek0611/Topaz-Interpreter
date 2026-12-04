@@ -123,6 +123,7 @@ type
     FAllocationsSinceCollection: SizeInt;
     FUnusedObjects: array of TTopazXManagedObject; // for TTopazXObject only!
     FUnusedObjectsSize: SizeInt;
+    FClearing: Boolean;
 
     function IsObjectSmaller(const A, B: TTopazXManagedObject; const AParams: array of Pointer): Boolean;
 
@@ -148,6 +149,7 @@ type
     procedure Step;
     procedure Collect;
     procedure AutoCollect;
+    procedure ListObjects(out AObjects: TTopazXManagedObjectArray);
     procedure Clear;
 
     procedure Track(AObject: TTopazXManagedObject);
@@ -166,6 +168,7 @@ type
     procedure ClearLiterals;
 
     property Root: TTopazXManagedObject read FRoot;
+    property Clearing: Boolean read FClearing;
   end;
 
 const
@@ -501,6 +504,8 @@ begin
 
   repeat
     GC := FCollector;
+    if not Assigned(GC) and AChild.IsLiteral then
+      break;
     if AChild.FCollector <> GC then
       AChild.Collector := GC;
 
@@ -950,11 +955,35 @@ begin
   ClearLiterals;
 end;
 
+procedure TTopazXGarbageCollector.ListObjects(
+  out AObjects: TTopazXManagedObjectArray);
+var
+  Current: TTopazXManagedObject;
+  Count: SizeInt;
+begin
+  AObjects := nil;
+  FCS.Enter;
+  try
+    SetLength(AObjects, FObjectCount);
+    Count := 0;
+    Current := FObjects;
+    while Assigned(Current) and (Count < Length(AObjects)) do begin
+      AObjects[Count] := Current;
+      Inc(Count);
+      Current := Current.FNextObject;
+    end;
+    SetLength(AObjects, Count);
+  finally
+    FCS.Leave;
+  end;
+end;
+
 destructor TTopazXGarbageCollector.Destroy;
 begin
   ClearUnusedObjects;
   FUnusedObjectsSize := -1;
   Collect;
+  FClearing := True;
   Clear;
   ClearLiterals;
 

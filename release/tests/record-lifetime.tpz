@@ -24,3 +24,27 @@ except of ERuntimeException:
 end;
 AssertTrue(caught = 1, 'Expected exception should be caught.');
 PrintLine('record cleanup ok');
+
+var Offset := 100;
+var Destroyed := 0;
+
+type Tracked = record(
+  id: Integer;
+  constructor: self.id := Offset;
+  destructor: begin
+    Destroyed += 1;
+    PrintLine('destroyed ', self.id - Offset, ' ', Destroyed);
+  end;
+);
+
+var First: Tracked;
+var Second: Tracked;
+AssertTrue((First.id = 100) and (Second.id = 100), 'Constructors read globals.');
+First.id := 101;
+Second.id := 102;
+var Before := Destroyed;
+var Listed := [Tracked()];
+AssertTrue((Listed.Size() = 1) and (Listed[0].id = 100), 'Array literals hold their items.');
+AssertTrue(Destroyed = Before, 'Array literals create no placeholder records.');
+Listed[0].id := 103;
+PrintLine('destructors pending');

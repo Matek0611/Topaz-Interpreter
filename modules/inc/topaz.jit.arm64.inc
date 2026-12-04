@@ -124,6 +124,7 @@ type
       AAddress: Pointer; AFloatArgs: Boolean);
   public
     function Emit(AContext: TTopazIRFunctionContext): Boolean; override;
+    function FrameOffset(const AData: TTopazIRData): SizeInt;
   end;
 
 constructor TTopazARM64EmitterFunctionContext.Create(
@@ -1278,6 +1279,11 @@ begin
       (UInt32((AValue shr (I * 16)) and $FFFF) shl 5) or ARegister);
 end;
 
+function TTopazARM64IREmitter.FrameOffset(const AData: TTopazIRData): SizeInt;
+begin
+  Result := SizeInt(SlotOffset(AData)) * 8;
+end;
+
 function TTopazARM64IREmitter.SlotOffset(const AData: TTopazIRData): UInt32;
 var
   Slot: UInt64;
@@ -1401,13 +1407,131 @@ var
   PatchConditional: array of Boolean;
   PatchCount, Delta: SizeInt;
   Encoding, Condition: UInt32;
+  OutSlot, CounterSlot: UInt32;
+  ArgFloat: array[0..7] of Boolean;
+  ArgCount: SizeInt;
+  K: SizeInt;
+  ResumeAt, ResumeFrom: array[0..TOPAZ_GENERATOR_MAX_YIELDS] of SizeInt;
+
+  procedure AddPatch(AEncoding: UInt32; ATarget: SizeInt;
+    AConditional: Boolean);
+  begin
+    PatchPositions[PatchCount] := Length(FOutput);
+    PatchTargets[PatchCount] := ATarget;
+    PatchConditional[PatchCount] := AConditional;
+    Inc(PatchCount);
+    Emit32(AEncoding);
+  end;
+
+  procedure CallAbsolute(AAddress: Pointer);
+  begin
+    LoadImmediate(16, UInt64(PtrUInt(AAddress)));
+    Emit32($D63F0200);
+  end;
+
+  procedure AbortOnError;
+  begin
+    CallAbsolute(@PeekNativeRuntimeError);
+    if AContext.AbortTarget > 0 then
+      AddPatch($35000000, AContext.AbortTarget, True)
+    else
+      AddPatch($35000000, AContext.Instructions.Size, True);
+  end;
+
+  procedure LoadRaw(const AData: TTopazIRData; ARegister: UInt32);
+  begin
+    if AData.Loc = dlImmediate then
+      LoadImmediate(ARegister, AData.Imm)
+    else
+      Emit32($F94003E0 or (SlotOffset(AData) shl 10) or ARegister);
+  end;
+
+  procedure LoadArguments;
+  var
+    K: SizeInt;
+    IntegerRegister, FloatRegister: UInt32;
+  begin
+    IntegerRegister := 0;
+    FloatRegister := 0;
+    for K := 0 to ArgCount - 1 do
+      if ArgFloat[K] then begin
+        Emit32($FD4003E0 or ((OutSlot + UInt32(K)) shl 10) or FloatRegister);
+        Inc(FloatRegister);
+      end else begin
+        Emit32($F94003E0 or ((OutSlot + UInt32(K)) shl 10) or IntegerRegister);
+        Inc(IntegerRegister);
+      end;
+    ArgCount := 0;
+  end;
+
+  procedure StoreCallResult;
+  begin
+    if Instruction.Dest.Typ in [dtSingle, dtDouble] then
+      StoreFloat(Instruction.Dest)
+    else
+      StoreInteger(Instruction.Dest, 0);
+  end;
+
+  procedure InterruptPoll;
+  var
+    SkipPosition: SizeInt;
+    Skip: UInt32;
+    Helper: Pointer;
+    Interval: UInt32;
+  begin
+    if AContext.Name = '@LOOP' then begin
+      Helper := NativeLoopPollHelper;
+      Interval := $100;
+    end else begin
+      Helper := NativeInterruptHelper;
+      Interval := $1000;
+    end;
+    if not Assigned(Helper) then
+      exit;
+    Emit32($F94003E9 or (CounterSlot shl 10));
+    Emit32($F1000529);
+    Emit32($F90003E9 or (CounterSlot shl 10));
+    SkipPosition := Length(FOutput);
+    Emit32($54000001);
+    LoadImmediate(9, Interval);
+    Emit32($F90003E9 or (CounterSlot shl 10));
+    Emit32($910003E0);
+    CallAbsolute(Helper);
+    AbortOnError;
+    Skip := $54000001 or ((UInt32((Length(FOutput) - SkipPosition) div 4) and $7FFFF) shl 5);
+    Move(Skip, FOutput[SkipPosition], SizeOf(Skip));
+  end;
+
+  procedure ArrayAccess;
+  var
+    Helper: Pointer;
+  begin
+    if Instruction.Code = opArraySize then
+      Helper := NativeArraySizeHelper
+    else if Instruction.Dest.Typ = dtDouble then
+      Helper := NativeArrayDoubleHelper
+    else if Instruction.Dest.Typ = dtInt32 then
+      Helper := NativeArrayInt32Helper
+    else
+      Helper := nil;
+    if not Assigned(Helper) then
+      raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+        TTopazSourcePosition.Empty, secCustom, ['Unsupported native array access.']);
+    if Instruction.Code = opArrayRead then
+      LoadInteger(Instruction.Src2, 1);
+    LoadRaw(Instruction.Src1, 0);
+    CallAbsolute(Helper);
+    StoreCallResult;
+    if Instruction.Code = opArrayRead then
+      AbortOnError;
+  end;
 
   procedure EmitComparison;
   begin
     if Instruction.Src1.Typ in [dtSingle, dtDouble] then begin
-      LoadFloat(Instruction.Src1, 9);
-      LoadFloat(Instruction.Src2, 10);
-      Emit32($1E60201F or (10 shl 16) or (9 shl 5));
+      LoadFloat(Instruction.Src1, 16);
+      LoadFloat(Instruction.Src2, 17);
+      Emit32($1E60201F or (17 shl 16) or (16 shl 5));
       case Instruction.Code of
         opCmpEqual: EmitCSet(0, 9);
         opCmpNotEqual: EmitCSet(1, 9);
@@ -1444,7 +1568,10 @@ begin
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
       TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native return type.']);
   SlotCount := INTEGER_REGISTERS + FLOAT_REGISTERS + AContext.StackSize;
-  FrameSize := (SlotCount * 8 + 15) and not 15;
+  OutSlot := SlotCount;
+  CounterSlot := SlotCount + 8;
+  ArgCount := 0;
+  FrameSize := ((SlotCount + 9) * 8 + 15) and not 15;
   if FrameSize > 4080 then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
       TTopazSourcePosition.Empty, secCustom, ['ARM64 native stack frame is too large.']);
@@ -1460,7 +1587,7 @@ begin
   for I := 0 to High(AContext.Params) do begin
     Param := AContext.Params[I];
     if Param.Data.Ref or not (Param.Data.Typ in [dtInt32, dtInt64, dtSingle,
-      dtDouble, dtBoolean]) then
+      dtDouble, dtBoolean, dtArrayInt32, dtArrayDouble]) then
       raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
         TTopazSourcePosition.Empty, secCustom, ['Unsupported ARM64 native parameter.']);
     if (Param.Data.Typ in [dtSingle, dtDouble]) and (FloatArgument < 8) then begin
@@ -1481,15 +1608,108 @@ begin
   end;
 
   SetLength(Offsets, AContext.Instructions.Size + 1);
-  SetLength(PatchPositions, AContext.Instructions.Size);
-  SetLength(PatchTargets, AContext.Instructions.Size);
-  SetLength(PatchConditional, AContext.Instructions.Size);
+  SetLength(PatchPositions, AContext.Instructions.Size * 3);
+  SetLength(PatchTargets, AContext.Instructions.Size * 3);
+  SetLength(PatchConditional, AContext.Instructions.Size * 3);
   PatchCount := 0;
+  for I := 0 to AContext.Instructions.Size - 1 do
+    if AContext.Instructions[I].Code = opSelfCall then begin
+      CallAbsolute(@TopazNativeStackCheck);
+      Emit32($34000080);
+      Emit32($910003BF);
+      Emit32($A8C17BFD);
+      Emit32($D65F03C0);
+      Break;
+    end;
+  if AContext.Name = '@LOOP' then
+    LoadImmediate(9, $100)
+  else
+    LoadImmediate(9, $1000);
+  Emit32($F90003E9 or (CounterSlot shl 10));
+  if Assigned(NativeYieldHelper) then
+    for I := 0 to AContext.Instructions.Size - 1 do
+      if AContext.Instructions[I].Code = opSelfCall then begin
+        LoadImmediate(9, UInt64(PtrUInt(@TopazLockWaiters)));
+        Emit32($B9400129);
+        Emit32($340000C9);
+        CallAbsolute(NativeYieldHelper);
+        Break;
+      end;
   for I := 0 to AContext.Instructions.Size - 1 do begin
     Offsets[I] := Length(FOutput);
     Instruction := AContext.Instructions[I];
     case Instruction.Code of
       opBp: Emit32($D4200000);
+      opSelfArg: begin
+        if (Instruction.Dest.Imm > High(ArgFloat)) then
+          raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+            TTopazSourcePosition.Empty, secCustom, ['Too many native call arguments.']);
+        ArgFloat[Instruction.Dest.Imm] := Instruction.Src1.Typ in [dtSingle, dtDouble];
+        ArgCount := Instruction.Dest.Imm + 1;
+        if ArgFloat[Instruction.Dest.Imm] then begin
+          LoadFloat(Instruction.Src1, 0);
+          Emit32($FD0003E0 or ((OutSlot + UInt32(Instruction.Dest.Imm)) shl 10));
+        end else begin
+          if Instruction.Src1.Typ in [dtArrayInt32, dtArrayDouble] then
+            LoadRaw(Instruction.Src1, 9)
+          else
+            LoadInteger(Instruction.Src1, 9);
+          Emit32($F90003E9 or ((OutSlot + UInt32(Instruction.Dest.Imm)) shl 10));
+        end;
+      end;
+      opSelfCall: begin
+        LoadArguments;
+        Emit32($94000000 or (UInt32(-(Length(FOutput) div 4)) and $3FFFFFF));
+        StoreCallResult;
+        AbortOnError;
+      end;
+      opCallAddress: begin
+        LoadArguments;
+        CallAbsolute(Pointer(PtrUInt(Instruction.Src1.Imm)));
+        StoreCallResult;
+        AbortOnError;
+      end;
+      opArraySize, opArrayRead:
+        ArrayAccess;
+      opBufferLoad: begin
+        LoadRaw(Instruction.Src1, 9);
+        Emit32($F9400129 or (UInt32(Instruction.Src2.Imm) shl 10));
+        Emit32($F90003E9 or (SlotOffset(Instruction.Dest) shl 10));
+      end;
+      opYield: begin
+        if SlotCount > TOPAZ_GENERATOR_QWORDS - TOPAZ_GENERATOR_SLOTS_AT then
+          raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+            TTopazSourcePosition.Empty, secCustom, ['Native generator is too large.']);
+        LoadRaw(Instruction.Src1, 9);
+        for K := 0 to SizeInt(SlotCount) - 1 do begin
+          Emit32($F94003EA or (UInt32(K) shl 10));
+          Emit32($F900012A or (UInt32(TOPAZ_GENERATOR_SLOTS_AT + K) shl 10));
+        end;
+        LoadImmediate(10, Instruction.Src2.Imm);
+        Emit32($F900012A);
+        AddPatch($14000000, AContext.Instructions.Size, False);
+        ResumeAt[Instruction.Src2.Imm] := Length(FOutput);
+        LoadRaw(Instruction.Src1, 9);
+        for K := 0 to SizeInt(SlotCount) - 1 do begin
+          Emit32($F940012A or (UInt32(TOPAZ_GENERATOR_SLOTS_AT + K) shl 10));
+          Emit32($F90003EA or (UInt32(K) shl 10));
+        end;
+      end;
+      opResume: begin
+        LoadRaw(Instruction.Src1, 9);
+        Emit32($F940012A);
+        for K := 1 to AContext.YieldCount do begin
+          LoadImmediate(11, K);
+          Emit32($EB0B015F);
+          ResumeFrom[K] := Length(FOutput);
+          Emit32($54000000);
+        end;
+      end;
+      opBufferStore: begin
+        LoadRaw(Instruction.Src2, 9);
+        LoadRaw(Instruction.Src1, 10);
+        Emit32($F9000149 or (UInt32(Instruction.Dest.Imm) shl 10));
+      end;
       opLoad, opStore, opCnv: begin
         if Instruction.Dest.Typ in [dtSingle, dtDouble] then begin
           LoadFloat(Instruction.Src1, 0);
@@ -1538,13 +1758,15 @@ begin
             StoreFloat(Instruction.Dest);
           end;
         end else begin
-          if Instruction.Code = opDiv then
-            EmitCallHelper(Instruction, @NativeIntegerDivide, False)
-          else if Instruction.Code = opMod then
-            EmitCallHelper(Instruction, @NativeIntegerModulo, False)
-          else if Instruction.Code = opPow then
-            EmitCallHelper(Instruction, @NativeIntegerPower, False)
-          else begin
+          if Instruction.Code in [opDiv, opMod, opPow] then begin
+            if Instruction.Code = opDiv then
+              EmitCallHelper(Instruction, @NativeIntegerDivide, False)
+            else if Instruction.Code = opMod then
+              EmitCallHelper(Instruction, @NativeIntegerModulo, False)
+            else
+              EmitCallHelper(Instruction, @NativeIntegerPower, False);
+            AbortOnError;
+          end else begin
             LoadInteger(Instruction.Src1, 9);
             LoadInteger(Instruction.Src2, 10);
             case Instruction.Code of
@@ -1591,6 +1813,8 @@ begin
         EmitComparison;
       opJump, opJumpEqual, opJumpNotEqual, opJumpGreater, opJumpGreaterEqual,
       opJumpLess, opJumpLessEqual: begin
+        if SizeInt(Instruction.Dest.Imm) <= I then
+          InterruptPoll;
         Condition := 0;
         if Instruction.Code <> opJump then begin
           LoadInteger(Instruction.Src1, 9);
@@ -1619,6 +1843,11 @@ begin
     end;
   end;
   Offsets[AContext.Instructions.Size] := Length(FOutput);
+  for K := 1 to AContext.YieldCount do begin
+    Encoding := $54000000 or
+      ((UInt32((ResumeAt[K] - ResumeFrom[K]) div 4) and $7FFFF) shl 5);
+    Move(Encoding, FOutput[ResumeFrom[K]], SizeOf(Encoding));
+  end;
   for I := 0 to PatchCount - 1 do begin
     if (PatchTargets[I] < 0) or (PatchTargets[I] > AContext.Instructions.Size) then
       raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,

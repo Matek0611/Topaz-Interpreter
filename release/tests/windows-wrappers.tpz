@@ -1,0 +1,55 @@
+use Core.Diagnostics(AssertTrue);
+
+|if def(WINDOWS)|
+  |if def(CPU64)|
+use Windows.SystemApi(*);
+use Windows.Files(*);
+use Windows.Kernel32(CreateDirectoryW, RemoveDirectoryW, CopyFileW, MoveFileExW, DeleteFileW,
+  Sleep, MOVEFILE_REPLACE_EXISTING, FILE_END);
+
+AssertTrue(ProcessorCount() > 0, 'There is at least one processor.');
+AssertTrue(TotalPhysicalMemory() >= AvailablePhysicalMemory(), 'Memory totals are consistent.');
+AssertTrue(AvailablePhysicalMemory() > LongNatural(0), 'Some memory is available.');
+AssertTrue((ComputerName() <> '') and (UserName() <> ''), 'Names are returned.');
+AssertTrue(SetEnvironment('TOPAZ_TEST_6f83a48d', 'żółw'), 'A variable can be set.');
+AssertTrue(Environment('TOPAZ_TEST_6f83a48d') = 'żółw', 'Unicode variables round trip.');
+AssertTrue(SetEnvironment('TOPAZ_TEST_6f83a48d', ''), 'A variable can be emptied.');
+AssertTrue(Environment('TOPAZ_TEST_6f83a48d', 'x') = '', 'Empty differs from missing.');
+AssertTrue(Environment('TOPAZ_MISSING_6f83a48d', 'x') = 'x', 'Missing variables use the default.');
+Sleep(Natural(1));
+
+var Folder := TempDirectory() + 'topaz-6f83a48d-é';
+AssertTrue(CreateDirectoryW(CWideString(Folder), nil) <> 0, 'A directory is created.');
+var First := Folder + '\a.txt';
+var Second := Folder + '\b.txt';
+try
+  AssertTrue(IsDirectory(Folder), 'The directory is recognised.');
+  var Output: FileStream := OpenWrite(First);
+  try
+    AssertTrue(Output.WriteText('hello world') = 11, 'All bytes are written.');
+    AssertTrue(Output.Size() = 11, 'Size is reported.');
+    AssertTrue(Output.Seek(LongInteger(-5), FILE_END) = 6, 'Seeking from the end works.');
+    AssertTrue(Output.ReadText(100) = 'world', 'Reading after a seek works.');
+  finally
+    AssertTrue(Output.Close(), 'The handle closes.');
+  end;
+  AssertTrue(Output.Close() and not Output.IsOpen, 'Closing twice is allowed.');
+  AssertTrue(Exists(First) and not IsDirectory(First), 'The file exists.');
+  AssertTrue(CopyFileW(CWideString(First), CWideString(Second), 1) <> 0, 'Copy succeeds.');
+  AssertTrue(CopyFileW(CWideString(First), CWideString(Second), 1) = 0, 'Copy does not overwrite when asked.');
+  AssertTrue(MoveFileExW(CWideString(Second), CWideString(First), MOVEFILE_REPLACE_EXISTING) <> 0, 'Move replaces.');
+  AssertTrue(not Exists(Second), 'The moved file is gone.');
+  var Input: FileStream := OpenRead(First);
+  try
+    AssertTrue(Input.ReadText(5) = 'hello', 'Reading works.');
+  finally
+    Input.Close();
+  end;
+finally
+  DeleteFileW(CWideString(First));
+  DeleteFileW(CWideString(Second));
+  AssertTrue(RemoveDirectoryW(CWideString(Folder)) <> 0, 'The directory is removed.');
+end;
+  |end|
+|end|
+PrintLine('Windows wrapper tests passed.');

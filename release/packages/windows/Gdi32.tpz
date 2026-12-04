@@ -1,0 +1,90 @@
+module Gdi32;
+
+|if ndef(WINDOWS)|
+  |error Windows.Gdi32 is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Gdi32 requires a 64-bit target.|
+|end|
+
+use Windows.Types(BOOL, COLORREF, DWORD, HBITMAP, HBRUSH, HDC, HFONT, HGDIOBJ, HPEN, LOGFONTW, SIZE_STRUCT);
+
+|define LIB_WINDOWS_GDI32 := 'gdi32.dll'|
+
+const SRCCOPY := 13369376;
+const TRANSPARENT := 1;
+const OPAQUE := 2;
+const PS_SOLID := 0;
+const HORZRES := 8;
+const VERTRES := 10;
+const LOGPIXELSX := 88;
+const LOGPIXELSY := 90;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function GetDeviceCaps(context: HDC, index: Integer): Integer;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function CreateCompatibleDC(context: HDC): HDC;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function DeleteDC(context: HDC): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function CreateCompatibleBitmap(context: HDC, width: Integer, height: Integer): HBITMAP;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SelectObject(context: HDC, objectValue: HGDIOBJ): HGDIOBJ;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function DeleteObject(objectValue: HGDIOBJ): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function GetStockObject(index: Integer): HGDIOBJ;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function CreateSolidBrush(color: COLORREF): HBRUSH;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function CreatePen(style: Integer, width: Integer, color: COLORREF): HPEN;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SetPixel(context: HDC, x: Integer, y: Integer, color: COLORREF): COLORREF;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function GetPixel(context: HDC, x: Integer, y: Integer): COLORREF;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function MoveToEx(context: HDC, x: Integer, y: Integer, previous: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function LineTo(context: HDC, x: Integer, y: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function Rectangle(context: HDC, left: Integer, top: Integer, right: Integer,
+  bottom: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function Ellipse(context: HDC, left: Integer, top: Integer, right: Integer, bottom: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SetTextColor(context: HDC, color: COLORREF): COLORREF;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SetBkColor(context: HDC, color: COLORREF): COLORREF;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SetBkMode(context: HDC, mode: Integer): Integer;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function TextOutW(context: HDC, x: Integer, y: Integer, text: CWideString, length: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function CreateFontIndirectW(ref font: LOGFONTW): HFONT;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function GetTextExtentPoint32W(context: HDC, text: CWideString, length_: Integer,
+  ref size: SIZE_STRUCT): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function BitBlt(target: HDC, x: Integer, y: Integer, width: Integer, height: Integer,
+  source: HDC, sourceX: Integer, sourceY: Integer, operation: DWORD): BOOL;

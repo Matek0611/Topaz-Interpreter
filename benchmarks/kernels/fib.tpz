@@ -1,0 +1,26 @@
+use Core.GPU(*);
+var Data: array of Integer;
+var K: Integer;
+for K := 0..99999 do
+  Data.Add(K mod 97);
+function F_interp(N: Integer): Integer;
+  if N < 2 then Result := N else Result := F_interp(N - 1) + F_interp(N - 2);
+end;
+@Native
+function F_native(N: Integer): Integer;
+  if N < 2 then Result := N else Result := F_native(N - 1) + F_native(N - 2);
+end;
+var J: Integer;
+var R_interp := F_interp(20);
+var S_interp := System.MonoTime();
+for J := 1..5 do
+  R_interp := F_interp(20);
+var E_interp := System.MonoTime() - S_interp;
+PrintLine('interp|', String(R_interp), '|', String(E_interp));
+var R_native := F_native(20);
+var S_native := System.MonoTime();
+for J := 1..5 do
+  R_native := F_native(20);
+var E_native := System.MonoTime() - S_native;
+PrintLine('native|', String(R_native), '|', String(E_native));
+PrintLine('kernel|unsupported|0');

@@ -1,0 +1,44 @@
+use Core.GPU(*);
+var Data: array of Integer;
+var K: Integer;
+for K := 0..99999 do
+  Data.Add(K mod 97);
+function F_interp(N: Integer): Double;
+  var I: Integer;
+  Result := 0.0;
+  for I := 0..N - 1 do
+    Result += (I * 0.5) / (I + 1.0);
+end;
+@Native
+function F_native(N: Integer): Double;
+  var I: Integer;
+  Result := 0.0;
+  for I := 0..N - 1 do
+    Result += (I * 0.5) / (I + 1.0);
+end;
+@Kernel
+function F_kernel(N: Integer): Double;
+  var I: Integer;
+  Result := 0.0;
+  for I := 0..N - 1 do
+    Result += (I * 0.5) / (I + 1.0);
+end;
+var J: Integer;
+var R_interp := F_interp(100000);
+var S_interp := System.MonoTime();
+for J := 1..20 do
+  R_interp := F_interp(100000);
+var E_interp := System.MonoTime() - S_interp;
+PrintLine('interp|', String(R_interp), '|', String(E_interp));
+var R_native := F_native(100000);
+var S_native := System.MonoTime();
+for J := 1..20 do
+  R_native := F_native(100000);
+var E_native := System.MonoTime() - S_native;
+PrintLine('native|', String(R_native), '|', String(E_native));
+var R_kernel := F_kernel(100000);
+var S_kernel := System.MonoTime();
+for J := 1..20 do
+  R_kernel := F_kernel(100000);
+var E_kernel := System.MonoTime() - S_kernel;
+PrintLine('kernel|', String(R_kernel), '|', String(E_kernel));

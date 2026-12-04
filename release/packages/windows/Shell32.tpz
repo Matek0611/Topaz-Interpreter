@@ -1,0 +1,26 @@
+module Shell32;
+
+|if ndef(WINDOWS)|
+  |error Windows.Shell32 is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Shell32 requires a 64-bit target.|
+|end|
+
+use Windows.Types(BOOL, DWORD);
+
+|define LIB_WINDOWS_SHELL32 := 'shell32.dll'|
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function ShellExecuteW(window: Pointer, operation: CWideString, file_: CWideString,
+  parameters: Pointer, directory: Pointer, show: Integer): Pointer;
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function IsUserAnAdmin(): BOOL;
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function CommandLineToArgvW(commandLine: Pointer, ref count: Integer): Pointer;
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function SHGetFolderPathW(window: Pointer, folder: Integer, token: Pointer, flags: DWORD,
+  path: CWideString): Integer;

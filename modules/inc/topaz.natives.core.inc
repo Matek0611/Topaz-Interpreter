@@ -1,6 +1,7 @@
 var
   LangNatives: TStringList = nil;      { module|name|signature|params|return }
   LangProject: TTopazASTProject = nil;
+  LangExitRegistered: Boolean = False;
   LangParses: Integer = 0;
 
 function LangPretty(const AUpper: UnicodeString): UnicodeString;

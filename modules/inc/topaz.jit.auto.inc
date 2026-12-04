@@ -1,0 +1,585 @@
+type
+  TTopazAutoExpressions = array of TTopazExpression;
+
+  TTopazAutoType = (atNone, atInteger, atDouble, atBoolean, atArrayInteger,
+    atArrayDouble);
+
+  TTopazAutoSymbol = record
+    Name: UnicodeString;
+    Kind: TTopazAutoType;
+    ReadOnly: Boolean;
+  end;
+
+  TTopazAutoValidator = class
+  private
+    FVM: TTopazVirtualMachineBase;
+    FName: UnicodeString;
+    FSymbols: array of TTopazAutoSymbol;
+    FParamKinds: array of TTopazAutoType;
+    FReturnKind: TTopazAutoType;
+    FLocked: array of UnicodeString;
+    FDead: array of UnicodeString;
+    FResolver: TTopazLoopResolver;
+    FLoop: TTopazNativeLoop;
+    FNoSelfCalls: Boolean;
+    FGenerator: Boolean;
+    FYields: SizeInt;
+    function CheckForeach(AEach: TTopazForeachStatement;
+      ALoopDepth: SizeInt): Boolean;
+    function CheckExternal(const AName: UnicodeString;
+      const AArgs: TTopazAutoExpressions): TTopazAutoType;
+    function IndexOf(const AName: UnicodeString): SizeInt;
+    function Contains(const AList: array of UnicodeString;
+      const AName: UnicodeString): Boolean;
+    function Declare(const AName: UnicodeString; AKind: TTopazAutoType;
+      AReadOnly: Boolean): Boolean;
+    function TypeOfName(AExpr: TTopazExpression): TTopazAutoType;
+    function Arguments(ACall: TTopazCallExpression): TTopazAutoExpressions;
+    function CheckExpression(AExpr: TTopazExpression): TTopazAutoType;
+    function CheckAssignment(AExpr: TTopazAssignmentExpression): Boolean;
+    function CheckAppend(AExpr: TTopazExpression): Boolean;
+    function IsSizeCall(AExpr: TTopazExpression): Boolean;
+    function CheckBound(AExpr: TTopazExpression): TTopazAutoType;
+    function CheckStatement(AStmt: TTopazStatement; ATopLevel: Boolean;
+      ALoopDepth: SizeInt): Boolean;
+    function CheckFor(ALoop: TTopazSimpleForStatement; ALoopDepth: SizeInt): Boolean;
+  public
+    constructor Create(AVM: TTopazVirtualMachineBase);
+    function Check(AStmt: TTopazFuncDeclStatement): Boolean;
+  end;
+
+constructor TTopazAutoValidator.Create(AVM: TTopazVirtualMachineBase);
+begin
+  inherited Create;
+  FVM := AVM;
+end;
+
+function TTopazAutoValidator.IndexOf(const AName: UnicodeString): SizeInt;
+begin
+  for Result := 0 to High(FSymbols) do
+    if FSymbols[Result].Name = AName then
+      exit;
+  Result := -1;
+end;
+
+function TTopazAutoValidator.Contains(const AList: array of UnicodeString;
+  const AName: UnicodeString): Boolean;
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(AList) do
+    if AList[I] = AName then
+      exit(True);
+  Result := False;
+end;
+
+function TTopazAutoValidator.Declare(const AName: UnicodeString;
+  AKind: TTopazAutoType; AReadOnly: Boolean): Boolean;
+begin
+  if (AKind = atNone) or (IndexOf(AName) >= 0) or (AName = FName) then
+    exit(False);
+  SetLength(FSymbols, Length(FSymbols) + 1);
+  FSymbols[High(FSymbols)].Name := AName;
+  FSymbols[High(FSymbols)].Kind := AKind;
+  FSymbols[High(FSymbols)].ReadOnly := AReadOnly;
+  Result := True;
+end;
+
+function TTopazAutoValidator.TypeOfName(AExpr: TTopazExpression): TTopazAutoType;
+var
+  Name: UnicodeString;
+begin
+  Result := atNone;
+  if not Assigned(AExpr) then
+    exit;
+  if AExpr.Kind = ekTypeDeclArray then begin
+    case TypeOfName(TTopazTypeDeclArrayExpression(AExpr).ArrayType) of
+      atInteger: Result := atArrayInteger;
+      atDouble: Result := atArrayDouble;
+    end;
+    exit;
+  end;
+  if AExpr.Kind <> ekTypeDecl then
+    exit;
+  Name := TopazUpperCase(TTopazTypeDeclExpression(AExpr).Identifier.Term);
+  if Name = 'INTEGER' then
+    Result := atInteger
+  else if Name = 'DOUBLE' then
+    Result := atDouble
+  else if Name = 'BOOLEAN' then
+    Result := atBoolean;
+end;
+
+function TTopazAutoValidator.Arguments(
+  ACall: TTopazCallExpression): TTopazAutoExpressions;
+var
+  Pack: TTopazPackExpression;
+  I: SizeInt;
+begin
+  Result := nil;
+  if not Assigned(ACall.Arguments) then
+    exit;
+  if ACall.Arguments.Kind <> ekPack then begin
+    SetLength(Result, 1);
+    Result[0] := ACall.Arguments;
+    exit;
+  end;
+  Pack := TTopazPackExpression(ACall.Arguments);
+  SetLength(Result, Pack.Elements.Count);
+  for I := 0 to Pack.Elements.Count - 1 do
+    Result[I] := Pack.Elements[I];
+end;
+
+function TTopazAutoValidator.CheckExternal(const AName: UnicodeString;
+  const AArgs: TTopazAutoExpressions): TTopazAutoType;
+var
+  Callee: TTopazLoopCallee;
+  I: SizeInt;
+begin
+  Result := atNone;
+  if not Assigned(FResolver) or (Length(AArgs) > 4) or (IndexOf(AName) >= 0) then
+    exit;
+  Callee := Default(TTopazLoopCallee);
+  Callee.Name := AName;
+  SetLength(Callee.Params, Length(AArgs));
+  for I := 0 to High(AArgs) do
+    case CheckExpression(AArgs[I]) of
+      atInteger: Callee.Params[I] := lkInteger;
+      atDouble: Callee.Params[I] := lkDouble;
+      atBoolean: Callee.Params[I] := lkBoolean;
+      else exit;
+    end;
+  if not FResolver(Callee) then
+    exit;
+  for I := 0 to High(FLoop.Callees) do
+    if (FLoop.Callees[I].Name = AName) and
+       (FLoop.Callees[I].Address <> Callee.Address) then
+      exit;
+  SetLength(FLoop.Callees, Length(FLoop.Callees) + 1);
+  FLoop.Callees[High(FLoop.Callees)] := Callee;
+  case Callee.ReturnKind of
+    lkInteger: Result := atInteger;
+    lkDouble: Result := atDouble;
+    lkBoolean: Result := atBoolean;
+  end;
+end;
+
+function TTopazAutoValidator.IsSizeCall(AExpr: TTopazExpression): Boolean;
+var
+  Call: TTopazCallExpression;
+  Member: TTopazRetrieveExpression;
+  Index: SizeInt;
+begin
+  Result := False;
+  if not Assigned(AExpr) or (AExpr.Kind <> ekCall) then
+    exit;
+  Call := TTopazCallExpression(AExpr);
+  if Call.ArrayStyled or (Call.Callee.Kind <> ekRetrieve) or
+     (Length(Arguments(Call)) <> 0) then
+    exit;
+  Member := TTopazRetrieveExpression(Call.Callee);
+  if (TopazUpperCase(Member.Identifier.Term) <> 'SIZE') or
+     (Member.Element.Kind <> ekVarConst) then
+    exit;
+  Index := IndexOf(TopazUpperCase(
+    TTopazVarConstExpression(Member.Element).Identifier.Term));
+  Result := (Index >= 0) and
+    (FSymbols[Index].Kind in [atArrayInteger, atArrayDouble]);
+end;
+
+function TTopazAutoValidator.CheckBound(
+  AExpr: TTopazExpression): TTopazAutoType;
+var
+  Binary: TTopazBinaryExpression;
+begin
+  if IsSizeCall(AExpr) then
+    exit(atInteger);
+  if Assigned(AExpr) and (AExpr.Kind = ekBinary) then begin
+    Binary := TTopazBinaryExpression(AExpr);
+    if (Binary.Operation.Kind in [stkPlus, stkMinus]) and
+       IsSizeCall(Binary.Left) and (Binary.Right.Kind = ekLiteral) and
+       (CheckExpression(Binary.Right) = atInteger) then
+      exit(atInteger);
+  end;
+  Result := CheckExpression(AExpr);
+end;
+
+function TTopazAutoValidator.CheckExpression(
+  AExpr: TTopazExpression): TTopazAutoType;
+var
+  Left, Right: TTopazAutoType;
+  Binary: TTopazBinaryExpression;
+  Unary: TTopazUnaryExpression;
+  Call: TTopazCallExpression;
+  Args: TTopazAutoExpressions;
+  Name: UnicodeString;
+  Index, I: SizeInt;
+begin
+  Result := atNone;
+  if not Assigned(AExpr) then
+    exit;
+
+  case AExpr.Kind of
+    ekLiteral:
+      case TTopazObjectKind(FVM.GetObjectKind(
+        TTopazXLiteralExpression(AExpr).ObjectPtr)) of
+        okLongInt: Result := atInteger;
+        okDouble: Result := atDouble;
+        okBoolean: Result := atBoolean;
+      end;
+    ekVarConst: begin
+      Name := TopazUpperCase(TTopazVarConstExpression(AExpr).Identifier.Term);
+      Index := IndexOf(Name);
+      if (Index >= 0) and not Contains(FDead, Name) and
+         (FSymbols[Index].Kind in [atInteger, atDouble, atBoolean]) then
+        Result := FSymbols[Index].Kind;
+    end;
+    ekUnary: begin
+      Unary := TTopazUnaryExpression(AExpr);
+      Left := CheckExpression(Unary.Operand);
+      case Unary.Operation.Kind of
+        stkPlus, stkMinus:
+          if Left in [atInteger, atDouble] then
+            Result := Left;
+        stkNot:
+          if Left = atBoolean then
+            Result := Left;
+      end;
+    end;
+    ekBinary: begin
+      Binary := TTopazBinaryExpression(AExpr);
+      if Binary.Operation.Kind in [stkEqual, stkNotEqual, stkDifference,
+         stkLess, stkLessEqual, stkGreater, stkGreaterEqual] then begin
+        Left := CheckBound(Binary.Left);
+        Right := CheckBound(Binary.Right);
+      end else begin
+        Left := CheckExpression(Binary.Left);
+        Right := CheckExpression(Binary.Right);
+      end;
+      if (Left = atNone) or (Right = atNone) then
+        exit;
+      case Binary.Operation.Kind of
+        stkPlus, stkMinus, stkAsterisk, stkDivR:
+          if (Left in [atInteger, atDouble]) and (Right in [atInteger, atDouble]) then
+            if (Left = atDouble) or (Right = atDouble) or
+               (Binary.Operation.Kind = stkDivR) then
+              Result := atDouble
+            else
+              Result := atInteger;
+        stkDivI, stkMod:
+          if (Left = atInteger) and (Right = atInteger) then
+            Result := atInteger;
+        stkEqual, stkNotEqual, stkDifference:
+          if ((Left in [atInteger, atDouble]) and (Right in [atInteger, atDouble])) or
+             ((Left = atBoolean) and (Right = atBoolean)) then
+            Result := atBoolean;
+        stkLess, stkLessEqual, stkGreater, stkGreaterEqual:
+          if (Left in [atInteger, atDouble]) and (Right in [atInteger, atDouble]) then
+            Result := atBoolean;
+        stkAnd, stkOr:
+          if (Left = atBoolean) and (Right = atBoolean) then
+            Result := atBoolean;
+      end;
+    end;
+    ekCall: begin
+      Call := TTopazCallExpression(AExpr);
+      Args := Arguments(Call);
+      if Call.ArrayStyled then begin
+        if (Call.Callee.Kind <> ekVarConst) or (Length(Args) <> 1) then
+          exit;
+        Index := IndexOf(TopazUpperCase(
+          TTopazVarConstExpression(Call.Callee).Identifier.Term));
+        if (Index < 0) or (CheckBound(Args[0]) <> atInteger) then
+          exit;
+        case FSymbols[Index].Kind of
+          atArrayInteger: Result := atInteger;
+          atArrayDouble: Result := atDouble;
+        end;
+      end else if (Call.Callee.Kind = ekVarConst) and Assigned(FResolver) then
+        Result := CheckExternal(TopazUpperCase(TTopazVarConstExpression(
+          Call.Callee).Identifier.Term), Args)
+      else if (Call.Callee.Kind = ekVarConst) and not FNoSelfCalls then begin
+        if (TopazUpperCase(TTopazVarConstExpression(
+             Call.Callee).Identifier.Term) <> FName) or
+           (Length(Args) <> Length(FParamKinds)) then
+          exit;
+        for I := 0 to High(Args) do
+          if CheckExpression(Args[I]) <> FParamKinds[I] then
+            exit;
+        Result := FReturnKind;
+      end;
+    end;
+  end;
+end;
+
+function TTopazAutoValidator.CheckAssignment(
+  AExpr: TTopazAssignmentExpression): Boolean;
+var
+  Index: SizeInt;
+  Name: UnicodeString;
+  Target, Value: TTopazAutoType;
+begin
+  Result := False;
+  Name := TopazUpperCase(AExpr.Identifier.Term);
+  Index := IndexOf(Name);
+  if (Index < 0) or FSymbols[Index].ReadOnly or Contains(FLocked, Name) or
+     Contains(FDead, Name) then
+    exit;
+  Target := FSymbols[Index].Kind;
+  if AExpr.Operation.Kind = stkAssign then
+    Value := CheckBound(AExpr.Value)
+  else
+    Value := CheckExpression(AExpr.Value);
+  case AExpr.Operation.Kind of
+    stkAssign:
+      Result := (Value <> atNone) and ((Value = Target) or
+        ((Target = atDouble) and (Value = atInteger)));
+    stkPlusEqual, stkMinusEqual, stkAsteriskEqual:
+      Result := ((Target = atInteger) and (Value = atInteger)) or
+        ((Target = atDouble) and (Value in [atInteger, atDouble]));
+  end;
+  Result := Result and (Target in [atInteger, atDouble, atBoolean]);
+end;
+
+function TTopazAutoValidator.CheckAppend(AExpr: TTopazExpression): Boolean;
+var
+  Call: TTopazCallExpression;
+  Member: TTopazRetrieveExpression;
+  Args: TTopazAutoExpressions;
+  Index: SizeInt;
+begin
+  Result := False;
+  if not Assigned(FLoop) or (AExpr.Kind <> ekCall) then
+    exit;
+  Call := TTopazCallExpression(AExpr);
+  if Call.ArrayStyled or (Call.Callee.Kind <> ekRetrieve) then
+    exit;
+  Member := TTopazRetrieveExpression(Call.Callee);
+  Args := Arguments(Call);
+  if (TopazUpperCase(Member.Identifier.Term) <> 'ADD') or
+     (Member.Element.Kind <> ekVarConst) or (Length(Args) <> 1) then
+    exit;
+  Index := IndexOf(TopazUpperCase(
+    TTopazVarConstExpression(Member.Element).Identifier.Term));
+  if (Index < 0) or FSymbols[Index].ReadOnly then
+    exit;
+  case FSymbols[Index].Kind of
+    atArrayInteger: Result := CheckBound(Args[0]) = atInteger;
+    atArrayDouble: Result := CheckExpression(Args[0]) = atDouble;
+  end;
+end;
+
+function TTopazAutoValidator.CheckFor(ALoop: TTopazSimpleForStatement;
+  ALoopDepth: SizeInt): Boolean;
+var
+  Counter, Bound: UnicodeString;
+  Index, LockedCount, I: SizeInt;
+begin
+  Result := False;
+  if ALoop.IsDownto or ALoop.CustomCounter or Assigned(ALoop.CounterType) then
+    exit;
+  if Assigned(ALoop.Step) and ((ALoop.Step.Kind <> ekLiteral) or
+     (CheckExpression(ALoop.Step) <> atInteger)) then
+    exit;
+  Counter := TopazUpperCase(ALoop.Counter.Term);
+  Index := IndexOf(Counter);
+  if (Index < 0) or (FSymbols[Index].Kind <> atInteger) or
+     FSymbols[Index].ReadOnly or Contains(FLocked, Counter) then
+    exit;
+  for I := 0 to High(FDead) do
+    if FDead[I] = Counter then
+      FDead[I] := '';
+  if (CheckBound(ALoop.InitValue) <> atInteger) or
+     (CheckBound(ALoop.FinalValue) <> atInteger) then
+    exit;
+
+  LockedCount := Length(FLocked);
+  SetLength(FLocked, LockedCount + 1);
+  FLocked[LockedCount] := Counter;
+  if ALoop.FinalValue.Kind = ekVarConst then begin
+    Bound := TopazUpperCase(TTopazVarConstExpression(ALoop.FinalValue).Identifier.Term);
+    SetLength(FLocked, LockedCount + 2);
+    FLocked[LockedCount + 1] := Bound;
+  end;
+  Result := CheckStatement(ALoop.Body, False, ALoopDepth + 1);
+  SetLength(FLocked, LockedCount);
+
+  SetLength(FDead, Length(FDead) + 1);
+  FDead[High(FDead)] := Counter;
+end;
+
+function TTopazAutoValidator.CheckStatement(AStmt: TTopazStatement;
+  ATopLevel: Boolean; ALoopDepth: SizeInt): Boolean;
+var
+  I: SizeInt;
+  Decl: TTopazVarConstDeclStatement;
+  Kind, Value: TTopazAutoType;
+begin
+  if not Assigned(AStmt) then
+    exit(True);
+  Result := False;
+  if AStmt.Breakpoint then
+    exit;
+
+  case AStmt.Kind of
+    skBlock, skPack: begin
+      for I := 0 to TTopazBlockStatement(AStmt).Statements.Count - 1 do
+        if not CheckStatement(TTopazBlockStatement(AStmt).Statements[I],
+          ATopLevel, ALoopDepth) then
+          exit;
+      Result := True;
+    end;
+    skExpression:
+      if TTopazExpressionStatement(AStmt).Expression.Kind = ekAssignment then
+        Result := CheckAssignment(TTopazAssignmentExpression(
+          TTopazExpressionStatement(AStmt).Expression))
+      else
+        Result := CheckAppend(TTopazExpressionStatement(AStmt).Expression);
+    skVarConstDecl: begin
+      Decl := TTopazVarConstDeclStatement(AStmt);
+      if not ATopLevel then
+        exit;
+      Kind := TypeOfName(Decl.Typ);
+      if FGenerator and not Assigned(Decl.Typ) and Assigned(Decl.Expression) then
+        Kind := CheckExpression(Decl.Expression);
+      if not (Kind in [atInteger, atDouble, atBoolean]) then
+        exit;
+      if Assigned(Decl.Expression) then begin
+        Value := CheckExpression(Decl.Expression);
+        if (Value <> Kind) and not ((Kind = atDouble) and (Value = atInteger)) then
+          exit;
+      end else if Decl.IsConst then
+        exit;
+      Result := Declare(TopazUpperCase(Decl.Name.Term), Kind, Decl.IsConst);
+    end;
+    skIf:
+      Result := (CheckExpression(TTopazIfStatement(AStmt).Condition) = atBoolean) and
+        CheckStatement(TTopazIfStatement(AStmt).TrueBranch, False, ALoopDepth) and
+        CheckStatement(TTopazIfStatement(AStmt).ElseBranch, False, ALoopDepth);
+    skWhile:
+      Result := (CheckExpression(TTopazWhileStatement(AStmt).Condition) = atBoolean) and
+        CheckStatement(TTopazWhileStatement(AStmt).Body, False, ALoopDepth + 1);
+    skForSimple:
+      Result := CheckFor(TTopazSimpleForStatement(AStmt), ALoopDepth);
+    skForeach:
+      Result := CheckForeach(TTopazForeachStatement(AStmt), ALoopDepth);
+    skYield:
+      if FGenerator and (FYields < TOPAZ_GENERATOR_MAX_YIELDS) then begin
+        Inc(FYields);
+        Result := CheckExpression(TTopazYieldStatement(AStmt).Expression) =
+          FReturnKind;
+      end;
+    skBreak:
+      Result := (ALoopDepth > 0) and
+        not Assigned(TTopazBreakStatement(AStmt).Condition) and
+        (TTopazBreakStatement(AStmt).ExitType = betDefault) and
+        not Assigned(TTopazBreakStatement(AStmt).ExitParam);
+    skContinue:
+      Result := (ALoopDepth > 0) and
+        not Assigned(TTopazContinueStatement(AStmt).Condition);
+  end;
+end;
+
+function TTopazAutoValidator.CheckForeach(AEach: TTopazForeachStatement;
+  ALoopDepth: SizeInt): Boolean;
+var
+  Call: TTopazCallExpression;
+  Args: TTopazAutoExpressions;
+  Callee: TTopazLoopCallee;
+  Counter: UnicodeString;
+  Index, I, Count, Generators, LockedCount: SizeInt;
+begin
+  Result := False;
+  if not Assigned(FResolver) or AEach.CustomCounter or
+     Assigned(AEach.CounterType) or (AEach.Collection.Kind <> ekCall) then
+    exit;
+  Call := TTopazCallExpression(AEach.Collection);
+  if Call.ArrayStyled or (Call.Callee.Kind <> ekVarConst) then
+    exit;
+  Counter := TopazUpperCase(AEach.Counter.Term);
+  Index := IndexOf(Counter);
+  if (Index < 0) or FSymbols[Index].ReadOnly or Contains(FLocked, Counter) then
+    exit;
+
+  Args := Arguments(Call);
+  if Length(Args) > 4 then
+    exit;
+  Callee := Default(TTopazLoopCallee);
+  Callee.Name := TopazUpperCase(TTopazVarConstExpression(Call.Callee).Identifier.Term);
+  Callee.Generator := True;
+  SetLength(Callee.Params, Length(Args));
+  for I := 0 to High(Args) do
+    case CheckExpression(Args[I]) of
+      atInteger: Callee.Params[I] := lkInteger;
+      atDouble: Callee.Params[I] := lkDouble;
+      atBoolean: Callee.Params[I] := lkBoolean;
+      else exit;
+    end;
+
+  Generators := 0;
+  Count := Length(FLoop.Callees);
+  for I := 0 to Count - 1 do
+    if FLoop.Callees[I].Generator then
+      Inc(Generators);
+  if (Generators >= TOPAZ_LOOP_MAX_GENERATORS) or
+     not FResolver(Callee) then
+    exit;
+  case Callee.ReturnKind of
+    lkInteger: if FSymbols[Index].Kind <> atInteger then exit;
+    lkDouble: if FSymbols[Index].Kind <> atDouble then exit;
+    lkBoolean: if FSymbols[Index].Kind <> atBoolean then exit;
+    else exit;
+  end;
+  Callee.BufferIndex := TOPAZ_LOOP_MAX_VARIABLES + Generators;
+  SetLength(FLoop.Callees, Count + 1);
+  FLoop.Callees[Count] := Callee;
+
+  LockedCount := Length(FLocked);
+  SetLength(FLocked, LockedCount + 1);
+  FLocked[LockedCount] := Counter;
+  Result := CheckStatement(AEach.Body, False, ALoopDepth + 1);
+  SetLength(FLocked, LockedCount);
+  SetLength(FDead, Length(FDead) + 1);
+  FDead[High(FDead)] := Counter;
+end;
+
+function TTopazAutoValidator.Check(AStmt: TTopazFuncDeclStatement): Boolean;
+var
+  I: SizeInt;
+  Kind: TTopazAutoType;
+begin
+  Result := False;
+  FName := TopazUpperCase(AStmt.Name.Term);
+  FReturnKind := TypeOfName(AStmt.Prototype.ReturnType);
+  if not (FReturnKind in [atInteger, atDouble, atBoolean]) or
+     (AStmt.Prototype.Params.Count > 4) then
+    exit;
+  SetLength(FParamKinds, AStmt.Prototype.Params.Count);
+  for I := 0 to AStmt.Prototype.Params.Count - 1 do begin
+    if not (AStmt.Prototype.Params[I].ParamRefType in [prfDefault, prfConst]) then
+      exit;
+    Kind := TypeOfName(AStmt.Prototype.Params[I].ParamXType);
+    FParamKinds[I] := Kind;
+    if not Declare(TopazUpperCase(AStmt.Prototype.Params[I].Name.Term), Kind,
+      AStmt.Prototype.Params[I].ParamRefType = prfConst) then
+      exit;
+  end;
+  if not FGenerator and not Declare('RESULT', FReturnKind, False) then
+    exit;
+  Result := CheckStatement(AStmt.Body, True, 0);
+end;
+
+function IsAutoCompilable(AVM: TTopazVirtualMachineBase;
+  AStatement: TTopazFuncDeclStatement; ANoSelfCalls: Boolean): Boolean;
+var
+  Validator: TTopazAutoValidator;
+begin
+  Validator := TTopazAutoValidator.Create(AVM);
+  try
+    Validator.FGenerator := fpfGenerator in AStatement.Prototype.Flags;
+    Validator.FNoSelfCalls := ANoSelfCalls or Validator.FGenerator;
+    Result := Validator.Check(AStatement);
+  finally
+    Validator.Free;
+  end;
+end;

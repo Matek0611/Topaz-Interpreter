@@ -1,0 +1,194 @@
+{** Compares Topaz with Python and writes results/summary.md.
+    Usage: topaz benchmarks/run.tpz [runs] }
+use Core.IO(ReadText, WriteText, ListFiles, CreateDir, Join, DirName, FileName);
+use Core.OS;
+use Core.OS(Execute, SetEnv, ScriptPath, ExePath, Arguments, OsName, Arch);
+use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode);
+
+var Root: String := DirName(ScriptPath());
+var Topaz: String := ExePath();
+var Python: String := '';
+var Runs: Integer := 3;
+
+function Setup();
+  Python := Core.OS.Find('python');
+  if Python = '' then Python := Core.OS.Find('python3');
+  if Python = '' then raise 'Python was not found on PATH.';
+  var Options := Arguments();
+  if Options.Size() > 1 then Runs := Integer(Options[1]);
+end;
+
+var Output: String := '';
+var Failed: Integer := 0;
+var Faster: Integer := 0;
+var Total: Integer := 0;
+
+{** Two decimals of Numerator / Denominator. }
+function Fixed(Numerator: LongInteger, Denominator: LongInteger): String;
+  if Denominator <= 0 then begin
+    Result := '-';
+    exit;
+  end;
+  var Hundredths: LongInteger := (Numerator * 100 + Denominator div 2) div Denominator;
+  var Fraction := String(Hundredths mod 100);
+  if Length(Fraction) < 2 then Fraction := '0' + Fraction;
+  Result := String(Hundredths div 100) + '.' + Fraction;
+end;
+
+{** Runs a program once and keeps its trimmed output in Output. }
+function RunOnce(Exe: String, Script: String): LongInteger;
+  var Started := System.MonoTime();
+  var Answer := Execute(Exe, [Script], Root);
+  Result := System.MonoTime() - Started;
+  Output := Trim(Answer[1]);
+  if Answer[0] <> '0' then Output := 'exit ' + Answer[0] + ': ' + Output;
+end;
+
+{** Fastest of Runs executions, in nanoseconds. }
+function Best(Exe: String, Script: String): LongInteger;
+  Result := RunOnce(Exe, Script);
+  var I := 1;
+  while I < Runs do begin
+    var Elapsed := RunOnce(Exe, Script);
+    if Elapsed < Result then Result := Elapsed;
+    I += 1;
+  end;
+end;
+
+function Names(Folder: String): array of String;
+  var Found: array of String;
+  for var Entry in ListFiles(Join(Root, Folder)) do begin
+    var Name := FileName(Entry);
+    var Size := Length(Name);
+    if (Size > 4) and (Copy(Name, Size - 4, 4) = '.tpz') then
+      Found.Add(Copy(Name, 0, Size - 4));
+  end;
+  Result := Found;
+end;
+
+{** Field of the 'tag|result|nanoseconds' line that starts with Tag. }
+function Field(Text: String, Tag: String, Index: Integer): String;
+  Result := '';
+  for var Line in SplitLines(Text) do begin
+    if Find(Line, Tag + '|', 0) = 0 then begin
+      var Rest := Copy(Line, Length(Tag) + 1, Length(Line));
+      var Bar := Find(Rest, '|', 0);
+      if Index = 0 then Result := Copy(Rest, 0, Bar)
+      else Result := Trim(Copy(Rest, Bar + 1, Length(Rest)));
+    end;
+  end;
+end;
+
+var NL: String := FromCharCode(10);
+var Report: String := '';
+
+function Line(Text: String);
+  Report += Text + NL;
+  PrintLine(Text);
+end;
+
+function Milliseconds(Nanoseconds: LongInteger): String;
+  Result := Fixed(Nanoseconds, 1000000);
+end;
+
+function Ratio(Mine: LongInteger, Theirs: LongInteger): String;
+  Result := Fixed(Mine, Theirs) + 'x';
+end;
+
+{** True when two printed numbers agree to nine significant characters. }
+function SameResult(Left: String, Right: String): Boolean;
+  Result := (Left = Right) or ((Length(Left) > 9) and (Copy(Left, 0, 9) = Copy(Right, 0, 9)));
+end;
+
+function Program(Name: String);
+  var Script := Join(Join(Root, 'cases'), Name);
+  var PythonTime := Best(Python, Script + '.py');
+  var Expected := Output;
+  SetEnv('TOPAZ_NO_AUTOJIT', '');
+  var TopazTime := Best(Topaz, Script + '.tpz');
+  var Compiled := Output;
+  SetEnv('TOPAZ_NO_AUTOJIT', '1');
+  var PlainTime := Best(Topaz, Script + '.tpz');
+  var Plain := Output;
+  SetEnv('TOPAZ_NO_AUTOJIT', '');
+  var Verdict := 'ok';
+  if (Compiled <> Expected) or (Plain <> Expected) then begin
+    Verdict := 'MISMATCH';
+    Failed += 1;
+  end;
+  Total += 1;
+  if TopazTime < PythonTime then Faster += 1;
+  Line('| ' + Name + ' | ' + Milliseconds(PythonTime) + ' | ' + Milliseconds(TopazTime) +
+    ' | ' + Ratio(TopazTime, PythonTime) + ' | ' + Milliseconds(PlainTime) +
+    ' | ' + Ratio(PlainTime, PythonTime) + ' | ' + Verdict + ' |');
+end;
+
+function Kernel(Name: String);
+  var Path := Join(Join(Root, 'kernels'), Name);
+  RunOnce(Python, Path + '.py');
+  var PythonText := Output;
+  RunOnce(Topaz, Path + '.tpz');
+  var TopazText := Output;
+  var Wanted := Field(PythonText, 'python', 0);
+  var Base: LongInteger := 0;
+  if Wanted <> '' then Base := LongInteger(Field(PythonText, 'python', 1));
+  var Row := '| ' + Name + ' | ' + Milliseconds(Base);
+  var State := 'ok';
+  for var Mode in ['interp', 'native', 'kernel'] do begin
+    if Field(TopazText, Mode, 0) = 'unsupported' then
+      Row += ' | - | -'
+    else if Field(TopazText, Mode, 0) = '' then begin
+      Row += ' | - | -';
+      State := 'FAILED';
+    end else begin
+      var Elapsed := LongInteger(Field(TopazText, Mode, 1));
+      Row += ' | ' + Milliseconds(Elapsed) + ' | ' + Ratio(Elapsed, Base);
+      if not SameResult(Field(TopazText, Mode, 0), Wanted) then State := 'MISMATCH';
+    end;
+  end;
+  if State <> 'ok' then Failed += 1;
+  Line(Row + ' | ' + State + ' |');
+end;
+
+function Programs();
+  Line('# Topaz benchmark summary');
+  Line('');
+  Line('System: ' + OsName() + ' ' + Arch() + '. Best of ' + String(Runs) + ' runs.');
+  Line('Ratio is Topaz time divided by Python time, so below 1.00x means Topaz is faster.');
+  Line('');
+  Line('## Programs (whole process, including startup)');
+  Line('');
+  Line('| Case | Python ms | Topaz ms | Ratio | Topaz no auto-compile ms | Ratio | Output |');
+  Line('|---|---:|---:|---:|---:|---:|---|');
+
+  for var Name in Names('cases') do
+    Program(Name);
+
+  Line('');
+  Line('## Function modes (timed inside the program, repeated calls)');
+  Line('');
+  Line('| Case | Python ms | Plain ms | Ratio | @Native ms | Ratio | @Kernel ms | Ratio | Output |');
+  Line('|---|---:|---:|---:|---:|---:|---:|---:|---|');
+end;
+
+function Kernels();
+  for var Name in Names('kernels') do
+    Kernel(Name);
+
+  Line('');
+  Line('## Result');
+  Line('');
+  Line('- Topaz is faster than Python in ' + String(Faster) + ' of ' + String(Total) + ' programs.');
+  Line('- A dash means the mode does not support the case (@Kernel cannot recurse).');
+  Line('- Cases with wrong or missing output: ' + String(Failed) + '.');
+
+  CreateDir(Join(Root, 'results'));
+  var Target := Join(Join(Root, 'results'), 'summary.md');
+  if not WriteText(Target, Report) then raise 'Could not write ' + Target;
+  PrintLine('Saved ' + Target);
+  if Failed > 0 then raise 'Benchmark outputs differ.';
+end;
+
+Setup();
+Programs();
+Kernels();

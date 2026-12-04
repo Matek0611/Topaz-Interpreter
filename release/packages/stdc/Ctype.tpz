@@ -1,0 +1,55 @@
+module Ctype;
+
+|if ndef(CPU64)|
+  |error StdC.Ctype requires a 64-bit target.|
+|end|
+
+|if def(WINDOWS)|
+  |define LIB_STDC_CTYPE := 'msvcrt.dll'|
+|else if def(LINUX)|
+  |define LIB_STDC_CTYPE := 'libc.so.6'|
+|else|
+  |define LIB_STDC_CTYPE := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+@External(|value LIB_STDC_CTYPE|)
+function isalnum(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function isalpha(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function isblank(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function iscntrl(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function isdigit(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function isgraph(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function islower(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function isprint(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function ispunct(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function isspace(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function isupper(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function isxdigit(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function tolower(character: Integer): Integer;
+
+@External(|value LIB_STDC_CTYPE|)
+function toupper(character: Integer): Integer;

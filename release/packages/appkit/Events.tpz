@@ -2,27 +2,63 @@ module Events;
 
 var Names: array of String := [];
 var Handlers: array of auto := [];
+var Tokens: array of Integer := [];
+var NextToken: Integer := 0;
 var LastText: String := '';
 
-{** Registers a handler for a named event. The handler is a function without parameters; read LastPayload for details. }
-function Subscribe(AName: String, AHandler: auto);
+{** Registers a handler for a named event and returns a token for Unsubscribe.
+    The handler is a function without parameters; read LastPayload for details. }
+function Subscribe(AName: String, AHandler: auto): Integer;
+  NextToken += 1;
   Names.Add(AName);
   Handlers.Add(AHandler);
+  Tokens.Add(NextToken);
+  Result := NextToken;
 end;
 
-{** Calls every handler registered for AName. }
+{** Removes one subscription. Returns False when the token is unknown. }
+function Unsubscribe(AToken: Integer): Boolean;
+  Result := False;
+  var I := 0;
+  while I < Tokens.Size() do begin
+    if Tokens[I] = AToken then begin
+      Names.Remove(I);
+      Handlers.Remove(I);
+      Tokens.Remove(I);
+      exit True;
+    end;
+    I += 1;
+  end;
+end;
+
+{** Number of handlers registered for AName. }
+function SubscriberCount(AName: String): Integer;
+  Result := 0;
+  for var Name in Names do
+    if Name = AName then Result += 1;
+end;
+
+{** Calls every handler registered for AName. A handler that publishes another
+    event does not change the payload seen by the remaining handlers. }
 function Publish(AName: String, APayload: String := '');
-  LastText := APayload;
   var Snapshot: array of auto := [];
   var I := 0;
   while I < Names.Size() do begin
     if Names[I] = AName then Snapshot.Add(Handlers[I]);
     I += 1;
   end;
-  for var Handler in Snapshot do Handler();
+  var Previous := LastText;
+  try
+    for var Handler in Snapshot do begin
+      LastText := APayload;
+      Handler();
+    end;
+  finally
+    LastText := Previous;
+  end;
 end;
 
-{** Text passed to the event that is being delivered. }
+{** Text passed to the event that is being delivered; empty outside a delivery. }
 function LastPayload(): String;
   Result := LastText;
 end;

@@ -1,0 +1,53 @@
+module Kernel;
+
+|if ndef(LINUX)|
+  |error Linux.Kernel is available only on Linux.|
+|end|
+|if ndef(CPU64)|
+  |error Linux.Kernel requires a 64-bit target.|
+|end|
+
+use Linux.Types(sysinfo_t);
+use Unix.Types(size_t, ssize_t);
+
+|define LIB_LINUX_KERNEL := 'libc.so.6'|
+
+@External(|value LIB_LINUX_KERNEL|)
+function sysinfo(ref info: sysinfo_t): Integer;
+
+@External(|value LIB_LINUX_KERNEL|)
+function get_nprocs(): Integer;
+
+@External(|value LIB_LINUX_KERNEL|)
+function get_nprocs_conf(): Integer;
+
+@External(|value LIB_LINUX_KERNEL|)
+function get_phys_pages(): LongInteger;
+
+@External(|value LIB_LINUX_KERNEL|)
+function get_avphys_pages(): LongInteger;
+
+@External(|value LIB_LINUX_KERNEL|)
+function gettid(): Integer;
+
+@VarArgs
+@External(|value LIB_LINUX_KERNEL|)
+function prctl(option: Integer): Integer;
+
+@External(|value LIB_LINUX_KERNEL|)
+function getauxval(kind: LongNatural): LongNatural;
+
+@External(|value LIB_LINUX_KERNEL|)
+function getrandom(buffer: Pointer, length: size_t, flags: Natural): ssize_t;
+
+@External(|value LIB_LINUX_KERNEL|)
+function sendfile(target: Integer, source: Integer, offset: Pointer, count: size_t): ssize_t;
+
+@External(|value LIB_LINUX_KERNEL|)
+function memfd_create(label: CString, flags: Natural): Integer;
+
+@External(|value LIB_LINUX_KERNEL|)
+function sched_yield(): Integer;
+
+@External(|value LIB_LINUX_KERNEL|)
+function sched_getcpu(): Integer;

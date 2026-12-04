@@ -1,5 +1,18 @@
 module Types;
 
+|if ndef(WINDOWS)|
+  |if ndef(LINUX)|
+    |if ndef(MACOS)|
+      |error StdC.Types does not support this operating system.|
+    |end|
+  |end|
+|end|
+|if ndef(CPU64)|
+  |if ndef(CPU32)|
+    |error StdC.Types requires a 32-bit or 64-bit target.|
+  |end|
+|end|
+
 type of
   
   CBool = Boolean;
@@ -15,29 +28,73 @@ type of
 
   CFloat = Single;
   CDouble = Double;
-  CLongDouble = Double;
 
   CChar = CInt8;
   CUChar = CUInt8;
 
   CShort = CInt16;
   CUShort = CUInt16;
-  CLong = CInt32;
-  CULong = CUInt32;
+  |if def(WINDOWS)|
+    CLong = CInt32;
+    CULong = CUInt32;
+  |else|
+    |if def(CPU64)|
+      CLong = CInt64;
+      CULong = CUInt64;
+    |else|
+      CLong = CInt32;
+      CULong = CUInt32;
+    |end|
+  |end|
   CLongLong = CInt64;
   CULongLong = CUInt64;
 
-  |if def(CPU16)|
-    CInt = CInt16;
-    CUInt = CUInt16;
-  |else|
-    CInt = CInt32;
-    CUInt = CUInt32;
-  |end|
+  CInt = CInt32;
+  CUInt = CUInt32;
 
   CSigned = CInt;
   CUnsigned = CUInt;
 
-  CSize_t = |if def(CPU64)|LongNatural|else|Natural|end|;
+  CSize = |if def(CPU64)|LongNatural|else|Natural|end|;
+  CPtrDiff = |if def(CPU64)|LongInteger|else|Integer|end|;
+
+  int8_t = CInt8;
+  uint8_t = CUInt8;
+  int16_t = CInt16;
+  uint16_t = CUInt16;
+  int32_t = CInt32;
+  uint32_t = CUInt32;
+  int64_t = CInt64;
+  uint64_t = CUInt64;
+  size_t = CSize;
+  ssize_t = CPtrDiff;
+  ptrdiff_t = CPtrDiff;
+  intptr_t = CPtrDiff;
+  uintptr_t = CSize;
+  time_t = CInt64;
+  clock_t = CLong;
 
 end;
+
+type of
+  FILE = Pointer;
+  fpos_t = LongInteger;
+  wchar_t = |if def(WINDOWS)|SmallNatural|else|Integer|end|;
+end;
+
+|if def(WINDOWS)|
+type tm = record(
+  (tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst): CInt;
+);
+|else|
+type tm = record(
+  (tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst): CInt;
+  tm_gmtoff: CLong;
+  tm_zone: Pointer;
+);
+|end|
+
+type timespec = record(
+  tv_sec: time_t;
+  tv_nsec: CLong;
+);

@@ -1,0 +1,295 @@
+module Math;
+
+|if ndef(CPU64)|
+  |error StdC.Math requires a 64-bit target.|
+|end|
+
+|if def(WINDOWS)|
+  |define LIB_STDC_MATH := 'msvcrt.dll'|
+|else if def(LINUX)|
+  |define LIB_STDC_MATH := 'libc.so.6'|
+|else|
+  |define LIB_STDC_MATH := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+@External(|value LIB_STDC_MATH|)
+function acos(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function acosf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function asin(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function asinf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function atan(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function atanf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function cos(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function cosf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function sin(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function sinf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function tan(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function tanf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function acosh(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function acoshf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function asinh(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function asinhf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function atanh(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function atanhf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function cosh(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function coshf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function sinh(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function sinhf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function tanh(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function tanhf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function exp(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function expf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function exp2(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function exp2f(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function expm1(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function expm1f(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function log(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function logf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function log10(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function log10f(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function log1p(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function log1pf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function log2(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function log2f(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function logb(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function logbf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function sqrt(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function sqrtf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function cbrt(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function cbrtf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function ceil(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function ceilf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function floor(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function floorf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function trunc(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function truncf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function round(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function roundf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function rint(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function rintf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function nearbyint(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function nearbyintf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function fabs(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function fabsf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function erf(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function erff(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function erfc(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function erfcf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function lgamma(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function lgammaf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function tgamma(x: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function tgammaf(x: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function atan2(x: Double, y: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function atan2f(x: Single, y: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function pow(x: Double, y: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function powf(x: Single, y: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function hypot(x: Double, y: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function hypotf(x: Single, y: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function fmod(x: Double, y: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function fmodf(x: Single, y: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function remainder(x: Double, y: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function remainderf(x: Single, y: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function copysign(x: Double, y: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function copysignf(x: Single, y: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function nextafter(x: Double, y: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function nextafterf(x: Single, y: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function fdim(x: Double, y: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function fdimf(x: Single, y: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function fmax(x: Double, y: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function fmaxf(x: Single, y: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function fmin(x: Double, y: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function fminf(x: Single, y: Single): Single;
+
+@External(|value LIB_STDC_MATH|)
+function fma(x: Double, y: Double, z: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function frexp(x: Double, ref exponent: Integer): Double;
+
+@External(|value LIB_STDC_MATH|)
+function ldexp(x: Double, exponent: Integer): Double;
+
+@External(|value LIB_STDC_MATH|)
+function modf(x: Double, ref integral: Double): Double;
+
+@External(|value LIB_STDC_MATH|)
+function ilogb(x: Double): Integer;
+
+@External(|value LIB_STDC_MATH|)
+function scalbn(x: Double, n: Integer): Double;
+
+@External(|value LIB_STDC_MATH|)
+function llround(x: Double): LongInteger;
+
+@External(|value LIB_STDC_MATH|)
+function llrint(x: Double): LongInteger;

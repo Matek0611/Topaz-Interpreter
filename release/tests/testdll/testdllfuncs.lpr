@@ -86,6 +86,12 @@ begin
   value^ := 123456789;
 end;
 
+procedure UpdateIntegerReferences(first, second: PLongInt); cdecl;
+begin
+  first^ := 37;
+  Inc(second^, 5);
+end;
+
 function WideStringLengthSum(first, second: PWideChar): LongInt; cdecl;
 begin
   Result := Length(WideString(first)) + Length(WideString(second));
@@ -236,7 +242,7 @@ begin
   Result.Number := value;
 end;
 
-exports SumLongIntegerArray, SetNaturalValue, WideStringLengthSum,
+exports SumLongIntegerArray, SetNaturalValue, UpdateIntegerReferences, WideStringLengthSum,
   SumIntegerPair, MakeIntegerPair, SumDoublePair, ReadNumberUnion,
   MakeNumberUnion, InvokeVoidCallback, InvokeIntegerTransform,
   InvokeVoidCallbackOnThread, InvokeDoubleTransform,

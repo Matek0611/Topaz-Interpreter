@@ -657,6 +657,12 @@ end;
 const
   LangKeywords = 'begin end if then else while do for to in var const function method constructor destructor component feature type of use module exit break continue try except finally raise and or not div mod true false nil as is property public private protected attribute event generator async await new case repeat until record enum array map auto self result return';
 
+procedure ReleaseLangProject;
+begin
+  FreeAndNil(LangProject);
+  LangParses := 0;
+end;
+
 { Diagnostics(Text) -> ["line|col|length|severity|message"]; the real parser decides. }
 function LangDiagnostics(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
@@ -677,7 +683,13 @@ begin
       LangProject := nil;
       LangParses := 0;
     end;
-    if LangProject = nil then LangProject := TTopazASTProject.Create;
+    if LangProject = nil then begin
+      LangProject := TTopazASTProject.Create;
+      if not LangExitRegistered then begin
+        AddExitProc(@ReleaseLangProject);
+        LangExitRegistered := True;
+      end;
+    end;
     Inc(LangParses);
     Module := TTopazASTModule.Load(LangProject, 'DOCUMENT', Text);
     try

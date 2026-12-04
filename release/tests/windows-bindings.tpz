@@ -1,0 +1,92 @@
+use Core.Diagnostics(AssertTrue);
+
+|if def(WINDOWS)|
+  |if def(CPU64)|
+use Windows.Types(*);
+use Windows.Kernel32(*);
+use Windows.User32(GetSystemMetrics, GetDesktopWindow, IsWindow, FindWindowW, SM_CXSCREEN);
+use Windows.Gdi32(CreateCompatibleDC, DeleteDC);
+use Windows.Advapi32(*);
+use Windows.Shell32(IsUserAnAdmin);
+use Windows.Ws2_32(htons, inet_addr);
+use StdC.Memory(Alloc, ReadUInt32, AddressOf);
+use StdC.StdLib(free);
+use StdC.Strings(Blank);
+
+AssertTrue(GetSystemMetrics(SM_CXSCREEN) >= 0, 'user32 is callable.');
+AssertTrue(IsWindow(GetDesktopWindow()) <> 0, 'The desktop window is valid.');
+AssertTrue(FindWindowW(CWideString('topaz-no-such-class-6f83a48d'), nil) = nil, 'nil selects the Pointer overload.');
+var Context := CreateCompatibleDC(nil);
+AssertTrue((Context <> nil) and (DeleteDC(Context) <> 0), 'gdi32 is callable.');
+var Process := GetCurrentProcess();
+AssertTrue(Process <> nil, 'Handles compare with nil.');
+AssertTrue(GetModuleHandleW(nil) <> nil, 'The process module is found.');
+AssertTrue(GetStdHandle(STD_OUTPUT_HANDLE) <> nil, 'Console constants work.');
+var Key := Alloc(8);
+var Data := Alloc(4);
+try
+  var Size: Natural := Natural(4);
+  AssertTrue(RegGetValueW(HKEY_LOCAL_MACHINE(),
+    CWideString('SOFTWARE\Microsoft\Windows NT\CurrentVersion'),
+    CWideString('CurrentMajorVersionNumber'), RRF_RT_REG_DWORD, nil, Data, ref Size) = 0,
+    'A registry value is read.');
+  AssertTrue(ReadUInt32(Data) >= Natural(10), 'The major version is plausible.');
+finally
+  free(Key);
+  free(Data);
+end;
+AssertTrue((IsUserAnAdmin() = 0) or (IsUserAnAdmin() <> 0), 'shell32 is callable.');
+AssertTrue(htons(SmallNatural(1)) = SmallNatural(256), 'Winsock byte order.');
+AssertTrue(inet_addr(CString('127.0.0.1')) = Natural(16777343), 'Winsock address parsing.');
+var Name := CWideString(Blank(260));
+AssertTrue(GetModuleFileNameW(nil, Name, Natural(260)) > Natural(0), 'The executable path is returned.');
+var Info: SYSTEM_INFO;
+GetSystemInfo(ref Info);
+AssertTrue((Info.dwPageSize = DWORD(4096)) and (Info.dwAllocationGranularity = DWORD(65536)),
+  'SYSTEM_INFO layout matches Win32.');
+AssertTrue(Info.dwNumberOfProcessors > DWORD(0), 'SYSTEM_INFO reports processors.');
+
+var Window: HWND := GetDesktopWindow();
+var Bounds: RECT;
+AssertTrue((GetWindowRect(Window, ref Bounds) <> 0) and (Bounds.right > Bounds.left), 'RECT is filled.');
+
+var Clock: SYSTEMTIME;
+var Stamp: FILETIME;
+var Back: SYSTEMTIME;
+GetSystemTime(ref Clock);
+AssertTrue(Clock.wYear >= WORD(2024), 'SYSTEMTIME is filled.');
+AssertTrue((SystemTimeToFileTime(ref Clock, ref Stamp) <> 0) and (FileTimeToSystemTime(ref Stamp, ref Back) <> 0)
+  and (Back.wYear = Clock.wYear) and (Back.wSecond = Clock.wSecond), 'FILETIME round trip.');
+
+var Details: WIN32_FILE_ATTRIBUTE_DATA;
+AssertTrue((GetFileAttributesExW(CWideString('release\packages\windows\package.tpk'), 0, ref Details) <> 0)
+  and (Details.nFileSizeLow > DWORD(0)), 'File attribute data is filled.');
+
+var Found: WIN32_FIND_DATAW;
+var Search: HANDLE := FindFirstFileW(CWideString('release\packages\windows\*.tpz'), ref Found);
+AssertTrue(not IsInvalidHandle(Search), 'WIN32_FIND_DATAW is accepted.');
+AssertTrue(FindNextFileW(Search, ref Found) <> 0, 'The search continues.');
+AssertTrue(FindClose(Search) <> 0, 'The search closes.');
+
+var Region_: MEMORY_BASIC_INFORMATION;
+var Page := VirtualAlloc(nil, LongNatural(4096), MEM_COMMIT, PAGE_READWRITE);
+AssertTrue((VirtualQuery(Page, ref Region_, LongNatural(48)) = LongNatural(48)) and
+  (Region_.BaseAddress = Page) and (Region_.Protect = PAGE_READWRITE), 'MEMORY_BASIC_INFORMATION layout.');
+VirtualFree(Page, LongNatural(0), MEM_RELEASE);
+
+var Startup: STARTUPINFOW;
+var Child: PROCESS_INFORMATION;
+Startup.cb := DWORD(104);
+AssertTrue(CreateProcessW(nil, CWideString('cmd.exe /c exit 7'), nil, nil, 0, DWORD(134217728), nil, nil,
+  ref Startup, ref Child) <> 0, 'A child process starts.');
+WaitForSingleObject(Child.hProcess, INFINITE);
+var Code: Natural := Natural(0);
+AssertTrue((GetExitCodeProcess(Child.hProcess, ref Code) <> 0) and (Code = Natural(7)), 'Exit code is read.');
+CloseHandle(Child.hThread);
+CloseHandle(Child.hProcess);
+var Region := VirtualAlloc(nil, LongNatural(4096), MEM_COMMIT + MEM_RESERVE, PAGE_READWRITE);
+AssertTrue(Region <> nil, 'Memory is reserved.');
+AssertTrue(VirtualFree(Region, LongNatural(0), MEM_RELEASE) <> 0, 'Memory is released.');
+  |end|
+|end|
+PrintLine('Windows binding tests passed.');

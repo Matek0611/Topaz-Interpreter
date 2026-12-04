@@ -1,0 +1,24 @@
+module Wait;
+
+|if def(WINDOWS)|
+  |error Unix.Wait is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Wait requires a 64-bit target.|
+|end|
+
+use Unix.Types(pid_t);
+
+|if def(LINUX)|
+  |define LIB_UNIX_WAIT := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_WAIT := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const WNOHANG := 1;
+
+@External(|value LIB_UNIX_WAIT|)
+function wait(ref status: Integer): pid_t;
+
+@External(|value LIB_UNIX_WAIT|)
+function waitpid(pid: pid_t, ref status: Integer, options: Integer): pid_t;

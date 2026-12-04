@@ -1,4 +1,33 @@
 use Core.Diagnostics(*);
+use Core.Reflection(GetFunctionCode);
+use Core.Text(Find);
+
+@Native
+function NativeMixedCase(Value: Integer): Integer;
+  case Value of
+    -1: Result := 10;
+    1, 5000000000: Result := 20;
+    else Result := 30;
+  end;
+end;
+
+@Native
+function NativeWideCase(Value: LongInteger): Integer;
+  case Value of
+    -1: Result := 10;
+    5000000000: Result := 20;
+    else Result := 30;
+  end;
+end;
+
+AssertTrue((NativeMixedCase(-1) = 10) and (NativeMixedCase(1) = 20) and
+  (NativeMixedCase(2) = 30), 'Native case supports mixed-width integer labels.');
+AssertTrue(Find(GetFunctionCode(NativeMixedCase), 'Topaz native IR:', 0) >= 0,
+  'Mixed-width native case must compile instead of falling back.');
+AssertTrue((NativeWideCase(-1) = 10) and (NativeWideCase(5000000000) = 20) and
+  (NativeWideCase(1) = 30), 'Native case preserves wide integer selectors.');
+AssertTrue(Find(GetFunctionCode(NativeWideCase), 'Topaz native IR:', 0) >= 0,
+  'Wide native case must compile instead of falling back.');
 
 @Native
 function Identity(Value: Integer): Integer;

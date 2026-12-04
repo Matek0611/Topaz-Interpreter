@@ -1,0 +1,441 @@
+module Kernel32;
+
+|if ndef(WINDOWS)|
+  |error Windows.Kernel32 is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Kernel32 requires a 64-bit target.|
+|end|
+
+use StdC.Memory(AddressOf);
+use Windows.Types(BOOL, BY_HANDLE_FILE_INFORMATION, CONSOLE_CURSOR_INFO, CONSOLE_SCREEN_BUFFER_INFO, COORD, CRITICAL_SECTION, DWORD, FARPROC, FILETIME, HANDLE, HMODULE, MEMORYSTATUSEX, MEMORY_BASIC_INFORMATION, PROCESS_INFORMATION, SECURITY_ATTRIBUTES, SIZE_T, STARTUPINFOW, SYSTEMTIME, SYSTEM_INFO, UINT, ULONGLONG, WIN32_FILE_ATTRIBUTE_DATA, WIN32_FIND_DATAW, WORD);
+
+|define LIB_WINDOWS_KERNEL32 := 'kernel32.dll'|
+
+const GENERIC_READ := Natural(2147483648);
+const GENERIC_WRITE := Natural(1073741824);
+const FILE_SHARE_READ := Natural(1);
+const FILE_SHARE_WRITE := Natural(2);
+const FILE_SHARE_DELETE := Natural(4);
+const CREATE_NEW := Natural(1);
+const CREATE_ALWAYS := Natural(2);
+const OPEN_EXISTING := Natural(3);
+const OPEN_ALWAYS := Natural(4);
+const TRUNCATE_EXISTING := Natural(5);
+const FILE_ATTRIBUTE_READONLY := Natural(1);
+const FILE_ATTRIBUTE_HIDDEN := Natural(2);
+const FILE_ATTRIBUTE_SYSTEM := Natural(4);
+const FILE_ATTRIBUTE_DIRECTORY := Natural(16);
+const FILE_ATTRIBUTE_ARCHIVE := Natural(32);
+const FILE_ATTRIBUTE_NORMAL := Natural(128);
+const INVALID_FILE_ATTRIBUTES := Natural(4294967295);
+const MOVEFILE_REPLACE_EXISTING := Natural(1);
+const MOVEFILE_COPY_ALLOWED := Natural(2);
+const FILE_BEGIN := Natural(0);
+const FILE_CURRENT := Natural(1);
+const FILE_END := Natural(2);
+const STD_INPUT_HANDLE := Natural(4294967286);
+const STD_OUTPUT_HANDLE := Natural(4294967285);
+const STD_ERROR_HANDLE := Natural(4294967284);
+const MEM_COMMIT := Natural(4096);
+const MEM_RESERVE := Natural(8192);
+const MEM_RELEASE := Natural(32768);
+const PAGE_NOACCESS := Natural(1);
+const PAGE_READONLY := Natural(2);
+const PAGE_READWRITE := Natural(4);
+const INFINITE := Natural(4294967295);
+const WAIT_OBJECT_0 := Natural(0);
+const WAIT_TIMEOUT := Natural(258);
+const WAIT_FAILED := Natural(4294967295);
+const PROCESS_TERMINATE := Natural(1);
+const PROCESS_QUERY_LIMITED_INFORMATION := Natural(4096);
+const SYNCHRONIZE := Natural(1048576);
+const CP_ACP := Natural(0);
+const CP_UTF8 := Natural(65001);
+const GMEM_MOVEABLE := Natural(2);
+const ERROR_SUCCESS := Natural(0);
+const ERROR_FILE_NOT_FOUND := Natural(2);
+const ERROR_ACCESS_DENIED := Natural(5);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetCurrentProcessId(): Natural;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetCurrentThreadId(): Natural;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetCurrentProcess(): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetCurrentThread(): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetProcessId(process: HANDLE): Natural;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function OpenProcess(access: DWORD, inherit: BOOL, processId: DWORD): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function TerminateProcess(process: HANDLE, exitCode: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetExitCodeProcess(process: HANDLE, ref exitCode: Natural): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function ExitProcess(exitCode: UINT);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetLastError(): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetLastError(code: DWORD);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FormatMessageW(flags: DWORD, source: Pointer, messageId: DWORD, languageId: DWORD,
+  buffer: CWideString, size: DWORD, arguments: Pointer): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function Sleep(milliseconds: DWORD);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetTickCount64(): ULONGLONG;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function QueryPerformanceCounter(ref counter: LongInteger): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function QueryPerformanceFrequency(ref frequency: LongInteger): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetSystemInfo(ref systemInfo: SYSTEM_INFO);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetNativeSystemInfo(ref systemInfo: SYSTEM_INFO);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetActiveProcessorCount(group: WORD): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GlobalMemoryStatusEx(ref buffer: MEMORYSTATUSEX): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetSystemTime(ref systemTime: SYSTEMTIME);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetLocalTime(ref systemTime: SYSTEMTIME);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetSystemTimeAsFileTime(ref fileTime: FILETIME);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetEnvironmentVariableW(variable: CWideString, buffer: CWideString, size: DWORD): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetEnvironmentVariableW(variable: CWideString, content: CWideString): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetEnvironmentVariableW(variable: CWideString, content: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function ExpandEnvironmentStringsW(source: CWideString, target: CWideString, size: DWORD): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetCommandLineW(): Pointer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetTempPathW(size: DWORD, buffer: CWideString): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetTempFileNameW(path: CWideString, prefix: CWideString, unique: UINT,
+  buffer: CWideString): UINT;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetCurrentDirectoryW(size: DWORD, buffer: CWideString): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetCurrentDirectoryW(path: CWideString): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetFullPathNameW(path: CWideString, size: DWORD, buffer: CWideString,
+  filePart: Pointer): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetSystemDirectoryW(buffer: CWideString, size: UINT): UINT;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetWindowsDirectoryW(buffer: CWideString, size: UINT): UINT;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetComputerNameW(buffer: CWideString, ref size: Natural): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetFileAttributesW(path: CWideString): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetFileAttributesW(path: CWideString, attributes: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateFileW(path: CWideString, access: DWORD, share: DWORD, security: Pointer,
+  creation: DWORD, flags: DWORD, template: HANDLE): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function ReadFile(fileValue: HANDLE, buffer: Pointer, count: DWORD, ref done: Natural,
+  overlapped: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function WriteFile(fileValue: HANDLE, buffer: Pointer, count: DWORD, ref done: Natural,
+  overlapped: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetFilePointerEx(fileValue: HANDLE, distance: LongInteger,
+  ref position: LongInteger, origin: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetEndOfFile(fileValue: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FlushFileBuffers(fileValue: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetFileSizeEx(fileValue: HANDLE, ref size: LongInteger): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetFileSize(fileValue: HANDLE, highSize: Pointer): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function LockFile(fileValue: HANDLE, offsetLow: DWORD, offsetHigh: DWORD, lengthLow: DWORD,
+  lengthHigh: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function UnlockFile(fileValue: HANDLE, offsetLow: DWORD, offsetHigh: DWORD,
+  lengthLow: DWORD, lengthHigh: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function DeleteFileW(path: CWideString): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CopyFileW(source: CWideString, target: CWideString, failIfExists: BOOL): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function MoveFileExW(source: CWideString, target: CWideString, flags: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateDirectoryW(path: CWideString, security: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function RemoveDirectoryW(path: CWideString): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FindFirstFileW(pattern: CWideString, ref findData: WIN32_FIND_DATAW): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FindNextFileW(search: HANDLE, ref findData: WIN32_FIND_DATAW): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FindClose(search: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetDiskFreeSpaceExW(path: CWideString, ref available: LongNatural,
+  ref total: LongNatural, ref free: LongNatural): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetLogicalDrives(): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetDriveTypeW(root: CWideString): UINT;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CloseHandle(objectValue: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetStdHandle(which: DWORD): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function WriteConsoleW(console: HANDLE, text: CWideString, count: DWORD,
+  ref written: Natural, reserved: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function ReadConsoleW(console: HANDLE, buffer: Pointer, count: DWORD, ref read: Natural,
+  control: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetConsoleMode(console: HANDLE, ref mode: Natural): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetConsoleMode(console: HANDLE, mode: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetConsoleTitleW(title: CWideString): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetConsoleTextAttribute(console: HANDLE, attributes: WORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetConsoleOutputCP(): UINT;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetConsoleOutputCP(codePage: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetConsoleCP(codePage: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function LoadLibraryW(path: CWideString): HMODULE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FreeLibrary(library: HMODULE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetProcAddress(library: HMODULE, procedure: CString): FARPROC;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetModuleHandleW(moduleValue: CWideString): HMODULE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetModuleHandleW(moduleValue: Pointer): HMODULE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetModuleFileNameW(moduleValue: HMODULE, buffer: CWideString, size: DWORD): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function VirtualAlloc(address: Pointer, size: SIZE_T, allocationType: DWORD, protect: DWORD): Pointer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function VirtualFree(address: Pointer, size: SIZE_T, freeType: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetProcessHeap(): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function HeapAlloc(heap: HANDLE, flags: DWORD, size: SIZE_T): Pointer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function HeapFree(heap: HANDLE, flags: DWORD, blockValue: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GlobalAlloc(flags: UINT, size: SIZE_T): Pointer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GlobalLock(memory: Pointer): Pointer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GlobalUnlock(memory: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GlobalFree(memory: Pointer): Pointer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function LocalFree(memory: Pointer): Pointer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateEventW(security: Pointer, manualReset: BOOL, initialState: BOOL,
+  eventName: CWideString): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateEventW(security: Pointer, manualReset: BOOL, initialState: BOOL,
+  eventName: Pointer): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetEvent(event_: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function ResetEvent(event_: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateMutexW(security: Pointer, initialOwner: BOOL, mutexName: CWideString): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function ReleaseMutex(mutex: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateSemaphoreW(security: Pointer, initialCount: Integer, maximumCount: Integer,
+  semaphoreName: CWideString): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function ReleaseSemaphore(semaphore: HANDLE, releaseCount: Integer,
+  ref previousCount: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function WaitForSingleObject(objectValue: HANDLE, milliseconds: DWORD): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function MultiByteToWideChar(codePage: UINT, flags: DWORD, source: Pointer,
+  sourceLength: Integer, target: Pointer, targetLength: Integer): Integer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function WideCharToMultiByte(codePage: UINT, flags: DWORD, source: CWideString,
+  sourceLength: Integer, target: Pointer, targetLength: Integer, defaultChar: Pointer,
+  usedDefault: Pointer): Integer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function Beep(frequency: DWORD, duration: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function OutputDebugStringW(text: CWideString);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function IsDebuggerPresent(): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FileTimeToSystemTime(ref fileTime: FILETIME, ref systemTime: SYSTEMTIME): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SystemTimeToFileTime(ref systemTime: SYSTEMTIME, ref fileTime: FILETIME): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetFileTime(fileValue: HANDLE, ref creation: FILETIME, ref access: FILETIME,
+  ref written: FILETIME): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetFileAttributesExW(path: CWideString, level: Integer,
+  ref data: WIN32_FILE_ATTRIBUTE_DATA): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetFileInformationByHandle(fileValue: HANDLE, ref info: BY_HANDLE_FILE_INFORMATION): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function VirtualQuery(address: Pointer, ref info: MEMORY_BASIC_INFORMATION, length_: SIZE_T): SIZE_T;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateProcessW(application: CWideString, commandLine: CWideString,
+  processSecurity: Pointer, threadSecurity: Pointer, inherit: BOOL, flags: DWORD,
+  environment: Pointer, directory: Pointer, ref startup: STARTUPINFOW,
+  ref process: PROCESS_INFORMATION): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateProcessW(application: Pointer, commandLine: CWideString,
+  processSecurity: Pointer, threadSecurity: Pointer, inherit: BOOL, flags: DWORD,
+  environment: Pointer, directory: Pointer, ref startup: STARTUPINFOW,
+  ref process: PROCESS_INFORMATION): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreatePipe(ref readPipe: LongNatural, ref writePipe: LongNatural,
+  ref attributes: SECURITY_ATTRIBUTES, size: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function InitializeCriticalSection(ref section: CRITICAL_SECTION);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function EnterCriticalSection(ref section: CRITICAL_SECTION);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function LeaveCriticalSection(ref section: CRITICAL_SECTION);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function DeleteCriticalSection(ref section: CRITICAL_SECTION);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetConsoleScreenBufferInfo(console: HANDLE, ref info: CONSOLE_SCREEN_BUFFER_INFO): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetConsoleCursorPosition(console: HANDLE, position: COORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetConsoleCursorInfo(console: HANDLE, ref info: CONSOLE_CURSOR_INFO): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetConsoleCursorInfo(console: HANDLE, ref info: CONSOLE_CURSOR_INFO): BOOL;
+
+function IsInvalidHandle(Value: Pointer): Boolean;
+  Result := AddressOf(Value) = LongNatural(-1);
+end;

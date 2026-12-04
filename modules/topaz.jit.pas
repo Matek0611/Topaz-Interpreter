@@ -88,6 +88,9 @@ type
     FCurrentCodeArena: PTopazCodeArena;
     FAllCodeArenas: PTopazCodeArena;
     FPendingFreeArenas: PTopazCodeArena;
+    FFreeTrampolineWrite, FFreeTrampolineExec: array of Pointer;
+    FFreeBlockArenas: array of PTopazCodeArena;
+    FFreeBlockOffsets: array of PtrUInt;
 
     procedure AllocateDualArena(var AArena: TTopazCodeArena; ASize: PtrUInt);
     procedure AllocateDualTrampolinePage(var APage: TTopazTrampolinePage);
@@ -99,7 +102,7 @@ type
     destructor Destroy; override;
 
     function Add(ACode: TTopazJITCode; out AAddress: Pointer): Boolean;
-    procedure Remove(AExecPtr: Pointer);
+    procedure Remove(AExecPtr: Pointer; AReuse: Boolean = False);
 
     procedure Compact;
     procedure ReclaimDeadMemory;
@@ -110,7 +113,15 @@ const
   TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO = 1;
   TOPAZ_NATIVE_ERROR_RANGE = 2;
   TOPAZ_NATIVE_ERROR_INVALID_OPERATION = 3;
+  TOPAZ_NATIVE_ERROR_STACK_OVERFLOW = 4;
+  TOPAZ_NATIVE_ERROR_INDEX = 5;
+  TOPAZ_NATIVE_ERROR_INTERRUPTED = 6;
   TOPAZ_NATIVE_MAX_FUNC_ARGS = High(Byte);
+  TOPAZ_GENERATOR_QWORDS = 128;
+  TOPAZ_GENERATOR_SLOTS_AT = 8;
+  TOPAZ_GENERATOR_MAX_YIELDS = 16;
+  TOPAZ_LOOP_MAX_VARIABLES = 24;
+  TOPAZ_LOOP_MAX_GENERATORS = 2;
   TOPAZ_MEMORY_ALIGNMENT = 16;
   TOPAZ_MAX_CALL_DEPTH = 3000;
   TOPAZ_TRAMPOLINES_PER_PAGE = 512;
@@ -120,6 +131,49 @@ const
   function GetSystemPageSize: SizeUInt;
   procedure DebugBreak;
 
+type
+  TTopazLoopKind = (lkNone, lkInteger, lkDouble, lkBoolean, lkIntegerArray,
+    lkDoubleArray);
+  TTopazLoopKinds = array of TTopazLoopKind;
+  TTopazLoopNames = array of UnicodeString;
+
+  TTopazLoopVariable = record
+    Name: UnicodeString;
+    ID: UInt32;
+    Mode: TTopazXVirtualInstructionMode;
+    Kind: TTopazLoopKind;
+    ReadOnly, Written: Boolean;
+    FrameOffset: SizeInt;
+  end;
+
+  TTopazLoopCallee = record
+    Name: UnicodeString;
+    Params: TTopazLoopKinds;
+    ReturnKind: TTopazLoopKind;
+    Address: Pointer;
+    Generator: Boolean;
+    BufferIndex: SizeInt;
+  end;
+
+  TTopazNativeLoop = class
+  public
+    Statement: TTopazStatement;
+    Variables: array of TTopazLoopVariable;
+    Callees: array of TTopazLoopCallee;
+    Code: Pointer;
+    Compiled, Disabled: Boolean;
+    destructor Destroy; override;
+  end;
+
+  TTopazLoopResolver = function(var ACallee: TTopazLoopCallee): Boolean of object;
+
+  function CreateTopazNativeLoop(AVM: TTopazVirtualMachineBase;
+    AStatement: TTopazStatement): TTopazNativeLoop;
+  function CompileTopazNativeLoop(AVM: TTopazVirtualMachineBase;
+    ALoop: TTopazNativeLoop; AResolver: TTopazLoopResolver): Boolean;
+  function IsAutoCompilable(AVM: TTopazVirtualMachineBase;
+    AStatement: TTopazFuncDeclStatement;
+    ANoSelfCalls: Boolean = False): Boolean;
   procedure EmitMachineCode(AVM: TTopazVirtualMachineBase; AEmitter: TObject;
     AModuleID: UInt32; AStatement: TTopazFuncDeclStatement;
     out ACompiledCode: TTopazJITCode; out AListing: UnicodeString);
@@ -130,6 +184,25 @@ const
 
   procedure ResetNativeRuntimeError;
   function ConsumeNativeRuntimeError: Integer;
+  function PeekNativeRuntimeError: Integer; cdecl;
+  procedure SetNativeStackOverflow; cdecl;
+  procedure SetNativeIndexError;
+  procedure SetNativeInterrupted;
+
+  procedure RegisterTopazNativeCode(AOwner: TObject; ACode: Pointer);
+  procedure RegisterTopazNativeLoop(AOwner: TObject; ALoop: TTopazNativeLoop);
+  procedure ReleaseTopazNativeResources(AOwner: TObject);
+
+var
+  TopazLockWaiters: LongInt = 0;
+  NativeInterruptHelper: Pointer = nil;
+  NativeLoopPollHelper: Pointer = nil;
+  NativeYieldHelper: Pointer = nil;
+  NativeArraySizeHelper: Pointer = nil;
+  NativeArrayInt32Helper: Pointer = nil;
+  NativeArrayDoubleHelper: Pointer = nil;
+  NativeArrayAddIntegerHelper: Pointer = nil;
+  NativeArrayAddDoubleHelper: Pointer = nil;
   function NativeIntegerDivide(ALeft, ARight: Int64): Int64; cdecl;
   function NativeIntegerModulo(ALeft, ARight: Int64): Int64; cdecl;
   function NativeIntegerPower(ALeft, ARight: Int64): Int64; cdecl;
@@ -145,14 +218,123 @@ const
 
   function ExecutableMemoryManager: TTopazExecutableMemoryManager; inline;
 
+{$if defined(CPUX86_64) or defined(CPUAARCH64)}
+function CallTopazNativeInteger(AAddress, AArguments: Pointer;
+  AFloatMask: UInt32): Int64;
+function CallTopazNativeFloat(AAddress, AArguments: Pointer;
+  AFloatMask: UInt32): Double;
+function TopazNativeStackCheck: LongInt; cdecl;
+{$endif}
+
 implementation
 
 uses
   Topaz.Externals.Calls, Topaz.ByteCode.Emitter,
 {$ifdef Windows}
   Windows;
+
 {$else}
   BaseUnix, Unix, UnixType;
+{$endif}
+
+{$if defined(CPUX86_64) and defined(Windows)}
+function CallTopazNativeInteger(AAddress, AArguments: Pointer;
+  AFloatMask: UInt32): Int64; assembler; nostackframe;
+asm
+  sub rsp, 40
+  mov rax, rcx
+  mov r10, rdx
+  movq xmm0, qword ptr [r10]
+  movq xmm1, qword ptr [r10+8]
+  movq xmm2, qword ptr [r10+16]
+  movq xmm3, qword ptr [r10+24]
+  mov rcx, qword ptr [r10]
+  mov rdx, qword ptr [r10+8]
+  mov r8, qword ptr [r10+16]
+  mov r9, qword ptr [r10+24]
+  call rax
+  add rsp, 40
+end;
+
+function CallTopazNativeFloat(AAddress, AArguments: Pointer;
+  AFloatMask: UInt32): Double; assembler; nostackframe;
+asm
+  sub rsp, 40
+  mov rax, rcx
+  mov r10, rdx
+  movq xmm0, qword ptr [r10]
+  movq xmm1, qword ptr [r10+8]
+  movq xmm2, qword ptr [r10+16]
+  movq xmm3, qword ptr [r10+24]
+  mov rcx, qword ptr [r10]
+  mov rdx, qword ptr [r10+8]
+  mov r8, qword ptr [r10+16]
+  mov r9, qword ptr [r10+24]
+  call rax
+  add rsp, 40
+end;
+{$endif}
+
+{$if defined(CPUAARCH64) or (defined(CPUX86_64) and not defined(Windows))}
+type
+  TTopazNativeIntegerEntry = function(A, B, C, D: Int64;
+    X, Y, Z, W: Double): Int64; cdecl;
+  TTopazNativeFloatEntry = function(A, B, C, D: Int64;
+    X, Y, Z, W: Double): Double; cdecl;
+
+procedure SplitNativeArguments(AArguments: PInt64; AFloatMask: UInt32;
+  out AIntegers: array of Int64; out AFloats: array of Double);
+var
+  I, IntegerIndex, FloatIndex: SizeInt;
+begin
+  for I := 0 to 3 do begin
+    AIntegers[I] := 0;
+    AFloats[I] := 0;
+  end;
+  IntegerIndex := 0;
+  FloatIndex := 0;
+  for I := 0 to 3 do
+    if (AFloatMask and (UInt32(1) shl I)) <> 0 then begin
+      AFloats[FloatIndex] := PDouble(@AArguments[I])^;
+      Inc(FloatIndex);
+    end else begin
+      AIntegers[IntegerIndex] := AArguments[I];
+      Inc(IntegerIndex);
+    end;
+end;
+
+function CallTopazNativeInteger(AAddress, AArguments: Pointer;
+  AFloatMask: UInt32): Int64;
+var
+  A: array[0..3] of Int64;
+  X: array[0..3] of Double;
+begin
+  SplitNativeArguments(PInt64(AArguments), AFloatMask, A, X);
+  Result := TTopazNativeIntegerEntry(AAddress)(A[0], A[1], A[2], A[3],
+    X[0], X[1], X[2], X[3]);
+end;
+
+function CallTopazNativeFloat(AAddress, AArguments: Pointer;
+  AFloatMask: UInt32): Double;
+var
+  A: array[0..3] of Int64;
+  X: array[0..3] of Double;
+begin
+  SplitNativeArguments(PInt64(AArguments), AFloatMask, A, X);
+  Result := TTopazNativeFloatEntry(AAddress)(A[0], A[1], A[2], A[3],
+    X[0], X[1], X[2], X[3]);
+end;
+{$endif}
+
+{$if defined(CPUX86_64) or defined(CPUAARCH64)}
+function TopazNativeStackCheck: LongInt; cdecl;
+begin
+  Result := 0;
+  if PtrUInt(Sptr) < PtrUInt(StackBottom) + 128 * 1024 then begin
+    SetNativeStackOverflow;
+    Result := 1;
+  end;
+end;
 {$endif}
 
 threadvar
@@ -200,6 +382,7 @@ procedure __clear_cache(begin_addr: Pointer; end_addr: Pointer); cdecl; external
 
 {$i inc/topaz.jit.ir.inc}
 {$i inc/topaz.jit.reflection.inc}
+{$i inc/topaz.jit.auto.inc}
 
 type
 
@@ -243,6 +426,8 @@ type
   TTopazNativeEmitter = class(TTopazNativeBaseEmitter);
 {$endif}
 
+{$i inc/topaz.jit.loop.inc}
+
 { Functions }
 
 function GetSystemPageSize: SizeUInt;
@@ -274,6 +459,26 @@ begin
     {$endif}
   end;
   {$endif}
+end;
+
+function PeekNativeRuntimeError: Integer; cdecl;
+begin
+  Result := NativeRuntimeErrorCode;
+end;
+
+procedure SetNativeStackOverflow; cdecl;
+begin
+  NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_STACK_OVERFLOW;
+end;
+
+procedure SetNativeInterrupted;
+begin
+  NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_INTERRUPTED;
+end;
+
+procedure SetNativeIndexError;
+begin
+  NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_INDEX;
 end;
 
 procedure ResetNativeRuntimeError;
@@ -455,13 +660,85 @@ end;
 
 var
   MemMgr: TTopazExecutableMemoryManager = nil;
+  ExecMemoryLock: TRTLCriticalSection;
+
+type
+  TTopazNativeResource = record
+    Owner: TObject;
+    Code: Pointer;
+    Loop: TTopazNativeLoop;
+  end;
+
+var
+  NativeResources: array of TTopazNativeResource;
+  NativeResourceCount: SizeInt = 0;
+
+procedure AddNativeResource(AOwner: TObject; ACode: Pointer;
+  ALoop: TTopazNativeLoop);
+begin
+  EnterCriticalSection(ExecMemoryLock);
+  try
+    if NativeResourceCount = Length(NativeResources) then
+      SetLength(NativeResources, NativeResourceCount * 2 + 16);
+    NativeResources[NativeResourceCount].Owner := AOwner;
+    NativeResources[NativeResourceCount].Code := ACode;
+    NativeResources[NativeResourceCount].Loop := ALoop;
+    Inc(NativeResourceCount);
+  finally
+    LeaveCriticalSection(ExecMemoryLock);
+  end;
+end;
+
+procedure RegisterTopazNativeCode(AOwner: TObject; ACode: Pointer);
+begin
+  AddNativeResource(AOwner, ACode, nil);
+end;
+
+procedure RegisterTopazNativeLoop(AOwner: TObject; ALoop: TTopazNativeLoop);
+begin
+  AddNativeResource(AOwner, nil, ALoop);
+end;
+
+procedure ReleaseTopazNativeResources(AOwner: TObject);
+var
+  I, Kept: SizeInt;
+begin
+  EnterCriticalSection(ExecMemoryLock);
+  try
+    Kept := 0;
+    for I := 0 to NativeResourceCount - 1 do
+      if NativeResources[I].Owner = AOwner then begin
+        if Assigned(NativeResources[I].Code) then
+          ExecutableMemoryManager.Remove(NativeResources[I].Code, True);
+        NativeResources[I].Loop.Free;
+      end else begin
+        NativeResources[Kept] := NativeResources[I];
+        Inc(Kept);
+      end;
+    NativeResourceCount := Kept;
+    if Kept = 0 then
+      NativeResources := nil;
+  finally
+    LeaveCriticalSection(ExecMemoryLock);
+  end;
+end;
+
+destructor TTopazNativeLoop.Destroy;
+begin
+  Statement.Free;
+  inherited Destroy;
+end;
 
 function ExecutableMemoryManager: TTopazExecutableMemoryManager;
 begin
-  if not Assigned(MemMgr) then
-    MemMgr := TTopazExecutableMemoryManager.Create;
-
-  Result := MemMgr;
+  EnterCriticalSection(ExecMemoryLock);
+  try
+    if not Assigned(MemMgr) then
+      MemMgr := TTopazExecutableMemoryManager.Create;
+    Result := MemMgr;
+  finally
+    LeaveCriticalSection(ExecMemoryLock);
+  end;
 end;
 
 procedure DoRaiseExecMemoryError(AReason: UnicodeString);
@@ -741,54 +1018,92 @@ var
   CodeSpaceRW, CodeSpaceRX, ExecT, WriteT, SrcCode: Pointer;
   NewArena: PTopazCodeArena;
   NewPage: PTopazTrampolinePage;
+  Arena: PTopazCodeArena;
+  Offset: PtrUInt;
+  I, Last: SizeInt;
 begin
   Result := False;
 
   if Length(ACode) < 1 then
     exit;
 
+  EnterCriticalSection(ExecMemoryLock);
+  try
+
   SrcCode := @ACode[0];
   HeaderSizeAligned := (SizeOf(TTopazCodeHeader) + 15) and not 15;
   CodeSizeAligned := (Length(ACode) + 15) and not 15;
   NeededSpace := HeaderSizeAligned + CodeSizeAligned;
 
-  if (FCurrentCodeArena^.Offset + NeededSpace) > FCurrentCodeArena^.Size then begin
-    New(NewArena);
-    AllocateDualArena(NewArena^, TOPAZ_INITIAL_CODE_ARENA_SIZE);
-    NewArena^.Next := FAllCodeArenas;
-    FAllCodeArenas := NewArena;
-    FCurrentCodeArena := NewArena;
+  Arena := nil;
+  Offset := 0;
+  for I := High(FFreeBlockArenas) downto 0 do begin
+    HeaderRW := PTopazCodeHeader(PtrUInt(FFreeBlockArenas[I]^.WriteBasePtr) +
+      FFreeBlockOffsets[I]);
+    if ((HeaderRW^.Size + 15) and not 15) = CodeSizeAligned then begin
+      Arena := FFreeBlockArenas[I];
+      Offset := FFreeBlockOffsets[I];
+      Last := High(FFreeBlockArenas);
+      FFreeBlockArenas[I] := FFreeBlockArenas[Last];
+      FFreeBlockOffsets[I] := FFreeBlockOffsets[Last];
+      SetLength(FFreeBlockArenas, Last);
+      SetLength(FFreeBlockOffsets, Last);
+      break;
+    end;
   end;
 
-  if FTrampolinePages^.Count >= TOPAZ_TRAMPOLINES_PER_PAGE then begin
-    New(NewPage);
-    AllocateDualTrampolinePage(NewPage^);
-    NewPage^.Next := FTrampolinePages;
-    FTrampolinePages := NewPage;
+  if not Assigned(Arena) then begin
+    if (FCurrentCodeArena^.Offset + NeededSpace) > FCurrentCodeArena^.Size then begin
+      New(NewArena);
+      AllocateDualArena(NewArena^, TOPAZ_INITIAL_CODE_ARENA_SIZE);
+      NewArena^.Next := FAllCodeArenas;
+      FAllCodeArenas := NewArena;
+      FCurrentCodeArena := NewArena;
+    end;
+    Arena := FCurrentCodeArena;
+    Offset := Arena^.Offset;
+    Arena^.Offset := Offset + NeededSpace;
   end;
 
-  WriteT := Pointer(PtrUInt(FTrampolinePages^.WriteBasePtr) + (FTrampolinePages^.Count * 16));
-  ExecT := Pointer(PtrUInt(FTrampolinePages^.ExecBasePtr) + (FTrampolinePages^.Count * 16));
-  Inc(FTrampolinePages^.Count);
+  if Length(FFreeTrampolineExec) > 0 then begin
+    Last := High(FFreeTrampolineExec);
+    WriteT := FFreeTrampolineWrite[Last];
+    ExecT := FFreeTrampolineExec[Last];
+    SetLength(FFreeTrampolineWrite, Last);
+    SetLength(FFreeTrampolineExec, Last);
+  end else begin
+    if FTrampolinePages^.Count >= TOPAZ_TRAMPOLINES_PER_PAGE then begin
+      New(NewPage);
+      AllocateDualTrampolinePage(NewPage^);
+      NewPage^.Next := FTrampolinePages;
+      FTrampolinePages := NewPage;
+    end;
+    WriteT := Pointer(PtrUInt(FTrampolinePages^.WriteBasePtr) + (FTrampolinePages^.Count * 16));
+    ExecT := Pointer(PtrUInt(FTrampolinePages^.ExecBasePtr) + (FTrampolinePages^.Count * 16));
+    Inc(FTrampolinePages^.Count);
+  end;
 
-  HeaderRW := PTopazCodeHeader(PtrUInt(FCurrentCodeArena^.WriteBasePtr) + FCurrentCodeArena^.Offset);
+  HeaderRW := PTopazCodeHeader(PtrUInt(Arena^.WriteBasePtr) + Offset);
   HeaderRW^.Trampoline := ExecT;
   HeaderRW^.Size := Length(ACode);
   HeaderRW^.IsAlive := True;
 
   CodeSpaceRW := Pointer(PtrUInt(HeaderRW) + HeaderSizeAligned);
-  CodeSpaceRX := Pointer(PtrUInt(FCurrentCodeArena^.ExecBasePtr) + FCurrentCodeArena^.Offset + HeaderSizeAligned);
+  CodeSpaceRX := Pointer(PtrUInt(Arena^.ExecBasePtr) + Offset + HeaderSizeAligned);
 
   Move(SrcCode^, CodeSpaceRW^, Length(ACode));
   FlushDualICache(CodeSpaceRW, CodeSpaceRX, Length(ACode));
   UpdateTrampolineAtomically(WriteT, ExecT, CodeSpaceRX);
-  FCurrentCodeArena^.Offset := FCurrentCodeArena^.Offset + NeededSpace;
 
   AAddress := ExecT;
   Result := True;
+  finally
+    LeaveCriticalSection(ExecMemoryLock);
+  end;
 end;
 
-procedure TTopazExecutableMemoryManager.Remove(AExecPtr: Pointer);
+procedure TTopazExecutableMemoryManager.Remove(AExecPtr: Pointer;
+  AReuse: Boolean);
 var
   Offset, HeaderSizeAligned: PtrUInt;
   WriteT, ExecTarget: Pointer;
@@ -796,6 +1111,8 @@ var
   CurrPage: PTopazTrampolinePage;
   CurrCA: PTopazCodeArena;
 begin
+  EnterCriticalSection(ExecMemoryLock);
+  try
   HeaderSizeAligned := (SizeOf(TTopazCodeHeader) + 15) and not 15;
   CurrPage := FTrampolinePages;
   WriteT := nil;
@@ -829,12 +1146,24 @@ begin
         Offset := PtrUInt(ExecTarget) - PtrUInt(CurrCA^.ExecBasePtr);
         HeaderRW := PTopazCodeHeader(PtrUInt(CurrCA^.WriteBasePtr) + Offset - HeaderSizeAligned);
         HeaderRW^.IsAlive := False;
+        if AReuse then begin
+          Insert(CurrCA, FFreeBlockArenas, Length(FFreeBlockArenas));
+          Insert(Offset - HeaderSizeAligned, FFreeBlockOffsets,
+            Length(FFreeBlockOffsets));
+        end;
         break;
       end;
     CurrCA := CurrCA^.Next;
   end;
 
   UpdateTrampolineAtomically(WriteT, AExecPtr, @DoCrashOnDeletedFunction);
+  if AReuse then begin
+    Insert(WriteT, FFreeTrampolineWrite, Length(FFreeTrampolineWrite));
+    Insert(AExecPtr, FFreeTrampolineExec, Length(FFreeTrampolineExec));
+  end;
+  finally
+    LeaveCriticalSection(ExecMemoryLock);
+  end;
 end;
 
 procedure TTopazExecutableMemoryManager.Compact;
@@ -849,6 +1178,8 @@ begin
   HeaderSizeAligned := (SizeOf(TTopazCodeHeader) + 15) and not 15;
   OldArenasHead := FAllCodeArenas;
   TotalAliveSize := 0;
+  FFreeBlockArenas := nil;
+  FFreeBlockOffsets := nil;
 
   CurrCA := OldArenasHead;
   while CurrCA <> nil do begin
@@ -940,8 +1271,12 @@ begin
   FPendingFreeArenas := nil;
 end;
 
+initialization
+  InitCriticalSection(ExecMemoryLock);
+
 finalization
   if Assigned(MemMgr) then
     MemMgr.Free;
+  DoneCriticalSection(ExecMemoryLock);
 
 end.

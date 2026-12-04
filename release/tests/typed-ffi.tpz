@@ -1,0 +1,113 @@
+use Core.Diagnostics(AssertTrue);
+
+type of
+  HANDLE = Pointer;
+  DWORD = Natural;
+end;
+
+type Point = record((x, y): Integer);
+type Segment = record(first: Point; second: Point);
+type Narrow = record(tag: Natural; inner: Point);
+type Holder = record(h: HANDLE; p: Pointer; count: DWORD);
+
+var Empty: HANDLE;
+var Plain: Pointer := Empty;
+var Again: HANDLE := Plain;
+AssertTrue((Again = nil) and (Plain = Empty), 'Pointer aliases convert to and from Pointer.');
+
+var Width: DWORD := 7;
+var Inferred := Width;
+var Widths := [Width, Width];
+var Sum := 0;
+for var Each in Widths do
+  Sum += Integer(Each);
+AssertTrue((Inferred = 7) and (Sum = 14), 'Aliased values can be inferred.');
+
+var Item: Holder;
+AssertTrue((Item.h = nil) and (Item.p = nil), 'Pointer fields can be read.');
+
+|if def(WINDOWS)|
+  |if def(CPU64)|
+@External('kernel32.dll')
+function GetCurrentProcess(): HANDLE;
+@External('kernel32.dll')
+function GetTickCount64(): DWORD;
+@External('msvcrt.dll')
+function memset(ref target: Point, value_: Integer, size: LongNatural): Pointer;
+@External('msvcrt.dll')
+function memset(ref target: Segment, value_: Integer, size: LongNatural): Pointer;
+@External('msvcrt.dll')
+function memset(ref target: Narrow, value_: Integer, size: LongNatural): Pointer;
+
+var Process: HANDLE := GetCurrentProcess();
+Item.h := Process;
+Item.p := Item.h;
+AssertTrue((Item.h <> nil) and (Item.p = Process), 'Pointer fields can be written.');
+var Earlier := GetTickCount64();
+AssertTrue(GetTickCount64() >= Earlier, 'Values returned through aliases compare.');
+
+var P: Point;
+var Shared := P;
+memset(ref P, 255, LongNatural(8));
+AssertTrue((P.x = -1) and (Shared.y = 0), 'External ref writes into the record, not into its copies.');
+
+var S: Segment;
+memset(ref S, 1, LongNatural(16));
+AssertTrue((S.first.x = 16843009) and (S.second.y = 16843009), 'Nested records are marshalled.');
+
+var N: Narrow;
+N.inner.y := 5;
+memset(ref N, 0, LongNatural(12));
+AssertTrue(N.inner.y = 0, 'A nested record uses the alignment of its members.');
+  |end|
+|end|
+type Member_ = record(cb: Natural; constructor: self.cb := Natural(4););
+type Packet = record(
+  size: Natural;
+  numbers: Integer[3];
+  points: Point[2];
+  inner: Member_;
+  items: Member_[2];
+  constructor: self.size := Natural(48);
+);
+
+var Original: Packet;
+AssertTrue((Original.size = 48) and (Packet().size = 48), 'Constructors run for declarations and calls.');
+AssertTrue((Original.inner.cb = 4) and (Original.items[1].cb = 4), 'Member constructors run.');
+Original.numbers[1] := 7;
+Original.points[1].x := 5;
+AssertTrue((Original.numbers[1] = 7) and (Original.points[1].x = 5), 'Array fields are writable.');
+var View := Original.numbers;
+Original.numbers := [1, 2, 3];
+AssertTrue((View[0] = 1) and (View.Size() = 3) and (Original.numbers[2] = 3), 'Array fields are live views.');
+var Total := 0;
+for var Number in Original.numbers do
+  Total += Number;
+AssertTrue(Total = 6, 'Array fields are iterable.');
+
+var Duplicate := Original;
+Duplicate.numbers[0] := 100;
+Duplicate.points[1].x := 50;
+Duplicate.inner.cb := Natural(1);
+AssertTrue((Original.numbers[0] = 1) and (Original.points[1].x = 5) and (Original.inner.cb = 4),
+  'Declarations copy records.');
+Duplicate := Original;
+Duplicate.numbers[0] := 100;
+AssertTrue(Original.numbers[0] = 1, 'Assignments copy records.');
+
+function Change(Value: Packet);
+  Value.numbers[0] := 55;
+end;
+
+Change(Original);
+Change(Original);
+AssertTrue(Original.numbers[0] = 1, 'Value parameters copy records.');
+
+function ChangeShared(ref Value: Packet);
+  Value.numbers[0] := 66;
+end;
+
+ChangeShared(ref Original);
+AssertTrue(Original.numbers[0] = 66, 'Reference parameters share records.');
+
+PrintLine('Typed FFI tests passed.');

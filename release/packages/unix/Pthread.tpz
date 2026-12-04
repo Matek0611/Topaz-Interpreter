@@ -1,0 +1,44 @@
+module Pthread;
+
+|if def(WINDOWS)|
+  |error Unix.Pthread is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Pthread requires a 64-bit target.|
+|end|
+
+use Unix.Types(pthread_t);
+
+|if def(LINUX)|
+  |define LIB_UNIX_PTHREAD := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_PTHREAD := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+@External(|value LIB_UNIX_PTHREAD|)
+function pthread_self(): pthread_t;
+
+@External(|value LIB_UNIX_PTHREAD|)
+function pthread_create(thread: Pointer, attributes: Pointer, start: Pointer,
+  argument: Pointer): Integer;
+
+@External(|value LIB_UNIX_PTHREAD|)
+function pthread_join(thread: pthread_t, result_: Pointer): Integer;
+
+@External(|value LIB_UNIX_PTHREAD|)
+function pthread_detach(thread: pthread_t): Integer;
+
+@External(|value LIB_UNIX_PTHREAD|)
+function pthread_mutex_init(mutex: Pointer, attributes: Pointer): Integer;
+
+@External(|value LIB_UNIX_PTHREAD|)
+function pthread_mutex_lock(mutex: Pointer): Integer;
+
+@External(|value LIB_UNIX_PTHREAD|)
+function pthread_mutex_trylock(mutex: Pointer): Integer;
+
+@External(|value LIB_UNIX_PTHREAD|)
+function pthread_mutex_unlock(mutex: Pointer): Integer;
+
+@External(|value LIB_UNIX_PTHREAD|)
+function pthread_mutex_destroy(mutex: Pointer): Integer;

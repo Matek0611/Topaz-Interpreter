@@ -1,0 +1,15 @@
+generator Numbers(n: Integer): Integer;
+  var i := 0;
+  while i < n do begin
+    yield i mod 7;
+    i += 1;
+  end;
+end;
+
+function Total(n: Integer): Integer;
+  Result := 0;
+  for var v in Numbers(n) do
+    Result += v;
+end;
+
+PrintLine(Total(2000000));

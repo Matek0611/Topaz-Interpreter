@@ -1,0 +1,60 @@
+module MessageDouble;
+
+|if ndef(MACOS)|
+  |error ObjC.MessageDouble is available only on macOS.|
+|end|
+|if ndef(CPU64)|
+  |error ObjC.MessageDouble requires a 64-bit target.|
+|end|
+
+|define LIB_OBJC_MESSAGEDOUBLE := '/usr/lib/libobjc.A.dylib'|
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: Pointer): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: CString): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: Integer): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: LongInteger): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: LongNatural): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: Double): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: Boolean): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: Pointer, b: Pointer): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: Pointer, b: LongInteger): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: Pointer, b: LongNatural): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: CString, b: LongNatural): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: LongInteger, b: LongInteger): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: Double, b: Double): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: Pointer, b: Pointer,
+  c: Pointer): Double;
+
+@External(|value LIB_OBJC_MESSAGEDOUBLE|)
+function objc_msgSend(receiver: Pointer, selector: Pointer, a: Double, b: Double,
+  c: Double, d: Double): Double;

@@ -56,4 +56,56 @@ AssertTrue(|value 11 mod 4| = 3, 'Preprocessor modulo must be evaluated.');
 AssertTrue(Value |if ndef(PEEK_DEFINED)| |define PEEK_DEFINED| + 1 |else| + 2 |end| = 16,
   'Parser lookahead must not execute preprocessor directives twice.');
 
+var Branch := 0;
+|if false|
+  |error inactive first branch|
+|else if true|
+  Branch := 2;
+|else if true|
+  |error a later branch must not run|
+|else if UNKNOWN_AFTER_MATCH|
+  |error a later condition must not be evaluated|
+|else|
+  |error else after a match must not run|
+|end|
+AssertTrue(Branch = 2, 'The first true else-if branch is taken.');
+
+|if true|
+  Branch := 1;
+|else if true|
+  |error else-if after a taken if|
+|else|
+  |error else after a taken if|
+|end|
+AssertTrue(Branch = 1, 'A taken if skips the whole chain.');
+
+|if false|
+  |error inactive|
+|else if false|
+  |error inactive|
+|else if def(NOT_DEFINED_ANYWHERE)|
+  |error inactive|
+|else|
+  Branch := 4;
+|end|
+AssertTrue(Branch = 4, 'Else runs when no condition matches.');
+
+|if false|
+  |error inactive|
+|else if false|
+  |error inactive|
+|end|
+|if false|
+  |if true|
+    |error nested inactive|
+  |else if true|
+    |error nested inactive else-if|
+  |else|
+    |error nested inactive else|
+  |end|
+|else if true|
+  Branch := 5;
+|end|
+AssertTrue(Branch = 5, 'Chains nest and one end closes them.');
+
 PrintLine('Preprocessor tests passed.');

@@ -1,0 +1,141 @@
+use Core.Diagnostics(AssertTrue);
+
+|if def(CPU64)|
+use StdC.Memory(*);
+use StdC.Strings(*);
+use StdC.Text(*);
+use StdC.StdLib(*);
+use StdC.Stdio(*);
+use StdC.Math(sqrt, frexp, modf);
+use StdC.Ctype(toupper);
+use StdC.Time(time, gmtime, mktime, strftime);
+use StdC.Types(tm, FILE, time_t);
+
+var Block := Alloc(64);
+try
+  AssertTrue(ReadInt64(Block, 0) = 0, 'Allocations are zeroed.');
+  WriteInt8(Block, TinyInteger(-5), 0);
+  WriteUInt8(Block, TinyNatural(250), 1);
+  WriteInt16(Block, SmallInteger(-300), 2);
+  WriteUInt16(Block, SmallNatural(65000), 4);
+  WriteInt32(Block, -70000, 8);
+  WriteUInt32(Block, Natural(4000000000), 12);
+  WriteInt64(Block, LongInteger(-5000000000), 16);
+  WriteUInt64(Block, LongNatural(5000000000), 24);
+  WriteSingle(Block, Single(1.5), 32);
+  WriteDouble(Block, 2.25, 40);
+  AssertTrue((ReadInt8(Block, 0) = -5) and (ReadUInt8(Block, 1) = 250), '8-bit round trip.');
+  AssertTrue((ReadInt16(Block, 2) = -300) and (ReadUInt16(Block, 4) = 65000), '16-bit round trip.');
+  AssertTrue((ReadInt32(Block, 8) = -70000) and (ReadUInt32(Block, 12) = Natural(4000000000)), '32-bit round trip.');
+  AssertTrue((ReadInt64(Block, 16) = LongInteger(-5000000000)) and
+    (ReadUInt64(Block, 24) = LongNatural(5000000000)), '64-bit round trip.');
+  AssertTrue((ReadSingle(Block, 32) = 1.5) and (ReadDouble(Block, 40) = 2.25), 'Float round trip.');
+  AssertTrue(AddressOf(Offset(Block, LongInteger(8))) = AddressOf(Block) + LongNatural(8), 'Offsets move by bytes.');
+  AssertTrue(Offset(Offset(Block, LongInteger(8)), LongInteger(-8)) = Block, 'Negative offsets move back.');
+  memset(Block, 0, LongNatural(64));
+  AssertTrue(ReadDouble(Block, 40) = 0.0, 'memset clears.');
+  Block := Resize(Block, 128);
+  WriteInt32(Block, 7, 124);
+  AssertTrue(ReadInt32(Block, 124) = 7, 'Reallocation grows the block.');
+finally
+  free(Block);
+end;
+AssertTrue(AddressOf(nil) = LongNatural(0), 'nil has address 0.');
+
+var Text := ToPointer('zażółć');
+try
+  AssertTrue(FromPointer(Text) = 'zażółć', 'UTF-8 strings round trip through C memory.');
+  AssertTrue(strlen(Text) = LongNatural(10), 'C length counts bytes.');
+finally
+  free(Text);
+end;
+AssertTrue(FromPointer(nil) = '', 'nil text is empty.');
+var Astral := ToPointer('é€😀');
+try
+  AssertTrue(FromPointer(Astral) = 'é€😀', 'Two to four byte sequences decode.');
+  WriteUInt8(Astral, TinyNatural(255), 0);
+  AssertTrue(FromPointer(Astral) <> 'é€😀', 'Malformed bytes do not decode as valid text.');
+finally
+  free(Astral);
+end;
+AssertTrue((Blank(0) = '') and (Blank(5) = '     '), 'Blank builds buffers.');
+AssertTrue(strcmp(CString('a'), CString('b')) < 0, 'strcmp orders strings.');
+AssertTrue((atoi(CString('-42')) = -42) and (atof(CString('2.5')) = 2.5), 'Number parsing.');
+AssertTrue(getenv(CString('TOPAZ_MISSING_6f83a48d')) = nil, 'Missing variables are nil.');
+AssertTrue(FromSystemPointer(getenv(CString('PATH'))) <> '', 'PATH is readable.');
+
+function Ascending(A: Pointer, B: Pointer): Integer;
+  var X := ReadInt32(A);
+  var Y := ReadInt32(B);
+  Result := 0;
+  if X < Y then Result := -1;
+  if X > Y then Result := 1;
+end;
+
+var Items := Alloc(16);
+try
+  var Values: array of Integer := [30, -1, 20, 5];
+  for var I := 0..3 do WriteInt32(Items, Values[I], I * 4);
+  var Comparer := FunctionType(Integer, Pointer, Pointer)(Ascending);
+  qsort(Items, LongNatural(4), LongNatural(4), Comparer);
+  AssertTrue((ReadInt32(Items, 0) = -1) and (ReadInt32(Items, 4) = 5) and
+    (ReadInt32(Items, 12) = 30), 'qsort calls the Topaz comparer.');
+  var Key := Alloc(4);
+  try
+    WriteInt32(Key, 20);
+    AssertTrue(bsearch(Key, Items, LongNatural(4), LongNatural(4), Comparer) =
+      Offset(Items, LongInteger(8)), 'bsearch finds the element.');
+  finally
+    free(Key);
+  end;
+finally
+  free(Items);
+end;
+
+var Path := 'topaz-stdc-6f83a48d.tmp';
+var Output: FILE := fopen(CString(Path), CString('wb'));
+AssertTrue(Output <> nil, 'fopen creates a file.');
+try
+  AssertTrue(fwrite(CString('hello world'), LongNatural(1), LongNatural(11), Output) = LongNatural(11),
+    'All bytes are written.');
+  AssertTrue(fprintf(Output, CString(' %d'), 42) = 3, 'fprintf is variadic.');
+finally
+  AssertTrue(fclose(Output) = 0, 'The stream closes.');
+end;
+var Buffer := Alloc(64);
+try
+  var Input := fopen(CString(Path), CString('rb'));
+  try
+    var Got := fread(Buffer, LongNatural(1), LongNatural(63), Input);
+    AssertTrue(FromPointer(Buffer) = 'hello world 42', 'The content is read back.');
+    AssertTrue(Got = LongNatural(14), 'fread reports the count.');
+  finally
+    fclose(Input);
+  end;
+finally
+  free(Buffer);
+  AssertTrue(remove(CString(Path)) = 0, 'The temporary file is removed.');
+end;
+AssertTrue(fopen(CString('topaz-nonexistent-file-6f83a48d'), CString('rb')) = nil, 'Missing files give nil.');
+AssertTrue(sqrt(16.0) = 4.0, 'libm calls work.');
+var Exponent: Integer := 0;
+AssertTrue((frexp(8.0, ref Exponent) = 0.5) and (Exponent = 4), 'frexp returns through ref.');
+var Whole: Double := 0.0;
+AssertTrue((modf(2.5, ref Whole) = 0.5) and (Whole = 2.0), 'modf returns through ref.');
+AssertTrue((toupper(97) = 65) and (time(nil) > 0), 'ctype and time calls work.');
+var Parts: tm;
+Parts.tm_year := 126;
+Parts.tm_mon := 0;
+Parts.tm_mday := 15;
+Parts.tm_hour := 12;
+AssertTrue(mktime(ref Parts) > time_t(0), 'struct tm is accepted.');
+AssertTrue(Parts.tm_yday = 14, 'mktime normalizes struct tm.');
+var Formatted := Alloc(32);
+try
+  strftime(Formatted, LongNatural(32), CString('%Y-%m-%d'), ref Parts);
+  AssertTrue(FromPointer(Formatted) = '2026-01-15', 'strftime reads struct tm.');
+finally
+  free(Formatted);
+end;
+|end|
+PrintLine('StdC library tests passed.');

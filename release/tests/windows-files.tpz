@@ -1,0 +1,47 @@
+use Core.Diagnostics(AssertTrue);
+
+|if def(WINDOWS)|
+  |if def(CPU64)|
+use Windows.Files(*);
+use Windows.Kernel32(*);
+
+var Path := CWideString('release\packages\windows\package.tpk');
+AssertTrue(GetFileAttributesW(Path) <> INVALID_FILE_ATTRIBUTES,
+  'Windows.Files reads attributes of an existing file.');
+AssertTrue(GetFileAttributesW(CWideString('topaz-nonexistent-file-6f83a48d')) = INVALID_FILE_ATTRIBUTES,
+  'Missing files return INVALID_FILE_ATTRIBUTES.');
+var Handle := CreateFileW(Path, GENERIC_READ, FILE_SHARE_READ, nil, OPEN_EXISTING,
+  FILE_ATTRIBUTE_NORMAL, nil);
+AssertTrue(not IsInvalidHandle(Handle), 'Windows.Files opens an existing file.');
+try
+  var Size: LongInteger := 0;
+  AssertTrue((GetFileSizeEx(Handle, ref Size) <> 0) and (Size > 0) and
+    (Size = LongInteger(GetFileSize(Handle, nil))),
+    'Windows.Files reads the actual file size.');
+finally
+  AssertTrue(CloseHandle(Handle) <> 0, 'An opened file handle is closed.');
+end;
+Handle := CreateFileW(CWideString('topaz-nonexistent-file-6f83a48d'),
+  GENERIC_READ, FILE_SHARE_READ, nil, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nil);
+AssertTrue(IsInvalidHandle(Handle), 'Opening a missing file returns INVALID_HANDLE_VALUE.');
+
+var UnicodePath := CWideString('release\tests\topaz-file-6f83a48d-é.tmp');
+Handle := CreateFileW(UnicodePath, GENERIC_READ, FILE_SHARE_READ, nil, CREATE_NEW,
+  FILE_ATTRIBUTE_NORMAL, nil);
+AssertTrue(not IsInvalidHandle(Handle), 'A Unicode path can be created.');
+try
+  AssertTrue(GetFileAttributesW(UnicodePath) <> INVALID_FILE_ATTRIBUTES,
+    'A Unicode path can be read.');
+finally
+  var Closed := CloseHandle(Handle);
+  var Deleted := DeleteFileW(UnicodePath);
+  AssertTrue(Closed <> 0, 'The Unicode file handle is closed.');
+  AssertTrue(Deleted <> 0, 'The Unicode test file is deleted.');
+end;
+PrintLine('Windows file tests passed.');
+  |else|
+PrintLine('Windows file tests skipped: 64-bit Windows required.');
+  |end|
+|else|
+PrintLine('Windows file tests skipped: 64-bit Windows required.');
+|end|

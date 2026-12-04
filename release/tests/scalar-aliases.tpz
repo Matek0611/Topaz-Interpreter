@@ -1,0 +1,54 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Reflection(GetFunctionCode);
+use Core.Text(Find);
+use StdC.Types(*);
+
+var Number: CInt32 := 42;
+AssertTrue(Number = 42, 'Integer aliases accept and retain values.');
+var Nested: CLong := -123;
+AssertTrue(Nested = -123, 'Nested integer aliases accept values.');
+var Wide: CInt64 := 4294967296;
+AssertTrue(Wide = 4294967296, 'Wide aliases retain 64-bit values.');
+var Unsigned: CUInt64 := LongNatural(4294967296);
+AssertTrue(Unsigned = LongNatural(4294967296),
+  'Unsigned aliases retain 64-bit values.');
+|if def(CPU64)|
+var Size: CSize := LongNatural(4294967296);
+AssertTrue(Size = LongNatural(4294967296), 'CSize is pointer-sized.');
+|end|
+var Difference: CPtrDiff := -123;
+AssertTrue(Difference = -123, 'CPtrDiff is signed.');
+|if ndef(WINDOWS)|
+  |if def(CPU64)|
+var PlatformLong: CLong := 4294967296;
+AssertTrue(PlatformLong = 4294967296, 'C long is 64-bit on LP64 targets.');
+  |end|
+|end|
+
+function Increment(Value: CLong): CLong;
+  Result := Value + 1;
+end;
+AssertTrue(Increment(41) = 42, 'Scalar alias parameters accept their underlying type.');
+var Converted: LongInteger := Nested;
+AssertTrue(Converted = -123, 'Alias values can be converted to other numeric types.');
+AssertTrue(String(Nested) = '-123',
+  'Casting an integer alias to String must preserve the destination type.');
+@Native
+function NativeIncrement(Value: CLong): CLong;
+  Result := Value + 1;
+end;
+AssertTrue(NativeIncrement(41) = 42, 'Native functions accept scalar aliases.');
+AssertTrue(Find(GetFunctionCode(NativeIncrement), 'Topaz native IR:', 0) >= 0,
+  'Scalar aliases must compile natively.');
+
+|if def(WINDOWS)|
+@External('msvcrt.dll', Name := 'labs')
+function AbsLong(Value: CLong): CLong;
+AssertTrue(AbsLong(-1234567) = 1234567,
+  'External calls marshal scalar alias arguments and results.');
+@External('msvcrt.dll', Name := 'sqrt')
+function SquareRoot(Value: CDouble): CDouble;
+AssertTrue(SquareRoot(9.0) = 3.0,
+  'External calls marshal floating-point alias arguments and results.');
+|end|
+PrintLine('Scalar alias tests passed.');

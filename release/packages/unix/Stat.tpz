@@ -1,0 +1,97 @@
+module Stat;
+
+|if def(WINDOWS)|
+  |error Unix.Stat is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Stat requires a 64-bit target.|
+|end|
+
+use Unix.Types(mode_t, timespec);
+
+use Unix.Types(mode_t, timespec);
+
+|if def(LINUX)|
+  |define LIB_UNIX_STAT := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_STAT := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+{** The C struct stat of the current target; named stat_t because stat is the function. }
+|if def(MACOS)|
+type stat_t = record(
+  st_dev: Integer;
+  (st_mode, st_nlink): SmallNatural;
+  st_ino: LongNatural;
+  (st_uid, st_gid): Natural;
+  st_rdev: Integer;
+  st_atimespec: timespec;
+  st_mtimespec: timespec;
+  st_ctimespec: timespec;
+  st_birthtimespec: timespec;
+  (st_size, st_blocks): LongInteger;
+  st_blksize: Integer;
+  (st_flags, st_gen): Natural;
+  st_lspare: Integer;
+  st_qspare: LongInteger[2];
+);
+|else if TARGET_CPU = 'x86_64'|
+type stat_t = record(
+  (st_dev, st_ino, st_nlink): LongNatural;
+  (st_mode, st_uid, st_gid, pad0): Natural;
+  st_rdev: LongNatural;
+  (st_size, st_blksize, st_blocks): LongInteger;
+  st_atim: timespec;
+  st_mtim: timespec;
+  st_ctim: timespec;
+  reserved: LongInteger[3];
+);
+|else|
+type stat_t = record(
+  (st_dev, st_ino): LongNatural;
+  (st_mode, st_nlink, st_uid, st_gid): Natural;
+  (st_rdev, pad1): LongNatural;
+  st_size: LongInteger;
+  (st_blksize, pad2): Integer;
+  st_blocks: LongInteger;
+  st_atim: timespec;
+  st_mtim: timespec;
+  st_ctim: timespec;
+  reserved: Natural[2];
+);
+|end|
+
+|if def(MACOS) and TARGET_CPU = 'x86_64'|
+@External(|value LIB_UNIX_STAT|, Name := 'stat$INODE64')
+function stat(path: CString, ref info: stat_t): Integer;
+
+@External(|value LIB_UNIX_STAT|, Name := 'lstat$INODE64')
+function lstat(path: CString, ref info: stat_t): Integer;
+
+@External(|value LIB_UNIX_STAT|, Name := 'fstat$INODE64')
+function fstat(fd: Integer, ref info: stat_t): Integer;
+|else|
+@External(|value LIB_UNIX_STAT|)
+function stat(path: CString, ref info: stat_t): Integer;
+
+@External(|value LIB_UNIX_STAT|)
+function lstat(path: CString, ref info: stat_t): Integer;
+
+@External(|value LIB_UNIX_STAT|)
+function fstat(fd: Integer, ref info: stat_t): Integer;
+|end|
+
+@External(|value LIB_UNIX_STAT|)
+function mkdir(path: CString, mode: mode_t): Integer;
+
+@External(|value LIB_UNIX_STAT|)
+function chmod(path: CString, mode: mode_t): Integer;
+
+@External(|value LIB_UNIX_STAT|)
+function fchmod(fd: Integer, mode: mode_t): Integer;
+
+@External(|value LIB_UNIX_STAT|)
+function umask(mask: mode_t): mode_t;
+
+@External(|value LIB_UNIX_STAT|)
+function mkfifo(path: CString, mode: mode_t): Integer;

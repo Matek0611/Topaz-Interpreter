@@ -1,0 +1,34 @@
+module Events;
+
+|if ndef(LINUX)|
+  |error Linux.Events is available only on Linux.|
+|end|
+|if ndef(CPU64)|
+  |error Linux.Events requires a 64-bit target.|
+|end|
+
+use Linux.Types(itimerspec);
+
+|define LIB_LINUX_EVENTS := 'libc.so.6'|
+
+const EFD_CLOEXEC := 524288;
+const EFD_NONBLOCK := 2048;
+const CLOCK_REALTIME := 0;
+const CLOCK_MONOTONIC := 1;
+const TFD_CLOEXEC := 524288;
+
+@External(|value LIB_LINUX_EVENTS|)
+function eventfd(initial: Natural, flags: Integer): Integer;
+
+@External(|value LIB_LINUX_EVENTS|)
+function timerfd_create(clockId: Integer, flags: Integer): Integer;
+
+@External(|value LIB_LINUX_EVENTS|)
+function timerfd_settime(fd: Integer, flags: Integer, ref newValue: itimerspec,
+  oldValue: Pointer): Integer;
+
+@External(|value LIB_LINUX_EVENTS|)
+function timerfd_gettime(fd: Integer, ref currentValue: itimerspec): Integer;
+
+@External(|value LIB_LINUX_EVENTS|)
+function signalfd(fd: Integer, mask: Pointer, flags: Integer): Integer;

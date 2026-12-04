@@ -1,0 +1,81 @@
+module Text;
+
+|if ndef(CPU64)|
+  |error StdC.Text requires a 64-bit target.|
+|end|
+
+use Core.Text(FromCharCode);
+use StdC.Strings(memcpy, strlen, Blank);
+use StdC.Memory(Alloc, ReadUInt8);
+
+{** Decodes up to ABytes bytes of UTF-8 data; stops at the first zero byte.
+    Malformed sequences become U+FFFD. }
+function FromBytes(Source: Pointer, ABytes: Integer): String;
+  Result := '';
+  if (Source = nil) or (ABytes <= 0) then exit;
+  var I := 0;
+  while I < ABytes do begin
+    var Lead := Integer(ReadUInt8(Source, I));
+    if Lead = 0 then break;
+    I += 1;
+    var Code := Lead;
+    var Extra := 0;
+    if Lead >= 128 then begin
+      Code := 65533;
+      if (Lead >= 194) and (Lead <= 223) then begin
+        Extra := 1;
+        Code := Lead - 192;
+      end else if (Lead >= 224) and (Lead <= 239) then begin
+        Extra := 2;
+        Code := Lead - 224;
+      end else if (Lead >= 240) and (Lead <= 244) then begin
+        Extra := 3;
+        Code := Lead - 240;
+      end;
+    end;
+    while Extra > 0 do begin
+      var Next := 0;
+      if I < ABytes then Next := Integer(ReadUInt8(Source, I));
+      if (Next >= 128) and (Next <= 191) then begin
+        Code := Code * 64 + (Next - 128);
+        Extra -= 1;
+        I += 1;
+      end else begin
+        Code := 65533;
+        Extra := 0;
+      end;
+    end;
+    if Code > 65535 then
+      Result := Result + FromCharCode(55296 + (Code - 65536) div 1024) +
+        FromCharCode(56320 + (Code - 65536) mod 1024)
+    else
+      Result := Result + FromCharCode(Code);
+  end;
+end;
+
+{** Copies a null-terminated UTF-8 C string; nil gives an empty String. }
+function FromPointer(Source: Pointer): String;
+  Result := '';
+  if Source = nil then exit;
+  Result := FromBytes(Source, Integer(strlen(Source)));
+end;
+
+{** Copies a null-terminated string in the system ANSI code page, as returned by
+    narrow Windows CRT calls. nil gives an empty String. }
+function FromSystemPointer(Source: Pointer): String;
+  Result := '';
+  if Source = nil then exit;
+  var Size := Integer(strlen(Source));
+  if Size = 0 then exit;
+  var Buffer := CString(Blank(Size));
+  memcpy(Buffer, Source, LongNatural(Size));
+  Result := String(Buffer);
+end;
+
+{** Allocates a null-terminated UTF-8 copy. Release it with free. }
+function ToPointer(Text: String): Pointer;
+  var Source := CString(Text);
+  var Size := Integer(strlen(Source)) + 1;
+  Result := Alloc(Size);
+  memcpy(Result, Source, LongNatural(Size));
+end;

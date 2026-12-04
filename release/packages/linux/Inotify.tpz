@@ -1,0 +1,28 @@
+module Inotify;
+
+|if ndef(LINUX)|
+  |error Linux.Inotify is available only on Linux.|
+|end|
+|if ndef(CPU64)|
+  |error Linux.Inotify requires a 64-bit target.|
+|end|
+
+|define LIB_LINUX_INOTIFY := 'libc.so.6'|
+
+const IN_ACCESS := Natural(1);
+const IN_MODIFY := Natural(2);
+const IN_CLOSE_WRITE := Natural(8);
+const IN_OPEN := Natural(32);
+const IN_MOVED_FROM := Natural(64);
+const IN_MOVED_TO := Natural(128);
+const IN_CREATE := Natural(256);
+const IN_DELETE := Natural(512);
+
+@External(|value LIB_LINUX_INOTIFY|)
+function inotify_init1(flags: Integer): Integer;
+
+@External(|value LIB_LINUX_INOTIFY|)
+function inotify_add_watch(fd: Integer, path: CString, mask: Natural): Integer;
+
+@External(|value LIB_LINUX_INOTIFY|)
+function inotify_rm_watch(fd: Integer, watch: Integer): Integer;

@@ -1,0 +1,53 @@
+module Fcntl;
+
+|if def(WINDOWS)|
+  |error Unix.Fcntl is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Fcntl requires a 64-bit target.|
+|end|
+
+use Unix.Types(mode_t);
+
+|if def(LINUX)|
+  |define LIB_UNIX_FCNTL := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_FCNTL := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const O_RDONLY := 0;
+const O_WRONLY := 1;
+const O_RDWR := 2;
+const F_DUPFD := 0;
+const F_GETFD := 1;
+const F_SETFD := 2;
+const F_GETFL := 3;
+const F_SETFL := 4;
+const FD_CLOEXEC := 1;
+|if def(LINUX)|
+const O_CREAT := 64;
+const O_EXCL := 128;
+const O_TRUNC := 512;
+const O_APPEND := 1024;
+const O_NONBLOCK := 2048;
+|else|
+const O_CREAT := 512;
+const O_EXCL := 2048;
+const O_TRUNC := 1024;
+const O_APPEND := 8;
+const O_NONBLOCK := 4;
+|end|
+
+@VarArgs
+@External(|value LIB_UNIX_FCNTL|)
+function open(path: CString, flags: Integer): Integer;
+
+@VarArgs
+@External(|value LIB_UNIX_FCNTL|)
+function fcntl(fd: Integer, command: Integer): Integer;
+
+@External(|value LIB_UNIX_FCNTL|)
+function creat(path: CString, mode: mode_t): Integer;
+
+@External(|value LIB_UNIX_FCNTL|)
+function flock(fd: Integer, operation: Integer): Integer;

@@ -1,0 +1,164 @@
+module Strings;
+
+|if ndef(CPU64)|
+  |error StdC.Strings requires a 64-bit target.|
+|end|
+
+|if def(WINDOWS)|
+  |define LIB_STDC_STRINGS := 'msvcrt.dll'|
+|else if def(LINUX)|
+  |define LIB_STDC_STRINGS := 'libc.so.6'|
+|else|
+  |define LIB_STDC_STRINGS := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: CString, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, source: CString, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(ref target: TinyInteger, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(ref target: TinyNatural, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(ref target: SmallInteger, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(ref target: SmallNatural, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(ref target: Integer, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(ref target: Natural, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(ref target: LongInteger, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(ref target: LongNatural, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(ref target: Single, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(ref target: Double, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, ref source: TinyInteger, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, ref source: TinyNatural, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, ref source: SmallInteger, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, ref source: SmallNatural, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, ref source: Integer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, ref source: Natural, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, ref source: LongInteger, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, ref source: LongNatural, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, ref source: Single, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcpy(target: Pointer, ref source: Double, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memmove(target: Pointer, source: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memset(target: Pointer, value: Integer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memcmp(left: Pointer, right: Pointer, size: LongNatural): Integer;
+
+@External(|value LIB_STDC_STRINGS|)
+function memchr(blockValue: Pointer, value: Integer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strlen(text: Pointer): LongNatural;
+
+@External(|value LIB_STDC_STRINGS|)
+function strlen(text: CString): LongNatural;
+
+@External(|value LIB_STDC_STRINGS|)
+function strcmp(left: CString, right: CString): Integer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strcmp(left: Pointer, right: Pointer): Integer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strncmp(left: CString, right: CString, count: LongNatural): Integer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strcoll(left: CString, right: CString): Integer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strcpy(target: Pointer, source: CString): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strcpy(target: CString, source: CString): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strncpy(target: Pointer, source: CString, count: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strcat(target: Pointer, source: CString): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strncat(target: Pointer, source: CString, count: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strchr(text: Pointer, character: Integer): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strrchr(text: Pointer, character: Integer): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strstr(text: Pointer, part: CString): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strpbrk(text: Pointer, characters: CString): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strspn(text: CString, accept: CString): LongNatural;
+
+@External(|value LIB_STDC_STRINGS|)
+function strcspn(text: CString, reject: CString): LongNatural;
+
+@External(|value LIB_STDC_STRINGS|)
+function strtok(text: Pointer, delimiters: CString): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strerror(errorNumber: Integer): Pointer;
+
+@External(|value LIB_STDC_STRINGS|)
+function strxfrm(target: Pointer, source: CString, count: LongNatural): LongNatural;
+
+{** A String of ACount spaces, used to size output buffers. }
+function Blank(ACount: Integer): String;
+  Result := '';
+  var I := 0;
+  while I < ACount do begin
+    Result := Result + ' ';
+    I += 1;
+  end;
+end;

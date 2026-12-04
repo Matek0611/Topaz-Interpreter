@@ -1,0 +1,48 @@
+module Mman;
+
+|if def(WINDOWS)|
+  |error Unix.Mman is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Mman requires a 64-bit target.|
+|end|
+
+use Unix.Types(off_t, size_t);
+
+|if def(LINUX)|
+  |define LIB_UNIX_MMAN := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_MMAN := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const PROT_NONE := 0;
+const PROT_READ := 1;
+const PROT_WRITE := 2;
+const PROT_EXEC := 4;
+const MAP_SHARED := 1;
+const MAP_PRIVATE := 2;
+|if def(LINUX)|
+const MAP_ANONYMOUS := 32;
+|else|
+const MAP_ANONYMOUS := 4096;
+|end|
+
+@External(|value LIB_UNIX_MMAN|)
+function mmap(address: Pointer, length: size_t, protection: Integer, flags: Integer,
+  fd: Integer, offset: off_t): Pointer;
+
+@External(|value LIB_UNIX_MMAN|)
+function munmap(address: Pointer, length: size_t): Integer;
+
+@External(|value LIB_UNIX_MMAN|)
+function mprotect(address: Pointer, length: size_t, protection: Integer): Integer;
+
+@External(|value LIB_UNIX_MMAN|)
+function msync(address: Pointer, length: size_t, flags: Integer): Integer;
+
+@VarArgs
+@External(|value LIB_UNIX_MMAN|)
+function shm_open(objectName: CString, flags: Integer): Integer;
+
+@External(|value LIB_UNIX_MMAN|)
+function shm_unlink(objectName: CString): Integer;

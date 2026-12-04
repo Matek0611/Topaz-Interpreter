@@ -1,0 +1,67 @@
+use Core.Diagnostics(AssertTrue);
+
+|if def(WINDOWS)|
+  |if def(CPU64)|
+use Windows.Kernel32(GetCurrentProcessId, GetCurrentThreadId, GetTickCount64, GetCurrentProcess,
+  GetProcessId, QueryPerformanceCounter, QueryPerformanceFrequency);
+use StdC.Types(CInt64);
+
+@External('kernel32.dll', Name := 'QueryPerformanceCounter')
+function UnsupportedCounter(ref Value: Pointer): Integer;
+
+AssertTrue(GetCurrentProcessId() > 0,
+  'Windows process ID is positive.');
+AssertTrue(GetCurrentThreadId() > 0,
+  'Windows thread ID is positive.');
+var ProcessHandle := GetCurrentProcess();
+AssertTrue((ProcessHandle <> nil) and
+  (GetProcessId(ProcessHandle) = GetCurrentProcessId()),
+  'External pointer results can be passed back to native functions.');
+var First := GetTickCount64();
+var Second := GetTickCount64();
+AssertTrue(Second >= First, 'Windows uptime must not decrease.');
+var Frequency: LongInteger := 0;
+var Unchanged: LongInteger := Frequency;
+var Before: LongInteger := 0;
+var After: LongInteger := 0;
+AssertTrue((QueryPerformanceFrequency(ref Frequency) <> 0) and (Frequency > 0),
+  'Windows performance-counter frequency is returned through a 64-bit reference.');
+AssertTrue(Unchanged = 0,
+  'External ref writes must not mutate a shared value or literal.');
+AssertTrue(QueryPerformanceCounter(ref Before) <> 0,
+  'Windows performance-counter query reports success.');
+AssertTrue(QueryPerformanceCounter(ref After) <> 0,
+  'A repeated Windows performance-counter query reports success.');
+AssertTrue(After >= Before, 'Windows performance counter must not decrease.');
+var AliasedCounter: CInt64 := 0;
+AssertTrue((QueryPerformanceCounter(ref AliasedCounter) <> 0) and
+  (AliasedCounter > 0), 'External ref calls support numeric aliases.');
+var Unsupported: Pointer;
+var Rejected := False;
+try
+  UnsupportedCounter(ref Unsupported);
+except
+  Rejected := exception.&Message <> '';
+end;
+AssertTrue(Rejected, 'Unsupported external ref types must fail explicitly.');
+  |end|
+|end|
+
+|if def(WINDOWS)|
+  |if def(CPU64)|
+use Windows.Types(WIN32_FIND_DATAW, MEMORYSTATUSEX, STARTUPINFOW);
+use Windows.Kernel32(FindFirstFileW, FindClose, GlobalMemoryStatusEx);
+use Windows.SystemApi(FromWide);
+
+var Status: MEMORYSTATUSEX;
+var Startup: STARTUPINFOW;
+AssertTrue((Status.dwLength = 64) and (Startup.cb = 104), 'Size fields are preset.');
+AssertTrue(GlobalMemoryStatusEx(ref Status) <> 0, 'The preset size is accepted.');
+var Found: WIN32_FIND_DATAW;
+var Search := FindFirstFileW(CWideString('release\tests\windows-system.tpz'), ref Found);
+AssertTrue(FromWide(Found.cFileName) = 'windows-system.tpz', 'Array fields are readable.');
+FindClose(Search);
+  |end|
+|end|
+
+PrintLine('Windows system tests passed.');

@@ -1,0 +1,35 @@
+module Environ;
+
+|if def(WINDOWS)|
+  |error Unix.Environ is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Environ requires a 64-bit target.|
+|end|
+
+|if def(LINUX)|
+  |define LIB_UNIX_ENVIRON := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_ENVIRON := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+@External(|value LIB_UNIX_ENVIRON|)
+function setenv(variable: CString, content: CString, overwrite: Integer): Integer;
+
+@External(|value LIB_UNIX_ENVIRON|)
+function unsetenv(variable: CString): Integer;
+
+@External(|value LIB_UNIX_ENVIRON|)
+function uname(info: Pointer): Integer;
+
+@External(|value LIB_UNIX_ENVIRON|)
+function realpath(path: CString, resolved: Pointer): Pointer;
+
+@External(|value LIB_UNIX_ENVIRON|)
+function mkstemp(template: Pointer): Integer;
+
+@External(|value LIB_UNIX_ENVIRON|)
+function popen(command: CString, mode: CString): Pointer;
+
+@External(|value LIB_UNIX_ENVIRON|)
+function pclose(stream: Pointer): Integer;

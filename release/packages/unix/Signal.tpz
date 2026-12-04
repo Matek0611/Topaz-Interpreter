@@ -1,0 +1,39 @@
+module Signal;
+
+|if def(WINDOWS)|
+  |error Unix.Signal is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Signal requires a 64-bit target.|
+|end|
+
+use Unix.Types(pid_t);
+
+|if def(LINUX)|
+  |define LIB_UNIX_SIGNAL := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_SIGNAL := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const SIGHUP := 1;
+const SIGINT := 2;
+const SIGQUIT := 3;
+const SIGKILL := 9;
+const SIGPIPE := 13;
+const SIGALRM := 14;
+const SIGTERM := 15;
+|if def(LINUX)|
+const SIGUSR1 := 10;
+const SIGUSR2 := 12;
+const SIGCHLD := 17;
+|else|
+const SIGUSR1 := 30;
+const SIGUSR2 := 31;
+const SIGCHLD := 20;
+|end|
+
+@External(|value LIB_UNIX_SIGNAL|)
+function kill(pid: pid_t, signalNumber: Integer): Integer;
+
+@External(|value LIB_UNIX_SIGNAL|)
+function signal(signalNumber: Integer, handler: Pointer): Pointer;

@@ -1,0 +1,120 @@
+module Socket;
+
+|if def(WINDOWS)|
+  |error Unix.Socket is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Socket requires a 64-bit target.|
+|end|
+
+use Unix.Types(size_t, sockaddr_in, socklen_t, ssize_t);
+
+|if def(LINUX)|
+  |define LIB_UNIX_SOCKET := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_SOCKET := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const AF_UNIX := 1;
+const AF_INET := 2;
+const SOCK_STREAM := 1;
+const SOCK_DGRAM := 2;
+const IPPROTO_TCP := 6;
+const IPPROTO_UDP := 17;
+const SHUT_RD := 0;
+const SHUT_WR := 1;
+const SHUT_RDWR := 2;
+|if def(LINUX)|
+const AF_INET6 := 10;
+const SOL_SOCKET := 1;
+const SO_REUSEADDR := 2;
+|else|
+const AF_INET6 := 30;
+const SOL_SOCKET := 65535;
+const SO_REUSEADDR := 4;
+|end|
+
+@External(|value LIB_UNIX_SOCKET|)
+function socket(domain: Integer, kind: Integer, protocol: Integer): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function socketpair(domain: Integer, kind: Integer, protocol: Integer, descriptors: Pointer): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function bind(fd: Integer, address: Pointer, length: socklen_t): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function bind(fd: Integer, ref address: sockaddr_in, length: socklen_t): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function listen(fd: Integer, backlog: Integer): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function accept(fd: Integer, address: Pointer, length: Pointer): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function connect(fd: Integer, address: Pointer, length: socklen_t): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function connect(fd: Integer, ref address: sockaddr_in, length: socklen_t): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function send(fd: Integer, buffer: Pointer, length: size_t, flags: Integer): ssize_t;
+
+@External(|value LIB_UNIX_SOCKET|)
+function recv(fd: Integer, buffer: Pointer, length: size_t, flags: Integer): ssize_t;
+
+@External(|value LIB_UNIX_SOCKET|)
+function sendto(fd: Integer, buffer: Pointer, length: size_t, flags: Integer,
+  address: Pointer, addressLength: socklen_t): ssize_t;
+
+@External(|value LIB_UNIX_SOCKET|)
+function recvfrom(fd: Integer, buffer: Pointer, length: size_t, flags: Integer,
+  address: Pointer, addressLength: Pointer): ssize_t;
+
+@External(|value LIB_UNIX_SOCKET|)
+function setsockopt(fd: Integer, level: Integer, option: Integer, content: Pointer,
+  length: socklen_t): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function getsockopt(fd: Integer, level: Integer, option: Integer, content: Pointer,
+  length: Pointer): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function getsockname(fd: Integer, address: Pointer, length: Pointer): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function getpeername(fd: Integer, address: Pointer, length: Pointer): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function shutdown(fd: Integer, how: Integer): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function getaddrinfo(node: CString, service: CString, hints: Pointer, results: Pointer): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function freeaddrinfo(results: Pointer);
+
+@External(|value LIB_UNIX_SOCKET|)
+function gai_strerror(code: Integer): Pointer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function htons(hostValue: SmallNatural): SmallNatural;
+
+@External(|value LIB_UNIX_SOCKET|)
+function ntohs(netValue: SmallNatural): SmallNatural;
+
+@External(|value LIB_UNIX_SOCKET|)
+function htonl(hostValue: Natural): Natural;
+
+@External(|value LIB_UNIX_SOCKET|)
+function ntohl(netValue: Natural): Natural;
+
+@External(|value LIB_UNIX_SOCKET|)
+function inet_addr(address: CString): Natural;
+
+@External(|value LIB_UNIX_SOCKET|)
+function inet_pton(family: Integer, source: CString, target: Pointer): Integer;
+
+@External(|value LIB_UNIX_SOCKET|)
+function inet_ntop(family: Integer, source: Pointer, target: Pointer, size: socklen_t): Pointer;

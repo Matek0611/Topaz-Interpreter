@@ -1,0 +1,277 @@
+module Types;
+
+|if ndef(WINDOWS)|
+  |error Windows.Types is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Types requires a 64-bit target.|
+|end|
+
+type of
+  BOOL = Integer;
+  BYTE = TinyNatural;
+  WORD = SmallNatural;
+  DWORD = Natural;
+  QWORD = LongNatural;
+  INT = Integer;
+  UINT = Natural;
+  LONG = Integer;
+  ULONG = Natural;
+  SHORT = SmallInteger;
+  USHORT = SmallNatural;
+  WCHAR = SmallNatural;
+  FLOAT = Single;
+  LONGLONG = LongInteger;
+  ULONGLONG = LongNatural;
+  DWORD64 = LongNatural;
+  SIZE_T = LongNatural;
+  SSIZE_T = LongInteger;
+  ULONG_PTR = LongNatural;
+  LONG_PTR = LongInteger;
+  UINT_PTR = LongNatural;
+  INT_PTR = LongInteger;
+  DWORD_PTR = LongNatural;
+  WPARAM = LongNatural;
+  LPARAM = LongInteger;
+  LRESULT = LongInteger;
+  HRESULT = Integer;
+  LSTATUS = Integer;
+  NTSTATUS = Integer;
+  COLORREF = Natural;
+  ATOM = SmallNatural;
+  LANGID = SmallNatural;
+  LCID = Natural;
+  REGSAM = Natural;
+  ACCESS_MASK = Natural;
+  SOCKET = LongNatural;
+  HANDLE = Pointer;
+  HWND = Pointer;
+  HDC = Pointer;
+  HMODULE = Pointer;
+  HINSTANCE = Pointer;
+  HKEY = Pointer;
+  HGDIOBJ = Pointer;
+  HBRUSH = Pointer;
+  HPEN = Pointer;
+  HFONT = Pointer;
+  HBITMAP = Pointer;
+  HICON = Pointer;
+  HCURSOR = Pointer;
+  HMENU = Pointer;
+  HRGN = Pointer;
+  HPALETTE = Pointer;
+  HMONITOR = Pointer;
+  HGLOBAL = Pointer;
+  HLOCAL = Pointer;
+  HRSRC = Pointer;
+  HHOOK = Pointer;
+  HACCEL = Pointer;
+  HDESK = Pointer;
+  HWINSTA = Pointer;
+  HKL = Pointer;
+  HGLRC = Pointer;
+  HDROP = Pointer;
+  HCERTSTORE = Pointer;
+  SC_HANDLE = Pointer;
+  PVOID = Pointer;
+  LPVOID = Pointer;
+  LPCVOID = Pointer;
+  LPBYTE = Pointer;
+  LPDWORD = Pointer;
+  FARPROC = Pointer;
+  WNDPROC = Pointer;
+  LPTHREAD_START_ROUTINE = Pointer;
+  WNDENUMPROC = Pointer;
+end;
+
+type POINT = record(
+  (x, y): Integer;
+);
+
+type SIZE_STRUCT = record(
+  (cx, cy): Integer;
+);
+
+type RECT = record(
+  (left, top, right, bottom): Integer;
+);
+
+type FILETIME = record(
+  (dwLowDateTime, dwHighDateTime): DWORD;
+);
+
+type SYSTEMTIME = record(
+  (wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds): WORD;
+);
+
+type SYSTEM_INFO = record(
+  (wProcessorArchitecture, wReserved): WORD;
+  dwPageSize: DWORD;
+  (lpMinimumApplicationAddress, lpMaximumApplicationAddress): Pointer;
+  dwActiveProcessorMask: DWORD_PTR;
+  (dwNumberOfProcessors, dwProcessorType, dwAllocationGranularity): DWORD;
+  (wProcessorLevel, wProcessorRevision): WORD;
+);
+
+type MEMORYSTATUSEX = record(
+  (dwLength, dwMemoryLoad): DWORD;
+  (ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual): ULONGLONG;
+  constructor: self.dwLength := Natural(64);
+);
+
+type MEMORY_BASIC_INFORMATION = record(
+  (BaseAddress, AllocationBase): Pointer;
+  AllocationProtect: DWORD;
+  PartitionId: WORD;
+  RegionSize: SIZE_T;
+  (State, Protect, Type_): DWORD;
+);
+
+type SECURITY_ATTRIBUTES = record(
+  nLength: DWORD;
+  lpSecurityDescriptor: Pointer;
+  bInheritHandle: BOOL;
+  constructor: self.nLength := Natural(24);
+);
+
+type OVERLAPPED = record(
+  (Internal, InternalHigh): ULONG_PTR;
+  (Offset, OffsetHigh): DWORD;
+  hEvent: HANDLE;
+);
+
+type GUID = record(
+  Data1: DWORD;
+  (Data2, Data3): WORD;
+  Data4: BYTE[8];
+);
+
+type CRITICAL_SECTION = record(
+  DebugInfo: Pointer;
+  (LockCount, RecursionCount): LONG;
+  (OwningThread, LockSemaphore): HANDLE;
+  SpinCount: ULONG_PTR;
+);
+
+type PROCESS_INFORMATION = record(
+  (hProcess, hThread): HANDLE;
+  (dwProcessId, dwThreadId): DWORD;
+);
+
+type STARTUPINFOW = record(
+  cb: DWORD;
+  (lpReserved, lpDesktop, lpTitle): Pointer;
+  (dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags): DWORD;
+  (wShowWindow, cbReserved2): WORD;
+  lpReserved2: Pointer;
+  (hStdInput, hStdOutput, hStdError): HANDLE;
+  constructor: self.cb := Natural(104);
+);
+
+type WIN32_FIND_DATAW = record(
+  dwFileAttributes: DWORD;
+  ftCreationTime: FILETIME;
+  ftLastAccessTime: FILETIME;
+  ftLastWriteTime: FILETIME;
+  (nFileSizeHigh, nFileSizeLow, dwReserved0, dwReserved1): DWORD;
+  cFileName: WCHAR[260];
+  cAlternateFileName: WCHAR[14];
+);
+
+type WIN32_FILE_ATTRIBUTE_DATA = record(
+  dwFileAttributes: DWORD;
+  ftCreationTime: FILETIME;
+  ftLastAccessTime: FILETIME;
+  ftLastWriteTime: FILETIME;
+  (nFileSizeHigh, nFileSizeLow): DWORD;
+);
+
+type BY_HANDLE_FILE_INFORMATION = record(
+  dwFileAttributes: DWORD;
+  ftCreationTime: FILETIME;
+  ftLastAccessTime: FILETIME;
+  ftLastWriteTime: FILETIME;
+  (dwVolumeSerialNumber, nFileSizeHigh, nFileSizeLow, nNumberOfLinks, nFileIndexHigh, nFileIndexLow): DWORD;
+);
+
+type COORD = record(
+  (X, Y): SHORT;
+);
+
+type SMALL_RECT = record(
+  (Left, Top, Right, Bottom): SHORT;
+);
+
+type CONSOLE_SCREEN_BUFFER_INFO = record(
+  dwSize: COORD;
+  dwCursorPosition: COORD;
+  wAttributes: WORD;
+  srWindow: SMALL_RECT;
+  dwMaximumWindowSize: COORD;
+);
+
+type CONSOLE_CURSOR_INFO = record(
+  dwSize: DWORD;
+  bVisible: BOOL;
+);
+
+type MSG = record(
+  hwnd: HWND;
+  message_: UINT;
+  wParam: WPARAM;
+  lParam: LPARAM;
+  time: DWORD;
+  pt: POINT;
+);
+
+type PAINTSTRUCT = record(
+  hdc: HDC;
+  fErase: BOOL;
+  rcPaint: RECT;
+  (fRestore, fIncUpdate): BOOL;
+  rgbReserved: BYTE[32];
+);
+
+type WNDCLASSEXW = record(
+  (cbSize, style): UINT;
+  lpfnWndProc: WNDPROC;
+  (cbClsExtra, cbWndExtra): INT;
+  hInstance: HINSTANCE;
+  hIcon: HICON;
+  hCursor: HCURSOR;
+  hbrBackground: HBRUSH;
+  (lpszMenuName, lpszClassName): Pointer;
+  hIconSm: HICON;
+  constructor: self.cbSize := Natural(80);
+);
+
+type MONITORINFO = record(
+  cbSize: DWORD;
+  rcMonitor: RECT;
+  rcWork: RECT;
+  dwFlags: DWORD;
+  constructor: self.cbSize := Natural(40);
+);
+
+type BITMAPINFOHEADER = record(
+  biSize: DWORD;
+  (biWidth, biHeight): LONG;
+  (biPlanes, biBitCount): WORD;
+  (biCompression, biSizeImage): DWORD;
+  (biXPelsPerMeter, biYPelsPerMeter): LONG;
+  (biClrUsed, biClrImportant): DWORD;
+  constructor: self.biSize := Natural(40);
+);
+
+type LOGFONTW = record(
+  (lfHeight, lfWidth, lfEscapement, lfOrientation, lfWeight): LONG;
+  (lfItalic, lfUnderline, lfStrikeOut, lfCharSet, lfOutPrecision, lfClipPrecision, lfQuality, lfPitchAndFamily): BYTE;
+  lfFaceName: WCHAR[32];
+);
+
+type sockaddr_in = record(
+  sin_family: SmallInteger;
+  sin_port: SmallNatural;
+  sin_addr: Natural;
+  sin_zero: TinyNatural[8];
+);

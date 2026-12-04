@@ -1,0 +1,112 @@
+module Stdio;
+
+|if ndef(CPU64)|
+  |error StdC.Stdio requires a 64-bit target.|
+|end|
+
+use StdC.Types(CLong, FILE);
+
+|if def(WINDOWS)|
+  |define LIB_STDC_STDIO := 'msvcrt.dll'|
+|else if def(LINUX)|
+  |define LIB_STDC_STDIO := 'libc.so.6'|
+|else|
+  |define LIB_STDC_STDIO := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const SEEK_SET := 0;
+const SEEK_CUR := 1;
+const SEEK_END := 2;
+
+@External(|value LIB_STDC_STDIO|)
+function fopen(path: CString, mode: CString): FILE;
+
+@External(|value LIB_STDC_STDIO|)
+function freopen(path: CString, mode: CString, stream: FILE): FILE;
+
+@External(|value LIB_STDC_STDIO|)
+function fclose(stream: FILE): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function fflush(stream: FILE): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function fread(buffer: Pointer, size: LongNatural, count: LongNatural, stream: FILE): LongNatural;
+
+@External(|value LIB_STDC_STDIO|)
+function fwrite(buffer: Pointer, size: LongNatural, count: LongNatural, stream: FILE): LongNatural;
+
+@External(|value LIB_STDC_STDIO|)
+function fwrite(buffer: CString, size: LongNatural, count: LongNatural, stream: FILE): LongNatural;
+
+@External(|value LIB_STDC_STDIO|)
+function fseek(stream: FILE, offset: CLong, origin: Integer): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function ftell(stream: FILE): CLong;
+
+@External(|value LIB_STDC_STDIO|)
+function rewind(stream: FILE);
+
+@External(|value LIB_STDC_STDIO|)
+function feof(stream: FILE): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function ferror(stream: FILE): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function clearerr(stream: FILE);
+
+@External(|value LIB_STDC_STDIO|)
+function fgetc(stream: FILE): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function fputc(character: Integer, stream: FILE): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function fgets(buffer: Pointer, size: Integer, stream: FILE): Pointer;
+
+@External(|value LIB_STDC_STDIO|)
+function fputs(text: CString, stream: FILE): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function ungetc(character: Integer, stream: FILE): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function getchar(): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function putchar(character: Integer): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function puts(text: CString): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function setbuf(stream: FILE, buffer: Pointer);
+
+@External(|value LIB_STDC_STDIO|)
+function setvbuf(stream: FILE, buffer: Pointer, mode: Integer, size: LongNatural): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function tmpfile(): FILE;
+
+@External(|value LIB_STDC_STDIO|)
+function remove(path: CString): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function rename(oldPath: CString, newPath: CString): Integer;
+
+@External(|value LIB_STDC_STDIO|)
+function perror(prefix: CString);
+
+@VarArgs
+@External(|value LIB_STDC_STDIO|)
+function printf(format: CString): Integer;
+
+@VarArgs
+@External(|value LIB_STDC_STDIO|)
+function fprintf(stream: FILE, format: CString): Integer;
+
+@VarArgs
+@External(|value LIB_STDC_STDIO|)
+function sprintf(buffer: Pointer, format: CString): Integer;

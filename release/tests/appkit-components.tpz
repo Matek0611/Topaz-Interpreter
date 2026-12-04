@@ -1,0 +1,53 @@
+use Core.Diagnostics(AssertTrue);
+use Core.IO;
+use AppKit.Events(Subscribe, Unsubscribe, SubscriberCount, Publish, LastPayload);
+use AppKit.Log(SetLevel, Debug, Warn, Count, Clear);
+use AppKit.Settings(Configure, SetText, GetInt, SetList, GetList, FilePath);
+
+var Seen: array of String := [];
+function Outer();
+  Seen.Add('outer ' + LastPayload());
+  Publish('inner', 'nested');
+end;
+function Inner();
+  Seen.Add('inner ' + LastPayload());
+end;
+function After();
+  Seen.Add('after ' + LastPayload());
+end;
+
+var A := Subscribe('go', Outer);
+var B := Subscribe('inner', Inner);
+var C := Subscribe('go', After);
+Publish('go', 'p');
+AssertTrue((Seen.Size() = 3) and (Seen[1] = 'inner nested') and (Seen[2] = 'after p'),
+  'Nested publishing keeps the outer payload.');
+AssertTrue(LastPayload() = '', 'No payload outside a delivery.');
+AssertTrue(Unsubscribe(A) and not Unsubscribe(A), 'A token unsubscribes once.');
+AssertTrue((SubscriberCount('go') = 1) and (SubscriberCount('inner') = 1), 'Other handlers stay.');
+Seen := [];
+Publish('go', 'q');
+AssertTrue((Seen.Size() = 1) and (Seen[0] = 'after q'), 'Removed handlers are not called.');
+
+Clear();
+SetLevel('warn');
+Debug('hidden');
+Warn('shown');
+AssertTrue(Count() = 1, 'Lines below the level are dropped.');
+SetLevel('debug');
+Debug('shown');
+AssertTrue(Count() = 2, 'Debug lines are kept at debug level.');
+
+Configure('topaz-appkit-test-6f83a48d');
+SetText('n', '-');
+AssertTrue(GetInt('n', 7) = 7, 'A lone minus is not a number.');
+SetText('n', '99999999999');
+AssertTrue(GetInt('n', 7) = 7, 'Out-of-range numbers use the default.');
+SetText('n', '-2147483648');
+AssertTrue(GetInt('n', 7) = -2147483648, 'The smallest Integer is read.');
+SetList('l', ['a|b', '100%', 'C:\dir', '%7C']);
+var L := GetList('l');
+AssertTrue((L.Size() = 4) and (L[0] = 'a|b') and (L[1] = '100%') and (L[2] = 'C:\dir') and (L[3] = '%7C'),
+  'List items round trip with separators.');
+Core.IO.Remove(FilePath());
+PrintLine('AppKit component tests passed.');

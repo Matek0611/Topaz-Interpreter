@@ -1,7 +1,7 @@
 import subprocess, sys, re, pathlib, os
 base, new = sys.argv[1], sys.argv[2]
 env_off = dict(os.environ, TOPAZ_NO_FASTCALLS="1")
-tests = pathlib.Path(__file__).resolve().parent.parent / "release" / "tests"
+tests = pathlib.Path(__file__).resolve().parents[3] / "release" / "tests"
 names = ["array_methods", "case-statements", "exceptions", "language-extensions", "named-constructors",
          "preprocessor", "reflection", "varargs-mapargs", "auto-map-indexers", "diagnostics", "tests",
          "async-tasks", "feature-properties", "external-attributes", "native", "ffi", "attributes",

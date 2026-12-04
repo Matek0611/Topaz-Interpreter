@@ -262,7 +262,7 @@ type
   TTopazSourceLexerAnalyzeUnusedCodeEvent = procedure (constref AToken: TTopazSourceToken) of object;
 
   TTopazPreprocessorCondition = record
-    ParentActive, BranchActive, ElseSeen: Boolean;
+    ParentActive, BranchActive, BranchTaken, ElseSeen: Boolean;
   end;
   TTopazPreprocessorConditions = array of TTopazPreprocessorCondition;
 
@@ -2203,20 +2203,39 @@ var
       if Value.Kind = vkUndefined then RaiseInvalidPrep;
       FConditions[N].BranchActive := Value.AsBoolean;
     end;
+    FConditions[N].BranchTaken := FConditions[N].BranchActive;
   end;
 
   procedure LElse;
   var
     N: SizeInt;
+    Expr: TTopazSourceString;
+    Value: TTopazSourceDefineItemValue;
+    Wanted: Boolean;
   begin
     N := High(FConditions);
     if (N < 0) or FConditions[N].ElseSeen then RaiseInvalidPrep;
     SkipWhitespaces;
-    if not (FCurrent in ['~', '|']) then RaiseInvalidPrep;
+    Wanted := FConditions[N].ParentActive and not FConditions[N].BranchTaken;
+
+    if not (FCurrent in ['~', '|']) then begin
+      if TopazUpperCase(ReadIdentifier) <> 'IF' then RaiseInvalidPrep;
+      SkipWhitespaces;
+      Expr := ReadDirectiveExpression;
+      SkipComment;
+      FConditions[N].BranchActive := False;
+      if Wanted then begin
+        Value := FData.Evaluate(Expr);
+        if Value.Kind = vkUndefined then RaiseInvalidPrep;
+        FConditions[N].BranchActive := Value.AsBoolean;
+        FConditions[N].BranchTaken := Value.AsBoolean;
+      end;
+      exit;
+    end;
+
     SkipComment;
     FConditions[N].ElseSeen := True;
-    FConditions[N].BranchActive := FConditions[N].ParentActive and
-      not FConditions[N].BranchActive;
+    FConditions[N].BranchActive := Wanted;
   end;
 
   procedure LEnd;

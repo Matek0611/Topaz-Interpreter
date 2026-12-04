@@ -1,0 +1,165 @@
+module Memory;
+
+|if ndef(CPU64)|
+  |error StdC.Memory requires a 64-bit target.|
+|end|
+
+use Core.Diagnostics(AssertTrue);
+use StdC.StdLib(calloc, realloc, free);
+use StdC.Strings(memcpy);
+
+|if def(WINDOWS)|
+  |define LIB_STDC_MEMORY := 'msvcrt.dll'|
+|else if def(LINUX)|
+  |define LIB_STDC_MEMORY := 'libc.so.6'|
+|else|
+  |define LIB_STDC_MEMORY := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+@External(|value LIB_STDC_MEMORY|, Name := 'memmove')
+function RawAddress(Block: Pointer, Same: Pointer, Zero: LongNatural): LongNatural;
+
+@External(|value LIB_STDC_MEMORY|, Name := 'memmove')
+function RawPointer(Value: LongNatural, Same: LongNatural, Zero: LongNatural): Pointer;
+
+{** Numeric address of a pointer; 0 for nil. }
+function AddressOf(Block: Pointer): LongNatural;
+  Result := RawAddress(Block, Block, LongNatural(0));
+end;
+
+{** Pointer for a numeric address. }
+function FromAddress(Value: LongNatural): Pointer;
+  Result := RawPointer(Value, Value, LongNatural(0));
+end;
+
+{** Pointer ABytes past Block (negative values move backwards). }
+function Offset(Block: Pointer, ABytes: LongInteger): Pointer;
+  AssertTrue(Block <> nil, 'StdC.Memory: cannot offset a nil pointer.');
+  Result := FromAddress(LongNatural(LongInteger(AddressOf(Block)) + ABytes));
+end;
+
+{** Zero-initialized block; release it with free. Raises when allocation fails. }
+function Alloc(Size: Integer): Pointer;
+  AssertTrue(Size >= 0, 'StdC.Memory: negative allocation size.');
+  var Wanted := Size;
+  if Wanted = 0 then Wanted := 1;
+  Result := calloc(LongNatural(1), LongNatural(Wanted));
+  AssertTrue(Result <> nil, 'StdC.Memory: out of memory.');
+end;
+
+{** Resizes a block. The old pointer is invalid afterwards; added bytes are not initialized. }
+function Resize(Block: Pointer, Size: Integer): Pointer;
+  AssertTrue(Size > 0, 'StdC.Memory: reallocation size must be positive.');
+  Result := realloc(Block, LongNatural(Size));
+  AssertTrue(Result <> nil, 'StdC.Memory: out of memory.');
+end;
+
+function ReadInt8(Block: Pointer, AOffset: Integer := 0): TinyInteger;
+  var Value: TinyInteger := TinyInteger(0);
+  memcpy(ref Value, Offset(Block, AOffset), LongNatural(1));
+  Result := Value;
+end;
+
+function WriteInt8(Block: Pointer, Value: TinyInteger, AOffset: Integer := 0);
+  var Temp: TinyInteger := Value;
+  memcpy(Offset(Block, AOffset), ref Temp, LongNatural(1));
+end;
+
+function ReadUInt8(Block: Pointer, AOffset: Integer := 0): TinyNatural;
+  var Value: TinyNatural := TinyNatural(0);
+  memcpy(ref Value, Offset(Block, AOffset), LongNatural(1));
+  Result := Value;
+end;
+
+function WriteUInt8(Block: Pointer, Value: TinyNatural, AOffset: Integer := 0);
+  var Temp: TinyNatural := Value;
+  memcpy(Offset(Block, AOffset), ref Temp, LongNatural(1));
+end;
+
+function ReadInt16(Block: Pointer, AOffset: Integer := 0): SmallInteger;
+  var Value: SmallInteger := SmallInteger(0);
+  memcpy(ref Value, Offset(Block, AOffset), LongNatural(2));
+  Result := Value;
+end;
+
+function WriteInt16(Block: Pointer, Value: SmallInteger, AOffset: Integer := 0);
+  var Temp: SmallInteger := Value;
+  memcpy(Offset(Block, AOffset), ref Temp, LongNatural(2));
+end;
+
+function ReadUInt16(Block: Pointer, AOffset: Integer := 0): SmallNatural;
+  var Value: SmallNatural := SmallNatural(0);
+  memcpy(ref Value, Offset(Block, AOffset), LongNatural(2));
+  Result := Value;
+end;
+
+function WriteUInt16(Block: Pointer, Value: SmallNatural, AOffset: Integer := 0);
+  var Temp: SmallNatural := Value;
+  memcpy(Offset(Block, AOffset), ref Temp, LongNatural(2));
+end;
+
+function ReadInt32(Block: Pointer, AOffset: Integer := 0): Integer;
+  var Value: Integer := Integer(0);
+  memcpy(ref Value, Offset(Block, AOffset), LongNatural(4));
+  Result := Value;
+end;
+
+function WriteInt32(Block: Pointer, Value: Integer, AOffset: Integer := 0);
+  var Temp: Integer := Value;
+  memcpy(Offset(Block, AOffset), ref Temp, LongNatural(4));
+end;
+
+function ReadUInt32(Block: Pointer, AOffset: Integer := 0): Natural;
+  var Value: Natural := Natural(0);
+  memcpy(ref Value, Offset(Block, AOffset), LongNatural(4));
+  Result := Value;
+end;
+
+function WriteUInt32(Block: Pointer, Value: Natural, AOffset: Integer := 0);
+  var Temp: Natural := Value;
+  memcpy(Offset(Block, AOffset), ref Temp, LongNatural(4));
+end;
+
+function ReadInt64(Block: Pointer, AOffset: Integer := 0): LongInteger;
+  var Value: LongInteger := LongInteger(0);
+  memcpy(ref Value, Offset(Block, AOffset), LongNatural(8));
+  Result := Value;
+end;
+
+function WriteInt64(Block: Pointer, Value: LongInteger, AOffset: Integer := 0);
+  var Temp: LongInteger := Value;
+  memcpy(Offset(Block, AOffset), ref Temp, LongNatural(8));
+end;
+
+function ReadUInt64(Block: Pointer, AOffset: Integer := 0): LongNatural;
+  var Value: LongNatural := LongNatural(0);
+  memcpy(ref Value, Offset(Block, AOffset), LongNatural(8));
+  Result := Value;
+end;
+
+function WriteUInt64(Block: Pointer, Value: LongNatural, AOffset: Integer := 0);
+  var Temp: LongNatural := Value;
+  memcpy(Offset(Block, AOffset), ref Temp, LongNatural(8));
+end;
+
+function ReadSingle(Block: Pointer, AOffset: Integer := 0): Single;
+  var Value: Single := Single(0);
+  memcpy(ref Value, Offset(Block, AOffset), LongNatural(4));
+  Result := Value;
+end;
+
+function WriteSingle(Block: Pointer, Value: Single, AOffset: Integer := 0);
+  var Temp: Single := Value;
+  memcpy(Offset(Block, AOffset), ref Temp, LongNatural(4));
+end;
+
+function ReadDouble(Block: Pointer, AOffset: Integer := 0): Double;
+  var Value: Double := Double(0);
+  memcpy(ref Value, Offset(Block, AOffset), LongNatural(8));
+  Result := Value;
+end;
+
+function WriteDouble(Block: Pointer, Value: Double, AOffset: Integer := 0);
+  var Temp: Double := Value;
+  memcpy(Offset(Block, AOffset), ref Temp, LongNatural(8));
+end;

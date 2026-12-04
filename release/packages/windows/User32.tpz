@@ -1,0 +1,210 @@
+module User32;
+
+|if ndef(WINDOWS)|
+  |error Windows.User32 is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.User32 requires a 64-bit target.|
+|end|
+
+use Windows.Types(ATOM, BOOL, DWORD, HBRUSH, HDC, HMONITOR, HWND, LPARAM, LRESULT, MONITORINFO, MSG, PAINTSTRUCT, POINT, RECT, UINT, WNDCLASSEXW, WPARAM);
+
+|define LIB_WINDOWS_USER32 := 'user32.dll'|
+
+const MB_OK := 0;
+const MB_OKCANCEL := 1;
+const MB_YESNOCANCEL := 3;
+const MB_YESNO := 4;
+const MB_ICONERROR := 16;
+const MB_ICONQUESTION := 32;
+const MB_ICONWARNING := 48;
+const MB_ICONINFORMATION := 64;
+const IDOK := 1;
+const IDCANCEL := 2;
+const IDYES := 6;
+const IDNO := 7;
+const SW_HIDE := 0;
+const SW_NORMAL := 1;
+const SW_MINIMIZE := 6;
+const SW_RESTORE := 9;
+const SW_SHOW := 5;
+const SM_CXSCREEN := 0;
+const SM_CYSCREEN := 1;
+const SM_CMONITORS := 80;
+const WM_CLOSE := 16;
+const WM_SETTEXT := 12;
+const WM_GETTEXT := 13;
+const CF_UNICODETEXT := 13;
+
+@External(|value LIB_WINDOWS_USER32|)
+function MessageBoxW(window: HWND, text: CWideString, caption: CWideString, flags: UINT): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function MessageBoxW(window: Pointer, text: CWideString, caption: CWideString, flags: UINT): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetSystemMetrics(index: Integer): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetDesktopWindow(): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetForegroundWindow(): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetForegroundWindow(window: HWND): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function FindWindowW(className: CWideString, title: CWideString): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function FindWindowW(className: Pointer, title: CWideString): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function FindWindowW(className: CWideString, title: Pointer): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function IsWindow(window: HWND): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function IsWindowVisible(window: HWND): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function ShowWindow(window: HWND, command: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function MoveWindow(window: HWND, x: Integer, y: Integer, width: Integer, height: Integer,
+  repaint: BOOL): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetWindowRect(window: HWND, ref rect: RECT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetClientRect(window: HWND, ref rect: RECT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetWindowTextLengthW(window: HWND): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetWindowTextW(window: HWND, buffer: CWideString, capacity: Integer): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetWindowTextW(window: HWND, text: CWideString): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetClassNameW(window: HWND, buffer: CWideString, capacity: Integer): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetWindowThreadProcessId(window: HWND, ref processId: Natural): DWORD;
+
+@External(|value LIB_WINDOWS_USER32|)
+function EnumWindows(callback: Pointer, parameter: LPARAM): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SendMessageW(window: HWND, message_: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT;
+
+@External(|value LIB_WINDOWS_USER32|)
+function PostMessageW(window: HWND, message_: UINT, wParam: WPARAM, lParam: LPARAM): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetCursorPos(ref point: POINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function ClientToScreen(window: HWND, ref point: POINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function ScreenToClient(window: HWND, ref point: POINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function PtInRect(ref rect: RECT, point: POINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetRect(ref rect: RECT, left: Integer, top: Integer, right: Integer,
+  bottom: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetMessageW(ref message_: MSG, window: Pointer, first: UINT, last: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function PeekMessageW(ref message_: MSG, window: Pointer, first: UINT, last: UINT,
+  remove_: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function TranslateMessage(ref message_: MSG): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function DispatchMessageW(ref message_: MSG): LRESULT;
+
+@External(|value LIB_WINDOWS_USER32|)
+function PostQuitMessage(exitCode: Integer);
+
+@External(|value LIB_WINDOWS_USER32|)
+function RegisterClassExW(ref windowClass: WNDCLASSEXW): ATOM;
+
+@External(|value LIB_WINDOWS_USER32|)
+function CreateWindowExW(exStyle: DWORD, className: CWideString, title: CWideString,
+  style: DWORD, x: Integer, y: Integer, width: Integer, height: Integer, parent: Pointer,
+  menu: Pointer, instance: Pointer, parameter: Pointer): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function DestroyWindow(window: HWND): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function DefWindowProcW(window: HWND, message_: UINT, wParam: WPARAM, lParam: LPARAM): LRESULT;
+
+@External(|value LIB_WINDOWS_USER32|)
+function BeginPaint(window: HWND, ref paint: PAINTSTRUCT): HDC;
+
+@External(|value LIB_WINDOWS_USER32|)
+function EndPaint(window: HWND, ref paint: PAINTSTRUCT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function FillRect(context: HDC, ref rect: RECT, brush: HBRUSH): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function MonitorFromWindow(window: HWND, flags: DWORD): HMONITOR;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetMonitorInfoW(monitor: HMONITOR, ref info: MONITORINFO): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetCursorPos(x: Integer, y: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetAsyncKeyState(virtualKey: Integer): SmallInteger;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetKeyState(virtualKey: Integer): SmallInteger;
+
+@External(|value LIB_WINDOWS_USER32|)
+function OpenClipboard(owner: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function CloseClipboard(): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function EmptyClipboard(): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetClipboardData(format: UINT): Pointer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetClipboardData(format: UINT, memory: Pointer): Pointer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function IsClipboardFormatAvailable(format: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetDC(window: Pointer): HDC;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetDC(window: HWND): HDC;
+
+@External(|value LIB_WINDOWS_USER32|)
+function ReleaseDC(window: Pointer, context: HDC): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function MessageBeep(kind: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetDpiForSystem(): UINT;

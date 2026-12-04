@@ -1,0 +1,85 @@
+module StdLib;
+
+|if ndef(CPU64)|
+  |error StdC.StdLib requires a 64-bit target.|
+|end|
+
+use StdC.Types(CLong, CULong);
+
+|if def(WINDOWS)|
+  |define LIB_STDC_STDLIB := 'msvcrt.dll'|
+|else if def(LINUX)|
+  |define LIB_STDC_STDLIB := 'libc.so.6'|
+|else|
+  |define LIB_STDC_STDLIB := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+@External(|value LIB_STDC_STDLIB|)
+function malloc(size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STDLIB|)
+function calloc(count: LongNatural, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STDLIB|)
+function realloc(blockValue: Pointer, size: LongNatural): Pointer;
+
+@External(|value LIB_STDC_STDLIB|)
+function free(blockValue: Pointer);
+
+@External(|value LIB_STDC_STDLIB|)
+function atoi(text: CString): Integer;
+
+@External(|value LIB_STDC_STDLIB|)
+function atol(text: CString): CLong;
+
+@External(|value LIB_STDC_STDLIB|)
+function atoll(text: CString): LongInteger;
+
+@External(|value LIB_STDC_STDLIB|)
+function atof(text: CString): Double;
+
+@External(|value LIB_STDC_STDLIB|)
+function strtod(text: CString, endPointer: Pointer): Double;
+
+@External(|value LIB_STDC_STDLIB|)
+function strtol(text: CString, endPointer: Pointer, base: Integer): CLong;
+
+@External(|value LIB_STDC_STDLIB|)
+function strtoul(text: CString, endPointer: Pointer, base: Integer): CULong;
+
+@External(|value LIB_STDC_STDLIB|)
+function strtoll(text: CString, endPointer: Pointer, base: Integer): LongInteger;
+
+@External(|value LIB_STDC_STDLIB|)
+function strtoull(text: CString, endPointer: Pointer, base: Integer): LongNatural;
+
+@External(|value LIB_STDC_STDLIB|)
+function abs(value: Integer): Integer;
+
+@External(|value LIB_STDC_STDLIB|)
+function labs(value: CLong): CLong;
+
+@External(|value LIB_STDC_STDLIB|)
+function llabs(value: LongInteger): LongInteger;
+
+@External(|value LIB_STDC_STDLIB|)
+function srand(seed: Natural);
+
+@External(|value LIB_STDC_STDLIB|)
+function rand(): Integer;
+
+@External(|value LIB_STDC_STDLIB|)
+function getenv(name: CString): Pointer;
+
+@External(|value LIB_STDC_STDLIB|)
+function abort();
+
+@External(|value LIB_STDC_STDLIB|)
+function qsort(base: Pointer, count: LongNatural, size: LongNatural, comparer: Pointer);
+
+@External(|value LIB_STDC_STDLIB|)
+function bsearch(key: Pointer, base: Pointer, count: LongNatural, size: LongNatural,
+  comparer: Pointer): Pointer;
+
+@External(|value LIB_STDC_STDLIB|)
+function atexit(handler: Pointer): Integer;

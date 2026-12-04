@@ -1,0 +1,81 @@
+module Ws2_32;
+
+|if ndef(WINDOWS)|
+  |error Windows.Ws2_32 is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Ws2_32 requires a 64-bit target.|
+|end|
+
+use Windows.Types(SOCKET, WORD, sockaddr_in);
+
+|define LIB_WINDOWS_WS2_32 := 'ws2_32.dll'|
+
+const AF_INET := 2;
+const AF_INET6 := 23;
+const SOCK_STREAM := 1;
+const SOCK_DGRAM := 2;
+const IPPROTO_TCP := 6;
+const IPPROTO_UDP := 17;
+const SOMAXCONN := 2147483647;
+const SD_BOTH := 2;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function WSAStartup(version: WORD, data: Pointer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function WSACleanup(): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function WSAGetLastError(): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function socket(family: Integer, kind: Integer, protocol: Integer): SOCKET;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function closesocket(sock: SOCKET): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function bind(sock: SOCKET, address: Pointer, length: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function listen(sock: SOCKET, backlog: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function accept(sock: SOCKET, address: Pointer, length: Pointer): SOCKET;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function connect(sock: SOCKET, address: Pointer, length: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function connect(sock: SOCKET, ref address: sockaddr_in, length: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function bind(sock: SOCKET, ref address: sockaddr_in, length: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function send(sock: SOCKET, buffer: Pointer, length: Integer, flags: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function recv(sock: SOCKET, buffer: Pointer, length: Integer, flags: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function shutdown(sock: SOCKET, how: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function htons(value_: SmallNatural): SmallNatural;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function ntohs(value_: SmallNatural): SmallNatural;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function htonl(value_: Natural): Natural;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function ntohl(value_: Natural): Natural;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function inet_addr(address: CString): Natural;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function gethostname(buffer: Pointer, length: Integer): Integer;

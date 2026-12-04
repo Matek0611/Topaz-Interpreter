@@ -1,0 +1,91 @@
+module SystemApi;
+
+|if ndef(WINDOWS)|
+  |error Windows.SystemApi is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.SystemApi currently requires a 64-bit target.|
+|end|
+
+use Core.Diagnostics(AssertTrue);
+use Windows.Types(MEMORYSTATUSEX);
+use StdC.Strings(Blank);
+use Windows.Kernel32(GetActiveProcessorCount, GlobalMemoryStatusEx, GetEnvironmentVariableW,
+  SetEnvironmentVariableW, GetTempPathW, GetComputerNameW);
+use Windows.Advapi32(GetUserNameW);
+
+{** The text of a zero-terminated wide character field such as cFileName. }
+function FromWide(Units: Array of SmallNatural): String;
+  var Text: String := '';
+  for var Code in Units do begin
+    if Code = 0 then break;
+    Text += String(WideChar(Code));
+  end;
+  Result := Text;
+end;
+
+{** Logical processors in all processor groups. }
+function ProcessorCount(): Integer;
+  Result := Integer(GetActiveProcessorCount(SmallNatural(65535)));
+end;
+
+function MemoryStatus(): MEMORYSTATUSEX;
+  var Status: MEMORYSTATUSEX;
+  AssertTrue(GlobalMemoryStatusEx(ref Status) <> 0, 'Windows.SystemApi: memory status failed.');
+  Result := Status;
+end;
+
+{** Installed physical memory in bytes. }
+function TotalPhysicalMemory(): LongNatural;
+  Result := MemoryStatus().ullTotalPhys;
+end;
+
+{** Currently available physical memory in bytes. }
+function AvailablePhysicalMemory(): LongNatural;
+  Result := MemoryStatus().ullAvailPhys;
+end;
+
+function VariableExists(Name: String): Boolean;
+  Result := GetEnvironmentVariableW(CWideString(Name), CWideString(' '), Natural(0)) <> Natural(0);
+end;
+
+{** Unicode value of an environment variable, or ADefault when it is not set. }
+function Environment(Name: String, ADefault: String := ''): String;
+  var Capacity := 32767;
+  var Buffer := CWideString(Blank(Capacity));
+  var Written := GetEnvironmentVariableW(CWideString(Name), Buffer, Natural(Capacity));
+  if Written = Natural(0) then begin
+    Result := ADefault;
+    if VariableExists(Name) then Result := '';
+  end else
+    Result := String(Buffer);
+end;
+
+{** Sets a variable of the current process. Returns False when Windows rejects it. }
+function SetEnvironment(Name: String, Value: String): Boolean;
+  Result := SetEnvironmentVariableW(CWideString(Name), CWideString(Value)) <> 0;
+end;
+
+{** Temporary directory, ending with a backslash. }
+function TempDirectory(): String;
+  var Buffer := CWideString(Blank(32767));
+  AssertTrue(GetTempPathW(Natural(32767), Buffer) <> Natural(0),
+    'Windows.SystemApi: temporary path failed.');
+  Result := String(Buffer);
+end;
+
+function ComputerName(): String;
+  var Size: Natural := Natural(256);
+  var Buffer := CWideString(Blank(256));
+  AssertTrue(GetComputerNameW(Buffer, ref Size) <> 0,
+    'Windows.SystemApi: computer name failed.');
+  Result := String(Buffer);
+end;
+
+function UserName(): String;
+  var Size: Natural := Natural(257);
+  var Buffer := CWideString(Blank(257));
+  AssertTrue(GetUserNameW(Buffer, ref Size) <> 0,
+    'Windows.SystemApi: user name failed.');
+  Result := String(Buffer);
+end;

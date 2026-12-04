@@ -1,0 +1,28 @@
+module Poll;
+
+|if def(WINDOWS)|
+  |error Unix.Poll is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Poll requires a 64-bit target.|
+|end|
+
+use Unix.Types(nfds_t, pollfd);
+
+|if def(LINUX)|
+  |define LIB_UNIX_POLL := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_POLL := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const POLLIN := 1;
+const POLLPRI := 2;
+const POLLOUT := 4;
+const POLLERR := 8;
+const POLLHUP := 16;
+
+@External(|value LIB_UNIX_POLL|)
+function poll(descriptors: Pointer, count: nfds_t, timeout: Integer): Integer;
+
+@External(|value LIB_UNIX_POLL|)
+function poll(ref descriptor: pollfd, count: nfds_t, timeout: Integer): Integer;

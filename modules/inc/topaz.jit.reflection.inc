@@ -196,6 +196,11 @@ begin
     opArraySize: Result := 'array_size';
     opArrayCopy: Result := 'array_copy';
     opGlobalThreadIndex: Result := 'global_thread_index';
+    opSelfArg: Result := 'self_arg';
+    opSelfCall: Result := 'self_call';
+    opBufferLoad: Result := 'buffer_load';
+    opBufferStore: Result := 'buffer_store';
+    opCallAddress: Result := 'call_address';
   end;
 end;
 
@@ -222,8 +227,11 @@ begin
       Result += ' ' + IRDataText(AInstruction.Src1) + ', ' +
         IRDataText(AInstruction.Src2) + ', ' + IntToStr(Target);
     end;
-    opGlobalThreadIndex:
+    opGlobalThreadIndex, opSelfCall:
       Result += ' ' + IRDataText(AInstruction.Dest);
+    opSelfArg:
+      Result += ' ' + IntToStr(Int64(AInstruction.Dest.Imm)) + ', ' +
+        IRDataText(AInstruction.Src1);
   end;
 end;
 

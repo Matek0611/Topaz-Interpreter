@@ -1,0 +1,40 @@
+module LibSystem;
+
+|if ndef(MACOS)|
+  |error Apple.LibSystem is available only on macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Apple.LibSystem requires a 64-bit target.|
+|end|
+
+use Apple.Types(kern_return_t, mach_timebase_info_data_t);
+
+|define LIB_APPLE_LIBSYSTEM := '/usr/lib/libSystem.B.dylib'|
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function mach_absolute_time(): LongNatural;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function mach_timebase_info(ref info: mach_timebase_info_data_t): kern_return_t;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function sysctlbyname(setting: CString, oldValue: Pointer, oldLength: Pointer,
+  newValue: Pointer, newLength: LongNatural): Integer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function gethostuuid(uuid: Pointer, timeout: Pointer): Integer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function _NSGetExecutablePath(buffer: Pointer, ref size: Natural): Integer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function arc4random_buf(buffer: Pointer, count: LongNatural);
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function arc4random(): Natural;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function arc4random_uniform(bound: Natural): Natural;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function proc_pidpath(pid: Integer, buffer: Pointer, size: Natural): Integer;

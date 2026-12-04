@@ -1,0 +1,53 @@
+module Dispatch;
+
+|if ndef(MACOS)|
+  |error Apple.Dispatch is available only on macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Apple.Dispatch requires a 64-bit target.|
+|end|
+
+use Apple.Types(CFTypeRef, dispatch_group_t, dispatch_queue_t, dispatch_semaphore_t);
+
+|define LIB_APPLE_DISPATCH := '/usr/lib/libSystem.B.dylib'|
+
+const QOS_CLASS_USER_INTERACTIVE := 33;
+const QOS_CLASS_DEFAULT := 21;
+const QOS_CLASS_BACKGROUND := 9;
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_get_global_queue(identifier: LongInteger, flags: LongNatural): Pointer;
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_queue_create(label: CString, attributes: Pointer): Pointer;
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_release(objectValue: CFTypeRef);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_sync_f(queue: dispatch_queue_t, context: Pointer, work: Pointer);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_async_f(queue: dispatch_queue_t, context: Pointer, work: Pointer);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_semaphore_create(initial: LongInteger): Pointer;
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_semaphore_wait(semaphore: dispatch_semaphore_t, timeout: LongNatural): LongInteger;
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_semaphore_signal(semaphore: dispatch_semaphore_t): LongInteger;
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_group_create(): Pointer;
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_group_async_f(group: dispatch_group_t, queue: dispatch_queue_t,
+  context: Pointer, work: Pointer);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_group_wait(group: dispatch_group_t, timeout: LongNatural): LongInteger;
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_time(base: LongNatural, delta: LongInteger): LongNatural;

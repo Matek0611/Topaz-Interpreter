@@ -945,3 +945,235 @@ procedure RegisterStdOS(AVM: TTopazVirtualMachineBase);
 begin
   RegisterSysModule(AVM, 'CORE.OS', False);
 end;
+
+function XDefer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  TThread.Yield;
+end;
+
+function XSleep(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  TThread.Sleep(UInt32(AArguments[0].Data^));
+end;
+
+{$if defined(Windows)}
+var
+  TicksFrequency: Int64 = 0;
+  TicksBase: QWord = 0;
+  TicksCounterBase: Int64 = 0;
+
+function TopazPreciseTicks: QWord;
+var
+  Counter: Int64;
+begin
+  if TicksFrequency = 0 then begin
+    if not QueryPerformanceFrequency(TicksFrequency) or (TicksFrequency <= 0) then begin
+      TicksFrequency := -1;
+    end else begin
+      QueryPerformanceCounter(TicksCounterBase);
+      TicksBase := GetTickCount64;
+    end;
+  end;
+  if TicksFrequency < 0 then exit(GetTickCount64);
+  QueryPerformanceCounter(Counter);
+  Result := TicksBase + QWord(((Counter - TicksCounterBase) * 1000) div TicksFrequency);
+end;
+{$endif}
+
+function XTicks(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[{$ifdef CPU64}okQWord{$else}okLongWord{$endif}])));
+  {$if defined(Windows)}
+  {$ifdef CPU64}QWord{$else}LongWord{$endif}(AResult.Data^) := {$ifdef CPU64}TopazPreciseTicks{$else}LongWord(TopazPreciseTicks){$endif};
+  {$else}
+  {$ifdef CPU64}QWord{$else}LongWord{$endif}(AResult.Data^) := {$ifdef CPU64}GetTickCount64{$else}GetTickCount{$endif};
+  {$endif}
+end;
+
+{$if defined(Windows)}
+
+var
+  OSTimeFrequency: Int64 = 0;
+
+function OSMonoTime: Int64; inline;
+var
+  Counter: Int64 = 0;
+begin
+  QueryPerformanceCounter(Counter);
+  Result := (Counter div OSTimeFrequency) * 1000000000 +
+    ((Counter mod OSTimeFrequency) * 1000000000) div OSTimeFrequency;
+end;
+
+{$elseif defined(Darwin)}
+
+type
+  mach_timebase_info_data_t = record
+    numer: UInt32;
+    denom: UInt32;
+  end;
+
+function mach_timebase_info(out info: mach_timebase_info_data_t): cint; cdecl; external 'c';
+function mach_absolute_time: UInt64; cdecl; external 'c';
+
+function OSMonoTime: Int64;
+var
+  info: mach_timebase_info_data_t;
+begin
+  mach_timebase_info(info);
+  Result := Int64(mach_absolute_time * info.numer div info.denom);
+end;
+
+{$elseif defined(UNIX)}
+
+const
+  CLOCK_MONOTONIC = {$ifdef Darwin}6{$else}1{$endif};
+
+function clock_gettime(clk_id: LongInt; tp: ptimespec): LongInt; cdecl; external 'c';
+
+function OSMonoTime: Int64; inline;
+var
+  ts: timespec;
+begin
+  clock_gettime(CLOCK_MONOTONIC, @ts);
+  Result := ts.tv_sec * 1000000000 + ts.tv_nsec;
+end;
+
+{$else}
+
+function OSMonoTime: Int64; inline;
+begin
+  Result := GetTickCount64;
+end;
+
+{$endif}
+
+function XMonoTime(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
+  Int64(AResult.Data^) := OSMonoTime;
+end;
+
+threadvar
+  XMonoTimerValue: Int64;
+
+function XResetMonoTimer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  XMonoTimerValue := OSMonoTime;
+end;
+
+function XCheckMonoTimer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
+  Int64(AResult.Data^) := OSMonoTime - XMonoTimerValue;
+end;
+
+procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
+var
+  vm: TTopazXVirtualMachine absolute AVM;
+  sysm: TTopazXModule;
+  typ: TTopazXType;
+  grec: TTopazXTypeRecord;
+  fvar: TTopazXFunction;
+  fov: TTopazXFunctionOverload;
+  fproto: TTopazFunctionPrototype;
+
+  procedure AddHandleType; inline;
+  begin
+    typ := {$ifdef Windows}TTopazXTypeNatural{$else}TTopazXTypeInteger{$endif}.Create({$ifdef CPU64}tnsLong{$else}tnsNormal{$endif});
+    typ.CustomName := 'HANDLE';
+    sysm.AddType(typ);
+  end;
+
+  procedure AddUUIDType; inline;
+  begin
+    grec := TTopazXTypeRecord.Create('UUID', True);
+    grec.AddField(TTopazXTypeRecordField.Create(Hash('RAW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 16));
+    grec.AddField(TTopazXTypeRecordField.Create(Hash('DATA'), [
+      TTopazXTypeRecordField.Create(Hash('DATA1'), vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]]),
+      TTopazXTypeRecordField.Create(Hash('DATA2'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+      TTopazXTypeRecordField.Create(Hash('DATA3'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+      TTopazXTypeRecordField.Create(Hash('DATA4'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 8)
+    ], False));
+    grec.AddField(TTopazXTypeRecordField.Create(Hash('RFC4122'), [
+      TTopazXTypeRecordField.Create(Hash('TIME_LOW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]]),
+      TTopazXTypeRecordField.Create(Hash('TIME_MID'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+      TTopazXTypeRecordField.Create(Hash('TIME_HI_AND_VERSION'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
+      TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_HI_AND_RESERVED'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]),
+      TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_LOW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]),
+      TTopazXTypeRecordField.Create(Hash('NODE'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 6)
+    ], False));
+    sysm.AddType(grec);
+  end;
+
+  procedure AddThreadFuncs; inline;
+  begin
+    fvar := TTopazXFunction.Create('DEFER');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XDefer);
+    fproto := Default(TTopazFunctionPrototype);
+    fproto.Flags := [fpfInbuilt];
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+
+    fvar := TTopazXFunction.Create('TICKS');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XTicks);
+    fproto.ReturnXType := vm.GlobalTypes[TopazInbuiltBasicHashes[{$ifdef CPU64}okQWord{$else}okLongWord{$endif}]];
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+
+    fvar := TTopazXFunction.Create('SLEEP');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XSleep);
+    fproto.ReturnXType := nil;
+    fproto.AddParam('DURATION', TTopazFunctionPrototypeParamProperty.Create(vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]], prfConst));
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+  end;
+
+  procedure AddTimeFuncs; inline;
+  begin
+    fproto := Default(TTopazFunctionPrototype);
+    fproto.Flags := [fpfInbuilt];
+
+    fvar := TTopazXFunction.Create('RESETMONOTIMER');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XResetMonoTimer);
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+
+    fvar := TTopazXFunction.Create('MONOTIME');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XMonoTime);
+    fproto.ReturnXType := vm.GlobalTypes[TopazInbuiltBasicHashes[okInt64]];
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+
+    fvar := TTopazXFunction.Create('CHECKMONOTIMER');
+    fov := TTopazXFunctionInbuiltOverload.Create(@XCheckMonoTimer);
+    fov.Prototype := fproto;
+    fvar.Overloads.Add(fov);
+    sysm.AddVariable(fvar);
+  end;
+
+begin
+  sysm := vm.Modules[Hash('SYSTEM')];
+
+  AddHandleType;
+  AddUUIDType;
+
+  AddThreadFuncs;
+  AddTimeFuncs;
+end;

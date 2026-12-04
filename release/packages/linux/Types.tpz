@@ -1,0 +1,28 @@
+module Types;
+
+|if ndef(LINUX)|
+  |error Linux.Types is available only on Linux.|
+|end|
+|if ndef(CPU64)|
+  |error Linux.Types requires a 64-bit target.|
+|end|
+
+use Unix.Types(timespec);
+
+type itimerspec = record(
+  it_interval: timespec;
+  it_value: timespec;
+);
+
+type sysinfo_t = record(
+  uptime: LongInteger;
+  (load1, load5, load15, totalram, freeram, sharedram, bufferram, totalswap, freeswap): LongNatural;
+  (procs, pad): SmallNatural;
+  (totalhigh, freehigh): LongNatural;
+  mem_unit: Natural;
+);
+
+type inotify_event = record(
+  wd: Integer;
+  (mask, cookie, len_): Natural;
+);

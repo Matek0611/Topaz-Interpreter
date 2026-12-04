@@ -1,0 +1,33 @@
+use Core.Diagnostics(AssertTrue);
+
+|if def(MACOS)|
+  |if def(CPU64)|
+use Apple.CoreFoundation(*);
+use Apple.LibSystem(mach_absolute_time);
+
+AssertTrue(mach_absolute_time() > LongNatural(0), 'The Mach clock runs.');
+var Value := CFStringCreateWithCString(nil, CString('hello'), kCFStringEncodingUTF8);
+AssertTrue(Value <> nil, 'CoreFoundation creates a string.');
+try
+  AssertTrue(CFStringGetLength(Value) = 5, 'CoreFoundation returns the string length.');
+  AssertTrue(ToText(Value) = 'hello', 'CoreFoundation strings convert back to text.');
+  var Retained := CFRetain(Value);
+  AssertTrue(Retained <> nil, 'CoreFoundation retains the string.');
+  CFRelease(Retained);
+finally
+  CFRelease(Value);
+end;
+Value := CFStringCreateWithCString(nil, CString('é😀'), kCFStringEncodingUTF8);
+AssertTrue(Value <> nil, 'CoreFoundation creates a UTF-8 string.');
+try
+  AssertTrue(CFStringGetLength(Value) = 3, 'String length counts UTF-16 code units.');
+finally
+  CFRelease(Value);
+end;
+PrintLine('Apple CoreFoundation tests passed.');
+  |else|
+PrintLine('Apple CoreFoundation tests skipped: 64-bit macOS required.');
+  |end|
+|else|
+PrintLine('Apple CoreFoundation tests skipped: 64-bit macOS required.');
+|end|

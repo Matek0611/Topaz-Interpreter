@@ -1,0 +1,165 @@
+module Unistd;
+
+|if def(WINDOWS)|
+  |error Unix.Unistd is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Unistd requires a 64-bit target.|
+|end|
+
+use Unix.Types(gid_t, off_t, pid_t, size_t, ssize_t, uid_t, useconds_t);
+
+|if def(LINUX)|
+  |define LIB_UNIX_UNISTD := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_UNISTD := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const STDIN_FILENO := 0;
+const STDOUT_FILENO := 1;
+const STDERR_FILENO := 2;
+const R_OK := 4;
+const W_OK := 2;
+const X_OK := 1;
+const F_OK := 0;
+const SEEK_SET := 0;
+const SEEK_CUR := 1;
+const SEEK_END := 2;
+
+@External(|value LIB_UNIX_UNISTD|)
+function getpid(): pid_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function getppid(): pid_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function getuid(): uid_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function geteuid(): uid_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function getgid(): gid_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function getegid(): gid_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function setuid(uid: uid_t): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function setgid(gid: gid_t): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function getpgrp(): pid_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function setsid(): pid_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function fork(): pid_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function execv(path: CString, argv: Pointer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function execvp(file_: CString, argv: Pointer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function _exit(status: Integer);
+
+@External(|value LIB_UNIX_UNISTD|)
+function read(fd: Integer, buffer: Pointer, count: size_t): ssize_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function write(fd: Integer, buffer: Pointer, count: size_t): ssize_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function write(fd: Integer, buffer: CString, count: size_t): ssize_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function pread(fd: Integer, buffer: Pointer, count: size_t, offset: off_t): ssize_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function pwrite(fd: Integer, buffer: Pointer, count: size_t, offset: off_t): ssize_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function close(fd: Integer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function lseek(fd: Integer, offset: off_t, whence: Integer): off_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function dup(fd: Integer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function dup2(fd: Integer, target: Integer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function pipe(descriptors: Pointer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function fsync(fd: Integer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function ftruncate(fd: Integer, length: off_t): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function truncate(path: CString, length: off_t): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function access(path: CString, mode: Integer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function unlink(path: CString): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function rmdir(path: CString): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function chdir(path: CString): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function getcwd(buffer: Pointer, size: size_t): Pointer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function link(target: CString, linkPath: CString): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function symlink(target: CString, linkPath: CString): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function readlink(path: CString, buffer: Pointer, size: size_t): ssize_t;
+
+@External(|value LIB_UNIX_UNISTD|)
+function chown(path: CString, owner: uid_t, group: gid_t): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function gethostname(buffer: Pointer, size: size_t): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function sysconf(parameter: Integer): LongInteger;
+
+@External(|value LIB_UNIX_UNISTD|)
+function sleep(seconds: Natural): Natural;
+
+@External(|value LIB_UNIX_UNISTD|)
+function usleep(microseconds: useconds_t): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function alarm(seconds: Natural): Natural;
+
+@External(|value LIB_UNIX_UNISTD|)
+function isatty(fd: Integer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function ttyname(fd: Integer): Pointer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function nice(increment: Integer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function sync();
+
+@External(|value LIB_UNIX_UNISTD|)
+function getlogin(): Pointer;

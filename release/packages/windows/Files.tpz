@@ -1,0 +1,116 @@
+module Files;
+
+|if ndef(WINDOWS)|
+  |error Windows.Files is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Files currently requires a 64-bit target.|
+|end|
+
+use Core.Diagnostics(AssertTrue);
+use StdC.Memory(Alloc);
+use StdC.StdLib(free);
+use StdC.Strings(strlen);
+use StdC.Text(FromBytes, ToPointer);
+use Windows.Types(DWORD);
+use Windows.Kernel32(*);
+
+function Exists(Path: String): Boolean;
+  Result := GetFileAttributesW(CWideString(Path)) <> INVALID_FILE_ATTRIBUTES;
+end;
+
+function IsDirectory(Path: String): Boolean;
+  var Attributes := GetFileAttributesW(CWideString(Path));
+  Result := False;
+  if Attributes <> INVALID_FILE_ATTRIBUTES then
+    Result := ((Attributes div FILE_ATTRIBUTE_DIRECTORY) mod Natural(2)) = Natural(1);
+end;
+
+{** Owns a Win32 file handle. Call Close in a finally block; closing twice is allowed. }
+type FileStream = component
+  private var FHandle: Pointer;
+  private var FOpen: Boolean;
+
+  public method Attach(AHandle: Pointer);
+    Self.FHandle := AHandle;
+    Self.FOpen := not IsInvalidHandle(AHandle);
+  end;
+
+  public method NativeHandle(): Pointer;
+    AssertTrue(Self.FOpen, 'Windows.Files: the file is closed.');
+    Result := Self.FHandle;
+  end;
+
+  {** Writes the UTF-8 bytes of Text and returns how many were written. }
+  public method WriteText(Text: String): Integer;
+    Result := 0;
+    var Size := Integer(strlen(CString(Text)));
+    if Size = 0 then exit;
+    var Block := ToPointer(Text);
+    try
+      var Done: Natural := Natural(0);
+      AssertTrue(WriteFile(Self.NativeHandle(), Block, Natural(Size), ref Done, nil) <> 0,
+        'Windows.Files: write failed.');
+      Result := Integer(Done);
+    finally
+      free(Block);
+    end;
+  end;
+
+  {** Reads up to ABytes bytes as UTF-8 text; the result ends at the first zero byte. }
+  public method ReadText(ABytes: Integer): String;
+    Result := '';
+    if ABytes <= 0 then exit;
+    var Block := Alloc(ABytes);
+    try
+      var Done: Natural := Natural(0);
+      AssertTrue(ReadFile(Self.NativeHandle(), Block, Natural(ABytes), ref Done, nil) <> 0,
+        'Windows.Files: read failed.');
+      Result := FromBytes(Block, Integer(Done));
+    finally
+      free(Block);
+    end;
+  end;
+
+  public method Seek(Distance: LongInteger,
+    Origin: Natural): LongInteger;
+    var Position: LongInteger := 0;
+    AssertTrue(SetFilePointerEx(Self.NativeHandle(), Distance, ref Position, Origin) <> 0,
+      'Windows.Files: seek failed.');
+    Result := Position;
+  end;
+
+  public method Size(): LongInteger;
+    var Value: LongInteger := 0;
+    AssertTrue(GetFileSizeEx(Self.NativeHandle(), ref Value) <> 0,
+      'Windows.Files: cannot read the file size.');
+    Result := Value;
+  end;
+
+  public method Close(): Boolean;
+    Result := True;
+    if not Self.FOpen then exit;
+    Self.FOpen := False;
+    Result := CloseHandle(Self.FHandle) <> 0;
+  end;
+
+  property IsOpen: Boolean get Self.FOpen;
+end;
+
+function OpenWith(Path: String, Access: Natural, Creation: Natural): FileStream;
+  var Opened := CreateFileW(CWideString(Path), Access, FILE_SHARE_READ, nil, Creation,
+    FILE_ATTRIBUTE_NORMAL, nil);
+  AssertTrue(not IsInvalidHandle(Opened), 'Windows.Files: cannot open ' + Path);
+  Result := FileStream();
+  Result.Attach(Opened);
+end;
+
+{** Opens an existing file for reading. Raises on failure. }
+function OpenRead(Path: String): FileStream;
+  Result := OpenWith(Path, GENERIC_READ, OPEN_EXISTING);
+end;
+
+{** Creates or truncates a file for reading and writing. Raises on failure. }
+function OpenWrite(Path: String): FileStream;
+  Result := OpenWith(Path, GENERIC_READ + GENERIC_WRITE, CREATE_ALWAYS);
+end;
